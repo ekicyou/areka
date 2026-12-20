@@ -101,7 +101,7 @@
 4. If 入れる途中で失敗した, the areka shall 今のインストールと同じに、入れる前の状態へ戻し、失敗を知らせる。
 5. When フリーシェルを入れ終えた, the areka shall 今のインストールと同じ順でイベントを送り、識別子には正典の `shell`（`type,freeshell` でも同じ）、場所には入れたフォルダのパスを載せる。
 6. Where 書庫に `install.txt` が無い, the areka shall インストールした物の名前に、`descript.txt` の `name`（無ければフォルダ名）を使う。
-7. Where フリーシェルの書庫に利用条件のファイルがある, the areka shall 今のインストールと同じに、書く前に利用条件を示して受諾を尋ねる。
+7. Where フリーシェルの書庫に利用条件のファイルがある, the areka shall 今のインストールと同じに、書く前に利用条件を示して受諾を尋ねる。包みのフォルダの直下にある利用条件のファイルも対象にする。
 8. Where フリーシェルの書庫にバルーンが同梱されている, the areka shall そのバルーンを最上位の `balloon/<名>/` に入れる。【仮 7】
 9. When フリーシェルを入れ終えた, the areka shall そのシェルを `\![change,shell,lastinstalled]` の相手にし、どのゴーストの台本からでも切り替えられるようにする。
 10. If 入れたフリーシェルが、今のゴーストの中の同じフォルダ名のシェルかエイリアスのシェルに隠れる, the areka shall 隠れたことを記録に残す。
@@ -111,14 +111,15 @@
 
 #### Acceptance Criteria
 1. The areka shall ゴーストのシェルを「エイリアスのシェル → ゴーストの中のシェル → 最上位のシェル」の順に探す。
-2. When シェルが名前で指された, the areka shall 要件 4.1 の前の段で `descript.txt` の `name` とフォルダ名の両方を探し終えてから、次の段へ進む（ゴーストの中の `master` が、`name` の値が `master` の最上位のシェルに負けない）。
+2. When シェルが名前で指された, the areka shall エイリアスのシェルとゴーストの中のシェルを今までどおり 1 つにまとめて `descript.txt` の `name`、フォルダ名の順に照合し、どちらも合わないときだけ最上位のシェルを同じ順に照合する（ゴーストの中の `master` が、`name` の値が `master` の最上位のシェルに負けない）。
 3. The areka shall 最上位のシェルを根の並びの順に探し、同じフォルダ名なら先の根のものを使い、隠れたものを記録に残す。同じ根の中はフォルダ名の順に並べる。
 4. When `\![change,shell,名前]` が最上位のシェルに当たった, the areka shall ゴーストの中のシェルへの切り替えと同じ手順とイベントで切り替える。
-5. The areka shall 右クリックのメニューの「シェル」の一覧に、エイリアスのシェルとゴーストの中のシェルの後ろに続けて最上位のシェルを並べる。`menu,hidden` のシェルと、前の段に隠れたシェルは並べない。【仮 8】
+5. The areka shall 右クリックのメニューの「シェル」の一覧に、エイリアスのシェルとゴーストの中のシェルの後ろに続けて最上位のシェルを並べる。`menu,hidden` のシェルと、前の段に隠れたシェルは並べない。`menu,hidden` のシェルも、同じフォルダ名の後の段のシェルを隠す。【仮 8】
 6. When `\![change,shell,random]` が指された, the areka shall 最上位のシェルを候補に入れない。【仮 9】
 7. The areka shall `\![open,explorer,shell,名前]` でも要件 4.1・4.2 と同じ順に探す。
 8. If `--ghost` の絶対パスで作られた一時の置き場が根の並びにある, the areka shall その置き場では最上位のシェルを探さない。
 9. When 最上位の `shell/` にシェルが 1 つも無い, the areka shall メニュー・切り替え・起動のシェルを、この spec の前と同じに動かす。
+10. When `shell/` だけを持つフォルダが置き場として足された, the areka shall 空の置き場として警告しない。
 
 ### Requirement 5: 起動のシェル
 **Objective:** As a areka の利用者, I want 最上位のシェルに着替えたまま終えたら、次も同じ姿で起きること, so that 毎回選び直さずに済む
@@ -151,7 +152,7 @@
 3. The areka shall 最上位のシェルのフォルダに記憶を書かず、そこに `profile/areka/` があっても読まない。
 4. When 2 つのゴーストが同じ最上位のシェルを使っている, the areka shall それぞれの記憶を混ぜない。
 5. While ゴーストがゴーストの中のシェルかエイリアスのシェルを使っている, the areka shall 今までどおり、そのシェルのフォルダの `profile/areka/` を使う。【仮 13】
-6. If シェルの識別子にフォルダ名に使えない字・区切り・`..` が含まれる, the areka shall 要件 7.1 の置き場の外へ書かず、違う識別子の記憶を同じ所にしまわない。
+6. If シェルの識別子にフォルダ名に使えない字・区切り・`..` が含まれる, the areka shall 要件 7.1 の置き場の外へ書かず、違う識別子の記憶を同じ所にしまわない。大文字と小文字だけが違う識別子は、フォルダ名の比べ方と同じに、同じ識別子と見なす。
 
 ### Requirement 8: シェルの識別子
 **Objective:** As a ゴーストや劇の作者, I want シェルを、置かれたフォルダの名前に頼らずに見分けられること, so that 利用者がフォルダを置き直しても同じシェルと分かる
@@ -185,7 +186,7 @@
 1. The 作者向けの文書 shall 次を書く: 3 種類の書庫と入れ先、`accept` を書かない `type,shell` が SSP と areka の両方で使える形であること、`type,freeshell` は areka だけの種別で SSP には断られうること、探す順、記憶の置き場。
 2. The 作者向けの文書 shall `homeurl` の書き方と、更新するとそのシェルを使うすべてのゴーストの見た目が変わること、シェルをゴーストに同梱したまま自分の `homeurl` も持たせると、ゴーストの更新とシェルの更新が同じファイルを書き合うことを書く。
 3. The 作者向けの文書 shall `descript.txt` の `id` を、シェルごとに違う値にするよう書く。
-4. The 対応表 shall `accept` の無い `shell` を失敗とする今の行を改め、`supplement` の行を残し、`install.txt` の無い書庫の受け入れと、SSP との入れ先の違いを足す。
+4. The 対応表 shall `accept` の無い `shell` を失敗とする今の行、シェルの `lastinstalled` を今のゴーストのものに限る行、シェルの書庫に同梱されたバルーンの行き先の行を改め、`supplement` の行を残し、`install.txt` の無い書庫の受け入れと、SSP との入れ先の違いを足す。
 5. The 網羅台帳 shall `descript_install` の `type`・`accept` と、`descript_shell` の `homeurl`・`id` の行を、この spec の後の振る舞いに合わせる。
 
 ### Requirement 12: 確かめ
