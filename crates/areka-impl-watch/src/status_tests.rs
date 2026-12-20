@@ -218,7 +218,7 @@ a areka working
 b areka working
 c pasta working
 merge areka: holder=a queue=0 last=none
-impl: riding=3 sole=none queue=none
+impl: riding=3 sole=none queue=none phase=none
 test: holder=b queue=a
 ";
     assert_eq!(got, want);
@@ -236,7 +236,7 @@ a areka working
 b areka stop-requested
 c pasta working absent
 merge areka: holder=a queue=0 last=PR#281 414d43eb impl-watch 2026-10-10T01:00:00Z
-impl: riding=2 sole=d queue=c
+impl: riding=2 sole=d queue=c phase=none
 test: holder=none queue=c
 ";
     assert_eq!(got, want);
@@ -252,7 +252,7 @@ fn terminal_summary_is_ascii_while_markdown_carries_the_japanese_values() {
     assert!(terminal.is_ascii(), "{terminal}");
     // 名前と内容は逃がして出すのでもなく、出さない（逃がした字は 1 つも無い）。
     assert!(!terminal.contains("\\u{"), "{terminal}");
-    assert_has_line(&terminal, "impl: riding=2 sole=d queue=c");
+    assert_has_line(&terminal, "impl: riding=2 sole=d queue=c phase=none");
     assert_has_line(&terminal, "test: holder=e queue=c");
 
     let markdown = render_markdown(&state, &SAMPLE_PRESENCE, T0 + 100);
@@ -359,7 +359,7 @@ fn empty_state_renders_zero_counts_and_empty_sections() {
     assert_eq!(
         render_terminal(&state, &ALL_PRESENT),
         "participants=0 sole=none test=none requests=0 merging=0 merge-queued=0 not-working=0 waits=0\n\
-         impl: riding=0 sole=none queue=none\n\
+         impl: riding=0 sole=none queue=none phase=none\n\
          test: holder=none queue=none\n"
     );
     let markdown = render_markdown(&state, &ALL_PRESENT, 0);
@@ -444,7 +444,7 @@ fn markdown_carries_every_item_of_the_status_report() {
         // 申し込みの待ち行列: 来る順の番号・識別・並べた机・申し込みの時刻・内容。
         "## Desk requests".to_owned(),
         "- queue:".to_owned(),
-        "  1. c test,sole (requested 2026-10-03T04:00:20Z): 負荷の計測 5 回".to_owned(),
+        "  1. c test,sole (requested 2026-10-03T04:00:20Z; phase: reserved; waiting for: turn of d): 負荷の計測 5 回".to_owned(),
         // リポジトリごとのマージの机: 持ち主・待ち行列・直前のマージ。
         "## Merge desks".to_owned(),
         "### areka".to_owned(),
@@ -495,7 +495,10 @@ fn queues_are_shown_in_the_order_they_will_be_served() {
 
     let terminal = render_terminal(&state, &ALL_PRESENT);
     assert_has_line(&terminal, "merge areka: holder=none queue=4 last=none");
-    assert_has_line(&terminal, "impl: riding=0 sole=none queue=l2,l3");
+    assert_has_line(
+        &terminal,
+        "impl: riding=0 sole=none queue=l2,l3 phase=reserved",
+    );
     assert_has_line(&terminal, "test: holder=none queue=l1,l2");
 
     let markdown = render_markdown(&state, &ALL_PRESENT, T0);
@@ -511,7 +514,15 @@ fn queues_are_shown_in_the_order_they_will_be_served() {
     );
     assert_has_line(
         &markdown,
-        "  2. l2 test,sole (requested 2026-10-03T04:00:02Z): 負荷の計測 5 回",
+        "  2. l2 test,sole (requested 2026-10-03T04:00:02Z; phase: reserved; waiting for: none): 負荷の計測 5 回",
+    );
+    assert_has_line(
+        &markdown,
+        "  3. l3 sole (requested 2026-10-03T04:00:09Z; phase: reserved; waiting for: turn of l2): 負荷の計測 5 回",
+    );
+    assert_has_line(
+        &markdown,
+        "  1. l1 test (requested 2026-10-03T04:00:02Z): 負荷の計測 5 回",
     );
     assert_has_line(
         &markdown,
@@ -532,6 +543,60 @@ fn queues_are_shown_in_the_order_they_will_be_served() {
     assert_eq!(
         first_line(&render_terminal(&state, &ALL_PRESENT)),
         "participants=0 sole=none test=none requests=3 merging=0 merge-queued=5 not-working=0 waits=0"
+    );
+}
+
+#[test]
+fn load_request_shows_its_phase_and_who_it_waits_for() {
+    let mut state = State::empty();
+    state.test = test_holder("v", "排他のテスト", T0, T0 + 1);
+    for (repo, id) in [("pasta", "n"), ("areka", "m")] {
+        state.merge.insert(
+            repo.to_owned(),
+            MergeDesk {
+                holder: merge_holder(id, T0, T0 + 1),
+                queue: Vec::new(),
+                last: None,
+            },
+        );
+    }
+    state.requests = vec![
+        desk_request("l", DeskSet::TestSole, T0 + 1),
+        desk_request("k", DeskSet::Sole, T0 + 2),
+        desk_request("t", DeskSet::Test, T0 + 3),
+    ];
+
+    let terminal = render_terminal(&state, &ALL_PRESENT);
+    assert_has_line(
+        &terminal,
+        "impl: riding=0 sole=none queue=l,k phase=reserved",
+    );
+    let markdown = render_markdown(&state, &ALL_PRESENT, T0);
+    for line in [
+        "  1. l test,sole (requested 2026-10-03T04:00:01Z; phase: reserved; waiting for: test v, merge areka m, merge pasta n): 負荷の計測 5 回",
+        "  2. k sole (requested 2026-10-03T04:00:02Z; phase: reserved; waiting for: turn of l): 負荷の計測 5 回",
+        "  3. t test (requested 2026-10-03T04:00:03Z): 負荷の計測 5 回",
+    ] {
+        assert_has_line(&markdown, line);
+    }
+}
+
+#[test]
+fn load_request_in_the_stopping_phase_shows_no_waiting_for() {
+    let mut state = State::empty();
+    let mut stopped = participant("u", "u", "areka", ParticipantStatus::StopRequested);
+    stopped.stop_reason = Some(StopReason {
+        by: "l".to_owned(),
+        purpose: "負荷".to_owned(),
+    });
+    put(&mut state, stopped);
+    state.requests = vec![desk_request("l", DeskSet::TestSole, T0 + 1)];
+
+    let terminal = render_terminal(&state, &ALL_PRESENT);
+    assert_has_line(&terminal, "impl: riding=0 sole=none queue=l phase=stopping");
+    assert_has_line(
+        &render_markdown(&state, &ALL_PRESENT, T0),
+        "  1. l test,sole (requested 2026-10-03T04:00:01Z; phase: stopping): 負荷の計測 5 回",
     );
 }
 
@@ -578,7 +643,7 @@ fn first_line_counts_desks_with_a_holder_and_participants_not_working() {
         &format!("merge pasta: holder=none queue=0 last=PR#7 0123abcd spec-old {T0_UTC}"),
     );
     // 乗っているのは「作業中」の a だけ。
-    assert_has_line(&terminal, "impl: riding=1 sole=none queue=none");
+    assert_has_line(&terminal, "impl: riding=1 sole=none queue=none phase=none");
 }
 
 #[test]

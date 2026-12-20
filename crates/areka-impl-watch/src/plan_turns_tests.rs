@@ -126,9 +126,8 @@ fn test_and_sole_get_nothing_while_the_sole_desk_cannot_be_granted() {
     assert_eq!(status(&not_stopped, "b"), ParticipantStatus::StopRequested);
     assert_fixed_point(&not_stopped, "not stopped");
 
-    // b は止まったが、c が pasta のマージの机を持つ。
+    // c が pasta のマージの机を持つ: b に停止要請も出ない。
     let mut merging = state_with(&["a", "b", "c"]);
-    stop_for(&mut merging, "b", "a");
     hold_merge(&mut merging, "pasta", "c");
     let got = run(
         &mut merging,
@@ -139,7 +138,15 @@ fn test_and_sole_get_nothing_while_the_sole_desk_cannot_be_granted() {
     assert!(no_grant(&got.events), "{:?}", got.events);
     assert_eq!(holders(&merging), (None, None), "merging");
     assert_eq!(waiting(&merging), [("a", DeskSet::TestSole)]);
+    assert_eq!(status(&merging, "b"), ParticipantStatus::Working);
     assert_fixed_point(&merging, "merging");
+
+    // 古い決まりで b が止まった状態でも、マージの持ち主が居る間は渡さない。
+    let mut stopped_merging = state_with(&["a", "b", "c"]);
+    stop_for(&mut stopped_merging, "b", "a");
+    hold_merge(&mut stopped_merging, "pasta", "c");
+    queue_load(&mut stopped_merging, "a", T0 + 1);
+    assert_fixed_point(&stopped_merging, "stopped while merging");
 }
 
 /// 追い越し: 先の `test,sole` が止まりを待つ間に、後から申し込んだマージの持ち主の
@@ -154,7 +161,7 @@ fn a_later_test_request_of_a_merge_holder_overtakes_a_waiting_load_test() {
         Some("a"),
         T0 + 1,
     );
-    assert_eq!(status(&state, "c"), ParticipantStatus::StopRequested);
+    assert_eq!(status(&state, "c"), ParticipantStatus::Working);
 
     let got = run(&mut state, &request("b", DeskSet::Test), Some("b"), T0 + 2);
 
@@ -175,11 +182,31 @@ fn a_later_test_request_of_a_merge_holder_overtakes_a_waiting_load_test() {
     assert_fixed_point(&state, "overtaken");
 }
 
-/// ひとり占めを含む申し込みが待たれる間、排他テストの机は「停止要請中」の者とマージの
-/// 持ち主にだけ渡り、「作業中」の者（マージの机を待つ者を含む）には渡らない。
+/// ひとり占めを含む申し込みが停止の段で待たれる間、排他テストの机は「停止要請中」の者とマージの
+/// 持ち主にだけ渡り、「作業中」の者（マージの机を待つ者を含む）には渡らない。予約の段では、後に
+/// 並んだ「作業中」の者には渡らず、マージの持ち主には渡る。
 #[test]
 fn while_a_load_test_waits_the_test_desk_goes_only_to_the_asked_and_merge_holders() {
-    // a の負荷テストが待たれ、z はまだ止まっていない（ひとり占めは渡らない）。
+    // 予約の段: m が pasta のマージの机を持つ間に a の負荷テストが待たれる。
+    let reserved = || {
+        let mut state = state_with(&["a", "m", "x"]);
+        hold_merge(&mut state, "pasta", "m");
+        queue_load(&mut state, "a", T0 + 1);
+        state
+    };
+    let mut later = reserved();
+    let got = run(&mut later, &request("x", DeskSet::Test), Some("x"), T0 + 2);
+    assert!(no_grant(&got.events), "{:?}", got.events);
+    assert_eq!(status(&later, "x"), ParticipantStatus::Working);
+    assert_eq!(holders(&later), (None, None), "reserved later");
+    assert_fixed_point(&later, "reserved later");
+    let mut holder = reserved();
+    let got = run(&mut holder, &request("m", DeskSet::Test), Some("m"), T0 + 2);
+    assert!(got.events.contains(&granted("m", DeskSet::Test, &[])));
+    assert_eq!(holders(&holder), (Some("m"), None), "reserved merge holder");
+    assert_fixed_point(&holder, "reserved merge holder");
+
+    // 停止の段: a の負荷テストが待たれ、z はまだ止まっていない（ひとり占めは渡らない）。
     let base = || {
         let mut state = state_with(&["a", "x", "z"]);
         queue_load(&mut state, "a", T0 + 1);
@@ -486,4 +513,28 @@ fn recording_a_running_load_test_needs_both_desks_free() {
             assert_not_applied(&got, &format!("{label} {id}"));
         }
     }
+}
+
+/// ひとり占めの番が出た呼び出しの中で、続く排他テストの机の申し込みも渡る: ひとり占めを含む
+/// 申し込みが待たれなくなれば、停止要請を受けないマージ待ちの `test` も同じ呼び出しで番を受ける。
+#[test]
+fn granting_the_sole_desk_lets_later_test_requests_through_in_the_same_call() {
+    let mut state = state_with(&["c", "t", "w"]);
+    stop_for(&mut state, "t", "c");
+    queue_merge(&mut state, REPO, "w", T0);
+    queue_request(&mut state, "w", DeskSet::Test, T0 + 1);
+    queue_request(&mut state, "c", DeskSet::Sole, T0 + 2);
+
+    let mut events = Vec::new();
+    replan(&mut state, T0 + 3, &mut events);
+
+    assert_eq!(
+        events,
+        [
+            granted("c", DeskSet::Sole, &["t"]),
+            granted("w", DeskSet::Test, &[]),
+        ]
+    );
+    assert_eq!(holders(&state), (Some("w"), Some("c")));
+    assert_fixed_point(&state, "sole then test");
 }
