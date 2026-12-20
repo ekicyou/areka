@@ -22,6 +22,7 @@ fn pat(index: u32, method: &str, surface_id: i64, wait: u32, x: i64, y: i64) -> 
 /// animation 1 本（id/interval/patterns）。
 fn anim(id: u32, interval: Interval, patterns: Vec<Pattern>) -> Animation {
     Animation {
+        options: Default::default(),
         id,
         interval,
         patterns,

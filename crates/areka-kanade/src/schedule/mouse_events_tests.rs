@@ -180,14 +180,15 @@ fn wheel_sends_one_get_with_delta_in_ref2() {
     }
 }
 
-/// 出入りは 4 語のどれか（Ref2・Ref5＝0）を 1 本だけ。段の記憶は置かない。
+/// 出入り・止まりは 5 語のどれか（Ref2・Ref5＝0）を 1 本だけ。段の記憶は置かない。
 #[test]
-fn hover_sends_one_of_the_four_names() {
+fn hover_sends_one_of_the_five_names() {
     for (edge, want) in [
         (HoverEdge::Enter, "OnMouseEnter"),
         (HoverEdge::Leave, "OnMouseLeave"),
         (HoverEdge::EnterAll, "OnMouseEnterAll"),
         (HoverEdge::LeaveAll, "OnMouseLeaveAll"),
+        (HoverEdge::Rest, "OnMouseHover"),
     ] {
         let mut out = None;
         let events = capture(|| {
@@ -203,6 +204,18 @@ fn hover_sends_one_of_the_four_names() {
         assert!(state.mouse_click.is_none());
         logged_once(&events, Level::DEBUG, "mouse_event_sent");
     }
+}
+
+/// 止まったは話している間も出入りと同じに組み、Ref0〜6 を正準の並びで送る。
+#[test]
+fn hover_stop_is_sent_even_while_talking() {
+    let (_, actions) = on_mouse_extended(
+        steady_talking(),
+        input(MouseEventKind::Hover(HoverEdge::Rest)),
+    );
+    let (id, references) = only_get(&actions);
+    assert_eq!(id, "OnMouseHover");
+    assert_eq!(references, refs("0", "0"));
 }
 
 // --- 定常の入口からの委譲 ---

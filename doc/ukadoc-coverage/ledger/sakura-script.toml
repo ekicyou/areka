@@ -2014,16 +2014,20 @@ note = """
 """
 
 [entry."ukadoc:list_sakura_script:_5c_21_5bopen_2cconfigurationdialog_2c_30c0_30a4_30a2_30ed_30b0ID_5d:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "reactor-settings-window"
 priority = "E6"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる（利用者から見ればタグが消えたのと同じで、設定の窓が開かず、名指しした頁も出ない）。
-ログ: 出る（キャリアを開ける受け口がそれぞれ名前で自己選別し、担当外として debug! を残す。compile の catch-all は通らない）。
-[運搬: 名前はキャリアに載って最後まで運ばれるが、名前として登記した表が無い]
+実装済み。台本の \\![open,configurationdialog,ID] で設定の窓を開く。出すゴーストは台本を流した席で、
+ID が ghost2 なら「このゴースト」、developer なら「詳しい設定」のページを選んで開き、それ以外・
+ID 無しのときは開いていたページのまま開く。
+壊れ方: 無い。ID が窓の頁に当たらなくても窓は開く。
+根拠の場所: crates/areka-session/src/readme/readme_cue.rs の SELECTOR_CONFIGURATION_DIALOG と
+crates/areka/src/settings/mod.rs の open_from_script。
+[運搬: 名前はキャリアに載って最後まで運ばれ、開く系の受け口が名前で自己選別して設定の窓へ渡す]
 [群: SSP の管理窓とビューア]
 [頻度: 里々 18 / YAYA 6（wiki の作例の文書数＝弱い代理。数えた綴りは \\![open。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る）]
 """

@@ -41,6 +41,7 @@ fn alias_def(key: &str, ids: Vec<u32>) -> SurfaceAlias {
 /// animation 1 本（interval=bind・pattern 群空・id と識別のみに用いる）。
 fn anim(id: u32) -> Animation {
     Animation {
+        options: Default::default(),
         id,
         interval: Interval::Bind,
         patterns: Vec::new(),

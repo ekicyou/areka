@@ -58,6 +58,8 @@ mod tick_gate_config;
 
 mod mcp;
 mod menu;
+mod settings;
+mod write_queue;
 
 /// 乗算済み BGRA → 透過 PNG（MCP とオフラインの書き出しが共有）。
 mod png_image;
@@ -217,6 +219,8 @@ fn main() -> Result<()> {
         },
         opts.modules,
     );
+    // 最初の絵を読み込む前に、覚えた動く絵の上限を据える。
+    settings::load_at_boot(&default_app_profile_dir());
 
     // tick の門を入れる（`AREKA_TICK_GATE=1|0` が A/B と安全弁として上書きする）。
     tick_gate_config::apply(&mut app.world().borrow_mut());
@@ -389,6 +393,7 @@ pub(crate) const BODY_SYSTEMS: areka_session::body_systems::BodySystems =
         cue_sinks: seat_cues::cue_sinks,
         stop_reactor: reactor::stop,
         open_readme: menu::readme_window::show_readme,
+        open_settings: settings::open_from_script,
     };
 
 fn register_body_after_input(world: &mut World) {
@@ -398,6 +403,7 @@ fn register_body_after_input(world: &mut World) {
     mcp::register(world);
     reactor::register(world);
     menu::readme_window::register(world);
+    settings::register(world);
 }
 
 fn bind_body_seat(world: &mut World, seat: areka_placement::seat::GhostSeatId) {

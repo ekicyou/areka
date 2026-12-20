@@ -560,3 +560,37 @@ fn running_shell_field_follows_shell_alias() {
         name("dev")
     );
 }
+
+/// 起動の前の読み: App の範囲の鍵を、書いてある値と無い鍵に読み分ける。
+#[test]
+fn read_app_values_tells_stored_keys_from_missing_ones() {
+    let tmp = TempPath::new("boot-resolve-app-values");
+    let app_dir = tmp.child("app-profile");
+    let keys = [
+        PersistKey::AnimatedImageMaxFrames,
+        PersistKey::AnimatedImageMaxPixels,
+        PersistKey::AnimatedImageMaxTotalPixels,
+    ];
+    assert_eq!(read_app_values(&app_dir, &keys), vec![None, None, None]);
+
+    let roots = ScopeRoots {
+        app: Some(app_dir.clone()),
+        ..ScopeRoots::default()
+    };
+    assert_eq!(
+        areka_sylphya::save_scope(
+            PersistScope::App,
+            &roots,
+            &fs_backend(),
+            vec![
+                (PersistKey::AnimatedImageMaxFrames, "512".to_owned()),
+                (PersistKey::AnimatedImageMaxTotalPixels, "1000".to_owned()),
+            ],
+        ),
+        PersistOutcome::Saved
+    );
+    assert_eq!(
+        read_app_values(&app_dir, &keys),
+        vec![Some("512".to_owned()), None, Some("1000".to_owned())]
+    );
+}

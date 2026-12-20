@@ -18,6 +18,9 @@ const FIXED_WRITER_NAMES: &[&str] = &[
     "areka.ghost_swap.mode",
     "areka.scaling.shell",
     "areka.scaling.balloonsync",
+    "areka.animated_image.max_frames",
+    "areka.animated_image.max_pixels",
+    "areka.animated_image.max_total_pixels",
     "areka.balloon.offset.scope(0).scaling",
     "currentghost.scope(0).scaling",
     "currentghost.balloon.scope(1).scaling",
@@ -40,6 +43,9 @@ fn every_persist_key() -> Vec<PersistKey> {
         | PersistKey::GhostSwapMode
         | PersistKey::DisplayZoom
         | PersistKey::BalloonSync
+        | PersistKey::AnimatedImageMaxFrames
+        | PersistKey::AnimatedImageMaxPixels
+        | PersistKey::AnimatedImageMaxTotalPixels
         | PersistKey::BalloonOffsetZoom { .. }
         | PersistKey::WindowAdjacent { .. } => key,
     };
@@ -64,6 +70,9 @@ fn every_persist_key() -> Vec<PersistKey> {
             PersistKey::GhostSwapMode,
             PersistKey::DisplayZoom,
             PersistKey::BalloonSync,
+            PersistKey::AnimatedImageMaxFrames,
+            PersistKey::AnimatedImageMaxPixels,
+            PersistKey::AnimatedImageMaxTotalPixels,
         ]
         .map(witness),
     );
@@ -76,14 +85,14 @@ fn production_table_validates() {
 }
 
 #[test]
-fn production_table_has_19_file_rows_and_4_fast_rows() {
+fn production_table_has_22_file_rows_and_4_fast_rows() {
     let shapes = |home| {
         KEY_TABLE
             .iter()
             .filter(|r| matches!(r.matches, KeyMatch::Shape(_)) && r.home == Some(home))
             .count()
     };
-    assert_eq!(shapes(Home::File), 19);
+    assert_eq!(shapes(Home::File), 22);
     assert_eq!(shapes(Home::Fast), 4);
 }
 

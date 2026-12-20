@@ -13,11 +13,14 @@ use windows_reactor::{
 };
 
 use super::Waker;
-use super::window::{self, ShowLog, TextWindow, TextWindowInput};
-use crate::api::{TextWindowDescription, TextWindowId};
+use super::window::{
+    self, PageCall, SettingsWindow, SettingsWindowInput, ShowLog, TextWindow, TextWindowInput,
+};
+use crate::api::{PageRequest, SettingsWindowDescription, TextWindowDescription, TextWindowId};
 use crate::bindings::{DispatcherQueue, DispatcherQueueHandler};
 
 const ICON_KEY: &str = "areka";
+const SETTINGS_KEY: &str = "settings";
 const E_ILLEGAL_METHOD_CALL: windows_core::HRESULT = windows_core::HRESULT(0x8000_000E_u32 as i32);
 
 /// 上流の入口へ渡すもの。
@@ -76,13 +79,44 @@ pub(super) fn show_text_window(id: TextWindowId, window: Box<TextWindowDescripti
     }
 }
 
+/// 設定の窓を開くか前へ出すよう、走っている入口に頼む。送れなければ記録だけ残す。
+pub(super) fn show_settings_window(window: Box<SettingsWindowDescription>, page: PageRequest) {
+    send_settings(Message::ShowSettings(window, page), "show_settings_window");
+}
+
+/// 設定の窓の中身だけを替えるよう、走っている入口に頼む。送れなければ記録だけ残す。
+pub(super) fn refresh_settings_window(window: Box<SettingsWindowDescription>) {
+    send_settings(Message::RefreshSettings(window), "refresh_settings_window");
+}
+
+fn send_settings(message: Message, job: &'static str) {
+    let sent = SLOT.with_borrow(|slot| slot.sender.as_ref().is_some_and(|s| s.send(message)));
+    if !sent {
+        error!(
+            event = "reactor_settings_window_failed",
+            step = "send",
+            job,
+            detail = "the application does not accept messages",
+            "[app::send_settings] the settings window job was not delivered"
+        );
+    }
+}
+
 enum Message {
     Exit,
     ShowTextWindow(TextWindowId, Box<TextWindowDescription>),
+    ShowSettings(Box<SettingsWindowDescription>, PageRequest),
+    RefreshSettings(Box<SettingsWindowDescription>),
+}
+
+struct SettingsSlot {
+    window: Rc<SettingsWindowDescription>,
+    page: PageCall,
 }
 
 struct ReactorApp {
     texts: BTreeMap<TextWindowId, Rc<TextWindowDescription>>,
+    settings: Option<SettingsSlot>,
 }
 
 impl Application for ReactorApp {
@@ -97,6 +131,7 @@ impl Application for ReactorApp {
         }
         Self {
             texts: BTreeMap::new(),
+            settings: None,
         }
     }
 
@@ -131,6 +166,38 @@ impl Application for ReactorApp {
                 }
                 context.show_window(id.0);
             }
+            Message::ShowSettings(window, request) => {
+                if !window::has_pages(&window) {
+                    warn!(
+                        event = "reactor_settings_window_failed",
+                        step = "empty",
+                        detail = "the description has no pages",
+                        "[app::ReactorApp::update] the settings window was not shown"
+                    );
+                    return;
+                }
+                match window::show_log(window::open_settings_hwnd().is_some()) {
+                    ShowLog::Raised => info!(
+                        event = "reactor_settings_window_raised",
+                        "[app::ReactorApp::update] the open settings window is brought to the front"
+                    ),
+                    ShowLog::Requested => debug!(
+                        event = "reactor_settings_window_requested",
+                        "[app::ReactorApp::update] the settings window is requested"
+                    ),
+                }
+                let page = window::next_page_call(self.settings.as_ref().map(|s| s.page), request);
+                self.settings = Some(SettingsSlot {
+                    window: Rc::new(*window),
+                    page,
+                });
+                context.show_window(SETTINGS_KEY);
+            }
+            Message::RefreshSettings(window) => {
+                if let Some(slot) = &mut self.settings {
+                    slot.window = Rc::new(*window);
+                }
+            }
         }
     }
 
@@ -139,7 +206,7 @@ impl Application for ReactorApp {
             ICON_KEY,
             NotifyIcon::new(entry.icon_path.clone()).tooltip(entry.tooltip.clone()),
         );
-        self.texts.iter().fold(view, |view, (&id, text)| {
+        let view = self.texts.iter().fold(view, |view, (&id, text)| {
             view.window::<TextWindow>(
                 id.0,
                 TextWindowInput {
@@ -147,7 +214,17 @@ impl Application for ReactorApp {
                     text: Rc::clone(text),
                 },
             )
-        })
+        });
+        match &self.settings {
+            Some(slot) => view.window::<SettingsWindow>(
+                SETTINGS_KEY,
+                SettingsWindowInput {
+                    window: Rc::clone(&slot.window),
+                    page: slot.page,
+                },
+            ),
+            None => view,
+        }
     }
 }
 

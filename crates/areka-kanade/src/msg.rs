@@ -162,7 +162,7 @@ pub enum MouseEventKind {
     /// 縦のホイール（OnMouseWheel）。足し合わせた回転量（1 目盛り 120・上が正）。0 は来ない
     /// （入力の層が捨てる）。
     Wheel { delta: i32 },
-    /// 当たり判定・窓の出入り（OnMouseEnter／Leave／EnterAll／LeaveAll）。
+    /// 当たり判定・窓の出入り・止まり（OnMouseEnter／Leave／EnterAll／LeaveAll／Hover）。
     Hover(HoverEdge),
 }
 
@@ -176,13 +176,15 @@ pub enum ClickButton {
     XButton2,
 }
 
-/// 出入りの 4 語（OnMouseEnter／OnMouseLeave／OnMouseEnterAll／OnMouseLeaveAll）。
+/// 出入り・止まりの 5 語（OnMouseEnter／OnMouseLeave／OnMouseEnterAll／OnMouseLeaveAll／OnMouseHover）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HoverEdge {
     Enter,
     Leave,
     EnterAll,
     LeaveAll,
+    /// 当たり判定の上でポインターが止まった（OnMouseHover）。
+    Rest,
 }
 
 /// マウスボタン識別（Ref5: 左 "0"／右 "1"）。

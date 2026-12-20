@@ -596,6 +596,7 @@ ukadoc が沈黙/曖昧な箇所を areka 裁量で決定した記録（§2 沈�
 | 組の子をドラッグしたときのお座りの親 | **動かせる向き（`--xmove`・`--ymove`）にだけ範囲の中で付いて動き、動いた分の比率を覚える**。動かせない向きは座る位置に留まる。モニタは親の動いた矩形の中心で選ぶ（どのモニタにも入らなければ今の位置の中心） | 正典の sticky-window は、位置に制限がある窓ではその制限を優先し、自由に動かせるものだけが追従すると書く | window-snap（設計の決め 5） |
 | 比率を覚え直す条件 | **ドラッグか `\![move]` で書いた位置が前回座った位置と 1 軸でも違えば、動かせる向きすべての比率を覚え直す**。書き込みが断られたときは前の比率のまま | 同じ位置で離しただけのドラッグは比率を変えない。動いたときだけ、今の位置に合わせて覚える | window-snap（設計の決め 7） |
 | `\![execute,resetwindowpos]` と「シェル位置初期化」がお座りの窓へ当たるとき | **並べ直しの位置へは書かず、覚えた比率を消して座り直す**。位置の記憶へは書かない（前に記憶した立ち位置が残る） | 並べ直しは窓を既定の位置へ戻す操作で、お座りの既定の位置は比率を消した座り位置。お座りの窓の位置は記憶へ書かない | window-snap（設計の決め 8） |
+| **`OnMouseHover` の送る条件**（正典は時間・回数・当たり判定の外・ボタンとドラッグ・トークの最中・送れない場面の後・面が替わったときに沈黙） | **名前の付いた当たり判定の上だけで送る**（外・透けた所では送らない）。**1 回の滞在（`OnMouseEnter` から `OnMouseLeave` まで）に多くて 1 回**で、出て入り直すともう 1 回。**入った動きからも数える**。止まったと見なす時間は OS の設定（`SPI_GETMOUSEHOVERTIME`・読めなければ 400 ミリ秒）で、期限の後の最初の刻みで送る。**ボタンが押されたらその滞在は送らない**（放しても戻らない）。**送れない場面（メニュー・ミュート・窓が隠れている間）では覚えず、終わった最初の刻みから数え直す**。**面が替わっても数え直さず、送る時点の面で当たり判定の名前を決める**（無ければ送らず `mouse_hover_not_sent` を残す）。Reference は 0・1＝止まった位置・2＝0・3＝スコープ・4＝当たり判定の名前・5＝0・6＝`mouse`。送る回にカーソルの形も `mousehover*` の状態にする | SSP 2.9.x の測り（2026-12-19・`.kiro/specs/completed/mouse-hover-event/research.md` 7 節）: 400 ミリ秒＋約 50〜100 ミリ秒で来る・止まり続けても 2 回目なし・同じ判定の中で動いてまた止まっても来ない・判定の外では来ない・押すとその滞在は来ない・トークの最中も来る。**SSP と違う点**: SSP は当たり判定へ入った後、判定の中でもう 1 度動くまで数えない。areka は入った動きから数える。実際のマウスが 1 回の動きで判定へ入って止まることはまず無く、SSP の振る舞いは `SendInput` の跳びで目立った癖と読めるので、決まりを 1 つ減らす方を採る。定義点＝`crates/areka-input/src/hover_region.rs` の `plan_rest`・`crates/areka-input/src/char_watch.rs` の `watch_rest`／`send_rest`・`crates/areka-kanade/src/schedule/mouse_events.rs` の `HoverEdge::Rest` | mouse-hover-event（要件 1〜4・7.2） |
 
 ### シェルの面の別名（正典は数字の別名の順・キャラクターの分け方・alias.txt と surfaces.txt の重なり・name の細目に沈黙）
 
@@ -839,9 +840,52 @@ ukadoc は、SERIKO の定義行を `animation` の語から始める新しい�
 - **旧書式のウェイトは 10 倍してミリ秒にする**（ukadoc の「10ミリ秒から1ミリ秒に変更された」による）。SSP では撮った時刻が分からず、旧書式のウェイトの単位は測れなかった。10 倍が `u32` を越えたら上限に留め、行につき 1 件 `warn!` を残す。
 - **ウェイトの範囲 `最小-最大`**: 新旧どちらの書式でも書け、旧書式は両端をそれぞれ 10 倍する。SSP は旧書式の範囲も記録なしで受け入れた。範囲は再生ごとに 1 ミリ秒刻みで最小以上最大以下から選ぶ（旧書式の `5-10` は 50〜100 ミリ秒の 1 ミリ秒刻み）。**両端の大小が逆**（`200-100`）は並べ直して読み、記録は残さない（SSP も記録なしで受け入れた）。
 - **範囲の崩れと数でない待ちは 0 にして警告する**。片側が数でない範囲（`100-abc`・`100-`）・単独の数でない待ち（`abc`）、それに新しい書式で `u32` に入らない数は、待ちを 0 にして欄の原文を添えた `warn!` を 1 件残す。旧書式で `u32` に入らない数（`4294967296`）は 0 にせず、10 倍と同じく上限に留めて行につき 1 件 `warn!`（`WaitClamped`）を残す。SSP は同じ書き方に Warning「wait 定義ミスです。」を出したが、値は測れなかった（areka が 0 にするのは areka の読みである）。
-- **`option` の行は旧書式・新しい書式とも働かせず、行ごとに `warn!` を 1 回残す**（`exclusive`・`background`・`shared-index` を含む。見え方は変わらない）。数字で始まるが `interval`・`pattern<数字>`・`option` のどれでもないキーの行は、警告して飛ばす。
+- **`option` の行は旧書式・新しい書式とも読む**（`exclusive`・`background`・`shared-index`。働きは次の節「animation の option」）。働かせられない書き方（知らない語・崩れた ID の並びなど）だけが、行ごとに `warn!` を 1 回残す。数字で始まるが `interval`・`pattern<数字>`・`option` のどれでもないキーの行は、警告して飛ばす。
 - 判定は `crates/areka-parsers/src/shell/legacy_tests.rs`・`crates/areka-parsers/src/shell/decode_legacy_format_tests.rs`・`crates/areka-parsers/src/shell/model_format_issue_tests.rs` と、範囲の選びを固定する `crates/areka-seriko/src/pace_tests.rs`が固定する。SSP の測りの結果は `.kiro/specs/completed/seriko-legacy-pattern-format/research.md` §8。
 - 出典 spec: `seriko-legacy-pattern-format`（要件 1〜8・9.3・9.4）。
+
+### animation の option（`exclusive`・`background`・`shared-index`）（正典は「終了」の中身・止めた絵・組み合わせ・コマの途中の扱いに沈黙）
+
+ukadoc は `animation*.option` に 3 つの語を書く。`exclusive` は、その animation が再生している間ほかの animation を新しく始めず、`exclusive,(1,3,5)` と ID を並べると止める相手をその ID に絞る。`background` は絵をベースサーフェスの後ろに描く。`shared-index` は面を切り替えたとき、同じ番号の animation を前の面で出していた pattern から続ける（SSP 2.6.02）。語は `+` でつなげる（https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#animation-star-.option ）。「終了」の中身・止めた絵の扱い・描画メソッドとの組み合わせ・コマの途中の扱い・areka 独自の `hover` の語との組み合わせには触れない。次は SSP の測り（2026-12-19・SSP の中のシェル emily4 の surface20 を `dump_surface` で撮った）と areka の決めである。測っていない所は ukadoc の字面から決めた。
+
+**読み方と記録**
+
+- 新旧の書式の行を、`+` の組み合わせと `exclusive` の ID の並びまで含めて同じ値に読む（`read_option_line`）。語は大文字・小文字を含めて綴りどおりに比べる。同じ animation の option の行が 2 行以上あれば後の行を使う。`surface.append*`ブレスに、追記先の面に既にある番号の option の行だけを書いても、animation 単位の先勝ちで二重定義として捨てる（option だけを足す例外は無い）。
+- ID の並びの区切りと括弧は、pattern定義の呼び出しの相手の欄と同じ関数（`split_targets`）で読む（`(…)`・`[…]`・`,`・`.`）。並びは `exclusive` にだけ当てる。同じ語を 2 回書いても 1 回と同じで、記録は残さない。
+- 働かせられない書き方は、その語・並びだけを使わず、同じ行の読めた語は働かせる。`warn!`（`ShellIssue::AnimationOption`）を option の行 1 行につき 1 件、ファイル名・ブレスの見出し・原文・理由を添えて残す。理由（`AnimationOptionFault`）は、知らない語・空の語・閉じ括弧の無い並び・中身が空の並び・`exclusive` の無い行に書いた並び・読めない ID の要素・余分な欄である。閉じ括弧の無い並びと、読める ID が 1 つも無い並び（中身が空の並びを含む）は、その行の `exclusive` を働かせない。働く行には記録を残さない。
+- **着せ替えの animation（interval に `bind` を含む）の `exclusive`** は ukadoc に定めが無いので、読むときに捨て、その旨を添えて `warn!` を残す。
+- **部品（入れ子のサーフェス・element の子・film の子）の中の `exclusive`** は働かない。表を組むとき、面と animation ごとに 1 件の `warn!` を残す。`background` は部品の面のベースサーフェスの後ろに描く。`shared-index` は部品の時計の持ち越しを変えない。
+- **バルーンの面には option の行が届かない**。バルーンの絵は、ベースウェアが element だけを並べた surfaces.txt を組み立てて読むので、バルーンについての記録は要らない。
+
+**`exclusive`**
+
+- 排他のアニメーションが始まると、同じキャラクター（スコープ）の同じ面で再生している相手を、その時刻に止めて絵を消す。`always` の相手は欄を空にし、経過 0 の絵も描かない。終わって絵だけ残っている相手の絵も消す（SSP の測り M3。看板を `\i` で出し替える使い方がこれに頼る。`exclusive` が消したのか SSP がどの開始でも消すのかは分けて測っていない）。止めた相手ごとに `info!` を 1 件残す（`settle`）。
+- 再生している間、相手は新しく始めない。対象の開始は、interval の抽選・3 語の引き金・`always` と `hover` の乗っている間ループ・pattern定義の呼び出し・面に入った作り直しで、どれも同じ門（`holder_at`）を通る。排他のアニメーション自身の呼び出しで始める相手も止める（SSP の測り M2）。始められなかった開始は、ためて後から始めない。
+- 相手は、ID の並びがあればその ID、無ければ同じ面の部品でないほかのすべて。**並びが無いとき、着せ替えの animation は `bind` 単独だけでなく `bind+random` などの組み合わせも相手にしない**。並びに ID を書けば、再生を持つ着せ替えの animation（`bind+always` など）は相手になる。再生を持たない `bind` 単独は、並びに書いても止めない（`AnimationTable::excludes`）。ほかのキャラクターの animation と部品の時計は相手にならない。
+- 「終了」は、最後のコマを過ぎた時刻・`-1` のコマに着いた時刻・`stop` の呼び出しで止められた時刻・着せ替えや `hover` の門が閉じて止められた時刻・面が切り替わった時刻のどれか。最後のコマの絵が残っていても、最後のコマを過ぎた時刻に終わる（SSP の測り M1）。終了を `info!` で記録する（`log_exclusive_end`）。
+- 終了の後、`always` の相手は終了の時刻から頭のコマで始め直す（刻みの時刻に丸めない・`reopened_at`）。`random`・`sometimes`・`rarely`・`periodic`・`talk` は、止めていた間の当たりや時機をためず、次の抽選・時機から始める。止めていた間に始まる時機を迎えた `runonce` と `hover+runonce` は後から始めない。`hover` の乗っている間ループは、まだ当たり判定に乗っていれば頭から始める。排他のアニメーションが `always` や `hover` の乗っている間ループのときは、面が切り替わるか門が閉じて止められるまで続く。
+- 同じ時刻に開始の時機を迎えたときは、開始の種類に関係なく排他のアニメーションを先に決め（`start_top_at`）、その時刻の `settle` を通すので、相手の開始の記録も頭のコマの働きも出ない。排他のアニメーションどうしは抽選の順（スコープ・animation ID の小さい順）で先のものだけが始まる。
+
+**`background`**
+
+- 絵をベースサーフェスと、その上に重ねた element の後ろに描き、ベースサーフェスの透明な所と外の所で見える。前後は `background` の無い animation と同じ `animation-sort` の決まりで決める。interval の種類に関係なく働く。
+- 合成の計画は、段の中を背面の塊・静的層・前面の塊の順に積む（`Depth::Back`・`Depth::Front`）。背面のある段の前面の層は `NestWord::Front` の入れ子にまとめ、ベースサーフェスの最初の element の語が `overlay` 以外でも、前面の層を透明の上に描いてから背面の上へ `SOURCE_OVER` で重ねる。
+- `base` の描画メソッドは `background` があっても今の置き換えのままで、背面と前面の両方に `base` があれば描く順の最後（前面）が勝つ（`replace_root`）。`insert` で差し込まれた animation は、差し込んだ側の塊に描く。外形とクリックの当たりは `background` の無い絵と同じに数える。
+
+**`shared-index`**
+
+- `\s` で面を切り替えるとき、切り替え前の面で再生している `shared-index` の animation の、今出している pattern の番号を控える。切り替え後の面の同じ ID の animation に `shared-index` があり、同じ pattern の番号のコマがあれば、そのコマから続ける（`SharedCarry`・`Pace::start_at_frame`）。コマの並びの位置でなく pattern の番号で選ぶ。
+- 引き継いだコマの待ちは切り替えの時刻から数える。以後は切り替え後の定義・待ち・interval で進み、引き継いだコマより前のコマの呼び出しは当て直さない。引き継いだことを pattern の番号を添えて `info!` で記録する。
+- 次のときは引き継がず、今までの面の切り替えと同じに最初から扱う。片方の面にだけ `shared-index` がある・切り替え後に同じ pattern の番号が無い・切り替え前に再生していない・引き継ぐコマより前に `-1` のコマがある・切り替え後の再生の門が閉じている。まだ最初のコマを出していない再生は、切り替えの時刻から頭で続ける。
+- 引き継いだ `runonce` はその面の 1 回として数え、面を見せた時刻にもう一度始めない。引き継いだ排他のアニメーションは、切り替え後の animation に `exclusive` があれば排他を続け、無ければ切り替えの時刻に終了する。控えは同じキャラクターの中だけで使い、シェルかゴーストが替わるか、スロットやスコープが消えたら捨てる。控えを取るのは `\s` の切り替えのときだけである。
+
+**待機の負荷**
+
+- option を書いていないシェルの再生・重ね順・面の切り替え・記録は変わらない。排他のアニメーションが再生している間と、`background`・`shared-index` を書いたシェルの待機では、暖機の後の毎フレームで確保も再確保もしない（面の切り替えの瞬間は数えない）。
+
+- 判定は、読み方と記録を `crates/areka-parsers/src/shell/animation_options_tests.rs`・`decode_legacy_format_tests.rs`・`decode_tests_append_tests.rs`・`model_format_issue_tests.rs`、`background` の重ね順を `crates/areka-emo-compose/src/plan_background_tests.rs`・`plan_mix_tests.rs`、表の写しと相手の判定を `crates/areka-seriko/src/table_options_tests.rs`、`exclusive` を `looper_exclusive_tests.rs`・`looper_exclusive_end_tests.rs`・`looper_exclusive_scope_tests.rs`、`shared-index` を `looper_shared_tests.rs`・`pace_tests.rs`、待機の確保 0 を `looper_alloc_tests.rs`（いずれも `crates/areka-seriko/src/`）が固定する。SSP の測りの結果は `.kiro/specs/completed/seriko-animation-options/research.md` §8.5。
+- 定義の場所: 読み手 `crates/areka-parsers/src/shell/animation_options.rs`（`read_option_line`）・`decode.rs`、表の写し `crates/areka-seriko/src/table_options.rs`、`exclusive` の門と停止 `crates/areka-seriko/src/looper_exclusive.rs`（`holder_at`・`settle`・`reopened_at`・`log_exclusive_end`）、開始の順 `looper_start.rs`（`start_top_at`）、引き継ぎ `looper_shared.rs`・`pace.rs`、合成 `crates/areka-emo-compose/src/plan_stage.rs`・`plan_base.rs`・`plan_mix.rs`。
+- 出典 spec: `seriko-animation-options`（要件 1〜9・SSP の測り M1〜M3・設計の決め 1〜9）。
 
 ### SHIORI/2.x のゴーストとの話し方（ukadoc に無い）
 

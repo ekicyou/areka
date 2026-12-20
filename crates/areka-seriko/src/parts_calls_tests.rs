@@ -49,6 +49,7 @@ fn switch(rt: &mut LoopRuntime, states: &mut ScopeStates, sid: u32, at: TimePoin
         Slot::Shell,
         left,
         crate::stop_log::StopCause::SurfaceChanged,
+        at,
     );
     rt.refresh(&scope(), Slot::Shell, at, states);
 }

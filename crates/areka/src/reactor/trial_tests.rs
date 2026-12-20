@@ -321,7 +321,7 @@ fn info_shows_once_usable_and_again_one_second_later() {
 #[test]
 fn readme_shows_version_info_then_readme_and_only_readme_one_second_later() {
     let mut s = InfoScript {
-        readme: true,
+        kind: InfoKind::Readme,
         ..InfoScript::default()
     };
     let now = Instant::now();
@@ -343,13 +343,13 @@ fn readme_shows_version_info_then_readme_and_only_readme_one_second_later() {
 
 #[test]
 fn info_finishes_without_showing_when_the_foundation_is_unavailable_or_stopped() {
-    for readme in [false, true] {
+    for kind in [InfoKind::Info, InfoKind::Readme] {
         for state in [
             FoundationState::Unavailable(UnavailableReason::RuntimeMissing),
             FoundationState::Stopped,
         ] {
             let mut s = InfoScript {
-                readme,
+                kind,
                 ..InfoScript::default()
             };
             let (shown, events) = capture(|| s.advance(&state, Instant::now()));
@@ -398,7 +398,10 @@ fn the_info_trial_adds_only_its_own_run() {
             point: ScreenPoint { x: 0, y: 0 },
         }),
     );
-    assert!(!world.get_non_send::<InfoRun>().unwrap().0.readme);
+    assert_eq!(
+        world.get_non_send::<InfoRun>().unwrap().0.kind,
+        InfoKind::Info
+    );
     assert!(world.get_non_send::<TrialRun>().is_none());
 }
 
@@ -413,6 +416,69 @@ fn the_readme_trial_adds_the_info_run_with_the_readme() {
             point: ScreenPoint { x: 0, y: 0 },
         }),
     );
-    assert!(world.get_non_send::<InfoRun>().unwrap().0.readme);
+    assert_eq!(
+        world.get_non_send::<InfoRun>().unwrap().0.kind,
+        InfoKind::Readme
+    );
+    assert!(world.get_non_send::<TrialRun>().is_none());
+}
+
+#[test]
+fn settings_shows_the_settings_window_once_usable_and_again_one_second_later() {
+    let mut s = InfoScript {
+        kind: InfoKind::Settings,
+        ..InfoScript::default()
+    };
+    let now = Instant::now();
+    assert_eq!(s.advance(&FoundationState::Starting, now), []);
+    assert_eq!(s.advance(&FoundationState::Usable, now), [Show::Settings]);
+    assert_eq!(
+        s.advance(&FoundationState::Usable, now + Duration::from_millis(999)),
+        []
+    );
+    assert_eq!(
+        s.advance(&FoundationState::Usable, now + Duration::from_secs(1)),
+        [Show::Settings]
+    );
+    assert!(s.finished());
+}
+
+#[test]
+fn settings_only_records_when_the_foundation_is_unavailable_or_stopped() {
+    for state in [
+        FoundationState::Unavailable(UnavailableReason::RuntimeMissing),
+        FoundationState::Stopped,
+    ] {
+        let mut s = InfoScript {
+            kind: InfoKind::Settings,
+            ..InfoScript::default()
+        };
+        let (shown, events) = capture(|| s.advance(&state, Instant::now()));
+        assert_eq!(shown, [], "{state:?}");
+        assert!(s.finished(), "{state:?}");
+        assert_eq!(events.len(), 1, "{state:?}");
+        assert_eq!(
+            events[0].field_str("outcome"),
+            Some("settings_skipped"),
+            "{state:?}"
+        );
+    }
+}
+
+#[test]
+fn the_settings_trial_adds_the_info_run_with_the_settings_window() {
+    let mut world = World::new();
+    world.init_resource::<Schedules>();
+    install(
+        &mut world,
+        Some(TrialSpec {
+            scenario: TrialScenario::Settings,
+            point: ScreenPoint { x: 0, y: 0 },
+        }),
+    );
+    assert_eq!(
+        world.get_non_send::<InfoRun>().unwrap().0.kind,
+        InfoKind::Settings
+    );
     assert!(world.get_non_send::<TrialRun>().is_none());
 }

@@ -263,12 +263,12 @@ fn resolve_declared_returns_id_per_namespace() {
     assert_eq!(
         r.resolve(BindNamespace::Sakura, "腕", "上げ"),
         Some(1100),
-        "sakura 名前空間で宣言済みの組み合わせは着せ替え ID を得る（R3.2）"
+        "sakura 名前空間で宣言済みの組み合わせは着せ替え ID を得る"
     );
     assert_eq!(
         r.resolve(BindNamespace::Kero, "脚", "組む"),
         Some(2100),
-        "kero 名前空間で宣言済みの組み合わせは着せ替え ID を得る（R4.3・空表でない場合）"
+        "kero 名前空間で宣言済みの組み合わせは着せ替え ID を得る（空表でない場合）"
     );
 }
 
@@ -295,12 +295,12 @@ fn resolve_unknown_returns_none() {
     assert_eq!(
         r.resolve(BindNamespace::Sakura, "腕", "下げ"),
         None,
-        "宣言されていないパーツは解決不能（None・捏造しない・R3.7）"
+        "宣言されていないパーツは解決不能（None・捏造しない）"
     );
     assert_eq!(
         r.resolve(BindNamespace::Sakura, "髪", "上げ"),
         None,
-        "宣言されていないカテゴリは解決不能（None・R3.7）"
+        "宣言されていないカテゴリは解決不能（None）"
     );
 }
 
@@ -310,32 +310,32 @@ fn scope_namespace_maps_two_and_above_to_char() {
     assert_eq!(
         scope_namespace(&ActorKey::from("0")),
         Some(BindNamespace::Sakura),
-        "scope \"0\" は sakura 名前空間へ写像する（D7）"
+        "scope \"0\" は sakura 名前空間へ写像する"
     );
     assert_eq!(
         scope_namespace(&ActorKey::from("1")),
         Some(BindNamespace::Kero),
-        "scope \"1\" は kero 名前空間へ写像する（D7）"
+        "scope \"1\" は kero 名前空間へ写像する"
     );
     assert_eq!(
         scope_namespace(&ActorKey::from("2")),
         Some(BindNamespace::Char(2)),
-        "scope \"2\" は 3 人目（char2）の名前空間へ写像する（要件 14.2）"
+        "scope \"2\" は 3 人目（char2）の名前空間へ写像する"
     );
     assert_eq!(
         scope_namespace(&ActorKey::from("12")),
         Some(BindNamespace::Char(12)),
-        "2 以上の数はその番号の char の名前空間（要件 14.2）"
+        "2 以上の数はその番号の char の名前空間"
     );
     assert_eq!(
         scope_namespace(&ActorKey::from("balloon0")),
         None,
-        "非数値 scope は写像なし（D7・要件 14.2）"
+        "非数値 scope は写像なし"
     );
     assert_eq!(
         scope_namespace(&ActorKey::from("x")),
         None,
-        "その他の scope 識別子は判定なし（None・D7）"
+        "その他の scope 識別子は判定なし（None）"
     );
 }
 
@@ -494,7 +494,7 @@ fn parse_apply_explicit_on_off() {
             part: "伸び".into(),
             on: true
         },
-        "値 \"1\" は Apply{{on:true}}（実導出・R4.1）"
+        "値 \"1\" は Apply{{on:true}}（実導出）"
     );
     assert_eq!(
         parse_bind_directive(&["腕", "伸び", "0"]),
@@ -503,7 +503,7 @@ fn parse_apply_explicit_on_off() {
             part: "伸び".into(),
             on: false
         },
-        "値 \"0\" は Apply{{on:false}}（実導出・R4.1）"
+        "値 \"0\" は Apply{{on:false}}（実導出）"
     );
 }
 
@@ -516,7 +516,7 @@ fn parse_toggle_empty_or_absent_value() {
             category: "腕".into(),
             part: "伸び".into()
         },
-        "値トークン省略は Toggle（R4.2）"
+        "値トークン省略は Toggle"
     );
     assert_eq!(
         parse_bind_directive(&["腕", "伸び", ""]),
@@ -524,7 +524,7 @@ fn parse_toggle_empty_or_absent_value() {
             category: "腕".into(),
             part: "伸び".into()
         },
-        "値トークンが空欄（trim 後空）は Toggle（R4.2）"
+        "値トークンが空欄（trim 後空）は Toggle"
     );
 }
 
@@ -539,7 +539,7 @@ fn parse_category_wide_part_empty_or_absent() {
             category: "腕".into(),
             on: None
         },
-        "パーツ空欄・値空欄は CategoryWide{{on:None}}（R4.2）"
+        "パーツ空欄・値空欄は CategoryWide{{on:None}}"
     );
     assert_eq!(
         parse_bind_directive(&["腕"]),
@@ -547,7 +547,7 @@ fn parse_category_wide_part_empty_or_absent() {
             category: "腕".into(),
             on: None
         },
-        "パーツトークン省略は CategoryWide{{on:None}}（R4.2）"
+        "パーツトークン省略は CategoryWide{{on:None}}"
     );
     assert_eq!(
         parse_bind_directive(&["腕", "", "1"]),
@@ -555,7 +555,7 @@ fn parse_category_wide_part_empty_or_absent() {
             category: "腕".into(),
             on: Some(true)
         },
-        "パーツ空欄＋値 \"1\" は CategoryWide{{on:Some(true)}}（R4.2）"
+        "パーツ空欄＋値 \"1\" は CategoryWide{{on:Some(true)}}"
     );
     assert_eq!(
         parse_bind_directive(&["腕", "", "0"]),
@@ -563,7 +563,7 @@ fn parse_category_wide_part_empty_or_absent() {
             category: "腕".into(),
             on: Some(false)
         },
-        "パーツ空欄＋値 \"0\" は CategoryWide{{on:Some(false)}}（R4.2）"
+        "パーツ空欄＋値 \"0\" は CategoryWide{{on:Some(false)}}"
     );
     assert_eq!(
         parse_bind_directive(&["腕", "", "abc"]),
@@ -571,7 +571,7 @@ fn parse_category_wide_part_empty_or_absent() {
             category: "腕".into(),
             on: None
         },
-        "パーツ空欄＋不正値でも CategoryWide は寛容に on:None（Malformed にしない・R4.2）"
+        "パーツ空欄＋不正値でも CategoryWide は寛容に on:None（Malformed にしない）"
     );
 }
 
@@ -656,7 +656,7 @@ fn accumulate_basic_on_then_off() {
     assert_eq!(
         after_off.ids(),
         &[] as &[u32],
-        "on 済みを off で除去（脱衣・R3.3）"
+        "on 済みを off で除去（脱衣）"
     );
     assert_eq!(after_off, empty, "off で元の空集合へ戻る");
 }
@@ -669,7 +669,7 @@ fn accumulate_on_preserves_existing() {
     assert_eq!(
         after.ids(),
         &[1100, 1207],
-        "既存 1100 を保持したまま 1207 を追加（直前状態保持・R3.4）"
+        "既存 1100 を保持したまま 1207 を追加（直前状態保持）"
     );
 }
 
@@ -678,7 +678,7 @@ fn accumulate_on_preserves_existing() {
 fn accumulate_off_removes_only_target() {
     let base = BindSet::from_ids([1100, 1207]);
     let after = accumulate(&base, 1100, false);
-    assert_eq!(after.ids(), &[1207], "1100 のみ除去し 1207 は保持（R3.3）");
+    assert_eq!(after.ids(), &[1207], "1100 のみ除去し 1207 は保持");
 }
 
 /// 冪等 on→on: 同一 (id, on=true) を 2 回適用しても 1 回と同一集合。

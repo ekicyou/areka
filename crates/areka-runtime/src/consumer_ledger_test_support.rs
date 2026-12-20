@@ -41,6 +41,12 @@ pub fn samples() -> Vec<(&'static str, Option<&'static str>, Vec<&'static str>)>
         ("open", Some("explorer"), vec!["explorer", r"C:\x"]),
         ("open", Some("editor"), vec!["editor", "a.txt", "3"]),
         ("open", Some("mailer"), vec!["mailer", "a@b.c"]),
+        // readme_cue_tests.rs の configurationdialog_sends_a_settings_request_with_the_optional_id
+        (
+            "open",
+            Some("configurationdialog"),
+            vec!["configurationdialog", "ghost2"],
+        ),
         (JUMP_TAG_CARRIER, None, vec!["http://example.com/"]),
         // user_break_cue_tests.rs の enter／leave
         ("enter", Some("nouserbreakmode"), vec!["nouserbreakmode"]),

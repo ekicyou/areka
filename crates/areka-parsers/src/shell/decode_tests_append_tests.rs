@@ -65,6 +65,7 @@ animation0.pattern0,overlay,2206,0,0,0
     assert_eq!(
         shell.appends[0].animations,
         vec![Animation {
+            options: Default::default(),
             id: 0,
             interval: Interval::Random { k: 4 },
             patterns: vec![Pattern {
@@ -302,4 +303,40 @@ fn range_width_cap_is_shell_wide() {
         ]
     );
     assert!(text.issues.is_empty());
+}
+
+#[test]
+fn append_option_line_is_read_like_the_surface_brace() {
+    let input = "\
+descript
+{
+version,1
+}
+surface.append10
+{
+animation3.interval,always
+animation3.option,exclusive+shared-index,(1,2)
+animation4.option,exclusiv
+}
+";
+    let crate::shell::ShellText { shell, issues, .. } = crate::shell::parse_all(input);
+    let animations = &shell.appends[0].animations;
+    let options = &animations[0].options;
+    assert_eq!(
+        options
+            .exclusive
+            .as_ref()
+            .and_then(|e| e.targets.as_deref()),
+        Some(&[1, 2][..])
+    );
+    assert!(options.shared_index);
+    assert_eq!(animations[1].options, Default::default());
+    assert!(
+        matches!(
+            issues.as_slice(),
+            [crate::shell::ShellIssue::AnimationOption { heading, text, .. }]
+                if heading == "surface.append10" && text == "animation4.option,exclusiv"
+        ),
+        "{issues:?}"
+    );
 }

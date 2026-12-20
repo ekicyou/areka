@@ -11,6 +11,7 @@ fn import_anim(names: &[&str]) -> Animation {
 
 fn anim_with_method(method: &str, names: &[&str]) -> Animation {
     Animation {
+        options: Default::default(),
         id: 0,
         interval: Interval::Other("always".into()),
         patterns: names

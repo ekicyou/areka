@@ -83,6 +83,7 @@ pub(crate) const RECORDING: BodySystems = BodySystems {
     },
     stop_reactor: |world, _| record("stop_reactor", world),
     open_readme: |world, _, _| record("open_readme", world),
+    open_settings: |world, _, _| record("open_settings", world),
 };
 
 /// 同じスレッドで前に走ったテストの印の読み手・記録・忙しさの答えを戻す。

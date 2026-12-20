@@ -15,6 +15,7 @@ fn animation_bind_interval_with_single_pattern() {
     assert_eq!(
         shell.surfaces[0].animations,
         vec![Animation {
+            options: Default::default(),
             id: 100,
             interval: Interval::Bind,
             patterns: vec![Pattern {

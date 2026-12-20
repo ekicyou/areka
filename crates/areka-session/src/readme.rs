@@ -31,6 +31,8 @@ pub enum ReadmeRequest {
         dest: destination::Destination,
         runner: areka_ghost::sink::TalkRunner,
     },
+    /// 台本の `\![open,configurationdialog,ID]`（ID は第 2 引数・無ければ `None`）。
+    Settings { id: Option<String> },
 }
 
 /// 台本の説明書の要求の綴り（記録の `tag`）。
@@ -259,6 +261,10 @@ pub(crate) fn drain_readme_requests(world: &mut World) {
                 SCRIPT_README_TAG,
             ),
             ReadmeRequest::Open { dest, runner } => opener::submit_for_talk(world, dest, runner),
+            ReadmeRequest::Settings { id } => (crate::body_systems::BodySystems::of(world)
+                .open_settings)(
+                world, seat, id.as_deref()
+            ),
         }
     }
 }

@@ -15,7 +15,7 @@ use bevy_ecs::prelude::*;
 use dola::TimeSpan;
 use std::cell::Cell;
 use std::rc::Rc;
-use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
+use std::sync::{MutexGuard, mpsc};
 use std::time::Duration;
 use wintf::ecs::pointer::{Phase, PointerState, WheelDelta};
 use wintf::ecs::world::tick_waker::testing;
@@ -24,11 +24,20 @@ use wintf::ecs::{PhysicalPoint, Window};
 thread_local! {
     /// 真なら、どの位置も当たり判定「Swap」（止まったまま当たり判定が替わった、を作る）。
     static SWAPPED: Cell<bool> = const { Cell::new(false) };
+    /// 真なら、どの位置も当たり判定「無し」（面の替わりで当たりが消えた、を作る）。
+    static EMPTIED: Cell<bool> = const { Cell::new(false) };
+}
+
+pub(super) fn set_surface(swapped: bool, emptied: bool) {
+    SWAPPED.with(|s| s.set(swapped));
+    EMPTIED.with(|s| s.set(emptied));
 }
 
 /// x < 50 → Head、50 ≤ x < 100 → Face、それ以外 → 無し。座標は 2 倍（縮約後と分かるように）。
 fn mock(scope: u32, x: i64, y: i64) -> HitRegion {
-    let region = if SWAPPED.with(Cell::get) {
+    let region = if EMPTIED.with(Cell::get) {
+        None
+    } else if SWAPPED.with(Cell::get) {
         Some("Swap")
     } else if x < 50 {
         Some("Head")
@@ -44,19 +53,17 @@ fn mock(scope: u32, x: i64, y: i64) -> HitRegion {
     }
 }
 
-/// 起こしの期限はプロセスに 1 つなので、溜めを作るこのファイルのテストを順に回す。
-static SERIAL: Mutex<()> = Mutex::new(());
-
-struct Rig {
-    world: World,
-    rx: mpsc::Receiver<KanadeMsg>,
-    clock: Rc<Cell<u64>>,
+pub(super) struct Rig {
+    pub(super) world: World,
+    pub(super) rx: mpsc::Receiver<KanadeMsg>,
+    pub(super) clock: Rc<Cell<u64>>,
+    /// 溜めは起こしの期限を預けるので、プロセスに 1 つの起こしの跡を読む他のテストと順に回す。
     _serial: MutexGuard<'static, ()>,
 }
 
-fn rig() -> Rig {
-    let serial = SERIAL.lock().unwrap_or_else(PoisonError::into_inner);
-    SWAPPED.with(|s| s.set(false));
+pub(super) fn rig() -> Rig {
+    let serial = testing::lock();
+    set_surface(false, false);
     let clock = Rc::new(Cell::new(0));
     let c = clock.clone();
     let (world, rx) = world_with_wiring(mock, Box::new(move || c.get()));
@@ -70,7 +77,7 @@ fn rig() -> Rig {
 
 impl Rig {
     /// 偽のキャラ窓と、その子（絵の当たった所）。
-    fn window(&mut self, scope: usize) -> (Entity, Entity) {
+    pub(super) fn window(&mut self, scope: usize) -> (Entity, Entity) {
         let win = self
             .world
             .spawn((
@@ -88,7 +95,7 @@ impl Rig {
     }
 
     /// `e` に `PointerState` を載せる（ホイールは 0）。
-    fn point(&mut self, e: Entity, x: i32, y: i32) {
+    pub(super) fn point(&mut self, e: Entity, x: i32, y: i32) {
         self.point_wheel(e, x, y, 0, 0);
     }
 
@@ -103,11 +110,11 @@ impl Rig {
         });
     }
 
-    fn away(&mut self, e: Entity) {
+    pub(super) fn away(&mut self, e: Entity) {
         self.world.entity_mut(e).remove::<PointerState>();
     }
 
-    fn run(&mut self) -> Vec<MouseInput> {
+    pub(super) fn run(&mut self) -> Vec<MouseInput> {
         char_watch(&mut self.world);
         // 本番では FrameFinalize がホイールを 0 に戻す（1 tick だけ有効）。
         let owners: Vec<Entity> = self
@@ -125,12 +132,17 @@ impl Rig {
         drain_mouse(&self.rx)
     }
 
-    fn wiring(&self) -> &MouseWiring {
+    pub(super) fn wiring(&self) -> &MouseWiring {
         self.world.first_seat_map::<MouseWiring>().unwrap()
     }
 }
 
-fn hover(scope: u32, edge: HoverEdge, at: (i64, i64), region: Option<&str>) -> MouseInput {
+pub(super) fn hover(
+    scope: u32,
+    edge: HoverEdge,
+    at: (i64, i64),
+    region: Option<&str>,
+) -> MouseInput {
     MouseInput {
         scope,
         x: at.0,
@@ -363,7 +375,6 @@ fn pending_wheel_arms_the_wake_deadline_for_the_rest_of_the_interval() {
     let mut r = rig();
     let (_win, child) = r.window(0);
     r.point_wheel(child, 10, 5, 120, 0);
-    let _guard = testing::lock();
     r.run();
     testing::clear();
     r.clock.set(60);

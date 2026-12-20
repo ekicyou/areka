@@ -19,6 +19,13 @@ pub(crate) struct MouseMoveThrottle {
     last_sent_ms: Option<u64>,
 }
 
+impl MouseMoveThrottle {
+    /// 前回観測した位置が `pos` と同じか（同じなら [`plan_mouse_move`] は送らない）。
+    pub(crate) fn seen_at(&self, pos: (i64, i64)) -> bool {
+        self.last_pos == Some(pos)
+    }
+}
+
 /// 送出上限間隔（10Hz）。touch_detect.lua の 2 秒規律に対し 20 サンプル/2s の余裕。
 pub(crate) const MOUSE_MOVE_MIN_INTERVAL_MS: u64 = 100;
 
@@ -36,7 +43,7 @@ pub(crate) fn plan_mouse_move(
     region: &Option<String>,
     now_ms: u64,
 ) -> (MouseMoveThrottle, bool) {
-    let moved = state.last_pos != Some(pos);
+    let moved = !state.seen_at(pos);
     let region_changed = match &state.last_sent_region {
         None => true,
         Some(prev) => prev != region,

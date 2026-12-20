@@ -136,3 +136,8 @@
 - 着せ替えの集合を `actor_bind.rs` の `on_bind` を通らずに変える道を足すときは、前後で `before_dressing`・`note_dressed`（`looper_bind.rs`）を呼ぶ。呼ばないと、組み合わせの animation の始まりの時刻と始め直しが決まらない。
 - 台帳の `yen-e`・`endtalk`・`starttalk` の行の備考は今の動き（8 語と組み合わせ）に合わせてある。状態と持ち主は変えていない。
 - 参照先: `completed/seriko-interval-combinations/design.md` の「読む所」「再生の表」「着せ替えの時刻」の節。
+
+## 申し送り（`seriko-animation-options` より・2026-12-20 の実装の検証）
+
+- animation の `exclusive` の門が入った。台本から animation を始める道（`\i[ID]`・`\![anim,start,…]` など）を足すときは、始める前に `crates/areka-seriko/src/looper_exclusive.rs` の `holder_at` を当て、当たれば始めずに `debug!` を残す。排他のアニメーションを始めたら、その時刻に `settle` で相手を止める。今ある開始の道（抽選・`always`・3 語の引き金・pattern定義の呼び出し・shared-index の引き継ぎ）はすべてこの形で、`doc/COMPAT_ARCHITECTURE.md` §8 の節「animation の option」に一覧がある。
+- 刻みの開始の順は `crates/areka-seriko/src/looper_start.rs` の `start_top_at`（刻みの時刻より前の引き金 → 刻みの時刻ちょうどの排他のアニメーション → ほかの開始）に変わった。引き金は `plan_top_triggers` と `fire_top_triggers`（`due` の切れ端）に分かれ、`TickWork.due` は `(TimePoint, bool, u32)`（時刻・排他でない・ID）になった。

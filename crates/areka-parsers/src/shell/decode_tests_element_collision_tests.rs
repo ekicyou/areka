@@ -181,6 +181,7 @@ animation0.pattern0,overlay,100,0,0,0
     assert_eq!(
         shell.surfaces[0].animations,
         vec![Animation {
+            options: Default::default(),
             id: 0,
             interval: Interval::Bind,
             patterns: vec![Pattern {

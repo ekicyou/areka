@@ -73,3 +73,8 @@ element 1 枚・アニメーションのまとまり・サーフェス全体を�
 - 規模: 20〜26 タスク。分割の案: なし。畳む候補: なし。先に要るもの: 無し。
 - 同じウェーブに置けない: `seriko-animation-options`（`plan.rs` の重ね順・`plan.rs` を分ける作業とぶつかる）・`keyframe-definition`（`element_options.rs`・`normalized.rs`）。`window-timed-directives` とは触るファイルが重ならない（窓の `\![set,scaling]`・`\![set,alpha]` は `scale.rs` と `presenter/` の側）。ただし透過度と当たり（向こうの議題 2）・負の倍率の反転は、答えをそろえる。C44 には入らない。C45 の 3 本とは、`model.rs` の `ElementOptions` を触らなければ重ならない。
 - 優先度の区分: A。要件定義のモデル: Opus（計画から描画の節への受け渡しは今の境界の続き）。
+
+## 申し送り（`seriko-animation-options` より・2026-12-20 の実装の検証）
+
+- 段を開く所は `crates/areka-emo-compose/src/plan_stage.rs` の `open` に移り、「背面の塊 → 前面の開き（`Step::Front`）→ 静的層 → 前面の塊」に積む。前面の閉じは段の印（`FrameMark.front`）に持たせて段の終わりで積む。走査は前面の開きを `NestWord::Front`（`plan_mix.rs`）の入れ子に写し、中に `SOURCE_OVER` でない項があるときだけまとめにする。変換を足すときは、背面の塊と前面の入れ子の両方を通ることを確かめる。
+- `base` の置き換え（`plan_base.rs` の `replace_root`）は、背面の塊の始め・静的層の始め・前面の塊の始めの 3 つの境で読む。`plan.rs` の行番号は変わっている。

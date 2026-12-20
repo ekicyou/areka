@@ -175,7 +175,7 @@ impl TimedCore {
         match self.rt.value(variable)? {
             EvaluatedValue::Float(v) => Some(*v),
             EvaluatedValue::Integer(v) => Some(*v as f64),
-            EvaluatedValue::Object(_) => None,
+            EvaluatedValue::Object(_) | EvaluatedValue::Keyframe(_) => None,
         }
     }
 }

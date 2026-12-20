@@ -602,6 +602,10 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 **2026-12-19 の追加（`window-snap`）**: `window-snap` の行を 1 行足した。この spec が descript の `seriko.alignmenttodesktop` を、作業領域が変わったときも `top`・`bottom`・`left`・`right` のどの辺へも沿わせ直し、`osuwari` をお座りとして読むので、台帳 `ledger/assets.toml` の 8 項目（接頭辞なし・`sakura.`・`kero.`・`char*.` をゴーストとシェルの descript で）を実装済みへ移し、宛先をこの spec にした。8 項目はすべて `linkage.md` の束「窓の配置と重なり」に属するので、段階 A の表と節の「窓の配置と重なり」の行にこの spec（8 件）を足し、節の構成 124 件の状態を数え直した。8 件は ⑴（全数）にも ⑵（過半）にも当たらないので、候補 spec 名の案の欄は変えていない。足した行の中身は `stage = "A"`・`bundle = "窓の配置と重なり"`・`owner_count = 8`・`wave = "C43-③"` で、段階は「窓の配置と重なり」が順位表で置かれている段階の写し、ウェーブは基準になるロードマップ（`.kiro/steering/roadmap.md`）の写しである。行数は `[briefs].count` に合わせてある。
 
+**2026-12-19 の追加（`mouse-hover-event`）**: `mouse-hover-event` の行を 1 行足した。この spec がキャラクターの当たり判定の上でカーソルが止まったときに `OnMouseHover` を送るので、台帳 `ledger/shiori.toml` の 1 項目（`OnMouseHover`）を未対応から実装済みへ移し、宛先をこの spec にした（それまで宛先が空だった）。この 1 項目は `linkage.md` の束「撫で」に属するので、段階 A の表の「撫で」の行にこの spec（1 件）を足した。「撫で」の束の構成は **33 件**（`linkage.md` の `members` を数えた）で、1 件は ⑴（全数）にも ⑵（過半）にも当たらないので、候補 spec 名の案の欄は変えていない。足した行の中身は `stage = "A"`・`bundle = "撫で"`・`owner_count = 1`・`wave = "C44-③"` で、段階は「撫で」が順位表で置かれている段階の写し、ウェーブは基準になるロードマップ（`.kiro/steering/roadmap.md`）の写しである。行数は `[briefs].count` に合わせてある。
+
+**2026-12-20 の追加（`seriko-animation-options`）**: `seriko-animation-options` の行を 1 行足した。この spec がシェルの `animation*.option` の `exclusive`・`background`・`shared-index` を ukadoc の定めどおりに働かせるので、台帳 `ledger/assets.toml` の 4 項目（option 欄の総論・`exclusive`・`background`・`shared-index`）を未対応から実装済みへ移し、宛先をこの spec にした。4 項目はすべて `linkage.md` の束「サーフェスアニメーション」に属するので、段階 A の表と節の「サーフェスアニメーション」の行にこの spec（4 件）を足し、節の構成 47 件の状態を数え直した。「サーフェスアニメーション」の束の構成は **47 件**（`linkage.md` の `members` を数えた）で、4 件は ⑴（全数）にも ⑵（過半）にも当たらないので、候補 spec 名の案の欄は変えていない。足した行の中身は `stage = "A"`・`bundle = "サーフェスアニメーション"`・`owner_count = 4`・`wave = "C44-②"` で、段階は「サーフェスアニメーション」が順位表で置かれている段階の写し、ウェーブは基準になるロードマップ（`.kiro/steering/roadmap.md`）の写しである。行数は `[briefs].count` に合わせ、`snapshot_on` は **2026-12-20** にした。
+
 **候補 spec 名の案が既存の説明書と同じ綴りになっている行は 3 行あり、そのうち裁定が要るものは
 2 行である。** 数え方: 5 つの段階の表のうち案を置いた行（行数と、そこから新しい名前の数が
 どう決まるかは「読み方」にある。ここには写さない）の綴りを、いまの spec の置き場の直下に
@@ -636,8 +640,8 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 84
-snapshot_on = "2026-12-18"
+count = 87
+snapshot_on = "2026-12-20"
 ```
 
 **段階と束の決め方**: その spec が台帳 4 本の宛先の欄に持つ id を全部引き、**いちばん多くを含む
@@ -1267,6 +1271,27 @@ stage = "A"
 bundle = "窓の配置と重なり"
 owner_count = 5
 wave = "C44"
+
+[[spec]]
+name = "mouse-hover-event"
+stage = "A"
+bundle = "撫で"
+owner_count = 1
+wave = "C44-③"
+
+[[spec]]
+name = "seriko-animation-options"
+stage = "A"
+bundle = "サーフェスアニメーション"
+owner_count = 4
+wave = "C44-②"
+
+[[spec]]
+name = "reactor-settings-window"
+none = true
+reason = "束はまだ割り当てていない。右クリックメニューの「設定…」の項目名を SHIORI から引き（configurationbutton.caption）、台本の \\![open,configurationdialog,ID] で設定の窓を開く（2 件・状態は実装済み）。OnConfigurationDialogHelp は送らない理由とともに持つ（1 件・状態は未実装）。"
+owner_count = 3
+wave = "C44"
 ```
 
 **新しい説明書の登記先はこの文書ではない。** 起票した spec を登記するのは正本のロードマップの
@@ -1284,7 +1309,7 @@ spec 台帳で、この表はそれを写した写真である。
 | 3 | 名前の記憶 | `areka-P0-user-name-memory` | `currentghost-property-tree`（W15・1 件）／`areka-P0-package-mount`（完了・2 件）／`areka-P0-sylphya`（完了・2 件）／`areka-P0-sakura-dialogue-tags`（完了・1 件）／`areka-P0-baseware-root-layout`（A1 後段・1 件） | 第 1 波（先頭ウェーブ） |
 | 4 | 起動と挨拶 | `areka-P0-boot-greeting-canon` | `areka-P0-charset-canon`（完了・2 件）／`areka-P0-package-mount`（完了・1 件）／`areka-P0-baseware-root-layout`（A1 後段・3 件） | 第 1 波（先頭ウェーブ） |
 | 5 | バルーンの文字 | `areka-P0-balloon-font-canon`（残余） | `currentghost-property-tree`（W15・13 件）／`text-align-shadow-canon`（W15・9 件）／`areka-P0-text-decoration-canon`（完了・16 件）／`areka-P0-balloon-font-descript-keys`（完了・7 件）／`areka-P0-balloon-parse`（完了・5 件）／`areka-P0-balloon-vertical-canon`（完了・4 件）／`areka-P0-cursor-tag-canon`（完了・1 件）／`script-small-tags`（v0.1.0・1 件） | 第 1 波（先頭ウェーブ） |
-| 6 | サーフェスアニメーション | `areka-P0-seriko-animation-canon` | `currentghost-property-tree`（W15・6 件）／`areka-P0-shell-parse`（完了・2 件）／`areka-P0-seriko-trigger-intervals`（C5 の候補・3 件）／`seriko-interval-combinations`（シェルの element の列・1 件）／`seriko-pattern-calls`（C13・8 件） | 第 1 波（先頭ウェーブ） |
+| 6 | サーフェスアニメーション | `areka-P0-seriko-animation-canon` | `currentghost-property-tree`（W15・6 件）／`areka-P0-shell-parse`（完了・2 件）／`areka-P0-seriko-trigger-intervals`（C5 の候補・3 件）／`seriko-interval-combinations`（シェルの element の列・1 件）／`seriko-pattern-calls`（C13・8 件）／`seriko-animation-options`（C44-②・4 件） | 第 1 波（先頭ウェーブ） |
 | 7 | 入力窓とダイアログ | `areka-P0-inputbox-dialog` | **0 本** | 第 2 波 |
 | 7 | 自発発話 | `areka-P0-idle-talk-canon` | **0 本** | 第 2 波 |
 | 8 | 終了 | `areka-P0-shutdown-canon` | **0 本** | 第 2 波 |
@@ -1293,7 +1318,7 @@ spec 台帳で、この表はそれを写した写真である。
 | 10 | バルーンのリンク | `anchor-style-canon`（既存 spec がそのまま引受先・構成 60 件のうち未対応の 59 件の全数を `owner` に持つ。残る 1 件は `areka-P0-anchor-tag-canon` が実装済みにした） | `anchor-style-canon`（文字とバルーンの列・59 件）／`areka-P0-anchor-tag-canon`（C5-①・1 件） | 第 2 波 |
 | 10 | マウスの矢印 | `areka-P0-mouse-cursor-canon` | `currentghost-property-tree`（W15・15 件）／`shell-mouse-cursor`（v0.1.0・2 件） | 第 2 波 |
 | 11 | メニュー | `areka-P0-ownerdraw-menu-canon` | `areka-P0-popup-menu-minimal`（A0・8 件）／`property-catalog-lists`（W16・4 件）／`areka-P0-shell-balloon-switch`（B8・2 件）／`areka-P0-baseware-root-layout`（A1 後段・1 件）／`areka-P0-ghost-install`（B5-②・1 件）／`areka-P0-network-update`（B7・1 件）／`areka-P0-ghost-shell-balloon-switch`（B3-①・1 件）／`areka-P0-move-canon`（v0.0.3・1 件）／`areka-P0-window-link-directives`（C10-②・1 件）／`popup-menu-shell-look`（v0.1.0・22 件）／`popup-menu-extra-resources`（C15-⑥・1 件） | 第 2 波 |
-| 12 | 撫で | `areka-P0-touch-events-canon` | `currentghost-property-tree`（W15・5 件）／`areka-P0-shell-parse`（完了・1 件）／`areka-P0-mouse-drag-events`（C3-④・2 件）／`mouse-click-wheel-events`（v0.1.0・3 件）／`collisionex-regions`（C22-①・1 件） | 第 2 波 |
+| 12 | 撫で | `areka-P0-touch-events-canon` | `currentghost-property-tree`（W15・5 件）／`areka-P0-shell-parse`（完了・1 件）／`areka-P0-mouse-drag-events`（C3-④・2 件）／`mouse-click-wheel-events`（v0.1.0・3 件）／`collisionex-regions`（C22-①・1 件）／`mouse-hover-event`（C44-③・1 件） | 第 2 波 |
 | 13 | バルーンの付属画像 | `areka-P0-balloon-inline-image` | `balloon-canon-residue`（W14・4 件）／`balloon-scroll-arrows`（v0.1.0・5 件） | 第 2 波 |
 | 14 | イベントの呼び起こし | `areka-P0-raise-event-tag` | `property-query-channels`（W14・1 件） | 第 2 波 |
 | 14 | 選択肢の目印 | `areka-P0-choice-marker-rest`（残余） | `choice-marker-styling`（W16・39 件）／`script-small-tags`（v0.1.0・1 件） | 第 2 波 |
@@ -1757,10 +1782,10 @@ spec 台帳で、この表はそれを写した写真である。
 **3 行の要約**
 
 - 問題: 目も口も動かない止め絵のまま立ち、まばたきも面の切り替えも作者の定義どおりには動かない。
-- 現状（棚卸の時点の数。2026-10-10 の `seriko-trigger-intervals` の後の台帳では実装済み 7・語彙のみ 10・縮退 3）: 構成 47 件の状態は実装済み 2・未対応 27・語彙のみ 16・縮退 2 で、壊れる 75 件のうち 4 件がここにある。M1 の実機一周はこの束を 3 項目（項目 3・4・10）で見て合格しているが、それは emo2 が使う範囲の再生である。
+- 現状（棚卸の時点の数。2026-12-20 に台帳から数え直すと実装済み 20・未対応 16・語彙のみ 9・縮退 2）: 構成 47 件の状態は実装済み 2・未対応 27・語彙のみ 16・縮退 2 で、壊れる 75 件のうち 4 件がここにある。M1 の実機一周はこの束を 3 項目（項目 3・4・10）で見て合格しているが、それは emo2 が使う範囲の再生である。
 - 何が変わるか: シェルの定義に書かれた再生の指定が一通り効き、面の切り替えと重ね絵が作者の意図どおりに動く。
 
-**依存する既存 spec**: `currentghost-property-tree`（W15・6 件）／`areka-P0-shell-parse`（完了・2 件）／`areka-P0-seriko-trigger-intervals`（C5 の候補・3 件）／`seriko-interval-combinations`（シェルの element の列・1 件）／`seriko-pattern-calls`（C13・8 件）
+**依存する既存 spec**: `currentghost-property-tree`（W15・6 件）／`areka-P0-shell-parse`（完了・2 件）／`areka-P0-seriko-trigger-intervals`（C5 の候補・3 件）／`seriko-interval-combinations`（シェルの element の列・1 件）／`seriko-pattern-calls`（C13・8 件）／`seriko-animation-options`（C44-②・4 件）
 
 **構成 id（全 47 件）**
 

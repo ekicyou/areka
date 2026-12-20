@@ -743,6 +743,7 @@ fn picture_frame_written_to_a_part_is_kept_when_another_part_is_unwritten() {
         needs_bind: false,
         once_first: false,
         hover: None,
+        options: Default::default(),
         frames: vec![draw_frame(20, ms(0)), picture_frame(7, ms(100), 2, 4)],
     };
     let mut p = PatternState::default();

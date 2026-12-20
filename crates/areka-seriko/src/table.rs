@@ -145,6 +145,8 @@ pub struct LoopAnimation {
     pub once_first: bool,
     /// 当たり判定に乗っている間だけ動く（hover の語）なら、結び付けた当たり判定の名前（書いたまま）。
     pub hover: Option<Box<str>>,
+    /// option の写し（書いていない animation は既定）。
+    pub options: crate::table_options::LoopOptions,
     /// pattern index 昇順・非空保証のコマ列（構築時ガード）。
     pub frames: Vec<LoopFrame>,
 }
@@ -188,7 +190,8 @@ impl LoopAnimation {
 #[derive(Debug, Clone, Default)]
 pub struct AnimationTable {
     animations: BTreeMap<u32, Vec<LoopAnimation>>,
-    /// 表示 surface id → `animations` の位置を animation id の昇順に並べたもの（抽選の固定順）。
+    /// 表示 surface id → `animations` の位置を、排他のアニメーションを先に、それぞれ animation id の昇順に
+    /// 並べたもの（抽選の固定順）。
     lottery: BTreeMap<u32, Vec<usize>>,
     /// 動く絵の子 → その `always` 1 本。
     films: BTreeMap<FilmId, LoopAnimation>,
@@ -233,7 +236,7 @@ pub(crate) fn always_trigger(
         tracing::warn!(
             surface_id,
             animation_id,
-            "seriko table: always の待ち時間の合計が 0 ゆえ非採録（1 周だけ評価した絵のまま・要件 4.6）"
+            "seriko table: always の待ち時間の合計が 0 ゆえ非採録（1 周だけ評価した絵のまま）"
         );
         return None;
     }
@@ -252,7 +255,7 @@ fn warn_invalid_number(surface_id: u32, animation_id: u32, vocab: &str) {
         surface_id,
         animation_id,
         vocab,
-        "seriko table: talk/periodic の数値が無効ゆえ非採録（要件 1.5・7.2）"
+        "seriko table: talk/periodic の数値が無効ゆえ非採録"
     );
 }
 
@@ -376,7 +379,7 @@ impl AnimationTable {
                                     surface_id,
                                     animation_id = anim.id,
                                     vocab = &**vocab,
-                                    "seriko table: 未駆動 interval 語彙ゆえ非採録（元語彙保持・要件 8.2/11.4）"
+                                    "seriko table: 未駆動 interval 語彙ゆえ非採録（元語彙保持）"
                                 );
                                 continue;
                             }
@@ -387,7 +390,7 @@ impl AnimationTable {
                             surface_id,
                             animation_id = anim.id,
                             interval = ?other,
-                            "seriko table: 未知 interval variant は非採録（将来 additive シーム・要件 8.2）"
+                            "seriko table: 未知 interval variant は非採録（将来 additive シーム）"
                         );
                         continue;
                     }
@@ -400,7 +403,7 @@ impl AnimationTable {
                     tracing::warn!(
                         surface_id,
                         animation_id = anim.id,
-                        "seriko table: k==0 は 1/N 抽選が定義不能ゆえ非採録（要件 8.3）"
+                        "seriko table: k==0 は 1/N 抽選が定義不能ゆえ非採録"
                     );
                     continue;
                 }
@@ -420,7 +423,7 @@ impl AnimationTable {
                     tracing::warn!(
                         surface_id,
                         animation_id = anim.id,
-                        "seriko table: コマ列が空のアニメは非採録（要件 8.3）"
+                        "seriko table: コマ列が空のアニメは非採録"
                     );
                     continue;
                 }
@@ -461,7 +464,7 @@ impl AnimationTable {
                         animation_id = anim.id,
                         vocab,
                         value,
-                        "seriko table: 引き金の語を採録（要件 7.1）"
+                        "seriko table: 引き金の語を採録"
                     );
                 }
 
@@ -471,6 +474,7 @@ impl AnimationTable {
                     needs_bind,
                     once_first,
                     hover,
+                    options: crate::table_options::loop_options(&anim.options, &patterns),
                     frames,
                 });
             }
@@ -528,6 +532,7 @@ impl AnimationTable {
                     needs_bind: false,
                     once_first: false,
                     hover: None,
+                    options: Default::default(),
                     frames,
                 },
             );
@@ -537,7 +542,7 @@ impl AnimationTable {
             tracing::warn!(
                 path = skip.path.as_str(),
                 reason = ?skip.reason,
-                "seriko table: 動く絵を分解しないので動かさない（1 枚目の静止画・要件 2.5・8.2）"
+                "seriko table: 動く絵を分解しないので動かさない（1 枚目の静止画）"
             );
         }
         let imports = crate::table_import::child_animations(world);
@@ -565,9 +570,11 @@ impl AnimationTable {
             .flat_map(|a| &a.frames)
             .filter(|f| f.act == FrameAct::Draw)
             .filter_map(|f| u32::try_from(f.surface_id).ok());
-        let has_animated_parts = nested.chain(framed).any(|id| {
+        let parts: BTreeSet<u32> = nested.chain(framed).collect();
+        crate::table_options::log_part_exclusive(world, &table, &parts);
+        let has_animated_parts = parts.iter().any(|id| {
             table
-                .get(&id)
+                .get(id)
                 .is_some_and(|a| a.iter().any(LoopAnimation::moves_by_itself))
         }) || rows()
             .any(|p| p.films.iter().any(|f| films.contains_key(f)))
@@ -588,7 +595,7 @@ impl AnimationTable {
             .iter()
             .map(|(&sid, anims)| {
                 let mut order: Vec<usize> = (0..anims.len()).collect();
-                order.sort_by_key(|&i| anims[i].id);
+                order.sort_by_key(|&i| (anims[i].options.exclusive.is_none(), anims[i].id));
                 (sid, order)
             })
             .collect();
@@ -615,7 +622,7 @@ impl AnimationTable {
             .map_or(&[][..], Vec::as_slice)
     }
 
-    /// 指定 surface id のアニメを抽選の固定順（animation id の昇順）で引く。
+    /// 指定 surface id のアニメを抽選の固定順（排他のアニメーションが先・それぞれ animation id の昇順）で引く。
     pub(crate) fn lottery_order(&self, surface_id: u32) -> impl Iterator<Item = &LoopAnimation> {
         let anims = self.animations(surface_id);
         let order = self.lottery.get(&surface_id).map_or(&[][..], Vec::as_slice);

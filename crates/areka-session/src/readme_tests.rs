@@ -267,6 +267,55 @@ fn drain_hands_the_script_readme_request_to_the_body() {
     assert!(jobs.try_recv().is_err(), "本体の口が開き方を決める");
 }
 
+thread_local! {
+    static SETTINGS_OPENED: std::cell::RefCell<Vec<(GhostSeatId, Option<String>)>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 台本の設定の窓の頼みは、席と ID のまま本体の口 `open_settings` へ渡す。
+#[test]
+fn drain_hands_the_settings_request_to_the_body() {
+    let mut world = World::new();
+    let tx = wired(&mut world, PathBuf::from("readme.txt"));
+    world.insert_resource(crate::body_systems::BodySystems {
+        open_settings: |_, seat, id| {
+            SETTINGS_OPENED.with(|o| o.borrow_mut().push((seat, id.map(str::to_owned))))
+        },
+        ..crate::body_systems::NO_BODY
+    });
+
+    tx.send(ReadmeRequest::Settings { id: None })
+        .expect("受信口は生存している");
+    tx.send(ReadmeRequest::Settings {
+        id: Some("ghost2".to_owned()),
+    })
+    .expect("受信口は生存している");
+    drain_readme_requests(&mut world);
+
+    assert_eq!(
+        SETTINGS_OPENED.with(|o| std::mem::take(&mut *o.borrow_mut())),
+        vec![
+            (GhostSeatId::FIRST, None),
+            (GhostSeatId::FIRST, Some("ghost2".to_owned())),
+        ]
+    );
+}
+
+/// 本体を差し込まない走りの既定の口は debug の記録を 1 行残すだけで、落ちない。
+#[test]
+fn no_body_open_settings_only_records_a_debug_line() {
+    let mut world = World::new();
+    let ((), logs) = capture_lines(LineFormat::LevelTargetFields, || {
+        (crate::body_systems::NO_BODY.open_settings)(&mut world, GhostSeatId::FIRST, Some("x"))
+    });
+
+    assert_eq!(logs.len(), 1, "記録は 1 行: {logs:?}");
+    assert!(
+        logs[0].contains("level=DEBUG") && logs[0].contains("settings_open_skipped"),
+        "{logs:?}"
+    );
+}
+
 /// 本体の口が無いとき（`NO_BODY`）の `open_readme` は OS の関連付けへ渡す道（`open_from_world`）。
 #[test]
 fn no_body_open_readme_hands_the_file_to_the_opener() {

@@ -54,19 +54,55 @@ fn names_and_defaults() {
     );
 }
 
-// ---- resolve_limit の 6 分岐 ----
+// ---- 覚えた値の文字の読み ----
 
 #[test]
-fn resolve_not_present_is_default_without_warning() {
-    assert_eq!(resolve_limit("N", Err(VarError::NotPresent), 5), (5, None));
-}
-
-#[test]
-fn resolve_positive_number_is_taken() {
-    assert_eq!(resolve_limit("N", Ok("42".into()), 5), (42, None));
+fn parse_limit_takes_only_positive_integers() {
+    assert_eq!(parse_limit("42"), Some(42));
     // 前後の空白は除いて読む。
-    assert_eq!(resolve_limit("N", Ok(" 42 ".into()), 5), (42, None));
+    assert_eq!(parse_limit(" 42 "), Some(42));
+    assert_eq!(parse_limit("0"), None);
+    assert_eq!(parse_limit("-3"), None);
+    assert_eq!(parse_limit("abc"), None);
+    assert_eq!(parse_limit(""), None);
 }
+
+// ---- 解き方の順 ----
+
+#[test]
+fn resolve_env_wins_over_remembered() {
+    assert_eq!(
+        resolve(MAX_FRAMES_ENV, Some(7), Some(9), 5),
+        LimitItem {
+            value: 7,
+            source: LimitSource::Env(MAX_FRAMES_ENV)
+        }
+    );
+}
+
+#[test]
+fn resolve_remembered_when_no_env() {
+    assert_eq!(
+        resolve(MAX_FRAMES_ENV, None, Some(9), 5),
+        LimitItem {
+            value: 9,
+            source: LimitSource::Remembered
+        }
+    );
+}
+
+#[test]
+fn resolve_default_when_neither() {
+    assert_eq!(
+        resolve(MAX_FRAMES_ENV, None, None, 5),
+        LimitItem {
+            value: 5,
+            source: LimitSource::Default
+        }
+    );
+}
+
+// ---- 環境変数の読み ----
 
 fn warned(name: &'static str, given: &str) -> Option<LimitWarning> {
     Some(LimitWarning {
@@ -76,120 +112,131 @@ fn warned(name: &'static str, given: &str) -> Option<LimitWarning> {
 }
 
 #[test]
-fn resolve_not_a_number_is_default_with_warning() {
+fn read_env_value_not_present_is_none_without_warning() {
+    assert_eq!(read_env_value("N", Err(VarError::NotPresent)), (None, None));
+}
+
+#[test]
+fn read_env_value_positive_number_is_taken() {
+    assert_eq!(read_env_value("N", Ok(" 42 ".into())), (Some(42), None));
+}
+
+#[test]
+fn read_env_value_unreadable_is_none_with_warning() {
+    for bad in ["abc", "0", "-3"] {
+        assert_eq!(
+            read_env_value("N", Ok(bad.into())),
+            (None, warned("N", bad)),
+            "{bad}"
+        );
+    }
     assert_eq!(
-        resolve_limit("N", Ok("abc".into()), 5),
-        (5, warned("N", "abc"))
+        read_env_value("N", Err(not_unicode())),
+        (None, warned("N", "A\u{FFFD}"))
     );
 }
 
 #[test]
-fn resolve_zero_is_default_with_warning() {
-    assert_eq!(resolve_limit("N", Ok("0".into()), 5), (5, warned("N", "0")));
-}
-
-#[test]
-fn resolve_negative_is_default_with_warning() {
-    assert_eq!(
-        resolve_limit("N", Ok("-3".into()), 5),
-        (5, warned("N", "-3"))
-    );
-}
-
-#[test]
-fn resolve_not_unicode_is_default_with_lossy_copy() {
-    assert_eq!(
-        resolve_limit("N", Err(not_unicode()), 5),
-        (5, warned("N", "A\u{FFFD}"))
-    );
-}
-
-// ---- from_lookup の割り当て ----
-
-#[test]
-fn from_lookup_assigns_each_name_to_its_field() {
-    let (limits, warnings) = AnimationLimits::from_lookup(lookup_of(
+fn env_values_assigns_each_name_to_its_item() {
+    let (values, warnings) = env_values_from_lookup(lookup_of(
         Some(Some("7")),
         Some(Some("11")),
         Some(Some("13")),
     ));
-    assert_eq!(
-        limits,
-        AnimationLimits {
-            max_frames: 7,
-            max_pixels: 11,
-            max_total_pixels: 13,
-        }
-    );
+    assert_eq!(values, [Some(7), Some(11), Some(13)]);
     assert!(warnings.is_empty(), "{warnings:?}");
 }
 
 #[test]
-fn from_lookup_one_broken_item_falls_back_alone() {
-    let (limits, warnings) = AnimationLimits::from_lookup(lookup_of(
-        Some(Some("7")),
-        Some(Some("x")),
-        Some(Some("13")),
-    ));
+fn env_values_unreadable_item_is_absent_alone() {
+    let (values, warnings) =
+        env_values_from_lookup(lookup_of(Some(Some("7")), Some(Some("x")), Some(None)));
+    assert_eq!(values, [Some(7), None, None]);
+    assert_eq!(warnings.len(), 2, "{warnings:?}");
+    assert_eq!(warnings[0], warned(MAX_PIXELS_ENV, "x").unwrap());
+    assert_eq!(warnings[1].name, MAX_TOTAL_PIXELS_ENV);
+}
+
+/// 読めない環境変数は無いものとして扱われ、覚えた値があればそれが効く。
+#[test]
+fn unreadable_env_falls_through_to_remembered() {
+    let (env, _) = env_values_from_lookup(lookup_of(Some(Some("0")), None, None));
+    let state = LimitsState::new(env);
+    state.set_remembered(LimitKind::Frames, Some(9));
     assert_eq!(
-        limits,
-        AnimationLimits {
-            max_frames: 7,
-            max_pixels: AnimationLimits::default().max_pixels,
-            max_total_pixels: 13,
+        state.report().frames,
+        LimitItem {
+            value: 9,
+            source: LimitSource::Remembered
         }
     );
-    assert_eq!(
-        warnings,
-        vec![LimitWarning {
-            name: MAX_PIXELS_ENV,
-            given: "x".into()
-        }]
-    );
 }
 
+/// 読めない値を返す引き手では `WARN` が 1 行（変数の名と値を含む）。
 #[test]
-fn from_lookup_all_unset_is_default() {
-    let (limits, warnings) = AnimationLimits::from_lookup(lookup_of(None, None, None));
-    assert_eq!(limits, AnimationLimits::default());
-    assert!(warnings.is_empty(), "{warnings:?}");
-}
-
-#[test]
-fn from_lookup_not_unicode_falls_back_alone() {
-    let (limits, warnings) =
-        AnimationLimits::from_lookup(lookup_of(Some(Some("7")), Some(Some("11")), Some(None)));
-    assert_eq!(
-        limits,
-        AnimationLimits {
-            max_frames: 7,
-            max_pixels: 11,
-            max_total_pixels: AnimationLimits::default().max_total_pixels,
-        }
-    );
-    assert_eq!(warnings.len(), 1, "{warnings:?}");
-    assert_eq!(warnings[0].name, MAX_TOTAL_PIXELS_ENV);
-}
-
-/// 読めない値を返す引き手では `WARN` が 1 行（変数の名と値を含む）で、その項目は既定。
-#[test]
-fn from_env_with_warns_once_for_the_unreadable_item() {
-    let (limits, log) = crate::log_capture::capture_logs(|| {
-        AnimationLimits::from_env_with(lookup_of(Some(Some("7")), Some(Some("x")), None))
+fn read_env_values_warns_once_for_the_unreadable_item() {
+    let (values, log) = crate::log_capture::capture_logs(|| {
+        read_env_values(lookup_of(Some(Some("7")), Some(Some("x")), None))
     });
-    assert_eq!(
-        limits,
-        AnimationLimits {
-            max_frames: 7,
-            ..AnimationLimits::default()
-        }
-    );
+    assert_eq!(values, [Some(7), None, None]);
     let warns: Vec<&str> = log.lines().filter(|l| l.contains("level=WARN")).collect();
     assert_eq!(warns.len(), 1, "{log}");
     assert!(
         warns[0].contains(MAX_PIXELS_ENV) && warns[0].contains("value=x"),
         "{log}"
     );
+}
+
+// ---- 覚えた値の差し替え ----
+
+#[test]
+fn state_report_follows_env_then_remembered_then_default() {
+    let state = LimitsState::new([Some(7), None, None]);
+    state.set_remembered(LimitKind::Frames, Some(100));
+    state.set_remembered(LimitKind::Pixels, Some(11));
+    let d = AnimationLimits::default();
+    assert_eq!(
+        state.report(),
+        LimitsReport {
+            frames: LimitItem {
+                value: 7,
+                source: LimitSource::Env(MAX_FRAMES_ENV)
+            },
+            pixels: LimitItem {
+                value: 11,
+                source: LimitSource::Remembered
+            },
+            total_pixels: LimitItem {
+                value: d.max_total_pixels,
+                source: LimitSource::Default
+            },
+        }
+    );
+}
+
+#[test]
+fn state_current_returns_new_value_after_set_and_default_after_forget() {
+    let state = LimitsState::new([None, None, None]);
+    assert_eq!(state.current(), AnimationLimits::default());
+    state.set_remembered(LimitKind::TotalPixels, Some(13));
+    assert_eq!(state.current().max_total_pixels, 13);
+    state.set_remembered(LimitKind::TotalPixels, None);
+    assert_eq!(state.current(), AnimationLimits::default());
+}
+
+/// 本物の状態でも、差し替えの後の `current` が新しい値を返す（既定より大きい値にして、
+/// 並んで走るほかのテストの判定を変えない）。
+#[test]
+fn global_current_follows_set_remembered() {
+    let bigger = AnimationLimits::default().max_total_pixels + 1;
+    AnimationLimits::set_remembered(LimitKind::TotalPixels, Some(bigger));
+    let seen = AnimationLimits::current();
+    let reported = AnimationLimits::report().total_pixels;
+    AnimationLimits::set_remembered(LimitKind::TotalPixels, None);
+    if std::env::var_os(MAX_TOTAL_PIXELS_ENV).is_none() {
+        assert_eq!(seen.max_total_pixels, bigger);
+        assert_eq!(reported.source, LimitSource::Remembered);
+    }
 }
 
 // ---- judge の 5 分岐とちょうど上限 ----

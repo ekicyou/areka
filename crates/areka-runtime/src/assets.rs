@@ -270,7 +270,7 @@ pub fn build_boot_assets_with_shell(
         balloon_author_dpi,
         compose_mode,
         &decoder,
-        AnimationLimits::from_env(),
+        AnimationLimits::current(),
         ExtraScopeFailure::Drop,
     )?;
     shell_assets
@@ -357,7 +357,7 @@ pub fn build_shell_assets(
         default_surfaces,
         compose_mode,
         decoder,
-        AnimationLimits::from_env(),
+        AnimationLimits::current(),
     )
 }
 
@@ -513,7 +513,7 @@ pub fn build_balloon_assets(
         author_dpi,
         compose_mode,
         decoder,
-        AnimationLimits::from_env(),
+        AnimationLimits::current(),
     )
 }
 

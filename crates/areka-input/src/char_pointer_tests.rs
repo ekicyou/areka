@@ -388,3 +388,106 @@ fn handlers_ignore_tunnel_phase() {
     assert!(!exit_requested(&world), "Tunnel 相では退避しない");
     assert!(rx.try_recv().is_err(), "Tunnel 相は何も送出しない");
 }
+
+thread_local! {
+    static RESOLVES: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// 呼ばれた回数を数え、呼ぶたびに `Head` と当たり無しを入れ替える偽の当たり判定。
+fn counting_alternating(_: u32, x: i64, y: i64) -> HitRegion {
+    let n = RESOLVES.with(|c| {
+        c.set(c.get() + 1);
+        c.get()
+    });
+    HitRegion {
+        scope: 0,
+        region: (n % 2 == 1).then(|| "Head".to_string()),
+        surface_point: (x, y),
+    }
+}
+
+/// 時刻を外から決める clock（呼んだ回数では進まない）。
+fn shared_clock() -> (std::rc::Rc<std::cell::Cell<u64>>, Box<dyn FnMut() -> u64>) {
+    let now = std::rc::Rc::new(std::cell::Cell::new(0));
+    let read = std::rc::Rc::clone(&now);
+    (now, Box::new(move || read.get()))
+}
+
+/// 止まったカーソルに毎 tick 配られても、当たり判定は最初の 1 回しか解かず、送るのも 1 件だけ。
+#[test]
+fn a_resting_cursor_is_resolved_once() {
+    RESOLVES.with(|c| c.set(0));
+    let (now, clock) = shared_clock();
+    let (mut world, rx) = world_with_wiring(counting_alternating, clock);
+    let e = world
+        .spawn(crate::pointer_test_support::first_seat_char(0))
+        .id();
+
+    let ev = bubble_pointer(10, 20, DoubleClick::None, false);
+    let sent: Vec<bool> = (0..3)
+        .map(|i| {
+            now.set(1000 + i * 1000);
+            on_char_pointer_moved(&mut world, e, e, &ev)
+        })
+        .collect();
+
+    assert_eq!(sent, [true, false, false]);
+    assert_eq!(RESOLVES.with(|c| c.get()), 1, "止まった後は解かない");
+    assert_eq!(drain_mouse(&rx).len(), 1);
+}
+
+/// 動いた tick だけを解き、送る列は「止まった tick は送らない・動いた tick は解いた当たりで
+/// `plan_mouse_move` に通す」列と同じ（止まった tick は当たりが何であっても送らない）。
+#[test]
+fn skipping_a_resting_cursor_sends_what_the_throttle_alone_would() {
+    RESOLVES.with(|c| c.set(0));
+    let (now, clock) = shared_clock();
+    let (mut world, rx) = world_with_wiring(counting_alternating, clock);
+    let e = world
+        .spawn(crate::pointer_test_support::first_seat_char(0))
+        .id();
+    // (時刻 ms, client 点)。間隔 100ms の内と外、止まりと動きを混ぜる。
+    let steps: [(u64, (i32, i32)); 7] = [
+        (1000, (10, 20)),
+        (1010, (10, 20)),
+        (1300, (10, 20)),
+        (1310, (11, 20)),
+        (1320, (11, 20)),
+        (1330, (12, 20)),
+        (1500, (13, 20)),
+    ];
+
+    let mut expected = Vec::new();
+    let mut throttle = throttle::MouseMoveThrottle::default();
+    let mut regions = (1..).map(|n: u32| (n % 2 == 1).then(|| "Head".to_string()));
+    for &(t, (x, y)) in &steps {
+        let pos = (i64::from(x), i64::from(y));
+        let region = if throttle.seen_at(pos) {
+            None
+        } else {
+            regions.next().expect("無限列")
+        };
+        let (next, send) = throttle::plan_mouse_move(&throttle, pos, &region, t);
+        throttle = next;
+        if send {
+            expected.push((pos, region));
+        }
+    }
+
+    for &(t, (x, y)) in &steps {
+        now.set(t);
+        on_char_pointer_moved(
+            &mut world,
+            e,
+            e,
+            &bubble_pointer(x, y, DoubleClick::None, false),
+        );
+    }
+    let got: Vec<_> = drain_mouse(&rx)
+        .into_iter()
+        .map(|m| ((m.x, m.y), m.region))
+        .collect();
+
+    assert_eq!(RESOLVES.with(|c| c.get()), 4, "動いた 4 回だけ解く");
+    assert_eq!(got, expected);
+}
