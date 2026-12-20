@@ -281,7 +281,7 @@
   - _Dispatch: standard — 筋書きは設計が与えるが、偽の SHIORI と時刻の足場を通しで組む_
   - _Requirements: 5.5, 13.5, 14.1, 14.5, 14.6_
 
-- [ ] 8.2 実機で時間つきの倍率の重さを測り、全体を確かめる
+- [x] 8.2 実機で時間つきの倍率の重さを測り、全体を確かめる
   - 実機で時間つきの倍率（100% → 200%・1 秒）を回し、`perf(apply_show)` と 1 フレームの所要を記録して 1 の値と比べ、`research.md` に書く
   - 実機で 4 つの指令を書いた台本を再生し、移動・倍率・裏返し・透明度・`OnMoveComplete` の記録を確かめる
   - 完了の状態: 重さが目安に収まった記録と、実機の記録の確かめが `research.md` にあり、変更した crate のテストと clippy が緑
@@ -310,3 +310,4 @@
 - 7.1（棚卸・完了へ）: 受け手の表（`CANONICAL_ROWS`）は `reactor-settings-window` も 1 行（`("open", Some("configurationdialog"), ReadmeSink)`）と見本を足す。main へ先に入ったら取り込んで並べる。
 - 7.2（完了の棚卸へ）: 手元の ukadoc の目録（`doc/ukadoc-coverage/catalog.toml`・2026-08-24 の写し）は SSP 2.9.45 より古く、`OnMoveComplete` の項が無い。目録を取り直したら、`ledger/shiori.toml` に `OnMoveComplete` の行を足して持ち主を `window-timed-directives` にする。
 - 8.1: kanade は区切りを本物の時計（`dola::now()`）で解くので、通しの試験は解いた後の刻みを `dola::now()` で差し込む。kanade に時計を渡せば差し込みだけで通せる（設計は今の形のまま）。
+- 8.2（完了の棚卸へ）: 倍率を変えている間、シェルに付いて行くバルーンが作業領域の上へはみ出し、`[visibility-guard] route=BalloonFollow NearestFallback` の警告が毎秒約 30 行出る（重さには効かない・research.md 15.4）。直すかは決まっていない。
