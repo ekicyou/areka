@@ -3,6 +3,7 @@
 use std::sync::mpsc;
 
 use areka_emo_present::DisplayZoom;
+use areka_ghost::sylphya_wiring::ghost_asker_id;
 use areka_mcp::tools::{Pending, ToolCall, ToolRequest, get_property};
 use areka_placement::seat::SeatMapForTest as _;
 use areka_runtime::frame::RuntimeWiring;
@@ -204,6 +205,8 @@ fn rig() -> SwitchRig {
     rig.plant_boot_record("A");
     rig.boot("A");
     crate::mcp::install(&mut rig.world, mpsc::channel().1);
+    rig.world
+        .insert_non_send(crate::settings::SettingsDesk::default());
     rig
 }
 
@@ -401,6 +404,34 @@ fn a_failed_write_answers_failed_and_notifies_nothing() {
             true
         ),
         "（書けなかった・席への知らせ無し・降ろせた）"
+    );
+}
+
+#[test]
+fn a_written_scaling_reaches_the_settings_window_without_a_serial() {
+    let mut rig = rig();
+    let seat = areka_session::ghost_seats_test_support::first_seat(&rig.world).expect("A の席");
+
+    set(&mut rig.world, SHELL, "150", Layer::Ghost);
+    set(&mut rig.world, SYNC, "false", Layer::Ghost);
+    let written = crate::settings::written_for_test(&rig.world);
+    let guard = WithholdGuard::under(rig.root.dir());
+    set(&mut rig.world, SHELL, "200", Layer::Ghost);
+    let withheld = crate::settings::written_for_test(&rig.world);
+    drop(guard);
+    let down = rig.shutdown();
+
+    assert_eq!(
+        (written, withheld, down),
+        (
+            vec![
+                crate::settings::written_outside(seat, ScalingChange::Shell(zoom(150))),
+                crate::settings::written_outside(seat, ScalingChange::BalloonSync(false)),
+            ],
+            Vec::new(),
+            true
+        ),
+        "（書けた 2 件だけが番号なしで届く・控えたときは届かない・降ろせた）"
     );
 }
 

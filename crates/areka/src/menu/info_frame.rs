@@ -46,9 +46,9 @@ fn open_readme(world: &mut World, ctx: &MenuContext) {
     readme_window::show_readme(world, ctx.seat, readme::MENU_TAG);
 }
 
-/// 「バージョン情報」を選んだときの道。
+/// 土台の窓（バージョン情報・設定）を開くときの道。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) enum VersionInfoStep {
+pub(crate) enum ReactorWindowStep {
     /// 窓を開く（起動中は準備ができしだい）。
     Show,
     /// ランタイムの案内（RuntimeMissing・RuntimeTooOld）。
@@ -66,17 +66,17 @@ pub(crate) enum SkipReason {
 }
 
 /// 土台の状態から道を決める（`None` は土台の机が無い）。
-pub(crate) fn decide(state: Option<&FoundationState>) -> VersionInfoStep {
+pub(crate) fn decide(state: Option<&FoundationState>) -> ReactorWindowStep {
     match state {
-        None => VersionInfoStep::Skip(SkipReason::NoReactorDesk),
-        Some(FoundationState::Starting | FoundationState::Usable) => VersionInfoStep::Show,
+        None => ReactorWindowStep::Skip(SkipReason::NoReactorDesk),
+        Some(FoundationState::Starting | FoundationState::Usable) => ReactorWindowStep::Show,
         Some(FoundationState::Unavailable(
             r @ (UnavailableReason::RuntimeMissing | UnavailableReason::RuntimeTooOld { .. }),
-        )) => VersionInfoStep::Guide(r.clone()),
+        )) => ReactorWindowStep::Guide(r.clone()),
         Some(FoundationState::Unavailable(
             r @ (UnavailableReason::StartFailed(_) | UnavailableReason::EndedWhileRunning),
-        )) => VersionInfoStep::Skip(SkipReason::Unavailable(r.clone())),
-        Some(FoundationState::Stopped) => VersionInfoStep::Skip(SkipReason::Stopped),
+        )) => ReactorWindowStep::Skip(SkipReason::Unavailable(r.clone())),
+        Some(FoundationState::Stopped) => ReactorWindowStep::Skip(SkipReason::Stopped),
     }
 }
 
@@ -90,19 +90,19 @@ pub(crate) fn show_version_info(world: &mut World) {
         "[menu::info_frame] version info chosen"
     );
     match decide(state.as_ref()) {
-        VersionInfoStep::Show => {
+        ReactorWindowStep::Show => {
             if let Some(mut desk) = desk {
                 desk.foundation()
                     .show_text_window(VERSION_INFO_WINDOW, version_info::description());
             }
         }
-        VersionInfoStep::Guide(reason) => runtime_guide::open_guide(reason),
-        VersionInfoStep::Skip(SkipReason::Stopped) => debug!(
+        ReactorWindowStep::Guide(reason) => runtime_guide::open_guide(reason),
+        ReactorWindowStep::Skip(SkipReason::Stopped) => debug!(
             event = "version_info_unavailable",
             reason = ?SkipReason::Stopped,
             "[menu::info_frame] reactor is stopping, version info not shown"
         ),
-        VersionInfoStep::Skip(reason) => warn!(
+        ReactorWindowStep::Skip(reason) => warn!(
             event = "version_info_unavailable",
             reason = ?reason,
             "[menu::info_frame] reactor unavailable, version info not shown"

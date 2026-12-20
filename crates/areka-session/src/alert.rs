@@ -132,6 +132,9 @@ pub(crate) fn remembered_text(failure: &PersistFailure) -> String {
             | PersistKey::BalloonOffsetZoom { .. }
             | PersistKey::WindowAdjacent { .. } => "窓の位置",
             PersistKey::DisplayZoom | PersistKey::BalloonSync => "表示倍率",
+            PersistKey::AnimatedImageMaxFrames
+            | PersistKey::AnimatedImageMaxPixels
+            | PersistKey::AnimatedImageMaxTotalPixels => "動く絵の上限",
             PersistKey::BootCount | PersistKey::VanishCount => "ゴーストのプロパティ",
         };
         if !words.contains(&word) {

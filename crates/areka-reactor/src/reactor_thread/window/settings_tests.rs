@@ -1,0 +1,360 @@
+use std::collections::BTreeMap;
+
+use super::*;
+use crate::api::{
+    SettingControl, SettingValue, SettingsItem, SettingsPage, SettingsSection, SettingsSubject,
+};
+
+fn page(id: u32, key: Option<u64>, items: &[(u32, u64)]) -> SettingsPage {
+    SettingsPage {
+        id: SettingsPageId(id),
+        label: "頁".to_string(),
+        subject: key.map(|key| SettingsSubject {
+            label: "相手".to_string(),
+            options: vec!["一".to_string(), "二".to_string()],
+            selected: 0,
+            key,
+            acked: EditSerial(0),
+        }),
+        sections: vec![SettingsSection {
+            heading: "見出し".to_string(),
+            notes: Vec::new(),
+            items: items
+                .iter()
+                .map(|&(id, acked)| SettingsItem {
+                    id: SettingId(id),
+                    label: "項目".to_string(),
+                    control: SettingControl::Toggle {
+                        on: true,
+                        on_label: "入".to_string(),
+                        off_label: "切".to_string(),
+                    },
+                    enabled: true,
+                    notes: Vec::new(),
+                    acked: EditSerial(acked),
+                })
+                .collect(),
+        }],
+    }
+}
+
+fn window(pages: Vec<SettingsPage>) -> SettingsWindowDescription {
+    SettingsWindowDescription {
+        title: "設定".to_string(),
+        pages,
+        banner: None,
+    }
+}
+
+fn drafts(entries: &[(u32, u64, u32)]) -> BTreeMap<SettingId, (EditSerial, u32)> {
+    entries
+        .iter()
+        .map(|&(id, serial, value)| (SettingId(id), (EditSerial(serial), value)))
+        .collect()
+}
+
+#[test]
+fn shown_takes_the_draft_only_while_its_serial_is_above_acked() {
+    assert_eq!(shown(100, Some((EditSerial(3), 150)), EditSerial(2)), 150);
+    assert_eq!(shown(100, Some((EditSerial(3), 150)), EditSerial(3)), 100);
+    assert_eq!(shown(100, Some((EditSerial(3), 150)), EditSerial(4)), 100);
+    assert_eq!(shown(100, None, EditSerial(0)), 100);
+}
+
+#[test]
+fn settle_drops_drafts_at_or_below_acked_and_keeps_newer_ones() {
+    let old = window(vec![page(1, Some(7), &[(1, 0), (2, 0), (3, 0)])]);
+    let new = window(vec![page(1, Some(7), &[(1, 4), (2, 5), (3, 2)])]);
+    let mut kept = drafts(&[(1, 5, 10), (2, 5, 20), (3, 1, 30)]);
+    settle_drafts(&mut kept, &old, &new);
+    assert_eq!(kept, drafts(&[(1, 5, 10)]));
+}
+
+#[test]
+fn settle_drops_drafts_of_items_no_longer_described() {
+    let old = window(vec![page(1, None, &[(1, 0), (2, 0)])]);
+    let new = window(vec![page(1, None, &[(1, 0)])]);
+    let mut kept = drafts(&[(1, 3, 10), (2, 3, 20)]);
+    settle_drafts(&mut kept, &old, &new);
+    assert_eq!(kept, drafts(&[(1, 3, 10)]));
+}
+
+#[test]
+fn settle_drops_every_item_draft_when_a_subject_key_changes() {
+    let old = window(vec![page(1, Some(7), &[(1, 0)]), page(2, None, &[(2, 0)])]);
+    let new = window(vec![page(1, Some(8), &[(1, 0)]), page(2, None, &[(2, 0)])]);
+    let mut kept = drafts(&[(1, 3, 10), (2, 3, 20)]);
+    settle_drafts(&mut kept, &old, &new);
+    assert!(kept.is_empty());
+}
+
+#[test]
+fn settle_keeps_drafts_when_subject_keys_are_unchanged() {
+    let old = window(vec![page(1, Some(7), &[(1, 0)])]);
+    let new = window(vec![page(1, Some(7), &[(1, 0)])]);
+    let mut kept = drafts(&[(1, 3, 10)]);
+    settle_drafts(&mut kept, &old, &new);
+    assert_eq!(kept, drafts(&[(1, 3, 10)]));
+}
+
+#[test]
+fn slider_value_rounds_and_clamps_into_range() {
+    assert_eq!(slider_value(149.4, 25, 400), 149);
+    assert_eq!(slider_value(149.5, 25, 400), 150);
+    assert_eq!(slider_value(10.0, 25, 400), 25);
+    assert_eq!(slider_value(1e9, 25, 400), 400);
+    assert_eq!(slider_value(f64::NAN, 25, 400), 25);
+    assert_eq!(slider_value(f64::INFINITY, 25, 400), 400);
+    assert_eq!(slider_value(f64::NEG_INFINITY, 25, 400), 25);
+}
+
+#[test]
+fn integer_entry_accepts_only_non_negative_integers_of_up_to_ten_digits() {
+    assert_eq!(integer_entry(Some(0.0)), IntegerEntry::Value(0));
+    assert_eq!(integer_entry(Some(1.0)), IntegerEntry::Value(1));
+    assert_eq!(
+        integer_entry(Some(9_999_999_999.0)),
+        IntegerEntry::Value(9_999_999_999)
+    );
+    assert_eq!(
+        integer_entry(Some(10_000_000_000.0)),
+        IntegerEntry::NotInteger
+    );
+    assert_eq!(
+        integer_entry(Some((1u64 << 53) as f64)),
+        IntegerEntry::NotInteger
+    );
+    assert_eq!(integer_entry(Some(f64::NAN)), IntegerEntry::NotInteger);
+    assert_eq!(integer_entry(Some(f64::INFINITY)), IntegerEntry::NotInteger);
+    assert_eq!(integer_entry(Some(1.5)), IntegerEntry::NotInteger);
+    assert_eq!(integer_entry(Some(-1.0)), IntegerEntry::NotInteger);
+    assert_eq!(integer_entry(None), IntegerEntry::NotInteger);
+}
+
+#[test]
+fn preset_index_finds_the_matching_preset_or_none() {
+    let presets = [50, 100, 150, 200];
+    assert_eq!(preset_index(100, &presets), Some(1));
+    assert_eq!(preset_index(200, &presets), Some(3));
+    assert_eq!(preset_index(125, &presets), None);
+    assert_eq!(preset_index(100, &[]), None);
+}
+
+#[test]
+fn new_window_opens_on_the_requested_page_either_way() {
+    assert_eq!(
+        requested_page(PageRequest::Keep(SettingsPageId(2)), None),
+        SettingsPageId(2)
+    );
+    assert_eq!(
+        requested_page(PageRequest::Select(SettingsPageId(2)), None),
+        SettingsPageId(2)
+    );
+}
+
+#[test]
+fn open_window_changes_page_only_on_select() {
+    let open = Some(SettingsPageId(1));
+    assert_eq!(
+        requested_page(PageRequest::Keep(SettingsPageId(2)), open),
+        SettingsPageId(1)
+    );
+    assert_eq!(
+        requested_page(PageRequest::Select(SettingsPageId(2)), open),
+        SettingsPageId(2)
+    );
+}
+
+#[test]
+fn page_tag_round_trips() {
+    for id in [0, 1, 42, u32::MAX] {
+        assert_eq!(
+            page_of_tag(&page_tag(SettingsPageId(id))),
+            Some(SettingsPageId(id))
+        );
+    }
+    assert_eq!(page_of_tag(""), None);
+    assert_eq!(page_of_tag("x"), None);
+    assert_eq!(page_of_tag("-1"), None);
+}
+
+#[test]
+fn page_shown_falls_back_to_the_first_page() {
+    let pages = vec![page(1, None, &[]), page(2, None, &[])];
+    assert_eq!(
+        page_shown(&pages, SettingsPageId(2)).map(|p| p.id),
+        Some(SettingsPageId(2))
+    );
+    assert_eq!(
+        page_shown(&pages, SettingsPageId(9)).map(|p| p.id),
+        Some(SettingsPageId(1))
+    );
+    assert!(page_shown(&[], SettingsPageId(1)).is_none());
+}
+
+#[test]
+fn subject_shown_takes_the_draft_and_reads_out_of_range_as_first() {
+    let mut subject = page(1, Some(7), &[]).subject.unwrap();
+    assert_eq!(subject_shown(&subject, Some((EditSerial(1), 1))), 1);
+    assert_eq!(subject_shown(&subject, Some((EditSerial(0), 1))), 0);
+    assert_eq!(subject_shown(&subject, Some((EditSerial(1), 5))), 0);
+    subject.selected = 5;
+    assert_eq!(subject_shown(&subject, None), 0);
+}
+
+#[test]
+fn settle_subject_drafts_keeps_only_newer_than_acked_on_described_subjects() {
+    let mut acked = page(1, Some(7), &[]);
+    acked.subject.as_mut().unwrap().acked = EditSerial(3);
+    let new = window(vec![acked, page(2, None, &[])]);
+    let mut kept: BTreeMap<SettingsPageId, (EditSerial, usize)> = [
+        (SettingsPageId(1), (EditSerial(4), 1)),
+        (SettingsPageId(2), (EditSerial(9), 1)),
+        (SettingsPageId(3), (EditSerial(9), 1)),
+    ]
+    .into();
+    settle_subject_drafts(&mut kept, &new);
+    assert_eq!(kept, [(SettingsPageId(1), (EditSerial(4), 1))].into());
+    let mut stale: BTreeMap<_, _> = [(SettingsPageId(1), (EditSerial(3), 1))].into();
+    settle_subject_drafts(&mut stale, &new);
+    assert!(stale.is_empty());
+}
+
+fn item(control: SettingControl, acked: u64) -> SettingsItem {
+    SettingsItem {
+        id: SettingId(1),
+        label: "項目".to_string(),
+        control,
+        enabled: true,
+        notes: Vec::new(),
+        acked: EditSerial(acked),
+    }
+}
+
+fn zoom(value: u32) -> SettingControl {
+    SettingControl::Slider {
+        min: 25,
+        max: 400,
+        value,
+        suffix: "%".to_string(),
+        presets: vec![100, 125, 150, 200],
+    }
+}
+
+#[test]
+fn item_shown_takes_a_newer_draft_of_the_same_kind() {
+    let slider = item(zoom(100), 2);
+    let draft = (EditSerial(3), SettingValue::Slider(150));
+    assert_eq!(item_shown(&slider, Some(&draft)), SettingValue::Slider(150));
+    let acked = (EditSerial(2), SettingValue::Slider(150));
+    assert_eq!(item_shown(&slider, Some(&acked)), SettingValue::Slider(100));
+    assert_eq!(item_shown(&slider, None), SettingValue::Slider(100));
+
+    let toggle = item(
+        SettingControl::Toggle {
+            on: true,
+            on_label: "入".to_string(),
+            off_label: "切".to_string(),
+        },
+        0,
+    );
+    let off = (EditSerial(1), SettingValue::Toggle(false));
+    assert_eq!(item_shown(&toggle, Some(&off)), SettingValue::Toggle(false));
+    let other_kind = (EditSerial(1), SettingValue::Slider(150));
+    assert_eq!(
+        item_shown(&toggle, Some(&other_kind)),
+        SettingValue::Toggle(true)
+    );
+}
+
+#[test]
+fn item_shown_keeps_the_declared_integer_over_a_rejected_entry() {
+    let limit = item(
+        SettingControl::Integer {
+            value: 64,
+            unit: "枚".to_string(),
+        },
+        0,
+    );
+    let typed = (EditSerial(1), SettingValue::Integer(IntegerEntry::Value(0)));
+    assert_eq!(
+        item_shown(&limit, Some(&typed)),
+        SettingValue::Integer(IntegerEntry::Value(0))
+    );
+    let rejected = (
+        EditSerial(2),
+        SettingValue::Integer(IntegerEntry::NotInteger),
+    );
+    assert_eq!(
+        item_shown(&limit, Some(&rejected)),
+        SettingValue::Integer(IntegerEntry::Value(64))
+    );
+}
+
+#[test]
+fn preset_choice_moves_the_bar_to_that_value() {
+    let presets = [100, 125, 150, 200];
+    assert_eq!(preset_value(&presets, Some(2)), Some(150));
+    assert_eq!(preset_value(&presets, Some(4)), None);
+    assert_eq!(preset_value(&presets, None), None);
+}
+
+#[test]
+fn value_text_puts_the_suffix_right_after_the_number() {
+    assert_eq!(with_suffix(125, "%"), "125%");
+    assert_eq!(with_suffix(25, ""), "25");
+}
+
+#[test]
+fn find_item_looks_through_every_page_and_section() {
+    let described = window(vec![page(1, None, &[(1, 0)]), page(2, None, &[(7, 0)])]);
+    assert_eq!(
+        find_item(&described, SettingId(7)).map(|i| i.id),
+        Some(SettingId(7))
+    );
+    assert!(find_item(&described, SettingId(9)).is_none());
+}
+
+#[test]
+fn a_description_without_pages_does_not_open() {
+    assert!(!has_pages(&window(Vec::new())));
+    assert!(has_pages(&window(vec![page(0, None, &[])])));
+}
+
+#[test]
+fn each_page_call_advances_the_serial_and_carries_the_new_request() {
+    let first = next_page_call(None, PageRequest::Keep(SettingsPageId(0)));
+    assert_eq!(
+        first,
+        PageCall {
+            serial: 1,
+            request: PageRequest::Keep(SettingsPageId(0)),
+        }
+    );
+    let second = next_page_call(Some(first), PageRequest::Select(SettingsPageId(2)));
+    assert_eq!(
+        second,
+        PageCall {
+            serial: 2,
+            request: PageRequest::Select(SettingsPageId(2)),
+        }
+    );
+}
+
+#[test]
+fn the_open_settings_window_counts_among_open_window_handles() {
+    assert!(super::super::open_hwnds().is_empty());
+    let hwnd = 7usize as HWND;
+    OPEN_HWND.set(Some(hwnd));
+    assert_eq!(super::super::open_hwnds(), vec![hwnd]);
+    forget(Some(hwnd));
+    assert!(super::super::open_hwnds().is_empty());
+}
+
+#[test]
+fn edit_serials_keep_rising_across_a_reopened_window() {
+    let before_close = next_serial();
+    let after_reopen = next_serial();
+    assert!(after_reopen > before_close);
+    assert!(before_close > EditSerial(0));
+}

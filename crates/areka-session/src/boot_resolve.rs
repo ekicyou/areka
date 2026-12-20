@@ -374,6 +374,14 @@ pub fn read_last_ghost(app_profile_dir: &Path) -> Option<String> {
     )
 }
 
+/// 起動前の記憶の直読み（App スコープの鍵を `keys` の順に読む）。無い鍵は `None`。
+pub fn read_app_values(app_profile_dir: &Path, keys: &[PersistKey]) -> Vec<Option<String>> {
+    let roots = app_roots(app_profile_dir);
+    keys.iter()
+        .map(|&key| read_last(PersistScope::App, &roots, key))
+        .collect()
+}
+
 /// 起動前の記憶の直読み（起動するゴーストの Ghost スコープ `areka.last.balloon`）。
 /// 根は boot が据える場所と同じ `profile_areka_root(<ゴースト>/ghost/master)`。無ければ `None`。
 pub fn read_last_balloon(ghost_dir: &Path) -> Option<String> {

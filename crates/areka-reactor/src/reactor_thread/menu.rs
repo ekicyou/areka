@@ -81,12 +81,12 @@ pub(super) fn release_foreground() {
     );
 }
 
-/// 文章の窓を開く・前へ出す頼みの前に、控えた前面を戻さずに捨てる。前面は reactor のスレッドに残り、窓が取る。
-pub(super) fn yield_foreground_to_text_window() {
+/// 窓を開く・前へ出す頼みの前に、控えた前面を戻さずに捨てる。前面は reactor のスレッドに残り、窓が取る。
+pub(super) fn yield_foreground_to_window() {
     if let Some(before) = PARTS.with_borrow_mut(|parts| parts.held.release()) {
         debug!(
             ?before,
-            "[menu::yield_foreground_to_text_window] held foreground left to the text window"
+            "[menu::yield_foreground_to_window] held foreground left to the window"
         );
     }
 }
@@ -477,12 +477,12 @@ fn is_reactor_window(hwnd: HWND) -> bool {
     counts_as_reactor_window(on_reactor_thread, hwnd, &window::open_hwnds())
 }
 
-/// 前面の控えと戻しで、reactor のスレッドの窓として扱うか。開いている文章の窓は他のアプリの窓と同じに扱う。
+/// 前面の控えと戻しで、reactor のスレッドの窓として扱うか。開いている文章の窓と設定の窓は他のアプリの窓と同じに扱う。
 fn counts_as_reactor_window(on_reactor_thread: bool, hwnd: HWND, texts: &[HWND]) -> bool {
     on_reactor_thread && !texts.contains(&hwnd)
 }
 
-/// このスレッドの窓のうち、メニューの窓として数えるか。土台の窓と開いている文章の窓は数えない。
+/// このスレッドの窓のうち、メニューの窓として数えるか。土台の窓と開いている文章の窓・設定の窓は数えない。
 fn is_menu_window(hwnd: HWND, host: HWND, texts: &[HWND]) -> bool {
     hwnd != host && !texts.contains(&hwnd)
 }

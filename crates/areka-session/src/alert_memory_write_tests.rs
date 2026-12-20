@@ -112,6 +112,9 @@ fn remembered_text_covers_every_key() {
         (PersistKey::BalloonOffsetZoom { scope: 1 }, "窓の位置"),
         (PersistKey::DisplayZoom, "表示倍率"),
         (PersistKey::BalloonSync, "表示倍率"),
+        (PersistKey::AnimatedImageMaxFrames, "動く絵の上限"),
+        (PersistKey::AnimatedImageMaxPixels, "動く絵の上限"),
+        (PersistKey::AnimatedImageMaxTotalPixels, "動く絵の上限"),
         (PersistKey::BootCount, "ゴーストのプロパティ"),
         (PersistKey::VanishCount, "ゴーストのプロパティ"),
     ];
