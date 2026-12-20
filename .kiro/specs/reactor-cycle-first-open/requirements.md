@@ -19,8 +19,8 @@ areka の開発者は、実機の試験 `present_cycle_opens_twenty_times_near_t
 
 わかっていること（ソースと過去の記録から読んだもの。この spec の段では試験を回していない）:
 - `open_ms` は開いたときにだけ残る。開く前に閉じた回は、開くまでの時間がどこにも残らない。
-- 土台を作ったとき（`reactor-foundation` の `measurements.md`）の 1 回目の `open_ms` は、`cycle` で 79〜153 ms、`block` で 107 ms と 222 ms、`pick` で 116 ms と 337 ms だった。`version-info-menu` より前にも、1 回目が 200 ms を越えたことがある。
-- 同じ記録で、2 回目以降の中央値は 12〜23 ms だった。
+- 土台を作ったとき（`reactor-foundation` の `measurements.md`）の 1 回目の `open_ms` は、開発用のビルドでは `cycle` が 108 ms と 141 ms、`block` が 107 ms と 222 ms、`pick` が 116 ms と 337 ms、release のビルドでは `cycle` が 79・92・153 ms だった。`version-info-menu` より前にも、1 回目が 200 ms を越えたことがある。
+- 同じ記録で、release の `cycle` の 2 回目以降の中央値は 12〜23 ms だった。
 
 ## Boundary Context
 - **In scope**:
@@ -45,7 +45,7 @@ areka の開発者は、実機の試験 `present_cycle_opens_twenty_times_near_t
 #### Acceptance Criteria
 1. When 筋書き `cycle` の回でメニューが開いたことが伝わったとき, the 筋書き `cycle` shall その 200 ms 後に閉じを頼む。
 2. While メニューが開いたことがまだ伝わっていない間, the 筋書き `cycle` shall 頼んでから 200 ms を過ぎても閉じを頼まない（3 の上限に達したときを除く）。
-3. If 開くよう頼んでから 10 秒たってもメニューが開いたことが伝わらなければ, the 筋書き `cycle` shall 開かなかったことを記録に残し、閉じを頼んで次へ進む。
+3. If 開くよう頼んでから 10 秒たってもメニューが開いたことが伝わらなければ, the 筋書き `cycle` shall 開かなかったことを結果の記録とは別の名前の記録に残し、閉じを頼んで次へ進む。
 4. If メニューが開いたことが伝わる前に、その回の結果が届いたら, the 筋書き `cycle` shall その回を終え、閉じを頼まずに今と同じ決まりで次の回へ進むか終わる。
 5. When 20 回の結果を受け終えたとき, the 筋書き `cycle` shall 今と同じく終わる。
 6. While Windows App Runtime が使えない間, the 筋書き `cycle` shall 今と同じく「使えない」の結果を 1 件だけ記録して終わる。
