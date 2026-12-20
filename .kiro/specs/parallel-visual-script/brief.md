@@ -142,3 +142,10 @@
 
 - `PositionCue` の腕が変わった。`Move` は `CueStamp { fire_time, talk }`（合図の発火時刻とトークの番号）・`MotionSpec`（長さと速さの形）・`MoveMode`（同期か非同期か）を持ち、`--event=` つきの同期の `\![move]` には区切りを解く札 `ReleaseToken` が付く。`MoveCancel`・`SetScaling`・`SetAlpha` の腕も足された（`crates/areka-runtime/src/move_cue.rs`）。
 - `--event=` つきの同期の `\![move]` は、dola の `BarrierKind::WaitForRelease` の区切りへ compile される。台本の続きは、`OnMoveComplete` の往復の後に区切りが解けるまで再生しない（`crates/areka-sakura/src/compile.rs`）。並べて再生する道を足すときは、この区切りの待ちを壊さない。
+
+## 申し送り（end-task-helper-tree より）
+
+- kanade の内部の止まり方に `TermCause::HelperExitedWhileClosing` が増えた（`schedule/types.rs`）。公開の語（`KanadeStopCause`）は増えていない。
+- 故障へ進む共通の終端 `to_unloading_fault`（`schedule/mod.rs`）は設定を受け取り、`schedule/helper_exit.rs` の `verdict` で「保つ・閉鎖・故障」を決める。故障の入口を足すなら、この終端を通す。
+- 閉じる途中かどうかは、相と控え（`pending_close`）で見る。相を足すなら `helper_exit::is_closing` に入るかを決める。
+- 参照: `.kiro/specs/completed/end-task-helper-tree/design.md` の「HelperExitVerdict」。
