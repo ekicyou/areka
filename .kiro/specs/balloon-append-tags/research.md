@@ -42,6 +42,9 @@
 | S19 | 待ち時間 1500 の台詞の後に `\C\![reset,zorder]\e` | `OnBalloonTimeout` の Reference0 は `\C\![reset,zorder]\e`（最後に再生した台本） |
 | S20 | 待ち時間 1500 の台詞の後に `\CDEF\e` | `OnBalloonTimeout` の Reference0 は `\CDEF\e` |
 | S21 | 選択肢の待ち時間 1500 の台本の後に `\CDEF\e` | 1.51 秒後に時間切れ。`OnChoiceTimeout` の Reference0 は `\CDEF\e` |
+| S22 | `\0\q[ch1,ID]\e` の後に `\C\cNEW\e`、または `\C\c\e` | 選択肢が消え、`choosing` も終わる |
+| S23 | 1 つの台本 `\0\q[ch1,ID]\cNEW\e` | NEW だけが出て、`choosing` にならない |
+| S24 | `\0AAA\e` の後に `\C\f[height,40]BBB\e` | 大きい BBB が続き、AAA の位置は変わらない（1 つの台本 `\0AAA\f[height,40]BBB\e` でも同じ） |
 
 - 選択の待ちの間は、SSTP の SEND が 409 で断られた。S12〜S14 は MCP の `sakurascript` で送った。
 - **測っていないもの**: `\C` の後のアンカー、字の行き先（シェルの箱）と字の現れ方（areka だけの機能）、利用者の中断の後。
