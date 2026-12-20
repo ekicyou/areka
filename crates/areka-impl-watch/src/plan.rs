@@ -14,8 +14,7 @@ use crate::state::{
 #[path = "plan_turns.rs"]
 mod turns;
 
-#[expect(unused_imports, reason = "the status readers are not wired yet")]
-pub use turns::{Blockers, LoadPhase, blockers, load_phase};
+pub use turns::{LoadPhase, blockers, load_phase};
 use turns::{free_test, replan};
 pub use turns::{held, merge_order, request_order};
 

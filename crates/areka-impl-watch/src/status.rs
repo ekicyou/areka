@@ -6,7 +6,7 @@
 //! このファイルの文字列リテラルは、読み物の見出しも含めて全部 ASCII。
 
 use crate::error::escape_path;
-use crate::plan::{Presence, merge_order, request_order};
+use crate::plan::{LoadPhase, Presence, blockers, load_phase, merge_order, request_order};
 use crate::state::{DeskSet, LastMerge, Participant, ParticipantStatus, State, WaitKind};
 
 /// 「居ない・無い」の綴り（読み物・端末の文・`clear` の退避先の記録）。
@@ -86,10 +86,41 @@ pub fn render_markdown(state: &State, presence: &dyn Presence, now: u64) -> Stri
     });
 
     section(&mut out, "Desk requests");
+    let load = load_phase(state);
     let waiting = request_order(&state.requests).into_iter().map(|nth| {
         let request = &state.requests[nth];
+        let phase = if !request.desks.has_sole() {
+            String::new()
+        } else if let Some((candidate, phase)) = load.filter(|(c, _)| c.id == request.id) {
+            match phase {
+                LoadPhase::Stopping => "; phase: stopping".to_owned(),
+                LoadPhase::Reserved => {
+                    let blockers = blockers(state, candidate);
+                    let mut who: Vec<String> = blockers
+                        .test
+                        .map(|id| format!("test {id}"))
+                        .into_iter()
+                        .collect();
+                    who.extend(
+                        blockers
+                            .merges
+                            .iter()
+                            .map(|(repo, id)| format!("merge {repo} {id}")),
+                    );
+                    format!("; phase: reserved; waiting for: {}", id_list(&who))
+                }
+            }
+        } else {
+            let ahead = state
+                .sole
+                .as_ref()
+                .map(|holder| holder.id.as_str())
+                .or_else(|| load.map(|(candidate, _)| candidate.id.as_str()))
+                .unwrap_or(NONE);
+            format!("; phase: reserved; waiting for: turn of {ahead}")
+        };
         format!(
-            "{} {} (requested {}): {}",
+            "{} {} (requested {}{phase}): {}",
             request.id,
             request.desks.as_str(),
             utc(request.requested),
@@ -238,8 +269,13 @@ pub fn render_terminal(state: &State, presence: &dyn Presence) -> String {
     };
     let riding = state.participants.values();
     let riding = riding.filter(|p| p.status == ParticipantStatus::Working);
+    let phase = match load_phase(state) {
+        None => NONE,
+        Some((_, LoadPhase::Reserved)) => "reserved",
+        Some((_, LoadPhase::Stopping)) => "stopping",
+    };
     lines.push(format!(
-        "impl: riding={} sole={sole} queue={}",
+        "impl: riding={} sole={sole} queue={} phase={phase}",
         riding.count(),
         queued(DeskSet::has_sole),
     ));

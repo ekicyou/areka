@@ -481,7 +481,7 @@ a areka working
 b areka working
 c pasta working
 merge areka: holder=a queue=0 last=none
-impl: riding=3 sole=none queue=none
+impl: riding=3 sole=none queue=none phase=none
 test: holder=b queue=a
 status: C:\Users\me\.areka-impl-watch\status.md
 ```
