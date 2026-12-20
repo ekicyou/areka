@@ -21,6 +21,7 @@ pub use areka_sakura::talk_path;
 pub use areka_talk::{GhostPlace, TalkMeta, TalkRunner, TalkSender};
 
 use areka_sakura::contract::{CueCommand, CueSink, ScriptOrigin, TalkCue, TalkId};
+use areka_talk::ReleaseLine;
 
 /// `boot` が要求する複製可能 sink。
 ///
@@ -40,6 +41,11 @@ pub trait BootCueSink: CueSink + Send {
     /// トークの起動ごとに、複製の直後・最初の cue より前に 1 回だけ呼ぶ。既定は何もしない——一括の実装に乗る既存の
     /// 受け口は振る舞いが変わらない。これらが要る受け口は `Clone` を持たずに本 trait を自分で実装して上書きする。
     fn begin_talk(&mut self, _talk_id: TalkId, _origin: ScriptOrigin, _meta: &TalkMeta) {}
+
+    /// 区切りを解く指示を dispatcher の受け箱へ入れる送り口。dispatcher が起動の時、最初の伝言を扱う前に
+    /// 登録された受け口へ 1 回だけ渡す。既定は何もしない。区切りを解く札を作る受け口だけが上書きして、
+    /// 送り口を自分の複製へ写す。
+    fn bind_release_line(&mut self, _line: &ReleaseLine) {}
 }
 
 impl<T> BootCueSink for T

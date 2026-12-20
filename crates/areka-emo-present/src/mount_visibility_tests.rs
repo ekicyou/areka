@@ -211,3 +211,80 @@ fn invisible_construction_never_inserts_a_visible_visual() {
         "不可視構築の文字層スロットもポインタ透過（1.8）"
     );
 }
+
+fn both_on(world: &World, mount: &VisualMount) -> bool {
+    let surface = mount.surface_entity();
+    let slot = mount.text_slot();
+    let on = is_visible(world, surface, "surface entity");
+    assert_eq!(on, is_visible(world, slot, "text-layer slot"));
+    assert_eq!(
+        hit_mode(world, surface, "surface entity"),
+        if on {
+            HitTestMode::SurfaceAlpha
+        } else {
+            HitTestMode::None
+        }
+    );
+    assert_eq!(
+        hit_mode(world, slot, "text-layer slot"),
+        if on {
+            HitTestMode::Bounds
+        } else {
+            HitTestMode::None
+        }
+    );
+    on
+}
+
+#[test]
+fn hit_toggle_and_visibility_do_not_overwrite_each_other() {
+    let (mut world, _window, mount) = attach_fixture(4, 4);
+    assert!(both_on(&world, &mount));
+
+    mount.set_hit_enabled(&mut world, false);
+    assert!(!both_on(&world, &mount));
+    mount.set_visible(&mut world, true);
+    assert!(!both_on(&world, &mount), "表示を入れても当たりの切りは残る");
+
+    mount.set_visible(&mut world, false);
+    mount.set_hit_enabled(&mut world, true);
+    assert!(!both_on(&world, &mount), "当たりを入れても隠したまま");
+
+    mount.set_visible(&mut world, true);
+    assert!(both_on(&world, &mount));
+}
+
+#[test]
+fn hit_toggle_on_invisible_construction_keeps_it_hidden() {
+    let (mut world, _window, mount) = attach_fixture_with_visibility(4, 4, false, |_| {});
+    mount.set_hit_enabled(&mut world, true);
+    assert!(!both_on(&world, &mount));
+}
+
+#[test]
+fn opacity_goes_to_the_mount_root_and_leaves_the_children_hit_reading() {
+    let (mut world, window, mount) =
+        super::test_support::attach_fixture_under_window(4, 4, ScaleRatio::ONE);
+
+    mount.set_opacity(&mut world, 0.3);
+    assert_eq!(
+        world.get::<Visual>(window).expect("窓の Visual").opacity,
+        0.3
+    );
+    for e in [mount.surface_entity(), mount.text_slot()] {
+        assert_eq!(world.get::<Visual>(e).expect("Visual").opacity, 1.0);
+    }
+    assert!(both_on(&world, &mount));
+
+    world.clear_trackers();
+    world.increment_change_tick();
+    mount.set_opacity(&mut world, 0.3);
+    assert!(
+        !world
+            .entity(window)
+            .get_ref::<Visual>()
+            .expect("Visual")
+            .is_changed(),
+        "同じ値は書かない"
+    );
+}

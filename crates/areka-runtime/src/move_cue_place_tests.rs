@@ -608,3 +608,106 @@ fn relative_move_keeps_the_pattern_shift() {
         assert_eq!(pos(&world, target), PointPx { x: 205, y: 505 }, "{base}");
     }
 }
+
+fn sticky_pair(world: &mut World) {
+    seed_sticky_descript(world, GhostSeatId::FIRST, None);
+    assert!(apply_set_sticky(
+        world,
+        GhostSeatId::FIRST,
+        &["0".to_string(), "1".to_string()]
+    ));
+}
+
+/// 行き先を求める口は窓へ書かず記録もせず、書く口が書いて印を付け、記録し、相方を連れ動かす。
+#[test]
+fn resolving_writes_nothing_and_landing_writes_logs_and_follows() {
+    use super::{MoveSkip, land_move, resolve_move_destination};
+    use areka_placement::chain_finalize::ScriptPlaced;
+    use areka_placement::follow::StickyStep;
+
+    let (mut world, gw) = world_with(Anchor::Free);
+    let target = gw.char_window(1).unwrap();
+    let partner = gw.char_window(0).unwrap();
+    sticky_pair(&mut world);
+    let partner_before = pos(&world, partner);
+
+    let (dest, events) = capture(|| {
+        resolve_move_destination(
+            &mut world,
+            GhostSeatId::FIRST,
+            &directive_for_scope1(&["--X=50"]),
+            ScaleRatio::ONE,
+        )
+    });
+    let dest: super::MoveDestination = dest.unwrap();
+    assert_eq!(dest.window, target);
+    assert_eq!(dest.scope, 1);
+    assert_eq!(dest.from, S1.0);
+    assert_eq!(dest.to, PointPx { x: 50, y: 500 });
+    assert_eq!(dest.size, S1.1);
+    assert_eq!(dest.written_axes, (true, false));
+    assert_eq!(dest.absolute_axes, (true, false));
+    assert_eq!(dest.commit, None);
+    assert_eq!(dest.log.script, PointPx { x: 50, y: 500 });
+    assert_eq!(pos(&world, target), S1.0);
+    assert_eq!(pos(&world, partner), partner_before);
+    assert!(world.get::<ScriptPlaced>(target).is_none());
+    assert!(
+        events_named(&events, "move_applied").is_empty(),
+        "{events:?}"
+    );
+    assert!(
+        events_named(&events, "move_skipped").is_empty(),
+        "{events:?}"
+    );
+
+    let (landed, events) =
+        capture(|| land_move(&mut world, GhostSeatId::FIRST, &dest, StickyStep::Final));
+    assert!(landed);
+    assert_eq!(pos(&world, target), PointPx { x: 50, y: 500 });
+    assert_eq!(
+        pos(&world, partner),
+        PointPx {
+            x: partner_before.x - 150,
+            y: partner_before.y
+        }
+    );
+    assert!(world.get::<ScriptPlaced>(target).is_some());
+    let applied = events_named(&events, "move_applied");
+    assert_eq!(applied.len(), 1, "{events:?}");
+    assert_eq!(applied[0].field("from_x"), Some("200"));
+    assert_eq!(applied[0].field("to_x"), Some("50"));
+
+    world.entity_mut(target).remove::<WindowHandle>();
+    let (refused, events) = capture(|| {
+        resolve_move_destination(
+            &mut world,
+            GhostSeatId::FIRST,
+            &directive_for_scope1(&["--X=10"]),
+            ScaleRatio::ONE,
+        )
+        .map(|d| land_move(&mut world, GhostSeatId::FIRST, &d, StickyStep::Final))
+    });
+    assert_eq!(refused, Ok(false));
+    let skips = events_named(&events, "move_skipped");
+    assert_eq!(skips.len(), 1, "{events:?}");
+    assert_eq!(
+        skips[0].field_str("reason"),
+        Some(MoveSkip::WriteRefused.reason())
+    );
+    assert_eq!(pos(&world, target), PointPx { x: 50, y: 500 });
+
+    world.remove_resource::<MonitorSnapshot>();
+    let (missing, events) = capture(|| {
+        resolve_move_destination(
+            &mut world,
+            GhostSeatId::FIRST,
+            &directive_for_scope1(&["--X=10"]),
+            ScaleRatio::ONE,
+        )
+    });
+    assert_eq!(missing.err(), Some(MoveSkip::NoWorkArea));
+    let skips = events_named(&events, "move_skipped");
+    assert_eq!(skips.len(), 1, "{events:?}");
+    assert_eq!(skips[0].field_str("reason"), Some("no_work_area"));
+}

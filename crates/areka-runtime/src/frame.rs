@@ -1,7 +1,7 @@
 //! 毎フレーム結線の排他 system `frame_system` と、その状態 `RuntimeWiring`。
 //!
 //! `frame_system` は巡の頭で作業領域の同期（`work_area_sync`）を 1 回行い、席ごとに `RuntimeWiring` を
-//! 席の表（`GhostSeatMap<RuntimeWiring>`）から取り出し、下の 22 の相をこの順に駆動して戻す。相の順の
+//! 席の表（`GhostSeatMap<RuntimeWiring>`）から取り出し、下の相をこの順に駆動して戻す。相の順の
 //! 所有者は本ファイルで、順そのものが振る舞いの一部である（理由は `run_seat_phases` の中の各相の前に書く）。
 //!
 //! 1. 文字の層を進める（`scale_text::run_text_advance_phase`・フレームの時刻までに時刻の来た物を届いた順に当てる）
@@ -19,7 +19,8 @@
 //! 12. 重なり（`zorder_drain`・台本の指令を台帳へ適用し、席の望む鎖を席の鍵で wintf の受け口へ置く）
 //! 13. 常に手前の状態（`window_state`）
 //! 14. 再スナップ（`drain_resnap`・表示寸が変わったキャラ窓のアンカー再適用）
-//! 15. 移動の取り出し（`drain_resnap`・`\![move]` ほか位置の指令）
+//! 15. 移動の取り出し（`drain_resnap`・`\![move]` ほか位置の指令）と、続く時間つきの窓（相 15b・`timed_window`・
+//!     受け付けた時間つきの指令を変化に直して刻む）
 //! 16. 面の `move` のずれ（`move_shift`）
 //! 17. 連鎖の確定（`drain_resnap`・初期配置を実表示寸で 1 度だけ。スコープ 2 以降の窓は初めて表示した巡に詰め直す）
 //! 18. 連鎖の解き直し（`drain_resnap`・拡大率の遷移ごとに 1 度だけ）
@@ -46,6 +47,7 @@ pub mod drain_resnap;
 #[cfg(not(feature = "test-support"))]
 mod drain_resnap;
 mod move_base_wait;
+mod move_complete;
 mod move_hold;
 mod move_shift;
 mod phase_cost;
@@ -62,6 +64,10 @@ pub mod status_report;
 pub mod switch;
 #[cfg(not(feature = "test-support"))]
 mod switch;
+mod timed_core;
+mod timed_look;
+mod timed_move;
+mod timed_window;
 #[cfg(feature = "test-support")]
 pub mod window_state;
 #[cfg(not(feature = "test-support"))]
@@ -114,7 +120,7 @@ use super::assets::{BalloonScopeAssets, BootAssets, ScopeAssets};
 use super::balloon_visibility::run_balloon_visibility_phase;
 // `scale_text::run_text_phase` が `super::hover_inject::drive` で辿る先。呼び出し本文を書き換えないための束縛。
 use super::hover_inject;
-use super::move_cue::{PositionCue, apply_move_directive};
+use super::move_cue::PositionCue;
 use super::talk_clock::TalkClock;
 use super::target_map::{balloon_target, shell_target};
 
@@ -129,6 +135,8 @@ pub use self::drain_resnap::{run_drain_phase, run_move_drain_phase};
 pub use self::drain_resnap::{run_move_drain_seats_with, run_move_drain_with};
 pub use self::scale_text::{run_text_advance_phase, run_text_phase, run_text_scale_phase};
 pub use self::scope_add::ScopeSources;
+#[cfg(any(test, feature = "test-support"))]
+pub use self::timed_window::run_timed_window_phase;
 // 窓がどれも表示した前提の読み口（spine の檻も同じものを使う）。
 #[cfg(any(test, feature = "test-support"))]
 pub use self::test_support::all_shown;
@@ -240,7 +248,10 @@ fn run_seat_phases(
     // ここで現寸のまま新しい下端へ射影し直す。相の前に置くと 2 段書込になる。
     // 作業領域が動かなかったフレームは `None` で、呼び出しごと起きない。
     if let Some(work_area_change) = work_area_change {
-        work_area_sync::resnap_for_work_area_change(world, seat, work_area_change);
+        let timed = &mut *wiring.timed.borrow_mut();
+        work_area_sync::resnap_for_work_area_change(world, seat, work_area_change, &mut |window| {
+            timed.defer_resnap(window)
+        });
     }
     laps.lap();
     // 取り出しの所要は、差し替えの相が置き換えの返信のそろったフレームの `swap_ms` へ足す。
@@ -282,6 +293,10 @@ fn run_seat_phases(
     // 位置がずれる。連鎖の確定の前でもある。面の指令と `\![move]` は別の線で届くので、別のフレームに
     // 割れて届いた場合の隙間はここでは扱わない。
     run_move_drain_phase(wiring, seat, world);
+    laps.lap();
+    // 移動の取り出しの直後に置く。そこで受け付けた時間つきの指令を同じフレームの時刻で変化へ直して書き、
+    // 面の `move` のずれと連鎖の相が書いた後の位置を読む。
+    timed_window::run_timed_window_phase(wiring, seat, world);
     laps.lap();
     // 移動の相の直後に置く。表示の指令（ずれは `Show` と同じ線で届く）・再スナップ・`\![move]` が
     // 窓を置いた後に、その位置を元にずれを当てる。連鎖の確定・解き直しより前に置き、それらが

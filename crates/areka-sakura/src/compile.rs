@@ -35,9 +35,9 @@ use std::ops::Range;
 ///
 /// 事後条件: `sheet` 内の `start_time` は非減少。
 /// 各テキスト cue は `duration = text_playback_duration(text)`（N>0 で正）、各 Wait cue は明示待ちの
-/// `duration`、他の瞬時 cue は `duration=0` を持つ。内容 cue を持つ台本は先頭に単一 `ClearAll`
-/// （`start_time=0`・`duration=0`）を持ち、台本のみから talk 全時間範囲
-/// （`max(start_time + duration)`）が復元可能。同一入力に対し同一出力（決定的）。
+/// `duration`、待つ形の時間つきの `\!` は待つ長さ、他の瞬時 cue は `duration=0` を持つ。
+/// 内容 cue を持つ台本は先頭に単一 `ClearAll`（`start_time=0`・`duration=0`）を持ち、台本のみから
+/// talk 全時間範囲（`max(start_time + duration)`）が復元可能。同一入力に対し同一出力（決定的）。
 /// 各 `Cue::actor` はその発火時点の有効 scope の転写。
 ///
 /// `vars` は ghost が talk 開始時に手渡す名前→値の凍結スナップショット（`%username` 等の
@@ -52,8 +52,8 @@ pub fn compile(instructions: &[Instruction], vars: &SystemVarSnapshot) -> Compil
 /// 同じ [`CompiledTalk`] を作り、台本の解釈で分かる誤りを命令ごとに控える。
 ///
 /// 控えの順は `check_script` の診断と同じ（命令の順に、読みの印 → 命令の腕 → アンカー）。
-/// 合図の順番は sink へ配られる合図だけを数え、先頭の全消しを順番 0 に含め、末尾の選択待ちの
-/// 区切りは数えない。`\e`・`\-` で走査が止まるので、その後ろは控えない。
+/// 合図の順番は sink へ配られる合図だけを数え、先頭の全消しを順番 0 に含め、区切りは数えない。
+/// `\e`・`\-` で走査が止まるので、その後ろは控えない。
 pub(crate) fn compile_strict(
     reads: &[Read],
     vars: &SystemVarSnapshot,
@@ -152,13 +152,15 @@ fn scan<'a>(
     let mut anchor_unclosed = false;
     // 選択肢の合図を 1 つでも出した（走査の後で選択待ちの区切りを出す）。
     let mut has_choice = false;
+    // 走査の中で置いた区切りの数。区切りは配られないので、控えの順番から引く。
+    let mut barriers: usize = 0;
 
     // 名指しの腕が自分より後ろを読むための、走査と並んで進む写し。
     let mut rest = instructions.clone();
     for (index, instruction) in instructions.enumerate() {
         rest.next();
         if let Some(t) = tracer.as_deref_mut() {
-            t.head(index, cues.len());
+            t.head(index, cues.len() - barriers);
         }
         match instruction {
             // 明示ウェイトは offset へ吸収せず、duration だけを持つ Wait cue として発行する
@@ -273,18 +275,30 @@ fn scan<'a>(
             }
             // 汎用 `\!` コマンド（`move` も含む）。name と raw_args を解釈せず同一キャリアへ載せる
             // （`\![*]` 単独形＝raw_args 空も台本に載る。空トークン・`--key=value` 形も素通し）。
-            // 消費側はコマンド名で選別する。瞬時。
+            // 消費側はコマンド名で選別する。待つ形の時間つきの指令だけが長さを持ち、ほかは瞬時。
             //
             // 転記の**後**に、`set,choicetimeout`（綴りは逐語）だけは時間の欄を読み、最後の値を
             // 上書きする（転記はそのまま・offset も cue も増やさない・他の名前は読まない）。
             // 読めない値は既定として扱い、警告を 1 行残す。
             Instruction::GenericCommand { name, raw_args } => {
+                let timed = crate::timed::timed_directive_of(name, raw_args);
+                let wait = timed.as_ref().map_or(TimeSpan::ZERO, |t| t.script_wait());
                 cues.push(emit(
                     scope,
                     offset,
-                    TimeSpan::ZERO,
+                    wait,
                     CueCommand::command_carrier(name.clone(), raw_args.clone()),
                 ));
+                offset = offset + wait;
+                if timed.as_ref().is_some_and(|t| t.holds_for_release()) {
+                    cues.push(emit(
+                        scope,
+                        offset,
+                        TimeSpan::ZERO,
+                        BarrierKind::WaitForRelease,
+                    ));
+                    barriers += 1;
+                }
                 let choice_timeout = choice_timeout_of(name, raw_args);
                 if let Some(t) = tracer.as_deref_mut() {
                     t.command(name, raw_args, choice_timeout);
@@ -419,7 +433,7 @@ fn scan<'a>(
         // この命令から作った合図（重なりで足す閉じを含む）は、この命令の範囲を持つ。
         if let Some(t) = tracer.as_deref_mut() {
             let span = t.span();
-            t.spans_up_to(cues.len(), Some(span));
+            t.spans_up_to(cues.len() - barriers, Some(span));
         }
     }
 
@@ -431,7 +445,7 @@ fn scan<'a>(
     }
     // 走査の後で補った閉じは台本に元が無い。区切りは配られないので数えない（下で積む前に締める）。
     if let Some(t) = tracer.as_deref_mut() {
-        t.spans_up_to(cues.len(), None);
+        t.spans_up_to(cues.len() - barriers, None);
     }
 
     // 選択待ちの区切り: choice cue が 1 個以上あれば `WaitForChoice{timeout:last_choice_timeout}`
@@ -553,8 +567,8 @@ pub fn parse_choice_timeout(raw_args: &[String]) -> ChoiceTimeoutDirective {
 /// [`compile`] の結果。`sheet` は wintf cue パイプラインがそのまま消費できる serde 可能形
 /// （ghost-setup handoff 成果物）。
 pub struct CompiledTalk {
-    /// 台本の起点からの隔たりの発火列（`CuePayload::Command`。選択肢を持つ台本では、その後ろに選択待ちの
-    /// 区切り `CuePayload::Barrier`（`WaitForChoice`）が高々 1 つ並ぶ）。
+    /// 台本の起点からの隔たりの発火列（`CuePayload::Command`。知らせの ID つきの同期の `\![move]` の
+    /// 直後に `WaitForRelease` の区切り、選択肢を持つ台本では末尾に `WaitForChoice` の区切りが高々 1 つ並ぶ）。
     pub sheet: CueSheet,
     /// コンパイル時点で確定した終端理由。
     pub end: TalkEndReason,
@@ -587,3 +601,6 @@ mod strict_tests;
 #[cfg(test)]
 #[path = "compile_test_support.rs"]
 mod test_support;
+#[cfg(test)]
+#[path = "compile_timed_tests.rs"]
+mod timed_tests;

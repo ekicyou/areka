@@ -19,11 +19,10 @@ use wintf::ecs::WindowPos;
 use super::*;
 
 fn move_of(scope: u32) -> PositionCue {
-    PositionCue::Move(MoveDirective {
+    PositionCue::instant_move(MoveDirective {
         scope,
         x: AxisSpec::Px(10),
         y: AxisSpec::Px(20),
-        duration_ms: 0,
         base: MoveBase::Screen,
         base_offset: RefPoint::LEFT_TOP,
         move_offset: RefPoint::LEFT_TOP,
@@ -39,6 +38,7 @@ fn hold_moves(rig: &Rig, cues: Vec<PositionCue>) {
         cues,
         0,
         0,
+        None,
         &windows,
         &BTreeSet::new(),
         &|_: u32| None,
@@ -55,7 +55,9 @@ fn held_moves(rig: &Rig) -> Vec<(u32, bool)> {
         .borrow()
         .iter()
         .map(|h| match h.cue {
-            PositionCue::Move(ref d) => (d.scope, true),
+            PositionCue::Move {
+                directive: ref d, ..
+            } => (d.scope, true),
             PositionCue::BalloonMoveLock { scope, .. } => (scope, false),
             ref other => panic!("預けていない指令: {other:?}"),
         })
@@ -90,6 +92,7 @@ fn removing_a_scope_leaves_nothing_of_it_in_the_seat_fields_targets_or_text_laye
     let scale = AppliedScale {
         ratio: ScaleRatio::new(3, 2).unwrap(),
         dpi_x: Some(144),
+        tag: areka_emo_present::TagScale::ONE,
     };
     for window in [TargetWindow::Shell, TargetWindow::Balloon] {
         rig.wiring.scope_scale.set(3, window, scale);

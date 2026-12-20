@@ -78,24 +78,47 @@ fn nodes(entries: &[ScanEntry]) -> Vec<(Entity, usize)> {
     .collect()
 }
 
+/// 根の倍率 `(sx, sy)`（負はその軸で裏返す）の、本番と同じ根の変換と描画面の大きさ。
+fn host_map(sx: f32, sy: f32) -> (Matrix3x2, (u32, u32)) {
+    let (w, h) = (ROOT_DIP * sx.abs(), ROOT_DIP * sy.abs());
+    let global = GlobalArrangement {
+        transform: Matrix3x2::scale(sx, sy),
+        bounds: crate::ecs::types::Rect {
+            left: 0.0,
+            top: 0.0,
+            right: w,
+            bottom: h,
+        },
+    };
+    (
+        replay_transform(&global, None),
+        (w.ceil() as u32, h.ceil() as u32),
+    )
+}
+
 /// 全部を節にした絵と、`p` を上げた形（親の列＋自分の描画面を整数の位置へ重ねた絵）を返す。
-fn full_and_promoted(world: &mut World, root: Entity, p: Entity, s: f32) -> (Pixels, Pixels) {
-    let side = (ROOT_DIP * s).ceil() as u32;
-    let scale = Matrix3x2::scale(s, s);
-    let full = render_tree_to_pixels(world, root, side, side, scale);
+fn full_and_promoted(
+    world: &mut World,
+    root: Entity,
+    p: Entity,
+    sx: f32,
+    sy: f32,
+) -> (Pixels, Pixels) {
+    let (scale, (side, side_y)) = host_map(sx, sy);
+    let full = render_tree_to_pixels(world, root, side, side_y, scale);
 
     let scan = tree_scan(world, root);
     let idx = scan.entries.iter().position(|e| e.entity == p).unwrap();
     let entry = &scan.entries[idx];
     assert!(
-        fractional_origin(entry, s),
-        "拡大 {s} で候補の位置に端数がある"
+        fractional_origin(entry, scale),
+        "倍率 ({sx}, {sy}) で候補の位置に端数がある"
     );
     let input = ShapeInput {
         scan: &scan,
         idx,
-        scale: s,
-        host_px: (side, side),
+        to_px: scale,
+        host_px: (side, side_y),
     };
     let o = check_shape(&input).expect("上げてよい形");
     let end = entry.end;
@@ -107,13 +130,13 @@ fn full_and_promoted(world: &mut World, root: Entity, p: Entity, s: f32) -> (Pix
     };
     let viewport = Aabb::new(0.0, 0.0, ROOT_DIP, ROOT_DIP);
     let parent_cmds = frame_commands(world, &root_frame, viewport, &parent_nodes);
-    let parent = replay_to_pixels(&parent_cmds, side, side, scale);
+    let parent = replay_to_pixels(&parent_cmds, side, side_y, scale);
 
     let seg_frame = TreeFrame::Segment {
         owner: p,
         owner_name: None,
         origin_px: o.px,
-        scale: s,
+        to_px: scale,
     };
     let (w, h) = o.size_px;
     let seg_viewport = Aabb::new(0.0, 0.0, w as f32, h as f32);
@@ -127,7 +150,7 @@ fn full_and_promoted(world: &mut World, root: Entity, p: Entity, s: f32) -> (Pix
     let own = replay_to_pixels(&seg_cmds, w, h, Matrix3x2::identity());
     assert_ne!(parent.bytes, full.bytes, "部分木が親の列から抜けている");
 
-    let promoted = composite(side, side, &[(&parent, (0, 0), 1.0), (&own, o.px, 1.0)]);
+    let promoted = composite(side, side_y, &[(&parent, (0, 0), 1.0), (&own, o.px, 1.0)]);
     (full, promoted)
 }
 
@@ -149,16 +172,36 @@ fn mismatches(a: &Pixels, b: &Pixels) -> Vec<(u32, u32, [u8; 4], [u8; 4])> {
 
 fn assert_promotion_matches(name: &str, content: impl Fn() -> VisualDrawContent) {
     for s in SCALES {
-        let mut world = World::new();
-        let (root, p) = tree(&mut world, content());
-        let (full, promoted) = full_and_promoted(&mut world, root, p, s);
-        let bad = mismatches(&full, &promoted);
-        assert!(
-            bad.is_empty(),
-            "{name} 拡大 {s}: ±1 を超える画素 {} 個（先頭 {:?}）",
-            bad.len(),
-            &bad[..bad.len().min(4)]
-        );
+        assert_scaled_promotion_matches(name, &content, s, s);
+    }
+}
+
+fn assert_scaled_promotion_matches(
+    name: &str,
+    content: &impl Fn() -> VisualDrawContent,
+    sx: f32,
+    sy: f32,
+) {
+    let mut world = World::new();
+    let (root, p) = tree(&mut world, content());
+    let (full, promoted) = full_and_promoted(&mut world, root, p, sx, sy);
+    let bad = mismatches(&full, &promoted);
+    assert!(
+        bad.is_empty(),
+        "{name} 倍率 ({sx}, {sy}): ±1 を超える画素 {} 個（先頭 {:?}）",
+        bad.len(),
+        &bad[..bad.len().min(4)]
+    );
+}
+
+#[test]
+fn stretched_and_mirrored_subtree_matches_when_promoted() {
+    let cases = [(1.25, 1.5), (-1.0, 1.0), (1.0, -1.25), (-1.5, -1.25)];
+    for (sx, sy) in cases {
+        let rect_content = || solid(rect(0.0, 0.0, 8.0, 8.0), RED);
+        assert_scaled_promotion_matches("矩形", &rect_content, sx, sy);
+        let linear = bitmap(D2D1_INTERPOLATION_MODE_LINEAR, 8);
+        assert_scaled_promotion_matches("ビットマップ（線形）", &linear, sx, sy);
     }
 }
 
@@ -342,7 +385,7 @@ fn assert_frames_match(s: f32, mode: ComposeMode) {
         let ctx = RoundContext {
             now: Some(t),
             device_ready: true,
-            scale: s,
+            to_px: Matrix3x2::scale(s, s),
             host_px: (side, side),
         };
         let (mut commands, mut states) = state.get_mut(&mut world).unwrap();
@@ -368,7 +411,7 @@ fn assert_frames_match(s: f32, mode: ComposeMode) {
                 owner: seg.owner,
                 owner_name: None,
                 origin_px: seg.origin.px,
-                scale: s,
+                to_px: Matrix3x2::scale(s, s),
             };
             let vp = Aabb::new(0.0, 0.0, w as f32, h as f32);
             let cmds = frame_commands(&mut world, &frame, vp, &seg.visited);

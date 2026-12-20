@@ -113,3 +113,8 @@ surfaces.txt の `point.basepos.x/y` 宣言が parse で転記され、move 解�
 
 - `BaseposResolver` と `CanonDefaultBasepos` の置き場所が `areka_placement::basepos` に移った。`areka-runtime` の `move_cue_geometry.rs` は再輸出だけをしていて、`\![move]` の呼び手は変わっていない。宣言された `point.basepos` を差す resolver は、この 1 か所に足す。
 - お座りの合わせる点は、`osuwari_geometry` の入力 `SeatInput.points`（`base` と `osuwari`）で渡す。今はどちらも既定の足元の中央である。`point.basepos`・`point.osuwaripos` を読むようになったら、ここへ渡す値を替える。決まりは `completed/window-snap/design.md` の「placement・純粋」の節にある。
+
+## window-timed-directives からの申し送り（2026-12-20）
+
+- タグの倍率（`\![set,scaling]`）は、シェル原点（`point.basepos`）を画面の同じ点に留めて窓の大きさを変える。呼ぶ所は `crates/areka-placement/src/follow/window_move.rs` の `resize_window_by` で、`top_left_keeping_origin(&CanonDefaultBasepos, …)` を使う。宣言の `point.basepos` を読むようになったら、ここも `\![move]` と一緒に替える。
+- `BaseposResolver` と `CanonDefaultBasepos` は今は `crates/areka-placement/src/basepos.rs` にある（上の各節の `move_cue.rs` は古い場所）。

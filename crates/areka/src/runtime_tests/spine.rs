@@ -515,7 +515,7 @@ impl SpineHarness {
         // move・lifecycle・Z 順の 5 本だけを同じ順で渡す（名指しの受け口と上限越えの包みは渡さない）（readme・切替・読み直し・窓の状態などの残りは渡さず、その cue は
         // 届け先が無い）。
         let (move_tx, move_rx) = mpsc::channel::<PositionCue>();
-        let move_sink = MoveCueSink::new(move_tx);
+        let move_sink = MoveCueSink::new(move_tx, clock.clone());
 
         // ── lifecycle channel＋実 BalloonLifecycleSink（wire_runtime 手順4 と同型） ──
         // talk スレッドの BalloonLifecycleSink が送出端、UI スレッドの RuntimeWiring が受信端
@@ -756,3 +756,5 @@ mod test_support;
 mod text_scale_tests;
 #[path = "spine_third_scope_talk_tests.rs"]
 mod third_scope_talk_tests;
+#[path = "timed_window_integration_tests.rs"]
+mod timed_window_integration_tests;

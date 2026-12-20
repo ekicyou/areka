@@ -94,6 +94,7 @@ const SAMPLES: &[&str] = &[
     "\\_a",
     "\\![move,nosuch]",
     "\\![move,--X=10]",
+    "\\![move,--X=10,--time=500,--event=a]あ\\![nosuch]い",
     "\\_u[0]",
     "\\_u[0x3000]",
     "あ\\_u[0x09]い",

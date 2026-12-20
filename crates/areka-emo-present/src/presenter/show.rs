@@ -17,7 +17,6 @@ use super::transition_record::{SurfaceRecord, SurfaceStage, stamp_of, surface_li
 use super::{
     BindSet, ComposeError, DPI, EmoPresenter, GraphicsCore, NativeExtent, PatternState,
     PresentError, PresentOutcome, ShownSurface, TargetId, VisibilityOwnership, VisualMount, World,
-    derive_scale,
 };
 
 impl EmoPresenter {
@@ -86,7 +85,7 @@ impl EmoPresenter {
         // ここで 96 を捏造すると k=1.0 への縮退（error! ＋ k=1.0）が「正常系のふり」で通ってしまう。
         let window = target.window;
         let window_dpi = world.get::<DPI>(window).map(|d| (d.dpi_x, d.dpi_y));
-        let scale = derive_scale(target.policy, window_dpi);
+        let (scale, tag, tag_capped) = target.scales(window_dpi);
 
         // コマ送りだけの適用か。どの状態も上書きする前に決める: 前に成立した面の番号と着せ替えが同じ・
         // 前に適用した拡大率が同じ・見えていなかった窓がこの適用で見えるようにならない、の 3 つが揃うとき
@@ -95,7 +94,7 @@ impl EmoPresenter {
         let becomes_visible = !target.visible
             && (reveal || matches!(target.ownership, VisibilityOwnership::CommandDriven));
         let frame_step = !becomes_visible
-            && target.applied == Some(scale)
+            && target.applied_scales() == Some((scale, tag))
             && target
                 .last_show
                 .as_ref()
@@ -219,14 +218,14 @@ impl EmoPresenter {
         }
 
         // 使えるエントリ（引き当て済み・順序は動かさない `get`）。原寸は計画の外形、物理寸は
-        // 丸め権威の式 1 つ（`scaled_extent`）で導く。照会値（`target_physical_size`）と同じ式で同じ値になる。
+        // 丸め権威の式 1 つ（`TagScale::extent`）で導く。照会値（`target_physical_size`）と同じ式で同じ値になる。
         let entry = target
             .cache
             .get(surface_id, &binds, &pattern)
             .expect("直前に引き当て済み");
         let native = (entry.plan.extent.w, entry.plan.extent.h);
         let base_surface = entry.plan.base_surface;
-        let physical = scale.scaled_extent(native.0, native.1);
+        let physical = tag.extent(scale, native);
 
         // 装着の遅延生成（初回表示・原寸確定後・純 ECS・失敗経路なし）。`WucGraphicsResource`／
         // `Compositor` は要らない。
@@ -238,8 +237,15 @@ impl EmoPresenter {
             // この層だけだから。
             let initially_visible = matches!(target.ownership, VisibilityOwnership::CommandDriven);
             let compose = root_compose_mode(target.emo_world.compose_mode());
-            let mount =
-                VisualMount::attach(world, window, native, scale, compose, initially_visible);
+            let mount = VisualMount::attach(
+                world,
+                window,
+                native,
+                scale,
+                tag,
+                compose,
+                initially_visible,
+            );
             target.nodes = Some(DrawNodes::new(mount.group()));
             target.mount = Some(mount);
         }
@@ -251,7 +257,7 @@ impl EmoPresenter {
         let visualize = matches!(target.ownership, VisibilityOwnership::CommandDriven);
 
         // 状態照合の前値導出。前値を上書きする前に前回表示の原寸と物理寸を組み立てる。物理寸は契約式
-        // `applied.scaled_extent(native_size)` に従う: 別フィールドで物理寸を二重に持つと更新点が 2 つに
+        // `applied_tag.extent(applied, native_size)` に従う: 別フィールドで物理寸を二重に持つと更新点が 2 つに
         // なり、片方だけが書かれる欠陥を招く。
         //
         // `resized`（遷移観測）は原寸の外形が前回表示から変わったか。k だけの変化は false で、
@@ -262,9 +268,9 @@ impl EmoPresenter {
         let resized = target.native_size != Some(native);
         let prev_physical = target
             .window_scale
-            .or(target.applied)
+            .or(target.applied_scales())
             .zip(target.native_size)
-            .map(|(k, (nw, nh))| k.scaled_extent(nw, nh));
+            .map(|((k, t), native)| t.extent(k, native));
         let size_changed = prev_physical != Some(physical);
 
         // 遷移観測: サーフェス更新の記録。寸が動いた回だけ、かつ観測が有効なときだけ組む。前置ガードが
@@ -303,7 +309,12 @@ impl EmoPresenter {
         // `GlobalArrangement` へ導く。可視性に依らず常に合わせる——不可視中の更新は安全であり
         // （`HitTest::none()` 中は入れ物の α が判定に使われない）、ここで揃えておくことが「不可視期間中に
         // 生じた変化を取りこぼさない」の土台になる。
-        mount.set_layout(world, native, scale);
+        mount.set_layout(world, native, scale, tag);
+        mount.set_opacity(world, target.opacity);
+        mount.set_hit_enabled(
+            world,
+            super::PresentTarget::hit_allowed(tag, target.opacity),
+        );
         target.shown_base = Some(base_surface);
         if visualize {
             mount.set_visible(world, true);
@@ -345,6 +356,8 @@ impl EmoPresenter {
         }
 
         target.applied = Some(scale);
+        target.applied_tag = tag;
+        target.tag_capped = tag_capped.then_some(target.tag);
         target.window_scale = None;
         let extent = NativeExtent {
             w: native.0,
@@ -382,6 +395,7 @@ impl EmoPresenter {
         let now = AppliedScale {
             ratio: scale,
             dpi_x: window_dpi.map(|(x, _)| x),
+            tag,
         };
         if target.scale_baseline != Some(now) {
             self.scale_changes.push(ScaleChange {

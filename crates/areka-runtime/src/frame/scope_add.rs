@@ -201,6 +201,9 @@ impl RuntimeWiring {
         self.scope_scale.forget(scope);
         forget_scope_props(self, world, seat, scope);
         let dropped_moves = forget_scope_cues(&mut self.move_held.borrow_mut(), scope);
+        let timed = self.timed.get_mut();
+        let at = timed.frame_now(world, seat, "scope_removed");
+        timed.remove_scope(scope, at);
         let adds = &mut self.scope_adds;
         let dropped_held = adds.pending.remove(&scope).map_or(0, |p| p.held.len())
             + adds.committed_held.remove(&scope).map_or(0, |h| h.len());

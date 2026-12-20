@@ -24,6 +24,7 @@ fn scale(n: u32, d: u32, dpi: u16) -> AppliedScale {
     AppliedScale {
         ratio: ScaleRatio::new(n, d).unwrap(),
         dpi_x: Some(dpi),
+        tag: TagScale::ONE,
     }
 }
 

@@ -34,6 +34,8 @@ pub mod consumer_ledger;
 pub mod frame;
 pub mod hit_region;
 pub(crate) mod hover_inject;
+/// `\![set,scaling]`・`\![set,alpha]` の引数の読み。
+pub mod look_cue_args;
 pub mod move_cue;
 /// 他のゴーストとのやりとりのタグとトークの始まり・終わりの受け口。
 pub mod other_ghost_cue;

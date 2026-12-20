@@ -10,7 +10,7 @@ use super::transition_record::{
     SURFACE_REASON_INVISIBLE, SURFACE_REASON_K_UNCHANGED, SurfaceRecord, SurfaceStage, stamp_of,
     surface_line,
 };
-use super::{DPI, EmoPresenter, NativeExtent, PresentCommand, TargetId, World, derive_scale};
+use super::{DPI, EmoPresenter, NativeExtent, PresentCommand, TargetId, World};
 
 /// presenter が最後に見た `GraphicsCore` の変化の印（[`EmoPresenter::refresh_after_device_change`] の控え）。
 ///
@@ -65,23 +65,14 @@ impl EmoPresenter {
     /// コストで済み挙動を失わない。本メソッドは target 状態を一切リセットしない。
     pub fn refresh_scale(&mut self, world: &mut World, target_id: TargetId) -> Option<(u32, u32)> {
         // ゲート判定に要る値を先に取り出して借用を閉じる（以降 `apply_show` が `&mut self` を要する）。
-        let (window, policy, previous, visible, last_show) = {
-            let t = self.targets.get(&target_id)?;
-            (
-                t.window,
-                t.policy,
-                t.applied,
-                t.visible,
-                t.last_show.clone(),
-            )
-        };
-
+        let t = self.targets.get(&target_id)?;
         // 窓 DPI は `apply_show` と同一経路で読む。**component 不在を 96 で捏造しない**——捏造すると
         // k=1.0 への縮退（error! ＋ k=1.0）が「正常系のふり」で通る。`None` のまま渡して縮退させる。
-        let window_dpi = world.get::<DPI>(window).map(|d| (d.dpi_x, d.dpi_y));
-        let scale = derive_scale(policy, window_dpi);
+        let window_dpi = world.get::<DPI>(t.window).map(|d| (d.dpi_x, d.dpi_y));
+        let (scale, tag, _) = t.scales(window_dpi);
+        let (previous, visible, last_show) = (t.applied_scales(), t.visible, t.last_show.clone());
 
-        if previous == Some(scale) {
+        if previous == Some((scale, tag)) {
             tracing::trace!(?target_id, k_ratio = ?scale, "refresh_scale: k 不変（再表示しない）");
             // 見送りを理由つきで記録する。判定側はこの行を持つ窓を「再導出結果が得られない窓＝現状維持が
             // 正しい窓」として合否から除外する。記録が無いと「書込が来ていない」と「対象外だった」の区別が
@@ -129,6 +120,7 @@ impl EmoPresenter {
                 ?target_id,
                 k_ratio_from = ?previous,
                 k_ratio_to = ?scale,
+                tag_to = ?tag,
                 window_dpi = ?window_dpi,
                 error = %e,
                 "refresh_scale: 再表示が成立せず（直前の k による表示を維持）"
@@ -166,10 +158,11 @@ impl EmoPresenter {
             return None;
         };
         let window_dpi = world.get::<DPI>(t.window).map(|d| (d.dpi_x, d.dpi_y));
-        let scale = derive_scale(t.policy, window_dpi);
-        t.window_scale = Some(scale);
-        let size = scale.scaled_extent(native.w, native.h);
-        tracing::debug!(?target, k_ratio = ?scale, ?size, "resize_hidden: 窓の大きさだけを合わせる");
+        let (scale, tag, capped) = t.scales(window_dpi);
+        t.window_scale = Some((scale, tag));
+        t.tag_capped = capped.then_some(t.tag);
+        let size = tag.extent(scale, (native.w, native.h));
+        tracing::debug!(?target, k_ratio = ?scale, ?tag, ?size, "resize_hidden: 窓の大きさだけを合わせる");
         Some(size)
     }
 

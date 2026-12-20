@@ -33,7 +33,7 @@
 
 **X1. 土台の割り当てが、作る側の brief に無い。wintf の側の足りない所が、設計の表から落ちている。**
 
-- どこで: 設計 4.2 の表（「毎フレームの係と起床の旗 ｜ 在る ｜ 作らない」）・6 章の 1。`.kiro/specs/window-timed-directives/brief.md` の Boundary Candidates（dola も wintf の `ecs/dola` も挙げていない）・Constraints（M・12〜16）。
+- どこで: 設計 4.2 の表（「毎フレームの係と起床の旗 ｜ 在る ｜ 作らない」）・6 章の 1。`.kiro/specs/completed/window-timed-directives/brief.md` の Boundary Candidates（dola も wintf の `ecs/dola` も挙げていない）・Constraints（M・12〜16）。
 - コードで確かめた、土台に要る物:
   1. 口 1: `start_internal` は「名前で文書から引いてコンパイルする」所と一体（`crates/dola/src/runtime/facade.rs:99-108`）。113 行より後ろは、コンパイル済みの値だけを使う。前後に割って、手で組んだ 1 区間（`crates/dola/src/compile/types.rs:16-67`）を渡す入口を足せば済む。出発点は、今の `evaluate`（`timeline_manager/mod.rs:107-145`）で取れる。**小さい。**
   2. 口 2: `conclude_internal`（`facade.rs:519-542`）を、生きているインスタンスの全部に回すだけ。**小さい。** ただし、終わりの値が外へ出るのは、次の `tick` の差分である（`subscription_manager/mod.rs:140-146`）。

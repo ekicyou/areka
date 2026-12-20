@@ -93,7 +93,7 @@ fn partial_keeps_outside_and_matches_full_inside_at_scale_1_and_1_25() {
         world.entity_mut(red).insert(at(5.0, 4.0, 5.0, 5.0));
         let now = tree_commands(&mut world, root, None);
         let size = comp.size();
-        let now_entries = entries(&now, (s, s), size).expect("項の列");
+        let now_entries = entries(&now, scale(s), size).expect("項の列");
         let (_, _, want) = composed(s, Some(&list), &now);
         // 変化の一部だけを描く矩形にする（外の画素が前のまま残ることが見える）。
         let r = px(3, 3, (8.0 * s) as i32, (9.0 * s) as i32);
@@ -151,7 +151,7 @@ fn shift_copies_previous_pixels_through_work_bitmap() {
         scale(1.0),
         None,
         &commands,
-        &entries(&commands, (1.0, 1.0), size).unwrap(),
+        &entries(&commands, Matrix3x2::identity(), size).unwrap(),
         &partial(vec![], vec![shift]),
     )
     .unwrap();

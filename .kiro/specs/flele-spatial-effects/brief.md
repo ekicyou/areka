@@ -1,6 +1,6 @@
-# Brief: fururu-spatial-effects
+# Brief: flele-spatial-effects
 
-> サウンドのサブシステム fururu の定位とエフェクト。芯（`fururu`）の上に、X3DAudio の定位・場面ごとのリバーブ・EQ・こもらせる声のフィルタ・口パク用の音量計を足す。名前の作法は `fururu` の brief の「名前」の節に従う。
+> サウンドのサブシステム flele の定位とエフェクト。芯（`flele`）の上に、X3DAudio の定位・場面ごとのリバーブ・EQ・こもらせる声のフィルタ・口パク用の音量計を足す。名前の作法は `flele` の brief の「名前」の節に従う。
 
 ## Problem
 
@@ -9,7 +9,7 @@
 
 ## Current State
 
-- `fururu`（芯）は未着手。この spec はその上に積む。
+- `flele`（芯）は未着手。この spec はその上に積む。
 - 調べた事実（2026-12-19）:
   - `windows-bindgen` 0.101 のメタデータに X3DAudio・XAPOFX・`xaudio2fx.h` の定義は入っていない（`xaudio2.h` だけ）。足りないのは次のとおり。
     - 関数: `X3DAudioInitialize`・`X3DAudioCalculate`・`CreateFX`・`CreateAudioReverb`・`CreateAudioVolumeMeter`
@@ -40,7 +40,7 @@
 
 - **In**: X3DAudio の定位・リバーブとプリセット・EQ・voice のフィルタ・音量計・手書きの宣言と構造体とレイアウトのテスト・決定論のテスト（計算の結果を偽物の XAudio2 で受ける）。
 - **Out**:
-  - 芯の働き（`fururu`）
+  - 芯の働き（`flele`）
   - 正典のオプション（`--eq` など）の読み取り（`sound-canon-tags`）
   - 話し手の窓の位置から声の位置を自動で決めること（`talk-linked-voice` の要件の段で決める）
   - 口のサーフェスの切り替え（`voice-lip-sync`）
@@ -55,21 +55,21 @@
 
 ## Out of Boundary
 
-- 系統とサブミックスの組み方そのもの（`fururu`）。
+- 系統とサブミックスの組み方そのもの（`flele`）。
 
 ## Upstream / Downstream
 
-- **Upstream**: `fururu`。
+- **Upstream**: `flele`。
 - **Downstream**: `voice-lip-sync`（音量計）・`sound-canon-tags`（`--eq`・`--balance` を受ける）・`talk-linked-voice`（話し手の位置から定位する場合）。
 
 ## Existing Spec Touchpoints
 
-- **Extends**: なし（`fururu` の上に積む）。
-- **Adjacent**: `fururu`・`sound-canon-tags`。
+- **Extends**: なし（`flele` の上に積む）。
+- **Adjacent**: `flele`・`sound-canon-tags`。
 
 ## Constraints
 
-- 区分 A。版はノベルゲーム基盤（v0.5.0・暫定）で、`fururu` の後。
+- 区分 A。版はノベルゲーム基盤（v0.5.0・暫定）で、`flele` の後。
 - 規模の見立て: M（12〜16 タスク）。Opus。
 - Windows 11 だけ。x64 と arm64。arm64 で `xaudio2_9.dll` が同じ関数を書き出しているかは、実装の前に確かめる。
 - エフェクトのパラメーターはコールバックの中で変えない。音声のスレッドで重い計算をしない。

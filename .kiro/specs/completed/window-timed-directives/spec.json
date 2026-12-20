@@ -1,0 +1,26 @@
+{
+  "feature_name": "window-timed-directives",
+  "created_at": "2026-12-19T04:44:32Z",
+  "updated_at": "2026-12-20T01:11:26Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2026-12-20T01:11:26Z"
+    }
+  },
+  "ready_for_implementation": true
+}

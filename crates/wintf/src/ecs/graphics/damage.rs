@@ -87,7 +87,7 @@ pub(crate) struct PlanInput<'a> {
     pub fresh: Option<FullReason>,
     /// 根の命令の列が前の合成と同じ参照（両方 `None` も同じ）。
     pub same_root: bool,
-    /// 拡大が前の合成とビットで同じ。
+    /// 描画面の変換が前の合成とビットで同じ。
     pub same_scale: bool,
     /// 根の命令の列を持つ（持てば写さない）。
     pub root_present: bool,

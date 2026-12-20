@@ -32,6 +32,8 @@ pub mod host_post;
 mod actor_resources;
 // 殻が SHIORI からの post を運行表の入力へ写す。
 mod actor_host_post;
+// 殻の移動の終わりの知らせの口（入力への写し・往復の後に区切りを解く）。
+mod actor_move_complete;
 // 殻の他のゴーストから届いたイベントの口（入力への写し・結果の返信）。
 mod actor_other_ghost;
 // 殻の SSTP の 2 つの入口の返事（返事の控え・最初の往復の写し・返事の送り）。
@@ -64,9 +66,9 @@ pub use change::{
 };
 pub use msg::{
     ChoiceInput, ClickButton, CloseReason, EventId, HoverEdge, KanadeConfig, KanadeMsg,
-    KanadeStopCause, KanadeStopped, MouseButton, MouseEventKind, MouseInput, ScriptRaise,
-    ShioriCall, ShioriDownKind, ShioriFailure, ShioriFault, ShioriFaultKind, ShioriMsg,
-    ShioriOutcome,
+    KanadeStopCause, KanadeStopped, MouseButton, MouseEventKind, MouseInput, MoveCompleteNotice,
+    MoveFinished, MoveResult, ScriptRaise, ShioriCall, ShioriDownKind, ShioriFailure, ShioriFault,
+    ShioriFaultKind, ShioriMsg, ShioriOutcome,
 };
 pub use online::OnlineCounter;
 pub use other_ghost::{OtherGhostEvent, OtherGhostId, OtherGhostOutcome};

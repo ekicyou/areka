@@ -17,7 +17,7 @@
 - pasta の取り決め（取り決めの版 1）では、オートのときのクリック待ち時間は続きの命令 `\![play,next,ミリ秒,…]` の引数で決まる。クリック待ちモードなどの設定値は SHIORI が持つ。クリック送り・進める・`\x`・続きの命令は `talk-fast-forward` が持つ。
 - 「台詞と結び付く声」と「バックログからの聞き直し」は、ロードマップの「利用統計とノベルゲーム基盤」の節で、取り決め 1 の依頼に無いとして引き受け先の無いまま置いてあった。この spec が引き受ける。
 - dola の `CuePlayer` のバリアは `WaitForInput` と `WaitForChoice` だけで、「外の完了を待つ」バリアは無い（`crates/dola/src/cue/command.rs`）。
-- 声の終わりの正確な時刻は `fururu` が出す（未着手）。
+- 声の終わりの正確な時刻は `flele` が出す（未着手）。
 
 ## Desired Outcome
 
@@ -26,18 +26,18 @@
 - クリックで進めたら、結び付いた声を止める。止めずに続けるかは SHIORI が持つ設定に従う。
 - 既読スキップと進める働きでの扱いは、取り決め（音は時間で進む・進める働きは中身を見ない）と食い違わない。
 - バックログの項目から、その台詞の声を聞き直せる。
-- 声の位置を話し手の窓の位置から決めるか（`fururu-spatial-effects` の定位を使うか）を、要件の段で決める。
+- 声の位置を話し手の窓の位置から決めるか（`flele-spatial-effects` の定位を使うか）を、要件の段で決める。
 
 ## Approach
 
-- 声の終わりは `fururu` の通知を dola の時刻で受け、台本の側のバリアか続きの命令の時計につなぐ。dola にバリアの種類を足すか、続きの命令の時計の起点を動かすかは設計の段で決める。
+- 声の終わりは `flele` の通知を dola の時刻で受け、台本の側のバリアか続きの命令の時計につなぐ。dola にバリアの種類を足すか、続きの命令の時計の起点を動かすかは設計の段で決める。
 - 新しい命令が要るなら pasta の取り決めの版を上げる相談が先になるので、要件の段の最初に pasta のセッションへ相談する。
 
 ## Scope
 
 - **In**: 声と台詞の結び付き・オートの基準・クリックで進めたときの止め方・既読スキップと進める働きでの扱い・バックログからの聞き直しの口・命令（要るなら）の受け口と受け口の表の行・決定論のテスト。
 - **Out**:
-  - 声の再生そのもの（`fururu`）
+  - 声の再生そのもの（`flele`）
   - 正典の `\_v`・`\_V` の働き（`sound-canon-tags`）
   - クリック送り・続きの命令の仕組み（`talk-fast-forward`）
   - バックログの置き場と一覧の窓（`backlog-canon-store`・`backlog-viewer`）
@@ -55,7 +55,7 @@
 
 ## Upstream / Downstream
 
-- **Upstream**: `fururu`・`sound-canon-tags`・`talk-fast-forward`・`backlog-canon-store`（聞き直しの分）・pasta の取り決めの相談。
+- **Upstream**: `flele`・`sound-canon-tags`・`talk-fast-forward`・`backlog-canon-store`（聞き直しの分）・pasta の取り決めの相談。
 - **Downstream**: `voice-lip-sync`（話し手と声の結び付きを使う場合）・`backlog-viewer`（聞き直しの操作）。
 
 ## Existing Spec Touchpoints

@@ -55,6 +55,7 @@ pub(crate) mod host_complete;
 pub(crate) mod log_capture;
 /// マウスの解放・ホイール・出入りの受理と、クリックの段の列。
 pub(crate) mod mouse_events;
+pub(crate) mod move_complete;
 pub(crate) mod other_ghost;
 /// post の出口の規則（`step` の入口の控えと、出口で通す規則の順）。
 mod post_settle;
@@ -391,6 +392,11 @@ fn route(state: State, input: Input, config: &KanadeConfig) -> (State, Vec<Actio
             references,
             method,
         } => other_ghost::on_event(state, id, references, method),
+        Input::MoveComplete {
+            talk,
+            notice,
+            notify,
+        } => move_complete::on_move_complete(state, talk, notice, notify),
 
         // --- 防御アーム・フェーズ固有遷移への委譲 ---
 

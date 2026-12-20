@@ -20,7 +20,8 @@
 //! ```
 //!
 //! 時刻に依る事（どれが届いたか・完了したか）を決めるのは `step` だけである。区切りを解く口は
-//! 時刻を受けず、区切りの後ろの配送と完了は、次の `step`／`tick` が決める。
+//! 配送も完了も決めず、区切りの後ろの配送と完了は、次の `step`／`tick` が決める
+//! （`resolve_release` の受ける時刻は、起点の置き直しにだけ使う）。
 //!
 //! # 持たないもの
 //!
@@ -90,6 +91,8 @@ pub enum CuePlayerState {
     WaitingForInput,
     /// 選択肢バリアで停止中（外部解決待ち）。
     WaitingForChoice,
+    /// 解きを待つバリアで停止中（[`CuePlayer::resolve_release`] 待ち）。
+    WaitingForRelease,
     /// 占有終了（全 cue 配送済みかつ占有 horizon 到達）。
     Completed,
 }
@@ -109,6 +112,10 @@ pub struct CuePlayer {
     /// 登録された出力先（演者）。**登録順**で保持し、broadcast はこの順で全 sink へ配る
     /// （どの sink も全 cue を受ける・演者側 relevance が action を選別する）。
     sinks: Vec<Box<dyn CueSink>>,
+    /// 今止まっている区切りの台本の時刻。
+    barrier_at: TimeSpan,
+    /// 解きを待つ区切りに着く前に届いた解きの時刻（1 つだけ覚える）。
+    early_release: Option<TimePoint>,
 }
 
 // `Box<dyn CueSink>` は `Debug` を要求しない（`CueSink` は infallible な emit のみの契約）ため
@@ -120,6 +127,8 @@ impl std::fmt::Debug for CuePlayer {
             .field("state", &self.state)
             .field("pending_choices", &self.pending_choices)
             .field("sink_count", &self.sinks.len())
+            .field("barrier_at", &self.barrier_at)
+            .field("early_release", &self.early_release)
             .finish()
     }
 }
@@ -138,6 +147,8 @@ impl CuePlayer {
             state: CuePlayerState::Playing,
             pending_choices: Vec::new(),
             sinks: Vec::new(),
+            barrier_at: TimeSpan::ZERO,
+            early_release: None,
         })
     }
 
@@ -186,12 +197,15 @@ impl CuePlayer {
     ///
     /// 届いた合図は、取り出した時の起点＋相対の発火時刻を付けて全 sink へ登録順に配る
     /// （`Choice` は解決照合用に [`pending_choices`](Self::pending_choices) へも積む）。区切りに
-    /// 着いたら待機状態へ移って止まる。届いた物が無ければ、占有の終わりに届いていれば
+    /// 着いたら待機状態へ移って止まる（解きを待つ区切りは、先に届いた解きを覚えていれば解いて
+    /// 続ける）。届いた物が無ければ、占有の終わりに届いていれば
     /// `Completed` へ移る。待機中は `Barrier`、完了の後は `Completed` を返し、進まない。
     pub fn step(&mut self, now: TimePoint) -> StepOutcome {
         match self.state {
             CuePlayerState::Playing => {}
-            CuePlayerState::WaitingForInput | CuePlayerState::WaitingForChoice => {
+            CuePlayerState::WaitingForInput
+            | CuePlayerState::WaitingForChoice
+            | CuePlayerState::WaitingForRelease => {
                 return StepOutcome::Barrier;
             }
             CuePlayerState::Completed => return StepOutcome::Completed,
@@ -213,11 +227,19 @@ impl CuePlayer {
             }
             // 注: `WaitForChoice` の手前に選択肢が 1 件も無い台本は不正だが、待機状態は
             // 観測可能（`state`＋空の `pending_choices`）で、上流が player を捨てて抜ける。
-            Some(Due::Barrier(kind)) => {
+            Some(Due::Barrier(at, kind)) => {
+                self.barrier_at = at;
                 self.state = match kind {
                     BarrierKind::WaitForInput => CuePlayerState::WaitingForInput,
                     BarrierKind::WaitForChoice { .. } => CuePlayerState::WaitingForChoice,
+                    BarrierKind::WaitForRelease => CuePlayerState::WaitingForRelease,
                 };
+                if self.state == CuePlayerState::WaitingForRelease
+                    && let Some(released) = self.early_release.take()
+                {
+                    self.release(now, released);
+                    return self.step(now);
+                }
                 StepOutcome::Barrier
             }
             // 配り終えただけでは完了とせず、占有の終わりに届いて初めて Completed とする。
@@ -275,8 +297,9 @@ impl CuePlayer {
     ///
     /// `\x` の受け皿（ukadoc の `\x` に時間切れの引数は無い）。
     ///
-    /// 非待機状態（`Playing`/`WaitingForChoice`/`Completed`）では no-op。時刻を受けず、完了も
-    /// 決めない（区切りの後ろの配送と完了は、次の [`step`](Self::step)／[`tick`](Self::tick)）。
+    /// ほかの状態（`Playing`/`WaitingForChoice`/`WaitingForRelease`/`Completed`）では no-op。
+    /// 時刻を受けず、完了も決めない（区切りの後ろの配送と完了は、次の [`step`](Self::step)／
+    /// [`tick`](Self::tick)）。
     pub fn resolve_click(&mut self) {
         if self.state == CuePlayerState::WaitingForInput {
             self.schedule.notify_barrier_resolved();
@@ -303,6 +326,35 @@ impl CuePlayer {
         } else {
             None
         }
+    }
+
+    /// 解きを待つ区切り（`WaitingForRelease`）を、時刻 `at` に解く。
+    ///
+    /// 区切りで待っていれば解いて `Playing` へ戻し、`at` が区切りの発火時刻より後なら、区切りの
+    /// 台本の時刻が `at` に当たるよう起点を置き直して（知らせの効く時刻も `at`）知らせを返す。
+    /// まだ区切りに着いていなければ解きを 1 つだけ覚え（後の解きで上書き）、次に解きを待つ区切りに
+    /// 着いた [`step`](Self::step) で同じように解く（知らせの効く時刻はその `step` の `now`）。
+    /// 完了の後は何もしない。区切りの後ろの配送は、次の `step`／`tick` が決める。
+    pub fn resolve_release(&mut self, at: TimePoint) -> Option<OriginNotice> {
+        match self.state {
+            CuePlayerState::WaitingForRelease => self.release(at, at),
+            CuePlayerState::Completed => None,
+            CuePlayerState::Playing
+            | CuePlayerState::WaitingForInput
+            | CuePlayerState::WaitingForChoice => {
+                self.early_release = Some(at);
+                None
+            }
+        }
+    }
+
+    fn release(&mut self, now: TimePoint, released: TimePoint) -> Option<OriginNotice> {
+        self.schedule.notify_barrier_resolved();
+        self.state = CuePlayerState::Playing;
+        if released <= self.schedule.origin() + self.barrier_at {
+            return None;
+        }
+        self.reanchor(now, released, self.barrier_at)
     }
 
     // ── 状態照会 ──

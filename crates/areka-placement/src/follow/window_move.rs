@@ -17,6 +17,7 @@ use super::{
     WindowMoveRecord, diag, follow_balloon, rect_at, rederive_keyword_balloon_offset,
     transition_diag,
 };
+use crate::basepos::{CanonDefaultBasepos, MirrorX, top_left_keeping_origin};
 
 /// UI スレッド上で呼ばれる窓移動関数（物理 px・スクリーン座標直渡し）。
 ///
@@ -165,6 +166,27 @@ pub fn resize_window_to(
     new_size: SizePx,
     route: PlacementRoute,
 ) -> bool {
+    resize_window_by(world, char_window, new_size, route, ResizeRule::Anchor)
+}
+
+/// 大きさを変えたキャラ窓の位置の決め方。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ResizeRule {
+    /// 揃え方の射影で置き直す（遊ぶ人の倍率・DPI・面の大きさの変わり）。
+    Anchor,
+    /// シェル原点を画面の同じ点に留める（タグの倍率）。揃え方の射影・可視性の守り・寄せを当てない。
+    /// お座りの窓は [`ResizeRule::Anchor`] と同じく座り直す。
+    KeepOrigin(MirrorX),
+}
+
+/// [`resize_window_to`] の位置の決め方を選べる版。
+pub fn resize_window_by(
+    world: &mut World,
+    char_window: Entity,
+    new_size: SizePx,
+    route: PlacementRoute,
+    rule: ResizeRule,
+) -> bool {
     // 対象が既に despawn 済みなら**正常終了系**として debug で打ち切る。終了処理で
     // ゴースト窓が破棄された後のフレームでも寸法の再導出は走り得るため、ここを素通りさせると
     // 下の「Anchored 未付与」warn が破棄済み窓ぶんだけ鳴り、良性ノイズが本物の異常を埋める。
@@ -269,7 +291,22 @@ pub fn resize_window_to(
     //     （実機: むらさきが surface0 434 → surface1000 382 で中心が 26px ずれる）、
     //     随伴バルーンも一緒に引きずられる。旧寸不明（窓生成直後等）は付け替えない。
     //     対象は**下端吸着（Bottom）のみ**——Free は位置を動かさない・Top/Left/Right の原点は各辺・Osuwari は座る計算が決める。
+    let keep_origin = match (rule, anchor, current_size) {
+        (ResizeRule::KeepOrigin(mirror), _, Some(old))
+            if !matches!(anchor, Anchor::Osuwari) && old.width > 0 && old.height > 0 =>
+        {
+            Some(top_left_keeping_origin(
+                &CanonDefaultBasepos,
+                raw,
+                old,
+                SizeI::new(new_size.w, new_size.h),
+                mirror,
+            ))
+        }
+        _ => None,
+    };
     let raw = match (anchor, current_size) {
+        _ if keep_origin.is_some() => raw,
         (Anchor::Bottom, Some(old)) if old.width > 0 && new_size.w > 0 => {
             let center_x = raw.x.saturating_add(old.width / 2);
             PointPx {
@@ -283,7 +320,10 @@ pub fn resize_window_to(
 
     // 3c. 新位置＝振り分け口（座り直し）。可視性の遷移ガードと大きく育った free の寄せは守りが要る向きだけ当たる。
     //     べき等 skip より**前**に置くのは、守りの結果が現在値と一致した走行で冗長な書込を出さないため。
-    let new_pos = plan_resize_position(world, char_window, anchor, route, old_rect, raw, new_size);
+    let new_pos = match keep_origin {
+        Some(at) => at,
+        None => plan_resize_position(world, char_window, anchor, route, old_rect, raw, new_size),
+    };
 
     // 4. べき等 skip: 導出 (position, size) が現 WindowPos と同一なら書かない
     //    （冗長な再配置を避ける・こちらは正常系ゆえ debug!）。

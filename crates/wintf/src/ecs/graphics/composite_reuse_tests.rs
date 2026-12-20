@@ -87,12 +87,12 @@ fn reuse_forgets_the_previous_compose() {
     let dc = warp_dc();
     let mut comp = SurfaceComposite::new(&dc, (40, 40)).unwrap();
     comp.compose(&dc, scale(1.0), None, &[]).unwrap();
-    comp.remember(Some(Vec::new()), None, (1.0, 1.0), true);
+    comp.remember(Some(Vec::new()), None, Matrix3x2::identity(), true);
     comp.mark_presented();
     comp.reuse(SMALL).unwrap();
     assert_eq!(comp.generation(), 0);
     assert!(comp.prev_entries().is_none());
-    assert!(!comp.same_scale((1.0, 1.0)));
+    assert!(!comp.same_scale(Matrix3x2::identity()));
     assert!(!comp.presented());
 }
 

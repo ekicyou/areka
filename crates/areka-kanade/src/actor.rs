@@ -139,6 +139,7 @@ pub fn spawn_kanade_translating(
             let mut raise_reply: Option<(ReplySender<RaiseOutcome>, String, bool)> = None;
             let mut sstp_reply: Option<SstpReply> = None;
             let mut other_reply = None;
+            let mut move_done = None;
             // 通信中の数はどのメッセージの処理よりも先に写す（新しい kanade も Boot の前に読む）。
             sync_online(config.online, &mut state);
             let input = match msg {
@@ -239,9 +240,16 @@ pub fn spawn_kanade_translating(
                     other_reply = pending;
                     input
                 }
+                KanadeMsg::MoveFinished(finished) => {
+                    let (input, done) = crate::actor_move_complete::input_of(finished);
+                    move_done = Some(done);
+                    input
+                }
             };
-            let wants_first =
-                raise_reply.is_some() || sstp_reply.is_some() || other_reply.is_some();
+            let wants_first = raise_reply.is_some()
+                || sstp_reply.is_some()
+                || other_reply.is_some()
+                || move_done.is_some();
             let (flow, first_reply) = drive_translating(
                 &mut state,
                 input,
@@ -263,6 +271,9 @@ pub fn spawn_kanade_translating(
                     (true, Some(first)) => first.raise_outcome(),
                 };
                 send_raise_reply(tx, &id, outcome);
+            }
+            if let Some(done) = move_done {
+                crate::actor_move_complete::finish(done, first_reply.as_ref());
             }
             if let Some(pending) = other_reply {
                 crate::actor_other_ghost::answer(pending, first_reply.as_ref());
@@ -543,6 +554,9 @@ fn execute_batch(
                         EventId::HostComplete(_) => crate::host_post::COMPLETE_EVENT,
                         EventId::NumberedResource(numbered) => numbered.origin(),
                         EventId::OtherGhost(_) => crate::schedule::other_ghost::OTHER_GHOST_ORIGIN,
+                        EventId::MoveComplete(_) => {
+                            crate::schedule::move_complete::MOVE_COMPLETE_ORIGIN
+                        }
                     },
                 };
                 let (outcome, fold) = round_trip_folding(shiori, call);
@@ -791,6 +805,10 @@ fn refuse_unless_allowed(call: &ShioriCall) -> Option<ShioriOutcome> {
             EventId::NumberedResource(_) => true,
             // 名前の検査は上で済んでいる。
             EventId::OtherGhost(_) => true,
+            EventId::MoveComplete(name) => {
+                crate::schedule::events::is_allowed_choice_event(name)
+                    && crate::sstp::validate_notify(name, references).is_ok()
+            }
         };
     if allowed {
         return None;
@@ -959,3 +977,8 @@ mod host_complete_tests;
 #[cfg(test)]
 #[path = "actor_liveness_tests.rs"]
 mod liveness_tests;
+
+// 移動の終わりの知らせを送った後（送らなかったとき・失敗したときも）に区切りを解くことの檻。
+#[cfg(test)]
+#[path = "actor_move_complete_tests.rs"]
+mod move_complete_tests;

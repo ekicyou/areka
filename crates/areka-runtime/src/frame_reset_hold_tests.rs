@@ -186,7 +186,7 @@ fn partner_hidden() -> SettledSource {
 /// 原点を基準に横だけ `x` へ置く。
 fn to_global(scope: u32, x: i32) -> PositionCue {
     let tokens = vec![format!("--X={x}"), "--base=global".to_string()];
-    PositionCue::Move(parse_move_directive(scope, &tokens).directive)
+    PositionCue::instant_move(parse_move_directive(scope, &tokens).directive)
 }
 
 fn x_of(harness: &FrameHarness, scope: usize) -> i32 {

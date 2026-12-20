@@ -51,7 +51,8 @@ fn surface_size_matches_scaled_extent_within_one_pixel() {
                 },
                 ..GlobalArrangement::default()
             };
-            let surface_global = window_global * logical_arrangement((w, h), k);
+            let surface_global =
+                window_global * logical_arrangement((w, h), k, crate::TagScale::ONE);
             let (bw, bh) = surface_global.size();
 
             // 境界幅＝原寸 × 拡大率（変換行列の係数）。

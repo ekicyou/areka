@@ -10,7 +10,7 @@
 ## Current State
 
 - 正典の SERIKO の `talk` アニメーションは、文字の表示に合わせて口を動かす（areka は `areka-seriko` で再生する）。
-- 声の音量は `fururu-spatial-effects` の音量計が時刻つきで出す（未着手）。
+- 声の音量は `flele-spatial-effects` の音量計が時刻つきで出す（未着手）。
 
 ## Desired Outcome
 
@@ -21,13 +21,13 @@
 
 ## Approach
 
-- 音量の値は `fururu-spatial-effects` の音量計から UI の側へ送り、SERIKO の側で毎フレーム読む。値の送り方（プッシュかプルか）は「変わった時点が分かるならプッシュ」の決まりで設計の段に決める。
+- 音量の値は `flele-spatial-effects` の音量計から UI の側へ送り、SERIKO の側で毎フレーム読む。値の送り方（プッシュかプルか）は「変わった時点が分かるならプッシュ」の決まりで設計の段に決める。
 - 正典の `talk` との兼ね合いとシェルの書き方は、ukadoc を引き直してから要件の段で決める。
 
 ## Scope
 
 - **In**: 音量から口のサーフェスへの写し方・声と話し手の結び付き・`talk` のアニメーションとの切り替え・シェルの書き方（要るなら拡張のキー）・決定論のテスト。
-- **Out**: 音量計そのもの（`fururu-spatial-effects`）・声の再生（`fururu`）・声と台詞の結び付き（`talk-linked-voice`）・音素から口の形を決めること（母音の解析）。
+- **Out**: 音量計そのもの（`flele-spatial-effects`）・声の再生（`flele`）・声と台詞の結び付き（`talk-linked-voice`）・音素から口の形を決めること（母音の解析）。
 
 ## Boundary Candidates
 
@@ -40,7 +40,7 @@
 
 ## Upstream / Downstream
 
-- **Upstream**: `fururu-spatial-effects`（音量計）・`talk-linked-voice`（話し手との結び付きを使う場合）。
+- **Upstream**: `flele-spatial-effects`（音量計）・`talk-linked-voice`（話し手との結び付きを使う場合）。
 - **Downstream**: なし。
 
 ## Existing Spec Touchpoints
@@ -50,7 +50,7 @@
 
 ## Constraints
 
-- 区分 A。版はノベルゲーム基盤（v0.5.0・暫定）で、`fururu-spatial-effects` の後。
+- 区分 A。版はノベルゲーム基盤（v0.5.0・暫定）で、`flele-spatial-effects` の後。
 - 規模の見立て: M（8〜12 タスク）。Opus。
 - 描画は GPU（D2D）の今の経路のまま。音量を読むために毎フレームの重い処理を足さない。
 - 失敗を黙って捨てない。音量が届かないときは文字の表示で動かす。

@@ -54,7 +54,7 @@ pub struct DisplayScalingSeed {
 impl DisplayScaling {
     /// そのスコープのシェルとバルーンへ掛ける表示倍率。
     pub fn zooms(&self, scope: u32) -> ScopeZooms {
-        let balloon = if self.balloon_sync || self.forced.is_synced(scope) {
+        let balloon = if self.balloon_linked(scope) {
             self.shell
         } else {
             DisplayZoom::FULL
@@ -63,6 +63,11 @@ impl DisplayScaling {
             shell: self.shell,
             balloon,
         }
+    }
+
+    /// そのスコープのバルーンがシェルの倍率に連動するか（「バルーンも連携する」か連動の強制）。
+    pub fn balloon_linked(&self, scope: u32) -> bool {
+        self.balloon_sync || self.forced.is_synced(scope)
     }
 }
 

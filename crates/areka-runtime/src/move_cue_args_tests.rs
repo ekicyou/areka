@@ -1,5 +1,7 @@
 // `\![move]` の引数の読みの決定論テスト。
 
+use dola::{CssEasing, TimeSpan};
+
 use super::*;
 
 fn toks(items: &[&str]) -> Vec<String> {
@@ -16,7 +18,6 @@ fn defaults(scope: u32) -> MoveDirective {
         scope,
         x: AxisSpec::Fix,
         y: AxisSpec::Fix,
-        duration_ms: 0,
         base: MoveBase::Screen,
         base_offset: RefPoint::LEFT_TOP,
         move_offset: RefPoint::LEFT_TOP,
@@ -231,17 +232,14 @@ fn positional_reads_six_fields_and_ignores_the_rest() {
         MoveDirective {
             x: AxisSpec::Px(1),
             y: AxisSpec::Px(2),
-            duration_ms: 30,
             base: MoveBase::Scope(1),
             base_offset: rp(RefX::Right, RefY::Top),
             move_offset: rp(RefX::Left, RefY::Bottom),
             ..defaults(0)
         }
     );
-    assert_eq!(
-        p.notes,
-        vec![MoveNote::TimedMoveImmediate { duration_ms: 30 }]
-    );
+    assert_eq!(p.motion.duration, TimeSpan::from_millis(30));
+    assert_eq!(p.notes, vec![]);
 }
 
 /// `--` で始まる引数が 1 つでもあれば名前付きの形、`-353` だけなら旧い形。
@@ -286,24 +284,131 @@ fn unparsable_axis_falls_back_to_fix() {
     }
 }
 
-/// 読めない time は 0 へ置き換えて記録し、time>0 は値を保って記録する。
+/// 読めない time は 0 へ置き換えて記録する（`\![move]` 系では負も読めない値）。
 #[test]
-fn duration_unparsable_is_zero_and_positive_is_recorded() {
-    for p in [parse(0, &["", "", "-5"]), parse(0, &["--time=soon"])] {
-        assert_eq!(p.directive.duration_ms, 0);
-        assert!(
-            matches!(&p.notes[..], [MoveNote::UnparsableDuration { .. }]),
-            "{:?}",
-            p.notes
-        );
-    }
-    for p in [parse(0, &["", "", "2500"]), parse(0, &["--time=2500"])] {
-        assert_eq!(p.directive.duration_ms, 2500);
+fn duration_unparsable_is_zero_and_recorded() {
+    for (p, token) in [
+        (parse(0, &["", "", "-5"]), "-5"),
+        (parse(0, &["--time=soon"]), "soon"),
+    ] {
+        assert_eq!(p.motion.duration, TimeSpan::ZERO);
         assert_eq!(
             p.notes,
-            vec![MoveNote::TimedMoveImmediate { duration_ms: 2500 }]
+            vec![MoveNote::Timed(TimedNote::UnparsableDuration {
+                token: token.to_string()
+            })]
         );
     }
+}
+
+/// `--time` と旧い形の 3 つ目の欄は同じ長さになり、時間つきでも記録は出ない。
+#[test]
+fn time_in_both_forms_is_the_motion_and_not_recorded() {
+    for p in [parse(0, &["", "", "2500"]), parse(0, &["--time=2500"])] {
+        assert_eq!(
+            p.motion,
+            MotionSpec {
+                duration: TimeSpan::from_millis(2500),
+                easing: EasingChoice::Linear,
+            }
+        );
+        assert_eq!(p.event, None);
+        assert_eq!(p.notes, vec![]);
+    }
+}
+
+/// `--` の引数が 1 つでもあれば位置の欄の時間は読まず、位置の欄は 1 つずつ無視して記録する。
+#[test]
+fn named_time_with_positional_fields_reads_only_the_named_time() {
+    let p = parse(0, &["1", "2", "300", "--time=500"]);
+    assert_eq!(p.motion.duration, TimeSpan::from_millis(500));
+    assert_eq!(p.directive, defaults(0));
+    assert_eq!(
+        p.notes,
+        ["1", "2", "300"]
+            .map(|arg| MoveNote::MalformedArg {
+                arg: arg.to_string()
+            })
+            .to_vec()
+    );
+}
+
+/// `--easing`・`--ease`・`--event`・`--async` は知っているキーで、記録しない。
+#[test]
+fn timed_keys_are_known() {
+    let css = |text: &str| EasingChoice::Css(text.parse::<CssEasing>().unwrap());
+    let p = parse(
+        1,
+        &["--X=5", "--time=100", "--easing=ease-in", "--event=done"],
+    );
+    assert_eq!(p.notes, vec![]);
+    assert_eq!(p.directive.x, AxisSpec::Px(5));
+    assert_eq!(p.motion.easing, css("ease-in"));
+    assert_eq!(p.event.as_deref(), Some("done"));
+
+    let p = parse(1, &["--ease=out", "--async=a"]);
+    assert_eq!(p.notes, vec![]);
+    assert_eq!(p.motion.easing, css("ease-out"));
+    assert_eq!(p.event.as_deref(), Some("a"));
+}
+
+/// 時間の読み手の置き換えも記録になり、同じ時間のキーの重なりは後勝ちで記録する。
+#[test]
+fn timed_substitutions_and_duplicates_are_recorded() {
+    let p = parse(0, &["--easing=bogus(", "--time=100", "--time=200"]);
+    assert_eq!(p.motion.duration, TimeSpan::from_millis(200));
+    assert_eq!(p.motion.easing, EasingChoice::Linear);
+    assert!(
+        matches!(
+            &p.notes[..],
+            [
+                MoveNote::DuplicateKey { key },
+                MoveNote::Timed(TimedNote::UnreadableEasing { .. }),
+            ] if key == "time"
+        ),
+        "{:?}",
+        p.notes
+    );
+}
+
+/// `force-overlap-events` は知らないオプションとして記録し、知らないキーも記録する。
+#[test]
+fn unknown_options_including_force_overlap_events_are_recorded() {
+    let p = parse(
+        0,
+        &["--option=force-overlap-events", "--speed=3", "--time=10"],
+    );
+    assert_eq!(p.motion.duration, TimeSpan::from_millis(10));
+    assert_eq!(
+        p.notes,
+        vec![
+            MoveNote::UnknownOption {
+                value: "force-overlap-events".to_string()
+            },
+            MoveNote::UnknownKey {
+                key: "speed".to_string()
+            },
+        ]
+    );
+}
+
+/// `moveasync` は `move` と同じに読み、`moveasync,cancel` は引数を読まず止める指示になる。
+#[test]
+fn move_command_selects_sync_async_and_cancel() {
+    let items = ["--X=10", "--time=300", "--event=e"];
+    let sync = parse_move_command("move", 1, &toks(&items));
+    let asynchronous = parse_move_command("moveasync", 1, &toks(&items));
+    assert_eq!(sync, Some(MoveCommand::Move(parse(1, &items))));
+    assert_eq!(asynchronous, Some(MoveCommand::MoveAsync(parse(1, &items))));
+
+    assert_eq!(
+        parse_move_command("moveasync", 0, &toks(&["cancel", "--X=bad", "--time=x"])),
+        Some(MoveCommand::Cancel)
+    );
+    assert_eq!(
+        parse_move_command("set", 0, &toks(&["scaling", "50"])),
+        None
+    );
 }
 
 /// 基準の語（大小を問わない）と数のスコープ。他の語は他のゴーストの基準（本体側名・ID）として

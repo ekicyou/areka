@@ -214,3 +214,43 @@ fn a_margined_box_receives_the_same_pixels_as_a_flat_one() {
     }
     assert_eq!(received(margin), flat);
 }
+
+/// 窓の根の `Visual` が見えない間（不透明度・0 の軸で当たりを切った窓）は、箱の字の矩形も受けない。
+/// 見えない間に挿した箱も同じ。根が見えれば、どちらも今までどおり受ける。
+#[test]
+fn glyph_cells_do_not_receive_while_the_window_root_is_invisible() {
+    let (mut world, window, box_entity, _) = shell_with_box();
+    world.entity_mut(window).insert(Visual::default());
+    let glyph = [cell(0.0, 0.0, 20.0, 20.0)];
+    set_child_hit_cells(&mut world, box_entity, BOX_SIZE, &glyph);
+    assert_eq!(hit(&world, window, 25.0, 25.0), Some(box_entity), "較正");
+
+    world.get_mut::<Visual>(window).unwrap().set_visible(false);
+    assert_eq!(hit(&world, window, 25.0, 25.0), None);
+
+    let late_at = (BOX_AT.0, 70.0);
+    let late = TextSurface::attach_window_child(
+        &mut world,
+        window,
+        ComposeMode::U8,
+        "late",
+        0,
+        &TextArea::flat(BOX_SIZE, late_at),
+    )
+    .expect("attach_window_child 失敗")
+    .window_child()
+    .expect("窓の子の面は自分の entity を持つ");
+    world
+        .entity_mut(late)
+        .insert(arranged(late_at.0, late_at.1, BOX_SIZE));
+    set_child_hit_cells(&mut world, late, BOX_SIZE, &glyph);
+    assert_eq!(
+        hit(&world, window, 25.0, 75.0),
+        None,
+        "見えない間に挿した箱"
+    );
+
+    world.get_mut::<Visual>(window).unwrap().set_visible(true);
+    assert_eq!(hit(&world, window, 25.0, 25.0), Some(box_entity));
+    assert_eq!(hit(&world, window, 25.0, 75.0), Some(late));
+}

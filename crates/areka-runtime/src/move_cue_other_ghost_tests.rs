@@ -111,7 +111,6 @@ fn move_scope0(base: MoveBase) -> MoveDirective {
         scope: 0,
         x: AxisSpec::Px(10),
         y: AxisSpec::Px(20),
-        duration_ms: 0,
         base,
         base_offset: RefPoint::LEFT_TOP,
         move_offset: RefPoint::LEFT_TOP,

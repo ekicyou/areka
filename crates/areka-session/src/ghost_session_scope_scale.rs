@@ -52,7 +52,10 @@ impl FastHome for ScopeScaleSource {
         };
         let scope = u32::try_from(scope).ok()?;
         match self.quantity {
-            ScaleQuantity::Scaling => Some(scaling_text(self.table.ratio(scope, self.window)?)),
+            ScaleQuantity::Scaling => {
+                let ratio = self.table.ratio(scope, self.window)?;
+                Some(scaling_text(ratio, self.table.tag(scope, self.window)))
+            }
             ScaleQuantity::Dpi => self
                 .table
                 .dpi(scope, self.window)

@@ -92,7 +92,7 @@ fn runtime_sinks(
         Box::new(ScopeCueSink::new(scope_tx)),
         Box::new(ScopeGate::new(surface)),
         Box::new(ScopeGate::new(text)),
-        Box::new(MoveCueSink::new(move_tx)),
+        Box::new(MoveCueSink::new(move_tx, clock.clone())),
         Box::new(BalloonLifecycleSink::new(lifecycle_tx, clock)),
         Box::new(ZOrderCueSink::new(zorder_tx)),
         Box::new(ReadmeCueSink::new(readme_tx)),

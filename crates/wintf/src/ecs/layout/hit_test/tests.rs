@@ -213,6 +213,43 @@ fn test_hit_test_child_priority_over_parent() {
     assert_eq!(result, Some(child));
 }
 
+/// 見えない `Visual` の部分木は、子が自分の当たりを持っていても受けない（描かれないので）。
+#[test]
+fn test_hit_test_skips_the_subtree_of_an_invisible_visual() {
+    use crate::ecs::graphics::Visual;
+    let mut world = World::new();
+
+    let back = world
+        .spawn(make_global_arrangement(0.0, 0.0, 100.0, 100.0))
+        .id();
+    let child = world
+        .spawn(make_global_arrangement(10.0, 10.0, 90.0, 90.0))
+        .id();
+    let hidden = world
+        .spawn((
+            make_global_arrangement(0.0, 0.0, 100.0, 100.0),
+            HitTest::none(),
+            Visual::default(),
+        ))
+        .id();
+    world.entity_mut(hidden).add_children(&[child]);
+    let root = world.spawn(Visual::default()).id();
+    world.entity_mut(root).add_children(&[back, hidden]);
+
+    let point = PointF::new(50.0, 50.0);
+    assert_eq!(hit_test(&world, root, point), Some(child));
+
+    world.get_mut::<Visual>(hidden).unwrap().set_visible(false);
+    assert_eq!(hit_test(&world, root, point), Some(back));
+
+    world.get_mut::<Visual>(root).unwrap().set_visible(false);
+    assert_eq!(
+        hit_test(&world, root, point),
+        None,
+        "根が見えなければ何も受けない"
+    );
+}
+
 // ========================================================================
 // hit_test_in_window テスト
 // ========================================================================

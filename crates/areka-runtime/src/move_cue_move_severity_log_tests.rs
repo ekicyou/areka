@@ -17,7 +17,7 @@ use std::sync::mpsc::{TryRecvError, channel};
 fn broken_custom_addressed_to_this_sink_warns_once() {
     for command in ["move", "lock", "unlock"] {
         let (tx, rx) = channel::<PositionCue>();
-        let mut sink = MoveCueSink::new(tx);
+        let mut sink = MoveCueSink::new(tx, crate::frame::test_support::zero_clock());
         let logs = capture_logs(|| sink.emit(broken_custom_cue("0", command)));
 
         assert_eq!(
@@ -48,7 +48,7 @@ fn broken_custom_addressed_to_this_sink_warns_once() {
 fn broken_other_addressed_custom_debug_not_warn() {
     for command in ["noexist", "bind", "raise"] {
         let (tx, rx) = channel::<PositionCue>();
-        let mut sink = MoveCueSink::new(tx);
+        let mut sink = MoveCueSink::new(tx, crate::frame::test_support::zero_clock());
         let logs = capture_logs(|| sink.emit(broken_custom_cue("0", command)));
 
         assert_eq!(
@@ -75,7 +75,7 @@ fn broken_other_addressed_custom_debug_not_warn() {
 fn canonical_non_move_carrier_debug_skips() {
     for name in ["bind", "raise", "unknownfoo"] {
         let (tx, rx) = channel::<PositionCue>();
-        let mut sink = MoveCueSink::new(tx);
+        let mut sink = MoveCueSink::new(tx, crate::frame::test_support::zero_clock());
         let cue = actor_carrier_cue("0", name, &["1", "2"]);
         let logs = capture_logs(|| sink.emit(cue));
 
@@ -102,10 +102,10 @@ fn canonical_non_move_carrier_debug_skips() {
 #[test]
 fn parse_notes_warn_once_each_and_directive_is_sent() {
     let (tx, rx) = channel::<PositionCue>();
-    let mut sink = MoveCueSink::new(tx);
+    let mut sink = MoveCueSink::new(tx, crate::frame::test_support::zero_clock());
     let cue = |tokens: &[&str]| actor_carrier_cue("1", "move", tokens);
 
-    let logs = capture_logs(|| sink.emit(cue(&["--X=abc", "--bogus=1", "--time=500"])));
+    let logs = capture_logs(|| sink.emit(cue(&["--X=abc", "--bogus=1", "--time=soon"])));
     let substituted: Vec<&String> = logs
         .iter()
         .filter(|l| l.contains("level=WARN") && l.contains("move_arg_substituted"))
@@ -124,7 +124,7 @@ fn parse_notes_warn_once_each_and_directive_is_sent() {
 #[test]
 fn broken_execute_addressed_custom_is_debug_not_warn() {
     let (tx, rx) = channel::<PositionCue>();
-    let mut sink = MoveCueSink::new(tx);
+    let mut sink = MoveCueSink::new(tx, crate::frame::test_support::zero_clock());
     let logs = capture_logs(|| sink.emit(broken_custom_cue("0", "execute")));
     assert_eq!(count_level(&logs, "WARN"), 0, "{logs:?}");
     assert_eq!(count_level(&logs, "DEBUG"), 1, "{logs:?}");
@@ -139,7 +139,7 @@ fn execute_resetwindowpos_sends_without_warn() {
         &["resetwindowpos", "junk", "1"][..],
     ] {
         let (tx, rx) = channel::<PositionCue>();
-        let mut sink = MoveCueSink::new(tx);
+        let mut sink = MoveCueSink::new(tx, crate::frame::test_support::zero_clock());
         let cue = actor_carrier_cue("0", "execute", tokens);
         let logs = capture_logs(|| sink.emit(cue));
         assert_eq!(count_level(&logs, "WARN"), 0, "{tokens:?}: {logs:?}");

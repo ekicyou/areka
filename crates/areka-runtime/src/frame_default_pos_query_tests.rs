@@ -27,7 +27,7 @@ fn boot_values(x: &str) -> BTreeMap<String, String> {
 
 fn move_to_x() -> PositionCue {
     let tokens = vec![format!("--X={MOVE_TO}"), "--base=global".to_owned()];
-    PositionCue::Move(parse_move_directive(0, &tokens).directive)
+    PositionCue::instant_move(parse_move_directive(0, &tokens).directive)
 }
 
 fn queue_reset_then_move(tx: &Sender<PositionCue>) {

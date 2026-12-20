@@ -235,7 +235,7 @@ fn two_rects_crossing_a_fractional_group_at_1_25_match_full_bytes() {
         .entity_mut(far)
         .insert(solid(rect(0.0, 0.0, 8.0, 8.0), YELLOW));
     let now = tree_commands(&mut world, root, None);
-    let now_entries = entries(&now, (s, s), (size, size)).expect("項の列");
+    let now_entries = entries(&now, Matrix3x2::scale(s, s), (size, size)).expect("項の列");
     let rects = vec![px(3, 3, 16, 16), px(30, 30, 43, 43)];
     comp.compose_partial(
         &dc,
