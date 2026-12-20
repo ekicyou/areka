@@ -1,16 +1,16 @@
 {
   "feature_name": "window-snap-other-windows",
   "created_at": "2026-12-20T16:55:46+09:00",
-  "updated_at": "2026-12-20T16:56:01+09:00",
+  "updated_at": "2026-12-20T17:24:11+09:00",
   "language": "ja",
-  "phase": "requirements-generated",
+  "phase": "design-generated",
   "approvals": {
     "requirements": {
       "generated": true,
-      "approved": false
+      "approved": true
     },
     "design": {
-      "generated": false,
+      "generated": true,
       "approved": false
     },
     "tasks": {
