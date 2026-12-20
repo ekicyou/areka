@@ -311,3 +311,4 @@
 - 7.2（完了の棚卸へ）: 手元の ukadoc の目録（`doc/ukadoc-coverage/catalog.toml`・2026-08-24 の写し）は SSP 2.9.45 より古く、`OnMoveComplete` の項が無い。目録を取り直したら、`ledger/shiori.toml` に `OnMoveComplete` の行を足して持ち主を `window-timed-directives` にする。
 - 8.1: kanade は区切りを本物の時計（`dola::now()`）で解くので、通しの試験は解いた後の刻みを `dola::now()` で差し込む。kanade に時計を渡せば差し込みだけで通せる（設計は今の形のまま）。
 - 8.2（完了の棚卸へ）: 倍率を変えている間、シェルに付いて行くバルーンが作業領域の上へはみ出し、`[visibility-guard] route=BalloonFollow NearestFallback` の警告が毎秒約 30 行出る（重さには効かない・research.md 15.4）。直すかは決まっていない。
+- 全体の検証: 隣の spec への申し送り（`talk-fast-forward`・`currentghost-property-others`・`parallel-visual-script` の brief）は書いた。完了の棚卸で扱う残り: 倍率を変えている間にバルーンの追従が `[visibility-guard]` の warn を毎秒 30 件ほど出す件（research.md 15.4）、カタログを取り直した後の `ledger/shiori.toml` の OnMoveComplete の行。

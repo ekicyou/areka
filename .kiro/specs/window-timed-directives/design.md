@@ -69,6 +69,7 @@
 - `DispatcherMsg`・`SakuraMsg` に `ReleaseWait` が足される。区切りを解く取っ手と札は、`areka-talk` の `ReleaseLine` で dispatcher の受け箱へ直に入れる（kanade の線を通らず、ほかの命令との順は約束しない）。`BootCueSink` に `bind_release_line` が足され、dispatcher が起動の時に受け口へ送り口を渡す。
 - `AppliedScale` に `tag` の欄が足され、`ScaleChange` の比べがタグの倍率も見る。`scale_notice`・`ScopeScaleCells` を読む spec（`currentghost-property-others`・`balloon-dpi-switch-redraw`）は読み直す。
 - wintf の `GlobalArrangement` が負の倍率でも左 ≦ 右の外接枠を持つ。wintf の当たり判定・描画面の大きさを読む呼び手は読み直す。
+- wintf の `hit_test_ex` が、`Visual.is_visible` が `false` の Visual の部分木を、どの呼び手に対しても引かない。見えない Visual の子の当たりを当てにする呼び手は読み直す。
 - wintf の自動の昇格の道（`RoundContext`）が、1 つの倍率でなく横・縦・符号を運ぶ。昇格の道を読む spec（`element-transform-draw`）は読み直す。
 - `follow_sticky_move` に記録の段の引数が足される。
 - `currentghost.scope(ID).scaling` の文字が横と縦で別の値・符号つきになりうる。
@@ -200,8 +201,17 @@ crates/areka/src/runtime_tests/
 - `crates/areka-emo-present/src/scale.rs` — タグの倍率を含めた合計の上限の計算。
 - `crates/areka-session/src/ghost_session_scope_scale.rs` — `scaling` の文字にタグの倍率を掛ける。
 - `crates/areka-kanade/src/msg.rs`・`schedule/events.rs`・`actor.rs` — `KanadeMsg::MoveFinished`・許可の表の `OnMoveComplete`。
+- `crates/areka-kanade/src/actor_move_complete.rs`・`actor_move_complete_tests.rs`（新しい） — `MoveFinished` を入力へ写し、往復の後に区切りを解く口。
+- `crates/areka-kanade/src/request_origin.rs` — `EventId::MoveComplete` の出どころ。
+- `crates/areka-ghost/src/sink.rs` — `BootCueSink::bind_release_line`（既定は何もしない）。
+- `crates/areka-runtime/src/balloon_visibility_decision.rs` — 利用者の中断ごとに、そのとき出ていた台詞のトークの番号を返す。
+- `crates/areka-placement/src/display_scaling.rs` — `balloon_linked(scope)`（バルーンがシェルの倍率に連動するか）。
+- `crates/areka-placement/src/follow/osuwari_seat.rs` — `follow_sticky_move` に `StickyStep::Final` を渡す。
 - `crates/wintf/src/ecs/layout/arrangement.rs` — 負の倍率でも外接枠を左 ≦ 右・上 ≦ 下にそろえる。
 - `crates/wintf/src/ecs/graphics/systems/render.rs` — `replay_transform` で負の倍率の軸に平行移動を足し、描画面の中で裏返して描く。
+- `crates/wintf/src/ecs/layout/metrics.rs` — 負の倍率と 0 の倍率の扱いを型の説明に書く。
+- `crates/wintf/src/ecs/layout/hit_test/mod.rs`・`ecs/common/tree_iter.rs` — `DepthFirstReversePostOrder::next_where` で、見えない Visual の部分木を当たり判定から外す。
+- `crates/wintf/src/ecs/graphics/composite.rs`・`visual/draw/diff.rs`（`diff_tests.rs`） — 描画面の変換を拡大の 2 つの値でなく行列（拡大と裏返しのずらし）で持ち、比べる。
 - `crates/wintf/src/ecs/graphics/visual/systems.rs`・`visual/promotion_shape.rs`・`visual/draw/builder.rs` — 自動の昇格の道の `RoundContext.scale`（今は `scale_x()` 1 つ）を横・縦・符号の 2 つの値にし、`Matrix3x2::scale(sx, sy)` と裏返す軸の平行移動で描く。
 - `doc/ukadoc-coverage/ledger/sakura-script.toml`・`shiori.toml`・`doc/COMPAT_ARCHITECTURE.md` §8。
 
@@ -285,14 +295,14 @@ stateDiagram-v2
 | 1.2 | 旧い形の 3 つ目の欄 | TimedReader | `timed_directive_of`（位置の欄の表） | — |
 | 1.3 | 時間 0・省略は瞬時 | MoveDrainDispatch | `apply_move_directive` | 1 フレームの順 4 |
 | 1.4 | 行き先は始まりに 1 回 | TimedMove・MovePlaceSplit | `resolve_move_destination` | 1 フレームの順 5 |
-| 1.5 | 着いた位置と記憶 | TimedMove | `finish_move` | 値の状態 |
+| 1.5 | 着いた位置と記憶 | TimedMove | `arrive`・`finish_move` | 値の状態 |
 | 1.6 | 組の相方も同じ時間・同じ量 | TimedMove・StickyFollow | `follow_sticky_move(…, StickyStep)` | — |
 | 1.7 | `ignore-sticky-window` | TimedMove | `MoveDirective.ignore_sticky_window` | — |
 | 2.1 | `\![moveasync]` は待たない | TimedReader・MoveSink | `MoveMode::Async` | — |
 | 2.2 | 時間 0 は瞬時 | MoveDrainDispatch | `apply_move_directive` | — |
 | 2.3 | `cancel` で止める・相方も | TimedCore・TimedMove | `PositionCue::MoveCancel`・`stop_variable` | 値の状態 |
-| 2.4 | 止めた位置の記憶 | TimedMove | `finish_move` | — |
-| 2.5 | 動いていなければ何もしない | TimedWindows | `accept_cancel` | — |
+| 2.4 | 止めた位置の記憶 | TimedMove | `cancel_move`・`finish_move` | — |
+| 2.5 | 動いていなければ何もしない | TimedWindows | `TimedWindows::cancel_move`（`move_cancel_idle`） | — |
 | 2.6 | ドラッグで止める | TimedWindows | `WindowDragging` の読み | 1 フレームの順 5 |
 | 3.1 | 1 つの値の倍率 | LookArgs・TimedLook | `ScalingDirective` | — |
 | 3.2 | 横縦別の倍率 | LookArgs・TagScale・Presenter | `TagScale`・`LayoutScale{x,y}` | — |
@@ -306,8 +316,8 @@ stateDiagram-v2
 | 3.10 | 合計の上限 400% | TagScale・PresenterScale | `cap_tag` | — |
 | 3.11 | 途中も原点をずらさない・裏返しは基準位置を写す | TimedLook・ResizeRule | `top_left_keeping_origin`・`MirrorX` | 1 フレームの順 5 |
 | 4.1 | 透明度 0〜100 | LookArgs・TimedLook・Mount | `mount.set_opacity` | — |
-| 4.2 | 100 越えは 100 | LookArgs | `AlphaValue` | — |
-| 4.3 | 負は変えない | LookArgs | `AlphaValue::Keep` | — |
+| 4.2 | 100 越えは 100 | LookArgs | `AlphaDirective`・`LookValue::Percent` | — |
+| 4.3 | 負は変えない | LookArgs | `LookValue::Keep` | — |
 | 4.4 | 0 はクリックを通す | Mount | `set_hit_enabled(false)` | — |
 | 4.5 | 1 以上は今の当たり | Mount | `HitTest::surface_alpha()` のまま | — |
 | 4.6 | バルーンに掛けない | TimedLook | 目標はシェルだけ | — |
@@ -362,7 +372,7 @@ stateDiagram-v2
 | 13.4 | §8 の行 | CompatDoc | `doc/COMPAT_ARCHITECTURE.md` | — |
 | 13.5 | 決定論の試験 | Testing Strategy | 注入した `TimePoint`・`FrameTime` | — |
 | 14.1 | ID つきの移動の終わりに 1 回 | TimedMove・MoveComplete | `KanadeMsg::MoveFinished` | 待つ `\![move]` |
-| 14.2 | `On` で始まる ID | KanadeMoveComplete | `event_name_of` | — |
+| 14.2 | `On` で始まる ID | KanadeMoveComplete | `MoveCompleteNotice::event_name` | — |
 | 14.3 | Reference0〜7 | MoveComplete | `MoveCompleteNotice` | — |
 | 14.4 | `complete`／`canceled` | MoveComplete | `MoveResult` | — |
 | 14.5 | 同期は NOTIFY・済んでから続き | Compile・CuePlayer・KanadeMoveComplete | `WaitForRelease`・`ReleaseHandle::release`・`DispatcherMsg::ReleaseWait` | 待つ `\![move]` |
@@ -515,7 +525,7 @@ pub enum PositionCue {
 
 - 配送: 今の mpsc（`move_tx`）。順序は台本の順。届いた後の当て方は相 15 の `move_hold` の決まりのまま。
 - `MoveDirective` から `duration_ms` を外す（時間は `MotionSpec` が持つ）。
-- 区切りを解く責め（`ReleaseToken`）: `--event=` つきの同期の `\![move]` の合図にだけ、受け口がトークの番号つきの `ReleaseToken` を付ける。区切りを解くのはこの札 1 枚だけで、`TimedWindows`・`MoveComplete` は札を `MoveFinished` に入れて使い切る（`release_wait` の旗の代わり）。使わずに札を捨てた・札が落ちたとき（`discard(reason)`・`Drop`）は、その時の時計（受け口が持つ `TalkClock`）の時刻で区切りを解く指示を送り、`warn!(event="move_release_dropped", talk, reason)` を 1 行残す。`reason` は捨てた所が決める（相 15 で時間を読まずに置いた `placed`・`forget_scope_cues` の `scope_forgotten`・並べ直しの置き換えの `superseded`・`move_tx` の送り損ねの `send_failed`・理由を添えずに落ちた `dropped`）。札が落ちうる道は、`move_hold` の `forget_scope_cues`（`cancel_pending`・`remove_scope` から。シェルの切り替えで走る）、`\![execute,resetwindowpos]` による置き換え（`move_hold_superseded`）、`move_tx` の送り損ね（送れなかった合図ごと落ちる）、席が降りるときの全部。どの道でも知らせ（`OnMoveComplete`）は送らない。
+- 区切りを解く責め（`ReleaseToken`）: `--event=` つきの同期の `\![move]` の合図にだけ、受け口がトークの番号つきの `ReleaseToken` を付ける。区切りを解くのはこの札 1 枚だけで、`TimedWindows`・`MoveComplete` は札を `MoveFinished` に入れて使い切る（`release_wait` の旗の代わり）。使わずに札を捨てた・札が落ちたとき（`discard(reason)`・`Drop`）は、その時の時計（受け口が持つ `TalkClock`）の時刻で区切りを解く指示を送り、`warn!(event="move_release_dropped", talk, reason)` を 1 行残す。`reason` は捨てた所が決める（`forget_scope_cues` の `scope_forgotten`・並べ直しの置き換えの `superseded`・`move_tx` の送り損ねの `send_failed`・シェルの切り替えで止めた移動の `shell_switched`・ID の無い移動の終わり方（`arrived`・`canceled`・`replaced`・`dragged`・`target_missing`）・理由を添えずに落ちた `dropped`）。瞬時の移動は札を捨てず、知らせの種へ渡す。札が落ちうる道は、`move_hold` の `forget_scope_cues`（`cancel_pending`・`remove_scope` から。シェルの切り替えで走る）、`\![execute,resetwindowpos]` による置き換え（`move_hold_superseded`）、`move_tx` の送り損ね（送れなかった合図ごと落ちる）、席が降りるときの全部。どの道でも知らせ（`OnMoveComplete`）は送らない。
 
 ```rust
 pub struct ReleaseToken { talk: TalkId, line: ReleaseLine, clock: TalkClock, used: bool }
@@ -604,36 +614,42 @@ pub fn apply_move_directive(world: &mut World, seat: GhostSeatId, directive: &Mo
 **Contracts**: State [x]
 
 ```rust
-pub struct TimedWindows {
+pub(crate) struct TimedWindows {
     core: TimedCore,
     inbox: Vec<TimedRequest>,
     moves: BTreeMap<u32, MoveFlight>,
     looks: BTreeMap<u32, LookState>,
+    running_looks: BTreeSet<(u32, Channel)>,
+    cap_watch: BTreeSet<u32>,
+    /// 相 15 とスコープの取り外しで終わった移動の種（次の相 15b が返す）。
+    ended: Vec<MoveEnded>,
     breaks: Vec<TalkId>,
-    reapply_looks: bool,
     /// 相 15b が最後に進めたフレームの時刻。
     observed: TimePoint,
 }
 
 impl TimedWindows {
-    pub fn accept(&mut self, request: TimedRequest);
-    pub fn note_user_break(&mut self, talk: Option<TalkId>);
+    pub(crate) fn accept(&mut self, request: TimedRequest);
+    pub(crate) fn note_user_break(&mut self, talk: Option<TalkId>);
     /// talk-fast-forward が、読み手が先へ進めたときに呼ぶ。
-    pub fn conclude_talk(&mut self, talk: TalkId);
-    pub fn on_shell_switched(&mut self, world: &mut World, seat: GhostSeatId, now: TimePoint);
+    pub(crate) fn conclude_talk(&mut self, talk: TalkId);
+    pub(crate) fn on_shell_switched(&mut self, world: &mut World, seat: GhostSeatId, at: TimePoint);
+    pub(crate) fn remove_scope(&mut self, scope: u32, at: TimePoint);
     /// `FrameTime` が無ければ `observed` を返し、走っている変化があれば `timed_frame_time_missing` を残す。
-    pub fn frame_now(&self, world: &World, seat: GhostSeatId, site: &'static str) -> TimePoint;
-    pub fn note_instant_move(&mut self, world: &World, seat: GhostSeatId, outcome: InstantMoveOutcome);
+    pub(crate) fn frame_now(&self, world: &World, seat: GhostSeatId, site: &'static str) -> TimePoint;
+    /// 相 15 の瞬時の移動。
+    pub(crate) fn instant_move(&mut self, world: &mut World, seat: GhostSeatId, directive: &MoveDirective,
+        mode: MoveMode, stamp: CueStamp, release: Option<ReleaseToken>, k: ScaleRatio);
 }
 
-pub(crate) fn run_timed_window_phase(wiring: &RuntimeWiring, seat: GhostSeatId, world: &mut World);
+pub fn run_timed_window_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &mut World);
 ```
 
 - State model: `LookState { tag: (f64, f64), alpha: f64 }` はスコープごとのタグの倍率（%）と透明度（%）で、既定は `(100, 100)`・`100`。ゴーストが動いている間、この値が元になり、表示層の目標は写しを持つ。
 - 相の順（1 フレームの順 5）: 受け付けの列を `fire_time` の順に変化へ直す → `breaks` の番号で `conclude_tagged` → `WindowDragging` の付いた窓の移動を `stop_variable(…, FrameTime)` で止める → `core.tick(FrameTime)` → 値を読んで書く → 終わった変化を確定する。変化が残っていれば `TickWaker::new().wake()`。
 - 窓が無い指令（12.3）は何も変えず、`warn!(event="timed_target_missing", seat, scope, command)` を 1 行残す。知らせの ID つきの移動なら `canceled` の知らせ（Reference3〜6 は空）を作り、同期の移動なら区切りを解く指示も出す。行き先を決められない移動（`move_skipped`）も窓が無いときと同じに終える。`canceled`（Reference3〜6 は空）を作り、同期の移動の札は知らせの種へ移す。
 - 中断（10.2）: 相 10 が `UserBreak` を畳むとき、そのとき見えていたトークの番号を `note_user_break` に渡す。相 15b はその番号の変化を `conclude_tagged` で終わりへ飛ばす。番号の無いトーク（`None`）は飛ばさない。
-- シェルの切り替え（9.3・14.7）: 移動はその時刻の位置で止め（知らせは送らない・同期の移動の区切りは知らせなしで解く）、倍率と透明度の変化は終わりの値にして保ち、`reapply_looks` を立てる。次の相 15b で保っている値を新しい目標へ書き直す。
+- シェルの切り替え（9.3・14.7）: 移動はその時刻の位置で止め（知らせは送らない・同期の移動の区切りは知らせなしで解く）、倍率と透明度の変化は終わりの値にして `looks` に保つ。次の相 15b が保っている値を新しい目標へ書き直す。
 - ゴーストの終わり・切り替え（9.4）: `RuntimeWiring` と一緒に落ちる。次のゴーストは新しい `TimedWindows`（倍率 100%・不透明）から始まる。知らせは送らない。
 - 交代モード（9.5）: 相は隠れた席でも回るので、時計は止まらない。隠れた窓への大きさの書き込みは今の `resize_hidden` の道を通る。
 - スコープが消えたとき（`scope_add::remove_unkept`）: そのスコープの変化を捨てる。知らせの ID つきの移動は「窓が無い」と同じ `canceled` にする。
@@ -683,22 +699,29 @@ pub enum TimedStartError {
 | Requirements | 1.4〜1.7, 2.3, 2.4, 6.3, 11.1, 11.3 |
 
 ```rust
-pub struct MoveFlight {
-    pub window: Entity,
-    pub dest: MoveDestination,
-    pub axes: (Option<AxisFlight>, Option<AxisFlight>),
-    pub last_written: PointPx,
-    pub started: TimePoint,
-    pub mode: MoveMode,
-    pub talk: Option<TalkId>,
-    pub size_at_start: SizePx,
-    pub resnap_after_arrival: bool,
+pub(super) struct MoveFlight {
+    dest: MoveDestination,
+    commit_at: PointPx,
+    /// 変化が走っている軸。
+    axes: (bool, bool),
+    last_written: PointPx,
+    stamp: CueStamp,
+    mode: MoveMode,
+    release: Option<ReleaseToken>,
+    resnap_after_arrival: bool,
 }
 
-pub fn start_move(world: &mut World, seat: GhostSeatId, timed: &mut TimedWindows, cue: MoveCueParts, k: ScaleRatio);
-pub fn step_move(world: &mut World, seat: GhostSeatId, flight: &mut MoveFlight, x: f64, y: f64);
-pub fn finish_move(world: &mut World, seat: GhostSeatId, flight: MoveFlight, end: MoveEnd) -> Option<MoveCompleteNotice>;
-pub enum MoveEnd { Arrived { at: TimePoint }, Canceled { at: TimePoint } }
+pub(super) fn start_move(world: &mut World, seat: GhostSeatId, core: &mut TimedCore,
+    moves: &mut BTreeMap<u32, MoveFlight>, directive: &MoveDirective, motion: &MotionSpec, mode: MoveMode,
+    stamp: CueStamp, release: Option<ReleaseToken>, k: ScaleRatio, ended: &mut Vec<MoveEnded>);
+pub(super) fn step_move(world: &mut World, seat: GhostSeatId, core: &TimedCore, flight: &mut MoveFlight);
+pub(super) fn arrive(world: &mut World, seat: GhostSeatId, core: &TimedCore, flight: MoveFlight) -> MoveEnded;
+pub(super) fn cancel_move(world: &mut World, seat: GhostSeatId, core: &mut TimedCore, flight: MoveFlight, at: TimePoint) -> MoveEnded;
+pub(super) fn finish_move(world: &mut World, seat: GhostSeatId, flight: MoveFlight, to: PointPx,
+    kind: MoveEndKind, at: TimePoint) -> MoveEnded;
+pub(crate) enum MoveEndKind { Arrived, Canceled, Replaced, Dragged, Missing }
+/// 終わった移動の知らせの種（`MoveCompleteNotice` の材料と、同期の移動の札）。
+pub(crate) struct MoveEnded { scope, kind, mode, stamp, position, remaining, elapsed, release }
 ```
 
 - 始まり（1.4）: `resolve_move_destination` を 1 回呼ぶ。`AxisSpec::Px` の軸だけ変数を始め直し、`fix` の軸は走っていればそのまま続ける（6.3）。吸い付いた軸は行き先が今の位置と同じなので動かない。`ScriptPlaced` を始まりに 1 回付ける（連鎖の規則が途中で窓を引き戻さない）。
@@ -706,8 +729,8 @@ pub enum MoveEnd { Arrived { at: TimePoint }, Canceled { at: TimePoint } }
 - 途中: 値を四捨五入した整数の画素で `move_window_to` へ書き、前に書いた位置との差を `follow_sticky_move(…, StickyStep::Intermediate)` に渡す（1.6）。`ignore_sticky_window` なら相方を動かさない（1.7）。`DpiSyncHold` の付いた窓へは書かない（決め 8）。
 - 終わり（1.5・2.4・11.1）: 行き先（止めたときはその時刻の値）へ書き、`commit_osuwari_move` を 1 回、`rebase_shift_axes`・`move_applied`（`timed=true` の欄を足す）・`follow_sticky_move(…, StickyStep::Final)`。位置の記憶は書かない（瞬時と同じ）。
 - 着いた後の沿わせ直し（11.3・決め 8）: 移動の間に作業領域が変わった印か、窓の大きさが始まりと違えば、`reproject_char_window_at_current_size(…, WorkAreaResnap)` を 1 回呼ぶ。
-- 瞬時の移動（1.3・2.2）: 相 15 が今の `apply_move_directive` で当てる。その前に、書く軸の変化を合図の `fire_time` で止め、前の移動の記録を置き換える（前の移動に ID があれば `canceled`）。瞬時の移動に ID があれば、当てた後に `TimedWindows::note_instant_move(…)` で `Complete`（経過 0・残り 0）の知らせを作る。窓が無いときと行き先を決められない（`move_skipped`）ときは `canceled`（Reference3〜6 は空）で、同期の移動の札は知らせの種へ移す。同期なら区切りを解く指示も出す。
-- `\![moveasync,cancel]`（2.3）: その窓の両方の軸を合図の `fire_time` で `stop` し、その値で `finish_move(…, Canceled)`。動いていなければ何もしない（2.5）。
+- 瞬時の移動（1.3・2.2）: 相 15 が `TimedWindows::instant_move(…)`（`timed_move::land_instant`）で当てる。書く軸の変化を合図の `fire_time` で止めてから今の道で置き、前の移動の記録を置き換える（前の移動に ID があれば `canceled`）。瞬時の移動に ID があれば、`Complete`（経過 0・残り 0）の知らせの種を作る。窓が無いときと行き先を決められない（`move_skipped`）ときは `canceled`（Reference3〜6 は空）で、同期の移動の札は知らせの種へ移す。同期なら区切りを解く指示も出す。
+- `\![moveasync,cancel]`（2.3）: その窓の両方の軸を合図の `fire_time` で `stop` し、その値で確定する（`cancel_move`）。動いていなければ何もしない（2.5）。
 - ドラッグ（2.6）: 窓に `WindowDragging` が付いたら、両方の軸を `FrameTime` で止め、窓へは書かずに `Canceled` で確定する（位置は窓の今の位置）。
 
 #### TimedLook（`frame/timed_look.rs`）
