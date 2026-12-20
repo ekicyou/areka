@@ -27,7 +27,7 @@
 
 - 開いた知らせの道: `Event::PartOpened` と `PendingOutcome::opened`。
 - 筋書き `cycle` の、開くのを待つ段と 10 秒の上限、開かなかった記録 `reactor_trial_not_opened`。
-- `present_cycle` の「閉じた記録が 20 件」の判定。
+- `present_cycle` の「閉じた記録が 20 件」と「開かなかった記録が 0 件」の判定。
 - `spawn_readme` が約 1MB の説明書を置くときの `readme.md` の扱い。
 - 測りの記録 `.kiro/specs/reactor-cycle-first-open/measurements.md`。
 
@@ -127,7 +127,7 @@ stateDiagram-v2
 
 - `crates/areka-reactor/src/foundation_tests.rs` — テストを 2 本足す。`text_window`（101〜122 行）の近くには置かない（`readme-viewer` が触りうる）。
 - `crates/areka/src/reactor/trial_tests.rs` — 既存の 1 本と補助 1 つを直し、4 本足す。
-- `crates/areka/tests/reactor_real_run.rs` — 閉じた記録の件数の判定と、`spawn_readme` の 1 行。
+- `crates/areka/tests/reactor_real_run.rs` — 閉じた記録と `reactor_trial_not_opened` の件数の判定と、`spawn_readme` で `readme.md` を消す処理。
 
 文書:
 
@@ -211,8 +211,8 @@ impl TrialScript {
 
 ### 実機の試験（`reactor_real_run.rs`）
 
-- `present_cycle`: 閉じた記録が `CYCLE_ROUNDS` 件であることを確かめる（今は欄の有無だけを見ている）。開いた記録と結果の 20 件、座標・前面・`WM_CLOSE`・止まりの上限・失敗の記録・終了コードの判定と、1 回目と 20 回目の開いた記録の出力は今のままである。
-- `spawn_readme(true)`: `before_spawn` の中で `readme.txt` を書いた後に、同じフォルダの `readme.md` を消す。消せなければ、隣の書き込みと同じように場所と理由で panic する。`ghost_folder()` は検体の写しを指すので、元の `emo2.nar` は変わらない。`spawn_readme(false)` は何もしない。
+- `present_cycle`: 閉じた記録が `CYCLE_ROUNDS` 件であることを確かめる（今は欄の有無だけを見ている）。`reactor_trial_not_opened` が 0 件であることも確かめる（開いた記録は残ったのに知らせが届かなかった回は、件数だけでは見つからない）。開いた記録と結果の 20 件、座標・前面・`WM_CLOSE`・止まりの上限・失敗の記録・終了コードの判定と、1 回目と 20 回目の開いた記録の出力は今のままである。
+- `spawn_readme(true)`: `before_spawn` の中で `readme.txt` を書いた後に、同じフォルダの `readme.md` を消す。`readme.md` が無ければそのまま進む（`emo2.nar` は `/release` で公開版に差し替わり、無い版もありうる）。ほかの理由で消せなければ、隣の書き込みと同じように場所と理由で panic する。`ghost_folder()` は検体の写しを指すので、元の `emo2.nar` は変わらない。`spawn_readme(false)` は何もしない。
 
 今の検体 `emo2.nar` は、ルートに `readme.txt` と `readme.md` の両方を持ち、descript に `readme` キーが無い（zip の中身で確かめた）。`readme.md` を消せば候補は `readme.txt` だけになるので、`readme-viewer` がどちらの順で先に着地しても、この試験は約 1MB の `readme.txt` を開く。
 
@@ -329,7 +329,7 @@ done
 | `an_opening_does_not_change_the_other_scenarios` | 足す | `Pick`・`Probe`・`Block` は、`on_opened` を呼んでも起きる時刻と仕事が変わらない | 4.2 |
 | `unavailable_ends_every_scenario_after_one_open` | そのまま | 使えないときは 1 回で終わる | 1.6 |
 
-`foundation_tests.rs` は、偽の本体が知らせの送り口をテストへ渡し、テストが `PartOpened` を送ってから `pump` を 1 回呼ぶ。画面も固定の時間待ちも使わない（スレッドからの合図を `recv_timeout` で受けるだけ）。
+`foundation_tests.rs` は、偽の本体が知らせの送り口をテストへ渡し、テストが `PartOpened` を送ってから `pump` を 1 回呼ぶ。画面は使わない。使えるようになるのを待つ所は今ある補助 `usable` に任せ、結果を時間に頼らせない。
 
 | テスト | 確かめること | 要件 |
 | --- | --- | --- |
