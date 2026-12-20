@@ -103,8 +103,10 @@
   - 確かめの結果（記録の抜き書き・時間・次の起動の Reference6）が報告にそろう
   - _Depends: 3.2, 4.1_
   - _Dispatch: standard — 実機の操作と記録の読み取り_
+  - _Blocked: 実機（12-20・run3）でゴーストの止まりは無言の閉鎖になったが、タスクマネージャーが WM_CLOSE の約 5 ms 後に手伝いを、約 90 ms 以内に areka 本体も終わらせ、印の始末（ゴーストの実行系が 0 になってから）の前に落ちた＝終了コード 1・印が残る・次の起動は Ref6=halt。要件 5.3・5.4 の裁定待ち_
   - _Requirements: 1.5, 1.6, 4.5, 5.3, 5.4, 5.5, 5.6_
 
 ## Implementation Notes
 - areka-shiori-client の `process_host::stderr_tests::real_helper_stderr_reaches_the_sink` は i686 の手伝いの exe（`cargo build -p … --target i686-pc-windows-msvc`）を建てていない作業木では赤になる。この spec の変更とは関係ない。
 - areka-ghost の shiori4 の e2e は、i686 の `areka-shiori-testdll-v4`・`areka-shiori-host` と x86_64 の `areka-shiori-host` を先に建てないと赤になる（作業木ごとに 1 回）。
+- 実機 run3（12-20）: WM_CLOSE 01:48:19.4464Z → close_request_accepted .4469 → helper_exited .4515 → close_helper_exited（kanade・CloseAllPending）.4528 → ghost_quit CloseSilent .4568 → app_exit KanadeStopped(CloseSilent) .4584 → 窓を壊し始め .4614 で記録が途切れ、本体の終わりは 10:48:19.539（ローカル・待ちの側の時計）。ShioriFault の告知は無し。session_mark_cleared は出ず、run4 は session_mark_found・OnBoot の Ref6=halt。普通の閉じ方（run1・run4）では app_exit から印を消すまで約 35 ms。
