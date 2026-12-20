@@ -582,6 +582,17 @@ fn text_reveal_is_owned_by_the_text_layer_and_known() {
     );
 }
 
+/// 時間つきの 4 つの指令は窓の位置の担当がいて、知らない命令として報告しない。
+#[test]
+fn timed_directives_have_a_consumer_and_are_known() {
+    silent(r"\![move,100,200,500]");
+    silent(r"\![move,--x=10,--time=500,--easing=ease-in]");
+    silent(r"\![moveasync,100,200,500]");
+    silent(r"\![moveasync,cancel]");
+    silent(r"\![set,scaling,150,150,500]");
+    silent(r"\![set,alpha,50,500,--wait]");
+}
+
 /// strict の 16 の点はどれも、同じ綴りの診断の種類へ写る。
 #[test]
 fn every_detection_point_maps_to_kind_of_same_name() {

@@ -355,6 +355,55 @@ pub enum KanadeMsg {
     ScriptRaise(ScriptRaise),
     /// 他のゴーストから届いたイベント（UI のスレッド → kanade）。結果は返信端へ 1 回返す。
     OtherGhostEvent(crate::other_ghost::OtherGhostEvent),
+    /// ID つきの移動が終わった知らせ（UI → kanade）。
+    MoveFinished(MoveFinished),
+}
+
+/// 移動の終わり方（`OnMoveComplete` の Reference2 の `complete`／`canceled`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MoveResult {
+    Complete,
+    Canceled,
+}
+
+/// 移動の終わりの知らせの中身（`OnMoveComplete` の Reference の材料）。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MoveCompleteNotice {
+    /// `--event=` に書いた ID。
+    pub id: String,
+    pub scope: u32,
+    pub result: MoveResult,
+    /// 窓の左上（物理の座標）。窓が無ければ `None`。
+    pub position: Option<(i32, i32)>,
+    /// 始まりに決めた行き先から実際の位置を引いた残り。窓が無ければ `None`。
+    pub remaining: Option<(i32, i32)>,
+    /// 合図の発火時刻から終わった時刻までのミリ秒（切り捨て）。
+    pub elapsed_ms: u64,
+}
+
+impl MoveCompleteNotice {
+    /// 送るイベントの名前: ID が `On` で始まればその ID、ほかは `OnMoveComplete`。
+    pub fn event_name(&self) -> &str {
+        if crate::schedule::events::is_allowed_choice_event(&self.id) {
+            &self.id
+        } else {
+            MOVE_COMPLETE_EVENT
+        }
+    }
+}
+
+/// 移動の終わりの知らせの既定の名前。
+pub const MOVE_COMPLETE_EVENT: &str = "OnMoveComplete";
+
+/// 移動が終わった知らせ（トークの番号・知らせの中身・区切りを解く取っ手）。
+///
+/// `release` が無いのは区切りを置かない移動（非同期の移動）。取っ手は落としても区切りを解かないので、
+/// 受けた kanade が送った後（送らなかったときも）に必ず解く。
+#[derive(Debug)]
+pub struct MoveFinished {
+    pub talk: Option<crate::talk::TalkId>,
+    pub notice: MoveCompleteNotice,
+    pub release: Option<crate::talk::ReleaseHandle>,
 }
 
 /// 台本が名前を書いたイベントの頼み（`\![raise]`・`\![notify]`）。
@@ -425,6 +474,8 @@ pub enum EventId {
     NumberedResource(crate::schedule::resource_id::NumberedResource),
     /// 他のゴーストから届いたイベント（名前は逐語・許可表を引かない）。
     OtherGhost(crate::other_ghost::OtherGhostId),
+    /// 移動の終わりの知らせ（`OnMoveComplete` か `On` で始まる ID・`schedule::move_complete` だけが作る・逐語）。
+    MoveComplete(String),
 }
 
 impl EventId {
@@ -440,6 +491,7 @@ impl EventId {
             EventId::HostComplete(_) => crate::host_post::COMPLETE_EVENT,
             EventId::NumberedResource(numbered) => numbered.as_str(),
             EventId::OtherGhost(id) => id.name.as_str(),
+            EventId::MoveComplete(name) => name.as_str(),
         }
     }
 

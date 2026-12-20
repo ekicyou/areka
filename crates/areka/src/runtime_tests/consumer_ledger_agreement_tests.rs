@@ -84,7 +84,10 @@ fn reached(name: &str, args: &[&str]) -> Vec<CommandConsumer> {
     let (window_state_tx, window_state_rx) = channel();
     let (other_ghost_tx, other_ghost_rx) = channel();
     let mut sinks: Vec<Box<dyn CueSink>> = vec![
-        Box::new(MoveCueSink::new(move_tx)),
+        Box::new(MoveCueSink::new(
+            move_tx,
+            TalkClock::new(Arc::new(|| dola::TimePoint::ZERO)),
+        )),
         Box::new(ZOrderCueSink::new(zorder_tx)),
         Box::new(ReadmeCueSink::new(readme_tx)),
         Box::new(NoUserBreakCueSink::new(user_break_tx)),

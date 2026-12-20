@@ -97,7 +97,7 @@ fn a_pair_that_was_apart_does_not_move() {
 
 fn move_tokens(tokens: &[&str]) -> PositionCue {
     let tokens: Vec<String> = tokens.iter().map(|s| s.to_string()).collect();
-    PositionCue::Move(parse_move_directive(1, &tokens).directive)
+    PositionCue::instant_move(parse_move_directive(1, &tokens).directive)
 }
 
 #[test]

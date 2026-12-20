@@ -3,7 +3,7 @@
 
 use areka_emo_compose::ComposeMode;
 
-use super::{EmoPresenter, Entity, NeverShown, PresentError, ScaleRatio, TargetId};
+use super::{EmoPresenter, Entity, NeverShown, PresentError, ScaleRatio, TagScale, TargetId};
 
 /// 予約 text 層スロットへの読み取り専用の到達手段（emo-text-layer が消費する）。
 ///
@@ -21,11 +21,11 @@ pub struct TextSlotView {
     window: Entity,
     /// バルーン/シェル surface の **native 原寸**（k 適用前・取得時点のスナップショット）。
     surface_size: (u32, u32),
-    /// 表示中の**物理寸**＝`scaled_extent(applied, surface_size)`（丸め権威を通した値）。
+    /// 表示中の**物理寸**＝`applied_tag.extent(applied, surface_size)`（タグの倍率込み・丸め権威を通した値）。
     ///
     /// 構築時に [`ScaleRatio::scaled_extent`] で確定させる（`scale` からの再計算を呼び手に許さない）。
     physical_size: (u32, u32),
-    /// バルーン surface と同一の合成スケール k（**実適用値**）。
+    /// バルーン surface と同一の合成スケール k × タグの倍率の縦横そろった値（**実適用値**）。
     scale: f32,
     /// バルーンの世界の合成の色空間（文字を焼く絵の形式を決める）。
     compose_mode: ComposeMode,
@@ -53,8 +53,8 @@ impl TextSlotView {
 
     /// 表示中の**物理寸**（窓 client がこの値と一致すべき唯一の寸法）。
     ///
-    /// `scaled_extent(applied, surface_size())` を丸め権威 [`ScaleRatio::scaled_extent`] 経由で構築時に
-    /// 確定させた値。呼び手が [`scale`] と [`surface_size`] から掛け算で復元してはならない:
+    /// `scaled_extent(applied, surface_size())`（タグの倍率があれば軸ごとに掛けた値）を丸め権威
+    /// [`ScaleRatio::scaled_extent`] 経由で構築時に確定させた値。呼び手が [`scale`] と [`surface_size`] から掛け算で復元してはならない:
     /// [`ScaleRatio::as_f32`] は照会用の出口ビューで、寸法・画素演算に使えない。既約有理 `num/den` が
     /// f32 で非厳密になる k（例 112dpi／author 96 ＝ 7/6）では積が端数ちょうど 0.5 の直下へ落ち、
     /// round half away from zero が切り下がって権威と 1px 食い違う（27px → 権威 32・f32 経由 31）。
@@ -72,7 +72,8 @@ impl TextSlotView {
         self.physical_size
     }
 
-    /// バルーン surface と同一の合成スケール k（**実際に表示へ適用中の値**）。
+    /// バルーン surface と同一の合成スケール k × タグの倍率の縦横そろった値（**実際に表示へ適用中の値**）。
+    /// タグの倍率に 0 の軸があるときは k のまま（窓ごと隠れる）。
     /// 窓 DPI ＝ author_dpi なら 1.0、192dpi／author 96 なら 2.0 を返す。下流（`emo-text-layer` の
     /// 行寸）はこの値を実適用 k として参照してよい。
     pub fn scale(&self) -> f32 {
@@ -103,20 +104,26 @@ impl EmoPresenter {
         // 実適用 k と native 原寸は表示成立点でのみ確定する（照会値＝実適用値の担保）。
         let applied = t.applied?;
         let surface_size = t.native_size?;
+        let tag = t.applied_tag.uniform() as f32;
         Some(TextSlotView {
             slot: mount.text_slot(),
             window: t.window,
             surface_size,
             // 物理寸は**丸め権威**で確定させる（`as_f32` 経由の掛け算は 1px 食い違う）。
-            physical_size: applied.scaled_extent(surface_size.0, surface_size.1),
-            scale: applied.as_f32(),
+            physical_size: t.applied_tag.extent(applied, surface_size),
+            // 0 の軸の窓は文字ごと隠れる。文字の層は 0 の倍率を警告して 1 へ戻すので k のまま渡す。
+            scale: if tag > 0.0 {
+                applied.as_f32() * tag
+            } else {
+                applied.as_f32()
+            },
             compose_mode: t.emo_world.compose_mode(),
         })
     }
 
     /// target の**窓 client 物理寸**（＝実適用 k を丸め単一権威に通した値）。
     ///
-    /// `scaled_extent(applied, native_size)` を [`ScaleRatio::scaled_extent`] 経由で計算する。窓 client を
+    /// `applied_tag.extent(applied, native_size)`（タグの倍率込み）を [`ScaleRatio::scaled_extent`] 経由で計算する。窓 client を
     /// 合わせる消費点（`areka` の `runtime::frame` の resnap／DPI 追従フェーズ）はこの照会だけを見ればよく、
     /// native 原寸と物理寸を取り違えようがない。[`TextSlotView`] 経由だと
     /// [`TextSlotView::surface_size`]（native）と [`TextSlotView::physical_size`]（物理）が隣り合っており、
@@ -133,9 +140,9 @@ impl EmoPresenter {
     /// [`applied_scale`]: Self::applied_scale
     pub fn target_physical_size(&self, target: TargetId) -> Option<(u32, u32)> {
         let t = self.targets.get(&target)?;
-        let applied = t.window_scale.or(t.applied)?;
+        let (k, tag) = t.window_scale.or(t.applied_scales())?;
         let native = t.native_size?;
-        Some(applied.scaled_extent(native.0, native.1))
+        Some(tag.extent(k, native))
     }
 
     /// 下流照会契約: いま**実際に表示へ適用中**の k。
@@ -175,6 +182,13 @@ impl EmoPresenter {
     /// （公開面を判定の依存に据えると、照会と判定で別の k を見る余地が生まれる）。
     pub fn applied_ratio(&self, target: TargetId) -> Option<ScaleRatio> {
         self.targets.get(&target)?.applied
+    }
+
+    /// 最後の表示成立点か見えていない間の大きさ合わせで、合計の上限がタグの倍率を下げたなら、（下げる前, 描いた値）。
+    pub fn tag_scale_capped(&self, target: TargetId) -> Option<(TagScale, TagScale)> {
+        let t = self.targets.get(&target)?;
+        let drawn = t.window_scale.map_or(t.applied_tag, |(_, tag)| tag);
+        t.tag_capped.map(|requested| (requested, drawn))
     }
 
     /// target が最初の面を表示しないまま決まった理由。

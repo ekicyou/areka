@@ -69,7 +69,7 @@ pub(super) fn ctx(now: TimePoint) -> RoundContext {
     RoundContext {
         now: Some(now),
         device_ready: true,
-        scale: 1.0,
+        to_px: Matrix3x2::identity(),
         host_px: (100, 100),
     }
 }

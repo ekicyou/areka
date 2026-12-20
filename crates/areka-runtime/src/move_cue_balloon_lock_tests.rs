@@ -8,7 +8,7 @@ use std::sync::mpsc::channel;
 /// 1 件の cue を受け口へ渡し、線に届いたものを全部返す。
 fn emit_one(cue: TalkCue) -> Vec<PositionCue> {
     let (tx, rx) = channel::<PositionCue>();
-    MoveCueSink::new(tx).emit(cue);
+    MoveCueSink::new(tx, crate::frame::test_support::zero_clock()).emit(cue);
     rx.try_iter().collect()
 }
 

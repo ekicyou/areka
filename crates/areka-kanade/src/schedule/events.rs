@@ -84,6 +84,7 @@
 //! | `OnResetWindowPos` | GET（汎用の入口） | References なし（メニューの「シェル位置初期化」から） |
 //! | `OnShellScaling` | GET（汎用の入口） | Ref0〜3=横の後・横の前・縦の後・縦の前の百分率・Ref4=シェル番号（渡された列のまま） |
 //! | `OnBalloonScaling` | GET（汎用の入口） | Ref0〜3=横の後・横の前・縦の後・縦の前の百分率・Ref4=シェル番号（渡された列のまま） |
+//! | `OnMoveComplete`（ID が `On` で始まればその ID） | 同期の移動は NOTIFY・非同期の移動は GET | Ref0=ID・Ref1=スコープ・Ref2=`complete`／`canceled`・Ref3/4=位置の x/y・Ref5/6=残りの x/y・Ref7=経過ミリ秒（窓が無ければ Ref3〜6 は空） |
 
 use crate::change::{BootOrigin, ChangeRequest, ChangedFrom, ShioriMethod};
 use crate::msg::{CloseReason, EventId, KanadeConfig, MouseButton, ShioriCall};
@@ -301,6 +302,9 @@ pub const ALLOWED_EVENT_IDS: &[&str] = &[
     "OnRaiseOtherFailure",
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnNotifyOtherFailure:1
     "OnNotifyOtherFailure",
+    // 移動の終わりの 1 語。`On` で始まる ID はその ID の名前で送る（表には載らない）。
+    // 正典: https://ukatech.shillest.net/ukadoc-spec/list_shiori_event.html#OnMoveComplete
+    "OnMoveComplete",
 ];
 
 /// `id` が送出許可集合（[`ALLOWED_EVENT_IDS`]）に属するかを判定する。

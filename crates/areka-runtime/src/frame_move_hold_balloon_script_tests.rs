@@ -34,7 +34,7 @@ fn move_0_based_on_1() -> PositionCue {
         .iter()
         .map(|s| s.to_string())
         .collect();
-    PositionCue::Move(parse_move_directive(0, &tokens).directive)
+    PositionCue::instant_move(parse_move_directive(0, &tokens).directive)
 }
 
 fn move_1_to_global() -> PositionCue {
@@ -42,7 +42,7 @@ fn move_1_to_global() -> PositionCue {
         .iter()
         .map(|s| s.to_string())
         .collect();
-    PositionCue::Move(parse_move_directive(1, &tokens).directive)
+    PositionCue::instant_move(parse_move_directive(1, &tokens).directive)
 }
 
 fn shown_only(scopes: &'static [u32]) -> impl Fn(u32) -> Option<ScaleRatio> {
@@ -86,11 +86,12 @@ fn a_script_value_is_not_held_behind_a_move_of_another_scope() {
 
 #[test]
 fn a_script_value_does_not_overtake_a_held_move_of_the_same_scope() {
-    for cue in [offset(0), align(0)] {
+    for make in [offset, align] {
+        let cue = format!("{:?}", make(0));
         let mut harness = steady_harness();
         let (tx, wiring) = wiring();
         tx.send(move_0_based_on_1()).expect("送出は成功する");
-        tx.send(cue.clone()).expect("送出は成功する");
+        tx.send(make(0)).expect("送出は成功する");
 
         run_move_drain_with(
             &wiring,
@@ -116,11 +117,12 @@ fn a_script_value_does_not_overtake_a_held_move_of_the_same_scope() {
 
 #[test]
 fn a_balloon_reset_does_not_overtake_a_held_script_value() {
-    for cue in [offset(0), align(0)] {
+    for make in [offset, align] {
+        let cue = format!("{:?}", make(0));
         let mut harness = steady_harness();
         let (tx, wiring) = wiring();
         tx.send(move_0_based_on_1()).expect("送出は成功する");
-        tx.send(cue.clone()).expect("送出は成功する");
+        tx.send(make(0)).expect("送出は成功する");
         tx.send(PositionCue::ResetBalloonPos)
             .expect("送出は成功する");
 

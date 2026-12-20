@@ -340,6 +340,35 @@ fn replace_target_without_show_only_registers_with_the_new_author_dpi() {
     assert_eq!(child_count(&world, window), 2);
 }
 
+/// 不透明度は置き換えの前後で変わらない（新しい子も当たりを切ったまま・同じ値は変化にならない）。
+#[test]
+fn replace_target_carries_the_opacity() {
+    let mut world = make_world_with_gpu();
+    let mut presenter = EmoPresenter::new();
+    let target = TargetId(0);
+    attached_target(&mut world, &mut presenter, target, 96);
+    show_ok(&mut presenter, &mut world, target, FACE);
+    assert!(presenter.set_target_opacity(&mut world, target, 0.0));
+
+    let outcome = replace(
+        &mut presenter,
+        &mut world,
+        target,
+        FACE_SIZE,
+        96,
+        Some(FACE),
+    );
+
+    assert!(matches!(outcome, Ok(())), "{outcome:?}");
+    let (surface, _) = mount_entities(&presenter, target);
+    assert_eq!(
+        world.get::<wintf::ecs::HitTest>(surface).map(|h| h.mode),
+        Some(wintf::ecs::HitTestMode::None),
+        "新しい面も当たりを切ったまま"
+    );
+    assert!(!presenter.set_target_opacity(&mut world, target, 0.0));
+}
+
 /// 新しいシェルに面が無ければ `error!` 1 件で、その
 /// target は表示なしのまま。登録は済んでいるので返信は `Ok`（置き換えの失敗は未登録だけ）。
 #[test]

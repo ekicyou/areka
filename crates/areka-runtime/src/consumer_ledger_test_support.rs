@@ -145,6 +145,10 @@ pub fn samples() -> Vec<(&'static str, Option<&'static str>, Vec<&'static str>)>
             Some("otherghosttalk"),
             vec!["otherghosttalk", "after"],
         ),
+        // move_cue_timed_sink_tests.rs／look_cue_args_tests.rs の時間つきの指令
+        ("moveasync", None, vec!["100", "200", "500"]),
+        ("set", Some("scaling"), vec!["scaling", "150", "150", "500"]),
+        ("set", Some("alpha"), vec!["alpha", "50", "500"]),
     ]
 }
 

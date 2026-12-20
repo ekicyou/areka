@@ -142,6 +142,7 @@ fn memory_is_unchanged_by_resize_move_work_area_close_and_quit() {
         &mut world,
         areka_placement::seat::GhostSeatId::FIRST,
         &change,
+        &mut |_| false,
     );
     assert_eq!(
         pos_of(&world, char0).map(|p| p.y),

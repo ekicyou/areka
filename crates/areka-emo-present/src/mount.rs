@@ -45,6 +45,8 @@
 //! 前方反復し毎回 `InsertAtBottom` を呼ぶため、**先頭の子ほど最上（描画で前面）** になる。よって
 //! text-layer slot を surface entity **より先**に子として追加し、slot を上位 z（surface の上に描画）に置く。
 
+use std::cell::Cell;
+
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
@@ -56,9 +58,10 @@ use wintf::ecs::{
 };
 
 use crate::draw_nodes::place;
+use crate::tag_scale::TagScale;
 
-/// 原寸 `native` と拡大率 `k` から surface entity 用 [`Arrangement`] を作る
-/// （**原点 0・寸＝原寸（論理 px）・スケール＝k の係数**）。
+/// 原寸 `native` と拡大率 `k`・タグの倍率 `tag` から surface entity 用 [`Arrangement`] を作る
+/// （**原点 0・寸＝原寸（論理 px）・スケール＝k × タグの倍率の横・縦の係数（負はその軸で裏返す）**）。
 ///
 /// `size` は表示中エントリの原寸、`scale` は実適用 k。wintf が `GlobalArrangement.bounds`＝`原寸 × k`
 /// （物理・f32）を導き、`render_surface` が `SetTransform` で同じ係数を描画に掛ける。`k.as_f32()` は
@@ -71,13 +74,11 @@ use crate::draw_nodes::place;
 /// 書き、`impl Mul<Arrangement> for GlobalArrangement` は `offset × 親スケール（1.0）` で bounds を
 /// 出す。両者は **offset が 0 のときだけ一致する**——0 以外を置くと、描画位置と当たり判定の境界が
 /// k 倍だけ食い違う。本関数は常に 0 を書き、他の書き手は無い。
-pub(crate) fn logical_arrangement(native: (u32, u32), k: ScaleRatio) -> Arrangement {
+pub(crate) fn logical_arrangement(native: (u32, u32), k: ScaleRatio, tag: TagScale) -> Arrangement {
+    let (x, y) = tag.layout_scale(k);
     Arrangement {
         offset: Offset { x: 0.0, y: 0.0 },
-        scale: LayoutScale {
-            x: k.as_f32(),
-            y: k.as_f32(),
-        },
+        scale: LayoutScale { x, y },
         size: Size {
             width: native.0 as f32,
             height: native.1 as f32,
@@ -89,6 +90,8 @@ pub(crate) fn logical_arrangement(native: (u32, u32), k: ScaleRatio) -> Arrangem
 ///
 /// `pub(crate)`（公開 API ではない）。`EmoPresenter` が target ごとに保持する。
 pub(crate) struct VisualMount {
+    /// 装着先の窓（surface entity と text-layer slot の親・不透明度の書き先）。
+    root: Entity,
     /// `Visual` ＋ `Arrangement` ＋ `OwnSurface` ＋ `HitTest` を持つ
     /// 表示 entity（窓の子）。
     surface_entity: Entity,
@@ -97,6 +100,10 @@ pub(crate) struct VisualMount {
     /// 予約済み text 層スロット（surface の兄弟・上位 z・brush なし）。emo-text-layer が消費する。
     /// 可視性とポインタ判定は surface entity と一括で [`VisualMount::set_visible`] が切り替える。
     text_slot: Entity,
+    /// 表示の入切（[`VisualMount::set_visible`]）。
+    shown: Cell<bool>,
+    /// 当たりの入切（[`VisualMount::set_hit_enabled`]）。表示の入切と掛けて見え方と当たりを決める。
+    hit_enabled: Cell<bool>,
 }
 
 impl VisualMount {
@@ -177,6 +184,7 @@ impl VisualMount {
         window: Entity,
         native: (u32, u32),
         k: ScaleRatio,
+        tag: TagScale,
         compose: ComposeMode,
         initially_visible: bool,
     ) -> Self {
@@ -194,7 +202,7 @@ impl VisualMount {
             .spawn((
                 Name::new("emo-surface"),
                 Self::visual_for(initially_visible),
-                logical_arrangement(native, k),
+                logical_arrangement(native, k, tag),
                 OwnSurface,
                 compose,
                 Self::surface_hit_test(initially_visible),
@@ -217,20 +225,29 @@ impl VisualMount {
         world.flush();
 
         Self {
+            root: window,
             surface_entity,
             group,
             text_slot,
+            shown: Cell::new(initially_visible),
+            hit_enabled: Cell::new(true),
         }
     }
 
-    /// surface entity の配置を原寸 `native`・拡大率 `k` へ、まとめの節の寸を原寸へ合わせる
+    /// surface entity の配置を原寸 `native`・拡大率 `k`・タグの倍率 `tag` へ、まとめの節の寸を原寸へ合わせる
     /// （[`logical_arrangement`]）。
     ///
     /// **現値と同値なら書かない**——変化のない適用で `Changed<Arrangement>` → `GlobalArrangement` →
     /// 面の寸合わせ・全面再描画の連鎖を毎コマ起こさないため。
-    pub(crate) fn set_layout(&self, world: &mut World, native: (u32, u32), k: ScaleRatio) {
+    pub(crate) fn set_layout(
+        &self,
+        world: &mut World,
+        native: (u32, u32),
+        k: ScaleRatio,
+        tag: TagScale,
+    ) {
         for (entity, next) in [
-            (self.surface_entity, logical_arrangement(native, k)),
+            (self.surface_entity, logical_arrangement(native, k, tag)),
             (self.group, place(0, 0, native.0, native.1)),
         ] {
             match world.get_mut::<Arrangement>(entity) {
@@ -257,6 +274,43 @@ impl VisualMount {
     /// 節・キャッシュは呼び手が保持するため再表示は再描画不要。窓自体の show/hide は所有しない
     /// （placement/ghost 領分）。
     pub(crate) fn set_visible(&self, world: &mut World, visible: bool) {
+        self.shown.set(visible);
+        self.apply(world);
+    }
+
+    /// 当たりの入切。切っている間は表示の入切に依らず両 entity とも見えず・触れない。
+    ///
+    /// 窓の `Visual.is_visible` にも書き、文字の箱など窓の他の子（後から挿す子も）を窓ごと隠して当たりから外す。
+    pub(crate) fn set_hit_enabled(&self, world: &mut World, enabled: bool) {
+        self.hit_enabled.set(enabled);
+        self.apply(world);
+        self.write_root(world, "set_hit_enabled", |mut v| {
+            if v.is_visible != enabled {
+                v.set_visible(enabled);
+            }
+        });
+    }
+
+    /// 不透明度を装着先の窓の `Visual.opacity` へ書く（同値は書かない）。
+    ///
+    /// 子へ書かないのは、文字層の slot の `Bounds` 判定が自分の不透明度を読み、当たりが変わるため。
+    pub(crate) fn set_opacity(&self, world: &mut World, opacity: f32) {
+        self.write_root(world, "set_opacity", |mut v| {
+            if v.opacity != opacity {
+                v.set_opacity(opacity);
+            }
+        });
+    }
+
+    fn write_root(&self, world: &mut World, op: &'static str, f: impl FnOnce(Mut<Visual>)) {
+        match world.get_mut::<Visual>(self.root) {
+            Some(v) => f(v),
+            None => tracing::warn!(root = ?self.root, op, "窓に Visual が無い"),
+        }
+    }
+
+    fn apply(&self, world: &mut World) {
+        let visible = self.shown.get() && self.hit_enabled.get();
         Self::apply_visibility(
             world,
             self.surface_entity,

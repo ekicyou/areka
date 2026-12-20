@@ -56,8 +56,8 @@ pub(crate) struct ShapeInput<'a> {
     pub scan: &'a TreeScan,
     /// 候補（節）の添字。
     pub idx: usize,
-    /// 親の持ち主の拡大（`GlobalArrangement`）。
-    pub scale: f32,
+    /// 親の持ち主の DIP から親の描画面の物理ピクセルへの変換（横縦別の倍率と裏返す軸の平行移動）。
+    pub to_px: Matrix3x2,
     /// 親の描画面の物理の大きさ。
     pub host_px: (u32, u32),
 }
@@ -103,7 +103,7 @@ pub(crate) fn check_shape(input: &ShapeInput) -> Result<Origin, Ineligible> {
     if !fits(extent, input, cand) {
         return Err(Ineligible::OutOfBounds);
     }
-    if INTEGER_POSITION_ONLY && fractional_origin(cand, input.scale) {
+    if INTEGER_POSITION_ONLY && fractional_origin(cand, input.to_px) {
         return Err(Ineligible::FractionalOrigin);
     }
     Ok(cut(extent, input, cand))
@@ -133,9 +133,17 @@ pub(crate) fn owner_later_overlap(input: &ShapeInput) -> bool {
 }
 
 /// 候補の世界の位置（物理）に端数が在るか（整数の位置だけを上げる形へ落とす条件）。
-pub(crate) fn fractional_origin(entry: &ScanEntry, scale: f32) -> bool {
-    let m = entry.world.world_mat;
-    (m.m31 * scale).fract() != 0.0 || (m.m32 * scale).fract() != 0.0
+pub(crate) fn fractional_origin(entry: &ScanEntry, to_px: Matrix3x2) -> bool {
+    let m = entry.world.world_mat * to_px;
+    m.m31.fract() != 0.0 || m.m32.fract() != 0.0
+}
+
+/// 物理ピクセルの点を親の持ち主の DIP へ戻す（`to_px` は軸に沿う）。
+pub(crate) fn px_to_dip(px: (i32, i32), to_px: Matrix3x2) -> (f32, f32) {
+    (
+        (px.0 as f32 - to_px.m31) / to_px.m11,
+        (px.1 as f32 - to_px.m32) / to_px.m22,
+    )
 }
 
 fn visible_node(e: &ScanEntry) -> bool {
@@ -158,7 +166,7 @@ fn content_px(e: &ScanEntry, input: &ShapeInput) -> Option<PxRect> {
     if aabb.is_empty() {
         return Some(PxRect::default());
     }
-    let s = Matrix3x2::scale(input.scale, input.scale);
+    let s = input.to_px;
     let b = aabb.transform(s).0;
     let m = e.world.world_mat * s;
     // 中の命令の補間は走査の列に無い（D2D は中の命令の補間で描く）ので、最近傍でない余白をいつも足す。
@@ -225,7 +233,7 @@ fn fits(extent: PxRect, input: &ShapeInput, cand: &ScanEntry) -> bool {
         return false;
     }
     cand.ancestors.rect_clip.is_none_or(|c| {
-        let c = c.transform(Matrix3x2::scale(input.scale, input.scale)).0;
+        let c = c.transform(input.to_px).0;
         extent.left as f32 >= c.left
             && extent.top as f32 >= c.top
             && extent.right as f32 <= c.right
@@ -237,7 +245,7 @@ fn fits(extent: PxRect, input: &ShapeInput, cand: &ScanEntry) -> bool {
 fn cut(extent: PxRect, input: &ShapeInput, cand: &ScanEntry) -> Origin {
     let mut r = extent.intersect(host_rect(input));
     if let Some(c) = cand.ancestors.rect_clip {
-        let c = c.transform(Matrix3x2::scale(input.scale, input.scale)).0;
+        let c = c.transform(input.to_px).0;
         let clip = PxRect {
             left: c.left.floor() as i32,
             top: c.top.floor() as i32,
@@ -248,7 +256,7 @@ fn cut(extent: PxRect, input: &ShapeInput, cand: &ScanEntry) -> Origin {
     }
     Origin {
         px: (r.left, r.top),
-        dip: (r.left as f32 / input.scale, r.top as f32 / input.scale),
+        dip: px_to_dip((r.left, r.top), input.to_px),
         size_px: ((r.right - r.left) as u32, (r.bottom - r.top) as u32),
     }
 }

@@ -137,3 +137,8 @@
 
 - 面を離れる口 `on_surface_changed`（`crates/areka-seriko/src/looper_stage.rs`）に時刻 `at` の引数が足された。呼ぶときは直後の作り直し（`refresh`）に渡す時刻をそのまま渡す。`\s` の切り替え（`StopCause::SurfaceChanged`）のときだけ shared-index の控えを取り、直後の作り直しで使い切る。
 - animation の `exclusive` の門が入った。台本から animation を始める道を足すときは、始める前に `holder_at` を当て、排他のアニメーションを始めたら `settle` で相手を止める（`doc/COMPAT_ARCHITECTURE.md` §8 の節「animation の option」）。
+
+## window-timed-directives からの申し送り（2026-12-20）
+
+- `PositionCue` の腕が変わった。`Move` は `CueStamp { fire_time, talk }`（合図の発火時刻とトークの番号）・`MotionSpec`（長さと速さの形）・`MoveMode`（同期か非同期か）を持ち、`--event=` つきの同期の `\![move]` には区切りを解く札 `ReleaseToken` が付く。`MoveCancel`・`SetScaling`・`SetAlpha` の腕も足された（`crates/areka-runtime/src/move_cue.rs`）。
+- `--event=` つきの同期の `\![move]` は、dola の `BarrierKind::WaitForRelease` の区切りへ compile される。台本の続きは、`OnMoveComplete` の往復の後に区切りが解けるまで再生しない（`crates/areka-sakura/src/compile.rs`）。並べて再生する道を足すときは、この区切りの待ちを壊さない。

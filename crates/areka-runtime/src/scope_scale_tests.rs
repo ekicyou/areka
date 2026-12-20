@@ -4,6 +4,7 @@ fn applied(num: u32, den: u32, dpi_x: Option<u16>) -> AppliedScale {
     AppliedScale {
         ratio: ScaleRatio::new(num, den).unwrap(),
         dpi_x,
+        tag: areka_emo_present::TagScale::ONE,
     }
 }
 
@@ -65,4 +66,33 @@ fn clear_empties_every_table() {
     assert_eq!(cells.get(0, TargetWindow::Shell), None);
     assert_eq!(cells.get(0, TargetWindow::Balloon), None);
     assert_eq!(cells.dpi(0, TargetWindow::Balloon), None);
+}
+
+fn tagged(x: f64, y: f64) -> AppliedScale {
+    AppliedScale {
+        tag: areka_emo_present::TagScale::from_percent(x, y).unwrap(),
+        ..applied(144, 96, Some(144))
+    }
+}
+
+#[test]
+fn tag_scale_round_trips_per_window_including_zero_and_negative() {
+    let cells = ScopeScaleCells::default();
+    for (x, y) in [(50.0, 200.0), (-100.0, 100.0), (0.0, 0.0), (100.0, 100.0)] {
+        cells.set(1, TargetWindow::Shell, tagged(x, y));
+        assert_eq!(cells.get(1, TargetWindow::Shell), Some(tagged(x, y)));
+    }
+    assert_eq!(
+        cells.get(1, TargetWindow::Balloon),
+        None,
+        "シェルのタグの倍率はバルーンの行へ漏れない"
+    );
+}
+
+#[test]
+fn scaling_text_is_identity_same_as_before_and_per_axis_signed() {
+    let one = areka_emo_present::TagScale::ONE;
+    assert_eq!(scaling_text(applied(144, 96, None).ratio, one), "150,150");
+    let t = areka_emo_present::TagScale::from_percent(-50.0, 200.0).unwrap();
+    assert_eq!(scaling_text(applied(144, 96, None).ratio, t), "-75,300");
 }

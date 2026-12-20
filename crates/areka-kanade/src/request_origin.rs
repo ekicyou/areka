@@ -66,7 +66,8 @@ impl RequestOrigin {
             EventId::Static(_)
             | EventId::Choice(_)
             | EventId::HostComplete(_)
-            | EventId::NumberedResource(_) => RequestOrigin {
+            | EventId::NumberedResource(_)
+            | EventId::MoveComplete(_) => RequestOrigin {
                 sender: SenderName::Areka,
                 origin: ScriptOrigin::GHOST,
             },

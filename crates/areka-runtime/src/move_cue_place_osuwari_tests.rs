@@ -152,3 +152,37 @@ fn a_refused_write_keeps_the_ratio_and_the_last_position() {
     assert_eq!(seat_of(&world, window).ratio, before.ratio);
     assert_eq!(seat_of(&world, window).last_placed, before.last_placed);
 }
+
+#[test]
+fn resolving_returns_the_seat_commit_without_settling_and_landing_settles_it() {
+    let (mut world, window) = seated(OsuwariSpec {
+        xmove: true,
+        ..OsuwariSpec::default()
+    });
+    let before = seat_of(&world, window).clone();
+
+    let dest = super::resolve_move_destination(
+        &mut world,
+        GhostSeatId::FIRST,
+        &directive_for_scope1(&["--X=1215"]),
+        ScaleRatio::ONE,
+    )
+    .unwrap();
+    assert_eq!(dest.to, PointPx { x: 1215, y: SEAT.1 });
+    assert!(dest.commit.is_some());
+    assert_eq!(at(&world, window), SEAT);
+    assert_eq!(seat_of(&world, window).ratio, before.ratio);
+    assert_eq!(seat_of(&world, window).last_placed, before.last_placed);
+
+    assert!(super::land_move(
+        &mut world,
+        GhostSeatId::FIRST,
+        &dest,
+        areka_placement::follow::StickyStep::Final
+    ));
+    assert_eq!(at(&world, window), (1215, SEAT.1));
+    assert_eq!(
+        seat_of(&world, window).last_placed,
+        Some(PointPx { x: 1215, y: SEAT.1 })
+    );
+}

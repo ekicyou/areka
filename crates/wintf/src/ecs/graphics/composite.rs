@@ -41,8 +41,8 @@ pub(crate) struct SurfaceComposite {
     prev_entries: Option<Vec<DamageEntry>>,
     /// 前の合成の根の命令の列（参照を持つので番地の使い回しで取り違えない）。
     prev_root: Option<ID2D1CommandList>,
-    /// 前の合成の拡大 (x, y)。
-    prev_scale: (f32, f32),
+    /// 前の合成の描画面の変換（拡大と裏返しのずらし）。
+    prev_scale: Option<Matrix3x2>,
     /// 前の合成の入れ物を描画面へ写し終えた。
     presented: bool,
     /// まとめの作業用の絵と DC（入れ物と同じ寿命・装置の失いで入れ物ごと捨てる）。
@@ -187,15 +187,14 @@ pub(crate) fn compose_planned(
     tree: &[DrawCommand],
     size: (u32, u32),
 ) -> windows_core::Result<(ComposePlan, Option<Vec<DamageEntry>>)> {
-    let scale_xy = (scale.m11, scale.m22);
-    let now = entries(tree, scale_xy, size);
+    let now = entries(tree, scale, size);
     let Some(composite) = slot.as_ref() else {
         return Ok((ComposePlan::Skip, now));
     };
     let planned = plan(&PlanInput {
         fresh,
         same_root: composite.same_root(root_list),
-        same_scale: composite.same_scale(scale_xy),
+        same_scale: composite.same_scale(scale),
         root_present: root_list.is_some(),
         prev: composite.prev_entries(),
         now: now.as_deref(),
@@ -219,7 +218,7 @@ pub(crate) fn compose_planned(
     };
     if let Some(c) = slot.as_mut() {
         // 控えと呼び手（記録）の両方が列を使う。
-        c.remember(now.clone(), root_list, scale_xy, composed);
+        c.remember(now.clone(), root_list, scale, composed);
     }
     Ok((planned, now))
 }
@@ -241,7 +240,7 @@ impl SurfaceComposite {
             gpu_reads: AtomicU64::new(0),
             prev_entries: None,
             prev_root: None,
-            prev_scale: (0.0, 0.0),
+            prev_scale: None,
             presented: false,
             group_work: GroupWork::new(tone.mode),
             shift_work: None,
@@ -305,7 +304,7 @@ impl SurfaceComposite {
         *self.gpu_reads.get_mut() = 0;
         self.prev_entries = None;
         self.prev_root = None;
-        self.prev_scale = (0.0, 0.0);
+        self.prev_scale = None;
         self.presented = false;
         self.present_lost.set(false);
         Ok(())
@@ -335,10 +334,10 @@ impl SurfaceComposite {
         self.prev_root.as_ref() == root_list
     }
 
-    /// 拡大が前の合成とビットで同じか。
-    pub(crate) fn same_scale(&self, (x, y): (f32, f32)) -> bool {
-        let (px, py) = self.prev_scale;
-        (px.to_bits(), py.to_bits()) == (x.to_bits(), y.to_bits())
+    /// 描画面の変換が前の合成とビットで同じか。
+    pub(crate) fn same_scale(&self, scale: Matrix3x2) -> bool {
+        let bits = |m: Matrix3x2| [m.m11, m.m12, m.m21, m.m22, m.m31, m.m32].map(f32::to_bits);
+        self.prev_scale.is_some_and(|p| bits(p) == bits(scale))
     }
 
     /// 前の合成の入れ物を描画面へ写し終えたか（新しい入れ物と、写しを失った入れ物は偽）。
@@ -356,12 +355,12 @@ impl SurfaceComposite {
         &mut self,
         entries: Option<Vec<DamageEntry>>,
         root_list: Option<&ID2D1CommandList>,
-        scale: (f32, f32),
+        scale: Matrix3x2,
         composed: bool,
     ) {
         self.prev_entries = entries;
         self.prev_root = root_list.cloned();
-        self.prev_scale = scale;
+        self.prev_scale = Some(scale);
         if composed {
             self.presented = false;
         }
@@ -404,7 +403,7 @@ impl SurfaceComposite {
     }
 
     /// 入れ物を透明に塗り、根の命令の列を `SOURCE_OVER` で、木の列を `emit` で描く。
-    /// `scale` は描画面の拡大（`GlobalArrangement` の拡大・offset なし）。成功したら世代を 1 上げる。
+    /// `scale` は描画面の変換（`GlobalArrangement` の拡大と裏返しのずらし・atlas の offset なし）。成功したら世代を 1 上げる。
     /// 戻るとき `dc` は結果に依らず的なし・変換は恒等。
     pub(crate) fn compose(
         &mut self,

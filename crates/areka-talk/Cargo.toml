@@ -11,3 +11,6 @@ repository.workspace = true
 
 [dependencies]
 dola = { path = "../dola" }
+
+[dev-dependencies]
+dola = { path = "../dola", features = ["test-support"] }

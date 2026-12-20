@@ -299,6 +299,8 @@ pub struct VisibilityDecision {
     /// 時間切れで隠したフレームにだけ立つ、いま出ている台詞のトークの番号。
     /// 利用者の中断・内容の消去・外からの非表示・抑止の間は立たない。
     pub timeout_notice: Option<TalkId>,
+    /// このフレームで畳んだ利用者の中断ごとの、そのとき出ていた台詞のトークの番号（届いた順）。
+    pub user_breaks: Vec<Option<TalkId>>,
 }
 
 /// 1 scope・1 フレームの「可視の文字」の観測（同じ借用・同じ注入時刻で読んだ組）。

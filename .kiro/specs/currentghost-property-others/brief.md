@@ -109,3 +109,7 @@
 - 網羅台帳 `property.toml` で本 spec が持ち主の行は 38 行に直した（`currentghost-property-tree` の着地時）。
 
 > **2026-12-14 申し送り**: `currentghost.scope(ID).surface.num` は、同じ立ち位置で人を入れ替える SHIORI が今のサーフェスを写すのに使う。返した値をそのまま `\s[…]` に渡せば同じ絵になることを条件にする（`composite-shell` の借りたサーフェスでも）。
+
+## window-timed-directives からの申し送り（2026-12-20）
+
+- `currentghost.scope(ID).scaling` などの倍率の値は、時間つきの `\![set,scaling]` の途中では、フレームごとに書くスコープの倍率の表（`crates/areka-runtime/src/scope_scale.rs`）から読む。表の値はタグの倍率を含む。横と縦で別の値や負の値（裏返し）になりうる。

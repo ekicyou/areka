@@ -32,13 +32,13 @@ pub(crate) enum TreeFrame<'a> {
         root: Entity,
         root_name: Option<&'a Name>,
     },
-    /// 自動で上げた持ち主の部分の列。根の中身は出さず、全部の世界の行列と外接矩形を、親の持ち主の
-    /// 拡大 `scale` を掛けてから原点 `origin_px`（整数の物理ピクセル）を引いた、自分の描画面の物理ピクセルへ写す。
+    /// 自動で上げた持ち主の部分の列。根の中身は出さず、全部の世界の行列と外接矩形を、親の描画面の
+    /// 物理ピクセルへの変換 `to_px` を掛けてから原点 `origin_px`（整数の物理ピクセル）を引いた、自分の描画面の物理ピクセルへ写す。
     Segment {
         owner: Entity,
         owner_name: Option<&'a Name>,
         origin_px: (i32, i32),
-        scale: f32,
+        to_px: Matrix3x2,
     },
 }
 
@@ -46,12 +46,14 @@ pub(crate) enum TreeFrame<'a> {
 /// 原点は物理で引く: 拡大を掛けた位置から整数を引いた値は（描画面の中の位置なら）f32 で丸まらないので、
 /// 装置の座標が親の描画面の中で描くときのちょうど整数ずれた値になる（DIP で `px / 拡大` を引くと割り切れずに 1e-7 ずれ、被覆の標本に
 /// ちょうど乗る端数で画素が変わる）。
-fn shift_world(w: &WorldVisual, m: Matrix3x2) -> WorldVisual {
+/// 裏返す軸では `to_px` が平行移動を持つので、`to_px` を掛けた値から原点を引く順を崩さない
+/// （先に `to_px` と原点を掛け合わせると丸めが変わり、被覆の標本に乗る端数で画素が変わる）。
+fn shift_world(w: &WorldVisual, (to_px, origin): (Matrix3x2, Matrix3x2)) -> WorldVisual {
     WorldVisual {
-        world_mat: w.world_mat * m,
+        world_mat: w.world_mat * to_px * origin,
         axis_aligned: w.axis_aligned,
-        content_world_aabb: w.content_world_aabb.transform(m),
-        subtree_world_aabb: w.subtree_world_aabb.transform(m),
+        content_world_aabb: w.content_world_aabb.transform(to_px).transform(origin),
+        subtree_world_aabb: w.subtree_world_aabb.transform(to_px).transform(origin),
     }
 }
 
@@ -107,11 +109,11 @@ pub(crate) fn build(
             owner,
             owner_name,
             origin_px: (x, y),
-            scale,
+            to_px,
         } => (
             owner,
             owner_name,
-            Some(Matrix3x2::scale(scale, scale) * Matrix3x2::translation(-(x as f32), -(y as f32))),
+            Some((to_px, Matrix3x2::translation(-(x as f32), -(y as f32)))),
         ),
     };
     if shift.is_none()

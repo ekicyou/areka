@@ -40,3 +40,5 @@ mod origin_notice_tests;
 mod preview_tests;
 #[path = "runtime_test_reanchor_tests.rs"]
 mod reanchor_tests;
+#[path = "runtime_test_release_barrier_tests.rs"]
+mod release_barrier_tests;

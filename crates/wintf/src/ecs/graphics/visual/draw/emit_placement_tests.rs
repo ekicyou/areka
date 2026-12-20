@@ -104,7 +104,7 @@ fn owner_form(world: &mut World, root: Entity, m: Entity, s: f32) -> Pixels {
     let ctx = RoundContext {
         now: None,
         device_ready: true,
-        scale: s,
+        to_px: Matrix3x2::scale(s, s),
         host_px: (side, side),
     };
     let mut reported = ReportedIssues::default();

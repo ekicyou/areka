@@ -120,3 +120,7 @@
 - `TextLayerRuntime::finish_fades` は、フェードに加えて字の動き（跳ねる・揺れる）も止める。呼んだ次のフレームで、届いている字は定位置に不透明で出る。呼び口と呼ぶ順は変わらない。
 - `RevealMode` はフェードの長さと動きの組になった（どちらも無ければ「いきなり」）。動きの付いた文字の面は、文字の領域の外へ余白を持つことがある。余白は進めた後も外さないので、呼ぶ側が気にすることは無い。
 - 根拠は `.kiro/specs/completed/text-reveal-dance/design.md` の Revalidation Triggers と `tasks.md` の Implementation Notes。
+
+## window-timed-directives からの申し送り（2026-12-20）
+
+- 読み手が台本を先へ進めたときは、`TimedWindows::conclude_talk(talk)`（`crates/areka-runtime/src/frame/timed_window.rs`・`pub(crate)`）を呼ぶ。そのトークが始めた時間つきの変化（`\![move]`・`\![moveasync]`・`\![set,scaling]`・`\![set,alpha]`）は、次のフレームで終わりの値へ飛び、ふつうに終わったときと同じに確定する（位置の記憶・`OnMoveComplete`・区切りの解き方も同じ）。

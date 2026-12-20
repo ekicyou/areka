@@ -69,6 +69,11 @@ pub enum CommandConsumer {
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bexecute_2cresetballoonpos_5d:1
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bset_2cballoonoffset_2cx_2cy_5d:1
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bset_2cballoonalign_2cID_5d:1
+    /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bmove_5d:1
+    /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bmoveasync_5d:1
+    /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bset_2calpha_2c_6570_5024_2c_30aa_30d7_30b7_30e7_30f3_5d:1
+    /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bset_2cscaling_2c_500d_7387_5d:1
+    /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bset_2cscaling_2c_6a2a_500d_7387_2c_7e26_500d_7387_2c_30aa_30d7_30b7_30e7_30f3_5d:1
     MoveSink,
     /// `\![bind]`・`\![bind-noevent]`（着せ替え）の担当消費者（表示系 seriko）。
     Seriko,
@@ -418,8 +423,25 @@ const CANONICAL_ROWS: &[(&str, Option<&str>, CommandConsumer)] = {
         ("raiseother", None, OtherGhostSink),
         ("notifyother", None, OtherGhostSink),
         ("set", Some("otherghosttalk"), OtherGhostSink),
+        // 時間つきの窓の動きとタグの倍率・透明度。
+        ("moveasync", None, MoveSink),
+        ("set", Some("scaling"), MoveSink),
+        ("set", Some("alpha"), MoveSink),
     ]
 };
+
+/// 時間の読み手（`areka_sakura::timed_directive_of`）が読む 4 つの指令のオプション（名前, 選別子, キー）。
+/// 名前付きの形（`--キー=値`・`--wait` は値なし）で書くキーの全部で、表に無いキーは時間の部分として読まない。
+pub const TIMED_OPTIONS: &[(&str, Option<&str>, &[&str])] = &[
+    ("move", None, &["time", "easing", "ease", "event", "async"]),
+    (
+        "moveasync",
+        None,
+        &["time", "easing", "ease", "event", "async"],
+    ),
+    ("set", Some("scaling"), &["time", "wait", "easing"]),
+    ("set", Some("alpha"), &["time", "wait", "easing"]),
+];
 
 #[cfg(test)]
 #[path = "consumer_ledger_tests.rs"]
@@ -428,6 +450,10 @@ mod tests;
 #[cfg(test)]
 #[path = "consumer_ledger_agreement_tests.rs"]
 mod agreement_tests;
+
+#[cfg(test)]
+#[path = "consumer_ledger_timed_options_tests.rs"]
+mod timed_options_tests;
 
 // areka-runtime のテストと本体のテストの両方が使う補助。
 #[cfg(any(test, feature = "test-support"))]

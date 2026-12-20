@@ -1,8 +1,10 @@
 //! `\![move]` の引数の読み。
 //!
 //! 名前付きの形（`--キー=値`）と旧い位置の形の両方を、同じ既定・同じ欄の読みで 1 つの
-//! [`MoveDirective`] へ読む。読めない値・知らない語は SSP 2.9.18 の実測と同じ値へ置き換え、
-//! 置き換えたことを [`MoveNote`] として 1 件ずつ返す（記録は受け口が `warn!` で出す）。
+//! [`MoveDirective`] へ読む。時間・速さの形・知らせの ID は `areka_sakura::timed_directive_of` の
+//! 結果を使い（compile と同じ長さになる）、ここでは読まない。読めない値・知らない語は SSP 2.9.18 の
+//! 実測と同じ値へ置き換え、置き換えたことを [`MoveNote`] として 1 件ずつ返す（記録は受け口が
+//! `warn!` で出す）。`\![moveasync]` は同じ関数で読む。
 //!
 //! 純粋（`World`・`tracing`・wintf の窓を綴らない）・決定論・panic しない。
 //!
@@ -16,7 +18,7 @@
 //! |----:|----|--------|
 //! | 0 | X | `fix` |
 //! | 1 | Y | `fix` |
-//! | 2 | time（ms） | 0 |
+//! | 2 | time（ms・時間の読み手が読む） | 0 |
 //! | 3 | base | `screen` |
 //! | 4 | base-offset | `left.top` |
 //! | 5 | move-offset | `left.top` |
@@ -26,15 +28,22 @@
 //! # 名前付きの形
 //!
 //! 最初の `=` でキーと値に分け、キーは小文字にそろえて引く。正典のキーは `x`・`y`・`time`・
-//! `base`・`base-offset`・`move-offset`・`option`。値が空のキーは省略と同じ（重複とも数えない）。
+//! `easing`・`ease`・`event`・`async`・`base`・`base-offset`・`move-offset`・`option`。値が空のキーは
+//! 省略と同じ（重複とも数えない）。
 //! 空の引数（`\![move,--X=0,]` の末尾など）は何も書かれていないので記録せずに読み飛ばす。
 
-use super::{Axis, AxisSpec, MoveBase, MoveDirective, RefPoint, RefX, RefY};
+use areka_sakura::{EasingChoice, TimedNote, timed_directive_of};
+use dola::TimeSpan;
+
+use super::{Axis, AxisSpec, MotionSpec, MoveBase, MoveDirective, RefPoint, RefX, RefY};
 
 /// 読みの結果。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct ParsedMove {
     pub directive: MoveDirective,
+    pub motion: MotionSpec,
+    /// `--event=`／`--async=` の知らせの ID。
+    pub event: Option<String>,
     /// 読みで置き換えた・無視した・記録すべき点（出現順）。空なら台本どおり。
     pub notes: Vec<MoveNote>,
 }
@@ -61,8 +70,6 @@ pub enum MoveNote {
     DuplicateKey { key: String },
     /// X・Y が整数として読めず `fix` にした。
     UnparsableAxis { axis: Axis, token: String },
-    /// time が整数として読めず 0 にした。
-    UnparsableDuration { token: String },
     /// 参照点の知らない語を横 `left`・縦 `top` にした。
     UnknownRefWord {
         side: OffsetSide,
@@ -71,8 +78,26 @@ pub enum MoveNote {
     },
     /// 基準の本体側名のゴーストが走っていないので、自分のスコープ 0 にした（解く段が残す）。
     OtherGhostBase { name: String },
-    /// time>0 を補間せず最終の位置へ即時に置く。
-    TimedMoveImmediate { duration_ms: u32 },
+    /// 時間の読み手が置き換えた。
+    Timed(TimedNote),
+}
+
+/// `\![move]`・`\![moveasync]`・`\![moveasync,cancel]` の読み。
+#[derive(Debug, Clone, PartialEq)]
+pub enum MoveCommand {
+    Move(ParsedMove),
+    MoveAsync(ParsedMove),
+    Cancel,
+}
+
+/// 名前と引数列を [`MoveCommand`] へ読む。移動の指令でなければ `None`。
+pub fn parse_move_command(name: &str, scope: u32, tokens: &[String]) -> Option<MoveCommand> {
+    match (name, tokens.first().map(String::as_str)) {
+        ("moveasync", Some("cancel")) => Some(MoveCommand::Cancel),
+        ("moveasync", _) => Some(MoveCommand::MoveAsync(parse_move_directive(scope, tokens))),
+        ("move", _) => Some(MoveCommand::Move(parse_move_directive(scope, tokens))),
+        _ => None,
+    }
 }
 
 /// `\![move]` の引数列を [`ParsedMove`] へ読む（両方の形・常に指令を返す）。
@@ -87,11 +112,10 @@ pub fn parse_move_directive(scope: u32, tokens: &[String]) -> ParsedMove {
         Fields {
             x: tok(0),
             y: tok(1),
-            time: tok(2),
             base: tok(3),
             base_offset: tok(4),
             move_offset: tok(5),
-            ignore_sticky_window: false,
+            ..Fields::default()
         }
     };
 
@@ -99,21 +123,45 @@ pub fn parse_move_directive(scope: u32, tokens: &[String]) -> ParsedMove {
         scope,
         x: read_axis(fields.x, Axis::X, &mut notes),
         y: read_axis(fields.y, Axis::Y, &mut notes),
-        duration_ms: read_duration(fields.time, &mut notes),
         base: read_base(fields.base),
         base_offset: read_ref_point(fields.base_offset, OffsetSide::Base, &mut notes),
         move_offset: read_ref_point(fields.move_offset, OffsetSide::Move, &mut notes),
         ignore_sticky_window: fields.ignore_sticky_window,
     };
-    ParsedMove { directive, notes }
+    let (motion, event) = match timed_directive_of("move", tokens) {
+        Some(t) => {
+            notes.extend(t.notes.into_iter().map(MoveNote::Timed));
+            let motion = MotionSpec {
+                duration: t.duration,
+                easing: t.easing,
+            };
+            (motion, t.event)
+        }
+        None => {
+            let motion = MotionSpec {
+                duration: TimeSpan::ZERO,
+                easing: EasingChoice::Linear,
+            };
+            (motion, None)
+        }
+    };
+    ParsedMove {
+        directive,
+        motion,
+        event,
+        notes,
+    }
 }
 
-/// 両方の形に共通の欄（空＝省略）。
+/// 両方の形に共通の欄（空＝省略）。時間のキーの欄は重なりの記録にだけ使う（値は時間の読み手が読む）。
 #[derive(Default)]
 struct Fields<'a> {
     x: &'a str,
     y: &'a str,
     time: &'a str,
+    easing: &'a str,
+    ease: &'a str,
+    event: &'a str,
     base: &'a str,
     base_offset: &'a str,
     move_offset: &'a str,
@@ -133,6 +181,9 @@ fn named_fields<'a>(tokens: &'a [String], notes: &mut Vec<MoveNote>) -> Fields<'
             "x" => &mut f.x,
             "y" => &mut f.y,
             "time" => &mut f.time,
+            "easing" => &mut f.easing,
+            "ease" => &mut f.ease,
+            "event" | "async" => &mut f.event,
             "base" => &mut f.base,
             "base-offset" => &mut f.base_offset,
             "move-offset" => &mut f.move_offset,
@@ -176,26 +227,6 @@ fn read_axis(token: &str, axis: Axis, notes: &mut Vec<MoveNote>) -> AxisSpec {
         });
         AxisSpec::Fix
     })
-}
-
-/// time: 空 → 0・`u32` → その値（>0 は記録）・他 → 0＋記録。
-fn read_duration(token: &str, notes: &mut Vec<MoveNote>) -> u32 {
-    if token.is_empty() {
-        return 0;
-    }
-    match token.parse::<u32>() {
-        Ok(0) => 0,
-        Ok(duration_ms) => {
-            notes.push(MoveNote::TimedMoveImmediate { duration_ms });
-            duration_ms
-        }
-        Err(_) => {
-            notes.push(MoveNote::UnparsableDuration {
-                token: token.to_string(),
-            });
-            0
-        }
-    }
 }
 
 /// base: 空 → `Screen`・正典の語（大小を問わない）・`u32` → `Scope`・他 → 他のゴーストの基準。

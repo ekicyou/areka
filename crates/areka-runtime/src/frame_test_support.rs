@@ -841,7 +841,9 @@ impl FrameHarness {
         let change = self.run_work_area_sync();
         self.run_dpi_phase(source);
         if let Some(change) = &change {
-            resnap_for_work_area_change(&mut self.world, GhostSeatId::FIRST, change);
+            resnap_for_work_area_change(&mut self.world, GhostSeatId::FIRST, change, &mut |_| {
+                false
+            });
         }
         change
     }

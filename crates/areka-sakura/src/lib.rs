@@ -41,11 +41,13 @@ pub mod strict;
 pub(crate) mod strict_tap;
 pub mod sysvar;
 pub mod talk_path;
+pub mod timed;
 
 pub use anchor_pair::{AnchorFinding, AnchorIssue, pair_anchors};
 pub use compile::{ChoiceTimeoutDirective, CompiledTalk, compile, parse_choice_timeout};
 pub use drive::{spawn_talk, spawn_talk_on, talk_handler};
 pub use sysvar::expand_system_vars;
+pub use timed::{EasingChoice, TimedKind, TimedNote, TimedTiming, timed_directive_of};
 
 // 下流は `areka_sakura::contract::*` 経由で参照する。
 pub use contract::*;

@@ -81,6 +81,7 @@ use crate::cache::ComposeCache;
 use crate::command::{PresentCommand, PresentError, PresentOutcome, TargetId};
 use crate::mount::VisualMount;
 use crate::scale::{ScalePolicy, derive_scale};
+use crate::tag_scale::TagScale;
 
 /// 最初の面を表示しないまま決まった理由。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -226,6 +227,14 @@ mod surface_alpha_hit_tests;
 #[cfg(test)]
 #[path = "presenter_hit_scale_tests.rs"]
 mod hit_scale_tests;
+
+#[cfg(test)]
+#[path = "presenter_tag_scale_tests.rs"]
+mod tag_scale_tests;
+
+#[cfg(test)]
+#[path = "presenter_opacity_hit_tests.rs"]
+mod opacity_hit_tests;
 
 #[cfg(test)]
 #[path = "presenter_hit_picture_tests.rs"]

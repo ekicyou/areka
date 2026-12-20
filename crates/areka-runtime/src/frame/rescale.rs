@@ -9,7 +9,7 @@ use areka_placement::chain_finalize::ChainRect;
 use areka_placement::chain_realign;
 use areka_placement::diag::PlacementRoute;
 use areka_placement::display_scaling::seat_display_scaling;
-use areka_placement::follow::refollow_balloon;
+use areka_placement::follow::{ResizeRule, refollow_balloon};
 use areka_placement::script_balloon::reanchor_after_balloon_resize;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::seat_windows;
@@ -18,18 +18,18 @@ use super::balloon_offset_follow::{
     OffsetFollowOutcome, converge_balloon_after_skipped_write, rescale_balloon_follow_offset,
 };
 use super::dpi::{
-    GhostWindowKind, ScaleReportSource, reconcile_window_size,
-    reproject_char_window_at_current_size,
+    GhostWindowKind, ScaleReportSource, reconcile_window_size_by, reproject_char_window_by,
 };
 use super::{balloon_target, shell_target};
 use crate::target_map::window_scope;
 
-/// そろえる窓 1 つ（窓・スコープ・種別）。
+/// そろえる窓 1 つ（窓・スコープ・種別・キャラ窓の位置の決め方）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct RescaleWindow {
     pub window: Entity,
     pub scope: usize,
     pub kind: GhostWindowKind,
+    pub rule: ResizeRule,
 }
 
 /// 倍率の変わった窓の、ずれ・絵・大きさ・位置をそろえる。
@@ -51,6 +51,7 @@ pub(super) fn rescale_windows<S: ScaleReportSource>(
         window,
         scope,
         kind,
+        rule,
     } in windows
     {
         if matches!(kind, GhostWindowKind::Char) && before_rects.is_none() {
@@ -81,13 +82,18 @@ pub(super) fn rescale_windows<S: ScaleReportSource>(
         let wrote = match source.refresh_scale_report(world, target) {
             Some(new_size) => {
                 let before = world.get::<WindowPos>(window).and_then(|wp| wp.size);
-                let wrote = reconcile_window_size(world, window, kind, new_size, route);
+                let wrote = reconcile_window_size_by(world, window, kind, new_size, route, rule);
                 // 遷移後の連鎖再解決の武装: **キャラ窓の窓寸が変わったとき**だけ武装する。
                 // 寸が変わらなければ隣接は崩れず（表情差替と同じ）、バルーン窓は連鎖の構成要素
                 // ではない。比べるのは報告寸でなく窓の寸なので、縮退で書かなかったフレームも
                 // ここで落ちる。
                 let after = world.get::<WindowPos>(window).and_then(|wp| wp.size);
-                if matches!(kind, GhostWindowKind::Char) && before.is_some() && before != after {
+                // 原点を留める窓は解き直さない（解き直すと原点が動く）。
+                if matches!(kind, GhostWindowKind::Char)
+                    && matches!(rule, ResizeRule::Anchor)
+                    && before.is_some()
+                    && before != after
+                {
                     // 控えはキャラ窓の腕で必ず取られている。武装済みなら渡しても使われない。
                     chain_realign::arm_chain_realign(
                         world,
@@ -116,9 +122,7 @@ pub(super) fn rescale_windows<S: ScaleReportSource>(
             // バルーン窓は位置据置きのまま（位置は従属量ゆえ、キャラ窓確定後の
             // [`follow_balloon`]＝`resize_window_to` 手順 6/7 が随伴させる）。
             None => match kind {
-                GhostWindowKind::Char => {
-                    reproject_char_window_at_current_size(world, window, route)
-                }
+                GhostWindowKind::Char => reproject_char_window_by(world, window, route, rule),
                 GhostWindowKind::Balloon => false,
             },
         };

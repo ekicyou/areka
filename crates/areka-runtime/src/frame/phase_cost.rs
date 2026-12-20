@@ -1,4 +1,4 @@
-//! 毎フレームの処理の相別の所要——席ごとの 22 の相の壁時計を 1 秒の窓でまとめて 1 行にする（既定 OFF）。
+//! 毎フレームの処理の相別の所要——席ごとの 23 の相の壁時計を 1 秒の窓でまとめて 1 行にする（既定 OFF）。
 //!
 //! `RUST_LOG` に `areka_runtime::frame_cost=debug` を足したときだけ点く。点いていないとき、この観測の
 //! ために時刻を 1 度も取らず、文字列も組まない（wintf の `tick_diag` と同じ前置きの判定）。
@@ -22,7 +22,7 @@ pub(crate) const FRAME_COST_TARGET: &str = "areka_runtime::frame_cost";
 pub(crate) const FRAME_COST_WINDOW_MS: u64 = 1000;
 
 /// 行に出る相の名前（`run_seat_phases` の実行順。フィールド名は `<名前>_us`）。
-pub(crate) const PHASE_NAMES: [&str; 22] = [
+pub(crate) const PHASE_NAMES: [&str; 23] = [
     "text_advance",
     "attach",
     "scope_add",
@@ -38,6 +38,7 @@ pub(crate) const PHASE_NAMES: [&str; 22] = [
     "window_state",
     "resnap_shell",
     "move_drain",
+    "timed_window",
     "move_shift",
     "finalize_chain",
     "realign_chain",
@@ -57,7 +58,7 @@ pub(crate) fn is_enabled() -> bool {
 #[derive(Debug)]
 pub(crate) struct PhaseLaps {
     last: Option<Instant>,
-    per_phase: [u64; 22],
+    per_phase: [u64; 23],
     laps: usize,
 }
 
@@ -66,12 +67,12 @@ impl PhaseLaps {
     pub(crate) fn start(on: bool) -> Self {
         Self {
             last: on.then(Instant::now),
-            per_phase: [0; 22],
+            per_phase: [0; 23],
             laps: 0,
         }
     }
 
-    /// 相 1 つぶんの区間を閉じる。22 を超えた `lap` は配列へ書かない（数だけ進む）。
+    /// 相 1 つぶんの区間を閉じる。23 を超えた `lap` は配列へ書かない（数だけ進む）。
     #[inline]
     pub(crate) fn lap(&mut self) {
         if let Some(last) = self.last {
@@ -85,7 +86,7 @@ impl PhaseLaps {
     }
 
     /// 点いていれば相ごとの所要（ns）を返す。
-    fn measured(&self) -> Option<&[u64; 22]> {
+    fn measured(&self) -> Option<&[u64; 23]> {
         self.last.map(|_| &self.per_phase)
     }
 }
@@ -95,12 +96,12 @@ impl PhaseLaps {
 pub(crate) struct FrameCostWindow {
     t0: Option<Instant>,
     runs: u32,
-    per_phase: [u64; 22],
+    per_phase: [u64; 23],
 }
 
 impl FrameCostWindow {
     /// 席 1 回ぶんを足し、窓が閉じていれば 1 行を返して窓を開き直す。
-    pub(crate) fn record(&mut self, now: Instant, per_phase: &[u64; 22]) -> Option<String> {
+    pub(crate) fn record(&mut self, now: Instant, per_phase: &[u64; 23]) -> Option<String> {
         let t0 = *self.t0.get_or_insert(now);
         self.runs += 1;
         for (slot, add) in self.per_phase.iter_mut().zip(per_phase) {
@@ -120,7 +121,7 @@ impl FrameCostWindow {
 }
 
 /// 窓 1 つを 1 行へ組む（純関数・`per_phase_ns` は ns、行は µs・フィールドの並びと綴りはここが権威）。
-pub(crate) fn format_window_line(t_ms: u64, runs: u32, per_phase_ns: &[u64; 22]) -> String {
+pub(crate) fn format_window_line(t_ms: u64, runs: u32, per_phase_ns: &[u64; 23]) -> String {
     let total = per_phase_ns.iter().sum::<u64>() / 1000;
     let mut line = format!("[frame_cost] kind=window t_ms={t_ms} runs={runs} total_us={total}");
     for (name, ns) in PHASE_NAMES.iter().zip(per_phase_ns) {

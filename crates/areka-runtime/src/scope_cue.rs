@@ -147,6 +147,10 @@ impl BootCueSink for ScopeGate {
     fn begin_talk(&mut self, talk_id: TalkId, origin: ScriptOrigin, meta: &TalkMeta) {
         self.inner.begin_talk(talk_id, origin, meta);
     }
+
+    fn bind_release_line(&mut self, line: &areka_kanade::talk::ReleaseLine) {
+        self.inner.bind_release_line(line);
+    }
 }
 
 impl CueSink for ScopeGate {

@@ -132,6 +132,12 @@ pub(crate) enum Input {
         references: Vec<String>,
         method: crate::change::ShioriMethod,
     },
+    /// 移動の終わりの知らせ（`notify` は同期の移動）。判断は [`super::move_complete::on_move_complete`] が持つ。
+    MoveComplete {
+        talk: Option<TalkId>,
+        notice: crate::msg::MoveCompleteNotice,
+        notify: bool,
+    },
 }
 
 /// 運行フェーズ。各待ち点は「直前に発行した

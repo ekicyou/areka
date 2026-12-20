@@ -51,7 +51,7 @@ fn pop_due_returns_the_barrier_then_none_until_resolved() {
 
     assert_eq!(
         sched.pop_due(at_ms(100)),
-        Some(Due::Barrier(BarrierKind::WaitForInput))
+        Some(Due::Barrier(ms(100), BarrierKind::WaitForInput))
     );
     assert_eq!(sched.pop_due(at_ms(5000)), None, "区切りの間は何も返らない");
 
@@ -200,7 +200,7 @@ fn origin_moves_during_a_barrier() {
     sched.insert(Entry::Barrier(ms(100), BarrierKind::WaitForInput));
     sched.insert(Entry::Payload(ms(200), "after"));
 
-    assert!(matches!(sched.pop_due(at_ms(100)), Some(Due::Barrier(_))));
+    assert!(matches!(sched.pop_due(at_ms(100)), Some(Due::Barrier(..))));
 
     let notice = sched.shift_origin(at_ms(3000), delta_ms(2900));
     assert_eq!(

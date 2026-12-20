@@ -234,6 +234,7 @@ where
             SakuraMsg::Tick(t) => self.on_tick(t),
             SakuraMsg::Close => self.on_close(),
             SakuraMsg::ResolveChoice { id } => self.on_resolve_choice(id),
+            SakuraMsg::ReleaseWait { talk_id, at } => self.on_release_wait(talk_id, at),
         }
     }
 
@@ -588,6 +589,59 @@ where
         }
     }
 
+    /// `ReleaseWait` 受領: 知らせの処理を待つ区切りを `at` に解き、最後に受けた時刻のまま配り直す。
+    ///
+    /// 今のトークと番号が違う解き（置き換えられた古いトークへの指示）は捨てて `debug!` を 1 行残す。
+    /// 区切りより先に届いた解きは [`CuePlayer::resolve_release`] が覚える。
+    fn on_release_wait(&mut self, talk_id: TalkId, at: TimePoint) -> ControlFlow<()> {
+        match std::mem::replace(&mut self.phase, TalkPhase::Idle) {
+            TalkPhase::Driving {
+                talk_id: current,
+                mut player,
+                end,
+                last_tick,
+            } if current == talk_id => {
+                player.resolve_release(at);
+                player.tick(last_tick);
+                self.settle_after_tick(current, player, end, last_tick)
+            }
+            TalkPhase::Armed {
+                talk_id: current,
+                sheet,
+                end,
+            } if current == talk_id => {
+                // 区切りは初回 Tick より後にしか出ない合図から解かれるので、ここへは来ない。
+                tracing::warn!(
+                    event = "release_wait_before_start",
+                    talk_id = talk_id.0,
+                    "ReleaseWait received before playback started (Armed); ignoring"
+                );
+                self.phase = TalkPhase::Armed {
+                    talk_id: current,
+                    sheet,
+                    end,
+                };
+                ControlFlow::Continue(())
+            }
+            phase => {
+                let current = match &phase {
+                    TalkPhase::Driving { talk_id, .. } | TalkPhase::Armed { talk_id, .. } => {
+                        Some(talk_id.0)
+                    }
+                    TalkPhase::Idle => None,
+                };
+                tracing::debug!(
+                    event = "release_wait_stale",
+                    talk_id = talk_id.0,
+                    current_talk_id = ?current,
+                    "stale ReleaseWait discarded"
+                );
+                self.phase = phase;
+                ControlFlow::Continue(())
+            }
+        }
+    }
+
     /// strict の talk の残りの控えを全部記録する（自然な終わりだけ。打ち切りは呼ばずに捨てる）。
     /// strict でなければ何もしない。
     fn finish_strict(&mut self) {
@@ -631,6 +685,9 @@ mod delivery_tests;
 #[cfg(test)]
 #[path = "drive_lifecycle_tests.rs"]
 mod lifecycle_tests;
+#[cfg(test)]
+#[path = "drive_release_tests.rs"]
+mod release_tests;
 #[cfg(test)]
 #[path = "drive_strict_tests.rs"]
 mod strict_tests;

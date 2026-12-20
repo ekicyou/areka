@@ -44,7 +44,7 @@ pub(super) fn run_scale_notice_phase(wiring: &mut RuntimeWiring, seat: GhostSeat
             ghost = seat_ghost_name(world, seat),
             scope,
             window = ?window,
-            scaling = %scaling_text(value.ratio),
+            scaling = %scaling_text(value.ratio, value.tag),
             dpi = ?value.dpi_x,
             "スコープの倍率の表を書いた"
         );
@@ -136,7 +136,7 @@ pub(super) struct ScaleEvent {
 }
 
 /// 1 フレームの計画（表への書き込みと送るイベント・どちらも `TargetId` の昇順）。
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct ScaleNoticePlan {
     pub writes: Vec<(u32, TargetWindow, AppliedScale)>,
     pub events: Vec<ScaleEvent>,
