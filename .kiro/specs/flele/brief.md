@@ -120,3 +120,14 @@
   - 扱い: 綴りの flele は使ってよい。「ふるる」の読みは README の由来の説明にとどめ、ロゴ・製品名・宣伝で読みを名前として打ち出さない。有償の配布（MSIX・ストア）で名前を製品の表に出すときは、その前に確かめ直す。
 - crates.io の空き: 2026-12-20 に `flele` は空いていた（API が 404 を返した）。実装の時に確かめ直し、使われていたら開発者に聞く。
 - 作法: FLELE の画像・シェル・文面などの素材は使わず、名前だけを借りる。改名できる形にしておく。名前はクレート名・フォルダ名・README にだけ出し、型・関数・ログのメッセージ・設定のキーには入れない。spec の名前（`flele`・`flele-spatial-effects`）も、改名するときはクレートと一緒に付け替える。
+
+## 2026-12-20 棚卸59の再測定（main 7cbe977fa）
+- 前提の変化（初めての測り）: Current State の実測は今も当たる（音のコードとクレートは 0）。束縛の生成器は 0.103.1 で、そのメタデータ（`windows-default` 0.102.1）にも `IXAudio2VoiceCallback`・`IXAudio2EngineCallback`・`XAudio2CreateWithVersionInfo`・`IMFSourceReader`・`MFCreateSourceReaderFromURL` が在る（本文の「0.101」は古い）。`deny.toml` に MPL-2.0 は無い。`areka-actor` の決まりと dola の時計（`QueryUnbiasedInterruptTimePrecise`）も本文のとおり。
+- 触るファイル: 新しい `crates/flele/`・`crates/tool-bindings/src/{flele.txt（新）, main.rs}`（`INSTRUCTIONS` に 1 行）・根の `Cargo.toml`・`Cargo.lock`・`deny.toml`・`about.toml`・`THIRD-PARTY-NOTICES.md`（生成物）・`tech.md`・`structure.md`。公開の一覧に入れるなら `tools/crates-io.ps1`。今あるクレートのソースには触らない。
+- 1 本だけの席: 新しいクレートと symphonia を足すので `Cargo.lock` を必ず取る（避けようが無い）。同じ席を取る `readme-viewer` とは同じウェーブに置かない。emo-text の新しいファイルは無い。
+- 重なり: v0.4.0 の残り 4 本・`reactor-cycle-first-open`・`element-transform-draw` とは 0（`window-snap-other-windows` が触るのは `wintf.txt` で、`main.rs` ではない）。先に要るもの: 無し。
+- 規模: 26〜30 タスク（上限ちょうど）。Scope の In は 14 項目あり、タスクの段で 30 を超えたら、WMA の読み取り（Media Foundation）を `flele-wma-decode`（読み手の 1 ファイルと束縛・3〜4 タスク・`flele` の後・`sound-canon-tags` の前）へ切り出す。ほかの働きはこれを待たない。畳む候補: なし。
+- 優先度の区分: A（開発者が起票を頼んだ）。
+- 要件定義のモデル: Opus。公開の API は、使い手が開発者だけで壊してよい dola の先例に乗る。スレッドは、外の仕組みを専用の 1 本に閉じて値だけを渡す `areka-reactor` と、受け口の決まり `areka-actor` の先例に乗る。コールバックで待たない・壊す順は XAudio2 の文書が決めている。
+- 見つけた穴: ⑴ **`publish = true` のまま v0.4.0 の公開より前に main へ入れると、公開の段が赤になる**。`tools/crates-io.ps1` は「出せるクレート＝公開する一覧」を求め、一覧に足しても、crates.io に 1 つも版の無いクレートは 404 で止まる。最初の版は、開発者が手元から出して Trusted Publishing を設定する必要がある（`doc/crates-io-publish.md`）。最初の版を出すまでは `publish = false # 理由` で入れ、確かめは `cargo package` で行う形を推す（Scope の「`publish = true`・`cargo publish --dry-run`」を要件で読み替える）。
+- ⑵ `about.toml` の `accepted` は `deny.toml` とそろえる決まりなので、MPL-2.0 の例外は両方に書く（本文は `deny.toml` だけ）。`deny.toml` の頭の「MPL 等を締め出す」の説明も直す。⑶ 要件で決める: 声の終わりの時刻を、再生した標本の数とコールバックのどちらから dola の時計へ写すか。

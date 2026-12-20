@@ -85,13 +85,14 @@
 - 今は `--target=` が `fix` 以外でも相手を探さず、`osuwari_no_target_search` を記録して作業領域に座る。`--interval=` は読むだけで使わない。
 - 組の子への連れ動き・控えのモニタ・台本の書き込みが断られたときの扱いは、`completed/window-snap/design.md` の Decisions 5・10〜13 で決めた。
 
-## 2026-12-19 棚卸58の再測定（main f4274d0dd）
+## 2026-12-20 棚卸59の再測定（main 7cbe977fa）
 
-- 前提の変化: `window-snap`（PR#652）が着地した（上の申し送り）。オプションの読みは `crates/areka-placement/src/osuwari_args.rs` が `--target=` の 4 つの形（`Active`・`Fix`・`Title`・`Handle`）・`--interval=`・`--noclip`・`--margin=`・`--zorder=` まで済ませた＝この spec は読みを足さない。相手を探さない記録は `follow/osuwari_seat.rs` の 232 行目、お座りの点は同じファイルの 631 行目で基準位置をそのまま使う（`shell/{decode,model}.rs` は `point.osuwaripos` も `point.basepos` もまだ読まない）。作業領域が変わった時の座り直しは `crates/areka-runtime/src/frame/work_area_sync.rs` → `resit_osuwari` の道＝相手の窓の変化も同じ形でつなげられる。
-- 前の測りから引き継ぐ前提: `--zorder=back` の戻しは、頼まれた時だけ測って直す `ReassertZOrder`（`crates/wintf/src/ecs/window/zorder_pair.rs`・950 行＝足す分は新しいファイルへ）が先例。`point.osuwaripos` は「表示倍率 × DPI」の描く倍率に合わせる（`osuwari_seat.rs` が `--x`・`--y` に掛けている倍率と同じ）。
-- 触るファイル（見込み）: wintf の `ecs/window/mod.rs`(44)＋見張りの新しいファイル・`crates/tool-bindings/src/wintf.txt`(609)・`crates/wintf/src/bindings.rs`（生成物）・placement の `follow/{osuwari_seat.rs(739), osuwari_geometry.rs(317)}`・`basepos.rs`(34)＋相手を選ぶ純粋な判定の新しいファイル・areka-runtime の `frame/work_area_sync.rs`(284) か `frame.rs`(575)＋新しいファイル・`crates/areka-parsers/src/shell/{decode.rs(828), model.rs(781)}`・`doc/COMPAT_ARCHITECTURE.md` §8。依存のクレートは増えない（束縛は作り直すだけ）。emo-text に触らない。
+- 前提の変化: 同じウェーブに置けなかった 2 本（`seriko-animation-options`・`window-timed-directives`）が着地した＝妨げは無くなった。`window-timed-directives` で、時間をかけて動いている窓は配置の書き込みを受けない決まりができた（`crates/areka-runtime/src/frame/work_area_sync.rs` の `resnap_for_work_area_change` の引数 `in_flight`。着いた後に沿わせ直す印を付ける）。相手の窓の変化で座り直す道も同じ門を通す。タグの倍率（`\![set,scaling]`）と時間つきの倍率でキャラクターの窓の大きさが変わるので、`point.osuwaripos` に掛ける倍率にはタグの倍率も入る。
+- 引き継ぐ前提: オプションの読みは `crates/areka-placement/src/osuwari_args.rs` が全部済ませた。相手を探さない記録は `follow/osuwari_seat.rs` の 234 行目、お座りの点は同じファイルの 626 行目の `SeatInput` の `points`。`--zorder=back` の戻しは、頼まれた時だけ直す `ReassertZOrder`（`crates/wintf/src/ecs/window/zorder_pair.rs`・950 行＝足す分は新しいファイルへ）が先例。
+- 触るファイル（見込み）: wintf の `ecs/window/mod.rs`(44)＋見張りの新しいファイル・`crates/tool-bindings/src/wintf.txt`(609)・`crates/wintf/src/bindings.rs`（生成物）・placement の `follow.rs`(312)・`follow/{osuwari_seat.rs(739), osuwari_geometry.rs(317)}`・`basepos.rs`(76)＋相手を選ぶ純粋な判定の新しいファイル・areka-runtime の `frame/work_area_sync.rs`(296) か `frame.rs`(590)＋新しいファイル・`crates/areka-parsers/src/shell/{decode.rs(869), model.rs(835)}`・`doc/COMPAT_ARCHITECTURE.md` §8。依存のクレートは増えない。emo-text に触らない。
 - 規模: 16〜20 タスク（変わらず）。分割の案: なし。まとめ: なし。
-- 先に要るもの: 働きの上では無し（`window-snap` は着地済み）。v0.4.0 で同じウェーブに置かない相手は 2 本: `seriko-animation-options`（`shell/decode.rs`・`model.rs`＝`point.osuwaripos` の読み）と `window-timed-directives`（`frame.rs`）。`frame.rs` は、見張りを `frame/work_area_sync.rs` の側から呼べば避けられる（あちらは `work_area_sync.rs` を触らない）。`parsers` の重なりは、`point.osuwaripos` の読みを同じ読み方の `surfaces-basepos` へ渡さない限り残る＝C44 に `seriko-animation-options` が居る間は前へ出せない。`mouse-hover-event`・`end-task-helper-tree`・`parallel-visual-script`・`emo-text-color-glyph-reuse` とは 0。版の外: `surfaces-basepos`（`decode.rs`・`model.rs`・`basepos.rs`）・`zorder-property`・`zorder-chain-residue`。
-- 優先度の区分: A（切り出し元の `window-snap` の開発者の依頼を引き継ぐ）。版: v0.4.0。
-- 要件定義のモデル: Opus（動きの決まりは正典が細かく書いている。OS の知らせは UI スレッドで受けるので新しい並行の約束を作らない。作業領域の見張り〈`MonitorSnapshot`〉と座り直しの道が先例）。
-- 見つけた穴・古くなった記述: ⑴ 交代モードで隠れたゴーストが座っている間も見張りを続けるか（配置は隠れている間も書く決まり・Desired Outcome の「座っていないゴーストには負荷を足さない」と並べて）を要件で決める。⑵ Current State の「`osuwari` を扱うコードは無い」は古い（上の申し送りと前提の変化で読む）。同じ節の「重なりの順は `zorder_chain*` が持つ」に、頼まれたときに直す `zorder_pair*` が抜けている。⑶ `osuwari_seat.rs` は 739 行＝相手を探す道は新しいファイルへ。
+- 先に要るもの: 無し（先頭）。v0.4.0 の残りの 3 本（`balloon-append-tags`・`parallel-visual-script`・`emo-text-color-glyph-reuse`）とはファイルの重なり 0。`parsers` は `balloon-append-tags` が `sakura/`、この spec が `shell/` で分かれ、`consumer_ledger.rs` はどちらも触らない。束縛の一覧も `wintf.txt` と `areka-emo-text.txt` で別。
+- 版の外で同じウェーブに置かない相手: `surfaces-basepos`（`shell/{decode,model}.rs`・`basepos.rs`）・`zorder-property`・`zorder-chain-residue`・`shell/{decode,model}.rs` を触る spec（`keyframe-definition`・`shell-tooltip`・`composite-shell` ほか）。
+- 優先度の区分: A（切り出し元の `window-snap` の開発者の依頼を引き継ぐ）。版: v0.4.0。要件定義のモデル: Opus（動きの決まりは正典が細かい。OS の知らせは UI スレッドで受けるので、新しい並行の約束を作らない）。
+- 見つけた穴: ⑴ 交代モードで隠れたゴーストが座っている間も見張りを続けるかを要件で決める。⑵ 時間をかけて動いている最中に相手の窓が動いたとき、着いてから座り直すか、途中で行き先を替えるかを要件で決める（今の作業領域の道は「着いてから」）。⑶ `osuwari_seat.rs` は 739 行＝相手を探す道は新しいファイルへ。
+- 古くなった記述: Current State の「`osuwari` を扱うコードは無い」（上の申し送りで読む）。同じ節の「重なりの順は `zorder_chain*` が持つ」に `zorder_pair*` が抜けている。

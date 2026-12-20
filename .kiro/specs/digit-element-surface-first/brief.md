@@ -65,3 +65,12 @@ element の行のファイル名の欄に数字だけを書いたとき（`eleme
 
 - 今在るシェルの絵を変えるのは「サーフェスと `<数字>.png` の両方が在り、数字だけの欄を書いている」シェルだけ。手元の SSP に入っているシェルの element の行 5,425 本に数字だけの欄は 0 本（2026-12-12 の測り・決め 86）なので、影響はほぼ無い。
 - 区分 A（開発者が起票を頼んだ）・規模 S（3〜5 タスク）・Fable は不要（−）・待つ物なし。触るのは `areka-emo-present` の `shell_target_digit_image.rs`・`shell_target.rs` とそのテスト、上の 4 つの文書。
+
+## 2026-12-20 棚卸59の再測定（main 7cbe977fa）
+
+- 前提の変化: `seriko-animation-options` が着地した。数字だけの欄の読み（`resolve_digit_images`・`log_shadowed_surfaces`・`is_stale_issue`）は変わっておらず、`shell_target.rs` から呼ぶ行も 399・455・493 のまま。`element-keyframe-image` の brief の Constraints は、もう「サーフェスが先」に直っている（Current State の 12 行目は古い順のまま）。
+- 在るかどうかの材料は呼ぶ所に揃っている: ブレスの番号は `shell.surfaces`、ファイル名の慣習のサーフェスは先に求めた `selection.images`（番号の表）。`EmoWorld` を待つ形にする理由は無い。
+- 触るファイル: `crates/areka-emo-present/src/{shell_target_digit_image.rs 82, shell_target.rs 994}`（`shell_target.rs` は呼ぶ行の書き換えだけ＝足せるのは 6 行）・テスト `shell_target_digit_image_tests.rs`（122）・`shell_target_nesting_tests.rs`（146）・`doc/keyframe-grammar.md`（143・150 行目）・`doc/COMPAT_ARCHITECTURE.md` §8 の 411 行目・`doc/ideas/easing-grammar-2026-12-12.md` の決め 86（22・229〜231 行目）。依存の足し外しは無い。
+- 規模: 3〜5 タスク。分割の案: なし。先に要るもの: 無し。v0.4.0 の残り 4 本とは重なり 0。
+- 同じウェーブに置かない相手: `keyframe-definition`（決めしだいで `shell_target.rs`）・`element-keyframe-image`・`composite-shell`・`surfaces-basepos`・`shell-surfaces-split-files`・`config-parse-diagnostics`（どれも `shell_target.rs`）。`element-transform-draw` とは重ならない。
+- 優先度の区分: A（開発者が起票を頼んだ）。要件定義のモデル: Opus。

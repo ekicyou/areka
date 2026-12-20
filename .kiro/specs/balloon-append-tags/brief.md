@@ -23,6 +23,7 @@
 - ぱすたの重ね直しの台本（字を 1 つも出さない `\C` の台本）が来ても、直前の台詞がバルーンに残る。
 - `\*` を含む台本の選択肢は、待ち時間で消えない。
 - ぱすたが表情を替えても、着ていない部品の `0` を「無視した」とする WARN が並ばない。
+- ぱすたを起動しただけでは、正しく動いているのに出る警告（件 4 の 2 種）が `get_log` の `error` に並ばない。
 - 字もバルーンのタグも無い台本が前の台詞を消すかどうかが、SSP の測りに基づいて決まっている（「件 2」）。
 - 台帳の 2 行が `implemented`・持ち主＝本 spec になる。
 
@@ -31,7 +32,7 @@
 - 読み手（`areka-parsers` の `sakura/decode.rs`）に 2 つのタグの腕を足し、台本の組み立て（`areka-sakura` の `compile.rs`）で先頭の `ClearAll` を `\C` のときに置かない形にする。選択肢の待ち時間は、今の時間切れの判断の側で止める印を読む。直し方の細部は要件・設計の段で決める。
 
 ## Scope
-- **In**: `\C` の書き足し（字の無い台本を含む）・字の無い台本の全消しの扱い（件 2）・mustselect の脱衣の WARN の量（件 3）・`\*` の選択肢の待ち時間の抑止・台帳の 2 行・`doc/COMPAT_ARCHITECTURE.md` §8 の登記。
+- **In**: `\C` の書き足し（字の無い台本を含む）・字の無い台本の全消しの扱い（件 2）・mustselect の脱衣の WARN の量（件 3）・ぱすたの起動で出る要らない警告 2 種（件 4）・`\*` の選択肢の待ち時間の抑止・台帳の 2 行・`doc/COMPAT_ARCHITECTURE.md` §8 の登記。
 - **Out**: バルーンの部分消去（`\c[char,…]`・`\c[line,…]`＝実装しない裁定・記憶 `areka-partial-clear-tags-not-implemented-bitmap-vs-glyph`）。手動の送り（`balloon-scroll-arrows` が持つ）。
 
 ## Boundary Candidates
@@ -53,18 +54,7 @@
 
 ## Constraints
 - 意味論は ukadoc から輸入する。ukadoc で読めない点は議題の前に SSP の MCP で測る（記憶 `no-ssp-measurement-import-semantics-from-ukadoc`）。
-- 優先度の区分: B。件 1〜3 は同梱ゴーストのぱすたで起きる問題なので致命的として扱い、版は v0.4.0。`\*` だけなら C。
-
-## 2026-10-31 棚卸㉛の再測定（main 4068422f）
-- **前提の変化**: 起票（10-31・`e115e530`）の後に `stay-on-top-directives`（main #399）が同じ読み手 `crates/areka-parsers/src/sakura/decode.rs`（510）に `\v` の腕を足した（素の 1 文字のタグの腕の新しい先例）。本文の現状は今も当たる: 台帳 `sakura-script.toml` の `\C`（545 行目の項）・`\*`（3886 行目の項）はどちらも `status="absent"`・`owner=""`。`decode.rs` 226 行目の `decode_bare` の既定の腕から 486 行目の `decode_passthrough_bare` へ落ちる。組み立て `crates/areka-sakura/src/compile.rs`（625）の 471 行目が、内容のある台本の先頭へ `ClearAll` を置く。
-- **検体**: `dot_sakura` は `\C`・`\*` を使わない。ぱすたは `\C` を 1 か所で使う（「件 1」）（`dot_sakura` の `\*` の 1 件は文字の逃がしの並びで、タグではない）。`\C` を書くのは YAYA の雛形の系統＝`emily4` 18 か所・`claudia` 12・`konnoyayame` 2（説明の行を含む数）。`\*` を書く検体は無い。
-- **触るファイル**: `crates/areka-parsers/src/sakura/decode.rs`・`model.rs`（`\*` の字句が要るなら `lexer.rs`）と兄弟のテスト・`crates/areka-sakura/src/compile.rs`（`\C` のとき `ClearAll` を置かない形）・文字の層の消去の側（`areka-emo-text`・場所は設計で）・選択肢の時間切れ `crates/areka-kanade/src/schedule/choice.rs`（376）・台帳の 2 行・`doc/COMPAT_ARCHITECTURE.md` §8。
-- **規模**: S〜M（6〜9 タスクの見込み・見積もりは要件の段）。
-- **先に要るもの**: 働きの上では無い。同じウェーブに置かない相手（ファイル）: `script-small-tags`（`sakura/decode.rs`・`compile.rs`・`schedule/choice.rs`）・`seriko-script-triggers`（`sakura/decode.rs`・`compile.rs`）・`balloon-break-position`・`talk-fast-forward`（`compile.rs`）・`ukadoc-catalog-refresh`（`sakura/decode.rs`）・`anchor-style-canon`・`choice-ranges-one-function`・`range-choice-tag`・`text-ruby`・`text-typesetting`・`emo-text-line-gap`（`schedule/choice.rs`）。ukadoc で読めない点は SSP の MCP で測る（打つ前に許し）。
-- **優先度の区分と版**: 上の Constraints のとおり。`\C` は YAYA の雛形の系統（SSP に付く `emily4` を含む）も広く書く。
-- **要件定義のモデル**: Opus（今ある読み手・組み立て・選択肢の時間切れに腕と印を足す形・新しい境界や並行の設計に当たらない）。
-- **分割の案**: なし。
-- **見つけた穴・古くなった記述**: 本文に規模の見積もりが無い（上で 6〜9 と置いた）。
+- 優先度の区分: B。件 1〜4 は同梱ゴーストのぱすたで起きる問題なので致命的として扱い、版は v0.4.0。`\*` だけなら C。
 
 ## 件 1: ぱすたの台詞が話し終えた直後に消える（区分 B）
 
@@ -75,7 +65,7 @@
 - **まだ確かめていないこと**: ふだんの起動（起動の挨拶が終わった直後）とドラッグの後でも、辞書の読み取りでは毎回起きるはずだが、実機では試していない。
 - **短い再現の手順**（上の推測による）: ぱすたを 2 回目以降に起動し、挨拶が終わって約 1 秒待つ。届かなければ、MCP の `raise_event` で `OnTalk` を送り、話し終わって約 1 秒待つ。
 - **残したいもの**: `\0` のバルーンの字がそのまま残ること。途中の `\1\s[10]` は絵の出し直しで、最後に `\0` へ戻る。
-- **直した後の確かめ**: ふだんの起動とドラッグの 2 つを実機で見る。辞書は「ぱすた開発」のセッションの持ち物で、直しの入った版での確かめ直しを引き受けてくれる。
+- **直した後の確かめ**: ふだんの起動の挨拶の後・ドラッグの後・倍率が変わった後の 3 つを実機で見る。辞書は「ぱすた開発」のセッションの持ち物で、直しの入った版での確かめ直しを引き受けてくれる。
 
 ## 件 2: 字もバルーンのタグも無い台本でも、前の台詞が消える
 
@@ -92,6 +82,22 @@
 - **檻**: `actor_bind_loop_tests.rs` の 306〜317 行目（1 回の無視で WARN 1 行・決まった文言）はそのまま通る。足すのは「同じ組の 2 回目は WARN にならない」の 1 本。
 - **規模**: +1〜2 タスク。
 - **実測と、根本に近い案**（2026-12-20・areka v0.3.0 とぱすた）: 短い 1 回の走りで 550 行。ぱすたは表情を替えるたびに `\![bind,口,ノーマル,1]\![bind,口,びっくり,0]\![bind,口,笑顔,0]…` と、着せる 1 つと残り全部の `0` を送る。`crates/areka-seriko/src/bind.rs` の `apply_named_bind`（476 行目）は、その部品をいま着ているかを見ずに `MustSelectKept` を返すので、着ていない部品の `0` まで「無視した」と記録される。着ている部品の脱衣だけを `MustSelectKept` にし、着ていない部品の `0` は変化なしにすれば、この形の WARN はほぼ消え、本当に無視した指示の WARN は毎回残る。上の「2 回目から DEBUG」の案と比べて決める。`--dump-bind`（`crates/areka/src/offline_dump/bind_spec.rs`）も同じ関数を使う。
+
+## 件 4: ぱすたの起動で要らない警告が 2 種出る（区分 B）
+
+> 2026-12-20 の棚卸59で、「ぱすた開発」のセッションに聞き取って足した。
+
+- **実測**（areka v0.3.0 x64・pasta v0.7.0・2026-12-20）: 次の警告が起動で出る。どちらの後もゴーストはふつうに動いた。MCP の `get_log` は WARN も `error` に並べるので、不具合に見える。起動のたびに出るかは 1 回しか見ていない。
+  - **⑴ 全透明の絵**: `bake: element が全透明（α=0）でトリム後 0 寸です（ゴースト制作者ミスの可能性）`。対象は `pasta/null.png` と `balloonk0.png`。出す所は `crates/areka-emo-atlas/src/lib.rs` の 273 行目。着せ替えからだけ参照される絵は、同じ関数がすでに DEBUG に下げている。
+  - **⑵ SHIORI4 の試し読み**: `[helper] v4 で読めない: unsupported SHIORI ABI version (status -2)`。出す所は `crates/areka-shiori-host/src/engine.rs` の `next`（62 行目）で、`crates/areka-shiori-client/src/process_host.rs` の 460 行目が手伝いのプロセスの行をすべて WARN で記録する。
+- **先に調べること**: ⑵ は、pasta.dll が SHIORI4 の口を持つのに areka が版の違いで断った、と読める。版の食い違いが意図どおりか（古い口へ落ちて動くのが正しいか）を、`vendors/pasta` と `ekicyou/shiori4` の版で確かめる。意図と違えば、記録でなく版の判定を直す。
+- **案（要件の段で決める）**: ⑴ 作者が意図して置いた空の絵を、参照のされ方で見分けて DEBUG に下げる（見分けられなければ、警告の水準を下げる）。⑵ 次の読み方で読めたときは DEBUG にし、どの読み方でも読めなかったときだけ今の警告を出す。
+- **触るファイル**: `crates/areka-emo-atlas/src/lib.rs` と試験（`test_support.rs` の `CLEAR_WARN`・`crates/areka-runtime/src/placement_tests/measure_bake_log_tests.rs`）・`crates/areka-shiori-host/src/engine.rs` と試験。v0.4.0 のほかの 3 本とは重ならない。全透明の警告は `element-keyframe-image` も扱う予定なので、この件で決めた形に合わせてもらう。
+- **規模**: +2〜3 タスク。
+
+## 実機の確かめのついでに測ること
+
+ぱすたを実機で走らせるとき、MCP の `get_status`（kanade を待たない）と `sakurascript`（kanade と SHIORI の返事を待つ）を 10 回ずつ送り、返事までの時間を比べて記録する。`present-emit-tail-latency` の件 1（2026-10-23 に返事が 4.5 秒と 10 秒超かかった）が今も起きるかを確かめるため。数分で済み、静かな机は要らない。遅れが出たら、v0.4.0 の不具合として起票する。
 
 ## 頭の `ClearAll` に乗っている働き（要件・設計で 1 つずつ決める）
 
@@ -110,3 +116,18 @@
 
 - `parallel-visual-script`（`compile.rs` の頭の `ClearAll` を両方が触る）。この spec を先に着地させると、「頭の `ClearAll` を置かない」形をパラレルの台本がそのまま使える。
 - `emo-text-color-glyph-reuse`（どちらも `areka-emo-text`。触る見込みのファイルは分かれるが、メモリの測りの土台が動く）。
+
+## 2026-12-20 棚卸59の再測定（main 7cbe977fa）
+
+- 前提の変化: 10-31 の測りから読み手・組み立ての行が動いた。`\C` と `\*` は今も素通し（`crates/areka-parsers/src/sakura/decode.rs` の 247 行目 `decode_bare` → 474 行目 `decode_passthrough_bare`）。`ClearAll` を置く所は `crates/areka-sakura/src/compile.rs` の 472 行目の 1 か所のまま。`window-timed-directives` が同じファイルに「区切りを解くまで待つ」合図（`barriers`）を足したが、頭の全消しの決まりは変えていない。
+- `\*` は今ある形で済む: 「選択肢より後ろに書いても有効」「そのスクリプト中のみ」（ukadoc・12-20 に引き直した）は、`compile.rs` の最後の `choicetimeout` を覚える仕組み（140 行目）と、0 以下＝期限なしの決まりと同じ意味。読み手で `\![set,choicetimeout,0]` と同じ命令へ写せば（先例は `\+`）、kanade の `schedule/choice.rs` も受け手の表も触らない。決めるのは、`\*` と `\![set,choicetimeout,5000]` を両方書いたときの勝ち負けだけ。
+- 触るファイル（確か）: `sakura/decode.rs`(490)・`model.rs`(185・`\C` の命令を 1 つ足す。`lexer.rs` は触らない)・`compile.rs`(606)・`crates/areka/src/mcp/check_script_judge.rs`(153・命令を全部並べた腕に 1 行。`unknown_tag` は読み手に腕ができれば消える)・`crates/areka-seriko/src/bind.rs`(594・件 3)・`crates/areka-emo-atlas/src/lib.rs` と `crates/areka-shiori-host/src/engine.rs`（件 4）・それぞれの試験・台帳の 2 行（547・3893 行目）・`doc/COMPAT_ARCHITECTURE.md` §8。
+- 触るファイル（測りと決めしだい）: `crates/areka-emo-text/src/{state.rs(755), actor.rs(893), lookahead.rs(355)}`・`crates/areka-seriko/src/{actor_bind.rs(123), looper_trigger.rs(376)}`。`crates/areka-runtime/src/balloon_visibility_decision.rs`(295) は直しが要らない見込み（時間切れは `TalkStarted`・`TalkEnded` で動き、`ClearAll` を見ない）＝試験だけ。依存のクレートも emo-text の本体のファイルも増えない（emo-text に試験のファイルを足すなら `lib.rs` の一覧に載せる）。
+- 規模: 14〜19 タスク（件 1 が 7〜9・件 2 が 2〜3・件 3 が 1〜2・件 4 が 2〜3・`\*` と台帳と実機の確かめが 2）。前の 6〜9 は件 1〜3 と「頭の `ClearAll` に乗っている働き」を足す前の数。分割の案: なし。畳む候補: なし。
+- 先に少しだけ出すなら: ⑴ 件 3（`bind.rs` の判定 1 か所・1〜2 タスク）、⑵ 字の無い `\C` の台本（`decode.rs`・`model.rs`・`compile.rs`・4〜5 タスク。字を足さないので装飾・先読み・選択肢の決めが要らない）の順。ただし `\![get,property,…]` だけの台本でも消える件 2 が残るので、ぱすたの台詞が残ると言えるのは件 2 の測りと直しまで済んでから。1 本で通す方を推す。
+- 先に要るもの: 働きの上では無し（先頭）。SSP の MCP の測り（件 2・途中の `\C`・`\C` の後のスコープ・消えたバルーンへの `\C`）は短い。
+- v0.4.0 の 3 本との重なり: `window-snap-other-windows` とは 0（あちらは `parsers` の `shell/`・placement・wintf・runtime の `frame/`）。`parallel-visual-script` とは `compile.rs` の同じ行＝この spec を先に。`emo-text-color-glyph-reuse` とは、あちらが件 2（`author_dpi`）を消すときの `actor.rs` だけ。版の外: `talk-fast-forward`・`balloon-break-position`・`range-choice-tag`・`seriko-script-triggers`・`sound-canon-tags`・`backlog-canon-store`・`sakura-time-directives`・`sakura-time-critical`・`keyframe-script-control`（読み手か組み立て）・`dressup-change-events`・`actor-enter`（`actor_bind.rs`）。
+- 検体: `\C` を書くのはぱすた（1 か所）と YAYA の雛形の系統（`emily4`・`claudia`・`konnoyayame`）。`\*` を書く検体は無い。
+- 優先度の区分: B（ぱすたで起きる問題＝今の版の最優先）。要件定義のモデル: Opus（今ある読み手と組み立てに腕を足す形）。
+- 見つけた穴: ⑴ 時間切れや利用者の中断でバルーンが隠れた後も字は状態に残る。そこへ字のある `\C` が来ると、隠れていた古い台詞ごと出直す。SSP の動きを測って決める。⑵ 件 3 の「着ていない部品の `0` は変化なし」の案では、`MustSelectKept` を期待する今の試験が 2 か所変わる（`bind_forms_tests.rs` の測り 5 の `ジト`・`bind_spec_tests.rs` の `head,__ALL__,0`）。⑶ 件 2 は「全消しを置くかの判断に数える合図」を決めること。`cues.is_empty()` は `drive.rs` の即時の完了にも使うので、空かどうかの判断とは分ける。
+- 古くなった記述: Current State と台帳の 2 行の「記録は `debug!`」は、今は WARN の `raw_ignored`。件 3 の檻の場所「306〜317 行目」は、今は `actor_bind_loop_tests.rs` の 207〜262 行目（着ている部品を脱がす形なので、どちらの案でもそのまま通る）。

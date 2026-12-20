@@ -80,3 +80,13 @@ main `dac22596d` でコードと ukadoc を読んで確かめた。実物のフ�
 4. ゴーストに同梱されたシェルが自分の `homeurl` を持つとき、ゴーストの更新とシェルの更新のどちらが書くか。
 5. 最上位のシェルを更新したとき、それを使っているほかのゴーストを読み直すか、次の起動に任せるか。
 6. シェルの識別子（`descript.txt` の `id` → `install.txt` の `directory` → フォルダ名）を引く関数は、この spec がシェルの分だけ作り、`ghost-material-metadata` がほかの種別へ広げる、でよいか。
+
+## 2026-12-20 棚卸59の再測定（main 7cbe977fa）
+
+- 前提の変化（初めての測り直し）: 受ける種別・`accept` の判定・最上位の `shell/` が無いことは、起票のまま。ゴーストのフォルダの外のシェルを使う道は、開発用のエイリアス（`areka.alias.shell`）がもう通している＝一覧は `crates/areka-ghost/src/catalog_roots.rs` の `shells_for`、起動と切り替えは `shell_alias_dir`。最上位の `shell/` はこの 2 つの後ろに足すのが素直。
+- 触るファイル: Constraints の一覧（`catalog.rs` は 620 行・ほかは同じ）に加えて、起動のシェルの決め方＝`crates/areka-session/src/boot_resolve.rs`（715・`decide_boot_shell` と 454 行目の `descript.txt` の道）・切り替え＝`crates/areka-session/src/shell_balloon_switch.rs`（338 行目）・記憶の根＝`crates/areka-ghost/src/runtime.rs`（654 行目）。記憶に新しい鍵を足すなら `crates/areka-sylphya/src/{keytable.rs, persist/mod.rs}` と `crates/areka-session/src/alert.rs`。依存の足し外しは無い。
+- 規模: 12〜18 タスク（変わらず）。分割の案: なし。
+- 先に要るもの: 無し。v0.4.0 の残り 4 本とは重なり 0。
+- 同じウェーブに置かない相手: `master-folder-resolve`（`catalog.rs`・`boot_resolve.rs`・`update/desk.rs`）・`install-package-type`・`network-update-canon-order`・`update-check-options`・`ghost-material-metadata`。`log-file-retention` とは、どちらも記憶の鍵を足すなら `keytable.rs`・`persist/mod.rs`・`alert.rs` で重なる。
+- 優先度の区分: A（開発者が起票を頼んだ）。要件定義のモデル: Opus（エイリアスと、バルーンの「ゴーストの中 → 根」の順が先例）。
+- 見つけた穴: 今はシェルの記憶の根がシェルのフォルダの中（`<シェル>/profile/areka/`）に決まっている（`runtime.rs:654`）。最上位のシェルのときだけゴーストの側へ移すので、この 1 か所を必ず分ける。エイリアスのシェルを今のままにするかも要件で決める。
