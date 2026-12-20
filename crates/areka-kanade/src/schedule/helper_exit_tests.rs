@@ -326,6 +326,27 @@ fn helper_exit_close_stops_silently_without_script() {
     );
 }
 
+#[test]
+fn helper_exit_close_stays_silent_when_the_unload_fails() {
+    let (s, _, _) = step_capturing(close_pending(), helper_down(), &config());
+    let (cause, _, closing) = crate::actor_stop::stop_term(&s);
+    assert_eq!(cause, Some(KanadeStopCause::CloseSilent));
+    assert_eq!(closing, None);
+    let (s, actions) = step(
+        s,
+        Input::ShioriReply {
+            outcome: ShioriOutcome::Failed(ShioriFailure::Timeout("30s".into())),
+            origin: "Unload",
+        },
+        &config(),
+    );
+    assert!(matches!(s.phase, Phase::Stopped));
+    assert!(
+        actions.iter().all(|a| matches!(a, Action::StopSelf)),
+        "stop only"
+    );
+}
+
 fn phase_cause(phase: &Phase) -> Option<&'static str> {
     match phase {
         Phase::Unloading { cause } => Some(cause.label()),
