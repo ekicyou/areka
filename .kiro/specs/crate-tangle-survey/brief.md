@@ -71,3 +71,12 @@ main `1c55c5bf` で、構成図は次の手順で作られた。
 2. 門を `test-all.ps1` の段にするか、整理の spec が手で回すだけにするか。
 3. 上向きの口の見分け方: 関数ポインタのフィールドを持つ `Resource` を全部数えるか、背骨のクレートに限るか（`wintf::ecs::cursor::CursorQuery` のような前例も数えるか）。
 4. 同じ型を何通りの道で引いているかを、字面の `use` だけで数えるか、`rustdoc` の JSON を使うか。
+
+## 2026-12-20 棚卸59の再測定（main 7cbe977fa）
+
+- 前提の変化: 根の `Cargo.toml` の members は `crates/*` なので、クレートを足しても `Cargo.toml` は触らない（Constraints の「members の 1 行」は当たらない）。代わりに `Cargo.lock` へ自分のクレートの項目が入る。クレートの数は今も 43。
+- 触るファイル: 新しい `crates/<道具>/`・`Cargo.lock`・`THIRD-PARTY-NOTICES.md`（生成物・自前のクレートの名前も載る）・`structure.md`・`doc/` の 1 ページと `doc/README.md` の行。今あるクレートのソースには触らない。
+- 1 本だけの席: `Cargo.lock` の席を取る。外の依存は増えない見込み（`serde_json`・`toml`・`thiserror` は `ukadoc-survey` が使っている物）。同じ席を取る `readme-viewer`・`flele` とは同じウェーブに置かない。
+- 規模: 5〜8 タスク。分割の案: なし。先に要るもの: 無し。v0.4.0 の残り 4 本とは重なり 0。
+- 優先度の区分: A（開発者が起票を頼んだ）。要件定義のモデル: Opus（`ukadoc-survey` の置き方が先例）。
+- 見つけた穴: 門を `test-all.ps1` の段にすると、並べて走るほかの spec が `src/` にファイルを足しただけで赤になりうる。手で回す形を推す（「要件の段で決めること」の 2）。Current State の数は main `1c55c5bf` の物なので、道具の最初の走りで取り直す。

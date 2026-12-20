@@ -23,7 +23,7 @@ ROADMAP = ".kiro/steering/roadmap.md"
 SPECS = ".kiro/specs"
 INVENTORY = re.compile(r"^## 棚卸(\S+?)の裁定（(\d{4}-\d{2}-\d{2})・main `([0-9a-f]{7,40})`")
 VERSION_ROW = re.compile(r"^\|\s*\*\*v(\d+\.\d+\.\d+)\*\*\s*\|")
-SPEC_NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)+$")
+SPEC_NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 REMEASURE = re.compile(r"棚卸\S*の再測定")
 PREFIX = "areka-P0-"  # old names of specs filed before 2026-10-23
 OPEN, CLOSE = "（〔「", "）〕」"
@@ -306,6 +306,7 @@ def self_test():
     lines = SAMPLE.splitlines()
     assert prev_inventory(lines) == ("㉙", "2026-01-02", "abc1234"), prev_inventory(lines)
     assert version_rows(lines) == [("0.1.0", ["done-one", "next-one", "old-one"]), ("0.2.0", ["far-one"])], version_rows(lines)
+    assert top_names("`oneword`（`no-t`）・`x-y`・`a/b`") == ["oneword", "x-y"]
     rows = ledger(lines)
     assert rows == {"next-one": ["done-one"], "old-one": [], "far-one": ["next-one", "other-x"]}, rows
     h = headings(lines)

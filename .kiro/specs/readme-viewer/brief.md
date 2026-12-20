@@ -121,11 +121,13 @@
 - **順**: `tasktray-icon` → `version-info-menu` → この spec。`reactor-settings-window` とは働きの前後は無いが、`areka-reactor` の同じファイルを触るので同じウェーブに置かない。
 - **規模**: M（10〜14 タスク）。自前の束縛で部品を組む分を足した。**優先度の区分**: A（開発者が起票を頼んだ）。
 
-## 2026-12-19 棚卸58の再測定（main f4274d0dd）
-- 前提の変化: `version-info-menu` が着地した。説明書の窓（ゴースト・シェル・バルーンのタブ・字のまま）・候補の関数 `readme_candidates`（`crates/areka-parsers/src/package/readme_names.rs`・今は `readme.txt` → `readme.md`）・`readme.charset` の読み・番号つきの窓（`README_WINDOW`）はできている。先に要るものは無い。
-- 描き方の前提が変わった: 窓と部品は上流の windows-reactor の公開の口だけで作る（開発者の決め・番人 `windows_reactor_is_spelled_only_in_app_and_window_area`）。上の「描き方の調べ直し」の「自前の束縛で組めば」は取れない。0.101.0 の公開の宣言には、塊ごとの `TextBlock` の `font_size`・`font_family`、`Image`、押した知らせを持つ `HyperlinkButton`（`on_click`）が在る。文の途中のリンクを押せる形に保つ口（`RichTextHyperlink` の知らせ）は無い＝要件の議題。
-- 触るファイル: `crates/areka-parsers/src/package/readme_names.rs`（12）・`crates/areka/src/menu/{readme_window.rs 204, readme_load.rs 208}`・`crates/areka-reactor/src/api.rs`（251・`TextTab` は字だけなので塊の型を足す）・`reactor_thread/window/{mod.rs 7, text.rs 318}` と塊を描く新しいファイル・リンクを押した知らせを主スレッドへ返すなら `foundation.rs`（352）・`reactor_thread/{app.rs 175, mod.rs 580}`・開く処理 `crates/areka-session/src/readme/opener.rs`（呼ぶだけ）・兄弟のテスト・`Cargo.toml`。
-- 1 本だけの席: `pulldown-cmark` を足すので `Cargo.lock` を取る。emo-text の新しいファイルは無い。
-- 規模: 10〜14 タスク（リンクの知らせを返す口を含む）。分割の案: なし。畳む候補: なし。
-- 同じウェーブに置けない: `reactor-settings-window`（`api.rs`・`foundation.rs`・`app.rs`・`window/mod.rs`・`lib.rs`）・`reactor-cycle-first-open`（メニューが開いた知らせを `api.rs`・`foundation.rs` に足すときだけ）。v0.4.0 の残り 7 本とは重ならない。
-- 優先度の区分: A。要件定義のモデル: Opus（窓・タブ・読み込みのスレッドは `version-info-menu` の続き。リンクの知らせは今の `Notice` の形に足せる）。
+## 2026-12-20 棚卸59の再測定（main 7cbe977fa）
+- 前提の変化: `reactor-settings-window` が着地した。窓の部品から主スレッドへ知らせを返す道ができた（`crates/areka-reactor/src/api.rs` の `Notice` に腕を足し、窓の部品が `send_notice` で送り、`crates/areka/src/reactor/icon_actions.rs` の `dispatch` が受ける）。リンクを押した知らせは同じ形で返せるので、`foundation.rs`・`bridge.rs`・`reactor_thread/{app.rs, mod.rs}` に触らずに済む。説明書の窓・候補の関数 `readme_candidates`・文字コードの読み・タブは `version-info-menu` の着地でできている。先に要るものは無い。
+- 描き方の前提（前の測りから引き継ぐ）: 窓と部品は上流の windows-reactor の公開の口だけで作る（番人 `windows_reactor_is_spelled_only_in_app_and_window_area`）。上の「描き方の調べ直し」の「自前の束縛で組めば」は取れない。0.101.0 には、塊ごとの `TextBlock` の `font_size`・`font_family`、`Image`、押した知らせを持つ `HyperlinkButton`（`on_click`）が在る。文の途中のリンク（`RichTextHyperlink`）は文字と URI だけで、押した知らせが無い＝要件の議題。
+- 触るファイル: `crates/areka-parsers/src/package/readme_names.rs`（12）・`crates/areka/src/menu/{readme_window.rs 204, readme_load.rs 208}`・`crates/areka/src/reactor/icon_actions.rs`（177）・`crates/areka-reactor/src/{api.rs 398, lib.rs 31}`・`reactor_thread/window/{mod.rs 21, text.rs 318}` と塊を描く新しいファイル・開く処理 `crates/areka-session/src/readme/opener.rs`（呼ぶだけ）・Markdown を塊へ直す新しいファイル・`Cargo.toml`・`Cargo.lock`。期待値が変わる試験: `readme_names_tests.rs`・`crates/areka-ghost/src/catalog_tests.rs`・`crates/areka-session/src/{readme_tests.rs, readme_script_e2e_tests.rs}`。`crates/areka-parsers` の `shell/` と `sakura/` には触らない。
+- 1 本だけの席: `pulldown-cmark` を足すので `Cargo.lock` を取る（Markdown を読むクレートは今も木に無い。入れ子の箇条書きと危ない入力を手書きで読む案は採らない）。同じ席を取る `flele` とは同じウェーブに置かない。emo-text の新しいファイルは無い。
+- `reactor-cycle-first-open` と同じウェーブに置くときの約束: この spec は `foundation.rs`・`bridge.rs`・`reactor_thread/{mod.rs, menu.rs}`・`crates/areka/src/reactor/trial.rs`・`crates/areka/tests/reactor_real_run.rs`（862 行）に触らず、実機の試験を足すなら新しいファイルに置く。この約束なら重なりは 0。v0.4.0 の残り 4 本とも 0。
+- 規模: 10〜14 タスク。分割の案: なし。畳む候補: なし。
+- 優先度の区分: A。要件定義のモデル: Opus（窓・タブ・読み込みのスレッドと、知らせを返す道のどちらも先例が在る）。
+- 名前の順だけを先に直す案は取らない: `readme.txt` と `readme.md` の両方を置くゴーストは、今は整った txt が出ている。順だけを替えると Markdown の記号のままの md に替わり、見え方が悪くなる（Constraints の決まりのとおり、描けるようになるのと同時に替える）。
+- 見つけた穴・古くなった記述: ⑴ 検体 `emo2.nar` は、もう両方を置く形になっている（「ghost_dev の取り込み」の「新しい `emo2.nar`」は済み）。その `readme.md` は先頭で `thumbnail.jpg` を埋め込むので、JPEG の検体にも使える。⑵ 画素数の上限を復号の前に確かめる手が決まっていない。木の `image` クレートは PNG と WebP だけで、JPEG は Windows の画像の読み手（`WicDecoderArm`）か見出しの読み取りになる＝設計の議題。

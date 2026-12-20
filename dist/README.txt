@@ -11,6 +11,7 @@ areka は、デスクトップにキャラクター（ゴースト）を住ま�
 ・winget で入れたときは、新しく開いたターミナルで areka と打ちます（下の「■ 入手のしかた」を参照）。
 ・同じフォルダに ghost フォルダと balloon フォルダがあり、areka はここからゴーストとバルーン（せりふを表示する吹き出し）を選んで起動します。ほかのフォルダのゴーストとバルーンも使えます（下の「■ 置き場（ゴーストとバルーンを置くフォルダ）」を参照）。
 ・初めての起動では、同梱のゴースト「えも？？」（ghost\emo2）が、同梱のバルーン emo2-kakukaku で立ちます。
+・同梱のゴーストはもう 1 体、「窓際のぱすたさん」（ghost\pasta-in-windows）が入っています。右クリックメニューの「ゴースト」で選ぶと切り替わります。
 ・2 回目からは、前回使ったゴーストが、そのゴーストで前回使ったシェル（キャラクターの見た目）とバルーンで立ちます。
 ・前回、複数のゴーストを並べたまま、きれいに終わったときは、動いていたゴーストが起きた順にそのまま並びます（先頭のゴーストが、最初に起動するゴーストです）。見つからない・起きないゴーストは、飛ばして残りを続けます。メニューの「他のゴーストを呼ぶ」で呼んだゴーストも、この並びに入ります。メニューの「終了」で 1 体だけ終わらせたゴーストは、次の並びに入りません。
 ・位置の引数・--ghost・--random でゴーストを決めて起動したときは、並びの復元も記憶もしません。
@@ -578,6 +579,7 @@ areka 本体の MIT ライセンスは本体だけのもので、同梱の作品
 　作者: ekicyou
 　条件: MIT ライセンス
 　出どころ: pasta の LICENSE（https://github.com/ekicyou/pasta）、ghost\emo2\ghost\master\THIRD_PARTY_LICENSES.txt（pasta.dll に組み込まれている部品の著作権表示とライセンス）
+　窓際のぱすたさんの pasta.dll（ghost\pasta-in-windows\ghost\master\pasta.dll）も、作者と条件は同じです。部品の著作権表示とライセンスは、同じフォルダの THIRD_PARTY_LICENSES.txt にあります。
 
 ◆ シェル \0 側「コンフィズリー」（ghost\emo2\shell\master）
 　作者: ゆゆぴか
@@ -592,6 +594,16 @@ areka 本体の MIT ライセンスは本体だけのもので、同梱の作品
 　　作者の説明書には「改変や転用、伺かゴースト以外での使用の一切は自由」「使用許可の請求も不要」とあります。
 　　ただし、えも？？ のシェルは \0 側と \1 側が 1 つのシェルにまとまっているため、シェルごと抜き出して利用することはできません（\0 側の条件による）。
 　出どころ: ghost\emo2\shell\master\CityPop.txt、作者のサイト http://th88.blog.shinobi.jp/
+
+◆ ゴースト「窓際のぱすたさん」（ghost\pasta-in-windows）の辞書・スクリプトと、中に入っている縦書きのバルーン（pasta_tategaki）
+　作者: えちょ（ekicyou）
+　条件: ゴーストの中に利用条件の記載はありません。
+　出どころ: ghost\pasta-in-windows\readme.txt、配布サイト https://ekicyou.github.io/ghost_dev/pasta-in-windows/
+
+◆ シェル「ぱすた」（ghost\pasta-in-windows\shell\master）
+　作者: TH（イラストブログ「今日のタンブラー」）
+　条件: MIT ではありません。窓際のぱすたさんのために描き下ろされた絵で、ゴーストの作者が改変を含む許諾を受けて使っています。ほかの用途に使うときの条件の記載はありません。
+　出どころ: ghost\pasta-in-windows\readme.txt、作者のサイト https://th88.blog.shinobi.jp/
 
 ◆ バルーン「emo2-kakukaku」（balloon\emo2-kakukaku）
 　作者: ekicyou

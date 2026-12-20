@@ -6,10 +6,11 @@ Usage (run at the worktree root):
 
 --overview  build the overview page into that file (its self-test runs first when overview/ changed).
 Always: line endings of every changed or new file (a file that was CRLF must stay CRLF: no lone LF,
-no CR CR), the wave that read-wave.py reads from roadmap.md (its self-test runs when it changed).
+no CR CR), no section lost from roadmap.md, the wave that read-wave.py reads from roadmap.md (its self-test runs when it changed).
 Prints one line per check; exit 1 when any check fails.
 """
 import os
+import re
 import subprocess
 import sys
 
@@ -39,6 +40,15 @@ def endings(now, before, autocrlf=False):
     return None
 
 
+def lost_sections(now, before):
+    """"## " headings of the committed roadmap that are gone, or repeated. The name ends at the first （,
+    and the inventory number in 棚卸NNの裁定 is ignored (that heading is renamed by every run)."""
+    def names(text):
+        return [re.sub(r"棚卸\S+?の裁定", "棚卸の裁定", l[3:].split("（")[0]).strip() for l in text.splitlines() if l.startswith("## ")]
+    n = names(now)
+    return sorted({h for h in names(before) if n.count(h) != 1})
+
+
 def run(cmd, stdin=None):
     r = subprocess.run(cmd, input=stdin, capture_output=True)
     return r.returncode, (r.stdout + r.stderr).decode("utf-8", "replace").strip()
@@ -65,6 +75,9 @@ def main():
             bad.append(f"{p}: {why}")
     print(f"line endings: {len(changed)} file(s), " + ("ok" if not bad else "FAIL " + "; ".join(bad)))
     fails += bool(bad)
+    lost = lost_sections(open(ROADMAP, encoding="utf-8").read(), git("show", f"HEAD:{ROADMAP}"))
+    print("roadmap sections: " + ("ok" if not lost else "FAIL lost or repeated: " + "; ".join(lost)))
+    fails += bool(lost)
     if not os.path.exists(READ_WAVE):
         print("read-wave: skipped (no kiro-wave skill)")
     else:
@@ -97,6 +110,9 @@ def self_test():
     assert endings(b"a\nb\n", b"a\n", autocrlf=True) == "2 lone LF in a CRLF file"
     assert endings(b"\0\r\r", None) is None
     assert endings(b"a\r\nb\r\n", None) is None and endings(b"a\nb\n", None) is None
+    old = "## 棚卸57の裁定（x）\n## 制約\n"
+    assert lost_sections("## 棚卸58の裁定（y）\n## 制約\n", old) == []
+    assert lost_sections("text## 棚卸58の裁定（y）\n## 制約\n", old) == ["棚卸の裁定"]
     print("selftest: all passed")
     return 0
 

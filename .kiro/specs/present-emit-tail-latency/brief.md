@@ -47,17 +47,6 @@
 - 規模の見立て: S〜M（5〜10）。
 
 
-## 2026-10-10 棚卸㉓の再測定（main `ee3af616`・C4 の着地の後）
-
-- 前提の変化: 起票（10-07）から `crates/areka-emo-present/src/presenter/show.rs`・`timing.rs` は変更 0。段は今も 4 つ（照会・合成・当たりのマスク・表示の記録）で、Current State は今の main と一致。
-- 触るファイル: `crates/areka-emo-present/src/presenter/{show.rs, timing.rs}` と兄弟のテスト `timing_tests.rs`・`presenter_perf_log_tests.rs`（883 行）。perf の行に段が増えるので、`tools/perf/` の読み手が段の名前を見ていればそこも。原因しだいで、その呼び出し元。
-- 規模: 5〜10 タスクのまま。**計測が約半分**（3〜4＝段を足す・計時のテスト・perf の行の読み手・前後の測り比べと記録）。直しは 2〜6 で、計測の後でないと決まらない。
-- 先に要るもの: 無し（今すぐ着手できる）。`extent-element-offset`・`collisionex-regions`・`seriko-trigger-intervals`・`animated-image-import`・`placement-measure-bake-once` とは重なり 0。`mcp-strict-errors`（`show.rs`）・`balloon-element-order`（`presenter/`）とは同時に走らせない。
-- 優先度の区分: B（バグ＝絵が止まって見える）。
-- 要件定義のモデル: Opus（まず測る仕事。原因がロックやスレッドの待ちと分かったら、設計は Fable）。
-- 分割の案: 無し。計測の結果、直しが emo-present の外で大きいと分かったら、計測と記録で閉じて直しを別に起票する。
-- 見つけた穴・古くなった記述: 本文は測っていない区間の中身を「`info!` の 1 行・窓寸の照合・`frame_of(world)`・`take_delta`」と書くが、実際にはその前に、窓の中身へ絵を渡す処理が全部入っている＝初回の表示の部品の生成・`set_display`・`set_layout`・当たりのマスクの受け渡し・`set_visible`・遷移の記録の 2 行（どれも `show.rs` の「当たりのマスク」の印の後）。wintf の World への書き込みが主な候補なので、段は「絵を渡す塊」と「記録の塊」に分けて足す。
-
 ## 追記（2026-10-23 `areka-P0-window-link-directives` の完了の棚卸）
 
 - **件 1: ぱすたの動く WebP が合成の覚えに当たらないまま合成し直され続け、そのあいだ MCP の `sakurascript` の返事が遅れる**。
@@ -70,3 +59,15 @@
 
 - **wintf の描画面ごとの所要の記録の行が在る**: target `wintf::damage`・水準 debug・文言 `[render_surface] damage`（`crates/wintf/src/ecs/graphics/systems/render.rs` の `log_damage`）。欄に `mode`（`full`・`partial`・`present`・`skip`）・`area`・`present_area` と、合成の所要 `compose_us`・描画面へ写す所要 `present_us` が在る。所要はこの target の debug が開いているときだけ測る（閉じていれば 0・計画と答えは変わらない）。適用の後の wintf の側の時間を切り分ける計測に使える。正本: `.kiro/specs/completed/wintf-visual-damage-redraw/design.md` の DamageRecord。
 - **描かない回が増えた**: 計画が `skip` の回は入れ物を合成せず、WUC の描画面へも写さない（`BeginDraw` しない）。範囲だけの回の部分の `BeginDraw` は、前の合成を描画面へ写し終えた後だけ（写せていなければ全面で写す）。既存の `[tick]` の行の `rendersurface_us` は係の全体の所要のまま（文言と欄は変えていない）。この spec が wintf の描画の時間を見るなら、前後を比べるときこの変化の後の main で測る。
+
+## 2026-12-20 棚卸59の再測定（main 7cbe977fa）
+
+- 測り直したのは追記の件 1（ぱすたの動く WebP と MCP の返事の遅れ）だけ。静的な調べで、走らせてはいない。
+- 件 1 の「`cache_hit=false` が続く」は正しい動き: 合成の覚えは 3 つまでで、鍵はサーフェス・着せ替え・コマの組。コマが替わるたびに絵が違うので当たらない（12-06 の面 1002 の走りでも 5,137 回中 0 回）。鍵の直しは要らない。
+- 件 1 の「適用が重くて刻みが詰まる」は、release 版では無くなった見込み: 10-23 の走りは debug 版（`cargo test`）で、適用 1 回が中央値 8.7 ms（10-30 の測り）だった。その後 `animated-surface-log-flood`（10-31）・`hit-id-pass`（11-21・CPU のマスクを作らない）・`draw-methods-canon`（11-28・合成を GPU へ）・`idle-cpu-load`（12-06）が着地し、12-06 の release の 2 本では、適用が中央値 1.2 ms・p95 3.0 ms、`loop ticker catch-up` は 7 分で 0〜1 件（根拠は `completed/idle-cpu-load/results/after-1002-20261206/` の `judge-baseline.txt`）。
+- まだ分からないこと: MCP の返事の遅れそのものを測った記録は、10-23 より後に無い。MCP は今も UI スレッドの刻みで汲み（`crates/areka/src/mcp/mod.rs` の `drain`・Input の段）、`sakurascript` は kanade の返事を次の刻みで受け取る。kanade は SHIORI との往復が終わるまで台本を受けないので、遅れの元が SHIORI の側だった可能性も残る。
+- いちばん安い確かめ: ぱすたの実機の確かめがある spec（`balloon-append-tags`）の走りで、MCP の `get_status`（kanade を待たない）と `sakurascript` を 10 回ずつ送って所要を並べる（数分・静かな机は要らない）。両方が速ければ件 1 を閉じる。`sakurascript` だけが遅ければ SHIORI の往復、両方が遅ければ刻みの側。
+- 本文の尾（16 ms を超える適用が約 1.2%）も、同じ 12-06 の release の 2 本では、最初の 60 秒を除くと 0 回（約 10,300 回の最大が 10.2 ms）、全部の区間でも最大 16.1 ms。emo2 では確かめていない。着手の前に短い走り 1 本で、まだ残るかを先に見る。
+- 触るファイル: `crates/areka-emo-present/src/presenter/{show.rs(540), timing.rs(343)}` と `timing_tests.rs`(585)・`presenter_perf_log_tests.rs`(797)。段の名前を変えるなら `tools/perf/` の読み手も。段は今 5 つ（照会・計画・挿入・頁の上げ・節へ写す）で、最後の印（307 行目）の後の、配置・見える印・記録の区間がまだ段に入らない。Current State の `Stage::MaskGen` と、合成や `set_display` の話は古い。
+- 規模: 5〜10 タスクのまま（残っていなければ計測と記録だけの 2〜3）。分割の案: なし。直しが emo-present の外で大きいと分かったら、計測と記録で閉じて別に起票する。
+- 先に要るもの: 無し。同時に走らせない相手: `show.rs`・`presenter/` を触る spec（`balloon-element-order` ほか）。優先度の区分: B。要件定義のモデル: Opus（原因がロックやスレッドの待ちと分かったら、設計は Fable）。

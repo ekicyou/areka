@@ -66,15 +66,18 @@ element 1 枚・アニメーションのまとまり・サーフェス全体を�
 3. 透過度と、`overlay` でない描画メソッドを組み合わせたときの見え方（透過度の層の中だけで重ね方が効く。SSP を測る）。
 4. 拡大縮小したときの補間（今は線形に固定）。
 
-## 2026-12-19 棚卸58の再測定（main f4274d0dd）
-- 前提の変化: `seriko-interval-combinations` と `window-snap` が合成の計画を触った。`plan.rs` は 888 行（Constraints の 891 行は古いが、1,000 行の手前なのは同じ）。外形は `bind` を含む組み合わせも数える（`plan_extent.rs` の `compute_extent_limited`）。`offset()` を読む 7 か所の行の番号は今も合う。§8 の `--scaling`・`--alpha` の行は 755 行目（Current State の 658 行は古い）。
-- 触るファイル: `crates/areka-emo-compose/src/{normalized.rs 127, plan.rs 888, plan_mix.rs 339, plan_cap.rs 95, plan_extent.rs 270, plan_bounds.rs 170, hit_import.rs 315, draw_plan.rs 208}`（`plan.rs` は先に分ける）・`crates/areka-emo-present/src/draw_nodes.rs`（457）・`crates/areka-parsers/src/shell/element_options.rs`（99）・台帳と §8。決め次第: `crates/wintf/src/ecs/layout/hit_test/mod.rs`（577・透過度 0 を当たりから外すとき）・画面の外の書き出しの所。
-- 1 本だけの席: 依存の足し外しは無い。emo-text の新しいファイルは無い。
-- 規模: 20〜26 タスク。分割の案: なし。畳む候補: なし。先に要るもの: 無し。
-- 同じウェーブに置けない: `seriko-animation-options`（`plan.rs` の重ね順・`plan.rs` を分ける作業とぶつかる）・`keyframe-definition`（`element_options.rs`・`normalized.rs`）。`window-timed-directives` とは触るファイルが重ならない（窓の `\![set,scaling]`・`\![set,alpha]` は `scale.rs` と `presenter/` の側）。ただし透過度と当たり（向こうの議題 2）・負の倍率の反転は、答えをそろえる。C44 には入らない。C45 の 3 本とは、`model.rs` の `ElementOptions` を触らなければ重ならない。
-- 優先度の区分: A。要件定義のモデル: Opus（計画から描画の節への受け渡しは今の境界の続き）。
-
 ## 申し送り（`seriko-animation-options` より・2026-12-20 の実装の検証）
 
 - 段を開く所は `crates/areka-emo-compose/src/plan_stage.rs` の `open` に移り、「背面の塊 → 前面の開き（`Step::Front`）→ 静的層 → 前面の塊」に積む。前面の閉じは段の印（`FrameMark.front`）に持たせて段の終わりで積む。走査は前面の開きを `NestWord::Front`（`plan_mix.rs`）の入れ子に写し、中に `SOURCE_OVER` でない項があるときだけまとめにする。変換を足すときは、背面の塊と前面の入れ子の両方を通ることを確かめる。
 - `base` の置き換え（`plan_base.rs` の `replace_root`）は、背面の塊の始め・静的層の始め・前面の塊の始めの 3 つの境で読む。`plan.rs` の行番号は変わっている。
+
+## 2026-12-20 棚卸59の再測定（main 7cbe977fa）
+- 前提の変化: `seriko-animation-options` が着地し、段を開く所が新しい `plan_stage.rs` に移った（中身は上の申し送り）。`window-timed-directives` が、窓ごとの倍率・反転・不透明度（`crates/areka-emo-present/src/tag_scale.rs`・`presenter/`）を入れた。負の倍率はその軸で裏返す・0 の軸は描かない・不透明度 0.5% 未満はクリックを受けない（`HIT_OPACITY_MIN`）と決まったので、element の `--scaling`・`--alpha` も同じ答えにそろえる（SSP を測って違えば別にする）。
+- 当たり: 見えない節の下の当たりは引かなくなった（`crates/wintf/src/ecs/layout/hit_test/mod.rs`）。element の透過度は描いた面の α に入るので、このファイルは触らずに済む見込み。
+- 触るファイル: `crates/areka-emo-compose/src/{normalized.rs 127, plan.rs 893, plan_stage.rs 58, plan_base.rs 117, plan_mix.rs 341, plan_cap.rs 95, plan_extent.rs 270, plan_bounds.rs 170, hit_import.rs 315, draw_plan.rs 208}`（`plan.rs` は足す前に分ける）・`crates/areka-emo-present/src/draw_nodes.rs`（457）と、節に当てる口を出す所・`crates/areka-parsers/src/shell/element_options.rs`（99）・台帳と §8。画面の外の書き出し（`offscreen.rs`）は同じ `DrawNodes` を使うので、静的な分は追わずに同じ見え方になる。
+- `window-snap-other-windows` と同じウェーブに置くときの約束: `shell/{model.rs, decode.rs}` に触らない。読み取りは `element_options.rs` の `impl ElementOptions` に口を足し（`clipping()` と同じ形）、読めない値は今ある「使わない欄」（`ElementOptionFault::NotDrawn`）のまま警告に残す。`--scaling`・`--alpha` 専用の警告の種類を足すと `model.rs` の列挙と文言に触るので、足すならあちらの着地の後。新しい公開の型を足さず、値の組で返せば `shell/mod.rs` も触らない。
+- 1 本だけの席: 依存の足し外しは無い。emo-text の新しいファイルは無い。先に要るもの: 無し。
+- 規模: 20〜26 タスク。分割の案: なし。畳む候補: なし。
+- 同じウェーブに置けない: `keyframe-definition`（`element_options.rs`・`normalized.rs`）。v0.4.0 の残り 4 本とは、上の約束で重なり 0（`parallel-visual-script` が触るのは seriko の側で、emo-compose と emo-present には触らない）。`flele`・reactor の 2 本とも 0。
+- 優先度の区分: A。要件定義のモデル: Opus（計画から描画の節への受け渡しは今の境界の続き）。
+- 見つけた穴・古くなった記述: ⑴ サーフェスの番号を置く element（入れ子の面）に `--scaling`・`--alpha` を書いたときを、要件で決める（`--clipping` は使わずに置く決まり）。⑵ Constraints の「`plan.rs` は 891 行」は 893 行。Current State の行の番号は古く、`offset()` を読む所は `plan.rs:268`・`plan_mix.rs:166` に動いた（ほかの 5 か所は合う）。§8 の `--alpha`・`--scaling` の行は 764 行目（658 行は古い）。⑶ Adjacent の `seriko-interval-combinations`・`seriko-animation-options` は着地済み。

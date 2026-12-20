@@ -84,3 +84,14 @@ areka のログはどこにも残らない。リリース版は画面なし（`w
 
 - 「記録を残す日数」（P29）の置き場所は、詳しい設定 › 記録。値の単位は areka 全体。地図の扱いは「後で持つ」、初めて見える段は 3。
 - 食い違い: この brief は画面の項目を範囲の外に置いている。値と一緒に画面の項目も足すことを推す。足せば扱いは「持つ」になり、段は 2 になる。足すかは、この spec の要件で決める。
+
+## 2026-12-20 棚卸59の再測定（main 7cbe977fa）
+
+- 前提の変化: `reactor-settings-window` が着地し、設定の窓ができた（Current State の「設定画面は無い」と、Downstream・Out of Boundary の「`reactor-settings-window` が作る」は古い）。App の層の整数の値を、起動のときに読み（`crates/areka-session/src/boot_resolve.rs` の `read_app_values`）、画面で変え、共有の書きの列（`crates/areka/src/write_queue.rs`）で覚える道が、動く絵の上限 3 つ（`crates/areka/src/settings/limits_memory.rs`）で通っている。日数も同じ形に乗る。ログをファイルへ書く層は今も無い。
+- 画面の項目: 上の申し送りのとおり、値と一緒に足すことを推す（置き場所の「詳しい設定 › 記録」のページ「詳しい設定」は在る）。部品は整数の欄が使えるので、`areka-reactor` に触らずに済む見込み。
+- 触るファイル: `crates/areka-session/src/log_history.rs`（765）と書く層・消す関数の新しいファイル・`lib.rs`・`alert.rs`（覚える鍵の語の表に 1 行）・`crates/areka/src/main.rs`（716）・`crates/areka-sylphya/src/{keytable.rs 271, persist/mod.rs 375}`・`crates/areka/src/mcp/set_property.rs`（330）・画面も足すなら `crates/areka/src/settings/{mod.rs 518, model.rs 225}` と新しいファイル・兄弟のテスト・`doc/ssp-mcp/areka-tools.md`・`doc/settings-map.md`・`dist/README.txt`・`.kiro/steering/logging.md`。依存の足し外しは無い。
+- 規模: 6〜10 タスク。画面の項目を足すと 8〜12。分割の案: なし。先に要るもの: 無し。v0.4.0 の残り 4 本とは重なり 0。
+- 同じウェーブに置かない相手: `double-boot-guard`・`msix-app-identity`（`main.rs`）・`audit-app-leftovers`（`log_history.rs`）。`freeshell-install` とは、あちらが記憶の鍵を足すと `keytable.rs`・`persist/mod.rs`・`alert.rs` で重なる。`master-folder-resolve` とは、あちらが `alert.rs` の文言を触らなければ 0。
+- `dist/README.txt` の行は 2026-12-24 より前に着地させる。間に合わなければ行を書かず、中身を `user-manual-book` へ渡す。
+- 優先度の区分: A（開発者の頼み）。要件定義のモデル: Opus（層の積みと App の層の鍵のどちらも先例が在る）。
+- 見つけた穴: 起動の順は、ログを据える → 起動の引数を読む → 読み取りだけかを決める → 置き場を決める、のまま。途中で早く戻る道（起動の失敗の告知など）でも、控えた行を捨てずにファイルへ出すかを要件で決める。
