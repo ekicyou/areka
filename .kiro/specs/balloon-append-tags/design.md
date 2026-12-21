@@ -156,9 +156,9 @@ crates/areka/src/runtime_tests/append_script_tests.rs  # 層をまたぐ流れ
 | `crates/areka-shiori-client/src/process_host.rs`（505） | 印つきの行を DEBUG で記録する |
 | `crates/areka/src/mcp/check_script_judge.rs`（153） | 2 つの命令を「診るものの無い命令」の腕へ足す |
 | `doc/ukadoc-coverage/ledger/sakura-script.toml`・`briefing-sakura-script.md` | 2 行の状態と、作り直した報告 |
-| `doc/COMPAT_ARCHITECTURE.md` §8 | 要件 9.4 の点の行を足す。262 行目（部分消去）の「`\C` は素通し」と、131 行目（`choicetimeout` の重なり）に `\*` を足す直し。262 行目には、追記が末尾のまだ現れていない字だけを切ることも書く。276 行目（戻す操作の時期）と 390 行目（行き先を台詞の頭で既定へ戻す）に、追記の台本では戻さないことを書き足す |
+| `doc/COMPAT_ARCHITECTURE.md` §8 | 要件 9.4 の点と、箱に分かれた選択肢の一部を `\c` で消したとき、台本に書いたゴーストの切り替えと選択肢の行を足す。262 行目（部分消去）の「`\C` は素通し」と、131 行目（`choicetimeout` の重なり）に `\*` を足す直し。262 行目には、追記が末尾のまだ現れていない字だけを切ることも書く。276 行目（戻す操作の時期）と 390 行目（行き先を台詞の頭で既定へ戻す）に、追記の台本では戻さないことを書き足す |
 
-変わる今の試験: `bind_forms_tests.rs`・`bind_spec_tests.rs`（件 3）、`bake_entry_tests.rs`・`animated_tests.rs`・`bake_quiet_tests.rs`・`clip_tests.rs`・`measure_bake_log_tests.rs`・`manifest.rs` の中の `bind_only_paths` の試験（件 4）、`process_host_stderr_tests.rs`・`engine_tests.rs`（件 4）、`ChoiceState` を直に組む kanade の試験 11 ファイル（欄の追加）。
+変わる今の試験: `bind_forms_tests.rs`・`bind_spec_tests.rs`（件 3）、`bake_entry_tests.rs`・`animated_tests.rs`・`bake_quiet_tests.rs`・`clip_tests.rs`・`measure_bake_log_tests.rs`・`manifest.rs` の中の `bind_only_paths` の試験（件 4）、`process_host_stderr_tests.rs`・`engine_tests.rs`（件 4）、`ChoiceState` を直に組む kanade の試験 11 ファイル（欄の追加）、終了の要求で帳簿が残ることを見る `steady_choice_timeout_tests.rs` の `close_handshake_transition_clears_choice_ledger`（要件 11 で動きが変わる）。
 
 ### 同じウェーブのほかの spec との重なり
 
@@ -456,6 +456,7 @@ pub(super) fn release_for_pending(state: &mut State) -> Vec<Action>;
 - **後の流れ**: `CancelChoice` は今の中断・時間切れと同じ閉じ口で、`TalkDone{Interrupted}` が返り、`on_talk_done` が今のまま控えを消化する。中断の控え（`user_break_talk`）は作らないので `OnBalloonBreak` は送られず、`\-` の予約も終了の理由を変えない。
 - 帳簿を先に消すので、行き違いで届いた選択と期限の知らせは、今の `choice_rejected_no_wait` と期限の判定で落ちる。`close.rs:119-123` の「保留では帳簿を消さない」という決まりは、消すと待ちが解けなくなるためのものなので、`CancelChoice` と必ず組で行うここでは当たらない（コメントも直す）。
 - 終了の要求が 2 回続いたときは、2 回目には帳簿が無いので `CancelChoice` は 1 つだけになる。
+- **台本に書いた切り替え**: `\![change,ghost,…]` と選択肢を 1 つの台本に書くと、切り替えの指示は再生中に届くので、区切りに着いたところで選択肢を待たずに切り替わる。今は選択肢を選んだ後に切り替わる。作者が切り替えを指示しているのでこの形を採り、§8 に書く（SSP では測っていない）。
 - 記録は `info!`（`choice_wait_released`。理由は `close_pending` か `change_pending`）1 行。
 
 #### TalkDriver（sakura・dola）
@@ -474,7 +475,7 @@ fn choice_wait_dropped(&mut self) {}
 
 - `Start` で `meta.choice_carry` を取り出し、`compile_carrying` と、最初の刻みの `seed_choices` に渡す。
 - `ResolveChoice` が区切りより先に着いたら（`Armed`、または再生中で `choice_carry` が在る）、ID を 1 つ覚えて続ける。区切りに着いた刻みで、`ChoiceWaiting` も待ちの始まりも知らせずに、その ID で解いて同じ時刻のまま進める。ID が照合の列に無ければ `error!` を残し、列の先頭の ID で解く。kanade はすでに待ちを終えているので、ここで止まると終わらないトークになる。
-- **消えた選択肢**（3.13）: `PendingChoice` にスコープを足し、`step` が `CueCommand::Clear` を配ったとき、そのスコープの選択肢を列から外す。`ClearAll` なら全部外す。選択待ちの区切りに着いて列が空なら、止まらずに解いて進む。待ちを知らせないので、kanade は `TalkDone` で帳簿を消す。1 つの台本に `\q` と `\c` を書いた場合も、同じ所で直る。
+- **消えた選択肢**（3.13）: `PendingChoice` にスコープを足し、`step` が `CueCommand::Clear` を配ったとき、そのスコープの選択肢を列から外す。`ClearAll` なら全部外す。選択待ちの区切りに着いて列が空なら、止まらずに解いて進む。待ちを知らせないので、kanade は `TalkDone` で帳簿を消す。`runtime.rs:228-229` の「選択肢が 1 件も無い区切りでも止まる」という説明も直す。1 つの台本に `\q` と `\c` を書いた場合も、同じ所で直る。
 - **箱と `\c`**: 文字の層の `\c` は、スコープの今の行き先（バルーンか箱の一方）だけを消す。再生機はスコープで外すので、同じスコープのバルーンと箱の両方に選択肢があり、片方だけを消したときは、残った方も待ちから外れて字として残る。箱は areka だけの機能で、待ちが終わらなくなる側には倒れないので受け入れ、§8 に書く。
 - `choice_carry` の無いトークでは、今の `warn!` と動きを変えない。
 - `SakuraMsg::KeepChoiceWait { reply }` を受けたら、残っている選択肢（再生中なら再生機の列、`Armed` なら引き継いだ列、`Idle` なら空）を `reply` で返し、`choice_wait_kept` を、再生中なら再生機の受け口へ（`announce_choice_wait` と同じ形の口を再生機に足す）、`Armed` ならまだ登録していない `self.sinks` へ配って続ける。待ちの状態は変えない。
@@ -482,7 +483,7 @@ fn choice_wait_dropped(&mut self) {}
 #### WaitKeeper（dispatcher）
 
 - 欄 `wait_kept: Option<Vec<PendingChoice>>`（「待ちを残す」と伝えて、まだ終わりを伝えていない間の選択肢の列）を足す。
-- `on_start`: `meta.choice_carry` が `Some` で今のトークが在れば、その受信箱へ `SakuraMsg::KeepChoiceWait`、続けて `Close` を入れ、返ってきた列を受け取って合流する。列は `wait_kept` に覚え、`meta.choice_carry.choices` へ入れて次を起こす。古いトークがすでに落ちていて列が返らないときは、空の列にして `error!` を残す（文字の層も `TalkEnded` で全部を済みにしているので、答えは一致する）。今のトークが無い（前の引き継ぎ先が、始まる前に門で待っていた）ときは、覚えている列をそのまま使う。文字の層はすでに `Kept` なので送る物は無い。`None` で `wait_kept` が在れば、閉じた後に `choice_wait_dropped` を呼んで下ろす。`choice_wait_dropped` は、登録された受け口の原本から送ってよい。古いトークは合流が済んでいて、追い越す相手がいない。
+- `on_start`: `meta.choice_carry` が `Some` で今のトークが在れば、その受信箱へ `SakuraMsg::KeepChoiceWait`、続けて `Close` を入れ、返ってきた列を受け取って合流する。列は `wait_kept` に覚え、`meta.choice_carry.choices` へ入れて次を起こす。古いトークがすでに落ちていて列が返らないときは、空の列として次を起こし、`debug!` を残す（トークの自然な終わりと次の開始の行き違いで起きる。文字の層も `TalkEnded` で全部を済みにしているので、答えは一致する）。引き継いだトークの `TalkDone` を先に受けて `wait_kept` が無くなった後に、引き継ぎつきの開始が着いたときも、空の列として起こす。このとき `choice_wait_dropped` は送り済みなので、もう送らない。今のトークが無い（前の引き継ぎ先が、始まる前に門で待っていた）ときは、覚えている列をそのまま使う。文字の層はすでに `Kept` なので送る物は無い。`None` で `wait_kept` が在れば、閉じた後に `choice_wait_dropped` を呼んで下ろす。`choice_wait_dropped` は、登録された受け口の原本から送ってよい。古いトークは合流が済んでいて、追い越す相手がいない。
 - `on_done`（今のトーク）、`on_drop_held`、`on_close` でも、`wait_kept` が在れば `choice_wait_dropped` を呼ぶ。引き継いだトークがふつうに終わった後では、文字の層はすでに全部を済みにしているので、2 度目は何も変えない。
 - 受け口を包む 2 つの型、`ScopeGate`（`scope_cue.rs:140-192`）と `StrictTap`（`strict_tap.rs:100-142`）は、2 つの口を内側へ渡す。
 
@@ -603,6 +604,7 @@ pub const HELPER_DEBUG_PREFIX: &str = "[helper:debug] ";
 | 場面 | 扱い | 記録 |
 |---|---|---|
 | 引き継いだ待ちで、覚えた選択の ID が照合の列に無い | 列の先頭の ID で解いて終わらせる | `error!` |
+| 古いトークが先に終わっていて、選択肢の列が返らない | 空の列で次を起こす | `debug!` |
 | 受け口へ待ちの知らせを送れない（文字の層の停止後） | 続ける | 今の `preview`・`choice_wait_began` と同じ `error!` |
 | 追記でない台本で帳簿を捨てる | 今のまま | `trace!` `choice_ledger_cleared` |
 | 帳簿を引き継いだ | — | `info!` `choice_wait_carried`（古い番号・新しい番号・候補の数・指令） |
@@ -626,7 +628,7 @@ pub const HELPER_DEBUG_PREFIX: &str = "[helper:debug] ";
 - **待ち時間**（2.3）: 指定あり、時間切れなし、追記側で上書き、追記が続く場合。引き継いだ待ちが解けた時刻から数える。
 - **kanade**（3.7、3.9〜3.12、6.6）: 帳簿の引き継ぎ（イベントの返事・SSTP・MCP・翻訳で `\C` が付く／消える場合）、再生中の `Status` と Reference3、`\C` の後の `\C` での値、終わる道の一覧の各行。
 - **終了と切り替え**（11.1〜11.4）: 期限あり・期限なしの待ちで、終了と切り替えのそれぞれが `CancelChoice` 1 つと、続く `OnClose`／`OnGhostChanging` になる。再生中の指示は区切りに着いてから解く。引き継いだ待ちの再生中は解かない。終了の要求が 2 回。行き違いの選択と期限の知らせを落とす。
-- **再生**（3.7、3.9）: 区切りより早い選択が、`ChoiceWaiting` を出さずに字の終わりで `TalkDone` になる。`\q…\c`、`\C\c`、別のスコープの `\c`、一部だけ消した場合の列と、空の列で止まらないこと（3.13）。`\C…\-` で終了すること（3.14）。
+- **再生**（3.7、3.9）: 区切りより早い選択が、`ChoiceWaiting` を出さずに字の終わりで `TalkDone` になる。`\q…\c`、`\C\c`、別のスコープの `\c`、一部だけ消した場合の列と、空の列で止まらないこと（3.13。dola の側にも 1 本置く）。`\C…\-` で終了すること（3.14）。
 - **配送係**（3.7、3.11）: 知らせの順（古いトークの残り → `Kept` → `TalkEnded`）、始まらなかった 3 つの場合の `Dropped`。次の追記の開始が、引き継いだトークの「最初の刻み」と「区切りに着く刻み」に重なる 2 通りで、選択肢が選べるまま残る。strict の台本でも同じ順になる。
 - **警告**（7.1〜7.6、8.1〜8.5）: 着せる 1 つが先の順で WARN 0 行、着ているパーツの `0` で 1 行。全透明は DEBUG だけ、0 寸は WARN。印つきの行は DEBUG、版 3 で読めた組で WARN 0 行、全部だめな組で口ごとの WARN。
 
