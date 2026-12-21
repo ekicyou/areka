@@ -159,7 +159,7 @@ doc/freeshell.md                   # 作者向けの文書
 | `crates/areka-ghost/src/catalog_roots.rs` | `StoreKind::Shell`・`install_root`・`survey`・`vet_aliases`・`overlaps_alias`。シェルの一覧を `catalog_shells.rs` へ移し、同じ名前で出し直す |
 | `crates/areka-ghost/src/{runtime,runtime_gate,lib}.rs` | 記憶の置き場を外から受ける |
 | `crates/areka-runtime/src/shell_balloon_resolve.rs` | `SkinCandidate::shared`・段ごとの照合・`random`・`lastinstalled` |
-| `crates/areka-session/src/boot_resolve.rs` | `decide_boot_shell`・`running_shell_field` を `find_shell` に替える |
+| `crates/areka-session/src/boot_resolve.rs` | `decide_boot_shell` を `find_shell` に替える。`running_shell_field` は探し直さず、今のシェルのフォルダから作る |
 | `crates/areka-session/src/{shell_balloon_switch,reload,ghost_session_runtime}.rs` | 組み立ての依頼と読み直しの先 |
 | `crates/areka-session/src/{hooks,ghost_session,ghost_session_handle,runtime_boot}.rs` | 記憶の置き場を渡す |
 | `crates/areka-session/src/readme/opener.rs` | 自前の照合 `skin_by_name` を消し、`find_by_name_or_folder` を呼ぶ |
