@@ -4,6 +4,8 @@
 
 **Purpose**: `install.txt` でフリーシェルと名乗る書庫を、根の最上位の `shell/<名>/` に入れ、どのゴーストからも名前で使えて、ネットワーク更新も届くようにする。
 
+**立場**: フリーシェルは areka が定める仕様で、ukadoc にも SSP にも同じ仕組みは無い。書式の基準は、この spec で書く `doc/freeshell.md`。コードと文書が食い違ったら、文書のほうに合わせる。
+
 **Users**: 利用者は書庫を投げ込んで使う。ゴーストの作者はシェルの写しを持たずに済む。シェルの作者はシェルだけを公開して更新を届けられる。
 
 **Impact**: ゴーストのシェルの一覧が「エイリアス → ゴーストの中」の 2 段から、最上位を足した 3 段になる。最上位のシェルを使う間だけ、シェルの層の記憶の置き場がシェルのフォルダからゴーストの側へ移る。最上位の `shell/` が空のときの動きは変わらない。
@@ -20,6 +22,7 @@
 ## Boundary Commitments
 
 ### This Spec Owns
+- フリーシェルの書式（`doc/freeshell.md`）。
 - 根の最上位の `shell/`: 目録、根をまたぐ隠れ、入れる根、書ける根への写し。
 - シェルを探す 3 段の決まり（`catalog_shells.rs` の `shells_for`・`find_shell`・`shell_tier`）。
 - シェルの識別子と、最上位のシェルの記憶の置き場（`shell_id.rs`）。
@@ -151,7 +154,7 @@ doc/freeshell.md                   # 作者向けの文書
 | ファイル | 変えること |
 |---|---|
 | `crates/areka-nar/src/manifest.rs` | `InstallKind::FreeShell`・`parse_kind`・使わない `accept` の警告・同梱を読む種別に足す |
-| `crates/areka-nar/src/{plan,install,error}.rs` | 最上位の `shell/` への配置・`InstallRoots::shell_root`・警告の変種 |
+| `crates/areka-nar/src/{plan,install,error}.rs` | 最上位の `shell/` への配置・`InstallRoots::shell_root`・警告の変種・断りの変種 `ReservedDirectory` |
 | `crates/areka-ghost/src/catalog.rs` | `BasewareRoot::shell_store`。1 つのシェルを読む中身を「項目と `menu,hidden` か」を返す形に分ける |
 | `crates/areka-ghost/src/catalog_roots.rs` | `StoreKind::Shell`・`install_root`・`survey`・`vet_aliases`・`overlaps_alias`。シェルの一覧を `catalog_shells.rs` へ移し、同じ名前で出し直す |
 | `crates/areka-ghost/src/{runtime,runtime_gate,lib}.rs` | 記憶の置き場を外から受ける |
@@ -161,7 +164,7 @@ doc/freeshell.md                   # 作者向けの文書
 | `crates/areka-session/src/{hooks,ghost_session,ghost_session_handle,runtime_boot}.rs` | 記憶の置き場を渡す |
 | `crates/areka-session/src/readme/opener.rs` | 自前の照合 `skin_by_name` を消し、`find_by_name_or_folder` を呼ぶ |
 | `crates/areka-session/src/boot_config.rs`・`roots/{user_root,report}.rs` | `StoreKind::Shell` の腕・識別子のかぶりの記録 |
-| `crates/areka/src/install/{judge,destination,procedure,worker,desk}.rs` | 断り・入れる根・隠れの記録・控え |
+| `crates/areka/src/install/{judge,destination,procedure,worker,desk}.rs` | 断り（`failure_word` に `ReservedDirectory` → `unsupported`）・入れる根・隠れの記録・控え |
 | `crates/areka/src/update/{desk,worker,procedure}.rs` | エイリアスとの重なり・写し・変わったシェルの知らせ |
 | `crates/areka/src/roots/edit.rs` | 空の置き場の判断・変更のときのかぶりの記録 |
 | `doc/COMPAT_ARCHITECTURE.md`・`doc/ukadoc-coverage/ledger/assets.toml` | 要件 11.4・11.6 |
@@ -228,9 +231,10 @@ sequenceDiagram
 | 1.3 | `type,freeshell` の `accept` を使わない | Manifest | `ManifestWarning::AcceptIgnoredForFreeShell` |
 | 1.4, 1.5 | `accept` のあるシェル・サプリメントは今のまま | Judge | `judge_accept`（変えない） |
 | 1.6 | 今のゴーストに関わらず入る | Judge | `alias_target_refused` |
+| 1.7 | `directory,master` を断る | Manifest, Judge | `RefuseReason::ReservedDirectory` |
 | 2.1, 2.2 | `install.txt` の無い書庫は今のまま | 変えない | テストで固定する |
 | 3.1 | 入れる根 | SharedStore, Destination | `install_root(StoreKind::Shell)` |
-| 3.2, 3.4 | 上書き・`refresh`・巻き戻し | Plan | 今の組み立てと確定 |
+| 3.2, 3.4 | 上書き・`refresh`・巻き戻し・名前の違いの警告 | Plan, InstallWorker | 今の組み立てと確定・`shared_shell_name_changed` |
 | 3.3 | 書ける根への写し | UserRootCopy, Destination | `copy_for_write(StoreKind::Shell)` |
 | 3.5, 3.6 | イベントと利用条件 | Procedure | `ElementKind::Shell`・今の手続き |
 | 3.7 | 同梱のバルーン | Plan, Destination | `shared_companion_overlap` |
@@ -245,6 +249,7 @@ sequenceDiagram
 | 4.8 | 一時の置き場を除く | ShellTiers | `shells_for` |
 | 4.9 | 空なら今までどおり | ShellTiers, BootShell | 今のテストを残す |
 | 4.10 | 空の置き場の警告 | RootsEdit | `decide_add` |
+| 4.11 | ゴーストの中の同じ名前のフォルダが隠す | ShellTiers | `shells_for`・`find_shell` |
 | 5.1, 5.2, 5.3 | 起動のシェル | BootShell | `decide_boot_shell` |
 | 5.4 | 外を指す名前 | ShellTiers | `find_shell` は一覧の項目だけを返す |
 | 5.5 | 読み直し | BootShell, SkinReload | `running_shell_dir` |
@@ -264,17 +269,17 @@ sequenceDiagram
 | 10.1, 10.2, 10.3 | 記録 | 各部品 | Monitoring の表 |
 | 11.1, 11.2, 11.3, 11.5 | 作者向けの文書 | Documents | `doc/freeshell.md` |
 | 11.4, 11.6 | 対応表と台帳 | Documents | 3 行の直しと 1 行の追加・4 項目 |
-| 12.1〜12.7 | 確かめ | Testing Strategy | 下の節 |
+| 12.1〜12.6 | 確かめ | Testing Strategy | 下の節 |
 
-12.1・12.2・12.3・12.4・12.5 は決定論のテスト、12.6・12.7 は実機の確かめで満たす。
+12.1・12.2・12.3・12.4・12.5 は決定論のテスト、12.6 は実機の確かめで満たす。
 
 ## Components and Interfaces
 
 | Component | Layer / File | Intent | Req Coverage |
 |---|---|---|---|
-| Manifest・Plan | `areka-nar` `manifest.rs`・`plan.rs` | 書庫を見分け、配置を組む | 1.1〜1.3, 3.2, 3.4, 3.7 |
+| Manifest・Plan | `areka-nar` `manifest.rs`・`plan.rs` | 書庫を見分け、配置を組む | 1.1〜1.3, 1.7, 3.2, 3.4, 3.7 |
 | SharedStore | `areka-ghost` `catalog_roots.rs`・`catalog.rs` | 最上位の `shell/` の置き場・入れる根・エイリアスとの重なり | 3.1, 9.1, 9.2 |
-| ShellTiers | `areka-ghost` `catalog_shells.rs` | シェルを探す決まり | 4.1, 4.3, 4.5, 4.8, 4.9, 5.4 |
+| ShellTiers | `areka-ghost` `catalog_shells.rs` | シェルを探す決まり | 4.1, 4.3, 4.5, 4.8, 4.9, 4.11, 5.4 |
 | ShellIdentity | `areka-ghost` `shell_id.rs` | 識別子と記憶の置き場 | 7.1〜7.6, 8.1, 8.3 |
 | GhostRuntime | `areka-ghost` `runtime.rs`・`runtime_gate.rs` | 渡された置き場へ層を向ける | 7.1, 7.2, 8.5 |
 | SkinResolve | `areka-runtime` `shell_balloon_resolve.rs` | 名前の照合 | 3.8, 4.2, 4.6, 4.7 |
@@ -314,6 +319,7 @@ pub trait InstallRoots {
 
 - `type,shell` で `accept` が無いか空なら `FreeShell { declared: false }`、`type,freeshell` なら `FreeShell { declared: true }`。これで `InstallKind::Shell` は必ず `accept` を持つ。
 - `type,freeshell` に `accept` の値があるときは、`InstallManifest::accept` を `None` にし、警告 `AcceptIgnoredForFreeShell { value }` を 1 件足す。警告は今の `install` が記録する。
+- `FreeShell` の `directory` が `master`（ASCII の大文字と小文字は区別しない）なら、`parse_manifest` が `RefuseReason::ReservedDirectory { value }` で断る。読み取りの段なので、どの入口でも 1 バイトも書かない。`failure_word` は `unsupported` に写す。
 - 本体の宛先は `shell_root(directory)/shell/<directory>/`。`ElementKind` は `Shell` のまま、`target_ghost` は `None`。こうすると、イベントの識別子は今の変換のままで `shell` になる。
 - 同梱のバルーンの宛先は `<本体の根>/balloon/<名>/`。本体と同じ根なので、作業フォルダと巻き戻しは今の 1 つで足りる。本体の宛先の外に在るので、入れ子の扱い（`within_body`・`carve_out`）は使わない。
 - 最上位の `install.txt` は今のシェルと同じく一緒に置く。識別子の 2 段目が読む。
@@ -344,6 +350,7 @@ pub fn find_shared_shell(roots: &BasewareRoots, folder: &str) -> Option<SharedSh
 
 - `shells_for` は、呼び手が `menu,hidden` を除くときも、隠しシェルのフォルダ名を先に取る。除くのは最後。
 - 最上位の走査から、一時の置き場と、`catalog::is_ghost_dir` が真の根を除く。後ろは、ゴーストのフォルダそのものが根として足された場合で、その `shell/` は最上位の `shell/` ではない。この除き方は `shells_for`・`find_shared_shell`・`install_root(Shell)`・`survey` で同じ関数を使う。
+- ゴーストの中の `shell/` の直下のフォルダは、`descript.txt` が無くても名前を先に取り、同じ名前の最上位のシェルを隠す。一覧には出さない。`find_shell` も、そこで止まって `None` を返す。起動の初回と、記憶した名前で引く 2 回目以降が同じ答えになる。
 - 根をまたぐ隠れは `Survey::hidden`（`StoreKind::Shell`）に、前の段が隠した最上位のシェルは `GhostShells::hidden` に入れる。`survey` の `shell_hidden` は、今の記録の意味を保つため、エイリアスが隠したものに限る。
 - `find_shell` は `shells_for` と同じ段の組み立てを前の段から順に使い、見つかった段で止める。ゴーストの中で見つかれば、最上位のシェルの `descript.txt` は読まない。記憶の値をパスとしてつながないので、`..`・区切り・絶対パスはどれにも当たらない。
 - `shell_alias_dir` は消し、呼び手を `find_shell` へ移す。
@@ -440,16 +447,16 @@ pub fn installed_for(world: &World, kind: SkinKind, ghost_dir: &Path)
 
 ```rust
 pub(crate) fn decide_boot_shell(roots: Option<&BasewareRoots>, ghost_dir: &Path) -> Option<String>;
-/// 今のシェルのフォルダ名を探し直した先。見つからなければ `running` のまま。
+/// 今のシェルが最上位のときだけ、最上位の中で同じフォルダ名を探し直した先。ほかは `running` のまま。
 pub(crate) fn running_shell_dir(roots: Option<&BasewareRoots>, ghost_dir: &Path, running: &Path) -> PathBuf;
 pub(crate) fn running_shell_field(roots: Option<&BasewareRoots>, ghost_dir: &Path, running: Option<PathBuf>) -> Option<String>;
 ```
 
 - `decide_boot_shell`: 記憶の名前を `find_shell` で引く。ゴーストの中のシェルは今と同じくフォルダ名、ほかは絶対パスを返す。見つからなければ今の警告 `boot_shell_missing` を残し、既定へ進む。
-- 既定のシェルの名前も同じに引く。ただし、ゴーストの中にその名前のフォルダが在れば、`descript.txt` が無くても今までどおりそのフォルダを使う。`master` に `descript.txt` の無い古いゴーストの姿が、最上位に `master` という名前のシェルを入れただけで変わるのを防ぐ。
+- 既定のシェルの名前も同じに引く。ゴーストの中に `descript.txt` の無い同じ名前のフォルダが在れば `find_shell` は `None` を返すので、今までどおり既定のシェルの道を通る。
 - `\![reload,shiori]` は窓を残して実行系だけを組み直すので、探し直さず、今のシェルのフォルダをそのまま渡す。探し直すと、見えているシェルと、記憶・更新の対象が食い違う。
-- ほかの読み直しは `running_shell_dir` を通す。配布物のフォルダのシェルが書ける根へ写された後は、`\![reload,shell]` でも写しのほうを読む。
-- 今のシェルの名前を、ほかの段のシェルが後から取ったときは、要件 4.1 の順に従って前の段のシェルになる。
+- ほかの読み直しは `running_shell_dir` を通す。最上位のシェルは `find_shared_shell` だけで探し直すので、ゴーストの中の同じ名前のシェルには替わらない。配布物のフォルダのシェルが書ける根へ写された後は、`\![reload,shell]` でも写しのほうを読む。
+- 次の起動は `decide_boot_shell` を通るので、要件 4.1 の順に探し直す。
 - 切り替えの組み立ての依頼は、候補の `dir` から作る。ゴーストの中のシェルはフォルダ名、ほかは絶対パス。
 
 #### ShellMemory
@@ -478,6 +485,7 @@ pub(crate) fn boot_shell<'a>(world: &World, ghost_root: &Path, shell: Option<&'a
 - `CatalogDestinations::shell_root` は `answer(StoreKind::Shell, …)`。写しの決まりはバルーンと同じ。
 - `install_into` は、フリーシェルの同梱のバルーンが、ほかの根の同じフォルダ名のバルーンを隠すか隠されるとき、`shared_companion_overlap` を残す。
 - 入れた後の隠れ: `FreeShell` は、`shells_for` の `hidden` に入れたフォルダが在れば `installed_shell_hidden`（隠した側のフォルダ付き）を残す。`Shell` は、ゴーストの中の物がエイリアスに隠れるときだけ今の記録を残す。最上位のシェルの隠れを、今の記録に混ぜない。
+- 上書きで `descript.txt` の `name` が入れる前と違えば、`shared_shell_name_changed` を残す。入れる前の名前は、手続きの前の目録から取る。
 - 控えは `record_installed_shell(world, None, folder)`。`%lastghostname` は、バルーンだけの書庫と同じく前の値のまま。
 - 入れた後に `log_shared_shell_users` を呼ぶ。読み直しは頼まない。
 
@@ -502,8 +510,20 @@ pub(crate) fn log_shared_shell_users(
 ### doc
 
 #### Documents
-- `doc/freeshell.md`: 要件 11.1〜11.3 の中身。`directory` を配布物ごとに違う名前にすることも書く。同じ名前の別のシェルを入れると、今の上書きの決まりで中身が重なるため。
-- `doc/COMPAT_ARCHITECTURE.md`: 「`accept` の無い `shell`／`supplement` の書庫」「シェル名の `lastinstalled` が指すもの」「ゴーストのフォルダの中のバルーン」の 3 行を直し、`accept` の無い `shell` の入れ先の SSP との違いを 1 行足す。テストの名前と定義点も合わせる。
+- `doc/freeshell.md` は、フリーシェルの書式の基準。`doc/keyframe-grammar.md` と同じ立て方で、決まった中身だけを書き、変えるときはこの文書を先に直す。章は「考え方・書庫の作り方・入れ先と探す順・記憶・上書きと更新・断られる書き方」。キーの表は次の中身にする。
+
+| ファイル | キー | 必須 | 意味 | 書かないとき |
+|---|---|---|---|---|
+| `install.txt` | `type,freeshell` | ○ | フリーシェルであること（areka が定めた種別） | `accept` の無い `type,shell` も同じに扱う |
+| `install.txt` | `name` | ○ | 入れたときに知らせる名前 | 断る |
+| `install.txt` | `directory` | ○ | 最上位の `shell/` の下のフォルダ名。配布物ごとに違う名前にする。`master` は使えない | 断る |
+| `install.txt` | `accept` | − | `type,freeshell` では使わない | − |
+| `install.txt` | `refresh`・`refreshundeletemask`・`balloon.directory` など | − | ukadoc の意味のまま。同梱のバルーンは最上位の `balloon/` に入る | ukadoc の既定 |
+| `descript.txt` | `name`・`type,shell` | ○ | シェルの `descript.txt` として ukadoc の意味のまま。`\![change,shell,名前]` は `name` で引く | `descript.txt` が無いシェルは一覧に出ない |
+| `descript.txt` | `id` | 推奨 | 記憶を見分ける識別子。公開した後に変えない | `directory`、フォルダ名の順に使う |
+| `descript.txt` | `homeurl` | − | ネットワーク更新の取得元 | 更新しない |
+
+- `doc/COMPAT_ARCHITECTURE.md`: 「`accept` の無い `shell`／`supplement` の書庫」「シェル名の `lastinstalled` が指すもの」「ゴーストのフォルダの中のバルーン」の 3 行を直し、「【areka 独自】最上位のシェル（フリーシェル）」を 1 行足して `doc/freeshell.md` を指す。テストの名前と定義点も合わせる。
 - 台帳 `assets.toml`: `descript_install` の `type`・`accept`、`descript_shell` の `homeurl`・`id` の 4 項目。直した後に `cargo run -p ukadoc-survey --` の `report` と `report-summary` で報告を作り直し、`check` で食い違いを調べる。
 
 ## Data Models
@@ -531,6 +551,7 @@ pub(crate) fn log_shared_shell_users(
 
 | 起きること | 動き | 利用者への知らせ |
 |---|---|---|
+| `directory` が `master` のフリーシェル | 1 バイトも書かずに断る | `OnInstallFailure`（`unsupported`） |
 | 入れ先がエイリアスと重なる | 1 バイトも書かずに断る | `OnInstallFailure`（`unsupported`） |
 | 組み立て・確定の失敗 | 今の巻き戻し | 今の `OnInstallFailure` |
 | 書ける根への写しの失敗 | 元のフォルダを使う（バルーンと同じ） | 記録だけ |
@@ -545,6 +566,7 @@ pub(crate) fn log_shared_shell_users(
 |---|---|---|
 | `install_done`・`install_placed`（今ある記録） | info | `kind`（`FreeShell { declared }`）・入れたフォルダ |
 | `installed_shell_hidden` | info | `folder`・`installed`・`by` |
+| `shared_shell_name_changed` | warn | `dir`・`before`・`after` |
 | `shared_companion_overlap` | info | `folder`・`hidden`・`by` |
 | `install_alias_target_refused`（今ある記録） | warn | `kind`・`dir` |
 | `skin_switch_requested`（今ある記録）に足す欄 | info | `dir`・`shared` |
@@ -558,15 +580,15 @@ pub(crate) fn log_shared_shell_users(
 材料はすべてテストの中で作り、一時のフォルダは `target\` の下に置く（12.5）。実物のフリーシェルは置かない。
 
 ### Unit Tests
-- `areka-nar` `freeshell_tests.rs`（12.1）: `accept` なし・`accept` が空・`type,freeshell`・`type,freeshell` と `accept` の 4 つの読み取り。本体が `<根>/shell/<名>/`、同梱が `<根>/balloon/<名>/` に入る。`refresh,1` と `refreshundeletemask` の残し方。同梱の確定に失敗すると本体も元へ戻る。
-- `catalog_shells_tests.rs`（12.2）: 3 段の順。根の順と根の中の順。`menu,hidden` が後の段の同じ名前を隠す。一時の置き場と、ゴースト自身を指す根を除く。`find_shell` が `..`・区切り・絶対パスに当たらない。最上位が空のとき、一覧が今と同じ。`shell/` と同じ・下・上のエイリアスと、`shell/<名>` のジャンクションが指すエイリアスが `inside_root` になる。ゴーストのフォルダそのものの根を、一覧にも入れ先にも使わない。
+- `areka-nar` `freeshell_tests.rs`（12.1）: `accept` なし・`accept` が空・`type,freeshell`・`type,freeshell` と `accept` の 4 つの読み取り。`directory` が `master`・`Master` のフリーシェルを断り、`accept` のある `type,shell` の `master` は断らない。本体が `<根>/shell/<名>/`、同梱が `<根>/balloon/<名>/` に入る。`refresh,1` と `refreshundeletemask` の残し方。同梱の確定に失敗すると本体も元へ戻る。
+- `catalog_shells_tests.rs`（12.2）: 3 段の順。根の順と根の中の順。`menu,hidden` が後の段の同じ名前を隠す。ゴーストの中の `descript.txt` の無いフォルダが、同じ名前の最上位のシェルを隠す。一時の置き場と、ゴースト自身を指す根を除く。`find_shell` が `..`・区切り・絶対パスに当たらない。最上位が空のとき、一覧が今と同じ。`shell/` と同じ・下・上のエイリアスと、`shell/<名>` のジャンクションが指すエイリアスが `inside_root` になる。ゴーストのフォルダそのものの根を、一覧にも入れ先にも使わない。
 - `shell_id_tests.rs`（12.3）: 識別子の 3 段。`..`・区切り・`:`・`CON`・末尾の `.` と空白・長い値が置き場の外へ出ず、違う名前になる。大文字と小文字だけの違いが同じ名前になる。写しに隠れた元のシェルを、かぶりに数えない。根を並びから外した後も、置き場がゴーストの側になる。
 - `shared_shell_resolve_tests.rs`（12.2）: `name` が `master` の最上位のシェルより、ゴーストの中の `master` が先に当たる。`random` が最上位を選ばない。`lastinstalled` が、どのゴーストでも当たり、隠れているときは当たらない。
-- `install/freeshell_tests.rs`（12.1・12.2）: 今のゴーストがエイリアスでも受け入れる。`accept` の無いサプリメントは失敗のまま。入れ先がエイリアスと重なれば書かずに断る。実行ファイルの隣のシェルへの上書きは、写しへ書き、元を変えない。隠れの記録が出る。
+- `install/freeshell_tests.rs`（12.1・12.2）: 今のゴーストがエイリアスでも受け入れる。`accept` の無いサプリメントは失敗のまま。入れ先がエイリアスと重なれば書かずに断る。実行ファイルの隣のシェルへの上書きは、写しへ書き、元を変えない。隠れの記録が出る。上書きで `name` が変わると警告が出る。
 
 ### Integration Tests
 - `session_tests/shared_shell_memory_tests.rs`（12.3）: 起動と切り替えの両方で、シェルの層へ書いた値がゴーストの側に入り、シェルのフォルダの木が前後で変わらない。シェルのフォルダに `profile/areka/sylphya.toml` が在っても読まず、`sylphya.sqlite` も作らない。`refresh,1` の入れ直しと偽の取得口での更新の後も、値が残る。2 つのゴーストの値が混ざらない。ゴーストの中のシェルとエイリアスのシェルは、今の置き場のまま。
-- `shared_shell_boot_tests.rs`（12.2）: 記憶したフォルダ名・既定の名前・無いシェルの起動。ゴーストの中に `descript.txt` の無い `master` が在れば、最上位の `master` を使わない。`\![reload,ghost]` と `\![reload,shell]` の後も同じシェルで、写した後は写しを読む。`\![reload,shiori]` は今のフォルダのまま。`\![open,explorer,shell,名前]` の順。
+- `shared_shell_boot_tests.rs`（12.2）: 記憶したフォルダ名・既定の名前・無いシェルの起動。ゴーストの中に `descript.txt` の無い `master` が在れば、1 回目も、記憶ができた 2 回目の起動も、最上位の `master` を使わない。最上位のシェルを使っている間に同じ名前のシェルがゴーストの中へ入っても、読み直しでは替わらず、次の起動で替わる。`\![reload,ghost]` と `\![reload,shell]` の後も同じシェルで、写した後は写しを読む。`\![reload,shiori]` は今のフォルダのまま。`\![open,explorer,shell,名前]` の順。
 - `update/shared_shell_tests.rs`（12.4）: 今のシェルと `updateother`。書ける根への写し。`homeurl` の無い対象を飛ばす。エイリアスと重なる対象（ジャンクションの先も）を書かずに断る。頼んだ席だけを読み直し、ほかの席は記録だけ。途中でやめた依頼でも、書いた後に席が閉じたときも、変わったシェルの記録が残る。
 - `install.txt` の無いシェルの書庫は、`file_drop` の振り分けでファイルのまま、手続きへ直に渡すと `invalid type` になり、根の中が変わらない（2.1・2.2・12.1）。
 
@@ -574,18 +596,22 @@ pub(crate) fn log_shared_shell_users(
 1. 自作のフリーシェルの書庫を 2 本作る（`type,freeshell` と、`accept` の無い `type,shell`）。`homeurl` は手元の HTTP サーバーを指す。（12.6）
 2. 投げ込み → メニューで切り替え → 終了 → 再起動で同じ姿 → 更新で中身が変わる、を通し、上の記録を突き合わせる。（12.6）
 3. 最上位にシェルを数百置いて、起動とメニューが遅くならないかを見る。
-4. `accept` の無い `type,shell` を SSP に投げ込み、入った場所を作者向けの文書と対応表に書く。（12.7）
 
 ## Security Considerations
 - 書庫の中のパスと `directory` の検査、リンクをたどらない決まりは今のまま使う。宛先は検査済みの 1 段の名前をつないで作る。
 - 識別子は書庫の作者が決める文字列なので、パスとしてつなぐ前に必ず `memory_folder` を通す。ほかに、識別子からパスを作る所を置かない。
 
-## 仮に決めたこと（設計の討議で確かめる）
+## 決めたこと
 
-| # | 仮に決めたこと | ほかの選び方 |
-|---|---|---|
-| 1 | 入れ先がエイリアスと重なる書庫は、`OnInstallFailure` の `unsupported` で断る | 次の根へ入れる |
-| 2 | 既定のシェルの名前のフォルダがゴーストの中に在れば、`descript.txt` が無くても最上位を探さない | 要件 4.1 の順だけに従い、最上位のシェルを使う |
-| 3 | 使っている最上位のシェルと同じフォルダ名のシェルが後からゴーストの中に入ったら、次の読み直しでゴーストの中のシェルになる | 読み直しの間は、最上位のシェルのままにする |
-| 4 | 64 字を超える識別子は、先頭とハッシュの名前にする | 長い識別子のシェルでは、記憶を保存しない |
-| 5 | 同じ `directory` の別のシェルを入れたときは、今の上書きの決まりのまま重ね、文書で注意する | 識別子が違えば警告を記録する |
+設計の討議で、次のとおり決めた。
+
+| 議題 | 決めたこと |
+|---|---|
+| 仕様の立場 | areka が定める仕様。`doc/freeshell.md` を書式の基準にし、SSP の挙動は測らない |
+| `directory,master` のフリーシェル | `unsupported` で断る |
+| ゴーストの中の `descript.txt` の無い同じ名前のフォルダ | 最上位のシェルを隠す。起動の 2 回目以降も同じ |
+| 読み直しのシェル | 同じ最上位のシェルのまま。次の起動で探し直す |
+| 同じ `directory` の別のシェル | 今の上書きの決まりで入れ、`name` が違えば警告する |
+| 64 字を超える識別子 | 先頭 40 字とハッシュの名前にする。公開した後は変えない |
+| 入れ先がエイリアスと重なる書庫 | `unsupported` で断る |
+| 識別子のかぶりの警告 | 起動・置き場の変更・フリーシェルを入れた後に出す。更新で変わった分は次の起動で出る |

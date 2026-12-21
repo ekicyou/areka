@@ -26,6 +26,8 @@ main `dac22596d` でコードと ukadoc を読んで確かめた。実物のフ�
 
 ## Approach
 
+フリーシェルは areka が定める仕様で、ukadoc にも SSP にも同じ仕組みは無い。書式の基準は `doc/freeshell.md` に置く。
+
 **フリーシェルとみなす書庫**は、`install.txt` でそう名乗る次の 2 つ。
 
 1. `type,freeshell`（areka が足す種別）。入れ先は `shell/<directory>/`。
@@ -39,7 +41,7 @@ main `dac22596d` でコードと ukadoc を読んで確かめた。実物のフ�
 
 ## Scope
 
-- **In**: 根の最上位の `shell/`（目録・書ける根・根の並び）・上の 2 つの書庫の受け入れ・ゴーストの中 → 最上位の順に探すこと・最上位のシェルへの切り替えと記憶・最上位のシェルのネットワーク更新・記録・作者向けの文書（`homeurl` の書き方と、SSP での扱いの違い）・網羅台帳の行・決定論のテスト・実機の確かめ。
+- **In**: 根の最上位の `shell/`（目録・書ける根・根の並び）・上の 2 つの書庫の受け入れ・ゴーストの中 → 最上位の順に探すこと・最上位のシェルへの切り替えと記憶・最上位のシェルのネットワーク更新・記録・作者向けの文書（フリーシェルの書式の基準）・網羅台帳の行・決定論のテスト・実機の確かめ。
 - **Out**: 2 つのシェルを組み合わせること（`composite-shell`）・素材の識別子をゴースト・バルーン・劇まで広げること、ライセンスや「借りないで」の印（`ghost-material-metadata`）・`type,package`（`install-package-type`）・更新のイベントの順（`network-update-canon-order`）・`other_homeurl_override`・`homeurl` を持たないシェルの更新。
 
 ## Boundary Candidates
@@ -73,7 +75,7 @@ main `dac22596d` でコードと ukadoc を読んで確かめた。実物のフ�
 
 ## 要件の段で決めること
 
-決めた答えは `requirements.md` の「決めたこと」にある。1 の実物の書庫の調べと 2 は、`install.txt` の無い書庫を対象から外したので要らない。
+決めた答えは `requirements.md` の「決めたこと」にある。1 と 2 は要らない。areka が定める仕様なので、配布中の書庫や SSP の挙動を根拠にしない。
 
 1. 最初に、実物のフリーシェルの書庫を数本見て、`install.txt` の有無・`type`・`accept`・フォルダの形を表にする。SSP が `accept` の無い `type,shell` をどこに入れるかも測る。
 2. `install.txt` の無い書庫を、何を見てシェルと決めるか。入れ先の名前を何から取るか。
