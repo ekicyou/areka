@@ -6,6 +6,7 @@
 use crate::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use std::sync::mpsc::{self, Receiver, Sender};
 
+use areka_parsers::package::README_NAMES;
 use log_capture_kit::{LineFormat, capture_lines};
 use temp_path_kit::TempPath;
 
@@ -163,28 +164,20 @@ fn rebinding_a_seat_with_unread_requests_logs_what_it_drops() {
 // resolve_path
 // -------------------------------------------------------------------------
 
-/// `readme` キーがあれば、その値だけをゴーストのフォルダの根の直下で解決する。
+/// `readme` キーの値を先頭に、既定の名前を続けて、どれもゴーストのフォルダの根の直下で解決する。
 #[test]
-fn resolve_path_uses_the_readme_key_when_present() {
+fn resolve_path_puts_the_readme_key_before_the_default_names() {
     let root = Path::new("C:\\ghosts\\sample");
-
-    assert_eq!(
-        resolve_path(root, Some("manual.txt")),
-        vec![root.join("manual.txt")],
-        "キーの値をそのまま根の直下で解決する"
-    );
-}
-
-/// キーが無ければ `readme.txt` → `readme.md` の順の候補にする。
-#[test]
-fn resolve_path_falls_back_to_txt_then_md() {
-    let root = Path::new("C:\\ghosts\\sample");
+    let defaults: Vec<PathBuf> = README_NAMES.iter().map(|name| root.join(name)).collect();
 
     assert_eq!(
         resolve_path(root, None),
-        vec![root.join("readme.txt"), root.join("readme.md")],
-        "キーが無いときは既定名の順で解決する"
+        defaults,
+        "キーが無ければ既定の名前だけ"
     );
+    let with_key = resolve_path(root, Some("manual.txt"));
+    assert_eq!(with_key[0], root.join("manual.txt"));
+    assert_eq!(with_key[1..], defaults);
 }
 
 /// `readme.md` だけが在れば、選べて、開く処理と窓の読み口はどちらも md を指す。
@@ -212,7 +205,7 @@ fn readme_md_alone_is_available_opened_and_existing() {
 
 /// 窓の読み口は候補のうち最初に在るものを返し、持ち物が無い・どれも無いときは None。
 #[test]
-fn existing_path_prefers_txt_and_is_none_when_nothing_exists() {
+fn existing_path_prefers_md_and_is_none_when_nothing_exists() {
     let dir = TempPath::new("readme-existing-path");
     let mut world = World::new();
     assert_eq!(
@@ -221,19 +214,116 @@ fn existing_path_prefers_txt_and_is_none_when_nothing_exists() {
         "持ち物なし"
     );
     let _tx = wired_candidates(&mut world, resolve_path(dir.path(), None));
+    std::fs::create_dir(dir.child("README")).expect("一時ディレクトリへ作れるはず");
     assert_eq!(
         existing_path(&world, GhostSeatId::FIRST),
         None,
-        "どれも無い"
+        "フォルダは説明書に数えない"
     );
+    assert!(!is_available(&world, GhostSeatId::FIRST));
 
     std::fs::write(dir.child("readme.md"), "m").expect("一時ディレクトリへ書けるはず");
     std::fs::write(dir.child("readme.txt"), "t").expect("一時ディレクトリへ書けるはず");
     assert_eq!(
         existing_path(&world, GhostSeatId::FIRST),
-        Some(dir.child("readme.txt")),
-        "両方在れば txt"
+        Some(dir.child("readme.md")),
+        "両方在れば md"
     );
+}
+
+/// `files` を置いたゴーストの説明書を関連付けの道で開き、渡したファイルの名前と記録を返す。
+///
+/// 開く前に、項目を選べることと、選べるかの照会が記録を残さないことも確かめる。
+fn open_by_association(tag: &str, key: Option<&str>, files: &[&str]) -> (String, Vec<String>) {
+    let dir = TempPath::new(tag);
+    for name in files {
+        std::fs::write(dir.child(name), "r").expect("一時ディレクトリへ書けるはず");
+    }
+    let mut world = World::new();
+    let _tx = wired_candidates(&mut world, resolve_path(dir.path(), key));
+    let jobs = with_opener(&mut world, dir.path().to_path_buf());
+
+    let ((), asked) = capture_lines(LineFormat::LevelFields, || {
+        assert!(is_available(&world, GhostSeatId::FIRST));
+    });
+    assert!(
+        asked.is_empty(),
+        "選べるかの照会は記録を残さない: {asked:?}"
+    );
+    let ((), lines) = capture_lines(LineFormat::LevelFields, || {
+        open_from_world(&world, GhostSeatId::FIRST, MENU_TAG)
+    });
+
+    let Target::Path(path) = jobs.try_recv().expect("1 件渡す").destination.target else {
+        panic!("説明書はパスで渡す");
+    };
+    let name = Path::new(&path).file_name().expect("名前がある");
+    (name.to_string_lossy().into_owned(), lines)
+}
+
+/// 関連付けの道は、既定の名前を Markdown でない方から先に、それぞれの中は元の順で選ぶ。
+#[test]
+fn association_path_prefers_names_that_are_not_markdown() {
+    for (tag, files, chosen) in [
+        (
+            "readme-assoc-both",
+            ["readme.md", "readme.txt"],
+            "readme.txt",
+        ),
+        (
+            "readme-assoc-last",
+            ["readme.md", "はじめにお読みください.txt"],
+            "はじめにお読みください.txt",
+        ),
+        (
+            "readme-assoc-txt",
+            ["read me.txt", "readme.1st"],
+            "readme.1st",
+        ),
+        (
+            "readme-assoc-md",
+            ["readme.markdown", "read me.md"],
+            "read me.md",
+        ),
+    ] {
+        let (name, lines) = open_by_association(tag, None, &files);
+        assert_eq!(name, chosen);
+        assert!(
+            lines_of(&lines, "readme_key_missing").is_empty(),
+            "{lines:?}"
+        );
+    }
+}
+
+/// キーの指すファイルが在れば、Markdown でもそれを渡し、警告は残さない。
+#[test]
+fn association_path_keeps_the_key_first_even_if_markdown() {
+    let (name, lines) = open_by_association(
+        "readme-assoc-key",
+        Some("guide.md"),
+        &["guide.md", "readme.txt"],
+    );
+    assert_eq!(name, "guide.md");
+    assert!(
+        lines_of(&lines, "readme_key_missing").is_empty(),
+        "{lines:?}"
+    );
+}
+
+/// キーの指すファイルが無ければ既定の名前から選び、書かれた値と選んだ名前を警告に 1 件残す。
+#[test]
+fn association_path_warns_once_when_the_key_file_is_missing() {
+    let (name, lines) = open_by_association(
+        "readme-assoc-key-missing",
+        Some("gone.txt"),
+        &["readme.md", "readme.txt"],
+    );
+    assert_eq!(name, "readme.txt");
+    let warned = lines_of(&lines, "readme_key_missing");
+    assert_eq!(warned.len(), 1, "{lines:?}");
+    for part in ["level=WARN", "written=gone.txt", "chosen=readme.txt"] {
+        assert!(warned[0].contains(part), "{part}: {warned:?}");
+    }
 }
 
 thread_local! {

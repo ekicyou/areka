@@ -7,7 +7,7 @@
 > - `reactor_real_run.rs` の 1MB の試験は、この spec の変更で赤になる。直すのは `reactor-cycle-first-open` で、ここでは直さない。
 
 - [ ] 1. 下の層の土台（名前の候補・文字コード・リンクを開く口・依存）
-- [ ] 1.1 説明書の名前の候補を 9 つにし、窓と関連付けの道のそれぞれの順で選ぶ
+- [x] 1.1 説明書の名前の候補を 9 つにし、窓と関連付けの道のそれぞれの順で選ぶ
   - 既定の名前を設計の順の 9 つにし、descript の値の後に必ず 9 つを続ける。名前が `.md`・`.markdown` で終わるかを大文字小文字の区別なしで答える関数を足す
   - 関連付けの道は、descript の値を先頭に残し、9 つの名前を Markdown でない名前が先になるよう並べ替えて選ぶ。在るかの判定は、フォルダを数えずファイルだけにする
   - 関連付けの道で descript の指すファイルが無く、9 つの名前から選んだときは、書かれた値と選んだ名前を警告として 1 件残す。項目を選べるかを調べるだけのときは残さない
@@ -225,3 +225,8 @@
   - _Depends: 5.2_
   - _Dispatch: mechanical — 書く中身と場所を要件と設計が挙げる_
   - _Requirements: 8.1, 8.2_
+
+## Implementation Notes
+
+- 1.1: `crates/areka-ghost/src/catalog.rs` 130 行の説明「無ければ `readme.txt`」は実際の動きと合わないまま残る（触らない約束。`freeshell-install` の着地の後に直す）。
+- 1.1: 作業場の `THIRD-PARTY-NOTICES.md` に CR が混ざると、本体の `body_is_root_notices_without_cr` が赤になる。作り直した後は LF だけであることを確かめる。
