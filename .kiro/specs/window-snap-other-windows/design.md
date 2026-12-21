@@ -309,7 +309,7 @@ flowchart TB
 | 2.2 | `active` は自分の窓を除く | OsuwariTarget | `unsittable` | — |
 | 2.3 | `active` はシェルの窓を除く | OsuwariTarget | `SHELL_CLASSES` | — |
 | 2.4 | 名指しは除外しない | OsuwariTarget | `unsittable`（`named`） | — |
-| 2.5 | 自分の窓・自分に戻る相手 | OsuwariTarget | `GhostLinks` | — |
+| 2.5 | 自分に戻る相手（スコープごと） | OsuwariTarget | `SeatLinks` | — |
 | 2.6 | 枠が読めない窓 | OsuwariTarget, OtherWindow | `WindowFacts.frame = None` | — |
 | 2.7 | 管理者の窓は 1 つの扱い | OtherWindow, OsuwariTarget | 調べの 1 | 分かれ道 |
 | 3.1 | 見た目の枠で同じ式 | OsuwariGeometry, OtherWindow | `SeatInput.target` | 計算 |
@@ -348,11 +348,12 @@ flowchart TB
 | 7.5 | 最前面の相手 | WindowBeside | `decide_beside` | — |
 | 7.6 | 最前面からの戻し | WindowBeside, OsuwariFollow | `target = None` の項目 | — |
 | 7.7 | 常に手前の `back` は当てない | WindowBeside | `decide_beside` | — |
-| 7.8 | 小さいスコープの相手 | OsuwariFollow | `desired_beside` | — |
+| 7.8 | 小さいスコープの相手・同じゴーストの窓は除く | OsuwariFollow | `desired_beside` | — |
 | 7.9 | 窓の一式を並びのまま移す | WindowBeside | `back_to_front` | — |
 | 7.10 | 相手なし・見切れでは変えない | OsuwariFollow | `desired_beside` | — |
 | 7.11 | 入力先とほかの窓を変えない | WindowBeside | `SWP_NOACTIVATE`・自分の窓だけ書く | — |
 | 7.12 | 直すきっかけ | OsuwariFollow, WindowBeside | `request_check` | — |
+| 7.13 | 両立しない前後の順 | OsuwariFollow | `desired_beside` | — |
 | 8.1 | surfaces.txt の点 | OsuwariPoint の道 | `DefRef::OsuwariPoint`・`EmoWorld::osuwari_point` | — |
 | 8.2 | 書かれていない軸は base | OsuwariSeat | `window_points` | — |
 | 8.3 | 拡大率 | OsuwariGeometry | `scale_point` | — |
@@ -591,7 +592,7 @@ pub(crate) fn decide_beside(stack: &[Stacked], side: Option<BesideSide>, stay_on
 pub struct SeatTarget { pub id: WindowId, pub frame: RectPx }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Unsittable { Missing, Minimized, Hidden, Cloaked, Owned, OwnProcess, Shell, OwnGhost, FrameUnreadable }
+pub enum Unsittable { Missing, Minimized, Hidden, Cloaked, Owned, OwnProcess, Shell, LoopsBack, FrameUnreadable }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TargetReason { Foreground, LastSat, Title, Handle, NotFound(Unsittable), WatchFailed }
@@ -606,17 +607,21 @@ pub struct TargetPick {
     pub reason: TargetReason,
 }
 
-/// どの窓がどのゴーストのもので、そのゴーストがどの窓に座っているか。
-pub struct GhostLinks { /* WindowId → GhostSeatId・GhostSeatId → 相手の WindowId の列 */ }
+/// キャラクターの窓 1 つ（席とスコープ）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct SeatScope { pub seat: GhostSeatId, pub scope: u32 }
+
+/// どの窓がどのキャラクターのものか（バルーンはそのキャラクター）と、そのキャラクターの位置が次に何で決まるか。
+pub struct SeatLinks { /* WindowId → SeatScope・SeatScope → 相手の WindowId か組の親の SeatScope */ }
 
 /// 座れない理由（座れるなら `None`）。`named` は `@`・`#` で名指したか。
-pub fn unsittable(facts: &WindowFacts, named: bool, own_process: u32, me: GhostSeatId, links: &GhostLinks) -> Option<Unsittable>;
-pub fn pick_target(target: &OsuwariTarget, last: Option<WindowId>, view: &WindowView, me: GhostSeatId, links: &GhostLinks) -> TargetPick;
+pub fn unsittable(facts: &WindowFacts, named: bool, own_process: u32, me: SeatScope, links: &SeatLinks) -> Option<Unsittable>;
+pub fn pick_target(target: &OsuwariTarget, last: Option<WindowId>, view: &WindowView, me: SeatScope, links: &SeatLinks) -> TargetPick;
 ```
 
 - 題名は両方を `to_lowercase` にして、含むかを比べる。題名を持つ窓のうち手前から見て最初の座れる窓を取る。
 - シェルの窓はクラス名の表 `SHELL_CLASSES` で見分ける。見込みは `Progman`・`WorkerW`・`XamlExplorerHostIslandWindow`・`Windows.UI.Core.CoreWindow` で、調べの 5 で実際の値に置き換える。タスクバー（`Shell_TrayWnd`・`Shell_SecondaryTrayWnd`）は入れない（要件 2.3）。
-- 自分に戻る相手は、ゴーストを 1 つの点として辿る。候補の窓がゴースト G の窓なら、G のどれかのスコープの相手の持ち主へ進み、自分に着いたら `OwnGhost`。前後の順はゴーストに 1 つ（要件 7.8）なので、スコープごとでなくゴーストごとに見る。
+- 自分に戻る相手は、キャラクターの窓（スコープ）を単位にたどる。位置がスコープごとに決まるからである。候補の窓の持ち主から始め、組の子なら組の親へ、座っているなら相手の窓の持ち主へ進む。`me` に着いたら `LoopsBack`、areka の窓でない相手か、座っていない窓に着いたら座れる。候補が自分の窓か自分のバルーンなら、始めから `me` なので `LoopsBack` になる。`\1` が同じゴーストの `\0` に座るのは、`\0` が `\1` に座っていなければ許す。たどるときは、選んでいる途中の窓自身の今の相手を使わない。`me` を通らない輪に入っても終わるよう、通ったスコープを覚える。
 - 直前の窓がもう無い（`Missing`）ときは `last` を `None` にして返す。最小化・非表示・別の仮想デスクトップのときだけ覚えておく。窓の番号は使い回されるので、閉じた窓の番号を覚えていると、別の窓を直前の窓と取り違える。
 - 見張る窓: 直前の窓と、`@`・`#` に当たる窓は、座れなくても入れる（最小化から戻ったことを知るため・要件 5.4）。前面の窓は、座れるか、理由が変わりうるもの（`Minimized`・`Hidden`・`Cloaked`・`FrameUnreadable`）のとき入れる。復帰の途中で前面になった窓が、後から座れるようになるため。自分の窓・シェルの窓・所有された窓・もう無い窓は入れない。`#数値` の窓が現れたことは、窓の一覧の知らせで分かる。
 - `#数値` が `isize` に収まらなければ `NotFound(Missing)`。
@@ -721,7 +726,7 @@ pub(super) fn acquire_osuwari_target(world: &mut World, window: Entity);
 
 1. `OsuwariSeat` を持つ窓のうち、`--target=fix` でなく、組の子でないものを集める（探す窓）。探す窓の列が前と同じで、印も立っていなければ戻る。この比べで確保は起きない（要件 6.3）。
 2. 探す窓が無ければ、空の計画で `watch` を呼んで全部を解き、戻る。別の吸着・シェルの切り替え・ゴーストの終了と切り替え・窓の破棄・組の子になったことは、どれも「探す窓の列が変わった」として同じ道を通る（要件 6.1・6.2）。
-3. 印を倒してから `look` で読み、探す窓を席の順・スコープの順に `pick_target` へ通す。`GhostLinks` は 1 つ選ぶごとに更新する。同じフレームで 2 体が互いを名指しても、後の 1 体が `OwnGhost` になる（要件 2.5）。
+3. 印を倒してから `look` で読み、探す窓を席の順・スコープの順に `pick_target` へ通す。`SeatLinks` は今の部品の相手から作り、1 つ選ぶごとに更新する。先に座っている窓が残り、後から座る窓が `LoopsBack` になる。同じフレームで互いを名指したときは、後の順の窓が断られる（要件 2.5）。窓の組の作り方が変わって戻る形になったときは、窓が追い合って動く知らせで次のフレームに選び直され、そこで止まる。
 4. 全部の `watch` を合わせた計画で見張りをそろえる。新しい登録をしたら 3 をもう 1 回行う。
 5. 相手の番号か矩形が変わった窓の部品を書き換え、`clip` を `Clear` に戻して `windows` に入れる。番号が変わった窓は `osuwari_target_changed` を 1 行残す。お座りの部品が在るのに探す窓の列に居ない窓（組の子になった窓）は、`target` を `None`・`clip` を `Clear` に戻す。古い相手が残ると、前後の順と自分に戻る相手の判定がその相手を読むため。この書き換えは、手順 2 で戻る前にも行う。
 
@@ -754,7 +759,7 @@ pub(super) fn publish_beside(world: &mut World, seat: GhostSeatId, noticed: bool
 - **お座りの点**: `ShownRatioSource::osuwari_point(scope)` が返す値を、前の部品と違うときだけ `ShownOsuwariPoint` に書く。面が点を書いていなくて部品も無ければ、何も付けない（要件 8.8）。面を隠した（`\s[-1]`）間は前の値を残す。
   - 値が変わったお座りの窓は、窓の大きさが表示の大きさと同じなら座り直す。違うなら、同じフレームの大きさの着地（相 11・14）が新しい点で 1 回だけ座り直させる。大きさと点が同時に変わっても、計算は 1 回で済む。
   - 動いている窓は印だけを付け、整合待ちの窓は部品だけを書く（上と同じ）。
-- **前後の順**（`desired_beside`）: 席のキャラクターの窓のうち、`target` があり `seated == Target` のものを集め、スコープ番号がいちばん小さい窓の相手と `--zorder=` を採る（要件 7.8・7.10）。一式は、席の全スコープのキャラクターとバルーンの窓。該当が無ければ `target: None` を出す。受け口に項目が無ければ何もしないので、座ったことの無いゴーストでは何も走らない。
+- **前後の順**（`desired_beside`）: 席のキャラクターの窓のうち、`target` があり `seated == Target` のものを集め、相手が同じ席の窓のものを除き、スコープ番号がいちばん小さい窓の相手と `--zorder=` を採る（要件 7.8・7.10）。除くのは、一式をまとめて動かすので、一式の中の窓を基準に置けないため。相手がほかのゴーストの窓なら、そのゴーストが採る相手へ、ゴーストを単位にたどる。自分に戻り、たどった中で自分の席の番号がいちばん大きければ、`target: None` を出す（要件 7.13）。1 体だけが譲るので、残りの順は両立する。一式は、席の全スコープのキャラクターとバルーンの窓。該当が無ければ `target: None` を出す。受け口に項目が無ければ何もしないので、座ったことの無いゴーストでは何も走らない。
 - **きっかけ**（要件 7.12）: 内容が変わったときは `publish` が、次のどれかのときは `request_check` が確かめを頼む: `noticed`（前面の交代と相手の変化）・`WindowBandQueue` が空でない（`\v`・`\![set,windowstate,…]`）・`ZOrderChainPlan.dirty`（`\![set,zorder,…]`）。後ろの 2 つは、相 12・13 が同じフレームに積み、確定段が倒すので、この相からはまだ見える。
 
 ### surfaces.txt から窓まで
@@ -849,7 +854,8 @@ pub struct ShownOsuwariPoint {
 ### 純粋な関数のテスト（窓の事実を注入する）
 
 - `pick_target`: 前面が座れる・座れないときの直前の窓・どちらも無い・前面が自分のゴースト（1.1〜1.3）。`@文字列` の大文字と小文字・重なりの順・座れない窓を飛ばす（1.5）。`#数値` の当たりと外れ（1.6・1.7）。
-- `unsittable`: 理由の全部と、名指しで 2.2・2.3 の除外が外れること、タスクバーが `active` で座れること（2.1〜2.6）。互いに座り合う 2 体・3 体の輪・自分のバルーン（2.5）。
+- `unsittable`: 理由の全部と、名指しで 2.2・2.3 の除外が外れること、タスクバーが `active` で座れること（2.1〜2.6）。
+- 自分に戻る相手（2.5）: 互いに座り合う 2 つ・3 つの窓、自分の窓、自分のバルーン、組の子を通って親に戻る形は断る。A の `\0` が B の `\1`・B の `\0` が A の `\1` に座る形と、`\1` が同じゴーストの `\0` に座る形は許す。先に座っていた窓が残ること。
 - 見張る窓: 最小化中の直前の窓と当たる窓が入り、シェルと自分の窓ともう無い窓が入らないこと。直前の窓が閉じたら忘れること（5.4・6.4）。
 - `seat_position`: 正典の相手に座る 5 行と見切れの 4 行（3.2・4.8）。比率 0.5 の 2 つの相手（3.4）。見切れでの比率の覚え直し（4.1）。`--margin=` の 4 辺の境目と `--noclip`（4.3・4.4）。相手なしで今の結果と同じ値（4.5）。
 - `ClipState`: 状態の表の全部の行。大きさの違う 2 つの DPI を交互に渡して 1 往復で止まること、200% のモニタから 100% のモニタの窓へ移って収まるときは相手に座ること、DPI が同じで大きさだけ変われば相手へ戻ること、相手が変われば解けること（4.6・4.7）。
@@ -867,7 +873,7 @@ pub struct ShownOsuwariPoint {
 - 時間をかけた移動の途中と DPI の整合待ちの途中に相手が動き、着いた・解けたフレームで新しい相手に座ること。始めが `Held` だった移動でも同じこと（5.9）。ドラッグ中に相手が変わること（5.8）。
 - 点だけの変化で座り直すこと、大きさと点が同時に変わって位置の計算が 1 回であること、点を書いていないシェルで部品が付かず位置が今と同じこと（8.5・8.8）。
 - 座っていた窓が組の子になると、相手が消え、前後の順が戻ること（6.1・7.6）。
-- 前後の順の公開: 小さいスコープ・見切れ・相手なしへの戻し・各きっかけ（7.6・7.8・7.10・7.12）。
+- 前後の順の公開: 互いに座り合う 2 体で席の番号の大きい方だけが譲り、確かめを繰り返しても書き込みが続かないこと、同じゴーストの窓に座るスコープを飛ばして次のスコープを採ること（7.8・7.13）。小さいスコープ・見切れ・相手なしへの戻し・各きっかけ（7.6・7.8・7.10・7.12）。
 - `OtherWindows` を据えない World で、今あるお座りのテストがそのまま通ること（10.4）。
 
 ### 帯の偽の OS と、テストが作る実の窓
@@ -891,9 +897,9 @@ pub struct ShownOsuwariPoint {
 ## 正典との差と対応表（要件 9）
 
 - 改める行（今の行番号）: 144（お座りの点にはタグの倍率を掛ける・`--x=`・`--y=` には掛けない・根拠の実測はお座り位置を測っていないこと）・582（相手を探す）・583（`--origin=osuwari` の点）・585 と 587（見切れの余裕・相手があるときのモニタ）・591（`--noclip`）・592（きっかけに相手の変化を足す・`--interval=` の意味）。
-- 足す行: 要件 9.3 の一覧のとおり。加えて、`back` の間に居る自分のプロセスの窓を数えないことと、自分に戻る相手をゴーストの単位で見ること。
+- 足す行: 要件 9.3 の一覧のとおり。加えて、`back` の間に居る自分のプロセスの窓を数えないことと、同じゴーストのほかのスコープの窓に座れること。
 - `sakura-script.toml` の 2 行（`\![set,alignmenttodesktop,方向]`・`\![set,alignmentondesktop,方向]`）の説明を改め、行は足さない。
 
-## Open Questions
+## 残る性質
 
-1. **自分に戻る相手の見方**: 仮の決めは「ゴーストの単位」。例: A の `\0` が B の `\1` に座り、B の `\0` が A の `\1` に座るとき、後から選ぶ方を座れないとする。
+- 相手が areka の窓（ほかのゴーストや、同じゴーストのほかのスコープ）のときも、OS の知らせで付いて行く。相手を動かした刻みの後に知らせが届くので、付いて行くのは次の画面更新になる。要件 5.1 の「知らせを受けたフレーム」は満たす。2 つのキャラクターを同じフレームで一緒に動かすのは、窓の組（`sticky-window`）の役目である。
