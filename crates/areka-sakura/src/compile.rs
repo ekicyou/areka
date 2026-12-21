@@ -418,6 +418,8 @@ fn scan<'a>(
                     t.find(DetectionPoint::CharCodeDropped);
                 }
             }
+            // まだ働きが無いので、合図も記録も残さず読み飛ばす。
+            Instruction::Append | Instruction::NoChoiceTimeout => {}
             // 知らないタグ・閉じの無い `[` の残り（`Raw`）は合図を作らず、警告を 1 行残して続ける
             // （寛容・panic しない）。綴りは長いことがあるので先頭 64 字とバイト数だけ。
             Instruction::Raw(raw) => {
