@@ -77,6 +77,7 @@
 5. If `type,supplement` の書庫に `accept` が無い, the areka shall 今までどおり失敗として扱う。
 6. The areka shall フリーシェルの書庫を、今のゴーストの名前に関わらず受け入れる。起動中のゴーストがエイリアスのフォルダから動いているとき、ゴーストがまだ起きていないとき（起動の前のインストール）も同じとする。
 7. If フリーシェルの書庫の `directory` が `master`（大文字と小文字は区別しない）である, the areka shall 1 バイトも書かずに断り、`OnInstallFailure`（`unsupported`）を知らせ、理由を記録に残す。`master` はゴーストの標準のシェルの名前なので、入れてもほとんどのゴーストで隠れる。
+8. If フリーシェルの書庫の最上位に `descript.txt` が無い, the areka shall 1 バイトも書かずに断り、`OnInstallFailure`（`invalid type`）を知らせ、理由を記録に残す。入れてもシェルとして認識されず、一覧に出ない。
 
 ### Requirement 2: `install.txt` の無い書庫は今のまま
 **Objective:** As a ゴーストの作者, I want 編集して使う素材のシェルが、完成したシェルとして勝手に入らないこと, so that 一覧に使えないシェルが並ばない
@@ -178,7 +179,7 @@
 **Objective:** As a シェルの作者, I want フリーシェルの書式と areka での動きを 1 つの文書で読めること, so that 迷わずに areka のフリーシェルを作れる
 
 #### Acceptance Criteria
-1. The 作者向けの文書 shall フリーシェルの書式の基準として次を書く: areka が定めた仕様であること、`install.txt` と `descript.txt` のキーごとの意味・必須かどうか・書かないときの扱い、そのまま使える書き方の例、入れ先、断られる書き方（`install.txt` が無い・`directory` が `master`）、探す順、記憶の置き場、上書きと更新の動き。
+1. The 作者向けの文書 shall フリーシェルの書式の基準として次を書く: areka が定めた仕様であること、`install.txt` と `descript.txt` のキーごとの意味・必須かどうか・書かないときの扱い、そのまま使える書き方の例、入れ先、断られる書き方（`install.txt` が無い・`descript.txt` が無い・`directory` が `master`）、探す順、記憶の置き場、上書きと更新の動き。
 2. The 作者向けの文書 shall `homeurl` の書き方と、更新するとそのシェルを使うすべてのゴーストの見た目が変わること、シェルをゴーストに同梱したまま自分の `homeurl` も持たせると、ゴーストの更新とシェルの更新が同じファイルを書き合うことを書く。
 3. The 作者向けの文書 shall `descript.txt` の `id` を、シェルごとに違う値にすることと、公開した後に `id` を足したり変えたりすると、利用者の手元の記憶が引き継がれないことを書く。
 4. The 対応表 shall `accept` の無い `shell` を失敗とする今の行、シェルの `lastinstalled` を今のゴーストのものに限る行、シェルの書庫に同梱されたバルーンの行き先の行を改め、`supplement` の行を残し、最上位のシェル（置き場・種別・探す順）を areka 独自の仕様として 1 行足し、`doc/freeshell.md` を指す。
@@ -189,7 +190,7 @@
 **Objective:** As a areka の開発者, I want 受け入れ・探す順・記憶・更新を決定論のテストと実機で確かめること, so that 利用者のデータを壊さないことを示せる
 
 #### Acceptance Criteria
-1. The 確かめ shall 要件 1・2 の分かれ目（2 種類の受け入れ、`directory` が `master` の断り、`accept` のあるシェル、`accept` の無い `supplement`、`install.txt` の無いシェルの書庫）を決定論のテストで固定する。
+1. The 確かめ shall 要件 1・2 の分かれ目（2 種類の受け入れ、`directory` が `master` の断り、`descript.txt` が無いフリーシェルの断り、`accept` のあるシェル、`accept` の無い `supplement`、`install.txt` の無いシェルの書庫）を決定論のテストで固定する。
 2. The 確かめ shall 要件 4・5 の探す順（エイリアス・ゴーストの中・最上位の隠し方、名前の段ごとの照合、根の順）を決定論のテストで固定する。
 3. The 確かめ shall 最上位のシェルを使うゴーストの記憶が、シェルの `refresh,1` の入れ直しと更新の後も残り、シェルのフォルダに何も書かれないことを、起動と切り替えの両方について決定論のテストで固定する。
 4. The 確かめ shall 最上位のシェルの更新（今のシェル・`updateother`・書ける根への写し・`homeurl` なし）を、偽の取得口を使う決定論のテストで固定する。
@@ -206,6 +207,7 @@
 | フリーシェルの定義 | `install.txt` でそう名乗る書庫だけ。`install.txt` の無いシェルのデータは編集して使う素材と見なし、今のまま入れない | 1.1・1.2・2.1・2.2 |
 | 確かめの材料 | 配布中の書庫は使わず、自作の書庫で確かめる | 12.5・12.6 |
 | `directory,master` | 断る | 1.7 |
+| `descript.txt` の無いフリーシェル | 断る | 1.8 |
 | 同じ `directory` の別のシェル | 今の上書きの決まりで入れ、`name` が違えば警告する | 3.2 |
 | ゴーストの中の同じ名前のフォルダ | `descript.txt` が無くても最上位を隠す | 4.11 |
 | 読み直しのシェル | 同じ最上位のシェルのまま。次の起動で探し直す | 5.5 |

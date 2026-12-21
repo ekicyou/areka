@@ -154,7 +154,7 @@ doc/freeshell.md                   # 作者向けの文書
 | ファイル | 変えること |
 |---|---|
 | `crates/areka-nar/src/manifest.rs` | `InstallKind::FreeShell`・`parse_kind`・使わない `accept` の警告・同梱を読む種別に足す |
-| `crates/areka-nar/src/{plan,install,error}.rs` | 最上位の `shell/` への配置・`InstallRoots::shell_root`・警告の変種・断りの変種 `ReservedDirectory` |
+| `crates/areka-nar/src/{plan,install,error}.rs` | 最上位の `shell/` への配置・`InstallRoots::shell_root`・警告の変種・断りの変種 `ReservedDirectory`・`MissingShellDescript` |
 | `crates/areka-ghost/src/catalog.rs` | `BasewareRoot::shell_store`。1 つのシェルを読む中身を「項目と `menu,hidden` か」を返す形に分ける |
 | `crates/areka-ghost/src/catalog_roots.rs` | `StoreKind::Shell`・`install_root`・`survey`・`vet_aliases`・`overlaps_alias`。シェルの一覧を `catalog_shells.rs` へ移し、同じ名前で出し直す |
 | `crates/areka-ghost/src/{runtime,runtime_gate,lib}.rs` | 記憶の置き場を外から受ける |
@@ -164,7 +164,7 @@ doc/freeshell.md                   # 作者向けの文書
 | `crates/areka-session/src/{hooks,ghost_session,ghost_session_handle,runtime_boot}.rs` | 記憶の置き場を渡す |
 | `crates/areka-session/src/readme/opener.rs` | 自前の照合 `skin_by_name` を消し、`find_by_name_or_folder` を呼ぶ |
 | `crates/areka-session/src/boot_config.rs`・`roots/{user_root,report}.rs` | `StoreKind::Shell` の腕・識別子のかぶりの記録 |
-| `crates/areka/src/install/{judge,destination,procedure,worker,desk}.rs` | 断り（`failure_word` に `ReservedDirectory` → `unsupported`）・入れる根・隠れの記録・控え |
+| `crates/areka/src/install/{judge,destination,procedure,worker,desk}.rs` | 断り（`failure_word` に `ReservedDirectory` → `unsupported`、`MissingShellDescript` → `invalid type`）・入れる根・隠れの記録・控え |
 | `crates/areka/src/update/{desk,worker,procedure}.rs` | エイリアスとの重なり・写し・変わったシェルの知らせ |
 | `crates/areka/src/roots/edit.rs` | 空の置き場の判断・変更のときのかぶりの記録 |
 | `doc/COMPAT_ARCHITECTURE.md`・`doc/ukadoc-coverage/ledger/assets.toml` | 要件 11.4・11.6 |
@@ -232,6 +232,7 @@ sequenceDiagram
 | 1.4, 1.5 | `accept` のあるシェル・サプリメントは今のまま | Judge | `judge_accept`（変えない） |
 | 1.6 | 今のゴーストに関わらず入る | Judge | `alias_target_refused` |
 | 1.7 | `directory,master` を断る | Manifest, Judge | `RefuseReason::ReservedDirectory` |
+| 1.8 | `descript.txt` が無ければ断る | Manifest, Judge | `RefuseReason::MissingShellDescript` |
 | 2.1, 2.2 | `install.txt` の無い書庫は今のまま | 変えない | テストで固定する |
 | 3.1 | 入れる根 | SharedStore, Destination | `install_root(StoreKind::Shell)` |
 | 3.2, 3.4 | 上書き・`refresh`・巻き戻し・名前の違いの警告 | Plan, InstallWorker | 今の組み立てと確定・`shared_shell_name_changed` |
@@ -277,7 +278,7 @@ sequenceDiagram
 
 | Component | Layer / File | Intent | Req Coverage |
 |---|---|---|---|
-| Manifest・Plan | `areka-nar` `manifest.rs`・`plan.rs` | 書庫を見分け、配置を組む | 1.1〜1.3, 1.7, 3.2, 3.4, 3.7 |
+| Manifest・Plan | `areka-nar` `manifest.rs`・`plan.rs` | 書庫を見分け、配置を組む | 1.1〜1.3, 1.7, 1.8, 3.2, 3.4, 3.7 |
 | SharedStore | `areka-ghost` `catalog_roots.rs`・`catalog.rs` | 最上位の `shell/` の置き場・入れる根・エイリアスとの重なり | 3.1, 9.1, 9.2 |
 | ShellTiers | `areka-ghost` `catalog_shells.rs` | シェルを探す決まり | 4.1, 4.3, 4.5, 4.8, 4.9, 4.11, 5.4 |
 | ShellIdentity | `areka-ghost` `shell_id.rs` | 識別子と記憶の置き場 | 7.1〜7.6, 8.1, 8.3 |
@@ -320,6 +321,7 @@ pub trait InstallRoots {
 - `type,shell` で `accept` が無いか空なら `FreeShell { declared: false }`、`type,freeshell` なら `FreeShell { declared: true }`。これで `InstallKind::Shell` は必ず `accept` を持つ。
 - `type,freeshell` に `accept` の値があるときは、`InstallManifest::accept` を `None` にし、警告 `AcceptIgnoredForFreeShell { value }` を 1 件足す。警告は今の `install` が記録する。
 - `FreeShell` の `directory` が `master`（ASCII の大文字と小文字は区別しない）なら、`parse_manifest` が `RefuseReason::ReservedDirectory { value }` で断る。読み取りの段なので、どの入口でも 1 バイトも書かない。`failure_word` は `unsupported` に写す。
+- `FreeShell` で、書庫の最上位に `descript.txt`（ASCII の大文字と小文字は区別しない）が無ければ、書庫を開く段で `RefuseReason::MissingShellDescript` で断る。`failure_word` は、最上位に `install.txt` が無いときと同じ `invalid type`。`accept` のある `type,shell` は調べず、今のまま入れる。
 - 本体の宛先は `shell_root(directory)/shell/<directory>/`。`ElementKind` は `Shell` のまま、`target_ghost` は `None`。こうすると、イベントの識別子は今の変換のままで `shell` になる。
 - 同梱のバルーンの宛先は `<本体の根>/balloon/<名>/`。本体と同じ根なので、作業フォルダと巻き戻しは今の 1 つで足りる。本体の宛先の外に在るので、入れ子の扱い（`within_body`・`carve_out`）は使わない。
 - 最上位の `install.txt` は今のシェルと同じく一緒に置く。識別子の 2 段目が読む。
@@ -519,7 +521,7 @@ pub(crate) fn log_shared_shell_users(
 | `install.txt` | `directory` | ○ | 最上位の `shell/` の下のフォルダ名。配布物ごとに違う名前にする。`master` は使えない | 断る |
 | `install.txt` | `accept` | − | `type,freeshell` では使わない | − |
 | `install.txt` | `refresh`・`refreshundeletemask`・`balloon.directory` など | − | ukadoc の意味のまま。同梱のバルーンは最上位の `balloon/` に入る | ukadoc の既定 |
-| `descript.txt` | `name`・`type,shell` | ○ | シェルの `descript.txt` として ukadoc の意味のまま。`\![change,shell,名前]` は `name` で引く | `descript.txt` が無いシェルは一覧に出ない |
+| `descript.txt` | `name`・`type,shell` | ○ | シェルの `descript.txt` として ukadoc の意味のまま。`\![change,shell,名前]` は `name` で引く | `descript.txt` が無い書庫は断る |
 | `descript.txt` | `id` | 推奨 | 記憶を見分ける識別子。公開した後に変えない | `directory`、フォルダ名の順に使う |
 | `descript.txt` | `homeurl` | − | ネットワーク更新の取得元 | 更新しない |
 
@@ -552,6 +554,7 @@ pub(crate) fn log_shared_shell_users(
 | 起きること | 動き | 利用者への知らせ |
 |---|---|---|
 | `directory` が `master` のフリーシェル | 1 バイトも書かずに断る | `OnInstallFailure`（`unsupported`） |
+| `descript.txt` の無いフリーシェル | 1 バイトも書かずに断る | `OnInstallFailure`（`invalid type`） |
 | 入れ先がエイリアスと重なる | 1 バイトも書かずに断る | `OnInstallFailure`（`unsupported`） |
 | 組み立て・確定の失敗 | 今の巻き戻し | 今の `OnInstallFailure` |
 | 書ける根への写しの失敗 | 元のフォルダを使う（バルーンと同じ） | 記録だけ |
@@ -580,7 +583,7 @@ pub(crate) fn log_shared_shell_users(
 材料はすべてテストの中で作り、一時のフォルダは `target\` の下に置く（12.5）。実物のフリーシェルは置かない。
 
 ### Unit Tests
-- `areka-nar` `freeshell_tests.rs`（12.1）: `accept` なし・`accept` が空・`type,freeshell`・`type,freeshell` と `accept` の 4 つの読み取り。`directory` が `master`・`Master` のフリーシェルを断り、`accept` のある `type,shell` の `master` は断らない。本体が `<根>/shell/<名>/`、同梱が `<根>/balloon/<名>/` に入る。`refresh,1` と `refreshundeletemask` の残し方。同梱の確定に失敗すると本体も元へ戻る。
+- `areka-nar` `freeshell_tests.rs`（12.1）: `accept` なし・`accept` が空・`type,freeshell`・`type,freeshell` と `accept` の 4 つの読み取り。`directory` が `master`・`Master` のフリーシェルを断り、`accept` のある `type,shell` の `master` は断らない。`descript.txt` の無いフリーシェルを断る。本体が `<根>/shell/<名>/`、同梱が `<根>/balloon/<名>/` に入る。`refresh,1` と `refreshundeletemask` の残し方。同梱の確定に失敗すると本体も元へ戻る。
 - `catalog_shells_tests.rs`（12.2）: 3 段の順。根の順と根の中の順。`menu,hidden` が後の段の同じ名前を隠す。ゴーストの中の `descript.txt` の無いフォルダが、同じ名前の最上位のシェルを隠す。一時の置き場と、ゴースト自身を指す根を除く。`find_shell` が `..`・区切り・絶対パスに当たらない。最上位が空のとき、一覧が今と同じ。`shell/` と同じ・下・上のエイリアスと、`shell/<名>` のジャンクションが指すエイリアスが `inside_root` になる。ゴーストのフォルダそのものの根を、一覧にも入れ先にも使わない。
 - `shell_id_tests.rs`（12.3）: 識別子の 3 段。`..`・区切り・`:`・`CON`・末尾の `.` と空白・長い値が置き場の外へ出ず、違う名前になる。大文字と小文字だけの違いが同じ名前になる。写しに隠れた元のシェルを、かぶりに数えない。根を並びから外した後も、置き場がゴーストの側になる。
 - `shared_shell_resolve_tests.rs`（12.2）: `name` が `master` の最上位のシェルより、ゴーストの中の `master` が先に当たる。`random` が最上位を選ばない。`lastinstalled` が、どのゴーストでも当たり、隠れているときは当たらない。
@@ -609,6 +612,7 @@ pub(crate) fn log_shared_shell_users(
 |---|---|
 | 仕様の立場 | areka が定める仕様。`doc/freeshell.md` を書式の基準にし、SSP の挙動は測らない |
 | `directory,master` のフリーシェル | `unsupported` で断る |
+| `descript.txt` の無いフリーシェル | `invalid type` で断る |
 | ゴーストの中の `descript.txt` の無い同じ名前のフォルダ | 最上位のシェルを隠す。起動の 2 回目以降も同じ |
 | 読み直しのシェル | 同じ最上位のシェルのまま。次の起動で探し直す |
 | 同じ `directory` の別のシェル | 今の上書きの決まりで入れ、`name` が違えば警告する |
