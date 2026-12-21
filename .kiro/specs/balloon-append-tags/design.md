@@ -12,7 +12,7 @@
 
 ### Goals
 
-- 要件 1〜10 の 57 項目を満たす。
+- 要件 1〜11 の 65 項目を満たす。
 - 追記の合図を見て動く場所を、層ごとに 1 か所にする。毎フレーム比べて気付く仕組みは作らない。
 - 選択肢の待ちが終わる道をすべて挙げ、どの道でも「見えているのに選べない選択肢」と「終わらない待ち」を残さない。
 
@@ -28,7 +28,8 @@
 
 - 命令 `Instruction::Append`（`\C`）と `Instruction::NoChoiceTimeout`（`\*`）、追記の始まりの合図 `APPEND_TAG_CARRIER`。
 - 追記の始まりで各層がすること（下の「追記の始まりで起きること」の表）。
-- 選択肢の待ちを次のトークへ引き継ぐ契約（`ChoiceCarry`・`AppendHead`・受け口への 2 つの知らせ）。
+- 選択肢の待ちを次のトークへ引き継ぐ契約（`ChoiceCarry`・`AppendHead`・受け口への 2 つの知らせ）と、`\c` で消えた選択肢を待ちから外す決まり。
+- 選択肢の待ちの間に届いた終了とゴーストの切り替えで、待ちを解く決まり。
 - 着ていない mustselect のパーツの `0` の扱い、全透明の絵と SHIORI の口の試し読みの記録の水準。
 - 網羅台帳の `\C`・`\*` の 2 行と、`doc/COMPAT_ARCHITECTURE.md` §8 の該当する行。
 
@@ -101,7 +102,7 @@ crates/areka-sakura/src/append.rs                  # 台本の頭を読む関数
 crates/areka-sakura/src/append_tests.rs
 crates/areka-sakura/src/compile_append_tests.rs    # \C・\* の組み立て
 crates/areka-sakura/src/drive_carry_tests.rs       # 引き継いだ待ちと早い選択
-crates/areka-kanade/src/schedule/choice_carry.rs   # 帳簿を次のトークへ移すかの判断
+crates/areka-kanade/src/schedule/choice_carry.rs   # 帳簿を次のトークへ移すか、控えのために解くかの判断
 crates/areka-kanade/src/schedule/choice_carry_tests.rs
 crates/areka-ghost/src/dispatcher_choice_carry_tests.rs
 crates/areka-emo-text/src/state_append.rs          # 追記の始まりの純粋な適用（字を切る・アンカーを閉じる・境目を置く）
@@ -124,11 +125,12 @@ crates/areka/src/runtime_tests/append_script_tests.rs  # 層をまたぐ流れ
 | `crates/areka-sakura/src/drive.rs`（696） | 引き継いだ候補を再生機へ渡す、早く届いた選択を覚える |
 | `crates/areka-sakura/src/lib.rs`（53） | `append` を宣言する |
 | `crates/areka-talk/src/{lib.rs(201), meta.rs(62)}` | `ChoiceCarry`・`AppendHead` の型、`TalkMeta::choice_carry` |
-| `crates/dola/src/cue/{runtime.rs(405), sink.rs(159)}` | `seed_choices`、待ちを残す知らせを配る口、`CueSink` の既定の口 2 つ |
+| `crates/dola/src/cue/{runtime.rs(405), sink.rs(159)}` | `seed_choices`、消えた選択肢を列から外す、空の列では止まらない、待ちを残す知らせを配る口、`CueSink` の既定の口 2 つ |
 | `crates/areka-kanade/src/msg.rs`（737） | `KanadeConfig::read_append` |
-| `crates/areka-kanade/src/schedule/types.rs`（470） | `ChoiceState::timeout_directive`、`State::choice_left` |
+| `crates/areka-kanade/src/schedule/types.rs`（470） | `ChoiceState::{timeout_directive, reached}`、`State::choice_left` |
 | `crates/areka-kanade/src/schedule/mod.rs`（807） | `start_talk` が帳簿を控えへ移す、出口で `choice_carry::settle` を呼ぶ |
-| `crates/areka-kanade/src/schedule/{steady.rs(932), sstp.rs(335)}` | 開始の前後で帳簿を消していた 3 行を外す、帳簿に指令の値を入れる |
+| `crates/areka-kanade/src/schedule/{steady.rs(932), sstp.rs(335)}` | 開始の前後で帳簿を消していた 3 行を外す、帳簿に指令の値を入れる、終了を控えた直後と区切りに着いた時に待ちを解く |
+| `crates/areka-kanade/src/schedule/{change.rs(449), close.rs(577)}` | 切り替えを控えた直後に待ちを解く、帳簿の掃除のコメントを直す |
 | `crates/areka-ghost/src/dispatcher.rs`（574） | 古いトークへ待ちを残すよう頼む、始まらなかったときに終わりを受け口へ送る |
 | `crates/areka-ghost/src/config.rs`（399） | `read_append` へ `areka_sakura::append::read_append` を入れる |
 | `crates/areka-runtime/src/scope_cue.rs` | `ScopeGate` が 2 つの知らせを内側へ渡す |
@@ -189,7 +191,8 @@ sequenceDiagram
     K->>K: start_talk moves ledger to choice_left
     K->>K: exit reads head of final script and moves ledger to new talk
     K->>D: Start with choice_carry
-    D->>T1: KeepChoiceWait then Close and join
+    D->>T1: KeepChoiceWait with reply then Close
+    T1-->>D: choices still waiting in the player
     T1-->>UI: ChoiceWaitKept after its own remaining notices
     T1-->>UI: TalkEnded and choices stay live
     D->>T2: spawn
@@ -209,7 +212,7 @@ sequenceDiagram
 
 順の約束:
 
-1. `ChoiceWaitKept` は、**古いトークのスレッドが自分の受け口から**送る。配送係は古いトークの受信箱へ `KeepChoiceWait` と `Close` を続けて入れる（刻みも配送係が送るので、間に挟まらない）。文字の層に着く順は「古いトークの残りの知らせ（`Upcoming`・合図・`ChoiceWaitBegan`）→ `ChoiceWaitKept` → `TalkEnded`」に決まり、次のトークは合流の後に起こすので、その `Upcoming` は必ず後になる。配送係が受け口の原本から送る形は採らない。別のスレッドで動く古いトークの `Upcoming` や `ChoiceWaitBegan` を追い越し、見えているのに選べない選択肢が残る。
+1. `ChoiceWaitKept` は、**古いトークのスレッドが自分の受け口から**送る。配送係は古いトークの受信箱へ `KeepChoiceWait` と `Close` を続けて入れる（刻みも配送係が送るので、間に挟まらない）。文字の層に着く順は「古いトークの残りの知らせ（`Upcoming`・合図・`ChoiceWaitBegan`）→ `ChoiceWaitKept` → `TalkEnded`」に決まり、次のトークは合流の後に起こすので、その `Upcoming` は必ず後になる。`KeepChoiceWait` は、古いトークの再生機に残っている選択肢の列も配送係へ返す。配送係が受け口の原本から送る形は採らない。別のスレッドで動く古いトークの `Upcoming` や `ChoiceWaitBegan` を追い越し、見えているのに選べない選択肢が残る。
 2. kanade は帳簿を開始と同じ一括の中で移す。古い台本の選択肢の押下が、置き換えと行き違って後から着いても、帳簿は新しいトークを指しているので受理される。
 3. `ResolveChoice` と次の `Start` の順は、今の契約（`areka-talk/src/lib.rs` の `TalkCommand`）のまま保たれる。
 
@@ -244,6 +247,10 @@ stateDiagram-v2
 | 追記の字が終わった後に選ぶ | 今のまま（受理 → イベント → `ResolveChoice`） | 区切りが解けて `TalkDone` | 押下と `TalkEnded` で済み |
 | 追記の字の途中で選び、SHIORI が台本を返さない | 帳簿を消して `ResolveChoice` だけ送る | 選択を覚え、字を最後まで流し、区切りで止まらずに終わる | 押下で全部済み |
 | 追記の字の途中で選び、SHIORI が台本を返す | `ResolveChoice` → `Start`。帳簿は無いので引き継がない | 古い追記のトークは閉じる | 押下で全部済み |
+| 追記の `\c` で全部の選択肢が消えた | `TalkDone` で帳簿を消す | 列が空なので区切りで止まらずに終わる | 消えている |
+| `\-` で終わる追記の台本が始まる | `read_append` が `None` を返すので引き継がない | `Close`、新しい台本はふつうに終了 | `TalkEnded` で済み（字として残る） |
+| 待ちの間に終了かゴーストの切り替えが指示された | 帳簿を消して `CancelChoice`。`TalkDone` で手順を始める | `Close` | `TalkEnded` で済み |
+| 終了か切り替えの控えがある台本が区切りに着いた | 帳簿を作らず `CancelChoice` | `Close` | `TalkEnded` で済み |
 | 時間切れ | 今のまま（`OnChoiceTimeout` の Reference0 は追記の台本） | 204 なら `CancelChoice` → `Close` | `TalkEnded` で済み |
 | 利用者の中断 | 受理した時に帳簿を消す（今のまま） | `Close` | `TalkEnded` で済み、または `ChoiceWaitDropped` |
 | 追記でない台本が始まる | 出口で控えを捨てる | `Close` | `TalkEnded` で済み。続く `ClearAll` で消える |
@@ -252,7 +259,7 @@ stateDiagram-v2
 | 引き継ぐ相手が始まらなかった（最初の刻みの前に閉じた、再生機を作れなかった、門が持った開始を捨てた） | `TalkDone` で帳簿を消す | `TalkDone{Interrupted}` | 配送係が `ChoiceWaitDropped` を送って済み |
 | 引き継いだ台本の後に `\e` だけの台本が来る | 出口で控えを捨てる | 即座に終わる | 配送係が `ChoiceWaitDropped` を送って済み |
 
-期限なし（`\*` か `\![set,choicetimeout,0]`）の待ちは、今の期限なしの待ちと同じく、選ぶか、中断するか、次の台本か、終了の手順で終わる。
+期限なし（`\*` か `\![set,choicetimeout,0]`）の待ちは、選ぶか、中断するか、次の台本か、終了か、ゴーストの切り替えで終わる。
 
 ## Requirements Traceability
 
@@ -280,6 +287,9 @@ stateDiagram-v2
 | 3.10 | 追記の終わりから数える、値の引き継ぎ | ScriptCompile, ChoiceCarry | `timeout_directive` | 待ちの引き継ぎ |
 | 3.11 | 終わった待ちの選択肢は字 | ChoiceCarry, ChoiceWaitState | 引き継がない開始 | 終わる道の一覧 |
 | 3.12 | `OnSecondChange` と `Status` | ChoiceCarry | 帳簿が在れば今の `State::snapshot` が出す | 待ちの引き継ぎ |
+| 3.13 | `\c` で消した選択肢を待たない | TalkDriver, WaitKeeper | 再生機の列から外す、空なら止まらない | 終わる道の一覧 |
+| 3.14 | `\-` の追記は引き継がない | AppendReader, ChoiceCarry | `read_append` が `None` | 終わる道の一覧 |
+| 3.15 | 途中で選ばれ台本が無ければ最後まで流す | TalkDriver | 早い選択を覚える | 待ちの引き継ぎ |
 | 4.1 | 隠れた台詞と合わせて出す | HiddenScope | 字が増えたときに印を外す | — |
 | 4.2 | 字が無ければ隠したまま | HiddenScope | 見えている字の数を隠した時刻で止める | — |
 | 4.3 | 現れた字だけ残す | TextAppend, LipSyncCut, HiddenScope | `fire_time` で切る | 追記の始まり |
@@ -315,6 +325,11 @@ stateDiagram-v2
 | 10.5 | 4 秒以上なら起票 | Testing Strategy | `/kiro-discovery` | — |
 | 10.6 | 実機: 再生中の倍率の変化 | Testing Strategy | — | — |
 | 10.7 | 実機: 設定メニュー | Testing Strategy | — | — |
+| 10.8 | 実機: `\*` の待ちの間の終了 | Testing Strategy | — | — |
+| 11.1 | 待ちの間の終了 | WaitRelease | `CancelChoice` | 終わる道の一覧 |
+| 11.2 | 待ちの間の切り替え | WaitRelease | 同上 | 終わる道の一覧 |
+| 11.3 | 再生の途中の指示 | WaitRelease | 区切りに着いた知らせで解く | 終わる道の一覧 |
+| 11.4 | 余計なイベントを送らない | WaitRelease | 帳簿を先に消す | — |
 
 ## Components and Interfaces
 
@@ -322,9 +337,10 @@ stateDiagram-v2
 |-----------|--------------|--------|--------------|------------------|-----------|
 | SakuraDecode | areka-parsers | 2 つのタグを命令にする | 1.7, 6.5, 9.1 | なし | Service |
 | ScriptCompile | areka-sakura | 頭の合図と選択待ちの値を決める | 1.1, 1.3, 1.6, 1.7, 2.2, 3.10, 5.1〜5.3, 6.1〜6.5, 9.2 | SakuraDecode (P0) | Service, Event |
-| AppendReader | areka-sakura | kanade が要る頭の中身を読む | 3.7, 3.9, 3.10 | ScriptCompile (P0) | Service |
-| TalkDriver | areka-sakura・dola | 引き継いだ候補と早い選択 | 3.7, 3.9 | CuePlayer (P0) | Service, State |
-| ChoiceCarry | areka-kanade | 帳簿を移すか捨てるかを決める | 1.6, 3.7, 3.9〜3.12, 6.6 | AppendReader (P0) | State |
+| AppendReader | areka-sakura | kanade が要る頭の中身を読む | 3.7, 3.9, 3.10, 3.14 | ScriptCompile (P0) | Service |
+| TalkDriver | areka-sakura・dola | 引き継いだ候補、早い選択、消えた候補 | 3.7, 3.9, 3.13, 3.15 | CuePlayer (P0) | Service, State |
+| ChoiceCarry | areka-kanade | 帳簿を移すか捨てるかを決める | 1.6, 3.7, 3.9〜3.12, 3.14, 6.6 | AppendReader (P0) | State |
+| WaitRelease | areka-kanade | 終了・切り替えの控えがあれば待ちを解く | 11.1〜11.4 | なし | State |
 | WaitKeeper | areka-ghost | 待ちを残す・終える知らせを送る | 3.7, 3.9, 3.11 | ChoiceCarry (P0) | Event |
 | TextAppend | areka-emo-text | 書き足しの始まりの適用 | 1.1, 1.2, 1.4, 1.5, 2.1, 3.1〜3.4, 3.6, 3.8, 4.3 | ScriptCompile (P0) | State |
 | SegmentSeam | areka-emo-text | 書き足しの境目で塊を切る | 2.1, 3.1 | TextAppend (P0) | State |
@@ -382,18 +398,22 @@ pub struct AppendHead {
 }
 /// 前のトークから引き継ぐ選択肢の待ち。
 pub struct ChoiceCarry {
-    pub choice_ids: Vec<String>,
+    /// まだ残っている選択肢。kanade は空で作り、配送係が古いトークの再生機から受け取って入れる。
+    pub choices: Vec<PendingChoice>,
+    /// 前の台本で効いていた待ち時間の指令。
     pub timeout_directive: Option<TimeDelta>,
 }
 
 // areka-sakura::append
-/// 追記の台本なら頭の中身、そうでなければ `None`（純粋・記録を出さない）。
+/// 待ちを引き継ぐ追記の台本なら頭の中身を返す。追記でない台本と、`\-` で終わる追記の台本は `None`
+/// （純粋・記録を出さない）。
 pub fn read_append(script: &str) -> Option<AppendHead>;
 
 // areka-kanade::KanadeConfig（既定は常に `None` を返す関数）
 pub read_append: fn(&str) -> Option<AppendHead>,
 ```
 
+- `\c` はここでは読まない。どの選択肢が残っているかは再生機の列だけが知り、台本の先読みでは、途中で止まった台本で「まだ消えていない選択肢」を取り違える。
 - 先頭の見分けと時間の指定の読みは、`compile` と同じ関数を呼ぶ。`\e`・`\-` で止まるところも同じ。kanade と再生の層が食い違う道を作らない。
 - 呼ぶのは、待ちの控えが残っている開始のときだけ。ふだんの台本では読まない。
 
@@ -401,7 +421,7 @@ pub read_append: fn(&str) -> Option<AppendHead>,
 
 #### ChoiceCarry（kanade）
 
-**持ち主**: 待ちの帳簿は今のまま `State::choice`。足すのは、開始から出口までの間だけ在る控え `State::choice_left: Option<ChoiceState>` と、帳簿の欄 `timeout_directive: Option<TimeDelta>`（`ChoiceWaiting` で届いた指令）。
+**持ち主**: 待ちの帳簿は今のまま `State::choice`。足すのは、開始から出口までの間だけ在る控え `State::choice_left: Option<ChoiceState>` と、帳簿の欄 2 つ。`timeout_directive: Option<TimeDelta>` は `ChoiceWaiting` で届いた指令、`reached: bool` は今のトークが区切りに着いたか（`ChoiceWaiting` で作った帳簿は真、引き継いだ帳簿は偽）。
 
 ```rust
 // schedule/choice_carry.rs
@@ -411,7 +431,7 @@ pub(super) fn settle(state: &mut State, actions: &mut [Action], config: &KanadeC
 
 - `start_talk` は枠を替えるときに `state.choice` を控えへ移す。移すのは段が `Waiting` の帳簿だけで、ほかの段は今までどおり消える。`steady_talk_replace`・`sstp_send`・`sstp_notify` の 3 か所の掃除の呼び出しは、この 1 か所に替わる。
 - `settle` は `step_with` の中で、列から始めるトークの規則（`post_settle`）の後、喋った中身の封（`talk_spoken::seal`）の前に呼ぶ。
-  - 一括に `StartTalk` があり、`read_append` が `Some(head)` を返したら、控えを新しいトークの帳簿にする。候補は「控えの候補＋`head.choice_ids`」、期限は無し、段は `Waiting`、指令は `head.choice_timeout` が在ればその値、無ければ控えの値。あわせて `start.meta.choice_carry` に、控えの候補と控えの指令を入れる。記録は `info!`（`choice_wait_carried`）1 行。
+  - 一括に `StartTalk` があり、`read_append` が `Some(head)` を返したら、控えを新しいトークの帳簿にする。候補は「控えの候補＋`head.choice_ids`」、期限は無し、段は `Waiting`、指令は `head.choice_timeout` が在ればその値、無ければ控えの値。帳簿の候補は受理の照合にだけ使う（消えた選択肢が残っていても、文字の層で押せないので届かない）。あわせて `start.meta.choice_carry` に、控えの指令だけを入れる。記録は `info!`（`choice_wait_carried`）1 行。
   - `None` なら控えを捨て、今の `choice_ledger_cleared` を残す。
   - 一括に `StartTalk` が無ければ、翻訳を預けている間だけ控えを残し、ほかは捨てる。
 - 再生が終わると、今の `on_choice_waiting` が新しいトークの番号で帳簿を作り直し、期限を `display_end` から数え、起こす頼みを出す。この関数は変えない（欄を 1 つ写すだけ）。
@@ -420,12 +440,30 @@ pub(super) fn settle(state: &mut State, actions: &mut [Action], config: &KanadeC
 
 **不変条件**: `meta.choice_carry` が `Some` であることと、kanade の帳簿が新しいトークを指すことは、いつも同時に成り立つ。
 
+#### WaitRelease（kanade）
+
+終了の要求とゴーストの切り替えは、今のトークが在る間は控えられ、`TalkDone` で消化される（`steady.rs:880-889`・`change.rs:49-61`）。選択肢の待ちはトークが終わらない状態なので、控えたまま始まらない。直しは、控えができた時と区切りに着いた時の 2 か所で、同じ関数を呼ぶ。
+
+```rust
+// schedule/choice_carry.rs
+/// 終了か切り替えの控えが在り、今のトークが選択肢の区切りに着いていれば、帳簿を消して
+/// `CancelChoice` を 1 つ返す。どちらかが欠ければ何もしない。
+pub(super) fn release_for_pending(state: &mut State) -> Vec<Action>;
+```
+
+- **呼ぶ所**: `on_close_request` と `on_change_ghost` が控えた直後と、`on_choice_waiting` が帳簿を作った直後（このときは期限の起こす頼みを出さない）。
+- **帳簿の段**: 解くのは `Waiting` で `reached` が真の帳簿だけ。引き継いだ待ちで追記の字がまだ続いている間は、今の決まりどおり字を最後まで流し、区切りに着いた知らせで解く（11.3）。選択か時間切れの返事を待っている段では解かない。その返事はすぐに届き、トークが終わるか次のトークに替わる。
+- **後の流れ**: `CancelChoice` は今の中断・時間切れと同じ閉じ口で、`TalkDone{Interrupted}` が返り、`on_talk_done` が今のまま控えを消化する。中断の控え（`user_break_talk`）は作らないので `OnBalloonBreak` は送られず、`\-` の予約も終了の理由を変えない。
+- 帳簿を先に消すので、行き違いで届いた選択と期限の知らせは、今の `choice_rejected_no_wait` と期限の判定で落ちる。`close.rs:119-123` の「保留では帳簿を消さない」という決まりは、消すと待ちが解けなくなるためのものなので、`CancelChoice` と必ず組で行うここでは当たらない（コメントも直す）。
+- 終了の要求が 2 回続いたときは、2 回目には帳簿が無いので `CancelChoice` は 1 つだけになる。
+- 記録は `info!`（`choice_wait_released`。理由は `close_pending` か `change_pending`）1 行。
+
 #### TalkDriver（sakura・dola）
 
 ```rust
 // dola::cue::CuePlayer
 /// 再生の前に、前の台本から続く選択肢の ID を解決照合の列の先頭へ積む。
-pub fn seed_choices(&mut self, ids: impl IntoIterator<Item = String>);
+pub fn seed_choices(&mut self, choices: Vec<PendingChoice>);
 
 // dola::cue::CueSink（どちらも既定は何もしない）
 /// 選択待ちを次の台本へ引き継ぐ（この受け口のトークが終わっても待ちは続く）。
@@ -436,14 +474,16 @@ fn choice_wait_dropped(&mut self) {}
 
 - `Start` で `meta.choice_carry` を取り出し、`compile_carrying` と、最初の刻みの `seed_choices` に渡す。
 - `ResolveChoice` が区切りより先に着いたら（`Armed`、または再生中で `choice_carry` が在る）、ID を 1 つ覚えて続ける。区切りに着いた刻みで、`ChoiceWaiting` も待ちの始まりも知らせずに、その ID で解いて同じ時刻のまま進める。ID が照合の列に無ければ `error!` を残し、列の先頭の ID で解く。kanade はすでに待ちを終えているので、ここで止まると終わらないトークになる。
+- **消えた選択肢**（3.13）: `PendingChoice` にスコープを足し、`step` が `CueCommand::Clear` を配ったとき、そのスコープの選択肢を列から外す。`ClearAll` なら全部外す。選択待ちの区切りに着いて列が空なら、止まらずに解いて進む。待ちを知らせないので、kanade は `TalkDone` で帳簿を消す。1 つの台本に `\q` と `\c` を書いた場合も、同じ所で直る。
+- **箱と `\c`**: 文字の層の `\c` は、スコープの今の行き先（バルーンか箱の一方）だけを消す。再生機はスコープで外すので、同じスコープのバルーンと箱の両方に選択肢があり、片方だけを消したときは、残った方も待ちから外れて字として残る。箱は areka だけの機能で、待ちが終わらなくなる側には倒れないので受け入れ、§8 に書く。
 - `choice_carry` の無いトークでは、今の `warn!` と動きを変えない。
-- `SakuraMsg::KeepChoiceWait` を受けたら、`choice_wait_kept` を、再生中なら再生機の受け口へ（`announce_choice_wait` と同じ形の口を再生機に足す）、`Armed` ならまだ登録していない `self.sinks` へ配って続ける。待ちの状態は変えない。
+- `SakuraMsg::KeepChoiceWait { reply }` を受けたら、残っている選択肢（再生中なら再生機の列、`Armed` なら引き継いだ列、`Idle` なら空）を `reply` で返し、`choice_wait_kept` を、再生中なら再生機の受け口へ（`announce_choice_wait` と同じ形の口を再生機に足す）、`Armed` ならまだ登録していない `self.sinks` へ配って続ける。待ちの状態は変えない。
 
 #### WaitKeeper（dispatcher）
 
-- 欄 `wait_kept: bool`（「待ちを残す」と伝えて、まだ終わりを伝えていない）を足す。
-- `on_start`: `meta.choice_carry` が `Some` で今のトークが在れば、その受信箱へ `SakuraMsg::KeepChoiceWait`、続けて `Close` を入れて合流し、`wait_kept` を立てる。今のトークが無い（前の引き継ぎ先が、始まる前に門で待っていた）ときは、文字の層はすでに `Kept` なので送る物は無い。`None` で `wait_kept` が立っていれば、閉じた後に `choice_wait_dropped` を呼んで下ろす。`choice_wait_dropped` は、登録された受け口の原本から送ってよい。古いトークは合流が済んでいて、追い越す相手がいない。
-- `on_done`（今のトーク）、`on_drop_held`、`on_close` でも、`wait_kept` が立っていれば `choice_wait_dropped` を呼ぶ。引き継いだトークがふつうに終わった後では、文字の層はすでに全部を済みにしているので、2 度目は何も変えない。
+- 欄 `wait_kept: Option<Vec<PendingChoice>>`（「待ちを残す」と伝えて、まだ終わりを伝えていない間の選択肢の列）を足す。
+- `on_start`: `meta.choice_carry` が `Some` で今のトークが在れば、その受信箱へ `SakuraMsg::KeepChoiceWait`、続けて `Close` を入れ、返ってきた列を受け取って合流する。列は `wait_kept` に覚え、`meta.choice_carry.choices` へ入れて次を起こす。古いトークがすでに落ちていて列が返らないときは、空の列にして `error!` を残す（文字の層も `TalkEnded` で全部を済みにしているので、答えは一致する）。今のトークが無い（前の引き継ぎ先が、始まる前に門で待っていた）ときは、覚えている列をそのまま使う。文字の層はすでに `Kept` なので送る物は無い。`None` で `wait_kept` が在れば、閉じた後に `choice_wait_dropped` を呼んで下ろす。`choice_wait_dropped` は、登録された受け口の原本から送ってよい。古いトークは合流が済んでいて、追い越す相手がいない。
+- `on_done`（今のトーク）、`on_drop_held`、`on_close` でも、`wait_kept` が在れば `choice_wait_dropped` を呼ぶ。引き継いだトークがふつうに終わった後では、文字の層はすでに全部を済みにしているので、2 度目は何も変えない。
 - 受け口を包む 2 つの型、`ScopeGate`（`scope_cue.rs:140-192`）と `StrictTap`（`strict_tap.rs:100-142`）は、2 つの口を内側へ渡す。
 
 ### 文字の層
@@ -549,7 +589,8 @@ pub const HELPER_DEBUG_PREFIX: &str = "[helper:debug] ";
 | 型 | 場所 | 足す・変えるもの |
 |---|---|---|
 | `TalkMeta` | areka-talk | `choice_carry: Option<ChoiceCarry>`（既定 `None`）。トークの始まりに決まり、終わりまで変わらない |
-| `ChoiceState` | areka-kanade | `timeout_directive: Option<TimeDelta>` |
+| `ChoiceState` | areka-kanade | `timeout_directive: Option<TimeDelta>`・`reached: bool` |
+| `PendingChoice` | dola | スコープ |
 | `State` | areka-kanade | `choice_left: Option<ChoiceState>`。1 つの入力の処理と、その中の翻訳の往復の間だけ在る |
 | `TalkLifecycleSignal` | areka-runtime | `TalkAppended { at }` |
 | `TextMsg` | areka-emo-text | `ChoiceWaitKept`・`ChoiceWaitDropped` |
@@ -584,7 +625,8 @@ pub const HELPER_DEBUG_PREFIX: &str = "[helper:debug] ";
 - **隠れたスコープ**（4.1〜4.3）: 途中で中断した台詞に、字の無い追記、字のある追記の順で当てる。前者は数が増えず、後者は見せた字と足した字だけが出る。箱の場所でも同じ。中断と追記が同じフレームに着いたときも、箱が隠れる。
 - **待ち時間**（2.3）: 指定あり、時間切れなし、追記側で上書き、追記が続く場合。引き継いだ待ちが解けた時刻から数える。
 - **kanade**（3.7、3.9〜3.12、6.6）: 帳簿の引き継ぎ（イベントの返事・SSTP・MCP・翻訳で `\C` が付く／消える場合）、再生中の `Status` と Reference3、`\C` の後の `\C` での値、終わる道の一覧の各行。
-- **再生**（3.7、3.9）: 区切りより早い選択が、`ChoiceWaiting` を出さずに字の終わりで `TalkDone` になる。
+- **終了と切り替え**（11.1〜11.4）: 期限あり・期限なしの待ちで、終了と切り替えのそれぞれが `CancelChoice` 1 つと、続く `OnClose`／`OnGhostChanging` になる。再生中の指示は区切りに着いてから解く。引き継いだ待ちの再生中は解かない。終了の要求が 2 回。行き違いの選択と期限の知らせを落とす。
+- **再生**（3.7、3.9）: 区切りより早い選択が、`ChoiceWaiting` を出さずに字の終わりで `TalkDone` になる。`\q…\c`、`\C\c`、別のスコープの `\c`、一部だけ消した場合の列と、空の列で止まらないこと（3.13）。`\C…\-` で終了すること（3.14）。
 - **配送係**（3.7、3.11）: 知らせの順（古いトークの残り → `Kept` → `TalkEnded`）、始まらなかった 3 つの場合の `Dropped`。次の追記の開始が、引き継いだトークの「最初の刻み」と「区切りに着く刻み」に重なる 2 通りで、選択肢が選べるまま残る。strict の台本でも同じ順になる。
 - **警告**（7.1〜7.6、8.1〜8.5）: 着せる 1 つが先の順で WARN 0 行、着ているパーツの `0` で 1 行。全透明は DEBUG だけ、0 寸は WARN。印つきの行は DEBUG、版 3 で読めた組で WARN 0 行、全部だめな組で口ごとの WARN。
 
@@ -597,12 +639,13 @@ pub const HELPER_DEBUG_PREFIX: &str = "[helper:debug] ";
 3. 選択肢の待ち → `\C\q[…]` → 再生中に前の選択肢を選ぶ → 全部の待ちが終わる（3.7、3.9）。
 4. 選択肢の待ち → `\CXX` → 追記の終わりから数えて時間切れ → 選択肢は字として残る（3.10、3.11）。
 5. 選択肢の待ち → `\CXX` の最初の刻みの前に中断 → 選べる選択肢が残らない（3.11）。
+6. `\q[…]\*` の待ち → 終了の指示 → `OnClose` が送られる（11.1）。
 
 ### 実機の確かめ
 
 `target\` の下に配布物と同じ並びのフォルダを作り、ぱすたの最新の版で行う。起こすのは自分が起こした areka だけにする。
 
-- 起動の挨拶の後（10.2）、再生中の `OnMouseDragEnd`（10.3）、再生中の倍率の変化（10.6）、設定メニューの放置（10.7）。
+- 起動の挨拶の後（10.2）、再生中の `OnMouseDragEnd`（10.3）、再生中の倍率の変化（10.6）、設定メニューの放置（10.7）、`\*` の待ちの間の終了（10.8）。
 - `get_log` の `error` に、件 3・件 4 の行が 0 行（7.5、8.6）。
 - `get_status` と `sakurascript` を 10 回ずつ送り、返事までの時間を表にする（10.4）。4 秒以上の遅れがあれば `/kiro-discovery` で起票する（10.5）。
 - 本物のマウスでのドラッグは開発者の許可を得てから行う。得られなければ `raise_event` で代え、代えたことを記録に書く。
@@ -615,16 +658,17 @@ pub const HELPER_DEBUG_PREFIX: &str = "[helper:debug] ";
 
 ## 見込みのタスク数
 
-25 前後（上限 30）。内訳は、読み手と検査 1、組み立てと頭の読み 2、dola と再生 2、kanade 2、配送係と結線 2、文字の層 6、口パク 1、時間切れと受け手の表 2、警告 3、層をまたぐ試験 2、台帳と文書 1、実機の確かめ 1。
+26 前後（上限 30）。内訳は、読み手と検査 1、組み立てと頭の読み 2、dola と再生 2、kanade 3（うち 1 つが終了と切り替え）、配送係と結線 2、文字の層 6、口パク 1、時間切れと受け手の表 2、警告 3、層をまたぐ試験 2、台帳と文書 1、実機の確かめ 1。
 
-## Open Questions / Risks
+## 討議で決めたこと（2026-12-20〜22）
 
-設計の討議で決める点。どれも仮定を置いて設計を進めてある。
+1. **選択肢を消すか終了で終わる追記の台本**: 消えた選択肢は待たず、`\-` で終わる台本は待ちを引き継がない（3.13、3.14）。
+2. **同じ行に大きい字を足したとき**: ふつうの台本と同じに行の下端をそろえ、前の字が動くのを認める（3.1）。
+3. **追記の台本の選択肢を選べる時期**: 前の待ちが続いている間は、現れた時から（3.9）。
+4. **追記の字の途中で選び、ゴーストが台本を返さなかったとき**: 字を最後まで流して終える（3.15）。
+5. **待ちに入る前に止められた台本の選択肢**: 字として残す（3.11）。
+6. **選択肢を待つ間の終了**: この spec で直す。ゴーストの切り替えも同じ原因で止まるので、同じ関数で直す（要件 11）。
 
-1. **同じ行に大きい字を足したとき**（3.1）: 【仮定】ふつうの台本で同じ行に大きい字が続くときと同じく、行の基線がそろい、前の字が下がる。行を分けて固定すると、1 行の中で字の高さが食い違う。
-2. **追記の台本の選択肢を選べる時期**（3.9）: 【仮定】前の待ちが続いている間は、現れた時から選べる。ふつうの台本では、表示が全部終わるまで選べない。
-3. **追記の字の途中で選び、ゴーストが台本を返さなかったとき**（3.7、3.9）: 【仮定】追記の字は最後まで流し、終わったら待たずにトークを終える。
-4. **待ちに入る前に止められた台本の選択肢**（3.7、3.11）: 【仮定】選択肢は見えているが待ちが始まっていない時点で追記の台本が来たら、待ちは無かったものとし、字として残す。要件 3.7 は「選ばれるのを待っている」間だけを定めている。
-5. **`\*` の待ちの間の終了の指示**: 【仮定】今の `\![set,choicetimeout,0]` と同じく、トークの終わりを待ってから終了の手順へ進む（`steady.rs:885-889`）。`\*` を使うゴーストが増えると目に付きやすくなるが、終了の決まりはこの spec の外にある。
+## Risks
 
 危険の大きい所は、文字の層と口パクの切る時刻の一致と、待ちの引き継ぎの後始末の 2 つである。前者は同じ合図の列を両方に流して比べる試験、後者は「待ちが終わる道の一覧」の行ごとの試験で押さえる。
