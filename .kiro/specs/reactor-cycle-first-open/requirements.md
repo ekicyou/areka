@@ -36,7 +36,7 @@ areka の開発者は、実機の試験 `present_cycle_opens_twenty_times_near_t
   - 実機の試験の机の運用（`doc/impl-watch.md`）
 - **Adjacent expectations**:
   - 同じウェーブの `readme-viewer` は、`foundation.rs`・`bridge.rs`・`reactor_thread/{mod,menu}.rs`・`trial.rs`・`reactor_real_run.rs` に触らない約束である。説明書の既定の名前の順を `readme.md` が先になるように変えるのは `readme-viewer` で、この spec は順を変えない。この spec は `api.rs`・`lib.rs`・`reactor_thread/app.rs`・`reactor_thread/window/` に触らず、依存も変えない。
-  - 実機の試験と測りは、`doc/impl-watch.md` の排他テストの机を取って 1 本ずつ回す。測りでほかの参加者を止める（ひとり占め）のは、Requirement 3 の 4 のときだけである。
+  - 実機の試験と測りは、`doc/impl-watch.md` の排他テストの机を取って 1 本ずつ回す。測りでほかの参加者を止める（ひとり占め）のは、Requirement 3 の 4・5・7 のときだけで、1 回にまとめる。
 
 ## Requirements
 
@@ -71,10 +71,10 @@ areka の開発者は、実機の試験 `present_cycle_opens_twenty_times_near_t
 
 #### Acceptance Criteria
 1. The 測りの記録 shall この spec の直しを入れる前の今の main を開発用のビルドで 3 回以上測った、筋書き `pick` の 1 回目の `open_ms` を載せる。
-2. The 測りの記録 shall 開発用のビルドで、起動してから最初に本物の右クリックのメニューを開くよう頼んでから開くまでの時間を、3 回以上測った値を載せる。
+2. The 測りの記録 shall 開発用のビルドで、起動してから最初の本物の右クリックのメニューについて、areka がメニューの部品へ頼んでから開くまでの時間を 3 回以上測った値と、項目名をゴーストへ問い合わせる時間が入っていないという断りを載せる。
 3. The 測りの記録 shall この spec の直しを入れる前の今の main で、試験 `present_cycle…` が赤になるかどうかと、赤なら開いた記録が欠けたのが何回目かを載せる。
-4. If 排他テストの机だけで測った値が、1 で 337 ms、2 で 1 秒のどちらかを越えたら, the 測り shall ひとり占めも取って越えたほうを測り直し、その値で 5〜9 を判断する。
-5. If 1 の値が 337 ms を越えるか、2 の値が 1 秒を越えたら, the 測りの記録 shall `version-info-menu` の着地の直前（`deea66d73`）と直後（`f4274d0dd`）も 1 と同じ筋書きとビルドで 3 回以上測った値と、どの着地で遅くなったかの結論を載せる。
+4. If 排他テストの机だけで測った値が、1 で 337 ms、2 で 1 秒のどちらかを越えたら, the 測り shall ひとり占めも取って越えたほうを測り直し、その値で 5〜9 を判断する。線と比べるのは、測った値のうち最大のものとする。
+5. If 1 の値が 337 ms を越えるか、2 の値が 1 秒を越えたら, the 測りの記録 shall `version-info-menu` の着地の直前（`deea66d73`）と直後（`f4274d0dd`）と今の main を、ひとり占めの中で交互に、1 と同じ筋書きとビルドで 3 回以上測った値と、どの着地で遅くなったかの結論を載せる。
 6. If 1 の値が 337 ms 以内なら, the 測りの記録 shall 1 回目の時間は `version-info-menu` より前からあった幅の内だという結論を、測った値とともに載せる。
 7. If 2 の値が 1 秒を越えたら, the 測りの記録 shall どの処理に時間がかかっているかの内訳を載せ、速くするかどうかを開発者の決めとして挙げる。
 8. If 2 の値が 1 秒以内なら, the 測りの記録 shall 利用者向けの直しは要らないという結論を載せる。

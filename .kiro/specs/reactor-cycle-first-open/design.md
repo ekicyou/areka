@@ -71,7 +71,8 @@
 | --- | --- | --- |
 | 開いた知らせの返し方 | `Event` に `PartOpened { ticket }` を足し、結果と同じ線で送る | 主スレッドが起き、着く順も結果と同じ線で決まる。共有の `static` に印を立てる案は、刻みを起こす仕組みが別に要り、テストどうしで値を分け合う |
 | `on_opened` から送る道 | `mod.rs` の関数 `report_opened(ticket)` を直に呼ぶ | `host.rs:219`・`receiver.rs:208` が `super::notify_close_requested` を呼ぶのと同じ形である。`MenuPart::new` に 2 つ目の関数を渡す形は、`menu_tests.rs` も直すことになる。部品を落とした後は `on_opened` が `shown` を見つけられずに戻るので、送らないための仕組みは足さない |
-| 筋書きが知る道 | `TrialScript` に別の関数 `on_opened(now)` を足す。`advance` の引数は変えない | ほかの筋書きのテストを 1 行も直さずに済み、それが 4.2 の確かめになる |
+| 筋書きが知る道 | `TrialScript` に関数 `poll(state, opened, outcome, now)` を足す。開いたことを先に、結果を後に扱い、`advance` を呼ぶ。`advance` の引数は変えない | 扱う順を画面なしで確かめられる。ほかの筋書きのテストを 1 行も直さずに済み、それが 4.2 の確かめになる |
+| `tick` が受け口を読む形 | 「開いたか」と結果を 1 組で、くり返しのたびに読む | 「開いたか」だけをくり返しの外で読むと、前の回の印が次の回に効く。1 組なら、読む場所を誤ると結果の数え方も狂い、`present_cycle` が赤になる |
 | 開かなかった記録 | `warn!`・`event="reactor_trial_not_opened"`・欄 `round`（1 から数えた回）と `limit_ms` | 試験は `reactor_trial_outcome` の行を数えるので、名前を分ける。待っても起きなかった異常で、筋書きは先へ進めるので `warn!` とする |
 
 ### 回の進み方
@@ -95,10 +96,10 @@ stateDiagram-v2
 
 | 場面 | 起きること | 要件 |
 | --- | --- | --- |
-| 開いた知らせと結果が同じ刻みに着く | `tick` は `on_opened` の後に `advance` へ結果を渡す。`advance` は段より先に結果を見るので、閉じを頼まずに次の回へ進む | 1.4 |
+| 開いた知らせと結果が同じ刻みに着く | `poll` は `on_opened` の後に `advance` へ結果を渡す。`advance` は段より先に結果を見るので、閉じを頼まずに次の回へ進む | 1.4 |
 | 結果だけが着き、開いた知らせが無い | 同上。`Opening` から次の回へ進む | 1.4 |
 | 前の回の知らせが、次の回を開いた後に着く | 知らせは番号で前の受け口を引く。その受け口は結果が置かれた時点で表から外れているので、何も起きない | 1.7 |
-| 前の受け口が「開いた」のまま次の回へ移る | `Act::Open` が受け口を新しいものへ替える。`tick` は替えた後に読み直すので、新しい受け口の「まだ」を見る | 1.7 |
+| 前の受け口が「開いた」のまま次の回へ移る | `Act::Open` が受け口を新しいものへ替える。`tick` は替えた後に「開いたか」と結果を 1 組で読み直すので、新しい受け口の「まだ」を見る | 1.7 |
 | 上限と開いた知らせが同じ刻みに重なる | `on_opened` が先なので `Open` へ移り、200 ms 後に閉じる。開かなかった記録は出ない | 1.1・1.3 |
 | 上限で閉じを頼んだ後に開いた知らせが着く | 段は `Closing` なので `on_opened` は何もしない | 1.3 |
 
@@ -121,12 +122,12 @@ stateDiagram-v2
 - `crates/areka-reactor/src/reactor_thread/menu.rs` — `on_opened` の最後（記録の後）で `super::report_opened(ticket)` を呼ぶ。
 - `crates/areka-reactor/src/ledger.rs` — `on_event` の何もしない腕を `Event::Notice(_) | Event::PartOpened { .. }` にする。
 - `crates/areka-reactor/src/foundation.rs` — 受け口に「開いたか」を持たせ、`pump` で立て、`PendingOutcome::opened` を足す。
-- `crates/areka/src/reactor/trial.rs` — `Phase::Opening`・`CYCLE_OPEN_LIMIT`・`TrialScript::on_opened` を足し、`TrialRun::tick` から呼ぶ。
+- `crates/areka/src/reactor/trial.rs` — `Phase::Opening`・`CYCLE_OPEN_LIMIT`・`TrialScript::{on_opened, poll}` を足し、`TrialRun::tick` は `poll` を呼ぶ。
 
 テスト:
 
 - `crates/areka-reactor/src/foundation_tests.rs` — テストを 2 本足す。`text_window`（101〜122 行）の近くには置かない（`readme-viewer` が触りうる）。
-- `crates/areka/src/reactor/trial_tests.rs` — 既存の 1 本と補助 1 つを直し、4 本足す。
+- `crates/areka/src/reactor/trial_tests.rs` — 既存の 1 本と補助 1 つを直し、4 本足す（同じ刻みの確かめは `poll` を呼ぶ）。
 - `crates/areka/tests/reactor_real_run.rs` — 閉じた記録と `reactor_trial_not_opened` の件数の判定と、`spawn_readme` で `readme.md` を消す処理。
 
 文書:
@@ -201,13 +202,23 @@ enum Phase {
 impl TrialScript {
     /// 部品が開いたことを受ける。開くのを待つ段でなければ何もしない。
     fn on_opened(&mut self, now: Instant);
+
+    /// 受け口から 1 組で読んだ「開いたか」と結果を受け、今行う仕事を返す。
+    fn poll(
+        &mut self,
+        state: &FoundationState,
+        opened: bool,
+        outcome: Option<&Outcome>,
+        now: Instant,
+    ) -> Step;
 }
 ```
 
 - `advance` の `Phase::Idle` の腕から `Cycle` を分ける。`Cycle` は `Opening { give_up_at: now + CYCLE_OPEN_LIMIT }` へ移り、`Act::Open` と `wake_at = give_up_at` を返す。ほかの筋書きの腕は変えない。
 - `Phase::Opening` は、`give_up_at` より前なら仕事を出さずに `wake_at = give_up_at` を返す。過ぎたら `reactor_trial_not_opened` を残し、`Closing` へ移って `Act::Close` を返す。
 - `on_opened` は `Opening` のときだけ `Open { close_at: now + self.close_after() }` へ移る。その後は今の `Phase::Open` の腕がそのまま 200 ms 後に閉じる。
-- `TrialRun::tick` は、結果を取って `now` を読んだ後、`advance` の前に、`self.pending` の `opened()` が `true` なら `on_opened(now)` を呼ぶ。刻みのたびに呼ばれても、効くのは 1 回だけである。
+- `poll` は、`opened` が `true` なら `on_opened(now)` を呼び、その後に `advance(state, outcome, now)` を呼んで返す。`opened` は刻みのたびに `true` で渡るが、効くのは 1 回だけである。
+- `TrialRun::tick` は、くり返しの頭で `self.pending` から `opened()` と `take()` を 1 組で読み、`advance` の代わりに `poll` へ渡す。片方だけをくり返しの外へ出さない。
 
 ### 実機の試験（`reactor_real_run.rs`）
 
@@ -263,22 +274,22 @@ done
 - `open_ms` は reactor のスレッドが仕事を受けてから数えるので、送ってから受けるまでの待ちが入らない。差は入る。
 - 試験は土台が使えるようになり、起動の台詞が済んでから右クリックするので、起動の混み合いは入らない。
 
-差に入らないのは、右クリックから `menu_shown` までの時間である。この間に areka は項目名を SHIORI へ問い合わせる（上限 1 秒）。メニューの部品の遅さではないので、3.2 の値に足さない。`measurements.md` にこの断りを書く。
+差に入らないのは、右クリックから `menu_shown` までの時間である。この間に areka は項目名を SHIORI へ問い合わせる（上限 1 秒）。長さはゴーストしだいで、メニューの部品の遅さではないので、3.2 の値に足さない。`measurements.md` にこの断りを書く。
 
 ### 線と次の手
 
-3 回のうち最大の値を線と比べる。1 回でも越えたら「越えた」とみなす。
+3 回のうち最大の値を線と比べる。1 回でも越えたら「越えた」とみなす。337 ms も過去の最大なので、同じ物差しになる。3.3 が 3 回とも緑なら、「再現しなかった」と書く。
 
 | 結果 | すること | 要件 |
 | --- | --- | --- |
 | 3.1 が 337 ms 以内 | 1 回目の時間は `version-info-menu` より前からあった幅の内だ、という結論を書く | 3.6 |
 | 3.2 が 1 秒以内 | 利用者向けの直しは要らない、という結論を書く | 3.8 |
 | どちらかが線を越えた | `request --desk test,sole` でひとり占めも取り、越えたほうを 3 回測り直す。以下はその値で判断する | 3.4 |
-| まだ越えている | `deea66d73` と `f4274d0dd` で 3.1 と同じ `present_pick` を 3 回以上測り、どの着地で遅くなったかの結論を書く | 3.5 |
-| 3.2 がまだ 1 秒を越えている | `build`・`ShowAt`・`ShowAt` の戻りから開いたという知らせまで、の 3 つに一時の記録を足して内訳を測る。この記録はコミットしない。速くするかどうかを開発者の決めとして挙げる | 3.7 |
+| まだ越えている | 同じひとり占めの中で、今の main・`deea66d73`・`f4274d0dd` を交互に、3.1 と同じ `present_pick` で 3 回ずつ測り、どの着地で遅くなったかの結論を書く | 3.5 |
+| 3.2 がまだ 1 秒を越えている | `build`・`ShowAt`・`ShowAt` の戻りから開いたという知らせまで、の 3 つに一時の記録を足し、同じひとり占めの中で内訳を測る。この記録はコミットしない。速くするかどうかを開発者の決めとして挙げる | 3.7 |
 | 3.1 が 700 ms を越えている | `block` も同じ理由で赤になりうることを書き、扱いを開発者の決めとして挙げる | 3.9 |
 
-古いコミットは、机を取る前に `git worktree add --detach target/wt-<SHA> <SHA>` で作り、それぞれの `target` へ試験と 32bit の仲介をビルドする。今の枝は切り替えない。測るときは 2 つを交互に回し、済んだら `git worktree remove` で消す。検体 `emo2.nar`・依存・`real-run-kit` は `deea66d73` から今まで変わっておらず、`present_pick` と `open_ms` はどちらのコミットにもある。
+排他テストの机だけの測りで線を越えたら、ひとり占めを申し込む前に、古い 2 つと、内訳の記録を足した今の main（3.2 が越えたときだけ）をビルドしておく。ほかの参加者を止めるのは 1 回にまとめる。古いコミットは、 `git worktree add --detach target/wt-<SHA> <SHA>` で作り、それぞれの `target` へ試験と 32bit の仲介をビルドする。今の枝は切り替えない。済んだら `git worktree remove` で消す。検体 `emo2.nar`・依存・`real-run-kit` は `deea66d73` から今まで変わっておらず、`present_pick` と `open_ms` はどちらのコミットにもある。
 
 どの結果でも、`cycle` の直し（要件 1）は同じである（3.10）。
 
@@ -324,7 +335,7 @@ done
 | `cycle_closes_two_hundred_milliseconds_after_opening` | 直す | 頼んで 200 ms・9,999 ms たっても閉じない。`on_opened` の 199 ms 後は閉じず、200 ms 後に閉じる | 1.1, 1.2 |
 | `drive_until_finished`（補助）と `cycle_opens_closes_and_receives_twenty_times_then_ends` | 補助だけ直す（開いた後に `on_opened` を呼ぶ） | 20 回の開く・閉じるで終わる | 1.5 |
 | `cycle_records_and_closes_when_the_menu_never_opens` | 足す | 10 秒ちょうどで閉じを出し、`WARN` の `reactor_trial_not_opened` を 1 件残す（`round=1`）。`reactor_trial_outcome` は出ない。その後の `on_opened` では何も起きず、結果が届くと次の回を開く | 1.3 |
-| `an_outcome_before_the_opening_moves_on_without_closing` | 足す | 待つ段で結果だけが届いても、`on_opened` と結果が同じ時刻に続いても、出る仕事は次の `Open` だけ | 1.4 |
+| `an_outcome_before_the_opening_moves_on_without_closing` | 足す | 待つ段で結果だけが届いても、`poll` に「開いた」と結果を同時に渡しても、出る仕事は次の `Open` だけ。同時に渡した後の次の回は、`opened` が `false` のまま 200 ms たっても閉じない | 1.4 |
 | `a_new_round_waits_for_its_own_opening` | 足す | 2 回目を開いた後、`on_opened` を呼ばないまま 200 ms たっても閉じない | 1.7 |
 | `an_opening_does_not_change_the_other_scenarios` | 足す | `Pick`・`Probe`・`Block` は、`on_opened` を呼んでも起きる時刻と仕事が変わらない | 4.2 |
 | `unavailable_ends_every_scenario_after_one_open` | そのまま | 使えないときは 1 回で終わる | 1.6 |
@@ -338,7 +349,7 @@ done
 
 `ledger.rs` の腕は、`pump` が先に受けるので本番では通らない。専用のテストは足さない。
 
-`TrialRun::tick` の配線（`opened` を読んで `on_opened` を呼ぶ 1 行）は、`Foundation` を画面なしで起こす口が `crates/areka` から見えないので、実機の `present_cycle` で確かめる。配線が抜けると毎回 10 秒待つので、`present_cycle` は必ず赤になる。
+`TrialRun::tick` が受け口を 1 組で読んで `poll` へ渡す所は、`Foundation` を画面なしで起こす口が `crates/areka` から見えないので、実機の `present_cycle` で確かめる。配線が抜けると毎回 10 秒待つので赤になり、1 組をくり返しの外で読むと同じ結果を 2 度数えるので赤になる。くり返し全体を切り出して偽の受け口で試す形は、テストのためだけの差し込み口が増えるので取らない。
 
 回し方: `cargo test -p areka-reactor`・`cargo test -p areka`（机は要らない）。
 
@@ -351,11 +362,3 @@ done
 3. `reactor_menu_real_run` の全部を 1 回（4.6）。右クリックのメニューが今までどおり開いて閉じることを見る（4.1）。
 
 2 と 3 で関係の無い試験が赤になったら、その試験だけをもう 1 回走らせる。それでも赤なら `measurements.md` の申し送りに残す（4.7）。`present_cycle` の赤は関係の無い赤に数えない。
-
-## Open Questions
-
-設計の議論で確かめる。どれも、書いてある仮の決めのまま実装に進める。
-
-1. **線と比べる値**: 要件は 3 回以上の値のどれを線と比べるかを書いていない。仮の決めは「最大の値」。過去の 337 ms も最大なので、同じ物差しになる。
-2. **右クリックから `menu_shown` までの時間**: 要件の「頼んでから」を、areka がメニューの部品へ頼んだ時からと読んだ。項目名を SHIORI に問い合わせる時間は入らない。仮の決めは、値には足さず、断りを記録に書く。
-3. **3.3 の回数**: 要件は回数を書いていない。仮の決めは 3 回（1 回 30 秒ほど）。3 回とも緑なら、そのとおりに書く。
