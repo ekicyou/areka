@@ -1,12 +1,14 @@
-//! 座れる窓の見分け（[`super::unsittable`]・[`super::sittable_in`]）と、自分に戻る相手のたどりの檻。
+//! 座れる窓の見分け（[`super::unsittable`]）・自分に戻る相手のたどり・相手と見張る窓の選び方（[`super::pick_target`]）の檻。
 
 use wintf::ecs::RectI;
 use wintf::ecs::window::{WindowFacts, WindowId, WindowView};
 
-use super::osuwari_target::SHELL_CLASSES;
+use super::osuwari_target::{SHELL_CLASSES, sittable_in};
 use super::{
-    RectPx, SeatLinks, SeatScope, SeatTarget, Unsittable, needs_exe, sittable_in, unsittable,
+    RectPx, SeatLinks, SeatScope, SeatTarget, TargetPick, TargetReason, Unsittable, needs_exe,
+    pick_target, unsittable,
 };
+use crate::osuwari_args::OsuwariTarget;
 use crate::seat::{GhostSeatId, GhostSeatIndex, GhostSeatNames};
 
 const OWN_PROCESS: u32 = 10;
@@ -372,4 +374,313 @@ fn ring_that_skips_me_still_ends() {
     assert_eq!(named_own(&links, a(0), WindowId(2)), None);
     links.follow(b(1), b(1));
     assert_eq!(named_own(&links, a(0), WindowId(4)), None);
+}
+
+fn titled(id: isize, title: &str) -> WindowFacts {
+    WindowFacts {
+        title: Some(title.to_owned()),
+        ..app(WindowId(id))
+    }
+}
+
+fn minimized(facts: WindowFacts) -> WindowFacts {
+    WindowFacts {
+        minimized: true,
+        frame: None,
+        ..facts
+    }
+}
+
+fn own(facts: WindowFacts) -> WindowFacts {
+    WindowFacts {
+        process: OWN_PROCESS,
+        ..facts
+    }
+}
+
+fn pick_linked(
+    target: OsuwariTarget,
+    last: Option<isize>,
+    foreground: Option<isize>,
+    windows: &[WindowFacts],
+    links: &SeatLinks,
+) -> TargetPick {
+    let view = WindowView {
+        own_process: OWN_PROCESS,
+        foreground: foreground.map(WindowId),
+        windows: windows.to_vec(),
+    };
+    pick_target(&target, last.map(WindowId), &view, ME, links)
+}
+
+fn pick(
+    target: OsuwariTarget,
+    last: Option<isize>,
+    foreground: Option<isize>,
+    windows: &[WindowFacts],
+) -> TargetPick {
+    pick_linked(target, last, foreground, windows, &SeatLinks::default())
+}
+
+fn by_title(text: &str, windows: &[WindowFacts]) -> TargetPick {
+    pick(OsuwariTarget::Title(text.to_owned()), None, None, windows)
+}
+
+/// `id` に座る答え（枠は [`app`] の枠）。
+fn sits(id: isize, reason: TargetReason, watch: &[isize]) -> TargetPick {
+    TargetPick {
+        target: Some(SeatTarget {
+            id: WindowId(id),
+            frame: RectPx {
+                left: 400,
+                top: 300,
+                right: 1000,
+                bottom: 900,
+            },
+        }),
+        last: Some(WindowId(id)),
+        watch: watch.iter().copied().map(WindowId).collect(),
+        reason,
+    }
+}
+
+fn no_target(last: Option<isize>, reason: Unsittable, watch: &[isize]) -> TargetPick {
+    TargetPick {
+        target: None,
+        last: last.map(WindowId),
+        watch: watch.iter().copied().map(WindowId).collect(),
+        reason: TargetReason::NotFound(reason),
+    }
+}
+
+#[test]
+fn active_takes_the_foreground_and_replaces_the_last_window() {
+    let windows = [app(WindowId(2)), app(WindowId(1))];
+    for last in [None, Some(1), Some(2)] {
+        assert_eq!(
+            pick(OsuwariTarget::Active, last, Some(2), &windows),
+            sits(2, TargetReason::Foreground, &[2])
+        );
+    }
+}
+
+#[test]
+fn active_keeps_the_last_window_while_the_foreground_is_unsittable() {
+    let desktop = classed("Progman", Some("explorer.exe"));
+    let owned = WindowFacts {
+        owned: true,
+        ..app(APP)
+    };
+    for foreground in [own(app(APP)), desktop, owned] {
+        assert_eq!(
+            pick(
+                OsuwariTarget::Active,
+                Some(2),
+                Some(500),
+                &[foreground, app(WindowId(2))]
+            ),
+            sits(2, TargetReason::LastSat, &[2])
+        );
+    }
+    assert_eq!(
+        pick(OsuwariTarget::Active, Some(2), None, &[app(WindowId(2))]),
+        sits(2, TargetReason::LastSat, &[2])
+    );
+}
+
+#[test]
+fn active_never_takes_a_substitute_from_the_other_windows() {
+    let windows = [own(app(APP)), titled(2, "a"), titled(3, "b")];
+    assert_eq!(
+        pick(OsuwariTarget::Active, None, Some(500), &windows),
+        no_target(None, Unsittable::OwnProcess, &[])
+    );
+    assert_eq!(
+        pick(OsuwariTarget::Active, None, None, &windows),
+        no_target(None, Unsittable::Missing, &[])
+    );
+}
+
+#[test]
+fn active_watches_a_foreground_that_may_become_sittable() {
+    let hidden = WindowFacts {
+        visible: false,
+        ..app(APP)
+    };
+    let cloaked = WindowFacts {
+        cloaked: true,
+        ..app(APP)
+    };
+    let unreadable = WindowFacts {
+        frame: None,
+        ..app(APP)
+    };
+    for (foreground, reason) in [
+        (minimized(app(APP)), Unsittable::Minimized),
+        (hidden, Unsittable::Hidden),
+        (cloaked, Unsittable::Cloaked),
+        (unreadable, Unsittable::FrameUnreadable),
+    ] {
+        let windows = [foreground, app(WindowId(2))];
+        assert_eq!(
+            pick(OsuwariTarget::Active, None, Some(500), &windows),
+            no_target(None, reason, &[500])
+        );
+        assert_eq!(
+            pick(OsuwariTarget::Active, Some(2), Some(500), &windows),
+            sits(2, TargetReason::LastSat, &[2, 500])
+        );
+    }
+}
+
+#[test]
+fn last_window_is_remembered_and_watched_until_it_is_gone() {
+    let hidden = WindowFacts {
+        visible: false,
+        ..app(WindowId(2))
+    };
+    let cloaked = WindowFacts {
+        cloaked: true,
+        ..app(WindowId(2))
+    };
+    for (last, reason) in [
+        (minimized(app(WindowId(2))), Unsittable::Minimized),
+        (hidden, Unsittable::Hidden),
+        (cloaked, Unsittable::Cloaked),
+    ] {
+        assert_eq!(
+            pick(
+                OsuwariTarget::Active,
+                Some(2),
+                Some(500),
+                &[own(app(APP)), last]
+            ),
+            no_target(Some(2), reason, &[2])
+        );
+    }
+    assert_eq!(
+        pick(OsuwariTarget::Active, Some(2), Some(500), &[own(app(APP))]),
+        no_target(None, Unsittable::Missing, &[])
+    );
+}
+
+#[test]
+fn title_takes_the_frontmost_sittable_match_and_watches_every_match() {
+    let owned = WindowFacts {
+        owned: true,
+        ..titled(9, "memo dialog")
+    };
+    let windows = [
+        titled(8, "other"),
+        app(WindowId(7)),
+        owned,
+        minimized(titled(6, "memo 1")),
+        titled(5, "my Memo 2"),
+        titled(4, "MEMO 3"),
+    ];
+    assert_eq!(
+        by_title("mEmO", &windows),
+        sits(5, TargetReason::Title, &[4, 5, 6])
+    );
+}
+
+#[test]
+fn title_ignores_case_beyond_ascii_but_not_width() {
+    let hit = |text, title| by_title(text, &[titled(1, title)]).target.is_some();
+    assert!(hit("メモ帳", "無題 - メモ帳"));
+    assert!(hit("ａｂｃ", "「ＡＢＣ」の設定"));
+    assert!(hit("ÉTÉ", "l'été"));
+    assert!(!hit("abc", "ＡＢＣ"));
+    assert!(!hit("めもちょう", "メモ帳"));
+}
+
+#[test]
+fn title_without_a_sittable_match_has_no_target() {
+    assert_eq!(
+        by_title("memo", &[titled(1, "other"), app(WindowId(2))]),
+        no_target(None, Unsittable::Missing, &[])
+    );
+    assert_eq!(
+        by_title("memo", &[minimized(titled(2, "memo")), titled(3, "other")]),
+        no_target(None, Unsittable::Minimized, &[2])
+    );
+}
+
+#[test]
+fn handle_takes_only_that_window() {
+    let windows = [
+        app(WindowId(1)),
+        app(WindowId(2)),
+        minimized(app(WindowId(3))),
+    ];
+    let handle = |number| pick(OsuwariTarget::Handle(number), None, Some(1), &windows);
+    assert_eq!(handle(2), sits(2, TargetReason::Handle, &[2]));
+    assert_eq!(handle(3), no_target(None, Unsittable::Minimized, &[3]));
+    for number in [4, 0, -1, i64::MAX, i64::MIN] {
+        assert_eq!(handle(number), no_target(None, Unsittable::Missing, &[]));
+    }
+}
+
+#[test]
+fn named_miss_keeps_the_last_window_without_sitting_on_it() {
+    let windows = [titled(2, "other")];
+    for target in [
+        OsuwariTarget::Title("memo".to_owned()),
+        OsuwariTarget::Handle(3),
+    ] {
+        assert_eq!(
+            pick(target.clone(), Some(2), Some(2), &windows),
+            no_target(Some(2), Unsittable::Missing, &[2])
+        );
+        assert_eq!(
+            pick(target, Some(1), Some(2), &windows),
+            no_target(None, Unsittable::Missing, &[])
+        );
+    }
+}
+
+#[test]
+fn named_window_may_belong_to_areka_or_the_shell() {
+    let shell = WindowFacts {
+        exe: Some("explorer.exe".to_owned()),
+        class: "Progman".to_owned(),
+        ..titled(2, "memo")
+    };
+    for window in [own(titled(2, "memo")), shell] {
+        let windows = [window];
+        assert_eq!(
+            by_title("memo", &windows),
+            sits(2, TargetReason::Title, &[2])
+        );
+        assert_eq!(
+            pick(OsuwariTarget::Handle(2), None, None, &windows),
+            sits(2, TargetReason::Handle, &[2])
+        );
+    }
+}
+
+#[test]
+fn window_that_leads_back_is_watched_unless_it_is_mine() {
+    let mut links = owners(&[ME, b(0)]);
+    links.sit(b(0), Some(WindowId(1)));
+    let windows = [own(app(WindowId(1))), own(app(WindowId(2)))];
+    let handle = |number| pick_linked(OsuwariTarget::Handle(number), None, None, &windows, &links);
+    assert_eq!(handle(1), no_target(None, Unsittable::LoopsBack, &[]));
+    assert_eq!(handle(2), no_target(None, Unsittable::LoopsBack, &[2]));
+}
+
+#[test]
+fn fix_neither_searches_nor_watches() {
+    assert_eq!(
+        pick(OsuwariTarget::Fix, Some(2), Some(2), &[app(WindowId(2))]),
+        no_target(Some(2), Unsittable::Missing, &[])
+    );
+}
+
+#[test]
+fn debug_output_of_a_pick_has_no_title() {
+    let pick = by_title("memo", &[titled(2, "secret memo")]);
+    assert_eq!(pick.target.map(|target| target.id), Some(WindowId(2)));
+    let shown = format!("{pick:?}");
+    assert!(!shown.contains("memo"), "{shown}");
 }

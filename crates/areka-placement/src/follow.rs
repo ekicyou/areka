@@ -123,9 +123,10 @@ pub use self::osuwari_seat::{
     begin_descript_osuwari, begin_osuwari, commit_osuwari_move, descript_osuwari_spec, end_osuwari,
     is_sticky_child, place_anchored, resit_osuwari,
 };
-// お座りの相手にしてよい窓の見分け。
+// お座りの相手にしてよい窓の見分けと、相手の窓・見張る窓の選び方。
 pub use self::osuwari_target::{
-    SeatLinks, SeatScope, SeatTarget, Unsittable, needs_exe, sittable_in, unsittable,
+    SeatLinks, SeatScope, SeatTarget, TargetPick, TargetReason, Unsittable, needs_exe, pick_target,
+    unsittable,
 };
 // 作業領域へ寄せる鎖の World の口と記録の語。呼び手は `areka_runtime::…` の
 // 起動の並べ直しと詰め直し。記録の語の残り 2 つと純関数の核は、檻が定義元の道で引く。

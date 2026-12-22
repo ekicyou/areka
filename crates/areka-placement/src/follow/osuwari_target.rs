@@ -1,9 +1,10 @@
-//! お座りの相手にしてよい窓の見分け（座れない理由・シェルの窓・自分に戻る相手）。
+//! お座りの相手にしてよい窓の見分け（座れない理由・シェルの窓・自分に戻る相手）と、相手の窓・見張る窓の選び方。
 
 use std::collections::{HashMap, HashSet};
 
 use wintf::ecs::window::{WindowFacts, WindowId, WindowView};
 
+use super::super::osuwari_args::OsuwariTarget;
 use super::super::seat::GhostSeatId;
 use super::RectPx;
 
@@ -46,6 +47,33 @@ pub enum Unsittable {
     /// 座る相手をたどると、座ろうとしている窓に戻る。
     LoopsBack,
     FrameUnreadable,
+}
+
+/// その相手になった理由か、相手が無い理由。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TargetReason {
+    /// 前面の窓。
+    Foreground,
+    /// 直前に座れた窓。
+    LastSat,
+    /// `@文字列` に当たった窓。
+    Title,
+    /// `#数値` の窓。
+    Handle,
+    NotFound(Unsittable),
+    /// 見張りを登録できない。
+    WatchFailed,
+}
+
+/// 選んだ相手と、次の選びへ渡すもの。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TargetPick {
+    pub target: Option<SeatTarget>,
+    /// 次に渡す「直前に座れた窓」。
+    pub last: Option<WindowId>,
+    /// 変わると答えが変わりうる窓（見張る窓・昇順・重複なし）。
+    pub watch: Vec<WindowId>,
+    pub reason: TargetReason,
 }
 
 /// キャラクターの窓 1 つ（席とスコープ）。
@@ -155,7 +183,7 @@ pub fn unsittable(
 }
 
 /// 読んだ窓の列から番号で引いた窓に座れるか。列に無い窓は [`Unsittable::Missing`]。
-pub fn sittable_in(
+pub(super) fn sittable_in(
     view: &WindowView,
     id: WindowId,
     named: bool,
@@ -180,4 +208,94 @@ pub fn sittable_in(
             bottom: frame.bottom,
         },
     })
+}
+
+/// お座りの相手の窓と、見張る窓を選ぶ。`last` は直前に座れた窓。
+///
+/// `view` には前面の窓と `last` と `#数値` の窓を、`@文字列` では題名つきの窓の列も読んでおく。
+pub fn pick_target(
+    target: &OsuwariTarget,
+    last: Option<WindowId>,
+    view: &WindowView,
+    me: SeatScope,
+    links: &SeatLinks,
+) -> TargetPick {
+    let (hits, reason) = match target {
+        OsuwariTarget::Fix => {
+            return TargetPick {
+                target: None,
+                last,
+                watch: Vec::new(),
+                reason: TargetReason::NotFound(Unsittable::Missing),
+            };
+        }
+        OsuwariTarget::Active => (
+            view.foreground.into_iter().collect(),
+            TargetReason::Foreground,
+        ),
+        OsuwariTarget::Title(text) => (titled(view, text), TargetReason::Title),
+        OsuwariTarget::Handle(number) => (
+            isize::try_from(*number).map(WindowId).into_iter().collect(),
+            TargetReason::Handle,
+        ),
+    };
+    let named = *target != OsuwariTarget::Active;
+    let look = |id| sittable_in(view, id, named, me, links);
+    let fallback = last.filter(|_| !named);
+
+    let found = hits
+        .iter()
+        .find_map(|&id| Some((look(id).ok()?, reason)))
+        .or_else(|| Some((look(fallback?).ok()?, TargetReason::LastSat)));
+    let last = match found {
+        Some((target, _)) => Some(target.id),
+        None => last.filter(|&id| look(id) != Err(Unsittable::Missing)),
+    };
+    let reason = match found {
+        Some((_, reason)) => reason,
+        None => TargetReason::NotFound(
+            fallback
+                .or(hits.first().copied())
+                .and_then(|id| look(id).err())
+                .unwrap_or(Unsittable::Missing),
+        ),
+    };
+    let mut watch: Vec<_> = hits
+        .into_iter()
+        .chain(last)
+        .filter(|&id| match look(id) {
+            Err(
+                Unsittable::Missing
+                | Unsittable::Owned
+                | Unsittable::OwnProcess
+                | Unsittable::Shell,
+            ) => false,
+            // 自分の窓は座れるようにならないが、ほかのキャラクターの窓は、そのキャラクターが相手を替えれば座れる。
+            Err(Unsittable::LoopsBack) => links.owners.get(&id) != Some(&me),
+            _ => true,
+        })
+        .collect();
+    watch.sort_unstable();
+    watch.dedup();
+    TargetPick {
+        target: found.map(|(target, _)| target),
+        last,
+        watch,
+        reason,
+    }
+}
+
+/// 題名に `text` を含む窓（手前から）。大文字と小文字は Unicode の決まりで小文字にそろえて比べる。
+fn titled(view: &WindowView, text: &str) -> Vec<WindowId> {
+    let text = text.to_lowercase();
+    view.windows
+        .iter()
+        .filter(|facts| {
+            facts
+                .title
+                .as_ref()
+                .is_some_and(|title| title.to_lowercase().contains(&text))
+        })
+        .map(|facts| facts.id)
+        .collect()
 }
