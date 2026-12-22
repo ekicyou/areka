@@ -1,7 +1,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use areka_reactor::{StartFailure, TextTab, UnavailableReason};
+use areka_reactor::{StartFailure, TabBody, TextTab, UnavailableReason};
 use log_capture_kit::{CapturedEvent, capture};
 use tracing::Level;
 
@@ -44,7 +44,8 @@ fn description() -> TextWindowDescription {
         title: "t".to_owned(),
         tabs: vec![TextTab {
             heading: "ゴースト".to_owned(),
-            text: "g".to_owned(),
+            body: TabBody::Plain("g".to_owned()),
+            status: None,
             copy: None,
         }],
     }

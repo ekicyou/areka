@@ -46,7 +46,7 @@
   - _Requirements: 8.7_
 
 - [ ] 2. 文章の窓（areka-reactor）
-- [ ] 2.1 タブの中身の型と、リンクが押された知らせを足す
+- [x] 2.1 タブの中身の型と、リンクが押された知らせを足す
   - 設計の「線を渡る型」のとおりに、タブの中身（1 つの文章か塊の列）・塊・塊の中身・列の寄せ・文・画像の型と、下の端の文の欄、リンクが押された知らせを足し、crate の根から見せる
   - 今タブを作っている所（説明書の読み込み・バージョン情報・各テスト）を新しい形に追わせる。中身は 1 つの文章のまま、下の端の文は無しにする
   - 塊の列のタブは、2.3 までは文だけを 1 つの文章として出す。本体の知らせの振り分けは、4.3 までは debug の記録だけにする
@@ -233,3 +233,4 @@
 - 1.2: 値が空の `charset,` は、知らない名前 `""` として `unknown_first_line` に載る。4.2 の警告は名前を引用符で囲んで出すと読める。
 - 1.3: `classify_link`（`is_openable_link`）は `mailto:` や `http://` だけの字も通し、見えない字も見ない。3.2 の側で弾く。
 - 1.4：`cargo about` の作り直しの直後、`THIRD-PARTY-NOTICES.md` の作業場の写しに CR が混ざる。LF に直してから `version_info` のテストを走らせる。`-ChecksOnly -License` の赤は `tools/perf/invoke-perf-run.ps1` の自己検査 `move-after-kill: grandchild` の 1 件で、単独の再走は緑（孫の pwsh の待ちが 20 秒までで、負荷のためと推測。未計測）。`unused dependency pulldown-cmark` の警告は 3 章で消えることを確かめる。
+- 2.1: `window/text.rs` の `shown_text` の `Blocks` の枝と `blocks_text` は仮の形。2.3 で、テスト `a_block_tab_shows_only_its_text_as_one_text` と一緒に置き換え、`body_bytes` を「文とコードの長さの和」にする。`icon_actions.rs` の `LinkPressed` は debug の記録だけで、4.3 で置き換えてテストを足す。

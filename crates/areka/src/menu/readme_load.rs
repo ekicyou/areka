@@ -5,7 +5,7 @@ use std::time::Instant;
 
 use areka_ghost::catalog::{readme_charset, readme_file};
 use areka_parsers::charset::{DecodedReadme, decode_readme};
-use areka_reactor::{TextTab, TextWindowDescription};
+use areka_reactor::{TabBody, TextTab, TextWindowDescription};
 use tracing::{debug, error, warn};
 use wintf::ecs::world::WakingSender;
 
@@ -67,12 +67,13 @@ pub(crate) fn describe(title: String, mut tabs: Vec<(Kind, LoadedFile)>) -> Text
             .into_iter()
             .map(|(kind, file)| TextTab {
                 heading: kind.heading().to_owned(),
-                text: match file {
+                body: TabBody::Plain(match file {
                     LoadedFile::Read(decoded) => decoded.text,
                     LoadedFile::Unreadable { file_name } => {
                         format!("{file_name} を読めませんでした。理由は areka の記録にあります。")
                     }
-                },
+                }),
+                status: None,
                 copy: None,
             })
             .collect(),

@@ -68,6 +68,11 @@ pub(crate) fn dispatch(world: &mut World, notice: Notice, now: Instant) {
             on_taskbar_close(world, Entity::PLACEHOLDER);
         }
         Notice::Settings(notice) => crate::settings::on_notice(world, notice),
+        Notice::LinkPressed { url } => tracing::debug!(
+            event = "reactor_link_pressed",
+            url,
+            "[icon_actions] a link was pressed"
+        ),
     }
 }
 

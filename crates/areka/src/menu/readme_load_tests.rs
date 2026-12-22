@@ -14,12 +14,19 @@ fn read(text: &str) -> LoadedFile {
     LoadedFile::Read(decode_readme(text.as_bytes(), None))
 }
 
+fn plain(body: &TabBody) -> &str {
+    match body {
+        TabBody::Plain(text) => text,
+        TabBody::Blocks(blocks) => panic!("塊の列: {blocks:?}"),
+    }
+}
+
 fn headings(d: &TextWindowDescription) -> Vec<&str> {
     d.tabs.iter().map(|t| t.heading.as_str()).collect()
 }
 
 fn texts(d: &TextWindowDescription) -> Vec<&str> {
-    d.tabs.iter().map(|t| t.text.as_str()).collect()
+    d.tabs.iter().map(|t| plain(&t.body)).collect()
 }
 
 fn named<'a>(events: &'a [CapturedEvent], name: &str) -> Vec<&'a CapturedEvent> {
@@ -221,8 +228,8 @@ fn load_logs_lossy_decoding_with_path_and_encoding() {
 
     let (d, events) = capture(|| load(&sources(g, None, None)));
 
-    assert!(d.tabs[0].text.starts_with("あいう"));
-    assert!(d.tabs[0].text.contains('\u{fffd}'));
+    assert!(plain(&d.tabs[0].body).starts_with("あいう"));
+    assert!(plain(&d.tabs[0].body).contains('\u{fffd}'));
     let lossy = named(&events, "readme_window_decode_lossy");
     assert_eq!(lossy.len(), 1, "{events:?}");
     assert_eq!(lossy[0].level, tracing::Level::WARN);
@@ -272,7 +279,7 @@ fn load_reads_a_large_file_whole() {
     let d = load(&sources(g, None, None));
 
     assert!(body.len() > 1024 * 1024);
-    assert_eq!(d.tabs[0].text, body);
+    assert_eq!(plain(&d.tabs[0].body), body);
 }
 
 #[test]

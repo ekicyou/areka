@@ -1,5 +1,6 @@
 //! 文章の窓の部品と、開いている文章の窓の取っ手の控え。
 
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -12,7 +13,7 @@ use windows_reactor::{
     View, ViewContext, VirtualKey, WindowVisuals,
 };
 
-use crate::api::{CopyButton, TextWindowDescription, TextWindowId};
+use crate::api::{Block, BlockBody, CopyButton, TabBody, TextWindowDescription, TextWindowId};
 use crate::bindings::{Clipboard, DataPackage, HWND};
 
 thread_local! {
@@ -81,6 +82,33 @@ fn forget(id: TextWindowId, own: Option<HWND>) {
             open.remove(&id);
         }
     });
+}
+
+/// 1 つの文章として出す字。
+fn shown_text(body: &TabBody) -> Cow<'_, str> {
+    match body {
+        TabBody::Plain(text) => Cow::Borrowed(text),
+        TabBody::Blocks(blocks) => Cow::Owned(blocks_text(blocks)),
+    }
+}
+
+fn blocks_text(blocks: &[Block]) -> String {
+    let lines: Vec<String> = blocks
+        .iter()
+        .filter_map(|block| match &block.body {
+            BlockBody::Text(runs) => Some(runs.iter().map(|run| run.text.as_str()).collect()),
+            BlockBody::Code(text) | BlockBody::Link { text, .. } => Some(text.clone()),
+            BlockBody::Table { rows, .. } => Some(
+                rows.iter()
+                    .flatten()
+                    .map(|cell| blocks_text(cell))
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            ),
+            BlockBody::Image(_) | BlockBody::Rule => None,
+        })
+        .collect();
+    lines.join("\n")
 }
 
 const PADDING: f64 = 12.0;
@@ -177,7 +205,12 @@ impl Component for TextWindow {
                     event = "reactor_text_window_opened",
                     window = input.id.0,
                     open_ms = self.created.elapsed().as_millis() as u64,
-                    body_bytes = input.text.tabs.iter().map(|t| t.text.len()).sum::<usize>(),
+                    body_bytes = input
+                        .text
+                        .tabs
+                        .iter()
+                        .map(|t| shown_text(&t.body).len())
+                        .sum::<usize>(),
                     "[window::text::TextWindow::update] the text window opened"
                 );
             }
@@ -259,7 +292,7 @@ impl Component for TextWindow {
                 }
                 rows.push(
                     TextBlock::new()
-                        .text(&tab.text)
+                        .text(&*shown_text(&tab.body))
                         .is_text_selection_enabled(true)
                         .text_wrapping(TextWrapping::Wrap)
                         .into(),
