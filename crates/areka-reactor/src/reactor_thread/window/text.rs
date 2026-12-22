@@ -3,16 +3,18 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use tracing::{debug, error, info, warn};
 use windows_reactor::{
-    Border, Button, ComboBox, Component, ComponentContext, Grid, GridLength, KeyEventInfo,
-    Orientation, RoutedCallback, ScrollViewer, StackPanel, TabView, TabViewItem, TextBlock,
-    TextWrapping, VerticalAlignment, View, ViewContext, VirtualKey, WindowVisuals,
+    Border, Button, ComboBox, Component, ComponentContext, ComponentTimer, ElementRef, Grid,
+    GridLength, KeyEventInfo, Orientation, RoutedCallback, ScrollViewer, StackPanel, TabView,
+    TabViewItem, TextBlock, TextWrapping, VerticalAlignment, View, ViewContext, VirtualKey,
+    WindowVisuals, keyed,
 };
 
 use super::blocks::{self, Drawing, FailedImages};
+use super::whole_window;
 use crate::api::{
     CellAlign, CopyButton, Notice, TabBody, TextTab, TextWindowDescription, TextWindowId,
 };
@@ -105,6 +107,9 @@ const ZOOMS: [u32; 8] = [50, 75, 100, 125, 150, 200, 300, 400];
 /// 新しく開いた窓の拡大率（100%）の番号。
 const DEFAULT_ZOOM: usize = 2;
 pub(super) const BODY_FONT_SIZE: f64 = 14.0;
+/// 中身は、並べ終わって画面に載るまで焦点を断る。
+const FOCUS_DELAY: Duration = Duration::from_millis(50);
+const FOCUS_TRIES: usize = 20;
 
 /// 拡大率を掛けた字の大きさ。
 pub(super) fn zoomed(size: f64, zoom: usize) -> f64 {
@@ -159,6 +164,16 @@ fn footer(
     )
 }
 
+/// タブの中身のスクロール。窓の題（ゴースト）が替わったら作り直し、先頭から見せる。
+fn scroller(title: &str, content: impl Into<View>) -> Grid {
+    Grid::new().keyed_children([keyed(title, ScrollViewer::new().content(content))])
+}
+
+/// 断られた焦点の頼みを、もう 1 度出すか。
+fn asks_again(tries: usize) -> bool {
+    tries + 1 < FOCUS_TRIES
+}
+
 fn closes_on(key: VirtualKey) -> bool {
     key == VirtualKey::ESCAPE
 }
@@ -201,6 +216,8 @@ pub(in crate::reactor_thread) enum Message {
     Copy(String),
     LinkPressed(String),
     ImageFailed(usize, String),
+    Focus(usize),
+    FocusRefused(usize),
     Close,
 }
 
@@ -213,6 +230,9 @@ pub(in crate::reactor_thread) struct TextWindow {
     copy: CopyState,
     created: Instant,
     own: Option<HWND>,
+    /// 選ばれているタブの本文の包み。
+    content: ElementRef<Border>,
+    focus_timer: Option<ComponentTimer>,
 }
 
 impl TextWindow {
@@ -225,12 +245,18 @@ impl TextWindow {
             copy: CopyState::Idle,
             created,
             own: None,
+            content: ElementRef::new(),
+            focus_timer: None,
         }
     }
 
     fn description_changed(&mut self, text: &TextWindowDescription) {
         self.selected = selected_after(self.selected, text.tabs.len());
         self.failed.clear();
+    }
+
+    fn focus_later(&mut self, tries: usize, context: &ComponentContext<Self>) {
+        self.focus_timer = Some(context.set_timeout(FOCUS_DELAY, Message::Focus(tries)));
     }
 
     fn image_failed(&mut self, tab: usize, source: String) {
@@ -264,8 +290,11 @@ impl Component for TextWindow {
         Self::new(input.id, created)
     }
 
-    fn input_changed(&mut self, input: &Self::Input, _: &ComponentContext<Self>) {
+    fn input_changed(&mut self, input: &Self::Input, context: &ComponentContext<Self>) {
         self.description_changed(&input.text);
+        // WinUI moves the focus to the zoom list when the focused part goes away with the old
+        // content, and then the scroll keys change the zoom instead of scrolling.
+        self.focus_later(0, context);
     }
 
     fn update(&mut self, message: Message, context: &ComponentContext<Self>) {
@@ -286,6 +315,8 @@ impl Component for TextWindow {
                         .sum::<usize>(),
                     "[window::text::TextWindow::update] the text window opened"
                 );
+                // WinUI starts on the zoom list, or outside the window's parts when there is none.
+                self.focus_later(0, context);
             }
             Message::TabSelected(selected) => self.selected = selected,
             Message::ZoomSelected(zoom) => self.zoom = zoom,
@@ -310,6 +341,28 @@ impl Component for TextWindow {
             },
             Message::LinkPressed(url) => send_notice(Notice::LinkPressed { url }),
             Message::ImageFailed(tab, source) => self.image_failed(tab, source),
+            Message::Focus(tries) => {
+                let sender = context.sender();
+                let refused = move || sender.send(Message::FocusRefused(tries));
+                let on_refused = refused.clone();
+                if !self.content.request_focus_result(move |taken| {
+                    if taken != Ok(true) {
+                        on_refused();
+                    }
+                }) {
+                    refused();
+                }
+            }
+            Message::FocusRefused(tries) if asks_again(tries) => {
+                self.focus_later(tries + 1, context);
+            }
+            Message::FocusRefused(_) => warn!(
+                event = "reactor_text_window_failed",
+                step = "focus",
+                window = self.id.0,
+                detail = "the content did not take the focus",
+                "[window::text::TextWindow::update] keys work again after a click in the text"
+            ),
             Message::Close => {
                 // Cleared before closing so a show arriving mid-close is not logged as raised.
                 forget(self.id, self.own);
@@ -378,16 +431,20 @@ impl Component for TextWindow {
                         message: &message,
                     },
                 ));
-                let content = Border::new()
+                let mut content = Border::new()
                     .is_tab_stop(true)
+                    .automation_name(&tab.heading)
                     .on_preview_key_down(on_key.clone())
                     .padding(PADDING)
                     .content(StackPanel::new().spacing(PADDING).children(rows));
+                if self.selected == Some(index) {
+                    content = content.element_ref(&self.content);
+                }
                 TabViewItem::new()
                     .header(&tab.heading)
                     .automation_name(&tab.heading)
                     .is_closable(false)
-                    .content(ScrollViewer::new().content(content))
+                    .content(scroller(&input.text.title, content))
                     .into()
             })
             .collect();
@@ -420,8 +477,8 @@ impl Component for TextWindow {
                 );
             }
         });
-        // Esc pressed inside a tab's content did not reach this root on the real machine, so each
-        // content root carries the same handler.
+        // Esc pressed inside a tab's content did not reach the outermost part on the real machine,
+        // so each content root carries the same handler.
         let mut rows: Vec<View> = vec![tabs.into()];
         if let Some(footer) = footer {
             rows.push(
@@ -433,13 +490,11 @@ impl Component for TextWindow {
                     .into(),
             );
         }
-        let root = Border::new().on_preview_key_down(on_key).content(
-            Grid::new()
-                .rows([GridLength::STAR, GridLength::Auto])
-                .children(rows),
-        );
+        let root = Grid::new()
+            .rows([GridLength::STAR, GridLength::Auto])
+            .children(rows);
         context.window_visuals(WindowVisuals::new().client_size(CLIENT_WIDTH, CLIENT_HEIGHT));
-        context.window_frame(&input.text.title, root)
+        whole_window(context.window_frame(&input.text.title, root), on_key).into()
     }
 }
 

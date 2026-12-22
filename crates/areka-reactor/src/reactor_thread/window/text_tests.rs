@@ -275,3 +275,17 @@ fn a_failed_image_is_kept_and_logged_once_until_the_content_changes() {
     window.description_changed(&description("本文"));
     assert!(window.failed.is_empty());
 }
+
+#[test]
+fn the_scroll_position_belongs_to_the_window_title() {
+    let shown = |title| format!("{:?}", scroller(title, TextBlock::new().text("本文")));
+    assert_eq!(shown("甲 の説明書"), shown("甲 の説明書"));
+    assert_ne!(shown("甲 の説明書"), shown("乙 の説明書"));
+}
+
+#[test]
+fn a_refused_focus_is_asked_again_a_limited_number_of_times() {
+    assert!(asks_again(0));
+    assert!(asks_again(FOCUS_TRIES - 2));
+    assert!(!asks_again(FOCUS_TRIES - 1));
+}

@@ -211,8 +211,9 @@ fn pixel_size(bytes: &[u8]) -> Option<(u32, u32)> {
     jpeg_size(bytes.strip_prefix(b"\xff\xd8")?)
 }
 
-/// JPEG の区切りをたどり、最初のフレームの見出し（SOF）から幅と高さを読む。
+/// JPEG の区切りをたどり、最初のフレームの見出し（SOF）から幅と高さを読む。横倒しの写真は、起こした後の幅と高さにする。
 fn jpeg_size(mut rest: &[u8]) -> Option<(u32, u32)> {
+    let mut on_side = None;
     loop {
         rest = rest.strip_prefix(b"\xff")?;
         let (&marker, after) = rest.split_first()?;
@@ -234,10 +235,45 @@ fn jpeg_size(mut rest: &[u8]) -> Option<(u32, u32)> {
         if matches!(marker, 0xc0..=0xcf) && !matches!(marker, 0xc4 | 0xc8 | 0xcc) {
             let &[_, h1, h2, w1, w2] = data.first_chunk()?;
             let side = |high, low| u32::from(u16::from_be_bytes([high, low]));
-            return Some((side(w1, w2), side(h1, h2)));
+            let (width, height) = (side(w1, w2), side(h1, h2));
+            return Some(if on_side == Some(true) {
+                (height, width)
+            } else {
+                (width, height)
+            });
+        }
+        if marker == 0xe1 && on_side.is_none() {
+            on_side = data.strip_prefix(b"Exif\0\0").map(is_on_side);
         }
         rest = next;
     }
+}
+
+/// EXIF の向きの印が、出すときに 90 度か 270 度回す値か。読めなければ回さない。
+fn is_on_side(exif: &[u8]) -> bool {
+    let orientation = || {
+        let big = exif.starts_with(b"MM");
+        let short = |bytes: &[u8]| {
+            let bytes = *bytes.first_chunk()?;
+            Some(if big {
+                u16::from_be_bytes(bytes)
+            } else {
+                u16::from_le_bytes(bytes)
+            })
+        };
+        let offset = *exif.get(4..)?.first_chunk()?;
+        let offset = if big {
+            u32::from_be_bytes(offset)
+        } else {
+            u32::from_le_bytes(offset)
+        };
+        let table = exif.get(usize::try_from(offset).ok()?..)?;
+        let count = usize::from(short(table)?);
+        let mut entries = table.get(2..)?.chunks(12).take(count);
+        let entry = entries.find(|entry| short(entry) == Some(0x0112))?;
+        short(entry.get(8..)?)
+    };
+    matches!(orientation(), Some(5..=8))
 }
 
 #[cfg(test)]

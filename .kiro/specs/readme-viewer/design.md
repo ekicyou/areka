@@ -173,7 +173,8 @@ crates/areka/tests/
 
 **areka-reactor**
 - `crates/areka-reactor/src/api.rs`・`lib.rs` — 下の「線を渡る型」。
-- `crates/areka-reactor/src/reactor_thread/window/mod.rs` — `mod blocks;`。
+- `crates/areka-reactor/src/reactor_thread/window/mod.rs`・`window_tests.rs` — `mod blocks;` と、窓の中身の全体を包む `whole_window`。
+- `crates/areka-reactor/src/reactor_thread/window/settings.rs` — 一番外側の `Border` を `whole_window` に替えるだけ。
 - `crates/areka-reactor/src/reactor_thread/window/text.rs`・`text_tests.rs` — タブの中身の分かれ道・拡大率・下の端の表示・リンクと画像の知らせ。
 - `crates/areka-reactor/src/lib_tests.rs` — 足した型を `api_types_are_send_and_owned` に載せる。
 - `crates/areka-reactor/src/foundation_tests.rs` — 関数 `text_window` の中の `TextTab` の 2 か所（型が変わるため）。
@@ -415,7 +416,7 @@ fn pixel_size(bytes: &[u8]) -> Option<(u32, u32)>;
 3. 前に読んだものが在れば、ファイルはそれを使う（鍵は、分けた部分を小文字にしてつないだもの）。
 4. 説明書のフォルダから 1 段ずつ `std::fs::symlink_metadata` を見て、`is_symlink()` が真なら断る。この判定はジャンクションにも真を返し、先をたどらない。
 5. 普通のファイルでない・`MAX_IMAGE_BYTES` を超える → 断る。
-6. 見た大きさを限りとして読む。`pixel_size` が None か、幅か高さが 0 → 断る。`MAX_IMAGE_PIXELS` を超える → 断る。画素数は `u64` で掛ける。JPEG の区切りは、長さが 2 に満たないか残りより長ければ None にする。
+6. 見た大きさを限りとして読む。`pixel_size` が None か、幅か高さが 0 → 断る。`MAX_IMAGE_PIXELS` を超える → 断る。画素数は `u64` で掛ける。JPEG の区切りは、長さが 2 に満たないか残りより長ければ None にする。JPEG の向きの印が横倒し（5〜8）なら、幅と高さを入れ替える。
 7. 出す回数ごとに、ファイルの大きさと画素数をそれぞれの合計に足す（上流は、画像の部品 1 つごとにバイト列を写す）。`MAX_TAB_IMAGE_BYTES` か `MAX_TAB_IMAGE_PIXELS` を超える → 断り、以後の画像も全部断る。読む前にも、見た大きさを足すと `MAX_TAB_IMAGE_BYTES` を超えるなら、読まずに同じく断る。読んだ後に断ったファイル（PNG でも JPEG でもない・画素数の超過・途中の読み取りの失敗）の大きさも、読んだ 1 回だけ合計に足す。足さないと、大きなファイルをいくつも指すだけで、読む量が上限を超えて増え続ける。
 
 - 断ったら、その位置に「名前（画像を表示できません）」の `Text` を置く。名前は代わりの文字で、無ければ指し先の最後の部分。長い `data:` に備えて、名前と記録の指し先は先頭の 100 字で切る。
@@ -516,7 +517,9 @@ LinkPressed { url: String },
 - 状態に `zoom: usize`（`ZOOMS = [50, 75, 100, 125, 150, 200, 300, 400]` の番号・作るとき 100%）と `failed: BTreeSet<(usize, String)>`（展開に失敗した画像の、タブの番号と指し先）を足す。`input_changed` は `zoom` を残し、`failed` を空にする。窓を閉じると部品ごと捨てられ、次は 100% から始まる。
 - `Message` に `ZoomSelected(usize)`・`LinkPressed(String)`・`ImageFailed(usize, String)` を足す。リンクは `send_notice(Notice::LinkPressed { url })`、画像は `error!(event = "reactor_text_window_image_failed", window, source)` を残して `failed` に入れる。
 - 根の `Border` の中身を `Grid`（行は `STAR` と `Auto`）にし、上に今の `TabView`、下に「拡大率の `ComboBox`（読み上げの名前は「拡大率」）と下の端の文」を置く。下の行は、選ばれたタブの `status` が在るときだけ出す。バージョン情報の窓は `status` が無いので、見た目は変わらない。
-- `Plain` は今の `TextBlock`。`status` が在るときだけ文字の大きさ 14 × 率を付ける。`Blocks` は `blocks.rs` へ渡す。どちらも、Esc を受ける今の `Border` と `ScrollViewer` の中に置く。
+- `Plain` は今の `TextBlock`。`status` が在るときだけ文字の大きさ 14 × 率を付ける。`Blocks` は `blocks.rs` へ渡す。どちらも、Esc を受ける今の `Border` と `ScrollViewer` の中に置く。`ScrollViewer` には窓の題を鍵に付け、別のゴーストの説明書に替わったら作り直して先頭から見せる。同じゴーストの説明書の読み直しでは、読んでいた位置が残る。同じ名前のゴーストが 2 つ在ると題も同じになるので、片方からもう片方の説明書に替わっても位置が残る。
+- 文章の窓（説明書とバージョン情報）を開いたときと、窓を開いたまま中身が替わったときは、選ばれているタブの本文の `Border` に焦点を頼む（`ElementRef::request_focus_result`）。頼まないと、WinUI は焦点を拡大率の選択へ置き、↓ や Page Down や Home がスクロールでなく拡大率の選択に届くため。拡大率の選択が無いバージョン情報の窓では、題の帯を押した後に Esc も届かない。本文の `Border` には、読み上げのためにタブの見出しを名前として付ける。中身は画面に載るまで焦点を断るので、50 ミリ秒おきに 20 回まで頼み、それでも取れなければ `warn!(step = "focus")` を残す。タブの見出しを押して切り替えたときは頼まない（`version-info-menu` の決めのまま。焦点は見出しに残り、Tab か本文のクリックで本文へ移る）。
+- Esc を受ける一番外側の `Border` は、題の帯も含む窓の中身の全体を包む（`window/mod.rs` の `whole_window`）。この `Border` は、中のどの部品も受けなかったマウスのボタンの離しも受ける。受けないと、題の帯や何も無い所を押したときに、WinUI が焦点を窓の一番外側の `ScrollViewer`（こちらの部品の外）へ移し、Esc がこちらに届かなくなるため（WinUI のソースから読んだ原因。`research.md` 15 章）。文章の窓と設定の窓が同じ関数を使う。
 - `body_bytes` の記録は、塊のタブでは文とコードの長さの和にする。
 
 #### BlockView
@@ -662,7 +665,7 @@ LinkPressed { url: String },
 | 7.4 | スクロール | TextWindow | `ScrollViewer`（今のまま） | — |
 | 7.5 | 幅に合わせる | BlockView | 折り返し・`Stretch::Uniform` | — |
 | 7.6 | 読み直しと差し替え | ReadmeLoad | `replaces`（今のまま）・`BlockImage::bytes` | 選んでから |
-| 7.7 | Esc | TextWindow | 今の `on_preview_key_down` | — |
+| 7.7 | Esc | TextWindow | `on_preview_key_down`（一番外側は `whole_window`） | — |
 | 8.1 | `dist/README.txt` | 文書 | — | — |
 | 8.2 | 網羅台帳 | 文書 | — | — |
 | 8.3 | 決定論のテスト | Testing Strategy | — | — |
@@ -684,6 +687,6 @@ LinkPressed { url: String },
 **実機で確かめるもの**
 5. 上限いっぱいの説明書が開くまでの時間（目標を大きく超えるなら、上限の数を下げる）。
 6. 表の折り返し・半透明の灰色の見分けやすさ・拡大した画像の鮮明さ。
-7. 縦に撮った写真（EXIF の回転）は、幅の数え方が縦横で入れ替わり、元の大きさより大きく出ることがある。出たら、JPEG の向きの印も読むかを決める。
+7. 縦に撮った写真（EXIF の回転）。実機で元の幅の 300 でなく 400 で出たので、JPEG の向きの印（EXIF の Orientation）を読み、横倒しの 5〜8 なら幅と高さを入れ替えて数える。印が読めないときは入れ替えない。
 8. 横に長い表と極端な縦横の画像。1,000 列の表は、読めないが、落ちも待たせもしないので、列の数に上限を置かない。極端な縦横の画像で落ちるか待たされるなら、1 辺の長さの上限を決める。
 9. 拡大率の一覧が開いているときの Esc（設定の窓では一覧だけが閉じた）。

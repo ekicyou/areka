@@ -306,6 +306,64 @@ fn jpeg_size_comes_from_the_first_frame() {
     }
 }
 
+/// 向きの印 1 つだけの EXIF の区切り。
+fn oriented(big: bool, orientation: u16) -> Vec<u8> {
+    let short = |n: u16| {
+        if big {
+            n.to_be_bytes()
+        } else {
+            n.to_le_bytes()
+        }
+    };
+    let long = |n: u32| {
+        if big {
+            n.to_be_bytes()
+        } else {
+            n.to_le_bytes()
+        }
+    };
+    let mut data = b"Exif\0\0".to_vec();
+    data.extend(if big { b"MM" } else { b"II" });
+    data.extend(short(42));
+    data.extend(long(8));
+    data.extend(short(1));
+    data.extend([short(0x0112), short(3)].concat());
+    data.extend(long(1));
+    data.extend([short(orientation), short(0)].concat());
+    data.extend(long(0));
+    segment(0xe1, &data)
+}
+
+#[test]
+fn a_photo_shown_on_its_side_has_its_width_and_height_swapped() {
+    let photo = frame(0xc0, 640, 480);
+    for big in [false, true] {
+        for orientation in 0..=9 {
+            let bytes = jpeg(&[oriented(big, orientation), photo.clone()]);
+            let shown = if (5..=8).contains(&orientation) {
+                (480, 640)
+            } else {
+                (640, 480)
+            };
+            assert_eq!(pixel_size(&bytes), Some(shown), "{big} {orientation}");
+        }
+    }
+}
+
+#[test]
+fn a_broken_orientation_mark_is_ignored() {
+    let whole = oriented(false, 6);
+    // Cut before the end of the entry's value.
+    for len in 4..whole.len() - 6 {
+        let bytes = jpeg(&[segment(0xe1, &whole[4..len]), frame(0xc0, 640, 480)]);
+        assert_eq!(pixel_size(&bytes), Some((640, 480)), "{len}");
+    }
+    let mut far = whole;
+    far[14..18].fill(0xff);
+    let bytes = jpeg(&[far, frame(0xc0, 640, 480)]);
+    assert_eq!(pixel_size(&bytes), Some((640, 480)));
+}
+
 #[test]
 fn broken_jpeg_segments_have_no_size() {
     let good = frame(0xc0, 640, 480);
