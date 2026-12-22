@@ -7,8 +7,8 @@
 
 use crate::error::Damage;
 use crate::state::{
-    DeskSet, LastMerge, MergeRequest, Participant, ParticipantStatus, Recent, RecentKind, State,
-    WaitKind, WaitRecord, WatchInfo,
+    DeskRequest, DeskSet, LastMerge, MergeRequest, Participant, ParticipantStatus, Recent,
+    RecentKind, State, WaitKind, WaitRecord, WatchInfo,
 };
 
 #[path = "plan_turns.rs"]
@@ -136,7 +136,8 @@ pub enum Event {
         id: String,
         desks: DeskSet,
     },
-    /// 机の番が来た。`stopped` はひとり占めを含むときだけ中身が在る（そのとき止まっていた識別）。
+    /// 机の番が来た。負荷テストの候補が停止要請の前に排他テストの机だけを取ったときも、`desks` を
+    /// `Test` にして出す。`stopped` はひとり占めを含むときだけ中身が在る（そのとき止まっていた識別）。
     DeskGranted {
         id: String,
         desks: DeskSet,
@@ -358,7 +359,7 @@ pub fn apply(
             // 持ち主のための停止要請は、この後の番の決め直しが出し直す。
             let stopping = load_phase(state)
                 .filter(|(_, phase)| *phase == LoadPhase::Stopping)
-                .map(|(request, _)| (request.id.clone(), request.purpose.clone()));
+                .map(|(request, _)| request.clone());
             let mut any = false;
             for (key, participant) in state.participants.iter_mut() {
                 let target = id.as_ref().is_none_or(|id| id == key);
@@ -368,8 +369,11 @@ pub fn apply(
                 }
             }
             if any {
-                if let Some((candidate, purpose)) = stopping {
-                    turns::ask_to_stop(state, &candidate, &purpose, now, &mut events);
+                if let Some(DeskRequest {
+                    id, desks, purpose, ..
+                }) = stopping
+                {
+                    turns::ask_to_stop(state, &id, desks, &purpose, now, &mut events);
                 }
                 Verdict::Applied
             } else {

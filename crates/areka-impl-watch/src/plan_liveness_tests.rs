@@ -7,7 +7,7 @@ use super::super::test_support::{
     assert_not_applied, cancel, give_back, leave, load_running, load_test, merge, merged, request,
     run, state_with, stopped,
 };
-use super::{blockers, holds_merge, load_phase, replan};
+use super::{blockers, holds_merge, load_phase, replan, stop_waiting, waits_merge};
 use crate::plan::{Command, Event, LoadPhase, Verdict};
 use crate::state::{DeskSet, MergeDesk, ParticipantStatus, State};
 use crate::test_support::T0;
@@ -160,16 +160,26 @@ fn holds_desk(state: &State, id: &str) -> bool {
         || state.sole.as_ref().is_some_and(|holder| holder.id == id)
 }
 
+/// 停止待ちの申込者。
+fn stop_waiting_id(state: &State) -> Option<&str> {
+    stop_waiting(state).map(|request| request.id.as_str())
+}
+
 /// 到達した状態の不変の決まりと固定点。`trail` は失敗の見出しに出す手順。
 fn check_invariants(state: &State, trail: &str) {
+    let taker = stop_waiting_id(state);
     let mut seen = BTreeSet::new();
     for request in &state.requests {
         assert!(
-            !holds_desk(state, &request.id),
-            "申し込みを待つ者が机を持つ: {trail}"
+            !holds_desk(state, &request.id) || taker == Some(request.id.as_str()),
+            "停止待ちでない者が申し込みを待ちながら机を持つ: {trail}"
         );
         assert!(seen.insert(&request.id), "申し込みが 2 つ: {trail}");
     }
+    assert!(
+        taker.is_none() || state.sole.is_none(),
+        "停止待ちの申込者とひとり占めの持ち主が同時に居る: {trail}"
+    );
     if let Some(sole) = state.sole.as_ref().filter(|sole| sole.running) {
         let test = state.test.as_ref().map(|holder| holder.id.as_str());
         assert_eq!(test, Some(sole.id.as_str()), "走っている印の組: {trail}");
@@ -181,6 +191,15 @@ fn check_invariants(state: &State, trail: &str) {
         .chain(state.requests.iter().map(|request| &request.id))
         .collect();
     for (repo, desk) in &state.merge {
+        if let Some(holder) = desk.holder.as_ref() {
+            let participant = state.participants.get(&holder.id);
+            let status = participant.map(|participant| participant.status);
+            assert_eq!(
+                status,
+                Some(ParticipantStatus::Working),
+                "{repo} のマージの机の持ち主が作業中でない: {trail}"
+            );
+        }
         for waiting in &desk.queue {
             assert!(
                 !blocked.contains(&waiting.id),
@@ -191,7 +210,7 @@ fn check_invariants(state: &State, trail: &str) {
     }
     match load_phase(state) {
         Some((request, LoadPhase::Reserved)) => {
-            let clear = blockers(state, request).is_clear();
+            let clear = blockers(state, request, LoadPhase::Reserved).is_clear();
             assert!(!clear, "予約の段で進める条件が満ちている: {trail}");
             let idle = state.participants.iter().find(|(key, participant)| {
                 **key != request.id && participant.status != ParticipantStatus::Working
@@ -202,6 +221,12 @@ fn check_invariants(state: &State, trail: &str) {
             );
         }
         Some((request, LoadPhase::Stopping)) => {
+            let clear = blockers(state, request, LoadPhase::Stopping).is_clear();
+            assert!(!clear, "停止の段で始める条件が満ちている: {trail}");
+            assert!(
+                !request.desks.has_test() || state.test.is_some(),
+                "停止の段で候補の要る排他テストの机が空いている: {trail}"
+            );
             let stray = state.participants.iter().find(|(key, participant)| {
                 **key != request.id
                     && participant.status != ParticipantStatus::Working
@@ -224,11 +249,15 @@ fn check_invariants(state: &State, trail: &str) {
     assert!(events.is_empty(), "固定点の出来事: {trail}: {events:?}");
 }
 
-/// 協力的な進め方の次の 1 手（状態だけで決まる）。返す者がマージの持ち主なら、続けて `merged`
+/// 協力的な進め方の次の 1 手（状態だけで決まる）。待っている者は諦めない: 停止待ちの申込者は机を
+/// 返さず、申し込みかマージの番を待つ者は「止まった」を報告しない（どちらかを許すと、互いに待ち合う
+/// 状態が在っても先へ進んでしまい、見つからない）。返す者がマージの持ち主なら、続けて `merged`
 /// まで進める（完了の手順の本筋: `request --desk test` → 受けたら返す → `merged`）。
 fn cooperative_move(state: &State) -> Option<Command> {
-    // 排他テストの机とひとり占めの持ち主は返す。
-    if let Some(id) = state.test.as_ref().map(|holder| &holder.id) {
+    // 排他テストの机（停止待ちの申込者を除く）とひとり占めの持ち主は返す。
+    let taker = stop_waiting_id(state);
+    let holder = state.test.as_ref().map(|holder| holder.id.as_str());
+    if let Some(id) = holder.filter(|id| taker != Some(*id)) {
         return Some(give_back(id, None));
     }
     if let Some(id) = state.sole.as_ref().map(|holder| &holder.id) {
@@ -243,22 +272,17 @@ fn cooperative_move(state: &State) -> Option<Command> {
         if in_requests(state, id) {
             continue;
         }
-        let waits = state.merge.values().flat_map(|desk| &desk.queue);
-        return Some(if waits.into_iter().any(|request| request.id == *id) {
+        return Some(if waits_merge(state, id) {
             merged(id)
         } else {
             request(id, DeskSet::Test)
         });
     }
-    // 申し込みの無い停止要請中の者は `stopped`。ひとり占めを含む申し込みを待つ停止要請中の者も、
-    // 見張りの停止要請に従って `stopped` する（番は止まったままでも来る・決まり 5）。排他テストの机
-    // だけを待つ停止要請中の者は番が来る（決まり 3）ので待つ。止まった者は待つ。
-    let only_test = |id: &str| {
-        let mut own = state.requests.iter().filter(|request| request.id == id);
-        own.any(|request| !request.desks.has_sole())
-    };
+    // 何も待っていない停止要請中の者は `stopped`。止まった者は待つ。
     let asked = state.participants.iter().find(|(key, participant)| {
-        participant.status == ParticipantStatus::StopRequested && !only_test(key)
+        participant.status == ParticipantStatus::StopRequested
+            && !in_requests(state, key)
+            && !waits_merge(state, key)
     });
     asked.map(|(key, _)| stopped(key))
 }
@@ -306,48 +330,54 @@ fn drive_cooperatively(
     events
 }
 
-/// 机の番が来た識別（出来事の順）。
-fn granted_ids(events: &[Event]) -> Vec<String> {
+/// 机の番が来た識別と机の組（出来事の順）。
+fn granted_desks(events: &[Event]) -> Vec<(String, DeskSet)> {
     let granted = events.iter().filter_map(|event| match event {
-        Event::DeskGranted { id, .. } => Some(id.clone()),
+        Event::DeskGranted { id, desks, .. } => Some((id.clone(), *desks)),
         _ => None,
     });
     granted.collect()
 }
 
 /// 名前のある場面: マージの持ち主 M の排他テストの申し込み・L の負荷テストの待ち・U の UI テストの
-/// 申し込みを `order` の順に重ね（U は L の後）、U が予約の段で作業中のままであることと、協力的な
-/// 進め方で全部が `grants` の順に渡ることを確かめる。
-fn overlapping_scene(order: &[&str], grants: [&str; 3]) {
+/// 申し込みを `order` の順に重ね（U は L の後）、手ごとの L の段が `phases`（申し込みの前と、番が
+/// 来た後は `None`）で、予約の段の間は U が作業中のままであることと、協力的な進め方で全部が
+/// `grants` の順に渡ることを確かめる。
+fn overlapping_scene(order: [&str; 3], phases: [Option<LoadPhase>; 3], grants: &[(&str, DeskSet)]) {
     let mut state = state_with(&["L", "M", "U"]);
     run(&mut state, &merge("M", "r1", false), Some("M"), T0);
     assert!(holds_merge(&state, "M"));
     let mut events = Vec::new();
-    let mut load_waits = false;
-    for who in order {
-        let cmd = match *who {
+    let mut asked = false;
+    for (who, expected) in order.into_iter().zip(phases) {
+        let cmd = match who {
             "L" => load_test(who),
             _ => request(who, DeskSet::Test),
         };
         let got = run(&mut state, &cmd, Some(who), T0);
         assert_eq!(got.verdict, Verdict::Applied, "{who} の申し込み: {order:?}");
         events.extend(got.events);
-        load_waits |= *who == "L";
-        if load_waits {
-            let phase = load_phase(&state).map(|(request, phase)| (request.id.as_str(), phase));
-            assert_eq!(
-                phase,
-                Some(("L", LoadPhase::Reserved)),
-                "{who} の後: {order:?}"
-            );
-        }
-        let status = state.participants["U"].status;
-        assert_eq!(status, ParticipantStatus::Working, "{who} の後: {order:?}");
+        let phase = load_phase(&state).map(|(request, phase)| (request.id.as_str(), phase));
+        let expected = expected.map(|phase| ("L", phase));
+        assert_eq!(phase, expected, "{who} の後: {order:?}");
+        // U が止められるのは、L が机を取ったときに U がまだ申し込んでいない順だけ。
+        asked |= who == "L" && stop_waiting_id(&state) == Some("L");
+        let status = if asked {
+            ParticipantStatus::StopRequested
+        } else {
+            ParticipantStatus::Working
+        };
+        assert_eq!(state.participants["U"].status, status, "{who}: {order:?}");
     }
     let trail = format!("{order:?}");
     check_invariants(&state, &trail);
     events.extend(drive_cooperatively(&mut state, &mut HashSet::new(), &trail));
-    assert_eq!(granted_ids(&events), grants, "{order:?}");
+    let grants = grants.iter().map(|(id, desks)| ((*id).to_owned(), *desks));
+    assert_eq!(
+        granted_desks(&events),
+        grants.collect::<Vec<_>>(),
+        "{order:?}"
+    );
     assert!(
         !state.participants.contains_key("M"),
         "M はマージを済ませた"
@@ -356,11 +386,18 @@ fn overlapping_scene(order: &[&str], grants: [&str; 3]) {
 
 #[test]
 fn merge_holder_test_load_wait_and_stop_requested_ui_test_all_drain() {
-    // どの順でも M が借り直して `merged` し、停止の段で停止要請中になった U が受け、U が止まってから
-    // L が受ける。
-    overlapping_scene(&["L", "U", "M"], ["M", "U", "L"]);
-    overlapping_scene(&["L", "M", "U"], ["M", "U", "L"]);
-    overlapping_scene(&["M", "L", "U"], ["M", "U", "L"]);
+    use LoadPhase::{Reserved, Stopping};
+    let took = ("L", DeskSet::Test);
+    let started = ("L", DeskSet::TestSole);
+    let (m, u) = (("M", DeskSet::Test), ("U", DeskSet::Test));
+    // 机が空いていれば L が取り、M と U は申し込んだだけで止まっていると数えられる。最後の申し込みで
+    // L が始まり、済めば早い順に受ける。
+    let phases = [Some(Stopping), Some(Stopping), None];
+    overlapping_scene(["L", "U", "M"], phases, &[took, started, u, m]);
+    overlapping_scene(["L", "M", "U"], phases, &[took, started, m, u]);
+    // M が先に机を借りていれば、返るまで誰も止めない。L が取った後も、M の `merged` までは始まらない。
+    let phases = [None, Some(Reserved), Some(Reserved)];
+    overlapping_scene(["M", "L", "U"], phases, &[m, took, started, u]);
 }
 
 #[test]

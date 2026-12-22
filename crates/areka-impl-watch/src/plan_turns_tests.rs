@@ -1,11 +1,11 @@
-//! `plan::turns` のテスト: 申し込み・返し・番の決め直し（一度に渡す・追い越し・持ちながら・
+//! `plan::turns` のテスト: 申し込み・返し・番の決め直し（両方の机の番・追い越し・持ちながら・
 //! 返し方・固定点）。支えは親の `plan_test_support.rs` を読むだけ。
 
 use super::super::test_support::{
-    PURPOSE, REPO, applied, ask_to_stop, assert_not_applied, cancel, desk_requested, give_back,
-    granted, hold_load, hold_merge, hold_sole, hold_test, joined, load_done, load_running,
-    new_participant, queue_load, queue_merge, queue_request, recorded_running, request, resumed,
-    returned, run, state_with, stop_for, stop_reported, stopped, test_freed, test_freed_record,
+    PURPOSE, REPO, applied, ask_to_stop, assert_not_applied, cancel, give_back, granted, hold_load,
+    hold_merge, hold_sole, hold_test, joined, load_done, load_running, new_participant, queue_load,
+    queue_merge, queue_request, queue_stop_waiting, recorded_running, request, resumed, returned,
+    run, state_with, stop_for, stop_reported, stopped, test_freed, test_freed_record,
 };
 use super::replan;
 use crate::plan::{Command, Event};
@@ -46,10 +46,10 @@ fn assert_fixed_point(state: &State, label: &str) {
     assert!(events.is_empty(), "{label}: {events:?}");
 }
 
-/// 一度に渡す: 止まる必要のある全員が止まっていて、両方の机が空いていれば、
-/// `test,sole` の申し込みは 1 回の呼び出しで両方を受け、出来事 `DeskGranted` は 1 件。
+/// 止まる必要のある全員が止まっていて、両方の机が空いていれば、`test,sole` の申し込みは 1 回の
+/// 呼び出しで両方を受ける。出来事 `DeskGranted` は、机を取ったときと始まるときの 1 件ずつ。
 #[test]
-fn test_and_sole_are_granted_at_once_in_one_call() {
+fn test_and_sole_are_both_granted_in_one_call_when_everyone_has_stopped() {
     let mut state = state_with(&["a", "b"]);
     stop_for(&mut state, "b", "a");
 
@@ -65,7 +65,8 @@ fn test_and_sole_are_granted_at_once_in_one_call() {
         .iter()
         .filter(|event| matches!(event, Event::DeskGranted { .. }))
         .collect();
-    assert_eq!(grants, [&granted("a", DeskSet::TestSole, &["b"])]);
+    let took = granted("a", DeskSet::Test, &[]);
+    assert_eq!(grants, [&took, &granted("a", DeskSet::TestSole, &["b"])]);
     assert_eq!(state.test.as_ref().map(|h| h.id.as_str()), Some("a"));
     let sole = state.sole.as_ref().expect("ひとり占めの持ち主が居る");
     assert_eq!(
@@ -108,10 +109,16 @@ fn a_sole_only_request_gets_only_the_sole_desk() {
     assert_fixed_point(&state, "joined test");
 }
 
-/// 一部を渡さない: 排他テストの机が空いていても、ひとり占めが渡せない間（止まって
-/// いない者が居る・マージの持ち主が居る）は、`test,sole` の申し込みにどちらの机も渡さない。
+/// 始めてよい番は一部だけでは来ない: ひとり占めが渡せない間（止まっていない者が居る・マージの
+/// 持ち主が居る）は、`test,sole` の申し込みは排他テストの机を取るだけで、待ち行列に残る。
 #[test]
-fn test_and_sole_get_nothing_while_the_sole_desk_cannot_be_granted() {
+fn a_load_request_only_takes_the_test_desk_while_the_sole_desk_cannot_be_granted() {
+    let only_took = |events: &[Event]| {
+        let grants = events
+            .iter()
+            .filter(|event| matches!(event, Event::DeskGranted { .. }));
+        grants.eq([&granted("a", DeskSet::Test, &[])])
+    };
     // b がまだ止まっていない。
     let mut not_stopped = state_with(&["a", "b"]);
     let got = run(
@@ -120,13 +127,13 @@ fn test_and_sole_get_nothing_while_the_sole_desk_cannot_be_granted() {
         Some("a"),
         T0 + 1,
     );
-    assert!(no_grant(&got.events), "{:?}", got.events);
-    assert_eq!(holders(&not_stopped), (None, None), "not stopped");
+    assert!(only_took(&got.events), "{:?}", got.events);
+    assert_eq!(holders(&not_stopped), (Some("a"), None), "not stopped");
     assert_eq!(waiting(&not_stopped), [("a", DeskSet::TestSole)]);
     assert_eq!(status(&not_stopped, "b"), ParticipantStatus::StopRequested);
     assert_fixed_point(&not_stopped, "not stopped");
 
-    // c が pasta のマージの机を持つ: b に停止要請も出ない。
+    // c が pasta のマージの机を持つ: b には停止要請が出て、c には出ない。
     let mut merging = state_with(&["a", "b", "c"]);
     hold_merge(&mut merging, "pasta", "c");
     let got = run(
@@ -135,110 +142,123 @@ fn test_and_sole_get_nothing_while_the_sole_desk_cannot_be_granted() {
         Some("a"),
         T0 + 1,
     );
-    assert!(no_grant(&got.events), "{:?}", got.events);
-    assert_eq!(holders(&merging), (None, None), "merging");
+    assert!(only_took(&got.events), "{:?}", got.events);
+    assert_eq!(holders(&merging), (Some("a"), None), "merging");
     assert_eq!(waiting(&merging), [("a", DeskSet::TestSole)]);
-    assert_eq!(status(&merging, "b"), ParticipantStatus::Working);
+    assert_eq!(status(&merging, "b"), ParticipantStatus::StopRequested);
+    assert_eq!(status(&merging, "c"), ParticipantStatus::Working);
     assert_fixed_point(&merging, "merging");
 
-    // 古い決まりで b が止まった状態でも、マージの持ち主が居る間は渡さない。
+    // b が止まっても、マージの持ち主が居る間は渡さない。
     let mut stopped_merging = state_with(&["a", "b", "c"]);
     stop_for(&mut stopped_merging, "b", "a");
     hold_merge(&mut stopped_merging, "pasta", "c");
-    queue_load(&mut stopped_merging, "a", T0 + 1);
+    queue_stop_waiting(&mut stopped_merging, "a", T0 + 1);
     assert_fixed_point(&stopped_merging, "stopped while merging");
 }
 
-/// 追い越し: 先の `test,sole` が止まりを待つ間に、後から申し込んだマージの持ち主の
-/// `test` が同じ呼び出しで渡る。先の申し込みのために排他テストの机を取っておかない。
+/// 追い越し: 先の `test,sole` が排他テストの机の空くのを待つ間に、後から申し込んだマージの持ち主の
+/// `test` が、机の空いた呼び出しで先に渡る。
 #[test]
 fn a_later_test_request_of_a_merge_holder_overtakes_a_waiting_load_test() {
     let mut state = state_with(&["a", "b", "c"]);
     hold_merge(&mut state, REPO, "b");
+    hold_test(&mut state, "c");
     run(
         &mut state,
         &request("a", DeskSet::TestSole),
         Some("a"),
         T0 + 1,
     );
-    assert_eq!(status(&state, "c"), ParticipantStatus::Working);
+    run(&mut state, &request("b", DeskSet::Test), Some("b"), T0 + 2);
+    assert_eq!(holders(&state), (Some("c"), None));
 
-    let got = run(&mut state, &request("b", DeskSet::Test), Some("b"), T0 + 2);
+    let got = run(&mut state, &give_back("c", None), Some("c"), T0 + 3);
 
     assert_eq!(
         got,
         applied(
             true,
             vec![
-                desk_requested("b", DeskSet::Test),
+                test_freed("c", "returned"),
+                returned("c", DeskSet::Test),
                 granted("b", DeskSet::Test, &[]),
             ]
         )
     );
     assert_eq!(holders(&state), (Some("b"), None));
+    assert_eq!(status(&state, "c"), ParticipantStatus::Working);
     assert_eq!(waiting(&state), [("a", DeskSet::TestSole)]);
     let merge = state.merge[REPO].holder.as_ref().map(|h| h.id.as_str());
     assert_eq!(merge, Some("b"), "マージの机は持ったまま");
     assert_fixed_point(&state, "overtaken");
 }
 
-/// ひとり占めを含む申し込みが停止の段で待たれる間、排他テストの机は「停止要請中」の者とマージの
-/// 持ち主にだけ渡り、「作業中」の者（マージの机を待つ者を含む）には渡らない。予約の段では、後に
-/// 並んだ「作業中」の者には渡らず、マージの持ち主には渡る。
+/// 予約の段では、空いた排他テストの机は、後に並んだ「作業中」の者には渡らず、マージの持ち主には
+/// 渡る。停止の段では、ひとり占めだけの申し込みが待たれる間は「停止要請中」の者とマージの持ち主に
+/// だけ渡り（マージの机を待つ「作業中」の者には渡らない）、負荷テストが机を取った後は誰にも渡らない。
 #[test]
-fn while_a_load_test_waits_the_test_desk_goes_only_to_the_asked_and_merge_holders() {
-    // 予約の段: m が pasta のマージの机を持つ間に a の負荷テストが待たれる。
-    let reserved = || {
-        let mut state = state_with(&["a", "m", "x"]);
+fn while_a_request_with_sole_waits_the_test_desk_goes_only_to_those_the_phase_allows() {
+    // 予約の段: t が排他テストの机を持つ間に a の負荷テストが待たれ、t が机を返す。
+    let freed_after = |who: &str| {
+        let mut state = state_with(&["a", "m", "t", "x"]);
         hold_merge(&mut state, "pasta", "m");
+        hold_test(&mut state, "t");
         queue_load(&mut state, "a", T0 + 1);
+        run(&mut state, &request(who, DeskSet::Test), Some(who), T0 + 2);
+        assert_eq!(status(&state, "x"), ParticipantStatus::Working, "{who}");
+        run(&mut state, &give_back("t", None), Some("t"), T0 + 3);
+        assert_fixed_point(&state, who);
         state
     };
-    let mut later = reserved();
-    let got = run(&mut later, &request("x", DeskSet::Test), Some("x"), T0 + 2);
-    assert!(no_grant(&got.events), "{:?}", got.events);
-    assert_eq!(status(&later, "x"), ParticipantStatus::Working);
-    assert_eq!(holders(&later), (None, None), "reserved later");
-    assert_fixed_point(&later, "reserved later");
-    let mut holder = reserved();
-    let got = run(&mut holder, &request("m", DeskSet::Test), Some("m"), T0 + 2);
-    assert!(got.events.contains(&granted("m", DeskSet::Test, &[])));
-    assert_eq!(holders(&holder), (Some("m"), None), "reserved merge holder");
-    assert_fixed_point(&holder, "reserved merge holder");
+    assert_eq!(holders(&freed_after("x")), (Some("a"), None), "later");
+    assert_eq!(
+        holders(&freed_after("m")),
+        (Some("m"), None),
+        "merge holder"
+    );
 
-    // 停止の段: a の負荷テストが待たれ、z はまだ止まっていない（ひとり占めは渡らない）。
-    let base = || {
-        let mut state = state_with(&["a", "x", "z"]);
-        queue_load(&mut state, "a", T0 + 1);
-        ask_to_stop(&mut state, "z", "a");
-        state
-    };
+    // 停止の段: a の申し込みが待たれ、z はまだ止まっていない（ひとり占めは渡らない）。
+    for (desks, lent) in [(DeskSet::Sole, true), (DeskSet::TestSole, false)] {
+        let label = desks.as_str();
+        let holder = |borrower| (Some(if lent { borrower } else { "a" }), None);
+        let base = || {
+            let mut state = state_with(&["a", "x", "z"]);
+            queue_request(&mut state, "a", desks, T0 + 1);
+            if desks.has_test() {
+                hold_test(&mut state, "a");
+            }
+            ask_to_stop(&mut state, "z", "a");
+            state
+        };
 
-    // マージの机を待つ x は止まる必要が無いので「作業中」のまま。その `test` は渡らない（マージを
-    // 待つ者の申し込みは断られるので、申し込みは状態を組み立てて置く）。
-    let mut working = base();
-    queue_merge(&mut working, "pasta", "x", T0);
-    queue_request(&mut working, "x", DeskSet::Test, T0 + 2);
-    let mut events = Vec::new();
-    replan(&mut working, T0 + 3, &mut events);
-    assert!(events.is_empty(), "{events:?}");
-    assert_eq!(status(&working, "x"), ParticipantStatus::Working);
-    assert_eq!(holders(&working), (None, None), "working");
+        // マージの机を待つ x は止まる必要が無いので「作業中」のまま。その `test` は渡らない（マージを
+        // 待つ者の申し込みは断られるので、申し込みは状態を組み立てて置く）。
+        let mut working = base();
+        queue_merge(&mut working, "pasta", "x", T0);
+        queue_request(&mut working, "x", DeskSet::Test, T0 + 2);
+        assert_fixed_point(&working, label);
 
-    // 停止要請中の z の `test` は渡る。
-    let mut asked = base();
-    let got = run(&mut asked, &request("z", DeskSet::Test), Some("z"), T0 + 2);
-    assert!(got.events.contains(&granted("z", DeskSet::Test, &[])));
-    assert_eq!(holders(&asked), (Some("z"), None), "asked");
-    assert_fixed_point(&asked, "asked");
+        let mut asked = base();
+        let got = run(&mut asked, &request("z", DeskSet::Test), Some("z"), T0 + 2);
+        let grant = granted("z", DeskSet::Test, &[]);
+        assert_eq!(got.events.contains(&grant), lent, "{label}");
+        assert_eq!(holders(&asked), holder("z"), "{label}");
+        assert_fixed_point(&asked, label);
 
-    // マージの持ち主の x の `test` は渡る。
-    let mut holder = base();
-    hold_merge(&mut holder, "pasta", "x");
-    let got = run(&mut holder, &request("x", DeskSet::Test), Some("x"), T0 + 2);
-    assert!(got.events.contains(&granted("x", DeskSet::Test, &[])));
-    assert_eq!(holders(&holder), (Some("x"), None), "merge holder");
-    assert_fixed_point(&holder, "merge holder");
+        let mut merging = base();
+        hold_merge(&mut merging, "pasta", "x");
+        let got = run(
+            &mut merging,
+            &request("x", DeskSet::Test),
+            Some("x"),
+            T0 + 2,
+        );
+        let grant = granted("x", DeskSet::Test, &[]);
+        assert_eq!(got.events.contains(&grant), lent, "{label}");
+        assert_eq!(holders(&merging), holder("x"), "{label}");
+        assert_fixed_point(&merging, label);
+    }
 }
 
 /// 「止まった」の者の `test` は渡らず、ひとり占めの申し込みが消えて再開した同じ呼び出しで
@@ -246,13 +266,13 @@ fn while_a_load_test_waits_the_test_desk_goes_only_to_the_asked_and_merge_holder
 #[test]
 fn a_stopped_participant_gets_the_test_desk_in_the_call_that_resumes_it() {
     let mut state = state_with(&["a", "b", "c"]);
-    queue_load(&mut state, "a", T0 + 1);
+    queue_stop_waiting(&mut state, "a", T0 + 1);
     stop_for(&mut state, "b", "a");
     ask_to_stop(&mut state, "c", "a");
 
     let got = run(&mut state, &request("b", DeskSet::Test), Some("b"), T0 + 2);
     assert!(no_grant(&got.events), "{:?}", got.events);
-    assert_eq!(holders(&state), (None, None));
+    assert_eq!(holders(&state), (Some("a"), None));
     assert_eq!(status(&state, "b"), ParticipantStatus::Stopped);
     assert_fixed_point(&state, "stopped");
 
@@ -273,7 +293,8 @@ fn a_stopped_participant_gets_the_test_desk_in_the_call_that_resumes_it() {
 }
 
 /// 排他テストの机を持つ者の「止まった」の報告で机が空き、出来事 `TestFreed`（訳
-/// `stopped`）と最近の出来事が 1 件ずつ残る。空いたので待っていた負荷テストに同じ呼び出しで番が来る。
+/// `stopped`）と最近の出来事が 1 件ずつ残る。空いた机を待っていた負荷テストが同じ呼び出しで取り、
+/// ほかに止まる者が居ないのでそのまま始まる。
 #[test]
 fn reporting_stopped_frees_the_test_desk_and_records_it_once() {
     let mut state = state_with(&["a", "b"]);
@@ -290,6 +311,7 @@ fn reporting_stopped_frees_the_test_desk_and_records_it_once() {
             vec![
                 stop_reported("b"),
                 test_freed("b", "stopped"),
+                granted("a", DeskSet::Test, &[]),
                 granted("a", DeskSet::TestSole, &["b"]),
             ]
         )

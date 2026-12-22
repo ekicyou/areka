@@ -265,7 +265,8 @@ fn status_changes_nothing_and_keeps_japanese_values_off_the_terminal() {
     let root = TempPath::under_target("impl-watch-cli");
     let home = home_dir_in(&root);
     // a と c が居る印を持つ。b は見張りの無い「作業中」（次の状態を変える呼び出しで回収される
-    // ので、最後に呼ぶ）。c のひとり占めの申し込みは、マージの持ち主 a が居るので渡らない。
+    // ので、最後に呼ぶ）。c の負荷テストは、マージの持ち主 a が居るので、排他テストの机だけを取って
+    // 始まるのを待つ。
     let _held = hold_watches(&home, &["a", "c"]);
     merge(&home, "a", SPEC, &BY_NAME);
     request(&home, "c", "test,sole", PURPOSE, &BY_NAME);
@@ -278,13 +279,13 @@ fn status_changes_nothing_and_keeps_japanese_values_off_the_terminal() {
     let path = escape_path(&home.join("status.md").to_string_lossy());
     assert!(path.contains("\\u{"), "道筋に ASCII の外の字が無い: {path}");
     let expected = format!(
-        "participants=3 sole=none test=none requests=1 merging=1 merge-queued=1 not-working=0 waits=0\n\
+        "participants=3 sole=none test=c requests=1 merging=1 merge-queued=1 not-working=0 waits=0\n\
          a areka working\n\
          b areka working absent\n\
          c areka working\n\
          merge areka: holder=a queue=1 last=none\n\
-         impl: riding=3 sole=none queue=c phase=reserved\n\
-         test: holder=none queue=c\n\
+         impl: riding=3 sole=none queue=c phase=stopping\n\
+         test: holder=c queue=c\n\
          status: {path}\n"
     );
     assert_eq!(

@@ -95,7 +95,7 @@ pub fn render_markdown(state: &State, presence: &dyn Presence, now: u64) -> Stri
             match phase {
                 LoadPhase::Stopping => "; phase: stopping".to_owned(),
                 LoadPhase::Reserved => {
-                    let blockers = blockers(state, candidate);
+                    let blockers = blockers(state, candidate, phase);
                     let mut who: Vec<String> = blockers
                         .test
                         .map(|id| format!("test {id}"))

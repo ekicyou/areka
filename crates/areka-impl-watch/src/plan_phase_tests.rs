@@ -4,8 +4,8 @@
 use super::super::test_support::{
     FakePresence, PID, REPO, ask_to_stop, cancel, desk_requested, give_back, granted, hold_load,
     hold_merge, hold_test, joined, leave, load_done, load_test, merged, queue_load, queue_merge,
-    queue_request, request, resumed, returned, run, state_with, stop_for, stop_phase_started,
-    stop_reported, stopped, test_freed, watch, watch_registered,
+    queue_request, queue_stop_waiting, request, resumed, returned, run, state_with, stop_for,
+    stop_phase_started, stop_reported, stopped, test_freed, watch, watch_registered,
 };
 use super::{Blockers, LoadPhase, blockers, load_phase, replan};
 use crate::plan::{Command, Event, Verdict, apply};
@@ -23,7 +23,8 @@ fn blockers_of<'a>(state: &'a State, id: &str) -> Blockers<'a> {
         .iter()
         .find(|r| r.id == id)
         .expect("並んでいる");
-    blockers(state, request)
+    let (_, phase) = load_phase(state).expect("候補が居る");
+    blockers(state, request, phase)
 }
 
 #[test]
@@ -96,10 +97,30 @@ fn only_the_earliest_load_request_is_the_candidate() {
 }
 
 #[test]
-fn the_candidate_waits_for_the_test_holder_and_the_merge_holders_in_repo_order() {
-    let mut state = state_with(&["a", "t", "m1", "m2"]);
+fn a_reserved_load_request_waits_for_the_test_holder_and_not_for_the_merge_holders() {
+    let mut state = state_with(&["a", "t", "m"]);
     queue_load(&mut state, "a", T0);
     hold_test(&mut state, "t");
+    hold_merge(&mut state, "areka", "m");
+    let got = blockers_of(&state, "a");
+    assert_eq!(
+        got,
+        Blockers {
+            test: Some("t"),
+            participants: Vec::new(),
+            merges: Vec::new(),
+        }
+    );
+    assert!(!got.is_clear());
+}
+
+#[test]
+fn a_sole_only_load_request_waits_for_the_merge_holders_in_repo_order_and_not_for_the_test_desk() {
+    let mut state = state_with(&["a", "t", "m1", "m2"]);
+    queue_request(&mut state, "a", DeskSet::Sole, T0);
+    hold_test(&mut state, "t");
+    assert!(blockers_of(&state, "a").is_clear());
+
     hold_merge(&mut state, "pasta", "m2");
     hold_merge(&mut state, "areka", "m1");
     state.merge.entry("empty".to_owned()).or_default();
@@ -107,27 +128,12 @@ fn the_candidate_waits_for_the_test_holder_and_the_merge_holders_in_repo_order()
     assert_eq!(
         got,
         Blockers {
-            test: Some("t"),
+            test: None,
+            participants: Vec::new(),
             merges: vec![("areka", "m1"), ("pasta", "m2")],
         }
     );
     assert!(!got.is_clear());
-}
-
-#[test]
-fn a_sole_only_load_request_does_not_wait_for_the_test_desk() {
-    let mut state = state_with(&["a", "t"]);
-    queue_request(&mut state, "a", DeskSet::Sole, T0);
-    hold_test(&mut state, "t");
-    let got = blockers_of(&state, "a");
-    assert_eq!(
-        got,
-        Blockers {
-            test: None,
-            merges: Vec::new(),
-        }
-    );
-    assert!(got.is_clear());
 }
 
 #[test]
@@ -215,9 +221,10 @@ fn a_load_request_behind_a_busy_test_desk_asks_nobody_to_stop() {
 }
 
 #[test]
-fn a_load_request_behind_a_merge_holder_asks_nobody_to_stop() {
+fn a_load_request_behind_a_merge_holder_on_the_test_desk_asks_nobody_to_stop() {
     let mut state = state_with(&["a", "m", "w", "s"]);
     hold_merge(&mut state, REPO, "m");
+    hold_test(&mut state, "m");
     queue_merge(&mut state, REPO, "w", T0 + 1);
 
     let got = run(&mut state, &load_test("a"), Some("a"), T0 + 5);
@@ -230,16 +237,17 @@ fn a_load_request_behind_a_merge_holder_asks_nobody_to_stop() {
         Some("m")
     );
     assert_eq!(state.merge[REPO].queue[0].id, "w");
+    assert_eq!(phase(&state), Some(("a", LoadPhase::Reserved)));
     assert_fixed_point(&state, "merge holder");
 }
 
 #[test]
 fn a_participant_who_joins_during_the_reserved_phase_is_not_asked_to_stop() {
-    let mut reserved = state_with(&["a", "m"]);
-    hold_merge(&mut reserved, REPO, "m");
+    let mut reserved = state_with(&["a", "t"]);
+    hold_test(&mut reserved, "t");
     queue_load(&mut reserved, "a", T0 + 1);
     let mut stopping = state_with(&["a", "b"]);
-    queue_load(&mut stopping, "a", T0 + 1);
+    queue_stop_waiting(&mut stopping, "a", T0 + 1);
     ask_to_stop(&mut stopping, "b", "a");
 
     let got = run(
@@ -278,20 +286,23 @@ fn only_the_earliest_load_request_moves_on() {
     assert_eq!(count(&got.events, started), 1, "{:?}", got.events);
     assert!(got.events.contains(&stop_phase_started("a")));
     assert_eq!(phase(&state), Some(("a", LoadPhase::Stopping)));
+    assert_eq!(holders(&state), (Some("a"), None));
     assert_eq!(stop_reason_of(&state, "c"), Some("a"));
-    assert_eq!(status(&state, "b"), ParticipantStatus::StopRequested);
+    assert_eq!(status(&state, "b"), ParticipantStatus::Working);
     assert_eq!(waiting(&state), ["a", "b"]);
     assert_fixed_point(&state, "second load request");
 }
 
+/// c を待たせている最後の相手 b（負荷テストなら排他テストの机の持ち主、ひとり占めだけの申し込み
+/// ならマージの机の持ち主）が外れる呼び出し。
 fn clearing_cases() -> Vec<(&'static str, State, Command, FakePresence, &'static str)> {
-    let base = || {
+    let base = |desks| {
         let mut state = state_with(&["c", "s", "b"]);
-        queue_load(&mut state, "c", T0 + 1);
+        queue_request(&mut state, "c", desks, T0 + 1);
         state
     };
     let with_test = || {
-        let mut state = base();
+        let mut state = base(DeskSet::TestSole);
         hold_test(&mut state, "b");
         state
     };
@@ -301,7 +312,7 @@ fn clearing_cases() -> Vec<(&'static str, State, Command, FakePresence, &'static
         ("cancel", with_test(), cancel("b"), present(), "s"),
         ("leave", with_test(), leave("b"), present(), "s"),
     ];
-    let mut merging = base();
+    let mut merging = base(DeskSet::Sole);
     hold_merge(&mut merging, REPO, "b");
     cases.push(("merged", merging, merged("b"), present(), "s"));
     cases.push((
@@ -311,7 +322,7 @@ fn clearing_cases() -> Vec<(&'static str, State, Command, FakePresence, &'static
         FakePresence::all_present().absent("b", crate::state::WaitKind::Watch),
         "s",
     ));
-    let mut other_repo = base();
+    let mut other_repo = base(DeskSet::Sole);
     other_repo.participants.get_mut("b").expect("居る").repo = "other".to_owned();
     hold_merge(&mut other_repo, "other", "b");
     let clear = Command::ClearRepo {
@@ -345,18 +356,22 @@ fn the_stop_requests_go_out_in_the_call_that_clears_the_last_blocker() {
             "{label}: before"
         );
 
+        let sole_only = state.requests.iter().any(|r| !r.desks.has_test());
+
         let got = apply(&mut state, &cmd, Some("c"), T0 + 9, &presence);
 
-        let started = got
-            .events
-            .iter()
-            .position(|e| *e == stop_phase_started("c"));
-        let asking = got
-            .events
-            .iter()
-            .position(|e| *e == stop_requested(asked, "c"));
+        let at = |wanted: Event| got.events.iter().position(|event| *event == wanted);
+        let started = at(stop_phase_started("c"));
+        let took = at(granted("c", DeskSet::Test, &[]));
+        let asking = at(stop_requested(asked, "c"));
         assert!(started.is_some(), "{label}: {:?}", got.events);
         assert!(started < asking, "{label}: {:?}", got.events);
+        // 負荷テストは、停止の段へ進んでから停止要請が出るまでの間に、排他テストの机を取る。
+        if sole_only {
+            assert_eq!(took, None, "{label}: {:?}", got.events);
+        } else {
+            assert!(started < took && took < asking, "{label}: {:?}", got.events);
+        }
         assert_eq!(
             status(&state, asked),
             ParticipantStatus::StopRequested,
@@ -394,9 +409,10 @@ fn a_sole_only_load_request_asks_the_test_holder_and_is_granted_when_all_stop() 
 }
 
 #[test]
-fn the_stop_phase_survives_a_stop_requested_participant_borrowing_the_test_desk() {
+fn the_stop_phase_of_a_sole_only_request_survives_a_stop_requested_participant_borrowing_the_test_desk()
+ {
     let mut state = state_with(&["a", "y", "z"]);
-    queue_load(&mut state, "a", T0 + 1);
+    queue_request(&mut state, "a", DeskSet::Sole, T0 + 1);
     ask_to_stop(&mut state, "y", "a");
     ask_to_stop(&mut state, "z", "a");
 
@@ -429,12 +445,9 @@ fn the_stop_phase_survives_a_stop_requested_participant_borrowing_the_test_desk(
     assert_fixed_point(&state, "returned");
 
     let got = run(&mut state, &stopped("z"), Some("z"), T0 + 5);
-    let events = [
-        stop_reported("z"),
-        granted("a", DeskSet::TestSole, &["y", "z"]),
-    ];
+    let events = [stop_reported("z"), granted("a", DeskSet::Sole, &["y", "z"])];
     assert_eq!(got.events, events);
-    assert_eq!(holders(&state), (Some("a"), Some("a")));
+    assert_eq!(holders(&state), (None, Some("a")));
     assert_fixed_point(&state, "granted");
 }
 
@@ -463,24 +476,35 @@ fn earlier_test_requests_take_the_freed_test_desk_before_the_load_request_moves_
     assert!(got.events.contains(&granted("e2", DeskSet::Test, &[])));
     assert_eq!(holders(&state), (Some("e2"), None));
     assert_eq!(phase(&state), Some(("a", LoadPhase::Reserved)));
+    assert_nobody_asked(&state, "reserved");
     assert_fixed_point(&state, "second");
 
     let got = run(&mut state, &give_back("e2", None), Some("e2"), T0 + 7);
-    assert!(no_stop_events(&got.events), "{:?}", got.events);
-    assert_eq!(holders(&state), (None, None));
+    let events = [
+        test_freed("e2", "returned"),
+        returned("e2", DeskSet::Test),
+        stop_phase_started("a"),
+        granted("a", DeskSet::Test, &[]),
+        stop_requested("e", "a"),
+        stop_requested("e2", "a"),
+        stop_requested("t", "a"),
+    ];
+    assert_eq!(got.events, events);
+    assert_eq!(holders(&state), (Some("a"), None));
     assert_eq!(waiting(&state), ["a", "e3", "f"]);
-    assert_nobody_asked(&state, "reserved");
     assert_fixed_point(&state, "third");
 }
 
 #[test]
 fn later_test_requests_wait_until_the_load_turn_is_over() {
-    let mut reserved = state_with(&["a", "x", "m"]);
-    hold_merge(&mut reserved, REPO, "m");
+    let mut reserved = state_with(&["a", "x", "t"]);
+    hold_test(&mut reserved, "t");
     queue_load(&mut reserved, "a", T0 + 1);
     queue_request(&mut reserved, "x", DeskSet::Test, T0 + 2);
     assert_fixed_point(&reserved, "waiting");
-    assert_eq!(holders(&reserved), (None, None));
+    run(&mut reserved, &give_back("t", None), Some("t"), T0 + 2);
+    assert_eq!(holders(&reserved), (Some("a"), None));
+    assert_eq!(waiting(&reserved), ["a", "x"]);
 
     let got = run(&mut reserved, &cancel("a"), Some("a"), T0 + 3);
     assert!(got.events.contains(&granted("x", DeskSet::Test, &[])));
@@ -500,38 +524,41 @@ fn later_test_requests_wait_until_the_load_turn_is_over() {
 }
 
 #[test]
-fn a_merge_holder_borrows_the_test_desk_again_and_again_during_the_reserved_phase() {
-    let mut state = state_with(&["a", "m", "x"]);
+fn waiting_merge_holders_get_the_test_desk_again_and_again_during_the_reserved_phase() {
+    let mut state = state_with(&["a", "m", "m2", "x"]);
     hold_merge(&mut state, REPO, "m");
+    hold_merge(&mut state, "pasta", "m2");
+    hold_test(&mut state, "m");
     queue_load(&mut state, "a", T0 + 1);
 
     for round in 0..5u64 {
-        let got = run(
-            &mut state,
-            &request("m", DeskSet::Test),
-            Some("m"),
-            T0 + 10 + round,
-        );
-        assert!(
-            got.events.contains(&granted("m", DeskSet::Test, &[])),
-            "{round}"
-        );
-        assert!(no_stop_events(&got.events), "{round}: {:?}", got.events);
-        assert_eq!(holders(&state), (Some("m"), None), "{round}");
-        assert_fixed_point(&state, "borrowed");
+        let (holder, next) = if round % 2 == 0 {
+            ("m", "m2")
+        } else {
+            ("m2", "m")
+        };
+        let cmd = request(next, DeskSet::Test);
+        let got = run(&mut state, &cmd, Some(next), T0 + 10 + round);
+        assert_eq!(got.events, [desk_requested(next, DeskSet::Test)], "{round}");
+        assert_fixed_point(&state, "waiting");
 
-        let got = run(
-            &mut state,
-            &give_back("m", Some(DeskSet::Test)),
-            Some("m"),
-            T0 + 20 + round,
-        );
-        assert!(no_stop_events(&got.events), "{round}: {:?}", got.events);
-        assert_eq!(holders(&state), (None, None), "{round}");
-        assert_nobody_asked(&state, "returned");
-        assert_fixed_point(&state, "returned");
+        let cmd = give_back(holder, Some(DeskSet::Test));
+        let got = run(&mut state, &cmd, Some(holder), T0 + 20 + round);
+        let events = [
+            test_freed(holder, "returned"),
+            returned(holder, DeskSet::Test),
+            granted(next, DeskSet::Test, &[]),
+        ];
+        assert_eq!(got.events, events, "{round}");
+        assert_nobody_asked(&state, "borrowed");
+        assert_eq!(phase(&state), Some(("a", LoadPhase::Reserved)), "{round}");
+        assert_fixed_point(&state, "borrowed");
     }
-    assert_eq!(phase(&state), Some(("a", LoadPhase::Reserved)));
+
+    // 待つマージの持ち主が居ないまま机が空けば、a が取る。
+    let got = run(&mut state, &give_back("m2", None), Some("m2"), T0 + 30);
+    assert!(got.events.contains(&granted("a", DeskSet::Test, &[])));
+    assert_eq!(phase(&state), Some(("a", LoadPhase::Stopping)));
 }
 
 #[test]
@@ -545,49 +572,40 @@ fn the_incident_order_grants_the_load_test_right_after_merged() {
     assert_eq!(got.events, [desk_requested("l", DeskSet::TestSole)]);
     assert_nobody_asked(&state, "running ui test");
 
-    let got = run(&mut state, &give_back("u", None), Some("u"), T0 + 3);
+    // 待っているマージの持ち主の全体テストを先に通し、その間は誰も止めない。
+    run(&mut state, &request("m", DeskSet::Test), Some("m"), T0 + 3);
+    let got = run(&mut state, &give_back("u", None), Some("u"), T0 + 4);
     assert!(no_stop_events(&got.events), "{:?}", got.events);
-
-    for round in 0..5u64 {
-        run(
-            &mut state,
-            &request("m", DeskSet::Test),
-            Some("m"),
-            T0 + 10 + round,
-        );
-        assert_eq!(holders(&state), (Some("m"), None), "{round}");
-        let got = run(
-            &mut state,
-            &give_back("m", Some(DeskSet::Test)),
-            Some("m"),
-            T0 + 20 + round,
-        );
-        assert!(
-            no_stop_events(&got.events) && no_merge_turn(&got.events),
-            "{round}"
-        );
-    }
+    assert_eq!(holders(&state), (Some("m"), None));
     assert_nobody_asked(&state, "borrowing");
 
+    // m が机を返せば、マージが済むのを待たずに l が取る。もう m は借り直せない。
+    let got = run(&mut state, &give_back("m", None), Some("m"), T0 + 5);
+    let events = [
+        test_freed("m", "returned"),
+        returned("m", DeskSet::Test),
+        stop_phase_started("l"),
+        granted("l", DeskSet::Test, &[]),
+        stop_requested("s", "l"),
+        stop_requested("u", "l"),
+    ];
+    assert_eq!(got.events, events);
+    assert_fixed_point(&state, "taken");
+
+    for id in ["s", "u"] {
+        let got = run(&mut state, &stopped(id), Some(id), T0 + 6);
+        assert_eq!(got.events, [stop_reported(id)]);
+    }
+    assert_eq!(holders(&state), (Some("l"), None));
+
     let got = run(&mut state, &merged("m"), Some("m"), T0 + 30);
-    assert!(
-        got.events.contains(&stop_phase_started("l")),
-        "{:?}",
-        got.events
-    );
-    assert!(got.events.contains(&stop_requested("s", "l")));
+    let grant = granted("l", DeskSet::TestSole, &["s", "u"]);
+    assert!(got.events.contains(&grant), "{:?}", got.events);
     assert!(no_merge_turn(&got.events), "{:?}", got.events);
+    assert_eq!(holders(&state), (Some("l"), Some("l")));
     assert_eq!(status(&state, "w"), ParticipantStatus::Working);
     assert_eq!(state.merge[REPO].holder, None);
     assert_eq!(state.merge[REPO].queue[0].id, "w");
-    assert_fixed_point(&state, "after merged");
-
-    for id in ["s", "u"] {
-        let got = run(&mut state, &stopped(id), Some(id), T0 + 31);
-        assert!(no_merge_turn(&got.events), "{id}: {:?}", got.events);
-    }
-    assert_eq!(holders(&state), (Some("l"), Some("l")));
-    assert_eq!(state.merge[REPO].holder, None);
     assert_fixed_point(&state, "granted");
 }
 
@@ -603,8 +621,8 @@ fn a_reserved_load_request_that_goes_away_changes_nobody() {
         ),
     ];
     for (label, cmd, presence) in cases {
-        let mut state = state_with(&["a", "b", "m", "x"]);
-        hold_merge(&mut state, REPO, "m");
+        let mut state = state_with(&["a", "b", "t", "x"]);
+        hold_test(&mut state, "t");
         queue_load(&mut state, "a", T0 + 1);
         queue_load(&mut state, "b", T0 + 2);
         let before = state.participants.clone();
@@ -612,7 +630,7 @@ fn a_reserved_load_request_that_goes_away_changes_nobody() {
         let got = apply(&mut state, &cmd, None, T0 + 9, &presence);
 
         assert!(no_stop_events(&got.events), "{label}: {:?}", got.events);
-        for id in ["b", "m", "x"] {
+        for id in ["b", "t", "x"] {
             assert_eq!(state.participants[id], before[id], "{label} {id}");
         }
         assert_eq!(phase(&state), Some(("b", LoadPhase::Reserved)), "{label}");
@@ -620,13 +638,16 @@ fn a_reserved_load_request_that_goes_away_changes_nobody() {
     }
 }
 
-fn two_load_requests_in_the_stop_phase(with_merge_holder: bool) -> State {
+/// a が停止待ちで、b の負荷テストが続く。`m_waits` なら、マージの持ち主 m が b より先に通る全体
+/// テストを申し込んでいる。
+fn two_load_requests_in_the_stop_phase(m_waits: bool) -> State {
     let mut state = state_with(&["a", "b", "s", "m"]);
-    if with_merge_holder {
-        hold_merge(&mut state, REPO, "m");
-    }
-    queue_load(&mut state, "a", T0 + 1);
+    queue_stop_waiting(&mut state, "a", T0 + 1);
     queue_load(&mut state, "b", T0 + 2);
+    if m_waits {
+        hold_merge(&mut state, REPO, "m");
+        queue_request(&mut state, "m", DeskSet::Test, T0 + 3);
+    }
     ask_to_stop(&mut state, "s", "a");
     ask_to_stop(&mut state, "b", "a");
     state
@@ -641,6 +662,7 @@ fn the_next_load_request_keeps_the_stopped_when_it_can_move_on() {
         let got = run(&mut state, &cmd, None, T0 + 9);
 
         assert!(got.events.contains(&stop_phase_started("b")), "{label}");
+        assert_eq!(holders(&state), (Some("b"), None), "{label}");
         let resumed = |event: &Event| matches!(event, Event::Resumed { .. });
         assert_eq!(count(&got.events, resumed), 0, "{label}: {:?}", got.events);
         assert_eq!(status(&state, "s"), ParticipantStatus::StopRequested);
@@ -658,6 +680,7 @@ fn the_next_load_request_resumes_the_stopped_when_it_cannot_move_on() {
 
     let got = run(&mut state, &cancel("a"), None, T0 + 9);
 
+    assert!(got.events.contains(&granted("m", DeskSet::Test, &[])));
     assert!(got.events.contains(&resumed("s", "load-reserved")));
     assert!(!got.events.contains(&resumed("b", "load-reserved")));
     assert!(!got.events.contains(&stop_phase_started("b")));
@@ -686,7 +709,7 @@ fn the_next_load_request_resumes_the_stopped_when_it_cannot_move_on() {
 #[test]
 fn unstop_during_the_stop_phase_asks_again_even_while_the_test_desk_is_lent() {
     let mut state = state_with(&["a", "y", "z"]);
-    queue_load(&mut state, "a", T0 + 1);
+    queue_request(&mut state, "a", DeskSet::Sole, T0 + 1);
     ask_to_stop(&mut state, "y", "a");
     ask_to_stop(&mut state, "z", "a");
     run(&mut state, &request("z", DeskSet::Test), Some("z"), T0 + 2);
@@ -709,8 +732,8 @@ fn unstop_during_the_stop_phase_asks_again_even_while_the_test_desk_is_lent() {
 
 #[test]
 fn unstop_during_the_reserved_phase_asks_nobody() {
-    let mut state = state_with(&["a", "m", "x"]);
-    hold_merge(&mut state, REPO, "m");
+    let mut state = state_with(&["a", "t", "x"]);
+    hold_test(&mut state, "t");
     queue_load(&mut state, "a", T0 + 1);
     ask_to_stop(&mut state, "x", "gone");
     assert_eq!(phase(&state), Some(("a", LoadPhase::Reserved)));
@@ -728,8 +751,8 @@ fn unstop_during_the_reserved_phase_asks_nobody() {
 
 #[test]
 fn an_unasked_stopped_during_the_reserved_phase_is_not_applied() {
-    let mut state = state_with(&["a", "m", "x"]);
-    hold_merge(&mut state, REPO, "m");
+    let mut state = state_with(&["a", "t", "x"]);
+    hold_test(&mut state, "t");
     queue_load(&mut state, "a", T0 + 1);
     assert_eq!(phase(&state), Some(("a", LoadPhase::Reserved)));
     let before = state.clone();
@@ -745,27 +768,42 @@ fn an_unasked_stopped_during_the_reserved_phase_is_not_applied() {
 
 #[test]
 fn a_state_with_stop_requests_from_the_old_rules_is_the_stop_phase() {
-    let mut state = state_with(&["c", "s", "b", "m"]);
-    hold_merge(&mut state, REPO, "m");
-    queue_load(&mut state, "c", T0 + 1);
-    ask_to_stop(&mut state, "s", "c");
-    stop_for(&mut state, "b", "c");
-    assert_eq!(phase(&state), Some(("c", LoadPhase::Stopping)));
-    let before = state.clone();
+    // 停止要請が出ているのに、c は排他テストの机を持っていない。
+    let old = || {
+        let mut state = state_with(&["c", "s", "b", "m"]);
+        hold_merge(&mut state, REPO, "m");
+        queue_load(&mut state, "c", T0 + 1);
+        ask_to_stop(&mut state, "s", "c");
+        stop_for(&mut state, "b", "c");
+        assert_eq!(phase(&state), Some(("c", LoadPhase::Stopping)));
+        state
+    };
+    let assert_still_stopped = |state: &State, label: &str| {
+        assert_eq!(status(state, "s"), ParticipantStatus::StopRequested);
+        assert_eq!(status(state, "b"), ParticipantStatus::Stopped);
+        assert_eq!(phase(state), Some(("c", LoadPhase::Stopping)));
+        assert_fixed_point(state, label);
+    };
 
-    let got = run(&mut state, &Command::Tick, None, T0 + 9);
+    // 机が空いていれば、停止要請を取り消さず、段も始め直さずに、c が取る。
+    let mut free = old();
+    let got = run(&mut free, &Command::Tick, None, T0 + 9);
+    assert_eq!(got.events, [granted("c", DeskSet::Test, &[])]);
+    assert_eq!(holders(&free), (Some("c"), None));
+    assert_still_stopped(&free, "free");
 
+    // 机がマージの持ち主に貸されたままなら、返った呼び出しで c が取る。
+    let mut lent = old();
+    hold_test(&mut lent, "m");
+    let before = lent.clone();
+    let got = run(&mut lent, &Command::Tick, None, T0 + 9);
     assert!(!got.changed);
     assert!(got.events.is_empty(), "{:?}", got.events);
-    assert_eq!(state, before);
-
-    let got = run(&mut state, &request("m", DeskSet::Test), Some("m"), T0 + 10);
-    assert!(got.events.contains(&granted("m", DeskSet::Test, &[])));
-    assert_eq!(holders(&state), (Some("m"), None));
-    assert_eq!(status(&state, "s"), ParticipantStatus::StopRequested);
-    assert_eq!(status(&state, "b"), ParticipantStatus::Stopped);
-    assert_eq!(phase(&state), Some(("c", LoadPhase::Stopping)));
-    assert_fixed_point(&state, "borrowed");
+    assert_eq!(lent, before);
+    let got = run(&mut lent, &give_back("m", None), Some("m"), T0 + 10);
+    assert!(got.events.contains(&granted("c", DeskSet::Test, &[])));
+    assert_eq!(holders(&lent), (Some("c"), None));
+    assert_still_stopped(&lent, "lent");
 }
 
 #[test]
@@ -776,13 +814,17 @@ fn a_state_without_stop_requests_is_the_reserved_phase_and_moves_on_when_clear()
 
     let got = run(&mut state, &Command::Tick, None, T0 + 9);
 
-    let events = [stop_phase_started("c"), stop_requested("s", "c")];
+    let events = [
+        stop_phase_started("c"),
+        granted("c", DeskSet::Test, &[]),
+        stop_requested("s", "c"),
+    ];
     assert_eq!(got.events, events);
     assert_eq!(phase(&state), Some(("c", LoadPhase::Stopping)));
     assert_fixed_point(&state, "moved on");
 
-    let mut blocked = state_with(&["c", "s", "m"]);
-    hold_merge(&mut blocked, REPO, "m");
+    let mut blocked = state_with(&["c", "s", "t"]);
+    hold_test(&mut blocked, "t");
     queue_load(&mut blocked, "c", T0 + 1);
     let got = run(&mut blocked, &Command::Tick, None, T0 + 9);
     assert!(!got.changed);

@@ -13,9 +13,9 @@ use super::test_support::{
     PID, PURPOSE, REPO, applied, ask_to_stop, assert_not_applied, cancel, cancelled,
     desk_requested, give_back, granted, hold_load, hold_merge, hold_running_load, hold_test,
     joined, leave, left, load_done, load_test, merge, merge_done, merge_granted, merge_requested,
-    merged, new_participant, queue_load, queue_merge, queue_request, resumed, returned, run,
-    state_with, stop_for, stop_phase_started, stopped, test_freed, test_freed_record, wait_record,
-    watch, watch_registered,
+    merged, new_participant, queue_load, queue_merge, queue_request, queue_stop_waiting, resumed,
+    returned, run, state_with, stop_for, stop_phase_started, stopped, test_freed,
+    test_freed_record, wait_record, watch, watch_registered,
 };
 use super::{Command, Verdict};
 use crate::state::{
@@ -178,10 +178,11 @@ fn repeating_the_same_watch_start_changes_nothing() {
 #[test]
 fn watch_start_keeps_the_status_and_clears_the_awaiting_mark() {
     for status in [ParticipantStatus::StopRequested, ParticipantStatus::Stopped] {
-        // C の負荷テストが待たれていて、A と B に停止要請が出ている（B がまだ止まっていないので
-        // 番は来ない）。A は再開の後の「見張りを立て直すまでの印」を付けたまま。
+        // C が排他テストの机を取って負荷テストを待っていて、A と B に停止要請が出ている
+        // （B がまだ止まっていないので番は来ない）。A は再開の後の「見張りを立て直すまでの印」を
+        // 付けたまま。
         let mut state = state_with(&["A", "B", "C"]);
-        queue_load(&mut state, "C", T0);
+        queue_stop_waiting(&mut state, "C", T0);
         ask_to_stop(&mut state, "A", "C");
         ask_to_stop(&mut state, "B", "C");
         let a = state.participants.get_mut("A").expect("A が居る");
@@ -576,7 +577,7 @@ fn a_load_request_joins_and_gets_the_desk_at_once_when_nobody_has_to_stop() {
     let got = run(&mut state, &cmd, Some("A"), T0 + 5);
 
     // 申し込みは参加を兼ねる（見張りはまだ無い）。進める条件が満ちていて、止まる必要のある
-    // 参加者も居ないので、同じ呼び出しで停止の段を通って番が来る。
+    // 参加者も居ないので、排他テストの机を取った同じ呼び出しで、ひとり占めの番まで来る。
     let mut expected = State::empty();
     expected.participants.insert(
         "A".to_owned(),
@@ -589,6 +590,7 @@ fn a_load_request_joins_and_gets_the_desk_at_once_when_nobody_has_to_stop() {
         joined("A"),
         desk_requested("A", DeskSet::TestSole),
         stop_phase_started("A"),
+        granted("A", DeskSet::Test, &[]),
         granted("A", DeskSet::TestSole, &[]),
     ];
     assert_eq!(got, applied(true, events));

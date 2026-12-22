@@ -5,9 +5,9 @@
 
 use super::test_support::{
     FakePresence, PID, PURPOSE, REPO, applied, ask_to_stop, granted, hold_load, hold_merge,
-    hold_running_load, hold_test, merge, merge_granted, merge_requested, queue_load, queue_merge,
-    queue_request, resumed, run, state_with, stop_for, test_freed, test_freed_record, wait_record,
-    wait_registered,
+    hold_running_load, hold_test, merge, merge_granted, merge_requested, queue_merge,
+    queue_request, queue_stop_waiting, resumed, run, state_with, stop_for, test_freed,
+    test_freed_record, wait_record, wait_registered,
 };
 use super::{Applied, Command, Event, apply};
 use crate::state::{DeskSet, MergeDesk, Recent, RecentKind, State, WaitKind, WaitRecord};
@@ -149,17 +149,17 @@ fn a_load_holder_without_a_watch_is_reclaimed_and_the_others_go_on_in_the_same_c
 }
 
 #[test]
-fn reclaiming_the_merge_holder_lets_the_waiting_load_test_take_its_desk_in_the_same_call() {
-    // C の負荷テストは、B が止まっていても、A がマージの机を持っている間は番が来ない。
+fn reclaiming_the_merge_holder_lets_the_waiting_load_test_start_in_the_same_call() {
+    // C は排他テストの机を取っている。B が止まっていても、A がマージの机を持っている間は始まらない。
     let mut state = state_with(&["A", "B", "C"]);
     hold_merge(&mut state, REPO, "A");
-    queue_load(&mut state, "C", T0 + 1);
+    queue_stop_waiting(&mut state, "C", T0 + 1);
     stop_for(&mut state, "B", "C");
 
     let got = tick(&mut state, Some("C"), T0 + 10, &no_watch(&["A"]));
 
     assert_eq!(ids(&state), ["B", "C"]);
-    let test = test_holder("C", PURPOSE, T0 + 1, T0 + 10);
+    let test = test_holder("C", PURPOSE, T0, T0);
     let sole = sole_holder("C", PURPOSE, T0 + 1, T0 + 10, false, &["B"]);
     assert_eq!((state.test, state.sole), (test, sole));
     assert!(state.requests.is_empty());

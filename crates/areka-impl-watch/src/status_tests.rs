@@ -573,12 +573,19 @@ fn load_request_shows_its_phase_and_who_it_waits_for() {
     );
     let markdown = render_markdown(&state, &ALL_PRESENT, T0);
     for line in [
-        "  1. l test,sole (requested 2026-10-03T04:00:01Z; phase: reserved; waiting for: test v, merge areka m, merge pasta n): 負荷の計測 5 回",
+        "  1. l test,sole (requested 2026-10-03T04:00:01Z; phase: reserved; waiting for: test v): 負荷の計測 5 回",
         "  2. k sole (requested 2026-10-03T04:00:02Z; phase: reserved; waiting for: turn of l): 負荷の計測 5 回",
         "  3. t test (requested 2026-10-03T04:00:03Z): 負荷の計測 5 回",
     ] {
         assert_has_line(&markdown, line);
     }
+
+    // ひとり占めだけの申し込みは、排他テストの机でなくマージの机の持ち主を待つ。
+    state.requests.remove(0);
+    assert_has_line(
+        &render_markdown(&state, &ALL_PRESENT, T0),
+        "  1. k sole (requested 2026-10-03T04:00:02Z; phase: reserved; waiting for: merge areka m, merge pasta n): 負荷の計測 5 回",
+    );
 }
 
 #[test]

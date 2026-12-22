@@ -8,9 +8,9 @@ use super::test_support::{
     PID, PURPOSE, REPO, applied, ask_to_stop, assert_not_applied, cancel, cancelled,
     desk_requested, granted, hold_load, hold_merge, hold_running_load, joined, leave, left,
     load_done, load_running, load_test, merge, merge_done, merge_granted, merge_requested, merged,
-    queue_load, queue_merge, recorded_running, resumed, returned, run, state_with, stop_for,
-    stop_phase_started, stop_reported, stopped, test_freed, test_freed_record, watch,
-    watch_registered,
+    queue_load, queue_merge, queue_stop_waiting, recorded_running, resumed, returned, run,
+    state_with, stop_for, stop_phase_started, stop_reported, stopped, test_freed,
+    test_freed_record, watch, watch_registered,
 };
 use super::{Command, Event};
 use crate::state::{DeskRequest, DeskSet, ParticipantStatus, SoleHolder, State, TestHolder};
@@ -98,9 +98,10 @@ fn a_load_request_asks_the_working_participants_to_stop_with_the_reason() {
 
     let got = run(&mut state, &load_test("C"), Some("C"), T0 + 5);
 
-    // 候補（C）のほかの「作業中」の全員が、誰の・どんな負荷テストかの理由つきで「停止要請中」になる。
-    // まだ誰も止まっていないので、C は待ち行列に並んだまま。
+    // C が排他テストの机を取ってから、ほかの「作業中」の全員が、誰の・どんな負荷テストかの理由つきで
+    // 「停止要請中」になる。まだ誰も止まっていないので、C は待ち行列に並んだまま。
     queue_load(&mut expected, "C", T0 + 5);
+    expected.test = test_holder("C", PURPOSE, T0 + 5, T0 + 5);
     for id in ["A", "B"] {
         ask_to_stop(&mut expected, id, "C");
         expected.participants.get_mut(id).expect("居る").since = T0 + 5;
@@ -109,6 +110,7 @@ fn a_load_request_asks_the_working_participants_to_stop_with_the_reason() {
     let events = vec![
         desk_requested("C", DeskSet::TestSole),
         stop_phase_started("C"),
+        granted("C", DeskSet::Test, &[]),
         stop_requested("A", "C"),
         stop_requested("B", "C"),
     ];
@@ -126,11 +128,12 @@ fn a_stop_round_trip_reports_one_event_per_change() {
     assert_eq!(seen(&state, "A"), (Stopped, T0 + 6, Some("C"), None));
     assert_eq!(state.sole, None);
 
-    // 最後の「止まった」と同じ呼び出しで番が来て、そのとき止まっていた識別が控えられる。
+    // 最後の「止まった」と同じ呼び出しで番が来て、そのとき止まっていた識別が控えられる。排他テストの
+    // 机の時刻は、申し込んだときに取った時刻のまま。
     let got = run(&mut state, &stopped("B"), Some("B"), T0 + 7);
     let events = vec![stop_reported("B"), load_granted("C", &["A", "B"])];
     assert_eq!(got, applied(true, events));
-    let test = test_holder("C", PURPOSE, T0 + 5, T0 + 7);
+    let test = test_holder("C", PURPOSE, T0 + 5, T0 + 5);
     let sole = sole_holder("C", PURPOSE, T0 + 5, T0 + 7, false, &["A", "B"]);
     assert_eq!(desks(&state), (test, sole, Vec::new()));
     // 「作業中」のまま番を受けた持ち主は、何も変わらない（見張りは走り続けている）。
@@ -157,22 +160,31 @@ fn merge_holders_and_merge_waiters_are_not_asked_to_stop_and_the_grant_waits_for
     hold_merge(&mut state, "areka", "M");
     queue_merge(&mut state, "areka", "W", T0 + 1);
 
-    // マージの持ち主が居る間は、誰にも停止要請が出ない。
+    // C は M のマージの終わりを待たずに排他テストの机を取る。停止要請が出るのは S だけ（候補・
+    // マージの持ち主・マージ待ちには出ない）。
     let got = run(&mut state, &load_test("C"), Some("C"), T0 + 5);
-    let events = vec![desk_requested("C", DeskSet::TestSole)];
+    let events = vec![
+        desk_requested("C", DeskSet::TestSole),
+        stop_phase_started("C"),
+        granted("C", DeskSet::Test, &[]),
+        stop_requested("S", "C"),
+    ];
     assert_eq!(got, applied(true, events));
-    for id in ["C", "M", "S", "W"] {
+    for id in ["C", "M", "W"] {
         assert_eq!(seen(&state, id), (Working, T0, None, None), "{id}");
     }
 
-    // 「マージが済んだ」と同じ呼び出しで停止要請が出る。出るのは S だけ（候補・マージ待ちには
-    // 出ない）。空いたマージの机の番は W に出ない。
-    let got = run(&mut state, &merged("M"), Some("M"), T0 + 7);
+    // 止まる必要のある全員が止まっても、マージの持ち主が居る間は番が来ない。
+    let got = run(&mut state, &stopped("S"), Some("S"), T0 + 7);
+    assert_eq!(got, applied(true, vec![stop_reported("S")]));
+    assert_eq!(state.sole, None);
+
+    // 「マージが済んだ」と同じ呼び出しで番が来る。空いたマージの机の番は W に出ない。
+    let got = run(&mut state, &merged("M"), Some("M"), T0 + 8);
     let events = vec![
         merge_done("M", "areka"),
         left("M", "merged"),
-        stop_phase_started("C"),
-        stop_requested("S", "C"),
+        load_granted("C", &["S"]),
     ];
     assert_eq!(got, applied(true, events));
     for id in ["C", "W"] {
@@ -180,19 +192,13 @@ fn merge_holders_and_merge_waiters_are_not_asked_to_stop_and_the_grant_waits_for
     }
     assert_eq!(state.merge["areka"].holder, None);
     assert_eq!(state.merge["areka"].queue[0].id, "W");
-
-    // 止まる必要のある全員が止まった呼び出しで番が来る。W にはまだマージの番が出ない。
-    let got = run(&mut state, &stopped("S"), Some("S"), T0 + 8);
-    let events = vec![stop_reported("S"), load_granted("C", &["S"])];
-    assert_eq!(got, applied(true, events));
-    assert_eq!(state.merge["areka"].holder, None);
 }
 
 #[test]
 fn a_participant_who_joins_while_a_load_test_is_wanted_or_held_is_asked_to_stop() {
     // 待たれている（A がまだ止まっていない）とき。
     let mut wanted = state_with(&["A", "C"]);
-    queue_load(&mut wanted, "C", T0 + 1);
+    queue_stop_waiting(&mut wanted, "C", T0 + 1);
     ask_to_stop(&mut wanted, "A", "C");
     // 持たれているとき。
     let held = c_holds_with_a_stopped(&["A", "C"]);
@@ -247,11 +253,13 @@ fn a_queued_load_test_keeps_everyone_stopped_and_takes_the_desk_next() {
     stop_for(&mut state, "B", "C");
     let still_stopped = (Stopped, T0, Some("B"), None);
 
-    // C が済んでも、続けて並ぶ B の負荷テストがあるので誰も戻らない。B の申し込みは同じ呼び出しで
-    // 停止の段へ進み、止まっている A の理由は B へ付け替わる。今度は C が止まる番。B 自身は前の
-    // 理由のまま。
+    // C が済んでも、続けて並ぶ B の負荷テストがあるので誰も戻らない。B は同じ呼び出しで排他テストの
+    // 机を取り、止まっている A の理由は B へ付け替わる。今度は C が止まる番。B 自身は前の理由の
+    // まま止まっている。
     let got = run(&mut state, &load_done("C"), Some("C"), T0 + 20);
-    let events = load_finished("C", vec![stop_phase_started("B"), stop_requested("C", "B")]);
+    let took = granted("B", DeskSet::Test, &[]);
+    let rest = vec![stop_phase_started("B"), took, stop_requested("C", "B")];
+    let events = load_finished("C", rest);
     assert_eq!(got, applied(true, events));
     assert_eq!(seen(&state, "A"), still_stopped);
     assert_eq!(seen(&state, "B"), (Stopped, T0, Some("C"), None));
@@ -277,7 +285,7 @@ fn a_queued_load_test_keeps_everyone_stopped_and_takes_the_desk_next() {
 #[test]
 fn the_grant_comes_when_the_last_participant_who_has_not_stopped_leaves() {
     let mut state = state_with(&["A", "B", "C"]);
-    queue_load(&mut state, "C", T0 + 1);
+    queue_stop_waiting(&mut state, "C", T0 + 1);
     stop_for(&mut state, "A", "C");
     ask_to_stop(&mut state, "B", "C");
 
@@ -336,10 +344,12 @@ fn a_load_request_from_a_stopped_participant_does_not_hold_back_the_candidate() 
     assert_eq!(seen(&state, "B"), (Stopped, T0 + 3, Some("C"), None));
     assert_eq!(state.requests[0].id, "B");
 
-    // C が済んだら次の候補は B。同じ呼び出しで停止の段へ進み、止まっている A と X の理由が B へ
-    // 付け替わる。C が止まった呼び出しで、止まっていた B が番を受けて戻る。
+    // C が済んだら次の候補は B。同じ呼び出しで排他テストの机を取り、止まっている A と X の理由が
+    // B へ付け替わる。C が止まった呼び出しで、止まっていた B が番を受けて戻る。
     let got = run(&mut state, &load_done("C"), Some("C"), T0 + 6);
-    let events = load_finished("C", vec![stop_phase_started("B"), stop_requested("C", "B")]);
+    let took = granted("B", DeskSet::Test, &[]);
+    let rest = vec![stop_phase_started("B"), took, stop_requested("C", "B")];
+    let events = load_finished("C", rest);
     assert_eq!(got, applied(true, events));
     for id in ["A", "X"] {
         assert_eq!(seen(&state, id).2, Some("B"), "{id}");
@@ -487,7 +497,7 @@ fn unstop_of_one_identity_leaves_the_others_as_they_were() {
 fn unstop_is_followed_by_new_stop_requests_while_a_load_test_without_the_mark_is_wanted() {
     // 待たれているだけのとき。
     let mut wanted = state_with(&["A", "B", "C"]);
-    queue_load(&mut wanted, "C", T0 + 1);
+    queue_stop_waiting(&mut wanted, "C", T0 + 1);
     stop_for(&mut wanted, "A", "C");
     ask_to_stop(&mut wanted, "B", "C");
     // 番の来た（印の無い）持ち主が居るとき。B は後から参加して、まだ止まっていない。
