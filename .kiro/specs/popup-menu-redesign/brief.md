@@ -136,6 +136,7 @@
 - アイコンを読めない・作れないときは、記録を残して文字だけで出す。メニューは必ず開く。
 - 新しい依存は足さない。束縛は `tool-bindings` の指示書から作る。
 - 並びに頼る試験の候補: `menu/{plan,captions,mod_registry}_tests.rs`、実機の `crates/areka/tests/reactor_menu_real_run.rs`・`reactor_real_run/{probe,tray_actions}.rs`。
+  - （申し送り・reactor-cycle-first-open より）`reactor_menu_real_run.rs` の `win32_fallback_…` は「シェル位置初期化」を名前で探して押す（`downs_to`）。項目の順を変えても通るが、名前を変えるかサブメニューの中へ移すなら直しが要る。
 
 ## 起票の見積もり（main `1626df968`）
 14〜20 タスク（M）。要件定義は Opus で足りる。
