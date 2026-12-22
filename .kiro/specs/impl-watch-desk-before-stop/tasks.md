@@ -187,3 +187,6 @@ PR のマージの後に行うので、チェック欄を置かない。`/kiro-c
 - 5.2: `main`（`4399593ae`）を取り込んだ後の検証は GO。`areka-impl-watch` の常時テスト 379 件・clippy・`cargo check --workspace --all-targets`・`cargo fmt --all -- --check`・`log-capture-kit` のテストがすべて成功した。実機テスト 12 件は、直した後の `76f01635a` でも 12 件すべて成功した（33 秒）
 - 5.2 の後: 番を待ったまま再開し、見張りを立て直す前に落ちた参加者を自動で外す直しを足した（「設計の議論で決めたこと」の 8）。直す前の全探索では、残りの全員が止まったまま手が尽きる場面があった。常時テストは 380 件・失敗 0、clippy と整形も通った
 - この spec の実機テスト（`tests/real.rs`）は、排他テストの机を取らずに走らせる（開発者の決め）。CLI を一時フォルダで動かすだけで、画面も入力も使わない
+- pasta の `kiro-impl` を直す PR（要件 8.9。この spec の完了の条件ではない）への申し送り。机の条件を直したセッションから届いた。pasta の机の条件は ekicyou/pasta#356 で変わり、SSP の実機の確かめも排他テストの机を取る
+  - Desk timing 2: "UI tests that stand up areka" を "UI tests" にする。要件 8.9 は「排他テストの机の取り方が違う所は、pasta の今の文を残す」とするが、この文は ekicyou/pasta#356 より前の条件のままなので残さない
+  - Desk timing 6: `/kiro-validate-impl` の中で画面を出す確かめに入る前に机を取る手順を、areka の timing 6 と同じ形で足す。pasta の全体テストは机なしなので、"or a full test run by exception" は入れない
