@@ -21,7 +21,7 @@
   - _Dispatch: standard — ひな型の枝と例外の範囲を、道具の出力で確かめながら決める_
   - _Requirements: 15.6, 15.7, 15.8, 15.9_
 
-- [ ] 1.3 XAudio2 の束縛を作り、DLL を使うときに読む仕組みを足す
+- [x] 1.3 XAudio2 の束縛を作り、DLL を使うときに読む仕組みを足す
   - 束縛の指示書に、設計の「束縛」の節の API（2 つのコールバックの全部のメソッドを含む）を書き、生成の一覧に足して生成物をコミットする
   - DLL は System32 だけを探して読み、関数を名前で引き、手放すときに解放する。無い DLL と無い関数は、panic せずに誤りで返す
   - テストで、在る DLL の関数を引けることと、無い DLL・無い関数が誤りになることを確かめる
@@ -265,3 +265,6 @@
 ## Implementation Notes
 
 - 1.1: `crates/flele/src/lib.rs` の `use dola as _;`・`use tracing as _;`・`use symphonia as _;` は、使っていない依存の警告を抑えるための仮の行。その依存を初めて使うタスク（dola と tracing は 1.4 以降・symphonia は 2.1）が消し、5.5 で残りが 0 であることを確かめる。
+- 1.3: `lib.rs` の `mod bindings` に付けた `#[expect(dead_code)]` は、生成された呼び手側のコールバックのメソッド 10 個（voice 7・engine 3）が使われないままなので、自分では期限切れにならず、本当に使っていない名前も隠す。3.4 で出力を組み立てたら `cargo rustc -p flele --lib --profile check -- --force-warn dead_code` で残りがその 10 個だけかを確かめ、コールバックを別の指示書へ分けて `tech.md` の「使っていない名前の数え」の決まりに合わせる（分けられなければ理由を書いた例外にする）。5.5 で最後に確かめる。
+- 1.3: `mod dynlib` の `#[cfg_attr(not(test), expect(dead_code, …))]` は、`Library` を全部使う 3.4 で警告に変わるので、そのとき消す（crate の根を触ってよい例外）。
+- 1.3: 束縛に無い名前（`UnregisterForCallbacks`・`FlushSourceBuffers`・`SetOutputVoices`・定数）が要るときは `crates/tool-bindings/src/flele.txt` に足して生成し直す。

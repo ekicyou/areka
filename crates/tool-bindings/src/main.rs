@@ -30,6 +30,7 @@ const INSTRUCTIONS: &[&str] = &[
     "bindings-api-guard-fixture",
     "crash-report-kit",
     "dola",
+    "flele",
     "pilot.dev",
     "real-run-kit",
     "wintf",
