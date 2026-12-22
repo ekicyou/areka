@@ -68,7 +68,7 @@
 ## Upstream / Downstream
 
 - **Upstream**: `minute-hour-events`（`events.rs` の行数を減らす。働きの依存ではなく、ファイルの順）。
-- **Downstream**: Out に挙げた OS のイベント（この spec の受け口と配りを使える）。
+- **Downstream**: `desktop-change-events`（`OnDisplayChange`・`OnDisplayChangeEx`・機器の抜き差し・壁紙）と `now-playing-events`（再生中の曲と動画）。どちらもこの spec の受け口と配りを使う。Out に挙げた残りの OS のイベントも同じ。
 
 ## Existing Spec Touchpoints
 

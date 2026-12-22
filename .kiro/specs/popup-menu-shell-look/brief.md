@@ -141,6 +141,8 @@
 
 > **2026-12-22 申し送り**: メニューの並び・見出し・アイコンは `popup-menu-redesign`（v0.4.0）が決める。この spec はその着地の後に始め、触る所を新しい並びで測り直す。
 
+> **2026-12-22 申し送り**: 検体 `claudia` は、メニューの見た目を descript.txt でなく SHIORI のリソースで返す（`menu.*` の色と `background`・`foreground`・`sidebar` の `bitmap.filename`）。おすすめのサイト（`sakura.recommendsites`・`sakura.portalsites`・`kero.recommendsites`）と `*rootbutton.caption` も同じ道で返す。どれも網羅台帳に担当が無い。SHIORI から返る値を範囲に入れるか、分けて起票するかを要件の段で決める。
+
 ## 2026-12-22 申し送り: コンパクトなレイアウト（要件に入れる）
 
 開発者の指示で、WinUI3 で作る画面はマウスで触ることを前提にした詰まったレイアウトにする（手本は Windows 11 のタスクマネージャー）。次を要件に入れる。
