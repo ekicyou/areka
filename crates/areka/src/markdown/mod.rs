@@ -1,5 +1,7 @@
 //! Markdown の説明書を、文章の窓に出す塊の列へ直す。
 
+mod links;
+
 use areka_reactor::Block;
 
 const MAX_TEXT_BYTES: usize = 1024 * 1024;
