@@ -42,6 +42,32 @@ impl Fit {
         [left, top, right, bottom]
     }
 
+    /// 元の座標の点を、描く座標の近い整数へ写す（真ん中は大きい方へ丸めてから裏返す）。
+    pub(crate) fn map_point(&self, (x, y): (i64, i64)) -> (i64, i64) {
+        let axis = |v: i64, from: u32, to: u32, flip: bool| {
+            let (from, to) = (i128::from(from), i128::from(to));
+            let v = (2 * i128::from(v) * to + from).div_euclid(2 * from);
+            let v = if flip { to - v } else { v };
+            v.clamp(i64::MIN.into(), i64::MAX.into()) as i64
+        };
+        (
+            axis(x, self.from.0, self.to.0, self.flip.0),
+            axis(y, self.from.1, self.to.1, self.flip.1),
+        )
+    }
+
+    /// 軸ごと（x, y）の（割合, ずれ）。元の座標 `p` は `割合 * p + ずれ` へ写る。
+    pub(crate) fn axes(&self) -> [(f64, f64); 2] {
+        let axis = |from: u32, to: u32, flip: bool| {
+            let (scale, to) = (f64::from(to) / f64::from(from), f64::from(to));
+            if flip { (-scale, to) } else { (scale, 0.0) }
+        };
+        [
+            axis(self.from.0, self.to.0, self.flip.0),
+            axis(self.from.1, self.to.1, self.flip.1),
+        ]
+    }
+
     /// 大きさ `from` の絵に `--scaling` を効かせた決まり。大きさも向きも変わらないか、辺が 0 なら `None`。
     pub(crate) fn of(options: &ElementOptions, from: (u32, u32)) -> Option<Self> {
         let (to, flip) = options.scaled_size(from)?;
@@ -50,23 +76,14 @@ impl Fit {
 
     /// 元の座標を描く座標へ写す行列。裏返しても描く範囲は `(0,0)`〜`to` のまま。
     pub fn matrix(&self) -> Affine {
-        let axis = |from: u32, to: u32, flip: bool| {
-            let scale = to as f32 / from as f32;
-            if flip {
-                (-scale, to as f32)
-            } else {
-                (scale, 0.0)
-            }
-        };
-        let (m11, dx) = axis(self.from.0, self.to.0, self.flip.0);
-        let (m22, dy) = axis(self.from.1, self.to.1, self.flip.1);
+        let [(m11, dx), (m22, dy)] = self.axes();
         Affine {
-            m11,
+            m11: m11 as f32,
             m12: 0.0,
             m21: 0.0,
-            m22,
-            dx,
-            dy,
+            m22: m22 as f32,
+            dx: dx as f32,
+            dy: dy as f32,
         }
     }
 

@@ -91,7 +91,7 @@ fn hit_import_counts_the_rows_of_an_entered_surface() {
     let run = |limit: usize| {
         let mut list = Vec::new();
         let logs =
-            capture_logs(|| list = regions_of(&world, master, &mut Budget::new(limit), None));
+            capture_logs(|| list = regions_of(&world, master, &mut Budget::new(limit), None).list);
         (list.len(), errors(&logs, "walk=\"hit_import\""))
     };
     assert_eq!(run(100), (0, 1));
@@ -110,7 +110,7 @@ fn hit_import_drops_the_far_regions_first() {
     let world = EmoWorld::build(&parse(text));
     let master = world.surface(0).expect("面 0");
     let mut list = Vec::new();
-    let logs = capture_logs(|| list = regions_of(&world, master, &mut Budget::new(9), None));
+    let logs = capture_logs(|| list = regions_of(&world, master, &mut Budget::new(9), None).list);
     let names: Vec<&str> = list.iter().map(|c| c.name.as_str()).collect();
     assert_eq!(names, ["Direct"], "{logs}");
     assert_eq!(errors(&logs, "walk=\"hit_import\""), 1, "{logs}");

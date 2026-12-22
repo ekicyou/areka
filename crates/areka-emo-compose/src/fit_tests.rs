@@ -96,6 +96,31 @@ fn map_rect_scales_flips_and_rounds_outward() {
     );
 }
 
+#[test]
+fn map_point_rounds_to_the_nearest_integer_before_flipping() {
+    let map = |to, flip, point| {
+        Fit {
+            from: (40, 20),
+            to,
+            flip,
+        }
+        .map_point(point)
+    };
+    let half = (20, 10);
+    // 0.5・-0.5・-1.5 は大きい方へ。
+    assert_eq!(map(half, (false, false), (1, -1)), (1, 0));
+    assert_eq!(map(half, (false, false), (-3, 4)), (-1, 2));
+    assert_eq!(map(half, (true, true), (1, -1)), (19, 10));
+    // 3 分の 1 倍に近い 13/40 と 7/20。
+    assert_eq!(map((13, 7), (false, false), (10, 10)), (3, 4));
+    assert_eq!(map((13, 7), (true, false), (10, 9)), (10, 3));
+    // 端の数でもあふれない。
+    assert_eq!(
+        map((80, 60), (true, false), (i64::MIN, i64::MAX)),
+        (i64::MAX, i64::MAX)
+    );
+}
+
 /// 文面を面の表にし、その面が指す絵を焼いて束縛する。`b.png` 10×10・`p.png` 30×20・`s.png` 4×4・
 /// `film.apng` 30×20（2 コマ）。`asis` で置けるのは `p.png` だけ。
 pub(super) fn world_of(text: &str) -> (EmoWorld, AtlasTable) {

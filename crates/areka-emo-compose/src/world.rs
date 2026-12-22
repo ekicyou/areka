@@ -195,11 +195,22 @@ impl EmoWorld {
     pub fn hit_regions(&self, id: u32) -> Option<&[areka_parsers::shell::Collision]> {
         let entity = *self.world.resource::<SurfaceIndex>().0.get(&id)?;
         if let Some(regions) = self.world.get::<crate::hit_import::HitRegions>(entity) {
-            return Some(&regions.0);
+            return Some(&regions.list);
         }
         self.world
             .get::<SurfaceMaster>(entity)
             .map(|m| m.collisions.as_slice())
+    }
+
+    /// [`EmoWorld::hit_regions`] の列のうち、広げ・縮めて裏返した入れ子から持ち込んだ `region` の
+    /// （列の中の番号, 写し）を番号の昇順に。写しの無い `region` は欄の位置にそのまま置く。
+    pub fn hit_region_maps(&self, id: u32) -> &[(usize, crate::hit_map::RegionMap)] {
+        self.world
+            .resource::<SurfaceIndex>()
+            .0
+            .get(&id)
+            .and_then(|&entity| self.world.get::<crate::hit_import::HitRegions>(entity))
+            .map_or(&[], |regions| &regions.maps)
     }
 
     /// 土台の絵の決定の結果（層 0 として使った画像と、`element0` が在って使わなかった画像）。
@@ -280,7 +291,8 @@ impl EmoWorld {
     ///
     /// 最後に全部の面の外形を求めて表（[`SurfaceExtents`]）に置く（合成とシェルの外形はそこから引く）。
     /// 行ごとの描く大きさと反転の表（[`ElementFits`]）は、画像と動く絵の行を外形の前に、入れ子の面の行を
-    /// 外形と一緒に求める。
+    /// 外形と一緒に求める。広げ・裏返した入れ子の行が在れば、その大きさで持ち込む当たり判定の領域を組み直す
+    /// （記録は構築のときに出ているので黙らせる）。
     ///
     /// [`ElementFits`]: crate::fit::ElementFits
     pub fn bind_atlas(&mut self, atlas: &areka_emo_atlas::AtlasTable, set: areka_emo_atlas::SetId) {
@@ -299,10 +311,14 @@ impl EmoWorld {
         self.world.insert_resource(pictures);
         let (extents, nested) = crate::plan::build_extents(self, atlas);
         self.world.insert_resource(extents);
+        let sized_nests = !nested.0.is_empty();
         self.world
             .resource_mut::<crate::fit::ElementFits>()
             .0
             .extend(nested.0);
+        if sized_nests {
+            crate::hit_import::attach_hit_regions(self, Records::Quiet);
+        }
     }
 
     /// 面 `id` の外形（束縛のときに求めた表から引く）。表に無い（[`EmoWorld::bind_atlas`] の前・面が無い）
