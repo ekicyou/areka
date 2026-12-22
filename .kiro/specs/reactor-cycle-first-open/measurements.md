@@ -209,11 +209,12 @@ CPU の値は PC 全体の使用率で、2 秒ごとに取った。「開く前�
 - **CPU が空いていた 3 巡目は、3 つの版がそろった**: 39 ms・39 ms・41 ms で、差は 2 ms だった。`version-info-menu` の着地でも、その後の着地でも、遅くなったことを示す差は出ていない。
 - **版の差は、同じ版の中の揺れより小さい**: `f4274d0dd` は 3 巡とも `deea66d73` より遅かったが、差は 24 ms・39 ms・2 ms だった。`deea66d73` だけでも 39〜172 ms の幅がある。
 - **今の枝が 1・2 巡目に遅いのは、版のせいとは言えない**: どちらの巡でも、開く前後の CPU は今の枝が最も高かった（1 巡目は 75% に対し 53% と 22%、2 巡目は 37% に対し 14% と 16%）。
+- **低い CPU でも遅い走りがある**: 1 巡目の `f4274d0dd` は、開く前後の CPU が 22% と低いのに 196 ms かかった。
 - **遅い値は、CPU が混んでいた時に重なっている**: 337 ms を越えた 3 本（398・547・378 ms）は、どれも開く前後の CPU が 75% 以上だった。開く前後の CPU が 20% 未満だった 5 本は、39〜90 ms だった。
 
 この測りから言えないことは次のとおり。
 
-- **混んだ CPU が原因だとは証明していない**: 12 本の値が重なっているというだけである。CPU の使用率は走りが進むほど下がったので、続けて回したことの影響とも分けられない。CPU が 85% でも 284 ms の走りがあり、使用率だけで値が決まるわけでもない。
+- **混んだ CPU が原因だとは証明していない**: 12 本の値が重なっているというだけである。CPU の使用率は走りが進むとおおむね下がったので、続けて回したことの影響とも分けられない。CPU が 85% でも 284 ms の走りがあり、使用率だけで値が決まるわけでもない。
 - **古い 2 つの版が混んだ CPU でどうなるかは、わからない**: 今の枝は CPU が 75% 以上で 4 本測ったが、古い 2 つの版は 0 本である。
 
 起動した時に CPU が混んでいる PC では、1 回目のメニューが開くまでに、今も 337 ms より長くかかることがありうる。
@@ -249,4 +250,53 @@ assertion `left == right` failed: 閉じた後の前面の窓が開く前の窓�
   left: 5443982
  right: 198006
 2026-12-22T00:49:54.629216Z DEBUG actor{actor=reactor}: areka_reactor::reactor_thread::menu: [menu::release_foreground] held foreground released foreground_restored="not_reactor_window"
+```
+
+## 直した後（作業 3.1）
+
+### 走りの条件
+
+| 項目 | 値 |
+| --- | --- |
+| 日時 | 2026-12-22 12:13:37〜12:18 ごろ（日本時間。下に写した行の時刻は UTC） |
+| 測ったコミット | `fd1d9beea`（この枝） |
+| ビルドの種類 | 開発用（dev、最適化なし） |
+| 机 | 排他テストの机だけ。ひとり占めは取っていない。ほかのセッションに停止は頼んでいない |
+| Windows App Runtime | 2.7.2.0（5 回とも、出力の `reactor_runtime_check` の行で読んだ。areka が求める版は 2.6.4.0 以上） |
+| 走らせ方 | `AREKA_REACTOR_REAL_RUN=1` を付け、`present_cycle` を 5 回続けて回した。回し直しは 0 回 |
+| 何もせずに緑になった走り | 0 回（`skip:` の行は 0 件） |
+
+生の記録は `target/reactor-cycle-first-open/` の `after-cycle-N.log`（N は 1〜5）と `after-cycle-summary.txt` に置いた。コミットには入らない。
+
+### 結果
+
+5 回とも緑だった。赤は 0 回である。
+
+| 走り | 結果 | 1 回目の `open_ms` | 20 回目の `open_ms` | 開いた記録 | 閉じた記録 | `reactor_trial_not_opened` |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 緑 | 905 ms | 70 ms | 20 件 | 20 件 | 0 件 |
+| 2 | 緑 | 197 ms | 55 ms | 20 件 | 20 件 | 0 件 |
+| 3 | 緑 | 208 ms | 87 ms | 20 件 | 20 件 | 0 件 |
+| 4 | 緑 | 208 ms | 41 ms | 20 件 | 20 件 | 0 件 |
+| 5 | 緑 | 165 ms | 71 ms | 20 件 | 20 件 | 0 件 |
+
+件数は試験の判定が確かめた値である。緑の出力に出るのは 1 回目と 20 回目の開いた記録だけである。
+
+- **開いた回**: 5 回 × 20 回の 100 回のうち 100 回が開いた。開かなかった回は 0 件である。作業 1.1 で残した問い（閉じを待たせれば欠けた回のメニューが開くか）には、200 ms を越えて開いた 3 回、つまり走り 1 の 1 回目（905 ms）、走り 3 の 1 回目（208 ms）、走り 4 の 1 回目（208 ms）が「開いた」例になる。残りの 90 回の `open_ms` は出力に出ないので、200 ms を越えた回がほかに何回あったかは分からない。
+- **走り 1・3・4 の 1 回目**: 905 ms、208 ms、208 ms かかった。どれも直す前に閉じを頼んでいた 200 ms を越えているが、緑だった。
+- **走り 5**: 出た矩形が `[940, 564, 1289, 678]` で、走り 1〜4 の `[940, 564, 1289, 694]` より下の端が 16 px 上だった。1 回目は `foreground_taken=false` で、走り 1〜4 の 1 回目は `true` だった。原因は調べていない。
+
+走り 1〜5 の順に、1 回目と 20 回目の開いた記録（色の指定だけを除いた）。
+
+```text
+2026-12-22T03:13:59.703936Z DEBUG actor{actor=reactor}: areka_reactor::reactor_thread::menu: [menu::on_opened] menu opened event="reactor_part_opened" ticket=0 x=960 y=568 rect=Some([940, 564, 1289, 694]) windows=1 open_ms=905 foreground_taken=true
+2026-12-22T03:14:06.935435Z DEBUG actor{actor=reactor}: areka_reactor::reactor_thread::menu: [menu::on_opened] menu opened event="reactor_part_opened" ticket=19 x=960 y=568 rect=Some([940, 564, 1289, 694]) windows=1 open_ms=70 foreground_taken=false
+2026-12-22T03:14:38.864609Z DEBUG actor{actor=reactor}: areka_reactor::reactor_thread::menu: [menu::on_opened] menu opened event="reactor_part_opened" ticket=0 x=960 y=568 rect=Some([940, 564, 1289, 694]) windows=1 open_ms=197 foreground_taken=true
+2026-12-22T03:14:44.910140Z DEBUG actor{actor=reactor}: areka_reactor::reactor_thread::menu: [menu::on_opened] menu opened event="reactor_part_opened" ticket=19 x=960 y=568 rect=Some([940, 564, 1289, 694]) windows=1 open_ms=55 foreground_taken=false
+2026-12-22T03:15:35.766258Z DEBUG actor{actor=reactor}: areka_reactor::reactor_thread::menu: [menu::on_opened] menu opened event="reactor_part_opened" ticket=0 x=960 y=568 rect=Some([940, 564, 1289, 694]) windows=1 open_ms=208 foreground_taken=true
+2026-12-22T03:15:41.757761Z DEBUG actor{actor=reactor}: areka_reactor::reactor_thread::menu: [menu::on_opened] menu opened event="reactor_part_opened" ticket=19 x=960 y=568 rect=Some([940, 564, 1289, 694]) windows=1 open_ms=87 foreground_taken=false
+2026-12-22T03:16:38.568856Z DEBUG actor{actor=reactor}: areka_reactor::reactor_thread::menu: [menu::on_opened] menu opened event="reactor_part_opened" ticket=0 x=960 y=568 rect=Some([940, 564, 1289, 694]) windows=1 open_ms=208 foreground_taken=true
+2026-12-22T03:16:45.240736Z DEBUG actor{actor=reactor}: areka_reactor::reactor_thread::menu: [menu::on_opened] menu opened event="reactor_part_opened" ticket=19 x=960 y=568 rect=Some([940, 564, 1289, 694]) windows=1 open_ms=41 foreground_taken=false
+2026-12-22T03:17:49.198764Z DEBUG actor{actor=reactor}: areka_reactor::reactor_thread::menu: [menu::on_opened] menu opened event="reactor_part_opened" ticket=0 x=960 y=568 rect=Some([940, 564, 1289, 678]) windows=1 open_ms=165 foreground_taken=false
+2026-12-22T03:17:57.582601Z DEBUG actor{actor=reactor}: areka_reactor::reactor_thread::menu: [menu::on_opened] menu opened event="reactor_part_opened" ticket=19 x=960 y=568 rect=Some([940, 564, 1289, 678]) windows=1 open_ms=71 foreground_taken=false
 ```
