@@ -1,8 +1,8 @@
 //! 更新の手続き（要求 1 件の一周・対象 1 つの一周）。
 //!
 //! 外とのやり取りは口 [`UpdatePorts`] の 6 つだけ（イベントを送って応えを待つ・リソースを 1 回
-//! 照会する・エンジンを 1 周回す・読み直しを頼む・標準の手続きが始まったと知らせる・対象のフォルダを
-//! 書ける所へ替える）。本番の口は
+//! 照会する・エンジンを 1 周回す・読み直しを頼む・標準の手続きが始まったと知らせる・対象を書く前に
+//! 整える）。本番の口は
 //! 背景スレッドの口、テストは偽の口。手続きは告知（`alert`）を呼ばない。
 
 use std::path::Path;
@@ -33,9 +33,9 @@ pub(crate) trait UpdatePorts {
     fn request_reload(&self, ghost_dir: &Path, tail: UpdateTail);
     /// 標準の手続きが始まったと窓口へ知らせる（`OnUpdateProcessExec` の段を抜けた直後・要求 1 件につき高々 1 回）。
     fn standard_started(&self);
-    /// 照会が通った後・対象を扱う前に、対象のフォルダを書ける所へ替える（本番はバルーンの写し）。
-    /// 照会で依頼をやめたときは呼ばない。既定は何もしない。
-    fn prepare_targets(&self, _targets: &mut [TargetSpec]) {}
+    /// 対象 1 つを扱う直前に整える（本番はシェルとエイリアスの重なりを見て、バルーンとシェルの
+    /// フォルダを書ける所へ替える）。前の対象で依頼をやめたら呼ばない。既定は何もしない。
+    fn prepare_target(&self, _target: &mut TargetSpec) {}
 }
 
 /// イベントへの応え。
@@ -135,11 +135,11 @@ pub(crate) fn run_order(order: &UpdateOrder, ports: &dyn UpdatePorts) -> OrderEn
     );
     let numbering = Numbering::from_useorigin1(resources.useorigin1.as_deref());
     let mut targets = order.targets.clone();
-    ports.prepare_targets(&mut targets);
 
     // 後送りの列: ゴーストの成功の締めを取っておき、最後に総括を足す。
     let mut tail: UpdateTail = Vec::new();
-    for spec in &targets {
+    for spec in &mut targets {
+        ports.prepare_target(spec);
         let target_end = run_target(spec, order.reason, &resources, numbering, ports, &mut tail);
         let abandoned = target_end == TargetEnd::Abandoned;
         end.ends.push(target_end);
@@ -341,7 +341,7 @@ fn run_target(
     done(spec, end)
 }
 
-/// エイリアス由来の対象を、通信も書き込みもせずに `readonly` の失敗として知らせる。
+/// エイリアス由来か、エイリアスと重なる対象を、通信も書き込みもせずに `readonly` の失敗として知らせる。
 fn refuse_alias(
     spec: &TargetSpec,
     tail: Ref34,
@@ -354,7 +354,7 @@ fn refuse_alias(
         name = %spec.name,
         dir = %spec.dir.display(),
         reason = "alias",
-        "[update] エイリアス由来の対象なので、更新しません"
+        "[update] エイリアス由来か、エイリアスと重なる対象なので、更新しません"
     );
     if send_begin(spec, tail, names, ports) == Raised::Closed {
         return done(spec, TargetEnd::Abandoned);

@@ -255,7 +255,7 @@ sequenceDiagram
 | 5.4 | 外を指す名前 | ShellTiers | `find_shell` は一覧の項目だけを返す |
 | 5.5 | 読み直し | BootShell, SkinReload | `running_shell_dir` |
 | 6.1, 6.2, 6.4, 6.7 | 更新の対象と手順 | UpdateDesk | `resolve`・今の手続き |
-| 6.3 | 更新の前の写し | UpdateWorker | `prepare_targets` |
+| 6.3 | 更新の前の写し | UpdateWorker | `prepare_target` |
 | 6.5 | 頼んだゴーストの読み直し | UpdateDesk | 今の読み直し |
 | 6.6 | ほかのゴーストの記録 | SharedShellUsers, SkinReload | `log_shared_shell_users` |
 | 7.1, 7.2, 7.3, 7.4, 7.5 | 記憶の置き場 | ShellIdentity, ShellMemory, GhostRuntime | `shell_memory_root`・`BootShell` |
@@ -494,8 +494,8 @@ pub(crate) fn boot_shell<'a>(world: &World, ghost_root: &Path, shell: Option<&'a
 #### UpdateDesk・UpdateWorker
 
 - `updateother` は `shells_for` の一覧を前から見るので、ゴーストの中、最上位の順に当たる。
-- シェルの対象の `alias` の印は `overlaps_alias` で決める。今の「エイリアス由来なら更新しない」道で断る。
-- `prepare_targets` は、`homeurl` があり `alias` でないバルーンとシェルを `copy_for_write` へ通す。
+- `homeurl` のあるシェルの対象は、裏のスレッドがその対象を扱う直前に、元のフォルダと写し先を `overlaps_alias` で調べ、重なれば `alias` の印を付ける。今の「エイリアス由来なら更新しない」道で断る。
+- `prepare_target` は、対象ごとにその直前に 1 回呼び、`homeurl` があり `alias` でないバルーンとシェルを `copy_for_write` へ通す。まとめて先に調べると、前の対象を更新する間にできたジャンクションを見落とす。
 - 手続きの口 `UpdatePorts` に `shell_changed(&self, dir: &Path)`（既定は何もしない）を足し、シェルの対象でエンジンが `Updated` を返した直後に呼ぶ。対象の終わり方で決めると、書いた後に席が閉じて `Abandoned` になった分が漏れる。本番の口は `DeskAsk::ShellChanged { dir }` を窓口へ送り、窓口が更新を頼んだ席を除いて `log_shared_shell_users` を呼ぶ。途中でやめた依頼でも、変わったシェルの記録は残る。
 
 #### SharedShellUsers

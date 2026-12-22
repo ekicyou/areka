@@ -7,7 +7,7 @@
 //! 依頼は門が待つ）。
 //!
 //! 対象の解決 [`resolve_targets`] は、置き場のゴーストのフォルダ・今のシェルとバルーンの
-//! フォルダから今の 3 つを、ゴーストのシェルの目録と今のゴーストのバルーンの一覧（ゴーストの中が先・
+//! フォルダから今の 3 つを、今のゴーストのシェルとバルーンの一覧（どちらもゴーストの中が先・
 //! 根が後）の `name` から `updateother` の名前を引く。
 
 use std::collections::BTreeMap;
@@ -713,8 +713,8 @@ fn here(world: &World, seat: GhostSeatId) -> Option<Here> {
 
 /// 生の要求を対象の列へ（並んだ順）。今の 3 つ: ゴーストは置き場のフォルダ（名前は実行系の名前 →
 /// `descript.txt` の `name` → フォルダ名）、シェル・バルーンは今のフォルダ（名前は
-/// `descript.txt` の `name` → フォルダ名）。`updateother` はゴーストのシェルの列挙（`shells_for`）と今のゴーストの
-/// バルーンの一覧（ゴーストの中が先・根が後・`balloons_for`）の `name` に完全一致（大文字小文字を
+/// `descript.txt` の `name` → フォルダ名）。`updateother` は今のゴーストのシェルの列挙（`shells_for`）と
+/// バルーンの一覧（`balloons_for`・どちらもゴーストの中が先・根が後）の `name` に完全一致（大文字小文字を
 /// 区別）で引く（隠しシェルは列挙に無い・同じ `name` はゴーストの中が当たる）。
 fn resolve(here: &Here, raw: &RawUpdateRequest) -> Vec<TargetSpec> {
     match raw {
@@ -829,3 +829,7 @@ mod worker_panic_tests;
 #[cfg(test)]
 #[path = "desk_seat_pair_tests.rs"]
 mod seat_pair_tests;
+
+#[cfg(test)]
+#[path = "shared_shell_tests.rs"]
+mod shared_shell_tests;
