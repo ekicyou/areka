@@ -235,3 +235,18 @@ B を土台にし、C に切り替えるかはタスクの段の数で決める�
 - [Media Foundation が読める形式](https://learn.microsoft.com/en-us/windows/win32/medfound/supported-media-formats-in-media-foundation)・[Windows N の Media Feature Pack](https://support.microsoft.com/windows/media-feature-pack-for-windows-n-8622b390-4ce6-43c9-9b42-549e5328e407)
 - ukadoc「sound play/load/option のオプション」（`--volume`・`--balance`・`--rate`・`--seektime`）
 - symphonia 0.6.1 のソース（`symphonia-core/src/formats/mod.rs`・`symphonia-bundle-mp3/src/demuxer.rs`・`symphonia-format-ogg/src/logical.rs`）
+
+## 追記: 要件の見直し（2026-12-23）
+
+この分析の後に、要件を見直した。上の節の要件の番号は、分析した時点（`aa38760e2`）のものである。
+
+- 番号が変わった所: 4.6（クロスフェード専用の命令）は「同じ命令の時刻のフェードの組」に替わった。6.1 は「どの音にも終わりの知らせを 1 回」に替わった。8.3〜8.5 は「鳴っている数で数える」に替わり、8.6・8.7 を足した。Requirement 17（切り替えで雑音を出さない）と 18（音が無い間は出力を止める）を足した。仮 1〜16 の印は、議 1〜17 に付け替えた。
+- 4 節のギャップの行き先: 1 → 議 10、2 → 4.5（直した）、3 → 議 8、4 → 議 5、5 → 2.10（直した）、6 → 議 14、7 → 設計、8・9 → 3.6・10.6・10.7（直した）、10 → 議 11、11 → 15.6（直した）。
+- 見直しで足した所のうち、この分析が調べていないもの:
+  - 無音でも動いている音声のストリームは、Windows の自動スリープを止める〔読〕（利用者の報告と道具の説明で読んだ。XAudio2 を始めたままにしたときに同じことが起きるかは〔未〕）。Requirement 18 は、設計の段で `powercfg /requests` を使って測る。
+  - XAudio2 の `SetVolume` は、次の音声の処理の区切りで効く〔読〕。切り替えを XAudio2 が自分でなめらかにするかは〔未〕。Requirement 17 を自前で作る範囲は、設計の段で測って決める。
+  - symphonia 0.6.1 の機能の一覧に Opus は無く、`aac`・`isomp4` は在る〔測〕（`cargo info symphonia@0.6.1`）。
+  - Ogg Vorbis と FLAC のコメントを symphonia から読む口は〔未〕。Requirement 3.7 は、設計の段で確かめる。
+  - 正典のイベント `OnSoundLoop`（ループの頭へ戻るときに出る）・`OnSoundError`（エラーの番号と文を運ぶ）と、`--seektime` の頭の `@`（今の位置からの差）は、ukadoc で読んだ〔読〕。
+- 規模: 足した分（Requirement 17・18・3.7・6.7 ほか）と、減らした分（全部読む読み方・クロスフェード専用の命令）を合わせると、見立ては 29〜31 タスクになる。30 を超えたら、決めどおり WMA を切り出す。
+
