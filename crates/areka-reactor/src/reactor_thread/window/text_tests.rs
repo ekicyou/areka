@@ -178,3 +178,72 @@ fn a_block_tab_shows_only_its_text_as_one_text() {
 fn a_plain_tab_shows_its_text_as_is() {
     assert_eq!(shown_text(&TabBody::Plain("a\n\nb".to_string())), "a\n\nb");
 }
+
+fn with_status(statuses: [Option<&str>; 2]) -> TextWindowDescription {
+    let mut window = description("本文");
+    for (tab, status) in window.tabs.iter_mut().zip(statuses) {
+        tab.status = status.map(str::to_string);
+    }
+    window
+}
+
+fn footer_shown(window: &TextWindowDescription, selected: Option<usize>) -> Option<String> {
+    footer(&window.tabs, selected, 4, |_| {}).map(|view| format!("{view:?}"))
+}
+
+#[test]
+fn the_zoom_steps_are_fixed_and_a_new_window_starts_at_100_percent() {
+    assert_eq!(ZOOMS, [50, 75, 100, 125, 150, 200, 300, 400]);
+    let window = TextWindow::new(TextWindowId(0), Instant::now());
+    assert_eq!(ZOOMS[window.zoom], 100);
+}
+
+#[test]
+fn the_zoom_survives_a_new_description() {
+    let mut window = TextWindow::new(TextWindowId(0), Instant::now());
+    window.zoom = 6;
+    window.selected = Some(1);
+    let mut shorter = with_status([Some("readme.txt"), None]);
+    shorter.tabs.truncate(1);
+    window.description_changed(&shorter);
+    assert_eq!((window.zoom, window.selected), (6, Some(0)));
+}
+
+#[test]
+fn the_footer_shows_the_zoom_list_and_the_selected_tabs_status() {
+    let window = with_status([Some("README.md  UTF-8"), Some("readme.txt  Shift_JIS")]);
+    let first = footer_shown(&window, Some(0)).expect("footer");
+    for percent in ZOOMS {
+        assert!(
+            first.contains(&format!("\"{percent}%\"")),
+            "{percent}: {first}"
+        );
+    }
+    assert!(first.contains("\"拡大率\""), "{first}");
+    assert!(first.contains("SelectionIndex(Some(4))"), "{first}");
+    assert!(first.contains("README.md  UTF-8"), "{first}");
+    assert!(!first.contains("Shift_JIS"), "{first}");
+    let second = footer_shown(&window, Some(1)).expect("footer");
+    assert!(second.contains("readme.txt  Shift_JIS"), "{second}");
+    assert!(!second.contains("README.md"), "{second}");
+}
+
+#[test]
+fn the_footer_is_absent_without_a_status_on_the_selected_tab() {
+    let window = with_status([Some("readme.txt"), None]);
+    assert!(footer_shown(&window, Some(0)).is_some());
+    assert_eq!(footer_shown(&window, Some(1)), None);
+    assert_eq!(footer_shown(&window, None), None);
+    assert_eq!(footer_shown(&description("本文"), Some(0)), None);
+}
+
+#[test]
+fn the_zoom_scales_the_text_only_where_it_can_be_chosen() {
+    let window = with_status([Some("readme.txt"), None]);
+    let size = |tab: usize, zoom| format!("{:?}", text_view(&window.tabs[tab], zoom));
+    for (zoom, points) in [(0, "F64(7.0)"), (2, "F64(14.0)"), (7, "F64(56.0)")] {
+        let zoomed = size(0, zoom);
+        assert!(zoomed.contains(points), "{zoomed}");
+        assert!(!size(1, zoom).contains("FontSize"));
+    }
+}

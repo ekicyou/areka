@@ -55,7 +55,7 @@
   - _Dispatch: mechanical — 型の形を設計がそのまま与え、呼び手は追従だけ_
   - _Requirements: 2.2, 4.5, 5.1, 8.3_
 
-- [ ] 2.2 拡大率の選択と、窓の下の端の表示を作る
+- [x] 2.2 拡大率の選択と、窓の下の端の表示を作る
   - 下の端の文が在るタブを選んでいる間だけ、窓の下の端に拡大率の一覧（50・75・100・125・150・200・300・400%）とその文を出す。タブを選び替えると文も替わる。文の無いバージョン情報の窓の見た目は変えない
   - 拡大率は窓の状態に持ち、3 つのタブで共有する。新しく開いた窓は 100%、中身が差し替わっても率を保ち、閉じたら忘れる
   - 1 つの文章のタブの字の大きさに率を効かせる。Esc を受ける所・スクロール・全文の選択は今のまま
@@ -234,3 +234,4 @@
 - 1.3: `classify_link`（`is_openable_link`）は `mailto:` や `http://` だけの字も通し、見えない字も見ない。3.2 の側で弾く。
 - 1.4：`cargo about` の作り直しの直後、`THIRD-PARTY-NOTICES.md` の作業場の写しに CR が混ざる。LF に直してから `version_info` のテストを走らせる。`-ChecksOnly -License` の赤は `tools/perf/invoke-perf-run.ps1` の自己検査 `move-after-kill: grandchild` の 1 件で、単独の再走は緑（孫の pwsh の待ちが 20 秒までで、負荷のためと推測。未計測）。`unused dependency pulldown-cmark` の警告は 3 章で消えることを確かめる。
 - 2.1: `window/text.rs` の `shown_text` の `Blocks` の枝と `blocks_text` は仮の形。2.3 で、テスト `a_block_tab_shows_only_its_text_as_one_text` と一緒に置き換え、`body_bytes` を「文とコードの長さの和」にする。`icon_actions.rs` の `LinkPressed` は debug の記録だけで、4.3 で置き換えてテストを足す。
+- 2.2: 文章の窓の根は `Grid`（上が `TabView`、下が下の端の行）になった。実機で、バージョン情報の窓の見た目が前と同じことと、拡大率の一覧が開いているときと閉じているときの Esc を確かめる（5.2）。字の大きさは `zoomed(size, zoom)` で出す。
