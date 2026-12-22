@@ -161,6 +161,7 @@ else echo "desk: id=$ID repo=$R"; fi
 | `request --wait` | `exit=3`・`not applied: a merge request is waiting; …` | この識別がマージの机を待っている（まだ持っていない）。状態は変わっていない。`cancel` しない。**`kiro-impl` と違う**: 自分が前置きステップの 7 で申し込み直したマージの待ちなら、その `granted merge …` を待ち、前置きステップの 6 の形で既定の枝を取り込み直してから申し込み直す（1 行）。覚えが無ければ、同じ作業木のほかのセッションか残りの記録が待っている。1 行伝えて開発者の指示を待つ |
 | `request --wait` | `exit=3`・`gone: request gone` | 申し込みが外された（取り下げ・実行の終わり・回収・消去）。自分の `cancel` の後なら何もしない。それ以外は 1 行伝え、見張りを先に立て直してから申し込み直す（記録ごと消えてマージの机も失っていれば前置きステップの 7、排他テストの机を持っていた・待っていたらステップ5-2 の「全体テストの前後の机」の 4） |
 | `request --wait` | `exit=1`・`a request wait for <ID> is already running` | 自分の待ちが走っていれば何もしない。**`kiro-impl` と違う**: 覚えが無くても `cancel --id <ID>` しない（マージの机も外れる）。前のセッションの残りの待ちが同じ申し込みを待っているので、1 行伝えて開発者の指示を待つ |
+| `merge --wait`・`request --wait`・再開の待ち | `exit=1`・上のほか（`state.lock is busy …` を除く） | 待ちだけが終わったので、停止要請中か「止まった」の間なら外されていることがある（`wait absent`）。見張りが終わっていれば先に立て直し、その終わり方に従う（走り続ければ「作業中」）。`merge --wait` と `request --wait` は、続けて 1 回だけ申し込み直す。また同じ文の 1 なら、手順書 5 節の終了コード 1 の表に従う |
 | `return` | `exit=3`・`not applied: not the holder of that desk`／`not applied: holds no desk to return` | 机はすでに自分のものでない（記録が消えた など）。返し直さず、1 行伝えて続ける |
 | `return` | `exit=3`・`not applied: a running load test returns test and sole together` | `--desk` を付けずに `return --id <ID>` を呼び直す（マージの机は返さない） |
 | `loadrunning` | `exit=3`・`not applied: the test desk or the sole desk already has a holder`／`not applied: a merge request is waiting; …` | 持ち主にならない。1 行伝え、その計測を記録しないまま開発者の指示を待つ |
