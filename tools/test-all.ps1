@@ -13,7 +13,7 @@
   6. -Format のときだけ cargo fmt --all で整形する
   7. build x64 tests: x64 のワークスペース全テストを建てるだけ（cargo test --no-run・-j 4＝ページング不足 os error 1455 の回避）。建て終わるまで検査の組を起こさない
   8. 検査の組（下の一覧）を、この台本の -ChecksOnly の別のプロセスで裏に起こす
-  9. x64 のワークスペース全テスト（--no-fail-fast・-j 4）
+  9. x64 のワークスペース全テスト（--no-fail-fast・-j 4）。トークの確保のテスト（alloc_talk_*）は 1 プロセスに 1 本ずつしか走らないので、組ごとに別のプロセスで並べて回し、ここで終わりを待つ
   10. 機能 toml を有効にした dola のテスト（cargo test -p dola --features toml・検体を使わないので取り寄せが赤でも回す）
   11. dola non-windows check: Windows でない target（x86_64-unknown-linux-gnu）の導入と、機能 toml を有効にした dola のコンパイル検査（cargo check・時刻の土台が Windows でない所で通ることを示す）
   12. i686 でしか走らないテスト（host-32 系）
@@ -83,6 +83,16 @@ function TestStep([string]$Name, [scriptblock]$Command) {
 $checksLog = 'target/test-all/checks.log'
 $checksJson = 'target/test-all/checks.json'
 
+# 確保を数える区間の錠で直列になるテスト。外す側と回す側の両方をこの一覧から作る（片方だけに在ると黙って走らなくなる）
+$allocTalk = 'alloc_talk_tests', 'alloc_talk_shiori_tests', 'alloc_talk_ways_tests'
+
+# 記録は UTF-8 のバイトのまま写す（文字列で読んで書くと端末の文字コードで化ける）
+function Copy-Log([string]$Log) {
+    $out = [Console]::OpenStandardOutput()
+    foreach ($f in $Log, "$Log.err") { $out.Write([IO.File]::ReadAllBytes((Join-Path $PWD $f))) }
+    $out.Flush()
+}
+
 if ($ChecksOnly) {
     # 隣で走るテストの時間の待ちを揺らさない（子のプロセスも同じ優先度を継ぐ）
     (Get-Process -Id $PID).PriorityClass = 'BelowNormal'
@@ -125,7 +135,36 @@ else {
     $checksArgs = @('-NoProfile', '-File', 'tools/test-all.ps1', '-ChecksOnly') + @(if ($License) { '-License' })
     $checks = Start-Process ([Environment]::ProcessPath) $checksArgs -NoNewWindow -PassThru -RedirectStandardOutput $checksLog -RedirectStandardError "$checksLog.err"
 
-    TestStep 'x64 workspace tests' { cargo test --workspace --no-fail-fast -j 4 }
+    $talkRuns = [ordered]@{}
+    if (-not $fetchFailed) {
+        # 建て終わった exe を直に起こす。cargo test を -p や --bin で絞ると、依存の機能の組が変わって建て直しになる
+        $arekaTests = cargo test --workspace --no-run -j 4 --message-format=json 2>$null |
+            Where-Object { $_ -like '*"name":"areka"*' } | ConvertFrom-Json |
+            Where-Object { $_.executable -and $_.profile.test -and $_.target.kind -contains 'bin' } |
+            Select-Object -First 1 -ExpandProperty executable
+    }
+    if ($arekaTests) {
+        foreach ($name in $allocTalk) {
+            $log = "target/test-all/$name.log"
+            $p = Start-Process $arekaTests "${name}::" -WorkingDirectory crates/areka -NoNewWindow -PassThru -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+            $null = $p.Handle # 先に取らないと、終わった後の ExitCode が読めない
+            $talkRuns[$name] = $p
+        }
+    }
+    $skipTalk = $allocTalk | ForEach-Object { '--skip'; "${_}::" }
+    TestStep 'x64 workspace tests' { cargo test --workspace --no-fail-fast -j 4 -- @skipTalk }
+    foreach ($name in $allocTalk) {
+        $p = $talkRuns[$name]
+        # exe が無い（ビルドの赤）ときは Step の初めの -1 のまま赤になる
+        TestStep $name {
+            if ($p) {
+                $p.WaitForExit()
+                Copy-Log "target/test-all/$name.log"
+                $global:LASTEXITCODE = $p.ExitCode
+            }
+        }
+        if ($p) { $results[$name].Seconds = [int]($p.ExitTime - $p.StartTime).TotalSeconds }
+    }
     Step 'dola toml feature tests' { cargo test -p dola --features toml --no-fail-fast -j 4 }
     Step 'dola non-windows check' {
         rustup target add x86_64-unknown-linux-gnu
@@ -134,10 +173,7 @@ else {
     TestStep 'i686 tests (host-32)' { cargo test -p areka-shiori-host -p areka-shiori-host-ipc --target $i686 --no-fail-fast }
     Step 'wait for checks' {
         $checks.WaitForExit()
-        # 記録は UTF-8 のバイトのまま写す（文字列で読んで書くと端末の文字コードで化ける）
-        $out = [Console]::OpenStandardOutput()
-        foreach ($f in $checksLog, "$checksLog.err") { $out.Write([IO.File]::ReadAllBytes((Join-Path $PWD $f))) }
-        $out.Flush()
+        Copy-Log $checksLog
         # 段の赤は一覧へ混ぜて数える。この段が赤なのは、検査の組が記録を残さず終わったとき
         $global:LASTEXITCODE = if (Test-Path -LiteralPath $checksJson) { 0 } else { 1 }
     }
