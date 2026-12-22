@@ -44,14 +44,27 @@ fn log_gap_ms_is_none_when_a_line_is_missing_or_time_unreadable() {
 #[test]
 fn is_load_returned_false_only_for_the_load_returned_false_line() {
     assert!(is_load_returned_false(
-        "[helper] LOAD 失敗（観測・ack[0]）: LoadReturnedFalse { last_error: 5 }\n"
+        "2026-10-22T13:18:16.000100Z  WARN areka-shiori-host: [helper] LOAD 失敗（ack 0）: Legacy(LoadReturnedFalse { last_error: 5 }) event=\"helper_stderr\" pid=4321\n"
     ));
     assert!(!is_load_returned_false(
-        "[helper] LOAD 失敗（観測・ack[0]）: LoadLibraryFailed(Error { code: HRESULT(0x8007007E) })\n"
+        "[helper] LOAD 失敗（ack 0）: Open(LoadLibraryFailed(Error { code: HRESULT(0x8007007E) }))\n"
     ));
     assert!(!is_load_returned_false(
         "2026-10-22T13:18:16.000100Z ERROR areka: shiori event=\"connect_failed\"\n"
     ));
+}
+
+/// 書く側の文が変わったら、探す綴りも直す。
+#[test]
+fn load_returned_false_starts_with_the_wording_the_helper_writes() {
+    let written = include_str!("../../../areka-shiori-host/src/window.rs");
+    let head = LOAD_RETURNED_FALSE
+        .strip_suffix("Legacy(LoadReturnedFalse")
+        .expect("失敗の種類で終わる綴り");
+    assert!(
+        written.contains(&format!("\"{head}{{e:?}}\"")),
+        "補助プロセスが書く文に無い: {head}"
+    );
 }
 
 #[test]

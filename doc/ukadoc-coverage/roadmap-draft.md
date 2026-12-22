@@ -640,7 +640,7 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 87
+count = 88
 snapshot_on = "2026-12-20"
 ```
 
@@ -1110,6 +1110,13 @@ none = true
 reason = "束はまだ割り当てていない。2026-10-23 に areka-P0-pasta-in-windows-verification がぱすたの走行の崩れの引き取り先として、さくらスクリプトの \\![*]・\\![bind-noevent]・\\_u[0x0000] の宛先をこの名前で記入した（3 件）。2026-10-31 にこの spec が着地の合わせで、持ち主の空いていた \\_m[0x00]・%* の 2 件と、balloon-canon-residue から移したバルーンの descript の marker.filename の 1 件を足して 6 件になった"
 owner_count = 6
 wave = "v0.1.0"
+
+[[spec]]
+name = "balloon-append-tags"
+none = true
+reason = "束はまだ割り当てていない。さくらスクリプトの \\C と \\* を本 spec の実装で実装済みとし、持ち主＝本 spec に書いた（2 件）"
+owner_count = 2
+wave = "v0.4.0"
 
 [[spec]]
 name = "stay-on-top-directives"

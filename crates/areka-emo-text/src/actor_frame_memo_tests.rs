@@ -9,6 +9,7 @@
 //! | 見える字の数 | `visible` |
 //! | 項目（改行の印） | `items` |
 //! | 同じ数の書き直し（`\c` の後に同じ字） | `clears` |
+//! | 切って同じ数の書き足し（`\C`） | `cuts` |
 //! | 選択肢（`\_a` の開き） | `choices` |
 //! | 押した選択肢 | `settled` |
 //! | 強調 | `hover` |
@@ -20,10 +21,10 @@
 //! 覚えを毎フレーム捨てた描き手と覚えを使う描き手とで、読み戻しの画素が同じことを見る。
 //!
 //! 届いた字の区切りの覚え（文節の折り返しで先読みが無い道）は、区切り直しの回数をテストだけの数
-//! `BreakMemo::runs` で見る: 見える字だけ増えるフレームは区切り直さず、項目が増えるか消して同じ数を
-//! 書き直すと区切り直す。最後の 1 本は区切りの覚えの有無で読み戻しの画素が同じことを見る。
+//! `BreakMemo::runs` で見る: 見える字だけ増えるフレームは区切り直さず、項目が増えるか消すか切るかして
+//! 同じ数を書き直すと区切り直す。最後の 1 本は区切りの覚えの有無で読み戻しの画素が同じことを見る。
 
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue};
+use areka_sakura::contract::{APPEND_TAG_CARRIER, ActorKey, CueCommand, TalkCue};
 use bevy_ecs::prelude::World;
 use dola::TimePoint;
 use dola::time::testing::at_ms;
@@ -106,6 +107,45 @@ impl Rig {
 
 fn instant_text(body: &str) -> TalkCue {
     instant("0", CueCommand::Text(body.to_owned()))
+}
+
+/// 2 字だけ現れる台詞。[`cut_and_refill`] が残りを切って同じ数を足す。
+fn half_shown() -> [TalkCue; 1] {
+    [cue("0", ms(0), CueCommand::Text("アヒルの子".into()))]
+}
+
+/// 60 ms（2 字が見える時刻）に追記を始め、境目と 2 字で元の 5 項目に戻す。足した字は 60 ms にはまだ
+/// 見えないので、見える字の数も同じ。
+fn cut_and_refill(rig: &mut Rig) {
+    let items = |rig: &Rig| rig.rt.state.place_state(&rig.place).unwrap().items().len();
+    let before = items(rig);
+    rig.rt.apply_cue(&cue(
+        "0",
+        ms(60),
+        CueCommand::command_carrier(APPEND_TAG_CARRIER, Vec::new()),
+    ));
+    rig.rt
+        .apply_cue(&cue("0", ms(500), CueCommand::Text("カモ".into())));
+    assert_eq!(items(rig), before, "対照: 項目の数は同じ");
+}
+
+#[test]
+fn same_count_refill_after_a_cut_rebuilds() {
+    let mut rig = Rig::new(&half_shown(), at_ms(60));
+    cut_and_refill(&mut rig);
+    assert_eq!(rig.frame(at_ms(60)), 2, "切って同じ数を足したら作り直す");
+}
+
+#[test]
+fn same_count_refill_after_a_cut_rebreaks() {
+    let mut rig = Rig::budoux(&half_shown(), at_ms(60));
+    let runs = rig.break_runs(at_ms(60));
+    cut_and_refill(&mut rig);
+    assert_eq!(
+        rig.break_runs(at_ms(60)),
+        runs + 1,
+        "切って同じ数を足したら区切り直す"
+    );
 }
 
 #[test]

@@ -70,8 +70,8 @@ struct CachedLineLayout {
 pub(crate) struct LineLayoutStore {
     /// 行 TextLayout 生成用 factory（probe/描画と同一の `IDWriteFactory2`）。
     factory: IDWriteFactory2,
-    /// 行 TextLayout キャッシュ（key＝canvas 行 index。追記単調ゆえ確定行の index/内容は
-    /// 不変——リビール中＝最終行のみ内容が変わり都度更新される）。
+    /// 行 TextLayout キャッシュ（key＝canvas 行 index。使い回すのは内容が前と同じ行だけで、
+    /// 字が現れている途中の行や、追記の始まりで字の列が切られた後に変わった行は作り直す）。
     cache: HashMap<usize, CachedLineLayout>,
     /// 行 TextLayout の累計生成回数（**常時コンパイル**・後続の `DrawStats` へ集計する
     /// ため `#[cfg(test)]` にしない）。

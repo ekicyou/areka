@@ -3,6 +3,7 @@
 //! [`super::step`] の横断の腕 `Input::UserBreak` から、場面を問わず呼ばれる。規則は 1 つ
 //! ——「再生中なら止める／同じ相手へ二重に止めない／再生中でなければ何も止めない」である。
 //! 押されたバルーンのトークの番号が分かり、今のトークと違えば止めない（再生中でないのと同じ扱い）。
+//! ただし引き継いだ選択肢の待ちの間は、待ちが始まったトーク以後の番号も今のトークを指すものとする。
 //! 再生中でないときの合図は、読み終えたバルーンを閉じた知らせとして
 //! [`super::balloon_events::on_idle_double_click`]（表 C）へ渡す。
 //! 場面（起動の挨拶・定常のトーク・別れの台詞）でもスコープ番号でも結論を変えない。
@@ -42,7 +43,16 @@ pub(super) fn on_user_break(
     // 押されたバルーンの台詞が今のトークでなければ（読み終えた X を押した瞬間に Y が始まった）、
     // 利用者が見ていない Y は止めず、読み終えたバルーンを閉じた知らせ（表 C）へ渡す。
     // `None`（表示の側が番号を知らない）は今のトークを止める。
-    if let Some(pressed) = pressed.filter(|&p| p != talk_id) {
+    // 引き継いだ待ちの間は、画面がまだ前のトークの番号を返すので、待ちが始まったトーク以後の番号も
+    // 今のトークを指すものとする。
+    let names_current = |p: TalkId| {
+        p == talk_id
+            || state
+                .choice
+                .as_ref()
+                .is_some_and(|ledger| (ledger.since.0..talk_id.0).contains(&p.0))
+    };
+    if let Some(pressed) = pressed.filter(|&p| !names_current(p)) {
         tracing::debug!(
             target: "kanade",
             event = "balloon_break_no_talk",

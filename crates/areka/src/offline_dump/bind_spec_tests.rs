@@ -152,7 +152,8 @@ fn named_binds_on_scope_zero_cases() {
     }
 }
 
-/// mustselect の OFF は外さず info を 1 パーツに 1 件（warn ではない＝書き出しの記録に入らない）。
+/// 着ている mustselect のパーツの OFF は外さず info を 1 件（warn ではない＝書き出しの記録に入らない）。
+/// 着ていないパーツの OFF は何も記録しない。
 #[test]
 fn mustselect_off_is_kept_with_info_per_part() {
     let ghost = g_bind("offline-bind-spec-kept");
@@ -164,7 +165,7 @@ fn mustselect_off_is_kept_with_info_per_part() {
     let (_, events) = run(ghost.path(), "head,__ALL__,0", 0);
     assert_eq!(
         logged(&events, tracing::Level::INFO, KEPT),
-        vec![pair("head", "hat"), pair("head", "ribbon")]
+        vec![pair("head", "hat")]
     );
 }
 

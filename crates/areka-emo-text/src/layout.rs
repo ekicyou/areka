@@ -609,6 +609,9 @@ mod cursor_wiring_tests;
 #[path = "layout_hard_limit_tests.rs"]
 mod hard_limit_tests;
 #[cfg(test)]
+#[path = "layout_seam_tests.rs"]
+mod seam_tests;
+#[cfg(test)]
 #[path = "layout_segmented_tests.rs"]
 mod segmented_tests;
 #[cfg(test)]

@@ -36,6 +36,9 @@ fn hwnd(raw: *mut c_void) -> HWND {
     raw as HWND
 }
 
+/// 補助プロセスの標準エラーの行の頭に付ける「DEBUG で記録する」印。
+pub const HELPER_DEBUG_PREFIX: &str = "[helper:debug] ";
+
 /// WM_COPYDATA メッセージ種別タグ（`dwData` の低 32bit に載る）。
 ///
 /// 判別子は全て u32 の低 32bit に収まり、跨ビットネス安全である

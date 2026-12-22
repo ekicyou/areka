@@ -3,6 +3,7 @@
 use std::ffi::c_void;
 use std::path::Path;
 
+use areka_shiori_host_ipc::HELPER_DEBUG_PREFIX;
 use areka_shiori_host_ipc::frames::{LoadAck, V4Method, decode_v4_call, encode_v4_reply};
 use shiori4_host::libloading::{self, os::windows::Library as WinLibrary};
 use shiori4_host::{EntryKind, FromLibraryError, GhostRuntime, LoadError, V3Runtime};
@@ -49,24 +50,36 @@ fn tried(e: &LoadError) -> Tried {
     }
 }
 
-/// 上流の失敗を `[helper]` の行に残し、次の一手とライブラリ（返ったときだけ）を返す。
+/// 上流の失敗を印つきの行に書いて `reasons` にも控え、次の一手とライブラリ（返ったときだけ）を返す。
 fn next(
     what: &str,
     e: FromLibraryError,
     decide: fn(Tried, &[EntryKind]) -> Step,
     allowed: &[EntryKind],
+    reasons: &mut Vec<String>,
 ) -> (Step, Option<libloading::Library>) {
     let (error, lib) = e.into_parts();
-    let step = decide(tried(&error), allowed);
-    if !matches!(step, Step::TryLegacy) {
-        helper_log(&format!("[helper] {what} で読めない: {error}"));
-    }
-    (step, lib)
+    let reason = match &error {
+        // 上流の文は「許された口が無い」で、この後に従来の口を試すここでは事実と合わない。
+        LoadError::NotShiori4 => "shiori_get_api の書き出しが無い".to_string(),
+        other => other.to_string(),
+    };
+    let line = format!("[helper] {what} で読めない: {reason}");
+    // この先の口の読み込みで落ちても理由が残るよう、結果を待たずに書く。
+    helper_log(&format!("{HELPER_DEBUG_PREFIX}{line}"));
+    reasons.push(line);
+    (decide(tried(&error), allowed), lib)
 }
 
-fn fail(reason: FailReason) -> EngineLoadError {
-    helper_log(&format!("[helper] SHIORI を読めない: {reason:?}"));
-    EngineLoadError::Discover(reason)
+/// どの口でも読めなかったときに、控えた理由を印なしで書き直す。最後の失敗は `Discover` だけここで書く
+/// （ほかは呼び手が書く）。
+fn report_unreadable(reasons: &[String], error: &EngineLoadError) {
+    for line in reasons {
+        helper_log(line);
+    }
+    if let EngineLoadError::Discover(reason) = error {
+        helper_log(&format!("[helper] SHIORI を読めない: {reason:?}"));
+    }
 }
 
 impl ShioriEngine {
@@ -76,28 +89,40 @@ impl ShioriEngine {
         load_dir: &Path,
         relay: RelayHost,
     ) -> Result<(Self, LoadAck), EngineLoadError> {
+        let mut reasons = Vec::new();
+        Self::probe(dll_path, load_dir, relay, &mut reasons)
+            .inspect_err(|e| report_unreadable(&reasons, e))
+    }
+
+    fn probe(
+        dll_path: &Path,
+        load_dir: &Path,
+        relay: RelayHost,
+        reasons: &mut Vec<String>,
+    ) -> Result<(Self, LoadAck), EngineLoadError> {
         let allowed = discover::allowed_entries(cfg!(target_arch = "x86"));
         let lib = wrap(ShioriByteProxy::open(dll_path).map_err(EngineLoadError::Open)?);
 
         let (step, lib) = match GhostRuntime::from_library(lib, load_dir, relay) {
             Ok(rt) => return Ok((Self::V4(rt), LoadAck::V4)),
-            Err(e) => next("v4", e, discover::after_v4, allowed),
+            Err(e) => next("v4", e, discover::after_v4, allowed, reasons),
         };
         let (step, lib) = match (step, lib) {
             (Step::TryV3, Some(lib)) => match V3Runtime::from_library(lib, load_dir) {
                 Ok(rt) => return Ok((Self::V3(rt), LoadAck::V3Compat)),
-                Err(e) => next("v3", e, discover::after_v3, allowed),
+                Err(e) => next("v3", e, discover::after_v3, allowed, reasons),
             },
             other => other,
         };
         let lib = match (step, lib) {
             (Step::TryLegacy, Some(lib)) => lib,
-            (Step::Fail(reason), _) => return Err(fail(reason)),
-            _ => return Err(fail(FailReason::LoadFailed)),
+            (Step::Fail(reason), _) => return Err(EngineLoadError::Discover(reason)),
+            _ => return Err(EngineLoadError::Discover(FailReason::LoadFailed)),
         };
         // SAFETY: 書き出しの有無を見るだけで、呼ばない。
         let has = |sym: &[u8]| unsafe { lib.get::<unsafe extern "C" fn()>(sym) }.is_ok();
-        discover::legacy_entry(has(b"loadu\0"), has(b"load\0"), allowed).map_err(fail)?;
+        discover::legacy_entry(has(b"loadu\0"), has(b"load\0"), allowed)
+            .map_err(EngineLoadError::Discover)?;
         ShioriByteProxy::from_module(into_module(lib), load_dir)
             .map(|proxy| (Self::Legacy(proxy), LoadAck::Legacy))
             .map_err(EngineLoadError::Legacy)
