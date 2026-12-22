@@ -146,14 +146,15 @@ impl TextLayerRuntime {
     /// スコープに「箱を隠す印」を立てる（時間切れ・利用者の中断の発行が呼ぶ）。次の台詞の頭
     /// （`ClearAll`）か、追記で字が足されたときに、文字の層が自分で下ろす。すでに立っていれば
     /// 隠した時刻を変えない。今のフレームの追記でもう字が足されていれば立てない。
-    pub fn hide_boxes(&mut self, actor: &ActorKey) {
+    /// 返すのは印が立っているか。
+    pub fn hide_boxes(&mut self, actor: &ActorKey) -> bool {
         if self
             .appended_now
             .as_ref()
             .is_some_and(|added| added.contains(actor))
         {
             debug!(actor = %actor, "同じフレームの追記で字が足されたので、箱を隠す印を立てない");
-            return;
+            return false;
         }
         debug!(actor = %actor, "箱を隠す印を立てた（次の台詞の頭まで）");
         let hidden = HiddenScope {
@@ -162,6 +163,7 @@ impl TextLayerRuntime {
         };
         self.hidden_boxes.entry(actor.clone()).or_insert(hidden);
         self.shown_boxes.remove(actor);
+        true
     }
 
     /// 最後に提示したフレームで文字が 1 字以上見えていた箱の四角（手前＝element番号の大きい順・

@@ -290,6 +290,34 @@ fn text_added_in_the_same_frame_is_not_lost_behind_the_interrupt() {
     }
 }
 
+/// 追記の台本そのものが中断で止まったなら、同じフレームで足した字も隠れ、遅れて届いた字でも出直さない。
+#[test]
+fn an_append_closed_by_the_interrupt_hides_its_text_too() {
+    for mut s in stages() {
+        let first = s.start(FIRST, 0);
+        s.frame(110);
+        stop(first);
+        let talk = s.start("\\Cはい", 120);
+        s.frame(126);
+        s.rig.runtime.borrow_mut().close_append();
+        s.hide();
+        stop(talk);
+        let count = s.count;
+        s.rig.emit(TalkCue::scheduled(
+            at(0),
+            ms(300),
+            actor(),
+            CueCommand::Text("き".into()),
+            ms(50),
+        ));
+        s.frame(400);
+        assert!(!s.out, "{:?}", s.key.place);
+        if s.shell.is_none() {
+            assert_eq!(s.count, count, "見えている字の数は増えない");
+        }
+    }
+}
+
 /// 前のフレームまでの追記は、中断のときにはもう数えない。追記の台詞の途中でも中断で隠れる。
 #[test]
 fn an_append_from_an_earlier_frame_does_not_weaken_the_interrupt() {

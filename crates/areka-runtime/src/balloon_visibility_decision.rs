@@ -6,9 +6,9 @@ use dola::{TimePoint, TimeSpan};
 use super::super::talk_lifecycle::moved_time;
 use super::wait::decide_timeout;
 use super::{
-    BalloonVisibilityState, ContentDecisions, MeasurementDiscardReason, ScopeVisibility,
-    TalkLifecycleSignal, TalkTimeout, VisibilityAction, VisibilityDecision, VisibilityLogEvent,
-    VisibilityObservations, VisibilityTrigger,
+    BalloonVisibilityState, BeforeStart, ContentDecisions, MeasurementDiscardReason,
+    ScopeVisibility, TalkLifecycleSignal, TalkTimeout, VisibilityAction, VisibilityDecision,
+    VisibilityLogEvent, VisibilityObservations, VisibilityTrigger,
 };
 
 /// 本フレームの可視性遷移を決める（純関数・`World` / GPU / 時計に触れない）。
@@ -79,15 +79,16 @@ pub(super) fn decide(
 /// - 文字が 0 に落ちたことによる非表示（`Clear`）は窓だけ——箱のあるサーフェスへ切り替えて
 ///   普通のバルーンの文字が 0 になっても、箱の文字は出し続ける。
 /// - 時間切れ（`Timeout`）は窓と箱の両方。
-/// - 利用者の中断（`UserBreak`）は、中断の掛け金が掛かったままなら箱も。同じ巡に次の台詞の
-///   始まりが届いて掛け金が解けていれば、箱の文字は新しい台詞のものなので隠さない。
+/// - 利用者の中断（`UserBreak`）は、箱の文字が中断した台詞のものなら箱も。同じ巡に次の台詞の
+///   始まりが届いていれば、箱の文字は新しい台詞のものなので隠さない。その台詞が追記なら、箱の
+///   文字は中断した台詞のもののままなので隠す。
 ///
-/// `break_latch` は信号を畳み込んだ後の値（`BalloonVisibilityState::break_latch`）を渡す。
+/// `break_covers_boxes` は信号を畳み込んだ後の値（`BalloonVisibilityState::break_covers_boxes`）を渡す。
 /// 表示の契機（`Content`）と判断中核が作らない契機（`Explicit`）は隠す発行ではないので偽。
-pub(super) fn hide_reaches_boxes(trigger: VisibilityTrigger, break_latch: bool) -> bool {
+pub(super) fn hide_reaches_boxes(trigger: VisibilityTrigger, break_covers_boxes: bool) -> bool {
     match trigger {
         VisibilityTrigger::Timeout => true,
-        VisibilityTrigger::UserBreak => break_latch,
+        VisibilityTrigger::UserBreak => break_covers_boxes,
         VisibilityTrigger::Clear | VisibilityTrigger::Content | VisibilityTrigger::Explicit => {
             false
         }
@@ -113,6 +114,10 @@ fn apply_lifecycle_signals(
     for signal in &obs.lifecycle {
         match *signal {
             TalkLifecycleSignal::TalkStarted { talk_id, .. } => {
+                state.before_start = BeforeStart {
+                    talk_timeout: state.talk_timeout,
+                    break_covers_boxes: state.break_covers_boxes,
+                };
                 state.talk_id = talk_id;
                 state.talk_end = None;
                 state.talk_timeout = TalkTimeout::Default;
@@ -126,6 +131,7 @@ fn apply_lifecycle_signals(
                 state.display_end = None;
                 state.signal_gap_warned = false;
                 state.break_latch = false;
+                state.break_covers_boxes = false;
                 // `per_scope.last_glyphs` は**保持する**。直後に届く全消去の観測がゼロへの
                 // 下降エッジとして読まれ、会話冒頭の全非表示を導く。
             }
@@ -134,6 +140,7 @@ fn apply_lifecycle_signals(
                 // 出し直さない。
                 breaks.push(state.talk_id);
                 state.break_latch = true;
+                state.break_covers_boxes = true;
             }
             TalkLifecycleSignal::DisplayEndAt { end, .. } => {
                 let raised = state.display_end.is_none_or(|known| end > known);
@@ -163,7 +170,10 @@ fn apply_lifecycle_signals(
             TalkLifecycleSignal::ChoiceShown { .. } => {
                 state.talk_had_choice = true;
             }
-            TalkLifecycleSignal::TalkAppended { .. } => {}
+            TalkLifecycleSignal::TalkAppended { .. } => {
+                state.talk_timeout = state.before_start.talk_timeout;
+                state.break_covers_boxes |= state.before_start.break_covers_boxes;
+            }
             TalkLifecycleSignal::OriginMoved(notice) => {
                 // 動かすのは表示の終わりだけ。期限はトークの終わりの後にだけ在り、置き直しの知らせは
                 // トークが終わる前にしか届かない。
@@ -198,7 +208,7 @@ fn decide_user_break(
     for (&scope, observed) in &obs.scopes {
         if !observed.visible
             && !(observed.box_showing
-                && hide_reaches_boxes(VisibilityTrigger::UserBreak, state.break_latch))
+                && hide_reaches_boxes(VisibilityTrigger::UserBreak, state.break_covers_boxes))
         {
             continue;
         }

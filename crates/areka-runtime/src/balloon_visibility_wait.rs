@@ -134,8 +134,9 @@ pub(super) fn decide_timeout(
     //
     // 「可視」は窓が見えている、または箱に文字が出ていること。
     // 箱の側は本フレームの隠す発行が箱に届いたときだけ消えたとみなす——全消去は窓だけを隠し、
-    // 中断は掛け金が掛かったままのときだけ箱にも届く（`hide_reaches_boxes`）。
-    let break_reaches_boxes = hide_reaches_boxes(VisibilityTrigger::UserBreak, state.break_latch);
+    // 中断は箱の字が中断した台詞の物のときだけ箱にも届く（`hide_reaches_boxes`）。
+    let break_reaches_boxes =
+        hide_reaches_boxes(VisibilityTrigger::UserBreak, state.break_covers_boxes);
     let mut visible = std::mem::take(&mut state.phase_buffers.visible);
     visible.clear();
     visible.extend(

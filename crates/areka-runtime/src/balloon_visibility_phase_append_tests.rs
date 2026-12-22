@@ -1,0 +1,240 @@
+// =============================================================================
+// 利用者の中断と追記の始まりが同じフレームに着いたときの決定論テスト
+//
+// 本物の文字の層へ cue を流し、本物の観測の収集・判断・発行を 1 フレーム通す。headless の表示層は
+// 窓を可視にできないので、窓と箱が出ているかはテストが観測へ書き、窓の表示は発行を試みたか
+// （失敗の記録）で見る。
+// =============================================================================
+
+use areka_placement::seat::SeatMapForTest;
+use areka_sakura::contract::APPEND_TAG_CARRIER;
+use dola::cue::{CueCommand, TalkCue};
+use dola::time::testing::at_ms;
+use log_capture_kit::capture;
+
+use super::super::test_support::{SIGNAL_AT, ms};
+use super::test_support::{attach_headless, runtime, world_at};
+use super::*;
+
+const BREAK: TalkLifecycleSignal = TalkLifecycleSignal::UserBreak { at: SIGNAL_AT };
+const STARTED: TalkLifecycleSignal = TalkLifecycleSignal::TalkStarted {
+    at: SIGNAL_AT,
+    talk_id: None,
+};
+const APPENDED: TalkLifecycleSignal = TalkLifecycleSignal::TalkAppended { at: SIGNAL_AT };
+
+fn cue(at: u32, command: CueCommand, duration: u32) -> TalkCue {
+    TalkCue::scheduled(
+        TimePoint::ZERO,
+        ms(at),
+        ActorKey::from("0"),
+        command,
+        ms(duration),
+    )
+}
+
+fn append(at: u32) -> TalkCue {
+    cue(
+        at,
+        CueCommand::command_carrier(APPEND_TAG_CARRIER, Vec::new()),
+        0,
+    )
+}
+
+/// 台詞の出ている場所。
+#[derive(Clone, Copy, Debug)]
+enum Place {
+    Window,
+    Box,
+}
+
+struct Rig {
+    presenter: EmoPresenter,
+    runtime: Rc<RefCell<TextLayerRuntime>>,
+    world: World,
+    state: BalloonVisibilityState,
+    place: Place,
+    out: bool,
+}
+
+/// 1 フレームの発行: 箱を隠す印を立てたか・窓の表示を試みたか。
+#[derive(Debug, PartialEq)]
+struct Issued {
+    box_hidden: bool,
+    window_shown: bool,
+}
+
+impl Rig {
+    /// 250ms ごとに 1 字現れる「あいうえお」の 1 字目が出ているところまで進める。
+    fn talking(place: Place) -> Rig {
+        let mut presenter = EmoPresenter::new();
+        let mut world = world_at(at_ms(0));
+        world.put_first_seat_map(BalloonHover::default());
+        attach_headless(&mut presenter, &mut world, 0);
+        let mut rig = Rig {
+            presenter,
+            runtime: runtime(),
+            world,
+            state: BalloonVisibilityState::default(),
+            place,
+            out: true,
+        };
+        rig.frame(
+            0,
+            &[STARTED],
+            &[
+                cue(0, CueCommand::ClearAll, 0),
+                cue(0, CueCommand::Text("あいうえお".into()), 1_250),
+            ],
+        );
+        rig
+    }
+
+    fn frame(&mut self, now: u32, signals: &[TalkLifecycleSignal], cues: &[TalkCue]) -> Issued {
+        let now = at_ms(now.into());
+        {
+            let mut runtime = self.runtime.borrow_mut();
+            runtime.advance(now);
+            for cue in cues {
+                runtime.apply_cue(cue);
+            }
+        }
+        let mut observations = collect_observations(
+            &self.presenter,
+            &self.runtime,
+            &mut self.world,
+            GhostSeatId::FIRST,
+            &[0],
+            Some(now),
+            signals.to_vec(),
+            &mut self.state,
+        );
+        let observed = observations.scopes.get_mut(&0).expect("装着済み");
+        match self.place {
+            Place::Window => observed.visible = self.out,
+            Place::Box => {
+                observed.box_showing = self.out;
+                // 箱のある絵の間は、窓に出ている字は 0。
+                observed.visible_glyphs = Some(GlyphObservation {
+                    count: 0,
+                    clear_count: 0,
+                });
+            }
+        }
+        let (_, events) = capture(|| {
+            let external = log_external_transitions(&self.state, &observations);
+            assert!(external.is_empty(), "外からの変化に数えない");
+            let decision = decide(&mut self.state, &observations, Some(now), ms(30_000));
+            issue_actions(
+                &mut self.presenter,
+                &mut self.world,
+                &self.runtime,
+                &mut self.state,
+                &observations,
+                &decision.actions,
+            );
+        });
+        let logged = |text: &str| events.iter().any(|e| e.message().contains(text));
+        let issued = Issued {
+            box_hidden: logged("箱を隠す印を立てた（次の台詞の頭まで）"),
+            window_shown: logged("表示の発行に失敗"),
+        };
+        self.out = issued.window_shown || (self.out && !issued.box_hidden);
+        issued
+    }
+}
+
+/// 中断のフレームでは前の台詞の字も 1 つ増えている。中断が後ならどちらの場所も隠れたままで、
+/// 追記が後なら字が足されたときだけ出る。
+#[test]
+fn a_break_in_the_frame_of_an_append_hides_unless_text_was_added_after_it() {
+    let text = || cue(250, CueCommand::Text("は".into()), 0);
+    let break_first = [BREAK, STARTED, APPENDED];
+    let append_first = [STARTED, APPENDED, BREAK];
+    for place in [Place::Window, Place::Box] {
+        for (name, signals, cues, comes_back) in [
+            ("中断 → 字の無い追記", break_first, vec![append(250)], false),
+            (
+                "中断 → 字のある追記",
+                break_first,
+                vec![append(250), text()],
+                true,
+            ),
+            (
+                "字の無い追記 → 中断",
+                append_first,
+                vec![append(250)],
+                false,
+            ),
+            (
+                "字のある追記 → 中断",
+                append_first,
+                vec![append(250), text()],
+                false,
+            ),
+        ] {
+            let mut rig = Rig::talking(place);
+            let issued = rig.frame(250, &signals, &cues);
+            assert_eq!(
+                issued,
+                Issued {
+                    box_hidden: !comes_back,
+                    window_shown: comes_back && matches!(place, Place::Window),
+                },
+                "{place:?}: {name}"
+            );
+            assert_eq!(rig.out, comes_back, "{place:?}: {name}");
+            if comes_back {
+                continue;
+            }
+            for now in [500, 2_000] {
+                assert_eq!(
+                    rig.frame(now, &[], &[]),
+                    Issued {
+                        box_hidden: false,
+                        window_shown: false
+                    },
+                    "{place:?}: {name}（{now}ms）"
+                );
+            }
+        }
+    }
+}
+
+/// 字の無い追記で隠れたままの窓は、続く追記で字が足されたフレームに出る。
+#[test]
+fn a_window_kept_hidden_comes_back_with_the_next_added_text() {
+    let mut rig = Rig::talking(Place::Window);
+    rig.frame(250, &[BREAK, STARTED, APPENDED], &[append(250)]);
+    assert!(!rig.out, "前提: 隠れている");
+    rig.frame(
+        1_000,
+        &[STARTED, APPENDED],
+        &[append(1_000), cue(1_000, CueCommand::Text("は".into()), 0)],
+    );
+    assert!(rig.out);
+}
+
+/// 中断と同じフレームに始まったふつうの台本の字は、窓にも箱にも出る。
+#[test]
+fn an_ordinary_talk_in_the_frame_of_the_break_is_shown() {
+    for place in [Place::Window, Place::Box] {
+        let mut rig = Rig::talking(place);
+        let issued = rig.frame(
+            250,
+            &[BREAK, STARTED],
+            &[
+                cue(250, CueCommand::ClearAll, 0),
+                cue(250, CueCommand::Text("は".into()), 0),
+            ],
+        );
+        assert_eq!(
+            issued,
+            Issued {
+                box_hidden: false,
+                window_shown: matches!(place, Place::Window)
+            },
+            "{place:?}"
+        );
+    }
+}

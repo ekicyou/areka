@@ -45,6 +45,12 @@ impl TextLayerRuntime {
         self.rehearse_again();
     }
 
+    /// 今のフレームで当てた追記の台本が、利用者の中断で止まった。続く [`Self::hide_boxes`] は、
+    /// その追記の字も隠す（呼ばなければ、中断の後に始まった追記とみなして字を出しておく）。
+    pub fn close_append(&mut self) {
+        self.appended_now = None;
+    }
+
     /// 場所が持つ字の数（まだ現れていない字も）。
     pub(super) fn glyphs_at(&self, place: &PlaceKey) -> usize {
         self.state
