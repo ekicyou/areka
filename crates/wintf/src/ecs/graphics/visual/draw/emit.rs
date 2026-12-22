@@ -477,9 +477,9 @@ unsafe fn draw_image(
 
 /// まとめ 1 つを描く。`inner` は中身の命令（対の `PushGroup`・`PopGroup` を含まない）。
 ///
-/// `SOURCE_OVER` で、節の局所→物理の変換が整数の平行移動なら、透明から始まる不透明度 1 の層で描く
+/// `SOURCE_OVER` で、節の局所→物理の変換が整数の平行移動なら、透明から始まるまとめの不透明度の層で描く
 /// （局所の画素の格子が的の格子と重なるので、作業用の絵を通す答えと同じ）。ほかは作業用の絵
-/// （[`group_bitmap`]）を節の変換で `LINEAR`・`mix` で描く。作業用の絵を作れなければ `error!` を残して
+/// （[`group_image`]）を節の変換で `LINEAR`・`mix` で描く。作業用の絵を作れなければ `error!` を残して
 /// まとめごと描かない。
 fn draw_group(
     dc: &ID2D1DeviceContext,
@@ -500,7 +500,7 @@ fn draw_group(
             geometricMask: ManuallyDrop::new(None),
             maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
             maskTransform: identity,
-            opacity: 1.0,
+            opacity: group.opacity,
             opacityBrush: ManuallyDrop::new(None),
             layerOptions: D2D1_LAYER_OPTIONS1_NONE,
         };
@@ -513,8 +513,8 @@ fn draw_group(
         }
         return;
     }
-    let bitmap = match group_bitmap(dc, dc6.is_some(), group, inner, work) {
-        Ok(bitmap) => bitmap,
+    let image = match group_image(dc, dc6.is_some(), group, inner, work) {
+        Ok(image) => image,
         Err(e) => {
             error!(
                 entity = ?group.entity,
@@ -534,7 +534,7 @@ fn draw_group(
         draw_image(
             dc,
             dc6,
-            &bitmap,
+            &image,
             group.entity,
             group.mix,
             D2D1_INTERPOLATION_MODE_LINEAR,
@@ -545,14 +545,15 @@ fn draw_group(
 }
 
 /// まとめの中身を、同じ装置の別の DC で、透明に塗った `local_aabb` の大きさの絵（1 DIP＝1 画素）へ描く。
-/// 絵と DC は `work` の控え。描けなければ控えを捨てる（次の回に作り直す）。
-fn group_bitmap(
+/// 不透明度が 1 未満なら、その絵を不透明度つきで描く 1 件だけの命令の列に包んで返す（重ね方は不透明度を
+/// 受けないため）。絵と DC は `work` の控え。描けなければ控えを捨てる（次の回に作り直す）。
+fn group_image(
     dc: &ID2D1DeviceContext,
     blend: bool,
     group: &GroupLayer,
     inner: &[DrawCommand],
     work: &mut GroupWork,
-) -> windows_core::Result<ID2D1Bitmap1> {
+) -> windows_core::Result<ID2D1Image> {
     let b = group.local_aabb;
     let size = D2D_SIZE_U {
         width: b.width() as u32,
@@ -572,9 +573,38 @@ fn group_bitmap(
         slot.dc.SetTarget(None);
         ended.ok()?;
     }
-    let bitmap = slot.bitmap.clone();
+    let image = if group.opacity < 1.0 {
+        faded_image(&slot, group.opacity)?
+    } else {
+        slot.bitmap.cast()?
+    };
     work.put(slot);
-    Ok(bitmap)
+    Ok(image)
+}
+
+/// 控えの絵を不透明度 `opacity` で描く `DrawBitmap` 1 件の命令の列。
+fn faded_image(slot: &WorkSlot, opacity: f32) -> windows_core::Result<ID2D1Image> {
+    let dc = &slot.dc;
+    // SAFETY: Windows API 境界。控えの DC と絵は同じ装置の生きている資源で、`BeginDraw` と `EndDraw` の対の中で記録する。
+    unsafe {
+        let list = dc.CreateCommandList()?;
+        dc.SetTarget(&list);
+        dc.SetTransform(&Matrix3x2::identity());
+        dc.BeginDraw();
+        dc.DrawBitmap(
+            &slot.bitmap,
+            None,
+            opacity,
+            D2D1_INTERPOLATION_MODE_LINEAR,
+            None,
+            None,
+        );
+        let ended = dc.EndDraw(None, None);
+        dc.SetTarget(None);
+        ended.ok()?;
+        list.Close().ok()?;
+        list.cast()
+    }
 }
 
 /// DIP の矩形を `root` で物理へ写し、整数へ外向きに丸める（層の写しを画素の格子に揃える）。

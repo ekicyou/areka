@@ -11,9 +11,7 @@ use windows_core::Interface;
 use windows_numerics::Matrix3x2;
 
 fn group(mix: D2D1_COMPOSITE_MODE) -> VisualGroup {
-    VisualGroup {
-        mix: MixMode::Composite(mix),
-    }
+    VisualGroup::new(MixMode::Composite(mix))
 }
 
 /// 16×16 の根。
@@ -129,6 +127,8 @@ fn work_bitmap_is_remade_on_device_change() {
             entity: e,
             version: 0,
             mix: MixMode::default(),
+            opacity: 1.0,
+            sampling: None,
             world_mat: Matrix3x2::identity(),
             local_aabb: bounds,
             world_aabb: bounds,

@@ -58,6 +58,8 @@ fn shift_world(w: &WorldVisual, (to_px, origin): (Matrix3x2, Matrix3x2)) -> Worl
 }
 
 /// 切り抜きの計画。
+// `plan_clip` の戻り値としてすぐ分解する。箱に入れると切り抜きごとに確保が増える。
+#[allow(clippy::large_enum_variant)]
 enum ClipKind {
     /// 切り抜いた後の有効な矩形が空＝部分木ごと出さない（push も pop も出さない）。
     Culled,
@@ -87,8 +89,8 @@ enum ClipKind {
 /// `PushOpacity` を切り抜きより外側に積み、同じ深さで閉じる。範囲が空なら部分木を間引く。
 ///
 /// まとめの節（`VisualGroup`）は `PushGroup` を不透明度の層の内側・切り抜きの外側に積み、同じ深さで閉じる。
-/// 範囲（部分木の世界の外接矩形と切り抜きの後の有効な矩形の交わり）が空か、世界の行列が潰れていれば
-/// 部分木を間引く。
+/// 範囲（部分木の世界の外接矩形と切り抜きの後の有効な矩形の交わり）が空か、世界の行列が潰れているか、
+/// 不透明度 0 で `SOURCE_OVER` なら部分木を間引く（親の範囲には入ったまま）。
 ///
 /// 切り抜きの図形を作れないか外接矩形を取れない節は `error!`（実体・HRESULT）を残し、子孫ごと飛ばす。
 ///
@@ -158,6 +160,11 @@ pub(crate) fn build(
             culled_at = Some(depth);
             continue;
         }
+        // 透明な 1 枚を普通に重ねても下の画素は変わらない。ほかの重ね方は透明な 1 枚でも下を変える。
+        if group.is_some_and(|g| g.mix == MixMode::default() && g.clamped_opacity() == 0.0) {
+            culled_at = Some(depth);
+            continue;
+        }
         let world = &match shift {
             Some(o) => shift_world(world, o),
             None => *world,
@@ -220,6 +227,8 @@ pub(crate) fn build(
                 entity,
                 version,
                 mix: group.mix,
+                opacity: group.clamped_opacity(),
+                sampling: group.sampling,
                 world_mat: world.world_mat,
                 local_aabb: Aabb::new(
                     l.left().floor(),

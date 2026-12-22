@@ -401,9 +401,7 @@ fn fill_content(gpu: &mut GpuAtlas, rect: IRect) -> Result<VisualDrawContent, Pr
 }
 
 fn group_of(mix: Mix) -> VisualGroup {
-    VisualGroup {
-        mix: mix_mode_of(mix),
-    }
+    VisualGroup::new(mix_mode_of(mix))
 }
 
 fn group_place(transform: Transform, range: Option<IRect>) -> Arrangement {

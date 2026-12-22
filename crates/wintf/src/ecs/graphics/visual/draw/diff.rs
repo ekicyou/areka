@@ -358,6 +358,8 @@ pub(crate) fn group_entry(
         group.entity.hash(h);
         group.version.hash(h);
         hash_mix(group.mix, h);
+        group.opacity.calc_hash(h);
+        group.sampling.hash(h);
     }
     group.world_mat.calc_hash(&mut id);
     group.local_aabb.calc_hash(&mut id);

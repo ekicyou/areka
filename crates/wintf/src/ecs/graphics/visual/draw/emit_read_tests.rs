@@ -244,6 +244,8 @@ fn group(world_mat: Matrix3x2, mix: MixMode) -> Vec<DrawCommand> {
             entity: Entity::PLACEHOLDER,
             version: 0,
             mix,
+            opacity: 1.0,
+            sampling: None,
             world_mat,
             local_aabb: local,
             world_aabb: local.transform(world_mat),

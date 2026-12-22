@@ -755,3 +755,29 @@ fn range_free_is_not_part_of_id_or_shape() {
     assert!(a.range_free && !b.range_free);
     assert_eq!((a.id, a.shape), (b.id, b.shape));
 }
+
+#[test]
+fn group_opacity_and_sampling_change_the_group_and_its_items() {
+    let sheet = Aabb::new(0.0, 0.0, 10.0, 10.0);
+    let keys = |opacity, sampling| {
+        let group = GroupLayer {
+            entity: entity(1),
+            version: 1,
+            mix: OVER,
+            opacity,
+            sampling,
+            world_mat: Matrix3x2::identity(),
+            local_aabb: sheet,
+            world_aabb: sheet,
+        };
+        let e = group_entry(&group, Matrix3x2::identity(), &root(), SURFACE).unwrap();
+        let inside = root().inner(0, &e);
+        let i = item(7, Matrix3x2::identity(), LINEAR, OVER, &inside, (1.0, 1.0)).unwrap();
+        [e.id, e.shape, i.id, i.shape]
+    };
+    let base = keys(1.0, None);
+    assert_eq!(base, keys(1.0, None));
+    for other in [keys(0.5, None), keys(1.0, Some(LINEAR))] {
+        assert!(base.iter().zip(&other).all(|(a, b)| a != b));
+    }
+}

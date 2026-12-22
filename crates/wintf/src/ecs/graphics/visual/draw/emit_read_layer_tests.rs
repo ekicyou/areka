@@ -58,6 +58,8 @@ fn shortcut_group() -> DrawCommand {
         entity: Entity::PLACEHOLDER,
         version: 0,
         mix: MixMode::default(),
+        opacity: 1.0,
+        sampling: None,
         world_mat,
         local_aabb: local,
         world_aabb: local.transform(world_mat),

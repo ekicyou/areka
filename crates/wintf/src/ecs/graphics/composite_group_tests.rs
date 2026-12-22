@@ -18,9 +18,7 @@ use bevy_ecs::prelude::*;
 use windows_numerics::Matrix3x2;
 
 fn group(mix: D2D1_COMPOSITE_MODE) -> VisualGroup {
-    VisualGroup {
-        mix: MixMode::Composite(mix),
-    }
+    VisualGroup::new(MixMode::Composite(mix))
 }
 
 /// `parent` の下の `(x, y)` のまとめ（16×16）に、重なる赤 (0,0)・青 (6,6)。
@@ -80,6 +78,24 @@ const SOURCE_OVER_STEPS: &[(&str, Want, Change)] = &[
         Want::Partial,
         |w, n| {
             w.entity_mut(n[1]).insert(at(27.0, 25.0, 8.0, 8.0));
+        },
+    ),
+    ("まとめを半透明にする", Want::Partial, |w, n| {
+        w.get_mut::<VisualGroup>(n[2]).unwrap().opacity = 0.5;
+    }),
+    (
+        "半透明のまとめの中の子の中身を替える",
+        Want::Partial,
+        |w, n| {
+            w.entity_mut(n[4])
+                .insert(solid(rect(0.0, 0.0, 8.0, 8.0), YELLOW));
+        },
+    ),
+    (
+        "まとめを完全な透明にする",
+        Want::Partial,
+        |w, n| {
+            w.get_mut::<VisualGroup>(n[2]).unwrap().opacity = 0.0;
         },
     ),
 ];

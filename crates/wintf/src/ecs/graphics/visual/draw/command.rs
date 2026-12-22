@@ -2,6 +2,7 @@
 //! 欄は他のモジュールが読むので公開にする。
 
 use super::super::MixMode;
+use crate::bindings::D2D1_INTERPOLATION_MODE;
 use crate::com::shared::{D2D1CommandList, D2D1Geometry};
 use crate::numerics::*;
 use bevy_ecs::prelude::*;
@@ -97,6 +98,10 @@ pub struct GroupLayer {
     /// その節の `VisualVersion`（無ければ 0）。
     pub version: u64,
     pub mix: MixMode,
+    /// 1 枚に掛けてから重ねる不透明度（0〜1 に収めた値）。
+    pub opacity: f32,
+    /// `VisualGroup::sampling` の値。
+    pub sampling: Option<D2D1_INTERPOLATION_MODE>,
     /// 節の局所→世界（根からの DIP）の変換。逆を持つ（潰れた行列の節は `build` が間引く）。
     pub world_mat: Matrix3x2,
     /// 1 枚の範囲（節の局所の DIP・整数へ外向き）。`world_aabb` を局所へ写した外接矩形。
