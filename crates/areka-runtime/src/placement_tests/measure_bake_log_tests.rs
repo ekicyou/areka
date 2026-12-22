@@ -21,15 +21,13 @@ use areka_placement::test_support::animated_image::{frames, image, info};
 /// 黙らせる記録の文言（焼く段 `areka_emo_atlas`・面の表 `areka_emo_compose`）。
 const ZERO_SIZED: &str = "bake: element の元画像が 0 寸です";
 const ALL_CLEAR: &str = "全透明（α=0）でトリム後 0 寸です";
-const BIND_NONE: &str = "着せ替え（bind）のアニメーションからだけ参照される面の絵です";
 const KEY_COLOR: &str = "bake: element を抜き色（左上の 1 画素と同じ色）で透過しました";
 const ANIM_UNREADABLE: &str = "bake: 動く絵として読めなかったので 1 枚だけ読みます";
 const APPEND_NO_TARGET: &str = "surface.append 対象 id が未存在";
 const ANIM_REDEFINED: &str = "animation番号の二重定義";
-const NEEDLES: [&str; 7] = [
+const NEEDLES: [&str; 6] = [
     ZERO_SIZED,
     ALL_CLEAR,
-    BIND_NONE,
     KEY_COLOR,
     ANIM_UNREADABLE,
     APPEND_NO_TARGET,
@@ -173,7 +171,7 @@ fn want(rows: &[(&'static str, &str, usize)]) -> BTreeMap<(&'static str, String)
 /// 起動の準備 1 回の行の数。
 /// - 採寸の窓: 焼く段と面の表の記録が 0 行（1 枚目だけ全透明の動く絵の「全透明」も出ない）
 /// - シェルの資産の窓: 畳み込みの 2 件が 1 行ずつ（scope の数によらない）
-/// - 起動の準備 1 回: シェルの 0 寸・全透明・「無し」・抜き色・動く絵の読めない `warn!` が絵ごとに
+/// - 起動の準備 1 回: シェルの 0 寸・全透明（`debug!`）・抜き色・動く絵の読めない `warn!` が絵ごとに
 ///   1 行、`fade.png` は 0 行、バルーンの面 0 の抜き色と面 1 の全透明が scope ごとに 1 行（計 2 行）
 #[test]
 fn boot_preparation_records_each_once() {
@@ -231,7 +229,7 @@ fn boot_preparation_records_each_once() {
         want(&[
             (ZERO_SIZED, "zero.png", 1),
             (ALL_CLEAR, "clear.png", 1),
-            (BIND_NONE, "null.png", 1),
+            (ALL_CLEAR, "null.png", 1),
             (KEY_COLOR, "key.png", 1),
             (ANIM_UNREADABLE, "broken.png", 1),
             (APPEND_NO_TARGET, "-", 1),
@@ -241,6 +239,13 @@ fn boot_preparation_records_each_once() {
         ]),
         "起動の準備 1 回（fade.png の「全透明」は 0 行）"
     );
+    for e in all.iter().filter(|e| e.message().contains(ALL_CLEAR)) {
+        assert_eq!(
+            e.level,
+            tracing::Level::DEBUG,
+            "全透明は警告にしない: {e:?}"
+        );
+    }
 }
 
 /// バルーンの面 0 を読めない絵にして採寸を通すと scope 0 の採寸の失敗が返り、
