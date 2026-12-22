@@ -36,6 +36,7 @@ mod move_shift;
 mod offset_space;
 mod osuwari_geometry;
 mod osuwari_seat;
+mod osuwari_target;
 // 並べ直しの後の判定し直し。
 mod other_chars;
 // 窓の組の連れ動き。
@@ -121,6 +122,10 @@ pub use self::osuwari_seat::{
     GuardPolicy, OsuwariSeat, PlaceCause, Placed, SeatCommit, ShownShellScale,
     begin_descript_osuwari, begin_osuwari, commit_osuwari_move, descript_osuwari_spec, end_osuwari,
     is_sticky_child, place_anchored, resit_osuwari,
+};
+// お座りの相手にしてよい窓の見分け。
+pub use self::osuwari_target::{
+    SeatLinks, SeatScope, SeatTarget, Unsittable, needs_exe, sittable_in, unsittable,
 };
 // 作業領域へ寄せる鎖の World の口と記録の語。呼び手は `areka_runtime::…` の
 // 起動の並べ直しと詰め直し。記録の語の残り 2 つと純関数の核は、檻が定義元の道で引く。
@@ -260,6 +265,9 @@ mod osuwari_geometry_tests;
 #[cfg(test)]
 #[path = "follow_osuwari_seat_tests.rs"]
 mod osuwari_seat_tests;
+#[cfg(test)]
+#[path = "follow_osuwari_target_tests.rs"]
+mod osuwari_target_tests;
 #[cfg(test)]
 #[path = "follow_other_chars_tests.rs"]
 mod other_chars_tests;
