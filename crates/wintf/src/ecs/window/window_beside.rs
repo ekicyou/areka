@@ -87,6 +87,11 @@ impl WindowBesidePlan {
         }
     }
 
+    /// この鍵の項目があるか。
+    pub fn contains(&self, key: ZOrderChainKey) -> bool {
+        self.items.contains_key(&key)
+    }
+
     /// 内容は同じまま、確かめだけを頼む。
     pub fn request_check(&mut self, key: ZOrderChainKey) {
         if let Some(item) = self.items.get_mut(&key) {

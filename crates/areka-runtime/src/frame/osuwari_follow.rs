@@ -1,18 +1,22 @@
-//! お座りの窓が、相手の窓と表示中の面のお座り位置の変化に付いて行く相。
+//! お座りの窓が、相手の窓と表示中の面のお座り位置の変化に付いて行く相と、席の望む前後の順を出す相。
 
 use areka_emo_present::TagScale;
 use areka_emo_present::presenter::ShownOsuwariPoint;
 use areka_placement::diag::PlacementRoute;
 use areka_placement::dpi_sync::{self, HoldSite};
-use areka_placement::follow::{Anchored, resit_osuwari};
+use areka_placement::follow::{Anchored, OsuwariSeat, SeatedOn, resit_osuwari};
+use areka_placement::osuwari_args::OsuwariZOrder;
 use areka_placement::resolver::Anchor;
-use areka_placement::seat::GhostSeatId;
+use areka_placement::seat::{GhostSeatId, GhostSeatIndex};
 use areka_placement::seat_windows::seat_windows;
-use areka_placement::spawn::GhostWindowMarker;
+use areka_placement::spawn::{GhostWindowMarker, GhostWindows};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use tracing::debug;
-use wintf::ecs::{SizeI, WindowPos};
+use wintf::ecs::window::{
+    Beside, BesideSide, WindowBandQueue, WindowBesidePlan, WindowId, ZOrderChainPlan,
+};
+use wintf::ecs::{SizeI, WindowHandle, WindowPos};
 
 use super::move_hold::ShownRatioSource;
 use crate::target_map::window_scope;
@@ -126,6 +130,95 @@ pub(super) fn mirror_osuwari_point(
     if entity.get::<Anchored>() == Some(&Anchored(Anchor::Osuwari)) {
         in_flight(window);
     }
+}
+
+/// 席 `seat` の窓の望む前後の順を出し、順が変わりうるフレームでは確かめも頼む。
+///
+/// `noticed` は相手の事実を読み直したフレームか、`reordered` は重なりの変化の知らせがあったフレームか。
+/// 帯の指令の列と鎖の計画の印は確定段が倒すので、それらを積む相の後・確定段の前に呼ぶ。
+pub(super) fn publish_beside(world: &mut World, seat: GhostSeatId, noticed: bool, reordered: bool) {
+    let key = seat.chain_key();
+    let target = desired_beside(world, seat);
+    let has_item = |plan: &WindowBesidePlan| plan.contains(key);
+    if target.is_none() && !world.get_resource().is_some_and(has_item) {
+        return;
+    }
+    let Some(windows) = seat_windows(world, seat).map(|w| ghost_windows(w).collect()) else {
+        return;
+    };
+    let restacked = world
+        .get_resource::<WindowBandQueue>()
+        .is_some_and(|queue| !queue.is_empty())
+        || world
+            .get_resource::<ZOrderChainPlan>()
+            .is_some_and(|plan| plan.dirty);
+    let Some(mut plan) = world.get_resource_mut::<WindowBesidePlan>() else {
+        return;
+    };
+    plan.publish(key, Beside { windows, target });
+    if noticed || restacked {
+        plan.request_check(key);
+    } else if reordered {
+        plan.request_order_check(key);
+    }
+}
+
+/// 席の窓を隣に置く相手。無いか、互いに座り合うゴーストの中でこの席が譲るなら `None`。
+fn desired_beside(world: &World, seat: GhostSeatId) -> Option<(WindowId, BesideSide)> {
+    let (target, side) = adopted_target(world, seat)?;
+    let mut passed = Vec::new();
+    let mut next = owner_of(world, target);
+    while let Some(ghost) = next {
+        if ghost == seat {
+            // 1 体だけが譲れば残りの順は両立するので、番号がいちばん大きい席が譲る。
+            return passed.iter().any(|&p| p > seat).then_some((target, side));
+        }
+        if passed.contains(&ghost) {
+            break;
+        }
+        passed.push(ghost);
+        next = adopted_target(world, ghost).and_then(|(target, _)| owner_of(world, target));
+    }
+    Some((target, side))
+}
+
+/// ゴーストの前後の順を決める相手: 相手の窓に座っているいちばん小さいスコープのもの。
+///
+/// 窓の一式はまとめて動くので、同じゴーストの窓に座るスコープは飛ばす。
+fn adopted_target(world: &World, seat: GhostSeatId) -> Option<(WindowId, BesideSide)> {
+    let windows = seat_windows(world, seat)?;
+    windows.scopes().find_map(|scope| {
+        let sitting = world.get::<OsuwariSeat>(windows.char_window(scope)?)?;
+        let target = sitting
+            .target
+            .filter(|_| sitting.seated == SeatedOn::Target)?;
+        let side = match sitting.spec.zorder {
+            OsuwariZOrder::Front => BesideSide::Front,
+            OsuwariZOrder::Back => BesideSide::Back,
+        };
+        (owner_of(world, target.id) != Some(seat)).then_some((target.id, side))
+    })
+}
+
+/// 窓がどのゴーストのものか（ゴーストの窓でなければ `None`）。
+fn owner_of(world: &World, id: WindowId) -> Option<GhostSeatId> {
+    let is_id = |window| {
+        world
+            .get::<WindowHandle>(window)
+            .is_some_and(|handle| handle.as_raw() as isize == id.0)
+    };
+    world
+        .get_resource::<GhostSeatIndex>()?
+        .in_boot_order()
+        .find(|&seat| seat_windows(world, seat).is_some_and(|w| ghost_windows(w).any(is_id)))
+}
+
+/// 全スコープのキャラクターとバルーンの窓。
+fn ghost_windows(windows: &GhostWindows) -> impl Iterator<Item = Entity> + '_ {
+    windows
+        .scopes()
+        .flat_map(|scope| [windows.char_window(scope), windows.balloon_window(scope)])
+        .flatten()
 }
 
 #[cfg(all(test, target_pointer_width = "64"))]

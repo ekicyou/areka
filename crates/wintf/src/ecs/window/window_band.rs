@@ -254,13 +254,13 @@ fn key(hwnd: HWND) -> usize {
 }
 
 // ============================================================================
-// 実行環境への窓口（5 本・テストでは兄弟の偽の OS へ差し替える）
+// 実行環境への窓口（5 本・テストでは [`band_double`] へ差し替える）
 // ============================================================================
 
 /// 最上のトップレベル窓。
 pub(super) fn os_top() -> Option<HWND> {
-    #[cfg(test)]
-    if let Some(scripted) = tests::double::top() {
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some(scripted) = band_double::top() {
         return scripted;
     }
     // SAFETY: Win32 境界。読み取りだけ。
@@ -270,8 +270,8 @@ pub(super) fn os_top() -> Option<HWND> {
 
 /// 生の重なりで 1 つ奥の窓（不可視の窓も含む）。
 pub(super) fn os_next(hwnd: HWND) -> Option<HWND> {
-    #[cfg(test)]
-    if let Some(scripted) = tests::double::next(hwnd) {
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some(scripted) = band_double::next(hwnd) {
         return scripted;
     }
     // SAFETY: Win32 境界。読み取りだけ。
@@ -281,8 +281,8 @@ pub(super) fn os_next(hwnd: HWND) -> Option<HWND> {
 
 /// 帯の印（`WS_EX_TOPMOST`）を読む。読めなければ `None`。
 pub(super) fn os_in_band(hwnd: HWND) -> Option<bool> {
-    #[cfg(test)]
-    if let Some(scripted) = tests::double::in_band(hwnd) {
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some(scripted) = band_double::in_band(hwnd) {
         return scripted;
     }
     get_window_long_ptr(hwnd, GWL_EXSTYLE)
@@ -292,8 +292,8 @@ pub(super) fn os_in_band(hwnd: HWND) -> Option<bool> {
 
 /// 見える、ほかのプロセスの窓か。
 pub(super) fn os_is_other_app(hwnd: HWND) -> bool {
-    #[cfg(test)]
-    if let Some(scripted) = tests::double::is_other_app(hwnd) {
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some(scripted) = band_double::is_other_app(hwnd) {
         return scripted;
     }
     let mut process = 0;
@@ -308,8 +308,8 @@ pub(super) fn os_write(hwnd: HWND, insert_after: HWND) -> windows_core::Result<(
     // 落とされ、持たれ窓だけが帯へ上がった。窓は 1 枚ずつ自分で書く。
     let flags =
         SetWindowPosFlags((SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER) as u32);
-    #[cfg(test)]
-    if let Some(scripted) = tests::double::write(hwnd, insert_after, flags) {
+    #[cfg(any(test, feature = "test-support"))]
+    if let Some(scripted) = band_double::write(hwnd, insert_after, flags) {
         return scripted;
     }
     // SAFETY: Win32 境界。渡すのは HWND と整数だけ。
@@ -326,9 +326,14 @@ pub(super) fn os_write(hwnd: HWND, insert_after: HWND) -> windows_core::Result<(
     }
 }
 
+/// 重なりの読み書きを偽の画面で受ける口（本番の経路では呼ばない）。
+#[cfg(any(test, feature = "test-support"))]
+#[path = "window_band_test_support.rs"]
+pub mod band_double;
+
 #[cfg(test)]
 #[path = "window_band_tests.rs"]
-pub(super) mod tests;
+mod tests;
 
 #[cfg(test)]
 #[path = "window_band_real_tests.rs"]

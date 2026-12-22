@@ -190,7 +190,7 @@ use log_capture_kit::CapturedEvent;
 use tracing::Level;
 
 use crate::bindings::{SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE};
-use crate::ecs::window::window_band::tests::double::{Script, with_script};
+use crate::ecs::window::window_band::band_double::{Script, with_script};
 use crate::win_style::SetWindowPosFlags;
 
 const FLAGS: SetWindowPosFlags =

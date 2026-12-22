@@ -209,7 +209,7 @@ wintf と束縛:
 - `crates/tool-bindings/src/wintf.txt`・`crates/wintf/src/bindings.rs`（生成物）— 「OS の口」の名前を足す。
 - `crates/tool-bindings/src/pilot.dev.txt`・`crates/pilot/tests/support/bindings.rs`（生成物）— 調べの道具が使う名前を足す。
 - `crates/wintf/src/ecs/window/mod.rs` — 3 つの `mod` と再輸出。
-- `crates/wintf/src/ecs/window/window_band.rs`（308 行）— `apply_op`・`os_top`・`os_next`・`os_in_band`・`os_write`・テストの `double` を `pub(super)` にし、`WindowBandQueue::is_empty` を足す。最前面の定数を書く所は今のまま増えない。
+- `crates/wintf/src/ecs/window/window_band.rs`（308 行）— `apply_op`・`os_top`・`os_next`・`os_in_band`・`os_write` を `pub(super)` にし、テストの偽の OS を `window_band_test_support.rs` へ移し、`WindowBandQueue::is_empty` を足す。最前面の定数を書く所は今のまま増えない。
 
 areka-placement:
 - `src/follow.rs` — `mod` と再輸出、テストの宣言。
@@ -835,7 +835,7 @@ pub(super) fn publish_beside(world: &mut World, seat: GhostSeatId, noticed: bool
   - 値が変わったお座りの窓は、窓の大きさが表示の大きさと同じなら座り直す。違うなら、同じフレームの大きさの着地（相 11・14）が新しい点で 1 回だけ座り直させる。大きさと点が同時に変わっても、計算は 1 回で済む。
   - 動いている窓は印だけを付け、整合待ちの窓は部品だけを書く（上と同じ）。
   - 裏返し（`\![set,scaling]` の負の倍率）は、面の差し替えより後の相 15b で変わる。`frame/timed_look.rs` の `write_looks` が、タグの倍率が変わった窓の部品の `mirrored` だけを、窓をそろえる前に新しい倍率で書き直す（`mirror_osuwari_point`）。続く `rescale_windows` が新しい向きで 1 回だけ置くので、ここでは座り直させない。`push_osuwari_points` を使わないのは、表示層がまだ描いた時の倍率を返すため（要件 8.4）。
-- **前後の順**（`desired_beside`）: 席のキャラクターの窓のうち、`target` があり `seated == Target` のものを集め、相手が同じ席の窓のものを除き、スコープ番号がいちばん小さい窓の相手と `--zorder=` を採る（要件 7.8・7.10）。除くのは、一式をまとめて動かすので、一式の中の窓を基準に置けないため。相手がほかのゴーストの窓なら、そのゴーストが採る相手へ、ゴーストを単位にたどる。自分に戻り、たどった中で自分の席の番号がいちばん大きければ、`target: None` を出す（要件 7.13）。1 体だけが譲るので、残りの順は両立する。一式は、席の全スコープのキャラクターとバルーンの窓。該当が無ければ `target: None` を出す。受け口に項目が無ければ何もしないので、座ったことの無いゴーストでは何も走らない。
+- **前後の順**（`desired_beside`）: 席のキャラクターの窓のうち、`target` があり `seated == Target` のものを集め、相手が同じ席の窓のものを除き、スコープ番号がいちばん小さい窓の相手と `--zorder=` を採る（要件 7.8・7.10）。除くのは、一式をまとめて動かすので、一式の中の窓を基準に置けないため。相手がほかのゴーストの窓なら、そのゴーストが採る相手へ、ゴーストを単位にたどる。自分に戻り、たどった中で自分の席の番号がいちばん大きければ、`target: None` を出す（要件 7.13）。1 体だけが譲るので、残りの順は両立する。`--zorder=` の組み合わせは見ない。A が B の窓 b の `front`、B が A の窓 a の `back` でも両立しない並びがあるため: a より奥に A のほかの窓があり、b より手前に B のほかの窓（バルーンなど）があると、B は一式を a の直下へ入れ、A は一式を b の直上、つまり B の窓の間へ入れる。すると B の手前の窓がまた a より手前に出る。どちらも自分の番では望みどおりになるので、重なりの知らせが届くたびに 2 体が書き合い続ける。一式は、席の全スコープのキャラクターとバルーンの窓。該当が無ければ `target: None` を出す。受け口に項目が無ければ何もしないので、座ったことの無いゴーストでは何も走らない。
 - **きっかけ**（要件 7.12）: 内容が変わったときは `publish` が、次のどれかのときは `request_check` が確かめを頼む: `noticed`（前面の交代と相手の変化）・`WindowBandQueue` が空でない（`\v`・`\![set,windowstate,…]`）・`ZOrderChainPlan.dirty`（`\![set,zorder,…]`）。後ろの 2 つは、相 12・13 が同じフレームに積み、確定段が倒すので、この相からはまだ見える。どれも無く `reordered` だけのときは `request_order_check` で頼む。
 
 ### surfaces.txt から窓まで
@@ -956,7 +956,7 @@ pub struct ShownOsuwariPoint {
 
 ### 帯の偽の OS と、テストが作る実の窓
 
-- 偽の OS（`window_band_tests.rs` の `double`）: 書く順・挿入位置・旗・失敗のときの替え方・隠れた窓を出した巡の確かめ・鎖が変わった巡の 2 回目の確かめ・望みの順にならなかった項目を重なりの変化だけでは確かめ直さないこと・`back` の挿入位置が断られて自分の窓が最前面に残っていれば `Band(Leave)` だけを 1 回書くこと・断られ続けても `window_beside_failed` が 1 行であること・`front` が帯の書き方で望みの順になった後は重なりの変化で確かめ直すこと（6.6・7.6・7.9・7.11・7.12）。
+- 偽の OS（`window_band_test_support.rs` の `band_double`。機能 `test-support` で `areka-runtime` のテストからも使う）: 書く順・挿入位置・旗・失敗のときの替え方・隠れた窓を出した巡の確かめ・鎖が変わった巡の 2 回目の確かめ・望みの順にならなかった項目を重なりの変化だけでは確かめ直さないこと・`back` の挿入位置が断られて自分の窓が最前面に残っていれば `Band(Leave)` だけを 1 回書くこと・断られ続けても `window_beside_failed` が 1 行であること・`front` が帯の書き方で望みの順になった後は重なりの変化で確かめ直すこと（6.6・7.6・7.9・7.11・7.12）。
 - 実の窓（`window_beside_real_tests.rs`）: テストが作った窓を相手にして、直上・直下・最前面の相手・戻しを測る。外の窓の有無に左右されないよう、自分の窓どうしの前後だけを主張する。
 
 ### 実機でしか確かめられないもの

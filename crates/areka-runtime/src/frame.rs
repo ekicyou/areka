@@ -25,7 +25,7 @@
 //!     受け付けた時間つきの指令を変化に直して刻む）
 //! 16. 面の `move` のずれ（`move_shift`）
 //! 17. 連鎖の確定（`drain_resnap`・初期配置を実表示寸で 1 度だけ。スコープ 2 以降の窓は初めて表示した巡に詰め直す）
-//! 18. 連鎖の解き直し（`drain_resnap`・拡大率の遷移ごとに 1 度だけ）
+//! 18. 連鎖の解き直し（`drain_resnap`・拡大率の遷移ごとに 1 度だけ）と、続く席の望む前後の順の公開（`osuwari_follow`）
 //! 19. 文字の拡大率（`scale_text`・文字層の binding を presenter の現適用 k へ合わせる）
 //! 20. 文字（`scale_text`・フレームの時刻が在るとき `present_frame`）
 //! 21. 状態の報告（`status_report`・見えているバルーンの組を変わったときだけ kanade へ）
@@ -327,6 +327,9 @@ fn run_seat_phases(
     // 解き直す別機構が要る。再スナップ・確定の後である理由は確定と同じ。武装していないフレームは
     // 早期 return で、定常フレームは無操作である。
     realign_chain_once(&wiring.presenter, seat, world);
+    // 窓を動かす相の後に置く。相手に座っているかがこのフレームの最後の値になり、重なりの取り出しと常に手前の
+    // 相が積んだ印も、確定段が倒す前に読める。
+    osuwari_follow::publish_beside(world, seat, retargeted.noticed, retargeted.reordered);
     laps.lap();
     // 適用 k の更新点（拡大率の相の `refresh_scale`・取り出しの相の `apply_show`）の両方の下流、
     // かつ `present_frame` の上流に置く。どちらの経路で k が跳ねても同じフレーム内で binding が

@@ -44,6 +44,9 @@ use crate::look_cue_args::{LookValue, ScalingDirective};
 use crate::move_cue::{CueStamp, MotionSpec, MoveMode, parse_move_directive};
 use crate::spine::GpuPermit;
 
+#[path = "osuwari_follow_beside_tests.rs"]
+mod beside;
+
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
 const SCOPE: usize = 1;
 const EDITOR: WindowId = WindowId(500);
