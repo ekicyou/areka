@@ -5,6 +5,8 @@
 //! 要約（[`render_terminal`]）は識別・リポジトリ・spec・PR・sha・時刻と数だけを使う。
 //! このファイルの文字列リテラルは、読み物の見出しも含めて全部 ASCII。
 
+use std::collections::BTreeSet;
+
 use crate::error::escape_path;
 use crate::plan::{LoadPhase, Presence, blockers, load_phase, merge_order, request_order};
 use crate::state::{DeskSet, LastMerge, Participant, ParticipantStatus, State, WaitKind};
@@ -18,6 +20,15 @@ pub(crate) fn id_list(ids: &[String]) -> String {
         NONE.to_owned()
     } else {
         ids.join(", ")
+    }
+}
+
+/// 端末の要約の 1 項目に収める識別の並び（空白を入れない。空なら `none`）。
+fn comma_list(ids: &[&str]) -> String {
+    if ids.is_empty() {
+        NONE.to_owned()
+    } else {
+        ids.join(",")
     }
 }
 
@@ -92,24 +103,17 @@ pub fn render_markdown(state: &State, presence: &dyn Presence, now: u64) -> Stri
         let phase = if !request.desks.has_sole() {
             String::new()
         } else if let Some((candidate, phase)) = load.filter(|(c, _)| c.id == request.id) {
-            match phase {
-                LoadPhase::Stopping => "; phase: stopping".to_owned(),
-                LoadPhase::Reserved => {
-                    let blockers = blockers(state, candidate, phase);
-                    let mut who: Vec<String> = blockers
-                        .test
-                        .map(|id| format!("test {id}"))
-                        .into_iter()
-                        .collect();
-                    who.extend(
-                        blockers
-                            .merges
-                            .iter()
-                            .map(|(repo, id)| format!("merge {repo} {id}")),
-                    );
-                    format!("; phase: reserved; waiting for: {}", id_list(&who))
-                }
-            }
+            let blockers = blockers(state, candidate, phase);
+            let test = blockers.test.map(|id| format!("test {id}"));
+            let participants = blockers.participants.iter().map(|id| (*id).to_owned());
+            let merges = blockers.merges.iter();
+            let merges = merges.map(|(repo, id)| format!("merge {repo} {id}"));
+            let who: Vec<String> = test.into_iter().chain(participants).chain(merges).collect();
+            format!(
+                "; phase: {}; waiting for: {}",
+                phase.as_str(),
+                id_list(&who)
+            )
         } else {
             let ahead = state
                 .sole
@@ -117,7 +121,8 @@ pub fn render_markdown(state: &State, presence: &dyn Presence, now: u64) -> Stri
                 .map(|holder| holder.id.as_str())
                 .or_else(|| load.map(|(candidate, _)| candidate.id.as_str()))
                 .unwrap_or(NONE);
-            format!("; phase: reserved; waiting for: turn of {ahead}")
+            let reserved = LoadPhase::Reserved.as_str();
+            format!("; phase: {reserved}; waiting for: turn of {ahead}")
         };
         format!(
             "{} {} (requested {}{phase}): {}",
@@ -199,6 +204,8 @@ pub fn render_markdown(state: &State, presence: &dyn Presence, now: u64) -> Stri
 
 /// 端末向けの要約（ASCII だけ）。1 行目は数、続けて参加者 1 人 1 行、マージの机 1 つ 1 行、
 /// 実装の机 1 行（`impl:`）、排他テストの机 1 行（`test:`）。名前・内容・停止要請の内容は使わない。
+/// 停止の段だけ、`impl:` の行の末尾に、まだ止まっていない参加者と済むのを待つマージの机の持ち主
+/// （`waiting-for=`。識別の昇順）が付く。
 ///
 /// 1 行目の数: `participants`＝参加者／`sole`・`test`＝ひとり占め・排他テストの机の持ち主
 /// （居なければ `none`）／`requests`＝机の申し込みの待ち行列の申し込み／
@@ -261,21 +268,24 @@ pub fn render_terminal(state: &State, presence: &dyn Presence) -> String {
             .filter(|request| has(request.desks))
             .map(|request| request.id.as_str())
             .collect();
-        if ids.is_empty() {
-            NONE.to_owned()
-        } else {
-            ids.join(",")
-        }
+        comma_list(&ids)
     };
     let riding = state.participants.values();
     let riding = riding.filter(|p| p.status == ParticipantStatus::Working);
-    let phase = match load_phase(state) {
-        None => NONE,
-        Some((_, LoadPhase::Reserved)) => "reserved",
-        Some((_, LoadPhase::Stopping)) => "stopping",
+    let load = load_phase(state);
+    let phase = load.map_or(NONE, |(_, phase)| phase.as_str());
+    let waiting_for = match load {
+        Some((candidate, LoadPhase::Stopping)) => {
+            let blockers = blockers(state, candidate, LoadPhase::Stopping);
+            let merges = blockers.merges.iter().map(|(_, id)| *id);
+            let ids: BTreeSet<&str> = blockers.participants.into_iter().chain(merges).collect();
+            let ids: Vec<&str> = ids.into_iter().collect();
+            format!(" waiting-for={}", comma_list(&ids))
+        }
+        _ => String::new(),
     };
     lines.push(format!(
-        "impl: riding={} sole={sole} queue={} phase={phase}",
+        "impl: riding={} sole={sole} queue={} phase={phase}{waiting_for}",
         riding.count(),
         queued(DeskSet::has_sole),
     ));

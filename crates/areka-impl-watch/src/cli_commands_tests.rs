@@ -284,7 +284,7 @@ fn status_changes_nothing_and_keeps_japanese_values_off_the_terminal() {
          b areka working absent\n\
          c areka working\n\
          merge areka: holder=a queue=1 last=none\n\
-         impl: riding=3 sole=none queue=c phase=stopping\n\
+         impl: riding=3 sole=none queue=c phase=stopping waiting-for=a\n\
          test: holder=c queue=c\n\
          status: {path}\n"
     );

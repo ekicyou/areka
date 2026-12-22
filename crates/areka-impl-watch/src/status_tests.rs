@@ -588,23 +588,129 @@ fn load_request_shows_its_phase_and_who_it_waits_for() {
     );
 }
 
-#[test]
-fn load_request_in_the_stopping_phase_shows_no_waiting_for() {
-    let mut state = State::empty();
-    let mut stopped = participant("u", "u", "areka", ParticipantStatus::StopRequested);
-    stopped.stop_reason = Some(StopReason {
-        by: "l".to_owned(),
+/// 停止要請を受けた参加者を足す（理由の主は `by`）。
+fn put_stop_requested(state: &mut State, id: &str, by: &str) {
+    let mut p = participant(id, id, "areka", ParticipantStatus::StopRequested);
+    p.stop_reason = Some(StopReason {
+        by: by.to_owned(),
         purpose: "負荷".to_owned(),
     });
-    put(&mut state, stopped);
+    put(state, p);
+}
+
+fn put_working(state: &mut State, id: &str) {
+    put(
+        state,
+        participant(id, id, "areka", ParticipantStatus::Working),
+    );
+}
+
+fn put_merge_holder(state: &mut State, repo: &str, id: &str) {
+    state.merge.insert(
+        repo.to_owned(),
+        MergeDesk {
+            holder: merge_holder(id, T0, T0 + 1),
+            queue: Vec::new(),
+            last: None,
+        },
+    );
+}
+
+/// 端末の実装の机の行と、読み物の先頭の申し込みの行。
+#[track_caller]
+fn assert_head_lines(state: &State, impl_line: &str, markdown_line: &str) {
+    assert_has_line(&render_terminal(state, &ALL_PRESENT), impl_line);
+    assert_has_line(&render_markdown(state, &ALL_PRESENT, T0), markdown_line);
+}
+
+#[test]
+fn stopping_phase_names_the_participants_and_merge_holders_it_waits_for() {
+    let mut state = State::empty();
+    put_working(&mut state, "l");
+    put_working(&mut state, "m");
+    put_stop_requested(&mut state, "a", "l");
+    put_merge_holder(&mut state, "areka", "m");
+    state.test = test_holder("l", "負荷", T0, T0 + 1);
     state.requests = vec![desk_request("l", DeskSet::TestSole, T0 + 1)];
 
     let terminal = render_terminal(&state, &ALL_PRESENT);
-    assert_has_line(&terminal, "impl: riding=0 sole=none queue=l phase=stopping");
+    assert_has_line(
+        &terminal,
+        "impl: riding=2 sole=none queue=l phase=stopping waiting-for=a,m",
+    );
+    assert_has_line(&terminal, "test: holder=l queue=l");
     assert_has_line(
         &render_markdown(&state, &ALL_PRESENT, T0),
-        "  1. l test,sole (requested 2026-10-03T04:00:01Z; phase: stopping): 負荷の計測 5 回",
+        "  1. l test,sole (requested 2026-10-03T04:00:01Z; phase: stopping; waiting for: a, merge areka m): 負荷の計測 5 回",
     );
+}
+
+#[test]
+fn waiting_for_is_sorted_by_id_and_names_each_holder_once() {
+    let mut state = State::empty();
+    // 参加者 c は、2 つのリポジトリの机を持つ b より識別が後ろ。
+    put_stop_requested(&mut state, "c", "l");
+    put_working(&mut state, "b");
+    put_merge_holder(&mut state, "areka", "b");
+    put_merge_holder(&mut state, "pasta", "b");
+    state.test = test_holder("l", "負荷", T0, T0 + 1);
+    state.requests = vec![desk_request("l", DeskSet::TestSole, T0 + 1)];
+
+    assert_head_lines(
+        &state,
+        "impl: riding=1 sole=none queue=l phase=stopping waiting-for=b,c",
+        "  1. l test,sole (requested 2026-10-03T04:00:01Z; phase: stopping; waiting for: c, merge areka b, merge pasta b): 負荷の計測 5 回",
+    );
+}
+
+#[test]
+fn stopping_phase_with_nobody_left_to_wait_for_says_none() {
+    let mut state = State::empty();
+    put(
+        &mut state,
+        participant("u", "u", "areka", ParticipantStatus::Stopped),
+    );
+    state.participants.get_mut("u").expect("在る").stop_reason = Some(StopReason {
+        by: "l".to_owned(),
+        purpose: "負荷".to_owned(),
+    });
+    state.test = test_holder("l", "負荷", T0, T0 + 1);
+    state.requests = vec![desk_request("l", DeskSet::TestSole, T0 + 1)];
+
+    assert_head_lines(
+        &state,
+        "impl: riding=0 sole=none queue=l phase=stopping waiting-for=none",
+        "  1. l test,sole (requested 2026-10-03T04:00:01Z; phase: stopping; waiting for: none): 負荷の計測 5 回",
+    );
+}
+
+#[test]
+fn sole_only_head_in_the_stopping_phase_also_names_who_it_waits_for() {
+    let mut state = State::empty();
+    put_stop_requested(&mut state, "u", "k");
+    state.requests = vec![desk_request("k", DeskSet::Sole, T0 + 1)];
+
+    assert_head_lines(
+        &state,
+        "impl: riding=0 sole=none queue=k phase=stopping waiting-for=u",
+        "  1. k sole (requested 2026-10-03T04:00:01Z; phase: stopping; waiting for: u): 負荷の計測 5 回",
+    );
+}
+
+#[test]
+fn running_load_test_shows_the_requester_on_both_desks_without_waiting_for() {
+    let mut state = State::empty();
+    put_working(&mut state, "l");
+    put_stop_requested(&mut state, "u", "l");
+    state.sole = sole_holder("l", "負荷", T0, T0 + 1, true, &["u"]);
+    state.test = test_holder("l", "負荷", T0, T0 + 1);
+
+    let terminal = render_terminal(&state, &ALL_PRESENT);
+    assert_eq!(
+        first_line(&terminal),
+        "participants=2 sole=l test=l requests=0 merging=0 merge-queued=0 not-working=1 waits=0"
+    );
+    assert_has_line(&terminal, "impl: riding=1 sole=l queue=none phase=none");
 }
 
 #[test]

@@ -279,6 +279,16 @@ pub enum LoadPhase {
     Stopping,
 }
 
+impl LoadPhase {
+    /// 端末と読み物に出す段の綴り。
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            LoadPhase::Reserved => "reserved",
+            LoadPhase::Stopping => "stopping",
+        }
+    }
+}
+
 /// 停止待ちの申し込み（ひとり占めを含む申し込みのうち、申込者が排他テストの机を持つもの）。
 pub(super) fn stop_waiting(state: &State) -> Option<&DeskRequest> {
     let holder = state.test.as_ref()?;
