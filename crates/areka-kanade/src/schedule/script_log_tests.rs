@@ -178,6 +178,7 @@ fn choice_script_is_logged_once_as_plain_ghost() {
     }));
     state.choice = Some(ChoiceState {
         talk_id: TalkId(3),
+        since: TalkId(3),
         candidates: vec!["script:\\h選んだ\\e".to_string()],
         deadline: Some(at_ms(32_000)),
         phase: ChoicePhase::Waiting,

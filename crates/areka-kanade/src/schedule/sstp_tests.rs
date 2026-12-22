@@ -330,6 +330,7 @@ fn send_during_choice_clears_the_ledger_and_no_choice_events_follow() {
     let mut state = steady(active(9, "OnMouseDoubleClick"));
     state.choice = Some(ChoiceState {
         talk_id: TalkId(9),
+        since: TalkId(9),
         candidates: vec![CHOICE_ID.to_string()],
         deadline: Some(at_ms(1_000)),
         phase: ChoicePhase::Waiting,

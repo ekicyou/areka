@@ -53,6 +53,7 @@ pub(super) fn steady_with_ledger(
     let mut s = steady_some(talk_id, next_id);
     s.choice = Some(ChoiceState {
         talk_id,
+        since: talk_id,
         candidates: candidates.iter().map(|c| c.to_string()).collect(),
         deadline: Some(at_ms(32_000)),
         phase,

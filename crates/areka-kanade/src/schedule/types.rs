@@ -208,6 +208,8 @@ pub(crate) struct ActiveTalk {
 pub(crate) struct ChoiceState {
     /// 対象 talk（`ActiveTalk.talk_id` と一致することが不変条件）。
     pub talk_id: TalkId,
+    /// 待ちが始まったトーク（引き継いだ帳簿では、最初に区切りに着いた前のトーク）。
+    pub since: TalkId,
     /// 照合用の候補選択肢 ID 列（表示順を保存）。
     pub candidates: Vec<String>,
     /// 選択待ちの期限（`None`＝無期限）。

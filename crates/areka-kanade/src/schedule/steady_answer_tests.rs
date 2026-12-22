@@ -126,6 +126,7 @@ fn rejected_choices_produce_no_answer() {
         let mut s = steady_some(TalkId(3), 6);
         s.choice = Some(ChoiceState {
             talk_id: TalkId(999),
+            since: TalkId(999),
             candidates: vec!["OnMenu".to_string()],
             deadline: None,
             phase: ChoicePhase::Waiting,
@@ -157,6 +158,7 @@ fn choices_outside_steady_produce_no_answer() {
     for (name, mut s) in non_steady_states() {
         s.choice = Some(ChoiceState {
             talk_id: TalkId(9),
+            since: TalkId(9),
             candidates: vec!["OnMenu".to_string()],
             deadline: None,
             phase: ChoicePhase::Waiting,

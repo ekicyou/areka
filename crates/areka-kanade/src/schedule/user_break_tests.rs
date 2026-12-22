@@ -396,6 +396,7 @@ fn user_break_while_choice_waiting_drops_the_ledger_before_any_timeout() {
     });
     waiting.choice = Some(ChoiceState {
         talk_id: TalkId(3),
+        since: TalkId(3),
         candidates: vec!["OnMenu".to_string()],
         deadline: Some(at_ms(32_000)),
         phase: ChoicePhase::Waiting,

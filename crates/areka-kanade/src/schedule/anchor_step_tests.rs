@@ -87,6 +87,7 @@ fn steady_talking_with_choice() -> State {
     State {
         choice: Some(ChoiceState {
             talk_id: TalkId(3),
+            since: TalkId(3),
             candidates: vec!["はい".to_string(), "いいえ".to_string()],
             deadline: None,
             phase: ChoicePhase::Waiting,

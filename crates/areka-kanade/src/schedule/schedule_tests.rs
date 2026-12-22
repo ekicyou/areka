@@ -367,6 +367,7 @@ fn choice_input_in_non_steady_phases_is_rejected_without_changing_state() {
         let mut s = state_in(phase);
         s.choice = Some(ChoiceState {
             talk_id: TalkId(5),
+            since: TalkId(5),
             candidates: vec!["OnMenu".to_string()],
             deadline: None,
             phase: ChoicePhase::Waiting,
@@ -544,6 +545,7 @@ fn stale_choice_waiting_leaves_existing_ledger_untouched() {
     let mut s = state_in(steady_with_talk(TalkId(5)));
     s.choice = Some(ChoiceState {
         talk_id: TalkId(5),
+        since: TalkId(5),
         candidates: vec!["existing".to_string()],
         deadline: Some(at_ms(9_000)),
         phase: ChoicePhase::Waiting,
@@ -585,6 +587,7 @@ fn state_snapshot_marks_choice_active_in_every_ledger_phase() {
         let mut s = state_in(steady_with_talk(TalkId(5)));
         s.choice = Some(ChoiceState {
             talk_id: TalkId(5),
+            since: TalkId(5),
             candidates: vec!["OnMenu".to_string()],
             deadline: None,
             phase,

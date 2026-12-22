@@ -42,6 +42,7 @@ pub(super) fn settle(state: &mut State, actions: &mut [Action], config: &KanadeC
     );
     state.choice = Some(ChoiceState {
         talk_id: start.talk_id,
+        since: left.since,
         candidates,
         deadline: None,
         timeout_directive,

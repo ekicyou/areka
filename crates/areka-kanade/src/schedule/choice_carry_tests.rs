@@ -8,6 +8,7 @@ use crate::msg::{
     CloseReason, KanadeConfig, MouseButton, MouseEventKind, MouseInput, ShioriCall, ShioriDownKind,
     ShioriFailure, ShioriOutcome,
 };
+use crate::schedule::balloon_events::BreakNote;
 use crate::schedule::log_capture::{assert_no_error_logs, assert_not_logged, capture, logged_once};
 use crate::schedule::sstp::{NOTIFY_ORIGIN, SstpAsk};
 use crate::schedule::steady::test_support::{choice_input_of, expect_get_call, status_wire};
@@ -596,6 +597,83 @@ fn a_carried_wait_ends_with_its_talk_or_a_user_break() {
         }]
     ));
     assert_no_choice_events_follow(state, &cfg());
+}
+
+fn user_break(talk_id: u64) -> Input {
+    Input::UserBreak {
+        scope: 1,
+        talk_id: Some(TalkId(talk_id)),
+    }
+}
+
+/// 前のトークの番号を指す中断が、今のトーク `current` を止めることを確かめる。
+fn assert_break_stops_current(state: State, pressed: u64, current: u64) {
+    let (state, actions) = go(state, user_break(pressed));
+    assert!(
+        matches!(actions.as_slice(), [Action::CancelChoice { talk_id }] if *talk_id == TalkId(current)),
+        "{pressed} 番を指す中断は、今のトーク {current} 番だけを止める"
+    );
+    assert_eq!(
+        state.user_break_talk,
+        Some(BreakNote {
+            talk_id: TalkId(current),
+            scope: 1
+        })
+    );
+    let (state, actions) = go(state, done(current, TalkEndReason::Interrupted));
+    assert_eq!(only_get(&actions).0, "OnBalloonBreak");
+    assert_no_choice_events_follow(state, &cfg());
+}
+
+/// `pressed` 番を指す中断が何も止めず、待ちの有無も変えないことを確かめる。
+fn assert_break_is_other_talk(state: State, pressed: u64) {
+    let waiting = state.choice.is_some();
+    let mut out = None;
+    let events = capture(|| out = Some(go(state, user_break(pressed))));
+    let (state, actions) = out.expect("進めた結果");
+    assert!(actions.is_empty(), "{pressed} 番では止めない");
+    assert_eq!(state.user_break_talk, None);
+    assert_eq!(state.choice.is_some(), waiting);
+    let refused = logged_once(&events, Level::DEBUG, "balloon_break_no_talk");
+    assert_eq!(
+        refused.fields.get("reason").map(String::as_str),
+        Some("other_talk")
+    );
+    logged_once(&events, Level::INFO, "balloon_event_not_sent");
+}
+
+/// 追記の台本が画面で始まる前は、押したバルーンが前のトークの番号を指す。その中断も今のトークを止める。
+/// 追記がすぐ区切りに着いて帳簿を作り直しても、画面が前の番号を返すことがあるので同じに扱う。
+#[test]
+fn a_break_naming_a_talk_of_the_carried_wait_stops_the_current_talk() {
+    let reach = |state, talk_id| go(state, choice_waiting(talk_id, &[CHOICE_ID], 2_000, None)).0;
+    let once = || append_to(waiting(None), APPEND);
+    assert_break_stops_current(once(), 3, 10);
+    assert_break_stops_current(reach(once(), 10), 3, 10);
+
+    let twice = || append_to(once(), APPEND);
+    let twice_reached = || append_to(reach(once(), 10), APPEND);
+    for pressed in [3, 10] {
+        assert_break_stops_current(twice(), pressed, 11);
+        assert_break_stops_current(twice_reached(), pressed, 11);
+    }
+}
+
+/// 待ちが始まる前のトークと、今のトークより後の番号を指す中断は、引き継いだ待ちの間でも止めない。
+#[test]
+fn a_break_naming_a_talk_outside_the_carried_wait_stops_nothing() {
+    for pressed in [2, 11] {
+        assert_break_is_other_talk(append_to(waiting(None), APPEND), pressed);
+    }
+}
+
+/// 引き継ぎの無い台本では、前のトークの番号を指す中断は止めない（自分の選択肢を待っていても同じ）。
+#[test]
+fn a_break_naming_the_previous_talk_without_a_carry_stops_nothing() {
+    let plain = || append_to(waiting(None), PLAIN);
+    assert_break_is_other_talk(plain(), 3);
+    let own_wait = go(plain(), choice_waiting(10, &[CHOICE_ID], 2_000, None)).0;
+    assert_break_is_other_talk(own_wait, 3);
 }
 
 /// 終了・切り替え・故障の掃除は、引き継いだ帳簿を残さない。

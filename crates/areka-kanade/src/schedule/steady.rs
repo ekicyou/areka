@@ -211,8 +211,11 @@ pub(super) fn on_choice_waiting(
         timeout_directive = ?timeout_directive.map(tracing::field::display),
         "選択待ち帳簿を確立——以降の選択確定を受理可能（C4 規則 4・期限写像は DD-8）"
     );
+    // 追記がすぐ区切りに着くと、画面はまだ前のトークの番号を返す。引き継いだ帳簿の始まりを保つ。
+    let since = state.choice.as_ref().map_or(talk_id, |ledger| ledger.since);
     state.choice = Some(ChoiceState {
         talk_id,
+        since,
         candidates: choice_ids,
         deadline,
         timeout_directive,
