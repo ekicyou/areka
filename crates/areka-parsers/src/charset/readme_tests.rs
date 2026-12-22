@@ -121,3 +121,95 @@ fn line_endings_are_normalized_to_lf() {
     let d = run(b"a\r\r\nb", None);
     assert_eq!(d.text, "a\n\nb");
 }
+
+#[test]
+fn first_line_charset_wins_over_declaration_and_is_removed() {
+    let d = run(
+        &sjis("charset,Shift_JIS\r\n日本語\r\n2 行目"),
+        Some("UTF-8"),
+    );
+    assert_eq!(
+        (d.text.as_str(), d.encoding),
+        ("日本語\n2 行目", "Shift_JIS")
+    );
+    assert!(!d.had_errors && !d.unknown_label);
+    assert_eq!(d.unknown_first_line, None);
+}
+
+#[test]
+fn first_line_charset_wins_over_valid_utf8() {
+    let d = run("charset,Shift_JIS\né".as_bytes(), None);
+    assert_eq!((d.text.as_str(), d.encoding), ("ﾃｩ", "Shift_JIS"));
+}
+
+#[test]
+fn first_line_charset_key_ignores_case_and_spaces_and_any_line_ending() {
+    for head in [
+        " Charset , shift_jis \n",
+        "CHARSET,Shift_JIS\r",
+        "charset,Shift_JIS\r\n",
+    ] {
+        let d = run(&sjis(&format!("{head}日本語")), Some("UTF-8"));
+        assert_eq!(
+            (d.text.as_str(), d.encoding),
+            ("日本語", "Shift_JIS"),
+            "{head:?}"
+        );
+    }
+    let d = run(b"charset,Shift_JIS", None);
+    assert_eq!((d.text.as_str(), d.encoding), ("", "Shift_JIS"));
+}
+
+#[test]
+fn bom_wins_over_first_line_charset_and_line_is_removed_without_report() {
+    for name in ["Shift_JIS", "NOSUCH"] {
+        let text = format!("charset,{name}\r\nあい");
+        let utf8 = [&[0xEF, 0xBB, 0xBF][..], text.as_bytes()].concat();
+        let utf16: Vec<u8> = format!("\u{FEFF}{text}")
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        for (bytes, encoding) in [(utf8, "UTF-8"), (utf16, "UTF-16LE")] {
+            let d = run(&bytes, None);
+            assert_eq!((d.text.as_str(), d.encoding), ("あい", encoding), "{name}");
+            assert_eq!(d.unknown_first_line, None, "{name}");
+        }
+    }
+}
+
+#[test]
+fn unusable_first_line_charset_is_reported_removed_and_skipped() {
+    for name in ["NOSUCH", "replacement", "UTF-16", "UTF-16LE", "UTF-16BE"] {
+        let head = format!("charset,{name}\n");
+        let d = run(&sjis(&format!("{head}日本語")), None);
+        assert_eq!(
+            (d.text.as_str(), d.encoding),
+            ("日本語", "Shift_JIS"),
+            "{name}"
+        );
+        assert_eq!(d.unknown_first_line.as_deref(), Some(name));
+        assert!(!d.unknown_label, "{name}");
+
+        let d = run(format!("{head}日本語").as_bytes(), None);
+        assert_eq!((d.text.as_str(), d.encoding), ("日本語", "UTF-8"), "{name}");
+
+        let d = run(format!("{head}é").as_bytes(), Some("Shift_JIS"));
+        assert_eq!((d.text.as_str(), d.encoding), ("ﾃｩ", "Shift_JIS"), "{name}");
+        assert_eq!(d.unknown_first_line.as_deref(), Some(name));
+    }
+}
+
+#[test]
+fn text_without_first_line_charset_is_unchanged() {
+    for text in [
+        "説明書\ncharset,Shift_JIS\n",
+        "\ncharset,Shift_JIS\n",
+        "charset:Shift_JIS\n本文",
+        "charsets,Shift_JIS\n本文",
+        "charset\n本文",
+    ] {
+        let d = run(text.as_bytes(), None);
+        assert_eq!((d.text.as_str(), d.encoding), (text, "UTF-8"));
+        assert_eq!(d.unknown_first_line, None);
+    }
+}

@@ -849,7 +849,7 @@ fn unmarked_list_does_not_copy_the_balloon_target() {
 /// 起動のときのゴーストが実行ファイルの隣の根に在れば
 /// 起動が書ける根へ写してから動かす（`boot_config_copy_tests`）ので、対象のフォルダは写しの中で、
 /// 更新は写しの中を書く。写されずに隣の根のまま動いたゴースト（写しの失敗など）では、ゴーストそのもの
-/// （`prepare_targets` が通さない）と同じく隣の根のゴーストの中を書く。どちらも書く先は
+/// （`prepare_target` が通さない）と同じく隣の根のゴーストの中を書く。どちらも書く先は
 /// `update_target_begin` の `dir` に残る。
 #[test]
 fn ghost_inner_balloon_target_is_written_in_place() {

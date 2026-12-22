@@ -5,7 +5,7 @@
 //! - `prescan` : 内部・charset 宣言の先読み（ファイル全体の行）で charset 名を抽出
 //! - `decode`  : 内部・prescan 結果＋encoding_rs で全体デコード（公開 facade `decode`）。
 //!   解けない・ASCII と互換でないラベルと壊れた並びは `warn!` を残して読み続ける
-//! - `readme`  : 説明書専用の読み解き（BOM → 宣言 → UTF-8 → Shift_JIS・純粋）
+//! - `readme`  : 説明書専用の読み解き（BOM → 1 行目の `charset,` → 宣言 → UTF-8 → Shift_JIS・純粋）
 //!
 //! 依存方向は `model ← prescan ← decode`。本 `mod.rs` は
 //! `decode` / `DefaultEncoding` を公開面へ `pub use` で集約する。

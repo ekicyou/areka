@@ -213,9 +213,7 @@ impl VisualMount {
             .spawn((
                 Name::new("emo-surface-group"),
                 Visual::default(),
-                VisualGroup {
-                    mix: MixMode::default(),
-                },
+                VisualGroup::new(MixMode::default()),
                 place(0, 0, native.0, native.1),
                 HitTest::none(),
                 ChildOf(surface_entity),

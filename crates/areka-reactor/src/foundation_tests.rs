@@ -10,8 +10,8 @@ use super::*;
 use crate::api::{
     CopyButton, HiddenWindow, IconId, IconPixels, ItemId, MenuDescription, MenuEntry,
     MenuItemDescription, MenuLabel, Notice, NotifyIconSource, PageRequest, PopupBounds,
-    RuntimeCheck, SettingsNotice, SettingsPageId, SettingsWindowDescription, StartFailure, TextTab,
-    TextWindowDescription, TextWindowId, TrayIcon, TraySource, UnavailableReason,
+    RuntimeCheck, SettingsNotice, SettingsPageId, SettingsWindowDescription, StartFailure, TabBody,
+    TextTab, TextWindowDescription, TextWindowId, TrayIcon, TraySource, UnavailableReason,
 };
 use crate::bridge::{Event, Job, PartEnd};
 
@@ -104,7 +104,8 @@ fn text_window(title: &str) -> TextWindowDescription {
         tabs: vec![
             TextTab {
                 heading: "one".to_string(),
-                text: "header".to_string(),
+                body: TabBody::Plain("header".to_string()),
+                status: None,
                 copy: Some(CopyButton {
                     label: "copy".to_string(),
                     text: "line".to_string(),
@@ -114,7 +115,8 @@ fn text_window(title: &str) -> TextWindowDescription {
             },
             TextTab {
                 heading: "two".to_string(),
-                text: "body".to_string(),
+                body: TabBody::Plain("body".to_string()),
+                status: None,
                 copy: None,
             },
         ],

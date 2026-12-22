@@ -2,20 +2,19 @@
 //!
 //! 下流（seriko・collision-geometry）が再パース・再展開なしに消費できる正規化定義を提供する。
 //! element（レイヤ・画像パス・座標）に加え collisions・animations を保持する（`animation-sort` は
-//! シェル全体の値として [`crate::EmoWorld::animation_sort`] が持つ）。element 配置は変換行列（`Transform`）で表現し、
-//! X,Y のみの平行移動を単位行列の特例として扱う（回転・拡縮は行列表現に予約）。
+//! シェル全体の値として [`crate::EmoWorld::animation_sort`] が持つ）。element の置き方は `Transform`
+//! （整数の位置と、後から当てた変形）で表現する。
 
+use crate::look::Affine;
 use crate::method::ComposeMethod;
 use crate::nesting::ElementKind;
 use bevy_ecs::component::Component;
 
-/// 2D 変換（今は恒等＋平行移動のみ。回転・拡縮は予約の口）。
-///
-/// 2x2 線形部を整数で保持する。今は 2x2 部が常に単位行列で、平行移動成分 `tx`/`ty` だけが値を持つ。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// element の置き方。整数の位置と、後から当てた変形。項の座標 p は `p·turn ＋ 位置` に置かれる。
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Transform {
-    /// 2x2 線形部（行優先: [[a, b], [c, d]]）。今は単位固定 [[1,0],[0,1]]。
-    linear: [[i64; 2]; 2],
+    /// 後から当てた変形（合成の計画の段では `None`）。
+    pub turn: Option<Affine>,
     /// 平行移動 X。
     tx: i64,
     /// 平行移動 Y。
@@ -23,26 +22,23 @@ pub struct Transform {
 }
 
 impl Transform {
-    /// 単位 2x2 部（恒等線形変換）。
-    const IDENTITY_LINEAR: [[i64; 2]; 2] = [[1, 0], [0, 1]];
-
     /// 恒等変換（平行移動なし＝`translate(0, 0)`）。
     pub fn identity() -> Self {
         Transform::translate(0, 0)
     }
 
-    /// X,Y 平行移動（単位行列＋平行移動＝転記 x,y の特例）。
+    /// X,Y 平行移動（転記 x,y）。
     pub fn translate(x: i64, y: i64) -> Self {
         Transform {
-            linear: Self::IDENTITY_LINEAR,
+            turn: None,
             tx: x,
             ty: y,
         }
     }
 
-    /// 純平行移動（2x2 部が単位）か。今は常に `true`。
+    /// 純平行移動（後から当てた変形が無い）か。
     pub fn is_translation(&self) -> bool {
-        self.linear == Self::IDENTITY_LINEAR
+        self.turn.is_none()
     }
 
     /// 平行移動成分 `(x, y)`。
@@ -83,14 +79,14 @@ pub struct SurfaceMaster {
     pub animations: Vec<areka_parsers::shell::Animation>,
 }
 
-/// 正規化 element（レイヤ・画像パス・配置行列・合成メソッド）。
+/// 正規化 element（レイヤ・画像パス・置き方・合成メソッド）。
 #[derive(Debug, Clone, PartialEq)]
 pub struct NormalizedElement {
     /// 合成レイヤ（昇順が下から上）。
     pub layer: u32,
     /// 画像パス（atlas resolve キー・デバッグ）。
     pub path: areka_parsers::shell::ElementPath,
-    /// 転記 x,y の行列表現。
+    /// 転記 x,y の位置。
     pub transform: Transform,
     /// 合成メソッド。今は常に [`Overlay`]（転記契約による）。
     ///
@@ -102,6 +98,10 @@ pub struct NormalizedElement {
     pub kind: ElementKind,
     /// `--clipping` の矩形（画像の element定義だけ・入れ子の面と土台の絵は `None`）。
     pub clip: Option<areka_parsers::shell::ElementClip>,
+    /// `--alpha` の値（書かれていなければ `None`・土台の絵は `None`）。
+    pub alpha: Option<u8>,
+    /// オプションの並びの原文（土台の絵は空）。描く大きさは元画像の大きさが分かってから読む。
+    pub options: areka_parsers::shell::ElementOptions,
 }
 
 #[cfg(test)]

@@ -1,13 +1,16 @@
 //! インストールの手続きの判断の分かれ目。
 //!
-//! fs も World も読まない。`accept` の照合・宛先の種類・失敗理由の語・イベントの Reference の
-//! 組み立て・台本の引数の検査を、渡された値だけから決める。記録も出さない（出すのは呼び手）。
+//! `accept` の照合・宛先の種類・失敗理由の語・イベントの Reference の組み立て・台本の引数の検査を、
+//! 渡された値だけから決める。World は読まず、fs を読むのはフリーシェルの入れ先とエイリアスの重なりだけ。
+//! 記録も出さない（出すのは呼び手）。
 
 use std::path::{Path, PathBuf};
 
 use areka_ghost::catalog_roots::is_alias_origin;
 use areka_ghost::{BasewareRoots, same_folder_name};
 use areka_nar::{ElementKind, InstallKind, InstallManifest, IoPhase, NarError, RefuseReason};
+
+use super::destination::free_shell_alias_overlap;
 
 /// 複数の値の区切り（byte 値 1）。
 pub(crate) const SEPARATOR: &str = "\u{1}";
@@ -35,12 +38,12 @@ pub(crate) enum AcceptVerdict {
     Accepted { target_ghost: Option<String> },
     /// 宛先違い（`accept` の値つき）。
     Refused { accept: String },
-    /// `accept` の無い `shell`／`supplement`。
+    /// `accept` の無い `supplement`（`accept` の無い `shell` はフリーシェルとして読まれる）。
     AcceptMissing,
 }
 
 /// `install.txt` の `accept` を、起動中のゴーストの `sakura.name` と `install.accept` の各名前に
-/// 完全一致（大文字小文字を区別）で照合する。
+/// 完全一致（大文字小文字を区別）で照合する。フリーシェルは `accept` を持たないので、今のゴーストを見ずに受け取る。
 pub(crate) fn judge_accept(manifest: &InstallManifest, ghost: &GhostFacts) -> AcceptVerdict {
     let named = matches!(manifest.kind, InstallKind::Shell | InstallKind::Supplement);
     let Some(accept) = &manifest.accept else {
@@ -84,13 +87,26 @@ pub(crate) fn destination_of(manifest: &InstallManifest, ghost: &GhostFacts) -> 
         InstallKind::Ghost if same_folder_name(&manifest.directory, folder) => {
             Destination::RunningGhost
         }
-        InstallKind::Ghost | InstallKind::Shell | InstallKind::Balloon => Destination::Elsewhere,
+        InstallKind::Ghost
+        | InstallKind::Shell
+        | InstallKind::FreeShell { .. }
+        | InstallKind::Balloon => Destination::Elsewhere,
     }
 }
 
-/// シェル・追加ファイルの宛先（今のゴースト）がエイリアス由来なら真（書き込まずに断る）。
-pub(crate) fn alias_target_refused(manifest: &InstallManifest, ghost: &GhostFacts) -> bool {
-    matches!(manifest.kind, InstallKind::Shell | InstallKind::Supplement) && runs_from_alias(ghost)
+/// 書き込まずに断る宛先のフォルダ。シェル・追加ファイルはエイリアス由来の今のゴースト、フリーシェルは
+/// エイリアスのフォルダと重なる入れ先（今のゴーストは見ない）。断らないなら None。
+pub(crate) fn alias_target_refused(
+    manifest: &InstallManifest,
+    ghost: &GhostFacts,
+) -> Option<PathBuf> {
+    match manifest.kind {
+        InstallKind::Shell | InstallKind::Supplement => {
+            runs_from_alias(ghost).then(|| ghost.dir.clone())
+        }
+        InstallKind::FreeShell { .. } => free_shell_alias_overlap(manifest, &ghost.roots),
+        InstallKind::Ghost | InstallKind::Balloon => None,
+    }
 }
 
 fn runs_from_alias(ghost: &GhostFacts) -> bool {
@@ -143,11 +159,13 @@ pub(crate) fn failure_word(error: &NarError) -> FailureWord {
         | RefuseReason::UnsupportedType { found: None }
         | RefuseReason::MissingRequiredKey { .. }
         | RefuseReason::InvalidDirectoryName { .. }
+        | RefuseReason::MissingShellDescript { .. }
         | RefuseReason::TargetGhostMissing { .. } => FailureWord::InvalidType,
         RefuseReason::UnsupportedEntry { .. }
         | RefuseReason::UnsupportedType { found: Some(_) }
         | RefuseReason::SymlinkEntry { .. }
         | RefuseReason::UnsafePath { .. }
+        | RefuseReason::ReservedDirectory { .. }
         | RefuseReason::PathTooLong { .. }
         | RefuseReason::CaseCollision { .. } => FailureWord::Unsupported,
     }
@@ -204,7 +222,7 @@ pub(crate) fn complete_legacy_refs(manifest_name: &str, items: &[InstalledItem])
 pub(crate) fn refuse_refs(accept: &str, manifest: &InstallManifest) -> Vec<String> {
     let kind = match manifest.kind {
         InstallKind::Ghost => ElementKind::Ghost,
-        InstallKind::Shell => ElementKind::Shell,
+        InstallKind::Shell | InstallKind::FreeShell { .. } => ElementKind::Shell,
         InstallKind::Supplement => ElementKind::Supplement,
         InstallKind::Balloon => ElementKind::Balloon,
     };

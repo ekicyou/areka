@@ -434,7 +434,7 @@ fn resolve_descript_capturing(
 }
 
 /// ゴーストのフォルダの外を指す `readme`（`..`・絶対パス・ドライブ）は値が無いのと同じに
-/// 扱い（説明書は既定の `readme.txt` へ落ちる）、値を `warn!` に残す。
+/// 扱い（説明書は既定の 9 つの名前へ落ちる）、値を `warn!` に残す。
 #[test]
 fn readme_pointing_outside_ghost_is_dropped_with_warn() {
     for (tag, value) in [

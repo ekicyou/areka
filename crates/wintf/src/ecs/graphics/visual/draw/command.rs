@@ -2,6 +2,7 @@
 //! 欄は他のモジュールが読むので公開にする。
 
 use super::super::MixMode;
+use crate::bindings::{D2D1_INTERPOLATION_MODE, D2D1_INTERPOLATION_MODE_LINEAR};
 use crate::com::shared::{D2D1CommandList, D2D1Geometry};
 use crate::numerics::*;
 use bevy_ecs::prelude::*;
@@ -97,10 +98,26 @@ pub struct GroupLayer {
     /// その節の `VisualVersion`（無ければ 0）。
     pub version: u64,
     pub mix: MixMode,
+    /// 1 枚に掛けてから重ねる不透明度（0〜1 に収めた値）。
+    pub opacity: f32,
+    /// `VisualGroup::sampling` の値。
+    pub sampling: Option<D2D1_INTERPOLATION_MODE>,
     /// 節の局所→世界（根からの DIP）の変換。逆を持つ（潰れた行列の節は `build` が間引く）。
     pub world_mat: Matrix3x2,
     /// 1 枚の範囲（節の局所の DIP・整数へ外向き）。`world_aabb` を局所へ写した外接矩形。
+    /// `world_mat` が軸に沿わなければ、描く中身の局所の外接矩形でも切る（重なりが無ければ 1×1）。
+    /// `sampling` が在れば、整数から 1/256 画素の内の辺はその整数とみなしてから丸める。
     pub local_aabb: Aabb,
+    /// 1 枚のうち、描き先へ載せる矩形（節の局所の DIP・`local_aabb` の中）。`None` なら全部。
+    /// `sampling` が在り、まとめのすぐ下の 1 つの節が全部を矩形で切り抜くときだけ在る。その切り抜きの命令は出ない。
+    pub crop: Option<Aabb>,
     /// 中身の範囲（根からの DIP）。節の部分木の世界の外接矩形と、切り抜きの後の有効な矩形の交わり。
     pub world_aabb: Aabb,
+}
+
+impl GroupLayer {
+    /// 1 枚を節の行列で描く補間（指定が無ければ `LINEAR`）。
+    pub(super) fn interpolation(&self) -> D2D1_INTERPOLATION_MODE {
+        self.sampling.unwrap_or(D2D1_INTERPOLATION_MODE_LINEAR)
+    }
 }

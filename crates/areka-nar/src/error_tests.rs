@@ -1,20 +1,20 @@
-//! `error` の兄弟テスト。拒否語彙が 13 で閉じていること、詳細を持つ変種の表示が
+//! `error` の兄弟テスト。拒否語彙が 15 で閉じていること、詳細を持つ変種の表示が
 //! その詳細を落とさないことを判定する。
 //!
 //! 短い語の重複の無さと `kind()` が変種名であることは、`kind()` と `ALL_KINDS` が
 //! 同じ宣言から展開されるので落ちようがなく、ここでは測らない。実物のアーカイブから
-//! 13 変種すべてに届き、得た語の集合が `ALL_KINDS` と一致することは
+//! 15 変種すべてに届き、得た語の集合が `ALL_KINDS` と一致することは
 //! `lib_vocabulary_tests.rs` が測る。
 
 use super::*;
 use std::path::PathBuf;
 
 #[test]
-fn all_kinds_has_thirteen_entries() {
+fn all_kinds_has_fifteen_entries() {
     assert_eq!(
         RefuseReason::ALL_KINDS.len(),
-        13,
-        "拒否語彙は 13 変種で閉じる（要件 9.2・長すぎる名前＝要件 1.4・取り出し元の無い同梱は飛ばす）"
+        15,
+        "拒否語彙は 15 変種で閉じる（要件 9.2・長すぎる名前＝要件 1.4・取り出し元の無い同梱は飛ばす）"
     );
 }
 
@@ -237,7 +237,7 @@ fn io_keeps_what_was_committed_and_whether_it_was_rolled_back() {
 }
 
 /// 警告の変種名。ワイルドカードの腕を持たないので、変種を足すとここが
-/// コンパイルエラーになる＝「7 種」の主張が恒真にならない。
+/// コンパイルエラーになる＝「8 種」の主張が恒真にならない。
 fn warning_name(warning: &ManifestWarning) -> &'static str {
     match warning {
         ManifestWarning::UnsupportedCompanionKind { .. } => "UnsupportedCompanionKind",
@@ -247,11 +247,12 @@ fn warning_name(warning: &ManifestWarning) -> &'static str {
         ManifestWarning::InvalidMaskEntry { .. } => "InvalidMaskEntry",
         ManifestWarning::SourceDirectoryCleaned { .. } => "SourceDirectoryCleaned",
         ManifestWarning::CompanionNotSearched { .. } => "CompanionNotSearched",
+        ManifestWarning::AcceptIgnoredForFreeShell { .. } => "AcceptIgnoredForFreeShell",
     }
 }
 
 #[test]
-fn manifest_warnings_are_seven_and_carry_their_key() {
+fn manifest_warnings_are_eight_and_carry_their_key() {
     let warnings = [
         ManifestWarning::UnsupportedCompanionKind {
             key: "headline0".to_string(),
@@ -274,6 +275,9 @@ fn manifest_warnings_are_seven_and_carry_their_key() {
         },
         ManifestWarning::CompanionNotSearched {
             key: "balloon2.directory".to_string(),
+        },
+        ManifestWarning::AcceptIgnoredForFreeShell {
+            value: "さくら".to_string(),
         },
     ];
     for warning in &warnings {
@@ -309,4 +313,5 @@ fn manifest_warnings_are_seven_and_carry_their_key() {
         }
         .to_string()
     );
+    assert!(warnings[7].to_string().contains("さくら"));
 }

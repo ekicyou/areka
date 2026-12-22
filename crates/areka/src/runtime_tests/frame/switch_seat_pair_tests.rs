@@ -94,6 +94,7 @@ fn waiting_mark(
                 folder: "fluffy".to_owned(),
                 name: None,
                 hidden: false,
+                shared: false,
             },
             stage: SkinSwitchStage::Waiting {
                 gap: Some(gap_rx),

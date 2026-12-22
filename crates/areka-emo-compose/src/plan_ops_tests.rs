@@ -123,8 +123,11 @@ fn appends_without_clearing() {
 
     let sentinel = BlitOp {
         element: ElementId(u32::MAX),
+        fit: None,
         transform: Transform::identity(),
+        opacity: 1.0,
         method: ComposeMethod::Overlay,
+        origin: OriginId(0),
     };
     let mut ops = vec![sentinel.clone()];
     derive_ops(

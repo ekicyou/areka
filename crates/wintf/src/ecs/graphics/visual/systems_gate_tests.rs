@@ -145,8 +145,15 @@ fn command_shape(c: &DrawCommand) -> String {
             o.entity, o.version, o.opacity, o.world_aabb
         ),
         DrawCommand::PushGroup(g) => format!(
-            "group {:?} v={} mix={:?} m={:?} l={:?} a={:?}",
-            g.entity, g.version, g.mix, g.world_mat, g.local_aabb, g.world_aabb
+            "group {:?} v={} mix={:?} o={} s={:?} m={:?} l={:?} a={:?}",
+            g.entity,
+            g.version,
+            g.mix,
+            g.opacity,
+            g.sampling,
+            g.world_mat,
+            g.local_aabb,
+            g.world_aabb
         ),
         DrawCommand::PopClipRect => "pop clip".into(),
         DrawCommand::PopClipGeometry => "pop geo".into(),

@@ -672,13 +672,21 @@ fn only_the_listed_reserved_words_are_refused() {
         "ghost/AUXILIARY.dat",
         "ghost/PRNS",
         "ghost/CONTENT/a.txt",
+        "ghost/CONSOLE .txt",
     ];
     for name in accepted_names {
         let names = accepted(one_file(name.as_bytes().to_vec()));
         assert_eq!(names[0].path, name, "予約名でないのに撥ねられた: {name}");
     }
 
-    let refused_names = ["ghost/PRN", "ghost/aux.txt", "ghost/Com9.dat", "ghost/LPT1"];
+    let refused_names = [
+        "ghost/PRN",
+        "ghost/aux.txt",
+        "ghost/Com9.dat",
+        "ghost/LPT1",
+        "ghost/NUL .png",
+        "ghost/con  .a.b",
+    ];
     for name in refused_names {
         let reason = refusal_of(name.as_bytes().to_vec());
         assert!(

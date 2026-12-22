@@ -105,3 +105,9 @@ ukadoc プロパティ **`currentghost.seriko.zorder`**（SSP 2.8.78・[SET有�
 - **ファイルの重なり**: `currentghost-property-tree`・`property-catalog-lists`（`actor.rs`・`dotted.rs`）・`currentghost-property-others`・`system-property-values`（`dotted.rs`・`emo2_boot/mod.rs`）・`property-name-case-fold`（`actor.rs`）。配置の `dpi-realign-remembered-chain` とは `placement/` の別のファイルで重ならない。`extra-character-windows` は本 spec を下流に挙げる（3 人目以降の窓を重なり順の対象に含める）＝後から着地する側が合わせる。
 - **優先度の区分**: C（完了 `scope-zorder-pinning` が先送りした正典 `currentghost.seriko.zorder` の受け皿）。**要件定義のモデル**: Opus。
 - **見つけた穴・古くなった記述**: 無し。議題は前回の 3 つのまま（全部置き換える口・空の文字列で descript の基本の組も消すか・運行の値の届け先をどの spec が登録するか）。
+
+## 前提（window-snap-other-windows の実装から）
+
+- `wire_zorder_pair`（`crates/areka-placement/src/spawn.rs`）が `FrameFinalize` に載せる順は、`establish_owner_links` → `apply_window_band` → `apply_window_beside` → `apply_zorder_pair_maintenance` → `apply_zorder_chain` → `recheck_window_beside` の 6 本。
+- `crates/wintf/src/ecs/window/window_beside.rs` は `window_band.rs` の OS の口（`os_top`・`os_next`・`os_in_band`・`os_is_other_app`・`os_write`）と `write_band` を共有する。テストの偽の画面は `window_band_test_support.rs` に在る。
+- ゴーストがほかの窓に座っている間は、そのゴーストの窓の一式を相手の直上か直下に保つ。相手の事実を読み直したとき、帯の指令や鎖の計画の変化があるとき、重なりの変化が知らされたときに確かめて、違えば直す。書いても望みの順にならなかった項目は、重なりの変化の知らせだけでは書き直さない。

@@ -92,6 +92,7 @@ fn a_ghost_lands_in_the_empty_root_and_no_event_is_sent() {
             ghost_folder: Some("newbie".to_owned()),
             object_name: "あたらしい".to_owned(),
             ghost_name: Some("Newbie".to_owned()),
+            shared_shell: None,
         }]
     );
     assert!(ports.take_carried().is_empty(), "取り出したら空");
@@ -150,6 +151,7 @@ fn a_balloon_is_carried_in_the_catalog_spelling_and_memory_is_skipped() {
             ghost_folder: None,
             object_name: "ふわふわ".to_owned(),
             ghost_name: None,
+            shared_shell: None,
         }]
     );
 }

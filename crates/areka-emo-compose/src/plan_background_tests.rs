@@ -119,6 +119,8 @@ fn planned(
 
 fn image(atlas: &AtlasTable, rel: &str, x: i64, y: i64, mix: Mix) -> PlanItem {
     PlanItem::Image {
+        fit: None,
+        opacity: 1.0,
         element: atlas.resolve(SetId(0), rel).expect(rel),
         transform: Transform::translate(x, y),
         mix,
@@ -189,6 +191,9 @@ fn an_overlayfast_first_element_groups_the_front_layer() {
         [
             image(&atlas, "c.png", 0, 0, Mix::SOURCE_OVER),
             PlanItem::GroupBegin {
+                crop: None,
+                fit: None,
+                opacity: 1.0,
                 transform: Transform::translate(0, 0),
                 mix: Mix::SOURCE_OVER,
                 range: None,

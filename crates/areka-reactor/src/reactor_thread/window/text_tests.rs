@@ -1,5 +1,8 @@
+use log_capture_kit::capture;
+use windows_reactor::Callback;
+
 use super::*;
-use crate::api::{CopyButton, TextTab, TextWindowId};
+use crate::api::{Block, BlockBody, CopyButton, TabBody, TextRun, TextTab, TextWindowId};
 
 fn description(body: &str) -> TextWindowDescription {
     TextWindowDescription {
@@ -7,7 +10,8 @@ fn description(body: &str) -> TextWindowDescription {
         tabs: vec![
             TextTab {
                 heading: "一".to_string(),
-                text: "上".to_string(),
+                body: TabBody::Plain("上".to_string()),
+                status: None,
                 copy: Some(CopyButton {
                     label: "写す".to_string(),
                     text: "areka 0.0.0 (x64)".to_string(),
@@ -17,7 +21,8 @@ fn description(body: &str) -> TextWindowDescription {
             },
             TextTab {
                 heading: "二".to_string(),
-                text: body.to_string(),
+                body: TabBody::Plain(body.to_string()),
+                status: None,
                 copy: None,
             },
         ],
@@ -124,4 +129,163 @@ fn the_copy_status_follows_the_copy_result() {
 #[test]
 fn the_window_opens_at_720_by_640_dip() {
     assert_eq!((CLIENT_WIDTH, CLIENT_HEIGHT), (720.0, 640.0));
+}
+
+fn body_shown(tab: &TextTab, zoom: usize) -> String {
+    let drawing = Drawing {
+        tab: 0,
+        zoom,
+        bold: false,
+        failed: &FailedImages::new(),
+        message: &|_| Callback::new(|()| {}),
+    };
+    format!("{:?}", body_view(tab, drawing))
+}
+
+fn block_tab(text: &str) -> TextTab {
+    TextTab {
+        heading: "塊".to_string(),
+        body: TabBody::Blocks(vec![Block {
+            depth: 0,
+            quoted: false,
+            heading: 1,
+            marker: String::new(),
+            body: BlockBody::Text(vec![TextRun {
+                text: text.to_string(),
+                bold: false,
+                italic: false,
+            }]),
+        }]),
+        status: Some("README.md".to_string()),
+        copy: None,
+    }
+}
+
+#[test]
+fn a_block_tab_is_built_from_its_blocks_at_the_chosen_zoom() {
+    let view = body_shown(&block_tab("題名"), 5);
+    for part in ["RichTextBlock", "題名", "F64(56.0)"] {
+        assert!(view.contains(part), "{part}: {view}");
+    }
+}
+
+#[test]
+fn a_plain_tab_shows_its_text_as_is() {
+    let text = "# a\n\n**b**";
+    let view = body_shown(&description(text).tabs[1], DEFAULT_ZOOM);
+    assert!(view.contains(&format!("{text:?}")), "{view}");
+    assert!(!view.contains("RichTextBlock"), "{view}");
+}
+
+#[test]
+fn the_logged_size_is_the_length_of_the_text() {
+    assert_eq!(body_bytes(&TabBody::Plain("字a".to_string())), 4);
+    assert_eq!(body_bytes(&block_tab("題名").body), 6);
+}
+
+fn with_status(statuses: [Option<&str>; 2]) -> TextWindowDescription {
+    let mut window = description("本文");
+    for (tab, status) in window.tabs.iter_mut().zip(statuses) {
+        tab.status = status.map(str::to_string);
+    }
+    window
+}
+
+fn footer_shown(window: &TextWindowDescription, selected: Option<usize>) -> Option<String> {
+    footer(&window.tabs, selected, 4, |_| {}).map(|view| format!("{view:?}"))
+}
+
+#[test]
+fn the_zoom_steps_are_fixed_and_a_new_window_starts_at_100_percent() {
+    assert_eq!(ZOOMS, [50, 75, 100, 125, 150, 200, 300, 400]);
+    let window = TextWindow::new(TextWindowId(0), Instant::now());
+    assert_eq!(ZOOMS[window.zoom], 100);
+}
+
+#[test]
+fn the_zoom_survives_a_new_description() {
+    let mut window = TextWindow::new(TextWindowId(0), Instant::now());
+    window.zoom = 6;
+    window.selected = Some(1);
+    let mut shorter = with_status([Some("readme.txt"), None]);
+    shorter.tabs.truncate(1);
+    window.description_changed(&shorter);
+    assert_eq!((window.zoom, window.selected), (6, Some(0)));
+}
+
+#[test]
+fn the_footer_shows_the_zoom_list_and_the_selected_tabs_status() {
+    let window = with_status([Some("README.md  UTF-8"), Some("readme.txt  Shift_JIS")]);
+    let first = footer_shown(&window, Some(0)).expect("footer");
+    for percent in ZOOMS {
+        assert!(
+            first.contains(&format!("\"{percent}%\"")),
+            "{percent}: {first}"
+        );
+    }
+    assert!(first.contains("\"拡大率\""), "{first}");
+    assert!(first.contains("SelectionIndex(Some(4))"), "{first}");
+    assert!(first.contains("README.md  UTF-8"), "{first}");
+    assert!(!first.contains("Shift_JIS"), "{first}");
+    let second = footer_shown(&window, Some(1)).expect("footer");
+    assert!(second.contains("readme.txt  Shift_JIS"), "{second}");
+    assert!(!second.contains("README.md"), "{second}");
+}
+
+#[test]
+fn the_footer_is_absent_without_a_status_on_the_selected_tab() {
+    let window = with_status([Some("readme.txt"), None]);
+    assert!(footer_shown(&window, Some(0)).is_some());
+    assert_eq!(footer_shown(&window, Some(1)), None);
+    assert_eq!(footer_shown(&window, None), None);
+    assert_eq!(footer_shown(&description("本文"), Some(0)), None);
+}
+
+#[test]
+fn the_zoom_scales_the_text_only_where_it_can_be_chosen() {
+    let window = with_status([Some("readme.txt"), None]);
+    let size = |tab: usize, zoom| body_shown(&window.tabs[tab], zoom);
+    for (zoom, points) in [(0, "F64(7.0)"), (2, "F64(14.0)"), (7, "F64(56.0)")] {
+        let zoomed = size(0, zoom);
+        assert!(zoomed.contains(points), "{zoomed}");
+        assert!(!size(1, zoom).contains("FontSize"));
+    }
+}
+
+#[test]
+fn a_failed_image_is_kept_and_logged_once_until_the_content_changes() {
+    let mut window = TextWindow::new(TextWindowId(1), Instant::now());
+    let ((), events) = capture(|| {
+        window.image_failed(0, "a.png".to_string());
+        window.image_failed(0, "a.png".to_string());
+        window.image_failed(2, "a.png".to_string());
+    });
+    let kept = |tab: usize| (tab, "a.png".to_string());
+    assert_eq!(window.failed, [kept(0), kept(2)].into());
+    assert_eq!(events.len(), 2, "{events:?}");
+    for event in &events {
+        assert_eq!(event.level, tracing::Level::ERROR);
+        assert_eq!(
+            event.field_str("event"),
+            Some("reactor_text_window_image_failed")
+        );
+        assert_eq!(event.field("window"), Some("1"));
+        assert_eq!(event.field_str("source"), Some("a.png"));
+    }
+    window.description_changed(&description("本文"));
+    assert!(window.failed.is_empty());
+}
+
+#[test]
+fn the_scroll_position_belongs_to_the_window_title() {
+    let shown = |title| format!("{:?}", scroller(title, TextBlock::new().text("本文")));
+    assert_eq!(shown("甲 の説明書"), shown("甲 の説明書"));
+    assert_ne!(shown("甲 の説明書"), shown("乙 の説明書"));
+}
+
+#[test]
+fn a_refused_focus_is_asked_again_a_limited_number_of_times() {
+    assert!(asks_again(0));
+    assert!(asks_again(FOCUS_TRIES - 2));
+    assert!(!asks_again(FOCUS_TRIES - 1));
 }

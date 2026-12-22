@@ -53,6 +53,31 @@ pub enum DefRef {
     Append(usize),
     /// `Shell.aliases` の index を指す。
     Alias(usize),
+    /// お座り位置。持ち主のブレスの項目の直後に並ぶ。
+    OsuwariPoint {
+        /// 点を書いたブレス。
+        host: PointHost,
+        /// そのブレスが書いた点。
+        point: OsuwariPoint,
+    },
+}
+
+/// お座り位置を書いたブレス（`usize` は対応する Vec 内の位置）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PointHost {
+    /// `Shell.surfaces` の index を指す。
+    Surface(usize),
+    /// `Shell.appends` の index を指す。
+    Append(usize),
+}
+
+/// お座り位置 `point.osuwaripos`（書かれていない軸は `None`）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct OsuwariPoint {
+    /// サーフェスの左端からの横の位置。
+    pub x: Option<i32>,
+    /// サーフェスの上端からの縦の位置。
+    pub y: Option<i32>,
 }
 
 /// 1 個の surfaceNNN 定義。

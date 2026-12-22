@@ -4,6 +4,8 @@
 //!
 //! 加えて、別名の表と生の surface ID の集合の写し 2 本（MCP の台本の検査 `check_script` が使う）。
 //!
+//! 後から当てた値を映すのは、最後に表示した絵を原寸で合成し直す口だけ。
+//!
 //! 絵は計画を画面の外の描き手（`OffscreenRenderer`）で原寸に描く。どれも `&self` で、表示の状態・World を
 //! 変えない（書き出しの控えと頁の葉の控えだけを満たす）。描けないときだけ `error!` を残す。
 
@@ -11,6 +13,7 @@ use std::collections::BTreeSet;
 
 use areka_emo_compose::DrawPlan;
 
+use super::looks::TargetLooks;
 use super::target::PresentTarget;
 use super::{
     BindSet, ComposeError, ComposedSurface, Composer, EmoPresenter, PatternState, PresentError,
@@ -71,17 +74,22 @@ impl PresentTarget {
         })
     }
 
-    /// 新しい計画を組んで画面の外で描く（合成メモには入れない）。`max` があればその箱に縮めて描く。
+    /// 新しい計画を組んで画面の外で描く（合成メモには入れない）。`looks` があれば画面に映せた値を当て、
+    /// `max` があればその箱に縮めて描く。
     fn draw_fresh(
         &self,
         target: TargetId,
         surface_id: u32,
         binds: &BindSet,
         pattern: &PatternState,
+        looks: Option<&TargetLooks>,
         max: Option<(u32, u32)>,
     ) -> Result<ComposedSurface, ComposeError> {
-        let plan =
+        let mut plan =
             Composer::new().plan(&self.emo_world, &self.atlas, surface_id, binds, pattern)?;
+        if let Some(looks) = looks {
+            plan = looks.over_last_shown(&plan, &self.atlas);
+        }
         let render_err = |reason| ComposeError::Render {
             surface: surface_id,
             reason,
@@ -160,8 +168,9 @@ impl EmoPresenter {
     /// 最後に表示が成立した surface ID と、その合成済みの絵（原寸・乗算済み BGRA）。
     ///
     /// 未登録・一度も表示していない → `None`。`last_show` は `Hide` で消えないので、隠していても
-    /// `Some`。絵が合成メモに無い（メモの全破棄の後で再表示がまだ）・画面の外で描けない →
-    /// `Some((id, None))`。絵は合成メモの項の書き出しの控えで、初めて読まれたときに描く。
+    /// `Some`。絵が合成メモに無い（メモの全破棄の後で再表示がまだ）・画面の外で描けない・
+    /// 後から当てた値を画面に映している → `Some((id, None))`。値を映した絵は [`Self::compose_last_shown`] が
+    /// 描く。絵は合成メモの項の書き出しの控えで、初めて読まれたときに描く。
     /// メモは `get` で引く（最近使用順を動かさない・[`Self::read_back`] と同じ引き方）。
     pub fn last_shown(&self, target: TargetId) -> Option<(u32, Option<&ComposedSurface>)> {
         let t = self.targets.get(&target)?;
@@ -169,6 +178,7 @@ impl EmoPresenter {
         let picture = t
             .cache
             .get(*surface_id, binds, pattern)
+            .filter(|_| !t.looks.has_shown())
             .and_then(|entry| t.snapshot(target, entry).ok());
         Some((*surface_id, picture))
     }
@@ -182,7 +192,7 @@ impl EmoPresenter {
         Some(binds)
     }
 
-    /// surface を単体で画面の外に描いて返す。未登録の target は `None`。
+    /// surface を単体で画面の外に描いて返す。未登録の target は `None`。後から当てた値は映さない。
     ///
     /// 着せ替え＝最後に表示したときの集合（一度も表示していなければ空）、アニメーション＝空。
     /// target の `composer` は使わず新しい [`Composer`] で計画を組む（`&self` のまま・スクラッチを
@@ -196,11 +206,19 @@ impl EmoPresenter {
         let t = self.targets.get(&target)?;
         let empty = BindSet::default();
         let binds = t.last_show.as_ref().map_or(&empty, |(_, binds, _)| binds);
-        Some(t.draw_fresh(target, surface_id, binds, &PatternState::default(), None))
+        Some(t.draw_fresh(
+            target,
+            surface_id,
+            binds,
+            &PatternState::default(),
+            None,
+            None,
+        ))
     }
 
     /// 最後に見せた絵（surface・着せ替え・アニメーションの段）を新しく描き直す。未登録・未表示は None。
     ///
+    /// 後から当てた値は、画面に映せたものを映す（隠れている間に置いた値や、描けなかった値は映さない）。
     /// [`Self::last_shown`] が `Some((id, None))` を返す間の読み口。
     /// [`Self::compose_alone`] と同じく新しい [`Composer`] の計画を描き、合成メモには入れない。
     pub fn compose_last_shown(
@@ -209,13 +227,14 @@ impl EmoPresenter {
     ) -> Option<Result<ComposedSurface, ComposeError>> {
         let t = self.targets.get(&target)?;
         let (surface_id, binds, pattern) = t.last_show.as_ref()?;
-        Some(t.draw_fresh(target, *surface_id, binds, pattern, None))
+        Some(t.draw_fresh(target, *surface_id, binds, pattern, Some(&t.looks), None))
     }
 
     /// 最後に見せた絵を、上限 `max`（幅, 高さ）に比を保って収まる大きさで描き直す（拡大しない）。
     ///
     /// 未登録・未表示は None。上限の辺が 0・描けなければ `ComposeError::Render`。大きさが要求ごとに
-    /// 違うので、計画は毎回組み、合成メモにも書き出しの控えにも入れない。
+    /// 違うので、計画は毎回組み、合成メモにも書き出しの控えにも入れない。後から当てた値は映さない
+    /// （値だけの変化では [`ShownPictureChanged`](super::ShownPictureChanged) が出ず、読み手が描き直せない）。
     pub fn compose_last_shown_within(
         &self,
         target: TargetId,
@@ -223,7 +242,7 @@ impl EmoPresenter {
     ) -> Option<Result<ComposedSurface, ComposeError>> {
         let t = self.targets.get(&target)?;
         let (surface_id, binds, pattern) = t.last_show.as_ref()?;
-        Some(t.draw_fresh(target, *surface_id, binds, pattern, Some(max)))
+        Some(t.draw_fresh(target, *surface_id, binds, pattern, None, Some(max)))
     }
 }
 

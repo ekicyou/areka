@@ -3426,9 +3426,9 @@ values = ["記憶"]
 links = []
 note = """
 壊れ方: 該当なし。areka はこのイベントを実際に SHIORI へ送っている。書庫の読み取り・検査・展開の
-どれかが失敗したときと、accept の無い shell／supplement の書庫のときに GET で送る。Reference0 は
-正典の失敗理由の語 1 つだけ（extraction・invalid type・unsupported。unlha32・artificial・password は
-送らない）で、Reference1 以降は無い。areka-nar の拒否の 13 種と I/O の失敗をどの語へ写すかは
+どれかが失敗したときと、accept の無い supplement の書庫のときに GET で送る。Reference0 は
+正典の失敗理由の語 1 つだけ（extraction・invalid type・unsupported・fileio。unlha32・artificial・password は
+送らない）で、Reference1 以降は無い。areka-nar の拒否の 15 種と I/O の失敗をどの語へ写すかは
 doc/COMPAT_ARCHITECTURE.md §8 に登記した。失敗はメッセージボックスを出さず、このイベントと記録で
 伝える。ゴーストが応えなくても代わりの画面や台詞は出さない。
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出る。手続きは error のログ（install_failed・
@@ -14409,7 +14409,8 @@ note = """
 枠へ項目を登記するのは本仕様（crates/areka/src/menu/shell_frame.rs の register を、ゴーストを起こす
 たびに crates/areka-session/src/ghost_session.rs の boot_wired が呼ぶ）。登記してある枠は今は
 「ゴースト」「シェル」「バルーン」「ネットワーク更新」「インストール…」「説明書」「終了」の 7 枠（メニューの並び順）である。
-子の項目は今のゴーストの shell/ の下のシェル（menu,hidden のものは除く）で、今のシェルに印が付く。
+子の項目は今のゴーストの shell/ の下のシェルと、その後に続く最上位の shell/ のシェル（どちらも
+menu,hidden のものは除く・doc/freeshell.md）で、今のシェルに印が付く。
 選ぶとそのシェルへ切り替える（切り替える前に OnShellChanging を送る）。
 壊れ方: 無い。空・値なし・失敗・時間切れのときは既定名「シェル」に落ち、メニューはそのまま出る。
 ログ: 空と値なしは debug! に名前を、返事そのものが得られなかったときは warn! に理由

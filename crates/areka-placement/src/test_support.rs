@@ -45,6 +45,8 @@ pub fn with_com_initialized<F: FnOnce()>(f: F) {
 #[path = "test_support_com_tests.rs"]
 mod com_tests;
 
+pub mod other_windows;
+
 /// 書きの回数を数える共有の偽の置き場の口（アクターへ渡す分と、`load_scope` で観測する分が同じ置き場を指す）。
 /// clone は同じ置き場と同じ書きの回数を共有する。
 #[derive(Clone)]

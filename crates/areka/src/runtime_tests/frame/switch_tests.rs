@@ -91,6 +91,7 @@ fn rig(kind: SkinKind) -> Rig {
             folder: "B".to_owned(),
             name: None,
             hidden: false,
+            shared: false,
         },
         stage: SkinSwitchStage::Waiting {
             gap: Some(gap_rx),

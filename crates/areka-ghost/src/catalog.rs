@@ -1,6 +1,6 @@
 //! ベースウェアの根の目録。
 //!
-//! 根の直下 `ghost/`・`balloon/` と、ゴーストの `shell/`・`balloon/` を**直下 1 段だけ**走査し、
+//! 根の直下 `ghost/`・`balloon/`・`shell/` と、ゴーストの `shell/`・`balloon/` を**直下 1 段だけ**走査し、
 //! ゴースト・シェル・バルーンを素性（7 項目）付きで返す。同梱バルーン名
 //! （`install.txt` の同梱の最初の 1 個＝無印 → `balloon0` の `*.directory`）・ゴーストの descript の
 //! 標準のバルーンの指定（`default.balloon.path`・`balloon`）と「そのフォルダはゴーストか」の判定も持つ。
@@ -38,7 +38,7 @@ pub enum RootMark {
     Temporary,
 }
 
-/// ベースウェアの根（直下に ghost/ と balloon）。値型・パスの解釈と印だけを持つ。
+/// ベースウェアの根（直下に ghost/ と balloon/ と shell/）。値型・パスの解釈と印だけを持つ。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BasewareRoot {
     dir: PathBuf,
@@ -96,6 +96,11 @@ impl BasewareRoot {
         self.dir.join("balloon")
     }
 
+    /// `<根>/shell`（最上位のシェルの置き場）
+    pub fn shell_store(&self) -> PathBuf {
+        self.dir.join("shell")
+    }
+
     /// `<根>/ghost/<folder>`
     pub fn ghost_dir(&self, folder: &str) -> PathBuf {
         self.ghost_store().join(folder)
@@ -127,7 +132,7 @@ pub struct Identity {
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#id_2cID_540d:1
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#id_2cID_540d:1
     pub id: Option<String>,
-    /// descript の `readme`（無ければ `readme.txt`）がフォルダ最上位に実在すればそのパス。
+    /// フォルダ最上位に在る説明書のパス（descript の `readme`、無ければ既定の名前の順）。
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#readme_2c_30d5_30a1_30a4_30eb_540d:1
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#readme_2c_30d5_30a1_30a4_30eb_540d:1
     pub readme: Option<PathBuf>,
@@ -207,15 +212,22 @@ pub(crate) fn scan_shells(ghost_dir: &Path, include_hidden: bool) -> Vec<ShellEn
 /// 1 つのフォルダをシェルとして読む。断りの理由は `missing`・`no_descript`・`hidden`
 /// （`include_hidden` が偽で `menu,hidden`）。
 pub(crate) fn shell_at(dir: &Path, include_hidden: bool) -> Result<ShellEntry, &'static str> {
+    match read_shell(dir)? {
+        (_, true) if !include_hidden => Err("hidden"),
+        (entry, _) => Ok(entry),
+    }
+}
+
+/// 1 つのフォルダをシェルとして読み、項目と `menu,hidden` かを返す。断りの理由は `missing`・`no_descript`。
+pub(crate) fn read_shell(dir: &Path) -> Result<(ShellEntry, bool), &'static str> {
     let descript = descript_of(dir, &dir.join(DESCRIPT_FILE))?;
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#menu_2chidden:1
-    if !include_hidden && folded(&descript, "menu").as_deref() == Some("hidden") {
-        return Err("hidden");
-    }
-    Ok(ShellEntry {
+    let hidden = folded(&descript, "menu").as_deref() == Some("hidden");
+    let entry = ShellEntry {
         dir: dir.to_path_buf(),
         identity: identity(folder_name(dir), dir, &descript),
-    })
+    };
+    Ok((entry, hidden))
 }
 
 /// `<根>/balloon/` の直下で descript.txt を持ち、`type` が無いか `balloon` のフォルダ。
@@ -291,21 +303,7 @@ pub(crate) fn folder_name(dir: &Path) -> String {
 /// 値が空 → None。無い／読めない → None（読めないときは `warn!`）。探索の順は ukadoc「Install設定」
 /// に依る。
 pub fn companion_balloon(ghost_dir: &Path) -> Option<String> {
-    let path = ghost_dir.join("install.txt");
-    let bytes = match std::fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return None,
-        Err(err) => {
-            tracing::warn!(
-                event = "catalog_install_unreadable",
-                path = %path.display(),
-                error = %err,
-                "install.txt が読めない——同梱バルーンは無しとして扱う"
-            );
-            return None;
-        }
-    };
-    let text = decode(&bytes, DefaultEncoding::Ansi);
+    let text = install_text(ghost_dir)?;
     // `parse_kv_lowercased` は空の値の鍵を落とすので、行の有無は `parse_kv` で見る。
     let lines: BTreeSet<String> = parse_kv(&text)
         .keys()
@@ -315,6 +313,24 @@ pub fn companion_balloon(ghost_dir: &Path) -> Option<String> {
         .into_iter()
         .find(|key| lines.contains(*key))?;
     parse_kv_lowercased(&text).remove(first)
+}
+
+/// `<dir>/install.txt` の復号した中身。無い → 黙って None・読めない → `warn!`＋None。
+pub(crate) fn install_text(dir: &Path) -> Option<String> {
+    let path = dir.join("install.txt");
+    match std::fs::read(&path) {
+        Ok(bytes) => Some(decode(&bytes, DefaultEncoding::Ansi)),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+        Err(err) => {
+            tracing::warn!(
+                event = "catalog_install_unreadable",
+                path = %path.display(),
+                error = %err,
+                "install.txt が読めない——無いものとして扱う"
+            );
+            None
+        }
+    }
 }
 
 /// バルーンの descript の名前の値。無い鍵・空の値は `None`。素性（`Identity`）には載せない。

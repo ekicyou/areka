@@ -9,11 +9,13 @@ use areka_placement::display_scaling::seat_display_scaling;
 use areka_placement::follow::ResizeRule;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::seat_windows;
+use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use tracing::{error, warn};
 
 use super::display_scaling::{VisibleOrHidden, ZoomSource, seat_has_held_window};
 use super::dpi::GhostWindowKind;
+use super::osuwari_follow::mirror_osuwari_point;
 use super::rescale::{RescaleWindow, rescale_windows};
 use super::timed_window::LookState;
 use super::{balloon_target, shell_target};
@@ -53,6 +55,7 @@ impl LookSink for EmoPresenter {
 ///
 /// `cap_watch` は倍率の指令を受けてまだ上限を見ていないスコープで、下げていれば 1 回だけ記録して外す。
 /// `scaling` に無い（変化の終わった）スコープは、下げていなくても見終えたとして外す。
+/// `in_flight` は、動いている窓に着いた後の座り直しの印を付けて真を返す。
 pub(super) fn write_looks<S: LookSink>(
     source: &mut S,
     looks: &BTreeMap<u32, LookState>,
@@ -60,6 +63,7 @@ pub(super) fn write_looks<S: LookSink>(
     scaling: &BTreeSet<u32>,
     seat: GhostSeatId,
     world: &mut World,
+    in_flight: &mut dyn FnMut(Entity) -> bool,
 ) -> bool {
     if looks.is_empty() {
         return false;
@@ -90,6 +94,7 @@ pub(super) fn write_looks<S: LookSink>(
         };
         let before = source.tag_scale(shell_target(scope));
         if source.set_tag_scale(shell_target(scope), tag) {
+            mirror_osuwari_point(world, char_window, tag, in_flight);
             chars.push(RescaleWindow {
                 window: char_window,
                 scope: scope as usize,

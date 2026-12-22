@@ -187,6 +187,7 @@ fn plant_marker(world: &mut World) {
             folder: "planted".to_owned(),
             name: None,
             hidden: false,
+            shared: false,
         },
         stage: SkinSwitchStage::Waiting {
             gap: Some(reply_channel().1),
@@ -529,6 +530,7 @@ fn reference_name_falls_back_to_folder_and_path_is_absolute() {
         folder: "summer".to_owned(),
         name: Some("夏服".to_owned()),
         hidden: false,
+        shared: false,
     };
     let bare = SkinCandidate {
         name: None,

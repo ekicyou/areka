@@ -150,6 +150,8 @@ fn a_plan_that_cannot_be_drawn_is_a_render_error_of_its_surface() {
         surface_id: 7,
         base_surface: 7,
         extent: Extent { w: max + 1, h: 1 },
+        origins: Vec::new(),
+        item_origins: Vec::new(),
         items: Vec::new(),
     };
     let err =

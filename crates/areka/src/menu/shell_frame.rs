@@ -7,10 +7,12 @@
 //! ゴーストを起こすたびに `ghost_session::boot_wired` が `wire_menu` の直後でやり直す。
 //! 子の並べ方は「バルーン」枠（`balloon_frame`）と共有する（[`skin_frame`]）。
 
+use std::path::Path;
 use std::rc::Rc;
 
 use areka_ghost::Identity;
 use areka_ghost::catalog_roots::same_folder_name;
+use areka_ghost::catalog_shells::{ShellTier, shell_tier, shells_for};
 use bevy_ecs::world::World;
 
 use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
@@ -49,17 +51,20 @@ fn shell_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
         );
         return skin_frame(Frame::Shell, SkinKind::Shell, Vec::new(), None);
     };
-    let shells = areka_ghost::catalog_roots::shells_for(&ctx.roots, session.ghost_dir(), false)
-        .listed
-        .into_iter()
-        .map(|entry| entry.identity)
-        .collect();
-    skin_frame(
-        Frame::Shell,
-        SkinKind::Shell,
-        shells,
-        session.current_shell_folder().as_deref(),
-    )
+    let listed = shells_for(&ctx.roots, session.ghost_dir(), false).listed;
+    let is_shared =
+        |dir: &Path| shell_tier(&ctx.roots, session.ghost_dir(), dir) == ShellTier::Shared;
+    // 同じフォルダ名でも、最上位かどうかが違えば着ていない方のシェルなので印を付けない。
+    let current = session.current_shell_folder().filter(|folder| {
+        session.current_shell_dir().is_some_and(|worn| {
+            listed.iter().any(|entry| {
+                same_folder_name(&entry.identity.folder, folder)
+                    && is_shared(&entry.dir) == is_shared(worn)
+            })
+        })
+    });
+    let shells = listed.into_iter().map(|entry| entry.identity).collect();
+    skin_frame(Frame::Shell, SkinKind::Shell, shells, current.as_deref())
 }
 
 /// シェル・バルーンの枠の項目を組む。子のラベルは `name`（無ければフォルダ名）で目録の並びのまま、

@@ -1,10 +1,14 @@
 use super::*;
 
+use areka_emo_atlas::ElementId;
 use areka_emo_compose::plan::Extent;
+use areka_emo_compose::{BindSet, Composer, PatternState};
+use areka_parsers::shell::Element;
 use bevy_ecs::hierarchy::Children;
 use wintf::com::shared::D2D1CommandList;
 
 use crate::gpu_atlas::tests::{another_warp, two_picture_atlas, warp};
+use crate::presenter::test_support::{bake_world, elem, shell_of, surface};
 
 #[test]
 fn each_mix_maps_to_its_node_mix_mode() {
@@ -61,6 +65,8 @@ fn rule_order_indices_equal_d2d_values_and_cover_each_once() {
 
 fn image(element: u32, x: i64, y: i64, mix: Mix) -> PlanItem {
     PlanItem::Image {
+        fit: None,
+        opacity: 1.0,
         element: ElementId(element),
         transform: Transform::translate(x, y),
         mix,
@@ -71,6 +77,8 @@ fn image(element: u32, x: i64, y: i64, mix: Mix) -> PlanItem {
 /// `replace` の絵（範囲は絵の位置と原寸）。
 fn copy_image(element: u32, x: i64, y: i64, (w, h): (u32, u32)) -> PlanItem {
     PlanItem::Image {
+        fit: None,
+        opacity: 1.0,
         element: ElementId(element),
         transform: Transform::translate(x, y),
         mix: Mix::Composite(CompositeRule::BoundedSourceCopy),
@@ -86,6 +94,9 @@ fn fill(x: i64, y: i64, w: u32, h: u32) -> PlanItem {
 
 fn group(x: i64, y: i64, mix: Mix, range: Option<(u32, u32)>) -> PlanItem {
     PlanItem::GroupBegin {
+        crop: None,
+        fit: None,
+        opacity: 1.0,
         transform: Transform::translate(x, y),
         mix,
         range: range.map(|(w, h)| IRect { x, y, w, h }),
@@ -97,6 +108,8 @@ fn plan(items: Vec<PlanItem>) -> DrawPlan {
         surface_id: 0,
         base_surface: 0,
         extent: Extent { w: 32, h: 32 },
+        origins: Vec::new(),
+        item_origins: Vec::new(),
         items,
     }
 }
@@ -288,6 +301,40 @@ fn same_plan_twice_keeps_every_node_untouched() {
         Vec::<Entity>::new(),
         "版を上げる書き込みが無い"
     );
+}
+
+/// 描く項が同じなら、出どころの違う計画へ替わっても節を書かない。
+#[test]
+fn a_plan_that_differs_only_in_origins_keeps_every_node_untouched() {
+    let second_row = Element {
+        layer: 1,
+        ..elem("a.png", 0, 0)
+    };
+    let shell = shell_of(vec![
+        surface(0, vec![elem("a.png", 0, 0)]),
+        surface(1, vec![second_row]),
+    ]);
+    let (emo, atlas) = bake_world(shell, vec![("a.png", 1, 1, vec![0, 0, 200, 255])]);
+    let [first, second] = [0, 1].map(|id| {
+        let (binds, pattern) = (BindSet::default(), PatternState::default());
+        Composer::new()
+            .plan(&emo, &atlas, id, &binds, &pattern)
+            .expect("計画")
+    });
+    assert_eq!(first.items, second.items, "検体: 描く項は同じ");
+    assert_ne!(first.origins, second.origins, "検体: 出どころは違う");
+
+    let mut bed = Bed::new();
+    bed.gpu = GpuAtlas::new(&warp(), &atlas).expect("GpuAtlas");
+    let sync = |bed: &mut Bed, plan| {
+        bed.nodes
+            .sync(&mut bed.world, &mut bed.gpu, plan, LeafTone::AsIs)
+            .expect("写し")
+    };
+    assert_eq!(sync(&mut bed, &first), 1);
+    bed.world.clear_trackers();
+    assert_eq!(sync(&mut bed, &second), 0, "作り直した項は無い");
+    assert_eq!(bed.touched_nodes(), Vec::<Entity>::new());
 }
 
 #[test]
@@ -587,3 +634,9 @@ fn a_shape_change_removes_the_hidden_nodes_behind_it() {
         assert!(bed.world.get_entity(*e).is_err(), "{e:?}");
     }
 }
+
+#[path = "draw_nodes_value_tests.rs"]
+mod value_tests;
+
+#[path = "draw_nodes_value_warp_tests.rs"]
+mod value_warp_tests;

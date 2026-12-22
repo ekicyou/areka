@@ -8,7 +8,7 @@ use crate::bindings::{
     D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
     D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_BLEND_MODE, D2D1_COMPOSITE_MODE,
     D2D1_COMPOSITE_MODE_SOURCE_ATOP, D2D1_COMPOSITE_MODE_SOURCE_OVER,
-    D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_INTERPOLATION_MODE, D2D1_INTERPOLATION_MODE_LINEAR,
+    D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_INTERPOLATION_MODE,
     D2D1_LAYER_OPTIONS1_INITIALIZE_FROM_BACKGROUND, D2D1_LAYER_OPTIONS1_NONE,
     D2D1_LAYER_PARAMETERS1, D2D1_PIXEL_FORMAT, D2D1_PRIMITIVE_BLEND_COPY,
     D2D1_PRIMITIVE_BLEND_SOURCE_OVER, ID2D1Bitmap1, ID2D1Device, ID2D1DeviceContext,
@@ -477,9 +477,9 @@ unsafe fn draw_image(
 
 /// まとめ 1 つを描く。`inner` は中身の命令（対の `PushGroup`・`PopGroup` を含まない）。
 ///
-/// `SOURCE_OVER` で、節の局所→物理の変換が整数の平行移動なら、透明から始まる不透明度 1 の層で描く
+/// `SOURCE_OVER` で `crop` が無く、節の局所→物理の変換が整数の平行移動なら、透明から始まるまとめの不透明度の層で描く
 /// （局所の画素の格子が的の格子と重なるので、作業用の絵を通す答えと同じ）。ほかは作業用の絵
-/// （[`group_bitmap`]）を節の変換で `LINEAR`・`mix` で描く。作業用の絵を作れなければ `error!` を残して
+/// （[`group_image`]）を節の変換で `sampling`（無ければ `LINEAR`）・`mix` で描く。作業用の絵を作れなければ `error!` を残して
 /// まとめごと描かない。
 fn draw_group(
     dc: &ID2D1DeviceContext,
@@ -493,14 +493,18 @@ fn draw_group(
     let on_grid = (to_px.m11, to_px.m12, to_px.m21, to_px.m22) == (1.0, 0.0, 0.0, 1.0)
         && to_px.m31.fract() == 0.0
         && to_px.m32.fract() == 0.0;
-    if on_grid && group.mix == MixMode::default() && !reads_destination(inner) {
+    if on_grid
+        && group.crop.is_none()
+        && group.mix == MixMode::default()
+        && !reads_destination(inner)
+    {
         let identity = Matrix3x2::identity();
         let params = D2D1_LAYER_PARAMETERS1 {
             contentBounds: outward_physical(group.world_aabb, root),
             geometricMask: ManuallyDrop::new(None),
             maskAntialiasMode: D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
             maskTransform: identity,
-            opacity: 1.0,
+            opacity: group.opacity,
             opacityBrush: ManuallyDrop::new(None),
             layerOptions: D2D1_LAYER_OPTIONS1_NONE,
         };
@@ -513,8 +517,8 @@ fn draw_group(
         }
         return;
     }
-    let bitmap = match group_bitmap(dc, dc6.is_some(), group, inner, work) {
-        Ok(bitmap) => bitmap,
+    let image = match group_image(dc, dc6.is_some(), group, inner, work) {
+        Ok(image) => image,
         Err(e) => {
             error!(
                 entity = ?group.entity,
@@ -534,10 +538,10 @@ fn draw_group(
         draw_image(
             dc,
             dc6,
-            &bitmap,
+            &image,
             group.entity,
             group.mix,
-            D2D1_INTERPOLATION_MODE_LINEAR,
+            group.interpolation(),
             (group.local_aabb, to_px),
             work,
         );
@@ -545,14 +549,15 @@ fn draw_group(
 }
 
 /// まとめの中身を、同じ装置の別の DC で、透明に塗った `local_aabb` の大きさの絵（1 DIP＝1 画素）へ描く。
-/// 絵と DC は `work` の控え。描けなければ控えを捨てる（次の回に作り直す）。
-fn group_bitmap(
+/// 不透明度が 1 未満か補間の指定が在れば、その絵を描く 1 件だけの命令の列に包んで返す（`DrawImage` は不透明度を
+/// 受けず、絵の外の透明な画素を縁に混ぜるため）。絵と DC は `work` の控え。描けなければ控えを捨てる（次の回に作り直す）。
+fn group_image(
     dc: &ID2D1DeviceContext,
     blend: bool,
     group: &GroupLayer,
     inner: &[DrawCommand],
     work: &mut GroupWork,
-) -> windows_core::Result<ID2D1Bitmap1> {
+) -> windows_core::Result<ID2D1Image> {
     let b = group.local_aabb;
     let size = D2D_SIZE_U {
         width: b.width() as u32,
@@ -572,9 +577,46 @@ fn group_bitmap(
         slot.dc.SetTarget(None);
         ended.ok()?;
     }
-    let bitmap = slot.bitmap.clone();
+    let image = if group.opacity < 1.0 || group.sampling.is_some() {
+        wrapped_image(&slot, group)?
+    } else {
+        slot.bitmap.cast()?
+    };
     work.put(slot);
-    Ok(bitmap)
+    Ok(image)
+}
+
+/// 控えの絵の `group.crop` の所を、`group` の不透明度と補間で描く `DrawBitmap` 1 件の命令の列。
+fn wrapped_image(slot: &WorkSlot, group: &GroupLayer) -> windows_core::Result<ID2D1Image> {
+    let dc = &slot.dc;
+    let sheet = group.local_aabb;
+    let part = group.crop.map(|c| D2D_RECT_F {
+        left: c.left() - sheet.left(),
+        top: c.top() - sheet.top(),
+        right: c.right() - sheet.left(),
+        bottom: c.bottom() - sheet.top(),
+    });
+    let part = part.as_ref().map(std::ptr::from_ref);
+    // SAFETY: Windows API 境界。控えの DC と絵は同じ装置の生きている資源で、`BeginDraw` と `EndDraw` の対の中で記録する。
+    unsafe {
+        let list = dc.CreateCommandList()?;
+        dc.SetTarget(&list);
+        dc.SetTransform(&Matrix3x2::identity());
+        dc.BeginDraw();
+        dc.DrawBitmap(
+            &slot.bitmap,
+            part,
+            group.opacity,
+            group.interpolation(),
+            part,
+            None,
+        );
+        let ended = dc.EndDraw(None, None);
+        dc.SetTarget(None);
+        ended.ok()?;
+        list.Close().ok()?;
+        list.cast()
+    }
 }
 
 /// DIP の矩形を `root` で物理へ写し、整数へ外向きに丸める（層の写しを画素の格子に揃える）。

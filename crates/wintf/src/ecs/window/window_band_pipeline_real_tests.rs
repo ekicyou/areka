@@ -1,4 +1,4 @@
-//! 実際の窓で、確定段の並び（所有の結び → 帯の系 → 組の維持 → 鎖の適用）を 2 巡（是正を決めて
+//! 実際の窓で、確定段の並びのうち、所有の結び → 帯の系 → 組の維持 → 鎖の適用を 2 巡（是正を決めて
 //! 流す 1 巡と検証の 1 巡）回し、オンの指令と同じ巡に組の是正が要る場面を確かめる。
 //!
 //! 組の維持の実測（`zorder_pair.rs` の `measure_*`）には偽の OS の継ぎ目が無いので、この 1 件は
@@ -8,8 +8,10 @@
 //! 帯の印だけを見る。窓の手伝い（`create_ghost_shaped`・`destroy`・`in_band`・`relative_order`）は
 //! 兄弟の `window_band_real_tests.rs` のものを借りる。
 //!
-//! 並びは本番の `crates/areka-placement/src/spawn.rs` の `wire_zorder_pair` と同じである
-//! （並びそのものの固定は areka-placement 側のテスト `spawn_window_band_wiring_tests.rs` が持つ）。
+//! 並びは本番の `crates/areka-placement/src/spawn.rs` の `wire_zorder_pair` から、相手の隣の 2 本
+//! （`apply_window_beside`・`recheck_window_beside`）を除いたものである。その 2 本は、相手の隣の
+//! 項目を公開しないこのテストでは何もしないので載せない
+//! （並びそのものの固定は areka-placement 側のテスト `spawn_zorder_chain_wiring_tests.rs` が持つ）。
 
 use crate::bindings::{HWND, HWND_TOP};
 use bevy_ecs::prelude::*;
@@ -79,7 +81,7 @@ fn an_on_directive_and_a_pair_fix_in_the_same_pass_leave_the_balloon_in_the_band
         .resource_mut::<WindowBandQueue>()
         .push(BandOp::Enter, vec![character, balloon]);
 
-    // 本番の `wire_zorder_pair`（areka-placement の spawn.rs）と同じ並び・同じ同期点。
+    // 本番の `wire_zorder_pair`（areka-placement の spawn.rs）から相手の隣の 2 本を除いた並び・同じ同期点。
     let mut schedule = Schedule::default();
     schedule.set_executor(SingleThreadedExecutor::new());
     schedule.add_systems(

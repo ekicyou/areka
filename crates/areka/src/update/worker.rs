@@ -17,6 +17,7 @@ use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
 use areka_actor::{ActorHandle, reply_channel, run_inbox, spawn_actor};
+use areka_ghost::catalog_roots::overlaps_alias;
 use areka_ghost::{BasewareRoots, StoreKind};
 use areka_kanade::online::{OnlineCounter, OnlineGuard};
 use areka_kanade::resources::{ResourceId, ResourceOutcome};
@@ -27,6 +28,7 @@ use wintf::ecs::world::WakingSender;
 use super::procedure::{EngineRun, GhostResources, Raised, UpdatePorts, run_order};
 use super::{TargetKind, TargetSpec, UpdateOrder, UpdateTail, trimmed_homeurl};
 use areka_session::exit_wait::WorkGate;
+use areka_session::roots::user_root::{CopyPlan, copy_for_write, plan_copy};
 
 /// 照会する SHIORI リソース（1 回の照会で 2 つ）。窓口の `homeurl` の照会も同じ名前を使う。
 pub(super) const HOMEURL: &str = "homeurl";
@@ -36,7 +38,7 @@ pub(super) const USEORIGIN1: &str = "useorigin1";
 pub(crate) struct UpdateJob {
     pub order: UpdateOrder,
     pub kanade: Sender<KanadeMsg>,
-    /// 並び（バルーンの対象を写す判断に使う）。
+    /// 並び（バルーンとシェルの対象を写す判断と、エイリアスとの重なりに使う）。
     pub roots: BasewareRoots,
     /// 実行ファイルのフォルダ（本番は `areka_session::roots::user_root::exe_dir()`・テストは差し替える）。
     pub exe_dir: Option<PathBuf>,
@@ -53,6 +55,8 @@ pub(crate) enum DeskAsk {
         ghost_dir: PathBuf,
         tail: UpdateTail,
     },
+    /// シェルのフォルダ `dir` の中身が変わった（写したときは写し先）。
+    ShellChanged { dir: PathBuf },
     /// 依頼 1 件が終わった。
     OrderDone,
     /// 依頼の最中にスレッドが倒れた（次の依頼でスレッドを起こし直す）。
@@ -133,7 +137,7 @@ pub(crate) struct KanadePorts {
     online: &'static OnlineCounter,
     /// 標準の手続きの間の守り手（[`UpdatePorts::standard_started`] で立て、口を落とすと戻る）。
     online_guard: Cell<Option<OnlineGuard>>,
-    /// 並び（バルーンの対象を写す判断に使う）。
+    /// 並び（バルーンとシェルの対象を写す判断と、エイリアスとの重なりに使う）。
     roots: BasewareRoots,
     /// 実行ファイルのフォルダ（本番は `areka_session::roots::user_root::exe_dir()`・テストは差し替える）。
     exe_dir: Option<PathBuf>,
@@ -279,26 +283,45 @@ impl UpdatePorts for KanadePorts {
         );
     }
 
-    /// バルーンの対象を写す口へ通して答えのフォルダへ替える。
-    /// ゴースト・シェルは起こしたフォルダ（写し）なので通さない。バルーンの更新先は descript の homeurl
-    /// だけなので、それの無いもの（表示だけ・`run_target` が飛ばす）も写さない。エイリアス由来は断るので写さない。
-    fn prepare_targets(&self, targets: &mut [TargetSpec]) {
-        for spec in targets.iter_mut().filter(|spec| {
-            spec.kind == TargetKind::Balloon && spec.descript_homeurl.is_some() && !spec.alias
-        }) {
-            spec.dir = areka_session::roots::user_root::copy_for_write(
-                &self.roots,
-                self.exe_dir.as_deref(),
-                StoreKind::Balloon,
-                &spec.dir,
-            );
+    /// バルーンとシェルの対象を写す口へ通して答えのフォルダへ替える（ゴーストの中のシェルは写す口が
+    /// そのまま返す）。ゴーストは起こしたフォルダ（写し）なので通さない。バルーンとシェルの更新先は
+    /// descript の homeurl だけなので、それの無いもの（`run_target` が飛ばす）も写さない。
+    /// エイリアス由来は断るので写さない。シェルは、エイリアスのフォルダと重なれば同じ印を付けて断らせる。
+    fn prepare_target(&self, spec: &mut TargetSpec) {
+        let kind = match spec.kind {
+            TargetKind::Ghost => return,
+            TargetKind::Shell => StoreKind::Shell,
+            TargetKind::Balloon => StoreKind::Balloon,
+        };
+        if spec.alias || spec.descript_homeurl.is_none() {
+            return;
         }
+        let exe_dir = self.exe_dir.as_deref();
+        if kind == StoreKind::Shell {
+            // 写しに失敗すれば元へ書くので、元も見る。
+            spec.alias = overlaps_alias(&self.roots, &spec.dir)
+                || matches!(plan_copy(&self.roots, exe_dir, kind, &spec.dir),
+                    CopyPlan::Copy { to, .. } if overlaps_alias(&self.roots, &to));
+            if spec.alias {
+                return;
+            }
+        }
+        spec.dir = copy_for_write(&self.roots, exe_dir, kind, &spec.dir);
     }
 
     fn standard_started(&self) {
         // 承諾待ち（`OnUpdateProcessExec` の答え待ち）は含めない。口を落とすと戻る。
         self.online_guard.set(Some(self.online.begin("update")));
         ask_desk(&self.desk, DeskAsk::Started);
+    }
+
+    fn shell_changed(&self, dir: &Path) {
+        ask_desk(
+            &self.desk,
+            DeskAsk::ShellChanged {
+                dir: dir.to_path_buf(),
+            },
+        );
     }
 }
 

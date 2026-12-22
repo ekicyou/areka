@@ -25,6 +25,10 @@ impl InstallRoots for Recorded<'_> {
         self.asked.borrow_mut().push(format!("balloon:{folder}"));
         self.balloon[folder].to_path_buf()
     }
+
+    fn shell_root(&self, folder: &str) -> PathBuf {
+        panic!("最上位のシェルの根を尋ねた: {folder}")
+    }
 }
 
 /// ゴースト本体 `test-ghost` に同梱のバルーンを 2 つ持つ書庫。
@@ -130,6 +134,7 @@ fn a_shell_companion_goes_inside_the_target_ghost() {
                 "type,shell",
                 "name,かくかく",
                 "directory,test-shell",
+                "accept,test-ghost",
                 "balloon.directory,kaku",
                 "balloon.source.directory,bal1",
             ]),

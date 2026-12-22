@@ -202,6 +202,7 @@ fn put_flight(rig: &mut Rig, balloon: &Path, stage: SkinSwitchStage) {
                 folder: "next".to_owned(),
                 name: None,
                 hidden: false,
+                shared: false,
             },
             stage,
         },
