@@ -1,13 +1,15 @@
-//! 待ちの終わりの判定の決定論テスト。状態を組み立てて渡すだけで、ファイルも時計も触らない。
+//! 待ちの終わりの判定の決定論テスト。状態を組み立てて（出来事の続く流れは判断に通して作って）
+//! 渡すだけで、ファイルも時計も触らない。
 //!
 //! 組み立てる参加者の名前と机の申し込みの内容は日本語（端末へ出てはならない値）。終わりの 1 行は
 //! [`judged`] が毎回「ASCII だけ・1 行」を確かめる。
 
 use super::test_support::{merge, request, resume, watch};
 use super::{WaitEnd, WaitSpec, judge};
+use crate::plan::{self, Command, Presence, Verdict};
 use crate::state::{
     DeskRequest, DeskSet, LastMerge, MergeDesk, MergeHolder, MergeRequest, Participant,
-    ParticipantStatus, State, StopReason,
+    ParticipantStatus, State, StopReason, WaitKind,
 };
 use crate::test_support::{T0, merge_holder, sole_holder, test_holder};
 
@@ -375,6 +377,98 @@ fn request_is_gone_when_the_participant_record_is_missing() {
     hold_test(&mut state, "C");
     hold_sole(&mut state, "C", &["A"]);
     assert_eq!(judged(&request("C"), &state), gone("request gone"));
+}
+
+// ---- 停止待ち（申込者が排他テストの机を持ち、ほかの参加者が止まるのを待つ） ----
+
+/// 誰のどの待ちも「居る」と答える生死（回収で誰も外れない）。
+struct AllPresent;
+
+impl Presence for AllPresent {
+    fn is_present(&self, _: &str, _: WaitKind) -> bool {
+        true
+    }
+}
+
+/// `id` が呼んだ 1 回を判断に通す（断られたら失敗）。
+fn call(state: &mut State, id: &str, cmd: Command) {
+    let applied = plan::apply(state, &cmd, Some(id), T0 + 20, &AllPresent);
+    assert_eq!(applied.verdict, Verdict::Applied, "{cmd:?}");
+}
+
+fn ask(state: &mut State, id: &str, desks: DeskSet) {
+    let cmd = Command::Request {
+        id: id.to_owned(),
+        name: None,
+        repo: "areka".to_owned(),
+        desks,
+        purpose: "負荷の計測 5 回".to_owned(),
+    };
+    call(state, id, cmd);
+}
+
+/// C が負荷テストを申し込んで机を取り、作業中の A・B に停止要請が出た状態。
+fn stop_waiting_c() -> State {
+    let mut state = state_with(&[("A", WORKING), ("B", WORKING), ("C", WORKING)]);
+    ask(&mut state, "C", DeskSet::TestSole);
+    assert_eq!(state.test.as_ref().map(|h| h.id.as_str()), Some("C"));
+    state
+}
+
+#[test]
+fn a_load_request_wait_does_not_end_while_others_have_yet_to_stop() {
+    let mut state = stop_waiting_c();
+    // 机は持っていても、番はまだ来ていない。
+    assert_eq!(judged(&request("C"), &state), None);
+
+    call(&mut state, "A", Command::Stopped { id: "A".to_owned() });
+    assert_eq!(judged(&request("C"), &state), None);
+}
+
+/// A は停止の報告をせず、全体テストを申し込んで待つことで止まっていると数えられる。
+#[test]
+fn a_started_load_test_lists_the_test_waiter_and_then_hands_it_the_desk() {
+    let mut state = stop_waiting_c();
+    ask(&mut state, "A", DeskSet::Test);
+    assert_eq!(judged(&request("C"), &state), None);
+
+    call(&mut state, "B", Command::Stopped { id: "B".to_owned() });
+
+    assert_eq!(
+        judged(&request("C"), &state),
+        done("granted test,sole; stopped: A, B")
+    );
+    assert_eq!(judged(&request("A"), &state), None);
+
+    let give_back = Command::Return {
+        id: "C".to_owned(),
+        desks: None,
+    };
+    call(&mut state, "C", give_back);
+
+    assert_eq!(judged(&request("A"), &state), done("granted test"));
+}
+
+#[test]
+fn a_load_request_wait_is_gone_when_the_stop_waiting_requester_cancels_or_returns() {
+    let id = || "C".to_owned();
+    let ways_out = [
+        Command::Cancel { id: id() },
+        Command::Return {
+            id: id(),
+            desks: None,
+        },
+    ];
+    for way_out in ways_out {
+        let mut state = stop_waiting_c();
+        call(&mut state, "C", way_out.clone());
+
+        assert_eq!(
+            judged(&request("C"), &state),
+            gone("request gone"),
+            "{way_out:?}"
+        );
+    }
 }
 
 // ---- 再開の待ち ----

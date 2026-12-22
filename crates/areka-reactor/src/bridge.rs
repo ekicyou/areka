@@ -40,6 +40,7 @@ pub(crate) enum Job {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Event {
     Ready { startup: Duration },
+    PartOpened { ticket: Ticket },
     PartOutcome { ticket: Ticket, end: PartEnd },
     Ended(EndCause),
     Notice(Notice),
