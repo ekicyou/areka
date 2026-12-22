@@ -492,3 +492,308 @@ fn a_window_without_a_rank_is_written_first() {
             .any(|e| e.level == Level::WARN && e.message().contains("rank not measured"))
     );
 }
+
+// ============================================================================
+// 望む前後の順の受け口と、確かめる 2 つの系（偽の OS）
+// ============================================================================
+
+use crate::ecs::window::{ChainPlan, WindowHidden, ZOrderChainPlan};
+
+const KEY: ZOrderChainKey = ZOrderChainKey(7);
+
+/// `front` の相手の奥に自分の窓が居る画面（確かめれば必ず書く）。
+fn behind() -> Script {
+    screen(&[], &[P, TARGET, A, B])
+}
+
+fn beside(windows: &[Entity], side: Option<BesideSide>) -> Beside {
+    Beside {
+        windows: windows.to_vec(),
+        target: side.map(|side| (WindowId(TARGET), side)),
+    }
+}
+
+/// 受け口を据え、窓 A・B の項目を 1 つ出した World。
+fn planned(side: Option<BesideSide>) -> (World, [Entity; 2]) {
+    let mut world = World::new();
+    world.init_resource::<WindowBesidePlan>();
+    let windows = [B, A].map(|raw| world.spawn(WindowHandle::new(h(raw as usize))).id());
+    publish(&mut world, &windows, side);
+    (world, windows)
+}
+
+fn publish(world: &mut World, windows: &[Entity], side: Option<BesideSide>) {
+    world
+        .resource_mut::<WindowBesidePlan>()
+        .publish(KEY, beside(windows, side));
+}
+
+fn request(world: &mut World, ask: fn(&mut WindowBesidePlan, ZOrderChainKey)) {
+    ask(&mut world.resource_mut::<WindowBesidePlan>(), KEY);
+}
+
+/// 2 つの系を 1 巡走らせる。
+fn round(world: &mut World, script: Script) -> (Vec<CapturedEvent>, Script) {
+    let (((), events), used) = with_script(script, || {
+        log_capture_kit::capture(|| {
+            apply_window_beside(world);
+            recheck_window_beside(world);
+        })
+    });
+    (events, used)
+}
+
+/// 1 巡走らせて、並びを直したか。
+fn repairs(world: &mut World, script: Script) -> bool {
+    !round(world, script).1.writes.is_empty()
+}
+
+fn has_item(world: &World) -> bool {
+    world
+        .resource::<WindowBesidePlan>()
+        .items
+        .contains_key(&KEY)
+}
+
+#[test]
+fn a_publish_is_checked_once_and_the_same_content_is_not_checked_again() {
+    let (mut world, windows) = planned(Some(Front));
+    let (_, used) = round(&mut world, behind());
+    assert_eq!(used.z, [P, A, B, TARGET]);
+    assert!(!repairs(&mut world, behind()));
+
+    publish(&mut world, &windows, Some(Front));
+    assert!(!repairs(&mut world, behind()));
+
+    publish(&mut world, &windows, Some(Back));
+    let (_, used) = round(&mut world, screen(&[], &[A, B, TARGET, P]));
+    assert_eq!(used.z, [TARGET, A, B, P]);
+}
+
+#[test]
+fn a_quiet_round_does_not_mark_the_plan_as_changed() {
+    let (mut world, _) = planned(Some(Front));
+    round(&mut world, behind());
+    world.clear_trackers();
+    round(&mut world, behind());
+    assert!(!world.is_resource_changed::<WindowBesidePlan>());
+}
+
+#[test]
+fn both_requests_check_an_item_in_the_wanted_order() {
+    for ask in [
+        WindowBesidePlan::request_check,
+        WindowBesidePlan::request_order_check,
+    ] {
+        let (mut world, _) = planned(Some(Front));
+        round(&mut world, behind());
+        request(&mut world, ask);
+        assert!(repairs(&mut world, behind()));
+        assert!(!repairs(&mut world, behind()));
+        ask(
+            &mut world.resource_mut::<WindowBesidePlan>(),
+            ZOrderChainKey(8),
+        );
+        assert!(!repairs(&mut world, behind()));
+    }
+}
+
+/// 管理者の窓の `back` のように断られ続ける相手。
+fn refusing() -> Script {
+    Script {
+        refuses_neighbours: [TARGET].into(),
+        ..screen(&[], &[A, B, TARGET])
+    }
+}
+
+#[test]
+fn an_unsettled_item_ignores_order_only_requests_and_is_reported_once() {
+    let (mut world, windows) = planned(Some(Back));
+    let (events, _) = round(&mut world, refusing());
+    assert_eq!(log(&events), (vec![], 1, 0));
+
+    request(&mut world, WindowBesidePlan::request_order_check);
+    assert!(!repairs(&mut world, refusing()));
+
+    request(&mut world, WindowBesidePlan::request_check);
+    let (events, used) = round(&mut world, refusing());
+    assert_eq!(writes(&used), [(B, TARGET)]);
+    assert_eq!(log(&events), (vec![], 0, 0));
+
+    // 望みの順に居ると確かめたら、重なりの変化だけでも確かめ、次の失敗をまた残す。
+    request(&mut world, WindowBesidePlan::request_check);
+    assert!(!repairs(&mut world, screen(&[], &[TARGET, A, B])));
+    request(&mut world, WindowBesidePlan::request_order_check);
+    let (events, _) = round(&mut world, refusing());
+    assert_eq!(log(&events), (vec![], 1, 0));
+
+    // 内容が変わったときも同じ。
+    publish(&mut world, &windows, Some(Front));
+    let stuck = || Script {
+        stuck: [A, B].into(),
+        ..behind()
+    };
+    let (events, _) = round(&mut world, stuck());
+    assert_eq!(log(&events).2, 1);
+    request(&mut world, WindowBesidePlan::request_check);
+    let (events, _) = round(&mut world, stuck());
+    assert_eq!(log(&events).2, 0);
+
+    // 書いて望みの順になったときも同じ。
+    request(&mut world, WindowBesidePlan::request_check);
+    assert!(repairs(&mut world, behind()));
+    request(&mut world, WindowBesidePlan::request_order_check);
+    assert!(repairs(&mut world, behind()));
+}
+
+#[test]
+fn a_front_that_settled_by_the_band_is_still_checked_on_order_changes() {
+    let (mut world, _) = planned(Some(Front));
+    let refusing = || Script {
+        refuses_neighbours: [P].into(),
+        ..behind()
+    };
+    let (_, used) = round(&mut world, refusing());
+    assert_eq!(used.z, [A, B, P, TARGET]);
+    request(&mut world, WindowBesidePlan::request_order_check);
+    assert!(repairs(&mut world, refusing()));
+}
+
+#[test]
+fn a_window_that_becomes_visible_is_checked_in_that_round() {
+    let (mut world, [b, a]) = planned(Some(Front));
+    world.entity_mut(a).insert(WindowHidden);
+    world.entity_mut(b).insert(WindowHidden);
+    assert!(repairs(&mut world, behind()));
+    assert!(!repairs(&mut world, behind()));
+
+    request(&mut world, WindowBesidePlan::request_check);
+    assert!(repairs(&mut world, behind()));
+
+    // 1 枚ずつ出しても、出したそれぞれの巡で直す。
+    for shown in [a, b] {
+        world.entity_mut(shown).remove::<WindowHidden>();
+        assert!(repairs(&mut world, behind()));
+        assert!(!repairs(&mut world, behind()));
+    }
+}
+
+/// 鎖の適用の代わりに印を倒してから、2 つ目の系を走らせる。
+fn round_with_chain(world: &mut World) -> [Vec<(isize, isize)>; 2] {
+    let ((), first) = with_script(behind(), || apply_window_beside(world));
+    let mut chains = world.resource_mut::<ZOrderChainPlan>();
+    chains.dirty = false;
+    for entry in chains.chains.values_mut() {
+        entry.dirty = false;
+    }
+    let ((), second) = with_script(behind(), || recheck_window_beside(world));
+    [writes(&first), writes(&second)]
+}
+
+#[test]
+fn only_a_round_that_changed_the_chain_of_the_item_checks_again() {
+    let (mut world, _) = planned(Some(Front));
+    world.init_resource::<ZOrderChainPlan>();
+    round(&mut world, behind());
+    let write_both = vec![(B, P), (A, P)];
+    let publish_chain = |world: &mut World, key, plan| {
+        world
+            .resource_mut::<ZOrderChainPlan>()
+            .publish(ZOrderChainKey(key), plan);
+    };
+
+    publish_chain(&mut world, 7, Some(ChainPlan::default()));
+    assert_eq!(round_with_chain(&mut world), [vec![], write_both.clone()]);
+    assert_eq!(round_with_chain(&mut world), [vec![], vec![]]);
+
+    publish_chain(&mut world, 8, Some(ChainPlan::default()));
+    assert_eq!(round_with_chain(&mut world), [vec![], vec![]]);
+
+    // 外した鎖は表に残らず、全体の印だけが立つ。
+    publish_chain(&mut world, 7, None);
+    assert_eq!(round_with_chain(&mut world), [vec![], write_both]);
+    assert_eq!(round_with_chain(&mut world), [vec![], vec![]]);
+}
+
+#[test]
+fn a_check_waits_until_every_window_has_a_handle() {
+    let (mut world, [b, a]) = planned(Some(Front));
+    let late = world.spawn_empty().id();
+    publish(&mut world, &[b, late, a], Some(Front));
+    assert!(!repairs(&mut world, behind()));
+    assert!(!repairs(&mut world, behind()));
+
+    world
+        .entity_mut(late)
+        .insert(WindowHandle::new(h(Q as usize)));
+    let (_, used) = round(&mut world, screen(&[], &[P, TARGET, A, B, Q]));
+    assert_eq!(used.z, [P, A, B, Q, TARGET]);
+    assert!(!repairs(&mut world, behind()));
+}
+
+#[test]
+fn an_item_without_a_target_is_removed_only_after_the_return_from_topmost() {
+    let (mut world, windows) = planned(None);
+    assert!(!has_item(&world));
+
+    publish(&mut world, &windows, Some(Front));
+    round(&mut world, screen(&[TARGET], &[A, B]));
+    publish(&mut world, &windows, None);
+
+    // ハンドルの無い窓が居る間は、測らずに残す。
+    let handle = world.entity_mut(windows[0]).take::<WindowHandle>().unwrap();
+    assert!(!repairs(&mut world, screen(&[A, B, TARGET], &[P])));
+    assert!(has_item(&world));
+    world.entity_mut(windows[0]).insert(handle);
+
+    // 重なりをたどれず「直すものなし」に見えた巡は、次の巡にもう 1 回確かめる。
+    let broken = Script {
+        z: vec![P],
+        ..screen(&[A, B, TARGET], &[P])
+    };
+    assert!(!repairs(&mut world, broken));
+    assert!(has_item(&world));
+
+    // 書いても戻らなければ、次のきっかけを待つ。
+    let stuck = || Script {
+        stuck: [A, B].into(),
+        ..screen(&[A, B, TARGET], &[P])
+    };
+    assert!(repairs(&mut world, stuck()));
+    assert!(!repairs(&mut world, stuck()));
+    assert!(has_item(&world));
+
+    request(&mut world, WindowBesidePlan::request_check);
+    let (_, used) = round(&mut world, screen(&[A, B, TARGET], &[P]));
+    assert_eq!(used.z, [TARGET, A, B, P]);
+    assert!(!has_item(&world));
+}
+
+#[test]
+fn an_item_without_a_target_ends_at_once_for_stay_on_top_windows() {
+    let (mut world, windows) = planned(Some(Front));
+    for window in windows {
+        world.entity_mut(window).insert(StayOnTop);
+    }
+    publish(&mut world, &windows, None);
+    assert!(!repairs(&mut world, screen(&[A, B, TARGET], &[P])));
+    assert!(!has_item(&world));
+}
+
+#[test]
+fn an_item_is_removed_when_all_of_its_windows_are_gone() {
+    let (mut world, [b, a]) = planned(Some(Front));
+    world.despawn(b);
+    let (_, used) = round(&mut world, screen(&[], &[P, TARGET, A]));
+    assert_eq!(used.z, [P, A, TARGET]);
+    assert!(has_item(&world));
+
+    world.despawn(a);
+    assert!(!repairs(&mut world, behind()));
+    assert!(!has_item(&world));
+}
+
+#[test]
+fn both_systems_do_nothing_without_the_plan() {
+    assert!(!repairs(&mut World::new(), behind()));
+}

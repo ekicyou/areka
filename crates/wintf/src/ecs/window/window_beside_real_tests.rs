@@ -11,7 +11,7 @@ use crate::bindings::{
     DestroyWindow, HWND_NOTOPMOST, HWND_TOPMOST, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_POPUP,
     WS_VISIBLE,
 };
-use crate::ecs::window::zorder_pair_test_support::insert_after;
+use crate::ecs::window::zorder_pair_test_support::{insert_after, owner_of};
 
 const ATTEMPTS: usize = 20;
 
@@ -25,19 +25,29 @@ struct Windows {
 
 impl Windows {
     fn new() -> Self {
-        let create = || {
+        Self::create(false)
+    }
+
+    /// 本番のゴーストと同じに、手前の A を奥の B の持ち物にする。
+    fn owner_chain() -> Self {
+        Self::create(true)
+    }
+
+    fn create(owned: bool) -> Self {
+        let create = |owner| {
             create_test_window(
                 (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) as u32,
                 WS_POPUP | WS_VISIBLE as u32,
-                None,
+                owner,
                 w!("wintf-beside-real"),
             )
         };
+        let b = create(None);
         Self {
-            a: create(),
-            b: create(),
-            target: create(),
-            witness: create(),
+            a: create(owned.then_some(b)),
+            b,
+            target: create(None),
+            witness: create(None),
         }
     }
 
@@ -157,4 +167,24 @@ fn windows_return_from_topmost_in_their_order() {
         ([a, b, p, t], 2),
         ([a, b, p, t], 0),
     );
+}
+
+#[test]
+fn an_owner_chain_goes_to_either_side_in_its_order() {
+    let w = Windows::owner_chain();
+    let (a, b, t, p) = (w.a, w.b, w.target, w.witness);
+    assert_eq!(owner_of(a), Some(b));
+    w.check(
+        Some(BesideSide::Front),
+        ([p, t, a, b], 0),
+        ([p, a, b, t], 0),
+    );
+    w.check(Some(BesideSide::Back), ([a, b, t, p], 0), ([t, a, b, p], 0));
+    w.check(
+        Some(BesideSide::Front),
+        ([p, t, a, b], 2),
+        ([p, a, b, t], 4),
+    );
+    w.check(Some(BesideSide::Back), ([t, p, a, b], 2), ([t, a, b, p], 4));
+    w.check(None, ([t, a, b, p], 3), ([t, a, b, p], 1));
 }

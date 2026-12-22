@@ -13,11 +13,7 @@ mod other_window_watch;
 pub mod transition_diag;
 /// 帯の働き（窓の印・帯の指令の列・常に手前の帯を書く唯一の所）。
 mod window_band;
-/// 相手の窓の直上・直下に置く判断と書き込み。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "確かめのきっかけを受けて呼ぶ系がまだ無い")
-)]
+/// 相手の窓の直上・直下に置く判断と書き込み・望む順の受け口・確かめる 2 つの系。
 mod window_beside;
 mod window_handle;
 mod window_hidden;
@@ -43,6 +39,7 @@ pub use components::*;
 pub use dpi::*;
 pub use other_window::*;
 pub use window_band::*;
+pub use window_beside::*;
 pub use window_handle::*;
 pub use window_hidden::*;
 pub use window_pos::*;

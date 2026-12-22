@@ -1,4 +1,6 @@
-//! 相手の窓の隣——自分の窓の一式を、並びを保ったまま相手の窓の直上か直下へ置く判断と書き込み。
+//! 相手の窓の隣——自分の窓の一式を相手の窓の直上か直下へ置く判断と書き込み・望む順の受け口・確かめる 2 つの系。
+
+use std::collections::BTreeMap;
 
 use bevy_ecs::prelude::*;
 use tracing::{debug, warn};
@@ -7,7 +9,9 @@ use super::window_band::{
     RANK_WALK_LIMIT, back_to_front_or_warn, os_in_band, os_is_other_app, os_next, os_top, os_write,
     write_band,
 };
-use super::{BandOp, StayOnTop, WindowHandle, WindowId, ZOrderChainKey};
+use super::{
+    BandOp, StayOnTop, WindowHandle, WindowHidden, WindowId, ZOrderChainKey, ZOrderChainPlan,
+};
 use crate::bindings::HWND;
 
 /// 相手の窓のどちら側に居るか（手前・奥）。
@@ -24,6 +28,161 @@ pub struct Beside {
     pub windows: Vec<Entity>,
     /// `None` は相手なし（最前面からの戻しだけを行う）。
     pub target: Option<(WindowId, BesideSide)>,
+}
+
+impl Beside {
+    /// HWND のある窓。
+    fn handles(&self, world: &World) -> impl Iterator<Item = (Entity, HWND)> {
+        (self.windows.iter())
+            .filter_map(|&window| Some((window, world.get::<WindowHandle>(window)?.hwnd())))
+    }
+
+    fn stays_on_top(&self, world: &World) -> bool {
+        (self.windows.iter()).any(|&window| world.get::<StayOnTop>(window).is_some())
+    }
+}
+
+/// 望む前後の順の受け口。1 体のゴーストに 1 項目で、鍵は鎖と同じもの。
+#[derive(Resource, Default)]
+pub struct WindowBesidePlan {
+    items: BTreeMap<ZOrderChainKey, BesideItem>,
+}
+
+/// 受け口の 1 項目。
+struct BesideItem {
+    beside: Beside,
+    /// 確かめを頼まれている。
+    check: bool,
+    /// この巡に鎖の計画が変わった（1 つ目の系が控え、2 つ目の系が倒す）。
+    chain_changed: bool,
+    /// 前の巡に隠れていた窓。
+    hidden: Vec<Entity>,
+    /// 前に確かめたとき、書いても望みの順にならなかった。
+    unsettled: bool,
+}
+
+impl WindowBesidePlan {
+    /// 望む前後の順を出す。内容が前と違うときだけ置き換えて確かめを頼む。
+    ///
+    /// 無い鍵への相手なしは何もしない。相手なしの項目は、最前面からの戻しが済むと消える。
+    pub fn publish(&mut self, key: ZOrderChainKey, beside: Beside) {
+        match self.items.get_mut(&key) {
+            Some(item) if item.beside == beside => {}
+            Some(item) => {
+                item.beside = beside;
+                item.check = true;
+                item.unsettled = false;
+            }
+            None if beside.target.is_none() => {}
+            None => {
+                let item = BesideItem {
+                    beside,
+                    check: true,
+                    chain_changed: false,
+                    hidden: Vec::new(),
+                    unsettled: false,
+                };
+                self.items.insert(key, item);
+            }
+        }
+    }
+
+    /// 内容は同じまま、確かめだけを頼む。
+    pub fn request_check(&mut self, key: ZOrderChainKey) {
+        if let Some(item) = self.items.get_mut(&key) {
+            item.check = true;
+        }
+    }
+
+    /// 重なりの変化だけがきっかけの確かめを頼む。
+    ///
+    /// 書いても望みの順にならなかった項目には何もしない（自分の書き込みでも重なりの変化は
+    /// 知らされるので、書き込みと知らせが続いてしまう）。
+    pub fn request_order_check(&mut self, key: ZOrderChainKey) {
+        if let Some(item) = self.items.get_mut(&key)
+            && !item.unsettled
+        {
+            item.check = true;
+        }
+    }
+}
+
+impl BesideItem {
+    /// 隠れていた窓が出ていたら確かめを頼み、今隠れている窓を覚える。
+    fn notice_shown(&mut self, world: &World) {
+        let is_hidden = |&window: &Entity| world.get::<WindowHidden>(window).is_some();
+        self.check |= !self.hidden.iter().all(is_hidden);
+        self.hidden.clear();
+        let windows = self.beside.windows.iter().copied();
+        self.hidden.extend(windows.filter(is_hidden));
+    }
+
+    /// 頼まれていれば確かめて直す。項目を残すかを返す。
+    fn check(&mut self, world: &World, key: ZOrderChainKey) -> bool {
+        let mut windows = (self.beside.windows.iter())
+            .filter_map(|&window| world.get_entity(window).ok())
+            .peekable();
+        if windows.peek().is_none() {
+            return false;
+        }
+        if !self.check || windows.any(|window| !window.contains::<WindowHandle>()) {
+            return true;
+        }
+        let outcome = put_beside(world, key, &self.beside);
+        if !self.unsettled {
+            outcome.warn(key, &self.beside);
+        }
+        self.unsettled = outcome.unsettled.is_some();
+        if self.beside.target.is_some() || self.unsettled {
+            self.check = false;
+            return true;
+        }
+        // 重なりをたどり切れなかった巡も「直すものなし」になるので、帯の印を直に読んでから消す。
+        !self.beside.stays_on_top(world)
+            && (self.beside.handles(world)).any(|(_, hwnd)| os_in_band(hwnd) == Some(true))
+    }
+}
+
+/// 確定段の系：確かめを頼まれた項目と、隠れていた窓が出た項目を直す。
+///
+/// 鎖の適用より前に走り、鎖の計画が変わった項目を [`recheck_window_beside`] のために控える。
+/// 排他の系なので UI スレッドで走る。[`WindowBesidePlan`] が無い World では何もしない。
+pub fn apply_window_beside(world: &mut World) {
+    retain_items(world, |world, key, item| {
+        // 外した鎖は表に残らず、全体の印だけが立つ。
+        item.chain_changed = world.get_resource::<ZOrderChainPlan>().is_some_and(|plan| {
+            plan.chains
+                .get(&key)
+                .map_or(plan.dirty, |chain| chain.dirty)
+        });
+        item.notice_shown(world);
+        item.check(world, key)
+    });
+}
+
+/// 確定段の系：この巡に鎖の計画が変わった項目だけを、鎖の適用の後に確かめ直す。
+pub fn recheck_window_beside(world: &mut World) {
+    retain_items(world, |world, key, item| {
+        if !std::mem::take(&mut item.chain_changed) {
+            return true;
+        }
+        item.check = true;
+        item.check(world, key)
+    });
+}
+
+/// 項目を順に渡し、`false` が返った項目を消す。資源の変化の印は、受け口へ書いた側の分だけを残す。
+fn retain_items(
+    world: &mut World,
+    mut keep: impl FnMut(&World, ZOrderChainKey, &mut BesideItem) -> bool,
+) {
+    let Some(mut plan) = world.get_resource_mut::<WindowBesidePlan>() else {
+        return;
+    };
+    let mut items = std::mem::take(&mut plan.bypass_change_detection().items);
+    items.retain(|&key, item| keep(world, key, item));
+    let mut plan = world.resource_mut::<WindowBesidePlan>();
+    plan.bypass_change_detection().items = items;
 }
 
 /// 測った重なりの 1 枚。
@@ -150,15 +309,8 @@ impl BesideOutcome {
 /// 望みどおりにならなかったことは記録せずに返す（同じ記録を繰り返すかは呼ぶ側が決める）。
 /// HWND の無い窓は書かない。
 pub(crate) fn put_beside(world: &World, key: ZOrderChainKey, beside: &Beside) -> BesideOutcome {
-    let own: Vec<(Entity, HWND)> = beside
-        .windows
-        .iter()
-        .filter_map(|&entity| Some((entity, world.get::<WindowHandle>(entity)?.hwnd())))
-        .collect();
-    let stay_on_top = beside
-        .windows
-        .iter()
-        .any(|&entity| world.get::<StayOnTop>(entity).is_some());
+    let own: Vec<(Entity, HWND)> = beside.handles(world).collect();
+    let stay_on_top = beside.stays_on_top(world);
     let target = beside.target.map(|(id, _)| id.hwnd());
     let side = beside.target.map(|(_, side)| side);
 
