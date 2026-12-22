@@ -577,9 +577,9 @@ pub(crate) fn written_outside(seat: GhostSeatId, days: u64) -> SettingsWritten;
 ## Performance & Scalability
 
 ### ログの量
-**放置したときの量は、まだ測っていない**（未決 1）。今あるのは、記録済みの 15 分の走り 2 本から見積もった 1 日 12〜26 MB だけで、どちらも放置の走りではない（`research.md` 3.1）。7 日分なら 90〜180 MB ほどになる。
+触らずに 10 分動かして測った量は、えも？？ で 1 日 14 MB、窓際のぱすたさんで 1 日 0.1 MB だった（`research.md` 3.3。後者はこの走りでほとんど話していない）。操作もした 15 分の走りからの見積もりは、1 日 12〜26 MB（同 3.1）。7 日分なら 90〜180 MB ほどになる。
 
-測り終えたら、結果を `research.md` 3.3 とこの節に書く。1 日のファイルの大きさに上限は置かない（3.2）。
+開発者に諮る線の 1 日 100 MB を下回るので、1 日のファイルの大きさに上限は置かない（3.2）。
 
 ### 7.8 の確かめ方
 1. 手元だけで、`FileOut` の `write` の始めと終わりの時間を取り、`target\` の下のファイルへ 1 件ずつ書き出す行を足す。コミットしない。
@@ -590,11 +590,6 @@ pub(crate) fn written_outside(seat: GhostSeatId, days: u64) -> SettingsWritten;
 99% に届かなければ、直さずに開発者に諮る。この PC では作業フォルダが Defender の検査から外れているので、利用者の PC では遅くなりうる。結果にもそう書く。
 
 `tools/perf` の測りは `areka_emo_present=debug` を付けて areka を動かすので、着地の後はその行もファイルへ書く。着地の前の値とそのまま比べない、と結果に添える。
-
-## 未決（OPEN QUESTIONS）
-1. **放置したときのログの量**: 要件は、設計を書く前に 10 分の走りで測ると決めている。測りの結果（`target\logvol\result.md`）が設計を書く時点で無かった。
-   - 置いた仮定: 1 日 100 MB を超えない。この設計の作りは量で変わらない。
-   - 超えた場合: 大きさに上限を置くか（要件 3.2）を開発者に諮る。
 
 ## Supporting References
 - 調べた事実と、比べた案: `.kiro/specs/log-file-retention/research.md`
