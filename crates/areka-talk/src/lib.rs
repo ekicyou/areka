@@ -9,6 +9,7 @@
 //! [`ChoiceWaiting`] で再生層から返す。変換アダプタによる二重定義は作らない。
 //!
 //! 台本とイベントの出どころの語彙（[`ScriptOrigin`] ほか）もここに置く。
+//! パラレルの流れの識別（[`FlowId`] ほか）と先頭の印の判定（[`is_parallel_script`]）も同じ。
 
 use std::fmt;
 use std::sync::Arc;
@@ -18,14 +19,18 @@ use dola::{TimeDelta, TimePoint};
 
 mod meta;
 mod origin;
+mod parallel;
 mod spoken;
 
 pub use meta::{AppendHead, ChoiceCarry, GhostPlace, TalkMeta, TalkRunner, TalkSender};
 pub use origin::{ScriptOrigin, SecurityLevel, SenderHead, SenderType, SenderWord, SstpKind};
+pub use parallel::{
+    FlowId, PARALLEL_COMMAND, ParallelDone, ParallelEndReason, ParallelId, is_parallel_script,
+};
 pub use spoken::{HeardEvent, SpokenKinds, SpokenTalk};
 
 /// talk の一意識別子（kanade が単調増番で採番・再利用しない）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TalkId(pub u64);
 
 /// 再生の開始の種類（決めるのは kanade・再生の層は運ぶだけで解釈しない）。
