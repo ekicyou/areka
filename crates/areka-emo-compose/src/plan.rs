@@ -42,6 +42,7 @@ use crate::error::ComposeError;
 use crate::method::ComposeMethod;
 use crate::nesting::PartKey;
 use crate::normalized::{SurfaceMaster, Transform};
+use crate::origin::{Origin, OriginId, OriginKind};
 use crate::pattern::{Cell, PatternState};
 use crate::plan_mix::{Mark, MixScratch, NestWord};
 use crate::world::{AtlasBinding, EmoWorld, Records, SurfaceIndex};
@@ -76,6 +77,8 @@ pub(crate) struct BlitOp {
     pub transform: Transform,
     /// element定義か pattern定義の語。
     pub method: ComposeMethod,
+    /// 命令を積んだ側（element定義の行か、取り込んだ絵を描く animation）。
+    pub origin: OriginId,
 }
 
 /// キャンバス外形（合成先1枚物ビットマップの寸法・原点 (0,0) 固定）。
@@ -138,6 +141,8 @@ pub(crate) struct PlanScratch {
     failed_reported: HashSet<u32>,
     /// 根の段の層 (i) を置き換えた `base` の面（計画の土台の面の欄）。
     pub(crate) root_base: Option<u32>,
+    /// 出どころの表（段に入るとき・行と animation の寄与を積むときに足す）。
+    pub(crate) origins: Vec<Origin>,
 }
 
 impl Default for PlanScratch {
@@ -160,6 +165,7 @@ impl Default for PlanScratch {
             pixels_reported: HashSet::new(),
             failed_reported: HashSet::new(),
             root_base: None,
+            origins: Vec::new(),
         }
     }
 }
@@ -176,7 +182,7 @@ impl PlanScratch {
 
     /// 作業場の全部の列と集合の容量（テスト用・繰り返しの合成で増えないことを見る）。
     #[cfg(test)]
-    pub(crate) fn capacities(&self) -> [(&'static str, usize); 18] {
+    pub(crate) fn capacities(&self) -> [(&'static str, usize); 19] {
         let [m0, m1, m2, m3] = self.mix.capacities();
         [
             m0,
@@ -197,6 +203,7 @@ impl PlanScratch {
             ("reported", self.reported.capacity()),
             ("pixels_reported", self.pixels_reported.capacity()),
             ("failed_reported", self.failed_reported.capacity()),
+            ("origins", self.origins.capacity()),
         ]
     }
 }
@@ -206,15 +213,23 @@ impl PlanScratch {
 pub(crate) enum Step {
     /// 命令をそのまま積む。
     Op(BlitOp),
-    /// 部品の段（`is_top_level=false`）へ、面 `surface` を位置 (x, y) に置いて入る。`word` は入れ子を指す語。
+    /// 部品の段（`is_top_level=false`）へ、面 `surface` を位置 (x, y) に置いて入る。`word` は入れ子を指す語、
+    /// `origin` は置いた側、`nth` は置いた着せ替えの手順の中の位置（ほかは 0）。
     Enter {
         surface: u32,
         x: i64,
         y: i64,
         word: NestWord,
+        origin: OriginId,
+        nth: u32,
     },
     /// 背面の塊の後で前面の層（層 (i)＋前面の塊）を開く。閉じは段の終わりで積む。
-    Front { surface: u32, x: i64, y: i64 },
+    Front {
+        surface: u32,
+        x: i64,
+        y: i64,
+        origin: OriginId,
+    },
 }
 
 /// 段の印: 積み荷の始まりと、次に読む位置と、前面の層を開いたか。
@@ -237,10 +252,17 @@ struct Walk<'a> {
 }
 
 impl<'a> Walk<'a> {
-    /// 面 `surface_id` を (x, y) に置く段。面か束縛が無ければ `None`（何も積まない）。
-    fn level(self, surface_id: u32, x: i64, y: i64, is_top_level: bool) -> Option<Level<'a>> {
-        let (master, binding) = surface_and_binding(self.world, surface_id)?;
-        Some(Level {
+    /// 面 `surface_id`（定義と束縛は `found`）を (x, y) に置く段。`origin` は置いた面の出どころ。
+    fn level(
+        self,
+        found: (&'a SurfaceMaster, &'a AtlasBinding),
+        surface_id: u32,
+        (x, y): (i64, i64),
+        is_top_level: bool,
+        origin: OriginId,
+    ) -> Level<'a> {
+        let (master, binding) = found;
+        Level {
             world: self.world,
             atlas: self.atlas,
             master,
@@ -252,7 +274,8 @@ impl<'a> Walk<'a> {
             offset_x: x,
             offset_y: y,
             is_top_level,
-        })
+            origin,
+        }
     }
 }
 
@@ -324,6 +347,7 @@ fn flatten_surface(out_ops: &mut Vec<BlitOp>, s: &mut PlanScratch, walk: Walk<'_
     s.frames.clear();
     s.marks.clear();
     s.root_base = None;
+    s.origins.clear();
     let records = if s.reported.contains(&root) {
         Records::Quiet
     } else {
@@ -331,11 +355,13 @@ fn flatten_surface(out_ops: &mut Vec<BlitOp>, s: &mut PlanScratch, walk: Walk<'_
     };
     let mut budget = Budget::with_records(s.limit, records);
     // 根の面は予算に数えない（自分の層は必ず描く。ただし重ねる画素の上限は `build_plan` が根の層も含めて切る）。一番上は今までの欄のコマを層 (ii) へ合流させる。
-    if let Some(level) = walk.level(root, 0, 0, true) {
-        s.open(&level);
+    if let Some(found) = surface_and_binding(walk.world, root) {
+        let kind = OriginKind::surface(walk.world, root, 0, (0, 0));
+        let origin = OriginId::push(&mut s.origins, None, kind);
+        s.open(&walk.level(found, root, (0, 0), true, origin));
     }
     while let Some(frame) = s.frames.last_mut() {
-        let (surface, x, y, word) = match s.steps.get(frame.read) {
+        let (surface, x, y, word, placer, nth) = match s.steps.get(frame.read) {
             None => {
                 s.steps.truncate(frame.start);
                 if frame.front {
@@ -357,7 +383,12 @@ fn flatten_surface(out_ops: &mut Vec<BlitOp>, s: &mut PlanScratch, walk: Walk<'_
                 frame.read += 1;
                 continue;
             }
-            Some(&Step::Front { surface, x, y }) => {
+            Some(&Step::Front {
+                surface,
+                x,
+                y,
+                origin,
+            }) => {
                 let (at, word) = (out_ops.len(), NestWord::Front);
                 s.marks.push(Mark::Open {
                     at,
@@ -365,6 +396,7 @@ fn flatten_surface(out_ops: &mut Vec<BlitOp>, s: &mut PlanScratch, walk: Walk<'_
                     x,
                     y,
                     word,
+                    origin,
                 });
                 frame.front = true;
                 frame.read += 1;
@@ -375,7 +407,9 @@ fn flatten_surface(out_ops: &mut Vec<BlitOp>, s: &mut PlanScratch, walk: Walk<'_
                 x,
                 y,
                 word,
-            }) => (surface, x, y, word),
+                origin,
+                nth,
+            }) => (surface, x, y, word, origin, nth),
         };
         frame.read += 1;
         // 循環検出: 現在の祖先経路に既出なら打ち切り（非パニック）。定義だけで決まる
@@ -390,21 +424,24 @@ fn flatten_surface(out_ops: &mut Vec<BlitOp>, s: &mut PlanScratch, walk: Walk<'_
         }
         // 部品の段（element定義の子・pattern定義の先）は部品の欄を読む。段を開くとなめる面の行の全部も
         // 入る 1 と一緒に先に予算から引き、足りなければ開かない（積み荷を作らない行も仕事）。
-        let level = walk.level(surface, x, y, false);
-        let rows = level.as_ref().map_or(0, |l| surface_rows(l.master));
+        let found = surface_and_binding(walk.world, surface);
+        let rows = found.map_or(0, |(master, _)| surface_rows(master));
         if !budget.enter(rows, "plan", root) {
             continue;
         }
-        if let Some(level) = level {
+        if let Some(found) = found {
+            let kind = OriginKind::surface(walk.world, surface, nth, (x, y));
+            let origin = OriginId::push(&mut s.origins, Some(placer), kind);
             s.marks.push(Mark::Open {
                 at: out_ops.len(),
                 surface,
                 x,
                 y,
                 word,
+                origin,
             });
             let start = s.steps.len();
-            s.open(&level);
+            s.open(&walk.level(found, surface, (x, y), false, origin));
             // 段の積み荷（命令と子へ入る印）も予算から引き、足りない分は積まない。
             let kept = budget.take_up_to(s.steps.len() - start, "plan", root);
             s.steps.truncate(start + kept);
@@ -428,6 +465,8 @@ pub(crate) struct Level<'a> {
     pub(crate) offset_x: i64,
     pub(crate) offset_y: i64,
     pub(crate) is_top_level: bool,
+    /// 段の面の出どころ。
+    pub(crate) origin: OriginId,
 }
 
 impl Level<'_> {
@@ -441,13 +480,24 @@ impl Level<'_> {
         self.pattern.cell(self.part_key(), id)
     }
 
-    /// 面 `surface` をこの段の位置＋ (x, y) に、語 `word` で置く部品の段へ入る積み荷。
-    pub(crate) fn enter(&self, surface: u32, x: i64, y: i64, word: NestWord) -> Step {
+    /// 面 `surface` をこの段の位置＋ (x, y) に、語 `word` で置く部品の段へ入る積み荷。`origin` は置く animation、
+    /// `nth` は着せ替えの手順の中の位置（ほかは 0）。
+    pub(crate) fn enter(
+        &self,
+        surface: u32,
+        x: i64,
+        y: i64,
+        word: NestWord,
+        origin: OriginId,
+        nth: u32,
+    ) -> Step {
         Step::Enter {
             surface,
             x: self.offset_x.saturating_add(x),
             y: self.offset_y.saturating_add(y),
             word,
+            origin,
+            nth,
         }
     }
 }

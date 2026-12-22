@@ -125,6 +125,7 @@ fn appends_without_clearing() {
         element: ElementId(u32::MAX),
         transform: Transform::identity(),
         method: ComposeMethod::Overlay,
+        origin: OriginId(0),
     };
     let mut ops = vec![sentinel.clone()];
     derive_ops(

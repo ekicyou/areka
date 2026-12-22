@@ -5,7 +5,7 @@
 //!
 //! | 発生点 | 増えるフィールド | 何の確保か |
 //! |---|---|---|
-//! | [`AllocSite::Plan`] | `alloc_plan` | 描く計画の項の列（＝交代で合成メモの計画にもなる） |
+//! | [`AllocSite::Plan`] | `alloc_plan` | 描く計画の 3 つの列（項・出どころの表・項ごとの出どころ＝交代で合成メモの計画にもなる） |
 //!
 //! 確保とは別に、節の写しが作り直した項の数（`node_rebuilds`）も同じ器で数える。perf サマリ行の
 //! `alloc_compose_dst` は CPU の合成先を持たないので常に 0（`judge-perf.py` の必須の欄なので欄は残す）。
@@ -35,7 +35,8 @@
 //!
 //! # 何をもって「確保した」と数えるか（実体の容量差）
 //!
-//! 席そのものの `DrawPlan::items` の容量を、呼び出しの**前後で読み比べる**。
+//! 席そのものの `DrawPlan` の 3 つの列（`items`・`origins`・`item_origins`）の容量を、呼び出しの
+//! **前後で読み比べる**。1 回の貸し出しで幾つの列が伸びても 1 件に数える。
 //! `Vec` の容量は再確保でしか増えず、`clear`／`truncate` で縮みもしないため、
 //! 「増えた＝この呼び出しで確保が起きた」が厳密に決まる。差し替えられた実体の容量は 0 から始まるので、
 //! 同じ大きさへ伸びた時点で必ず 1 件計数される（見逃し＝定常アロケーション 0 の偽の成立は起こらない）。
@@ -65,6 +66,8 @@ fn empty_plan() -> DrawPlan {
         surface_id: 0,
         base_surface: 0,
         extent: Extent { w: 0, h: 0 },
+        origins: Vec::new(),
+        item_origins: Vec::new(),
         items: Vec::new(),
     }
 }
@@ -77,7 +80,7 @@ fn empty_plan() -> DrawPlan {
 /// 外に出ていれば席を経由しない計数が書けてしまう。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum AllocSite {
-    /// 計画の項の列の新規確保／容量成長（交代で合成メモの計画へ出る側の確保もここで数える）。
+    /// 計画の列の新規確保／容量成長（交代で合成メモの計画へ出る側の確保もここで数える）。
     Plan,
 }
 
@@ -96,7 +99,7 @@ impl AllocSite {
 /// 今回までの 1 適用分を表す。定常状態では全フィールドが 0 になる。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct BudgetDelta {
-    /// 計画の項の列の新規確保／容量成長。
+    /// 計画の列の新規確保／容量成長。
     pub(super) alloc_plan: u32,
     /// 節の写しが作り直した項の数。
     pub(super) node_rebuilds: u32,
@@ -129,7 +132,7 @@ impl BudgetDelta {
 /// ためである。増分は 1 適用分ゆえ u32 で溢れない。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(super) struct BudgetCounters {
-    /// 計画の項の列の累積。
+    /// 計画の列の確保の累積。
     pub(super) alloc_plan: u64,
     /// 節の写しが作り直した項の数の累積。
     pub(super) node_rebuilds: u64,
@@ -165,7 +168,7 @@ impl BudgetCounters {
 mod seat {
     use areka_emo_compose::DrawPlan;
 
-    /// 計画の常設席。**高水位を持たない**——観測は席の項の列の容量そのもので行う。
+    /// 計画の常設席。**高水位を持たない**——観測は席の 3 つの列の容量そのもので行う。
     #[derive(Debug)]
     pub(super) struct PlanSeat {
         plan: DrawPlan,
@@ -180,11 +183,21 @@ mod seat {
     }
 
     impl PlanSeat {
-        /// 席を閉包へ貸す。閉包の中で**項の列の容量が増えたら** `true`（＝確保が起きた）。
+        /// 席を閉包へ貸す。閉包の中で**どれかの列の容量が増えたら** `true`（＝確保が起きた）。
         pub(super) fn lend<R>(&mut self, borrow: impl FnOnce(&mut DrawPlan) -> R) -> (R, bool) {
-            let before = self.plan.items.capacity();
+            let before = self.capacities();
             let produced = borrow(&mut self.plan);
-            (produced, self.plan.items.capacity() > before)
+            let grew = self.capacities().iter().zip(before).any(|(&c, b)| c > b);
+            (produced, grew)
+        }
+
+        fn capacities(&self) -> [usize; 3] {
+            let plan = &self.plan;
+            [
+                plan.items.capacity(),
+                plan.origins.capacity(),
+                plan.item_origins.capacity(),
+            ]
         }
 
         pub(super) fn get(&self) -> &DrawPlan {
@@ -241,7 +254,7 @@ impl FrameBudget {
         self.total.bump(site);
     }
 
-    /// 計画の常設席を貸し出す（`plan_into` の出力先）。項の列の容量が増えたときにだけ
+    /// 計画の常設席を貸し出す（`plan_into` の出力先）。計画の列の容量が増えたときにだけ
     /// [`AllocSite::Plan`] を計数する。
     ///
     /// # なぜ閉包で貸すのか

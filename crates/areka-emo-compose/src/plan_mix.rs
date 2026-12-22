@@ -10,9 +10,10 @@ use std::collections::HashMap;
 use areka_emo_atlas::{AtlasTable, ElementId};
 
 use crate::atlas_bind::AsisPictures;
-use crate::draw_plan::{IRect, Mix, PlanItem, mix_of};
+use crate::draw_plan::{DrawPlan, IRect, Mix, PlanItem, mix_of};
 use crate::method::{ComposeMethod, CompositeRule};
 use crate::normalized::Transform;
+use crate::origin::OriginId;
 use crate::plan::BlitOp;
 use crate::world::EmoWorld;
 
@@ -41,7 +42,7 @@ impl NestWord {
 /// 範囲の切り抜きを付ける重ね方（`replace` の写し先・`d2d-source-copy` には付けない）。
 const COPY: Mix = Mix::Composite(CompositeRule::BoundedSourceCopy);
 
-/// 入れ子の段の開き・閉じ。`at` は印より前に積んだ命令の数。
+/// 入れ子の段の開き・閉じ。`at` は印より前に積んだ命令の数、`origin` は置かれた面の出どころ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Mark {
     Open {
@@ -50,6 +51,7 @@ pub(crate) enum Mark {
         x: i64,
         y: i64,
         word: NestWord,
+        origin: OriginId,
     },
     Close {
         at: usize,
@@ -105,6 +107,8 @@ struct Nest {
     grouped: bool,
     /// まとめの外の層の左上。
     outer: (i64, i64),
+    /// まとめの開きと閉じの出どころ。
+    origin: OriginId,
 }
 
 /// 計画の項を作る作業の入れ物（合成器が持ち、空にして使い回す）。
@@ -129,9 +133,10 @@ impl MixScratch {
     }
 }
 
-/// 命令の列 `ops` と入れ子の印 `marks` から計画の項を `items` へ足す（描けない語の命令は入れない）。
+/// 命令の列 `ops` と入れ子の印 `marks` から計画の項と項ごとの出どころを `out` へ足す（描けない語の命令は
+/// 入れない）。`out` の出どころの表は `ops` と `marks` の番号が指すもの。
 pub(crate) fn push_items(
-    items: &mut Vec<PlanItem>,
+    out: &mut DrawPlan,
     scratch: &mut MixScratch,
     ops: &[BlitOp],
     marks: &[Mark],
@@ -166,7 +171,7 @@ pub(crate) fn push_items(
                 let (x, y) = op.transform.offset();
                 let (x, y) = (x.saturating_sub(origin.0), y.saturating_sub(origin.1));
                 let size = atlas.entry(op.element).original;
-                items.push(PlanItem::Image {
+                let image = PlanItem::Image {
                     element,
                     fit: None,
                     transform: Transform::translate(x, y),
@@ -178,7 +183,8 @@ pub(crate) fn push_items(
                         w: size.w,
                         h: size.h,
                     }),
-                });
+                };
+                push(out, image, op.origin);
             }
             Event::Mark(
                 k,
@@ -187,6 +193,7 @@ pub(crate) fn push_items(
                     x,
                     y,
                     word,
+                    origin: placed,
                     ..
                 },
             ) => {
@@ -200,7 +207,7 @@ pub(crate) fn push_items(
                 };
                 let begin = match word {
                     NestWord::Asis if has_rows(surface) => {
-                        items.push(PlanItem::Fill { rect: outline });
+                        push(out, PlanItem::Fill { rect: outline }, placed);
                         Some((Mix::SOURCE_OVER, None))
                     }
                     NestWord::Asis | NestWord::Base | NestWord::Front => {
@@ -216,35 +223,45 @@ pub(crate) fn push_items(
                 let nest = Nest {
                     grouped: begin.is_some(),
                     outer: origin,
+                    origin: match word {
+                        NestWord::Mix(_) => placed.parent(&out.origins),
+                        NestWord::Asis | NestWord::Base | NestWord::Front => placed,
+                    },
                 };
                 if let Some((mix, range)) = begin {
-                    items.push(PlanItem::GroupBegin {
+                    let group = PlanItem::GroupBegin {
                         fit: None,
                         transform: Transform::translate(rx, ry),
                         opacity: 1.0,
                         mix,
                         range,
                         crop: None,
-                    });
+                    };
+                    push(out, group, nest.origin);
                     (origin, first) = ((x, y), true);
                 }
                 stack.push(nest);
             }
             Event::Mark(_, Mark::Close { .. }) => {
                 if let Some(nest) = stack.pop() {
-                    close(items, &nest, &mut origin, &mut first);
+                    close(out, &nest, &mut origin, &mut first);
                 }
             }
         }
     }
     while let Some(nest) = stack.pop() {
-        close(items, &nest, &mut origin, &mut first);
+        close(out, &nest, &mut origin, &mut first);
     }
 }
 
-fn close(items: &mut Vec<PlanItem>, nest: &Nest, origin: &mut (i64, i64), first: &mut bool) {
+fn push(out: &mut DrawPlan, item: PlanItem, origin: OriginId) {
+    out.items.push(item);
+    out.item_origins.push(origin);
+}
+
+fn close(out: &mut DrawPlan, nest: &Nest, origin: &mut (i64, i64), first: &mut bool) {
     if nest.grouped {
-        items.push(PlanItem::GroupEnd);
+        push(out, PlanItem::GroupEnd, nest.origin);
         (*origin, *first) = (nest.outer, false);
     }
 }

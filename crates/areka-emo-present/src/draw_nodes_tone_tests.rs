@@ -16,6 +16,8 @@ fn plan() -> DrawPlan {
         surface_id: 0,
         base_surface: 0,
         extent: Extent { w: 16, h: 8 },
+        origins: Vec::new(),
+        item_origins: Vec::new(),
         items: vec![
             PlanItem::Image {
                 fit: None,

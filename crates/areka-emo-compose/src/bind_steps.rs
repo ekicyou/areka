@@ -15,6 +15,7 @@ use bevy_ecs::prelude::Resource;
 
 use crate::import::ImportKey;
 use crate::method::{ComposeMethod, is_implemented_name};
+use crate::origin::{OriginId, OriginKind};
 use crate::pattern_word::{PatternWord, call_targets, pattern_word};
 use crate::plan::{Level, PlanScratch, Step, push_direct};
 use crate::plan_always::import_child_op;
@@ -168,7 +169,14 @@ fn expands(level: &Level<'_>, id: u32) -> bool {
 /// B の手順）を B 自身の座標で積む。`s.done` は段の中で積んだ B（同じ B を 2 度積まない）。
 /// `insert` の連鎖は作業場の小さなスタック（`s.chain`）でたどる。`a` の手順は空でないこと（呼び手が
 /// [`push_direct`] で確かめる）。手順の表はスタックの頭の着せ替えが変わったときだけ引き直す。
-pub(crate) fn push_bind_contribution(s: &mut PlanScratch, level: &Level<'_>, a: u32) {
+///
+/// `origin` は `a` の出どころ。差し込んだ B の出どころの親は、差し込んだ側にする。
+pub(crate) fn push_bind_contribution(
+    s: &mut PlanScratch,
+    level: &Level<'_>,
+    a: u32,
+    mut origin: OriginId,
+) {
     s.chain.push((a, 0));
     let (mut head, mut steps) = (None, &[][..]);
     while let Some(top) = s.chain.last_mut() {
@@ -178,6 +186,7 @@ pub(crate) fn push_bind_contribution(s: &mut PlanScratch, level: &Level<'_>, a: 
         }
         let Some(&step) = steps.get(i) else {
             s.chain.pop();
+            origin = origin.parent(&s.origins);
             continue;
         };
         top.1 += 1;
@@ -187,18 +196,22 @@ pub(crate) fn push_bind_contribution(s: &mut PlanScratch, level: &Level<'_>, a: 
                 x,
                 y,
                 word,
-            } => s.steps.push(level.enter(surface, x, y, word)),
+            } => s
+                .steps
+                .push(level.enter(surface, x, y, word, origin, i as u32)),
             BindStep::Insert { target: b } => {
-                if s.claims.get(&b) == Some(&a)
-                    && s.done.insert(b)
-                    && push_direct(&mut s.steps, &s.anims, level, b)
-                {
-                    s.chain.push((b, 0));
+                if s.claims.get(&b) == Some(&a) && s.done.insert(b) {
+                    let kind = OriginKind::Animation { id: b };
+                    let inserted = OriginId::push(&mut s.origins, Some(origin), kind);
+                    if push_direct(&mut s.steps, &s.anims, level, b, inserted) {
+                        s.chain.push((b, 0));
+                        origin = inserted;
+                    }
                 }
             }
             BindStep::Import { key, x, y } => {
                 s.steps
-                    .extend(import_child_op(level, key, x, y).map(Step::Op));
+                    .extend(import_child_op(level, key, x, y, origin).map(Step::Op));
             }
         }
     }

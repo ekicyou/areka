@@ -46,6 +46,7 @@ pub use import::{
 pub mod nesting;
 pub use look::{Affine, Crop};
 pub mod normalized;
+pub mod origin;
 pub mod pattern;
 pub mod pattern_word;
 pub use bind::BindSet;
@@ -55,6 +56,7 @@ pub use nesting::{
     element_kind, rest_index,
 };
 pub use normalized::{NormalizedElement, SurfaceMaster, Transform};
+pub use origin::{Origin, OriginId, OriginKind};
 pub use pattern::{Cell, ImportFrame, PatternFrame, PatternState};
 pub use pattern_word::{PatternWord, UnreadableTarget, call_targets, pattern_word};
 pub mod world;
@@ -139,7 +141,7 @@ impl Composer {
         Self::default()
     }
 
-    /// 計画を組む再利用形: `surface_id` の描く順の項の列を `out` へ書く（`out.items` は入口で空にする）。
+    /// 計画を組む再利用形: `surface_id` の描く順の項の列と出どころを `out` へ書く（`out` の 3 つの列は入口で空にする）。
     ///
     /// 重ね方・範囲・まとめは語ごとの規則で決め、まとめの中の位置はまとめの左上から。
     /// 外形は外形の表の答えのまま。`build_plan` の `Err`（surface 不在・外形の幅か高さが 0 の退化・
@@ -154,6 +156,8 @@ impl Composer {
         pattern: &PatternState,
     ) -> Result<(), ComposeError> {
         out.items.clear();
+        out.origins.clear();
+        out.item_origins.clear();
         let extent = crate::plan::build_plan(
             &mut self.ops,
             &mut self.scratch,
@@ -167,8 +171,9 @@ impl Composer {
         out.base_surface = self.scratch.root_base.unwrap_or(surface_id);
         out.extent = extent;
         let scratch = &mut self.scratch;
+        out.origins.extend_from_slice(&scratch.origins);
         crate::plan_mix::push_items(
-            &mut out.items,
+            out,
             &mut scratch.mix,
             &self.ops,
             &scratch.marks,
@@ -194,6 +199,8 @@ impl Composer {
             base_surface: surface_id,
             extent: crate::plan::Extent { w: 0, h: 0 },
             items: Vec::new(),
+            origins: Vec::new(),
+            item_origins: Vec::new(),
         };
         self.plan_into(&mut out, world, atlas, surface_id, binds, pattern)?;
         Ok(out)

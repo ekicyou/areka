@@ -1,10 +1,13 @@
 use super::*;
 
 use areka_emo_compose::plan::Extent;
+use areka_emo_compose::{BindSet, Composer, PatternState};
+use areka_parsers::shell::Element;
 use bevy_ecs::hierarchy::Children;
 use wintf::com::shared::D2D1CommandList;
 
 use crate::gpu_atlas::tests::{another_warp, two_picture_atlas, warp};
+use crate::presenter::test_support::{bake_world, elem, shell_of, surface};
 
 #[test]
 fn each_mix_maps_to_its_node_mix_mode() {
@@ -104,6 +107,8 @@ fn plan(items: Vec<PlanItem>) -> DrawPlan {
         surface_id: 0,
         base_surface: 0,
         extent: Extent { w: 32, h: 32 },
+        origins: Vec::new(),
+        item_origins: Vec::new(),
         items,
     }
 }
@@ -295,6 +300,40 @@ fn same_plan_twice_keeps_every_node_untouched() {
         Vec::<Entity>::new(),
         "版を上げる書き込みが無い"
     );
+}
+
+/// 描く項が同じなら、出どころの違う計画へ替わっても節を書かない。
+#[test]
+fn a_plan_that_differs_only_in_origins_keeps_every_node_untouched() {
+    let second_row = Element {
+        layer: 1,
+        ..elem("a.png", 0, 0)
+    };
+    let shell = shell_of(vec![
+        surface(0, vec![elem("a.png", 0, 0)]),
+        surface(1, vec![second_row]),
+    ]);
+    let (emo, atlas) = bake_world(shell, vec![("a.png", 1, 1, vec![0, 0, 200, 255])]);
+    let [first, second] = [0, 1].map(|id| {
+        let (binds, pattern) = (BindSet::default(), PatternState::default());
+        Composer::new()
+            .plan(&emo, &atlas, id, &binds, &pattern)
+            .expect("計画")
+    });
+    assert_eq!(first.items, second.items, "検体: 描く項は同じ");
+    assert_ne!(first.origins, second.origins, "検体: 出どころは違う");
+
+    let mut bed = Bed::new();
+    bed.gpu = GpuAtlas::new(&warp(), &atlas).expect("GpuAtlas");
+    let sync = |bed: &mut Bed, plan| {
+        bed.nodes
+            .sync(&mut bed.world, &mut bed.gpu, plan, LeafTone::AsIs)
+            .expect("写し")
+    };
+    assert_eq!(sync(&mut bed, &first), 1);
+    bed.world.clear_trackers();
+    assert_eq!(sync(&mut bed, &second), 0, "作り直した項は無い");
+    assert_eq!(bed.touched_nodes(), Vec::<Entity>::new());
 }
 
 #[test]

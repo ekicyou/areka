@@ -4,6 +4,7 @@ use super::{BlitOp, Level, PlanScratch, Step};
 use crate::atlas_bind::asis_picture;
 use crate::nesting::ElementKind;
 use crate::normalized::Transform;
+use crate::origin::{OriginId, OriginKind};
 use crate::plan_always::film_op;
 use crate::plan_mix::NestWord;
 
@@ -23,7 +24,13 @@ pub(super) fn push_static_element_ops(s: &mut PlanScratch, level: &Level<'_>) {
     // layer 昇順・同 layer は登場順。畳み込み（`fold.rs`）が element番号の昇順に安定ソート済み
     // （不変条件）なので、並べ直さずに記述の順で読む。
     debug_assert!(master.elements.is_sorted_by_key(|e| e.layer));
+    let mut nth = 0;
     for (i, element) in master.elements.iter().enumerate() {
+        let number = element.layer;
+        let repeated = i > 0 && master.elements[i - 1].layer == number;
+        nth = if repeated { nth + 1 } else { 0 };
+        let kind = OriginKind::Element { number, nth };
+        let origin = OriginId::push(&mut s.origins, Some(level.origin), kind);
         let (ex, ey) = element.transform.offset();
         let (x, y) = (
             level.offset_x.saturating_add(ex),
@@ -35,7 +42,15 @@ pub(super) fn push_static_element_ops(s: &mut PlanScratch, level: &Level<'_>) {
             ElementKind::Film(film) => {
                 let transform = Transform::translate(x, y);
                 let (world, atlas, pattern) = (level.world, level.atlas, level.pattern);
-                let op = film_op(world, atlas, film, pattern, &element.method, transform);
+                let op = film_op(
+                    world,
+                    atlas,
+                    film,
+                    pattern,
+                    &element.method,
+                    transform,
+                    origin,
+                );
                 s.steps.extend(op.map(Step::Op));
                 continue;
             }
@@ -51,6 +66,8 @@ pub(super) fn push_static_element_ops(s: &mut PlanScratch, level: &Level<'_>) {
                     x,
                     y,
                     word: NestWord::of(&element.method),
+                    origin,
+                    nth: 0,
                 });
                 continue;
             }
@@ -96,6 +113,7 @@ pub(super) fn push_static_element_ops(s: &mut PlanScratch, level: &Level<'_>) {
             element: element_id,
             transform: Transform::translate(x, y),
             method: element.method.clone(),
+            origin,
         }));
     }
 }

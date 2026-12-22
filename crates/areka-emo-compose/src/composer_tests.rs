@@ -306,6 +306,7 @@ fn hot_path_sources_do_not_call_atlas_resolve() {
             "fn walk",
         ),
         (include_str!("plan_mix.rs"), "plan_mix.rs", "fn push_items"),
+        (include_str!("origin.rs"), "origin.rs", "fn push"),
         (include_str!("plan_cap.rs"), "plan_cap.rs", "fn cap_pixels"),
         (include_str!("fit.rs"), "fit.rs", "fn matrix"),
         (include_str!("look.rs"), "look.rs", "fn map"),

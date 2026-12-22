@@ -14,12 +14,13 @@ use crate::draw_plan::{DrawPlan, IRect, Mix, PlanItem};
 use crate::method::ComposeMethod;
 use crate::method::{BlendKind, BlendMode, CompositeRule};
 use crate::normalized::Transform;
+use crate::origin::OriginId;
 use crate::pattern::{PatternFrame, PatternState};
 use crate::plan::BlitOp;
 use crate::plan_mix::{Mark, MixScratch, NestWord, push_items};
 use crate::plan_test_support::{
-    bake_surfaces, bound_world, elem, frame, insert_film_2x2, opaque_wxh, plan_of, solid, surface,
-    transparent_wxh,
+    bake_surfaces, bound_world, elem, empty_plan, frame, insert_film_2x2, opaque_wxh, plan_of,
+    solid, surface, transparent_wxh,
 };
 use crate::world::EmoWorld;
 
@@ -626,6 +627,7 @@ fn front_plan(
         element: s.id(rel),
         transform: Transform::translate(0, 0),
         method: method.clone(),
+        origin: OriginId(0),
     };
     let ops: Vec<BlitOp> = back.iter().chain(front).map(op).collect();
     let marks = [
@@ -635,19 +637,20 @@ fn front_plan(
             x: 0,
             y: 0,
             word: NestWord::Front,
+            origin: OriginId(0),
         },
         Mark::Close { at: ops.len() },
     ];
-    let mut items = Vec::new();
+    let mut out = empty_plan();
     push_items(
-        &mut items,
+        &mut out,
         &mut MixScratch::default(),
         &ops,
         &marks,
         &s.world,
         &s.atlas,
     );
-    items
+    out.items
 }
 
 /// 中がすべて `SourceOver` の前面の層はまとめにせず、背面の塊の後ろに平らに並べる。
@@ -699,16 +702,19 @@ fn an_empty_front_layer_leaves_the_following_items_unchanged() {
             element: s.id("b.png"),
             transform: Transform::translate(0, 0),
             method: ComposeMethod::Overlay,
+            origin: OriginId(0),
         },
         BlitOp {
             element: s.id("a.png"),
             transform: Transform::translate(0, 0),
             method: ComposeMethod::Auto,
+            origin: OriginId(0),
         },
         BlitOp {
             element: s.id("c.png"),
             transform: Transform::translate(0, 0),
             method: ComposeMethod::OverlayFast,
+            origin: OriginId(0),
         },
     ];
     let marks = [
@@ -718,12 +724,13 @@ fn an_empty_front_layer_leaves_the_following_items_unchanged() {
             x: 0,
             y: 0,
             word: NestWord::Front,
+            origin: OriginId(0),
         },
         Mark::Close { at: 2 },
     ];
-    let mut items = Vec::new();
+    let mut out = empty_plan();
     push_items(
-        &mut items,
+        &mut out,
         &mut MixScratch::default(),
         &ops,
         &marks,
@@ -731,7 +738,7 @@ fn an_empty_front_layer_leaves_the_following_items_unchanged() {
         &s.atlas,
     );
     assert_eq!(
-        items,
+        out.items,
         [
             s.img("b.png", 0, 0, Mix::SOURCE_OVER),
             s.img("c.png", 0, 0, Mix::Composite(CompositeRule::SourceAtop)),

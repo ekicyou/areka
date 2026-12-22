@@ -11,6 +11,7 @@ use crate::budget::Budget;
 use crate::hit_import::regions_of;
 use crate::log_capture::capture_logs;
 use crate::method::ComposeMethod;
+use crate::origin::OriginId;
 use crate::pattern::PatternState;
 use crate::plan::{Extent, compute_extent_limited};
 use crate::plan_bounds::shell_bounds_limited;
@@ -198,6 +199,7 @@ fn asis_ops_count_the_pixels_of_the_asis_picture() {
         element: ElementId(0),
         transform: crate::normalized::Transform::translate(0, 0),
         method: ComposeMethod::Asis,
+        origin: OriginId(0),
     };
     let extent = Extent { w: 2, h: 2 };
     let asis = std::collections::HashMap::from([(ElementId(0), ElementId(1))]);

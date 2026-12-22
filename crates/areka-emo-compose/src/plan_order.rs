@@ -8,6 +8,7 @@ use super::{Level, PlanScratch, Step};
 use crate::method::ComposeMethod;
 use crate::nesting::RestTarget;
 use crate::normalized::SurfaceMaster;
+use crate::origin::OriginId;
 use crate::pattern::Cell;
 use crate::plan_always::{always_rest_target, import_op};
 use crate::plan_mix::NestWord;
@@ -108,25 +109,26 @@ pub(crate) fn order_bind_layer(s: &mut PlanScratch, level: &Level<'_>) {
 /// 積む。今のコマは静的な寄与を置き換える。コマの無い有効な着せ替えで描く手順があるなら、
 /// 積まずに `true` を返す（呼び手が [`crate::bind_steps::push_bind_contribution`] で手順をたどる）。
 ///
-/// `anims` は段の面の animation の番号 → 添字の表（[`PlanScratch`] の `anims`）。
+/// `anims` は段の面の animation の番号 → 添字の表（[`PlanScratch`] の `anims`）。`origin` は animation `id` の出どころ。
 pub(crate) fn push_direct(
     steps: &mut Vec<Step>,
     anims: &HashMap<u32, usize>,
     level: &Level<'_>,
     id: u32,
+    origin: OriginId,
 ) -> bool {
     let surface_id = level.surface_id;
     let offset = (level.offset_x, level.offset_y);
     let cell = level.cell(id);
     if let Cell::Imported(frame) = cell {
-        steps.extend(import_op(level.atlas, frame, offset).map(Step::Op));
+        steps.extend(import_op(level.atlas, frame, offset, origin).map(Step::Op));
         return false;
     }
     if let Cell::Frame(frame) = cell {
         if frame.method.is_implemented() {
             // 描ける語: frame.surface_id へ (x,y) 累積で入る（循環は取り出すときの visited 判定）。
             let word = NestWord::of(&frame.method);
-            steps.push(level.enter(frame.surface_id, frame.x, frame.y, word));
+            steps.push(level.enter(frame.surface_id, frame.x, frame.y, word, origin, 0));
         } else {
             // 描けない語: 完全形は保持しつつ非駆動＝当該コマ不描画。組むたびの
             // 知らせは debug（warn は読み込みが `shape_issues` で 1 度だけ出す）。
@@ -148,10 +150,10 @@ pub(crate) fn push_direct(
         match always_rest_target(level.world, anim, cell, surface_id) {
             Some(RestTarget::Pattern(p)) => {
                 let word = NestWord::of(&ComposeMethod::from_name(p.method.as_str()));
-                steps.push(level.enter(p.surface_id as u32, p.x, p.y, word));
+                steps.push(level.enter(p.surface_id as u32, p.x, p.y, word, origin, 0));
             }
             Some(RestTarget::Picture(frame)) => {
-                steps.extend(import_op(level.atlas, frame, offset).map(Step::Op));
+                steps.extend(import_op(level.atlas, frame, offset, origin).map(Step::Op));
             }
             None => {}
         }

@@ -14,6 +14,7 @@ use crate::import::ImportKey;
 use crate::method::{ComposeMethod, is_implemented_name};
 use crate::nesting::{FilmId, PartKey, RestTarget, always_rest};
 use crate::normalized::Transform;
+use crate::origin::OriginId;
 use crate::pattern::{Cell, ImportFrame, PatternState};
 use crate::plan::{BlitOp, Level};
 use crate::world::EmoWorld;
@@ -28,6 +29,7 @@ pub(crate) fn film_op(
     pattern: &PatternState,
     method: &ComposeMethod,
     transform: Transform,
+    origin: OriginId,
 ) -> Option<BlitOp> {
     let Some(sheet) = world.film_sheet(film) else {
         tracing::error!(
@@ -60,6 +62,7 @@ pub(crate) fn film_op(
         element,
         transform,
         method: method.clone(),
+        origin,
     })
 }
 
@@ -69,6 +72,7 @@ pub(crate) fn import_op(
     atlas: &AtlasTable,
     frame: ImportFrame,
     offset: (i64, i64),
+    origin: OriginId,
 ) -> Option<BlitOp> {
     if frame.picture as usize >= atlas.len() {
         tracing::debug!(
@@ -87,12 +91,19 @@ pub(crate) fn import_op(
             offset.1.saturating_add(frame.y),
         ),
         method: ComposeMethod::Overlay,
+        origin,
     })
 }
 
 /// 着せ替えの段 `BindStep::Import { key, x, y }` の命令: 子の欄が絵ならその絵、欄が空なら子の経過 0 の絵を
 /// 段の位置＋ (x, y) に `overlay` で置く。子の無い行（飛ばした行）とどちらの絵も無いときは命令にしない。
-pub(crate) fn import_child_op(level: &Level<'_>, key: ImportKey, x: i64, y: i64) -> Option<BlitOp> {
+pub(crate) fn import_child_op(
+    level: &Level<'_>,
+    key: ImportKey,
+    x: i64,
+    y: i64,
+    origin: OriginId,
+) -> Option<BlitOp> {
     let table = level.world.import_table();
     let child = table.child(key)?;
     let picture = match level.pattern.cell(Some(PartKey::Import(key)), 0) {
@@ -120,6 +131,7 @@ pub(crate) fn import_child_op(level: &Level<'_>, key: ImportKey, x: i64, y: i64)
         level.atlas,
         ImportFrame { picture, x, y },
         (level.offset_x, level.offset_y),
+        origin,
     )
 }
 

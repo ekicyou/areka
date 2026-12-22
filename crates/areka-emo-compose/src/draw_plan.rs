@@ -6,6 +6,7 @@ use crate::fit::Fit;
 use crate::look::Crop;
 use crate::method::{BlendKind, BlendMode, ComposeMethod, CompositeRule};
 use crate::normalized::Transform;
+use crate::origin::{Origin, OriginId};
 use crate::plan::Extent;
 
 /// 計画の重ね方（D2D の値への写しは emo-present の 1 か所）。
@@ -104,6 +105,10 @@ pub struct DrawPlan {
     pub extent: Extent,
     /// 描く順の項。
     pub items: Vec<PlanItem>,
+    /// 出どころの表。
+    pub origins: Vec<Origin>,
+    /// 項ごとの出どころ（`items` と同じ長さ・`GroupEnd` は対の `GroupBegin` と同じ）。
+    pub item_origins: Vec<OriginId>,
 }
 
 /// 語 → 重ね方の 1 か所の写し。描けない語は `None`。
