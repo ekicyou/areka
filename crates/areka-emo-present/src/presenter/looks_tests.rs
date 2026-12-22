@@ -7,10 +7,13 @@ use super::super::test_support::{
 };
 use super::super::{BindSet, GraphicsCore, PatternState, PresentCommand};
 use super::*;
-use crate::display::DisplayFault;
+use crate::display::{DisplayFault, arm_display_fault};
 
 use areka_emo_compose::{EmoWorld, Look, PathStep, PlanItem};
 use tracing::Level;
+
+#[path = "looks_redraw_tests.rs"]
+mod redraw;
 
 const A: TargetId = TargetId(0);
 const B: TargetId = TargetId(1);
@@ -335,8 +338,10 @@ fn a_value_that_cannot_be_used_is_recorded_once_per_picture_and_name() {
     let ((), other) = capture(|| show_dressed(&mut presenter, &mut world, B));
     assert_eq!(warnings(&other), expected(B));
     replace(&mut presenter, &mut world, A);
-    set(&mut presenter, &mut world, A, &looks);
-    let ((), renewed) = capture(|| show_dressed(&mut presenter, &mut world, A));
+    let ((), renewed) = capture(|| {
+        set(&mut presenter, &mut world, A, &looks);
+        show_dressed(&mut presenter, &mut world, A);
+    });
     assert_eq!(warnings(&renewed), expected(A));
 }
 
@@ -362,15 +367,14 @@ fn without_a_device_only_a_picture_without_values_is_shown_again() {
         ..Look::default()
     };
     set(&mut presenter, &mut world, A, &[(part(), turned)]);
+    let valued = screen(&presenter, A);
+    assert_ne!(valued.items, before.items);
     let outcome = show_without_device(&mut presenter, &mut world);
     assert!(
         matches!(outcome, Err(PresentError::Device { .. })),
         "{outcome:?}"
     );
-    assert_eq!(screen(&presenter, A), before);
-
-    show_dressed(&mut presenter, &mut world, A);
-    assert_ne!(screen(&presenter, A).items, before.items);
+    assert_eq!(screen(&presenter, A), valued);
 }
 
 /// 値つきで組んだ計画は、値の無い葉をまだ記録していないことがある。
@@ -386,9 +390,12 @@ fn a_leaf_that_fails_after_the_values_are_removed_leaves_the_screen_as_it_was() 
     show_dressed(&mut presenter, &mut world, A);
     let before = screen(&presenter, A);
 
-    set(&mut presenter, &mut world, A, &[]);
     let gfx = world.remove_resource::<GraphicsCore>().expect("実の装置");
-    let outcome = show_with_armed_fault(
+    let removed = {
+        let _armed = arm_display_fault(DisplayFault::CreateCommandList);
+        presenter.set_target_looks(&mut world, A, &Looks::new())
+    };
+    let shown = show_with_armed_fault(
         &mut presenter,
         &mut world,
         A,
@@ -398,10 +405,12 @@ fn a_leaf_that_fails_after_the_values_are_removed_leaves_the_screen_as_it_was() 
         DisplayFault::CreateCommandList,
     );
     world.insert_resource(gfx);
-    assert!(
-        matches!(outcome, Err(PresentError::Device { .. })),
-        "{outcome:?}"
-    );
+    for outcome in [removed, shown] {
+        assert!(
+            matches!(outcome, Err(PresentError::Device { .. })),
+            "{outcome:?}"
+        );
+    }
     assert_eq!(screen(&presenter, A), before);
 
     show_dressed(&mut presenter, &mut world, A);

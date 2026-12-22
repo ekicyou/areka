@@ -416,6 +416,7 @@ impl EmoPresenter {
         let key_hash = compose_key_hash(surface_id, &binds, &pattern);
         // 成立をはさんだので、次の装置の失敗は新しい続き＝ERROR。
         target.failure_note = None;
+        target.looks.mark_shown();
         target.last_show = Some((surface_id, binds, pattern));
         notify_picture_changed(world, window);
 
@@ -484,7 +485,7 @@ impl EmoPresenter {
 /// 無いことがあるのは、その計画を値つきでしか映していないときなどで、控えの装置で記録する。ほかの適用は表示を記録できない。
 /// `note` は同じ原因の装置の失敗の続きを `debug!` にまとめる控え（失敗の原因を書き、成立点が空にする）。
 #[allow(clippy::too_many_arguments)]
-fn prepare_gpu(
+pub(super) fn prepare_gpu(
     world: &mut World,
     gpu: &mut Option<GpuAtlas>,
     atlas: &AtlasTable,

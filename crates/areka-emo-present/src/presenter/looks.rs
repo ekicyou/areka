@@ -6,7 +6,10 @@ use areka_emo_compose::{
     DrawPlan, LookField, LookIssue, LookScratch, Looks, PicturePath, apply_looks,
 };
 
+use crate::gpu_atlas::LeafTone;
+
 use super::budget::empty_plan;
+use super::show::prepare_gpu;
 use super::{AtlasTable, EmoPresenter, PresentError, PresentOutcome, TargetId, World};
 
 /// 表示の対象 1 つの、後から当てる値と、値を当てた計画の入れ物。
@@ -14,6 +17,8 @@ use super::{AtlasTable, EmoPresenter, PresentError, PresentOutcome, TargetId, Wo
 /// 装着で空から始まり、差し替えでは引き継がない。面・着せ替え・コマの切り替えと `Hide` では消えない。
 pub(super) struct TargetLooks {
     values: Looks,
+    /// 画面に映せた値。描き直しや表示が失敗した間は `values` と違う。
+    shown: Looks,
     /// 値を当てた計画（容量を使い回す・値が無い間の中身は使わない）。
     plan: DrawPlan,
     scratch: LookScratch,
@@ -26,6 +31,7 @@ impl Default for TargetLooks {
     fn default() -> Self {
         Self {
             values: Looks::new(),
+            shown: Looks::new(),
             plan: empty_plan(),
             scratch: LookScratch::default(),
             issues: Vec::new(),
@@ -83,15 +89,45 @@ impl TargetLooks {
     pub(super) fn drawn<'a>(&'a self, plan: &'a DrawPlan) -> &'a DrawPlan {
         if self.is_empty() { plan } else { &self.plan }
     }
+
+    /// 今の値を画面に映せたことにする。
+    pub(super) fn mark_shown(&mut self) {
+        store(&mut self.shown, &self.values);
+    }
+}
+
+/// `to` を `from` と同じ組にする。対象が同じなら値だけを写す（`clone_from` は木を作り直して確保する）。
+fn store(to: &mut Looks, from: &Looks) {
+    if to.keys().eq(from.keys()) {
+        for (to, from) in to.values_mut().zip(from.values()) {
+            *to = *from;
+        }
+    } else {
+        to.clone_from(from);
+    }
+}
+
+/// 同じ絵と同じ記録になる組か（NaN は自分とも等しくないので、有限でない値は名前で比べる）。
+fn same(a: &Looks, b: &Looks) -> bool {
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|((p, a), (q, b))| p == q && a.finite() == b.finite())
 }
 
 impl EmoPresenter {
-    /// 表示の対象 `target` に後から当てる値の全部を `looks` に替える。組から消えた対象は、値を外したことになる。
+    /// 表示の対象 `target` に後から当てる値の全部を `looks` に替え、見えている絵へ同じ呼び出しの中で映す。
+    /// 組から消えた対象は、値を外したことになる。
     ///
-    /// 値は次の表示の指令から効く。未装着は `error!` ＋ [`PresentError::TargetNotAttached`]。
+    /// 画面に映せた値と同じなら何も書かない。合成の計画は作り直さず、外形・窓・当たりの絵を変えず、
+    /// [`ShownPictureChanged`](super::ShownPictureChanged) も出さない（合成メモを捨てた後だけは、最後の表示を
+    /// 表示の指令と同じ道で出し直す）。見えていない対象では値を置くだけで、次に表示したときから効く。
+    ///
+    /// 葉を用意できなければ今の表示を保って `Err` を返し、同じ値がもう 1 度来れば描き直す。未装着は
+    /// `error!` ＋ [`PresentError::TargetNotAttached`]。
     pub fn set_target_looks(
         &mut self,
-        _world: &mut World,
+        world: &mut World,
         target: TargetId,
         looks: &Looks,
     ) -> PresentOutcome {
@@ -99,7 +135,37 @@ impl EmoPresenter {
             tracing::error!(?target, "set_target_looks: 未装着ターゲット");
             return Err(PresentError::TargetNotAttached(target));
         };
-        t.looks.values.clone_from(looks);
+        store(&mut t.looks.values, looks);
+        let Some((surface_id, binds, pattern)) = t.last_show.as_ref().filter(|_| t.visible) else {
+            return Ok(());
+        };
+        if same(&t.looks.values, &t.looks.shown) {
+            return Ok(());
+        }
+        let Some(entry) = t.cache.get(*surface_id, binds, pattern) else {
+            let (surface_id, binds, pattern) = (*surface_id, binds.clone(), pattern.clone());
+            return self.apply_show(world, target, surface_id, binds, pattern, false);
+        };
+
+        let tone = LeafTone::of(t.emo_world.asset_space(), t.emo_world.compose_mode());
+        t.looks.apply(target, &entry.plan, &t.atlas);
+        let drawn = t.looks.drawn(&entry.plan);
+        prepare_gpu(
+            world,
+            t.gpu.get_mut(),
+            &t.atlas,
+            drawn,
+            tone,
+            t.looks.is_empty(),
+            target,
+            &mut t.failure_note,
+        )?;
+        let gpu = t.gpu.get_mut().as_mut().expect("直前に用意した");
+        let nodes = t.nodes.as_mut().expect("見えている対象は装着済み");
+        let rebuilt = nodes.sync(world, gpu, drawn, tone)?;
+        t.budget.note_rebuilds(rebuilt);
+        t.looks.mark_shown();
+        t.failure_note = None;
         Ok(())
     }
 
