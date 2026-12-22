@@ -499,9 +499,9 @@ fn choice_wait_dropped(&mut self) {}
 
 ```rust
 impl TextLayerState {
-    /// 追記の合図（発火時刻 `at`）を全部の場所へ当てる。
+    /// 追記の合図を全部の場所へ当てる。`at` は切る時刻をスコープごとに答える（隠れたスコープは隠した時刻、ほかは発火時刻）。
     /// `full` は境目の残りを取る区間の全文（無い場所は届いた字から取る）。
-    pub(super) fn apply_append<'a>(&mut self, at: TimePoint, full: impl Fn(&PlaceKey) -> Option<&'a ActorTextState>);
+    pub(super) fn apply_append<'a>(&mut self, at: impl Fn(&ActorKey) -> TimePoint, full: impl Fn(&PlaceKey) -> Option<&'a ActorTextState>);
     /// `at` までに見せた字だけが残るよう、字の時刻を先に合わせる（本番の適用だけが呼ぶ）。
     pub(crate) fn fit_to_seen(&mut self, at: TimePoint, seen: impl Fn(&ActorKey) -> Option<TimePoint>);
 }
@@ -509,7 +509,7 @@ impl TextLayerState {
 
 `apply_append` が場所ごとにすること:
 
-1. 現れる時刻が `at` 以前の字の数を `keep` とする。`keep` 番目から後ろの項目（字、改行、カーソルの移動）、字の時刻、現れ方、装飾の番号を切る。
+1. 現れる時刻が `at`（スコープごと）以前の字の数を `keep` とする。`keep` 番目から後ろの項目（字、改行、カーソルの移動）、字の時刻、現れ方、装飾の番号を切る。
 2. 範囲の列を合わせる。始まりが `keep` 以上の選択肢とアンカーは、字を切ったときだけ列の後ろから外す。終わりが `keep` を越える範囲は `keep` で止め、アンカーの題は残った字から作り直す。済みの境目は列の長さを越えないようにする。
 3. 開いたアンカーの印を外す。
 4. 次の塊で「前の字からの間隔」を使わないよう印を付ける。次の塊の字は、塊の頭から現れる。口パクも前の字の時刻を捨てるので、2 つの時刻の列は一致する。

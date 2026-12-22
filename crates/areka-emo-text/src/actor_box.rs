@@ -21,6 +21,7 @@ use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::World;
 use tracing::{debug, warn};
 
+use super::append::HiddenScope;
 use super::{
     ResolvedBalloonText, SurfaceKeyResolver, TextLayerRuntime, TextSlotBinding, attach, decoration,
 };
@@ -143,10 +144,23 @@ impl TextLayerRuntime {
     }
 
     /// スコープに「箱を隠す印」を立てる（時間切れ・利用者の中断の発行が呼ぶ）。次の台詞の頭
-    /// （`ClearAll`）で文字の層が自分で下ろす。
+    /// （`ClearAll`）か、追記で字が足されたときに、文字の層が自分で下ろす。すでに立っていれば
+    /// 隠した時刻を変えない。今のフレームの追記でもう字が足されていれば立てない。
     pub fn hide_boxes(&mut self, actor: &ActorKey) {
+        if self
+            .appended_now
+            .as_ref()
+            .is_some_and(|added| added.contains(actor))
+        {
+            debug!(actor = %actor, "同じフレームの追記で字が足されたので、箱を隠す印を立てない");
+            return;
+        }
         debug!(actor = %actor, "箱を隠す印を立てた（次の台詞の頭まで）");
-        self.hidden_boxes.insert(actor.clone());
+        let hidden = HiddenScope {
+            at: self.last_frame,
+            appended: self.appended_now.is_some(),
+        };
+        self.hidden_boxes.entry(actor.clone()).or_insert(hidden);
         self.shown_boxes.remove(actor);
     }
 
@@ -160,7 +174,8 @@ impl TextLayerRuntime {
 
     /// 普通のバルーンの窓に今出ている文字の数: `shown_surface`（そのスコープの
     /// シェルの窓がいま表示している絵の番号・非表示と未確立は `None`）が箱を持つ面なら 0（窓を
-    /// 出さない）、そうでなければ普通のバルーンの場所の見えている文字の数。台本の `\s` の受け取り
+    /// 出さない）、そうでなければ普通のバルーンの場所の見えている文字の数（箱を隠す印が立っている
+    /// 間は、隠した時刻の数のまま）。台本の `\s` の受け取り
     /// には従わない。箱の表が空のシェルでは絵の番号に依らない。
     pub fn balloon_shown_glyphs(
         &self,
@@ -173,7 +188,9 @@ impl TextLayerRuntime {
         if has_boxes {
             0
         } else {
-            self.state.visible_glyphs(actor, frame_now)
+            let hidden_at = self.hidden_boxes.get(actor).and_then(|hidden| hidden.at);
+            let until = hidden_at.map_or(frame_now, |at| at.min(frame_now));
+            self.state.visible_glyphs(actor, until)
         }
     }
 }
@@ -284,7 +301,7 @@ impl TextLayerRuntime {
     /// 非表示は次の同期が登録を外す（`unregister_box`）ので外れる。
     pub(super) fn box_still_shown(&self, key: &PlaceKey) -> bool {
         self.box_sites.contains_key(key)
-            && !self.hidden_boxes.contains(&key.actor)
+            && !self.hidden_boxes.contains_key(&key.actor)
             && self
                 .state
                 .place_state(key)
@@ -409,7 +426,7 @@ impl TextLayerRuntime {
         let TextPlace::Box(name) = &key.place else {
             return None;
         };
-        if self.hidden_boxes.contains(&key.actor) {
+        if self.hidden_boxes.contains_key(&key.actor) {
             return None;
         }
         let (shell, surface) = shells

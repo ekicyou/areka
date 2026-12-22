@@ -532,6 +532,7 @@ mod tests {
         "actor_reveal_motion_range_tests.rs",
         "viewbox_draw_glyphs_split_tests.rs",
         "actor.rs",
+        "actor_append_hidden_tests.rs",
         "actor_append_tests.rs",
         "actor_box.rs",
         "actor_box_present_tests.rs",

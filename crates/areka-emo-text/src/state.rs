@@ -634,7 +634,7 @@ impl TextLayerState {
                 state.push_current_style(&cue.actor, 1, quiet);
             }
             CueCommand::Custom { .. } if is_append_carrier(&cue.command) => {
-                self.apply_append(cue.fire_time, |_| None);
+                self.apply_append(|_| cue.fire_time, |_| None);
             }
             CueCommand::Custom { .. } if is_reveal_carrier(&cue.command) => {
                 self.apply_reveal_tag(&cue.actor, &cue.command);

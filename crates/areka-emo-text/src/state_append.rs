@@ -19,17 +19,18 @@ pub(crate) fn is_append_carrier(command: &CueCommand) -> bool {
 }
 
 impl TextLayerState {
-    /// 追記の始まり（時刻 `at`）を全部の場所へ当てる。`at` より後に現れる字を切り、ちょうどの字は残す。
+    /// 追記の始まりを全部の場所へ当てる。スコープごとの切る時刻 `at` より後に現れる字を切り、
+    /// ちょうどの字は残す。
     ///
     /// `full` は、届いた内容で始まる区間の全文を場所ごとに答える。境目が持つ残りの字は、
     /// 全文があればそこから、無ければ届いた字から取る。
     pub(crate) fn apply_append<'a>(
         &mut self,
-        at: TimePoint,
+        at: impl Fn(&ActorKey) -> TimePoint,
         full: impl Fn(&PlaceKey) -> Option<&'a ActorTextState>,
     ) {
         for (key, state) in self.actors.iter_mut() {
-            let cut = state.start_append(at, full(key));
+            let cut = state.start_append(at(&key.actor), full(key));
             if cut > 0 {
                 tracing::debug!(actor = %key.actor, place = ?key.place, kept = state.reveal.times.len(), cut, "追記の始まりで、まだ現れていない字を切った");
             }

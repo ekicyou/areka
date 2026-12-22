@@ -290,7 +290,7 @@ fn the_rest_comes_from_the_full_text_when_it_is_given() {
     ]);
     for (t, want) in [(300, "あい|うえお|"), (700, "あいう|えお|")] {
         let mut state = applied(&arrived);
-        state.apply_append(at_ms(t), |key| full.place_state(key));
+        state.apply_append(|_| at_ms(t), |key| full.place_state(key));
         assert_eq!(shape(&state, "0"), want, "{t}ms");
     }
 }
@@ -315,7 +315,7 @@ fn looks_only_the_full_text_has_are_entered_in_this_table() {
         full.apply_cue(&c);
     }
     let mut state = applied(&arrived);
-    state.apply_append(at_ms(0), |key| full.place_state(key));
+    state.apply_append(|_| at_ms(0), |key| full.place_state(key));
     let after_append = state.clone();
     for c in [font("0", &["height", "60"]), text_at("0", 1_000, "か")] {
         state.apply_cue(&c);
@@ -341,7 +341,7 @@ fn looks_only_the_full_text_has_are_entered_in_this_table() {
 
     // 字の無い追記をくり返しても表は増えない。
     let mut again = after_append.clone();
-    again.apply_append(at_ms(0), |key| full.place_state(key));
+    again.apply_append(|_| at_ms(0), |key| full.place_state(key));
     assert_eq!(
         place(&again, &balloon("0")),
         place(&after_append, &balloon("0"))
