@@ -113,7 +113,7 @@
 7. The areka shall `\![open,explorer,shell,名前]` でも要件 4.1・4.2 と同じ順に探す。
 8. If `--ghost` の絶対パスで作られた一時の置き場が根の並びにある, the areka shall その置き場では最上位のシェルを探さない。
 9. When 最上位の `shell/` にシェルが 1 つも無い, the areka shall メニュー・切り替え・起動のシェルを、この spec の前と同じに動かす。
-10. When `shell/` だけを持つフォルダが置き場として足された, the areka shall 空の置き場として警告しない。
+10. When `ghost/` も `balloon/` も無く、`shell/` に読めるシェルが 1 つ以上あるフォルダが置き場として足された, the areka shall 空の置き場として警告しない。
 11. While ゴーストの中の `shell/` に同じ名前のフォルダがある, the areka shall そこに `descript.txt` が無くても、同じフォルダ名の最上位のシェルをそのゴーストから隠す（フリーシェルを入れただけで、今あるゴーストの姿を変えない）。
 
 ### Requirement 5: 起動のシェル

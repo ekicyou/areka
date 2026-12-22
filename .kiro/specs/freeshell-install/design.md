@@ -175,7 +175,8 @@ doc/freeshell.md                   # 作者向けの文書
 | `doc/COMPAT_ARCHITECTURE.md`・`doc/ukadoc-coverage/ledger/{assets,shiori,sakura-script}.toml` | 要件 11.4・11.6 と、シェルの探し方・失敗の知らせを書いた既存の項目 |
 | `.kiro/specs/user-manual-book/brief.md` | 利用者向けの説明の中身を渡す節 |
 
-- `crates/areka/src/menu/shell_frame.rs`・`crates/areka/src/file_drop.rs`・`crates/areka/src/install/terms.rs` は変えない。メニューは `shells_for` の並びをそのまま出すので、最上位のシェルが後ろに並ぶ。
+- `crates/areka/src/file_drop.rs`・`crates/areka/src/install/terms.rs` は変えない。
+- `crates/areka/src/menu/shell_frame.rs` は `shells_for` の並びをそのまま出すので、最上位のシェルが後ろに並ぶ。印は、フォルダ名と、最上位かどうかの両方が今のシェルと合う項目にだけ付ける。`shell_balloon_switch.rs` の `random` と `OnShellChanging` の Reference1 も、同じ 2 つで今のシェルを見分ける。
 - 今のテストのうち、`accept` の無い `type,shell` をゴーストへ入れる `areka-nar` の材料 7 か所には `accept` の行を足す（`install_commit`・`lib_skip`・`lib_vocabulary`・`manifest_companion`・`plan_roots`・`plan`・`manifest` の各 `*_tests.rs`）。`SkinCandidate` を組み立てるテストには `shared: false` を足す。`plan_roots_tests.rs` の偽の `InstallRoots` には `shell_root` を足す。
 - 1,000 行の上限: `runtime.rs`（880 行）へ足すのは数行に抑える。`worker_tests.rs`（974 行）などの長いテストのファイルには足さず、上の新しいファイルに書く。
 
@@ -501,7 +502,7 @@ pub(crate) fn boot_shell<'a>(world: &World, ghost_root: &Path, shell: Option<&'a
 - `updateother` は `shells_for` の一覧を前から見るので、ゴーストの中、最上位の順に当たる。
 - `homeurl` のあるシェルの対象は、裏のスレッドがその対象を扱う直前に、元のフォルダと写し先を `overlaps_alias` で調べ、重なれば `alias` の印を付ける。今の「エイリアス由来なら更新しない」道で断る。
 - `prepare_target` は、対象ごとにその直前に 1 回呼び、`homeurl` があり `alias` でないバルーンとシェルを `copy_for_write` へ通す。まとめて先に調べると、前の対象を更新する間にできたジャンクションを見落とす。
-- 手続きの口 `UpdatePorts` に `shell_changed(&self, dir: &Path)`（既定は何もしない）を足し、シェルの対象でエンジンが `Updated` を返した直後に呼ぶ。対象の終わり方で決めると、書いた後に席が閉じて `Abandoned` になった分が漏れる。本番の口は `DeskAsk::ShellChanged { dir }` を窓口へ送り、窓口が更新を頼んだ席を除いて `log_shared_shell_users` を呼ぶ。途中でやめた依頼でも、変わったシェルの記録は残る。
+- 手続きの口 `UpdatePorts` に `shell_changed(&self, dir: &Path)`（既定は何もしない）を足し、シェルの対象でエンジンが `Updated` を返した直後と、失敗して元へ戻せなかったとき（`rolled_back=false`）に呼ぶ。対象の終わり方で決めると、書いた後に席が閉じて `Abandoned` になった分が漏れる。本番の口は `DeskAsk::ShellChanged { dir }` を窓口へ送り、窓口が更新を頼んだ席を除いて `log_shared_shell_users` を呼ぶ。途中でやめた依頼でも、変わったシェルの記録は残る。
 
 #### SharedShellUsers
 
