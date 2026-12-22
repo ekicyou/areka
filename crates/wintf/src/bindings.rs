@@ -27,6 +27,7 @@ windows_core::link!("shell32.dll" "system" fn DragFinish(hdrop : HDROP));
 windows_core::link!("shell32.dll" "system" fn DragQueryFileW(hdrop : HDROP, ifile : UINT, lpszfile : windows_core::PWSTR, cch : UINT) -> UINT);
 windows_core::link!("kernel32.dll" "system" fn DuplicateHandle(hsourceprocesshandle : HANDLE, hsourcehandle : HANDLE, htargetprocesshandle : HANDLE, lptargethandle : LPHANDLE, dwdesiredaccess : DWORD, binherithandle : windows_core::BOOL, dwoptions : DWORD) -> windows_core::BOOL);
 windows_core::link!("dwmapi.dll" "system" fn DwmFlush() -> windows_core::HRESULT);
+windows_core::link!("dwmapi.dll" "system" fn DwmGetWindowAttribute(hwnd : HWND, dwattribute : DWORD, pvattribute : PVOID, cbattribute : DWORD) -> windows_core::HRESULT);
 windows_core::link!("user32.dll" "system" fn EndDeferWindowPos(hwinposinfo : HDWP) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn EnumDisplayMonitors(hdc : HDC, lprcclip : LPCRECT, lpfnenum : MONITORENUMPROC, dwdata : LPARAM) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn EnumThreadWindows(dwthreadid : DWORD, lpfn : WNDENUMPROC, lparam : LPARAM) -> windows_core::BOOL);
@@ -84,6 +85,7 @@ windows_core::link!("user32.dll" "system" fn GetWindowTextW(hwnd : HWND, lpstrin
 windows_core::link!("user32.dll" "system" fn GetWindowThreadProcessId(hwnd : HWND, lpdwprocessid : LPDWORD) -> DWORD);
 windows_core::link!("kernel32.dll" "system" fn GlobalAlloc(uflags : UINT, dwbytes : SIZE_T) -> HGLOBAL);
 windows_core::link!("comctl32.dll" "system" fn InitCommonControlsEx(picce : *const INITCOMMONCONTROLSEX) -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn InternalGetWindowText(hwnd : HWND, pstring : windows_core::PWSTR, cchmaxcount : i32) -> i32);
 windows_core::link!("user32.dll" "system" fn IsIconic(hwnd : HWND) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn IsWindow(hwnd : HWND) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn IsWindowVisible(hwnd : HWND) -> windows_core::BOOL);
@@ -91,9 +93,11 @@ windows_core::link!("user32.dll" "system" fn LoadCursorW(hinstance : HINSTANCE, 
 windows_core::link!("user32.dll" "system" fn LoadImageW(hinst : HINSTANCE, name : windows_core::PCWSTR, r#type : UINT, cx : i32, cy : i32, fuload : UINT) -> HANDLE);
 windows_core::link!("user32.dll" "system" fn MonitorFromPoint(pt : POINT, dwflags : DWORD) -> HMONITOR);
 windows_core::link!("user32.dll" "system" fn MonitorFromWindow(hwnd : HWND, dwflags : DWORD) -> HMONITOR);
+windows_core::link!("kernel32.dll" "system" fn OpenProcess(dwdesiredaccess : DWORD, binherithandle : windows_core::BOOL, dwprocessid : DWORD) -> HANDLE);
 windows_core::link!("user32.dll" "system" fn PeekMessageW(lpmsg : LPMSG, hwnd : HWND, wmsgfiltermin : UINT, wmsgfiltermax : UINT, wremovemsg : UINT) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn PostMessageW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn PostThreadMessageW(idthread : DWORD, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> windows_core::BOOL);
+windows_core::link!("kernel32.dll" "system" fn QueryFullProcessImageNameW(hprocess : HANDLE, dwflags : DWORD, lpexename : windows_core::PWSTR, lpdwsize : PDWORD) -> windows_core::BOOL);
 windows_core::link!("kernel32.dll" "system" fn QueryThreadCycleTime(threadhandle : HANDLE, cycletime : PULONG64) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn RegisterClassExW(param0 : *const WNDCLASSEXW) -> ATOM);
 windows_core::link!("kernel32.dll" "system" fn RegisterWaitForSingleObject(phnewwaitobject : PHANDLE, hobject : HANDLE, callback : WAITORTIMERCALLBACK, context : PVOID, dwmilliseconds : ULONG, dwflags : ULONG) -> windows_core::BOOL);
@@ -875,6 +879,9 @@ pub const DQTAT_COM_ASTA: DISPATCHERQUEUE_THREAD_APARTMENTTYPE = 1;
 pub const DQTAT_COM_NONE: DISPATCHERQUEUE_THREAD_APARTMENTTYPE = 0;
 pub const DQTYPE_THREAD_CURRENT: DISPATCHERQUEUE_THREAD_TYPE = 2;
 pub const DUPLICATE_SAME_ACCESS: i32 = 2;
+pub const DWMWA_CLOAKED: DWMWINDOWATTRIBUTE = 14;
+pub const DWMWA_EXTENDED_FRAME_BOUNDS: DWMWINDOWATTRIBUTE = 9;
+pub type DWMWINDOWATTRIBUTE = i32;
 pub type DWORD = u32;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -6052,6 +6059,7 @@ pub struct NONCLIENTMETRICSW {
 pub type OSVERSIONINFOW = _OSVERSIONINFOW;
 pub type PBYTE = *mut u8;
 pub type PCACTCTXW = *const ACTCTXW;
+pub type PDWORD = *mut u32;
 pub type PGUITHREADINFO = *mut GUITHREADINFO;
 pub type PHANDLE = *mut *mut core::ffi::c_void;
 pub const PM_REMOVE: i32 = 1;
@@ -6061,6 +6069,7 @@ pub struct POINT {
     pub x: LONG,
     pub y: LONG,
 }
+pub const PROCESS_QUERY_LIMITED_INFORMATION: i32 = 4096;
 pub type PRTL_OSVERSIONINFOW = *mut _OSVERSIONINFOW;
 pub type PULONG64 = *mut u64;
 pub type PVOID = *mut core::ffi::c_void;

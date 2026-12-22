@@ -2,6 +2,8 @@ mod command;
 mod components;
 mod dpi;
 pub mod monitor;
+/// ほかの窓の事実の値と、読みと見張りを差し替えられる口。
+mod other_window;
 /// DPI／拡大率遷移の観測チャネル（専用 target・既定 OFF・レコード語彙の純関数）。
 ///
 /// 判定側（`areka-runtime` の `transition_judge`）とサインオフ手順書が語彙を直接参照するため、
@@ -31,6 +33,7 @@ pub(crate) mod zorder_pair_test_support;
 pub use command::*;
 pub use components::*;
 pub use dpi::*;
+pub use other_window::*;
 pub use window_band::*;
 pub use window_handle::*;
 pub use window_hidden::*;

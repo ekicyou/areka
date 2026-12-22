@@ -195,12 +195,15 @@
   DeleteObject
   DestroyCursor
   DestroyWindow
+  DWMWA_CLOAKED
+  DWMWA_EXTENDED_FRAME_BOUNDS
   DispatchMessageW
   DispatcherQueueOptions
   DragFinish
   DragQueryFileW
   DuplicateHandle
   DwmFlush
+  DwmGetWindowAttribute
   ERROR_ACCESS_DENIED
   ERROR_INSUFFICIENT_BUFFER
   ERROR_INVALID_WINDOW_HANDLE
@@ -366,6 +369,7 @@
   IWICPalette::{HasAlpha}
   IWICPixelFormatInfo2::{SupportsTransparency}
   InitCommonControlsEx
+  InternalGetWindowText
   IsIconic
   IsWindow
   IsWindowVisible
@@ -392,11 +396,14 @@
   MonitorFromWindow
   NONCLIENTMETRICSW
   OSVERSIONINFOW
+  OpenProcess
   PM_REMOVE
   POINT
+  PROCESS_QUERY_LIMITED_INFORMATION
   PeekMessageW
   PostMessageW
   PostThreadMessageW
+  QueryFullProcessImageNameW
   QueryThreadCycleTime
   RECT
   RPC_E_CHANGED_MODE

@@ -102,7 +102,7 @@ pub(crate) fn expected_band(op: BandOp) -> Option<bool> {
 }
 
 /// 順位を測るときに最上から辿る窓の上限（これを超えた先の窓は測れない＝奥の端）。
-const RANK_WALK_LIMIT: usize = 4096;
+pub(super) const RANK_WALK_LIMIT: usize = 4096;
 
 /// 確定段の系：列の指令を積まれた順に当て、この巡に HWND が付いた印のある窓を帯へ入れ、
 /// 列を空にする。
@@ -239,7 +239,7 @@ fn key(hwnd: HWND) -> usize {
 // ============================================================================
 
 /// 最上のトップレベル窓。
-fn os_top() -> Option<HWND> {
+pub(super) fn os_top() -> Option<HWND> {
     #[cfg(test)]
     if let Some(scripted) = tests::double::top() {
         return scripted;
@@ -250,7 +250,7 @@ fn os_top() -> Option<HWND> {
 }
 
 /// 生の重なりで 1 つ奥の窓（不可視の窓も含む）。
-fn os_next(hwnd: HWND) -> Option<HWND> {
+pub(super) fn os_next(hwnd: HWND) -> Option<HWND> {
     #[cfg(test)]
     if let Some(scripted) = tests::double::next(hwnd) {
         return scripted;
