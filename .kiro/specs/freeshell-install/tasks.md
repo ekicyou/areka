@@ -138,7 +138,7 @@
   - _Dispatch: standard — 重なりを見る相手の選び方_
   - _Requirements: 1.6, 3.1, 3.3, 3.6, 9.2, 12.1_
 
-- [ ] 5.2 入れた後の隠れ・名前の違い・識別子のかぶりを記録する
+- [x] 5.2 入れた後の隠れ・名前の違い・識別子のかぶりを記録する
   - 入れたフリーシェルが今のゴーストの中の同じ名前かエイリアスに隠れるとき、隠した側と一緒に記録する。`accept` のあるシェルの今の隠れの記録には混ぜない
   - 上書きで `descript.txt` の `name` が変われば、前と後の名前を警告に残す。同梱のバルーンがほかの根の同じ名前を隠すか隠されれば、どちらが隠れたかを記録する
   - 入れた後に、識別子のかぶりの警告を出す
@@ -233,13 +233,13 @@
 - 2.1 で直した（1.1 のレビュー）: `AREKA_USER_ROOT` がゴーストのフォルダを指すと、`plan_copy(Shell)` がその中の `shell/<名>` を写し先にする。`Shell` のときは同じ除き方（`catalog_shells::holds_shared_shells`、今は `pub(crate)`）を当てる。更新（6.1）も同じ関数を通る。
 - 新しいワークツリーでは、i686 の helper と試験用 DLL を先に建てないと `areka-ghost` の `shiori4_*` が 9 本赤になる（この枝では建て済み）。
 - `overlaps_alias` は書く直前に呼ぶ（5.1・6.1）。早く調べると、その後にできたジャンクションの先を見落とす。
-- 5.2 で直す（1.3 のレビュー）: `install/worker.rs` の `note_hidden_by_alias` の `InstallKind::Shell` の腕は、`shells_for(..).hidden` をフォルダ名だけで絞る。ゴーストへ入れたシェルと同じ名前の最上位のシェルが在ると、`installed_hidden_by_alias` を誤って残す。段（`shell_tier` がゴーストの中）でも絞り、この場合を試験で固定する。
+- 5.2 で直した（1.3 のレビュー）: `install/worker.rs` の `note_hidden_by_alias` の `InstallKind::Shell` の腕は、`shells_for(..).hidden` をフォルダ名だけで絞る。ゴーストへ入れたシェルと同じ名前の最上位のシェルが在ると、`installed_hidden_by_alias` を誤って残す。段（`shell_tier` がゴーストの中）でも絞り、この場合を試験で固定する。
 - 記憶のフォルダ名（1.4）: 64 字と 40 字は、頭の `id-` を含めた出来上がりの名前の UTF-16 の単位で数える。ハッシュの 16 進は大文字。公開した後は変えない。
 - 範囲外の揺れ（完了の棚卸で起票するか決める）: `areka` の `balloon_with_arrows_shows_the_arrows_where_the_screen_does`（`crates/areka/src/mcp/dump_balloon_gpu_tests.rs`）が、1.5 の後の丸ごとの試験で 1 回だけ赤になった（「描画面がまだ合成されていない」）。ビルドとほかの試験を並べて走らせていた間のこと。決まった 3 フレームだけ進めて印の面を読むので、合成が間に合わないと落ちると見ている。単独で回すと 4 回とも緑。
   - 2.3 の後の丸ごとの試験では、同じファイルの別の 1 本 `arrows_not_yet_composed_wait_for_the_next_frame` が赤になった（860 行。次のフレームの後も印を積めないまま）。前の 1 本は緑だった。どちらも矢印の印の合成が決まったフレーム数で済むと見込む試験で、ほかの試験とビルドを並べていた間に出た。`/kiro-complete` の全体テスト（机を取った走り）でも出たら、許す赤とせずに原因を調べる。
 - 8.2 で直す（2.2 のレビュー）: `doc/COMPAT_ARCHITECTURE.md` の「`areka-nar` の拒否の 13 種」の行も古くなった。種類は 15（`ReservedDirectory` → `unsupported`、`MissingShellDescript` → `invalid type`）。設計が名指しする 3 行のほかにこの行も直す。
 - 4.2 で足した（3 の申し送り）: 読み直しの `current_skin`（`reload.rs`）が `shared` を `shell_tier` から決める所には、まだ試験が無い。
-- 5.2 で確かめる（3 のレビュー）: ゴーストの中の `descript.txt` の無いフォルダが最上位のシェルを隠すと、`lastinstalled` の理由は `LastInstalledMissing` になる。原因は `installed_shell_hidden` の記録で読めるようにする（`GhostShells::hidden` には入っている）。
+- 5.2 で確かめた（3 のレビュー）: ゴーストの中の `descript.txt` の無いフォルダが最上位のシェルを隠すと、`lastinstalled` の理由は `LastInstalledMissing` になる。原因は `installed_shell_hidden` の記録で読めるようにする（`GhostShells::hidden` には入っている）。
 - PR の本文に書く（4.2 のレビュー）: シェルの記憶が無いゴーストを更新して既定のシェルの名前が変わったとき、これまでは読み直しで新しい既定へ替わったが、今は次の起動まで前のシェルのままになる。
 - full suite: left to /kiro-complete（この spec のタスクと最後の検証では、触ったクレートのテストと `cargo check --workspace --all-targets` を回す）。
 - 7.1 で足す（4.3 のレビュー）: 最上位の A → ゴーストの中の B → 最上位の A と切り替えて、A の値が読み直せること。

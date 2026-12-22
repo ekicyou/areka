@@ -8,12 +8,13 @@ use std::path::{Path, PathBuf};
 
 use areka_ghost::catalog_roots::{
     StoreKind, find_balloon, find_ghost, install_root, is_alias_origin, overlaps_alias,
-    same_folder_name, same_root,
+    same_folder_name, same_root, survey,
 };
 use areka_ghost::catalog_shells::find_shared_shell;
 use areka_ghost::{BasewareRoot, BasewareRoots};
 use areka_nar::{
-    InstallKind, InstallManifest, InstallOutcome, InstallRequest, IoPhase, NarArchive, NarError,
+    InstallKind, InstallManifest, InstallOutcome, InstallRequest, InstalledElement, IoPhase,
+    NarArchive, NarError,
 };
 use areka_session::roots::user_root::{CopyPlan, plan_copy};
 
@@ -169,6 +170,69 @@ impl CatalogDestinations {
             })
             .find(|dir| overlaps_alias(&self.original, dir))
     }
+
+    /// 書庫を入れ、入れ終えたら要素ごとに info `install_placed` を残す。フリーシェルなら、変わった名前と
+    /// 同梱のバルーンの隠れも残す。
+    pub(super) fn install(
+        &self,
+        archive: &NarArchive,
+        target_ghost: Option<&str>,
+    ) -> Result<InstallOutcome, NarError> {
+        let manifest = archive.manifest();
+        let free_shell = matches!(manifest.kind, InstallKind::FreeShell { .. });
+        // 写しへ書くときも、入れる前の名前は見えている元の物。
+        let before = free_shell
+            .then(|| find_shared_shell(&self.roots, &manifest.directory))
+            .flatten();
+        let outcome = archive.install(&InstallRequest {
+            roots: self,
+            target_ghost,
+        })?;
+        for element in &outcome.installed {
+            // 答えは並びの写しの綴りなので、置いたパスはどれかの根の綴りで始まる（並びから外れた
+            // 起動中のゴーストの根へ入れたときだけ、その場所から導いた根）。
+            let root = self
+                .roots
+                .roots()
+                .iter()
+                .map(|r| r.dir())
+                .chain(self.running.as_deref().and_then(|d| d.parent()?.parent()))
+                .find(|dir| element.path.starts_with(dir));
+            tracing::info!(
+                event = "install_placed",
+                kind = ?element.kind,
+                root = %root.map(|d| d.display().to_string()).unwrap_or_default(),
+                folder = %element.path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default(),
+                "[install] 入れた先"
+            );
+        }
+        if free_shell && let Some((body, companions)) = outcome.installed.split_first() {
+            if let Some(before) = before {
+                log_shell_name_change(&before.entry.identity.name, &body.path);
+            }
+            if !companions.is_empty() {
+                self.log_companion_overlap(companions);
+            }
+        }
+        Ok(outcome)
+    }
+
+    /// 同梱のバルーンがほかの根の同じフォルダ名を隠すか隠されるなら info `shared_companion_overlap`。
+    fn log_companion_overlap(&self, companions: &[InstalledElement]) {
+        for h in survey(&self.roots).hidden {
+            let involved =
+                |c: &InstalledElement| same_root(&c.path, &h.hidden) || same_root(&c.path, &h.by);
+            if h.kind == StoreKind::Balloon && companions.iter().any(involved) {
+                tracing::info!(
+                    event = "shared_companion_overlap",
+                    folder = h.folder.as_str(),
+                    hidden = %h.hidden.display(),
+                    by = %h.by.display(),
+                    "[install] フリーシェルに同梱のバルーンと、ほかの根の同じフォルダ名のバルーンの片方が隠れます"
+                );
+            }
+        }
+    }
 }
 
 impl areka_nar::InstallRoots for CatalogDestinations {
@@ -242,29 +306,29 @@ pub(crate) fn install_into(
             survivors: Box::default(),
         });
     };
-    let outcome = archive.install(&InstallRequest {
-        roots: &dest,
-        target_ghost,
-    })?;
-    for element in &outcome.installed {
-        // 答えは並びの写しの綴りなので、置いたパスはどれかの根の綴りで始まる（並びから外れた
-        // 起動中のゴーストの根へ入れたときだけ、その場所から導いた根）。
-        let root = dest
-            .roots
-            .roots()
-            .iter()
-            .map(|r| r.dir())
-            .chain(dest.running.as_deref().and_then(|d| d.parent()?.parent()))
-            .find(|dir| element.path.starts_with(dir));
-        tracing::info!(
-            event = "install_placed",
-            kind = ?element.kind,
-            root = %root.map(|d| d.display().to_string()).unwrap_or_default(),
-            folder = %element.path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default(),
-            "[install] 入れた先"
+    dest.install(archive, target_ghost)
+}
+
+/// 上書きした最上位のシェル（`dir`）の `name` が入れる前と違えば warn `shared_shell_name_changed`。
+fn log_shell_name_change(before: &Option<String>, dir: &Path) {
+    let after = shell_name(dir);
+    if *before != after {
+        tracing::warn!(
+            event = "shared_shell_name_changed",
+            dir = %dir.display(),
+            before = before.as_deref().unwrap_or_default(),
+            after = after.as_deref().unwrap_or_default(),
+            "[install] 上書きした最上位のシェルの名前が変わりました"
         );
     }
-    Ok(outcome)
+}
+
+/// `<根>/shell/<名>` の `descript.txt` の `name`。
+fn shell_name(dir: &Path) -> Option<String> {
+    let root = dir.parent()?.parent()?.to_path_buf();
+    let folder = dir.file_name()?.to_str()?;
+    let shell = find_shared_shell(&BasewareRoots::single(root), folder)?;
+    shell.entry.identity.name
 }
 
 fn log_head_skipped(head: &Path, root: &Path) {

@@ -2,13 +2,17 @@
 //!
 //! 今のゴーストを見ずに受け取り最上位の `shell/` へ入れること・起動の前の口と控え・最上位の `shell/` の
 //! 置き場にできる根が無いときと入れ先がエイリアスと重なるときに書かずに断ること・実行ファイルの隣の
-//! シェルへの上書きが写しへ書くことを、本物の `areka-nar` を走らせて確かめる。
+//! シェルへの上書きが写しへ書くこと・入れた後の隠れと名前の違いと識別子のかぶりの記録を、本物の
+//! `areka-nar` を走らせて確かめる。
 
 use areka_ghost::{Aliases, BasewareRoot, BasewareRoots, ShellAlias};
 use areka_nar::{InstallKind, InstallRequest};
-use areka_runtime::shell_balloon_resolve::LastInstalledShell;
+use areka_runtime::shell_balloon_resolve::{
+    LastInstalledShell, NotFoundReason, installed_for, resolve_skin_target, shell_candidates_in,
+};
+use areka_runtime::skin_switch::{SkinKind, SkinSpec};
 use bevy_ecs::world::World;
-use log_capture_kit::capture;
+use log_capture_kit::{CapturedEvent, capture};
 use sample_ghost_kit::{NarBuilder, install_txt};
 use temp_path_kit::TempPath;
 
@@ -17,6 +21,7 @@ use super::*;
 use crate::install::before_boot_ports::BootPorts;
 use crate::install::desk::place_last_installed;
 use crate::install::destination::{CatalogDestinations, install_into};
+use crate::install::worker::carry_record;
 use crate::session_tests::{events_named, junction, tree, write_descript};
 
 /// 名乗り方 2 通り（`type` の行と、読み取った種別）。
@@ -376,4 +381,314 @@ fn overwriting_a_bundled_shell_writes_to_the_copy_and_checks_both_places() {
     );
     assert!(copy.join("kept.txt").is_file());
     assert!(user.join("balloon/kaku/descript.txt").is_file());
+}
+
+/// 記録 `name` の、挙げた欄の値を順に。
+fn fields(events: &[CapturedEvent], name: &str, keys: &[&str]) -> Vec<Vec<String>> {
+    events_named(events, name)
+        .iter()
+        .map(|e| {
+            keys.iter()
+                .map(|key| {
+                    e.field(key)
+                        .unwrap_or("(欄なし)")
+                        .trim_matches('"')
+                        .to_owned()
+                })
+                .collect()
+        })
+        .collect()
+}
+
+fn shown(path: &Path) -> String {
+    path.display().to_string()
+}
+
+/// 根 1 つとその中のゴースト `g`。
+fn root_with_ghost(tmp: &TempPath) -> (std::path::PathBuf, std::path::PathBuf) {
+    let root = tmp.child("root");
+    let ghost = root.join("ghost").join("g");
+    write_descript(&ghost.join("ghost").join("master"), "name,G");
+    (root, ghost)
+}
+
+fn dress_record(kind: InstallKind, ghost_folder: Option<&str>) -> InstalledRecord {
+    InstalledRecord {
+        kind,
+        object_name: "きがえ".to_owned(),
+        folder: "dress".to_owned(),
+        ghost_folder: ghost_folder.map(str::to_owned),
+    }
+}
+
+/// 今のゴーストの中の同じ名前（`descript.txt` が無くても）かエイリアスに隠れるときだけ、隠した側と一緒に
+/// 記録し、`lastinstalled` も当たらない。シェルのエイリアスに隠れた物の記録には混ざらない。
+#[test]
+fn a_hidden_free_shell_is_noted_with_what_hides_it() {
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    enum By {
+        Nothing,
+        OtherName,
+        GhostShell,
+        FolderWithoutDescript,
+        Alias,
+    }
+    for by in [
+        By::Nothing,
+        By::OtherName,
+        By::GhostShell,
+        By::FolderWithoutDescript,
+        By::Alias,
+    ] {
+        let tmp = TempPath::under_target("install-freeshell-hidden");
+        let (root, ghost) = root_with_ghost(&tmp);
+        let mut roots = BasewareRoots::single(root.clone());
+        let inner = ghost.join("shell").join("Dress");
+        let hider = match by {
+            By::Nothing => None,
+            By::OtherName => {
+                write_descript(&ghost.join("shell").join("master"), "name,Dress");
+                None
+            }
+            By::GhostShell => {
+                write_descript(&inner, "name,Own");
+                Some((inner, NotFoundReason::LastInstalledHidden))
+            }
+            By::FolderWithoutDescript => {
+                std::fs::create_dir_all(&inner).expect("フォルダ");
+                Some((inner, NotFoundReason::LastInstalledMissing))
+            }
+            By::Alias => {
+                // エイリアスはゴーストの中の同じ名前も隠すが、残すのは入れたほうだけ。
+                write_descript(&inner, "name,Own");
+                let dev = tmp.child("dev").join("dress");
+                write_descript(&dev, "name,Dev");
+                roots = roots.with_aliases(Aliases {
+                    shells: vec![ShellAlias {
+                        ghost: "g".to_owned(),
+                        dir: dev.clone(),
+                    }],
+                    ..Default::default()
+                });
+                Some((dev, NotFoundReason::LastInstalledHidden))
+            }
+        };
+        let nar = write_nar(&tmp, "dress.nar", free_shell("type,freeshell"));
+        let archive = NarArchive::open(&nar).expect("読める");
+        install_into(&roots, &archive, None, None).expect("入る");
+        let record = dress_record(archive.manifest().kind, None);
+
+        let (carried, events) = capture(|| carry_record(Some(&roots), Some(&ghost), record));
+
+        let installed = root.join("shell").join("dress");
+        let expected: Vec<_> = hider
+            .iter()
+            .map(|(dir, _)| vec!["dress".to_owned(), shown(&installed), shown(dir)])
+            .collect();
+        assert_eq!(
+            fields(
+                &events,
+                "installed_shell_hidden",
+                &["folder", "installed", "by"]
+            ),
+            expected,
+            "{by:?}"
+        );
+        assert!(
+            events_named(&events, "installed_shell_hidden")
+                .iter()
+                .all(|e| e.level == tracing::Level::INFO)
+        );
+        assert!(events_named(&events, "installed_hidden_by_alias").is_empty());
+
+        let mut world = World::new();
+        place_last_installed(&mut world, carried);
+        let found = resolve_skin_target(
+            &shell_candidates_in(&roots, &ghost),
+            &SkinSpec::Name("lastinstalled".to_owned()),
+            None,
+            installed_for(&world, SkinKind::Shell, &ghost)
+                .as_ref()
+                .map_err(|reason| *reason),
+            |_| 0,
+        );
+        assert_eq!(
+            found.map(|c| c.dir),
+            match hider {
+                Some((_, reason)) => Err(reason),
+                None => Ok(installed),
+            },
+            "{by:?}"
+        );
+    }
+}
+
+/// ゴーストへ入れたシェルが同じ名前の最上位のシェルを隠しても、エイリアスに隠れた記録もフリーシェルの
+/// 記録も出ない。エイリアスが両方を隠すときは、入れたほうの 1 件だけ。
+#[test]
+fn a_shared_shell_of_the_same_name_does_not_join_the_note_of_a_ghosts_shell() {
+    for aliased in [false, true] {
+        let tmp = TempPath::under_target("install-freeshell-ghost-shell");
+        let (root, ghost) = root_with_ghost(&tmp);
+        write_descript(&root.join("shell").join("dress"), "name,Shared");
+        let installed = ghost.join("shell").join("dress");
+        write_descript(&installed, "name,Own");
+        let mut roots = BasewareRoots::single(root);
+        let mut expected = Vec::new();
+        if aliased {
+            let dev = tmp.child("dev").join("dress");
+            write_descript(&dev, "name,Dev");
+            expected.push(vec![shown(&installed), shown(&dev)]);
+            roots = roots.with_aliases(Aliases {
+                shells: vec![ShellAlias {
+                    ghost: "g".to_owned(),
+                    dir: dev,
+                }],
+                ..Default::default()
+            });
+        }
+
+        let record = dress_record(InstallKind::Shell, Some("g"));
+        let (_, events) = capture(|| carry_record(Some(&roots), Some(&ghost), record));
+
+        assert_eq!(
+            fields(&events, "installed_hidden_by_alias", &["installed", "by"]),
+            expected
+        );
+        assert!(events_named(&events, "installed_shell_hidden").is_empty());
+    }
+}
+
+/// 識別子が同じ最上位のシェルが在れば、フリーシェルを入れた後にだけ警告する。起動の前でも出る。
+#[test]
+fn a_shell_id_clash_is_warned_after_installing_a_free_shell() {
+    let tmp = TempPath::under_target("install-freeshell-clash");
+    let (root, ghost) = root_with_ghost(&tmp);
+    let other = root.join("shell").join("other");
+    write_descript(&other, "name,Other\r\nid,DRESS");
+    let nar = write_nar(&tmp, "dress.nar", free_shell("type,freeshell"));
+    let roots = BasewareRoots::single(root.clone());
+    let clash = "shared_shell_id_clash";
+
+    let (ends, events) =
+        capture(|| run_order(&order_of(&[&nar]), &mut BootPorts::new(roots.clone(), true)));
+
+    assert!(matches!(&ends[..], [ArchiveEnd::Installed(_)]), "{ends:?}");
+    let dirs = [shown(&root.join("shell").join("dress")), shown(&other)];
+    assert_eq!(
+        fields(&events, clash, &["a", "b", "occasion"]),
+        [[&dirs[..], &["install".to_owned()]].concat()]
+    );
+    assert_eq!(events_named(&events, clash)[0].level, tracing::Level::WARN);
+
+    let record = dress_record(InstallKind::Shell, Some("g"));
+    let (_, events) = capture(|| carry_record(Some(&roots), Some(&ghost), record));
+    assert!(events_named(&events, clash).is_empty());
+}
+
+/// 上書きで `name` が変わったときだけ、前と後の名前を警告に残す。写しへ書くときの前の名前は元の物。
+#[test]
+fn a_changed_shell_name_is_warned_with_both_names() {
+    for (before, bundled, expected) in [
+        (None, false, None),
+        (Some("name,Dress"), false, None),
+        (Some("name,Old"), false, Some("Old")),
+        (Some("craftman,x"), false, Some("")),
+        (Some("name,Old"), true, Some("Old")),
+    ] {
+        let tmp = TempPath::under_target("install-freeshell-renamed");
+        let (user, exe) = (tmp.child("user"), tmp.child("exe"));
+        std::fs::create_dir_all(&user).expect("書ける根");
+        std::fs::create_dir_all(&exe).expect("実行ファイルの隣");
+        let written = user.join("shell").join("dress");
+        if let Some(line) = before {
+            let at = if bundled { &exe } else { &user };
+            write_descript(&at.join("shell").join("dress"), line);
+        }
+        let nar = write_nar(&tmp, "dress.nar", free_shell("type,freeshell"));
+        let archive = NarArchive::open(&nar).expect("読める");
+        let dest = CatalogDestinations::new(BasewareRoots::new(vec![
+            BasewareRoot::user_root(user, false),
+            BasewareRoot::new(exe.clone()),
+        ]))
+        .expect("作れる")
+        .with_exe_dir(Some(exe));
+
+        let (outcome, events) = capture(|| dest.install(&archive, None));
+
+        assert_eq!(outcome.expect("入る").installed[0].path, written);
+        let name = "shared_shell_name_changed";
+        let expected: Vec<_> = expected
+            .map(|old| vec![shown(&written), old.to_owned(), "Dress".to_owned()])
+            .into_iter()
+            .collect();
+        assert_eq!(
+            fields(&events, name, &["dir", "before", "after"]),
+            expected,
+            "{before:?} bundled={bundled}"
+        );
+        assert!(
+            events_named(&events, name)
+                .iter()
+                .all(|e| e.level == tracing::Level::WARN)
+        );
+    }
+}
+
+/// 同梱のバルーンがほかの根の同じ名前を隠すか隠されるときだけ、どちらが隠れたかを残す。
+#[test]
+fn a_companion_balloon_overlapping_another_root_is_noted() {
+    for (balloon_at, shell_at, hides) in [
+        (None, 0, None),
+        (Some((1, "other")), 0, None),
+        (Some((0, "kaku")), 0, None),
+        (Some((1, "Kaku")), 0, Some(true)),
+        (Some((0, "Kaku")), 1, Some(false)),
+    ] {
+        let tmp = TempPath::under_target("install-freeshell-companion");
+        let dirs = [tmp.child("one"), tmp.child("two")];
+        for dir in &dirs {
+            std::fs::create_dir_all(dir).expect("根");
+        }
+        // 見えている根へ入るので、下の根へ入れたいときはそこに同じシェルを置く。
+        if shell_at == 1 {
+            write_descript(&dirs[1].join("shell").join("dress"), "name,Dress");
+        }
+        let there = balloon_at.map(|(at, name): (usize, &str)| {
+            let dir = dirs[at].join("balloon").join(name);
+            write_descript(&dir, "name,There");
+            dir
+        });
+        let nar = write_nar(&tmp, "dress.nar", free_shell_with_balloon());
+        let archive = NarArchive::open(&nar).expect("読める");
+        let roots = BasewareRoots::new(dirs.iter().cloned().map(BasewareRoot::new).collect());
+
+        let (outcome, events) = capture(|| install_into(&roots, &archive, None, None));
+
+        let placed = outcome.expect("入る").installed[1].path.clone();
+        assert_eq!(placed, dirs[shell_at].join("balloon").join("kaku"));
+        let name = "shared_companion_overlap";
+        let expected: Vec<_> = hides
+            .map(|hides| {
+                let there = there.expect("在る");
+                let (hidden, by) = if hides {
+                    (&there, &placed)
+                } else {
+                    (&placed, &there)
+                };
+                vec![shown(hidden), shown(by)]
+            })
+            .into_iter()
+            .collect();
+        assert_eq!(
+            fields(&events, name, &["hidden", "by"]),
+            expected,
+            "{balloon_at:?} {shell_at}"
+        );
+        assert!(events_named(&events, name).iter().all(|e| {
+            e.level == tracing::Level::INFO
+                && e.field_str("folder")
+                    .is_some_and(|f| f.eq_ignore_ascii_case("kaku"))
+        }));
+    }
 }

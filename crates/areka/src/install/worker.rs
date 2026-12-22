@@ -22,6 +22,7 @@ use areka_ghost::catalog_roots::{
     StoreKind, balloons_for, find_balloon, find_ghost, is_alias_origin, same_folder_name,
     shells_for, survey,
 };
+use areka_ghost::catalog_shells::{ShellTier, shell_tier};
 use areka_kanade::RaiseOutcome;
 use areka_nar::{InstallKind, InstallOutcome, NarArchive, NarError};
 use wintf::ecs::world::WakingSender;
@@ -35,6 +36,7 @@ use super::terms::TermsNotice;
 use super::{InstallOrder, InstallOrigin};
 use areka_session::alert::{self, YesNo};
 use areka_session::exit_wait::WorkGate;
+use areka_session::roots::report::{ReportOccasion, log_shell_id_clashes};
 
 /// 背景のスレッド（`install`・`install-fetch`）から窓口への頼みと知らせ。返信端を持つ頼みは、窓口が
 /// 答えるか落とす。
@@ -361,7 +363,8 @@ impl InstallPorts for DeskPorts {
     }
 }
 
-/// 入れた後の記録を目録の綴りに直し、バルーンだけなら隠れを判定する（背景のスレッドで呼ぶ）。
+/// 入れた後の記録を目録の綴りに直し、バルーンだけとフリーシェルなら今のゴーストの中の物に隠れるかを
+/// 判定する（背景のスレッドで呼ぶ）。フリーシェルなら識別子のかぶりも警告する。
 /// `ghost_dir` は今のゴーストの場所（無ければ隠れを見ない）。
 pub(super) fn carry_record(
     roots: Option<&BasewareRoots>,
@@ -376,6 +379,12 @@ pub(super) fn carry_record(
         && let (Some(roots), Some(dir)) = (roots, ghost_dir)
     {
         note_hidden_by_ghost(roots, dir, &record.folder);
+    }
+    if let (InstallKind::FreeShell { .. }, Some(roots)) = (record.kind, roots) {
+        if let Some(dir) = ghost_dir {
+            note_hidden_free_shell(roots, dir, &record.folder);
+        }
+        log_shell_id_clashes(roots, ReportOccasion::Install);
     }
     CarriedInstall {
         kind: record.kind,
@@ -444,7 +453,11 @@ fn note_hidden_by_alias(roots: &BasewareRoots, ghost_dir: Option<&Path>, record:
             .map(|dir| shells_for(roots, dir, true).hidden)
             .unwrap_or_default()
             .into_iter()
-            .filter(|h| same_folder_name(&h.folder, &record.folder))
+            .filter(|h| {
+                same_folder_name(&h.folder, &record.folder)
+                    && ghost_dir
+                        .is_some_and(|dir| shell_tier(roots, dir, &h.hidden) == ShellTier::Ghost)
+            })
             .map(|h| ("shell", h.folder, h.hidden, h.by))
             .collect(),
         InstallKind::FreeShell { .. } | InstallKind::Supplement => Vec::new(),
@@ -472,6 +485,24 @@ fn note_hidden_by_ghost(roots: &BasewareRoots, ghost_dir: &Path, folder: &str) {
             installed = %h.hidden.display(),
             by = %h.by.display(),
             "[install] 入れたバルーンは今のゴーストの中の同じフォルダ名に隠れます"
+        );
+    }
+}
+
+/// 入れたフリーシェルが今のゴーストのシェルのエイリアスか、ゴーストの中の同じフォルダ名（`descript.txt` が
+/// 無くても）に隠れるなら info `installed_shell_hidden` を残す。
+fn note_hidden_free_shell(roots: &BasewareRoots, ghost_dir: &Path, folder: &str) {
+    let hidden = shells_for(roots, ghost_dir, true).hidden;
+    if let Some(h) = hidden.iter().find(|h| {
+        same_folder_name(&h.folder, folder)
+            && shell_tier(roots, ghost_dir, &h.hidden) == ShellTier::Shared
+    }) {
+        tracing::info!(
+            event = "installed_shell_hidden",
+            folder = h.folder.as_str(),
+            installed = %h.hidden.display(),
+            by = %h.by.display(),
+            "[install] 入れたフリーシェルは今のゴーストでは同じフォルダ名に隠れます"
         );
     }
 }
