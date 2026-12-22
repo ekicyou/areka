@@ -140,3 +140,10 @@ fn the_display_zoom_keys_answer_their_defaults_until_a_fixed_writer_writes_them(
         }
     }
 }
+
+#[test]
+fn log_keep_days_answers_seven_while_nothing_is_remembered() {
+    let kvs = open(&MemBackend::new());
+
+    assert_eq!(kvs.get("areka.log.keepdays").as_deref(), Some("7"));
+}

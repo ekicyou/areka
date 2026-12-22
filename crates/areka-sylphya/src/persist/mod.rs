@@ -147,6 +147,8 @@ pub enum PersistKey {
     AnimatedImageMaxPixels,
     /// 動く絵の全コマの画素数の合計の上限 → 正準 key `areka.animated_image.max_total_pixels`。書式は [`PersistKey::AnimatedImageMaxFrames`] と同じ。
     AnimatedImageMaxTotalPixels,
+    /// 記録を残す日数 → 正準 key `areka.log.keepdays`。値は 1〜9999999999 の整数の文字（既定 7）。載せるスコープは呼び手の契約（本番は App）。
+    LogKeepDays,
 }
 
 impl PersistKey {
@@ -181,6 +183,7 @@ impl PersistKey {
             PersistKey::AnimatedImageMaxTotalPixels => {
                 "areka.animated_image.max_total_pixels".to_string()
             }
+            PersistKey::LogKeepDays => "areka.log.keepdays".to_string(),
         }
     }
 
@@ -220,6 +223,7 @@ impl PersistKey {
                 PersistKey::AnimatedImageMaxFrames,
                 PersistKey::AnimatedImageMaxPixels,
                 PersistKey::AnimatedImageMaxTotalPixels,
+                PersistKey::LogKeepDays,
             ]
             .into_iter()
             .find(|k| k.to_canonical_key() == key)
