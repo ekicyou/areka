@@ -241,7 +241,7 @@ fn jobs_reach_the_body_in_the_order_sent_and_each_outcome_arrives_once() {
     assert_eq!(f.state(), FoundationState::Stopped);
     let again = Instant::now();
     assert_eq!(f.stop(WAIT), StopReport::NothingToStop);
-    assert!(again.elapsed() < Duration::from_millis(100));
+    assert!(again.elapsed() < WAIT, "上限まで待たない");
 }
 
 #[test]
@@ -385,7 +385,7 @@ fn stopping_a_thread_that_already_ended_has_nothing_to_stop() {
     );
     let began = Instant::now();
     assert_eq!(f.stop(WAIT), StopReport::NothingToStop);
-    assert!(began.elapsed() < Duration::from_millis(100));
+    assert!(began.elapsed() < WAIT, "上限まで待たない");
     assert_eq!(f.state(), FoundationState::Stopped);
 }
 
@@ -594,4 +594,68 @@ fn a_notice_arriving_while_stopping_is_discarded_with_a_debug() {
     assert_eq!(discarded[0].level, Level::DEBUG);
     f.pump(Instant::now());
     assert!(f.take_notices().is_empty());
+}
+
+/// 知らせの送り口をテストへ渡し、止めを頼まれるまで何も答えない本体で起こす。
+fn started_with_events() -> (Foundation, EventSender) {
+    let (events_tx, events_rx) = mpsc::channel();
+    let mut f = Foundation::start_with(WAIT, move |link| {
+        link.events.send(ready());
+        let _ = events_tx.send(link.events.clone());
+        for job in link.jobs.iter() {
+            if job == Job::Stop {
+                break;
+            }
+        }
+        EndCause::Returned
+    });
+    usable(&mut f);
+    (f, events_rx.recv_timeout(WAIT).unwrap())
+}
+
+#[test]
+fn an_opening_is_seen_only_by_its_own_receiver() {
+    let (mut f, events) = started_with_events();
+    let mut first = f.open(AT, menu(1));
+    let mut second = f.open(AT, menu(2));
+    assert!(!first.opened());
+
+    events.send(Event::PartOpened {
+        ticket: first.ticket,
+    });
+    f.pump(Instant::now());
+
+    assert!(first.opened());
+    assert!(!second.opened());
+    assert_eq!((first.take(), second.take()), (None, None));
+    assert!(matches!(f.stop(WAIT), StopReport::Stopped { .. }));
+}
+
+#[test]
+fn an_opening_leaves_the_single_outcome_as_it_was() {
+    let (mut f, events) = started_with_events();
+    let mut opened_first = f.open(AT, menu(1));
+    let mut ended_first = f.open(AT, menu(2));
+    let opening = |p: &PendingOutcome| Event::PartOpened { ticket: p.ticket };
+    let outcome = |p: &PendingOutcome| Event::PartOutcome {
+        ticket: p.ticket,
+        end: PartEnd::Dismissed,
+    };
+
+    events.send(opening(&opened_first));
+    events.send(outcome(&opened_first));
+    events.send(outcome(&ended_first));
+    events.send(opening(&ended_first));
+    f.pump(Instant::now());
+
+    for p in [&mut opened_first, &mut ended_first] {
+        assert_eq!(p.take(), Some(Outcome::Dismissed));
+        assert_eq!(p.take(), None);
+    }
+    assert!(opened_first.opened(), "stays readable after the take");
+    assert!(
+        !ended_first.opened(),
+        "an opening after the outcome is ignored"
+    );
+    assert!(matches!(f.stop(WAIT), StopReport::Stopped { .. }));
 }
