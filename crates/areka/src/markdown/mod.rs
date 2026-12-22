@@ -1,5 +1,6 @@
 //! Markdown の説明書を、文章の窓に出す塊の列へ直す。
 
+mod html;
 mod links;
 
 use areka_reactor::Block;
