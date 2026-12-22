@@ -30,6 +30,7 @@ fn http_https_and_mailto_become_pressable() {
         "HTTPS://example.invalid/",
         "mailto:a@b.c",
         "https://例え.invalid/説明",
+        "http://[::1]/",
     ] {
         assert_eq!(sorted(url), open(url), "{url}");
     }
@@ -170,7 +171,7 @@ fn a_bare_url_ends_before_what_a_url_cannot_hold() {
     let url = "http://example.invalid/a";
     for after in [
         " ）", "）", "です", "。", "\u{3000}", "\n", "\u{200B}", "<", ">", "\"", "\\", "^", "{",
-        "|", "}", "`", ")", "]", ")b",
+        "|", "}", "`", ")", "]", ")b", "[^1]", "[注]", "[1]",
     ] {
         let text = format!("（{url}{after}");
         assert_eq!(found(&text), [url], "{text:?}");
@@ -206,6 +207,7 @@ fn what_is_not_a_bare_url_is_left_as_text() {
         "://a.b",
         "ＨＴＴＰ://a.b",
         "mailto:a@b.c",
+        "http://[::1]/",
     ] {
         assert!(found(text).is_empty(), "{text}");
     }

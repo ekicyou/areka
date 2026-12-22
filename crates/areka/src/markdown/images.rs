@@ -49,7 +49,6 @@ pub(super) struct TabImages<'a> {
     full: bool,
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "画像を塊に置く所がまだ無い"))]
 impl<'a> TabImages<'a> {
     pub(super) fn new(folder: &'a Path) -> Self {
         Self {
@@ -158,8 +157,8 @@ fn pixel_count(width: u32, height: u32) -> u64 {
     u64::from(width) * u64::from(height)
 }
 
-/// 記録に載せる、指し先の先頭の 100 字。
-fn head(written: &str) -> &str {
+/// 記録と代わりの文に載せる、先頭の 100 字。
+pub(super) fn head(written: &str) -> &str {
     let end = written.char_indices().nth(100);
     &written[..end.map_or(written.len(), |(at, _)| at)]
 }

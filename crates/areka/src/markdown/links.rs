@@ -6,7 +6,6 @@ use areka_session::readme::is_openable_link;
 use pulldown_cmark::LinkType;
 
 /// リンクの行き先の分け方。
-#[cfg_attr(not(test), expect(dead_code, reason = "リンクを塊に置く所がまだ無い"))]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Destination {
     /// 押せるリンク。
@@ -18,7 +17,6 @@ pub(super) enum Destination {
 }
 
 /// 書かれた行き先を分ける。
-#[cfg_attr(not(test), expect(dead_code, reason = "リンクを塊に置く所がまだ無い"))]
 pub(super) fn sort(kind: LinkType, written: &str) -> Destination {
     let url = match kind {
         LinkType::Email => format!("mailto:{written}"),
@@ -45,7 +43,6 @@ fn is_pressable(url: &str) -> bool {
 }
 
 /// 「文字（行き先）」の綴り。文字が空か行き先と同じなら、行き先だけ。
-#[cfg_attr(not(test), expect(dead_code, reason = "リンクを塊に置く所がまだ無い"))]
 pub(super) fn label(text: &str, destination: &str) -> String {
     let text = visible(text);
     let text = text.trim();
@@ -81,7 +78,6 @@ fn is_invisible(c: char) -> bool {
 }
 
 /// 文の中にそのまま書かれた `http://`・`https://` の URL の範囲を、現れた順に返す。
-#[cfg_attr(not(test), expect(dead_code, reason = "リンクを塊に置く所がまだ無い"))]
 pub(super) fn bare_urls(text: &str) -> Vec<Range<usize>> {
     let mut urls = Vec::new();
     let mut from = 0;
@@ -105,7 +101,7 @@ pub(super) fn bare_urls(text: &str) -> Vec<Range<usize>> {
 
 /// URL に使わない字か。
 fn ends_url(c: char) -> bool {
-    !c.is_ascii_graphic() || r#"<>"\^{|}`)]"#.contains(c)
+    !c.is_ascii_graphic() || r#"<>"\^{|}`)[]"#.contains(c)
 }
 
 #[cfg(test)]
