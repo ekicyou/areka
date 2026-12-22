@@ -583,7 +583,7 @@ pub(crate) enum BesideMove { Keep, Band(BandOp), After(HWND) }
 pub(crate) fn decide_beside(stack: &[Stacked], side: Option<BesideSide>, stay_on_top: bool) -> BesideMove;
 ```
 
-`decide_beside` の決まり（上から見て最初に当たったもの）:
+`decide_beside` の決まり（上から見て最初に当たったもの。相手の窓が測った並びに居なければ、相手「無し」の行を当てる）:
 
 | 相手 | 条件 | 答え |
 |---|---|---|
@@ -596,6 +596,7 @@ pub(crate) fn decide_beside(stack: &[Stacked], side: Option<BesideSide>, stay_on
 | 最前面でない・`front` | P が最前面か、P が無い | `Band(Raise)` |
 | 最前面・`front` | 自分の窓が全部、相手より手前 | `Keep` |
 | 最前面・`front` | P がある／無い | `After(P)`／`Band(Enter)` |
+| 最前面・`back` | 自分の窓に最前面でないものがある | `After(相手)`（直下に居ても、最前面の並びへ入れる。要件 7.5） |
 | `back` | 自分の窓が全部、相手より奥で、相手といちばん奥の自分の窓の間に `OtherApp` が無い | `Keep` |
 | `back` | ほか | `After(相手)` |
 
@@ -606,7 +607,7 @@ pub(crate) fn decide_beside(stack: &[Stacked], side: Option<BesideSide>, stay_on
   - `front` は、その場で一式の全部を帯の書き方に替える。相手が最前面でなければ `Band(Raise)`、最前面なら `Band(Enter)`。
   - `back` は順を変えず、次のきっかけを待つ。位置は付いて行く。ただし、相手が最前面でなく、「常に手前」でもないのに、自分の窓に最前面のものが残っているとき（前の相手が最前面だった）は、`Band(Leave)` だけを書く。要件 7.6 の戻しは、直下へ置けるかどうかによらない。
   - 管理者のプロセスが持つ窓は挿入位置にできず、`SetWindowPos` がエラー 5（アクセス拒否）を返す（調べの 3）。相手が管理者の窓の `back` は、いつもこの道に入る。`front` でも、P が管理者のプロセスの窓なら断られる。調べでは、前面の管理者の窓のすぐ手前に見えない IME の窓が在り、それを P にすると断られた。上の `front` の替え方は、窓の番号でなく `HWND_TOPMOST`・`HWND_NOTOPMOST` を挿入位置にするので、この場合も含む。別の作りは足さない。
-- 書いた後に測り直してもう 1 回 `decide_beside` を呼び、`Keep` でなければ `window_beside_unsettled` を 1 行残し、項目に「望みの順にならなかった」の印を付ける。書き直しはしない（繰り返しの輪を作らない）。`After` が断られた巡には、`window_beside_unsettled` を重ねて残さない。印は測り直した結果で決める。`back` は望みの順にならないので付き、`front` は帯の書き方で望みの順になれば付かない。印は、`request_order_check` のほかのきっかけで確かめて `Keep` になったとき、書いて望みの順になったとき、項目の内容が変わったときに消す。
+- 書いた後に測り直してもう 1 回 `decide_beside` を呼び、`Keep` でなければ `window_beside_unsettled` を 1 行残し、項目に「望みの順にならなかった」の印を付ける。書き直しはしない（繰り返しの輪を作らない）。例外は 1 つだけで、書いたのが `Band(Leave)` だったときは、測り直しの答えをもう 1 回だけ書いてから判じる。自分の窓に最前面のものとそうでないものが混じり、後者が相手の奥に居る形では、`Band(Leave)` だけでは奥の窓が残るため（要件 7.1）。`After` が断られた巡には、`window_beside_unsettled` を重ねて残さない。印は測り直した結果で決める。`back` は望みの順にならないので付き、`front` は帯の書き方で望みの順になれば付かない。印は、`request_order_check` のほかのきっかけで確かめて `Keep` になったとき、書いて望みの順になったとき、項目の内容が変わったときに消す。
 - `window_beside_failed` と `window_beside_unsettled` は、印が倒れていた項目でだけ残す。管理者の窓の奥に座って相手が動き続ける間、フレームごとに同じ行が並ばない。
 
 系は 2 つに分け、`FrameFinalize` の鎖に次の順で入れる: 組の確立 → 帯 → **`apply_window_beside`** → 組の維持 → 鎖 → **`recheck_window_beside`**。

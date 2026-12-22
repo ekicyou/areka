@@ -13,6 +13,12 @@ mod other_window_watch;
 pub mod transition_diag;
 /// 帯の働き（窓の印・帯の指令の列・常に手前の帯を書く唯一の所）。
 mod window_band;
+/// 相手の窓の直上・直下に置く判断。
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "重なりを測って書く側がまだ無い")
+)]
+mod window_beside;
 mod window_handle;
 mod window_hidden;
 mod window_pos;
