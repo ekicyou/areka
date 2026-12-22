@@ -191,13 +191,7 @@ fn parts_inside(path: &str) -> Option<Vec<&str>> {
     }
     let parts = path.split(['/', '\\']);
     let parts: Vec<_> = parts.filter(|part| !matches!(*part, "" | ".")).collect();
-    (!parts.is_empty() && parts.iter().all(|part| is_plain_name(part))).then_some(parts)
-}
-
-fn is_plain_name(name: &str) -> bool {
-    // Windows drops the spaces before the extension when it looks for devices: `NUL .png` is NUL.
-    let stem = name.split('.').next().unwrap_or(name).trim_end_matches(' ');
-    is_valid_one_level_name(name) && (stem.is_empty() || is_valid_one_level_name(stem))
+    (!parts.is_empty() && parts.iter().all(|part| is_valid_one_level_name(part))).then_some(parts)
 }
 
 /// PNG か JPEG の見出しから幅と高さを読む。どちらでもない・見出しが壊れているときは None。

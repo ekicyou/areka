@@ -159,7 +159,9 @@ fn is_usable_windows_name(component: &str) -> bool {
         return false;
     }
     // 「拡張子を除いた語」＝最初のドットより前。`CON.txt` も `CON.a.b` も予約。
+    // Windows は装置の名前を見るとき、ドットの前の空白を落とす（`NUL .png` は NUL）。
     let stem = component.split('.').next().unwrap_or(component);
+    let stem = stem.trim_end_matches(' ');
     !RESERVED_STEMS
         .iter()
         .any(|reserved| stem.eq_ignore_ascii_case(reserved))
