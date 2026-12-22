@@ -12,10 +12,12 @@
 //! 絶対パス）は [`skin_ref_name`]・[`skin_ref_path`]（`areka_runtime::skin_switch`）の 1 か所に置き、差し替えの相の
 //! `OnShellChanged`／`OnBalloonChange` も同じものを使う。
 
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 
 use areka_actor::reply_channel;
+use areka_ghost::catalog_shells::{ShellTier, shell_tier};
 use areka_kanade::{GapRaise, KanadeMsg, ShioriMethod};
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
@@ -206,11 +208,15 @@ fn request_skin_switch_with(
     let Some(ctx) = SwitchContext::read(world, seat) else {
         return SkinVerdict::NoContext;
     };
-    let (current, slot) = match req.kind {
-        SkinKind::Shell => (ctx.current_shell.clone(), 0),
-        SkinKind::Balloon => (ctx.current_balloon.clone(), 1),
+    let slot = match req.kind {
+        SkinKind::Shell => 0,
+        SkinKind::Balloon => 1,
     };
     let candidates = &*catalog[slot].get_or_insert_with(|| read(req.kind, &ctx));
+    let current = match req.kind {
+        SkinKind::Shell => ctx.current_shell_in(candidates),
+        SkinKind::Balloon => ctx.current_balloon.clone(),
+    };
     let installed = installed_for(world, req.kind, &ctx.ghost_dir);
     let target = match resolve_skin_target(
         candidates,
@@ -251,13 +257,20 @@ fn request_skin_switch_with(
             SkinOrigin::Menu | SkinOrigin::Script { raise_event: true }
         );
     // Ref1＝今のシェルの名前（目録の `name`、無ければフォルダ名・今のシェルが分からなければ空）。
+    // 目録で隠れているシェルの名前は、そのフォルダの descript.txt から読む。
     let raise = marked.then(|| {
-        let current_name = current.as_deref().map_or_else(String::new, |folder| {
-            candidates
+        let current_name = match (&current, &ctx.current_shell) {
+            (Some(folder), _) => candidates
                 .iter()
                 .find(|c| areka_ghost::same_folder_name(&c.folder, folder))
-                .map_or_else(|| folder.to_owned(), skin_ref_name)
-        });
+                .map_or_else(|| folder.clone(), skin_ref_name),
+            (None, Some(folder)) => ctx
+                .current_shell_dir
+                .as_deref()
+                .and_then(areka_ghost::catalog::descript_name)
+                .unwrap_or_else(|| folder.clone()),
+            (None, None) => String::new(),
+        };
         GapRaise {
             id: "OnShellChanging".to_owned(),
             references: vec![
@@ -372,6 +385,8 @@ pub(crate) struct SwitchContext {
     pub(super) kanade: std::sync::mpsc::Sender<KanadeMsg>,
     /// 今のシェルのフォルダ名（実行系のマウントの末尾・実行系が無ければ無し）。
     pub(super) current_shell: Option<String>,
+    /// 今のシェルのフォルダ（実行系のマウント・実行系が無ければ無し）。
+    pub(super) current_shell_dir: Option<std::path::PathBuf>,
     /// 今のバルーンのフォルダ名（席の決めの写し）。
     pub(super) current_balloon: Option<String>,
     /// 今のバルーンのフォルダ（席の決めの写し・シェルの差し替えで配置の値を読む先）。
@@ -422,9 +437,24 @@ impl SwitchContext {
             ghost_dir: session.ghost_dir().to_path_buf(),
             kanade,
             current_shell: session.current_shell_folder(),
+            current_shell_dir: session.current_shell_dir().map(Path::to_path_buf),
             current_balloon: current.balloon.folder.clone(),
             balloon_dir: current.balloon.dir.clone(),
             compose_mode: session.compose_mode(),
+        })
+    }
+
+    /// 候補の中の今のシェルのフォルダ名。同じフォルダ名でも最上位かどうかが違えば別のシェルなので `None`。
+    fn current_shell_in(&self, candidates: &[SkinCandidate]) -> Option<String> {
+        let shared = shell_tier(
+            &self.roots,
+            &self.ghost_dir,
+            self.current_shell_dir.as_deref()?,
+        ) == ShellTier::Shared;
+        self.current_shell.clone().filter(|folder| {
+            candidates
+                .iter()
+                .any(|c| c.shared == shared && areka_ghost::same_folder_name(&c.folder, folder))
         })
     }
 }

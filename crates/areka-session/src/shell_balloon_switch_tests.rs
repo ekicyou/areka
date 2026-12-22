@@ -84,6 +84,7 @@ fn context(kanade: mpsc::Sender<KanadeMsg>) -> SwitchContext {
         ghost_dir: PathBuf::from("ghost"),
         kanade,
         current_shell: None,
+        current_shell_dir: None,
         current_balloon: None,
         balloon_dir: PathBuf::from("balloon"),
         compose_mode: areka_emo_compose::ComposeMode::F16,

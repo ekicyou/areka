@@ -56,7 +56,7 @@ impl GhostSession {
     }
 
     /// 今のシェルのフォルダ（実行系のマウント）。実行系が無ければ `None`。
-    pub(crate) fn current_shell_dir(&self) -> Option<&Path> {
+    pub fn current_shell_dir(&self) -> Option<&Path> {
         Some(&self.ghost.as_ref()?.mount().shell.dir)
     }
 
