@@ -87,3 +87,12 @@
 ## 申し送り（other-ghost-talk より）
 
 - コミュニケートボックスから送った話しかけに返った台本を喋ったとき、`OnOtherGhostTalk` の Reference2 に `communicate` を付ける。`other-ghost-talk` は印の入れ物 `SpokenKinds`（`crates/areka-talk/src/spoken.rs`）を作り、今は `sstp-send,owned`（MCP の `sakurascript`）だけを立てている。印を足す場所と書き方は `.kiro/specs/completed/other-ghost-talk/design.md` の「Revalidation Triggers」と要件 6.6 を見る。
+
+## 2026-12-22 申し送り: コンパクトなレイアウト（要件に入れる）
+
+開発者の指示で、WinUI3 で作る画面はマウスで触ることを前提にした詰まったレイアウトにする（手本は Windows 11 のタスクマネージャー）。次を要件に入れる。
+
+- 寸法は自分で決めず、`reactor-compact-settings` が `areka-reactor` に作る共通の寸法の表・行の部品・密度の辞書を使う。
+- 入力の吹き出しは、入力欄とボタンを 1 行に並べる。題名や案内の文が要るときだけ、上に 1 行を足す。
+- 押せる所の高さは 24（拡大率 100% の画素）を下回らない。Windows の「テキストのサイズ」を大きくしても、文字が切れない。
+- **先に要るもの**に `reactor-compact-settings` を足す。
