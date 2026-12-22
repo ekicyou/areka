@@ -32,6 +32,7 @@ use super::{
     trimmed_homeurl,
 };
 use crate::menu::captions::{QueryReply, send_query};
+use crate::shared_shell_users::log_shared_shell_users;
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
 use areka_session::boot_config::BootContext;
 use areka_session::exit_wait::WorkGate;
@@ -135,8 +136,8 @@ pub(crate) fn drain(world: &mut World) {
 /// 背景スレッドの頼みを 1 件捌く。`Started`＝答え待ちなら走っているへ移し、預かりを `executing` で
 /// 断る（答え待ち以外では無操作）／`OrderDone`＝走っていないへ戻し、預かりを受付に掛け直す（`WorkerPanicked`
 /// は加えて送出端を捨て、次の依頼で起こし直す）／
-/// `Reload`＝[`reload`]（条件を満たせば同じゴーストへの切替を 1 回頼む）。正しさは
-/// 段の判定が持ち、頼みと生の要求の届く順に依らない。
+/// `Reload`＝[`reload`]（条件を満たせば同じゴーストへの切替を 1 回頼む）／`ShellChanged`＝依頼の席の
+/// ほかに、そのシェルを使っている席を記録する。正しさは段の判定が持ち、頼みと生の要求の届く順に依らない。
 fn answer(world: &mut World, ask: DeskAsk) {
     tracing::debug!(event = "update_desk_ask", ask = ?ask, "[update] 背景スレッドの頼みを受けました");
     let Some(mut desk) = world.get_non_send_mut::<UpdateDesk>() else {
@@ -162,6 +163,9 @@ fn answer(world: &mut World, ask: DeskAsk) {
             }
         }
         DeskAsk::Reload { ghost_dir, tail } => reload(world, &ghost_dir, tail),
+        DeskAsk::ShellChanged { dir } => {
+            log_shared_shell_users(world, &dir, "update", order_seat(world));
+        }
     }
 }
 

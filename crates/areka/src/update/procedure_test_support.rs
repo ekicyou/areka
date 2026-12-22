@@ -28,6 +28,8 @@ pub(super) enum Call {
     /// 読み直しの頼み（フォルダと後送りの列）。
     Reload(PathBuf, UpdateTail),
     Started,
+    /// シェルの中身が変わった知らせ。
+    ShellChanged(PathBuf),
 }
 
 /// エンジンの一周の台本（観測へ流す進捗と、返す結果）。
@@ -132,6 +134,12 @@ impl UpdatePorts for FakePorts {
 
     fn standard_started(&self) {
         self.calls.borrow_mut().push(Call::Started);
+    }
+
+    fn shell_changed(&self, dir: &Path) {
+        self.calls
+            .borrow_mut()
+            .push(Call::ShellChanged(dir.to_path_buf()));
     }
 }
 

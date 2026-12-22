@@ -31,7 +31,7 @@ pub(crate) fn log_shared_shell_users(
         .roots
         .roots()
         .iter()
-        .any(|root| holds_shared_shells(root) && same_root(&root.shell_store(), store));
+        .any(|root| same_root(&root.shell_store(), store) && holds_shared_shells(root));
     if !is_top {
         return;
     }

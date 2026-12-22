@@ -55,6 +55,8 @@ pub(crate) enum DeskAsk {
         ghost_dir: PathBuf,
         tail: UpdateTail,
     },
+    /// シェルのフォルダ `dir` の中身が変わった（写したときは写し先）。
+    ShellChanged { dir: PathBuf },
     /// 依頼 1 件が終わった。
     OrderDone,
     /// 依頼の最中にスレッドが倒れた（次の依頼でスレッドを起こし直す）。
@@ -311,6 +313,15 @@ impl UpdatePorts for KanadePorts {
         // 承諾待ち（`OnUpdateProcessExec` の答え待ち）は含めない。口を落とすと戻る。
         self.online_guard.set(Some(self.online.begin("update")));
         ask_desk(&self.desk, DeskAsk::Started);
+    }
+
+    fn shell_changed(&self, dir: &Path) {
+        ask_desk(
+            &self.desk,
+            DeskAsk::ShellChanged {
+                dir: dir.to_path_buf(),
+            },
+        );
     }
 }
 

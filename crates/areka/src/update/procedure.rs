@@ -1,9 +1,9 @@
 //! 更新の手続き（要求 1 件の一周・対象 1 つの一周）。
 //!
-//! 外とのやり取りは口 [`UpdatePorts`] の 6 つだけ（イベントを送って応えを待つ・リソースを 1 回
+//! 外とのやり取りは口 [`UpdatePorts`] の 7 つだけ（イベントを送って応えを待つ・リソースを 1 回
 //! 照会する・エンジンを 1 周回す・読み直しを頼む・標準の手続きが始まったと知らせる・対象を書く前に
-//! 整える）。本番の口は
-//! 背景スレッドの口、テストは偽の口。手続きは告知（`alert`）を呼ばない。
+//! 整える・シェルの中身が変わったと知らせる）。本番の口は背景スレッドの口、テストは偽の口。
+//! 手続きは告知（`alert`）を呼ばない。
 
 use std::path::Path;
 
@@ -36,6 +36,8 @@ pub(crate) trait UpdatePorts {
     /// 対象 1 つを扱う直前に整える（本番はシェルとエイリアスの重なりを見て、バルーンとシェルの
     /// フォルダを書ける所へ替える）。前の対象で依頼をやめたら呼ばない。既定は何もしない。
     fn prepare_target(&self, _target: &mut TargetSpec) {}
+    /// シェルのフォルダ `dir` の中身が変わった（書いた直後・この後で依頼をやめても呼び済み）。既定は何もしない。
+    fn shell_changed(&self, _dir: &Path) {}
 }
 
 /// イベントへの応え。
@@ -297,6 +299,9 @@ fn run_target(
                     leftovers,
                     ..
                 } => {
+                    if spec.kind == TargetKind::Shell {
+                        ports.shell_changed(&spec.dir);
+                    }
                     for item in undeletable {
                         tracing::warn!(event = "update_leftover", homeurl, path = %item.path.display(), error = %item.source, "[update] 更新はできましたが、消せなかった物が残っています");
                     }

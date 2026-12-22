@@ -4,7 +4,7 @@
 //! 定数を借りずに綴りで書く（写しの取り違えもここで赤になる）。
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use areka_update::FetchError;
 use tracing::Level;
@@ -628,4 +628,56 @@ fn rollback_failure_reports_fileio_and_logs_work_area() {
     assert_eq!(failed.field_str("work"), Some(work_text.as_str()));
     let target_text = target.dir.display().to_string();
     assert_eq!(failed.field("target"), Some(target_text.as_str()));
+}
+
+/// シェルの中身が変わった知らせは、エンジンが書いた直後（締めのイベントより前）に 1 回。途中で
+/// ゴーストが居なくなっても出る。変わらなかった・失敗したシェルと、ほかの種類の対象では出ない。
+#[test]
+fn a_changed_shell_is_reported_right_after_the_write_even_when_abandoned() {
+    let dir = PathBuf::from("root/target");
+    let run_one = |kind, script, closed: Option<&'static str>| {
+        let mut ports = FakePorts::new([script]);
+        ports.replies.extend(closed.map(|id| (id, Raised::Closed)));
+        let targets = vec![spec(kind, "target", Some(SHELL_URL))];
+        let order = order(targets, UpdateReason::Script, SummaryKind::Result);
+        let (end, _) = run(&order, &ports);
+        (end.ends, ports.calls())
+    };
+
+    for closed in [
+        None,
+        Some("OnUpdateOther.OnDownloadBegin"),
+        Some("OnUpdateOtherComplete"),
+    ] {
+        let (ends, calls) = run_one(TargetKind::Shell, script_changed(), closed);
+        assert_eq!(
+            ends == [TargetEnd::Abandoned],
+            closed.is_some(),
+            "{closed:?}: {ends:?}"
+        );
+        let told: Vec<_> = calls
+            .iter()
+            .filter(|c| matches!(c, Call::ShellChanged(_)))
+            .collect();
+        assert_eq!(told, [&Call::ShellChanged(dir.clone())], "{closed:?}");
+        let at = |want: fn(&Call) -> bool| calls.iter().position(want);
+        let changed = at(|c| matches!(c, Call::ShellChanged(_)));
+        assert!(at(|c| matches!(c, Call::RunEngine { .. })) < changed);
+        if let Some(complete) = at(|c| matches!(c, Call::Raise("OnUpdateOtherComplete", _))) {
+            assert!(changed < Some(complete), "{closed:?}");
+        }
+    }
+
+    for (kind, script) in [
+        (TargetKind::Shell, script_none()),
+        (TargetKind::Shell, script_fetch_failed(&dir)),
+        (TargetKind::Ghost, script_changed()),
+        (TargetKind::Balloon, script_changed()),
+    ] {
+        let (ends, calls) = run_one(kind, script, None);
+        assert!(
+            !calls.iter().any(|c| matches!(c, Call::ShellChanged(_))),
+            "{kind:?} {ends:?}"
+        );
+    }
 }

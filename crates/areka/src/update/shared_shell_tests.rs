@@ -3,7 +3,8 @@
 //! 窓口の対象の解決から本物のスレッド `update`（手続き・エンジン）までを通し、取得口だけを偽物にする。
 //! 確かめること: 今のシェルと `updateother` の名前で最上位のシェルが更新される・配布物のシェルは
 //! 書ける根の写しが更新され元が変わらない・`homeurl` の無いシェルは写さず飛ばす・エイリアスと重なる
-//! シェル（ジャンクションの先・写し先・待つ間にできた物）は 1 バイトも書かずに断る。
+//! シェル（ジャンクションの先・写し先・待つ間にできた物）は 1 バイトも書かずに断る・変わったシェルを
+//! 使う席のうち、頼んだ席だけが写しで起き直り、ほかの席は記録だけになる（頼んだ席が途中で閉じても残る）。
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
@@ -13,12 +14,22 @@ use areka_kanade::online::OnlineCounter;
 use areka_kanade::resources::ResourceOutcome;
 use areka_kanade::{KanadeMsg, RaiseOutcome};
 use areka_runtime::spine::{Progress, join_bounded, wait_recv};
+use log_capture_kit::{CapturedEvent, capture};
 use temp_path_kit::TempPath;
+use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::*;
 use crate::install::fetch_url_test_support::FakeFetch;
-use crate::session_tests::{junction, tree, write_descript};
+use crate::sample_test_support::switch_rig;
+use crate::session_tests::{events_named, junction, tree, write_descript};
 use crate::update::{SummaryKind, UpdateOrder};
+use areka_placement::seat::SeatMapForTest as _;
+use areka_session::ghost_seat_extra::boot_extra_seat;
+use areka_session::ghost_seats_test_support::first_seat;
+use areka_session::ghost_session::GhostSeatOrigin;
+use areka_session::ghost_session::ghost_seats::unseat;
+use areka_session::ghost_switch::SwitchInFlight;
+use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, copy_tree, standard_script};
 
 const HOMEURL: &str = "https://example.invalid/dress/";
 /// 配る 1 ファイルとその本文・MD5。
@@ -87,12 +98,8 @@ fn update(
     mut before_reply: impl FnMut(&str),
 ) -> Vec<(String, Vec<String>)> {
     static UNOBSERVED: OnlineCounter = OnlineCounter::new();
-    let manifest = format!("{FILE}\x01{BODY_MD5}\r\n");
-    let site = FakeFetch::new()
-        .serve(&format!("{HOMEURL}updates2.dau"), manifest.as_bytes())
-        .serve(&format!("{HOMEURL}{FILE}"), BODY);
     let (desk, asks) = waking_channel();
-    let (jobs, handle) = spawn_worker(desk, Arc::default(), site.maker(), &UNOBSERVED);
+    let (jobs, handle) = spawn_worker(desk, Arc::default(), site().maker(), &UNOBSERVED);
     let (kanade, rx) = mpsc::channel();
     jobs.send(UpdateJob {
         order: UpdateOrder {
@@ -110,12 +117,38 @@ fn update(
     .expect("仕事を渡す");
     drop(jobs);
 
+    let events = answer_kanade(&rx, |id| {
+        before_reply(id);
+        RaiseOutcome::NoReply
+    });
+    join_bounded("update", handle).expect("スレッドは終わる");
+    assert!(
+        asks.try_iter().any(|ask| ask == DeskAsk::OrderDone),
+        "依頼を終える"
+    );
+    events
+}
+
+/// 1 ファイルを配る更新先。
+fn site() -> FakeFetch {
+    let manifest = format!("{FILE}\x01{BODY_MD5}\r\n");
+    FakeFetch::new()
+        .serve(&format!("{HOMEURL}updates2.dau"), manifest.as_bytes())
+        .serve(&format!("{HOMEURL}{FILE}"), BODY)
+}
+
+/// kanade の代わりに依頼が終わるまで答え、送られたイベントを返す。`reply_for` は照会（`resources`・
+/// 答えは捨てる）とイベントの名前を受けて応えを決める。
+fn answer_kanade(
+    rx: &mpsc::Receiver<KanadeMsg>,
+    mut reply_for: impl FnMut(&str) -> RaiseOutcome,
+) -> Vec<(String, Vec<String>)> {
     let mut events = Vec::new();
     // 依頼が終わると口ごと送出端が落ちる。
-    while let Ok(msg) = wait_recv("kanade への送出", Progress::Unknown, &rx) {
+    while let Ok(msg) = wait_recv("kanade への送出", Progress::Unknown, rx) {
         match msg {
             KanadeMsg::ResourceQuery { ids, reply } => {
-                before_reply("resources");
+                reply_for("resources");
                 let answers = ids.into_iter().map(|id| (id, ResourceOutcome::NoContent));
                 let _ = reply.send(answers.collect());
             }
@@ -125,20 +158,15 @@ fn update(
                 reply,
                 ..
             } => {
-                before_reply(&id);
+                let outcome = reply_for(&id);
                 events.push((id, references));
                 if let Some(reply) = reply {
-                    let _ = reply.send(RaiseOutcome::NoReply);
+                    let _ = reply.send(outcome);
                 }
             }
             _ => panic!("照会とイベントだけが届く"),
         }
     }
-    join_bounded("update", handle).expect("スレッドは終わる");
-    assert!(
-        asks.try_iter().any(|ask| ask == DeskAsk::OrderDone),
-        "依頼を終える"
-    );
     events
 }
 
@@ -310,4 +338,148 @@ fn a_junction_to_an_alias_made_while_waiting_is_still_refused() {
         assert_eq!(events[at + 1].1[0], "readonly", "{swap_at}");
         assert_eq!(tree(&dev), before, "{swap_at}");
     }
+}
+
+/// 配布物の `dress` を A と B が使っている所（書ける根 `user` が先の根）。席 A・B と `dress` を返す。
+fn two_seats_in_the_bundled_dress(user: &Path) -> (SwitchRig, GhostSeatId, GhostSeatId, PathBuf) {
+    let ghost = |text: &'static str| {
+        FakeShiori::Scripted(Box::new(move || {
+            standard_script(text).get("OnUpdateResult", Ok(None))
+        }))
+    };
+    let mut rig = switch_rig(vec![("A", ghost("\\0A\\e")), ("B", ghost("\\0B\\e"))]);
+    rig.world.insert_resource(WintfTaskPool::with_threads(1));
+    rig.boot("A");
+    assert!(rig.wait_steady());
+    let a = first_seat(&rig.world).expect("A の席");
+    let b_dir = rig.root.ghost_dir("B");
+    let b = boot_extra_seat(&mut rig.world, &b_dir, GhostSeatOrigin::TestEntry).expect("B の席");
+
+    let dress = rig.root.shell_store().join("dress");
+    let master = rig.root.ghost_dir("A").join("shell").join("master");
+    copy_tree(&master, &dress, None);
+    let descript = dress.join("descript.txt");
+    let mut text = std::fs::read(&descript).expect("descript.txt");
+    text.extend_from_slice(format!("\r\nhomeurl,{HOMEURL}\r\n").as_bytes());
+    std::fs::write(&descript, text).expect("更新先を足す");
+
+    rig.world.resource_mut::<BootContext>().roots = BasewareRoots::new(vec![
+        BasewareRoot::user_root(user.to_path_buf(), false),
+        rig.root.clone(),
+    ]);
+    let memory = user.join("shell-memory");
+    let mut seats = rig.world.non_send_mut::<GhostSeats>();
+    for seat in [a, b] {
+        let session = seats.get_mut(seat).expect("席のゴースト");
+        assert!(session.set_shell_dir(dress.clone(), memory.clone()));
+    }
+    (rig, a, b, dress)
+}
+
+/// 席 `seat` の今のシェルの更新を窓口から背景スレッドへ渡し、kanade の代わりの受信端を返す。
+fn order_current_shell(rig: &mut SwitchRig, seat: GhostSeatId) -> mpsc::Receiver<KanadeMsg> {
+    let (kanade, rx) = mpsc::channel();
+    let job = UpdateJob {
+        order: UpdateOrder {
+            targets: resolve_targets(&rig.world, seat, &current()),
+            reason: UpdateReason::Script,
+            summary: SummaryKind::Result,
+            ghost_dir: rig.root.ghost_dir("A"),
+            ghost_folder: Some("A".to_owned()),
+            seat,
+        },
+        kanade,
+        roots: rig.world.resource::<BootContext>().roots.clone(),
+        exe_dir: Some(rig.root.dir().to_path_buf()),
+    };
+    rig.world.non_send_mut::<UpdateDesk>().new_fetch = site().maker();
+    assert_eq!(hand_over(&mut rig.world, job), SubmitVerdict::Started);
+    rx
+}
+
+fn worn(rig: &SwitchRig, seat: GhostSeatId) -> Option<PathBuf> {
+    let session = rig.world.non_send::<GhostSeats>().get(seat)?;
+    session.runtime().map(|r| r.mount().shell.dir.clone())
+}
+
+/// `shared_shell_changed` は、`copy` の更新について席 `seat` の 1 件だけ。
+fn assert_only_logged(events: &[CapturedEvent], seat: GhostSeatId, copy: &Path) {
+    let logged = events_named(events, "shared_shell_changed");
+    assert_eq!(logged.len(), 1, "{events:?}");
+    assert_eq!(logged[0].field_str("cause"), Some("update"));
+    assert_eq!(
+        (logged[0].field("seat"), logged[0].field("dir")),
+        (
+            Some(seat.to_string().as_str()),
+            Some(copy.display().to_string().as_str())
+        )
+    );
+}
+
+fn order_finished(rig: &SwitchRig) -> bool {
+    rig.world.non_send::<UpdateDesk>().stage == Stage::Idle
+}
+
+#[test]
+fn only_the_asking_seat_reloads_on_the_copy_and_the_other_seat_is_logged() {
+    let user = TempPath::under_target("update-shared-shell-seats");
+    let (mut rig, a, b, dress) = two_seats_in_the_bundled_dress(user.path());
+    let copy = user.path().join("shell").join("dress");
+
+    let (reloaded, events) = capture(|| {
+        let kanade = order_current_shell(&mut rig, a);
+        answer_kanade(&kanade, |_| RaiseOutcome::NoReply);
+        rig.pump_talking_until(|rig| {
+            rig.exit_requested()
+                || (order_finished(rig)
+                    && rig.calls("A").len() == 2
+                    && rig.world.first_seat_map::<SwitchInFlight>().is_none())
+        })
+    });
+    let boots = ["A", "B"].map(|folder| rig.calls(folder).len());
+    let shells = [a, b].map(|seat| worn(&rig, seat));
+    let exited = rig.exit_requested();
+    assert!(rig.shutdown());
+    let mut seats = rig.world.non_send_mut::<GhostSeats>();
+    let session = seats.take(b).expect("B のゴースト");
+    seats.put(a, session);
+    assert!(rig.shutdown());
+
+    assert!(reloaded && !exited, "{events:?}");
+    assert_eq!(boots, [2, 1], "起き直すのは A だけ");
+    assert_eq!(shells, [Some(copy.clone()), Some(dress)]);
+    assert!(placed(&copy));
+    assert_only_logged(&events, b, &copy);
+}
+
+/// 書き終えた後に頼んだ席が閉じると、依頼は途中でやめて読み直しも頼まない。
+#[test]
+fn the_change_is_logged_even_when_the_asking_seat_closes_after_the_write() {
+    let user = TempPath::under_target("update-shared-shell-closed");
+    let (mut rig, a, b, _) = two_seats_in_the_bundled_dress(user.path());
+    let copy = user.path().join("shell").join("dress");
+
+    let mut closed = None;
+    let (finished, events) = capture(|| {
+        let kanade = order_current_shell(&mut rig, a);
+        answer_kanade(&kanade, |id| {
+            if id != "OnUpdateOtherComplete" {
+                return RaiseOutcome::NoReply;
+            }
+            assert!(placed(&copy), "書いた後");
+            closed = unseat(&mut rig.world, a);
+            RaiseOutcome::NotSteady
+        });
+        rig.pump_input_until(order_finished)
+    });
+    let boots = ["A", "B"].map(|folder| rig.calls(folder).len());
+    assert!(rig.shutdown());
+    let session = closed.expect("A を降ろした");
+    rig.world.non_send_mut::<GhostSeats>().put(b, session);
+    assert!(rig.shutdown());
+
+    assert!(finished);
+    assert_eq!(boots, [1, 1], "だれも起き直さない");
+    assert_eq!(events_named(&events, "update_abandoned").len(), 1);
+    assert_only_logged(&events, b, &copy);
 }
