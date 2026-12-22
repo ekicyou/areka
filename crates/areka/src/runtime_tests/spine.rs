@@ -51,6 +51,7 @@ use areka_emo_present::{EmoPresenter, PresentCommand, TargetId};
 use areka_emo_text::actor::{TextLayerRuntime, spawn_emo_text};
 use areka_emo_text::state::TextLayerConfig;
 use areka_ghost::dispatcher::DispatcherMsg;
+use areka_ghost::sink::BootCueSink;
 use areka_ghost::{GhostRuntime, ShioriWiring, TickerMode, boot_with_kanade_stop};
 use areka_kanade::{CloseReason, KanadeNotice, ShioriBackend};
 use areka_sakura::ActorKey;
@@ -136,6 +137,10 @@ struct SeatChoices {
     seat_with_kanade: bool,
     /// 検体のシェルの箱の代わりに据える箱の束。
     boxes: Option<ShellBoxAssets>,
+    /// `dola::now` の代わりに、現実の出来事に時刻を付ける時計。
+    clock: Option<TalkClock>,
+    /// 5 本の受け口の後ろに足す受け口。
+    extra_sinks: Vec<Box<dyn BootCueSink>>,
 }
 
 /// spine ハーネスの SERIKO ループ駆動モード。
@@ -426,8 +431,9 @@ impl SpineHarness {
         let (emo_text_sink, text_pump) = spawn_emo_text(Rc::clone(&runtime));
 
         // ── 現実の出来事に時刻を付ける時計（本番同様 dola clock 注入） ──
-        let clock_fn: Arc<dyn Fn() -> dola::TimePoint + Send + Sync> = Arc::new(dola::now);
-        let clock = TalkClock::new(clock_fn);
+        let clock = choices
+            .clock
+            .unwrap_or_else(|| TalkClock::new(Arc::new(dola::now)));
 
         // ── mpsc＋PresentBridge→spawn_seriko（実 SurfaceOutput 経路）。SurfaceResolver は
         //    非 Clone ゆえ spawn_seriko が値消費し、RuntimeWiring 側は空 alias のプレースホルダで埋める
@@ -530,16 +536,18 @@ impl SpineHarness {
         // lifecycle（BalloonLifecycleSink）／Z 順（ZOrderCueSink）の 5 sink を第 1〜5 要素として渡す（本番の `runtime_sinks` のうちこの 5 本だけを同じ順で・残りは渡さない）。
         // 起動の選択肢は本番の窓の在るゴーストと同じ組み立て（strict の判定・FromSylphya・Ansi）を使う。
         // App スコープ root は不要（None＝App 層不在縮退・ghost/shell スコープは emo2 mount 由来）。
+        let mut sinks: Vec<Box<dyn BootCueSink>> = vec![
+            Box::new(surface_sink),
+            Box::new(emo_text_sink),
+            Box::new(move_sink),
+            Box::new(lifecycle_sink),
+            Box::new(ZOrderCueSink::new(zorder_tx)),
+        ];
+        sinks.extend(choices.extra_sinks);
         let options = areka_session::runtime_boot::runtime_boot_options(
             sample.folder().to_path_buf(),
             ShioriWiring::Custom(connect),
-            vec![
-                Box::new(surface_sink),
-                Box::new(emo_text_sink),
-                Box::new(move_sink),
-                Box::new(lifecycle_sink),
-                Box::new(ZOrderCueSink::new(zorder_tx)),
-            ],
+            sinks,
             None,
             TickerMode::Disabled,
         );
@@ -730,6 +738,8 @@ mod alloc_talk_test_support_shiori;
 mod alloc_talk_tests;
 #[path = "alloc_talk_ways_tests.rs"]
 mod alloc_talk_ways_tests;
+#[path = "append_script_tests.rs"]
+mod append_script_tests;
 #[path = "spine_boot_smoke_tests.rs"]
 mod boot_smoke_tests;
 #[path = "spine_close_wiring_tests.rs"]
