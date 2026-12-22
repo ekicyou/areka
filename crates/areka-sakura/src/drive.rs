@@ -40,10 +40,10 @@ use std::rc::Rc;
 use std::sync::LazyLock;
 use std::sync::mpsc::Sender;
 
-use crate::compile::{compile, compile_strict};
+use crate::compile::{compile_carrying, compile_strict};
 use crate::contract::{
-    ChoiceWaiting, CueSheet, SakuraMsg, StartTalk, SystemVarSnapshot, TalkDone, TalkEndReason,
-    TalkHandle, TalkId, TimePoint,
+    ChoiceWaiting, CueSheet, PendingChoice, SakuraMsg, StartTalk, SystemVarSnapshot, TalkDone,
+    TalkEndReason, TalkHandle, TalkId, TimePoint,
 };
 use crate::strict::StrictHooks;
 use crate::strict_tap::{StrictLedger, StrictTap};
@@ -197,6 +197,11 @@ struct TalkDriver<D> {
     /// （`CuePlayer` は待機中 tick を早期 return するため状態は待機のまま維持される）。
     /// 解決の後も戻さない——compile は talk あたり高々 1 個の選択待ちバリアしか発行しない。
     choice_notified: bool,
+    /// 前のトークの選択待ちを引き継いだトークなら `Some`。中身は再生機へ渡す前の選択肢で、
+    /// 初回 `Tick` で渡した後は空になる。
+    carried: Option<Vec<PendingChoice>>,
+    /// 引き継いだトークへ届いた選択の ID（選択待ちの区切りで使う）。
+    picked: Option<String>,
     /// ゴースト名と判定の束（strict の台本でなければ使わない）。
     strict_hooks: Option<StrictHooks>,
     /// strict の talk の `Start` 受領から初回 `Tick` まで: 合図ごとの位置と台本（覆いを作る材料・ゴースト名は控えの台帳が持つ）。
@@ -221,6 +226,8 @@ where
             system_vars,
             done,
             choice_notified: false,
+            carried: None,
+            picked: None,
             strict_hooks,
             strict_arm: None,
             strict_ledger: None,
@@ -235,6 +242,7 @@ where
             SakuraMsg::Close => self.on_close(),
             SakuraMsg::ResolveChoice { id } => self.on_resolve_choice(id),
             SakuraMsg::ReleaseWait { talk_id, at } => self.on_release_wait(talk_id, at),
+            SakuraMsg::KeepChoiceWait { reply } => self.on_keep_choice_wait(reply),
         }
     }
 
@@ -254,9 +262,10 @@ where
             origin: _,
             // strict の印は再生の振る舞いを変えない。記録するかだけを決める。
             strict,
-            meta: _,
+            meta,
             kind: _,
         } = start;
+        let carry = meta.choice_carry;
 
         // talk 起動時に手渡された凍結スナップショットを参照してコンパイルする。
         // sakura は値源を所有せず、この凍結像だけを見る（provider 差替で本層は無改変＝差替シーム）。
@@ -264,16 +273,25 @@ where
             // strict: 印付きの読み → 控え付きの走査（合図の列は `compile` と同じ）。
             Some(hooks) => {
                 let reads = areka_parsers::sakura::parse_noted(&script);
-                let (compiled, trace) =
-                    compile_strict(&reads, &self.system_vars, hooks.judges.as_ref());
+                let (compiled, trace) = compile_strict(
+                    &reads,
+                    &self.system_vars,
+                    hooks.judges.as_ref(),
+                    carry.as_deref(),
+                );
                 let ledger = StrictLedger::new(hooks.ghost.clone(), &script, trace.pending);
                 self.strict_ledger = Some(Rc::new(RefCell::new(ledger)));
                 self.strict_arm = Some((trace.cue_spans, script));
                 compiled
             }
             // 上流パーサで Instruction 列へ変換（再パースしない）→ 純粋コンパイル。
-            None => compile(&areka_parsers::sakura::parse(&script), &self.system_vars),
+            None => compile_carrying(
+                &areka_parsers::sakura::parse(&script),
+                &self.system_vars,
+                carry.as_deref(),
+            ),
         };
+        self.carried = carry.map(|carry| carry.choices);
 
         // 空 sheet: 時間軸駆動せず即終端。end は Ended 固定でなく compiled.end
         // （裸の `\-` は空 sheet＋Quit）。
@@ -352,6 +370,9 @@ where
                         }
                     }
                 }
+                if let Some(choices) = &mut self.carried {
+                    player.seed_choices(std::mem::take(choices));
+                }
                 player.tick(t);
                 self.settle_after_tick(talk_id, player, end, t)
             }
@@ -371,6 +392,9 @@ where
     /// `TalkDone{end}` を送出し `Break`（phase は既に Idle）、未完了なら `Driving` を書き戻して
     /// `Continue`。完了検知は entry 枯渇でなく horizon 到達で真になる（早期終了しない）。
     ///
+    /// 完了を見る前に、引き継いだトークで選択が届いていて選択待ちの区切りに着いていれば、待ちを
+    /// 知らせずにその選択で解いて進める。
+    ///
     /// 未完了側では書き戻しの直前に**選択待ち成立の検出**（[`notify_choice_waiting_if_newly_waiting`]
     /// (Self::notify_choice_waiting_if_newly_waiting)）を挟む。完了側で検出しないのは
     /// [`CuePlayerState`] が排他ゆえ——`WaitingForChoice` なら `is_completed()` は必ず偽である。
@@ -381,6 +405,12 @@ where
         end: TalkEndReason,
         last_tick: TimePoint,
     ) -> ControlFlow<()> {
+        if matches!(player.state(), CuePlayerState::WaitingForChoice)
+            && let Some(id) = self.picked.take()
+        {
+            resolve_picked(talk_id, &mut player, &id);
+            player.tick(last_tick);
+        }
         if player.is_completed() {
             // 自然終端: player を drop（残り無し）。phase は Idle のまま。高々 1 回機構。
             // 受け口は終わりを知らせる**前**に落とす——受け口が落ちる時に送る最後の合図（中断の旗の
@@ -532,7 +562,14 @@ where
     /// - **`Armed`/`Idle`**（初回 Tick 前・Start 前 or 終端後＝CuePlayer 未構築 or talk 不在）:
     ///   投函経路上は非到達の**誤投函**。`warn!` して継続する（防御枝・talk を
     ///   終端させない）。
+    ///
+    /// 前の選択待ちを引き継いだトークでは、どの状態で届いても捨てずに覚え、区切りで使う
+    /// （[`settle_after_tick`](Self::settle_after_tick)）。kanade は送った時に待ちを終えているので、
+    /// 捨てると終わらないトークになる。
     fn on_resolve_choice(&mut self, id: String) -> ControlFlow<()> {
+        if self.carried.is_some() {
+            return self.on_carried_choice(id);
+        }
         match std::mem::replace(&mut self.phase, TalkPhase::Idle) {
             TalkPhase::Driving {
                 talk_id,
@@ -587,6 +624,46 @@ where
                 ControlFlow::Continue(())
             }
         }
+    }
+
+    fn on_carried_choice(&mut self, id: String) -> ControlFlow<()> {
+        tracing::debug!(event = "carried_choice_picked", choice_id = %id, "choice picked on a carried wait");
+        self.picked = Some(id);
+        match std::mem::replace(&mut self.phase, TalkPhase::Idle) {
+            TalkPhase::Driving {
+                talk_id,
+                player,
+                end,
+                last_tick,
+            } => self.settle_after_tick(talk_id, player, end, last_tick),
+            phase => {
+                self.phase = phase;
+                ControlFlow::Continue(())
+            }
+        }
+    }
+
+    /// `KeepChoiceWait` 受領: 受け口へ選択待ちを残すと知らせ、残っている選択肢を返す。
+    ///
+    /// 開始の前は知らせる待ちが無いので、空の列だけを返す。待ちの状態は変えない。
+    fn on_keep_choice_wait(&mut self, reply: Sender<Vec<PendingChoice>>) -> ControlFlow<()> {
+        let choices = match &mut self.phase {
+            TalkPhase::Driving { player, .. } => {
+                player.announce_choice_wait_kept();
+                player.pending_choices().to_vec()
+            }
+            TalkPhase::Armed { .. } => {
+                for sink in &mut self.sinks {
+                    sink.choice_wait_kept();
+                }
+                self.carried.clone().unwrap_or_default()
+            }
+            TalkPhase::Idle => Vec::new(),
+        };
+        if reply.send(choices).is_err() {
+            tracing::error!("KeepChoiceWait reply receiver dropped");
+        }
+        ControlFlow::Continue(())
     }
 
     /// `ReleaseWait` 受領: 知らせの処理を待つ区切りを `at` に解き、最後に受けた時刻のまま配り直す。
@@ -670,6 +747,27 @@ where
     }
 }
 
+/// 選択待ちの区切りを `id` で解く。列に無ければ `error!` を残し、列の先頭で解く。
+fn resolve_picked(talk_id: TalkId, player: &mut CuePlayer, id: &str) {
+    if player.resolve_choice(id).is_some() {
+        return;
+    }
+    let first = player.pending_choices().first().map(|c| c.id.clone());
+    tracing::error!(
+        event = "carried_choice_missing",
+        talk_id = talk_id.0,
+        choice_id = %id,
+        resolved_with = ?first,
+        "picked choice is not in the waiting list; resolving with the first one"
+    );
+    if let Some(first) = first {
+        player.resolve_choice(&first);
+    }
+}
+
+#[cfg(test)]
+#[path = "drive_carry_tests.rs"]
+mod carry_tests;
 #[cfg(test)]
 #[path = "drive_choice_tests.rs"]
 mod choice_tests;

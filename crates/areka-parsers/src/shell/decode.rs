@@ -19,6 +19,7 @@
 //! - 読めない番号は 0 にせず飛ばして崩れ（`ShellIssue`）を積む。範囲の幅は
 //!   シェル全体の合計に上限 `RANGE_WIDTH_CAP` をかける。崩れの知らせ
 //!   （`Token::Unclosed`／`Token::Reopened`）は `parse_all` が写すので、ここでは読まない。
+//! - surface と `surface.append` のお座り位置（`point.osuwaripos`）は、そのブレスの項目の直後に登場順の列へ積む。
 //! - `collisionex*` は `collision*` と同じ並びへ書いた順に積み、読めない行は理由つきの崩れを積む。
 //!   楕円・円・多角形・region も値にして並びへ入れる（崩れの記録は出さない）。
 //! - それ以外のメソッド・interval の語・未知のブレスや行は、値にしないか原文のまま
@@ -35,9 +36,10 @@ use super::lexer::{Token, heading_text};
 use super::model::{
     AliasKey, AliasOwner, Animation, AppendTarget, Collision, CollisionBounds, CollisionExFault,
     CollisionName, CollisionRegion, CollisionShape, DefRef, DrawMethod, Element,
-    ElementOptionFault, ElementOptions, ElementPath, Interval, Pattern, RANGE_WIDTH_CAP, Shell,
-    ShellIssue, SortOrder, SourceLine, Surface, SurfaceAlias, SurfaceAppend,
+    ElementOptionFault, ElementOptions, ElementPath, Interval, Pattern, PointHost, RANGE_WIDTH_CAP,
+    Shell, ShellIssue, SortOrder, SourceLine, Surface, SurfaceAlias, SurfaceAppend,
 };
+use super::osuwari_point::read_osuwari_point;
 use super::pattern_wait::{WaitScale, read_wait};
 use crate::package::split_scope;
 
@@ -57,7 +59,7 @@ impl Reading {
         self.heading = heading_text(header);
     }
 
-    fn unreadable(&mut self, text: &str) {
+    pub(super) fn unreadable(&mut self, text: &str) {
         let heading = self.heading.clone();
         let text = text.to_string();
         self.issues
@@ -250,9 +252,8 @@ fn dispatch_block(
             // 記述子が 1 つも残らないブレスは積まない。
             return;
         }
-        shell
-            .definitions
-            .push(DefRef::Surface(shell.surfaces.len()));
+        let index = shell.surfaces.len();
+        shell.definitions.push(DefRef::Surface(index));
         // overlay・base 以外の element メソッド等は値にしない。
         shell.surfaces.push(Surface {
             targets,
@@ -260,6 +261,7 @@ fn dispatch_block(
             collisions: decode_collisions(body, reading),
             animations: decode_animations(body, reading),
         });
+        push_osuwari_point(shell, PointHost::Surface(index), body, reading);
         decode_surface_names(shell, body);
     }
 
@@ -628,7 +630,7 @@ fn animation_slot<'a>(
 /// `surface.append*` 追記ブロックを `SurfaceAppend` へ decode し `shell.appends` へ積む。
 ///
 /// - ターゲット指定はヘッダから `parse_targets` で記述子リストとして捕捉する（展開しない）。
-/// - element・collision・animation は通常 surface と同じ読み手で読む。
+/// - element・collision・animation・お座り位置は通常 surface と同じ読み手で読む。
 /// - append は出現順で `shell.appends` に保持する。
 /// - 失敗しない（`Result` でない・パニックしない）。
 fn decode_append_block(
@@ -645,13 +647,27 @@ fn decode_append_block(
         return;
     }
 
-    shell.definitions.push(DefRef::Append(shell.appends.len()));
+    let index = shell.appends.len();
+    shell.definitions.push(DefRef::Append(index));
     shell.appends.push(SurfaceAppend {
         targets,
         elements: decode_elements(body, reading),
         collisions: decode_collisions(body, reading),
         animations: decode_animations(body, reading),
     });
+    push_osuwari_point(shell, PointHost::Append(index), body, reading);
+}
+
+/// ブレスがお座り位置を書いていれば、登場順の列へ持ち主つきで積む。
+fn push_osuwari_point(
+    shell: &mut Shell,
+    host: PointHost,
+    body: &[Vec<String>],
+    reading: &mut Reading,
+) {
+    if let Some(point) = read_osuwari_point(body, reading) {
+        shell.definitions.push(DefRef::OsuwariPoint { host, point });
+    }
 }
 
 /// append ターゲット指定を記述子リスト `Vec<AppendTarget>` へ捕捉する（展開しない）。

@@ -406,6 +406,7 @@ impl TalkRig {
             SeatChoices {
                 seat_with_kanade: wiring.seat_with_kanade,
                 boxes: wiring.boxes,
+                ..SeatChoices::default()
             },
         );
         harness.attach_all();

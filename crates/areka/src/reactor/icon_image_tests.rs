@@ -7,6 +7,7 @@ use temp_path_kit::TempPath;
 
 use super::*;
 use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
+use crate::session_tests::junction;
 
 /// `tmp\ghost` をゴーストのフォルダに、その `ghost\master` を作って返す。
 fn ghost(label: &str) -> (TempPath, PathBuf, PathBuf) {
@@ -21,21 +22,6 @@ fn put(path: &Path) -> PathBuf {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, b"x").unwrap();
     path.to_path_buf()
-}
-
-/// `link` に `target` を指すジャンクションを作る（`cmd /c mklink /J`・管理者は要らない）。
-fn junction(link: &Path, target: &Path) {
-    std::fs::create_dir_all(link.parent().unwrap()).unwrap();
-    let out = std::process::Command::new("cmd")
-        .args(["/c", "mklink", "/J"])
-        .arg(link)
-        .arg(target)
-        .output()
-        .expect("cmd を起こせる");
-    assert!(
-        out.status.success() && link.exists(),
-        "ジャンクションを作れない"
-    );
 }
 
 #[test]

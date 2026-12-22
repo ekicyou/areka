@@ -91,7 +91,7 @@ pub(crate) type FillData = (
 pub(crate) enum TreeIssue {
     /// 深さの上限越え・親の輪（鍵は根）。
     TooDeep,
-    /// 欄へ直に書かれた不透明度の NaN（鍵はその節・`warn!`・1.0 として描く）。
+    /// 欄へ直に書かれた不透明度（`Visual`・`VisualGroup`）の NaN（鍵はその節・`warn!`・1.0 として描く）。
     NanOpacity,
     /// 節の下の手動の持ち主に効かせられない形（鍵はその持ち主・`warn!`・1 回の判断が残す）。中身は種類の語。
     Unhonored(&'static str),
@@ -376,7 +376,9 @@ pub(crate) fn fill_world_visuals(
         if bump {
             bumped.push(e);
         }
-        if visual.opacity.is_nan() && reported.first_seen(e, TreeIssue::NanOpacity) {
+        let nan_opacity =
+            visual.opacity.is_nan() || group.as_ref().is_some_and(|g| g.opacity.is_nan());
+        if nan_opacity && reported.first_seen(e, TreeIssue::NanOpacity) {
             warn!(
                 entity = %format_entity_name(e, name),
                 "[fill_world_visuals] 節の不透明度が NaN なので、1.0 として描く"

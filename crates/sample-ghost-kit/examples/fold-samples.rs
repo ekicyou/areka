@@ -33,8 +33,8 @@
 //! 畳んだ `.nar` を本番の展開器で空の根へ入れ、**インストール済み形の全ファイル**を
 //! 元の追跡ファイルと 1 バイト単位で突き合わせる。同梱バルーンを持つ検体は
 //! `<元>/<取り出し元>/…` → `<根>/<格納先>/<directory>/balloon/<バルーンの directory>/…`
-//! （`areka-nar` の置き方と同じく、ゴーストのフォルダの中）、それ以外は
-//! `<元>/…` → `<根>/<格納先>/<directory>/…`（格納先はゴーストが `ghost`、バルーンが `balloon`）の写像で、**和**が元のツリーに一致する
+//! （`areka-nar` の置き方と同じく、ゴーストのフォルダの中。フリーシェルでは `<根>/balloon/`）、それ以外は
+//! `<元>/…` → `<根>/<格納先>/<directory>/…`（格納先はゴーストが `ghost`、バルーンが `balloon`、フリーシェルが `shell`）の写像で、**和**が元のツリーに一致する
 //! ことを見る（片側だけ数えても抜けは見えない）。写像の元は `install.txt` の解釈結果
 //! だけで、登記表の綴りは使わない（`--from` でも同じ突き合わせが働く）。
 //!
@@ -269,7 +269,7 @@ fn resolve(root: &Path, spelled: &str) -> Result<PathBuf, Box<dyn Error>> {
 /// 同梱バルーンの取り出し元の配下は取り出し元の段を剥がして本体のフォルダの中のバルーン格納先
 /// （`<根>/<格納先>/<directory>/balloon/<バルーンの directory>/`・`areka-nar` の置き方と
 /// 同じ）へ、それ以外は本体の置き場へ。判断の元は `install.txt` の解釈結果だけで、登記の
-/// 綴りは使わない。検体に居ない種別（シェル・追加ファイル）は写像を持たないので断る。
+/// 綴りは使わない。ゴーストへ入れる種別（`accept` のあるシェル・追加ファイル）は写像を持たないので断る。
 fn installed_path(
     root: &Path,
     manifest: &InstallManifest,
@@ -278,12 +278,18 @@ fn installed_path(
     let store = match manifest.kind {
         InstallKind::Ghost => "ghost",
         InstallKind::Balloon => "balloon",
+        InstallKind::FreeShell { .. } => "shell",
         other => return Err(format!("unsupported kind {other:?} (add a mapping for it)")),
     };
     let body = root.join(store).join(&manifest.directory);
+    // フリーシェルの同梱バルーンは本体の中でなく根の直下へ入る。
+    let holder = match manifest.kind {
+        InstallKind::FreeShell { .. } => root,
+        _ => &body,
+    };
     for companion in &manifest.companions {
         if let Some(tail) = strip_folder(relative, &companion.source_directory) {
-            return Ok(body.join("balloon").join(&companion.directory).join(tail));
+            return Ok(holder.join("balloon").join(&companion.directory).join(tail));
         }
     }
     Ok(body.join(relative.replace('/', MAIN_SEPARATOR_STR)))

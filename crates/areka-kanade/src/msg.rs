@@ -696,6 +696,8 @@ pub struct KanadeConfig {
     pub choice_wake: Option<std::sync::mpsc::Sender<TimePoint>>,
     /// 起動の記録の書き手（既定 `None`＝書かない）。殻が [`BootRecordSink`] を同期に 1 回呼ぶ。
     pub boot_record: Option<BootRecordSink>,
+    /// 追記の台本の頭を読む関数（既定は常に `None`＝選択肢の待ちを引き継がない）。
+    pub read_append: fn(&str) -> Option<areka_talk::AppendHead>,
 }
 
 /// 起動の記録の書き手（初回起動の挨拶が終わった時点に、殻が kanade の糸で呼ぶ）。
@@ -724,6 +726,7 @@ impl KanadeConfig {
             ghost_place: None,
             choice_wake: None,
             boot_record: None,
+            read_append: |_| None,
         }
     }
 }

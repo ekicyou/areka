@@ -5,6 +5,7 @@
 //! SHIORI は `OnInitialize` の Ref0＝`reload` で起きる／起こせなければ実行系の無い単位が置き場に戻り、
 //! seriko・loop ticker・束が残って、最後に降ろすと seriko の join が戻る。
 
+use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_kanade::KanadeMsg;
 use areka_placement::seat::GhostSeatId;
 
@@ -194,6 +195,9 @@ fn rebuilt_runtime_keeps_the_shell_alias_folder() {
             ..areka_ghost::Aliases::default()
         });
     }
+    let moved = crate::ghost_seats_test_support::session_for_test_mut(&mut rig.world)
+        .is_some_and(|s| s.set_shell_dir(alias.clone(), profile_areka_root(&alias)));
+    assert!(moved, "エイリアスへ移せた");
 
     let answer = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
     let mounted =

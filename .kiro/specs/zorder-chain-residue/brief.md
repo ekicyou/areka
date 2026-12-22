@@ -142,3 +142,9 @@ zsp は「所有の鎖」でスコープ窓の重なりを構造保証して着�
 - **10-10 の申し送りの 3 本目の対照**（`a_fix_whose_insert_position_is_always_on_top_keeps_the_balloon_out_of_the_band`）は今 `:431`（`fn` の行）に在り、隔離はしていない（ふだんの走行に入る）。説明の挿入の向きは「すぐ背後」に直した（指摘 40・挙動不変）。
 - **A-1 の隔離と根治は本 spec に残す。** `audit-wintf-window` は説明・属性の文・下ごしらえの置き場だけを直し、`#[ignore]` と門の呼び出しは変えていない。「測り方の問題か欠陥か」の決着は未了のまま。
 - **B 群の場所**: B-2 の `crates/wintf/src/ecs/window/zorder_chain_tests.rs` は、後押しの指令が Z を触らない形でないことの検査が旗の全一致の検査へまとまった（`the_nudge_moves_only_the_zorder`・挙動不変）だけで、B-2 の中身（`plan_chain_ops` を名簿が守らない）は変わらない。B-1 のファイルは `crates/areka/src/placement_tests/` へ移っている。B-3・B-4・B-5 は本 spec の触れた範囲の外。
+
+## 前提（window-snap-other-windows の実装から）
+
+- `wire_zorder_pair`（`crates/areka-placement/src/spawn.rs`）が `FrameFinalize` に載せる順は、`establish_owner_links` → `apply_window_band` → `apply_window_beside` → `apply_zorder_pair_maintenance` → `apply_zorder_chain` → `recheck_window_beside` の 6 本。
+- `crates/wintf/src/ecs/window/window_beside.rs` は `window_band.rs` の OS の口（`os_top`・`os_next`・`os_in_band`・`os_is_other_app`・`os_write`）と `write_band` を共有する。テストの偽の画面は `window_band_test_support.rs` に在る。
+- ゴーストがほかの窓に座っている間は、そのゴーストの窓の一式を相手の直上か直下に保つ。相手の事実を読み直したとき、帯の指令や鎖の計画の変化があるとき、重なりの変化が知らされたときに確かめて、違えば直す。書いても望みの順にならなかった項目は、重なりの変化の知らせだけでは書き直さない。

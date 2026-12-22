@@ -2,6 +2,7 @@
 
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// 土台の状態。
@@ -206,6 +207,8 @@ pub enum Notice {
     CloseRequested { window: HiddenWindow },
     /// 設定の窓から届いた知らせ。
     Settings(SettingsNotice),
+    /// 文章の窓のリンクが押された。`url` は記述に載せた行き先のまま。
+    LinkPressed { url: String },
 }
 
 /// 閉鎖要求を受ける見えない窓。
@@ -234,10 +237,82 @@ pub struct TextWindowDescription {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextTab {
     pub heading: String,
-    /// スクロールして読む・選んで写せる文章。
-    pub text: String,
+    pub body: TabBody,
+    /// 窓の下の端に出す文。在れば拡大率の選択も出す。
+    pub status: Option<String>,
     /// 文章の上に出す写すボタン。
     pub copy: Option<CopyButton>,
+}
+
+/// タブの中身。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TabBody {
+    /// 1 つの文章として、選んで写せる。
+    Plain(String),
+    Blocks(Vec<Block>),
+}
+
+/// 縦に並ぶ塊 1 つ。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Block {
+    /// 字下げの段数。
+    pub depth: u8,
+    /// 左に線を引く。
+    pub quoted: bool,
+    /// 見出しの段（1〜6）。0 は見出しでない。
+    pub heading: u8,
+    /// 左に出す記号か番号。空なら出さない。
+    pub marker: String,
+    pub body: BlockBody,
+}
+
+/// 塊の中身。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BlockBody {
+    Text(Vec<TextRun>),
+    Code(String),
+    Image(BlockImage),
+    Rule,
+    /// `aligns` は列の寄せ、`rows` は行・マス・マスの中の塊。最初の行は見出し。
+    Table {
+        aligns: Vec<CellAlign>,
+        rows: Vec<Vec<Vec<Block>>>,
+    },
+    /// 押すと `url` を `Notice::LinkPressed` で返す。
+    Link {
+        text: String,
+        url: String,
+    },
+}
+
+/// 表の列の寄せ。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CellAlign {
+    Left,
+    Center,
+    Right,
+}
+
+/// 同じ形の続く文。`\n` は改行。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TextRun {
+    pub text: String,
+    pub bold: bool,
+    pub italic: bool,
+}
+
+/// 呼び手が確かめた PNG か JPEG。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BlockImage {
+    pub bytes: Arc<[u8]>,
+    /// 元の幅（画素）。100% のときの最大の幅。
+    pub width: u32,
+    /// 読み上げの名前。
+    pub name: String,
+    /// 展開に失敗したときに代わりに出す文。
+    pub fallback: String,
+    /// 記録に載せる指し先。
+    pub source: String,
 }
 
 /// 押すと決まった文字列をクリップボードへ写すボタン。

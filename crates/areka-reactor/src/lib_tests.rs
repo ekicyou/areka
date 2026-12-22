@@ -49,6 +49,12 @@ fn api_types_are_send_and_owned() {
     assert_owned::<TextWindowDescription>();
     assert_owned::<TextWindowId>();
     assert_owned::<TextTab>();
+    assert_owned::<TabBody>();
+    assert_owned::<Block>();
+    assert_owned::<BlockBody>();
+    assert_owned::<CellAlign>();
+    assert_owned::<TextRun>();
+    assert_owned::<BlockImage>();
     assert_owned::<CopyButton>();
 }
 

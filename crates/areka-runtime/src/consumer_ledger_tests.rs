@@ -263,6 +263,11 @@ fn canonical_builds_without_duplicate() {
         ledger.consumer_of("bind", None),
         Some(CommandConsumer::Seriko)
     );
+    // 追記の合図は文字の層が受け持つ。
+    assert_eq!(
+        ledger.consumer_of(areka_sakura::contract::APPEND_TAG_CARRIER, None),
+        Some(CommandConsumer::TextLayer)
+    );
     // 着せ替えの別名と印の合図は、それぞれ 1 つの担当だけに届く。
     assert_eq!(
         ledger.consumer_of("bind-noevent", None),

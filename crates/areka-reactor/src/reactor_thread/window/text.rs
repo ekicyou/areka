@@ -3,17 +3,23 @@
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use tracing::{debug, error, info, warn};
 use windows_reactor::{
-    Border, Button, Component, ComponentContext, KeyEventInfo, Orientation, RoutedCallback,
-    ScrollViewer, StackPanel, TabView, TabViewItem, TextBlock, TextWrapping, VerticalAlignment,
-    View, ViewContext, VirtualKey, WindowVisuals,
+    Border, Button, ComboBox, Component, ComponentContext, ComponentTimer, ElementRef, Grid,
+    GridLength, KeyEventInfo, Orientation, RoutedCallback, ScrollViewer, StackPanel, TabView,
+    TabViewItem, TextBlock, TextWrapping, VerticalAlignment, View, ViewContext, VirtualKey,
+    WindowVisuals, keyed,
 };
 
-use crate::api::{CopyButton, TextWindowDescription, TextWindowId};
+use super::blocks::{self, Drawing, FailedImages};
+use super::whole_window;
+use crate::api::{
+    CellAlign, CopyButton, Notice, TabBody, TextTab, TextWindowDescription, TextWindowId,
+};
 use crate::bindings::{Clipboard, DataPackage, HWND};
+use crate::reactor_thread::send_notice;
 
 thread_local! {
     static OPEN_HWNDS: RefCell<BTreeMap<TextWindowId, HWND>> = const { RefCell::new(BTreeMap::new()) };
@@ -83,10 +89,90 @@ fn forget(id: TextWindowId, own: Option<HWND>) {
     });
 }
 
+/// タブの中身の大きさ（バイト）。
+fn body_bytes(body: &TabBody) -> usize {
+    match body {
+        TabBody::Plain(text) => text.len(),
+        TabBody::Blocks(blocks) => blocks::text_bytes(blocks),
+    }
+}
+
 const PADDING: f64 = 12.0;
 // With the OS default size the notices wrap at about 80 characters and leave a wide blank area.
 const CLIENT_WIDTH: f64 = 720.0;
 const CLIENT_HEIGHT: f64 = 640.0;
+
+/// 選べる拡大率（%）。
+const ZOOMS: [u32; 8] = [50, 75, 100, 125, 150, 200, 300, 400];
+/// 新しく開いた窓の拡大率（100%）の番号。
+const DEFAULT_ZOOM: usize = 2;
+pub(super) const BODY_FONT_SIZE: f64 = 14.0;
+/// 中身は、並べ終わって画面に載るまで焦点を断る。
+const FOCUS_DELAY: Duration = Duration::from_millis(50);
+const FOCUS_TRIES: usize = 20;
+
+/// 拡大率を掛けた字の大きさ。
+pub(super) fn zoomed(size: f64, zoom: usize) -> f64 {
+    size * f64::from(ZOOMS[zoom]) / 100.0
+}
+
+/// タブの中身。下の端の文が無い 1 つの文章は拡大率を選べないので、OS の既定の大きさのまま。
+fn body_view(tab: &TextTab, drawing: Drawing<'_>) -> View {
+    let text = match &tab.body {
+        TabBody::Plain(text) => text,
+        TabBody::Blocks(blocks) => return blocks::stack(blocks, CellAlign::Left, drawing).into(),
+    };
+    let text = TextBlock::new()
+        .text(text)
+        .is_text_selection_enabled(true)
+        .text_wrapping(TextWrapping::Wrap);
+    if tab.status.is_some() {
+        text.font_size(zoomed(BODY_FONT_SIZE, drawing.zoom)).into()
+    } else {
+        text.into()
+    }
+}
+
+/// 窓の下の端の拡大率の選択と文。選ばれたタブに下の端の文が無ければ出さない。
+fn footer(
+    tabs: &[TextTab],
+    selected: Option<usize>,
+    zoom: usize,
+    on_zoom: impl Fn(usize) + 'static,
+) -> Option<View> {
+    let status = tabs.get(selected?)?.status.as_deref()?;
+    let zooms = ComboBox::new()
+        .automation_name("拡大率")
+        .items_source(ZOOMS.map(|percent| format!("{percent}%")))
+        .selected_index(zoom)
+        .on_selection_changed(move |index: Option<usize>| {
+            if let Some(index) = index {
+                on_zoom(index);
+            }
+        });
+    let status = TextBlock::new()
+        .text(status)
+        .text_wrapping(TextWrapping::Wrap)
+        .vertical_alignment(VerticalAlignment::Center)
+        .grid_column(1);
+    Some(
+        Grid::new()
+            .columns([GridLength::Auto, GridLength::STAR])
+            .column_spacing(PADDING)
+            .children((zooms, status))
+            .into(),
+    )
+}
+
+/// タブの中身のスクロール。窓の題（ゴースト）が替わったら作り直し、先頭から見せる。
+fn scroller(title: &str, content: impl Into<View>) -> Grid {
+    Grid::new().keyed_children([keyed(title, ScrollViewer::new().content(content))])
+}
+
+/// 断られた焦点の頼みを、もう 1 度出すか。
+fn asks_again(tries: usize) -> bool {
+    tries + 1 < FOCUS_TRIES
+}
 
 fn closes_on(key: VirtualKey) -> bool {
     key == VirtualKey::ESCAPE
@@ -122,11 +208,16 @@ pub(in crate::reactor_thread) struct TextWindowInput {
     pub(in crate::reactor_thread) text: Rc<TextWindowDescription>,
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub(in crate::reactor_thread) enum Message {
     Opened(usize),
     TabSelected(Option<usize>),
+    ZoomSelected(usize),
     Copy(String),
+    LinkPressed(String),
+    ImageFailed(usize, String),
+    Focus(usize),
+    FocusRefused(usize),
     Close,
 }
 
@@ -134,9 +225,51 @@ pub(in crate::reactor_thread) enum Message {
 pub(in crate::reactor_thread) struct TextWindow {
     id: TextWindowId,
     selected: Option<usize>,
+    zoom: usize,
+    failed: FailedImages,
     copy: CopyState,
     created: Instant,
     own: Option<HWND>,
+    /// 選ばれているタブの本文の包み。
+    content: ElementRef<Border>,
+    focus_timer: Option<ComponentTimer>,
+}
+
+impl TextWindow {
+    fn new(id: TextWindowId, created: Instant) -> Self {
+        Self {
+            id,
+            selected: Some(0),
+            zoom: DEFAULT_ZOOM,
+            failed: FailedImages::new(),
+            copy: CopyState::Idle,
+            created,
+            own: None,
+            content: ElementRef::new(),
+            focus_timer: None,
+        }
+    }
+
+    fn description_changed(&mut self, text: &TextWindowDescription) {
+        self.selected = selected_after(self.selected, text.tabs.len());
+        self.failed.clear();
+    }
+
+    fn focus_later(&mut self, tries: usize, context: &ComponentContext<Self>) {
+        self.focus_timer = Some(context.set_timeout(FOCUS_DELAY, Message::Focus(tries)));
+    }
+
+    fn image_failed(&mut self, tab: usize, source: String) {
+        let window = self.id.0;
+        if self.failed.insert((tab, source.clone())) {
+            error!(
+                event = "reactor_text_window_image_failed",
+                window,
+                source,
+                "[window::text::TextWindow::image_failed] the image could not be decoded"
+            );
+        }
+    }
 }
 
 impl Component for TextWindow {
@@ -154,17 +287,14 @@ impl Component for TextWindow {
                 "[window::text::TextWindow::create] the window handle was not granted"
             );
         }
-        Self {
-            id: input.id,
-            selected: Some(0),
-            copy: CopyState::Idle,
-            created,
-            own: None,
-        }
+        Self::new(input.id, created)
     }
 
-    fn input_changed(&mut self, input: &Self::Input, _: &ComponentContext<Self>) {
-        self.selected = selected_after(self.selected, input.text.tabs.len());
+    fn input_changed(&mut self, input: &Self::Input, context: &ComponentContext<Self>) {
+        self.description_changed(&input.text);
+        // WinUI moves the focus to the zoom list when the focused part goes away with the old
+        // content, and then the scroll keys change the zoom instead of scrolling.
+        self.focus_later(0, context);
     }
 
     fn update(&mut self, message: Message, context: &ComponentContext<Self>) {
@@ -177,11 +307,19 @@ impl Component for TextWindow {
                     event = "reactor_text_window_opened",
                     window = input.id.0,
                     open_ms = self.created.elapsed().as_millis() as u64,
-                    body_bytes = input.text.tabs.iter().map(|t| t.text.len()).sum::<usize>(),
+                    body_bytes = input
+                        .text
+                        .tabs
+                        .iter()
+                        .map(|t| body_bytes(&t.body))
+                        .sum::<usize>(),
                     "[window::text::TextWindow::update] the text window opened"
                 );
+                // WinUI starts on the zoom list, or outside the window's parts when there is none.
+                self.focus_later(0, context);
             }
             Message::TabSelected(selected) => self.selected = selected,
+            Message::ZoomSelected(zoom) => self.zoom = zoom,
             Message::Copy(text) => match copy_to_clipboard(&text) {
                 Ok(()) => {
                     self.copy = CopyState::Done;
@@ -201,6 +339,30 @@ impl Component for TextWindow {
                     );
                 }
             },
+            Message::LinkPressed(url) => send_notice(Notice::LinkPressed { url }),
+            Message::ImageFailed(tab, source) => self.image_failed(tab, source),
+            Message::Focus(tries) => {
+                let sender = context.sender();
+                let refused = move || sender.send(Message::FocusRefused(tries));
+                let on_refused = refused.clone();
+                if !self.content.request_focus_result(move |taken| {
+                    if taken != Ok(true) {
+                        on_refused();
+                    }
+                }) {
+                    refused();
+                }
+            }
+            Message::FocusRefused(tries) if asks_again(tries) => {
+                self.focus_later(tries + 1, context);
+            }
+            Message::FocusRefused(_) => warn!(
+                event = "reactor_text_window_failed",
+                step = "focus",
+                window = self.id.0,
+                detail = "the content did not take the focus",
+                "[window::text::TextWindow::update] keys work again after a click in the text"
+            ),
             Message::Close => {
                 // Cleared before closing so a show arriving mid-close is not logged as raised.
                 forget(self.id, self.own);
@@ -235,11 +397,13 @@ impl Component for TextWindow {
             }
             true
         });
+        let message = |message| context.message(message);
         let items: Vec<View> = input
             .text
             .tabs
             .iter()
-            .map(|tab| {
+            .enumerate()
+            .map(|(index, tab)| {
                 let mut rows: Vec<View> = Vec::new();
                 if let Some(copy) = &tab.copy {
                     rows.push(
@@ -257,23 +421,30 @@ impl Component for TextWindow {
                             .into(),
                     );
                 }
-                rows.push(
-                    TextBlock::new()
-                        .text(&tab.text)
-                        .is_text_selection_enabled(true)
-                        .text_wrapping(TextWrapping::Wrap)
-                        .into(),
-                );
-                let content = Border::new()
+                rows.push(body_view(
+                    tab,
+                    Drawing {
+                        tab: index,
+                        zoom: self.zoom,
+                        bold: false,
+                        failed: &self.failed,
+                        message: &message,
+                    },
+                ));
+                let mut content = Border::new()
                     .is_tab_stop(true)
+                    .automation_name(&tab.heading)
                     .on_preview_key_down(on_key.clone())
                     .padding(PADDING)
                     .content(StackPanel::new().spacing(PADDING).children(rows));
+                if self.selected == Some(index) {
+                    content = content.element_ref(&self.content);
+                }
                 TabViewItem::new()
                     .header(&tab.heading)
                     .automation_name(&tab.heading)
                     .is_closable(false)
-                    .content(ScrollViewer::new().content(content))
+                    .content(scroller(&input.text.title, content))
                     .into()
             })
             .collect();
@@ -294,11 +465,36 @@ impl Component for TextWindow {
                     );
                 }
             });
-        // Esc pressed inside a tab's content did not reach this root on the real machine, so each
-        // content root carries the same handler.
-        let root = Border::new().on_preview_key_down(on_key).content(tabs);
+        let zoom_sender = context.sender();
+        let footer = footer(&input.text.tabs, self.selected, self.zoom, move |zoom| {
+            if !zoom_sender.send(Message::ZoomSelected(zoom)) {
+                warn!(
+                    event = "reactor_text_window_failed",
+                    step = "zoom",
+                    window,
+                    detail = "the window no longer accepts messages",
+                    "[window::text::TextWindow::view] a zoom change reached a closing window"
+                );
+            }
+        });
+        // Esc pressed inside a tab's content did not reach the outermost part on the real machine,
+        // so each content root carries the same handler.
+        let mut rows: Vec<View> = vec![tabs.into()];
+        if let Some(footer) = footer {
+            rows.push(
+                Border::new()
+                    .on_preview_key_down(on_key.clone())
+                    .padding(PADDING)
+                    .grid_row(1)
+                    .content(footer)
+                    .into(),
+            );
+        }
+        let root = Grid::new()
+            .rows([GridLength::STAR, GridLength::Auto])
+            .children(rows);
         context.window_visuals(WindowVisuals::new().client_size(CLIENT_WIDTH, CLIENT_HEIGHT));
-        context.window_frame(&input.text.title, root)
+        whole_window(context.window_frame(&input.text.title, root), on_key).into()
     }
 }
 

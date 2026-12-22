@@ -283,7 +283,8 @@ fn spent_budget_does_not_import_children_not_yet_entered() {
     );
     let master = w.surface(0).expect("面 0");
     let mut list = Vec::new();
-    let logs = capture_logs(|| list = super::regions_of(&w, master, &mut Budget::new(6), None));
+    let logs =
+        capture_logs(|| list = super::regions_of(&w, master, &mut Budget::new(6), None).list);
     assert_eq!(
         list,
         [coll(0, 0, 0, 5, 5, "One"), coll(0, 0, 0, 5, 5, "Two")]
@@ -302,6 +303,7 @@ fn spent_budget_does_not_import_children_not_yet_entered() {
             &mut Budget::with_records(6, Records::Quiet),
             None,
         )
+        .list
     });
     assert_eq!(list.len(), 2);
     assert!(logs.is_empty(), "{logs}");
@@ -340,72 +342,16 @@ fn memo_stops_at_its_budget_and_answers_stay_the_same() {
         let without = regions_of(&w, master, &mut Budget::new(VISIT_BUDGET), None);
         assert_eq!(with_memo, without, "根 {id}");
     }
-    let stored: usize = memo.map.values().map(|(_, list)| list.len()).sum();
+    let stored: usize = memo
+        .map
+        .values()
+        .map(|(_, regions)| regions.list.len())
+        .sum();
     assert!(stored <= 100, "覚えの合計 {stored} 本は上限以下");
     assert!(memo.map.contains_key(&100), "初めの面は覚える");
     assert!(
         !memo.map.contains_key(&(100 + N - 1)),
         "上限の後の面は覚えない"
-    );
-}
-
-/// 形ごとの持ち込みのずらし: 全形が飽和の足し算で、腕は変わらない。
-#[test]
-fn shifted_moves_every_shape_saturating() {
-    use super::shifted;
-    use areka_parsers::shell::{CollisionBounds, CollisionRegion, CollisionShape};
-    let b = CollisionBounds {
-        left: 1,
-        top: 2,
-        right: i64::MAX,
-        bottom: 4,
-    };
-    let moved = CollisionBounds {
-        left: 11,
-        top: 22,
-        right: i64::MAX,
-        bottom: 24,
-    };
-    assert_eq!(
-        shifted(CollisionShape::Rect(b), 10, 20),
-        CollisionShape::Rect(moved)
-    );
-    assert_eq!(
-        shifted(CollisionShape::Ellipse(b), 10, 20),
-        CollisionShape::Ellipse(moved)
-    );
-    assert_eq!(
-        shifted(
-            CollisionShape::Circle {
-                x: 1,
-                y: i64::MIN,
-                radius: 7
-            },
-            10,
-            -20
-        ),
-        CollisionShape::Circle {
-            x: 11,
-            y: i64::MIN,
-            radius: 7
-        }
-    );
-    assert_eq!(
-        shifted(CollisionShape::Polygon(vec![(0, 0), (5, 6)]), 1, 2),
-        CollisionShape::Polygon(vec![(1, 2), (6, 8)])
-    );
-    let r = CollisionRegion {
-        file: "a.png".into(),
-        red: 1,
-        green: 2,
-        blue: 3,
-        invert: true,
-        x: 0,
-        y: 0,
-    };
-    assert_eq!(
-        shifted(CollisionShape::Region(r.clone()), 3, 4),
-        CollisionShape::Region(CollisionRegion { x: 3, y: 4, ..r })
     );
 }
 

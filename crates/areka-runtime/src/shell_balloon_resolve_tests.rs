@@ -21,7 +21,7 @@ fn never(_: usize) -> usize {
     panic!("乱数は引かない")
 }
 
-const NO_MEMO: Result<&str, NotFoundReason> = Err(NotFoundReason::LastInstalledNone);
+const NO_MEMO: Result<&InstalledSkin, NotFoundReason> = Err(NotFoundReason::LastInstalledNone);
 
 /// 解いた先のフォルダ名（失敗は理由のまま）。
 fn folder(result: Result<SkinCandidate, NotFoundReason>) -> Result<String, NotFoundReason> {
@@ -34,6 +34,7 @@ fn cand(folder: &str, name: Option<&str>, hidden: bool) -> SkinCandidate {
         folder: folder.to_owned(),
         name: name.map(str::to_owned),
         hidden,
+        shared: false,
     }
 }
 
@@ -265,7 +266,7 @@ fn shell_lastinstalled(world: &World, ghost: &Path) -> Result<String, NotFoundRe
         &shell_candidates(ghost),
         &by_name("lastinstalled"),
         Some("master"),
-        installed.as_deref().map_err(|r| *r),
+        installed.as_ref().map_err(|r| *r),
         never,
     ))
 }
@@ -329,7 +330,7 @@ fn balloon_lastinstalled_resolves_only_when_in_the_catalog() {
             ),
             &by_name("lastinstalled"),
             Some("kaku"),
-            installed.as_deref().map_err(|r| *r),
+            installed.as_ref().map_err(|r| *r),
             never,
         ))
     };
@@ -398,7 +399,10 @@ fn balloon_candidates_put_the_ghost_inner_first() {
             &cands,
             &by_name("lastinstalled"),
             Some("kaku"),
-            Ok("inner"),
+            Ok(&InstalledSkin {
+                folder: "inner".to_owned(),
+                shared: false,
+            }),
             never
         )
         .map(|c| c.dir),

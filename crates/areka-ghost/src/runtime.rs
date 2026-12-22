@@ -31,7 +31,7 @@ use crate::prop_set_script_sink::ScriptPropSetCueSink;
 use crate::prop_sink::PropSetCueSink;
 use crate::prop_write_queue::{ghost_layer_port, settled_source, spawn_prop_write_queue};
 use crate::relay::spawn_relay;
-pub use crate::runtime_gate::{boot_with_balloon, boot_with_gate};
+pub use crate::runtime_gate::{BootShell, boot_with_balloon, boot_with_gate};
 use crate::script_raise_sink::ScriptRaiseCueSink;
 use crate::sink::BootCueSink;
 use crate::talk_gate::TalkGate;
@@ -115,7 +115,7 @@ pub struct GhostBootOptions {
     pub system_vars: SystemVarWiring,
     /// App スコープの永続 root（sylphya の App 層 profile フォルダ・bin が供給）。
     ///
-    /// `None` は App スコープ利用不可。ghost／shell スコープは mount 解決結果から導く
+    /// `None` は App スコープ利用不可。ghost／shell スコープは既定では mount 解決結果から導く
     /// （`<shiori.dir>/profile/areka/`・`<shell.dir>/profile/areka/`）が、App スコープは
     /// マウントに現れないので呼び出し側（bin）が供給する（既定は実行ファイル隣接の `profile/areka/`・
     /// env `AREKA_PROFILE_DIR` で上書き可）。
@@ -152,6 +152,8 @@ pub struct GhostRuntime {
     /// sylphya アクターの join ハンドル。shutdown の最終段で join して panic を観測する。
     sylphya_handle: ActorHandle,
     mount: MountModel,
+    /// 今のシェルの層の記憶の置き場。
+    shell_memory_root: PathBuf,
     /// SHIORI の待ちの見張り部品（[`GhostRuntime::shutdown_within`] だけが張る）。
     shiori_probe: ShioriProbe,
     /// 本体の受け側（helper の結線のときだけ）。`down_tx` の複製を持つので終了の手順で閉じる。
@@ -243,22 +245,22 @@ impl GhostRuntime {
     /// 今のシェルのフォルダ（`mount.shell.dir`）を書き換え、sylphya のシェルの層を付け替える。
     ///
     /// シェルの差し替えの後に呼び、`mount.shell.dir` の読み手を差し替え後のシェルへ向ける。
-    /// シェルの層の置き場は `<dir>/profile/areka/` になり、前のシェルの層の揮発の値は捨てる
-    /// （同じフォルダを渡したときは付け替えず、揮発の値も保つ）。
+    /// シェルの層の置き場は `memory_root` になり、前の層の揮発の値は捨てる（前の置き場のファイルは残す）。
+    /// 置き場が今と同じなら付け替えず、揮発の値も保つ。
     /// bindgroup の転記は起動時のシェルのまま（差し替えの資産づくりが新しいシェルから読み直す）。
-    pub fn set_shell_dir(&mut self, dir: PathBuf) {
+    pub fn set_shell_dir(&mut self, dir: PathBuf, memory_root: PathBuf) {
         tracing::info!(
             target: "ghost-runtime",
             from = %self.mount.shell.dir.display(),
             to = %dir.display(),
+            memory_root = %memory_root.display(),
             "current shell dir replaced"
         );
-        // `\![reload,shell]` は今のシェルを同じフォルダで渡し直す。そのときは層の揮発の値を保つ。
-        if dir != self.mount.shell.dir {
-            self.sylphya_publisher.set_layer_root(
-                PersistScope::Shell,
-                Some(crate::sylphya_wiring::profile_areka_root(&dir)),
-            );
+        // フォルダでなく置き場を比べる: 同じシェルでも、更新で識別子が変われば置き場が変わる。
+        if memory_root != self.shell_memory_root {
+            self.sylphya_publisher
+                .set_layer_root(PersistScope::Shell, Some(memory_root.clone()));
+            self.shell_memory_root = memory_root;
         }
         self.mount.shell.dir = dir;
     }
@@ -345,6 +347,7 @@ impl GhostRuntime {
             sylphya_reader: _,
             sylphya_handle,
             mount: _,
+            shell_memory_root: _,
             shiori_probe: _,
             host_sink,
         } = self;
@@ -479,6 +482,7 @@ impl GhostRuntime {
             sylphya_reader,
             sylphya_handle,
             mount: _,
+            shell_memory_root: _,
             shiori_probe: _,
             host_sink,
         } = self;
@@ -624,11 +628,15 @@ pub(crate) fn boot_wired(
     mut options: GhostBootOptions,
     kanade_stop: Option<Sender<KanadeNotice>>,
     origin: BootOrigin,
-    shell: Option<&str>,
+    shell: BootShell<'_>,
     balloon_dir: Option<&Path>,
     persist_failures: Option<Sender<areka_sylphya::PersistFailure>>,
     gate: Option<Box<dyn TalkGate>>,
 ) -> Result<GhostRuntime, GhostBootError> {
+    let BootShell {
+        name: shell,
+        memory_root,
+    } = shell;
     let mount = match resolve_with_shell(&options.ghost_root, options.default_encoding, shell) {
         Ok(mount) => mount,
         Err(err) => {
@@ -647,11 +655,13 @@ pub(crate) fn boot_wired(
     // strict の記録の束ね（名は kanade の `script` の記録と同じ作り）。
     let strict = crate::config::strict_hooks(&mount, options.strict_judges.take());
 
-    // app の置き場だけは bin が与え、ほかは `<フォルダ>/profile/areka/`。
+    let shell_memory_root =
+        memory_root.unwrap_or_else(|| crate::sylphya_wiring::profile_areka_root(&mount.shell.dir));
+    // app の置き場は bin が、シェルの置き場は呼び手が与えられる。ほかは `<フォルダ>/profile/areka/`。
     let scope_roots = areka_sylphya::ScopeRoots {
         app: options.app_profile_dir.clone(),
         ghost: Some(crate::sylphya_wiring::profile_areka_root(&mount.shiori.dir)),
-        shell: Some(crate::sylphya_wiring::profile_areka_root(&mount.shell.dir)),
+        shell: Some(shell_memory_root.clone()),
         balloon: balloon_dir.map(crate::sylphya_wiring::profile_areka_root),
     };
 
@@ -842,6 +852,7 @@ pub(crate) fn boot_wired(
         sylphya_reader,
         sylphya_handle,
         mount,
+        shell_memory_root,
         shiori_probe,
         host_sink,
     })

@@ -37,6 +37,7 @@ use super::pick::{self, PickError};
 use super::startup::CarriedInstall;
 use super::worker::{DeskAsk, spawn_worker};
 use super::{InstallOrder, InstallOrigin, RawInstallRequest, submit};
+use crate::shared_shell_users::log_shared_shell_users;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_runtime::shell_balloon_resolve::{record_installed_balloon, record_installed_shell};
 use areka_session::boot_config::BootContext;
@@ -489,11 +490,15 @@ fn answer(world: &mut World, ask: DeskAsk) {
 
 /// 入れた後の記録: `ghost` は受け皿へ、`balloon` だけなら今のゴーストの「最後に使ったバルーン」の
 /// 記憶へフォルダ名を書き、シェル・追加ファイルは置換語だけ（表示は替えない）。シェルとバルーンは
-/// `lastinstalled` の控えも置く。フォルダ名と名前は背景のスレッドが目録の綴りに直した値をそのまま使う。
+/// `lastinstalled` の控えも置く。フリーシェルは使っている席も記録し、どの席も読み直さない。
+/// フォルダ名と名前は背景のスレッドが目録の綴りに直した値をそのまま使う。
 /// 最後に今のゴーストの記憶の書き手の反映を上限まで待つ（背景のスレッドへ答えるのはその後）。
 pub(super) fn record_installed(world: &mut World, installed: CarriedInstall) {
     if installed.kind == InstallKind::Balloon {
         remember_balloon(world, installed.folder.clone());
+    }
+    if let Some(dir) = &installed.shared_shell {
+        log_shared_shell_users(world, dir, "install", None);
     }
     place_last_installed(world, installed);
     if let Some(runtime) = names::current_runtime(world) {
@@ -518,7 +523,7 @@ pub(super) fn place_last_installed(world: &mut World, installed: CarriedInstall)
     match installed.kind {
         InstallKind::Ghost => record_last_installed(world, installed.folder),
         InstallKind::Balloon => record_installed_balloon(world, installed.folder),
-        InstallKind::Shell => {
+        InstallKind::Shell | InstallKind::FreeShell { .. } => {
             record_installed_shell(world, installed.ghost_folder, installed.folder)
         }
         InstallKind::Supplement => {}

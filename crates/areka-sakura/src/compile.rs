@@ -10,7 +10,8 @@
 //!   発行し、直後 offset を進める。末尾・単独の待ちも台本に残る。
 //! - 話者スコープ `SpeakerScope{n}` を現在 scope として持ち、各 `Cue::actor` へ転写する。
 //! - 内容 cue を持つ台本の先頭へ `ClearAll` cue を 1 つ前置し（`start_time=0`・`duration=0`）、
-//!   新しい talk が全バルーン空から始まるようにする。
+//!   新しい talk が全バルーン空から始まるようにする。`\C` で始まる台本は、代わりに追記の合図
+//!   （[`APPEND_TAG_CARRIER`]）を先頭に持つ。
 //!
 //! # 先頭待ちの保存
 //!
@@ -20,8 +21,8 @@
 
 use crate::anchor_pair::{AnchorIssue, pair_anchors};
 use crate::contract::{
-    ActorKey, BarrierKind, Cue, CueCommand, CuePayload, CueSheet, FONT_TAG_CARRIER,
-    SCOPE_TAG_CARRIER, SURFACE_FOLLOWS_MARK, TalkEndReason, TimeDelta, TimeSpan,
+    APPEND_TAG_CARRIER, ActorKey, BarrierKind, ChoiceCarry, Cue, CueCommand, CuePayload, CueSheet,
+    FONT_TAG_CARRIER, SCOPE_TAG_CARRIER, SURFACE_FOLLOWS_MARK, TalkEndReason, TimeDelta, TimeSpan,
 };
 use crate::strict::{self, DetectionPoint, StrictJudges};
 use crate::strict_tap::StrictTrace;
@@ -36,7 +37,8 @@ use std::ops::Range;
 /// 事後条件: `sheet` 内の `start_time` は非減少。
 /// 各テキスト cue は `duration = text_playback_duration(text)`（N>0 で正）、各 Wait cue は明示待ちの
 /// `duration`、待つ形の時間つきの `\!` は待つ長さ、他の瞬時 cue は `duration=0` を持つ。
-/// 内容 cue を持つ台本は先頭に単一 `ClearAll`（`start_time=0`・`duration=0`）を持ち、台本のみから
+/// 内容 cue を持つ台本は先頭に単一 `ClearAll`（`\C` で始まる台本は代わりに追記の合図。どちらも
+/// `start_time=0`・`duration=0`）を持ち、台本のみから
 /// talk 全時間範囲（`max(start_time + duration)`）が復元可能。同一入力に対し同一出力（決定的）。
 /// 各 `Cue::actor` はその発火時点の有効 scope の転写。
 ///
@@ -45,19 +47,33 @@ use std::ops::Range;
 /// 読まない（純粋・決定論を保つ）。SystemVar アームが `resolve_system_var` で
 /// これを純粋展開し、展開文字列を Text cue へ写像する。
 pub fn compile(instructions: &[Instruction], vars: &SystemVarSnapshot) -> CompiledTalk {
-    scan(instructions.iter(), vars, None)
+    compile_carrying(instructions, vars, None)
+}
+
+/// 前のトークの選択肢の待ちを引き継ぐ [`compile`]。
+///
+/// `carry` が在れば、選択肢が無くても選択待ちの区切りを最後に置く。区切りの値は台本の指定、
+/// 無ければ `carry` の値。
+pub fn compile_carrying(
+    instructions: &[Instruction],
+    vars: &SystemVarSnapshot,
+    carry: Option<&ChoiceCarry>,
+) -> CompiledTalk {
+    scan(instructions.iter(), vars, None, carry)
 }
 
 /// strict の台本の [`compile`]。`compile` と同じ走査で
 /// 同じ [`CompiledTalk`] を作り、台本の解釈で分かる誤りを命令ごとに控える。
 ///
 /// 控えの順は `check_script` の診断と同じ（命令の順に、読みの印 → 命令の腕 → アンカー）。
-/// 合図の順番は sink へ配られる合図だけを数え、先頭の全消しを順番 0 に含め、区切りは数えない。
+/// 合図の順番は sink へ配られる合図だけを数え、先頭の全消し（か追記の合図）を順番 0 に含め、区切りは
+/// 数えない。
 /// `\e`・`\-` で走査が止まるので、その後ろは控えない。
 pub(crate) fn compile_strict(
     reads: &[Read],
     vars: &SystemVarSnapshot,
     judges: &dyn StrictJudges,
+    carry: Option<&ChoiceCarry>,
 ) -> (CompiledTalk, StrictTrace) {
     let mut tracer = Tracer {
         reads,
@@ -70,6 +86,7 @@ pub(crate) fn compile_strict(
         reads.iter().map(|read| &read.instruction),
         vars,
         Some(&mut tracer),
+        carry,
     );
     (compiled, tracer.trace)
 }
@@ -129,15 +146,20 @@ fn scan<'a>(
     instructions: impl Iterator<Item = &'a Instruction> + Clone,
     vars: &SystemVarSnapshot,
     mut tracer: Option<&mut Tracer<'_>>,
+    carry: Option<&ChoiceCarry>,
 ) -> CompiledTalk {
     let mut offset = TimeSpan::ZERO;
     let mut scope: u32 = 0;
     let mut cues: Vec<Cue> = Vec::new();
-    // 終端命令なしで末尾に着いたら通常終了。End/Quit で確定して走査を打ち切る。
-    let mut end = TalkEndReason::Ended;
-    // `\![set,choicetimeout,時間]` の最後の値（`None`＝未指定）。読むたびに上書きし、走査後の
-    // 選択待ちの区切りへ 1 回だけ入れる。
-    let mut last_choice_timeout: Option<TimeDelta> = None;
+    // 終端命令なしで末尾に着いたら通常終了。
+    let end = instructions
+        .clone()
+        .find_map(end_reason_of)
+        .unwrap_or(TalkEndReason::Ended);
+    let append = starts_with_append(instructions.clone());
+    // 選択肢の待ち時間の最後の指定（`None`＝一度も書かれていない・`Some(None)`＝既定に戻した）。
+    // 読むたびに上書きし、走査後の選択待ちの区切りへ 1 回だけ入れる。
+    let mut last_choice_timeout: Option<Option<TimeDelta>> = None;
     // アンカーの開き `\_a[…]` と閉じ `\_a` の対応の崩れ（位置の昇順）。走査の前に 1 回だけ判定し、
     // 開きと閉じの腕が自分の位置の分を先頭から順に取り出す。
     // 判定も走査も `\e`・`\-` で止まるので、崩れの位置は必ずどちらかの腕を通る。
@@ -161,6 +183,10 @@ fn scan<'a>(
         rest.next();
         if let Some(t) = tracer.as_deref_mut() {
             t.head(index, cues.len() - barriers);
+        }
+        let choice_timeout = written_choice_timeout(instruction);
+        if let Some(directive) = choice_timeout {
+            last_choice_timeout = Some(directive.value());
         }
         match instruction {
             // 明示ウェイトは offset へ吸収せず、duration だけを持つ Wait cue として発行する
@@ -262,24 +288,14 @@ fn scan<'a>(
                     },
                 ));
             }
-            // 終端 `\e`: 終端理由 Ended を確定し以降を切り詰める。
+            // 終端 `\e`・終了 `\-`: 以降を切り詰める（終端理由は `end_reason_of`）。
             // ukadoc `\e` = この後に書かれたスクリプトは実行・表示されない。
-            Instruction::End => {
-                end = TalkEndReason::Ended;
-                break;
-            }
-            // 終了 `\-`: 終端理由 Quit を確定し以降を切り詰める。
-            Instruction::Quit => {
-                end = TalkEndReason::Quit;
-                break;
-            }
+            Instruction::End | Instruction::Quit => break,
             // 汎用 `\!` コマンド（`move` も含む）。name と raw_args を解釈せず同一キャリアへ載せる
             // （`\![*]` 単独形＝raw_args 空も台本に載る。空トークン・`--key=value` 形も素通し）。
             // 消費側はコマンド名で選別する。待つ形の時間つきの指令だけが長さを持ち、ほかは瞬時。
             //
-            // 転記の**後**に、`set,choicetimeout`（綴りは逐語）だけは時間の欄を読み、最後の値を
-            // 上書きする（転記はそのまま・offset も cue も増やさない・他の名前は読まない）。
-            // 読めない値は既定として扱い、警告を 1 行残す。
+            // `set,choicetimeout` の読めない値は既定として扱い、警告を 1 行残す（転記はそのまま）。
             Instruction::GenericCommand { name, raw_args } => {
                 let timed = crate::timed::timed_directive_of(name, raw_args);
                 let wait = timed.as_ref().map_or(TimeSpan::ZERO, |t| t.script_wait());
@@ -299,23 +315,15 @@ fn scan<'a>(
                     ));
                     barriers += 1;
                 }
-                let choice_timeout = choice_timeout_of(name, raw_args);
                 if let Some(t) = tracer.as_deref_mut() {
                     t.command(name, raw_args, choice_timeout);
                 }
-                if let Some(directive) = choice_timeout {
-                    last_choice_timeout = match directive {
-                        ChoiceTimeoutDirective::Default => None,
-                        ChoiceTimeoutDirective::Delta(delta) => Some(delta),
-                        ChoiceTimeoutDirective::Unreadable => {
-                            tracing::warn!(
-                                event = "choice_timeout_unreadable",
-                                raw = %raw_args[1],
-                                "[compile] set,choicetimeout の時間が整数として読めないので既定として扱う"
-                            );
-                            None
-                        }
-                    };
+                if choice_timeout == Some(ChoiceTimeoutDirective::Unreadable) {
+                    tracing::warn!(
+                        event = "choice_timeout_unreadable",
+                        raw = %raw_args[1],
+                        "[compile] set,choicetimeout の時間が整数として読めないので既定として扱う"
+                    );
                 }
             }
             // システム変数 `%username` 等。値源は所有せず、talk 起動時に手渡された凍結スナップショット
@@ -418,6 +426,20 @@ fn scan<'a>(
                     t.find(DetectionPoint::CharCodeDropped);
                 }
             }
+            // 追記 `\C`: 先頭に在るときだけ追記の合図を出す。先頭でなければ何もしない。
+            Instruction::Append => {
+                if index == 0 {
+                    cues.push(emit(
+                        scope,
+                        offset,
+                        TimeSpan::ZERO,
+                        CueCommand::command_carrier(APPEND_TAG_CARRIER, Vec::new()),
+                    ));
+                }
+            }
+            // `\*` は待ち時間の指定だけ（`written_choice_timeout`）。`\![set,choicetimeout,0]` と同じ
+            // 合図を作ると、`\*\e` だけの台本が前の台詞を消してしまう。
+            Instruction::NoChoiceTimeout => {}
             // 知らないタグ・閉じの無い `[` の残り（`Raw`）は合図を作らず、警告を 1 行残して続ける
             // （寛容・panic しない）。綴りは長いことがあるので先頭 64 字とバイト数だけ。
             Instruction::Raw(raw) => {
@@ -448,18 +470,19 @@ fn scan<'a>(
         t.spans_up_to(cues.len() - barriers, None);
     }
 
-    // 選択待ちの区切り: choice cue が 1 個以上あれば `WaitForChoice{timeout:last_choice_timeout}`
-    // （走査で最後に読んだ `\![set,choicetimeout,時間]` の差。指定なし・省略・空欄・読めない値は
-    // `None`＝未指定＝下流の既定値へ委譲し、値の解釈は kanade だけが行う）を最終 offset へちょうど
-    // 1 個足す。選択肢が無ければ出さず、読んだ値は捨てる。同一 at の FIFO 挿入で全 cue より後に
+    // 選択待ちの区切り: 選択肢が 1 つでもあるか、前のトークの待ちを引き継ぐなら
+    // `WaitForChoice` を最終 offset へちょうど 1 個足す。値は台本の最後の指定、無ければ引き継いだ値、
+    // それも無ければ `None`＝下流の既定値へ委譲し、値の解釈は kanade だけが行う。
+    // どちらも無ければ出さず、読んだ値は捨てる。同一 at の FIFO 挿入で全 cue より後に
     // 配送される。presentation でないので duration は 0。
-    if has_choice {
+    if has_choice || carry.is_some() {
         cues.push(emit(
             scope,
             offset,
             TimeSpan::ZERO,
             BarrierKind::WaitForChoice {
-                timeout: last_choice_timeout,
+                timeout: last_choice_timeout
+                    .unwrap_or_else(|| carry.and_then(|c| c.timeout_directive)),
             },
         ));
     }
@@ -468,8 +491,8 @@ fn scan<'a>(
     // できないので per-scope Clear でなく全消しで表し、書き込むスコープ数に依らず 1 件。
     // `CueSheet::new` の安定ソートと同一 `at` の FIFO で先頭に配送される。内容 cue を持たない台本
     // （リテラル空・裸終端・無視タグのみ）は空 sheet のままにし、drive の `is_empty()` 即時
-    // TalkDone を保つ。
-    if !cues.is_empty() {
+    // TalkDone を保つ。追記の台本は前の台詞を残すので置かない。
+    if !append && !cues.is_empty() {
         cues.insert(
             0,
             emit(0, TimeSpan::ZERO, TimeSpan::ZERO, CueCommand::ClearAll),
@@ -486,6 +509,31 @@ fn scan<'a>(
     CompiledTalk {
         sheet: CueSheet::new(cues),
         end,
+    }
+}
+
+/// 前の台詞へ書き足す台本か（命令の列の先頭が `\C`）。
+pub(crate) fn starts_with_append<'a>(
+    mut instructions: impl Iterator<Item = &'a Instruction>,
+) -> bool {
+    matches!(instructions.next(), Some(Instruction::Append))
+}
+
+/// 台本を終える命令（`\e`・`\-`）なら終わりの理由。これより後ろは読まない。
+pub(crate) fn end_reason_of(instruction: &Instruction) -> Option<TalkEndReason> {
+    match instruction {
+        Instruction::End => Some(TalkEndReason::Ended),
+        Instruction::Quit => Some(TalkEndReason::Quit),
+        _ => None,
+    }
+}
+
+/// 選択肢の待ち時間を書く命令（`\*` は期限なしの 0・`\![set,choicetimeout,…]`）ならその指定。
+pub(crate) fn written_choice_timeout(instruction: &Instruction) -> Option<ChoiceTimeoutDirective> {
+    match instruction {
+        Instruction::NoChoiceTimeout => Some(ChoiceTimeoutDirective::Delta(TimeDelta::ZERO)),
+        Instruction::GenericCommand { name, raw_args } => choice_timeout_of(name, raw_args),
+        _ => None,
     }
 }
 
@@ -538,6 +586,16 @@ pub enum ChoiceTimeoutDirective {
     Unreadable,
 }
 
+impl ChoiceTimeoutDirective {
+    /// 選択待ちの区切りへ入れる値（既定と読めない値は `None`）。
+    pub(crate) fn value(self) -> Option<TimeDelta> {
+        match self {
+            Self::Delta(delta) => Some(delta),
+            Self::Default | Self::Unreadable => None,
+        }
+    }
+}
+
 /// `set,choicetimeout` の `raw_args` から、選択待ちの区切りへ入れる指令を決める純関数
 /// （no I/O・記録を出さない）。
 ///
@@ -568,7 +626,7 @@ pub fn parse_choice_timeout(raw_args: &[String]) -> ChoiceTimeoutDirective {
 /// （ghost-setup handoff 成果物）。
 pub struct CompiledTalk {
     /// 台本の起点からの隔たりの発火列（`CuePayload::Command`。知らせの ID つきの同期の `\![move]` の
-    /// 直後に `WaitForRelease` の区切り、選択肢を持つ台本では末尾に `WaitForChoice` の区切りが高々 1 つ並ぶ）。
+    /// 直後に `WaitForRelease` の区切り、選択肢を持つ台本と待ちを引き継ぐ台本では末尾に `WaitForChoice` の区切りが高々 1 つ並ぶ）。
     pub sheet: CueSheet,
     /// コンパイル時点で確定した終端理由。
     pub end: TalkEndReason,
@@ -577,6 +635,9 @@ pub struct CompiledTalk {
 #[cfg(test)]
 #[path = "compile_anchor_tests.rs"]
 mod anchor_tests;
+#[cfg(test)]
+#[path = "compile_append_tests.rs"]
+mod append_tests;
 #[cfg(test)]
 #[path = "compile_arm_tests.rs"]
 mod arm_tests;

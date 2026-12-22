@@ -25,7 +25,7 @@
 //!
 //! # 警告の並び
 //!
-//! 同じ `install.txt` からは必ず同じ列が出る。⑴ 本体の再インストール →
+//! 同じ `install.txt` からは必ず同じ列が出る。⑴ 使わない `accept` と本体の再インストール →
 //! ⑵ キーの名前順の読み飛ばし（探索で読まなかった同時インストールの鍵もここ）→
 //! ⑶ 同時インストールごとの記録（探索の順・1 体の中は取り除き → マスク）、
 //! の 3 段。1 件のキーからは最大 1 件の警告（`refreshundeletemask` だけは、使えない要素ごとに 1 件）。
@@ -96,6 +96,11 @@ pub enum InstallKind {
     Shell,
     Supplement,
     Balloon,
+    /// どのゴーストにも属さないシェル。`declared` は `type,freeshell` と書かれていたか
+    /// （偽なら `accept` の無い `type,shell`）。
+    FreeShell {
+        declared: bool,
+    },
 }
 
 /// 既に同じ宛先が在るときの扱い。
@@ -130,10 +135,10 @@ pub struct InstallManifest {
     /// `OnInstallComplete` の Reference1 に使う表示名。
     pub name: String,
     pub directory: String,
-    /// `accept` の値。照合はしない（呼び出し側が行う）。空値は `None`。
+    /// `accept` の値。照合はしない（呼び出し側が行う）。空値と `type,freeshell` は `None`。
     pub accept: Option<String>,
     pub existing: ExistingPolicy,
-    /// `kind` が `Ghost`／`Shell` のときだけ非空。探索の順（無印 → 0 → 1…）に並ぶ。
+    /// `kind` が `Ghost`／`Shell`／`FreeShell` のときだけ非空。探索の順（無印 → 0 → 1…）に並ぶ。
     pub companions: Vec<Companion>,
     pub warnings: Vec<ManifestWarning>,
 }
@@ -198,7 +203,21 @@ pub(crate) fn parse_manifest(bytes: &[u8]) -> Result<InstallManifest, RefuseReas
     let name = required(&keys, "name")?;
     let directory = required(&keys, "directory")?;
     check_one_level("directory", &directory)?;
+    // `master` はゴーストの標準のシェルの名前。
+    if matches!(kind, InstallKind::FreeShell { .. }) && directory.eq_ignore_ascii_case("master") {
+        return Err(RefuseReason::ReservedDirectory {
+            value: bounded_value(&directory),
+        });
+    }
 
+    let mut accept = non_empty(&keys, "accept");
+    if kind == (InstallKind::FreeShell { declared: true })
+        && let Some(value) = accept.take()
+    {
+        warnings.push(ManifestWarning::AcceptIgnoredForFreeShell {
+            value: bounded_value(&value),
+        });
+    }
     let existing = body_existing(kind, &keys, &mut warnings);
     let companions = collect_companions(kind, &keys, &mut warnings)?;
 
@@ -206,7 +225,7 @@ pub(crate) fn parse_manifest(bytes: &[u8]) -> Result<InstallManifest, RefuseReas
         kind,
         name,
         directory,
-        accept: non_empty(&keys, "accept"),
+        accept,
         existing,
         companions,
         warnings,
@@ -232,10 +251,13 @@ fn non_empty(keys: &BTreeMap<String, String>, key: &str) -> Option<String> {
 ///
 /// 大小を区別しないのはキーだけで、**値はそのまま比べる**。
 /// 値が空の行は行が無いのと同じ「指定なし」として理由に載せる。
+/// `accept` の値の無い `shell` はフリーシェルなので、`Shell` は必ず `accept` を持つ。
 fn parse_kind(keys: &BTreeMap<String, String>) -> Result<InstallKind, RefuseReason> {
     match non_empty(keys, "type").as_deref() {
         Some("ghost") => Ok(InstallKind::Ghost),
-        Some("shell") => Ok(InstallKind::Shell),
+        Some("shell") if non_empty(keys, "accept").is_some() => Ok(InstallKind::Shell),
+        Some("shell") => Ok(InstallKind::FreeShell { declared: false }),
+        Some("freeshell") => Ok(InstallKind::FreeShell { declared: true }),
         Some("supplement") => Ok(InstallKind::Supplement),
         Some("balloon") => Ok(InstallKind::Balloon),
         // `calendar` は `calendar skin` の旧綴り。どちらも扱わない。
@@ -407,7 +429,10 @@ fn collect_companions(
     keys: &BTreeMap<String, String>,
     warnings: &mut Vec<ManifestWarning>,
 ) -> Result<Vec<Companion>, RefuseReason> {
-    let handles_companions = matches!(kind, InstallKind::Ghost | InstallKind::Shell);
+    let handles_companions = matches!(
+        kind,
+        InstallKind::Ghost | InstallKind::Shell | InstallKind::FreeShell { .. }
+    );
     let found = if handles_companions {
         search_balloons(keys)
     } else {

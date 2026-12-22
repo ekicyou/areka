@@ -405,9 +405,12 @@ fn state_with_ledger(candidates: &[&str], phase: ChoicePhase) -> State {
     let mut s = state_in(steady_with_talk(TalkId(5)));
     s.choice = Some(ChoiceState {
         talk_id: TalkId(5),
+        since: TalkId(5),
         candidates: candidates.iter().map(|c| c.to_string()).collect(),
         deadline: None,
         phase,
+        timeout_directive: None,
+        reached: true,
     });
     s
 }
@@ -742,9 +745,12 @@ fn a_stale_choice_ledger_is_warned_once_and_cleared() {
     let mut state = state_in(steady_with_talk(TalkId(7)));
     state.choice = Some(ChoiceState {
         talk_id: TalkId(5),
+        since: TalkId(5),
         candidates: vec!["OnMenu".to_string()],
         deadline: Some(at_ms(1_500)),
         phase: ChoicePhase::Waiting,
+        timeout_directive: None,
+        reached: true,
     });
     let cfg = config();
     let mut out = None;

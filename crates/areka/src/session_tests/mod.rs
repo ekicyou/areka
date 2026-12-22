@@ -177,6 +177,21 @@ pub(crate) fn write_descript(dir: &Path, body: &str) {
     .expect("descript.txt を書く");
 }
 
+/// `link` に `target` を指すジャンクションを作る（`cmd /c mklink /J`・管理者は要らない）。
+pub(crate) fn junction(link: &Path, target: &Path) {
+    std::fs::create_dir_all(link.parent().unwrap()).unwrap();
+    let out = std::process::Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .arg(link)
+        .arg(target)
+        .output()
+        .expect("cmd を起こせる");
+    assert!(
+        out.status.success() && link.exists(),
+        "ジャンクションを作れない"
+    );
+}
+
 /// 読むことだけを共有して開いたまま持つ（起動中の `shiori.dll` と同じ状態＝`areka-nar` のテストの
 /// 助手と同じ形）。共有を 0 にすると組み上げの段の複写が先に落ちて確定まで届かない。
 pub(crate) fn hold(path: &Path) -> std::fs::File {
@@ -252,6 +267,7 @@ mod readonly_sites_tests;
 mod reload_tests;
 mod session_end_deadline_body_tests;
 mod session_end_tests;
+mod shared_shell_memory_tests;
 mod shell_balloon_switch_session_tests;
 mod shell_balloon_switch_session_update_tests;
 mod shell_balloon_switch_tests;

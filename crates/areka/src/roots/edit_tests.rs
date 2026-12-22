@@ -68,6 +68,24 @@ fn add_empty_root_is_added_and_marked() {
 }
 
 #[test]
+fn add_shell_only_root_is_not_empty() {
+    let tmp = TempPath::under_target("roots-edit-add-shell-only");
+    let a = root(&tmp, "a", true);
+    let s = root(&tmp, "s", false);
+    std::fs::create_dir_all(s.join("shell/free")).unwrap();
+    // シェルとして読めないフォルダだけの `shell\` は空。
+    assert!(matches!(
+        decide_add(&roots_of(&[&a]), RootsOrigin::Memory, &s),
+        AddVerdict::Added { empty: true, .. }
+    ));
+    std::fs::write(s.join("shell/free/descript.txt"), "charset,UTF-8\n").unwrap();
+    assert!(matches!(
+        decide_add(&roots_of(&[&a]), RootsOrigin::Memory, &s),
+        AddVerdict::Added { empty: false, .. }
+    ));
+}
+
+#[test]
 fn add_exe_dir_enters_as_absolute_and_memory_writes_exe_token() {
     let tmp = TempPath::under_target("roots-edit-add-exe");
     let exe = root(&tmp, "exe", true);
@@ -361,7 +379,12 @@ mod apply {
         fn exit(&self, _: &tracing::span::Id) {}
     }
 
-    const CHANGE_EVENTS: [&str; 3] = ["root_listed", "root_hidden_item", "roots_hidden_count"];
+    const CHANGE_EVENTS: [&str; 4] = [
+        "root_listed",
+        "root_hidden_item",
+        "roots_hidden_count",
+        "shared_shell_id_clash",
+    ];
 
     /// `f` を [`ByThread`] の下で呼び、呼んだスレッドの記録と `roots-log` の記録を返す。
     /// 呼んだスレッドに並びと隠れの記録が無いことを先に見て、`roots-log` の `roots_hidden_count` を待つ。
@@ -447,6 +470,27 @@ mod apply {
         assert!(listed.iter().all(|r| r.field("occasion") == Some("change")));
         assert_eq!(with_event(&logged, "roots_hidden_count").len(), 1);
         assert!(with_event(&caller, "roots_memory_write_failed").is_empty());
+    }
+
+    #[test]
+    fn change_warns_once_per_shared_shell_id_clash() {
+        let tmp = TempPath::under_target("roots-edit-apply-shell-clash");
+        let a = root(&tmp, "a", true);
+        let b = root(&tmp, "b", false);
+        for (dir, folder) in [(&a, "one"), (&b, "two")] {
+            let shell = dir.join("shell").join(folder);
+            std::fs::create_dir_all(&shell).unwrap();
+            std::fs::write(shell.join("descript.txt"), "charset,UTF-8\nid,same\n").unwrap();
+        }
+        let mut world = world(&a, tmp.path().join("profile"));
+
+        let (caller, logged) = by_thread(|| add_root(&mut world, b.clone()));
+
+        assert!(with_event(&caller, "roots_add_empty_root").is_empty());
+        let warned = with_event(&logged, "shared_shell_id_clash");
+        assert_eq!(warned.len(), 1, "{logged:?}");
+        assert_eq!(warned[0].level, tracing::Level::WARN);
+        assert_eq!(warned[0].field("occasion"), Some("change"));
     }
 
     #[test]

@@ -2,6 +2,7 @@
 //! 表示画素の読み戻し。いずれも表示成立点で確定した値を返すのみで、表示状態を変更しない。
 
 use areka_emo_compose::ComposeMode;
+use bevy_ecs::component::Component;
 
 use super::{EmoPresenter, Entity, NeverShown, PresentError, ScaleRatio, TagScale, TargetId};
 
@@ -84,6 +85,19 @@ impl TextSlotView {
     pub fn compose_mode(&self) -> ComposeMode {
         self.compose_mode
     }
+}
+
+/// 表示を命じられた面のお座り位置（窓の entity に載る・原寸のまま）。
+#[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShownOsuwariPoint {
+    /// 面の原寸。
+    pub native: (u32, u32),
+    /// 左端からの横の点（書かれていなければ `None`）。
+    pub x: Option<i32>,
+    /// 上端からの縦の点（書かれていなければ `None`）。
+    pub y: Option<i32>,
+    /// 横・縦に裏返しているか（タグの倍率が負）。
+    pub mirrored: (bool, bool),
 }
 
 impl EmoPresenter {
@@ -225,6 +239,23 @@ impl EmoPresenter {
         self.targets.get(&target)?.current_surface_id
     }
 
+    /// 表示を命じられた面のお座り位置（アニメーションのコマで替わった土台の面は見ない）。
+    ///
+    /// 未登録・表示していない・その面が点を書いていない target は `None`。
+    pub fn shown_osuwari_point(&self, target: TargetId) -> Option<ShownOsuwariPoint> {
+        let t = self.targets.get(&target)?;
+        let point = t.emo_world.osuwari_point(t.current_surface_id?)?;
+        // 窓の大きさ（`target_physical_size`）と同じ倍率の符号を見る。
+        let (_, tag) = t.window_scale.or(t.applied_scales())?;
+        let (tag_x, tag_y) = tag.axes();
+        Some(ShownOsuwariPoint {
+            native: t.native_size?,
+            x: point.x,
+            y: point.y,
+            mirrored: (tag_x < 0.0, tag_y < 0.0),
+        })
+    }
+
     /// target の**出番の世代**。未登録は `None`。
     ///
     /// 外から所有される対象を見えていない状態から [`Self::show_target`] で出すたびに 1 つ進む
@@ -257,8 +288,8 @@ impl EmoPresenter {
 
     /// target が表示に渡した計画の**原寸の絵のバイト列**（premultiplied BGRA・`stride=width*4`）を返す。
     ///
-    /// [`Self::last_shown`] と同じ絵（合成メモの項の書き出しの控え）で、k の値に依らず同一。寿命はメモの
-    /// 寿命に等しいので、消費者は表示直後に読む。失敗はどれも `error!` ＋ `Err`: 未装着は
+    /// [`Self::last_shown`] と同じ絵（合成メモの項の書き出しの控え）で、k の値に依らず同一。
+    /// 後から当てた値は映さない。寿命はメモの寿命に等しいので、消費者は表示直後に読む。失敗はどれも `error!` ＋ `Err`: 未装着は
     /// [`PresentError::TargetNotAttached`]・未表示は [`PresentError::NotShown`]・表示中エントリの消失
     /// （LRU 追い出し・`InvalidateCache` 後）は [`PresentError::EntryEvicted`]・画面の外で描けないのは
     /// 描き手の失敗。
@@ -295,3 +326,7 @@ impl EmoPresenter {
 #[cfg(test)]
 #[path = "read_move_shift_tests.rs"]
 mod move_shift_tests;
+
+#[cfg(test)]
+#[path = "osuwari_point_tests.rs"]
+mod osuwari_point_tests;

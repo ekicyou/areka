@@ -6,6 +6,7 @@ use bevy_ecs::prelude::*;
 use wintf::ecs::Point;
 use wintf::ecs::drag::DraggingState;
 use wintf::ecs::pointer::Phase;
+use wintf::ecs::window::WindowId;
 
 use super::test_support::{
     SylphyaRig, drag_end_event_at, drag_event_at, dragging_state, fake_handle, position_of, rect,
@@ -13,8 +14,8 @@ use super::test_support::{
 };
 use super::{
     AxisRatio, MonitorDpiEntry, MonitorDpiTable, MonitorId, MonitorSnapshot, OsuwariSeat,
-    PlacementRoute, ShownShellScale, begin_char_drag, begin_osuwari, end_osuwari, on_char_drag,
-    on_char_drag_end, resize_window_to,
+    PlacementRoute, SeatTarget, SeatedOn, ShownShellScale, begin_char_drag, begin_osuwari,
+    end_osuwari, on_char_drag, on_char_drag_end, resit_osuwari, resize_window_to,
 };
 use crate::osuwari_args::OsuwariSpec;
 use crate::resolver::{Anchor, PointPx, ScopePlacement, SizePx};
@@ -225,6 +226,105 @@ fn releasing_on_another_monitor_seats_the_window_on_that_monitor() {
             y: SEAT.y
         }
     );
+}
+
+fn put_target(world: &mut World, window: Entity, left: i32, right: i32) {
+    world.get_mut::<OsuwariSeat>(window).unwrap().target = Some(SeatTarget {
+        id: WindowId(500),
+        frame: rect(left, 400, right, 900),
+    });
+}
+
+/// 相手の矩形の縦の中央に足元を重ねた高さ。
+const ON_TARGET_Y: i32 = 350;
+
+#[test]
+fn dragging_stays_inside_the_target_and_remembers_the_ratio_there() {
+    let mut world = rig(1);
+    let window = seated(&mut world, x_movable());
+    put_target(&mut world, window, 400, 1000);
+    grab(&mut world, window);
+
+    assert_eq!(
+        drag_to(&mut world, window, (100, 400)),
+        Point {
+            x: 400,
+            y: ON_TARGET_Y
+        }
+    );
+    assert_eq!(
+        drag_to(&mut world, window, (1900, 400)),
+        Point {
+            x: 800,
+            y: ON_TARGET_Y
+        }
+    );
+    assert_eq!(
+        release_at(&mut world, window, (540, 400)),
+        Point {
+            x: 500,
+            y: ON_TARGET_Y
+        }
+    );
+    assert_eq!(
+        ratio_x(&world, window),
+        Some(AxisRatio {
+            offset: 100,
+            range: 400,
+        })
+    );
+}
+
+#[test]
+fn a_target_that_changes_during_a_drag_takes_over_from_the_next_drag_step() {
+    let mut world = rig(1);
+    let window = seated(&mut world, x_movable());
+    put_target(&mut world, window, 400, 1000);
+    grab(&mut world, window);
+    let before = drag_to(&mut world, window, (540, 400));
+
+    put_target(&mut world, window, 1200, 1800);
+    assert!(!resit_osuwari(
+        &mut world,
+        window,
+        false,
+        PlacementRoute::Resnap
+    ));
+    assert_eq!(
+        position_of(&world, window),
+        before,
+        "ドラッグの間は座り直さない"
+    );
+
+    let on_new = Point {
+        x: 1200,
+        y: ON_TARGET_Y,
+    };
+    assert_eq!(drag_to(&mut world, window, (560, 400)), on_new);
+    assert_eq!(release_at(&mut world, window, (560, 400)), on_new);
+    let seat = world.get::<OsuwariSeat>(window).unwrap();
+    assert_eq!(seat.seated, SeatedOn::Target);
+}
+
+#[test]
+fn a_target_lost_during_a_drag_leaves_the_window_on_the_monitor_under_the_cursor() {
+    let mut world = rig(2);
+    let window = seated(&mut world, OsuwariSpec::default());
+    put_target(&mut world, window, 400, 1000);
+    grab(&mut world, window);
+    drag_to(&mut world, window, (700, 400));
+
+    world.get_mut::<OsuwariSeat>(window).unwrap().target = None;
+
+    assert_eq!(
+        drag_to(&mut world, window, (2800, 400)),
+        Point {
+            x: 1920 + SEAT.x,
+            y: SEAT.y,
+        }
+    );
+    let kept = world.get::<OsuwariSeat>(window).unwrap().monitor.unwrap();
+    assert_eq!(kept.id, MonitorId(2));
 }
 
 #[test]

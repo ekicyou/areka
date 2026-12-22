@@ -18,7 +18,7 @@ pub const ATTACH: &str = "runtime attach: 装着計画を実行";
 pub const WRAP: &str = "wrap=BudouxWordWrap";
 /// 時間の切り分けにだけ使う（待たない）。
 pub const BOOT_TALK: &str = "event=\"boot_talk\"";
-pub const LOAD_RETURNED_FALSE: &str = "[helper] LOAD 失敗（観測・ack[0]）: LoadReturnedFalse";
+pub const LOAD_RETURNED_FALSE: &str = "[helper] LOAD 失敗（ack 0）: Legacy(LoadReturnedFalse";
 /// `info,kanade=trace` に、主のモニタの DPI の行の出所の debug を足したもの。
 pub const RUST_LOG: &str = "info,kanade=trace,wintf::ecs::layout::systems::monitor_systems=debug";
 /// 子の `__COMPAT_LAYER` にだけ渡す値を受ける環境変数（100% 相当の確かめ）。

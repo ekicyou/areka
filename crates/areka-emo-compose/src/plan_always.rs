@@ -1,7 +1,7 @@
 //! 合成で、動く絵の子と `always` の経過 0 を描く。
 //!
 //! - 動く絵の子（[`ElementKind::Film`](crate::nesting::ElementKind::Film)）は element を持たず、今の
-//!   コマの絵 1 枚だけを、置いた element の位置・描画メソッドで命令にする（下に何も敷かない）。
+//!   コマの絵 1 枚だけを、置いた element の値（位置・大きさ・不透明度・描画メソッド）で命令にする（下に何も敷かない）。
 //! - `always` の animation は、欄が「載っていない」なら経過 0 の pattern を描き、「消えている」なら
 //!   何も描かない（[`always_rest_target`]）。経過 0 の求め方は [`always_rest`] の 1 本だけ。
 //! - 取り込んだ絵のコマは段の位置＋ X,Y に `overlay` で置く（[`import_op`]）。
@@ -14,11 +14,12 @@ use crate::import::ImportKey;
 use crate::method::{ComposeMethod, is_implemented_name};
 use crate::nesting::{FilmId, PartKey, RestTarget, always_rest};
 use crate::normalized::Transform;
+use crate::origin::OriginId;
 use crate::pattern::{Cell, ImportFrame, PatternState};
 use crate::plan::{BlitOp, Level};
 use crate::world::EmoWorld;
 
-/// 動く絵の子 `film` の今のコマを 1 枚の命令にする。欄が「載っていない」なら経過 0 のコマ、
+/// 動く絵の子 `film` の今のコマを、置いた行の値を付ける `row` で 1 枚の命令にする。欄が「載っていない」なら経過 0 のコマ、
 /// 絵の番号が子のコマに無ければ経過 0 のコマ（`debug!`）、「消えている」なら何も。全透明のコマは
 /// `asis` 用の絵が無ければ命令にしない。子の定義が無ければ（起きないはず）描かずに `error!`。
 pub(crate) fn film_op(
@@ -26,8 +27,7 @@ pub(crate) fn film_op(
     atlas: &AtlasTable,
     film: FilmId,
     pattern: &PatternState,
-    method: &ComposeMethod,
-    transform: Transform,
+    row: impl FnOnce(ElementId) -> BlitOp,
 ) -> Option<BlitOp> {
     let Some(sheet) = world.film_sheet(film) else {
         tracing::error!(
@@ -56,11 +56,7 @@ pub(crate) fn film_op(
     if atlas.entry(element).placement.is_none() && asis_picture(world.world(), element).is_none() {
         return None;
     }
-    Some(BlitOp {
-        element,
-        transform,
-        method: method.clone(),
-    })
+    Some(row(element))
 }
 
 /// 取り込んだ絵のコマ `frame` を段の位置 `offset`＋コマの X,Y に `overlay` で置く命令。全透明の絵は命令に
@@ -69,6 +65,7 @@ pub(crate) fn import_op(
     atlas: &AtlasTable,
     frame: ImportFrame,
     offset: (i64, i64),
+    origin: OriginId,
 ) -> Option<BlitOp> {
     if frame.picture as usize >= atlas.len() {
         tracing::debug!(
@@ -82,17 +79,26 @@ pub(crate) fn import_op(
     atlas.entry(element).placement.as_ref()?;
     Some(BlitOp {
         element,
+        fit: None,
         transform: Transform::translate(
             offset.0.saturating_add(frame.x),
             offset.1.saturating_add(frame.y),
         ),
+        opacity: 1.0,
         method: ComposeMethod::Overlay,
+        origin,
     })
 }
 
 /// 着せ替えの段 `BindStep::Import { key, x, y }` の命令: 子の欄が絵ならその絵、欄が空なら子の経過 0 の絵を
 /// 段の位置＋ (x, y) に `overlay` で置く。子の無い行（飛ばした行）とどちらの絵も無いときは命令にしない。
-pub(crate) fn import_child_op(level: &Level<'_>, key: ImportKey, x: i64, y: i64) -> Option<BlitOp> {
+pub(crate) fn import_child_op(
+    level: &Level<'_>,
+    key: ImportKey,
+    x: i64,
+    y: i64,
+    origin: OriginId,
+) -> Option<BlitOp> {
     let table = level.world.import_table();
     let child = table.child(key)?;
     let picture = match level.pattern.cell(Some(PartKey::Import(key)), 0) {
@@ -120,6 +126,7 @@ pub(crate) fn import_child_op(level: &Level<'_>, key: ImportKey, x: i64, y: i64)
         level.atlas,
         ImportFrame { picture, x, y },
         (level.offset_x, level.offset_y),
+        origin,
     )
 }
 
