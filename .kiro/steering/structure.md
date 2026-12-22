@@ -311,6 +311,7 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 **Location**: `/crates/areka-placement/`
 **Purpose**: 窓の生成・既定位置・ドラッグ・バルーン追従・DPI 追従（本体の `placement/` から分けた・`placement-crate-split` 2026-11-06）。ゴースト定義（shell dir＋ghost／shell descript の KV）からキャラ窓・バルーン窓の配置を解決し、窓 entity を組み立てる。座標・寸法はすべて物理 px。`publish = false`
 **Modules（役割のパターン）**: 依存の向きは `config` ← `resolver` ← `measure` ← `spawn`／`follow`（同じ段どうしは引き合ってよい）← 本体のシーム。`diag` は最下流（配置のモジュールを引かない・出所は `areka_placement::diag`）。失敗の型 `PlacementError` は `error.rs` に置き根から出し直す。正本は `lib.rs` の頭の説明。`follow.rs` はファサード形式の代表例（上の「モジュール分割パターン」）
+**ほかのアプリの窓へのお座り**: 層を 3 つに分ける。⑴ wintf の `ecs/window/`＝`other_window.rs`（窓の事実を値で読む口 `OtherWindows`）・`other_window_watch.rs`（変化の知らせを受けて刻みを起こす）・`window_beside.rs`（一式を相手の手前か奥へ並べる）。席・スコープ・お座りの語を持ち込まない。⑵ `areka-placement` の `follow/osuwari_*.rs`＝相手選び（`_target`）・見張り（`_watch`）・位置の幾何（`_geometry`・純粋）・席の状態と書き込み（`_seat`）。⑶ `areka-runtime` の `frame/osuwari_follow.rs`＝毎フレームの相への組み込み。本物の口 `OtherWindows::win32()` を据えるのは本体の `main.rs` だけで、テストは `test_support` の `other_windows` の偽の口を使う
 **Features**: `test-support`（テストだけが使う支えを開ける・本番のビルドには付かない）。付けるのは `areka-runtime`・`areka-input`・`areka-session` の `[dev-dependencies]` と、`areka-runtime` 自身の `test-support`（`areka-placement/test-support` へ連ねる）の 4 か所（本体へは `areka-session` の `test-support` から連なる）
 **Examples**: `examples/window-placement.rs`（crate の公開面だけで実ゴーストの窓を立てる）
 **Dependencies**: wintf, areka-parsers, emo 3 段（`areka-emo-atlas`・`areka-emo-compose`・`areka-emo-present`）, areka-sylphya, areka-ghost, bevy_ecs, thiserror, tracing, windows-core。**本体（`areka`）には依存しない**
