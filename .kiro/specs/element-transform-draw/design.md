@@ -220,13 +220,16 @@ crates/areka-emo-present/src/presenter/
   - `draw_nodes.rs` — 項の新しい欄を節へ写す。
   - `mount.rs` — `VisualGroup` の作り方の置き換えだけ。
   - `hit_shapes.rs`・`presenter/hit_picture.rs` — 広げた `region` のマスクを渡す。
-  - `presenter/{target,hub,show,snapshot}.rs`・`presenter.rs`・`lib.rs` — 値の置き場・表示の道・書き出し・公開の行。
+  - `presenter/{target,hub,show,snapshot}.rs`・`presenter.rs` — 値の置き場・表示の道・書き出し・公開の行。
+  - `offscreen.rs` — テストのファイルの登録だけ。`presenter/read.rs`・`presenter/timing.rs` — 説明の行だけ。
   - `presenter/budget.rs` — `empty_plan` に新しい列を足し、確保の数え方に出どころの 2 列の容量も入れる。
 - `crates/wintf/src/ecs/graphics/`
   - `visual/group.rs` — `opacity`・`sampling` の欄と `new`。
   - `visual/draw/{command,builder,emit}.rs` — まとめの 1 枚に効かせる。
   - `visual/draw/diff.rs` — まとめの範囲と同じかの比べに 2 欄を入れる。
   - `id_target.rs` — 広げたマスクの形。
+  - `visual/world_visual.rs` — `VisualGroup` の不透明度の NaN も記録する。`visual/draw/mod.rs`（テストの登録）・`visual/draw/README.md`（説明）。
+- `crates/areka/src/mcp/dump_surface.rs` — コメントだけ。
 - 文書: `doc/ukadoc-coverage/ledger/assets.toml`（`element*` の行）・`doc/COMPAT_ARCHITECTURE.md` §8・`doc/keyframe-grammar.md`（食い違いが在ったときだけ）。
 
 `PlanItem`・`VisualGroup` を直に組んでいる今のテストは、同じ変更の中で新しい欄に合わせる。
