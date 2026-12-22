@@ -3,6 +3,9 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use dola::TimeDelta;
+use dola::cue::PendingChoice;
+
 use crate::spoken::{HeardEvent, SpokenKinds, SpokenTalk};
 
 /// 台本の付帯情報（トークの始まりに決まり、終わりまで変わらない）。
@@ -15,6 +18,26 @@ pub struct TalkMeta {
     pub kinds: SpokenKinds,
     /// 窓に出た台本の中身（出口で封をする）。
     pub spoken: Option<Arc<SpokenTalk>>,
+    /// 前のトークから引き継ぐ選択肢の待ち。
+    pub choice_carry: Option<ChoiceCarry>,
+}
+
+/// 前のトークから引き継ぐ選択肢の待ち。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ChoiceCarry {
+    /// まだ残っている選択肢。kanade は空で作り、配送係が古いトークの再生機から受け取って入れる。
+    pub choices: Vec<PendingChoice>,
+    /// 前の台本で効いていた待ち時間の指令。
+    pub timeout_directive: Option<TimeDelta>,
+}
+
+/// 追記の台本の頭の中身（kanade が次のトークの帳簿を作る材料）。
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct AppendHead {
+    /// 台本に書かれた選択肢の ID（台本の順）。
+    pub choice_ids: Vec<String>,
+    /// 最後に書かれた選択肢の待ち時間の指定（`None` は指定なし・`Some(None)` は既定へ戻す）。
+    pub choice_timeout: Option<Option<TimeDelta>>,
 }
 
 /// 台本を実行する（喋る）ゴースト。

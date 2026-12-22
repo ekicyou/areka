@@ -38,7 +38,7 @@
 //! - **中断/破棄**: 専用の口は持たない。上流が player を捨てれば以降の配送は無い（Close funnel
 //!   自体は上流 sakura の領分）。
 
-use super::command::{BarrierKind, CueCommand, PendingCue, TalkCue};
+use super::command::{ActorKey, BarrierKind, CueCommand, PendingCue, TalkCue};
 use super::schedule::{Due, OriginNotice, TimedSchedule};
 use super::sheet::{CueSheet, to_talk_schedule};
 use super::sink::CueSink;
@@ -78,6 +78,8 @@ pub enum StepOutcome {
 pub struct PendingChoice {
     /// 選択肢 ID（解決時に [`resolve_choice`](CuePlayer::resolve_choice) へ渡す照合キー）。
     pub id: String,
+    /// 選択肢を出したスコープ。
+    pub scope: ActorKey,
 }
 
 /// cue 再生ランタイムの状態。
@@ -218,7 +220,10 @@ impl CuePlayer {
             }) => {
                 let cue = payload.fire(fire_time, at);
                 if let CueCommand::Choice { id, .. } = &cue.command {
-                    self.pending_choices.push(PendingChoice { id: id.clone() });
+                    self.pending_choices.push(PendingChoice {
+                        id: id.clone(),
+                        scope: cue.actor.clone(),
+                    });
                 }
                 for sink in self.sinks.iter_mut() {
                     sink.emit(cue.clone());

@@ -51,7 +51,7 @@ pub use areka_talk::{
 pub use areka_talk::{ScriptOrigin, SecurityLevel, SstpKind};
 
 // 付帯情報の型（正本=areka-talk）。
-pub use areka_talk::{GhostPlace, TalkMeta, TalkRunner, TalkSender};
+pub use areka_talk::{AppendHead, ChoiceCarry, GhostPlace, TalkMeta, TalkRunner, TalkSender};
 
 // ── 再輸出（二重定義しない） ──
 //
@@ -69,6 +69,11 @@ pub use dola::cue::{
 
 // 合図の欄の型。テストの組み立て（`dola::time::testing`）は本番の道から再公開しない。
 pub use dola::time::{TimeDelta, TimePoint, TimeSpan};
+
+// ── `\C` 追記の運搬名 ──
+
+/// 追記の始まりを運ぶ `CueCommand::Custom` のコマンド名（引数は空）。
+pub const APPEND_TAG_CARRIER: &str = "\\C";
 
 // ── `\f` 文字装飾の運搬名 ──
 

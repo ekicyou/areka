@@ -129,6 +129,8 @@ struct Calls {
     with_probe: Vec<String>,
     previewed: Vec<String>,
     choice_waits: usize,
+    choice_kept: usize,
+    choice_dropped: usize,
     origins: usize,
     talks: Vec<String>,
 }
@@ -159,6 +161,12 @@ impl CueSink for Recorder {
     }
     fn choice_wait_began(&mut self) {
         self.0.lock().unwrap().choice_waits += 1;
+    }
+    fn choice_wait_kept(&mut self) {
+        self.0.lock().unwrap().choice_kept += 1;
+    }
+    fn choice_wait_dropped(&mut self) {
+        self.0.lock().unwrap().choice_dropped += 1;
     }
     fn origin_set(&mut self, _notice: OriginNotice) {
         self.0.lock().unwrap().origins += 1;
@@ -200,11 +208,15 @@ fn the_gate_passes_the_other_entry_points_through_and_previews_what_it_delivers(
     talk(gate.as_mut(), "emo2");
     gate.preview(&[cue("0"), cue(OVER)]);
     gate.choice_wait_began();
+    gate.choice_wait_kept();
+    gate.choice_wait_dropped();
     gate.origin_set(OriginNotice::first(dola::TimePoint::ZERO));
     let calls = calls.lock().unwrap();
     assert_eq!(calls.talks, vec!["emo2"]);
     assert_eq!(calls.previewed, vec!["0"]);
     assert_eq!(calls.choice_waits, 1);
+    assert_eq!(calls.choice_kept, 1);
+    assert_eq!(calls.choice_dropped, 1);
     assert_eq!(calls.origins, 1);
 }
 

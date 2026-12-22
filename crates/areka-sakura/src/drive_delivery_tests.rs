@@ -614,12 +614,15 @@ fn compile_broadcast_stream_preserves_order_and_choices_also_land_in_bag() {
     let expected_bag = vec![
         PendingChoice {
             id: "Onおしゃべり頻度メニュー".into(),
+            scope: "0".into(),
         },
         PendingChoice {
             id: "Onエモの位置調整メニュー".into(),
+            scope: "0".into(),
         },
         PendingChoice {
             id: "Onメニュー閉じる".into(),
+            scope: "0".into(),
         },
     ];
     assert_eq!(
