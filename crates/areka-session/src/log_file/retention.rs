@@ -6,14 +6,15 @@ use std::{fs, io};
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistScope, try_load_scope};
 
+use super::LOGS_DIR;
 use crate::boot_resolve::app_roots;
 
 /// 暦の 1 日。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) struct Day {
-    year: u16,
-    month: u16,
-    day: u16,
+    pub(super) year: u16,
+    pub(super) month: u16,
+    pub(super) day: u16,
 }
 
 /// 何も覚えていないときに残す日数。
@@ -115,7 +116,7 @@ fn prune_with(app_profile_dir: &Path, today: Day, remove: impl Fn(&Path) -> io::
         );
         return;
     };
-    let folder = app_profile_dir.join("logs");
+    let folder = app_profile_dir.join(LOGS_DIR);
     let mut pruned = 0usize;
     let mut failures = Vec::new();
     match fs::read_dir(&folder) {
