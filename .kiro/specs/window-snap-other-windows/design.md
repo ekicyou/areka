@@ -185,6 +185,7 @@ crates/areka-placement/src/
 ├── follow/osuwari_watch.rs         # 新: 相手の読み直しと見張りの持ち主（World の側）
 ├── follow_osuwari_target_tests.rs  # 新
 ├── follow_osuwari_watch_tests.rs   # 新: 偽の OtherWindowPort で始め・引き継ぎ・登録の増減・記録
+├── follow_osuwari_on_target_tests.rs # 新: 相手を持つお座りの状態（ドラッグ・台本の移動・モニタ・DPI）
 └── follow_osuwari_clip_tests.rs    # 新: 正典の数値・見切れ・行き来の止め・比率の覚え直し
 crates/areka-runtime/src/frame/
 ├── osuwari_follow.rs               # 新: 座り直し・お座りの点の押し込み・前後の順の公開の 3 つの相
@@ -882,7 +883,7 @@ pub struct ShownOsuwariPoint {
 | `OpenProcess`・`QueryFullProcessImageNameW`・`CloseHandle` | 開く権限は `PROCESS_QUERY_LIMITED_INFORMATION` だけ。取っ手が空なら使わない。開いた取っ手は同じ関数の中で、読みの成否によらず 1 回だけ閉じる。渡す長さは入れ物の長さで、成功したときに返った長さの範囲だけを読む。プロセスの番号が使い回されても、読むだけなので壊すものは無い |
 | `SetWinEventHook` | 知らせの関数は `'static` の `extern "system" fn`。呼ぶのは UI スレッドで、`WinApp` がメッセージの待ちを回す。知らせは登録したスレッドに届く（Learn）。スレッドに絞る登録では、番号 0 を渡す前に断る |
 | `UnhookWinEvent`（`Drop`） | 登録と同じスレッドで 1 回だけ呼ぶ。`Hook` は `!Send`（生のポインタを持つ）で、`OtherWindows` は NonSend なので、UI スレッドの外へ出ない。`Hook` は複製できない |
-| 知らせの関数 | 引数のポインタを辿らない。触る状態は `thread_local!` の `Cell` と `try_borrow` だけで、panic しない。`GetDesktopWindow` は引数が無く、返る番号は比べるだけに使う |
+| 知らせの関数 | 引数のポインタを辿らない。触る状態は `thread_local!` の `Cell` と `try_borrow` だけで、panic しない。`GetDesktopWindow` は引数が無く、返る番号は比べるだけに使う。トップレベルの窓かは `GetAncestor(GA_PARENT)` で見分ける（値だけを渡し、もう無い窓なら 0 が返る） |
 
 **入れ子の呼び出し**: 知らせの関数は、World を借りている最中にも呼ばれうる（刻みの中で別のスレッドの窓へメッセージを送って待つ間など）。World に触れないので、借用の衝突は起きない。見張る窓の列が書き換え中で借りられないときは、関わる知らせとみなして `facts` の印を立てる。余分な読み直しが 1 回増えるだけで、取りこぼさない。`watch` は列の書き換えと OS の呼び出しを分け、列を借りたまま OS を呼ばない。
 
@@ -907,7 +908,7 @@ pub struct ShownOsuwariPoint {
 | event | 水準 | いつ | 欄 |
 |---|---|---|---|
 | `osuwari_target_changed` | info | 相手が決まった・替わった・無くなった（1 回 1 行） | `seat`・`ghost`・`scope`・`hwnd`（無ければ `-`）・`reason`・枠 |
-| `osuwari_seated` | info | 相手か、相手・基準のどちらに座るかが変わった | `scope`・`on`（target／base）・`clip`・相手の矩形・窓の左上と大きさ |
+| `osuwari_seated` | info | 相手・基準のどちらに座るか、見切れの状態が変わった（相手の番号だけの変化は `osuwari_target_changed` が残す。相手が動いて付いて行くだけでは残さない） | `scope`・`on`（target／base）・`clip`・相手の矩形・窓の左上と大きさ |
 | `window_beside_applied` | debug | 前後の順を書いた | 鍵・側・相手の番号・書き方・書いた窓の数 |
 
 `osuwari_no_target_search` は無くす（相手を探すようになるため）。

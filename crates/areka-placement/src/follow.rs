@@ -264,6 +264,9 @@ mod osuwari_drag_tests;
 #[path = "follow_osuwari_geometry_tests.rs"]
 mod osuwari_geometry_tests;
 #[cfg(test)]
+#[path = "follow_osuwari_on_target_tests.rs"]
+mod osuwari_on_target_tests;
+#[cfg(test)]
 #[path = "follow_osuwari_seat_tests.rs"]
 mod osuwari_seat_tests;
 #[cfg(test)]
