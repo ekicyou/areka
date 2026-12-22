@@ -218,12 +218,12 @@ thread_local! {
     pub(crate) static SEGMENTED_CHARS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// 届いた字の区切りの覚え: 鍵は（消した回数, 項目の数）。消した回数が同じ間、項目は後ろへ
-/// 足されるだけなので、閉じた run の区切りはそのまま残し、開いている run だけを後ろから
-/// 区切り直す。返す計画はいつも `segment_plan(items)` と同じ。
+/// 届いた字の区切りの覚え: 鍵は（書き直した回数, 項目の数）。書き直した回数（消した回数と、追記の
+/// 始まりで切った回数の和）が同じ間、項目は後ろへ足されるだけなので、閉じた run の区切りは
+/// そのまま残し、開いている run だけを後ろから区切り直す。返す計画はいつも `segment_plan(items)` と同じ。
 #[derive(Default)]
 pub(crate) struct BreakMemo {
-    /// 覚えた区切りの（消した回数, 項目の数）。まだ区切っていなければ `None`。
+    /// 覚えた区切りの（書き直した回数, 項目の数）。まだ区切っていなければ `None`。
     key: Option<(u64, usize)>,
     /// 全部の run の塊（閉じた run と開いている run）。
     plan: SegmentPlan,
@@ -272,12 +272,12 @@ impl OpenRun {
 
 impl BreakMemo {
     /// 鍵が前と同じなら覚えた区切り、項目が増えたなら後ろだけ伸ばした区切り、
-    /// 消した回数が変わったか項目が減ったなら作り直した区切りを返す。
-    pub(crate) fn plan(&mut self, clears: u64, items: &[TextItem]) -> &SegmentPlan {
-        let key = (clears, items.len());
+    /// 書き直した回数が変わったか項目が減ったなら作り直した区切りを返す。
+    pub(crate) fn plan(&mut self, rewrites: u64, items: &[TextItem]) -> &SegmentPlan {
+        let key = (rewrites, items.len());
         let from = match self.key {
             Some(k) if k == key => return &self.plan,
-            Some((c, n)) if c == clears && n < items.len() => n,
+            Some((r, n)) if r == rewrites && n < items.len() => n,
             _ => {
                 self.plan = SegmentPlan::default();
                 self.open = OpenRun::default();

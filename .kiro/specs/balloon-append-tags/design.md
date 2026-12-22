@@ -500,7 +500,8 @@ fn choice_wait_dropped(&mut self) {}
 ```rust
 impl TextLayerState {
     /// 追記の合図（発火時刻 `at`）を全部の場所へ当てる。
-    pub(super) fn apply_append(&mut self, at: TimePoint);
+    /// `full` は境目の残りを取る区間の全文（無い場所は届いた字から取る）。
+    pub(super) fn apply_append<'a>(&mut self, at: TimePoint, full: impl Fn(&PlaceKey) -> Option<&'a ActorTextState>);
     /// `at` までに見せた字だけが残るよう、字の時刻を先に合わせる（本番の適用だけが呼ぶ）。
     pub(crate) fn fit_to_seen(&mut self, at: TimePoint, seen: impl Fn(&ActorKey) -> Option<TimePoint>);
 }

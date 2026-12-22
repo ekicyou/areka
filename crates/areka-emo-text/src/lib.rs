@@ -456,6 +456,12 @@ mod tests {
             "state_anchor_tests.rs",
             include_str!("state_anchor_tests.rs"),
         ),
+        // 追記の始まりの適用とその檻。
+        ("state_append.rs", include_str!("state_append.rs")),
+        (
+            "state_append_tests.rs",
+            include_str!("state_append_tests.rs"),
+        ),
         // 印の目印の字を積む檻（純粋）。
         (
             "state_marker_tests.rs",
@@ -607,7 +613,7 @@ mod tests {
     #[test]
     fn pure_layer_modules_have_no_windows_imports() {
         // 走査面が痩せても述語は緑のままなので、母数を固定して「黙って減る」経路を塞ぐ。
-        assert_eq!(PURE_SOURCES.len(), 117, "走査する純粋層モジュールの母数");
+        assert_eq!(PURE_SOURCES.len(), 119, "走査する純粋層モジュールの母数");
         const FORBIDDEN: &[&str] = &[
             "use windows",
             "windows::",

@@ -24,6 +24,8 @@
 //!   忠実転写し、`TextItem::CursorMove` を items へ追記する（非グリフアイテム＝reveal 対象外）。
 //!   単位の係数・基点・原点の解釈・軸取り違えの判定は解決層 [`crate::cursor_tag`] の責務で、
 //!   その解決を軸ごとに呼ぶ配線が `layout` である。
+//! - 追記の始まり（`\C` の合図）は、まだ現れていない字を全部の場所で切り、前の台詞の後ろに境目を置く。
+//!   中身は子の `append`（`state_append.rs`）が持つ。
 //! - **typewriter リビール**: `Text` 追記時に per-glyph リビール時刻を、seriko と同じ 1 本の式
 //!   [`areka_sakura::reveal::chunk_reveal_offsets`]（配送された cue の再生時間から導く）で確定する。
 //!   字の現れる時刻は「合図の発火時刻＋塊の頭からの隔たり」の絶対の時刻。自前の文字送り定数は持たない。
@@ -45,6 +47,7 @@ use crate::look::{StyleId, StyleTable};
 use crate::place::{PlaceKey, TextPlace};
 
 use crate::reveal_fade::RevealMode;
+use append::is_append_carrier;
 use decoration::font_tag_tokens;
 pub use decoration::{BoxTraits, Decoration};
 pub use fades::FadingGlyph;
@@ -275,6 +278,8 @@ pub struct RevealSchedule {
     times: Vec<TimePoint>,
     /// 字ごとの現れ方（台本の指示）と不透明の境目（操作は [`fades`]）。
     fades: fades::GlyphFades,
+    /// 追記が始まったときの字の数。次に足す字がこの序数なら、前の字との間隔を取らず塊の頭から現れる。
+    restart_at: usize,
 }
 
 impl RevealSchedule {
@@ -304,7 +309,8 @@ impl RevealSchedule {
 
     /// chunk（Text cue 1 件分のグリフ列）のリビール時刻を時刻式で追記する。
     ///
-    /// 塊の頭は合図の発火時刻。前の字は schedule の最後の字（空なら塊の頭から）で、塊の頭からの差で渡す。
+    /// 塊の頭は合図の発火時刻。前の字は schedule の最後の字（空か、追記の最初の塊なら塊の頭から）で、
+    /// 塊の頭からの差で渡す。
     /// 改行マーカーはグリフでないため対象外。duration=0 なら全グリフが `chunk_start` で同時可視で、
     /// `times` は単調非減少に保たれる（`visible` の二分探索前提）。
     fn extend_chunk(
@@ -315,7 +321,11 @@ impl RevealSchedule {
         directive: Option<RevealMode>,
     ) {
         self.push_directive(glyph_count, directive);
-        let prev = self.times.last().map(|&last| last - chunk_start);
+        let prev = self
+            .times
+            .last()
+            .filter(|_| self.times.len() != self.restart_at)
+            .map(|&last| last - chunk_start);
         self.times.reserve(glyph_count);
         self.times.extend(
             chunk_reveal_offsets(prev, duration, glyph_count).map(|offset| chunk_start + offset),
@@ -437,6 +447,9 @@ pub struct TextLayerState {
     /// `balloon_visibility`）が単調増加を前提に `clear_count` の変化を見るので、消すと 0 へ戻って
     /// 変化を取り違える。箱の場所の回数は `set_box_index` が箱の場所と一緒に捨てる。
     clears: BTreeMap<PlaceKey, u64>,
+    /// 追記の始まりで字を切った回数（全部の場所で 1 つ・切る字の無い追記でも進む・単調増加）。
+    /// `clears` に足さないのは、追記を「消した」と読ませないため。
+    cuts: u64,
     /// スコープごとの今のサーフェス番号と文字の行き先（操作は [`route`]）。
     /// `set_box_index` でも消さない（わざと残す）: スコープの今のサーフェス番号はシェルの切替を
     /// またいで保つ状態なので、使ったスコープの数だけ残る（1 つにつき小さな構造体 1 つ）。
@@ -620,6 +633,9 @@ impl TextLayerState {
                     .extend_chunk(1, cue.fire_time, cue.duration, directive);
                 state.push_current_style(&cue.actor, 1, quiet);
             }
+            CueCommand::Custom { .. } if is_append_carrier(&cue.command) => {
+                self.apply_append(cue.fire_time, |_| None);
+            }
             CueCommand::Custom { .. } if is_reveal_carrier(&cue.command) => {
                 self.apply_reveal_tag(&cue.actor, &cue.command);
             }
@@ -683,6 +699,16 @@ impl TextLayerState {
         self.clears.get(place).copied().unwrap_or(0)
     }
 
+    /// 追記の始まりで字を切った回数（配置の覚えの鍵）。
+    pub(crate) fn cuts(&self) -> u64 {
+        self.cuts
+    }
+
+    /// その場所の項目が書き直された回数（消した回数と切った回数の和・区切りの覚えの鍵）。
+    pub(crate) fn rewrites_at(&self, place: &PlaceKey) -> u64 {
+        self.clears_at(place) + self.cuts
+    }
+
     /// actor の普通のバルーンの場所のテキスト状態（未生成の actor は `None`）。
     pub fn actor_state(&self, actor: &ActorKey) -> Option<&ActorTextState> {
         self.place_state(&PlaceKey::balloon(actor))
@@ -719,6 +745,9 @@ mod fades;
 #[path = "state_anchor.rs"]
 mod anchor;
 
+#[path = "state_append.rs"]
+mod append;
+
 #[cfg(test)]
 #[path = "state_test_support.rs"]
 pub(crate) mod test_support;
@@ -754,6 +783,10 @@ mod place_tests;
 #[cfg(test)]
 #[path = "state_anchor_tests.rs"]
 mod anchor_tests;
+
+#[cfg(test)]
+#[path = "state_append_tests.rs"]
+mod append_tests;
 
 #[cfg(test)]
 #[path = "state_marker_tests.rs"]
