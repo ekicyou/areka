@@ -96,7 +96,7 @@ impl Ledger {
                 ),
                 FoundationState::Unavailable(_) | FoundationState::Stopped => Vec::new(),
             },
-            Event::Notice(_) => Vec::new(),
+            Event::Notice(_) | Event::PartOpened { .. } => Vec::new(),
         }
     }
 

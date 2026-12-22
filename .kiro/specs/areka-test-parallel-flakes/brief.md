@@ -26,10 +26,17 @@
 - **件 6**（申し送り・mcp-user-response より）: `crates/areka/src/mcp/dump_balloon_gpu_tests.rs` の `arrows_not_yet_composed_wait_for_the_next_frame` が、`cargo test -p areka --bin areka mcp` を並べて回したときに 1 回赤になった。単独の回し直しと、その後の全体テストでは緑。GPU のフレームを待つ試験で、赤の文は残っていない。赤の形を突き止め、並べて回しても単独で回しても同じ結果にする。
   - （申し送り・reactor-foundation より）同じ試験が `tools/test-all.ps1 -License` の `x64 workspace tests` でも 1 回赤になった（`dump_balloon_gpu_tests.rs:802`・次のフレームの後の印が `Some((true, true))` のところ `Some((false, false))`＝矢印が次のフレームで合成されていない）。続く全体テストでは緑。
   - （申し送り・panic-report-log-reentry より）同じファイルの `balloon_with_arrows_shows_the_arrows_where_the_screen_does` が `tools/test-all.ps1` の `x64 workspace tests` で 1 回赤になった（`dump_balloon_gpu_tests.rs:705`・印の面の読み戻しが `Device { context: "描画面がまだ合成されていない" }`）。単独の回し直しでは緑。同じ合成待ちの揺れとして件 6 で一緒に突き止める。
+  - （申し送り・reactor-cycle-first-open より）同じ `balloon_with_arrows_shows_the_arrows_where_the_screen_does` が `cargo test -p areka` でも 1 回赤になった（`dump_balloon_gpu_tests.rs:763`・「描画面がまだ合成されていない」・CPU 94%）。単独の回し直しでは緑。
 - **件 7**（申し送り・reactor-foundation より）: `crates/areka-session/src/ghost_quit_switch_tests.rs` の `stop_with_handoff_under_reservation_switches_without_exit` が、その試験だけを名前で絞って回すと決まって赤になる（この spec の前の HEAD でも同じ）。全体の走りの中では緑。試験の順に左右される共有の状態とみられる。赤の形を突き止め、単独で回しても並べて回しても同じ結果にする。
 - **件 8**（申し送り・taskbar-button より）: `crates/areka-session/src/seat_closing.rs` の兄弟の試験 `seat_closing::notice_tests::close_all_the_last_seat_and_the_app_end_tell_no_one` が、`cargo test -p areka-session` を並列で回したときに 1 回赤になり、単独では 3/3 緑だった。taskbar-button の差分の前から在る時間の揺れとみられる（その後の `tools/test-all.ps1` の全体の走り 2 回は緑）。件 5 と同じ席の試験の塊なので、件 5 と合わせて赤の形を突き止める。
   - （申し送り・taskbar-button より）件 4 の `script_balloon_switch_round_trips_…` と件 6 の `arrows_not_yet_composed_wait_for_the_next_frame` も、taskbar-button の実装中の全体の走りでそれぞれ 1 回赤になった（単独では緑）。
   - （申し送り・taskbar-thumbnail より）同じ席の試験の塊の `seat_closing::stop_tests::near_simultaneous_closes_take_only_the_user_seat_out_of_last` が `tools/test-all.ps1` の `x64 workspace tests` で 1 回赤になった（`seat_closing_stop_tests.rs:406`・「A が先」の回で終了の指示が `false`＝`left: (false, Some("B"))`・`right: (true, Some("B"))`）。この crate だけを回し直すと 1,018 件すべて緑。件 5 と合わせて赤の形を突き止める。
+- **件 9**（申し送り・reactor-cycle-first-open より）: `crates/areka-reactor/src/foundation_tests.rs` の `a_body_that_unwinds_without_ending_still_ends_once` が、混んだ機械で 10 回に 1 回赤になった。同じ spec の変更の前のコミットでは 14 回とも緑。赤の文は残っていない。差分を読む限り、変更からこの赤へ至る道は見つからない。次に赤になったら panic の文を控える。
+- **件 10**（申し送り・reactor-cycle-first-open より）: 実機の試験（`AREKA_REACTOR_REAL_RUN=1`）の揺れ 4 本。どれも 1 回だけ赤で、原因は分かっていない。記録は `completed/reactor-cycle-first-open/measurements.md` の「直した後の全部の走り（作業 3.2）」と作業 1.2 の申し送り。
+  - `reactor_menu_real_run.rs` の `winui3_menu_opens_on_right_click_and_a_clicked_item_acts_once`: 開いて 8.5 秒後にメニューが閉じ、その時の前面は reactor の外の窓だった。その後は 3 回続けて緑で、緑の間はメニューを選ぶまで前面が動かなかった。
+  - `reactor_real_run/tray_actions.rs` の `a_delayed_caption_still_opens_the_menu_from_the_icon_and_an_outside_click_closes_it` と `right_click_and_keys_open_the_menu_left_click_raises_only_that_ghost_and_taskkill_ends_all`: 通知領域のアイコンを押した記録が areka に無い。回し直しで緑。
+  - `reactor_real_run.rs` の `present_pick…`: メニューを閉じた後の前面の窓が、開く前と違った（`reactor_real_run.rs:375`・前 `0x53118e`・後 `0x30576`）。その後はくり返していない。
+- **件 11**（申し送り・reactor-cycle-first-open より）: 道具の自分の検査 `tools/perf/invoke-perf-run.selftest.ps1` の `move-after-kill` が、全体テストの検査の段で 1 回赤になった（`Stop-ArekaProcess reported a timeout`）。Visual Studio の更新が Windows SDK を入れ直していた頃と重なる。単独の回し直しでは緑。
 
 ## Desired Outcome
 
