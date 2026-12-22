@@ -3,7 +3,7 @@
 //! 押下は本番の入力の段から入れる（[`ScriptRig::press`]）。kanade の期限は、足場が時刻を付けて送る
 //! 知らせだけで決まる。
 
-use areka_kanade::KanadeMsg;
+use areka_kanade::{ChangeOrigin, ChangeRequest, ChangeTarget, KanadeMsg};
 use wintf::ecs::pointer::DoubleClick;
 
 use super::append_script_test_support::{START_MS, ScriptRig, events_of, line_of, status_of};
@@ -190,12 +190,52 @@ fn breaking_before_the_first_tick_of_an_append_leaves_no_selectable_choice() {
     rig.shutdown();
 }
 
-/// `\*` の選択肢は既定の待ち時間を過ぎても待ち続け、終了の指示が来たら、選ばれなくてもその場で
-/// 待ちが終わって `OnClose` が送られる。
+/// `\*` の選択肢を既定の待ち時間より後に選んでも、`\*` の無い選択肢を選んだときと同じイベントが送られ、
+/// 同じ状態で待ちが終わる。
 #[test]
-fn a_quit_request_during_an_endless_choice_wait_sends_on_close_at_once() {
-    let mut rig =
-        ScriptRig::boot(|shiori| shiori.get("OnCloseAll", Ok(None)).get("OnClose", Ok(None)));
+fn picking_an_endless_choice_after_the_ordinary_timeout_ends_the_wait_as_usual() {
+    for (script, waited_ms) in [
+        (r"\0\s[0]\q[前,OnPrev,r0]\e", 1_000),
+        (r"\0\s[0]\q[前,OnPrev,r0]\*\e", 600_000),
+    ] {
+        let mut rig = ScriptRig::boot(|shiori| shiori.get("OnPrev", Ok(None)));
+        let picked = wait_on_choice(&mut rig, script) + waited_ms;
+        rig.step_at(picked);
+        rig.choice_timer(picked);
+        assert_eq!(events_of(rig.harness()), [], "{script}: まだ選べる");
+
+        let (scope, choice) = rig.row_at("OnPrev");
+        rig.press(scope, choice, DoubleClick::None);
+        assert!(rig.selectable().is_empty(), "{script}");
+        rig.until_talk_ends(1, picked);
+        assert_eq!(
+            talking_and_choosing(rig.harness()),
+            (false, false),
+            "{script}"
+        );
+        rig.choice_timer(picked + 600_000);
+        assert_eq!(
+            events_of(rig.harness()),
+            [get("OnPrev", &["r0"])],
+            "{script}"
+        );
+        assert_eq!(rig.line().0, "前", "{script}");
+        assert_eq!(rig.balloon_shown(), Some(true), "{script}");
+
+        rig.shutdown();
+    }
+}
+
+/// `\*` の選択肢は既定の待ち時間を過ぎても待ち続け、`request` が届いたら、選ばれなくても時刻を進めずに
+/// 待ちが終わって、`expected` のイベントだけが順に送られる。
+#[track_caller]
+fn assert_endless_wait_yields_at_once(request: KanadeMsg, expected: [&str; 3]) {
+    let mut rig = ScriptRig::boot(|shiori| {
+        shiori
+            .get("OnCloseAll", Ok(None))
+            .get("OnGhostChanging", Ok(None))
+            .get("OnClose", Ok(None))
+    });
     let end = wait_on_choice(&mut rig, r"\0\s[0]\q[前,OnPrev]\*\e");
     let late = end + 600_000;
     rig.step_at(late);
@@ -203,15 +243,12 @@ fn a_quit_request_during_an_endless_choice_wait_sends_on_close_at_once() {
     assert_eq!(events_of(rig.harness()), [], "時間切れにならない");
     assert_eq!(rig.selectable(), ["OnPrev"]);
 
-    // メニューの「終了」が送るのと同じ 1 件。
     rig.harness()
         .ghost
         .kanade()
-        .send(KanadeMsg::CloseRequest {
-            reason: CloseReason::UserAll { scope: 0 },
-        })
+        .send(request)
         .expect("kanade は生きている");
-    rig.until_unticked("OnClose", |h| {
+    rig.until_unticked("送り出しの終わり", |h| {
         events_of(h).contains(&RecordedCall::Unload) && h.wiring.talk_ends == 1 && !choice_active(h)
     });
     let events = events_of(rig.harness());
@@ -223,8 +260,31 @@ fn a_quit_request_during_an_endless_choice_wait_sends_on_close_at_once() {
             RecordedCall::Unload => "unload",
         })
         .collect();
-    assert_eq!(ids, ["OnCloseAll", "OnClose", "unload"]);
+    assert_eq!(ids, expected);
     assert!(rig.selectable().is_empty());
 
     rig.shutdown();
+}
+
+#[test]
+fn a_quit_request_during_an_endless_choice_wait_sends_on_close_at_once() {
+    // メニューの「終了」が送るのと同じ 1 件。
+    let request = KanadeMsg::CloseRequest {
+        reason: CloseReason::UserAll { scope: 0 },
+    };
+    assert_endless_wait_yields_at_once(request, ["OnCloseAll", "OnClose", "unload"]);
+}
+
+#[test]
+fn a_ghost_change_request_during_an_endless_choice_wait_sends_on_ghost_changing_at_once() {
+    let request = KanadeMsg::ChangeGhost(ChangeRequest {
+        target: ChangeTarget {
+            sakura_name: "次".to_string(),
+            name: "次".to_string(),
+            dir: "next".to_string(),
+        },
+        origin: ChangeOrigin::Manual,
+        raise_event: true,
+    });
+    assert_endless_wait_yields_at_once(request, ["OnGhostChanging", "OnClose", "unload"]);
 }
