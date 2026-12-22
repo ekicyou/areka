@@ -148,7 +148,10 @@ pub fn boot_runtime(
         boot_options,
         Some(kanade_stop),
         boot_origin,
-        shell,
+        areka_ghost::BootShell {
+            name: shell,
+            memory_root: None,
+        },
         Some(&balloon_root),
         crate::write_failure::sender(world),
         gate,

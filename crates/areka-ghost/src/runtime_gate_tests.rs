@@ -111,7 +111,7 @@ impl Rig {
             options,
             Some(notice_tx),
             BootOrigin::Plain,
-            None,
+            BootShell::default(),
             None,
             None,
             Some(Box::new(HoldingGate {

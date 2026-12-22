@@ -59,7 +59,8 @@ impl GhostSession {
     pub fn set_shell_dir(&mut self, dir: PathBuf) -> bool {
         match self.ghost.as_mut() {
             Some(runtime) => {
-                runtime.set_shell_dir(dir);
+                let memory_root = areka_ghost::sylphya_wiring::profile_areka_root(&dir);
+                runtime.set_shell_dir(dir, memory_root);
                 true
             }
             None => false,

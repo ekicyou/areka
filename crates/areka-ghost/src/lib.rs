@@ -30,7 +30,7 @@
 //! - [`ticker`] — 差し替え可能な時刻供給コンポーネント。
 //! - `translate_wiring`（crate 内） — 翻訳（`OnTranslate`）のための写しの源の結線。
 //!
-//! 公開 facade: `boot`／`boot_with_kanade_stop`／`boot_with_origin`／`boot_with_balloon`／`boot_with_gate`／`GhostRuntime`／
+//! 公開 facade: `boot`／`boot_with_kanade_stop`／`boot_with_origin`／`boot_with_balloon`／`boot_with_gate`／`BootShell`／`GhostRuntime`／
 //! `GhostBootOptions`／`ShioriWiring`／`TickerMode`／`GhostBootError`／`GhostParts`／
 //! `GhostHandles`／`GhostShutdownError`／`SystemVarSource`／`SystemVarWiring` を re-export する。
 
@@ -67,9 +67,9 @@ mod test_log_capture;
 mod test_support;
 
 pub use runtime::{
-    GhostBootError, GhostBootOptions, GhostHandles, GhostParts, GhostRuntime, GhostShutdownError,
-    ShioriWiring, SystemVarSource, SystemVarWiring, TickerMode, boot, boot_with_balloon,
-    boot_with_gate, boot_with_kanade_stop, boot_with_origin,
+    BootShell, GhostBootError, GhostBootOptions, GhostHandles, GhostParts, GhostRuntime,
+    GhostShutdownError, ShioriWiring, SystemVarSource, SystemVarWiring, TickerMode, boot,
+    boot_with_balloon, boot_with_gate, boot_with_kanade_stop, boot_with_origin,
 };
 // 再生の開始の門。
 pub use talk_gate::{Admission, TalkGate};
