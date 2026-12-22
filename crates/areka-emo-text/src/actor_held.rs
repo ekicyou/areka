@@ -12,6 +12,7 @@ use areka_sakura::strict::DetectionPoint;
 use dola::cue::{CueProbe, OriginNotice};
 use wintf::ecs::world::TickWaker;
 
+use crate::lookahead::is_append_talk;
 use crate::sink::{TextMsg, handle_text_msg_with};
 
 use super::TextLayerRuntime;
@@ -25,6 +26,10 @@ pub(super) enum Held {
     Upcoming(Vec<TalkCue>),
     /// 選択待ちの始まり（時刻を持たない）。
     ChoiceWaitBegan,
+    /// 選択待ちの引き継ぎ（時刻を持たない）。
+    ChoiceWaitKept,
+    /// 引き継ぐはずだった選択待ちの終わり（時刻を持たない）。
+    ChoiceWaitDropped,
     /// トークの終わり（時刻を持たない）。
     TalkEnded,
     /// 置き直しの知らせ（前の起点が在る物だけ）。列に入れる時刻は効く時刻。
@@ -61,14 +66,14 @@ impl TextLayerRuntime {
                 }
             }
             Held::Upcoming(upcoming) => {
-                // 次のトークの先渡し＝前のトークの選択待ちは終わっている。
-                self.close_choice_wait();
+                self.next_talk_choice_wait(is_append_talk(&upcoming));
                 self.preview_talk(&upcoming);
             }
             Held::ChoiceWaitBegan => self.note_choice_wait_began(),
+            Held::ChoiceWaitKept => self.note_choice_wait_kept(),
+            Held::ChoiceWaitDropped => self.note_choice_wait_dropped(),
             Held::TalkEnded => {
-                self.settle_all_choices();
-                self.close_choice_wait();
+                self.end_talk_choice_wait();
                 self.release_talk();
             }
             Held::Origin(notice) => self.state.apply_origin_notice(&notice),
@@ -113,7 +118,12 @@ pub(super) fn receive_msg(
             TextMsg::Origin(notice) => {
                 hold(runtime, Some(notice.effective_at), Held::Origin(notice))
             }
-            _ => hold(runtime, None, Held::TalkEnded),
+            TextMsg::ChoiceWaitKept => hold(runtime, None, Held::ChoiceWaitKept),
+            TextMsg::ChoiceWaitDropped => hold(runtime, None, Held::ChoiceWaitDropped),
+            TextMsg::TalkEnded => hold(runtime, None, Held::TalkEnded),
+            other => Err(format!(
+                "トークの印でない伝言を印の口で受け取った（{other:?}）"
+            )),
         },
     )
 }

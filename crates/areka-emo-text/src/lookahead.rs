@@ -97,6 +97,13 @@ pub(crate) enum Basis<'a> {
     Arrived,
 }
 
+/// 追記の台本の先渡しか（追記の合図は列の頭にだけ在る）。
+pub(crate) fn is_append_talk(upcoming: &[TalkCue]) -> bool {
+    upcoming
+        .first()
+        .is_some_and(|cue| is_append_carrier(&cue.command))
+}
+
 /// `full` の先頭が届いた内容 `arrived` と一致するか: 字の列（改行・カーソル移動を含む）・
 /// 字ごとの装飾番号・装飾の表の 3 つとも、届いたぶんが全文の先頭と同じ。
 fn begins_with(full: &ActorTextState, arrived: &ActorTextState) -> bool {
@@ -170,9 +177,7 @@ impl TalkLookahead {
     /// 追記の台本の先渡しなら列だけを控えて真を返す（全文・数え・warn 済みの印は前のまま）。
     /// 届いた字は合図が当たるまで切られないので、先に全文を替えると食い違う。
     pub(crate) fn hold_append(&mut self, upcoming: &[TalkCue]) -> bool {
-        let append = upcoming
-            .first()
-            .is_some_and(|cue| is_append_carrier(&cue.command));
+        let append = is_append_talk(upcoming);
         if append {
             self.talk.upcoming = Some(upcoming.to_vec());
             self.talk.delivered = 0;

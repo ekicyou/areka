@@ -16,6 +16,7 @@ use wintf::ecs::world::tick_waker::testing;
 
 use super::receive_msg;
 use crate::actor::TextLayerRuntime;
+use crate::actor::choice_wait::ChoiceWait;
 use crate::actor::test_support::{
     balloon, box_index, box_layout, pump_until_idle, reveal_duration, spawn_message_drain,
 };
@@ -306,8 +307,9 @@ fn preview_and_marks_apply_on_receipt_when_the_queue_is_empty() {
     assert_eq!(rt.borrow().lookahead_rev, 1, "先渡しがその場で当たった");
 
     send(&rt, TextMsg::ChoiceWaitBegan);
-    assert!(
-        rt.borrow().choice_wait_open,
+    assert_eq!(
+        rt.borrow().choice_wait,
+        ChoiceWait::Open,
         "選択待ちの始まりがその場で当たった"
     );
 
@@ -317,7 +319,7 @@ fn preview_and_marks_apply_on_receipt_when_the_queue_is_empty() {
     send(&rt, TextMsg::TalkEnded);
     let rt = rt.borrow();
     assert!(!rt.choice_active(&actor()), "終わりの印がその場で当たった");
-    assert!(!rt.choice_wait_open);
+    assert_eq!(rt.choice_wait, ChoiceWait::Closed);
     assert!(rt.held.is_empty());
 }
 

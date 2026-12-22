@@ -295,12 +295,12 @@ fn hover_on_an_anchor_survives_settling() {
     assert_eq!(hover(&rt, "0"), Some(2));
 }
 
-/// 全部の場所を済みにする内部の口: どこにも済んでいない選択肢が残らず、写しはアンカーの行だけ・
-/// 強調は外れる（選択待ちに入っていなくても効く＝トークの終わりの口）。
+/// トークの終わりの口: どこにも済んでいない選択肢が残らず、写しはアンカーの行だけ・
+/// 強調は外れる（選択待ちに入っていなくても効く）。
 #[test]
-fn settle_all_settles_every_place_and_aligns_rows_and_hover() {
+fn talk_end_settles_every_place_and_aligns_rows_and_hover() {
     let mut rt = runtime_with_choices();
-    rt.settle_all_choices();
+    rt.end_talk_choice_wait();
     assert!(!rt.choice_active(&ActorKey::from("0")));
     assert!(!rt.choice_active(&ActorKey::from("1")));
     assert!(rt.hit_active(&ActorKey::from("0")), "アンカーは残る");
@@ -310,15 +310,17 @@ fn settle_all_settles_every_place_and_aligns_rows_and_hover() {
     assert_eq!(hover(&rt, "1"), None);
 }
 
-/// 戻す口の後は、押下の口がまた何もしなくなる。
+/// 引き継いだ待ちの間の押下: 押していない場所の写しと強調も、その場で揃う。
 #[test]
-fn closing_the_choice_wait_makes_the_press_a_no_op_again() {
+fn press_in_a_carried_wait_aligns_rows_and_hover_of_every_place() {
     let mut rt = runtime_with_choices();
     rt.note_choice_wait_began();
-    rt.close_choice_wait();
+    rt.note_choice_wait_kept();
     rt.settle_choices_at(&balloon("0"));
-    assert!(rt.choice_active(&ActorKey::from("0")));
-    assert_eq!(row_kinds(&rt, "0").len(), 3);
+    assert_eq!(row_kinds(&rt, "0"), vec![(SpanKind::Anchor, 2)]);
+    assert!(row_kinds(&rt, "1").is_empty());
+    assert_eq!(hover(&rt, "0"), None);
+    assert_eq!(hover(&rt, "1"), None);
 }
 
 // ══ 済んだ行の振る舞い（実 GPU・普通のバルーンと箱） ══
