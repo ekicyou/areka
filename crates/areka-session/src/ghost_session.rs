@@ -112,7 +112,8 @@ pub struct StartupDescriptValues {
     pub default_surfaces: areka_placement::DefaultSurfaces,
 }
 
-/// 配置の準備（[`prepare_ghost_windows`]）が決めた起動のシェル（ゴーストの根 → シェルのフォルダ名・
+/// 配置の準備（[`prepare_ghost_windows`]）が決めた起動のシェル（ゴーストの根 → シェルのフォルダ名、
+/// エイリアスと最上位のシェルは絶対パス・
 /// `None` は既定のシェル）。起こす処理の 2 つの入口（[`boot_ghost`]・[`boot_ghost_strict`]）が
 /// 取り出して起動の結線（結線ありの腕と LogSink の倒れ先の両方）へ渡す。`RuntimeInputs`・
 /// [`StartupDescriptValues`]・`GhostBootOptions` に欄を足さずに運ぶための置き場。
@@ -700,7 +701,7 @@ fn boot_wired(
 
 #[cfg(test)]
 #[path = "boot_shell_tests.rs"]
-mod boot_shell_tests;
+pub(crate) mod boot_shell_tests;
 
 #[cfg(test)]
 #[path = "boot_scopes_tests.rs"]
