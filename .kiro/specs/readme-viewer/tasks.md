@@ -17,7 +17,7 @@
   - _Dispatch: standard — 順と記録は設計が決めるが、並べ替えと警告の分岐を新しく書く_
   - _Requirements: 1.1, 1.2, 1.3, 1.5, 1.6, 1.7, 1.8, 8.3, 8.5_
 
-- [ ] 1.2 (P) 説明書の 1 行目の `charset,` を文字コードの指定として読む
+- [x] 1.2 (P) 説明書の 1 行目の `charset,` を文字コードの指定として読む
   - 決める順を「BOM・1 行目の指定・descript の `readme.charset`・UTF-8 として正しければ UTF-8・Shift_JIS」にする
   - 指定の行は、使ったかどうかによらず文から取り除く。知らない名前・`replacement`・UTF-16 の指定は使わずに次の順へ進み、その名前を結果に載せる。BOM が在るときは載せない
   - 兄弟テストで、`readme.charset` に勝つこと・BOM に負けること・行が消えること・知らない名前・UTF-16 の指定・指定の無い文が今のままであることを固定する
@@ -230,3 +230,4 @@
 
 - 1.1: `crates/areka-ghost/src/catalog.rs` 130 行の説明「無ければ `readme.txt`」は実際の動きと合わないまま残る（触らない約束。`freeshell-install` の着地の後に直す）。
 - 1.1: 作業場の `THIRD-PARTY-NOTICES.md` に CR が混ざると、本体の `body_is_root_notices_without_cr` が赤になる。作り直した後は LF だけであることを確かめる。
+- 1.2: 値が空の `charset,` は、知らない名前 `""` として `unknown_first_line` に載る。4.2 の警告は名前を引用符で囲んで出すと読める。
