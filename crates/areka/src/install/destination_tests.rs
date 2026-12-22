@@ -325,6 +325,25 @@ fn bundled_ghost_answers_the_copy_root() {
     assert_eq!(dest.ghost_root("Fresh"), user, "新しい物は先頭の根");
 }
 
+/// 最上位のシェルも同じ: 新しい名前は先頭の根、実行ファイルの隣に在る名前は写してから写しの根。
+#[test]
+fn bundled_shared_shell_answers_the_copy_root() {
+    let (_tmp, user, exe) = bundled("install-destination-shared-shell-copy");
+    let original = exe.join("shell").join("dress");
+    write_descript(&original, "name,D");
+    let roots = BasewareRoots::new(vec![
+        BasewareRoot::user_root(user.clone(), false),
+        BasewareRoot::new(exe.clone()),
+    ]);
+    let dest = CatalogDestinations::new(roots)
+        .expect("作れる")
+        .with_exe_dir(Some(exe));
+    assert_eq!(dest.answer(StoreKind::Shell, "Fresh"), user);
+    assert!(!user.join("shell").exists(), "新しい名前では写さない");
+    assert_eq!(dest.answer(StoreKind::Shell, "DRESS"), user);
+    assert_eq!(tree(&user.join("shell").join("dress")), tree(&original));
+}
+
 /// 印の無い並びでは写さず、同梱のゴーストの根を答える。
 #[test]
 fn unmarked_list_answers_the_bundled_root() {

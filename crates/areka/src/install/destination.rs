@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use areka_ghost::catalog_roots::{
     StoreKind, find_balloon, find_ghost, install_root, is_alias_origin, same_folder_name, same_root,
 };
+use areka_ghost::catalog_shells::find_shared_shell;
 use areka_ghost::{BasewareRoot, BasewareRoots};
 use areka_nar::{InstallOutcome, InstallRequest, IoPhase, NarArchive, NarError};
 
@@ -112,6 +113,9 @@ impl CatalogDestinations {
         let found = match kind {
             StoreKind::Ghost => find_ghost(&self.roots, folder).map(|e| (e.dir, e.root)),
             StoreKind::Balloon => find_balloon(&self.roots, folder).map(|e| (e.dir, e.root)),
+            StoreKind::Shell => {
+                find_shared_shell(&self.roots, folder).map(|s| (s.entry.dir, s.root))
+            }
         };
         if let Some((dir, root)) = found {
             return self.copied_root(kind, &dir).unwrap_or(root);

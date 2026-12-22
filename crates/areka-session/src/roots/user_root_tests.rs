@@ -55,7 +55,7 @@ fn unmarked_list_is_as_is() {
 }
 
 #[test]
-fn ghost_and_balloon_under_exe_root_are_copied() {
+fn items_directly_under_the_exe_root_stores_are_copied() {
     let f = fixture("ur-plan-copy");
     let roots = marked(&f.user, &f.exe);
     let ghost = f.exe.join("ghost").join("emo2");
@@ -73,6 +73,15 @@ fn ghost_and_balloon_under_exe_root_are_copied() {
         CopyPlan::Copy {
             from: balloon.clone(),
             to: f.user.join("balloon").join("bln"),
+            user_dir: f.user.clone(),
+        }
+    );
+    let shell = f.exe.join("shell").join("dress");
+    assert_eq!(
+        plan_copy(&roots, Some(&f.exe), StoreKind::Shell, &shell),
+        CopyPlan::Copy {
+            from: shell.clone(),
+            to: f.user.join("shell").join("dress"),
             user_dir: f.user.clone(),
         }
     );
@@ -107,10 +116,9 @@ fn items_of_other_roots_and_shell_folders_are_as_is() {
         .join("emo2")
         .join("shell")
         .join("master");
-    assert_eq!(
-        plan_copy(&roots, exe, StoreKind::Ghost, &shell),
-        CopyPlan::AsIs
-    );
+    for kind in [StoreKind::Ghost, StoreKind::Shell] {
+        assert_eq!(plan_copy(&roots, exe, kind, &shell), CopyPlan::AsIs);
+    }
     // 種類が違う置き場（バルーンとしてゴーストの置き場の物を問う）。
     let ghost = f.exe.join("ghost").join("emo2");
     assert_eq!(

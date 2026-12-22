@@ -49,7 +49,7 @@ pub(crate) fn listed_from<'a>(
 pub(crate) enum CopyPlan {
     /// 写さない（印の付いた項目が無い・実行ファイルの隣の根の直下の物でない・書ける根が並びで下）。
     AsIs,
-    /// 写す（`to` は `<書ける根>\<ghost|balloon>\<フォルダ名>`・`user_dir` は書ける根の `dir()` のまま・作業の棚 `<書ける根>\.copy-work\` の親）。
+    /// 写す（`to` は `<書ける根>\<ghost|balloon|shell>\<フォルダ名>`・`user_dir` は書ける根の `dir()` のまま・作業の棚 `<書ける根>\.copy-work\` の親）。
     Copy {
         from: PathBuf,
         to: PathBuf,
@@ -61,6 +61,7 @@ fn store_of(root: &BasewareRoot, kind: StoreKind) -> PathBuf {
     match kind {
         StoreKind::Ghost => root.ghost_store(),
         StoreKind::Balloon => root.balloon_store(),
+        StoreKind::Shell => root.shell_store(),
     }
 }
 
@@ -100,6 +101,7 @@ pub(super) fn kind_name(kind: StoreKind) -> &'static str {
     match kind {
         StoreKind::Ghost => "ghost",
         StoreKind::Balloon => "balloon",
+        StoreKind::Shell => "shell",
     }
 }
 

@@ -1,6 +1,6 @@
 //! ベースウェアの根の目録。
 //!
-//! 根の直下 `ghost/`・`balloon/` と、ゴーストの `shell/`・`balloon/` を**直下 1 段だけ**走査し、
+//! 根の直下 `ghost/`・`balloon/`・`shell/` と、ゴーストの `shell/`・`balloon/` を**直下 1 段だけ**走査し、
 //! ゴースト・シェル・バルーンを素性（7 項目）付きで返す。同梱バルーン名
 //! （`install.txt` の同梱の最初の 1 個＝無印 → `balloon0` の `*.directory`）・ゴーストの descript の
 //! 標準のバルーンの指定（`default.balloon.path`・`balloon`）と「そのフォルダはゴーストか」の判定も持つ。
@@ -38,7 +38,7 @@ pub enum RootMark {
     Temporary,
 }
 
-/// ベースウェアの根（直下に ghost/ と balloon）。値型・パスの解釈と印だけを持つ。
+/// ベースウェアの根（直下に ghost/ と balloon/ と shell/）。値型・パスの解釈と印だけを持つ。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BasewareRoot {
     dir: PathBuf,
@@ -94,6 +94,11 @@ impl BasewareRoot {
     /// `<根>/balloon`
     pub fn balloon_store(&self) -> PathBuf {
         self.dir.join("balloon")
+    }
+
+    /// `<根>/shell`（最上位のシェルの置き場）
+    pub fn shell_store(&self) -> PathBuf {
+        self.dir.join("shell")
     }
 
     /// `<根>/ghost/<folder>`
@@ -207,15 +212,22 @@ pub(crate) fn scan_shells(ghost_dir: &Path, include_hidden: bool) -> Vec<ShellEn
 /// 1 つのフォルダをシェルとして読む。断りの理由は `missing`・`no_descript`・`hidden`
 /// （`include_hidden` が偽で `menu,hidden`）。
 pub(crate) fn shell_at(dir: &Path, include_hidden: bool) -> Result<ShellEntry, &'static str> {
+    match read_shell(dir)? {
+        (_, true) if !include_hidden => Err("hidden"),
+        (entry, _) => Ok(entry),
+    }
+}
+
+/// 1 つのフォルダをシェルとして読み、項目と `menu,hidden` かを返す。断りの理由は `missing`・`no_descript`。
+pub(crate) fn read_shell(dir: &Path) -> Result<(ShellEntry, bool), &'static str> {
     let descript = descript_of(dir, &dir.join(DESCRIPT_FILE))?;
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#menu_2chidden:1
-    if !include_hidden && folded(&descript, "menu").as_deref() == Some("hidden") {
-        return Err("hidden");
-    }
-    Ok(ShellEntry {
+    let hidden = folded(&descript, "menu").as_deref() == Some("hidden");
+    let entry = ShellEntry {
         dir: dir.to_path_buf(),
         identity: identity(folder_name(dir), dir, &descript),
-    })
+    };
+    Ok((entry, hidden))
 }
 
 /// `<根>/balloon/` の直下で descript.txt を持ち、`type` が無いか `balloon` のフォルダ。

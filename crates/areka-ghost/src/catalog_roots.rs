@@ -16,6 +16,7 @@ use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::default_shell_folder;
 
 use crate::catalog::{self, BalloonEntry, BasewareRoot, GhostEntry, ShellEntry};
+use crate::catalog_shells::{find_shared_shell, holds_shared_shells};
 
 /// エイリアスの層（種類ごとに表の順）。名前はフォルダの末尾。
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
@@ -115,11 +116,12 @@ impl BasewareRoots {
     }
 }
 
-/// 隠れの種類（ゴーストとバルーンは別々に判断する）。
+/// 根の置き場の種類（隠れと入れる根は種類ごとに別々に判断する）。`Shell` は最上位の `shell/`。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StoreKind {
     Ghost,
     Balloon,
+    Shell,
 }
 
 /// 隠れた 1 件。`hidden` は隠れたフォルダ、`by` は隠したフォルダ（どちらも絶対）。
@@ -506,7 +508,7 @@ pub struct InstallRoot {
 }
 
 /// 入れる根を決める。見つかる根が 1 つも無ければ `None`。
-/// 一時の置き場は入れ先にしない。先に並びから除いてから探すので、一時の置き場が
+/// 一時の置き場と、シェルではゴーストのフォルダそのものの根は入れ先にしない。先に並びから除いてから探すので、一時の置き場が
 /// 同じフォルダ名を隠していても、その奥で見えている根を答える。
 /// エイリアスの層を落とした並びで引くので、エイリアスに隠れた置き場の根を答える。
 pub fn install_root(roots: &BasewareRoots, kind: StoreKind, folder: &str) -> Option<InstallRoot> {
@@ -514,13 +516,17 @@ pub fn install_root(roots: &BasewareRoots, kind: StoreKind, folder: &str) -> Opt
         roots
             .roots()
             .iter()
-            .filter(|r| !r.is_temporary())
+            .filter(|r| match kind {
+                StoreKind::Shell => holds_shared_shells(r),
+                StoreKind::Ghost | StoreKind::Balloon => !r.is_temporary(),
+            })
             .cloned()
             .collect(),
     );
     let visible = match kind {
         StoreKind::Ghost => find_ghost(roots, folder).map(|e| e.root),
         StoreKind::Balloon => find_balloon(roots, folder).map(|e| e.root),
+        StoreKind::Shell => find_shared_shell(roots, folder).map(|s| s.root),
     };
     if let Some(root) = visible {
         return Some(InstallRoot {
