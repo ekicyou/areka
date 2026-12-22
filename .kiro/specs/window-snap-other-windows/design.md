@@ -522,7 +522,7 @@ pub struct WatchError { pub event_min: u32, pub code: u32 }
 | 見張る窓 | `EVENT_SYSTEM_MINIMIZESTART`〜`MINIMIZEEND`・`EVENT_OBJECT_DESTROY`〜`HIDE`・`LOCATIONCHANGE`・`CLOAKED`〜`UNCLOAKED` | 相手のスレッド（`TargetThread`） | `windows` のスレッドごと |
 
 - 登録の旗は `WINEVENT_OUTOFCONTEXT` だけ。`WINEVENT_SKIPOWNPROCESS` は付けない。利用者がゴーストの窓をクリックして前面にしたときの知らせと、`@`・`#` で名指した自分のプロセスの窓の知らせが要るため（要件 7.12）。
-- 絞り込み `is_relevant(event, hwnd, id_object, id_child, is_top_level, desktop, plan: &WatchPlan) -> bool` は純粋な関数にする。最初に重なりの変化を分け、`hwnd` がデスクトップの窓 `desktop`（`GetDesktopWindow`・クラス名 `#32769`）で `id_object` が `OBJID_CLIENT` のものだけ通す。トップレベルの窓の重なりの変化は、この形で届く（調べの 7）。最小化と復帰では相手の窓を `hwnd` にした重なりの変化も届くが、同じ操作でデスクトップの窓の分も届くので捨てる。`id_child` は調べで記録していないので見ない。残りの知らせは、窓そのもの（`OBJID_WINDOW`・`CHILDID_SELF`）でなければ捨てる。文字のカーソルとポインタはここで落ちる（要件 6.4）。前面の知らせはいつも通す。破棄・位置・最小化は `plan.windows` に在る窓だけ通す。現れた・題名・見え方は、`any_window` ならトップレベルの窓、そうでなければ `plan.windows` の窓を通す。
+- 絞り込み `is_relevant(event, hwnd, id_object, id_child, is_top_level, desktop, plan: &WatchPlan) -> bool` は純粋な関数にする。最初に重なりの変化を分け、`hwnd` がデスクトップの窓 `desktop`（`GetDesktopWindow`・クラス名 `#32769`）で `id_object` が `OBJID_CLIENT` のものだけ通す。トップレベルの窓の重なりの変化は、この形で届く（調べの 7）。最小化と復帰では相手の窓を `hwnd` にした重なりの変化も届くが、同じ操作でデスクトップの窓の分も届くので捨てる。`id_child` は調べで記録していないので見ない。残りの知らせは、窓そのもの（`OBJID_WINDOW`・`CHILDID_SELF`）でなければ捨てる。文字のカーソルとポインタはここで落ちる（要件 6.4）。前面の知らせはいつも通す。破棄・位置・最小化は `plan.windows` に在る窓だけ通す。現れた・隠れた・題名・見え方は、`plan.windows` に在る窓をいつも通し、`any_window` ならトップレベルの窓も通す。`#数値` は子の窓も名指せるので、見張っている窓をトップレベルかどうかで落とさない（要件 5.3・5.4）。
 - 通った知らせは、重なりの変化なら `order`、ほかなら `facts` の印を立て、どちらも `TickWaker::wake` で刻みを起こす。
 - 届く順の保証: 同じ登録の中は順どおり（Learn）。印は「変わった」ことだけを表すので、順にも回数にも頼らない。
 - `watch` は、今の登録との差だけを足し引きする。前面が替わるたびに全部を登録し直さない。途中で 1 つでも登録に失敗したら、その呼び出しで足した分を解き、`WatchError` を返す。

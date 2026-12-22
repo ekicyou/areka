@@ -4,6 +4,9 @@ mod dpi;
 pub mod monitor;
 /// ほかの窓の事実の値と、読みと見張りを差し替えられる口。
 mod other_window;
+/// ほかの窓の知らせの絞り込みと、登録の差分。
+#[cfg_attr(not(test), expect(dead_code, reason = "知らせを登録する口がまだ無い"))]
+mod other_window_watch;
 /// DPI／拡大率遷移の観測チャネル（専用 target・既定 OFF・レコード語彙の純関数）。
 ///
 /// 判定側（`areka-runtime` の `transition_judge`）とサインオフ手順書が語彙を直接参照するため、

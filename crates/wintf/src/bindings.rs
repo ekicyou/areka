@@ -157,6 +157,7 @@ pub type ATOM = u16;
 pub type BOOLEAN = u8;
 pub type BYTE = u8;
 pub const CCM_GETVERSION: i32 = 8200;
+pub const CHILDID_SELF: i32 = 0;
 pub type CLSCTX = i32;
 pub const CLSCTX_INPROC_SERVER: CLSCTX = 1;
 pub const CLSID_D2D1ColorManagement: windows_core::GUID =
@@ -1305,6 +1306,17 @@ pub const ERROR_INSUFFICIENT_BUFFER: i32 = 122;
 pub const ERROR_INVALID_WINDOW_HANDLE: i32 = 1400;
 pub const ERROR_NOT_FOUND: i32 = 1168;
 pub const ERROR_SUCCESS: i32 = 0;
+pub const EVENT_OBJECT_CLOAKED: i32 = 32791;
+pub const EVENT_OBJECT_DESTROY: i32 = 32769;
+pub const EVENT_OBJECT_HIDE: i32 = 32771;
+pub const EVENT_OBJECT_LOCATIONCHANGE: i32 = 32779;
+pub const EVENT_OBJECT_NAMECHANGE: i32 = 32780;
+pub const EVENT_OBJECT_REORDER: i32 = 32772;
+pub const EVENT_OBJECT_SHOW: i32 = 32770;
+pub const EVENT_OBJECT_UNCLOAKED: i32 = 32792;
+pub const EVENT_SYSTEM_FOREGROUND: i32 = 3;
+pub const EVENT_SYSTEM_MINIMIZEEND: i32 = 23;
+pub const EVENT_SYSTEM_MINIMIZESTART: i32 = 22;
 pub const E_FAIL: windows_core::HRESULT = windows_core::HRESULT(0x80004005_u32 as _);
 pub const E_INVALIDARG: windows_core::HRESULT = windows_core::HRESULT(0x80070057_u32 as _);
 pub const E_NOTIMPL: windows_core::HRESULT = windows_core::HRESULT(0x80004001_u32 as _);
@@ -6056,6 +6068,8 @@ pub struct NONCLIENTMETRICSW {
     pub lfMessageFont: LOGFONTW,
     pub iPaddedBorderWidth: i32,
 }
+pub const OBJID_CLIENT: LONG = 0xFFFFFFFC_u32 as _;
+pub const OBJID_WINDOW: LONG = 0x0_u32 as _;
 pub type OSVERSIONINFOW = _OSVERSIONINFOW;
 pub type PBYTE = *mut u8;
 pub type PCACTCTXW = *const ACTCTXW;
