@@ -15,15 +15,20 @@ fn name_switch_follows_the_stem_suffix() {
     assert_eq!(NameSwitch::of("SHIORI_V4_V3"), NameSwitch::V3Only);
     assert_eq!(NameSwitch::of("shiori_v4_loadfail"), NameSwitch::LoadFail);
     assert_eq!(NameSwitch::of("shiori_v4_LoadFail"), NameSwitch::LoadFail);
+    assert_eq!(
+        NameSwitch::of("shiori_v4_v3_loadfail"),
+        NameSwitch::V3LoadFail
+    );
     assert_eq!(NameSwitch::of("shiori_v3x"), NameSwitch::Plain);
     assert_eq!(NameSwitch::of(""), NameSwitch::Plain);
 }
 
 #[test]
-fn v4_table_is_withheld_only_for_v3_only() {
+fn v4_table_is_withheld_only_for_the_v3_names() {
     assert!(NameSwitch::Plain.offers_v4());
     assert!(NameSwitch::LoadFail.offers_v4());
     assert!(!NameSwitch::V3Only.offers_v4());
+    assert!(!NameSwitch::V3LoadFail.offers_v4());
 }
 
 #[test]

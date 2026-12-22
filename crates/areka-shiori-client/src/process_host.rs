@@ -30,6 +30,8 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use areka_shiori_host_ipc::HELPER_DEBUG_PREFIX;
+
 use crate::bindings::CREATE_NO_WINDOW;
 
 use crate::error::SpawnError;
@@ -272,7 +274,8 @@ impl Drop for HelperHandle {
 ///   [`LOAD_DIR_ENV`] = load_dir・[`SHIORI_NAME_ENV`] = shiori_name。
 /// - **cwd**: `load_dir`（伺か慣習）。
 /// - **`PASTA_DEBUG=0`**: 親の値を受け継がせない（[`helper_command`]）。
-/// - **標準エラー**: 管にし、行ごとに `warn`（`event = "helper_stderr"`）で記録へ回す。
+/// - **標準エラー**: 管にし、行ごとに `warn`（`event = "helper_stderr"`）で記録へ回す
+///   （[`HELPER_DEBUG_PREFIX`] で始まる行だけは `debug`）。
 ///
 /// Rust 関数の引数順（`helper_exe, load_dir, shiori_name, parent_hwnd`）と
 /// 子引数の並び（arg1=parent_hwnd 先頭）は別物である点に注意。`shiori_name` は
@@ -341,7 +344,7 @@ fn helper_command(
 /// 補助プロセスが殺される）。`HelperHandle` に包む子の起こし方の決まり（job への割り当てと同じ
 /// 置き場）なので、`arg`／`env`／`cwd` の契約を組む [`spawn`] ではなくこの seam に置く。
 /// 標準入出力の扱いは変えない（受け取った `Command` の指定のまま）。標準エラーが管なら、
-/// 行を `warn` で記録へ回す読み手のスレッドを起こす（[`log_helper_line`]）。
+/// 行を記録へ回す読み手のスレッドを起こす（[`log_helper_line`]）。
 ///
 /// # Errors
 /// `Command::spawn` の I/O 失敗を [`SpawnError`] として返す。
@@ -456,8 +459,12 @@ fn decode_ansi(bytes: &[u8]) -> String {
 }
 
 /// 本番の行の渡し先: helper の 1 行を文を変えずに `warn` で書く（Display＝逃がしの字を入れない）。
+/// [`HELPER_DEBUG_PREFIX`] で始まる行は、印を落として `debug` で書く。
 fn log_helper_line(pid: u32, line: &str) {
-    tracing::warn!(target: LOG_TARGET, event = "helper_stderr", pid, "{line}");
+    match line.strip_prefix(HELPER_DEBUG_PREFIX) {
+        Some(line) => tracing::debug!(target: LOG_TARGET, event = "helper_stderr", pid, "{line}"),
+        None => tracing::warn!(target: LOG_TARGET, event = "helper_stderr", pid, "{line}"),
+    }
 }
 
 /// helper の終了を非ブロッキングで問い合わせ、終了種別を分類する。
