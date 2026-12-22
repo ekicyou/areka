@@ -22,6 +22,7 @@ fn named<'a>(events: &'a [CapturedEvent], name: &str) -> Vec<&'a CapturedEvent> 
 
 fn request(tag: &str, release: bool) -> Request {
     Request {
+        serial: 1,
         seat: GhostSeatId::FIRST,
         tag: tag.to_owned(),
         release,
@@ -331,6 +332,138 @@ fn the_kept_ghost_follows_the_window_and_not_the_last_request() {
     tx.send((request_by("C"), empty)).expect("alive");
     drain_readme_loads(&mut world);
     opened_as(&world, "B", "空の記述は土台が断り、B の窓が残る");
+}
+
+fn menu_request(serial: u64, ghost: &str) -> Request {
+    Request {
+        serial,
+        tag: readme::MENU_TAG.to_owned(),
+        release: true,
+        ..request_by(ghost)
+    }
+}
+
+fn titled(title: &str) -> TextWindowDescription {
+    TextWindowDescription {
+        title: title.to_owned(),
+        ..description()
+    }
+}
+
+#[test]
+fn requests_are_numbered_in_the_order_they_were_made() {
+    let mut world = World::new();
+    for expected in 1..=3 {
+        let sources = ReadmeSources {
+            title: "t".to_owned(),
+            ghost: PathBuf::from("missing-readme.txt"),
+            ghost_descript: PathBuf::from("missing-descript.txt"),
+            shell_dir: None,
+            balloon_dir: None,
+        };
+        request_load(&mut world, GhostSeatId::FIRST, "script", sources).expect("thread starts");
+        let (request, _) = world
+            .non_send::<ReadmeLoads>()
+            .rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("the loader answers");
+        assert_eq!(request.serial, expected);
+    }
+}
+
+#[test]
+fn an_older_request_that_finishes_later_is_not_shown() {
+    // 1 回の取り出しにまとめて届く場合と、別々に届く場合。
+    for together in [true, false] {
+        let (mut world, fake) = fake_world(FoundationState::Usable);
+        let tx = loads_sender(&mut world);
+        let ((), events) = capture(|| {
+            tx.send((menu_request(2, "B"), titled("B"))).expect("alive");
+            if !together {
+                drain_readme_loads(&mut world);
+            }
+            tx.send((menu_request(1, "A"), titled("A"))).expect("alive");
+            drain_readme_loads(&mut world);
+        });
+
+        assert_eq!(fake.borrow().shown.len(), 1, "後に頼んだ B だけ");
+        assert_eq!(fake.borrow().releases, 2, "前面はどちらの頼みも戻す");
+        let outdated = named(&events, "readme_window_outdated");
+        assert_eq!(outdated.len(), 1, "{events:?}");
+        assert_eq!(outdated[0].level, Level::DEBUG);
+        let url = "https://example.invalid/";
+        assert_eq!(
+            handed_over(&world, url),
+            vec![("B".to_owned(), url.to_owned())]
+        );
+    }
+}
+
+#[test]
+fn requests_that_finish_in_order_are_both_shown() {
+    let (mut world, fake) = fake_world(FoundationState::Usable);
+    let tx = loads_sender(&mut world);
+    tx.send((menu_request(1, "A"), titled("A"))).expect("alive");
+    tx.send((menu_request(2, "B"), titled("B"))).expect("alive");
+
+    let ((), events) = capture(|| drain_readme_loads(&mut world));
+
+    assert_eq!(fake.borrow().shown.len(), 2);
+    assert_eq!(fake.borrow().releases, 2);
+    assert!(
+        named(&events, "readme_window_outdated").is_empty(),
+        "{events:?}"
+    );
+}
+
+#[test]
+fn a_newer_request_without_tabs_does_not_hold_back_an_older_one() {
+    let (mut world, fake) = fake_world(FoundationState::Usable);
+    let tx = loads_sender(&mut world);
+    let empty = TextWindowDescription {
+        title: "B".to_owned(),
+        tabs: Vec::new(),
+    };
+    tx.send((menu_request(2, "B"), empty)).expect("alive");
+    tx.send((menu_request(1, "A"), titled("A"))).expect("alive");
+
+    let ((), events) = capture(|| drain_readme_loads(&mut world));
+
+    assert_eq!(fake.borrow().releases, 2);
+    assert!(
+        named(&events, "readme_window_outdated").is_empty(),
+        "{events:?}"
+    );
+    let url = "https://example.invalid/";
+    assert_eq!(
+        handed_over(&world, url),
+        vec![("A".to_owned(), url.to_owned())]
+    );
+}
+
+#[test]
+fn an_older_request_is_not_handed_to_the_os_either() {
+    let unavailable = FoundationState::Unavailable(UnavailableReason::EndedWhileRunning);
+    // 新しい方を窓で出した後に土台が使えなくなった場合と、両方が OS へ渡る場合。
+    for (first, by_os) in [(FoundationState::Usable, 0), (unavailable.clone(), 1)] {
+        let (mut world, fake) = fake_world(first);
+        let tx = loads_sender(&mut world);
+        let ((), events) = capture(|| {
+            tx.send((menu_request(2, "B"), titled("B"))).expect("alive");
+            drain_readme_loads(&mut world);
+            fake.borrow_mut().state = unavailable.clone();
+            tx.send((menu_request(1, "A"), titled("A"))).expect("alive");
+            drain_readme_loads(&mut world);
+        });
+
+        assert_eq!(
+            named(&events, "readme_window_os_fallback").len(),
+            by_os,
+            "{events:?}"
+        );
+        assert_eq!(named(&events, "readme_window_outdated").len(), 1);
+        assert_eq!(fake.borrow().releases, 2);
+    }
 }
 
 #[test]

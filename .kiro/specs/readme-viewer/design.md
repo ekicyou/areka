@@ -104,7 +104,7 @@ graph TB
 | 12 | かっこの隣の `**` は、Markdown を読む前に、`**` とかっこの間へ印の文字（U+FDD0）を挟んで太字にする。印は読んだ後に取り除く | 読んだ後に残った `**` を組にする形だと、`**「重要」**です。これは**「別」**です` の間の文が太字になる（CommonMark が 2 つ目と 3 つ目を組にする） | 12 章の 18 |
 | 13 | 塊の終わりのリンクを文から省いたら、前に残る字の終わりの空白だけを落とす。押せるリンクはそのすぐ下の行に、字と同じ左端で出す | 「配布サイト：」の次の行に URL が来る。字は作り変えない | 12 章の 19 |
 | 14 | HTML は、タグを読み飛ばす小さな読み手 1 つで、塊も文の途中も落とす。閉じていない `<script>`・`<style>`・コメントは、閉じるまで塊をまたいで落とす | CommonMark も、行の頭の `<script>` を閉じるか文書の終わりまで 1 つの塊として読む | 12 章の 20 |
-| 15 | 上限の数は `crates/areka/src/markdown/mod.rs` の先頭の定数 9 つに置く | 1 か所で決め直せる | 12 章の 21 |
+| 15 | 上限の数は `crates/areka/src/markdown/mod.rs` の先頭の定数 10 個に置く | 1 か所で決め直せる | 12 章の 21 |
 | 16 | `pulldown-cmark` に渡す前に、行の頭の空白と入れ子の記号の幅を数え、256 を超える行が在れば Markdown として読まない | 読み取りの時間が「深さ × 行の数」で増え、入れ子の上限 16 段は読み終えた後にしか効かない。記号の数だけを数えると、字下げで段を積む書き方がすり抜ける（1 MiB で 4.4 秒・深さ約 2 万段）。幅なら、開いたままの入れ子の数がその値を超えない | 14 章 |
 
 ### Technology Stack
@@ -134,7 +134,7 @@ graph TB
 
 ```
 crates/areka/src/markdown/
-├── mod.rs            # 上限の定数 9 つ・公開の入口 convert・文の切り方と「途中まで」の文
+├── mod.rs            # 上限の定数 10 個・公開の入口 convert・文の切り方と「途中まで」の文
 ├── mod_tests.rs      # 上限を超えたときの切り方・途中までの文・検体 3 つの塊
 ├── builder.rs        # pulldown-cmark の出来事から塊の列を組む・塊と切れ目と段数の数え方
 ├── builder_tests.rs  # 見出し・箇条書き・引用・コード・表・脚注・太字・リンクの置き方
@@ -150,7 +150,9 @@ crates/areka-reactor/src/reactor_thread/window/
 └── blocks_tests.rs   # 見出しの大きさ・列の幅・文の部品への分け方
 
 crates/areka/tests/
-└── readme_markdown_real_run.rs   # 上限いっぱいの説明書を 3 つのタブで開く実機の試験
+├── readme_markdown_real_run.rs   # 上限いっぱいの説明書を 3 つのタブで開く実機の試験
+└── readme_markdown_real_run/
+    └── specimen.rs               # 上限いっぱいの説明書と画像を作る（mod_tests.rs も使う）
 ```
 
 ### 直すファイル
@@ -159,6 +161,7 @@ crates/areka/tests/
 - `crates/areka-parsers/src/package/readme_names.rs`・`readme_names_tests.rs` — 9 つの名前、`readme_candidates` の「キーの後に 9 つ」、`is_markdown_name`。
 - `crates/areka-parsers/src/package/mod.rs` — `is_markdown_name` を `pub use` に足す。
 - `crates/areka-parsers/src/charset/readme.rs`・`readme_tests.rs` — 1 行目の `charset,`。
+- `crates/areka-parsers/src/charset/mod.rs`・`charset/prescan.rs`・`crates/areka-parsers/src/package/resolve_shell_tests.rs` — 説明のコメントだけ（読む順・使う側・名前の数）。
 
 **areka-nar**
 - `crates/areka-nar/src/names.rs`・`lib.rs` — 今ある `is_valid_one_level_name` を公開する（中身は変えない）。`freeshell-install` が触る `manifest.rs`・`plan.rs`・`install.rs` には触らない。
@@ -183,9 +186,10 @@ crates/areka/tests/
 - `crates/areka/Cargo.toml`・`Cargo.lock` — `pulldown-cmark`。
 - `crates/areka/src/main.rs` — `mod markdown;`。
 - `crates/areka/src/menu/readme_load.rs`・`readme_load_tests.rs` — 名前で道を分ける・下の端の文・落ちたときの警告。
-- `crates/areka/src/menu/readme_window.rs`・`readme_window_tests.rs` — `TalkRunner` の控えと `open_link`。
+- `crates/areka/src/menu/readme_window.rs`・`readme_window_tests.rs` — `TalkRunner` の控え・頼んだ順の番号・`open_link`。
 - `crates/areka/src/menu/version_info.rs`・`version_info_tests.rs` — `TextTab` の形だけ。
 - `crates/areka/src/reactor/icon_actions.rs`・`icon_actions_tests.rs` — `Notice::LinkPressed` の腕。
+- `crates/areka/tests/support/bindings.rs`・`crates/tool-bindings/src/areka.dev.txt` — 実機の試験が窓の応えを待つ `SendMessageTimeoutW` と、その定数。
 
 **文書**
 - `dist/README.txt` の 200 行目。2026-12-23 までに着地できないときは書かず、書く中身を `user-manual-book` の brief へ渡す。
@@ -314,6 +318,8 @@ const MAX_BREAKS: usize = 5_000;
 const MAX_DEPTH: u8 = 16;
 /// 行の頭に続く空白と入れ子の記号の幅。超える行が在れば Markdown として読まない。
 const MAX_LINE_PREFIX: usize = 256;
+/// 表の短い行を埋める空のマスの合計。超える行の手前で文を切る。
+const MAX_PADDED_CELLS: usize = 65_536;
 const MAX_IMAGE_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_IMAGE_PIXELS: u64 = 32_000_000;
 const MAX_TAB_IMAGE_BYTES: u64 = 64 * 1024 * 1024;
@@ -434,7 +440,9 @@ fn pixel_size(bytes: &[u8]) -> Option<(u32, u32)>;
 
 #### ReadmeWindow
 - `Request` に `runner: Option<TalkRunner>`、`ReadmeLoads` に `shown: Option<TalkRunner>` を足す。`request_load` が `readme::runner_of` で組み、`drain_readme_loads` が窓を頼む腕で `shown` へ移す。
-- `pub(crate) fn open_link(world: &mut World, url: &str)`: 控えを写して `readme::open_link` を呼ぶ。控えが無ければ `error!(event = "readme_link_dropped", destination)`。
+- 後から頼んだ説明書を残す。`Request` に頼んだ順の番号 `serial`、`ReadmeLoads` に最後に配った番号 `last_serial` と最後に出した番号 `shown_serial` を持つ。読み込みは頼みごとに別のスレッドなので、先に頼んだ重い説明書が後から届くことがある。`shown_serial` より前の番号の結果は、窓にも関連付けの道にも出さず、`debug!(event = "readme_window_outdated", seat, serial, shown)` を残す。預かった前面の戻しは、出さないときも送る。タブの無い記述と、土台が止まっていて何も出さなかったときは、`shown_serial` を進めない。
+- 窓を閉じても、最後の記述（画像のバイト列を含む）は `app.rs` の `texts` に残り、次の説明書を出したときに入れ替わる。閉じたときに `texts` から外すと、上流は待っている「窓を出す」頼みも一緒に捨てる。閉じている途中に届いた頼みを、開いた窓を前へ出す頼みと見分ける公開の口が無いので、外さない。
+- `pub(crate) fn open_link(world: &World, url: &str)`: 控えを写して `readme::open_link` を呼ぶ。控えが無ければ `error!(event = "readme_link_dropped", destination)`。
 - `icon_actions::dispatch` の腕: `Notice::LinkPressed { url } => readme_window::open_link(world, &url)`。
 
 ### areka-reactor
@@ -572,7 +580,7 @@ LinkPressed { url: String },
 | `mod_tests` | 4 つの上限の手前と 1 つ超え・行の頭の幅（256 と 257・1 行に並べる形・字下げで積む形・タブ・字のままに進む）・閉じ忘れた HTML の「途中まで」の文・空白の無い長い 1 行の切り方・先頭と終わりの文・検体 3 つ（えも？？・クローディア・紺野ややめ）の塊の並び | 6.5, 6.6, 6.11 |
 | `readme_load_tests` | 名前で道が分かれる・`.txt` の中の記号が字のまま・1 MiB を超える `.txt` を切らない・下の端の文の綴り・panic と行の頭の幅で字のまま・画像だけが変わると記述が違う | 2.2, 5.1, 5.7, 6.8, 6.9, 7.6 |
 | `text_tests`・`blocks_tests` | 拡大率の段と既定・入力が替わっても率が残る・見出しの大きさの順・列の比・文の部品への分け方 | 2.3, 5.2, 5.4, 5.5 |
-| `icon_actions_tests`・`readme_window_tests` | 知らせが `open_link` へ届く・控えが無いときの記録 | 4.5, 4.11 |
+| `icon_actions_tests`・`readme_window_tests` | 知らせが `open_link` へ届く・控えが無いときの記録・後から頼んだ説明書が残る | 4.5, 4.11 |
 
 ### 実機の確かめ
 

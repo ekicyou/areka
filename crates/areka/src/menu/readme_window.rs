@@ -21,6 +21,8 @@ use crate::reactor::ReactorPumped;
 
 /// 読み込みの頼み。`release` はメニューの前面の戻しを読み終わりまで預かった印。
 struct Request {
+    /// 頼んだ順の番号（1 から）。
+    serial: u64,
     seat: GhostSeatId,
     tag: String,
     release: bool,
@@ -36,6 +38,10 @@ struct ReadmeLoads {
     rx: Receiver<Loaded>,
     /// 前面の戻しを預かった頼みの累計。
     deferred: usize,
+    /// 最後に配った番号。
+    last_serial: u64,
+    /// 最後に出した説明書の番号。これより前の頼みは、後から読み終わっても出さない。
+    shown_serial: u64,
     /// 窓に出ている説明書を頼んだゴースト（窓のリンクはこの名前で開く）。
     shown: Option<TalkRunner>,
 }
@@ -115,13 +121,20 @@ pub(super) fn request_load(
     sources: ReadmeSources,
 ) -> std::io::Result<()> {
     let release = tag == readme::MENU_TAG;
+    let tx = loads_sender(world);
+    let serial = {
+        let mut loads = world.non_send_mut::<ReadmeLoads>();
+        loads.last_serial += 1;
+        loads.last_serial
+    };
     let request = Request {
+        serial,
         seat,
         tag: tag.to_owned(),
         release,
         runner: readme::runner_of(world, seat),
     };
-    readme_load::spawn(request, sources, loads_sender(world))?;
+    readme_load::spawn(request, sources, tx)?;
     if release {
         world.non_send_mut::<ReadmeLoads>().deferred += 1;
     }
@@ -173,6 +186,8 @@ fn loads_sender(world: &mut World) -> WakingSender<Loaded> {
             tx,
             rx,
             deferred: 0,
+            last_serial: 0,
+            shown_serial: 0,
             shown: None,
         });
     }
@@ -180,6 +195,7 @@ fn loads_sender(world: &mut World) -> WakingSender<Loaded> {
 }
 
 /// 届いた記述ごとに、届いた時点の土台の状態で道を決め直す（Input の段）。
+/// もっと後の頼みの説明書を出した後に届いたものは出さない。
 /// 預かった前面の戻しは、窓を頼んだ後に送る（線に `ShowTextWindow` → `ReleaseForeground` の順で載る）。
 pub(crate) fn drain_readme_loads(world: &mut World) {
     let Some(loads) = world.get_non_send::<ReadmeLoads>() else {
@@ -187,22 +203,40 @@ pub(crate) fn drain_readme_loads(world: &mut World) {
     };
     let loaded: Vec<Loaded> = loads.rx.try_iter().collect();
     for (request, description) in loaded {
-        let state = foundation_state(world);
-        match decide(state.as_ref()) {
-            ReadmeStep::Window => {
-                // The reactor refuses a description without tabs and leaves the open window as it is.
-                let replaced = !description.tabs.is_empty();
-                show_text_window(world, README_WINDOW, description);
-                if replaced {
-                    world.non_send_mut::<ReadmeLoads>().shown = request.runner;
-                }
-            }
-            ReadmeStep::Os => open_by_os(world, request.seat, &request.tag, state.as_ref()),
-            ReadmeStep::Skip => skip(request.seat),
+        let shown = world.non_send::<ReadmeLoads>().shown_serial;
+        if request.serial < shown {
+            debug!(
+                event = "readme_window_outdated",
+                seat = %request.seat,
+                serial = request.serial,
+                shown,
+                "[menu::readme_window] a newer readme is already shown, this one is not"
+            );
+        } else {
+            show_loaded(world, &request, description);
         }
         if request.release {
             release_foreground(world);
         }
+    }
+}
+
+fn show_loaded(world: &mut World, request: &Request, description: TextWindowDescription) {
+    let state = foundation_state(world);
+    // The reactor refuses a description without tabs and leaves the open window as it is.
+    let has_tabs = !description.tabs.is_empty();
+    match decide(state.as_ref()) {
+        ReadmeStep::Window => {
+            show_text_window(world, README_WINDOW, description);
+            if has_tabs {
+                world.non_send_mut::<ReadmeLoads>().shown = request.runner.clone();
+            }
+        }
+        ReadmeStep::Os => open_by_os(world, request.seat, &request.tag, state.as_ref()),
+        ReadmeStep::Skip => return skip(request.seat),
+    }
+    if has_tabs {
+        world.non_send_mut::<ReadmeLoads>().shown_serial = request.serial;
     }
 }
 
