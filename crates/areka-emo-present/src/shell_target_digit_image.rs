@@ -3,10 +3,12 @@
 //! SSP はファイル名の欄の拡張子を補うので、`200` は `200.png` が在ればその画像になる（2.9.44 の測り）。
 //! 画像が無い欄は触らず、サーフェスの番号のまま残す（読み分けは `areka_emo_compose::element_kind`）。
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use areka_emo_compose::EmoWorld;
-use areka_parsers::shell::{ElementOptionFault, ElementPath, Shell, ShellIssue};
+use areka_emo_compose::{ElementKind, EmoWorld, element_kind};
+use areka_parsers::shell::{
+    DefRef, ElementClip, ElementOptionFault, ElementPath, Shell, ShellIssue,
+};
 
 use crate::image_name::{PNG_ONLY, face_digits_of};
 
@@ -14,13 +16,16 @@ use crate::image_name::{PNG_ONLY, face_digits_of};
 pub(super) struct DigitImage {
     digits: String,
     file: String,
-    element: u32,
-    options: String,
 }
 
 /// `names`（シェルのフォルダのファイル名）に `<数字>.png` が在る欄を、そのファイル名へ書き換える。
 /// 綴りの数字列どうしを比べる（`0100` は `100.png` に当たらない）。
-pub(super) fn resolve_digit_images(shell: &mut Shell, names: &[String]) -> Vec<DigitImage> {
+/// `issues` は `shell` を作った読み手の崩れ（登場順のまま）で、書き換えた欄の切り抜きの崩れを画像のものへ直す。
+pub(super) fn resolve_digit_images(
+    shell: &mut Shell,
+    issues: &mut Vec<ShellIssue>,
+    names: &[String],
+) -> Vec<DigitImage> {
     let mut files: BTreeMap<String, &String> = BTreeMap::new();
     for name in names {
         if let Some((digits, _)) = face_digits_of("", name, PNG_ONLY) {
@@ -28,24 +33,56 @@ pub(super) fn resolve_digit_images(shell: &mut Shell, names: &[String]) -> Vec<D
             *file = name.min(*file);
         }
     }
-    let elements = shell
-        .surfaces
-        .iter_mut()
-        .flat_map(|s| &mut s.elements)
-        .chain(shell.appends.iter_mut().flat_map(|a| &mut a.elements));
     let mut read = Vec::new();
-    for element in elements {
-        let Some(file) = files.get(element.path.as_str()) else {
-            continue;
+    // 崩れはブレスを名指せない（同じ見出しのブレスが在りうる）ので、同じ番号・同じ綴りの行と登場順に突き合わせる。
+    // 画像として読まない行も `None` で数えないと、後ろの崩れがずれる。
+    let mut clips: BTreeMap<(u32, String), VecDeque<Option<ElementClip>>> = BTreeMap::new();
+    for def in &shell.definitions {
+        let elements = match *def {
+            DefRef::Surface(i) => shell.surfaces.get_mut(i).map(|s| &mut s.elements),
+            DefRef::Append(i) => shell.appends.get_mut(i).map(|a| &mut a.elements),
+            _ => None,
         };
-        read.push(DigitImage {
-            digits: element.path.as_str().to_string(),
-            file: file.to_string(),
-            element: element.layer,
-            options: element.options.as_str().to_string(),
-        });
-        element.path = ElementPath::new(file.to_string());
+        for element in elements.into_iter().flatten() {
+            if element_kind(&element.path) == ElementKind::Image {
+                continue;
+            }
+            let file = files.get(element.path.as_str());
+            if let Some(clip) = element.options.clipping() {
+                clips
+                    .entry((element.layer, element.options.as_str().to_string()))
+                    .or_default()
+                    .push_back(file.map(|_| clip));
+            }
+            if let Some(file) = file {
+                read.push(DigitImage {
+                    digits: element.path.as_str().to_string(),
+                    file: file.to_string(),
+                });
+                element.path = ElementPath::new(file.to_string());
+            }
+        }
     }
+    issues.retain_mut(|issue| {
+        let ShellIssue::ElementOption {
+            element,
+            text,
+            fault: fault @ ElementOptionFault::NestedSurface,
+            ..
+        } = issue
+        else {
+            return true;
+        };
+        let rows = clips.get_mut(&(*element, text.clone()));
+        match rows.and_then(VecDeque::pop_front).flatten() {
+            None => true,
+            Some(clip) if clip.is_empty() => {
+                *fault = ElementOptionFault::ClipEmpty;
+                true
+            }
+            Some(_) => false,
+        }
+    });
     read
 }
 
@@ -66,15 +103,6 @@ pub(super) fn log_shadowed_surfaces(read: &[DigitImage], world: &EmoWorld) {
             "shell: 数字だけの element定義を、同じ番号のサーフェスでなく同じ名前の画像として読んだ"
         );
     }
-}
-
-/// 読み手は画像の在る無しを知らずに「切り抜かずに置く」と報告するが、画像として読んだ欄では切り抜きが効く。
-pub(super) fn is_stale_issue(read: &[DigitImage], issue: &ShellIssue) -> bool {
-    matches!(
-        issue,
-        ShellIssue::ElementOption { element, text, fault: ElementOptionFault::NestedSurface, .. }
-            if read.iter().any(|d| d.element == *element && d.options == *text)
-    )
 }
 
 #[cfg(test)]

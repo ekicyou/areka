@@ -393,10 +393,10 @@ fn load_shell_target_with(
         undrawn,
         image_elements,
         cursor_braces,
-        issues,
+        mut issues,
     } = areka_parsers::shell::parse_all(&content);
     let mut shell = alias_file::merge_shell_alias_file(shell_dir, shell, records);
-    let digit_images = digit_image::resolve_digit_images(&mut shell, &names);
+    let digit_images = digit_image::resolve_digit_images(&mut shell, &mut issues, &names);
     let image_only = shell.surfaces.is_empty();
     if image_only && selection.images.is_empty() {
         tracing::error!(
@@ -450,10 +450,7 @@ fn load_shell_target_with(
     }
 
     if records.emits() {
-        for issue in issues
-            .iter()
-            .filter(|i| !digit_image::is_stale_issue(&digit_images, i))
-        {
+        for issue in &issues {
             if issue.severity() == tracing::Level::ERROR {
                 tracing::error!("{}", issue.message());
             } else {

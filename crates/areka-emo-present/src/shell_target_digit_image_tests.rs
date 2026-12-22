@@ -120,3 +120,51 @@ fn clipping_works_on_the_image_and_is_not_reported_as_ignored() {
     assert_eq!(lines.len(), 1, "{lines:?}");
     assert!(lines[0].contains("切り抜かずに置く"), "{lines:?}");
 }
+
+/// 切り抜きの `warn!` だけ（追記の相手が無いシェルでは畳み込みも別の `warn!` を出す）。
+fn clip_lines(events: &[CapturedEvent]) -> Vec<String> {
+    let mut lines = warn_lines(events);
+    lines.retain(|line| line.contains("のオプション"));
+    lines
+}
+
+/// 画像の欄と子の欄が同じ番号・同じ綴りの切り抜きを別々のブレスに持てば、子の側だけを知らせる。
+#[test]
+fn only_the_child_brace_is_reported_when_two_braces_share_the_clipping() {
+    for (image, child) in [
+        ("surface0", "surface1"),
+        ("surface0", "surface.append1"),
+        ("surface.append0", "surface1"),
+    ] {
+        let image_brace = format!("{image}\n{{\nelement0,overlay,200,0,0,--clipping,0,0,1,1\n}}\n");
+        let child_brace = format!("{child}\n{{\nelement0,overlay,300,0,0,--clipping,0,0,1,1\n}}\n");
+        let rest = "surface300\n{\nelement0,overlay,part.png,0,0\n}\n";
+        for body in [
+            format!("{image_brace}{child_brace}{rest}"),
+            format!("{child_brace}{image_brace}{rest}"),
+        ] {
+            let (_, events) = load("digit-image-clip-braces", &body, &["200.png", "part.png"]);
+            let lines = clip_lines(&events);
+            assert_eq!(lines.len(), 1, "{body}: {lines:?}");
+            assert!(
+                lines[0].contains(&format!("`{child}`")) && lines[0].contains("切り抜かずに置く"),
+                "{body}: {lines:?}"
+            );
+        }
+    }
+}
+
+/// 空の切り抜きは、拡張子まで書いた欄と同じく描かず、同じ文言で知らせる。
+#[test]
+fn empty_clipping_on_the_image_is_reported_like_the_full_file_name() {
+    for clip in ["0,0,0,1", "0,0,1,0", "2,2,1,1"] {
+        let [digits, full] = ["200", "200.png"].map(|path| {
+            let body = format!("surface0\n{{\nelement0,overlay,{path},0,0,--clipping,{clip}\n}}\n");
+            let (_, events) = load("digit-image-clip-empty", &body, &["200.png"]);
+            warn_lines(&events)
+        });
+        assert_eq!(digits, full, "{clip}");
+        assert_eq!(digits.len(), 1, "{digits:?}");
+        assert!(digits[0].contains("描かない"), "{digits:?}");
+    }
+}
