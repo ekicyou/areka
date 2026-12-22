@@ -33,7 +33,7 @@ pub(super) fn straight_image(w: u32, h: u32, pixel: impl Fn(u32, u32) -> [u8; 4]
 
 /// 面 0 に `body`（`collisionex` などの行）を書いたシェルを一時フォルダへ作って読み、面の表と
 /// 焼いた絵を返す。面の絵は乗算済みの `face`（幅・高さ・BGRA）、`region` の画像は
-/// 乗算しない絵として復号器に載せる。
+/// 乗算しない絵として復号器に載せる（element 定義が指す部品の絵にも使えるよう、どれも面の絵としても載せる。その場合は不透明な絵を渡すこと）。
 pub(super) fn load_hit_shell(
     body: &str,
     (w, h, face): (u32, u32, Vec<u8>),
@@ -54,7 +54,11 @@ pub(super) fn load_hit_shell(
     let mut dec = MemoryDecoder::new();
     dec.insert(dir.path().join("surface0.png"), w, h, w * 4, face, true);
     for (name, image) in regions {
-        dec.insert_unmultiplied(dir.path().join(name), image);
+        std::fs::File::create(dir.path().join(name)).expect("画像作成");
+        let path = dir.path().join(name);
+        let (w, h, stride) = (image.width, image.height, image.stride);
+        dec.insert(&path, w, h, stride, image.bgra.clone(), true);
+        dec.insert_unmultiplied(path, image);
     }
     let mut target =
         crate::shell_target::load_shell_target(dir.path(), &dec).expect("シェルは読める");
