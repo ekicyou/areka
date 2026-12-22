@@ -14,7 +14,8 @@
 //! 7. 作業領域の変化の再スナップ（`work_area_sync`・変化があったフレームだけ）と、続く相手の窓が変わった
 //!    お座りの座り直し（`osuwari_follow`）
 //! 8. 取り出し（`drain_resnap`・表示の指令を FIFO で適用するだけ）
-//! 9. 差し替え（`switch`・シェルとバルーンの置き換えの後始末）
+//! 9. 差し替え（`switch`・シェルとバルーンの置き換えの後始末）と、続く表示中の面のお座り位置の写し
+//!    （`osuwari_follow`）
 //! 10. 可視性（`balloon_visibility`・指令適用後の実状態からバルーンの可視を決めて発行）
 //! 11. 窓寸の突き合わせ（`scale_text::reconcile_reported_sizes`・表示成立点の報告を窓へ反映）
 //! 12. 重なり（`zorder_drain`・台本の指令を台帳へ適用し、席の望む鎖を席の鍵で wintf の受け口へ置く）
@@ -274,6 +275,10 @@ fn run_seat_phases(
     // 取り出しの直後に置く。置き換えを適用した同じフレームで後始末し、続く可視性・窓寸・再スナップ・
     // 文字の層の相がその結果を拾う。
     switch::run_switch_phase(wiring, seat, world);
+    // 面を替え終えた後・窓寸の突き合わせの前に置く。大きさの着地がこのフレームの面の点で座り直させるため。
+    osuwari_follow::push_osuwari_points(&wiring.presenter, seat, world, &mut |window| {
+        wiring.timed.get_mut().defer_resnap(window)
+    });
     laps.lap();
     // 本フレームの表示指令をすべて適用し終えた後に置く。取り出しの前だと 1 フレーム古い可視状態を見る。
     // 窓寸の突き合わせの前でもあるのは、ここで発行した表示が積む窓寸要求を同じフレームのうちに

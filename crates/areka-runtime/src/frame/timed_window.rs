@@ -593,6 +593,7 @@ impl TimedWindows {
             &scaling,
             seat,
             world,
+            &mut |window| timed_move::defer_resnap(&mut self.moves, window),
         )
     }
 

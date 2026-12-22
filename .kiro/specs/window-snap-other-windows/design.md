@@ -223,6 +223,7 @@ areka-placement:
 areka-runtime:
 - `src/frame.rs`（590 行）— 相の呼び出し 4 行と、頭の相の一覧。`laps.lap()` の数は変えない（`phase_cost` の表と perf の道具が数で読む）。新しい呼び出しは、隣の相と同じ区間に入れる。
 - `src/frame/move_hold.rs` — `ShownRatioSource` に既定の実装つきの `osuwari_point` を足し、`EmoPresenter` の実装で読む。
+- `src/frame/timed_look.rs`・`src/frame/timed_window.rs`: タグの倍率が変わった窓のお座りの点を、窓をそろえる前に新しい向きへ直す（`mirror_osuwari_point` を呼ぶだけ）。
 - `src/frame/timed_move.rs`: 沿わせ直しを着いた後へ回したまま取り消した移動は、終わる位置でお座りを求め直す（止めた位置が始まりに求めた位置と同じでも）。それ以外は変えない。
 - `src/move_cue_place.rs` は変えない（`SeatCommit` を持ち運ぶだけで、中を見ない）。
 - `src/frame_schedule_tests.rs` — 確定段の本数（4 → 6）に合わせる。
@@ -833,6 +834,7 @@ pub(super) fn publish_beside(world: &mut World, seat: GhostSeatId, noticed: bool
 - **お座りの点**: `ShownRatioSource::osuwari_point(scope)` が返す値を、前の部品と違うときだけ `ShownOsuwariPoint` に書く。面が点を書いていなくて部品も無ければ、何も付けない（要件 8.8）。面を隠した（`\s[-1]`）間は前の値を残す。
   - 値が変わったお座りの窓は、窓の大きさが表示の大きさと同じなら座り直す。違うなら、同じフレームの大きさの着地（相 11・14）が新しい点で 1 回だけ座り直させる。大きさと点が同時に変わっても、計算は 1 回で済む。
   - 動いている窓は印だけを付け、整合待ちの窓は部品だけを書く（上と同じ）。
+  - 裏返し（`\![set,scaling]` の負の倍率）は、面の差し替えより後の相 15b で変わる。`frame/timed_look.rs` の `write_looks` が、タグの倍率が変わった窓の部品の `mirrored` だけを、窓をそろえる前に新しい倍率で書き直す（`mirror_osuwari_point`）。続く `rescale_windows` が新しい向きで 1 回だけ置くので、ここでは座り直させない。`push_osuwari_points` を使わないのは、表示層がまだ描いた時の倍率を返すため（要件 8.4）。
 - **前後の順**（`desired_beside`）: 席のキャラクターの窓のうち、`target` があり `seated == Target` のものを集め、相手が同じ席の窓のものを除き、スコープ番号がいちばん小さい窓の相手と `--zorder=` を採る（要件 7.8・7.10）。除くのは、一式をまとめて動かすので、一式の中の窓を基準に置けないため。相手がほかのゴーストの窓なら、そのゴーストが採る相手へ、ゴーストを単位にたどる。自分に戻り、たどった中で自分の席の番号がいちばん大きければ、`target: None` を出す（要件 7.13）。1 体だけが譲るので、残りの順は両立する。一式は、席の全スコープのキャラクターとバルーンの窓。該当が無ければ `target: None` を出す。受け口に項目が無ければ何もしないので、座ったことの無いゴーストでは何も走らない。
 - **きっかけ**（要件 7.12）: 内容が変わったときは `publish` が、次のどれかのときは `request_check` が確かめを頼む: `noticed`（前面の交代と相手の変化）・`WindowBandQueue` が空でない（`\v`・`\![set,windowstate,…]`）・`ZOrderChainPlan.dirty`（`\![set,zorder,…]`）。後ろの 2 つは、相 12・13 が同じフレームに積み、確定段が倒すので、この相からはまだ見える。どれも無く `reordered` だけのときは `request_order_check` で頼む。
 

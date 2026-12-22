@@ -19,6 +19,7 @@
 use std::collections::{BTreeSet, VecDeque};
 
 use areka_emo_compose::ScaleRatio;
+use areka_emo_present::presenter::ShownOsuwariPoint;
 use areka_emo_present::{EmoPresenter, NeverShown};
 use dola::TimePoint;
 use tracing::{debug, info};
@@ -55,6 +56,11 @@ pub trait ShownRatioSource {
     fn physical_size(&self, _scope: u32) -> Option<(u32, u32)> {
         None
     }
+
+    /// 表示している面のお座り位置（点を書いていない面は両軸とも `None`・表示していなければ `None`）。
+    fn osuwari_point(&self, _scope: u32) -> Option<ShownOsuwariPoint> {
+        None
+    }
 }
 
 impl ShownRatioSource for EmoPresenter {
@@ -68,6 +74,18 @@ impl ShownRatioSource for EmoPresenter {
 
     fn physical_size(&self, scope: u32) -> Option<(u32, u32)> {
         self.target_physical_size(shell_target(scope))
+    }
+
+    fn osuwari_point(&self, scope: u32) -> Option<ShownOsuwariPoint> {
+        let target = shell_target(scope);
+        self.current_surface_id(target)?;
+        let unwritten = ShownOsuwariPoint {
+            native: (0, 0),
+            x: None,
+            y: None,
+            mirrored: (false, false),
+        };
+        Some(self.shown_osuwari_point(target).unwrap_or(unwritten))
     }
 }
 
