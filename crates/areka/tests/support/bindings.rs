@@ -40,6 +40,7 @@ windows_core::link!("user32.dll" "system" fn MonitorFromPoint(pt : POINT, dwflag
 windows_core::link!("user32.dll" "system" fn PostMessageW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn RegisterClassW(lpwndclass : *const WNDCLASSW) -> ATOM);
 windows_core::link!("user32.dll" "system" fn SendInput(cinputs : UINT, pinputs : LPINPUT, cbsize : i32) -> UINT);
+windows_core::link!("user32.dll" "system" fn SendMessageTimeoutW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM, fuflags : UINT, utimeout : UINT, lpdwresult : PDWORD_PTR) -> LRESULT);
 windows_core::link!("user32.dll" "system" fn SendMessageW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> LRESULT);
 windows_core::link!("user32.dll" "system" fn SetThreadDpiAwarenessContext(dpicontext : DPI_AWARENESS_CONTEXT) -> DPI_AWARENESS_CONTEXT);
 windows_core::link!("user32.dll" "system" fn SetWindowPos(hwnd : HWND, hwndinsertafter : HWND, x : i32, y : i32, cx : i32, cy : i32, uflags : UINT) -> windows_core::BOOL);
@@ -110,6 +111,7 @@ pub struct HRSRC__ {
     pub unused: i32,
 }
 pub type HWND = *mut HWND__;
+pub const HWND_MESSAGE: HWND = -3 as _;
 pub const HWND_NOTOPMOST: HWND = -2 as _;
 pub const HWND_TOP: HWND = 0 as _;
 pub const HWND_TOPMOST: HWND = -1 as _;
@@ -250,6 +252,7 @@ impl Default for NOTIFYICONIDENTIFIER {
         unsafe { core::mem::zeroed() }
     }
 }
+pub type PDWORD_PTR = *mut ULONG_PTR;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct POINT {
@@ -268,6 +271,7 @@ pub struct RECT {
 pub const RT_GROUP_ICON: windows_core::PCSTR = windows_core::PCSTR(14 as _);
 pub const RT_ICON: windows_core::PCSTR = windows_core::PCSTR(3 as _);
 pub const RT_MANIFEST: windows_core::PCSTR = windows_core::PCSTR(24 as _);
+pub const SMTO_NORMAL: i32 = 0;
 pub const SM_CXSMICON: i32 = 49;
 pub const SM_CXVIRTUALSCREEN: i32 = 78;
 pub const SM_CYVIRTUALSCREEN: i32 = 79;
@@ -289,6 +293,7 @@ pub const VK_RETURN: i32 = 13;
 pub const VK_RIGHT: i32 = 39;
 pub const VK_SHIFT: i32 = 16;
 pub const WM_CLOSE: i32 = 16;
+pub const WM_NULL: i32 = 0;
 #[repr(C)]
 #[derive(Clone, Copy, Debug)]
 pub struct WNDCLASSW {

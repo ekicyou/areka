@@ -14,6 +14,9 @@ use super::{
     prepare,
 };
 
+#[path = "../../tests/readme_markdown_real_run/specimen.rs"]
+mod specimen;
+
 /// 支度の後の文。印は見えるように `|` で書く。
 fn marked(text: &str) -> String {
     let (text, end, _) = prepare(text).expect("幅は上限の内");
@@ -62,7 +65,7 @@ fn the_search_for_a_blank_goes_back_four_kib_at_most() {
 
 #[test]
 fn a_long_line_without_blanks_is_cut_between_characters() {
-    // 1 MiB は 3 で割り切れないので、上限は「あ」の途中に当たる。
+    // 256 KiB は 3 で割り切れないので、上限は「あ」の途中に当たる。
     let text = "あ".repeat(MAX_TEXT_BYTES / 3 + 1);
     assert_eq!(cut(&text), (MAX_TEXT_BYTES / 3 * 3, TextEnd::MidWord));
 }
@@ -247,11 +250,11 @@ fn breaks(blocks: &[Block]) -> usize {
 }
 
 #[test]
-fn two_thousand_blocks_are_shown_and_one_more_is_cut() {
+fn blocks_up_to_the_limit_are_shown_and_one_more_is_cut() {
     assert_eq!(whole(&paragraphs(MAX_BLOCKS)).len(), MAX_BLOCKS);
     let cut = cut_short(&paragraphs(MAX_BLOCKS + 1), &["blocks"]);
     assert_eq!(cut.len(), MAX_BLOCKS);
-    assert_eq!(block(&cut[MAX_BLOCKS - 1]), "0 1999");
+    assert_eq!(block(&cut[MAX_BLOCKS - 1]), "0 999");
 }
 
 #[test]
@@ -282,7 +285,7 @@ fn reading_stops_at_the_limit() {
 }
 
 #[test]
-fn twenty_thousand_breaks_are_shown_and_one_more_is_cut() {
+fn breaks_up_to_the_limit_are_shown_and_one_more_is_cut() {
     let lines = |count: usize| "a\n".repeat(count) + "a";
     let bold =
         |count: usize| "a**b**".repeat(count / 2) + ["", "a"][usize::from(count > MAX_BREAKS)];
@@ -321,20 +324,20 @@ fn a_block_cut_by_breaks_keeps_the_links_it_still_shows() {
 #[test]
 fn table_cells_count_one_by_one() {
     let table = |body: usize| "|a|b|c|\n|-|-|-|\n".to_owned() + &"|1|2|3|\n".repeat(body);
-    // 見出しを入れて 666 行で 1,998 マス。次の行は 2 マスで終わる。
-    let at_limit = whole(&(table(665) + "\n後\n\n後"));
-    assert_eq!(at_limit.len(), 3);
+    // 見出しを入れて 333 行で 999 マス。次の行は 1 マスで終わる。
+    let at_limit = whole(&(table(332) + "\n後"));
+    assert_eq!(at_limit.len(), 2);
 
     let cut = cut_short(&(table(700) + "\n後"), &["blocks"]);
     let [only] = &cut[..] else {
         panic!("表 1 つでない: {}", cut.len());
     };
     let (columns, rows) = rows(only);
-    assert_eq!((columns, rows.len()), (3, 667));
-    assert_eq!(rows[665].len(), 3);
+    assert_eq!((columns, rows.len()), (3, 334));
+    assert_eq!(rows[332].len(), 3);
     assert_eq!(
-        rows[666].iter().flatten().map(block).collect::<Vec<_>>(),
-        ["0 1", "0 2"]
+        rows[333].iter().flatten().map(block).collect::<Vec<_>>(),
+        ["0 1"]
     );
 }
 
@@ -345,7 +348,7 @@ fn a_table_that_ends_at_the_limit_leaves_no_empty_row() {
     assert_eq!(rows(&cut[0]).1.len(), MAX_BLOCKS / 2);
     // 1 マスも出せない表は、表ごと出さない。
     let cut = cut_short(&(paragraphs(MAX_BLOCKS) + "|a|\n|-|\n"), &["blocks"]);
-    assert_eq!(block(cut.last().unwrap()), "0 1999");
+    assert_eq!(block(cut.last().unwrap()), "0 999");
 }
 
 #[test]
@@ -378,6 +381,53 @@ fn a_heading_cut_among_its_links_is_finished() {
         shown(&cut[MAX_BLOCKS - 2..]),
         ["0#1 {b:題}", "0 link:一（http://a）"]
     );
+}
+
+/// 実機の走りの検体が、決めた分量どおりに切れずに読める。
+#[test]
+fn the_real_run_specimens_hold_the_amounts_they_name() {
+    for (name, amounts) in specimen::LIMITS {
+        let tmp = TempPath::under_target("md-specimen");
+        amounts.place(tmp.path());
+        let (result, events) =
+            capture(|| convert(&amounts.text(), tmp.path()).expect("幅は上限の内"));
+        assert!(result.cut.is_empty(), "{name} {:?}", result.cut);
+        assert!(events.is_empty(), "{name} {events:?}");
+        if let Some((columns, lines)) = amounts.table {
+            assert_eq!(result.blocks.len(), 1, "{name}");
+            let (width, rows) = rows(&result.blocks[0]);
+            assert_eq!((width, rows.len()), (columns, lines), "{name}");
+            assert!(rows.iter().flatten().all(|cell| cell.len() == 1), "{name}");
+        } else {
+            let is_link = |block: &&Block| matches!(block.body, BlockBody::Link { .. });
+            let links = result.blocks.iter().filter(is_link).count();
+            assert_eq!(amounts.text().len(), amounts.bytes, "{name}");
+            assert_eq!(links, amounts.links, "{name}");
+            assert_eq!(result.blocks.len(), amounts.texts + amounts.links, "{name}");
+            assert_eq!(breaks(&result.blocks), amounts.breaks, "{name}");
+        }
+    }
+}
+
+/// 上限いっぱいの検体が、上限とちょうど合い、画像をもう 1 枚足すと断られる。
+#[test]
+fn the_full_real_run_specimens_reach_the_limits_exactly() {
+    for (name, amounts) in specimen::LIMITS {
+        match amounts.table {
+            Some((columns, rows)) => assert_eq!(columns * rows, MAX_BLOCKS),
+            None => {
+                assert_eq!(amounts.bytes, MAX_TEXT_BYTES);
+                assert_eq!(amounts.texts + amounts.links, MAX_BLOCKS);
+                assert_eq!(amounts.breaks, MAX_BREAKS);
+            }
+        }
+        let tmp = TempPath::under_target("md-limit-specimen");
+        amounts.place(tmp.path());
+        std::fs::write(tmp.path().join("one-more.png"), PNG).unwrap();
+        let text = format!("![](one-more.png)\n\n{}", amounts.text());
+        let (_, events) = capture(|| convert(&text, tmp.path()));
+        assert_eq!(events.len(), 1, "{name} {events:?}");
+    }
 }
 
 #[test]
@@ -415,7 +465,7 @@ fn a_line_prefix_too_wide_is_not_converted() {
 }
 
 #[test]
-fn text_over_a_mebibyte_is_cut_and_told() {
+fn text_over_the_size_limit_is_cut_and_told() {
     let long = "a".repeat(MAX_TEXT_BYTES - 11);
     assert_eq!(whole(&format!("{long} http://abc")).len(), 2);
     // 空白で切れたなら、終わりの URL は途中で切れていない。
@@ -480,7 +530,7 @@ fn cut_inside(head: &str, tail: &str) -> String {
 fn a_cut_link_before_padding_cells_is_not_pressable_at_the_block_limit() {
     let table = format!("|a|b|c|d|\n|-|-|-|-|\n|http://e/{}", "q".repeat(9000));
     // 埋めの文と見出しとリンクで 6 つ。行を埋める 3 マスの 1 つ目・2 つ目・3 つ目で上限に達する。
-    for before in [1994, 1993, 1992] {
+    for before in [994, 993, 992] {
         let text = cut_inside(&paragraphs(before), &table);
         let cut = cut_short(&text, &["bytes", "blocks"]);
         let (_, rows) = rows(cut.last().unwrap());

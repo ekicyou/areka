@@ -9,9 +9,9 @@ use std::path::Path;
 
 use areka_reactor::{Block, BlockBody, TextRun};
 
-const MAX_TEXT_BYTES: usize = 1024 * 1024;
-const MAX_BLOCKS: usize = 2_000;
-const MAX_BREAKS: usize = 20_000;
+const MAX_TEXT_BYTES: usize = 256 * 1024;
+const MAX_BLOCKS: usize = 1_000;
+const MAX_BREAKS: usize = 5_000;
 const MAX_DEPTH: u8 = 16;
 /// 行の頭に続く空白と入れ子の記号の幅。超える行が在れば Markdown として読まない。
 const MAX_LINE_PREFIX: usize = 256;

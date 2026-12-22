@@ -811,9 +811,9 @@ fn hostile_texts_of_full_size_are_converted_in_linear_time() {
     // 短い行を空のマスで埋めると、1 つで 26 万マスになる表。
     let table = "|a".repeat(362) + "\n" + &"|-".repeat(362) + "\n" + &"a\n".repeat(720) + "\n";
     texts.push(table.repeat(MAX_TEXT_BYTES / table.len()));
-    texts.push("x".to_owned() + &" [](http://b)".repeat(80_000));
-    texts.push((0..90_000).map(|n| format!("![]({n}) ")).collect());
-    let hidden_table = format!("<div><!--\n\n|a|b|\n|-|-|\n{}", "|a|b|\n".repeat(170_000));
+    texts.push("x".to_owned() + &" [](http://b)".repeat(20_000));
+    texts.push((0..20_000).map(|n| format!("![]({n}) ")).collect());
+    let hidden_table = format!("<div><!--\n\n|a|b|\n|-|-|\n{}", "|a|b|\n".repeat(40_000));
     texts.push(hidden_table);
     let convert_all = |texts: &[String]| {
         for markdown in texts {
@@ -822,7 +822,7 @@ fn hostile_texts_of_full_size_are_converted_in_linear_time() {
             convert(markdown, Path::new("no-such-folder")).expect("幅は上限の内");
             let took = started.elapsed();
             let head: String = markdown.chars().take(12).collect();
-            assert!(took < Duration::from_secs(10), "{head}: {took:?}");
+            assert!(took < Duration::from_secs(3), "{head}: {took:?}");
         }
     };
     std::thread::scope(|scope| {
