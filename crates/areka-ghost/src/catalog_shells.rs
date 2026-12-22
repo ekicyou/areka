@@ -21,7 +21,7 @@ pub struct SharedShell {
 
 /// 根の直下の `shell/` を最上位のシェルの置き場として扱うか。一時の置き場と、ゴーストのフォルダ
 /// そのものが足された根（その `shell/` はゴーストのシェル）は除く。
-pub(crate) fn holds_shared_shells(root: &BasewareRoot) -> bool {
+pub fn holds_shared_shells(root: &BasewareRoot) -> bool {
     !root.is_temporary() && !catalog::is_ghost_dir(root.dir())
 }
 

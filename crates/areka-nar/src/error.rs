@@ -261,6 +261,9 @@ pub enum ManifestWarning {
     /// `supplement` では `refresh` を見ない。
     #[error("supplement では refresh を無視した")]
     RefreshIgnoredForSupplement,
+    /// `type,freeshell` では `accept` を見ない。
+    #[error("freeshell では accept を使わない: {value}")]
+    AcceptIgnoredForFreeShell { value: String },
     /// mask の要素が 1 階層のファイル名として使えない。
     #[error("mask の要素が不正なので読み飛ばした: {key} = {value}")]
     InvalidMaskEntry { key: String, value: String },

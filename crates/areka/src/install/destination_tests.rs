@@ -338,9 +338,9 @@ fn bundled_shared_shell_answers_the_copy_root() {
     let dest = CatalogDestinations::new(roots)
         .expect("作れる")
         .with_exe_dir(Some(exe));
-    assert_eq!(dest.answer(StoreKind::Shell, "Fresh"), user);
+    assert_eq!(dest.shell_root("Fresh"), user);
     assert!(!user.join("shell").exists(), "新しい名前では写さない");
-    assert_eq!(dest.answer(StoreKind::Shell, "DRESS"), user);
+    assert_eq!(dest.shell_root("DRESS"), user);
     assert_eq!(tree(&user.join("shell").join("dress")), tree(&original));
 }
 

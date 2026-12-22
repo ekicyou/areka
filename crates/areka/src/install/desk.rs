@@ -518,7 +518,7 @@ pub(super) fn place_last_installed(world: &mut World, installed: CarriedInstall)
     match installed.kind {
         InstallKind::Ghost => record_last_installed(world, installed.folder),
         InstallKind::Balloon => record_installed_balloon(world, installed.folder),
-        InstallKind::Shell => {
+        InstallKind::Shell | InstallKind::FreeShell { .. } => {
             record_installed_shell(world, installed.ghost_folder, installed.folder)
         }
         InstallKind::Supplement => {}

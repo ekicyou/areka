@@ -35,12 +35,12 @@ pub(crate) enum AcceptVerdict {
     Accepted { target_ghost: Option<String> },
     /// 宛先違い（`accept` の値つき）。
     Refused { accept: String },
-    /// `accept` の無い `shell`／`supplement`。
+    /// `accept` の無い `supplement`（`accept` の無い `shell` はフリーシェルとして読まれる）。
     AcceptMissing,
 }
 
 /// `install.txt` の `accept` を、起動中のゴーストの `sakura.name` と `install.accept` の各名前に
-/// 完全一致（大文字小文字を区別）で照合する。
+/// 完全一致（大文字小文字を区別）で照合する。フリーシェルは `accept` を持たないので、今のゴーストを見ずに受け取る。
 pub(crate) fn judge_accept(manifest: &InstallManifest, ghost: &GhostFacts) -> AcceptVerdict {
     let named = matches!(manifest.kind, InstallKind::Shell | InstallKind::Supplement);
     let Some(accept) = &manifest.accept else {
@@ -84,7 +84,10 @@ pub(crate) fn destination_of(manifest: &InstallManifest, ghost: &GhostFacts) -> 
         InstallKind::Ghost if same_folder_name(&manifest.directory, folder) => {
             Destination::RunningGhost
         }
-        InstallKind::Ghost | InstallKind::Shell | InstallKind::Balloon => Destination::Elsewhere,
+        InstallKind::Ghost
+        | InstallKind::Shell
+        | InstallKind::FreeShell { .. }
+        | InstallKind::Balloon => Destination::Elsewhere,
     }
 }
 
@@ -204,7 +207,7 @@ pub(crate) fn complete_legacy_refs(manifest_name: &str, items: &[InstalledItem])
 pub(crate) fn refuse_refs(accept: &str, manifest: &InstallManifest) -> Vec<String> {
     let kind = match manifest.kind {
         InstallKind::Ghost => ElementKind::Ghost,
-        InstallKind::Shell => ElementKind::Shell,
+        InstallKind::Shell | InstallKind::FreeShell { .. } => ElementKind::Shell,
         InstallKind::Supplement => ElementKind::Supplement,
         InstallKind::Balloon => ElementKind::Balloon,
     };

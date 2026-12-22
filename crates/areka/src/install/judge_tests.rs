@@ -94,8 +94,13 @@ fn accept_matching_nothing_is_refused() {
 }
 
 #[test]
-fn ghost_and_balloon_without_accept_are_accepted_without_target() {
-    for kind in [InstallKind::Ghost, InstallKind::Balloon] {
+fn kinds_without_accept_except_supplement_are_accepted_without_target() {
+    for kind in [
+        InstallKind::Ghost,
+        InstallKind::Balloon,
+        InstallKind::FreeShell { declared: false },
+        InstallKind::FreeShell { declared: true },
+    ] {
         let item = manifest(kind, "なにか", "something", None);
         assert_eq!(
             judge_accept(&item, &emo2()),
@@ -106,15 +111,9 @@ fn ghost_and_balloon_without_accept_are_accepted_without_target() {
 }
 
 #[test]
-fn shell_and_supplement_without_accept_are_accept_missing() {
-    for kind in [InstallKind::Shell, InstallKind::Supplement] {
-        let item = manifest(kind, "なにか", "something", None);
-        assert_eq!(
-            judge_accept(&item, &emo2()),
-            AcceptVerdict::AcceptMissing,
-            "{kind:?}"
-        );
-    }
+fn supplement_without_accept_is_accept_missing() {
+    let item = manifest(InstallKind::Supplement, "なにか", "something", None);
+    assert_eq!(judge_accept(&item, &emo2()), AcceptVerdict::AcceptMissing);
 }
 
 // ---- destination_of ----
@@ -132,6 +131,11 @@ fn destination_kinds() {
             Destination::RunningGhost,
         ),
         (InstallKind::Shell, "emo2", Destination::Elsewhere),
+        (
+            InstallKind::FreeShell { declared: true },
+            "emo2",
+            Destination::Elsewhere,
+        ),
         (InstallKind::Balloon, "emo2", Destination::Elsewhere),
     ];
     for (kind, directory, expected) in cases {
@@ -202,6 +206,7 @@ fn alias_target_is_refused_only_for_shell_and_supplement_of_an_alias_ghost() {
     for (kind, expected) in [
         (InstallKind::Ghost, false),
         (InstallKind::Shell, true),
+        (InstallKind::FreeShell { declared: false }, false),
         (InstallKind::Supplement, true),
         (InstallKind::Balloon, false),
     ] {

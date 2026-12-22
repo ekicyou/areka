@@ -87,6 +87,23 @@ fn items_directly_under_the_exe_root_stores_are_copied() {
     );
 }
 
+/// 書ける根がゴーストのフォルダそのものなら、最上位のシェルをその `shell/` へ写さない。
+#[test]
+fn a_shell_is_never_copied_into_a_user_root_that_is_a_ghost_folder() {
+    let f = fixture("ur-plan-ghost-user-root");
+    let master = f.user.join("ghost").join("master");
+    fs::create_dir_all(&master).unwrap();
+    fs::write(master.join("descript.txt"), "name,X").unwrap();
+    let shell = f.exe.join("shell").join("dress");
+    fs::create_dir_all(&shell).unwrap();
+    let roots = marked(&f.user, &f.exe);
+    assert_eq!(
+        copy_for_write(&roots, Some(&f.exe), StoreKind::Shell, &shell),
+        shell
+    );
+    assert!(!f.user.join("shell").exists());
+}
+
 #[test]
 fn items_of_other_roots_and_shell_folders_are_as_is() {
     let f = fixture("ur-plan-other");

@@ -1,13 +1,14 @@
 //! プロセスに 1 つの形と、写す判断。
 //!
 //! 形は [`layout`] が 1 回だけ決めて覚える（`exe_location` と同じ型）。写す判断 [`plan_copy`] は
-//! 純粋で、並びの印（`RootMark::UserRoot`）・実行ファイルのフォルダ・種類・フォルダだけを読む。
+//! 並びの印（`RootMark::UserRoot`）・実行ファイルのフォルダ・種類・フォルダだけから決め、何も書かない。
 //! 写すのは [`copy_for_write`] だけ（すべてのフックが通る 1 つの口）。
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+use areka_ghost::catalog_shells::holds_shared_shells;
 use areka_ghost::{BasewareRoot, BasewareRoots, RootMark, StoreKind, same_root};
 use areka_user_data::{CopyDone, Layout, UserRoot};
 
@@ -65,8 +66,9 @@ fn store_of(root: &BasewareRoot, kind: StoreKind) -> PathBuf {
     }
 }
 
-/// 純粋な判断。`Copy` になるのは、並びに印の付いた項目が在り、
+/// 何も書かない判断。`Copy` になるのは、並びに印の付いた項目が在り、
 /// `dir` の親が `<exe_dir>\<kind の置き場>` で、並びで書ける根が実行ファイルの隣の根より上に在るとき。
+/// シェルでは、ゴーストのフォルダそのものの根（その `shell/` はゴーストのシェル）を写し先にも元にもしない。
 pub(crate) fn plan_copy(
     roots: &BasewareRoots,
     exe_dir: Option<&Path>,
@@ -78,13 +80,14 @@ pub(crate) fn plan_copy(
         return CopyPlan::AsIs;
     };
     let items = roots.roots();
+    let usable = |r: &BasewareRoot| kind != StoreKind::Shell || holds_shared_shells(r);
     let user_at = items
         .iter()
-        .position(|r| matches!(r.mark(), RootMark::UserRoot { .. }));
+        .position(|r| matches!(r.mark(), RootMark::UserRoot { .. }) && usable(r));
     // 一時の置き場（`--ghost` の親）が実行ファイルのフォルダと同じ綴りでも、隣の根とは数えない。
     let exe_at = items
         .iter()
-        .position(|r| !r.is_temporary() && same_root(r.dir(), exe_dir));
+        .position(|r| !r.is_temporary() && same_root(r.dir(), exe_dir) && usable(r));
     match (user_at, exe_at) {
         (Some(u), Some(e)) if u < e && same_root(parent, &store_of(&items[e], kind)) => {
             CopyPlan::Copy {

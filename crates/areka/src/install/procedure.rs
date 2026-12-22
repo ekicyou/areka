@@ -14,6 +14,7 @@ use areka_nar::{
     SurvivingTree,
 };
 
+use super::destination::no_shell_root;
 use super::judge::{
     AcceptVerdict, Destination, FailureWord, GhostFacts, InstalledItem, alias_target_refused,
     complete_ex_refs, complete_legacy_refs, destination_of, failure_word, judge_accept, kind_word,
@@ -97,7 +98,7 @@ pub(crate) struct InstalledRecord {
     pub object_name: String,
     /// 入れた先のフォルダ名（`ghost` はゴースト・`balloon` はバルーン）。
     pub folder: String,
-    /// 関わったゴーストのフォルダ名（`balloon` は None）。
+    /// 関わったゴーストのフォルダ名（`balloon` と最上位へ入れたフリーシェルは None）。
     pub ghost_folder: Option<String>,
 }
 
@@ -262,6 +263,21 @@ fn archive_steps(
             vec![word.as_ref_str().to_owned()],
         )?;
         return Ok(go_on(ArchiveEnd::Failed(word)));
+    }
+
+    if no_shell_root(manifest, &facts.roots) {
+        return fail(
+            ports,
+            path,
+            Failure {
+                kind: "NoShellRoot",
+                phase: "destination",
+                rolled_back: true,
+                word: FailureWord::Unsupported,
+                survivors: &[],
+            },
+        )
+        .map(go_on);
     }
 
     // 利用条件（`OnInstallBegin` と照合の後・展開の前）。
@@ -539,7 +555,7 @@ fn installed_record(kind: InstallKind, outcome: &InstallOutcome) -> InstalledRec
         InstallKind::Shell | InstallKind::Supplement => {
             body.and_then(|element| element.target_ghost.clone())
         }
-        InstallKind::Balloon => None,
+        InstallKind::Balloon | InstallKind::FreeShell { .. } => None,
     };
     InstalledRecord {
         kind,
@@ -568,3 +584,7 @@ mod procedure_skip_tests;
 #[cfg(test)]
 #[path = "procedure_alias_tests.rs"]
 mod procedure_alias_tests;
+
+#[cfg(test)]
+#[path = "freeshell_tests.rs"]
+mod freeshell_tests;

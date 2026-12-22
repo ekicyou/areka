@@ -237,7 +237,7 @@ fn io_keeps_what_was_committed_and_whether_it_was_rolled_back() {
 }
 
 /// 警告の変種名。ワイルドカードの腕を持たないので、変種を足すとここが
-/// コンパイルエラーになる＝「7 種」の主張が恒真にならない。
+/// コンパイルエラーになる＝「8 種」の主張が恒真にならない。
 fn warning_name(warning: &ManifestWarning) -> &'static str {
     match warning {
         ManifestWarning::UnsupportedCompanionKind { .. } => "UnsupportedCompanionKind",
@@ -247,11 +247,12 @@ fn warning_name(warning: &ManifestWarning) -> &'static str {
         ManifestWarning::InvalidMaskEntry { .. } => "InvalidMaskEntry",
         ManifestWarning::SourceDirectoryCleaned { .. } => "SourceDirectoryCleaned",
         ManifestWarning::CompanionNotSearched { .. } => "CompanionNotSearched",
+        ManifestWarning::AcceptIgnoredForFreeShell { .. } => "AcceptIgnoredForFreeShell",
     }
 }
 
 #[test]
-fn manifest_warnings_are_seven_and_carry_their_key() {
+fn manifest_warnings_are_eight_and_carry_their_key() {
     let warnings = [
         ManifestWarning::UnsupportedCompanionKind {
             key: "headline0".to_string(),
@@ -274,6 +275,9 @@ fn manifest_warnings_are_seven_and_carry_their_key() {
         },
         ManifestWarning::CompanionNotSearched {
             key: "balloon2.directory".to_string(),
+        },
+        ManifestWarning::AcceptIgnoredForFreeShell {
+            value: "さくら".to_string(),
         },
     ];
     for warning in &warnings {
@@ -309,4 +313,5 @@ fn manifest_warnings_are_seven_and_carry_their_key() {
         }
         .to_string()
     );
+    assert!(warnings[7].to_string().contains("さくら"));
 }

@@ -51,7 +51,7 @@
   - _Requirements: 7.1, 7.2, 8.5_
 
 - [ ] 2. フリーシェルの書庫を読み、最上位へ配置する
-- [ ] 2.1 (P) 書庫の種別「フリーシェル」を足し、最上位の `shell/` へ入れる
+- [x] 2.1 (P) 書庫の種別「フリーシェル」を足し、最上位の `shell/` へ入れる
   - `type,freeshell` と、`accept` が無いか空の `type,shell` を、同じ種別として読む。どちらで名乗ったかを持つ。`type,freeshell` に `accept` の値があれば使わず、警告を 1 件残す
   - 本体の宛先を、入れる根の `shell/<directory>/` にする。入れる根は呼び手に尋ね、アプリの側は 1.1 の入れる根（書ける根への写しを含む）で答える
   - 種別で分かれているアプリの側の腕（照合・控え・起動の前の入口・手続き・記録）と、材料を作る例のプログラムを追随させる。照合は今のゴーストを見ずに受け入れ、控えには「最上位へ入れた」として残す
@@ -229,9 +229,10 @@
 
 ## Implementation Notes
 
-- 2.1 で直す（1.1 のレビュー）: 見えている根がどれもゴーストのフォルダのとき `install_root(Shell)` は `None` を返すが、`CatalogDestinations::answer` が `self.first`（ゴーストのフォルダのことがある）へ倒れ、そのゴースト自身の `shell/` を上書きしうる。`shell_root` をこの倒れ先につながず、書く前に断って記録を残し、試験で固定する。倒れ先のコメントも直す。
-- 2.1 で直す（1.1 のレビュー）: `AREKA_USER_ROOT` がゴーストのフォルダを指すと、`plan_copy(Shell)` がその中の `shell/<名>` を写し先にする。`Shell` のときは同じ除き方（`catalog_shells::holds_shared_shells`、今は `pub(crate)`）を当てる。更新（6.1）も同じ関数を通る。
+- 2.1 で直した（1.1 のレビュー）: 見えている根がどれもゴーストのフォルダのとき `install_root(Shell)` は `None` を返すが、`CatalogDestinations::answer` が `self.first`（ゴーストのフォルダのことがある）へ倒れ、そのゴースト自身の `shell/` を上書きしうる。`shell_root` をこの倒れ先につながず、書く前に断って記録を残し、試験で固定する。倒れ先のコメントも直す。
+- 2.1 で直した（1.1 のレビュー）: `AREKA_USER_ROOT` がゴーストのフォルダを指すと、`plan_copy(Shell)` がその中の `shell/<名>` を写し先にする。`Shell` のときは同じ除き方（`catalog_shells::holds_shared_shells`、今は `pub(crate)`）を当てる。更新（6.1）も同じ関数を通る。
 - 新しいワークツリーでは、i686 の helper と試験用 DLL を先に建てないと `areka-ghost` の `shiori4_*` が 9 本赤になる（この枝では建て済み）。
 - `overlaps_alias` は書く直前に呼ぶ（5.1・6.1）。早く調べると、その後にできたジャンクションの先を見落とす。
 - 5.2 で直す（1.3 のレビュー）: `install/worker.rs` の `note_hidden_by_alias` の `InstallKind::Shell` の腕は、`shells_for(..).hidden` をフォルダ名だけで絞る。ゴーストへ入れたシェルと同じ名前の最上位のシェルが在ると、`installed_hidden_by_alias` を誤って残す。段（`shell_tier` がゴーストの中）でも絞り、この場合を試験で固定する。
 - 記憶のフォルダ名（1.4）: 64 字と 40 字は、頭の `id-` を含めた出来上がりの名前の UTF-16 の単位で数える。ハッシュの 16 進は大文字。公開した後は変えない。
+- 範囲外の揺れ（完了の棚卸で起票するか決める）: `areka` の `balloon_with_arrows_shows_the_arrows_where_the_screen_does`（`crates/areka/src/mcp/dump_balloon_gpu_tests.rs`）が、1.5 の後の丸ごとの試験で 1 回だけ赤になった（「描画面がまだ合成されていない」）。ビルドとほかの試験を並べて走らせていた間のこと。決まった 3 フレームだけ進めて印の面を読むので、合成が間に合わないと落ちると見ている。単独で回すと 4 回とも緑。

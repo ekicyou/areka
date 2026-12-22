@@ -11,7 +11,9 @@ use areka_ghost::catalog_roots::{
 };
 use areka_ghost::catalog_shells::find_shared_shell;
 use areka_ghost::{BasewareRoot, BasewareRoots};
-use areka_nar::{InstallOutcome, InstallRequest, IoPhase, NarArchive, NarError};
+use areka_nar::{
+    InstallKind, InstallManifest, InstallOutcome, InstallRequest, IoPhase, NarArchive, NarError,
+};
 
 /// 並びの写しで `InstallRoots` に答える。見つかる根が 1 つも無ければ作れない。
 pub(crate) struct CatalogDestinations {
@@ -21,7 +23,7 @@ pub(crate) struct CatalogDestinations {
     temporary: Vec<PathBuf>,
     /// 渡された元の並び（エイリアスの層つき・起動中のゴーストがエイリアス由来かを見る）。
     original: BasewareRoots,
-    /// 作ったときの見つかるいちばん上の根（答えが出ないときに答える）。
+    /// 作ったときの見つかるいちばん上の根（ゴーストとバルーンの答えが出ないときに答える）。
     first: PathBuf,
     /// 起動中のゴーストの場所（`<根>\ghost\<フォルダ>`・根の下のゴーストのときだけ）。
     running: Option<PathBuf>,
@@ -120,10 +122,15 @@ impl CatalogDestinations {
         if let Some((dir, root)) = found {
             return self.copied_root(kind, &dir).unwrap_or(root);
         }
-        // 答えが出ない（尋ねた間に全部の根が消えた）ときは作ったときの根を答える。
-        // `areka-nar` が作業フォルダを掘れずに失敗として返し、記録は `areka-nar` の `error!`。
+        // 答えが出ないときは、在りえない根を答える。`areka-nar` が作業フォルダを掘れずに失敗として
+        // 返し、記録は `areka-nar` の `error!`。ゴーストとバルーンは、尋ねた間に全部の根が消えたとき
+        // なので作ったときの根。シェルは、残る根がゴーストのフォルダだけのときもあり、作ったときの根を
+        // 答えるとそのゴースト自身の `shell/` を上書きしうるので空のパス。
         let Some(dest) = install_root(&self.roots, kind, folder) else {
-            return self.first.clone();
+            return match kind {
+                StoreKind::Ghost | StoreKind::Balloon => self.first.clone(),
+                StoreKind::Shell => PathBuf::new(),
+            };
         };
         if let Some(head) = &dest.head_skipped {
             log_head_skipped(head, &dest.root);
@@ -141,6 +148,18 @@ impl areka_nar::InstallRoots for CatalogDestinations {
     fn balloon_root(&self, folder: &str) -> PathBuf {
         self.answer(StoreKind::Balloon, folder)
     }
+
+    fn shell_root(&self, folder: &str) -> PathBuf {
+        self.answer(StoreKind::Shell, folder)
+    }
+}
+
+/// フリーシェルなのに、見つかる根がどれもゴーストのフォルダそのもので、最上位の `shell/` の置き場に
+/// できないか（書く前に断る）。見つかる根が 1 つも無いときは [`install_into`] の失敗に任せる。
+pub(crate) fn no_shell_root(manifest: &InstallManifest, roots: &BasewareRoots) -> bool {
+    matches!(manifest.kind, InstallKind::FreeShell { .. })
+        && roots.present().any(|root| !root.is_temporary())
+        && install_root(roots, StoreKind::Shell, &manifest.directory).is_none()
 }
 
 /// 並びの写しを宛先にして書庫を入れる（背景のスレッドと起動中のゴーストへ入れる一周の共通の口）。

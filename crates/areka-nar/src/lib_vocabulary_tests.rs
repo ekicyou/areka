@@ -163,7 +163,12 @@ pub(super) fn cases() -> Vec<Case> {
             nar: NarBuilder::new()
                 .file(
                     "install.txt",
-                    &install_txt(&["type,shell", "name,テスト", "directory,tester"]),
+                    &install_txt(&[
+                        "type,shell",
+                        "name,テスト",
+                        "directory,tester",
+                        "accept,だれか",
+                    ]),
                 )
                 .done()
                 .file("shell/master/surface0.png", b"png")

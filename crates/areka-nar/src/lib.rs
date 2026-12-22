@@ -430,6 +430,10 @@ mod tests;
 mod entry_tests;
 
 #[cfg(test)]
+#[path = "freeshell_tests.rs"]
+mod freeshell_tests;
+
+#[cfg(test)]
 #[path = "lib_peek_tests.rs"]
 mod peek_tests;
 

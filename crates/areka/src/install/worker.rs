@@ -414,7 +414,7 @@ pub(super) fn catalog_spelling(
         InstallKind::Balloon => {
             roots.and_then(|roots| find_balloon(roots, &record.folder).map(|e| e.identity.folder))
         }
-        InstallKind::Shell | InstallKind::Supplement => None,
+        InstallKind::Shell | InstallKind::FreeShell { .. } | InstallKind::Supplement => None,
     }
     .unwrap_or_else(|| record.folder.clone());
     (folder, ghost_name)
@@ -447,7 +447,7 @@ fn note_hidden_by_alias(roots: &BasewareRoots, ghost_dir: Option<&Path>, record:
             .filter(|h| same_folder_name(&h.folder, &record.folder))
             .map(|h| ("shell", h.folder, h.hidden, h.by))
             .collect(),
-        InstallKind::Supplement => Vec::new(),
+        InstallKind::FreeShell { .. } | InstallKind::Supplement => Vec::new(),
     };
     for (kind, folder, installed, by) in hidden {
         tracing::info!(

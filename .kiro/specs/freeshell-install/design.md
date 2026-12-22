@@ -556,6 +556,7 @@ pub(crate) fn log_shared_shell_users(
 | `directory` が `master` のフリーシェル | 1 バイトも書かずに断る | `OnInstallFailure`（`unsupported`） |
 | `descript.txt` の無いフリーシェル | 1 バイトも書かずに断る | `OnInstallFailure`（`invalid type`） |
 | 入れ先がエイリアスと重なる | 1 バイトも書かずに断る | `OnInstallFailure`（`unsupported`） |
+| 見えている根が、どれもゴーストのフォルダそのもの | 1 バイトも書かずに断る（記録は `install_failed` の `NoShellRoot`） | `OnInstallFailure`（`unsupported`） |
 | 組み立て・確定の失敗 | 今の巻き戻し | 今の `OnInstallFailure` |
 | 書ける根への写しの失敗 | 元のフォルダを使う（バルーンと同じ） | 記録だけ |
 | 記憶したシェルが無い | 既定のシェルで起こす | 記録だけ |
