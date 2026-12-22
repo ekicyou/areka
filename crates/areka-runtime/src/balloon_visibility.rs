@@ -467,10 +467,14 @@ impl BalloonVisibilityState {
         self.talk_start.filter(|_| self.break_latch)
     }
 
-    /// `at` に始まった追記の字が、利用者の中断したトークまでの物か。偽なら、追記の始まりの知らせが
-    /// 文字の層より遅れている（中断の後に始まった）。
+    /// `at` に始まった追記の、始まりの知らせがまだ届いていないか（文字の層だけが先に受け取った）。
+    fn is_unannounced_append(&self, at: TimePoint) -> bool {
+        Some(at) > self.talk_start
+    }
+
+    /// `at` に始まった追記の字が、利用者の中断したトークまでの物か。
     fn is_broken_append(&self, at: TimePoint) -> bool {
-        self.broken_talk_start().is_some_and(|start| at <= start)
+        self.break_latch && !self.is_unannounced_append(at)
     }
 
     /// バルーンの差し替えで、その scope の可視の記憶を消す。

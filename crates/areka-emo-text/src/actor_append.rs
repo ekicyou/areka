@@ -51,14 +51,16 @@ impl TextLayerRuntime {
     /// 隠れたスコープは、隠した時刻までに見せた字だけを残す。
     /// 境目の残りは、今の配置が使っている区間の全文から取る（使っていない場所は届いた字から）。
     pub(super) fn begin_append(&mut self, at: TimePoint) {
-        for hidden in self.hidden_boxes.values_mut() {
-            hidden.appended = true;
+        if Some(at) > self.closed_until {
+            for hidden in self.hidden_boxes.values_mut() {
+                hidden.appended = true;
+            }
+            self.append = Some(CurrentAppend {
+                at,
+                begun_now: true,
+                added: BTreeSet::new(),
+            });
         }
-        self.append = Some(CurrentAppend {
-            at,
-            begun_now: true,
-            added: BTreeSet::new(),
-        });
         let hidden_at = |actor: &ActorKey| self.hidden_boxes.get(actor).and_then(|h| h.at);
         self.state
             .fit_to_seen(at, |actor| hidden_at(actor).or(self.last_frame));
@@ -76,10 +78,22 @@ impl TextLayerRuntime {
         self.rehearse_again();
     }
 
-    /// `started_at` に始まったトークが、利用者の中断で止まった。当てた追記がそのトークまでの物なら、
-    /// 続く [`Self::hide_boxes`] はその追記の字も隠す（後に始まった追記なら、字を出しておく）。
+    /// `started_at` に始まったトークが、利用者の中断で止まった。そのトークまでの追記の字は、もう届いて
+    /// いても後から届いても、隠れたスコープを出直させず、続く [`Self::hide_boxes`] で隠れる
+    /// （後に始まった追記の字は出しておく）。同じ中断について何度呼んでもよい。
     pub fn close_append(&mut self, started_at: TimePoint) {
-        self.append.take_if(|append| append.at <= started_at);
+        self.closed_until = Some(started_at);
+        if self
+            .append
+            .as_ref()
+            .is_some_and(|append| append.at > started_at)
+        {
+            return;
+        }
+        self.append = None;
+        for hidden in self.hidden_boxes.values_mut() {
+            hidden.appended = false;
+        }
     }
 
     /// 今のフレームでスコープに足された追記の字（足されていなければ `None`）。

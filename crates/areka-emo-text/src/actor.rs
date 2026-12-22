@@ -294,6 +294,9 @@ pub struct TextLayerRuntime {
     hidden_boxes: BTreeMap<ActorKey, append::HiddenScope>,
     /// 最後に始まった追記（全消しで消える・`actor_append.rs`）。
     append: Option<append::CurrentAppend>,
+    /// 利用者の中断で止まったトークの始まりの時刻（この時刻までに始まった追記は、遅れて届いても
+    /// 隠す印を下ろさない・`actor_append.rs`）。
+    closed_until: Option<dola::TimePoint>,
     /// 今のシェルの箱の束の置き場所の表（箱の束の受け取りが入れ、毎フレームの箱の同期が引く）。
     box_layout: BoxLayout,
     /// 箱の場所 → 登録済みの置き場所（`routing`・`layout_input` と対・`actor_box.rs` の `sync_boxes`）。
@@ -400,6 +403,7 @@ impl TextLayerRuntime {
             box_font_dirs: Vec::new(),
             hidden_boxes: BTreeMap::new(),
             append: None,
+            closed_until: None,
             box_layout: BoxLayout::default(),
             box_sites: HashMap::new(),
             box_shell_size: HashMap::new(),

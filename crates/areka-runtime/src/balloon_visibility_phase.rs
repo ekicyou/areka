@@ -630,6 +630,9 @@ struct IssueOutcome {
 /// 同じ scope の箱を隠す印も立てる。窓の非表示は列挙した scope すべてへ
 /// 発行する——箱だけが出ていた scope の窓は既に不可視で、非表示は冪等である。
 ///
+/// 中断したトークの追記は、隠す scope が無くても文字の層に閉じさせる（遅れて届く字が、隠れた箱を
+/// 出直させないため）。
+///
 /// 中断と同じフレームに始まった追記が字を足していなければ、箱を隠す印が立つ。そのフレームに増えた
 /// 字は中断した台詞の物なので、続く表示の発行を見送る。
 fn issue_actions(
@@ -643,6 +646,12 @@ fn issue_actions(
     let mut hidden = Vec::new();
     let mut not_shown = Vec::new();
     let mut text_hidden = Vec::new();
+    // 借りられなければ、次のトークが始まるまでの後のフレームが閉じる（借用の失敗は観測が記録済み）。
+    if let Some(start) = state.broken_talk_start()
+        && let Ok(mut runtime) = runtime.try_borrow_mut()
+    {
+        runtime.close_append(start);
+    }
     for action in actions {
         match action {
             VisibilityAction::Show { scope } if text_hidden.contains(scope) => {
@@ -669,13 +678,7 @@ fn issue_actions(
                     hidden.push(scope);
                 }
                 let reaches_boxes = hide_reaches_boxes(*trigger, state.break_covers_boxes);
-                text_hidden.extend(hide_scope_boxes(
-                    runtime,
-                    scopes,
-                    *trigger,
-                    reaches_boxes,
-                    state.broken_talk_start(),
-                ));
+                text_hidden.extend(hide_scope_boxes(runtime, scopes, *trigger, reaches_boxes));
             }
         }
     }
@@ -707,9 +710,6 @@ fn clear_hover_residency(world: &mut World, seat: GhostSeatId, scopes: &[u32]) {
 /// 箱に届くなら（`reaches_boxes`）箱の手動の位置も捨てて箱を隠す印を立てる（印は次の台詞の頭で
 /// 文字の層が自分で下ろす）。時間切れの数え方には触らない。返すのは印の立っている scope。
 ///
-/// `broken_talk_start`（中断したトークの始まり）が在れば、そのトークの追記で足された字も中断した
-/// 台詞の物なので、文字の層に追記を閉じさせてから隠す。
-///
 /// 文字層ランタイムを借りられなければ当該の行動だけを見送って誤りレベルで記録する（印が
 /// 立たないので、箱の文字は次の判断まで出たまま＝消えない側の縮退）。
 fn hide_scope_boxes(
@@ -717,7 +717,6 @@ fn hide_scope_boxes(
     scopes: &[u32],
     trigger: VisibilityTrigger,
     reaches_boxes: bool,
-    broken_talk_start: Option<TimePoint>,
 ) -> Vec<u32> {
     let Ok(mut runtime) = runtime.try_borrow_mut() else {
         error!(
@@ -727,9 +726,6 @@ fn hide_scope_boxes(
         );
         return Vec::new();
     };
-    if let Some(start) = broken_talk_start {
-        runtime.close_append(start);
-    }
     let mut hidden = Vec::new();
     for &scope in scopes {
         let actor = ActorKey::from(scope.to_string());

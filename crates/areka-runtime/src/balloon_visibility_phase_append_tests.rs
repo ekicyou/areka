@@ -312,3 +312,37 @@ fn an_append_whose_notice_comes_a_frame_late_is_still_shown() {
         assert_eq!(rig.shown_glyphs(266), hidden + 1, "{place:?}");
     }
 }
+
+/// 中断した追記の合図や字が中断より後のフレームに届いても、隠れた場所は出直さない。中断の時に出ている
+/// 場所が 1 つも無くても同じ。次の追記の字では出る。
+#[test]
+fn cues_of_an_interrupted_append_that_arrive_late_stay_hidden() {
+    let text = |at| cue(at, CueCommand::Text("はい".into()), 500);
+    for place in [Place::Window, Place::Box] {
+        for name in ["合図も字も後", "字だけ後"] {
+            let mut rig = Rig::talking(place);
+            let (now, late) = if name == "字だけ後" {
+                rig.frame(250, &[BREAK], &[]);
+                rig.frame(1_000, &[appended(1_000)], &[append(1_000)]);
+                rig.frame(1_100, &[BREAK], &[]);
+                (1_116, vec![text(1_100)])
+            } else {
+                rig.frame(250, &[appended(250), BREAK], &[]);
+                (266, vec![append(250), text(250)])
+            };
+            assert!(!rig.frame(now, &[], &late).window_shown, "{place:?} {name}");
+            // 隠した時刻ちょうどの字までは数に入る。印が下りると、残りの字も時刻とともに増える。
+            let hidden = rig.shown_glyphs(now);
+            assert!(!rig.frame(5_000, &[], &[]).window_shown);
+            assert_eq!(rig.shown_glyphs(5_000), hidden, "{place:?} {name}");
+
+            let next = [append(6_000), text(6_000)];
+            let issued = rig.frame(6_000, &[appended(6_000)], &next);
+            assert_eq!(issued.window_shown, matches!(place, Place::Window));
+            assert!(
+                rig.shown_glyphs(6_000) > hidden,
+                "{place:?} {name}: 次の追記"
+            );
+        }
+    }
+}

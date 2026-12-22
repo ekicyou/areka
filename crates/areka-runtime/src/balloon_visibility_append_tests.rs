@@ -176,3 +176,41 @@ fn a_break_in_the_frame_of_an_append_reaches_boxes() {
         assert_eq!(state.deadline.is_none(), reaches, "{name}: 時間切れの数");
     }
 }
+
+/// 満了のフレームに、始まりの知らせより先に次の追記の字が着いたら隠さず、知らせで計測を捨てる。
+/// 計測しているトークまでの追記の字なら、満了のとおり隠す。
+#[test]
+fn a_timeout_does_not_hide_an_append_whose_notice_is_late() {
+    let expiry = at_ms(0) + TIMEOUT;
+    let with_text = |append_at| ScopeObservation {
+        append_text: Some(AddedAppendText {
+            append_at,
+            in_box: false,
+        }),
+        ..seen(3, true)
+    };
+    for (append_at, hides) in [(expiry, false), (SIGNAL_AT, true)] {
+        let mut state = BalloonVisibilityState::default();
+        talk(&mut state, at_ms(0), false, None);
+        let decision = Frame::new(&[(0, with_text(append_at)), (1, seen(3, true))])
+            .at(expiry)
+            .run(&mut state);
+        let expected = if hides {
+            vec![hide(&[0, 1], VisibilityTrigger::Timeout)]
+        } else {
+            vec![]
+        };
+        assert_eq!(decision.actions, expected, "追記の始まり {append_at}");
+        if !hides {
+            let notice = TalkLifecycleSignal::TalkAppended {
+                at: append_at,
+                talk_id: None,
+            };
+            let next = Frame::new(&[(0, seen(3, true)), (1, seen(3, true))])
+                .at(expiry + ms(16))
+                .signal(notice)
+                .run(&mut state);
+            assert_eq!((next.actions, state.deadline), (vec![], None));
+        }
+    }
+}
