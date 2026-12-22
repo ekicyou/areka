@@ -60,7 +60,9 @@ pub enum Command {
         desks: DeskSet,
         purpose: String,
     },
-    /// 返す。`None` はマージの机のほかの全部。
+    /// 返す。`None` はマージの机のほかの全部。負荷テストの申し込みを待ちながら排他テストの机を持つ者
+    /// （停止待ち）は、どの机を名指しても申し込みごと取り下げる。ひとり占めも持つ者は、排他テストの
+    /// 机だけを返せない。
     Return { id: String, desks: Option<DeskSet> },
     /// 「すでに走っている負荷テスト」の記録。参加を兼ねる。排他テストの机とひとり占めのどちらにも
     /// 持ち主が居なければ、停止要請を出さずに両方の持ち主にして走っている印を付ける。持ち主が
@@ -71,7 +73,8 @@ pub enum Command {
         repo: String,
         purpose: String,
     },
-    /// 「止まった」の報告。当てはまるのは「停止要請中」の参加者だけ。
+    /// 「止まった」の報告。当てはまるのは「停止要請中」の参加者だけ。持っている排他テストの机は
+    /// 空くが、停止待ちの申込者の机は残る。
     Stopped { id: String },
     /// 停止要請の取り消し: 「停止要請中」「止まった」の参加者を「作業中」へ戻す。`None` は全員。
     Unstop { id: Option<String> },
@@ -346,8 +349,10 @@ pub fn apply(
                 participant.status = ParticipantStatus::Stopped;
                 participant.since = now;
                 events.push(Event::Stopped { id: id.clone() });
-                // 止まった者は排他テストの机を持ち続けない。
-                if state.test.as_ref().is_some_and(|holder| holder.id == *id) {
+                // 止まった者は排他テストの机を持ち続けない。停止待ちの机だけは、自分の負荷テストの
+                // ために取ってあるので残す。
+                let waiting = turns::stop_waiting(state).is_some_and(|request| request.id == *id);
+                if !waiting && state.test.as_ref().is_some_and(|holder| holder.id == *id) {
                     free_test(state, "stopped", now, &mut events);
                 }
                 Verdict::Applied

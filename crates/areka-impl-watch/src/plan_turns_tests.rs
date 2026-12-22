@@ -8,7 +8,7 @@ use super::super::test_support::{
     run, state_with, stop_for, stop_reported, stopped, test_freed, test_freed_record,
 };
 use super::replan;
-use crate::plan::{Command, Event};
+use crate::plan::{Command, Event, Verdict};
 use crate::state::{DeskSet, ParticipantStatus, State};
 use crate::test_support::{T0, sole_holder, test_holder};
 
@@ -394,8 +394,8 @@ fn a_repeated_request_keeps_one_entry_and_a_different_set_is_refused() {
     }
 }
 
-/// 返し方: 名指しした机だけを空け、名指しなしは全部を空ける。持っていない机を
-/// 返そうとしたら断り、状態は同じ。
+/// 返し方: 名指しした机だけを空け、名指しなしは全部を空ける。持っていない机と、両方を持つ間の
+/// 排他テストの机だけは、返そうとしても断り、状態は同じ。
 #[test]
 fn return_frees_the_named_desk_or_everything_and_refuses_desks_not_held() {
     let held = || {
@@ -405,19 +405,22 @@ fn return_frees_the_named_desk_or_everything_and_refuses_desks_not_held() {
         state
     };
 
-    // 排他テストの机だけ: ひとり占めは持ったまま、b は止まったまま。
+    // 両方を持つ間の排他テストの机だけ: 断る（計測の最中にほかの者が机を受けられてしまう）。
     let mut state = held();
     let cmd = give_back("a", Some(DeskSet::Test));
     let got = run(&mut state, &cmd, Some("a"), T0 + 1);
-    assert_eq!(
-        got,
-        applied(
-            true,
-            vec![test_freed("a", "returned"), returned("a", DeskSet::Test)]
-        )
-    );
-    assert_eq!(holders(&state), (None, Some("a")));
-    assert_eq!(status(&state, "b"), ParticipantStatus::Stopped);
+    assert_eq!(state, held());
+    assert_not_applied(&got, "return test of a load test");
+    let text = "a running load test returns test and sole together";
+    assert_eq!(got.verdict, Verdict::NotApplied(text));
+
+    // 排他テストの机だけを持つ者の名指し。
+    let mut state = state_with(&["a", "b"]);
+    hold_test(&mut state, "a");
+    let got = run(&mut state, &cmd, Some("a"), T0 + 1);
+    let events = vec![test_freed("a", "returned"), returned("a", DeskSet::Test)];
+    assert_eq!(got, applied(true, events));
+    assert_eq!(holders(&state), (None, None));
     assert_eq!(state.recent, [test_freed_record("a", "returned", T0 + 1)]);
     assert_fixed_point(&state, "return test");
 

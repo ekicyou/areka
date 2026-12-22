@@ -2,13 +2,14 @@
 //! 待っている相手・停止待ちの間の出来事。支えは親の `plan_test_support.rs` を読むだけ。
 
 use super::super::test_support::{
-    PID, PURPOSE, REPO, applied, ask_to_stop, desk_requested, give_back, granted, hold_load,
-    hold_merge, hold_test, joined, leave, left, load_done, load_test, merge_done, merged,
-    queue_load, queue_merge, queue_request, request, resumed, returned, run, state_with, stop_for,
+    PID, PURPOSE, REPO, applied, ask_to_stop, assert_not_applied, cancel, cancelled,
+    desk_requested, give_back, granted, hold_load, hold_merge, hold_running_load, hold_test,
+    joined, leave, left, load_done, load_running, load_test, merge_done, merged, queue_load,
+    queue_merge, queue_request, request, resumed, returned, run, state_with, stop_for,
     stop_phase_started, stop_reported, stopped, test_freed, watch, watch_registered,
 };
 use super::{Blockers, LoadPhase, blockers, load_phase, replan};
-use crate::plan::{Command, Event};
+use crate::plan::{Command, Event, Verdict};
 use crate::state::{DeskSet, ParticipantStatus, State};
 use crate::test_support::{T0, sole_holder, test_holder};
 
@@ -538,4 +539,289 @@ fn nobody_new_is_asked_until_the_candidate_gets_the_desk_lent_to_someone_else() 
     assert_eq!(got.events, events);
     assert_eq!(waited(&state), waiting_for(&["b", "y"], &[]));
     assert_fixed_point(&state, "taken");
+}
+
+/// 停止待ちの l が外れる全部の道と、負荷テストが済んだとき（`true`）。続きは、その呼び出しの
+/// 先頭の出来事。
+fn ways_out() -> Vec<(bool, Command, Vec<Event>)> {
+    let named = [DeskSet::Test, DeskSet::Sole, DeskSet::TestSole].map(Some);
+    let mut ways: Vec<_> = [None]
+        .into_iter()
+        .chain(named)
+        .map(|desks| {
+            let events = vec![test_freed("l", "returned"), returned("l", DeskSet::Test)];
+            (false, give_back("l", desks), events)
+        })
+        .collect();
+    let events = vec![test_freed("l", "cancelled"), cancelled("l")];
+    ways.push((false, cancel("l"), events));
+    let events = vec![test_freed("l", "left"), left("l", "leave")];
+    ways.push((false, leave("l"), events));
+    let both = returned("l", DeskSet::TestSole);
+    let events = vec![test_freed("l", "returned"), both];
+    ways.push((true, load_done("l"), events));
+    ways
+}
+
+/// l が停止待ちで、`waiting` の順に申し込みが並び、x は「止まった」・y は「停止要請中」の状態から、
+/// [`ways_out`] の 1 つを行う。その呼び出しの、先頭の出来事を除いた残りを返す。
+fn after_way_out(
+    waiting: &[(&str, DeskSet)],
+    (started, cmd, head): (bool, Command, Vec<Event>),
+) -> (State, Vec<Event>) {
+    let mut ids = vec!["l", "x", "y"];
+    ids.extend(waiting.iter().map(|(id, _)| *id));
+    let mut state = stop_waiting_for(&ids, "l");
+    run(&mut state, &stopped("x"), Some("x"), T0 + 2);
+    for (nth, (id, desks)) in (3..).zip(waiting) {
+        run(&mut state, &request(id, *desks), Some(id), T0 + nth);
+    }
+    if started {
+        run(&mut state, &stopped("y"), Some("y"), T0 + 8);
+    }
+    let sole = started.then_some("l");
+    assert_eq!(holders(&state), (Some("l"), sole), "{cmd:?}");
+
+    let got = run(&mut state, &cmd, Some("l"), T0 + 9);
+
+    assert_eq!((got.changed, got.verdict), (true, Verdict::Applied));
+    assert!(!queued(&state).contains(&"l"), "{cmd:?}");
+    assert_eq!(got.events[..head.len()], head, "{cmd:?}");
+    assert_fixed_point(&state, &format!("{cmd:?}"));
+    (state, got.events[head.len()..].to_vec())
+}
+
+#[test]
+fn giving_up_with_nobody_next_resumes_everyone_and_hands_the_desk_in_request_order() {
+    for way in ways_out() {
+        let label = format!("{:?}", way.1);
+        let waiting = [("q", DeskSet::Test), ("p", DeskSet::Test)];
+
+        let (state, rest) = after_way_out(&waiting, way);
+
+        let events = [
+            resumed("p", "no-sole"),
+            resumed("q", "no-sole"),
+            resumed("x", "no-sole"),
+            resumed("y", "no-sole"),
+            granted("q", DeskSet::Test, &[]),
+        ];
+        assert_eq!(rest, events, "{label}");
+        assert_eq!(holders(&state), (Some("q"), None), "{label}");
+        assert_eq!(queued(&state), ["p"], "{label}");
+        assert_eq!(phase(&state), None, "{label}");
+    }
+}
+
+#[test]
+fn giving_up_hands_the_desk_and_the_stop_requests_to_the_next_load_request() {
+    for way in ways_out() {
+        let label = format!("{:?}", way.1);
+        let gone = matches!(way.1, Command::Leave { .. });
+        let y = if way.0 { Stopped } else { StopRequested };
+        let waiting = [("l2", DeskSet::TestSole), ("p", DeskSet::Test)];
+
+        let (state, rest) = after_way_out(&waiting, way);
+
+        // 誰も再開しない。新しく止まる必要があるのは、外れても参加したままの l だけ。
+        let mut events = vec![stop_phase_started("l2"), granted("l2", DeskSet::Test, &[])];
+        if !gone {
+            events.push(stop_requested("l", "l2"));
+        }
+        assert_eq!(rest, events, "{label}");
+        assert_eq!(holders(&state), (Some("l2"), None), "{label}");
+        assert_eq!(phase(&state), Some(("l2", LoadPhase::Stopping)), "{label}");
+        assert_eq!(status(&state, "x"), Stopped, "{label}");
+        assert_eq!(status(&state, "y"), y, "{label}");
+        for id in ["p", "x", "y"] {
+            let reason = state.participants[id].stop_reason.as_ref();
+            assert_eq!(reason.map(|r| &*r.by), Some("l2"), "{label} {id}");
+        }
+    }
+}
+
+#[test]
+fn giving_up_lets_an_earlier_test_request_go_before_the_next_load_request() {
+    for way in ways_out() {
+        let label = format!("{:?}", way.1);
+        let waiting = [("p", DeskSet::Test), ("l2", DeskSet::TestSole)];
+
+        let (state, rest) = after_way_out(&waiting, way);
+
+        let events = [
+            granted("p", DeskSet::Test, &[]),
+            resumed("p", "load-reserved"),
+            resumed("x", "load-reserved"),
+            resumed("y", "load-reserved"),
+        ];
+        assert_eq!(rest, events, "{label}");
+        assert_eq!(holders(&state), (Some("p"), None), "{label}");
+        assert_eq!(phase(&state), Some(("l2", LoadPhase::Reserved)), "{label}");
+        // 次の候補は、自分の番まで元の状態のまま待つ。
+        assert_eq!(status(&state, "l2"), StopRequested, "{label}");
+    }
+}
+
+#[test]
+fn the_stop_waiting_requester_keeps_its_desk_and_request_when_it_reports_stopped() {
+    let mut state = state_with(&["c", "l"]);
+    hold_load(&mut state, "c", &["l"]);
+    ask_to_stop(&mut state, "l", "c");
+    queue_load(&mut state, "l", T0 + 1);
+    run(&mut state, &load_done("c"), Some("c"), T0 + 2);
+    assert_eq!(holders(&state), (Some("l"), None));
+    let before = state.clone();
+
+    let got = run(&mut state, &stopped("l"), Some("l"), T0 + 3);
+
+    assert_eq!(got, applied(true, vec![stop_reported("l")]));
+    assert_eq!(status(&state, "l"), Stopped);
+    assert_eq!(state.test, before.test);
+    assert_eq!(state.requests, before.requests);
+    assert_eq!(state.recent, before.recent);
+    assert_eq!(waited(&state), waiting_for(&["c"], &[]));
+    assert_fixed_point(&state, "reported");
+
+    let got = run(&mut state, &stopped("c"), Some("c"), T0 + 4);
+    let events = [
+        stop_reported("c"),
+        granted("l", DeskSet::TestSole, &["c"]),
+        resumed("l", "sole-granted"),
+    ];
+    assert_eq!(got.events, events);
+    assert_fixed_point(&state, "started");
+}
+
+#[test]
+fn a_running_load_record_is_refused_while_a_load_request_is_stop_waiting() {
+    let before = stop_waiting_for(&["l", "x"], "l");
+    let text = "the test desk or the sole desk already has a holder";
+    // 申込者自身・停止要請中の者・参加していない者。
+    for id in ["l", "x", "new"] {
+        let mut state = before.clone();
+        let got = run(&mut state, &load_running(id), Some(id), T0 + 2);
+        assert_eq!(state, before, "{id}");
+        assert_not_applied(&got, id);
+        assert_eq!(got.verdict, Verdict::NotApplied(text), "{id}");
+    }
+}
+
+/// 申し込みを取り下げた者は止まっていないものに戻る。「作業中」なら同じ呼び出しで停止要請が出て、
+/// 「停止要請中」ならそのまま報告を待つ。
+#[test]
+fn a_participant_who_withdraws_its_request_has_to_stop_again() {
+    for desks in [DeskSet::Test, DeskSet::Sole, DeskSet::TestSole] {
+        for asked in [false, true] {
+            let label = format!("{desks:?} asked={asked}");
+            let mut state = stop_waiting_for(&["l", "x"], "l");
+            if asked {
+                run(&mut state, &watch("p", None, REPO, PID), Some("p"), T0 + 2);
+            }
+            run(&mut state, &request("p", desks), Some("p"), T0 + 3);
+            let before = if asked { StopRequested } else { Working };
+            assert_eq!(status(&state, "p"), before, "{label}");
+            assert_eq!(waited(&state), waiting_for(&["x"], &[]), "{label}");
+
+            let got = run(&mut state, &cancel("p"), Some("p"), T0 + 4);
+
+            let mut events = vec![cancelled("p")];
+            if !asked {
+                events.push(stop_requested("p", "l"));
+            }
+            assert_eq!(got.events, events, "{label}");
+            assert_eq!(status(&state, "p"), StopRequested, "{label}");
+            assert_eq!(waited(&state), waiting_for(&["p", "x"], &[]), "{label}");
+            assert_fixed_point(&state, &label);
+
+            let got = run(&mut state, &stopped("x"), Some("x"), T0 + 5);
+            assert_eq!(got.events, [stop_reported("x")], "{label}");
+            let got = run(&mut state, &stopped("p"), Some("p"), T0 + 6);
+            let started = granted("l", DeskSet::TestSole, &["p", "x"]);
+            assert_eq!(got.events, [stop_reported("p"), started], "{label}");
+        }
+    }
+}
+
+#[test]
+fn withdrawing_while_the_load_test_runs_asks_to_stop_unless_it_was_recorded_as_running() {
+    for running in [false, true] {
+        let mut state = state_with(&["l", "p"]);
+        if running {
+            hold_running_load(&mut state, "l");
+        } else {
+            hold_load(&mut state, "l", &["p"]);
+        }
+        queue_request(&mut state, "p", DeskSet::Test, T0 + 1);
+        assert_fixed_point(&state, "waiting");
+
+        let got = run(&mut state, &cancel("p"), Some("p"), T0 + 2);
+
+        let mut events = vec![cancelled("p")];
+        if !running {
+            events.push(stop_requested("p", "l"));
+        }
+        assert_eq!(got.events, events, "running={running}");
+        assert_fixed_point(&state, "withdrawn");
+    }
+}
+
+/// 2026-12-22 に起きた順の写し: 全体テストを繰り返す `snap` が停止要請の後に何度も机を借り、
+/// 止まらない `shell` も居て、`load` は約 37 分待っても始められずに取り下げた。経過の秒は、その日の
+/// 記録のまま。
+#[test]
+fn a_test_repeater_cannot_borrow_the_desk_while_a_load_request_waits_for_the_others() {
+    let mut state = state_with(&["balloon", "draw", "load", "shell", "snap", "viewer"]);
+    let mut waiting_events = Vec::new();
+
+    // 1. 申し込みの呼び出しで、申込者が机の持ち主になる。
+    let got = run(&mut state, &load_test("load"), Some("load"), T0);
+    let events = [
+        desk_requested("load", DeskSet::TestSole),
+        stop_phase_started("load"),
+        granted("load", DeskSet::Test, &[]),
+        stop_requested("balloon", "load"),
+        stop_requested("draw", "load"),
+        stop_requested("shell", "load"),
+        stop_requested("snap", "load"),
+        stop_requested("viewer", "load"),
+    ];
+    assert_eq!(got.events, events);
+    assert_eq!(holders(&state), (Some("load"), None));
+
+    // 2. 停止要請中の `snap` に机は渡らず、最初の申し込みから止まっていると数える。
+    let cmd = request("snap", DeskSet::Test);
+    let got = run(&mut state, &cmd, Some("snap"), T0 + 716);
+    assert_eq!(got.events, [desk_requested("snap", DeskSet::Test)]);
+    assert_eq!(holders(&state), (Some("load"), None));
+    assert_eq!(status(&state, "snap"), StopRequested);
+    let left = ["balloon", "draw", "shell", "viewer"];
+    assert_eq!(waited(&state), waiting_for(&left, &[]));
+
+    // 3. 止まらない `shell` が居る間は、ほかの全員が止まっても、時が過ぎても始まらない。
+    for (id, at) in [("draw", 878), ("viewer", 1_523), ("balloon", 1_781)] {
+        waiting_events.extend(run(&mut state, &stopped(id), Some(id), T0 + at).events);
+        assert_eq!(holders(&state), (Some("load"), None), "{id}");
+    }
+    waiting_events.extend(run(&mut state, &Command::Tick, None, T0 + 2_200).events);
+    let reports = ["draw", "viewer", "balloon"].map(stop_reported);
+    assert_eq!(waiting_events, reports);
+    assert_eq!(waited(&state), waiting_for(&["shell"], &[]));
+    assert_eq!(queued(&state), ["load", "snap"]);
+
+    // 4. 取り下げで全員が再開し、待っていた全体テストの申し込みに机が渡る。
+    let got = run(&mut state, &cancel("load"), Some("load"), T0 + 2_207);
+    let events = [
+        test_freed("load", "cancelled"),
+        cancelled("load"),
+        resumed("balloon", "no-sole"),
+        resumed("draw", "no-sole"),
+        resumed("shell", "no-sole"),
+        resumed("snap", "no-sole"),
+        resumed("viewer", "no-sole"),
+        granted("snap", DeskSet::Test, &[]),
+    ];
+    assert_eq!(got.events, events);
+    assert_eq!(holders(&state), (Some("snap"), None));
+    assert!(state.participants.values().all(|p| p.status == Working));
+    assert_fixed_point(&state, "withdrawn");
 }

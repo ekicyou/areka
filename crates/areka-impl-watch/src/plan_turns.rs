@@ -95,7 +95,8 @@ pub(super) fn request(
     Verdict::Applied
 }
 
-/// 返す。`None` はマージの机のほかの全部。再開は続く番の決め直しが行う。
+/// 返す。`None` はマージの机のほかの全部。停止待ちの申込者は、どの机を名指しても申し込みごと
+/// 取り下げる。再開は続く番の決め直しが行う。
 pub(super) fn give_back(
     state: &mut State,
     id: &str,
@@ -109,15 +110,23 @@ pub(super) fn give_back(
             None => Verdict::NotApplied("holds no desk to return"),
         };
     };
+    // 申し込みを残して机だけを空けると、続く番の決め直しが同じ者に机を渡し直す。
+    if stop_waiting(state).is_some_and(|request| request.id == id) {
+        drop_where(&mut state.requests, |request| request.id == id);
+        free_test(state, "returned", now, events);
+        events.push(Event::DeskReturned {
+            id: id.to_owned(),
+            desks: DeskSet::Test,
+        });
+        return Verdict::Applied;
+    }
     let give = desks.unwrap_or(holds);
     let owns = (!give.has_test() || holds.has_test()) && (!give.has_sole() || holds.has_sole());
     if !owns {
         return Verdict::NotApplied("not the holder of that desk");
     }
-    // 走っている負荷テストの記録は 2 つの机を 1 組で持つ（状態の不変）。排他テストの机だけを
-    // 外すと、走っている計測の最中に別の者が排他テストの机を受けられるので、1 組のまま返させる。
-    let running = state.sole.as_ref().is_some_and(|sole| sole.running);
-    if running && give == DeskSet::Test {
+    // 排他テストの机だけを外すと、計測の最中に別の者がその机を受けられるので、1 組のまま返させる。
+    if holds == DeskSet::TestSole && give == DeskSet::Test {
         return Verdict::NotApplied("a running load test returns test and sole together");
     }
     if give.has_sole() {
