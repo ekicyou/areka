@@ -18,6 +18,7 @@ use temp_path_kit::TempPath;
 
 use super::procedure_test_support::{Call, FakePorts, order_of, run_one, with_terms, write_nar};
 use super::*;
+use crate::file_drop::sort_drops;
 use crate::install::before_boot_ports::BootPorts;
 use crate::install::desk::place_last_installed;
 use crate::install::destination::{CatalogDestinations, install_into};
@@ -691,4 +692,39 @@ fn a_companion_balloon_overlapping_another_root_is_noted() {
                     .is_some_and(|f| f.eq_ignore_ascii_case("kaku"))
         }));
     }
+}
+
+/// `install.txt` の無いシェルの書庫は、投げ込みではただのファイルのまま。手続きへ直に渡すと
+/// `invalid type` で失敗し、根の中は変わらない。
+#[test]
+fn a_shell_archive_without_install_txt_is_not_installed() {
+    let root = TempPath::under_target("install-freeshell-bare");
+    write_descript(&root.path().join("shell").join("master"), "name,Kept");
+    let dir = TempPath::under_target("install-freeshell-nar");
+    let nar = NarBuilder::new()
+        .file(
+            "descript.txt",
+            b"charset,UTF-8\r\ntype,shell\r\nname,Dress\r\n",
+        )
+        .done()
+        .file("surface0.png", b"png")
+        .done();
+    let nar = write_nar(&dir, "dress.nar", nar);
+
+    let sorted = sort_drops(
+        vec![nar.clone()],
+        |_| Ok(false),
+        areka_nar::peek_install_txt,
+    );
+
+    assert_eq!(sorted.files, std::slice::from_ref(&nar));
+    assert!(sorted.installs.is_empty() && sorted.notes.is_empty());
+
+    let mut ports = BootPorts::new(BasewareRoots::single(root.path().to_path_buf()), true);
+    let before = tree(root.path());
+
+    let ends = run_order(&order_of(&[&nar]), &mut ports);
+
+    assert_eq!(ends, [ArchiveEnd::Failed(FailureWord::InvalidType)]);
+    assert_eq!(tree(root.path()), before);
 }
