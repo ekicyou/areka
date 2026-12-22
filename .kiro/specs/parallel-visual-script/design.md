@@ -242,9 +242,9 @@ doc/
 - `crates/areka-runtime/src/{consumer_ledger.rs(462), consumer_ledger_test_support.rs}` — `parallel` の行。
 - `crates/areka/src/mcp/check_script_judge.rs`（155）— 読み分けの表を使う。
 - `crates/areka/src/runtime_tests/{consumer_ledger_agreement_tests.rs, strict_judges_tests.rs}` — 当てるタグの表と `parallel_sinks` の突き合わせ、診断の表の行。
-- `doc/COMPAT_ARCHITECTURE.md` §8、`doc/ssp-mcp/areka-tools.md` ⑶。
+- `doc/COMPAT_ARCHITECTURE.md` §8、`doc/ssp-mcp/areka-tools.md` ⑶、`doc/README.md`（案内の表に `parallel-script.md` の行。`log-capture-kit` の `doc_tree_guard_test.rs` が照合する）。
 
-触らないファイル: kanade の `schedule/events.rs`・`translate.rs`・`talk_spoken.rs`・`balloon_events.rs`・`talk_gap.rs`・`wait_queue.rs`、seriko の `looper.rs`、`areka-runtime` の `talk_lifecycle.rs`・`user_break_cue.rs`・`other_ghost_cue.rs`、kanade の `choice_carry.rs`、`areka-session` の `ghost_swap/` の全部。
+触らないファイル: kanade の `schedule/events.rs`・`translate.rs`・`talk_spoken.rs`・`balloon_events.rs`・`talk_gap.rs`・`wait_queue.rs`、seriko の `looper.rs`、`areka-runtime` の `talk_lifecycle.rs`・`user_break_cue.rs`・`other_ghost_cue.rs`、kanade の `choice_carry.rs`、`areka-session` の `ghost_swap/` の全部（例外は Dispatcher の節の「画面に出ていない席」）。
 
 ## System Flows
 
@@ -754,6 +754,7 @@ pub(super) fn start_if(state: &mut State, script: String, origin: ScriptOrigin)
 | 切り替えの挨拶（`change.rs` の `on_reply_wait`） | 同じく挨拶なしで降ろす道へ進む。`OnGhostChanging` の返事でも `OnClose` を送らない |
 | 切り替えを譲った後の返事（`change.rs` の `on_yielded_reply`） | 台本が返らなかったときの道（終了の要求を続ける）へ進み、`StartParallel` を足す |
 
+- **入口が開始に書く印**: strict の印（`sstp.rs` の `mark_strict`）と送り手（同じく `mark_sender`・`steady_choice_script.rs`）は、`Action::StartTalk` だけを見て書いている。`StartParallel` にも書くように、下の「開始の中身を取り出す関数」を使う。
 - 待ちの列（`wait_queue.rs`）は変えない。列へ入れる 4 か所が上の表で先に分けるので、パラレルの 1 本は列に入らない。
 - NOTIFY で送ったイベントの返事は、今どおり型の上で台本を運ばない。変える所は無い。
 - 表に無い相（起動の挨拶の再生中など、今も台本を始めない相）で届いた返事は、今の扱いのままにする。
@@ -817,9 +818,10 @@ pub(super) fn start_if(state: &mut State, script: String, origin: ScriptOrigin)
 | `Close` | 主のトークを閉じ、残していた待ちの終わりを知らせ、流れを全部止め、持っている開始を手放して止まる |
 
 - **開始の門が覚える指示の型**: `dispatcher_hold.rs` に `enum HeldOrder { ResolveChoice(String), Cancel }` を置く。`TalkHold::remember` が受け、`TalkHold::release` が返す。門の決まり（覚える条件・捨てる時・記録）は変えない。
+- **区切りを解く線**: 起動の時に、主のトークの並びと同じに、`parallel_sinks` の原本にも `bind_release_line` を呼ぶ。複製はこの線を写すので、流れの `MoveCueSink` も札を作れる。
 - `StartParallel` は、`wait_kept`・持っている開始・覚えた指示のどれにも触らない。
 - 区間用の受け手を作る口: 主のトークの開始の時に、`parallel_sinks` の複製 1 組と、その台本の出どころ・付帯情報を閉包に持たせる。呼ばれるたびに、その組をもう 1 度複製し、`begin_flow(ParallelId::Section{..}, …)` を呼んで返す。閉包の持つ組は合図を送らないので、落ちても何も知らせない。
-- 交代モードで画面に出ていない席でも、流れは受け手へそのまま当たり、窓は隠れたままにする。隠れている間に流れがスコープの窓を新しく出しても見えないことを E2E の試験で固定し、見えるなら席の隠し方の側を直す。
+- 交代モードで画面に出ていない席でも、流れは受け手へそのまま当たり、窓は隠れたままにする。隠れている間に流れがスコープの窓を新しく出しても見えないことを E2E の試験で固定し、見えるなら席の隠し方の側を直す（この場合だけ、`ghost_swap/` に手を入れる）。
 - `StopParallel` は公開の伝言である。出し直しの印とウィンドウモードを出る働きを作る spec が送る。本設計では試験だけが送る。
 - シェル・バルーンの切り替えとサーフェスの読み直しは dispatcher を作り直さないので、流れは残る。流れは kanade の相・UI の「話している最中」・交代モードの「再生中」のどれも立てないので、トークの終わりを待つ働きは流れを待たない。
 
