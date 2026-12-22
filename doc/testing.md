@@ -106,10 +106,15 @@ pwsh -NoProfile -File tools/sync-helpers.ps1
 本物の Windows App Runtime の上で土台を起こす試験は `crates/areka/tests/reactor_real_run.rs`。環境変数 `AREKA_REACTOR_REAL_RUN=1` を置いたときだけ子を起こし、置かないときは素通りする（常時の `cargo test -p areka` では回らない）。回す前に排他テストの机を借りる（`doc/impl-watch.md`）。子の根・記憶の置き場・一時の置き場は、すべてそのワークツリーの `target\` の下に置く。
 
 ```powershell
-$env:AREKA_REACTOR_REAL_RUN="1"; cargo test -p areka --test reactor_real_run -- --test-threads=1 --nocapture
+$env:AREKA_REACTOR_REAL_RUN="1"; cargo test -p areka --test reactor_real_run -- present_ absent_cycle --test-threads=1 --nocapture
 ```
 
-- 1 回でおよそ 1 分かかる。1 本ずつ回し（`--test-threads=1`）、ほかの実機の試験や負荷の走りと重ねない
+- 上のコマンドは 10 本を回し、343 秒かかった（2026-12-23 の実測。建てる時間は入らない）。1 本ずつ回し（`--test-threads=1`）、ほかの実機の試験や負荷の走りと重ねない
+- `present_ absent_cycle` を外すと、`probe`（メニューの振る舞いの測り・9 本）と `tray`（通知領域のアイコン・5 本）も回る。`probe` だけで 689 秒かかったことがある。利用者の机に次のことをするので、要るときだけ名前で選んで回す
+  - `probe_theme_` は、Windows の「既定のアプリ モード」（`AppsUseLightTheme`）を暗い・明るいに切り替え、終わりに元の値へ戻す。ほかのアプリの色も一時的に替わる。途中でプロセスを強制終了すると戻らない
+  - Windows キー・Alt+Tab・Win+B などのキーとマウスを送り、隠れているインジケーターも開く
+  - `tray` は、先に i686 の仲介を建てておく（`cargo build -p areka-shiori-host --target i686-pc-windows-msvc`）
+- エクスプローラーを止める `icons_come_back_after_an_explorer_restart` と、拡大率を人が替える `icons_follow_a_scale_change_and_its_restore` は `#[ignore]`。名前を絞らなくても、`--ignored` を付けない限り回らない。開発者の承諾を得て、1 本ずつ名前で選んで回す
 - 使える（ロックされていない）デスクトップと、前面の窓が要る。`pick` は出た部品の矩形の中を `SendInput` で押すので、画面が使えない時刻（席を外した後など）は、子を立てる前に前面の窓が無いことで止まる
 - 子は、ふだんは Windows App Runtime が「無い」ものとして立つ。本物の土台を起こすのは、この試験の「在る」側の走り（`present_` で始まる 9 本）だけ。「無い」側の走り（`absent_cycle`）は既定のまま立てて、使えないことの記録と終了コード 0 を確かめる
 - 筋書き `info`（`present_info_` で始まる 2 本）は、バージョン情報の窓を開いて前へ出し、窓の閉鎖要求では窓だけが消えて areka と土台が残ること、areka の終了では窓も一緒に閉じることを確かめる
