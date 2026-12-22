@@ -106,3 +106,7 @@
 - **先に要るもの**: `reactor-foundation`・`balloon-communicatebox`。
 - **前の再測定から引き継ぐこと**: `On` で始まる ID は選択肢・アンカーと同じ道（`is_allowed_choice_event`・`msg.rs` の `EventId`）に乗せられる。入力の種類は新しいファイルに置き、kanade の `msg.rs`（675）・`schedule/mod.rs`（758）・`lib.rs` に数行ずつ・`schedule/events.rs`（986・上限の近く）に数行。受け手の表は `crates/areka-runtime/src/consumer_ledger.rs`（419）へ移っている（棚卸㉓の `emo2_boot/consumer_ledger.rs` は古い）。
 - **規模**: 12〜16 のまま（入力の部品を `balloon-communicatebox` が作るので下振れの見込み）。**優先度の区分**: C のまま。**要件定義のモデル**: Fable のまま。
+
+## 2026-12-22 の申し送り
+
+- `\![open,dateinput,…]` を使うゴーストが 2 体見つかった。検体 `claudia` の 10-09 版（`yaya_menu.dic`・期間の始めと終わりの日付を `\![open,dateinput,ID,0,年,月,日]` で聞く）と、手元の SSP の `lnx_countdown_to_the_end`（`dic01_base.txt`）。`dateinput` を範囲に入れるかを、要件の段でもう一度決める。
