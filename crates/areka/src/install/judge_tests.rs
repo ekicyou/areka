@@ -231,7 +231,7 @@ fn refused(reason: RefuseReason) -> NarError {
     }
 }
 
-/// 13 種を 1 つずつ組み、期待の語と突き合わせる。`UnsupportedType` は `found` の有無で 2 通り。
+/// 15 種を 1 つずつ組み、期待の語と突き合わせる。`UnsupportedType` は `found` の有無で 2 通り。
 #[test]
 fn every_refuse_kind_maps_to_its_canonical_word() {
     use FailureWord as W;
@@ -273,6 +273,11 @@ fn every_refuse_kind_maps_to_its_canonical_word() {
             },
             W::InvalidType,
         ),
+        (
+            RefuseReason::ReservedDirectory { value: s() },
+            W::Unsupported,
+        ),
+        (RefuseReason::MissingShellDescript {}, W::InvalidType),
         (
             RefuseReason::TargetGhostMissing { target: None },
             W::InvalidType,

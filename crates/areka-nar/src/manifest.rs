@@ -203,6 +203,12 @@ pub(crate) fn parse_manifest(bytes: &[u8]) -> Result<InstallManifest, RefuseReas
     let name = required(&keys, "name")?;
     let directory = required(&keys, "directory")?;
     check_one_level("directory", &directory)?;
+    // `master` はゴーストの標準のシェルの名前。
+    if matches!(kind, InstallKind::FreeShell { .. }) && directory.eq_ignore_ascii_case("master") {
+        return Err(RefuseReason::ReservedDirectory {
+            value: bounded_value(&directory),
+        });
+    }
 
     let mut accept = non_empty(&keys, "accept");
     if kind == (InstallKind::FreeShell { declared: true })

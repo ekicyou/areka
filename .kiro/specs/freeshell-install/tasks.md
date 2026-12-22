@@ -63,7 +63,7 @@
   - _Dispatch: standard — 種別の追加がクレートをまたいで届く_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 3.1, 3.3, 3.5, 10.1, 12.1_
 
-- [ ] 2.2 使えないフリーシェルの書庫を、書く前に断る
+- [x] 2.2 使えないフリーシェルの書庫を、書く前に断る
   - `directory` が `master`（大文字と小文字は区別しない）のフリーシェルを断る理由と、最上位に `descript.txt` の無いフリーシェルを断る理由を足す。どちらも書庫を読む段で断る
   - ゴーストへの知らせの語は、前者を `unsupported`、後者を `invalid type` にする
   - 試験: 2 種類のフリーシェルの両方で断られ、根の中が変わらず、理由の語が合う。`accept` のある `type,shell` は、`master` でも `descript.txt` が無くても今のまま入る
@@ -236,3 +236,4 @@
 - 5.2 で直す（1.3 のレビュー）: `install/worker.rs` の `note_hidden_by_alias` の `InstallKind::Shell` の腕は、`shells_for(..).hidden` をフォルダ名だけで絞る。ゴーストへ入れたシェルと同じ名前の最上位のシェルが在ると、`installed_hidden_by_alias` を誤って残す。段（`shell_tier` がゴーストの中）でも絞り、この場合を試験で固定する。
 - 記憶のフォルダ名（1.4）: 64 字と 40 字は、頭の `id-` を含めた出来上がりの名前の UTF-16 の単位で数える。ハッシュの 16 進は大文字。公開した後は変えない。
 - 範囲外の揺れ（完了の棚卸で起票するか決める）: `areka` の `balloon_with_arrows_shows_the_arrows_where_the_screen_does`（`crates/areka/src/mcp/dump_balloon_gpu_tests.rs`）が、1.5 の後の丸ごとの試験で 1 回だけ赤になった（「描画面がまだ合成されていない」）。ビルドとほかの試験を並べて走らせていた間のこと。決まった 3 フレームだけ進めて印の面を読むので、合成が間に合わないと落ちると見ている。単独で回すと 4 回とも緑。
+- 8.2 で直す（2.2 のレビュー）: `doc/COMPAT_ARCHITECTURE.md` の「`areka-nar` の拒否の 13 種」の行も古くなった。種類は 15（`ReservedDirectory` → `unsupported`、`MissingShellDescript` → `invalid type`）。設計が名指しする 3 行のほかにこの行も直す。

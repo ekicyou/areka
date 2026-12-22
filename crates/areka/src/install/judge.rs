@@ -146,11 +146,13 @@ pub(crate) fn failure_word(error: &NarError) -> FailureWord {
         | RefuseReason::UnsupportedType { found: None }
         | RefuseReason::MissingRequiredKey { .. }
         | RefuseReason::InvalidDirectoryName { .. }
+        | RefuseReason::MissingShellDescript { .. }
         | RefuseReason::TargetGhostMissing { .. } => FailureWord::InvalidType,
         RefuseReason::UnsupportedEntry { .. }
         | RefuseReason::UnsupportedType { found: Some(_) }
         | RefuseReason::SymlinkEntry { .. }
         | RefuseReason::UnsafePath { .. }
+        | RefuseReason::ReservedDirectory { .. }
         | RefuseReason::PathTooLong { .. }
         | RefuseReason::CaseCollision { .. } => FailureWord::Unsupported,
     }

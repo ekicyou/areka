@@ -197,6 +197,13 @@ impl NarArchive {
             }));
         }
         let manifest = manifest::parse_manifest(&contents[index]).map_err(refused)?;
+        if matches!(manifest.kind, InstallKind::FreeShell { .. })
+            && !names
+                .iter()
+                .any(|entry| !entry.is_dir && entry.path.eq_ignore_ascii_case("descript.txt"))
+        {
+            return Err(refused(RefuseReason::MissingShellDescript {}));
+        }
 
         Ok(NarArchive {
             archive,

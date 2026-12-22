@@ -138,3 +138,56 @@ fn a_free_shell_lands_in_the_top_level_shell_store() {
         );
     }
 }
+
+/// `head` の行で名乗り、`directory` と最上位のファイル 1 つを持つ書庫。
+fn shell_of(head: &[&str], directory: &str, file: &str) -> NarBuilder {
+    let directory = format!("directory,{directory}");
+    let lines = [&["charset,UTF-8"], head, &["name,きがえ", &directory]].concat();
+    NarBuilder::new()
+        .file("install.txt", &install_txt(&lines))
+        .done()
+        .file(file, b"type,shell\r\n")
+        .done()
+}
+
+fn refusal(shelf: &WorkDir, nar: &NarBuilder) -> RefuseReason {
+    let path = shelf.path().join("freeshell.nar");
+    nar.write_to(&path).expect("書庫を置ける");
+    match NarArchive::open(&path) {
+        Err(NarError::Refused { reason, .. }) => reason,
+        other => panic!("断るはず: {:?}", other.map(|a| a.manifest().clone())),
+    }
+}
+
+/// 使えないフリーシェルは読む段で断る。`descript.txt` は最上位に要る（大小は区別しない）。
+#[test]
+fn a_free_shell_that_cannot_be_used_is_refused_on_open() {
+    let shelf = WorkDir::new().unwrap();
+    for head in ["type,shell", "type,freeshell"] {
+        for directory in ["master", "Master"] {
+            assert_eq!(
+                refusal(&shelf, &shell_of(&[head], directory, "descript.txt")),
+                RefuseReason::ReservedDirectory {
+                    value: directory.to_owned()
+                },
+                "{head}"
+            );
+        }
+        for file in ["surface0.png", "sub/descript.txt"] {
+            assert_eq!(
+                refusal(&shelf, &shell_of(&[head], "dress", file)),
+                RefuseReason::MissingShellDescript {},
+                "{head} {file}"
+            );
+        }
+        open(&shelf, &shell_of(&[head], "dress", "Descript.TXT"));
+    }
+}
+
+/// `accept` のある `type,shell` は、`master` でも `descript.txt` が無くても読める。
+#[test]
+fn a_ghost_shell_keeps_master_and_needs_no_descript() {
+    let shelf = WorkDir::new().unwrap();
+    let nar = shell_of(&["type,shell", "accept,さくら"], "master", "surface0.png");
+    assert_eq!(open(&shelf, &nar).manifest().kind, InstallKind::Shell);
+}

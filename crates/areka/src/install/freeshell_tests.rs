@@ -153,3 +153,40 @@ fn a_free_shell_never_lands_in_the_shell_folder_of_a_ghost_used_as_a_root() {
     );
     assert_eq!(tree(ghost.path()), before);
 }
+
+/// 使えないフリーシェルは、理由の語を知らせて断り、根の中を変えない。
+#[test]
+fn a_free_shell_that_cannot_be_used_leaves_the_root_untouched() {
+    for (head, _) in HEADS {
+        for (directory, file, word) in [
+            ("master", "descript.txt", FailureWord::Unsupported),
+            ("Master", "descript.txt", FailureWord::Unsupported),
+            ("dress", "surface0.png", FailureWord::InvalidType),
+        ] {
+            let root = TempPath::under_target("install-freeshell-refused");
+            write_descript(&root.path().join("shell").join("master"), "name,Kept");
+            let dir = TempPath::under_target("install-freeshell-nar");
+            let directory = format!("directory,{directory}");
+            let nar = NarBuilder::new()
+                .file(
+                    "install.txt",
+                    &install_txt(&["charset,UTF-8", head, "name,きがえ", &directory]),
+                )
+                .done()
+                .file(file, b"charset,UTF-8\r\n")
+                .done();
+            let nar = write_nar(&dir, "dress.nar", nar);
+            let mut ports = BootPorts::new(BasewareRoots::single(root.path().to_path_buf()), true);
+            let before = tree(root.path());
+
+            let ends = run_order(&order_of(&[&nar]), &mut ports);
+
+            assert_eq!(
+                ends,
+                [ArchiveEnd::Failed(word)],
+                "{head} {directory} {file}"
+            );
+            assert_eq!(tree(root.path()), before);
+        }
+    }
+}
