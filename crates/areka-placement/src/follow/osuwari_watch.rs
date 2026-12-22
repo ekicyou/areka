@@ -14,7 +14,8 @@ use super::super::seat::{GhostSeatIndex, seat_ghost_name};
 use super::super::seat_windows::seat_windows;
 use super::osuwari_seat::sticky_parent;
 use super::{
-    ClipState, OsuwariSeat, SeatLinks, SeatScope, SeatTarget, TargetPick, needs_exe, pick_target,
+    ClipState, OsuwariSeat, SeatLinks, SeatScope, SeatTarget, TargetPick, TargetReason, needs_exe,
+    pick_target,
 };
 
 /// 相手の読み直しの結果。
@@ -40,6 +41,8 @@ struct OsuwariWatch {
     stale: bool,
     /// 口が無いことを記録したか。
     unavailable_noted: bool,
+    /// 登録に失敗したか。立っている間は、知らせや `stale` があっても、探す窓が変わるまで登録をやり直さない。
+    failed: bool,
 }
 
 /// 席の相の前に 1 回呼ぶ。知らせがあったか相手を探すお座りが変わったフレームだけ、相手を選び直して見張りをそろえる。
@@ -53,18 +56,16 @@ pub fn refresh_osuwari_targets(world: &mut World) -> Retargeted {
         reordered: notices.order,
         ..Retargeted::default()
     };
-    if !notices.facts && is_settled(world) {
+    if is_settled(world, notices.facts) {
         return out;
     }
     let mut watch = std::mem::take(&mut *world.get_resource_or_init::<OsuwariWatch>());
     watch.stale = false;
+    watch.failed = false;
     watch.searching = searchers(world).map(|s| s.window).collect();
     clear_child_targets(world);
     if watch.searching.is_empty() {
-        match align_watch(world, &WatchPlan::default()) {
-            Ok(_) => watch.plan = WatchPlan::default(),
-            Err(error) => log_watch_failed(error),
-        }
+        release_watch(world, &mut watch);
     } else {
         out.noticed = world.contains_non_send::<OtherWindows>();
         if !out.noticed && !std::mem::replace(&mut watch.unavailable_noted, true) {
@@ -83,10 +84,11 @@ pub fn refresh_osuwari_targets(world: &mut World) -> Retargeted {
     out
 }
 
-/// 探す窓が前と同じで、読み直しの持ち越しも無いか（座っていない間も毎フレーム通るので、確保も OS の呼び出しもしない）。
-fn is_settled(world: &World) -> bool {
+/// 探す窓が前と同じで、読み直すきっかけも無いか（座っていない間も毎フレーム通るので、確保も OS の呼び出しもしない）。
+fn is_settled(world: &World, facts_noticed: bool) -> bool {
     let watch = world.get_resource::<OsuwariWatch>();
-    if watch.is_some_and(|w| w.stale) {
+    let failed = watch.is_some_and(|w| w.failed);
+    if !failed && (facts_noticed || watch.is_some_and(|w| w.stale)) {
         return false;
     }
     let before = watch.map_or(&[][..], |w| &w.searching);
@@ -98,6 +100,7 @@ fn is_settled(world: &World) -> bool {
 }
 
 /// 相手を選んで見張りをそろえる。登録を足したら、読みと登録の間の変化を拾うため 1 回だけ選び直す。
+/// 登録に失敗したら全員を相手なしにする（`last` は、やり直しで戻れるように残す）。
 fn choose_and_watch(
     world: &mut World,
     watch: &mut OsuwariWatch,
@@ -124,6 +127,13 @@ fn choose_and_watch(
             }
             Err(error) => {
                 log_watch_failed(error);
+                watch.failed = true;
+                // 失敗した口には、前の登録が残っている。
+                release_watch(world, watch);
+                for (_, _, pick) in &mut picks {
+                    pick.target = None;
+                    pick.reason = TargetReason::WatchFailed;
+                }
                 break;
             }
         }
@@ -209,6 +219,14 @@ fn align_watch(world: &mut World, plan: &WatchPlan) -> Result<bool, WatchError> 
     match world.get_non_send_mut::<OtherWindows>() {
         Some(mut port) => port.watch(plan),
         None => Ok(false),
+    }
+}
+
+/// 見張りを全部解く。
+fn release_watch(world: &mut World, watch: &mut OsuwariWatch) {
+    watch.plan = WatchPlan::default();
+    if let Err(error) = align_watch(world, &watch.plan) {
+        log_watch_failed(error);
     }
 }
 

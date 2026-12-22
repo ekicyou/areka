@@ -30,6 +30,11 @@ const ACTIVE: &[&str] = &["--target=active"];
 const FIX: &[&str] = &["--target=fix"];
 const TITLED: &[&str] = &["--target=@memo"];
 
+const REFUSED: Option<WatchError> = Some(WatchError {
+    event_min: 3,
+    code: 0x8007_0005,
+});
+
 /// 偽の OS に起きる変化。
 type Step = fn(&mut Os);
 /// お座りを止める道。
@@ -45,6 +50,7 @@ struct Os {
     raised: Notices,
     plan: WatchPlan,
     calls: Vec<&'static str>,
+    /// 新しい登録を断る理由。断っても前の登録は残る。解くだけの計画は断らない。
     refuse: Option<WatchError>,
     /// 次からの読みの最中に 1 つずつ起きる変化。
     while_looking: Vec<Step>,
@@ -111,12 +117,12 @@ impl OtherWindowPort for FakePort {
     fn watch(&mut self, plan: &WatchPlan) -> Result<bool, WatchError> {
         let mut os = self.0.borrow_mut();
         os.calls.push("watch");
-        if let Some(error) = os.refuse {
-            return Err(error);
-        }
         let added = plan.foreground && !os.plan.foreground
             || plan.any_window && !os.plan.any_window
             || plan.windows.iter().any(|id| !os.plan.windows.contains(id));
+        if let Some(error) = os.refuse.filter(|_| added) {
+            return Err(error);
+        }
         os.plan = plan.clone();
         if let Some(step) = Os::takes(&mut os.while_watching) {
             step(&mut os);
@@ -339,6 +345,10 @@ fn a_reorder_alone_is_passed_on_without_reading() {
     assert_eq!(rig.calls(), ["notice"]);
     assert!(reordered.reordered && !reordered.noticed);
     assert!(reordered.windows.is_empty());
+
+    let quiet = rig.frame();
+    assert_eq!(rig.calls(), ["notice"]);
+    assert!(!quiet.reordered && !quiet.noticed);
 }
 
 #[test]
@@ -807,17 +817,143 @@ fn a_world_without_the_port_or_a_searching_seat_stays_silent() {
 }
 
 #[test]
-fn a_refused_registration_is_recorded() {
+fn a_refused_registration_is_recorded_once_and_unseats_everyone() {
     let mut rig = Rig::new();
-    rig.one(ACTIVE);
-    rig.os.borrow_mut().refuse = Some(WatchError {
-        event_min: 3,
-        code: 0x8007_0005,
+    let follower = rig.one(ACTIVE);
+    let titled = rig.one(TITLED);
+    rig.frame();
+    for window in [follower, titled] {
+        assert_eq!(rig.target(window), on(EDITOR, 400));
+        rig.set(window, |seat| seat.clip = ClipState::Held);
+    }
+
+    let (failed, events) = capture(|| {
+        rig.after(|os| {
+            os.foreground = Some(BROWSER);
+            os.refuse = REFUSED;
+        })
     });
+
+    let error = one_event_with(&events, "osuwari_watch_failed");
+    assert_eq!(error.level, tracing::Level::ERROR);
+    assert_eq!(error.field_str("event_min"), Some("0x3"));
+    assert_eq!(error.field_str("code"), Some("0x80070005"));
+    assert_eq!(failed.windows, [follower, titled]);
+    for window in [follower, titled] {
+        assert_eq!(rig.target(window), None);
+        assert_eq!(rig.seat(window).clip, ClipState::Clear);
+    }
+    let changed = changes(&events);
+    assert_eq!(changed.len(), 2, "{events:?}");
+    for event in changed {
+        assert_eq!(event.field("reason"), Some("WatchFailed"));
+        assert_eq!(event.field_str("hwnd"), Some("-"));
+    }
+    assert_eq!(rig.watched(), WatchPlan::default(), "前の登録も残さない");
+}
+
+#[test]
+fn a_refusal_after_the_second_reading_removes_the_first_registration_too() {
+    use wintf::ecs::world::tick_waker::testing;
+    let _guard = testing::lock();
+    let mut rig = Rig::new();
+    let window = rig.one(ACTIVE);
+    rig.os.borrow_mut().while_watching = vec![|os| {
+        os.foreground = Some(BROWSER);
+        os.refuse = REFUSED;
+    }];
+    testing::clear();
 
     let (_, events) = capture(|| rig.frame());
 
-    let failed = one_event_with(&events, "osuwari_watch_failed");
-    assert_eq!(failed.level, tracing::Level::ERROR);
-    assert_eq!(failed.field_str("code"), Some("0x80070005"));
+    one_event_with(&events, "osuwari_watch_failed");
+    assert_eq!(
+        rig.calls(),
+        ["notice", "look", "watch", "look", "watch", "watch"]
+    );
+    assert_eq!(rig.target(window), None);
+    assert_eq!(rig.watched(), WatchPlan::default());
+    assert!(!testing::woken(), "失敗したまま次の刻みを起こした");
+}
+
+#[test]
+fn a_failed_watch_is_retried_only_when_the_searchers_change() {
+    let mut rig = Rig::new();
+    let first = rig.one(ACTIVE);
+    rig.os.borrow_mut().refuse = REFUSED;
+    rig.frame();
+
+    let (_, events) = capture(|| {
+        for _ in 0..2 {
+            let ignored = rig.after(|os| os.raised.order = true);
+            assert_eq!(rig.calls(), ["notice"]);
+            assert!(ignored.reordered && !ignored.noticed && ignored.windows.is_empty());
+        }
+    });
+    assert!(events_with(&events, "osuwari_watch_failed").is_empty());
+
+    let second = rig.one(TITLED);
+    let (_, events) = capture(|| {
+        rig.frame();
+        assert_eq!(rig.calls(), ["notice", "look", "watch", "watch"]);
+        rig.after(|_| {});
+        assert_eq!(rig.calls(), ["notice"], "やり直しは 1 回だけ");
+    });
+    one_event_with(&events, "osuwari_watch_failed");
+
+    rig.os.borrow_mut().refuse = None;
+    rig.world.despawn(second);
+    rig.frame();
+    assert_eq!(rig.target(first), on(EDITOR, 400));
+    assert_eq!(rig.watched(), plan(false, &[EDITOR]));
+
+    rig.after(|os| os.move_to(EDITOR, 700));
+    assert_eq!(rig.target(first), on(EDITOR, 700), "知らせをまた読む");
+}
+
+#[test]
+fn a_failed_watch_keeps_the_last_window_for_the_retry() {
+    let mut rig = Rig::new();
+    let window = rig.one(ACTIVE);
+    rig.os.borrow_mut().refuse = REFUSED;
+    rig.frame();
+    assert_eq!(rig.target(window), None);
+    assert_eq!(rig.seat(window).last_sat, Some(EDITOR));
+
+    rig.os.borrow_mut().refuse = None;
+    rig.os.borrow_mut().foreground = Some(DESKTOP);
+    rig.one(TITLED);
+    rig.frame();
+
+    assert_eq!(rig.target(window), on(EDITOR, 400));
+}
+
+#[test]
+fn a_closed_window_is_not_a_failed_watch() {
+    let close: Step = |os| {
+        os.close(EDITOR);
+        os.foreground = Some(DESKTOP);
+        os.raised.facts = true;
+    };
+    for while_watching in [false, true] {
+        let mut rig = Rig::new();
+        let window = rig.one(ACTIVE);
+        let (_, events) = capture(|| {
+            if while_watching {
+                rig.os.borrow_mut().while_watching = vec![close];
+                rig.frame();
+            } else {
+                rig.frame();
+                close(&mut rig.os.borrow_mut());
+            }
+            rig.frame();
+        });
+
+        assert!(events_with(&events, "osuwari_watch_failed").is_empty());
+        assert_eq!(rig.target(window), None);
+        assert_eq!(rig.watched(), plan(false, &[]));
+
+        rig.after(|os| os.foreground = Some(BROWSER));
+        assert_eq!(rig.target(window), on(BROWSER, 1000), "{while_watching}");
+    }
 }
