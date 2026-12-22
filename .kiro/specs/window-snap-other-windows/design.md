@@ -132,17 +132,33 @@ graph TB
 
 OS の振る舞いのうち、公開の文書とコードからは決められないものを、最初のタスクで調べる。調べの道具は使い捨ての実行例 `crates/pilot/examples/pilot-other-window-watch/` に置く。道具は自分の 2 つ目のプロセスを相手の窓として起こし、動かす・大きさを変える・最小化と復帰・隠す・閉じるを順に行い、届いた知らせと読めた値を 1 行ずつ ASCII で出す。ほかのアプリの窓には触らない。1 回は 10 分以内に終わる。
 
-| # | 確かめること | 結果 A とその作り | 結果 B とその作り |
-|---|---|---|---|
-| 1 | 管理者として動く窓で、前面の交代・位置・破棄の知らせが届き、見た目の枠が読めるか | 届く: 何も足さない（ほかの窓と同じ） | 届かない: `WindowFacts` に `out_of_reach: bool` を足し、`Unsittable::OutOfReach` で `--target=` の形によらず座れない窓にする。値は「相手のプロセスの整合性レベルが自分より高いか、読めない」とし、`OpenProcess`・`OpenProcessToken`・`GetTokenInformation` を束縛に足す |
-| 2 | 裏のプロセスが、前面の窓のすぐ手前の窓を挿入位置にして自分の窓を置けるか | 置ける: `front` は `After(手前の窓)` | 置けない: 相手が最前面でない `front` は、いつも `Band(BandOp::Raise)`（最前面へ上げてから戻す。`\v` が使っている今の書き方） |
-| 3 | 管理者の窓を挿入位置にできるか（`back`） | できる: 何も足さない | できない: 位置は付いて行き、順は変えず、`window_beside_failed` を残す。座れない窓にはしない（要件 2.7 は知らせが届くかだけで扱いを決める） |
-| 4 | 知らせごとに、相手のスレッドに絞った登録で届くか（別のプロセスが動かした・隠した場合、仮想デスクトップの切り替えの隠れを含む） | 届く知らせ: 登録の表の `scope` を `TargetThread` にする | 届かない知らせ: その行の `scope` を `Everywhere` にし、知らせの関数の中で窓の番号で絞る |
-| 5 | シェルの窓（デスクトップ・Alt+Tab・タスクビュー・スタート・検索・IME）のクラス名が、ふつうのアプリの窓と重ならないか | 重ならない: クラス名の表 `SHELL_CLASSES` だけで見分ける | 重なる: `WindowFacts` に実行ファイルの名を足し（`QueryFullProcessImageNameW`）、クラス名と実行ファイルの名の組で見分ける |
-| 6 | 最大化・最小化・復帰で、最後の枠になった後に知らせが来るか | 来る: 何も足さない | 来ない: 読んだ枠が前回と違ったフレームは `TickWaker::wake` で次の刻みも読み、2 回続けて同じになったら止める（変化の間だけで、止まっている間は走らない） |
-| 7 | 前面の交代の知らせを受けた次の刻みで、前面の窓がもう最上に居るか。応答の遅い相手（`WM_ACTIVATE` で 200 ミリ秒眠る窓）と、クリック・タスクバー・Alt+Tab での切り替えで試す | 居る: 何も足さない | 居ないことがある: 相手を探すお座りがある間だけ `EVENT_OBJECT_REORDER` を登録し、届いたら前後の順の確かめだけを頼む（下の「重なりの変化の知らせを使うとき」） |
+| # | 確かめること | 結果 A とその作り | 結果 B とその作り | 採る方 |
+|---|---|---|---|---|
+| 1 | 管理者として動く窓で、前面の交代・位置・破棄の知らせが届き、見た目の枠が読めるか | 届く: 何も足さない（ほかの窓と同じ） | 届かない: `WindowFacts` に `out_of_reach: bool` を足し、`Unsittable::OutOfReach` で `--target=` の形によらず座れない窓にする。値は「相手のプロセスの整合性レベルが自分より高いか、読めない」とし、`OpenProcess`・`OpenProcessToken`・`GetTokenInformation` を束縛に足す | **A** |
+| 2 | 裏のプロセスが、前面の窓のすぐ手前の窓を挿入位置にして自分の窓を置けるか | 置ける: `front` は `After(手前の窓)` | 置けない: 相手が最前面でない `front` は、いつも `Band(BandOp::Raise)`（最前面へ上げてから戻す。`\v` が使っている今の書き方） | **A** |
+| 3 | 管理者の窓を挿入位置にできるか（`back`） | できる: 何も足さない | できない: 位置は付いて行き、順は変えず（前の相手から残った最前面を戻すときだけ `Band(Leave)` を書く）、`window_beside_failed` を残す。座れない窓にはしない（要件 2.7 は知らせが届くかだけで扱いを決める） | **B** |
+| 4 | 知らせごとに、相手のスレッドに絞った登録で届くか（別のプロセスが動かした・隠した場合、仮想デスクトップの切り替えの隠れを含む） | 届く知らせ: 登録の表の `scope` を `TargetThread` にする | 届かない知らせ: その行の `scope` を `Everywhere` にし、知らせの関数の中で窓の番号で絞る | **A（全部の知らせ）** |
+| 5 | シェルの窓（デスクトップ・Alt+Tab・タスクビュー・スタート・検索・IME）のクラス名が、ふつうのアプリの窓と重ならないか | 重ならない: クラス名の表 `SHELL_CLASSES` だけで見分ける | 重なる: `WindowFacts` に実行ファイルの名を足し（`QueryFullProcessImageNameW`）、クラス名と実行ファイルの名の組で見分ける | **B** |
+| 6 | 最大化・最小化・復帰で、最後の枠になった後に知らせが来るか | 来る: 何も足さない | 来ない: 読んだ枠が前回と違ったフレームは `TickWaker::wake` で次の刻みも読み、2 回続けて同じになったら止める（変化の間だけで、止まっている間は走らない） | **A** |
+| 7 | 前面の交代の知らせを受けた次の刻みで、前面の窓がもう最上に居るか。応答の遅い相手（`WM_ACTIVATE` で 200 ミリ秒眠る窓）と、クリック・タスクバー・Alt+Tab での切り替えで試す | 居る: 何も足さない | 居ないことがある: 相手を探すお座りがある間だけ `EVENT_OBJECT_REORDER` を登録し、届いたら前後の順の確かめだけを頼む（下の「重なりの変化の知らせ」） | **B** |
 
-**重なりの変化の知らせを使うとき**（項 7 が結果 B のとき）: 印を「事実の読み直し」と分けて持ち、届いた刻みでは相手を読み直さず、`publish_beside` が確かめだけを頼む。自分の書き込みでもこの知らせは届くが、次の確かめは `Keep` になるので 1 回で止まる。書いても望みの順にならなかった項目（`window_beside_unsettled`）は、この知らせでは確かめ直さず、ほかのきっかけを待つ。書き込みと知らせが続くのを防ぐためである。トップレベルの窓の重なりの変化でこの知らせが届くかも、項 7 で一緒に確かめる。届かなければ、前面の窓が最上に居ない間だけ `TickWaker::wake` で次の刻みも測り、最上に居たら止める。1 秒たっても最上に来なければ止め、`window_beside_unsettled` を残す。
+実装するのは「採る方」の作りだけで、もう片方は作らない。根拠の行と限りは `research.md` の 11 章にある。採る作りの中身は、次の節に書く。
+
+| # | 採る作りを書いた節 |
+|---|---|
+| 1 | OtherWindow・OsuwariTarget（管理者の窓を見分ける欄と理由を持たない） |
+| 2・3 | WindowBeside（`decide_beside` の表と、挿入位置が断られたとき） |
+| 4 | OtherWindowWatch（Event Contract の登録の幅） |
+| 5 | OtherWindow（`WindowFacts.exe`）・OsuwariTarget（`SHELL_CLASSES`） |
+| 6 | OsuwariWatch（次の刻みの読み直しを持たない） |
+| 7 | 下の「重なりの変化の知らせ」・OtherWindowWatch・OsuwariWatch・OsuwariFollow・WindowBeside |
+
+**重なりの変化の知らせ**（項 7）: 前面の交代の知らせの時点では、前面の窓がまだ最上に居ないことがあり、その間に刻みが来ると、`front` の確かめは「自分の窓が手前に居る」と読んで何もしない。最上へ出た時に届く `EVENT_OBJECT_REORDER` で、もう 1 回確かめる。
+
+- 相手を探すお座りがある間（`WatchPlan.foreground`）だけ、全体の幅で登録する。
+- 印は「事実の読み直し」と分けて持つ。この知らせだけが届いた刻みでは相手を読み直さず、`publish_beside` が前後の順の確かめだけを頼む。
+- 自分の書き込みでもこの知らせは届くが、次の確かめは `Keep` になるので 1 回で止まる。書いても望みの順にならなかった項目（`window_beside_unsettled`・挿入位置を断られた `back` を含む）は、この知らせでは確かめ直さず、ほかのきっかけを待つ。書き込みと知らせが続くのを防ぐためである。
+- 前面の窓が最上に来るまで `TickWaker::wake` で刻みを起こし続ける仕組みは作らない。前面の交代でも重なりだけの変化でも、この知らせが毎回届くため。
 
 次の項目は、どちらの結果でも作りが変わらない。調べでは記録だけ取る。
 
@@ -150,7 +166,7 @@ OS の振る舞いのうち、公開の文書とコードからは決められ�
 
 管理者として動く相手を起こすところだけは、開発者が UAC の画面で許可する。ほかの操作は道具が行う。シェルの窓（項 5）は、道具が前面の窓のクラス名を出し続ける間に、スタート・検索・Alt+Tab などを 1 回ずつ開いて集める。
 
-調べの結果は `research.md` に表で書き、`SHELL_CLASSES` と登録の表の値、対応表の「管理者として動くアプリの窓」の行をそこから埋める。
+調べの結果は `research.md` の 11 章に表で置く。対応表の「管理者として動くアプリの窓」の行は、そこから書く。
 
 ## File Structure Plan
 
@@ -248,7 +264,7 @@ sequenceDiagram
 ```
 
 - 印は事実を読む**前**に倒す。読んでいる間に届いた知らせは次の刻みを起こす。
-- 見張る窓が変わったときは、登録した**後**に事実を読み直してもう 1 回選ぶ。読みと登録の間の変化を拾うためで、1 フレームに 2 回までとする。2 回目でも見張る窓が変わったら印を立てて次の刻みへ回す。
+- 見張る窓が変わったときは、登録した**後**に事実を読み直してもう 1 回選ぶ。読みと登録の間の変化を拾うためで、1 フレームに 2 回までとする。2 回目でも見張る窓が変わったら `facts` の印を立てて次の刻みへ回す。
 - 座っていない間は、`OsuwariSeat` を持つ窓が無いことを見て戻るだけで、OS に触らない。
 
 ### 相手の選び方（`--target=active`）
@@ -307,11 +323,11 @@ flowchart TB
 | 1.11 | 変化の記録 | OsuwariWatch | `osuwari_target_changed` | — |
 | 2.1 | 最小化・非表示・別の仮想デスクトップ・所有 | OsuwariTarget, OtherWindow | `unsittable` | — |
 | 2.2 | `active` は自分の窓を除く | OsuwariTarget | `unsittable` | — |
-| 2.3 | `active` はシェルの窓を除く | OsuwariTarget | `SHELL_CLASSES` | — |
+| 2.3 | `active` はシェルの窓を除く | OsuwariTarget, OtherWindow | `SHELL_CLASSES`・`WindowFacts.exe` | — |
 | 2.4 | 名指しは除外しない | OsuwariTarget | `unsittable`（`named`） | — |
 | 2.5 | 自分に戻る相手（スコープごと） | OsuwariTarget | `SeatLinks` | — |
 | 2.6 | 枠が読めない窓 | OsuwariTarget, OtherWindow | `WindowFacts.frame = None` | — |
-| 2.7 | 管理者の窓は 1 つの扱い | OtherWindow, OsuwariTarget | 調べの 1 | 分かれ道 |
+| 2.7 | 管理者の窓はほかの窓と同じ扱い | OtherWindow, OsuwariTarget | `unsittable`（権限を見ない） | 分かれ道の 1 |
 | 3.1 | 見た目の枠で同じ式 | OsuwariGeometry, OtherWindow | `SeatInput.target` | 計算 |
 | 3.2 | 正典の数値（相手に座る行） | OsuwariGeometry | `seat_position` | テスト |
 | 3.3 | 相手の中のドラッグ | OsuwariGeometry | `moved_axis`（相手の矩形） | 計算 |
@@ -352,7 +368,7 @@ flowchart TB
 | 7.9 | 窓の一式を並びのまま移す | WindowBeside | `back_to_front` | — |
 | 7.10 | 相手なし・見切れでは変えない | OsuwariFollow | `desired_beside` | — |
 | 7.11 | 入力先とほかの窓を変えない | WindowBeside | `SWP_NOACTIVATE`・自分の窓だけ書く | — |
-| 7.12 | 直すきっかけ | OsuwariFollow, WindowBeside | `request_check` | — |
+| 7.12 | 直すきっかけ | OtherWindowWatch, OsuwariFollow, WindowBeside | `request_check`・`request_order_check` | — |
 | 7.13 | 両立しない前後の順 | OsuwariFollow | `desired_beside` | — |
 | 8.1 | surfaces.txt の点 | OsuwariPoint の道 | `DefRef::OsuwariPoint`・`EmoWorld::osuwari_point` | — |
 | 8.2 | 書かれていない軸は base | OsuwariSeat | `window_points` | — |
@@ -376,8 +392,8 @@ flowchart TB
 
 | Component | Domain/Layer | Intent | Req Coverage | Key Dependencies (P0/P1) | Contracts |
 |-----------|--------------|--------|--------------|--------------------------|-----------|
-| OtherWindow（`other_window.rs`） | wintf | 窓の事実の読みと差し替えの口 | 1.5, 2.1, 2.6, 2.7, 3.1, 10.4 | DWM・User32 (P0) | Service |
-| OtherWindowWatch（`other_window_watch.rs`） | wintf | 登録・解除・絞り込み・印 | 1.8, 5.1〜5.4, 6.1〜6.5 | `TickWaker` (P0) | Event, State |
+| OtherWindow（`other_window.rs`） | wintf | 窓の事実の読みと差し替えの口 | 1.5, 2.1, 2.3, 2.6, 2.7, 3.1, 10.4 | DWM・User32 (P0) | Service |
+| OtherWindowWatch（`other_window_watch.rs`） | wintf | 登録・解除・絞り込み・印 | 1.8, 5.1〜5.4, 6.1〜6.5, 7.12 | `TickWaker` (P0) | Event, State |
 | WindowBeside（`window_beside.rs`） | wintf | 相手の窓の直上・直下に置く | 6.6, 7.1〜7.7, 7.9, 7.11, 7.12, 10.3 | `window_band` (P0) | Service, State |
 | OsuwariTarget（`follow/osuwari_target.rs`） | placement・純粋 | 座れる窓の見分けと選び方 | 1.1〜1.3, 1.5〜1.7, 2.1〜2.7, 5.4, 10.1 | OtherWindow の値の型 (P0) | Service |
 | OsuwariWatch（`follow/osuwari_watch.rs`） | placement・World | 相手の読み直し・見張りの持ち主・記録 | 1.8, 1.9, 1.11, 5.1〜5.6, 6.1〜6.5, 10.5 | OtherWindow (P0), OsuwariTarget (P0) | Service, State |
@@ -396,7 +412,7 @@ flowchart TB
 | Field | Detail |
 |-------|--------|
 | Intent | ほかの窓の事実を値にして渡し、テストで差し替えられる口を持つ |
-| Requirements | 1.5, 2.1, 2.6, 2.7, 3.1, 10.4 |
+| Requirements | 1.5, 2.1, 2.3, 2.6, 2.7, 3.1, 10.4 |
 
 **Responsibilities & Constraints**
 - 読むだけで、ほかの窓へは何も書かない。窓の中身は読まない。
@@ -421,6 +437,8 @@ pub struct WindowFacts {
     /// 見た目の枠（物理 px）。読めなければ `None`。
     pub frame: Option<RectI>,
     pub class: String,
+    /// 実行ファイルの名（フォルダを除く）。`needs_exe` が真を返したクラスの窓だけ読む。読めなければ `None`。
+    pub exe: Option<String>,
     /// 題名を頼まれたときだけ入る。
     pub title: Option<String>,
 }
@@ -437,14 +455,24 @@ pub struct LookRequest<'a> {
     pub ids: &'a [WindowId],
     /// 真なら、見えるトップレベルの窓を全部、題名つきで読む。
     pub titles: bool,
+    /// 実行ファイルの名も読むクラス名か。
+    pub needs_exe: fn(&str) -> bool,
 }
 
 pub trait OtherWindowPort {
     fn look(&self, request: LookRequest<'_>) -> WindowView;
     /// 見張りを `plan` にそろえる。新しい登録をしたら真。空の `plan` は全部を解く。
     fn watch(&mut self, plan: &WatchPlan) -> Result<bool, WatchError>;
-    /// 前に呼んだ後に知らせが届いたか（読むと倒れる）。
-    fn take_notice(&self) -> bool;
+    /// 前に呼んだ後に届いた知らせ（読むと両方の印が倒れる）。
+    fn take_notice(&self) -> Notices;
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Notices {
+    /// 事実を読み直す知らせ（重なりの変化のほかの全部）。
+    pub facts: bool,
+    /// 重なりの変化の知らせ。
+    pub order: bool,
 }
 
 /// UI スレッドの World に NonSend で据える口。本番は `OtherWindows::win32()`。
@@ -453,7 +481,9 @@ pub struct OtherWindows(Box<dyn OtherWindowPort>);
 
 - `titles` の列挙は、帯と同じく最上の窓から `GetWindow(GW_HWNDNEXT)` で辿る（`window_band.rs` の `os_top`・`os_next`・上限 4096）。重なりの順が要るので `EnumWindows` は使わない。順の保証が文書に無い。
 - 題名は `InternalGetWindowText` で読む。`GetWindowTextW` は、自分のプロセスの窓には `WM_GETTEXT` を送る（Learn）。設定などの窓は別のスレッドが持つので、相手を待つと UI スレッドが止まるおそれがある。`InternalGetWindowText` は窓の構造から直に読む。Learn はこの関数を一般の用途に勧めていないので、将来の Windows で無くなるおそれは残る。`GetWindowTextW` でほかのプロセスの窓だけを読む形は、`@設定` のように自分のプロセスの窓を名指せなくなるので採らない。
-- `cloaked` は `DWMWA_CLOAKED` が 0 でないこと。別の仮想デスクトップの窓もこれで分かる見込みで、調べの 4 で確かめる。
+- `cloaked` は `DWMWA_CLOAKED` が 0 でないこと。別の仮想デスクトップの窓もこれで分かる（調べの 4 で値は 2）。
+- **実行ファイルの名**（調べの 5）: クラス名を読んだ後、`needs_exe` が真を返した窓だけ、窓のプロセスを `OpenProcess`（`PROCESS_QUERY_LIMITED_INFORMATION`）で開き、`QueryFullProcessImageNameW` で読む。ふつうのアプリの窓ではプロセスを開かない。最小化・非表示・隠れ（cloaked）の窓でも読む。前面になった時点のスタートとタスクビューの窓は、まだ隠れているか非表示のためである。どちらかの呼び出しが断られたら（権限の高いプロセス・保護されたプロセス・終わったプロセス）`None` にし、`warn!` の `other_window_exe_unreadable`（窓の番号・クラス名・コード）を残す。判定は OsuwariTarget が決める。クラス名の一覧は areka の側が持ち、wintf は関数で受け取る。
+- **管理者の窓**（調べの 1）: ふつうの窓と同じに読む。整合性レベルは読まず、権限の欄も持たない。
 - World に `OtherWindows` が無ければ、見張りも読みも行わず相手なしとし、探すお座りがあるときは `warn!` の `osuwari_watch_unavailable` を World につき 1 行残す。本番の口は `crates/areka/src/main.rs` だけが据える。`wire_zorder_pair` には置かない。本番の結線を呼ぶテスト（`areka-session` の `ghost_switch_test_support.rs` など）まで実の OS の口を持ち、後からお座りを足したテストが外の窓に左右されるため（要件 10.4）。
 
 #### OtherWindowWatch
@@ -461,7 +491,7 @@ pub struct OtherWindows(Box<dyn OtherWindowPort>);
 | Field | Detail |
 |-------|--------|
 | Intent | 要る知らせだけを登録し、届いたら印を立てて刻みを起こす |
-| Requirements | 1.8, 5.1, 5.2, 5.3, 5.4, 6.1, 6.2, 6.4, 6.5 |
+| Requirements | 1.8, 5.1, 5.2, 5.3, 5.4, 6.1, 6.2, 6.4, 6.5, 7.12 |
 
 **Contracts**: Event [x] / State [x]
 
@@ -469,7 +499,7 @@ pub struct OtherWindows(Box<dyn OtherWindowPort>);
 /// 見張りたいもの。既定（空）は何も登録しない。
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WatchPlan {
-    /// 相手を探すお座りがある（前面の交代を受ける）。
+    /// 相手を探すお座りがある（前面の交代と、重なりの変化を受ける）。
     pub foreground: bool,
     /// 窓が現れた・隠れた・題名が変わったを受ける（`@文字列`・`#数値` があるとき）。
     pub any_window: bool,
@@ -485,24 +515,26 @@ pub struct WatchError { pub event_min: u32, pub code: u32 }
 
 | まとまり | 知らせ | 登録の幅 | いつ |
 |---|---|---|---|
-| 前面 | `EVENT_SYSTEM_FOREGROUND` | 全体 | `foreground` |
-| 窓の一覧 | `EVENT_OBJECT_SHOW`〜`HIDE`・`NAMECHANGE`・`CLOAKED`〜`UNCLOAKED` | 全体 | `any_window` |
-| 見張る窓 | `EVENT_SYSTEM_MINIMIZESTART`〜`MINIMIZEEND`・`EVENT_OBJECT_DESTROY`〜`HIDE`・`LOCATIONCHANGE`・`CLOAKED`〜`UNCLOAKED` | 調べの 4 で決める（見込みは相手のスレッド） | `windows` のスレッドごと |
+| 前面 | `EVENT_SYSTEM_FOREGROUND` | 全体（`Everywhere`） | `foreground` |
+| 重なり | `EVENT_OBJECT_REORDER` | 全体（`Everywhere`） | `foreground` |
+| 窓の一覧 | `EVENT_OBJECT_SHOW`〜`HIDE`・`NAMECHANGE`・`CLOAKED`〜`UNCLOAKED` | 全体（`Everywhere`） | `any_window` |
+| 見張る窓 | `EVENT_SYSTEM_MINIMIZESTART`〜`MINIMIZEEND`・`EVENT_OBJECT_DESTROY`〜`HIDE`・`LOCATIONCHANGE`・`CLOAKED`〜`UNCLOAKED` | 相手のスレッド（`TargetThread`） | `windows` のスレッドごと |
 
 - 登録の旗は `WINEVENT_OUTOFCONTEXT` だけ。`WINEVENT_SKIPOWNPROCESS` は付けない。利用者がゴーストの窓をクリックして前面にしたときの知らせと、`@`・`#` で名指した自分のプロセスの窓の知らせが要るため（要件 7.12）。
-- 絞り込み `is_relevant(event, hwnd, id_object, id_child, is_top_level, watched) -> bool` は純粋な関数にする。窓そのもの（`OBJID_WINDOW`・`CHILDID_SELF`）でない知らせは捨てる。文字のカーソルとポインタはここで落ちる（要件 6.4）。前面の知らせはいつも通す。破棄・位置・最小化は `watched` に在る窓だけ通す。現れた・題名・見え方は、`any_window` ならトップレベルの窓、そうでなければ `watched` の窓を通す。
-- 届く順の保証: 同じ登録の中は順どおり（Learn）。印は「変わった」の 1 つだけなので、順にも回数にも頼らない。
+- 絞り込み `is_relevant(event, hwnd, id_object, id_child, is_top_level, desktop, watched) -> bool` は純粋な関数にする。最初に重なりの変化を分け、`hwnd` がデスクトップの窓 `desktop`（`GetDesktopWindow`・クラス名 `#32769`）で `id_object` が `OBJID_CLIENT` のものだけ通す。トップレベルの窓の重なりの変化は、この形で届く（調べの 7）。最小化と復帰では相手の窓を `hwnd` にした重なりの変化も届くが、同じ操作でデスクトップの窓の分も届くので捨てる。`id_child` は調べで記録していないので見ない。残りの知らせは、窓そのもの（`OBJID_WINDOW`・`CHILDID_SELF`）でなければ捨てる。文字のカーソルとポインタはここで落ちる（要件 6.4）。前面の知らせはいつも通す。破棄・位置・最小化は `watched` に在る窓だけ通す。現れた・題名・見え方は、`any_window` ならトップレベルの窓、そうでなければ `watched` の窓を通す。
+- 通った知らせは、重なりの変化なら `order`、ほかなら `facts` の印を立て、どちらも `TickWaker::wake` で刻みを起こす。
+- 届く順の保証: 同じ登録の中は順どおり（Learn）。印は「変わった」ことだけを表すので、順にも回数にも頼らない。
 - `watch` は、今の登録との差だけを足し引きする。前面が替わるたびに全部を登録し直さない。途中で 1 つでも登録に失敗したら、その呼び出しで足した分を解き、`WatchError` を返す。
-- 窓のスレッドの番号が 0（読んだ後に窓が消えた）なら、その窓は登録せずに飛ばし、印を立てて次の刻みで読み直す。失敗には数えない。次の読みでその窓は `Missing` になり、見張る窓から外れるので、繰り返さない。0 は `SetWinEventHook` では全部のスレッドを意味するので、渡さない。
+- 窓のスレッドの番号が 0（読んだ後に窓が消えた）なら、その窓は登録せずに飛ばし、`facts` の印を立てて次の刻みで読み直す。失敗には数えない。次の読みでその窓は `Missing` になり、見張る窓から外れるので、繰り返さない。0 は `SetWinEventHook` では全部のスレッドを意味するので、渡さない。
 
 ##### State Management
 - 登録は `struct Hook(HWINEVENTHOOK)` が 1 つずつ持ち、`Drop` で `UnhookWinEvent` を呼ぶ。`Hook` の列は `OtherWindows` の中にあり、解く道は 3 つとも `Drop` を通る: 計画から外れた・空の計画を受けた・World が落ちる。失敗したら `warn!` を残す。
-- 印と見張る窓の番号は、UI スレッドの `thread_local!` に置く（知らせの関数には利用者の値を渡す欄が無い）。印は `Cell<bool>`、番号は `RefCell<Vec<isize>>`。
+- 印と見張る窓の番号は、UI スレッドの `thread_local!` に置く（知らせの関数には利用者の値を渡す欄が無い）。印は `Cell<bool>` が 2 つ（`facts`・`order`）、番号は `RefCell<Vec<isize>>`。
 
 **Implementation Notes**
 - Integration: 知らせの関数は World・記録・ロックに触れない。`TickWaker::wake` は原子変数の旗だけを書く。
 - Validation: `is_relevant` と、計画の差分を `(範囲, スレッド)` の集合で求める関数をテストで固定する。実の登録は実機で確かめる。
-- Risks: 相手のスレッドに絞ると、別のプロセスが動かした窓の知らせが届かないおそれがある。登録の表に幅の列を持たせ、調べの 4 の結果で 1 行ずつ変えられるようにした。
+- Risks: 管理者の窓の `CLOAKED`・`UNCLOAKED` が、相手のスレッドに絞った登録で届くかは試していない。ふつうの窓では届く（調べの 4）。
 
 #### WindowBeside
 
@@ -527,13 +559,15 @@ pub struct Beside {
 
 /// 望む前後の順の受け口。鍵は鎖と同じ `ZOrderChainKey`（1 体に 1 つ）。
 #[derive(Resource, Default)]
-pub struct WindowBesidePlan { /* 鍵 → (Beside・確かめの頼み・前の巡に隠れていたか */ }
+pub struct WindowBesidePlan { /* 鍵 → (Beside・確かめの頼み・前の巡に隠れていたか・書いても望みの順にならなかったか) */ }
 
 impl WindowBesidePlan {
     /// 内容が前と違うときだけ置き換えて確かめを頼む。無い鍵への `target: None` は何もしない。
     pub fn publish(&mut self, key: ZOrderChainKey, beside: Beside);
     /// 内容は同じまま、確かめだけを頼む。
     pub fn request_check(&mut self, key: ZOrderChainKey);
+    /// 重なりの変化だけがきっかけの確かめを頼む。前の書き込みで望みの順にならなかった項目には何もしない。
+    pub fn request_order_check(&mut self, key: ZOrderChainKey);
 }
 
 /// 測った重なりの 1 枚（手前から奥）。
@@ -556,7 +590,7 @@ pub(crate) fn decide_beside(stack: &[Stacked], side: Option<BesideSide>, stay_on
 | 最前面でない | 「常に手前」 | `Keep`（`back` も当てない） |
 | 最前面でない・`front` | 自分の窓に最前面のものがある（前の相手の残り） | `Band(Leave)`（最前面でない窓の最上へ移るので、相手の手前になる） |
 | 最前面でない・`front` | 自分の窓が全部、相手より手前 | `Keep` |
-| 最前面でない・`front` | 相手の 1 つ手前の、自分の窓でない窓 P が最前面でない | `After(P)`（調べの 2 が B なら `Band(Raise)`） |
+| 最前面でない・`front` | 相手の 1 つ手前の、自分の窓でない窓 P が最前面でない | `After(P)` |
 | 最前面でない・`front` | P が最前面か、P が無い | `Band(Raise)` |
 | 最前面・`front` | 自分の窓が全部、相手より手前 | `Keep` |
 | 最前面・`front` | P がある／無い | `After(P)`／`Band(Enter)` |
@@ -566,8 +600,12 @@ pub(crate) fn decide_beside(stack: &[Stacked], side: Option<BesideSide>, stay_on
 - `back` の間を数えるとき、自分のプロセスのほかの窓（同じ相手の奥に座る別のゴーストなど）は無視する。数えると、2 体が直下を奪い合って、きっかけのたびに入れ替わる。要件 7.4 の「ほかのアプリの見える窓」とも合う。
 - 書き込みは、今の並びを `back_to_front` で測り、奥の窓から順に同じ挿入位置へ置く。帯と同じ手順で、終わりの並びは元の並びになる。`After` は `os_write` で、`Band` は `window_band.rs` の `apply_op` で書く。どちらも `SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE | SWP_NOOWNERZORDER` で、書くのは自分の窓だけ（要件 7.11）。
 - 最前面でない窓の直後へ置いた最前面の窓は、最前面でなくなる（Learn の `SetWindowPos`）。最前面の窓の直後へ置いた窓は、最前面になる（`crates/wintf/src/api.rs:126-129` の実測）。要件 7.5 はこの 2 つの性質に乗る。
-- `After(P)` が失敗したら（P が消えた・断られた）、`front` はその場で `Band(Raise)` か `Band(Enter)` に替える。`back` は `warn!` を残して次のきっかけを待つ。
-- 書いた後に測り直してもう 1 回 `decide_beside` を呼び、`Keep` でなければ `window_beside_unsettled` を 1 行残す。書き直しはしない（繰り返しの輪を作らない）。
+- **挿入位置が断られたとき**: `After` が 1 枚でも失敗したら（挿入位置の窓が消えた・断られた）、`window_beside_failed` を残し、残りの窓を同じ挿入位置へは書かない。
+  - `front` は、その場で一式の全部を帯の書き方に替える。相手が最前面でなければ `Band(Raise)`、最前面なら `Band(Enter)`。
+  - `back` は順を変えず、次のきっかけを待つ。位置は付いて行く。ただし、相手が最前面でなく、「常に手前」でもないのに、自分の窓に最前面のものが残っているとき（前の相手が最前面だった）は、`Band(Leave)` だけを書く。要件 7.6 の戻しは、直下へ置けるかどうかによらない。
+  - 管理者のプロセスが持つ窓は挿入位置にできず、`SetWindowPos` がエラー 5（アクセス拒否）を返す（調べの 3）。相手が管理者の窓の `back` は、いつもこの道に入る。`front` でも、P が管理者のプロセスの窓なら断られる。調べでは、前面の管理者の窓のすぐ手前に見えない IME の窓が在り、それを P にすると断られた。上の `front` の替え方は、窓の番号でなく `HWND_TOPMOST`・`HWND_NOTOPMOST` を挿入位置にするので、この場合も含む。別の作りは足さない。
+- 書いた後に測り直してもう 1 回 `decide_beside` を呼び、`Keep` でなければ `window_beside_unsettled` を 1 行残し、項目に「望みの順にならなかった」の印を付ける。書き直しはしない（繰り返しの輪を作らない）。`After` が断られた巡には、`window_beside_unsettled` を重ねて残さない。印は測り直した結果で決める。`back` は望みの順にならないので付き、`front` は帯の書き方で望みの順になれば付かない。印は、`request_order_check` のほかのきっかけで確かめて `Keep` になったとき、書いて望みの順になったとき、項目の内容が変わったときに消す。
+- `window_beside_failed` と `window_beside_unsettled` は、印が倒れていた項目でだけ残す。管理者の窓の奥に座って相手が動き続ける間、フレームごとに同じ行が並ばない。
 
 系は 2 つに分け、`FrameFinalize` の鎖に次の順で入れる: 組の確立 → 帯 → **`apply_window_beside`** → 組の維持 → 鎖 → **`recheck_window_beside`**。
 
@@ -620,7 +658,26 @@ pub fn pick_target(target: &OsuwariTarget, last: Option<WindowId>, view: &Window
 ```
 
 - 題名は両方を `to_lowercase` にして、含むかを比べる。題名を持つ窓のうち手前から見て最初の座れる窓を取る。
-- シェルの窓はクラス名の表 `SHELL_CLASSES` で見分ける。見込みは `Progman`・`WorkerW`・`XamlExplorerHostIslandWindow`・`Windows.UI.Core.CoreWindow` で、調べの 5 で実際の値に置き換える。タスクバー（`Shell_TrayWnd`・`Shell_SecondaryTrayWnd`）は入れない（要件 2.3）。
+- シェルの窓は、クラス名と実行ファイルの名の組の表 `SHELL_CLASSES: &[(&str, &str)]` で見分ける（調べの 5）。クラス名は字面どおり、実行ファイルの名は大文字と小文字を区別せずに比べる。値は次の 11 組で、「前面」は前面になったのを見た組、「在った」は窓の一覧に在っただけの組、「未確認」は調べで見ておらず、Windows の部品の名として知られている組である。
+
+  | クラス名 | 実行ファイル | 何の窓か | 調べ |
+  |---|---|---|---|
+  | `Progman` | `explorer.exe` | デスクトップ | 前面 |
+  | `WorkerW` | `explorer.exe` | デスクトップ | 在った |
+  | `ForegroundStaging` | `explorer.exe` | タスクビューと Alt+Tab の途中 | 前面 |
+  | `XamlExplorerHostIslandWindow` | `explorer.exe` | タスクビュー・Alt+Tab | 前面 |
+  | `ApplicationFrameWindow` | `explorer.exe` | 入力パネル（Win+.） | 前面 |
+  | `Windows.UI.Core.CoreWindow` | `SearchHost.exe` | スタート・検索 | 前面 |
+  | `Windows.UI.Core.CoreWindow` | `explorer.exe` | シェルの部品 | 在った |
+  | `Windows.UI.Core.CoreWindow` | `TextInputHost.exe` | 入力パネル・IME | 在った |
+  | `Windows.UI.Core.CoreWindow` | `ShellHost.exe` | シェルの部品 | 在った |
+  | `Windows.UI.Core.CoreWindow` | `StartMenuExperienceHost.exe` | スタート | 未確認 |
+  | `Windows.UI.Core.CoreWindow` | `ShellExperienceHost.exe` | シェルの部品 | 未確認 |
+
+- `LookRequest.needs_exe` には「`SHELL_CLASSES` のどれかの組のクラス名か」を渡す。クラス名が表に在るのに `exe` が `None` の窓は `Shell` とする。取り違えても直前の窓か基準の矩形に座るだけで、逆にシェルの窓へ座らせるとマスコットが見えない所へ行くため。`@`・`#` で名指したときは `Shell` を当てない（要件 2.4）。
+- 次の窓は表に入れず、座れる窓のままにする: タスクバー（`Shell_TrayWnd`・`Shell_SecondaryTrayWnd`・要件 2.3）、ストアアプリの枠（`ApplicationFrameWindow` と `ApplicationFrameHost.exe`）、設定アプリなどアプリ自身の `Windows.UI.Core.CoreWindow`、エクスプローラーのフォルダの窓（`CabinetWClass`）。
+- `unsittable` は、変わらない理由（`Missing`・`Owned`・`OwnProcess`・`Shell`・`LoopsBack`）を、変わりうる理由（`Minimized`・`Hidden`・`Cloaked`・`FrameUnreadable`）より先に返す。シェルの窓は前面になった時点で隠れていることがあり、`Cloaked` を先に返すと、下の「見張る窓」に入るため。
+- 管理者の窓はほかの窓と同じに判定する（調べの 1・要件 2.7）。権限を見る理由は `Unsittable` に置かない。
 - 自分に戻る相手は、キャラクターの窓（スコープ）を単位にたどる。位置がスコープごとに決まるからである。候補の窓の持ち主から始め、組の子なら組の親へ、座っているなら相手の窓の持ち主へ進む。`me` に着いたら `LoopsBack`、areka の窓でない相手か、座っていない窓に着いたら座れる。候補が自分の窓か自分のバルーンなら、始めから `me` なので `LoopsBack` になる。`\1` が同じゴーストの `\0` に座るのは、`\0` が `\1` に座っていなければ許す。たどるときは、選んでいる途中の窓自身の今の相手を使わない。`me` を通らない輪に入っても終わるよう、通ったスコープを覚える。
 - 直前の窓がもう無い（`Missing`）ときは `last` を `None` にして返す。最小化・非表示・別の仮想デスクトップのときだけ覚えておく。窓の番号は使い回されるので、閉じた窓の番号を覚えていると、別の窓を直前の窓と取り違える。
 - 見張る窓: 直前の窓と、`@`・`#` に当たる窓は、座れなくても入れる（最小化から戻ったことを知るため・要件 5.4）。前面の窓は、座れるか、理由が変わりうるもの（`Minimized`・`Hidden`・`Cloaked`・`FrameUnreadable`）のとき入れる。復帰の途中で前面になった窓が、後から座れるようになるため。自分の窓・シェルの窓・所有された窓・もう無い窓は入れない。`#数値` の窓が現れたことは、窓の一覧の知らせで分かる。
@@ -708,8 +765,10 @@ pub struct OsuwariSeat {
 pub struct Retargeted {
     /// 相手か相手の矩形が変わった窓。
     pub windows: Vec<Entity>,
-    /// OS の知らせがあったフレームか（前後の順の確かめのきっかけ）。
+    /// 事実を読み直したフレームか（前後の順の確かめのきっかけ）。
     pub noticed: bool,
+    /// 重なりの変化の知らせがあったフレームか（前後の順の確かめだけのきっかけ）。
+    pub reordered: bool,
 }
 
 /// 見張りの状態（World に 1 つ）。
@@ -724,15 +783,16 @@ pub(super) fn acquire_osuwari_target(world: &mut World, window: Entity);
 
 `refresh_osuwari_targets` の手順:
 
-1. `OsuwariSeat` を持つ窓のうち、`--target=fix` でなく、組の子でないものを集める（探す窓）。探す窓の列が前と同じで、印も立っていなければ戻る。この比べで確保は起きない（要件 6.3）。
+1. `OsuwariSeat` を持つ窓のうち、`--target=fix` でなく、組の子でないものを集める（探す窓）。`take_notice` で 2 つの印を取り出して倒す。探す窓の列が前と同じで `facts` が立っていなければ、`order` を `reordered` に写して戻る。`look` は呼ばない。この比べで確保は起きない（要件 6.3・6.4）。
 2. 探す窓が無ければ、空の計画で `watch` を呼んで全部を解き、戻る。別の吸着・シェルの切り替え・ゴーストの終了と切り替え・窓の破棄・組の子になったことは、どれも「探す窓の列が変わった」として同じ道を通る（要件 6.1・6.2）。
-3. 印を倒してから `look` で読み、探す窓を席の順・スコープの順に `pick_target` へ通す。`SeatLinks` は今の部品の相手から作り、1 つ選ぶごとに更新する。先に座っている窓が残り、後から座る窓が `LoopsBack` になる。同じフレームで互いを名指したときは、後の順の窓が断られる（要件 2.5）。窓の組の作り方が変わって戻る形になったときは、窓が追い合って動く知らせで次のフレームに選び直され、そこで止まる。
+3. 印を倒した後に `look` で読み、探す窓を席の順・スコープの順に `pick_target` へ通す。`SeatLinks` は今の部品の相手から作り、1 つ選ぶごとに更新する。先に座っている窓が残り、後から座る窓が `LoopsBack` になる。同じフレームで互いを名指したときは、後の順の窓が断られる（要件 2.5）。窓の組の作り方が変わって戻る形になったときは、窓が追い合って動く知らせで次のフレームに選び直され、そこで止まる。
 4. 全部の `watch` を合わせた計画で見張りをそろえる。新しい登録をしたら 3 をもう 1 回行う。
 5. 相手の番号か矩形が変わった窓の部品を書き換え、`clip` を `Clear` に戻して `windows` に入れる。番号が変わった窓は `osuwari_target_changed` を 1 行残す。お座りの部品が在るのに探す窓の列に居ない窓（組の子になった窓）は、`target` を `None`・`clip` を `Clear` に戻す。古い相手が残ると、前後の順と自分に戻る相手の判定がその相手を読むため。この書き換えは、手順 2 で戻る前にも行う。
 
 - `frame_system` では、結線のある席が 1 つも無いときの早い戻りより**前**で呼ぶ。最後のゴーストが終わったフレームでも見張りを解くため。アプリの終了では World の破棄で `Hook` が解ける。
 - **失敗**（要件 6.5）: `watch` が `Err` を返したら、`error!` の `osuwari_watch_failed` を 1 行残し、`failed` を立て、全部の相手を無しにする。`failed` の間は登録をやり直さない。探す窓の列が変わったとき（お座りを始め直したとき）に 1 回だけやり直す。窓が消えただけのときは `Err` にならない（OtherWindowWatch の節）。
 - `acquire_osuwari_target` は、始めた窓 1 つだけを `pick_target` へ通し、その窓の `watch` を今の計画に足す（ほかの窓の分は引かない）。そのうえで `searching` を空にして刻みを起こす。次の `refresh_osuwari_targets` は「探す窓の列が変わった」として、全体の計画を作り直す。ほかの窓の変化の知らせは、印を倒さないのでそのまま次へ残る。登録に失敗したら、上の「失敗」と同じに扱い、始めた窓は相手なしで基準の矩形に座る。`searching` は空にせず始めた窓を足し、次の刻みがやり直しを重ねないようにする。
+- 最大化・最小化・復帰では、最後の知らせの時点で枠と見え方が最後の値になっている（調べの 6）。枠が落ち着くまで次の刻みも読む仕組みは作らない。
 - `--interval=` は読まない（要件 5.5）。
 
 ### runtime
@@ -752,7 +812,7 @@ pub(super) fn resit_retargeted(world: &mut World, seat: GhostSeatId, changed: &[
 /// 相 9（差し替え）の直後・相 10 の前。表示している面の点を窓の部品へ写す。
 pub(super) fn push_osuwari_points<S: ShownRatioSource + ?Sized>(source: &S, seat: GhostSeatId, world: &mut World, in_flight: &mut dyn FnMut(Entity) -> bool);
 /// 相 18（連鎖の解き直し）の直後。席の望む前後の順を出す。
-pub(super) fn publish_beside(world: &mut World, seat: GhostSeatId, noticed: bool);
+pub(super) fn publish_beside(world: &mut World, seat: GhostSeatId, noticed: bool, reordered: bool);
 ```
 
 - **座り直し**: 窓ごとに、動いていれば `in_flight`（`TimedWindows::defer_resnap`）で着いた後へ回す。DPI の整合待ちなら見送る。それ以外は `resit_osuwari(world, window, false, PlacementRoute::Resnap)` を呼ぶ。相手は部品に書いてあるので、見送った窓は、着いたフレームの `arrive` か、待ちが解けたフレームの拡大率の相が新しい相手で置き直す。知らせを取りこぼす道は無い（要件 5.9）。ドラッグ中の窓は今の `resit_now` がドラッグの終わりへ回し、次のドラッグの知らせは新しい相手の矩形で収める（要件 5.8）。
@@ -760,7 +820,7 @@ pub(super) fn publish_beside(world: &mut World, seat: GhostSeatId, noticed: bool
   - 値が変わったお座りの窓は、窓の大きさが表示の大きさと同じなら座り直す。違うなら、同じフレームの大きさの着地（相 11・14）が新しい点で 1 回だけ座り直させる。大きさと点が同時に変わっても、計算は 1 回で済む。
   - 動いている窓は印だけを付け、整合待ちの窓は部品だけを書く（上と同じ）。
 - **前後の順**（`desired_beside`）: 席のキャラクターの窓のうち、`target` があり `seated == Target` のものを集め、相手が同じ席の窓のものを除き、スコープ番号がいちばん小さい窓の相手と `--zorder=` を採る（要件 7.8・7.10）。除くのは、一式をまとめて動かすので、一式の中の窓を基準に置けないため。相手がほかのゴーストの窓なら、そのゴーストが採る相手へ、ゴーストを単位にたどる。自分に戻り、たどった中で自分の席の番号がいちばん大きければ、`target: None` を出す（要件 7.13）。1 体だけが譲るので、残りの順は両立する。一式は、席の全スコープのキャラクターとバルーンの窓。該当が無ければ `target: None` を出す。受け口に項目が無ければ何もしないので、座ったことの無いゴーストでは何も走らない。
-- **きっかけ**（要件 7.12）: 内容が変わったときは `publish` が、次のどれかのときは `request_check` が確かめを頼む: `noticed`（前面の交代と相手の変化）・`WindowBandQueue` が空でない（`\v`・`\![set,windowstate,…]`）・`ZOrderChainPlan.dirty`（`\![set,zorder,…]`）。後ろの 2 つは、相 12・13 が同じフレームに積み、確定段が倒すので、この相からはまだ見える。
+- **きっかけ**（要件 7.12）: 内容が変わったときは `publish` が、次のどれかのときは `request_check` が確かめを頼む: `noticed`（前面の交代と相手の変化）・`WindowBandQueue` が空でない（`\v`・`\![set,windowstate,…]`）・`ZOrderChainPlan.dirty`（`\![set,zorder,…]`）。後ろの 2 つは、相 12・13 が同じフレームに積み、確定段が倒すので、この相からはまだ見える。どれも無く `reordered` だけのときは `request_order_check` で頼む。
 
 ### surfaces.txt から窓まで
 
@@ -805,24 +865,25 @@ pub struct ShownOsuwariPoint {
 | 見切れの状態・どちらに座っているか | `OsuwariSeat`（窓） | `osuwari_seat.rs`（消すのは `osuwari_watch.rs`） | 同上 |
 | 探す窓の列・見張りの計画・失敗の印 | `OsuwariWatch`（資源） | `osuwari_watch.rs` | World と一緒 |
 | OS の登録 | `OtherWindows`（NonSend） | `other_window_watch.rs` | 計画から外れた・World の破棄 |
-| 知らせの印・見張る窓の番号 | `thread_local!` | 知らせの関数・`watch` | プロセスの終了 |
+| 知らせの 2 つの印・見張る窓の番号 | `thread_local!` | 知らせの関数・`watch`・`take_notice` | プロセスの終了 |
 | 望む前後の順 | `WindowBesidePlan`（資源） | `osuwari_follow.rs` が出し、系が消す | 相手なしの戻しが済んだ・窓が消えた |
 | お座りの点 | `ShownOsuwariPoint`（窓） | `osuwari_follow.rs` | 窓と一緒 |
 
 ## OS の口と unsafe の不変条件
 
-束縛に足す名前: `SetWinEventHook`・`UnhookWinEvent`・`HWINEVENTHOOK`・`WINEVENTPROC`・`WINEVENT_OUTOFCONTEXT`・使う `EVENT_*`・`OBJID_WINDOW`・`CHILDID_SELF`・`DwmGetWindowAttribute`・`DWMWA_EXTENDED_FRAME_BOUNDS`・`DWMWA_CLOAKED`・`InternalGetWindowText`・`GetCurrentProcessId`。`unsafe` を綴る新しいファイルは `other_window.rs` と `other_window_watch.rs` だけで、`window_beside.rs` は `window_band.rs` と `other_window.rs` の安全な関数を使う。
+束縛に足す名前: `SetWinEventHook`・`UnhookWinEvent`・`HWINEVENTHOOK`・`WINEVENTPROC`・`WINEVENT_OUTOFCONTEXT`・使う `EVENT_*`・`OBJID_WINDOW`・`OBJID_CLIENT`・`CHILDID_SELF`・`DwmGetWindowAttribute`・`DWMWA_EXTENDED_FRAME_BOUNDS`・`DWMWA_CLOAKED`・`InternalGetWindowText`・`GetCurrentProcessId`・`OpenProcess`・`PROCESS_QUERY_LIMITED_INFORMATION`・`QueryFullProcessImageNameW`（`CloseHandle`・`GetDesktopWindow` は既にある）。`unsafe` を綴る新しいファイルは `other_window.rs` と `other_window_watch.rs` だけで、`window_beside.rs` は `window_band.rs` と `other_window.rs` の安全な関数を使う。
 
 | `unsafe` の場所 | 頼る不変条件 |
 |---|---|
 | 窓の読み（`IsWindow`・`GetWindow`・`IsIconic`・`GetClassNameW` ほか） | 渡すのは窓の番号と、呼び出しの間だけ生きるスタックの入れ物と、その長さ。消えた番号には OS が失敗か 0 を返す。番号が別の窓に使い回されても、読むだけなので壊すものは無く、事実は読むたびに取り直す |
 | `DwmGetWindowAttribute` | 渡す入れ物の型と大きさが属性と合う（枠は `RECT`、隠れは `u32`）。失敗の値なら入れ物を読まない |
 | `InternalGetWindowText` | 渡す長さは入れ物の長さ以下。返った長さの範囲だけを読む |
+| `OpenProcess`・`QueryFullProcessImageNameW`・`CloseHandle` | 開く権限は `PROCESS_QUERY_LIMITED_INFORMATION` だけ。取っ手が空なら使わない。開いた取っ手は同じ関数の中で、読みの成否によらず 1 回だけ閉じる。渡す長さは入れ物の長さで、成功したときに返った長さの範囲だけを読む。プロセスの番号が使い回されても、読むだけなので壊すものは無い |
 | `SetWinEventHook` | 知らせの関数は `'static` の `extern "system" fn`。呼ぶのは UI スレッドで、`WinApp` がメッセージの待ちを回す。知らせは登録したスレッドに届く（Learn）。スレッドに絞る登録では、番号 0 を渡す前に断る |
 | `UnhookWinEvent`（`Drop`） | 登録と同じスレッドで 1 回だけ呼ぶ。`Hook` は `!Send`（生のポインタを持つ）で、`OtherWindows` は NonSend なので、UI スレッドの外へ出ない。`Hook` は複製できない |
-| 知らせの関数 | 引数のポインタを辿らない。`thread_local!` の `Cell` と `try_borrow` だけを使い、panic しない |
+| 知らせの関数 | 引数のポインタを辿らない。触る状態は `thread_local!` の `Cell` と `try_borrow` だけで、panic しない。`GetDesktopWindow` は引数が無く、返る番号は比べるだけに使う |
 
-**入れ子の呼び出し**: 知らせの関数は、World を借りている最中にも呼ばれうる（刻みの中で別のスレッドの窓へメッセージを送って待つ間など）。World に触れないので、借用の衝突は起きない。見張る窓の列が書き換え中で借りられないときは、関わる知らせとみなして印を立てる。余分な読み直しが 1 回増えるだけで、取りこぼさない。`watch` は列の書き換えと OS の呼び出しを分け、列を借りたまま OS を呼ばない。
+**入れ子の呼び出し**: 知らせの関数は、World を借りている最中にも呼ばれうる（刻みの中で別のスレッドの窓へメッセージを送って待つ間など）。World に触れないので、借用の衝突は起きない。見張る窓の列が書き換え中で借りられないときは、関わる知らせとみなして `facts` の印を立てる。余分な読み直しが 1 回増えるだけで、取りこぼさない。`watch` は列の書き換えと OS の呼び出しを分け、列を借りたまま OS を呼ばない。
 
 ## Error Handling
 
@@ -832,9 +893,10 @@ pub struct ShownOsuwariPoint {
 |---|---|---|
 | 知らせを登録できない | 相手なしとして基準の矩形に座る（6.5） | `error!` `osuwari_watch_failed`（知らせの番号・コード） |
 | 見た目の枠が読めない | その窓を座れない窓にする（2.6） | 相手が変わったときの行の理由 |
+| 実行ファイルの名が読めない | クラス名が `SHELL_CLASSES` に在る窓なので、`active` ではシェルの窓とする | `warn!` `other_window_exe_unreadable`（窓の番号・クラス名・コード） |
 | 登録の解除に失敗 | 続ける。届いた知らせは絞り込みで落ちる | `warn!` |
-| 窓を挿入位置に置けない | `front` は帯の書き方に替える。`back` は次のきっかけまで待つ | `warn!` `window_beside_failed` |
-| 書いた後の順が望みと違う | 書き直さない。次のきっかけで直す | `warn!` `window_beside_unsettled` |
+| 窓を挿入位置に置けない（管理者のプロセスの窓・消えた窓） | `front` は帯の書き方に替える。`back` は順を変えず、重なりの変化のほかのきっかけまで待つ。ただし、最前面でない相手へ移って自分の窓が最前面に残っているときは `Band(Leave)` だけを書く（7.6） | `warn!` `window_beside_failed`（「望みの順にならなかった」の印が倒れていた項目だけ） |
+| 書いた後の順が望みと違う | 書き直さない。重なりの変化のほかのきっかけで直す | `warn!` `window_beside_unsettled`（同じ印が倒れていた項目だけ。`After` が断られた巡には残さない） |
 | `point.osuwaripos` の値が読めない | その行だけ無視（8.7） | `warn!`（見出しと行の原文） |
 
 ### Monitoring
@@ -854,21 +916,21 @@ pub struct ShownOsuwariPoint {
 ### 純粋な関数のテスト（窓の事実を注入する）
 
 - `pick_target`: 前面が座れる・座れないときの直前の窓・どちらも無い・前面が自分のゴースト（1.1〜1.3）。`@文字列` の大文字と小文字・重なりの順・座れない窓を飛ばす（1.5）。`#数値` の当たりと外れ（1.6・1.7）。
-- `unsittable`: 理由の全部と、名指しで 2.2・2.3 の除外が外れること、タスクバーが `active` で座れること（2.1〜2.6）。
+- `unsittable`: 理由の全部と、名指しで 2.2・2.3 の除外が外れること、タスクバーが `active` で座れること（2.1〜2.6）。`SHELL_CLASSES` の全部の組、同じクラス名で実行ファイルが違う窓（`SystemSettings.exe`・`ApplicationFrameHost.exe`）が座れること、実行ファイルの名が読めない窓、隠れているシェルの窓が `Shell` になること（2.3）。
 - 自分に戻る相手（2.5）: 互いに座り合う 2 つ・3 つの窓、自分の窓、自分のバルーン、組の子を通って親に戻る形は断る。A の `\0` が B の `\1`・B の `\0` が A の `\1` に座る形と、`\1` が同じゴーストの `\0` に座る形は許す。先に座っていた窓が残ること。
 - 見張る窓: 最小化中の直前の窓と当たる窓が入り、シェルと自分の窓ともう無い窓が入らないこと。直前の窓が閉じたら忘れること（5.4・6.4）。
 - `seat_position`: 正典の相手に座る 5 行と見切れの 4 行（3.2・4.8）。比率 0.5 の 2 つの相手（3.4）。見切れでの比率の覚え直し（4.1）。`--margin=` の 4 辺の境目と `--noclip`（4.3・4.4）。相手なしで今の結果と同じ値（4.5）。
 - `ClipState`: 状態の表の全部の行。大きさの違う 2 つの DPI を交互に渡して 1 往復で止まること、200% のモニタから 100% のモニタの窓へ移って収まるときは相手に座ること、DPI が同じで大きさだけ変われば相手へ戻ること、相手が変われば解けること（4.6・4.7）。
 - `scale_point`: 等倍・200%・負の倍率・端の値（8.3・8.4）。
 - `decide_beside`: 決まりの表の全部の行。間に見えない窓と自分の別の窓が居る `back`・最前面の相手・「常に手前」（7.1〜7.7）。
-- `is_relevant`: カーソル・ポインタ・子の窓・見張っていない窓の知らせが落ちること（6.4）。
+- `is_relevant`: カーソル・ポインタ・子の窓・見張っていない窓の知らせが落ちること（6.4）。重なりの変化は、デスクトップの窓の `OBJID_CLIENT` だけが通ること（7.12）。
 - surfaces.txt の読みと配り: 両方のブレス・範囲の見出し・後勝ち・無い番号への追記・読めない値（8.1・8.7・8.9）。
 
 ### World を使うテスト（偽の `OtherWindowPort`）
 
 - 始めた呼び出しの中で相手の位置に座ること。指定し直しで直前の窓を引き継ぎ、止める・シェルの切り替えで忘れること（1.3・1.4）。
 - 登録の増減: `fix` と組の子では登録 0。2 つのお座りの片方を止めても残り、最後の 1 つで 0 に戻ること。止める道は、別の吸着・シェルの切り替え・窓の破棄・ゴーストの終了の 4 つ（6.1・6.2）。
-- 知らせの無いフレームで `look` が 1 回も呼ばれないこと（6.3）。登録した後の読み直しで、間の変化を拾うこと。座っている窓を閉じてデスクトップが前面になったとき、見張る窓が空になり、`failed` が立たず、基準の矩形に座ること（5.3）。
+- 知らせの無いフレームと、重なりの変化だけのフレームで `look` が 1 回も呼ばれないこと（6.3・6.4）。登録した後の読み直しで、間の変化を拾うこと。座っている窓を閉じてデスクトップが前面になったとき、見張る窓が空になり、`failed` が立たず、基準の矩形に座ること（5.3）。
 - 登録の失敗で相手なし・`error!` 1 行・やり直しは始め直しのときだけ（6.5）。
 - 時間をかけた移動の途中と DPI の整合待ちの途中に相手が動き、着いた・解けたフレームで新しい相手に座ること。始めが `Held` だった移動でも同じこと（5.9）。ドラッグ中に相手が変わること（5.8）。
 - 点だけの変化で座り直すこと、大きさと点が同時に変わって位置の計算が 1 回であること、点を書いていないシェルで部品が付かず位置が今と同じこと（8.5・8.8）。
@@ -878,12 +940,12 @@ pub struct ShownOsuwariPoint {
 
 ### 帯の偽の OS と、テストが作る実の窓
 
-- 偽の OS（`window_band_tests.rs` の `double`）: 書く順・挿入位置・旗・失敗のときの替え方・隠れた窓を出した巡の確かめ・鎖が変わった巡の 2 回目の確かめ（6.6・7.9・7.11・7.12）。
+- 偽の OS（`window_band_tests.rs` の `double`）: 書く順・挿入位置・旗・失敗のときの替え方・隠れた窓を出した巡の確かめ・鎖が変わった巡の 2 回目の確かめ・望みの順にならなかった項目を重なりの変化だけでは確かめ直さないこと・`back` の挿入位置が断られて自分の窓が最前面に残っていれば `Band(Leave)` だけを 1 回書くこと・断られ続けても `window_beside_failed` が 1 行であること・`front` が帯の書き方で望みの順になった後は重なりの変化で確かめ直すこと（6.6・7.6・7.9・7.11・7.12）。
 - 実の窓（`window_beside_real_tests.rs`）: テストが作った窓を相手にして、直上・直下・最前面の相手・戻しを測る。外の窓の有無に左右されないよう、自分の窓どうしの前後だけを主張する。
 
 ### 実機でしか確かめられないもの
 
-- 「実機の調べと分かれ道」の 1〜7。
+- 「実機の調べと分かれ道」の 1〜7（結果は `research.md` の 11 章）。
 - 正典の記述例 4 つ: メモ帳を前面にし、動かす・大きさを変える・最大化・最小化・閉じるを行い、`osuwari_target_changed`・`osuwari_seated`・`window_beside_applied` から読む。管理者として動く窓の結果も同じ記録から読む（10.5）。
 - `front` で前面の窓をクリックした後と、`back` でゴーストをクリックした後の順。交代モードで出した最初の画面。
 
@@ -891,12 +953,14 @@ pub struct ShownOsuwariPoint {
 
 - 座っていないとき: 1 フレームに、`OsuwariSeat` を持つ窓が無いことの確かめが 1 回。OS の登録 0・確保 0。
 - 座っているが何も動かないとき: 探す窓の列の比べと、お座りの点の比べだけ。OS に触らない。
+- 重なりの変化だけのとき: 重なりの測り 1 回。窓の事実は読まない。
 - 相手が動いている間: 1 フレームに `look` が 1〜2 回（2〜3 枚）と、重なりの測り 1 回。同じフレームの多数の知らせは 1 回にまとまる。
 - `@文字列` のとき: 窓の出入りと題名の変化のフレームだけ、見えるトップレベルの窓を全部読む。
 
 ## 正典との差と対応表（要件 9）
 
 - 改める行（今の行番号）: 144（お座りの点にはタグの倍率を掛ける・`--x=`・`--y=` には掛けない・根拠の実測はお座り位置を測っていないこと）・582（相手を探す）・583（`--origin=osuwari` の点）・585 と 587（見切れの余裕・相手があるときのモニタ）・591（`--noclip`）・592（きっかけに相手の変化を足す・`--interval=` の意味）。
+- 管理者の窓の行に書くこと: `active`・`@`・`#` のどれでもほかの窓と同じに座り、付いて行く。`front` は効く。`back` の順だけは OS が断るので変わらない。根拠は `research.md` の 11 章と、仕上げの実機の確かめ。
 - 足す行: 要件 9.3 の一覧のとおり。加えて、`back` の間に居る自分のプロセスの窓を数えないことと、同じゴーストのほかのスコープの窓に座れること。
 - `sakura-script.toml` の 2 行（`\![set,alignmenttodesktop,方向]`・`\![set,alignmentondesktop,方向]`）の説明を改め、行は足さない。
 

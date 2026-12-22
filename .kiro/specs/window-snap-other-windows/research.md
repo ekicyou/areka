@@ -300,3 +300,148 @@
 3. 題名は `InternalGetWindowText` で読む。`GetWindowTextW` は自分のプロセスの別のスレッドの窓で応答を待つ。
 4. `back` の間に居るほかのゴーストの窓は、割り込みに数えない。数えると、同じ相手の奥に座る 2 体が並び順を奪い合う。
 5. 自分に戻る相手は、位置と前後の順で分けて見る。位置はスコープごとに決まるので、スコープを単位にたどり、戻るときだけ断る。前後の順はゴーストに 1 つなので、両立しないときは席の番号のいちばん大きいゴーストだけが譲り、座ることは断らない。ゴーストの単位で断る形は、位置の決まる組み合わせ（A の `\0` が B の `\1`、B の `\0` が A の `\1`）まで断るので採らない。同じ考え方で、`\1` が同じゴーストの `\0` に座ることも許す。
+
+## 11. 実機の調べの結果
+
+- 日付と機械: 2026-12-22・Windows 11 Pro 10.0.26300・モニタ 2 枚。
+- 道具: `crates/pilot/examples/pilot-other-window-watch/`。道具はふつうの権限で動かし、項 1 と 3 の相手だけを管理者として起こした（`target_admin=Some(true)`）。
+- 記録は追跡しないフォルダに在って残らないので、根拠の行をここに写す。長い行は「…」で略す。
+
+### 11.1 7 項の結果
+
+| # | 結果 | 根拠 | 限り |
+|---|---|---|---|
+| 1 管理者の窓の知らせと枠 | **A** | 11.2 の ⑴。前面は全体の登録に、位置・破棄・最小化・非表示・表示は相手のスレッドに絞った登録に、全体と同じ数だけ届いた。枠も読めた | 管理者の窓の `CLOAKED`・`UNCLOAKED` は試していない。相手は道具の窓 1 枚 |
+| 2 前面の窓のすぐ手前の窓を挿入位置にする | **A**（6 回中 6 回） | 11.2 の ⑵。前面のプロセスの見えない IME の窓でも、道具の見える窓でも置けた | 前面の窓がふつうの権限のとき。管理者の窓は項 3 |
+| 3 管理者の窓を挿入位置にする | **B**（6 回中 0 回） | 11.2 の ⑶。どれもエラー 5（アクセス拒否）。管理者の窓のすぐ手前に居る IME の窓を挿入位置にしても断られた（3 回中 3 回） | 帯の書き方で管理者の窓の手前へ出る形は、項 3 では走らせていない。すぐ手前の IME の窓の持ち主のプロセスは記録していない（エラーの番号から管理者のプロセスの窓とみられる） |
+| 4 相手のスレッドに絞った登録 | **A**（8 種の全部） | 11.2 の ⑷。窓自身が動いたとき・別のプロセスが動かした、隠した、終わらせたとき・仮想デスクトップの切り替えで、絞った登録と全体の登録に同じ数だけ届いた | 仮想デスクトップの切り替えは 1 往復。題名の変化は絞った登録では調べていない（いつも全体で登録する） |
+| 5 シェルの窓のクラス名の重なり | **B** | 11.2 の ⑸。`Windows.UI.Core.CoreWindow` を `SystemSettings.exe` が、`ApplicationFrameWindow` を `ApplicationFrameHost.exe` が使う | そのとき動いていたアプリだけの結果。IME は 11.3 |
+| 6 最後の枠の後の知らせ | **A**（24 回中 24 回） | 11.2 の ⑹。最後の知らせの時点で、枠と見え方が最後の値になっていた | 相手は道具の窓。読みの間隔が粗いので、枠が変わったのを読んだ時刻が知らせより後になる回があるが、知らせの時点の値で判定している |
+| 7 前面の交代の後の重なり | **B**（24 回中 8 回が遅れる） | 11.2 の ⑺。次の画面の更新では 24 回とも最上に居たが、8 回は知らせの関数が戻った時点で最上に居らず、最上に居ると読めたのは最長 10.15 ミリ秒後。刻みがこの間に来ると見落とす | タスクバーでの切り替えは試していない。遅れの長さは 2 回目の走りの値を採る。1 回目の走り（同じく B・次の画面の更新では 24 回とも最上）の `late_ms` は、道具の測り方を直す前の値なので使わない |
+
+項 7 の遅れた 8 回の内訳は、Alt+Tab が 5 回、別のプロセスが前面にした場合が 3 回で、クリックと、窓が自分で前面になった場合は 0 回だった。
+
+### 11.2 根拠の行
+
+⑴ 項 1
+
+```
+elevated item=1,3 target_admin=Some(true) valid=true frame=211,200,689,589 vis=1 min=0 cloak=0
+SUMMARY item=1 result=A thread_enough=true thread_hooks_refused=0 steps_happened=true frame_readable=true FOREGROUND=global:2 LOCATIONCHANGE=thread:6,global:6 DESTROY=thread:1,global:1 MINIMIZESTART=thread:1,global:1 MINIMIZEEND=thread:1,global:1 HIDE=thread:2,global:2 SHOW=thread:1,global:1 …
+```
+
+⑵ 項 2
+
+```
+place item=2 case=as_is after=0x31109c after_class=IME background=1 reset=Ok(()) written=Ok(()) placed=true own_topmost=false fg_kept=true ok=true
+place item=2 case=window_in_front after=0x3b11f2 after_class=PilotOtherWindowOwn background=1 reset=Ok(()) written=Ok(()) placed=true own_topmost=false fg_kept=true ok=true
+SUMMARY item=2 result=A cases=6 ok=6 …
+```
+
+先の 2 回の走りは、`as_is` が 3 回とも成功し、`window_in_front` は道具が前提の窓を手前へ出せずに飛ばしたので `INCONCLUSIVE` だった。上の行は、道具を直した後の走りである。
+
+⑶ 項 3
+
+```
+place item=3 case=behind_foreground after=0x790fe0 after_class=PilotOtherWindowElevated background=1 reset=Ok(()) written=Err(5) placed=false own_topmost=false fg_kept=true ok=false
+place item=3 case=in_front after=0xdd10f0 after_class=IME background=1 reset=Ok(()) written=Err(5) placed=false own_topmost=false fg_kept=true ok=false
+place item=3 case=behind_background written=Err(5) ok=false
+SUMMARY item=3 result=B cases=6 ok=0 …
+```
+
+⑷ 項 4
+
+```
+scope item=4 event=LOCATIONCHANGE by=other thread=1 global=1
+scope item=4 event=HIDE by=other thread=1 global=1
+scope item=4 event=CLOAKED by=desktop thread=1 global=1
+scope item=4 event=UNCLOAKED by=desktop thread=1 global=1
+scope item=4 event=DESTROY by=kill thread=1 global=1
+notice item=4 step=desktop_new t=11650.8 event=CLOAKED scope=thread hwnd=0x2106b2 obj=0 frame=291,260,889,729 vis=1 min=0 cloak=2 above=1
+SUMMARY item=4 result=A LOCATIONCHANGE=A MINIMIZESTART=A MINIMIZEEND=A HIDE=A SHOW=A CLOAKED=A UNCLOAKED=A DESTROY=A …
+```
+
+⑸ 項 5
+
+```
+seen item=5 class=[Windows.UI.Core.CoreWindow] exe=[SearchHost.exe] shell=true
+seen item=5 class=[ForegroundStaging] exe=[explorer.exe] shell=true
+seen item=5 class=[XamlExplorerHostIslandWindow] exe=[explorer.exe] shell=true
+seen item=5 class=[ApplicationFrameWindow] exe=[explorer.exe] shell=true
+seen item=5 class=[Progman] exe=[explorer.exe] shell=true
+overlap item=5 class=[Windows.UI.Core.CoreWindow] app=[SystemSettings.exe]
+overlap item=5 class=[ApplicationFrameWindow] app=[ApplicationFrameHost.exe]
+SUMMARY item=5 result=B seen=7 overlap=2 not_opened=[] …
+```
+
+シェルの窓は、前面の知らせの時点で隠れているか非表示のことがある。
+
+```
+foreground item=5 step=start t=866.9 by=notice hwnd=0x3025c class=[Windows.UI.Core.CoreWindow] exe=[SearchHost.exe] frame=640,204,2240,1704 vis=1 min=0 cloak=2 topmost=true
+foreground item=5 step=task_view t=6961.6 by=notice hwnd=0x9010ae class=[XamlExplorerHostIslandWindow] exe=[explorer.exe] frame=0,0,2880,1800 vis=0 min=0 cloak=0 topmost=true
+foreground item=5 step=input_panel t=216799.8 by=notice hwnd=0x590eea class=[ApplicationFrameWindow] exe=[explorer.exe] frame=-1323,1074,-603,1874 vis=1 min=0 cloak=2 topmost=true
+```
+
+⑹ 項 6
+
+```
+settle item=6 step=maximize#0 last_change_ms=3.5 last_notice_ms=9.4 last_notice=LOCATIONCHANGE result=A
+settle item=6 step=minimize#0 last_change_ms=138.9 last_notice_ms=125.3 last_notice=MINIMIZESTART result=A
+settle item=6 step=restore_min#0 last_change_ms=32.1 last_notice_ms=46.0 last_notice=MINIMIZEEND result=A
+SUMMARY item=6 result=A cases=24 ok=24 …
+```
+
+⑺ 項 7
+
+```
+idle item=7 reorder_in_500ms=0
+switch item=7 case=alt_tab/fast#2 t=16133.5 at_notice=1 at_tick=0 tick_ms=151.5 fg_at_tick=true top_lag_ms=10.15 off_top_until_ms=3.78 callback_ms=0.53 polls=2 longest_gap_ms=6.37 reorder=5 reorder_saw_top_ms=6.47 result=B
+order item=7 raised=slow written=Ok(()) moved=true fg_kept=true reorder=2
+carrier item=7 event=REORDER hwnd=0x1000c class=#32769 obj=-4 count=54
+SUMMARY item=7 part=reorder arrives=yes in_switches=yes in_order_only=yes carriers=1
+SUMMARY item=7 result=B cases=24 late=8 skipped=0 off_top_at_tick=0 never_on_top=0 max_top_lag_ms=10.15 late_with_reorder_on_top=8 …
+```
+
+重なりの変化の知らせ（`EVENT_OBJECT_REORDER`）は、24 回の交代と、前面を替えずに重なりだけを変えた 4 回の全部で届いた。54 件のどれも、窓の番号はデスクトップの窓（クラス名 `#32769`）、対象の番号は `OBJID_CLIENT`（-4）だった。遅れた 8 回では、どれも前面の窓が最上に居る時点の知らせが 1 件以上あった。
+
+項 1・4・6 の最小化と復帰では、相手の窓の番号と `OBJID_WINDOW`（0）の組でも届いた（18 件）。どの操作でも、デスクトップの窓の分が一緒に届いている。子の番号は記録していない。
+
+```
+notice item=1 step=minimize t=205818.7 event=REORDER scope=global hwnd=0x790fe0 obj=0 frame=-31989,-32000,-31697,-31950 vis=1 min=1 cloak=0 above=0
+notice item=1 step=minimize t=205818.9 event=REORDER scope=global hwnd=0x1000c obj=-4 frame=- vis=1 min=0 cloak=0 above=0 class=#32769
+```
+
+### 11.3 `SHELL_CLASSES` の値
+
+クラス名と実行ファイルの名の組で持つ。
+
+| クラス名 | 実行ファイル | 調べで見たか |
+|---|---|---|
+| `Progman` | `explorer.exe` | 前面（デスクトップをクリック） |
+| `ForegroundStaging` | `explorer.exe` | 前面（タスクビュー・Alt+Tab） |
+| `XamlExplorerHostIslandWindow` | `explorer.exe` | 前面（タスクビュー・Alt+Tab） |
+| `ApplicationFrameWindow` | `explorer.exe` | 前面（入力パネル・2 回の走りのうち 1 回） |
+| `Windows.UI.Core.CoreWindow` | `SearchHost.exe` | 前面（スタート・検索） |
+| `WorkerW` | `explorer.exe` | 一覧に在った。前面にはならなかった |
+| `Windows.UI.Core.CoreWindow` | `explorer.exe`・`TextInputHost.exe`・`ShellHost.exe` | 一覧に在った。前面にはならなかった |
+| `Windows.UI.Core.CoreWindow` | `StartMenuExperienceHost.exe`・`ShellExperienceHost.exe` | 見ていない。Windows の部品の名として知られているので足す |
+
+- 表に入れない窓: `Shell_TrayWnd`（一覧に在った）・`Shell_SecondaryTrayWnd`（見ていない）はタスクバーで、`active` でも座れる窓にする。`ApplicationFrameWindow` と `ApplicationFrameHost.exe` の組はストアアプリの枠なので、座れる窓のままにする。
+- **IME**: 手で操作した 40 秒の間に、開発者が Windows Terminal の PowerShell（クラス名 `CASCADIA_HOSTING_WINDOW_CLASS`）で日本語の変換を 1 回した。Windows Terminal が前面に居た約 11.6 秒の間に、IME の窓は前面にならなかった。前面でない窓は `active` の相手にならないので、IME の変換の窓のための組は足さない。試したのは変換 1 回・アプリ 1 つで、メモ帳では試していない。
+
+```
+foreground item=5 step=manual t=243896.1 by=notice hwnd=0x650eb2 class=[CASCADIA_HOSTING_WINDOW_CLASS] exe=[WindowsTerminal.exe] frame=475,542,2465,1617 vis=1 min=0 cloak=0 topmost=false
+foreground item=5 step=manual t=255496.6 by=notice hwnd=0x10180 class=[Progman] exe=[explorer.exe] frame=-2560,0,2880,1800 vis=1 min=0 cloak=0 topmost=false
+```
+
+### 11.4 知らせごとの登録の幅
+
+| 知らせ | 幅 | 登録する時 |
+|---|---|---|
+| `EVENT_SYSTEM_FOREGROUND` | `Everywhere` | 相手を探すお座りがある |
+| `EVENT_OBJECT_REORDER` | `Everywhere` | 同上 |
+| `EVENT_OBJECT_SHOW`・`HIDE`・`NAMECHANGE`・`CLOAKED`・`UNCLOAKED`（窓の一覧） | `Everywhere` | `@文字列`・`#数値` のお座りがある |
+| `EVENT_SYSTEM_MINIMIZESTART`・`MINIMIZEEND`（見張る窓） | `TargetThread` | 見張る窓がある |
+| `EVENT_OBJECT_DESTROY`・`SHOW`・`HIDE`（見張る窓） | `TargetThread` | 同上 |
+| `EVENT_OBJECT_LOCATIONCHANGE`（見張る窓） | `TargetThread` | 同上 |
+| `EVENT_OBJECT_CLOAKED`・`UNCLOAKED`（見張る窓） | `TargetThread` | 同上 |
