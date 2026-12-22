@@ -403,6 +403,7 @@ fn on_opened(ticket: Ticket) {
         foreground_taken = foreground_now() == host,
         "[menu::on_opened] menu opened"
     );
+    super::report_opened(ticket);
 }
 
 fn on_closed(ticket: Ticket) {
