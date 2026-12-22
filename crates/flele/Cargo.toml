@@ -5,9 +5,9 @@ description = "Game and mascot audio on XAudio2: BGM, voice, sound effect and am
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
+publish = false # 最初の版を手で出すまでは crates.io へ出さない
 license.workspace = true
 repository.workspace = true
-publish = false # 最初の版を手で出すまでは crates.io へ出さない
 
 [features]
 default = ["wav", "vorbis", "flac", "mp3"]

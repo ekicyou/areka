@@ -13,7 +13,7 @@
   - _Dispatch: mechanical — 依存と機能の対応表を設計が与える_
   - _Requirements: 14.6, 14.7, 15.1, 15.3, 15.5, 15.9, 15.10, 15.12_
 
-- [ ] 1.2 MPL-2.0 の許可を symphonia の一族に限って足し、依存とクレートを steering に書く
+- [x] 1.2 MPL-2.0 の許可を symphonia の一族に限って足し、依存とクレートを steering に書く
   - `deny.toml` と `about.toml` の両方に、`Cargo.lock` に実際に入った symphonia の一族だけの例外を書き、`deny.toml` の頭の MPL を締め出すという説明を実際の決まりに合わせる
   - 第三者のライセンスの一覧のひな型に、MPL-2.0 のクレートのソースの在りかを出す枝を足し、一覧を作り直す
   - `tech.md` に足した依存と許可を承認の日付と一緒に書き、`structure.md` に新しいクレートを書く

@@ -56,6 +56,9 @@ Rust 2024を前提にしたマルチクレート構成です。wintfはbevy_ecs�
 - **rectangle-pack** (=0.4.2): アトラスへの画像の詰め込み（`areka-emo-atlas`）
 - **image** (0.25.10・`default-features = false`＋`png`・`webp`): 動く絵（APNG・動く WebP）の重ね済みのコマ・待ち時間・繰り返し回数を読む（`areka-emo-atlas` だけが使い、本番のソースで綴るのは `decode/image_arm.rs` の 1 ファイル・意図的依存追加＝2026-10-04 `areka-P0-animated-image-decode` の要件討議で承認済）。静止画は今までどおり WIC で読む。機能 `gif` は足さない（動く GIF は扱わない＝開発者裁定）。既定の機能は `exr`／`avif` 経由で `paste`（RUSTSEC-2024-0436）を引くので切る。推移的依存の `png` 0.18 が `flate2` 1.1（`miniz_oxide` 0.9）と `miniz_oxide` 0.8 を本番の木へ入れる（`cargo tree -e normal -p areka-emo-atlas -i flate2` で確かめられる）。`wintf` は前から開発専用の依存として持っている
 - **image-webp** (0.2.5・crates.io の公開版・機能は指定しない＝`image` が既定の機能のまま引く〔`cargo tree -e features -i image-webp`〕): `image` の WebP の読み手（`areka-emo-atlas` の `image` だけが使う・意図的依存追加＝2026-10-04 承認済）。0.2.4 までの公開版は透過のある動く WebP のコマに前のコマを残すので 0.2.5 より下へ戻さない（検体のテスト `areka-emo-atlas` の `decode/image_arm_tests.rs`・`samples_e2e_tests.rs` が見張る）。
+- **symphonia** (0.6・`Cargo.lock` は 0.6.1・`default-features = false`・任意の依存・**MPL-2.0**): wav（PCM・ADPCM）・Ogg Vorbis・FLAC・MP3 のデコード。引くのは `crates/flele/Cargo.toml` だけで、flele の機能 `wav`・`vorbis`・`flac`・`mp3`（既定で全部入り）が、要る symphonia の機能を選ぶ。4 つとも切ると symphonia は組み込まれない（意図的依存追加＝2026-12-23 `flele` の要件討議で承認済）
+  - `Cargo.lock` に増えるのは、symphonia の一族 11 個（`symphonia`・`symphonia-bundle-flac`・`symphonia-bundle-mp3`・`symphonia-codec-adpcm`・`symphonia-codec-pcm`・`symphonia-codec-vorbis`・`symphonia-common`・`symphonia-core`・`symphonia-format-ogg`・`symphonia-format-riff`・`symphonia-metadata`）と、`extended`（MIT）・`num-complex`（MIT OR Apache-2.0）・`regex-lite`（MIT OR Apache-2.0）
+  - **MPL-2.0 を許すのは symphonia の一族だけ**（2026-12-23 承認）。全体の許可の一覧には入れず、`deny.toml` の `exceptions` と `about.toml` のクレートごとの表に、同じ 11 個の名前を書く。名前の一括指定はできないので、版上げで一族のクレートが増えたら両方に足す。一族のソースは改変せずに使う。ソースの在りかは `about.hbs` が `THIRD-PARTY-NOTICES.md` に書き出す
 - 上の一覧は本番（`[dependencies]`）の外部クレートを 2026-10-04 の棚卸㉑で突き合わせて足したもの。開発専用の依存は載せない
 
 ### dola クレート依存
