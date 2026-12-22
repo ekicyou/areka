@@ -1,6 +1,6 @@
 //! お座りの相手の読み直しと、ほかの窓の見張りの持ち主。
 //!
-//! 部品 [`OsuwariSeat`] の `target` と `last_sat` を書くのはこのモジュールだけで、相手の番号か矩形が
+//! 部品 [`OsuwariSeat`] の `target` と `last_sat` を決めるのはこのモジュールだけで（始め直しは前の値を写す）、相手の番号か矩形が
 //! 変わったら `clip` も始めの値に戻す。
 
 use bevy_ecs::prelude::*;
@@ -43,6 +43,8 @@ struct OsuwariWatch {
     unavailable_noted: bool,
     /// 登録に失敗したか。立っている間は、知らせや `stale` があっても、探す窓が変わるまで登録をやり直さない。
     failed: bool,
+    /// お座りを始めたときの登録の失敗で相手を失い、まだ座り直していない窓。次の刻みで返す。
+    unseated: Vec<Entity>,
 }
 
 /// 席の相の前に 1 回呼ぶ。知らせがあったか相手を探すお座りが変わったフレームだけ、相手を選び直して見張りをそろえる。
@@ -56,6 +58,13 @@ pub fn refresh_osuwari_targets(world: &mut World) -> Retargeted {
         reordered: notices.order,
         ..Retargeted::default()
     };
+    if let Some(mut watch) = world.get_resource_mut::<OsuwariWatch>()
+        && !watch.unseated.is_empty()
+    {
+        out.windows = std::mem::take(&mut watch.unseated);
+        out.windows
+            .retain(|&window| world.get::<OsuwariSeat>(window).is_some());
+    }
     if is_settled(world, notices.facts) {
         return out;
     }
@@ -68,20 +77,92 @@ pub fn refresh_osuwari_targets(world: &mut World) -> Retargeted {
         release_watch(world, &mut watch);
     } else {
         out.noticed = world.contains_non_send::<OtherWindows>();
-        if !out.noticed && !std::mem::replace(&mut watch.unavailable_noted, true) {
-            warn!(
-                event = "osuwari_watch_unavailable",
-                "ほかの窓を読む口が無いので、相手の窓は無しとして基準の矩形に座る"
-            );
+        if !out.noticed {
+            note_unavailable(&mut watch);
         }
         for (who, window, pick) in choose_and_watch(world, &mut watch) {
-            if set_target(world, who, window, pick.target, pick.reason) {
+            if set_target(world, who, window, pick.target, pick.reason)
+                && !out.windows.contains(&window)
+            {
                 out.windows.push(window);
             }
         }
     }
     world.insert_resource(watch);
     out
+}
+
+/// 始めたばかりの 1 つの窓の相手を、その場で決める。
+///
+/// 知らせの印は倒さず、見張りは足すだけにする。全体の計画は次の刻みが作り直す。
+pub(super) fn acquire_osuwari_target(world: &mut World, window: Entity) {
+    let Some(who) = characters(world)
+        .find(|c| c.window == window)
+        .map(|c| c.who)
+    else {
+        return;
+    };
+    let Some((target, last)) = world
+        .get::<OsuwariSeat>(window)
+        .map(|seat| (seat.spec.target.clone(), seat.last_sat))
+    else {
+        return;
+    };
+    if target == OsuwariTarget::Fix {
+        set_target(world, who, window, None, format_args!("Fix"));
+        return;
+    }
+    let mut watch = std::mem::take(&mut *world.get_resource_or_init::<OsuwariWatch>());
+    if !world.contains_non_send::<OtherWindows>() {
+        note_unavailable(&mut watch);
+        world.insert_resource(watch);
+        return;
+    }
+    let mut pick = pick_target(&target, last, &look(world), who, &links(world));
+    set_last(world, window, pick.last);
+    let mut plan = watch.plan.clone();
+    plan.foreground = true;
+    plan.any_window |= needs_any_window(&target);
+    plan.windows.append(&mut pick.watch);
+    plan.windows.sort_unstable();
+    plan.windows.dedup();
+    match align_watch(world, &plan) {
+        Ok(_) => {
+            watch.plan = plan;
+            watch.failed = false;
+            watch.stale = true;
+            TickWaker::new().wake();
+        }
+        Err(error) => {
+            fail_watch(world, &mut watch, error);
+            pick.target = None;
+            pick.reason = TargetReason::WatchFailed;
+            let all: Vec<_> = searchers(world).map(|s| (s.who, s.window)).collect();
+            watch.searching = all.iter().map(|&(_, window)| window).collect();
+            clear_child_targets(world);
+            for (who, other) in all.into_iter().filter(|&(_, other)| other != window) {
+                if set_target(world, who, other, None, TargetReason::WatchFailed)
+                    && !watch.unseated.contains(&other)
+                {
+                    watch.unseated.push(other);
+                }
+            }
+            if !watch.unseated.is_empty() {
+                TickWaker::new().wake();
+            }
+        }
+    }
+    set_target(world, who, window, pick.target, pick.reason);
+    world.insert_resource(watch);
+}
+
+fn note_unavailable(watch: &mut OsuwariWatch) {
+    if !std::mem::replace(&mut watch.unavailable_noted, true) {
+        warn!(
+            event = "osuwari_watch_unavailable",
+            "ほかの窓を読む口が無いので、相手の窓は無しとして基準の矩形に座る"
+        );
+    }
 }
 
 /// 探す窓が前と同じで、読み直すきっかけも無いか（座っていない間も毎フレーム通るので、確保も OS の呼び出しもしない）。
@@ -126,10 +207,7 @@ fn choose_and_watch(
                 }
             }
             Err(error) => {
-                log_watch_failed(error);
-                watch.failed = true;
-                // 失敗した口には、前の登録が残っている。
-                release_watch(world, watch);
+                fail_watch(world, watch, error);
                 for (_, _, pick) in &mut picks {
                     pick.target = None;
                     pick.reason = TargetReason::WatchFailed;
@@ -207,11 +285,16 @@ fn plan_of(world: &World, picks: &[(SeatScope, Entity, TargetPick)]) -> WatchPla
     windows.dedup();
     WatchPlan {
         foreground: true,
-        any_window: searchers(world).any(|s| match s.seat.spec.target {
-            OsuwariTarget::Title(_) | OsuwariTarget::Handle(_) => true,
-            OsuwariTarget::Active | OsuwariTarget::Fix => false,
-        }),
+        any_window: searchers(world).any(|s| needs_any_window(&s.seat.spec.target)),
         windows,
+    }
+}
+
+/// 窓の一覧の変化の知らせが要る相手の形か。
+fn needs_any_window(target: &OsuwariTarget) -> bool {
+    match target {
+        OsuwariTarget::Title(_) | OsuwariTarget::Handle(_) => true,
+        OsuwariTarget::Active | OsuwariTarget::Fix => false,
     }
 }
 
@@ -220,6 +303,13 @@ fn align_watch(world: &mut World, plan: &WatchPlan) -> Result<bool, WatchError> 
         Some(mut port) => port.watch(plan),
         None => Ok(false),
     }
+}
+
+/// 登録の失敗を記録し、見張りを全部解く（失敗した口には、前の登録が残っている）。
+fn fail_watch(world: &mut World, watch: &mut OsuwariWatch, error: WatchError) {
+    log_watch_failed(error);
+    watch.failed = true;
+    release_watch(world, watch);
 }
 
 /// 見張りを全部解く。

@@ -21,6 +21,9 @@ use crate::source::GhostTitles;
 use crate::spawn::{GhostWindows, spawn_ghost_windows};
 use crate::sticky_group_ledger::{apply_set_sticky, seed_sticky_descript};
 
+#[path = "follow_osuwari_acquire_tests.rs"]
+mod acquire;
+
 const OWN_PROCESS: u32 = 10;
 const APP_PROCESS: u32 = 20;
 const EDITOR: WindowId = WindowId(500);
@@ -854,15 +857,12 @@ fn a_refused_registration_is_recorded_once_and_unseats_everyone() {
 
 #[test]
 fn a_refusal_after_the_second_reading_removes_the_first_registration_too() {
-    use wintf::ecs::world::tick_waker::testing;
-    let _guard = testing::lock();
     let mut rig = Rig::new();
     let window = rig.one(ACTIVE);
     rig.os.borrow_mut().while_watching = vec![|os| {
         os.foreground = Some(BROWSER);
         os.refuse = REFUSED;
     }];
-    testing::clear();
 
     let (_, events) = capture(|| rig.frame());
 
@@ -873,7 +873,6 @@ fn a_refusal_after_the_second_reading_removes_the_first_registration_too() {
     );
     assert_eq!(rig.target(window), None);
     assert_eq!(rig.watched(), WatchPlan::default());
-    assert!(!testing::woken(), "失敗したまま次の刻みを起こした");
 }
 
 #[test]

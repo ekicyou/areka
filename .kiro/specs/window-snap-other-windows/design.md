@@ -748,7 +748,7 @@ pub struct OsuwariSeat {
 }
 ```
 
-- **始め**（要件 1.4）: `begin_osuwari` は、今の部品があれば `last_sat` だけを新しい部品へ写す。部品を据えた後、座らせる前に `acquire_osuwari_target(world, window)` を呼び、その場で相手を読む。知らせは待たない。`end_osuwari` は部品ごと外すので、直前の窓は忘れる。
+- **始め**（要件 1.4）: `begin_osuwari` は、今の部品があれば `last_sat` を新しい部品へ写す。前の `target` も写すが、`osuwari_target_changed` の前後を比べるためだけで、同じ呼び出しの中で決め直す（`--target=fix` へ替えたときは、理由 `Fix` で相手が無くなったと残す）。`\![set,alignmenttodesktop,default]` で descript のお座りへ戻る時も指定し直しとして扱い、直前の窓を引き継ぐ。部品を据えた後、座らせる前に `acquire_osuwari_target(world, window)` を呼び、その場で相手を読む。知らせは待たない。`end_osuwari` は部品ごと外すので、直前の窓は忘れる。
 - **位置の計算**: `place_osuwari` は部品の `target` を `SeatInput.target` に渡す。モニタは、相手があれば `OfTarget`、無ければ今の決まり。相手があった計算の後は `monitor` を `None` に戻す。相手が無くなった次の計算は、今ある「控えが無ければ窓の中心（ドラッグ中はカーソル）のモニタ」の道に入り、以後は控えが働く（要件 3.6）。
 - **お座りの点**: 窓の部品 `ShownOsuwariPoint`（emo-present の型）があれば、書かれた軸を `scale_point` で今の窓の大きさへ写す。書かれていない軸と、部品の無い窓は、`CanonDefaultBasepos` の点のまま（上下に裏返しても下端・要件 8.2）。
 - **台本の移動**: `clip` と `seated` も `SeatCommit` に載せ、比率と同じく書き込みが通った後に確定する。`SeatCommit` は計算したときの `target` も持ち、確定のときに部品の `target` と違っていれば `clip` と `seated` を書かない。時間をかけた移動の途中で相手が変わったとき、始めの状態で上書きすると、着いた後の座り直しが新しい相手を断るため（要件 5.9）。
@@ -783,6 +783,8 @@ struct OsuwariWatch {
     stale: bool,
     /// 口が無いことの記録を残した。
     unavailable_noted: bool,
+    /// 始めの登録の失敗で相手を失った、ほかの窓。次の読み直しが `Retargeted.windows` に入れて返す。
+    unseated: Vec<Entity>,
     failed: bool,
 }
 
@@ -802,7 +804,7 @@ pub(super) fn acquire_osuwari_target(world: &mut World, window: Entity);
 
 - `frame_system` では、結線のある席が 1 つも無いときの早い戻りより**前**で呼ぶ。最後のゴーストが終わったフレームでも見張りを解くため。アプリの終了では World の破棄で `Hook` が解ける。
 - **失敗**（要件 6.5）: `watch` が `Err` を返したら、`error!` の `osuwari_watch_failed` を 1 行残し、`failed` を立て、全部の相手を無しにする。`failed` の間は登録をやり直さない。探す窓の列が変わったとき（お座りを始め直したとき）に 1 回だけやり直す。窓が消えただけのときは `Err` にならない（OtherWindowWatch の節）。
-- `acquire_osuwari_target` は、始めた窓 1 つだけを `pick_target` へ通し、その窓の `watch` を今の計画に足す（ほかの窓の分は引かない）。そのうえで `failed` を倒し、`stale` を立てて刻みを起こす（`failed` が残っていると `stale` は読まれない）。次の `refresh_osuwari_targets` は全体の計画を作り直す。`searching` を空にする形は採らない。次の刻みの前に最後の探す窓が消えると、列が空のまま変わらず、見張りが残り続けるため。ほかの窓の変化の知らせは、印を倒さないのでそのまま次へ残る。登録に失敗したら、上の「失敗」と同じに扱い、始めた窓は相手なしで基準の矩形に座る。`stale` は立てず、`searching` に始めた窓を足し、次の刻みがやり直しを重ねないようにする。
+- `acquire_osuwari_target` は、始めた窓 1 つだけを `pick_target` へ通し、その窓の `watch` を今の計画に足す（ほかの窓の分は引かない）。そのうえで `failed` を倒し、`stale` を立てて刻みを起こす（`failed` が残っていると `stale` は読まれない）。次の `refresh_osuwari_targets` は全体の計画を作り直す。`searching` を空にする形は採らない。次の刻みの前に最後の探す窓が消えると、列が空のまま変わらず、見張りが残り続けるため。ほかの窓の変化の知らせは、印を倒さないのでそのまま次へ残る。登録に失敗したら、上の「失敗」と同じに扱い、始めた窓は相手なしで基準の矩形に座る。`stale` は立てず、`searching` を今の探す窓の列にそろえ、次の刻みがやり直しを重ねないようにする。ほかの窓も相手を失うので `unseated` へ入れ、その窓があるときだけ刻みを起こす。その場で座り直させないのは、時間をかけた移動と DPI の整合待ちの扱いが `refresh_osuwari_targets` の呼び手にあるため。
 - 最大化・最小化・復帰では、最後の知らせの時点で枠と見え方が最後の値になっている（調べの 6）。枠が落ち着くまで次の刻みも読む仕組みは作らない。
 - `--interval=` は読まない（要件 5.5）。
 

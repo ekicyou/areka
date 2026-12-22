@@ -14,7 +14,7 @@ use wintf::ecs::{DPI, Point, SizeI, WindowHandle, WindowPos};
 use super::super::basepos::{BaseposResolver, CanonDefaultBasepos};
 use super::super::config::Alignment;
 use super::super::display_scaling::seat_display_scaling;
-use super::super::osuwari_args::{OsuwariNote, OsuwariSpec, OsuwariTarget, parse_descript_osuwari};
+use super::super::osuwari_args::{OsuwariNote, OsuwariSpec, parse_descript_osuwari};
 use super::super::reset_pos::DefaultPlacementBasis;
 use super::super::seat::{GhostSeatId, seat_ghost_name};
 use super::super::seat_windows::{seat_state, seat_windows};
@@ -22,6 +22,7 @@ use super::super::spawn::GhostWindowMarker;
 use super::super::sticky_group_ledger::StickyGroupLedger;
 use super::super::windowposition::scale_signed;
 use super::super::{AuthorDpi, scope_scaling};
+use super::osuwari_watch::acquire_osuwari_target;
 use super::sticky_follow::follow_sticky_seat_unborn;
 use super::{
     Anchor, AnchorSource, Anchored, AxisRatios, BalloonFollow, BalloonFollowTrigger,
@@ -256,9 +257,9 @@ fn write_seat(world: &mut World, window: Entity, commit: SeatCommit) -> bool {
     true
 }
 
-/// お座りを始める。組の子なら当てずに偽。指定し直しは前の比率を引き継がない。
+/// お座りを始める。組の子なら当てずに偽。指定し直しは直前に座れた窓だけを引き継ぎ、前の比率は引き継がない。
 ///
-/// 今の大きさのまま大きさの変化の一本道で座らせる。大きさが読めないかドラッグ中なら向きだけ変え、
+/// 相手の窓をこの場で決め、今の大きさのまま大きさの変化の一本道で座らせる。大きさが読めないかドラッグ中なら向きだけ変え、
 /// 座らせるのは次に位置を書く道に回す。
 pub fn begin_osuwari(
     world: &mut World,
@@ -283,17 +284,6 @@ pub fn begin_osuwari(
         return false;
     }
     warn_ignored_options(seat, &ghost, scope, notes);
-    match spec.target {
-        OsuwariTarget::Fix => {}
-        OsuwariTarget::Active | OsuwariTarget::Title(_) | OsuwariTarget::Handle(_) => info!(
-            event = "osuwari_no_target_search",
-            seat = %seat,
-            ghost,
-            scope,
-            target = ?spec.target,
-            "相手の窓は探さず、基準の矩形に座る"
-        ),
-    }
     let descript = match (by_script, world.get::<AnchorSource>(window)) {
         (false, _) => Anchor::Osuwari,
         (true, Some(s)) => s.descript,
@@ -317,15 +307,24 @@ pub fn begin_osuwari(
         options = ?spec,
         "お座りを始めた"
     );
+    // `target` は前と比べて変化を 1 行だけ記録するために写し、すぐ下で決め直す。
+    let (target, last_sat) = world
+        .get::<OsuwariSeat>(window)
+        .map_or((None, None), |before| (before.target, before.last_sat));
     world.entity_mut(window).insert((
         Anchored(Anchor::Osuwari),
         AnchorSource {
             descript,
             by_script,
         },
-        OsuwariSeat::new(spec),
+        OsuwariSeat {
+            target,
+            last_sat,
+            ..OsuwariSeat::new(spec)
+        },
     ));
     sync_drag_writer(world);
+    acquire_osuwari_target(world, window);
     resit_now(world, window, PlacementRoute::MoveCue);
     true
 }
