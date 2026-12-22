@@ -85,6 +85,7 @@
 7. If ファイルが無い・開けない・形式を読めないとき, the flele shall その音を鳴らさず、理由を呼び手に知らせ、ファイル名と理由の記録を 1 行残し、ほかの音を鳴らし続ける。
 8. If Windows に WMA を読む機能が無いとき（N エディションなど）, the flele shall WMA のファイルだけを基準 7 のとおりに扱い、ほかの形式は鳴らす。
 9. If 鳴らしている途中でファイルの続きを読めなくなったとき, the flele shall その音を止め、終わりの通知（Requirement 6）を「失敗」の理由で出し、記録を 1 行残す。
+10. When 鳴らすよう頼まれた音の最初のサンプルを鳴らす前に、その音の音量・再生速度・バランス・位置・一時停止・フェードの変更を頼まれたとき, the flele shall 最初のサンプルからその変更を効かせる。
 
 ### Requirement 3: BGM のループの区間
 **Objective:** As a ゲームの作者, I want イントロの後の決めた範囲だけを繰り返せること, so that 曲を切れ目なく流し続けられる
@@ -95,6 +96,7 @@
 3. Where ループするよう頼まれ、区間を省かれたとき, the flele shall ファイルの全体を区間として扱う。
 4. If 区間の始まりが終わり以上であるとき、または区間が音声の長さの外にあるとき, the flele shall その音を鳴らさず、誤りを呼び手に返し、記録を 1 行残す。
 5. The flele shall 区間のサンプルの番号を、ファイルに書かれたサンプリング周波数で数える（出力のデバイスの周波数に左右されない）。
+6. If 長さが前もって分からない音声で、区間の終わりに着く前にファイルが終わったとき, the flele shall Requirement 2 の基準 9 のとおりに扱う。
 
 ### Requirement 4: フェードとクロスフェード
 **Objective:** As a ゲームの作者, I want 曲や環境音を決めた長さでなめらかに出し入れできること, so that 場面の変わり目を作れる
@@ -104,7 +106,7 @@
 2. The flele shall フェードの途中の音量を、始めの値・目標の値・命令の時刻・長さ・今の時刻だけで決める（更新が遅れたら、過ぎた時間の分だけ進める）。
 3. When フェードの終わりの時刻に着いたとき, the flele shall 音量を目標の値ちょうどにする。
 4. Where 「終わったら止める」を付けて頼まれたとき, the flele shall フェードの終わりの時刻にその音を止める（フェードアウト）。
-5. Where 鳴らし始めと一緒にフェードインを頼まれたとき, the flele shall 最初のサンプルを音量 0% で鳴らし、目標の音量へ動かす。
+5. Where 鳴らし始めと一緒にフェードインを頼まれたとき, the flele shall 音量を命令の時刻に 0% とし、目標の音量へ動かす（読み込みのために鳴り始めが命令の時刻より遅れたときは、その時刻の途中の音量から鳴らし始める）。
 6. When 呼び手が、新しい BGM・長さ・命令の時刻を渡してクロスフェードを頼んだとき, the flele shall 鳴っている BGM を全部 0% へ動かして止め、新しい BGM を 0% から指定の音量へ動かし、どちらも同じ命令の時刻と長さで進める。
 7. When フェードの途中の音に新しいフェードを頼まれたとき, the flele shall 前のフェードを捨て、その時点の音量から新しいフェードを始める。
 8. When フェードの途中の音の音量を直接変えられたとき, the flele shall フェードを捨て、音量を渡された値にする。
@@ -180,6 +182,8 @@
 3. When 呼び手が状態を求めたとき, the flele shall 系統とマスターの音量・ミュートと、ダッキングの今の割合を返す。
 4. When 読み出した BGM または環境音の値を、鳴らし始めの値（Requirement 2.3）として渡されたとき, the flele shall 読み出したときの位置・音量・再生速度・バランス・ループの区間で鳴らし始める。
 5. While 音がループしている間, the flele shall 位置として、繰り返した回数を足さずに、今鳴らしている場所を返す。
+6. While 音を読み込んでいる間, the flele shall その音を「読み込み中」として返し、まだ分からない値（サンプリング周波数・長さ）を「分からない」として返す。
+7. If 音声の長さが見積もりしか無いとき, the flele shall 長さを「分からない」として返す。
 
 ### Requirement 11: 音声のデバイスが無いとき・失ったとき
 **Objective:** As a areka の利用者, I want スピーカーやヘッドホンを抜き差ししても areka が止まらないこと, so that 音の出ない環境でも会話が進み、つなげばまた音が出る
@@ -234,7 +238,7 @@
 3. When `tools/crates-io.ps1` を引数なしで走らせたとき, the 公開の確認 shall flele を足す前と同じ公開する一覧で成功する〔仮 1〕。
 4. The flele shall 公開の API の全部に doc コメントを持ち、束縛の型を公開の API に出さない（`tools/bindings-api-guard.ps1` が成功する）。
 5. The flele shall 本番の依存に、`publish = false` のクレート（`areka-actor` を含む）を入れない。
-6. The flele の作業 shall MPL-2.0 の許可を symphonia の一族のクレートに限って `deny.toml` と `about.toml` の両方に足し、`deny.toml` の頭の説明（MPL を締め出すという文）を実際の決まりに合わせて直す。
+6. The flele の作業 shall MPL-2.0 の許可を symphonia の一族のクレートに限って `deny.toml` と `about.toml` の両方に足し、`deny.toml` の頭の説明（MPL を締め出すという文）を実際の決まりに合わせて直す。第三者のライセンスの一覧のひな型 `about.hbs` には、MPL-2.0 のクレートのソースの在りかを出す行を足す。
 7. When ライセンスの検査（`cargo deny check`）と第三者のライセンスの一覧の生成（`cargo about generate`）を走らせたとき, the 依存の確認 shall 成功し、`THIRD-PARTY-NOTICES.md` に symphonia のソースの在りかが載る。
 8. The flele の作業 shall 足した依存と許可を、承認の日付と一緒に `tech.md` に書き、新しいクレートを `structure.md` に書く。
 9. While `readme-viewer` が `main` に着地し、このブランチに取り込まれるまでの間, the flele の作業 shall `Cargo.lock` と `THIRD-PARTY-NOTICES.md` を変えない。
