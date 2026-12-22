@@ -162,9 +162,9 @@ crates/flele/
 ├── examples/
 │   └── novel_scene.rs          # サンプル（音を合成して実行ファイルの隣に書き、4 段を順に鳴らす）
 ├── src/
-│   ├── lib.rs                  # crate の説明と、公開の型の再輸出だけ
+│   ├── lib.rs                  # crate の説明と、公開の型の再輸出と、now()
 │   ├── types.rs                # Bus・SoundId・PlayRequest・Position・Looping・SeekTo・Fade・FadeIn・Ducking・Notice・EndReason・FailureKind・Error
-│   ├── status.rs               # Snapshot・SoundStatus・FadeStatus・BusStatus・SoundState
+│   ├── status.rs               # Snapshot・SoundStatus・FadeStatus・BusStatus
 │   ├── api.rs                  # Mixer（呼び手の口）・Reply・値の検査・番号の発行・閉じ方
 │   ├── engine/
 │   │   ├── mod.rs              # エンジンのスレッドの入口（受け口のループ）と Msg・Command
@@ -282,7 +282,8 @@ stateDiagram-v2
 - **停止と、最後まで鳴ることが重なる**: どちらもエンジンが順に処理する。先に処理した方が音を一覧から取り出し、後の方は音を見つけられない（停止の命令には「音が無い」を返し、終わりの合図は捨てる）。
 - **喪失と終わりが重なる**: 喪失のとき、エンジンは音ごとに voice を時計で進む出力の上に作り直す。古い voice の合図は、voice の番号（`VoiceId`・使い回さない）が合わないので捨てる。終わりは、新しい voice の計算で 1 回だけ出る。
 - **閉じると命令が重なる**: 呼び手の口は、送り口を `Mutex<Option<Sender>>` で持つ。閉じるときは、ロックの中で Close を送って送り口を外す。Close より後ろに Play は入らないので、番号を返した音は全部、Close より前に並んでいる。エンジンは Close を処理するときに、一覧に残った音を全部「止められた」で終わらせる（12.5）。
-- **番号を返したが音を作れない**（上限・開けない）: 同じ関数が、一覧に入れずに知らせを 1 つ出す。
+- **番号を返したが音を作れない**: 一覧に入れずに知らせを出すのは、`Play` を処理した時点で断る 2 つだけである（開いている音が 64 ある・読み手のスレッドを起こせない）。同じ関数が、知らせを 1 つ出す。開けない・形式を読めない・値が音声の外は、読み手が後から知らせる失敗で、その時点で音は一覧に在る。ほかの道と同じく、一覧から取り出して知らせる（先に停止していれば音が見つからないので、何も出さない）。
+- **読み手のスレッドが panic する**: 読み手のスレッドの本体を `catch_unwind` で包み、panic を `ReaderEvent::Failed { kind: Read }` に直して送る。外のデコーダーの中で panic しても、音が一覧に残り続けない。
 
 ### 止める・一時停止・シークの絞り
 
@@ -295,12 +296,14 @@ XAudio2 は、音量の切り替えを次の区切りの頭の約 1 ミリ秒で
 5. 音・系統・マスターの音量の変更とミュートは、新しい値を 1 回書くだけである（17.3）。
 6. 一時停止している voice は音を出していないので、絞らずにすぐ壊す・動かす。
 
+一時停止は、命令から voice を止めるまでの間、音量 0 で鳴り続ける。止めた位置はその分だけ先になり、再開はそこから続く。この間に最後まで鳴り終えた音は、「最後まで鳴った」で終わる（後の再開には「音が無い」を返す）。
+
 本来の始まり（新しい voice を、音量を書いてから始める）と、ループのつなぎ目（同じ voice に続けて入れたブロック）には、何も入らない（17.5）。
 
 ### 位置の持ち方と受け渡し
 
-- 位置の元は 1 つで、出力が数えた「その voice が鳴らし終えたフレームの数」である。XAudio2 の出力は `SamplesPlayed` を読み、時計で進む出力は、始めた時刻・再生速度・サンプリング周波数から計算する。
-- 音は、出力へ渡してまだ鳴り終わっていないブロックの列を持つ。位置は、列の先頭のブロックのファイルの上の位置に、「鳴らし終えたフレームの数 − 先頭のブロックが始まったときの数」を足して求める。ループの戻りをまたいでも、ブロックが自分の位置を持っているので、回数を足さない値になる（10.5）。
+- 位置の元は 1 つで、出力が数えた「その voice が鳴らし終えたフレームの数」である。XAudio2 の出力は `SamplesPlayed` を読み、時計で進む出力は、始めた時刻・再生速度・サンプリング周波数から計算する。この数は voice を作ってからの通しの数で、減らない。XAudio2 の `SamplesPlayed` は、最後のブロック（`XAUDIO2_END_OF_STREAM` 付き）が終わると 0 に戻る〔測〕ので、XaOutput は voice ごとに、返した最大の値を覚え、それより小さい値を読んだら覚えた値を返す。この数は、エンジンが受けた終わりの合図より先へ進んでいてよい（合図は、受け口を通る分だけ遅れて届く）。
+- 音は、出力へ渡してまだ終わりの合図を受けていないブロックの列を持つ。位置は、「鳴らし終えたフレームの数 − 列の先頭のブロックが始まったときの数」（負になるときは 0）を、列の先頭から順にブロックの長さで引いていき、残りが収まったブロックの、ファイルの上の位置に足して求める。残りが列の最後のブロックを超えるときは、最後のブロックの終わりにする。合図より先へ進んだ分も次のブロックの位置で数えるので、ループの戻りをまたいでも区間の終わり以上にならず、回数を足さない値になる（10.5）。状態の読み出し・`to_request`・「今の位置からの差」のシークは、どれもこの 1 つの関数を使う。
 - **voice の作り直し**（シーク・出力の切り替えで使う 1 つの関数）: ① 今の位置を決める ② 新しい出力に、今の音量・割り振り・速度で voice を作る ③ 列のブロックを、位置に当たるブロックの途中から入れ直す（シークでは、新しい世代のブロックを頭から入れる）④ 一時停止でなければ始める。出力の切り替えでは、読み手を巻き戻さない。
 - **本物 → 無音**（喪失）: 位置は、最後に終わりの合図を受けたブロックの次の頭にする（デバイスを読まない）。喪失に気付くまでの間（長くて 1 秒）は位置が進まず、気付いた時点で、先頭のブロックの頭まで（長くて 50 ミリ秒）戻る。
 - **無音 → 本物**（戻り）: 時計で進む出力の位置を読む。無音の間も時刻どおりに進んでいるので、進んだ先から鳴る（11.4）。
@@ -443,6 +446,9 @@ impl<T> Reply<T> {
     pub fn wait(self) -> Result<T, Error>;
 }
 
+/// 時刻の「今」（`dola::now()` と同じ値）。フェードの命令の時刻を作るのに使う。
+pub fn now() -> i64;
+
 pub struct PlayRequest {
     pub path: PathBuf,
     pub bus: Bus,
@@ -497,7 +503,8 @@ pub struct Snapshot {
 pub struct BusStatus { pub volume: f32, pub muted: bool }
 pub struct SoundStatus {
     pub id: SoundId, pub bus: Bus, pub path: PathBuf,
-    pub state: SoundState,              // Loading・Playing・Paused
+    pub loading: bool,                  // 読み込み中（10.6）
+    pub paused: bool,                   // 一時停止している。読み込み中でも持つ（10.1）
     pub sample_rate: Option<u32>,       // 読み込み中は None（10.6）
     pub position: Option<u64>,          // サンプルの番号。読み込み中は None
     pub length: Option<u64>,            // 見積もりしか無ければ None（10.7）
@@ -543,6 +550,7 @@ impl Core {
 
 - エンジンのスレッドのループ（`engine/mod.rs`）は、`next_deadline` までの `recv_timeout` で待ち、届いた伝言を全部 `handle` に渡してから `flush` を 1 回呼び、`drain_notices` の知らせを `sink` へ渡す。締め切りが無ければ、期限なしの `recv` で待つ。
 - `handle` と `on_deadline` は、初めに `Output::advance(now)` を呼び、時計で進む出力が返した合図を、受け口から届いた合図と同じ道で処理する。
+- 出力の組み立てと作り直しは、`handle` の中で長くて 0.7 秒掛かる。`OutputFactory::attach` が終えた時刻を返すので、`Core` は、それ以後の計算（voice を始める時刻・フェードの値・締め切り）にその時刻を使う。
 - 時計を読む関数は `engine/mod.rs` に 1 つだけ置く（`dola::now().as_ticks()`）。エンジンのループと XAudio2 のコールバックは、同じ関数を使う（13.2）。
 - 締め切りになるのは、未来の命令の時刻、「終わったら止める」つきのフェードの終わり、出力を止めるまでの 5 秒、絞りを待つ voice の 30 ミリ秒、喪失の見張りの 1 秒、作り直しの 2 秒、時計で進む出力の次の合図である。
 
@@ -550,7 +558,7 @@ impl Core {
 
 - `SoundEntry` が持つもの: 系統・パス・状態（読み込み中・鳴っている・一時停止）・音量の `Ramp`・「終わったら止める」の印・速度・バランス・ループの区間・`SourceInfo`・読み手とのつなぎ（`ReaderLink`）・voice の番号・出力へ渡したブロックの列・絞りの印・シークの世代。
 - 読み込み中に届いた変更は `SoundEntry` に書くだけで、voice を作るときにその値を使う（2.10）。読み込み中のシークは、始まりの位置の書き換えになる。
-- **シーク**: 長さが分かっていて位置が外なら、その場で `Error::OutOfRange` を返す。それ以外は読み手に頼み、読み手が成功を返してから、音を切り替える（絞る → 古い voice を壊す → 新しい世代のブロックで voice を作る）。読み手が失敗を返したら、読み手は元の位置へ戻り、エンジンは何も変えずに誤りを返す（5.6）。「今の位置からの差」は、命令を処理する時点の位置に足して求める（5.13）。
+- **シーク**: 長さが分かっていて位置が外なら、またはループする音で位置が区間の終わり以降なら、その場で `Error::OutOfRange` を返す。それ以外は読み手に頼み、読み手が成功を返してから、音を切り替える（絞る → 古い voice を壊す → 新しい世代のブロックで voice を作る）。読み手が失敗を返したら、読み手は元の位置へ戻り、エンジンは何も変えずに誤りを返す（5.6）。「今の位置からの差」は、命令を処理する時点の位置に足して求める（5.13）。
 - **時間から位置への換算**: `サンプルの番号 = 時間 × サンプリング周波数 ÷ 10^7` を、dola と同じ丸め（最も近い整数・中間は 0 から遠い側）で求める（5.12）。
 
 **Implementation Notes**
@@ -659,8 +667,8 @@ pub(crate) fn output_matrix(source: &ChannelLayout, output: &OutputFormat, balan
 
 - **組み立て**: 最初の音（先読みを含む）を頼まれたときに `OutputFactory::attach` を呼ぶ（18.1）。失敗したら、`warn!` を 1 行出して Silent に入る（11.1）。
 - **止める**: 鳴らす音が無くなった時刻から 5 秒たったら `Output::suspend`（`StopEngine`）を呼ぶ（18.2）。鳴らす音ができたら `Output::resume`（`StartEngine`）を呼ぶ（18.4）。
-- **喪失に気付く道は 3 つ**: ① `OutputEvent::Lost`（`OnCriticalError`）② `resume` と voice の操作の失敗 ③ 見張り（Running で鳴っている音があるのに、1 秒の間、どの voice の鳴らし終えたフレームの数も進まない）。どれも同じ関数（`enter_silent`）へ入る。既定のデバイスの切り替えに XAudio2 が失敗したときも ① で来る（11.5）。
-- **Silent に入る**: `warn!` を 1 行出し、XAudio2 の出力を捨て、時計で進む出力の上に全部の音の voice を作り直す（11.2）。入った直後に 1 回、その後は鳴らす音がある間だけ 2 秒おきに `attach` を試す。失敗は記録しない（11.6）。成功したら `info!` を 1 行出し、XAudio2 の上に voice を作り直す（11.4）。
+- **喪失に気付く道は 3 つ**: ① `OutputEvent::Lost`（`OnCriticalError`）② `resume` と voice の操作の失敗 ③ 見張り（Running で、ブロックを持って始めている voice があるのに、1 秒の間、そのどれの鳴らし終えたフレームの数も進まない。読み込みが追いつかずブロックが空の voice は数えない）。どれも同じ関数（`enter_silent`）へ入る。既定のデバイスの切り替えに XAudio2 が失敗したときも ① で来る（11.5）。
+- **Silent に入る**: `warn!` を 1 行出し、XAudio2 の出力を捨て、時計で進む出力の上に全部の音の voice を作り直す（11.2）。入った直後に 1 回、その後は鳴らす音がある間だけ 2 秒おきに `attach` を試す。鳴らす音が無い状態から 1 つできたときは、前の試しから 2 秒たっていれば、すぐに試す。失敗は記録しない（11.6）。成功したら `info!` を 1 行出し、XAudio2 の上に voice を作り直す（11.4）。
 - **`reapply_all`**: 出力を組み立てた後と作り直した後に必ず通る 1 つの関数。出力の形（チャンネル数・チャンネルの並び・区切りの長さ）を受け取り、マスターと系統の音量、全部の音の voice・行列・速度を書き直す。`flele-spatial-effects` は、定位とエフェクトの戻しをこの関数に足す。
 
 **Implementation Notes**
@@ -683,7 +691,8 @@ pub(crate) fn output_matrix(source: &ChannelLayout, output: &OutputFormat, balan
 
 ```rust
 pub(crate) trait OutputFactory: Send {
-    fn attach(&mut self, events: OutputEventSender, now: i64) -> Result<Box<dyn Output>, OutputError>;
+    /// 組み立ては長くて 0.7 秒掛かる。2 つ目の値は、組み立てを終えた時刻（失敗でも返す）。
+    fn attach(&mut self, events: OutputEventSender, now: i64) -> (Result<Box<dyn Output>, OutputError>, i64);
 }
 pub(crate) trait Output {
     fn format(&self) -> OutputFormat;      // チャンネル数・チャンネルの並び・区切りの長さ
@@ -691,7 +700,8 @@ pub(crate) trait Output {
     fn submit(&mut self, voice: VoiceId, block: Arc<Block>, skip_frames: u32) -> Result<(), OutputError>;
     fn start(&mut self, voice: VoiceId) -> Result<(), OutputError>;
     fn stop(&mut self, voice: VoiceId) -> Result<(), OutputError>;
-    fn frames_played(&self, voice: VoiceId) -> u64;
+    fn frames_played(&self, voice: VoiceId) -> u64;      // voice を作ってからの通しの数。減らない。合図より先へ進んでいてよい
+    fn block_done(&mut self, voice: VoiceId, seq: u64);  // エンジンが終わりの合図を処理した。出力は、そのブロックを手放してよい
     fn set_voice_gain(&mut self, voice: VoiceId, gain: f32);
     fn set_voice_matrix(&mut self, voice: VoiceId, matrix: &[f32]);
     fn set_voice_ratio(&mut self, voice: VoiceId, ratio: f32);
@@ -723,6 +733,7 @@ pub(crate) struct VoiceSpec { pub bus: Bus, pub sample_rate: u32, pub channels: 
 - voice ごとに、ブロックの列・速度・「始めた時刻と、そのときの位置」を持つ。`advance(now)` は、`過ぎた時間 × 速度 × サンプリング周波数` の分だけ列を消化し、ブロックが終わるはずだった時刻を入れた `BlockEnded` を返す。処理が遅れても、時刻は計算した値になる（6.3 の「デバイスが無い間は計算で求める」）。
 - `request_ticks(true)` の間は、区切りの長さ（10 ミリ秒）ごとに `Tick` を返す。`next_deadline` は、次のブロックの終わりと次の `Tick` の早い方を返す。
 - テストのときだけ、受けた操作の記録（voice を作る・入れる・始める・止める・壊す・音量・行列・`commit`・`suspend`・`resume`）と、入れられたサンプルの列を持つ（`#[cfg(test)]`）。
+- テストのときだけ、終わりの合図を 1 つ遅らせて返す切り替えを持つ。鳴らし終えたフレームの数が合図より先へ進んだ状態を作り、位置の計算を確かめるために使う。
 - 壊す順の記録は、XAudio2 と同じ「元の voice → サブミックス → マスター」にする。
 
 #### XaOutput
@@ -734,10 +745,11 @@ pub(crate) struct VoiceSpec { pub bus: Bus, pub sample_rate: u32, pub channels: 
 
 **Responsibilities & Constraints**
 
-- **組み立て**（`attach`・エンジンのスレッドで呼ぶ）: `CoInitializeEx`（スレッドの初めに 1 回）→ `xaudio2_9.dll` を `dynlib` で読む → `XAudio2CreateWithVersionInfo` → `CreateMasteringVoice`（デバイスの ID を渡さない・種別は `AudioCategory_GameEffects`）→ マスターのチャンネル数・並び・`IXAudio2Extension::GetProcessingQuantum` を読む → サブミックスを 4 つ（チャンネル数と周波数はマスターと同じ）作る → エンジンのコールバックを登録する。DLL が無い・デバイスが無いは、どちらも `OutputError` で返し、エンジンは Silent に入る。
-- **壊す順は型で決める**: `XaOutput` の欄を「voice の表 → サブミックス 4 つ → マスター → `IXAudio2` → DLL」の順に並べ、それぞれの包みの `Drop` が `DestroyVoice`・解放を呼ぶ。Rust は欄を並べた順に壊すので、順を書き換えない限り、元の voice → サブミックス → マスターの順になる。束縛の voice の型は `Clone` できるので、包みの外へ出さない。
+- **組み立て**（`attach`・エンジンのスレッドで呼ぶ）: `xaudio2_9.dll` を `dynlib` で読む → `XAudio2CreateWithVersionInfo` → `CreateMasteringVoice`（デバイスの ID を渡さない・種別は `AudioCategory_GameEffects`）→ マスターのチャンネル数・並び・`IXAudio2Extension::GetProcessingQuantum` を読む → サブミックスを 4 つ（チャンネル数と周波数はマスターと同じ）作る → エンジンのコールバックを登録する。DLL が無い・デバイスが無いは、どちらも `OutputError` で返し、エンジンは Silent に入る。
+- **COM の初期化**: XAudio2 の `OutputFactory` が、最初の `attach` で 1 回だけ `CoInitializeEx`（MTA）を呼び、自分の `Drop`（エンジンのスレッドの終わりで、出力を捨てた後）で `CoUninitialize` を呼ぶ。
+- **壊す順は型で決める**: `XaOutput` の欄を「voice の表 → サブミックス 4 つ → マスター → `IXAudio2` → エンジンのコールバックの構造体 → DLL」の順に並べ、それぞれの包みの `Drop` が `DestroyVoice`・解放を呼ぶ。Rust は欄を並べた順に壊すので、順を書き換えない限り、元の voice → サブミックス → マスターの順になる。束縛の voice の型は `Clone` できるので、包みの外へ出さない。voice のコールバックの構造体は、その voice の `DestroyVoice` の後に壊す。決定論のテストが確かめるのは、エンジンが出力へ頼む順（全部の voice を壊してから出力を捨てる）である。XAudio2 の中の順は、この欄の並びと、`real_output_test.rs` が落ちずに閉じることで守る。
 - **元の voice**: `CreateSourceVoice` を呼ぶのは `voice.rs` の 1 か所で、いつも `XAUDIO2_VOICE_USEFILTER` を付け、`MaxFrequencyRatio` に 4.0 を渡す。形式は、ファイルの周波数とチャンネル数の `f32`（`WAVE_FORMAT_IEEE_FLOAT`）。フィルタの値は既定のまま（公式の文書は「素通しと同じ」と書く〔読〕・フィルタつきで作った voice の定数の信号は 1.0 のまま鳴った〔測〕）。
-- **ブロックを生かしておく**: XAudio2 は、入れたブロックのメモリを写さずに読む。包みは、入れたブロックの `Arc` を列で持ち、`BlockEnded` を受けた分と、`DestroyVoice` が戻った後にだけ手放す（壊すときに終わりの合図は来ない〔測〕）。
+- **ブロックを生かしておく**: XAudio2 は、入れたブロックのメモリを写さずに読む。包みは、入れたブロックの `Arc` を列で持ち、エンジンが `block_done` で知らせた分と、`DestroyVoice` が戻った後にだけ手放す（壊すときに終わりの合図は来ない〔測〕）。ループする音のブロックが溜まらない（2.5）。
 - **コールバック**（`callback.rs`）: `IXAudio2VoiceCallback` と `IXAudio2EngineCallback` は COM でないので、関数の表を `static` で手書きし、先頭に表へのポインターを持つ `#[repr(C)]` の構造体を、voice の包みと `XaOutput` が `Box` で持つ。構造体は、`VoiceId`・時計の関数（`fn() -> i64`）・受け口の送り口を持つ。
   - `OnBufferEnd`: 時計を読み、`BlockEnded { voice, seq, time }` を送る。`seq` は `pContext` に入れたブロックの通し番号で、ポインターとしては使わない。
   - `OnVoiceError`: `VoiceError` を送る。
@@ -767,7 +779,7 @@ pub(crate) struct VoiceSpec { pub bus: Bus, pub sample_rate: u32, pub channels: 
 
 ```rust
 pub(crate) trait ReaderSpawner: Send {
-    fn spawn(&mut self, id: SoundId, open: OpenRequest, events: ReaderEventSender) -> Box<dyn ReaderLink>;
+    fn spawn(&mut self, id: SoundId, open: OpenRequest, events: ReaderEventSender) -> Result<Box<dyn ReaderLink>, SpawnError>;   // Err はスレッドを起こせないとき
 }
 pub(crate) trait ReaderLink {
     fn credit(&self, blocks: u32);
@@ -794,6 +806,7 @@ pub(crate) struct Block {
 - **戻りの読み直し**: 読み手は、鳴っている所より 8 ブロック（約 400 ミリ秒）先を作っている。区間の始まりへのシークは、その間に済めば音は途切れない。MP3 は、後ろへのシークでファイルの頭から枠を数え直す〔読〕が、始まりの分を別に持つ仕組みは作らない（Performance の節の確かめに入れる）。
 - **`region.rs`**: 区間の始まりが終わり以上・区間が長さの外・始まりの位置が長さの外は `Failed { kind: OutOfRange }`（3.4・2.12）。区間を省いたループはファイルの全体（3.3）。`FromTags` は、`SourceInfo.loop_tags`（`LOOPSTART` と、`LOOPLENGTH` か `LOOPEND`）を使い、無い・読めない・検査に落ちるときは、全体を区間にして `warn!` を 1 行出す（3.7）。長さが分からない音声では、区間の終わりの検査をせず、区間の終わりより前でファイルが終わったら `Failed { kind: Read }`（3.6）。
 - **途中の失敗**: 読み取りの誤りは `Failed { kind: Read }` を送って終わる（2.9）。
+- **panic の扱い**: スレッドの本体を `std::panic::catch_unwind` で包む。symphonia の読み手とデコーダーには `unwrap`・`expect` が在る〔読〕ので、壊れたファイルで panic しうる。捕まえたら `error!` を 1 行出し、`Failed { kind: Read }` を送って終わる。スレッドを起こせなかったとき（`spawn` が `Err`）は、エンジンが音を一覧に入れずに `Failed { kind: Open }` で終わらせる。
 - ブロックは 50 ミリ秒分（`サンプリング周波数 ÷ 20` フレーム）。数え方はファイルの周波数である（3.5）。
 - 1 つの音につき 1 本のスレッドにするのは、1 つの遅いファイル（ネットワークの先など）が、ほかの音の読み込みを待たせないためである。
 
@@ -846,7 +859,7 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 | `wav` | `dep:symphonia`・`symphonia/wav`・`symphonia/pcm`・`symphonia/adpcm` |
 | `vorbis` | `dep:symphonia`・`symphonia/ogg`・`symphonia/vorbis` |
 | `flac` | `dep:symphonia`・`symphonia/flac` |
-| `mp3` | `dep:symphonia`・`symphonia/mp3` |
+| `mp3` | `dep:symphonia`・`symphonia/mp3`・`symphonia/id3v2`（頭の ID3v2 のタグを読み飛ばす読み手。入れないと、絵の入った大きいタグの MP3 を見分けられない〔読〕。クレートは増えない） |
 | `wma` | `reader/wma.rs` と `bindings_wma.rs`（外の依存は無い） |
 
 - symphonia の 4 つを全部切ると、`reader/symphonia.rs` も symphonia も組み込まれない。`wma` を切ると、Media Foundation の呼び出しが組み込まれない。
@@ -880,18 +893,18 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 - ファイルは `MFCreateFile`（読むだけ・書き込みの共有を許す）で開く。〔仮定〕WMA だけは、鳴らしている間の置き換え（名前の付け替え・削除）ができない。
 - 出力の形式を `MFAudioFormat_Float` に決め、`ReadSample` でブロックを取る。`seek` は `SetCurrentPosition` で移り、サンプルの時刻との差を読み捨てる。
 - 〔仮定〕WMA の長さは「分からない」（`None`）で返す。ASF のヘッダーが持つのは 100ns 単位の時間で、サンプルの数ではないためである。
-- 読み手のスレッドの初めに `CoInitializeEx` を呼び、読み手を作るときに `MFStartup`、捨てるときに `MFShutdown` を呼ぶ。
+- WmaReader を作るときに、そのスレッドで `CoInitializeEx`（MTA）と `MFStartup` を呼び、捨てるときに `MFShutdown` と `CoUninitialize` を呼ぶ（読み手は、作ったスレッドで捨てる）。
 
 ### 束縛
 
 - `flele.txt`（いつも使う）: `IXAudio2`・`IXAudio2Extension`・`IXAudio2SourceVoice`・`IXAudio2SubmixVoice`・`IXAudio2MasteringVoice`・`IXAudio2Voice` の使うメソッド、2 つのコールバックの全部のメソッド（表を手で組むので 1 つずつ書く）、`XAUDIO2_BUFFER`・`XAUDIO2_VOICE_STATE`・`XAUDIO2_VOICE_DETAILS`・`XAUDIO2_VOICE_SENDS`・`XAUDIO2_SEND_DESCRIPTOR`・`WAVEFORMATEX`、定数（`XAUDIO2_END_OF_STREAM`・`XAUDIO2_VOICE_USEFILTER`・`AudioCategory_GameEffects` ほか）、`CoInitializeEx`・`CoUninitialize`・`LoadLibraryExW`・`GetProcAddress`・`FreeLibrary`。`XAudio2CreateWithVersionInfo` は、動的に読むので書かない。
 - `flele.wma.txt`（機能 `wma`）: Media Foundation のインターフェースと GUID の定数。出力先は `crates/flele/src/bindings_wma.rs` で、`#[cfg(feature = "wma")] mod bindings_wma;` で読む。機能を切った組み立てで、使っていない名前の警告が出ない。
-- 使っていない名前の警告は、既定の機能の `cargo check -p flele --lib --tests` で 0 にする。
+- 使っていない名前の警告は、既定の機能でも、機能を切った 6 通りでも 0 にする。
 
 ### サンプルと README
 
 - **サンプル**（`examples/novel_scene.rs`・`cargo run -p flele --example novel_scene`）: 正弦波で作った BGM とボイスの wav を実行ファイルの隣（`target\` の下）に書き、「BGM を鳴らす → ボイスを鳴らす（BGM が下がる）→ ボイスが終わる（BGM が戻る）→ BGM をフェードアウトする」を順に行い、段ごとに 1 行を出して終わる（14.1・14.2）。実機の確かめのために、引数を 2 つ持つ: `--hold`（BGM をループで鳴らし続け、Enter で終わる）と `--idle`（鳴らし終えた後、閉じずに 30 秒待つ）。
-- **README**（英語が主）: 使い方、4 系統、読める形式（WMA が要る条件・読まない形式・形式ごとの Cargo の機能）、時刻の決まり、デバイスが無いときの動き、音が無い間に出力を止めること、プロセスで最初の音の遅れ、`sink` はすぐ戻ること、MP3 と WMA の位置の数え方、arm64 の実機で確かめていないこと、名前の由来（`requirements.md` の「README の文案」のとおり・14.4）。「ふるる」の読みは由来の節にだけ書き、`Cargo.toml` の `description` には書かない（14.7）。
+- **README**（英語が主）: 使い方、4 系統、読める形式（WMA が要る条件・読まない形式・形式ごとの Cargo の機能）、時刻の決まり、デバイスが無いときの動き、音が無い間に出力を止めること、プロセスで最初の音の遅れ、`sink` の決まり（すぐ戻る・中で `Reply::wait` を呼ばない・`sink` が `Mixer` の写しを持つなら `close` を呼ぶ）、MP3 と WMA の位置の数え方、arm64 の実機で確かめていないこと、名前の由来（`requirements.md` の「README の文案」のとおり・14.4）。「ふるる」の読みは由来の節にだけ書き、`Cargo.toml` の `description` には書かない（14.7）。
 
 ## Data Models
 
@@ -944,7 +957,7 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 
 ### Monitoring
 
-- 記録の文は英語で書き、`flele` の語を入れない（target は `tracing` がクレート名から付ける）。欄は `sound`（番号）・`path`・`bus`・`error`・`hresult` にそろえる。
+- 記録の文は英語で書き、`flele` の語を入れない（target は `tracing` がクレート名から付ける）。文の頭には、`logging.md` の決まりのとおり、部品の名前を `[mixer]`・`[reader]`・`[output]` の形で付ける。欄は `sound`（番号）・`path`・`bus`・`error`・`hresult` にそろえる。
 - 鳴り始めの遅れを測れるように、voice を始めるときに `debug!` を 1 行出す（命令を処理してからの時間を欄に入れる）。
 
 ## Testing Strategy
@@ -959,17 +972,18 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 | `engine/duck_tests.rs` | 下げ・保つ・戻し・戻る途中の下げ直し・一時停止とミュートと 0% の扱い・設定の変更 | 7.1〜7.10 |
 | `engine/routing_tests.rs` | 1・2・6 チャンネルの畳み込み、バランスの両端と 0、出力が 1・2・8 チャンネルのときの置き方 | 5.8 |
 | `engine/limits_tests.rs` | 32 で最も古いループしない音を選ぶ・全部ループなら断る・64 で断る | 8.3〜8.7 |
-| `stream/stream_tests.rs` | サンプルの番号を値にした音声で、区間の終わりの直前の値の次に区間の始まりの値が来ること。ブロックの旗。シークの世代 | 3.1, 3.2, 3.3, 16.3 |
+| `stream/stream_tests.rs` | サンプルの番号を値にした音声で、区間の終わりの直前の値の次に区間の始まりの値が来ること。ブロックの旗。シークの世代。読み手が panic したら `Failed` が 1 つ届くこと | 2.9, 3.1, 3.2, 3.3, 16.3 |
 | `stream/region_tests.rs` | 区間と始まりの位置の検査・タグの区間・長さが分からないとき | 2.12, 3.4, 3.6, 3.7 |
 | `output/silent_tests.rs` | 速度・一時停止・途中から入れたブロックでの、終わりの時刻と鳴らし終えたフレームの数 | 6.3, 6.4 |
 | `api_tests.rs` | NaN・範囲の外・番号・閉じた後・返事の口 | 1.7, 1.8, 2.2, 12.6 |
+| `reader/mod_tests.rs` | 頭の並びからの形式の見分け。機能を切った形式の説明の文に、機能の名前が入ること（機能を切った組み立てのときだけ走るテスト） | 2.7, 15.13 |
 
 ### Integration Tests（`Core` を通す・`engine/core_*_tests.rs`）
 
 | 題 | 確かめること | 要件 |
 |---|---|---|
-| 終わりの知らせ | どの道（最後まで・停止・フェードアウト・上限・失敗・閉じる）でも 1 回で、時刻が表のとおり。停止と終わりが重なっても 1 回。喪失と終わりが重なっても 1 回 | 6.1〜6.6, 12.5 |
-| ループの戻り | 戻りの知らせの時刻と回数。状態の位置が回数を足さないこと | 6.7, 10.5 |
+| 終わりの知らせ | どの道（最後まで・停止・フェードアウト・上限・失敗・閉じる）でも 1 回で、時刻が表のとおり。停止と終わりが重なっても 1 回。喪失と終わりが重なっても 1 回。鳴らしてすぐ停止し、読み手の失敗が後から届いても 1 回。読み手を起こせなくても 1 回 | 6.1〜6.6, 12.5 |
+| ループの戻り | 戻りの知らせの時刻と回数。状態の位置が回数を足さないこと。終わりの合図より先へ進んだ状態で読んでも、位置が区間の終わりより前であること | 6.7, 10.5 |
 | フェード | 同じ命令の時刻の 2 つの音が、同じ `commit` で同じ進み具合になる。「終わったら止める」の時刻。一時停止の間も進む。20 ミリ秒以下の更新 | 4.4, 4.5, 4.6, 4.9, 4.10, 4.12, 9.3 |
 | 音ごとの操作 | 一時停止・再開・停止・速度・バランス・音量、読み込み中に届いた変更が voice を作るときの値になること、一時停止で始めて再開すること | 2.3, 2.10, 2.11, 5.1〜5.3, 5.7〜5.11 |
 | シーク | 位置・時間・今の位置からの差、一時停止の間のシーク、失敗で位置が変わらないこと | 5.4〜5.6, 5.12, 5.13 |
@@ -981,17 +995,18 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 
 ### 本物を通すテスト（`tests/`）
 
-- `real_output_test.rs`（16.6）: 短い wav を `temp-path-kit` の置き場に合成し、`Mixer` を開き、マスターを 0% にして鳴らし、`Ended { Completed }` が届くのを待つ（上限 10 秒）。デバイスが在れば XAudio2 で、無ければ無音の続行で、同じ結果になる。画面を使わないので、排他テストの机は要らない。
+- `real_output_test.rs`（16.6）: 短い wav を `temp-path-kit` の置き場に合成し、`Mixer` を開き、マスターを 0% にして鳴らし、`Ended { Completed }` が届くのを待つ（上限 10 秒）。デバイスが在れば XAudio2 で、無ければ無音の続行で、同じ結果になる。画面を使わないので、排他テストの机は要らない。もう 1 本は、短い wav をループで鳴らしながら状態を 50 回読み、位置がいつも区間の中に在ることを確かめてから止める（本物の出力では、鳴らし終えたフレームの数が合図より先へ進む）。
 - `formats_test.rs`（16.4・16.5）: `tests/specimens/` の検体を形式ごとに読み、周波数・チャンネル数・長さ・中身（損失の無い形式は値の一致、有る形式は合成した正弦波の大きさ）・正確なシーク・タグの区間を確かめる。機能が切られている形式は `#[cfg]` で外す。Media Foundation が無い機械では、WMA の件が `SKIP: wma (Media Foundation is not available)` を出して成功で終わる。
-- 検体は、合成した 1 秒ほどの音を変換した小さなファイル（wav の PCM と ADPCM・Ogg Vorbis・FLAC・MP3・WMA、うち Ogg Vorbis と FLAC の 1 つずつに `LOOPSTART`・`LOOPLENGTH` を付ける）で、作り方を `tests/specimens/README.md` に書く。
+- 検体は、合成した 1 秒ほどの音を変換した小さなファイル（wav の PCM と ADPCM・Ogg Vorbis・FLAC・MP3・WMA。Ogg Vorbis と FLAC の 1 つずつに `LOOPSTART`・`LOOPLENGTH` を付ける。MP3 は ID3v2 のタグつきと無しの 2 つを置く）で、作り方を `tests/specimens/README.md` に書く。
 
 ### 組み立てと包み
 
-- 機能: 既定・`--no-default-features`・機能を 1 つだけ入れた 5 通りの `cargo check -p flele` が通る（15.14）。
+- 機能: 既定・`--no-default-features`・機能を 1 つだけ入れた 5 通りの `cargo check -p flele` が、警告 0 で通る（15.14）。機能を切ると使わなくなる部品は、`#[cfg]` で囲う。機能を 1 つだけ入れた形では、`cargo test -p flele --lib reader` も走らせる。
 - arm64: `cargo check -p flele --target aarch64-pc-windows-msvc` が通る（15.11）。
 - 束縛: `cargo run -p tool-bindings -- --check` と `tools/bindings-api-guard.ps1 -Package flele` が通る（15.4）。
 - 包み: `cargo package -p dola -p flele` が組み立てまで通る（15.2）。`tools/crates-io.ps1` が、flele を足す前と同じ一覧で通る（15.3）。
 - ライセンス: `cargo deny check` と `cargo about generate` が通り、`THIRD-PARTY-NOTICES.md` に symphonia のソースの在りかが載る（15.7）。
+- 名前: 実装の最初のタスクで、crates.io の索引に `flele` が無いことを確かめる。使われていたら、作業を止めて開発者に聞く（15.10）。
 - 全体テストは、この spec では `/kiro-complete` の 1 回だけ走らせる。
 
 ### 実機の確かめ（完了の前に 1 回ずつ・サンプルを使う）
@@ -1036,7 +1051,7 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 
 - DLL は System32 だけから読む（`LOAD_LIBRARY_SEARCH_SYSTEM32`）。実行ファイルの隣やカレントの DLL を読まない。
 - 呼び手が渡すパスのファイルを、読むだけで開く。書き込まない。
-- デコードは、信頼できないファイルを読む所である。symphonia は安全な Rust で書かれ、壊れたファイルは `ReadError` になる。Media Foundation は OS の部品である。
+- デコードは、信頼できないファイルを読む所である。symphonia は安全な Rust で書かれているが、読み手とデコーダーに `unwrap`・`expect` が在る〔読〕。壊れたファイルは `ReadError` か panic になり、panic は読み手のスレッドで捕まえて「途中で読めなくなった」の失敗にする。Media Foundation は OS の部品である。
 
 ## 設計の段で決めること 17 項の答え
 
