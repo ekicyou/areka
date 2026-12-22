@@ -1,0 +1,293 @@
+//! 大きさ・不透明度・後から当てた値を掛けて描いた絵の、全部の画素の答え（クリックが当たるか・当たりの名前）。
+//!
+//! 期待は、見えているはずの絵の矩形と、`collision*` に書いた矩形の 2 つから点ごとに決める。
+
+use areka_emo_compose::{ComposeMode, Crop, Look, PathStep, PicturePath};
+use areka_parsers::shell::parse;
+use wintf::ecs::hit_test;
+
+use super::test_support::{
+    bake_world, hit_generation, make_world_with_gpu, paint_screen, screen_point, show_ok, solid,
+    spawn_window_with_dpi,
+};
+use super::*;
+
+const T: TargetId = TargetId(0);
+const W: u32 = 32;
+const H: u32 = 20;
+/// 左・上・右・下（右と下は含まない）。
+type Rect = [u32; 4];
+/// 8×6 の `box.png` を (8, 6) に置いた範囲。
+const BOX: Rect = [8, 6, 16, 12];
+/// 名前の範囲。`N` は [`BOX`] と同じ、`M` はその右下。
+const NAMES: [(&str, Rect); 2] = [("N", BOX), ("M", [18, 10, 26, 18])];
+/// 透けた地。
+const CLEAR: &str = "overlay,clear.png,0,0";
+/// 不透明な地。
+const GROUND: &str = "overlay,ground.png,0,0";
+
+fn within([l, t, r, b]: Rect, (x, y): (u32, u32)) -> bool {
+    (l..r).contains(&x) && (t..b).contains(&y)
+}
+
+struct Stage {
+    world: World,
+    presenter: EmoPresenter,
+    window: Entity,
+}
+
+impl Stage {
+    fn new(mode: ComposeMode, rows: &[&str]) -> Self {
+        let elements: String = (0..)
+            .zip(rows)
+            .map(|(i, row)| format!("element{i},{row}\n"))
+            .collect();
+        let [(n, [nl, nt, nr, nb]), (m, [ml, mt, mr, mb])] = NAMES;
+        let shell = parse(&format!(
+            "charset,UTF-8\nsurface0\n{{\n{elements}collision0,{nl},{nt},{nr},{nb},{n}\n\
+             collisionex1,{m},rect,{ml},{mt},{mr},{mb}\n}}\n"
+        ));
+        let (mut emo_world, atlas) = bake_world(
+            shell,
+            vec![
+                ("clear.png", W, H, vec![0; (W * H * 4) as usize]),
+                ("ground.png", W, H, solid(W, H, [0, 90, 0])),
+                ("box.png", 8, 6, solid(8, 6, [200, 0, 0])),
+            ],
+        );
+        emo_world.set_compose_mode(mode);
+        let mut world = make_world_with_gpu();
+        let mut presenter = EmoPresenter::new();
+        let window = spawn_window_with_dpi(&mut world, 96);
+        presenter.attach_target(T, window, emo_world, atlas, 96);
+        show_ok(&mut presenter, &mut world, T, 0);
+        Self {
+            world,
+            presenter,
+            window,
+        }
+    }
+
+    /// 対象（根からの段）に値を当てる。組に無い対象の値は外れる。
+    fn set(&mut self, looks: &[(&[PathStep], Look)]) {
+        let looks = looks
+            .iter()
+            .map(|&(steps, look)| {
+                let path = PicturePath {
+                    root: 0,
+                    steps: steps.to_vec(),
+                };
+                assert!(self.presenter.picture_size(T, &path).is_some(), "{path:?}");
+                (path, look)
+            })
+            .collect();
+        self.presenter
+            .set_target_looks(&mut self.world, T, &looks)
+            .expect("値を当てられる");
+    }
+
+    /// 描いてから全部の画素を引き、`seen` の点だけが当たり、当たる点だけが書いた範囲の名前を答えることを確かめる。
+    fn assert_answers(&mut self, what: &str, seen: impl Fn((u32, u32)) -> bool) {
+        paint_screen(&mut self.world);
+        let surface = self.presenter.targets[&T]
+            .mount
+            .as_ref()
+            .expect("装着済み")
+            .surface_entity();
+        for at in (0..H).flat_map(|y| (0..W).map(move |x| (x, y))) {
+            let point = screen_point(&self.world, surface, at.0, at.1);
+            let clicked = hit_test(&self.world, self.window, point).is_some();
+            let (x, y) = (i64::from(at.0), i64::from(at.1));
+            let name = self
+                .presenter
+                .hit_region_client(&self.world, T, x, y)
+                .region;
+            let covering = NAMES.iter().find(|(_, rect)| within(*rect, at));
+            let want = (seen(at), covering.map(|n| n.0).filter(|_| seen(at)));
+            assert_eq!((clicked, name), want, "{what}: {at:?}");
+        }
+    }
+}
+
+const BOX_ROW: &[PathStep] = &[PathStep::Element { number: 1, nth: 0 }];
+const WHOLE: &[PathStep] = &[];
+
+fn moved(x: f32, y: f32) -> Look {
+    Look {
+        translate: (x, y),
+        ..Look::default()
+    }
+}
+
+fn faded(opacity: f32) -> Look {
+    Look {
+        opacity,
+        ..Look::default()
+    }
+}
+
+fn scaled(x: f32, y: f32) -> Look {
+    Look {
+        scale: (x, y),
+        ..Look::default()
+    }
+}
+
+fn cropped([left, top, right, bottom]: [f32; 4]) -> Look {
+    Look {
+        crop: Some(Crop {
+            left,
+            top,
+            right,
+            bottom,
+        }),
+        ..Look::default()
+    }
+}
+
+/// 描いたら絵が範囲を持たなくなる値。
+fn emptied() -> [(&'static str, Look); 3] {
+    [
+        ("横の倍率 0", scaled(0.0, 1.0)),
+        ("縦の倍率 0", scaled(1.0, 0.0)),
+        ("空の切り抜き", cropped([3.0, 0.0, 3.0, 6.0])),
+    ]
+}
+
+#[test]
+fn a_written_alpha_is_hit_from_one_half_up() {
+    for mode in [ComposeMode::U8, ComposeMode::F16] {
+        let left = "overlay,box.png,8,6,--alpha,127";
+        let right = "overlay,box.png,18,10,--alpha,128";
+        Stage::new(mode, &[CLEAR, left, right])
+            .assert_answers(&format!("{mode:?}"), |at| within([18, 10, 26, 16], at));
+    }
+}
+
+#[test]
+fn an_invisible_picture_passes_clicks_but_not_through_the_picture_below() {
+    let hidden = "overlay,box.png,8,6,--alpha,0";
+    Stage::new(ComposeMode::U8, &[CLEAR, hidden]).assert_answers("透けた地", |_| false);
+    let below = "overlay,box.png,12,8";
+    Stage::new(ComposeMode::U8, &[CLEAR, below, hidden])
+        .assert_answers("下の絵", |at| within([12, 8, 20, 14], at));
+}
+
+#[test]
+fn a_place_erased_by_reduce_passes_clicks() {
+    for (options, kept) in [
+        ("", Some(BOX)),
+        (",--alpha,128", Some(BOX)),
+        (",--alpha,127", None),
+        (",--alpha,0", None),
+        (",--scaling,200%,200%", Some([8, 6, 24, 18])),
+    ] {
+        let row = format!("reduce,box.png,8,6{options}");
+        Stage::new(ComposeMode::U8, &[GROUND, &row])
+            .assert_answers(&row, |at| kept.is_some_and(|rect| within(rect, at)));
+    }
+}
+
+#[test]
+fn a_scaled_picture_is_hit_where_it_is_drawn_and_names_stay_where_written() {
+    for (options, seen) in [
+        ("200%,200%", Some([8, 6, 24, 18])),
+        ("-200%,200%,--alpha,128", Some([8, 6, 24, 18])),
+        ("200%,200%,--alpha,127", None),
+        ("50%,50%", Some([8, 6, 12, 9])),
+    ] {
+        let row = format!("overlay,box.png,8,6,--scaling,{options}");
+        Stage::new(ComposeMode::U8, &[CLEAR, &row])
+            .assert_answers(&row, |at| seen.is_some_and(|rect| within(rect, at)));
+    }
+}
+
+/// 値を替えるたびに同じ点を引き直すので、前の絵の控えが答えれば赤になる。
+#[test]
+fn a_changed_picture_is_hit_where_it_is_now_and_not_where_it_was() {
+    let turned = Look {
+        rotate: 90.0,
+        ..Look::default()
+    };
+    let cases: [(&str, &[PathStep], Look, Rect); 7] = [
+        ("元と重なるずれ", BOX_ROW, moved(4.0, 2.0), [12, 8, 20, 14]),
+        ("別の名前の上", BOX_ROW, moved(10.0, 4.0), [18, 10, 26, 16]),
+        ("名前の無い所", BOX_ROW, moved(-8.0, -6.0), [0, 0, 8, 6]),
+        ("外形の端", BOX_ROW, moved(20.0, 0.0), [28, 6, 32, 12]),
+        ("倍率", BOX_ROW, scaled(2.0, 2.0), [4, 3, 20, 15]),
+        ("回転", BOX_ROW, turned, [9, 5, 15, 13]),
+        ("全体のずれ", WHOLE, moved(4.0, 2.0), [12, 8, 20, 14]),
+    ];
+    for mode in [ComposeMode::U8, ComposeMode::F16] {
+        let mut stage = Stage::new(mode, &[CLEAR, "overlay,box.png,8,6"]);
+        stage.assert_answers("値の前", |at| within(BOX, at));
+        let painted = hit_generation(&stage.presenter, T);
+        for (what, steps, look, seen) in cases {
+            stage.set(&[(steps, look)]);
+            stage.assert_answers(&format!("{mode:?} {what}"), |at| within(seen, at));
+        }
+        stage.set(&[(BOX_ROW, cropped([2.0, 1.0, 5.0, 4.0]))]);
+        stage.assert_answers("切り抜き", |at| within([10, 7, 13, 10], at));
+        stage.set(&[]);
+        stage.assert_answers("値を外した後", |at| within(BOX, at));
+        assert_eq!(hit_generation(&stage.presenter, T), painted);
+    }
+}
+
+#[test]
+fn an_opacity_put_later_is_hit_from_one_half_up() {
+    for mode in [ComposeMode::U8, ComposeMode::F16] {
+        let mut stage = Stage::new(mode, &[CLEAR, "overlay,box.png,8,6"]);
+        for steps in [BOX_ROW, WHOLE] {
+            for (level, hit) in [(128.0, true), (127.0, false), (255.0, true), (0.0, false)] {
+                stage.set(&[(steps, faded(level / 255.0))]);
+                stage.assert_answers(&format!("{mode:?} {steps:?} {level}"), |at| {
+                    hit && within(BOX, at)
+                });
+            }
+        }
+    }
+}
+
+#[test]
+fn a_picture_that_vanished_leaves_the_answer_to_what_is_below() {
+    let below = [12, 8, 20, 14];
+    let rows = [CLEAR, "overlay,box.png,8,6", "overlay,box.png,12,8"];
+    let mut stage = Stage::new(ComposeMode::U8, &rows);
+    let top: &[PathStep] = &[PathStep::Element { number: 2, nth: 0 }];
+    for (what, look) in emptied().into_iter().chain([("透過度 0", faded(0.0))]) {
+        stage.set(&[]);
+        stage.assert_answers("値の前", |at| within(BOX, at) || within(below, at));
+        stage.set(&[(top, look)]);
+        stage.assert_answers(what, |at| within(BOX, at));
+        stage.set(&[(top, look), (BOX_ROW, look)]);
+        stage.assert_answers(what, |_| false);
+        stage.set(&[(WHOLE, look)]);
+        stage.assert_answers(what, |_| false);
+    }
+}
+
+/// 透けた `replace` は今在る範囲の下を消し、範囲の無い `replace` は何も消さない。`reduce` はどちらでも下の全部を消す。
+#[test]
+fn a_vanished_picture_passes_clicks_only_where_its_method_erases() {
+    let mut replace = Stage::new(ComposeMode::U8, &[GROUND, "replace,box.png,8,6"]);
+    let mut reduce = Stage::new(ComposeMode::U8, &[GROUND, "reduce,box.png,8,6"]);
+    let gone = Look {
+        opacity: 0.0,
+        ..moved(10.0, 4.0)
+    };
+    for (what, look, hole) in [
+        ("透過度 0", faded(0.0), Some(BOX)),
+        ("動いて透過度 0", gone, Some([18, 10, 26, 16])),
+    ]
+    .into_iter()
+    .chain(emptied().map(|(what, look)| (what, look, None)))
+    {
+        replace.set(&[(BOX_ROW, look)]);
+        replace.assert_answers(what, |at| !hole.is_some_and(|rect| within(rect, at)));
+        reduce.set(&[]);
+        reduce.assert_answers("値の前", |at| within(BOX, at));
+        reduce.set(&[(BOX_ROW, look)]);
+        reduce.assert_answers(what, |_| false);
+    }
+}

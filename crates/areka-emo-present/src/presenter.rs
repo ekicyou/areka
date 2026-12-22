@@ -226,6 +226,10 @@ mod hit_region_tests;
 mod surface_alpha_hit_tests;
 
 #[cfg(test)]
+#[path = "presenter_valued_click_tests.rs"]
+mod valued_click_tests;
+
+#[cfg(test)]
 #[path = "presenter_hit_scale_tests.rs"]
 mod hit_scale_tests;
 
