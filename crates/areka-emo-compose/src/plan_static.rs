@@ -36,21 +36,19 @@ pub(super) fn push_static_element_ops(s: &mut PlanScratch, level: &Level<'_>) {
             level.offset_x.saturating_add(ex),
             level.offset_y.saturating_add(ey),
         );
+        let op = |picture| BlitOp {
+            element: picture,
+            fit: level.world.element_fit(surface_id, i),
+            transform: Transform::translate(x, y),
+            opacity: element.alpha.map_or(1.0, |alpha| f32::from(alpha) / 255.0),
+            method: element.method.clone(),
+            origin,
+        };
         let skip_reason = match element.kind {
             ElementKind::Image => None,
             ElementKind::SurfaceOutOfRange => Some("番号として扱える範囲を超える数"),
             ElementKind::Film(film) => {
-                let transform = Transform::translate(x, y);
-                let (world, atlas, pattern) = (level.world, level.atlas, level.pattern);
-                let op = film_op(
-                    world,
-                    atlas,
-                    film,
-                    pattern,
-                    &element.method,
-                    transform,
-                    origin,
-                );
+                let op = film_op(level.world, level.atlas, film, level.pattern, op);
                 s.steps.extend(op.map(Step::Op));
                 continue;
             }
@@ -109,11 +107,6 @@ pub(super) fn push_static_element_ops(s: &mut PlanScratch, level: &Level<'_>) {
             );
             continue;
         }
-        s.steps.push(Step::Op(BlitOp {
-            element: element_id,
-            transform: Transform::translate(x, y),
-            method: element.method.clone(),
-            origin,
-        }));
+        s.steps.push(Step::Op(op(element_id)));
     }
 }

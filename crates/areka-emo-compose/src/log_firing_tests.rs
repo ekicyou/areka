@@ -222,7 +222,9 @@ fn undrawable_method_debug_fires_with_method_and_element() {
     for (method, marker) in cases {
         let ops = vec![BlitOp {
             element: ElementId(0),
+            fit: None,
             transform: Transform::translate(0, 0),
+            opacity: 1.0,
             method,
             origin: OriginId(0),
         }];

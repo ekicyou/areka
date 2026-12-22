@@ -625,7 +625,9 @@ fn front_plan(
 ) -> Vec<PlanItem> {
     let op = |&(rel, ref method): &(&str, ComposeMethod)| BlitOp {
         element: s.id(rel),
+        fit: None,
         transform: Transform::translate(0, 0),
+        opacity: 1.0,
         method: method.clone(),
         origin: OriginId(0),
     };
@@ -700,19 +702,25 @@ fn an_empty_front_layer_leaves_the_following_items_unchanged() {
     let ops = [
         BlitOp {
             element: s.id("b.png"),
+            fit: None,
             transform: Transform::translate(0, 0),
+            opacity: 1.0,
             method: ComposeMethod::Overlay,
             origin: OriginId(0),
         },
         BlitOp {
             element: s.id("a.png"),
+            fit: None,
             transform: Transform::translate(0, 0),
+            opacity: 1.0,
             method: ComposeMethod::Auto,
             origin: OriginId(0),
         },
         BlitOp {
             element: s.id("c.png"),
+            fit: None,
             transform: Transform::translate(0, 0),
+            opacity: 1.0,
             method: ComposeMethod::OverlayFast,
             origin: OriginId(0),
         },

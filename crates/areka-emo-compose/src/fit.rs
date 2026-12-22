@@ -132,3 +132,7 @@ pub(crate) fn drawn_size(
 #[cfg(test)]
 #[path = "fit_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "plan_fit_tests.rs"]
+mod plan_tests;

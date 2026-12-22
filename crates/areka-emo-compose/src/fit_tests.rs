@@ -97,8 +97,8 @@ fn map_rect_scales_flips_and_rounds_outward() {
 }
 
 /// 文面を面の表にし、その面が指す絵を焼いて束縛する。`b.png` 10×10・`p.png` 30×20・`s.png` 4×4・
-/// `film.apng` 30×20（2 コマ）。
-fn world_of(text: &str) -> (EmoWorld, AtlasTable) {
+/// `film.apng` 30×20（2 コマ）。`asis` で置けるのは `p.png` だけ。
+pub(super) fn world_of(text: &str) -> (EmoWorld, AtlasTable) {
     let base = Path::new("shell/master");
     let mut dec = MemoryDecoder::default();
     insert_stills(
@@ -106,6 +106,7 @@ fn world_of(text: &str) -> (EmoWorld, AtlasTable) {
         base,
         [("b.png", 10, 10), ("p.png", 30, 20), ("s.png", 4, 4)],
     );
+    dec.insert_unmultiplied(base.join("p.png"), solid(30, 20, 9));
     let frames = [10, 11]
         .map(|c| AnimationFrame {
             image: solid(30, 20, c),
@@ -132,7 +133,7 @@ fn world_of(text: &str) -> (EmoWorld, AtlasTable) {
 }
 
 /// (番号, element の行の列) の面を並べた文面。行は `element<n>,` の後ろ。
-fn shell(surfaces: &[(u32, &[&str])]) -> String {
+pub(super) fn shell(surfaces: &[(u32, &[&str])]) -> String {
     let mut text = String::new();
     for (id, rows) in surfaces {
         text += &format!("surface{id}\n{{\n");
@@ -162,7 +163,7 @@ fn bounds(world: &EmoWorld, atlas: &AtlasTable) -> [i32; 4] {
     [left, top, right, bottom]
 }
 
-fn fit(from: (u32, u32), to: (u32, u32), flip: (bool, bool)) -> Option<Fit> {
+pub(super) fn fit(from: (u32, u32), to: (u32, u32), flip: (bool, bool)) -> Option<Fit> {
     Some(Fit { from, to, flip })
 }
 

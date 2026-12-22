@@ -170,19 +170,15 @@ pub(crate) fn push_items(
                 }
                 let (x, y) = op.transform.offset();
                 let (x, y) = (x.saturating_sub(origin.0), y.saturating_sub(origin.1));
-                let size = atlas.entry(op.element).original;
+                let original = atlas.entry(op.element).original;
+                let (w, h) = op.fit.map_or((original.w, original.h), |fit| fit.to);
                 let image = PlanItem::Image {
                     element,
-                    fit: None,
+                    fit: op.fit,
                     transform: Transform::translate(x, y),
-                    opacity: 1.0,
+                    opacity: op.opacity,
                     mix,
-                    range: (mix == COPY).then_some(IRect {
-                        x,
-                        y,
-                        w: size.w,
-                        h: size.h,
-                    }),
+                    range: (mix == COPY).then_some(IRect { x, y, w, h }),
                 };
                 push(out, image, op.origin);
             }

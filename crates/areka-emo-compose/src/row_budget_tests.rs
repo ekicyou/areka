@@ -197,7 +197,9 @@ fn asis_ops_count_the_pixels_of_the_asis_picture() {
     );
     let op = crate::BlitOp {
         element: ElementId(0),
+        fit: None,
         transform: crate::normalized::Transform::translate(0, 0),
+        opacity: 1.0,
         method: ComposeMethod::Asis,
         origin: OriginId(0),
     };

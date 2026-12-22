@@ -353,7 +353,9 @@ fn build_plan_clears_out_ops() {
 
     let junk = BlitOp {
         element: ElementId(u32::MAX),
+        fit: None,
         transform: Transform::identity(),
+        opacity: 1.0,
         method: ComposeMethod::Overlay,
         origin: OriginId(0),
     };

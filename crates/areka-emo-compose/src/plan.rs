@@ -39,6 +39,7 @@ use bevy_ecs::entity::Entity;
 use crate::bind::BindSet;
 use crate::budget::{Budget, VISIT_BUDGET, surface_rows};
 use crate::error::ComposeError;
+use crate::fit::Fit;
 use crate::method::ComposeMethod;
 use crate::nesting::PartKey;
 use crate::normalized::{SurfaceMaster, Transform};
@@ -73,8 +74,12 @@ use statics::push_static_element_ops;
 pub(crate) struct BlitOp {
     /// アトラス参照（束縛済み `ElementId`）。
     pub element: ElementId,
+    /// element定義の行の描く大きさと反転（元の大きさのまま描く行と、取り込んだ絵は `None`）。
+    pub fit: Option<Fit>,
     /// flatten 済み最終配置（今は平行移動のみ）。
     pub transform: Transform,
+    /// element定義の行の不透明度（0〜1・取り込んだ絵は 1）。
+    pub opacity: f32,
     /// element定義か pattern定義の語。
     pub method: ComposeMethod,
     /// 命令を積んだ側（element定義の行か、取り込んだ絵を描く animation）。

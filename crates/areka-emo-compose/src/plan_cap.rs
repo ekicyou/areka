@@ -37,8 +37,9 @@ impl Area {
     }
 }
 
-/// 命令の置き場（左上が配置＋`trim_offset`・大きさが `uv_rect`・座標は i64）。`asis` 用の絵（表
-/// `asis` で引く）の在る命令はその絵の置き場。`placement` が無い命令は空。
+/// 命令の置き場（`trim_offset` から `uv_rect` の大きさの矩形を、在れば描く大きさと反転へ写し、配置だけ
+/// ずらした物・座標は i64）。`asis` 用の絵（表 `asis` で引く）の在る命令はその絵の置き場。`placement` が
+/// 無い命令は空。
 fn op_area(op: &BlitOp, atlas: &AtlasTable, asis: &HashMap<ElementId, ElementId>) -> Area {
     // `asis` で置く段の中の命令は語を問わず `asis` 用の絵で描く。`asis` 用の絵は切り詰めない原寸なので
     // 通常の絵の置き場より小さくならず、数えが描く画素を下回らない。
@@ -46,15 +47,17 @@ fn op_area(op: &BlitOp, atlas: &AtlasTable, asis: &HashMap<ElementId, ElementId>
     let Some(p) = atlas.entry(element).placement.as_ref() else {
         return Area::EMPTY;
     };
+    let (left, top) = (i64::from(p.trim_offset.x), i64::from(p.trim_offset.y));
+    let (right, bottom) = (left + i64::from(p.uv_rect.w), top + i64::from(p.uv_rect.h));
+    let placed = [left, top, right, bottom];
+    let [left, top, right, bottom] = op.fit.map_or(placed, |fit| fit.map_rect(placed));
     let (ox, oy) = op.transform.offset();
     // 位置は i64 の端まで取りうるので飽和で足す（外形・シェルの外形と同じ）。
-    let x0 = ox.saturating_add(p.trim_offset.x as i64);
-    let y0 = oy.saturating_add(p.trim_offset.y as i64);
     Area {
-        x0,
-        y0,
-        x1: x0.saturating_add(p.uv_rect.w as i64),
-        y1: y0.saturating_add(p.uv_rect.h as i64),
+        x0: ox.saturating_add(left),
+        y0: oy.saturating_add(top),
+        x1: ox.saturating_add(right),
+        y1: oy.saturating_add(bottom),
     }
 }
 
