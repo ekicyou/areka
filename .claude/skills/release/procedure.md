@@ -210,7 +210,7 @@ else echo "desk: id=$ID repo=$R"; fi
 見張りが `exit=0` `stop requested by <X>` で終わったら、ほかのセッションの負荷テストのための停止要請である。
 
 - 走っている確かめ（机を持つ走行なら、その終わりの知らせと `return` まで、机の要らない項目ならその項目の判定まで）を終えた切れ目で、次の項目に入らずに `stopped --id <ID> --wait` をバックグラウンドで回し、1 行 `止まった（停止要請: <X>）` を伝える。走っているテストを途中で止めない。
-- 番待ちの間に受けたら（何も走っていない）、そこが切れ目である。申し込みの待ちは残したまま、直ちに `stopped --wait` を回す（止まった者には番が来ず、再開と同じ呼び出しで来る）。
+- 番待ちの間に受けたら、`stopped` を呼ばずにそのまま番を待つ（排他テストの机を待つ参加者は、報告が無くても止まっていると数えられる）。`watch` は番が来るまで立て直さない。`granted test` が来たら、走行の前に `watch` を立て直す。停止要請が残っていれば立て直した `watch` がすぐ `stop requested by <X>` で終わるので、その走行と `return` を済ませた切れ目で止まる。
 - 再開の待ちが `resumed` で終わったら、`watch` を立て直してから次の項目へ進む。開発者の入力は待たない。
 
 ### 終わり方の扱い
@@ -235,6 +235,7 @@ else echo "desk: id=$ID repo=$R"; fi
 | `request --wait` | `exit=3`、`not applied: a merge request is waiting; …` | 同じ識別でマージの机を待つ者が居る（`release` はマージの机を取らない）。`cancel` はしない（相手のマージの申し込みまで消える）。その回の机の段をやめて手順を続け、1 行伝えて段 7 に書く（`kiro-impl` と違う: 開発者の指示を待たない） |
 | `request --wait` | `exit=3`、`gone: request gone` | 自分で `cancel` した後なら何もしない。それ以外は 1 行伝え、先に `watch` を立て直してから申し込み直す |
 | `request --wait` | `exit=1`、`a request wait for <ID> is already running` | 自分の待ちが走っていれば何もしない。覚えが無ければ `cancel --id <ID>` の後に申し込み直す。1 行伝える |
+| `request --wait`・`stopped --wait`・`resume` | `exit=1`、上のほか（`state.lock is busy …` を除く） | 待ちだけが終わったので、停止要請中か「止まった」の間か、再開して見張りを立て直す前なら、外されていることがある（`wait absent`）。`watch` が終わっていれば先に立て直し、その終わり方に従う（走り続ければ「作業中」）。`request --wait` は、続けて 1 回だけ申し込み直す。また同じ文の 1 なら `doc/impl-watch.md` 5 節の終了コード 1 の表に従う |
 | `return` | `exit=3`、`not applied: not the holder of that desk`／`not applied: holds no desk to return` | 机はもう自分の物でない（記録が消えた など）。返し直さず、1 行伝えて続ける |
 | `return`・`leave`・`cancel` | `exit=1`、下の行のほか | 標準エラーの 1 行をそのまま伝え、`doc/impl-watch.md` 5 節の終了コード 1 の表に従う。直らなければ机の段をやめて続け、段 7 に書く |
 | どれでも | `exit=1`、`state.lock is busy …` | 間を置かずに 1 回だけ呼び直す。続けば机の段をやめて続け、段 7 に書く |
