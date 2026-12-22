@@ -90,6 +90,8 @@ fn steady_talking_with_choice() -> State {
             candidates: vec!["はい".to_string(), "いいえ".to_string()],
             deadline: None,
             phase: ChoicePhase::Waiting,
+            timeout_directive: None,
+            reached: true,
         }),
         ..steady_talking()
     }

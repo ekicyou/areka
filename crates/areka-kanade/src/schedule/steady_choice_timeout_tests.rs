@@ -754,3 +754,25 @@ fn choice_happy_path_emits_no_error_level_logs() {
     assert_logged(&ev, Level::INFO, "talk_done_stale");
     assert_no_error_logs(&ev);
 }
+
+/// 区切りの知らせで作った帳簿は、届いた指令と「区切りに着いた」を持つ。
+#[test]
+fn ledger_from_choice_waiting_keeps_directive_and_is_reached() {
+    let s = steady_some(TalkId(3), 6);
+    let (next, _) = step(
+        s,
+        Input::ChoiceWaiting {
+            talk_id: TalkId(3),
+            choice_ids: vec!["OnMenu".to_string()],
+            display_end: at_ms(10_000),
+            timeout_directive: Some(dola::time::testing::delta_ms(5_000)),
+        },
+        &config(),
+    );
+    let ledger = expect_ledger(&next);
+    assert_eq!(
+        ledger.timeout_directive,
+        Some(dola::time::testing::delta_ms(5_000))
+    );
+    assert!(ledger.reached);
+}

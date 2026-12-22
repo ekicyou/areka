@@ -56,6 +56,8 @@ pub(super) fn steady_with_ledger(
         candidates: candidates.iter().map(|c| c.to_string()).collect(),
         deadline: Some(at_ms(32_000)),
         phase,
+        timeout_directive: None,
+        reached: true,
     });
     s
 }

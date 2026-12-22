@@ -37,6 +37,8 @@ fn choice_with_ledger_of_other_talk_is_rejected() {
         candidates: vec!["OnMenu".to_string()],
         deadline: None,
         phase: ChoicePhase::Waiting,
+        timeout_directive: None,
+        reached: true,
     });
     let (next, actions) = step(
         s,
@@ -58,6 +60,8 @@ fn choice_without_active_talk_is_rejected() {
         candidates: vec!["OnMenu".to_string()],
         deadline: None,
         phase: ChoicePhase::Waiting,
+        timeout_directive: None,
+        reached: true,
     });
     let (next, actions) = step(
         s,

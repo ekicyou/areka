@@ -408,6 +408,8 @@ fn state_with_ledger(candidates: &[&str], phase: ChoicePhase) -> State {
         candidates: candidates.iter().map(|c| c.to_string()).collect(),
         deadline: None,
         phase,
+        timeout_directive: None,
+        reached: true,
     });
     s
 }
@@ -745,6 +747,8 @@ fn a_stale_choice_ledger_is_warned_once_and_cleared() {
         candidates: vec!["OnMenu".to_string()],
         deadline: Some(at_ms(1_500)),
         phase: ChoicePhase::Waiting,
+        timeout_directive: None,
+        reached: true,
     });
     let cfg = config();
     let mut out = None;

@@ -129,6 +129,8 @@ fn rejected_choices_produce_no_answer() {
             candidates: vec!["OnMenu".to_string()],
             deadline: None,
             phase: ChoicePhase::Waiting,
+            timeout_directive: None,
+            reached: true,
         });
         s
     };
@@ -158,6 +160,8 @@ fn choices_outside_steady_produce_no_answer() {
             candidates: vec!["OnMenu".to_string()],
             deadline: None,
             phase: ChoicePhase::Waiting,
+            timeout_directive: None,
+            reached: true,
         });
         let actions = choose(s, "OnMenu", "メニュー", &[]);
         assert!(answers(&actions).is_empty(), "{name}");

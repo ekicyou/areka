@@ -399,6 +399,8 @@ fn user_break_while_choice_waiting_drops_the_ledger_before_any_timeout() {
         candidates: vec!["OnMenu".to_string()],
         deadline: Some(at_ms(32_000)),
         phase: ChoicePhase::Waiting,
+        timeout_directive: None,
+        reached: true,
     });
 
     let (accepted, actions) = step(

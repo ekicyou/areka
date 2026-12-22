@@ -370,6 +370,8 @@ fn choice_input_in_non_steady_phases_is_rejected_without_changing_state() {
             candidates: vec!["OnMenu".to_string()],
             deadline: None,
             phase: ChoicePhase::Waiting,
+            timeout_directive: None,
+            reached: true,
         });
         let (next, actions) = step(s, Input::Choice(choice_input()), &config());
         assert_eq!(
@@ -545,6 +547,8 @@ fn stale_choice_waiting_leaves_existing_ledger_untouched() {
         candidates: vec!["existing".to_string()],
         deadline: Some(at_ms(9_000)),
         phase: ChoicePhase::Waiting,
+        timeout_directive: None,
+        reached: true,
     });
     let (next, actions) = step(
         s,
@@ -584,6 +588,8 @@ fn state_snapshot_marks_choice_active_in_every_ledger_phase() {
             candidates: vec!["OnMenu".to_string()],
             deadline: None,
             phase,
+            timeout_directive: None,
+            reached: true,
         });
         let snapshot = s.snapshot();
         assert!(

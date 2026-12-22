@@ -188,6 +188,8 @@ fn no_value_or_empty_keeps_the_current_talk() {
             candidates: vec![CHOICE_ID.to_string()],
             deadline: Some(at_ms(1_000)),
             phase: ChoicePhase::Waiting,
+            timeout_directive: None,
+            reached: true,
         });
         let mut out = None;
 
@@ -242,6 +244,8 @@ fn returned_script_during_choice_clears_the_ledger_and_no_choice_events_follow()
         candidates: vec![CHOICE_ID.to_string()],
         deadline: Some(at_ms(1_000)),
         phase: ChoicePhase::Waiting,
+        timeout_directive: None,
+        reached: true,
     });
     let cfg = config();
     let (state, _) = notify_then_reply(

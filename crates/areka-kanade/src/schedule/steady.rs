@@ -212,6 +212,8 @@ pub(super) fn on_choice_waiting(
         talk_id,
         candidates: choice_ids,
         deadline,
+        timeout_directive,
+        reached: true,
         phase: ChoicePhase::Waiting,
     });
     // 期限が決まった時点で刻み役に 1 回だけ起こしてもらう（期限ちょうどに判定するため）。
@@ -391,17 +393,15 @@ pub(super) fn on_choice(mut state: State, input: ChoiceInput) -> (State, Vec<Act
 ///   `[ResolveChoice{old}]` のみを発行する（起動なし）。
 /// - 構造上起こらない応答（GET に対する `Notified`／`Unloaded`）は防御的に警告し、会話を選択待ちの
 ///   まま停止させないため 204 と同一に扱う（Error Strategy「選択系の失敗は会話を止めない」）。
-#[allow(clippy::too_many_arguments)]
 fn on_cascade_reply(
     mut state: State,
-    old_talk_id: TalkId,
-    candidates: Vec<String>,
-    deadline: Option<TimePoint>,
+    ledger: ChoiceState,
     choice_id: String,
     next: Option<CascadeNext>,
     outcome: ShioriOutcome,
     origin: &'static str,
 ) -> (State, Vec<Action>) {
+    let old_talk_id = ledger.talk_id;
     let outcome = match outcome {
         ShioriOutcome::Value(script, _) => {
             // Value 短絡: 以降の段を発行せず、解決と新トーク起動を同一バッチへ。
@@ -466,13 +466,11 @@ fn on_cascade_reply(
                 "先行段が応答を返さず次段の GET を送出（C4 規則 3・Req2.3）"
             );
             state.choice = Some(ChoiceState {
-                talk_id: old_talk_id,
-                candidates,
-                deadline,
                 phase: ChoicePhase::Cascading {
                     choice_id,
                     next: None,
                 },
+                ..ledger
             });
             (state, vec![Action::ShioriRequest(call)])
         }
@@ -766,15 +764,11 @@ fn on_reply(
     if let Some(ledger) = state.choice.take() {
         match ledger.phase {
             ChoicePhase::Cascading { choice_id, next } => {
-                let ChoiceState {
-                    talk_id,
-                    candidates,
-                    deadline,
-                    ..
-                } = ledger;
-                return on_cascade_reply(
-                    state, talk_id, candidates, deadline, choice_id, next, outcome, origin,
-                );
+                let ledger = ChoiceState {
+                    phase: ChoicePhase::Waiting,
+                    ..ledger
+                };
+                return on_cascade_reply(state, ledger, choice_id, next, outcome, origin);
             }
             // タイムアウト GET の応答も同じく先行して捌く。
             ChoicePhase::TimeoutInFlight => {
