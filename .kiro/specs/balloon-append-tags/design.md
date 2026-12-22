@@ -258,6 +258,8 @@ stateDiagram-v2
 | 終了、ゴーストの切り替え、故障 | 今の掃除の点（`close_handshake_begin`・`change_accepted`・`force_quit`・`unloading_fault`）に加え、控えも捨てる | `Close` | `TalkEnded` か `ChoiceWaitDropped` |
 | 引き継ぐ相手が始まらなかった（最初の刻みの前に閉じた、再生機を作れなかった、門が持った開始を捨てた） | `TalkDone` で帳簿を消す | `TalkDone{Interrupted}` | 配送係が `ChoiceWaitDropped` を送って済み |
 | 引き継いだ台本の後に `\e` だけの台本が来る | 出口で控えを捨てる | 即座に終わる | 配送係が `ChoiceWaitDropped` を送って済み |
+| 引き継ぐ相手が席の門で番を待つ間に選ぶ | 今のまま（受理 → イベント → `ResolveChoice`） | 配送係が ID を開始と一緒に覚え、始まった直後に送る。以後は「追記の字の途中で選び…」と同じ | 押下で全部済み |
+| 引き継ぐ相手が席の門で番を待つ間に利用者が中断する | 古いトークの番号の押下も受理し、帳簿を消して `CancelChoice` | 配送係が覚え、始まった直後に `Close`。字は出ない | 配送係がすぐに `ChoiceWaitDropped` を送って済み |
 
 期限なし（`\*` か `\![set,choicetimeout,0]`）の待ちは、選ぶか、中断するか、次の台本か、終了か、ゴーストの切り替えで終わる。
 
@@ -436,6 +438,7 @@ pub(super) fn settle(state: &mut State, actions: &mut [Action], config: &KanadeC
   - 一括に `StartTalk` が無ければ、翻訳を預けている間だけ控えを残し、ほかは捨てる。
 - 再生が終わると、今の `on_choice_waiting` が新しいトークの番号で帳簿を作り直し、期限を `display_end` から数え、起こす頼みを出す。この関数は変えない（欄を 1 つ写すだけ）。
 - 帳簿が在る間、`OnSecondChange` は Reference3＝`0` の NOTIFY、`Status` は `talking,choosing` になる（`steady.rs:713-722`・`types.rs` の `snapshot`）。追記の字の再生中も同じ値になる。
+- **引き継いだ待ちの間の中断**: 帳簿に、待ちが始まったトークの番号（`since`。引き継ぐときに写す）を持つ。利用者の中断が指す番号が `since` 以上で今のトークより前なら、今のトークを指すものとして受理する。追記の台本が始まる前は、画面がまだ前のトークの番号を返すため。
 - 期限を無しにして移すので、前のトークのために頼んであった期限の知らせが後から届いても、時間切れにはならない。
 
 **不変条件**: `meta.choice_carry` が `Some` であることと、kanade の帳簿が新しいトークを指すことは、いつも同時に成り立つ。
@@ -485,6 +488,7 @@ fn choice_wait_dropped(&mut self) {}
 - 欄 `wait_kept: Option<Vec<PendingChoice>>`（「待ちを残す」と伝えて、まだ終わりを伝えていない間の選択肢の列）を足す。
 - `on_start`: `meta.choice_carry` が `Some` で今のトークが在れば、その受信箱へ `SakuraMsg::KeepChoiceWait`、続けて `Close` を入れ、返ってきた列を受け取って合流する。列は `wait_kept` に覚え、`meta.choice_carry.choices` へ入れて次を起こす。古いトークがすでに落ちていて列が返らないときは、空の列として次を起こし、`debug!` を残す（トークの自然な終わりと次の開始の行き違いで起きる。文字の層も `TalkEnded` で全部を済みにしているので、答えは一致する）。引き継いだトークの `TalkDone` を先に受けて `wait_kept` が無くなった後に、引き継ぎつきの開始が着いたときも、空の列として起こす。このとき `choice_wait_dropped` は送り済みなので、もう送らない。今のトークが無い（前の引き継ぎ先が、始まる前に門で待っていた）ときは、覚えている列をそのまま使う。文字の層はすでに `Kept` なので送る物は無い。`None` で `wait_kept` が在れば、閉じた後に `choice_wait_dropped` を呼んで下ろす。`choice_wait_dropped` は、登録された受け口の原本から送ってよい。古いトークは合流が済んでいて、追い越す相手がいない。
 - `on_done`（今のトーク）、`on_drop_held`、`on_close` でも、`wait_kept` が在れば `choice_wait_dropped` を呼ぶ。引き継いだトークがふつうに終わった後では、文字の層はすでに全部を済みにしているので、2 度目は何も変えない。
+- 席の門が引き継ぎつきの開始を持っている間に、その番号への `ResolveChoice`・`CancelChoice` が届いたら、開始と一緒に 1 つ覚え、始まった直後に送る（中断は `Close` にし、`choice_wait_dropped` はすぐに送る）。開始を捨てたら覚えも捨てる。引き継ぎの無い開始では今のまま。
 - 受け口を包む 2 つの型、`ScopeGate`（`scope_cue.rs:140-192`）と `StrictTap`（`strict_tap.rs:100-142`）は、2 つの口を内側へ渡す。
 
 ### 文字の層

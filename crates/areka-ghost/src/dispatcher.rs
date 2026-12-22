@@ -3,7 +3,8 @@
 //! 再生開始要求を受けて per-talk の再生アクターを起動し、同時に 1 本だけ再生する単一 slot を維持する。
 //! 完了通知の中継・stale 通知の棄却・Close funnel・Tick 中継を担う。UI の押下の選択（選択肢・
 //! アンカー）は判断せずに kanade へ取り次ぐ。選択待ちの始まりの知らせと同じ inbox に並べるので、
-//! 押下の選択がそれを追い越さない。
+//! 押下の選択がそれを追い越さない。選択肢の待ちを引き継ぐ開始では、古いトークに待ちを残させて、
+//! 残っている選択肢を次のトークへ渡す。
 //!
 //! # self-sender ハンドオフ
 //!
@@ -14,13 +15,13 @@
 //! この self-sender を持つので inbox は全 `Sender` drop で切断されず、唯一の停止経路は `Close`。
 
 use std::ops::ControlFlow;
-use std::sync::mpsc::Sender;
+use std::sync::mpsc::{Sender, channel};
 
 use areka_actor::{ActorCarriers, ActorHandle, reply_channel, run_inbox, spawn_actor};
 use areka_kanade::{AnchorInput, ChoiceInput, KanadeMsg};
 use areka_sakura::contract::{
-    ChoiceWaiting, CueSink, SakuraMsg, StartTalk, TalkCommand, TalkDone, TalkEndReason, TalkHandle,
-    TalkId,
+    ChoiceWaiting, CueSink, PendingChoice, SakuraMsg, StartTalk, TalkCommand, TalkDone,
+    TalkEndReason, TalkHandle, TalkId,
 };
 use areka_sakura::drive::spawn_talk_on;
 use areka_sakura::strict::StrictHooks;
@@ -118,6 +119,8 @@ struct DispatcherState {
     active: Option<ActiveTalk>,
     /// 開始の門と、門が持たせた開始。
     hold: TalkHold,
+    /// 受け口へ選択肢の待ちを残すと知らせ、まだ終わりを知らせていない間の、残っている選択肢。
+    wait_kept: Option<Vec<PendingChoice>>,
     kanade: Sender<KanadeMsg>,
     /// 構築時注入の sink 列（登録順＝broadcast 順）。talk 起動ごとに各要素を `clone_box` して
     /// `spawn_talk_on` へ渡す。
@@ -199,7 +202,14 @@ impl DispatcherState {
     ///
     /// 不一致・slot 空は stale（既に差し替わった／終了した選択待ち宛の遅延指示）として
     /// `resolve_choice_stale` で info 棄却する。転送の送出失敗（talk が直前に消滅）は debug で記録して続ける。
+    ///
+    /// 待ちを引き継ぐ開始を門が持っている間の選択は、覚えておいて始まりに送る。kanade は送った時に
+    /// 待ちを終えているので、捨てると選んだ後の待ちが生き返る。
     fn on_resolve_choice(&mut self, talk_id: TalkId, id: &str) -> ControlFlow<()> {
+        let order = SakuraMsg::ResolveChoice { id: id.to_string() };
+        if self.hold.remember(talk_id, order) {
+            return ControlFlow::Continue(());
+        }
         match self.active.as_ref() {
             Some(active) if active.talk_id == talk_id => {
                 if active
@@ -264,7 +274,14 @@ impl DispatcherState {
     /// 不一致・slot 空は `cancel_choice_stale` で info 棄却する（現行 talk を巻き添えにしない）。
     /// 転送の送出失敗（talk が直前に消滅）は debug で記録して続ける。その talk は既に自力で終端しており、
     /// `TalkDone` が別途 slot を解放する。
+    ///
+    /// 待ちを引き継ぐ開始を門が持っている間の中断は、待ちの終わりだけをその場で知らせ、閉じる指示は
+    /// 覚えておいて始まりに送る。ここで開始を捨てると、後で放した門が、来ない終わりを待ち続ける。
     fn on_cancel_choice(&mut self, talk_id: TalkId) -> ControlFlow<()> {
+        if self.hold.remember(talk_id, SakuraMsg::Close) {
+            self.drop_kept_wait();
+            return ControlFlow::Continue(());
+        }
         match self.active.as_ref() {
             Some(active) if active.talk_id == talk_id => {
                 if active.handle.inbox.send(SakuraMsg::Close).is_err() {
@@ -324,20 +341,80 @@ impl DispatcherState {
 
     /// `Start` 受領: 既存 active があれば Close funnel（Close→join）で終了させてから、
     /// 門が通した開始だけを再生する（持つ答えでも今のトークは先に閉じる）。
-    fn on_start(&mut self, start: StartTalk) -> ControlFlow<()> {
-        self.close_active_if_any();
+    ///
+    /// 選択肢の待ちを引き継ぐ開始には残っている選択肢を渡し、引き継がない開始なら、残していた待ちの
+    /// 終わりを新しいトークより先に受け口へ知らせる。
+    fn on_start(&mut self, mut start: StartTalk) -> ControlFlow<()> {
+        if let Some(carry) = &mut start.meta.choice_carry {
+            carry.choices = self.keep_choice_wait(start.talk_id);
+        } else {
+            self.close_active_if_any();
+            self.drop_kept_wait();
+        }
         if let Some(start) = self.hold.admit(start) {
             self.play(start);
         }
         ControlFlow::Continue(())
     }
 
+    /// 今のトークに待ちを残させてから閉じ、次のトーク `next` へ渡す選択肢を返す。
+    ///
+    /// 待ちを残す知らせは、今のトークが自分の受け口から出す。原本の受け口から出すと、別のスレッドで動く
+    /// 今のトークの残りの知らせを追い越す。頼みの答えは合流の後に読むので、答えずに終わったトークを待ち続けない。
+    fn keep_choice_wait(&mut self, next: TalkId) -> Vec<PendingChoice> {
+        let answered = if let Some(active) = &self.active {
+            let (reply, choices) = channel();
+            // 送れないのは今のトークが既に終わっている時で、下の「答えが無い」に入る。
+            let _ = active
+                .handle
+                .inbox
+                .send(SakuraMsg::KeepChoiceWait { reply });
+            self.close_active_if_any();
+            let choices = choices.try_recv().ok();
+            let answered = choices.is_some();
+            self.wait_kept = Some(choices.unwrap_or_default());
+            answered
+        } else {
+            // 前の引き継ぎ先が始まる前に門で待っていたなら、覚えている選択肢をそのまま渡す。
+            self.wait_kept.is_some()
+        };
+        if !answered {
+            tracing::debug!(
+                event = "choice_wait_already_ended",
+                talk_id = next.0,
+                "old talk ended before its choice wait could be kept; starting with no carried choices"
+            );
+        }
+        self.wait_kept.clone().unwrap_or_default()
+    }
+
+    /// 残していた待ちが在れば、その終わりを受け口へ知らせる。
+    ///
+    /// 今のトークを閉じた後に呼ぶ。追い越す相手がいないので、登録された原本から知らせてよい。
+    fn drop_kept_wait(&mut self) {
+        if self.wait_kept.take().is_some() {
+            for sink in &mut self.sinks {
+                sink.choice_wait_dropped();
+            }
+        }
+    }
+
     /// `ReleaseHeld` 受領: 番号が合えば、持っている開始を今の再生の道へ渡す。
     ///
     /// 開始を持つ前に active は必ず閉じているので、ここで slot は空いている。
     fn on_release_held(&mut self, talk_id: TalkId) -> ControlFlow<()> {
-        if let Some(start) = self.hold.release(talk_id) {
+        if let Some((start, orders)) = self.hold.release(talk_id) {
             self.play(start);
+            for order in orders {
+                if let Some(active) = &self.active
+                    && active.handle.inbox.send(order).is_err()
+                {
+                    tracing::debug!(
+                        talk_id = talk_id.0,
+                        "active talk inbox disconnected; dropping order remembered while held (talk already ended)"
+                    );
+                }
+            }
         }
         ControlFlow::Continue(())
     }
@@ -345,6 +422,7 @@ impl DispatcherState {
     /// `DropHeld` 受領: 番号が合えば、持っている開始を捨てて中断の完了を kanade へ送る。
     fn on_drop_held(&mut self, talk_id: TalkId, reason: &'static str) -> ControlFlow<()> {
         if self.hold.discard(talk_id, reason) {
+            self.drop_kept_wait();
             self.forward_done(TalkDone {
                 talk_id,
                 reason: TalkEndReason::Interrupted,
@@ -411,6 +489,7 @@ impl DispatcherState {
         if is_current {
             self.forward_done(done);
             self.close_active_if_any();
+            self.drop_kept_wait();
             self.hold.ended(done.talk_id);
         } else {
             tracing::info!(
@@ -440,6 +519,7 @@ impl DispatcherState {
     /// dispatcher 自身を停止する。
     fn on_close(&mut self) -> ControlFlow<()> {
         self.close_active_if_any();
+        self.drop_kept_wait();
         self.hold.close();
         ControlFlow::Break(())
     }
@@ -518,6 +598,7 @@ pub fn spawn_dispatcher_with_gate(
         let mut state = DispatcherState {
             active: None,
             hold: TalkHold::new(gate),
+            wait_kept: None,
             kanade,
             sinks,
             system_vars,
@@ -548,6 +629,9 @@ fn release_line(inbox: Sender<DispatcherMsg>) -> ReleaseLine {
 #[cfg(test)]
 #[path = "dispatcher_begin_talk_tests.rs"]
 mod begin_talk_tests;
+#[cfg(test)]
+#[path = "dispatcher_choice_carry_tests.rs"]
+mod choice_carry_tests;
 #[cfg(test)]
 #[path = "dispatcher_choice_tests.rs"]
 mod choice_tests;
