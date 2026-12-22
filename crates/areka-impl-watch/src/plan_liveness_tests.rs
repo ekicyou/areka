@@ -829,3 +829,6 @@ fn old_starts() -> Vec<(State, String)> {
 fn every_state_left_by_the_previous_exe_is_taken_over_and_drains_cooperatively() {
     check_reached(&explore(old_starts(), OLD_DEPTH));
 }
+
+#[path = "plan_drain_tests.rs"]
+mod drain_tests;
