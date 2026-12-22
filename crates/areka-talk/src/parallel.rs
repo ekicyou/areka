@@ -36,6 +36,14 @@ impl FlowId {
             Self::Parallel(_) => None,
         }
     }
+
+    /// パラレルの流れならその識別。
+    pub fn parallel(self) -> Option<ParallelId> {
+        match self {
+            Self::Main(_) => None,
+            Self::Parallel(id) => Some(id),
+        }
+    }
 }
 
 /// パラレルの 1 本の流れの終わり（再生 → dispatcher → kanade）。区間では送らない。

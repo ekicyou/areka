@@ -395,13 +395,13 @@ impl MoveCompleteNotice {
 /// 移動の終わりの知らせの既定の名前。
 pub const MOVE_COMPLETE_EVENT: &str = "OnMoveComplete";
 
-/// 移動が終わった知らせ（トークの番号・知らせの中身・区切りを解く取っ手）。
+/// 移動が終わった知らせ（運んだ流れ・知らせの中身・区切りを解く取っ手）。
 ///
 /// `release` が無いのは区切りを置かない移動（非同期の移動）。取っ手は落としても区切りを解かないので、
 /// 受けた kanade が送った後（送らなかったときも）に必ず解く。
 #[derive(Debug)]
 pub struct MoveFinished {
-    pub talk: Option<crate::talk::TalkId>,
+    pub flow: Option<crate::talk::FlowId>,
     pub notice: MoveCompleteNotice,
     pub release: Option<crate::talk::ReleaseHandle>,
 }

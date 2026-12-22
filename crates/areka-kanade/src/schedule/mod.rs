@@ -409,10 +409,10 @@ fn route(state: State, input: Input, config: &KanadeConfig) -> (State, Vec<Actio
             method,
         } => other_ghost::on_event(state, id, references, method),
         Input::MoveComplete {
-            talk,
+            flow,
             notice,
             notify,
-        } => move_complete::on_move_complete(state, talk, notice, notify),
+        } => move_complete::on_move_complete(state, flow, notice, notify),
 
         // --- 防御アーム・フェーズ固有遷移への委譲 ---
 

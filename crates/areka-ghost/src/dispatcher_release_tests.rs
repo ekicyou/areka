@@ -5,7 +5,7 @@ use super::*;
 use crate::test_log_capture::{assert_logged_event, capture};
 use crate::test_support::test_system_vars;
 use areka_sakura::contract::{ScriptOrigin, TalkCue, TalkEndReason};
-use areka_talk::{ReleaseLine, TalkMeta};
+use areka_talk::{FlowId, ParallelId, ReleaseLine, TalkMeta};
 use dola::time::testing::at_ms;
 use std::sync::mpsc;
 use std::time::Duration;
@@ -25,7 +25,7 @@ fn release_wait_is_relayed_to_active_talk_in_inbox_order() {
             id: "a".to_string(),
         },
         DispatcherMsg::ReleaseWait {
-            talk_id,
+            flow: FlowId::Main(talk_id),
             at: at_ms(1200),
         },
         DispatcherMsg::ResolveChoice {
@@ -60,7 +60,7 @@ fn release_wait_without_active_talk_is_discarded() {
 
     let events = capture(|| {
         fx.feed(DispatcherMsg::ReleaseWait {
-            talk_id: TalkId(42),
+            flow: FlowId::Main(TalkId(42)),
             at: at_ms(0),
         });
     });
@@ -72,6 +72,49 @@ fn release_wait_without_active_talk_is_discarded() {
         "release_wait_stale",
     );
     assert!(fx.kanade_rx.try_recv().is_err());
+}
+
+/// パラレルの流れ宛ての解きは、番号が話しているトークと同じでも中継せず `release_wait_stale` を残す。
+#[test]
+fn release_wait_for_a_parallel_flow_is_discarded() {
+    let talk_id = TalkId(43);
+    for id in [
+        ParallelId::Script(talk_id),
+        ParallelId::Section {
+            talk: talk_id,
+            index: 1,
+        },
+    ] {
+        let mut fx = state_fixture();
+        let (handle, obs) = spawn_probe_talk();
+        occupy(&mut fx.state, talk_id, handle);
+
+        let events = capture(|| {
+            fx.feed(DispatcherMsg::ReleaseWait {
+                flow: FlowId::Parallel(id),
+                at: at_ms(1200),
+            });
+        });
+        fx.feed(DispatcherMsg::ResolveChoice {
+            talk_id,
+            id: "after".to_string(),
+        });
+
+        assert!(
+            matches!(
+                obs.recv_timeout(Duration::from_secs(5)).expect("relay"),
+                SakuraMsg::ResolveChoice { .. }
+            ),
+            "{id:?} の解きを中継しない"
+        );
+        assert_logged_event(
+            &events,
+            Level::DEBUG,
+            "areka_ghost::dispatcher",
+            "release_wait_stale",
+        );
+        release(&mut fx.state);
+    }
 }
 
 /// 移動の合図を受けたら、起動の時に渡された送り口で自分のトークの区切りを解く受け口。
@@ -87,7 +130,7 @@ impl CueSink for ReleasingSink {
             .as_command_carrier()
             .is_some_and(|(name, _)| name == "move");
         if let (true, Some(line), Some(talk)) = (is_move, &self.line, self.talk) {
-            line.send(talk, cue.fire_time)
+            line.send(FlowId::Main(talk), cue.fire_time)
                 .expect("dispatcher は動いている");
         }
     }

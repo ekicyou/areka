@@ -104,17 +104,17 @@ pub enum TalkCommand {
 /// 中身は受け箱へ 1 件入れる関数で、入れられたかを返す。このクレートは受け箱の型を知らないので、
 /// 受け箱を持つ側が作る。
 #[derive(Clone)]
-pub struct ReleaseLine(Arc<dyn Fn(TalkId, TimePoint) -> bool + Send + Sync>);
+pub struct ReleaseLine(Arc<dyn Fn(FlowId, TimePoint) -> bool + Send + Sync>);
 
 impl ReleaseLine {
     /// 受け箱へ 1 件入れる関数から送り口を作る。関数は入れられたかを返す。
-    pub fn new(send: impl Fn(TalkId, TimePoint) -> bool + Send + Sync + 'static) -> Self {
+    pub fn new(send: impl Fn(FlowId, TimePoint) -> bool + Send + Sync + 'static) -> Self {
         Self(Arc::new(send))
     }
 
-    /// トーク `talk_id` の区切りを `at` に解く指示を受け箱へ入れる。受け箱が止まっていれば `Err`。
-    pub fn send(&self, talk_id: TalkId, at: TimePoint) -> Result<(), SendError<()>> {
-        if (self.0)(talk_id, at) {
+    /// 流れ `flow` の区切りを `at` に解く指示を受け箱へ入れる。受け箱が止まっていれば `Err`。
+    pub fn send(&self, flow: FlowId, at: TimePoint) -> Result<(), SendError<()>> {
+        if (self.0)(flow, at) {
             Ok(())
         } else {
             Err(SendError(()))
@@ -128,32 +128,32 @@ impl fmt::Debug for ReleaseLine {
     }
 }
 
-/// 区切りを解く責めの取っ手（トークの番号と再生の側の受け箱への送り口）。
+/// 区切りを解く責めの取っ手（流れの識別と再生の側の受け箱への送り口）。
 ///
 /// 使い切りで、[`release`](Self::release) が解く指示を 1 つだけ送る。送り口は kanade の線を通らず
-/// 受け箱へ直に入れるので、ほかの命令との順は約束しない。それで困らないのは、取っ手がそのトークの
-/// 開始を受け箱が扱った後にしか生まれず、今のトークでない番号の指示は再生の側が捨てる
+/// 受け箱へ直に入れるので、ほかの命令との順は約束しない。それで困らないのは、取っ手がその流れの
+/// 開始を受け箱が扱った後にしか生まれず、再生していない流れの指示は再生の側が捨てる
 /// （`release_wait_stale`）から。受け箱が止まった後の送りは `Err` を返すだけで、受け箱の停止を妨げない。
 #[derive(Debug)]
 pub struct ReleaseHandle {
-    talk_id: TalkId,
+    flow: FlowId,
     line: ReleaseLine,
 }
 
 impl ReleaseHandle {
-    /// トークの番号と受け箱への送り口から取っ手を作る。
-    pub fn new(talk_id: TalkId, line: ReleaseLine) -> Self {
-        Self { talk_id, line }
+    /// 流れの識別と受け箱への送り口から取っ手を作る。
+    pub fn new(flow: FlowId, line: ReleaseLine) -> Self {
+        Self { flow, line }
     }
 
-    /// 解く区切りのトークの番号。
-    pub fn talk_id(&self) -> TalkId {
-        self.talk_id
+    /// 解く区切りの流れ。
+    pub fn flow(&self) -> FlowId {
+        self.flow
     }
 
     /// 区切りを `at` に解く指示を受け箱へ送る。
     pub fn release(self, at: TimePoint) -> Result<(), SendError<()>> {
-        self.line.send(self.talk_id, at)
+        self.line.send(self.flow, at)
     }
 }
 

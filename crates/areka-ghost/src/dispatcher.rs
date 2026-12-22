@@ -25,7 +25,7 @@ use areka_sakura::contract::{
 };
 use areka_sakura::drive::spawn_talk_on;
 use areka_sakura::strict::StrictHooks;
-use areka_talk::ReleaseLine;
+use areka_talk::{FlowId, ReleaseLine};
 use dola::TimePoint;
 
 use crate::dispatcher_hold::TalkHold;
@@ -47,8 +47,8 @@ pub enum DispatcherMsg {
     ResolveChoice { talk_id: TalkId, id: String },
     /// kanade からの選択待ち解除＋トーク終了指示（Close funnel へ写像される）。
     CancelChoice { talk_id: TalkId },
-    /// kanade からの区切りを解く指示（話しているトークへ中継する・stale の棄却は再生の側）。
-    ReleaseWait { talk_id: TalkId, at: TimePoint },
+    /// 区切りを解く指示（主のトーク宛ては話しているトークへ中継する・番号の照合は再生の側）。
+    ReleaseWait { flow: FlowId, at: TimePoint },
     /// per-talk transient からの選択待ち成立通知。
     ChoiceWaiting(ChoiceWaiting),
     /// UI の押下の選択（選択肢）。判断せず `KanadeMsg::Choice` としてそのまま送る。
@@ -144,7 +144,7 @@ impl DispatcherState {
             DispatcherMsg::Close => self.on_close(),
             DispatcherMsg::ResolveChoice { talk_id, id } => self.on_resolve_choice(talk_id, &id),
             DispatcherMsg::CancelChoice { talk_id } => self.on_cancel_choice(talk_id),
-            DispatcherMsg::ReleaseWait { talk_id, at } => self.on_release_wait(talk_id, at),
+            DispatcherMsg::ReleaseWait { flow, at } => self.on_release_wait(flow, at),
             DispatcherMsg::ChoiceWaiting(waiting) => self.on_choice_waiting(waiting),
             DispatcherMsg::Choice(input) => self.forward_selection(
                 input.id.clone(),
@@ -238,7 +238,15 @@ impl DispatcherState {
         ControlFlow::Continue(())
     }
 
-    fn on_release_wait(&mut self, talk_id: TalkId, at: TimePoint) -> ControlFlow<()> {
+    fn on_release_wait(&mut self, flow: FlowId, at: TimePoint) -> ControlFlow<()> {
+        let Some(talk_id) = flow.main_talk() else {
+            tracing::debug!(
+                event = "release_wait_stale",
+                ?flow,
+                "stale ReleaseWait discarded (no such parallel flow)"
+            );
+            return ControlFlow::Continue(());
+        };
         match self.active.as_ref() {
             Some(active) => {
                 if active
@@ -619,11 +627,7 @@ pub fn spawn_dispatcher_with_gate(
 /// 区切りを解く指示を受け箱へ直に入れる送り口。受け箱は `Close` でだけ止まるので、UI の預かった札が
 /// この送り口を持ち続けても停止と読み直しを妨げない（止まった後の送りは失敗を返すだけ）。
 fn release_line(inbox: Sender<DispatcherMsg>) -> ReleaseLine {
-    ReleaseLine::new(move |talk_id, at| {
-        inbox
-            .send(DispatcherMsg::ReleaseWait { talk_id, at })
-            .is_ok()
-    })
+    ReleaseLine::new(move |flow, at| inbox.send(DispatcherMsg::ReleaseWait { flow, at }).is_ok())
 }
 
 #[cfg(test)]

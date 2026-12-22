@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use areka_emo_compose::ScaleRatio;
+use areka_kanade::talk::FlowId;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
 use areka_sakura::TalkId;
@@ -404,7 +405,7 @@ impl TimedWindows {
             to,
             motion: motion.clone(),
             start: stamp.fire_time,
-            talk: stamp.talk,
+            talk: stamp.flow.and_then(FlowId::main_talk),
         };
         let from = state.get(channel);
         if self.core.start(transition, from).is_err() {
@@ -640,10 +641,11 @@ pub fn run_timed_window_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, wor
             scope = ended.scope,
             kind = ?ended.kind,
             mode = ?ended.mode,
-            talk = ?ended.stamp.talk,
+            talk = ?ended.stamp.flow.and_then(FlowId::main_talk),
             position = ?ended.position,
             remaining = ?ended.remaining,
             elapsed = ?ended.elapsed,
+            flow = ended.stamp.flow.and_then(FlowId::parallel).map(tracing::field::debug),
             "時間つきの移動が終わった"
         );
         move_complete::send_move_finished(world, seat, ended, now);

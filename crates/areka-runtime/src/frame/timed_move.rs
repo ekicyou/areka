@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use areka_emo_compose::ScaleRatio;
+use areka_kanade::talk::FlowId;
 use areka_placement::chain_finalize::ScriptPlaced;
 use areka_placement::diag::PlacementRoute;
 use areka_placement::dpi_sync::{self, DpiSyncHold, HoldSite};
@@ -184,7 +185,7 @@ pub(super) fn start_move(
                 to: pick(dest.to, channel).into(),
                 motion: motion.clone(),
                 start: stamp.fire_time,
-                talk: stamp.talk,
+                talk: stamp.flow.and_then(FlowId::main_talk),
             };
             // 断られた軸は走らず、途中も終わりも行き先の値へ置かれる（記録は中心が残した）。
             core.start(transition, pick(dest.from, channel).into())

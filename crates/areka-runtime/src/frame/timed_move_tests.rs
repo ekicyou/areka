@@ -3,7 +3,7 @@
 use std::sync::mpsc::{Receiver, channel};
 
 use areka_emo_compose::ScaleRatio;
-use areka_kanade::talk::ReleaseLine;
+use areka_kanade::talk::{FlowId, ReleaseLine};
 use areka_placement::diag::WindowKind;
 use areka_placement::dpi_sync::DpiSyncHold;
 use areka_placement::follow::{Anchored, OsuwariSeat, ShownShellScale, begin_osuwari};
@@ -46,14 +46,17 @@ fn motion(duration: TimeSpan) -> MotionSpec {
 fn stamp(fire_time: TimePoint) -> CueStamp {
     CueStamp {
         fire_time,
-        talk: Some(TalkId(7)),
+        flow: Some(FlowId::Main(TalkId(7))),
     }
 }
 
-fn token() -> (ReleaseToken, Receiver<(TalkId, TimePoint)>) {
+fn token() -> (ReleaseToken, Receiver<(FlowId, TimePoint)>) {
     let (tx, rx) = channel();
-    let line = ReleaseLine::new(move |talk, at| tx.send((talk, at)).is_ok());
-    (ReleaseToken::for_test(TalkId(7), line, zero_clock()), rx)
+    let line = ReleaseLine::new(move |flow, at| tx.send((flow, at)).is_ok());
+    (
+        ReleaseToken::for_test(FlowId::Main(TalkId(7)), line, zero_clock()),
+        rx,
+    )
 }
 
 fn tokens(args: &[String]) -> Vec<String> {

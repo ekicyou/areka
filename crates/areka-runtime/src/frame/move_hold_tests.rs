@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, VecDeque};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use areka_emo_present::NeverShown;
-use areka_kanade::talk::ReleaseLine;
+use areka_kanade::talk::{FlowId, ReleaseLine};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::seat_windows;
 use areka_sakura::{EasingChoice, TalkId};
@@ -31,7 +31,7 @@ fn blocked_keeps_one_entry_per_window_however_many_cues_wait() {
     assert!(!blocked.overlaps(&Some(vec![2])));
 }
 
-type Released = Receiver<(TalkId, TimePoint)>;
+type Released = Receiver<(FlowId, TimePoint)>;
 
 /// スコープ 1 の窓を横 10 へ 500ms で動かす同期の移動（札は `release` に付ける）。
 fn move_of_scope1(release: Option<ReleaseToken>) -> PositionCue {
@@ -47,7 +47,7 @@ fn move_of_scope1(release: Option<ReleaseToken>) -> PositionCue {
         },
         stamp: CueStamp {
             fire_time: TimePoint::ZERO,
-            talk: Some(TalkId(7)),
+            flow: Some(FlowId::Main(TalkId(7))),
         },
         release,
     }
@@ -55,8 +55,11 @@ fn move_of_scope1(release: Option<ReleaseToken>) -> PositionCue {
 
 fn token() -> (ReleaseToken, Released) {
     let (tx, rx) = channel();
-    let line = ReleaseLine::new(move |talk, at| tx.send((talk, at)).is_ok());
-    (ReleaseToken::for_test(TalkId(7), line, zero_clock()), rx)
+    let line = ReleaseLine::new(move |flow, at| tx.send((flow, at)).is_ok());
+    (
+        ReleaseToken::for_test(FlowId::Main(TalkId(7)), line, zero_clock()),
+        rx,
+    )
 }
 
 /// 預かりの判定を 1 巡回す（トークの終わりの番号はどちらも 0 のまま）。
@@ -147,7 +150,10 @@ fn forgetting_a_scope_releases_the_held_token_with_scope_forgotten() {
 
     let logs = capture_logs(|| assert_eq!(forget_scope_cues(&mut held, 1), 1));
 
-    assert_eq!(released.try_recv(), Ok((TalkId(7), TimePoint::ZERO)));
+    assert_eq!(
+        released.try_recv(),
+        Ok((FlowId::Main(TalkId(7)), TimePoint::ZERO))
+    );
     assert!(released.try_recv().is_err(), "解くのは 1 回");
     let dropped = dropped_reason(&logs);
     assert_eq!(dropped.len(), 1, "{logs:?}");
@@ -179,7 +185,10 @@ fn reset_window_pos_releases_the_held_token_with_superseded() {
         );
     });
 
-    assert_eq!(released.try_recv(), Ok((TalkId(7), TimePoint::ZERO)));
+    assert_eq!(
+        released.try_recv(),
+        Ok((FlowId::Main(TalkId(7)), TimePoint::ZERO))
+    );
     assert!(released.try_recv().is_err(), "解くのは 1 回");
     let dropped = dropped_reason(&logs);
     assert_eq!(dropped.len(), 1, "{logs:?}");

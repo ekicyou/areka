@@ -14,7 +14,7 @@
 use std::sync::mpsc::{SendError, Sender};
 
 use areka_ghost::sink::{BootCueSink, TalkMeta};
-use areka_kanade::talk::{ReleaseHandle, ReleaseLine};
+use areka_kanade::talk::{FlowId, ReleaseHandle, ReleaseLine};
 use areka_sakura::contract::ScriptOrigin;
 use areka_sakura::{EasingChoice, TalkId};
 use dola::cue::{CueCommand, TalkCue};
@@ -126,7 +126,7 @@ impl PositionCue {
             mode: MoveMode::Sync { event: None },
             stamp: CueStamp {
                 fire_time: TimePoint::ZERO,
-                talk: None,
+                flow: None,
             },
             release: None,
         }
@@ -154,11 +154,11 @@ pub struct MoveDirective {
     pub ignore_sticky_window: bool,
 }
 
-/// 合図の発火時刻とトークの番号の印。
+/// 合図の発火時刻と運んだ流れの印。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CueStamp {
     pub fire_time: TimePoint,
-    pub talk: Option<TalkId>,
+    pub flow: Option<FlowId>,
 }
 
 /// 動き方（長さと速さの形）。長さ 0 は瞬時。
@@ -180,7 +180,7 @@ pub enum MoveMode {
 /// [`hand_over`](Self::hand_over) で kanade へ渡せば落ちても何もしない。使わずに捨てる・落ちれば、その時の
 /// 時計の時刻で区切りを解く指示を 1 回送り、`move_release_dropped` を理由つきで 1 行残す（知らせは送らない）。
 pub struct ReleaseToken {
-    talk: TalkId,
+    flow: FlowId,
     line: ReleaseLine,
     clock: TalkClock,
     used: bool,
@@ -190,7 +190,7 @@ impl ReleaseToken {
     /// 区切りを解く責めを kanade へ渡す。渡した札は落ちても何もしない。
     pub fn hand_over(mut self) -> ReleaseHandle {
         self.used = true;
-        ReleaseHandle::new(self.talk, self.line.clone())
+        ReleaseHandle::new(self.flow, self.line.clone())
     }
 
     /// 使わずに捨てる。今の時刻で区切りを解き、`reason` を記録に残す。
@@ -201,13 +201,14 @@ impl ReleaseToken {
     fn release_now(&mut self, reason: &'static str) {
         self.used = true;
         let at = self.clock.now();
-        let sent = self.line.send(self.talk, at).is_ok();
+        let sent = self.line.send(self.flow, at).is_ok();
         warn!(
             event = "move_release_dropped",
-            talk = self.talk.0,
+            talk = self.flow.main_talk().map(|t| t.0),
             reason,
             at = ?at,
             sent,
+            flow = self.flow.parallel().map(tracing::field::debug),
             "使われなかった区切りの札で区切りを解く（知らせは送らない）"
         );
     }
@@ -216,9 +217,9 @@ impl ReleaseToken {
 #[cfg(test)]
 impl ReleaseToken {
     /// 受け口を通さずに作る札（相の檻が使う）。
-    pub(crate) fn for_test(talk: TalkId, line: ReleaseLine, clock: TalkClock) -> Self {
+    pub(crate) fn for_test(flow: FlowId, line: ReleaseLine, clock: TalkClock) -> Self {
         Self {
-            talk,
+            flow,
             line,
             clock,
             used: false,
@@ -229,7 +230,7 @@ impl ReleaseToken {
 impl std::fmt::Debug for ReleaseToken {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("ReleaseToken")
-            .field("talk", &self.talk)
+            .field("flow", &self.flow)
             .field("used", &self.used)
             .finish_non_exhaustive()
     }
@@ -237,7 +238,7 @@ impl std::fmt::Debug for ReleaseToken {
 
 impl PartialEq for ReleaseToken {
     fn eq(&self, other: &Self) -> bool {
-        self.talk == other.talk
+        self.flow == other.flow
     }
 }
 
@@ -376,17 +377,17 @@ pub enum Axis {
 /// 本 sink は cue を**観測**するのみで envelope の `duration` に一切触れない——名前で担当が引けても
 /// 引けなくても、duration honor 契約（全演者が任意 cue の `duration` を尊重する）に影響を与えない。
 ///
-/// # 複製とトークの番号
+/// # 複製と流れの識別
 ///
 /// `Clone` を持たず [`BootCueSink`] を自分で実装する。dispatcher が talk ごとに作る複製は送り口だけを写し、
-/// 番号を空にして、`begin_talk` でそのトークの番号を持つ（`BalloonLifecycleSink` と同じ形）。区切りを解く
+/// 流れを空にして、`begin_talk` でそのトークの流れを持つ（`BalloonLifecycleSink` と同じ形）。区切りを解く
 /// 指示の送り口は dispatcher が `bind_release_line` で渡し、区切りを解く札がそれと時計を持つ。
 pub struct MoveCueSink {
     /// UI スレッド（frame 相 drain）への送出端（全複製は単一受信端へ配送）。
     tx: Sender<PositionCue>,
     clock: TalkClock,
     release_line: Option<ReleaseLine>,
-    talk: Option<TalkId>,
+    flow: Option<FlowId>,
 }
 
 impl MoveCueSink {
@@ -396,7 +397,7 @@ impl MoveCueSink {
             tx,
             clock,
             release_line: None,
-            talk: None,
+            flow: None,
         }
     }
 }
@@ -407,12 +408,12 @@ impl BootCueSink for MoveCueSink {
             tx: self.tx.clone(),
             clock: self.clock.clone(),
             release_line: self.release_line.clone(),
-            talk: None,
+            flow: None,
         })
     }
 
     fn begin_talk(&mut self, talk_id: TalkId, _origin: ScriptOrigin, _meta: &TalkMeta) {
-        self.talk = Some(talk_id);
+        self.flow = Some(FlowId::Main(talk_id));
     }
 
     fn bind_release_line(&mut self, line: &ReleaseLine) {
@@ -656,23 +657,24 @@ impl MoveCueSink {
     fn stamp(&self, cue: &TalkCue) -> CueStamp {
         CueStamp {
             fire_time: cue.fire_time,
-            talk: self.talk,
+            flow: self.flow,
         }
     }
 
-    /// 区切りを解く札。番号か送り口が無ければ作れないので記録して `None`。
+    /// 区切りを解く札。流れか送り口が無ければ作れないので記録して `None`。
     fn release_token(&self) -> Option<ReleaseToken> {
-        let (Some(talk), Some(line)) = (self.talk, &self.release_line) else {
+        let (Some(flow), Some(line)) = (self.flow, &self.release_line) else {
             warn!(
                 event = "move_release_unwired",
-                talk = ?self.talk,
+                talk = ?self.flow.and_then(FlowId::main_talk),
                 line = self.release_line.is_some(),
+                flow = self.flow.and_then(FlowId::parallel).map(tracing::field::debug),
                 "MoveCueSink: トークの番号か区切りを解く送り口が無いので区切りを解く札を付けられない"
             );
             return None;
         };
         Some(ReleaseToken {
-            talk,
+            flow,
             line: line.clone(),
             clock: self.clock.clone(),
             used: false,

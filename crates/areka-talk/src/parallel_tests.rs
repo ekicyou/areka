@@ -53,10 +53,12 @@ fn anything_else_is_not_parallel() {
 fn only_the_main_flow_has_a_main_talk() {
     let talk = TalkId(7);
     assert_eq!(FlowId::Main(talk).main_talk(), Some(talk));
+    assert_eq!(FlowId::Main(talk).parallel(), None);
     for id in [
         ParallelId::Script(talk),
         ParallelId::Section { talk, index: 1 },
     ] {
         assert_eq!(FlowId::Parallel(id).main_talk(), None);
+        assert_eq!(FlowId::Parallel(id).parallel(), Some(id));
     }
 }

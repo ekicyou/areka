@@ -134,7 +134,7 @@ pub(crate) enum Input {
     },
     /// 移動の終わりの知らせ（`notify` は同期の移動）。判断は [`super::move_complete::on_move_complete`] が持つ。
     MoveComplete {
-        talk: Option<TalkId>,
+        flow: Option<crate::talk::FlowId>,
         notice: crate::msg::MoveCompleteNotice,
         notify: bool,
     },
