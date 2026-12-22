@@ -5,11 +5,12 @@
 
 use std::collections::HashMap;
 
-use areka_emo_atlas::AtlasTable;
+use areka_emo_atlas::{AtlasTable, ElementId};
 
-use crate::draw_plan::{DrawPlan, PlanItem};
+use crate::draw_plan::{DrawPlan, IRect, Mix, PlanItem};
 use crate::fit::Fit;
-use crate::look::{Affine, LookIssue, Looks, NoPicture};
+use crate::look::{Affine, Crop, LookIssue, Looks, NoPicture};
+use crate::normalized::Transform;
 use crate::origin::{OriginId, OriginKind, PathStep, PicturePath};
 use crate::outline_walk::{Sides, merge};
 
@@ -20,6 +21,8 @@ struct Target {
     owner: OriginId,
     /// 自分と下の出どころの、一番外側の項の数。
     runs: i64,
+    /// 自分の絵かまとめの項（`asis` の入れ子は、置いた面の中身のまとめ）。
+    item: Option<usize>,
     /// 自分のまとめが持つ大きさの直し。
     fit: Option<Fit>,
     /// 自分と下の出どころが描いている絵を囲む矩形。
@@ -38,6 +41,8 @@ struct Put {
     /// 範囲の左上からの座標の変形（範囲が空の絵は `None`）。
     turn: Option<Affine>,
     opacity: f32,
+    /// 項の座標の切り抜き。
+    crop: Option<Crop>,
 }
 
 /// [`apply_looks`] の作業の入れ物（空にして使い回す）。
@@ -57,8 +62,9 @@ pub struct LookScratch {
 /// `plan` は合成の計画（変形も切り抜きも持たない）。`out` の面・土台の面・外形は `plan` と同じで、出どころの
 /// 2 列は空にする。描いていない対象の値は何も変えない。
 ///
-/// 当てるのは、項が 1 つ（絵 1 枚か、全体を包むまとめ）の element の変形と透過度。切り抜きを持つ値・項が並ぶ
-/// element・アニメーションのまとまり・サーフェス全体は、まだ項を変えない。
+/// 当てるのは、項が 1 つ（絵 1 枚か、全体を包むまとめ）の element の値。切り抜いた絵は、原寸の絵 1 枚を中に
+/// 置くまとめになる。項が並ぶ element・平らに並んだ入れ子の切り抜き・アニメーションのまとまり・サーフェス全体は、
+/// まだ項を変えない。
 pub fn apply_looks(
     plan: &DrawPlan,
     atlas: &AtlasTable,
@@ -85,7 +91,7 @@ pub fn apply_looks(
     }
 
     scratch.measure(plan, atlas);
-    scratch.attach(plan, looks, issues);
+    scratch.attach(plan, atlas, looks, issues);
     // 出さないまとめの中で、まだ閉じていないまとめの数。
     let mut hidden = 0usize;
     for (i, item) in plan.items.iter().enumerate() {
@@ -97,10 +103,8 @@ pub fn apply_looks(
             }
             continue;
         }
-        let mut item = item.clone();
-        if scratch.put_on(&mut item, i, plan, issues) {
-            items.push(item);
-        } else if matches!(item, PlanItem::GroupBegin { .. }) {
+        let shown = scratch.put_on(items, i, plan, atlas, issues);
+        if !shown && matches!(item, PlanItem::GroupBegin { .. }) {
             hidden = 1;
         }
     }
@@ -135,7 +139,17 @@ impl LookScratch {
 
         places.clear();
         groups.clear();
-        for (item, &origin) in plan.items.iter().zip(&plan.item_origins) {
+        for (i, (item, &origin)) in plan.items.iter().zip(&plan.item_origins).enumerate() {
+            let sheet = matches!(item, PlanItem::GroupBegin { .. });
+            let placed = matches!(plan.origins[at(origin)].kind, OriginKind::Surface { .. });
+            if sheet || matches!(item, PlanItem::Image { .. }) {
+                let owner = if sheet && placed {
+                    origin.parent(&plan.origins)
+                } else {
+                    origin
+                };
+                targets[at(owner)].item.get_or_insert(i);
+            }
             let group = groups.last().copied();
             let target = &mut targets[at(origin)];
             let place = match *item {
@@ -234,7 +248,13 @@ impl LookScratch {
     }
 
     /// 描いている対象の値を、当てる形にして出どころに付ける。
-    fn attach(&mut self, plan: &DrawPlan, looks: &Looks, issues: &mut Vec<LookIssue>) {
+    fn attach(
+        &mut self,
+        plan: &DrawPlan,
+        atlas: &AtlasTable,
+        looks: &Looks,
+        issues: &mut Vec<LookIssue>,
+    ) {
         for (path, look) in looks {
             let Some(id) = self.find(plan, path) else {
                 continue;
@@ -251,8 +271,14 @@ impl LookScratch {
             look.opacity = look.opacity.clamp(0.0, 1.0);
             let kind = plan.origins[at(id)].kind;
             let lone = target.runs == 1 && matches!(kind, OriginKind::Element { .. });
-            if look.is_identity() || look.crop.is_some() || !lone {
+            if look.is_identity() || !lone {
                 continue;
+            }
+            if let Some(crop) = look.crop {
+                let Some(item) = target.item else {
+                    continue;
+                };
+                look.crop = Some(item_crop(&plan.items[item], crop, atlas));
             }
             let turn = look.matrix(size_of(range));
             if turn == Err(NoPicture::Collapsed) {
@@ -261,6 +287,7 @@ impl LookScratch {
             target.put = Some(Put {
                 turn: turn.ok(),
                 opacity: look.opacity,
+                crop: look.crop,
             });
         }
         for (i, origin) in plan.origins.iter().enumerate() {
@@ -270,14 +297,16 @@ impl LookScratch {
         }
     }
 
-    /// `i` 番目の項 `item` に、その項 1 つで描かれる対象の値を内側から順に載せる。項を出さないなら `false`。
+    /// `i` 番目の項に、その項 1 つで描かれる対象の値を内側から順に載せて `items` へ足す。項を出さないなら `false`。
     fn put_on(
         &mut self,
-        item: &mut PlanItem,
+        items: &mut Vec<PlanItem>,
         i: usize,
         plan: &DrawPlan,
+        atlas: &AtlasTable,
         issues: &mut Vec<LookIssue>,
     ) -> bool {
+        let mut item = plan.items[i].clone();
         let (PlanItem::Image {
             transform,
             opacity,
@@ -289,18 +318,21 @@ impl LookScratch {
             opacity,
             range,
             ..
-        }) = item
+        }) = &mut item
         else {
+            items.push(item);
             return true;
         };
         let (x, y) = self.places[i];
-        let mut turn = Some(Affine::IDENTITY);
+        let (mut turn, mut crop) = (Some(Affine::IDENTITY), None);
         let mut next = self.targets[at(plan.item_origins[i])].nearest;
         // 載せ終えた対象に着いたら、その上も同じ項に載せ終えている（まとめの中の項は、まとめの項より後に来る）。
         while let Some(id) = next
             && let Some(put) = self.targets[at(id)].put.take()
         {
             *opacity *= put.opacity;
+            // 切り抜きを持てるのは、この項を直に持つ対象 1 つだけ。
+            crop = crop.or(put.crop);
             if let (Some(inner), Some(outer)) = (turn, put.turn) {
                 let [left, top, ..] = self.targets[at(id)].range.unwrap_or_default();
                 let from = (x.saturating_sub(left), y.saturating_sub(top));
@@ -318,7 +350,11 @@ impl LookScratch {
         match turn {
             Some(turn) => transform.turn = (turn != Affine::IDENTITY).then_some(turn),
             None if range.is_some() => return false,
-            None => *opacity = 0.0,
+            None => (*opacity, crop) = (0.0, None),
+        }
+        match crop {
+            Some(crop) => push_cropped(items, item, crop, atlas),
+            None => items.push(item),
         }
         true
     }
@@ -333,6 +369,95 @@ impl DrawPlan {
         scratch.measure(self, atlas);
         let id = scratch.find(self, path)?;
         scratch.targets[at(id)].range.map(size_of)
+    }
+}
+
+/// 絵 `element` の切り抜く前の絵と、その中での `element` の左上。
+fn original_of(atlas: &AtlasTable, element: ElementId) -> (ElementId, (u32, u32)) {
+    atlas.unclipped(element).unwrap_or((element, (0, 0)))
+}
+
+/// 元画像の座標（まとめなら中の座標）の矩形 `crop` を画像の範囲で切り、項 `item` の座標へ直す。
+///
+/// 範囲を持たないまとめは、外形からはみ出した中の絵も描くので、矩形を外形で切らない。
+fn item_crop(item: &PlanItem, crop: Crop, atlas: &AtlasTable) -> Crop {
+    let ((w, h), (left, top)) = match *item {
+        PlanItem::Image { element, .. } => {
+            let (picture, corner) = original_of(atlas, element);
+            let original = atlas.entry(picture).original;
+            ((original.w, original.h), corner)
+        }
+        PlanItem::GroupBegin {
+            fit,
+            range: Some(range),
+            ..
+        } => (fit.map_or((range.w, range.h), |fit| fit.from), (0, 0)),
+        _ => return crop,
+    };
+    let axis = |v: f32, size: u32, corner: u32| v.clamp(0.0, size as f32) - corner as f32;
+    Crop {
+        left: axis(crop.left, w, left),
+        top: axis(crop.top, h, top),
+        right: axis(crop.right, w, left),
+        bottom: axis(crop.bottom, h, top),
+    }
+}
+
+/// 項 `item` を `crop` で切り抜いて `items` へ足す。まとめはそのまま切り抜き、絵は切り抜く前の絵 1 枚を中に置く
+/// まとめにする。
+fn push_cropped(items: &mut Vec<PlanItem>, item: PlanItem, crop: Crop, atlas: &AtlasTable) {
+    let (PlanItem::Image {
+        fit,
+        transform,
+        opacity,
+        mix,
+        range,
+        ..
+    }
+    | PlanItem::GroupBegin {
+        fit,
+        transform,
+        opacity,
+        mix,
+        range,
+        ..
+    }) = item
+    else {
+        items.push(item);
+        return;
+    };
+    let range = range.map(|IRect { x, y, .. }| {
+        let outer = [
+            crop.left.floor(),
+            crop.top.floor(),
+            crop.right.ceil(),
+            crop.bottom.ceil(),
+        ]
+        .map(|v| v as i64);
+        let sides = fit.map_or(outer, |fit| fit.map_rect(outer));
+        let (w, h) = size_of(sides);
+        let (x, y) = (x.saturating_add(sides[0]), y.saturating_add(sides[1]));
+        IRect { x, y, w, h }
+    });
+    items.push(PlanItem::GroupBegin {
+        fit,
+        transform,
+        opacity,
+        mix,
+        range,
+        crop: Some(crop),
+    });
+    if let PlanItem::Image { element, .. } = item {
+        let (element, (left, top)) = original_of(atlas, element);
+        items.push(PlanItem::Image {
+            element,
+            fit: None,
+            transform: Transform::translate(-i64::from(left), -i64::from(top)),
+            opacity: 1.0,
+            mix: Mix::SOURCE_OVER,
+            range: None,
+        });
+        items.push(PlanItem::GroupEnd);
     }
 }
 

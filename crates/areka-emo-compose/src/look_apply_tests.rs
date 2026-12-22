@@ -34,6 +34,9 @@ const PARTS: &str = "surface5\n{\nelement0,overlay,c.png,2,3\n}\n\
     surface11\n{\nelement0,overlay,t.png,0,0\n}\n\
     surface12\n{\nelement0,overlay,a.png,0,0\nelement1,overlay,6,3,4\n}\n";
 
+#[path = "look_apply_crop_tests.rs"]
+mod crop;
+
 type Point = (f32, f32);
 
 struct Scene {
@@ -287,10 +290,22 @@ fn values_that_change_nothing_leave_the_items_as_they_are() {
 /// 面・土台の面・外形は写し、出どころの 2 列は空。入れ物は温まれば増えない。
 #[test]
 fn output_copies_the_surface_and_reuses_its_buffers() {
-    let s = still("element0,overlay,6,1,2\nelement1,overlay,5,9,9\n");
+    let s = still("element0,overlay,6,1,2\nelement1,overlay,5,9,9\nelement2,overlay,a.png,3,3\n");
     let looks = Looks::from([
         (path(&[element(0)]), turned(30.0)),
         (path(&[element(1), placed(5), element(0)]), turned(30.0)),
+        (
+            path(&[element(2)]),
+            Look {
+                crop: Some(Crop {
+                    left: 1.0,
+                    top: 0.0,
+                    right: 3.0,
+                    bottom: 2.0,
+                }),
+                ..turned(30.0)
+            },
+        ),
     ]);
     let (mut out, mut scratch, mut issues) = (s.plan.clone(), LookScratch::default(), Vec::new());
     (out.surface_id, out.base_surface) = (77, 78);
@@ -400,14 +415,15 @@ fn vanished_group_takes_its_inner_groups_along() {
     assert_eq!(items, [plain[0].clone(), plain[8].clone()]);
 }
 
-/// 項が並ぶ element（黒の塗りと空のまとめだけの物も）・まとまり・面の全体・切り抜きを持つ値は、一部の項にだけ載せない。
+/// 項が並ぶ element（黒の塗りと空のまとめだけの物も）・まとまり・面の全体の値と、平らに並んだ入れ子の切り抜きは、
+/// 一部の項にだけ載せない。
 #[test]
 fn values_that_do_not_fit_one_item_touch_no_item() {
     let mut pattern = PatternState::default();
     pattern.set(3, frame(5, 1, 1));
     let s = scene(
         "element0,overlay,8,0,0\nelement1,asis,6,3,4\nelement2,asis,11,5,5\n\
-         element3,overlay,b.png,2,2\n\
+         element3,overlay,5,2,2\n\
          animation3.interval,random,2\nanimation3.pattern0,overlay,5,0,0,0\n",
         &[],
         &pattern,
@@ -428,9 +444,9 @@ fn values_that_do_not_fit_one_item_touch_no_item() {
     };
     let (items, issues) = s.apply(&[
         (&[], flat),
-        (&[element(0)], flat),
-        (&[element(1)], flat),
-        (&[element(2)], flat),
+        (&[element(0)], cropped),
+        (&[element(1)], cropped),
+        (&[element(2)], cropped),
         (&[element(3)], cropped),
         (&[PathStep::Animation(3)], flat),
         (&[PathStep::Animation(3), placed(5)], flat),
