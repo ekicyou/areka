@@ -6,7 +6,10 @@
       "Bash(git merge --abort)",
       "Bash(git push origin v*:*)",
       "Bash(gh pr create:*)",
-      "Bash(gh pr merge:*)"
+      "Bash(gh pr merge:*)",
+      "mcp__ukadoc__search_docs",
+      "mcp__ukadoc__get_doc",
+      "mcp__ukadoc__list_categories"
     ]
   },
   "autoMode": {
