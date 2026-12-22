@@ -133,3 +133,24 @@
   MonitorFromWindow
   MONITOR_DEFAULTTOPRIMARY
   MDT_EFFECTIVE_DPI
+  Microsoft.UI.Xaml.Controls.IControl::put_Padding
+  Microsoft.UI.Xaml.Controls.IMenuFlyoutItem::put_Icon
+  Microsoft.UI.Xaml.Controls.IMenuFlyoutSubItem::put_Icon
+  Microsoft.UI.Xaml.Markup.XamlReader::Load
+  Microsoft.UI.Xaml.Controls.ImageIcon::CreateInstance
+  Microsoft.UI.Xaml.Controls.IImageIcon::put_Source
+  Microsoft.UI.Xaml.IUIElement::put_Opacity
+  Microsoft.UI.Xaml.Automation.AutomationProperties::SetItemStatus
+  Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap::CreateInstanceWithDimensions
+  Microsoft.UI.Xaml.Media.Imaging.IWriteableBitmap::get_PixelBuffer
+  IBufferByteAccess
+  CoInitializeEx
+  CoUninitialize
+  CoCreateInstance
+  COINIT_MULTITHREADED
+  CLSCTX_INPROC_SERVER
+  CLSID_WICImagingFactory
+  IWICImagingFactory::CreateBitmapFromHICON
+  IWICBitmapSource::{GetSize, GetPixelFormat, CopyPixels}
+  GUID_WICPixelFormat32bppBGRA
+  GUID_WICPixelFormat32bppPBGRA

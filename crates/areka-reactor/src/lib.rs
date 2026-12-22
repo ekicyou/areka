@@ -9,6 +9,10 @@ mod api;
     clippy::too_many_arguments,
     clippy::type_complexity
 )]
+#[expect(
+    dead_code,
+    reason = "メニューの行と一覧の絵に使う口で、呼び手がまだ無い"
+)]
 mod bindings;
 mod bridge;
 mod foundation;
