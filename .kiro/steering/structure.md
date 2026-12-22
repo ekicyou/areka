@@ -1,6 +1,6 @@
 ---
 inclusion: always
-updated_at: 2026-12-10
+updated_at: 2026-12-22
 ---
 
 # Project Structure
@@ -34,7 +34,7 @@ updated_at: 2026-12-10
 - `wuc.rs` - Windows.UI.Composition interop（`Compositor`/`DesktopWindowTarget`・旧 `dcomp.rs` は撤去済み）
 - `d3d11.rs` - Direct3D11 API
 - `dwrite.rs` - DirectWrite API（縦書き対応）
-- `dxgi.rs` - DXGIインターフェイス
+- `display_config.rs`・`display_info.rs` - 画面の SDR の白の明るさと HDR かどうかの読みと、その変化の通知
 - `wic.rs` - Windows Imaging Component
 - `d2d/` - Direct2D関連
 
@@ -52,6 +52,7 @@ updated_at: 2026-12-10
 - `pointer/` - ポインター入力のバッファリングと配信
 - `drag/` - ドラッグ状態管理とディスパッチ
 - `clickthrough/` - 別プロセスへのクリック透過（`WS_EX_TRANSPARENT` 動的トグル＋当たり判定の α〔αマスクか描画面の入れ物の 1 画素〕）
+- `cursor/` - マウスカーソルの形（窓の手続きが形を問い合わせる材料と答え・`.cur` の読み。どの形を出すかは使う側が決める）
 - `tooltip/` - マウスが止まったことの検出と標準のツールチップ（範囲の登録・出す番の状態機械・OS の境界〔`unsafe` は `os.rs` だけ〕・画面更新の末尾の判定。`completed/areka-P0-wintf-tooltip`）
 - `graphics/visual/` - Visual の描画内容・変換・クリップ・更新版の追跡。描画の道は 2 本に分かれる: 命令の列（`GraphicsCommandList`）1 本の道は持ち主の命令の列をそのまま描き、描画の木（`DrawTree`・`graphics/visual/draw/`）の道は木の各 Visual を描画面の持ち主の下へ畳んだ列を描く。描画面の持ち主になるのは、命令の列を持つ Visual・目印 `OwnSurface` を持つ Visual・`WorldVisual` を持たないただの Visual で（規則は `wants_own_surface` の 1 か所）、`VisualDrawContent` か `VisualTransform` を持って `WorldVisual` が付いた Visual は節になり、描画面を持たずに持ち主の描画面へ描く。描画面の持ち主は節の下にも置け（部分木を切らず、WUC の木は最も近い祖先の持ち主を親にして節を通り抜けた前順で子を並べ、祖先の節の位置・可視・不透明度の積・矩形の切り抜きを効かせる）、持ち主の `VisualTransform` は WUC の変形に写る。更新が頻繁な節は wintf が自動で描画面の持ち主へ上げ、落ち着いたら節へ戻す（判断の純粋な規則 `graphics/visual/promotion.rs`・上げてよい形の見分け `promotion_shape.rs`・1 回の判断 `promotion_round.rs`・置き場 `placement.rs`。画素は全部を節にした形と一致させ、自動で上げた部分木は親の描画面の読み戻しに載らない。詳細は `graphics/visual/draw/README.md`）。どちらの道も WUC の描画面へ直に描かず、描画面ごとの入れ物（`graphics/composite.rs` の `SurfaceComposite`・GPU の上の D2D のビットマップ・`SurfaceGraphics` が持つ）へ命令の列と畳んだ列を合成してから描画面へ写す（`graphics/systems/render.rs`）。描画の木の道は合成の前に、前の合成の描く列と今の列を比べの項の列で比べ（`graphics/visual/draw/diff.rs`）、描画面 1 枚の計画（`graphics/damage.rs`・何もしない・写すだけ・全部・範囲だけ）を立て、範囲だけの回は変わった範囲だけを入れ物の中で描き直す（矩形の切り抜きの中の整数の平行移動は入れ物の中の写しと露出した帯の描き直し）。記録は target `wintf::damage` の 1 行。合成し終えた入れ物の画素は、読み戻しの口 `SurfaceReadback`（`graphics/readback.rs`・1 画素の `read_pixel` と全体の `read_all`・答えは `PixelRead`／`SurfaceImage`）で同期に読める
 - `dola/` - DolaRuntimeのECS Component化
@@ -251,6 +252,7 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
   - `storyboard.rs` - ストーリーボード定義
   - `transition.rs` - トランジション定義
   - `easing.rs` - イージング関数
+  - `css_easing/` - CSS の形のイージング（キーワード・`cubic-bezier`・`steps`・`linear()`）の読みと評価
   - `variable.rs` - アニメーション変数定義
   - `value.rs` - 動的値
   - `builder.rs` - Builder API
@@ -461,6 +463,7 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 **Purpose**: 実 SHIORI 境界を踏む決定論テストの fixture DLL 群（いずれも cdylib・テスト専用）:
 - **`areka-shiori-testdll`**: 最小 SHIORI DLL fixture（出力名 `shiori.dll`・**i686**）。pasta 非依存の決定的 LOAD／request E2E を成立させる host-32 トラック所有の最小実装（flat-C の `load`/`unload`/`request` 3 エクスポート・署名正確源は `vendors/pasta` の windows.rs）。
 - **`areka-shiori-testdll-loadu`**（`/crates/areka-shiori-testdll-loadu/`）: 2 本目の最小 SHIORI DLL fixture（出力名 `shiori_loadu.dll`・**i686**）。flat-C の `loadu`/`load`/`unload`/`request` 4 エクスポートで、初期化の入口のどちらが呼ばれ何を受け取ったかを env `AREKA_SHIORI_TESTDLL_LOADU_RECORD` のファイルへ記録し、`AREKA_SHIORI_TESTDLL_LOADU_FAIL=1` で `loadu` が偽を返す。helper の i686 限定テスト（`crates/areka-shiori-host/src/shiori_proxy_loadu_tests.rs`）だけが読む（所在は env `AREKA_SHIORI_TESTDLL_LOADU_DLL` で上書き可）。既存の `areka-shiori-testdll` は無改変のまま並べる（`areka-P0-shiori-loadu`）。
+- **`areka-shiori-testdll-v4`**（`/crates/areka-shiori-testdll-v4/`）: SHIORI4 の C ABI（`shiori_get_api`）を持つ試験用の DLL（出力名 `shiori_v4.dll`）。ファイル名の幹で働きが変わり、`_v3` で終われば v3 互換だけ、`_loadfail` で終われば v4 の load が失敗する。helper（`areka-shiori-host`）・`areka-shiori-client`・`areka-ghost` の v4 のテストが読む
 
 ### Pilot (Two-Tunnel Knowledge) Crate
 **Location**: `/crates/pilot/`

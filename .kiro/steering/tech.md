@@ -1,6 +1,6 @@
 ---
 inclusion: always
-updated_at: 2026-12-10
+updated_at: 2026-12-22
 ---
 
 # Technology Stack
@@ -35,9 +35,10 @@ Rust 2024を前提にしたマルチクレート構成です。wintfはbevy_ecs�
 - **taffy** (0.16): レイアウトエンジン（0.15 から `position` の既定が `Static`。`wintf` は位置の指定が無い `BoxStyle` を `Relative` へ写す）
 - **wintf-winmsg-executor** (ワークスペースの版・木の中の `crates/wintf-winmsg-executor/`): Windows メッセージループ・ウィンドウ生成・UI スレッド async の基盤クレ（`winmsg-executor` フォーク・2026-11-14 の spec `wintf-winmsg-executor-import` で元のリポジトリから写した）。根の `[workspace.dependencies]` は `dola` と同じ「版＋path」の依存。ライセンスは `MIT OR Apache-2.0`（ワークスペースの `MIT` を受け継がない）で、crates.io へ出す。Windows の API は `windows-core` と自分の非公開の束縛（指示書 `wintf-winmsg-executor.txt`）で呼ぶ。共有ウィンドウクラスに `CS_DBLCLKS` ＋既定カーソルを内蔵
 - **event-listener** (5): スレッド跨ぎの起床通知（VSync スレッド→UI スレッド async tick）。tokio 非依存
-- ~~**async-executor**~~: 撤去済み（spec `wintf-winmsg-executor` 完了時）。UI スレッド async は `wintf-winmsg-executor` の `spawn_local` へ移行。背景プール `WintfTaskPool` は `bevy_tasks` ベースで async-executor 非依存。根の `[workspace.dependencies]` に宣言だけが残っている（2026-10-23 時点でどのクレートも使っていない・`Cargo.lock` の版は `bevy_tasks` 経由の推移的依存）
+- ~~**async-executor**~~: 撤去済み（spec `wintf-winmsg-executor` 完了時）。UI スレッド async は `wintf-winmsg-executor` の `spawn_local` へ移行。背景プール `WintfTaskPool` は `bevy_tasks` ベースで async-executor 非依存。根の `[workspace.dependencies]` にも宣言は無い（`Cargo.lock` に残る版は `bevy_tasks` 経由の推移的依存）
 - **bevy_tasks** (0.20): 背景ワーカープール `WintfTaskPool` の実行基盤（`world.spawn` 経路・UI スレッドとは別レイヤ）
-- **tracing / tracing-subscriber**: 構造化ロギング
+- **tracing / tracing-subscriber**: 構造化ロギング（`tracing-core` は `areka-session` だけが直に引く。購読者を包むときの戻り値の型に名前を付けるため）
+- **shiori4_host / shiori4** (0.1.1・crates.io の公開版): SHIORI4 の C ABI。`shiori4_host` は DLL を読む側で、`areka-shiori-host` と `areka-shiori-client` が引く。`shiori4` は DLL を作る側で、試験用の DLL `areka-shiori-testdll-v4` だけが引く
 - **rusqlite** (0.43.0・`default-features = false`・`bundled`・`cache`): sylphya の記憶の置き場（SQLite）の読み書き。`areka-sylphya` の `store/` だけが綴る。SQLite 3.54.1 を同梱して静的に結ぶ（libsqlite3-sys 0.40.0・ライセンスは MIT と Zlib）。根の `[workspace.dependencies]` に置く（2026-11-27 `sylphya-sqlite-kvs`）
 - **toml** (1): 古い `sylphya.toml` を sqlite へ取り込むときの読みだけ（`areka-sylphya`・2026-07-24 `areka-P0-sylphya` で追加・2026-08-19 の bevy 0.19 更新と同時に 0.8→1 へ）。`dola` の任意の機能 `toml` も同じ 1 を使う
 - **windows-numerics** (0.101): Windows数値型サポート（`Matrix3x2`・`Vector2`。欄の名は小文字の `m11`・`x`）
@@ -115,6 +116,8 @@ Rust言語の型システムを最大限に活用。`unsafe`ブロックはWindo
 - **i686 でしか走らないテストがある**: in-process で i686 DLL を読むテストは x64 では理由付き `ignore`。`--target i686-pc-windows-msvc` で host-32 系（`-helper`・`-ipc`）を別に回す
 - **判定は終了コードで行う**: `| Select-String` で絞ると終了コードが失われ赤でも通って見える。`--no-fail-fast` で最初の赤いバイナリの後ろも回し、段ごとの合否を最後に一覧する
 - **重いビルドを同時に走らせない**: `-j 4`（ページング不足 os error 1455 の回避）。`cargo deny`／`cargo about` を含む検査は、x64 のビルドと並べると rustc がメモリ不足で落ちるので、ビルドが済んでから起こす
+- **全体テストの代わりに回すもの**（タスク・レビュー・`/kiro-validate-impl`。全体テストは `/kiro-complete` の 1 回だけ）: 触ったクレートの `cargo test -p <クレート>`、`cargo check --workspace --all-targets`、`cargo fmt --all -- --check`、リポジトリ全体を見張る `cargo test -p log-capture-kit`。触った `tools/*.ps1` に `-SelfTest` があればそれも回す。`areka` を触ったときは下の「トークの確保のテスト」の 3 つを別のプロセスに分けると短く済む
+- **トークの確保のテストは別のプロセス**: `areka` の単体テスト `alloc_talk_tests`・`alloc_talk_shiori_tests`・`alloc_talk_ways_tests`（25 本）は、`alloc-count-kit` の錠で 1 プロセスに 1 本ずつしか走らず、ほかのテストのスレッドも待たせる。スクリプトは段 `x64 workspace tests` から `--skip` で外し、組ごとに 1 つのプロセスで並べて回す（記録は `target/test-all/alloc_talk_*.log`）。外す名前と回す名前は同じ一覧から作るので、一覧に無い新しい組は `x64 workspace tests` で走る
 - **ビルド → テスト ∥ 検査**: 段 `build x64 tests`（`cargo test --workspace --no-run -j 4`）の後に、テストでない検査（`fmt --check`・束縛の 2 段・道具の検査・`-License` の 2 段）を `-ChecksOnly` の別のプロセスで裏に起こし、テストの実行と並べる（検査の組の中は直列・低い優先度・記録は `target/test-all/checks.log`）。段 `wait for checks` が終わりを待ち、合否を末尾の一覧へ混ぜる。i686 のテストは、x64 のテストが起こしている最中の helper の exe を建て直しうるので、テストの組に直列で残す。下の各段の「後」「前」は組の中の順
 - 実物の SHIORI・実機サインオフ用のテストは環境変数（`AREKA_EMO2_REAL_RUN`・`AREKA_SHIORI_PASTA_DLL` など）が無ければ飛ばす＝フルテストの対象外。ネットへ出るテストは常時テストに入れない（通信するのはテストの前の段 `sample fetch` だけで、テストは通信しない）
 - **URL の行の検体は先に取り寄せる**（2026-10-19 `areka-P0-sample-url-fetch`）: 最初の段 `sample fetch`（`tools/sample-fetch.ps1`）が URL の行の書庫を置き場へ取り寄せる。失敗したら `sample fetch` を FAIL として載せ、`cargo test` を回す段（`x64 workspace tests`・`i686 tests (host-32)`）を `skipped (sample fetch failed)` として回さず、ほかの段は回して終了コード 1 で終わる（段 `dola toml feature tests` は検体を使わないので取り寄せが赤でも回る）。段 `sample fetch check`（`tools/sample-fetch.ps1 -SelfTest`・ネットを使わない）はほかの道具の自分の検査と並ぶ
@@ -203,6 +206,8 @@ Rust言語の型システムを最大限に活用。`unsafe`ブロックはWindo
 - **構造化ログ**: `tracing` を全体規約とし、subscriber初期化はアプリ層で行う
 - **pasta は調査資料として同梱（2026-09-20 からビルド依存なし）**: `vendors/pasta/` は git サブモジュールのまま最新に保つが、`pasta_core` への依存と `[patch.crates-io]` は撤去済み（#166）。ビルドにもテストにもサブモジュールの取得は要らない
 - **ukadoc互換ベースウェア戦略（2026-06-26）**: areka を ukadoc準拠の互換ベースウェア（SSP代替）として確立する。SERIKO/MAYUNA完全マップ＋さくらスクリプト優先度順。SERIKO/さくらスクリプトランナーは「タイミング特化の下位層 dola」の上に建てる上位層。SERIKOを平坦サブセットに内包する**階層サーフェスエンジン**（エレメント→別サーフェス定義参照・wintf visual-tree＋dola nested-storyboard）。SHIORI4 は shiori4 の C ABI・実体はどの版でも別プロセスの helper、過去互換=32bit Rustホスト（flat-C/HGLOBAL/charset/SAORI同居/自前IPC。**IPC は WM_COPYDATA 一本化＋再入 RESPONSE・x64⟷x86 を跨ぐのは生バイト列のみ**＝`areka-P0-host32-ipc` 2026-07-02 完了・3クレート `areka-shiori-host-ipc`／`areka-shiori-client`／`areka-shiori-host`）。詳細の正本は `doc/COMPAT_ARCHITECTURE.md`
+- **キーフレームの書き方は CSS の `@keyframes` に倣う**: 語と単位は ukadoc → CSS → 新しい語の順に選び、値を時間で変える仕組みと式は dola に 1 つだけ置く（CSS のイージングは `crates/dola/src/css_easing/`・再生の口は `runtime/facade_keyframe.rs`）。書き方を変えるときは `doc/keyframe-grammar.md` を先に直す
+- **設定の項目の置き場所は `doc/settings-map.md` で決める**: 設定画面に項目を足す spec は、ページと見出しをこの地図に従って選ぶ
 - **右クリックメニューは WinUI3 の `MenuFlyout`（`reactor-popup-menu`・Windows App Runtime の無い機械・出せなかったときは Win32 標準）**: 土台（`areka-reactor`）が使えるときは WinUI3 の `MenuFlyout` で出す。土台が使えない機械、または部品を開く仕事が失敗したときは、`CreatePopupMenu`＋`TrackPopupMenuEx`（`TPM_RETURNCMD`）の Win32 標準メニューを同じ計画・同じ点で出す（持ち主はキャラクター窓そのもの）。**自前の窓もオーナードローも持たない**（描画・キーボード操作・外側クリックで閉じる作法は WinUI3／OS 任せ＝α の表現力据え置き方針）。項目名は SHIORI リソースを照会し、会話できない状態や答えが無いときは既定名で出す。
 - **シェルの面はファイル名の慣習でも建つ（2026-09-20・`areka-P0-shell-implicit-surface`）**: `surfaces.txt` に `element` 行が無くても `surface<数字>.png` を面の層 0 として認める（里々／YAYA 標準テンプレートの流儀）。`surfaces.txt` が無い・面を 1 つも定義しないシェルも面の画像だけで組む（画像も無ければ「シェルに面が 1 つも無い」の失敗）。
 - **透過は宣言どおりに描き分ける（2026-10-05・`areka-P0-self-alpha-declaration`）**: シェルは descript.txt の `seriko.use_self_alpha` を読み込みのたびに、バルーンはフォルダ直下の descript.txt の `use_self_alpha` をバルーン 1 つにつき 1 回読む（面ごとの `balloons*s.txt` では上書きしない）。`1`／`true`＝α を使い、α の無い絵は**左上 1 画素と 32bit 完全一致の色を抜く**（許容幅 0）・`full`＝α を使い、α の無い絵は全面不透明・`0`＝α を捨てて全面不透明にしてから左上の色を抜く。**宣言が無い（読めない値を含む）ときは areka 独自の決まり**（開発者の裁定 2026-10-05・正典の既定 `0` には従わない）＝届いた画素に α<255 が在れば α、無ければ左上の色を抜く。動く絵は 1 枚目で決めて全コマに当てる。`.pna` は使わない（添えてあっても絵はそのまま描き、数を `warn!` で残す）。正規化は失敗せず、宣言を理由に絵を落とさない。扱いを決めるのは `Normalizer::plan` の 1 か所。`use_input_alpha`・`paint_transparent_region_black` は読まない。
