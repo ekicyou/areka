@@ -102,34 +102,36 @@ fn refused_accept_sends_only_refuse_writes_nothing_and_logs_no_error() {
 }
 
 #[test]
-fn shell_or_supplement_without_accept_fails_as_invalid_type() {
-    for kind in ["shell", "supplement"] {
-        let type_line = format!("type,{kind}");
-        let mut ports = FakePorts::new();
-        let before = tree(ports.root.path());
-        let (ends, events) = run_one(
-            &mut ports,
-            nar_with(&["charset,UTF-8", &type_line, "name,なし", "directory,none"]),
-        );
+fn supplement_without_accept_fails_as_invalid_type() {
+    let mut ports = FakePorts::new();
+    let before = tree(ports.root.path());
+    let (ends, events) = run_one(
+        &mut ports,
+        nar_with(&[
+            "charset,UTF-8",
+            "type,supplement",
+            "name,なし",
+            "directory,none",
+        ]),
+    );
 
-        assert_eq!(ends, vec![ArchiveEnd::Failed(FailureWord::InvalidType)]);
-        assert_eq!(
-            ports.raised(),
-            vec![
-                ("OnInstallBegin", Vec::new()),
-                ("OnInstallFailure", vec!["invalid type".to_owned()]),
-            ],
-            "{kind}: accept の無い {kind} は invalid type"
-        );
-        assert_eq!(installs(&ports), 0);
-        assert_eq!(tree(ports.root.path()), before);
-        let failed = events_named(&events, "install_failed");
-        assert_eq!(failed.len(), 1);
-        assert_eq!(failed[0].level, tracing::Level::ERROR);
-        assert_eq!(failed[0].field_str("kind"), Some("AcceptMissing"));
-        assert_eq!(failed[0].field_str("phase"), Some("accept"));
-        assert!(events_named(&events, "install_refused").is_empty());
-    }
+    assert_eq!(ends, vec![ArchiveEnd::Failed(FailureWord::InvalidType)]);
+    assert_eq!(
+        ports.raised(),
+        vec![
+            ("OnInstallBegin", Vec::new()),
+            ("OnInstallFailure", vec!["invalid type".to_owned()]),
+        ],
+        "accept の無い supplement は invalid type"
+    );
+    assert_eq!(installs(&ports), 0);
+    assert_eq!(tree(ports.root.path()), before);
+    let failed = events_named(&events, "install_failed");
+    assert_eq!(failed.len(), 1);
+    assert_eq!(failed[0].level, tracing::Level::ERROR);
+    assert_eq!(failed[0].field_str("kind"), Some("AcceptMissing"));
+    assert_eq!(failed[0].field_str("phase"), Some("accept"));
+    assert!(events_named(&events, "install_refused").is_empty());
 }
 
 // ---- 利用条件 ----

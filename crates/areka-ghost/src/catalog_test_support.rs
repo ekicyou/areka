@@ -60,7 +60,7 @@ pub(crate) fn catalog_warns(events: &[CapturedEvent]) -> Vec<&str> {
 }
 
 /// 他者が読めないよう共有なしで開いたまま持つ（`fs::read` を I/O 失敗させる・有無の検査は通る）。
-pub(super) fn hold_exclusive(path: &Path) -> fs::File {
+pub(crate) fn hold_exclusive(path: &Path) -> fs::File {
     use std::os::windows::fs::OpenOptionsExt;
     fs::OpenOptions::new()
         .read(true)
@@ -133,4 +133,19 @@ pub(super) fn temp_root(label: &str) -> TempRoot {
     fs::create_dir_all(root.balloon_dir("empty")).expect("empty");
 
     TempRoot { _tmp: tmp, root }
+}
+
+/// `link` に `target` を指すジャンクションを作る（`cmd /c mklink /J`・管理者は要らない）。
+pub(crate) fn junction(link: &Path, target: &Path) {
+    std::fs::create_dir_all(link.parent().expect("親")).unwrap();
+    let out = std::process::Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .arg(link)
+        .arg(target)
+        .output()
+        .expect("cmd を起こせる");
+    assert!(
+        out.status.success() && link.exists(),
+        "ジャンクションを作れない"
+    );
 }

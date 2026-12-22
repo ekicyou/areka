@@ -593,10 +593,11 @@ impl TimedWindows {
             &scaling,
             seat,
             world,
+            &mut |window| timed_move::defer_resnap(&mut self.moves, window),
         )
     }
 
-    /// 作業領域の沿わせ直しが `window` を飛ばすか。動いている窓は飛ばし、着いた後に沿わせ直す。
+    /// 作業領域の沿わせ直しとお座りの相手の座り直しが `window` を飛ばすか。動いている窓は飛ばし、着いた後に沿わせ直す。
     pub(crate) fn defer_resnap(&mut self, window: Entity) -> bool {
         timed_move::defer_resnap(&mut self.moves, window)
     }

@@ -1,12 +1,17 @@
 windows_core::link!("user32.dll" "system" fn BeginPaint(hwnd : HWND, lppaint : LPPAINTSTRUCT) -> HDC);
+windows_core::link!("user32.dll" "system" fn ChangeWindowMessageFilterEx(hwnd : HWND, message : UINT, action : DWORD, pchangefilterstruct : PCHANGEFILTERSTRUCT) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn ClientToScreen(hwnd : HWND, lppoint : LPPOINT) -> windows_core::BOOL);
 windows_core::link!("kernel32.dll" "system" fn CloseHandle(hobject : HANDLE) -> windows_core::BOOL);
 windows_core::link!("gdi32.dll" "system" fn CreateSolidBrush(color : COLORREF) -> HBRUSH);
+windows_core::link!("user32.dll" "system" fn CreateWindowExW(dwexstyle : DWORD, lpclassname : windows_core::PCWSTR, lpwindowname : windows_core::PCWSTR, dwstyle : DWORD, x : i32, y : i32, nwidth : i32, nheight : i32, hwndparent : HWND, hmenu : HMENU, hinstance : HINSTANCE, lpparam : LPVOID) -> HWND);
 windows_core::link!("d2d1.dll" "system" fn D2D1CreateDevice(dxgidevice : *mut core::ffi::c_void, creationproperties : *const D2D1_CREATION_PROPERTIES, d2ddevice : *mut *mut core::ffi::c_void) -> windows_core::HRESULT);
 windows_core::link!("d3d11.dll" "system" fn D3D11CreateDevice(padapter : *mut core::ffi::c_void, drivertype : D3D_DRIVER_TYPE, software : HMODULE, flags : UINT, pfeaturelevels : *const D3D_FEATURE_LEVEL, featurelevels : UINT, sdkversion : UINT, ppdevice : *mut *mut core::ffi::c_void, pfeaturelevel : *mut D3D_FEATURE_LEVEL, ppimmediatecontext : *mut *mut core::ffi::c_void) -> windows_core::HRESULT);
 windows_core::link!("dcomp.dll" "system" fn DCompositionCreateDevice3(renderingdevice : *mut core::ffi::c_void, iid : *const IID, dcompositiondevice : *mut *mut core::ffi::c_void) -> windows_core::HRESULT);
 windows_core::link!("comctl32.dll" "system" fn DefSubclassProc(hwnd : HWND, umsg : UINT, wparam : WPARAM, lparam : LPARAM) -> LRESULT);
+windows_core::link!("user32.dll" "system" fn DefWindowProcW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> LRESULT);
 windows_core::link!("gdi32.dll" "system" fn DeleteObject(ho : HGDIOBJ) -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn DestroyWindow(hwnd : HWND) -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn DispatchMessageW(lpmsg : *const MSG) -> LRESULT);
 windows_core::link!("shell32.dll" "system" fn DragAcceptFiles(hwnd : HWND, faccept : windows_core::BOOL));
 windows_core::link!("shell32.dll" "system" fn DragFinish(hdrop : HDROP));
 windows_core::link!("shell32.dll" "system" fn DragQueryFileW(hdrop : HDROP, ifile : UINT, lpszfile : windows_core::PWSTR, cch : UINT) -> UINT);
@@ -15,13 +20,17 @@ windows_core::link!("dwmapi.dll" "system" fn DwmFlush() -> windows_core::HRESULT
 windows_core::link!("dwmapi.dll" "system" fn DwmGetWindowAttribute(hwnd : HWND, dwattribute : DWORD, pvattribute : PVOID, cbattribute : DWORD) -> windows_core::HRESULT);
 windows_core::link!("user32.dll" "system" fn EndPaint(hwnd : HWND, lppaint : *const PAINTSTRUCT) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn FillRect(hdc : HDC, lprc : *const RECT, hbr : HBRUSH) -> i32);
+windows_core::link!("user32.dll" "system" fn FindWindowW(lpclassname : windows_core::PCWSTR, lpwindowname : windows_core::PCWSTR) -> HWND);
 windows_core::link!("kernel32.dll" "system" fn FreeLibrary(hlibmodule : HMODULE) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn GetClassNameW(hwnd : HWND, lpclassname : windows_core::PWSTR, nmaxcount : i32) -> i32);
 windows_core::link!("user32.dll" "system" fn GetClientRect(hwnd : HWND, lprect : LPRECT) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn GetCursorPos(lppoint : LPPOINT) -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn GetForegroundWindow() -> HWND);
 windows_core::link!("kernel32.dll" "system" fn GetLastError() -> DWORD);
+windows_core::link!("user32.dll" "system" fn GetMessageW(lpmsg : LPMSG, hwnd : HWND, wmsgfiltermin : UINT, wmsgfiltermax : UINT) -> windows_core::BOOL);
 windows_core::link!("kernel32.dll" "system" fn GetModuleHandleW(lpmodulename : windows_core::PCWSTR) -> HMODULE);
 windows_core::link!("kernel32.dll" "system" fn GetProcAddress(hmodule : HMODULE, lpprocname : windows_core::PCSTR) -> FARPROC);
+windows_core::link!("user32.dll" "system" fn GetTopWindow(hwnd : HWND) -> HWND);
 windows_core::link!("user32.dll" "system" fn GetWindow(hwnd : HWND, ucmd : UINT) -> HWND);
 #[cfg(target_arch = "x86")]
 windows_core::link!("user32.dll" "system" "GetWindowLongW" fn GetWindowLongPtrW(hwnd : HWND, nindex : i32) -> LONG);
@@ -33,25 +42,36 @@ windows_core::link!("user32.dll" "system" "GetWindowLongW" fn GetWindowLongPtrW(
 windows_core::link!("user32.dll" "system" fn GetWindowLongPtrW(hwnd : HWND, nindex : i32) -> LONG_PTR);
 windows_core::link!("user32.dll" "system" fn GetWindowRect(hwnd : HWND, lprect : LPRECT) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn GetWindowTextW(hwnd : HWND, lpstring : windows_core::PWSTR, nmaxcount : i32) -> i32);
+windows_core::link!("user32.dll" "system" fn GetWindowThreadProcessId(hwnd : HWND, lpdwprocessid : LPDWORD) -> DWORD);
 windows_core::link!("kernel32.dll" "system" fn GlobalAlloc(uflags : UINT, dwbytes : SIZE_T) -> HGLOBAL);
 windows_core::link!("kernel32.dll" "system" fn GlobalFree(hmem : HGLOBAL) -> HGLOBAL);
 windows_core::link!("user32.dll" "system" fn InvalidateRect(hwnd : HWND, lprect : *const RECT, berase : windows_core::BOOL) -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn IsIconic(hwnd : HWND) -> windows_core::BOOL);
 windows_core::link!("shell32.dll" "system" fn IsUserAnAdmin() -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn IsWindow(hwnd : HWND) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn IsWindowVisible(hwnd : HWND) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn KillTimer(hwnd : HWND, uidevent : UINT_PTR) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn LoadCursorW(hinstance : HINSTANCE, lpcursorname : windows_core::PCWSTR) -> HCURSOR);
 windows_core::link!("kernel32.dll" "system" fn LoadLibraryW(lplibfilename : windows_core::PCWSTR) -> HMODULE);
 windows_core::link!("kernel32.dll" "system" fn OpenProcess(dwdesiredaccess : DWORD, binherithandle : windows_core::BOOL, dwprocessid : DWORD) -> HANDLE);
+windows_core::link!("user32.dll" "system" fn PeekMessageW(lpmsg : LPMSG, hwnd : HWND, wmsgfiltermin : UINT, wmsgfiltermax : UINT, wremovemsg : UINT) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn PostMessageW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn PostQuitMessage(nexitcode : i32));
+windows_core::link!("kernel32.dll" "system" fn QueryFullProcessImageNameW(hprocess : HANDLE, dwflags : DWORD, lpexename : windows_core::PWSTR, lpdwsize : PDWORD) -> windows_core::BOOL);
 windows_core::link!("kernel32.dll" "system" fn QueryPerformanceCounter(lpperformancecount : *mut LARGE_INTEGER) -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn RegisterClassExW(param0 : *const WNDCLASSEXW) -> ATOM);
 windows_core::link!("user32.dll" "system" fn ReleaseCapture() -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn SendInput(cinputs : UINT, pinputs : LPINPUT, cbsize : i32) -> UINT);
 windows_core::link!("user32.dll" "system" fn SendMessageTimeoutW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM, fuflags : UINT, utimeout : UINT, lpdwresult : PDWORD_PTR) -> LRESULT);
 windows_core::link!("user32.dll" "system" fn SendMessageW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> LRESULT);
 windows_core::link!("user32.dll" "system" fn SetCapture(hwnd : HWND) -> HWND);
 windows_core::link!("user32.dll" "system" fn SetCursor(hcursor : HCURSOR) -> HCURSOR);
+windows_core::link!("user32.dll" "system" fn SetCursorPos(x : i32, y : i32) -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn SetForegroundWindow(hwnd : HWND) -> windows_core::BOOL);
 windows_core::link!("kernel32.dll" "system" fn SetLastError(dwerrcode : DWORD));
 windows_core::link!("user32.dll" "system" fn SetProcessDpiAwarenessContext(value : DPI_AWARENESS_CONTEXT) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn SetTimer(hwnd : HWND, nidevent : UINT_PTR, uelapse : UINT, lptimerfunc : TIMERPROC) -> UINT_PTR);
+windows_core::link!("user32.dll" "system" fn SetWinEventHook(eventmin : DWORD, eventmax : DWORD, hmodwineventproc : HMODULE, pfnwineventproc : WINEVENTPROC, idprocess : DWORD, idthread : DWORD, dwflags : DWORD) -> HWINEVENTHOOK);
 #[cfg(target_arch = "x86")]
 windows_core::link!("user32.dll" "system" "SetWindowLongW" fn SetWindowLongPtrW(hwnd : HWND, nindex : i32, dwnewlong : LONG) -> LONG);
 #[cfg(any(
@@ -64,9 +84,19 @@ windows_core::link!("user32.dll" "system" fn SetWindowPos(hwnd : HWND, hwndinser
 windows_core::link!("comctl32.dll" "system" fn SetWindowSubclass(hwnd : HWND, pfnsubclass : SUBCLASSPROC, uidsubclass : UINT_PTR, dwrefdata : DWORD_PTR) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn ShowWindow(hwnd : HWND, ncmdshow : i32) -> windows_core::BOOL);
 windows_core::link!("kernel32.dll" "system" fn TerminateProcess(hprocess : HANDLE, uexitcode : UINT) -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn UnhookWinEvent(hwineventhook : HWINEVENTHOOK) -> windows_core::BOOL);
 windows_core::link!("kernel32.dll" "system" fn WaitForSingleObject(hhandle : HANDLE, dwmilliseconds : DWORD) -> DWORD);
 windows_core::link!("kernel32.dll" "system" fn WideCharToMultiByte(codepage : UINT, dwflags : DWORD, lpwidecharstr : LPCWCH, cchwidechar : i32, lpmultibytestr : windows_core::PSTR, cbmultibyte : i32, lpdefaultchar : LPCCH, lpuseddefaultchar : LPBOOL) -> i32);
+windows_core::link!("user32.dll" "system" fn WindowFromPoint(point : POINT) -> HWND);
+pub type ATOM = u16;
 pub type BYTE = u8;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct CHANGEFILTERSTRUCT {
+    pub cbSize: DWORD,
+    pub ExtStatus: DWORD,
+}
+pub const CHILDID_SELF: i32 = 0;
 pub type COLORREF = u32;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -841,6 +871,7 @@ pub struct DPI_AWARENESS_CONTEXT__ {
     pub unused: i32,
 }
 pub const DWMWA_CLOAKED: DWMWINDOWATTRIBUTE = 14;
+pub const DWMWA_EXTENDED_FRAME_BOUNDS: DWMWINDOWATTRIBUTE = 9;
 pub type DWMWINDOWATTRIBUTE = i32;
 pub type DWORD = u32;
 pub type DWORD_PTR = usize;
@@ -1017,6 +1048,17 @@ pub struct DXGI_SURFACE_DESC {
 }
 pub type DXGI_USAGE = u32;
 pub const ERROR_TIMEOUT: i32 = 1460;
+pub const EVENT_OBJECT_CLOAKED: i32 = 32791;
+pub const EVENT_OBJECT_DESTROY: i32 = 32769;
+pub const EVENT_OBJECT_HIDE: i32 = 32771;
+pub const EVENT_OBJECT_LOCATIONCHANGE: i32 = 32779;
+pub const EVENT_OBJECT_NAMECHANGE: i32 = 32780;
+pub const EVENT_OBJECT_REORDER: i32 = 32772;
+pub const EVENT_OBJECT_SHOW: i32 = 32770;
+pub const EVENT_OBJECT_UNCLOAKED: i32 = 32792;
+pub const EVENT_SYSTEM_FOREGROUND: i32 = 3;
+pub const EVENT_SYSTEM_MINIMIZEEND: i32 = 23;
+pub const EVENT_SYSTEM_MINIMIZESTART: i32 = 22;
 #[cfg(target_arch = "x86")]
 pub type FARPROC = Option<unsafe extern "system" fn() -> i32>;
 #[cfg(any(
@@ -1028,8 +1070,17 @@ pub type FARPROC = Option<unsafe extern "system" fn() -> INT_PTR>;
 pub type FLOAT = f32;
 pub const GWL_EXSTYLE: i32 = -20;
 pub const GWL_STYLE: i32 = -16;
+pub const GW_HWNDNEXT: i32 = 2;
 pub const GW_HWNDPREV: i32 = 3;
+pub const GW_OWNER: i32 = 4;
 pub type HANDLE = *mut core::ffi::c_void;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct HARDWAREINPUT {
+    pub uMsg: DWORD,
+    pub wParamL: WORD,
+    pub wParamH: WORD,
+}
 pub type HBRUSH = *mut HBRUSH__;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -1062,6 +1113,7 @@ pub struct HDROP__ {
 }
 pub type HGDIOBJ = *mut core::ffi::c_void;
 pub type HGLOBAL = *mut core::ffi::c_void;
+pub type HICON = *mut HICON__;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct HICON__ {
@@ -1073,6 +1125,12 @@ pub type HINSTANCE = *mut HINSTANCE__;
 pub struct HINSTANCE__ {
     pub unused: i32,
 }
+pub type HMENU = *mut HMENU__;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct HMENU__ {
+    pub unused: i32,
+}
 pub type HMODULE = *mut HINSTANCE__;
 pub type HMONITOR = *mut HMONITOR__;
 #[repr(C)]
@@ -1080,7 +1138,16 @@ pub type HMONITOR = *mut HMONITOR__;
 pub struct HMONITOR__ {
     pub unused: i32,
 }
+pub type HWINEVENTHOOK = *mut HWINEVENTHOOK__;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct HWINEVENTHOOK__ {
+    pub unused: i32,
+}
 pub type HWND = *mut HWND__;
+pub const HWND_BOTTOM: HWND = 1 as _;
+pub const HWND_NOTOPMOST: HWND = -2 as _;
+pub const HWND_TOP: HWND = 0 as _;
 pub const HWND_TOPMOST: HWND = -1 as _;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -7628,6 +7695,31 @@ pub struct IDXGISurface_Vtbl {
     Unmap: usize,
 }
 pub type IID = windows_core::GUID;
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct INPUT {
+    pub r#type: DWORD,
+    pub Anonymous: INPUT_0,
+}
+impl Default for INPUT {
+    fn default() -> Self {
+        unsafe { core::mem::zeroed() }
+    }
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub union INPUT_0 {
+    pub mi: MOUSEINPUT,
+    pub ki: KEYBDINPUT,
+    pub hi: HARDWAREINPUT,
+}
+impl Default for INPUT_0 {
+    fn default() -> Self {
+        unsafe { core::mem::zeroed() }
+    }
+}
+pub const INPUT_KEYBOARD: i32 = 1;
+pub const INPUT_MOUSE: i32 = 0;
 pub type INT = i32;
 #[cfg_attr(target_arch = "x86", allow(dead_code))]
 pub type INT_PTR = isize;
@@ -7701,6 +7793,17 @@ pub struct IWICImagingFactory_Vtbl {
     CreateQueryWriterFromReader: usize,
 }
 #[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct KEYBDINPUT {
+    pub wVk: WORD,
+    pub wScan: WORD,
+    pub dwFlags: DWORD,
+    pub time: DWORD,
+    pub dwExtraInfo: ULONG_PTR,
+}
+pub const KEYEVENTF_EXTENDEDKEY: i32 = 1;
+pub const KEYEVENTF_KEYUP: i32 = 2;
+#[repr(C)]
 #[derive(Clone, Copy)]
 pub union LARGE_INTEGER {
     pub Anonymous: LARGE_INTEGER_0,
@@ -7732,10 +7835,43 @@ pub type LPARAM = isize;
 pub type LPBOOL = *mut i32;
 pub type LPCCH = *const i8;
 pub type LPCWCH = *const u16;
+pub type LPDWORD = *mut u32;
+pub type LPINPUT = *mut INPUT;
+pub type LPMSG = *mut MSG;
 pub type LPPAINTSTRUCT = *mut PAINTSTRUCT;
 pub type LPPOINT = *mut POINT;
 pub type LPRECT = *mut RECT;
+pub type LPVOID = *mut core::ffi::c_void;
 pub type LRESULT = isize;
+pub const MOUSEEVENTF_LEFTDOWN: i32 = 2;
+pub const MOUSEEVENTF_LEFTUP: i32 = 4;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct MOUSEINPUT {
+    pub dx: LONG,
+    pub dy: LONG,
+    pub mouseData: DWORD,
+    pub dwFlags: DWORD,
+    pub time: DWORD,
+    pub dwExtraInfo: ULONG_PTR,
+}
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct MSG {
+    pub hwnd: HWND,
+    pub message: UINT,
+    pub wParam: WPARAM,
+    pub lParam: LPARAM,
+    pub time: DWORD,
+    pub pt: POINT,
+}
+impl Default for MSG {
+    fn default() -> Self {
+        unsafe { core::mem::zeroed() }
+    }
+}
+pub const MSGFLT_ALLOW: i32 = 1;
+pub const OBJID_WINDOW: LONG = 0x0_u32 as _;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PAINTSTRUCT {
@@ -7751,13 +7887,17 @@ impl Default for PAINTSTRUCT {
         unsafe { core::mem::zeroed() }
     }
 }
+pub type PCHANGEFILTERSTRUCT = *mut CHANGEFILTERSTRUCT;
+pub type PDWORD = *mut u32;
 pub type PDWORD_PTR = *mut ULONG_PTR;
+pub const PM_REMOVE: i32 = 1;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct POINT {
     pub x: LONG,
     pub y: LONG,
 }
+pub const PROCESS_QUERY_LIMITED_INFORMATION: i32 = 4096;
 pub const PROCESS_TERMINATE: i32 = 1;
 pub type PVOID = *mut core::ffi::c_void;
 #[repr(C)]
@@ -7786,7 +7926,13 @@ pub const SWP_NOMOVE: i32 = 2;
 pub const SWP_NOSIZE: i32 = 1;
 pub const SWP_NOZORDER: i32 = 4;
 pub const SWP_SHOWWINDOW: i32 = 64;
+pub const SW_HIDE: i32 = 0;
+pub const SW_MAXIMIZE: i32 = 3;
+pub const SW_MINIMIZE: i32 = 6;
+pub const SW_RESTORE: i32 = 9;
 pub const SW_SHOW: i32 = 5;
+pub const SW_SHOWNOACTIVATE: i32 = 4;
+pub const SW_SHOWNORMAL: i32 = 1;
 pub const SYNCHRONIZE: i32 = 1048576;
 pub type TIMERPROC =
     Option<unsafe extern "system" fn(param0: HWND, param1: UINT, param2: UINT_PTR, param3: DWORD)>;
@@ -7797,13 +7943,35 @@ pub type UINT64 = u64;
 pub type UINT8 = u8;
 pub type UINT_PTR = usize;
 pub type ULONG_PTR = usize;
+pub const VK_CONTROL: i32 = 17;
+pub const VK_ESCAPE: i32 = 27;
+pub const VK_F4: i32 = 115;
+pub const VK_LEFT: i32 = 37;
+pub const VK_LWIN: i32 = 91;
+pub const VK_MENU: i32 = 18;
+pub const VK_OEM_PERIOD: i32 = 190;
+pub const VK_TAB: i32 = 9;
 pub const WAIT_OBJECT_0: windows_core::NTSTATUS = windows_core::NTSTATUS(0x0_u32 as _);
 pub type WCHAR = u16;
 pub const WC_COMPOSITECHECK: i32 = 512;
+pub type WINEVENTPROC = Option<
+    unsafe extern "system" fn(
+        hwineventhook: HWINEVENTHOOK,
+        event: DWORD,
+        hwnd: HWND,
+        idobject: LONG,
+        idchild: LONG,
+        ideventthread: DWORD,
+        dwmseventtime: DWORD,
+    ),
+>;
+pub const WINEVENT_OUTOFCONTEXT: i32 = 0;
+pub const WM_ACTIVATE: i32 = 6;
 pub const WM_APP: i32 = 32768;
 pub const WM_CAPTURECHANGED: i32 = 533;
 pub const WM_CLOSE: i32 = 16;
 pub const WM_COPYDATA: i32 = 74;
+pub const WM_DESTROY: i32 = 2;
 pub const WM_DROPFILES: i32 = 563;
 pub const WM_ERASEBKGND: i32 = 20;
 pub const WM_LBUTTONDBLCLK: i32 = 515;
@@ -7812,7 +7980,38 @@ pub const WM_LBUTTONUP: i32 = 514;
 pub const WM_MOUSEMOVE: i32 = 512;
 pub const WM_PAINT: i32 = 15;
 pub const WM_SETCURSOR: i32 = 32;
+pub const WM_TIMER: i32 = 275;
 pub const WM_WINDOWPOSCHANGED: i32 = 71;
+#[repr(C)]
+#[derive(Clone, Copy, Debug)]
+pub struct WNDCLASSEXW {
+    pub cbSize: UINT,
+    pub style: UINT,
+    pub lpfnWndProc: WNDPROC,
+    pub cbClsExtra: i32,
+    pub cbWndExtra: i32,
+    pub hInstance: HINSTANCE,
+    pub hIcon: HICON,
+    pub hCursor: HCURSOR,
+    pub hbrBackground: HBRUSH,
+    pub lpszMenuName: windows_core::PCWSTR,
+    pub lpszClassName: windows_core::PCWSTR,
+    pub hIconSm: HICON,
+}
+impl Default for WNDCLASSEXW {
+    fn default() -> Self {
+        unsafe { core::mem::zeroed() }
+    }
+}
+pub type WNDPROC = Option<
+    unsafe extern "system" fn(
+        param0: HWND,
+        param1: UINT,
+        param2: WPARAM,
+        param3: LPARAM,
+    ) -> LRESULT,
+>;
+pub type WORD = u16;
 pub type WPARAM = usize;
 pub const WS_EX_ACCEPTFILES: i32 = 16;
 pub const WS_EX_LAYERED: i32 = 524288;
@@ -7820,5 +8019,6 @@ pub const WS_EX_NOREDIRECTIONBITMAP: i32 = 2097152;
 pub const WS_EX_TOOLWINDOW: i32 = 128;
 pub const WS_EX_TOPMOST: i32 = 8;
 pub const WS_EX_TRANSPARENT: i32 = 32;
+pub const WS_OVERLAPPEDWINDOW: i32 = 13565952;
 pub const WS_POPUP: u32 = 2147483648;
 pub const WS_VISIBLE: i32 = 268435456;

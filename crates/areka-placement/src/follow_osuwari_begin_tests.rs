@@ -16,7 +16,7 @@ use super::{
     MonitorDpiTable, MonitorSnapshot, OsuwariSeat, PlacementRoute, ShownShellScale,
     begin_char_drag, begin_osuwari, descript_osuwari_spec, end_osuwari, resit_osuwari,
 };
-use crate::osuwari_args::{OsuwariSpec, OsuwariTarget, parse_osuwari_tokens};
+use crate::osuwari_args::{OsuwariSpec, parse_osuwari_tokens};
 use crate::reseed::BalloonPlacementInputs;
 use crate::reset_pos::DefaultPlacementBasis;
 use crate::resolver::Anchor;
@@ -243,31 +243,6 @@ fn the_sakura_and_the_kero_begin_and_stop_separately() {
     assert!(world.get::<OsuwariSeat>(sakura).is_none());
     assert!(world.get::<OsuwariSeat>(kero).is_some());
     assert_eq!(world.get::<Anchored>(kero).unwrap().0, Anchor::Osuwari);
-}
-
-#[test]
-fn a_target_other_than_fix_logs_that_no_target_is_searched_on_every_begin() {
-    let (mut world, seat) = rig();
-    let window = spawn_char(&mut world, seat, 0);
-
-    let (_, events) = capture(|| {
-        for _ in 0..2 {
-            assert!(begin(&mut world, seat, 0, window, OsuwariSpec::default()));
-        }
-        assert!(begin(
-            &mut world,
-            seat,
-            0,
-            window,
-            OsuwariSpec {
-                target: OsuwariTarget::Fix,
-                ..OsuwariSpec::default()
-            }
-        ));
-    });
-
-    let searched = events_with(&events, "osuwari_no_target_search");
-    assert_eq!(searched.len(), 2, "{events:?}");
 }
 
 #[test]

@@ -45,6 +45,7 @@ mod budget;
 mod hit;
 mod hit_picture;
 mod hub;
+mod looks;
 mod picture_changed;
 mod read;
 mod refresh;
@@ -97,7 +98,7 @@ pub enum NeverShown {
 pub use self::hit::ClientHit;
 pub use self::hub::EmoPresenter;
 pub use self::picture_changed::ShownPictureChanged;
-pub use self::read::TextSlotView;
+pub use self::read::{ShownOsuwariPoint, TextSlotView};
 pub use self::replace::DetachedState;
 pub use self::scale_change::{AppliedScale, ScaleChange};
 use self::target::PresentTarget;
@@ -223,6 +224,10 @@ mod hit_region_tests;
 #[cfg(test)]
 #[path = "presenter_surface_alpha_hit_tests.rs"]
 mod surface_alpha_hit_tests;
+
+#[cfg(test)]
+#[path = "presenter_valued_click_tests.rs"]
+mod valued_click_tests;
 
 #[cfg(test)]
 #[path = "presenter_hit_scale_tests.rs"]

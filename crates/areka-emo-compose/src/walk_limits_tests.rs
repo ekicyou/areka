@@ -270,9 +270,10 @@ fn insert_chain_composes_on_a_small_stack() {
 #[test]
 fn memo_gives_the_same_answers_and_records_as_walking_again() {
     use crate::budget::Budget;
-    use crate::hit_import::regions_of;
+    use crate::hit_import::{HitRegions, regions_of};
+    use crate::outline_walk::Scratch;
     use crate::plan::{Extent, compute_extent_limited};
-    use crate::plan_bounds::{BoundsScratch, walk};
+    use crate::plan_bounds::walk;
 
     let text = "charset,UTF-8\n\
         surface0\n{\nelement0,overlay,1,0,0\nelement1,overlay,1,3,-2\nelement2,overlay,4,0,0\n\
@@ -292,9 +293,9 @@ fn memo_gives_the_same_answers_and_records_as_walking_again() {
         let mut hit_memo = crate::hit_import::HitMemo::new(crate::hit_import::IMPORT_BUDGET);
         // シェルの外形は作業場を根の間で共有する（予算の `error!` は作業場 1 つにつき 1 度）ので、
         // 覚えを使わない側も作業場を 1 つにして比べる。
-        let (mut scratch, mut again_scratch) = (BoundsScratch::default(), BoundsScratch::default());
+        let (mut scratch, mut again_scratch) = (Scratch::default(), Scratch::default());
         for &id in &ids {
-            let mut again = (Extent { w: 0, h: 0 }, None, Vec::new());
+            let mut again = (Extent { w: 0, h: 0 }, None, HitRegions::default());
             let again_logs = capture_logs(|| {
                 again.0 = compute_extent_limited(
                     &mut Default::default(),
@@ -308,7 +309,7 @@ fn memo_gives_the_same_answers_and_records_as_walking_again() {
                 let master = world.surface(id).expect("面");
                 again.2 = regions_of(&world, master, &mut Budget::new(limit), None);
             });
-            let mut memo = (Extent { w: 0, h: 0 }, None, Vec::new());
+            let mut memo = (Extent { w: 0, h: 0 }, None, HitRegions::default());
             let memo_logs = capture_logs(|| {
                 memo.0 = compute_extent_limited(
                     &mut Default::default(),

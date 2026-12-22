@@ -83,6 +83,15 @@ pub enum IdForm {
         left: i32,
         top: i32,
     },
+    /// マスクの全体を (left, top)〜(right, bottom) へ最近傍で広げ・縮めて置く。左 > 右は左右に、上 > 下は上下に
+    /// 裏返す。幅か高さが 0 なら何も塗らない。
+    FittedMask {
+        mask: Arc<IdMask>,
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    },
 }
 
 /// ID（1〜`MAX_ID`）と形の組。
@@ -212,7 +221,7 @@ impl IdMaskPictures {
             None => self.device = Some(device),
         }
         for shape in shapes {
-            let IdForm::Mask { mask, .. } = &shape.form else {
+            let (IdForm::Mask { mask, .. } | IdForm::FittedMask { mask, .. }) = &shape.form else {
                 continue;
             };
             let key = Arc::as_ptr(mask) as usize;
@@ -526,10 +535,67 @@ fn fill_all(
                         None,
                     );
                 }
+                IdForm::FittedMask {
+                    mask,
+                    left,
+                    top,
+                    right,
+                    bottom,
+                } => {
+                    let Some(picture) = pictures.get(mask) else {
+                        continue;
+                    };
+                    fill_fitted(dc, &brush, picture, (*left, *top, *right, *bottom))?;
+                }
             }
         }
         Ok(())
     }
+}
+
+/// `FillOpacityMask` は広げると線形に補間して中間の α を出すので、原寸で塗った絵を最近傍で広げる。
+/// `BeginDraw` の中で呼ぶ。戻るとき、的は呼ぶ前のもの・変換は恒等。
+fn fill_fitted(
+    dc: &ID2D1DeviceContext,
+    brush: &ID2D1SolidColorBrush,
+    picture: &ID2D1Bitmap1,
+    (left, top, right, bottom): (i32, i32, i32, i32),
+) -> Result<()> {
+    // SAFETY: Windows API 境界。`dc` は呼び手が描きを始めた共有の DC。`target` の出の先は生きている `Option` 1 つ。
+    unsafe {
+        let D2D_SIZE_U { width, height } = picture.GetPixelSize();
+        let work = create_bitmap(
+            dc,
+            (width, height),
+            super::color::ID_FORMAT,
+            D2D1_BITMAP_OPTIONS_TARGET,
+        )?;
+        let mut target = None;
+        dc.GetTarget(&mut target);
+        dc.SetTarget(&work);
+        dc.Clear(Some(&D2D1_COLOR_F::default()));
+        dc.FillOpacityMask(picture, brush, None, None);
+        dc.SetTarget(target.as_ref());
+        let (left, top) = (left as f32, top as f32);
+        dc.SetTransform(&Matrix3x2 {
+            m11: (right as f32 - left) / width as f32,
+            m12: 0.0,
+            m21: 0.0,
+            m22: (bottom as f32 - top) / height as f32,
+            m31: left,
+            m32: top,
+        });
+        dc.DrawBitmap(
+            &work,
+            None,
+            1.0,
+            D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+            None,
+            None,
+        );
+        dc.SetTransform(&Matrix3x2::identity());
+    }
+    Ok(())
 }
 
 /// 巻き数で塗る閉じた path geometry（頂点が無ければ `None`）。

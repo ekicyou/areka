@@ -427,3 +427,34 @@ fn link_destinations_keeps_written_spelling_and_is_pure() {
     assert_eq!(first[0].target, Target::Folder(r"%APPDATA%\x".into()));
     assert_eq!(first[1].target, Target::Program(r"..\a.txt".into()));
 }
+
+// ── 説明書のリンク
+
+#[test]
+fn classify_link_accepts_only_http_https_and_mailto() {
+    let mail = |s: &str| Target::Mail(s.to_owned());
+    for (written, want) in [
+        ("http://a/", url("http://a/")),
+        ("HTTPS://A/b", url("HTTPS://A/b")),
+        ("mailto:a@b.c", mail("mailto:a@b.c")),
+        ("MailTo:a@b.c", mail("MailTo:a@b.c")),
+    ] {
+        assert_eq!(super::classify_link(written), Some(want), "{written}");
+    }
+    for written in [
+        "",
+        "#見出し",
+        "readme.txt",
+        "a@b.c",
+        "http:/a",
+        " https://a/",
+        "file:///C:/a.txt",
+        "File:///descript.txt",
+        "ftp://a/",
+        "javascript:alert(1)",
+        "ms-settings:display",
+        "\\\\server\\share\\a.exe",
+    ] {
+        assert_eq!(super::classify_link(written), None, "{written}");
+    }
+}

@@ -3,6 +3,7 @@
 use super::{
     FrameMark, Level, PlanScratch, Step, order_bind_layer, push_direct, push_static_element_ops,
 };
+use crate::origin::{OriginId, OriginKind};
 
 impl PlanScratch {
     /// 面の段を開く: 祖先に積み、段の積み荷（背面の塊 → 前面の開き → 層 (i) → 前面の塊）を作る。
@@ -20,8 +21,12 @@ impl PlanScratch {
         order_bind_layer(self, level);
         push_bind_layer(self, level, Depth::Back);
         if self.steps.len() > start {
-            let (surface, x, y) = (level.surface_id, level.offset_x, level.offset_y);
-            self.steps.push(Step::Front { surface, x, y });
+            self.steps.push(Step::Front {
+                surface: level.surface_id,
+                x: level.offset_x,
+                y: level.offset_y,
+                origin: level.origin,
+            });
         }
         let static_start = self.steps.len();
         push_static_element_ops(self, level);
@@ -51,8 +56,10 @@ pub(crate) fn push_bind_layer(s: &mut PlanScratch, level: &Level<'_>, depth: Dep
         if back != (depth == Depth::Back) || s.claims.contains_key(&id) {
             continue;
         }
-        if push_direct(&mut s.steps, &s.anims, level, id) {
-            crate::bind_steps::push_bind_contribution(s, level, id);
+        let kind = OriginKind::Animation { id };
+        let origin = OriginId::push(&mut s.origins, Some(level.origin), kind);
+        if push_direct(&mut s.steps, &s.anims, level, id, origin) {
+            crate::bind_steps::push_bind_contribution(s, level, id, origin);
         }
     }
 }

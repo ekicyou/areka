@@ -188,28 +188,38 @@ pub(crate) fn classify<S: AsRef<str>>(
     Some(result)
 }
 
+/// 説明書のリンクとして開いてよい行き先（`http://`・`https://`・`mailto:`）か。それ以外は None。
+///
+/// 前置きは大文字小文字を区別しない。台本の `\j[ID]` と説明書のリンクの両方がここを通る。
+pub(crate) fn classify_link(url: &str) -> Option<Target> {
+    if strip_prefix_ci(url, "http://").is_some() || strip_prefix_ci(url, "https://").is_some() {
+        Some(Target::Url(url.to_owned()))
+    } else if strip_prefix_ci(url, "mailto:").is_some() {
+        Some(Target::Mail(url.to_owned()))
+    } else {
+        None
+    }
+}
+
 /// `\j[ID]` の分類。前置きは大文字小文字を区別しない。
 // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cj_5bID_5d:1
 fn classify_jump(id: &str, tag: String) -> Result<Destination, Rejected> {
-    let target =
-        if strip_prefix_ci(id, "http://").is_some() || strip_prefix_ci(id, "https://").is_some() {
-            Target::Url(id.to_owned())
-        } else if strip_prefix_ci(id, "mailto:").is_some() {
-            Target::Mail(id.to_owned())
-        } else if let Some(path) = strip_prefix_ci(id, "file:///") {
-            if path.is_empty() {
-                return Err(Rejected {
-                    tag,
-                    reason: Rejection::MissingArgument,
-                });
-            }
-            Target::Path(path.to_owned())
-        } else {
+    let target = if let Some(target) = classify_link(id) {
+        target
+    } else if let Some(path) = strip_prefix_ci(id, "file:///") {
+        if path.is_empty() {
             return Err(Rejected {
                 tag,
-                reason: Rejection::UnknownJumpId,
+                reason: Rejection::MissingArgument,
             });
-        };
+        }
+        Target::Path(path.to_owned())
+    } else {
+        return Err(Rejected {
+            tag,
+            reason: Rejection::UnknownJumpId,
+        });
+    };
     Ok(Destination {
         target,
         written: id.to_owned(),

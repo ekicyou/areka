@@ -99,3 +99,9 @@
 
 - 完了前の全体テスト（コミット `ddf9255c2`・ほかのセッションの作業と重なっていた）で、`wintf` の lib の試験が 34 本赤になった。族は `emit_tests`・`emit_read_tests`・`emit_read_layer_tests`・`emit_layer_tests`・`emit_promotion_tests`・`emit_blend_tests`・`emit_precision_tests`・`composite_damage_bitmap_tests`・`promotion_round_tests`・`promotion_round_log_tests`。直後の `cargo test -p wintf` は全部緑（lib 1,892 本）。
 - 失敗の文は 2 種類。ほとんどが `0x8899000C`（`D2DERR_RECREATE_TARGET`・`EndDraw`・ビットマップの作成・合成）、3 件が `CreateDrawingSurface` の `0x887A0005`（`DXGI_ERROR_DEVICE_REMOVED`）。1 度の装置の喪失が、同じ装置を使う試験へ続けて広がった形に見える（原因は調べていない）。論点: 失った装置を次の試験が使い続けていないか、`GetDeviceRemovedReason` を失敗の文に残せないか。
+
+## 申し送り（readme-viewer より）
+
+- 2026-12-23 の完了の全体テスト（コミット `7c8fef032`・`x64 workspace tests`）で、この brief の 10 本に無い試験が 1 本だけ赤になった: `crates/wintf/src/ecs/graphics/readback_tests.rs` の `read_all_follows_the_same_rules`（111 行・`at(3, 3)` が期待 `[0, 255, 0, 255]` に対して `[0, 0, 0, 0]`）。
+- 描いた中身がまるごと読み戻せない形で、「揺れ方」の 2 つ目と同じ。使うのは WARP の装置（`warp_device()`）。
+- `readme-viewer` の枝は `wintf` を 1 行も変えていない。単独の回し直しの結果は、完了 `readme-viewer` の `tasks.md` の Implementation Notes に書いた。

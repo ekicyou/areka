@@ -264,9 +264,7 @@ fn opacity_steps_through_nested_groups_and_layers_stay_within_one_step() {
     let thin = page(1, 1, |_, _| THIN);
     let (f16, u8) = both(STEPS, 2, |world, r, mode| {
         let c = srgb_leaf(&thin, mode);
-        let group = || VisualGroup {
-            mix: MixMode::Composite(D2D1_COMPOSITE_MODE_SOURCE_OVER),
-        };
+        let group = || VisualGroup::new(MixMode::Composite(D2D1_COMPOSITE_MODE_SOURCE_OVER));
         for k in 1..=STEPS {
             let (x, o) = ((k - 1) as f32, k as f32 / 255.0);
             let outer = world

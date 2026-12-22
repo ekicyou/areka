@@ -6,19 +6,20 @@
 use super::super::*;
 use super::emit_test_support::*;
 use crate::bindings::{
-    D2D1_COMPOSITE_MODE, D2D1_COMPOSITE_MODE_DESTINATION_IN, D2D1_COMPOSITE_MODE_DESTINATION_OVER,
-    D2D1_COMPOSITE_MODE_SOURCE_ATOP, D2D1_COMPOSITE_MODE_SOURCE_COPY,
-    D2D1_COMPOSITE_MODE_SOURCE_OVER,
+    D2D1_BLEND_MODE_MULTIPLY, D2D1_COMPOSITE_MODE, D2D1_COMPOSITE_MODE_DESTINATION_IN,
+    D2D1_COMPOSITE_MODE_DESTINATION_OVER, D2D1_COMPOSITE_MODE_SOURCE_ATOP,
+    D2D1_COMPOSITE_MODE_SOURCE_COPY, D2D1_COMPOSITE_MODE_SOURCE_OVER,
 };
 use crate::ecs::graphics::clip::ClipShape;
 use crate::numerics::Transform2D;
 use bevy_ecs::hierarchy::ChildOf;
 use windows_numerics::{Matrix3x2, Vector2};
 
+/// `D2D1_COMPOSITE_MODE_BOUNDED_SOURCE_COPY`（このクレートの束縛に無い）。
+pub(super) const BOUNDED_SOURCE_COPY: D2D1_COMPOSITE_MODE = 11;
+
 fn group(mix: D2D1_COMPOSITE_MODE) -> VisualGroup {
-    VisualGroup {
-        mix: MixMode::Composite(mix),
-    }
+    VisualGroup::new(MixMode::Composite(mix))
 }
 
 /// 16×16 の根。
@@ -210,4 +211,133 @@ fn inside_is_drawn_at_local_resolution_and_then_scaled() {
     // 拡大してから描けば縁は物理 x＝6 で、どちらも α 255 になる。
     pixel_near(&p, [0, 0, 239, 239], 2, 8);
     pixel_near(&p, [0, 0, 143, 143], 5, 8);
+}
+
+/// 中の重なりへ個別に掛けず、1 枚に描いた後で掛ける。
+#[test]
+fn group_opacity_scales_the_sheet_before_the_closing_mix() {
+    // 親: 左半分 (0,0)-(8,16) が赤。まとめ: 青い 2 枚が (6,4)-(10,12) で重なる (4,4)-(12,12)。
+    // 点: 両方 (6,6)・まとめだけ (10,6)・親だけ (2,2)。
+    let points = [(6, 6), (10, 6), (2, 2)];
+    let over = MixMode::default();
+    let cut = MixMode::Composite(D2D1_COMPOSITE_MODE_DESTINATION_IN);
+    let multiply = MixMode::BlendAtop(D2D1_BLEND_MODE_MULTIPLY);
+    let half_blue = [128, 0, 0, 128];
+    let cases = [
+        (over, 1.0, [BLUE, BLUE, RED]),
+        (over, 0.5, [[128, 0, 127, 255], half_blue, RED]),
+        (over, 0.0, [RED, CLEAR, RED]),
+        (cut, 1.0, [RED, CLEAR, CLEAR]),
+        (cut, 0.5, [[0, 0, 128, 128], CLEAR, CLEAR]),
+        (cut, 0.0, [CLEAR, CLEAR, CLEAR]),
+        (multiply, 1.0, [[0, 0, 0, 255], CLEAR, RED]),
+        (multiply, 0.5, [[0, 0, 127, 255], CLEAR, RED]),
+        (multiply, 0.0, [RED, CLEAR, RED]),
+    ];
+    for (mix, opacity, expected) in cases {
+        let mut world = World::new();
+        let root = root16(&mut world);
+        paint(&mut world, root, (0.0, 0.0, 8.0, 16.0), RED);
+        let g = world
+            .spawn((
+                Visual::default(),
+                at(0.0, 0.0, 16.0, 16.0),
+                VisualGroup {
+                    opacity,
+                    ..VisualGroup::new(mix)
+                },
+                ChildOf(root),
+            ))
+            .id();
+        paint(&mut world, g, (4.0, 4.0, 10.0, 12.0), BLUE);
+        paint(&mut world, g, (6.0, 4.0, 12.0, 12.0), BLUE);
+
+        // `SOURCE_OVER` は拡大 1 が層の道・拡大 2 が作業用の絵の道。
+        for k in [1u32, 2] {
+            let s = k as f32;
+            let p = render_tree_to_pixels(&mut world, root, 16 * k, 16 * k, Matrix3x2::scale(s, s));
+            for ((x, y), e) in points.into_iter().zip(expected) {
+                let got = p.at(x * k, y * k);
+                let near = got.iter().zip(e).all(|(&a, e)| a.abs_diff(e) <= 1);
+                assert!(
+                    near,
+                    "{mix:?} {opacity} x{k} ({x}, {y}): got {got:?}, expected {e:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn transparent_child_still_gives_its_range_to_the_erasing_parent_group() {
+    let mut world = World::new();
+    let root = root16(&mut world);
+    paint(&mut world, root, (0.0, 0.0, 16.0, 16.0), RED);
+    let eraser = world
+        .spawn((
+            Visual::default(),
+            at(0.0, 0.0, 16.0, 16.0),
+            group(D2D1_COMPOSITE_MODE_DESTINATION_IN),
+            ChildOf(root),
+        ))
+        .id();
+    let hidden = world
+        .spawn((
+            Visual::default(),
+            at(4.0, 4.0, 8.0, 8.0),
+            VisualGroup {
+                opacity: 0.0,
+                ..group(D2D1_COMPOSITE_MODE_SOURCE_OVER)
+            },
+            ChildOf(eraser),
+        ))
+        .id();
+    paint(&mut world, hidden, (0.0, 0.0, 8.0, 8.0), BLUE);
+
+    for k in [1u32, 2] {
+        let s = k as f32;
+        let p = render_tree_to_pixels(&mut world, root, 16 * k, 16 * k, Matrix3x2::scale(s, s));
+        pixel_near(&p, CLEAR, 8 * k, 8 * k);
+        pixel_near(&p, CLEAR, 2 * k, 2 * k);
+    }
+}
+
+/// 絵の範囲だけを置き換える使い方: 範囲の切り抜きの中で `BOUNDED_SOURCE_COPY` のまとめを重ねる。
+#[test]
+fn group_opacity_replaces_only_the_clipped_range() {
+    for (opacity, inside) in [(1.0, BLUE), (0.5, [128, 0, 0, 128]), (0.0, CLEAR)] {
+        let mut world = World::new();
+        let root = root16(&mut world);
+        paint(&mut world, root, (0.0, 0.0, 16.0, 16.0), RED);
+        let range = world
+            .spawn((
+                Visual {
+                    clip: Some(ClipShape::Rectangle),
+                    ..Default::default()
+                },
+                at(4.0, 4.0, 8.0, 8.0),
+                VisualTransform(Transform2D::identity()),
+                ChildOf(root),
+            ))
+            .id();
+        let g = world
+            .spawn((
+                Visual::default(),
+                at(0.0, 0.0, 8.0, 8.0),
+                VisualGroup {
+                    opacity,
+                    ..group(BOUNDED_SOURCE_COPY)
+                },
+                ChildOf(range),
+            ))
+            .id();
+        paint(&mut world, g, (0.0, 0.0, 8.0, 8.0), BLUE);
+
+        for k in [1u32, 2] {
+            let s = k as f32;
+            let p = render_tree_to_pixels(&mut world, root, 16 * k, 16 * k, Matrix3x2::scale(s, s));
+            pixel_near(&p, inside, 8 * k, 8 * k);
+            pixel_near(&p, RED, 2 * k, 2 * k);
+        }
+    }
 }

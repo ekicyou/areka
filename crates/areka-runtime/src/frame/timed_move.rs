@@ -97,7 +97,7 @@ pub(super) struct MoveFlight {
     stamp: CueStamp,
     mode: MoveMode,
     release: Option<ReleaseToken>,
-    /// 移動の間に作業領域が動き、沿わせ直しを着いた後へ回した。
+    /// 移動の間に作業領域かお座りの相手が変わり、沿わせ直しを着いた後へ回した。
     resnap_after_arrival: bool,
 }
 
@@ -282,8 +282,8 @@ pub(super) fn step_move(
 
 /// 終わり: `to` へ書いてお座りを確定し、ずれの当て直し・記録・相方の「最後」の段を行う。
 ///
-/// お座りの窓が始まりに求めた位置と違う所で終わる（止めた・前の移動の軸が続いた）ときは、
-/// 終わる位置でお座りを求め直し、その位置と確定の種を使う。
+/// お座りの窓が始まりに求めた位置と違う所で終わる（止めた・前の移動の軸が続いた）か、沿わせ直しを
+/// 回したまま止めたときは、終わる位置でお座りを求め直し、その位置と確定の種を使う。
 pub(super) fn finish_move(
     world: &mut World,
     seat: GhostSeatId,
@@ -294,7 +294,9 @@ pub(super) fn finish_move(
 ) -> MoveEnded {
     let planned = flight.dest.to;
     flight.dest.to = to;
-    if flight.dest.commit.is_some() && to != flight.commit_at {
+    // 止めた移動には、着いた後の沿わせ直しが来ない。
+    let missed_resnap = kind == MoveEndKind::Canceled && flight.resnap_after_arrival;
+    if flight.dest.commit.is_some() && (to != flight.commit_at || missed_resnap) {
         let placed = place_anchored(
             world,
             flight.dest.window,
@@ -539,7 +541,7 @@ fn carry_unwritten_axes(
     })
 }
 
-/// `window` が動いていれば、作業領域の沿わせ直しを着いた後へ回す印を付けて真を返す。
+/// `window` が動いていれば、沿わせ直しを着いた後へ回す印を付けて真を返す。
 pub(super) fn defer_resnap(moves: &mut BTreeMap<u32, MoveFlight>, window: Entity) -> bool {
     moves
         .values_mut()
@@ -553,7 +555,7 @@ pub(super) fn held(world: &World, flight: &MoveFlight) -> bool {
     world.get::<DpiSyncHold>(flight.dest.window).is_some()
 }
 
-/// 着いた: 行き先へ書いて確定する。経過は走っていた軸の終わりの時刻まで。移動の間に作業領域が動いたか
+/// 着いた: 行き先へ書いて確定する。経過は走っていた軸の終わりの時刻まで。移動の間に沿わせ直しを回したか
 /// 窓の大きさが始まりと違えば、着いた位置から今の大きさで 1 回沿わせ直す。
 pub(super) fn arrive(
     world: &mut World,

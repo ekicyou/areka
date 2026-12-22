@@ -24,7 +24,7 @@
 
 use std::collections::BTreeMap;
 
-use areka_parsers::shell::ElementPath;
+use areka_parsers::shell::{ElementOptions, ElementPath};
 use bevy_ecs::prelude::Resource;
 use bevy_ecs::world::World;
 
@@ -120,6 +120,8 @@ fn base_element(file: &str) -> NormalizedElement {
         method: ComposeMethod::Overlay,
         kind: ElementKind::Image,
         clip: None,
+        alpha: None,
+        options: ElementOptions::new(String::new()),
     }
 }
 

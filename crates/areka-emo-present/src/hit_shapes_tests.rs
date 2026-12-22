@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use areka_emo_atlas::{DecodedImage, MemoryDecoder, WicDecoderArm};
-use areka_emo_compose::RegionMasks;
+use areka_emo_compose::{RegionMap, RegionMasks};
 use areka_parsers::shell::{
     Collision, CollisionBounds, CollisionName, CollisionRegion, CollisionShape,
 };
@@ -54,6 +54,7 @@ fn shapes_follow_the_table_and_skipped_entries_keep_their_seat() {
     ];
     let plan = hit_shapes(
         &regions,
+        &[],
         None,
         &mut HitMasks::default(),
         (300, 250),
@@ -89,7 +90,7 @@ fn over_the_limit_keeps_the_front_most_entries() {
     let regions: Vec<Collision> = (0..5)
         .map(|i| hit(CollisionShape::Rect(bounds(i, 0, i + 1, 1))))
         .collect();
-    let plan = hit_shapes(&regions, None, &mut HitMasks::default(), (10, 10), 3);
+    let plan = hit_shapes(&regions, &[], None, &mut HitMasks::default(), (10, 10), 3);
     assert_eq!((plan.first, plan.dropped), (2, 2));
     assert_eq!(ids(&plan), [1, 2, 3]);
     assert_eq!(
@@ -110,6 +111,7 @@ fn bound_edges_and_many_entries_get_distinct_ids() {
         .collect();
     let all = hit_shapes(
         &regions,
+        &[],
         None,
         &mut HitMasks::default(),
         (400, 10),
@@ -127,13 +129,20 @@ fn bound_edges_and_many_entries_get_distinct_ids() {
         .collect();
     assert_eq!(lefts, (0..300).map(|i| i as f32).collect::<Vec<_>>());
 
-    let exact = hit_shapes(&regions, None, &mut HitMasks::default(), (400, 10), 300);
+    let exact = hit_shapes(
+        &regions,
+        &[],
+        None,
+        &mut HitMasks::default(),
+        (400, 10),
+        300,
+    );
     assert_eq!(
         (exact.first, exact.dropped, exact.shapes.len()),
         (0, 0, 300)
     );
 
-    let last_two = hit_shapes(&regions, None, &mut HitMasks::default(), (400, 10), 2);
+    let last_two = hit_shapes(&regions, &[], None, &mut HitMasks::default(), (400, 10), 2);
     assert_eq!((last_two.first, last_two.dropped), (298, 298));
     assert_eq!(ids(&last_two), [1, 2]);
     assert_eq!(
@@ -146,7 +155,7 @@ fn bound_edges_and_many_entries_get_distinct_ids() {
         }
     );
 
-    let none = hit_shapes(&regions, None, &mut HitMasks::default(), (400, 10), 0);
+    let none = hit_shapes(&regions, &[], None, &mut HitMasks::default(), (400, 10), 0);
     assert_eq!((none.first, none.dropped, none.shapes.len()), (300, 300, 0));
 }
 
@@ -157,7 +166,7 @@ fn skipped_entries_inside_the_bound_keep_their_seat() {
         hit(CollisionShape::Rect(bounds(50, 50, 60, 60))),
         hit(CollisionShape::Rect(bounds(2, 0, 3, 1))),
     ];
-    let plan = hit_shapes(&regions, None, &mut HitMasks::default(), (10, 10), 2);
+    let plan = hit_shapes(&regions, &[], None, &mut HitMasks::default(), (10, 10), 2);
     assert_eq!((plan.first, plan.dropped), (1, 1));
     assert_eq!(ids(&plan), [2]);
 
@@ -167,6 +176,7 @@ fn skipped_entries_inside_the_bound_keep_their_seat() {
     ];
     let plan = hit_shapes(
         &regions,
+        &[],
         None,
         &mut HitMasks::default(),
         (10, 10),
@@ -197,6 +207,7 @@ fn extreme_coordinates_saturate_without_panic() {
     ];
     let plan = hit_shapes(
         &regions,
+        &[],
         None,
         &mut HitMasks::default(),
         (10, 10),
@@ -264,6 +275,7 @@ fn region_is_placed_at_its_position_and_converted_once() {
     let mut id_masks = HitMasks::default();
     let plan = hit_shapes(
         &regions,
+        &[],
         Some(&masks),
         &mut id_masks,
         (10, 10),
@@ -281,6 +293,7 @@ fn region_is_placed_at_its_position_and_converted_once() {
     id_masks.discard_pictures();
     let again = hit_shapes(
         &regions,
+        &[],
         Some(&masks),
         &mut id_masks,
         (10, 10),
@@ -319,6 +332,7 @@ fn imported_region_is_placed_at_its_shifted_position() {
     ];
     let plan = hit_shapes(
         &regions,
+        &[],
         Some(&masks),
         &mut HitMasks::default(),
         (10, 10),
@@ -343,6 +357,133 @@ fn imported_region_is_placed_at_its_shifted_position() {
     assert!(Arc::ptr_eq(a, b));
 }
 
+/// 4×2 の `r.png` を持つマスクの表と、その領域（置き場所 (x, y)）。
+fn masks_4x2(x: i64, y: i64) -> (RegionMasks, CollisionRegion) {
+    let mut dec = MemoryDecoder::new();
+    dec.insert_unmultiplied(
+        std::path::Path::new("shell").join("r.png"),
+        DecodedImage {
+            width: 4,
+            height: 2,
+            stride: 16,
+            bgra: [0, 0, 255, 255].repeat(8),
+            has_alpha: true,
+        },
+    );
+    let r = region("r.png", x, y);
+    let masks = RegionMasks::load([&r].into_iter(), std::path::Path::new("shell"), &dec);
+    (masks, r)
+}
+
+fn map(scale: (f64, f64), offset: (f64, f64)) -> RegionMap {
+    RegionMap { scale, offset }
+}
+
+/// 写し `map` を付けた `region` 1 件を 100×100 の面で塗る形の列。
+fn fitted(x: i64, y: i64, map: RegionMap) -> Vec<IdForm> {
+    let (masks, r) = masks_4x2(x, y);
+    let regions = [hit(CollisionShape::Region(r))];
+    hit_shapes(
+        &regions,
+        &[(0, map)],
+        Some(&masks),
+        &mut HitMasks::default(),
+        (100, 100),
+        HIT_SHAPE_LIMIT,
+    )
+    .shapes
+    .into_iter()
+    .map(|s| s.form)
+    .collect()
+}
+
+fn dest(forms: &[IdForm]) -> Vec<(i32, i32, i32, i32)> {
+    forms
+        .iter()
+        .map(|f| match *f {
+            IdForm::FittedMask {
+                left,
+                top,
+                right,
+                bottom,
+                ..
+            } => (left, top, right, bottom),
+            _ => panic!("広げたマスクの形のはず: {f:?}"),
+        })
+        .collect()
+}
+
+#[test]
+fn mapped_region_is_placed_first_and_then_scaled_and_shifted() {
+    // (3, 5)〜(7, 7) に置いてから写す。
+    for (m, want) in [
+        (map((2.0, 3.0), (10.0, 20.0)), (16, 35, 24, 41)),
+        (map((-2.0, 3.0), (50.0, 20.0)), (44, 35, 36, 41)),
+        (map((2.0, -3.0), (10.0, 80.0)), (16, 65, 24, 59)),
+        (map((0.5, 0.5), (0.25, 0.0)), (2, 3, 4, 4)),
+    ] {
+        assert_eq!(dest(&fitted(3, 5, m)), [want], "{m:?}");
+    }
+}
+
+#[test]
+fn mapped_region_off_the_face_or_flat_is_skipped() {
+    for m in [
+        map((1.0, 1.0), (100.0, 0.0)),
+        map((1.0, 1.0), (-4.0, 0.0)),
+        map((-1.0, 1.0), (0.0, 0.0)),
+        map((1.0, -1.0), (0.0, 102.0)),
+        map((0.0, 1.0), (10.0, 0.0)),
+    ] {
+        assert!(fitted(0, 0, m).is_empty(), "{m:?}");
+    }
+    // 1 画素だけ面に掛かる（裏返しの左端は置き先の右側の値）。
+    assert_eq!(
+        dest(&fitted(0, 0, map((-1.0, 1.0), (1.0, 99.0)))),
+        [(1, 99, -3, 101)]
+    );
+}
+
+#[test]
+fn mapped_values_beyond_i32_saturate_without_panic() {
+    assert_eq!(
+        dest(&fitted(0, 0, map((1e300, -1e300), (0.0, 1.0)))),
+        [(0, 1, i32::MAX, i32::MIN)]
+    );
+    for m in [
+        map((f64::INFINITY, 1.0), (0.0, 0.0)),
+        map((f64::NAN, f64::NAN), (f64::NAN, f64::NAN)),
+        map((1.0, 1.0), (f64::INFINITY, f64::NEG_INFINITY)),
+    ] {
+        let _ = fitted(0, 0, m);
+    }
+}
+
+/// 写しの番号は切り詰める前の列の番号で、写しの無い `region` は今の形のまま。
+#[test]
+fn maps_are_keyed_by_the_position_in_the_whole_list() {
+    let (masks, r) = masks_4x2(0, 0);
+    let entry = hit(CollisionShape::Region(r));
+    let regions = [entry.clone(), entry.clone(), entry];
+    let plan = hit_shapes(
+        &regions,
+        &[(2, map((2.0, 2.0), (0.0, 0.0)))],
+        Some(&masks),
+        &mut HitMasks::default(),
+        (100, 100),
+        2,
+    );
+    assert!(matches!(
+        plan.shapes[0].form,
+        IdForm::Mask {
+            left: 0,
+            top: 0,
+            ..
+        }
+    ));
+    assert_eq!(dest(&[plan.shapes[1].form.clone()]), [(0, 0, 8, 4)]);
+}
+
 #[test]
 fn claudia_face_0_builds_ellipse_and_polygon_shapes() {
     with_com_initialized(|| {
@@ -353,6 +494,7 @@ fn claudia_face_0_builds_ellipse_and_polygon_shapes() {
         let regions = world.hit_regions(0).expect("claudia に面 0 が在る");
         let plan = hit_shapes(
             regions,
+            &[],
             world.region_masks().map(|m| &**m),
             &mut HitMasks::default(),
             (333, 500),

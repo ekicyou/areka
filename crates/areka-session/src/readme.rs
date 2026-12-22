@@ -11,6 +11,8 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 
+use areka_ghost::sink::TalkRunner;
+use areka_parsers::package::{README_NAMES, is_markdown_name, readme_candidates};
 use areka_placement::seat::{
     GhostSeatId, GhostSeatMap, in_seat_map, put_in_seat_map, seat_ghost_name, take_from_seat_map,
 };
@@ -29,7 +31,7 @@ pub enum ReadmeRequest {
     /// 開く系の行き先と、そのトークの実行するゴースト。
     Open {
         dest: destination::Destination,
-        runner: areka_ghost::sink::TalkRunner,
+        runner: TalkRunner,
     },
     /// 台本の `\![open,configurationdialog,ID]`（ID は第 2 引数・無ければ `None`）。
     Settings { id: Option<String> },
@@ -39,13 +41,15 @@ pub enum ReadmeRequest {
 const SCRIPT_README_TAG: &str = "\\![open,readme]";
 /// メニューの「説明書」の印（記録の `tag`）。
 pub const MENU_TAG: &str = "menu:readme";
+/// 説明書の窓のリンクの印（記録の `tag`）。
+const LINK_TAG: &str = "readme:link";
 
 /// 説明書のファイルの候補を決める。
 ///
-/// ゴースト定義の `readme` キーの値、無ければ既定名の順（`readme_candidates`）を、ゴーストのフォルダの根
+/// ゴースト定義の `readme` キーの値、続けて既定名の順（`readme_candidates`）を、ゴーストのフォルダの根
 /// （起動引数で渡した根）の直下で解決する。実在するかはここでは見ない（[`existing_path`]）。
 pub(crate) fn resolve_path(ghost_root: &Path, key: Option<&str>) -> Vec<PathBuf> {
-    areka_parsers::package::readme_candidates(key)
+    readme_candidates(key)
         .into_iter()
         .map(|name| ghost_root.join(name))
         .collect()
@@ -151,7 +155,30 @@ impl ReadmeWiring {
 
     /// 候補のうち最初に実在するもの。
     fn existing(&self) -> Option<&PathBuf> {
-        self.candidates.iter().find(|path| path.exists())
+        self.candidates.iter().find(|path| path.is_file())
+    }
+
+    /// 関連付けの道で渡すファイル。既定の名前は Markdown でないものを先に見る（`.md` に関連付けの無いパソコンがあるため）。
+    ///
+    /// 2 つ目は、在るはずのキーのファイルが無くて既定の名前から選んだときの、キーに書かれた値。
+    fn existing_for_association(&self) -> Option<(&PathBuf, Option<&Path>)> {
+        // 候補は [`resolve_path`] の並び＝キーの値（在れば 1 つ）の後に既定の名前。
+        let (key, defaults) = self
+            .candidates
+            .split_at(self.candidates.len().saturating_sub(README_NAMES.len()));
+        if let Some(path) = key.iter().find(|path| path.is_file()) {
+            return Some((path, None));
+        }
+        let mut defaults: Vec<&PathBuf> = defaults.iter().collect();
+        defaults.sort_by_key(|path| is_markdown_name(&path.to_string_lossy()));
+        let chosen = defaults.into_iter().find(|path| path.is_file())?;
+        let written = key.first().map(|path| {
+            chosen
+                .parent()
+                .and_then(|root| path.strip_prefix(root).ok())
+                .unwrap_or(path)
+        });
+        Some((chosen, written))
     }
 }
 
@@ -208,7 +235,7 @@ pub fn open_from_world(world: &World, seat: GhostSeatId, tag: &str) {
         );
         return;
     };
-    let Some(existing) = wiring.existing() else {
+    let Some((existing, missing_key)) = wiring.existing_for_association() else {
         tracing::warn!(
             event = "readme_open_skipped_missing",
             seat = %seat,
@@ -218,6 +245,15 @@ pub fn open_from_world(world: &World, seat: GhostSeatId, tag: &str) {
         );
         return;
     };
+    if let Some(written) = missing_key {
+        tracing::warn!(
+            event = "readme_key_missing",
+            seat = %seat,
+            written = %written.display(),
+            chosen = %existing.file_name().unwrap_or_default().display(),
+            "[readme] the file named by the descript readme key is missing: a default name is used"
+        );
+    }
     // ghost/master 基準の解決に吸われないよう絶対パスにして渡す。
     let path = std::path::absolute(existing).unwrap_or_else(|_| existing.clone());
     let written = path.to_string_lossy().into_owned();
@@ -229,6 +265,34 @@ pub fn open_from_world(world: &World, seat: GhostSeatId, tag: &str) {
             written,
             tag: tag.to_owned(),
         },
+    );
+}
+
+/// 説明書のリンクとして開いてよい行き先か（`http://`・`https://`・`mailto:`）。
+pub fn is_openable_link(url: &str) -> bool {
+    destination::classify_link(url).is_some()
+}
+
+/// 説明書のリンクを開く処理へ渡す。開いてよい行き先でなければ記録だけ残す。
+pub fn open_link(world: &World, url: &str, runner: TalkRunner) {
+    let Some(target) = destination::classify_link(url) else {
+        tracing::error!(
+            target: crate::log_history::TARGET_ERROR,
+            ghost = %runner.name,
+            event = "readme_link_refused",
+            destination = %url,
+            "[readme] refused to open a readme link: not http, https or mailto"
+        );
+        return;
+    };
+    opener::submit_for_talk(
+        world,
+        destination::Destination {
+            target,
+            written: url.to_owned(),
+            tag: LINK_TAG.to_owned(),
+        },
+        runner,
     );
 }
 
@@ -275,6 +339,7 @@ pub mod os_port;
 pub(crate) mod destination;
 
 mod opener;
+pub use opener::runner_of;
 
 /// `\![open,…]` の受け口。
 pub mod readme_cue;
@@ -284,9 +349,11 @@ mod opener_test_support;
 
 // クレートの中のほかのテストにだけ見せる（本番の見え方は変えない）。
 #[cfg(test)]
-pub(crate) use opener::{Opener, serve};
+pub(crate) use opener::{OpenJob, Opener, serve};
 #[cfg(test)]
-pub(crate) use opener_test_support::FakeOs;
+pub(crate) use opener_test_support::{
+    FakeOs, build_ghost_root, dest_of, open_context, write_descript,
+};
 
 #[cfg(test)]
 #[path = "readme_tests.rs"]

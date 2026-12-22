@@ -55,7 +55,7 @@
 - シェルの切り替えのイベントは、正典の `OnShellChanging`・`OnShellChanged`（`crates/areka-kanade/src/schedule/events.rs:62-63`・`:220-224`）。
 - **シェルに無い表情の番号は、今は、記録して、そのまま配る。** `\s[N]` の N がシェルに無ければ、検出点 `SurfaceAbsent` を strict の記録へ出し、命令は配る（`crates/areka-seriko/src/skin_facts.rs:84-96`・`crates/areka-seriko/src/actor.rs:250-258`）。
 - 読み込んだシェルは、面の番号の集合 `surface_ids` を持つ（`crates/areka-runtime/src/shell_box_assets.rs:26-27`・`crates/areka-runtime/src/assets.rs:384-406`）。面の番号の並び（`N`・`a-b`）を読む型は、もう在る（`crates/areka/src/offline_dump/surface_list.rs:5-12`。`pub(crate)`）。
-- `accept` の無い `type,shell` は、今は失敗（`crates/areka/src/install/judge.rs:36`・`:40-48`、`procedure.rs:219-231`）。完了 `areka-P0-ghost-install` の要件 3.6 と 12.9（`requirements.md:168`・`:319`。「正典は『必ず用いる』と書く。名指しの無い物を起動中のゴーストへ入れない」）の動きである。install.txt の知らないキーは、警告 1 件にして読み飛ばす（`crates/areka-nar/src/manifest.rs:20-24`）。種別は 4 つ（同 `:93-99`）。
+- `accept` の無い `type,shell` は、この設計を書いた時点では失敗（着地した `freeshell-install` から、最上位の `shell/` へ入る。書式は `doc/freeshell.md`）（`crates/areka/src/install/judge.rs:36`・`:40-48`、`procedure.rs:219-231`）。完了 `areka-P0-ghost-install` の要件 3.6 と 12.9（`requirements.md:168`・`:319`。「正典は『必ず用いる』と書く。名指しの無い物を起動中のゴーストへ入れない」）の動きである。install.txt の知らないキーは、警告 1 件にして読み飛ばす（`crates/areka-nar/src/manifest.rs:20-24`）。種別は 4 つ（同 `:93-99`）。
 - `baseware-root-layout` の要件 2.9 は「`craftmanurl`…を含めない（…残りは束『配布物の素性』の未実装として残る）」（`.kiro/specs/completed/areka-P0-baseware-root-layout/requirements.md:109`）。
 
 **前の設計と検証が確かめた物（今回は読み直していない）。**
@@ -259,7 +259,7 @@ areka.cast1.swap,deny
 |---|---|
 | 1 章 1・2: areka は、さくらスクリプトの再生機 | この単位は、再生に触らない。命令を 1 つも読まない（5.4 の 1） |
 | 1 章 3: 新しい働きは、台本に書ける命令と並走で作る。areka が持ってよい状態は、台本の命令が入れた物だけ | 命令は 0。状態「遊ぶ人の選び」は、台本の命令でなく、遊ぶ人の操作が入れる（5.7）。**文と合わない**（12 章の 1） |
-| 1 章 4: 既定の動作を変えない | 席の宣言も独自キーも無い素材では、何も変わらない（M15）。`accept` の無い `type,shell` は、今の失敗のまま（5.9） |
+| 1 章 4: 既定の動作を変えない | 席の宣言も独自キーも無い素材では、何も変わらない（M15）。`accept` の無い `type,shell` は、着地した `freeshell-install` の動きに従う（最上位の `shell/` へ入る） |
 | 3 章: `\![名前,…]` は、全部の受け口へ配る | 受け口を持たない。並びの命令を拾うのは、舞台の受け口である |
 | 8 章: 役と立ち位置は、決めが出ていない。どちらに決まっても変わらない形を先に書く | 5.1〜5.9 が変わらない所。変わる所は、5.10 の甲・乙 |
 | 8 章: 素材の決まり（差し替え・要求・「替えさせない」）は、brief のまま残す | 5.1・5.2・5.4・5.5 |

@@ -56,6 +56,7 @@ fn handle_from_raw<T>(raw: *mut std::ffi::c_void) -> *mut T {
 /// tick の門を起動時に入れる口と、それを上書きする読み口（`AREKA_TICK_GATE=1|0`）。
 mod tick_gate_config;
 
+mod markdown;
 mod mcp;
 mod menu;
 mod settings;
@@ -87,6 +88,9 @@ mod taskbar_button;
 
 /// 台本のインストール・更新の要求を席ごとに受ける器。
 mod seat_cues;
+
+/// 変わった最上位のシェルを使っている席の記録。
+mod shared_shell_users;
 
 /// ベースウェアの根の並びの決め方。
 mod roots;
@@ -219,6 +223,10 @@ fn main() -> Result<()> {
         },
         opts.modules,
     );
+    app.world()
+        .borrow_mut()
+        .world_mut()
+        .insert_non_send(ecs::window::OtherWindows::win32());
     // 最初の絵を読み込む前に、覚えた動く絵の上限を据える。
     settings::load_at_boot(&default_app_profile_dir());
 

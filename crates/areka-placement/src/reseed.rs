@@ -29,7 +29,7 @@ use super::display_scaling::{ScopeZooms, StandardSizes, char_window_zooms, write
 use super::dpi_sync::DpiSyncHold;
 use super::face_windowposition::{mark_by_base, mark_user_moved};
 use super::follow::{
-    AnchorSource, Anchored, BalloonFollow, BalloonFollowTrigger, MonitorSnapshot,
+    AnchorSource, Anchored, BalloonFollow, BalloonFollowTrigger, MonitorSnapshot, OsuwariSeat,
     attach_osuwari_unseated, begin_osuwari, end_osuwari, follow_balloon, is_sticky_child, rect_at,
     resize_window_to, sync_drag_writer, work_area_for_window,
 };
@@ -206,7 +206,7 @@ pub(crate) fn install_balloon(
     );
 }
 
-/// 吸着の向きの出どころを新しいシェルの向きにする。台本の辺と free は残し、台本のお座りは止めて
+/// 吸着の向きの出どころを新しいシェルの向きにする。台本の辺と free は残し、お座りは出どころによらず止めて
 /// descript に従う。descript がお座りなら新しいオプションで始め直す。向きが変われば `alignment_changed` を記録する。
 fn replace_anchor(
     world: &mut World,
@@ -217,8 +217,7 @@ fn replace_anchor(
 ) {
     let by_script = world.get::<AnchorSource>(c).is_some_and(|s| s.by_script);
     let from = world.get::<Anchored>(c).map(|a| a.0);
-    let script_osuwari = match from {
-        Some(Anchor::Osuwari) => by_script,
+    match from {
         Some(Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right | Anchor::Free)
             if by_script =>
         {
@@ -228,13 +227,19 @@ fn replace_anchor(
             });
             return;
         }
-        Some(Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right | Anchor::Free) | None => {
-            false
-        }
-    };
+        Some(
+            Anchor::Top
+            | Anchor::Bottom
+            | Anchor::Left
+            | Anchor::Right
+            | Anchor::Free
+            | Anchor::Osuwari,
+        )
+        | None => {}
+    }
     match descript {
         Anchor::Osuwari => {
-            restart_descript_osuwari(world, c, scope, alignment, script_osuwari);
+            restart_descript_osuwari(world, c, scope, alignment);
             return;
         }
         Anchor::Top | Anchor::Bottom | Anchor::Left | Anchor::Right | Anchor::Free => {}
@@ -265,14 +270,13 @@ fn replace_anchor(
     }
 }
 
-/// 新しい descript のお座りのオプションを読んで descript の出どころで始め直す。台本のお座りは先に止める。
+/// 新しい descript のお座りのオプションを読んで descript の出どころで始め直す。走っているお座りは先に止めて、直前に座れた窓を忘れる。
 /// 組の子には状態の部品だけを付けて座らせない。
 fn restart_descript_osuwari(
     world: &mut World,
     c: Entity,
     scope: usize,
     alignment: Option<&Alignment>,
-    script_osuwari: bool,
 ) {
     let (Some(seat), Ok(scope_no)) = (
         world.get::<GhostWindowMarker>(c).map(|m| m.seat),
@@ -296,7 +300,7 @@ fn restart_descript_osuwari(
             (OsuwariSpec::default(), Vec::new())
         }
     };
-    if script_osuwari {
+    if world.get::<OsuwariSeat>(c).is_some() {
         end_osuwari(world, c, Anchor::Osuwari, false);
     }
     if is_sticky_child(world, seat, scope_no) {

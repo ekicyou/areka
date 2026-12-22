@@ -61,6 +61,7 @@ pub use error::{
 };
 pub use install::{InstallOutcome, InstallRequest, InstallRoots, SingleRoot, SkippedCompanion};
 pub use manifest::{Companion, ExistingPolicy, InstallKind, InstallManifest};
+pub use names::is_valid_one_level_name;
 
 /// 検証を終えた `.nar` 1 本。
 ///
@@ -197,6 +198,13 @@ impl NarArchive {
             }));
         }
         let manifest = manifest::parse_manifest(&contents[index]).map_err(refused)?;
+        if matches!(manifest.kind, InstallKind::FreeShell { .. })
+            && !names
+                .iter()
+                .any(|entry| !entry.is_dir && entry.path.eq_ignore_ascii_case("descript.txt"))
+        {
+            return Err(refused(RefuseReason::MissingShellDescript {}));
+        }
 
         Ok(NarArchive {
             archive,
@@ -428,6 +436,10 @@ mod tests;
 #[cfg(test)]
 #[path = "lib_entry_tests.rs"]
 mod entry_tests;
+
+#[cfg(test)]
+#[path = "freeshell_tests.rs"]
+mod freeshell_tests;
 
 #[cfg(test)]
 #[path = "lib_peek_tests.rs"]

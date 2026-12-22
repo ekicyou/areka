@@ -18,9 +18,7 @@ use bevy_ecs::prelude::*;
 use windows_numerics::Matrix3x2;
 
 fn group(mix: D2D1_COMPOSITE_MODE) -> VisualGroup {
-    VisualGroup {
-        mix: MixMode::Composite(mix),
-    }
+    VisualGroup::new(MixMode::Composite(mix))
 }
 
 /// `parent` の下の `(x, y)` のまとめ（16×16）に、重なる赤 (0,0)・青 (6,6)。
@@ -80,6 +78,24 @@ const SOURCE_OVER_STEPS: &[(&str, Want, Change)] = &[
         Want::Partial,
         |w, n| {
             w.entity_mut(n[1]).insert(at(27.0, 25.0, 8.0, 8.0));
+        },
+    ),
+    ("まとめを半透明にする", Want::Partial, |w, n| {
+        w.get_mut::<VisualGroup>(n[2]).unwrap().opacity = 0.5;
+    }),
+    (
+        "半透明のまとめの中の子の中身を替える",
+        Want::Partial,
+        |w, n| {
+            w.entity_mut(n[4])
+                .insert(solid(rect(0.0, 0.0, 8.0, 8.0), YELLOW));
+        },
+    ),
+    (
+        "まとめを完全な透明にする",
+        Want::Partial,
+        |w, n| {
+            w.get_mut::<VisualGroup>(n[2]).unwrap().opacity = 0.0;
         },
     ),
 ];
@@ -151,6 +167,44 @@ fn source_atop_group_redraws_its_rect_clip_and_matches_full_bytes() {
             }),
         ],
     );
+}
+
+/// 縮める平均の補間は描く範囲で答えが変わりうるので、中の 1 つの子が変わった回も全面を描き直す。
+#[test]
+fn averaged_shrunken_group_redraws_the_whole_surface() {
+    let steps = |want| {
+        [(
+            "まとめの中の 1 つの子の中身を替える",
+            want,
+            {
+                let change: Change = |w, n| {
+                    w.entity_mut(n[4])
+                        .insert(solid(rect(0.0, 0.0, 8.0, 8.0), GREEN));
+                };
+                change
+            },
+        )]
+    };
+    for (sampling, want) in [
+        (
+            D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+            Want::Full(FullReason::CoversSurface),
+        ),
+        (D2D1_INTERPOLATION_MODE_LINEAR, Want::Partial),
+    ] {
+        check_frames(
+            &[1.0],
+            false,
+            &|w, root| {
+                let nodes = source_over_group(w, root, 4.0);
+                w.get_mut::<VisualGroup>(nodes[1]).unwrap().sampling = Some(sampling);
+                w.get_mut::<VisualTransform>(nodes[1]).unwrap().0.scale =
+                    windows_numerics::Vector2 { x: 0.5, y: 0.5 };
+                nodes
+            },
+            &steps(want),
+        );
+    }
 }
 
 /// 切り抜きの無い `SOURCE_OVER` でないまとめは描画面の全面を変えうる。

@@ -79,7 +79,7 @@ play/<名>/
 | `type,freeshell`（新） | `shell/<directory>/` |
 | `type,shell`（正典のまま） | `ghost/<g>/shell/<directory>/` |
 
-- `type,shell` は正典で「ゴーストへの追加シェル」なので、`accept` で相手を指す書庫は最上位の `shell/` 行きには使えない。**`accept` の無い `type,shell` と、`install.txt` は無いがシェルと分かる書庫は、最上位の `shell/<名>/` に入れる**（2026-12-14 に改めた。細部は `freeshell-install` の brief）。
+- `type,shell` は正典で「ゴーストへの追加シェル」なので、`accept` で相手を指す書庫は最上位の `shell/` 行きには使えない。**`accept` の無い `type,shell` は、最上位の `shell/<名>/` に入れる。`install.txt` の無い書庫は入れない**（2026-12-14 に改めた。細部は `freeshell-install` の brief）。
 - 種別の名前と管理のフォルダの名前は、そろえなくてよい（正典の前例: `type,supplement` → `ghost/<g>/`）。
 - SSP には断られてよい。SSP が受け入れる形（正典の種別に areka の印を足す）は、劇がゴーストとして、フリーシェルが今のゴーストのシェルとして入ってしまうので取らない。10-28 の申し送り「SSP に入った劇が『areka で遊んでね』と伝える」は取りやめる。
 - 事実: areka が今受ける種別は `ghost`・`shell`・`supplement`・`balloon` の 4 つで、ほかは断る（`crates/areka-nar/src/manifest.rs` の `parse_kind`）。

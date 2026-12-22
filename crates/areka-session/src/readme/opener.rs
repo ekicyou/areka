@@ -4,14 +4,13 @@
 //! 作る [`resolve`] を置く。fs は読むが OS は呼ばない（呼ぶのは開く専用のスレッドの実行だけ）。
 //! [`execute`] は 1 件を記録して OS へ渡し、[`serve`] は受信端が閉じるまでそれを繰り返す。
 //! [`Opener`] はそのスレッドへの送信端（World の持ち物）。UI スレッドの入口は、台本の要求の
-//! [`submit_for_talk`] と説明書の [`submit`] の 2 つ。
+//! [`submit_for_talk`]（説明書の窓のリンクも通る）と説明書の [`submit`] の 2 つ。
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use areka_ghost::config::listed_name;
-use areka_ghost::same_folder_name;
 use areka_ghost::sink::talk_path::{self, SearchOrder, Unresolved};
 use areka_ghost::sink::{GhostPlace, TalkRunner};
 use bevy_ecs::world::World;
@@ -24,7 +23,7 @@ use crate::ghost_switch::{GhostSpec, resolve_switch_target};
 use crate::log_history::TARGET_ERROR;
 use areka_placement::seat::GhostSeatId;
 use areka_runtime::shell_balloon_resolve::{
-    SkinCandidate, balloon_candidates, shell_candidates_in,
+    balloon_candidates, find_by_name_or_folder, shell_candidates_in,
 };
 
 /// 開く文脈（UI スレッドで組む）。
@@ -185,23 +184,28 @@ impl Opener {
     }
 }
 
-/// 説明書の入口（UI スレッド・席のゴーストの文脈）。fs も OS も待たない。
-///
-/// 席にゴーストが居ない・[`Opener`] が無い・送れない（スレッドが落ちた）は `error!` 1 行で捨てる。
-pub(crate) fn submit(world: &World, seat: GhostSeatId, destination: Destination) {
-    let Some(session) = world.get_non_send::<GhostSeats>().and_then(|s| s.get(seat)) else {
-        dropped(None, &destination, "no_ghost");
-        return;
-    };
+/// 席のゴーストを「実行するゴースト」として組む。席にゴーストが居なければ None。
+pub fn runner_of(world: &World, seat: GhostSeatId) -> Option<TalkRunner> {
+    let session = world.get_non_send::<GhostSeats>()?.get(seat)?;
     let dir = session.ghost_dir();
     let ghost_dir = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
     let name = session.names().and_then(|n| n.name.as_deref());
-    let runner = TalkRunner {
+    Some(TalkRunner {
         name: listed_name(name, &ghost_dir),
         place: Some(GhostPlace {
             master: ghost_dir.join("ghost").join("master"),
             root: ghost_dir,
         }),
+    })
+}
+
+/// 説明書の入口（UI スレッド・席のゴーストの文脈）。fs も OS も待たない。
+///
+/// 席にゴーストが居ない・[`Opener`] が無い・送れない（スレッドが落ちた）は `error!` 1 行で捨てる。
+pub(crate) fn submit(world: &World, seat: GhostSeatId, destination: Destination) {
+    let Some(runner) = runner_of(world, seat) else {
+        dropped(None, &destination, "no_ghost");
+        return;
     };
     submit_for_talk(world, destination, runner);
 }
@@ -310,8 +314,8 @@ pub(crate) fn resolve(
 
 /// `\![open,explorer,種類,名前]` の名前を目録で引く。
 ///
-/// 並び（`ctx.baseware`）の和で引く（今のゴーストの中＝実行するゴーストの最上位・バルーンはそこが先）。ゴーストは `\![change,ghost,名前]` と同じ引き方、シェル・バルーンは descript の `name` →
-/// フォルダ名の順に引く（`name` は区別・フォルダ名は `same_folder_name`）。`random` などの特別な名前は解かない（名指しだけ）。
+/// 並び（`ctx.baseware`）の和で引く（今のゴーストの中＝実行するゴーストの最上位・バルーンはそこが先）。ゴーストは `\![change,ghost,名前]` と同じ引き方、シェル・バルーンは
+/// 切り替えと同じ [`find_by_name_or_folder`] で引く。`random` などの特別な名前は解かない（名指しだけ）。
 fn named_folder(store: Store, name: &str, ctx: &OpenContext) -> Result<PathBuf, OpenFailure> {
     let root = ctx.baseware.as_ref().ok_or(OpenFailure::NoBasewareRoot)?;
     let hit = match store {
@@ -320,26 +324,15 @@ fn named_folder(store: Store, name: &str, ctx: &OpenContext) -> Result<PathBuf, 
             &GhostSpec::Name(name.to_owned()),
         )
         .map(|t| t.dir),
-        Store::Balloon => skin_by_name(balloon_candidates(root, place_root(ctx)?), name),
-        Store::Shell => skin_by_name(shell_candidates_in(root, place_root(ctx)?), name),
+        Store::Balloon => find_by_name_or_folder(&balloon_candidates(root, place_root(ctx)?), name)
+            .map(|c| c.dir.clone()),
+        Store::Shell => find_by_name_or_folder(&shell_candidates_in(root, place_root(ctx)?), name)
+            .map(|c| c.dir.clone()),
     };
     hit.ok_or_else(|| OpenFailure::NoMatch {
         store,
         name: name.to_owned(),
     })
-}
-
-/// 候補から descript の `name`（区別する）→ フォルダ名（`same_folder_name`）の順で 1 つ引く。
-fn skin_by_name(candidates: Vec<SkinCandidate>, want: &str) -> Option<PathBuf> {
-    candidates
-        .iter()
-        .find(|c| c.name.as_deref() == Some(want))
-        .or_else(|| {
-            candidates
-                .iter()
-                .find(|c| same_folder_name(&c.folder, want))
-        })
-        .map(|c| c.dir.clone())
 }
 
 /// 1 回分の呼び出しを組む。
