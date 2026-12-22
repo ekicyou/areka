@@ -104,3 +104,11 @@ areka にはアイコン化（最小化）が無い。キャラクターを一�
 - 受け手の形の申し送り: `stay-on-top-directives` が `\![set,windowstate,…]` の受け手（受け手の表 `crates/areka/src/emo2_boot/consumer_ledger.rs` の `("set", "windowstate")`）を作り、第 2 引数で分ける。この spec は `minimize` の腕を同じ受け手へ足す（受け手を 2 つ作らない）。アイコン化から戻すとき、常に手前の状態も戻す。
 - 版: windows-reactor 待ちのまま。
 - 古くなった記述: 本文 Adjacent の「重なり順を触る spec（`\![set,zorder,…]` の周り）」に `stay-on-top-directives`・`zorder-scope-inversion` を足す。
+
+> **2026-12-22 申し送り**: メニューの並び・見出し・アイコンは `popup-menu-redesign`（v0.4.0）が決める。この spec はその着地の後に始め、触る所を新しい並びで測り直す。
+
+## 2026-12-22 申し送り: コンパクトなレイアウト（要件に入れる）
+
+開発者の指示で、WinUI3 で作る画面はマウスで触ることを前提にした詰まったレイアウトにする（手本は Windows 11 のタスクマネージャー）。次を要件に入れる。
+
+- メニューに足す項目は、`popup-menu-redesign` が決めた行の高さと余白をそのまま使う。この項目だけの余白や高さを作らない。

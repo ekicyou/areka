@@ -78,3 +78,7 @@
 3. `OnOtherOverlap`・`OnOtherOffscreen` を、同じ areka の中のほかのゴーストの分だけにするか（SSP の外の別のベースウェアは数えない）。
 4. 交代モードで隠れているゴーストの窓を判定に入れるか。
 5. `ghost.nomikire`・`ghost.nokasanari` の値の置き場（設定の窓が出来るまでの既定）。
+
+## 2026-12-22 の申し送り
+
+- `OnMinuteChange`・`OnHourTimeSignal` を送る `minute-hour-events` が起票された。どちらも Reference1（見切れ）・Reference2（重なり）を持つ。先に着地していたら、`OnSecondChange` と一緒に実際の値を入れるかを要件の段で決める。
