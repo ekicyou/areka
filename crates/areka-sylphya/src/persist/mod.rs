@@ -286,11 +286,27 @@ pub fn load_scope(
         );
         return Vec::new();
     }
-    load_scope_raw(scope, roots, backend)
-        .into_iter()
+    typed_entries(load_scope_raw(scope, roots, backend))
+}
+
+fn typed_entries(raw: Vec<(String, String)>) -> Vec<(PersistKey, String)> {
+    raw.into_iter()
         .filter_map(|(name, value)| Some((PersistKey::from_canonical_key(&name)?, value)))
         .filter(|(key, value)| !(*key == PersistKey::LastRunning && value.is_empty()))
         .collect()
+}
+
+/// [`load_scope`] と同じ中身を返す。層を読めなかったときは `None`。
+///
+/// 記憶のファイルがまだ無いのは「読めた・値なし」。root 不在・開けない・壊れている・錠を待ち切れない・
+/// 読みの途中の失敗・`sylphya.toml` の取り込みの後回しは「読めなかった」。
+pub fn try_load_scope(
+    scope: PersistScope,
+    roots: &ScopeRoots,
+    backend: &Arc<dyn StoreBackend>,
+) -> Option<Vec<(PersistKey, String)>> {
+    let mut store = Store::open(roots.clone(), backend.clone()).ok()?;
+    store.try_read_layer(scope).map(typed_entries)
 }
 
 /// 当該スコープの記憶の名前と値の全部を型を付けずに読む（起動の前・名前は書いたときの綴り）。
