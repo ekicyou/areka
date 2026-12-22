@@ -61,8 +61,8 @@
 //!
 //! [`wire_zorder_pair`] が実行時ストラテジ（既定＝案 A・補助浮上なし）を明示挿入し、
 //! **挿入した当の値を起動時ログへ 1 行残し**（実機ゲートの結論をバイナリ自身が名乗る）、
-//! wintf の確立系 → 帯の系 → ペア維持系 → 鎖の適用系を clickthrough 登録と同じ確定段
-//! （`FrameFinalize`）へこの順で載せる。呼び手は `ghost_session::register_systems`（プロセスに 1 回）。
+//! wintf の確立系 → 帯の系 → 相手の隣 → ペア維持系 → 鎖の適用系 → 相手の隣の確かめ直しを
+//! clickthrough 登録と同じ確定段（`FrameFinalize`）へこの順で載せる。呼び手は `ghost_session::register_systems`（プロセスに 1 回）。
 //! 順序と同期点の両方に意味がある（[`wire_zorder_pair`] の doc「なぜ順序を付けるのか」）。
 
 use std::collections::BTreeMap;
@@ -78,7 +78,10 @@ use tracing::{debug, warn};
 use wintf::ecs::clickthrough::ClickThroughRegistryHandle;
 use wintf::ecs::drag::{DragConfig, OnDrag, OnDragEnd};
 use wintf::ecs::layout::HitTest;
-use wintf::ecs::window::{WindowBandQueue, apply_window_band, apply_zorder_chain};
+use wintf::ecs::window::{
+    WindowBandQueue, WindowBesidePlan, apply_window_band, apply_window_beside, apply_zorder_chain,
+    recheck_window_beside,
+};
 use wintf::ecs::{
     DpiSuggestedRectPolicy, FrameFinalize, KeepDirectlyAbove, Point, SizeI, Window, WindowHandle,
     WindowPos, WindowStyle, ZOrderPairStrategy, apply_zorder_pair_maintenance,
@@ -673,9 +676,10 @@ fn window_pos(x: i32, y: i32, w: i32, h: i32) -> WindowPos {
 ///   [`log_zorder_pair_strategy`] で起動時ログへも 1 行残す——判定表は文書にあるが、
 ///   目の前のバイナリが本当にその結論どおりに動いているかは、バイナリ自身が
 ///   名乗る以外に確かめようがない。
-/// - **確立系 → 帯の系 → ペア維持系 → 鎖の適用系**を `FrameFinalize` へこの順で載せる
-///   （[`IntoScheduleConfigs::chain`]）。帯の指令の列 [`WindowBandQueue`] もここで入れる
-///   （取り出しの相が積み、帯の系が空にする）。
+/// - **確立系 → 帯の系 → 相手の隣 → ペア維持系 → 鎖の適用系 → 相手の隣の確かめ直し**を
+///   `FrameFinalize` へこの順で載せる（[`IntoScheduleConfigs::chain`]）。帯の指令の列
+///   [`WindowBandQueue`]（取り出しの相が積み、帯の系が空にする）と、望む前後の順の受け口
+///   [`WindowBesidePlan`] もここで入れる。
 ///
 /// # なぜ順序を付けるのか
 ///
@@ -686,11 +690,11 @@ fn window_pos(x: i32, y: i32, w: i32, h: i32) -> WindowPos {
 /// `Commands` 経由で挿さるため、同期点が無ければ同じ巡ではまだ実体に付いていない。
 ///
 /// 鎖の適用系（[`apply_zorder_chain`]）が
-/// 末尾に来るのも、順序と同期点の両方が要るからである。あちらが書くのは**スコープを
+/// ペア維持系の後に来るのも、順序と同期点の両方が要るからである。あちらが書くのは**スコープを
 /// またぐ**繋ぎだけで、書込先は確立系・ペア維持系と交わらないが、書く前提として⑴確立系が張った
 /// owner と⑵ペア機構が直したスコープ内の隣接が**同じ巡のうちに済んでいる**必要がある
 /// ——その 2 本はどちらも `Commands`（遅延コマンド）で実体を触るため、同期点が無ければ
-/// その結果は同じ巡の末尾からは見えない。順序と同期点のどちらが欠けても、鎖は
+/// その結果は同じ巡の鎖の適用系からは見えない。順序と同期点のどちらが欠けても、鎖は
 /// 1 巡古い姿の上に張られる。`chain` を `chain_ignore_deferred` へ替える書き換えが
 /// まさにその形なので、結線の字面ごと兄弟テストが押さえている
 /// （`spawn_zorder_chain_wiring_tests.rs`）。
@@ -699,6 +703,11 @@ fn window_pos(x: i32, y: i32, w: i32, h: i32) -> WindowPos {
 /// 予約の列に積まれて巡の終わりに流れるからである。帯を当てる前に是正を決めると、帯の外の
 /// 観測で決めた是正が帯を当てた後に上書きし、バルーンが帯から落ちる・隣り合いが崩れる。
 /// 帯を先に当てれば、是正は帯を当てた後の重なりを測って決まる。
+///
+/// 相手の隣の系（[`apply_window_beside`]）が帯の後・組の維持の前に来るのも同じ理由である。
+/// 組の是正は測った時の並びで挿入位置を決めて予約の列に積むので、窓の一式を移すのはその前に
+/// 済ませる。鎖の適用系はその巡に窓を組み替えうるので、鎖の計画が変わった項目だけを
+/// [`recheck_window_beside`] が鎖の後に確かめ直す。
 ///
 /// # なぜ確定段なのか
 ///
@@ -720,13 +729,16 @@ pub fn wire_zorder_pair(world: &mut World) {
     log_zorder_pair_strategy(strategy);
     // 取り出しの相が先に入れていれば積まれた指令を残す（init は上書きしない）。
     world.init_resource::<WindowBandQueue>();
+    world.init_resource::<WindowBesidePlan>();
     world.resource_mut::<Schedules>().add_systems(
         FrameFinalize,
         (
             establish_owner_links,
             apply_window_band,
+            apply_window_beside,
             apply_zorder_pair_maintenance,
             apply_zorder_chain,
+            recheck_window_beside,
         )
             .chain(),
     );
