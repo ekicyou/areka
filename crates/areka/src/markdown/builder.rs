@@ -12,23 +12,41 @@ use super::links::{self, Destination};
 use super::{Converted, MARK, MAX_BLOCKS, MAX_BREAKS, MAX_DEPTH, TextEnd};
 
 /// 支度の済んだ文を、塊か切れ目の上限まで読み、塊の列にする。`folder` は画像の相対パスの基準。
-pub(super) fn build(text: &str, folder: &Path, end: TextEnd) -> Converted {
+pub(super) fn build(text: &str, folder: &Path, mut end: TextEnd) -> Converted {
     let options = Options::ENABLE_TABLES | Options::ENABLE_FOOTNOTES | Options::ENABLE_TASKLISTS;
+    let mut parser = Parser::new_ext(text, options);
+    // Links anywhere in the text may use a definition whose destination was cut, so leave it out.
+    if end == TextEnd::MidWord
+        && let Some(start) = last_definition(&parser, text.len())
+    {
+        parser = Parser::new_ext(&text[..start], options);
+        end = TextEnd::AtBlank;
+    }
+    let mut events = TextMergeStream::new(parser);
     let mut images = TabImages::new(folder);
     let mut builder = Builder::default();
-    for event in TextMergeStream::new(Parser::new_ext(text, options)) {
+    for event in events.by_ref() {
         builder.event(event, &mut images);
         if !builder.cut.is_empty() {
             break;
         }
     }
-    builder.finish(end);
+    // With only ends and the cells that pad the last row left, the cut word is in the last block.
+    let read_all =
+        events.all(|event| matches!(event, Event::End(_) | Event::Start(Tag::TableCell)));
+    builder.finish(end == TextEnd::MidWord && read_all);
     Converted {
         blocks: builder.blocks,
         cut: builder.cut,
         too_deep: builder.too_deep,
         html_dropped: builder.html.dropped,
     }
+}
+
+/// 文の終わりまで続くリンクの定義の始まり。
+fn last_definition(parser: &Parser, text_len: usize) -> Option<usize> {
+    let mut definitions = parser.reference_definitions().iter();
+    definitions.find_map(|(_, found)| (found.span.end == text_len).then_some(found.span.start))
 }
 
 /// 組みかけの塊の列と、今いる所。
@@ -318,16 +336,21 @@ impl Builder {
     }
 
     /// 読むのを終えた。途中でやめたなら、組みかけの表と見出しを仕上げる。
-    fn finish(&mut self, end: TextEnd) {
+    /// `cut_word_shown` は、語の途中で切れた文の終わりまでを塊にしたか。
+    fn finish(&mut self, cut_word_shown: bool) {
         if self.cut.is_empty() {
             if self.html.is_hiding() {
                 self.cut.push("unclosed_html");
             }
-            if end == TextEnd::MidWord {
-                self.unlink_last();
-            }
-            return;
+        } else {
+            self.finish_open_blocks();
         }
+        if cut_word_shown {
+            self.unlink_last();
+        }
+    }
+
+    fn finish_open_blocks(&mut self) {
         if let Some(row) = self.rows.last_mut() {
             row.extend(self.cell.take().filter(|cell| !cell.is_empty()));
         }

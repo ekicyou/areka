@@ -425,7 +425,7 @@ fn pixel_size(bytes: &[u8]) -> Option<(u32, u32)>;
 
 #### ReadmeLoad
 - `read_one` は、ファイルの名前が `is_markdown_name` なら `TabBody::Blocks`、ほかは `TabBody::Plain` を作る。画像の基準はファイルの入っているフォルダ。
-- `markdown_body(text, convert: impl FnOnce(&str) -> Option<Converted>) -> TabBody` が `catch_unwind` で `convert` を包む（`load_or_empty` と同じ形）。panic なら `error!(event = "readme_markdown_failed", path, detail)`、None なら `warn!(event = "readme_markdown_refused", path, reason = "line_prefix")` を残し、どちらも「Markdown として表示できませんでした。理由は areka の記録にあります。」と空行を先頭に付けた字のままの文にする。
+- `markdown_body(kind, path, text, convert: impl FnOnce(&str) -> Option<Converted>) -> TabBody` が `catch_unwind` で `convert` を包む（`load_or_empty` と同じ形）。panic なら `error!(event = "readme_markdown_failed", kind, path, detail)`（`detail` は先頭の 200 字）、None なら `warn!(event = "readme_markdown_refused", kind, path, reason = "line_prefix")` を残し、どちらも「Markdown として表示できませんでした。理由は areka の記録にあります。」と空行を先頭に付けた字のままの文にする。
 - 下の端の文: 「`README.md`　`UTF-8`」。名前は、フォルダの一覧（`read_dir`）から大文字と小文字を区別せずに一致した綴り。一覧を読めなければ探した綴り。読めなかったタブは名前だけ。
 - キーのファイルが無いときの警告: 3 つの種類のどれも、descript を `areka_parsers` の `decode`＋`parse_kv_lowercased` で読み、空でない `readme` の値が在って、選んだ道がその値で終わらなければ（`Path::ends_with`）`warn!(event = "readme_key_missing", kind, written, chosen)`。`catalog.rs` に口を足さないための読み直しで、窓を開くときに 1 度だけ走る。
 - 足す記録: `readme_markdown_cut`（`warn!`・`limits`）・`readme_markdown_too_deep`（`warn!`）・`readme_markdown_html_dropped`（`info!`・`count`）・`readme_first_line_charset_unknown`（`warn!`・`label`）。どれも `kind` と `path` を付ける。

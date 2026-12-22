@@ -34,10 +34,6 @@ const MARK: char = '\u{FDD0}';
 const CUT_NOTICE: &str = "（長いため、途中までを表示しています）";
 
 /// 文を塊の列へ直した結果。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "段数と落とした数を記録に残す所がまだ無い")
-)]
 pub(crate) struct Converted {
     pub blocks: Vec<Block>,
     /// 途中で終えた理由（`bytes`・`blocks`・`breaks`・`unclosed_html`）。空なら全部を出した。
@@ -59,10 +55,6 @@ enum TextEnd {
 
 /// Markdown の文を塊の列へ直す。`folder` は画像の相対パスの基準。
 /// 行の頭の幅が上限を超える行が在れば、読まずに None。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "説明書の読み込みがまだ呼ばない")
-)]
 pub(crate) fn convert(text: &str, folder: &Path) -> Option<Converted> {
     let (text, end, mut cut) = prepare(text)?;
     let mut converted = builder::build(&text, folder, end);

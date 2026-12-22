@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use areka_parsers::charset::decode_readme;
+use areka_reactor::{Block, BlockBody};
 use log_capture_kit::{CapturedEvent, capture};
 use temp_path_kit::TempPath;
 use wintf::ecs::world::waking_channel;
@@ -11,7 +11,7 @@ use super::*;
 const SJIS_AIU: &[u8] = b"\x82\xa0\x82\xa2\x82\xa4";
 
 fn read(text: &str) -> LoadedFile {
-    LoadedFile::Read(decode_readme(text.as_bytes(), None))
+    LoadedFile::Read(TabBody::Plain(text.to_owned()))
 }
 
 fn plain(body: &TabBody) -> &str {
@@ -19,6 +19,29 @@ fn plain(body: &TabBody) -> &str {
         TabBody::Plain(text) => text,
         TabBody::Blocks(blocks) => panic!("塊の列: {blocks:?}"),
     }
+}
+
+fn blocks(body: &TabBody) -> &[Block] {
+    match body {
+        TabBody::Blocks(blocks) => blocks,
+        TabBody::Plain(text) => {
+            let head: String = text.chars().take(100).collect();
+            panic!("字のまま: {head}");
+        }
+    }
+}
+
+/// 塊を短い字で並べる。
+fn shown(body: &TabBody) -> Vec<String> {
+    let one = |block: &Block| match &block.body {
+        BlockBody::Text(runs) => {
+            let text: String = runs.iter().map(|run| run.text.as_str()).collect();
+            format!("{}{text}", "#".repeat(block.heading.into()))
+        }
+        BlockBody::Image(image) => format!("image:{}", image.name),
+        other => format!("{other:?}"),
+    };
+    blocks(body).iter().map(one).collect()
 }
 
 fn headings(d: &TextWindowDescription) -> Vec<&str> {
@@ -39,6 +62,13 @@ fn named<'a>(events: &'a [CapturedEvent], name: &str) -> Vec<&'a CapturedEvent> 
 fn write(path: &Path, bytes: &[u8]) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
     std::fs::write(path, bytes).unwrap();
+}
+
+/// 幅 3・高さ 2 の JPEG の見出し。`tail` は見出しの後の中身。
+fn jpeg(tail: &[u8]) -> Vec<u8> {
+    let mut bytes = b"\xff\xd8\xff\xc0\x00\x0b\x08\x00\x02\x00\x03\x01\x01\x11\x00".to_vec();
+    bytes.extend_from_slice(tail);
+    bytes
 }
 
 /// ゴーストの説明書（`readme.txt`）と descript を置き、在りかを返す。
@@ -161,16 +191,169 @@ fn load_reads_sjis_utf8_and_bom_per_package() {
 }
 
 #[test]
-fn load_falls_back_to_readme_md_as_plain_text_and_skips_packages_without_readme() {
+fn the_file_name_decides_between_blocks_and_plain_text() {
     let root = TempPath::new("readme-load-md");
-    let g = ghost(&root, Some(b"g"), "charset,UTF-8\n");
+    let written = "# title\n*x* <b>y</b> [a](http://a)";
+    let g = ghost(&root, Some(written.as_bytes()), "charset,UTF-8\n");
     let shell = package(&root, "shell", &[("readme.md", b"# title\n*x*")]);
+    let balloon = package(&root, "balloon", &[("README.Markdown", b"# title\n*x*")]);
+    write(
+        &balloon.join("descript.txt"),
+        b"charset,UTF-8\nreadme,README.Markdown\n",
+    );
+
+    let (d, events) = capture(|| load(&sources(g, Some(shell), Some(balloon))));
+
+    assert_eq!(plain(&d.tabs[0].body), written);
+    assert_eq!(shown(&d.tabs[1].body), ["#title", "x"]);
+    assert_eq!(shown(&d.tabs[2].body), ["#title", "x"]);
+    assert!(
+        events
+            .iter()
+            .all(|e| !e.field_str("event").unwrap().starts_with("readme_markdown")),
+        "{events:?}"
+    );
+}
+
+#[test]
+fn packages_without_a_readme_get_no_tab() {
+    let root = TempPath::new("readme-load-none");
+    let g = ghost(&root, Some(b"g"), "charset,UTF-8\n");
     let balloon = package(&root, "balloon", &[("descript.txt", b"charset,UTF-8\n")]);
 
-    let d = load(&sources(g, Some(shell), Some(balloon)));
+    let d = load(&sources(g, None, Some(balloon)));
 
-    assert_eq!(headings(&d), ["ゴースト", "シェル"]);
-    assert_eq!(texts(&d), ["g", "# title\n*x*"]);
+    assert_eq!(headings(&d), ["ゴースト"]);
+}
+
+#[test]
+fn a_markdown_readme_becomes_headings_and_pictures_after_decoding() {
+    let root = TempPath::new("readme-load-blocks");
+    let g = ghost(&root, Some(b"g"), "charset,UTF-8\n");
+    let text = "# ふたりの名前\r\n\r\n![表紙](cover.jpg)\r\n\r\n短い紹介。\r\n\r\n## 入れ方\r\n";
+    let bom = [b"\xef\xbb\xbf", text.as_bytes()].concat();
+    let named_charset = format!("charset,UTF-8\r\n{text}");
+    for (name, readme) in [("bom", &bom[..]), ("charset", named_charset.as_bytes())] {
+        let shell = package(
+            &root,
+            name,
+            &[("readme.md", readme), ("cover.jpg", &jpeg(b""))],
+        );
+        let d = load(&sources(g.clone(), Some(shell), None));
+        assert_eq!(
+            shown(&d.tabs[1].body),
+            ["#ふたりの名前", "image:表紙", "短い紹介。", "##入れ方"],
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_changed_picture_alone_changes_the_description() {
+    let root = TempPath::new("readme-load-picture");
+    let g = ghost(&root, Some(b"g"), "charset,UTF-8\n");
+    let shell = package(
+        &root,
+        "shell",
+        &[("readme.md", b"![](a.jpg)"), ("a.jpg", &jpeg(b"1"))],
+    );
+    let picture = shell.join("a.jpg");
+    let s = sources(g, Some(shell), None);
+
+    let first = load(&s);
+    assert_eq!(shown(&first.tabs[1].body), ["image:a.jpg"]);
+    assert_eq!(load(&s), first);
+    write(&picture, &jpeg(b"2"));
+    assert_ne!(load(&s), first);
+}
+
+#[test]
+fn what_markdown_left_out_is_logged_with_kind_and_path() {
+    let root = TempPath::new("readme-load-report");
+    let g = ghost(&root, Some(b"g"), "charset,UTF-8\n");
+    let deep = format!("{}<b>a</b>\n\n<!-- 閉じない", "> ".repeat(17));
+    let shell = package(&root, "shared", &[("readme.md", deep.as_bytes())]);
+    let path = shell.join("readme.md").display().to_string();
+
+    let (_, events) = capture(|| load(&sources(g, Some(shell.clone()), Some(shell))));
+
+    for (name, level, field, value) in [
+        (
+            "readme_markdown_cut",
+            tracing::Level::WARN,
+            "limits",
+            "unclosed_html",
+        ),
+        (
+            "readme_markdown_too_deep",
+            tracing::Level::WARN,
+            "path",
+            path.as_str(),
+        ),
+        (
+            "readme_markdown_html_dropped",
+            tracing::Level::INFO,
+            "count",
+            "3",
+        ),
+    ] {
+        let found = named(&events, name);
+        let kinds: Vec<_> = found.iter().map(|e| e.field_str("kind")).collect();
+        assert_eq!(kinds, [Some("shell"), Some("balloon")], "{name}");
+        for event in found {
+            assert_eq!(event.level, level, "{name}");
+            assert_eq!(event.field("path"), Some(path.as_str()), "{name}");
+            assert_eq!(event.field(field), Some(value), "{name}");
+        }
+    }
+}
+
+#[test]
+fn a_line_prefix_too_wide_shows_the_text_as_written_with_a_note() {
+    let root = TempPath::new("readme-load-prefix");
+    let g = ghost(&root, Some(b"g"), "charset,UTF-8\n");
+    let written = format!("# 題\n{}a", ">".repeat(257));
+    let shell = package(&root, "shell", &[("readme.md", written.as_bytes())]);
+    let path = shell.join("readme.md").display().to_string();
+
+    let (d, events) = capture(|| load(&sources(g, Some(shell), None)));
+
+    assert_eq!(
+        plain(&d.tabs[1].body),
+        format!("{NOT_MARKDOWN}{written}").as_str()
+    );
+    let refused = named(&events, "readme_markdown_refused");
+    assert_eq!(refused.len(), 1, "{events:?}");
+    assert_eq!(refused[0].level, tracing::Level::WARN);
+    assert_eq!(refused[0].field_str("kind"), Some("shell"));
+    assert_eq!(refused[0].field("path"), Some(path.as_str()));
+    assert_eq!(refused[0].field_str("reason"), Some("line_prefix"));
+}
+
+#[test]
+fn a_panic_in_markdown_shows_the_text_as_written_and_logs_the_reason() {
+    type Payload = Box<dyn std::any::Any + Send>;
+    let cases: [(Payload, &str); 3] = [
+        (Box::new("boom"), "boom"),
+        (Box::new(5), "<non-string payload>"),
+        (Box::new("長".repeat(1000)), &"長".repeat(200)),
+    ];
+    for (payload, detail) in cases {
+        let text = "# 題".to_owned();
+        let (body, events) = capture(|| {
+            markdown_body(Kind::Balloon, Path::new("b/readme.md"), text, |_| {
+                std::panic::resume_unwind(payload)
+            })
+        });
+        assert_eq!(plain(&body), format!("{NOT_MARKDOWN}# 題"));
+        let failed = named(&events, "readme_markdown_failed");
+        assert_eq!(failed.len(), 1, "{events:?}");
+        assert_eq!(failed[0].level, tracing::Level::ERROR);
+        assert_eq!(failed[0].field_str("kind"), Some("balloon"));
+        assert_eq!(failed[0].field("path"), Some("b/readme.md"));
+        assert_eq!(failed[0].field("detail"), Some(detail));
+        assert!(named(&events, "readme_markdown_refused").is_empty());
+    }
 }
 
 #[test]

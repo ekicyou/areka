@@ -4,13 +4,22 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use areka_ghost::catalog::{readme_charset, readme_file};
-use areka_parsers::charset::{DecodedReadme, decode_readme};
+use areka_parsers::charset::decode_readme;
+use areka_parsers::package::is_markdown_name;
 use areka_reactor::{TabBody, TextTab, TextWindowDescription};
-use tracing::{debug, error, warn};
+use tracing::{debug, error, info, warn};
 use wintf::ecs::world::WakingSender;
+
+use crate::markdown::{Converted, convert};
+use crate::panic_report::message_from_payload;
 
 const THREAD_NAME: &str = "areka-readme-load";
 const DESCRIPT_FILE: &str = "descript.txt";
+/// Markdown として出せなかった説明書の、字のままの文の前に置く断り。
+const NOT_MARKDOWN: &str =
+    "Markdown として表示できませんでした。理由は areka の記録にあります。\n\n";
+/// 記録に残す panic の文の字数。説明書の中身が載っても、全部は残さない。
+const MAX_DETAIL_CHARS: usize = 200;
 
 /// 主スレッドが選んだ時点で集めた、説明書の在りか。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,7 +60,7 @@ impl Kind {
 }
 
 pub(crate) enum LoadedFile {
-    Read(DecodedReadme),
+    Read(TabBody),
     /// 理由は読んだ所で記録に残すので、ここにはファイルの名前だけを持つ。
     Unreadable {
         file_name: String,
@@ -67,12 +76,12 @@ pub(crate) fn describe(title: String, mut tabs: Vec<(Kind, LoadedFile)>) -> Text
             .into_iter()
             .map(|(kind, file)| TextTab {
                 heading: kind.heading().to_owned(),
-                body: TabBody::Plain(match file {
-                    LoadedFile::Read(decoded) => decoded.text,
-                    LoadedFile::Unreadable { file_name } => {
-                        format!("{file_name} を読めませんでした。理由は areka の記録にあります。")
-                    }
-                }),
+                body: match file {
+                    LoadedFile::Read(body) => body,
+                    LoadedFile::Unreadable { file_name } => TabBody::Plain(format!(
+                        "{file_name} を読めませんでした。理由は areka の記録にあります。"
+                    )),
+                },
                 status: None,
                 copy: None,
             })
@@ -165,7 +174,69 @@ fn read_one(
             encoding = decoded.encoding,
         );
     }
-    LoadedFile::Read(decoded)
+    let is_markdown = path
+        .file_name()
+        .is_some_and(|name| is_markdown_name(&name.to_string_lossy()));
+    LoadedFile::Read(if is_markdown {
+        let folder = path.parent().unwrap_or(Path::new(""));
+        markdown_body(kind, path, decoded.text, |text| convert(text, folder))
+    } else {
+        TabBody::Plain(decoded.text)
+    })
+}
+
+/// Markdown の文を塊の列にする。直せなければ、断りを付けた字のままの文にする。
+fn markdown_body(
+    kind: Kind,
+    path: &Path,
+    text: String,
+    convert: impl FnOnce(&str) -> Option<Converted>,
+) -> TabBody {
+    let kind = kind.label();
+    let shown_path = path.display();
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| convert(&text)));
+    let converted = match result {
+        Ok(Some(converted)) => converted,
+        Ok(None) => {
+            warn!(
+                event = "readme_markdown_refused",
+                kind,
+                path = %shown_path,
+                reason = "line_prefix",
+            );
+            return TabBody::Plain(format!("{NOT_MARKDOWN}{text}"));
+        }
+        Err(payload) => {
+            let detail = message_from_payload(&*payload);
+            error!(
+                event = "readme_markdown_failed",
+                kind,
+                path = %shown_path,
+                detail = %detail.chars().take(MAX_DETAIL_CHARS).collect::<String>(),
+            );
+            return TabBody::Plain(format!("{NOT_MARKDOWN}{text}"));
+        }
+    };
+    if !converted.cut.is_empty() {
+        warn!(
+            event = "readme_markdown_cut",
+            kind,
+            path = %shown_path,
+            limits = %converted.cut.join(","),
+        );
+    }
+    if converted.too_deep {
+        warn!(event = "readme_markdown_too_deep", kind, path = %shown_path);
+    }
+    if converted.html_dropped > 0 {
+        info!(
+            event = "readme_markdown_html_dropped",
+            kind,
+            path = %shown_path,
+            count = converted.html_dropped,
+        );
+    }
+    TabBody::Blocks(converted.blocks)
 }
 
 /// 名前つきのスレッドで読み、組んだ記述を頼み手の `key` と組にして送り、主スレッドを起こす。

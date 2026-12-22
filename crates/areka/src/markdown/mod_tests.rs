@@ -458,10 +458,52 @@ fn links_stay_pressable_when_the_cut_word_was_not_reached() {
     let links = "http://b\n\n".repeat(MAX_BLOCKS + 1);
     let cut = cut_short(&format!("{links}{word}"), &["bytes", "blocks"]);
     assert_eq!(block(cut.last().unwrap()), "0 link:http://b");
+    // 切れた語の段落の手前で、ちょうど上限に達する。
+    let links = "http://b\n\n".repeat(MAX_BLOCKS);
+    let cut = cut_short(&format!("{links}{word}"), &["bytes", "blocks"]);
+    assert_eq!(block(cut.last().unwrap()), "0 link:http://b");
     let table = "|a".repeat(300) + "\n" + &"|-".repeat(300) + "\n" + &"a\n".repeat(300);
     let text = format!("http://b\n\n{table}{word}");
     let (_, end, cut) = prepare(&text).unwrap();
     assert_eq!((end, cut), (TextEnd::AtBlank, vec!["bytes", "blocks"]));
+}
+
+/// `head` の後を空白のある文で埋め、`tail` の途中の、空白の無い所で大きさの上限に達する文。
+fn cut_inside(head: &str, tail: &str) -> String {
+    let filler = "x ".repeat((MAX_TEXT_BYTES - 5000 - head.len()) / 2);
+    let text = format!("{head}{filler}\n\n{tail}");
+    assert_eq!(cut(&text), (MAX_TEXT_BYTES, TextEnd::MidWord));
+    text
+}
+
+#[test]
+fn a_cut_link_before_padding_cells_is_not_pressable_at_the_block_limit() {
+    let table = format!("|a|b|c|d|\n|-|-|-|-|\n|http://e/{}", "q".repeat(9000));
+    // 埋めの文と見出しとリンクで 6 つ。行を埋める 3 マスの 1 つ目・2 つ目・3 つ目で上限に達する。
+    for before in [1994, 1993, 1992] {
+        let text = cut_inside(&paragraphs(before), &table);
+        let cut = cut_short(&text, &["bytes", "blocks"]);
+        let (_, rows) = rows(cut.last().unwrap());
+        assert!(
+            block(&rows[1][0][0]).starts_with("0 http://e/q"),
+            "{before}"
+        );
+    }
+}
+
+#[test]
+fn a_definition_whose_destination_was_cut_makes_no_link() {
+    let word = "q".repeat(9000);
+    for quote in ["", "> "] {
+        let text = cut_inside("[押す][x]\n\n", &format!("{quote}[x]: http://e/{word}"));
+        assert_eq!(block(&cut_short(&text, &["bytes"])[0]), "0 [押す][x]");
+    }
+    // 切れた語より前で終わる定義の行き先は切れていない。
+    let text = cut_inside("[押す][x]\n\n", &format!("[x]: http://e/\n\n{word}"));
+    assert_eq!(
+        block(&cut_short(&text, &["bytes"])[0]),
+        "0 link:押す（http://e/）"
+    );
 }
 
 /// 列の数だけ見出しを持ち、1 マスだけの行が続く表。
