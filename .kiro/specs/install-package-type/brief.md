@@ -78,3 +78,9 @@
 > **2026-10-28 `/kiro-discovery`（ノベルゲーム基盤）の申し送り**: 新しい `ghost-material-metadata`（ノベルゲーム基盤の段）が、シェルをゴーストに入れずに単体で置く場所（叩き台は `/free-shell/{shell}/`）と、そのインストールを持つ。areka 独自の置き場を足す点がこの spec と近いので、先に着手する方の要件の段で、インストールの種別の決め方を突き合わせる。
 
 > **2026-12-14 申し送り**: フリーシェルのインストール（最上位の `shell/`・種別 `type,freeshell`・`accept` の無い `type,shell`）は `freeshell-install` が持つ。上の「`ghost-material-metadata` が持つ」は、こちらに読み替える。`areka-nar` の `manifest.rs`・`plan.rs` と `crates/areka/src/install/` を分け合うので、同時に走らせない。
+
+## 申し送り（freeshell-install より）
+
+- **変わった事実**: `areka-nar` の `InstallKind` に `FreeShell` が、`InstallRoots` に `shell_root` が加わった。`type,freeshell` と `accept` の無い `type,shell` は、ゴーストを選ばずに最上位の `shell/<directory>/` へ入る。同梱のバルーンは根の `balloon/` へ入る。
+- **見直しが要る論点**: 束ねた中身にフリーシェルがあるときの扱い。上の「`shell` や `supplement` は入れる相手が決まっている」は、`accept` のある `type,shell` だけに当たる。
+- **参照先**: `completed/freeshell-install/` の `design.md`・書式は `doc/freeshell.md`。

@@ -98,7 +98,7 @@ pub enum NeverShown {
 pub use self::hit::ClientHit;
 pub use self::hub::EmoPresenter;
 pub use self::picture_changed::ShownPictureChanged;
-pub use self::read::TextSlotView;
+pub use self::read::{ShownOsuwariPoint, TextSlotView};
 pub use self::replace::DetachedState;
 pub use self::scale_change::{AppliedScale, ScaleChange};
 use self::target::PresentTarget;

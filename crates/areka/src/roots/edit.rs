@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Mutex, PoisonError};
 
+use areka_ghost::catalog_shells::has_shared_shells;
 use areka_ghost::{BasewareRoot, BasewareRoots, RootMark, same_root};
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistOutcome, PersistScope, ScopeRoots, save_scope};
@@ -19,13 +20,13 @@ use bevy_ecs::world::World;
 use areka_session::boot_config::BootContext;
 use areka_session::ghost_session::GhostSeats;
 use areka_session::ghost_session::ghost_seats::app_scope_writer_seat;
-use areka_session::roots::report::{ReportOccasion, log_hidden, log_roots};
+use areka_session::roots::report::{ReportOccasion, log_hidden, log_roots, log_shell_id_clashes};
 use areka_session::roots::{ResolvedRoots, RootStatus, RootsOrigin, encode_memory};
 
 /// 追加の判断。
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum AddVerdict {
-    /// 末尾に足した。`empty` は直下に ghost も balloon も無い（warn）。
+    /// 末尾に足した。`empty` は直下に ghost も balloon も最上位のシェルも無い（warn）。
     Added { roots: BasewareRoots, empty: bool },
     /// すでにある（warn・変えない）。
     AlreadyListed { existing: PathBuf },
@@ -96,7 +97,9 @@ pub(crate) fn decide_add(roots: &BasewareRoots, origin: RootsOrigin, picked: &Pa
         };
     }
     let added = BasewareRoot::new(picked.to_path_buf());
-    let empty = !added.ghost_store().is_dir() && !added.balloon_store().is_dir();
+    let empty = !added.ghost_store().is_dir()
+        && !added.balloon_store().is_dir()
+        && !has_shared_shells(&added);
     let mut list = roots.roots().to_vec();
     list.push(added);
     AddVerdict::Added {
@@ -222,7 +225,7 @@ pub(crate) fn add_root(world: &mut World, picked: PathBuf) {
                 tracing::warn!(
                     event = "roots_add_empty_root",
                     path = %picked.display(),
-                    "[RootsEdit] 足した置き場の直下に ghost も balloon もありません"
+                    "[RootsEdit] 足した置き場の直下に ghost も balloon もシェルもありません"
                 );
             }
             apply(world, roots, areka_session::roots::user_root::exe_dir());
@@ -397,6 +400,7 @@ fn log_change(roots: BasewareRoots) {
         })
         .collect();
     let hidden = areka_ghost::catalog_roots::survey(&roots).hidden;
+    log_shell_id_clashes(&roots, ReportOccasion::Change);
     log_roots(
         &ResolvedRoots {
             roots,

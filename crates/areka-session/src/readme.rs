@@ -349,9 +349,11 @@ mod opener_test_support;
 
 // クレートの中のほかのテストにだけ見せる（本番の見え方は変えない）。
 #[cfg(test)]
-pub(crate) use opener::{Opener, serve};
+pub(crate) use opener::{OpenJob, Opener, serve};
 #[cfg(test)]
-pub(crate) use opener_test_support::FakeOs;
+pub(crate) use opener_test_support::{
+    FakeOs, build_ghost_root, dest_of, open_context, write_descript,
+};
 
 #[cfg(test)]
 #[path = "readme_tests.rs"]

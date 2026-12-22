@@ -36,6 +36,8 @@ mod move_shift;
 mod offset_space;
 mod osuwari_geometry;
 mod osuwari_seat;
+mod osuwari_target;
+mod osuwari_watch;
 // 並べ直しの後の判定し直し。
 mod other_chars;
 // 窓の組の連れ動き。
@@ -109,9 +111,10 @@ pub use self::work_area::{MonitorDpiTable, MonitorSources, same_monitors};
 pub use self::work_area::{MonitorDpiEntry, MonitorFrame, MonitorId, monitor_frames};
 // お座りの位置の幾何。座る相手の矩形を引数で受ける形で外へ開く。
 pub use self::osuwari_geometry::{
-    AxisRatio, AxisRatios, MonitorChoice, MonitorKey, MonitorPick, SIDE_THICKNESS_PX, SeatCause,
-    SeatInput, SeatOutcome, SeatRefusal, WindowPoints, base_rect, default_position, moved_axis,
-    pick_monitor, ratio_axis, ratio_of, seat_position, side_rect,
+    AxisRatio, AxisRatios, ClipState, MonitorChoice, MonitorKey, MonitorPick, SIDE_THICKNESS_PX,
+    SeatCause, SeatInput, SeatOutcome, SeatRefusal, SeatedOn, WindowPoints, base_rect,
+    default_position, is_clipped, moved_axis, pick_monitor, ratio_axis, ratio_of, scale_point,
+    seat_position, side_rect,
 };
 // お座りの状態と位置を書く道の振り分け口。呼び手は窓を動かす道（ドラッグ・組の相手・面の `move`・
 // `areka_runtime::…` の `\![move]` と大きさの着地）。
@@ -121,6 +124,13 @@ pub use self::osuwari_seat::{
     begin_descript_osuwari, begin_osuwari, commit_osuwari_move, descript_osuwari_spec, end_osuwari,
     is_sticky_child, place_anchored, resit_osuwari,
 };
+// お座りの相手にしてよい窓の見分けと、相手の窓・見張る窓の選び方。
+pub use self::osuwari_target::{
+    SeatLinks, SeatScope, SeatTarget, TargetPick, TargetReason, Unsittable, needs_exe, pick_target,
+    unsittable,
+};
+// お座りの相手の読み直し。席の相の前に 1 回呼ぶ。
+pub use self::osuwari_watch::{Retargeted, refresh_osuwari_targets};
 // 作業領域へ寄せる鎖の World の口と記録の語。呼び手は `areka_runtime::…` の
 // 起動の並べ直しと詰め直し。記録の語の残り 2 つと純関数の核は、檻が定義元の道で引く。
 pub use self::work_area_clamp::{
@@ -248,14 +258,26 @@ mod offset_zoom_tests;
 #[path = "follow_osuwari_begin_tests.rs"]
 mod osuwari_begin_tests;
 #[cfg(test)]
+#[path = "follow_osuwari_clip_tests.rs"]
+mod osuwari_clip_tests;
+#[cfg(test)]
 #[path = "follow_osuwari_drag_tests.rs"]
 mod osuwari_drag_tests;
 #[cfg(test)]
 #[path = "follow_osuwari_geometry_tests.rs"]
 mod osuwari_geometry_tests;
 #[cfg(test)]
+#[path = "follow_osuwari_on_target_tests.rs"]
+mod osuwari_on_target_tests;
+#[cfg(test)]
 #[path = "follow_osuwari_seat_tests.rs"]
 mod osuwari_seat_tests;
+#[cfg(test)]
+#[path = "follow_osuwari_target_tests.rs"]
+mod osuwari_target_tests;
+#[cfg(test)]
+#[path = "follow_osuwari_watch_tests.rs"]
+mod osuwari_watch_tests;
 #[cfg(test)]
 #[path = "follow_other_chars_tests.rs"]
 mod other_chars_tests;

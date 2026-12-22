@@ -51,15 +51,20 @@ impl GhostSession {
 
     /// 今のシェルのフォルダ名（実行系のマウントの末尾）。実行系が無ければ `None`。
     pub fn current_shell_folder(&self) -> Option<String> {
-        let dir = &self.ghost.as_ref()?.mount().shell.dir;
-        dir.file_name().map(|n| n.to_string_lossy().into_owned())
+        let name = self.current_shell_dir()?.file_name()?;
+        Some(name.to_string_lossy().into_owned())
     }
 
-    /// 今のシェルのフォルダだけを書き換える（実行系へ委ねる）。実行系が無ければ偽。
-    pub fn set_shell_dir(&mut self, dir: PathBuf) -> bool {
+    /// 今のシェルのフォルダ（実行系のマウント）。実行系が無ければ `None`。
+    pub fn current_shell_dir(&self) -> Option<&Path> {
+        Some(&self.ghost.as_ref()?.mount().shell.dir)
+    }
+
+    /// 今のシェルのフォルダとシェルの層の記憶の置き場を書き換える（実行系へ委ねる）。実行系が無ければ偽。
+    pub fn set_shell_dir(&mut self, dir: PathBuf, memory_root: PathBuf) -> bool {
         match self.ghost.as_mut() {
             Some(runtime) => {
-                runtime.set_shell_dir(dir);
+                runtime.set_shell_dir(dir, memory_root);
                 true
             }
             None => false,

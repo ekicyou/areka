@@ -7,7 +7,7 @@
 //! 依頼は門が待つ）。
 //!
 //! 対象の解決 [`resolve_targets`] は、置き場のゴーストのフォルダ・今のシェルとバルーンの
-//! フォルダから今の 3 つを、ゴーストのシェルの目録と今のゴーストのバルーンの一覧（ゴーストの中が先・
+//! フォルダから今の 3 つを、今のゴーストのシェルとバルーンの一覧（どちらもゴーストの中が先・
 //! 根が後）の `name` から `updateother` の名前を引く。
 
 use std::collections::BTreeMap;
@@ -32,6 +32,7 @@ use super::{
     trimmed_homeurl,
 };
 use crate::menu::captions::{QueryReply, send_query};
+use crate::shared_shell_users::log_shared_shell_users;
 use areka_placement::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name};
 use areka_session::boot_config::BootContext;
 use areka_session::exit_wait::WorkGate;
@@ -135,8 +136,8 @@ pub(crate) fn drain(world: &mut World) {
 /// 背景スレッドの頼みを 1 件捌く。`Started`＝答え待ちなら走っているへ移し、預かりを `executing` で
 /// 断る（答え待ち以外では無操作）／`OrderDone`＝走っていないへ戻し、預かりを受付に掛け直す（`WorkerPanicked`
 /// は加えて送出端を捨て、次の依頼で起こし直す）／
-/// `Reload`＝[`reload`]（条件を満たせば同じゴーストへの切替を 1 回頼む）。正しさは
-/// 段の判定が持ち、頼みと生の要求の届く順に依らない。
+/// `Reload`＝[`reload`]（条件を満たせば同じゴーストへの切替を 1 回頼む）／`ShellChanged`＝依頼の席の
+/// ほかに、そのシェルを使っている席を記録する。正しさは段の判定が持ち、頼みと生の要求の届く順に依らない。
 fn answer(world: &mut World, ask: DeskAsk) {
     tracing::debug!(event = "update_desk_ask", ask = ?ask, "[update] 背景スレッドの頼みを受けました");
     let Some(mut desk) = world.get_non_send_mut::<UpdateDesk>() else {
@@ -162,6 +163,9 @@ fn answer(world: &mut World, ask: DeskAsk) {
             }
         }
         DeskAsk::Reload { ghost_dir, tail } => reload(world, &ghost_dir, tail),
+        DeskAsk::ShellChanged { dir } => {
+            log_shared_shell_users(world, &dir, "update", order_seat(world));
+        }
     }
 }
 
@@ -713,8 +717,8 @@ fn here(world: &World, seat: GhostSeatId) -> Option<Here> {
 
 /// 生の要求を対象の列へ（並んだ順）。今の 3 つ: ゴーストは置き場のフォルダ（名前は実行系の名前 →
 /// `descript.txt` の `name` → フォルダ名）、シェル・バルーンは今のフォルダ（名前は
-/// `descript.txt` の `name` → フォルダ名）。`updateother` はゴーストのシェルの列挙（`shells_for`）と今のゴーストの
-/// バルーンの一覧（ゴーストの中が先・根が後・`balloons_for`）の `name` に完全一致（大文字小文字を
+/// `descript.txt` の `name` → フォルダ名）。`updateother` は今のゴーストのシェルの列挙（`shells_for`）と
+/// バルーンの一覧（`balloons_for`・どちらもゴーストの中が先・根が後）の `name` に完全一致（大文字小文字を
 /// 区別）で引く（隠しシェルは列挙に無い・同じ `name` はゴーストの中が当たる）。
 fn resolve(here: &Here, raw: &RawUpdateRequest) -> Vec<TargetSpec> {
     match raw {
@@ -829,3 +833,7 @@ mod worker_panic_tests;
 #[cfg(test)]
 #[path = "desk_seat_pair_tests.rs"]
 mod seat_pair_tests;
+
+#[cfg(test)]
+#[path = "shared_shell_tests.rs"]
+pub(crate) mod shared_shell_tests;

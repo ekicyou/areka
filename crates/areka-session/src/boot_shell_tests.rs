@@ -35,7 +35,7 @@ const SECOND: &str = "second";
 const SECOND_NAME: &str = "SecondShell";
 
 /// A だけを持つ土台（作業プールつき＝配置の準備が通る）。
-fn rig_a() -> SwitchRig {
+pub(crate) fn rig_a() -> SwitchRig {
     let mut rig = SwitchRig::new(vec![(
         "A",
         FakeShiori::Scripted(Box::new(|| standard_script("\\0A\\e"))),
@@ -59,7 +59,7 @@ fn add_hidden_shell(ghost_dir: &Path, folder: &str, name: &str) {
 }
 
 /// [`add_hidden_shell`] の、写すシェルを `src` に決めた形。
-fn add_hidden_shell_from(src: &Path, ghost_dir: &Path, folder: &str, name: &str) {
+pub(crate) fn add_hidden_shell_from(src: &Path, ghost_dir: &Path, folder: &str, name: &str) {
     let to = ghost_dir.join("shell").join(folder);
     let mut stack = vec![(src.to_path_buf(), to.clone())];
     while let Some((src, dst)) = stack.pop() {
@@ -86,7 +86,7 @@ fn add_hidden_shell_from(src: &Path, ghost_dir: &Path, folder: &str, name: &str)
 }
 
 /// ゴーストの Ghost スコープへ「最後のシェル」を直接書く（起動が読む置き場と同じ）。
-fn remember_shell(ghost_dir: &Path, folder: &str) {
+pub(crate) fn remember_shell(ghost_dir: &Path, folder: &str) {
     assert_eq!(
         save_scope(
             PersistScope::Ghost,
@@ -105,7 +105,7 @@ fn remember_shell(ghost_dir: &Path, folder: &str) {
 
 /// シェル読み込みの権威が記録を残して読んだシェルのフォルダの列（資産の組み立ての 1 回だけ・
 /// 採寸は記録を出さない入口を通る）。
-fn loaded_shell_dirs(events: &[CapturedEvent]) -> Vec<PathBuf> {
+pub(crate) fn loaded_shell_dirs(events: &[CapturedEvent]) -> Vec<PathBuf> {
     events
         .iter()
         .filter(|e| e.field("recognized").is_some())
@@ -114,7 +114,7 @@ fn loaded_shell_dirs(events: &[CapturedEvent]) -> Vec<PathBuf> {
 }
 
 /// 置き場のゴーストのマウントのシェル。
-fn mounted_shell(rig: &SwitchRig) -> Option<PathBuf> {
+pub(crate) fn mounted_shell(rig: &SwitchRig) -> Option<PathBuf> {
     session_for_test(&rig.world)
         .and_then(|session| session.runtime())
         .map(|runtime| runtime.mount().shell.dir.clone())
@@ -122,7 +122,7 @@ fn mounted_shell(rig: &SwitchRig) -> Option<PathBuf> {
 
 /// 準備が置いた採寸のシェルの選択（ゴーストの根・シェルのフォルダ名）。起こす処理が取り出すので、
 /// 準備の直後に読む。
-fn measuring_shell(rig: &SwitchRig) -> Option<(PathBuf, Option<String>)> {
+pub(crate) fn measuring_shell(rig: &SwitchRig) -> Option<(PathBuf, Option<String>)> {
     rig.world
         .get_resource::<BootShellChoices>()
         .and_then(|c| c.0.iter().next())
@@ -194,7 +194,7 @@ fn load_lines(events: &[CapturedEvent]) -> LoadLines {
 }
 
 /// A の最後の起動の `OnBoot` の Ref0（`OnBoot` が届くまで有界に回す）。
-fn on_boot_ref0(rig: &mut SwitchRig) -> Option<String> {
+pub(crate) fn on_boot_ref0(rig: &mut SwitchRig) -> Option<String> {
     let find = |rig: &SwitchRig| {
         rig.calls("A").last().and_then(|calls| {
             calls.iter().find_map(|c| match c {
