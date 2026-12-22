@@ -151,3 +151,11 @@
 - 先に要るもの: `balloon-append-tags`（`compile.rs` の頭の `ClearAll`）。`window-snap-other-windows`・`emo-text-color-glyph-reuse` とは 0。版の外では `talk-fast-forward`（この spec を先に）・`sakura-time-critical`・`seriko-script-triggers`。
 - 優先度の区分: A（10-21 開発者の依頼）。要件定義のモデル: Fable（主のトークのスレッドと dispatcher のスレッドが、流れを進める役を受け渡しながら全部の流れを時刻の順に配る並行の約束を新しく作る＝`02-parallel.md` の 6.5。何本も並べて流す約束の先例は無い）。
 - 本文の古い所: 「待ち行列は設計で禁じている」（`schedule/wait_queue.rs` からもトークが始まる）。seriko の `observe_cue` は起点の見積もりをしない（`actor_sink.rs` の `origin_set`）。`emo2_boot/{mod,talk_lifecycle}.rs` は `crates/areka-session/src/runtime_boot.rs` と `crates/areka-runtime/src/talk_lifecycle.rs`。2026-11-22 の申し送りの「`PositionCue` はトークの識別を持たない」は、時間つきの指令では古い（預かりの判定 `move_hold.rs` は今も通し番号で、論点は残る）。骨組みは `doc/ideas/novel-redesign-2026-11-20/02-parallel.md`（コードの行は当時の物）。
+
+## 申し送り（balloon-append-tags より・2026-12-23）
+
+- 頭の `ClearAll` を置くかどうかは、`crates/areka-sakura/src/compile.rs` の条件 `!append && !cues.is_empty()` の 1 か所で決まる。`\C` で始まる台本は、`ClearAll` の代わりに追記の合図を置く。字が無くても合図が 1 つでもあれば `ClearAll` を置く決まりは変えていない（SSP の測りで、`\C` の無い台本は前の台詞を消す）。
+- 追記の台本は、前の台本の選択肢の待ちを引き継ぐ。kanade は `schedule/choice_carry.rs` で帳簿を、再生の側は `crates/areka-ghost/src/dispatcher.rs` で前のトークを、次のトークの始まりまで持つ。パラレルの 1 本を始めたときに、主の流れの待ちを引き継いだり捨てたりしない形が要る。
+- トークの始まり・追記・終わりの知らせを、文字の層・seriko・`areka-runtime` の `talk_lifecycle.rs` がそれぞれ受ける。パラレルの 1 本がこの知らせを出すと、主の台詞のバルーンの時間切れが数え直しになる。
+- 論点: パラレルの 1 本の先頭に書いた `\C` と、`\*` をどう扱うか。
+- 参照: `.kiro/specs/completed/balloon-append-tags/design.md` の「SakuraDecode・ScriptCompile」「ChoiceCarry」「TalkDriver」。

@@ -9,7 +9,7 @@ use super::decision::hide_reaches_boxes;
 use super::test_support::*;
 use super::*;
 
-/// 隠す発行が箱に届くのは、時間切れと、掛け金が掛かったままの利用者の中断だけ。文字が 0 に
+/// 隠す発行が箱に届くのは、時間切れと、箱の文字が中断した台詞のものである利用者の中断だけ。文字が 0 に
 /// 落ちたことによる非表示は窓だけ（箱のあるサーフェスへ切り替えた後も箱の文字は残す）。
 #[test]
 fn hide_reaches_boxes_on_timeout_and_on_a_latched_break_only() {
@@ -40,7 +40,7 @@ fn user_break_targets_scopes_showing_only_boxes() {
     );
     assert!(hide_reaches_boxes(
         VisibilityTrigger::UserBreak,
-        state.break_latch
+        state.break_covers_boxes
     ));
 
     // 対照: 箱に文字が出ていなければ、窓の見えている scope だけ。
@@ -54,7 +54,7 @@ fn user_break_targets_scopes_showing_only_boxes() {
     );
 }
 
-/// 中断と次の台詞の始まりが同じ巡に届いたら、掛け金は解けているので箱へは届かない
+/// 中断と次の台詞の始まりが同じ巡に届いたら、箱へは届かない
 /// （箱の文字は新しい台詞のもの）。窓の隠れている箱だけの scope は、隠すものが無いので載せない。
 #[test]
 fn a_break_released_in_the_same_frame_does_not_reach_boxes() {
@@ -70,7 +70,7 @@ fn a_break_released_in_the_same_frame_does_not_reach_boxes() {
     assert!(decision.logs.is_empty(), "{:?}", decision.logs);
     assert!(!hide_reaches_boxes(
         VisibilityTrigger::UserBreak,
-        state.break_latch
+        state.break_covers_boxes
     ));
 }
 

@@ -1,7 +1,7 @@
 [package]
 name = "areka-talk"
 workspace = "../.."
-description = "Sole physical definition of the talk hand-off contract (StartTalk/TalkDone/TalkEndReason/TalkId) shared by kanade and sakura; depends only on dola time types and std"
+description = "Sole physical definition of the talk hand-off contract (StartTalk/TalkDone/TalkEndReason/TalkId) shared by kanade and sakura; depends only on dola time and pending-choice types and std"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true

@@ -1,5 +1,6 @@
 use super::test_support::*;
 use super::*;
+use crate::compile::compile;
 use crate::contract::{TalkCue, TalkId};
 use dola::TimeSpan;
 use dola::time::testing::at_ms;

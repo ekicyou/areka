@@ -150,9 +150,13 @@ fn ssp_row5_mustselect_category_off_keeps_worn_part() {
         applied[0].result,
         NamedBindResult::MustSelectKept { id: NORMAL }
     );
+    // 着ていないパーツは外すものが無いので、ただの変化なし。
     assert_eq!(
         applied[1].result,
-        NamedBindResult::MustSelectKept { id: 21 }
+        NamedBindResult::Applied {
+            id: 21,
+            outcome: BindApplyOutcome::Unchanged
+        }
     );
     assert_eq!(ids(&states, &scope), vec![NORMAL]);
 }
