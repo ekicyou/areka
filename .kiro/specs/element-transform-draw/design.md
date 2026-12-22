@@ -566,9 +566,10 @@ pub enum LookIssue {
 }
 
 /// `plan` に `looks` を当てた計画を `out` へ書く（容量は使い回す）。記録は出さず、`issues` に足す。
+/// `scratch` は範囲と行き先を引く表の入れ物（毎フレーム確保しないため、呼ぶ側が使い回す）。
 pub fn apply_looks(
     plan: &DrawPlan, atlas: &AtlasTable, looks: &Looks,
-    out: &mut DrawPlan, issues: &mut Vec<LookIssue>,
+    out: &mut DrawPlan, scratch: &mut LookScratch, issues: &mut Vec<LookIssue>,
 );
 impl DrawPlan {
     /// 対象の範囲の大きさ。今描いていなければ `None`。

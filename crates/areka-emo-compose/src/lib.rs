@@ -38,6 +38,7 @@ pub mod film;
 pub mod fit;
 pub mod import;
 pub mod look;
+pub mod look_apply;
 pub use film::{FilmSheet, FilmSheets, FilmSkip, FilmSkipReason};
 pub use fit::Fit;
 pub use import::{
@@ -45,6 +46,7 @@ pub use import::{
 };
 pub mod nesting;
 pub use look::{Affine, Crop, Look, LookField, LookIssue, Looks};
+pub use look_apply::{LookScratch, apply_looks};
 pub mod normalized;
 pub mod origin;
 pub mod pattern;

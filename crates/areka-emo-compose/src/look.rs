@@ -22,6 +22,42 @@ pub struct Affine {
 }
 
 impl Affine {
+    /// 何も動かさない写し。
+    pub(crate) const IDENTITY: Affine = Affine {
+        m11: 1.0,
+        m12: 0.0,
+        m21: 0.0,
+        m22: 1.0,
+        dx: 0.0,
+        dy: 0.0,
+    };
+
+    /// 自分で写した点を、`next` の原点から `from` の所に置いて `next` で写し、同じだけ戻す写し。
+    /// 有限の数に収まらなければ `None`。
+    pub(crate) fn then(&self, next: &Affine, from: (i64, i64)) -> Option<Affine> {
+        let wide = |m: &Affine| [m.m11, m.m12, m.m21, m.m22, m.dx, m.dy].map(f64::from);
+        let ([a11, a12, a21, a22, ax, ay], [b11, b12, b21, b22, bx, by]) = (wide(self), wide(next));
+        let (x, y) = (from.0 as f64, from.1 as f64);
+        let [m11, m12, m21, m22, dx, dy] = [
+            a11 * b11 + a12 * b21,
+            a11 * b12 + a12 * b22,
+            a21 * b11 + a22 * b21,
+            a21 * b12 + a22 * b22,
+            (ax + x) * b11 + (ay + y) * b21 + bx - x,
+            (ax + x) * b12 + (ay + y) * b22 + by - y,
+        ]
+        .map(|v| v as f32);
+        let all = [m11, m12, m21, m22, dx, dy];
+        all.iter().all(|v| v.is_finite()).then_some(Affine {
+            m11,
+            m12,
+            m21,
+            m22,
+            dx,
+            dy,
+        })
+    }
+
     /// 点を写す。
     pub fn map(&self, (x, y): (f32, f32)) -> (f32, f32) {
         (

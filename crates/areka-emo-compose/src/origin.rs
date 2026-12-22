@@ -4,7 +4,7 @@ use crate::draw_plan::DrawPlan;
 use crate::world::EmoWorld;
 
 /// 計画の中の出どころの番号（[`DrawPlan::origins`](crate::DrawPlan::origins) の添字）。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct OriginId(pub(crate) u32);
 
 /// 出どころ 1 つ。親をたどると根のサーフェスに着く。
@@ -76,6 +76,18 @@ pub enum PathStep {
         /// 番号・`insert` と `import` の手順も数える）。同じ面の何度目かではない。ほかが置いた面は 0。
         nth: u32,
     },
+}
+
+impl Origin {
+    /// 置いた側からの道筋の段（根は `None`）。
+    pub(crate) fn step(&self) -> Option<PathStep> {
+        self.parent?;
+        Some(match self.kind {
+            OriginKind::Surface { id, nth, .. } => PathStep::Surface { id, nth },
+            OriginKind::Element { number, nth } => PathStep::Element { number, nth },
+            OriginKind::Animation { id } => PathStep::Animation(id),
+        })
+    }
 }
 
 impl OriginKind {
@@ -170,14 +182,7 @@ impl DrawPlan {
         .filter_map(move |o| {
             let is_animation = matches!(o.kind, OriginKind::Animation { .. });
             let inserter = std::mem::replace(&mut from_animation, is_animation) && is_animation;
-            if inserter || o.parent.is_none() {
-                return None;
-            }
-            Some(match o.kind {
-                OriginKind::Surface { id, nth, .. } => PathStep::Surface { id, nth },
-                OriginKind::Element { number, nth } => PathStep::Element { number, nth },
-                OriginKind::Animation { id } => PathStep::Animation(id),
-            })
+            if inserter { None } else { o.step() }
         })
     }
 }

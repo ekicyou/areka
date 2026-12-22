@@ -61,13 +61,13 @@ pub enum PlanItem {
         element: ElementId,
         /// 描く大きさと反転。`None` は元の大きさ。
         fit: Option<Fit>,
-        /// 置く位置。
+        /// 置き方（変形は `fit` の後に掛かる）。
         transform: Transform,
         /// 不透明度（0〜1）。
         opacity: f32,
         /// 重ね方。
         mix: Mix,
-        /// `replace` の置き換える範囲。
+        /// `replace` の置き換える範囲（変形する前の場所。`transform` の変形は絵と一緒に掛かる）。
         range: Option<IRect>,
     },
     /// 黒の不透明の塗り（入れ子の `asis` の下地）。
@@ -79,13 +79,13 @@ pub enum PlanItem {
     GroupBegin {
         /// まとめの 1 枚を描く大きさと反転。`None` は元の大きさ。
         fit: Option<Fit>,
-        /// まとめを置く位置。
+        /// まとめの置き方（変形は `fit` の後に掛かる）。
         transform: Transform,
         /// まとめ全体の不透明度（0〜1）。
         opacity: f32,
         /// まとめ全体の重ね方。
         mix: Mix,
-        /// `replace` の置き換える範囲（入れ子の面の外形）。
+        /// `replace` の置き換える範囲（入れ子の面の外形・変形する前の場所）。
         range: Option<IRect>,
         /// 中の座標の切り抜き（合成の計画の段では `None`）。
         crop: Option<Crop>,
