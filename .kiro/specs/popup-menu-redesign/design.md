@@ -13,7 +13,7 @@
 ### Goals
 - 行の送りの差を、同じ拡大率のエクスプローラーのメニューから 2 画素以内にする。
 - 並び・まとめ方・区切り線を、1 つの表で決める。
-- 固定の項目と見出しの 20 個すべてにアイコンを出す。
+- 固定の項目と見出しの 20 個すべてにアイコンを出す。「交代モード」が入っている間は ✓ に替え、メニューの位置を動かさない。
 - ゴーストの一覧に、ゴーストが決めた絵を出す。メニューが開くのを待たせない。
 
 ### Non-Goals
@@ -128,6 +128,7 @@ graph TB
 - `Microsoft.UI.Xaml.Markup.XamlReader::Load`
 - `Microsoft.UI.Xaml.Controls.ImageIcon::CreateInstance`・`IImageIcon::put_Source`
 - `Microsoft.UI.Xaml.IUIElement::put_Opacity`
+- 試作に無い行: `Microsoft.UI.Xaml.Automation.AutomationProperties::SetItemStatus`
 - `Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap::CreateInstanceWithDimensions`・`IWriteableBitmap::get_PixelBuffer`・`IBufferByteAccess`
 - 試作に無い行: `CoInitializeEx`・`CoUninitialize`・`CoCreateInstance`・`COINIT_MULTITHREADED`・`CLSCTX_INPROC_SERVER`・`CLSID_WICImagingFactory`・`IWICImagingFactory::CreateBitmapFromHICON`・`IWICBitmapSource::{GetSize, GetPixelFormat, CopyPixels}`・`GUID_WICPixelFormat32bppBGRA`・`GUID_WICPixelFormat32bppPBGRA`
 - 古い形の `.ico` の透明が正しく出ないときだけ足す行: `GetDIBits`・`GetIconInfo`・`GetDC`・`ReleaseDC`・`DeleteObject`（既に在るものは除く）
@@ -145,7 +146,7 @@ crates/areka/src/menu/
 crates/areka/menu-icons/    # 新: 絵の原本と作り方（実行時もビルドも読まない）
 ├── README.md               # 原本の表・割り当て・画風の決まり・利用条件の記録
 ├── convert.py              # 原本から図形の文字列を作る道具
-└── a1.svg d1.svg e1.svg f2.svg
+└── a1.svg d1.svg e1.svg f2.svg check.svg
 
 crates/areka-reactor/src/reactor_thread/
 ├── menu_row.rs             # 新: 行の寸法・余白・図形・絵・選べるか・アクセスキーを行に当てる
@@ -251,9 +252,9 @@ sequenceDiagram
 | 4.3 | にじみの無い大きさ | MenuRow, MenuPicture | `picture_side` | 絵の流れ |
 | 4.4 | 図形は文字と同じ色 | MenuRow | `PathIcon` | — |
 | 4.5 | 選べない行の絵も薄い | MenuRow | `DISABLED_PICTURE_OPACITY` | — |
-| 4.6 | チェックと絵を両方出す | MenuRow | WinUI のテンプレート | — |
+| 4.6 | 固定の項目は ✓ に替え、一覧は両方出す | MenuRow | `CHECK_GLYPH`・WinUI のテンプレート | — |
 | 4.7 | 項目名の左端がそろう | MenuRow | WinUI のテンプレート | — |
-| 4.8 | 読み上げの名前は項目名だけ | MenuRow | 読み上げの属性を足さない | — |
+| 4.8 | 読み上げの名前は項目名だけ・チェックは状態で渡す | MenuRow | `AutomationProperties.ItemStatus` | — |
 | 4.9 | 失敗を記録し文字だけで出す | MenuRow, MenuPicture | 記録の表 | 絵の流れ |
 | 4.10 | `icon` の無い行は文字だけ | GhostCatalog, 供給関数 | `MenuItem.icon` が `None` | — |
 | 4.11 | 読み込みを待たない | MenuPicture | `begin` | 絵の流れ |
@@ -471,6 +472,7 @@ pub struct UnusablePicture {
 const ROW_PADDING: Thickness;             // 左 11・上 4・右 11・下 5
 const SEPARATOR_PADDING: Thickness;       // 左 -4・上 4・右 -4・下 4
 const ICON_SIDE: u32 = 16;
+const CHECK_GLYPH: &str;                  // チェックの付いた固定の項目に出す ✓
 const DISABLED_PICTURE_OPACITY: f64;      // 0.36
 
 /// 図形の文字列から `PathIcon` の XAML を作る。
@@ -502,9 +504,19 @@ fn picture_side(dpi: u32) -> u32;
 
 **チェックと左端**
 - 絵の在る行が段に 1 つでもあれば、WinUI はその段の全部の行に絵の場所を空ける。チェックの印・絵・項目名はこの順に並び、重ならない。
-- 交代モードを入れると、1 段目の絵と項目名が全部 28 画素右へ動く。今のメニューと同じ動きなので、そのまま残す。
+- WinUI は、チェックの印の付く型（`ToggleMenuFlyoutItem`）が段に 1 つでもあると、全部の行に印の場所（28 画素）を空ける。1 段目ではこれを避ける。
+- 型の選び方は、行の絵とチェックだけで決める。描く側は、どの項目かを知らない。
 
-**読み上げ**: 名前は `Text` から作られる。絵に読み上げの属性は付けない。
+| 行の絵 | チェックなし | チェックあり |
+|---|---|---|
+| 図形（固定の項目） | `MenuFlyoutItem` に、渡された図形 | `MenuFlyoutItem` に `CHECK_GLYPH`。`AutomationProperties.ItemStatus` に「オン」を渡す |
+| ファイルの絵か、絵なし（一覧） | `MenuFlyoutItem`（今のまま） | `ToggleMenuFlyoutItem`（今のまま）に、在れば絵 |
+
+- `CHECK_GLYPH` は `menu_row.rs` に置く。原本は `check.svg` である。項目の意味でなく「入っている」という状態の表し方なので、描く側が持つ。後から足すチェックつきの固定の項目も、同じ見え方になる。
+- 供給関数の `checked` は変えない。Win32 のメニューは、今までどおりチェックの印を付ける。
+- 「オン」を渡せないときは `warn!` で記録し、メニューは出す。
+
+**読み上げ**: 名前は `Text` から作られる。絵に読み上げの属性は付けない。普通の型の行は「チェック済み」を伝えないので、上の表のとおり状態を渡す。
 
 #### MenuPicture
 
@@ -693,6 +705,7 @@ pub(crate) fn read_file(
 - `describe` が絵の指定をそのまま写す。
 
 **行と一覧の絵**（`menu_row_tests.rs`・`menu_picture_tests.rs`・`tray_picture_tests.rs`）
+- チェックの付いた行の型の選び方: 図形の行は普通の型と ✓、一覧の行はチェックの印の型になる。1 段目には、チェックの印の型が出ない。
 - `glyph_xaml` が `F0` と範囲の印を付ける。`picture_side` が 96・120・144・168・192 DPI で 16・20・24・28・32 を返す。
 - 使い回しの判断: 同じなら読まない・更新時刻か大きさが変われば読む・拡大率が変われば読む・無くなった鍵を捨てる・同じ失敗は 1 回だけ記録する・失敗から直ったら読む。
 - 控えに在る鍵も頼みに入る。絵の行が 0 のメニューを挟んだ後も、同じ絵がもう一度出る。画面の部品を作れなかった絵は、次に開いたときに読み直す。
@@ -719,7 +732,8 @@ pub(crate) fn read_file(
 - 1 段目と子のメニューの行の送りを測る。1 回目・マウスの後・タッチの後・キーの後で比べる。拡大率は 200%・150%・100% の 3 つとする。100% は、2 枚目の画面を数分だけ切り替えて測り、元に戻す。切り替える前に開発者に声をかける。
 - 明るいテーマ・暗いテーマ・ハイコントラストの写しを残す。チェックと絵の重なり・選べない行の薄さ・項目名の左端・一覧の絵のにじみ（200% と 150%）を見る。
 - 「テキストのサイズ」を大きくして、項目名の上下が切れないことを見る。
-- UI オートメーションで読んだ項目の名前が、項目名と一致する。試作の計測の道具（PowerShell）で読み、結果を記録に残す。
+- 交代モードを入れる前と後で、1 段目の項目名の左端が動かず、アイコンが ✓ に替わる。
+- UI オートメーションで読んだ項目の名前が、項目名と一致する。交代モードを入れた行の `ItemStatus` が「オン」である。ナレーターで読ませ、オンが伝わるかを聞いて記録する。試作の計測の道具（PowerShell）で読み、結果を記録に残す。
 
 ### Performance
 
@@ -749,14 +763,13 @@ pub(crate) fn read_file(
 5. 一覧の絵を入れる（計測で出すと決まったとき）。
 6. 見た目を実機で確かめ、文書を直す。
 
-## 前提と未決
+## 設計で置いた前提
 
-決まっていないことを、次の前提で書いた。変わったときに直す所も示す。
+議題にはしなかったが、変わりうる前提と、変わったときに直す所を示す。
 
-| # | 決まっていないこと | この設計の前提 | 変わったら直す所 |
+| # | 前提の対象 | この設計の前提 | 変わったら直す所 |
 |---|---|---|---|
-| 3 | エクスプローラーとの差が 2 画素を超えたとき | 開発者に相談する。候補は `Margin`（狭める・広げるの両方） | `menu_row.rs` |
-| 4 | 交代モードを入れると 1 段目が 28 画素右へ動くこと | 今と同じ動きなので残す | `menu.rs` のチェックつきの型を選ぶ所 |
-| 5 | 選べない行の絵の薄さ | 0.36（WinUI の選べない文字と同じ濃さ） | `DISABLED_PICTURE_OPACITY` |
-| 6 | 絵の原本の置き場 | `crates/areka/menu-icons/` | 「File Structure Plan」 |
-| 7 | 変わった絵を読み直すまでの見え方 | 前の絵を出し、読み終えたら入れ替える | `menu_picture.rs` |
+| 1 | エクスプローラーとの差が 2 画素を超えたとき | 開発者に相談する。候補は `Margin`（狭める・広げるの両方） | `menu_row.rs` |
+| 2 | 選べない行の絵の薄さ | 0.36（WinUI の選べない文字と同じ濃さ） | `DISABLED_PICTURE_OPACITY` |
+| 3 | 絵の原本の置き場 | `crates/areka/menu-icons/` | 「File Structure Plan」 |
+| 4 | 変わった絵を読み直すまでの見え方 | 前の絵を出し、読み終えたら入れ替える | `menu_picture.rs` |
