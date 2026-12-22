@@ -195,7 +195,7 @@ B を土台にし、C に切り替えるかはタスクの段の数で決める�
 
 1. 音声のデバイスを全部失ったとき、`OnCriticalError` が来るか、`SamplesPlayed` が止まるか（実機でデバイスを無効にして確かめる）。
 2. `xaudio2_9.dll` が N エディションに在るか。
-3. Ogg Vorbis の検体の作り方。この機械に `ffmpeg` と `oggenc` は無い〔測〕。WMA は Media Foundation のエンコーダーで作れる見込み〔読〕。道具を取り寄せるなら開発者の承認が要る。
+3. Ogg Vorbis の検体の作り方。この機械の `ffmpeg` は PATH に無いが、winget の置き場に 9.1（full build・vorbis・flac・mp3・adpcm のエンコーダー入り）が在る〔測〕。`oggenc` は無い。WMA は Media Foundation のエンコーダーで作れる見込み〔読〕。道具を取り寄せるなら開発者の承認が要る。
 4. `opt-level = 'z'` の本番の設定で、デコードの速さが足りるか（`Cargo.toml` の `[profile.release]`）。
 5. MP3 のループの戻りに掛かる時間と、始まりの分をデコード済みで持つかどうか。
 6. バッファの大きさと数（流し込みが途切れない量）。シークと停止の反応の速さとの兼ね合い。
@@ -314,7 +314,7 @@ B を土台にし、C に切り替えるかはタスクの段の数で決める�
 
 - `tools/bindings_api_guard.py` は、`bindings` と `bindings_*` のモジュールを束縛として扱う〔読〕。WMA の束縛を `bindings_wma.rs` に分けても、公開の口の見張りに入る。
 - `CreateAudioVolumeMeter` と `XAUDIO2FX_VOLUMEMETER_LEVELS` は、生成器のメタデータに無い〔測〕（`flele-spatial-effects` の brief のとおり）。この spec は使わない。
-- Windows SDK 10.0.28000 の `xaudio2.h` では、voice の周波数の範囲は 1,000〜384,000 Hz である〔読〕（上の 3.6 節の 200,000 は古い文書の値）。
+- Windows SDK 10.0.28000 の `xaudio2.h` では、voice の周波数の範囲は 1,000〜384,000 Hz と書いてある〔読〕。ただし、この機械の `xaudio2_9.dll`（10.0.26100.9818）の `CreateSourceVoice` は 200,000 Hz まで受け、200,001 Hz と 384,000 Hz を `XAUDIO2_E_INVALID_CALL` で断る〔測〕。使う上限は 3.6 節の 200,000 Hz である。
 
 ### Architecture Pattern Evaluation
 
@@ -435,5 +435,5 @@ B を土台にし、C に切り替えるかはタスクの段の数で決める�
 - **前もって出力を開く口**: デバイスを開くのに 0.4〜0.7 秒掛かる〔測〕。始め直し（`StartEngine`）は 0.8〜2.5 ミリ秒〔測〕なので、前もって開いて止めておけば、最初の音も遅れない。
 - **知らせの渡し方**: 呼び手の関数を呼ぶ形は、変わった時点で押し出せて、受け取られない知らせが flele の中に溜まらない。
 - **`xaudio2_9.dll` を動的に読む**: N エディションにこの DLL が在るかを確かめられない〔未〕。普通の束縛で結ぶと、無い機械で実行ファイルが起動しない。
-- **検体**: この機械に `ffmpeg`・`oggenc`・VLC が無い〔測〕。Windows には Ogg Vorbis を作る部品が無い。
+- **検体**: この機械に `oggenc`・VLC が無い〔測〕（`ffmpeg` は winget の置き場に在る・8 節の 3）。Windows には Ogg Vorbis を作る部品が無い。
 
