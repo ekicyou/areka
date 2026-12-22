@@ -386,7 +386,7 @@ fn no_overlapping_use_leaves_the_table_as_without_clipping() {
 
 #[test]
 fn each_use_outside_the_image_warns_once_on_loads_that_record() {
-    use crate::test_support::CLEAR_WARN;
+    use crate::test_support::CLEAR_DEBUG;
     let shell = [
         surface(
             0,
@@ -419,7 +419,7 @@ fn each_use_outside_the_image_warns_once_on_loads_that_record() {
         }
     }
     assert_eq!(
-        out.lines().filter(|l| l.contains(CLEAR_WARN)).count(),
+        out.lines().filter(|l| l.contains(CLEAR_DEBUG)).count(),
         1,
         "{out}"
     );

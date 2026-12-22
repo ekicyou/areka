@@ -6,7 +6,9 @@
 use super::{ConsumerLedger, LedgerKey};
 use areka_ghost::prop_sink::PROP_SET_CUE_NAME;
 use areka_parsers::sakura::{JUMP_TAG_CARRIER, MARKER_COMMAND, RAISE_TAG_CARRIER};
-use areka_sakura::contract::{FONT_TAG_CARRIER, SCOPE_TAG_CARRIER, SURFACE_FOLLOWS_MARK};
+use areka_sakura::contract::{
+    APPEND_TAG_CARRIER, FONT_TAG_CARRIER, SCOPE_TAG_CARRIER, SURFACE_FOLLOWS_MARK,
+};
 use dola::DynamicValue;
 use dola::cue::{ActorKey, CueCommand, TalkCue};
 use std::collections::BTreeSet;
@@ -123,6 +125,8 @@ pub fn samples() -> Vec<(&'static str, Option<&'static str>, Vec<&'static str>)>
         (RAISE_TAG_CARRIER, None, vec![]),
         // areka-seriko の着せ替えの別名
         ("bind-noevent", None, vec!["腕", "伸び", "1"]),
+        // areka-sakura の compile_append_tests.rs の追記の合図
+        (APPEND_TAG_CARRIER, None, vec![]),
         // 文字の層の印の合図
         (MARKER_COMMAND, None, vec![]),
         // 文字の現れ方の指示

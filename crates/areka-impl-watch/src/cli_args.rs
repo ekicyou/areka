@@ -296,7 +296,7 @@ pub(crate) static COMMANDS: [Spec; 14] = [
         optional: &[Opt::Name],
         wait: true,
         variant: None,
-        note: "queue one request for the listed desks; all are granted at once. 0=queued or granted 3=not applied; with --wait 0=granted 3=request gone or not applied",
+        note: "queue one request for the listed desks; test,sole takes the test desk first, asks the others to stop, and is granted when all have stopped. 0=queued or granted 3=not applied; with --wait 0=granted 3=request gone or not applied",
         build: |f| {
             Command::Change(plan::Command::Request {
                 id: f.need(Opt::Id),
@@ -344,7 +344,7 @@ pub(crate) static COMMANDS: [Spec; 14] = [
         optional: &[],
         wait: true,
         variant: None,
-        note: "report stopped; the test desk held is freed. 0=recorded 3=no stop request; with --wait 0=resumed, or stop requested again 3=record gone",
+        note: "report stopped; the test desk held is freed, unless your own test,sole request is waiting. 0=recorded 3=no stop request; with --wait 0=resumed, or stop requested again 3=record gone",
         build: |f| {
             Command::Change(plan::Command::Stopped {
                 id: f.need(Opt::Id),

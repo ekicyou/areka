@@ -410,12 +410,21 @@ fn toned_leaves_are_recorded_once_and_leave_the_page_unchanged() {
     let plain = gpu.leaf(ElementId(1)).expect("葉").clone();
     let before = read_back(&device, &plain, 5, 5);
 
-    let as_is = list_raw(gpu.toned_leaf(ElementId(1), LeafTone::AsIs).expect("葉"));
+    let as_is = list_raw(
+        gpu.toned_leaf(ElementId(1), LeafDraw::Plain, LeafTone::AsIs)
+            .expect("葉"),
+    );
     assert_eq!(as_is, list_raw(&plain), "そのままは元の葉");
     let mut raws = Vec::new();
     for tone in [LeafTone::Degamma, LeafTone::Regamma] {
-        let first = list_raw(gpu.toned_leaf(ElementId(1), tone).expect("葉"));
-        let second = list_raw(gpu.toned_leaf(ElementId(1), tone).expect("葉"));
+        let first = list_raw(
+            gpu.toned_leaf(ElementId(1), LeafDraw::Plain, tone)
+                .expect("葉"),
+        );
+        let second = list_raw(
+            gpu.toned_leaf(ElementId(1), LeafDraw::Plain, tone)
+                .expect("葉"),
+        );
         assert_eq!(first, second, "{tone:?}: 2 度目は控えを返す");
         raws.push(first);
     }
@@ -443,7 +452,10 @@ fn toned_leaves_read_back_at_one_to_one() {
     };
     let page = expected_leaf(5, 5, uv, 2, 0);
     let read = |gpu: &mut GpuAtlas, tone| {
-        let list = gpu.toned_leaf(ElementId(1), tone).expect("葉").clone();
+        let list = gpu
+            .toned_leaf(ElementId(1), LeafDraw::Plain, tone)
+            .expect("葉")
+            .clone();
         read_back(&device, &list, 5, 5)
     };
     assert_eq!(read(&mut gpu, LeafTone::AsIs), page, "そのままは頁の値");

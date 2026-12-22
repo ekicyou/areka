@@ -4,6 +4,8 @@ mod builder_opacity_tests;
 #[cfg(test)]
 mod builder_segment_tests;
 #[cfg(test)]
+mod builder_sheet_tests;
+#[cfg(test)]
 mod builder_tests;
 mod clip_geometry;
 pub mod command;
@@ -13,6 +15,8 @@ mod diff_tests;
 mod emit;
 #[cfg(test)]
 mod emit_blend_tests;
+#[cfg(test)]
+mod emit_group_sampling_tests;
 #[cfg(test)]
 mod emit_group_tests;
 #[cfg(test)]

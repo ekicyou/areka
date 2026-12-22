@@ -85,10 +85,50 @@ fn animation_frames_of_clipped_view_are_clipped_views() {
 }
 
 #[test]
+fn unclipped_returns_the_same_frame_and_the_corner_inside_the_picture() {
+    let film = |frames: [u32; 3]| Animation {
+        frames: frames.map(ElementId).to_vec(),
+        delays_ms: vec![10, 20, 30],
+        loop_count: LoopCount::Infinite,
+    };
+    let t = AtlasTable::with_frames(
+        vec![key("a.png"); 12],
+        vec![entry(10); 12],
+        vec![],
+        vec![
+            (ElementId(1), film([1, 4, 2])),
+            (ElementId(7), film([7, 9, 8])),
+        ],
+    )
+    .with_clips(vec![
+        ((ElementId(0), clip(3, 2, 9, 9)), ElementId(5)),
+        ((ElementId(0), clip(-4, 1, 9, 9)), ElementId(6)),
+        ((ElementId(3), clip(2, -5, 9, 9)), ElementId(10)),
+        ((ElementId(1), clip(4, 6, 9, 9)), ElementId(7)),
+    ]);
+    let table = [
+        (5, 0, (3, 2)),
+        (6, 0, (0, 1)),
+        (10, 3, (2, 0)),
+        (7, 1, (4, 6)),
+        (9, 4, (4, 6)),
+        (8, 2, (4, 6)),
+    ];
+    for (view, original, corner) in table {
+        let answer = t.unclipped(ElementId(view));
+        assert_eq!(answer, Some((ElementId(original), corner)), "id {view}");
+    }
+    for id in [0, 1, 2, 3, 4, 11] {
+        assert_eq!(t.unclipped(ElementId(id)), None, "id {id}");
+    }
+}
+
+#[test]
 fn table_without_clips_answers_as_before() {
     let t = AtlasTable::new(vec![key("a.png")], vec![entry(1)], vec![]);
     assert_eq!(t.clipped(ElementId(0), clip(0, 0, 1, 1)), None);
     assert!(!t.is_clipped_view(ElementId(0)));
+    assert_eq!(t.unclipped(ElementId(0)), None);
     let c = t.clone();
     assert!(!c.is_clipped_view(ElementId(0)));
 }

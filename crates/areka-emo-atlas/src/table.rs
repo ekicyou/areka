@@ -116,6 +116,9 @@ pub struct Animation {
     pub loop_count: LoopCount,
 }
 
+/// 切り抜く前の絵の番号と、その中での切り抜いた絵の左上。
+type Original = (ElementId, (u32, u32));
+
 /// 索引表＋頁群（bake の成果物・channel 非依存）。
 ///
 /// `entries`/`keys` は `ElementId`（= index）で整列した密 `Vec`（毎フレーム O(1)）。
@@ -135,8 +138,8 @@ pub struct AtlasTable {
     animated_gifs: Arc<HashSet<ElementId>>,
     /// `(親の番号, 切り抜きの矩形)`→切り抜いた絵の番号。
     clipped: Arc<HashMap<(ElementId, ElementClip), ElementId>>,
-    /// 切り抜いた絵の番号と、その動く絵の全コマの番号。
-    views: Arc<HashSet<ElementId>>,
+    /// 切り抜いた絵の番号（その動く絵の全コマの番号も）→元の絵の番号と、元の絵の中の左上。
+    views: Arc<HashMap<ElementId, Original>>,
 }
 
 impl AtlasTable {
@@ -215,20 +218,23 @@ impl AtlasTable {
     /// # Panics
     /// 切り抜いた絵の番号が表の外のとき panic する（契約違反・呼び出し側のバグ）。
     pub fn with_clips(mut self, views: Vec<((ElementId, ElementClip), ElementId)>) -> Self {
-        let mut set = HashSet::new();
-        for (_, view) in &views {
+        let mut originals = HashMap::new();
+        for ((parent, clip), view) in &views {
             assert!(
                 (view.0 as usize) < self.entries.len(),
                 "AtlasTable::with_clips: clipped view {view:?} is outside the table ({} entries)",
                 self.entries.len(),
             );
-            set.insert(*view);
-            if let Some(a) = self.animations.get(view) {
-                set.extend(a.frames.iter().copied());
+            let corner = [clip.left, clip.top].map(|v| v.clamp(0, u32::MAX.into()) as u32);
+            let frames = |id| self.animations.get(id).map_or(&[][..], |a| &a.frames);
+            originals.insert(*view, (*parent, corner.into()));
+            for (n, &frame) in frames(view).iter().enumerate() {
+                let original = frames(parent).get(n).unwrap_or(parent);
+                originals.insert(frame, (*original, corner.into()));
             }
         }
         self.clipped = Arc::new(views.into_iter().collect());
-        self.views = Arc::new(set);
+        self.views = Arc::new(originals);
         self
     }
 
@@ -240,7 +246,13 @@ impl AtlasTable {
 
     /// 切り抜いた絵のエントリか（動く切り抜いた絵の 1 番以降のコマを含む）。
     pub fn is_clipped_view(&self, id: ElementId) -> bool {
-        self.views.contains(&id)
+        self.views.contains_key(&id)
+    }
+
+    /// 【ランタイム】切り抜いた絵 `view` の元の絵と、`view` の左上が元の絵のどこか。切り抜いた絵でなければ `None`。
+    /// 動く絵のコマは元の同じ番のコマ、`asis` 用の絵は元の `asis` 用の絵を答える。
+    pub fn unclipped(&self, view: ElementId) -> Option<(ElementId, (u32, u32))> {
+        self.views.get(&view).copied()
     }
 
     /// 動く GIF の絵の番号を足す（`bake` の入口・テストの入口）。

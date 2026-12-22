@@ -573,6 +573,10 @@ fn send_notice(notice: Notice) {
     with_body(|body| body.events.send(Event::Notice(notice)));
 }
 
+fn report_opened(ticket: Ticket) {
+    with_body(|body| body.events.send(Event::PartOpened { ticket }));
+}
+
 fn report_part(ticket: Ticket, end: PartEnd) {
     BODY.with_borrow(|body| {
         if let Some(body) = body {

@@ -370,9 +370,7 @@ fn group_descendants_are_not_promoted() {
             .spawn((
                 Visual::default(),
                 WorldVisual::default(),
-                VisualGroup {
-                    mix: MixMode::Composite(mix),
-                },
+                VisualGroup::new(MixMode::Composite(mix)),
                 placed(10.0, 10.0, 20.0, 20.0),
                 ChildOf(root),
             ))

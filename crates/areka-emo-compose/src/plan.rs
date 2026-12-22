@@ -31,18 +31,20 @@
 use std::collections::{HashMap, HashSet};
 
 use areka_emo_atlas::{AtlasTable, ElementId};
-use areka_parsers::shell::{Interval, SortOrder};
+#[cfg(any(doc, test))]
+use areka_parsers::shell::Interval;
+use areka_parsers::shell::SortOrder;
 use bevy_ecs::entity::Entity;
 
-use crate::atlas_bind::asis_picture;
 use crate::bind::BindSet;
 use crate::budget::{Budget, VISIT_BUDGET, surface_rows};
 use crate::error::ComposeError;
+use crate::fit::Fit;
 use crate::method::ComposeMethod;
-use crate::nesting::{ElementKind, PartKey, RestTarget};
+use crate::nesting::PartKey;
 use crate::normalized::{SurfaceMaster, Transform};
+use crate::origin::{Origin, OriginId, OriginKind};
 use crate::pattern::{Cell, PatternState};
-use crate::plan_always::{always_rest_target, film_op, import_op};
 use crate::plan_mix::{Mark, MixScratch, NestWord};
 use crate::world::{AtlasBinding, EmoWorld, Records, SurfaceIndex};
 
@@ -56,18 +58,32 @@ pub(crate) use extent::{build_extents_limited, compute_extent, compute_extent_li
 mod stage;
 pub(crate) use stage::{Depth, push_bind_layer};
 
+#[path = "plan_order.rs"]
+mod order;
+pub(crate) use order::{order_bind_layer, push_direct};
+
+#[path = "plan_static.rs"]
+mod statics;
+use statics::push_static_element_ops;
+
 /// 計画の項の元になる 1 件の命令（[`crate::plan_mix::push_items`] が項へ写す）。
 ///
 /// `element` はアトラス参照（束縛時に `Some(ElementId)` へ解決済みのもののみ命令化される）、
 /// `transform` は flatten 済み最終配置（今は平行移動のみ）、`method` は element定義か pattern定義の語。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct BlitOp {
     /// アトラス参照（束縛済み `ElementId`）。
     pub element: ElementId,
+    /// element定義の行の描く大きさと反転（元の大きさのまま描く行と、取り込んだ絵は `None`）。
+    pub fit: Option<Fit>,
     /// flatten 済み最終配置（今は平行移動のみ）。
     pub transform: Transform,
+    /// element定義の行の不透明度（0〜1・取り込んだ絵は 1）。
+    pub opacity: f32,
     /// element定義か pattern定義の語。
     pub method: ComposeMethod,
+    /// 命令を積んだ側（element定義の行か、取り込んだ絵を描く animation）。
+    pub origin: OriginId,
 }
 
 /// キャンバス外形（合成先1枚物ビットマップの寸法・原点 (0,0) 固定）。
@@ -116,6 +132,8 @@ pub(crate) struct PlanScratch {
     pub(crate) chain: Vec<(u32, usize)>,
     /// 入れ子の段の開き・閉じが命令の列のどこに在るか（計画のまとめを組む印）。
     pub(crate) marks: Vec<Mark>,
+    /// 画素の上限の数えで開いている入れ子の段の写し。
+    nests: Vec<crate::plan_cap::Placed>,
     /// 命令の列から計画の項を作る作業の入れ物。
     pub(crate) mix: MixScratch,
     /// 合成 1 回の広がりの予算（本番は [`VISIT_BUDGET`]）。
@@ -130,6 +148,8 @@ pub(crate) struct PlanScratch {
     failed_reported: HashSet<u32>,
     /// 根の段の層 (i) を置き換えた `base` の面（計画の土台の面の欄）。
     pub(crate) root_base: Option<u32>,
+    /// 出どころの表（段に入るとき・行と animation の寄与を積むときに足す）。
+    pub(crate) origins: Vec<Origin>,
 }
 
 impl Default for PlanScratch {
@@ -146,12 +166,14 @@ impl Default for PlanScratch {
             expanded: HashSet::new(),
             chain: Vec::new(),
             marks: Vec::new(),
+            nests: Vec::new(),
             mix: MixScratch::default(),
             limit: VISIT_BUDGET,
             reported: HashSet::new(),
             pixels_reported: HashSet::new(),
             failed_reported: HashSet::new(),
             root_base: None,
+            origins: Vec::new(),
         }
     }
 }
@@ -168,7 +190,7 @@ impl PlanScratch {
 
     /// 作業場の全部の列と集合の容量（テスト用・繰り返しの合成で増えないことを見る）。
     #[cfg(test)]
-    pub(crate) fn capacities(&self) -> [(&'static str, usize); 18] {
+    pub(crate) fn capacities(&self) -> [(&'static str, usize); 20] {
         let [m0, m1, m2, m3] = self.mix.capacities();
         [
             m0,
@@ -186,9 +208,11 @@ impl PlanScratch {
             ("expanded", self.expanded.capacity()),
             ("chain", self.chain.capacity()),
             ("marks", self.marks.capacity()),
+            ("nests", self.nests.capacity()),
             ("reported", self.reported.capacity()),
             ("pixels_reported", self.pixels_reported.capacity()),
             ("failed_reported", self.failed_reported.capacity()),
+            ("origins", self.origins.capacity()),
         ]
     }
 }
@@ -198,15 +222,26 @@ impl PlanScratch {
 pub(crate) enum Step {
     /// 命令をそのまま積む。
     Op(BlitOp),
-    /// 部品の段（`is_top_level=false`）へ、面 `surface` を位置 (x, y) に置いて入る。`word` は入れ子を指す語。
+    /// 部品の段（`is_top_level=false`）へ、面 `surface` を位置 (x, y) に置いて入る。`word` は入れ子を指す語、
+    /// `fit` と `opacity` は置いた element定義の行の値（ほかが置く面は `None` と 1）、`origin` は置いた側、
+    /// `nth` は置いた着せ替えの手順の中の位置（ほかは 0）。
     Enter {
         surface: u32,
         x: i64,
         y: i64,
         word: NestWord,
+        fit: Option<Fit>,
+        opacity: f32,
+        origin: OriginId,
+        nth: u32,
     },
     /// 背面の塊の後で前面の層（層 (i)＋前面の塊）を開く。閉じは段の終わりで積む。
-    Front { surface: u32, x: i64, y: i64 },
+    Front {
+        surface: u32,
+        x: i64,
+        y: i64,
+        origin: OriginId,
+    },
 }
 
 /// 段の印: 積み荷の始まりと、次に読む位置と、前面の層を開いたか。
@@ -229,10 +264,17 @@ struct Walk<'a> {
 }
 
 impl<'a> Walk<'a> {
-    /// 面 `surface_id` を (x, y) に置く段。面か束縛が無ければ `None`（何も積まない）。
-    fn level(self, surface_id: u32, x: i64, y: i64, is_top_level: bool) -> Option<Level<'a>> {
-        let (master, binding) = surface_and_binding(self.world, surface_id)?;
-        Some(Level {
+    /// 面 `surface_id`（定義と束縛は `found`）を (x, y) に置く段。`origin` は置いた面の出どころ。
+    fn level(
+        self,
+        found: (&'a SurfaceMaster, &'a AtlasBinding),
+        surface_id: u32,
+        (x, y): (i64, i64),
+        is_top_level: bool,
+        origin: OriginId,
+    ) -> Level<'a> {
+        let (master, binding) = found;
+        Level {
             world: self.world,
             atlas: self.atlas,
             master,
@@ -244,100 +286,8 @@ impl<'a> Walk<'a> {
             offset_x: x,
             offset_y: y,
             is_top_level,
-        })
-    }
-}
-
-/// 層 (i): 段の面の静的 element を、layer 昇順（同 layer は登場順）で積み荷にする。
-///
-/// 束縛が `Some(ElementId)` の画像だけを命令にし、`None`（画像の解決に失敗・bind 時に debug 済み）と
-/// `placement` が None（全透明）で `asis` 用の絵も無いものは飛ばす。位置は段の位置＋ element の X,Y。
-///
-/// # element定義の子
-///
-/// 欄がサーフェスの番号（[`ElementKind::Surface`]）の element定義は、同じ順の位置に子の段へ入る
-/// 積み荷を置く（位置は段の位置＋ element定義の X,Y）。子が先祖（`visited`）に在る・面の表に無い・
-/// 範囲を超える数のときは、その element定義だけを飛ばして `debug!` を 1 行出す（警告は読み込みの
-/// ときに出ている）。動く絵の子は今のコマ 1 枚の命令を置く。
-fn push_static_element_ops(s: &mut PlanScratch, level: &Level<'_>) {
-    let (master, surface_id) = (level.master, level.surface_id);
-    // layer 昇順・同 layer は登場順。畳み込み（`fold.rs`）が element番号の昇順に安定ソート済み
-    // （不変条件）なので、並べ直さずに記述の順で読む。
-    debug_assert!(master.elements.is_sorted_by_key(|e| e.layer));
-    for (i, element) in master.elements.iter().enumerate() {
-        let (ex, ey) = element.transform.offset();
-        let (x, y) = (
-            level.offset_x.saturating_add(ex),
-            level.offset_y.saturating_add(ey),
-        );
-        let skip_reason = match element.kind {
-            ElementKind::Image => None,
-            ElementKind::SurfaceOutOfRange => Some("番号として扱える範囲を超える数"),
-            ElementKind::Film(film) => {
-                let transform = Transform::translate(x, y);
-                let (world, atlas, pattern) = (level.world, level.atlas, level.pattern);
-                let op = film_op(world, atlas, film, pattern, &element.method, transform);
-                s.steps.extend(op.map(Step::Op));
-                continue;
-            }
-            ElementKind::Surface(child) if level.world.surface(child).is_none() => {
-                Some("面の表に無い番号")
-            }
-            ElementKind::Surface(child) if s.on_path.contains(&child) => {
-                Some("先祖へ戻る参照（循環）")
-            }
-            ElementKind::Surface(child) => {
-                s.steps.push(Step::Enter {
-                    surface: child,
-                    x,
-                    y,
-                    word: NestWord::of(&element.method),
-                });
-                continue;
-            }
-        };
-        if let Some(reason) = skip_reason {
-            tracing::debug!(
-                target: "areka_emo_compose",
-                surface_id,
-                element = element.layer,
-                child = element.path.as_str(),
-                reason,
-                "element定義の子のサーフェスを置かない（読み込みのとき warn 済み）"
-            );
-            continue;
+            origin,
         }
-        // 束縛が Some の画像のみ命令化する。None（画像の解決に失敗・bind 時に debug・脱落は読み込みの error 済み）はスキップ。
-        let Some(element_id) = level.binding.0.get(i).copied().flatten() else {
-            tracing::trace!(
-                target: "areka_emo_compose",
-                surface_id,
-                layer = element.layer,
-                path = element.path.as_str(),
-                "未束縛の画像 element を静的命令からスキップ（画像の解決に失敗・bind 時 debug 済み）"
-            );
-            continue;
-        };
-        // placement None（全透明＝空エントリ）の element は命令化せずスキップ。原寸は
-        // 既知ゆえ外形（外形の表）へは寄与するが、転写命令には現れない（通常系・warn しない）。
-        // `asis` 用の絵が在る絵は `asis` なら描くので残す（CPU の転写は置き場の無い命令を描かない）。
-        if level.atlas.entry(element_id).placement.is_none()
-            && asis_picture(level.world.world(), element_id).is_none()
-        {
-            tracing::trace!(
-                target: "areka_emo_compose",
-                surface_id,
-                layer = element.layer,
-                path = element.path.as_str(),
-                "placement None（全透明）element を命令からスキップ（外形へは寄与）"
-            );
-            continue;
-        }
-        s.steps.push(Step::Op(BlitOp {
-            element: element_id,
-            transform: Transform::translate(x, y),
-            method: element.method.clone(),
-        }));
     }
 }
 
@@ -409,6 +359,7 @@ fn flatten_surface(out_ops: &mut Vec<BlitOp>, s: &mut PlanScratch, walk: Walk<'_
     s.frames.clear();
     s.marks.clear();
     s.root_base = None;
+    s.origins.clear();
     let records = if s.reported.contains(&root) {
         Records::Quiet
     } else {
@@ -416,11 +367,13 @@ fn flatten_surface(out_ops: &mut Vec<BlitOp>, s: &mut PlanScratch, walk: Walk<'_
     };
     let mut budget = Budget::with_records(s.limit, records);
     // 根の面は予算に数えない（自分の層は必ず描く。ただし重ねる画素の上限は `build_plan` が根の層も含めて切る）。一番上は今までの欄のコマを層 (ii) へ合流させる。
-    if let Some(level) = walk.level(root, 0, 0, true) {
-        s.open(&level);
+    if let Some(found) = surface_and_binding(walk.world, root) {
+        let kind = OriginKind::surface(walk.world, root, 0, (0, 0));
+        let origin = OriginId::push(&mut s.origins, None, kind);
+        s.open(&walk.level(found, root, (0, 0), true, origin));
     }
     while let Some(frame) = s.frames.last_mut() {
-        let (surface, x, y, word) = match s.steps.get(frame.read) {
+        let (surface, x, y, word, fit, opacity, placer, nth) = match s.steps.get(frame.read) {
             None => {
                 s.steps.truncate(frame.start);
                 if frame.front {
@@ -442,7 +395,12 @@ fn flatten_surface(out_ops: &mut Vec<BlitOp>, s: &mut PlanScratch, walk: Walk<'_
                 frame.read += 1;
                 continue;
             }
-            Some(&Step::Front { surface, x, y }) => {
+            Some(&Step::Front {
+                surface,
+                x,
+                y,
+                origin,
+            }) => {
                 let (at, word) = (out_ops.len(), NestWord::Front);
                 s.marks.push(Mark::Open {
                     at,
@@ -450,6 +408,9 @@ fn flatten_surface(out_ops: &mut Vec<BlitOp>, s: &mut PlanScratch, walk: Walk<'_
                     x,
                     y,
                     word,
+                    fit: None,
+                    opacity: 1.0,
+                    origin,
                 });
                 frame.front = true;
                 frame.read += 1;
@@ -460,7 +421,11 @@ fn flatten_surface(out_ops: &mut Vec<BlitOp>, s: &mut PlanScratch, walk: Walk<'_
                 x,
                 y,
                 word,
-            }) => (surface, x, y, word),
+                fit,
+                opacity,
+                origin,
+                nth,
+            }) => (surface, x, y, word, fit, opacity, origin, nth),
         };
         frame.read += 1;
         // 循環検出: 現在の祖先経路に既出なら打ち切り（非パニック）。定義だけで決まる
@@ -475,21 +440,26 @@ fn flatten_surface(out_ops: &mut Vec<BlitOp>, s: &mut PlanScratch, walk: Walk<'_
         }
         // 部品の段（element定義の子・pattern定義の先）は部品の欄を読む。段を開くとなめる面の行の全部も
         // 入る 1 と一緒に先に予算から引き、足りなければ開かない（積み荷を作らない行も仕事）。
-        let level = walk.level(surface, x, y, false);
-        let rows = level.as_ref().map_or(0, |l| surface_rows(l.master));
+        let found = surface_and_binding(walk.world, surface);
+        let rows = found.map_or(0, |(master, _)| surface_rows(master));
         if !budget.enter(rows, "plan", root) {
             continue;
         }
-        if let Some(level) = level {
+        if let Some(found) = found {
+            let kind = OriginKind::surface(walk.world, surface, nth, (x, y));
+            let origin = OriginId::push(&mut s.origins, Some(placer), kind);
             s.marks.push(Mark::Open {
                 at: out_ops.len(),
                 surface,
                 x,
                 y,
                 word,
+                fit,
+                opacity,
+                origin,
             });
             let start = s.steps.len();
-            s.open(&level);
+            s.open(&walk.level(found, surface, (x, y), false, origin));
             // 段の積み荷（命令と子へ入る印）も予算から引き、足りない分は積まない。
             let kept = budget.take_up_to(s.steps.len() - start, "plan", root);
             s.steps.truncate(start + kept);
@@ -498,96 +468,6 @@ fn flatten_surface(out_ops: &mut Vec<BlitOp>, s: &mut PlanScratch, walk: Walk<'_
     if records.emits() && budget.reported() {
         s.reported.insert(root);
     }
-}
-
-/// 層 (ii): 段の有効な着せ替えとコマの描く順（`merged_ids`）と差し込みの決め（`claims`）を作る。
-///
-/// # 合成合流と method ゲート
-///
-/// 層(ii) の対象 id 集合へ、この段のコマ（一番上なら [`PatternState`] の今までの欄、部品の段なら
-/// 部品の欄の `surface_id` の分）を持つ id を合流する。
-/// 合流対象 id 集合 =
-/// `{ 今の bind 集合に属する着せ替えの id } ∪ { bind を含まない always の id } ∪ { この段に現在コマを持つ id のうち
-/// bind を含む組み合わせでないもの、または現在の bind 集合に属するもの }`（bind 所属条件は下記）。整列は既存の animation-sort 2 段規則を**変更せず**適用する（画家のアルゴリズム）。
-/// 各 id で現在コマがあれば**コマが静的な寄与（着せ替えの手順・always の経過 0）を置換**する（各コマは
-/// 直前コマをリセットしてベースへ）。コマ・着せ替えの手順・always の経過 0 のいずれも method ゲート
-/// （[`ComposeMethod::is_implemented`]）を通し、
-/// 描けない語は `debug!`（method 名込み）＋不描画（完全形保持のまま非駆動）。一番上と部品の段は
-/// 読む欄だけが違い、規則は同じ 1 本の経路を通る。
-///
-/// # bind 非所属コマの合流拒否（最後の砦）
-///
-/// 上記の合流で、**当 surface の `bind` を含む組み合わせ**に属する id のコマは `binds.contains(id)` のときだけ
-/// 合流する。`-1` 終端を持たないアニメは末尾到達後に最終コマを保持する仕様ゆえ、着せ替え ID が bind
-/// 集合から外れても保持コマが残り得る。上流の掃除が漏れても**外れたパーツが表示に残らない**
-/// 不変量を合成計画側でも保証する。**bind に属さないアニメ（純 `random` の `interval` 等）のコマは
-/// 無条件で従来どおり合流する**。合成順・重ね順は本ゲートで一切変わらない。
-///
-/// `binds` は全段で同じものを参照するが、参照先の bind animation は「その surface の `animations` に
-/// 定義され `binds` に含まれる」もののみが有効（emo2 の bind パーツ surface は bind を持たない）。
-pub(crate) fn order_bind_layer(s: &mut PlanScratch, level: &Level<'_>) {
-    let (master, surface_id) = (level.master, level.surface_id);
-    // 番号 → 添字の表（同じ番号の animation は畳み込みで 1 つ・先勝ち＝最初の 1 つを指す）。
-    s.anims.clear();
-    for (i, a) in master.animations.iter().enumerate() {
-        s.anims.entry(a.id).or_insert(i);
-    }
-    // `always` は欄が無くても経過 0 を描くので、いつも重ねる対象に入れる（順は同じ規則）。
-    // `bind+always` は着せ替えが有効なときだけ。
-    s.merged_ids.clear();
-    s.merged_ids.extend(
-        master
-            .animations
-            .iter()
-            .filter(|a| {
-                if a.interval.needs_bind() {
-                    level.binds.contains(a.id)
-                } else {
-                    a.interval.is_always()
-                }
-            })
-            .map(|a| a.id),
-    );
-    // 段の欄にコマ（サーフェスを指すコマか取り込んだ絵のコマ）を持つ id を合流（有効な着せ替えでも
-    // `always` でもない id も含む）。上で入れた id と重なったものは整列の後に 1 つへ畳む（上で入れた
-    // id は有効な着せ替えか `always` なので、下の門は通る）。
-    let part = (!level.is_top_level).then_some(surface_id);
-    for id in level.pattern.drawn_ids(part) {
-        // 最後の砦: `bind` を含む組み合わせのコマは bind 集合に属するときだけ
-        // 合流する。純 `bind` のコマは呼ばれて始まったものだけなので、無効でも合流する。bind に属さないアニメは無条件で合流する。
-        if is_gated_animation(master, &s.anims, id) && !level.binds.contains(id) {
-            tracing::debug!(
-                target: "areka_emo_compose",
-                surface_id,
-                animation_id = id,
-                "bind 集合に属さない bind の組み合わせアニメの保持コマ: 合成計画へ合流しない（bindopt 7.1・D9-3）"
-            );
-            continue;
-        }
-        s.merged_ids.push(id);
-    }
-
-    // 段1/段2: animation-sort の2段規則を**変更せず**合流後 id 集合へ適用する（画家のアルゴリズム写像）。Descend（既定）→ id 昇順に描画（大 id が上）。
-    //   Ascend → id 降順に描画（小 id が上）。
-    match level.sort {
-        SortOrder::Descend => s.merged_ids.sort_unstable(),
-        SortOrder::Ascend => s.merged_ids.sort_unstable_by(|a, b| b.cmp(a)),
-        // 知らない値（`Other`・`#[non_exhaustive]` の先）は既定 Descend（id 昇順描画）へ倒す。
-        // 1 シェル 1 度の warn は読み込み側が `shape_issues` で出す。
-        other => {
-            tracing::debug!(
-                target: "areka_emo_compose",
-                surface_id,
-                sort = ?other,
-                "未知の animation-sort: 既定 Descend（id 昇順描画）として扱う"
-            );
-            s.merged_ids.sort_unstable();
-        }
-    }
-    s.merged_ids.dedup();
-
-    crate::bind_steps::claim_inserts(s, level);
-    s.done.clear();
 }
 
 /// 段の入力（層 (i)・層 (ii) の積み荷を作る口が共有する）。
@@ -603,6 +483,8 @@ pub(crate) struct Level<'a> {
     pub(crate) offset_x: i64,
     pub(crate) offset_y: i64,
     pub(crate) is_top_level: bool,
+    /// 段の面の出どころ。
+    pub(crate) origin: OriginId,
 }
 
 impl Level<'_> {
@@ -616,82 +498,28 @@ impl Level<'_> {
         self.pattern.cell(self.part_key(), id)
     }
 
-    /// 面 `surface` をこの段の位置＋ (x, y) に、語 `word` で置く部品の段へ入る積み荷。
-    pub(crate) fn enter(&self, surface: u32, x: i64, y: i64, word: NestWord) -> Step {
+    /// 面 `surface` をこの段の位置＋ (x, y) に、語 `word` で置く部品の段へ入る積み荷。`origin` は置く animation、
+    /// `nth` は着せ替えの手順の中の位置（ほかは 0）。
+    pub(crate) fn enter(
+        &self,
+        surface: u32,
+        x: i64,
+        y: i64,
+        word: NestWord,
+        origin: OriginId,
+        nth: u32,
+    ) -> Step {
         Step::Enter {
             surface,
             x: self.offset_x.saturating_add(x),
             y: self.offset_y.saturating_add(y),
             word,
+            fit: None,
+            opacity: 1.0,
+            origin,
+            nth,
         }
     }
-}
-
-/// 層 (ii) の animation `id` の寄与のうち、手順の展開の要らないもの（今のコマ・`always` の経過 0）を
-/// 積む。今のコマは静的な寄与を置き換える。コマの無い有効な着せ替えで描く手順があるなら、
-/// 積まずに `true` を返す（呼び手が [`crate::bind_steps::push_bind_contribution`] で手順をたどる）。
-///
-/// `anims` は段の面の animation の番号 → 添字の表（[`PlanScratch`] の `anims`）。
-pub(crate) fn push_direct(
-    steps: &mut Vec<Step>,
-    anims: &HashMap<u32, usize>,
-    level: &Level<'_>,
-    id: u32,
-) -> bool {
-    let surface_id = level.surface_id;
-    let offset = (level.offset_x, level.offset_y);
-    let cell = level.cell(id);
-    if let Cell::Imported(frame) = cell {
-        steps.extend(import_op(level.atlas, frame, offset).map(Step::Op));
-        return false;
-    }
-    if let Cell::Frame(frame) = cell {
-        if frame.method.is_implemented() {
-            // 描ける語: frame.surface_id へ (x,y) 累積で入る（循環は取り出すときの visited 判定）。
-            let word = NestWord::of(&frame.method);
-            steps.push(level.enter(frame.surface_id, frame.x, frame.y, word));
-        } else {
-            // 描けない語: 完全形は保持しつつ非駆動＝当該コマ不描画。組むたびの
-            // 知らせは debug（warn は読み込みが `shape_issues` で 1 度だけ出す）。
-            tracing::debug!(
-                target: "areka_emo_compose",
-                surface_id,
-                animation_id = id,
-                method = ?frame.method,
-                "描けない語の現在コマ: 不描画 skip（完全形保持・非駆動）"
-            );
-        }
-        return false;
-    }
-    // 同 id の animation は fold 段で単一化済み（先勝ち）ゆえ表の 1 つで足りる。
-    let Some(anim) = anims.get(&id).map(|&i| &level.master.animations[i]) else {
-        return false;
-    };
-    if anim.interval.is_always() {
-        match always_rest_target(level.world, anim, cell, surface_id) {
-            Some(RestTarget::Pattern(p)) => {
-                let word = NestWord::of(&ComposeMethod::from_name(p.method.as_str()));
-                steps.push(level.enter(p.surface_id as u32, p.x, p.y, word));
-            }
-            Some(RestTarget::Picture(frame)) => {
-                steps.extend(import_op(level.atlas, frame, offset).map(Step::Op));
-            }
-            None => {}
-        }
-        return false;
-    }
-    // コマ無しの有効な着せ替え: 読み込みのときに作った手順を積む（合成のたびに語を引き直さない）。
-    if level.world.bind_steps(surface_id, id).is_empty() {
-        // `bind` を含む組み合わせ（コマが無いあいだは描かない）か、描くコマが無い: 静的な寄与は無い（再生は seriko の領分）。
-        tracing::debug!(
-            target: "areka_emo_compose",
-            surface_id,
-            animation_id = id,
-            "有効な着せ替えに描く手順が無い: 静的合成へ寄与なし"
-        );
-        return false;
-    }
-    true
 }
 
 /// 合成の失敗の記録: 面で初めてなら `error!`、2 度目からは `debug!`（[`PlanScratch`] の `failed_reported`）。
@@ -812,7 +640,14 @@ pub(crate) fn build_plan(
         .world()
         .get_resource::<crate::atlas_bind::AsisPictures>()
         .map_or(&empty, |a| &a.0);
-    let dropped = crate::plan_cap::cap_pixels(out_ops, extent, atlas, asis);
+    let dropped = crate::plan_cap::cap_pixels(
+        out_ops,
+        &scratch.marks,
+        &mut scratch.nests,
+        extent,
+        atlas,
+        asis,
+    );
     if dropped > 0 {
         // 切った所から始まる入れ子は中身を捨てたので開かない（閉じていない段は計画の終わりで閉じる）。
         let kept = out_ops.len();
@@ -831,27 +666,6 @@ pub(crate) fn build_plan(
     // 分類2: surface 存在＋外形非ゼロ → 正常系。out_ops が空でも（全透明・空 bind 集合）Err に
     // しない（静的外形どおりの空命令列＝全透明返却）。
     Ok(extent)
-}
-
-/// 指定 animation id が当 surface の **`bind` を含む組み合わせ**のアニメか。
-///
-/// [`push_bind_layer`] の層(ii) 合流条件が「組み合わせのコマは bind 集合に属することを要求する」
-/// ための判定。当 surface の `animations` から id を番号 → 添字の表 `anims` で引き、interval が
-/// 純 `bind` でない着せ替えの種類なら真。**当 surface に定義の無い id・純 `bind`・bind 種でない id（純 `random` の `interval` 等）は
-/// 偽**で、追加ゲートを受けず無条件に合流する。
-///
-/// 判定は `emo-compose` が既に持つ [`Interval`]（転記層由来）だけで閉じており、bind 種の語彙を
-/// 求めて seriko へ依存を逆流させない（依存の向きは parsers → areka → seriko →
-/// emo-compose で、逆流させない）。同 id の animation は fold 段で単一化済みゆえ表の 1 つで足りる。
-fn is_gated_animation(
-    master: &SurfaceMaster,
-    anims: &HashMap<u32, usize>,
-    animation_id: u32,
-) -> bool {
-    anims
-        .get(&animation_id)
-        .map(|&i| &master.animations[i].interval)
-        .is_some_and(|interval| interval.needs_bind() && !matches!(interval, Interval::Bind))
 }
 
 /// 指定 surface id の [`SurfaceMaster`] と [`AtlasBinding`] を同時に読む（本 module 内補助）。

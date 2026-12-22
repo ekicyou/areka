@@ -136,3 +136,19 @@ fn nan_opacity_under_invisible_parent_still_warns_once() {
     );
     assert!(log.contains("nan-under-hidden"), "実体名が要る: {log}");
 }
+
+#[test]
+fn nan_group_opacity_warns_once() {
+    let mut world = World::new();
+    let (root, n, _) = node_with_child(&mut world, 1.0);
+    world.entity_mut(n).insert(VisualGroup {
+        opacity: f32::NAN,
+        ..VisualGroup::new(MixMode::default())
+    });
+    let mut filler = Filler::new(&mut world);
+    let log = capture_under_filter("warn", || {
+        filler.run(&mut world, root);
+        filler.run(&mut world, root);
+    });
+    assert_eq!(log.matches(NAN_TEXT).count(), 1, "{log}");
+}

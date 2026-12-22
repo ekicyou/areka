@@ -389,6 +389,18 @@ pub(crate) fn plan_of(
     crate::Composer::new().plan(world, atlas, surface_id, binds, pattern)
 }
 
+/// 項も出どころも無い計画（計画の列へ足す口に渡す器）。
+pub(crate) fn empty_plan() -> DrawPlan {
+    DrawPlan {
+        surface_id: 0,
+        base_surface: 0,
+        extent: Extent { w: 0, h: 0 },
+        items: Vec::new(),
+        origins: Vec::new(),
+        item_origins: Vec::new(),
+    }
+}
+
 /// 計画の絵の項を (絵, 位置) の列で返す（絵の項でない項があれば落とす）。
 pub(crate) fn plan_images(plan: &DrawPlan) -> Vec<(ElementId, Transform)> {
     plan.items

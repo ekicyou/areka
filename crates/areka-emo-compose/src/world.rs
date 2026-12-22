@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use areka_parsers::shell::{Shell, SortOrder};
+use areka_parsers::shell::{OsuwariPoint, Shell, SortOrder};
 use bevy_ecs::prelude::{Component, Entity, Resource};
 use bevy_ecs::world::World;
 
@@ -42,6 +42,10 @@ pub struct SurfaceIndex(pub HashMap<u32, Entity>);
 /// 同じ持ち主の同じ鍵は後勝ち確定済み（fold が上書きする）。
 #[derive(Debug, Default, Resource)]
 pub struct AliasMap(pub SurfaceKeys);
+
+/// 面の番号ごとのお座り位置（軸ごとに後の値が勝つ・書いていない面は載らない）。
+#[derive(Debug, Default, Resource)]
+pub(crate) struct OsuwariPoints(pub(crate) HashMap<u32, OsuwariPoint>);
 
 /// `animation-sort`／`collision-sort` の実効ソート順キー。
 ///
@@ -195,11 +199,22 @@ impl EmoWorld {
     pub fn hit_regions(&self, id: u32) -> Option<&[areka_parsers::shell::Collision]> {
         let entity = *self.world.resource::<SurfaceIndex>().0.get(&id)?;
         if let Some(regions) = self.world.get::<crate::hit_import::HitRegions>(entity) {
-            return Some(&regions.0);
+            return Some(&regions.list);
         }
         self.world
             .get::<SurfaceMaster>(entity)
             .map(|m| m.collisions.as_slice())
+    }
+
+    /// [`EmoWorld::hit_regions`] の列のうち、広げ・縮めて裏返した入れ子から持ち込んだ `region` の
+    /// （列の中の番号, 写し）を番号の昇順に。写しの無い `region` は欄の位置にそのまま置く。
+    pub fn hit_region_maps(&self, id: u32) -> &[(usize, crate::hit_map::RegionMap)] {
+        self.world
+            .resource::<SurfaceIndex>()
+            .0
+            .get(&id)
+            .and_then(|&entity| self.world.get::<crate::hit_import::HitRegions>(entity))
+            .map_or(&[], |regions| &regions.maps)
     }
 
     /// 土台の絵の決定の結果（層 0 として使った画像と、`element0` が在って使わなかった画像）。
@@ -279,6 +294,11 @@ impl EmoWorld {
     /// 残る）。
     ///
     /// 最後に全部の面の外形を求めて表（[`SurfaceExtents`]）に置く（合成とシェルの外形はそこから引く）。
+    /// 行ごとの描く大きさと反転の表（[`ElementFits`]）は、画像と動く絵の行を外形の前に、入れ子の面の行を
+    /// 外形と一緒に求める。広げ・裏返した入れ子の行が在れば、その大きさで持ち込む当たり判定の領域を組み直す
+    /// （記録は構築のときに出ているので黙らせる）。
+    ///
+    /// [`ElementFits`]: crate::fit::ElementFits
     pub fn bind_atlas(&mut self, atlas: &areka_emo_atlas::AtlasTable, set: areka_emo_atlas::SetId) {
         debug_assert!(
             self.world
@@ -291,8 +311,18 @@ impl EmoWorld {
         crate::atlas_bind::bind_atlas(&mut self.world, atlas, set);
         crate::film::decompose(&mut self.world, atlas);
         crate::import::bind_imports(&mut self.world, atlas, set);
-        let extents = crate::plan::build_extents(self, atlas);
+        let pictures = crate::fit::ElementFits::of_pictures(self, atlas);
+        self.world.insert_resource(pictures);
+        let (extents, nested) = crate::plan::build_extents(self, atlas);
         self.world.insert_resource(extents);
+        let sized_nests = !nested.0.is_empty();
+        self.world
+            .resource_mut::<crate::fit::ElementFits>()
+            .0
+            .extend(nested.0);
+        if sized_nests {
+            crate::hit_import::attach_hit_regions(self, Records::Quiet);
+        }
     }
 
     /// 面 `id` の外形（束縛のときに求めた表から引く）。表に無い（[`EmoWorld::bind_atlas`] の前・面が無い）
@@ -302,6 +332,15 @@ impl EmoWorld {
             .get_resource::<SurfaceExtents>()
             .and_then(|t| t.0.get(&id).copied())
             .unwrap_or(crate::plan::Extent { w: 0, h: 0 })
+    }
+
+    /// 面 `surface` の element の並びの `row` 番目の、描く大きさと反転（元の大きさのまま描く行は `None`）。
+    pub(crate) fn element_fit(&self, surface: u32, row: usize) -> Option<crate::fit::Fit> {
+        self.world
+            .get_resource::<crate::fit::ElementFits>()?
+            .0
+            .get(&(surface, row))
+            .copied()
     }
 
     /// 動く絵の子の定義（無ければ `None`）。`ElementKind::Film(id)` の element が在れば必ず `Some`。
@@ -353,6 +392,15 @@ impl EmoWorld {
     pub fn surface(&self, id: u32) -> Option<&SurfaceMaster> {
         let entity = *self.world.resource::<SurfaceIndex>().0.get(&id)?;
         self.world.get::<SurfaceMaster>(entity)
+    }
+
+    /// 面 `id` のお座り位置（`point.osuwaripos` を書いていない面は `None`）。
+    pub fn osuwari_point(&self, id: u32) -> Option<OsuwariPoint> {
+        self.world
+            .get_resource::<OsuwariPoints>()?
+            .0
+            .get(&id)
+            .copied()
     }
 
     /// 常駐する surface id を昇順（決定的）で列挙する。

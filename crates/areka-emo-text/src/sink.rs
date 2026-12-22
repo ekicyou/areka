@@ -38,6 +38,10 @@ pub enum TextMsg {
     TalkEnded,
     /// 再生が選択待ちに入った（[`dola::cue::CueSink::choice_wait_began`] の写し）。
     ChoiceWaitBegan,
+    /// 選択待ちを次の追記の台本へ引き継ぐ（[`dola::cue::CueSink::choice_wait_kept`] の写し）。
+    ChoiceWaitKept,
+    /// 引き継ぐはずだった選択待ちが終わった（[`dola::cue::CueSink::choice_wait_dropped`] の写し）。
+    ChoiceWaitDropped,
     /// 置き直しの知らせ（[`dola::cue::CueSink::origin_set`] の、前の起点が在る物だけ）。
     Origin(OriginNotice),
 }
@@ -167,6 +171,24 @@ impl dola::cue::CueSink for EmoTextSink {
         }
     }
 
+    /// 選択待ちの引き継ぎを [`TextMsg::ChoiceWaitKept`] として合図と同じ口へ積む。
+    fn choice_wait_kept(&mut self) {
+        if self.tx.send(TextMsg::ChoiceWaitKept).is_err() {
+            tracing::error!(
+                "EmoTextSink::choice_wait_kept: UI text drain already stopped; choice wait carry dropped"
+            );
+        }
+    }
+
+    /// 引き継いだ選択待ちの終わりを [`TextMsg::ChoiceWaitDropped`] として合図と同じ口へ積む。
+    fn choice_wait_dropped(&mut self) {
+        if self.tx.send(TextMsg::ChoiceWaitDropped).is_err() {
+            tracing::error!(
+                "EmoTextSink::choice_wait_dropped: UI text drain already stopped; choice wait end dropped"
+            );
+        }
+    }
+
     /// 置き直しの知らせだけを [`TextMsg::Origin`] として合図と同じ口へ積む。最初の起点の知らせは
     /// 送らない（文字の層は起点を持たない）。積めなかったときは `preview` と同じく `error!` 1 行のみ。
     fn origin_set(&mut self, notice: OriginNotice) {
@@ -183,7 +205,7 @@ impl dola::cue::CueSink for EmoTextSink {
 ///
 /// cue の処理（状態機械適用等）を `on_cue`、先渡し（[`TextMsg::Upcoming`]）を `on_upcoming`、
 /// トークの印と置き直しの知らせ（[`TextMsg::TalkEnded`]・[`TextMsg::ChoiceWaitBegan`]・
-/// [`TextMsg::Origin`] のどれかだけが渡る）を `on_talk_mark` で差し込む。`on_cue` の 2 つ目は [`TextMsg::ProbedCue`] の口（`Cue` なら `None`）。
+/// [`TextMsg::ChoiceWaitKept`]・[`TextMsg::ChoiceWaitDropped`]・[`TextMsg::Origin`] のどれかだけが渡る）を `on_talk_mark` で差し込む。`on_cue` の 2 つ目は [`TextMsg::ProbedCue`] の口（`Cue` なら `None`）。
 /// 終了経路はちょうど 2 つ:
 ///
 /// - [`TextMsg::Close`] 受領 → `Ok(ControlFlow::Break(()))`（受け取りはどれも呼ばれない・
@@ -206,9 +228,11 @@ pub fn handle_text_msg_with<E>(
             on_cue(cue, Some(probe)).map(|()| ControlFlow::Continue(()))
         }
         TextMsg::Upcoming(upcoming) => on_upcoming(upcoming).map(|()| ControlFlow::Continue(())),
-        mark @ (TextMsg::TalkEnded | TextMsg::ChoiceWaitBegan | TextMsg::Origin(_)) => {
-            on_talk_mark(mark).map(|()| ControlFlow::Continue(()))
-        }
+        mark @ (TextMsg::TalkEnded
+        | TextMsg::ChoiceWaitBegan
+        | TextMsg::ChoiceWaitKept
+        | TextMsg::ChoiceWaitDropped
+        | TextMsg::Origin(_)) => on_talk_mark(mark).map(|()| ControlFlow::Continue(())),
     }
 }
 

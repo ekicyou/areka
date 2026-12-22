@@ -116,9 +116,9 @@ pub(super) fn start_close_talk(
 /// close 握手開始: 「すべて」の値なら `OnCloseAll`、そうでなければ `OnClose` の GET を送り
 /// `ClosePending` へ遷移する。
 pub(super) fn begin_close(mut state: State, reason: CloseReason) -> (State, Vec<Action>) {
-    // close 系遷移の掃除点。`CloseRequest` の**受領**（active talk 中の保留記録）では
-    // 掃除しない——保留は遷移ではなく、そこで帳簿を消すと選択が棄却されてバリアが解けず、
-    // 待っている `TalkDone` が永遠に来ないため握手そのものが進まなくなる。
+    // close 系遷移の掃除点。`CloseRequest` の**受領**（active talk 中の保留記録）で帳簿だけを消すと、
+    // 選択が棄却されてバリアが解けず、待っている `TalkDone` が来ない。受領の側で消すのは、
+    // `CancelChoice` と組で行う `choice_carry::release_for_pending` だけである。
     super::clear_choice_ledger(&mut state, "close_handshake_begin");
     // 通常 close 握手は会話なしの作り方で行う（online と balloon だけ写しから残す）。
     let snapshot = state.snapshot_without_talk();

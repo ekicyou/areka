@@ -18,6 +18,7 @@
 //! 汎用の通知の入口（外から頼まれた許可表のイベントを定常でだけ送る）の判断
 //! [`on_raise_event`] と、`\![get,property]` の返しのイベントの判断 [`on_property_event`] もここに置く。
 
+use super::choice_carry::release_for_pending;
 use super::close::{TalkWaitTick, deadline_from, talk_wait_tick};
 use super::{
     Action, ActiveTalk, Input, Phase, State, TermCause, clear_choice_ledger, events, phase_label,
@@ -43,7 +44,8 @@ pub(crate) struct ChangeState {
 ///
 /// 終了の保留が無い `Steady{talk: None}` が受理する。終了の保留が無い `Steady{talk: Some}` は
 /// 要求を [`State::pending_change`] に控え、そのトークの完了で [`consume_pending`] が消化する
-/// （保留の間 [`State::change`] は空のまま）。それ以外（終了の保留あり・保留済み・起動系列・
+/// （保留の間 [`State::change`] は空のまま。選択肢の待ちに着いていれば [`release_for_pending`] で解いて
+/// トークを終わらせる）。それ以外（終了の保留あり・保留済み・起動系列・
 /// 終了系列・切替の相）は `warn!` の上で「切替の中止（受理しなかった）」を通知し、状態を変えない
 /// （受理しなかった要求は必ず UI へ返し、UI の目印を残さない）。
 pub(super) fn on_change_ghost(mut state: State, req: ChangeRequest) -> (State, Vec<Action>) {
@@ -56,7 +58,8 @@ pub(super) fn on_change_ghost(mut state: State, req: ChangeRequest) -> (State, V
         (Phase::Steady { talk: Some(_) }, None) => {
             tracing::info!(target: "kanade", event = "change_pending", to = %req.target.name, raise_event = req.raise_event, "再生中に切替の要求を受けた——トークの完了まで保留する");
             state.pending_change = Some(req);
-            return (state, Vec::new());
+            let actions = release_for_pending(&mut state);
+            return (state, actions);
         }
         _ => Some("not_steady"),
     };

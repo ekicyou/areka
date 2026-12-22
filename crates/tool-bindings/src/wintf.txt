@@ -6,6 +6,7 @@
   AdjustWindowRectExForDpi
   BeginDeferWindowPos
   CCM_GETVERSION
+  CHILDID_SELF
   CLSCTX_INPROC_SERVER
   CLSID_D2D1ColorManagement
   CLSID_D2D1WhiteLevelAdjustment
@@ -195,17 +196,33 @@
   DeleteObject
   DestroyCursor
   DestroyWindow
+  DWMWA_CLOAK
+  DWMWA_CLOAKED
+  DWMWA_EXTENDED_FRAME_BOUNDS
   DispatchMessageW
   DispatcherQueueOptions
   DragFinish
   DragQueryFileW
   DuplicateHandle
   DwmFlush
+  DwmGetWindowAttribute
+  DwmSetWindowAttribute
   ERROR_ACCESS_DENIED
   ERROR_INSUFFICIENT_BUFFER
   ERROR_INVALID_WINDOW_HANDLE
   ERROR_NOT_FOUND
   ERROR_SUCCESS
+  EVENT_OBJECT_CLOAKED
+  EVENT_OBJECT_DESTROY
+  EVENT_OBJECT_HIDE
+  EVENT_OBJECT_LOCATIONCHANGE
+  EVENT_OBJECT_NAMECHANGE
+  EVENT_OBJECT_REORDER
+  EVENT_OBJECT_SHOW
+  EVENT_OBJECT_UNCLOAKED
+  EVENT_SYSTEM_FOREGROUND
+  EVENT_SYSTEM_MINIMIZEEND
+  EVENT_SYSTEM_MINIMIZESTART
   E_FAIL
   E_INVALIDARG
   E_NOTIMPL
@@ -216,6 +233,7 @@
   EnumThreadWindows
   EnumWindows
   FILETIME
+  GA_PARENT
   GA_ROOT
   GCLP_HMODULE
   GENERIC_READ
@@ -301,6 +319,7 @@
   HTCAPTION
   HTCLIENT
   HTTRANSPARENT
+  HWINEVENTHOOK
   HWND
   HWND_BOTTOM
   HWND_NOTOPMOST
@@ -366,6 +385,7 @@
   IWICPalette::{HasAlpha}
   IWICPixelFormatInfo2::{SupportsTransparency}
   InitCommonControlsEx
+  InternalGetWindowText
   IsIconic
   IsWindow
   IsWindowVisible
@@ -391,12 +411,17 @@
   MonitorFromPoint
   MonitorFromWindow
   NONCLIENTMETRICSW
+  OBJID_CLIENT
+  OBJID_WINDOW
   OSVERSIONINFOW
+  OpenProcess
   PM_REMOVE
   POINT
+  PROCESS_QUERY_LIMITED_INFORMATION
   PeekMessageW
   PostMessageW
   PostThreadMessageW
+  QueryFullProcessImageNameW
   QueryThreadCycleTime
   RECT
   RPC_E_CHANGED_MODE
@@ -448,6 +473,7 @@
   SetLayeredWindowAttributes
   SetParent
   SetProcessDpiAwarenessContext
+  SetWinEventHook
   SetWindowLongPtrW
   SetWindowPos
   SetWindowTextW
@@ -476,6 +502,7 @@
   TTTOOLINFOW
   TrackMouseEvent
   TranslateMessage
+  UnhookWinEvent
   UnregisterWaitEx
   VK_CONTROL
   VK_ESCAPE
@@ -505,6 +532,7 @@
   WICRect
   WINCODEC_ERR_PALETTEUNAVAILABLE
   WINDOWPOS
+  WINEVENT_OUTOFCONTEXT
   WM_ACTIVATE
   WM_ACTIVATEAPP
   WM_CANCELMODE

@@ -7,8 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use areka_parsers::shell::{
-    Animation, AppendTarget, DrawMethod, Element, ElementOptions, ElementPath, Interval, Pattern,
-    PatternWait, Surface,
+    AppendTarget, DrawMethod, Element, ElementOptions, ElementPath, Surface,
 };
 
 use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize, RPC_E_CHANGED_MODE};
@@ -81,26 +80,6 @@ pub(crate) fn set<'a>(surfaces: &'a [Surface], base: &'a Path) -> SurfaceSet<'a>
         alpha_params: params(UseSelfAlpha::On),
         appends: 0..0,
     }
-}
-
-/// 着せ替えのシェル: 面 `base` の `interval` のアニメーションが `overlay` で面 3000 を参照し、
-/// 面 3000 は `rel` だけを持つ。
-pub(crate) fn dressed_shell(mut base: Surface, interval: Interval, rel: &str) -> Vec<Surface> {
-    base.animations = vec![Animation {
-        options: Default::default(),
-        id: 0,
-        interval,
-        patterns: vec![Pattern {
-            index: 0,
-            method: DrawMethod::new("overlay".to_string()),
-            surface_id: 3000,
-            target: "3000".into(),
-            wait: PatternWait::fixed(0),
-            x: 0,
-            y: 0,
-        }],
-    }];
-    vec![base, surface(3000, vec![elem(0, rel)])]
 }
 
 // ---- 偽の読み手へ登録する絵 ----
@@ -254,10 +233,8 @@ pub(crate) const FELL_BACK: &str =
 pub(crate) const KEYED: &str = "bake: element を抜き色（左上の 1 画素と同じ色）で透過しました";
 /// 元画像が 0 寸の絵の `warn!`。
 pub(crate) const ZERO_WARN: &str = "元画像が 0 寸です";
-/// 着せ替えのアニメーションからだけ参照される面の全透明の絵の `debug!`。
-pub(crate) const BIND_DEBUG: &str = "着せ替え（bind）のアニメーションからだけ参照される面の絵です";
-/// 全透明でトリム後 0 寸の絵の `warn!`。
-pub(crate) const CLEAR_WARN: &str = "全透明（α=0）でトリム後 0 寸です";
+/// 全透明でトリム後 0 寸の絵の `debug!`。
+pub(crate) const CLEAR_DEBUG: &str = "全透明（α=0）でトリム後 0 寸です";
 
 // ---- emo2 のシェル ----
 

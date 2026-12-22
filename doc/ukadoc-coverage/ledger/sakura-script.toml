@@ -545,15 +545,15 @@ note = """
 """
 
 [entry."ukadoc:list_sakura_script:_5cC:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "balloon-append-tags"
 priority = "A1"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる（タグが消える）— decode_bare の既定の腕から decode_passthrough_bare へ落ちて Raw になり、compile の catch-all が cue を作らずに捨てる。前のトークへの追記にならず、compile が台本の先頭へ前置する ClearAll でバルーンが空になってから表示される。
-ログ: 出る（compile の catch-all の debug! 記録）。
+壊れ方: 見た目の差 — decode_bare の \"C\" の腕が Append を作る。台本の先頭にあれば、compile が追記の合図を置いて頭の ClearAll を置かず、前の台詞の後ろへ書き足す（字の無い台本では前の台詞がそのまま残る）。先頭でない \\C は何もしない。SSP との違いは、同じ行に大きい字を書き足すと行の下端をそろえるので、その行の前の字が動くこと。
+ログ: 出ない（正常経路）。
 [群: バルーンの追記と選択肢のタイムアウト抑止]
 [語境界の欠陥: 本文の半角 [ で直前のタグと本文が消える。areka-P0-sakura-tag-word-boundary 所有]
 [頻度: 里々 11 / YAYA 4（wiki の作例の文書数＝弱い代理。数えた綴りは \\C。綴りが短く別の語の一部にも当たるぶん過大に出る。検索が大小文字を区別しないので \\c と同じ数になり、両者を分けられない）]
@@ -2954,7 +2954,7 @@ priority = "A2"
 values = []
 links = []
 note = """
-実装済み。`\\![set,alignmenttodesktop,方向]` と同じに扱う（同じ受け口・同じ語の読み・同じ寿命）。`bottom` と `top` のほか、`left`・`right`・`free`・`default` も同じに受ける。`osuwari` のうち基準の矩形に座る分も同じに受ける。
+実装済み。`\\![set,alignmenttodesktop,方向]` と同じに扱う（同じ受け口・同じ語の読み・同じ寿命）。`bottom` と `top` のほか、`left`・`right`・`free`・`default` も同じに受ける。`osuwari` も同じに受ける（基準の矩形に座る分と、ほかのアプリの窓に座る分）。
 壊れ方: 無い。
 ログ: `\\![set,alignmenttodesktop,方向]` の項と同じ。
 根拠の場所: crates/areka-runtime/src/consumer_ledger.rs の正準台帳が (set, alignmenttodesktop) と (set, alignmentondesktop) を窓の位置の指令の受け口（MoveCueSink）へ登記し、語の読みは crates/areka-placement/src/script_alignment.rs の parse_alignment_word、窓へ当てるのは同じファイルの apply_script_alignment。
@@ -2970,7 +2970,7 @@ priority = "A2"
 values = []
 links = []
 note = """
-実装済み。指令の位置の現スコープのキャラクターの窓を、その窓がいるモニタの作業領域の指定した辺（`top`・`bottom`・`left`・`right`）へすぐ沿わせ、沿わせない方の軸の位置は保つ。`free` は吸着を外して窓を今の位置に留め、`default` は descript の向きへ戻す（辺の向きならその辺へ沿わせる）。語の前後の空白は除き、大文字小文字は区別しない。方向に `osuwari` を書くと、そのうち基準の矩形に座る分も受ける（descript の `seriko.alignmenttodesktop` に `osuwari` を書いたときと同じに座る）。
+実装済み。指令の位置の現スコープのキャラクターの窓を、その窓がいるモニタの作業領域の指定した辺（`top`・`bottom`・`left`・`right`）へすぐ沿わせ、沿わせない方の軸の位置は保つ。`free` は吸着を外して窓を今の位置に留め、`default` は descript の向きへ戻す（辺の向きならその辺へ沿わせる）。語の前後の空白は除き、大文字小文字は区別しない。方向に `osuwari` を書くと、基準の矩形に座る分とほかのアプリの窓に座る分（`--target=`）を受ける（descript の `seriko.alignmenttodesktop` に `osuwari` を書いたときと同じに座る）。
 変えた向きは、以後のドラッグの縛り・表情の切り替えで窓の大きさが変わったとき・作業領域が変わったとき・`\\![move]` で、descript に同じ向きを書いたときと同じに効く（作業領域が変わったときは、descript でも台本でも `top`・`bottom`・`left`・`right` のどの辺へも沿わせ直す）。ドラッグの途中で向きが変わったときは、そのドラッグの終わりまで始めの向きで縛る。バルーンは窓に付いて動き、窓の位置は位置の記憶に書かない。
 変えた向きはゴーストが終わるまで保つ（シェルの切り替えと SHIORI だけの読み直しでも保つ）。次の起動とゴーストの読み直しでは descript の向きから始める（記憶に持ち越さない）。
 読めない語は `free` と同じに吸着を外して窓を今の位置に留める（SSP 2.9.18 の測りに合わせる）。値が欠けているとき（空や空白だけの値を含む）は何も変えない。どちらもトークは止めない。
@@ -3148,7 +3148,7 @@ priority = "A1"
 values = ["交わり"]
 links = []
 note = """
-壊れ方: 該当なし。compile の汎用 \\! コマンドの腕が今までどおり汎用のキャリアへ転記した後に、set,choicetimeout だけは時間の欄を parse_choice_timeout（crates/areka-sakura/src/compile.rs）で読み、ミリ秒を秒へ変えて最後の値を選択待ちの区切り（WaitForChoice の timeout）へ焼く。kanade の期限の判定（choice_deadline）が表示の終わり＋その時間で OnChoiceTimeout を出す。0 と負の値は時間切れにしない。時間の省略・空欄は既定（30 秒）へ戻す。同じ台本に複数あれば最後のものが勝ち、終わりのタグ（\\e・\\-）より後ろは数えない。効くのはその台本の中だけ。整数として読めない値は既定として扱う。dola の再生層は選択待ちの区切りをこの値で飛ばしも解きもしない。
+壊れ方: 該当なし。compile の汎用 \\! コマンドの腕が今までどおり汎用のキャリアへ転記した後に、set,choicetimeout だけは時間の欄を parse_choice_timeout（crates/areka-sakura/src/compile.rs）で読み、ミリ秒を秒へ変えて最後の値を選択待ちの区切り（WaitForChoice の timeout）へ焼く。kanade の期限の判定（choice_deadline）が表示の終わり＋その時間で OnChoiceTimeout を出す。0 と負の値は時間切れにしない。時間の省略・空欄は既定（30 秒）へ戻す。同じ台本に複数あれば最後のものが勝ち、終わりのタグ（\\e・\\-）より後ろは数えない。効くのはその台本の中だけ。ただし、選択肢の待ちを引き継ぐ追記の台本（先頭が \\C）に待ち時間の指定が無ければ、指定した値のまま続く。整数として読めない値は既定として扱う。dola の再生層は選択待ちの区切りをこの値で飛ばしも解きもしない。
 ログ: 出る（整数として読めない値のときだけ、warn! の記録 choice_timeout_unreadable を台本の値付きで 1 件残す。読めた値・省略では出ない。配送先の 3 つの受け口は今までどおり担当外の名前として debug! を残す）。
 語彙の登記: doc/COMPAT_ARCHITECTURE.md の「compile 側時間指令 allowlist」の行がこの綴りを逐語で名指ししており、compile が実際に読むのはこの綴りだけである（他の時間の指令は sakura-time-directives の担当のまま）。
 [テーマ: 選択肢の待ち時間を決められず、利用者が返事をする間合いを台本で作れない]
@@ -3891,18 +3891,18 @@ note = """
 """
 
 [entry."ukadoc:list_sakura_script:_5c_2a:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "balloon-append-tags"
 priority = "A1"
 values = ["交わり"]
 links = []
 note = """
-壊れ方: 黙って壊れる（タグが消える）— decode_bare の既定の腕から decode_passthrough_bare へ落ちて Raw になり、compile の catch-all が cue を作らずに捨てる。選択肢のタイムアウト抑止が効かず、既定の待ち時間で選択肢が消える。
-ログ: 出る（compile の catch-all の debug! 記録）。
+壊れ方: 該当なし。decode_bare の \"*\" の腕が NoChoiceTimeout を作り、compile が選択肢の待ち時間を「時間切れなし」にする。\\![set,choicetimeout,時間] と両方あれば後に書いた方が勝つ。効くのはその台本の中だけ。ただし、選択肢の待ちを引き継ぐ追記の台本（先頭が \\C）に待ち時間の指定が無ければ、時間切れなしのまま続く。
+ログ: 出ない（正常経路）。
 [群: バルーンの追記と選択肢のタイムアウト抑止]
 [語境界の欠陥: 本文の半角 [ で直前のタグと本文が消える。areka-P0-sakura-tag-word-boundary 所有]
-[テーマ: 選択肢が待たずに消えるので、利用者が読み終える前に返事の機会が失われる]
+[テーマ: 選択肢を時間切れにしない指定が無いと、利用者が読み終える前に返事の機会が失われる]
 [頻度: 里々 3 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\*。綴りが短く別の語の一部にも当たるぶん過大に出る。* と ? は文字としてそのまま引いたので実際の書かれ方には当たらず過小に出る。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
 """
 

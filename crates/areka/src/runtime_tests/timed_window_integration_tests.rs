@@ -37,7 +37,7 @@ fn boot(builder: ScriptedShioriBackendBuilder) -> SpineHarness {
         true,
         SeatChoices {
             seat_with_kanade: true,
-            boxes: None,
+            ..SeatChoices::default()
         },
     );
     let gw = harness

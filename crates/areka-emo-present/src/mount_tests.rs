@@ -219,9 +219,7 @@ fn the_only_child_of_the_surface_is_a_native_size_source_over_group() {
     let group = mount.group();
     assert_eq!(
         world.get::<VisualGroup>(group),
-        Some(&VisualGroup {
-            mix: MixMode::default()
-        }),
+        Some(&VisualGroup::new(MixMode::default())),
         "まとめの重ね方は SOURCE_OVER"
     );
     let arr = world.get::<Arrangement>(group).expect("まとめの配置");

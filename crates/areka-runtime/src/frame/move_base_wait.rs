@@ -2,6 +2,7 @@
 
 use areka_emo_compose::ScaleRatio;
 use areka_emo_present::NeverShown;
+use areka_emo_present::presenter::ShownOsuwariPoint;
 use areka_placement::diag::PlacementRoute;
 use areka_placement::dpi_sync::{self, HoldSite};
 use areka_placement::follow::{Anchored, ShownShellScale, resit_osuwari};
@@ -131,6 +132,9 @@ impl<S: ShownRatioSource + ?Sized> ShownRatioSource for Landed<'_, S> {
     }
     fn physical_size(&self, scope: u32) -> Option<(u32, u32)> {
         self.shown.physical_size(scope)
+    }
+    fn osuwari_point(&self, scope: u32) -> Option<ShownOsuwariPoint> {
+        self.shown.osuwari_point(scope)
     }
 }
 

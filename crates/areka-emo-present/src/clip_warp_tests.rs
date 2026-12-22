@@ -1,14 +1,6 @@
 //! `--clipping` の切り抜いた絵の画素を、等倍と拡大の WARP の画面の外の描き手で固める檻。
 
-use std::num::NonZeroU32;
-use std::path::Path;
-
-use areka_emo_atlas::{
-    AlphaParams, AnimatedImage, AnimationFrame, AnimationInfo, AnimationLimits, DecodedImage,
-    MemoryDecoder, PackConfig, SetId, SurfaceSet, UseSelfAlpha, bake_with_limits,
-};
-use areka_emo_compose::{BindSet, ComposeMode, Composer, EmoWorld, PatternState};
-use areka_parsers::shell::parse;
+use areka_emo_compose::{BindSet, ComposeMode, Composer, PatternState};
 use bevy_ecs::prelude::*;
 use windows_numerics::Matrix3x2;
 use wintf::ecs::{Visual, render_tree_offscreen, warp_d2d_device};
@@ -292,75 +284,18 @@ const FRAME_COLORS: [Px; 2] = [RED, BLUE];
 
 /// 40×40・2 コマの APNG（矩形 (10,10)〜(30,30) の中がコマごとの色、外は緑）を `--clipping` で (5,5) に置いた面 0。
 fn film_scene() -> Scene {
-    let base = Path::new("shell/master");
-    let frames: Vec<DecodedImage> = FRAME_COLORS
-        .iter()
-        .map(|&inside| {
-            let bgra = picture(40, 40, |x, y| {
-                if (10..30).contains(&x) && (10..30).contains(&y) {
-                    inside
-                } else {
-                    GREEN
-                }
-            });
-            DecodedImage {
-                width: 40,
-                height: 40,
-                stride: 160,
-                bgra,
-                has_alpha: true,
+    let frames = FRAME_COLORS.map(|inside| {
+        picture(40, 40, |x, y| {
+            if (10..30).contains(&x) && (10..30).contains(&y) {
+                inside
+            } else {
+                GREEN
             }
         })
-        .collect();
-    let animated = AnimatedImage {
-        frames: frames
-            .iter()
-            .map(|image| AnimationFrame {
-                image: image.clone(),
-                delay_ms: 100,
-            })
-            .collect(),
-        loop_count: areka_emo_atlas::LoopCount::Finite(NonZeroU32::new(2).unwrap()),
-    };
-    let mut dec = MemoryDecoder::new();
-    let path = base.join("anim.png");
-    dec.insert_animated_unmultiplied(&path, Ok(frames[0].clone()), Ok(animated.clone()));
-    dec.insert_animated(
-        &path,
-        AnimationInfo {
-            width: 40,
-            height: 40,
-            frame_count: 2,
-        },
-        Ok(frames[0].clone()),
-        Ok(animated),
-    );
-    let shell = parse(
-        "charset,UTF-8
-surface0
-{
-element0,overlay,anim.png,5,5,--clipping,10,10,30,30
-}
-",
-    );
-    let set = SurfaceSet {
-        appends: 0..0,
-        surfaces: &shell.surfaces,
-        base_dir: base,
-        alpha_params: AlphaParams {
-            use_self_alpha: UseSelfAlpha::On,
-        },
-    };
-    let baked = bake_with_limits(
-        &[set],
-        &dec,
-        PackConfig::default(),
-        AnimationLimits::default(),
-    );
-    assert!(baked.errors.is_empty(), "{:?}", baked.errors);
-    let mut world = EmoWorld::build(&shell);
-    world.bind_atlas(&baked.table, SetId(0));
-    Scene::from_parts(world, baked.table)
+    });
+    let text = "charset,UTF-8\nsurface0\n{\n\
+        element0,overlay,anim.png,5,5,--clipping,10,10,30,30\n}\n";
+    Scene::with_film(text, vec![], ("anim.png", 40, 40, &frames))
 }
 
 #[test]

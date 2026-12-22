@@ -35,13 +35,20 @@ mod bind_steps;
 mod budget;
 pub mod composed;
 pub mod film;
+pub mod fit;
 pub mod import;
+pub mod look;
+pub mod look_apply;
 pub use film::{FilmSheet, FilmSheets, FilmSkip, FilmSkipReason};
+pub use fit::Fit;
 pub use import::{
     FirstFrameReason, ImportIssue, ImportIssueKind, ImportKey, ImportSheet, ImportTable, ImportUse,
 };
 pub mod nesting;
+pub use look::{Affine, Crop, Look, LookField, LookIssue, Looks};
+pub use look_apply::{LookScratch, apply_looks};
 pub mod normalized;
+pub mod origin;
 pub mod pattern;
 pub mod pattern_word;
 pub use bind::BindSet;
@@ -51,6 +58,7 @@ pub use nesting::{
     element_kind, rest_index,
 };
 pub use normalized::{NormalizedElement, SurfaceMaster, Transform};
+pub use origin::{Origin, OriginId, OriginKind, PathStep, PicturePath};
 pub use pattern::{Cell, ImportFrame, PatternFrame, PatternState};
 pub use pattern_word::{PatternWord, UnreadableTarget, call_targets, pattern_word};
 pub mod world;
@@ -83,7 +91,9 @@ pub use surface_keys::SurfaceKeys;
 pub mod hit_mask;
 pub use hit_mask::{RegionMask, RegionMasks, region_mask};
 mod hit_import;
+mod hit_map;
 pub use hit_import::HitRegions;
+pub use hit_map::RegionMap;
 pub mod scale;
 pub use scale::ScaleRatio;
 pub mod text_route;
@@ -135,7 +145,7 @@ impl Composer {
         Self::default()
     }
 
-    /// 計画を組む再利用形: `surface_id` の描く順の項の列を `out` へ書く（`out.items` は入口で空にする）。
+    /// 計画を組む再利用形: `surface_id` の描く順の項の列と出どころを `out` へ書く（`out` の 3 つの列は入口で空にする）。
     ///
     /// 重ね方・範囲・まとめは語ごとの規則で決め、まとめの中の位置はまとめの左上から。
     /// 外形は外形の表の答えのまま。`build_plan` の `Err`（surface 不在・外形の幅か高さが 0 の退化・
@@ -150,6 +160,8 @@ impl Composer {
         pattern: &PatternState,
     ) -> Result<(), ComposeError> {
         out.items.clear();
+        out.origins.clear();
+        out.item_origins.clear();
         let extent = crate::plan::build_plan(
             &mut self.ops,
             &mut self.scratch,
@@ -163,8 +175,9 @@ impl Composer {
         out.base_surface = self.scratch.root_base.unwrap_or(surface_id);
         out.extent = extent;
         let scratch = &mut self.scratch;
+        out.origins.extend_from_slice(&scratch.origins);
         crate::plan_mix::push_items(
-            &mut out.items,
+            out,
             &mut scratch.mix,
             &self.ops,
             &scratch.marks,
@@ -190,6 +203,8 @@ impl Composer {
             base_surface: surface_id,
             extent: crate::plan::Extent { w: 0, h: 0 },
             items: Vec::new(),
+            origins: Vec::new(),
+            item_origins: Vec::new(),
         };
         self.plan_into(&mut out, world, atlas, surface_id, binds, pattern)?;
         Ok(out)
