@@ -1,0 +1,1000 @@
+# Design Document: parallel-visual-script
+
+## Overview
+
+**Purpose**: 先頭に `\![parallel]` を書いた台本（パラレルの 1 本）と、台本の中の `\![parallel,1]` から `\![parallel,0]` まで（パラレルの区間）を、主のトークを止めずに再生する。ゴーストの作者は、トークの最中のマウスのイベントに、台詞を消さずに見た目で応えられる。
+
+**Users**: ゴーストの作者と、ノベルの働きを作る SHIORI の pasta（取り決めの依頼 02「パラレル」）が使う。
+
+**Impact**: 台本の再生は、今はトークごとに立つスレッドが 1 本ずつ受け持つ。本設計は、ゴーストに 1 つ在る dispatcher のスレッドが、主のトークの再生機 1 つとパラレルの流れの再生機の列を持ち、全部の合図を時刻の順に配る形へ替える。kanade は、パラレルの 1 本を枠に触らない別の命令で再生の側へ送る。印の無い台本の再生・送るイベント・記録は変えない。
+
+### Goals
+
+- パラレルの 1 本とパラレルの区間を、主のトークの枠・`Status`・バルーン・選択肢の待ちに触らずに再生する（要件 1・2）。
+- 主のトークとパラレルの流れの合図を、決まった 1 つの順で配る。刻みの間隔を変えても順は変わらない（要件 5）。
+- パラレルの流れで当てるタグと読み捨てるタグを 1 つの表で決め、再生と `check_script` が同じ表を使う（要件 3・4）。
+- 流れに書いた `--event=` つきの同期の `\![move]` が、その流れだけを待たせ、その流れだけを再開する（要件 3.6）。
+- 本数に上限を置かない（要件 1.6）。
+
+### Non-Goals
+
+- 受け手の新設（`\i[ID]`・`\![anim,…]`・音・切り抜き・`\![play,…]`）。受け手を作る spec が持つ。
+- 進める命令と既読スキップモードを主のトークへ効かせる道、出し直しの印で流れを止めること（`talk-fast-forward`）。本設計は「流れを全部止める口」までを作る。
+- パラレルの流れに字・バルーン・選択肢を許すこと。
+- 複数の流れが同じ物を書いたときに、どちらかだけを残す決まり。
+- 主のトークの位置の指令の預かりの判定を作り替えること（今の通し番号の読み方のまま残す）。
+
+## Boundary Commitments
+
+### This Spec Owns
+
+- 印の綴りと読み方: `\![parallel]`（1 本まるごと）・`\![parallel,1]`・`\![parallel,0]`（区間）、印の書き誤りの扱い。
+- パラレルの流れで当てるタグの表（`crates/areka-sakura/src/parallel.rs`）と、読み捨ての記録・検出点。
+- 流れの識別の型 `ParallelId`・`FlowId`（`areka-talk`）と、それを運ぶ契約（区切りを解く線・移動の終わりの知らせ・時間つきの窓の指令の印）。
+- 再生の置き場 `Playback`: 主のトークとパラレルの流れを時刻の順に進める手、流れを全部止める口。
+- kanade の入口の分け（`schedule/parallel.rs`）と、`Tag` つきのパラレルの 1 本の完了の知らせ。
+- 流れに複製する受け手の並び（`parallel_sinks`）と、受け手の流れ用の口 `BootCueSink::begin_flow`。
+- dola の「次に配る項目の時刻」を答える口 `next_due`。
+- 作者向けの説明 `doc/parallel-script.md` と、`doc/COMPAT_ARCHITECTURE.md` §8 の行、`doc/ssp-mcp/areka-tools.md` の診断の行。
+
+### Out of Boundary
+
+- 受け手の中身（seriko のサーフェスと着せ替えの当て方・窓の位置と重ね順の当て方）。流れから届いた合図は、主のトークから届いた合図と同じ腕で当たる。
+- バルーンの寿命・文字の層・利用者の中断の無効化・ほかのゴーストへの知らせの受け手（`BalloonLifecycleSink`・`EmoTextSink`・`NoUserBreakCueSink`・`OtherGhostCueSink`）。本設計はこの 4 つのファイルを変えず、流れに複製しない。
+- kanade の相（`Phase`）・`Status` の作り方・台詞の切れ目の見極め・待ちの列・交代モードの順番の決まり。
+- 頭の全消しを置く条件と `\C` の働き（`balloon-append-tags`）。
+- ゴーストの ticker を止める仕組み。今は無い。足す spec が、パラレルの流れが残る間は止めない条件を持つ。
+
+### Allowed Dependencies
+
+- クレートの依存の向きは今のまま変えない。足す依存は無い。
+  - `dola` → `areka-talk` → `areka-sakura` → `areka-ghost` → `areka-runtime` → `areka-session` → `areka`
+  - `areka-kanade` は `areka-talk` にだけ依存し、台本の読み手に依存しない。kanade が台本について知ってよいのは、先頭の文字列の判定 `areka_talk::is_parallel_script` だけである。
+- `Playback` は `dola::cue::CuePlayer` と今の `TalkDriver` を使う。受け手の型（`BootCueSink`）は知らない。受け手は `areka-ghost` が複製して渡す。
+- 外のクレートは足さない。dola の API は壊してよい（使い手はこのリポジトリだけ）。`#[non_exhaustive]` は付けない。
+- `balloon-append-tags` が先に main へ着地していること（下の「前提と申し送り」）。
+
+### Revalidation Triggers
+
+- `Instruction`（`areka-parsers`）に列挙子を足すとき。`parallel.rs` の読み分けは列挙子を全部並べて書くので、足した spec がコンパイルの誤りで気付き、流れで当てるか読み捨てるかを決める。
+- 新しい `\!` の名前を足すとき。流れで当てるなら、当てるタグの表に足し、受け手を `parallel_sinks` に足す。
+- 受け手に「複製の寿命をトークの始まりと終わりとして数える」働きを足すとき。その受け手は `parallel_sinks` に入れない。
+- `FlowId`・`ParallelId`・`TalkCommand`・`BootCueSink` の形を変えるとき。
+- 頭の全消しを置く条件（`compile.rs`）を変えるとき。
+- ゴーストの ticker、または dispatcher への刻みを止める条件を足すとき。
+- 主のトークを先へ進める働き（`talk-fast-forward`）を足すとき。パラレルの流れの再生機へ配らないことを確かめる。
+
+## Architecture
+
+### Existing Architecture Analysis
+
+- **kanade**: 台本を主のトークとして始める手は `start_talk`（8 か所の呼び手）と、`Action::StartTalk` をじかに組む 4 か所（`boot.rs`・`close.rs` の `start_close_talk`・`change.rs` の 2 か所）である。出口の決まり（翻訳・出どころ・送り手・実行役・封・バルーンのイベントの控え・台本の記録）は `Action::StartTalk` を見て働く。`Status` の `talking` は相からトークの番号が引けるかだけで決まる。
+- **再生**: dispatcher は枠 `active` を 1 つ持ち、開始のたびに古い 1 本を閉じて join してから、受け手を複製して新しいトークのスレッドへ渡す。トークのスレッドは使い回しのスレッド（`ActorCarriers`）の上で回る。刻みは dispatcher が今の 1 本へ中継する。
+- **受け手**: 21 個を登録の順に全部複製する。うち 5 つ（`BalloonLifecycleSink`・`NoUserBreakCueSink`・`EmoTextSink`・`SerikoSink`・`OtherGhostCueSink`）は、複製の最初の合図と複製が落ちる時を、トークの始まりと終わりとして数える。
+- **縛り**:
+  - 再生機 `CuePlayer` は受け手を `Send` の縛りなしで持つので、スレッドをまたいで渡せない。strict の覆い `StrictTap` も `Rc` を持つ。
+  - 区切りを解く指示・利用者の中断・移動の終わりの知らせは、トークの番号 1 つで相手を決めている。
+  - kanade の `schedule/events.rs` は 1,000 行、`actor.rs` は 988 行、`schedule/steady.rs` は 935 行である（`balloon-append-tags` の着地の後の数）。
+
+### 骨格の決め
+
+**案 C を取る。ゴーストに 1 本の再生のスレッドは新しく立てず、今ある dispatcher のスレッドが兼ねる。** トークごとのスレッドは本番の道から無くなる。
+
+理由は設計の必然の 3 つである。
+
+1. **順が作りで決まる**: 合図を受け手の線へ送るスレッドが 1 本だけになる。主のトークと流れの合図の順は、送った順そのもので、鍵や受け渡しの決まりに頼らない（要件 5.1・5.4・5.5・5.7）。受け手の複製が落ちる時の知らせ（トークの終わり）と、次のトークの始まりの知らせの順も、同じスレッドの中の呼び出しの順で決まる。
+2. **流れが主のトークと同じ部品で動く**: 流れも `CuePlayer` をそのまま使う。区切りを解く道・起点の置き直し・先渡し・strict の覆いが、主のトークと同じコードで働く（要件 3.2・3.6）。
+3. **持ち主が 1 人になる**: 流れの列を持つのは `Playback` だけで、進める役を渡す決まりも鍵も無い。
+
+採らなかった案:
+
+- **案 A（流れごとにスレッド）**: 受け手の受け箱へ入る順が決まらず、要件 5 を満たせない。
+- **案 B（置き場を dispatcher と主のトークのスレッドが分け持つ）**: 進める役を渡す時（トークの始まり・終わり・完了の知らせと刻みの行き違い）に、流れが刻みを 1 回落とす場合が残る。流れを置き場へ入れるには `CuePlayer` を `Send` にし、strict の覆いを `Arc<Mutex<…>>` へ替える。区切りを解いた流れをその場で進めるとき、主のトークのスレッドと同時に配らないための鍵の決まりが新しく要る。
+- **案 C で再生のスレッドを dispatcher と別に立てる形**: 主のトークを閉じた答えを待ってから次の受け手を複製する往復と、選択肢の待ちを引き継ぐ往復（`balloon-append-tags`）が、スレッドをまたいだまま残る。主のトークの始まりの知らせ（`begin_talk` が送る物）と流れの合図が別のスレッドから出る。
+
+失う物と手当て:
+
+- **panic の閉じ込め**: 今は、トークのスレッドの panic を join が受けて記録し、次のトークは動く。dispatcher のスレッドで再生すると、panic が dispatcher を止める。dispatcher は `Playback` の呼び出しを `catch_unwind` で包み、panic を `error!` で記録して `Playback` を作り直す（「Error Handling」）。
+- **台本の読みと compile の時間**: dispatcher のスレッドで行う。その間は刻みの処理が待つ（「Performance」）。
+
+### Architecture Pattern & Boundary Map
+
+```mermaid
+graph TB
+    subgraph kanade
+        Entry[schedule parallel]
+        Exit[exit rules]
+    end
+    subgraph ghost
+        Dispatcher[dispatcher thread]
+        MainSinks[sinks 21]
+        FlowSinks[parallel sinks 5]
+    end
+    subgraph sakura
+        Playback[Playback]
+        Driver[TalkDriver main talk]
+        Flow[ParallelFlow list]
+        Compile[compile and parallel table]
+    end
+    subgraph dola
+        Player[CuePlayer next due]
+    end
+    subgraph receivers
+        Seriko[seriko]
+        Window[move zorder windowstate scope]
+        Text[text balloon lifecycle user break other ghost]
+    end
+    Entry --> Exit
+    Exit -->|TalkCommand Start or StartParallel| Dispatcher
+    Dispatcher -->|clone and begin talk| MainSinks
+    Dispatcher -->|clone and begin flow| FlowSinks
+    Dispatcher --> Playback
+    Playback --> Driver
+    Playback --> Flow
+    Driver --> Compile
+    Flow --> Compile
+    Driver --> Player
+    Flow --> Player
+    MainSinks --> Seriko
+    MainSinks --> Window
+    MainSinks --> Text
+    FlowSinks --> Seriko
+    FlowSinks --> Window
+    Playback -->|TalkDone ChoiceWaiting ParallelDone| Dispatcher
+    Dispatcher -->|KanadeMsg| Entry
+```
+
+**Architecture Integration**:
+
+- **選んだ形**: 1 本のスレッドの上の、時刻の順の合流。`Playback` が、主のトークの駆動（高々 1 つ）と流れの駆動の列を持ち、「次に配る時刻がいちばん早い物を 1 件進める」をくり返す。
+- **境**: kanade は「枠に触るか」だけを決める。`areka-sakura` は「どのタグを当てるか」と「どの順で配るか」を決める。`areka-ghost` は「どの受け手を複製するか」を決める。受け手は流れを区別しない（例外は下の 3 つ）。
+- **残す形**: `TalkCommand` は 1 本の線を順に流れる。完了の知らせは dispatcher の受け箱 1 つを通る。受け手は複製ごとに独立で、登録の順に配る。compile は純粋な関数のまま。
+- **足す部品の理由**:
+  - `Playback`: 複数の再生機を 1 つの順で進める持ち主が要る。
+  - `ParallelFlow`: 流れは、選択肢の待ち・完了の知らせ・待ちの引き継ぎを持たない。主のトークの `TalkDriver` より小さい駆動で足りる。
+  - `parallel.rs`（読み分け）: compile と `check_script` が同じ答えを使う。
+  - `schedule/parallel.rs`: 入口ごとの分けを 1 か所の関数にまとめ、行数の空きの無いファイルには呼び出しだけを足す。
+- **流れを知る受け手は 3 つだけ**: `MoveCueSink`（印と札に流れの識別を入れる）・`SerikoSink`（流れ用の複製が、字の行き先と起点の置き直しに触らない）・`ScopeCueSink`（実行役の名前を受ける）。
+
+### Technology Stack
+
+| Layer | Choice / Version | Role in Feature | Notes |
+|-------|------------------|-----------------|-------|
+| 時刻の表 | `dola`（ワークスペースの版） | `TimedSchedule::next_due`・`CuePlayer::next_due` を足す | 読むだけの口。今の API は変えない |
+| 契約の型 | `areka-talk` | `ParallelId`・`FlowId`・`ParallelDone`・`TalkCommand::StartParallel`・先頭の判定 | `ReleaseLine`・`ReleaseHandle` の番号を `FlowId` へ替える |
+| 台本の組み立てと再生 | `areka-sakura` | 読み分け・区間の切り出し・`Playback`・`ParallelFlow`・検出点 | 新しいファイル 3 つ |
+| 運行 | `areka-kanade` | 入口の分け・出口の決まり・完了の知らせ | 新しい `schedule/parallel.rs` |
+| 配送 | `areka-ghost` | dispatcher が `Playback` を持つ。流れ用の受け手の並び | トークのスレッドを使わない |
+| 受け手 | `areka-seriko`・`areka-runtime` | 流れ用の複製・位置の指令の預かり・台帳の行 | 受け手の当て方は変えない |
+| 検査と文書 | `areka`・`doc/` | `check_script`・作者向けの説明・§8 | — |
+
+## File Structure Plan
+
+### Directory Structure
+
+```
+crates/areka-talk/src/
+└── parallel.rs                      # ParallelId・FlowId・ParallelDone・PARALLEL_COMMAND・is_parallel_script
+crates/dola/src/cue/
+├── schedule.rs                      # (変更) TimedSchedule::next_due
+└── runtime.rs                       # (変更) CuePlayer::next_due
+crates/areka-sakura/src/
+├── parallel.rs                      # 印の見分け・当てるタグの表・命令ごとの読み分け read_all
+├── parallel_tests.rs
+├── compile_parallel_tests.rs        # 区間の切り出し・パラレルの 1 本の組み立て・strict の控え
+├── parallel_flow.rs                 # 流れ 1 本の駆動 ParallelFlow
+├── parallel_flow_tests.rs
+├── playback.rs                      # 再生の置き場 Playback（合流して進める手）
+├── playback_tests.rs                # 順と時刻（要件 5）・終わりと止め（要件 6）
+└── playback_release_tests.rs        # 区切りを解く道（要件 3.6）
+crates/areka-kanade/src/schedule/
+├── parallel.rs                      # 入口の分け・開始の組み立て・完了の受け
+└── parallel_tests.rs                # 入口の表の 1 行ずつ
+crates/areka-ghost/src/
+├── dispatcher_parallel.rs           # 流れの開始・全部止める・完了の中継（DispatcherState の impl の続き）
+└── dispatcher_parallel_tests.rs
+crates/areka-seriko/src/
+└── actor_parallel_tests.rs          # 流れの合図が字の行き先を動かさない・起点の置き直しを送らない
+crates/areka-runtime/src/
+├── move_cue_parallel_tests.rs       # 流れの印と札・流れの終わりの知らせ
+└── frame/move_hold_parallel_tests.rs
+crates/areka/src/
+├── mcp/check_script_parallel_tests.rs
+└── runtime_tests/parallel_script_tests.rs   # 台本から表示の状態まで（層をまたぐ）
+doc/
+└── parallel-script.md               # 作者向けの説明
+```
+
+試験は実装と同じフォルダの兄弟ファイルに置き、実装のファイルの末尾から `#[path]` でつなぐ。
+
+### Modified Files
+
+行数は `balloon-append-tags` の着地の後の見込み。
+
+- `crates/areka-talk/src/lib.rs`（201）— `parallel` を宣言する。`TalkCommand::StartParallel(StartTalk)` を足す。`ReleaseLine`・`ReleaseHandle` の番号を `FlowId` へ替える。
+- `crates/dola/src/cue/{schedule.rs(253), runtime.rs(433)}` — `next_due` を足す。
+- `crates/areka-sakura/src/compile.rs`（667）— `scan` が読み分けの表を使い、区間を別の表へ積む。`CompiledTalk::sections`、`compile_parallel`、strict の控えを表ごとに返す。
+- `crates/areka-sakura/src/strict.rs`（250）— 検出点を 5 つ足す。
+- `crates/areka-sakura/src/strict_tap.rs`（179）— 控えを表ごとに持つ型へ替える。
+- `crates/areka-sakura/src/drive.rs`（794）— `TalkDriver` に「始める・次の時刻・1 件進める・後始末」の口を分けて出す。`spawn_talk_on`・`talk_handler` を `Playback` の上の包みにする。
+- `crates/areka-sakura/src/{lib.rs, contract.rs}` — 宣言と再公開。
+- `crates/areka-kanade/src/schedule/types.rs`（470）— `Action::StartParallel`・`Input::ParallelDone`。`Input::MoveComplete` の番号を `FlowId` へ。
+- `crates/areka-kanade/src/schedule/mod.rs`（823）— `parallel` を宣言し、`Input::ParallelDone` を回す。
+- `crates/areka-kanade/src/schedule/{steady.rs(935), steady_choice_script.rs, sstp.rs, host_complete.rs, boot.rs, close.rs, close_all.rs, change.rs}` — 入口に `parallel.rs` の呼び出しを足す。`steady.rs` に足すのは呼び出しの行だけである。
+- `crates/areka-kanade/src/schedule/{talk_origin.rs, other_ghost.rs, talk_meta.rs, script_log.rs}` — 出どころ・送り手・実行役・台本の記録を `StartParallel` にも当てる。
+- `crates/areka-kanade/src/schedule/{post_settle.rs, move_complete.rs}` — 降ろす時の札の決め、流れの移動の知らせを通す。`host_complete.rs` の `CompleteState` に `parallel` の欄を足す。
+- `crates/areka-kanade/src/actor_move_complete.rs`（47）— 札の番号の読みを `FlowId` へ。
+- `crates/areka-kanade/src/msg.rs`（737）— `KanadeMsg::ParallelDone`、`MoveFinished::flow`。
+- `crates/areka-kanade/src/actor.rs`（988）— `execute_batch` に腕 1 つ（3 行）と、伝言の写しの 1 行。入らなければ、トークの命令へ写す 3 つの腕を新しい `actor_talk.rs` の関数へ出してから足す。
+- `crates/areka-ghost/src/dispatcher.rs`（658）— 枠を番号だけにし、`Playback` を持つ。`DispatcherMsg::StartParallel`・`StopParallel`・`ParallelDone` を足し、`ReleaseWait` の番号を `FlowId` へ替える。
+- `crates/areka-ghost/src/sink.rs`（288）— `BootCueSink::begin_flow`。
+- `crates/areka-ghost/src/runtime.rs`（880）— `GhostBootOptions::parallel_sinks` を dispatcher へ渡す。
+- `crates/areka-session/src/runtime_boot.rs`（237）— `parallel_sinks` を組む。
+- `crates/areka-seriko/src/{actor.rs(791), actor_sink.rs(212)}` — `SerikoMsg::ParallelCue`、`SerikoSink::for_parallel`。`looper.rs` は触らない。
+- `crates/areka-runtime/src/{move_cue.rs(724), scope_cue.rs(190)}` — `begin_flow`、`CueStamp::flow`、流れの終わりの知らせ。
+- `crates/areka-runtime/src/frame/{move_hold.rs(544), move_complete.rs, timed_window.rs, timed_core.rs}` — 流れが運んだ指令の預かり、番号の型。`drain_resnap.rs`（973）に足すのは引数 1 つの受け渡しだけである。
+- `crates/areka-runtime/src/{consumer_ledger.rs(461), consumer_ledger_test_support.rs}` — `parallel` の行。
+- `crates/areka/src/mcp/check_script_judge.rs`（153）— 読み分けの表を使う。
+- `crates/areka/src/runtime_tests/{consumer_ledger_agreement_tests.rs, strict_judges_tests.rs}` — 当てるタグの表と `parallel_sinks` の突き合わせ、診断の表の行。
+- `doc/COMPAT_ARCHITECTURE.md` §8、`doc/ssp-mcp/areka-tools.md` ⑶。
+
+触らないファイル: kanade の `schedule/events.rs`・`translate.rs`・`talk_spoken.rs`・`balloon_events.rs`・`talk_gap.rs`・`wait_queue.rs`、seriko の `looper.rs`、`areka-runtime` の `talk_lifecycle.rs`・`user_break_cue.rs`・`other_ghost_cue.rs`、`areka-emo-text` の全部、`areka-ghost` の `dispatcher_hold.rs`、`areka-session` の `ghost_swap/` の全部。
+
+## System Flows
+
+### トークの最中に届いたパラレルの 1 本
+
+```mermaid
+sequenceDiagram
+    participant S as SHIORI
+    participant K as kanade
+    participant D as dispatcher
+    participant P as Playback
+    participant R as receivers
+    S-->>K: reply to OnMouseEnter with head mark
+    K->>K: parallel start_if keeps phase and ledger
+    K->>D: TalkCommand StartParallel
+    D->>D: clone parallel sinks and begin_flow
+    D->>P: start_parallel compiles and waits for tick
+    Note over P: main talk keeps playing
+    D->>P: tick now
+    P->>R: main cues and flow cues in time order
+    P-->>D: ParallelDone when the flow ends
+    D-->>K: KanadeMsg ParallelDone
+```
+
+- kanade は翻訳（`OnTranslate`）を挟まない。出口の決まりは `StartParallel` に、出どころ・送り手・実行役・台本の記録だけを当てる。
+- dispatcher は今のトークを閉じず、開始の門にも問わない。
+
+### 主のトークが開く印に着いた時
+
+```mermaid
+sequenceDiagram
+    participant P as Playback
+    participant M as main player
+    participant F as section flow
+    participant R as receivers
+    P->>M: step at now
+    M->>R: cues written before the open mark
+    P->>M: step at now
+    M->>R: section mark cue
+    P->>F: start with origin equal to mark fire time
+    P->>F: step while next due equals origin
+    F->>R: head cues of the section
+    P->>M: step at now
+    M->>R: cues written after the close mark
+    Note over P: later cues merge by time
+```
+
+- 区間の起点は、区間を始める合図の発火時刻（主のトークの起点＋台本の時刻）である。刻みの時刻ではない。
+- 区間の頭の合図は、区間を始める合図を配った同じ呼び出しの中で配る。次の刻みを待たない。
+
+### 流れに書いた `--event=` つきの同期の `\![move]`
+
+```mermaid
+sequenceDiagram
+    participant F as flow player
+    participant MV as MoveCueSink flow clone
+    participant UI as frame
+    participant K as kanade
+    participant D as dispatcher
+    participant P as Playback
+    F->>MV: move cue then barrier stops this flow only
+    MV->>UI: PositionCue Move with FlowId Parallel and token
+    UI-->>K: MoveFinished with flow and release handle
+    K->>K: passes the gate because the flow is parallel
+    K-->>UI: OnMoveComplete NOTIFY round trip
+    K->>D: release handle sends ReleaseWait with FlowId
+    D->>P: release flow at time
+    P->>F: resolve_release then advance at last tick
+```
+
+- 主のトークとほかの流れの区切りは解かない。相手が居なければ `release_wait_stale` を `debug!` で残して捨てる。
+
+## Requirements Traceability
+
+| Requirement | Summary | Components | Interfaces | Flows |
+|-------------|---------|------------|------------|-------|
+| 1.1 | 先頭の印の 1 本を流れとして再生 | ParallelTypes, ParallelEntry, Dispatcher, Playback | `is_parallel_script`・`TalkCommand::StartParallel`・`start_parallel` | 1 本 |
+| 1.2 | 主のトーク・字・バルーンを止めない | ParallelEntry, Dispatcher, FlowSinks | 枠に触らない開始・`parallel_sinks` | 1 本 |
+| 1.3 | 話していない時もバルーンと `talking` を出さない | ParallelEntry, FlowSinks | 相を書かない・寿命の受け手を複製しない | 1 本 |
+| 1.4 | 話しているかの判断を流れで変えない | ParallelEntry, Dispatcher, FlowSinks | `Action::StartParallel`・開始の門に問わない | — |
+| 1.5 | 先頭より後ろの引数なしの印を読み捨てる | ParallelReader | `ParallelFault::MarkMisplaced` | — |
+| 1.6 | 本数に上限なし | Playback, ParallelComplete | `Vec<ParallelFlow>`・`BTreeMap` | — |
+| 1.7 | 当てるタグの無い 1 本は何もせず終わる | ScriptCompile, Playback | 空の表は即 `ParallelDone` | — |
+| 1.8 | そのゴーストの受け手にだけ当てる | Dispatcher | `Playback` は dispatcher ごと | — |
+| 2.1 | 区間を流れとして始め、主は待たない | ScriptCompile, Playback | `CompiledTalk::sections`・区間を始める合図 | 区間 |
+| 2.2 | 区間の前後のスコープ | ScriptCompile, CheckScript | 開く印で控え、閉じる印で戻す | — |
+| 2.3 | 閉じる印が無ければ台本の終わりまで | ParallelReader, ScriptCompile | 走査の終わりで区間を閉じる | — |
+| 2.4 | 入れ子の開く印を読み捨てる | ParallelReader | `ParallelFault::NestedOpen` | — |
+| 2.5 | 区間の外の閉じる印・読めない引数 | ParallelReader | `StrayClose`・`MarkArgument` | — |
+| 2.6 | 1 本の中の区間の印を読み捨てる | ParallelReader | `ParallelFault::MarkMisplaced` | — |
+| 2.7 | 主が印に着く前に終われば始めない | Playback | 区間は合図を配った時にだけ始まる | 区間 |
+| 2.8 | 当てるタグの無い区間は始めない | ScriptCompile | 空の区間は合図も表も作らない | — |
+| 2.9 | 区間の印を持つ台本は主のトーク | ParallelTypes, ScriptCompile | 判定は先頭の文字列だけ・頭の全消しの条件は変えない | — |
+| 2.10 | 区間の中の `\e` で台本の全部を終える | ScriptCompile | `End` で走査を打ち切る | — |
+| 3.1 | 当てるタグの表 | ParallelReader | `parallel::verdict` | — |
+| 3.2 | 主のトークと同じ受け手・同じ働き | FlowSinks, ParallelFlow | 同じ受け手の複製・`CuePlayer` | — |
+| 3.3 | 受け手の無いタグは主と同じ記録 | ParallelReader, ScriptCompile | `Raw` は今の `raw_ignored` | — |
+| 3.4 | スコープは流れごと | ScriptCompile | 合図ごとにスコープを写す | — |
+| 3.5 | 待ちはその流れだけを遅らせる | ScriptCompile, Playback | 表ごとの時刻・再生機ごとの起点 | — |
+| 3.6 | 同期の `\![move]` はその流れだけ再開 | ParallelTypes, MoveFlow, MoveCompleteGate, Playback | `FlowId`・`ReleaseHandle`・`Playback::release` | 同期の移動 |
+| 3.7 | 流れの中の `\e` で流れを終える | ScriptCompile | `End` | — |
+| 3.8 | 出どころの決まりを流れにも当てる | ParallelEntry, FlowSinks | `talk_origin::stamp`・`begin_flow` の出どころ | — |
+| 3.9 | 窓の初出で既定のサーフェスを描かない | ScriptCompile, Playback | `surface_follows`・頭の合図を同じ呼び出しで配る | 区間 |
+| 4.1 | 表に無いタグを読み捨てる | ParallelReader | `ParallelRead::Discard` | — |
+| 4.2 | タグ 1 つに警告 1 件 | ScriptCompile | `parallel_tag_discarded` | — |
+| 4.3 | 印の書き誤りに警告 1 件 | ScriptCompile | `parallel_mark_discarded` | — |
+| 4.4 | 検査が検出点を返す | StrictPoints, CheckScript | `DetectionPoint` の 5 つ | — |
+| 4.5 | 正しい印を知らない命令としない | ParallelReader, CheckScript, Ledger | 印は読み分けが先に受ける・台帳の行 | — |
+| 4.6 | メッセージボックスもイベントも使わない | ScriptCompile | 記録と検出点だけ | — |
+| 5.1 | 時刻の早い順・結果を残す | Playback | 合流の手 | 1 本・区間 |
+| 5.2 | 1 本は届いた後の最初の刻みで始める | Playback, ParallelFlow | `Armed` → 刻みで起点を押す | 1 本 |
+| 5.3 | 区間の頭は開く印と同じ時刻 | Playback | 起点＝合図の発火時刻 | 区間 |
+| 5.4 | 開く印の前・区間の頭・閉じる印の後の順 | Playback | 始めた直後に頭の合図を配る | 区間 |
+| 5.5 | 同じ時刻は主が先・流れは始まった順 | Playback | 並びの鍵（始まった時刻, 通し番号） | — |
+| 5.6 | 待ちを丸めない | ScriptCompile, ParallelFlow | 表の相対の時刻をそのまま使う | — |
+| 5.7 | 刻みの間隔で順が変わらない | Playback, NextDue | `next_due` で 1 件ずつ選ぶ | — |
+| 6.1 | 流れは末尾まで再生 | ParallelFlow | `is_completed` | — |
+| 6.2 | 主の終わり・置き換え・中断で止めない | Playback, Dispatcher | `close_main` は主だけ | — |
+| 6.3 | 主が止まっていても流れは進む | Playback | 再生機ごとの区切り | — |
+| 6.4 | 降ろす時に全部止める | Dispatcher, Playback | `on_close` → `stop_parallel` | — |
+| 6.5 | 止めても結果を取り消さない | Playback | 再生機を落とすだけ | — |
+| 6.6 | シェル・バルーンの切り替えで止めない | Dispatcher | dispatcher を作り直さない道では何もしない | — |
+| 6.7 | 全部止める口 | Dispatcher, Playback | `DispatcherMsg::StopParallel` | — |
+| 6.8 | 流れの終わりを主の終わりとしない | FlowSinks, ParallelComplete | 寿命の受け手を複製しない・`TalkDone` を送らない | — |
+| 6.9 | 中断で流れの窓の動きを飛ばさない | MoveFlow | 印の主のトークの番号は流れでは無し | — |
+| 7.1 | どの入口でも同じ | ParallelEntry | 入口の表 | — |
+| 7.2 | 返事は在ったと数え、主には無かったと扱う | ParallelEntry | 入口の表 | — |
+| 7.3 | 捨てず待たせずすぐ流す | ParallelEntry | 入口の表（置き換えない出どころ・`nobreak`） | — |
+| 7.4 | NOTIFY の返事は読まない | ParallelEntry | 変えない | — |
+| 7.5 | 挨拶の返事は台本なしと同じに進める | ParallelEntry | 入口の表（起動・終了・切り替え） | — |
+| 7.6 | 始まりと終わりを知らせない | ParallelEntry, FlowSinks | 封をしない・`OtherGhostCueSink` を複製しない | — |
+| 7.7 | `OnTranslate` を掛けない | ParallelEntry | `StartParallel` は翻訳の預けに掛からない | — |
+| 7.8 | 選択肢の待ちをそのままにする | ParallelEntry, Dispatcher | 帳簿に触らない・主を閉じない | — |
+| 7.9 | 交代モードで順番を待たせない | Dispatcher | 開始の門に問わない | — |
+| 7.10 | 外からの台本の受け付けの決まり | ParallelEntry | `accepts` を同じに当てる | — |
+| 7.11 | `Tag` つきは流れの終わりで完了を送る | ParallelComplete | `completes.parallel`・`ParallelDone` | 1 本 |
+| 8.1 | 印の無い台本は今までどおり | ScriptCompile, Dispatcher, Playback | 読み分けは印が無ければ全部 `Main` | — |
+| 8.2 | 正典のタグと置き換えの決まりを変えない | ParallelEntry | 分けは `start_talk` の手前 | — |
+| 8.3 | §8 の行 | Docs | `doc/COMPAT_ARCHITECTURE.md` | — |
+| 8.4 | 作者向けの説明 | Docs | `doc/parallel-script.md` | — |
+| 8.5 | 決定論のテスト | 全部 | 「Testing Strategy」 | — |
+
+## Components and Interfaces
+
+| Component | Domain/Layer | Intent | Req Coverage | Key Dependencies (P0/P1) | Contracts |
+|-----------|--------------|--------|--------------|--------------------------|-----------|
+| ParallelTypes | areka-talk | 流れの識別と先頭の判定 | 1.1, 2.9, 3.6 | なし | Service |
+| NextDue | dola | 次に配る項目の時刻を答える | 5.7 | なし | Service |
+| ParallelReader | areka-sakura | 命令ごとの読み分け | 1.5, 2.3〜2.6, 3.1, 3.3, 4.1, 4.5 | areka-parsers (P0) | Service |
+| ScriptCompile | areka-sakura | 区間の切り出しと 1 本の組み立て | 1.7, 2.1〜2.3, 2.8〜2.10, 3.3〜3.5, 3.7, 3.9, 4.2, 4.3, 4.6, 5.6, 8.1 | ParallelReader (P0) | Service |
+| StrictPoints | areka-sakura | 検出点と表ごとの控え | 4.4 | ScriptCompile (P0) | Service |
+| ParallelFlow | areka-sakura | 流れ 1 本の駆動 | 3.2, 5.2, 5.6, 6.1 | NextDue (P0) | State |
+| Playback | areka-sakura | 主と流れを時刻の順に進める | 1.6, 1.7, 2.1, 2.7, 3.5, 3.6, 3.9, 5.1〜5.5, 5.7, 6.2〜6.5, 6.7, 8.1 | TalkDriver (P0), ParallelFlow (P0) | Service, State |
+| ParallelEntry | areka-kanade | 入口の分けと開始の組み立て | 1.1〜1.4, 3.8, 7.1〜7.8, 7.10, 8.2 | ParallelTypes (P0) | Service |
+| ParallelComplete | areka-kanade | `Tag` つきの 1 本の完了 | 1.6, 6.8, 7.11 | ParallelEntry (P0) | State |
+| MoveCompleteGate | areka-kanade | 流れの移動の知らせを通す | 3.6 | ParallelTypes (P0) | Service |
+| Dispatcher | areka-ghost | `Playback` を持ち、流れを始めて止める | 1.1, 1.2, 1.4, 1.8, 6.2, 6.4, 6.6, 6.7, 7.8, 7.9, 8.1 | Playback (P0) | Service, State |
+| FlowSinks | areka-ghost・areka-session | 流れに複製する受け手の並び | 1.2〜1.4, 3.2, 3.8, 6.8, 7.6 | BootCueSink (P0) | Service |
+| SerikoFlow | areka-seriko | 流れ用の複製 | 3.2 | FlowSinks (P0) | Event |
+| MoveFlow | areka-runtime | 流れの印・札・預かり | 3.6, 6.9 | ParallelTypes (P0) | Event, State |
+| Ledger | areka-runtime | 台帳の `parallel` の行 | 4.5 | — | — |
+| CheckScript | areka | 読み分けの表で診る | 2.2, 4.4, 4.5 | ParallelReader (P0) | Service |
+| Docs | doc | 説明と §8 | 8.3, 8.4 | — | — |
+
+### 契約の型（areka-talk）
+
+#### ParallelTypes
+
+| Field | Detail |
+|-------|--------|
+| Intent | 流れを名指す型と、kanade が使う先頭の判定を置く |
+| Requirements | 1.1, 2.9, 3.6 |
+
+```rust
+// crates/areka-talk/src/parallel.rs
+/// 印の `\!` の名前。
+pub const PARALLEL_COMMAND: &str = "parallel";
+
+/// 台本がパラレルの 1 本か。最初の文字から `\![parallel]` で始まるかだけを見る（純粋）。
+pub fn is_parallel_script(script: &str) -> bool;
+
+/// パラレルの流れの識別。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ParallelId {
+    /// パラレルの 1 本。番号は kanade がトークと同じ数え手から取る。
+    Script(TalkId),
+    /// 主のトーク `talk` の `index` 番目（1 から）のパラレルの区間。
+    Section { talk: TalkId, index: u32 },
+}
+
+/// 合図を運んだ流れ（主のトークか、パラレルの流れ）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum FlowId {
+    Main(TalkId),
+    Parallel(ParallelId),
+}
+impl FlowId {
+    /// 主のトークならその番号。
+    pub fn main_talk(self) -> Option<TalkId>;
+}
+
+/// パラレルの 1 本の流れの終わり（再生 → dispatcher → kanade）。区間では送らない。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ParallelDone { pub talk_id: TalkId, pub reason: ParallelEndReason }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ParallelEndReason { Ended, Stopped }
+
+// crates/areka-talk/src/lib.rs
+pub enum TalkCommand {
+    Start(StartTalk),
+    /// パラレルの 1 本を始める（今のトークを閉じない）。`kind` は読まない。
+    StartParallel(StartTalk),
+    ResolveChoice { talk_id: TalkId, id: String },
+    CancelChoice { talk_id: TalkId },
+}
+pub struct ReleaseLine(Arc<dyn Fn(FlowId, TimePoint) -> bool + Send + Sync>);
+pub struct ReleaseHandle { flow: FlowId, line: ReleaseLine }   // flow(&self) -> FlowId
+```
+
+- `is_parallel_script` は、入口が `start_talk` へ渡す台本（SEND では改行を除いた後）に当てる。前に `\0`・空白・改行が 1 つでも在れば偽である。
+- `StartParallel` の中身は `StartTalk` をそのまま使う。出口の決まりが、主のトークの開始と同じ欄（出どころ・送り手・実行役）へ同じ関数で書ける。
+- 区間の番号は再生の側が 1 から振る。kanade の数え手を使わない。
+
+### 時刻の表（dola）
+
+#### NextDue
+
+| Field | Detail |
+|-------|--------|
+| Intent | 取り出さずに、次に配る項目の時刻を答える |
+| Requirements | 5.7 |
+
+```rust
+impl<T> TimedSchedule<T> {
+    /// 次に取り出す項目（合図か区切り）の、今の起点での絶対の時刻。
+    /// 区切りで止まっている間と、項目が残っていない時は `None`。
+    pub fn next_due(&self) -> Option<TimePoint>;
+}
+impl CuePlayer {
+    /// 再生中なら時刻の表の `next_due`。待ちの状態と完了の後は `None`。
+    pub fn next_due(&self) -> Option<TimePoint>;
+}
+```
+
+- 答えは呼ぶたびに今の起点から計算する。起点の置き直しと区切りの解きの後も、そのまま正しい。
+- 値は `TimePoint` の範囲の端へ張り付くことがある。呼び手は「`next_due() <= now` なのに `step(now)` が何も配らない」場合に、その流れをその刻みの候補から外す（終わらないくり返しを作らない）。
+- `pending_payloads` は公開しない。流れが `CuePlayer` を使うので要らない。
+
+### 読み分けと組み立て（areka-sakura）
+
+#### ParallelReader
+
+| Field | Detail |
+|-------|--------|
+| Intent | 命令 1 つずつに、主のトークの命令か・流れで当てるか・読み捨てるか・印かを答える |
+| Requirements | 1.5, 2.3〜2.6, 3.1, 3.3, 4.1, 4.5 |
+
+```rust
+// crates/areka-sakura/src/parallel.rs
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ParallelRead {
+    /// 主のトークの命令（区間の外）。
+    Main,
+    /// パラレルの 1 本の先頭の印。
+    Head,
+    /// 区間を開く印。
+    Open,
+    /// 区間を閉じる印。
+    Close,
+    /// 流れの命令として当てる。
+    Apply,
+    /// 読み捨てる。
+    Discard(ParallelFault),
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ParallelFault {
+    /// 流れで効かないタグ。
+    Tag,
+    /// 効かない位置の印（先頭以外の引数なしの印・パラレルの 1 本の中の区間の印）。
+    MarkMisplaced,
+    /// 区間の中の開く印。
+    NestedOpen,
+    /// 区間の外の閉じる印。
+    StrayClose,
+    /// 引数が `1` でも `0` でもない印。
+    MarkArgument,
+}
+
+/// 台本の全部の命令の読み分け（命令と同じ長さ・純粋）。`\e` の後ろも答える。
+pub fn read_all<'a>(
+    instructions: impl Iterator<Item = &'a Instruction>,
+    parallel_script: bool,
+) -> Vec<ParallelRead>;
+```
+
+**読み方**
+
+- `parallel_script` が真（パラレルの 1 本）: 添字 0 の引数なしの印が `Head`。後ろは全部、流れの命令として表を引く。区間の印と、後ろの引数なしの印は `Discard(MarkMisplaced)`。
+- 偽（主のトーク）: 区間の外は `Main`。開く印から閉じる印までの中の命令は、流れの命令として表を引く。区間の外の引数なしの印は、添字 0 でも `Discard(MarkMisplaced)`（主のトークとして始まった台本の先頭の印は、`OnTranslate` の結果に付いた印である）。
+
+**当てるタグの表**（流れの命令に引く。`Instruction` の列挙子を全部並べ、`_` の腕を置かない）
+
+| 命令 | 答え |
+|---|---|
+| `Wait`・`SpeakerScope`・`Surface`・`End` | `Apply` |
+| `GenericCommand` で、名前と引数の頭が次のどれかに当たる: `bind`・`bind-noevent`・`anim`・`move`・`moveasync`・`sound`・`\v` の運び手・`set,alignmenttodesktop`・`set,alignmentondesktop`・`set,sticky-window`・`reset,sticky-window`・`execute,resetwindowpos`・`set,zorder`・`reset,zorder`・`set,windowstate`・`set,scaling`・`set,alpha`・`play,pos`・`play,zorder`・`play,scale`・`play,alpha`・`play,crop`・`play,sound,fade`・`play,fastforward`・`play,fastmode,1`・`play,fastmode,0` | `Apply` |
+| ほかの `GenericCommand`（`raise`・`notify`・`embed`・`raiseother`・`notifyother`・切り替え・読み直し・`open`・`\j`・`set,choicetimeout`・`set,balloontimeout`・バルーンの位置・プロパティほか） | `Discard(Tag)` |
+| `Text`・`SystemVar`・`NewLine`・`Clear`・`Cursor`・`BalloonSurface`・`Font`・`Choice`・`Anchor`・`AnchorEnd`・`Quit`・`CharCodeDropped`、`balloon-append-tags` が足す `Append`・`NoChoiceTimeout` | `Discard(Tag)` |
+| `Raw`（腕の無いタグ） | `Apply`（合図を作らず、今の `raw_ignored` の警告 1 件が残る） |
+
+- 表は名前と引数の頭の列で持つ（`&[&[&str]]`）。`play,sound,fade` は 3 つ目まで、`play,fastmode,1` は値まで見る。
+- **腕の無いタグ**: 書ける物の表の `\i`・`\_v`・`\_V`・`\8`・`\__w` も、読み捨てる物の表の `\x`・`\_q`・`\__v`・`\t` も、今は腕が無く `Raw` になる。主のトークでも流れでも合図にならず、記録は今の `raw_ignored`（綴りの頭つきの警告 1 件）のままである。腕を足す spec が、列挙子を足した時に、流れで当てるか読み捨てるかをこの表に足す。
+- 受け手のまだ無い名前（`anim`・`sound`・`play,…`）は `Apply` で、合図は流れの受け手へ配られ、誰も拾わない。主のトークに書いたときと同じである（要件 3.3）。
+
+#### ScriptCompile
+
+| Field | Detail |
+|-------|--------|
+| Intent | 読み分けの表に従い、主の表・区間の表・パラレルの 1 本の表を組む |
+| Requirements | 1.7, 2.1〜2.3, 2.8〜2.10, 3.3〜3.5, 3.7, 3.9, 4.2, 4.3, 4.6, 5.6, 8.1 |
+
+```rust
+// crates/areka-sakura/src/compile.rs
+pub struct CompiledTalk {
+    pub sheet: CueSheet,
+    pub end: TalkEndReason,
+    /// 開く印の順のパラレルの区間。主の表の i 番目の「区間を始める合図」が i 番目に当たる。
+    pub sections: Vec<CueSheet>,
+}
+pub fn compile(instructions: &[Instruction], vars: &SystemVarSnapshot) -> CompiledTalk;
+/// パラレルの 1 本を組む。先頭の印を除き、頭の全消しを置かない。字を当てないので変数の値は受けない。
+pub fn compile_parallel(instructions: &[Instruction]) -> CueSheet;
+```
+
+`balloon-append-tags` が足す `compile_carrying` にも同じ `sections` が付く。
+
+**走査の決まり**
+
+- 時刻とスコープを、積む先の表ごとに持つ。区間の中の待ち（`Wait`・時間つきの `\!` の待つ長さ）は区間の時刻だけを進め、主の時刻を進めない。合図を組む関数 `emit` は今のまま 1 つである。
+- **開く印**: 今のスコープを控え、区間の表を時刻 0 から始める。
+- **閉じる印・走査の終わり**: 区間を閉じ、スコープを控えた値へ戻す。区間の表に合図が 1 つでも在れば、`sections` に足し、主の表の今の時刻へ「区間を始める合図」（運び手の名前 `PARALLEL_COMMAND`・引数 `["1"]`・長さ 0・スコープは控えた値）を 1 つ置く。合図が 1 つも無ければ、表も合図も作らず `debug!`（`parallel_section_empty`）を残す。
+- **`\e`**: 区間の中でも走査の全部を打ち切る。区間はそこまでで閉じ、後ろは主のトークも再生しない。
+- **`\-`**: 流れの中では読み捨てて走査を続ける。主の表の中では今のまま走査を打ち切る。
+- **同期の `\![move]`**: `--event=` つきなら、積む先の表に `WaitForRelease` の区切りを置く（今の腕のまま）。
+- **名指しの先読み**（`surface_follows`）: 今の関数のまま使う。開く印は `\!` として読み飛ばすので、`\p[2]\![parallel,1]\s[20]…` の名指しには「面の指令が続く」の印が付く。区間の中の名指しの先読みは、閉じる印で止める（閉じた後はスコープが戻る）。
+- **アンカーの対応の判定**（`pair_anchors`）: 区間の中の命令を除いた列で行う（添字は元のまま）。
+- **頭の全消し**: 主の表だけに、`balloon-append-tags` の着地した条件のまま置く。区間を始める合図も合図の 1 つと数える（今も `\![parallel,1]` は運び手の合図である）。区間の表とパラレルの 1 本の表には置かない。
+- **読み捨ての記録**: `Discard(Tag)` は `warn!`（`parallel_tag_discarded`・欄 `tag` にタグの名前、`\!` は名前と第 1 引数）を 1 件。続いた `Text` は 1 続きで 1 件にまとめる。印の書き誤りは `warn!`（`parallel_mark_discarded`・欄 `reason` に `misplaced`・`nested_open`・`stray_close`・`argument`）を 1 件。どちらも合図を作らず、走査を続ける。
+
+**Implementation Notes**
+
+- 印の無い台本では、読み分けが全部 `Main` になり、走査は今と同じ合図の列を作る。今の `compile_*_tests` をそのまま通す。
+- `scan` の引数に走査の形（主のトーク・パラレルの 1 本）を足す。積む先を替える部分は `parallel.rs` の小さい型へ置き、`compile.rs` を 1,000 行の内に保つ。
+
+#### StrictPoints
+
+| Field | Detail |
+|-------|--------|
+| Intent | 読み捨てと印の書き誤りの検出点と、表ごとの strict の控え |
+| Requirements | 4.4 |
+
+| 検出点 | `kind` | 場合 | `message` |
+|---|---|---|---|
+| `ParallelTagIgnored` | `ignored` | 流れで効かないタグ | `this tag has no effect in a parallel flow; playback drops it` |
+| `ParallelMarkMisplaced` | `ignored` | 効かない位置の印 | `the parallel mark has no effect at this position; playback drops it` |
+| `ParallelNestedOpen` | `unpaired_tag` | 区間の中の開く印 | `a parallel section is already open; playback ignores this open mark` |
+| `ParallelStrayClose` | `unpaired_tag` | 区間の外の閉じる印 | `no parallel section is open; playback ignores this close mark` |
+| `ParallelMarkUnreadable` | `unreadable_argument` | `1` でも `0` でもない引数 | `the parallel mark takes 1 or 0; playback drops it` |
+
+- `kind` の綴りは足さない。`check_script` の利用者は今の 7 つの綴りのまま読める。行は `doc/ssp-mcp/areka-tools.md` ⑶ の 2 つの表に足す（突き合わせの試験 `strict_judges_tests.rs` が在る）。
+- 印は読み分けが先に受けるので、`StrictJudges::command_handled` には渡らない。台帳には `parallel` の行（担当 `ScriptCompile`）を足し、台帳を「拾われる `\!` の一覧」のまま保つ。
+- **控えの番号**: 合図の順番は表ごとに数える。主の表は今のまま（頭の全消しか追記の合図が順番 0・区間を始める合図も 1 つと数える）。区間の表とパラレルの 1 本の表は、最初の合図が順番 0 である。
+- **控えの持ち方**: `compile_strict` は、主の表の控えと、区間ごとの控えの列を返す。流れは自分の控えと自分の覆い `StrictTap` を持ち、流れが末尾まで再生した時に残りを記録する。止められた流れの残りは記録しない（主のトークの打ち切りと同じ）。
+- 始まらない区間（合図が 1 つも無い区間）の中の検出点は、主の表の控えへ、開く印の位置の順番で入れる。
+
+#### ParallelFlow
+
+| Field | Detail |
+|-------|--------|
+| Intent | 流れ 1 本の再生機と受け手を持ち、1 件ずつ進める |
+| Requirements | 3.2, 5.2, 5.6, 6.1 |
+
+**State Management**
+
+- 状態は 2 つ。`Armed`（パラレルの 1 本が最初の刻みを待つ・表と受け手を持つ）と `Driving`（`CuePlayer` を持つ）。区間の流れは `Driving` から始まる。
+- 口: `arm(now)`（起点を押して再生機を作り、受け手を登録する）・`next_due()`・`step(now) -> StepOutcome`・`release(at)`・`is_completed()`。
+- 選択肢の待ち・完了の知らせの送り・待ちの引き継ぎは持たない。完了は `Playback` が見る。
+- 流れを落とすと再生機と受け手の複製が落ち、残りの合図は配られない。もう配った合図の結果は取り消さない。
+
+#### Playback
+
+| Field | Detail |
+|-------|--------|
+| Intent | 主のトークの駆動 1 つと流れの列を持ち、全部の合図を 1 つの順で配る |
+| Requirements | 1.6, 1.7, 2.1, 2.7, 3.5, 3.6, 3.9, 5.1〜5.5, 5.7, 6.2〜6.5, 6.7, 8.1 |
+
+**Responsibilities & Constraints**
+
+- 持ち主は dispatcher の状態で、dispatcher のスレッドの中だけで使う（`Send` でない）。
+- 主のトークは今の `TalkDriver` が受け持つ。台本の読みと compile・選択肢の待ち・待ちの引き継ぎ・strict・完了の知らせの決まりは変えない。
+- 流れの数に上限を置かない。
+
+##### Service Interface
+
+```rust
+// crates/areka-sakura/src/playback.rs
+/// 区間の流れの受け手を作る口（主のトークの開始ごとに 1 つ）。
+pub type SectionSinks = Box<dyn FnMut(ParallelId) -> Vec<Box<dyn CueSink + Send>>>;
+
+pub struct MainStart {
+    pub start: StartTalk,
+    pub sinks: Vec<Box<dyn CueSink + Send>>,
+    pub section_sinks: SectionSinks,
+    pub system_vars: SystemVarSnapshot,
+    pub strict: Option<StrictHooks>,
+}
+pub struct ParallelStart {
+    pub start: StartTalk,
+    pub sinks: Vec<Box<dyn CueSink + Send>>,
+    pub strict: Option<StrictHooks>,
+}
+
+impl<D> Playback<D>
+where
+    D: From<TalkDone> + From<ChoiceWaiting>,
+{
+    /// `done` は主のトークの完了の口（今の `TalkDriver` と同じ）。`parallel_done` はパラレルの 1 本の終わりの口。
+    pub fn new(done: Sender<D>, parallel_done: Box<dyn FnMut(ParallelDone)>) -> Self;
+    pub fn start_main(&mut self, start: MainStart);
+    pub fn start_parallel(&mut self, start: ParallelStart);
+    pub fn tick(&mut self, now: TimePoint);
+    pub fn resolve_choice(&mut self, id: &str);
+    pub fn release(&mut self, flow: FlowId, at: TimePoint);
+    /// 主のトークだけを閉じる（`TalkDone{Interrupted}` を 1 回送る）。流れは残る。
+    pub fn close_main(&mut self);
+    /// 走っている流れを全部止める。パラレルの 1 本ごとに `ParallelDone{Stopped}` を送る。
+    pub fn stop_parallel(&mut self);
+    pub fn parallel_count(&self) -> usize;
+}
+```
+
+- Preconditions: `start_main` の前に、呼び手が前の主のトークを `close_main` で閉じている。閉じていなければ `error!` を残して閉じてから始める。
+- Postconditions: `TalkDone` は主のトーク 1 本につき高々 1 回、`ParallelDone` はパラレルの 1 本につき高々 1 回、それぞれの口へ送る。
+- 主のトークの完了の口の型の縛りは今のまま変えない（ほかのクレートの試験が自分の型で使っている）。dispatcher は `parallel_done` に、自分の受け箱へ `DispatcherMsg::ParallelDone` を入れる閉包を渡す。
+- Invariants: 合図を受け手へ送るのは、このオブジェクトを呼んだスレッドだけである。
+- `balloon-append-tags` の「待ちを残させて選択肢を受け取る」口は、スレッドをまたぐ返事の線をやめ、`Playback` の関数の戻り値にする（形はその着地に合わせる）。
+
+##### 進める手（`tick`）
+
+1. **始める**: 最初の刻みを待つ主のトークと、`Armed` の流れ（届いた順）の起点を `now` に押す。流れには「始まった時刻」と通し番号（届いた順に取ってある）が付く。
+2. **1 件ずつ配る**: 主のトークと全部の流れのうち、`next_due() <= now` でいちばん時刻の早い物を 1 つ選び、`step(now)` を 1 回呼ぶ。同じ時刻なら主のトークが先、流れどうしは（始まった時刻, 通し番号）の小さい方が先である。候補が無くなるまでくり返す。
+3. **区間を始める**: 主のトークの `step` が区間を始める合図を配ったら、その場で、n 番目の区間の表に起点（合図の発火時刻）を押し、`section_sinks(ParallelId::Section{..})` の受け手を登録して流れの列へ足す。続けて、その流れを `next_due()` が起点と等しい間だけ進める（区間の頭の合図）。それから 2 へ戻る。
+4. **後始末**: 主のトークは今の後始末（完了なら受け手を落としてから `TalkDone`・選択肢の待ちに入ったら `ChoiceWaiting`）。完了した流れは列から外し、パラレルの 1 本なら `ParallelDone{Ended}` を送る。
+
+- 区間を始める合図を見分けるのは、主の再生機に最後に登録する内側の受け手 1 つである（運び手の名前と引数で見る）。合図は書いた順に 1 回ずつ配られるので、n 番目の合図が n 番目の区間に当たる。
+- `resolve_choice` と `release` は、区切りを解いた後、最後に受けた刻みの時刻で 2〜4 を行う。1 は行わない（まだ始まっていない流れを、古い刻みの時刻で始めない）。次の刻みを待たない。
+- `release(FlowId::Main(id), at)` は今の主のトークの腕（番号が違えば捨てる）。`release(FlowId::Parallel(id), at)` はその流れだけを解く。相手が居なければ `debug!`（`release_wait_stale`）。
+- `start_parallel` は、台本を読んで `compile_parallel` で組む。表が空なら、受け手に何も配らずに `ParallelDone{Ended}` を送って終える。空でなければ `Armed` で列へ足す。
+- 流れの列は線形に探す。流れが数百本になって遅いと測れたら、`BinaryHeap` へ替える。
+
+**Implementation Notes**
+
+- `TalkDriver` の `on_tick` を「始める・次の時刻・1 件進める・後始末」に分けて出す。まとめて呼べば今と同じ動きである。`spawn_talk_on`・`spawn_talk`・`talk_handler` は、`Playback` に主のトーク 1 本を渡す包みとして残す（ほかのクレートの試験が使う）。この包みは `section_sinks` に空の列を返す口を、`parallel_done` に何もしない閉包を渡すので、区間の流れは受け手なしで進む。
+- 危うい所: 主のトークの完了と同じ刻みに区間の流れが残る場合の順。主のトークの受け手が落ちる時の知らせ（トークの終わり）は 4 の後始末で出るので、同じ刻みの合図は全部その前に並ぶ。試験で固定する。
+
+### 運行（areka-kanade）
+
+#### ParallelEntry
+
+| Field | Detail |
+|-------|--------|
+| Intent | 台本がパラレルの 1 本なら、枠・帳簿・`prev_talk` に触らない開始へ分ける |
+| Requirements | 1.1〜1.4, 3.8, 7.1〜7.8, 7.10, 8.2 |
+
+```rust
+// crates/areka-kanade/src/schedule/parallel.rs
+/// 番号だけ取り、相・選択肢の帳簿・`prev_talk` に触らずに `Action::StartParallel` を作る。
+pub(super) fn start(state: &mut State, script: String, origin: ScriptOrigin) -> (TalkId, Action);
+/// 台本がパラレルの 1 本なら `start` の結果、そうでなければ台本を返す。
+pub(super) fn start_if(state: &mut State, script: String, origin: ScriptOrigin)
+    -> Result<(TalkId, Action), String>;
+```
+
+**入口の表**（どの行も、今の「台本を主のトークとして始める」判断より前で分ける）
+
+| 入口 | 台本がパラレルの 1 本のとき |
+|---|---|
+| 定常の返事の相の腕（`steady.rs` の `on_reply`。アンカーとクリックの段の返事が落ちてくる所を含む） | `[StartParallel]` だけを返す。話していても、置き換えない出どころ（`OnSecondChange` ほか）・拡大率のイベント・`OnRaiseOtherFailure`／`OnNotifyOtherFailure` の返事でも同じで、捨てず、待ちの列へ入れない。段の続きのイベントは、今の作りどおり送られない |
+| 選択肢の段の返事（`on_cascade_reply`） | 続きの段（`OnChoiceSelect`）を送らず、`[ResolveChoice, StartParallel]` を返す |
+| 選択肢の時間切れの返事（`on_timeout_reply`） | `[CancelChoice, StartParallel]` を返す（台本が返らなかったときと同じ閉じ方） |
+| 選択肢の `script:`（`steady_choice_script.rs`） | `[ResolveChoice, StartParallel, 答えの控え]` を返す |
+| 外からの台本と SHIORI の post の SEND（`sstp::on_send`） | 受け付けの判定 `accepts` を `nobreak` の判定より先に当てる。受けないなら今の `drop_post`。受けるなら `[StartParallel]`（待ちの列へ入れない・帳簿を消さない・翻訳しない）。`Tag` の札は ParallelComplete へ預ける |
+| 外から頼まれたイベントの返事（`sstp::on_notify_reply`） | `[StartParallel]`（`nobreak` でも待ちの列へ入れない） |
+| `OnHostComplete` の返事（`host_complete::on_complete_reply`） | 相が生きていれば `[StartParallel]`（待ちの列へ入れない） |
+| 起動の挨拶（`boot.rs` の `BootType`・`BootMain`） | 挨拶の台本が無いときの道 `to_baseware_version(state, None, config)` へ進み、一括の頭に `StartParallel` を足す。`BootType` の返事でも `OnBoot` を送らない |
+| 終了の挨拶（`close.rs`・`close_all.rs`） | 挨拶なしで降ろす道（`Unloading{CloseSilent}`）へ進み、`StartParallel` を足す。`OnCloseAll` の返事でも `OnClose` を送らない |
+| 切り替えの挨拶（`change.rs` の `on_reply_wait`） | 同じく挨拶なしで降ろす道へ進む。`OnGhostChanging` の返事でも `OnClose` を送らない |
+| 切り替えを譲った後の返事（`change.rs` の `on_yielded_reply`） | 台本が返らなかったときの道（終了の要求を続ける）へ進み、`StartParallel` を足す |
+
+- 待ちの列（`wait_queue.rs`）は変えない。列へ入れる 4 か所が上の表で先に分けるので、パラレルの 1 本は列に入らない。
+- NOTIFY で送ったイベントの返事は、今どおり型の上で台本を運ばない。変える所は無い。
+- 表に無い相（起動の挨拶の再生中など、今も台本を始めない相）で届いた返事は、今の扱いのままにする。
+- **`OnTranslate` の結果の先頭に印が付いた台本**: パラレルの 1 本かどうかは、ここ（翻訳の前）で決まっている。主のトークとして始まった台本は、翻訳の結果が印で始まっても主のトークのまま再生し、compile がその印を読み捨てて記録する（`parallel_mark_discarded`・`reason=misplaced`）。
+
+**出口の決まり**
+
+| 決まり | `StartParallel` への当て方 |
+|---|---|
+| 出どころ（`talk_origin::stamp`）・送り手（`other_ghost::stamp_sender`）・実行役（`talk_meta::stamp_runner`）・台本の記録（`script_log::record`） | 主のトークの開始と同じに当てる。`Action` から開始の中身を取り出す関数 1 つを `parallel.rs` に置き、4 つの決まりが使う |
+| 翻訳（`translate.rs`）・喋った中身の封（`talk_spoken.rs`）・バルーンのイベントの控え（`balloon_events.rs`）・選択肢の待ちの引き継ぎ（`choice_carry.rs`） | 当てない。これらは `Action::StartTalk` だけを見るので、ファイルを変えない |
+
+- `Action::StartParallel(StartTalk)` を `Action::StartTalk` と別の腕にする。今ある決まりと後から足す決まりは、名指ししない限りパラレルの開始に効かない。主のトークを数える側へ黙って入らない。
+- `Status`・`OnSecondChange` の GET と NOTIFY の別・台詞の切れ目の見極め・待ちの列の開始は、相だけを読む。`start` は相を書かないので、どれも変わらない。
+
+#### ParallelComplete
+
+| Field | Detail |
+|-------|--------|
+| Intent | `Tag` つきで届いたパラレルの 1 本の完了を、流れの終わりで送る |
+| Requirements | 1.6, 6.8, 7.11 |
+
+**State Management**
+
+- `CompleteState` に `parallel: BTreeMap<TalkId, PostTicket>` を足す。上限は置かない。主のトークの `playing` には触らない。
+- `Input::ParallelDone(done)`: 札が在れば取り出して決める。`Ended` は `PostResult::Completed`、`Stopped` は `PostResult::Interrupted`。札が無ければ `trace!` だけを残す。kanade は走っている流れを覚えない。
+- 生きている相を出る時（`post_settle::settle_shutdown`）: 残っている札を全部 `Interrupted` で決める。降ろす時は kanade が dispatcher より先に止まり、止められた流れの知らせを受け取れないためである。
+- 送り方は今の `OnHostComplete` のまま（Reference0 は命令の名前、Reference1 は `completed` か `interrupted`、`Status` は 200）。
+
+#### MoveCompleteGate
+
+`Input::MoveComplete` の番号を `flow: Option<FlowId>` へ替える。同期の移動の知らせを送らない条件「今のトークの番号でない」は、主のトークの流れ（`FlowId::Main`）と番号なしにだけ当てる。パラレルの流れの移動は、相が定常なら必ず送る。送った後（送らなかった時も）、今のまま札で区切りを解く。
+
+### 配送（areka-ghost・areka-session）
+
+#### Dispatcher
+
+| Field | Detail |
+|-------|--------|
+| Intent | `Playback` を持ち、主のトークの枠と開始の門を今のまま保ちながら、流れを始めて止める |
+| Requirements | 1.1, 1.2, 1.4, 1.8, 6.2, 6.4, 6.6, 6.7, 7.8, 7.9, 8.1 |
+
+**State Management**
+
+- 枠は `active: Option<TalkId>` にする（トークのスレッドの取っ手を持たない）。`talk_carriers` は無くなる。
+- 完了の口は今のまま自分の受け箱である。`Playback` が送った `TalkDone`・`ChoiceWaiting` は、後の伝言として届く。古いトークの完了を捨てる判定・選択肢の待ちの知らせと押下の選択の順は、今のまま働く。
+
+| 伝言 | 働き |
+|---|---|
+| `Start` | 今のまま: 主のトークを閉じる（`close_main`）→ 開始の門 → 受け手を複製して `begin_talk` → `start_main`。区間用の受け手を作る口も渡す |
+| `StartParallel` | 主のトークを閉じない。開始の門に問わない。`parallel_sinks` を複製して `begin_flow(ParallelId::Script(talk_id), 出どころ, 付帯情報)` を呼び、`start_parallel` |
+| `Tick` | 枠が空でも `playback.tick(now)` を呼ぶ |
+| `ResolveChoice`・`CancelChoice` | 今のまま番号を突き合わせ、`resolve_choice`・`close_main`（枠は完了が届くまで残す） |
+| `ReleaseWait { flow, at }` | `playback.release(flow, at)` |
+| `StopParallel` | `playback.stop_parallel()` |
+| `ParallelDone`（`Playback` の口から自分の受け箱へ届く） | `KanadeMsg::ParallelDone` として kanade へ送る |
+| `Close` | 主のトークを閉じ、流れを全部止め、持っている開始を手放して止まる |
+
+- 区間用の受け手を作る口: 主のトークの開始の時に、`parallel_sinks` の複製 1 組と、その台本の出どころ・付帯情報を閉包に持たせる。呼ばれるたびに、その組をもう 1 度複製し、`begin_flow(ParallelId::Section{..}, …)` を呼んで返す。閉包の持つ組は合図を送らないので、落ちても何も知らせない。
+- `StopParallel` は公開の伝言である。出し直しの印とウィンドウモードを出る働きを作る spec が送る。本設計では試験だけが送る。
+- シェル・バルーンの切り替えとサーフェスの読み直しは dispatcher を作り直さないので、流れは残る。流れは kanade の相・UI の「話している最中」・交代モードの「再生中」のどれも立てないので、トークの終わりを待つ働きは流れを待たない。
+
+#### FlowSinks
+
+| Field | Detail |
+|-------|--------|
+| Intent | 流れに複製する受け手を、登録の所で名指しする |
+| Requirements | 1.2〜1.4, 3.2, 3.8, 6.8, 7.6 |
+
+```rust
+// crates/areka-ghost/src/sink.rs
+pub trait BootCueSink: CueSink + Send {
+    fn clone_box(&self) -> Box<dyn BootCueSink>;
+    fn begin_talk(&mut self, _talk_id: TalkId, _origin: ScriptOrigin, _meta: &TalkMeta) {}
+    fn bind_release_line(&mut self, _line: &ReleaseLine) {}
+    /// この複製が受け持つパラレルの流れ。流れの複製の直後、最初の合図より前に 1 回だけ呼ぶ。
+    /// 流れの複製には `begin_talk` を呼ばない。既定は何もしない。
+    fn begin_flow(&mut self, _flow: ParallelId, _origin: ScriptOrigin, _meta: &TalkMeta) {}
+}
+// crates/areka-ghost/src/runtime.rs
+pub struct GhostBootOptions {
+    pub sinks: Vec<Box<dyn BootCueSink>>,
+    /// パラレルの流れに複製する受け手（登録の順に配る）。
+    pub parallel_sinks: Vec<Box<dyn BootCueSink>>,
+    // …
+}
+```
+
+`parallel_sinks` は `runtime_boot.rs` の `runtime_sinks` が、次の順で組む。
+
+| # | 受け手 | 流れでの働き |
+|---|---|---|
+| 1 | `ScopeCueSink` | スコープ 2 以降の名指しで窓を出す（主のトークと同じ） |
+| 2 | `ScopeGate`（`SerikoSink::for_parallel()`） | サーフェス・着せ替え・名指しの運び手 |
+| 3 | `MoveCueSink` | 位置・大きさ・透明度・並べ直し |
+| 4 | `ZOrderCueSink` | 重ね順 |
+| 5 | `WindowStateCueSink` | 常に手前・`\v` |
+
+- **5 つの寿命の受け手の扱い**: `BalloonLifecycleSink`・`NoUserBreakCueSink`・`EmoTextSink`・`OtherGhostCueSink` は並びに入れず、ファイルも変えない。流れはこの 4 つの線へ 1 件も送らない。だから、バルーンの出し入れの状態・トークの終わりの通し番号 `talk_ends`・UI の「話している最中」・文字の層の先渡し・`OnOtherGhostTalk` は、流れで動かない。`SerikoSink` は並びに入るが、流れ用の複製が下の SerikoFlow の形で働く。
+- `areka-ghost` が足す 4 つ（プロパティ・`\![raise]`）は主のトークの並びにだけ入る。
+- 突き合わせの試験（`crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`）: 当てるタグの表の行のうち、台帳に担当の在る行は、`parallel_sinks` の受け手 1 つに届くこと。表に無い行は、`parallel_sinks` のどれにも届く前に compile が捨てること。受け手を作る spec が並びに足し忘れると、この試験が落ちる。
+
+### 受け手（areka-seriko・areka-runtime）
+
+#### SerikoFlow
+
+```rust
+// crates/areka-seriko/src/actor_sink.rs
+impl SerikoSink {
+    /// パラレルの流れ用の受け口（複製しても流れ用のまま）。
+    pub fn for_parallel(&self) -> Self;
+}
+// crates/areka-seriko/src/actor.rs
+pub enum SerikoMsg {
+    // …
+    /// パラレルの流れの合図。届いた順に当てるが、字の時刻の列（`observe_cue`）へは渡さない。
+    ParallelCue(TalkCue),
+}
+```
+
+- 流れ用の複製は、合図を `ParallelCue` で送り、起点の置き直しの知らせ（`OriginSet`）を送らない。`OriginSet` は全部のスコープの字の時刻を動かすので、流れの区切りの解きが主のトークの口パクの時刻をずらさないようにする。
+- `ParallelCue` は、`Cue` と同じ腕（サーフェス・着せ替え・名指し）で、同じ出力の道へ当てる。`observe_cue` だけを通さない。**流れの `\s` は、字の行き先（普通のバルーンか箱か）を動かさない。** 字の行き先を読むのは文字の層と seriko の字の列の 2 つで、文字の層は流れの合図を受けない。2 つの読みをそろえるため、seriko の字の列も流れの合図を読まない。
+- **容量の返し**: 流れ用の複製も、今のまま、落ちる時に `SerikoMsg::TalkEnded` を送る。受け箱は、積み残しが無い時にだけ確保分を返すので、主のトークの合図が流れている最中に届いても何も失わない。流れだけが走り続けるゴーストでも、確保分が返る。seriko の状態は `TalkEnded` で変わらない。
+
+#### MoveFlow
+
+- `MoveCueSink` は `begin_flow` で `FlowId::Parallel(id)` を、`begin_talk` で `FlowId::Main(talk_id)` を覚える。
+- `CueStamp` の番号を `flow: Option<FlowId>` へ替える。時間つきの窓の変化に付ける番号（利用者の中断が終わりへ飛ばす相手）は `flow.and_then(FlowId::main_talk)` で、流れの変化には番号が付かない。利用者の中断は、主のトークの番号の変化だけを飛ばす（要件 6.9）。
+- `ReleaseToken`・`MoveFinished`・`ReleaseHandle` は `FlowId` を運ぶ。
+- **位置の指令の預かり**: 「指令を運んだトークが終わったか」は、主のトークが運んだ指令では今のまま通し番号 `talk_ends` で読む。流れが運んだ指令（`\![move]` と並べ直し）は、流れの終わりの知らせで読む。
+  - `MoveCueSink` の流れの複製は、指令を 1 つでも送っていれば、落ちる時に同じ線へ `PositionCue::ParallelEnded(ParallelId)` を送る。同じ線なので、その流れの指令の後に必ず届く。
+  - 預かりは、終わった流れの集まりを持ち、`PositionCue::carrier()`（時刻の印を持つ指令と並べ直しの指令が、運んだ流れを答える）がパラレルの流れなら、集まりに在るかで判定する。集まりは、預かっている指令が指していない番号を毎巡捨てる（疎な集まり・増え続けない）。
+  - 区切りを解く札を持つ指令は、今のまま合図の終わりの時刻で読む。
+- 流れは `BalloonLifecycleSink` を複製しないので、流れの終わりで `talk_ends` は進まない。主のトークが運んだ指令の判定は、流れが在っても変わらない。
+
+#### Ledger
+
+台帳 `CANONICAL_ROWS` に（`parallel`・選別子なし・`ScriptCompile`）の行を足す。見本（`consumer_ledger_test_support.rs`）にも足す。
+
+### 検査と文書（areka・doc）
+
+#### CheckScript
+
+`diagnose` は、台本が `is_parallel_script` かを見て `read_all` を呼び、命令ごとの答えで分ける。
+
+- `Main`・`Apply`: 今の診断をそのまま行う（流れの `\s` も今のシェルに在るかを診る）。
+- `Discard(fault)`: 検出点を 1 件足す。今の診断は行わない。
+- `Head`・`Open`・`Close`: 何も足さない（知らない命令としない）。`Open` でスコープを控え、`Close` で戻す。
+- `diagnose` は今のまま `\e` で止まらない。再生と違い、`\e` の後ろも読み分けの答えで診る。
+
+#### Docs
+
+- `doc/parallel-script.md`: 印の綴り・2 つの書き方の例・当てるタグと読み捨てるタグ・同じ物を複数の流れが書いたときの結果・止まる時・SSP で同じ台本を流したときの見え方・起動と終了の挨拶の返事に使ったときの進み方・流れの `\s` が字の行き先を動かさないこと。
+- `doc/COMPAT_ARCHITECTURE.md` §8: 要件 8.3 の項目を 1 行ずつ。
+- `doc/ssp-mcp/areka-tools.md` ⑶: 診断の行を 5 つ。
+
+## Data Models
+
+足す型と変える型は「Components and Interfaces」の各節と「Modified Files」に書いた。永続のデータは無い。
+
+**不変条件**
+
+- パラレルの 1 本の番号は、主のトークの番号と同じ数え手から取るので、重ならない。
+- kanade の相が指すトークの番号は、パラレルの 1 本の番号にならない。
+- 流れの受け手の複製は、`begin_talk` を受けない。主のトークの受け手の複製は、`begin_flow` を受けない。
+
+## Error Handling
+
+### Error Strategy
+
+失敗を黙って捨てない。作者の書き誤りは `warn!` と検出点で知らせ、再生を続ける。作りの誤りは `error!` を残して、その流れだけを終える。メッセージボックスは出さず、SHIORI へイベントを送らない。
+
+### Error Categories and Responses
+
+| 場合 | 記録 | 動き |
+|---|---|---|
+| 流れで効かないタグ | `warn!`（`parallel_tag_discarded`）・strict と `check_script` の検出点 | そのタグだけを捨て、流れを続ける |
+| 印の書き誤り | `warn!`（`parallel_mark_discarded`）・検出点 | その印だけを捨て、台本を続ける |
+| 当てるタグの無い区間 | `debug!`（`parallel_section_empty`） | 流れを始めない |
+| 相手の居ない区切りの解き | `debug!`（`release_wait_stale`） | 捨てる |
+| 札の無い `ParallelDone` | `trace!` | 何もしない（ふつうの道） |
+| 流れの再生機を作れない（起点が無い） | `error!`（`parallel_flow_not_built`） | その流れを終え、パラレルの 1 本なら `ParallelDone{Stopped}` |
+| `start_parallel` に届いた台本が印で始まらない | `error!`（`parallel_head_missing`） | 再生せず `ParallelDone{Stopped}`（kanade の判定と食い違う作りの誤り） |
+| `start_main` の時に前の主のトークが残っている | `error!` | 閉じてから始める |
+| `Playback` の呼び出しの中の panic | `error!`（`playback_panicked`） | `Playback` を作り直す。主のトークが在れば `TalkDone{Interrupted}` を kanade へ送り、枠を空ける。流れは全部落ちる |
+| 降ろす時に残った `Tag` の札 | 今の完了の記録 | `Interrupted` で `OnHostComplete` を送る |
+
+- panic の閉じ込めは、今のトークのスレッドの join が受け持っている働きを保つための物である。包むのは dispatcher が `Playback` を呼ぶ所だけで、`catch_unwind` の後は古い `Playback` を使わない。
+
+### Monitoring
+
+- 流れの始まりと終わりを `debug!`（`parallel_started`・`parallel_ended`。欄は流れの識別・理由・残りの本数）で残す。
+- 台本の読みと compile が 50 ミリ秒（既定の刻み 1 回）以上かかったら `info!`（`talk_compile_slow`・欄は所要と合図の数）を残す。
+
+## Testing Strategy
+
+どの試験も実時間を待たない。時刻は `dola::time::testing` で与え、与えた時刻が観測を追い越さない（刻みを 1 回入れたら、その刻みまでの合図を確かめてから次を入れる）。固定するのは判断の分かれ目で、配線は試験しない。記録は `log-capture-kit` で捕まえる。
+
+### Unit Tests
+
+- **読み分け**（`parallel_tests.rs`・1.5, 2.3〜2.6, 3.1, 4.1, 4.5）: `Instruction` の列挙子を全部、主のトーク・区間の中・パラレルの 1 本の 3 通りで引く。当てるタグの表の全部の行と、境の行（`play,sound` だけ・`play,fastmode,2`・`set,balloonoffset`）。印の書き誤り 4 種と、添字 0 の印が主のトークの走査で読み捨てられること。
+- **組み立て**（`compile_parallel_tests.rs`・1.7, 2.1〜2.3, 2.8〜2.10, 3.4, 3.5, 3.7, 3.9, 4.2, 4.3, 5.6）: 区間の待ちが主の時刻を進めないこと。区間の前後のスコープ。閉じる印の無い区間。空の区間で合図も表もできないこと。区間の中の `\e` で後ろが切れること。`\p[2]\![parallel,1]\s[20]` の名指しに印が付くこと。区間の中の同期の `\![move]` の区切りが区間の表に入ること。読み捨ての警告の件数（字は 1 続きで 1 件）。strict の控えが表ごとに番号を持つこと。印の無い台本の合図の列が今と同じであること（8.1）。
+- **`next_due`**（dola・5.7）: 起点の置き直しの後・区切りの間・区切りを解いた後・先に届いた解きを覚えている時・項目が無い時。
+- **入口の表**（kanade の `parallel_tests.rs`・1.3, 1.4, 7.1〜7.8, 7.10, 7.11）: 表の 1 行ずつ、返る一括と、相・帳簿・`prev_talk` が変わらないこと。`Status` の写しが変わらないこと。翻訳の預けに掛からないこと。出どころが外部扱いへ下がること（3.8）。`Tag` の札が `Ended` で `completed`、`Stopped` と降ろす時に `interrupted` になること。流れの同期の移動の知らせが、今のトークが別でも送られること（3.6）。
+
+### Integration Tests
+
+- **順と時刻**（`playback_tests.rs`・5.1〜5.5, 5.7）: 主のトークと流れ 2 本の合図の順を、記録する受け手で読む。同じ時刻の主と流れ。同じ刻みに届いた 2 本。開く印の前・区間の頭・閉じる印の後。先に始まった区間と後から届いた 1 本の同じ時刻の合図。同じ台本を刻み 10・50・200 ミリ秒で流して、合図の順と発火時刻が同じであること。
+- **終わりと止め**（`playback_tests.rs`・2.7, 6.1〜6.5, 6.7）: 主が先に終わる・置き換わる・閉じられる場合に流れが残ること。主が選択肢で待つ間に流れが進むこと。主が印に着く前に閉じられたら区間が始まらないこと。`stop_parallel` の後に合図が出ず、パラレルの 1 本ごとに `ParallelDone{Stopped}` が 1 回出ること。流れが先に終わる場合。
+- **区切りを解く道**（`playback_release_tests.rs`・3.6）: 流れの区切りを解くと、その流れだけが最後の刻みの時刻で続くこと。主のトークの区切りと、ほかの流れの区切りが解けないこと。区切りより先に届いた解き。相手の居ない解きの記録。
+- **配送**（`dispatcher_parallel_tests.rs`・1.1, 1.2, 6.4, 7.8, 7.9）: `StartParallel` が主を閉じず、開始の門に問わず、`parallel_sinks` の複製にだけ `begin_flow` を呼ぶこと。主の受け手の複製が流れの合図を受けないこと。`Close` で流れが全部止まること。門が開始を持っている間も流れが始まること。
+- **受け手**（seriko・runtime の兄弟の試験・3.2, 6.9）: `ParallelCue` がサーフェスを替え、字の行き先を動かさないこと。流れ用の複製が起点の置き直しを送らないこと。利用者の中断が流れの時間つきの移動を飛ばさないこと。流れが運んだ `\![move]` の預かりが、流れの終わりの知らせで解けること。
+- **突き合わせ**（`consumer_ledger_agreement_tests.rs`・3.1, 3.2）: 当てるタグの表と `parallel_sinks`。
+
+### E2E Tests
+
+`crates/areka/src/runtime_tests/parallel_script_tests.rs` で、台本から表示の状態までを与えた時刻で流す。
+
+- 話している最中のパラレルの 1 本で、バルーンの字が残り、主の字が続き、スコープ 0 のサーフェスが替わって戻ること（1.2, 8.5）。
+- 話していない時のパラレルの 1 本で、バルーンが出ず、UI の「話している最中」と `talk_ends` が動かないこと（1.3, 6.8）。
+- `\p[2]\![parallel,1]\s[20]…` で、スコープ 2 の窓が既定のサーフェスを出さずに `\s[20]` で出ること（3.9）。
+- ゴーストを降ろすと流れが止まること（6.4）。
+- 印の無い台本の表示の列が今と同じであること（8.1）。
+
+`check_script` は `check_script_parallel_tests.rs` で、読み捨てと印の書き誤りの検出点、正しい印に診断が付かないこと、区間の前後のスコープを固定する（4.4, 4.5, 2.2）。
+
+## Performance & Scalability
+
+- **台本の読みと compile**: dispatcher のスレッドで行う。その間、刻みと流れの合図は待つ。合図の発火時刻は起点から計算するので、遅れるのは受け手へ届く実時間だけで、順は変わらない。今も、主のトークの頭の合図は読みと compile の後に出ている。
+- **測ること**: 実装のタスクで、数万字の台本（字・タグの混ざった物）の読みと compile の所要を 1 回測り、`research.md` に残す。既定の刻み（50 ミリ秒）を超えるなら、compile を別のスレッドへ出す形を決め直す。
+- **流れの数**: 1 件配るたびに流れの列を線形に探す。ホバーの演出の本数（数本）では足りる。
+
+## 前提と申し送り
+
+- **`balloon-append-tags`**: まだ main に無い。本設計は、同 spec の設計（`design.md`）と作業場のコードを読み、次の形を前提にした。着地の後、タスクの生成の前に、行数と名前を引き直す。
+  - 頭の全消しを置く条件は `compile.rs` の 1 か所で、「合図が 1 つでも在り、追記の台本でない」。本設計はこの条件を変えず、区間の表とパラレルの 1 本の表は別の表として全消しを置かない。同 spec の「パラレルの台本はこの条件に自分の場合を足せば」の見立ては、表を分けたので要らなくなった。
+  - `Instruction::Append`・`Instruction::NoChoiceTimeout` が在る。流れでは読み捨てる。
+  - kanade の `start_talk` が選択肢の帳簿を控えへ移す。パラレルの開始は `start_talk` を呼ばないので、帳簿も控えも動かない。
+  - dispatcher の「待ちを残させて選択肢を受け取る」往復（`SakuraMsg::KeepChoiceWait` と返事の線）。本設計で関数の呼び出しに替わる。開始の門が持っている間に覚えた指示（`TalkHold::remember`）は、放した時に `Playback` の呼び出しとして当てる。
+- **`talk-fast-forward`**: 主のトークを先へ進める働きは `TalkDriver` にだけ当て、流れの再生機へ配らない。出し直しの印は `DispatcherMsg::StopParallel` を使う。既読スキップモードの間の区間の配り方は、`CompiledTalk::sections` を読んで同 spec が決める。
+- **`tick-gate-adoption`**: 同 spec が省くのは wintf の画面の更新ごとの巡りで、ゴーストの ticker ではない。流れの受け手は、主のトークと同じ受け手の複製で、送る時に今と同じ起こし（`TickWaker`）を立てる。本設計が足す起こしの条件は無い。ゴーストの ticker は今も止まらないので、流れは刻みを受け続ける。
+- **受け手を作る spec**（`seriko-script-triggers`・`sound-canon-tags` ほか）: 腕を足した命令を `parallel.rs` の表で `Apply` にし、受け手を `parallel_sinks` に足す。受け手は流れを区別しなくてよい。
+- **pasta**: 取り決めの章に書く物は「Open Questions」の 4・5・6・8 の答えで変わる。
+
+## Open Questions
+
+設計の討議で決める。どれも、下書きは「仮定」の形で書いてある。
+
+1. **再生のスレッド**: 仮定＝dispatcher のスレッドが再生も受け持ち、トークごとのスレッドを本番から外す。別の形＝再生のスレッドを別に 1 本立てる（dispatcher の中継が compile で待たない代わりに、スレッドをまたぐ往復が残る）。
+2. **長い台本の compile の間の遅れ**: 仮定＝dispatcher のスレッドで行い、50 ミリ秒以上なら記録する。実装で所要を測り、刻み 1 回を超えるなら決め直す。
+3. **`check_script` の種類の綴り**: 仮定＝新しい綴りを足さず、`ignored`・`unpaired_tag`・`unreadable_argument` に乗せる。
+4. **`OnTranslate` の結果の先頭に印が付いた台本**: 仮定＝主のトークのまま再生し、印を読み捨てて記録する。
+5. **`Tag` つきのパラレルの 1 本が終わる前に止められた時**: 仮定＝主のトークが途中で切れた時と同じ `interrupted` で `OnHostComplete` を送る。ゴーストを降ろす時に残っていた札も同じ。
+6. **段の在る挨拶の返事**: 仮定＝`OnFirstBoot` などの返事・`OnCloseAll` の返事・`OnGhostChanging` の返事がパラレルの 1 本なら、続きの段（`OnBoot`・`OnClose`）を送らず、挨拶の台本が無いときの道へ進む（要件 7.2 と 7.5 を両方当てた読み）。終了と切り替えでは、流れは始まった直後に、降ろす時に止まる。
+7. **位置の指令の預かり**: 仮定＝主のトークが運んだ指令は今の通し番号のまま、流れが運んだ指令だけを流れの終わりの知らせで読む。別の形＝主のトークも識別で読む形へそろえる（割り込みの時の既知の競りが直るが、着地済みの判定を作り替える）。
+8. **流れの `\s` と字の行き先**: 仮定＝流れの `\s` は、字の行き先（バルーンか箱か）を動かさない。箱の在るサーフェスへ流れが切り替えても、主のトークの字は、主のトークの `\s` が決めた行き先へ出る。
+9. **交代モードで画面に出ていない席**: 仮定＝流れは隠れている窓へそのまま当たり、窓は隠れたままである。隠れている間に流れがスコープの窓を新しく出したときに窓が見えないかは、コードを読んで確かめられていない。実装で確かめ、見えるなら席の隠し方の側を直す。
+10. **腕の無いタグの記録**: 仮定＝`\x`・`\_q`・`\t` などは、流れの中でも今の `raw_ignored`（知らないタグ）の記録と `unknown_tag` の検出点のままにする。腕ができた時に、読み捨ての専用の記録へ替わる。
+11. **`nobreak` つきで受け付けの外に届いたパラレルの 1 本**: 仮定＝待ちの列へ入れないので、印の無い `nobreak` なしの台本と同じに断る（起動の挨拶の間・終了と切り替えの保留の間）。
+12. **panic の閉じ込め**: 仮定＝dispatcher が `Playback` の呼び出しを包み、panic の後に作り直す。
