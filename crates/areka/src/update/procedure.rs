@@ -36,7 +36,7 @@ pub(crate) trait UpdatePorts {
     /// 対象 1 つを扱う直前に整える（本番はシェルとエイリアスの重なりを見て、バルーンとシェルの
     /// フォルダを書ける所へ替える）。前の対象で依頼をやめたら呼ばない。既定は何もしない。
     fn prepare_target(&self, _target: &mut TargetSpec) {}
-    /// シェルのフォルダ `dir` の中身が変わった（書いた直後・この後で依頼をやめても呼び済み）。既定は何もしない。
+    /// シェルのフォルダ `dir` の中身が変わった（書いた直後か、失敗して元へ戻せなかったとき・この後で依頼をやめても呼び済み）。既定は何もしない。
     fn shell_changed(&self, _dir: &Path) {}
 }
 
@@ -328,6 +328,9 @@ fn run_target(
                 word = %word,
                 "[update] 対象を更新できませんでした"
             );
+            if spec.kind == TargetKind::Shell && !error.rolled_back() {
+                ports.shell_changed(&spec.dir);
+            }
             let references = refs::failure_refs(&word, file, tail);
             (failed(&word, file), (names.failure, references))
         }

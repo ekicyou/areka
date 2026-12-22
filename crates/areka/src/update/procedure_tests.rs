@@ -631,7 +631,8 @@ fn rollback_failure_reports_fileio_and_logs_work_area() {
 }
 
 /// シェルの中身が変わった知らせは、エンジンが書いた直後（締めのイベントより前）に 1 回。途中で
-/// ゴーストが居なくなっても出る。変わらなかった・失敗したシェルと、ほかの種類の対象では出ない。
+/// ゴーストが居なくなっても出る。失敗して元へ戻せなかったときも、中身が変わったままなので出る。変わらなかった・
+/// 失敗したが元のままのシェルと、ほかの種類の対象では出ない。
 #[test]
 fn a_changed_shell_is_reported_right_after_the_write_even_when_abandoned() {
     let dir = PathBuf::from("root/target");
@@ -668,9 +669,17 @@ fn a_changed_shell_is_reported_right_after_the_write_even_when_abandoned() {
         }
     }
 
+    let stuck = || script_rollback_failed(&dir, &dir.join(".update-work"));
+    let (ends, calls) = run_one(TargetKind::Shell, stuck(), None);
+    assert!(
+        calls.contains(&Call::ShellChanged(dir.clone())),
+        "元へ戻せなかった: {ends:?}"
+    );
+
     for (kind, script) in [
         (TargetKind::Shell, script_none()),
         (TargetKind::Shell, script_fetch_failed(&dir)),
+        (TargetKind::Balloon, stuck()),
         (TargetKind::Ghost, script_changed()),
         (TargetKind::Balloon, script_changed()),
     ] {
