@@ -10,9 +10,9 @@ use windows_core::w;
 use super::*;
 use crate::api::{create_test_window, with_test_window};
 use crate::bindings::{
-    DestroyWindow, GetWindowRect, HWND, RECT, SW_MINIMIZE, SWP_NOACTIVATE, SWP_NOZORDER,
-    SetWindowPos, ShowWindow, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_OVERLAPPEDWINDOW, WS_POPUP,
-    WS_VISIBLE,
+    DWMWA_CLOAK, DestroyWindow, DwmSetWindowAttribute, GetWindowRect, HWND, RECT, SW_MINIMIZE,
+    SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos, ShowWindow, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
 };
 
 const EX: u32 = (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) as u32;
@@ -116,6 +116,27 @@ fn a_minimized_window_has_no_frame() {
         let _ = unsafe { ShowWindow(hwnd, SW_MINIMIZE) };
         let f = facts(hwnd);
         assert!(f.minimized && f.visible);
+        assert_eq!(f.frame, None);
+    });
+}
+
+#[test]
+fn a_cloaked_window_has_no_frame() {
+    with_test_window(EX, SHOWN, None, |hwnd| {
+        let on = BOOL(1);
+        // SAFETY: Win32 境界。自分で作った窓を隠すだけ。属性の型は BOOL で、入れ物はその大きさのまま渡す。
+        unsafe {
+            DwmSetWindowAttribute(
+                hwnd,
+                DWMWA_CLOAK as u32,
+                (&raw const on).cast(),
+                size_of::<BOOL>() as u32,
+            )
+        }
+        .ok()
+        .expect("DwmSetWindowAttribute");
+        let f = facts(hwnd);
+        assert!(f.cloaked && f.visible);
         assert_eq!(f.frame, None);
     });
 }

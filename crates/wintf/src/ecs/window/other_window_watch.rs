@@ -1,14 +1,192 @@
-//! ほかの窓の知らせのうち要るものの絞り込みと、見張りの計画から求める登録の差分。
+//! ほかの窓の知らせの登録。届いた知らせのうち要るものだけで印を立て、次の刻みを起こす。
 
-use std::collections::BTreeSet;
+use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, BTreeSet};
+use std::ptr::null_mut;
+use std::thread::LocalKey;
 
-use super::other_window::{WatchPlan, WindowId};
+use tracing::warn;
+
+use super::other_window::{
+    LookRequest, Notices, OtherWindowPort, WatchError, WatchPlan, WindowId, WindowView,
+    look_at_windows,
+};
 use crate::bindings::{
     CHILDID_SELF, EVENT_OBJECT_CLOAKED, EVENT_OBJECT_DESTROY, EVENT_OBJECT_HIDE,
     EVENT_OBJECT_LOCATIONCHANGE, EVENT_OBJECT_NAMECHANGE, EVENT_OBJECT_REORDER, EVENT_OBJECT_SHOW,
     EVENT_OBJECT_UNCLOAKED, EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_MINIMIZEEND,
-    EVENT_SYSTEM_MINIMIZESTART, OBJID_CLIENT, OBJID_WINDOW,
+    EVENT_SYSTEM_MINIMIZESTART, GA_PARENT, GetAncestor, GetDesktopWindow, GetWindowThreadProcessId,
+    HWINEVENTHOOK, HWND, OBJID_CLIENT, OBJID_WINDOW, SetWinEventHook, UnhookWinEvent,
+    WINEVENT_OUTOFCONTEXT,
 };
+use crate::ecs::world::TickWaker;
+
+thread_local! {
+    static FACTS: Cell<bool> = const { Cell::new(false) };
+    static ORDER: Cell<bool> = const { Cell::new(false) };
+    /// 知らせの関数が絞り込みに使う計画。借りたまま OS を呼ばない（呼び出しの中で知らせの関数が走りうる）。
+    static PLAN: RefCell<WatchPlan> = RefCell::default();
+}
+
+/// 実の OS の読みと見張り。落とすと登録を全部解く。
+#[derive(Default)]
+pub(super) struct Win32Windows {
+    hooks: BTreeMap<Registration, Hook>,
+}
+
+impl OtherWindowPort for Win32Windows {
+    fn look(&self, request: LookRequest<'_>) -> WindowView {
+        look_at_windows(request)
+    }
+
+    fn watch(&mut self, plan: &WatchPlan) -> Result<bool, WatchError> {
+        let threads: Vec<u32> = plan.windows.iter().map(|&id| thread_of(id)).collect();
+        if threads.contains(&0) {
+            raise(&FACTS);
+        }
+        self.apply(plan, &registrations(plan, &threads))
+    }
+
+    fn take_notice(&self) -> Notices {
+        Notices {
+            facts: FACTS.take(),
+            order: ORDER.take(),
+        }
+    }
+}
+
+impl Win32Windows {
+    /// 登録を `wanted` に、絞り込みの計画を `plan` に移す。失敗したら、どちらも呼ぶ前のまま。
+    fn apply(
+        &mut self,
+        plan: &WatchPlan,
+        wanted: &BTreeSet<Registration>,
+    ) -> Result<bool, WatchError> {
+        let (add, remove) = changes(&self.hooks.keys().copied().collect(), wanted);
+        let before = PLAN.with_borrow(WatchPlan::clone);
+        // 登録を足す間は、前の窓と新しい窓のどちらの知らせも落とさない。
+        PLAN.set(either(&before, plan));
+        let added = add
+            .into_iter()
+            .map(|registration| Ok((registration, Hook::new(registration)?)))
+            .collect::<Result<Vec<_>, _>>();
+        let added = match added {
+            Ok(added) => added,
+            Err(error) => {
+                PLAN.set(before);
+                return Err(error);
+            }
+        };
+        PLAN.set(plan.clone());
+        for registration in &remove {
+            self.hooks.remove(registration);
+        }
+        let any_added = !added.is_empty();
+        self.hooks.extend(added);
+        Ok(any_added)
+    }
+}
+
+fn either(a: &WatchPlan, b: &WatchPlan) -> WatchPlan {
+    WatchPlan {
+        foreground: a.foreground || b.foreground,
+        any_window: a.any_window || b.any_window,
+        windows: [a.windows.as_slice(), &b.windows].concat(),
+    }
+}
+
+/// 知らせの登録 1 つ。落とすと解く。
+struct Hook(HWINEVENTHOOK);
+
+impl Hook {
+    fn new(registration: Registration) -> Result<Self, WatchError> {
+        let Registration {
+            event_min,
+            event_max,
+            thread,
+        } = registration;
+        // SAFETY: 知らせの関数は `'static` で、DLL は渡さない。知らせは登録したこのスレッドの
+        // メッセージの待ちの中で届く。`thread` の 0 は、全部のスレッドを受ける行だけが渡す。
+        let hook = unsafe {
+            SetWinEventHook(
+                event_min,
+                event_max,
+                null_mut(),
+                Some(on_event),
+                0,
+                thread,
+                WINEVENT_OUTOFCONTEXT as u32,
+            )
+        };
+        if hook.is_null() {
+            return Err(WatchError {
+                event_min,
+                code: windows_core::Error::from_thread().code().0 as u32,
+            });
+        }
+        Ok(Self(hook))
+    }
+}
+
+impl Drop for Hook {
+    fn drop(&mut self) {
+        // SAFETY: `Hook` は複製できず、生のポインタを持つので登録したスレッドの外へ出ない。
+        // そのスレッドで 1 回だけ解く。
+        if let Err(error) = unsafe { UnhookWinEvent(self.0) }.ok() {
+            warn!(
+                event = "other_window_unhook_failed",
+                code = format!("0x{:08X}", error.code().0),
+                "[other_window] UnhookWinEvent failed"
+            );
+        }
+    }
+}
+
+/// 知らせを受ける関数。World・記録・ロックに触れず、panic しない。
+extern "system" fn on_event(
+    _hook: HWINEVENTHOOK,
+    event: u32,
+    hwnd: HWND,
+    id_object: i32,
+    id_child: i32,
+    _thread: u32,
+    _time: u32,
+) {
+    // SAFETY: 引数の無い読み。返る番号は比べるだけに使う。
+    let desktop = unsafe { GetDesktopWindow() };
+    // SAFETY: 窓の番号を渡すだけの読み。消えた番号には空が返る。
+    let is_top_level = unsafe { GetAncestor(hwnd, GA_PARENT as u32) } == desktop;
+    let relevant = PLAN.try_with(|plan| {
+        plan.try_borrow().ok().map(|plan| {
+            is_relevant(
+                event,
+                WindowId::from_hwnd(hwnd),
+                id_object,
+                id_child,
+                is_top_level,
+                WindowId::from_hwnd(desktop),
+                &plan,
+            )
+        })
+    });
+    match relevant {
+        Ok(Some(false)) => {}
+        Ok(Some(true)) if event == EVENT_OBJECT_REORDER as u32 => raise(&ORDER),
+        // 計画を読めない間の知らせは、要るものとみなす。余分な読み直しが 1 回増えるだけで済む。
+        _ => raise(&FACTS),
+    }
+}
+
+fn raise(flag: &'static LocalKey<Cell<bool>>) {
+    flag.set(true);
+    TickWaker::new().wake();
+}
+
+/// 窓を持つスレッドの番号。もう無い窓は 0。
+fn thread_of(id: WindowId) -> u32 {
+    // SAFETY: 窓の番号を渡すだけの読み。プロセスの番号の入れ物は空でよい。
+    unsafe { GetWindowThreadProcessId(id.hwnd(), null_mut()) }
+}
 
 /// 登録の幅。
 enum Scope {

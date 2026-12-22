@@ -4,8 +4,7 @@ mod dpi;
 pub mod monitor;
 /// ほかの窓の事実の値と、読みと見張りを差し替えられる口。
 mod other_window;
-/// ほかの窓の知らせの絞り込みと、登録の差分。
-#[cfg_attr(not(test), expect(dead_code, reason = "知らせを登録する口がまだ無い"))]
+/// ほかの窓の知らせの登録・絞り込み・印と、読みを合わせた本番の口。
 mod other_window_watch;
 /// DPI／拡大率遷移の観測チャネル（専用 target・既定 OFF・レコード語彙の純関数）。
 ///

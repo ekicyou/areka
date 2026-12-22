@@ -6,6 +6,7 @@ use std::ops::{Deref, DerefMut};
 use tracing::warn;
 use windows_core::{BOOL, PWSTR};
 
+use super::other_window_watch::Win32Windows;
 use super::window_band::{RANK_WALK_LIMIT, os_next, os_top};
 use crate::api::{get_foreground_window, is_window_visible};
 use crate::bindings::{
@@ -119,6 +120,11 @@ impl OtherWindows {
     pub fn new(port: impl OtherWindowPort + 'static) -> Self {
         Self(Box::new(port))
     }
+
+    /// 実の OS を読んで見張る、本番の口を作る。UI スレッドに 1 つだけ据える（知らせの印と見張りの計画はスレッドに 1 組）。
+    pub fn win32() -> Self {
+        Self::new(Win32Windows::default())
+    }
 }
 
 impl Deref for OtherWindows {
@@ -136,7 +142,7 @@ impl DerefMut for OtherWindows {
 }
 
 /// 頼まれた窓と前面の窓の事実を、今の OS から読む。
-pub fn look_at_windows(request: LookRequest<'_>) -> WindowView {
+pub(super) fn look_at_windows(request: LookRequest<'_>) -> WindowView {
     let foreground = get_foreground_window().map(WindowId::from_hwnd);
     let mut ids = Vec::new();
     if request.titles {
@@ -163,11 +169,11 @@ pub fn look_at_windows(request: LookRequest<'_>) -> WindowView {
 }
 
 impl WindowId {
-    fn from_hwnd(hwnd: HWND) -> Self {
+    pub(super) fn from_hwnd(hwnd: HWND) -> Self {
         Self(hwnd as isize)
     }
 
-    fn hwnd(self) -> HWND {
+    pub(super) fn hwnd(self) -> HWND {
         self.0 as HWND
     }
 }
