@@ -1,3 +1,6 @@
+use log_capture_kit::capture;
+use windows_reactor::Callback;
+
 use super::*;
 use crate::api::{Block, BlockBody, CopyButton, TabBody, TextRun, TextTab, TextWindowId};
 
@@ -128,6 +131,17 @@ fn the_window_opens_at_720_by_640_dip() {
     assert_eq!((CLIENT_WIDTH, CLIENT_HEIGHT), (720.0, 640.0));
 }
 
+fn body_shown(tab: &TextTab, zoom: usize) -> String {
+    let drawing = Drawing {
+        tab: 0,
+        zoom,
+        bold: false,
+        failed: &FailedImages::new(),
+        message: &|_| Callback::new(|()| {}),
+    };
+    format!("{:?}", body_view(tab, drawing))
+}
+
 fn block_tab(text: &str) -> TextTab {
     TextTab {
         heading: "塊".to_string(),
@@ -149,7 +163,7 @@ fn block_tab(text: &str) -> TextTab {
 
 #[test]
 fn a_block_tab_is_built_from_its_blocks_at_the_chosen_zoom() {
-    let view = format!("{:?}", body_view(&block_tab("題名"), 5));
+    let view = body_shown(&block_tab("題名"), 5);
     for part in ["RichTextBlock", "題名", "F64(56.0)"] {
         assert!(view.contains(part), "{part}: {view}");
     }
@@ -158,7 +172,7 @@ fn a_block_tab_is_built_from_its_blocks_at_the_chosen_zoom() {
 #[test]
 fn a_plain_tab_shows_its_text_as_is() {
     let text = "# a\n\n**b**";
-    let view = format!("{:?}", body_view(&description(text).tabs[1], DEFAULT_ZOOM));
+    let view = body_shown(&description(text).tabs[1], DEFAULT_ZOOM);
     assert!(view.contains(&format!("{text:?}")), "{view}");
     assert!(!view.contains("RichTextBlock"), "{view}");
 }
@@ -230,10 +244,34 @@ fn the_footer_is_absent_without_a_status_on_the_selected_tab() {
 #[test]
 fn the_zoom_scales_the_text_only_where_it_can_be_chosen() {
     let window = with_status([Some("readme.txt"), None]);
-    let size = |tab: usize, zoom| format!("{:?}", body_view(&window.tabs[tab], zoom));
+    let size = |tab: usize, zoom| body_shown(&window.tabs[tab], zoom);
     for (zoom, points) in [(0, "F64(7.0)"), (2, "F64(14.0)"), (7, "F64(56.0)")] {
         let zoomed = size(0, zoom);
         assert!(zoomed.contains(points), "{zoomed}");
         assert!(!size(1, zoom).contains("FontSize"));
     }
+}
+
+#[test]
+fn a_failed_image_is_kept_and_logged_once_until_the_content_changes() {
+    let mut window = TextWindow::new(TextWindowId(1), Instant::now());
+    let ((), events) = capture(|| {
+        window.image_failed(0, "a.png".to_string());
+        window.image_failed(0, "a.png".to_string());
+        window.image_failed(2, "a.png".to_string());
+    });
+    let kept = |tab: usize| (tab, "a.png".to_string());
+    assert_eq!(window.failed, [kept(0), kept(2)].into());
+    assert_eq!(events.len(), 2, "{events:?}");
+    for event in &events {
+        assert_eq!(event.level, tracing::Level::ERROR);
+        assert_eq!(
+            event.field_str("event"),
+            Some("reactor_text_window_image_failed")
+        );
+        assert_eq!(event.field("window"), Some("1"));
+        assert_eq!(event.field_str("source"), Some("a.png"));
+    }
+    window.description_changed(&description("本文"));
+    assert!(window.failed.is_empty());
 }

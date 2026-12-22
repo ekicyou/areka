@@ -1,7 +1,7 @@
-use windows_reactor::RichTextRun;
+use std::cell::RefCell;
 
 use super::*;
-use crate::api::{BlockBody, BlockImage, CellAlign};
+use crate::api::BlockImage;
 
 const ZOOM_100: usize = 2;
 const ZOOM_200: usize = 5;
@@ -28,8 +28,55 @@ fn text(text: &str) -> Block {
     block(BlockBody::Text(vec![run(text, false, false)]))
 }
 
+/// 組んだ部品の字と、部品に渡した知らせ。
+fn drawn(blocks: &[Block], zoom: usize, failed: &[(usize, &str)]) -> (String, Vec<Message>) {
+    let messages = RefCell::new(Vec::new());
+    let failed = failed
+        .iter()
+        .map(|(tab, source)| (*tab, source.to_string()))
+        .collect();
+    let drawing = Drawing {
+        tab: 1,
+        zoom,
+        bold: false,
+        failed: &failed,
+        message: &|message| {
+            messages.borrow_mut().push(message);
+            Callback::new(|()| {})
+        },
+    };
+    let view = format!("{:?}", stack(blocks, CellAlign::Left, drawing));
+    (view, messages.into_inner())
+}
+
 fn shown(blocks: &[Block], zoom: usize) -> String {
-    format!("{:?}", stack(blocks, zoom))
+    drawn(blocks, zoom, &[]).0
+}
+
+/// 組んだ部品の数。
+fn parts(view: &str) -> usize {
+    view.matches("Declaration { kind: ").count()
+}
+
+fn table(aligns: Vec<CellAlign>, rows: Vec<Vec<Vec<Block>>>) -> Block {
+    block(BlockBody::Table { aligns, rows })
+}
+
+fn link(text: &str, url: &str) -> Block {
+    block(BlockBody::Link {
+        text: text.to_string(),
+        url: url.to_string(),
+    })
+}
+
+fn image() -> Block {
+    block(BlockBody::Image(BlockImage {
+        bytes: vec![0; 7].into(),
+        width: 120,
+        name: "絵".to_string(),
+        fallback: "代わり".to_string(),
+        source: "a.png".to_string(),
+    }))
 }
 
 fn assert_has(view: &str, parts: &[&str]) {
@@ -200,29 +247,20 @@ fn mixed() -> Vec<Block> {
     vec![
         text("見出し"),
         block(BlockBody::Rule),
-        block(BlockBody::Image(BlockImage {
-            bytes: Vec::new().into(),
-            width: 1,
-            name: "絵".to_string(),
-            fallback: "代わり".to_string(),
-            source: "a.png".to_string(),
-        })),
+        image(),
         block(BlockBody::Code("code".to_string())),
-        block(BlockBody::Table {
-            aligns: vec![CellAlign::Left; 2],
-            rows: vec![vec![vec![text("左")], vec![text("右")]]],
-        }),
-        block(BlockBody::Link {
-            text: "配布元".to_string(),
-            url: "https://example.com/".to_string(),
-        }),
+        table(
+            vec![CellAlign::Left; 2],
+            vec![vec![vec![text("左")], vec![text("右")]]],
+        ),
+        link("配布元", "https://example.com/"),
     ]
 }
 
 #[test]
 fn blocks_are_stacked_in_order() {
     let view = shown(&mixed(), ZOOM_100);
-    let places: Vec<usize> = ["見出し", "代わり", "code", "左", "右", "配布元"]
+    let places: Vec<usize> = ["見出し", "\"絵\"", "code", "左", "右", "配布元"]
         .iter()
         .map(|part| {
             view.find(part)
@@ -236,4 +274,171 @@ fn blocks_are_stacked_in_order() {
 fn the_size_counts_only_text_and_code() {
     assert_eq!(text_bytes(&mixed()), "見出しcode左右".len());
     assert_eq!(text_bytes(&[]), 0);
+}
+
+#[test]
+fn column_widths_follow_the_longest_cell_within_4_to_40() {
+    let long = "長".repeat(41);
+    let rows = vec![
+        vec![
+            vec![text("項")],
+            vec![text("十字までのマスです。")],
+            vec![],
+            vec![text("短い")],
+        ],
+        vec![
+            vec![text("目")],
+            vec![text("短い")],
+            vec![text(&long)],
+            vec![text("前の文"), link("の後のリンク", "https://example.com/")],
+        ],
+    ];
+    assert_eq!(column_widths(4, &rows), [4.0, 10.0, 40.0, 9.0]);
+    assert_eq!(column_widths(2, &[]), [4.0, 4.0]);
+}
+
+#[test]
+fn a_table_is_a_grid_with_its_header_row_on_a_background() {
+    let row = |left: &str, right: &str| vec![vec![text(left)], vec![text(right)]];
+    let view = shown(
+        &[table(
+            vec![CellAlign::Left; 2],
+            vec![row("項目", "十字までのマスです。"), row("一", "二")],
+        )],
+        ZOOM_100,
+    );
+    assert_has(&view, &["Star(4.0)", "Star(10.0)", "GridRow", "GridColumn"]);
+    let fill = format!("{FILL:?}");
+    assert_eq!(view.matches(&fill).count(), 2, "{view}");
+    assert!(view.rfind(&fill) < view.find("\"一\""), "{view}");
+}
+
+#[test]
+fn a_column_puts_its_blocks_at_the_side_it_asks_for() {
+    for (align, side) in [
+        (CellAlign::Left, None),
+        (CellAlign::Center, Some("\"Center\"")),
+        (CellAlign::Right, Some("\"Right\"")),
+    ] {
+        let view = shown(
+            &[table(vec![align], vec![vec![vec![text("文"), text("文")]]])],
+            ZOOM_100,
+        );
+        match side {
+            Some(side) => assert_eq!(view.matches(side).count(), 2, "{view}"),
+            None => assert!(!view.contains("HorizontalAlignment"), "{view}"),
+        }
+    }
+}
+
+#[test]
+fn an_image_keeps_its_shape_and_grows_only_with_the_zoom() {
+    let (view, messages) = drawn(&[image()], ZOOM_200, &[(0, "a.png"), (1, "b.png")]);
+    assert_has(
+        &view,
+        &[
+            "kind: Image",
+            "EncodedImage { len: 7 }",
+            "\"Uniform\"",
+            "MaxWidth",
+            "F64(240.0)",
+            "AutomationName",
+            "\"絵\"",
+            "ImageFailed",
+        ],
+    );
+    assert!(!view.contains("代わり"), "{view}");
+    assert_eq!(messages, [Message::ImageFailed(1, "a.png".to_string())]);
+    assert_has(&shown(&[image()], ZOOM_100), &["F64(120.0)"]);
+}
+
+#[test]
+fn a_failed_image_gives_way_to_its_fallback_text() {
+    let (view, messages) = drawn(&[image()], ZOOM_100, &[(1, "a.png")]);
+    assert_has(&view, &["代わり"]);
+    assert!(!view.contains("kind: Image"), "{view}");
+    assert_eq!(messages, []);
+}
+
+#[test]
+fn a_link_hands_back_its_url_and_never_gives_it_to_the_library() {
+    let url = "https://example.com/?a=1&b=%20#c";
+    let (view, messages) = drawn(&[link("配布元（URL）", url)], ZOOM_200, &[]);
+    assert_has(
+        &view,
+        &[
+            "kind: HyperlinkButton",
+            "Click",
+            "AutomationName",
+            "TextWrapping",
+            "F64(28.0)",
+        ],
+    );
+    assert_eq!(view.matches("配布元（URL）").count(), 2, "{view}");
+    assert!(
+        !view.contains("NavigateUri") && !view.contains(url),
+        "{view}"
+    );
+    assert_eq!(messages, [Message::LinkPressed(url.to_string())]);
+}
+
+#[test]
+fn a_link_as_a_heading_looks_and_reads_as_one() {
+    let heading = Block {
+        heading: 2,
+        ..link("配布元", "https://example.com/")
+    };
+    assert_has(
+        &shown(&[heading], ZOOM_100),
+        &["F64(22.0)", "FontWeight", "Level2"],
+    );
+    let plain = shown(&[link("配布元", "https://example.com/")], ZOOM_100);
+    assert!(!plain.contains("FontWeight"), "{plain}");
+}
+
+#[test]
+fn links_and_failed_images_are_bold_only_in_the_header_row_of_a_table() {
+    for cell in [link("配布元", "https://example.com/"), image()] {
+        // One bold label with the header row alone, and still one with a second row.
+        for rows in [1, 2] {
+            let rows = vec![vec![vec![cell.clone()]]; rows];
+            let table = table(vec![CellAlign::Left], rows);
+            let (view, _) = drawn(&[table], ZOOM_100, &[(1, "a.png")]);
+            assert_eq!(view.matches("id: FontWeight,").count(), 1, "{view}");
+            assert!(!view.contains("AutomationHeadingLevel"), "{view}");
+        }
+    }
+}
+
+#[test]
+fn a_link_lines_up_with_the_text_on_both_sides() {
+    let view = shown(&[link("配布元", "https://example.com/")], ZOOM_100);
+    assert_has(&view, &["left: -12.0", "right: -12.0"]);
+}
+
+#[test]
+fn one_block_never_takes_more_than_nine_parts() {
+    // The surrounding stack is not part of a block.
+    let count = |block: Block| parts(&shown(&[block], ZOOM_100)) - 1;
+    let in_list = |block: Block| Block {
+        depth: 1,
+        marker: "•".to_string(),
+        ..block
+    };
+    let deepest = table(
+        vec![CellAlign::Left],
+        vec![vec![vec![link("a", "https://example.com/")]]],
+    );
+    assert_eq!(count(in_list(deepest)), 9);
+    let counts: Vec<usize> = [
+        text("文"),
+        block(BlockBody::Rule),
+        image(),
+        block(BlockBody::Code("code".to_string())),
+        link("a", "https://example.com/"),
+    ]
+    .into_iter()
+    .map(|block| count(in_list(block)))
+    .collect();
+    assert_eq!(counts, [4, 4, 4, 5, 5]);
 }

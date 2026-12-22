@@ -12,9 +12,12 @@ use windows_reactor::{
     TextWrapping, VerticalAlignment, View, ViewContext, VirtualKey, WindowVisuals,
 };
 
-use super::blocks;
-use crate::api::{CopyButton, TabBody, TextTab, TextWindowDescription, TextWindowId};
+use super::blocks::{self, Drawing, FailedImages};
+use crate::api::{
+    CellAlign, CopyButton, Notice, TabBody, TextTab, TextWindowDescription, TextWindowId,
+};
 use crate::bindings::{Clipboard, DataPackage, HWND};
+use crate::reactor_thread::send_notice;
 
 thread_local! {
     static OPEN_HWNDS: RefCell<BTreeMap<TextWindowId, HWND>> = const { RefCell::new(BTreeMap::new()) };
@@ -109,17 +112,17 @@ pub(super) fn zoomed(size: f64, zoom: usize) -> f64 {
 }
 
 /// タブの中身。下の端の文が無い 1 つの文章は拡大率を選べないので、OS の既定の大きさのまま。
-fn body_view(tab: &TextTab, zoom: usize) -> View {
+fn body_view(tab: &TextTab, drawing: Drawing<'_>) -> View {
     let text = match &tab.body {
         TabBody::Plain(text) => text,
-        TabBody::Blocks(blocks) => return blocks::stack(blocks, zoom).into(),
+        TabBody::Blocks(blocks) => return blocks::stack(blocks, CellAlign::Left, drawing).into(),
     };
     let text = TextBlock::new()
         .text(text)
         .is_text_selection_enabled(true)
         .text_wrapping(TextWrapping::Wrap);
     if tab.status.is_some() {
-        text.font_size(zoomed(BODY_FONT_SIZE, zoom)).into()
+        text.font_size(zoomed(BODY_FONT_SIZE, drawing.zoom)).into()
     } else {
         text.into()
     }
@@ -190,12 +193,14 @@ pub(in crate::reactor_thread) struct TextWindowInput {
     pub(in crate::reactor_thread) text: Rc<TextWindowDescription>,
 }
 
-#[derive(Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub(in crate::reactor_thread) enum Message {
     Opened(usize),
     TabSelected(Option<usize>),
     ZoomSelected(usize),
     Copy(String),
+    LinkPressed(String),
+    ImageFailed(usize, String),
     Close,
 }
 
@@ -204,6 +209,7 @@ pub(in crate::reactor_thread) struct TextWindow {
     id: TextWindowId,
     selected: Option<usize>,
     zoom: usize,
+    failed: FailedImages,
     copy: CopyState,
     created: Instant,
     own: Option<HWND>,
@@ -215,6 +221,7 @@ impl TextWindow {
             id,
             selected: Some(0),
             zoom: DEFAULT_ZOOM,
+            failed: FailedImages::new(),
             copy: CopyState::Idle,
             created,
             own: None,
@@ -223,6 +230,19 @@ impl TextWindow {
 
     fn description_changed(&mut self, text: &TextWindowDescription) {
         self.selected = selected_after(self.selected, text.tabs.len());
+        self.failed.clear();
+    }
+
+    fn image_failed(&mut self, tab: usize, source: String) {
+        let window = self.id.0;
+        if self.failed.insert((tab, source.clone())) {
+            error!(
+                event = "reactor_text_window_image_failed",
+                window,
+                source,
+                "[window::text::TextWindow::image_failed] the image could not be decoded"
+            );
+        }
     }
 }
 
@@ -288,6 +308,8 @@ impl Component for TextWindow {
                     );
                 }
             },
+            Message::LinkPressed(url) => send_notice(Notice::LinkPressed { url }),
+            Message::ImageFailed(tab, source) => self.image_failed(tab, source),
             Message::Close => {
                 // Cleared before closing so a show arriving mid-close is not logged as raised.
                 forget(self.id, self.own);
@@ -322,11 +344,13 @@ impl Component for TextWindow {
             }
             true
         });
+        let message = |message| context.message(message);
         let items: Vec<View> = input
             .text
             .tabs
             .iter()
-            .map(|tab| {
+            .enumerate()
+            .map(|(index, tab)| {
                 let mut rows: Vec<View> = Vec::new();
                 if let Some(copy) = &tab.copy {
                     rows.push(
@@ -344,7 +368,16 @@ impl Component for TextWindow {
                             .into(),
                     );
                 }
-                rows.push(body_view(tab, self.zoom));
+                rows.push(body_view(
+                    tab,
+                    Drawing {
+                        tab: index,
+                        zoom: self.zoom,
+                        bold: false,
+                        failed: &self.failed,
+                        message: &message,
+                    },
+                ));
                 let content = Border::new()
                     .is_tab_stop(true)
                     .on_preview_key_down(on_key.clone())
