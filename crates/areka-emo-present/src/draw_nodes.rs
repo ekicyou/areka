@@ -16,7 +16,7 @@ use wintf::numerics::Aabb;
 
 use crate::bindings::*;
 use crate::command::PresentError;
-use crate::gpu_atlas::{GpuAtlas, LeafTone};
+use crate::gpu_atlas::{GpuAtlas, LeafDraw, LeafTone};
 
 /// 計画の重ね方 → 節の混ぜ方（写しはこの 1 か所）。
 pub(crate) fn mix_mode_of(mix: Mix) -> MixMode {
@@ -237,12 +237,14 @@ fn spawn(
     let (clip, node) = match *item {
         PlanItem::Image {
             element,
+            fit,
             transform,
+            opacity,
             mix,
             range,
-            ..
         } => {
-            let (content, place) = image_parts(gpu, element, transform, mix, range, tone)?;
+            let draw = LeafDraw::of(fit, transform, opacity);
+            let (content, place) = image_parts(gpu, element, draw, transform, mix, range, tone)?;
             let clip = range.map(|r| spawn_clip(world, parent, r));
             let node = world
                 .spawn((
@@ -308,12 +310,14 @@ fn update(
     match *item {
         PlanItem::Image {
             element,
+            fit,
             transform,
+            opacity,
             mix,
             range,
-            ..
         } => {
-            let (content, place) = image_parts(gpu, element, transform, mix, range, tone)?;
+            let draw = LeafDraw::of(fit, transform, opacity);
+            let (content, place) = image_parts(gpu, element, draw, transform, mix, range, tone)?;
             set(world, node, content);
             set(world, node, place);
         }
@@ -377,12 +381,13 @@ fn spawn_clip(world: &mut World, parent: Entity, range: IRect) -> Entity {
 fn image_parts(
     gpu: &mut GpuAtlas,
     element: ElementId,
+    draw: LeafDraw,
     transform: Transform,
     mix: Mix,
     range: Option<IRect>,
     tone: LeafTone,
 ) -> Result<(VisualDrawContent, Arrangement), PresentError> {
-    let leaf = gpu.toned_leaf(element, tone)?.clone();
+    let leaf = gpu.toned_leaf(element, draw, tone)?.clone();
     let size = gpu.original(element);
     let (x, y) = local(transform, range);
     let content = VisualDrawContent {

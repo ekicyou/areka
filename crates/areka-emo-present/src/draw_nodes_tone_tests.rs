@@ -77,7 +77,11 @@ impl Bed {
 
     fn expected(&mut self, tone: LeafTone) -> Vec<*mut std::ffi::c_void> {
         vec![
-            list_raw(self.gpu.toned_leaf(ElementId(1), tone).expect("葉")),
+            list_raw(
+                self.gpu
+                    .toned_leaf(ElementId(1), LeafDraw::Plain, tone)
+                    .expect("葉"),
+            ),
             list_raw(self.gpu.fill((2, 2)).expect("塗り")),
         ]
     }
