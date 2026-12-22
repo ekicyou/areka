@@ -98,3 +98,6 @@
 - 3.2: 通知領域の 2 本（`a_delayed_caption_…`・`right_click_and_keys_…`）が 1 回赤、回し直しで緑。アイコンのクリックが areka の記録に無く、原因は調べていない。
 - 3.2: 作業 1.2 の `reactor_real_run.rs:375` の赤は、くり返さなかった。
 - 最終検証（`2ddf32c05`・2026-12-22）: 全体テストは Rust のテストが緑（失敗 0）、検査の段が 2 つ赤で、2 つとも単独の回し直しで緑。「bindings api guard」は、Visual Studio の更新が Windows SDK 10.0.28000 を入れ直していた間に走り、`dbghelp.lib`（14:11〜14:37 に無かった）と `ucrt.lib`（14:16〜14:30 に無かった）を開けなかった。「perf loop selftest」は `invoke-perf-run.ps1` の `move-after-kill` が時間切れになった（原因は確かめていない）。
+- 完了時にその場で解決: `win32_fallback_…` は「シェル位置初期化」を名前で探して押す形に直した。
+- 完了時にその場で解決: `foundation_tests.rs` の 100 ms の判定 2 か所を「止める待ちの上限より短い」に直した（確かめたいのは上限まで待たないことで、100 ms という値に意味は無い）。
+- 完了の棚卸: その場で解決 2・申し送り 4（`areka-test-parallel-flakes` の件 6・9・10・11）・起票 0。「bindings api guard」の赤は Visual Studio の更新が原因と分かったので、申し送らない。
