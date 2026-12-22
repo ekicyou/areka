@@ -20,9 +20,10 @@
 
 use super::*;
 
-use areka_emo_compose::{BindSet, PatternState, PlanItem};
+use areka_emo_compose::{BindSet, Composer, PatternState, PlanItem};
 
 use crate::cache::ComposeCache;
+use crate::presenter::test_support::{bake_world, elem, shell_of, surface};
 
 /// 増分は取り出しでリセットされ、累積はリセットされない。
 ///
@@ -346,6 +347,48 @@ fn a_failed_recycle_is_counted_never_swallowed() {
         vec![0, 1, 1, 1, 0, 0, 0],
         "回収不成立の代金が計画の席へ現れていない（黙って確保している）"
     );
+}
+
+/// 出どころの 2 列の伸長も数える。1 回の貸し出しで 3 列が伸びても 1 件。
+#[test]
+fn the_plan_seat_counts_the_growth_of_the_origin_columns() {
+    let picture = vec![0, 0, 200, 255];
+    let shell = shell_of(vec![surface(0, vec![elem("a.png", 0, 0)])]);
+    let (world, atlas) = bake_world(shell, vec![("a.png", 1, 1, picture)]);
+    let composed = Composer::new()
+        .plan(
+            &world,
+            &atlas,
+            0,
+            &BindSet::default(),
+            &PatternState::default(),
+        )
+        .expect("計画");
+    assert!(!composed.origins.is_empty() && !composed.item_origins.is_empty());
+
+    let origins = |plan: &mut DrawPlan| {
+        plan.origins.clear();
+        plan.origins.extend_from_slice(&composed.origins);
+    };
+    let ids = |plan: &mut DrawPlan| {
+        plan.item_origins.clear();
+        plan.item_origins.extend_from_slice(&composed.item_origins);
+    };
+    let all = |plan: &mut DrawPlan| {
+        plan.items.clone_from(&composed.items);
+        origins(plan);
+        ids(plan);
+    };
+    let check = |column: &str, fill: &dyn Fn(&mut DrawPlan)| {
+        let mut budget = FrameBudget::new();
+        budget.plan_scratch(fill);
+        assert_eq!(budget.take_delta().alloc_plan, 1, "{column}: 初回の伸長");
+        budget.plan_scratch(fill);
+        assert_eq!(budget.take_delta().alloc_plan, 0, "{column}: 容量の中");
+    };
+    check("出どころの表", &origins);
+    check("項ごとの番号", &ids);
+    check("3 列", &all);
 }
 
 /// 回収エントリの計画を素通しで返し、回収不成立は空から始める。

@@ -58,6 +58,8 @@ fn shift_world(w: &WorldVisual, (to_px, origin): (Matrix3x2, Matrix3x2)) -> Worl
 }
 
 /// 切り抜きの計画。
+// `plan_clip` の戻り値としてすぐ分解する。箱に入れると切り抜きごとに確保が増える。
+#[allow(clippy::large_enum_variant)]
 enum ClipKind {
     /// 切り抜いた後の有効な矩形が空＝部分木ごと出さない（push も pop も出さない）。
     Culled,
@@ -87,8 +89,10 @@ enum ClipKind {
 /// `PushOpacity` を切り抜きより外側に積み、同じ深さで閉じる。範囲が空なら部分木を間引く。
 ///
 /// まとめの節（`VisualGroup`）は `PushGroup` を不透明度の層の内側・切り抜きの外側に積み、同じ深さで閉じる。
-/// 範囲（部分木の世界の外接矩形と切り抜きの後の有効な矩形の交わり）が空か、世界の行列が潰れていれば
-/// 部分木を間引く。
+/// 範囲（部分木の世界の外接矩形と切り抜きの後の有効な矩形の交わり）が空か、世界の行列が潰れているか、
+/// 不透明度 0 で `SOURCE_OVER` なら部分木を間引く（親の範囲には入ったまま）。
+/// 世界の行列が軸に沿わないまとめは、`visited` の続きから中身の矩形を先読みし、1 枚の範囲をそれでも切る。
+/// 補間の指定の在るまとめの全部を 1 つの矩形が切り抜くなら、切り抜きの命令を出さず `GroupLayer::crop` へ移す。
 ///
 /// 切り抜きの図形を作れないか外接矩形を取れない節は `error!`（実体・HRESULT）を残し、子孫ごと飛ばす。
 ///
@@ -132,7 +136,9 @@ pub(crate) fn build(
     let mut open: Vec<(usize, DrawCommand, Aabb)> = Vec::new();
     // 間引いた節の深さ。これより深い間は子孫なので飛ばす。
     let mut culled_at: Option<usize> = None;
-    for &(entity, depth) in visited {
+    // まとめの `crop` へ移した切り抜きを持つ節。
+    let mut lifted: Option<Entity> = None;
+    for (i, &(entity, depth)) in visited.iter().enumerate() {
         if let Some(d) = culled_at {
             if depth > d {
                 continue;
@@ -155,6 +161,11 @@ pub(crate) fn build(
             continue;
         };
         if eff.is_empty() {
+            culled_at = Some(depth);
+            continue;
+        }
+        // 透明な 1 枚を普通に重ねても下の画素は変わらない。ほかの重ね方は透明な 1 枚でも下を変える。
+        if group.is_some_and(|g| g.mix == MixMode::default() && g.clamped_opacity() == 0.0) {
             culled_at = Some(depth);
             continue;
         }
@@ -191,7 +202,9 @@ pub(crate) fn build(
                 continue;
             }
             Ok(ClipKind::NoClip) => (None, eff),
-            Ok(ClipKind::Clip { push, pop, new_eff }) => (Some((push, pop)), new_eff),
+            Ok(ClipKind::Clip { push, pop, new_eff }) => {
+                ((lifted != Some(entity)).then_some((push, pop)), new_eff)
+            }
         };
         // 不透明度の層は切り抜きの外側（根は訪れないので出ない）。
         let opacity = visual.clamped_opacity();
@@ -215,18 +228,41 @@ pub(crate) fn build(
                 culled_at = Some(depth);
                 continue;
             };
-            let l = world_aabb.transform(inverse);
+            let mut sheet = world_aabb.transform(inverse);
+            let to_local = shift.map_or(inverse, |(to_px, origin)| to_px * origin * inverse);
+            let inner = || visited[i + 1..].iter().take_while(|(_, d)| *d > depth);
+            if !world.axis_aligned {
+                let own = content.map_or(Aabb::EMPTY, |c| c.local_aabb);
+                let inner = inner().map(|(e, _)| *e);
+                sheet = sheet.intersect(contents_aabb(own, inner, nodes, to_local));
+            }
+            let mut opacity = group.clamped_opacity();
+            let mut crop = None;
+            if group.sampling.is_some() && content.is_none() {
+                let children = inner().filter(|(_, d)| *d == depth + 1).map(|(e, _)| *e);
+                if let Some((child, rect)) = lone_crop(children, nodes, to_local) {
+                    lifted = Some(child);
+                    sheet = sheet.intersect(rect);
+                    crop = (!sheet.is_empty()).then_some(rect);
+                    if crop.is_none() {
+                        opacity = 0.0;
+                    }
+                }
+            }
+            if sheet.is_empty() {
+                // 見える中身が無くても、重ね方によっては透明な 1 枚が下の画素を変える。
+                sheet = Aabb::new(0.0, 0.0, 1.0, 1.0);
+            }
+            let sheet = sheet_aabb(sheet, group.sampling.is_some());
             out.push(DrawCommand::PushGroup(GroupLayer {
                 entity,
                 version,
                 mix: group.mix,
+                opacity,
+                sampling: group.sampling,
                 world_mat: world.world_mat,
-                local_aabb: Aabb::new(
-                    l.left().floor(),
-                    l.top().floor(),
-                    l.right().ceil(),
-                    l.bottom().ceil(),
-                ),
+                local_aabb: sheet,
+                crop: crop.map(|rect| rect.intersect(sheet)),
                 world_aabb,
             }));
             open.push((depth, DrawCommand::PopGroup, new_eff));
@@ -279,6 +315,85 @@ fn draw_item(
         mix_mode: c.mix_mode,
         range_independent,
     })
+}
+
+/// `own` と、節の列 `inner` の描く中身を世界の行列と `to_local` で写した矩形を、全部囲む矩形。
+/// 有限でない中身は写すと NaN になり得るので、囲めない（無限の矩形）と答える。
+fn contents_aabb(
+    own: Aabb,
+    inner: impl Iterator<Item = Entity>,
+    nodes: &Query<NodeData>,
+    to_local: Matrix3x2,
+) -> Aabb {
+    let mut all = own;
+    for entity in inner {
+        let Ok((_, _, world, Some(content), ..)) = nodes.get(entity) else {
+            continue;
+        };
+        let c = content.local_aabb;
+        if c.width() == f32::INFINITY || c.height() == f32::INFINITY {
+            return Aabb::new(
+                f32::NEG_INFINITY,
+                f32::NEG_INFINITY,
+                f32::INFINITY,
+                f32::INFINITY,
+            );
+        }
+        all = all.union(c.transform(world.world_mat * to_local));
+    }
+    all
+}
+
+/// まとめのすぐ下の節 `children` が 1 つだけで、まとめの軸に沿う矩形の切り抜きを持てば、その節と、まとめの局所での
+/// 矩形。
+///
+/// 切り抜いた 1 枚を補間で広げると、外の透明な画素や端数で薄まった縁の画素が混ざり、切り抜きの外へ出る。切らずに
+/// 描いた 1 枚を載せるときに切れば、どちらも起きない。
+fn lone_crop(
+    mut children: impl Iterator<Item = Entity>,
+    nodes: &Query<NodeData>,
+    to_local: Matrix3x2,
+) -> Option<(Entity, Aabb)> {
+    let child = children.next().filter(|_| children.next().is_none())?;
+    let (visual, arrangement, world, ..) = nodes.get(child).ok()?;
+    let size = &arrangement.size;
+    let m = world.world_mat * to_local;
+    // 逆行列の誤差で残る傾きは、縁を 1/256 画素も動かさない。
+    let straight =
+        (m.m12 * size.width).abs() <= 1.0 / 256.0 && (m.m21 * size.height).abs() <= 1.0 / 256.0;
+    let rect = Aabb::new(0.0, 0.0, size.width, size.height).transform(m);
+    let framed = matches!(visual.clip, Some(ClipShape::Rectangle)) && straight;
+    (framed && !rect.is_empty()).then_some((child, rect))
+}
+
+/// まとめの 1 枚の範囲。局所へ写した矩形 `local` を整数へ外向きに丸める。`snap` なら、整数から 1/256 画素の
+/// 内の辺は先にその整数へ寄せる（行列の誤差で足した透明な 1 列は、補間で縁の画素を薄める）。
+/// 寄せて空になる細い矩形は寄せない（大きさ 0 の絵は作れない）。
+fn sheet_aabb(local: Aabb, snap: bool) -> Aabb {
+    let near = |v: f32| {
+        if (v - v.round()).abs() <= 1.0 / 256.0 {
+            v.round()
+        } else {
+            v
+        }
+    };
+    let snapped = Aabb::new(
+        near(local.left()),
+        near(local.top()),
+        near(local.right()),
+        near(local.bottom()),
+    );
+    let l = if snap && !snapped.is_empty() {
+        snapped
+    } else {
+        local
+    };
+    Aabb::new(
+        l.left().floor(),
+        l.top().floor(),
+        l.right().ceil(),
+        l.bottom().ceil(),
+    )
 }
 
 /// 切り抜きを計画する。どの分岐でも切り抜きの世界の外接矩形を `eff` と交え、空なら `Culled`。

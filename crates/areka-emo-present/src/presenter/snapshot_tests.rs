@@ -15,7 +15,7 @@ use tracing::Level;
 
 use super::super::test_support::{
     bake_world, bind_overlay_surface, capture, elem, hide_ok, invalidate_ok, native_golden,
-    native_golden_with, pattern_overlay_at, show_with_ok, spawn_window_with_dpi, surface,
+    native_golden_with, pattern_overlay_at, show_with_ok, solid, spawn_window_with_dpi, surface,
 };
 use super::super::{EmoPresenter, TargetId};
 
@@ -778,4 +778,57 @@ fn compose_last_shown_within_scales_a_key_color_shell_uniformly() {
         (fl, ft, fr, fb),
         (sl, st, sr, sb)
     );
+}
+
+/// 縮小図にも、element定義の大きさと不透明度が映る。
+#[test]
+fn compose_last_shown_within_draws_the_scaling_and_alpha_of_the_definition() {
+    let mut world = super::super::test_support::make_world_with_gpu();
+    let part = areka_parsers::shell::Element {
+        layer: 1,
+        options: areka_parsers::shell::ElementOptions::new(
+            "--scaling,200%,100%,--alpha,102".to_string(),
+        ),
+        ..elem("part.png", 8, 4)
+    };
+    let shell = super::super::test_support::shell_of(vec![surface(
+        BASE,
+        vec![elem("ground.png", 0, 0), part],
+    )]);
+    let (emo_world, atlas) = bake_world(
+        shell,
+        vec![
+            ("ground.png", 32, 16, solid(32, 16, [200, 0, 0])),
+            ("part.png", 8, 8, solid(8, 8, [90, 90, 90])),
+        ],
+    );
+    let mut presenter = EmoPresenter::new();
+    let window = spawn_window_with_dpi(&mut world, 96);
+    presenter.attach_target(SHOWN, window, emo_world, atlas, 96);
+    show_with_ok(
+        &mut presenter,
+        &mut world,
+        SHOWN,
+        BASE,
+        BindSet::default(),
+        PatternState::default(),
+    );
+
+    // 部品は (8, 4) から 16×8。半分に縮めた図では (4, 2) から 8×4。
+    // 色は 90 × 0.4 + 200 × 0.6 = 156 と 90 × 0.4 = 36。
+    let (bytes, w, h) = within(&presenter, SHOWN, (16, 8));
+    assert_eq!((w, h), (16, 8));
+    for (i, got) in bytes.as_chunks::<4>().0.iter().enumerate() {
+        let (x, y) = (i % 16, i / 16);
+        let on_part = (4..12).contains(&x) && (2..6).contains(&y);
+        let want = if on_part {
+            [156, 36, 36, 255]
+        } else {
+            [200, 0, 0, 255]
+        };
+        assert!(
+            got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 1),
+            "({x}, {y}): 描いた {got:?}・期待 {want:?}"
+        );
+    }
 }

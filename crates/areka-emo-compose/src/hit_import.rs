@@ -5,7 +5,7 @@
 //! 最前・番号の大きい element定義の子が次になる。
 //!
 //! 子 C から持ち込む分は、C の持ち込み済みの列のうち S に直接書かれた領域と同じ名前でないものを、
-//! element定義の X,Y だけずらした写し。C の列の並びは変えない。C の列は
+//! 絵と同じに広げ・裏返して（[`crate::hit_map`]）element定義の X,Y だけずらした写し。C の列の並びは変えない。C の列は
 //! C 自身の名前で孫の分を落とした結果なので、落とし方は段ごとに当てはまる。
 //!
 //! たどるのは element定義の辺だけで、合成（`plan.rs`）が飛ばす辺——面の表に無い番号・範囲を超える数・
@@ -15,22 +15,43 @@
 
 use std::collections::{HashMap, HashSet};
 
-use areka_parsers::shell::{Collision, CollisionBounds, CollisionRegion, CollisionShape};
+use areka_parsers::shell::Collision;
 use bevy_ecs::prelude::Component;
 
 use crate::budget::{Budget, VISIT_BUDGET, surface_rows};
+use crate::fit::Fit;
+use crate::hit_map::{RegionMap, placed};
 use crate::nesting::ElementKind;
 use crate::normalized::SurfaceMaster;
 use crate::world::{EmoWorld, Records, SurfaceIndex};
 
 /// 持ち込み済みの当たり判定の列（持ち込みが在るサーフェスにだけ付くコンポーネント）。
 ///
-/// 引くのは [`EmoWorld::hit_regions`]（付いていなければ `SurfaceMaster.collisions`）。
-#[derive(Debug, Clone, PartialEq, Component)]
-pub struct HitRegions(pub Vec<Collision>);
+/// 引くのは [`EmoWorld::hit_regions`]（付いていなければ `SurfaceMaster.collisions`）と
+/// [`EmoWorld::hit_region_maps`]。
+#[derive(Debug, Clone, Default, PartialEq, Component)]
+pub struct HitRegions {
+    /// 奥から手前への領域の列。
+    pub(crate) list: Vec<Collision>,
+    /// `list` の番号と、その `region` の写し（番号の昇順）。
+    pub(crate) maps: Vec<(usize, RegionMap)>,
+}
+
+impl HitRegions {
+    /// 列の前（奥）から `n` 個を落とす。
+    fn drop_far(&mut self, n: usize) {
+        self.list.drain(..n);
+        self.maps.retain_mut(|(at, _)| {
+            let kept = *at >= n;
+            *at = at.saturating_sub(n);
+            kept
+        });
+    }
+}
 
 /// 面の表の全サーフェスを根に 1 回ずつ列を求め、持ち込みが在るサーフェスにだけ [`HitRegions`] を付ける
-/// （[`EmoWorld::build_with_images`] の最後で呼ぶ）。持ち込みが 1 つも無いサーフェスには何も付けない。
+/// （[`EmoWorld::build_with_images`] の最後と、広げ・裏返した入れ子の行が在るシェルでは大きさの決まる
+/// [`EmoWorld::bind_atlas`] の最後で呼ぶ）。持ち込みが 1 つも無いサーフェスには何も付けない。
 /// 広がりの予算は根の面 1 つにつき 1 つ（尽きた記録は呼び出し 1 回に 1 行・`records` が `Quiet` なら出さない）。きれいに
 /// 終わった面の覚え（[`HitMemo`]）は根の間で 1 つを共有する。根をまたいで持ち込む領域の数と、覚えに
 /// 入れる列の長さの合計は、それぞれ [`IMPORT_BUDGET`] 1 つで数える（[`attach_hit_regions_limited`]）。
@@ -63,10 +84,10 @@ pub(crate) fn attach_hit_regions_limited(emo: &mut EmoWorld, records: Records, l
             Records::Emit
         };
         let mut budget = Budget::with_records(VISIT_BUDGET, walk_records);
-        let list = regions_of(emo, master, &mut budget, Some(&mut memo));
+        let regions = regions_of(emo, master, &mut budget, Some(&mut memo));
         reported |= budget.reported();
         // 列は［持ち込み］→［直接］なので、長さが違えば持ち込みが在る（根は領域を切り詰めない）。
-        let imported = list.len() - master.collisions.len();
+        let imported = regions.list.len() - master.collisions.len();
         if imported > left {
             // 収まらない根だけを飛ばし、後ろの小さな根は残りで持ち込む。記録は初めの 1 度だけ `error!`。
             if !records.emits() {
@@ -96,15 +117,15 @@ pub(crate) fn attach_hit_regions_limited(emo: &mut EmoWorld, records: Records, l
         }
         left -= imported;
         if imported > 0 {
-            found.push((id, list));
+            found.push((id, regions));
         }
     }
     let world = emo.world_mut();
-    for (id, list) in found {
+    for (id, regions) in found {
         let Some(&entity) = world.resource::<SurfaceIndex>().0.get(&id) else {
             continue;
         };
-        world.entity_mut(entity).insert(HitRegions(list));
+        world.entity_mut(entity).insert(regions);
     }
 }
 
@@ -114,7 +135,7 @@ pub(crate) fn attach_hit_regions_limited(emo: &mut EmoWorld, records: Records, l
 /// 覚えた列は根をまたいで持ち続けるので、覚えに入れる列の長さの合計を根をまたぐ 1 つの予算 `left` から引き、
 /// 足りなくなったら以後は何も覚えない（覚えが無いときと同じく入り直すだけ＝答えと記録は変わらない）。
 pub(crate) struct HitMemo {
-    pub(crate) map: HashMap<u32, (usize, Vec<Collision>)>,
+    pub(crate) map: HashMap<u32, (usize, HitRegions)>,
     left: usize,
 }
 
@@ -128,24 +149,26 @@ impl HitMemo {
     }
 
     /// 面 `id` の答えを覚える。列の長さが残りを越えたら覚えず、以後も覚えない。
-    fn insert(&mut self, id: u32, spent: usize, list: &[Collision]) {
-        if list.len() > self.left {
+    fn insert(&mut self, id: u32, spent: usize, regions: &HitRegions) {
+        let len = regions.list.len();
+        if len > self.left {
             self.left = 0;
             return;
         }
-        self.left -= list.len();
-        self.map.insert(id, (spent, list.to_vec()));
+        self.left -= len;
+        self.map.insert(id, (spent, regions.clone()));
     }
 }
 
-/// 持ち込みの走査の段: 面と、element の読み位置と、その段で集めた列と、親の element定義の X,Y と、
+/// 持ち込みの走査の段: 面と、element の読み位置と、その段で集めた列と、親の element定義の大きさと X,Y と、
 /// きれいに終わるかと、この面に入る分（入る 1 ＋面の行）と段の下で予算に数えた数。
 struct Level<'a> {
     master: &'a SurfaceMaster,
     /// `master` に直接書かれた領域の名前（段ごとに 1 度だけ作り、持ち込む 1 本ごとに引く）。
     names: HashSet<&'a str>,
     next: usize,
-    out: Vec<Collision>,
+    out: HitRegions,
+    fit: Option<Fit>,
     dx: i64,
     dy: i64,
     clean: bool,
@@ -153,7 +176,7 @@ struct Level<'a> {
 }
 
 /// `master` を根にした持ち込み済みの列。段のスタックで回し（先祖の確かめは経路の集合）、子の段が終わったら
-/// 親に直接書かれた領域と同じ名前を除き、element定義の X,Y を飽和で足して親の列へ足す。予算は入る面 1 つに
+/// 親に直接書かれた領域と同じ名前を除き、絵と同じに広げ・裏返し、element定義の X,Y を飽和で足して親の列へ足す。予算は入る面 1 つに
 /// 「入る 1 ＋面の行の全部（[`surface_rows`]）」（足りなければ入らない）と、子の段から親へ渡す列の
 /// 長さ（名前で除く前）を数える。渡す列を予算で切るときは奥（列の前＝持ち込みの奥）から落とし、直接の領域
 /// （いちばん手前）を残す。
@@ -166,14 +189,15 @@ pub(crate) fn regions_of(
     master: &SurfaceMaster,
     budget: &mut Budget,
     mut memo: Option<&mut HitMemo>,
-) -> Vec<Collision> {
+) -> HitRegions {
     let root = master.id;
     let mut on_path = HashSet::from([root]);
     let mut levels = vec![Level {
         master,
         names: names_of(master),
         next: 0,
-        out: Vec::new(),
+        out: HitRegions::default(),
+        fit: None,
         dx: 0,
         dy: 0,
         clean: true,
@@ -182,7 +206,8 @@ pub(crate) fn regions_of(
     while let Some(level) = levels.last_mut() {
         let parent = level.master;
         // elements は element定義の番号の昇順・同じ番号は書いた順（SurfaceMaster の不変条件）。
-        if let Some(element) = parent.elements.get(level.next) {
+        let row = level.next;
+        if let Some(element) = parent.elements.get(row) {
             level.next += 1;
             let ElementKind::Surface(c) = element.kind else {
                 continue;
@@ -194,12 +219,21 @@ pub(crate) fn regions_of(
             let Some(child) = world.surface(c) else {
                 continue;
             };
+            let fit = world.element_fit(parent.id, row);
             let (dx, dy) = element.transform.offset();
-            if let Some((n, list)) = memo.as_deref().and_then(|m| m.map.get(&c))
-                && budget.take(n + list.len())
+            if let Some((n, regions)) = memo.as_deref().and_then(|m| m.map.get(&c))
+                && budget.take(n + regions.list.len())
             {
-                level.spent = level.spent.saturating_add(n + list.len());
-                import(&mut level.out, &level.names, list.iter().cloned(), dx, dy);
+                level.spent = level.spent.saturating_add(n + regions.list.len());
+                let child = regions.list.iter().cloned();
+                import(
+                    &mut level.out,
+                    &level.names,
+                    child,
+                    &regions.maps,
+                    fit,
+                    (dx, dy),
+                );
                 continue;
             }
             let rows = surface_rows(child);
@@ -212,7 +246,8 @@ pub(crate) fn regions_of(
                 master: child,
                 names: names_of(child),
                 next: 0,
-                out: Vec::new(),
+                out: HitRegions::default(),
+                fit,
                 dx,
                 dy,
                 clean: true,
@@ -227,7 +262,7 @@ pub(crate) fn regions_of(
         on_path.remove(&done.master.id);
         // 根でなければ親へ渡す領域の数も予算から引き、足りない分は渡さない。
         let own = &done.master.collisions;
-        let total = done.out.len() + own.len();
+        let total = done.out.list.len() + own.len();
         let carried = if levels.is_empty() {
             total
         } else {
@@ -235,8 +270,8 @@ pub(crate) fn regions_of(
         };
         done.clean &= carried == total;
         // 列は［持ち込み（奥）］→［直接（手前）］。切るときは奥から落とす。
-        done.out.extend(own.iter().cloned());
-        done.out.drain(..total - carried);
+        done.out.list.extend(own.iter().cloned());
+        done.out.drop_far(total - carried);
         if done.clean
             && let Some(m) = memo.as_deref_mut()
         {
@@ -250,12 +285,13 @@ pub(crate) fn regions_of(
         import(
             &mut up.out,
             &up.names,
-            done.out.into_iter(),
-            done.dx,
-            done.dy,
+            done.out.list.into_iter(),
+            &done.out.maps,
+            done.fit,
+            (done.dx, done.dy),
         );
     }
-    Vec::new()
+    HitRegions::default()
 }
 
 /// 面に直接書かれた領域の名前の集合。
@@ -263,50 +299,27 @@ fn names_of(master: &SurfaceMaster) -> HashSet<&str> {
     master.collisions.iter().map(|c| c.name.as_str()).collect()
 }
 
-/// 子の列 `list` のうち親に直接書かれた領域の名前（`own`）と同じ名前でないものを、element定義の X,Y を
-/// 飽和で足して親の列 `out` へ足す。
+/// 子の列 `list`（`region` の写しは `maps`）のうち親に直接書かれた領域の名前（`own`）と同じ名前でないものを、
+/// 大きさと反転 `fit` で写し、element定義の X,Y を飽和で足して親の列 `out` へ足す。
 fn import(
-    out: &mut Vec<Collision>,
+    out: &mut HitRegions,
     own: &HashSet<&str>,
     list: impl Iterator<Item = Collision>,
-    dx: i64,
-    dy: i64,
+    maps: &[(usize, RegionMap)],
+    fit: Option<Fit>,
+    offset: (i64, i64),
 ) {
-    out.extend(
-        list.filter(|r| !own.contains(r.name.as_str()))
-            .map(|r| Collision {
-                shape: shifted(r.shape, dx, dy),
-                ..r
-            }),
-    );
-}
-
-/// 形 `shape` を (dx, dy) だけ飽和の足し算でずらした形（腕は変えない）。`_` アームを置かない。
-fn shifted(shape: CollisionShape, dx: i64, dy: i64) -> CollisionShape {
-    let bounds = |b: CollisionBounds| CollisionBounds {
-        left: b.left.saturating_add(dx),
-        top: b.top.saturating_add(dy),
-        right: b.right.saturating_add(dx),
-        bottom: b.bottom.saturating_add(dy),
-    };
-    match shape {
-        CollisionShape::Rect(b) => CollisionShape::Rect(bounds(b)),
-        CollisionShape::Ellipse(b) => CollisionShape::Ellipse(bounds(b)),
-        CollisionShape::Circle { x, y, radius } => CollisionShape::Circle {
-            x: x.saturating_add(dx),
-            y: y.saturating_add(dy),
-            radius,
-        },
-        CollisionShape::Polygon(v) => CollisionShape::Polygon(
-            v.into_iter()
-                .map(|(x, y)| (x.saturating_add(dx), y.saturating_add(dy)))
-                .collect(),
-        ),
-        CollisionShape::Region(r) => CollisionShape::Region(CollisionRegion {
-            x: r.x.saturating_add(dx),
-            y: r.y.saturating_add(dy),
-            ..r
-        }),
+    let mut maps = maps.iter().peekable();
+    for (at, region) in list.enumerate() {
+        let map = maps
+            .next_if(|(mapped, _)| *mapped == at)
+            .map(|&(_, map)| map);
+        if own.contains(region.name.as_str()) {
+            continue;
+        }
+        let (shape, map) = placed(region.shape, map, fit, offset);
+        out.maps.extend(map.map(|map| (out.list.len(), map)));
+        out.list.push(Collision { shape, ..region });
     }
 }
 
