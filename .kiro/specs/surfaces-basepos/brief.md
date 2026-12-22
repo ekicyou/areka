@@ -112,7 +112,12 @@ surfaces.txt の `point.basepos.x/y` 宣言が parse で転記され、move 解�
 ## 申し送り（window-snap より）
 
 - `BaseposResolver` と `CanonDefaultBasepos` の置き場所が `areka_placement::basepos` に移った。`areka-runtime` の `move_cue_geometry.rs` は再輸出だけをしていて、`\![move]` の呼び手は変わっていない。宣言された `point.basepos` を差す resolver は、この 1 か所に足す。
-- お座りの合わせる点は、`osuwari_geometry` の入力 `SeatInput.points`（`base` と `osuwari`）で渡す。今はどちらも既定の足元の中央である。`point.basepos`・`point.osuwaripos` を読むようになったら、ここへ渡す値を替える。決まりは `completed/window-snap/design.md` の「placement・純粋」の節にある。
+- お座りの合わせる点は、`osuwari_geometry` の入力 `SeatInput.points`（`WindowPoints { base, osuwari }`）で渡す。作るのは `follow/osuwari_seat.rs` の `window_points` で、`base` は `CanonDefaultBasepos`（足元の中央）、`osuwari` は表示している面の `point.osuwaripos` を今の大きさへ写した点（裏返しも反映）。書かれていない軸は `base` と同じ値になる。本 spec に残るのは `point.basepos` を読んで `base` に差すことだけで、`point.osuwaripos` の読みは変えなくてよい。
+
+## 前提（window-snap-other-windows の実装から）
+
+- `point.osuwaripos` は `areka-parsers` の `shell/osuwari_point.rs` が読み、`shell/decode.rs` が `DefRef::OsuwariPoint` として登場順の列へ積む。`areka-emo-compose` の `fold.rs` が面の番号ごとの表に配り、`areka-emo-present` の `shown_osuwari_point` が表示中の面の点を返す。`point.basepos` を同じ道で運ぶときの前例になる。
+- お座りの型は次の形（欄の名前）。`SeatInput`＝`frames`・`monitor`・`target`・`size`・`points`・`spec`・`offset_px`・`ratio`・`last_placed`・`clip`・`window_dpi`。`SeatOutcome`＝`position`・`monitor`・`pick`・`target`・`ratio`・`seated`・`clip`。`OsuwariSeat`＝`spec`・`monitor`・`ratio`・`last_placed`・`target`・`last_sat`・`clip`・`seated`・`child_noted`。
 
 ## window-timed-directives からの申し送り（2026-12-20）
 

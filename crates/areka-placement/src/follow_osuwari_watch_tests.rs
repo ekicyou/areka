@@ -9,10 +9,14 @@ use wintf::ecs::window::{
     OtherWindows, WatchError, WatchPlan, WindowFacts, WindowHidden, WindowId,
 };
 
-use super::test_support::fake_handle;
-use super::{ClipState, OsuwariSeat, RectPx, Retargeted, SeatTarget, refresh_osuwari_targets};
+use super::test_support::{fake_handle, position_of, rect};
+use super::{
+    Anchored, ClipState, MonitorDpiEntry, MonitorDpiTable, MonitorSnapshot, OsuwariSeat, RectPx,
+    Retargeted, SeatTarget, SeatedOn, refresh_osuwari_targets, resit_osuwari,
+};
+use crate::diag::PlacementRoute;
 use crate::osuwari_args::parse_osuwari_tokens;
-use crate::resolver::{PointPx, SizePx};
+use crate::resolver::{Anchor, PointPx, SizePx};
 use crate::seat::{GhostSeatId, GhostSeatIndex, GhostSeatNames, forget_seat};
 use crate::shared_test_support::{events_with, one_event_with, placement_sized};
 use crate::source::GhostTitles;
@@ -413,6 +417,46 @@ fn active_follows_the_foreground_and_falls_back_to_the_last_window() {
     assert_eq!(rig.target(window), None);
     assert_eq!(rig.seat(window).last_sat, None);
     assert_eq!(rig.watched(), plan(false, &[]));
+}
+
+#[test]
+fn a_cloaked_target_drops_the_seat_to_the_base_rectangle_until_it_is_shown_again() {
+    let mut rig = Rig::new();
+    rig.world.insert_resource(MonitorSnapshot {
+        work_areas: vec![rect(0, 0, 1920, 1040)],
+    });
+    rig.world.insert_resource(MonitorDpiTable {
+        entries: vec![MonitorDpiEntry {
+            bounds: rect(0, 0, 1920, 1080),
+            dpi: 96,
+            handle: 1,
+            is_primary: true,
+        }],
+    });
+    let window = rig.one(ACTIVE);
+    rig.world
+        .entity_mut(window)
+        .insert(Anchored(Anchor::Osuwari));
+    rig.frame();
+
+    for (cloaked, target, seated, at) in [
+        (true, None, SeatedOn::Base, (860, 220)),
+        (false, on(EDITOR, 400), SeatedOn::Target, (600, 300)),
+    ] {
+        let read = rig.after(|os| os.window(EDITOR).cloaked = cloaked);
+        assert_eq!(read.windows, [window], "{cloaked}");
+        assert_eq!(rig.target(window), target, "{cloaked}");
+
+        assert!(resit_osuwari(
+            &mut rig.world,
+            window,
+            false,
+            PlacementRoute::Resnap
+        ));
+        assert_eq!(rig.seat(window).seated, seated, "{cloaked}");
+        let position = position_of(&rig.world, window);
+        assert_eq!((position.x, position.y), at, "{cloaked}");
+    }
 }
 
 #[test]

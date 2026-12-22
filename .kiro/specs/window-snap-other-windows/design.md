@@ -175,21 +175,26 @@ OS の振る舞いのうち、公開の文書とコードからは決められ�
 ```
 crates/wintf/src/ecs/window/
 ├── other_window.rs                 # 新: 窓の番号・事実の型・読みの口 OtherWindowPort と本番の読み
+├── other_window_tests.rs           # 新: テストが自分で作った窓の読み
 ├── other_window_watch.rs           # 新: 知らせの登録と解除・知らせの関数・印
 ├── other_window_watch_tests.rs     # 新: 登録の表の差分・絞り込みの判定
 ├── window_beside.rs                # 新: 相手の窓の直上・直下に置く判断と系
 ├── window_beside_tests.rs          # 新: 判断の全分岐と、偽の OS での書き込みの順
+├── window_band_test_support.rs     # 新: 重なりと帯の窓口の偽物（偽の画面と、書かれた窓の記録）
 └── window_beside_real_tests.rs     # 新: テストが自分で作った窓どうしで、直上・直下・帯の出入り
 crates/areka-placement/src/
 ├── follow/osuwari_target.rs        # 新: 座れる窓の見分けと相手の選び方（純粋）
 ├── follow/osuwari_watch.rs         # 新: 相手の読み直しと見張りの持ち主（World の側）
 ├── follow_osuwari_target_tests.rs  # 新
 ├── follow_osuwari_watch_tests.rs   # 新: 偽の OtherWindowPort で始め・引き継ぎ・登録の増減・記録
+├── follow_osuwari_acquire_tests.rs # 新: 始めた呼び出しの中の相手の読み・始め直しと止めの引き継ぎ（上の子モジュール）
+├── test_support/other_windows.rs   # 新: OtherWindowPort の偽物と偽の OS
 ├── follow_osuwari_on_target_tests.rs # 新: 相手を持つお座りの状態（ドラッグ・台本の移動・モニタ・DPI）
 └── follow_osuwari_clip_tests.rs    # 新: 正典の数値・見切れ・行き来の止め・比率の覚え直し
 crates/areka-runtime/src/frame/
 ├── osuwari_follow.rs               # 新: 座り直し・お座りの点の押し込み・前後の順の公開の 3 つの相
-└── osuwari_follow_tests.rs         # 新
+├── osuwari_follow_tests.rs         # 新
+└── osuwari_follow_beside_tests.rs  # 新: 望む前後の順を、本番の frame_system と確定段の系で偽の画面へ当てる
 crates/areka-parsers/src/shell/
 ├── osuwari_point.rs                # 新: point.osuwaripos の行の読み
 └── osuwari_point_tests.rs          # 新
@@ -198,7 +203,15 @@ crates/areka-emo-compose/src/
 crates/areka-emo-present/src/presenter/
 └── osuwari_point_tests.rs          # 新: 表示を命じた面・裏返し
 crates/pilot/examples/pilot-other-window-watch/
-└── main.rs                         # 新: 実機の調べの道具（使い捨て）
+├── README.md                       # 新
+├── main.rs                         # 新: 実機の調べの道具（使い捨て）
+├── items.rs                        # 新: 項 1〜4 と 6（管理者の相手・挿入位置・登録の幅・最後の枠）
+├── switching.rs                    # 新: 項 5 と 7（前面の交代で出るシェルの窓と、直後の重なり）
+├── target.rs                       # 新: 相手の窓になる 2 つ目のプロセス
+├── watch.rs                        # 新: 知らせの登録と、届いた時の事実の控え
+├── win.rs                          # 新: OS の呼び出しの包み
+├── verdict.rs                      # 新: 結果 A・B を決める純粋な関数と、引数の読み
+└── verdict_tests.rs                # 新
 ```
 
 テストの宣言は、それぞれの本番ファイルの末尾に `#[cfg(test)] #[path = "…"] mod …;` で書く（`follow/` の 3 本は今の決まりどおり `follow.rs` に書く）。
@@ -209,10 +222,17 @@ wintf と束縛:
 - `crates/tool-bindings/src/wintf.txt`・`crates/wintf/src/bindings.rs`（生成物）— 「OS の口」の名前を足す。
 - `crates/tool-bindings/src/pilot.dev.txt`・`crates/pilot/tests/support/bindings.rs`（生成物）— 調べの道具が使う名前を足す。
 - `crates/wintf/src/ecs/window/mod.rs` — 3 つの `mod` と再輸出。
+- `crates/wintf/Cargo.toml` — `test-support` の説明に、窓の重なりの偽の画面（`band_double`）を足す。
+- `crates/wintf/src/ecs/window/window_handle.rs` — `// SAFETY:` の `WindowHandle` の使い手の一覧に、増えた系と関数を足す。
+- `crates/wintf/src/ecs/window/{window_band_tests.rs, window_band_real_tests.rs, window_band_pipeline_real_tests.rs, zorder_chain_order_lifecycle_tests.rs}` — 偽の画面の移し先と、確定段の並びの説明に合わせる。
+- `crates/pilot/Cargo.toml` — 調べの道具の `[[example]]`。
 - `crates/wintf/src/ecs/window/window_band.rs`（308 行）— `apply_op`・`os_top`・`os_next`・`os_in_band`・`os_write` を `pub(super)` にし、テストの偽の OS を `window_band_test_support.rs` へ移し、`WindowBandQueue::is_empty` を足す。最前面の定数を書く所は今のまま増えない。
 
 areka-placement:
 - `src/follow.rs` — `mod` と再輸出、テストの宣言。
+- `src/resolver.rs` — `virtual_desktop_union` の説明を、使い手（見切れの判定）に合わせる。
+- `src/test_support.rs` — `other_windows` の `mod`。
+- `src/zorder_chain_compose.rs`・`src/zorder_chain_inversion_order_tests.rs`・`src/zorder_chain_tail_order_tests.rs` — 確定段の本数が増えたことに、説明を合わせる。
 - `src/follow/osuwari_geometry.rs`（317 行）— 相手の矩形・見切れ・求め直し・行き来の止め・お座りの点の拡大。
 - `src/follow/osuwari_seat.rs`（739 行）— `OsuwariSeat` の欄、`begin_osuwari` の引き継ぎと相手の読み、`place_osuwari` の入力と結果、`SeatCommit` の欄。`osuwari_no_target_search` の記録を消す。
 - `src/follow_osuwari_begin_tests.rs`・`src/follow_osuwari_geometry_tests.rs`・`src/follow_osuwari_seat_tests.rs` — 消した記録と、増えた欄に合わせる。
@@ -223,6 +243,8 @@ areka-placement:
 areka-runtime:
 - `src/frame.rs`（590 行）— 相の呼び出し 4 行と、頭の相の一覧。`laps.lap()` の数は変えない（`phase_cost` の表と perf の道具が数で読む）。新しい呼び出しは、隣の相と同じ区間に入れる。
 - `src/frame/move_hold.rs` — `ShownRatioSource` に既定の実装つきの `osuwari_point` を足し、`EmoPresenter` の実装で読む。
+- `src/frame/move_base_wait.rs` — `Landed` も `osuwari_point` を中の読み口へ渡す。
+- `src/lib.rs` — 鎖の適用系の位置の説明を「末尾の段」に直す（末尾の系ではなくなる）。
 - `src/frame/timed_look.rs`・`src/frame/timed_window.rs`: タグの倍率が変わった窓のお座りの点を、窓をそろえる前に新しい向きへ直す（`mirror_osuwari_point` を呼ぶだけ）。
 - `src/frame/timed_move.rs`: 沿わせ直しを着いた後へ回したまま取り消した移動は、終わる位置でお座りを求め直す（止めた位置が始まりに求めた位置と同じでも）。それ以外は変えない。
 - `src/move_cue_place.rs` は変えない（`SeatCommit` を持ち運ぶだけで、中を見ない）。
@@ -230,6 +252,7 @@ areka-runtime:
 
 areka（実行ファイル）:
 - `crates/areka/src/main.rs`（716 行）— 起動の文脈を据える `install_boot_context` の呼び出しの隣で、`OtherWindows::win32()` を据える 1 行を足す。
+- `crates/areka/src/tick_gate_config_producers_tests.rs` — 起こし手の一覧に `follow/osuwari_watch.rs` を足す（63 → 64）。
 
 surfaces.txt の側:
 - `crates/areka-parsers/src/shell/{model.rs, decode.rs, mod.rs}` — `DefRef::OsuwariPoint` と型、2 つのブレスの読みからの呼び出し、`mod` と再輸出。
@@ -237,7 +260,7 @@ surfaces.txt の側:
 - `crates/areka-emo-present/src/presenter/read.rs`・`presenter.rs`（再輸出）— 表示している面の点の照会。
 
 文書:
-- `doc/COMPAT_ARCHITECTURE.md` §8・`doc/ukadoc-coverage/ledger/sakura-script.toml`（要件 9）。
+- `doc/COMPAT_ARCHITECTURE.md` §8・`doc/ukadoc-coverage/ledger/{sakura-script.toml, assets.toml}`（要件 9）。
 
 **並走の 5 本との重なり**: `areka-emo-compose` は `fold.rs`・`world.rs` だけ、`areka-emo-present` は `presenter/` の中だけ、`areka-parsers` は `shell/` の 4 ファイルだけを触る。roadmap の C45 の表にあるほかの 5 本のソースの一覧とは重ならない。`Surface`・`SurfaceAppend`・`Shell` に欄を足さないので、`plan_test_support.rs` や emo-text の試験の補助も直さなくてよい。重なるのは、許された対応表 §8 と網羅台帳の別々の行だけである。
 

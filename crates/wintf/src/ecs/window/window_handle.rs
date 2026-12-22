@@ -46,7 +46,8 @@ pub struct WindowHandle {
 // `prune_dead_targets` とカーソルの答え `push_cursor`、`WindowPos::to_window_coords`。wintf の外では areka-placement の
 // FrameFinalize の `register_ghost_windows_click_through` とドラッグの observer が呼ぶ `balloon_drag_held`・`apply_balloon_shift`・
 // `enqueue_window_set_pos`、`&mut World` を取る `refresh_osuwari_targets`（`osuwari_watch.rs`。`as_raw` で窓の番号の
-// 整数に写すだけ）、areka-session の FrameFinalize の `sync_scope_window_table` と `&mut World` を取る `wire_reader`（読み手のスレッドと
+// 整数に写すだけ）、`begin_osuwari` が呼ぶ `acquire_osuwari_target`（`osuwari_watch.rs`。同じく番号に写すだけ）、areka-runtime の
+// `publish_beside` が呼ぶ `owner_of`（`frame/osuwari_follow.rs`。`&World` で読み、`as_raw` の値を比べるだけ）、areka-session の FrameFinalize の `sync_scope_window_table` と `&mut World` を取る `wire_reader`（読み手のスレッドと
 // 分ける表へは `WindowKey` の整数に写して渡す）、本体のメニューの Input の `poll_menu_query` と押し離しの受け手が呼ぶ
 // `handle_release`・`poll_once`・`finish`。係はどれも `par_iter`／`ComputeTaskPool` へ仕事を出さない。
 // 捨てる: UI スレッド（窓の実体の despawn か、UI スレッドが持つ World と一緒に落ちる。窓そのものを壊すのは `WM_NCDESTROY`／
