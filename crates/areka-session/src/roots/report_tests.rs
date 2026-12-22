@@ -168,3 +168,40 @@ fn shell_hidden_one_info_line_each() {
     assert_eq!(lines[0].field_str("folder"), Some("master"));
     assert_eq!(lines[0].field("by"), Some(r"D:\repos\shell\master"));
 }
+
+#[test]
+fn shell_id_clash_one_warn_per_pair() {
+    let tmp = temp_path_kit::TempPath::under_target("roots-report-shell-clash");
+    let root = tmp.child("root");
+    let shell = |folder: &str, id: &str| {
+        let dir = root.join("shell").join(folder);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("descript.txt"),
+            format!("charset,UTF-8\nid,{id}\n"),
+        )
+        .unwrap();
+        dir
+    };
+    let a = shell("a", "same");
+    let b = shell("b", "SAME");
+    shell("c", "other");
+    let roots = BasewareRoots::new(vec![BasewareRoot::new(root.clone())]);
+    for (occasion, occ) in [
+        (ReportOccasion::Boot, "boot"),
+        (ReportOccasion::Change, "change"),
+        (ReportOccasion::Install, "install"),
+    ] {
+        let ((), events) = capture(|| log_shell_id_clashes(&roots, occasion));
+        let warned = events_named(&events, "shared_shell_id_clash");
+        assert_eq!(warned.len(), 1, "{events:?}");
+        assert_eq!(warned[0].level, tracing::Level::WARN);
+        assert_eq!(warned[0].field_str("id"), Some("same"));
+        assert_eq!(warned[0].field("a"), Some(a.display().to_string().as_str()));
+        assert_eq!(warned[0].field("b"), Some(b.display().to_string().as_str()));
+        assert_eq!(warned[0].field_str("occasion"), Some(occ));
+    }
+    std::fs::remove_dir_all(&b).unwrap();
+    let ((), events) = capture(|| log_shell_id_clashes(&roots, ReportOccasion::Boot));
+    assert!(events_named(&events, "shared_shell_id_clash").is_empty());
+}

@@ -846,7 +846,7 @@ links = [
 note = """
 壊れ方: 該当なし。SwitchCueSink（crates/areka-runtime/src/switch_cue.rs）が名前と第 1 引数の組（change・shell）で自分を選び、切替の要求を UI 側の入口（crates/areka-session/src/shell_balloon_switch.rs の request_skin_switch）へ運ぶ。入口が今のゴーストのシェルの目録と突き合わせ、命令を運んだ台詞の終わり（--option=raise-event があれば OnShellChanging の台詞の終わり）を待って、SHIORI を降ろさずに絵を差し替え、OnShellChanged を送り、記憶 LastShell を書く。該当が無ければ何もせず warn! を残す。
 ログ: 出る（名前が無い・知らない option・送出の失敗はそれぞれ SwitchCueSink が warn! を残す。第 1 引数が shell・balloon でない change は担当外として debug! を残す。入口の断りは warn!、切替の中止・取りやめは info!、途中の失敗は error!）。
-名前の解決: 切替先の名前は今のゴーストの shell/ の下のシェル（menu,hidden のものも名指しなら可）の descript.txt の name と大文字小文字を区別して突き合わせ、一致が無ければフォルダ名と突き合わせる。今のシェル自身を指したときも作り直す。random は隠しシェルと今のシェルを除いて 1 つ選ぶ（候補が無ければ今のシェル）。lastinstalled は、原文の「最後にインストールしたゴーストに切り替え」を誤記と読み（ukadoc で lastinstalled を受ける他の項目はどれも命令と同じ種類を指す）、このプロセスの中で最後に入れたシェル（今のゴーストのもの）へ切り替える。ゴースト切替は起こさない。sequential は正典がシェルに書いていないので受けない（名前としてフォルダ名と突き合わせ、無ければ該当なし）。
+名前の解決: 切替先の名前は今のゴーストの shell/ の下のシェル（menu,hidden のものも名指しなら可）の descript.txt の name と大文字小文字を区別して突き合わせ、一致が無ければフォルダ名と突き合わせる。どちらにも無ければ、最上位の shell/ のシェルを同じ順で突き合わせる（doc/freeshell.md）。今のシェル自身を指したときも作り直す。random は隠しシェルと最上位のシェルと今のシェルを除いて 1 つ選ぶ（候補が無ければ今のシェル）。lastinstalled は、原文の「最後にインストールしたゴーストに切り替え」を誤記と読み（ukadoc で lastinstalled を受ける他の項目はどれも命令と同じ種類を指す）、このプロセスの中で最後に入れたシェル（今のゴーストのものか、最上位のシェル）へ切り替える。ゴースト切替は起こさない。sequential は正典がシェルに書いていないので受けない（名前としてフォルダ名と突き合わせ、無ければ該当なし）。
 [群: ゴーストの切り替え]
 [頻度: 里々 4 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\![change。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
 [条件: OnShellChanged は無条件、OnShellChanging は --option=raise-event を付けたときだけ]

@@ -144,6 +144,7 @@ pub fn boot_runtime(
     let boot_options =
         runtime_boot_options(ghost_root.clone(), shiori, sinks, app_profile_dir, ticker);
     let gate = crate::ghost_swap::gate::enroll(world);
+    let shell = crate::shell_memory::boot_shell(world, &ghost_root, shell);
     let runtime = match areka_ghost::boot_with_gate(
         boot_options,
         Some(kanade_stop),

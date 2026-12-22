@@ -367,6 +367,7 @@ fn boot_and_balloon_switch_place_the_balloon_layer() {
         folder: String::new(),
         name: None,
         hidden: false,
+        shared: false,
     };
 
     assert!((hooks.set_current_balloon)(

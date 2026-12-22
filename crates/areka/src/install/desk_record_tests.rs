@@ -2,7 +2,8 @@
 //!
 //! 確かめること: ゴーストなら受け皿へ目録の綴りのフォルダ名が書かれる・バルーンだけなら今のゴーストの
 //! 「最後に使ったバルーン」の記憶が目録の綴りへ替わる・シェルは記録だけで表示を替えない・置換語の
-//! 名前は目録の `name`・どの場合も反映が済んでから答える。
+//! 名前は目録の `name`・着ている最上位のシェルへの上書きは記録だけで読み直さない・どの場合も反映が
+//! 済んでから答える。
 //!
 //! 偽の SHIORI の土台で本物の実行系を起こし（今のゴーストの記憶の書き手が本物）、目録の綴りと隠れの
 //! 判定は背景のスレッドの口と同じ [`carry_record`] で済ませ、窓口には綴り直した値だけを頼む（窓口は
@@ -10,20 +11,27 @@
 //! 答えを受けた後に実 fs から読む（答えの前に反映の柵を掛けているので、時間では待たない）。
 
 use areka_actor::reply_channel;
+use areka_ghost::{BasewareRoot, BasewareRoots};
 use areka_nar::InstallKind;
 use areka_placement::seat::SeatMapForTest as _;
-use areka_session::ghost_seats_test_support::seat_slot_for_test;
+use areka_session::ghost_seats_test_support::{
+    first_seat, seat_slot_for_test, session_for_test_mut,
+};
 use areka_session::ghost_switch::SwitchInFlight;
+use areka_session::reload::ReloadInFlight;
 use log_capture_kit::{CapturedEvent, capture};
+use temp_path_kit::TempPath;
 use tracing::Level;
 
 use super::*;
+use crate::install::destination::CatalogDestinations;
 use crate::install::names::LastInstallNames;
 use crate::install::procedure::InstalledRecord;
 use crate::install::worker::{carry_record, catalog_spelling};
 use crate::sample_test_support::switch_rig;
 use crate::session_tests::{count, events_named, write_descript};
 use areka_runtime::shell_balloon_resolve::{LastInstalledBalloon, LastInstalledShell};
+use areka_runtime::skin_switch::SkinSwitchInFlight;
 use areka_session::boot_resolve::read_last_balloon;
 use areka_session::ghost_switch::LastInstalledGhost;
 use areka_session::ghost_switch_test_support::{BALLOON, FakeShiori, SwitchRig, standard_script};
@@ -346,4 +354,79 @@ fn an_empty_slot_leaves_one_warning_instead_of_the_balloon_memory() {
         "{events:?}"
     );
     assert_eq!(count(&events, "install_balloon_remembered", Level::INFO), 0);
+}
+
+/// A が着ている最上位のシェルへの上書きは、元が実行ファイルの隣に在って写しへ書いたときも、A を使用中
+/// として記録するだけで、A の読み直しも切り替えも頼まない。ゴーストへ入れたシェルでは記録も出ない。
+#[test]
+fn overwriting_the_worn_top_shell_only_logs_the_ghost() {
+    let mut rig = rig();
+    let seat = first_seat(&rig.world).expect("A の席");
+    let exe = rig.root.dir().to_path_buf();
+    let original = rig.root.shell_store().join("dress");
+    write_descript(&original, "name,Dress");
+    let user = TempPath::under_target("desk-record-freeshell");
+    let roots = BasewareRoots::new(vec![
+        BasewareRoot::user_root(user.path().to_path_buf(), false),
+        rig.root.clone(),
+    ]);
+    rig.world.resource_mut::<BootContext>().roots = roots.clone();
+    let memory = exe.join("shell-memory");
+    let session = session_for_test_mut(&mut rig.world).expect("A");
+    assert!(session.set_shell_dir(original.clone(), memory));
+
+    let nar = user.path().join("dress.nar");
+    sample_ghost_kit::NarBuilder::new()
+        .file(
+            "install.txt",
+            b"charset,UTF-8\r\ntype,freeshell\r\nname,dress\r\ndirectory,dress\r\n",
+        )
+        .done()
+        .file("descript.txt", b"charset,UTF-8\r\nname,Dress\r\n")
+        .done()
+        .write_to(&nar)
+        .expect("書庫を置ける");
+    let archive = areka_nar::NarArchive::open(&nar).expect("読める");
+    CatalogDestinations::new(roots)
+        .expect("根がある")
+        .with_exe_dir(Some(exe))
+        .install(&archive, None)
+        .expect("入る");
+    let copy = user.path().join("shell").join("dress");
+    assert!(copy.join("descript.txt").is_file());
+
+    for (kind, ghost_folder, logged) in [
+        (archive.manifest().kind, None, 1),
+        (InstallKind::Shell, Some("A".to_owned()), 0),
+    ] {
+        let (answered, events) = record(
+            &mut rig,
+            InstalledRecord {
+                kind,
+                object_name: "dress".to_owned(),
+                folder: "dress".to_owned(),
+                ghost_folder,
+            },
+        );
+        assert!(answered);
+        let users = events_named(&events, "shared_shell_changed");
+        assert_eq!(users.len(), logged, "{kind:?}: {events:?}");
+        for user in users {
+            assert_eq!(user.level, Level::INFO);
+            assert_eq!(user.field_str("cause"), Some("install"));
+            assert_eq!(user.field("dir"), Some(copy.display().to_string().as_str()));
+            assert_eq!(user.field("seat"), Some(seat.to_string().as_str()));
+            assert_eq!(user.field_str("ghost"), Some("A"));
+        }
+        assert!(rig.world.first_seat_map::<ReloadInFlight>().is_none());
+        assert!(rig.world.first_seat_map::<SkinSwitchInFlight>().is_none());
+        assert!(rig.world.first_seat_map::<SwitchInFlight>().is_none());
+    }
+    let session = session_for_test_mut(&mut rig.world).expect("A");
+    assert_eq!(
+        session.runtime().expect("実行系").mount().shell.dir,
+        original,
+        "今のシェルのまま"
+    );
+    assert!(rig.shutdown());
 }

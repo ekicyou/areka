@@ -188,6 +188,7 @@ fn balloon_choice_and_ghost_folder_go_through_the_seat_not_the_startup_choice() 
         folder: "next".to_owned(),
         name: None,
         hidden: false,
+        shared: false,
     };
 
     assert!((hooks.set_current_balloon)(&mut world, a, &next));

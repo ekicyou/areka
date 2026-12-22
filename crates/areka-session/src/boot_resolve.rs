@@ -16,8 +16,11 @@ use std::path::{Path, PathBuf};
 
 use crate::app_exit::ExitOrigin;
 use areka_ghost::catalog::{BalloonEntry, GhostEntry};
+use areka_ghost::catalog_shells::{ShellTier, find_shared_shell, find_shell, shell_tier};
 use areka_ghost::same_folder_name;
 use areka_ghost::sylphya_wiring::profile_areka_root;
+use areka_parsers::charset::DefaultEncoding;
+use areka_parsers::package::default_shell_folder;
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{
     PersistFailure, PersistKey, PersistOutcome, PersistScope, ScopeRoots, SylphyaPublisher,
@@ -410,58 +413,69 @@ fn ghost_roots(ghost_dir: &Path) -> ScopeRoots {
     }
 }
 
-/// 組み直しと読み直しのシェルの欄。今のシェルのフォルダ名がこのゴーストのシェルのエイリアスに当たれば
-/// 先の絶対パス、当たらなければ名前のまま。
+/// 起こす処理へ渡すシェルの名前。`dir` がゴーストの中ならフォルダ名、ほかは絶対パス。
+pub(crate) fn shell_field(
+    roots: &areka_ghost::BasewareRoots,
+    ghost_dir: &Path,
+    dir: &Path,
+) -> String {
+    match dir.file_name() {
+        Some(name) if shell_tier(roots, ghost_dir, dir) == ShellTier::Ghost => {
+            name.to_string_lossy().into_owned()
+        }
+        _ => dir.to_string_lossy().into_owned(),
+    }
+}
+
+/// 読み直しの先のシェルのフォルダ。今のシェルが最上位のときだけ、最上位の中で同じフォルダ名を
+/// 探し直す（先の根に写しが在れば写し・ゴーストの中の同じ名前には替わらない）。ほかは `running` のまま。
+pub(crate) fn running_shell_dir(
+    roots: Option<&areka_ghost::BasewareRoots>,
+    ghost_dir: &Path,
+    running: &Path,
+) -> PathBuf {
+    roots
+        .filter(|r| shell_tier(r, ghost_dir, running) == ShellTier::Shared)
+        .and_then(|r| find_shared_shell(r, &running.file_name()?.to_string_lossy()))
+        .map_or_else(|| running.to_path_buf(), |shell| shell.entry.dir)
+}
+
+/// 組み直しと読み直しのシェルの欄（[`shell_field`]）。今のシェルのフォルダから作り、探し直さない。
 pub(crate) fn running_shell_field(
     roots: Option<&areka_ghost::BasewareRoots>,
     ghost_dir: &Path,
-    folder: Option<String>,
+    running: Option<PathBuf>,
 ) -> Option<String> {
-    folder.map(|name| {
-        roots
-            .and_then(|r| areka_ghost::catalog_roots::shell_alias_dir(r, ghost_dir, Some(&name)))
-            .map_or(name, |dir| dir.to_string_lossy().into_owned())
-    })
+    let no_roots = areka_ghost::BasewareRoots::new(Vec::new());
+    running.map(|dir| shell_field(roots.unwrap_or(&no_roots), ghost_dir, &dir))
 }
 
-/// 起動のシェル。記憶の名前がこのゴーストのシェルのエイリアスに当たればその先の絶対パス。
-/// 当たらなければ記憶の名の `shell/<名>/descript.txt` が在ればその名（`menu,hidden` でも可）。
-/// 記憶が無ければ既定のシェル名のエイリアスの先、それも無ければ `None`（既定のシェル）。記憶の先が
-/// 無いか、名前が `shell/` の下の 1 段のフォルダ名でない（`..`・区切り・絶対パス＝壊れた記憶）ときは
-/// `warn!` 1 件で既定のシェル（エイリアスがあればその先）。記憶は起動の成功（`LastUsed::record`）が
-/// シェルのフォルダの末尾で書き直す。シェル名つきの解決は名前を検査しないので、ここが `shell/` の外を
-/// 指す名前を止める。
+/// 起動のシェル。記憶の名前を `find_shell` の段の順（エイリアス → ゴーストの中 → 最上位）で引き、
+/// ゴーストの中ならフォルダ名、ほかは絶対パスを返す（`menu,hidden` でも可）。どの段にも無ければ
+/// （`..`・区切り・絶対パスの壊れた記憶も）`warn!` 1 件で既定へ進む。既定のシェルの名前も同じ順に引き、
+/// ゴーストの中に在るか、どの段にも無ければ `None`（既定のシェルの解決に任せる）。記憶は起動の成功
+/// （`LastUsed::record`）がシェルのフォルダの末尾で書き直す。
 pub(crate) fn decide_boot_shell(
     roots: Option<&areka_ghost::BasewareRoots>,
     ghost_dir: &Path,
 ) -> Option<String> {
-    let alias = |name: Option<&str>| {
-        roots
-            .and_then(|r| areka_ghost::catalog_roots::shell_alias_dir(r, ghost_dir, name))
-            .map(|dir| dir.to_string_lossy().into_owned())
-    };
-    let Some(name) = read_last_shell(ghost_dir) else {
-        return alias(None);
-    };
-    if let Some(dir) = alias(Some(&name)) {
-        return Some(dir);
+    let no_roots = areka_ghost::BasewareRoots::new(Vec::new());
+    let roots = roots.unwrap_or(&no_roots);
+    if let Some(name) = read_last_shell(ghost_dir) {
+        if let Some(shell) = find_shell(roots, ghost_dir, &name) {
+            return Some(shell_field(roots, ghost_dir, &shell.dir));
+        }
+        tracing::warn!(
+            event = "boot_shell_missing",
+            name = %name,
+            expected = %ghost_dir.join("shell").join(&name).join("descript.txt").display(),
+            "[boot_resolve] 前回のシェルが見つからないので既定のシェルで起動します（起動に成功すれば記憶は既定のシェルへ書き直ります）"
+        );
     }
-    let mut parts = Path::new(&name).components();
-    let single = matches!(
-        (parts.next(), parts.next()),
-        (Some(std::path::Component::Normal(_)), None)
-    );
-    let descript = ghost_dir.join("shell").join(&name).join("descript.txt");
-    if single && descript.is_file() {
-        return Some(name);
-    }
-    tracing::warn!(
-        event = "boot_shell_missing",
-        name = %name,
-        expected = %descript.display(),
-        "[boot_resolve] 前回のシェルが見つからないので既定のシェルで起動します（起動に成功すれば記憶は既定のシェルへ書き直ります）"
-    );
-    alias(None)
+    let default = default_shell_folder(ghost_dir, DefaultEncoding::Ansi)?;
+    let dir = find_shell(roots, ghost_dir, &default)?.dir;
+    (shell_tier(roots, ghost_dir, &dir) != ShellTier::Ghost)
+        .then(|| dir.to_string_lossy().into_owned())
 }
 
 pub(crate) fn app_roots(app_profile_dir: &Path) -> ScopeRoots {

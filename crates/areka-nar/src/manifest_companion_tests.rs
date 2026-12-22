@@ -38,6 +38,7 @@ fn reads_companions_for_a_shell_too() {
         "type,shell",
         "name,かくかく",
         "directory,kakukaku",
+        "accept,pasta",
         "balloon.directory,kakukaku-balloon",
     ]);
     assert_eq!(manifest.companions.len(), 1);

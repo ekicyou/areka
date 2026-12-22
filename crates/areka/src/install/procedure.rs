@@ -10,10 +10,11 @@ use std::path::{Path, PathBuf};
 
 use areka_ghost::catalog_roots::{balloons_for, same_folder_name};
 use areka_nar::{
-    ElementKind, InstallKind, InstallOutcome, IoPhase, NarArchive, NarError, SkippedCompanion,
-    SurvivingTree,
+    ElementKind, InstallKind, InstallManifest, InstallOutcome, IoPhase, NarArchive, NarError,
+    SkippedCompanion, SurvivingTree,
 };
 
+use super::destination::no_shell_root;
 use super::judge::{
     AcceptVerdict, Destination, FailureWord, GhostFacts, InstalledItem, alias_target_refused,
     complete_ex_refs, complete_legacy_refs, destination_of, failure_word, judge_accept, kind_word,
@@ -97,7 +98,7 @@ pub(crate) struct InstalledRecord {
     pub object_name: String,
     /// 入れた先のフォルダ名（`ghost` はゴースト・`balloon` はバルーン）。
     pub folder: String,
-    /// 関わったゴーストのフォルダ名（`balloon` は None）。
+    /// 関わったゴーストのフォルダ名（`balloon` と最上位へ入れたフリーシェルは None）。
     pub ghost_folder: Option<String>,
 }
 
@@ -246,26 +247,31 @@ fn archive_steps(
         }
     };
 
-    if alias_target_refused(manifest, &facts) {
-        tracing::warn!(
-            event = "install_alias_target_refused",
-            archive = %path.display(),
-            kind = ?kind,
-            ghost = ?target_ghost,
-            dir = %facts.dir.display(),
-            "[install] 宛先のゴーストは開発中のフォルダ（エイリアス）なので書き込まずに断ります"
-        );
-        let word = FailureWord::Unsupported;
-        send(
+    if let Some(end) = alias_step(ports, path, manifest, &facts, target_ghost.as_deref())? {
+        return Ok(go_on(end));
+    }
+
+    if no_shell_root(manifest, &facts.roots) {
+        return fail(
             ports,
-            ON_INSTALL_FAILURE,
-            vec![word.as_ref_str().to_owned()],
-        )?;
-        return Ok(go_on(ArchiveEnd::Failed(word)));
+            path,
+            Failure {
+                kind: "NoShellRoot",
+                phase: "destination",
+                rolled_back: true,
+                word: FailureWord::Unsupported,
+                survivors: &[],
+            },
+        )
+        .map(go_on);
     }
 
     // 利用条件（`OnInstallBegin` と照合の後・展開の前）。
     if let Some(end) = terms_step(ports, path, &archive)? {
+        return Ok(go_on(end));
+    }
+    // 利用条件の答えを待つ間に、入れ先がエイリアスを指すジャンクションに替わることがある。
+    if let Some(end) = alias_step(ports, path, manifest, &facts, target_ghost.as_deref())? {
         return Ok(go_on(end));
     }
 
@@ -320,6 +326,34 @@ fn archive_steps(
 
 fn go_on(end: ArchiveEnd) -> (ArchiveEnd, bool) {
     (end, false)
+}
+
+/// 宛先が開発中のフォルダ（エイリアス）に当たるなら、書かずに断って `Failed` を返す。
+fn alias_step(
+    ports: &mut dyn InstallPorts,
+    path: &Path,
+    manifest: &InstallManifest,
+    facts: &GhostFacts,
+    target_ghost: Option<&str>,
+) -> Result<Option<ArchiveEnd>, Closed> {
+    let Some(dir) = alias_target_refused(manifest, facts) else {
+        return Ok(None);
+    };
+    tracing::warn!(
+        event = "install_alias_target_refused",
+        archive = %path.display(),
+        kind = ?manifest.kind,
+        ghost = ?target_ghost,
+        dir = %dir.display(),
+        "[install] 宛先が開発中のフォルダ（エイリアス）に当たるので、書き込まずに断ります"
+    );
+    let word = FailureWord::Unsupported;
+    send(
+        ports,
+        ON_INSTALL_FAILURE,
+        vec![word.as_ref_str().to_owned()],
+    )?;
+    Ok(Some(ArchiveEnd::Failed(word)))
 }
 
 /// 利用条件を出し、拒否なら `OnGhostTermsDecline` だけを送って `Declined` を返す。
@@ -539,7 +573,7 @@ fn installed_record(kind: InstallKind, outcome: &InstallOutcome) -> InstalledRec
         InstallKind::Shell | InstallKind::Supplement => {
             body.and_then(|element| element.target_ghost.clone())
         }
-        InstallKind::Balloon => None,
+        InstallKind::Balloon | InstallKind::FreeShell { .. } => None,
     };
     InstalledRecord {
         kind,
@@ -568,3 +602,7 @@ mod procedure_skip_tests;
 #[cfg(test)]
 #[path = "procedure_alias_tests.rs"]
 mod procedure_alias_tests;
+
+#[cfg(test)]
+#[path = "freeshell_tests.rs"]
+mod freeshell_tests;

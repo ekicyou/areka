@@ -86,3 +86,9 @@
 - **変わった事実**: `reactor-popup-menu` の完了時の全体テストで、`crates/real-run-kit/tests/fake_mcp_test.rs` の `dropped_listener_is_unreachable` が 1 回だけ赤になった。偽の子が受け口を閉じた後の呼び出しが `McpError::Unreachable` でなく `Ok(ToolReply { text: "", is_error: false })` を返した。同じ crate だけを 3 回回し直して 3 回とも緑。
 - **見直しが要る論点**: この brief の Out に挙げた「`fake_mcp_test` の一度だけの赤」が再び出た。閉じた番号を並走するほかのテストの待ち受けが拾うと、つなぎが通って空の答えになる見込み（確かめていない）。Out のままにするか、この spec か別の小さな spec で扱うかを次の棚卸で決める。直すなら、閉じた受け口へのつなぎに空の答えが来たときの扱い（`real-run-kit` の呼び出しの側）か、偽の子が番号を手放さずにつなぎを断る形か。
 - **参照先**: `completed/reactor-popup-menu/tasks.md` の Implementation Notes の最後の行。
+
+## 申し送り（freeshell-install より）
+
+- **件を 1 つ足す**: `crates/areka/src/mcp/dump_balloon_gpu_tests.rs` の 2 本が、ビルドとほかの試験を並べて回した `cargo test -p areka` で 1 回ずつ赤になった。`balloon_with_arrows_shows_the_arrows_where_the_screen_does`（「描画面がまだ合成されていない」・単独の回し直しは 4 回とも緑）と `arrows_not_yet_composed_wait_for_the_next_frame`（次のフレームの後も印を積めないまま）。
+- **見直しが要る論点**: どちらも、矢印の印の合成が決まったフレーム数で済むと見込んでいる。原因は確かめていない。
+- **参照先**: `completed/freeshell-install/` の `tasks.md` の Implementation Notes。

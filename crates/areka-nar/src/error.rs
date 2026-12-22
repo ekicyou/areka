@@ -18,7 +18,7 @@ macro_rules! refuse_reasons {
         $(#[$variant_attr:meta])*
         $variant:ident { $( $(#[$field_attr:meta])* $field:ident : $ty:ty ),* $(,)? }
     ),* $(,)?) => {
-        /// 拒否の理由。13 変種で閉じる（取り出し元の無い同梱は断らずに飛ばす）。
+        /// 拒否の理由。15 変種で閉じる（取り出し元の無い同梱は断らずに飛ばす）。
         ///
         /// `kind()` が返す短い語をそのまま `OnInstallFailure` の理由に写せる。
         #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -94,6 +94,14 @@ refuse_reasons! {
     /// `directory` の値が 1 階層のフォルダ名として使えない。
     #[error("{key} のフォルダ名が使えない: {value}")]
     InvalidDirectoryName { key: String, value: String },
+
+    /// フリーシェルの `directory` が、ゴーストの標準のシェルの名前。
+    #[error("フリーシェルに使えないフォルダ名: {value}")]
+    ReservedDirectory { value: String },
+
+    /// フリーシェルの書庫の最上位に `descript.txt` が無い。
+    #[error("最上位に descript.txt が無い")]
+    MissingShellDescript {},
 
     /// `shell`／`supplement` の宛先ゴーストが無い。
     #[error("宛先のゴーストが無い: {}", target.as_deref().unwrap_or("（指定なし）"))]
@@ -261,6 +269,9 @@ pub enum ManifestWarning {
     /// `supplement` では `refresh` を見ない。
     #[error("supplement では refresh を無視した")]
     RefreshIgnoredForSupplement,
+    /// `type,freeshell` では `accept` を見ない。
+    #[error("freeshell では accept を使わない: {value}")]
+    AcceptIgnoredForFreeShell { value: String },
     /// mask の要素が 1 階層のファイル名として使えない。
     #[error("mask の要素が不正なので読み飛ばした: {key} = {value}")]
     InvalidMaskEntry { key: String, value: String },

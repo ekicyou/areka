@@ -271,6 +271,7 @@ fn carried(
         ghost_folder: ghost_folder.map(str::to_owned),
         object_name: format!("{folder} の書庫"),
         ghost_name: ghost_name.map(str::to_owned),
+        shared_shell: None,
     }
 }
 

@@ -542,6 +542,7 @@ fn descript_balloon_agrees_with_runtime_switch() {
             folder: e.identity.folder.clone(),
             name: e.identity.name.clone(),
             hidden: false,
+            shared: false,
         })
         .collect();
     for (value, want) in [

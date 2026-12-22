@@ -389,7 +389,12 @@ fn accepts_the_four_supported_types() {
         ("supplement", InstallKind::Supplement),
         ("balloon", InstallKind::Balloon),
     ] {
-        let manifest = parsed(&[&format!("type,{value}"), "name,えも", "directory,emo2"]);
+        let manifest = parsed(&[
+            &format!("type,{value}"),
+            "name,えも",
+            "directory,emo2",
+            "accept,pasta",
+        ]);
         assert_eq!(manifest.kind, expected, "type,{value} が受理されない");
     }
 }

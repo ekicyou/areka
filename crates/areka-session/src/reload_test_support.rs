@@ -60,6 +60,7 @@ pub fn plant_skin_switch(world: &mut World, kind: SkinKind, dir: &Path) {
             folder: "planted".to_owned(),
             name: None,
             hidden: false,
+            shared: false,
         },
         stage: SkinSwitchStage::Waiting {
             gap: Some(reply_channel().1),

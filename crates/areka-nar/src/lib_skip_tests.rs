@@ -283,6 +283,7 @@ fn a_shell_with_a_missing_companion_source_installs_the_shell() {
                 "type,shell",
                 "name,Shell",
                 "directory,test-shell",
+                "accept,host",
                 "balloon.directory,kaku",
                 "balloon.source.directory,src-kaku",
             ]),
