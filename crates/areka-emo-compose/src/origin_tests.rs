@@ -1,11 +1,12 @@
 //! 計画の項ごとの出どころの檻。項を「種類 根からの親の列」の 1 行にして比べる
 //! （S=面・E=element定義の行・A=animation・`#n` は 0 でない `nth`）。
+//! 後半は、描いている対象の道筋と番号の行き来の檻。
 
 use std::path::Path;
 
 use areka_emo_atlas::{AtlasTable, MemoryDecoder, SetId};
 
-use super::{OriginId, OriginKind};
+use super::{OriginId, OriginKind, PathStep, PicturePath};
 use crate::bind::BindSet;
 use crate::draw_plan::{DrawPlan, PlanItem};
 use crate::method::ComposeMethod;
@@ -326,4 +327,243 @@ fn replanning_replaces_both_columns_and_reuses_their_capacity() {
     }
     assert_eq!(run(99, &mut out), Err(ComposeError::SurfaceNotFound(99)));
     assert!(out.origins.is_empty() && out.item_origins.is_empty());
+}
+
+fn e(number: u32, nth: u32) -> PathStep {
+    PathStep::Element { number, nth }
+}
+
+fn a(id: u32) -> PathStep {
+    PathStep::Animation(id)
+}
+
+fn s(id: u32, nth: u32) -> PathStep {
+    PathStep::Surface { id, nth }
+}
+
+fn path(steps: &[PathStep]) -> PicturePath {
+    PicturePath {
+        root: 0,
+        steps: steps.to_vec(),
+    }
+}
+
+/// `plan` が描いている対象が `want`（根の全体のほか・順は問わない）と過不足なく一致し、1 つずつの道筋と
+/// 番号の行き来も一致する。
+fn assert_pictures(plan: &DrawPlan, want: &[&[PathStep]]) {
+    let mut want: Vec<_> = want.iter().map(|steps| path(steps)).collect();
+    want.push(path(&[]));
+    want.sort();
+    let mut got: Vec<_> = plan.pictures().collect();
+    got.sort();
+    assert_eq!(got, want);
+    for path in &want {
+        let id = plan.find(path).expect("描いている対象は引ける");
+        assert_eq!(&plan.path_of(id), path);
+    }
+    for &id in &plan.item_origins {
+        assert_eq!(plan.find(&plan.path_of(id)), Some(id), "項の出どころ");
+    }
+}
+
+/// 根の全体・行・行が置いた面・その中の行・animation・animation が置いた面を、それぞれの道筋で指せる。
+#[test]
+fn every_kind_of_target_has_its_own_path() {
+    let mut pattern = PatternState::default();
+    pattern.set(10, frame(6, 0, 0));
+    let plan = plan(
+        "element0,overlay,a.png,0,0\nelement2,overlay,5,0,0\n\
+         animation10.interval,random,2\nanimation10.pattern0,overlay,6,0,0,0\n",
+        &[],
+        &pattern,
+    );
+    assert_pictures(
+        &plan,
+        &[
+            &[e(0, 0)],
+            &[e(2, 0)],
+            &[e(2, 0), s(5, 0)],
+            &[e(2, 0), s(5, 0), e(0, 0)],
+            &[a(10)],
+            &[a(10), s(6, 0)],
+            &[a(10), s(6, 0), e(0, 0)],
+        ],
+    );
+    let kind = |steps: &[PathStep]| {
+        let id = plan.find(&path(steps)).expect("描いている");
+        plan.origins[id.0 as usize].kind
+    };
+    assert!(matches!(kind(&[]), OriginKind::Surface { id: 0, .. }));
+    assert_eq!(kind(&[a(10)]), OriginKind::Animation { id: 10 });
+    assert!(matches!(
+        kind(&[a(10), s(6, 0)]),
+        OriginKind::Surface { id: 6, .. }
+    ));
+}
+
+/// 同じ番号の行は別の対象。描けない行は番号を使うが、描いている対象には入らず、道筋から引けない。
+#[test]
+fn rows_with_the_same_number_are_separate_targets() {
+    let plan = plan(
+        "element1,overlay,a.png,0,0\nelement1,overlay,missing.png,0,0\n\
+         element1,overlay,b.png,0,0\n",
+        &[],
+        &PatternState::default(),
+    );
+    assert_pictures(&plan, &[&[e(1, 0)], &[e(1, 2)]]);
+    let missing = plan
+        .origins
+        .iter()
+        .position(|o| o.kind == OriginKind::Element { number: 1, nth: 1 })
+        .expect("描けない行も表には在る");
+    let missing = plan.path_of(OriginId(missing as u32));
+    assert_eq!(missing, path(&[e(1, 1)]));
+    assert_eq!(plan.find(&missing), None);
+}
+
+/// 2 か所に置いた同じ部品は、面も中の行も別の対象。
+#[test]
+fn a_part_placed_twice_is_two_targets() {
+    let plan = plan(
+        "element1,overlay,6,10,20\nelement2,overlay,6,30,40\n",
+        &[],
+        &PatternState::default(),
+    );
+    assert_pictures(
+        &plan,
+        &[
+            &[e(1, 0)],
+            &[e(1, 0), s(6, 0)],
+            &[e(1, 0), s(6, 0), e(0, 0)],
+            &[e(2, 0)],
+            &[e(2, 0), s(6, 0)],
+            &[e(2, 0), s(6, 0), e(0, 0)],
+        ],
+    );
+}
+
+/// 着せ替えが置いた面は手順の中の位置で指す。1 度だけ置いた面 6 も、2 番目の手順なら 1。
+#[test]
+fn dress_up_surfaces_are_targets_by_their_position_in_the_steps() {
+    let plan = plan(
+        "animation1.interval,bind\nanimation1.pattern0,overlay,5,0,0,0\n\
+         animation1.pattern1,overlay,6,0,0,0\nanimation1.pattern2,overlay,5,0,4,4\n",
+        &[1],
+        &PatternState::default(),
+    );
+    assert_pictures(
+        &plan,
+        &[
+            &[a(1)],
+            &[a(1), s(5, 0)],
+            &[a(1), s(5, 0), e(0, 0)],
+            &[a(1), s(6, 1)],
+            &[a(1), s(6, 1), e(0, 0)],
+            &[a(1), s(5, 2)],
+            &[a(1), s(5, 2), e(0, 0)],
+        ],
+    );
+    assert_eq!(plan.find(&path(&[a(1), s(6, 0)])), None);
+}
+
+/// 差し込まれた animation の道筋は、単独で描くときと同じ。差し込んだ側は道筋に出ない。
+#[test]
+fn an_inserted_animation_keeps_its_stand_alone_path() {
+    let one: [&[PathStep]; 3] = [&[a(1)], &[a(1), s(5, 1)], &[a(1), s(5, 1), e(0, 0)]];
+    let two: [&[PathStep]; 3] = [&[a(2)], &[a(2), s(6, 1)], &[a(2), s(6, 1), e(0, 0)]];
+    let three: [&[PathStep]; 3] = [&[a(3)], &[a(3), s(5, 0)], &[a(3), s(5, 0), e(0, 0)]];
+    let of = |binds: &[u32]| plan(INSERTS, binds, &PatternState::default());
+    assert_pictures(&of(&[1, 2, 3]), &[one, two, three].concat());
+    assert_pictures(&of(&[2, 3]), &[two, three].concat());
+    assert_pictures(&of(&[3]), &three);
+    assert_eq!(of(&[1, 2, 3]).find(&path(&[a(1), a(2)])), None);
+}
+
+/// 同じ animation を何度差し込んでも、描くのは 1 度なので対象も 1 つ。自分では何も置かない差し込み手は、
+/// 差し込んだ絵を持つときだけ描いている。
+#[test]
+fn an_animation_inserted_repeatedly_is_one_target() {
+    let plan = plan(
+        "animation1.interval,bind\nanimation1.pattern0,insert,3\n\
+         animation1.pattern1,insert,3\n\
+         animation2.interval,bind\nanimation2.pattern0,insert,3\n\
+         animation3.interval,bind\nanimation3.pattern0,overlay,5,0,0,0\n",
+        &[1, 2, 3],
+        &PatternState::default(),
+    );
+    assert_pictures(
+        &plan,
+        &[
+            &[a(1)],
+            &[a(3)],
+            &[a(3), s(5, 0)],
+            &[a(3), s(5, 0), e(0, 0)],
+        ],
+    );
+    assert_eq!(plan.find(&path(&[a(2)])), None);
+}
+
+/// `base` で置き換えた土台はコマを持つ animation の下で指し、置き換えられた行は描いていない。
+#[test]
+fn a_replaced_base_is_a_target_under_its_animation() {
+    let mut pattern = PatternState::default();
+    pattern.set(1, with(ComposeMethod::Base, 5));
+    let plan = plan(
+        "element0,overlay,a.png,0,0\nanimation1.interval,random,2\n\
+         animation1.pattern0,overlay,6,0,0,0\n",
+        &[],
+        &pattern,
+    );
+    assert_pictures(
+        &plan,
+        &[&[a(1)], &[a(1), s(5, 0)], &[a(1), s(5, 0), e(0, 0)]],
+    );
+    assert_eq!(plan.find(&path(&[e(0, 0)])), None);
+}
+
+/// ファイル名の慣習で置いた土台の絵は element0 の 1 行目、取り込んだ絵は animation までを指す。
+#[test]
+fn pictures_without_an_element_row_have_targets_too() {
+    let plan = plan(
+        "element1,overlay,7,0,0\nanimation1.interval,always\n\
+         animation1.pattern0,import,film.apng,0,0,0\n",
+        &[],
+        &PatternState::default(),
+    );
+    assert_pictures(
+        &plan,
+        &[
+            &[e(1, 0)],
+            &[e(1, 0), s(7, 0)],
+            &[e(1, 0), s(7, 0), e(0, 0)],
+            &[a(1)],
+        ],
+    );
+}
+
+/// 面に無い対象・途中までしか合わない道筋・別の根は引けない。項の無い計画は根の全体も描いていない。
+#[test]
+fn paths_that_match_nothing_drawn_are_not_found() {
+    let still = |body: &str| plan(body, &[], &PatternState::default());
+    let drawn = still("element0,overlay,a.png,0,0\nelement1,overlay,5,0,0\n");
+    let missing: [&[PathStep]; 5] = [
+        &[e(9, 0)],
+        &[a(1)],
+        &[s(5, 0)],
+        &[e(0, 0), s(5, 0)],
+        &[e(1, 0), s(5, 0), e(0, 0), e(0, 0)],
+    ];
+    for steps in missing {
+        assert_eq!(drawn.find(&path(steps)), None, "{steps:?}");
+    }
+    let other_root = PicturePath {
+        root: 5,
+        steps: vec![e(0, 0)],
+    };
+    assert_eq!(drawn.find(&other_root), None);
+
+    let empty = still("animation1.interval,bind\nanimation1.pattern0,overlay,5,0,0,0\n");
+    assert!(empty.items.is_empty() && !empty.origins.is_empty());
+    assert_eq!(empty.pictures().count(), 0);
+    assert_eq!(empty.find(&path(&[])), None);
 }

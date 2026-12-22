@@ -56,7 +56,7 @@ pub use nesting::{
     element_kind, rest_index,
 };
 pub use normalized::{NormalizedElement, SurfaceMaster, Transform};
-pub use origin::{Origin, OriginId, OriginKind};
+pub use origin::{Origin, OriginId, OriginKind, PathStep, PicturePath};
 pub use pattern::{Cell, ImportFrame, PatternFrame, PatternState};
 pub use pattern_word::{PatternWord, UnreadableTarget, call_targets, pattern_word};
 pub mod world;
