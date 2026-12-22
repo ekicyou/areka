@@ -41,6 +41,7 @@ const CHILD: &str = "surface200\n{\nelement0,overlay,part.png,0,0\n}\n";
 const SURFACE_FIRST: &str =
     "shell: 数字だけの element定義を、同じ名前の画像が在ってもサーフェスとして読んだ";
 const NO_SURFACE: &str = "shell: element定義が指したサーフェスが無いので置かない";
+const CYCLE: &str = "shell: element定義の参照が循環するので、先祖へ戻る参照を置かない";
 
 /// 画像が無ければサーフェスの番号（今までどおり）。
 #[test]
@@ -163,6 +164,7 @@ fn a_field_naming_only_its_own_surface_reads_as_the_image() {
         ("surface200-200", "200", true),
         ("surface200,200", "200", true),
         ("surface200,201,!201", "200", true),
+        ("surface200,!201,201", "200", true),
         ("surface199-201,!199,!201", "200", true),
         ("surface201-199,!0-199,!4294967295-201", "200", true),
         ("surface200,201", "200", false),
@@ -217,15 +219,20 @@ fn clipping_works_on_the_image_and_is_not_reported_as_ignored() {
     );
     assert_eq!(warn_lines(&events), Vec::<String>::new());
 
-    let (_, events) = load(
-        "digit-image-clip-number",
-        &format!("{body}{CHILD}"),
-        &["part.png"],
-        &[],
-    );
-    let lines = warn_lines(&events);
-    assert_eq!(lines.len(), 1, "{lines:?}");
-    assert!(lines[0].contains("切り抜かずに置く"), "{lines:?}");
+    for images in [&["part.png"][..], &["part.png", "200.png"]] {
+        let (_, events) = load(
+            "digit-image-clip-number",
+            &format!("{body}{CHILD}"),
+            images,
+            &[],
+        );
+        let lines = warn_lines(&events);
+        assert_eq!(lines.len(), 1, "{images:?}: {lines:?}");
+        assert!(
+            lines[0].contains("切り抜かずに置く"),
+            "{images:?}: {lines:?}"
+        );
+    }
 }
 
 /// 切り抜きの `warn!` だけ（追記の相手が無いシェルでは畳み込みも別の `warn!` を出す）。
@@ -278,5 +285,99 @@ fn empty_clipping_on_the_image_is_reported_like_the_full_file_name() {
         assert_eq!(digits, full, "{clip}");
         assert_eq!(digits.len(), 1, "{digits:?}");
         assert!(digits[0].contains("描かない"), "{digits:?}");
+    }
+}
+
+/// u32 を超える数は、同じ名前の画像が無ければ指した先の無い欄。
+#[test]
+fn digits_beyond_u32_without_an_image_are_a_missing_surface() {
+    let body = "surface0\n{\nelement0,overlay,4294967296,0,0\n}\n";
+    let (_, events) = load("digit-image-beyond", body, &[], &[]);
+    let lines = warn_lines(&events);
+    assert_eq!(lines.len(), 1, "{lines:?}");
+    assert!(
+        lines[0].contains(NO_SURFACE) && lines[0].contains("|target=\"4294967296\""),
+        "{lines:?}"
+    );
+}
+
+/// `200.png` と書いた欄は、サーフェス 200 が在っても画像。
+#[test]
+fn a_field_with_the_extension_is_always_the_image() {
+    let body = format!("surface0\n{{\nelement0,overlay,200.png,0,0\n}}\n{CHILD}");
+    let (target, events) = load("digit-image-ext", &body, &["part.png", "200.png"], &[]);
+    assert_eq!(
+        elements(&target, 0),
+        [(0, ElementKind::Image, "200.png".to_string())]
+    );
+    assert_eq!(warn_lines(&events), Vec::<String>::new());
+    assert_eq!(surface_first_lines(&events), Vec::<String>::new());
+}
+
+/// サーフェスが在ると数える形（列挙・範囲・後ろのブレス・`surface200.png` だけ・先頭の 0）と、
+/// 数えない形（除外した番号・`surface.append*` だけの番号）。
+#[test]
+fn which_numbers_count_as_an_existing_surface() {
+    const PART: &str = "{\nelement0,overlay,part.png,0,0\n}\n";
+    for (field, definition, extra, surface) in [
+        ("200", format!("surface100,200\n{PART}"), None, true),
+        ("200", format!("surface199-201\n{PART}"), None, true),
+        ("200", CHILD.to_string(), None, true),
+        ("200", String::new(), Some("surface200.png"), true),
+        ("0200", CHILD.to_string(), None, true),
+        ("200", format!("surface199-201,!200\n{PART}"), None, false),
+        ("200", format!("surface.append200\n{PART}"), None, false),
+    ] {
+        let case = format!("{field} {definition:?} {extra:?}");
+        let image = format!("{field}.png");
+        let mut images = vec!["part.png", image.as_str()];
+        images.extend(extra);
+        let body = format!("surface0\n{{\nelement0,overlay,{field},0,0\n}}\n{definition}");
+        let (target, events) = load("digit-image-count", &body, &images, &[]);
+        let want = if surface {
+            (0, ElementKind::Surface(200), field.to_string())
+        } else {
+            (0, ElementKind::Image, image.clone())
+        };
+        assert_eq!(elements(&target, 0), [want], "{case}");
+        let mut missing = warn_lines(&events);
+        missing.retain(|line| line.starts_with(NO_SURFACE));
+        assert_eq!(missing, Vec::<String>::new(), "{case}");
+        assert_eq!(
+            surface_first_lines(&events).len(),
+            usize::from(surface),
+            "{case}"
+        );
+    }
+}
+
+/// サーフェスを先に読んで参照が循環しても、同じ名前の画像へは逃げず、循環を知らせる。
+#[test]
+fn a_cycle_is_reported_and_the_images_are_not_used() {
+    for body in [
+        "surface200\n{\nelement0,overlay,201,0,0\n}\nsurface201\n{\nelement0,overlay,200,0,0\n}\n",
+        "surface200,201\n{\nelement0,overlay,200,0,0\n}\n",
+    ] {
+        let images = ["200.png", "201.png"];
+        let (target, events) = load("digit-image-cycle", body, &images, &[]);
+        for id in [200, 201] {
+            let kinds: Vec<_> = elements(&target, id).into_iter().map(|e| e.1).collect();
+            assert!(
+                matches!(kinds[..], [ElementKind::Surface(_)]),
+                "{body}: {kinds:?}"
+            );
+        }
+        let lines = warn_lines(&events);
+        assert!(!lines.is_empty(), "{body}");
+        assert!(
+            lines.iter().all(|line| line.starts_with(CYCLE)),
+            "{body}: {lines:?}"
+        );
+        for image in images {
+            assert!(
+                target.atlas().resolve(SetId(0), image).is_none(),
+                "{body}: {image} を焼いた"
+            );
+        }
     }
 }
