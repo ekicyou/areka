@@ -809,9 +809,6 @@ fn on_reply(
                     let (talk_id, start) =
                         super::start_talk(&mut state, origin, script, ScriptOrigin::GHOST);
                     tracing::info!(target: "kanade", event = "steady_talk_replace", talk_id = talk_id.0, origin = origin, "active talk 中に置き換える出所の Value——単一 slot 置換（新 talk_id 採番）");
-                    // slot 置換の掃除点（**マウス由来を含む**）: 旧トークの選択待ちは
-                    // 置換で消滅する（旧 talk_id の控えは `start_talk` が入れた）。
-                    super::clear_choice_ledger(&mut state, "steady_talk_replace");
                     (state, vec![start])
                 }
                 // 倍率の 2 語の応答は話している最中なら台詞を差し替えない。

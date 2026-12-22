@@ -213,7 +213,6 @@ pub(crate) struct ChoiceState {
     /// 選択待ちの期限（`None`＝無期限）。
     pub deadline: Option<TimePoint>,
     /// 届いた選択肢の待ち時間の指令（`None`＝指定なし）。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub timeout_directive: Option<TimeDelta>,
     /// 今のトークが選択肢の区切りに着いたか。
     #[cfg_attr(not(test), expect(dead_code))]
@@ -252,7 +251,6 @@ pub(crate) struct State {
     /// 選択待ち〜choice 系 in-flight の帳簿（`pending_close` と同型に Phase 外へ置く）。
     pub choice: Option<ChoiceState>,
     /// 次のトークの開始から出口までの間だけ在る、前の帳簿の控え。
-    #[expect(dead_code)]
     pub choice_left: Option<ChoiceState>,
     /// slot 差替で失われた旧 talk_id を 1 世代だけ保持する枠。
     ///

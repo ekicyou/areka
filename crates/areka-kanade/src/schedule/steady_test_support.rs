@@ -34,7 +34,7 @@ pub(super) fn steady_some(talk_id: TalkId, next_id: u64) -> State {
 // ============================================================
 
 /// 檻用の選択確定入力（id／label／付随参照列を明示して組む・scope は 0 固定）。
-pub(super) fn choice_input_of(id: &str, label: &str, references: &[&str]) -> ChoiceInput {
+pub(crate) fn choice_input_of(id: &str, label: &str, references: &[&str]) -> ChoiceInput {
     ChoiceInput {
         id: id.to_string(),
         label: label.to_string(),
@@ -121,7 +121,7 @@ pub(super) fn expect_ledger(state: &State) -> &ChoiceState {
 // ============================================================
 
 /// ShioriRequest（GET/NOTIFY 問わず）の共通ヘッダ `Status` の wire 値を取り出す。
-pub(super) fn status_wire(action: &Action) -> Option<String> {
+pub(crate) fn status_wire(action: &Action) -> Option<String> {
     match action {
         Action::ShioriRequest(
             ShioriCall::Get { status, .. } | ShioriCall::Notify { status, .. },
