@@ -496,6 +496,28 @@ fn earlier_test_requests_take_the_freed_test_desk_before_the_load_request_moves_
 }
 
 #[test]
+fn an_earlier_test_request_goes_before_the_merge_holder_and_both_go_before_the_load_request() {
+    let mut state = state_with(&["a", "e", "m", "t"]);
+    hold_merge(&mut state, REPO, "m");
+    hold_test(&mut state, "t");
+    queue_request(&mut state, "e", DeskSet::Test, T0 + 1);
+    queue_load(&mut state, "a", T0 + 2);
+    queue_request(&mut state, "m", DeskSet::Test, T0 + 3);
+
+    for (nth, (from, to)) in (4..).zip([("t", "e"), ("e", "m")]) {
+        run(&mut state, &give_back(from, None), Some(from), T0 + nth);
+        assert_eq!(holders(&state), (Some(to), None), "{from}");
+        assert_eq!(phase(&state), Some(("a", LoadPhase::Reserved)), "{from}");
+        assert_nobody_asked(&state, from);
+        assert_fixed_point(&state, from);
+    }
+
+    run(&mut state, &give_back("m", None), Some("m"), T0 + 6);
+    assert_eq!(holders(&state), (Some("a"), None));
+    assert_eq!(phase(&state), Some(("a", LoadPhase::Stopping)));
+}
+
+#[test]
 fn later_test_requests_wait_until_the_load_turn_is_over() {
     let mut reserved = state_with(&["a", "x", "t"]);
     hold_test(&mut reserved, "t");

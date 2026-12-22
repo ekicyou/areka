@@ -225,6 +225,15 @@ pub(super) fn replan(state: &mut State, now: u64, events: &mut Vec<Event>) {
         grant_merges(state, now, events);
         return;
     };
+    // 候補自身の理由も候補にする: 前の候補の理由が残ると、この候補が取り下げた後、前の候補の次の
+    // 申し込みが、もう停止要請を出したものとして停止の段に見える。
+    let own = state.participants.get_mut(&head.id);
+    if let Some(own) = own.filter(|own| own.status != ParticipantStatus::Working) {
+        own.stop_reason = Some(StopReason {
+            by: head.id.clone(),
+            purpose: head.purpose.clone(),
+        });
+    }
     if phase == LoadPhase::Reserved {
         // 早く並んだ申し込みが空いた排他テストの机を先に取り、その後で進める条件を見る。
         grant_all(state, Turn::Reserved(&head.id), now, events);

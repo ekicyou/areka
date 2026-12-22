@@ -254,15 +254,14 @@ fn a_queued_load_test_keeps_everyone_stopped_and_takes_the_desk_next() {
     let still_stopped = (Stopped, T0, Some("B"), None);
 
     // C が済んでも、続けて並ぶ B の負荷テストがあるので誰も戻らない。B は同じ呼び出しで排他テストの
-    // 机を取り、止まっている A の理由は B へ付け替わる。今度は C が止まる番。B 自身は前の理由の
-    // まま止まっている。
+    // 机を取り、止まっている A と B 自身の理由は B へ付け替わる。今度は C が止まる番。
     let got = run(&mut state, &load_done("C"), Some("C"), T0 + 20);
     let took = granted("B", DeskSet::Test, &[]);
     let rest = vec![stop_phase_started("B"), took, stop_requested("C", "B")];
     let events = load_finished("C", rest);
     assert_eq!(got, applied(true, events));
     assert_eq!(seen(&state, "A"), still_stopped);
-    assert_eq!(seen(&state, "B"), (Stopped, T0, Some("C"), None));
+    assert_eq!(seen(&state, "B"), still_stopped);
     assert_eq!(state.sole, None);
 
     // C が止まると B の番。止まっていた B は「作業中」へ戻り、見張りを立て直すまでの印が付く。

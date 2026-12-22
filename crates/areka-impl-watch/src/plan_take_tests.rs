@@ -765,6 +765,75 @@ fn withdrawing_while_the_load_test_runs_asks_to_stop_unless_it_was_recorded_as_r
     }
 }
 
+/// 後ろにひとり占めだけの申し込みが続くときは、停止要請を取り消さずに、待っていた全体テストへ机を渡す。
+#[test]
+fn a_finished_load_test_lends_the_desk_to_a_stop_requested_waiter_before_a_sole_only_request() {
+    for (q_at, s_at) in [(2, 3), (3, 2)] {
+        let label = format!("q={q_at} s={s_at}");
+        let mut state = stop_waiting_for(&["l", "q", "s"], "l");
+        let test = request("q", DeskSet::Test);
+        run(&mut state, &test, Some("q"), T0 + q_at);
+        let sole = request("s", DeskSet::Sole);
+        run(&mut state, &sole, Some("s"), T0 + s_at);
+        assert_eq!(holders(&state), (Some("l"), Some("l")), "{label}");
+
+        let got = run(&mut state, &load_done("l"), Some("l"), T0 + 4);
+
+        let lent = granted("q", DeskSet::Test, &[]);
+        assert!(got.events.contains(&lent), "{label}: {:?}", got.events);
+        assert_eq!(holders(&state), (Some("q"), None), "{label}");
+        assert_eq!(status(&state, "q"), StopRequested, "{label}");
+        let head = Some(("s", LoadPhase::Stopping));
+        assert_eq!(phase(&state), head, "{label}");
+        assert_eq!(waited(&state), waiting_for(&["l", "q"], &[]), "{label}");
+        assert_fixed_point(&state, &label);
+    }
+}
+
+/// 前の負荷テストのために止まったまま番を待つ `c` が取り下げても、`c` の古い理由は、もう一度並んだ
+/// `l` のための停止要請とは数えない。数えると、`l` が早く並んだ `p` の全体テストを追い越す。
+#[test]
+fn a_withdrawn_head_does_not_leave_a_stop_reason_that_lets_the_next_load_request_overtake() {
+    for (n_done, c_stopped) in [(false, false), (false, true), (true, false), (true, true)] {
+        let label = format!("n_done={n_done} c_stopped={c_stopped}");
+        let mut state = stop_waiting_for(&["c", "l", "n", "p"], "l");
+        run(&mut state, &stopped("p"), Some("p"), T0 + 2);
+        if c_stopped {
+            run(&mut state, &stopped("c"), Some("c"), T0 + 2);
+        }
+        let test = request("n", DeskSet::Test);
+        run(&mut state, &test, Some("n"), T0 + 3);
+        run(&mut state, &load_test("c"), Some("c"), T0 + 4);
+        assert_eq!(holders(&state), (Some("l"), Some("l")), "{label}");
+
+        // `l` が済み、机は早い `n` へ渡る。`c` は止まったまま、自分の番を待つ。
+        run(&mut state, &load_done("l"), Some("l"), T0 + 5);
+        assert_eq!(holders(&state), (Some("n"), None), "{label}");
+        assert_ne!(status(&state, "c"), Working, "{label}");
+        let test = request("p", DeskSet::Test);
+        run(&mut state, &test, Some("p"), T0 + 6);
+        run(&mut state, &load_test("l"), Some("l"), T0 + 7);
+        if n_done {
+            run(&mut state, &give_back("n", None), Some("n"), T0 + 8);
+            assert_eq!(phase(&state), Some(("c", LoadPhase::Stopping)), "{label}");
+        }
+
+        run(&mut state, &cancel("c"), Some("c"), T0 + 9);
+
+        let holder = if n_done { "p" } else { "n" };
+        assert_eq!(holders(&state), (Some(holder), None), "{label}");
+        assert_eq!(phase(&state), Some(("l", LoadPhase::Reserved)), "{label}");
+        for id in ["c", "l", "n", "p"] {
+            assert_eq!(status(&state, id), Working, "{label} {id}");
+        }
+        assert_fixed_point(&state, &label);
+        if !n_done {
+            run(&mut state, &give_back("n", None), Some("n"), T0 + 10);
+            assert_eq!(holders(&state), (Some("p"), None), "{label}");
+        }
+    }
+}
+
 /// 2026-12-22 に起きた順の写し: 全体テストを繰り返す `snap` が停止要請の後に何度も机を借り、
 /// 止まらない `shell` も居て、`load` は約 37 分待っても始められずに取り下げた。経過の秒は、その日の
 /// 記録のまま。

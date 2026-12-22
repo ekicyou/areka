@@ -215,7 +215,17 @@ fn check_invariants(state: &State, trail: &str) {
             );
         }
     }
-    match load_phase(state) {
+    let phase = load_phase(state);
+    if let Some((request, _)) = phase {
+        // 候補自身も含む: 前の候補の理由が残ると、取り下げた後の段の根拠を誤らせる。
+        let stray = state.participants.values().find(|participant| {
+            let reason = participant.stop_reason.as_ref();
+            participant.status != ParticipantStatus::Working
+                && reason.is_none_or(|reason| reason.by != request.id)
+        });
+        assert!(stray.is_none(), "止まっている理由の主が候補でない: {trail}");
+    }
+    match phase {
         Some((request, LoadPhase::Reserved)) => {
             let clear = blockers(state, request, LoadPhase::Reserved).is_clear();
             assert!(!clear, "予約の段で進める条件が満ちている: {trail}");
@@ -234,15 +244,6 @@ fn check_invariants(state: &State, trail: &str) {
                 !request.desks.has_test() || state.test.is_some(),
                 "停止の段で候補の要る排他テストの机が空いている: {trail}"
             );
-            let stray = state.participants.iter().find(|(key, participant)| {
-                **key != request.id
-                    && participant.status != ParticipantStatus::Working
-                    && participant
-                        .stop_reason
-                        .as_ref()
-                        .is_none_or(|reason| reason.by != request.id)
-            });
-            assert!(stray.is_none(), "停止の段で理由の主が候補でない: {trail}");
         }
         None => {}
     }

@@ -45,7 +45,7 @@
 | `a_participant_who_joins_while_a_load_test_is_wanted_or_held_is_asked_to_stop` | 待たれている間の場面を、机を取った後にする | 4.8 |
 | `the_grant_comes_when_the_last_participant_who_has_not_stopped_leaves` | 離脱の呼び出しでは、ひとり占めだけが渡る | 1.7 |
 | `unstop_is_followed_by_new_stop_requests_while_a_load_test_without_the_mark_is_wanted` | 机を持つ申込者から出し直される | 4.6 |
-| `a_queued_load_test_keeps_everyone_stopped_and_takes_the_desk_next` | 次の申込者が机を取り、止まった者は再開しない | 4.4, 1.8 |
+| `a_queued_load_test_keeps_everyone_stopped_and_takes_the_desk_next` | 次の申込者が机を取り、止まった者は再開しない。申込者自身の停止要請の理由も、申込者へ付け替わる | 4.4, 1.8 |
 | `a_load_request_from_a_stopped_participant_does_not_hold_back_the_candidate` | 同じ | 4.4, 1.8 |
 
 ## `plan_turns_tests.rs`（7 件）
