@@ -18,7 +18,7 @@ from ctypes import wintypes as W
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageGrab
 
-WT = Path(__file__).resolve().parents[3]
+WT = Path(__file__).resolve().parents[4]
 TARGET = WT / "target"
 BASE = TARGET / "fs"
 OUT = BASE / "out"
