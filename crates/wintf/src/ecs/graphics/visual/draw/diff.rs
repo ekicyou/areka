@@ -7,7 +7,7 @@ use super::emit::{DrawMethod, draw_method};
 use crate::bindings::{D2D1_BLEND_MODE_DISSOLVE, D2D1_COMPOSITE_MODE_SOURCE_OVER};
 use crate::bindings::{
     D2D1_INTERPOLATION_MODE, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
-    D2D1_INTERPOLATION_MODE_LINEAR, D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
 };
 use crate::numerics::*;
 use bevy_ecs::prelude::Entity;
@@ -77,7 +77,7 @@ impl PxRect {
 /// 項の種類。`Draw { unbounded }` は重ね方が `SOURCE_OVER` でない件（絵を切り抜きまで広げて合成する）と、
 /// 縮める `HIGH_QUALITY_CUBIC` の件（答えが描く範囲で変わる）。どちらも範囲は矩形の切り抜きか全面。
 /// `Draw { unscrollable }` は `DISSOLVE` の件（模様が描き先の座標で決まり、画素を写して動かせない）。
-/// `Group { unbounded }` はまとめ（1 枚を節の変換で描く件と同じ範囲・`unbounded` は重ね方が `SOURCE_OVER` でない）。
+/// `Group { unbounded }` はまとめ（1 枚を節の変換で描く件と同じ範囲・`unbounded` の決まりも `Draw` と同じ）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum EntryKind {
     Draw { unbounded: bool, unscrollable: bool },
@@ -334,8 +334,9 @@ fn hash_mix(mix: MixMode, h: &mut DefaultHasher) {
     }
 }
 
-/// まとめ 1 つの項。範囲は 1 枚（`local_aabb`）を節の変換で `LINEAR`・`mix` で描く件と同じ
-/// （`SOURCE_OVER` なら 1 枚の外接矩形とにじみの余白、ほかは親の鎖の矩形の切り抜きか全面）。
+/// まとめ 1 つの項。範囲は 1 枚（`local_aabb`）を節の変換で `sampling`（無ければ `LINEAR`）・`mix` で描く件と
+/// 同じ（`SOURCE_OVER` なら 1 枚の外接矩形とにじみの余白、ほかの重ね方と縮める `HIGH_QUALITY_CUBIC` は
+/// 親の鎖の矩形の切り抜きか全面）。
 pub(crate) fn group_entry(
     group: &GroupLayer,
     root: Matrix3x2,
@@ -344,14 +345,8 @@ pub(crate) fn group_entry(
 ) -> Option<DamageEntry> {
     let sheet = group.local_aabb.transform(group.world_mat);
     let (exact, linear, origin) = physical(sheet, group.world_mat, root)?;
-    let bounds = item_bounds(
-        exact,
-        linear,
-        D2D1_INTERPOLATION_MODE_LINEAR,
-        group.mix,
-        parent,
-        surface,
-    )?;
+    let interpolation = group.interpolation();
+    let bounds = item_bounds(exact, linear, interpolation, group.mix, parent, surface)?;
     let mut id = hasher(TAG_GROUP);
     let mut shape = hasher(TAG_GROUP);
     for h in [&mut id, &mut shape] {
@@ -368,7 +363,7 @@ pub(crate) fn group_entry(
         id: finish(id, parent.key.map(|k| k.0)),
         shape: finish(shape, parent.key.map(|k| k.1)),
         kind: EntryKind::Group {
-            unbounded: unbounded(group.mix),
+            unbounded: unbounded(group.mix) || downscaling_hqc(linear, interpolation),
         },
         parent: parent.index,
         end: 0,

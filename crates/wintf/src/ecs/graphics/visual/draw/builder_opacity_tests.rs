@@ -3,7 +3,8 @@
 use super::super::*;
 use super::builder_tests::*;
 use crate::bindings::{
-    D2D1_COMPOSITE_MODE_DESTINATION_IN, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+    D2D1_COMPOSITE_MODE_DESTINATION_IN, D2D1_INTERPOLATION_MODE,
+    D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_INTERPOLATION_MODE_LINEAR,
 };
 use crate::numerics::*;
 
@@ -186,5 +187,63 @@ fn group_command_carries_the_clamped_opacity_and_the_sampling() {
             layer.sampling,
             Some(D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC)
         );
+    }
+}
+
+/// 根の下の `(x, 0)` に横 `scale` 倍で置き、中身を `clip_x` の幅で切ったまとめの 1 枚の横の範囲。
+fn sheet_x(
+    sampling: Option<D2D1_INTERPOLATION_MODE>,
+    x: f32,
+    scale: f32,
+    clip_x: (f32, f32),
+) -> (f32, f32) {
+    let mut world = World::new();
+    let root = world.spawn(Visual::default()).id();
+    let g = sheet(&mut world, root, MixMode::default(), 1.0);
+    world.entity_mut(g).insert((
+        at(x, 0.0, 0.0, 0.0),
+        VisualTransform(Transform2D {
+            scale: windows_numerics::Vector2 { x: scale, y: 1.0 },
+            ..Transform2D::identity()
+        }),
+    ));
+    world.get_mut::<VisualGroup>(g).unwrap().sampling = sampling;
+    leaf(&mut world, g, 0.0, 0.0);
+    let out = flatten(&mut world, root, Aabb::new(clip_x.0, 0.0, clip_x.1, 4.0));
+    let Some(DrawCommand::PushGroup(layer)) = out.first() else {
+        panic!("まとめの命令が要る: {out:?}");
+    };
+    (layer.local_aabb.left(), layer.local_aabb.right())
+}
+
+#[test]
+fn sampled_sheet_gains_no_column_from_rounding_errors() {
+    let linear = Some(D2D1_INTERPOLATION_MODE_LINEAR);
+    let all = (-1000.0, 1000.0);
+    let mut widened = 0;
+    for (x, to) in [0.0, 1.0, 13.0]
+        .into_iter()
+        .flat_map(|x| (1..=12).map(move |to| (x, to as f32)))
+    {
+        assert_eq!(sheet_x(linear, x, to / 4.0, all), (0.0, 4.0), "{x} {to}");
+        // 較正: 補間の指定の無いまとめは外向きに丸めたまま。
+        widened += usize::from(sheet_x(None, x, to / 4.0, all) != (0.0, 4.0));
+    }
+    assert!(widened > 0);
+}
+
+#[test]
+fn sampled_sheet_snaps_only_edges_within_the_tolerance_and_never_becomes_empty() {
+    let linear = Some(D2D1_INTERPOLATION_MODE_LINEAR);
+    let e = 1.0 / 512.0;
+    let cases = [
+        ((1.0 - e, 3.0 + e), (0.0, 4.0), (1.0, 3.0)),
+        ((1.0 - 4.0 * e, 3.0 + 4.0 * e), (0.0, 4.0), (0.0, 4.0)),
+        // 両方の辺が同じ整数に寄る細い切れ端は、大きさ 0 の 1 枚にしない。
+        ((1.0 - e, 1.0 + e), (0.0, 2.0), (0.0, 2.0)),
+    ];
+    for (clip, plain, sampled) in cases {
+        assert_eq!(sheet_x(None, 0.0, 1.0, clip), plain, "{clip:?}");
+        assert_eq!(sheet_x(linear, 0.0, 1.0, clip), sampled, "{clip:?}");
     }
 }

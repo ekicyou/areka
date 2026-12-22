@@ -8,7 +8,7 @@ use crate::bindings::{
     D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
     D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_BLEND_MODE, D2D1_COMPOSITE_MODE,
     D2D1_COMPOSITE_MODE_SOURCE_ATOP, D2D1_COMPOSITE_MODE_SOURCE_OVER,
-    D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_INTERPOLATION_MODE, D2D1_INTERPOLATION_MODE_LINEAR,
+    D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_INTERPOLATION_MODE,
     D2D1_LAYER_OPTIONS1_INITIALIZE_FROM_BACKGROUND, D2D1_LAYER_OPTIONS1_NONE,
     D2D1_LAYER_PARAMETERS1, D2D1_PIXEL_FORMAT, D2D1_PRIMITIVE_BLEND_COPY,
     D2D1_PRIMITIVE_BLEND_SOURCE_OVER, ID2D1Bitmap1, ID2D1Device, ID2D1DeviceContext,
@@ -479,7 +479,7 @@ unsafe fn draw_image(
 ///
 /// `SOURCE_OVER` で、節の局所→物理の変換が整数の平行移動なら、透明から始まるまとめの不透明度の層で描く
 /// （局所の画素の格子が的の格子と重なるので、作業用の絵を通す答えと同じ）。ほかは作業用の絵
-/// （[`group_image`]）を節の変換で `LINEAR`・`mix` で描く。作業用の絵を作れなければ `error!` を残して
+/// （[`group_image`]）を節の変換で `sampling`（無ければ `LINEAR`）・`mix` で描く。作業用の絵を作れなければ `error!` を残して
 /// まとめごと描かない。
 fn draw_group(
     dc: &ID2D1DeviceContext,
@@ -537,7 +537,7 @@ fn draw_group(
             &image,
             group.entity,
             group.mix,
-            D2D1_INTERPOLATION_MODE_LINEAR,
+            group.interpolation(),
             (group.local_aabb, to_px),
             work,
         );
@@ -545,8 +545,8 @@ fn draw_group(
 }
 
 /// まとめの中身を、同じ装置の別の DC で、透明に塗った `local_aabb` の大きさの絵（1 DIP＝1 画素）へ描く。
-/// 不透明度が 1 未満なら、その絵を不透明度つきで描く 1 件だけの命令の列に包んで返す（重ね方は不透明度を
-/// 受けないため）。絵と DC は `work` の控え。描けなければ控えを捨てる（次の回に作り直す）。
+/// 不透明度が 1 未満か補間の指定が在れば、その絵を描く 1 件だけの命令の列に包んで返す（`DrawImage` は不透明度を
+/// 受けず、絵の外の透明な画素を縁に混ぜるため）。絵と DC は `work` の控え。描けなければ控えを捨てる（次の回に作り直す）。
 fn group_image(
     dc: &ID2D1DeviceContext,
     blend: bool,
@@ -573,8 +573,8 @@ fn group_image(
         slot.dc.SetTarget(None);
         ended.ok()?;
     }
-    let image = if group.opacity < 1.0 {
-        faded_image(&slot, group.opacity)?
+    let image = if group.opacity < 1.0 || group.sampling.is_some() {
+        wrapped_image(&slot, group.opacity, group.interpolation())?
     } else {
         slot.bitmap.cast()?
     };
@@ -582,8 +582,12 @@ fn group_image(
     Ok(image)
 }
 
-/// 控えの絵を不透明度 `opacity` で描く `DrawBitmap` 1 件の命令の列。
-fn faded_image(slot: &WorkSlot, opacity: f32) -> windows_core::Result<ID2D1Image> {
+/// 控えの絵を不透明度 `opacity`・補間 `interpolation` で描く `DrawBitmap` 1 件の命令の列。
+fn wrapped_image(
+    slot: &WorkSlot,
+    opacity: f32,
+    interpolation: D2D1_INTERPOLATION_MODE,
+) -> windows_core::Result<ID2D1Image> {
     let dc = &slot.dc;
     // SAFETY: Windows API 境界。控えの DC と絵は同じ装置の生きている資源で、`BeginDraw` と `EndDraw` の対の中で記録する。
     unsafe {
@@ -591,14 +595,7 @@ fn faded_image(slot: &WorkSlot, opacity: f32) -> windows_core::Result<ID2D1Image
         dc.SetTarget(&list);
         dc.SetTransform(&Matrix3x2::identity());
         dc.BeginDraw();
-        dc.DrawBitmap(
-            &slot.bitmap,
-            None,
-            opacity,
-            D2D1_INTERPOLATION_MODE_LINEAR,
-            None,
-            None,
-        );
+        dc.DrawBitmap(&slot.bitmap, None, opacity, interpolation, None, None);
         let ended = dc.EndDraw(None, None);
         dc.SetTarget(None);
         ended.ok()?;

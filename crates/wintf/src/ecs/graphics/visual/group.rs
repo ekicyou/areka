@@ -19,7 +19,8 @@ pub struct VisualGroup {
     /// 1 枚に描いた後、`mix` で重ねる前に掛ける不透明度（0〜1）。0 でも透明な 1 枚として重ねる。
     /// NaN は 1、範囲の外は 0〜1 に収めて描く。
     pub opacity: f32,
-    /// 1 枚を節の行列に載せるときの補間の指定。
+    /// `Some` なら、1 枚を縁の薄れない 1 つの絵として、この補間で節の行列に載せる。`None` は `LINEAR` で描き、
+    /// 広げると縁の画素に外の透明な画素が混ざる。
     pub sampling: Option<D2D1_INTERPOLATION_MODE>,
 }
 

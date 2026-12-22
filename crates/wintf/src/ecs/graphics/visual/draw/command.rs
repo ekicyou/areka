@@ -2,7 +2,7 @@
 //! 欄は他のモジュールが読むので公開にする。
 
 use super::super::MixMode;
-use crate::bindings::D2D1_INTERPOLATION_MODE;
+use crate::bindings::{D2D1_INTERPOLATION_MODE, D2D1_INTERPOLATION_MODE_LINEAR};
 use crate::com::shared::{D2D1CommandList, D2D1Geometry};
 use crate::numerics::*;
 use bevy_ecs::prelude::*;
@@ -105,7 +105,15 @@ pub struct GroupLayer {
     /// 節の局所→世界（根からの DIP）の変換。逆を持つ（潰れた行列の節は `build` が間引く）。
     pub world_mat: Matrix3x2,
     /// 1 枚の範囲（節の局所の DIP・整数へ外向き）。`world_aabb` を局所へ写した外接矩形。
+    /// `sampling` が在れば、整数から 1/256 画素の内の辺はその整数とみなしてから丸める。
     pub local_aabb: Aabb,
     /// 中身の範囲（根からの DIP）。節の部分木の世界の外接矩形と、切り抜きの後の有効な矩形の交わり。
     pub world_aabb: Aabb,
+}
+
+impl GroupLayer {
+    /// 1 枚を節の行列で描く補間（指定が無ければ `LINEAR`）。
+    pub(super) fn interpolation(&self) -> D2D1_INTERPOLATION_MODE {
+        self.sampling.unwrap_or(D2D1_INTERPOLATION_MODE_LINEAR)
+    }
 }

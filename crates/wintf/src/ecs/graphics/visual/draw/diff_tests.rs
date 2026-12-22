@@ -781,3 +781,36 @@ fn group_opacity_and_sampling_change_the_group_and_its_items() {
         assert!(base.iter().zip(&other).all(|(a, b)| a != b));
     }
 }
+
+#[test]
+fn group_shrunk_by_the_averaging_sampling_covers_its_rect_clip_or_the_whole_surface() {
+    let hqc = D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC;
+    let sheet = Aabb::new(0.0, 0.0, 10.0, 10.0);
+    let entry = |sampling, (sx, sy), parent: &Parent| {
+        let group = GroupLayer {
+            entity: entity(1),
+            version: 1,
+            mix: OVER,
+            opacity: 1.0,
+            sampling,
+            world_mat: Matrix3x2::scale(sx, sy),
+            local_aabb: sheet,
+            world_aabb: sheet,
+        };
+        let e = group_entry(&group, Matrix3x2::identity(), parent, SURFACE).unwrap();
+        (e.kind, e.bounds)
+    };
+    let kind = |unbounded| EntryKind::Group { unbounded };
+    let clip = layer(Layer::ClipRect, Aabb::new(1.5, 2.0, 40.0, 30.2), &root());
+    let clipped = root().inner(0, &clip);
+    for scale in [(0.5, 0.5), (0.5, 2.0)] {
+        let e = entry(Some(hqc), scale, &root());
+        assert_eq!(e, (kind(true), r(0, 0, 200, 100)), "{scale:?}");
+        let e = entry(Some(hqc), scale, &clipped);
+        assert_eq!(e, (kind(true), r(1, 2, 40, 31)), "{scale:?}");
+    }
+    let near = |right, bottom| (kind(false), r(-2, -2, right, bottom));
+    assert_eq!(entry(Some(LINEAR), (0.5, 0.5), &root()), near(7, 7));
+    assert_eq!(entry(None, (0.5, 0.5), &root()), near(7, 7));
+    assert_eq!(entry(Some(hqc), (1.0, 1.0), &root()), near(12, 12));
+}

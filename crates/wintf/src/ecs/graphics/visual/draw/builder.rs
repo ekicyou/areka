@@ -222,7 +222,6 @@ pub(crate) fn build(
                 culled_at = Some(depth);
                 continue;
             };
-            let l = world_aabb.transform(inverse);
             out.push(DrawCommand::PushGroup(GroupLayer {
                 entity,
                 version,
@@ -230,12 +229,7 @@ pub(crate) fn build(
                 opacity: group.clamped_opacity(),
                 sampling: group.sampling,
                 world_mat: world.world_mat,
-                local_aabb: Aabb::new(
-                    l.left().floor(),
-                    l.top().floor(),
-                    l.right().ceil(),
-                    l.bottom().ceil(),
-                ),
+                local_aabb: sheet_aabb(world_aabb.transform(inverse), group.sampling.is_some()),
                 world_aabb,
             }));
             open.push((depth, DrawCommand::PopGroup, new_eff));
@@ -288,6 +282,36 @@ fn draw_item(
         mix_mode: c.mix_mode,
         range_independent,
     })
+}
+
+/// まとめの 1 枚の範囲。局所へ写した矩形 `local` を整数へ外向きに丸める。`snap` なら、整数から 1/256 画素の
+/// 内の辺は先にその整数へ寄せる（行列の誤差で足した透明な 1 列は、補間で縁の画素を薄める）。
+/// 寄せて空になる細い矩形は寄せない（大きさ 0 の絵は作れない）。
+fn sheet_aabb(local: Aabb, snap: bool) -> Aabb {
+    let near = |v: f32| {
+        if (v - v.round()).abs() <= 1.0 / 256.0 {
+            v.round()
+        } else {
+            v
+        }
+    };
+    let snapped = Aabb::new(
+        near(local.left()),
+        near(local.top()),
+        near(local.right()),
+        near(local.bottom()),
+    );
+    let l = if snap && !snapped.is_empty() {
+        snapped
+    } else {
+        local
+    };
+    Aabb::new(
+        l.left().floor(),
+        l.top().floor(),
+        l.right().ceil(),
+        l.bottom().ceil(),
+    )
 }
 
 /// 切り抜きを計画する。どの分岐でも切り抜きの世界の外接矩形を `eff` と交え、空なら `Culled`。
