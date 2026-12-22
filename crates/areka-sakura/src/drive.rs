@@ -265,7 +265,7 @@ where
             Some(hooks) => {
                 let reads = areka_parsers::sakura::parse_noted(&script);
                 let (compiled, trace) =
-                    compile_strict(&reads, &self.system_vars, hooks.judges.as_ref());
+                    compile_strict(&reads, &self.system_vars, hooks.judges.as_ref(), None);
                 let ledger = StrictLedger::new(hooks.ghost.clone(), &script, trace.pending);
                 self.strict_ledger = Some(Rc::new(RefCell::new(ledger)));
                 self.strict_arm = Some((trace.cue_spans, script));
