@@ -396,7 +396,8 @@ fn load_shell_target_with(
         mut issues,
     } = areka_parsers::shell::parse_all(&content);
     let mut shell = alias_file::merge_shell_alias_file(shell_dir, shell, records);
-    let digit_images = digit_image::resolve_digit_images(&mut shell, &mut issues, &names);
+    let unused =
+        digit_image::resolve_digit_images(&mut shell, &mut issues, &names, &selection.images);
     let image_only = shell.surfaces.is_empty();
     if image_only && selection.images.is_empty() {
         tracing::error!(
@@ -487,8 +488,8 @@ fn load_shell_target_with(
         }
         if let Some(world) = &target.world {
             log_shape_issues(&shape_issues(world));
-            digit_image::log_shadowed_surfaces(&digit_images, world);
         }
+        digit_image::log_surfaces_over_images(&unused);
         for issue in &target.box_report.issues {
             log_box_issue(issue);
         }

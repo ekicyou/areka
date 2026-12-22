@@ -1,29 +1,35 @@
-//! 数字だけの欄の読み分けの檻: 同じ名前の画像が在れば画像、無ければサーフェスの番号。
+//! 数字だけの欄の読み分けの檻: 番号のサーフェスが在ればサーフェス、無くて同じ名前の画像が在れば画像。
+//! 自分だけを指す欄は、同じ名前の画像が在れば画像。
 
 use areka_emo_atlas::SetId;
 use areka_emo_compose::ElementKind;
 use log_capture_kit::{CapturedEvent, capture};
 use temp_path_kit::TempPath;
 
-use super::super::test_support::{decoder_with, warn_lines, write_descript};
+use super::super::test_support::{decoder_with, describe, warn_lines, write_descript};
 use super::super::{ShellTarget, load_shell_target};
 
-/// `body` の surfaces.txt と `images` の画像だけが在るシェルを読む。
-fn load(label: &str, body: &str, images: &[&str]) -> (ShellTarget, Vec<CapturedEvent>) {
+/// `body` の surfaces.txt と、`images` と `broken`（復号できない）の画像だけが在るシェルを読む。
+fn load(
+    label: &str,
+    body: &str,
+    images: &[&str],
+    broken: &[&str],
+) -> (ShellTarget, Vec<CapturedEvent>) {
     let dir = TempPath::new(label);
     std::fs::write(dir.child("surfaces.txt"), format!("charset,UTF-8\n{body}")).expect("書ける");
     write_descript(dir.path());
-    for name in images {
+    for name in images.iter().chain(broken) {
         std::fs::File::create(dir.child(name)).expect("画像の置き場所を作れる");
     }
     let dec = decoder_with(dir.path(), images);
     capture(|| load_shell_target(dir.path(), &dec).expect("シェルは読める"))
 }
 
-/// 面 0 の element の（番号・置くもの・欄）。
-fn elements(target: &ShellTarget) -> Vec<(u32, ElementKind, String)> {
+/// 面 `id` の element の（番号・置くもの・欄）。
+fn elements(target: &ShellTarget, id: u32) -> Vec<(u32, ElementKind, String)> {
     let world = target.build_world();
-    let surface = world.surface(0).expect("面 0");
+    let surface = world.surface(id).expect("面が在る");
     surface
         .elements
         .iter()
@@ -32,22 +38,23 @@ fn elements(target: &ShellTarget) -> Vec<(u32, ElementKind, String)> {
 }
 
 const CHILD: &str = "surface200\n{\nelement0,overlay,part.png,0,0\n}\n";
-const SHADOWED: &str =
-    "shell: 数字だけの element定義を、同じ番号のサーフェスでなく同じ名前の画像として読んだ";
+const SURFACE_FIRST: &str =
+    "shell: 数字だけの element定義を、同じ名前の画像が在ってもサーフェスとして読んだ";
+const NO_SURFACE: &str = "shell: element定義が指したサーフェスが無いので置かない";
 
 /// 画像が無ければサーフェスの番号（今までどおり）。
 #[test]
 fn digits_without_an_image_stay_a_surface_number() {
     let body = format!("surface0\n{{\nelement0,overlay,200,0,0\n}}\n{CHILD}");
-    let (target, events) = load("digit-image-none", &body, &["part.png"]);
+    let (target, events) = load("digit-image-none", &body, &["part.png"], &[]);
     assert_eq!(
-        elements(&target),
+        elements(&target, 0),
         [(0, ElementKind::Surface(200), "200".to_string())]
     );
     assert_eq!(warn_lines(&events), Vec::<String>::new());
 }
 
-/// 画像が在れば画像。`surface*`ブレスも `surface.append*`ブレスも同じで、番号の範囲も桁も問わない。
+/// サーフェスが無く画像が在れば画像。`surface*`ブレスも `surface.append*`ブレスも同じで、番号の範囲も桁も問わない。
 #[test]
 fn digits_with_an_image_read_as_that_image_in_both_braces() {
     let body = concat!(
@@ -55,12 +62,12 @@ fn digits_with_an_image_read_as_that_image_in_both_braces() {
         "surface.append0\n{\nelement2,overlay,0300,5,6\n}\n",
     );
     let images = ["200.PNG", "4294967296.png", "0300.png"];
-    let (target, events) = load("digit-image-found", body, &images);
+    let (target, events) = load("digit-image-found", body, &images, &[]);
     let want: Vec<_> = (0..)
         .zip(images)
         .map(|(i, f)| (i, ElementKind::Image, f.to_string()))
         .collect();
-    assert_eq!(elements(&target), want);
+    assert_eq!(elements(&target, 0), want);
     for file in images {
         assert!(
             target.atlas().resolve(SetId(0), file).is_some(),
@@ -79,31 +86,130 @@ fn digits_with_an_image_read_as_that_image_in_both_braces() {
 #[test]
 fn leading_zeros_are_part_of_the_image_name() {
     let body = format!("surface0\n{{\nelement0,overlay,0200,0,0\n}}\n{CHILD}");
-    let (target, _) = load("digit-image-zeros", &body, &["part.png", "200.png"]);
+    let (target, _) = load("digit-image-zeros", &body, &["part.png", "200.png"], &[]);
     assert_eq!(
-        elements(&target),
+        elements(&target, 0),
         [(0, ElementKind::Surface(200), "0200".to_string())]
     );
 }
 
-/// 画像とサーフェスの両方が在れば画像を使い、何行書かれていても 1 行だけ知らせる。
+/// サーフェスを先に読んだことの `debug!` だけ。
+fn surface_first_lines(events: &[CapturedEvent]) -> Vec<String> {
+    events
+        .iter()
+        .filter(|e| e.level == tracing::Level::DEBUG && e.message() == SURFACE_FIRST)
+        .map(describe)
+        .collect()
+}
+
+/// サーフェスと画像の在る・無いの 4 通り。両方が在ればサーフェスを置き、壊れた画像も読まず、
+/// 何行書かれていても `debug!` 1 行だけを残す。
 #[test]
-fn image_wins_over_the_surface_and_is_reported_once() {
-    let body =
-        format!("surface0\n{{\nelement0,overlay,200,0,0\nelement1,overlay,200,9,9\n}}\n{CHILD}");
-    let (target, events) = load("digit-image-both", &body, &["part.png", "200.png"]);
-    assert!(elements(&target).iter().all(|e| e.1 == ElementKind::Image));
-    assert_eq!(
-        warn_lines(&events),
-        [format!("{SHADOWED}|files={{\"200.png\"}}")]
+fn surface_wins_over_the_image_and_is_reported_once() {
+    let fields = concat!(
+        "surface0\n{\nelement0,overlay,200,0,0\nelement1,overlay,200,9,9\n}\n",
+        "surface.append0\n{\nelement2,overlay,200,5,5\n}\n",
     );
+    let number = (ElementKind::Surface(200), "200");
+    let image = (ElementKind::Image, "200.png");
+    let both_line = format!("{SURFACE_FIRST}|files={{\"200.png\"}}");
+    for (child, images, broken, want, missing, debug) in [
+        (
+            CHILD,
+            &["part.png"][..],
+            &["200.png"][..],
+            number,
+            0,
+            vec![both_line],
+        ),
+        (CHILD, &["part.png"], &[], number, 0, vec![]),
+        ("", &["200.png"], &[], image, 0, vec![]),
+        ("", &[], &[], number, 3, vec![]),
+    ] {
+        let case = format!("child={child:?} images={images:?} broken={broken:?}");
+        let body = format!("{fields}{child}");
+        let (target, events) = load("digit-image-both", &body, images, broken);
+        let want: Vec<_> = (0..3).map(|i| (i, want.0, want.1.to_string())).collect();
+        assert_eq!(elements(&target, 0), want, "{case}");
+        let warns = warn_lines(&events);
+        assert_eq!(warns.len(), missing, "{case}: {warns:?}");
+        for (i, line) in warns.iter().enumerate() {
+            for part in [
+                NO_SURFACE,
+                "|surface=0",
+                &format!("|element={i}"),
+                "|target=\"200\"",
+            ] {
+                assert!(line.contains(part), "{case}: {part}: {line}");
+            }
+        }
+        assert_eq!(surface_first_lines(&events), debug, "{case}");
+        assert_eq!(target.bake_errors().len(), 0, "{case}");
+        assert_eq!(
+            target.atlas().resolve(SetId(0), "200.png").is_some(),
+            want[0].1 == ElementKind::Image,
+            "{case}"
+        );
+    }
+}
+
+/// 自分だけを指す欄（見出しの番号が除外を引いて 1 つだけで、欄の番号と同じ）は、両方が在っても画像。
+#[test]
+fn a_field_naming_only_its_own_surface_reads_as_the_image() {
+    for (heading, field, own) in [
+        ("surface200", "200", true),
+        ("surface.append200", "200", true),
+        ("surface200", "0200", true),
+        ("surface200-200", "200", true),
+        ("surface200,200", "200", true),
+        ("surface200,201,!201", "200", true),
+        ("surface199-201,!199,!201", "200", true),
+        ("surface201-199,!0-199,!4294967295-201", "200", true),
+        ("surface200,201", "200", false),
+        ("surface.append0-999", "200", false),
+    ] {
+        let case = format!("{heading} の {field}");
+        let image = format!("{field}.png");
+        let child = if heading.contains("append") {
+            CHILD
+        } else {
+            ""
+        };
+        let body = format!("{child}{heading}\n{{\nelement5,overlay,{field},0,0\n}}\n");
+        let (target, events) = load("digit-image-own", &body, &["part.png", &image], &[]);
+        let want = if own {
+            (5, ElementKind::Image, image.clone())
+        } else {
+            (5, ElementKind::Surface(200), field.to_string())
+        };
+        assert_eq!(elements(&target, 200).last(), Some(&want), "{case}");
+        assert_eq!(
+            surface_first_lines(&events).len(),
+            usize::from(!own),
+            "{case}"
+        );
+        if own {
+            // `surface200,200` は同じ element を 2 度足すので、入れ子と関わりのない `warn!` が別に出る。
+            let mut nest = warn_lines(&events);
+            nest.retain(|line| line.starts_with("shell: element定義"));
+            assert_eq!(nest, Vec::<String>::new(), "{case}");
+        }
+    }
+}
+
+/// 番号が 1 つも残らない見出しの欄は、自分だけを指す欄ではない。
+#[test]
+fn a_heading_with_no_number_left_does_not_name_its_own_surface() {
+    let body = format!("surface200,!200\n{{\nelement5,overlay,200,0,0\n}}\n{CHILD}");
+    let (_, events) = load("digit-image-own-none", &body, &["part.png", "200.png"], &[]);
+    assert_eq!(surface_first_lines(&events).len(), 1);
 }
 
 /// 画像として読んだ欄では切り抜きが効くので、「切り抜かずに置く」と知らせない。番号の欄では今までどおり知らせる。
 #[test]
 fn clipping_works_on_the_image_and_is_not_reported_as_ignored() {
     let body = "surface0\n{\nelement0,overlay,200,0,0,--clipping,0,0,1,1\n}\n";
-    let (target, events) = load("digit-image-clip", body, &["200.png"]);
+    let (target, events) = load("digit-image-clip", body, &["200.png"], &[]);
     assert!(
         target.build_world().surface(0).expect("面 0").elements[0]
             .clip
@@ -115,6 +221,7 @@ fn clipping_works_on_the_image_and_is_not_reported_as_ignored() {
         "digit-image-clip-number",
         &format!("{body}{CHILD}"),
         &["part.png"],
+        &[],
     );
     let lines = warn_lines(&events);
     assert_eq!(lines.len(), 1, "{lines:?}");
@@ -143,7 +250,12 @@ fn only_the_child_brace_is_reported_when_two_braces_share_the_clipping() {
             format!("{image_brace}{child_brace}{rest}"),
             format!("{child_brace}{image_brace}{rest}"),
         ] {
-            let (_, events) = load("digit-image-clip-braces", &body, &["200.png", "part.png"]);
+            let (_, events) = load(
+                "digit-image-clip-braces",
+                &body,
+                &["200.png", "part.png"],
+                &[],
+            );
             let lines = clip_lines(&events);
             assert_eq!(lines.len(), 1, "{body}: {lines:?}");
             assert!(
@@ -160,7 +272,7 @@ fn empty_clipping_on_the_image_is_reported_like_the_full_file_name() {
     for clip in ["0,0,0,1", "0,0,1,0", "2,2,1,1"] {
         let [digits, full] = ["200", "200.png"].map(|path| {
             let body = format!("surface0\n{{\nelement0,overlay,{path},0,0,--clipping,{clip}\n}}\n");
-            let (_, events) = load("digit-image-clip-empty", &body, &["200.png"]);
+            let (_, events) = load("digit-image-clip-empty", &body, &["200.png"], &[]);
             warn_lines(&events)
         });
         assert_eq!(digits, full, "{clip}");
