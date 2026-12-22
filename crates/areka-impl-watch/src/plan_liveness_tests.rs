@@ -5,12 +5,12 @@ use std::collections::{BTreeSet, HashSet};
 use std::iter;
 
 use super::super::test_support::{
-    assert_not_applied, cancel, give_back, hold_merge, hold_sole, hold_test, leave, load_running,
-    load_test, merge, merged, queue_merge, queue_request, request, run, state_with, stop_for,
-    stopped,
+    FakePresence, assert_not_applied, cancel, give_back, hold_merge, hold_sole, hold_test, leave,
+    load_running, load_test, merge, merged, queue_merge, queue_request, request, run, state_with,
+    stop_for, stopped,
 };
 use super::{blockers, held, holds_merge, load_phase, replan, stop_waiting, waits_merge};
-use crate::plan::{Applied, Command, Event, LoadPhase, Verdict};
+use crate::plan::{Applied, Command, Event, LoadPhase, Verdict, apply};
 use crate::state::{DeskSet, MergeDesk, Participant, ParticipantStatus, State};
 use crate::test_support::T0;
 
@@ -256,10 +256,20 @@ fn check_invariants(state: &State, trail: &str) {
     assert!(events.is_empty(), "固定点の出来事: {trail}: {events:?}");
 }
 
-/// 判断を 1 回呼び、呼んだ後の状態と返事を返す。出来事は [`check_events`] で確かめる。
+/// 全員が居る机で判断を 1 回呼び、呼んだ後の状態と返事を返す。
 fn step(before: &State, cmd: &Command, trail: &str) -> (State, Applied) {
+    step_with(before, cmd, &FakePresence::all_present(), trail)
+}
+
+/// 生死を渡して判断を 1 回呼び、呼んだ後の状態と返事を返す。出来事は [`check_events`] で確かめる。
+fn step_with(
+    before: &State,
+    cmd: &Command,
+    presence: &FakePresence,
+    trail: &str,
+) -> (State, Applied) {
     let mut after = before.clone();
-    let got = run(&mut after, cmd, None, T0);
+    let got = apply(&mut after, cmd, None, T0, presence);
     check_events(before, cmd, &after, &got.events, trail);
     (after, got)
 }

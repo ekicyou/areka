@@ -336,8 +336,8 @@ fn civil(secs: u64) -> [u64; 6] {
 
 /// 参加者の印。`awaiting-watch` は「作業中」のときだけ示す（停止要請の出し直しの後も印の時刻は
 /// 残る）。`absent` は、生死の口が「見張りが居ない」と答えた残りの参加者全部
-/// （「停止要請中」「止まった」は見張りが終わっているのが普通だが、自動では回収されないので、
-/// 落ちたセッションを開発者が見分けて手で外せるように同じ印を付ける）。
+/// （「停止要請中」「止まった」は見張りが終わっているのが普通だが、落ちても待ちの記録が無ければ
+/// 自動では回収されないので、開発者が見分けて手で外せるように同じ印を付ける）。
 /// 人が読む見張りの記録（`Participant::watch`）は、見張りが殺されても残るので見ない。
 fn mark(id: &str, participant: &Participant, presence: &dyn Presence) -> Option<&'static str> {
     if participant.status == ParticipantStatus::Working

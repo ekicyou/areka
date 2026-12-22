@@ -18,8 +18,10 @@ pub use turns::{LoadPhase, blockers, load_phase};
 use turns::{free_test, replan};
 pub use turns::{held, merge_order, request_order};
 
-/// 回収の訳。出来事の `why` と「最近の出来事」の `detail` に同じ綴りで載せる。
+/// 「作業中」の参加者の回収の訳。出来事の `why` と「最近の出来事」の `detail` に同じ綴りで載せる。
 const WATCH_ABSENT: &str = "watch absent";
+/// 「停止要請中」「止まった」の参加者の回収の訳。載せ方は [`WATCH_ABSENT`] と同じ。
+const WAIT_ABSENT: &str = "wait absent";
 
 /// 生死の口: その識別の、その種類の待ち（見張りを含む）のプロセスがいま居るか。
 /// 実装は口の層が持ち、ここは尋ねるだけ。
@@ -457,8 +459,10 @@ pub fn apply(
     }
 }
 
-/// 回収: 見張りの居ない「作業中」の参加者を、机・待ち行列・待ちの記録ごと外して記録を消し、
-/// 「最近の出来事」に残す。続けて、プロセスの居ない（殺された）待ちの記録を消す。
+/// 回収: 見張りの居ない「作業中」の参加者と、走らせていた待ちのプロセスが居なくなった
+/// 「停止要請中」「止まった」の参加者（[`waits_are_dead`]）を、机・待ち行列・待ちの記録ごと外して
+/// 記録を消し、「最近の出来事」に残す。続けて、プロセスの居ない（殺された）待ちの記録を消す
+/// （先に消すと、待ちを殺された者と、初めから待っていない者を見分けられない）。
 ///
 /// コマンドの処理より先に行うので、同じ呼び出しで登録する待ちの記録は、ここでは消えない。
 fn reclaim(
@@ -469,9 +473,28 @@ fn reclaim(
     events: &mut Vec<Event>,
 ) {
     let mut gone = Vec::new();
+    let merging = |id: &str| {
+        let mut queued = state.merge.values().flat_map(|desk| &desk.queue);
+        queued.any(|request| request.id == id)
+    };
     for (id, participant) in &mut state.participants {
-        // 「停止要請中」「止まった」は、見張りが終わっているのが正常なので回収しない。
+        // 呼んだ識別は同じ呼び出しでは回収しない。
+        let caller = caller == Some(id.as_str());
         if participant.status != ParticipantStatus::Working {
+            // 見張りは停止要請で終わっているのが正常なので見ない。
+            let stopped = participant.status == ParticipantStatus::Stopped;
+            if !caller
+                && waits_are_dead(
+                    id,
+                    stopped,
+                    merging(id),
+                    &state.requests,
+                    &state.waits,
+                    alive,
+                )
+            {
+                gone.push((id.clone(), WAIT_ABSENT));
+            }
             continue;
         }
         let present = alive.is_present(id, WaitKind::Watch);
@@ -480,23 +503,19 @@ fn reclaim(
             if present {
                 participant.awaiting_watch_since = None;
             }
-        } else if !present && caller != Some(id.as_str()) {
-            // 呼んだ識別は同じ呼び出しでは回収しない。
-            gone.push(id.clone());
+        } else if !present && !caller {
+            gone.push((id.clone(), WATCH_ABSENT));
         }
     }
-    for id in gone {
+    for (id, why) in gone {
         erase(state, &id, "reclaimed", now, events);
         state.push_recent(Recent {
             at: now,
             kind: RecentKind::Reclaimed,
             id: Some(id.clone()),
-            detail: WATCH_ABSENT.to_owned(),
+            detail: why.to_owned(),
         });
-        events.push(Event::Reclaimed {
-            id,
-            why: WATCH_ABSENT,
-        });
+        events.push(Event::Reclaimed { id, why });
     }
     // 殺された待ち・見張りの記録: その識別の、その種類のプロセスが居ないもの（呼んだ識別のものも
     // 同じ。走っている待ちは自分のロックを握っているので「居る」と答えが返る）。
@@ -511,6 +530,31 @@ fn reclaim(
         }
         present
     });
+}
+
+/// 「作業中」でない参加者の、今の状態に当てはまる待ち（「止まった」なら再開の待ち、机の申し込みか
+/// マージの申し込みが並んでいれば、その番の待ち）の記録が在り、そのプロセスが 1 つも居ない。
+///
+/// 当てはまる記録が無ければ偽: 停止要請を受けて今のタスクを進めている者は待ちを走らせず、落ちた者と
+/// 見分けが付かない。当てはまらない種類は、終わった待ちの消し損ねかもしれないので見ない。
+fn waits_are_dead(
+    id: &str,
+    stopped: bool,
+    merging: bool,
+    requests: &[DeskRequest],
+    waits: &[WaitRecord],
+    alive: &dyn Presence,
+) -> bool {
+    let queued = requests.iter().any(|request| request.id == id);
+    let fits = |kind| match kind {
+        WaitKind::Resume => stopped,
+        WaitKind::Request => queued,
+        WaitKind::Merge => merging,
+        WaitKind::Watch => false,
+    };
+    let of_id = waits.iter().filter(|wait| wait.id == id);
+    let mut fitting = of_id.filter(|wait| fits(wait.kind)).peekable();
+    fitting.peek().is_some() && fitting.all(|wait| !alive.is_present(id, wait.kind))
 }
 
 /// 参加を終える: [`erase`] で消し、何か消えたら出来事を 1 件。`freed` は排他テストの机を

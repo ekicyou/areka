@@ -1,16 +1,19 @@
 //! 回収・待ちの記録・周期の一回りの決定論テスト。時刻と生死は引数で渡し、眠らない。
 //!
-//! 生死は偽の口（[`FakePresence`]）で、「居ない」は名指ししたものだけ。見張りの印は
-//! `WaitKind::Watch` の答えだけで、ほかの種類の答えは待ちの記録の回収にだけ使う。
+//! 生死は偽の口（[`FakePresence`]）で、「居ない」は名指ししたものだけ。「作業中」の参加者の回収は
+//! `WaitKind::Watch` の答えだけで決まり、ほかの種類の答えは、「作業中」でない参加者の回収と
+//! 待ちの記録の抹消に使う。
 
 use super::test_support::{
     FakePresence, PID, PURPOSE, REPO, applied, ask_to_stop, granted, hold_load, hold_merge,
-    hold_running_load, hold_test, merge, merge_granted, merge_requested, queue_merge,
-    queue_request, queue_stop_waiting, resumed, run, state_with, stop_for, test_freed,
-    test_freed_record, wait_record, wait_registered,
+    hold_running_load, hold_test, load_done, merge, merge_granted, merge_requested, queue_load,
+    queue_merge, queue_request, queue_stop_waiting, resumed, returned, run, state_with, stop_for,
+    stop_phase_started, test_freed, test_freed_record, wait_record, wait_registered,
 };
 use super::{Applied, Command, Event, apply};
-use crate::state::{DeskSet, MergeDesk, Recent, RecentKind, State, WaitKind, WaitRecord};
+use crate::state::{
+    DeskSet, MergeDesk, ParticipantStatus, Recent, RecentKind, State, WaitKind, WaitRecord,
+};
 use crate::test_support::{T0, merge_holder, sole_holder, test_holder};
 
 /// 周期の一回りを 1 回呼ぶ。
@@ -43,20 +46,29 @@ fn unregister(id: &str, kind: WaitKind) -> Command {
     }
 }
 
+/// 見張りの居ない「作業中」の参加者の回収。
 fn reclaimed(id: &str) -> Event {
+    reclaimed_for(id, "watch absent")
+}
+
+fn reclaimed_for(id: &str, why: &'static str) -> Event {
     Event::Reclaimed {
         id: id.to_owned(),
-        why: "watch absent",
+        why,
     }
 }
 
-/// 回収の「最近の出来事」1 件。
+/// 見張りの居ない「作業中」の参加者の回収の「最近の出来事」1 件。
 fn reclaim_record(id: &str, at: u64) -> Recent {
+    reclaim_record_for(id, "watch absent", at)
+}
+
+fn reclaim_record_for(id: &str, why: &str, at: u64) -> Recent {
     Recent {
         at,
         kind: RecentKind::Reclaimed,
         id: Some(id.to_owned()),
-        detail: "watch absent".to_owned(),
+        detail: why.to_owned(),
     }
 }
 
@@ -243,6 +255,347 @@ fn the_stop_requested_the_stopped_and_the_awaiting_are_not_reclaimed() {
         assert_eq!(state, before, "{caller:?}");
         assert_eq!(got, applied(false, vec![]), "{caller:?}");
     }
+}
+
+/// A が「停止要請中」か「止まった」で、C の負荷テストの記録（走っている印つき＝番の決め直しは何も
+/// しない）が済むのを待つ場面。
+#[derive(Debug)]
+struct Halted {
+    /// 「止まった」（偽なら「停止要請中」）。
+    stopped: bool,
+    /// 番を待つ申し込み: 全体テスト（`Request`）か、2 つ目のリポジトリのマージ（`Merge`）。
+    turn: Option<WaitKind>,
+    /// A の待ちの記録と、そのプロセスが居るか。
+    waits: Vec<(WaitKind, bool)>,
+}
+
+/// A がマージを待つリポジトリ。B の待つ [`REPO`] より後ろに並ぶ綴りにして、最初の机だけを見る
+/// 誤りを見つける。
+const SECOND_REPO: &str = "wintf";
+
+impl Halted {
+    /// A の外れた後の姿。
+    fn state_without_a(&self) -> State {
+        let mut state = state_with(&["B", "C"]);
+        hold_running_load(&mut state, "C");
+        if self.turn == Some(WaitKind::Merge) {
+            queue_merge(&mut state, REPO, "B", T0 + 1);
+            state.merge.entry(SECOND_REPO.to_owned()).or_default();
+        }
+        state
+    }
+
+    fn state(&self) -> State {
+        let mut state = self.state_without_a();
+        let alone = state_with(&["A"]);
+        state.participants.extend(alone.participants);
+        if self.stopped {
+            stop_for(&mut state, "A", "C");
+        } else {
+            ask_to_stop(&mut state, "A", "C");
+        }
+        match self.turn {
+            Some(WaitKind::Merge) => queue_merge(&mut state, SECOND_REPO, "A", T0 + 1),
+            Some(_) => queue_request(&mut state, "A", DeskSet::Test, T0 + 1),
+            None => {}
+        }
+        let records = self.waits.iter().map(|(kind, _)| wait_record("A", *kind));
+        state.waits.extend(records);
+        state
+    }
+
+    /// 記録の無い種類は「居ない」。
+    fn presence(&self) -> FakePresence {
+        let all = [
+            WaitKind::Watch,
+            WaitKind::Merge,
+            WaitKind::Request,
+            WaitKind::Resume,
+        ];
+        let absent = |kind: &WaitKind| !self.waits.contains(&(*kind, true));
+        all.into_iter()
+            .filter(absent)
+            .fold(FakePresence::all_present(), |presence, kind| {
+                presence.absent("A", kind)
+            })
+    }
+}
+
+#[test]
+fn a_halted_participant_whose_fitting_waits_are_all_dead_is_reclaimed() {
+    use WaitKind::{Merge, Request, Resume, Watch};
+    // （止まった, 番を待つ申し込み, 待ちの記録とプロセスの有無）
+    let cases = [
+        (true, None, vec![(Resume, false)]),
+        (false, Some(Request), vec![(Request, false)]),
+        (true, Some(Request), vec![(Request, false)]),
+        (true, Some(Request), vec![(Resume, false), (Request, false)]),
+        (false, Some(Merge), vec![(Merge, false)]),
+        (true, Some(Merge), vec![(Resume, false), (Merge, false)]),
+        // 当てはまらない種類のプロセスは、居ても居る印にならない。
+        (true, None, vec![(Watch, true), (Resume, false)]),
+        (true, None, vec![(Resume, false), (Request, true)]),
+        (false, Some(Request), vec![(Merge, true), (Request, false)]),
+        (false, Some(Request), vec![(Resume, true), (Request, false)]),
+    ];
+    for (stopped, turn, waits) in cases {
+        let scene = Halted {
+            stopped,
+            turn,
+            waits,
+        };
+        // 開発者の呼び出し（識別なし）でも、ほかの参加者の呼び出しでも外れる。
+        for caller in [None, Some("B")] {
+            let mut state = scene.state();
+
+            let got = tick(&mut state, caller, T0 + 10, &scene.presence());
+
+            // 申し込みも、当てはまらない種類の記録も、参加者の記録と一緒に消える。
+            let mut expected = scene.state_without_a();
+            expected.recent = vec![reclaim_record_for("A", "wait absent", T0 + 10)];
+            assert_eq!(state, expected, "{scene:?} {caller:?}");
+            let events = vec![reclaimed_for("A", "wait absent")];
+            assert_eq!(got, applied(true, events), "{scene:?} {caller:?}");
+        }
+    }
+}
+
+#[test]
+fn a_halted_participant_without_a_dead_fitting_wait_is_not_reclaimed() {
+    use WaitKind::{Merge, Request, Resume, Watch};
+    let cases = [
+        // 記録が無い。
+        (false, None, vec![]),
+        (false, Some(Request), vec![]),
+        (true, None, vec![]),
+        (true, Some(Request), vec![]),
+        (false, Some(Merge), vec![]),
+        // 当てはまる待ちのどれかが生きている。
+        (true, None, vec![(Resume, true)]),
+        (false, Some(Request), vec![(Request, true)]),
+        (true, Some(Request), vec![(Resume, false), (Request, true)]),
+        (true, Some(Request), vec![(Resume, true), (Request, false)]),
+        (false, Some(Merge), vec![(Merge, true)]),
+        (true, Some(Merge), vec![(Resume, false), (Merge, true)]),
+        // 当てはまらない種類の古い記録だけが残る。
+        (
+            false,
+            None,
+            vec![
+                (Watch, false),
+                (Merge, false),
+                (Request, false),
+                (Resume, false),
+            ],
+        ),
+        (
+            false,
+            Some(Request),
+            vec![(Watch, false), (Merge, false), (Resume, false)],
+        ),
+        (
+            true,
+            None,
+            vec![(Watch, false), (Merge, false), (Request, false)],
+        ),
+        (true, Some(Request), vec![(Watch, false), (Merge, false)]),
+    ];
+    for (stopped, turn, waits) in cases {
+        let scene = Halted {
+            stopped,
+            turn,
+            waits,
+        };
+        let mut state = scene.state();
+        let mut expected = state.clone();
+
+        let got = tick(&mut state, Some("B"), T0 + 10, &scene.presence());
+
+        // 消えるのは、殺された待ちの記録だけ。
+        let dead: Vec<_> = scene.waits.iter().filter(|(_, alive)| !alive).collect();
+        expected
+            .waits
+            .retain(|wait| wait.id != "A" || !dead.contains(&&(wait.kind, false)));
+        assert_eq!(state, expected, "{scene:?}");
+        let removed = |(kind, _): &&(WaitKind, bool)| wait_removed("A", *kind, "absent");
+        let events: Vec<_> = dead.iter().map(removed).collect();
+        assert_eq!(got, applied(!dead.is_empty(), events), "{scene:?}");
+
+        // 記録が消えた後の呼び出しでも外れない。
+        let got = tick(&mut state, None, T0 + 20, &scene.presence());
+        assert_eq!(state, expected, "{scene:?}");
+        assert_eq!(got, applied(false, vec![]), "{scene:?}");
+    }
+}
+
+#[test]
+fn a_halted_merge_waiter_whose_wait_is_dead_is_reclaimed_and_the_next_waiter_gets_the_desk() {
+    // 停止要請を受けた後にマージを申し込んだ A が、番を待つ間に落ちた。残ると、C が返した後に
+    // マージの番が A に来て、B の番がいつまでも来ない。
+    let mut state = state_with(&["A", "B", "C"]);
+    hold_load(&mut state, "C", &[]);
+    ask_to_stop(&mut state, "A", "C");
+    queue_merge(&mut state, REPO, "A", T0 + 1);
+    queue_merge(&mut state, REPO, "B", T0 + 2);
+    state.waits.retain(|wait| wait.id != "A");
+    state.waits.push(wait_record("A", WaitKind::Merge));
+    let presence = no_watch(&["A"]).absent("A", WaitKind::Merge);
+
+    let got = apply(&mut state, &load_done("C"), Some("C"), T0 + 10, &presence);
+
+    let events = vec![
+        reclaimed_for("A", "wait absent"),
+        test_freed("C", "returned"),
+        returned("C", DeskSet::TestSole),
+        merge_granted("B", REPO),
+    ];
+    assert_eq!(got, applied(true, events));
+    assert_eq!(ids(&state), ["B", "C"]);
+}
+
+#[test]
+fn a_halted_caller_whose_waits_are_dead_is_not_reclaimed_in_its_own_call() {
+    use WaitKind::{Request, Resume};
+    for (stopped, turn, kind) in [(true, None, Resume), (false, Some(Request), Request)] {
+        let scene = Halted {
+            stopped,
+            turn,
+            waits: vec![(kind, false)],
+        };
+        let mut state = scene.state();
+        let mut expected = state.clone();
+
+        let got = tick(&mut state, Some("A"), T0 + 10, &scene.presence());
+
+        expected.waits.retain(|wait| wait.id != "A");
+        assert_eq!(state, expected, "{scene:?}");
+        let events = vec![wait_removed("A", kind, "absent")];
+        assert_eq!(got, applied(true, events), "{scene:?}");
+    }
+}
+
+/// L が停止待ちで、B は止まり、C は停止要請中で今のタスクを進めている。L 自身の状態は `own`。
+/// 返すのは、L の落ちた後の生死と、回収の訳。
+fn dead_stop_waiting_requester(
+    state: &mut State,
+    own: ParticipantStatus,
+) -> (FakePresence, &'static str) {
+    queue_stop_waiting(state, "L", T0 + 1);
+    stop_for(state, "B", "L");
+    ask_to_stop(state, "C", "L");
+    state
+        .waits
+        .retain(|wait| !["B", "C"].contains(&wait.id.as_str()));
+    state.waits.push(wait_record("B", WaitKind::Resume));
+    state.waits.push(wait_record("L", WaitKind::Request));
+    let presence = no_watch(&["B", "C", "L"]).absent("L", WaitKind::Request);
+    match own {
+        ParticipantStatus::Working => return (presence, "watch absent"),
+        // 前の負荷テストのために止められたまま申し込んだ姿。
+        ParticipantStatus::StopRequested => ask_to_stop(state, "L", "Z"),
+        ParticipantStatus::Stopped => stop_for(state, "L", "Z"),
+    }
+    state
+        .waits
+        .retain(|wait| (wait.id.as_str(), wait.kind) != ("L", WaitKind::Watch));
+    (presence, "wait absent")
+}
+
+const STATUSES: [ParticipantStatus; 3] = [
+    ParticipantStatus::Working,
+    ParticipantStatus::StopRequested,
+    ParticipantStatus::Stopped,
+];
+
+#[test]
+fn reclaiming_the_stop_waiting_requester_resumes_everyone_when_no_load_test_is_next() {
+    for own in STATUSES {
+        let mut state = state_with(&["B", "C", "L", "P"]);
+        let (presence, why) = dead_stop_waiting_requester(&mut state, own);
+        queue_request(&mut state, "P", DeskSet::Test, T0 + 2);
+
+        let got = tick(&mut state, Some("P"), T0 + 10, &presence);
+
+        // 机と申し込みが外れ、同じ呼び出しで B と C が再開し、待っていた P に机が渡る。
+        let events = vec![
+            test_freed("L", "reclaimed"),
+            reclaimed_for("L", why),
+            resumed("B", "no-sole"),
+            resumed("C", "no-sole"),
+            granted("P", DeskSet::Test, &[]),
+        ];
+        assert_eq!(got, applied(true, events), "{own:?}");
+        assert_eq!(ids(&state), ["B", "C", "P"], "{own:?}");
+        assert!(state.requests.is_empty(), "{own:?}");
+        let test = test_holder("P", PURPOSE, T0 + 2, T0 + 10);
+        assert_eq!((&state.test, &state.sole), (&test, &None), "{own:?}");
+        let recent = vec![
+            reclaim_record_for("L", why, T0 + 10),
+            test_freed_record("L", "reclaimed", T0 + 10),
+        ];
+        assert_eq!(state.recent, recent, "{own:?}");
+        assert!(state.waits.iter().all(|wait| wait.id != "L"), "{own:?}");
+    }
+}
+
+#[test]
+fn reclaiming_the_stop_waiting_requester_hands_the_desk_to_the_next_load_test() {
+    for own in STATUSES {
+        let mut state = state_with(&["B", "C", "L", "N"]);
+        let (presence, why) = dead_stop_waiting_requester(&mut state, own);
+        queue_load(&mut state, "N", T0 + 2);
+
+        let got = tick(&mut state, Some("N"), T0 + 10, &presence);
+
+        // 誰も再開せず、停止要請の理由の主だけが N に替わる。
+        let events = vec![
+            test_freed("L", "reclaimed"),
+            reclaimed_for("L", why),
+            stop_phase_started("N"),
+            granted("N", DeskSet::Test, &[]),
+        ];
+        assert_eq!(got, applied(true, events), "{own:?}");
+        assert_eq!(ids(&state), ["B", "C", "N"], "{own:?}");
+        let test = test_holder("N", PURPOSE, T0 + 2, T0 + 10);
+        assert_eq!((&state.test, &state.sole), (&test, &None), "{own:?}");
+        let halted = [
+            ("B", ParticipantStatus::Stopped),
+            ("C", ParticipantStatus::StopRequested),
+        ];
+        for (id, status) in halted {
+            let participant = &state.participants[id];
+            let by = participant.stop_reason.as_ref().map(|r| r.by.as_str());
+            let expected = (status, Some("N"));
+            assert_eq!((participant.status, by), expected, "{own:?} {id}");
+        }
+    }
+}
+
+#[test]
+fn reclaiming_the_last_unstopped_waiter_of_a_sole_test_starts_it_in_the_same_call() {
+    // S のひとり占めだけの申し込みが先頭。全体テストを待つ A は止まっていると数えないので、A が
+    // 残ると、返った机は A に渡り、S は始まらない。
+    let mut state = state_with(&["A", "B", "S"]);
+    queue_request(&mut state, "S", DeskSet::Sole, T0 + 1);
+    hold_test(&mut state, "B");
+    ask_to_stop(&mut state, "B", "S");
+    ask_to_stop(&mut state, "A", "S");
+    queue_request(&mut state, "A", DeskSet::Test, T0 + 2);
+    state.waits.retain(|wait| wait.id == "S");
+    state.waits.push(wait_record("A", WaitKind::Request));
+    let presence = no_watch(&["A", "B"]).absent("A", WaitKind::Request);
+    let cmd = Command::Stopped { id: "B".to_owned() };
+
+    let got = apply(&mut state, &cmd, Some("B"), T0 + 10, &presence);
+
+    let events = vec![
+        reclaimed_for("A", "wait absent"),
+        Event::Stopped { id: "B".to_owned() },
+        test_freed("B", "stopped"),
+        granted("S", DeskSet::Sole, &["B"]),
+    ];
+    assert_eq!(got, applied(true, events));
+    assert_eq!(ids(&state), ["B", "S"]);
 }
 
 #[test]
