@@ -516,12 +516,12 @@ pub(super) fn prepare_gpu(
         if *note == Some(NO_GFX) {
             tracing::debug!(
                 ?target_id,
-                "apply(ShowSurface): GraphicsCore 不在または DeviceContext 不在（表示を記録できない）"
+                "GraphicsCore 不在または DeviceContext 不在（表示を記録できない）"
             );
         } else {
             tracing::error!(
                 ?target_id,
-                "apply(ShowSurface): GraphicsCore 不在または DeviceContext 不在（表示を記録できない）"
+                "GraphicsCore 不在または DeviceContext 不在（表示を記録できない）"
             );
         }
         *note = Some(NO_GFX);

@@ -2,7 +2,9 @@
 
 use super::*;
 use crate::display::arm_display_fault;
-use crate::presenter::test_support::{applies, arrangement_of, mount_entities};
+use crate::presenter::test_support::{
+    applies, arrangement_of, field, mount_entities, paint_screen,
+};
 use crate::presenter::{NativeExtent, ShownPictureChanged, VisibilityOwnership};
 
 use bevy_ecs::prelude::{DetectChanges, Entity, On, ResMut, Resource};
@@ -346,4 +348,48 @@ fn a_picture_without_values_costs_what_it_did_before() {
     set(&mut presenter, &mut world, A, &[]);
     let (a, b) = (cost(&presenter, &world, A), cost(&presenter, &world, B));
     assert_eq!((a.0, a.1), (b.0, b.1));
+}
+
+/// 部品が動いたら、面の絵のまとめが前と後に覆った範囲だけを描き直す。左と上の空いた所は触らない。
+#[test]
+fn a_picture_without_values_redraws_only_the_range_that_changed() {
+    let mut world = make_world_with_gpu();
+    let (emo_world, atlas) = bake_world(
+        shell_of(vec![
+            surface(FACE, vec![elem("corner.png", 28, 16)]),
+            surface(PART, vec![elem("part.png", 0, 0)]),
+        ]),
+        vec![
+            ("corner.png", 4, 4, solid(4, 4, [200, 0, 0])),
+            ("part.png", 3, 2, solid(3, 2, [90, 90, 90])),
+        ],
+    );
+    let window = spawn_window_with_dpi(&mut world, 96);
+    let mut presenter = EmoPresenter::new();
+    presenter.attach_target(A, window, emo_world, atlas, 96);
+    let mut frame = |x: i64, y: i64, looks: &[(PicturePath, Look)]| {
+        set(&mut presenter, &mut world, A, looks);
+        let binds = BindSet::default();
+        let pattern = pattern_overlay_at(MOTION, PART, x, y);
+        show_with_ok(&mut presenter, &mut world, A, FACE, binds, pattern);
+        let ((), events) = capture(|| paint_screen(&mut world));
+        let mut rows = events.iter().filter(|e| {
+            e.message() == "[render_surface] damage" && e.field("entity") == Some("emo-surface")
+        });
+        let row = rows.next().expect("描画面の記録が出る");
+        assert!(rows.next().is_none(), "{events:?}");
+        ["area", "present_area", "items_redrawn"].map(|name| field(row, name))
+    };
+    let first = frame(20, 10, &[]);
+    assert_eq!(first, ["640", "640", "2"], "初めは 32×20 の全面");
+    // まとめは、隅の絵 (28, 16)〜(32, 20) と 3×2 の部品を囲む: 前は (20, 10) から、後は (23, 12) から。
+    // 前後を囲む (20, 10)〜(32, 20) に補間のにじみの余白 2 を足し、面で切った (18, 8)〜(32, 20)。
+    assert_eq!(frame(23, 12, &[]), ["168", "168", "2"]);
+
+    // 対照: 値で回した部品は、同じ動きでも範囲が違う。
+    let placed = PathStep::Surface { id: PART, nth: 0 };
+    let moving = path(FACE, &[PathStep::Animation(MOTION), placed, ELEMENT]);
+    let looks = [(moving, turned(30.0))];
+    frame(20, 10, &looks);
+    assert_ne!(frame(23, 12, &looks)[0], "168");
 }

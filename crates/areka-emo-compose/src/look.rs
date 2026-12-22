@@ -59,7 +59,8 @@ impl Affine {
     }
 
     /// 点を写す。
-    pub fn map(&self, (x, y): (f32, f32)) -> (f32, f32) {
+    #[cfg(test)]
+    pub(crate) fn map(&self, (x, y): (f32, f32)) -> (f32, f32) {
         (
             x * self.m11 + y * self.m21 + self.dx,
             x * self.m12 + y * self.m22 + self.dy,
