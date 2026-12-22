@@ -44,7 +44,7 @@ pub use import::{
     FirstFrameReason, ImportIssue, ImportIssueKind, ImportKey, ImportSheet, ImportTable, ImportUse,
 };
 pub mod nesting;
-pub use look::{Affine, Crop};
+pub use look::{Affine, Crop, Look, LookField, LookIssue, Looks};
 pub mod normalized;
 pub mod origin;
 pub mod pattern;
