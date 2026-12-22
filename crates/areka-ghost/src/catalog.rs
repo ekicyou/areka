@@ -127,7 +127,7 @@ pub struct Identity {
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#id_2cID_540d:1
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#id_2cID_540d:1
     pub id: Option<String>,
-    /// descript の `readme`（無ければ `readme.txt`）がフォルダ最上位に実在すればそのパス。
+    /// フォルダ最上位に在る説明書のパス（descript の `readme`、無ければ既定の名前の順）。
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_shell.html#readme_2c_30d5_30a1_30a4_30eb_540d:1
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/descript_balloon.html#readme_2c_30d5_30a1_30a4_30eb_540d:1
     pub readme: Option<PathBuf>,
