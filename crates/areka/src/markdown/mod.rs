@@ -1,6 +1,7 @@
 //! Markdown の説明書を、文章の窓に出す塊の列へ直す。
 
 mod html;
+mod images;
 mod links;
 
 use areka_reactor::Block;
@@ -13,13 +14,9 @@ const MAX_BREAKS: usize = 20_000;
 const MAX_DEPTH: u8 = 16;
 /// 行の頭に続く空白と入れ子の記号の幅。超える行が在れば Markdown として読まない。
 const MAX_LINE_PREFIX: usize = 256;
-#[expect(dead_code, reason = "画像を読む所がまだ無い")]
 const MAX_IMAGE_BYTES: u64 = 16 * 1024 * 1024;
-#[expect(dead_code, reason = "画像を読む所がまだ無い")]
 const MAX_IMAGE_PIXELS: u64 = 32_000_000;
-#[expect(dead_code, reason = "画像を読む所がまだ無い")]
 const MAX_TAB_IMAGE_BYTES: u64 = 64 * 1024 * 1024;
-#[expect(dead_code, reason = "画像を読む所がまだ無い")]
 const MAX_TAB_IMAGE_PIXELS: u64 = 64_000_000;
 // The upstream panics at 65,536 objects per window; one block draws at most nine, in three tabs.
 const _: () = assert!(MAX_BLOCKS * 9 * 3 < 65_536);

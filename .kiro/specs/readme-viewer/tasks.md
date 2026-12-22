@@ -120,7 +120,7 @@
   - _Dispatch: standard — 口の形と決まりは設計が与えるが、状態を持つ読み手を新しく書く_
   - _Requirements: 6.3, 6.4, 8.3, 8.4_
 
-- [ ] 3.4 (P) 画像のパスと中身を絞って読む
+- [x] 3.4 (P) 画像のパスと中身を絞って読む
   - 設計の「確かめる順」のとおりに、符号化を戻し、断る綴りをファイルに触る前に断り、フォルダから 1 段ずつリンクとジャンクションを確かめ、大きさの上限の中で読む
   - PNG と JPEG の見出しから幅と高さを手で読み、画素数の上限を展開の前に確かめる。名前の拡張子は見ない
   - 同じファイルは 1 度だけ読み、大きさと画素数は出す回数だけ合計に足す。合計を超えたら、以後の画像も全部断る。断った指し先と理由は、同じ指し先につき 1 度だけ記録する
@@ -240,3 +240,6 @@
 - 3.1: 読む前の支度の入口は `prepare(&str) -> Option<(String, TextEnd)>`（`crates/areka/src/markdown/mod.rs`）。`links`・`html`・`images`・`builder` は、受け持つタスクがファイルを作り `mod` の 1 行を足す。`expect(dead_code)` は使い始めるタスクで外す（画像の定数 4 つは 3.4、`MAX_DEPTH` は 3.5、`MAX_BREAKS` は 3.7、`Converted` は 3.5 か 3.7、`prepare` は 3.7 で入口へ移す）。3.5 では、印を取り除いて空になった文を足さない（例: `a**[l](u)**b`）。幅の数え方に脚注の名前を足し、design.md の「読む前の支度」と要件 6.9 の文を合わせた。
 - 3.2: 3.6 が使う口は `links.rs` の `sort`・`label`・`bare_urls`。`expect(dead_code)` は `Destination` とこの 3 つに付いていて、3.6 で外す。`label` に渡す改行は `\n` 1 字にする（`\r\n` は空白 2 字になる）。`<a@b.c>` の綴りは「a@b.c（mailto:a@b.c）」。
 - 3.3: 3.5 が使う口は `html.rs` の `HtmlStripper`（`strip`・`text`・`is_hiding`・`dropped`）。`expect(dead_code)` は型と `impl` の 2 か所で、3.5 で外す。`strip` の返す文には印（U+FDD0）が残りうる。隠している間も行内コード（`Event::Code`）は読み手を通らずに届くので、組み立ての側で `is_hiding` を見て落とす。HTML の塊の中に `>` の無いタグが在ると、その塊の残りが断りなしに落ちる（設計どおり。`<注意>`・`<3`・`a < b` は塊にならず、字のまま残る）。`html_tests` と `links_tests` の所要時間の上限は、混んだ PC で赤にならないよう 10 秒に広げた。
+- 3.4: 3.6 が使う口は `images.rs` の `TabImages::new(folder)` と `load(written) -> Result<LoadedImage, Refused>`。タブ 1 つにつき 1 つ作る。`readme_image_refused` の警告は `load` の中で残すので、呼ぶ側では記録しない。`expect(dead_code)` は `impl TabImages` の 1 か所で、3.6 で外す。1 つのタブで読む量は、断ったファイルも含めて 64 MiB 以下（design.md の「確かめる順」の 7 に足した）。
+- 3.4: `areka_nar::is_valid_one_level_name` は `NUL .png`（装置の名前＋空白＋拡張子）を通す。画像の側では `images.rs` が断る。`.nar` の側は範囲外なので直していない（完了の棚卸で扱う）。
+- full suite: left to /kiro-complete（全体テストは `/kiro-complete` の 1 回だけになった。以後のタスクと最後の検証は、触ったクレートのテストと `cargo check --workspace --all-targets` で確かめる）。
