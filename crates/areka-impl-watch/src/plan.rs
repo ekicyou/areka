@@ -460,8 +460,8 @@ pub fn apply(
 }
 
 /// 回収: 見張りの居ない「作業中」の参加者と、走らせていた待ちのプロセスが居なくなった
-/// 「停止要請中」「止まった」の参加者（[`waits_are_dead`]）を、机・待ち行列・待ちの記録ごと外して
-/// 記録を消し、「最近の出来事」に残す。続けて、プロセスの居ない（殺された）待ちの記録を消す
+/// 「停止要請中」「止まった」・見張りを立て直す前の「作業中」の参加者（[`waits_are_dead`]）を、
+/// 机・待ち行列・待ちの記録ごと外して記録を消し、「最近の出来事」に残す。続けて、プロセスの居ない（殺された）待ちの記録を消す
 /// （先に消すと、待ちを殺された者と、初めから待っていない者を見分けられない）。
 ///
 /// コマンドの処理より先に行うので、同じ呼び出しで登録する待ちの記録は、ここでは消えない。
@@ -478,34 +478,32 @@ fn reclaim(
         queued.any(|request| request.id == id)
     };
     for (id, participant) in &mut state.participants {
-        // 呼んだ識別は同じ呼び出しでは回収しない。
-        let caller = caller == Some(id.as_str());
-        if participant.status != ParticipantStatus::Working {
-            // 見張りは停止要請で終わっているのが正常なので見ない。
-            let stopped = participant.status == ParticipantStatus::Stopped;
-            if !caller
-                && waits_are_dead(
-                    id,
-                    stopped,
-                    merging(id),
-                    &state.requests,
-                    &state.waits,
-                    alive,
-                )
-            {
-                gone.push((id.clone(), WAIT_ABSENT));
-            }
+        // 「作業中」でなければ、見張りは停止要請で終わっているのが正常なので見ない。
+        let working = participant.status == ParticipantStatus::Working;
+        if working && alive.is_present(id, WaitKind::Watch) {
+            participant.awaiting_watch_since = None;
             continue;
         }
-        let present = alive.is_present(id, WaitKind::Watch);
-        if participant.awaiting_watch_since.is_some() {
-            // 再開してから見張りを立て直すまでは回収しない。見張りが居ると分かったら印だけ消す。
-            if present {
-                participant.awaiting_watch_since = None;
-            }
-        } else if !present && !caller {
-            gone.push((id.clone(), WATCH_ABSENT));
+        // 呼んだ識別は同じ呼び出しでは回収しない。
+        if caller == Some(id.as_str()) {
+            continue;
         }
+        // 再開してから見張りを立て直すまでは、見張りが居なくても待ちで見る。
+        let why = if working && participant.awaiting_watch_since.is_none() {
+            WATCH_ABSENT
+        } else if waits_are_dead(
+            id,
+            participant.status == ParticipantStatus::Stopped,
+            merging(id),
+            &state.requests,
+            &state.waits,
+            alive,
+        ) {
+            WAIT_ABSENT
+        } else {
+            continue;
+        };
+        gone.push((id.clone(), why));
     }
     for (id, why) in gone {
         erase(state, &id, "reclaimed", now, events);
@@ -532,11 +530,12 @@ fn reclaim(
     });
 }
 
-/// 「作業中」でない参加者の、今の状態に当てはまる待ち（「止まった」なら再開の待ち、机の申し込みか
-/// マージの申し込みが並んでいれば、その番の待ち）の記録が在り、そのプロセスが 1 つも居ない。
+/// 見張りの居ないのが正常な参加者の、今の状態に当てはまる待ち（「止まった」なら再開の待ち、机の
+/// 申し込みかマージの申し込みが並んでいれば、その番の待ち）の記録が在り、そのプロセスが 1 つも居ない。
 ///
-/// 当てはまる記録が無ければ偽: 停止要請を受けて今のタスクを進めている者は待ちを走らせず、落ちた者と
-/// 見分けが付かない。当てはまらない種類は、終わった待ちの消し損ねかもしれないので見ない。
+/// 当てはまる記録が無ければ偽: 停止要請を受けて今のタスクを進めている者や、再開した直後の者は待ちを
+/// 走らせず、落ちた者と見分けが付かない。当てはまらない種類は、終わった待ちの消し損ねかもしれないので
+/// 見ない。
 fn waits_are_dead(
     id: &str,
     stopped: bool,

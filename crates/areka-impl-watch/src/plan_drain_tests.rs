@@ -11,6 +11,7 @@ use super::{
 };
 use crate::plan::Command;
 use crate::state::{ParticipantStatus, State, WaitKind};
+use crate::test_support::T0;
 
 /// 出発点: 始まりからと古い形からの 2 つの全探索で届いた状態の全部。
 fn reached_states() -> Vec<(State, String)> {
@@ -171,8 +172,7 @@ impl Walk {
     }
 }
 
-/// debug で、出発点 5,772 の状態（始まりから 1,736・古い形から 4,036。重なりを含む）から 6,097 状態を
-/// たどって 0.1 秒、出発点を作る分を合わせて 1.4〜1.5 秒（[`DEPTH`] と同じ機械で測った値）。
+/// debug で、出発点を作る分を合わせて約 1.5 秒（[`DEPTH`] と同じ機械で測った値）。
 #[test]
 fn every_order_of_the_remaining_moves_ends_every_wait() {
     let mut walk = Walk::default();
@@ -193,15 +193,16 @@ fn every_order_of_the_remaining_moves_ends_every_wait() {
 /// 申し込みが先頭のときに排他テストの机を受けて、持ったまま落ちた者を含む）: 今のタスクを進めている
 /// 者と見分けが付かず、自動では外れない。
 ///
-/// 「作業中」の者は、見張りを立てているものとして落とす。再開してから見張りを立て直すまでの間に
-/// 落ちた者は、印が在る限り外れないので、ここでは確かめていない。
+/// 「作業中」の者は、見張りを立てているものとしても、再開してから見張りを立て直すまでの間に番を
+/// 待っているものとしても落とす。その間に何も待たずに落ちた者は、生きている者と見分けが付かず
+/// 外れないので、ここでは確かめていない。
 ///
-/// debug で、[`reached_states`] の状態から 15,707 通りに落とし、14,926 状態をたどって 0.5〜0.6 秒、出発点を
-/// 作る分を合わせて 2.3〜2.7 秒（[`DEPTH`] と同じ機械で測った値）。
+/// [`reached_states`] の状態から 16,777 通りに落とし、15,601 状態をたどる。debug で、出発点を作る分を
+/// 合わせて約 3 秒（[`DEPTH`] と同じ機械での見込み）。
 #[test]
 fn a_participant_that_dies_while_waiting_never_leaves_the_others_waiting() {
     let mut walk = Walk::default();
-    let (mut halted, mut takers) = (0, 0);
+    let (mut halted, mut takers, mut awaiting) = (0, 0, 0);
     for (state, trail) in reached_states() {
         for id in IDS {
             let waits = running_waits(&state, id);
@@ -212,12 +213,24 @@ fn a_participant_that_dies_while_waiting_never_leaves_the_others_waiting() {
             halted += usize::from(!working);
             takers += usize::from(!working && stop_waiting_id(&state) == Some(id));
             walk.start_without(id, &waits, &state, &trail);
+            // 再開してから見張りを立て直すまでの間に、番を待ったまま落ちる。
+            let turns: Vec<_> = waits
+                .into_iter()
+                .filter(|k| *k != WaitKind::Watch)
+                .collect();
+            if working && !turns.is_empty() {
+                let mut state = state.clone();
+                let dead = state.participants.get_mut(id).expect("落ちる者");
+                dead.awaiting_watch_since = Some(T0);
+                awaiting += 1;
+                walk.start_without(id, &turns, &state, &trail);
+            }
         }
     }
     // 「作業中」でない者と、そのうちの停止待ちの申込者も、実際に落としている。
     assert!(
-        halted > 1_000 && takers > 100 && walk.forks > 1_000,
-        "落とした数: {halted}（停止待ち {takers}）、手を選べた状態の数: {}",
+        halted > 1_000 && takers > 100 && awaiting > 1_000 && walk.forks > 1_000,
+        "落とした数: {halted}（停止待ち {takers}・再開の直後 {awaiting}）、手を選べた状態の数: {}",
         walk.forks
     );
 }

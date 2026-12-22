@@ -1,14 +1,15 @@
 //! 回収・待ちの記録・周期の一回りの決定論テスト。時刻と生死は引数で渡し、眠らない。
 //!
 //! 生死は偽の口（[`FakePresence`]）で、「居ない」は名指ししたものだけ。「作業中」の参加者の回収は
-//! `WaitKind::Watch` の答えだけで決まり、ほかの種類の答えは、「作業中」でない参加者の回収と
-//! 待ちの記録の抹消に使う。
+//! `WaitKind::Watch` の答えで決まり、ほかの種類の答えは、「作業中」でない参加者と見張りを立て直す
+//! 前の参加者の回収と、待ちの記録の抹消に使う。
 
 use super::test_support::{
-    FakePresence, PID, PURPOSE, REPO, applied, ask_to_stop, granted, hold_load, hold_merge,
-    hold_running_load, hold_test, load_done, merge, merge_granted, merge_requested, queue_load,
-    queue_merge, queue_request, queue_stop_waiting, resumed, returned, run, state_with, stop_for,
-    stop_phase_started, test_freed, test_freed_record, wait_record, wait_registered,
+    FakePresence, PID, PURPOSE, REPO, applied, ask_to_stop, give_back, granted, hold_load,
+    hold_merge, hold_running_load, hold_test, load_done, merge, merge_granted, merge_requested,
+    merged, queue_load, queue_merge, queue_request, queue_stop_waiting, resumed, returned, run,
+    state_with, stop_for, stop_phase_started, test_freed, test_freed_record, wait_record,
+    wait_registered,
 };
 use super::{Applied, Command, Event, apply};
 use crate::state::{
@@ -618,6 +619,58 @@ fn a_load_holder_with_the_awaiting_mark_and_no_watch_is_not_reclaimed() {
     // 負荷テストの最中に持ち主が外れない。
     assert_eq!(state, before);
     assert_eq!(got, applied(false, vec![]));
+}
+
+/// 番を待ったまま再開した A は、番が来るまで見張りを立て直さない。その間に落ちて残ると、A に机が
+/// 渡ったまま誰も返さず、B の番が来ない。
+#[test]
+fn an_awaiting_participant_whose_turn_wait_is_dead_is_reclaimed_and_the_next_waiter_goes_on() {
+    use WaitKind::{Merge, Request};
+    for kind in [Request, Merge] {
+        let mut state = state_with(&["A", "B", "C"]);
+        if kind == Request {
+            hold_test(&mut state, "C");
+            queue_request(&mut state, "A", DeskSet::Test, T0 + 1);
+            queue_request(&mut state, "B", DeskSet::Test, T0 + 2);
+        } else {
+            hold_merge(&mut state, REPO, "C");
+            queue_merge(&mut state, REPO, "A", T0 + 1);
+            queue_merge(&mut state, REPO, "B", T0 + 2);
+        }
+        let a = state.participants.get_mut("A").expect("A が居る");
+        a.awaiting_watch_since = Some(T0 + 3);
+        state.waits.retain(|wait| wait.id != "A");
+        state.waits.push(wait_record("A", kind));
+
+        // 番の待ちが生きている間と、A 自身の呼び出しでは外れない。
+        let alive = no_watch(&["A"]);
+        let dead = no_watch(&["A"]).absent("A", kind);
+        for (caller, presence) in [(Some("B"), &alive), (Some("A"), &dead)] {
+            let mut kept = state.clone();
+            tick(&mut kept, caller, T0 + 10, presence);
+            assert_eq!(kept.participants, state.participants, "{kind:?} {caller:?}");
+            assert_eq!(kept.requests, state.requests, "{kind:?} {caller:?}");
+            assert_eq!(kept.merge, state.merge, "{kind:?} {caller:?}");
+        }
+
+        let got = tick(&mut state, Some("B"), T0 + 10, &dead);
+        let events = vec![reclaimed_for("A", "wait absent")];
+        assert_eq!(got, applied(true, events), "{kind:?}");
+        assert_eq!(ids(&state), ["B", "C"], "{kind:?}");
+
+        let done = if kind == Request {
+            give_back("C", None)
+        } else {
+            merged("C")
+        };
+        run(&mut state, &done, Some("C"), T0 + 11);
+        let holder = if kind == Request {
+            state.test.map(|holder| holder.id)
+        } else {
+            state.merge[REPO].holder.as_ref().map(|h| h.id.clone())
+        };
+        assert_eq!(holder.as_deref(), Some("B"), "{kind:?}");
+    }
 }
 
 #[test]
