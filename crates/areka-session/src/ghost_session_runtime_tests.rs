@@ -194,6 +194,9 @@ fn rebuilt_runtime_keeps_the_shell_alias_folder() {
             ..areka_ghost::Aliases::default()
         });
     }
+    let moved = crate::ghost_seats_test_support::session_for_test_mut(&mut rig.world)
+        .is_some_and(|s| s.set_shell_dir(alias.clone()));
+    assert!(moved, "エイリアスへ移せた");
 
     let answer = rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A");
     let mounted =

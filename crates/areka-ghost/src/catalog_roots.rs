@@ -6,15 +6,12 @@
 //! 並び全体の和・隠れ・引き当て・入れる根は、どれも同じ和（`union`）の上で決める。
 //! ゴーストの中の `balloon\` との合わせ方（ゴーストの中が先・同じフォルダ名は根を隠す）もここ
 //! （`balloons_for`）。根だけの口はゴーストの中を見ない。
-//! ゴーストごとのシェルのエイリアスの引き当て（`shell_alias_dir`）もここ。列挙と探す順は `catalog_shells`。
+//! シェルの列挙と探す順は `catalog_shells`。
 //! エイリアスの先の起動の 1 回の検査（`vet_aliases`）・「エイリアス由来か」（`is_alias_origin`）・
 //! 書く直前の「エイリアスと重なるか」（`overlaps_alias`）もここ。
 
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf, Prefix};
-
-use areka_parsers::charset::DefaultEncoding;
-use areka_parsers::package::default_shell_folder;
 
 use crate::catalog::{self, BalloonEntry, BasewareRoot, GhostEntry};
 pub use crate::catalog_shells::{GhostShells, shells_for};
@@ -296,29 +293,6 @@ pub fn balloons_for(roots: &BasewareRoots, ghost_dir: &Path) -> GhostBalloons {
         }
     }
     GhostBalloons { listed, hidden }
-}
-
-/// シェルの名前（None は既定のシェル名＝`default_shell_folder`）に当たる、このゴーストの
-/// シェルのエイリアスのフォルダ。無ければ None。
-pub fn shell_alias_dir(
-    roots: &BasewareRoots,
-    ghost_dir: &Path,
-    name: Option<&str>,
-) -> Option<PathBuf> {
-    let name = match name {
-        Some(name) => name.to_owned(),
-        None => default_shell_folder(ghost_dir, DefaultEncoding::Ansi)?,
-    };
-    let ghost = catalog::folder_name(ghost_dir);
-    roots
-        .aliases
-        .shells
-        .iter()
-        .find(|a| {
-            same_folder_name(&a.ghost, &ghost)
-                && same_folder_name(&catalog::folder_name(&a.dir), &name)
-        })
-        .map(|a| a.dir.clone())
 }
 
 /// 使えないエイリアス 1 行（記録用）。`ghost` はシェルのときの結び付くゴーストのフォルダ名。

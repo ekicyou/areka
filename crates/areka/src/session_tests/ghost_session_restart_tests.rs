@@ -53,7 +53,7 @@ fn prepare_ghost_windows_without_task_pool_fails_before_preparing() {
             &mut world,
             areka_placement::seat::GhostSeatId::FIRST,
         );
-        let reopened = reopen_ghost_windows(&mut world, &cfg, closed);
+        let reopened = reopen_ghost_windows(&mut world, &cfg, closed, None);
         (opened, reopened)
     });
 

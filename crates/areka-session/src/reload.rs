@@ -31,6 +31,7 @@ use super::hooks::session_of;
 use super::shell_balloon_switch::{SwitchContext, accept_skin};
 use crate::body_systems::BodySystems;
 use crate::boot_config::BootContext;
+use crate::boot_resolve::{running_shell_dir, running_shell_field};
 use crate::exit_wait::{self, WorkGate};
 use crate::ghost_session::{GhostSeats, seat_current};
 use crate::log_history::TARGET_ERROR;
@@ -662,8 +663,8 @@ fn advance_skins(world: &mut World, seat: GhostSeatId) {
     }
 }
 
-/// 今のシェル（実行系のマウントの `shell.dir`）／今のバルーン（席の決めの `balloon.dir`）を
-/// 目録を引かずに切替先として組む。実行系が無くシェルが分からなければ `None`。
+/// 今のシェル（実行系のマウントの `shell.dir` を [`running_shell_dir`] に通した先）／今のバルーン
+/// （席の決めの `balloon.dir`）を切替先として組む。実行系が無くシェルが分からなければ `None`。
 fn current_skin(
     world: &World,
     seat: GhostSeatId,
@@ -673,8 +674,8 @@ fn current_skin(
     let (dir, folder, shared) = match kind {
         SkinKind::Shell => {
             let dir = session_of(world, seat)
-                .and_then(|session| session.runtime())
-                .map(|runtime| runtime.mount().shell.dir.clone())?;
+                .and_then(|session| session.current_shell_dir())
+                .map(|dir| running_shell_dir(Some(&ctx.roots), &ctx.ghost_dir, dir))?;
             let shared = shell_tier(&ctx.roots, &ctx.ghost_dir, &dir) == ShellTier::Shared;
             (dir, ctx.current_shell.clone()?, shared)
         }
@@ -697,6 +698,15 @@ fn current_skin(
     })
 }
 
+/// 読み直しで起こすシェルの名前（今のシェルを [`running_shell_dir`] に通した先）。実行系が無ければ `None`。
+pub(crate) fn shell_to_reload(world: &World, seat: GhostSeatId) -> Option<String> {
+    let roots = world.get_resource::<BootContext>().map(|ctx| &ctx.roots);
+    let session = session_of(world, seat)?;
+    let ghost_dir = session.ghost_dir();
+    let shell = running_shell_dir(roots, ghost_dir, session.current_shell_dir()?);
+    running_shell_field(roots, ghost_dir, Some(shell))
+}
+
 /// `Names` の段: ゴーストの descript.txt を
 /// 今のシェルの名前つきで読み直し、名前（`set_names`＝sylphya の静的構成も・席の名前も）と readme の置き場を替える。
 /// 読めなければ今の値を保って `reload_descript_read_failed` を残し、真を返して列を続ける。実行系が無く
@@ -705,18 +715,10 @@ fn reload_names(world: &mut World, seat: GhostSeatId) -> bool {
     let ghost = in_seat_map::<ReloadInFlight>(world, seat)
         .map(|f| f.ghost.clone())
         .unwrap_or_default();
-    let Some((root, shell)) =
-        session_of(world, seat).map(|s| (s.ghost_dir().to_path_buf(), s.current_shell_folder()))
-    else {
+    let Some(root) = session_of(world, seat).map(|s| s.ghost_dir().to_path_buf()) else {
         return false;
     };
-    let shell = crate::boot_resolve::running_shell_field(
-        world
-            .get_resource::<crate::boot_config::BootContext>()
-            .map(|ctx| &ctx.roots),
-        &root,
-        shell,
-    );
+    let shell = shell_to_reload(world, seat);
     let model = match resolve_with_shell(&root, DefaultEncoding::Ansi, shell.as_deref()) {
         Ok(model) => model,
         Err(err) => {

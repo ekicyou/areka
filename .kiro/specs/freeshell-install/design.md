@@ -560,6 +560,7 @@ pub(crate) fn log_shared_shell_users(
 | 組み立て・確定の失敗 | 今の巻き戻し | 今の `OnInstallFailure` |
 | 書ける根への写しの失敗 | 元のフォルダを使う（バルーンと同じ） | 記録だけ |
 | 記憶したシェルが無い | 既定のシェルで起こす | 記録だけ |
+| ゴーストの読み直しで、使っていたシェルの `descript.txt` が無くなっていた | 記憶・既定の順に決め直す | 記録だけ |
 | `lastinstalled` の相手が隠れている | 切り替えない | 記録だけ |
 | `descript.txt`・`install.txt` を読めない | 一覧から除くか、識別子の次の段へ進む | 記録だけ |
 | 記憶を保存できない | 今の手順（知らせて終了） | 今の告知 |
@@ -574,6 +575,7 @@ pub(crate) fn log_shared_shell_users(
 | `shared_companion_overlap` | info | `folder`・`hidden`・`by` |
 | `install_alias_target_refused`（今ある記録） | warn | `kind`・`dir` |
 | `skin_switch_requested`（今ある記録）に足す欄 | info | `dir`・`shared` |
+| `running_shell_missing` | warn | `expected` |
 | `shared_shell_in_use` | info | `ghost_dir`・`dir`・`root`・`tier`・`id`・`id_source`・`memory` |
 | `shared_shell_id_clash` | warn | `id`・`a`・`b`・`occasion` |
 | `shared_shell_changed` | info | `cause`（`install`・`update`）・`dir`・`seat`・`ghost` |

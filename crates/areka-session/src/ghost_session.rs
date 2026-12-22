@@ -174,6 +174,16 @@ pub fn prepare_ghost_windows(
     world: &mut World,
     cfg: &ConfigInputs,
 ) -> Result<PreparedWindows, OpenWindowsError> {
+    prepare_with_shell(world, cfg, None)
+}
+
+/// [`prepare_ghost_windows`] の中身。`running` は読み直しで引き継ぐシェル。その `descript.txt` が
+/// 無くなっていれば使わず、記憶から決める。
+fn prepare_with_shell(
+    world: &mut World,
+    cfg: &ConfigInputs,
+    running: Option<String>,
+) -> Result<PreparedWindows, OpenWindowsError> {
     if !world.contains_resource::<WintfTaskPool>() {
         tracing::error!(
             event = "task_pool_missing",
@@ -184,12 +194,30 @@ pub fn prepare_ghost_windows(
     }
     // 起動のシェルはここで 1 度だけ決め（記憶の先が無ければ `warn!` もここの 1 件）、配置の
     // 情報源へ渡したうえで資源に置く。起こす処理の入口が取り出し、同じ値を資産と実行系へ運ぶ。
-    let shell = crate::boot_resolve::decide_boot_shell(
-        world
-            .get_resource::<crate::boot_config::BootContext>()
-            .map(|ctx| &ctx.roots),
-        &cfg.ghost_root,
-    );
+    let running = running.filter(|shell| {
+        let descript = cfg
+            .ghost_root
+            .join("shell")
+            .join(shell)
+            .join("descript.txt");
+        let found = descript.is_file();
+        if !found {
+            tracing::warn!(
+                event = "running_shell_missing",
+                expected = %descript.display(),
+                "[prepare_ghost_windows] 使っていたシェルの descript.txt が無いので、記憶から決め直します"
+            );
+        }
+        found
+    });
+    let shell = running.or_else(|| {
+        crate::boot_resolve::decide_boot_shell(
+            world
+                .get_resource::<crate::boot_config::BootContext>()
+                .map(|ctx| &ctx.roots),
+            &cfg.ghost_root,
+        )
+    });
     let prepared = areka_placement::prepare_ghost_windows_for_shell(
         &cfg.ghost_root,
         &cfg.balloon_root,
@@ -341,10 +369,12 @@ pub fn commit_ghost_windows(world: &mut World, prepared: PreparedWindows, seat: 
 /// 閉じた証を受けて窓を作り直す準備をする。証（[`WindowsClosed`]）の
 /// 唯一の消費先で、手順は 1 度目と同じ [`prepare_ghost_windows`] へ委譲する。窓は投函
 /// （[`commit_ghost_windows`]）するまで生えない（呼び手は起動が成功したときだけ投函する）。
+/// `running_shell` は同じゴーストの読み直しで引き継ぐシェル。
 pub fn reopen_ghost_windows(
     world: &mut World,
     cfg: &ConfigInputs,
     closed: WindowsClosed,
+    running_shell: Option<String>,
 ) -> Result<PreparedWindows, OpenWindowsError> {
     tracing::debug!(
         seat = %closed.seat,
@@ -352,7 +382,7 @@ pub fn reopen_ghost_windows(
         closed = closed.closed(),
         "[reopen_ghost_windows] 閉じた窓の後に窓を作り直す"
     );
-    prepare_ghost_windows(world, cfg)
+    prepare_with_shell(world, cfg, running_shell)
 }
 
 /// ゴーストごとの結線の入力の束。

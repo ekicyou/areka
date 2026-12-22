@@ -25,7 +25,7 @@ use wintf::ecs::pointer::dispatch_pointer_events;
 use super::ghost_switch::switch_in_flight;
 use crate::body_systems::BodySystems;
 use crate::boot_config::BootContext;
-use crate::boot_resolve::pick_index;
+use crate::boot_resolve::{pick_index, shell_field};
 use crate::exit_wait::{self, WorkGate};
 use crate::ghost_session::{GhostSeats, seat_current};
 use areka_placement::seat::{
@@ -240,6 +240,8 @@ fn request_skin_switch_with(
         ghost = seat_ghost_name(world, seat),
         kind = ?req.kind,
         to = %target.folder,
+        dir = %target.dir.display(),
+        shared = target.shared,
         origin = ?req.origin,
         "シェル・バルーンの切替要求を受けた"
     );
@@ -335,15 +337,7 @@ fn accept_skin_with(
     let build = spawn(match kind {
         SkinKind::Shell => SwitchBuildRequest::Shell {
             ghost_root: ctx.ghost_dir.clone(),
-            folder: areka_ghost::catalog_roots::shell_alias_dir(
-                &ctx.roots,
-                &ctx.ghost_dir,
-                Some(&target.folder),
-            )
-            .map_or_else(
-                || target.folder.clone(),
-                |dir| dir.to_string_lossy().into_owned(),
-            ),
+            folder: shell_field(&ctx.roots, &ctx.ghost_dir, &target.dir),
             balloon_dir: ctx.balloon_dir.clone(),
             compose_mode: ctx.compose_mode,
             scopes,
