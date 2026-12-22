@@ -1,5 +1,6 @@
 //! actor の子: 選択肢の待ちの状態（次の追記の台本へ引き継ぐ間も含む）と、選択肢を済みにする口。
 
+use areka_sakura::contract::ActorKey;
 use tracing::debug;
 
 use super::{TextLayerRuntime, is_settled_ordinal};
@@ -100,6 +101,19 @@ impl TextLayerRuntime {
     /// 選ばれた後に届いた選択肢を、着いたときに済みにする。
     pub(super) fn settle_late_choice(&mut self, place: &PlaceKey) {
         if matches!(self.choice_wait, ChoiceWait::Spent { .. }) {
+            self.settle_place(place);
+        }
+    }
+
+    /// `\c` の後: 選択の待ちはスコープごとに外れるので、ほかの行き先に残る選択肢も済みにする。
+    pub(super) fn settle_scope_choices(&mut self, actor: &ActorKey) {
+        let places: Vec<PlaceKey> = self
+            .state
+            .places()
+            .filter(|(key, _)| key.actor == *actor)
+            .map(|(key, _)| key.clone())
+            .collect();
+        for place in &places {
             self.settle_place(place);
         }
     }

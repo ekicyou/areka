@@ -23,7 +23,8 @@
 //!
 //! # 追記と待ちの始まり
 //!
-//! 追記の合図（[`APPEND_TAG_CARRIER`]）では [`TalkLifecycleSignal::TalkAppended`] を送る。引き継いだ
+//! 追記の合図（[`APPEND_TAG_CARRIER`]）で始まるトークでは、[`TalkLifecycleSignal::TalkStarted`] の代わりに
+//! [`TalkLifecycleSignal::TalkAppended`] を送る。引き継いだ
 //! 選択肢の待ちで終わるトークには選択肢の合図が無いことがあるので、待ちの始まりでも
 //! [`TalkLifecycleSignal::ChoiceShown`] を送る（合図の分と合わせて 1 トークに 1 回）。
 //!
@@ -65,13 +66,13 @@ use super::talk_clock::TalkClock;
 ///
 /// 送り手は 2 つある——talk スレッドの受け口 [`BalloonLifecycleSink`]（会話の開始・占有終端・
 /// 待ち時間の指定・追記・選択肢・会話の終わり）と、UI スレッドの押下ハンドラ（利用者の中断）。どちらも同じ
-/// 1 本の線へ流す。1 つのトークの中の順は `TalkStarted` →（`DisplayEndAt`・`BalloonTimeout`・`ChoiceShown` が
-/// 台本の順）→ `TalkEnded`。`TalkAppended` は追記のトークの `TalkStarted` の直後。次のトークの `TalkStarted` は必ず前のトークの `TalkEnded` の後に届く
+/// 1 本の線へ流す。1 つのトークの中の順は `TalkStarted`（追記のトークは `TalkAppended`）→（`DisplayEndAt`・`BalloonTimeout`・`ChoiceShown` が
+/// 台本の順）→ `TalkEnded`。次のトークの始まりは必ず前のトークの `TalkEnded` の後に届く
 /// （talk スレッドは受け口を落としてから完了を知らせる）。
 ///
 /// どの知らせも、効く絶対の時刻（[`Self::at`]）を運ぶ（モジュールの「知らせの時刻」）。
 ///
-/// 受信側は [`TalkStarted`](Self::TalkStarted) で計測をリセットし、以降の
+/// 受信側はトークの始まりで計測をリセットし、以降の
 /// [`DisplayEndAt`](Self::DisplayEndAt) を max 集約する（重複・順不同の値に対して単調）。
 // channel は `wire_runtime` が作り、送出端は `runtime_sinks` が載せる `BalloonLifecycleSink`、受信端は `RuntimeWiring::lifecycle_rx` を経て `balloon_visibility_phase` が毎フレーム取り出す。
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -94,9 +95,13 @@ pub enum TalkLifecycleSignal {
     /// アンカーは数えない・場所とスコープを問わない）。`at` はその合図の発火時刻か、待ちの始まりを
     /// 受けた時の時計の読み。
     ChoiceShown { at: TimePoint },
-    /// このトークは前の台詞へ追記する（追記の合図が配られた・`TalkStarted` の直後）。`at` はその合図の
-    /// 発火時刻。
-    TalkAppended { at: TimePoint },
+    /// 前の台詞へ追記するトークの観測が始まった（最初の合図が追記の合図・`TalkStarted` の代わりに送る）。
+    ///
+    /// 2 つの知らせに分けると、その間で受信が区切られたフレームが、追記をふつうの台詞と取り違える。
+    TalkAppended {
+        at: TimePoint,
+        talk_id: Option<TalkId>,
+    },
     /// 置き直しの知らせ（前の起点が在り、そのトークの最初の合図より後の物だけ）。
     OriginMoved(OriginNotice),
     /// このトークの受け口が落ちた（最後まで・中断・置き換えのどれでも）。`at` は落ちた瞬間の
@@ -114,10 +119,10 @@ impl TalkLifecycleSignal {
     pub fn at(&self) -> TimePoint {
         match *self {
             Self::TalkStarted { at, .. }
+            | Self::TalkAppended { at, .. }
             | Self::DisplayEndAt { at, .. }
             | Self::BalloonTimeout { at, .. }
             | Self::ChoiceShown { at }
-            | Self::TalkAppended { at }
             | Self::TalkEnded { at }
             | Self::UserBreak { at } => at,
             Self::OriginMoved(notice) => notice.effective_at,
@@ -320,17 +325,17 @@ impl dola::cue::CueSink for BalloonLifecycleSink {
         // 本 sink の契約であり、切断時に毎 cue 再送するのは無意味なノイズになる。
         if !self.started {
             self.started = true;
-            self.send(TalkLifecycleSignal::TalkStarted {
-                at: cue.fire_time,
-                talk_id: self.talk_id,
+            let (at, talk_id) = (cue.fire_time, self.talk_id);
+            // 追記の合図は台本の先頭にだけ在る。
+            let append = matches!(
+                cue.command.as_command_carrier(),
+                Some((APPEND_TAG_CARRIER, _))
+            );
+            self.send(if append {
+                TalkLifecycleSignal::TalkAppended { at, talk_id }
+            } else {
+                TalkLifecycleSignal::TalkStarted { at, talk_id }
             });
-        }
-
-        if matches!(
-            cue.command.as_command_carrier(),
-            Some((APPEND_TAG_CARRIER, _))
-        ) {
-            self.send(TalkLifecycleSignal::TalkAppended { at: cue.fire_time });
         }
 
         self.pick_balloon_timeout(&cue);

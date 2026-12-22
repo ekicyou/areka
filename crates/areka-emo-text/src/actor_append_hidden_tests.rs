@@ -7,10 +7,10 @@ use dola::TimePoint;
 use dola::time::TimeSpan;
 use dola::time::testing::ms;
 
-use crate::actor::TextSlotBinding;
 use crate::actor::box_sync_tests::{SHELL_IMAGE, layout};
 use crate::actor::lookahead_tests::{ANCHOR, Delivery, NINE_WIDE, Rig, Talk, char_by_char_model};
 use crate::actor::test_support::{box_name, fake_resolver, pump_until_idle, spawn_reserved_slot};
+use crate::actor::{AddedAppendText, TextSlotBinding};
 use crate::place::{PlaceKey, TextPlace};
 use crate::state::TextItem;
 
@@ -299,7 +299,7 @@ fn an_append_closed_by_the_interrupt_hides_its_text_too() {
         stop(first);
         let talk = s.start("\\Cはい", 120);
         s.frame(126);
-        s.rig.runtime.borrow_mut().close_append();
+        s.rig.runtime.borrow_mut().close_append(at(120));
         s.hide();
         stop(talk);
         let count = s.count;
@@ -352,6 +352,35 @@ fn an_append_wiped_in_the_same_frame_does_not_weaken_the_interrupt() {
         s.hide();
         s.frame(400);
         s.assert_hidden("全消しの後の中断");
+        stop(talk);
+    }
+}
+
+/// 追記の字が足された事は、足されたフレームだけ、追記の始まりの時刻と場所の種類つきで読める。
+/// 追記の始まりより後のフレームで足した字も数え、ふつうの台本の字とほかのスコープは数えない。
+#[test]
+fn added_append_text_is_reported_only_in_the_frame_it_arrives() {
+    for mut s in stages() {
+        let added = |s: &Stage| s.rig.runtime.borrow().added_append_text(&actor());
+        let first = s.start(FIRST, 0);
+        s.frame(0);
+        assert_eq!(added(&s), None, "ふつうの台本");
+        stop(first);
+
+        let mut talk = s.start("\\C\\_w[500]はい", NEXT);
+        s.frame(NEXT);
+        assert_eq!(added(&s), None, "字がまだ無い");
+        talk.tick(ms(500));
+        s.frame(NEXT + 500);
+        let expected = AddedAppendText {
+            append_at: at(NEXT),
+            in_box: s.shell.is_some(),
+        };
+        assert_eq!(added(&s), Some(expected));
+        let other = ActorKey::from("1");
+        assert_eq!(s.rig.runtime.borrow().added_append_text(&other), None);
+        s.frame(NEXT + 516);
+        assert_eq!(added(&s), None, "次のフレーム");
         stop(talk);
     }
 }

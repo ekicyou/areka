@@ -398,6 +398,7 @@ fn collect_observations(
                     box_hovered,
                 ),
                 box_showing,
+                append_text: runtime.as_ref().and_then(|rt| rt.added_append_text(actor)),
             },
         );
     }
@@ -673,7 +674,7 @@ fn issue_actions(
                     scopes,
                     *trigger,
                     reaches_boxes,
-                    state.break_latch,
+                    state.broken_talk_start(),
                 ));
             }
         }
@@ -706,7 +707,7 @@ fn clear_hover_residency(world: &mut World, seat: GhostSeatId, scopes: &[u32]) {
 /// 箱に届くなら（`reaches_boxes`）箱の手動の位置も捨てて箱を隠す印を立てる（印は次の台詞の頭で
 /// 文字の層が自分で下ろす）。時間切れの数え方には触らない。返すのは印の立っている scope。
 ///
-/// `break_latch`（中断の後にトークが始まっていない）なら、同じフレームの追記で足された字も中断した
+/// `broken_talk_start`（中断したトークの始まり）が在れば、そのトークの追記で足された字も中断した
 /// 台詞の物なので、文字の層に追記を閉じさせてから隠す。
 ///
 /// 文字層ランタイムを借りられなければ当該の行動だけを見送って誤りレベルで記録する（印が
@@ -716,7 +717,7 @@ fn hide_scope_boxes(
     scopes: &[u32],
     trigger: VisibilityTrigger,
     reaches_boxes: bool,
-    break_latch: bool,
+    broken_talk_start: Option<TimePoint>,
 ) -> Vec<u32> {
     let Ok(mut runtime) = runtime.try_borrow_mut() else {
         error!(
@@ -726,8 +727,8 @@ fn hide_scope_boxes(
         );
         return Vec::new();
     };
-    if break_latch {
-        runtime.close_append();
+    if let Some(start) = broken_talk_start {
+        runtime.close_append(start);
     }
     let mut hidden = Vec::new();
     for &scope in scopes {

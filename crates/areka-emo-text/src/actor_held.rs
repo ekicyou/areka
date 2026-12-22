@@ -40,7 +40,9 @@ impl TextLayerRuntime {
     /// フレームの頭で 1 回呼ぶ。`frame_now` までに時刻の来た物を届いた順に当て、列の頭の物が
     /// 待っている時刻を返す（待っている物が無ければ `None`）。
     pub fn advance(&mut self, frame_now: TimePoint) -> Option<TimePoint> {
-        self.appended_now = None;
+        if let Some(append) = &mut self.append {
+            append.next_frame();
+        }
         while let Some(item) = self.held.pop_due(frame_now) {
             self.apply_held(item);
         }

@@ -292,8 +292,8 @@ pub struct TextLayerRuntime {
     /// 「箱を隠す印」の立っているスコープ（`actor_box.rs` の `hide_boxes`）。台詞の頭（`ClearAll`）か、
     /// 追記で字が足されたとき（`actor_append.rs`）に下ろす。
     hidden_boxes: BTreeMap<ActorKey, append::HiddenScope>,
-    /// 今のフレームで追記の始まりを当てた後に、字の足されたスコープ（当てていなければ `None`）。
-    appended_now: Option<BTreeSet<ActorKey>>,
+    /// 最後に始まった追記（全消しで消える・`actor_append.rs`）。
+    append: Option<append::CurrentAppend>,
     /// 今のシェルの箱の束の置き場所の表（箱の束の受け取りが入れ、毎フレームの箱の同期が引く）。
     box_layout: BoxLayout,
     /// 箱の場所 → 登録済みの置き場所（`routing`・`layout_input` と対・`actor_box.rs` の `sync_boxes`）。
@@ -399,7 +399,7 @@ impl TextLayerRuntime {
             surface_resolver: None,
             box_font_dirs: Vec::new(),
             hidden_boxes: BTreeMap::new(),
-            appended_now: None,
+            append: None,
             box_layout: BoxLayout::default(),
             box_sites: HashMap::new(),
             box_shell_size: HashMap::new(),
@@ -473,7 +473,7 @@ impl TextLayerRuntime {
                 self.choice_snapshot.clear();
                 // 箱を隠す印は次の台詞の頭まで。
                 self.hidden_boxes.clear();
-                self.appended_now = None;
+                self.append = None;
                 self.forget_all_manual(StopReason::Cleared);
             }
             // 他コマンドは全域クリアを要さない。`Cursor` の warn-once は純粋層 `state.apply_cue` が担い、
@@ -498,10 +498,13 @@ impl TextLayerRuntime {
             advance_state(&mut self.state, self.surface_resolver.as_deref(), cue)
         };
         if self.glyphs_at(&place) > glyphs {
-            self.note_added_glyphs(&place.actor);
+            self.note_added_glyphs(&place);
         }
         if matches!(cue.command, CueCommand::Choice { .. }) {
             self.settle_late_choice(&place);
+        }
+        if matches!(cue.command, CueCommand::Clear) {
+            self.settle_scope_choices(&cue.actor);
         }
         // 全消しの後だけ、作りたてと同じで面を持たない場所を外す（面を持つ場所は次のフレームで
         // 画面を消すので残す・空回しの写しでは呼ばない）。
@@ -744,6 +747,7 @@ fn is_settled_ordinal(state: &crate::state::ActorTextState, ordinal: usize) -> b
         .any(|span| span.ordinal == ordinal && state.is_settled_choice(span))
 }
 
+pub use append::AddedAppendText;
 pub use boxes::ShownBox;
 #[cfg(test)]
 pub(crate) use present::choice_ranges;

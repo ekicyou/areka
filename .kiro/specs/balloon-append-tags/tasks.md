@@ -299,3 +299,11 @@
 - 8.3: 実機の確かめ（11）の前に補助プロセスを作り直し、`tools/sync-helpers.ps1` で並べる。古い補助プロセスのままだと、試し読みの行が WARN で残る。
 - 8.3（範囲外の見立て）: `crates/areka/tests/emo2_real_run/common.rs` の `LOAD_RETURNED_FALSE`（と `common_tests.rs`・`doc/testing.md` 181 行目）は `LOAD 失敗（観測・ack[0]）` を探すが、補助プロセスが書くのは `LOAD 失敗（ack 0）`（`window.rs`）。実機の走りが LOAD の失敗を見つけられない。完了時の棚卸で扱う。
 - 10: 同じスコープのバルーンと箱に選択肢が分かれ、追記の台本が `\c` で片方を消すと、表示が終わるまで kanade の帳簿には残る（`choice_carry.rs` は台本の頭で帳簿を作り、`\c` で減らさない）。残った選択肢を選ぶとイベントは送られ、ゴーストが台本を返さないと再生機が `carried_choice_missing` を記録して残りの先頭で待ちを終える。読んで見つけただけで、再現はしていない。完了時の棚卸で扱う。
+- 完了時にその場で解決:
+  - 1.2 の clippy の警告: `choice_carry` を `Box` に入れた。ふつうのトークの確保は増えない。
+  - 3.3 の `BootVersion` 中の `ChoiceWaiting`: 起こらない。kanade は SHIORI との往復が終わるまで受信箱を読まず、`BootVersion` はその往復の中だけにある。試験で固定した。
+  - 7.2 の行き違い 3 つ: 追記のトークの始まりを `TalkAppended` 1 つで知らせ、中断した台詞の追記かどうかを始まりの時刻で見分ける形にして閉じた。
+  - 8.3 の `LOAD_RETURNED_FALSE`: 補助プロセスが書く文に合わせ、書く側の文と照合する試験を足した。
+  - 10 の分かれた選択肢: 文字の層が、`\c` でそのスコープのほかの行き先の選択肢も字にする。
+  - 最終検証の指摘: 待ちを捨てた記録の理由・要件 6.6 と 11.2 の層をまたぐ試験・互換の表の 2 か所。
+- 完了時に brief へ申し送り 4 件: `element-keyframe-image`・`parallel-visual-script`・`talk-flow-tags`・`present-emit-tail-latency`。起票 0 件。

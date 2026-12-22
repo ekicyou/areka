@@ -471,3 +471,51 @@ fn a_live_choice_in_another_box_of_the_scope_keeps_choice_active() {
     f.rt.settle_choices_at(&box_a);
     assert!(!f.rt.choice_active(&actor), "両方の箱が済むと偽");
 }
+
+/// `\c` は今の行き先の字だけを消し、そのスコープのほかの行き先（バルーン・別の箱・まだ現れていない
+/// 選択肢も）に残る選択肢を字にする。アンカーとほかのスコープ、後から足した選択肢は選べるまま。
+#[test]
+fn clear_settles_the_choices_left_in_the_other_places_of_the_scope() {
+    let mut f = super::box_sync_tests::fixture();
+    let rt = &mut f.rt;
+    let mut cues = vec![choice("0", "x")];
+    cues.extend(anchor("0", "link"));
+    cues.push(choice("1", "other"));
+    for c in &cues {
+        rt.apply_cue(c);
+    }
+    seed_snapshot(rt, "0");
+    seed_snapshot(rt, "1");
+    rt.inject_choice_hover_at(&balloon("0"), Some(0));
+    rt.inject_choice_hover_at(&balloon("1"), Some(0));
+    f.show("0");
+    f.rt.apply_cue(&select("0", "a"));
+    f.rt.apply_cue(&choice_cue("0", ms(60_000), "late", "遅い", &[]));
+    f.rt.apply_cue(&select("0", "b"));
+    f.rt.apply_cue(&choice("0", "y"));
+    let box_a = f.key(0, "a");
+    let actor = ActorKey::from("0");
+    assert_eq!(row_kinds(&f.rt, "0").len(), 2, "前提: 選択肢とアンカーの行");
+
+    f.rt.apply_cue(&instant("0", CueCommand::Clear));
+
+    let live = |key: &PlaceKey| f.rt.state().place_state(key).unwrap().has_live_choice();
+    assert!(!live(&balloon("0")) && !live(&box_a), "字になる");
+    assert!(!f.rt.choice_active(&actor));
+    assert_eq!(row_kinds(&f.rt, "0"), vec![(SpanKind::Anchor, 1)]);
+    assert_eq!(hover(&f.rt, "0"), None);
+    assert!(live(&balloon("1")), "ほかのスコープ");
+    assert_eq!(row_kinds(&f.rt, "1"), vec![(SpanKind::Choice, 0)]);
+    assert_eq!(hover(&f.rt, "1"), Some(0));
+    assert_eq!(
+        settled_flags(f.rt.state(), "0"),
+        vec![(SpanKind::Choice, true), (SpanKind::Anchor, false)]
+    );
+
+    f.rt.apply_cue(&select("0", "a"));
+    f.rt.apply_cue(&choice("0", "z"));
+    assert!(f.rt.choice_active(&actor), "消した後に足した選択肢");
+    f.rt.apply_cue(&select("0", "b"));
+    f.rt.apply_cue(&instant("0", CueCommand::Clear));
+    assert!(!f.rt.choice_active(&actor), "空の行き先の \\c でも同じ");
+}

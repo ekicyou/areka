@@ -6,9 +6,9 @@ use dola::{TimePoint, TimeSpan};
 use super::super::talk_lifecycle::moved_time;
 use super::wait::decide_timeout;
 use super::{
-    BalloonVisibilityState, BeforeStart, ContentDecisions, MeasurementDiscardReason,
-    ScopeVisibility, TalkLifecycleSignal, TalkTimeout, VisibilityAction, VisibilityDecision,
-    VisibilityLogEvent, VisibilityObservations, VisibilityTrigger,
+    BalloonVisibilityState, ContentDecisions, MeasurementDiscardReason, ScopeVisibility,
+    TalkLifecycleSignal, TalkTimeout, VisibilityAction, VisibilityDecision, VisibilityLogEvent,
+    VisibilityObservations, VisibilityTrigger,
 };
 
 /// 本フレームの可視性遷移を決める（純関数・`World` / GPU / 時計に触れない）。
@@ -113,14 +113,16 @@ fn apply_lifecycle_signals(
     let mut breaks = Vec::new();
     for signal in &obs.lifecycle {
         match *signal {
-            TalkLifecycleSignal::TalkStarted { talk_id, .. } => {
-                state.before_start = BeforeStart {
-                    talk_timeout: state.talk_timeout,
-                    break_covers_boxes: state.break_covers_boxes,
-                };
+            TalkLifecycleSignal::TalkStarted { at, talk_id }
+            | TalkLifecycleSignal::TalkAppended { at, talk_id } => {
+                // 追記は前のトークの待ち時間を引き継ぎ、箱の字も前の台詞の物のまま。
+                if matches!(signal, TalkLifecycleSignal::TalkStarted { .. }) {
+                    state.talk_timeout = TalkTimeout::Default;
+                    state.break_covers_boxes = false;
+                }
                 state.talk_id = talk_id;
+                state.talk_start = Some(at);
                 state.talk_end = None;
-                state.talk_timeout = TalkTimeout::Default;
                 state.talk_had_choice = false;
                 if let Some(deadline) = state.deadline.take() {
                     logs.push(VisibilityLogEvent::MeasurementDiscarded {
@@ -131,7 +133,6 @@ fn apply_lifecycle_signals(
                 state.display_end = None;
                 state.signal_gap_warned = false;
                 state.break_latch = false;
-                state.break_covers_boxes = false;
                 // `per_scope.last_glyphs` は**保持する**。直後に届く全消去の観測がゼロへの
                 // 下降エッジとして読まれ、会話冒頭の全非表示を導く。
             }
@@ -170,10 +171,6 @@ fn apply_lifecycle_signals(
             TalkLifecycleSignal::ChoiceShown { .. } => {
                 state.talk_had_choice = true;
             }
-            TalkLifecycleSignal::TalkAppended { .. } => {
-                state.talk_timeout = state.before_start.talk_timeout;
-                state.break_covers_boxes |= state.before_start.break_covers_boxes;
-            }
             TalkLifecycleSignal::OriginMoved(notice) => {
                 // 動かすのは表示の終わりだけ。期限はトークの終わりの後にだけ在り、置き直しの知らせは
                 // トークが終わる前にしか届かない。
@@ -206,8 +203,12 @@ fn decide_user_break(
 
     let mut hidden: Vec<u32> = Vec::new();
     for (&scope, observed) in &obs.scopes {
+        let box_text = observed.box_showing
+            || observed
+                .append_text
+                .is_some_and(|text| text.in_box && state.is_broken_append(text.append_at));
         if !observed.visible
-            && !(observed.box_showing
+            && !(box_text
                 && hide_reaches_boxes(VisibilityTrigger::UserBreak, state.break_covers_boxes))
         {
             continue;
@@ -249,6 +250,9 @@ fn decide_content(
     // 決定論の一部として固定する。
     for (&scope, observed) in &obs.scopes {
         let visible = observed.visible && !broken.contains(&scope);
+        let latched = observed.append_text.map_or(state.break_latch, |text| {
+            state.is_broken_append(text.append_at)
+        });
 
         // 初見の scope は「まだ 1 文字も置かれていない」ところから始める。装着直後の観測が
         // ゼロなら以後もエッジは立たず、そのまま不可視で据え置かれる。
@@ -277,9 +281,10 @@ fn decide_content(
         previous.last_glyphs = glyphs;
         previous.last_clear_count = observed_glyphs.clear_count;
 
-        if glyphs > show_baseline && !visible && !state.break_latch {
+        if glyphs > show_baseline && !visible && !latched {
             // 中断の掛け金が掛かっている間は見送る——止めた台本の文字は再生を止めた後も時刻の
-            // 進行だけで増えうる。見送りでは記録を作らない（毎フレームの判定は無音）。
+            // 進行だけで増えうる。見送りでは記録を作らない（毎フレームの判定は無音）。中断の後に始まった
+            // 追記の字は、始まりの知らせがまだ届いていなくても見送らない。
             previous.prev_visible = true;
             shown.push(scope);
             logs.push(VisibilityLogEvent::Transition {

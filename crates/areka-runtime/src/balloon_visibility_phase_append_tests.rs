@@ -21,7 +21,6 @@ const STARTED: TalkLifecycleSignal = TalkLifecycleSignal::TalkStarted {
     at: SIGNAL_AT,
     talk_id: None,
 };
-const APPENDED: TalkLifecycleSignal = TalkLifecycleSignal::TalkAppended { at: SIGNAL_AT };
 
 fn cue(at: u32, command: CueCommand, duration: u32) -> TalkCue {
     TalkCue::scheduled(
@@ -31,6 +30,13 @@ fn cue(at: u32, command: CueCommand, duration: u32) -> TalkCue {
         command,
         ms(duration),
     )
+}
+
+fn appended(at: u32) -> TalkLifecycleSignal {
+    TalkLifecycleSignal::TalkAppended {
+        at: at_ms(at.into()),
+        talk_id: None,
+    }
 }
 
 fn append(at: u32) -> TalkCue {
@@ -90,6 +96,14 @@ impl Rig {
         rig
     }
 
+    /// 普通のバルーンの場所で見えている字の数（隠す印が立っている間は増えない）。
+    fn shown_glyphs(&self, now: u32) -> usize {
+        let actor = ActorKey::from("0");
+        self.runtime
+            .borrow()
+            .balloon_shown_glyphs(&actor, None, at_ms(now.into()))
+    }
+
     fn frame(&mut self, now: u32, signals: &[TalkLifecycleSignal], cues: &[TalkCue]) -> Issued {
         let now = at_ms(now.into());
         {
@@ -114,6 +128,9 @@ impl Rig {
             Place::Window => observed.visible = self.out,
             Place::Box => {
                 observed.box_showing = self.out;
+                if let Some(text) = &mut observed.append_text {
+                    text.in_box = true;
+                }
                 // 箱のある絵の間は、窓に出ている字は 0。
                 observed.visible_glyphs = Some(GlyphObservation {
                     count: 0,
@@ -149,8 +166,8 @@ impl Rig {
 #[test]
 fn a_break_in_the_frame_of_an_append_hides_unless_text_was_added_after_it() {
     let text = || cue(250, CueCommand::Text("は".into()), 0);
-    let break_first = [BREAK, STARTED, APPENDED];
-    let append_first = [STARTED, APPENDED, BREAK];
+    let break_first = [BREAK, appended(250)];
+    let append_first = [appended(250), BREAK];
     for place in [Place::Window, Place::Box] {
         for (name, signals, cues, comes_back) in [
             ("中断 → 字の無い追記", break_first, vec![append(250)], false),
@@ -205,11 +222,11 @@ fn a_break_in_the_frame_of_an_append_hides_unless_text_was_added_after_it() {
 #[test]
 fn a_window_kept_hidden_comes_back_with_the_next_added_text() {
     let mut rig = Rig::talking(Place::Window);
-    rig.frame(250, &[BREAK, STARTED, APPENDED], &[append(250)]);
+    rig.frame(250, &[BREAK, appended(250)], &[append(250)]);
     assert!(!rig.out, "前提: 隠れている");
     rig.frame(
         1_000,
-        &[STARTED, APPENDED],
+        &[appended(1_000)],
         &[append(1_000), cue(1_000, CueCommand::Text("は".into()), 0)],
     );
     assert!(rig.out);
@@ -236,5 +253,62 @@ fn an_ordinary_talk_in_the_frame_of_the_break_is_shown() {
             },
             "{place:?}"
         );
+    }
+}
+
+/// 隠れた場所に追記の字と中断が同じフレームで着くと、隠れたままになる。字が追記の始まりと同じ
+/// フレームでも、後のフレームでも同じ。
+#[test]
+fn text_added_to_a_hidden_place_in_the_frame_of_a_break_stays_hidden() {
+    let text = |at| cue(at, CueCommand::Text("はい".into()), 500);
+    for place in [Place::Window, Place::Box] {
+        for later in [false, true] {
+            let mut rig = Rig::talking(place);
+            rig.frame(250, &[BREAK], &[]);
+            assert!(!rig.out, "前提: 隠れている");
+            let start = appended(1_000);
+            if later {
+                rig.frame(1_000, &[start], &[append(1_000)]);
+                rig.frame(1_100, &[BREAK], &[text(1_100)]);
+            } else {
+                rig.frame(1_000, &[start, BREAK], &[append(1_000), text(1_000)]);
+            }
+            let hidden = rig.shown_glyphs(1_100);
+            for now in [1_600, 5_000] {
+                assert!(!rig.frame(now, &[], &[]).window_shown, "{place:?} {later}");
+                if matches!(place, Place::Box) {
+                    assert_eq!(rig.shown_glyphs(now), hidden, "箱が出ない（{later}）");
+                }
+            }
+        }
+    }
+}
+
+/// 中断の後に始まった追記を、文字の層だけが先に受け取っても、足した字は出る（知らせは次のフレーム）。
+#[test]
+fn an_append_whose_notice_comes_a_frame_late_is_still_shown() {
+    let text = |at| cue(at, CueCommand::Text("は".into()), 0);
+    let notice = [appended(250)];
+    for place in [Place::Window, Place::Box] {
+        let mut rig = Rig::talking(place);
+        let issued = rig.frame(250, &[BREAK], &[append(250), text(250)]);
+        let shown_at_once = Issued {
+            box_hidden: false,
+            window_shown: matches!(place, Place::Window),
+        };
+        assert_eq!(
+            issued, shown_at_once,
+            "{place:?}: 字のある追記はそのフレームに出る"
+        );
+        rig.frame(266, &notice, &[]);
+        assert!(rig.out, "{place:?}");
+
+        let mut rig = Rig::talking(place);
+        rig.frame(250, &[BREAK], &[append(250)]);
+        assert!(!rig.out, "{place:?}: 字が無い間は隠れる");
+        let hidden = rig.shown_glyphs(250);
+        let issued = rig.frame(266, &notice, &[text(266)]);
+        assert_eq!(issued.window_shown, matches!(place, Place::Window));
+        assert_eq!(rig.shown_glyphs(266), hidden + 1, "{place:?}");
     }
 }

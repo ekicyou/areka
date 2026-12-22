@@ -134,8 +134,8 @@ crates/areka/src/runtime_tests/append_script_tests.rs  # 層をまたぐ流れ
 | `crates/areka-ghost/src/dispatcher.rs`（574） | 古いトークへ待ちを残すよう頼む、始まらなかったときに終わりを受け口へ送る |
 | `crates/areka-ghost/src/config.rs`（399） | `read_append` へ `areka_sakura::append::read_append` を入れる |
 | `crates/areka-runtime/src/scope_cue.rs` | `ScopeGate` が 2 つの知らせを内側へ渡す |
-| `crates/areka-runtime/src/talk_lifecycle.rs`（355） | `TalkAppended` を送る、待ちの始まりで `ChoiceShown` を送る |
-| `crates/areka-runtime/src/{balloon_visibility.rs(551), balloon_visibility_decision.rs(295)}` | 前のトークの待ち時間を 1 つ控え、`TalkAppended` で戻す |
+| `crates/areka-runtime/src/talk_lifecycle.rs`（355） | 追記のトークの始まりを `TalkAppended` で知らせる、待ちの始まりで `ChoiceShown` を送る |
+| `crates/areka-runtime/src/{balloon_visibility.rs(551), balloon_visibility_decision.rs(295)}` | `TalkAppended` では、前のトークの待ち時間を既定へ戻さない |
 | `crates/areka-runtime/src/{consumer_ledger.rs(461), consumer_ledger_test_support.rs}` | 運搬名 `\C` の行（担当は文字の層）と見本 |
 | `crates/areka-emo-text/src/state.rs`（755） | `TextItem::Seam`、合図の腕、切った回数、子の宣言 |
 | `crates/areka-emo-text/src/state_reveal_fade.rs`（192） | 現れ方の列を切る |
@@ -479,7 +479,7 @@ fn choice_wait_dropped(&mut self) {}
 - `Start` で `meta.choice_carry` を取り出し、`compile_carrying` と、最初の刻みの `seed_choices` に渡す。
 - `ResolveChoice` が区切りより先に着いたら（`Armed`、または再生中で `choice_carry` が在る）、ID を 1 つ覚えて続ける。区切りに着いた刻みで、`ChoiceWaiting` も待ちの始まりも知らせずに、その ID で解いて同じ時刻のまま進める。ID が照合の列に無ければ `error!` を残し、列の先頭の ID で解く。kanade はすでに待ちを終えているので、ここで止まると終わらないトークになる。
 - **消えた選択肢**（3.13）: `PendingChoice` にスコープを足し、`step` が `CueCommand::Clear` を配ったとき、そのスコープの選択肢を列から外す。`ClearAll` なら全部外す。選択待ちの区切りに着いて列が空なら、止まらずに解いて進む。待ちを知らせないので、kanade は `TalkDone` で帳簿を消す。`runtime.rs:228-229` の「選択肢が 1 件も無い区切りでも止まる」という説明も直す。1 つの台本に `\q` と `\c` を書いた場合も、同じ所で直る。
-- **箱と `\c`**: 文字の層の `\c` は、スコープの今の行き先（バルーンか箱の一方）だけを消す。再生機はスコープで外すので、同じスコープのバルーンと箱の両方に選択肢があり、片方だけを消したときは、残った方も待ちから外れて字として残る。箱は areka だけの機能で、待ちが終わらなくなる側には倒れないので受け入れ、§8 に書く。
+- **箱と `\c`**: 文字の層の `\c` は、スコープの今の行き先（バルーンか箱の一方）だけを消す。再生機はスコープで外すので、同じスコープのバルーンと箱の両方に選択肢があり、片方だけを消したときは、残った方も待ちから外れる。文字の層は、同じ合図でそのスコープのほかの行き先の選択肢も字にし、押せないようにする。箱は areka だけの機能で、待ちが終わらなくなる側には倒れないので受け入れ、§8 に書く。
 - `choice_carry` の無いトークでは、今の `warn!` と動きを変えない。
 - `SakuraMsg::KeepChoiceWait { reply }` を受けたら、残っている選択肢（再生中なら再生機の列、`Armed` なら引き継いだ列、`Idle` なら空）を `reply` で返し、`choice_wait_kept` を、再生中なら再生機の受け口へ（`announce_choice_wait` と同じ形の口を再生機に足す）、`Armed` ならまだ登録していない `self.sinks` へ配って続ける。待ちの状態は変えない。
 
@@ -556,12 +556,12 @@ TextItem::Seam { tail: Arc<[(Arc<str>, StyleId)]> }
 
 #### BalloonTimeoutCarry
 
-- `BalloonLifecycleSink::emit` は、追記の合図なら `TalkStarted` の直後に `TalkLifecycleSignal::TalkAppended { at }` を送る。
-- 判断の側は、`TalkStarted` で待ち時間を既定へ戻す前に、今の値を 1 つ控える。`TalkAppended` で控えを戻す。「時間切れなし」も値の 1 つなので同じに戻る。追記の台本に `\![set,balloontimeout,時間]` があれば、後から届く今の知らせが上書きする。
+- `BalloonLifecycleSink::emit` は、トークの最初の合図が追記の合図なら、`TalkStarted` の代わりに `TalkLifecycleSignal::TalkAppended { at, talk_id }` を送る。2 つに分けると、その間で受信が区切られたフレームが、追記をふつうの台詞と取り違える。
+- 判断の側は、`TalkStarted` では待ち時間を既定へ戻し、`TalkAppended` では今の値を残す。「時間切れなし」も値の 1 つなので同じに残る。追記の台本に `\![set,balloontimeout,時間]` があれば、後から届く今の知らせが上書きする。
 - 計り直しの起点は今のまま（トークの終わりと占有の終わりの早い方）で、追記の台本の終わりから数え始める。
 - 引き継いだ選択肢の待ちで終わったトークには、選択肢の合図が無いことがある。今の式では、起点が字の終わりになり、待ちが解けた瞬間にバルーンが時間切れになる。そこで受け口の `choice_wait_began` でも `ChoiceShown` を送り（1 トークに 1 回。時刻は受け口が持つ `TalkClock` の今の時刻）、待ちが解けた時刻から数えさせる。
-- 利用者の中断と追記の始まりが同じフレームに着くと、中断の掛け金が `TalkStarted` で解け、今の `hide_reaches_boxes` は「箱の字は新しい台詞の物」とみなして箱を隠さない。追記では箱の字は前の台詞の物なので、同じフレームで `TalkAppended` も着いていれば箱も隠す（要件 4.2）。
-- 箱に届くかは `break_covers_boxes`（箱の字が、中断した台詞の物か）で決める。中断で立て、トークの始まりで控えてから下ろし、`TalkAppended` で控えと合わせる。中断が追記の始まりより後なら（掛け金が立ったまま）、隠す前に `TextLayerRuntime::close_append` を呼び、足した字も隠す。`hide_boxes` は隠した印が残るかを返し、残るスコープの窓は同じフレームで出し直さない。
+- 利用者の中断と追記の始まりが同じフレームに着くと、中断の掛け金がトークの始まりで解け、今の `hide_reaches_boxes` は「箱の字は新しい台詞の物」とみなして箱を隠さない。追記では箱の字は前の台詞の物なので、始まりが `TalkAppended` なら箱も隠す（要件 4.2）。
+- 箱に届くかは `break_covers_boxes`（箱の字が、中断した台詞の物か）で決める。中断で立て、`TalkStarted` で下ろす（`TalkAppended` では下ろさない）。掛け金が立っているときは、中断したトークの始まりの時刻と追記の始まりの時刻を比べる。追記の方が後でなければ、その追記は中断した台詞の物なので、隠す前に `TextLayerRuntime::close_append` を呼び、足した字も隠す。追記の方が後なら、始まりの知らせがまだ届いていなくても、そのフレームで字を出す。`hide_boxes` は隠した印が残るかを返し、残るスコープの窓は同じフレームで出し直さない。
 
 ### 警告
 
@@ -599,7 +599,7 @@ pub const HELPER_DEBUG_PREFIX: &str = "[helper:debug] ";
 | `ChoiceState` | areka-kanade | `timeout_directive: Option<TimeDelta>`・`reached: bool` |
 | `PendingChoice` | dola | スコープ |
 | `State` | areka-kanade | `choice_left: Option<ChoiceState>`。1 つの入力の処理と、その中の翻訳の往復の間だけ在る |
-| `TalkLifecycleSignal` | areka-runtime | `TalkAppended { at }` |
+| `TalkLifecycleSignal` | areka-runtime | `TalkAppended { at, talk_id }` |
 | `TextMsg` | areka-emo-text | `ChoiceWaitKept`・`ChoiceWaitDropped` |
 | `TextItem` | areka-emo-text | `Seam { tail }` |
 

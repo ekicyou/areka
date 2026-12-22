@@ -148,18 +148,15 @@ impl TextLayerRuntime {
     /// 隠した時刻を変えない。今のフレームの追記でもう字が足されていれば立てない。
     /// 返すのは印が立っているか。
     pub fn hide_boxes(&mut self, actor: &ActorKey) -> bool {
-        if self
-            .appended_now
-            .as_ref()
-            .is_some_and(|added| added.contains(actor))
-        {
+        let begun_now = self.append.as_ref().filter(|append| append.begun_now);
+        if begun_now.is_some_and(|append| append.added.iter().any(|key| key.actor == *actor)) {
             debug!(actor = %actor, "同じフレームの追記で字が足されたので、箱を隠す印を立てない");
             return false;
         }
         debug!(actor = %actor, "箱を隠す印を立てた（次の台詞の頭まで）");
         let hidden = HiddenScope {
             at: self.last_frame,
-            appended: self.appended_now.is_some(),
+            appended: begun_now.is_some(),
         };
         self.hidden_boxes.entry(actor.clone()).or_insert(hidden);
         self.shown_boxes.remove(actor);

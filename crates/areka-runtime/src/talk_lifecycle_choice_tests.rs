@@ -175,18 +175,28 @@ fn append_cue() -> TalkCue {
     )
 }
 
-/// 追記の合図で、開始の直後（同じ cue の他の知らせより前）に 1 回だけ送る。
+/// 追記の合図で始まるトークの始まりは、`TalkStarted` と 2 つに分けず `TalkAppended` 1 つで送る。
 #[test]
-fn append_cue_sends_talk_appended_right_after_talk_started() {
+fn an_append_talk_starts_with_talk_appended_alone() {
     let (registered, rx) = registered();
-    let signals = run_talk(&registered, &rx, vec![append_cue(), text("0")]);
+    let talk_id = TalkId(7);
+    let mut sink = registered.clone_box();
+    sink.begin_talk(
+        talk_id,
+        areka_sakura::contract::ScriptOrigin::GHOST,
+        &Default::default(),
+    );
+    sink.emit(append_cue());
+    sink.emit(text("0"));
+    drop(sink);
+    let signals: Vec<_> = rx.try_iter().collect();
     assert!(
         matches!(
             signals[..],
             [
-                TalkLifecycleSignal::TalkStarted { .. },
                 TalkLifecycleSignal::TalkAppended {
-                    at: dola::TimePoint::ZERO
+                    at: dola::TimePoint::ZERO,
+                    talk_id: Some(TalkId(7)),
                 },
                 TalkLifecycleSignal::DisplayEndAt { .. },
                 TalkLifecycleSignal::TalkEnded { .. },

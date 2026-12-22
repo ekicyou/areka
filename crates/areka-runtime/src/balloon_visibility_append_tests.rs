@@ -18,7 +18,10 @@ use super::*;
 use crate::talk_clock::TalkClock;
 use crate::talk_lifecycle::BalloonLifecycleSink;
 
-const APPENDED: TalkLifecycleSignal = TalkLifecycleSignal::TalkAppended { at: SIGNAL_AT };
+const APPENDED: TalkLifecycleSignal = TalkLifecycleSignal::TalkAppended {
+    at: SIGNAL_AT,
+    talk_id: None,
+};
 const BREAK: TalkLifecycleSignal = TalkLifecycleSignal::UserBreak { at: SIGNAL_AT };
 const STARTED: TalkLifecycleSignal = TalkLifecycleSignal::TalkStarted {
     at: SIGNAL_AT,
@@ -33,10 +36,10 @@ fn talk(
     append: bool,
     setting: Option<TalkTimeout>,
 ) -> Option<TimePoint> {
-    let mut frame = Frame::new(&[(0, seen(3, true))]).at(end).talk_started();
-    if append {
-        frame = frame.signal(APPENDED);
-    }
+    let mut frame =
+        Frame::new(&[(0, seen(3, true))])
+            .at(end)
+            .signal(if append { APPENDED } else { STARTED });
     if let Some(timeout) = setting {
         frame = frame.signal(TalkLifecycleSignal::BalloonTimeout {
             at: SIGNAL_AT,
@@ -141,24 +144,19 @@ fn a_carried_choice_wait_counts_from_the_moment_it_is_resolved() {
 /// なり、時間切れの数から外れる。間か後にふつうの台本が始まっていれば、箱の字は新しい台詞の物なので届かない。
 #[test]
 fn a_break_in_the_frame_of_an_append_reaches_boxes() {
-    let cases: [(&str, &[TalkLifecycleSignal], bool); 7] = [
-        ("中断 → 追記", &[BREAK, STARTED, APPENDED], true),
-        ("始まり → 中断 → 追記", &[STARTED, BREAK, APPENDED], true),
-        ("追記 → 中断", &[STARTED, APPENDED, BREAK], true),
-        (
-            "中断 → 追記 → 追記",
-            &[BREAK, STARTED, APPENDED, STARTED, APPENDED],
-            true,
-        ),
+    let cases: [(&str, &[TalkLifecycleSignal], bool); 6] = [
+        ("中断 → 追記", &[BREAK, APPENDED], true),
+        ("追記 → 中断", &[APPENDED, BREAK], true),
+        ("中断 → 追記 → 追記", &[BREAK, APPENDED, APPENDED], true),
         ("中断 → ふつうの台本", &[BREAK, STARTED], false),
         (
             "中断 → ふつうの台本 → 追記",
-            &[BREAK, STARTED, STARTED, APPENDED],
+            &[BREAK, STARTED, APPENDED],
             false,
         ),
         (
             "中断 → 追記 → ふつうの台本",
-            &[BREAK, STARTED, APPENDED, STARTED],
+            &[BREAK, APPENDED, STARTED],
             false,
         ),
     ];
