@@ -134,3 +134,18 @@ pub(super) fn temp_root(label: &str) -> TempRoot {
 
     TempRoot { _tmp: tmp, root }
 }
+
+/// `link` に `target` を指すジャンクションを作る（`cmd /c mklink /J`・管理者は要らない）。
+pub(crate) fn junction(link: &Path, target: &Path) {
+    std::fs::create_dir_all(link.parent().expect("親")).unwrap();
+    let out = std::process::Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .arg(link)
+        .arg(target)
+        .output()
+        .expect("cmd を起こせる");
+    assert!(
+        out.status.success() && link.exists(),
+        "ジャンクションを作れない"
+    );
+}

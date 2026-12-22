@@ -5,9 +5,12 @@ use std::path::{Path, PathBuf};
 use temp_path_kit::TempPath;
 
 use super::find_shared_shell;
-use crate::catalog::test_support::{put, put_ghost_in, two_roots};
+use crate::catalog::test_support::{junction, put, put_ghost_in, two_roots};
 use crate::catalog::{BasewareRoot, read_shell};
-use crate::catalog_roots::{BasewareRoots, InstallRoot, StoreKind, install_root};
+use crate::catalog_roots::{
+    Aliases, BasewareRoots, InstallRoot, ShellAlias, StoreKind, install_root, overlaps_alias,
+    vet_aliases,
+};
 
 /// `<base>/shell/<folder>/descript.txt` を置き、シェルのフォルダを返す。
 fn put_shell(base: &Path, folder: &str, descript: &str) -> PathBuf {
@@ -110,4 +113,114 @@ fn one_shell_is_read_as_its_entry_and_whether_the_menu_hides_it() {
     let (entry, is_hidden) = read_shell(&hidden).unwrap();
     assert_eq!((entry.dir, is_hidden), (hidden, true));
     assert_eq!(read_shell(&tmp.child("none")), Err("missing"));
+}
+
+fn shell_aliases(dirs: &[&PathBuf]) -> Aliases {
+    Aliases {
+        shells: dirs
+            .iter()
+            .map(|dir| ShellAlias {
+                ghost: "emo2".into(),
+                dir: dir.to_path_buf(),
+            })
+            .collect(),
+        ..Aliases::default()
+    }
+}
+
+/// `vet_aliases` が外した行の（フォルダ, 理由）。
+fn dropped_by_vet(roots: &BasewareRoots, dirs: &[&PathBuf]) -> Vec<(PathBuf, &'static str)> {
+    let (_, dropped) = vet_aliases(roots, shell_aliases(dirs));
+    dropped.into_iter().map(|d| (d.dir, d.reason)).collect()
+}
+
+#[test]
+fn vet_drops_aliases_overlapping_the_shared_shell_store_by_real_path() {
+    let (tmp, a, b, roots) = two_roots("catalog-shells-vet");
+    let below = put_shell(&a, "dress", "name,D");
+    let store = a.join("SHELL");
+    put(&store.join("descript.txt"), "name,Store");
+    put(&a.join("descript.txt"), "name,Above");
+    let work = tmp.child("work");
+    let linked = put_shell(&work, "linked", "name,L");
+    let inside_linked = linked.join("part");
+    put(&inside_linked.join("descript.txt"), "name,P");
+    junction(&b.join(r"shell\other-name"), &linked);
+    let free = put_shell(&work, "free", "name,F");
+
+    assert_eq!(
+        dropped_by_vet(
+            &roots,
+            &[&store, &below, &a, &linked, &inside_linked, &free]
+        ),
+        [&store, &below, &a, &linked, &inside_linked].map(|d| (d.clone(), "inside_root"))
+    );
+}
+
+#[test]
+fn vet_covers_an_empty_shell_store_but_not_a_temporary_root() {
+    let tmp = TempPath::under_target("catalog-shells-vet-stores");
+    let (plain, temporary) = (tmp.child("plain"), tmp.child("temporary"));
+    put(&plain.join("descript.txt"), "name,P");
+    std::fs::create_dir_all(plain.join("shell")).unwrap();
+    let linked = put_shell(&tmp.child("work"), "linked", "name,L");
+    junction(&temporary.join(r"shell\linked"), &linked);
+    let roots = BasewareRoots::new(vec![
+        BasewareRoot::new(plain.clone()),
+        BasewareRoot::temporary(temporary),
+    ]);
+
+    assert_eq!(
+        dropped_by_vet(&roots, &[&plain, &linked]),
+        [(plain, "inside_root")]
+    );
+}
+
+#[test]
+fn overlap_with_an_alias_is_seen_for_the_same_lower_and_upper_folders() {
+    let (tmp, a, _b, roots) = two_roots("catalog-shells-overlap");
+    let work = tmp.child("work");
+    let shell = put_shell(&work, "dev", "name,D");
+    let ghost = put_ghost_in(&work, "g", "name,G");
+    let balloon = work.join("bal");
+    put(&balloon.join("descript.txt"), "type,balloon");
+    let roots = roots.with_aliases(Aliases {
+        ghosts: vec![ghost.clone()],
+        balloons: vec![balloon.clone()],
+        ..shell_aliases(&[&shell])
+    });
+
+    for alias in [&shell, &ghost, &balloon] {
+        assert!(overlaps_alias(&roots, alias), "{alias:?}");
+        assert!(
+            overlaps_alias(&roots, &alias.join(r"new\deep")),
+            "{alias:?}"
+        );
+    }
+    assert!(overlaps_alias(&roots, &work.join("SHELL")));
+    assert!(overlaps_alias(&roots, &work));
+    assert!(!overlaps_alias(&roots, &work.join("shell").join("dev2")));
+    assert!(!overlaps_alias(&roots, &put_shell(&a, "dev", "name,A")));
+}
+
+#[test]
+fn overlap_with_an_alias_follows_junctions_even_for_folders_not_yet_created() {
+    let (tmp, a, b, roots) = two_roots("catalog-shells-overlap-junction");
+    let dev = put_shell(&tmp.child("work"), "dev", "name,D");
+    junction(&a.join(r"shell\dress"), &dev);
+    junction(&b.join("shell"), &dev);
+    let written = tmp.child("links").join("written");
+    junction(&written, &dev);
+
+    for alias in [&dev, &written] {
+        let roots = roots.clone().with_aliases(shell_aliases(&[alias]));
+        assert!(overlaps_alias(&roots, &a.join(r"shell\dress")));
+        assert!(overlaps_alias(&roots, &b.join(r"shell\new")));
+        assert!(!overlaps_alias(&roots, &a.join(r"shell\new")));
+    }
+
+    let gone = b.join(r"shell\Gone");
+    let roots = roots.with_aliases(shell_aliases(&[&gone]));
+    assert!(overlaps_alias(&roots, &dev.join("gONE")));
+    assert!(!overlaps_alias(&roots, &dev.join("other")));
 }

@@ -7,7 +7,8 @@
 //! ゴーストの中の `balloon\` との合わせ方（ゴーストの中が先・同じフォルダ名は根を隠す）もここ
 //! （`balloons_for`）。根だけの口はゴーストの中を見ない。
 //! ゴーストごとのシェルの列挙と引き当て（`shells_for`・`shell_alias_dir`）もここ。
-//! エイリアスの先の起動の 1 回の検査（`vet_aliases`）と「エイリアス由来か」（`is_alias_origin`）もここ。
+//! エイリアスの先の起動の 1 回の検査（`vet_aliases`）・「エイリアス由来か」（`is_alias_origin`）・
+//! 書く直前の「エイリアスと重なるか」（`overlaps_alias`）もここ。
 
 use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf, Prefix};
@@ -378,7 +379,7 @@ pub struct AliasUnusable {
 }
 
 /// エイリアスの先を起動の 1 回だけ調べ、使える行だけを表の順のまま残す。
-/// 置き場の項目（ゴースト・バルーンのフォルダ）と実体が同じ・その下・その上の行は `inside_root`。
+/// 置き場の項目（ゴースト・バルーンのフォルダ。一時の置き場でない根では最上位の `shell/` とその直下も）と実体が同じ・その下・その上の行は `inside_root`。
 /// 残す行は親までを実体のパスにし、末尾のフォルダは表に書いた名前のまま（名前は末尾から作るので、
 /// 末尾がジャンクションでも名前は変わらない）。
 pub fn vet_aliases(roots: &BasewareRoots, aliases: Aliases) -> (Aliases, Vec<AliasUnusable>) {
@@ -386,7 +387,18 @@ pub fn vet_aliases(roots: &BasewareRoots, aliases: Aliases) -> (Aliases, Vec<Ali
         .present()
         .flat_map(|r| [r.ghost_store(), r.balloon_store()])
         .flat_map(|store| catalog::subdirs(&store))
-        .filter_map(|(_, dir)| real_dir(&dir))
+        .map(|(_, dir)| dir)
+        .chain(
+            roots
+                .present()
+                .filter(|r| !r.is_temporary())
+                .map(BasewareRoot::shell_store)
+                .flat_map(|store| {
+                    let shells = catalog::subdirs(&store).into_iter().map(|(_, dir)| dir);
+                    std::iter::once(store).chain(shells)
+                }),
+        )
+        .filter_map(|dir| real_dir(&dir))
         .collect();
     let mut dropped = Vec::new();
     let mut vet = |kind, ghost: Option<&str>, dir: &Path, check: Result<(), &'static str>| {
@@ -497,6 +509,28 @@ pub fn is_alias_origin(roots: &BasewareRoots, dir: &Path) -> bool {
         .iter()
         .chain(a.shells.iter().map(|s| &s.dir))
         .any(|d| root_key(d) == key)
+}
+
+/// `dir` が、どれかのエイリアスのフォルダと同じ・その下・その上か（実体のパスの比べ）。
+/// まだ無いフォルダは、在る所までの実体のパスに残りの名前を継いで比べる。
+pub fn overlaps_alias(roots: &BasewareRoots, dir: &Path) -> bool {
+    let dir = real_key(dir);
+    let a = &roots.aliases;
+    a.ghosts
+        .iter()
+        .chain(&a.balloons)
+        .chain(a.shells.iter().map(|s| &s.dir))
+        .map(|alias| real_key(alias))
+        .any(|alias| dir.starts_with(&alias) || alias.starts_with(&dir))
+}
+
+/// 実体のパスを比べる鍵。まだ無い分の名前は実体の綴りが無いので、大文字と小文字を `root_key` でそろえる。
+fn real_key(dir: &Path) -> PathBuf {
+    let abs = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
+    let real = abs
+        .ancestors()
+        .find_map(|head| Some(real_dir(head)?.join(abs.strip_prefix(head).ok()?)));
+    PathBuf::from(root_key(&real.unwrap_or(abs)))
 }
 
 /// 入れる根。見えているものがあればその根、無ければ見つかるいちばん上の根。
