@@ -22,6 +22,7 @@
 //! - [`relay`] — 相互依存の循環を解く汎用転送コンポーネント。
 //! - `runtime_gate`（crate 内） — バルーンのフォルダつき・再生の開始の門つきの起こす入口（`runtime` から公開）。
 //! - [`script_raise_sink`] — `\![raise]`・`\![notify]` の受け口（台本が名前を書いたイベントを kanade へ頼む）。
+//! - [`shell_id`] — シェルの識別子と、シェルの層の記憶の置き場。
 //! - [`shiori_wiring`] — 本番の SHIORI 接続手続き（i686 helper 経由）。
 //! - [`sink`] — 本番既定の記録先コンポーネント（`LogSink`）。
 //! - [`sylphya_wiring`] — 統一プロパティシステム sylphya の起動と結線。
@@ -49,6 +50,7 @@ pub mod relay;
 pub mod runtime;
 mod runtime_gate;
 pub mod script_raise_sink;
+pub mod shell_id;
 pub mod shiori_wiring;
 pub mod sink;
 pub mod sylphya_wiring;

@@ -303,21 +303,7 @@ pub(crate) fn folder_name(dir: &Path) -> String {
 /// 値が空 → None。無い／読めない → None（読めないときは `warn!`）。探索の順は ukadoc「Install設定」
 /// に依る。
 pub fn companion_balloon(ghost_dir: &Path) -> Option<String> {
-    let path = ghost_dir.join("install.txt");
-    let bytes = match std::fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return None,
-        Err(err) => {
-            tracing::warn!(
-                event = "catalog_install_unreadable",
-                path = %path.display(),
-                error = %err,
-                "install.txt が読めない——同梱バルーンは無しとして扱う"
-            );
-            return None;
-        }
-    };
-    let text = decode(&bytes, DefaultEncoding::Ansi);
+    let text = install_text(ghost_dir)?;
     // `parse_kv_lowercased` は空の値の鍵を落とすので、行の有無は `parse_kv` で見る。
     let lines: BTreeSet<String> = parse_kv(&text)
         .keys()
@@ -327,6 +313,24 @@ pub fn companion_balloon(ghost_dir: &Path) -> Option<String> {
         .into_iter()
         .find(|key| lines.contains(*key))?;
     parse_kv_lowercased(&text).remove(first)
+}
+
+/// `<dir>/install.txt` の復号した中身。無い → 黙って None・読めない → `warn!`＋None。
+pub(crate) fn install_text(dir: &Path) -> Option<String> {
+    let path = dir.join("install.txt");
+    match std::fs::read(&path) {
+        Ok(bytes) => Some(decode(&bytes, DefaultEncoding::Ansi)),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => None,
+        Err(err) => {
+            tracing::warn!(
+                event = "catalog_install_unreadable",
+                path = %path.display(),
+                error = %err,
+                "install.txt が読めない——無いものとして扱う"
+            );
+            None
+        }
+    }
 }
 
 /// バルーンの descript の名前の値。無い鍵・空の値は `None`。素性（`Identity`）には載せない。
