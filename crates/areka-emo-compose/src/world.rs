@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-use areka_parsers::shell::{Shell, SortOrder};
+use areka_parsers::shell::{OsuwariPoint, Shell, SortOrder};
 use bevy_ecs::prelude::{Component, Entity, Resource};
 use bevy_ecs::world::World;
 
@@ -42,6 +42,10 @@ pub struct SurfaceIndex(pub HashMap<u32, Entity>);
 /// 同じ持ち主の同じ鍵は後勝ち確定済み（fold が上書きする）。
 #[derive(Debug, Default, Resource)]
 pub struct AliasMap(pub SurfaceKeys);
+
+/// 面の番号ごとのお座り位置（軸ごとに後の値が勝つ・書いていない面は載らない）。
+#[derive(Debug, Default, Resource)]
+pub(crate) struct OsuwariPoints(pub(crate) HashMap<u32, OsuwariPoint>);
 
 /// `animation-sort`／`collision-sort` の実効ソート順キー。
 ///
@@ -353,6 +357,15 @@ impl EmoWorld {
     pub fn surface(&self, id: u32) -> Option<&SurfaceMaster> {
         let entity = *self.world.resource::<SurfaceIndex>().0.get(&id)?;
         self.world.get::<SurfaceMaster>(entity)
+    }
+
+    /// 面 `id` のお座り位置（`point.osuwaripos` を書いていない面は `None`）。
+    pub fn osuwari_point(&self, id: u32) -> Option<OsuwariPoint> {
+        self.world
+            .get_resource::<OsuwariPoints>()?
+            .0
+            .get(&id)
+            .copied()
     }
 
     /// 常駐する surface id を昇順（決定的）で列挙する。

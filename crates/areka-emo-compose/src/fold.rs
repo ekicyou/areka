@@ -9,8 +9,8 @@
 //! 反映しつつ alias を収集する。参照 id が存在しない場合はパニックせず `warn` 以上で観測可能に扱う。
 
 use areka_parsers::shell::{
-    Animation, AppendTarget, Collision, DefRef, DrawMethod, Element, Shell, Surface, SurfaceAlias,
-    SurfaceAppend, same_canonical,
+    Animation, AppendTarget, Collision, DefRef, DrawMethod, Element, OsuwariPoint, PointHost,
+    Shell, Surface, SurfaceAlias, SurfaceAppend, same_canonical,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -21,7 +21,7 @@ use crate::base_image::SurfaceImages;
 use crate::method::ComposeMethod;
 use crate::nesting::{ElementKind, element_kind};
 use crate::normalized::{NormalizedElement, SurfaceMaster, Transform};
-use crate::world::{AliasMap, Records, SurfaceId, SurfaceIndex};
+use crate::world::{AliasMap, OsuwariPoints, Records, SurfaceId, SurfaceIndex};
 
 /// `Shell.definitions` を登場順に single-pass で走査し `World` へ畳み込む。
 ///
@@ -79,6 +79,24 @@ pub(crate) fn fold_shell_with(world: &mut World, shell: &Shell, records: Records
                 }
                 None => {}
             },
+            DefRef::OsuwariPoint { host, point } => {
+                let targets = match host {
+                    PointHost::Surface(i) => shell.surfaces.get(i).map(|s| &s.targets),
+                    PointHost::Append(i) => shell.appends.get(i).map(|a| &a.targets),
+                };
+                match targets {
+                    Some(targets) => fold_osuwari_point(world, targets, point),
+                    None if records.emits() => {
+                        // 転記層と定義ストリームの不整合（本来生じない）。パニックせず観測可能化する。
+                        tracing::warn!(
+                            target: "areka_emo_compose",
+                            ?host,
+                            "DefRef::OsuwariPoint の持ち主が範囲外を指す: スキップ"
+                        );
+                    }
+                    None => {}
+                }
+            }
             // `DefRef` は `#[non_exhaustive]`。未知の定義種別はパニックせず観測可能化する。
             other if records.emits() => {
                 tracing::warn!(
@@ -395,6 +413,21 @@ fn fold_append(
     }
 }
 
+/// 持ち主の見出しの番号のうち、この時点で在る番号へ、点を軸ごとに上書きする。
+///
+/// 見出しの記録と無い番号の記録は、直前の持ち主のブレスの畳み込みが出しているので、ここでは出さない。
+fn fold_osuwari_point(world: &mut World, targets: &[AppendTarget], point: OsuwariPoint) {
+    for id in expand_targets_with(targets, Records::Quiet) {
+        if !world.resource::<SurfaceIndex>().0.contains_key(&id) {
+            continue;
+        }
+        let mut points = world.get_resource_or_insert_with(OsuwariPoints::default);
+        let merged = points.0.entry(id).or_default();
+        merged.x = point.x.or(merged.x);
+        merged.y = point.y.or(merged.y);
+    }
+}
+
 /// 番号 `id` が、ファイル名だけで置かれた絵を持つか。
 ///
 /// [`SurfaceImages`] は面の表を組む入口（[`crate::EmoWorld::build_with_images`]）が畳み込みの前に
@@ -618,3 +651,7 @@ mod merge_tests;
 #[cfg(test)]
 #[path = "fold_method_tests.rs"]
 mod method_tests;
+
+#[cfg(test)]
+#[path = "fold_osuwari_point_tests.rs"]
+mod osuwari_point_tests;
