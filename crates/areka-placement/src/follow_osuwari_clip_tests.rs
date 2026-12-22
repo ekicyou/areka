@@ -1,9 +1,9 @@
 //! お座りの相手の矩形での位置と見切れ（[`super::seat_position`]・[`super::is_clipped`]）の檻。
 
 use super::{
-    AxisRatio, AxisRatios, MonitorChoice, MonitorFrame, MonitorId, MonitorPick, PointPx, RectPx,
-    SeatCause, SeatInput, SeatOutcome, SizePx, WindowPoints, is_clipped, pick_monitor,
-    seat_position,
+    AxisRatio, AxisRatios, ClipState, MonitorChoice, MonitorFrame, MonitorId, MonitorPick, PointPx,
+    RectPx, SeatCause, SeatInput, SeatOutcome, SeatedOn, SizePx, WindowPoints, is_clipped,
+    pick_monitor, seat_position,
 };
 use crate::osuwari_args::{Margin, OsuwariSpec, parse_osuwari_tokens};
 
@@ -72,6 +72,8 @@ fn seat(
         offset_px: pt(spec.x, spec.y),
         ratio,
         last_placed: None,
+        clip: ClipState::Clear,
+        window_dpi: 96,
     };
     seat_position(&input, cause).unwrap()
 }
@@ -226,6 +228,20 @@ fn clipped_drag_remembers_ratio_inside_base_rect() {
 }
 
 #[test]
+fn clipped_drag_leaves_no_ratio_from_the_target_rect() {
+    let got = seat(
+        &canon_frames(),
+        &["--origin=tl", "--y=-300", "--ymove", "--side=bottom"],
+        Some(rect(1800, 400, 2500, 900)),
+        NO_RATIO,
+        drag(pt(1800, 500)),
+    );
+    assert_eq!(got.seated, SeatedOn::Base);
+    assert_eq!(got.position, pt(0, 740));
+    assert_eq!(got.ratio.y, None);
+}
+
+#[test]
 fn clipped_resit_uses_the_remembered_ratio_in_base_rect() {
     let half = AxisRatios {
         x: ratio(1, 2),
@@ -336,4 +352,175 @@ fn clipped_seat_uses_base_rect_of_the_target_monitor() {
     );
     assert_eq!(got.monitor.id, MonitorId(2));
     assert_eq!(got.position, pt(1920, 1040));
+}
+
+const NEAR_RIGHT_EDGE: RectPx = rect(1500, 400, 1900, 900);
+const FITS: SizePx = WINDOW;
+const TOO_WIDE: SizePx = SizePx { w: 500, h: 300 };
+
+fn resit(
+    frames: &[MonitorFrame],
+    tokens: &[&str],
+    target: Option<RectPx>,
+    size: SizePx,
+    window_dpi: u32,
+    clip: ClipState,
+) -> SeatOutcome {
+    let spec = spec_of(tokens);
+    let input = SeatInput {
+        frames,
+        monitor: target.map_or(MonitorChoice::At(pt(0, 0)), MonitorChoice::OfTarget),
+        target,
+        size,
+        points: WindowPoints {
+            base: pt(0, 0),
+            osuwari: pt(0, 0),
+        },
+        spec: &spec,
+        offset_px: pt(0, 0),
+        ratio: NO_RATIO,
+        last_placed: None,
+        clip,
+        window_dpi,
+    };
+    seat_position(&input, SeatCause::Resit).unwrap()
+}
+
+#[test]
+fn clip_state_follows_every_transition() {
+    use ClipState::{Clear, Clipped, Held, Returned};
+    use SeatedOn::{Base, Target};
+    let clipped = Clipped { dpi: 192 };
+    let returned = Returned { clipped_dpi: 192 };
+    for (state, size, dpi, next, seated) in [
+        (Held, FITS, 96, Held, Base),
+        (Held, FITS, 192, Held, Base),
+        (Held, TOO_WIDE, 192, Held, Base),
+        (returned, TOO_WIDE, 192, Held, Base),
+        (returned, TOO_WIDE, 96, Clipped { dpi: 96 }, Base),
+        (clipped, TOO_WIDE, 192, clipped, Base),
+        (clipped, TOO_WIDE, 96, clipped, Base),
+        (Clear, TOO_WIDE, 192, clipped, Base),
+        (clipped, FITS, 96, returned, Target),
+        (returned, FITS, 96, returned, Target),
+        (returned, FITS, 192, Clear, Target),
+        (clipped, FITS, 192, Clear, Target),
+        (Clear, FITS, 192, Clear, Target),
+    ] {
+        let got = resit(
+            &canon_frames(),
+            &["--origin=tl"],
+            Some(NEAR_RIGHT_EDGE),
+            size,
+            dpi,
+            state,
+        );
+        let row = format!("{state:?} {size:?} {dpi}");
+        assert_eq!((got.clip, got.seated), (next, seated), "{row}");
+        let at = match seated {
+            Target => pt(1500, 400),
+            Base => pt(0, 0),
+        };
+        assert_eq!(got.position, at, "{row}");
+    }
+}
+
+#[test]
+fn alternating_dpi_stops_after_one_round_trip() {
+    let mut clip = ClipState::default();
+    let seats = [192, 96, 192, 96, 192, 96].map(|dpi| {
+        let size = if dpi == 192 { TOO_WIDE } else { FITS };
+        let got = resit(
+            &canon_frames(),
+            &["--origin=tl"],
+            Some(NEAR_RIGHT_EDGE),
+            size,
+            dpi,
+            clip,
+        );
+        clip = got.clip;
+        got.seated
+    });
+    use SeatedOn::{Base, Target};
+    assert_eq!(seats, [Base, Target, Base, Base, Base, Base]);
+    assert_eq!(clip, ClipState::Held);
+}
+
+#[test]
+fn three_dpi_cycle_stops_after_one_round_trip() {
+    let mut clip = ClipState::default();
+    let seats = [192, 144, 96].repeat(3).into_iter().map(|dpi| {
+        let size = if dpi == 96 { FITS } else { TOO_WIDE };
+        let got = resit(
+            &canon_frames(),
+            &["--origin=tl"],
+            Some(NEAR_RIGHT_EDGE),
+            size,
+            dpi,
+            clip,
+        );
+        clip = got.clip;
+        got.seated
+    });
+    use SeatedOn::{Base, Target};
+    assert_eq!(
+        seats.collect::<Vec<_>>(),
+        [Base, Base, Target, Base, Base, Base, Base, Base, Base]
+    );
+    assert_eq!(clip, ClipState::Held);
+}
+
+#[test]
+fn moving_to_a_lower_dpi_monitor_ends_on_the_target() {
+    let high_dpi = MonitorFrame {
+        dpi: 192,
+        ..frame(1, rect(0, 0, 1920, 1080), true)
+    };
+    let frames = [high_dpi, frame(2, rect(1920, 0, 3840, 1080), false)];
+    let step = |size, dpi, clip| {
+        let target = Some(rect(3500, 400, 3800, 900));
+        resit(&frames, &["--origin=tl"], target, size, dpi, clip)
+    };
+    let first = step(SizePx { w: 400, h: 600 }, 192, ClipState::Clear);
+    assert_eq!(first.seated, SeatedOn::Base);
+    assert_eq!(first.monitor.id, MonitorId(2));
+    let second = step(FITS, 96, first.clip);
+    assert_eq!(second.seated, SeatedOn::Target);
+    assert_eq!(second.position, pt(3500, 400));
+    let third = step(FITS, 96, second.clip);
+    assert_eq!(third.seated, SeatedOn::Target);
+}
+
+#[test]
+fn size_change_at_the_same_dpi_returns_to_the_target_every_time() {
+    let mut clip = ClipState::default();
+    for (size, seated) in [
+        (TOO_WIDE, SeatedOn::Base),
+        (FITS, SeatedOn::Target),
+        (TOO_WIDE, SeatedOn::Base),
+        (FITS, SeatedOn::Target),
+    ] {
+        let got = resit(
+            &canon_frames(),
+            &["--origin=tl"],
+            Some(NEAR_RIGHT_EDGE),
+            size,
+            96,
+            clip,
+        );
+        assert_eq!(got.seated, seated);
+        clip = got.clip;
+    }
+    assert_eq!(clip, ClipState::Clear);
+}
+
+#[test]
+fn unchecked_seats_reset_the_clip_state() {
+    for (tokens, target) in [
+        (&["--origin=tl"][..], None),
+        (&["--origin=tl", "--target=fix"][..], Some(NEAR_RIGHT_EDGE)),
+    ] {
+        let got = resit(&canon_frames(), tokens, target, FITS, 96, ClipState::Held);
+        assert_eq!((got.clip, got.seated), (ClipState::Clear, SeatedOn::Base));
+    }
 }

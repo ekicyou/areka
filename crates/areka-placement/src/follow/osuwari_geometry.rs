@@ -210,6 +210,26 @@ pub enum SeatCause {
     },
 }
 
+/// 見切れの状態（相手の窓か矩形が変わったら、呼び手が `Clear` に戻す）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ClipState {
+    #[default]
+    Clear,
+    /// 見切れた。`dpi` は最初に見切れたときのキャラクターの窓の DPI。
+    Clipped { dpi: u32 },
+    /// 見切れた後、違う DPI で収まって相手へ戻った。
+    Returned { clipped_dpi: u32 },
+    /// 相手と基準の行き来を止めている。
+    Held,
+}
+
+/// 相手の窓と基準の矩形のどちらに座ったか。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeatedOn {
+    Target,
+    Base,
+}
+
 /// お座りの 1 回の計算の入力。
 #[derive(Debug, Clone, Copy)]
 pub struct SeatInput<'a> {
@@ -224,6 +244,10 @@ pub struct SeatInput<'a> {
     pub offset_px: PointPx,
     pub ratio: AxisRatios,
     pub last_placed: Option<PointPx>,
+    /// 前の計算の後の見切れの状態。
+    pub clip: ClipState,
+    /// キャラクターの窓の DPI（分からなければ 0）。
+    pub window_dpi: u32,
 }
 
 /// お座りの 1 回の計算の結果。
@@ -235,6 +259,9 @@ pub struct SeatOutcome {
     pub target: RectPx,
     /// 覚え直した分を含む計算の後の比率。
     pub ratio: AxisRatios,
+    pub seated: SeatedOn,
+    /// 計算の後の見切れの状態。
+    pub clip: ClipState,
 }
 
 /// お座りの計算を断った理由。
@@ -299,7 +326,24 @@ pub fn is_clipped(frames: &[MonitorFrame], at: PointPx, size: SizePx, margin: Ma
     })
 }
 
+fn next_clip(state: ClipState, seated: SeatedOn, window_dpi: u32) -> ClipState {
+    match (state, seated) {
+        (ClipState::Held, _) => ClipState::Held,
+        (ClipState::Returned { clipped_dpi }, SeatedOn::Base) if clipped_dpi == window_dpi => {
+            ClipState::Held
+        }
+        (ClipState::Clipped { .. }, SeatedOn::Base) => state,
+        (_, SeatedOn::Base) => ClipState::Clipped { dpi: window_dpi },
+        (
+            ClipState::Clipped { dpi: clipped_dpi } | ClipState::Returned { clipped_dpi },
+            SeatedOn::Target,
+        ) if clipped_dpi != window_dpi => ClipState::Returned { clipped_dpi },
+        (_, SeatedOn::Target) => ClipState::Clear,
+    }
+}
+
 /// お座りの 1 回の計算。相手に座ると見切れるなら基準の矩形で 1 回だけ求め直す。
+/// 行き来を止めている間は、見切れを調べずに基準の矩形に座る。
 /// モニタが無いか大きさが 0 以下なら断る。
 pub fn seat_position(input: &SeatInput<'_>, cause: SeatCause) -> Result<SeatOutcome, SeatRefusal> {
     let (frame, pick) = pick_monitor(input.frames, input.monitor).ok_or(SeatRefusal::NoMonitor)?;
@@ -308,11 +352,19 @@ pub fn seat_position(input: &SeatInput<'_>, cause: SeatCause) -> Result<SeatOutc
         return Err(SeatRefusal::NonPositiveSize);
     }
     let spec = input.spec;
-    let on_target = input
-        .target
-        .filter(|_| spec.target != OsuwariTarget::Fix)
+    let wanted = input.target.filter(|_| spec.target != OsuwariTarget::Fix);
+    let on_target = wanted
+        .filter(|_| input.clip != ClipState::Held)
         .map(|target| (target, seat_in(input, target, cause)))
         .filter(|(_, (at, _))| spec.noclip || !is_clipped(input.frames, *at, size, spec.margin));
+    let seated = if on_target.is_some() {
+        SeatedOn::Target
+    } else {
+        SeatedOn::Base
+    };
+    let clip = wanted.map_or(ClipState::Clear, |_| {
+        next_clip(input.clip, seated, input.window_dpi)
+    });
     let (target, (position, ratio)) = on_target.unwrap_or_else(|| {
         let base = side_rect(base_rect(&frame, spec.area), spec.side);
         (base, seat_in(input, base, cause))
@@ -326,6 +378,8 @@ pub fn seat_position(input: &SeatInput<'_>, cause: SeatCause) -> Result<SeatOutc
         pick,
         target,
         ratio,
+        seated,
+        clip,
     })
 }
 

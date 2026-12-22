@@ -22,11 +22,11 @@ use super::super::{AuthorDpi, scope_scaling};
 use super::sticky_follow::follow_sticky_seat_unborn;
 use super::{
     Anchor, AnchorSource, Anchored, AxisRatios, BalloonFollow, BalloonFollowTrigger,
-    CharWindowMarker, MonitorChoice, MonitorDpiTable, MonitorKey, MonitorPick, MonitorSnapshot,
-    PlacementRoute, PointPx, RectPx, SeatCause, SeatInput, SizePx, StickyStep, WindowPoints,
-    apply_visibility_guard, clamp_grown_free_default, follow_balloon, follow_sticky_move,
-    is_char_dragging, monitor_frames, project_anchor, resize_window_to, seat_position,
-    sync_drag_writer,
+    CharWindowMarker, ClipState, MonitorChoice, MonitorDpiTable, MonitorKey, MonitorPick,
+    MonitorSnapshot, PlacementRoute, PointPx, RectPx, SeatCause, SeatInput, SizePx, StickyStep,
+    WindowPoints, apply_visibility_guard, clamp_grown_free_default, follow_balloon,
+    follow_sticky_move, is_char_dragging, monitor_frames, project_anchor, resize_window_to,
+    seat_position, sync_drag_writer,
 };
 
 /// 表示層が実際に絵に掛けた拡大率 k。areka-runtime が大きさの着地で押し込む。
@@ -639,6 +639,10 @@ fn place_osuwari(
         },
         ratio: seat.ratio,
         last_placed: seat.last_placed,
+        clip: ClipState::default(),
+        window_dpi: world
+            .get::<DPI>(window)
+            .map_or(0, |dpi| u32::from(dpi.dpi_x)),
     };
     let outcome = match seat_position(&input, seat_cause) {
         Ok(outcome) => outcome,

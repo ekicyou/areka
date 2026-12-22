@@ -109,9 +109,10 @@ pub use self::work_area::{MonitorDpiTable, MonitorSources, same_monitors};
 pub use self::work_area::{MonitorDpiEntry, MonitorFrame, MonitorId, monitor_frames};
 // お座りの位置の幾何。座る相手の矩形を引数で受ける形で外へ開く。
 pub use self::osuwari_geometry::{
-    AxisRatio, AxisRatios, MonitorChoice, MonitorKey, MonitorPick, SIDE_THICKNESS_PX, SeatCause,
-    SeatInput, SeatOutcome, SeatRefusal, WindowPoints, base_rect, default_position, is_clipped,
-    moved_axis, pick_monitor, ratio_axis, ratio_of, seat_position, side_rect,
+    AxisRatio, AxisRatios, ClipState, MonitorChoice, MonitorKey, MonitorPick, SIDE_THICKNESS_PX,
+    SeatCause, SeatInput, SeatOutcome, SeatRefusal, SeatedOn, WindowPoints, base_rect,
+    default_position, is_clipped, moved_axis, pick_monitor, ratio_axis, ratio_of, seat_position,
+    side_rect,
 };
 // お座りの状態と位置を書く道の振り分け口。呼び手は窓を動かす道（ドラッグ・組の相手・面の `move`・
 // `areka_runtime::…` の `\![move]` と大きさの着地）。

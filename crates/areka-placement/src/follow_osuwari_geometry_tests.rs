@@ -299,8 +299,8 @@ fn extreme_coordinates_do_not_panic() {
 }
 
 use super::{
-    AxisRatio, AxisRatios, SeatCause, SeatInput, SeatOutcome, SeatRefusal, moved_axis, ratio_axis,
-    ratio_of, seat_position,
+    AxisRatio, AxisRatios, ClipState, SeatCause, SeatInput, SeatOutcome, SeatRefusal, moved_axis,
+    ratio_axis, ratio_of, seat_position,
 };
 use crate::osuwari_args::OsuwariSpec;
 
@@ -331,6 +331,8 @@ fn seat(
         offset_px: pt(0, 0),
         ratio,
         last_placed,
+        clip: ClipState::Clear,
+        window_dpi: 96,
     };
     seat_position(&input, cause)
 }
