@@ -66,12 +66,12 @@
 
 | 段 | 取る机 |
 |---|---|
-| 全体テストのスクリプトを回す（どの引数でも）・ワークスペース全体の `cargo test`・`/kiro-validate-impl` が回す全体テスト・`#[ignore]` の実機テストを `--ignored` で回す（例外なし。窓も入力も使わないものも数える）・spec ごとの実機の走行の道具・areka／ゴースト／窓を実際のデスクトップに立てる確かめ（配布物の起動の確かめを含む）・`SendInput` や computer-use でデスクトップを操作する確かめ | 排他テストの机（`--desk test`） |
+| 全体テストのスクリプトを回す（どの引数でも）・ワークスペース全体の `cargo test`・`/kiro-validate-impl` が例外として回す全体テスト・`#[ignore]` の実機テストを `--ignored` で回す（例外なし。窓も入力も使わないものも数える）・spec ごとの実機の走行の道具・areka／ゴースト／窓を実際のデスクトップに立てる確かめ（配布物の起動の確かめを含む）・`SendInput` や computer-use でデスクトップを操作する確かめ | 排他テストの机（`--desk test`） |
 | 静かな CPU での計測・わざと負荷をかける再現・時間の比べ | 排他テストの机とひとり占め（`--desk test,sole`） |
 | `--ignored` を付けない `cargo test -p <クレート>`・clippy・整形（`cargo fmt --all -- --check` を含む）・ビルド | 取らない（実装の机の上で回す） |
 
 - `kiro-impl` は、タスクの文・`_Boundary:_`・設計の確かめの記述から、そのタスクが上の段を含むかを決める。
-- 開発者が `/kiro-validate-impl` を単独で呼ぶときは、机を取らない（`/kiro-validate-impl` 自身は机のコマンドを呼ばない）。ほかのセッションの全体テストや UI テストと重ねたくないときは、先に手で `request --desk test --wait` を取り、番が来てから呼び、終わったら `return` する。机を取るのは、`kiro-impl` が最後の検証で呼ぶときだけである。
+- 開発者が `/kiro-validate-impl` を単独で呼ぶときは、机を取らない（`/kiro-validate-impl` 自身は机のコマンドを呼ばない）。ほかのセッションの全体テストや UI テストと重ねたくないときは、先に手で `request --desk test --wait` を取り、番が来てから呼び、終わったら `return` する。`kiro-impl` が最後の検証で呼ぶときも、机を取るのは起動の確かめなど、表の 1 行目の段だけである（`/kiro-validate-impl` はふだん全体テストを回さない）。
 
 ### 調停役のセッションとの違い
 
@@ -331,7 +331,7 @@ else echo "desk: id=$ID repo=$R"; fi
 | `kiro-impl` | 負荷テストの番が来た（`granted test,sole; …`） | 止まっている間に受けたなら `watch` を 1 回立て直す → そのタスク → 済んだら直ちに `return` |
 | `kiro-impl` | 見張りが `stop requested by <識別>` で終わった | 今のタスクをコミットの切れ目まで進め（途中の全体テスト・UI テストは排他テストの机を取ってよい）、排他テストの机を持っていれば `return` → `stopped --id --wait`（バックグラウンド） |
 | `kiro-impl` | 再開の待ちが `resumed` で終わった | `watch` を立て直して次のタスクへ |
-| `kiro-impl` | 最後の検証（`/kiro-validate-impl`）の前 | `request --id --repo --desk test --purpose "kiro-validate-impl <feature>" --wait`（バックグラウンド）→ 番が来てから `/kiro-validate-impl` を呼ぶ → 終わったら（成否によらず）直ちに `return` |
+| `kiro-impl` | 最後の検証（`/kiro-validate-impl`）の中で、起動の確かめなど判定の基準の表の 1 行目の段に入る前（触ったクレートのテストとコンパイルの確かめには机が要らない） | `request --id --repo --desk test --purpose "kiro-validate-impl <feature>" --wait`（バックグラウンド）→ 番が来てからその段だけを回す → 終わったら（成否によらず）直ちに `return` |
 | `kiro-impl` | 実行の終わり（どの終わり方でも） | `leave`。完了の承認を待つ間は参加者でない |
 | `kiro-impl` | 開発者が「走っている負荷テストを記録せよ」と言ったときだけ | `loadrunning --id --repo --purpose` → 済んだら `return` |
 | `kiro-complete` | 完了の手順の前（前置きステップ） | 上の求め方 → 自分の見張りが走っていなければ `watch` → 停止要請を受けていたら `stopped --wait` → `merge --id --repo --spec [--bug] --wait`（バックグラウンド）。番が来るまで手順に入らない |
