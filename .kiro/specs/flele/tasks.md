@@ -29,7 +29,7 @@
   - _Dispatch: standard — 指示書に要る名前を、生成器の出力で詰める_
   - _Requirements: 11.1, 12.7, 15.4_
 
-- [ ] 1.4 公開の型と、クレートの中の 3 つの口（出力・読み手・読み手のスレッド）を設計のとおりに置く
+- [x] 1.4 公開の型と、クレートの中の 3 つの口（出力・読み手・読み手のスレッド）を設計のとおりに置く
   - 公開の値の型・誤り・知らせ・状態の型を、doc コメントと既定の値つきで置く。名前に `flele` を入れない
   - 出力の口とその合図、読み手の口と音声の情報、読み手のスレッドの口とブロックを、設計の署名のとおりに置く
   - 後のタスクが並んで進められるように、設計のファイル構成のモジュールの宣言をここで全部置き、後のタスクが crate の根と各 `mod.rs` の宣言を触らずに済むようにする
@@ -268,3 +268,6 @@
 - 1.3: `lib.rs` の `mod bindings` に付けた `#[expect(dead_code)]` は、生成された呼び手側のコールバックのメソッド 10 個（voice 7・engine 3）が使われないままなので、自分では期限切れにならず、本当に使っていない名前も隠す。3.4 で出力を組み立てたら `cargo rustc -p flele --lib --profile check -- --force-warn dead_code` で残りがその 10 個だけかを確かめ、コールバックを別の指示書へ分けて `tech.md` の「使っていない名前の数え」の決まりに合わせる（分けられなければ理由を書いた例外にする）。5.5 で最後に確かめる。
 - 1.3: `mod dynlib` の `#[cfg_attr(not(test), expect(dead_code, …))]` は、`Library` を全部使う 3.4 で警告に変わるので、そのとき消す（crate の根を触ってよい例外）。
 - 1.3: 束縛に無い名前（`UnregisterForCallbacks`・`FlushSourceBuffers`・`SetOutputVoices`・定数）が要るときは `crates/tool-bindings/src/flele.txt` に足して生成し直す。
+- 1.4: `lib.rs` の `mod output`・`mod reader`・`mod stream` に付けた `#[expect(dead_code)]` と、`types.rs` の項目ごとの抑えは仮の物。その項目を使い始めて警告が出たタスク（`time_to_frame` は 2.3 の見込み）が、境目の外でも抑えの行だけは消してよい。5.5 で残りが 0 であることを確かめる。
+- 1.4: `Msg`・`Command`・`ReplySender` はまだ無い。初めに要る 4.2 が `engine` の側に置く（`engine` は `api` を使わない向きなので、`api.rs` には置かない）。`Core::new` に合図の送り口を渡す形も 4.2 が決める。`pub use api::{Mixer, Reply};` は 5.1 が `lib.rs` に足す。時計を読む関数は `crate::now()` 1 つだけ。
+- 1.4: `engine/mod.rs` の中では `mod core` が標準の `core` を、`reader/mod.rs` の中では `mod symphonia` がクレート名を隠す。`::core`・`::symphonia` と書く。
