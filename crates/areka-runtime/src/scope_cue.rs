@@ -180,6 +180,14 @@ impl CueSink for ScopeGate {
         self.inner.choice_wait_began();
     }
 
+    fn choice_wait_kept(&mut self) {
+        self.inner.choice_wait_kept();
+    }
+
+    fn choice_wait_dropped(&mut self) {
+        self.inner.choice_wait_dropped();
+    }
+
     fn origin_set(&mut self, notice: OriginNotice) {
         self.inner.origin_set(notice);
     }

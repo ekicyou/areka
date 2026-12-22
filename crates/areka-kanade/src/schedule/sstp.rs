@@ -115,8 +115,8 @@ pub(crate) fn accepts(state: &State) -> bool {
 /// `Input::SstpSend` の腕（MCP の `sakurascript` と SHIORI の post の SEND）。
 ///
 /// `nobreak` なら [`queue_send`] へ。受け付けないなら状態を変えず `debug!`（`sstp_not_accepted`）を残し、
-/// post なら捨てる（[`drop_post`]）。受け付けたら台本から CR・LF・NUL を取り除き、選択肢の帳簿を消し、
-/// 共通の手で採番・枠の差し替え（古い番号を控えへ）をし、再生の開始に strict の印と送り手を書き、
+/// post なら捨てる（[`drop_post`]）。受け付けたら台本から CR・LF・NUL を取り除き、
+/// 共通の手で採番・枠の差し替え（古い番号と選択肢の帳簿を控えへ）をし、再生の開始に strict の印と送り手を書き、
 /// 控えが在れば再生中の控えに置き、翻訳へ預ける（0 文字か `notranslate` なら預けずに再生の開始を
 /// そのまま返す）。旧トークの後始末は定常の置き換えと同じく dispatcher と
 /// [`super::balloon_events::settle`] に任せる。
@@ -130,7 +130,6 @@ pub(super) fn on_send(mut state: State, script: String, ask: SstpAsk) -> (State,
         return (state, Vec::new());
     }
     let script = strip_line_breaks(script);
-    super::clear_choice_ledger(&mut state, "sstp_send");
     let (talk_id, mut start) =
         super::start_talk(&mut state, SEND_ORIGIN, script.clone(), ask.origin.origin);
     mark_strict(&mut start, ask.strict);
@@ -254,7 +253,7 @@ pub(super) fn on_notify(
 ///
 /// 控えを必ず取り出し、控えが在れば結果を決める（輸送路の失敗は 500・ほかは答えたとして 200）。
 /// 相が `Steady` で空でない（空白だけも含む・[`super::has_script`]）台本なら、`nobreak` は出どころを応答の
-/// レベルで下げて列の最後へ入れ、そうでなければ [`on_send`] と同じ掃除・採番で新しいトークを始め
+/// レベルで下げて列の最後へ入れ、そうでなければ [`on_send`] と同じ採番と枠の差し替えで新しいトークを始め
 /// （`origin = NOTIFY_ORIGIN`）、再生の開始に strict の印と送り手を書く。翻訳は `step` の出口の規則が
 /// 元のイベント（`EventId::Sstp`）の出どころで預ける（`notranslate` なら翻訳しない印を置く）。空・204
 /// （エラー応答は殻が 204 に写す）は何もせず今のトークを残す。それ以外（失敗など）は
@@ -295,7 +294,6 @@ pub(super) fn on_notify_reply(
             (state, Vec::new())
         }
         ShioriOutcome::Value(script, _) if super::has_script(&script) => {
-            super::clear_choice_ledger(&mut state, "sstp_notify");
             let (talk_id, mut start) =
                 super::start_talk(&mut state, NOTIFY_ORIGIN, script, ask.origin.origin);
             mark_strict(&mut start, ask.strict);

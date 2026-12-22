@@ -353,8 +353,11 @@ fn build_plan_clears_out_ops() {
 
     let junk = BlitOp {
         element: ElementId(u32::MAX),
+        fit: None,
         transform: Transform::identity(),
+        opacity: 1.0,
         method: ComposeMethod::Overlay,
+        origin: OriginId(0),
     };
     let mut ops = vec![junk.clone(), junk.clone(), junk];
     let e1 = build_plan(
@@ -425,12 +428,7 @@ fn far_bind_pattern_fails_without_allocating() {
     assert_eq!(planned, Err(too_large()));
     assert_eq!(errors, 1, "error! は 1 行");
 
-    let mut out = crate::DrawPlan {
-        surface_id: 0,
-        base_surface: 0,
-        extent: crate::plan::Extent { w: 0, h: 0 },
-        items: Vec::new(),
-    };
+    let mut out = empty_plan();
     let planned = crate::Composer::new().plan_into(
         &mut out,
         &world,

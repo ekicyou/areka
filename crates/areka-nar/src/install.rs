@@ -46,7 +46,7 @@ static NEXT_SERIAL: AtomicU32 = AtomicU32::new(0);
 /// 巻き戻せなかった元の木を含む作業フォルダを片付けから守る期間。
 pub(crate) const SURVIVOR_RETENTION: Duration = Duration::from_secs(7 * 24 * 60 * 60);
 
-/// 宛先の根を答える口。答えは `<根>`（その下に `ghost\`・`balloon\` を組む）。
+/// 宛先の根を答える口。答えは `<根>`（その下に `ghost\`・`balloon\`・`shell\` を組む）。
 ///
 /// どの根へ入れるかは呼び手が決める。本体の配置を組むとき 1 回だけ尋ね、
 /// 答えをその配置に固定する（同じ配置に 2 回は尋ねない）。
@@ -55,6 +55,8 @@ pub trait InstallRoots {
     fn ghost_root(&self, folder: &str) -> PathBuf;
     /// バルーンの本体の `directory` に対して（同梱のためには尋ねない）。
     fn balloon_root(&self, folder: &str) -> PathBuf;
+    /// フリーシェルの本体の `directory` に対して（同梱も同じ根に置く）。
+    fn shell_root(&self, folder: &str) -> PathBuf;
 }
 
 /// 根 1 つ（どの問いにも同じ根を答える）。単一の根の呼び手とテストはこれを渡す。
@@ -66,6 +68,10 @@ impl InstallRoots for SingleRoot<'_> {
     }
 
     fn balloon_root(&self, _folder: &str) -> PathBuf {
+        self.0.to_path_buf()
+    }
+
+    fn shell_root(&self, _folder: &str) -> PathBuf {
         self.0.to_path_buf()
     }
 }

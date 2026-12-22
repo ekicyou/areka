@@ -115,7 +115,7 @@ pub fn rebuild_runtime_in_place(
         drop(slot);
         return no_context("sink_sources");
     };
-    let shell = session.current_shell_folder();
+    let shell = session.current_shell_dir().map(ToOwned::to_owned);
     let ghost_dir = session.ghost_dir().to_path_buf();
     let old = session.split_runtime();
     drop(slot);

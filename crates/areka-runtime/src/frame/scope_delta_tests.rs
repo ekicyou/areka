@@ -30,6 +30,7 @@ fn candidate(dir: PathBuf) -> SkinCandidate {
         dir,
         name: None,
         hidden: false,
+        shared: false,
     }
 }
 

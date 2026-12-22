@@ -1,13 +1,14 @@
 //! プロセスに 1 つの形と、写す判断。
 //!
 //! 形は [`layout`] が 1 回だけ決めて覚える（`exe_location` と同じ型）。写す判断 [`plan_copy`] は
-//! 純粋で、並びの印（`RootMark::UserRoot`）・実行ファイルのフォルダ・種類・フォルダだけを読む。
+//! 並びの印（`RootMark::UserRoot`）・実行ファイルのフォルダ・種類・フォルダだけから決め、何も書かない。
 //! 写すのは [`copy_for_write`] だけ（すべてのフックが通る 1 つの口）。
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
+use areka_ghost::catalog_shells::holds_shared_shells;
 use areka_ghost::{BasewareRoot, BasewareRoots, RootMark, StoreKind, same_root};
 use areka_user_data::{CopyDone, Layout, UserRoot};
 
@@ -46,10 +47,10 @@ pub(crate) fn listed_from<'a>(
 
 /// 写す判断の答え。
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum CopyPlan {
+pub enum CopyPlan {
     /// 写さない（印の付いた項目が無い・実行ファイルの隣の根の直下の物でない・書ける根が並びで下）。
     AsIs,
-    /// 写す（`to` は `<書ける根>\<ghost|balloon>\<フォルダ名>`・`user_dir` は書ける根の `dir()` のまま・作業の棚 `<書ける根>\.copy-work\` の親）。
+    /// 写す（`to` は `<書ける根>\<ghost|balloon|shell>\<フォルダ名>`・`user_dir` は書ける根の `dir()` のまま・作業の棚 `<書ける根>\.copy-work\` の親）。
     Copy {
         from: PathBuf,
         to: PathBuf,
@@ -61,12 +62,14 @@ fn store_of(root: &BasewareRoot, kind: StoreKind) -> PathBuf {
     match kind {
         StoreKind::Ghost => root.ghost_store(),
         StoreKind::Balloon => root.balloon_store(),
+        StoreKind::Shell => root.shell_store(),
     }
 }
 
-/// 純粋な判断。`Copy` になるのは、並びに印の付いた項目が在り、
+/// 何も書かない判断。`Copy` になるのは、並びに印の付いた項目が在り、
 /// `dir` の親が `<exe_dir>\<kind の置き場>` で、並びで書ける根が実行ファイルの隣の根より上に在るとき。
-pub(crate) fn plan_copy(
+/// シェルでは、ゴーストのフォルダそのものの根（その `shell/` はゴーストのシェル）を写し先にも元にもしない。
+pub fn plan_copy(
     roots: &BasewareRoots,
     exe_dir: Option<&Path>,
     kind: StoreKind,
@@ -77,13 +80,14 @@ pub(crate) fn plan_copy(
         return CopyPlan::AsIs;
     };
     let items = roots.roots();
+    let usable = |r: &BasewareRoot| kind != StoreKind::Shell || holds_shared_shells(r);
     let user_at = items
         .iter()
-        .position(|r| matches!(r.mark(), RootMark::UserRoot { .. }));
+        .position(|r| matches!(r.mark(), RootMark::UserRoot { .. }) && usable(r));
     // 一時の置き場（`--ghost` の親）が実行ファイルのフォルダと同じ綴りでも、隣の根とは数えない。
     let exe_at = items
         .iter()
-        .position(|r| !r.is_temporary() && same_root(r.dir(), exe_dir));
+        .position(|r| !r.is_temporary() && same_root(r.dir(), exe_dir) && usable(r));
     match (user_at, exe_at) {
         (Some(u), Some(e)) if u < e && same_root(parent, &store_of(&items[e], kind)) => {
             CopyPlan::Copy {
@@ -100,6 +104,7 @@ pub(super) fn kind_name(kind: StoreKind) -> &'static str {
     match kind {
         StoreKind::Ghost => "ghost",
         StoreKind::Balloon => "balloon",
+        StoreKind::Shell => "shell",
     }
 }
 

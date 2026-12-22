@@ -234,12 +234,7 @@ fn tree_edits_catch_group_removal() {
     let mut world = World::new();
     let any = world.register_system(|mut edits: TreeEdits| edits.any());
     let node = world
-        .spawn((
-            Visual::default(),
-            VisualGroup {
-                mix: MixMode::default(),
-            },
-        ))
+        .spawn((Visual::default(), VisualGroup::new(MixMode::default())))
         .id();
     world.run_system(any).unwrap();
     world.entity_mut(node).remove::<VisualGroup>();

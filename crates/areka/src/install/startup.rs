@@ -68,12 +68,14 @@ pub(crate) struct CarriedInstall {
     pub kind: areka_nar::InstallKind,
     /// 入れた先のフォルダ名（目録の綴り）。
     pub folder: String,
-    /// 関わったゴーストのフォルダ名（バルーンは None）。
+    /// 関わったゴーストのフォルダ名（バルーンと最上位へ入れたフリーシェルは None）。
     pub ghost_folder: Option<String>,
     /// %lastobjectname の値（install.txt の name）。
     pub object_name: String,
-    /// %lastghostname の値（バルーンは None＝前の値のまま）。
+    /// %lastghostname の値（関わったゴーストが無ければ None＝前の値のまま）。
     pub ghost_name: Option<String>,
+    /// 入れたフリーシェルのフォルダ（ほかの種別は None）。
+    pub shared_shell: Option<std::path::PathBuf>,
 }
 
 impl StartupInstall {

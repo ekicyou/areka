@@ -52,6 +52,58 @@ fn paints_and_reads_back_on_a_real_gpu() {
     assert_eq!(target.read(512, 0), IdRead::Outside);
 }
 
+/// 点ごとの `read` は、ID でも透明でもない画素を `Unreadable` と答えるので、混ざった画素も落とせる。
+#[test]
+fn fitted_mask_is_scaled_and_flipped_on_a_real_gpu() {
+    const SET: [[bool; 3]; 3] = [
+        [true, false, false],
+        [true, true, false],
+        [false, false, true],
+    ];
+    let mask = Arc::new(IdMask::new(3, 3, |x, y| SET[y as usize][x as usize]).unwrap());
+    let source = |at: u32, from: i32, to: i32| {
+        let ratio = (f64::from(at) + 0.5 - f64::from(from)) / f64::from(to - from);
+        (0.0..1.0)
+            .contains(&ratio)
+            .then_some((ratio * 3.0) as usize)
+    };
+    let n = 0x12_34_56;
+    for (left, top, right, bottom) in [
+        (4, 5, 25, 19),
+        (4, 5, 6, 7),
+        (25, 5, 4, 19),
+        (4, 19, 25, 5),
+        (25, 19, 4, 5),
+    ] {
+        let shape = IdShape {
+            id: id(n),
+            form: IdForm::FittedMask {
+                mask: Arc::clone(&mask),
+                left,
+                top,
+                right,
+                bottom,
+            },
+        };
+        let target = painted((32, 24), &[shape]);
+        for (x, y) in (0..24).flat_map(|y| (0..32).map(move |x| (x, y))) {
+            let set = source(x, left, right)
+                .zip(source(y, top, bottom))
+                .is_some_and(|(mx, my)| SET[my][mx]);
+            let want = if set {
+                IdRead::Id(id(n))
+            } else {
+                IdRead::Empty
+            };
+            assert_eq!(
+                target.read(x, y),
+                want,
+                "at ({left},{top},{right},{bottom}) pixel ({x},{y})"
+            );
+        }
+    }
+}
+
 /// 数字を見るだけの測り（上限は置かない）。
 #[test]
 fn measure_one_pixel_read_latency() {

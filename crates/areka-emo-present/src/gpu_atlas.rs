@@ -1,9 +1,12 @@
 //! 装置ごとのアトラスの頁の GPU の絵と、絵ごとの葉の命令の列の控え（`GpuAtlas`）。
 
+use std::collections::HashMap;
 use std::mem::ManuallyDrop;
 
-use areka_emo_atlas::{AtlasTable, ElementId};
-use areka_emo_compose::{AssetColorSpace, ComposeMode, DrawPlan, IRect, PlanItem};
+use areka_emo_atlas::{AtlasTable, ElementId, Placement};
+use areka_emo_compose::{
+    AssetColorSpace, ComposeMode, DrawPlan, Fit, IRect, Mix, PlanItem, Transform,
+};
 
 use windows_core::Interface;
 use windows_numerics::{Matrix3x2, Vector2};
@@ -14,12 +17,14 @@ use wintf::ecs::types::ColorF;
 use wintf::numerics::RectF;
 
 use crate::bindings::{
-    CLSID_D2D1Crop, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BITMAP_OPTIONS_NONE,
-    D2D1_BITMAP_PROPERTIES1, D2D1_BORDER_MODE_SOFT, D2D1_COMPOSITE_MODE_SOURCE_OVER,
-    D2D1_CROP_PROP_BORDER_MODE, D2D1_CROP_PROP_RECT, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
-    D2D1_INTERPOLATION_MODE_LINEAR, D2D1_PIXEL_FORMAT, D2D1_PROPERTY_TYPE_ENUM,
-    D2D1_PROPERTY_TYPE_VECTOR4, DXGI_FORMAT_B8G8R8A8_UNORM, E_INVALIDARG, E_POINTER, ID2D1Bitmap1,
-    ID2D1ColorContext, ID2D1CommandList, ID2D1DeviceContext, ID2D1Image,
+    CLSID_D2D1Border, CLSID_D2D1Crop, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED,
+    D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_PROPERTIES1, D2D1_BORDER_MODE, D2D1_BORDER_MODE_HARD,
+    D2D1_BORDER_MODE_SOFT, D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_CROP_PROP_BORDER_MODE,
+    D2D1_CROP_PROP_RECT, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_INTERPOLATION_MODE,
+    D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_INTERPOLATION_MODE_LINEAR, D2D1_PIXEL_FORMAT,
+    D2D1_PROPERTY_TYPE_ENUM, D2D1_PROPERTY_TYPE_VECTOR4, D2D1_RECT_F, DXGI_FORMAT_B8G8R8A8_UNORM,
+    E_INVALIDARG, E_POINTER, ID2D1Bitmap1, ID2D1ColorContext, ID2D1CommandList, ID2D1DeviceContext,
+    ID2D1Image,
 };
 
 use crate::command::{PresentError, device_err};
@@ -29,7 +34,7 @@ use crate::display::{DisplayFault, fault_point};
 type Repeat = Option<(&'static str, i32)>;
 
 /// 葉を合成の色空間へ入れる直し方（素材の色空間と合成の色空間の組から決まる）。
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum LeafTone {
     #[default]
     AsIs,
@@ -74,6 +79,73 @@ impl LeafTone {
     }
 }
 
+/// 絵 1 枚の葉の描き方。大きさや角度は受けないので、同じ絵の葉は直し方ごとに多くて 3 つ。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum LeafDraw {
+    /// 行列を持たない節に載せる葉。
+    Plain,
+    /// 行列を持つ節に載せる、縁の薄れない葉（線形の補間）。
+    Matrix,
+    /// [`LeafDraw::Matrix`] の、縮めるときに元の画素を平均する形。
+    MatrixAverage,
+}
+
+impl LeafDraw {
+    /// 計画の絵の項の欄から決まる描き方。不透明度が 1 未満の絵は、行列がまとめの 1 枚に掛かるので `Plain`。
+    pub(crate) fn of(fit: Option<Fit>, transform: Transform, opacity: f32) -> Self {
+        if opacity < 1.0 || (fit.is_none() && transform.is_translation()) {
+            Self::Plain
+        } else if fit.is_some_and(|f| f.shrinks()) {
+            Self::MatrixAverage
+        } else {
+            Self::Matrix
+        }
+    }
+
+    /// 行列を持つまとめの 1 枚（絵 1 枚のまとめも）を描く補間。行列を持たなければ `None`。
+    pub(crate) fn sheet_sampling(
+        fit: Option<Fit>,
+        transform: Transform,
+    ) -> Option<D2D1_INTERPOLATION_MODE> {
+        match Self::of(fit, transform, 1.0) {
+            Self::Plain => None,
+            draw => Some(draw.interpolation()),
+        }
+    }
+
+    pub(crate) fn interpolation(self) -> D2D1_INTERPOLATION_MODE {
+        match self {
+            Self::Plain | Self::Matrix => D2D1_INTERPOLATION_MODE_LINEAR,
+            Self::MatrixAverage => D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+        }
+    }
+}
+
+/// 描く項が中に 1 つも無い（空のまとめだけも含む）、`SOURCE_OVER` でないまとめの番号を、後ろから順に。
+///
+/// この項は、節へ写すと何も塗らない葉 `fill((0, 0))` を持つ。
+pub(crate) fn hollow_groups(plan: &DrawPlan) -> impl Iterator<Item = usize> + '_ {
+    // 後ろから見て中に居るまとめの数と、そのうち描く項を持つと分かった外側の数。
+    let (mut depth, mut filled) = (0_usize, 0);
+    let items = plan.items.iter().enumerate().rev();
+    items.filter_map(move |(i, item)| match *item {
+        PlanItem::GroupEnd => {
+            depth += 1;
+            None
+        }
+        PlanItem::Image { .. } | PlanItem::Fill { .. } => {
+            filled = depth;
+            None
+        }
+        PlanItem::GroupBegin { mix, .. } => {
+            let empty = depth > filled;
+            depth = depth.saturating_sub(1);
+            filled = filled.min(depth);
+            (empty && mix != Mix::SOURCE_OVER).then_some(i)
+        }
+    })
+}
+
 /// 装置ごとのアトラスの頁の GPU の絵と、絵ごとの葉の命令の列。
 ///
 /// 頁は作るときに 1 度だけ上げ、葉は初めて引かれたときに 1 度だけ記録する。直した葉は、その直し方で
@@ -87,6 +159,8 @@ pub(crate) struct GpuAtlas {
     fills: Vec<((u32, u32), D2D1CommandList)>,
     /// `[Degamma, Regamma]` の葉。
     toned: Vec<[Option<D2D1CommandList>; 2]>,
+    /// 行列を持つ節に載せる葉（使う絵の分だけ）。
+    matrix: HashMap<(ElementId, LeafDraw, LeafTone), D2D1CommandList>,
     #[cfg(test)]
     uploads: u32,
     #[cfg(test)]
@@ -126,6 +200,7 @@ impl GpuAtlas {
             leaves: vec![None; atlas.len()],
             fills: Vec::new(),
             toned: vec![[None, None]; atlas.len()],
+            matrix: HashMap::new(),
             #[cfg(test)]
             recordings: 0,
         })
@@ -137,13 +212,14 @@ impl GpuAtlas {
         self.leaf_with(element, None)
     }
 
-    /// [`Self::leaf`] を `tone` で直した列。
+    /// 絵 `element` を描き方 `draw` で描き、`tone` で直した列。
     pub(crate) fn toned_leaf(
         &mut self,
         element: ElementId,
+        draw: LeafDraw,
         tone: LeafTone,
     ) -> Result<&D2D1CommandList, PresentError> {
-        self.toned_leaf_with(element, tone, None)
+        self.drawn_leaf_with(element, draw, tone, None)
     }
 
     /// 計画の絵と黒の塗りの葉を前もって全部記録する（節を触る前に、失敗し得る記録を済ませる）。
@@ -155,8 +231,15 @@ impl GpuAtlas {
     ) -> Result<(), PresentError> {
         for item in &plan.items {
             match *item {
-                PlanItem::Image { element, .. } => {
-                    self.toned_leaf_with(element, tone, repeat)?;
+                PlanItem::Image {
+                    element,
+                    fit,
+                    transform,
+                    opacity,
+                    ..
+                } => {
+                    let draw = LeafDraw::of(fit, transform, opacity);
+                    self.drawn_leaf_with(element, draw, tone, repeat)?;
                 }
                 PlanItem::Fill { rect } => {
                     self.fill_with((rect.w, rect.h), repeat)?;
@@ -164,12 +247,92 @@ impl GpuAtlas {
                 _ => {}
             }
         }
+        if hollow_groups(plan).next().is_some() {
+            self.fill_with((0, 0), repeat)?;
+        }
         Ok(())
     }
 
     /// 原点から `size` の矩形を黒の不透明で塗る葉（大きさごとに 1 度だけ記録する）。
     pub(crate) fn fill(&mut self, size: (u32, u32)) -> Result<&D2D1CommandList, PresentError> {
         self.fill_with(size, None)
+    }
+
+    fn drawn_leaf_with(
+        &mut self,
+        element: ElementId,
+        draw: LeafDraw,
+        tone: LeafTone,
+        repeat: Repeat,
+    ) -> Result<&D2D1CommandList, PresentError> {
+        if draw == LeafDraw::Plain {
+            return self.toned_leaf_with(element, tone, repeat);
+        }
+        let key = (element, draw, tone);
+        if !self.matrix.contains_key(&key) {
+            let list = self.matrix_leaf(element, draw, tone, repeat)?;
+            #[cfg(test)]
+            {
+                self.recordings += 1;
+            }
+            self.matrix.insert(key, list);
+        }
+        Ok(&self.matrix[&key])
+    }
+
+    /// 行列を掛けて再生しても縁が薄れず、頁の隣の絵が混ざらない葉を記録する。
+    ///
+    /// 直しは縁を延ばす前に掛ける（葉の外で掛けると、広げた縁が薄れ、縮める平均も効かない）。
+    fn matrix_leaf(
+        &self,
+        element: ElementId,
+        draw: LeafDraw,
+        tone: LeafTone,
+        repeat: Repeat,
+    ) -> Result<D2D1CommandList, PresentError> {
+        let placement = self.placement(element);
+        let original = self.original(element);
+        self.record(repeat, |dc| {
+            let Some(p) = placement else {
+                return Ok(());
+            };
+            let uv = p.uv_rect;
+            let [left, top, right, bottom] =
+                [uv.x, uv.y, uv.x + uv.w, uv.y + uv.h].map(|v| v as f32);
+            // 元画像の左上が頁のどこに当たるか（切り詰めた絵では uv の外）。
+            let (x, y) = (left - p.trim_offset.x as f32, top - p.trim_offset.y as f32);
+            let whole = D2D1_RECT_F {
+                left: x,
+                top: y,
+                right: x + original.w as f32,
+                bottom: y + original.h as f32,
+            };
+            // 切り詰めた辺は、頁の透明な余白 1 画素まで含めて、延ばす画素を透明にする。
+            let margin = |trimmed: bool| if trimmed { 1.0 } else { 0.0 };
+            let kept = RectF {
+                left: left - margin(whole.left < left),
+                top: top - margin(whole.top < top),
+                right: right + margin(right < whole.right),
+                bottom: bottom + margin(bottom < whole.bottom),
+            };
+            let page = &self.pages[p.page as usize];
+            let cut = crop(dc, page, &kept, D2D1_BORDER_MODE_HARD)
+                .map_err(device_err("CreateEffect(crop)", repeat))?;
+            let toned = self.toned_image(&cut, tone, repeat)?;
+            let image = extend_edges(dc, toned.as_interface())
+                .map_err(device_err("CreateEffect(border)", repeat))?;
+            // SAFETY: Windows API 境界。`record` の `BeginDraw` の中で、生きている効果の出力を描く。矩形は呼び出しの間だけ借りる。
+            unsafe {
+                dc.as_interface::<ID2D1DeviceContext>().DrawImage(
+                    &image,
+                    None,
+                    Some(&whole),
+                    draw.interpolation(),
+                    D2D1_COMPOSITE_MODE_SOURCE_OVER,
+                );
+            }
+            Ok(())
+        })
     }
 
     fn toned_leaf_with(
@@ -199,14 +362,7 @@ impl GpuAtlas {
         tone: LeafTone,
         repeat: Repeat,
     ) -> Result<D2D1CommandList, PresentError> {
-        let context = match tone {
-            LeafTone::Regamma => "regamma_image(atlas)",
-            _ => "degamma_image(atlas)",
-        };
-        let image: &ID2D1Image = list.as_interface::<ID2D1CommandList>();
-        let toned = tone
-            .image(self.dc.as_interface::<ID2D1DeviceContext>(), image)
-            .map_err(device_err(context, repeat))?;
+        let toned = self.toned_image(list.as_interface::<ID2D1CommandList>(), tone, repeat)?;
         self.record(repeat, |dc| {
             // SAFETY: Windows API 境界。`record` の `BeginDraw` の中で、生きている効果の出力を描く。
             unsafe {
@@ -220,6 +376,21 @@ impl GpuAtlas {
             }
             Ok(())
         })
+    }
+
+    /// `image` を `tone` の効果に通した絵。
+    fn toned_image(
+        &self,
+        image: &ID2D1Image,
+        tone: LeafTone,
+        repeat: Repeat,
+    ) -> Result<D2D1Image, PresentError> {
+        let context = match tone {
+            LeafTone::Regamma => "regamma_image(atlas)",
+            _ => "degamma_image(atlas)",
+        };
+        tone.image(self.dc.as_interface::<ID2D1DeviceContext>(), image)
+            .map_err(device_err(context, repeat))
     }
 
     fn fill_with(
@@ -251,12 +422,7 @@ impl GpuAtlas {
     ) -> Result<&D2D1CommandList, PresentError> {
         let slot = element.0 as usize;
         if self.leaves[slot].is_none() {
-            let placement = self
-                .atlas
-                .entry(element)
-                .placement
-                .clone()
-                .filter(|p| self.page_holds(element, p));
+            let placement = self.placement(element);
             let clipped = self.atlas.is_clipped_view(element);
             let list = self.record(repeat, |dc| {
                 let Some(p) = placement else {
@@ -273,8 +439,8 @@ impl GpuAtlas {
                 let page = &self.pages[p.page as usize];
                 if clipped {
                     // `DrawBitmap` の元の矩形は拡大の下で矩形の外の隣の画素も補間に混ぜる。柔らかい縁の Crop は外を透明として補間する。
-                    let image =
-                        crop(dc, page, &src).map_err(device_err("CreateEffect(crop)", repeat))?;
+                    let image = crop(dc, page, &src, D2D1_BORDER_MODE_SOFT)
+                        .map_err(device_err("CreateEffect(crop)", repeat))?;
                     let at = Vector2 {
                         x: x - src.left,
                         y: y - src.top,
@@ -349,6 +515,12 @@ impl GpuAtlas {
         })
     }
 
+    /// 絵 `element` の置き場。全部が透明な絵と、頁に収まらない絵は `None`。
+    fn placement(&self, element: ElementId) -> Option<Placement> {
+        let placement = self.atlas.entry(element).placement.clone();
+        placement.filter(|p| self.page_holds(element, p))
+    }
+
     /// 絵 `element` の原寸（葉が描く局所の範囲）。
     pub(crate) fn original(&self, element: ElementId) -> areka_emo_atlas::Size {
         self.atlas.entry(element).original
@@ -366,7 +538,7 @@ impl GpuAtlas {
 
     /// 置き場 `p` の頁が在り、uv がその頁に収まるか。収まらなければ `warn!` を残す（その絵は描かない）。
     /// 表（`AtlasTable::new`）は uv と頁を照らさないので、葉を記録する手前で信じずに確かめる。
-    fn page_holds(&self, element: ElementId, p: &areka_emo_atlas::Placement) -> bool {
+    fn page_holds(&self, element: ElementId, p: &Placement) -> bool {
         let Some(page) = self.atlas.page(p.page) else {
             tracing::warn!(
                 element = element.0,
@@ -440,13 +612,14 @@ fn crop(
     dc: &D2D1DeviceContext,
     page: &ID2D1Bitmap1,
     rect: &RectF,
+    border: D2D1_BORDER_MODE,
 ) -> windows_core::Result<ID2D1Image> {
     let dc = dc.as_interface::<ID2D1DeviceContext>();
     let rect: Vec<u8> = [rect.left, rect.top, rect.right, rect.bottom]
         .iter()
         .flat_map(|v| v.to_ne_bytes())
         .collect();
-    let border = (D2D1_BORDER_MODE_SOFT as u32).to_ne_bytes();
+    let border = (border as u32).to_ne_bytes();
     let mut output = None;
     // SAFETY: Windows API 境界。dc と page は生きていて、値は呼び出しの間だけ借りる。出の場所は生きている `Option` 1 つ。
     unsafe {
@@ -468,6 +641,20 @@ fn crop(
                 border.len() as u32,
             )
             .ok()?;
+        effect.GetOutput(&mut output);
+    }
+    output.ok_or_else(|| windows_core::Error::from_hresult(E_POINTER))
+}
+
+/// `image` の縁の画素を外へ限りなく延ばした絵（Border 効果の既定の延ばし方）。
+fn extend_edges(dc: &D2D1DeviceContext, image: &ID2D1Image) -> windows_core::Result<ID2D1Image> {
+    let mut output = None;
+    // SAFETY: Windows API 境界。dc と image は生きていて、出の場所は生きている `Option` 1 つ。
+    unsafe {
+        let effect = dc
+            .as_interface::<ID2D1DeviceContext>()
+            .CreateEffect(&CLSID_D2D1Border)?;
+        effect.SetInput(0, image, false);
         effect.GetOutput(&mut output);
     }
     output.ok_or_else(|| windows_core::Error::from_hresult(E_POINTER))
@@ -516,3 +703,7 @@ fn upload_page(
 #[cfg(test)]
 #[path = "gpu_atlas_tests.rs"]
 pub(crate) mod tests;
+
+#[cfg(test)]
+#[path = "gpu_atlas_matrix_tests.rs"]
+mod matrix_tests;

@@ -15,7 +15,7 @@ use crate::sample_test_support::switch_rig;
 use areka_runtime::skin_switch::SkinSwitchInFlight;
 use areka_runtime::spine::RecordedCall;
 use areka_session::ghost_session::GhostSession;
-use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
+use areka_session::ghost_switch_test_support::{FakeShiori, copy_tree, standard_script};
 use areka_session::shell_balloon_switch::{
     SkinKind, SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };
@@ -148,6 +148,77 @@ fn menu_children(
         });
     let shape = children.into_iter().map(|c| (c.label, c.checked)).collect();
     (shape, action)
+}
+
+/// 最上位の `dress` を着ている間に、ゴーストの中へ同じフォルダ名のシェルが入っても、着ていない方を今の
+/// シェルとして扱わない: メニューの印はどれにも付かず、`OnShellChanging` の Ref1 は着ているシェルの `name`。
+#[test]
+fn worn_shared_shell_is_not_confused_with_a_same_named_ghost_shell() {
+    let mut rig = switch_rig(vec![(
+        "A",
+        FakeShiori::Scripted(Box::new(|| {
+            standard_script("\\0A\\e").get("OnShellChanging", Ok(None))
+        })),
+    )]);
+    rig.plant_boot_record("A");
+    let inner = rig.root.ghost_dir("A").join("shell");
+    let worn = rig.root.shell_store().join("dress");
+    copy_tree(&inner.join("master"), &worn, None);
+    write_descript(&worn, "name,最上位のドレス");
+    write_descript(&inner.join("second"), "name,二つ目");
+    super::shared_shell_memory_tests::remember_shell(&rig, "A", "dress");
+    rig.boot("A");
+    spawn_seat_windows_for_test(&mut rig.world, GhostSeatId::FIRST, &[0, 1], "A");
+    let steady = rig.wait_steady();
+    let mounted = session_for_test(&rig.world)
+        .and_then(|s| s.current_shell_dir())
+        .map(std::path::Path::to_path_buf);
+    let marks = |rig: &areka_session::ghost_switch_test_support::SwitchRig| -> Vec<String> {
+        menu_children(&rig.world, crate::menu::Frame::Shell, "")
+            .0
+            .into_iter()
+            .filter_map(|(label, mark)| (mark == Some(true)).then_some(label))
+            .collect()
+    };
+    let before = marks(&rig);
+    write_descript(&inner.join("dress"), "name,中のドレス");
+    let after = marks(&rig);
+
+    let verdict = request_skin_switch(
+        &mut rig.world,
+        GhostSeatId::FIRST,
+        SkinRequest {
+            kind: SkinKind::Shell,
+            target: SkinSpec::Folder("second".to_owned()),
+            origin: SkinOrigin::Menu,
+        },
+    );
+    let handle = rig.handle("A");
+    let ref1 = || {
+        handle.non_status_calls().into_iter().find_map(|c| match c {
+            RecordedCall::Get { id, references } if id == "OnShellChanging" => {
+                Some(references[1].clone())
+            }
+            _ => None,
+        })
+    };
+    rig.wait_for(|| ref1().is_some());
+    let ref1 = ref1();
+    let shutdown_ok = rig.shutdown();
+
+    assert_eq!(
+        (steady, mounted, before, after, verdict, ref1, shutdown_ok),
+        (
+            true,
+            Some(worn),
+            vec!["最上位のドレス".to_owned()],
+            Vec::new(),
+            SkinVerdict::Accepted,
+            Some("最上位のドレス".to_owned()),
+            true
+        ),
+        "(定常, 着ているフォルダ, 入る前の印, 入った後の印, 判定, Ref1, 降ろせた)"
+    );
 }
 
 /// 起こしたゴーストのメニューの「シェル」枠は、今のシェル（実行系のマウントの末尾＝`master`）に

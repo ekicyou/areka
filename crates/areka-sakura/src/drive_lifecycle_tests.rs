@@ -1,5 +1,6 @@
 use super::test_support::*;
 use super::*;
+use crate::compile::compile;
 use crate::contract::{CueCommand, TalkId};
 use crate::duration::text_playback_duration;
 use dola::TimePoint;

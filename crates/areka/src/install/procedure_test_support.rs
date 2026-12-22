@@ -57,6 +57,8 @@ pub(super) struct FakePorts {
     /// イベントごとの応え（無ければ返事なし）。
     pub replies: HashMap<&'static str, Raised>,
     pub terms_answer: YesNo,
+    /// 在れば、利用条件の答えを待つ間に起きること。
+    pub during_terms: Option<Box<dyn Fn()>>,
     /// 真なら `install_elsewhere` が入らずに None を返す。
     pub elsewhere_closed: bool,
     /// 在れば `install_elsewhere` が入れずに確定の段の I/O の失敗を返す（生き残りはこの列）。
@@ -92,6 +94,7 @@ impl FakePorts {
             facts: Some(facts),
             replies: HashMap::new(),
             terms_answer: YesNo::Yes,
+            during_terms: None,
             elsewhere_closed: false,
             elsewhere_error: None,
             overwrite: OverwriteScript::Run,
@@ -161,6 +164,9 @@ impl InstallPorts for FakePorts {
 
     fn ask_terms(&mut self, _title: &str, notice: &TermsNotice) -> YesNo {
         self.calls.push(Call::Ask(notice.clone()));
+        if let Some(happen) = &self.during_terms {
+            happen();
+        }
         self.terms_answer
     }
 

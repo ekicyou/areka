@@ -159,7 +159,9 @@ fn is_usable_windows_name(component: &str) -> bool {
         return false;
     }
     // 「拡張子を除いた語」＝最初のドットより前。`CON.txt` も `CON.a.b` も予約。
+    // Windows は装置の名前を見るとき、ドットの前の空白を落とす（`NUL .png` は NUL）。
     let stem = component.split('.').next().unwrap_or(component);
+    let stem = stem.trim_end_matches(' ');
     !RESERVED_STEMS
         .iter()
         .any(|reserved| stem.eq_ignore_ascii_case(reserved))
@@ -169,11 +171,11 @@ fn is_usable_windows_name(component: &str) -> bool {
 ///
 /// `install.txt` の `directory`・`*.directory` と、`*.source.directory` の各段と、
 /// `refreshundeletemask` の各要素が満たすべき規則。エントリ名と同じ
-/// [`is_usable_windows_name`] を土台にして、そこに含まれない 3 つ——空・`/`・`\`
-/// ——と長さの上限（[`MAX_ENTRY_PATH_UTF16`]）だけを足す。`..` は末尾が
+/// `is_usable_windows_name` を土台にして、そこに含まれない 3 つ——空・`/`・`\`
+/// ——と長さの上限（`MAX_ENTRY_PATH_UTF16`）だけを足す。`..` は末尾が
 /// ドット、`C:` は禁止文字の `:`、NUL は制御文字として、いずれも土台の側で撥ねられる
 /// （二重に書くと片方だけ直る）。
-pub(crate) fn is_valid_one_level_name(name: &str) -> bool {
+pub fn is_valid_one_level_name(name: &str) -> bool {
     !name.is_empty()
         && utf16_len(name) <= MAX_ENTRY_PATH_UTF16
         && !name.contains('/')

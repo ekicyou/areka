@@ -4,7 +4,7 @@ use std::collections::HashMap;
 use std::num::NonZeroU32;
 use std::sync::Arc;
 
-use areka_emo_compose::{RegionMask, RegionMasks};
+use areka_emo_compose::{RegionMap, RegionMask, RegionMasks};
 use areka_parsers::shell::{Collision, CollisionBounds, CollisionShape};
 use wintf::ecs::{IdForm, IdMask, IdMaskPictures, IdShape, MAX_ID};
 
@@ -76,6 +76,7 @@ fn overlaps((l, t, r, b): (i64, i64, i64, i64), (w, h): (i64, i64)) -> bool {
 
 fn form(
     shape: &CollisionShape,
+    map: Option<RegionMap>,
     masks: Option<&RegionMasks>,
     id_masks: &mut HitMasks,
     face: (i64, i64),
@@ -123,25 +124,47 @@ fn form(
         CollisionShape::Region(region) => {
             let mask = id_masks.id_mask(masks?.get(region)?)?;
             let (x, y) = (coord(region.x), coord(region.y));
-            let placed = (
-                x,
-                y,
-                x + i64::from(mask.width()),
-                y + i64::from(mask.height()),
+            let (right, bottom) = (x + i64::from(mask.width()), y + i64::from(mask.height()));
+            let Some(map) = map else {
+                return overlaps((x, y, right, bottom), face).then_some(IdForm::Mask {
+                    mask,
+                    left: x as i32,
+                    top: y as i32,
+                });
+            };
+            // `as` は i32 の端で飽和し、非数は 0 になる。
+            let at = |v: i64, scale: f64, offset: f64| (scale * v as f64 + offset).round() as i32;
+            let (left, right) = (
+                at(x, map.scale.0, map.offset.0),
+                at(right, map.scale.0, map.offset.0),
             );
-            overlaps(placed, face).then_some(IdForm::Mask {
+            let (top, bottom) = (
+                at(y, map.scale.1, map.offset.1),
+                at(bottom, map.scale.1, map.offset.1),
+            );
+            // 左 > 右・上 > 下は裏返しを表すので、並べ直すのは面との重なりの確かめだけ。
+            let placed = (
+                left.min(right).into(),
+                top.min(bottom).into(),
+                left.max(right).into(),
+                top.max(bottom).into(),
+            );
+            overlaps(placed, face).then_some(IdForm::FittedMask {
                 mask,
-                left: x as i32,
-                top: y as i32,
+                left,
+                top,
+                right,
+                bottom,
             })
         }
     }
 }
 
-/// 並びの順は変えない（後ろほど手前）。塗らない件も ID の席を使う。
+/// 並びの順は変えない（後ろほど手前）。`maps` は広げる `region` の（`regions` の中の番号, 写し）を番号の昇順に。塗らない件も ID の席を使う。
 /// 並びが `limit` を越えたら、後ろから `limit` 件だけを塗る。
 pub(crate) fn hit_shapes(
     regions: &[Collision],
+    maps: &[(usize, RegionMap)],
     masks: Option<&RegionMasks>,
     id_masks: &mut HitMasks,
     extent: (u32, u32),
@@ -153,7 +176,12 @@ pub(crate) fn hit_shapes(
         .iter()
         .zip(1u32..)
         .filter_map(|(c, id)| {
-            let form = form(&c.shape, masks, id_masks, face)?;
+            let at = first + id as usize - 1;
+            let map = maps
+                .binary_search_by_key(&at, |m| m.0)
+                .ok()
+                .map(|i| maps[i].1);
+            let form = form(&c.shape, map, masks, id_masks, face)?;
             Some(IdShape {
                 id: NonZeroU32::new(id)?,
                 form,

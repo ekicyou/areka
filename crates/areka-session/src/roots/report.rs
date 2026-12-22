@@ -3,18 +3,20 @@
 //! 記録は起動と並びの変更のときだけ残す。判断の関数は失敗を値で返し、
 //! 記録はここで残す（起動が失敗した値からも控えと「既定へ倒した」を warn に出す）。
 
-use areka_ghost::catalog_roots::ShellHidden;
+use areka_ghost::catalog_roots::{BasewareRoots, ShellHidden};
+use areka_ghost::shell_id::shell_id_clashes;
 use areka_ghost::{AliasKind, AliasUnusable, Hidden, RootMark};
 
 use super::alias::{ALIAS_SPECS, AliasSkip, DecodedAliases};
 use super::resolve::{ResolvedRoots, RootError, RootSkip, RootsOrigin};
 use super::user_root::kind_name;
 
-/// 記録の場面（起動か並びの変更か）。どの行にも `occasion` 欄で添える。
+/// 記録の場面（起動・並びの変更・インストールの後）。どの行にも `occasion` 欄で添える。
 #[derive(Clone, Copy, Debug)]
 pub enum ReportOccasion {
     Boot,
     Change,
+    Install,
 }
 
 impl ReportOccasion {
@@ -22,6 +24,7 @@ impl ReportOccasion {
         match self {
             Self::Boot => "boot",
             Self::Change => "change",
+            Self::Install => "install",
         }
     }
 }
@@ -131,6 +134,17 @@ fn log_notes(skipped: &[RootSkip], memory_fell_back: bool, occasion: ReportOccas
 
 /// 隠れを 1 件 1 行で info（種類・フォルダ名・隠れた場所・隠した場所）＋件数を info（0 件も）。
 pub fn log_hidden(hidden: &[Hidden], occasion: ReportOccasion) {
+    log_hidden_items(hidden, occasion);
+    tracing::info!(
+        event = "roots_hidden_count",
+        count = hidden.len(),
+        occasion = occasion.as_str(),
+        "[RootsReport] 隠れの件数"
+    );
+}
+
+/// 隠れを 1 件 1 行で info（目録を読まない起動では件数を出さない）。
+pub fn log_hidden_items(hidden: &[Hidden], occasion: ReportOccasion) {
     let occ = occasion.as_str();
     for h in hidden {
         let kind = kind_name(h.kind);
@@ -144,12 +158,6 @@ pub fn log_hidden(hidden: &[Hidden], occasion: ReportOccasion) {
             "[RootsReport] 上の根の同じ名前に隠れた"
         );
     }
-    tracing::info!(
-        event = "roots_hidden_count",
-        count = hidden.len(),
-        occasion = occ,
-        "[RootsReport] 隠れの件数"
-    );
 }
 
 fn alias_kind_str(kind: AliasKind) -> &'static str {
@@ -220,6 +228,20 @@ pub fn log_shell_hidden(hidden: &[ShellHidden]) {
             hidden = %h.hidden.display(),
             by = %h.by.display(),
             "[RootsReport] シェルのエイリアスがゴーストの下の同じ名前のシェルを隠した"
+        );
+    }
+}
+
+/// 同じ識別子を持つ最上位のシェルを組ごとに 1 件 warn（両方とも使えるまま）。
+pub fn log_shell_id_clashes(roots: &BasewareRoots, occasion: ReportOccasion) {
+    for clash in shell_id_clashes(roots) {
+        tracing::warn!(
+            event = "shared_shell_id_clash",
+            id = clash.id.as_str(),
+            a = %clash.a.display(),
+            b = %clash.b.display(),
+            occasion = occasion.as_str(),
+            "[RootsReport] 最上位のシェルの識別子がかぶっている（記憶を共有する）"
         );
     }
 }

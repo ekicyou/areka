@@ -2114,8 +2114,8 @@ priority = "B7"
 values = []
 links = []
 note = """
-実装済み。説明書の窓がバルーンの descript のこの欄を読み、説明書のバイト列の文字コードを決める（areka-ghost の catalog::readme_charset が欄の値を取り、areka-parsers の charset::readme の decode_readme が BOM・欄の値・UTF-8・Shift_JIS の順で読み解く）。読み込みは areka の menu/readme_load.rs が専用のスレッドで行う。
-壊れ方: 無い。欄が無い・名前を解けないときは UTF-8 と Shift_JIS の自動判定へ落ち、読み解けなかったことは記録に残る。
+実装済み。説明書の窓がバルーンの descript のこの欄を読み、説明書のバイト列の文字コードを決める（areka-ghost の catalog::readme_charset が欄の値を取り、areka-parsers の charset::readme の decode_readme が BOM・説明書の 1 行目の `charset,` の指定・欄の値・UTF-8・Shift_JIS の順で読み解く）。読み込みは areka の menu/readme_load.rs が専用のスレッドで行う。
+壊れ方: 無い。欄が無い・名前を解けないときは UTF-8 と Shift_JIS の自動判定へ落ち、読み解けなかったことは記録に残る。1 行目の指定は窓に出さない。
 根拠の場所: crates/areka-parsers/src/charset/readme.rs の decode_readme、crates/areka-ghost/src/catalog.rs の readme_charset、crates/areka/src/menu/readme_load.rs。
 同じ綴りの見出しがゴースト・シェル・バルーン・プラグイン・ヘッドラインセンサの descript の 5 ページにある。プラグインとヘッドラインセンサは説明書の窓に出さないので、読まれないままである。同じページの `charset` は別の欄で、areka-parsers の charset::prescan_charset が読む。名前で引かず、ページを決めてから引くこと。
 担当 spec は version-info-menu（要件 9.18）。
@@ -2130,9 +2130,9 @@ priority = "B7"
 values = []
 links = []
 note = """
-実装済み（所在の解決のみ）。areka-ghost の catalog::list_balloons がこの欄を読み（無ければ readme.txt）、それがバルーンのフォルダ最上位に実在するときだけその所在を Identity の readme として持つ。最上位でない名前（sub/x.txt・..）は「無し」とする。
-開くのは説明書の窓で、右クリックのメニューの「情報」の「説明書」と \\![open,readme] が、窓の「バルーン」のタブにこの説明書を出す。
-壊れ方: 無い。記録: なし（ファイルが無いのは異常ではない）。
+実装済み（所在の解決のみ）。areka-ghost の catalog::list_balloons がこの欄を読み、それがバルーンのフォルダ最上位に実在すればその所在を Identity の readme として持つ。欄が無いか、指すファイルが最上位に無い（sub/x.txt・.. を含む）ときは、readme.md を先頭にする 9 つの名前（crates/areka-parsers の package::README_NAMES）から最上位に在る最初のものを持つ。
+開くのは説明書の窓で、右クリックのメニューの「情報」の「説明書」と \\![open,readme] が、窓の「バルーン」のタブにこの説明書を出す。名前が .md・.markdown なら Markdown として、ほかは字のまま出す。
+壊れ方: 無い。記録: 説明書の窓に出すとき、欄が指すファイルが無く別の名前を選んでいれば warn!（readme_key_missing）を残す。候補がどれも無いときは残さない（異常ではない）。
 根拠の場所: crates/areka-ghost/src/catalog.rs の Identity.readme。
 同じ名前の見出しがゴースト・シェル・バルーン・プラグイン・ヘッドラインの descript のそれぞれにある。名前で引かず、ページを決めてから引くこと。
 担当 spec は areka-P0-baseware-root-layout（要件 2.4）。
@@ -2716,7 +2716,7 @@ priority = "A2"
 values = []
 links = []
 note = """
-実装済み。壊れ方: 無い。記録: warn!。areka はこの欄を読む（完了 areka-P0-window-placement が建てた読み）。`bottom` と `free` は正典どおりに動く。`top`／`left`／`right` は窓の吸着の向きとして効き、ドラッグの縛り・表情の切り替えで窓の大きさが変わったとき・`\\![move]` で、窓をその辺へ沿わせる（areka の placement::resolver の `Anchor::from_alignment` が窓の吸着の向きにする。areka-P0-window-link-directives で台本の `\\![set,alignmenttodesktop,方向]` と同じ扱いになった）。起動や並べ直しで窓を最初に置く既定の位置も同じ辺で解く——`top` は上端に、`left`／`right` はその辺に下から上へ連ねて置く（areka の placement::resolver::resolve_placement。2026-11-14 に audit-placement-core で直した。それまでは `bottom` と同じに解いていた）。語は大文字小文字を区別しない（`Free` も `free`。areka の placement::config::resolve_scope と placement::resolver の `Anchor::from_alignment`）。正典に無い値は `bottom` と同じに解き、記録を 1 行残す（areka の placement::resolver::resolve_placement）。作業領域が変わったとき（タスクバーの移動など）は、`top`・`bottom`・`left`・`right` のどの辺に吸着した窓も、新しい作業領域のその辺へ沿わせ直す。`free` の窓は動かさない（areka の runtime::frame::work_area_sync）。`osuwari` はお座りとして読み、窓を基準の矩形に座らせる。台本で `osuwari` を指示したときと同じに座る（areka の placement::resolver の `Anchor::from_alignment` が `Anchor::Osuwari` にする）。
+実装済み。壊れ方: 無い。記録: warn!。areka はこの欄を読む（完了 areka-P0-window-placement が建てた読み）。`bottom` と `free` は正典どおりに動く。`top`／`left`／`right` は窓の吸着の向きとして効き、ドラッグの縛り・表情の切り替えで窓の大きさが変わったとき・`\\![move]` で、窓をその辺へ沿わせる（areka の placement::resolver の `Anchor::from_alignment` が窓の吸着の向きにする。areka-P0-window-link-directives で台本の `\\![set,alignmenttodesktop,方向]` と同じ扱いになった）。起動や並べ直しで窓を最初に置く既定の位置も同じ辺で解く——`top` は上端に、`left`／`right` はその辺に下から上へ連ねて置く（areka の placement::resolver::resolve_placement。2026-11-14 に audit-placement-core で直した。それまでは `bottom` と同じに解いていた）。語は大文字小文字を区別しない（`Free` も `free`。areka の placement::config::resolve_scope と placement::resolver の `Anchor::from_alignment`）。正典に無い値は `bottom` と同じに解き、記録を 1 行残す（areka の placement::resolver::resolve_placement）。作業領域が変わったとき（タスクバーの移動など）は、`top`・`bottom`・`left`・`right` のどの辺に吸着した窓も、新しい作業領域のその辺へ沿わせ直す。`free` の窓は動かさない（areka の runtime::frame::work_area_sync）。`osuwari` はお座りとして読み、窓を相手の窓（ほかのアプリの窓など）か基準の矩形に座らせる。台本で `osuwari` を指示したときと同じに座る（areka の placement::resolver の `Anchor::from_alignment` が `Anchor::Osuwari` にする）。
 同じ綴りの見出しがシェルの descript にもある。areka は 4 段に重ねて 1 つに決める——シェルのスコープ別・シェル全体・ゴーストのスコープ別・ゴースト全体の順に探して先に見つかったものを採る（areka の placement::config::resolve_scope）。この項目は下から 2 番目の段（ゴーストのスコープ別）にあたり、シェル側の 2 つの綴りには負けるが、同じゴーストの接頭辞なしの綴りには勝つ。同じ語を使う指示がさくらスクリプトの側（`set,alignmenttodesktop` の 2 項目）にもあるが、そちらは別ドメインの台帳の持ち物で、走らせる指示であって定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
 束: 窓の置き場所・受けて別のものへ置き換える（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 50——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
@@ -3067,7 +3067,7 @@ priority = "A2"
 values = []
 links = []
 note = """
-実装済み。壊れ方: 無い。記録: warn!。areka はこの欄を読む（完了 areka-P0-window-placement が建てた読み）。`bottom` と `free` は正典どおりに動く。`top`／`left`／`right` は窓の吸着の向きとして効き、ドラッグの縛り・表情の切り替えで窓の大きさが変わったとき・`\\![move]` で、窓をその辺へ沿わせる（areka の placement::resolver の `Anchor::from_alignment` が窓の吸着の向きにする。areka-P0-window-link-directives で台本の `\\![set,alignmenttodesktop,方向]` と同じ扱いになった）。起動や並べ直しで窓を最初に置く既定の位置も同じ辺で解く——`top` は上端に、`left`／`right` はその辺に下から上へ連ねて置く（areka の placement::resolver::resolve_placement。2026-11-14 に audit-placement-core で直した。それまでは `bottom` と同じに解いていた）。語は大文字小文字を区別しない（`Free` も `free`。areka の placement::config::resolve_scope と placement::resolver の `Anchor::from_alignment`）。正典に無い値は `bottom` と同じに解き、記録を 1 行残す（areka の placement::resolver::resolve_placement）。作業領域が変わったとき（タスクバーの移動など）は、`top`・`bottom`・`left`・`right` のどの辺に吸着した窓も、新しい作業領域のその辺へ沿わせ直す。`free` の窓は動かさない（areka の runtime::frame::work_area_sync）。`osuwari` はお座りとして読み、窓を基準の矩形に座らせる。台本で `osuwari` を指示したときと同じに座る（areka の placement::resolver の `Anchor::from_alignment` が `Anchor::Osuwari` にする）。
+実装済み。壊れ方: 無い。記録: warn!。areka はこの欄を読む（完了 areka-P0-window-placement が建てた読み）。`bottom` と `free` は正典どおりに動く。`top`／`left`／`right` は窓の吸着の向きとして効き、ドラッグの縛り・表情の切り替えで窓の大きさが変わったとき・`\\![move]` で、窓をその辺へ沿わせる（areka の placement::resolver の `Anchor::from_alignment` が窓の吸着の向きにする。areka-P0-window-link-directives で台本の `\\![set,alignmenttodesktop,方向]` と同じ扱いになった）。起動や並べ直しで窓を最初に置く既定の位置も同じ辺で解く——`top` は上端に、`left`／`right` はその辺に下から上へ連ねて置く（areka の placement::resolver::resolve_placement。2026-11-14 に audit-placement-core で直した。それまでは `bottom` と同じに解いていた）。語は大文字小文字を区別しない（`Free` も `free`。areka の placement::config::resolve_scope と placement::resolver の `Anchor::from_alignment`）。正典に無い値は `bottom` と同じに解き、記録を 1 行残す（areka の placement::resolver::resolve_placement）。作業領域が変わったとき（タスクバーの移動など）は、`top`・`bottom`・`left`・`right` のどの辺に吸着した窓も、新しい作業領域のその辺へ沿わせ直す。`free` の窓は動かさない（areka の runtime::frame::work_area_sync）。`osuwari` はお座りとして読み、窓を相手の窓（ほかのアプリの窓など）か基準の矩形に座らせる。台本で `osuwari` を指示したときと同じに座る（areka の placement::resolver の `Anchor::from_alignment` が `Anchor::Osuwari` にする）。
 同じ綴りの見出しがシェルの descript にもある。areka は 4 段に重ねて 1 つに決める——シェルのスコープ別・シェル全体・ゴーストのスコープ別・ゴースト全体の順に探して先に見つかったものを採る（areka の placement::config::resolve_scope）。この項目は下から 2 番目の段（ゴーストのスコープ別）にあたり、シェル側の 2 つの綴りには負けるが、同じゴーストの接頭辞なしの綴りには勝つ。同じ語を使う指示がさくらスクリプトの側（`set,alignmenttodesktop` の 2 項目）にもあるが、そちらは別ドメインの台帳の持ち物で、走らせる指示であって定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
 束: 窓の置き場所・受けて別のものへ置き換える（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 50——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
@@ -3279,8 +3279,8 @@ priority = "B7"
 values = []
 links = []
 note = """
-実装済み。説明書の窓がゴーストの descript のこの欄を読み、説明書のバイト列の文字コードを決める（areka-ghost の catalog::readme_charset が欄の値を取り、areka-parsers の charset::readme の decode_readme が BOM・欄の値・UTF-8・Shift_JIS の順で読み解く）。読み込みは areka の menu/readme_load.rs が専用のスレッドで行う。
-壊れ方: 無い。欄が無い・名前を解けないときは UTF-8 と Shift_JIS の自動判定へ落ち、読み解けなかったことは記録に残る。
+実装済み。説明書の窓がゴーストの descript のこの欄を読み、説明書のバイト列の文字コードを決める（areka-ghost の catalog::readme_charset が欄の値を取り、areka-parsers の charset::readme の decode_readme が BOM・説明書の 1 行目の `charset,` の指定・欄の値・UTF-8・Shift_JIS の順で読み解く）。読み込みは areka の menu/readme_load.rs が専用のスレッドで行う。
+壊れ方: 無い。欄が無い・名前を解けないときは UTF-8 と Shift_JIS の自動判定へ落ち、読み解けなかったことは記録に残る。1 行目の指定は窓に出さない。
 根拠の場所: crates/areka-parsers/src/charset/readme.rs の decode_readme、crates/areka-ghost/src/catalog.rs の readme_charset、crates/areka/src/menu/readme_load.rs。
 同じ綴りの見出しがゴースト・シェル・バルーン・プラグイン・ヘッドラインセンサの descript の 5 ページにある。プラグインとヘッドラインセンサは説明書の窓に出さないので、読まれないままである。同じページの `charset` は別の欄で、areka-parsers の charset::prescan_charset が読む。名前で引かず、ページを決めてから引くこと。
 担当 spec は version-info-menu（要件 9.18）。
@@ -3295,11 +3295,11 @@ priority = "B7"
 values = []
 links = []
 note = """
-実装済み。areka-parsers の package::resolve がこの欄を読み、マウントの readme として持つ。右クリックのメニューの「情報」の「説明書」と \\![open,readme] が、その名前をゴーストの置き場に継ぎ足したファイルを、説明書の窓の「ゴースト」のタブに文字だけで出す。欄が無いときは readme.txt を使い、readme.txt も無く readme.md だけあるときはそれを字のままで出す。Windows App Runtime が無いパソコンでは窓を使わず、既定の関連付けのアプリで開く。
-壊れ方: 無い。欄が指すファイルが実在しないときは、メニューの「説明書」の項目を灰色で出す（枠は消さない）。
-ログ: ファイルが無いときは debug! を、開けなかったときはパスと符号を添えた error! を残す。
+実装済み。areka-parsers の package::resolve がこの欄を読み、マウントの readme として持つ。右クリックのメニューの「情報」の「説明書」と \\![open,readme] が、その名前をゴーストの置き場に継ぎ足したファイルを、説明書の窓の「ゴースト」のタブに出す（名前が .md・.markdown なら Markdown として、ほかは字のまま）。欄が無いか、指すファイルが無いときは、readme.md・read me.md・readme.markdown・readme.txt・readme.1st・read me.txt・README・お読みください.txt・はじめにお読みください.txt の順で在る最初のものを使う。Windows App Runtime が無いパソコンでは窓を使わず、既定の関連付けのアプリで開く（このときの 9 つの名前は Markdown でないものが先）。
+壊れ方: 無い。候補がどれも無いときは、メニューの「説明書」の項目を灰色で出す（枠は消さない）。
+ログ: 欄が指すファイルが無く別の名前を選んだときは warn! を、候補がどれも無いときは debug! を、開けなかったときはパスと符号を添えた error! を残す。
 根拠の場所: crates/areka-parsers/src/package/model.rs の MountModel.readme。読む側は crates/areka-session/src/readme.rs。
-列挙の読み手: areka-ghost の catalog::list_ghosts もこの欄を読み（無ければ readme.txt）、ゴーストのフォルダ最上位に実在するときだけその所在を Identity の readme として持つ（所在の解決のみで開かない・areka-P0-baseware-root-layout 要件 2.4）。
+列挙の読み手: areka-ghost の catalog::list_ghosts もこの欄を読み（無いか指すファイルが無ければ上の 9 つの名前）、ゴーストのフォルダ最上位に実在するものの所在を Identity の readme として持つ（所在の解決のみで開かない・areka-P0-baseware-root-layout 要件 2.4）。
 同じ名前の見出しがバルーン・シェル・プラグイン・ヘッドラインの descript にもある。名前で引かず、ページを決めてから引くこと。
 束: 配布物の素性と説明文・正典どおりに動く（先に要る仕組み: 資産の素性を保持する場所）。束の順位: 78——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。実装済みへ移したので、下位区分を「読む経路が無い」（順位 45）から同じ束の実装済みの行と同じ綴りへ揃えた（同じ台帳の descript_shell の name,シェル名 が先例）。priority の欄は道具（priority-apply）が linkage.md と briefing.md から書き戻す値なので手で触っていない。下位区分が動いたぶんの順位の付け直しは統合担当（ukadoc-coverage-roadmap）の持ち分である。
 """
@@ -3456,7 +3456,7 @@ priority = "A2"
 values = []
 links = []
 note = """
-実装済み。壊れ方: 無い。記録: warn!。areka はこの欄を読む（完了 areka-P0-window-placement が建てた読み）。`bottom` と `free` は正典どおりに動く。`top`／`left`／`right` は窓の吸着の向きとして効き、ドラッグの縛り・表情の切り替えで窓の大きさが変わったとき・`\\![move]` で、窓をその辺へ沿わせる（areka の placement::resolver の `Anchor::from_alignment` が窓の吸着の向きにする。areka-P0-window-link-directives で台本の `\\![set,alignmenttodesktop,方向]` と同じ扱いになった）。起動や並べ直しで窓を最初に置く既定の位置も同じ辺で解く——`top` は上端に、`left`／`right` はその辺に下から上へ連ねて置く（areka の placement::resolver::resolve_placement。2026-11-14 に audit-placement-core で直した。それまでは `bottom` と同じに解いていた）。語は大文字小文字を区別しない（`Free` も `free`。areka の placement::config::resolve_scope と placement::resolver の `Anchor::from_alignment`）。正典に無い値は `bottom` と同じに解き、記録を 1 行残す（areka の placement::resolver::resolve_placement）。作業領域が変わったとき（タスクバーの移動など）は、`top`・`bottom`・`left`・`right` のどの辺に吸着した窓も、新しい作業領域のその辺へ沿わせ直す。`free` の窓は動かさない（areka の runtime::frame::work_area_sync）。`osuwari` はお座りとして読み、窓を基準の矩形に座らせる。台本で `osuwari` を指示したときと同じに座る（areka の placement::resolver の `Anchor::from_alignment` が `Anchor::Osuwari` にする）。
+実装済み。壊れ方: 無い。記録: warn!。areka はこの欄を読む（完了 areka-P0-window-placement が建てた読み）。`bottom` と `free` は正典どおりに動く。`top`／`left`／`right` は窓の吸着の向きとして効き、ドラッグの縛り・表情の切り替えで窓の大きさが変わったとき・`\\![move]` で、窓をその辺へ沿わせる（areka の placement::resolver の `Anchor::from_alignment` が窓の吸着の向きにする。areka-P0-window-link-directives で台本の `\\![set,alignmenttodesktop,方向]` と同じ扱いになった）。起動や並べ直しで窓を最初に置く既定の位置も同じ辺で解く——`top` は上端に、`left`／`right` はその辺に下から上へ連ねて置く（areka の placement::resolver::resolve_placement。2026-11-14 に audit-placement-core で直した。それまでは `bottom` と同じに解いていた）。語は大文字小文字を区別しない（`Free` も `free`。areka の placement::config::resolve_scope と placement::resolver の `Anchor::from_alignment`）。正典に無い値は `bottom` と同じに解き、記録を 1 行残す（areka の placement::resolver::resolve_placement）。作業領域が変わったとき（タスクバーの移動など）は、`top`・`bottom`・`left`・`right` のどの辺に吸着した窓も、新しい作業領域のその辺へ沿わせ直す。`free` の窓は動かさない（areka の runtime::frame::work_area_sync）。`osuwari` はお座りとして読み、窓を相手の窓（ほかのアプリの窓など）か基準の矩形に座らせる。台本で `osuwari` を指示したときと同じに座る（areka の placement::resolver の `Anchor::from_alignment` が `Anchor::Osuwari` にする）。
 同じ綴りの見出しがシェルの descript にもある。areka は 4 段に重ねて 1 つに決める——シェルのスコープ別・シェル全体・ゴーストのスコープ別・ゴースト全体の順に探して先に見つかったものを採る（areka の placement::config::resolve_scope）。この項目は下から 2 番目の段（ゴーストのスコープ別）にあたり、シェル側の 2 つの綴りには負けるが、同じゴーストの接頭辞なしの綴りには勝つ。同じ語を使う指示がさくらスクリプトの側（`set,alignmenttodesktop` の 2 項目）にもあるが、そちらは別ドメインの台帳の持ち物で、走らせる指示であって定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
 束: 窓の置き場所・受けて別のものへ置き換える（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 50——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
@@ -3486,7 +3486,7 @@ priority = "A2"
 values = []
 links = []
 note = """
-実装済み。壊れ方: 無い。記録: warn!。areka はこの欄を読む（完了 areka-P0-window-placement が建てた読み）。`bottom` と `free` は正典どおりに動く。`top`／`left`／`right` は窓の吸着の向きとして効き、ドラッグの縛り・表情の切り替えで窓の大きさが変わったとき・`\\![move]` で、窓をその辺へ沿わせる（areka の placement::resolver の `Anchor::from_alignment` が窓の吸着の向きにする。areka-P0-window-link-directives で台本の `\\![set,alignmenttodesktop,方向]` と同じ扱いになった）。起動や並べ直しで窓を最初に置く既定の位置も同じ辺で解く——`top` は上端に、`left`／`right` はその辺に下から上へ連ねて置く（areka の placement::resolver::resolve_placement。2026-11-14 に audit-placement-core で直した。それまでは `bottom` と同じに解いていた）。語は大文字小文字を区別しない（`Free` も `free`。areka の placement::config::resolve_scope と placement::resolver の `Anchor::from_alignment`）。正典に無い値は `bottom` と同じに解き、記録を 1 行残す（areka の placement::resolver::resolve_placement）。作業領域が変わったとき（タスクバーの移動など）は、`top`・`bottom`・`left`・`right` のどの辺に吸着した窓も、新しい作業領域のその辺へ沿わせ直す。`free` の窓は動かさない（areka の runtime::frame::work_area_sync）。`osuwari` はお座りとして読み、窓を基準の矩形に座らせる。台本で `osuwari` を指示したときと同じに座る（areka の placement::resolver の `Anchor::from_alignment` が `Anchor::Osuwari` にする）。
+実装済み。壊れ方: 無い。記録: warn!。areka はこの欄を読む（完了 areka-P0-window-placement が建てた読み）。`bottom` と `free` は正典どおりに動く。`top`／`left`／`right` は窓の吸着の向きとして効き、ドラッグの縛り・表情の切り替えで窓の大きさが変わったとき・`\\![move]` で、窓をその辺へ沿わせる（areka の placement::resolver の `Anchor::from_alignment` が窓の吸着の向きにする。areka-P0-window-link-directives で台本の `\\![set,alignmenttodesktop,方向]` と同じ扱いになった）。起動や並べ直しで窓を最初に置く既定の位置も同じ辺で解く——`top` は上端に、`left`／`right` はその辺に下から上へ連ねて置く（areka の placement::resolver::resolve_placement。2026-11-14 に audit-placement-core で直した。それまでは `bottom` と同じに解いていた）。語は大文字小文字を区別しない（`Free` も `free`。areka の placement::config::resolve_scope と placement::resolver の `Anchor::from_alignment`）。正典に無い値は `bottom` と同じに解き、記録を 1 行残す（areka の placement::resolver::resolve_placement）。作業領域が変わったとき（タスクバーの移動など）は、`top`・`bottom`・`left`・`right` のどの辺に吸着した窓も、新しい作業領域のその辺へ沿わせ直す。`free` の窓は動かさない（areka の runtime::frame::work_area_sync）。`osuwari` はお座りとして読み、窓を相手の窓（ほかのアプリの窓など）か基準の矩形に座らせる。台本で `osuwari` を指示したときと同じに座る（areka の placement::resolver の `Anchor::from_alignment` が `Anchor::Osuwari` にする）。
 同じ綴りの見出しがシェルの descript にもある。areka は 4 段に重ねて 1 つに決める——シェルのスコープ別・シェル全体・ゴーストのスコープ別・ゴースト全体の順に探して先に見つかったものを採る（areka の placement::config::resolve_scope）。この項目は最も弱い段（ゴースト全体）にあたり、シェル側の 2 つの綴りにも、同じゴーストのスコープを付けた綴りにも負ける。同じ語を使う指示がさくらスクリプトの側（`set,alignmenttodesktop` の 2 項目）にもあるが、そちらは別ドメインの台帳の持ち物で、走らせる指示であって定義ファイルの宣言ではない。名前で引かず、ページを決めてから引くこと。
 束: 窓の置き場所・受けて別のものへ置き換える（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 50——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
@@ -3836,7 +3836,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる。記録: なし。areka にはヘッドラインセンサの descript.txt を読む経路がファイルごと無い。名前として残っているのは areka-sylphya の vocab::DOTTED_ROOTS が持つ `headlinelist` だけで、これはプロパティの語彙の枝を予約しているに過ぎず、設定ファイルの解釈には繋がっていない。ファイル全体が読まれずに終わるので、記述単位の仕訳はしない。
-同じ綴りの見出しはゴースト・シェル・バルーン・プラグイン・ヘッドラインセンサの descript の 5 ページにあり、5 つとも読む経路が無い点で揃う。ただし揃う理由は同じではない——ゴースト・シェル・バルーンの descript は areka が実際に開いて読むファイルで、その中でこの欄だけが引かれない。プラグインとヘッドラインセンサの descript はファイルごと開かれないので、欄を選ばず全滅する。この項目は後者（ファイルごと開かれない）の側である。名前で引かず、ページを決めてから引くこと。
+同じ綴りの見出しはゴースト・シェル・バルーン・プラグイン・ヘッドラインセンサの descript の 5 ページにあり、読まれ方は割れる——ゴースト・シェル・バルーンのこの欄は説明書の窓が読む。プラグインとヘッドラインセンサの descript はファイルごと開かれないので、この欄も読まれない。この項目は後者の側である。名前で引かず、ページを決めてから引くこと。
 束: 配布者向け・プラグイン・ヘッドライン（要件 8.4 の既定）・読む経路が無い（先に要る仕組み: プラグインとヘッドラインの仕組み）。束の順位: 55——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -3849,7 +3849,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる。記録: なし。areka にはヘッドラインセンサの descript.txt を読む経路がファイルごと無い。名前として残っているのは areka-sylphya の vocab::DOTTED_ROOTS が持つ `headlinelist` だけで、これはプロパティの語彙の枝を予約しているに過ぎず、設定ファイルの解釈には繋がっていない。ファイル全体が読まれずに終わるので、記述単位の仕訳はしない。
-同じ綴りの見出しがゴースト・シェル・バルーンの descript にもあり、本ページを含めて 5 ページに並ぶ。5 ページとも読まれずに終わるが、そうなる理由は割れる——ゴースト・シェル・バルーンの descript は areka が開いて読むファイルで、その中でこの欄だけが引かれない。プラグインとヘッドラインセンサの descript はファイルごと開かれない。別ドメインに同じ綴りの項目は無い（SHIORI の資源の側にある `readmebutton.caption` は説明文を開くボタンの見出しで、別の項目である）。名前で引かず、ページを決めてから引くこと。
+同じ綴りの見出しがゴースト・シェル・バルーンの descript にもあり、本ページを含めて 5 ページに並ぶ。読まれ方は割れる——ゴースト・シェル・バルーンのこの欄は areka が読み、説明書の窓に出すファイルを決める。プラグインとヘッドラインセンサの descript はファイルごと開かれないので、この欄も読まれない。別ドメインに同じ綴りの項目は無い（SHIORI の資源の側にある `readmebutton.caption` は説明文を開くボタンの見出しで、別の項目である）。名前で引かず、ページを決めてから引くこと。
 束: 配布者向け・プラグイン・ヘッドライン（要件 8.4 の既定）・読む経路が無い（先に要る仕組み: プラグインとヘッドラインの仕組み）。束の順位: 55——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -3873,7 +3873,7 @@ priority = "B1"
 values = []
 links = []
 note = """
-実装済み。areka-nar の manifest::parse_manifest が書庫最上位の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。NarArchive::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の run_order が書庫ごとに開いて InstallManifest を読み、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。ghost・shell の書庫で、同時インストールのバルーンを無印（balloon）→ balloon0 → balloon1 … の順に探し、<接頭辞>.directory の行が在れば見つかったとし（値が空でも見つかったとして、検査で書庫ごと拒否する）、最初に見つからなかった番号で打ち切る（無印が無くても balloon0 から続ける）。先頭に 0 を付けた綴り（balloon01 など）は番号として数えない。見つかったものを宛先 balloon/<ディレクトリ名>/ に持ち、「何をインストールしたか」の列で本体の後ろに探索の順で並べる（balloon2 は balloon10 より前）。値が 1 階層の名前でなければ書庫ごと拒否する（区切りを _ へ置き換えない）。打ち切りの後ろの番号と先頭に 0 を付けた綴りの鍵は、その接頭辞の *.directory の行が在れば「探索で読まなかった」と鍵ごとに 1 件記録し、値は検査しない。headline・plugin・calendar.skin・calendar.plugin の接頭辞と、ghost・shell 以外の書庫に書かれたものは読み飛ばして記録する。探索の順と打ち切りは areka-P0-install-companion-reading が、完了 areka-P0-nar-install 要件 3.12（N は 0 以上の整数をすべて読む）を上書きして決めた。起動時とゴーストの切替では、ゴーストの install.txt の同梱の最初の 1 個（無印 → balloon0。areka-ghost の catalog::companion_balloon が読む）がそのゴーストの標準のバルーンになる（areka の boot_resolve::resolve_balloon の同梱の段・areka-P0-ghost-standard-balloon）。
+実装済み。areka-nar の manifest::parse_manifest が書庫最上位の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。NarArchive::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の run_order が書庫ごとに開いて InstallManifest を読み、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。ghost・shell・freeshell の書庫で、同時インストールのバルーンを無印（balloon）→ balloon0 → balloon1 … の順に探し、<接頭辞>.directory の行が在れば見つかったとし（値が空でも見つかったとして、検査で書庫ごと拒否する）、最初に見つからなかった番号で打ち切る（無印が無くても balloon0 から続ける）。先頭に 0 を付けた綴り（balloon01 など）は番号として数えない。見つかったものを宛先 balloon/<ディレクトリ名>/ に持ち、「何をインストールしたか」の列で本体の後ろに探索の順で並べる（balloon2 は balloon10 より前）。値が 1 階層の名前でなければ書庫ごと拒否する（区切りを _ へ置き換えない）。打ち切りの後ろの番号と先頭に 0 を付けた綴りの鍵は、その接頭辞の *.directory の行が在れば「探索で読まなかった」と鍵ごとに 1 件記録し、値は検査しない。headline・plugin・calendar.skin・calendar.plugin の接頭辞と、ghost・shell・freeshell 以外の書庫に書かれたものは読み飛ばして記録する。探索の順と打ち切りは areka-P0-install-companion-reading が、完了 areka-P0-nar-install 要件 3.12（N は 0 以上の整数をすべて読む）を上書きして決めた。起動時とゴーストの切替では、ゴーストの install.txt の同梱の最初の 1 個（無印 → balloon0。areka-ghost の catalog::companion_balloon が読む）がそのゴーストの標準のバルーンになる（areka の boot_resolve::resolve_balloon の同梱の段・areka-P0-ghost-standard-balloon）。
 壊れ方: 明示エラー。記録: error!（[areka_nar] refused or failed）。書庫ごと拒否し、宛先には 1 バイトも触れない。読み飛ばしは warn!（[areka_nar] manifest entry skipped）。
 束: 配布ファイルを入れる指示・正典どおりに動く（先に要る仕組み: 配布と更新の仕組み。書庫の install.txt を読んで入れる側は、読み手 areka-nar〔areka-P0-nar-install〕と、それを呼ぶ本体の入口〔右クリックのメニューの「インストール…」と台本 \\![execute,install,path,…]・areka-P0-ghost-install〕で在る。網の先から取ってくる側と、更新の差分を当てる側はまだ無い）。束の順位: 47——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。実装済みへ移したので、下位区分を「読む経路が無い」から実物に揃えた。順位 47 は下位区分が「読む経路が無い」だったときに付いた値のままで、priority の欄は道具（priority-apply）が linkage.md と briefing.md から書き戻す値なので手で触っていない。下位区分が動いたぶんの順位の付け直しは統合担当（ukadoc-coverage-roadmap）の持ち分である。
 根拠の場所: crates/areka-nar/src/manifest.rs の COMPANION_SUFFIXES（同時インストールのキーの後半の表）の上の正典 URL の行。
@@ -3969,7 +3969,7 @@ priority = "B1"
 values = []
 links = []
 note = """
-実装済み。areka-nar の manifest::parse_manifest が書庫最上位の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。NarArchive::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の run_order が書庫ごとに開いて InstallManifest を読み、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。値を InstallManifest.accept に持つ（空値は「無し」）。areka-nar は照合しない。照合と、不一致のときの記録（install_refused）・ゴーストへの知らせ（OnInstallRefuse）は areka-P0-ghost-install の install の判断と手続きが受け持つ。
+実装済み。areka-nar の manifest::parse_manifest が書庫最上位の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。NarArchive::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の run_order が書庫ごとに開いて InstallManifest を読み、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。値を InstallManifest.accept に持つ（空値は「無し」）。accept の無い shell はフリーシェルとして受け取り、今のゴーストと照合しない。type,freeshell に書いた accept は使わず、使わなかったことを記録に残す。accept の無い supplement は失敗にする。areka-nar は照合しない。照合と、不一致のときの記録（install_refused）・ゴーストへの知らせ（OnInstallRefuse）は areka-P0-ghost-install の install の判断と手続きが受け持つ。
 壊れ方: 無い（areka-nar は値を持つだけで、この値で書庫を拒否しない）。記録: なし（areka-nar の範囲）。
 束: 配布ファイルを入れる指示・正典どおりに動く（先に要る仕組み: 配布と更新の仕組み。書庫の install.txt を読んで入れる側は、読み手 areka-nar〔areka-P0-nar-install〕と、それを呼ぶ本体の入口〔右クリックのメニューの「インストール…」と台本 \\![execute,install,path,…]・areka-P0-ghost-install〕で在る。網の先から取ってくる側と、更新の差分を当てる側はまだ無い）。束の順位: 47——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。実装済みへ移したので、下位区分を「読む経路が無い」から実物に揃えた。順位 47 は下位区分が「読む経路が無い」だったときに付いた値のままで、priority の欄は道具（priority-apply）が linkage.md と briefing.md から書き戻す値なので手で触っていない。下位区分が動いたぶんの順位の付け直しは統合担当（ukadoc-coverage-roadmap）の持ち分である。
 根拠の場所: crates/areka-nar/src/manifest.rs の KNOWN_KEYS（単独で意味を持つキーの表）の上の正典 URL の行。
@@ -4068,7 +4068,7 @@ priority = "B1"
 values = []
 links = []
 note = """
-実装済み。areka-nar の manifest::parse_manifest が書庫最上位の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。NarArchive::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の run_order が書庫ごとに開いて InstallManifest を読み、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。値を ghost・shell・supplement・balloon の 4 つに写す（キーの大小は区別しないが、値の大小は区別する）。それ以外（package・calendar・calendar skin・plugin・headline など）と指定なし・空は、受けない種別として書庫ごと拒否する。
+実装済み。areka-nar の manifest::parse_manifest が書庫最上位の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。NarArchive::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の run_order が書庫ごとに開いて InstallManifest を読み、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。値を ghost・shell・supplement・balloon の 4 つと、areka が定めた freeshell に写す（キーの大小は区別しないが、値の大小は区別する）。accept の値が無い shell は、freeshell と同じフリーシェル（どのゴーストにも属さない最上位のシェル）として読む。書式は doc/freeshell.md。それ以外（package・calendar・calendar skin・plugin・headline など）と指定なし・空は、受けない種別として書庫ごと拒否する。
 壊れ方: 明示エラー。記録: error!（[areka_nar] refused or failed）。書庫ごと拒否し、宛先には 1 バイトも触れない。
 同じ綴りの見出しがゴースト・シェル・バルーンの descript にもあり、本ページを含めて 5 ページに並ぶ。読まれ方は割れる——ゴースト・シェル・バルーンの descript は areka が開いて読むファイルだが、その中でこの欄だけが引かれない。プラグインの descript はファイルごと開かれない。インストール指示の install.txt（この項目）だけは areka-nar が読んで種別を決める。5 つはページごとに別の項目で、名乗る相手（何の種別か）が違うので、書ける語が同じとはかぎらない。別ドメインに同じ綴りの項目は無い。名前で引かず、ページを決めてから引くこと。
 束: 配布ファイルを入れる指示・正典どおりに動く（先に要る仕組み: 配布と更新の仕組み。書庫の install.txt を読んで入れる側は、読み手 areka-nar〔areka-P0-nar-install〕と、それを呼ぶ本体の入口〔右クリックのメニューの「インストール…」と台本 \\![execute,install,path,…]・areka-P0-ghost-install〕で在る。網の先から取ってくる側と、更新の差分を当てる側はまだ無い）。束の順位: 47——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。実装済みへ移したので、下位区分を「読む経路が無い」から実物に揃えた。順位 47 は下位区分が「読む経路が無い」だったときに付いた値のままで、priority の欄は道具（priority-apply）が linkage.md と briefing.md から書き戻す値なので手で触っていない。下位区分が動いたぶんの順位の付け直しは統合担当（ukadoc-coverage-roadmap）の持ち分である。
@@ -4199,7 +4199,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる。記録: なし。areka にはプラグインの descript.txt を読む経路がファイルごと無い。名前として残っているのは areka-sylphya の vocab::DOTTED_ROOTS が持つ `pluginlist` だけで、これはプロパティの語彙の枝を予約しているに過ぎず、設定ファイルの解釈には繋がっていない。ファイル全体が読まれずに終わるので、記述単位の仕訳はしない。
-同じ綴りの見出しはゴースト・シェル・バルーン・プラグイン・ヘッドラインセンサの descript の 5 ページにあり、5 つとも読む経路が無い点で揃う。ただし揃う理由は同じではない——ゴースト・シェル・バルーンの descript は areka が実際に開いて読むファイルで、その中でこの欄だけが引かれない。プラグインとヘッドラインセンサの descript はファイルごと開かれないので、欄を選ばず全滅する。この項目は後者（ファイルごと開かれない）の側である。名前で引かず、ページを決めてから引くこと。
+同じ綴りの見出しはゴースト・シェル・バルーン・プラグイン・ヘッドラインセンサの descript の 5 ページにあり、読まれ方は割れる——ゴースト・シェル・バルーンのこの欄は説明書の窓が読む。プラグインとヘッドラインセンサの descript はファイルごと開かれないので、この欄も読まれない。この項目は後者の側である。名前で引かず、ページを決めてから引くこと。
 束: 配布者向け・プラグイン・ヘッドライン（要件 8.4 の既定）・読む経路が無い（先に要る仕組み: プラグインとヘッドラインの仕組み）。束の順位: 55——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -4212,7 +4212,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる。記録: なし。areka にはプラグインの descript.txt を読む経路がファイルごと無い。名前として残っているのは areka-sylphya の vocab::DOTTED_ROOTS が持つ `pluginlist` だけで、これはプロパティの語彙の枝を予約しているに過ぎず、設定ファイルの解釈には繋がっていない。ファイル全体が読まれずに終わるので、記述単位の仕訳はしない。
-同じ綴りの見出しがゴースト・シェル・バルーンの descript にもあり、本ページを含めて 5 ページに並ぶ。5 ページとも読まれずに終わるが、そうなる理由は割れる——ゴースト・シェル・バルーンの descript は areka が開いて読むファイルで、その中でこの欄だけが引かれない。プラグインとヘッドラインセンサの descript はファイルごと開かれない。別ドメインに同じ綴りの項目は無い（SHIORI の資源の側にある `readmebutton.caption` は説明文を開くボタンの見出しで、別の項目である）。名前で引かず、ページを決めてから引くこと。
+同じ綴りの見出しがゴースト・シェル・バルーンの descript にもあり、本ページを含めて 5 ページに並ぶ。読まれ方は割れる——ゴースト・シェル・バルーンのこの欄は areka が読み、説明書の窓に出すファイルを決める。プラグインとヘッドラインセンサの descript はファイルごと開かれないので、この欄も読まれない。別ドメインに同じ綴りの項目は無い（SHIORI の資源の側にある `readmebutton.caption` は説明文を開くボタンの見出しで、別の項目である）。名前で引かず、ページを決めてから引くこと。
 束: 配布者向け・プラグイン・ヘッドライン（要件 8.4 の既定）・読む経路が無い（先に要る仕組み: プラグインとヘッドラインの仕組み）。束の順位: 55——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -4536,7 +4536,7 @@ priority = "A2"
 values = []
 links = []
 note = """
-実装済み。壊れ方: 無い。記録: warn!。areka はこの欄を読む（完了 areka-P0-window-placement が建てた読み）。`bottom` と `free` は正典どおりに動く。`top`／`left`／`right` は窓の吸着の向きとして効き、ドラッグの縛り・表情の切り替えで窓の大きさが変わったとき・`\\![move]` で、窓をその辺へ沿わせる（areka の placement::resolver の `Anchor::from_alignment` が窓の吸着の向きにする。areka-P0-window-link-directives で台本の `\\![set,alignmenttodesktop,方向]` と同じ扱いになった）。起動や並べ直しで窓を最初に置く既定の位置も同じ辺で解く——`top` は上端に、`left`／`right` はその辺に下から上へ連ねて置く（areka の placement::resolver::resolve_placement。2026-11-14 に audit-placement-core で直した。それまでは `bottom` と同じに解いていた）。語は大文字小文字を区別しない（`Free` も `free`。areka の placement::config::resolve_scope と placement::resolver の `Anchor::from_alignment`）。正典に無い値は `bottom` と同じに解き、記録を 1 行残す（areka の placement::resolver::resolve_placement）。作業領域が変わったとき（タスクバーの移動など）は、`top`・`bottom`・`left`・`right` のどの辺に吸着した窓も、新しい作業領域のその辺へ沿わせ直す。`free` の窓は動かさない（areka の runtime::frame::work_area_sync）。`osuwari` はお座りとして読み、窓を基準の矩形に座らせる。台本で `osuwari` を指示したときと同じに座る（areka の placement::resolver の `Anchor::from_alignment` が `Anchor::Osuwari` にする）。
+実装済み。壊れ方: 無い。記録: warn!。areka はこの欄を読む（完了 areka-P0-window-placement が建てた読み）。`bottom` と `free` は正典どおりに動く。`top`／`left`／`right` は窓の吸着の向きとして効き、ドラッグの縛り・表情の切り替えで窓の大きさが変わったとき・`\\![move]` で、窓をその辺へ沿わせる（areka の placement::resolver の `Anchor::from_alignment` が窓の吸着の向きにする。areka-P0-window-link-directives で台本の `\\![set,alignmenttodesktop,方向]` と同じ扱いになった）。起動や並べ直しで窓を最初に置く既定の位置も同じ辺で解く——`top` は上端に、`left`／`right` はその辺に下から上へ連ねて置く（areka の placement::resolver::resolve_placement。2026-11-14 に audit-placement-core で直した。それまでは `bottom` と同じに解いていた）。語は大文字小文字を区別しない（`Free` も `free`。areka の placement::config::resolve_scope と placement::resolver の `Anchor::from_alignment`）。正典に無い値は `bottom` と同じに解き、記録を 1 行残す（areka の placement::resolver::resolve_placement）。作業領域が変わったとき（タスクバーの移動など）は、`top`・`bottom`・`left`・`right` のどの辺に吸着した窓も、新しい作業領域のその辺へ沿わせ直す。`free` の窓は動かさない（areka の runtime::frame::work_area_sync）。`osuwari` はお座りとして読み、窓を相手の窓（ほかのアプリの窓など）か基準の矩形に座らせる。台本で `osuwari` を指示したときと同じに座る（areka の placement::resolver の `Anchor::from_alignment` が `Anchor::Osuwari` にする）。
 同じ名前の見出しがゴーストの descript にもある。areka は両方の表を読み、シェル側がゴースト側に勝ち、スコープを名指しした欄が全体の欄に勝つ重ね方（areka の placement::config::resolve_scope）で 1 つに決める。id は別なので同一視せず、名前で引かず、ページを決めてから引くこと。
 `charN.` の番号は、キャラクタの人数に効く。番号が 2 以上の綴りは、ゴーストとシェルの descript の `charN.` で始まるキーの番号の和だけ、起動でその番号の窓を作らせる（間の番号は埋めない。areka の placement::scope_set::declared_scopes）。番号が 0 と 1 の綴りは本体と相方の別名という扱いで、人数の数え上げには効かない（areka の placement::config::scope_prefixes）。この欄の値そのものは、番号が 0 なら本体の欄として、番号が 1 なら相方が立っているときにかぎり相方の欄として受け取られ、2 以上ならそのキャラクタの窓の置き方の欄として受け取られる（areka の placement::config::scoped_value）。相方が立つのは起点の descript に相方の名前があるか、シェルの descript に `kero.` で始まるキーがあるときで、`char1.` の綴りそのものは相方を立てない。
 担当 spec は areka-P0-window-placement。同 spec の brief は既定の置き場所をこの欄の重ね方で解くことを自分の範囲に挙げ、ゴーストとシェルの両方にこの欄が書けることも読むべき正典として名指ししている。
@@ -4554,7 +4554,7 @@ links = []
 note = """
 壊れ方: 黙って壊れる。記録: debug!。areka-parsers の charset::prescan_charset が大小文字を無視して引き、同 package::read_bindgroup_defaults と areka-ghost の config::resolve_shell_name がシェルの descript を読むときの文字コードとして使う。
 同じ名前の見出しが本台帳の別ページにも並ぶ——ゴースト・バルーン・プラグイン・ヘッドライン・インストール指示・surfaces.txt・surfacetable.txt である。読み手はページごとに別なので状態も割れる。名前で引かず、ページを決めてから引くこと。
-同じページの `readme.charset` は説明文の側の宣言で、areka には読む経路が無い。名前は似ているが別の欄である。
+同じページの `readme.charset` は説明書のファイルの文字コードの宣言で、説明書の窓が読む。名前は似ているが別の欄である。
 宣言された綴りを解けないときは、呼ぶ側が決めた既定の文字コードへ静かに落ちる（areka-parsers の charset::decode）。落とすときに元の綴りを添えた記録が出るが、段は控えめで、areka の main が既定とする記録の水準では見えない。宣言と違う読み方をされたことに利用者は気づけず、文字化けだけが起きる——これが上の段を選んだ根拠である。
 文字コードを一手に引き受ける areka-P0-charset-canon の brief は、この欄を範囲にも範囲外にも挙げていない。担当は決まっていない。
 束: 定義ファイルの文字コード・動くが解けない綴りは黙って既定へ落ちる（先に要る仕組み: 定義ファイルの文字コードの前走査）。束の順位: 46——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
@@ -4617,7 +4617,7 @@ priority = "B1"
 values = ["更新"]
 links = []
 note = """
-実装済み。areka-ghost の catalog::homeurl が、渡されたシェルのフォルダの descript.txt からこの欄を読む（鍵は小文字化して引き、値は前後の空白を落とす。空は「無し」）。ネットワーク更新（areka-P0-network-update）がシェルを更新するときの更新先で、目録の素性（Identity）には載せない。本体 areka は crates/areka/Cargo.toml で更新のエンジン areka-update を依存に持つ（同 spec 要件 8.2）。
+実装済み。areka-ghost の catalog::homeurl が、渡されたシェルのフォルダの descript.txt からこの欄を読む（鍵は小文字化して引き、値は前後の空白を落とす。空は「無し」）。ネットワーク更新（areka-P0-network-update）がシェルを更新するときの更新先で、ゴーストの中のシェルと最上位のシェル（フリーシェル）のどちらでも読む。目録の素性（Identity）には載せない。本体 areka は crates/areka/Cargo.toml で更新のエンジン areka-update を依存に持つ（同 spec 要件 8.2）。
 壊れ方: 無い（欄が無いシェルは更新の対象から外れる）。記録: 欄が無いのは異常ではないので記録なし。descript.txt が読めないときは warn! を 1 件残して「無し」を返す。
 同じ名前の見出しがゴースト・バルーン・プラグイン・ヘッドラインの descript にもある。別ドメインのプロパティの側にも同名の項目がある（areka-sylphya の vocab::GENERIC_PROP_NAMES が語彙として持っている）。別ドメインの SHIORI の資源の側にも同名の項目がある（areka-sylphya の vocab::shiori_resource が語彙として持っている）。名前で引かず、ページを決めてから引くこと。
 束: ネットワーク更新の宛先・正典どおりに動く（先に要る仕組み: 配布と更新の仕組み）。束の順位: 8——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。実装済みへ移したので、下位区分を「読む経路が無い」から実物に揃えた。priority の欄は道具（priority-apply）が linkage.md と briefing.md から書き戻す値なので手で触っていない。下位区分が動いたぶんの順位の付け直しは統合担当（ukadoc-coverage-roadmap）の持ち分である。
@@ -4632,7 +4632,7 @@ priority = "B7"
 values = []
 links = []
 note = """
-実装済み。areka-ghost の catalog::list_shells がシェルの列挙の素性としてこの欄を読み、Identity の id として持つ（欄が無いか値が空なら「無し」）。値は無加工で、文字コードは areka-parsers の charset::decode の既定の規則で解く。いまこの値を画面に出す読み手は無い。catalog::list_shells には本番の呼び手がまだ無く、呼ぶのはテストだけである（シェル・バルーンを切り替えるメニューは areka-P0-shell-balloon-switch が作る）。
+実装済み。areka-ghost の catalog::list_shells がシェルの列挙の素性としてこの欄を読み、Identity の id として持つ（欄が無いか値が空なら「無し」）。値は無加工で、文字コードは areka-parsers の charset::decode の既定の規則で解く。いまこの値を画面に出す読み手は無い。最上位のシェル（フリーシェル）では、areka-ghost の shell_id::shell_id がこの値を記憶を見分ける識別子に使う（無ければ install.txt の directory、フォルダ名の順）。記憶はゴーストの側の識別子ごとのフォルダに置く（areka-P0-freeshell-install・書式は doc/freeshell.md）。ゴーストの中のシェルの記憶は、この値に関わらずシェルのフォルダの中に置く。
 壊れ方: 無い。記録: なし（欄が無いのは異常ではない）。descript.txt が読めないときはそのシェルを列挙から除き、warn! を残す。
 根拠の場所: crates/areka-ghost/src/catalog.rs の Identity.id。
 同じ名前の見出しがゴースト・シェル・バルーン・プラグインの descript のそれぞれにあり、別ドメインのプロパティの側にもある。名前で引かず、ページを決めてから引くこと。
@@ -4978,7 +4978,7 @@ priority = "A2"
 values = []
 links = []
 note = """
-実装済み。壊れ方: 無い。記録: warn!。areka はこの欄を読む（完了 areka-P0-window-placement が建てた読み）。`bottom` と `free` は正典どおりに動く。`top`／`left`／`right` は窓の吸着の向きとして効き、ドラッグの縛り・表情の切り替えで窓の大きさが変わったとき・`\\![move]` で、窓をその辺へ沿わせる（areka の placement::resolver の `Anchor::from_alignment` が窓の吸着の向きにする。areka-P0-window-link-directives で台本の `\\![set,alignmenttodesktop,方向]` と同じ扱いになった）。起動や並べ直しで窓を最初に置く既定の位置も同じ辺で解く——`top` は上端に、`left`／`right` はその辺に下から上へ連ねて置く（areka の placement::resolver::resolve_placement。2026-11-14 に audit-placement-core で直した。それまでは `bottom` と同じに解いていた）。語は大文字小文字を区別しない（`Free` も `free`。areka の placement::config::resolve_scope と placement::resolver の `Anchor::from_alignment`）。正典に無い値は `bottom` と同じに解き、記録を 1 行残す（areka の placement::resolver::resolve_placement）。作業領域が変わったとき（タスクバーの移動など）は、`top`・`bottom`・`left`・`right` のどの辺に吸着した窓も、新しい作業領域のその辺へ沿わせ直す。`free` の窓は動かさない（areka の runtime::frame::work_area_sync）。`osuwari` はお座りとして読み、窓を基準の矩形に座らせる。台本で `osuwari` を指示したときと同じに座る（areka の placement::resolver の `Anchor::from_alignment` が `Anchor::Osuwari` にする）。
+実装済み。壊れ方: 無い。記録: warn!。areka はこの欄を読む（完了 areka-P0-window-placement が建てた読み）。`bottom` と `free` は正典どおりに動く。`top`／`left`／`right` は窓の吸着の向きとして効き、ドラッグの縛り・表情の切り替えで窓の大きさが変わったとき・`\\![move]` で、窓をその辺へ沿わせる（areka の placement::resolver の `Anchor::from_alignment` が窓の吸着の向きにする。areka-P0-window-link-directives で台本の `\\![set,alignmenttodesktop,方向]` と同じ扱いになった）。起動や並べ直しで窓を最初に置く既定の位置も同じ辺で解く——`top` は上端に、`left`／`right` はその辺に下から上へ連ねて置く（areka の placement::resolver::resolve_placement。2026-11-14 に audit-placement-core で直した。それまでは `bottom` と同じに解いていた）。語は大文字小文字を区別しない（`Free` も `free`。areka の placement::config::resolve_scope と placement::resolver の `Anchor::from_alignment`）。正典に無い値は `bottom` と同じに解き、記録を 1 行残す（areka の placement::resolver::resolve_placement）。作業領域が変わったとき（タスクバーの移動など）は、`top`・`bottom`・`left`・`right` のどの辺に吸着した窓も、新しい作業領域のその辺へ沿わせ直す。`free` の窓は動かさない（areka の runtime::frame::work_area_sync）。`osuwari` はお座りとして読み、窓を相手の窓（ほかのアプリの窓など）か基準の矩形に座らせる。台本で `osuwari` を指示したときと同じに座る（areka の placement::resolver の `Anchor::from_alignment` が `Anchor::Osuwari` にする）。
 同じ名前の見出しがゴーストの descript にもある。areka は両方の表を読み、シェル側がゴースト側に勝ち、スコープを名指しした欄が全体の欄に勝つ重ね方（areka の placement::config::resolve_scope）で 1 つに決める。id は別なので同一視せず、名前で引かず、ページを決めてから引くこと。
 1 つ補いがある——値の導出は上のとおり縮んでいるが、`kero.` で始まるキーがシェルの descript にあること自体は捨てられていない。相方の有無を決める areka の placement::scope_set::declared_scopes がその綴りの有無を材料にする。
 担当 spec は areka-P0-window-placement。同 spec の brief は既定の置き場所をこの欄の重ね方で解くことを自分の範囲に挙げ、ゴーストとシェルの両方にこの欄が書けることも読むべき正典として名指ししている。
@@ -5437,8 +5437,8 @@ priority = "B7"
 values = []
 links = []
 note = """
-実装済み。説明書の窓がシェルの descript のこの欄を読み、説明書のバイト列の文字コードを決める（areka-ghost の catalog::readme_charset が欄の値を取り、areka-parsers の charset::readme の decode_readme が BOM・欄の値・UTF-8・Shift_JIS の順で読み解く）。読み込みは areka の menu/readme_load.rs が専用のスレッドで行う。
-壊れ方: 無い。欄が無い・名前を解けないときは UTF-8 と Shift_JIS の自動判定へ落ち、読み解けなかったことは記録に残る。
+実装済み。説明書の窓がシェルの descript のこの欄を読み、説明書のバイト列の文字コードを決める（areka-ghost の catalog::readme_charset が欄の値を取り、areka-parsers の charset::readme の decode_readme が BOM・説明書の 1 行目の `charset,` の指定・欄の値・UTF-8・Shift_JIS の順で読み解く）。読み込みは areka の menu/readme_load.rs が専用のスレッドで行う。
+壊れ方: 無い。欄が無い・名前を解けないときは UTF-8 と Shift_JIS の自動判定へ落ち、読み解けなかったことは記録に残る。1 行目の指定は窓に出さない。
 根拠の場所: crates/areka-parsers/src/charset/readme.rs の decode_readme、crates/areka-ghost/src/catalog.rs の readme_charset、crates/areka/src/menu/readme_load.rs。
 同じ綴りの見出しがゴースト・シェル・バルーン・プラグイン・ヘッドラインセンサの descript の 5 ページにある。プラグインとヘッドラインセンサは説明書の窓に出さないので、読まれないままである。同じページの `charset` は別の欄で、areka-parsers の charset::prescan_charset が読む。名前で引かず、ページを決めてから引くこと。
 担当 spec は version-info-menu（要件 9.18）。
@@ -5453,9 +5453,9 @@ priority = "B7"
 values = []
 links = []
 note = """
-実装済み（所在の解決のみ）。areka-ghost の catalog::list_shells がこの欄を読み（無ければ readme.txt）、それがシェルのフォルダ最上位に実在するときだけその所在を Identity の readme として持つ。最上位でない名前（sub/x.txt・..）は「無し」とする。
-開くのは説明書の窓で、右クリックのメニューの「情報」の「説明書」と \\![open,readme] が、窓の「シェル」のタブにこの説明書を出す。
-壊れ方: 無い。記録: なし（ファイルが無いのは異常ではない）。
+実装済み（所在の解決のみ）。areka-ghost の catalog::list_shells がこの欄を読み、それがシェルのフォルダ最上位に実在すればその所在を Identity の readme として持つ。欄が無いか、指すファイルが最上位に無い（sub/x.txt・.. を含む）ときは、readme.md を先頭にする 9 つの名前（crates/areka-parsers の package::README_NAMES）から最上位に在る最初のものを持つ。
+開くのは説明書の窓で、右クリックのメニューの「情報」の「説明書」と \\![open,readme] が、窓の「シェル」のタブにこの説明書を出す。名前が .md・.markdown なら Markdown として、ほかは字のまま出す。
+壊れ方: 無い。記録: 説明書の窓に出すとき、欄が指すファイルが無く別の名前を選んでいれば warn!（readme_key_missing）を残す。候補がどれも無いときは残さない（異常ではない）。
 根拠の場所: crates/areka-ghost/src/catalog.rs の Identity.readme。
 同じ名前の見出しがゴースト・シェル・バルーン・プラグイン・ヘッドラインの descript のそれぞれにある。名前で引かず、ページを決めてから引くこと。
 担当 spec は areka-P0-baseware-root-layout（要件 2.4）。
@@ -5817,7 +5817,7 @@ priority = "A2"
 values = []
 links = []
 note = """
-実装済み。壊れ方: 無い。記録: warn!。areka はこの欄を読む（完了 areka-P0-window-placement が建てた読み）。`bottom` と `free` は正典どおりに動く。`top`／`left`／`right` は窓の吸着の向きとして効き、ドラッグの縛り・表情の切り替えで窓の大きさが変わったとき・`\\![move]` で、窓をその辺へ沿わせる（areka の placement::resolver の `Anchor::from_alignment` が窓の吸着の向きにする。areka-P0-window-link-directives で台本の `\\![set,alignmenttodesktop,方向]` と同じ扱いになった）。起動や並べ直しで窓を最初に置く既定の位置も同じ辺で解く——`top` は上端に、`left`／`right` はその辺に下から上へ連ねて置く（areka の placement::resolver::resolve_placement。2026-11-14 に audit-placement-core で直した。それまでは `bottom` と同じに解いていた）。語は大文字小文字を区別しない（`Free` も `free`。areka の placement::config::resolve_scope と placement::resolver の `Anchor::from_alignment`）。正典に無い値は `bottom` と同じに解き、記録を 1 行残す（areka の placement::resolver::resolve_placement）。作業領域が変わったとき（タスクバーの移動など）は、`top`・`bottom`・`left`・`right` のどの辺に吸着した窓も、新しい作業領域のその辺へ沿わせ直す。`free` の窓は動かさない（areka の runtime::frame::work_area_sync）。`osuwari` はお座りとして読み、窓を基準の矩形に座らせる。台本で `osuwari` を指示したときと同じに座る（areka の placement::resolver の `Anchor::from_alignment` が `Anchor::Osuwari` にする）。
+実装済み。壊れ方: 無い。記録: warn!。areka はこの欄を読む（完了 areka-P0-window-placement が建てた読み）。`bottom` と `free` は正典どおりに動く。`top`／`left`／`right` は窓の吸着の向きとして効き、ドラッグの縛り・表情の切り替えで窓の大きさが変わったとき・`\\![move]` で、窓をその辺へ沿わせる（areka の placement::resolver の `Anchor::from_alignment` が窓の吸着の向きにする。areka-P0-window-link-directives で台本の `\\![set,alignmenttodesktop,方向]` と同じ扱いになった）。起動や並べ直しで窓を最初に置く既定の位置も同じ辺で解く——`top` は上端に、`left`／`right` はその辺に下から上へ連ねて置く（areka の placement::resolver::resolve_placement。2026-11-14 に audit-placement-core で直した。それまでは `bottom` と同じに解いていた）。語は大文字小文字を区別しない（`Free` も `free`。areka の placement::config::resolve_scope と placement::resolver の `Anchor::from_alignment`）。正典に無い値は `bottom` と同じに解き、記録を 1 行残す（areka の placement::resolver::resolve_placement）。作業領域が変わったとき（タスクバーの移動など）は、`top`・`bottom`・`left`・`right` のどの辺に吸着した窓も、新しい作業領域のその辺へ沿わせ直す。`free` の窓は動かさない（areka の runtime::frame::work_area_sync）。`osuwari` はお座りとして読み、窓を相手の窓（ほかのアプリの窓など）か基準の矩形に座らせる。台本で `osuwari` を指示したときと同じに座る（areka の placement::resolver の `Anchor::from_alignment` が `Anchor::Osuwari` にする）。
 同じ名前の見出しがゴーストの descript にもある。areka は両方の表を読み、シェル側がゴースト側に勝ち、スコープを名指しした欄が全体の欄に勝つ重ね方（areka の placement::config::resolve_scope）で 1 つに決める。id は別なので同一視せず、名前で引かず、ページを決めてから引くこと。
 担当 spec は areka-P0-window-placement。同 spec の brief は既定の置き場所をこの欄の重ね方で解くことを自分の範囲に挙げ、ゴーストとシェルの両方にこの欄が書けることも読むべき正典として名指ししている。
 束: 窓の置き場所・受けて別のものへ置き換える（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 50——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
@@ -5832,7 +5832,7 @@ priority = "A2"
 values = []
 links = []
 note = """
-実装済み。壊れ方: 無い。記録: warn!。areka はこの欄を読む（完了 areka-P0-window-placement が建てた読み）。`bottom` と `free` は正典どおりに動く。`top`／`left`／`right` は窓の吸着の向きとして効き、ドラッグの縛り・表情の切り替えで窓の大きさが変わったとき・`\\![move]` で、窓をその辺へ沿わせる（areka の placement::resolver の `Anchor::from_alignment` が窓の吸着の向きにする。areka-P0-window-link-directives で台本の `\\![set,alignmenttodesktop,方向]` と同じ扱いになった）。起動や並べ直しで窓を最初に置く既定の位置も同じ辺で解く——`top` は上端に、`left`／`right` はその辺に下から上へ連ねて置く（areka の placement::resolver::resolve_placement。2026-11-14 に audit-placement-core で直した。それまでは `bottom` と同じに解いていた）。語は大文字小文字を区別しない（`Free` も `free`。areka の placement::config::resolve_scope と placement::resolver の `Anchor::from_alignment`）。正典に無い値は `bottom` と同じに解き、記録を 1 行残す（areka の placement::resolver::resolve_placement）。作業領域が変わったとき（タスクバーの移動など）は、`top`・`bottom`・`left`・`right` のどの辺に吸着した窓も、新しい作業領域のその辺へ沿わせ直す。`free` の窓は動かさない（areka の runtime::frame::work_area_sync）。`osuwari` はお座りとして読み、窓を基準の矩形に座らせる。台本で `osuwari` を指示したときと同じに座る（areka の placement::resolver の `Anchor::from_alignment` が `Anchor::Osuwari` にする）。
+実装済み。壊れ方: 無い。記録: warn!。areka はこの欄を読む（完了 areka-P0-window-placement が建てた読み）。`bottom` と `free` は正典どおりに動く。`top`／`left`／`right` は窓の吸着の向きとして効き、ドラッグの縛り・表情の切り替えで窓の大きさが変わったとき・`\\![move]` で、窓をその辺へ沿わせる（areka の placement::resolver の `Anchor::from_alignment` が窓の吸着の向きにする。areka-P0-window-link-directives で台本の `\\![set,alignmenttodesktop,方向]` と同じ扱いになった）。起動や並べ直しで窓を最初に置く既定の位置も同じ辺で解く——`top` は上端に、`left`／`right` はその辺に下から上へ連ねて置く（areka の placement::resolver::resolve_placement。2026-11-14 に audit-placement-core で直した。それまでは `bottom` と同じに解いていた）。語は大文字小文字を区別しない（`Free` も `free`。areka の placement::config::resolve_scope と placement::resolver の `Anchor::from_alignment`）。正典に無い値は `bottom` と同じに解き、記録を 1 行残す（areka の placement::resolver::resolve_placement）。作業領域が変わったとき（タスクバーの移動など）は、`top`・`bottom`・`left`・`right` のどの辺に吸着した窓も、新しい作業領域のその辺へ沿わせ直す。`free` の窓は動かさない（areka の runtime::frame::work_area_sync）。`osuwari` はお座りとして読み、窓を相手の窓（ほかのアプリの窓など）か基準の矩形に座らせる。台本で `osuwari` を指示したときと同じに座る（areka の placement::resolver の `Anchor::from_alignment` が `Anchor::Osuwari` にする）。
 同じ名前の見出しがゴーストの descript にもある。areka は両方の表を読み、シェル側がゴースト側に勝つ重ね方（areka の placement::config::resolve_scope）で 1 つに決めるので、id は別でも最後は同じ 1 つの置き方になる。名前で引かず、ページを決めてから引くこと。
 担当 spec は areka-P0-window-placement。同 spec の brief は既定の置き場所をこの欄の重ね方で解くことを自分の範囲に挙げ、ゴーストとシェルの両方にこの欄が書けることも読むべき正典として名指ししている。
 束: 窓の置き場所・受けて別のものへ置き換える（先に要る仕組み: 窓の配置と重なりの解決）。束の順位: 50——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
@@ -7015,6 +7015,9 @@ element定義のオプション（座標より後ろの欄）は読まないの�
 2026-11-06 の注記（audit-emo-compose・設計の議題 7 案 A）: 上の注記の「同じ名前の行は後の行が勝つ」は SSP 2.9.29 に揃えて改めた。同じ element番号の行は前の行も残して両方を足し、すでにある animation番号の後の行は捨てる（先勝ち）。どちらも重なったときだけ warn! を 1 行出す（違う番号を足すだけなら今までどおり debug!）。当たり判定は SSP で測れなかったので後の行が勝つまま。足し方は fold::merge_brace から fold::add_lines（`surface.append*`ブレスと同じ 1 つの足し方）へ移った。状態と担当はこの注記でも変えていない。
 2026-12-03 の注記（element-clipping-option）: `--clipping,左,上,右,下` を読んで描くようになった。切り抜きの矩形の中だけを、矩形の左上を element定義の X・Y に合わせて描く（右・下の端は含まない・画像の外へはみ出す分は描かない）。areka が描く画像の element定義のすべての描画メソッドで効き、外形は切り抜いた後の大きさで数える（当たり判定は変わらない）。`--clipping` の element定義が指す APNG・動く WebP は、どのコマも同じ矩形で切り抜いたまま動く。これは正典の「これを使用するとアニメーション読み込みは無効となる」と違う areka の裁量である（SSP のつくりの説明と読み、areka に切り抜いて動かせない理由が無いため）。`surface.append*`ブレスの element定義の画像も焼く一覧に入る。`surface.append*`ブレスのアニメーションの `import` の的や `asis` の pattern にだけ出る画像は、これまでどおり焼く一覧に入らない。読めない値・欄の不足・左 ≥ 右・まったく重ならない矩形・重複・入れ子の面の `--clipping` は、1 件ずつ warn! を出す。`--alpha`・`--source`・`--scaling` は原文を運ぶだけで描画に映さず、`--clipping` の 4 つの値のほかの欄は 1 行 1 件の warn! を出す。決めごとは doc/COMPAT_ARCHITECTURE.md の §8「element定義の `--clipping`」に登記してある。
 上の 2026-10-06 の注記の「このずれは element-clipping-option が着地するまで残る」と、上の 2026-10-06 と 2026-10-17 の注記にある「`--clipping` を読まないこと」を縮退の根とする文は、この注記で古くなった。縮退の根は `blend-*`・`auto` などを描かないことと、`--alpha`・`--source`・`--scaling` を描画に映さないことのままなので、状態と担当は変えていない。
+2026-12-23 の注記（element-transform-draw）: `--scaling,横,縦`・`--scaling,サイズ,基準辺`・`--alpha,値` を読んで描くようになった。拡大縮小・反転・不透明度は areka が描く画像の element定義のすべての描画メソッドと動く絵に効き、外形は拡大縮小した後の大きさで数える。入れ子の面の element定義にも効き、そこから持ち込む当たりの範囲は絵と同じに拡大縮小する（画像の element定義の `--scaling` は当たりの範囲を動かさない）。`--source` は今までどおり原文を運ぶだけで描画に映さず、使わなかった欄は element定義ごとに 1 行の warn! にまとめて出す。決めごとは doc/COMPAT_ARCHITECTURE.md の §8「element定義の `--scaling`・`--alpha`」に登記してある。
+上の 2026-12-03 の注記の「`--alpha`・`--source`・`--scaling` は原文を運ぶだけで描画に映さず」と「`--alpha`・`--source`・`--scaling` を描画に映さないことのまま」は、この注記で古くなった（映さないのは `--source` だけ）。`--source` を映さないことは残るので、状態と担当は変えていない。
+上の「描かないのは `blend-*`」「描かない語（`blend-*`・`auto`）」と、`blend-*` を描かないことを縮退の根とする文も古くなっている（`blend-*` は draw-methods-blend で描くようになった。描かないのは光る 2 種 `blend-add-glow`・`blend-color-dodge-glow` とその `-fast` 付き・`auto`・未知の語）。縮退の根は、それらを描かないことと `--source` を映さないことである。
 束: 絵の重ね合わせの行・引き受けたうえで縮めている（記録なし）（先に要る仕組み: emo の合成器）。束の順位: 17——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 

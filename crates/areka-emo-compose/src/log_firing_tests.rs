@@ -20,6 +20,7 @@ use std::path::Path;
 use crate::log_capture::capture_logs;
 use crate::method::ComposeMethod;
 use crate::normalized::Transform;
+use crate::origin::OriginId;
 use crate::plan::BlitOp;
 use crate::plan_test_support::{
     append_def, bake_atlas, bind_anim, bound_world, elem, ops_and_extent, page_1px, shell_mixed,
@@ -221,13 +222,16 @@ fn undrawable_method_debug_fires_with_method_and_element() {
     for (method, marker) in cases {
         let ops = vec![BlitOp {
             element: ElementId(0),
+            fit: None,
             transform: Transform::translate(0, 0),
+            opacity: 1.0,
             method,
+            origin: OriginId(0),
         }];
-        let mut items = Vec::new();
+        let mut out = crate::plan_test_support::empty_plan();
         let logs = capture_logs(|| {
             crate::plan_mix::push_items(
-                &mut items,
+                &mut out,
                 &mut Default::default(),
                 &ops,
                 &[],
@@ -236,7 +240,7 @@ fn undrawable_method_debug_fires_with_method_and_element() {
             );
         });
 
-        assert!(items.is_empty(), "{marker}: 描けない語は計画に入らない");
+        assert!(out.items.is_empty(), "{marker}: 描けない語は計画に入らない");
         assert!(
             !logs.contains("level=WARN"),
             "{marker}: WARN は出さない: {logs}"

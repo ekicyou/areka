@@ -7,8 +7,9 @@
 //!
 //! # 宛先は継ぎ足しでしか組まない
 //!
-//! 宛先は必ず `root.join("ghost"|"balloon").join(<1 階層の名前>)`、またはそのゴーストの
+//! 宛先は必ず `root.join("ghost"|"balloon"|"shell").join(<1 階層の名前>)`、またはそのゴーストの
 //! 宛先の下の `shell\<1 階層の名前>`・`balloon\<1 階層の名前>`（同梱）の形で組む。
+//! フリーシェルの同梱は `root` の下の `balloon\<1 階層の名前>` に組む。
 //! 継ぎ足す名前は 3 つの出どころしかなく、いずれも**先に検証されている**:
 //!
 //! - アーカイブ内の相対パス → [`crate::names::validate_entry_names`] が
@@ -44,7 +45,7 @@ const GHOST_STORE: &str = "ghost";
 /// 根の直下のバルーン格納先（ukadoc「全体の構成」）。
 const BALLOON_STORE: &str = "balloon";
 
-/// ゴーストの下のシェル格納先。
+/// ゴーストの下と根の直下のシェル格納先。
 const SHELL_STORE: &str = "shell";
 
 /// インストール済みフォルダ 1 つぶんの計画。
@@ -110,10 +111,12 @@ pub(crate) fn build_plan(
         .map(|companion| companion.source_directory.split('/').map(fold).collect())
         .collect();
     let mut body = body_placement(manifest, names, &folded, &sources, request)?;
-    // 同梱の入るゴースト: ゴーストの書庫は本体の宛先、シェルの書庫は確かめた宛先のゴースト。
-    let ghost_dir = match &body.target_ghost {
-        Some(target) => body.root.join(GHOST_STORE).join(target),
-        None => body.destination.clone(),
+    // 同梱の入るフォルダ: ゴーストの書庫は本体の宛先、シェルの書庫は確かめた宛先のゴースト、
+    // どのゴーストにも属さないフリーシェルの書庫は本体の根。
+    let holder = match (manifest.kind, &body.target_ghost) {
+        (InstallKind::FreeShell { .. }, _) => body.root.clone(),
+        (_, Some(target)) => body.root.join(GHOST_STORE).join(target),
+        (_, None) => body.destination.clone(),
     };
     // ゴーストの書庫の同梱は本体の宛先の下に入れ子で置く（シェルの宛先の下ではない）。
     let nested = manifest.kind == InstallKind::Ghost;
@@ -138,7 +141,7 @@ pub(crate) fn build_plan(
         .collect();
     for (companion, source) in manifest.companions.iter().zip(&sources) {
         let Some(mut placement) =
-            companion_placement(companion, source, names, &folded, &body, &ghost_dir)
+            companion_placement(companion, source, names, &folded, &body, &holder)
         else {
             skipped.push(skipped_companion(companion));
             continue;
@@ -218,6 +221,11 @@ fn body_placement(
                 .join(&manifest.directory);
             (ElementKind::Shell, root, destination, Some(target))
         }
+        InstallKind::FreeShell { .. } => {
+            let root = request.roots.shell_root(&manifest.directory);
+            let destination = root.join(SHELL_STORE).join(&manifest.directory);
+            (ElementKind::Shell, root, destination, None)
+        }
         // サプリメントの宛先はゴースト本体そのもの。`directory` は使わない。
         InstallKind::Supplement => {
             let (target, root) = existing_target_ghost(request)?;
@@ -230,8 +238,8 @@ fn body_placement(
     // エントリそのものも除く——残すと中身の無い抜け殻が本体側に生える。
     // 取り出し元へ降りる途中のフォルダのエントリも同じ理由で除く。
     // その配下に本体のものが在れば、親として同じフォルダが作られる。
-    // ゴーストだけでなくシェルにも同じ規則を当てる。同梱を持てるのはこの 2 種で、
-    // どちらも「取り出し元は本体の置き場ではない」ことに違いが無い。
+    // ゴーストだけでなくシェルとフリーシェルにも同じ規則を当てる。同梱を持てるのはこの 3 種で、
+    // どれも「取り出し元は本体の置き場ではない」ことに違いが無い。
     let skip_install_txt = manifest.kind == InstallKind::Supplement;
     let accept = |entry: &EntryName, components: &[String]| {
         !sources.iter().any(|source| {
@@ -257,7 +265,7 @@ fn body_placement(
 
 /// 同梱バルーン 1 件の配置を組む。取り出し元が書庫に無ければ `None`。
 ///
-/// 宛先は `ghost_dir`（同梱の入るゴースト）の下の `balloon\<directory>`、根は本体の根。
+/// 宛先は `holder`（同梱の入るゴースト、フリーシェルなら本体の根）の下の `balloon\<directory>`、根は本体の根。
 /// バルーンの根は尋ねない——根の置き場の同じフォルダ名に触れない。
 /// 入れ子にするか（`within_body`）は呼び手が決める。
 ///
@@ -271,7 +279,7 @@ fn companion_placement(
     names: &[EntryName],
     folded: &[Vec<String>],
     body: &Placement,
-    ghost_dir: &Path,
+    holder: &Path,
 ) -> Option<Placement> {
     // `in_folder` が通したエントリは取り出し元の段数以上を持つので、剥がしは範囲を外れない。
     let (files, dirs) = collect_tree(
@@ -288,7 +296,7 @@ fn companion_placement(
     Some(Placement {
         kind: ElementKind::Balloon,
         name: companion.directory.clone(),
-        destination: ghost_dir.join(BALLOON_STORE).join(&companion.directory),
+        destination: holder.join(BALLOON_STORE).join(&companion.directory),
         root: body.root.clone(),
         target_ghost: None,
         existing: companion.existing.clone(),

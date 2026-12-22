@@ -23,7 +23,9 @@ fn alias_balloon_target_is_not_copied_while_others_are() {
         alias,
     };
     let mut targets = [target(true), target(false)];
-    ports.prepare_targets(&mut targets);
+    for target in &mut targets {
+        ports.prepare_target(target);
+    }
     assert_eq!(targets[0].dir, bundled, "エイリアスは写さない");
     assert_eq!(
         targets[1].dir,

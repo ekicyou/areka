@@ -14,12 +14,13 @@ use crate::draw_plan::{DrawPlan, IRect, Mix, PlanItem};
 use crate::method::ComposeMethod;
 use crate::method::{BlendKind, BlendMode, CompositeRule};
 use crate::normalized::Transform;
+use crate::origin::OriginId;
 use crate::pattern::{PatternFrame, PatternState};
 use crate::plan::BlitOp;
 use crate::plan_mix::{Mark, MixScratch, NestWord, push_items};
 use crate::plan_test_support::{
-    bake_surfaces, bound_world, elem, frame, insert_film_2x2, opaque_wxh, plan_of, solid, surface,
-    transparent_wxh,
+    bake_surfaces, bound_world, elem, empty_plan, frame, insert_film_2x2, opaque_wxh, plan_of,
+    solid, surface, transparent_wxh,
 };
 use crate::world::EmoWorld;
 
@@ -32,13 +33,13 @@ const OPAQUE: &[&str] = &[
 
 /// 面 100 は `p100.png`・面 101 は全透明の `t101.png` だけをファイル名の慣習で置いた面（element定義を
 /// 持たない）。`f.png` は 2×2 の動く絵で、経過 0 のコマは 1 番。
-struct Scene {
-    world: EmoWorld,
+pub(super) struct Scene {
+    pub(super) world: EmoWorld,
     atlas: AtlasTable,
 }
 
 impl Scene {
-    fn new(text: &str) -> Scene {
+    pub(super) fn new(text: &str) -> Scene {
         let shell = parse(text);
         let mut dec = MemoryDecoder::new();
         let base = Path::new(BASE);
@@ -83,30 +84,38 @@ impl Scene {
         Scene { world, atlas }
     }
 
-    fn id(&self, rel: &str) -> ElementId {
+    pub(super) fn id(&self, rel: &str) -> ElementId {
         self.atlas.resolve(SetId(0), rel).expect(rel)
     }
 
-    fn asis(&self, rel: &str) -> ElementId {
+    pub(super) fn asis(&self, rel: &str) -> ElementId {
         self.atlas.resolve_asis(SetId(0), rel).expect(rel)
     }
 
-    fn plan(&self, surface: u32, binds: &BindSet, pattern: &PatternState) -> DrawPlan {
+    pub(super) fn plan(&self, surface: u32, binds: &BindSet, pattern: &PatternState) -> DrawPlan {
         plan_of(&self.world, &self.atlas, surface, binds, pattern).expect("計画を組める")
     }
 
-    fn still(&self, surface: u32) -> Vec<PlanItem> {
+    pub(super) fn still(&self, surface: u32) -> Vec<PlanItem> {
         self.plan(surface, &BindSet::default(), &PatternState::default())
             .items
     }
 
-    fn img(&self, rel: &str, x: i64, y: i64, mix: Mix) -> PlanItem {
+    pub(super) fn img(&self, rel: &str, x: i64, y: i64, mix: Mix) -> PlanItem {
         image(self.id(rel), x, y, mix, None)
     }
 }
 
-fn image(element: ElementId, x: i64, y: i64, mix: Mix, range: Option<IRect>) -> PlanItem {
+pub(super) fn image(
+    element: ElementId,
+    x: i64,
+    y: i64,
+    mix: Mix,
+    range: Option<IRect>,
+) -> PlanItem {
     PlanItem::Image {
+        fit: None,
+        opacity: 1.0,
         element,
         transform: Transform::translate(x, y),
         mix,
@@ -116,13 +125,16 @@ fn image(element: ElementId, x: i64, y: i64, mix: Mix, range: Option<IRect>) -> 
 
 fn group(x: i64, y: i64, mix: Mix) -> PlanItem {
     PlanItem::GroupBegin {
+        crop: None,
+        fit: None,
+        opacity: 1.0,
         transform: Transform::translate(x, y),
         mix,
         range: None,
     }
 }
 
-fn rect(x: i64, y: i64, w: u32, h: u32) -> IRect {
+pub(super) fn rect(x: i64, y: i64, w: u32, h: u32) -> IRect {
     IRect { x, y, w, h }
 }
 
@@ -408,6 +420,9 @@ fn dressup_patterns_follow_the_same_rules() {
             s.img("c.png", 0, 0, Mix::SOURCE_OVER),
             PlanItem::GroupEnd,
             PlanItem::GroupBegin {
+                crop: None,
+                fit: None,
+                opacity: 1.0,
                 transform: Transform::translate(2, 2),
                 mix: Mix::Composite(CompositeRule::BoundedSourceCopy),
                 range: Some(rect(2, 2, 4, 4)),
@@ -616,8 +631,11 @@ fn front_plan(
 ) -> Vec<PlanItem> {
     let op = |&(rel, ref method): &(&str, ComposeMethod)| BlitOp {
         element: s.id(rel),
+        fit: None,
         transform: Transform::translate(0, 0),
+        opacity: 1.0,
         method: method.clone(),
+        origin: OriginId(0),
     };
     let ops: Vec<BlitOp> = back.iter().chain(front).map(op).collect();
     let marks = [
@@ -627,19 +645,22 @@ fn front_plan(
             x: 0,
             y: 0,
             word: NestWord::Front,
+            fit: None,
+            opacity: 1.0,
+            origin: OriginId(0),
         },
         Mark::Close { at: ops.len() },
     ];
-    let mut items = Vec::new();
+    let mut out = empty_plan();
     push_items(
-        &mut items,
+        &mut out,
         &mut MixScratch::default(),
         &ops,
         &marks,
         &s.world,
         &s.atlas,
     );
-    items
+    out.items
 }
 
 /// 中がすべて `SourceOver` の前面の層はまとめにせず、背面の塊の後ろに平らに並べる。
@@ -689,18 +710,27 @@ fn an_empty_front_layer_leaves_the_following_items_unchanged() {
     let ops = [
         BlitOp {
             element: s.id("b.png"),
+            fit: None,
             transform: Transform::translate(0, 0),
+            opacity: 1.0,
             method: ComposeMethod::Overlay,
+            origin: OriginId(0),
         },
         BlitOp {
             element: s.id("a.png"),
+            fit: None,
             transform: Transform::translate(0, 0),
+            opacity: 1.0,
             method: ComposeMethod::Auto,
+            origin: OriginId(0),
         },
         BlitOp {
             element: s.id("c.png"),
+            fit: None,
             transform: Transform::translate(0, 0),
+            opacity: 1.0,
             method: ComposeMethod::OverlayFast,
+            origin: OriginId(0),
         },
     ];
     let marks = [
@@ -710,12 +740,15 @@ fn an_empty_front_layer_leaves_the_following_items_unchanged() {
             x: 0,
             y: 0,
             word: NestWord::Front,
+            fit: None,
+            opacity: 1.0,
+            origin: OriginId(0),
         },
         Mark::Close { at: 2 },
     ];
-    let mut items = Vec::new();
+    let mut out = empty_plan();
     push_items(
-        &mut items,
+        &mut out,
         &mut MixScratch::default(),
         &ops,
         &marks,
@@ -723,7 +756,7 @@ fn an_empty_front_layer_leaves_the_following_items_unchanged() {
         &s.atlas,
     );
     assert_eq!(
-        items,
+        out.items,
         [
             s.img("b.png", 0, 0, Mix::SOURCE_OVER),
             s.img("c.png", 0, 0, Mix::Composite(CompositeRule::SourceAtop)),

@@ -37,6 +37,7 @@
   - `reactor_real_run/tray_actions.rs` の `a_delayed_caption_still_opens_the_menu_from_the_icon_and_an_outside_click_closes_it` と `right_click_and_keys_open_the_menu_left_click_raises_only_that_ghost_and_taskkill_ends_all`: 通知領域のアイコンを押した記録が areka に無い。回し直しで緑。
   - `reactor_real_run.rs` の `present_pick…`: メニューを閉じた後の前面の窓が、開く前と違った（`reactor_real_run.rs:375`・前 `0x53118e`・後 `0x30576`）。その後はくり返していない。
 - **件 11**（申し送り・reactor-cycle-first-open より）: 道具の自分の検査 `tools/perf/invoke-perf-run.selftest.ps1` の `move-after-kill` が、全体テストの検査の段で 1 回赤になった（`Stop-ArekaProcess reported a timeout`）。Visual Studio の更新が Windows SDK を入れ直していた頃と重なる。単独の回し直しでは緑。
+  - （申し送り・readme-viewer より）同じ自己検査が `tools/test-all.ps1 -ChecksOnly -License` でも 1 回赤になった（`move-after-kill: grandchild`）。単独の回し直しでは緑。孫の pwsh の待ちが 20 秒までなので、負荷で間に合わなかったと推測している（測っていない）。
 
 ## Desired Outcome
 
@@ -86,3 +87,9 @@
 - **変わった事実**: `reactor-popup-menu` の完了時の全体テストで、`crates/real-run-kit/tests/fake_mcp_test.rs` の `dropped_listener_is_unreachable` が 1 回だけ赤になった。偽の子が受け口を閉じた後の呼び出しが `McpError::Unreachable` でなく `Ok(ToolReply { text: "", is_error: false })` を返した。同じ crate だけを 3 回回し直して 3 回とも緑。
 - **見直しが要る論点**: この brief の Out に挙げた「`fake_mcp_test` の一度だけの赤」が再び出た。閉じた番号を並走するほかのテストの待ち受けが拾うと、つなぎが通って空の答えになる見込み（確かめていない）。Out のままにするか、この spec か別の小さな spec で扱うかを次の棚卸で決める。直すなら、閉じた受け口へのつなぎに空の答えが来たときの扱い（`real-run-kit` の呼び出しの側）か、偽の子が番号を手放さずにつなぎを断る形か。
 - **参照先**: `completed/reactor-popup-menu/tasks.md` の Implementation Notes の最後の行。
+
+## 申し送り（freeshell-install より）
+
+- **件を 1 つ足す**: `crates/areka/src/mcp/dump_balloon_gpu_tests.rs` の 2 本が、ビルドとほかの試験を並べて回した `cargo test -p areka` で 1 回ずつ赤になった。`balloon_with_arrows_shows_the_arrows_where_the_screen_does`（「描画面がまだ合成されていない」・単独の回し直しは 4 回とも緑）と `arrows_not_yet_composed_wait_for_the_next_frame`（次のフレームの後も印を積めないまま）。
+- **見直しが要る論点**: どちらも、矢印の印の合成が決まったフレーム数で済むと見込んでいる。原因は確かめていない。
+- **参照先**: `completed/freeshell-install/` の `tasks.md` の Implementation Notes。

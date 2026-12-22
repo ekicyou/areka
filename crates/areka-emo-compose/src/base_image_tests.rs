@@ -53,6 +53,7 @@ fn shared_header_gives_each_id_its_own_image() {
         assert_eq!(base.path.as_str(), file, "面 {id} は自分の画像を受け取る");
         assert_eq!(base.transform.offset(), (0, 0), "面 {id} の画像は (0,0)");
         assert_eq!(base.method, ComposeMethod::Overlay);
+        assert_eq!((base.alpha, base.options.as_str()), (None, ""));
     }
 
     let report = world.base_images();

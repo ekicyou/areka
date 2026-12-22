@@ -79,15 +79,16 @@ pub(super) fn decide(
 /// - 文字が 0 に落ちたことによる非表示（`Clear`）は窓だけ——箱のあるサーフェスへ切り替えて
 ///   普通のバルーンの文字が 0 になっても、箱の文字は出し続ける。
 /// - 時間切れ（`Timeout`）は窓と箱の両方。
-/// - 利用者の中断（`UserBreak`）は、中断の掛け金が掛かったままなら箱も。同じ巡に次の台詞の
-///   始まりが届いて掛け金が解けていれば、箱の文字は新しい台詞のものなので隠さない。
+/// - 利用者の中断（`UserBreak`）は、箱の文字が中断した台詞のものなら箱も。同じ巡に次の台詞の
+///   始まりが届いていれば、箱の文字は新しい台詞のものなので隠さない。その台詞が追記なら、箱の
+///   文字は中断した台詞のもののままなので隠す。
 ///
-/// `break_latch` は信号を畳み込んだ後の値（`BalloonVisibilityState::break_latch`）を渡す。
+/// `break_covers_boxes` は信号を畳み込んだ後の値（`BalloonVisibilityState::break_covers_boxes`）を渡す。
 /// 表示の契機（`Content`）と判断中核が作らない契機（`Explicit`）は隠す発行ではないので偽。
-pub(super) fn hide_reaches_boxes(trigger: VisibilityTrigger, break_latch: bool) -> bool {
+pub(super) fn hide_reaches_boxes(trigger: VisibilityTrigger, break_covers_boxes: bool) -> bool {
     match trigger {
         VisibilityTrigger::Timeout => true,
-        VisibilityTrigger::UserBreak => break_latch,
+        VisibilityTrigger::UserBreak => break_covers_boxes,
         VisibilityTrigger::Clear | VisibilityTrigger::Content | VisibilityTrigger::Explicit => {
             false
         }
@@ -112,10 +113,16 @@ fn apply_lifecycle_signals(
     let mut breaks = Vec::new();
     for signal in &obs.lifecycle {
         match *signal {
-            TalkLifecycleSignal::TalkStarted { talk_id, .. } => {
+            TalkLifecycleSignal::TalkStarted { at, talk_id }
+            | TalkLifecycleSignal::TalkAppended { at, talk_id } => {
+                // 追記は前のトークの待ち時間を引き継ぎ、箱の字も前の台詞の物のまま。
+                if matches!(signal, TalkLifecycleSignal::TalkStarted { .. }) {
+                    state.talk_timeout = TalkTimeout::Default;
+                    state.break_covers_boxes = false;
+                }
                 state.talk_id = talk_id;
+                state.talk_start = Some(at);
                 state.talk_end = None;
-                state.talk_timeout = TalkTimeout::Default;
                 state.talk_had_choice = false;
                 if let Some(deadline) = state.deadline.take() {
                     logs.push(VisibilityLogEvent::MeasurementDiscarded {
@@ -134,6 +141,7 @@ fn apply_lifecycle_signals(
                 // 出し直さない。
                 breaks.push(state.talk_id);
                 state.break_latch = true;
+                state.break_covers_boxes = true;
             }
             TalkLifecycleSignal::DisplayEndAt { end, .. } => {
                 let raised = state.display_end.is_none_or(|known| end > known);
@@ -195,9 +203,13 @@ fn decide_user_break(
 
     let mut hidden: Vec<u32> = Vec::new();
     for (&scope, observed) in &obs.scopes {
+        let box_text = observed.box_showing
+            || observed
+                .append_text
+                .is_some_and(|text| text.in_box && state.is_broken_append(text.append_at));
         if !observed.visible
-            && !(observed.box_showing
-                && hide_reaches_boxes(VisibilityTrigger::UserBreak, state.break_latch))
+            && !(box_text
+                && hide_reaches_boxes(VisibilityTrigger::UserBreak, state.break_covers_boxes))
         {
             continue;
         }
@@ -238,6 +250,9 @@ fn decide_content(
     // 決定論の一部として固定する。
     for (&scope, observed) in &obs.scopes {
         let visible = observed.visible && !broken.contains(&scope);
+        let latched = observed.append_text.map_or(state.break_latch, |text| {
+            state.is_broken_append(text.append_at)
+        });
 
         // 初見の scope は「まだ 1 文字も置かれていない」ところから始める。装着直後の観測が
         // ゼロなら以後もエッジは立たず、そのまま不可視で据え置かれる。
@@ -266,9 +281,10 @@ fn decide_content(
         previous.last_glyphs = glyphs;
         previous.last_clear_count = observed_glyphs.clear_count;
 
-        if glyphs > show_baseline && !visible && !state.break_latch {
+        if glyphs > show_baseline && !visible && !latched {
             // 中断の掛け金が掛かっている間は見送る——止めた台本の文字は再生を止めた後も時刻の
-            // 進行だけで増えうる。見送りでは記録を作らない（毎フレームの判定は無音）。
+            // 進行だけで増えうる。見送りでは記録を作らない（毎フレームの判定は無音）。中断の後に始まった
+            // 追記の字は、始まりの知らせがまだ届いていなくても見送らない。
             previous.prev_visible = true;
             shown.push(scope);
             logs.push(VisibilityLogEvent::Transition {

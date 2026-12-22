@@ -1,17 +1,20 @@
 //! お座りの状態の部品と、位置を書く道の振り分け口。
 //!
-//! 部品 [`OsuwariSeat`] を書くのはこのモジュールだけ。不変条件: 窓の `Anchored` が
+//! 部品 [`OsuwariSeat`] を付け外しするのも書くのもこのモジュール（`target` と `last_sat` だけは相手を選ぶ側が書き、
+//! 相手が変わったら `clip` も `Clear` に戻す）。不変条件: 窓の `Anchored` が
 //! `Anchor::Osuwari` のとき、かつそのときだけ [`OsuwariSeat`] が付く。
 
 use areka_emo_compose::ScaleRatio;
+use areka_emo_present::presenter::ShownOsuwariPoint;
 use bevy_ecs::prelude::*;
 use tracing::{info, warn};
+use wintf::ecs::window::WindowId;
 use wintf::ecs::{DPI, Point, SizeI, WindowHandle, WindowPos};
 
 use super::super::basepos::{BaseposResolver, CanonDefaultBasepos};
 use super::super::config::Alignment;
 use super::super::display_scaling::seat_display_scaling;
-use super::super::osuwari_args::{OsuwariNote, OsuwariSpec, OsuwariTarget, parse_descript_osuwari};
+use super::super::osuwari_args::{OsuwariNote, OsuwariSpec, parse_descript_osuwari};
 use super::super::reset_pos::DefaultPlacementBasis;
 use super::super::seat::{GhostSeatId, seat_ghost_name};
 use super::super::seat_windows::{seat_state, seat_windows};
@@ -19,14 +22,16 @@ use super::super::spawn::GhostWindowMarker;
 use super::super::sticky_group_ledger::StickyGroupLedger;
 use super::super::windowposition::scale_signed;
 use super::super::{AuthorDpi, scope_scaling};
+use super::osuwari_geometry::center_of;
+use super::osuwari_watch::acquire_osuwari_target;
 use super::sticky_follow::follow_sticky_seat_unborn;
 use super::{
     Anchor, AnchorSource, Anchored, AxisRatios, BalloonFollow, BalloonFollowTrigger,
-    CharWindowMarker, MonitorChoice, MonitorDpiTable, MonitorKey, MonitorPick, MonitorSnapshot,
-    PlacementRoute, PointPx, RectPx, SeatCause, SeatInput, SizePx, StickyStep, WindowPoints,
-    apply_visibility_guard, clamp_grown_free_default, follow_balloon, follow_sticky_move,
-    is_char_dragging, monitor_frames, project_anchor, resize_window_to, seat_position,
-    sync_drag_writer,
+    CharWindowMarker, ClipState, DpiSyncHold, MonitorChoice, MonitorDpiTable, MonitorKey,
+    MonitorPick, MonitorSnapshot, PlacementRoute, PointPx, RectPx, SeatCause, SeatInput,
+    SeatTarget, SeatedOn, SizePx, StickyStep, WindowPoints, apply_visibility_guard,
+    clamp_grown_free_default, follow_balloon, follow_sticky_move, is_char_dragging, monitor_frames,
+    project_anchor, resize_window_to, scale_point, seat_position, sync_drag_writer,
 };
 
 /// 表示層が実際に絵に掛けた拡大率 k。areka-runtime が大きさの着地で押し込む。
@@ -41,6 +46,12 @@ pub struct OsuwariSeat {
     pub monitor: Option<MonitorKey>,
     pub ratio: AxisRatios,
     pub last_placed: Option<PointPx>,
+    /// 今の相手の窓（相手が無ければ `None`）。
+    pub target: Option<SeatTarget>,
+    /// 直前に座れた窓（`--target=active`）。
+    pub last_sat: Option<WindowId>,
+    pub clip: ClipState,
+    pub seated: SeatedOn,
     /// 組の子の記録を 1 回にする。
     pub child_noted: bool,
 }
@@ -53,6 +64,10 @@ impl OsuwariSeat {
             monitor: None,
             ratio: AxisRatios::default(),
             last_placed: None,
+            target: None,
+            last_sat: None,
+            clip: ClipState::Clear,
+            seated: SeatedOn::Base,
             child_noted: false,
         }
     }
@@ -74,12 +89,18 @@ pub enum GuardPolicy {
     Skip,
 }
 
-/// 窓への書き込みが通った後に確定する比率と前回の位置（台本の原因だけが持つ）。
+/// 1 回の計算の結果のうち状態へ書く分（台本の原因では、窓への書き込みが通った後に確定する）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[must_use]
 pub struct SeatCommit {
     ratio: AxisRatios,
     last_placed: PointPx,
+    size: SizePx,
+    /// 計算したときの相手。
+    target: Option<SeatTarget>,
+    /// 進めた見切れの状態（変わらないか、進めない計算なら `None`）。
+    clip: Option<ClipState>,
+    seated: SeatedOn,
 }
 
 /// 振り分け口の答え。
@@ -184,11 +205,9 @@ fn follow_sticky_children(
     }
 }
 
-/// 台本の原因で座らせた窓の比率と前回の位置を、窓への書き込みが通った後に確定する。
+/// 台本の原因で座らせた窓の比率・前回の位置・見切れの状態を、窓への書き込みが通った後に確定する。
 pub fn commit_osuwari_move(world: &mut World, window: Entity, commit: SeatCommit) {
-    if let Some(mut seat) = world.get_mut::<OsuwariSeat>(window) {
-        seat.ratio = commit.ratio;
-        seat.last_placed = Some(commit.last_placed);
+    if write_seat(world, window, commit) {
         return;
     }
     let who = Who::of(world, window);
@@ -201,9 +220,47 @@ pub fn commit_osuwari_move(world: &mut World, window: Entity, commit: SeatCommit
     );
 }
 
-/// お座りを始める。組の子なら当てずに偽。指定し直しは前の比率を引き継がない。
+/// 計算の結果を状態の部品へ書く。部品が無ければ偽。座る所か見切れの状態が変わったら 1 行残す。
+fn write_seat(world: &mut World, window: Entity, commit: SeatCommit) -> bool {
+    let Some(mut seat) = world.get_mut::<OsuwariSeat>(window) else {
+        return false;
+    };
+    seat.ratio = commit.ratio;
+    seat.last_placed = Some(commit.last_placed);
+    // 移動の途中で相手が変わったら、前の相手での状態で上書きすると着いた後の座り直しが新しい相手を断る。
+    if seat.target != commit.target {
+        return true;
+    }
+    let before = (seat.seated, seat.clip);
+    seat.seated = commit.seated;
+    seat.clip = commit.clip.unwrap_or(seat.clip);
+    let after = (seat.seated, seat.clip);
+    if after != before {
+        let who = Who::of(world, window);
+        info!(
+            event = "osuwari_seated",
+            seat = who.seat_no(),
+            ghost = who.ghost(world),
+            scope = who.scope,
+            on = match after.0 {
+                SeatedOn::Target => "target",
+                SeatedOn::Base => "base",
+            },
+            clip = ?after.1,
+            target = ?commit.target.map(|t| t.frame),
+            x = commit.last_placed.x,
+            y = commit.last_placed.y,
+            w = commit.size.w,
+            h = commit.size.h,
+            "お座りの座る所か見切れの状態が変わった"
+        );
+    }
+    true
+}
+
+/// お座りを始める。組の子なら当てずに偽。指定し直しは直前に座れた窓だけを引き継ぎ、前の比率は引き継がない。
 ///
-/// 今の大きさのまま大きさの変化の一本道で座らせる。大きさが読めないかドラッグ中なら向きだけ変え、
+/// 相手の窓をこの場で決め、今の大きさのまま大きさの変化の一本道で座らせる。大きさが読めないかドラッグ中なら向きだけ変え、
 /// 座らせるのは次に位置を書く道に回す。
 pub fn begin_osuwari(
     world: &mut World,
@@ -228,17 +285,6 @@ pub fn begin_osuwari(
         return false;
     }
     warn_ignored_options(seat, &ghost, scope, notes);
-    match spec.target {
-        OsuwariTarget::Fix => {}
-        OsuwariTarget::Active | OsuwariTarget::Title(_) | OsuwariTarget::Handle(_) => info!(
-            event = "osuwari_no_target_search",
-            seat = %seat,
-            ghost,
-            scope,
-            target = ?spec.target,
-            "相手の窓は探さず、基準の矩形に座る"
-        ),
-    }
     let descript = match (by_script, world.get::<AnchorSource>(window)) {
         (false, _) => Anchor::Osuwari,
         (true, Some(s)) => s.descript,
@@ -262,15 +308,24 @@ pub fn begin_osuwari(
         options = ?spec,
         "お座りを始めた"
     );
+    // `target` は前と比べて変化を 1 行だけ記録するために写し、すぐ下で決め直す。
+    let (target, last_sat) = world
+        .get::<OsuwariSeat>(window)
+        .map_or((None, None), |before| (before.target, before.last_sat));
     world.entity_mut(window).insert((
         Anchored(Anchor::Osuwari),
         AnchorSource {
             descript,
             by_script,
         },
-        OsuwariSeat::new(spec),
+        OsuwariSeat {
+            target,
+            last_sat,
+            ..OsuwariSeat::new(spec)
+        },
     ));
     sync_drag_writer(world);
+    acquire_osuwari_target(world, window);
     resit_now(world, window, PlacementRoute::MoveCue);
     true
 }
@@ -503,10 +558,13 @@ pub(super) fn write_unborn_position(world: &mut World, window: Entity, to: Point
 
 /// 組の子か（組の中でスコープ番号がいちばん小さい窓が親・組に入っていない窓は子でない）。
 pub fn is_sticky_child(world: &World, seat: GhostSeatId, scope: u32) -> bool {
-    seat_state::<StickyGroupLedger>(world, seat)
-        .and_then(|ledger| ledger.group_of(scope))
-        .and_then(|group| group.members.first())
-        .is_some_and(|&parent| parent != scope)
+    sticky_parent(world, seat, scope).is_some()
+}
+
+/// 組の子なら、組の親のスコープ。
+pub(super) fn sticky_parent(world: &World, seat: GhostSeatId, scope: u32) -> Option<u32> {
+    let group = seat_state::<StickyGroupLedger>(world, seat)?.group_of(scope)?;
+    group.members.first().copied().filter(|&p| p != scope)
 }
 
 struct Who {
@@ -579,10 +637,14 @@ fn place_osuwari(
         return unchanged;
     }
 
-    let center = window_center(world, window, raw, size);
+    let at = window_rect(world, window, raw, size);
+    let target = seat.target.map(|t| t.frame);
     let kept = match seat.monitor {
-        Some(key) => MonitorChoice::Kept { key, center },
-        None => MonitorChoice::At(center),
+        Some(key) => MonitorChoice::Kept {
+            key,
+            center: center_of(at),
+        },
+        None => MonitorChoice::OfWindow(at),
     };
     let (monitor, seat_cause, deferred) = match cause {
         PlaceCause::Resit => (kept, SeatCause::Resit, false),
@@ -619,18 +681,12 @@ fn place_osuwari(
         _ => Vec::new(),
     };
     let k = shell_scale(world, window, &who);
-    let base = CanonDefaultBasepos.basepos(SizeI {
-        width: size.w,
-        height: size.h,
-    });
     let input = SeatInput {
         frames: &frames,
-        monitor,
+        monitor: target.map_or(monitor, MonitorChoice::OfTarget),
+        target,
         size,
-        points: WindowPoints {
-            base,
-            osuwari: base,
-        },
+        points: window_points(world, window, size),
         spec: &seat.spec,
         offset_px: PointPx {
             x: scale_signed(seat.spec.x, k),
@@ -638,6 +694,8 @@ fn place_osuwari(
         },
         ratio: seat.ratio,
         last_placed: seat.last_placed,
+        clip: seat.clip,
+        window_dpi: window_dpi(world, window).unwrap_or(0),
     };
     let outcome = match seat_position(&input, seat_cause) {
         Ok(outcome) => outcome,
@@ -657,7 +715,11 @@ fn place_osuwari(
         }
     };
     let replaced = match outcome.pick {
-        MonitorPick::SameHandle | MonitorPick::SameBounds | MonitorPick::PointInside => false,
+        MonitorPick::SameHandle
+        | MonitorPick::SameBounds
+        | MonitorPick::PointInside
+        | MonitorPick::Overlaps
+        | MonitorPick::OfTarget => false,
         MonitorPick::ContainsCenter | MonitorPick::Primary => true,
     };
     if replaced {
@@ -674,13 +736,19 @@ fn place_osuwari(
     let commit = SeatCommit {
         ratio: outcome.ratio,
         last_placed: outcome.position,
+        size,
+        target: seat.target,
+        clip: Some(outcome.clip).filter(|&clip| {
+            clip != seat.clip && (target.is_none() || drawn_at_current_dpi(world, window, &who))
+        }),
+        seated: outcome.seated,
     };
     if let Some(mut s) = world.get_mut::<OsuwariSeat>(window) {
-        s.monitor = Some(outcome.monitor);
-        if !deferred {
-            s.ratio = commit.ratio;
-            s.last_placed = Some(commit.last_placed);
-        }
+        // 相手が無くなった次の計算は、窓が居るモニタから決め直す。
+        s.monitor = target.is_none().then_some(outcome.monitor);
+    }
+    if !deferred {
+        write_seat(world, window, commit);
     }
     Placed {
         position: outcome.position,
@@ -689,51 +757,96 @@ fn place_osuwari(
     }
 }
 
-/// 窓の今の位置に `size` で置いた矩形の中心（位置が読めなければ `raw` に置く）。
-fn window_center(world: &World, window: Entity, raw: PointPx, size: SizePx) -> PointPx {
+/// 窓の合わせる点。お座りの点は、表示中の面が書いた軸だけを今の大きさへ写し、残りの軸は基準位置と同じにする。
+fn window_points(world: &World, window: Entity, size: SizePx) -> WindowPoints {
+    let base = CanonDefaultBasepos.basepos(SizeI {
+        width: size.w,
+        height: size.h,
+    });
+    let osuwari = world
+        .get::<ShownOsuwariPoint>(window)
+        .map_or(base, |shown| {
+            let axis = |native: Option<i32>, native_len: u32, len, mirrored, unwritten| {
+                native
+                    .filter(|_| native_len > 0)
+                    .map_or(unwritten, |n| scale_point(n, native_len, len, mirrored))
+            };
+            PointPx {
+                x: axis(shown.x, shown.native.0, size.w, shown.mirrored.0, base.x),
+                y: axis(shown.y, shown.native.1, size.h, shown.mirrored.1, base.y),
+            }
+        });
+    WindowPoints { base, osuwari }
+}
+
+/// 窓の今の位置に `size` で置いた矩形（位置が読めなければ `raw` に置く）。
+fn window_rect(world: &World, window: Entity, raw: PointPx, size: SizePx) -> RectPx {
     let at = world
         .get::<WindowPos>(window)
         .and_then(|wp| wp.position)
         .map_or(raw, |p| PointPx { x: p.x, y: p.y });
-    PointPx {
-        x: at.x.saturating_add(size.w / 2),
-        y: at.y.saturating_add(size.h / 2),
+    RectPx {
+        left: at.x,
+        top: at.y,
+        right: at.x.saturating_add(size.w),
+        bottom: at.y.saturating_add(size.h),
     }
 }
 
-/// `--x=`・`--y=` に掛ける k。部品が無い（まだ一度も着地していない）窓だけ、窓の DPI・席の表示倍率・
-/// シェルの作者基準 DPI から導く。
+/// `--x=`・`--y=` に掛ける k。部品が無い（まだ一度も着地していない）窓だけ、窓の DPI から導く。
 fn shell_scale(world: &World, window: Entity, who: &Who) -> ScaleRatio {
     if let Some(shown) = world.get::<ShownShellScale>(window) {
         return shown.0;
     }
-    let dpi = world
+    scale_at_current_dpi(world, window, who).unwrap_or_else(|| {
+        warn!(
+            event = "osuwari_scale_unknown",
+            seat = who.seat_no(),
+            ghost = who.ghost(world),
+            scope = who.scope,
+            has_dpi = window_dpi(world, window).is_some(),
+            has_basis = placement_basis(world, who).is_some(),
+            "拡大率 k が分からないので等倍でずれを換算する"
+        );
+        ScaleRatio::ONE
+    })
+}
+
+/// 窓の大きさと絵の拡大率が、今の窓の DPI のものか（偽の間は見切れの状態を進めない）。
+///
+/// DPI は大きさより先に、[`ShownShellScale`] は大きさの着地の後に届く。古い大きさか古い k で
+/// 「収まった」と判じると、相手と基準の行き来を見落とす。k が合わないまま残るのは、描き直していない窓
+/// （面を隠している・描き直しに失敗した）だけで、その間は DPI が変わっても大きさが変わらないので行き来は
+/// 起きない。次に描けたときに k がそろう。k を比べられない窓は真。
+fn drawn_at_current_dpi(world: &World, window: Entity, who: &Who) -> bool {
+    if world.get::<DpiSyncHold>(window).is_some() {
+        return false;
+    }
+    let Some(shown) = world.get::<ShownShellScale>(window) else {
+        return true;
+    };
+    scale_at_current_dpi(world, window, who).is_none_or(|k| k == shown.0)
+}
+
+/// 窓の DPI・席の表示倍率・シェルの作者基準 DPI から導く k。材料が欠けていれば `None`。
+fn scale_at_current_dpi(world: &World, window: Entity, who: &Who) -> Option<ScaleRatio> {
+    let (seat, dpi) = (who.seat?, window_dpi(world, window)?);
+    let scope = u32::try_from(who.scope?).ok()?;
+    let basis = placement_basis(world, who)?;
+    let author = AuthorDpi {
+        shell: basis.source.shell_author_dpi(),
+        balloon: basis.balloon.author_dpi,
+    };
+    Some(scope_scaling(dpi, author, seat_display_scaling(world, seat).zooms(scope)).shell)
+}
+
+fn window_dpi(world: &World, window: Entity) -> Option<u32> {
+    world
         .get::<DPI>(window)
         .map(|dpi| u32::from(dpi.dpi_x))
-        .filter(|&dpi| dpi > 0);
-    let basis = who
-        .seat
-        .and_then(|seat| seat_state::<DefaultPlacementBasis>(world, seat));
-    let scope = who.scope.and_then(|s| u32::try_from(s).ok());
-    match (who.seat, scope, dpi, basis) {
-        (Some(seat), Some(scope), Some(dpi), Some(basis)) => {
-            let author = AuthorDpi {
-                shell: basis.source.shell_author_dpi(),
-                balloon: basis.balloon.author_dpi,
-            };
-            scope_scaling(dpi, author, seat_display_scaling(world, seat).zooms(scope)).shell
-        }
-        _ => {
-            warn!(
-                event = "osuwari_scale_unknown",
-                seat = who.seat_no(),
-                ghost = who.ghost(world),
-                scope = who.scope,
-                has_dpi = dpi.is_some(),
-                has_basis = basis.is_some(),
-                "拡大率 k が分からないので等倍でずれを換算する"
-            );
-            ScaleRatio::ONE
-        }
-    }
+        .filter(|&dpi| dpi > 0)
+}
+
+fn placement_basis<'w>(world: &'w World, who: &Who) -> Option<&'w DefaultPlacementBasis> {
+    seat_state::<DefaultPlacementBasis>(world, who.seat?)
 }

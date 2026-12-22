@@ -159,6 +159,7 @@ pub(crate) fn shell_archive() -> NarBuilder {
                 "type,shell",
                 "name,かくかく",
                 "directory,test-shell",
+                "accept,test-ghost",
             ]),
         )
         .done()

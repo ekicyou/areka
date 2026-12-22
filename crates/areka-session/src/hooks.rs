@@ -15,6 +15,7 @@ use crate::boot_resolve::{BalloonDecision, BalloonRoute, record_last_balloon, re
 use crate::ghost_session::{GhostSeats, GhostSession, seat_current, seat_current_mut};
 use crate::ghost_switch::switch_in_flight;
 use crate::reload;
+use crate::shell_memory;
 use areka_runtime::session_hooks::SessionHooks;
 use areka_runtime::shell_balloon_resolve::SkinCandidate;
 use areka_runtime::skin_switch::SkinKind;
@@ -69,9 +70,20 @@ fn ghost_folder(world: &World, seat: GhostSeatId) -> Option<String> {
 }
 
 fn set_shell_dir(world: &mut World, seat: GhostSeatId, dir: PathBuf) -> bool {
+    // 実行系が無ければ使い始めないので、置き場を決めず記録も残さない。
+    let Some(memory_root) = session_of(world, seat)
+        .filter(|s| s.runtime().is_some())
+        .map(|s| shell_memory::layer_root(world, s.ghost_dir(), &dir))
+    else {
+        return false;
+    };
     world
         .get_non_send_mut::<GhostSeats>()
-        .is_some_and(|mut seats| seats.get_mut(seat).is_some_and(|s| s.set_shell_dir(dir)))
+        .is_some_and(|mut seats| {
+            seats
+                .get_mut(seat)
+                .is_some_and(|s| s.set_shell_dir(dir, memory_root))
+        })
 }
 
 /// 記憶へは `record_last_skin` が書くので、経路は `Memory`（`BalloonRoute` に腕を足さない）。

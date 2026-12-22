@@ -255,12 +255,17 @@ pub fn resolve_boot_with(
         request.positional_balloon.as_deref(),
     );
 
-    // 隠れの記録は目録を読む。argv でゴーストを渡した起動は目録の外なので読まない。
+    // 隠れの記録は目録を読む。argv でゴーストを渡した起動は目録の外なので読まない。ただし最上位の
+    // シェルは使うので、その隠れとかぶりは記録する。
     if argv_ghost.is_none() {
         let survey = areka_ghost::catalog_roots::survey(&resolved.roots);
         report::log_hidden(&survey.hidden, ReportOccasion::Boot);
         report::log_shell_hidden(&survey.shell_hidden);
+    } else {
+        let hidden = areka_ghost::catalog_shells::hidden_shared_shells(&resolved.roots);
+        report::log_hidden_items(&hidden, ReportOccasion::Boot);
     }
+    report::log_shell_id_clashes(&resolved.roots, ReportOccasion::Boot);
     if let Some(argv) = argv_ghost.filter(|argv| !catalog::is_ghost_dir(argv)) {
         return Err(AlertScene::GhostMissing {
             ghost_stores,

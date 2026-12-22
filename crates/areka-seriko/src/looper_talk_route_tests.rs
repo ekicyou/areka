@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use areka_emo_compose::{EmoWorld, SurfaceKeyOutcome, box_index, fold_boxes};
 use areka_parsers::shell::{parse, parse_boxes};
 use areka_sakura::CueCommand;
+use areka_sakura::contract::APPEND_TAG_CARRIER;
 use dola::TimeSpan;
 use dola::time::testing::{at_ms, ms};
 
@@ -158,6 +159,15 @@ fn marker(duration_ms: u32) -> TalkCue {
         "0",
         CueCommand::command_carrier("*", Vec::new()),
         ms(duration_ms),
+    )
+}
+
+fn append(scope: &str) -> TalkCue {
+    cue(
+        TimeSpan::ZERO,
+        scope,
+        CueCommand::command_carrier(APPEND_TAG_CARRIER, Vec::new()),
+        TimeSpan::ZERO,
     )
 }
 
@@ -413,4 +423,109 @@ fn box_table_after_a_recount_realigns_the_count_to_the_dropped_glyphs() {
     assert_eq!(rig.started(), None, "数え直してから 2 字");
     rig.tick(1210);
     assert_eq!(rig.started(), Some(at_ms(1200)), "3 字目は 1200");
+}
+
+/// 前の台詞 9 字（1000〜1400）の途中の 1110 に追記が始まる: 現れていない 6 字では口が動かず、1500 から
+/// 足した 6 字（1500〜1750）の 3 字目と 6 字目でだけ動く。
+#[test]
+fn append_moves_the_mouth_only_for_the_added_glyphs() {
+    let mut rig = Rig::shown(SURFACES, 0);
+    rig.hear(1000, text(ms(0), "0", "あいうえおかきくけ"));
+    rig.tick(1105);
+    assert_eq!(rig.started(), Some(at_ms(1100)), "前提: 3 字目");
+    rig.hear(1110, append("0"));
+
+    for now in (1190..1500).step_by(10) {
+        rig.tick(now);
+        assert_eq!(rig.started(), None, "{now}: 前の台詞の字では動かない");
+    }
+    rig.hear(1500, text(ms(0), "0", "さしすせそた"));
+    rig.tick(1590);
+    assert_eq!(rig.started(), None, "足した 2 字ではまだ");
+    rig.tick(1610);
+    assert_eq!(rig.started(), Some(at_ms(1600)), "足した 3 字目");
+    rig.tick(1740);
+    assert_eq!(rig.started(), None, "足した 5 字ではまだ");
+    rig.tick(1760);
+    assert_eq!(rig.started(), Some(at_ms(1750)), "足した 6 字目");
+    for now in (1840..2200).step_by(10) {
+        rig.tick(now);
+        assert_eq!(rig.started(), None, "{now}: 足した字の後は動かない");
+    }
+}
+
+/// 追記の発火時刻ちょうどの 1100 に現れる 3 字目は残り、口が動く。
+#[test]
+fn append_keeps_the_glyph_revealed_exactly_at_its_fire_time() {
+    let mut rig = Rig::shown(SURFACES, 0);
+    rig.hear(1000, text(ms(0), "0", "あいうえおか"));
+    rig.tick(1060);
+    rig.hear(1100, append("0"));
+
+    rig.tick(1110);
+    assert_eq!(rig.started(), Some(at_ms(1100)));
+    rig.tick(1260);
+    assert_eq!(rig.started(), None, "6 字目（1250）は捨てた");
+}
+
+/// `\b[kami]` で箱へ向けた行き先は追記の後も続く: `kami` の 5 字（1000〜1200）を 1190 の追記で 4 字に切り、
+/// 続く「あい」は `kami` の 1190・1240、`\b[fuda]` の後の「うえ」は `fuda` の頭から 1190・1240 で、通算
+/// 6 字目は 1190。行き先を面の既定の `fuda` へ戻せば「うえ」は「い」に続き、6 字目は 1240 になる。
+#[test]
+fn append_keeps_the_destination_pointed_at_a_box() {
+    let mut rig = Rig::shown(SURFACES, 10);
+    rig.hear(1000, surface("10"));
+    rig.hear(1000, balloon("kami"));
+    rig.hear(1000, text(ms(0), "0", "さしすせそ"));
+    rig.tick(1110);
+    rig.tick(1185);
+    assert_eq!(rig.started(), None, "前提: 1 回目の口は 1180 に終わった");
+
+    rig.hear(1190, append("0"));
+    rig.hear(1190, text(ms(0), "0", "あい"));
+    rig.hear(1190, balloon("fuda"));
+    rig.hear(1190, text(ms(0), "0", "うえ"));
+    rig.tick(1195);
+    assert_eq!(rig.started(), Some(at_ms(1190)), "6 字目は `fuda` の頭");
+}
+
+/// 追記の合図のスコープと行き先によらず、全部のスコープの全部の場所の現れていない字を捨てる: どの場所の
+/// 3 字（1000・1050・1100）も、1060 の追記で 2 字になる。
+#[test]
+fn append_cuts_every_scope_and_place() {
+    let mut rig = Rig::shown(SURFACES, 10);
+    rig.hear(1000, text(ms(0), "0", "あいう"));
+    rig.hear(1000, surface("10"));
+    rig.hear(1000, text(ms(0), "0", "さしす"));
+    rig.hear(1000, text(ms(0), "1", "かきく"));
+    rig.hear(1060, append("0"));
+
+    let glyphs = |scope: &str| rig.rt.feeds[&scope.into()].revealed_until(at_ms(9000));
+    assert_eq!(glyphs("0"), 4, "普通のバルーンと箱");
+    assert_eq!(glyphs("1"), 2);
+}
+
+/// 1160 に面 10 へ替えて数え直した（1000〜1150 の 4 字の次から）後に、1070 に発火した追記が届く: 捨てた
+/// 1100・1150 の分だけ数え済みを下げるので、足した 3 字目の 1170 で口が動く。下げなければ足した字の
+/// 頭の 2 字が数え済みに埋もれて動かない。数えを揃えるのは、合図のスコープでなく字を捨てたスコープ。
+#[test]
+fn append_after_a_recount_realigns_the_count_to_the_dropped_glyphs() {
+    for cue_scope in ["0", "1"] {
+        let mut rig = Rig::shown(SURFACES, 0);
+        rig.hear(1000, text(ms(0), "0", "あいうえおかきくけ"));
+        rig.tick(1060);
+        switch(
+            &mut rig.rt,
+            &mut rig.states,
+            SurfaceTarget::Show(10),
+            at_ms(1160),
+        );
+        rig.hear(1070, append(cue_scope));
+        rig.hear(1070, text(ms(0), "0", "さしす"));
+
+        rig.tick(1165);
+        assert_eq!(rig.started(), None, "{cue_scope}: 足した 2 字ではまだ");
+        rig.tick(1180);
+        assert_eq!(rig.started(), Some(at_ms(1170)), "{cue_scope}");
+    }
 }
