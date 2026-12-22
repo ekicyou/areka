@@ -467,6 +467,38 @@ fn an_older_request_is_not_handed_to_the_os_either() {
 }
 
 #[test]
+fn a_readme_handed_to_the_os_without_loading_also_holds_back_older_ones() {
+    let (mut world, fake) = fake_world(FoundationState::Usable);
+    let tx = loads_sender(&mut world);
+    world.non_send_mut::<ReadmeLoads>().last_serial = 1;
+
+    open_now_by_os(&mut world, GhostSeatId::FIRST, "script", None);
+    tx.send((menu_request(1, "A"), titled("A"))).expect("alive");
+    let ((), events) = capture(|| drain_readme_loads(&mut world));
+
+    assert_eq!(named(&events, "readme_window_outdated").len(), 1);
+    assert_eq!(fake.borrow().releases, 1);
+}
+
+#[test]
+fn a_newer_request_without_tabs_handed_to_the_os_holds_back_an_older_one() {
+    let unavailable = FoundationState::Unavailable(UnavailableReason::EndedWhileRunning);
+    let (mut world, _fake) = fake_world(unavailable);
+    let tx = loads_sender(&mut world);
+    let empty = TextWindowDescription {
+        title: "B".to_owned(),
+        tabs: Vec::new(),
+    };
+    tx.send((menu_request(2, "B"), empty)).expect("alive");
+    tx.send((menu_request(1, "A"), titled("A"))).expect("alive");
+
+    let ((), events) = capture(|| drain_readme_loads(&mut world));
+
+    assert_eq!(named(&events, "readme_window_os_fallback").len(), 1);
+    assert_eq!(named(&events, "readme_window_outdated").len(), 1);
+}
+
+#[test]
 fn a_link_without_a_kept_ghost_is_only_recorded() {
     let mut world = World::new();
     for loads in [false, true] {

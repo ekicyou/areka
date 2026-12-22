@@ -91,7 +91,7 @@ pub(crate) fn show_readme(world: &mut World, seat: GhostSeatId, tag: &str) {
     );
     match decide(state.as_ref()) {
         ReadmeStep::Window => {}
-        ReadmeStep::Os => return open_by_os(world, seat, tag, state.as_ref()),
+        ReadmeStep::Os => return open_now_by_os(world, seat, tag, state.as_ref()),
         ReadmeStep::Skip => return skip(seat),
     }
     let Some(ghost) = readme::existing_path(world, seat) else {
@@ -99,7 +99,7 @@ pub(crate) fn show_readme(world: &mut World, seat: GhostSeatId, tag: &str) {
         return readme::open_from_world(world, seat, tag);
     };
     let Some(sources) = sources(world, seat, ghost) else {
-        return open_by_os(world, seat, tag, state.as_ref());
+        return open_now_by_os(world, seat, tag, state.as_ref());
     };
     if let Err(e) = request_load(world, seat, tag, sources) {
         error!(
@@ -108,7 +108,7 @@ pub(crate) fn show_readme(world: &mut World, seat: GhostSeatId, tag: &str) {
             error = %e,
             "[menu::readme_window] could not start the readme loader"
         );
-        open_by_os(world, seat, tag, state.as_ref());
+        open_now_by_os(world, seat, tag, state.as_ref());
     }
 }
 
@@ -122,11 +122,7 @@ pub(super) fn request_load(
 ) -> std::io::Result<()> {
     let release = tag == readme::MENU_TAG;
     let tx = loads_sender(world);
-    let serial = {
-        let mut loads = world.non_send_mut::<ReadmeLoads>();
-        loads.last_serial += 1;
-        loads.last_serial
-    };
+    let serial = next_serial(world);
     let request = Request {
         serial,
         seat,
@@ -159,6 +155,26 @@ fn sources(world: &World, seat: GhostSeatId, ghost: PathBuf) -> Option<ReadmeSou
         shell_dir: session.runtime().map(|r| r.mount().shell.dir.clone()),
         balloon_dir: seat_current(world, seat).map(|c| c.balloon.dir.clone()),
     })
+}
+
+/// 番号を配る（受け口は据えてあること）。
+fn next_serial(world: &mut World) -> u64 {
+    let mut loads = world.non_send_mut::<ReadmeLoads>();
+    loads.last_serial += 1;
+    loads.last_serial
+}
+
+/// 読み込まずに OS へ渡す。まだ読んでいる前の頼みは、後から出さない。
+fn open_now_by_os(
+    world: &mut World,
+    seat: GhostSeatId,
+    tag: &str,
+    state: Option<&FoundationState>,
+) {
+    loads_sender(world);
+    let serial = next_serial(world);
+    world.non_send_mut::<ReadmeLoads>().shown_serial = serial;
+    open_by_os(world, seat, tag, state);
 }
 
 fn open_by_os(world: &World, seat: GhostSeatId, tag: &str, state: Option<&FoundationState>) {
@@ -228,16 +244,15 @@ fn show_loaded(world: &mut World, request: &Request, description: TextWindowDesc
     match decide(state.as_ref()) {
         ReadmeStep::Window => {
             show_text_window(world, README_WINDOW, description);
-            if has_tabs {
-                world.non_send_mut::<ReadmeLoads>().shown = request.runner.clone();
+            if !has_tabs {
+                return;
             }
+            world.non_send_mut::<ReadmeLoads>().shown = request.runner.clone();
         }
         ReadmeStep::Os => open_by_os(world, request.seat, &request.tag, state.as_ref()),
         ReadmeStep::Skip => return skip(request.seat),
     }
-    if has_tabs {
-        world.non_send_mut::<ReadmeLoads>().shown_serial = request.serial;
-    }
+    world.non_send_mut::<ReadmeLoads>().shown_serial = request.serial;
 }
 
 /// 説明書の窓で押されたリンクを、窓の説明書を頼んだゴーストの名前で開く。
