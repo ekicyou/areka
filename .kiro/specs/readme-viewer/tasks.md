@@ -6,7 +6,7 @@
 > - 1.1 で Markdown の名前が先になり、4.1 で Markdown として出る。間の状態は利用者に届けない（全部を 1 つの PR で着地させる）。
 > - `reactor_real_run.rs` の 1MB の試験は、この spec の変更で赤になる。直すのは `reactor-cycle-first-open` で、ここでは直さない。
 
-- [ ] 1. 下の層の土台（名前の候補・文字コード・リンクを開く口・依存）
+- [x] 1. 下の層の土台（名前の候補・文字コード・リンクを開く口・依存）
 - [x] 1.1 説明書の名前の候補を 9 つにし、窓と関連付けの道のそれぞれの順で選ぶ
   - 既定の名前を設計の順の 9 つにし、descript の値の後に必ず 9 つを続ける。名前が `.md`・`.markdown` で終わるかを大文字小文字の区別なしで答える関数を足す
   - 関連付けの道は、descript の値を先頭に残し、9 つの名前を Markdown でない名前が先になるよう並べ替えて選ぶ。在るかの判定は、フォルダを数えずファイルだけにする
@@ -36,7 +36,7 @@
   - _Dispatch: standard — 口の形は設計が決めるが、分け出しと断る分岐がある_
   - _Requirements: 4.1, 4.5, 4.10, 4.11, 8.3_
 
-- [ ] 1.4 (P) `pulldown-cmark` を依存に足し、名前の確かめを公開する
+- [x] 1.4 (P) `pulldown-cmark` を依存に足し、名前の確かめを公開する
   - 本体に `pulldown-cmark` 0.13.6 を `default-features = false` で足す。`Cargo.lock` に増えるのは `pulldown-cmark` と `unicase` の 2 つだけであることを確かめる
   - areka-nar の「1 段の名前として正しいか」の確かめを公開する。中身は変えない
   - 第三者のライセンスの表示を道具（`tools/test-all.ps1 -ChecksOnly -License`）で作り直す。手で直さない
@@ -232,3 +232,4 @@
 - 1.1: 作業場の `THIRD-PARTY-NOTICES.md` に CR が混ざると、本体の `body_is_root_notices_without_cr` が赤になる。作り直した後は LF だけであることを確かめる。
 - 1.2: 値が空の `charset,` は、知らない名前 `""` として `unknown_first_line` に載る。4.2 の警告は名前を引用符で囲んで出すと読める。
 - 1.3: `classify_link`（`is_openable_link`）は `mailto:` や `http://` だけの字も通し、見えない字も見ない。3.2 の側で弾く。
+- 1.4：`cargo about` の作り直しの直後、`THIRD-PARTY-NOTICES.md` の作業場の写しに CR が混ざる。LF に直してから `version_info` のテストを走らせる。`-ChecksOnly -License` の赤は `tools/perf/invoke-perf-run.ps1` の自己検査 `move-after-kill: grandchild` の 1 件で、単独の再走は緑（孫の pwsh の待ちが 20 秒までで、負荷のためと推測。未計測）。`unused dependency pulldown-cmark` の警告は 3 章で消えることを確かめる。

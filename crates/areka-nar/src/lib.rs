@@ -61,6 +61,7 @@ pub use error::{
 };
 pub use install::{InstallOutcome, InstallRequest, InstallRoots, SingleRoot, SkippedCompanion};
 pub use manifest::{Companion, ExistingPolicy, InstallKind, InstallManifest};
+pub use names::is_valid_one_level_name;
 
 /// 検証を終えた `.nar` 1 本。
 ///

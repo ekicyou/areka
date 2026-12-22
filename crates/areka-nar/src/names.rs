@@ -169,11 +169,11 @@ fn is_usable_windows_name(component: &str) -> bool {
 ///
 /// `install.txt` の `directory`・`*.directory` と、`*.source.directory` の各段と、
 /// `refreshundeletemask` の各要素が満たすべき規則。エントリ名と同じ
-/// [`is_usable_windows_name`] を土台にして、そこに含まれない 3 つ——空・`/`・`\`
-/// ——と長さの上限（[`MAX_ENTRY_PATH_UTF16`]）だけを足す。`..` は末尾が
+/// `is_usable_windows_name` を土台にして、そこに含まれない 3 つ——空・`/`・`\`
+/// ——と長さの上限（`MAX_ENTRY_PATH_UTF16`）だけを足す。`..` は末尾が
 /// ドット、`C:` は禁止文字の `:`、NUL は制御文字として、いずれも土台の側で撥ねられる
 /// （二重に書くと片方だけ直る）。
-pub(crate) fn is_valid_one_level_name(name: &str) -> bool {
+pub fn is_valid_one_level_name(name: &str) -> bool {
     !name.is_empty()
         && utf16_len(name) <= MAX_ENTRY_PATH_UTF16
         && !name.contains('/')
