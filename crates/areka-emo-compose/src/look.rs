@@ -140,7 +140,7 @@ pub enum LookIssue {
 
 /// 変形した絵に、描く画素が無い理由。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NoPicture {
+pub(crate) enum NoPicture {
     /// 倍率か切り抜きで範囲が空になった（記録しない）。
     Empty,
     /// 線につぶれたか、行列が有限の数に収まらない（記録する）。
@@ -166,7 +166,7 @@ impl Default for Look {
 
 impl Look {
     /// 「何も変えない値」か（中心だけが在っても、絵は変わらない）。
-    pub fn is_identity(&self) -> bool {
+    pub(crate) fn is_identity(&self) -> bool {
         let Self {
             translate,
             scale,
@@ -226,7 +226,7 @@ impl Look {
     /// 大きさ `size` の範囲の左上からの座標を、中心を揃えて 倍率 → せん断 → 回転 → ずれ の順に写す行列。
     ///
     /// 有限でない値は、先に [`Look::finite`] で外しておく。
-    pub fn matrix(&self, size: (u32, u32)) -> Result<Affine, NoPicture> {
+    pub(crate) fn matrix(&self, size: (u32, u32)) -> Result<Affine, NoPicture> {
         let wide = |(x, y): (f32, f32)| (f64::from(x), f64::from(y));
         let (w, h) = (f64::from(size.0), f64::from(size.1));
         let (sx, sy) = wide(self.scale);

@@ -37,6 +37,12 @@ const PARTS: &str = "surface5\n{\nelement0,overlay,c.png,2,3\n}\n\
 #[path = "look_apply_crop_tests.rs"]
 mod crop;
 
+#[path = "look_apply_run_tests.rs"]
+mod run;
+
+#[path = "look_apply_fold_tests.rs"]
+mod fold;
+
 type Point = (f32, f32);
 
 struct Scene {
@@ -415,10 +421,9 @@ fn vanished_group_takes_its_inner_groups_along() {
     assert_eq!(items, [plain[0].clone(), plain[8].clone()]);
 }
 
-/// 項が並ぶ element（黒の塗りと空のまとめだけの物も）・まとまり・面の全体の値と、平らに並んだ入れ子の切り抜きは、
-/// 一部の項にだけ載せない。
+/// 項が並ぶ element・まとまり・面の全体のつぶれた値は、続きごと透明な 1 枚になり、対象につき 1 度ずつ返る。
 #[test]
-fn values_that_do_not_fit_one_item_touch_no_item() {
+fn collapsed_runs_become_blank_sheets() {
     let mut pattern = PatternState::default();
     pattern.set(3, frame(5, 1, 1));
     let s = scene(
@@ -427,6 +432,11 @@ fn values_that_do_not_fit_one_item_touch_no_item() {
          animation3.interval,random,2\nanimation3.pattern0,overlay,5,0,0,0\n",
         &[],
         &pattern,
+    );
+    assert_eq!(
+        s.size(&[element(2)]),
+        Some((7, 3)),
+        "塗りだけでも描いている"
     );
     let flat = Look {
         opacity: 0.5,
@@ -442,7 +452,7 @@ fn values_that_do_not_fit_one_item_touch_no_item() {
         }),
         ..flat
     };
-    let (items, issues) = s.apply(&[
+    let targets: [(&[PathStep], Look); 7] = [
         (&[], flat),
         (&[element(0)], cropped),
         (&[element(1)], cropped),
@@ -450,13 +460,21 @@ fn values_that_do_not_fit_one_item_touch_no_item() {
         (&[element(3)], cropped),
         (&[PathStep::Animation(3)], flat),
         (&[PathStep::Animation(3), placed(5)], flat),
-    ]);
-    assert_eq!((items, issues), (s.plan.items.clone(), vec![]));
-    assert_eq!(
-        s.size(&[element(2)]),
-        Some((7, 3)),
-        "塗りだけでも描いている"
-    );
+    ];
+    let (items, issues) = s.apply(&targets);
+    let collapsed = targets.map(|(steps, _)| LookIssue::Collapsed { path: path(steps) });
+    assert_eq!(issues, collapsed);
+    // 根・平らな入れ子・まとまり・その中の面の 4 つの包みと、置いた 1 枚の絵。`asis` は塗りごと消える。
+    let opens = items.iter().filter(|item| opens_blank(item)).count();
+    assert_eq!((opens, items.len()), (4, 4 * 2 + 4), "{items:?}");
+    assert!(opens_blank(&items[0]));
+    assert_eq!(opacity(&items[5]), 0.0);
+}
+
+/// 変形も切り抜きも無い、不透明度 0 のまとめの開きか。
+fn opens_blank(item: &PlanItem) -> bool {
+    matches!(item, PlanItem::GroupBegin { transform, opacity: 0.0, crop: None, .. }
+        if transform.turn.is_none())
 }
 
 /// 有限でない値だけを外して残りを当て、線につぶれた絵は透明な 1 枚にして、どちらも対象つきで返す。

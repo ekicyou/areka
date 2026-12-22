@@ -55,7 +55,7 @@ fn baked(body: &str, pick: usize) -> Scene {
     Scene { plan, atlas }
 }
 
-fn crop(left: f32, top: f32, right: f32, bottom: f32) -> Crop {
+pub(super) fn crop(left: f32, top: f32, right: f32, bottom: f32) -> Crop {
     Crop {
         left,
         top,
@@ -64,7 +64,7 @@ fn crop(left: f32, top: f32, right: f32, bottom: f32) -> Crop {
     }
 }
 
-fn cut(left: f32, top: f32, right: f32, bottom: f32) -> Look {
+pub(super) fn cut(left: f32, top: f32, right: f32, bottom: f32) -> Look {
     Look {
         crop: Some(crop(left, top, right, bottom)),
         ..Look::default()
@@ -72,7 +72,7 @@ fn cut(left: f32, top: f32, right: f32, bottom: f32) -> Look {
 }
 
 /// 項 `plain` の値を持ち、切り抜きと範囲だけを替えたまとめの開き。
-fn sheet(plain: &PlanItem, look: Crop, area: Option<IRect>) -> PlanItem {
+pub(super) fn sheet(plain: &PlanItem, look: Crop, area: Option<IRect>) -> PlanItem {
     let (PlanItem::Image {
         fit,
         transform,
