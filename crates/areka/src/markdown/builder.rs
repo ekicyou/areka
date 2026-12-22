@@ -9,20 +9,23 @@ use pulldown_cmark::{Alignment, Event, Options, Parser, Tag, TagEnd, TextMergeSt
 use super::html::HtmlStripper;
 use super::images::{self, TabImages};
 use super::links::{self, Destination};
-use super::{Converted, MARK, MAX_DEPTH};
+use super::{Converted, MARK, MAX_BLOCKS, MAX_BREAKS, MAX_DEPTH, TextEnd};
 
-/// 支度の済んだ文を読み、塊の列にする。`folder` は画像の相対パスの基準。
-#[cfg_attr(not(test), expect(dead_code, reason = "読み取りの入口がまだ無い"))]
-pub(super) fn build(text: &str, folder: &Path) -> Converted {
+/// 支度の済んだ文を、塊か切れ目の上限まで読み、塊の列にする。`folder` は画像の相対パスの基準。
+pub(super) fn build(text: &str, folder: &Path, end: TextEnd) -> Converted {
     let options = Options::ENABLE_TABLES | Options::ENABLE_FOOTNOTES | Options::ENABLE_TASKLISTS;
     let mut images = TabImages::new(folder);
     let mut builder = Builder::default();
     for event in TextMergeStream::new(Parser::new_ext(text, options)) {
         builder.event(event, &mut images);
+        if !builder.cut.is_empty() {
+            break;
+        }
     }
+    builder.finish(end);
     Converted {
         blocks: builder.blocks,
-        cut: Vec::new(),
+        cut: builder.cut,
         too_deep: builder.too_deep,
         html_dropped: builder.html.dropped,
     }
@@ -32,6 +35,13 @@ pub(super) fn build(text: &str, folder: &Path) -> Converted {
 #[derive(Default)]
 struct Builder {
     blocks: Vec<Block>,
+    /// 数えた塊（押せるリンクと表のマスを含む）と切れ目。
+    counted: usize,
+    breaks: usize,
+    /// 読むのをやめた理由。在れば、もう塊を足さない。
+    cut: Vec<&'static str>,
+    /// 最後に塊にした文とリンクの、最初の塊の番号。
+    last_text_from: usize,
     /// まだ塊にしていない文。
     text: String,
     /// 文の中で字の形が替わる位置と、そこからの太字・斜体。
@@ -188,7 +198,11 @@ impl Builder {
                 self.rows.push(Vec::new());
             }
             Tag::TableRow => self.rows.push(Vec::new()),
-            Tag::TableCell => self.cell = Some(Vec::new()),
+            Tag::TableCell => {
+                if self.count_block() {
+                    self.cell = Some(Vec::new());
+                }
+            }
             Tag::Link {
                 link_type,
                 dest_url,
@@ -219,14 +233,7 @@ impl Builder {
             TagEnd::Paragraph | TagEnd::FootnoteDefinition => self.flush(),
             TagEnd::Heading(_) => {
                 self.flush();
-                let blocks = &mut self.blocks[self.heading_from..];
-                if blocks.iter().any(|b| matches!(b.body, BlockBody::Text(_))) {
-                    for block in blocks {
-                        if matches!(block.body, BlockBody::Link { .. }) {
-                            block.heading = 0;
-                        }
-                    }
-                }
+                self.settle_heading();
                 self.heading = 0;
                 self.bold -= 1;
             }
@@ -246,8 +253,13 @@ impl Builder {
             TagEnd::CodeBlock => {
                 let code = self.raw.take().unwrap_or_default();
                 if !is_blank(&code) {
-                    let code = code.strip_suffix('\n').unwrap_or(&code).to_owned();
-                    self.push(BlockBody::Code(code));
+                    let code = code.strip_suffix('\n').unwrap_or(&code);
+                    let over = self.count_breaks(code.match_indices('\n').map(|(at, _)| at));
+                    let shown = &code[..over.unwrap_or(code.len())];
+                    self.push(BlockBody::Code(shown.to_owned()));
+                    if over.is_some() {
+                        self.cut.push("breaks");
+                    }
                 }
             }
             TagEnd::HtmlBlock => {
@@ -268,22 +280,90 @@ impl Builder {
             TagEnd::TableHead => self.bold -= 1,
             TagEnd::TableRow => {
                 let is_empty = |row: &mut Vec<Vec<Block>>| row.iter().all(Vec::is_empty);
-                if self.html.is_hiding() {
-                    self.rows.pop_if(is_empty);
+                if self.html.is_hiding()
+                    && let Some(hidden) = self.rows.pop_if(is_empty)
+                {
+                    self.counted -= hidden.len();
                 }
             }
-            TagEnd::Table => {
-                let (aligns, rows) = (
-                    std::mem::take(&mut self.aligns),
-                    std::mem::take(&mut self.rows),
-                );
-                if rows.iter().flatten().any(|cell| !cell.is_empty()) {
-                    self.push(BlockBody::Table { aligns, rows });
-                }
-            }
+            TagEnd::Table => self.place_table(),
             TagEnd::Link if self.image.is_none() => self.end_link(),
             TagEnd::Image => self.end_image(images),
             _ => {}
+        }
+    }
+
+    /// 見出しに文が在れば、下に並べたリンクを普通の大きさに戻す。
+    fn settle_heading(&mut self) {
+        let blocks = &mut self.blocks[self.heading_from..];
+        if blocks.iter().any(|b| matches!(b.body, BlockBody::Text(_))) {
+            for block in blocks {
+                if matches!(block.body, BlockBody::Link { .. }) {
+                    block.heading = 0;
+                }
+            }
+        }
+    }
+
+    /// 読んだ行を表にする。出すマスの無い表は、数えずに落とす。
+    fn place_table(&mut self) {
+        let mut aligns = std::mem::take(&mut self.aligns);
+        let rows = std::mem::take(&mut self.rows);
+        if rows.iter().flatten().any(|cell| !cell.is_empty()) {
+            aligns.truncate(rows.iter().map(Vec::len).max().unwrap_or_default());
+            self.place(BlockBody::Table { aligns, rows });
+        } else {
+            self.counted -= rows.iter().map(Vec::len).sum::<usize>();
+        }
+    }
+
+    /// 読むのを終えた。途中でやめたなら、組みかけの表と見出しを仕上げる。
+    fn finish(&mut self, end: TextEnd) {
+        if self.cut.is_empty() {
+            if self.html.is_hiding() {
+                self.cut.push("unclosed_html");
+            }
+            if end == TextEnd::MidWord {
+                self.unlink_last();
+            }
+            return;
+        }
+        if let Some(row) = self.rows.last_mut() {
+            row.extend(self.cell.take().filter(|cell| !cell.is_empty()));
+        }
+        self.rows.pop_if(|row| row.iter().all(Vec::is_empty));
+        self.place_table();
+        if self.heading > 0 {
+            self.settle_heading();
+        }
+    }
+
+    /// 最後の塊のリンクを、押せない字にする。語の途中で切った文では、行き先も切れているかもしれない。
+    fn unlink_last(&mut self) {
+        let mut last = &mut self.blocks[self.last_text_from..];
+        if let [
+            ..,
+            Block {
+                body: BlockBody::Table { rows, .. },
+                ..
+            },
+        ] = last
+        {
+            let cells = rows.last_mut().into_iter().flatten();
+            last = cells
+                .rev()
+                .find(|cell| !cell.is_empty())
+                .map_or(&mut [], |cell| cell);
+        }
+        for block in last.iter_mut().rev() {
+            let BlockBody::Link { text, .. } = &mut block.body else {
+                break;
+            };
+            block.body = BlockBody::Text(vec![TextRun {
+                text: std::mem::take(text),
+                bold: block.heading > 0,
+                italic: false,
+            }]);
         }
     }
 
@@ -450,6 +530,15 @@ impl Builder {
         }
         let kept = &text[..end];
         let start = kept.len() - kept.trim_ascii_start().len();
+        let turns = styles.iter().map(|(at, _)| *at);
+        let lines = kept.match_indices('\n').map(|(at, _)| at);
+        let mut breaks: Vec<_> = turns
+            .chain(lines)
+            .filter(|at| (start + 1..end).contains(at))
+            .collect();
+        breaks.sort_unstable();
+        let over = self.count_breaks(breaks);
+        let kept = over.map_or(kept, |at| kept[..at].trim_ascii_end());
         let ends = styles.iter().skip(1).map(|(at, _)| *at);
         let runs: Vec<_> = styles
             .iter()
@@ -463,11 +552,20 @@ impl Builder {
                 })
             })
             .collect();
+        if self.cell.is_none() && !(runs.is_empty() && links.is_empty()) {
+            self.last_text_from = self.blocks.len();
+        }
         if !runs.is_empty() {
             self.push(BlockBody::Text(runs));
         }
-        for PlacedLink { text, url, .. } in links {
+        for PlacedLink { range, text, url } in links {
+            if !self.cut.is_empty() || over.is_some_and(|at| range.end > at) {
+                break;
+            }
             self.push(BlockBody::Link { text, url });
+        }
+        if over.is_some() {
+            self.cut.push("breaks");
         }
     }
 
@@ -480,8 +578,38 @@ impl Builder {
         }
     }
 
-    /// 今いる所に塊を足す。マスの中なら、段も記号も付けずにマスへ足す。
+    /// 塊 1 つ分を数える。上限に達していれば、読むのをやめる。
+    fn count_block(&mut self) -> bool {
+        if self.cut.is_empty() && self.counted == MAX_BLOCKS {
+            self.cut.push("blocks");
+        }
+        let fits = self.cut.is_empty();
+        self.counted += usize::from(fits);
+        fits
+    }
+
+    /// 切れ目を前から数える。上限を超えるものが在れば、その位置を返す。
+    fn count_breaks(&mut self, places: impl IntoIterator<Item = usize>) -> Option<usize> {
+        for at in places {
+            if self.breaks == MAX_BREAKS {
+                return Some(at);
+            }
+            self.breaks += 1;
+        }
+        None
+    }
+
+    /// 塊を数えて足す。上限を超えるなら足さない。
     fn push(&mut self, body: BlockBody) {
+        // A cell was counted when it began, and that covers its first block.
+        let covered = self.cell.as_ref().is_some_and(Vec::is_empty);
+        if covered || self.count_block() {
+            self.place(body);
+        }
+    }
+
+    /// 今いる所に塊を足す。マスの中なら、段も記号も付けずにマスへ足す。
+    fn place(&mut self, body: BlockBody) {
         if let Some(cell) = &mut self.cell {
             cell.push(Block {
                 depth: 0,
@@ -524,4 +652,4 @@ fn cell_align(written: Alignment) -> CellAlign {
 
 #[cfg(test)]
 #[path = "builder_tests.rs"]
-mod tests;
+pub(super) mod tests;

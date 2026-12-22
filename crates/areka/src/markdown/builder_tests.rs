@@ -7,12 +7,12 @@ use areka_reactor::{Block, BlockBody, BlockImage, CellAlign, TextRun};
 use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 
-use super::super::{Converted, MARK, MAX_TEXT_BYTES, prepare};
+use super::super::{Converted, MARK, MAX_TEXT_BYTES, convert, prepare};
 use super::build;
 
 fn converted_in(folder: &Path, markdown: &str) -> Converted {
-    let (text, _) = prepare(markdown).expect("幅は上限の内");
-    build(&text, folder)
+    let (text, end, _) = prepare(markdown).expect("幅は上限の内");
+    build(&text, folder, end)
 }
 
 /// 画像の 1 つも無いフォルダの説明書として読む。
@@ -42,9 +42,10 @@ fn image_folder() -> (TempPath, PathBuf) {
 }
 
 /// 幅 3・高さ 2 の PNG の見出し。
-const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x03\0\0\0\x02\x08\x06\0\0\0";
+pub(in super::super) const PNG: &[u8] =
+    b"\x89PNG\r\n\x1a\n\0\0\0\x0dIHDR\0\0\0\x03\0\0\0\x02\x08\x06\0\0\0";
 
-fn block(block: &Block) -> String {
+pub(in super::super) fn block(block: &Block) -> String {
     let mut out = block.depth.to_string();
     if block.quoted {
         out.push('>');
@@ -781,8 +782,8 @@ fn hiding_inside_a_table_drops_the_hidden_rows() {
 }
 
 #[test]
-fn hostile_texts_of_full_size_are_built_in_linear_time() {
-    for unit in [
+fn hostile_texts_of_full_size_are_converted_in_linear_time() {
+    let units = [
         "- a\n",
         "a **b** ",
         "a<b>",
@@ -801,23 +802,32 @@ fn hostile_texts_of_full_size_are_built_in_linear_time() {
         "http://a ",
         "[![a](b)](http://c)",
         "a<br>\n",
-    ] {
-        let markdown = unit.repeat(MAX_TEXT_BYTES / unit.len());
-        let started = Instant::now();
-        converted(&markdown);
-        let took = started.elapsed();
-        assert!(took < Duration::from_secs(10), "{unit}: {took:?}");
-    }
-    let table = "|a".repeat(500) + "\n" + &"|-".repeat(500) + "\n" + &"a\n".repeat(200_000);
-    let wordless_links = "x".to_owned() + &" [](http://b)".repeat(80_000);
-    for markdown in [table, wordless_links] {
-        let started = Instant::now();
-        converted(&markdown);
-        let took = started.elapsed();
-        assert!(
-            took < Duration::from_secs(10),
-            "{}: {took:?}",
-            &markdown[..12]
-        );
-    }
+        "|-|\n",
+    ];
+    let mut texts: Vec<String> = units
+        .iter()
+        .map(|unit| unit.repeat(MAX_TEXT_BYTES / unit.len()))
+        .collect();
+    // 短い行を空のマスで埋めると、1 つで 26 万マスになる表。
+    let table = "|a".repeat(362) + "\n" + &"|-".repeat(362) + "\n" + &"a\n".repeat(720) + "\n";
+    texts.push(table.repeat(MAX_TEXT_BYTES / table.len()));
+    texts.push("x".to_owned() + &" [](http://b)".repeat(80_000));
+    texts.push((0..90_000).map(|n| format!("![]({n}) ")).collect());
+    let hidden_table = format!("<div><!--\n\n|a|b|\n|-|-|\n{}", "|a|b|\n".repeat(170_000));
+    texts.push(hidden_table);
+    let convert_all = |texts: &[String]| {
+        for markdown in texts {
+            assert!(markdown.len() <= MAX_TEXT_BYTES);
+            let started = Instant::now();
+            convert(markdown, Path::new("no-such-folder")).expect("幅は上限の内");
+            let took = started.elapsed();
+            let head: String = markdown.chars().take(12).collect();
+            assert!(took < Duration::from_secs(10), "{head}: {took:?}");
+        }
+    };
+    std::thread::scope(|scope| {
+        for texts in texts.chunks(6) {
+            scope.spawn(move || convert_all(texts));
+        }
+    });
 }
