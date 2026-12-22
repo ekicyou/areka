@@ -60,11 +60,10 @@ impl GhostSession {
         Some(&self.ghost.as_ref()?.mount().shell.dir)
     }
 
-    /// 今のシェルのフォルダだけを書き換える（実行系へ委ねる）。実行系が無ければ偽。
-    pub fn set_shell_dir(&mut self, dir: PathBuf) -> bool {
+    /// 今のシェルのフォルダとシェルの層の記憶の置き場を書き換える（実行系へ委ねる）。実行系が無ければ偽。
+    pub fn set_shell_dir(&mut self, dir: PathBuf, memory_root: PathBuf) -> bool {
         match self.ghost.as_mut() {
             Some(runtime) => {
-                let memory_root = areka_ghost::sylphya_wiring::profile_areka_root(&dir);
                 runtime.set_shell_dir(dir, memory_root);
                 true
             }

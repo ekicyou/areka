@@ -34,6 +34,9 @@ pub(crate) mod same_folder_pin;
 /// シェル・バルーンの切替の入口。
 pub mod shell_balloon_switch;
 
+/// シェルの層の記憶の置き場。
+pub(crate) mod shell_memory;
+
 /// ゴーストの切替で同梱のゴーストを書ける根へ背景で写す。
 pub mod switch_copy;
 

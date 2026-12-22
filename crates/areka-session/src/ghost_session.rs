@@ -515,13 +515,14 @@ pub fn boot_ghost(
         ghost_boot_options(ghost_root.clone(), helper_dir, app_profile_dir, modules);
     // 倒れ先も起動のシェルでマウントする。
     let (kanade_stop, notices) = mpsc::channel();
-    let runtime = match areka_ghost::boot_with_balloon(
+    let runtime = match areka_ghost::boot_with_gate(
         ghost_options,
         Some(kanade_stop),
         BootOrigin::Plain,
-        shell.as_deref(),
+        crate::shell_memory::boot_shell(world, &ghost_root, shell.as_deref()),
         Some(&balloon.dir),
         crate::write_failure::sender(world),
+        None,
     ) {
         Ok(runtime) => {
             tracing::info!(

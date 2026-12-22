@@ -313,6 +313,10 @@ fn switching_to_a_top_shell_runs_the_same_events_as_a_shell_inside_the_ghost() {
             read_last_shell(&lap.rig.root.ghost_dir("A")).as_deref(),
             Some(SECOND)
         );
+        assert_eq!(
+            count_event(&events, "shared_shell_in_use"),
+            usize::from(at_top)
+        );
         let requested = events_named(&events, "skin_switch_requested");
         assert_eq!(requested.len(), 1);
         assert_eq!(
