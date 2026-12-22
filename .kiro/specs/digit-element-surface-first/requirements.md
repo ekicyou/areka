@@ -120,7 +120,7 @@ element0,overlay,eye_closed.png,0,0
 
 #### Acceptance Criteria
 
-1. When 両方が在る欄が 1 つ以上あるシェルを読み込んだ場合, the areka shall 使わなかった画像のファイル名の一覧を持つ `debug!` の記録を、欄の数によらず読み込み 1 回につき 1 行残す
+1. When 両方が在る欄が 1 つ以上あるシェルを読み込んだ場合, the areka shall その欄に使わなかった画像のファイル名の一覧（ほかの欄が使っている画像も含む）を持つ `debug!` の記録を、欄の数によらず読み込み 1 回につき 1 行残す
 2. When 両方が在る欄を子のサーフェスとして置いた場合, the areka shall 両方が在ることだけを理由に `warn!` 以上の記録を残さない
 3. The areka shall 「同じ番号のサーフェスでなく同じ名前の画像として読んだ」という今の警告を、どのシェルでも残さない
 4. When シェルが大きさを測るためだけに読み込まれ、読み込みの記録を出さない場合, the areka shall 要件 4.1 の記録も出さない
@@ -138,7 +138,7 @@ element0,overlay,eye_closed.png,0,0
 5. The 文書 shall `.kiro/specs/element-keyframe-image/brief.md` の Current State の、画像を先に見ると書いた行を、新しい順に合わせる。自分だけを指す欄の例外（要件 3.4）が element の行だけのもので、`image` の値には無いことも、同じ brief に書く
 6. The 文書 shall キーフレームの文法の公開の頁で古い順を書いた 3 か所（`research.md` の 8 章）について、新しい順（自分だけを指す欄の扱いを含む）に直した文面を、実装の中で用意する
 7. When 開発者が完了のときに公開を承認した場合, the 文書 shall 要件 5.6 の文面で公開の頁の版を 1 つ進め、`doc/ideas/easing-grammar-2026-12-12.md` に書かれた公開の頁の版も合わせる（承認の前には公開しない）
-8. If ホワイトボードに古い順が書かれている場合, the 文書 shall その記述を新しい順に直す
+8. If ホワイトボードに古い順が書かれている場合, the 文書 shall 要件 5.7 の承認と同じときに開発者の承認を得て、その記述を新しい順に直す
 
 ### Requirement 6: 決定論的なテスト
 
