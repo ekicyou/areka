@@ -9,6 +9,7 @@
 use areka_emo_atlas::AtlasTable;
 
 use crate::budget::VISIT_BUDGET;
+use crate::fit::drawn_size;
 use crate::method::is_implemented_name;
 use crate::nesting::ElementKind;
 use crate::outline_walk::{Memo, Scratch, Sides, Step, merge};
@@ -86,29 +87,25 @@ pub(crate) fn walk(
     root: u32,
     limit: usize,
 ) -> Option<Sides> {
-    crate::outline_walk::walk(s, world, memo, root, limit, "bounds", |surface, stack| {
+    // 入れ子の行の大きさと反転も外形の表と同じ値を使う（この走査の子の答えは数える pattern が違う）。
+    let fit = |parent, row, _| world.element_fit(parent, row);
+    let own = |surface, stack: &mut Vec<Step>| {
         let (master, binding) = surface_and_binding(world, surface)?;
         let mut rect = None;
         for (i, element) in master.elements.iter().enumerate() {
             let (ex, ey) = element.transform.offset();
-            let original = match element.kind {
-                ElementKind::Surface(child) => {
-                    stack.push(Step::Enter {
-                        surface: child,
-                        row: Some(i),
-                        x: ex,
-                        y: ey,
-                        quiet: true,
-                    });
-                    continue;
-                }
-                ElementKind::Film(film) => world.film_sheet(film).map(|sheet| sheet.original),
-                _ => binding.0.get(i).copied().flatten().map(|element_id| {
-                    let original = atlas.entry(element_id).original;
-                    (original.w, original.h)
-                }),
-            };
-            let Some((w, h)) = original else {
+            if let ElementKind::Surface(child) = element.kind {
+                stack.push(Step::Enter {
+                    surface: child,
+                    row: Some(i),
+                    x: ex,
+                    y: ey,
+                    quiet: true,
+                });
+                continue;
+            }
+            let bound = binding.0.get(i).copied().flatten();
+            let Some((w, h)) = drawn_size(world, atlas, (surface, i), element.kind, bound) else {
                 continue;
             };
             merge(&mut rect, Some([0, 0, w as i64, h as i64]), ex, ey);
@@ -131,7 +128,8 @@ pub(crate) fn walk(
             });
         }
         rect
-    })
+    };
+    crate::outline_walk::walk(s, world, memo, root, limit, "bounds", fit, own)
 }
 
 #[cfg(test)]

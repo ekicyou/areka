@@ -4,9 +4,10 @@ use areka_emo_atlas::AtlasTable;
 use areka_parsers::shell::Animation;
 
 use super::{Extent, surface_and_binding};
+use crate::fit::{ElementFits, Fit, drawn_size};
 use crate::import::{ImportKey, ImportUse};
 use crate::nesting::ElementKind;
-use crate::outline_walk::{Memo, Scratch, Sides, Step, merge, walk};
+use crate::outline_walk::{Memo, Scratch, Sides, Step, lower_right, merge, walk};
 use crate::pattern_word::{PatternWord, pattern_word};
 use crate::world::{EmoWorld, SurfaceExtents};
 
@@ -25,8 +26,8 @@ pub(crate) const MAX_AREA: u64 = 1 << 25;
 ///
 /// 母集合は **surface の全定義層**＝全 element ＋**全 bind・`always`・hover の animation の描くコマ**（全部の pattern。
 /// `bind` と抽選の語だけの組み合わせは番号の最も小さい 1 つ・`binds` に含まれるか否かに関係なく全部）。
-/// 各層 element の「累積配置オフセット（入れ子の面の X,Y に element 自身の X,Y を足したもの）＋原寸
-/// （[`AtlasEntry::original`]）」の和集合を、原点 (0,0) 固定・負オフセット分は原点でクリップして取る。
+/// 各層 element の「累積配置オフセット（入れ子の面の X,Y に element 自身の X,Y を足したもの）＋描く大きさ
+/// （[`AtlasEntry::original`] に `--scaling` を掛けたもの・入れ子の面の `--scaling` は子の外形に掛ける）」の和集合を、原点 (0,0) 固定・負オフセット分は原点でクリップして取る。
 /// `extent = (max_x, max_y)`、各層で `max_x = max(max_x, max(0, offset_x + original.w))`・同様に `max_y`。**`placement: None`
 /// （全透明）の element も原寸は既知ゆえ外形へ寄与する**。
 ///
@@ -56,8 +57,8 @@ pub(crate) fn compute_extent(world: &EmoWorld, atlas: &AtlasTable, surface_id: u
 /// [`VISIT_BUDGET`]（範囲は合成 1 回と同じ。この表は入る面とその行を数え、命令列はさらに段の積み荷も数えるので、命令列は
 /// この表より先に切れることがある）。きれいに終わった面の覚えは根の間で共有する
 /// （覚えの有る無しで答えと記録は変わらない）。予算が尽きた `error!` は表 1 つにつき 1 度だけ（作業場を根の間で
-/// 共有する）。
-pub(crate) fn build_extents(world: &EmoWorld, atlas: &AtlasTable) -> SurfaceExtents {
+/// 共有する）。入れ子の面の行の大きさと反転（子の外形から決まる）も一緒に返す。
+pub(crate) fn build_extents(world: &EmoWorld, atlas: &AtlasTable) -> (SurfaceExtents, ElementFits) {
     build_extents_limited(world, atlas, crate::budget::VISIT_BUDGET)
 }
 
@@ -66,7 +67,7 @@ pub(crate) fn build_extents_limited(
     world: &EmoWorld,
     atlas: &AtlasTable,
     budget: usize,
-) -> SurfaceExtents {
+) -> (SurfaceExtents, ElementFits) {
     let (mut scratch, mut memo) = (Scratch::default(), Memo::new());
     let extents = world
         .surface_ids()
@@ -76,7 +77,8 @@ pub(crate) fn build_extents_limited(
             (id, extent)
         })
         .collect();
-    SurfaceExtents(extents)
+    let fits = scratch.into_fits().collect();
+    (SurfaceExtents(extents), ElementFits(fits))
 }
 
 /// [`compute_extent`] の中身。[`walk_extent`] の答えの右下だけを読む。
@@ -88,15 +90,9 @@ pub(crate) fn compute_extent_limited(
     limit: usize,
     memo: Option<&mut Memo>,
 ) -> Extent {
-    // 右下は根で原点にクリップして常に >= 0。u32 へは飽和で写す（大きすぎる外形を小さな値に
-    // 化けさせず、上限の判定へ渡す）。
-    let [_, _, right, bottom] =
-        walk_extent(s, world, atlas, surface_id, limit, memo).unwrap_or_default();
-    let to_u32 = |v: i64| u32::try_from(v.max(0)).unwrap_or(u32::MAX);
-    Extent {
-        w: to_u32(right),
-        h: to_u32(bottom),
-    }
+    let sides = walk_extent(s, world, atlas, surface_id, limit, memo);
+    let (w, h) = lower_right(sides.unwrap_or_default());
+    Extent { w, h }
 }
 
 /// 根の面からたどり、根の原点からの 4 辺を、原点で切らずに返す（何も数えなければ `None`）。
@@ -117,7 +113,7 @@ pub(crate) fn compute_extent_limited(
 /// 集合に依存しない静的量」の実装核心である。
 ///
 /// 各静的 element については `AtlasBinding` が `Some(ElementId)` のもののみ、`atlas.entry(id).original`
-/// を「累積オフセット＋element 自身の X,Y＋原寸」として外形へ寄与させる（未束縛 None は原寸不明ゆえ寄与しない）。
+/// を「累積オフセット＋element 自身の X,Y＋描く大きさ」として外形へ寄与させる（未束縛 None は原寸不明ゆえ寄与しない）。
 /// `placement` が None でも `original` は既知ゆえ寄与する（ops ではスキップされる層も外形は数える）。
 ///
 /// element定義の子（[`ElementKind::Surface`]）は element定義の X,Y を足して入る。コマ（[`PatternState`]）は見ないので、部品のアニメーションでも外形は動かない。
@@ -140,6 +136,10 @@ fn walk_extent(
         surface_id,
         limit,
         "extent",
+        |parent, row, child| {
+            let element = world.surface(parent)?.elements.get(row)?;
+            Fit::of(&element.options, lower_right(child))
+        },
         |surface, stack| {
             let (master, binding) = surface_and_binding(world, surface)?;
             let mut sides = None;
@@ -158,18 +158,11 @@ fn walk_extent(
                     });
                     continue;
                 }
-                // 原寸を先に決め、数える式は下の 1 行: 画像は束縛した
-                // 絵の原寸、動く絵の子は子の原寸（全部のコマに共通＝静止画だったときと同じ値）。未束縛
-                // （原寸不明）は外形に寄与できない（ops 側でも skip 済み）。子の定義が無い（起きないはず）
-                // ときは数えず、`error!` は命令の経路が合成 1 回につき 1 行出す。
-                let original = match element.kind {
-                    ElementKind::Film(film) => world.film_sheet(film).map(|sheet| sheet.original),
-                    _ => binding.0.get(i).copied().flatten().map(|element_id| {
-                        let original = atlas.entry(element_id).original;
-                        (original.w, original.h)
-                    }),
-                };
-                let Some((w, h)) = original else {
+                // 未束縛（原寸不明）は外形に寄与できない（ops 側でも skip 済み）。動く絵の子の定義が無い
+                // （起きないはず）ときは数えず、`error!` は命令の経路が合成 1 回につき 1 行出す。
+                let bound = binding.0.get(i).copied().flatten();
+                let Some((w, h)) = drawn_size(world, atlas, (surface, i), element.kind, bound)
+                else {
                     continue;
                 };
                 // 負オフセットは右下を読むときに原点でクリップする（外形は (0,0) を左上に固定・負方向はみ出しは転写時クリップ）。

@@ -279,6 +279,10 @@ impl EmoWorld {
     /// 残る）。
     ///
     /// 最後に全部の面の外形を求めて表（[`SurfaceExtents`]）に置く（合成とシェルの外形はそこから引く）。
+    /// 行ごとの描く大きさと反転の表（[`ElementFits`]）は、画像と動く絵の行を外形の前に、入れ子の面の行を
+    /// 外形と一緒に求める。
+    ///
+    /// [`ElementFits`]: crate::fit::ElementFits
     pub fn bind_atlas(&mut self, atlas: &areka_emo_atlas::AtlasTable, set: areka_emo_atlas::SetId) {
         debug_assert!(
             self.world
@@ -291,8 +295,14 @@ impl EmoWorld {
         crate::atlas_bind::bind_atlas(&mut self.world, atlas, set);
         crate::film::decompose(&mut self.world, atlas);
         crate::import::bind_imports(&mut self.world, atlas, set);
-        let extents = crate::plan::build_extents(self, atlas);
+        let pictures = crate::fit::ElementFits::of_pictures(self, atlas);
+        self.world.insert_resource(pictures);
+        let (extents, nested) = crate::plan::build_extents(self, atlas);
         self.world.insert_resource(extents);
+        self.world
+            .resource_mut::<crate::fit::ElementFits>()
+            .0
+            .extend(nested.0);
     }
 
     /// 面 `id` の外形（束縛のときに求めた表から引く）。表に無い（[`EmoWorld::bind_atlas`] の前・面が無い）
@@ -302,6 +312,15 @@ impl EmoWorld {
             .get_resource::<SurfaceExtents>()
             .and_then(|t| t.0.get(&id).copied())
             .unwrap_or(crate::plan::Extent { w: 0, h: 0 })
+    }
+
+    /// 面 `surface` の element の並びの `row` 番目の、描く大きさと反転（元の大きさのまま描く行は `None`）。
+    pub(crate) fn element_fit(&self, surface: u32, row: usize) -> Option<crate::fit::Fit> {
+        self.world
+            .get_resource::<crate::fit::ElementFits>()?
+            .0
+            .get(&(surface, row))
+            .copied()
     }
 
     /// 動く絵の子の定義（無ければ `None`）。`ElementKind::Film(id)` の element が在れば必ず `Some`。
