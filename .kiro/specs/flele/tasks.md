@@ -5,7 +5,7 @@
 > 1 ファイルは 1,000 行以下、テストは隣の `<stem>_tests.rs`、記録の文は英語で `flele` の語を入れず、頭に部品の名前 `[mixer]`・`[reader]`・`[output]` を付け、欄の名前を設計の「Monitoring」の節にそろえる。
 
 - [ ] 1. 土台: クレート・依存・束縛・型
-- [ ] 1.1 新しいクレートを、形式ごとの機能と依存だけを持つ空の形で足す
+- [x] 1.1 新しいクレートを、形式ごとの機能と依存だけを持つ空の形で足す
   - 始める前に 2 つを確かめる: `readme-viewer` が `main` に着地してこのブランチに取り込まれていること（まだなら始めずに止まる）、crates.io の索引に名前 `flele` が無いこと（使われていたら止まって開発者に聞く）
   - 説明・ライセンス・リポジトリ・README・`publish = false # 理由` を書く。説明文に「ふるる」の読みを書かない。README はこの段では見出しだけでよい
   - 機能 `wav`・`vorbis`・`flac`・`mp3` を設計の対応表のとおりに定義し、既定で 4 つ全部を入れる。本番の依存は dola・thiserror・tracing・windows-core・symphonia（任意・既定の機能なし）だけ、テストの依存は path だけで書く
@@ -261,3 +261,7 @@
   - _Depends: 5.5_
   - _Dispatch: standard — 実機の結果から直す所を決める_
   - _Requirements: 7.5, 11.4, 11.5, 11.7, 17.1, 17.2, 17.3, 18.3, 18.5_
+
+## Implementation Notes
+
+- 1.1: `crates/flele/src/lib.rs` の `use dola as _;`・`use tracing as _;`・`use symphonia as _;` は、使っていない依存の警告を抑えるための仮の行。その依存を初めて使うタスク（dola と tracing は 1.4 以降・symphonia は 2.1）が消し、5.5 で残りが 0 であることを確かめる。
