@@ -265,7 +265,7 @@ sequenceDiagram
 ```
 
 - 印は事実を読む**前**に倒す。読んでいる間に届いた知らせは次の刻みを起こす。
-- 見張る窓が変わったときは、登録した**後**に事実を読み直してもう 1 回選ぶ。読みと登録の間の変化を拾うためで、1 フレームに 2 回までとする。2 回目でも見張る窓が変わったら `facts` の印を立てて次の刻みへ回す。
+- 見張る窓が変わったときは、登録した**後**に事実を読み直してもう 1 回選ぶ。読みと登録の間の変化を拾うためで、1 フレームに 2 回までとする。2 回目でも見張る窓が変わったら `OsuwariWatch` の `stale` を立て、刻みを起こして次へ回す。
 - 座っていない間は、`OsuwariSeat` を持つ窓が無いことを見て戻るだけで、OS に触らない。
 
 ### 相手の選び方（`--target=active`）
@@ -776,7 +776,15 @@ pub struct Retargeted {
 
 /// 見張りの状態（World に 1 つ）。
 #[derive(Resource, Default)]
-struct OsuwariWatch { searching: Vec<Entity>, plan: WatchPlan, failed: bool }
+struct OsuwariWatch {
+    searching: Vec<Entity>,
+    plan: WatchPlan,
+    /// 次の刻みで読み直す（探す窓の列が同じでも）。読み直しの始めに倒す。
+    stale: bool,
+    /// 口が無いことの記録を残した。
+    unavailable_noted: bool,
+    failed: bool,
+}
 
 /// 席の相の前に 1 回呼ぶ。探すお座りが無ければ見張りを解いて戻る。
 pub fn refresh_osuwari_targets(world: &mut World) -> Retargeted;
@@ -794,7 +802,7 @@ pub(super) fn acquire_osuwari_target(world: &mut World, window: Entity);
 
 - `frame_system` では、結線のある席が 1 つも無いときの早い戻りより**前**で呼ぶ。最後のゴーストが終わったフレームでも見張りを解くため。アプリの終了では World の破棄で `Hook` が解ける。
 - **失敗**（要件 6.5）: `watch` が `Err` を返したら、`error!` の `osuwari_watch_failed` を 1 行残し、`failed` を立て、全部の相手を無しにする。`failed` の間は登録をやり直さない。探す窓の列が変わったとき（お座りを始め直したとき）に 1 回だけやり直す。窓が消えただけのときは `Err` にならない（OtherWindowWatch の節）。
-- `acquire_osuwari_target` は、始めた窓 1 つだけを `pick_target` へ通し、その窓の `watch` を今の計画に足す（ほかの窓の分は引かない）。そのうえで `searching` を空にして刻みを起こす。次の `refresh_osuwari_targets` は「探す窓の列が変わった」として、全体の計画を作り直す。ほかの窓の変化の知らせは、印を倒さないのでそのまま次へ残る。登録に失敗したら、上の「失敗」と同じに扱い、始めた窓は相手なしで基準の矩形に座る。`searching` は空にせず始めた窓を足し、次の刻みがやり直しを重ねないようにする。
+- `acquire_osuwari_target` は、始めた窓 1 つだけを `pick_target` へ通し、その窓の `watch` を今の計画に足す（ほかの窓の分は引かない）。そのうえで `stale` を立てて刻みを起こす。次の `refresh_osuwari_targets` は全体の計画を作り直す。`searching` を空にする形は採らない。次の刻みの前に最後の探す窓が消えると、列が空のまま変わらず、見張りが残り続けるため。ほかの窓の変化の知らせは、印を倒さないのでそのまま次へ残る。登録に失敗したら、上の「失敗」と同じに扱い、始めた窓は相手なしで基準の矩形に座る。`stale` は立てず、`searching` に始めた窓を足し、次の刻みがやり直しを重ねないようにする。
 - 最大化・最小化・復帰では、最後の知らせの時点で枠と見え方が最後の値になっている（調べの 6）。枠が落ち着くまで次の刻みも読む仕組みは作らない。
 - `--interval=` は読まない（要件 5.5）。
 

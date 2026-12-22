@@ -37,6 +37,7 @@ mod offset_space;
 mod osuwari_geometry;
 mod osuwari_seat;
 mod osuwari_target;
+mod osuwari_watch;
 // 並べ直しの後の判定し直し。
 mod other_chars;
 // 窓の組の連れ動き。
@@ -128,6 +129,8 @@ pub use self::osuwari_target::{
     SeatLinks, SeatScope, SeatTarget, TargetPick, TargetReason, Unsittable, needs_exe, pick_target,
     unsittable,
 };
+// お座りの相手の読み直し。席の相の前に 1 回呼ぶ。
+pub use self::osuwari_watch::{Retargeted, refresh_osuwari_targets};
 // 作業領域へ寄せる鎖の World の口と記録の語。呼び手は `areka_runtime::…` の
 // 起動の並べ直しと詰め直し。記録の語の残り 2 つと純関数の核は、檻が定義元の道で引く。
 pub use self::work_area_clamp::{
@@ -272,6 +275,9 @@ mod osuwari_seat_tests;
 #[cfg(test)]
 #[path = "follow_osuwari_target_tests.rs"]
 mod osuwari_target_tests;
+#[cfg(test)]
+#[path = "follow_osuwari_watch_tests.rs"]
+mod osuwari_watch_tests;
 #[cfg(test)]
 #[path = "follow_other_chars_tests.rs"]
 mod other_chars_tests;

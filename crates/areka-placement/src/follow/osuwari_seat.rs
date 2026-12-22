@@ -558,10 +558,13 @@ pub(super) fn write_unborn_position(world: &mut World, window: Entity, to: Point
 
 /// 組の子か（組の中でスコープ番号がいちばん小さい窓が親・組に入っていない窓は子でない）。
 pub fn is_sticky_child(world: &World, seat: GhostSeatId, scope: u32) -> bool {
-    seat_state::<StickyGroupLedger>(world, seat)
-        .and_then(|ledger| ledger.group_of(scope))
-        .and_then(|group| group.members.first())
-        .is_some_and(|&parent| parent != scope)
+    sticky_parent(world, seat, scope).is_some()
+}
+
+/// 組の子なら、組の親のスコープ。
+pub(super) fn sticky_parent(world: &World, seat: GhostSeatId, scope: u32) -> Option<u32> {
+    let group = seat_state::<StickyGroupLedger>(world, seat)?.group_of(scope)?;
+    group.members.first().copied().filter(|&p| p != scope)
 }
 
 struct Who {
