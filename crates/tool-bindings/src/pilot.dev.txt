@@ -2,11 +2,14 @@
 --dead-code
 --filter
   BeginPaint
+  CHILDID_SELF
   COPYDATASTRUCT
   CP_ACP
+  ChangeWindowMessageFilterEx
   ClientToScreen
   CloseHandle
   CreateSolidBrush
+  CreateWindowExW
   D2D1CreateDevice
   D2D1_COLOR_F
   D2D1_ELLIPSE
@@ -23,6 +26,7 @@
   DCompositionCreateDevice3
   DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
   DWMWA_CLOAKED
+  DWMWA_EXTENDED_FRAME_BOUNDS
   DXGI_ALPHA_MODE_PREMULTIPLIED
   DXGI_ERROR_WAIT_TIMEOUT
   DXGI_FORMAT_B8G8R8A8_UNORM
@@ -31,7 +35,10 @@
   DXGI_OUTDUPL_FRAME_INFO
   DXGI_SAMPLE_DESC
   DefSubclassProc
+  DefWindowProcW
   DeleteObject
+  DestroyWindow
+  DispatchMessageW
   DragAcceptFiles
   DragFinish
   DragQueryFileW
@@ -39,29 +46,51 @@
   DwmFlush
   DwmGetWindowAttribute
   ERROR_TIMEOUT
+  EVENT_OBJECT_CLOAKED
+  EVENT_OBJECT_DESTROY
+  EVENT_OBJECT_HIDE
+  EVENT_OBJECT_LOCATIONCHANGE
+  EVENT_OBJECT_NAMECHANGE
+  EVENT_OBJECT_REORDER
+  EVENT_OBJECT_SHOW
+  EVENT_OBJECT_UNCLOAKED
+  EVENT_SYSTEM_FOREGROUND
+  EVENT_SYSTEM_MINIMIZEEND
+  EVENT_SYSTEM_MINIMIZESTART
   EndPaint
   FillRect
+  FindWindowW
   FreeLibrary
   GWL_EXSTYLE
   GWL_STYLE
+  GW_HWNDNEXT
   GW_HWNDPREV
+  GW_OWNER
   GetClassNameW
   GetClientRect
   GetCursorPos
+  GetForegroundWindow
   GetLastError
+  GetMessageW
   GetModuleHandleW
   GetProcAddress
+  GetTopWindow
   GetWindow
   GetWindowLongPtrW
   GetWindowRect
   GetWindowTextW
+  GetWindowThreadProcessId
   GlobalAlloc
   GlobalFree
   HANDLE
   HDROP
   HGLOBAL
   HMODULE
+  HWINEVENTHOOK
   HWND
+  HWND_BOTTOM
+  HWND_NOTOPMOST
+  HWND_TOP
   HWND_TOPMOST
   ID2D1Device
   ID2D1DeviceContext
@@ -82,21 +111,39 @@
   IDXGIOutput1
   IDXGIOutputDuplication
   IDXGIResource
+  INPUT
+  INPUT_KEYBOARD
+  INPUT_MOUSE
   InvalidateRect
+  IsIconic
   IsUserAnAdmin
+  IsWindow
   IsWindowVisible
+  KEYEVENTF_EXTENDEDKEY
+  KEYEVENTF_KEYUP
   KillTimer
   LPARAM
   LRESULT
   LoadCursorW
   LoadLibraryW
+  MOUSEEVENTF_LEFTDOWN
+  MOUSEEVENTF_LEFTUP
+  MSG
+  MSGFLT_ALLOW
+  OBJID_WINDOW
   OpenProcess
   PAINTSTRUCT
+  PM_REMOVE
   POINT
+  PROCESS_QUERY_LIMITED_INFORMATION
   PROCESS_TERMINATE
+  PeekMessageW
   PostMessageW
+  PostQuitMessage
+  QueryFullProcessImageNameW
   QueryPerformanceCounter
   RECT
+  RegisterClassExW
   ReleaseCapture
   SMTO_ABORTIFHUNG
   SWP_FRAMECHANGED
@@ -105,26 +152,48 @@
   SWP_NOSIZE
   SWP_NOZORDER
   SWP_SHOWWINDOW
+  SW_HIDE
+  SW_MAXIMIZE
+  SW_MINIMIZE
+  SW_RESTORE
   SW_SHOW
+  SW_SHOWNOACTIVATE
+  SW_SHOWNORMAL
   SYNCHRONIZE
+  SendInput
   SendMessageTimeoutW
   SendMessageW
   SetCapture
   SetCursor
+  SetCursorPos
+  SetForegroundWindow
   SetLastError
   SetProcessDpiAwarenessContext
   SetTimer
+  SetWinEventHook
   SetWindowLongPtrW
   SetWindowPos
   SetWindowSubclass
   ShowWindow
   TerminateProcess
+  UnhookWinEvent
+  VK_CONTROL
+  VK_ESCAPE
+  VK_F4
+  VK_LEFT
+  VK_LWIN
+  VK_MENU
+  VK_OEM_PERIOD
+  VK_TAB
   WAIT_OBJECT_0
   WC_COMPOSITECHECK
+  WINEVENT_OUTOFCONTEXT
+  WM_ACTIVATE
   WM_APP
   WM_CAPTURECHANGED
   WM_CLOSE
   WM_COPYDATA
+  WM_DESTROY
   WM_DROPFILES
   WM_ERASEBKGND
   WM_LBUTTONDBLCLK
@@ -133,7 +202,9 @@
   WM_MOUSEMOVE
   WM_PAINT
   WM_SETCURSOR
+  WM_TIMER
   WM_WINDOWPOSCHANGED
+  WNDCLASSEXW
   WPARAM
   WS_EX_ACCEPTFILES
   WS_EX_LAYERED
@@ -141,7 +212,9 @@
   WS_EX_TOOLWINDOW
   WS_EX_TOPMOST
   WS_EX_TRANSPARENT
+  WS_OVERLAPPEDWINDOW
   WS_POPUP
   WS_VISIBLE
   WaitForSingleObject
   WideCharToMultiByte
+  WindowFromPoint
