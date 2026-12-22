@@ -15,11 +15,13 @@
 //! boot 中・active talk 中に受領した close は `pending_close` に記録され（本層では作らない・
 //! boot.rs／CloseRequest アームが記録する）、次の消化点で握手を開始する:
 //! - `Steady{talk: None}` の次 Tick（Steady 遷移直後の握手開始）
-//! - active talk の `TalkDone{reason: Ended | Interrupted}` 受領時
+//! - active talk の `TalkDone{reason: Ended | Interrupted}` 受領時（選択肢の待ちに着いているトークは、
+//!   待ちを解いて終わらせる——[`release_for_pending`]）
 //!
 //! 握手開始（`OnCloseAll` か `OnClose` の GET と `ClosePending` への遷移）は close.rs の `begin_close`。
 
 use super::choice::{CascadePlan, choice_deadline, plan_cascade};
+use super::choice_carry::release_for_pending;
 use super::{Action, CascadeNext, ChoicePhase, ChoiceState, Input, Phase, State, events};
 use crate::answer::{AcceptedAnswer, AnswerKind};
 use crate::msg::{
@@ -164,6 +166,7 @@ pub(super) fn on_mouse(state: State, input: MouseInput) -> (State, Vec<Action>) 
 /// これが選択確定の受領検証（候補集合照合・talk_id 突合）と、期限の到達判定が読む
 /// 前提になる。[`Phase`] は一切触らない。期限つきなら
 /// [`Action::ArmChoiceWake`]`(deadline)` を 1 つだけ返し、無期限なら Action を返さない。
+/// 終了か切り替えの控えが在れば待たせず、起こす頼みの代わりに [`release_for_pending`] の取り消しを返す。
 pub(super) fn on_choice_waiting(
     mut state: State,
     talk_id: TalkId,
@@ -216,6 +219,10 @@ pub(super) fn on_choice_waiting(
         reached: true,
         phase: ChoicePhase::Waiting,
     });
+    let released = release_for_pending(&mut state);
+    if !released.is_empty() {
+        return (state, released);
+    }
     // 期限が決まった時点で刻み役に 1 回だけ起こしてもらう（期限ちょうどに判定するため）。
     let actions = deadline.map(Action::ArmChoiceWake).into_iter().collect();
     (state, actions)
@@ -866,7 +873,8 @@ fn on_talk_done(mut state: State, _done: TalkDone) -> (State, Vec<Action>) {
 /// Steady での CloseRequest（起点／補足遷移）。
 ///
 /// - `talk: None` → 待つべき talk がないため即握手開始（OnClose GET・ClosePending へ）。
-/// - `talk: Some` → `pending_close` に記録するのみ・`Steady{Some}` 維持（TalkDone を待つ）。
+/// - `talk: Some` → `pending_close` に記録し `Steady{Some}` 維持（TalkDone を待つ）。選択肢の待ちに
+///   着いていれば解いて `TalkDone` を来させる（[`release_for_pending`]）。
 fn on_close_request(mut state: State, reason: CloseReason) -> (State, Vec<Action>) {
     match state.phase {
         Phase::Steady { talk: None } => {
@@ -876,7 +884,8 @@ fn on_close_request(mut state: State, reason: CloseReason) -> (State, Vec<Action
         Phase::Steady { talk: Some(_) } => {
             tracing::info!(target: "kanade", event = "steady_close_pending", reason = reason.as_ref_str(), "close 指示——active talk あり・保留記録（TalkDone を待つ）");
             state.pending_close = Some(reason);
-            (state, Vec::new())
+            let actions = release_for_pending(&mut state);
+            (state, actions)
         }
         _ => steady_phase_unexpected(state, "CloseRequest"),
     }

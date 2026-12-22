@@ -687,3 +687,6 @@ fn only_a_waiting_ledger_is_kept_for_the_next_talk() {
         assert!(state.choice.is_none(), "{label}");
     }
 }
+
+#[path = "choice_release_tests.rs"]
+mod release_tests;

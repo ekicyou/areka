@@ -215,7 +215,6 @@ pub(crate) struct ChoiceState {
     /// 届いた選択肢の待ち時間の指令（`None`＝指定なし）。
     pub timeout_directive: Option<TimeDelta>,
     /// 今のトークが選択肢の区切りに着いたか。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub reached: bool,
     /// 帳簿の段フェーズ。
     pub phase: ChoicePhase,
@@ -455,9 +454,10 @@ pub(crate) enum Action {
     },
     /// 選択待ちの解除＋トーク終了指示（→ [`TalkCommand::CancelChoice`](crate::talk::TalkCommand)）。
     ///
-    /// 発行点は 2 つある。⑴ タイムアウト後に SHIORI が応答を返さなかった場合の解除。
+    /// 発行点は 3 つある。⑴ タイムアウト後に SHIORI が応答を返さなかった場合の解除。
     /// ⑵ 利用者の中断の受理（[`user_break::on_user_break`]）——再生中のトークを止める唯一の指示で
-    /// ある。dispatcher の受け口は選択の状態を見ず、現行の枠と `talk_id` が一致すれば閉じ指示を
+    /// ある。⑶ 終了・切り替えの控えによる選択肢の待ちの解除（[`super::choice_carry::release_for_pending`]）。
+    /// dispatcher の受け口は選択の状態を見ず、現行の枠と `talk_id` が一致すれば閉じ指示を
     /// 転送するだけなので、選択待ちでないトークに使っても副作用は無い。名前が「選択」を指すのは
     /// ⑴ が先にあったためで、⑵ は同じ単一の閉じ口を再利用している。
     CancelChoice {
@@ -465,7 +465,8 @@ pub(crate) enum Action {
     },
     /// 選択待ちの期限で 1 回だけ起こす頼み（殻が刻み役へ渡し、期限で [`Input::ChoiceTimeoutDue`] が返る）。
     ///
-    /// 発行点は [`steady::on_choice_waiting`] だけ（期限つきの帳簿を作った時・無期限では出さない）。
+    /// 発行点は [`steady::on_choice_waiting`] だけ（期限つきの帳簿を作った時・無期限と、終了か切り替えの
+    /// 控えで待ちをすぐ解いた時は出さない）。
     ArmChoiceWake(TimePoint),
     /// 運行の通知を UI へ送る（シェルは停止通知と同じ送出端へそのまま流す）。
     Notice(crate::change::KanadeNotice),
