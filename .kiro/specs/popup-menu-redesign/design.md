@@ -1,0 +1,722 @@
+# Design Document: popup-menu-redesign
+
+## Overview
+
+**Purpose**: 右クリックメニューの行を詰め、たまに使う項目を見出しの下にまとめ、項目にアイコンを付ける。利用者は、短い距離で目当ての項目に届く。
+
+**Users**: キャラクターか通知領域のアイコンを右クリックする利用者。後からメニューに項目を足す仕様の担当も、この設計の表と寸法を使う。
+
+**Impact**: 1 段目は 16 行・区切り線 3 本から、13 行・区切り線 4 本になる。並びは WinUI3 と Win32 の両方のメニューに効く。行の余白とアイコンは WinUI3 のメニューにだけ効く。項目を選んだ後の動作と、メニューを出す・閉じる流れは変えない。
+
+この文書の 【計測待ち: …】 は、実機の計測の結果で中身が決まる所である。第一候補を書いてあり、結果が届いたら書き直す。
+
+### Goals
+- 行の送りの差を、同じ拡大率のエクスプローラーのメニューから 2 画素以内にする。
+- 並び・まとめ方・区切り線を、1 つの表で決める。
+- 固定の項目と見出しの 20 個すべてにアイコンを出す。
+- ゴーストの一覧に、ゴーストが決めた絵を出す。メニューが開くのを待たせない。
+
+### Non-Goals
+- Win32 のメニューの余白とアイコン。
+- シェルの `menu.*`・選択中のサムネイル・アクセスキーの改善。
+- 一覧の絵を動かすこと。
+- 余白・並び・アイコンを利用者が変える設定。
+- 設定の窓と文章の窓の寸法。
+
+## Boundary Commitments
+
+### This Spec Owns
+- 右クリックメニューの並び・まとめの見出し・区切り線の表（`crates/areka/src/menu/layout.rs`）。
+- 固定の項目と見出しに当てる絵の表と、図形の文字列（`crates/areka/src/menu/icons.rs`）。
+- メニューの記述に載せる絵の型 `areka_reactor::MenuIcon` と、その描き方。
+- WinUI3 のメニューの行の寸法（`crates/areka-reactor/src/reactor_thread/menu_row.rs`）。
+- 一覧の絵の読み込みと使い回し（`crates/areka-reactor/src/reactor_thread/menu_picture.rs`）。
+- 「すべて終了」の `quitbutton.caption` への対応。
+- 絵の原本・変換の道具・記録の置き場（`crates/areka/menu-icons/`）。
+
+### Out of Boundary
+- 各項目の動作・チェックの条件・選べる条件。供給関数（`*_frame.rs`）が今のまま決める。
+- メニューを出す位置・前面の窓の扱い・Win32 のメニューへの切り替えの条件。
+- 通知領域のアイコンの見え方と更新のしかた。読み込みの関数だけを分け合う。
+- 設定の窓と共通の寸法の表。`reactor-compact-settings` が作り、この仕様の数をそこへ移す。
+
+### Allowed Dependencies
+- `areka` → `areka-reactor`・`areka-ghost`・`areka-kanade`（今と同じ向き）。`areka-reactor` は `areka` のことも、項目の意味も知らない。
+- `areka-reactor` の自前の束縛（`tool-bindings` の指示書に行を足す）。`Cargo.toml` の依存も `Cargo.lock` のクレートも足さない。
+- `windows-reactor` 0.101.0 はそのまま使う。公開の `MenuItem` には余白も絵も無いので、メニューは今と同じく自前の束縛で組む。
+- 指示書に `IconElement` を名前で書かない。生成される束縛が 11,285 行になる。
+
+### Revalidation Triggers
+- `Frame` に枠を足す: `layout.rs` と `icons.rs` に行が要る（`start-menu-entry`・`tasktray-minimize`）。
+- `MenuItem`・`PlanEntry`・`MenuItemDescription`・`SubmenuDescription`・`FoundationConfig` の形の変更: 作り手の全部を直す（`popup-menu-shell-look`・`menu-thumbnail-preview`）。
+- `ROW_PADDING` の変更か移動: `reactor-compact-settings`。
+- `tray_picture::read_file` の変更: 通知領域のアイコンと一覧の絵の両方（`tasktray-icon-animation`）。
+- Windows App SDK か `windows-reactor` の版上げ: 行の送り・絵の場所・チェックの並びを実機で見直す。
+- 項目の名前か場所の変更: `dist/README.txt`・`user-manual-book`。
+
+## Architecture
+
+### Existing Architecture Analysis
+
+今の流れは、登記（`MenuRegistry`）→ 項目名の照会（`captions`）→ 計画（`plan::build`）→ 記述（`describe`）→ 描画、の順である。Win32 のメニューは、計画から直に作る。
+
+- 並びは `Frame::ORDER`、区切り線は `plan.rs` の `group_of` が決めている。2 か所に分かれ、枠 1 つが 1 段目の 1 行になる前提で作られている。
+- 計画は「見出しの下に子が並ぶ」木を既に表せる。まとめの見出しに新しい型は要らない。
+- 押された項目は、計画が振った番号から枠と動作を引く。並びを変えても、枠と動作の結び付きは変わらない。
+- reactor のスレッドは、主スレッドからの仕事を `Waker`（`DispatcherQueue` への依頼）で受け取る。読み終えた絵の受け渡しにも同じ口を使える。
+- 通知領域のアイコンは、`icon` のファイルを解く関数と読む関数を既に持つ。
+
+### Architecture Pattern & Boundary Map
+
+今の流れの各段を広げる。新しく足すのは、並びの表・絵の表・行の組み立て・一覧の絵の読み手の 4 つである。
+
+```mermaid
+graph TB
+    subgraph areka
+        Suppliers[Suppliers]
+        Icons[icons]
+        Layout[layout]
+        Captions[captions]
+        Plan[plan]
+        Describe[describe]
+        Win32[win32]
+        IconImage[icon_image]
+    end
+    subgraph areka_reactor
+        Api[api]
+        Menu[menu]
+        Row[menu_row]
+        Picture[menu_picture]
+        Reader[picture reader thread]
+        TrayPicture[tray_picture]
+    end
+    Icons --> Suppliers
+    Icons --> Layout
+    Suppliers --> Plan
+    Captions --> Plan
+    Layout --> Plan
+    Plan --> Describe
+    Plan --> Win32
+    Describe --> Api
+    Api --> Menu
+    Menu --> Row
+    Row --> Picture
+    Picture --> Reader
+    Reader --> TrayPicture
+    IconImage --> Reader
+```
+
+**Architecture Integration**
+- **境界**: `areka` が「何を・どの順で・どの絵で」を決め、`areka-reactor` は渡された記述のとおりに描く（7.5）。
+- **保つもの**: 供給関数の登記の口・照会の流れ・番号から動作を引く方法・部品を開いて結果を 1 回返す橋。
+- **依存の向き**: `areka-reactor` の中は `api` → `tray_picture` → `menu_picture` → `menu_row` → `menu` → `mod` の順に、右が左を使う。`areka` の中は `icons` → `layout` → `plan` → `describe` の順とする。
+- **steering との整合**: 失敗の道はすべて記録する。判断の分かれ目は、OS に触れない関数にして決定論テストで固定する。
+
+### Technology Stack
+
+| Layer | Choice / Version | Role in Feature | Notes |
+|-------|------------------|-----------------|-------|
+| UI | WinUI3（Windows App Runtime 2.6.4）の `MenuFlyout`・`PathIcon`・`ImageIcon`・`WriteableBitmap` | 行・単色の図形・一覧の絵 | 自前の束縛で呼ぶ |
+| UI（逃げ道） | Win32 の `TrackPopupMenuEx` | 同じ計画から出す | コードは変えない |
+| 画像 | Windows の `LoadImageW`・WIC | `.ico` と PNG などの読み込み | 通知領域のアイコンと同じ読み手 |
+| 束縛 | `tool-bindings`・指示書 `areka-reactor.txt` | 足す口の生成 | 下の「足す束縛」 |
+| スレッド | 標準の `std::thread` 1 本・`mpsc` | 一覧の絵の読み込み | 新しい依存は無い |
+
+**足す束縛**（試作で組めた行から、使う口だけを選ぶ）
+- `Microsoft.UI.Xaml.Controls.IControl::put_Padding`
+- `Microsoft.UI.Xaml.Controls.IMenuFlyoutItem::put_Icon`・`IMenuFlyoutSubItem::put_Icon`
+- `Microsoft.UI.Xaml.Markup.XamlReader::Load`
+- `Microsoft.UI.Xaml.Controls.ImageIcon::CreateInstance`・`IImageIcon::put_Source`
+- `Microsoft.UI.Xaml.IUIElement::put_Opacity`
+- `Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap::CreateInstanceWithDimensions`・`IWriteableBitmap::get_PixelBuffer`・`IBufferByteAccess`
+- 試作に無い行: `CoInitializeEx`・`CoUninitialize`・`CoCreateInstance`・`COINIT_MULTITHREADED`・`CLSCTX_INPROC_SERVER`・`CLSID_WICImagingFactory`・`IWICImagingFactory::CreateBitmapFromHICON`・`IWICBitmapSource::{GetSize, GetPixelFormat, CopyPixels}`・`GUID_WICPixelFormat32bppBGRA`・`GUID_WICPixelFormat32bppPBGRA`
+
+## File Structure Plan
+
+### Directory Structure
+```
+crates/areka/src/menu/
+├── layout.rs               # 新: 並び・まとめの見出し・区切り線の表（ここだけで決める）
+├── layout_tests.rs         # 新: 表と計画の組み合わせの試験
+├── icons.rs                # 新: 図形の文字列 20 個と、枠から図形を引く関数
+└── icons_tests.rs          # 新: 割り当ての漏れと図形の文字列の書式の試験
+
+crates/areka/menu-icons/    # 新: 絵の原本と作り方（実行時もビルドも読まない）
+├── README.md               # 原本の表・割り当て・画風の決まり・利用条件の記録
+├── convert.py              # 原本から図形の文字列を作る道具
+└── a1.svg d1.svg e1.svg f2.svg
+
+crates/areka-reactor/src/reactor_thread/
+├── menu_row.rs             # 新: 行の寸法・余白・図形・絵・選べるか・アクセスキーを行に当てる
+├── menu_row_tests.rs       # 新
+├── menu_picture.rs         # 新: 一覧の絵の読み手のスレッド・控え・行への受け渡し
+└── menu_picture_tests.rs   # 新
+```
+
+`crates/areka/menu-icons/` は、仕様の `art/` から選ばれた絵の原本・道具・記録を写して作る。仕様のフォルダは完了のときに移るので、コードと後の仕様からは `crates/areka/menu-icons/` を指す。
+
+### Modified Files
+
+**並びと項目名（`areka`・`areka-kanade`）**
+- `crates/areka/src/menu/mod.rs` — `Frame::ORDER` を `Frame::ALL` に改める（登記の添字のための全部の枠。並びの意味は持たない）。`MenuItem` に `icon` を足す。
+- `crates/areka/src/menu/plan.rs` — `build` が `layout` の表を読む形にする。`group_of` を消す。`PlanEntry::Item`・`PlanEntry::Submenu` に `icon` を足す。
+- `crates/areka/src/menu/captions.rs` — `CloseAll` の行を `quitbutton.caption` にし、誤った説明を直す。
+- `crates/areka-kanade/src/schedule/resources.rs` — `ALLOWED_RESOURCE_IDS` に `quitbutton.caption` を足して 28 個にし、コメントと試験の名前の数を直す。
+
+**アイコン（`areka`・`areka-ghost`）**
+- `crates/areka/src/menu/*_frame.rs` と `mod.rs` の供給関数 — `icon` を書く。`info_frame.rs` は子の 2 つにも書く。`shell_frame.rs`・`balloon_frame.rs`・`roots_frame.rs` の一覧の子は `None`。
+- `crates/areka/src/menu/ghost_frame.rs`・`call_ghost_frame.rs` — `ghost_entries` が、フォルダ名・ラベルに加えて絵の指定を返す。
+- `crates/areka/src/menu/describe.rs` — `icon` を記述へ写す。
+- `crates/areka-ghost/src/catalog.rs` — `GhostEntry` に `icon: Option<String>` を足す。`ghost_at` が既に読んだ descript から取る。
+- `crates/areka/src/reactor/icon_image.rs`・`seat_icons.rs` — 使えない理由を「ファイルと理由の文」に直す所を 1 つの関数にし、通知領域と一覧で分け合う。
+- `crates/areka/src/reactor/desk.rs` — `FoundationConfig` に一覧の絵の読み手を渡す。
+
+**描画（`areka-reactor`）**
+- `crates/areka-reactor/src/api.rs`・`lib.rs` — `MenuIcon`・`MenuPicture`・`PictureSource`・`UnusablePicture` を足して公開する。記述の 2 つの型に `icon` を足す。
+- `crates/areka-reactor/src/reactor_thread/menu.rs` — 行ごとの組み立てを `menu_row` へ移す。組み終えて `ShowAt` を呼ぶ前に、絵の行を `menu_picture::begin` へ渡す。
+- `crates/areka-reactor/src/reactor_thread/mod.rs` — 起床のたびに、仕事を汲んだ後で `menu_picture::deliver` を呼ぶ。`MenuPart` を落とすときに `shut_down` を呼ぶ。
+- `crates/areka-reactor/src/reactor_thread/tray_picture.rs` — `load_file` の読む順（`LoadImageW` が先、断られたら `decode`）を `read_file` に分ける。
+- `crates/tool-bindings/src/areka-reactor.txt`・`crates/areka-reactor/src/bindings.rs` — 口を足して生成し直す。
+
+**型の変更に合わせる所** — `MenuItem`・`PlanEntry`・記述の型・`GhostEntry`・`FoundationConfig` を直に組む試験と `crates/areka/src/reactor/trial.rs`。欄を足すだけで、確かめる中身は変えない。
+
+**実機の試験**
+- `crates/areka/tests/reactor_menu_real_run.rs` — 押す行の探し方を新しい並びに合わせる。
+- `crates/areka/tests/reactor_real_run/menu_look.rs` — 新: 行の送り・図形 20 個・一覧の絵・3 つのテーマの写し。
+
+**文書**
+- `dist/README.txt` — 「■ 右クリックメニュー」の節と、置き場の項目を選ぶ手順（ほかの節にもある）。
+- `doc/settings-map.md` — 5.6 の「今の項目」「予定の項目」と、「5 つの出どころ」の表。
+- `doc/ukadoc-coverage/ledger/shiori.toml` — `quitbutton.caption` を実装済みにし、`ukadoc-survey` で派生の文書を作り直す。
+- `.kiro/steering/tech.md`・`structure.md` — メニューの説明。
+
+## System Flows
+
+### メニューを開いてから一覧の絵が出るまで
+
+```mermaid
+sequenceDiagram
+    participant Main as Main thread
+    participant Menu as Reactor thread
+    participant Reader as Picture reader
+    Main->>Menu: Open with description
+    Menu->>Menu: Build rows and set known pictures
+    Menu->>Reader: Request list for this menu
+    Menu->>Menu: ShowAt
+    loop each picture
+        Reader->>Reader: Resolve and compare stamp
+        alt unchanged
+            Reader->>Reader: Skip
+        else new or changed
+            Reader->>Reader: Read and fit to side
+            Reader->>Menu: Result and wake
+            Menu->>Menu: Set source on waiting rows
+        end
+    end
+```
+
+- メニューは読み込みを待たずに開く。主スレッドも reactor のスレッドも、絵のためにファイルへ触らない。
+- 控えに在る絵は、行を組むときにその場で入れる。2 回目からは、開いた時点で絵が出ている。
+- 開くたびに、読み手がファイルの更新時刻と大きさを見る。変わっていなければ読まない。変わっていれば読み直し、開いているメニューの行へ入れる。
+- メニューが先に閉じても、結果は控えに入る。次に開いたときに使う。
+
+## Requirements Traceability
+
+| Requirement | Summary | Components | Interfaces | Flows |
+|-------------|---------|------------|------------|-------|
+| 1.1 | 行の送りの差が 2 画素以内 | MenuRow | `ROW_PADDING` | — |
+| 1.2 | 区切り線をまたぐ送り | MenuRow | `SEPARATOR_PADDING` | — |
+| 1.3 | 子のメニューも同じ送り | MenuRow | `dress_item`・`dress_submenu` | — |
+| 1.4 | 直前の入力によらない | MenuRow | `ROW_PADDING` | — |
+| 1.5 | アイコン・チェック・選べるかによらない | MenuRow | `ROW_PADDING` | — |
+| 1.6 | 文字を大きくしても切れない | MenuRow | 高さを決め打ちしない | — |
+| 2.1 | 13 行・区切り線 4 本 | MenuLayout, MenuPlan | `SECTIONS` | — |
+| 2.2 | 「位置を戻す」の子 | MenuLayout | `RESET_POSITIONS` | — |
+| 2.3 | 「置き場」の子 | MenuLayout | `ROOTS` | — |
+| 2.4 | 「情報」の子 | InfoFrame（今のまま） | `info_item` | — |
+| 2.5 | 空のまとめの見出しを出さない | MenuPlan | `build` | — |
+| 2.6 | 選べる子が無ければ選べない | MenuPlan | `build` | — |
+| 2.7 | 余分な区切り線を出さない | MenuPlan | `build` | — |
+| 2.8 | 通知領域からも同じ並び | MenuPlan | `build` | — |
+| 3.1 | 項目を減らさない | MenuLayout | `SECTIONS` と `Frame::ALL` の突き合わせ | — |
+| 3.2 | 同じ動作を 1 回 | MenuPlan | `MenuPlan::action` | — |
+| 3.3 | チェックと選べる条件は同じ | 供給関数（条件は今のまま） | `Supplier` | — |
+| 3.4 | 今の `*.caption` を使い続ける | MenuCaptions | `FRAME_CAPTIONS` | — |
+| 3.5 | まとめの見出しは固定の名前 | MenuLayout | `Group.label` | — |
+| 3.6 | `quitbutton.caption` | MenuCaptions | `FRAME_CAPTIONS`・`ALLOWED_RESOURCE_IDS` | — |
+| 3.7 | 空の一覧の見出しは残す | 供給関数・MenuPlan | `build` | — |
+| 4.1 | 固定の 20 個に絵を出す | MenuIcons, MenuRow | `of_frame`・`MenuIcon::Glyph` | — |
+| 4.2 | ゴーストの絵を元の色と比で出す | GhostCatalog, MenuPicture | `MenuIcon::Picture` | 絵の流れ |
+| 4.3 | にじみの無い大きさ | MenuRow, MenuPicture | `picture_side` | 絵の流れ |
+| 4.4 | 図形は文字と同じ色 | MenuRow | `PathIcon` | — |
+| 4.5 | 選べない行の絵も薄い | MenuRow | `DISABLED_PICTURE_OPACITY` | — |
+| 4.6 | チェックと絵を両方出す | MenuRow | WinUI のテンプレート | — |
+| 4.7 | 項目名の左端がそろう | MenuRow | WinUI のテンプレート | — |
+| 4.8 | 読み上げの名前は項目名だけ | MenuRow | 読み上げの属性を足さない | — |
+| 4.9 | 失敗を記録し文字だけで出す | MenuRow, MenuPicture | 記録の表 | 絵の流れ |
+| 4.10 | `icon` の無い行は文字だけ | GhostCatalog, 供給関数 | `MenuItem.icon` が `None` | — |
+| 4.11 | 読み込みを待たない | MenuPicture | `begin` | 絵の流れ |
+| 4.12 | 後から出しても名前が動かない | MenuPicture | 空の `ImageIcon` を先に置く | 絵の流れ |
+| 4.13 | 変わらない間は使い回す | MenuPicture | `Stamp` | 絵の流れ |
+| 5.1 | 残りの絵も Recraft V4 | MenuIconSources | `README.md` の原本の表 | — |
+| 5.2 | モデルを替える前に了承 | MenuIconSources | `README.md` の手順 | — |
+| 5.3 | 画風の案を見せる | MenuIconSources | 要件の討議で済んだ | — |
+| 5.4 | 残りの図柄を見せる | MenuIconSources | 設計の段で見せる | — |
+| 5.5 | 全部の選択を実装の前に得る | MenuIconSources | 要件の「選んだアイコン」 | — |
+| 5.6 | 原本と記録を持つ | MenuIconSources | `crates/areka/menu-icons/` | — |
+| 5.7 | 画風の決まりを持つ | MenuIconSources | `README.md` の画風の決まり | — |
+| 5.8 | 配布物に表示しない | MenuIconSources | `dist/`・`THIRD-PARTY-NOTICES.md` に書かない | — |
+| 6.1 | Win32 も同じ並び | MenuPlan | `win32::build`（変えない） | — |
+| 6.2 | 案内の項目は先頭のまま | MenuPlan | `with_leading_item`（変えない） | — |
+| 6.3 | Win32 はアイコンと余白を変えない | Win32Menu | `icon` を読まない | — |
+| 7.1 | 行の数を 1 か所に置く | MenuRow | 名前つきの定数 | — |
+| 7.2 | 並びを 1 か所で決める | MenuLayout | `SECTIONS` | — |
+| 7.3 | 資源で当てるときの形 | MenuRow | 資源を使わないので当たらない | — |
+| 7.4 | 依存を足さない | MenuRow, MenuPicture | 束縛の行だけを足す | — |
+| 7.5 | 絵の割り当ては外で決める | MenuIcons | `MenuIcon` | — |
+| 8.1 | 並びの試験 | MenuLayout, MenuPlan | `layout_tests` | — |
+| 8.2 | 移した項目の動作の試験 | MenuPlan | `layout_tests` | — |
+| 8.3 | 絵の割り当ての試験 | MenuIcons | `icons_tests`・一覧の枠の試験 | — |
+| 8.4 | コードを変える前の計測 | MenuRow | 「計測」の節 | — |
+| 8.5 | 実装の後の確かめ | RealRunTests | `menu_look` | — |
+| 8.6 | 実機の試験を直す | RealRunTests | `reactor_menu_real_run` | — |
+| 8.7 | `dist/README.txt` | Documents | — | — |
+| 8.8 | `doc/settings-map.md` | Documents | — | — |
+| 8.9 | 50 体で開く時間を比べる | MenuPicture | 「計測」の節 | — |
+
+## Components and Interfaces
+
+| Component | Domain/Layer | Intent | Req Coverage | Key Dependencies | Contracts |
+|-----------|--------------|--------|--------------|------------------|-----------|
+| MenuLayout | `areka` 計画 | 並びとまとめ方の表 | 2.1–2.3, 3.1, 3.5, 7.2, 8.1 | Frame (P0), MenuIcons (P1) | State |
+| MenuPlan | `areka` 計画 | 表と登記から木を作る | 2.1, 2.5–2.8, 3.2, 3.7, 6.1, 6.2, 8.1, 8.2 | MenuLayout (P0), MenuCaptions (P0) | Service |
+| MenuCaptions | `areka`・`areka-kanade` | 項目名のリソース | 3.4, 3.6 | kanade の許可の表 (P0) | State |
+| MenuIcons | `areka` 計画 | 枠から図形を引く | 4.1, 7.5, 8.3 | MenuIconSources (P1) | State |
+| GhostCatalog | `areka-ghost` | 一覧に `icon` の指定を載せる | 4.2, 4.10 | descript (P0) | State |
+| MenuRow | `areka-reactor` | 1 行の見た目を作る | 1.1–1.6, 4.1, 4.3–4.9, 7.1, 7.3, 7.4, 8.4 | WinUI の束縛 (P0), MenuPicture (P1) | Service |
+| MenuPicture | `areka-reactor` | 一覧の絵を別のスレッドで読む | 4.2, 4.3, 4.9, 4.11–4.13, 7.4, 8.9 | tray_picture (P0), Waker (P0) | Service, State |
+| Win32Menu | `areka` 表示 | 今のまま | 6.3 | MenuPlan (P0) | — |
+| MenuIconSources | リポジトリの資料 | 原本と作り方の記録 | 5.1–5.8 | — | — |
+| RealRunTests | 実機の試験 | 新しい並びと見た目を確かめる | 8.5, 8.6 | 排他テストの机 (P0) | — |
+| Documents | 文書 | 説明を新しい並びに合わせる | 8.7, 8.8 | — | — |
+
+### 計画（`areka`）
+
+#### MenuLayout
+
+| Field | Detail |
+|-------|--------|
+| Intent | 並び・まとめの見出し・区切り線を 1 つの表で決める |
+| Requirements | 2.1, 2.2, 2.3, 3.1, 3.5, 7.2, 8.1 |
+
+**Contracts**: State [x]
+
+##### State Management
+```rust
+/// 1 段目の 1 行。
+pub(super) enum Row {
+    Frame(Frame),
+    Group(&'static Group),
+}
+
+/// まとめの見出し。動作もリソース名も持たない。
+pub(super) struct Group {
+    pub label: &'static str,
+    pub glyph: &'static str,
+    pub frames: &'static [Frame],
+}
+
+/// 上から順のまとまり。まとまりの間に区切り線が入る。
+pub(super) static SECTIONS: &[&[Row]];
+```
+
+| まとまり | 行 |
+|---|---|
+| 1 | ゴースト・他のゴーストを呼ぶ・交代モード |
+| 2 | シェル・バルーン・`RESET_POSITIONS`「位置を戻す」（シェル位置初期化・バルーン位置初期化） |
+| 3 | ネットワーク更新・インストール…・`ROOTS`「置き場」（置き場を追加…・置き場を先頭へ・置き場を外す） |
+| 4 | 設定…・情報 |
+| 5 | 終了・すべて終了 |
+
+- 不変条件: `Frame::ALL` の枠が、表にちょうど 1 回ずつ出る。決定論テストで固定する。
+- まとめの見出しは `Frame` にしない。登記の口に出ないので、ほかの部品が誤って登記することも、リソース名を問い合わせることも無い。
+
+#### MenuPlan
+
+| Field | Detail |
+|-------|--------|
+| Intent | 登記の写しを表の順に並べ、見出しと区切り線を足した木を作る |
+| Requirements | 2.1, 2.5, 2.6, 2.7, 2.8, 3.2, 3.7, 6.1, 6.2, 8.1, 8.2 |
+
+**Contracts**: Service [x]
+
+##### Service Interface
+```rust
+pub(crate) fn build(snapshot: Vec<(Frame, MenuItem)>, captions: &CaptionMap) -> MenuPlan;
+```
+- 入力: 写しの順は問わない。枠ごとに高々 1 つ。
+- 枠の行: 登記が無ければ出さない。在れば今の `convert` で 1 行にする。
+- まとめの見出しの行: 登記の在る子だけを並べる。子が 0 なら見出しを出さない。見出しの選べる・選べないは「選べる子が 1 つでもあるか」で決める。
+- 区切り線: 前に行が出ていて、これから出すまとまりに行が 1 つ以上あるときだけ、間に 1 本入れる。
+- 番号: 今と同じく、出た順（見出しの中へ先に降りる順）に 1 から振る。動作は元の枠と組で控えるので、選んだときの記録の `frame` も変わらない。
+- 一覧が空の見出しは、供給関数が選べない見出しとして返す。`build` はそのまま写す。
+
+キャラクターの右クリックと通知領域の右クリックは、同じ `build` を通る。Win32 のメニューは、この木を今の再帰のまま出す。
+
+#### MenuCaptions
+
+| Field | Detail |
+|-------|--------|
+| Intent | 「すべて終了」の項目名をゴーストに問い合わせる |
+| Requirements | 3.4, 3.6 |
+
+**Contracts**: State [x]
+
+- `FRAME_CAPTIONS` の `CloseAll` を `(Some("quitbutton.caption"), CloseAll, "すべて終了")` にする。アクセスキーと使えない文言の扱いは、表の全部の行に同じ処理が当たる。
+- `ALLOWED_RESOURCE_IDS` に同じ名前を足す。足さないと照会が送られない。
+- 表の並びは `Frame::ALL` の順（判別値の順）のままとする。画面の並びとは関係しない。
+
+#### MenuIcons
+
+| Field | Detail |
+|-------|--------|
+| Intent | 固定の項目と見出しに図形を割り当てる |
+| Requirements | 4.1, 7.5, 8.3 |
+
+**Contracts**: State [x]
+
+##### State Management
+```rust
+/// 枠に当てる図形。枠を足すと、ここを書くまで組めない。
+pub(super) fn of_frame(frame: Frame) -> MenuIcon;
+
+pub(super) const RESET_POSITIONS: &str;
+pub(super) const ROOTS: &str;
+pub(super) const README: &str;
+pub(super) const VERSION_INFO: &str;
+```
+- `of_frame` は全部の枠を並べた `match` で書き、既定の枝を置かない。
+- 供給関数は、項目名の `captions::default_label(frame)` と同じ書き方で `icon: Some(icons::of_frame(frame))` を書く。
+- 図形の文字列は、`crates/areka/menu-icons/convert.py` の出力を写す。16×16 の座標で、使う命令は `M`・`L`・`C`・`Z` だけ。塗りの規則と範囲の印は付けない（描く側が付ける）。
+- 割り当ては `art/README.md` の表の案に従う。開発者の選択で変わったときは、文字列だけを差し替える。
+
+#### GhostCatalog
+
+| Field | Detail |
+|-------|--------|
+| Intent | 一覧を作るときに読んだ descript から `icon` の指定も渡す |
+| Requirements | 4.2, 4.10 |
+
+**Contracts**: State [x]
+
+- `GhostEntry.icon: Option<String>` は、書かれたままの値を持つ。空の値は無いものとする（今の読み方と同じ）。
+- 素性の型 `Identity` は 7 項目と決まっているので、そこには足さない。
+- `ghost_entries` は、`icon` の在るゴーストだけ `MenuIcon::Picture` を作る。`icon` が無ければ `None` で、何も記録しない。
+- ファイルが使えるかはここで確かめない。確かめるとファイルに触るので、読み手のスレッドに任せる。
+
+### 描画（`areka-reactor`）
+
+#### 記述に載せる絵（`api.rs`）
+
+```rust
+/// 行の左に出す絵。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MenuIcon {
+    /// 16×16 の座標の図形。文字と同じ色で塗る。
+    Glyph(&'static str),
+    /// ファイルの絵。元の色で出す。
+    Picture(MenuPicture),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct MenuPicture {
+    /// ファイルを探す元のフォルダ。
+    pub dir: PathBuf,
+    /// 書かれたままのファイルの指定。
+    pub file: String,
+}
+
+/// 一覧の絵の読み手。どちらも絵の読み手のスレッドで呼ぶ（COM は初期化済み）。
+#[derive(Debug, Clone, Copy)]
+pub struct PictureSource {
+    pub resolve: fn(&Path, &str) -> Result<PathBuf, UnusablePicture>,
+    pub decode: fn(&Path) -> Result<IconPixels, String>,
+}
+
+pub struct UnusablePicture {
+    pub file: PathBuf,
+    pub reason: String,
+}
+```
+- `MenuItemDescription` と `SubmenuDescription` に `icon: Option<MenuIcon>` を足す。
+- `FoundationConfig` に `menu_pictures: PictureSource` を足す。`resolve` は `icon_image::resolve` を通し、`decode` は通知領域と同じ関数を渡す。フォルダの外を指す `icon` は、`resolve` が今と同じく断る。
+- 記録に書く項目名は、行の `label.text` を使う。
+
+#### MenuRow
+
+| Field | Detail |
+|-------|--------|
+| Intent | 1 行に余白・絵・選べるか・アクセスキーを当てる |
+| Requirements | 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 4.1, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9, 7.1, 7.3, 7.4, 8.4 |
+
+**Responsibilities & Constraints**
+- メニューの行の寸法は、このファイルの定数だけが持つ。単位は拡大率 100% の画素。
+- 余白を当てられない失敗は、今の `SetText` などと同じくメニューを開けない失敗にする。絵の失敗はメニューの失敗にしない。
+
+**Contracts**: Service [x]
+
+##### Service Interface
+```rust
+const ROW_PADDING: Thickness;             // 左 11・上 4・右 11・下 5
+const ICON_SIDE: u32 = 16;
+const DISABLED_PICTURE_OPACITY: f64;      // 0.36
+
+/// 図形の文字列から `PathIcon` の XAML を作る。
+fn glyph_xaml(path: &str) -> String;
+/// 拡大率に合わせた絵の一辺。
+fn picture_side(dpi: u32) -> u32;
+```
+
+**行の余白**
+- 項目・チェックつきの項目・見出しの 3 つの型に、同じ `ROW_PADDING` を `IControl::SetPadding` で当てる。1 段目も子のメニューも同じ関数を通る。
+- 値を `11,4,11,5` にする理由: 直前の入力がマウスかキーボードだと、WinUI は余白をこの値で上書きする。同じ値を渡せば、どちらの道でも行の送りが変わらない。
+- 高さは決め打ちしない。文字が大きくなれば、行もその分高くなる。
+- 【計測待ち: 今のメニューとエクスプローラーの行の送り（200% と 150%・1 回目／マウスの後／タッチの後／キーの後）】第一候補は `ROW_PADDING = 11,4,11,5` で、計算では行の送りが 32 画素になる。4 つの条件で送りが同じことと、エクスプローラーとの差が 2 画素以内であることを、この値で確かめる。差が 2 画素を超えたら、測った値を添えて開発者に相談する（A3）。そのときの候補は、項目の外側の余白 `Margin` で足りない分を詰める形である。
+- 【計測待ち: 区切り線をまたぐ行の送り（同じ条件）】第一候補は、区切り線の余白を WinUI の標準のままにする形で、計算では 35 画素になる。差が 2 画素を超えたら `SEPARATOR_PADDING` を定数に足し、同じ `SetPadding` で `MenuFlyoutSeparator` に当てる。
+
+**図形（`MenuIcon::Glyph`）**
+- `XamlReader::Load` に `<PathIcon Data="F0 …"/>` を渡して作る。`F0` は偶奇の規則で塗る指定で、線の抜きを表す。`glyph_xaml` が必ず付けるので、渡す側は書かない。
+- `PathIcon` の塗りは行の文字の色に従う。選べない行の薄さも、3 つのテーマの色も、WinUI が当てる。
+- 図形は曲線のまま描かれるので、拡大率ごとの絵は要らない。
+- WinUI は図形の大きさを原点から右端・下端までで測り、16×16 に伸ばす。右下に余白のある図形が大きくならないよう、`glyph_xaml` が範囲の印を足す。
+- 【計測待ち: 16×16 の範囲を保つ印の形（三角・線・点・印なし）】第一候補は、右下の角のごく小さい三角 ` M16,16L15.99,16L16,15.99Z` とする。面積があるので、範囲に数えられることが最も確かである。線や点でも同じ大きさになれば、目に見える点が残らない方を選ぶ。
+
+**一覧の絵（`MenuIcon::Picture`）**
+- 空の `ImageIcon` を行に置く。控えに絵が在ればその場で入れ、無ければ後で入れる。置き場所は最初から空くので、後から入れても項目名は動かない。
+- 絵が使えないと分かっている行にも、空の `ImageIcon` を置く。絵が使えるようになったときも項目名が動かない。
+- `ImageIcon` は文字の色に従わない。選べない行では `DISABLED_PICTURE_OPACITY` を自分で当てる。値は、WinUI の選べない文字の濃さ（明るいテーマ `#5C`・暗いテーマ `#5D`）に合わせた。
+- 【計測待ち: 絵を後から入れたときの項目名の位置】第一候補は、空の `ImageIcon` を先に置く形である。動くときは、透明な絵を先に入れておく。
+
+**チェックと左端**
+- 絵の在る行が段に 1 つでもあれば、WinUI はその段の全部の行に絵の場所を空ける。チェックの印・絵・項目名はこの順に並び、重ならない。
+- 交代モードを入れると、1 段目の絵と項目名が全部 28 画素右へ動く。今のメニューと同じ動きなので、そのまま残す。
+
+**読み上げ**: 名前は `Text` から作られる。絵に読み上げの属性は付けない。
+
+#### MenuPicture
+
+| Field | Detail |
+|-------|--------|
+| Intent | ゴーストの絵を別のスレッドで読み、控え、開いているメニューの行へ入れる |
+| Requirements | 4.2, 4.3, 4.9, 4.11, 4.12, 4.13, 7.4, 8.9 |
+
+**Dependencies**
+- Inbound: `menu.rs` — 開くときに `begin`、部品を畳むときに `shut_down`（P0）
+- Inbound: `reactor_thread::mod` — 起床のたびに `deliver`（P0）
+- Outbound: `tray_picture::read_file`・`fit` — ファイルの読みと大きさ合わせ（P0）
+- Outbound: `Waker` — reactor のスレッドを起こす（P0）
+
+**Contracts**: Service [x] / State [x]
+
+##### Service Interface
+```rust
+/// 絵の行を渡す。控えの絵を入れ、残りを読み手に頼む。ファイルには触らない。
+pub(super) fn begin(rows: Vec<WaitingRow>, side: u32);
+/// 届いた結果を控えに入れ、開いているメニューの行へ入れる。
+pub(super) fn deliver();
+/// 読み手を止めて待ち、控えを捨てる。XAML を畳む前に呼ぶ。
+pub(super) fn shut_down();
+
+struct WaitingRow { picture: MenuPicture, label: String, element: ImageIcon }
+```
+
+##### State Management
+
+| 持ち主 | 持つもの | 消えるとき |
+|---|---|---|
+| reactor のスレッド | 今のメニューの行（`WaitingRow`）と、鍵ごとの絵（`WriteableBitmap`） | 次のメニューに無い鍵は、開くときに捨てる。`shut_down` で全部 |
+| 読み手のスレッド | 鍵ごとの、前に見た結果 `Seen` | 次の頼みに無い鍵は捨てる |
+
+```rust
+/// 控えの鍵。同じ絵でも拡大率が違えば別に持つ。
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct Key { picture: MenuPicture, side: u32 }
+
+/// 前に見たファイルの様子。同じなら読み直しも記録もしない。
+#[derive(PartialEq, Eq)]
+enum Seen {
+    File { path: PathBuf, modified: SystemTime, len: u64 },
+    Unusable { file: PathBuf, reason: String },
+}
+```
+- `begin` は、絵の行が 0 でもメニューを開くたびに呼ぶ。前のメニューの行を手放すためである。
+- 読み手は、絵の行が在るメニューを初めて開いたときに 1 本だけ起こし、reactor のスレッドが終わるまで使う。頼みを順に処理するので、同じファイルを同時に 2 回読まない。
+- 同じゴーストが「ゴースト」と「他のゴーストを呼ぶ」の両方に在っても、鍵は 1 つで、読むのは 1 回である。
+- 今のメニューに無い鍵の結果が届いたら捨てる。控えは、直前のメニューに在るゴーストの数を超えない。
+- 変わったファイルは、読み直すまで前の絵を出し、読み終えたら入れ替える。使えなくなったら絵を外す。
+
+**絵の作り方**
+1. `resolve` でファイルに解き、更新時刻と大きさを見る。`Seen` と同じなら終わる。
+2. `tray_picture::read_file` で読む。`.ico` は Windows が一辺 `side` に近い絵を選び、ほかの形式は WIC が 1 コマ目を読む。どちらも通知領域のアイコンと同じ絵になる。
+3. `.ico` の取っ手は、WIC の `CreateBitmapFromHICON` で画素に直す。ほかの形式は、`fit` が縦横の比を保って一辺 `side` に収める。古い形の `.ico`（α が無く、抜きの面を別に持つ）でも透明が正しく出ることは、まだ確かめていない。決定論テストで先に確かめ、出なければ `GetDIBits` で色と抜きの面を読んで組み立てる。
+4. α を掛けた BGRA にして、reactor のスレッドへ送る。
+5. reactor のスレッドが `WriteableBitmap` に写し、待っている行の `ImageIcon` に入れる。
+
+`side` は `16 × DPI ÷ 96` を四捨五入した値で、DPI はメニューを出す点のモニターから取る。画面の画素と 1 対 1 になるので、にじまない。
+
+```rust
+/// ファイルから読んだ絵。通知領域は取っ手に、一覧は画素に直して使う。
+pub(crate) enum FilePicture { Icon(OwnedIcon), Pixels(Vec<u8>) }
+
+pub(crate) fn read_file(
+    path: &Path,
+    decode: fn(&Path) -> Result<IconPixels, String>,
+    size: u32,
+) -> Result<FilePicture, String>;
+```
+
+**スレッドの始まりと終わり**
+- `std::thread::Builder` で名前 `areka-menu-picture` を付けて起こす。`areka_actor::spawn_actor` は、起こせないときに panic する。絵のためにメニューを失わないよう、ここでは使わない。
+- 始めに `CoInitializeEx(COINIT_MULTITHREADED)`、終わりに `CoUninitialize` を呼ぶ。
+- `shut_down` は、頼みの線を閉じ、止める旗を立てて、終わりを待つ。読み手は 1 枚ごとに旗を見る。待ちが延びたときは、土台を止める上限（3 秒）の記録が今のとおり出る。
+
+**`BitmapImage` に任せない理由**
+
+`BitmapImage` に `file:` の URI を渡す形も試作で測る。それでも画素を自分で渡す形を第一候補にする。
+
+- ファイルを解く処理は、どのみち別のスレッドが要る。
+- 読んだファイルをいつ閉じるかを決められない。開いたままだと、ゴーストの更新がファイルを書き換えられないおそれがある。
+- 変わったファイルを読み直すかは、WinUI の控えしだいになる。
+- 動く GIF が動く。1 コマ目だけにするには、止める処理が要る。
+
+【計測待ち: 50 体＋50 体の一覧で開く時間（絵なし・`BitmapImage`・空の絵を後で埋める・画素を渡す）と、`BitmapImage` が `.ico` を出せるか】第一候補は「空の `ImageIcon` を置き、別のスレッドで読んだ画素を後で入れる」形である。絵なしとの差が 16 ミリ秒以内なら、一覧の絵を出す。超えたら、測った値を添えて、出すかどうかを開発者が決める（8.9）。出さないと決まったら、この部品と `MenuIcon::Picture` を作らず、一覧は文字だけにする。
+
+### 資料と文書
+
+#### MenuIconSources
+- `crates/areka/menu-icons/README.md` は、`art/README.md` の中身（モデル・指示の文・request の番号・日付・利用条件の URL と確かめた日・画風の決まり・変換の方法）を引き継ぐ。
+- 「ほかのモデルに替えるときは、使う前に利用条件を開発者に示して了承を得る」を手順に書く。
+- `dist/README.txt` と `THIRD-PARTY-NOTICES.md` には、生成 AI のことも出どころも書かない。
+
+#### Documents
+- `dist/README.txt` は、1 段目の 13 行と見出しの下を書き、置き場の操作は「置き場」→「置き場を追加…」の形にそろえる。
+- `doc/settings-map.md` は、着地した「設定…」「情報」「バージョン情報」を「予定の項目」から「今の項目」へ移す。
+
+## Data Models
+
+保存するデータは無い。メモリの上の形は、上の `Row`・`MenuIcon`・`Key`・`Seen` で全部である。設定・記憶・ファイルの形式は変えない。
+
+## Error Handling
+
+### Error Strategy
+
+絵の失敗は、その行を文字だけにして続ける。メニューと、ほかの行の絵は変わらない。失敗はどれも記録する。
+
+| 起きること | 行の見え方 | 記録 |
+|---|---|---|
+| 図形を作れない・行に付けられない | 文字だけ | `warn!` `menu_icon_failed`（`label`・`detail`） |
+| `icon` のファイルが無い・フォルダの外・読めない | 文字だけ（絵の場所は空く） | `warn!` `menu_picture_unusable`（`label`・`file`・`reason`） |
+| 絵を画面の部品にできない | 文字だけ | `warn!` `menu_icon_failed` |
+| 読み手を起こせない・COM を始められない・読み手が落ちた | 控えに無い絵は出ない | `error!` `menu_picture_reader_failed`（`stage`・`error`） |
+| モニターの DPI を取れない | 拡大率 100% の大きさで出す | `warn!` `menu_picture_dpi_unknown` |
+| ゴーストに `icon` が無い | 文字だけ | 記録しない |
+
+- 同じ失敗は、メニューを開くたびには記録しない。`Seen` が変わったときだけ記録する。
+- 読み手が落ちたときは、次にメニューを開いたときに起こし直す。
+- 余白を当てられないときは、今の部品の失敗と同じ道で Win32 のメニューに替わる。
+
+### Monitoring
+- 今の `reactor_part_opened` の `open_ms` で、開くまでの時間を見られる。
+- `debug!` `menu_pictures_begun` に、絵の行の数・控えから入れた数・頼んだ数を残す。実機の試験が使い回しを確かめるのに読む。
+
+## Testing Strategy
+
+### Unit Tests（決定論）
+
+**並びと動作**（`layout_tests.rs`・`plan_tests.rs`）
+- 16 枠が全部在るとき: 13 行・区切り線 4 本・2 つのまとめの見出しの中身を、書き下した期待値で確かめる。
+- 一部の枠が無いとき: まとまりが丸ごと無い・まとめの見出しの子が 1 つだけ・子が 0・先頭と末尾のまとまりが無い。
+- まとめの見出しの子が全部選べないときだけ、見出しも選べない。
+- `Frame::ALL` の枠が、表にちょうど 1 回ずつ出る。
+- 見出しの下へ移した 5 つの項目の番号から、元の枠と元の動作が引ける。
+- 案内の項目を足しても、先頭の 1 行と区切り線のほかは変わらない。
+- `Frame::ORDER` の位置を見ていた試験（`ghost_swap_frame_tests.rs`・`reset_balloon_pos_frame_tests.rs`）は、表の試験に置き換える。
+
+**項目名**（`captions_tests.rs`・`resources.rs`）
+- `quitbutton.caption` の文言が「すべて終了」に使われる。返らないとき・空のときは既定の名前になる。
+- 許可の表が 28 個ちょうどである。まとめの見出しの名前は問い合わせに出ない。
+
+**絵の割り当て**（`icons_tests.rs`・一覧の枠の試験・`describe_tests.rs`）
+- 本物の登記から作った計画で、固定の 20 行すべてに図形が在り、20 個とも違う。
+- 一覧では、`icon` の在るゴーストの行にだけ絵の指定が在る。シェル・バルーン・置き場の一覧には無い。
+- 図形の文字列は `M`・`L`・`C`・`Z` と数だけでできていて、座標が 0〜16 に収まる。
+- `describe` が絵の指定をそのまま写す。
+
+**行と一覧の絵**（`menu_row_tests.rs`・`menu_picture_tests.rs`・`tray_picture_tests.rs`）
+- `glyph_xaml` が `F0` と範囲の印を付ける。`picture_side` が 96・120・144・168・192 DPI で 16・20・24・28・32 を返す。
+- 使い回しの判断: 同じなら読まない・更新時刻か大きさが変われば読む・拡大率が変われば読む・無くなった鍵を捨てる・同じ失敗は 1 回だけ記録する・失敗から直ったら読む。
+- 今のメニューに無い鍵の結果を捨てる。同じ鍵の 2 行に両方入る。
+- `.ico`（α つき・古い白黒の抜き）と PNG と縦長の絵が、期待した画素と透明になる。動く画像は 1 コマ目になる。
+- 読み手を止めると、残りの頼みを読まずに終わる。
+
+### Integration Tests
+- Win32 のメニューが、同じ計画から同じ並び・見出し・区切り線・項目名を出す（`win32` の今の試験を新しい並びに合わせる）。
+- 通知領域とキャラクターの 2 つの入口から、同じ計画ができる。
+- `tool-bindings` の生成し直しで、束縛に差が出ない。
+
+### E2E/UI Tests（実機・排他テストの机が要る）
+
+**今ある 2 本の直し**（`reactor_menu_real_run.rs`）
+- WinUI3: マウスを上から下へ動かして、子のメニューが開く行を数える。5 つ目が「位置を戻す」である。開いた子のメニューの 1 行目を押し、記録の `frame=ResetPosition` がちょうど 1 件であることを見る。1 段目の項目は押さないので、「ネットワーク更新」や「終了」を押すことが無い。5 つ目が見つからなければ、何も押さずに失敗する。
+- Win32: 見出し「位置を戻す」まで下キーで動き、右キーで開き、Enter で「シェル位置初期化」を選ぶ。
+- 並びの変更とこの直しは、同じタスクで行う。間でこの 2 本を動かさない。
+
+**見た目の確かめ**（`menu_look.rs`・Windows App Runtime 2.6.4 の PC・新しい並びの試験が通った後）
+- 図形 20 個が全部作れ、`menu_icon_failed` が 0 件である。
+- `.ico`・PNG・壊れたファイル・`icon` なしの 4 種の検体のゴーストで、絵が出る行と文字だけの行が期待どおりである。検体はワークツリーの `target\` の下に作る（同梱の `emo2` は `icon` を持たない）。
+- 2 回目に開いたとき、絵を読み直さない。
+- 1 段目と子のメニューの行の送りを測る。1 回目・マウスの後・タッチの後・キーの後で比べる。
+- 明るいテーマ・暗いテーマ・ハイコントラストの写しを残す。チェックと絵の重なり・選べない行の薄さ・項目名の左端を見る。
+- 「テキストのサイズ」を大きくして、項目名の上下が切れないことを見る。
+- UI オートメーションで読んだ項目の名前が、項目名と一致する。試作の計測の道具（PowerShell）で読み、結果を記録に残す。
+
+### Performance
+
+**計測**（コードを変える前・試作は `target\popup-menu-proto\`）
+
+| 測るもの | 条件 | 使う所 |
+|---|---|---|
+| 今のメニューと、余白を詰めたメニューの行の送り | 200% と 150%・1 回目／マウスの後／タッチの後／キーの後 | `ROW_PADDING`・広い余白の理由の判定 |
+| エクスプローラーの行の送り | 同じモニター・マウスで右クリック | 1.1・1.2 の合否 |
+| 開く時間 | 50 体＋50 体・絵なしと、絵の入れ方ごと | 8.9 の判断 |
+| 後から入れた絵で項目名が動くか | 子のメニューが開いた後に入れる | 4.12 |
+| 範囲の印の形ごとの図形の大きさ | 4 通り | `glyph_xaml` |
+
+【計測待ち: 広い余白になる理由の見立ての合否】第一候補の見立ては「メニューの島が入力を受けていないので、1 回目は広い余白になる」である。1 回目だけが広く、マウスの後の 2 回目が狭ければ、見立ては正しい。余白を自分で当てるので、見立てが外れてもこの設計は変わらない。
+
+結果は `research.md` に残す。実装の後は、同じ条件の行の送りと `open_ms` を測り直す。
+
+## Migration Strategy
+
+保存したデータの移し替えは無い。実装の順だけを決める。
+
+1. `readme-viewer` の着地の後に `main` を取り込む。`api.rs`・`lib.rs`・`dist/README.txt` が重なる。
+2. 20 個の絵の選択が、要件の「選んだアイコン」の表に書かれていることを確かめる。
+3. 並び・項目名・実機の試験 2 本の直しを、1 つのまとまりとして入れる。
+4. 行の余白と図形を入れる。
+5. 一覧の絵を入れる（計測で出すと決まったとき）。
+6. 見た目を実機で確かめ、文書を直す。
+
+## 前提と未決
+
+決まっていないことを、次の前提で書いた。変わったときに直す所も示す。
+
+| # | 決まっていないこと | この設計の前提 | 変わったら直す所 |
+|---|---|---|---|
+| 1 | 20 個の図柄（開発者の選択待ち） | `art/README.md` の割り当ての案 | 要件の「選んだアイコン」・`icons.rs` の文字列・`menu-icons/` の原本 |
+| 2 | 測る拡大率。A3 は「100% と、それ以外の 1 つ」だが、試作は 200% と 150% で測る | 設計の判断は 200% と 150% の値を 100% に直して行う。100% は、実装の後の確かめ（8.5）で測る | `ROW_PADDING`・「計測」の表 |
+| 3 | エクスプローラーとの差が 2 画素を超えたとき | 開発者に相談する。候補は負の `Margin` | `menu_row.rs` |
+| 4 | 交代モードを入れると 1 段目が 28 画素右へ動くこと | 今と同じ動きなので残す | `menu.rs` のチェックつきの型を選ぶ所 |
+| 5 | 選べない行の絵の薄さ | 0.36（WinUI の選べない文字と同じ濃さ） | `DISABLED_PICTURE_OPACITY` |
+| 6 | 絵の原本の置き場 | `crates/areka/menu-icons/` | 「File Structure Plan」 |
+| 7 | 変わった絵を読み直すまでの見え方 | 前の絵を出し、読み終えたら入れ替える | `menu_picture.rs` |
