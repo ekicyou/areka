@@ -495,7 +495,7 @@ fn choice_wait_dropped(&mut self) {}
 
 #### TextAppend
 
-`state_append.rs` に置く。本番の適用と先読みの空回しは、どちらも今の `advance_state` を通るので、切る位置は同じになる。
+`state_append.rs` に置く。追記の合図は本番だけが当て（`actor_append.rs`）、先読みはその直後に、切った後の状態から残りの合図を今の `advance_state` で流す。切る位置は画面に見せた字で決まり、先読みには分からないためである。
 
 ```rust
 impl TextLayerState {

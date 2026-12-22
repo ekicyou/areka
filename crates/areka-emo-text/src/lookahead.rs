@@ -3,6 +3,8 @@
 //! 本番の合図の適用（[`crate::actor::TextLayerRuntime::apply_cue`]）と、トークの先渡しを
 //! 空回しで流す側（[`TalkLookahead::install`]）は、どちらも [`advance_state`] を呼んで状態を
 //! 進める。行き先（`\s` の解決を含む）を求める規則を 2 つに分けて持たないためである。
+//! 追記の始まり（`\C` の合図・列の頭にだけ在る）だけは本番だけが当て（`actor_append.rs`）、空回しは
+//! 切った後の状態から残りを流す。切る位置が画面に見せた字で決まり、空回しには分からないためである。
 //!
 //! [`TalkLookahead`] は空回しの結果を「場所 × 区間の番号 → 区間の全文」として覚える。区間の
 //! 番号は「先渡しを受け取ってからの全消去の回数（場所に状態があるかに関わらず）＋その場所の
@@ -20,7 +22,7 @@ use crate::actor::SurfaceRef;
 use crate::place::{PlaceKey, TextPlace};
 use crate::reveal_fade::RevealMode;
 use crate::segment::{SegmentPlan, segment_plan};
-use crate::state::{ActorTextState, SurfaceKeyOutcome, TextLayerState};
+use crate::state::{ActorTextState, SurfaceKeyOutcome, TextLayerState, is_append_carrier};
 use crate::talk_owner::TalkOwner;
 
 /// 借りた形の `\s` の閉包（[`crate::actor::SurfaceKeyResolver`] の中身）。
@@ -165,6 +167,19 @@ impl TalkLookahead {
         derived
     }
 
+    /// 追記の台本の先渡しなら列だけを控えて真を返す（全文・数え・warn 済みの印は前のまま）。
+    /// 届いた字は合図が当たるまで切られないので、先に全文を替えると食い違う。
+    pub(crate) fn hold_append(&mut self, upcoming: &[TalkCue]) -> bool {
+        let append = upcoming
+            .first()
+            .is_some_and(|cue| is_append_carrier(&cue.command));
+        if append {
+            self.talk.upcoming = Some(upcoming.to_vec());
+            self.talk.delivered = 0;
+        }
+        append
+    }
+
     /// 本番の合図 1 つを見て、消去と届いた数を数える（状態を進める前に呼ぶ）。`dest` はその合図の行き先。
     /// 消去で番号が進んだ場所の、前の番号の全文と warn 済みの印はここで捨てる。
     /// 合図が先渡しの列の次の合図と同じでなければ、列を捨てる（以後やり直さない）。
@@ -189,7 +204,7 @@ impl TalkLookahead {
 
     /// 空回しをやり直す: 今の状態の写しから、先渡しの列のまだ届いていない残りを流し、
     /// 今の区間とそれより後の区間の全文を入れ替える。
-    /// 先渡しの列が無ければ何もしない。
+    /// 先渡しの列が無ければ何もしない。追記の合図を待つ間も何もしない（合図を当てた直後にやり直す）。
     pub(crate) fn reinstall(
         &mut self,
         state: &TextLayerState,
@@ -199,6 +214,13 @@ impl TalkLookahead {
         let Some(upcoming) = self.talk.upcoming.take() else {
             return;
         };
+        if upcoming
+            .get(self.talk.delivered)
+            .is_some_and(|cue| is_append_carrier(&cue.command))
+        {
+            self.talk.upcoming = Some(upcoming);
+            return;
+        }
         // 印も全文も全部消す（今の番号より前のものは消去の合図で捨ててある）。
         self.warned.clear();
         self.sections.clear();
@@ -215,7 +237,7 @@ impl TalkLookahead {
         debug!(
             delivered = self.talk.delivered,
             rest = rest.len(),
-            "空回しをやり直す（出発点が合図と無関係に変わった）"
+            "空回しをやり直す（出発点が変わった）"
         );
         self.rehearse(copy, self.counts.clone(), added, resolve, rest);
         self.talk.upcoming = Some(upcoming);
@@ -288,6 +310,18 @@ impl TalkLookahead {
             };
             self.sections.insert((place, n), section);
         }
+    }
+
+    /// 場所の今の区間の全文（無いか、届いた内容と食い違えば `None`）。
+    pub(crate) fn full_text(
+        &self,
+        place: &PlaceKey,
+        arrived: &ActorTextState,
+    ) -> Option<&ActorTextState> {
+        self.sections
+            .get(&(place.clone(), self.counts.number(place)))
+            .map(|section| &section.content)
+            .filter(|full| begins_with(full, arrived))
     }
 
     /// 場所の今の区間の全文のどこかに動きが在るか（全文が無いか、届いた内容と食い違えば偽）。

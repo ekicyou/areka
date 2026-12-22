@@ -295,6 +295,59 @@ fn the_rest_comes_from_the_full_text_when_it_is_given() {
     }
 }
 
+/// 全文だけが持つ見た目は、自分の表へ登録してから残りに持つ（後から足す字の番号と重ならない）。
+#[test]
+fn looks_only_the_full_text_has_are_entered_in_this_table() {
+    let arrived = [
+        font("0", &["bold", "1"]),
+        text_at("0", 0, "あ"),
+        font("0", &["bold", "0"]),
+    ];
+    let mut full = applied(&arrived);
+    for c in [
+        text_at("0", 250, "い"),
+        font("0", &["height", "40"]),
+        text_at("0", 500, "う"),
+        font("0", &["height", "50"]),
+        font("0", &["bold", "1"]),
+        text_at("0", 750, "え"),
+    ] {
+        full.apply_cue(&c);
+    }
+    let mut state = applied(&arrived);
+    state.apply_append(at_ms(0), |key| full.place_state(key));
+    let after_append = state.clone();
+    for c in [font("0", &["height", "60"]), text_at("0", 1_000, "か")] {
+        state.apply_cue(&c);
+    }
+
+    let s = place(&state, &balloon("0"));
+    let default = &s.look_layers().default;
+    let look = |id: StyleId| {
+        let look = s.styles().resolve(id, default);
+        (look.height, look.bold)
+    };
+    let Some(TextItem::Seam { tail }) = s.items().get(1) else {
+        panic!("2 つ目は境目: {:?}", s.items());
+    };
+    let looks: Vec<_> = tail.iter().map(|(_, id)| look(*id)).collect();
+    assert_eq!(
+        looks,
+        [(default.height, false), (40.0, false), (50.0, true)]
+    );
+    assert_eq!(tail[0].1, StyleId::DEFAULT, "既定の見た目は既定のまま");
+    assert_eq!(look(s.glyph_styles()[0]), (default.height, true));
+    assert_eq!(look(s.glyph_styles()[1]), (60.0, false), "足した字");
+
+    // 字の無い追記をくり返しても表は増えない。
+    let mut again = after_append.clone();
+    again.apply_append(at_ms(0), |key| full.place_state(key));
+    assert_eq!(
+        place(&again, &balloon("0")),
+        place(&after_append, &balloon("0"))
+    );
+}
+
 // ── 次の塊の頭 ──
 
 #[test]

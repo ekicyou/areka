@@ -47,7 +47,7 @@ use crate::look::{StyleId, StyleTable};
 use crate::place::{PlaceKey, TextPlace};
 
 use crate::reveal_fade::RevealMode;
-use append::is_append_carrier;
+pub(crate) use append::is_append_carrier;
 use decoration::font_tag_tokens;
 pub use decoration::{BoxTraits, Decoration};
 pub use fades::FadingGlyph;

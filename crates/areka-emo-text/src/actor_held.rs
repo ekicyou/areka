@@ -38,6 +38,7 @@ impl TextLayerRuntime {
         while let Some(item) = self.held.pop_due(frame_now) {
             self.apply_held(item);
         }
+        self.last_frame = Some(frame_now);
         self.held.waiting_until()
     }
 

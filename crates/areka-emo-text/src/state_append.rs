@@ -14,7 +14,7 @@ use crate::look::StyleId;
 use crate::place::PlaceKey;
 
 /// 追記の始まりの合図か。
-pub(super) fn is_append_carrier(command: &CueCommand) -> bool {
+pub(crate) fn is_append_carrier(command: &CueCommand) -> bool {
     matches!(command.as_command_carrier(), Some((APPEND_TAG_CARRIER, _)))
 }
 
@@ -39,10 +39,6 @@ impl TextLayerState {
 
     /// 画面へ見せ終えた字を [`Self::apply_append`] が切らないよう、`at` より後の時刻を `at` に合わせる。
     /// `seen` は、そのスコープをどの時刻まで見せたかを答える（見せていなければ `None`）。
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "本番の合図の適用がまだ呼んでいない")
-    )]
     pub(crate) fn fit_to_seen(
         &mut self,
         at: TimePoint,
@@ -67,7 +63,7 @@ impl ActorTextState {
         let keep = self.reveal.visible(at);
         let cut = self.reveal.times.len() - keep;
         let end = self.end_of_glyphs(keep);
-        let tail = full.unwrap_or(self).rest_of_run(end, keep);
+        let mut tail = full.unwrap_or(self).rest_of_run(end, keep);
         if cut > 0 {
             self.items.truncate(end);
             self.glyph_styles.truncate(keep);
@@ -78,7 +74,13 @@ impl ActorTextState {
         self.reveal.restart_at = keep;
         self.anchor_end();
         if matches!(self.items.last(), Some(TextItem::Glyph { .. })) {
-            self.items.push(TextItem::Seam { tail });
+            // 全文だけが持つ見た目の番号は、この後に足す字が別の見た目に使う。自分の表へ登録し直す。
+            if let Some(full) = full {
+                for (_, id) in &mut tail {
+                    *id = self.adopt_style(&full.styles, *id);
+                }
+            }
+            self.items.push(TextItem::Seam { tail: tail.into() });
         }
         cut
     }
@@ -94,7 +96,7 @@ impl ActorTextState {
     }
 
     /// 項目 `item`（字なら通し番号 `glyph`）から、ひと続きが終わるまでの字。
-    fn rest_of_run(&self, item: usize, glyph: usize) -> Arc<[(Arc<str>, StyleId)]> {
+    fn rest_of_run(&self, item: usize, glyph: usize) -> Vec<(Arc<str>, StyleId)> {
         let mut styles = self.glyph_styles.iter().skip(glyph);
         let mut rest = Vec::new();
         for item in self.items.iter().skip(item) {
@@ -109,7 +111,7 @@ impl ActorTextState {
                 TextItem::LineBreak { .. } | TextItem::CursorMove { .. } => break,
             }
         }
-        rest.into()
+        rest
     }
 
     /// 範囲の列を、字を `keep` 個残した後の並びに合わせる（項目を切った後に呼ぶ）。

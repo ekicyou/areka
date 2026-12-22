@@ -31,7 +31,9 @@ use crate::region::{ScaleContract, TextRegion};
 use crate::reveal_fade::RevealMode;
 use crate::scroll_marker::{PlaceScroll, ResolvedMarkerPlacement, StopReason};
 use crate::sink::{EmoTextSink, TextMsg};
-use crate::state::{SpanKind, SurfaceKeyOutcome, TextLayerConfig, TextLayerState};
+use crate::state::{
+    SpanKind, SurfaceKeyOutcome, TextLayerConfig, TextLayerState, is_append_carrier,
+};
 use crate::surface::TextSurface;
 use crate::viewbox_draw::{DrawStats, ViewboxExecutor};
 use crate::wrap::WrapMode;
@@ -345,6 +347,8 @@ pub struct TextLayerRuntime {
     seen_graphics: Option<bevy_ecs::change_detection::Tick>,
     /// 届いた物の列（届いた順・`actor_held.rs` が足し、[`advance`](Self::advance) が当てる）。
     held: areka_sakura::held::HeldQueue<held::Held>,
+    /// 最後に進めたフレームの時刻（この時刻までに現れる字は見せ終えている・まだ進めていなければ `None`）。
+    last_frame: Option<dola::TimePoint>,
     /// トークの終わりを当ててから次の提示が終わるまで真（提示の終わりに作業の入れ物を戻す）。
     talk_released: bool,
     /// 前のフレームの提示の答えを左右した入力（`actor_present.rs` の門が比べて上書きする）。
@@ -412,6 +416,7 @@ impl TextLayerRuntime {
             surface_failed: HashMap::new(),
             seen_graphics: None,
             held: areka_sakura::held::HeldQueue::new(),
+            last_frame: None,
             talk_released: false,
             frame_whole: Default::default(),
             present_scratch: Default::default(),
@@ -481,7 +486,12 @@ impl TextLayerRuntime {
             | CueCommand::AnchorEnd
             | CueCommand::Wait => {}
         }
-        let box_missing = advance_state(&mut self.state, self.surface_resolver.as_deref(), cue);
+        let box_missing = if is_append_carrier(&cue.command) {
+            self.begin_append(cue.fire_time);
+            false
+        } else {
+            advance_state(&mut self.state, self.surface_resolver.as_deref(), cue)
+        };
         // 全消しの後だけ、作りたてと同じで面を持たない場所を外す（面を持つ場所は次のフレームで
         // 画面を消すので残す・空回しの写しでは呼ばない）。
         if matches!(cue.command, CueCommand::ClearAll) {
@@ -497,7 +507,15 @@ impl TextLayerRuntime {
 
     /// 先渡し（再生の前に渡された、これから届く合図の全部）を受け取る: 今の状態の写しで空回しし、
     /// 区間の全文を入れ替える。受け取りを `debug!` 1 行（合図の数・求めた区間の数）で残す。
+    /// 追記の台本なら列だけを控え、全文は合図を当てるとき（[`begin_append`](Self::begin_append)）に作る。
     fn preview_talk(&mut self, upcoming: &[TalkCue]) {
+        if self.lookahead.hold_append(upcoming) {
+            debug!(
+                cues = upcoming.len(),
+                "追記の台本の先渡しを受け取った——合図が届くまで区間の全文を替えない"
+            );
+            return;
+        }
         let sections =
             self.lookahead
                 .install(&self.state, self.surface_resolver.as_deref(), upcoming);
@@ -664,7 +682,7 @@ impl TextLayerRuntime {
     }
 
     /// 空回しをやり直す: 空回しの出発点（状態か `\s` の解決の閉包）を合図と
-    /// 無関係に変えた口の直後に呼ぶ。今の状態と解決の閉包で `reinstall` を呼ぶだけで、先渡しを
+    /// 無関係に変えた口と、追記の始まりの直後に呼ぶ。今の状態と解決の閉包で `reinstall` を呼ぶだけで、先渡しを
     /// 受け取っていなければ何も起きない。
     fn rehearse_again(&mut self) {
         self.lookahead
@@ -724,6 +742,9 @@ pub fn spawn_emo_text(
     });
     (EmoTextSink::new(tx), handle)
 }
+
+#[path = "actor_append.rs"]
+mod append;
 
 #[path = "actor_attach.rs"]
 mod attach;
