@@ -60,7 +60,7 @@ pub(crate) fn catalog_warns(events: &[CapturedEvent]) -> Vec<&str> {
 }
 
 /// 他者が読めないよう共有なしで開いたまま持つ（`fs::read` を I/O 失敗させる・有無の検査は通る）。
-pub(super) fn hold_exclusive(path: &Path) -> fs::File {
+pub(crate) fn hold_exclusive(path: &Path) -> fs::File {
     use std::os::windows::fs::OpenOptionsExt;
     fs::OpenOptions::new()
         .read(true)

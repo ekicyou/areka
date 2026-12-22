@@ -1,16 +1,19 @@
-//! 最上位のシェルの引き当てと入れる根の決定論テスト。
+//! シェルを探す 3 段と、最上位のシェルの引き当て・入れる根の決定論テスト。
 
 use std::path::{Path, PathBuf};
 
 use temp_path_kit::TempPath;
 
-use super::find_shared_shell;
-use crate::catalog::test_support::{junction, put, put_ghost_in, two_roots};
+use super::{ShellTier, find_shared_shell, find_shell, shell_tier, shells_for};
+use crate::catalog::test_support::{
+    catalog_warns, hold_exclusive, junction, put, put_ghost_in, two_roots,
+};
 use crate::catalog::{BasewareRoot, read_shell};
 use crate::catalog_roots::{
-    Aliases, BasewareRoots, InstallRoot, ShellAlias, StoreKind, install_root, overlaps_alias,
-    vet_aliases,
+    Aliases, BasewareRoots, Hidden, InstallRoot, ShellAlias, ShellHidden, StoreKind, install_root,
+    overlaps_alias, survey, vet_aliases,
 };
+use crate::test_log_capture::capture;
 
 /// `<base>/shell/<folder>/descript.txt` を置き、シェルのフォルダを返す。
 fn put_shell(base: &Path, folder: &str, descript: &str) -> PathBuf {
@@ -223,4 +226,255 @@ fn overlap_with_an_alias_follows_junctions_even_for_folders_not_yet_created() {
     let roots = roots.with_aliases(shell_aliases(&[&gone]));
     assert!(overlaps_alias(&roots, &dev.join("gONE")));
     assert!(!overlaps_alias(&roots, &dev.join("other")));
+}
+
+fn listed(roots: &BasewareRoots, ghost: &Path, include_hidden: bool) -> Vec<PathBuf> {
+    let shells = shells_for(roots, ghost, include_hidden).listed;
+    shells.into_iter().map(|e| e.dir).collect()
+}
+
+fn found(roots: &BasewareRoots, ghost: &Path, folder: &str) -> Option<PathBuf> {
+    find_shell(roots, ghost, folder).map(|e| e.dir)
+}
+
+fn hidden_in_emo2(folder: &str, hidden: &Path, by: &Path) -> ShellHidden {
+    ShellHidden {
+        ghost: "emo2".into(),
+        folder: folder.into(),
+        hidden: hidden.to_path_buf(),
+        by: by.to_path_buf(),
+    }
+}
+
+/// 根 `a`（ゴースト `emo2` を持つ）・`b` と、`emo2` のシェルのエイリアスを置く `work`。
+fn emo2_in_two_roots(label: &str) -> (TempPath, PathBuf, PathBuf, BasewareRoots, PathBuf, PathBuf) {
+    let (tmp, a, b, roots) = two_roots(label);
+    let ghost = put_ghost_in(&a.join("ghost"), "emo2", "name,E");
+    let work = tmp.child("work");
+    (tmp, a, b, roots, ghost, work)
+}
+
+#[test]
+fn shells_are_listed_alias_and_ghost_by_name_then_shared_in_root_order() {
+    let (_tmp, a, b, roots, ghost, work) = emo2_in_two_roots("catalog-shells-tiers");
+    let inner_z = put_shell(&ghost, "z", "name,Z");
+    let inner_b = put_shell(&ghost, "b", "name,B");
+    let alias = put_shell(&work, "m", "name,M");
+    let upper_y = put_shell(&a, "y", "name,Y");
+    let upper_x = put_shell(&a, "x", "name,X");
+    let lower = put_shell(&b, "a", "name,A");
+    let roots = roots.with_aliases(shell_aliases(&[&alias]));
+
+    let got = shells_for(&roots, &ghost, false);
+
+    assert_eq!(
+        listed(&roots, &ghost, false),
+        [inner_b, alias, inner_z, upper_x, upper_y, lower]
+    );
+    assert_eq!(got.hidden, []);
+}
+
+#[test]
+fn earlier_tiers_hide_shared_shells_of_the_same_folder_name() {
+    let (_tmp, a, b, roots, ghost, work) = emo2_in_two_roots("catalog-shells-tiers-hide");
+    let alias = put_shell(&work, "dev", "name,Alias");
+    let inner_dev = put_shell(&ghost, "DEV", "name,Inner");
+    let inner = put_shell(&ghost, "dress", "name,Inner");
+    let shared_dev = put_shell(&a, "Dev", "name,Shared");
+    let shared_dress = put_shell(&b, "Dress", "name,Shared");
+    let roots = roots.with_aliases(shell_aliases(&[&alias]));
+
+    let got = shells_for(&roots, &ghost, true);
+
+    assert_eq!(listed(&roots, &ghost, true), [alias.clone(), inner.clone()]);
+    assert_eq!(
+        got.hidden,
+        [
+            hidden_in_emo2("DEV", &inner_dev, &alias),
+            hidden_in_emo2("Dev", &shared_dev, &alias),
+            hidden_in_emo2("Dress", &shared_dress, &inner),
+        ]
+    );
+    let s = survey(&roots);
+    assert_eq!(
+        s.shell_hidden,
+        [hidden_in_emo2("DEV", &inner_dev, &alias)],
+        "調べの答えはエイリアスが隠したゴーストの下のシェルだけ"
+    );
+    assert_eq!(s.hidden, []);
+}
+
+#[test]
+fn upper_root_hides_the_same_shared_shell_and_the_survey_reports_it() {
+    let (_tmp, a, b, roots, ghost, _work) = emo2_in_two_roots("catalog-shells-roots-hide");
+    let upper = put_shell(&a, "dress", "name,A");
+    let lower = put_shell(&b, "Dress", "name,B");
+    let secret = put_shell(&a, "secret", "name,A\r\nmenu,hidden");
+    let below_secret = put_shell(&b, "secret", "name,B");
+
+    assert_eq!(listed(&roots, &ghost, false), std::slice::from_ref(&upper));
+    assert_eq!(
+        listed(&roots, &ghost, true),
+        [upper.clone(), secret.clone()]
+    );
+    assert_eq!(shells_for(&roots, &ghost, true).hidden, []);
+    let shell = |folder: &str, hidden, by| Hidden {
+        kind: StoreKind::Shell,
+        folder: folder.into(),
+        hidden,
+        by,
+    };
+    assert_eq!(
+        survey(&roots).hidden,
+        [
+            shell("Dress", lower, upper),
+            shell("secret", below_secret, secret)
+        ]
+    );
+}
+
+#[test]
+fn menu_hidden_shells_take_their_name_from_later_tiers() {
+    let (_tmp, a, _b, roots, ghost, work) = emo2_in_two_roots("catalog-shells-menu-hidden");
+    let alias = put_shell(&work, "one", "menu,hidden");
+    let inner = put_shell(&ghost, "two", "menu,hidden");
+    let one = put_shell(&a, "one", "name,1");
+    let two = put_shell(&a, "two", "name,2");
+    let roots = roots.with_aliases(shell_aliases(&[&alias]));
+
+    assert_eq!(listed(&roots, &ghost, false), Vec::<PathBuf>::new());
+    assert_eq!(listed(&roots, &ghost, true), [alias.clone(), inner.clone()]);
+    for include_hidden in [false, true] {
+        assert_eq!(
+            shells_for(&roots, &ghost, include_hidden).hidden,
+            [
+                hidden_in_emo2("one", &one, &alias),
+                hidden_in_emo2("two", &two, &inner)
+            ]
+        );
+    }
+    assert_eq!(found(&roots, &ghost, "ONE"), Some(alias));
+    assert_eq!(found(&roots, &ghost, "two"), Some(inner));
+}
+
+#[test]
+fn ghost_folder_without_descript_hides_the_shared_shell_unlisted() {
+    let (_tmp, a, _b, roots, ghost, _work) = emo2_in_two_roots("catalog-shells-bare");
+    let bare = ghost.join(r"shell\Dress");
+    std::fs::create_dir_all(&bare).unwrap();
+    let shared = put_shell(&a, "dress", "name,D");
+
+    let got = shells_for(&roots, &ghost, true);
+
+    assert_eq!(got.listed, []);
+    assert_eq!(got.hidden, [hidden_in_emo2("dress", &shared, &bare)]);
+    assert_eq!(found(&roots, &ghost, "dress"), None);
+    let other = put_ghost_in(&a.join("ghost"), "other", "name,O");
+    assert_eq!(found(&roots, &other, "dress"), Some(shared));
+}
+
+#[test]
+fn temporary_roots_and_ghost_folders_are_not_searched_for_shared_shells() {
+    let (_tmp, a, roots) = excluded_then_plain("catalog-shells-tiers-excluded");
+    let ghost = put_ghost_in(&a.join("ghost"), "emo2", "name,E");
+
+    assert_eq!(listed(&roots, &ghost, true), Vec::<PathBuf>::new());
+    assert_eq!(found(&roots, &ghost, "dress"), None);
+
+    let dir = put_shell(&a, "dress", "name,A");
+    assert_eq!(listed(&roots, &ghost, true), std::slice::from_ref(&dir));
+    assert_eq!(found(&roots, &ghost, "dress"), Some(dir));
+    assert_eq!(survey(&roots).hidden, []);
+}
+
+#[test]
+fn one_shell_is_found_in_the_first_tier_that_has_its_folder_name() {
+    let (_tmp, a, b, roots, ghost, work) = emo2_in_two_roots("catalog-shells-find-tiers");
+    let alias = put_shell(&work, "dev", "name,Alias");
+    let inner = put_shell(&ghost, "dress", "name,Inner");
+    put_shell(&ghost, "dev", "name,Inner");
+    put_shell(&a, "dev", "name,Shared");
+    let unread = put_shell(&a, "dress", "name,Shared");
+    let upper = put_shell(&a, "coat", "name,A\r\nmenu,hidden");
+    put_shell(&b, "coat", "name,B");
+    let roots = roots.with_aliases(shell_aliases(&[&alias]));
+
+    assert_eq!(found(&roots, &ghost, "DEV"), Some(alias));
+    assert_eq!(found(&roots, &ghost, "Coat"), Some(upper));
+    assert_eq!(found(&roots, &ghost, "name"), None);
+
+    let _held = hold_exclusive(&unread.join("descript.txt"));
+    let mut hit = None;
+    let events = capture(|| hit = found(&roots, &ghost, "Dress"));
+    assert_eq!(hit, Some(inner));
+    assert_eq!(catalog_warns(&events), Vec::<&str>::new());
+}
+
+#[test]
+fn names_that_are_paths_find_no_shell() {
+    let (_tmp, a, _b, roots, ghost, work) = emo2_in_two_roots("catalog-shells-find-paths");
+    let alias = put_shell(&work, "dev", "name,Alias");
+    put_shell(&ghost, "inner", "name,Inner");
+    let shared = put_shell(&a, "dress", "name,Shared");
+    put(&a.join("descript.txt"), "name,Above");
+    put(&shared.join(r"part\descript.txt"), "name,Part");
+    let roots = roots.with_aliases(shell_aliases(&[&alias]));
+
+    for name in [
+        "",
+        ".",
+        "..",
+        r"..\shell\dress",
+        r".\dress",
+        r"dress\part",
+        "dress/part",
+        r"dress\",
+        "../inner",
+        shared.to_str().unwrap(),
+        alias.to_str().unwrap(),
+    ] {
+        assert_eq!(found(&roots, &ghost, name), None, "{name:?}");
+    }
+}
+
+#[test]
+fn tier_of_a_shell_folder_is_shared_unless_it_is_the_ghosts_own_or_its_alias() {
+    let (tmp, a, _b, roots, ghost, work) = emo2_in_two_roots("catalog-shells-tier-of");
+    let alias = put_shell(&work, "dev", "name,Alias");
+    let inner = put_shell(&ghost, "dress", "name,Inner");
+    let shared = put_shell(&a, "dress", "name,Shared");
+    let other = put_ghost_in(&a.join("ghost"), "emo22", "name,O");
+    let roots = roots.with_aliases(shell_aliases(&[&alias]));
+    let shouted = |p: &Path| PathBuf::from(p.to_str().unwrap().to_uppercase());
+    let tier = |ghost: &Path, dir: &Path| shell_tier(&roots, ghost, dir);
+
+    assert_eq!(tier(&ghost, &alias), ShellTier::Alias);
+    assert_eq!(tier(&ghost, &shouted(&alias)), ShellTier::Alias);
+    assert_eq!(tier(&other, &alias), ShellTier::Shared);
+    assert_eq!(tier(&ghost, &inner), ShellTier::Ghost);
+    assert_eq!(tier(&ghost, &shouted(&inner)), ShellTier::Ghost);
+    assert_eq!(tier(&other, &inner), ShellTier::Shared);
+    assert_eq!(tier(&ghost, &shared), ShellTier::Shared);
+    assert_eq!(tier(&ghost, &tmp.child("unknown")), ShellTier::Shared);
+}
+
+#[test]
+fn without_shared_shells_the_list_is_the_alias_and_ghost_shells_only() {
+    let (_tmp, a, _b, roots, ghost, work) = emo2_in_two_roots("catalog-shells-empty");
+    let alias = put_shell(&work, "dev", "name,Alias");
+    let inner_dev = put_shell(&ghost, "dev", "name,Inner");
+    let master = put_shell(&ghost, "master", "name,M");
+    std::fs::create_dir_all(ghost.join(r"shell\bare")).unwrap();
+    let roots = roots.with_aliases(shell_aliases(&[&alias]));
+
+    let before = shells_for(&roots, &ghost, false);
+    assert_eq!(
+        listed(&roots, &ghost, false),
+        [alias.clone(), master.clone()]
+    );
+    assert_eq!(before.hidden, [hidden_in_emo2("dev", &inner_dev, &alias)]);
+
+    std::fs::create_dir_all(a.join(r"shell\bare")).unwrap();
+    assert_eq!(shells_for(&roots, &ghost, false), before);
+    assert_eq!(survey(&roots).hidden, []);
 }

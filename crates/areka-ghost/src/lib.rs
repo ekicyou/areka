@@ -11,7 +11,7 @@
 //!   （`GhostBootError`）。
 //! - [`catalog`] — ベースウェアの根の目録（ゴースト・シェル・バルーンの列挙と素性・同梱バルーン）。
 //! - [`catalog_roots`] — 根の並び（上ほど先に探す）と、フォルダ名・根の比べ方。
-//! - [`catalog_shells`] — 根の最上位の `shell/` のシェル。
+//! - [`catalog_shells`] — シェルを探す 3 段と、根の最上位の `shell/` のシェル。
 //! - [`config`] — 運行設定の値源解決（`KanadeConfig` 値源・shell descript 読解）。
 //! - [`dispatcher`] — 永続的な要求元と一時的な再生アクターの非対称吸収。
 //! - `dispatcher_hold`（crate 内） — dispatcher が持っている開始の扱い。
