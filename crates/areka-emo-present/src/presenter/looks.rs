@@ -90,6 +90,26 @@ impl TargetLooks {
         if self.is_empty() { plan } else { &self.plan }
     }
 
+    /// 画面に映せた値が在るか。
+    pub(super) fn has_shown(&self) -> bool {
+        !self.shown.is_empty()
+    }
+
+    /// 最後に表示した絵の計画 `plan` に、画面に映せた値を当てた計画（書き出し用）。当てなかった値の記録は、
+    /// 画面に映したときの [`Self::apply`] が済ませている。
+    pub(super) fn over_last_shown(&self, plan: &DrawPlan, atlas: &AtlasTable) -> DrawPlan {
+        let mut valued = empty_plan();
+        apply_looks(
+            plan,
+            atlas,
+            &self.shown,
+            &mut valued,
+            &mut LookScratch::default(),
+            &mut Vec::new(),
+        );
+        valued
+    }
+
     /// 今の値を画面に映せたことにする。
     pub(super) fn mark_shown(&mut self) {
         store(&mut self.shown, &self.values);

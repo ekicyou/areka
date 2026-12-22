@@ -15,6 +15,9 @@ use tracing::Level;
 #[path = "looks_redraw_tests.rs"]
 mod redraw;
 
+#[path = "looks_snapshot_tests.rs"]
+mod snapshot;
+
 const A: TargetId = TargetId(0);
 const B: TargetId = TargetId(1);
 const FACE: u32 = 1000;
