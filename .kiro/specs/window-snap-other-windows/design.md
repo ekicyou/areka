@@ -396,7 +396,7 @@ flowchart TB
 | 7.10 | 相手なし・見切れでは変えない | OsuwariFollow | `desired_beside` | — |
 | 7.11 | 入力先とほかの窓を変えない | WindowBeside | `SWP_NOACTIVATE`・自分の窓だけ書く | — |
 | 7.12 | 直すきっかけ | OtherWindowWatch, OsuwariFollow, WindowBeside | `request_check`・`request_order_check` | — |
-| 7.13 | 両立しない前後の順 | OsuwariFollow | `desired_beside` | — |
+| 7.13 | 輪になって座り合うゴーストの前後の順 | OsuwariFollow | `desired_beside` | — |
 | 8.1 | surfaces.txt の点 | OsuwariPoint の道 | `DefRef::OsuwariPoint`・`EmoWorld::osuwari_point` | — |
 | 8.2 | 書かれていない軸は base | OsuwariSeat | `window_points` | — |
 | 8.3 | 拡大率 | OsuwariGeometry | `scale_point` | — |
