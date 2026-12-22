@@ -147,6 +147,8 @@ mod long_script {
                         TextMsg::Close => "Close",
                         TextMsg::TalkEnded => "TalkEnded",
                         TextMsg::ChoiceWaitBegan => "ChoiceWaitBegan",
+                        TextMsg::ChoiceWaitKept => "ChoiceWaitKept",
+                        TextMsg::ChoiceWaitDropped => "ChoiceWaitDropped",
                     };
                     *m.entry(kind).or_default() += 1;
                     Ok(ControlFlow::Continue(()))

@@ -34,9 +34,12 @@ fn choice_with_ledger_of_other_talk_is_rejected() {
     let mut s = steady_some(TalkId(3), 6);
     s.choice = Some(ChoiceState {
         talk_id: TalkId(999),
+        since: TalkId(999),
         candidates: vec!["OnMenu".to_string()],
         deadline: None,
         phase: ChoicePhase::Waiting,
+        timeout_directive: None,
+        reached: true,
     });
     let (next, actions) = step(
         s,
@@ -55,9 +58,12 @@ fn choice_without_active_talk_is_rejected() {
     let mut s = steady_none(5);
     s.choice = Some(ChoiceState {
         talk_id: TalkId(3),
+        since: TalkId(3),
         candidates: vec!["OnMenu".to_string()],
         deadline: None,
         phase: ChoicePhase::Waiting,
+        timeout_directive: None,
+        reached: true,
     });
     let (next, actions) = step(
         s,

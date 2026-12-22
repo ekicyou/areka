@@ -17,7 +17,7 @@ impl StrictJudges for Judges {
     }
 }
 
-fn hooks() -> StrictHooks {
+pub(super) fn hooks() -> StrictHooks {
     StrictHooks {
         ghost: "さくら".into(),
         judges: Arc::new(Judges),

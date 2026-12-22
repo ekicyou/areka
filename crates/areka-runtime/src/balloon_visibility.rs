@@ -80,6 +80,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use areka_emo_text::actor::AddedAppendText;
 use areka_sakura::TalkId;
 use dola::{TimePoint, TimeSpan};
 
@@ -337,9 +338,12 @@ pub struct ScopeObservation {
     /// 既定は偽。偽なら窓だけで判断する。
     ///
     /// 中断と時間切れの対象は「窓が見えている、または箱に文字が出ている」scope である
-    /// （中断が箱を数えるのは掛け金が掛かったままの巡だけ・`hide_reaches_boxes`）。
+    /// （中断が箱を数えるのは箱の字が中断した台詞の物である巡だけ・`hide_reaches_boxes`）。
     /// 窓を出す判断（`decide_content`）はこの欄を読まない。
     box_showing: bool,
+    /// 本フレームにこの scope へ足された追記の字（`box_showing` は最後に提示したフレームの写しなので、
+    /// 足されたばかりの箱の字を含まない）。
+    append_text: Option<AddedAppendText>,
 }
 
 /// 本フレームの観測スナップショット。
@@ -423,7 +427,8 @@ pub struct BalloonVisibilityState {
     talk_id: Option<TalkId>,
     /// トークの止まった時刻（会話開始の信号で `None` へ戻す）。`None` はまだ見ていない。
     talk_end: Option<TimePoint>,
-    /// このトークの待ち時間（会話開始の信号で `Default` へ戻す・到着順に上書き）。
+    /// このトークの待ち時間（会話開始の信号で `Default` へ戻し、追記の信号では変えない・
+    /// 到着順に上書き）。
     talk_timeout: TalkTimeout,
     /// このトークで選択肢を出した（`ChoiceShown` で立て、会話開始の信号で戻す）。
     talk_had_choice: bool,
@@ -433,6 +438,11 @@ pub struct BalloonVisibilityState {
     /// （`crates/areka-emo-text/src/state.rs` の `RevealSchedule` が先の時刻まで決まっているため）。
     /// この掛け金が無いと、文の途中で止めたときだけ消えたバルーンが次の描画で戻ってくる。
     break_latch: bool,
+    /// 箱の字が、利用者の中断した台詞の物か（中断で立て、会話開始の信号で倒し、追記の信号では
+    /// 変えない）。追記では `break_latch` が解けても箱の字は前の台詞の物なので、別に持つ。
+    break_covers_boxes: bool,
+    /// 今のトークの始まりの時刻（会話開始か追記の信号の時刻）。
+    talk_start: Option<TimePoint>,
     /// 前フレームの抑止の成否（抑止解除エッジの検出用）。
     prev_suppressed: bool,
     /// 抑止による見送りのログを今回の抑止で既に 1 回出したか。
@@ -452,6 +462,21 @@ pub struct BalloonVisibilityState {
 }
 
 impl BalloonVisibilityState {
+    /// 利用者が中断したトークの始まりの時刻（その後に次のトークの始まりが届いていれば `None`）。
+    fn broken_talk_start(&self) -> Option<TimePoint> {
+        self.talk_start.filter(|_| self.break_latch)
+    }
+
+    /// `at` に始まった追記の、始まりの知らせがまだ届いていないか（文字の層だけが先に受け取った）。
+    fn is_unannounced_append(&self, at: TimePoint) -> bool {
+        Some(at) > self.talk_start
+    }
+
+    /// `at` に始まった追記の字が、利用者の中断したトークまでの物か。
+    fn is_broken_append(&self, at: TimePoint) -> bool {
+        self.break_latch && !self.is_unannounced_append(at)
+    }
+
     /// バルーンの差し替えで、その scope の可視の記憶を消す。
     ///
     /// 古い装着は消え、新しいバルーンは外部所有のまま隠れているので、可視の記憶を偽へ倒す
@@ -531,6 +556,10 @@ mod user_break_tests;
 #[cfg(test)]
 #[path = "balloon_visibility_forget_tests.rs"]
 mod forget_tests;
+
+#[cfg(test)]
+#[path = "balloon_visibility_append_tests.rs"]
+mod append_tests;
 
 #[cfg(test)]
 #[path = "balloon_visibility_box_tests.rs"]

@@ -92,3 +92,10 @@
 3. `\4` の「一定距離」の長さ。ukadoc に数が無いので、SSP の MCP で測る。
 4. `autoscroll` の指定が、台本の終わりで戻るか、次の台本まで続くか。
 5. 選択肢の待ちの後も、`\__w[時間]` の基準を置き直すか（ukadoc は「クリアかクリック待ち」と書く）。
+
+## 申し送り（balloon-append-tags より・2026-12-23）
+
+- `\C` で始まる台本は、前の台本の文字の続きに書き足す。文字の層は、まだ現れていない前の字を消し、残した字と次の字の間の改行と文字の位置の指定は残す（`crates/areka-emo-text/src/state_append.rs`）。
+- 論点: `\_n`（折り返さない）と `autoscroll` の指定を、追記の台本へ引き継ぐか。字の装飾・行き先・現れ方は引き継ぐ決まりにした（`doc/COMPAT_ARCHITECTURE.md` §8）。
+- 論点: `\__w[時間]` の基準を、追記の台本の始まりで置き直すか。
+- 参照: `.kiro/specs/completed/balloon-append-tags/design.md`。

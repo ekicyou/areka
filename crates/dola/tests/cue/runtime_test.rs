@@ -26,6 +26,8 @@ fn at_ms(millis: i64) -> TimePoint {
 mod barrier_tests;
 #[path = "runtime_test_broadcast_tests.rs"]
 mod broadcast_tests;
+#[path = "runtime_test_carried_choices_tests.rs"]
+mod carried_choices_tests;
 #[path = "runtime_test_choice_delivery_tests.rs"]
 mod choice_delivery_tests;
 #[path = "runtime_test_fire_time_tests.rs"]

@@ -36,7 +36,7 @@ pub(super) fn spawn_probe_talk() -> (TalkHandle, mpsc::Receiver<SakuraMsg>) {
 /// 既に消滅した talk のスタンドイン（中継の送出失敗を再現する）。
 ///
 /// body は `rx` を drop してから合図を送るので、合図の後に inbox へ送ると必ず `Err` になる。
-fn spawn_vanished_talk() -> TalkHandle {
+pub(super) fn spawn_vanished_talk() -> TalkHandle {
     let (gone_tx, gone_rx) = mpsc::channel::<()>();
     let (inbox, actor) = spawn_actor::<SakuraMsg, _>("probe-talk-vanished", move |rx| {
         drop(rx);
@@ -63,6 +63,7 @@ pub(super) fn state_fixture() -> StateFixture {
         state: DispatcherState {
             active: None,
             hold: TalkHold::new(None),
+            wait_kept: None,
             kanade: kanade_tx,
             sinks: Vec::new(),
             system_vars: test_system_vars(),

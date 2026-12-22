@@ -55,7 +55,7 @@ fn read_spec(spec: &str) -> Option<BindSpec> {
     })
 }
 
-/// 書かれた順に当てる。無い名前は warn!、mustselect の OFF は info!。
+/// 書かれた順に当てる。無い名前は warn!、着ている mustselect のパーツの OFF は info!。
 pub(crate) fn apply_bind_specs(
     specs: &[BindSpec],
     scope: u32,

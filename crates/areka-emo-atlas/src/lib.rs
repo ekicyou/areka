@@ -88,7 +88,7 @@ pub fn bake_with_limits(
 /// 記録を出さない焼きの入口。
 ///
 /// [`bake`] と同じ中身で焼き、戻り値も等しい。絵ごとの記録（抜き色の `debug!`・元画像が
-/// 0 寸の `warn!`・着せ替えの「無し」の絵の `debug!`・全透明の `warn!`）だけを出さない。
+/// 0 寸の `warn!`・全透明の `debug!`）だけを出さない。
 /// 動く絵の上限は [`bake`] と同じく [`AnimationLimits::current`] で決める。
 ///
 /// 動く絵の 3 本の `warn!` はこの入口でも出る。採寸の道で出ないのは採寸の読み手が動く絵の
@@ -129,8 +129,6 @@ fn bake_core(
     records: Records,
 ) -> BakeResult {
     let manifest = ManifestDeriver.derive(sets);
-    // 着せ替え（bind）のアニメーションからだけ参照される面の絵（全透明でも警告しない側）。
-    let bind_only = manifest::bind_only_paths(sets);
 
     let mut errors: Vec<crate::error::BakeError> = Vec::new();
     // この呼び出しで全コマを載せた動く絵の画素の合計（上限の判定に使う・呼び出しごとに 0 から）。
@@ -237,7 +235,7 @@ fn bake_core(
             )
         });
 
-        // 0 寸・全透明の element はゴースト制作者のミスの可能性が高いので警告する（ログだけで、生成結果は変えない）。
+        // 0 寸の element はゴースト制作者のミスの可能性が高いので警告する（ログだけで、生成結果は変えない）。
         if records.emits() && (trim.original.w == 0 || trim.original.h == 0) {
             tracing::warn!(
                 target: "areka_emo_atlas",
@@ -251,28 +249,16 @@ fn bake_core(
             && trim.placement.is_none()
             && frames.as_ref().is_none_or(|f| f.all_transparent())
         {
+            // 全透明の絵は意図して使われる（着せ替えの「無し」・面の大きさ揃え）ので警告にしない。
             // 動く絵の透明なコマは正当な 1 コマ。全部のコマが透明な動く絵にだけ出す。
-            if bind_only.contains(&(key.set.0, key.rel_path.clone())) {
-                // 着せ替えの「無し」の絵（作者の意図した空の絵）は警告せず記録だけ残す。
-                // 文言は数え直しで警告と混ざらないよう別にする。
-                tracing::debug!(
-                    target: "areka_emo_atlas",
-                    set = key.set.0,
-                    rel_path = key.rel_path.as_str(),
-                    original_w = trim.original.w,
-                    original_h = trim.original.h,
-                    "bake: element が全透明（α=0）で、着せ替え（bind）のアニメーションからだけ参照される面の絵です——着せ替えの「無し」の絵とみなし、警告しない"
-                );
-            } else {
-                tracing::warn!(
-                    target: "areka_emo_atlas",
-                    set = key.set.0,
-                    rel_path = key.rel_path.as_str(),
-                    original_w = trim.original.w,
-                    original_h = trim.original.h,
-                    "bake: element が全透明（α=0）でトリム後 0 寸です（ゴースト制作者ミスの可能性）"
-                );
-            }
+            tracing::debug!(
+                target: "areka_emo_atlas",
+                set = key.set.0,
+                rel_path = key.rel_path.as_str(),
+                original_w = trim.original.w,
+                original_h = trim.original.h,
+                "bake: element が全透明（α=0）でトリム後 0 寸です"
+            );
         }
 
         survivor_keys.push(key.clone());
@@ -374,7 +360,7 @@ mod emo2_e2e;
 #[cfg(test)]
 mod emo2_golden;
 
-// tracing ログ捕捉ハーネス（0 寸/全透明 warn の決定論 assert 用）。
+// tracing ログ捕捉ハーネス（0 寸/全透明の記録の決定論 assert 用）。
 #[cfg(test)]
 mod log_capture;
 

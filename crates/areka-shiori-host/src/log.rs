@@ -3,7 +3,8 @@
 #[cfg(test)]
 use std::cell::RefCell;
 
-/// `[helper]` の行の出口。標準エラーへ 1 行書く（host の読み手が `warn` で記録へ回す）。
+/// `[helper]` の行の出口。標準エラーへ 1 行書く（host の読み手が `warn` で記録へ回す。
+/// `HELPER_DEBUG_PREFIX` で始まる行だけは `debug`）。
 /// テストのときだけ同じスレッドの記録の列にも積む。
 pub(crate) fn helper_log(line: &str) {
     use std::io::Write;

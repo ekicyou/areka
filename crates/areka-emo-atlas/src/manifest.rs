@@ -5,9 +5,7 @@
 //! 参照をたどらなくても数え漏れは無い（負の番号・無い番号の参照は面を足さない）。
 //! 列挙結果は正規化パスで重複排除する。
 
-use std::collections::BTreeMap;
 use std::collections::BTreeSet;
-use std::collections::HashMap;
 
 use crate::normalize::AlphaParams;
 use crate::table::{AtlasKey, PictureKind, SetId};
@@ -79,56 +77,6 @@ impl ManifestDeriver {
     }
 }
 
-/// 着せ替え（`bind`）のアニメーションのパターンからだけ参照される面の絵の集合を求める。
-///
-/// 鍵は (セットの番号, 相対パス)。マニフェストの鍵と同じ綴り（`element.path.as_str()`）。
-/// 絵が入るのは、その絵を持つ面（持ち主）がどれも、同じセットのどこかのパターンから参照され、
-/// しかも参照するパターンがどれも、`bind` か `bind` を含む組み合わせのアニメーションに属するときだけ。
-/// 参照されない持ち主・`bind` でないアニメーションから参照される持ち主が 1 つでもあれば入れない
-/// （迷ったら警告の側）。負の番号・無い番号の参照と、欄 2 が面の番号でないメソッド
-/// （`start`・`stop`・`alternativestart`・`alternativestop`・`parallelstart`・`parallelstop`・
-/// `insert`・`move`）のパターンは数えない。抜き色の道か・α を持つかは見ない。
-pub(crate) fn bind_only_paths(sets: &[SurfaceSet<'_>]) -> BTreeSet<(u32, String)> {
-    let mut out = BTreeSet::new();
-    for (set_index, set) in sets.iter().enumerate() {
-        let set_id = set_index as u32;
-        let ids: BTreeSet<i64> = set.surfaces.iter().flat_map(surface_ids).collect();
-        // 面の番号 → bind だけから参照されているか（false＝bind でない参照が 1 つでもある）。
-        let mut referenced: HashMap<i64, bool> = HashMap::new();
-        for animation in set.surfaces.iter().flat_map(|s| &s.animations) {
-            let is_bind = animation.interval.needs_bind();
-            for pattern in &animation.patterns {
-                // 欄 2 が面の番号でない 8 語は面を指さない。
-                let names_animation = areka_parsers::shell::pattern_word(pattern.method.as_str())
-                    != areka_parsers::shell::PatternWord::Draw;
-                if !names_animation && ids.contains(&pattern.surface_id) {
-                    *referenced.entry(pattern.surface_id).or_insert(true) &= is_bind;
-                }
-            }
-        }
-        // 絵 → 持ち主がどれも bind だけから参照されているか。
-        let mut paths: BTreeMap<&str, bool> = BTreeMap::new();
-        for surface in set.surfaces {
-            // 多 id のブレスは全部の番号が bind だけから参照されるときだけ。
-            let owner_ids = surface_ids(surface);
-            let owner_ok = !owner_ids.is_empty()
-                && owner_ids
-                    .iter()
-                    .all(|id| referenced.get(id).copied().unwrap_or(false));
-            for element in &surface.elements {
-                *paths.entry(element.path.as_str()).or_insert(true) &= owner_ok;
-            }
-        }
-        out.extend(
-            paths
-                .into_iter()
-                .filter(|&(_, ok)| ok)
-                .map(|(path, _)| (set_id, path.to_string())),
-        );
-    }
-    out
-}
-
 /// ブレスの見出しの記述子が指す全部の番号（範囲を広げ、`!N`・`!a-b` を引く）。
 ///
 /// 記述子が除外だけのブレスは番号を持たない。包含の範囲の幅は parsers が上限をかける・除外の範囲は広げない。
@@ -156,9 +104,7 @@ mod tests {
     use super::*;
     use crate::table::{AtlasKey, SetId};
     use crate::test_support::{elem, set, surface};
-    use areka_parsers::shell::{
-        Animation, CombinedInterval, DrawMethod, Interval, Pattern, PatternWait, Surface,
-    };
+    use areka_parsers::shell::{Animation, DrawMethod, Interval, Pattern, PatternWait, Surface};
     use std::path::Path;
 
     // ---- 合成モデルビルダ（emo2 相当構造・実 fixture は `emo2_e2e.rs`）----
@@ -311,180 +257,6 @@ mod tests {
 
         let m2 = ManifestDeriver.derive(&sets);
         assert_eq!(keys_of(&m), keys_of(&m2));
-    }
-
-    // ---- 檻 T8: 着せ替え（bind）のアニメーションからだけ参照される面の絵----
-
-    /// 指定の interval を持つ単一 pattern のアニメーション（参照先は `ref_surface_id`）。
-    fn anim_with(anim_id: u32, interval: Interval, ref_surface_id: i64) -> Animation {
-        let mut a = bind_anim(anim_id, ref_surface_id);
-        a.interval = interval;
-        a
-    }
-
-    /// 基底の面 0 に `animations` を持たせ、持ち主の面 `owners` を並べたセットの集合を求める。
-    fn bind_only_of(animations: Vec<Animation>, owners: Vec<Surface>) -> BTreeSet<(u32, String)> {
-        let mut base_surface = surface(0, vec![elem(0, "surface0.png")]);
-        base_surface.animations = animations;
-        let mut surfaces = vec![base_surface];
-        surfaces.extend(owners);
-        let base = Path::new("shell/master");
-        bind_only_paths(&[set(&surfaces, base)])
-    }
-
-    fn null_key() -> (u32, String) {
-        (0, "purple/a/null.png".to_string())
-    }
-
-    /// T8 ⑴: `bind` だけから参照される持ち主の絵は入る。参照されない基底の面の絵は入らない。
-    #[test]
-    fn bind_only_paths_includes_bind_only_owner() {
-        let got = bind_only_of(
-            vec![bind_anim(0, 3000)],
-            vec![surface(3000, vec![elem(0, "purple/a/null.png")])],
-        );
-        assert_eq!(got, BTreeSet::from([null_key()]));
-    }
-
-    /// T8 ⑵: `bind+random` からの参照も着せ替えとして入る。
-    #[test]
-    fn bind_only_paths_includes_bind_random_owner() {
-        let got = bind_only_of(
-            vec![anim_with(0, Interval::BindRandom { k: 2 }, 3000)],
-            vec![surface(3000, vec![elem(0, "purple/a/null.png")])],
-        );
-        assert_eq!(got, BTreeSet::from([null_key()]));
-    }
-
-    /// 組み合わせは、`bind` を含むものからの参照だけが着せ替えとして入る。
-    #[test]
-    fn bind_only_paths_follows_bind_in_combinations() {
-        for (bind, once, word) in [
-            (true, false, Interval::Other("always".into())),
-            (true, false, Interval::Runonce),
-            (true, true, Interval::Random { k: 5 }),
-            (false, true, Interval::Random { k: 5 }),
-        ] {
-            let interval = Interval::Combined(Box::new(CombinedInterval { bind, once, word }));
-            let got = bind_only_of(
-                vec![anim_with(0, interval.clone(), 3000)],
-                vec![surface(3000, vec![elem(0, "purple/a/null.png")])],
-            );
-            let want = if bind {
-                BTreeSet::from([null_key()])
-            } else {
-                BTreeSet::new()
-            };
-            assert_eq!(got, want, "{interval:?}");
-        }
-    }
-
-    /// T8 ⑶: `runonce`・未知の語（`always`）からの参照は入らない。
-    #[test]
-    fn bind_only_paths_excludes_runonce_and_unknown_interval() {
-        for interval in [Interval::Runonce, Interval::Other("always".into())] {
-            let got = bind_only_of(
-                vec![anim_with(0, interval.clone(), 3000)],
-                vec![surface(3000, vec![elem(0, "purple/a/null.png")])],
-            );
-            assert!(
-                got.is_empty(),
-                "{interval:?} must not count as bind: {got:?}"
-            );
-        }
-    }
-
-    /// T8 ⑷: `bind` と `bind` でないの両方から参照される持ち主の絵は入らない。
-    #[test]
-    fn bind_only_paths_excludes_owner_also_referenced_by_non_bind() {
-        let got = bind_only_of(
-            vec![
-                bind_anim(0, 3000),
-                anim_with(1, Interval::Random { k: 3 }, 3000),
-            ],
-            vec![surface(3000, vec![elem(0, "purple/a/null.png")])],
-        );
-        assert!(got.is_empty(), "{got:?}");
-    }
-
-    /// T8 ⑸: どこからも参照されない持ち主の絵は入らない。
-    #[test]
-    fn bind_only_paths_excludes_unreferenced_owner() {
-        let got = bind_only_of(
-            Vec::new(),
-            vec![surface(3000, vec![elem(0, "purple/a/null.png")])],
-        );
-        assert!(got.is_empty(), "{got:?}");
-    }
-
-    /// T8 ⑹: 同じ絵を `bind` だけの面と参照されない面の両方が持つときは入らない。
-    #[test]
-    fn bind_only_paths_excludes_path_shared_with_unreferenced_owner() {
-        let got = bind_only_of(
-            vec![bind_anim(0, 3000)],
-            vec![
-                surface(3000, vec![elem(0, "purple/a/null.png")]),
-                surface(3001, vec![elem(0, "purple/a/null.png")]),
-            ],
-        );
-        assert!(got.is_empty(), "{got:?}");
-    }
-
-    /// T8 ⑺: 負の番号・無い番号の参照は数えない（`bind` の参照としても、持ち主を作る参照としても）。
-    #[test]
-    fn bind_only_paths_ignores_negative_and_missing_refs() {
-        // 負の番号・無い番号は bind でないアニメーションからでも、bind だけから参照される絵が入ることを崩さない。
-        let got = bind_only_of(
-            vec![
-                bind_anim(0, 3000),
-                anim_with(1, Interval::Runonce, -1),
-                anim_with(2, Interval::Runonce, 9999),
-            ],
-            vec![surface(3000, vec![elem(0, "purple/a/null.png")])],
-        );
-        assert_eq!(got, BTreeSet::from([null_key()]));
-        // 負の番号・無い番号の bind の参照だけでは、参照されない持ち主は入らない。
-        let got = bind_only_of(
-            vec![bind_anim(0, -1), bind_anim(1, 9999)],
-            vec![surface(3000, vec![elem(0, "purple/a/null.png")])],
-        );
-        assert!(got.is_empty(), "{got:?}");
-    }
-
-    /// T8 ⑻: 番号がアニメーションの番号のメソッド（`insert`・`start`・`alternativestart` など）の
-    /// パターンは面の参照と数えない（`bind` のアニメーションからでも持ち主を作らない・迷ったら警告の側）。
-    #[test]
-    fn bind_only_paths_ignores_patterns_whose_number_is_an_animation_id() {
-        for method in [
-            "insert",
-            "start",
-            "Alternative-Start",
-            "parallelstop",
-            "move",
-            " Mo_ve ",
-        ] {
-            let mut anim = bind_anim(0, 3000);
-            anim.patterns[0].method = DrawMethod::new(method.to_string());
-            let got = bind_only_of(
-                vec![anim],
-                vec![surface(3000, vec![elem(0, "purple/a/null.png")])],
-            );
-            assert!(got.is_empty(), "{method}: {got:?}");
-        }
-    }
-
-    /// T8 ⑼: 多 id のブレス（`surface1-3`）の絵は、ブレスの全部の番号が `bind` だけから参照されるときだけ入る。
-    #[test]
-    fn bind_only_paths_requires_every_id_of_range_brace() {
-        let mut eye = surface(1, vec![elem(0, "eye.png")]);
-        eye.targets = vec![areka_parsers::shell::AppendTarget::Range { start: 1, end: 3 }];
-        let got = bind_only_of(vec![bind_anim(0, 1)], vec![eye.clone()]);
-        assert!(got.is_empty(), "{got:?}");
-        let got = bind_only_of(
-            vec![bind_anim(0, 1), bind_anim(1, 2), bind_anim(2, 3)],
-            vec![eye],
-        );
-        assert_eq!(got, BTreeSet::from([(0, "eye.png".to_string())]));
     }
 
     /// 除外は番号から引く（`surface1-3,!2` は 1 と 3）。除外の範囲は広げないので、
