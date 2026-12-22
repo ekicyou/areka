@@ -77,3 +77,14 @@ WinUI3 で作った文章の窓も、設定の窓と同じ余白の取り方を�
 
 ## 起票の見積もり（main `bd05caa76`）
 4〜7 タスク（S）。要件定義は Opus で足りる。
+
+## 申し送り（readme-viewer より）
+
+Current State の「作り替えている最中」は終わり、`readme-viewer` は着地した。変わった事実:
+
+- 窓の中身は、題の帯ごと `window/mod.rs` の `whole_window` で包む。外すと、題の帯や空いた所を押した後に Esc が届かない（設定の窓も同じ）。
+- 本文は、題を鍵にした `ScrollViewer`（`text.rs` の `scroller`）。開いたときと中身が替わったときに本文へ焦点を頼み、↓ や Page Down がすぐ効く。タブの見出しで切り替えたときは頼まない。焦点を頼むことを固定する単体テストは無いので、作り替えたら実機で見る。
+- 下の端の行は `text.rs` の `footer`（ファイルの名前と文字コード・拡大率の選択欄）。塊の並びは `blocks.rs` で、字の大きさは `zoomed(size, zoom)` を通す。引用の線・記号と文の間・塊の上下・コードの内側の余白の 4 つは `blocks.rs` に在る。
+- 部品の数は、塊 1 つにつき最大 9（`one_block_never_takes_more_than_nine_parts`）。塊と押せるリンクは合わせて 1,000 個まで。タブや塊に部品を足すと、上限いっぱいの説明書で窓の応えない時間（今は最長 1.35 秒）が延びる。
+- 論点: 余白の数を寸法の表へ移すとき、`blocks.rs` の 4 つも移すか。
+- 参照先: `.kiro/specs/completed/readme-viewer/design.md`（TextWindow・BlockView）と `research.md` 15 章。

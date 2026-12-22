@@ -440,7 +440,7 @@ fn pixel_size(bytes: &[u8]) -> Option<(u32, u32)>;
 
 #### ReadmeWindow
 - `Request` に `runner: Option<TalkRunner>`、`ReadmeLoads` に `shown: Option<TalkRunner>` を足す。`request_load` が `readme::runner_of` で組み、`drain_readme_loads` が窓を頼む腕で `shown` へ移す。
-- 後から頼んだ説明書を残す。`Request` に頼んだ順の番号 `serial`、`ReadmeLoads` に最後に配った番号 `last_serial` と最後に出した番号 `shown_serial` を持つ。読み込みは頼みごとに別のスレッドなので、先に頼んだ重い説明書が後から届くことがある。`shown_serial` より前の番号の結果は、窓にも関連付けの道にも出さず、`debug!(event = "readme_window_outdated", seat, serial, shown)` を残す。預かった前面の戻しは、出さないときも送る。タブの無い記述と、土台が止まっていて何も出さなかったときは、`shown_serial` を進めない。
+- 後から頼んだ説明書を残す。`Request` に頼んだ順の番号 `serial`、`ReadmeLoads` に最後に配った番号 `last_serial` と最後に出した番号 `shown_serial` を持つ。読み込みは頼みごとに別のスレッドなので、先に頼んだ重い説明書が後から届くことがある。`shown_serial` より前の番号の結果は、窓にも関連付けの道にも出さず、`debug!(event = "readme_window_outdated", seat, serial, shown)` を残す。預かった前面の戻しは、出さないときも送る。窓を頼む道でタブの無い記述だったときと、土台が止まっていて何も出さなかったときは、`shown_serial` を進めない。読み込まずに OS へ渡す道（`open_now_by_os`）も番号を配って進めるので、まだ読んでいる前の頼みは後から開かない。
 - 窓を閉じても、最後の記述（画像のバイト列を含む）は `app.rs` の `texts` に残り、次の説明書を出したときに入れ替わる。閉じたときに `texts` から外すと、上流は待っている「窓を出す」頼みも一緒に捨てる。閉じている途中に届いた頼みを、開いた窓を前へ出す頼みと見分ける公開の口が無いので、外さない。
 - `pub(crate) fn open_link(world: &World, url: &str)`: 控えを写して `readme::open_link` を呼ぶ。控えが無ければ `error!(event = "readme_link_dropped", destination)`。
 - `icon_actions::dispatch` の腕: `Notice::LinkPressed { url } => readme_window::open_link(world, &url)`。
