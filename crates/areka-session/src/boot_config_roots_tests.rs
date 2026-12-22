@@ -264,3 +264,50 @@ fn boot_warns_once_per_shared_shell_id_clash() {
     assert_eq!(warned.len(), 1, "{events:?}");
     assert_eq!(warned[0].field_str("occasion"), Some("boot"));
 }
+
+/// ゴーストを argv で渡した起動でも、最上位のシェルの隠れと識別子のかぶりは記録する。
+/// 目録の外のゴーストも最上位のシェルを使うため。ゴーストの隠れは記録しない。
+#[test]
+fn boot_with_a_positional_ghost_still_records_shared_shells() {
+    let tmp = TempPath::under_target("cfg-roots-argv-shell");
+    let (top, low, roots) = two_roots(&tmp);
+    put_ghost(&top, "a", "");
+    put_ghost(&low, "a", "");
+    put_balloon(&top, DEFAULT_BALLOON_FOLDER);
+    for (root, folder, id) in [
+        (&top, "one", "same"),
+        (&low, "two", "same"),
+        (&low, "one", "other"),
+    ] {
+        let dir = root.join("shell").join(folder);
+        std::fs::create_dir_all(&dir).expect("フォルダを組む");
+        std::fs::write(
+            dir.join("descript.txt"),
+            format!("charset,UTF-8\nid,{id}\n"),
+        )
+        .expect("descript");
+    }
+    let request = BootRequest {
+        positional_ghost: Some(top.join("ghost").join("a")),
+        ..BootRequest::default()
+    };
+    let app_dir = tmp.child("app-profile");
+    let (got, events) = capture(|| {
+        resolve_boot_with(
+            Ok(resolved(&roots)),
+            &request,
+            &app_dir,
+            no_pick,
+            |_, dir| dir.to_path_buf(),
+        )
+    });
+    got.expect("決まる");
+    let hidden = events_named(&events, "root_hidden_item");
+    assert_eq!(hidden.len(), 1, "{events:?}");
+    assert_eq!(hidden[0].field_str("kind"), Some("shell"));
+    assert_eq!(
+        events_named(&events, "shared_shell_id_clash").len(),
+        1,
+        "{events:?}"
+    );
+}

@@ -64,6 +64,13 @@ pub(crate) fn shared_shells(
     )
 }
 
+/// 上の根の同じフォルダ名に隠れた最上位のシェル（ゴーストとバルーンの目録は読まない）。
+pub fn hidden_shared_shells(roots: &BasewareRoots) -> Vec<Hidden> {
+    let mut hidden = Vec::new();
+    shared_shells(roots, &mut hidden);
+    hidden
+}
+
 fn scan_shared_shells(root: &BasewareRoot) -> Vec<(SharedShell, bool)> {
     if !holds_shared_shells(root) {
         return Vec::new();

@@ -134,6 +134,17 @@ fn log_notes(skipped: &[RootSkip], memory_fell_back: bool, occasion: ReportOccas
 
 /// 隠れを 1 件 1 行で info（種類・フォルダ名・隠れた場所・隠した場所）＋件数を info（0 件も）。
 pub fn log_hidden(hidden: &[Hidden], occasion: ReportOccasion) {
+    log_hidden_items(hidden, occasion);
+    tracing::info!(
+        event = "roots_hidden_count",
+        count = hidden.len(),
+        occasion = occasion.as_str(),
+        "[RootsReport] 隠れの件数"
+    );
+}
+
+/// 隠れを 1 件 1 行で info（目録を読まない起動では件数を出さない）。
+pub fn log_hidden_items(hidden: &[Hidden], occasion: ReportOccasion) {
     let occ = occasion.as_str();
     for h in hidden {
         let kind = kind_name(h.kind);
@@ -147,12 +158,6 @@ pub fn log_hidden(hidden: &[Hidden], occasion: ReportOccasion) {
             "[RootsReport] 上の根の同じ名前に隠れた"
         );
     }
-    tracing::info!(
-        event = "roots_hidden_count",
-        count = hidden.len(),
-        occasion = occ,
-        "[RootsReport] 隠れの件数"
-    );
 }
 
 fn alias_kind_str(kind: AliasKind) -> &'static str {

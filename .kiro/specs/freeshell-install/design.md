@@ -139,6 +139,7 @@ crates/areka-runtime/src/
 └── shared_shell_resolve_tests.rs  # 段ごとの名前の照合・random・lastinstalled
 crates/areka-session/src/
 ├── shell_memory.rs                # World から記憶の置き場を決め、使い始めを記録する
+├── shell_memory_tests.rs
 └── shared_shell_boot_tests.rs     # 起動・読み直し・フォルダを開く
 crates/areka/src/
 ├── shared_shell_users.rs          # 変わった最上位のシェルを使っている席の記録
@@ -163,11 +164,15 @@ doc/freeshell.md                   # 作者向けの文書
 | `crates/areka-session/src/{shell_balloon_switch,reload,ghost_session_runtime}.rs` | 組み立ての依頼と読み直しの先 |
 | `crates/areka-session/src/{hooks,ghost_session,ghost_session_handle,runtime_boot}.rs` | 記憶の置き場を渡す |
 | `crates/areka-session/src/readme/opener.rs` | 自前の照合 `skin_by_name` を消し、`find_by_name_or_folder` を呼ぶ |
-| `crates/areka-session/src/boot_config.rs`・`roots/{user_root,report}.rs` | `StoreKind::Shell` の腕・識別子のかぶりの記録 |
+| `crates/areka-session/src/boot_config.rs`・`roots/{user_root,report}.rs` | `StoreKind::Shell` の腕・識別子のかぶりの記録。ゴーストを引数で直に渡した起動でも、最上位のシェルの隠れとかぶりは記録する |
+| `crates/areka-session/src/{ghost_switch_boot,ghost_switch_between}.rs` | 今のシェルをフォルダで持ち回る（5.5） |
+| `crates/areka-session/src/readme.rs` | テストから使う名前の出し直し |
 | `crates/areka/src/install/{judge,destination,procedure,worker,desk}.rs` | 断り（`failure_word` に `ReservedDirectory` → `unsupported`、`MissingShellDescript` → `invalid type`）・入れる根・隠れの記録・控え |
 | `crates/areka/src/update/{desk,worker,procedure}.rs` | エイリアスとの重なり・写し・変わったシェルの知らせ |
+| `crates/areka/src/install/startup.rs`・`crates/areka/src/update/mod.rs` | 入れた最上位のシェルのフォルダを持つ欄・印の説明文 |
+| `crates/sample-ghost-kit/examples/fold-samples.rs` | 新しい種別の置き場の写像 |
 | `crates/areka/src/roots/edit.rs` | 空の置き場の判断・変更のときのかぶりの記録 |
-| `doc/COMPAT_ARCHITECTURE.md`・`doc/ukadoc-coverage/ledger/assets.toml` | 要件 11.4・11.6 |
+| `doc/COMPAT_ARCHITECTURE.md`・`doc/ukadoc-coverage/ledger/{assets,shiori,sakura-script}.toml` | 要件 11.4・11.6 と、シェルの探し方・失敗の知らせを書いた既存の項目 |
 | `.kiro/specs/user-manual-book/brief.md` | 利用者向けの説明の中身を渡す節 |
 
 - `crates/areka/src/menu/shell_frame.rs`・`crates/areka/src/file_drop.rs`・`crates/areka/src/install/terms.rs` は変えない。メニューは `shells_for` の並びをそのまま出すので、最上位のシェルが後ろに並ぶ。
