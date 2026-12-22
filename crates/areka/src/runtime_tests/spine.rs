@@ -139,6 +139,11 @@ struct SeatChoices {
     boxes: Option<ShellBoxAssets>,
     /// `dola::now` の代わりに、現実の出来事に時刻を付ける時計。
     clock: Option<TalkClock>,
+    /// 表示の合図の線（送出端の複製をテストが入力の結線にも使うとき）。
+    lifecycle: Option<(
+        mpsc::Sender<TalkLifecycleSignal>,
+        mpsc::Receiver<TalkLifecycleSignal>,
+    )>,
     /// 5 本の受け口の後ろに足す受け口。
     extra_sinks: Vec<Box<dyn BootCueSink>>,
 }
@@ -527,7 +532,7 @@ impl SpineHarness {
         // talk スレッドの BalloonLifecycleSink が送出端、UI スレッドの RuntimeWiring が受信端
         // lifecycle_rx（バルーン可視性相が drain）を保持する。本番の 4 本目と同じ実 sink を
         // throwaway でなく登録する。
-        let (lifecycle_tx, lifecycle_rx) = mpsc::channel::<TalkLifecycleSignal>();
+        let (lifecycle_tx, lifecycle_rx) = choices.lifecycle.unwrap_or_else(mpsc::channel);
         let lifecycle_sink = BalloonLifecycleSink::new(lifecycle_tx, clock.clone());
         let (zorder_tx, zorder_rx) = mpsc::channel::<ZOrderDirective>();
 
@@ -738,6 +743,10 @@ mod alloc_talk_test_support_shiori;
 mod alloc_talk_tests;
 #[path = "alloc_talk_ways_tests.rs"]
 mod alloc_talk_ways_tests;
+#[path = "append_choice_tests.rs"]
+mod append_choice_tests;
+#[path = "append_script_test_support.rs"]
+mod append_script_test_support;
 #[path = "append_script_tests.rs"]
 mod append_script_tests;
 #[path = "spine_boot_smoke_tests.rs"]
