@@ -129,6 +129,7 @@ fn work_bitmap_is_remade_on_device_change() {
             mix: MixMode::default(),
             opacity: 1.0,
             sampling: None,
+            crop: None,
             world_mat: Matrix3x2::identity(),
             local_aabb: bounds,
             world_aabb: bounds,

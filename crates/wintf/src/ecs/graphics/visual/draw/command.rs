@@ -108,6 +108,9 @@ pub struct GroupLayer {
     /// `world_mat` が軸に沿わなければ、描く中身の局所の外接矩形でも切る（重なりが無ければ 1×1）。
     /// `sampling` が在れば、整数から 1/256 画素の内の辺はその整数とみなしてから丸める。
     pub local_aabb: Aabb,
+    /// 1 枚のうち、描き先へ載せる矩形（節の局所の DIP・`local_aabb` の中）。`None` なら全部。
+    /// `sampling` が在り、まとめのすぐ下の 1 つの節が全部を矩形で切り抜くときだけ在る。その切り抜きの命令は出ない。
+    pub crop: Option<Aabb>,
     /// 中身の範囲（根からの DIP）。節の部分木の世界の外接矩形と、切り抜きの後の有効な矩形の交わり。
     pub world_aabb: Aabb,
 }

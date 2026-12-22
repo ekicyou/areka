@@ -355,6 +355,7 @@ pub(crate) fn group_entry(
         hash_mix(group.mix, h);
         group.opacity.calc_hash(h);
         group.sampling.hash(h);
+        group.crop.unwrap_or(Aabb::EMPTY).calc_hash(h);
     }
     group.world_mat.calc_hash(&mut id);
     group.local_aabb.calc_hash(&mut id);

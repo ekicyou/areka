@@ -16,7 +16,7 @@ use bevy_ecs::hierarchy::ChildOf;
 use windows_numerics::{Matrix3x2, Vector2};
 
 /// `D2D1_COMPOSITE_MODE_BOUNDED_SOURCE_COPY`（このクレートの束縛に無い）。
-const BOUNDED_SOURCE_COPY: D2D1_COMPOSITE_MODE = 11;
+pub(super) const BOUNDED_SOURCE_COPY: D2D1_COMPOSITE_MODE = 11;
 
 fn group(mix: D2D1_COMPOSITE_MODE) -> VisualGroup {
     VisualGroup::new(MixMode::Composite(mix))

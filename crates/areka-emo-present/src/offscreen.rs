@@ -143,3 +143,11 @@ mod element_fit_warp_tests;
 #[cfg(test)]
 #[path = "element_alpha_warp_tests.rs"]
 mod element_alpha_warp_tests;
+
+#[cfg(test)]
+#[path = "look_warp_tests.rs"]
+mod look_warp_tests;
+
+#[cfg(test)]
+#[path = "look_group_warp_tests.rs"]
+mod look_group_warp_tests;

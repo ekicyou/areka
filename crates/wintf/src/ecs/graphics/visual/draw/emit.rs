@@ -477,7 +477,7 @@ unsafe fn draw_image(
 
 /// まとめ 1 つを描く。`inner` は中身の命令（対の `PushGroup`・`PopGroup` を含まない）。
 ///
-/// `SOURCE_OVER` で、節の局所→物理の変換が整数の平行移動なら、透明から始まるまとめの不透明度の層で描く
+/// `SOURCE_OVER` で `crop` が無く、節の局所→物理の変換が整数の平行移動なら、透明から始まるまとめの不透明度の層で描く
 /// （局所の画素の格子が的の格子と重なるので、作業用の絵を通す答えと同じ）。ほかは作業用の絵
 /// （[`group_image`]）を節の変換で `sampling`（無ければ `LINEAR`）・`mix` で描く。作業用の絵を作れなければ `error!` を残して
 /// まとめごと描かない。
@@ -493,7 +493,11 @@ fn draw_group(
     let on_grid = (to_px.m11, to_px.m12, to_px.m21, to_px.m22) == (1.0, 0.0, 0.0, 1.0)
         && to_px.m31.fract() == 0.0
         && to_px.m32.fract() == 0.0;
-    if on_grid && group.mix == MixMode::default() && !reads_destination(inner) {
+    if on_grid
+        && group.crop.is_none()
+        && group.mix == MixMode::default()
+        && !reads_destination(inner)
+    {
         let identity = Matrix3x2::identity();
         let params = D2D1_LAYER_PARAMETERS1 {
             contentBounds: outward_physical(group.world_aabb, root),
@@ -574,7 +578,7 @@ fn group_image(
         ended.ok()?;
     }
     let image = if group.opacity < 1.0 || group.sampling.is_some() {
-        wrapped_image(&slot, group.opacity, group.interpolation())?
+        wrapped_image(&slot, group)?
     } else {
         slot.bitmap.cast()?
     };
@@ -582,20 +586,31 @@ fn group_image(
     Ok(image)
 }
 
-/// 控えの絵を不透明度 `opacity`・補間 `interpolation` で描く `DrawBitmap` 1 件の命令の列。
-fn wrapped_image(
-    slot: &WorkSlot,
-    opacity: f32,
-    interpolation: D2D1_INTERPOLATION_MODE,
-) -> windows_core::Result<ID2D1Image> {
+/// 控えの絵の `group.crop` の所を、`group` の不透明度と補間で描く `DrawBitmap` 1 件の命令の列。
+fn wrapped_image(slot: &WorkSlot, group: &GroupLayer) -> windows_core::Result<ID2D1Image> {
     let dc = &slot.dc;
+    let sheet = group.local_aabb;
+    let part = group.crop.map(|c| D2D_RECT_F {
+        left: c.left() - sheet.left(),
+        top: c.top() - sheet.top(),
+        right: c.right() - sheet.left(),
+        bottom: c.bottom() - sheet.top(),
+    });
+    let part = part.as_ref().map(std::ptr::from_ref);
     // SAFETY: Windows API 境界。控えの DC と絵は同じ装置の生きている資源で、`BeginDraw` と `EndDraw` の対の中で記録する。
     unsafe {
         let list = dc.CreateCommandList()?;
         dc.SetTarget(&list);
         dc.SetTransform(&Matrix3x2::identity());
         dc.BeginDraw();
-        dc.DrawBitmap(&slot.bitmap, None, opacity, interpolation, None, None);
+        dc.DrawBitmap(
+            &slot.bitmap,
+            part,
+            group.opacity,
+            group.interpolation(),
+            part,
+            None,
+        );
         let ended = dc.EndDraw(None, None);
         dc.SetTarget(None);
         ended.ok()?;

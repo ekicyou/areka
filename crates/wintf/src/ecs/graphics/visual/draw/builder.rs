@@ -92,6 +92,7 @@ enum ClipKind {
 /// 範囲（部分木の世界の外接矩形と切り抜きの後の有効な矩形の交わり）が空か、世界の行列が潰れているか、
 /// 不透明度 0 で `SOURCE_OVER` なら部分木を間引く（親の範囲には入ったまま）。
 /// 世界の行列が軸に沿わないまとめは、`visited` の続きから中身の矩形を先読みし、1 枚の範囲をそれでも切る。
+/// 補間の指定の在るまとめの全部を 1 つの矩形が切り抜くなら、切り抜きの命令を出さず `GroupLayer::crop` へ移す。
 ///
 /// 切り抜きの図形を作れないか外接矩形を取れない節は `error!`（実体・HRESULT）を残し、子孫ごと飛ばす。
 ///
@@ -135,6 +136,8 @@ pub(crate) fn build(
     let mut open: Vec<(usize, DrawCommand, Aabb)> = Vec::new();
     // 間引いた節の深さ。これより深い間は子孫なので飛ばす。
     let mut culled_at: Option<usize> = None;
+    // まとめの `crop` へ移した切り抜きを持つ節。
+    let mut lifted: Option<Entity> = None;
     for (i, &(entity, depth)) in visited.iter().enumerate() {
         if let Some(d) = culled_at {
             if depth > d {
@@ -199,7 +202,9 @@ pub(crate) fn build(
                 continue;
             }
             Ok(ClipKind::NoClip) => (None, eff),
-            Ok(ClipKind::Clip { push, pop, new_eff }) => (Some((push, pop)), new_eff),
+            Ok(ClipKind::Clip { push, pop, new_eff }) => {
+                ((lifted != Some(entity)).then_some((push, pop)), new_eff)
+            }
         };
         // 不透明度の層は切り抜きの外側（根は訪れないので出ない）。
         let opacity = visual.clamped_opacity();
@@ -224,25 +229,40 @@ pub(crate) fn build(
                 continue;
             };
             let mut sheet = world_aabb.transform(inverse);
+            let to_local = shift.map_or(inverse, |(to_px, origin)| to_px * origin * inverse);
+            let inner = || visited[i + 1..].iter().take_while(|(_, d)| *d > depth);
             if !world.axis_aligned {
                 let own = content.map_or(Aabb::EMPTY, |c| c.local_aabb);
-                let to_local = shift.map_or(inverse, |(to_px, origin)| to_px * origin * inverse);
-                let inner = visited[i + 1..].iter().take_while(|(_, d)| *d > depth);
-                sheet =
-                    sheet.intersect(contents_aabb(own, inner.map(|(e, _)| *e), nodes, to_local));
-                if sheet.is_empty() {
-                    // 見える中身が無くても、重ね方によっては透明な 1 枚が下の画素を変える。
-                    sheet = Aabb::new(0.0, 0.0, 1.0, 1.0);
+                let inner = inner().map(|(e, _)| *e);
+                sheet = sheet.intersect(contents_aabb(own, inner, nodes, to_local));
+            }
+            let mut opacity = group.clamped_opacity();
+            let mut crop = None;
+            if group.sampling.is_some() && content.is_none() {
+                let children = inner().filter(|(_, d)| *d == depth + 1).map(|(e, _)| *e);
+                if let Some((child, rect)) = lone_crop(children, nodes, to_local) {
+                    lifted = Some(child);
+                    sheet = sheet.intersect(rect);
+                    crop = (!sheet.is_empty()).then_some(rect);
+                    if crop.is_none() {
+                        opacity = 0.0;
+                    }
                 }
             }
+            if sheet.is_empty() {
+                // 見える中身が無くても、重ね方によっては透明な 1 枚が下の画素を変える。
+                sheet = Aabb::new(0.0, 0.0, 1.0, 1.0);
+            }
+            let sheet = sheet_aabb(sheet, group.sampling.is_some());
             out.push(DrawCommand::PushGroup(GroupLayer {
                 entity,
                 version,
                 mix: group.mix,
-                opacity: group.clamped_opacity(),
+                opacity,
                 sampling: group.sampling,
                 world_mat: world.world_mat,
-                local_aabb: sheet_aabb(sheet, group.sampling.is_some()),
+                local_aabb: sheet,
+                crop: crop.map(|rect| rect.intersect(sheet)),
                 world_aabb,
             }));
             open.push((depth, DrawCommand::PopGroup, new_eff));
@@ -322,6 +342,28 @@ fn contents_aabb(
         all = all.union(c.transform(world.world_mat * to_local));
     }
     all
+}
+
+/// まとめのすぐ下の節 `children` が 1 つだけで、まとめの軸に沿う矩形の切り抜きを持てば、その節と、まとめの局所での
+/// 矩形。
+///
+/// 切り抜いた 1 枚を補間で広げると、外の透明な画素や端数で薄まった縁の画素が混ざり、切り抜きの外へ出る。切らずに
+/// 描いた 1 枚を載せるときに切れば、どちらも起きない。
+fn lone_crop(
+    mut children: impl Iterator<Item = Entity>,
+    nodes: &Query<NodeData>,
+    to_local: Matrix3x2,
+) -> Option<(Entity, Aabb)> {
+    let child = children.next().filter(|_| children.next().is_none())?;
+    let (visual, arrangement, world, ..) = nodes.get(child).ok()?;
+    let size = &arrangement.size;
+    let m = world.world_mat * to_local;
+    // 逆行列の誤差で残る傾きは、縁を 1/256 画素も動かさない。
+    let straight =
+        (m.m12 * size.width).abs() <= 1.0 / 256.0 && (m.m21 * size.height).abs() <= 1.0 / 256.0;
+    let rect = Aabb::new(0.0, 0.0, size.width, size.height).transform(m);
+    let framed = matches!(visual.clip, Some(ClipShape::Rectangle)) && straight;
+    (framed && !rect.is_empty()).then_some((child, rect))
 }
 
 /// まとめの 1 枚の範囲。局所へ写した矩形 `local` を整数へ外向きに丸める。`snap` なら、整数から 1/256 画素の

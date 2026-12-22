@@ -246,6 +246,7 @@ fn group(world_mat: Matrix3x2, mix: MixMode) -> Vec<DrawCommand> {
             mix,
             opacity: 1.0,
             sampling: None,
+            crop: None,
             world_mat,
             local_aabb: local,
             world_aabb: local.transform(world_mat),

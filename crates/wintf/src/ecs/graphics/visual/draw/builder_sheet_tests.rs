@@ -4,6 +4,7 @@ use super::super::*;
 use super::builder::*;
 use super::builder_tests::*;
 use crate::bindings::{D2D1_COMPOSITE_MODE_DESTINATION_IN, D2D1_INTERPOLATION_MODE_LINEAR};
+use crate::ecs::graphics::ClipShape;
 use crate::ecs::graphics::visual::placement::invert;
 use crate::numerics::*;
 use bevy_ecs::system::SystemState;
@@ -345,4 +346,117 @@ fn a_segment_cuts_its_sheet_the_same_as_the_root_does() {
         Aabb::new(0.0, 0.0, 24.0, 14.0),
         "部分の列",
     );
+}
+
+fn sampled() -> VisualGroup {
+    VisualGroup {
+        sampling: Some(D2D1_INTERPOLATION_MODE_LINEAR),
+        ..plain()
+    }
+}
+
+#[test]
+fn a_sampled_sheet_takes_over_the_one_crop_of_everything_inside() {
+    let quarter = rotation(90.0);
+    for transform in [scale(3.0, 3.0), scale(-3.0, 2.0), rotation(30.0), quarter] {
+        let mut world = World::new();
+        let root = world.spawn(Visual::default()).id();
+        let g = sheet(&mut world, root, (50.5, 40.25), transform, sampled());
+        let clip = group(&mut world, g, clipped(), at(1.25, 1.0, 10.0, 2.5));
+        let a = leaf(&mut world, clip, -1.25, -1.0);
+        let b = leaf(&mut world, clip, 4.0, 0.0);
+        let visited = fill(&mut world, root);
+        let mut state: SystemState<Query<NodeData>> = SystemState::new(&mut world);
+        let nodes = state.get(&world).unwrap();
+        for frame in [
+            TreeFrame::Root {
+                root,
+                root_name: None,
+            },
+            TreeFrame::Segment {
+                owner: g,
+                owner_name: None,
+                origin_px: (30, 20),
+                to_px: Matrix3x2::scale(1.5, 1.5),
+            },
+        ] {
+            let mut out = Vec::new();
+            build(
+                &mut out,
+                &factory(),
+                &unit_rect(),
+                INFINITE,
+                &nodes,
+                &frame,
+                &visited,
+            );
+            let drawn: Vec<Entity> = out
+                .iter()
+                .filter_map(|c| match c {
+                    DrawCommand::Draw(d) => Some(d.entity),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(drawn, [a, b]);
+            assert_eq!(out.len(), 4, "切り抜きの命令は出ない: {:?}", shape(&out));
+            let layer = layer_of(&out, g);
+            assert_eq!(layer.local_aabb, Aabb::new(1.0, 1.0, 10.0, 4.0));
+            let (crop, want) = (layer.crop.unwrap(), Aabb::new(1.25, 1.0, 10.0, 3.5));
+            let off = [
+                crop.left() - want.left(),
+                crop.top() - want.top(),
+                crop.right() - want.right(),
+                crop.bottom() - want.bottom(),
+            ];
+            assert!(off.iter().all(|d| d.abs() < 1e-3), "{crop:?}");
+        }
+    }
+}
+
+#[test]
+fn a_clip_that_does_not_frame_the_whole_sampled_sheet_stays_a_clip() {
+    type Change = fn(&mut World, Entity, Entity);
+    let build_with = |group_: VisualGroup, change: Change| {
+        let mut world = World::new();
+        let root = world.spawn(Visual::default()).id();
+        let g = sheet(&mut world, root, (0.0, 0.0), scale(2.0, 2.0), group_);
+        let clip = group(&mut world, g, clipped(), at(1.0, 1.0, 2.0, 2.0));
+        leaf(&mut world, clip, -1.0, -1.0);
+        change(&mut world, g, clip);
+        let out = flatten(&mut world, root, INFINITE);
+        let clips = out.iter().filter(|c| {
+            matches!(
+                c,
+                DrawCommand::PushClipRect(_) | DrawCommand::PushClipGeometry(_)
+            )
+        });
+        let layer = layer_of(&out, g);
+        (clips.count(), layer.crop.is_some(), layer.local_aabb)
+    };
+    let (cut, whole) = (Aabb::new(1.0, 1.0, 3.0, 3.0), Aabb::new(0.0, 0.0, 4.0, 4.0));
+    let nothing: Change = |_, _, _| {};
+    assert_eq!(build_with(sampled(), nothing), (0, true, cut), "較正");
+    assert_eq!(build_with(plain(), nothing), (1, false, whole), "補間なし");
+    let changes: [(&str, Change); 4] = [
+        ("兄弟が在る", |world, g, _| {
+            leaf(world, g, 0.0, 0.0);
+        }),
+        ("まとめが自分の中身を持つ", |world, g, clip| {
+            let picture = world.get::<Children>(clip).unwrap()[0];
+            let content = world.get::<VisualDrawContent>(picture).unwrap().clone();
+            world.entity_mut(g).insert(content);
+        }),
+        ("傾いた切り抜き", |world, _, clip| {
+            let tilted = VisualTransform(rotation(10.0));
+            world.entity_mut(clip).insert(tilted);
+        }),
+        ("角丸の切り抜き", |world, _, clip| {
+            world.get_mut::<Visual>(clip).unwrap().clip =
+                Some(ClipShape::RoundedRectangle { radius: 1.0 });
+        }),
+    ];
+    for (what, change) in changes {
+        let (clips, lifted, _) = build_with(sampled(), change);
+        assert_eq!((clips, lifted), (1, false), "{what}");
+    }
 }
