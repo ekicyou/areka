@@ -151,3 +151,9 @@
 - 先に要るもの: `balloon-append-tags`（`compile.rs` の頭の `ClearAll`）。`window-snap-other-windows`・`emo-text-color-glyph-reuse` とは 0。版の外では `talk-fast-forward`（この spec を先に）・`sakura-time-critical`・`seriko-script-triggers`。
 - 優先度の区分: A（10-21 開発者の依頼）。要件定義のモデル: Fable（主のトークのスレッドと dispatcher のスレッドが、流れを進める役を受け渡しながら全部の流れを時刻の順に配る並行の約束を新しく作る＝`02-parallel.md` の 6.5。何本も並べて流す約束の先例は無い）。
 - 本文の古い所: 「待ち行列は設計で禁じている」（`schedule/wait_queue.rs` からもトークが始まる）。seriko の `observe_cue` は起点の見積もりをしない（`actor_sink.rs` の `origin_set`）。`emo2_boot/{mod,talk_lifecycle}.rs` は `crates/areka-session/src/runtime_boot.rs` と `crates/areka-runtime/src/talk_lifecycle.rs`。2026-11-22 の申し送りの「`PositionCue` はトークの識別を持たない」は、時間つきの指令では古い（預かりの判定 `move_hold.rs` は今も通し番号で、論点は残る）。骨組みは `doc/ideas/novel-redesign-2026-11-20/02-parallel.md`（コードの行は当時の物）。
+
+## pasta との着地の順
+
+- 今の pasta には、区間の印を閉じない不具合が在る（pasta の spec `parallel-mark-close`）。閉じない区間は台本の終わりまで続き、後ろの台詞と `\-` が読み捨てられる。
+- areka のパラレルが入る版を出す前に、`parallel-mark-close` を入れた pasta を出し、同梱のゴーストの `pasta.dll` も更新する。
+- タスクの生成は、`balloon-append-tags` の着地と main の取り込みの後に行う（設計の「前提と申し送り」の引き直し 4 つの後）。
