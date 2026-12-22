@@ -1,6 +1,7 @@
 //! 試験用の v4 DLL と従来の口の偽の DLL を `ShioriEngine` で直に読む試験（x64 と i686 の両方で走る）。
 
 use super::*;
+use crate::log::take_helper_log;
 #[cfg(not(target_arch = "x86"))]
 use crate::proxy_test_support::native_legacy_testdll;
 use crate::proxy_test_support::{TestRoot, v4_copy};
@@ -124,25 +125,112 @@ fn v4_load_failure_does_not_fall_back_to_the_legacy_entries() {
     }
 }
 
+const V4_UNSUPPORTED: &str = "[helper] v4 で読めない: ";
+const V3_FAILED: &str = "[helper] v3 で読めない: ";
+const V4_NOT_EXPORTED: &str = "[helper] v4 で読めない: shiori_get_api の書き出しが無い";
+
+fn load_log(tag: &str, file_name: &str) -> (bool, Vec<String>) {
+    let (_root, dll, dir) = v4_copy(tag, file_name);
+    take_helper_log();
+    let loaded = ShioriEngine::load(&dll, Path::new(&dir), relay()).is_ok();
+    (loaded, take_helper_log())
+}
+
+fn marked(line: &str) -> String {
+    format!("{HELPER_DEBUG_PREFIX}{line}")
+}
+
+#[test]
+fn an_entry_failure_before_a_readable_entry_is_written_once_with_the_debug_mark() {
+    let (loaded, log) = load_log("engine-log-v3", "shiori_v4_v3.dll");
+    assert!(loaded);
+    let [line] = log.as_slice() else {
+        panic!("v4 の失敗の 1 行だけのはず: {log:?}");
+    };
+    assert!(line.starts_with(&marked(V4_UNSUPPORTED)), "{line}");
+}
+
+#[test]
+fn when_no_entry_is_readable_every_reason_is_rewritten_unmarked_before_the_final_failure() {
+    let (loaded, log) = load_log("engine-log-v3-loadfail", "shiori_v4_v3_loadfail.dll");
+    assert!(!loaded);
+    let [v4_marked, v3_marked, v4, v3, last] = log.as_slice() else {
+        panic!("印つき 2 行・印なし 2 行・最後の失敗のはず: {log:?}");
+    };
+    assert!(v4.starts_with(V4_UNSUPPORTED), "{v4}");
+    assert!(v3.starts_with(V3_FAILED), "{v3}");
+    assert_eq!([v4_marked, v3_marked], [&marked(v4), &marked(v3)]);
+    assert_eq!(last, "[helper] SHIORI を読めない: LoadFailed");
+}
+
+#[cfg(target_arch = "x86")]
+#[test]
+fn a_legacy_load_failure_also_rewrites_the_reasons_and_leaves_the_final_line_to_the_caller() {
+    const ENV_FAIL: &str = "AREKA_SHIORI_TESTDLL_LOADU_FAIL";
+    let _serial = crate::proxy_test_support::LOADU_SERIAL
+        .lock()
+        .unwrap_or_else(|e| e.into_inner());
+    let root = TestRoot::new("engine-log-loadu-fail");
+    let dll = root.path().join("shiori_loadu.dll");
+    std::fs::copy(crate::proxy_test_support::resolve_loadu_testdll(), &dll)
+        .expect("copy shiori_loadu.dll into load_dir");
+    take_helper_log();
+    // SAFETY: この env を読み書きするテストは LOADU_SERIAL で直列化している。
+    unsafe { std::env::set_var(ENV_FAIL, "1") };
+    let result = ShioriEngine::load(&dll, root.path(), relay());
+    // SAFETY: 同上（LOADU_SERIAL 保持中）。
+    unsafe { std::env::remove_var(ENV_FAIL) };
+    match result {
+        Err(EngineLoadError::Legacy(ProxyError::LoadReturnedFalse { .. })) => {}
+        Err(e) => panic!("expected LoadReturnedFalse, got {e:?}"),
+        Ok((_, ack)) => panic!("failing loadu loaded as {ack:?}"),
+    }
+    assert_eq!(
+        take_helper_log(),
+        [
+            marked(V4_NOT_EXPORTED),
+            "[helper] SHIORI 初期化の入口: loadu".to_string(),
+            V4_NOT_EXPORTED.to_string(),
+        ]
+    );
+}
+
 #[cfg(not(target_arch = "x86"))]
 #[test]
 fn legacy_only_dll_is_refused_outside_x86() {
     let root = TestRoot::new("engine-legacy-native");
     let dll = root.path().join("shiori.dll");
     std::fs::copy(native_legacy_testdll(), &dll).expect("copy shiori.dll into load_dir");
+    take_helper_log();
     match ShioriEngine::load(&dll, root.path(), relay()) {
         Err(EngineLoadError::Discover(FailReason::NoAllowedEntry)) => {}
         Err(e) => panic!("expected NoAllowedEntry, got {e:?}"),
         Ok((_, ack)) => panic!("legacy-only DLL loaded as {ack:?}"),
     }
+    assert_eq!(
+        take_helper_log(),
+        [
+            marked(V4_NOT_EXPORTED),
+            V4_NOT_EXPORTED.to_string(),
+            "[helper] SHIORI を読めない: NoAllowedEntry".to_string(),
+        ]
+    );
 }
 
 #[cfg(target_arch = "x86")]
 #[test]
 fn x86_still_loads_shiori_dll_through_the_legacy_entry() {
     let (root, dll) = crate::proxy_test_support::copy_testdll_into_unique_target_dir("engine-load");
+    take_helper_log();
     let (mut engine, ack) = ShioriEngine::load(&dll, root.path(), relay()).expect("legacy load");
     assert_eq!(ack, LoadAck::Legacy);
+    assert_eq!(
+        take_helper_log(),
+        [
+            marked(V4_NOT_EXPORTED),
+            "[helper] SHIORI 初期化の入口: load".to_string(),
+        ]
+    );
     let res = engine.request(b"GET SHIORI/3.0\r\nCharset: UTF-8\r\nID: OnTestValue\r\n\r\n");
     assert!(
         res.starts_with(b"SHIORI/3.0 "),

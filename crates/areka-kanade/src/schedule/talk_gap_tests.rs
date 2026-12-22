@@ -649,9 +649,12 @@ fn choice_timeout_release_of_the_marked_talk_is_completed() {
     let mut s = marked_talk_playing();
     s.choice = Some(ChoiceState {
         talk_id: MARKED,
+        since: MARKED,
         candidates: vec!["OnMenu".to_string()],
         deadline: Some(at_ms(2_000)),
         phase: ChoicePhase::Waiting,
+        timeout_directive: None,
+        reached: true,
     });
     let (s, actions) = step(s, Input::Tick { now: at_ms(2_000) }, &cfg());
     assert_eq!(expect_get_call(&actions[0]).0, "OnChoiceTimeout");

@@ -105,6 +105,8 @@ pub(crate) fn diagnose(
             | Instruction::End
             | Instruction::Clear
             | Instruction::Quit
+            | Instruction::Append
+            | Instruction::NoChoiceTimeout
             | Instruction::SystemVar(_)
             | Instruction::Raw(_) => {}
         }

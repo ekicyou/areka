@@ -22,7 +22,14 @@ use crate::reactor_thread::{self, BodyLink, EventSender, Waker};
 
 static STARTED: AtomicBool = AtomicBool::new(false);
 
-type Slot = Mutex<Option<Outcome>>;
+/// 受け口の中身。
+#[derive(Default)]
+struct Received {
+    opened: bool,
+    outcome: Option<Outcome>,
+}
+
+type Slot = Mutex<Received>;
 
 /// 主スレッドの側の土台の取っ手（主スレッドだけが持つ）。
 pub struct Foundation {
@@ -159,14 +166,17 @@ impl Foundation {
     pub fn open(&mut self, at: ScreenPoint, part: PartDescription) -> PendingOutcome {
         match self.ledger.open() {
             Admission::Send(ticket) => {
-                let slot = Arc::new(Mutex::new(None));
+                let slot = Arc::new(Slot::default());
                 self.slots.insert(ticket, Arc::downgrade(&slot));
                 self.send(Job::Open { ticket, at, part });
                 PendingOutcome { ticket, slot }
             }
             Admission::Answered(ticket, outcome) => PendingOutcome {
                 ticket,
-                slot: Arc::new(Mutex::new(Some(outcome))),
+                slot: Arc::new(Mutex::new(Received {
+                    opened: false,
+                    outcome: Some(outcome),
+                })),
             },
         }
     }
@@ -229,6 +239,12 @@ impl Foundation {
         while let Ok(event) = self.events.try_recv() {
             if let Event::Notice(notice) = event {
                 self.notices.push(notice);
+                continue;
+            }
+            if let Event::PartOpened { ticket } = event {
+                if let Some(slot) = self.slots.get(&ticket).and_then(Weak::upgrade) {
+                    lock(&slot).opened = true;
+                }
                 continue;
             }
             self.ended |= matches!(event, Event::Ended(_));
@@ -329,7 +345,7 @@ impl Foundation {
     fn place(&mut self, resolved: Vec<Resolved>) {
         for Resolved { ticket, outcome } in resolved {
             match self.slots.remove(&ticket).and_then(|slot| slot.upgrade()) {
-                Some(slot) => *lock(&slot) = Some(outcome),
+                Some(slot) => lock(&slot).outcome = Some(outcome),
                 None => info!(
                     event = "reactor_outcome_discarded",
                     ticket,
@@ -348,14 +364,19 @@ fn release(thread: ActorHandle) {
     }
 }
 
-fn lock(slot: &Slot) -> std::sync::MutexGuard<'_, Option<Outcome>> {
+fn lock(slot: &Slot) -> std::sync::MutexGuard<'_, Received> {
     slot.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl PendingOutcome {
     /// 結果が届いていれば 1 回だけ返す。
     pub fn take(&mut self) -> Option<Outcome> {
-        lock(&self.slot).take()
+        lock(&self.slot).outcome.take()
+    }
+
+    /// 部品が画面に開いたことが伝わったか（結果を取った後も残る）。
+    pub fn opened(&self) -> bool {
+        lock(&self.slot).opened
     }
 }
 

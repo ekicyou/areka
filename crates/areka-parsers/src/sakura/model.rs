@@ -45,6 +45,10 @@ pub enum Instruction {
     End,
     /// クリア `\c`。
     Clear,
+    /// 前の台詞への書き足し `\C`（先頭に在るときだけ働く・見分けは消費側）。
+    Append,
+    /// 選択肢を時間切れにしない `\*`。
+    NoChoiceTimeout,
     /// 終了 `\-`。
     Quit,
     /// システム変数 `%username`（展開なしトークン）。

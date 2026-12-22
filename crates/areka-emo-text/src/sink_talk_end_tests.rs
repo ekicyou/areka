@@ -1,10 +1,10 @@
-//! 文字の線のトークの終わりと選択待ちの始まりの檻。
+//! 文字の線のトークの終わりと選択待ちの印の檻。
 //!
 //! 実 `spawn_ui` の UI ドレイン（本テストスレッド＝pump スレッド）で固定する:
 //! cue を送った複製を落とすと `TalkEnded` が cue の後に 1 回届く／登録の原本と cue を送らなかった複製は
-//! 送らない／`choice_wait_began` が `ChoiceWaitBegan` として cue と同じ順で届く／`spawn_emo_text` の
+//! 送らない／選択待ちの始まり・引き継ぎ・引き継ぎの終わりが cue と同じ順で届く／`spawn_emo_text` の
 //! ドレインが始まりで押下の口を開き、終わりで全部の場所を済みにして口を閉じ、次のトークの先渡しでも
-//! 口を閉じる／2 つの印（終わり・始まり）は 3 つの受け口のうち印の受け口へだけ渡る／送れないときの記録は
+//! 済みにして口を閉じる／トークの印は 3 つの受け口のうち印の受け口へだけ渡る／送れないときの記録は
 //! 警告・エラー 1 行ずつ。
 //!
 //! 選択待ちに入ったかの欄は外から読めないので、公開の押下の口 `settle_choices_at` が効くか
@@ -75,16 +75,20 @@ fn original_and_silent_clones_send_no_talk_end() {
     drop(talk);
 }
 
-/// 選択待ちの始まりは cue と同じ口へ積まれ、積んだ順に（終わりより前に）届く。
+/// 選択待ちの始まりと引き継ぎは cue と同じ口へ積まれ、積んだ順に（終わりより前に）届く。引き継いだ待ちの
+/// 終わりは登録の原本から積まれ、原本はそれでもトークの終わりを送らない。
 #[test]
-fn choice_wait_began_arrives_in_the_same_order_as_cues() {
-    let (original, records) = spawn_message_drain("emo-text-talk-end-test");
+fn choice_wait_marks_arrive_in_the_same_order_as_cues() {
+    let (mut original, records) = spawn_message_drain("emo-text-talk-end-test");
     let mut talk = original.clone();
     let (c0, c1) = (choice("0", "a"), choice("0", "b"));
     talk.emit(c0.clone());
     talk.emit(c1.clone());
     talk.choice_wait_began();
+    talk.choice_wait_kept();
     drop(talk);
+    original.choice_wait_dropped();
+    drop(original);
     pump_until_idle();
     assert_eq!(
         *records.lock().expect("records"),
@@ -92,17 +96,23 @@ fn choice_wait_began_arrives_in_the_same_order_as_cues() {
             TextMsg::Cue(c0),
             TextMsg::Cue(c1),
             TextMsg::ChoiceWaitBegan,
+            TextMsg::ChoiceWaitKept,
             TextMsg::TalkEnded,
+            TextMsg::ChoiceWaitDropped,
         ],
-        "始まりは cue と同じ線で、積んだ順に届く"
+        "印は cue と同じ線で、積んだ順に届く"
     );
-    drop(original);
 }
 
-/// 終わりと始まりは 3 つ目の受け口（印の受け口）へそのまま渡り、`on_cue`・`on_upcoming` は呼ばれない。
+/// トークの印は 3 つ目の受け口（印の受け口）へそのまま渡り、`on_cue`・`on_upcoming` は呼ばれない。
 #[test]
 fn talk_marks_route_to_the_mark_receiver_only() {
-    for msg in [TextMsg::TalkEnded, TextMsg::ChoiceWaitBegan] {
+    for msg in [
+        TextMsg::TalkEnded,
+        TextMsg::ChoiceWaitBegan,
+        TextMsg::ChoiceWaitKept,
+        TextMsg::ChoiceWaitDropped,
+    ] {
         let got = std::cell::RefCell::new(None);
         let result = handle_text_msg_with::<String>(
             msg.clone(),
@@ -130,7 +140,7 @@ fn mark_receiver_failure_propagates_as_err() {
     assert_eq!(result, Err("busy".to_string()));
 }
 
-/// 送れないとき: 終わりは警告 1 行、始まりはエラー 1 行（どちらも panic しない）。
+/// 送れないとき: 終わりは警告 1 行、選択待ちの 3 つの印はエラー 1 行ずつ（どちらも panic しない）。
 #[test]
 fn undeliverable_marks_log_one_line_each() {
     let (original, _records) = spawn_message_drain("emo-text-talk-end-test");
@@ -142,12 +152,18 @@ fn undeliverable_marks_log_one_line_each() {
         count_levels(|| talk.emit(instant("0", CueCommand::Text("届かない".into()))));
     assert_eq!(emitted.error, 1, "前提: 停止後の emit はエラー 1 行");
 
-    let ((), began) = count_levels(|| talk.choice_wait_began());
-    assert_eq!(
-        (began.warn, began.error),
-        (0, 1),
-        "始まりを積めなければエラー 1 行"
-    );
+    for mark in [
+        EmoTextSink::choice_wait_began,
+        EmoTextSink::choice_wait_kept,
+        EmoTextSink::choice_wait_dropped,
+    ] {
+        let ((), lost) = count_levels(|| mark(&mut talk));
+        assert_eq!(
+            (lost.warn, lost.error),
+            (0, 1),
+            "選択待ちの印を積めなければエラー 1 行"
+        );
+    }
 
     let ((), ended) = count_levels(|| drop(talk));
     assert_eq!(
@@ -212,13 +228,16 @@ fn drain_settles_every_place_and_closes_the_press_on_talk_end() {
     });
 }
 
-/// 次のトークの先渡しを受けたドレインも押下の口を閉じる。
+/// 次のふつうのトークの先渡しを受けたドレインも、全部の場所を済みにして押下の口を閉じる。
 #[test]
 fn drain_closes_the_press_on_the_next_talk_preview() {
     let (runtime, original, mut talk) = drain_with_choices();
     talk.choice_wait_began();
     talk.preview(&[]);
     pump_until_idle();
+    assert!(!active(&runtime, "0"), "先渡しでスコープ 0 が済む");
+    assert!(!active(&runtime, "1"), "先渡しでスコープ 1 も済む");
+    runtime.borrow_mut().apply_cue(&choice("0", "c"));
     runtime.borrow_mut().settle_choices_at(&balloon("0"));
     assert!(active(&runtime, "0"), "先渡しの後は押下の口が閉じている");
     drop((talk, original));

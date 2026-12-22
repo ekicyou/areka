@@ -121,7 +121,7 @@ C で版を上げたら、`.kiro/steering/tech.md` の依存の一覧の版の�
 
 ### コミットごとの検証
 
-どれも排他テストの机は要らない。
+3 はワークスペース全体のビルドなので、下の「全体テスト」と同じ形で排他テストの机を取り、ビルドが終わったら（成否によらず）すぐ `return` する。ほかは机が要らない。
 
 1. `cargo deny check`
 2. `cargo about generate --workspace about.hbs -o THIRD-PARTY-NOTICES.md`（差分はこのコミットに入れる）

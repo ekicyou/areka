@@ -101,7 +101,7 @@ pub enum CommandConsumer {
     /// `state_decoration.rs` が運搬名で自己選別して適用する）。キーは第 1 引数
     /// （`bold`／`color`／`height` …）で分かれないので、登記は選別子なしの 1 行である
     /// （`bold`／`color`／`height` …）で分かれないので、登記は選別子なしの 1 行である。
-    /// 印の合図 `*`（`\![*]`・`%*`）も選別子なしの 1 行で担当する。
+    /// 印の合図 `*`（`\![*]`・`%*`）と追記の合図 `\C` の運搬名も選別子なしの 1 行で担当する。
     TextLayer,
     /// ゴーストの切替のタグの担当消費者
     /// （[`ChangeCueSink`](super::change_cue::ChangeCueSink)）。名前だけでは決まらず、
@@ -366,6 +366,7 @@ const CANONICAL_ROWS: &[(&str, Option<&str>, CommandConsumer)] = {
         ("enter", Some("nouserbreakmode"), UserBreakSink),
         ("leave", Some("nouserbreakmode"), UserBreakSink),
         (areka_sakura::contract::FONT_TAG_CARRIER, None, TextLayer),
+        (areka_sakura::contract::APPEND_TAG_CARRIER, None, TextLayer),
         (areka_sakura::contract::SCOPE_TAG_CARRIER, None, Seriko),
         ("change", Some("ghost"), ChangeSink),
         ("change", Some("shell"), SwitchSink),

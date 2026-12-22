@@ -451,13 +451,13 @@ pub enum NamedBindResult {
     NoNamespace,
     /// (カテゴリ, パーツ) が宣言に無い。
     NotFound,
-    /// mustselect のカテゴリの脱衣は外さない（正典・解除不可）。
+    /// 今着ている mustselect のカテゴリのパーツは外さない（正典・解除不可）。
     MustSelectKept { id: u32 },
 }
 
 /// 名前で 1 パーツを当てる決め方（名前の解決 → 方針 → 当てる）。画面の `\![bind]` と
 /// `--dump-bind` が共有する。複数可でないカテゴリの着衣は排他置換、
-/// 複数可の着衣は加算・mustselect 以外の脱衣は除去、mustselect の脱衣は外さない。
+/// 複数可の着衣は加算・mustselect 以外の脱衣は除去、今着ている mustselect のパーツの脱衣は外さない。
 pub fn apply_named_bind(
     states: &mut crate::state::ScopeStates,
     resolver: &BindResolver,
@@ -473,7 +473,7 @@ pub fn apply_named_bind(
         return NamedBindResult::NotFound;
     };
     let policy = resolver.policy(ns, category);
-    if !on && policy == BindChoicePolicy::MustSelect {
+    if !on && policy == BindChoicePolicy::MustSelect && states.worn_binds(scope).contains(id) {
         return NamedBindResult::MustSelectKept { id };
     }
     let outcome = if on && policy != BindChoicePolicy::Multiple {

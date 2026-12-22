@@ -8,24 +8,25 @@
 //!
 //! # 文字の数えと文字の列の間の決まり
 //!
-//! 文字の列（スコープごと）の序数は消去で振り直される（現れなかった文字を末尾から捨て、次の塊が
+//! 文字の列（スコープごと）の序数は消去と追記の始まりで振り直される（現れなかった文字を末尾から捨て、次の塊が
 //! その序数を使う）。そこで、生きている数え（見えている面ごと）はいつも
 //! 「列の頭の序数 ≤ 数え済みの序数 ≤ 列の文字の総数」を保つ:
 //!
 //! - 構える・現すときは、その時刻までに現れた文字の数から数え始める（[`revealed_at`]）。
 //! - 刻みの最後に数えを今現れている数まで進め、列はそこまでしか刈り込まない（[`settle_talk`]）。
-//! - 消去の知らせでは、列を切り詰めた直後に、捨てた序数のうち数え済みより前の数だけ数え済みを下げる
+//! - 消去と追記の始まりの知らせでは、列を切り詰めた直後に、捨てた序数のうち数え済みより前の数だけ数え済みを下げる
 //!   （[`observe_talk_cue`]）。数えた字の数は保つ（消去の前に数えた字は、字の時刻が後ろへ動いた後に
 //!   捨てられた字も数えたまま）。
 //!
 //! だから文字の窓が尋ねる序数（前の判定までの数え済み以後・今現れている数より前）は必ず列に在り、
-//! 消去の後に届く文字は必ず「まだ数えていない文字」として数えられる（新しい台詞の頭で口が止まらない）。
+//! 消去や追記の始まりの後に届く文字は必ず「まだ数えていない文字」として数えられる（新しい台詞の頭で口が止まらない）。
 
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 
 use areka_emo_compose::{PatternState, SurfaceKeyOutcome, TextRoute};
 use areka_parsers::sakura::MARKER_COMMAND;
+use areka_sakura::contract::APPEND_TAG_CARRIER;
 use areka_sakura::{ActorKey, CueCommand, TalkCue};
 use dola::TimePoint;
 
@@ -264,8 +265,8 @@ pub(super) fn glyph_wall(feed: Option<&TalkFeed>, glyph: u64, now: TimePoint) ->
 /// 合図 1 件を種類で振り分け、`cue.actor` の字の行き先と字の列へ当てる（文字の層と同じ順と見分け）。
 ///
 /// `\s` は文字の層の規則の答えで行き先を動かし、名前の形の `\b` は今の面の箱を選び（無い名前でも
-/// 記録しない）、字・選択肢・印は行き先の場所へ積む。消去は現れなかった字を捨て（`\c` は行き先の場所、
-/// 全消去は全部のスコープの全部の場所）、捨てた序数でそのスコープの全部の数えを揃える。字の列は
+/// 記録しない）、字・選択肢・印は行き先の場所へ積む。消去と追記の始まりは現れなかった字を捨て（`\c` は行き先の場所、
+/// 全消去と追記の始まりは全部のスコープの全部の場所・行き先を戻すのは全消去だけ）、捨てた序数でそのスコープの全部の数えを揃える。字の列は
 /// 行き先か字が初めて届いたときに作る。
 pub(super) fn observe_talk_cue(
     feeds: &mut HashMap<ActorKey, TalkFeed>,
@@ -293,6 +294,16 @@ pub(super) fn observe_talk_cue(
         CueCommand::Custom { .. } if matches!(cue.command.as_command_carrier(), Some((name, _)) if name == MARKER_COMMAND) =>
         {
             feed_of(feeds, scope).push_mark(at, cue.duration);
+        }
+        CueCommand::Custom { .. }
+            if matches!(
+                cue.command.as_command_carrier(),
+                Some((APPEND_TAG_CARRIER, _))
+            ) =>
+        {
+            for (scope, feed) in feeds.iter_mut() {
+                realign_scope(armed, scope, &feed.cut_unrevealed(at));
+            }
         }
         CueCommand::Clear => {
             if let Some(feed) = feeds.get_mut(scope) {

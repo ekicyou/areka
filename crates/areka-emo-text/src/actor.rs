@@ -31,7 +31,9 @@ use crate::region::{ScaleContract, TextRegion};
 use crate::reveal_fade::RevealMode;
 use crate::scroll_marker::{PlaceScroll, ResolvedMarkerPlacement, StopReason};
 use crate::sink::{EmoTextSink, TextMsg};
-use crate::state::{SpanKind, SurfaceKeyOutcome, TextLayerConfig, TextLayerState};
+use crate::state::{
+    SpanKind, SurfaceKeyOutcome, TextLayerConfig, TextLayerState, is_append_carrier,
+};
 use crate::surface::TextSurface;
 use crate::viewbox_draw::{DrawStats, ViewboxExecutor};
 use crate::wrap::WrapMode;
@@ -287,8 +289,14 @@ pub struct TextLayerRuntime {
     /// 箱の `font.name` のフォントファイルを探す場所の順（シェル → ゴースト）。
     /// 箱の束の受け取りが入れ、フォントファイルを読み込む側が読む。本番の呼び手はまだ無い継ぎ目。
     box_font_dirs: Vec<PathBuf>,
-    /// 「箱を隠す印」の立っているスコープ（`actor_box.rs` の `hide_boxes`）。台詞の頭（`ClearAll`）で下ろす。
-    hidden_boxes: BTreeSet<ActorKey>,
+    /// 「箱を隠す印」の立っているスコープ（`actor_box.rs` の `hide_boxes`）。台詞の頭（`ClearAll`）か、
+    /// 追記で字が足されたとき（`actor_append.rs`）に下ろす。
+    hidden_boxes: BTreeMap<ActorKey, append::HiddenScope>,
+    /// 最後に始まった追記（全消しで消える・`actor_append.rs`）。
+    append: Option<append::CurrentAppend>,
+    /// 利用者の中断で止まったトークの始まりの時刻（この時刻までに始まった追記は、遅れて届いても
+    /// 隠す印を下ろさない・`actor_append.rs`）。
+    closed_until: Option<dola::TimePoint>,
     /// 今のシェルの箱の束の置き場所の表（箱の束の受け取りが入れ、毎フレームの箱の同期が引く）。
     box_layout: BoxLayout,
     /// 箱の場所 → 登録済みの置き場所（`routing`・`layout_input` と対・`actor_box.rs` の `sync_boxes`）。
@@ -322,10 +330,9 @@ pub struct TextLayerRuntime {
     /// 全文の先読みを入れ直した回数（`install`・`reinstall`・`forget_boxes` を呼ぶ 3 か所で 1 つ進める・
     /// 配置の覚えの鍵）。`lookahead.rs` を変えずに入れ直しを見分けるための数。
     lookahead_rev: u64,
-    /// このトークが選択待ちに入ったか（文字の線の `ChoiceWaitBegan` で真・`TalkEnded` と次のトークの
-    /// 先渡しで偽）。真のときだけ押下の口 [`settle_choices_at`](Self::settle_choices_at) が場所を済ませる。
-    /// トークは 1 体のゴーストで同時に 1 本なので、場所ごとでなくランタイムに 1 つ。
-    choice_wait_open: bool,
+    /// 選択肢の待ちの状態（`actor_choice_wait.rs`）。トークは 1 体のゴーストで同時に 1 本なので、
+    /// 場所ごとでなくランタイムに 1 つ。
+    choice_wait: choice_wait::ChoiceWait,
     /// 場所 → 手動の送りの状態。書くのは `actor_scroll.rs`・提示（`actor_present.rs`）・
     /// 本ファイルの消去の腕・箱の登録を外す口だけ。
     scrolls: HashMap<PlaceKey, PlaceScroll>,
@@ -345,6 +352,8 @@ pub struct TextLayerRuntime {
     seen_graphics: Option<bevy_ecs::change_detection::Tick>,
     /// 届いた物の列（届いた順・`actor_held.rs` が足し、[`advance`](Self::advance) が当てる）。
     held: areka_sakura::held::HeldQueue<held::Held>,
+    /// 最後に進めたフレームの時刻（この時刻までに現れる字は見せ終えている・まだ進めていなければ `None`）。
+    last_frame: Option<dola::TimePoint>,
     /// トークの終わりを当ててから次の提示が終わるまで真（提示の終わりに作業の入れ物を戻す）。
     talk_released: bool,
     /// 前のフレームの提示の答えを左右した入力（`actor_present.rs` の門が比べて上書きする）。
@@ -392,7 +401,9 @@ impl TextLayerRuntime {
             balloon_label: HashMap::new(),
             surface_resolver: None,
             box_font_dirs: Vec::new(),
-            hidden_boxes: BTreeSet::new(),
+            hidden_boxes: BTreeMap::new(),
+            append: None,
+            closed_until: None,
             box_layout: BoxLayout::default(),
             box_sites: HashMap::new(),
             box_shell_size: HashMap::new(),
@@ -404,7 +415,7 @@ impl TextLayerRuntime {
             shown_boxes: HashMap::new(),
             lookahead: TalkLookahead::default(),
             lookahead_rev: 0,
-            choice_wait_open: false,
+            choice_wait: Default::default(),
             scrolls: HashMap::new(),
             balloon_markers: HashMap::new(),
             box_markers: BTreeMap::new(),
@@ -412,6 +423,7 @@ impl TextLayerRuntime {
             surface_failed: HashMap::new(),
             seen_graphics: None,
             held: areka_sakura::held::HeldQueue::new(),
+            last_frame: None,
             talk_released: false,
             frame_whole: Default::default(),
             present_scratch: Default::default(),
@@ -465,6 +477,7 @@ impl TextLayerRuntime {
                 self.choice_snapshot.clear();
                 // 箱を隠す印は次の台詞の頭まで。
                 self.hidden_boxes.clear();
+                self.append = None;
                 self.forget_all_manual(StopReason::Cleared);
             }
             // 他コマンドは全域クリアを要さない。`Cursor` の warn-once は純粋層 `state.apply_cue` が担い、
@@ -481,7 +494,22 @@ impl TextLayerRuntime {
             | CueCommand::AnchorEnd
             | CueCommand::Wait => {}
         }
-        let box_missing = advance_state(&mut self.state, self.surface_resolver.as_deref(), cue);
+        let glyphs = self.glyphs_at(&place);
+        let box_missing = if is_append_carrier(&cue.command) {
+            self.begin_append(cue.fire_time);
+            false
+        } else {
+            advance_state(&mut self.state, self.surface_resolver.as_deref(), cue)
+        };
+        if self.glyphs_at(&place) > glyphs {
+            self.note_added_glyphs(&place);
+        }
+        if matches!(cue.command, CueCommand::Choice { .. }) {
+            self.settle_late_choice(&place);
+        }
+        if matches!(cue.command, CueCommand::Clear) {
+            self.settle_scope_choices(&cue.actor);
+        }
         // 全消しの後だけ、作りたてと同じで面を持たない場所を外す（面を持つ場所は次のフレームで
         // 画面を消すので残す・空回しの写しでは呼ばない）。
         if matches!(cue.command, CueCommand::ClearAll) {
@@ -497,7 +525,15 @@ impl TextLayerRuntime {
 
     /// 先渡し（再生の前に渡された、これから届く合図の全部）を受け取る: 今の状態の写しで空回しし、
     /// 区間の全文を入れ替える。受け取りを `debug!` 1 行（合図の数・求めた区間の数）で残す。
+    /// 追記の台本なら列だけを控え、全文は合図を当てるとき（[`begin_append`](Self::begin_append)）に作る。
     fn preview_talk(&mut self, upcoming: &[TalkCue]) {
+        if self.lookahead.hold_append(upcoming) {
+            debug!(
+                cues = upcoming.len(),
+                "追記の台本の先渡しを受け取った——合図が届くまで区間の全文を替えない"
+            );
+            return;
+        }
         let sections =
             self.lookahead
                 .install(&self.state, self.surface_resolver.as_deref(), upcoming);
@@ -596,54 +632,6 @@ impl TextLayerRuntime {
             .any(|(key, s)| key.actor == *actor && s.has_live_choice())
     }
 
-    /// 押下の口: 選択待ちに入った後なら、場所の選択肢を済みにし、当たり行の写しと強調から
-    /// 済んだ選択肢をその場で外す（提示を待たない・`Clear` と同じ原子性）。
-    /// 選択待ちに入る前は何もしない（kanade が捨てる押下なので、押し直せるまま残す）。
-    pub fn settle_choices_at(&mut self, place: &PlaceKey) {
-        if !self.choice_wait_open {
-            debug!(actor = %place.actor, "選択待ちの前の押下——選択肢を済みにしない（押し直せるまま）");
-            return;
-        }
-        if self.state.settle_choices_at(place) {
-            self.drop_settled_choices(place);
-        }
-    }
-
-    /// 文字の線の `ChoiceWaitBegan`: このトークが選択待ちに入ったと覚える。
-    fn note_choice_wait_began(&mut self) {
-        self.choice_wait_open = true;
-    }
-
-    /// 選択待ちに入ったかの欄を戻す（`TalkEnded` と次のトークの先渡し）。
-    fn close_choice_wait(&mut self) {
-        self.choice_wait_open = false;
-    }
-
-    /// 文字の線のトークの終わり: 全部の場所の選択肢を済みにし、押下の口と同じく写しと強調を揃える。
-    fn settle_all_choices(&mut self) {
-        self.state.settle_all_choices();
-        let places: Vec<PlaceKey> = self.state.places().map(|(key, _)| key.clone()).collect();
-        for place in &places {
-            self.drop_settled_choices(place);
-        }
-    }
-
-    /// 場所の当たり行の写しから済んだ選択肢の行を外し（アンカーの行は残る）、済んだ選択肢を指す
-    /// 強調を `None` にする。
-    fn drop_settled_choices(&mut self, place: &PlaceKey) {
-        let Some(state) = self.state.place_state(place) else {
-            return;
-        };
-        if let Some(rows) = self.choice_snapshot.get_mut(place) {
-            rows.retain(|row| !is_settled_ordinal(state, row.ordinal));
-        }
-        if let Some(hover) = self.choice_hover.get_mut(place)
-            && hover.is_some_and(|ordinal| is_settled_ordinal(state, ordinal))
-        {
-            *hover = None;
-        }
-    }
-
     /// 「押せる範囲があるか」の照会（選択肢かアンカー・種類を問わない）。
     ///
     /// スコープの**どの場所か**（普通のバルーン・箱）に範囲の記録があれば真。ホバーと押下の
@@ -664,7 +652,7 @@ impl TextLayerRuntime {
     }
 
     /// 空回しをやり直す: 空回しの出発点（状態か `\s` の解決の閉包）を合図と
-    /// 無関係に変えた口の直後に呼ぶ。今の状態と解決の閉包で `reinstall` を呼ぶだけで、先渡しを
+    /// 無関係に変えた口と、追記の始まりの直後に呼ぶ。今の状態と解決の閉包で `reinstall` を呼ぶだけで、先渡しを
     /// 受け取っていなければ何も起きない。
     fn rehearse_again(&mut self) {
         self.lookahead
@@ -725,11 +713,17 @@ pub fn spawn_emo_text(
     (EmoTextSink::new(tx), handle)
 }
 
+#[path = "actor_append.rs"]
+mod append;
+
 #[path = "actor_attach.rs"]
 mod attach;
 
 #[path = "actor_box.rs"]
 mod boxes;
+
+#[path = "actor_choice_wait.rs"]
+mod choice_wait;
 
 #[path = "actor_forget.rs"]
 mod forget;
@@ -757,6 +751,7 @@ fn is_settled_ordinal(state: &crate::state::ActorTextState, ordinal: usize) -> b
         .any(|span| span.ordinal == ordinal && state.is_settled_choice(span))
 }
 
+pub use append::AddedAppendText;
 pub use boxes::ShownBox;
 #[cfg(test)]
 pub(crate) use present::choice_ranges;

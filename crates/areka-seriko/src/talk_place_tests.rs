@@ -158,6 +158,26 @@ fn clear_all_drops_every_place_and_resets_the_destination() {
     );
 }
 
+/// 追記の始まりは全部の場所の発火時刻より後の字を捨て（ちょうどの字は残す）、全部の場所の前の字を
+/// 無しにする。行き先は箱 `kami` のまま。
+#[test]
+fn append_drops_every_place_and_keeps_the_destination() {
+    let routing = routing();
+    let mut feed = two_places_of_four(&routing);
+    feed.select_box(&routing, "kami");
+
+    assert_eq!(feed.cut_unrevealed(at_ms(100)), [4, 5, 6, 7]);
+    assert_eq!(feed.route.dest(), &boxed(&routing, "kami"));
+    assert_eq!(times_from(&feed, 0), at_each(&[0, 0, 100, 100]));
+
+    // 箱 `fuda` も普通のバルーンも塊の頭 110 から（前の字から続けば 150 と 160）。
+    feed.select_box(&routing, "fuda");
+    feed.push_chunk(at_ms(110), ms(50), 1);
+    feed.follow_surface(&routing, SurfaceKeyOutcome::Show(0));
+    feed.push_chunk(at_ms(110), ms(60), 1);
+    assert_eq!(times_from(&feed, 4), at_each(&[110, 110]));
+}
+
 /// `あ\![*]いう`（「あ」は 0 から 50 ms・印は 50 で長さ 0・「いう」は 50 から 100 ms）: 印は前の字を
 /// 50 へ進めるだけで序数を作らないので、「いう」は 100・150。
 #[test]

@@ -137,6 +137,18 @@ impl CueSink for StrictTap {
             sink.choice_wait_began();
         }
     }
+
+    fn choice_wait_kept(&mut self) {
+        for sink in self.sinks.iter_mut() {
+            sink.choice_wait_kept();
+        }
+    }
+
+    fn choice_wait_dropped(&mut self) {
+        for sink in self.sinks.iter_mut() {
+            sink.choice_wait_dropped();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -175,5 +187,43 @@ mod tests {
         tap.origin_set(notice);
 
         assert_eq!(*seen.lock().unwrap(), vec![notice, notice]);
+    }
+
+    struct WaitLog(Arc<Mutex<Vec<&'static str>>>);
+
+    impl CueSink for WaitLog {
+        fn emit(&mut self, _cue: TalkCue) {}
+
+        fn choice_wait_kept(&mut self) {
+            self.0.lock().unwrap().push("kept");
+        }
+
+        fn choice_wait_dropped(&mut self) {
+            self.0.lock().unwrap().push("dropped");
+        }
+    }
+
+    /// 選択待ちを残す・終える知らせは、覆いの中の sink へ 1 回ずつ届く。
+    #[test]
+    fn choice_wait_kept_and_dropped_pass_through_to_inner_sinks() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let ledger = Rc::new(RefCell::new(StrictLedger::new("g".into(), "", Vec::new())));
+        let mut tap = StrictTap::new(
+            vec![
+                Box::new(WaitLog(Arc::clone(&seen))),
+                Box::new(WaitLog(Arc::clone(&seen))),
+            ],
+            Vec::new(),
+            "",
+            ledger,
+        );
+
+        tap.choice_wait_kept();
+        tap.choice_wait_dropped();
+
+        assert_eq!(
+            *seen.lock().unwrap(),
+            vec!["kept", "kept", "dropped", "dropped"]
+        );
     }
 }

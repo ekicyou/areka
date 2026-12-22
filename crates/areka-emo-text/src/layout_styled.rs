@@ -59,24 +59,30 @@ pub(super) fn glyph_style_advance(
     metrics: &dyn GlyphMetrics,
     styles: Option<&GlyphStyles<'_>>,
 ) -> (StyleId, f32, f32) {
+    let id = styles.map_or(StyleId::DEFAULT, |s| s.id_of(ordinal));
+    style_advance(text, id, font_height, metrics, styles)
+}
+
+/// [`glyph_style_advance`] の本体。通し番号を持たない字（書き足しの境目の残り）は、装飾番号で直に測る。
+pub(super) fn style_advance(
+    text: &str,
+    id: StyleId,
+    font_height: f32,
+    metrics: &dyn GlyphMetrics,
+    styles: Option<&GlyphStyles<'_>>,
+) -> (StyleId, f32, f32) {
     // 目印の字は全角の空白として測る（描くときと同じ）。
     let text = crate::inline_marker::stand_in(text);
-    let default = || {
-        (
+    match styles {
+        Some(s) if id != StyleId::DEFAULT => {
+            let look = s.table.resolve(id, s.default);
+            (id, metrics.advance_styled(text, look), look.height)
+        }
+        _ => (
             StyleId::DEFAULT,
             metrics.advance(text, font_height),
             font_height,
-        )
-    };
-    match styles {
-        None => default(),
-        Some(s) => match s.id_of(ordinal) {
-            StyleId::DEFAULT => default(),
-            id => {
-                let look = s.look_of(ordinal);
-                (id, metrics.advance_styled(text, look), look.height)
-            }
-        },
+        ),
     }
 }
 

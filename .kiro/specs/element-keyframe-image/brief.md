@@ -11,7 +11,7 @@
 - 焼く画像の一覧は、面の element と `import` の欄から作る（`crates/areka-emo-present/src/shell_target.rs:606-634`・`crates/areka-emo-atlas/src/manifest.rs:44-79`）。キーフレームにだけ書いた画像は入らない。
 - 子エレメントにあたる物は在る: element の行のファイル名の欄が数字だけで、同じ名前の画像が無ければ、サーフェスを部品として置く。在ればその画像（`crates/areka-emo-present/src/shell_target_digit_image.rs` が読み込みの初めに欄をファイル名へ直す）（`crates/areka-emo-compose/src/nesting.rs:119-129` の `element_kind`・`doc/COMPAT_ARCHITECTURE.md` §8・完了 spec `areka-P0-surface-element-nesting`）。入れ子の表は element の行からだけ数える（`nesting.rs:181-188`）。
 - 外形は束縛のときに静的に求める（`plan_extent.rs`）。キーフレームに書いた画像と番号の面は数えない。
-- 全透明の絵は `placement: None` になり、命令にも計画の項にもならない（`crates/areka-emo-atlas/src/table.rs:69-75`・`plan.rs:328-342`・`plan_mix.rs:311-313`）。さらに、全透明の絵は読み込みのたびに「ゴースト制作者ミスの可能性」の警告が出る（`crates/areka-emo-atlas/src/lib.rs:250-275`）。
+- 全透明の絵は `placement: None` になり、命令にも計画の項にもならない（`crates/areka-emo-atlas/src/table.rs:69-75`・`plan.rs:328-342`・`plan_mix.rs:311-313`）。全透明の絵の警告はもう出ない: `balloon-append-tags` が、絵のパスを含む DEBUG の記録 1 つに変えた（`crates/areka-emo-atlas/src/lib.rs` の焼く処理）。この形を変えずに使う。
 
 ## Desired Outcome
 
@@ -43,12 +43,12 @@ frame,100%,default
 
 ## Scope
 
-- **In**: 画像の一覧・入れ子の表・外形への追加・全透明の element が動きの受け手になること・その element の警告を出さないこと・差し替えの時刻・`default`・`fill-mode`・子エレメントの中の動き・循環する番号・無い画像の点・element のほかに当てたときの記録・決定論のテスト・`option,shared` の定義の `image`（まばたきを分け合い、表情を替えても拍子が揃ったまま続く。分け合う仕組みは `element-keyframe-motion` が作り、ここでは画像の差し替えがそれに乗ることを確かめる）・実機の確かめ（まばたき）。
+- **In**: 画像の一覧・入れ子の表・外形への追加・全透明の element が動きの受け手になること・差し替えの時刻・`default`・`fill-mode`・子エレメントの中の動き・循環する番号・無い画像の点・element のほかに当てたときの記録・決定論のテスト・`option,shared` の定義の `image`（まばたきを分け合い、表情を替えても拍子が揃ったまま続く。分け合う仕組みは `element-keyframe-motion` が作り、ここでは画像の差し替えがそれに乗ることを確かめる）・実機の確かめ（まばたき）。
 - **Out**: 絵を溶かして替える（`cross-fade()`）・台本から当てる命令（`keyframe-script-control`。値の種類としては受けられる形にする）。
 
 ## Boundary Candidates
 
-- 読み込みの側（一覧・入れ子・外形・警告）。
+- 読み込みの側（一覧・入れ子・外形）。
 - 差し替えの側（動きの台帳から、見せる絵を決める所）。
 
 ## Out of Boundary
