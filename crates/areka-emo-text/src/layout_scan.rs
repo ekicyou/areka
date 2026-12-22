@@ -146,6 +146,8 @@ impl LayoutEngine {
                 }
                 TextItem::LineBreak { ratio } => scan.line_break(ratio),
                 TextItem::CursorMove { x, y } => scan.cursor_move(x, y),
+                // 切られた塊の残りの数は置かない字の分なので、足した字へ持ち越さない。
+                TextItem::Seam { .. } => scan.seg_remaining = 0,
             }
         }
         scan.finish()

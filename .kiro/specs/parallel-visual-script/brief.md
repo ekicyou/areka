@@ -157,3 +157,11 @@
 - 今の pasta には、区間の印を閉じない不具合が在る（pasta の spec `parallel-mark-close`）。閉じない区間は台本の終わりまで続き、後ろの台詞と `\-` が読み捨てられる。
 - areka のパラレルが入る版を出す前に、`parallel-mark-close` を入れた pasta を出し、同梱のゴーストの `pasta.dll` も更新する。
 - タスクの生成は、`balloon-append-tags` の着地と main の取り込みの後に行う（設計の「前提と申し送り」の引き直し 4 つの後）。
+
+## 申し送り（balloon-append-tags より・2026-12-23）
+
+- 頭の `ClearAll` を置くかどうかは、`crates/areka-sakura/src/compile.rs` の条件 `!append && !cues.is_empty()` の 1 か所で決まる。`\C` で始まる台本は、`ClearAll` の代わりに追記の合図を置く。字が無くても合図が 1 つでもあれば `ClearAll` を置く決まりは変えていない（SSP の測りで、`\C` の無い台本は前の台詞を消す）。
+- 追記の台本は、前の台本の選択肢の待ちを引き継ぐ。kanade は `schedule/choice_carry.rs` で帳簿を、再生の側は `crates/areka-ghost/src/dispatcher.rs` で前のトークを、次のトークの始まりまで持つ。パラレルの 1 本を始めたときに、主の流れの待ちを引き継いだり捨てたりしない形が要る。
+- トークの始まり・追記・終わりの知らせを、文字の層・seriko・`areka-runtime` の `talk_lifecycle.rs` がそれぞれ受ける。パラレルの 1 本がこの知らせを出すと、主の台詞のバルーンの時間切れが数え直しになる。
+- 論点: パラレルの 1 本の先頭に書いた `\C` と、`\*` をどう扱うか。
+- 参照: `.kiro/specs/completed/balloon-append-tags/design.md` の「SakuraDecode・ScriptCompile」「ChoiceCarry」「TalkDriver」。

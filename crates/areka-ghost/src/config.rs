@@ -30,6 +30,7 @@ pub fn resolve_kanade_config(
     KanadeConfig {
         ghost_name: listed_ghost_name(mount),
         ghost_place: resolve_ghost_place(mount),
+        read_append: areka_sakura::append::read_append,
         ..KanadeConfig::new(shell_name, env!("CARGO_PKG_VERSION"))
     }
 }
@@ -311,6 +312,19 @@ mod tests {
             config.close_talk_deadline,
             dola::TimeSpan::from_millis(30_000)
         );
+    }
+
+    /// 運行は再生の層と同じ読み手で、待ちを引き継ぐ追記の台本かを決める。
+    #[test]
+    fn resolve_kanade_config_reads_append_scripts() {
+        let temp = unique_temp_dir("reads-append-scripts");
+        let mount = resolve_mount_with_ghost_name(temp.path(), None);
+        let read_append = resolve_kanade_config(&mount, DefaultEncoding::Utf8).read_append;
+
+        let head = read_append(r"\CXX\q[own,own]\e").expect("引き継ぐ");
+        assert_eq!(head.choice_ids, ["own"]);
+        assert_eq!(read_append(r"\CXX\q[own,own]\-"), None);
+        assert_eq!(read_append(r"XX\q[own,own]\e"), None);
     }
 
     /// シェルの descript の鍵は一覧と同じく大小を無視して読む。

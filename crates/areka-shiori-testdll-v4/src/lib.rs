@@ -2,7 +2,7 @@
 //!
 //! 働きはイベント名で分かれ、知らないイベントは 204。DLL 自身のファイル名の幹で切り替わる:
 //! `_v3` で終われば `shiori_get_api(4)` は NULL（v3 互換モードだけ）、`_loadfail` で終われば v4 の
-//! load が失敗する。状態は全部 [`TestGhost`] の値に持つので、同じプロセスで幾つでも読める。
+//! load が失敗し、`_v3_loadfail` で終われば v4 の表が無いうえに v3 の load も失敗する。状態は全部 [`TestGhost`] の値に持つので、同じプロセスで幾つでも読める。
 
 use std::path::Path;
 
@@ -38,6 +38,7 @@ pub enum NameSwitch {
     Plain,
     V3Only,
     LoadFail,
+    V3LoadFail,
 }
 
 impl NameSwitch {
@@ -46,6 +47,8 @@ impl NameSwitch {
         let stem = stem.to_ascii_lowercase();
         if stem.ends_with("_v3") {
             Self::V3Only
+        } else if stem.ends_with("_v3_loadfail") {
+            Self::V3LoadFail
         } else if stem.ends_with("_loadfail") {
             Self::LoadFail
         } else {
@@ -55,7 +58,7 @@ impl NameSwitch {
 
     /// `shiori_get_api(4)` に表を返すか。
     pub fn offers_v4(self) -> bool {
-        self != Self::V3Only
+        !matches!(self, Self::V3Only | Self::V3LoadFail)
     }
 }
 
@@ -99,7 +102,7 @@ fn own_module_path() -> Option<std::path::PathBuf> {
     Some(std::ffi::OsString::from_wide(&buf[..n]).into())
 }
 
-/// v4 の表と v3 の表を返す書き出しの口。幹が `_v3` で終わる DLL は v4 の表を返さない。
+/// v4 の表と v3 の表を返す書き出しの口。幹が `_v3`・`_v3_loadfail` で終わる DLL は v4 の表を返さない。
 #[unsafe(no_mangle)]
 pub extern "C" fn shiori_get_api(requested: u32) -> *const ShioriApi {
     static API_V4: ShioriApi = ShioriApi::new::<Adapter<TestGhost>, { SHIORI_ABI_VERSION }>();
@@ -131,6 +134,9 @@ fn value(v: &str) -> ShioriResponse {
 
 impl Ghost for TestGhost {
     fn load(host: Option<ShioriHostHandle>, dir: &str) -> Result<Self, ShioriStatus> {
+        if own_switch() == NameSwitch::V3LoadFail {
+            return Err(SHIORI_500_INTERNAL_SERVER_ERROR);
+        }
         if let Some(h) = &host {
             if own_switch() == NameSwitch::LoadFail {
                 h.log(

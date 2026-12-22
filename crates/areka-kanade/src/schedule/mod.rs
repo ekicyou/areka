@@ -39,6 +39,7 @@ pub(crate) mod balloon_events;
 pub(crate) mod boot;
 pub(crate) mod change;
 pub(crate) mod choice;
+mod choice_carry;
 pub(crate) mod close;
 mod close_all;
 /// ukadoc Reference 表の実装正本（純粋関数群）。例外として `pub`。
@@ -113,23 +114,31 @@ fn choice_in_flight(phase: &ChoicePhase) -> bool {
 /// 選択帳簿を消去する単一の掃除ヘルパ。
 ///
 /// 不変条件は「帳簿の対象 talk ≠ 現行 talk なら即 `None`」である。その不変条件が破れる
-/// 遷移点——**対象トークの完了・slot 置換（マウス由来を含む）・close 系遷移**——で本関数を呼び、
-/// 帳簿の対象と現行トークが食い違う状態を残さない。掃除は状態遷移であって失敗ではないため
-/// `trace!` で観測する（沈黙で捨てる経路は作らない・log-first）。`at` は掃除点の識別子である。
+/// 遷移点——**対象トークの完了・slot 置換（[`start_talk`]）・close 系遷移**——で本関数を呼び、
+/// 帳簿の対象と現行トークが食い違う状態を残さない。次のトークのための控え（`choice_left`）も捨てる。
+/// 掃除は状態遷移であって失敗ではないため `trace!` で観測する（沈黙で捨てる経路は作らない・log-first）。`at` は掃除点の識別子である。
 ///
 /// 棄却経路（選択確定の受領検証）からは呼ばない——棄却の定義は**状態不変**であり、既存帳簿を
 /// 含めて一切書き換えないことが受領検証の要求だからである。
 pub(super) fn clear_choice_ledger(state: &mut State, at: &'static str) {
-    if let Some(ledger) = state.choice.take() {
-        tracing::trace!(
-            target: "kanade",
-            event = "choice_ledger_cleared",
-            at = at,
-            talk_id = ledger.talk_id.0,
-            stage = steady::choice_phase_label(&ledger.phase),
-            "選択帳簿を消去——帳簿の対象と現行トークの食い違いを残さない（C4 規則 7）"
-        );
+    for ledger in [state.choice.take(), state.choice_left.take()]
+        .into_iter()
+        .flatten()
+    {
+        trace_ledger_cleared(&ledger, at);
     }
+}
+
+/// 選択帳簿を捨てたことの記録。
+fn trace_ledger_cleared(ledger: &ChoiceState, at: &'static str) {
+    tracing::trace!(
+        target: "kanade",
+        event = "choice_ledger_cleared",
+        at = at,
+        talk_id = ledger.talk_id.0,
+        stage = steady::choice_phase_label(&ledger.phase),
+        "選択帳簿を消去——帳簿の対象と現行トークの食い違いを残さない（C4 規則 7）"
+    );
 }
 
 /// 応答の台本が「台本あり」か（空でなければ真・空白だけも台本）。返事の写し（`first_reply_of`）と
@@ -150,7 +159,8 @@ pub(in crate::schedule) fn take_talk_id(state: &mut State) -> TalkId {
 /// 台本 1 つを新しいトークとして始める（採番・枠の差し替え・再生開始の行動を返す）。
 ///
 /// 置き換えた古いトークの番号は、置き換えの種類を問わずここで `prev_talk` に控える（古いトークが
-/// 無ければ控えは空になる＝1 世代だけ）。選択肢の帳簿・解決・記録は呼び手の仕事で、ここでは触らない。
+/// 無ければ控えは空になる＝1 世代だけ）。選ばれるのを待っている選択肢の帳簿は `choice_left` へ移し、
+/// 新しいトークへ渡すかは出口の [`choice_carry::settle`] が決める。解決と記録は呼び手の仕事で、ここでは触らない。
 /// `label` は `ActiveTalk::origin`（記録用の綴り）、`origin` は再生の開始に付ける出どころ。
 pub(in crate::schedule) fn start_talk(
     state: &mut State,
@@ -160,6 +170,11 @@ pub(in crate::schedule) fn start_talk(
 ) -> (TalkId, Action) {
     let talk_id = take_talk_id(state);
     state.prev_talk = current_talk_id(&state.phase);
+    let waiting = state
+        .choice
+        .take_if(|ledger| matches!(ledger.phase, ChoicePhase::Waiting));
+    clear_choice_ledger(state, "talk_start");
+    state.choice_left = waiting;
     state.phase = Phase::Steady {
         talk: Some(ActiveTalk {
             talk_id,
@@ -220,6 +235,7 @@ fn step_with(
     let actions = translate::after(&mut state, replied, actions);
     let (mut actions, queued_source) = settle(&mut state, entry, actions);
     translate::note_last_round_trip(&mut state, &actions);
+    choice_carry::settle(&mut state, &mut actions, config);
     talk_meta::stamp_runner(config, &mut actions);
     talk_spoken::seal(&mut state, &mut actions);
     talk_gap::observe(&mut state, marked_reply);

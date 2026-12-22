@@ -250,6 +250,10 @@ fn decode_bare(word: &str, notes: &mut Vec<ReadNote>) -> Instruction {
         "e" => Instruction::End,
         // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cc:1
         "c" => Instruction::Clear,
+        // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cC:1
+        "C" => Instruction::Append,
+        // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_2a:1
+        "*" => Instruction::NoChoiceTimeout,
         // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c-:1
         "-" => Instruction::Quit,
         // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cn:1
