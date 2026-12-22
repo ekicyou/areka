@@ -2,7 +2,8 @@
 
 use super::{
     MonitorChoice, MonitorFrame, MonitorId, MonitorKey, MonitorPick, PointPx, RectPx,
-    SIDE_THICKNESS_PX, SizePx, WindowPoints, base_rect, default_position, pick_monitor, side_rect,
+    SIDE_THICKNESS_PX, SizePx, WindowPoints, base_rect, default_position, pick_monitor,
+    scale_point, side_rect,
 };
 use crate::osuwari_args::{OsuwariArea, OsuwariSide, parse_osuwari_tokens};
 
@@ -693,4 +694,34 @@ fn refuses_without_monitor_or_with_non_positive_size() {
             Err(SeatRefusal::NonPositiveSize)
         );
     }
+}
+
+#[test]
+fn a_native_point_scales_to_the_window_and_measures_from_the_far_edge_when_mirrored() {
+    for (native, native_len, len, plain, mirrored) in [
+        (100, 200, 200, 100, 100),
+        (30, 200, 200, 30, 170),
+        (30, 200, 400, 60, 340),
+        (0, 200, 400, 0, 400),
+        (200, 200, 400, 400, 0),
+        (-10, 200, 400, -20, 420),
+        (250, 200, 400, 500, -100),
+        // 1.5 は 0 から遠い側へ丸める。
+        (1, 200, 300, 2, 298),
+        (-1, 200, 300, -2, 302),
+        // 縮めて 1 px に届かない点は端に寄る。
+        (1, 200, 50, 0, 50),
+    ] {
+        let got = [false, true].map(|m| scale_point(native, native_len, len, m));
+        assert_eq!(got, [plain, mirrored], "{native} / {native_len} -> {len}");
+    }
+}
+
+#[test]
+fn a_native_point_survives_extreme_values() {
+    assert_eq!(scale_point(i32::MAX, 1, i32::MAX, false), i32::MAX);
+    assert_eq!(scale_point(i32::MIN, 1, i32::MAX, false), i32::MIN);
+    assert_eq!(scale_point(i32::MIN, 1, i32::MAX, true), i32::MAX);
+    assert_eq!(scale_point(i32::MAX, u32::MAX, 1, false), 0);
+    assert_eq!(scale_point(50, 0, 200, false), 0);
 }

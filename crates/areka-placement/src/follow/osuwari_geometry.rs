@@ -181,6 +181,22 @@ pub fn default_position(
     }
 }
 
+/// 原寸の点を窓の大きさへ写す（四捨五入）。`mirrored` なら反対の端から測る。`native_len` が 0 なら 0。
+pub fn scale_point(native: i32, native_len: u32, len: i32, mirrored: bool) -> i32 {
+    if native_len == 0 {
+        return 0;
+    }
+    let den = i128::from(native_len) * 2;
+    let num = i128::from(native) * i128::from(len) * 2;
+    let scaled = (num + num.signum() * i128::from(native_len)) / den;
+    let at = if mirrored {
+        i128::from(len) - scaled
+    } else {
+        scaled
+    };
+    at.clamp(i128::from(i32::MIN), i128::from(i32::MAX)) as i32
+}
+
 fn midpoint(lo: i32, hi: i32) -> i32 {
     lo.saturating_add(hi.saturating_sub(lo) / 2)
 }

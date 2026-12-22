@@ -5,6 +5,7 @@
 //! `Anchor::Osuwari` のとき、かつそのときだけ [`OsuwariSeat`] が付く。
 
 use areka_emo_compose::ScaleRatio;
+use areka_emo_present::presenter::ShownOsuwariPoint;
 use bevy_ecs::prelude::*;
 use tracing::{info, warn};
 use wintf::ecs::window::WindowId;
@@ -28,7 +29,7 @@ use super::{
     MonitorPick, MonitorSnapshot, PlacementRoute, PointPx, RectPx, SeatCause, SeatInput,
     SeatTarget, SeatedOn, SizePx, StickyStep, WindowPoints, apply_visibility_guard,
     clamp_grown_free_default, follow_balloon, follow_sticky_move, is_char_dragging, monitor_frames,
-    project_anchor, resize_window_to, seat_position, sync_drag_writer,
+    project_anchor, resize_window_to, scale_point, seat_position, sync_drag_writer,
 };
 
 /// 表示層が実際に絵に掛けた拡大率 k。areka-runtime が大きさの着地で押し込む。
@@ -674,19 +675,12 @@ fn place_osuwari(
         _ => Vec::new(),
     };
     let k = shell_scale(world, window, &who);
-    let base = CanonDefaultBasepos.basepos(SizeI {
-        width: size.w,
-        height: size.h,
-    });
     let input = SeatInput {
         frames: &frames,
         monitor: target.map_or(monitor, MonitorChoice::OfTarget),
         target,
         size,
-        points: WindowPoints {
-            base,
-            osuwari: base,
-        },
+        points: window_points(world, window, size),
         spec: &seat.spec,
         offset_px: PointPx {
             x: scale_signed(seat.spec.x, k),
@@ -754,6 +748,28 @@ fn place_osuwari(
         guard: GuardPolicy::Skip,
         commit: deferred.then_some(commit),
     }
+}
+
+/// 窓の合わせる点。お座りの点は、表示中の面が書いた軸だけを今の大きさへ写し、残りの軸は基準位置と同じにする。
+fn window_points(world: &World, window: Entity, size: SizePx) -> WindowPoints {
+    let base = CanonDefaultBasepos.basepos(SizeI {
+        width: size.w,
+        height: size.h,
+    });
+    let osuwari = world
+        .get::<ShownOsuwariPoint>(window)
+        .map_or(base, |shown| {
+            let axis = |native: Option<i32>, native_len: u32, len, mirrored, unwritten| {
+                native
+                    .filter(|_| native_len > 0)
+                    .map_or(unwritten, |n| scale_point(n, native_len, len, mirrored))
+            };
+            PointPx {
+                x: axis(shown.x, shown.native.0, size.w, shown.mirrored.0, base.x),
+                y: axis(shown.y, shown.native.1, size.h, shown.mirrored.1, base.y),
+            }
+        });
+    WindowPoints { base, osuwari }
 }
 
 /// 窓の今の位置に `size` で置いた矩形の中心（位置が読めなければ `raw` に置く）。

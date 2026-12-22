@@ -1,9 +1,10 @@
-//! 相手の窓を持つお座りの状態（座る所・控えたモニタ・見切れの状態・確定の時期・記録）を、画面なしの World で固定する。
+//! 相手の窓を持つお座りの状態（座る所・面のお座りの点・控えたモニタ・見切れの状態・確定の時期・記録）を、画面なしの World で固定する。
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use areka_emo_compose::ScaleRatio;
+use areka_emo_present::presenter::ShownOsuwariPoint;
 use bevy_ecs::prelude::*;
 use log_capture_kit::capture;
 use wintf::ecs::window::WindowId;
@@ -540,4 +541,107 @@ fn a_script_move_whose_target_changed_on_the_way_keeps_the_new_clip_state() {
     assert!(resit(&mut world, window));
     assert_eq!(state(&world, window).seated, SeatedOn::Target);
     assert_eq!(position_of(&world, window).y, APP.top);
+}
+
+/// 原寸の 2 倍で `FITS` になる面の点。
+fn half_native(x: Option<i32>, y: Option<i32>) -> ShownOsuwariPoint {
+    ShownOsuwariPoint {
+        native: (100, 150),
+        x,
+        y,
+        mirrored: (false, false),
+    }
+}
+
+/// 点の部品を付けた窓を 1 回座らせた位置と座る所。
+fn seat_with_point(
+    tokens: &[&str],
+    target: Option<SeatTarget>,
+    point: ShownOsuwariPoint,
+) -> (Point, SeatedOn) {
+    let (mut world, window) = rig(tokens, target);
+    world.entity_mut(window).insert(point);
+    assert!(resit(&mut world, window));
+    (position_of(&world, window), state(&world, window).seated)
+}
+
+#[test]
+fn the_surface_point_is_used_on_the_target_and_on_the_base() {
+    let point = half_native(Some(30), Some(100));
+
+    assert_eq!(
+        seat_with_point(&[], on(500, APP), point),
+        (Point { x: 640, y: 450 }, SeatedOn::Target)
+    );
+    assert_eq!(
+        seat_with_point(&[], None, point),
+        (Point { x: 900, y: 320 }, SeatedOn::Base)
+    );
+}
+
+#[test]
+fn the_surface_point_decides_the_clip_and_the_retry_on_the_base() {
+    let left_of_the_window = half_native(Some(-50), None);
+
+    assert_eq!(
+        seat_with_point(&[], on(500, NEAR_RIGHT_EDGE), left_of_the_window),
+        (Point { x: 2980, y: 220 }, SeatedOn::Base)
+    );
+    assert_eq!(
+        seat_with_point(&["--noclip"], on(500, NEAR_RIGHT_EDGE), left_of_the_window),
+        (Point { x: 3720, y: 350 }, SeatedOn::Target)
+    );
+}
+
+#[test]
+fn an_unwritten_axis_keeps_the_bottom_center_even_when_flipped() {
+    let flipped = |x, y| ShownOsuwariPoint {
+        mirrored: (true, true),
+        ..half_native(x, y)
+    };
+    for (point, expected) in [
+        (half_native(Some(30), None), (640, 350)),
+        (half_native(None, Some(100)), (600, 450)),
+        (half_native(None, None), (600, 350)),
+        (flipped(Some(30), None), (560, 350)),
+        (flipped(None, Some(100)), (600, 550)),
+        (flipped(None, None), (600, 350)),
+    ] {
+        let (got, _) = seat_with_point(&[], on(500, APP), point);
+        assert_eq!((got.x, got.y), expected, "{point:?}");
+    }
+}
+
+#[test]
+fn a_surface_without_a_native_size_keeps_the_bottom_center() {
+    let empty = ShownOsuwariPoint {
+        native: (0, 0),
+        ..half_native(Some(30), Some(100))
+    };
+
+    assert_eq!(seat_with_point(&[], on(500, APP), empty).0, at(ON_APP));
+}
+
+#[test]
+fn only_the_osuwari_origin_uses_the_surface_point() {
+    let point = half_native(Some(30), Some(100));
+
+    for (tokens, expected) in [
+        (&["--origin=base.base"], (600, 350)),
+        (&["--origin=center.bottom"], (600, 600)),
+        (&["--origin=osuwari.base"], (640, 350)),
+        (&["--origin=base.osuwari"], (600, 450)),
+    ] {
+        let (got, _) = seat_with_point(tokens, on(500, APP), point);
+        assert_eq!((got.x, got.y), expected, "{tokens:?}");
+    }
+}
+
+#[test]
+fn the_offset_ignores_the_tag_scale_that_enlarged_the_window() {
+    let point = half_native(Some(30), Some(100));
+
+    let (got, _) = seat_with_point(&["--x=10", "--y=-20"], on(500, APP), point);
+
+    assert_eq!(got, Point { x: 650, y: 430 });
 }
