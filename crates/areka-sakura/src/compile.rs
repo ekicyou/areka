@@ -513,12 +513,14 @@ fn scan<'a>(
 }
 
 /// 前の台詞へ書き足す台本か（命令の列の先頭が `\C`）。
-fn starts_with_append<'a>(mut instructions: impl Iterator<Item = &'a Instruction>) -> bool {
+pub(crate) fn starts_with_append<'a>(
+    mut instructions: impl Iterator<Item = &'a Instruction>,
+) -> bool {
     matches!(instructions.next(), Some(Instruction::Append))
 }
 
 /// 台本を終える命令（`\e`・`\-`）なら終わりの理由。これより後ろは読まない。
-fn end_reason_of(instruction: &Instruction) -> Option<TalkEndReason> {
+pub(crate) fn end_reason_of(instruction: &Instruction) -> Option<TalkEndReason> {
     match instruction {
         Instruction::End => Some(TalkEndReason::Ended),
         Instruction::Quit => Some(TalkEndReason::Quit),
@@ -527,7 +529,7 @@ fn end_reason_of(instruction: &Instruction) -> Option<TalkEndReason> {
 }
 
 /// 選択肢の待ち時間を書く命令（`\*` は期限なしの 0・`\![set,choicetimeout,…]`）ならその指定。
-fn written_choice_timeout(instruction: &Instruction) -> Option<ChoiceTimeoutDirective> {
+pub(crate) fn written_choice_timeout(instruction: &Instruction) -> Option<ChoiceTimeoutDirective> {
     match instruction {
         Instruction::NoChoiceTimeout => Some(ChoiceTimeoutDirective::Delta(TimeDelta::ZERO)),
         Instruction::GenericCommand { name, raw_args } => choice_timeout_of(name, raw_args),
@@ -586,7 +588,7 @@ pub enum ChoiceTimeoutDirective {
 
 impl ChoiceTimeoutDirective {
     /// 選択待ちの区切りへ入れる値（既定と読めない値は `None`）。
-    fn value(self) -> Option<TimeDelta> {
+    pub(crate) fn value(self) -> Option<TimeDelta> {
         match self {
             Self::Delta(delta) => Some(delta),
             Self::Default | Self::Unreadable => None,
