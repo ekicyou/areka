@@ -11,7 +11,11 @@ use super::*;
 const SJIS_AIU: &[u8] = b"\x82\xa0\x82\xa2\x82\xa4";
 
 fn read(text: &str) -> LoadedFile {
-    LoadedFile::Read(TabBody::Plain(text.to_owned()))
+    LoadedFile::Read {
+        body: TabBody::Plain(text.to_owned()),
+        file_name: "readme.txt".to_owned(),
+        encoding: "UTF-8",
+    }
 }
 
 fn plain(body: &TabBody) -> &str {
@@ -50,6 +54,13 @@ fn headings(d: &TextWindowDescription) -> Vec<&str> {
 
 fn texts(d: &TextWindowDescription) -> Vec<&str> {
     d.tabs.iter().map(|t| plain(&t.body)).collect()
+}
+
+fn statuses(d: &TextWindowDescription) -> Vec<&str> {
+    d.tabs
+        .iter()
+        .map(|t| t.status.as_deref().unwrap_or("(無し)"))
+        .collect()
 }
 
 fn named<'a>(events: &'a [CapturedEvent], name: &str) -> Vec<&'a CapturedEvent> {
@@ -450,6 +461,173 @@ fn load_keeps_an_unreadable_file_as_a_note_tab_and_logs_it() {
         Some(path.display().to_string().as_str())
     );
     assert!(unreadable[0].field("error").is_some());
+}
+
+#[test]
+fn the_status_has_the_name_as_in_the_folder_and_the_encoding_read() {
+    let root = TempPath::new("readme-load-status");
+    let mut g = ghost(
+        &root,
+        None,
+        "charset,UTF-8\nreadme,docs/manual.txt\nreadme.charset,sjis\n",
+    );
+    let ghost_dir = g.0.parent().unwrap().to_owned();
+    write(&ghost_dir.join("docs").join("Manual.TXT"), SJIS_AIU);
+    g.0 = ghost_dir.join("docs/manual.txt");
+    let shell = package(&root, "shell", &[("README.md", b"# a")]);
+    let balloon = package(
+        &root,
+        "balloon",
+        &[("お読みください.TXT", b"charset,EUC-JP\na")],
+    );
+
+    let d = load(&sources(g, Some(shell), Some(balloon)));
+
+    assert_eq!(
+        statuses(&d),
+        [
+            "Manual.TXT\u{3000}Shift_JIS",
+            "README.md\u{3000}UTF-8",
+            "お読みください.TXT\u{3000}EUC-JP"
+        ]
+    );
+    assert_eq!(shown(&d.tabs[1].body), ["#a"]);
+}
+
+#[test]
+fn an_unreadable_tab_has_only_the_name_in_its_status() {
+    let root = TempPath::new("readme-load-status-unreadable");
+    let g = ghost(&root, None, "charset,UTF-8\n");
+    // フォルダはファイルとして読めないので、在るのに読めない説明書の代わりになる。
+    std::fs::create_dir(g.0.with_file_name("ReadMe.TXT")).unwrap();
+    assert_eq!(
+        statuses(&load(&sources(g, None, None))),
+        ["ReadMe.TXT"],
+        "在るとおりの綴り"
+    );
+
+    let gone = (root.child("none").join("readme.txt"), root.child("d.txt"));
+    let (d, events) = capture(|| load(&sources(gone, None, None)));
+    assert_eq!(statuses(&d), ["readme.txt"], "一覧を読めなければ探した綴り");
+    assert_eq!(named(&events, "readme_window_dir_unlisted").len(), 1);
+}
+
+#[test]
+fn a_name_that_differs_only_by_width_is_another_file() {
+    let root = TempPath::new("readme-load-status-width");
+    let g = ghost(&root, Some(b"g"), "charset,UTF-8\n");
+    write(&g.0.with_file_name("ＲＥＡＤＭＥ.txt"), b"x");
+    let d = load(&sources(g, None, None));
+    assert_eq!(statuses(&d), ["readme.txt\u{3000}UTF-8"]);
+}
+
+#[test]
+fn an_unknown_charset_on_the_first_line_is_logged_with_a_quoted_label() {
+    let root = TempPath::new("readme-load-first-line");
+    let g = ghost(&root, Some(b"charset,\ng"), "charset,UTF-8\n");
+    let ghost_path = g.0.display().to_string();
+    let shell = package(&root, "shell", &[("readme.md", b"charset,no-such\n# a")]);
+    let shell_path = shell.join("readme.md").display().to_string();
+    let long = format!("charset,{}", "長".repeat(1000));
+    let balloon = package(&root, "balloon", &[("readme.txt", long.as_bytes())]);
+
+    let (d, events) = capture(|| load(&sources(g, Some(shell), Some(balloon))));
+
+    assert_eq!(plain(&d.tabs[0].body), "g");
+    assert_eq!(shown(&d.tabs[1].body), ["#a"]);
+    let unknown = named(&events, "readme_first_line_charset_unknown");
+    assert_eq!(unknown.len(), 3, "{events:?}");
+    assert!(unknown.iter().all(|e| e.level == tracing::Level::WARN));
+    assert_eq!(unknown[0].field_str("kind"), Some("ghost"));
+    assert_eq!(unknown[0].field("path"), Some(ghost_path.as_str()));
+    assert_eq!(unknown[0].field("label"), Some("\"\""));
+    assert_eq!(unknown[1].field_str("kind"), Some("shell"));
+    assert_eq!(unknown[1].field("path"), Some(shell_path.as_str()));
+    assert_eq!(unknown[1].field("label"), Some("\"no-such\""));
+    assert_eq!(
+        unknown[2].field_str("label"),
+        Some("長".repeat(200).as_str())
+    );
+}
+
+#[test]
+fn a_readme_key_without_its_file_is_logged_once_for_each_kind() {
+    let root = TempPath::new("readme-load-key-missing");
+    let g = ghost(&root, Some(b"g"), "");
+    write(
+        &g.1,
+        b"charset,Shift_JIS\nReadMe,sub\\\x82\xa0.txt\nreadme.charset,UTF-8\n",
+    );
+    let shell = package(
+        &root,
+        "shell",
+        &[
+            ("descript.txt", b"readme, manual.txt \n"),
+            ("readme.md", b"s"),
+        ],
+    );
+    let balloon = package(
+        &root,
+        "balloon",
+        &[
+            ("descript.txt", b"readme,..\\shell\\readme.md\n"),
+            ("README", b"b"),
+        ],
+    );
+    let s = sources(g, Some(shell), Some(balloon));
+
+    let (_, events) = capture(|| load(&s));
+
+    let missing = named(&events, "readme_key_missing");
+    assert!(missing.iter().all(|e| e.level == tracing::Level::WARN));
+    let fields: Vec<_> = missing
+        .iter()
+        .map(|e| ["kind", "written", "chosen"].map(|name| e.field_str(name).unwrap()))
+        .collect();
+    assert_eq!(
+        fields,
+        [
+            ["ghost", "sub\\あ.txt", "readme.txt"],
+            ["shell", "manual.txt", "readme.md"],
+            ["balloon", "..\\shell\\readme.md", "README"],
+        ]
+    );
+}
+
+#[test]
+fn a_readme_key_that_is_empty_absent_or_points_to_the_chosen_file_is_not_logged() {
+    let root = TempPath::new("readme-load-key-present");
+    for (i, (key, chosen)) in [
+        ("", "readme.txt"),
+        ("readme,\n", "readme.txt"),
+        ("readme, \n", "readme.txt"),
+        ("readme,Manual.TXT\n", "Manual.TXT"),
+        ("readme,docs/a.txt\n", "docs\\a.txt"),
+        ("readme,docs\\a.txt\n", "docs/a.txt"),
+        ("readme,./a.txt\n", "./a.txt"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut g = ghost(&root, None, key);
+        g.0 = g.0.parent().unwrap().join(chosen);
+        write(&g.0, b"g");
+        let shell = package(
+            &root,
+            &format!("shell{i}"),
+            &[
+                ("descript.txt", b"readme,.\\README.txt\n"),
+                ("readme.txt", b"s"),
+            ],
+        );
+        let balloon = package(&root, &format!("balloon{i}"), &[("readme.txt", b"b")]);
+        let (d, events) = capture(|| load(&sources(g, Some(shell), Some(balloon))));
+        assert_eq!(d.tabs.len(), 3, "{key:?}");
+        assert!(
+            named(&events, "readme_key_missing").is_empty(),
+            "{key:?}: {events:?}"
+        );
+    }
 }
 
 #[test]
