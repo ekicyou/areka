@@ -198,7 +198,7 @@
   - _Dispatch: mechanical — 期待値が設計にある試験だけ_
   - _Requirements: 2.1, 2.2, 12.1, 12.5_
 
-- [ ] 8. 書式の文書と対応表をそろえる
+- [x] 8. 書式の文書と対応表をそろえる
 - [x] 8.1 (P) フリーシェルの書式の基準の文書を書く
   - `doc/keyframe-grammar.md` と同じ立て方で、考え方・書庫の作り方・入れ先と探す順・記憶・上書きと更新・断られる書き方の 6 章を書く。キーの表は設計の表の中身にし、そのまま使える書き方の例を載せる
   - 更新するとそのシェルを使うすべてのゴーストの見た目が変わること、シェルを同梱したまま自分の `homeurl` も持たせると 2 つの更新が同じファイルを書き合うこと、公開した後に `id` を変えると記憶が引き継がれないことを書く
@@ -209,7 +209,7 @@
   - _Dispatch: standard — 中身は設計にあるが、文章は書き起こす_
   - _Requirements: 11.1, 11.2, 11.3, 11.5_
 
-- [ ] 8.2 (P) 対応表と網羅台帳を、この spec の後の振る舞いに合わせる
+- [x] 8.2 (P) 対応表と網羅台帳を、この spec の後の振る舞いに合わせる
   - 対応表の 3 行（`accept` の無い書庫・`lastinstalled` の指す物・同梱のバルーン）を直し、`supplement` の扱いは残す。areka 独自の行を 1 行足し、`doc/freeshell.md` を指す
   - 台帳の `type`・`accept`・`homeurl`・`id` の 4 項目を直し、報告を作り直す
   - 台帳の検査が食い違い 0 件で終わる
@@ -237,7 +237,7 @@
 - 記憶のフォルダ名（1.4）: 64 字と 40 字は、頭の `id-` を含めた出来上がりの名前の UTF-16 の単位で数える。ハッシュの 16 進は大文字。公開した後は変えない。
 - 範囲外の揺れ（完了の棚卸で起票するか決める）: `areka` の `balloon_with_arrows_shows_the_arrows_where_the_screen_does`（`crates/areka/src/mcp/dump_balloon_gpu_tests.rs`）が、1.5 の後の丸ごとの試験で 1 回だけ赤になった（「描画面がまだ合成されていない」）。ビルドとほかの試験を並べて走らせていた間のこと。決まった 3 フレームだけ進めて印の面を読むので、合成が間に合わないと落ちると見ている。単独で回すと 4 回とも緑。
   - 2.3 の後の丸ごとの試験では、同じファイルの別の 1 本 `arrows_not_yet_composed_wait_for_the_next_frame` が赤になった（860 行。次のフレームの後も印を積めないまま）。前の 1 本は緑だった。どちらも矢印の印の合成が決まったフレーム数で済むと見込む試験で、ほかの試験とビルドを並べていた間に出た。`/kiro-complete` の全体テスト（机を取った走り）でも出たら、許す赤とせずに原因を調べる。
-- 8.2 で直す（2.2 のレビュー）: `doc/COMPAT_ARCHITECTURE.md` の「`areka-nar` の拒否の 13 種」の行も古くなった。種類は 15（`ReservedDirectory` → `unsupported`、`MissingShellDescript` → `invalid type`）。設計が名指しする 3 行のほかにこの行も直す。
+- 8.2 で直した（2.2 のレビュー）: `doc/COMPAT_ARCHITECTURE.md` の「`areka-nar` の拒否の 13 種」の行も古くなった。種類は 15（`ReservedDirectory` → `unsupported`、`MissingShellDescript` → `invalid type`）。設計が名指しする 3 行のほかにこの行も直す。
 - 4.2 で足した（3 の申し送り）: 読み直しの `current_skin`（`reload.rs`）が `shared` を `shell_tier` から決める所には、まだ試験が無い。
 - 5.2 で確かめた（3 のレビュー）: ゴーストの中の `descript.txt` の無いフォルダが最上位のシェルを隠すと、`lastinstalled` の理由は `LastInstalledMissing` になる。原因は `installed_shell_hidden` の記録で読めるようにする（`GhostShells::hidden` には入っている）。
 - PR の本文に書く（4.2 のレビュー）: シェルの記憶が無いゴーストを更新して既定のシェルの名前が変わったとき、これまでは読み直しで新しい既定へ替わったが、今は次の起動まで前のシェルのままになる。
