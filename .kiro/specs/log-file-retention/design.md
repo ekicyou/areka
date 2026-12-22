@@ -119,7 +119,7 @@ crates/areka/src/
 | ファイル | 変えること |
 |---|---|
 | `crates/areka-session/src/lib.rs` | `pub mod log_file;` を 1 行 |
-| `crates/areka-session/src/log_history.rs` | `init` で溜め始める 1 行、`layers_on` に層を 1 つ、`local_time` を `pub(crate)` にする |
+| `crates/areka-session/src/log_history.rs` | `init` の、層を据える前に溜め始める 1 行、`layers_on` に層を 1 つ、`local_time` と `InsideMark` を `pub(crate)` にする |
 | `crates/areka-session/src/alert.rs` | `remembered_text` に「記録を残す日数」 |
 | `crates/areka-session/src/alert_memory_write_tests.rs` | 上の 1 件 |
 | `crates/areka/src/main.rs` | 138 行の直後に `log_file::start()`、`--offline-dump` の枝に `log_file::discard()`、取り込みの名前 1 つ |
@@ -187,6 +187,7 @@ sequenceDiagram
 ```
 
 - `start` は `default_app_profile_dir()` を錠の外で先に呼ぶ。この呼び出しが出すログも溜まり、順番どおりにファイルへ入る。
+- `init` は、層を据える前に `Pending` にする。後にすると、間に出た記録を `Off` が捨てる。
 - 溜めた記録の書き込みと `Writing` への切り替えは、同じ錠の中で済ませる。ほかのスレッドの記録が間に入ったり、抜けたりしない。
 - 起動の解決（`resolve_boot`）より前に書き始めるので、起動の失敗の行も残る（2.2）。
 
@@ -211,7 +212,7 @@ sequenceDiagram
     end
 ```
 
-- 書き先の日付を新しくするのと「消す用がある」と記すのは、錠の中で一緒に行う。同じ日付の変わり目で 2 回起こすことはない。
+- 日付を取るのと、書き先の日付を新しくするのと、「消す用がある」と記すのは、錠の中で一緒に行う。同じ日付の変わり目で 2 回起こすことはない。
 - `upkeep` のスレッドが出すログも同じ層を通り、新しい日のファイルへ入る。日付はもう同じなので、次のスレッドは起きない。
 - 時計が短い間に行き来してスレッドが 2 つ動いても、害は無い。消す相手がもう無いことを失敗としないため（8.3）。
 
@@ -250,7 +251,7 @@ sequenceDiagram
 | 1.5 | 日付・時刻・レベル・出どころ・中身 | log_file | `write_stamp` | — |
 | 1.6 | UTF-8・色なし | log_file | `with_ansi(false)`、`FileFields` | — |
 | 1.7 | 標準出力と `get_log` を変えない | log_history | 層を足すだけ | — |
-| 2.1 | 溜めた記録を順に書く | log_file | `hold`、`start` | 起動 |
+| 2.1 | 溜めた記録を順に書く | log_file | `begin_pending`、`start` | 起動 |
 | 2.2 | 起動の失敗を残す | log_file、main | `start` の場所 | 起動 |
 | 2.3 | 読み取りだけの起動 | log_file | `start` | 起動 |
 | 2.4 | `--help`・`--offline-dump` | log_file、main | `discard` | 起動 |
@@ -287,7 +288,7 @@ sequenceDiagram
 | 7.4 | 消せない物があっても続ける | retention | `prune` | — |
 | 7.5 | 終わりまで残す | log_file | 直接書く | — |
 | 7.6 | 落ちる前まで残す | log_file | 直接書く | — |
-| 7.7 | 書いている最中の panic | log_file、log_history | `layers_on` の中、毒の錠 | — |
+| 7.7 | 書いている最中の panic | log_file、log_history | `layers_on` の中、`lock_dest`、毒の錠 | — |
 | 7.8 | 99% が 1 ミリ秒以内 | log_file | — | 7.8 の確かめ方 |
 | 8.1 | 2 つの areka の行が混ざらない | log_file | 1 件 1 回の書き足し | — |
 | 8.2 | プロセスの番号 | log_file | `write_stamp` | — |
@@ -323,13 +324,15 @@ sequenceDiagram
 - 書き先の状態をプロセスに 1 つ持つ。
 - 錠を持っている間は、ログを出さず、記憶のファイルも読まない。
 - 毒になった錠からも値を取り出して書き続ける。
+- 錠は `lock_dest` だけを通して取る。`lock_dest` は、`log_history` の印（`InsideMark`）を立ててから錠を取り、錠を放した後に印を下ろす。`start` と `discard` は `main` から直接呼ばれ、層の外で錠を取る。印が無いと、その間の panic で受け手がログを出し、同じスレッドが同じ錠を待って固まる（7.7）。
+- 今日の日付と今の時点は、錠を取った後に取る。先に取ると、日付の変わり目に、古い日付を持つスレッドが書き先を前の日へ戻しうる。
 
 **Contracts**: Service [x] / State [x]
 
 ##### Service Interface
 ```rust
-/// `log_history::init` だけが呼ぶ。`Off` のときだけ `Pending` にする。
-pub(crate) fn hold();
+/// `log_history::init` だけが、層を据える前に呼ぶ。`Off` のときだけ `Pending` にする。
+pub(crate) fn begin_pending();
 
 /// `layers_on` が重ねる層の書き先。
 pub(crate) fn writer() -> FileOut;
@@ -375,6 +378,7 @@ struct DayFile {
     file: Option<File>,
     retry_at: Option<Instant>,
     failing: bool,
+    torn: bool,
     due: Due,
 }
 
@@ -394,8 +398,8 @@ impl DayFile {
 1. `today != self.day` なら、ファイルを閉じ、`day` を替え、`retry_at` を消し、`due.prune` を立てる。`!=` で比べるので、時計が前の日付へ戻されたときも同じに動く。
 2. `now` が `retry_at` より前なら、何もせず戻る。
 3. ファイルが無ければ、`logs` フォルダを作って開く。
-4. `write_all` を 1 回呼ぶ。`File` は溜めないので、1 件が書き込み 1 回になる。
-5. 3 か 4 で失敗したら、ファイルを閉じ、`retry_at` を 10 秒後にし、`failing` が偽なら真にして `due.notice` に理由を入れる。成功したら `failing` を偽にする。
+4. `write_all` を 1 回呼ぶ。`File` は溜めないので、1 件が書き込み 1 回になる。`torn` が真なら、記録の頭に改行を 1 つ付けて一緒に書き、偽にする。
+5. 3 か 4 で失敗したら、ファイルを閉じ、`retry_at` を 10 秒後にし、`failing` が偽なら真にして `due.notice` に理由を入れる。成功したら `failing` を偽にする。4 で失敗したときは `torn` も真にする。ディスクが一杯のときなどに残る書きかけの行へ、次の記録がつながらないようにするため。
 
 開き方は `append(true).create(true)` と、読みと書きだけを許す `share_mode`。既定では削除も許すので、動いている間に今日のファイルを消されると、書き込みは成功するのに中身が残らない。削除を許さなければ、消す操作の方が断られる。
 
@@ -458,8 +462,9 @@ pub fn try_load_scope(
 | 起きたこと | 読めたか |
 |---|---|
 | 記憶のファイルが無い（`Missing`）、できたばかりで表が無い | 読めた（値なし） |
-| 表を読めた | 読めた |
-| 錠を待ち切れない、開けない、壊れている、ほかのアプリのファイル、版が合わない、読みの途中の失敗 | 読めなかった |
+| 表を読めた。古い `sylphya.toml` だけが使えず、新しいファイルは読めたとき（`LegacyUnusable` の `attached: true`）を含む | 読めた |
+| 錠を待ち切れない、開けない、壊れている、ほかのアプリのファイル、版が合わない、読みの途中の失敗、`LegacyUnusable` の `attached: false` | 読めなかった |
+| `sylphya.toml` の取り込みを後回しにした（`import.rs` の `postpone`。`Missing` を返すことがある） | 読めなかった |
 
 - 鍵は `PersistKey::LogKeepDays`、名前は `areka.log.keepdays`。鍵の表に既定 `7` を書くので、`get_property` は何も覚えていなければ `7` を返す。
 
@@ -489,7 +494,7 @@ pub(crate) fn written_outside(seat: GhostSeatId, days: u64) -> SettingsWritten;
 
 #### settings model と apply
 - 「詳しい設定」の 2 つ目の見出しとして「記録」を足す。項目は `SettingId(6)`、題名「記録を残す日数」、単位「日」、部品は `SettingControl::Integer`。
-- 項目の注は、今ある `LIMIT_RANGE`（1〜9999999999 の整数）。見出しの下の注は「日数を減らすと、次の起動か日付が変わったときに、古いログが消えます」。
+- 項目の注は、今ある `LIMIT_RANGE`（1〜9999999999 の整数）。見出しの下の注は「日数を減らすと、次の起動か日付が変わったときに、古いログが消えます。」。文の終わりは、今ある `LIMITS_TAKE_EFFECT` にそろえる。
 - 検査は今ある `check_limit` を使う。範囲の外なら、今の道がそのまま欄を元の値へ戻す。
 - `SettingsView` に `keep_days` を足し、`describe` が `log_keep::shown()` を入れる。
 
@@ -538,6 +543,7 @@ pub(crate) fn written_outside(seat: GhostSeatId, days: u64) -> SettingsWritten;
 知っておくこと:
 - PC の時計が誤って先の日付になっている間に消す機会が来ると、その日付から数えて古いログが消える（4.3 のとおりの動き）。
 - 書けない間の記録は、書けるようになっても戻らない（7.3 のとおり）。
+- 開き直しは、記録を出したスレッドがその場で行う。応答の遅い置き場で書けなくなると、10 秒に 1 回、描画のスレッドが待つことがある。
 - 日数を 1 にして 2 つの areka を動かすと、もう一方がまだ前の日のファイルを開いていて、消せないことがある。1 行記録し、次の機会に消す。
 
 ## Testing Strategy
@@ -547,19 +553,21 @@ pub(crate) fn written_outside(seat: GhostSeatId, days: u64) -> SettingsWritten;
 - `is_expired`: 残す日数 7 で 12-16 を残し 12-15 を消す（4.3）。年またぎ、うるう日、先の日付（4.6）、日数 1 と最大。
 - `day_of_file_name`: 正しい名前、`areka-2026-13-40.log`、桁の違い、余分な字、別の拡張子（4.5）。
 - `parse_keep_days`: 1、最大、0、負、小数、最大 +1、`+7`、`007`、前後の空白、空の文字（5.3）。
-- `DayFile::append`: 日付が進む・戻るときの書き先（3.1）、前からある行が残ること（1.4）、`logs` の場所にふつうのファイルを置いて書けなくしたとき、知らせが 1 回だけで、10 秒の前は開き直さず、過ぎれば書けること（7.2・7.3）。
+- `DayFile::append`: 日付が進む・戻るときの書き先（3.1）、前からある行が残ること（1.4）、`logs` の場所にふつうのファイルを置いて書けなくしたとき、知らせが 1 回だけで、10 秒の前は開き直さず、過ぎれば書けること（7.2・7.3）。書きかけで失敗した後の最初の記録が、新しい行から始まること。
 - `prune`: 消せない 1 件（開いたまま持つ）があっても残りを消すこと（7.4）、名前の合わない物とフォルダを残すこと（4.5）、記憶が壊れていれば 1 つも消さないこと（5.8）、壊れた値なら 7 日で消すこと（5.7）。
 - `try_load_scope`: ファイルなし・値あり・壊れたファイル・錠を持たれたままの 4 つ。`load_scope` の答えが変わらないこと。
 
 ### つなげたテスト
 - 2 つの `DayFile` を別のスレッドで同じファイルへ書かせ、全部の行がそろい、混ざらないこと（8.1）。
-- 子のプロセスで `init` から `start` までを通す。`AREKA_PROFILE_DIR` は `target\` の下に向ける。
+- 子のプロセスで `init` から `start` までを通す。`AREKA_PROFILE_DIR` は `target\` の下に向け、`AREKA_USER_ROOT` は外す（あると、そのフォルダを作るため。10.3）。
   - 溜めた記録が出た順に入り、span の欄がある行にも制御文字が無く、プロセスの番号がある（1.6・2.1・8.2）。
   - 読み取りだけなら、ファイルもフォルダもできない（2.3）。
   - 記録の直後に `abort` しても、その記録が残る（7.6）。
+  - `start` が錠を持って書いている間と、層が書いている間に panic しても、知らせのファイルが残り、子のプロセスが時間内に終わる（7.7）。
 - `crates/areka/tests/offline_dump_exe_test/no_side_write_test.rs` は変えない。記憶の置き場の木が前後で同じことを今も確かめているので、`logs` ができれば落ちる（2.4）。
-- `panic_report_reentry_tests.rs` の今のテストが通ること（7.7）。
+- `panic_report_reentry_tests.rs` の今のテストが通ること。このテストは `init_with_layer` を使い、ファイルの層は `Off` のままなので、7.7 の証拠は上の子のプロセスのテストに持たせる。
 - `set_property`: 書けた・層・値・読み取りだけの答え、書いた値が `get_property` で読めること、`areka-tools.md` の表との突き合わせ（5.2〜5.5・5.9・9.7）。
+- 窓に出す値はプロセスに 1 つなので、値を触るテストは錠で順に回し、終わりに 7 へ戻す。
 - 設定の窓: 見出しと項目の並び、確定で覚えること、範囲の外で戻ること、MCP の書きで欄がそろうこと、読み取りだけで変えられないこと（6.1〜6.8）。
 
 ### 実機で 1 回だけ確かめること
@@ -579,6 +587,8 @@ pub(crate) fn written_outside(seat: GhostSeatId, days: u64) -> SettingsWritten;
 4. 足した行を消し、`git diff` に残っていないことを確かめる。
 
 99% に届かなければ、直さずに開発者に諮る。この PC では作業フォルダが Defender の検査から外れているので、利用者の PC では遅くなりうる。結果にもそう書く。
+
+`tools/perf` の測りは `areka_emo_present=debug` を付けて areka を動かすので、着地の後はその行もファイルへ書く。着地の前の値とそのまま比べない、と結果に添える。
 
 ## 未決（OPEN QUESTIONS）
 1. **記憶の写しに失敗し、起動も途中で失敗したときの、次の起動の写し**: 利用者ごとの置き場を初めて使う起動で、写しに失敗し、さらに記憶を書く前に起動も失敗すると、`logs` だけが残る。次の起動は「置き場はもうある」と見て写し直さない。`areka.exe` の隣の記憶は消えないが、使われない。
