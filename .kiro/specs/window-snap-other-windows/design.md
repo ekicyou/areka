@@ -698,9 +698,10 @@ pub fn pick_target(target: &OsuwariTarget, last: Option<WindowId>, view: &Window
 **Contracts**: Service [x]
 
 ```rust
-pub enum MonitorChoice { Kept { .. }, At(PointPx), /// 相手の矩形と重なる面積がいちばん大きいモニタ
+pub enum MonitorChoice { Kept { .. }, At(PointPx), /// 窓の今の矩形。中心が入るモニタ、どこにも入らなければ重なる面積がいちばん大きいモニタ
+    OfWindow(RectPx), /// 相手の矩形と重なる面積がいちばん大きいモニタ
     OfTarget(RectPx) }
-pub enum MonitorPick { .., OfTarget }
+pub enum MonitorPick { .., Overlaps, OfTarget }
 
 /// 見切れの状態（相手の窓か矩形が変わったら `Clear` に戻す）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -751,7 +752,7 @@ pub struct OsuwariSeat {
 ```
 
 - **始め**（要件 1.4）: `begin_osuwari` は、今の部品があれば `last_sat` を新しい部品へ写す。前の `target` も写すが、`osuwari_target_changed` の前後を比べるためだけで、同じ呼び出しの中で決め直す（`--target=fix` へ替えたときは、理由 `Fix` で相手が無くなったと残す）。`\![set,alignmenttodesktop,default]` で descript のお座りへ戻る時も指定し直しとして扱い、直前の窓を引き継ぐ。部品を据えた後、座らせる前に `acquire_osuwari_target(world, window)` を呼び、その場で相手を読む。知らせは待たない。`end_osuwari` は部品ごと外すので、直前の窓は忘れる。
-- **位置の計算**: `place_osuwari` は部品の `target` を `SeatInput.target` に渡す。モニタは、相手があれば `OfTarget`、無ければ今の決まり。相手があった計算の後は `monitor` を `None` に戻す。相手が無くなった次の計算は、今ある「控えが無ければ窓の中心（ドラッグ中はカーソル）のモニタ」の道に入り、以後は控えが働く（要件 3.6）。
+- **位置の計算**: `place_osuwari` は部品の `target` を `SeatInput.target` に渡す。モニタは、相手があれば `OfTarget`、無ければ今の決まり。相手があった計算の後は `monitor` を `None` に戻す。相手が無くなった次の計算は、今ある「控えが無ければ窓の中心（ドラッグ中はカーソル）のモニタ」の道に入る。中心がどのモニタにも入らなければ、窓と重なる面積がいちばん大きいモニタにする（`MonitorChoice::OfWindow`・`MonitorPick::Overlaps`。置き換えの記録の対象にしない）。以後は控えが働く（要件 3.6）。
 - **お座りの点**: 窓の部品 `ShownOsuwariPoint`（emo-present の型）があれば、書かれた軸を `scale_point` で今の窓の大きさへ写す。書かれていない軸と、部品の無い窓は、`CanonDefaultBasepos` の点のまま（上下に裏返しても下端・要件 8.2）。
 - **台本の移動**: `clip` と `seated` も `SeatCommit` に載せ、比率と同じく書き込みが通った後に確定する。`SeatCommit` は計算したときの `target` も持ち、確定のときに部品の `target` と違っていれば `clip` と `seated` を書かない。時間をかけた移動の途中で相手が変わったとき、始めの状態で上書きすると、着いた後の座り直しが新しい相手を断るため（要件 5.9）。
 - `osuwari_seat.rs` が書くのは `monitor`・`ratio`・`last_placed`・`clip`・`seated`、`osuwari_watch.rs` が書くのは `target`・`last_sat` と、相手が変わったときの `clip = Clear`。1 つの欄を書くファイルは 1 つにする（`clip` だけは、消すのが `osuwari_watch.rs`、進めるのが `osuwari_seat.rs`）。

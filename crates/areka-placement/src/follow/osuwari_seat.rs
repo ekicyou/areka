@@ -22,6 +22,7 @@ use super::super::spawn::GhostWindowMarker;
 use super::super::sticky_group_ledger::StickyGroupLedger;
 use super::super::windowposition::scale_signed;
 use super::super::{AuthorDpi, scope_scaling};
+use super::osuwari_geometry::center_of;
 use super::osuwari_watch::acquire_osuwari_target;
 use super::sticky_follow::follow_sticky_seat_unborn;
 use super::{
@@ -636,11 +637,14 @@ fn place_osuwari(
         return unchanged;
     }
 
-    let center = window_center(world, window, raw, size);
+    let at = window_rect(world, window, raw, size);
     let target = seat.target.map(|t| t.frame);
     let kept = match seat.monitor {
-        Some(key) => MonitorChoice::Kept { key, center },
-        None => MonitorChoice::At(center),
+        Some(key) => MonitorChoice::Kept {
+            key,
+            center: center_of(at),
+        },
+        None => MonitorChoice::OfWindow(at),
     };
     let (monitor, seat_cause, deferred) = match cause {
         PlaceCause::Resit => (kept, SeatCause::Resit, false),
@@ -714,6 +718,7 @@ fn place_osuwari(
         MonitorPick::SameHandle
         | MonitorPick::SameBounds
         | MonitorPick::PointInside
+        | MonitorPick::Overlaps
         | MonitorPick::OfTarget => false,
         MonitorPick::ContainsCenter | MonitorPick::Primary => true,
     };
@@ -774,15 +779,17 @@ fn window_points(world: &World, window: Entity, size: SizePx) -> WindowPoints {
     WindowPoints { base, osuwari }
 }
 
-/// 窓の今の位置に `size` で置いた矩形の中心（位置が読めなければ `raw` に置く）。
-fn window_center(world: &World, window: Entity, raw: PointPx, size: SizePx) -> PointPx {
+/// 窓の今の位置に `size` で置いた矩形（位置が読めなければ `raw` に置く）。
+fn window_rect(world: &World, window: Entity, raw: PointPx, size: SizePx) -> RectPx {
     let at = world
         .get::<WindowPos>(window)
         .and_then(|wp| wp.position)
         .map_or(raw, |p| PointPx { x: p.x, y: p.y });
-    PointPx {
-        x: at.x.saturating_add(size.w / 2),
-        y: at.y.saturating_add(size.h / 2),
+    RectPx {
+        left: at.x,
+        top: at.y,
+        right: at.x.saturating_add(size.w),
+        bottom: at.y.saturating_add(size.h),
     }
 }
 

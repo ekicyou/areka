@@ -29,6 +29,8 @@ pub enum MonitorChoice {
         center: PointPx,
     },
     At(PointPx),
+    /// 窓の今の矩形。中心が入るモニタ、どこにも入らなければ重なる面積がいちばん大きいモニタ。
+    OfWindow(RectPx),
     /// 相手の矩形と重なる面積がいちばん大きいモニタ（重なりが無ければ中心からいちばん近いモニタ）。
     OfTarget(RectPx),
 }
@@ -40,6 +42,7 @@ pub enum MonitorPick {
     SameBounds,
     ContainsCenter,
     PointInside,
+    Overlaps,
     OfTarget,
     Primary,
 }
@@ -73,6 +76,13 @@ pub fn pick_monitor(
         MonitorChoice::At(point) => {
             frame_containing(frames, point).map(|f| (*f, MonitorPick::PointInside))
         }
+        MonitorChoice::OfWindow(window) => frame_containing(frames, center_of(window))
+            .map(|f| (*f, MonitorPick::PointInside))
+            .or_else(|| {
+                frame_of_target(frames, window)
+                    .filter(|f| overlap(f.bounds, window) > 0)
+                    .map(|f| (*f, MonitorPick::Overlaps))
+            }),
         MonitorChoice::OfTarget(target) => {
             frame_of_target(frames, target).map(|f| (*f, MonitorPick::OfTarget))
         }
@@ -87,19 +97,28 @@ pub fn pick_monitor(
 }
 
 fn frame_of_target(frames: &[MonitorFrame], target: RectPx) -> Option<&MonitorFrame> {
-    let center = PointPx {
-        x: target.left.midpoint(target.right),
-        y: target.top.midpoint(target.bottom),
-    };
+    let center = center_of(target);
     let gap = |v: i32, lo: i32, hi: i32| i128::from(v) - i128::from(clamp_axis(v, lo, hi));
     frames.iter().min_by_key(|f| {
         let b = f.bounds;
-        let w = i128::from(target.right.min(b.right)) - i128::from(target.left.max(b.left));
-        let h = i128::from(target.bottom.min(b.bottom)) - i128::from(target.top.max(b.top));
         let dx = gap(center.x, b.left, b.right);
         let dy = gap(center.y, b.top, b.bottom);
-        (Reverse(w.max(0) * h.max(0)), dx * dx + dy * dy)
+        (Reverse(overlap(b, target)), dx * dx + dy * dy)
     })
+}
+
+pub(super) fn center_of(r: RectPx) -> PointPx {
+    PointPx {
+        x: r.left.midpoint(r.right),
+        y: r.top.midpoint(r.bottom),
+    }
+}
+
+/// 2 つの矩形が重なる面積。
+fn overlap(a: RectPx, b: RectPx) -> i128 {
+    let w = i128::from(a.right.min(b.right)) - i128::from(a.left.max(b.left));
+    let h = i128::from(a.bottom.min(b.bottom)) - i128::from(a.top.max(b.top));
+    w.max(0) * h.max(0)
 }
 
 /// `--area=` の基準の矩形。

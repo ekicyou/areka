@@ -445,3 +445,123 @@ foreground item=5 step=manual t=255496.6 by=notice hwnd=0x10180 class=[Progman] 
 | `EVENT_OBJECT_DESTROY`・`SHOW`・`HIDE`（見張る窓） | `TargetThread` | 同上 |
 | `EVENT_OBJECT_LOCATIONCHANGE`（見張る窓） | `TargetThread` | 同上 |
 | `EVENT_OBJECT_CLOAKED`・`UNCLOAKED`（見張る窓） | `TargetThread` | 同上 |
+
+## 12. 正典の例と前後の順の実機の確かめ
+
+2026-12-22 に、主モニタ 2880×1800（192 dpi・作業領域の下端 1704）と左のモニタ（144 dpi）の PC で areka を 1 つ起こして確かめた。ゴーストは emo2 の写しで、`surface1000`（382×547）に `point.osuwaripos` の (191, 430) を書き足した。窓の拡大率は 2、窓の大きさは 764×1094。相手の窓は確かめの道具が開いた窓だけを使った。
+
+### 12.1 結果
+
+| 項目 | 結果 |
+|---|---|
+| 上の辺に腰かける例 | 合格。移動・大きさの変更・最大化・元へ戻す・最小化・最小化から戻す・閉じるのすべてで式どおりの位置。最大化では見切れて基準の矩形に座り、戻すと相手に座り直した |
+| 後ろからのぞく例（`--zorder=back`） | 合格。同じ操作のすべてで式どおりの位置。相手に座っている間は相手のすぐ後ろ |
+| 上に立つ例 | 合格。同じ操作のすべてで式どおりの位置。相手に座っている間は相手より手前 |
+| 右上の隅に座る例 | 合格（2 回目の走り）。同じ操作のすべてで式どおりの位置。1 回目は道具の期待値の誤り（12.3 の 1） |
+| `front` で前面の窓をクリック | 合格。2 つの窓を交互にクリックしても、ゴーストをクリックしても、ゴーストの窓は相手より手前 |
+| `back` でゴーストをクリック | 合格。クリックの後も相手のすぐ後ろ |
+| タスクバーの上に立つ・離れる（`front`） | 合格。乗っている間は最前面の窓、離れると最前面でない窓 |
+| タスクバーに `back` で座る・離れる | 合格（2 回目の走り）。乗っている間は最前面の窓でタスクバーのすぐ後ろ、離れると最前面でない窓。1 回目は見切れる座り方だった（12.3 の 2） |
+| 交代モードの最初の画面 | 合格（2 回目の走り）。隠れている間も相手の移動に付いて動き、表示された最初の読みで式どおりの位置に居て、全部の窓が相手より手前だった。表示の前後で位置は同じ |
+| 交代モードで 1 体目が戻る画面 | 位置は合格（12.3 の 5）。表示の前後で位置は同じ |
+| 左のモニタで座る・最大化する | 位置は式どおり（12.3 の 4） |
+| 左のモニタで画面の下へはみ出している間に相手が閉じる | 合格（3 回目の走り）。ゴーストの中心は y=2070 で、作業領域の下端 1795 より下。相手が閉じた後も左のモニタの (-603, 1660) から動かず、`osuwari_monitor_replaced` は 0 件。2 回目の走りでは中心が画面の中に在り、直した所を通らなかった |
+| 短い `@文字列`（`@e`・当たる窓 9 枚） | 合格。いちばん手前の窓に座り、その窓の移動に付いて動いた |
+| 応答の遅い窓 6 回 | 合格。104〜197 ms で座った |
+| 前面の窓の拾い漏れ | 1 回目の走りで、200 ms 以上前面に居た自分の窓 23 回をすべて相手にした。最長 178 ms。2 回目の走りでは 9 回のうち 1 回が 580 ms だった。3 回目の走りで、交代の直後に前面の窓を 12 回替えると、すべて 21〜75 ms で相手にした。580 ms は再現せず、原因は確かめられていない（12.3 の 6） |
+| 前面の窓が無い瞬間に届いた知らせ | 0 件（知らせ 53 件・前面の窓が無い区間 34 回）。12.2 |
+| 見張りの失敗と前後の順の失敗の記録 | 0 件（`osuwari_watch_unavailable`・`osuwari_watch_failed`・`window_beside_failed`・`window_beside_unsettled`） |
+| シェルの窓が前面の間（要件 2.3） | 合格（4 回目の走り）。デスクトップ（`Progman`）・スタート（`Windows.UI.Core.CoreWindow`）・Alt+Tab（`XamlExplorerHostIslandWindow`）が前面の間、直前の相手に座ったまま動かない。相手の変わりの記録は 3 つとも 0 行 |
+| 前面に座れる窓が無い時の最小化・非表示と戻り（要件 5.3・5.4） | 合格（4 回目の走り）。ゴーストが前面の時に相手を最小化・非表示にすると、相手なしで基準の矩形に座る。相手を前面にせずに戻すと、その窓に座り直す |
+| タスクバーから直に離れる（要件 7.6） | 合格（4 回目の走り）。移り先は、相手を探さない基準の矩形（`--target=fix`）・`bottom` の吸着・最大化した窓で見切れた基準の矩形の 3 つ。「常に手前に表示」が切なら 3 つとも最前面でない窓へ戻り、入なら 3 つとも最前面のまま |
+| 「常に手前に表示」の間の `back`（要件 7.7） | 合格（4 回目の走り）。`back` は当たらず、最前面のまま相手より手前 |
+| 順を変えるタグの後（要件 7.12） | 合格（4 回目の走り）。`\v`・`\![set,zorder,1,0]`・`\![set,zorder,0,1]`・`\![set,windowstate,!stayontop]` のどの後も、`front` は相手より手前、`back` は相手のすぐ後ろ。`zorder` で決めた `\0` と `\1` の順も保つ |
+| ほかのアプリの窓の並びと位置（要件 7.11） | 合格（4 回目の走り）。見えている窓 17〜18 枚の並び・矩形・最前面の印は、走りの始めと同じ。走りの間に前面になった 4 枚（シェルの窓を出す操作で前面になったもの）は比べていない。順を直した後も、前面の窓は替わらない |
+| 管理者として動く窓 | 未確認。UAC の承認が要るので、別の走りで確かめる |
+
+### 12.2 前面の窓が無い瞬間の読み
+
+知らせを受けて前面の窓を読んだ時に窓が無くても、次に前面になった窓の知らせが必ず届き、その読みで相手が決まる。実機では、そのような読みになる知らせは 0 件だった。この順はテスト `a_notice_read_while_nothing_is_in_front_is_made_up_by_the_next_foreground_notice` で固定した。コードは変えていない。
+
+### 12.3 食い違いの調べ
+
+1. **右上の隅の位置**: 道具は `--x=-20`・`--y=-90` を物理 px のまま足していた。`window-snap` の要件 13.3 は「`--x=`・`--y=` を作者基準のピクセルとして読み、`\![move]` のずれと同じ拡大率を掛けて物理ピクセルにする」と決めているので、拡大率 2 では (-40, -180) が正しい。記録の位置はすべてこれに合う。直したのは道具だけ。
+2. **タスクバーで後ろからのぞく**: 座った位置の下端が 1938 で画面の下端 1800 を越えるので、見切れて基準の矩形に座った（`on="base" clip=Clipped`）。要件 7.10 はこの間は前後の順を変えないと決めているので、最前面にならないのが正しい。直したのは道具だけ。
+3. **相手が無くなったときのモニタ（areka の不具合）**: 基準の矩形に座ったゴーストの中心が画面の下の外にある時に相手の窓が閉じると、窓が居るモニタを見つけられず、いつも主モニタを選んでいた。実機では主モニタの上だったので位置は変わらず、警告だけが残った。左のモニタに居たなら、要件 3.6 に反して主モニタへ移る。中心がどのモニタにも入らない時は、窓と重なる面積がいちばん大きいモニタを選ぶように直し、テスト `a_window_whose_center_is_below_the_screen_stays_on_its_monitor_when_the_target_is_lost` で固定した。左のモニタでの実機の確かめは 3 回目の走りで合格した。
+4. **左のモニタでの最大化**: 相手の枠は (-2560, 195)〜(1, 1796) で、右へ 1 px だけ主モニタに掛かった。重なりのいちばん大きい左のモニタ（144 dpi）で求め、ゴーストは拡大率 1.5 の (-602, 60) に座った。1 - 573 - 30 = -602、195 - 135 = 60 で、要件 3.1 の式に合う。道具は見切れを期待していたが、用語の「見切れ」は「全モニタを囲む矩形に収まらないこと」で、囲む矩形の上端は 0 なので見切れでない。相手が閉じた後の (-603, 1660) は左のモニタの基準の矩形の位置で、要件 3.6 に合う。直したのは道具だけ。
+5. **交代モードで戻った 1 体目の位置**: 表示の時に左のモニタの (-1566, 974) に居た。12:19:10.084 に開発者の窓（`0x30576`・枠 (-1831, 195)〜(4, 1805)）が前面になり、areka はそれを相手にした。その後、相手の変わりの記録は無い。相手の上では上へはみ出して見切れるので、左のモニタの基準の矩形の下の中央に座る。-1280 - 286 = -1566、1795 - 821 = 974 で合う。道具は自分の窓に居ると決めていた。直したのは道具だけ。
+6. **前面になってから相手になるまで 580 ms**: 12:19:02.897 に自分の窓が前面になり、areka が相手にしたのは 03.477。
+   - 記録で分かること: 02.834 から 03.477 までの 643 ms、UI スレッドの記録が 1 行も無い。相手を選んでから座るまでは 1〜3 ms。areka の時計のスレッド（待つだけのスレッド）が遅れて起きた記録（`ticker catch-up`・`loop ticker catch-up`）は、1 回目の走りでは 0 行、2 回目では 12:18:40 から出続けた。同じ PC の別のワークツリーで、12:18:36 から `--release` の最初からのビルドが動いていた（12:18:40 から rlib が 228 個できた）。
+   - 推し量り: PC 全体の CPU が足りず、UI スレッドが遅れた。直前に 2 体のゴーストが左のモニタへ移り、拡大率 2 から 1.5 への描き直しも重なった。UI スレッドがその間に何をしていたかと、知らせがいつ届いたかは記録に無い。
+   - 走り直し（3 回目）: 交代で 2 体目が表示された直後に前面の窓を 12 回替えた。相手になるまで 21〜75 ms で、580 ms の遅れは 12 回とも再現しなかった。この走りの間もほかのビルドが動いていて、時計のスレッドが遅れて起きた記録は 7 行あった。
+   - 結論: 580 ms の 1 回の原因は確かめられていない。いちばんありそうなのは、別のビルドによる CPU の負荷。コードは変えていない。
+7. **バルーンの `[visibility-guard]` の警告**: この仕様が変えていない今までの守りの記録。ゴーストが左のモニタの上端の近くに座ると、付いて動くバルーンの元の位置が画面の上の外（y=-134 など）になり、守りが記録を残した後、作業領域の上端 y=195 へ押し込んだ。バルーンは見える所に出るので直さない。相手の窓の上に座るとこの位置が起きやすくなるので、警告は増える。
+
+### 12.4 根拠の行
+
+時刻は UTC。ゴーストの名と文の部分は省いた。
+
+```
+上の辺に腰かける
+11:55:26.593734Z osuwari_seated seat=1 scope=0 on="target" clip=Clear target=Some(RectPx { left: 914, top: 1200, right: 1786, bottom: 1486 }) x=968 y=340 w=764 h=1094
+11:55:27.077326Z osuwari_seated seat=1 scope=0 on="base" clip=Clipped { dpi: 192 } target=Some(RectPx { left: 0, top: 0, right: 2880, bottom: 1704 }) x=1058 y=844 w=764 h=1094
+11:55:28.246315Z osuwari_target_changed seat=1 scope=0 hwnd="-" reason=NotFound(Missing) frame=None
+右上の隅に座る
+11:55:29.306105Z osuwari_seated seat=1 scope=0 on="target" clip=Clear target=Some(RectPx { left: 914, top: 500, right: 1786, bottom: 786 }) x=982 y=320 w=764 h=1094
+後ろからのぞく
+11:55:49.538943Z osuwari_seated seat=1 scope=0 on="target" clip=Clear target=Some(RectPx { left: 914, top: 1200, right: 1786, bottom: 1486 }) x=968 y=340 w=764 h=1094
+11:55:49.549849Z window_beside_applied key=1 side=Some(Back) hwnd="0x6B082C" how=After(0x6b082c) count=4
+上に立つ
+11:55:51.986557Z osuwari_seated seat=1 scope=0 on="target" clip=Clear target=Some(RectPx { left: 914, top: 1200, right: 1786, bottom: 1486 }) x=968 y=106 w=764 h=1094
+11:55:51.997925Z window_beside_applied key=1 side=Some(Front) hwnd="0xF712DC" how=After(0xfe0642) count=4
+ゴーストをクリック（back）
+11:55:55.725445Z window_beside_applied key=1 side=Some(Back) hwnd="0x1C10E76" how=After(0x1c10e76) count=4
+タスクバーの上に立つ・離れる
+11:55:58.739843Z osuwari_target_changed seat=1 scope=0 hwnd="0x641144" reason=Foreground frame=Some(RectPx { left: 0, top: 1704, right: 2880, bottom: 1800 })
+11:55:58.753028Z window_beside_applied key=1 side=Some(Front) hwnd="0x641144" how=After(0x46103e) count=4
+11:55:58.979123Z window_beside_applied key=1 side=Some(Front) hwnd="0x1C10E76" how=Band(Leave) count=4
+交代モードの 2 体目（隠れている間・表示）
+11:56:04.360112Z osuwari_seated seat=2 scope=0 on="target" clip=Clear target=Some(RectPx { left: 1214, top: 300, right: 2386, bottom: 686 }) x=1478 y=120 w=868 h=1374
+11:56:05.741197Z ghost_swap_switched from_seat=1 to_seat=2 to_ghost="emo2b" cause=GhostCall
+相手が無くなったときのモニタ（直す前）
+11:56:09.581492Z osuwari_monitor_replaced seat=2 scope=0 pick=Primary monitor=65612
+2 回目の走り（左のモニタ・相手が閉じた後）
+12:18:41.663426Z osuwari_seated seat=1 scope=0 on="base" clip=Clear target=None x=-603 y=1660 w=573 h=821
+2 回目の走り（580 ms の遅れ）
+12:19:02.678216Z osuwari_target_changed seat=1 scope=0 hwnd="0x30576" reason=Foreground frame=Some(RectPx { left: -1831, top: 195, right: 4, bottom: 1805 })
+12:19:03.477422Z osuwari_target_changed seat=1 scope=0 hwnd="0x3C0EEE" reason=Foreground frame=Some(RectPx { left: 714, top: 1200, right: 1586, bottom: 1586 })
+3 回目の走り（左のモニタ・中心が画面の下に在る時に相手が閉じる・この後に osuwari_monitor_replaced は無い）
+12:31:41.086562Z osuwari_seated seat=1 scope=0 on="base" clip=Clipped { dpi: 144 } target=Some(RectPx { left: -1889, top: 1200, right: -1011, bottom: 1489 }) x=-603 y=1660 w=573 h=821
+12:31:41.354694Z osuwari_target_changed seat=1 scope=0 hwnd="-" reason=NotFound(Missing) frame=None
+3 回目の走り（交代の直後の 1 回目の切り替え・前面になったのは 12:31:47.576087）
+12:31:47.592904Z osuwari_target_changed seat=2 scope=0 hwnd="0x18D112A" reason=Foreground frame=Some(RectPx { left: 1614, top: 1220, right: 2486, bottom: 1606 })
+4 回目の走り（相手の最小化と、前面にしない戻り）
+12:48:15.366434Z osuwari_target_changed seat=1 scope=0 hwnd="-" reason=NotFound(Minimized) frame=None
+12:48:15.368304Z osuwari_seated seat=1 scope=0 on="base" clip=Clear target=None x=1058 y=610 w=764 h=1094
+12:48:15.532966Z osuwari_target_changed seat=1 scope=0 hwnd="0xDA01B2" reason=LastSat frame=Some(RectPx { left: 514, top: 1200, right: 1386, bottom: 1586 })
+12:48:15.900581Z osuwari_target_changed seat=1 scope=0 hwnd="-" reason=NotFound(Hidden) frame=None
+12:48:16.049478Z osuwari_target_changed seat=1 scope=0 hwnd="0xDA01B2" reason=LastSat frame=Some(RectPx { left: 514, top: 1200, right: 1386, bottom: 1586 })
+4 回目の走り（タスクバーから基準の矩形・bottom・見切れた窓へ直に移る。「常に手前に表示」は切）
+12:48:16.391565Z window_beside_applied key=1 side=Some(Front) hwnd="0x641144" how=After(0x46103e) count=4
+12:48:16.527202Z window_beside_applied key=1 side=None hwnd="-" how=Band(Leave) count=4
+12:48:16.920738Z window_beside_applied key=1 side=None hwnd="-" how=Band(Leave) count=4
+12:48:17.318441Z window_beside_applied key=1 side=None hwnd="-" how=Band(Leave) count=4
+4 回目の走り（back の間の \v・zorder,1,0・zorder,0,1・!stayontop の後の直し）
+12:48:21.338219Z window_beside_applied key=1 side=Some(Back) hwnd="0xDA01B2" how=After(0xda01b2) count=4
+12:48:21.617780Z window_beside_applied key=1 side=Some(Back) hwnd="0xDA01B2" how=After(0xda01b2) count=4
+12:48:21.932860Z window_beside_applied key=1 side=Some(Back) hwnd="0xDA01B2" how=After(0xda01b2) count=4
+12:48:22.545037Z window_beside_applied key=1 side=Some(Back) hwnd="0xDA01B2" how=After(0xda01b2) count=4
+```
+
+### 12.5 実機で通していないもの
+
+次の項目は、実機の走りでは通していない。上の 3 つは画面なしのテストだけで確かめた。
+
+- 前面の窓が無い瞬間に知らせを読む場合（12.2）。実機の走りではその瞬間に当たらなかった。
+- 相手の窓が別の仮想デスクトップへ移る・戻る場合（要件 5.3・5.4）。開発者のデスクトップを切り替えるので、areka を起こした走りには入れない。知らせが相手のスレッドに絞った登録へ届くことだけは、11.2 の ⑷ で実機で確かめた。
+- モニタの構成が変わる場合と、窓がどのモニタとも重ならない場合（主モニタを選ぶ段）。
+- 検索・タスクビュー・IME のパネルが前面になる場合（要件 2.3）。クラス名と実行ファイルは 11.3 の実機の調べで集めた。座れない窓に当たることは、その値を使うテストで確かめた。
+
+次の項目は、走りの道具を用意した。結果はまだ無い。
+
+- 管理者として動く窓。

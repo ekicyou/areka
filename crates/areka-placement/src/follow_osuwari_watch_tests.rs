@@ -416,6 +416,32 @@ fn active_follows_the_foreground_and_falls_back_to_the_last_window() {
 }
 
 #[test]
+fn a_notice_read_while_nothing_is_in_front_is_made_up_by_the_next_foreground_notice() {
+    let gone: fn(&mut Os) = |os| os.foreground = None;
+    let closed: fn(&mut Os) = |os| {
+        os.close(EDITOR);
+        os.foreground = None;
+    };
+    for (change, kept, watched) in [(gone, on(EDITOR, 400), &[EDITOR][..]), (closed, None, &[])] {
+        let mut rig = Rig::new();
+        let window = rig.one(ACTIVE);
+        rig.frame();
+
+        rig.after(change);
+        assert_eq!(rig.target(window), kept);
+        assert_eq!(
+            rig.watched(),
+            plan(false, watched),
+            "前面の知らせを受け続ける"
+        );
+
+        let next = rig.after(|os| os.foreground = Some(BROWSER));
+        assert_eq!(rig.target(window), on(BROWSER, 1000));
+        assert_eq!(next.windows, [window]);
+    }
+}
+
+#[test]
 fn a_titled_seat_is_chosen_again_when_titles_or_windows_change() {
     let mut rig = Rig::new();
     let window = rig.one(TITLED);

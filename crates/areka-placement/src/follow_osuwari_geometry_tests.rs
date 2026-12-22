@@ -223,6 +223,24 @@ fn lost_monitor_with_center_outside_falls_back_to_primary() {
 }
 
 #[test]
+fn window_monitor_is_the_one_holding_its_center_then_the_largest_overlap_then_primary() {
+    let frames = two_monitors();
+    let pick = |left, top| {
+        let window = RectPx {
+            left,
+            top,
+            right: left + 200,
+            bottom: top + 300,
+        };
+        pick_monitor(&frames, MonitorChoice::OfWindow(window))
+    };
+
+    assert_eq!(pick(3700, 700), Some((frames[1], MonitorPick::PointInside)));
+    assert_eq!(pick(3700, 1000), Some((frames[1], MonitorPick::Overlaps)));
+    assert_eq!(pick(3700, 1080), Some((frames[0], MonitorPick::Primary)));
+}
+
+#[test]
 fn point_picks_containing_monitor_half_open() {
     let frames = two_monitors();
     assert_eq!(

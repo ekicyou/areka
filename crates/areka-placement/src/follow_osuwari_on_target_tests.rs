@@ -246,6 +246,30 @@ fn losing_the_target_picks_the_monitor_the_window_is_on_and_keeps_it() {
 }
 
 #[test]
+fn a_window_whose_center_is_below_the_screen_stays_on_its_monitor_when_the_target_is_lost() {
+    let maximized = rect_px(1920, 0, 3840, 1040);
+    let (mut world, window) = rig(
+        &["--origin=tr", "--y=-90", "--side=bottom"],
+        on(500, maximized),
+    );
+    assert!(resit(&mut world, window));
+    let seated = Point { x: 3640, y: 950 };
+    assert_eq!(position_of(&world, window), seated);
+
+    retarget(&mut world, window, None);
+    let ((), events) = capture(|| {
+        resit(&mut world, window);
+    });
+
+    assert_eq!(position_of(&world, window), seated);
+    assert_eq!(
+        state(&world, window).monitor.map(|m| m.id),
+        Some(MonitorId(2))
+    );
+    assert!(events_with(&events, "osuwari_monitor_replaced").is_empty());
+}
+
+#[test]
 fn a_clipped_window_returns_to_its_target_when_its_size_changes() {
     let (mut world, window) = rig(TOP_LEFT, on(500, NEAR_RIGHT_EDGE));
 
