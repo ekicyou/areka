@@ -102,8 +102,8 @@ fn visibility_of(outcome: ResourceOutcome) -> (Visibility, Vec<String>) {
     (interpreted.visibility, lines)
 }
 
-/// 対応表は枠の数と同じ長さで、[`Frame::ORDER`] の順に各枠の組と、置き場の 3 枠と「すべて終了」
-/// （SHIORI のリソース名を持たない）を並べる。
+/// 対応表は枠の数と同じ長さで、[`Frame::ORDER`] の順に各枠の組を並べる。
+/// SHIORI のリソース名を持たないのは、交代モードと置き場の 3 枠である。
 #[test]
 fn frame_captions_table_is_the_sixteen_rows() {
     assert_eq!(
@@ -157,7 +157,7 @@ fn frame_captions_table_is_the_sixteen_rows() {
             ),
             (Some("inforootbutton.caption"), Frame::Info, "情報"),
             (Some("closebutton.caption"), Frame::Close, "終了"),
-            (None, Frame::CloseAll, "すべて終了"),
+            (Some("quitbutton.caption"), Frame::CloseAll, "すべて終了"),
         ]
         .as_slice()
     );
@@ -211,7 +211,7 @@ fn visible_resource_is_chosen_by_scope() {
     assert!(visible_resource_for(2).is_allowed());
 }
 
-/// 問い合わせない 3 名は運行の許可表に 1 つも無く、引く 10 名はすべて許可表にある。
+/// 問い合わせない 3 名は運行の許可表に 1 つも無く、引く項目名はすべて許可表にある。
 #[test]
 fn unqueried_resources_are_absent_from_the_real_allow_table() {
     assert_eq!(

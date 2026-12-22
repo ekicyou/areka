@@ -35,7 +35,7 @@
   - _Requirements: 7.4_
 
 - [ ] 2. 並びと項目名
-- [ ] 2.1 「すべて終了」の項目名を、ゴーストが決められるようにする
+- [x] 2.1 「すべて終了」の項目名を、ゴーストが決められるようにする
   - 「すべて終了」の枠に `quitbutton.caption` を結び付け、問い合わせを許す名前の表にも足して 28 個にする。「当たる名前が無い」という誤った説明を直す
   - 返らないとき・空のときは「すべて終了」になることと、アクセスキーの扱いがほかの項目と同じことを、決定論テストで確かめる。「すべて終了」に名前が無いことを確かめていた試験は、`quitbutton.caption` を持つことの確かめに直す
   - ukadoc の台帳でこの名前を実装済みにし、派生の文書を `ukadoc-survey` で作り直す
@@ -205,3 +205,4 @@
 - 1.1: `GhostEntry` は `crates/areka-runtime/src/special_name.rs` も直に組む（設計の「型の変更に合わせる所」に無い）。4.1 で欄を足すときに直す。
 - 1.1: `convert.py` の出力は、閉じる命令が小文字の `z`（意味は `Z` と同じ）。3.2 の書式の試験は `z` も受ける。
 - 1.2: 束縛の `bindings.rs` は 763 行増えた（2 行減）。生成された名前は `SetPadding`・`SetIcon`・`SetSource`・`SetOpacity`・`PixelBuffer` で、`ImageIcon` は `ImageIcon::new()` で作る。`mod bindings;` の `#[expect(dead_code)]` は 4.5 で外す。
+- 2.1: ukadoc の台帳の `owner` にこの仕様の名前を書いたので、`ukadoc-survey` の試験が求める登記を `briefing.md` と `roadmap-draft.md` にも足した（前例は `08ccfae04`）。

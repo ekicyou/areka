@@ -25,7 +25,7 @@ use super::{Frame, ItemBody, MenuItem};
 ///
 /// 並びは [`Frame::ORDER`] と同じで、判別値がそのまま添字になる（[`resource_for`]・
 /// [`default_label`] はその前提で引く。並びが崩れたら兄弟テストが赤になる）。
-/// 既定名は正典が定めていないので areka の裁定である。置き場の 3 枠と「すべて終了」は
+/// 既定名は正典が定めていないので areka の裁定である。置き場の 3 枠と「交代モード」は
 /// SSP に当たる SHIORI のリソース名が無いので `None` で、いつも既定名で出る。
 ///
 /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html
@@ -73,7 +73,7 @@ pub(crate) const FRAME_CAPTIONS: &[(Option<&str>, Frame, &str)] = &[
     ),
     (Some("inforootbutton.caption"), Frame::Info, "情報"),
     (Some("closebutton.caption"), Frame::Close, "終了"),
-    (None, Frame::CloseAll, "すべて終了"),
+    (Some("quitbutton.caption"), Frame::CloseAll, "すべて終了"),
 ];
 
 /// 「情報」の子の項目名（リソース名, 既定名）。並びは子の並びと同じ。
