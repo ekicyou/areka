@@ -227,6 +227,12 @@ fn markers_are_neither_ignored_nor_unknown() {
 }
 
 #[test]
+fn append_and_no_choice_timeout_are_not_reported() {
+    silent(r"\C\0text\*\e");
+    silent(r"text\C");
+}
+
+#[test]
 fn row12_font_key_accepted_without_effect() {
     for script in [r"\f[sub,1]", r"\f[align,center]", r"\f[height,large]"] {
         fires(script, Kind::Ignored, MSG_IGNORED);

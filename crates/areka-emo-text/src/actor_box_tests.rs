@@ -167,17 +167,20 @@ fn hide_flag_is_per_scope_and_cleared_at_the_head_of_a_talk() {
     let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
     let zero = ActorKey::from("0");
     let one = ActorKey::from("1");
-    assert!(!rt.hidden_boxes.contains(&zero), "始めは立っていない");
+    assert!(!rt.hidden_boxes.contains_key(&zero), "始めは立っていない");
 
     rt.hide_boxes(&zero);
-    assert!(rt.hidden_boxes.contains(&zero));
-    assert!(!rt.hidden_boxes.contains(&one), "別のスコープには立たない");
+    assert!(rt.hidden_boxes.contains_key(&zero));
+    assert!(
+        !rt.hidden_boxes.contains_key(&one),
+        "別のスコープには立たない"
+    );
 
     rt.apply_cue(&cue("0", ms(0), CueCommand::Clear));
-    assert!(rt.hidden_boxes.contains(&zero), "\\c では下ろさない");
+    assert!(rt.hidden_boxes.contains_key(&zero), "\\c では下ろさない");
 
     rt.apply_cue(&cue("0", ms(0), CueCommand::ClearAll));
-    assert!(!rt.hidden_boxes.contains(&zero), "台詞の頭で下ろす");
+    assert!(!rt.hidden_boxes.contains_key(&zero), "台詞の頭で下ろす");
 }
 
 /// フォントを探す場所の順は受け取った順のまま外から読める。差し替えると入れ替わる。

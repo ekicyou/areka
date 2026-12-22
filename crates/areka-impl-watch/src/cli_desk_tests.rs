@@ -219,6 +219,43 @@ fn refused_returns_and_running_records_are_3_and_change_nothing() {
 }
 
 #[test]
+fn a_stop_waiting_requester_stays_queued_and_returns_only_the_test_desk_it_has_taken() {
+    let root = TempPath::under_target("impl-watch-cli-desk");
+    let home = home_dir_in(&root);
+    let _held = hold_watches(&home, &["a", "b"]);
+    // b を、机を持たないただの参加者にする。
+    request(&home, "b", "test", PURPOSE, &[]);
+    give_back(&home, "b", None);
+    let queued = done("queued test,sole pos=1");
+    let held = "the test desk or the sole desk already has a holder";
+
+    // 返しの名指しがどの形でも、申し込みごと取り下げる。
+    for desks in [None, Some("test"), Some("sole"), Some("test,sole")] {
+        assert_eq!(
+            request(&home, "a", "test,sole", PURPOSE, &[]),
+            queued,
+            "{desks:?}"
+        );
+        let before = state_bytes(&home);
+
+        // 同じ申し込み直しは並んだままで、番の 1 行は出ない。
+        assert_eq!(request(&home, "a", "test,sole", PURPOSE, &[]), queued);
+        for id in ["a", "b"] {
+            assert_eq!(running(&home, id, PURPOSE), not_applied(held), "{id}");
+        }
+        assert_eq!(state_bytes(&home), before, "{desks:?}");
+
+        assert_eq!(
+            give_back(&home, "a", desks),
+            done("returned test"),
+            "{desks:?}"
+        );
+        let state = read_state(&home);
+        assert_eq!((state.test, state.requests.len()), (None, 0), "{desks:?}");
+    }
+}
+
+#[test]
 fn loadrunning_by_a_merge_waiter_is_3_and_by_the_merge_holder_is_recorded() {
     let root = TempPath::under_target("impl-watch-cli-desk");
     let home = home_dir_in(&root);

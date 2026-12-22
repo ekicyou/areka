@@ -38,6 +38,12 @@ impl GlyphFades {
         }
     }
 
+    /// 序数 `keep` から先の字の指示を捨てる。
+    pub(super) fn truncate(&mut self, keep: usize) {
+        self.runs.retain(|&(start, _)| start < keep);
+        self.opaque_until = self.opaque_until.min(keep);
+    }
+
     fn directive_at(&self, ordinal: usize) -> Option<RevealMode> {
         let run = self.runs.partition_point(|&(start, _)| start <= ordinal);
         run.checked_sub(1).and_then(|i| self.runs[i].1)

@@ -765,14 +765,13 @@ pub(super) fn arrange_lines(
     // 区間の全文の持ち主に聞き、全文なら全文の側の字の列・区切り・装飾（番号・表）で、そうでなければ
     // 届いた字で区切る（warn は持ち主が出す）。字の無い行の丈は今の見た目でなく後ろの字
     // から引く（`Scan::following_glyph_height`・後ろに字が無いときだけ `font_height`）。
-    // 届いた字で区切る腕は、消した回数と項目の数が前と同じなら覚えた区切りを使う。
     let (content, wrap) = match resolved.wrap {
         WrapMode::CharByChar => (arrived, WrapPlan::CharByChar),
         WrapMode::BudouxWordWrap => match lookahead.basis(place, arrived) {
             Basis::Full { content, plan } => (content, WrapPlan::Segmented(plan)),
             Basis::Arrived => (
                 arrived,
-                WrapPlan::Segmented(breaks.plan(state.clears_at(place), arrived.items())),
+                WrapPlan::Segmented(breaks.plan(state.rewrites_at(place), arrived.items())),
             ),
         },
     };
@@ -835,6 +834,7 @@ fn frame_key(
         choices: state.choices().len(),
         settled: state.settled(),
         clears: runtime.state.clears_at(place),
+        cuts: runtime.state.cuts(),
         hover,
         lookahead_rev: runtime.lookahead_rev,
     })
@@ -845,7 +845,7 @@ fn frame_key(
 struct FrameKey {
     /// 見える字の数（時刻で増える）。
     visible: usize,
-    /// 項目の数（消すまで増えるだけ）。
+    /// 項目の数（消すか、追記の始まりで切るまで増えるだけ）。
     items: usize,
     /// 選択肢の数（`\_a` の開きは項目を増やさない）。
     choices: usize,
@@ -853,6 +853,8 @@ struct FrameKey {
     settled: usize,
     /// その場所の消した回数（同じフレームで消して同じ数を書き直すと項目の数が同じになる）。
     clears: u64,
+    /// 追記の始まりで切った回数（切って同じ数を足すと項目の数が同じになる）。
+    cuts: u64,
     /// 済んだ選択肢で絞った後の強調。
     hover: Option<usize>,
     /// 全文の先読みを入れ直した回数。
@@ -866,14 +868,12 @@ struct FrameKey {
 ///
 /// 鍵が足りる理由: 配置から装飾までが読むのは、届いた項目・見える字の数・選択肢・押した選択肢・
 /// 強調・配置の入力・全文の先読みと、`ActorRender` の寿命の間変わらない字幅だけ。
-/// 項目と選択肢は消すまで増えるだけなので数で比べ、消して同じ数を書き直したときは消した回数が
-/// 進む。登録し直しで描き手を捨てずに替わる配置の入力は値で比べる。今の見た目（`\f` で項目を
-/// 増やさずに変わる）は鍵にしない——配置が読むのは字ごとの番号列と表だけで、今の見た目は字が届いた
-/// ときに番号へ焼かれる（字が届けば項目の数が進む）。全文の先読みは入れ直す 3 か所で `lookahead_rev` が進む。場所ごとの区間の番号は
-/// 鍵にしない——描き手を持つ場所は全消しのとき必ず消した回数が進み、箱の回数・区間・描き手は
-/// `set_box_layout` の中で一緒に捨てられるので、`clears_at` と `lookahead_rev` で足りる。
-/// スクロール・原点・`\_l` の手動の位置は飛ばす所より後で読むので鍵に入れない（フレームの全体の
-/// 鍵 [`FrameWholeKey`] が持つ）。
+/// 項目と選択肢は消すか切るまで増えるだけなので数で比べ、減った後に同じ数へ戻ったときは消した回数か
+/// 切った回数が進む。登録し直しで描き手を捨てずに替わる配置の入力は値で比べる。今の見た目（`\f`）は
+/// 鍵にしない——字が届いたときに番号へ焼かれ、配置は字ごとの番号列と表だけを読む。全文の先読みは
+/// 入れ直す 3 か所で `lookahead_rev` が進む。場所ごとの区間の番号は鍵にしない——描き手を持つ場所は全消しの
+/// とき必ず消した回数が進み、箱の回数・区間・描き手は `set_box_layout` の中で一緒に捨てられる。スクロール・
+/// 原点・`\_l` の手動の位置は飛ばす所より後で読むので鍵に入れない（全体の鍵 [`FrameWholeKey`] が持つ）。
 pub(super) struct FrameMemo {
     key: FrameKey,
     /// 配置の入力の複製（外れたときだけ複製し直す）。

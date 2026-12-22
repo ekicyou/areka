@@ -982,3 +982,7 @@ mod liveness_tests;
 #[cfg(test)]
 #[path = "actor_move_complete_tests.rs"]
 mod move_complete_tests;
+
+#[cfg(test)]
+#[path = "actor_boot_choice_tests.rs"]
+mod boot_choice_tests;

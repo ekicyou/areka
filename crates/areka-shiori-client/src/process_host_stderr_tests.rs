@@ -58,10 +58,7 @@ fn forward_lines_reads_utf8_and_ansi_lines() {
     );
 }
 
-/// 1 行が `warn`・宛名 `areka-shiori-host`・`event = "helper_stderr"`・`pid` で、文がそのまま書かれる。
-#[test]
-fn a_helper_line_is_logged_verbatim_at_warn() {
-    let line = r#"[helper] 窓生成/HELLO 失敗: "quoted" back\slash {braces}"#;
+fn assert_logged_as(line: &str, level: tracing::Level, message: &str) {
     let ((), events) = log_capture_kit::capture(|| log_helper_line(4321, line));
     let ours: Vec<_> = events
         .iter()
@@ -69,10 +66,32 @@ fn a_helper_line_is_logged_verbatim_at_warn() {
         .collect();
     assert_eq!(ours.len(), 1, "{events:?}");
     let event = ours[0];
-    assert_eq!(event.level, tracing::Level::WARN);
+    assert_eq!(event.level, level);
     assert_eq!(event.field_str("event"), Some("helper_stderr"));
     assert_eq!(event.field("pid"), Some("4321"));
-    assert_eq!(event.message(), line);
+    assert_eq!(event.message(), message);
+}
+
+/// 印の無い 1 行が `warn`・宛名 `areka-shiori-host`・`event = "helper_stderr"`・`pid` で、文がそのまま書かれる。
+#[test]
+fn a_helper_line_is_logged_verbatim_at_warn() {
+    let line = r#"[helper] 窓生成/HELLO 失敗: "quoted" back\slash {braces}"#;
+    assert_logged_as(line, tracing::Level::WARN, line);
+}
+
+/// 印で始まる行は `debug` になり、印だけが落ちる。
+#[test]
+fn a_line_starting_with_the_debug_mark_is_logged_at_debug_without_the_mark() {
+    let line = r#"[helper] v4 で読めない: "quoted" back\slash {braces}"#;
+    let marked = format!("{HELPER_DEBUG_PREFIX}{line}");
+    assert_logged_as(&marked, tracing::Level::DEBUG, line);
+}
+
+/// 行の途中にある印は水準を変えず、落ちもしない。
+#[test]
+fn the_debug_mark_inside_a_line_is_not_a_mark() {
+    let line = format!("[helper] 引用: {HELPER_DEBUG_PREFIX}v4 で読めない");
+    assert_logged_as(&line, tracing::Level::WARN, &line);
 }
 
 /// 実の i686 helper が書く `[helper]` の行が、`helper_command` の管と読み手のスレッドを通って

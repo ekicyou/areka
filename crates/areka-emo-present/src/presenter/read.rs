@@ -288,8 +288,8 @@ impl EmoPresenter {
 
     /// target が表示に渡した計画の**原寸の絵のバイト列**（premultiplied BGRA・`stride=width*4`）を返す。
     ///
-    /// [`Self::last_shown`] と同じ絵（合成メモの項の書き出しの控え）で、k の値に依らず同一。寿命はメモの
-    /// 寿命に等しいので、消費者は表示直後に読む。失敗はどれも `error!` ＋ `Err`: 未装着は
+    /// [`Self::last_shown`] と同じ絵（合成メモの項の書き出しの控え）で、k の値に依らず同一。
+    /// 後から当てた値は映さない。寿命はメモの寿命に等しいので、消費者は表示直後に読む。失敗はどれも `error!` ＋ `Err`: 未装着は
     /// [`PresentError::TargetNotAttached`]・未表示は [`PresentError::NotShown`]・表示中エントリの消失
     /// （LRU 追い出し・`InvalidateCache` 後）は [`PresentError::EntryEvicted`]・画面の外で描けないのは
     /// 描き手の失敗。

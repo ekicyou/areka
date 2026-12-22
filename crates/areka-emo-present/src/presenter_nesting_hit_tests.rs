@@ -9,7 +9,8 @@
 //! 実 GPU の World で親 B を実際に表示して判定する。
 
 use super::super::test_support::{
-    bake_world, gradient, make_world_with_gpu, paint_screen, show_ok, spawn_window_with_dpi,
+    attach_and_show, bake_world, gradient, load_hit_shell, make_world_with_gpu, paint_screen,
+    show_ok, spawn_window_with_dpi, straight_image,
 };
 use super::super::{EmoPresenter, ScaleRatio, TargetId, World};
 
@@ -73,5 +74,64 @@ fn client_hit_returns_child_region_names_at_scale_2() {
         let hit = presenter.hit_region_client(&world, TargetId(0), cx, cy);
         assert_eq!(hit.region, want, "client=({cx},{cy})");
         assert_eq!(hit.surface_point, point, "client=({cx},{cy})");
+    }
+}
+
+/// 非対称のマスク（上の 1 行と左の 1 列）と矩形を持つ 8×8 の面 1 を、面 0 が
+/// 横 3 倍・縦 2 倍で 1 つは (10,4) に、1 つは上下左右を裏返して (40,4) に置く。
+/// 画面の全画素を引き、置き先の内側と外側を辺ごとに確かめる。
+#[test]
+fn stretched_and_mirrored_nested_regions_hit_to_the_pixel() {
+    let mask = straight_image(4, 4, |x, y| {
+        if x == 0 || y == 0 {
+            [0, 0, 255, 255]
+        } else {
+            [255, 0, 0, 255]
+        }
+    });
+    let body = "element0,overlay,surface0.png,0,0\n\
+        element1,overlay,1,10,4,--scaling,300%,200%\n\
+        element2,overlay,1,40,4,--scaling,-300%,-200%\n}\nsurface1\n{\n\
+        element0,overlay,part.png,0,0\n\
+        collisionex0,G,region,mask.png,255,0,0\n\
+        collision1,5,5,7,8,R\n";
+    let (emo_world, atlas) = load_hit_shell(
+        body,
+        (80, 24, gradient(80, 24, 0x15)),
+        vec![
+            ("part.png", straight_image(8, 8, |_, _| [9, 9, 9, 255])),
+            ("mask.png", mask),
+        ],
+    );
+    let mut world = make_world_with_gpu();
+    let mut presenter = EmoPresenter::new();
+    attach_and_show(
+        &mut presenter,
+        &mut world,
+        TargetId(0),
+        (emo_world, atlas),
+        0,
+        96,
+    );
+    paint_screen(&mut world);
+
+    // (名前, x の範囲, y の範囲)。
+    let parts = [
+        ("G", 10..22, 4..6),
+        ("G", 10..13, 4..12),
+        ("R", 25..31, 14..20),
+        ("G", 52..64, 18..20),
+        ("G", 61..64, 12..20),
+        ("R", 43..49, 4..10),
+    ];
+    for y in 0..24 {
+        for x in 0..80 {
+            let want = parts
+                .iter()
+                .find(|(_, xs, ys)| xs.contains(&x) && ys.contains(&y))
+                .map(|p| p.0);
+            let hit = presenter.hit_region_client(&world, TargetId(0), x, y);
+            assert_eq!(hit.region, want, "client=({x},{y})");
+        }
     }
 }

@@ -181,8 +181,10 @@ fn a_sole_request_stops_the_others_and_return_resumes_them() {
     let status_b = &state["participants"]["b"]["status"];
     assert_eq!(status_b, "stop-requested", "{state}");
     assert!(!has_wait(&state, "b", "resume"), "{state}");
-    // もう一度「止まった」と言う（前の待ちは終わっているので、2 本は重ならない）。
-    let mut stopped_b = desk.waiter("b", "resume", stopped);
+    // もう一度「止まった」と言い、再開の待ちは `resume` で別に始める（前の待ちは終わっているので、
+    // 2 本は重ならない）。
+    assert_eq!(desk.call("stopped --id b"), ok("stopped\n"));
+    let mut resume_b = desk.waiter("b", "resume", "resume --id b");
 
     // 止まっている b がひとり占めを申し込んでも、b は「止まった」のまま並ぶだけ。
     let queued = desk.call("request --id b --repo areka --desk test,sole --purpose p");
@@ -190,7 +192,7 @@ fn a_sole_request_stops_the_others_and_return_resumes_them() {
     let state = desk.state();
     assert_eq!(state["participants"]["b"]["status"], "stopped", "{state}");
     std::thread::sleep(ONE_POLL);
-    stopped_b.assert_waiting_silently();
+    resume_b.assert_waiting_silently();
     sole_c.assert_waiting_silently();
 
     // a も「止まった」→ 同じ呼び出しで c の番が出て、c の待ちが止まった識別つきで終わる
@@ -204,23 +206,23 @@ fn a_sole_request_stops_the_others_and_return_resumes_them() {
     assert_eq!(state["test"]["id"], "c", "{state}");
     assert_eq!(state["sole"]["id"], "c", "{state}");
 
-    // 殺された再開の待ちの記録は、次の状態を変える呼び出しが消す。待ちは `resume` で始め直せる。
-    stopped_b.kill();
-    let what = "殺した再開の待ちの記録が消える";
-    desk.tick_until(what, |state| !has_wait(state, "b", "resume"));
-    let absent = "WaitRemoved { id: \"b\", kind: Resume, why: \"absent\" }";
-    desk.assert_logged("tick", absent);
-    let mut resume_b = desk.waiter("b", "resume", "resume --id b");
+    // 再開の待ちのプロセスが居なくなった「止まった」の参加者は、次の状態を変える呼び出しが待ちの
+    // 記録ごと回収する。
+    stopped_a.kill();
+    let what = "再開の待ちを殺した a の回収";
+    desk.tick_until(what, |state| {
+        !has_participant(state, "a") && !has_wait(state, "a", "resume")
+    });
+    desk.assert_logged("tick", "Reclaimed { id: \"a\", why: \"wait absent\" }");
     assert_eq!(desk.call("cancel --id b"), ok("cancelled\n"));
     std::thread::sleep(ONE_POLL);
     resume_b.assert_waiting_silently();
 
-    // 持ち主でない返しは 3。持ち主の返しで a と b が再開する。
+    // 持ち主でない返しは 3。持ち主の返しで b が再開する。
     let refused = done(3, "", "not applied: not the holder of that desk\n");
     assert_eq!(desk.call("return --id b --desk test,sole"), refused);
     assert_eq!(desk.call("return --id c"), ok("returned test,sole\n"));
     assert_eq!(resume_b.end(), ok("resumed\n"));
-    assert_eq!(stopped_a.end(), ok("resumed\n"));
 
     // 再開した直後（見張りを立て直す前）の参加者は回収されない。
     assert_eq!(desk.call("tick"), ok("tick\n"));
@@ -242,8 +244,19 @@ fn a_sole_request_stops_the_others_and_return_resumes_them() {
     desk.assert_logged("request", "StopRequested { id: \"b\", by: \"c\" }");
     desk.assert_logged("unstop", "StopRequested { id: \"b\", by: \"c\" }");
     desk.assert_logged("stopped", "Stopped { id: \"b\" }");
+    // 机を取った記録・停止要請の記録・ひとり占めの記録は、この順の別々の行。
+    let log = desk.log();
+    let line_of = |command: &str, event: &str| {
+        let line = format!("[store] state changed command=\"{command}\" event={event}");
+        let found = log.lines().position(|logged| logged.contains(&line));
+        found.unwrap_or_else(|| panic!("ログに無い: {line}\n{log}"))
+    };
+    let taken = "DeskGranted { id: \"c\", desks: Test, stopped: [] }";
+    let taken = line_of("request", taken);
+    let asked = line_of("request", "StopRequested { id: \"a\", by: \"c\" }");
     let granted = "DeskGranted { id: \"c\", desks: TestSole, stopped: [\"a\", \"b\"] }";
-    desk.assert_logged("stopped", granted);
+    let granted = line_of("stopped", granted);
+    assert!(taken < asked && asked < granted, "{log}");
     desk.assert_logged("return", "Resumed { id: \"b\", why: \"no-sole\" }");
 }
 
@@ -405,40 +418,35 @@ fn clear_ends_every_running_wait_and_watch_with_3() {
     let mut watch_d = desk.watch("d");
     let mut watch_l = desk.watch("l");
 
-    // マージの机に持ち主が居る間の l のひとり占めの申し込みは並ぶだけで、誰にも停止要請は出ない。
+    // l の負荷テストの申し込みは、空いている排他テストの机を取り、c と d に停止要請を出す
+    // （マージの持ち主 a とマージ待ちの b は対象外）。
     let sole = "request --id l --repo areka --desk test,sole --purpose p --wait";
     let mut sole_l = desk.waiter("l", "request", sole);
-    std::thread::sleep(ONE_POLL);
+    let status_md = desk.file("status.md");
+    let told = format!("stop requested by l\ndetails: {}\n", status_md.display());
+    assert_eq!(watch_c.end(), ok(&told));
+    assert_eq!(watch_d.end(), ok(&told));
     let state = desk.state();
+    assert_eq!(state["test"]["id"], "l", "{state}");
     assert!(state["sole"].is_null(), "{state}");
-    for id in ["a", "b", "c", "d", "l"] {
+    for id in ["a", "b", "l"] {
         assert_eq!(state["participants"][id]["status"], "working", "{state}");
     }
-    assert!(!desk.logged("request", "StopRequested"), "停止要請は出ない");
+    std::thread::sleep(ONE_POLL);
     let (watches, requests) = (
-        [
-            &mut watch_a,
-            &mut watch_b,
-            &mut watch_c,
-            &mut watch_d,
-            &mut watch_l,
-        ],
+        [&mut watch_a, &mut watch_b, &mut watch_l],
         [&mut wait_b, &mut sole_l],
     );
     for running in watches.into_iter().chain(requests) {
         running.assert_waiting_silently();
     }
 
-    // a の「済んだ」で停止の段へ進み、c と d に停止要請が届く（マージ待ちの b は対象外）。
+    // a の「済んだ」の後も、机を取った l の停止待ちは続く。
     assert_eq!(
         desk.call("merged --id a --pr 1 --sha 1111111"),
         ok("merged repo=areka\n")
     );
     assert_eq!(watch_a.end(), gone("removed"));
-    let status_md = desk.file("status.md");
-    let told = format!("stop requested by l\ndetails: {}\n", status_md.display());
-    assert_eq!(watch_c.end(), ok(&told));
-    assert_eq!(watch_d.end(), ok(&told));
     // c だけが「止まった」: d が止まるまで、ひとり占めの番もマージの番も来ない。
     let mut stopped_c = desk.waiter("c", "resume", "stopped --id c --wait");
     std::thread::sleep(ONE_POLL);

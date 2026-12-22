@@ -132,6 +132,12 @@ pub(super) fn queue_load(state: &mut State, id: &str, requested: u64) {
     queue_request(state, id, DeskSet::TestSole, requested);
 }
 
+/// 停止待ちにする: 負荷テストの申し込みを待ち行列に残したまま、排他テストの机を持つ。
+pub(super) fn queue_stop_waiting(state: &mut State, id: &str, requested: u64) {
+    queue_load(state, id, requested);
+    hold_test(state, id);
+}
+
 /// 「すでに走っている負荷テスト」の持ち主にする（排他テストの机とひとり占めの両方・走っている
 /// 印つき＝誰にも停止要請が出ない）。
 pub(super) fn hold_running_load(state: &mut State, id: &str) {

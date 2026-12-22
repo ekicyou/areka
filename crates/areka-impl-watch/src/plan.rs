@@ -7,8 +7,8 @@
 
 use crate::error::Damage;
 use crate::state::{
-    DeskSet, LastMerge, MergeRequest, Participant, ParticipantStatus, Recent, RecentKind, State,
-    WaitKind, WaitRecord, WatchInfo,
+    DeskRequest, DeskSet, LastMerge, MergeRequest, Participant, ParticipantStatus, Recent,
+    RecentKind, State, WaitKind, WaitRecord, WatchInfo,
 };
 
 #[path = "plan_turns.rs"]
@@ -18,8 +18,10 @@ pub use turns::{LoadPhase, blockers, load_phase};
 use turns::{free_test, replan};
 pub use turns::{held, merge_order, request_order};
 
-/// 回収の訳。出来事の `why` と「最近の出来事」の `detail` に同じ綴りで載せる。
+/// 「作業中」の参加者の回収の訳。出来事の `why` と「最近の出来事」の `detail` に同じ綴りで載せる。
 const WATCH_ABSENT: &str = "watch absent";
+/// 「停止要請中」「止まった」の参加者の回収の訳。載せ方は [`WATCH_ABSENT`] と同じ。
+const WAIT_ABSENT: &str = "wait absent";
 
 /// 生死の口: その識別の、その種類の待ち（見張りを含む）のプロセスがいま居るか。
 /// 実装は口の層が持ち、ここは尋ねるだけ。
@@ -60,7 +62,9 @@ pub enum Command {
         desks: DeskSet,
         purpose: String,
     },
-    /// 返す。`None` はマージの机のほかの全部。
+    /// 返す。`None` はマージの机のほかの全部。負荷テストの申し込みを待ちながら排他テストの机を持つ者
+    /// （停止待ち）は、どの机を名指しても申し込みごと取り下げる。ひとり占めも持つ者は、排他テストの
+    /// 机だけを返せない。
     Return { id: String, desks: Option<DeskSet> },
     /// 「すでに走っている負荷テスト」の記録。参加を兼ねる。排他テストの机とひとり占めのどちらにも
     /// 持ち主が居なければ、停止要請を出さずに両方の持ち主にして走っている印を付ける。持ち主が
@@ -71,7 +75,8 @@ pub enum Command {
         repo: String,
         purpose: String,
     },
-    /// 「止まった」の報告。当てはまるのは「停止要請中」の参加者だけ。
+    /// 「止まった」の報告。当てはまるのは「停止要請中」の参加者だけ。持っている排他テストの机は
+    /// 空くが、停止待ちの申込者の机は残る。
     Stopped { id: String },
     /// 停止要請の取り消し: 「停止要請中」「止まった」の参加者を「作業中」へ戻す。`None` は全員。
     Unstop { id: Option<String> },
@@ -136,7 +141,8 @@ pub enum Event {
         id: String,
         desks: DeskSet,
     },
-    /// 机の番が来た。`stopped` はひとり占めを含むときだけ中身が在る（そのとき止まっていた識別）。
+    /// 机の番が来た。負荷テストの候補が停止要請の前に排他テストの机だけを取ったときも、`desks` を
+    /// `Test` にして出す。`stopped` はひとり占めを含むときだけ中身が在る（そのとき止まっていた識別）。
     DeskGranted {
         id: String,
         desks: DeskSet,
@@ -345,8 +351,10 @@ pub fn apply(
                 participant.status = ParticipantStatus::Stopped;
                 participant.since = now;
                 events.push(Event::Stopped { id: id.clone() });
-                // 止まった者は排他テストの机を持ち続けない。
-                if state.test.as_ref().is_some_and(|holder| holder.id == *id) {
+                // 止まった者は排他テストの机を持ち続けない。停止待ちの机だけは、自分の負荷テストの
+                // ために取ってあるので残す。
+                let waiting = turns::stop_waiting(state).is_some_and(|request| request.id == *id);
+                if !waiting && state.test.as_ref().is_some_and(|holder| holder.id == *id) {
                     free_test(state, "stopped", now, &mut events);
                 }
                 Verdict::Applied
@@ -358,7 +366,7 @@ pub fn apply(
             // 持ち主のための停止要請は、この後の番の決め直しが出し直す。
             let stopping = load_phase(state)
                 .filter(|(_, phase)| *phase == LoadPhase::Stopping)
-                .map(|(request, _)| (request.id.clone(), request.purpose.clone()));
+                .map(|(request, _)| request.clone());
             let mut any = false;
             for (key, participant) in state.participants.iter_mut() {
                 let target = id.as_ref().is_none_or(|id| id == key);
@@ -368,8 +376,11 @@ pub fn apply(
                 }
             }
             if any {
-                if let Some((candidate, purpose)) = stopping {
-                    turns::ask_to_stop(state, &candidate, &purpose, now, &mut events);
+                if let Some(DeskRequest {
+                    id, desks, purpose, ..
+                }) = stopping
+                {
+                    turns::ask_to_stop(state, &id, desks, &purpose, now, &mut events);
                 }
                 Verdict::Applied
             } else {
@@ -448,8 +459,10 @@ pub fn apply(
     }
 }
 
-/// 回収: 見張りの居ない「作業中」の参加者を、机・待ち行列・待ちの記録ごと外して記録を消し、
-/// 「最近の出来事」に残す。続けて、プロセスの居ない（殺された）待ちの記録を消す。
+/// 回収: 見張りの居ない「作業中」の参加者と、走らせていた待ちのプロセスが居なくなった
+/// 「停止要請中」「止まった」・見張りを立て直す前の「作業中」の参加者（[`waits_are_dead`]）を、
+/// 机・待ち行列・待ちの記録ごと外して記録を消し、「最近の出来事」に残す。続けて、プロセスの居ない（殺された）待ちの記録を消す
+/// （先に消すと、待ちを殺された者と、初めから待っていない者を見分けられない）。
 ///
 /// コマンドの処理より先に行うので、同じ呼び出しで登録する待ちの記録は、ここでは消えない。
 fn reclaim(
@@ -460,34 +473,47 @@ fn reclaim(
     events: &mut Vec<Event>,
 ) {
     let mut gone = Vec::new();
+    let merging = |id: &str| {
+        let mut queued = state.merge.values().flat_map(|desk| &desk.queue);
+        queued.any(|request| request.id == id)
+    };
     for (id, participant) in &mut state.participants {
-        // 「停止要請中」「止まった」は、見張りが終わっているのが正常なので回収しない。
-        if participant.status != ParticipantStatus::Working {
+        // 「作業中」でなければ、見張りは停止要請で終わっているのが正常なので見ない。
+        let working = participant.status == ParticipantStatus::Working;
+        if working && alive.is_present(id, WaitKind::Watch) {
+            participant.awaiting_watch_since = None;
             continue;
         }
-        let present = alive.is_present(id, WaitKind::Watch);
-        if participant.awaiting_watch_since.is_some() {
-            // 再開してから見張りを立て直すまでは回収しない。見張りが居ると分かったら印だけ消す。
-            if present {
-                participant.awaiting_watch_since = None;
-            }
-        } else if !present && caller != Some(id.as_str()) {
-            // 呼んだ識別は同じ呼び出しでは回収しない。
-            gone.push(id.clone());
+        // 呼んだ識別は同じ呼び出しでは回収しない。
+        if caller == Some(id.as_str()) {
+            continue;
         }
+        // 再開してから見張りを立て直すまでは、見張りが居なくても待ちで見る。
+        let why = if working && participant.awaiting_watch_since.is_none() {
+            WATCH_ABSENT
+        } else if waits_are_dead(
+            id,
+            participant.status == ParticipantStatus::Stopped,
+            merging(id),
+            &state.requests,
+            &state.waits,
+            alive,
+        ) {
+            WAIT_ABSENT
+        } else {
+            continue;
+        };
+        gone.push((id.clone(), why));
     }
-    for id in gone {
+    for (id, why) in gone {
         erase(state, &id, "reclaimed", now, events);
         state.push_recent(Recent {
             at: now,
             kind: RecentKind::Reclaimed,
             id: Some(id.clone()),
-            detail: WATCH_ABSENT.to_owned(),
+            detail: why.to_owned(),
         });
-        events.push(Event::Reclaimed {
-            id,
-            why: WATCH_ABSENT,
-        });
+        events.push(Event::Reclaimed { id, why });
     }
     // 殺された待ち・見張りの記録: その識別の、その種類のプロセスが居ないもの（呼んだ識別のものも
     // 同じ。走っている待ちは自分のロックを握っているので「居る」と答えが返る）。
@@ -502,6 +528,32 @@ fn reclaim(
         }
         present
     });
+}
+
+/// 見張りの居ないのが正常な参加者の、今の状態に当てはまる待ち（「止まった」なら再開の待ち、机の
+/// 申し込みかマージの申し込みが並んでいれば、その番の待ち）の記録が在り、そのプロセスが 1 つも居ない。
+///
+/// 当てはまる記録が無ければ偽: 停止要請を受けて今のタスクを進めている者や、再開した直後の者は待ちを
+/// 走らせず、落ちた者と見分けが付かない。当てはまらない種類は、終わった待ちの消し損ねかもしれないので
+/// 見ない。
+fn waits_are_dead(
+    id: &str,
+    stopped: bool,
+    merging: bool,
+    requests: &[DeskRequest],
+    waits: &[WaitRecord],
+    alive: &dyn Presence,
+) -> bool {
+    let queued = requests.iter().any(|request| request.id == id);
+    let fits = |kind| match kind {
+        WaitKind::Resume => stopped,
+        WaitKind::Request => queued,
+        WaitKind::Merge => merging,
+        WaitKind::Watch => false,
+    };
+    let of_id = waits.iter().filter(|wait| wait.id == id);
+    let mut fitting = of_id.filter(|wait| fits(wait.kind)).peekable();
+    fitting.peek().is_some() && fitting.all(|wait| !alive.is_present(id, wait.kind))
 }
 
 /// 参加を終える: [`erase`] で消し、何か消えたら出来事を 1 件。`freed` は排他テストの机を

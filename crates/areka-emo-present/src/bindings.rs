@@ -2,6 +2,8 @@ windows_core::link!("ole32.dll" "system" fn CoInitializeEx(pvreserved : LPVOID, 
 windows_core::link!("ole32.dll" "system" fn CoUninitialize());
 windows_core::link!("d2d1.dll" "system" fn D2D1CreateFactory(factorytype : D2D1_FACTORY_TYPE, riid : *const IID, pfactoryoptions : *const D2D1_FACTORY_OPTIONS, ppifactory : *mut *mut core::ffi::c_void) -> windows_core::HRESULT);
 pub type BYTE = u8;
+pub const CLSID_D2D1Border: windows_core::GUID =
+    windows_core::GUID::from_u128(0x2a2d49c0_4acf_43c7_8c6a_7c4a27874d27);
 pub const CLSID_D2D1Crop: windows_core::GUID =
     windows_core::GUID::from_u128(0xe23f7110_0e9a_4324_af47_6a2c0c46f35b);
 pub type COINIT = i32;
@@ -50,6 +52,7 @@ pub const D2D1_BLEND_MODE_SOFT_LIGHT: D2D1_BLEND_MODE = 12;
 pub const D2D1_BLEND_MODE_SUBTRACT: D2D1_BLEND_MODE = 24;
 pub const D2D1_BLEND_MODE_VIVID_LIGHT: D2D1_BLEND_MODE = 14;
 pub type D2D1_BORDER_MODE = i32;
+pub const D2D1_BORDER_MODE_HARD: D2D1_BORDER_MODE = 1;
 pub const D2D1_BORDER_MODE_SOFT: D2D1_BORDER_MODE = 0;
 pub type D2D1_COLOR_F = D3DCOLORVALUE;
 pub type D2D1_COMPOSITE_MODE = i32;
@@ -80,6 +83,7 @@ pub struct D2D1_FACTORY_OPTIONS {
 pub type D2D1_FACTORY_TYPE = i32;
 pub const D2D1_FACTORY_TYPE_MULTI_THREADED: D2D1_FACTORY_TYPE = 1;
 pub type D2D1_INTERPOLATION_MODE = i32;
+pub const D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC: D2D1_INTERPOLATION_MODE = 5;
 pub const D2D1_INTERPOLATION_MODE_LINEAR: D2D1_INTERPOLATION_MODE = 1;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

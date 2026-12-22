@@ -737,7 +737,7 @@ fn usage_shows_the_design_note_under_each_named_command_line() {
         ),
         (
             "  request --id <id> --repo <repo> --desk <desk> --purpose <purpose> [--name <name>] [--wait]",
-            "queue one request for the listed desks; all are granted at once. 0=queued or granted 3=not applied; with --wait 0=granted 3=request gone or not applied",
+            "queue one request for the listed desks; test,sole takes the test desk first, asks the others to stop, and is granted when all have stopped. 0=queued or granted 3=not applied; with --wait 0=granted 3=request gone or not applied",
         ),
         (
             "  return --id <id> [--desk <desk>]",
@@ -754,7 +754,7 @@ fn usage_shows_the_design_note_under_each_named_command_line() {
         // 再開の待ちの 0 は 2 通り（再開した・停止要請が出し直された）。
         (
             "  stopped --id <id> [--wait]",
-            "report stopped; the test desk held is freed. 0=recorded 3=no stop request; with --wait 0=resumed, or stop requested again 3=record gone",
+            "report stopped; the test desk held is freed, unless your own test,sole request is waiting. 0=recorded 3=no stop request; with --wait 0=resumed, or stop requested again 3=record gone",
         ),
         (
             "  resume --id <id>",

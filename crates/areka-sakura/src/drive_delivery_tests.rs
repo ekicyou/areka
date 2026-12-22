@@ -1,5 +1,6 @@
 use super::test_support::*;
 use super::*;
+use crate::compile::compile;
 use crate::contract::{CueCommand, TalkCue, TalkId};
 use crate::duration::text_playback_duration;
 use dola::time::testing::{at_ms, delta_ms, ms};
@@ -614,12 +615,15 @@ fn compile_broadcast_stream_preserves_order_and_choices_also_land_in_bag() {
     let expected_bag = vec![
         PendingChoice {
             id: "Onおしゃべり頻度メニュー".into(),
+            scope: "0".into(),
         },
         PendingChoice {
             id: "Onエモの位置調整メニュー".into(),
+            scope: "0".into(),
         },
         PendingChoice {
             id: "Onメニュー閉じる".into(),
+            scope: "0".into(),
         },
     ];
     assert_eq!(

@@ -141,9 +141,7 @@ fn blend_atop_inside_a_geometry_clip_matches_full_bytes() {
 /// 拡大 1 で整数の位置の `SOURCE_OVER` のまとめは近道（不透明度 1 の層）を通る。
 #[test]
 fn blend_atop_inside_a_shortcut_group_matches_full_bytes() {
-    let group = || VisualGroup {
-        mix: MixMode::Composite(D2D1_COMPOSITE_MODE_SOURCE_OVER),
-    };
+    let group = || VisualGroup::new(MixMode::Composite(D2D1_COMPOSITE_MODE_SOURCE_OVER));
     check_frames(BOTH, false, &|w, r| atop_in(w, r, group()), READ_STEPS);
 }
 
@@ -152,7 +150,7 @@ fn blend_atop_inside_a_shortcut_group_matches_full_bytes() {
 fn atop_group(world: &mut World, root: Entity) -> Vec<Entity> {
     let blue = item(world, root, 4.0, 4.0, BLUE);
     let g = node(world, root, Visual::default(), 8.0, 8.0, 16.0);
-    world.entity_mut(g).insert(VisualGroup { mix: ATOP });
+    world.entity_mut(g).insert(VisualGroup::new(ATOP));
     let red = item(world, g, 0.0, 0.0, RED);
     item(world, g, 6.0, 6.0, GREEN);
     let yellow = item(world, root, 30.0, 30.0, YELLOW);

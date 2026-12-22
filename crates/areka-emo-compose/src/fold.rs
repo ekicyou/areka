@@ -603,6 +603,8 @@ fn normalize_element(element: &Element) -> NormalizedElement {
         method,
         kind,
         clip,
+        alpha: element.options.alpha(),
+        options: element.options.clone(),
     }
 }
 

@@ -1,0 +1,26 @@
+{
+  "feature_name": "reactor-cycle-first-open",
+  "created_at": "2026-12-20T07:53:11Z",
+  "updated_at": "2026-12-22T06:25:26Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2026-12-22T06:25:26Z"
+    }
+  },
+  "ready_for_implementation": true
+}

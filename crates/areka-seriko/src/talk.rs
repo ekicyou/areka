@@ -6,7 +6,7 @@
 //! [`TalkFeed`]: スコープ 1 つの「時刻の順の i 字目が現れる時刻」の列。字の行き先（普通のバルーン・箱）は
 //! 文字の層と同じ [`TextRoute`] で決め、塊（文字の cue 1 件）ごとに、合図の発火時刻を塊の頭、行き先の
 //! 場所の前の字を前の字として、文字の層と同じ 1 本の式（[`chunk_reveal_offsets`]）で求める。列は場所を
-//! またいで時刻の順（同じ時刻は届いた順）に並び、序数はその順の番号。消去は現れなかった字を捨てる。
+//! またいで時刻の順（同じ時刻は届いた順）に並び、序数はその順の番号。消去と追記の始まりは現れなかった字を捨てる。
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -31,7 +31,7 @@ pub(crate) struct TalkFeed {
     base: u64,
     /// 文字が現れる時刻と、その字の場所の `places` の番号（時刻について単調非減少）。
     glyphs: VecDeque<(TimePoint, usize)>,
-    /// 字の場所と、その場所の前の字の時刻（消去で `None` に戻る＝次の塊は塊の頭から）。刈り込みでは
+    /// 字の場所と、その場所の前の字の時刻（消去と追記の始まりで `None` に戻る＝次の塊は塊の頭から）。刈り込みでは
     /// 変わらない。
     places: Vec<(TextPlace, Option<TimePoint>)>,
     route: TextRoute,
@@ -64,10 +64,16 @@ impl TalkFeed {
         }
     }
 
-    /// 全消去の合図（発火時刻 `at`）: 全部の場所のその時刻より後に現れる字を捨て、全部の場所を塊の頭
-    /// から始めさせ、行き先を今の番号の既定へ戻す。捨てた字の序数を昇順で返す。
+    /// 追記の始まりの合図（発火時刻 `at`）: 全部の場所のその時刻より後に現れる字を捨て、全部の場所を
+    /// 塊の頭から始めさせる。行き先は変えない。捨てた字の序数を昇順で返す。
+    pub(crate) fn cut_unrevealed(&mut self, at: TimePoint) -> Vec<u64> {
+        self.drop_after(at, |_| true)
+    }
+
+    /// 全消去の合図（発火時刻 `at`）: [`Self::cut_unrevealed`] の後、行き先を今の番号の既定へ戻す。
+    /// 捨てた字の序数を昇順で返す。
     pub(crate) fn restart_all(&mut self, at: TimePoint, routing: &TextRouting) -> Vec<u64> {
-        let dropped = self.drop_after(at, |_| true);
+        let dropped = self.cut_unrevealed(at);
         self.route.reset(&routing.boxes);
         dropped
     }

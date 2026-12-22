@@ -128,14 +128,24 @@ pub(super) fn decide_timeout(
         return (Vec::new(), None);
     }
 
+    // 計測しているトークの後に、もう次の追記が始まっている。始まりの知らせが届けば計測は捨てられるので、
+    // それまで満了させない。
+    if obs.scopes.values().any(|o| {
+        o.append_text
+            .is_some_and(|text| state.is_unannounced_append(text.append_at))
+    }) {
+        return (Vec::new(), None);
+    }
+
     // 本フレームの発行を反映した可視 scope。真実源はあくまで観測値で、そこへ本フレームに
     // 発行した表示・非表示を重ねる（第 2 の可視性帳簿を作らない）。表示は最後の行動なので、
     // 中断や全消去で隠した直後に出し直した scope は可視として数える。
     //
     // 「可視」は窓が見えている、または箱に文字が出ていること。
     // 箱の側は本フレームの隠す発行が箱に届いたときだけ消えたとみなす——全消去は窓だけを隠し、
-    // 中断は掛け金が掛かったままのときだけ箱にも届く（`hide_reaches_boxes`）。
-    let break_reaches_boxes = hide_reaches_boxes(VisibilityTrigger::UserBreak, state.break_latch);
+    // 中断は箱の字が中断した台詞の物のときだけ箱にも届く（`hide_reaches_boxes`）。
+    let break_reaches_boxes =
+        hide_reaches_boxes(VisibilityTrigger::UserBreak, state.break_covers_boxes);
     let mut visible = std::mem::take(&mut state.phase_buffers.visible);
     visible.clear();
     visible.extend(

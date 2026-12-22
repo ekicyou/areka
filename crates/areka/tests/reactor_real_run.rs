@@ -53,6 +53,7 @@ const READY: &str = "event=\"reactor_ready\"";
 const OPENED: &str = "event=\"reactor_part_opened\"";
 const CLOSED: &str = "event=\"reactor_part_closed\"";
 const OUTCOME: &str = "event=\"reactor_trial_outcome\"";
+const NOT_OPENED: &str = "event=\"reactor_trial_not_opened\"";
 const BLOCK_BEGIN: &str = "event=\"reactor_trial_block_begin\"";
 const BLOCK_END: &str = "event=\"reactor_trial_block_end\"";
 const STOP: &str = "event=\"reactor_stop\"";
@@ -293,12 +294,25 @@ fn present_cycle_opens_twenty_times_near_the_point_and_stops_cleanly() {
         );
     }
     let closed = lines_with(&run, CLOSED);
+    assert_eq!(
+        closed.len(),
+        CYCLE_ROUNDS,
+        "閉じるが 20 件のはず。\n{}",
+        run.output()
+    );
     for l in &closed {
         assert!(
             l.contains("foreground_restored="),
             "閉じて前面を戻したかの欄が無い: {l}"
         );
     }
+    let not_opened = lines_with(&run, NOT_OPENED);
+    assert_eq!(
+        not_opened.len(),
+        0,
+        "開いた知らせが届かなかった回があります。\n{}",
+        run.output()
+    );
     let outcomes = lines_with(&run, OUTCOME);
     assert_eq!(
         outcomes.len(),
@@ -610,6 +624,12 @@ fn spawn_readme(big: bool) -> Run {
                 .expect("検体の写しのゴーストのフォルダが無い");
             std::fs::write(ghost.join("readme.txt"), big_readme())
                 .unwrap_or_else(|e| panic!("大きな説明書を置けない: {} ({e})", ghost.display()));
+            // 説明書の名前を探す順がどちらでも readme.txt が開くようにする。
+            if let Err(e) = std::fs::remove_file(ghost.join("readme.md"))
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                panic!("readme.md を消せない: {} ({e})", ghost.display());
+            }
         });
     }
     spec.spawn()
