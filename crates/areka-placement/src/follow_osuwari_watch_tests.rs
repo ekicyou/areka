@@ -5,10 +5,8 @@ use std::rc::Rc;
 
 use bevy_ecs::prelude::*;
 use log_capture_kit::{CapturedEvent, capture};
-use wintf::ecs::RectI;
 use wintf::ecs::window::{
-    LookRequest, Notices, OtherWindowPort, OtherWindows, WatchError, WatchPlan, WindowFacts,
-    WindowHidden, WindowId, WindowView,
+    OtherWindows, WatchError, WatchPlan, WindowFacts, WindowHidden, WindowId,
 };
 
 use super::test_support::fake_handle;
@@ -20,12 +18,11 @@ use crate::shared_test_support::{events_with, one_event_with, placement_sized};
 use crate::source::GhostTitles;
 use crate::spawn::{GhostWindows, spawn_ghost_windows};
 use crate::sticky_group_ledger::{apply_set_sticky, seed_sticky_descript};
+use crate::test_support::other_windows::{FakePort, OWN_PROCESS, Os, Step, app, frame_at};
 
 #[path = "follow_osuwari_acquire_tests.rs"]
 mod acquire;
 
-const OWN_PROCESS: u32 = 10;
-const APP_PROCESS: u32 = 20;
 const EDITOR: WindowId = WindowId(500);
 const BROWSER: WindowId = WindowId(501);
 const DESKTOP: WindowId = WindowId(1);
@@ -38,116 +35,8 @@ const REFUSED: Option<WatchError> = Some(WatchError {
     code: 0x8007_0005,
 });
 
-/// 偽の OS に起きる変化。
-type Step = fn(&mut Os);
 /// お座りを止める道。
 type Stop = fn(&mut World, GhostSeatId, Entity);
-
-/// 偽の OS。窓は手前から奥の順。
-#[derive(Default)]
-struct Os {
-    windows: Vec<WindowFacts>,
-    /// 子の窓（トップレベルの列に入らない）。
-    children: Vec<WindowFacts>,
-    foreground: Option<WindowId>,
-    raised: Notices,
-    plan: WatchPlan,
-    calls: Vec<&'static str>,
-    /// 新しい登録を断る理由。断っても前の登録は残る。解くだけの計画は断らない。
-    refuse: Option<WatchError>,
-    /// 次からの読みの最中に 1 つずつ起きる変化。
-    while_looking: Vec<Step>,
-    /// 次からの登録の最中に 1 つずつ起きる変化。
-    while_watching: Vec<Step>,
-}
-
-impl Os {
-    fn window(&mut self, id: WindowId) -> &mut WindowFacts {
-        self.windows
-            .iter_mut()
-            .chain(&mut self.children)
-            .find(|facts| facts.id == id)
-            .expect("偽の OS に無い窓")
-    }
-
-    fn move_to(&mut self, id: WindowId, left: i32) {
-        self.window(id).frame = Some(frame_at(left));
-    }
-
-    fn close(&mut self, id: WindowId) {
-        self.windows.retain(|facts| facts.id != id);
-    }
-
-    fn takes(steps: &mut Vec<Step>) -> Option<Step> {
-        (!steps.is_empty()).then(|| steps.remove(0))
-    }
-}
-
-struct FakePort(Rc<RefCell<Os>>);
-
-impl OtherWindowPort for FakePort {
-    fn look(&self, request: LookRequest<'_>) -> WindowView {
-        let mut os = self.0.borrow_mut();
-        os.calls.push("look");
-        let mut ids = Vec::new();
-        if request.titles {
-            ids.extend(os.windows.iter().filter(|w| w.visible).map(|w| w.id));
-        }
-        ids.extend(os.foreground);
-        ids.extend(request.ids);
-        let mut windows: Vec<WindowFacts> = Vec::new();
-        for id in ids {
-            let found = os.windows.iter().chain(&os.children).find(|w| w.id == id);
-            if let Some(facts) = found
-                && windows.iter().all(|seen| seen.id != id)
-            {
-                let mut facts = facts.clone();
-                facts.title = facts.title.filter(|_| request.titles);
-                windows.push(facts);
-            }
-        }
-        let view = WindowView {
-            own_process: OWN_PROCESS,
-            foreground: os.foreground,
-            windows,
-        };
-        if let Some(step) = Os::takes(&mut os.while_looking) {
-            step(&mut os);
-        }
-        view
-    }
-
-    fn watch(&mut self, plan: &WatchPlan) -> Result<bool, WatchError> {
-        let mut os = self.0.borrow_mut();
-        os.calls.push("watch");
-        let added = plan.foreground && !os.plan.foreground
-            || plan.any_window && !os.plan.any_window
-            || plan.windows.iter().any(|id| !os.plan.windows.contains(id));
-        if let Some(error) = os.refuse.filter(|_| added) {
-            return Err(error);
-        }
-        os.plan = plan.clone();
-        if let Some(step) = Os::takes(&mut os.while_watching) {
-            step(&mut os);
-        }
-        Ok(added)
-    }
-
-    fn take_notice(&self) -> Notices {
-        let mut os = self.0.borrow_mut();
-        os.calls.push("notice");
-        std::mem::take(&mut os.raised)
-    }
-}
-
-fn frame_at(left: i32) -> RectI {
-    RectI {
-        left,
-        top: 300,
-        right: left + 600,
-        bottom: 900,
-    }
-}
 
 fn on(id: WindowId, left: i32) -> Option<SeatTarget> {
     let f = frame_at(left);
@@ -160,21 +49,6 @@ fn on(id: WindowId, left: i32) -> Option<SeatTarget> {
             bottom: f.bottom,
         },
     })
-}
-
-fn app(id: WindowId, left: i32, title: &str) -> WindowFacts {
-    WindowFacts {
-        id,
-        process: APP_PROCESS,
-        owned: false,
-        visible: true,
-        minimized: false,
-        cloaked: false,
-        frame: Some(frame_at(left)),
-        class: "App".to_owned(),
-        exe: None,
-        title: Some(title.to_owned()),
-    }
 }
 
 fn desktop() -> WindowFacts {

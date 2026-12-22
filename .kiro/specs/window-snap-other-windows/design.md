@@ -223,7 +223,8 @@ areka-placement:
 areka-runtime:
 - `src/frame.rs`（590 行）— 相の呼び出し 4 行と、頭の相の一覧。`laps.lap()` の数は変えない（`phase_cost` の表と perf の道具が数で読む）。新しい呼び出しは、隣の相と同じ区間に入れる。
 - `src/frame/move_hold.rs` — `ShownRatioSource` に既定の実装つきの `osuwari_point` を足し、`EmoPresenter` の実装で読む。
-- `src/move_cue_place.rs`・`src/frame/timed_move.rs` は変えない（`SeatCommit` を持ち運ぶだけで、中を見ない）。
+- `src/frame/timed_move.rs`: 沿わせ直しを着いた後へ回したまま取り消した移動は、終わる位置でお座りを求め直す（止めた位置が始まりに求めた位置と同じでも）。それ以外は変えない。
+- `src/move_cue_place.rs` は変えない（`SeatCommit` を持ち運ぶだけで、中を見ない）。
 - `src/frame_schedule_tests.rs` — 確定段の本数（4 → 6）に合わせる。
 
 areka（実行ファイル）:
@@ -828,7 +829,7 @@ pub(super) fn push_osuwari_points<S: ShownRatioSource + ?Sized>(source: &S, seat
 pub(super) fn publish_beside(world: &mut World, seat: GhostSeatId, noticed: bool, reordered: bool);
 ```
 
-- **座り直し**: 窓ごとに、動いていれば `in_flight`（`TimedWindows::defer_resnap`）で着いた後へ回す。DPI の整合待ちなら見送る。それ以外は `resit_osuwari(world, window, false, PlacementRoute::Resnap)` を呼ぶ。相手は部品に書いてあるので、見送った窓は、着いたフレームの `arrive` か、待ちが解けたフレームの拡大率の相が新しい相手で置き直す。知らせを取りこぼす道は無い（要件 5.9）。ドラッグ中の窓は今の `resit_now` がドラッグの終わりへ回し、次のドラッグの知らせは新しい相手の矩形で収める（要件 5.8）。
+- **座り直し**: 窓ごとに、動いていれば `in_flight`（`TimedWindows::defer_resnap`）で着いた後へ回す。DPI の整合待ちなら見送る。それ以外は `resit_osuwari(world, window, false, PlacementRoute::Resnap)` を呼ぶ。相手は部品に書いてあるので、見送った窓は、着いたフレームの `arrive`、移動を取り消した `finish_move`、待ちが解けたフレームの拡大率の相のどれかが新しい相手で置き直す。知らせを取りこぼす道は無い（要件 5.9）。ドラッグ中の窓は今の `resit_now` がドラッグの終わりへ回し、次のドラッグの知らせは新しい相手の矩形で収める（要件 5.8）。
 - **お座りの点**: `ShownRatioSource::osuwari_point(scope)` が返す値を、前の部品と違うときだけ `ShownOsuwariPoint` に書く。面が点を書いていなくて部品も無ければ、何も付けない（要件 8.8）。面を隠した（`\s[-1]`）間は前の値を残す。
   - 値が変わったお座りの窓は、窓の大きさが表示の大きさと同じなら座り直す。違うなら、同じフレームの大きさの着地（相 11・14）が新しい点で 1 回だけ座り直させる。大きさと点が同時に変わっても、計算は 1 回で済む。
   - 動いている窓は印だけを付け、整合待ちの窓は部品だけを書く（上と同じ）。
