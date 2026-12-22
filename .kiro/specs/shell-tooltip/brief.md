@@ -86,3 +86,10 @@
 - 変わった事実: `crates/areka-input/src/hover_region.rs` の `HoverState` に欄 `rest: RestClock`（滞在ごとの止まりの時計）が増えた。`plan_hover` は当たり判定の名前が同じ間は前の時計を写し、名前が替わると既定へ戻す。見張り（`char_watch.rs` の `watch_rest`）が毎刻みに時計を進め、止まったと見なす時間（`SPI_GETMOUSEHOVERTIME`・読めなければ 400 ms）が経つと `OnMouseHover` を 1 回送り、カーソルの形に `CursorTrigger::Hover` を押す。
 - 見直しが要る論点: ツールチップを出す時機を、この止まりの時計（または同じ止まったと見なす時間）と揃えるか。`HoverState` を読むときに増えた欄で形が合うか。
 - 参照先: `.kiro/specs/completed/mouse-hover-event/design.md` の RestClock・WatchRest の節。
+
+## 2026-12-22 申し送り: コンパクトなレイアウト（要件に入れる）
+
+開発者の指示で、WinUI3 で作る画面はマウスで触ることを前提にした詰まったレイアウトにする（手本は Windows 11 のタスクマネージャー）。次を要件に入れる。
+
+- ツールチップは、文字の周りの余白を WinUI の標準より広げない。長い文は折り返し、空の行や飾りの余白を足さない。
+- 余白を変える必要が出たら、数は `reactor-compact-settings` の寸法の表に置く。ツールチップは操作する部品ではないので、`reactor-compact-settings` の着地は待たなくてよい。

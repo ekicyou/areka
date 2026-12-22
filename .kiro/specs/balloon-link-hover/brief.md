@@ -91,3 +91,10 @@
 - **前の再測定から引き継ぐこと**: 当たりの行（`crates/areka-emo-text/src/actor.rs` の `ChoiceHitRow`）は種類・ID・範囲の文字・引数を持ち、窓の物理ピクセル＝フライアウトの位置へ換算が要る。描き直しのたびに作り直されるので、範囲の差し替えの置き場が設計の要。ホバーの 2 つのイベントは `anchor-tag-canon` の形（知らせの型 `anchor_input.rs`・状態機械 `schedule/anchor.rs`・`schedule/events.rs`）で足せる。
 - **触るファイル**（行数は測り直した）: kanade の `schedule/events.rs` 986（**上限の近く**＝足すのは数行・中身は新しいファイルへ）・`msg.rs` 675・`schedule/mod.rs` 758・`actor.rs` 888・`schedule/resources.rs` 299・`actor_resources.rs`・`schedule/{steady,close}.rs`・`crates/areka/src/input_events/` の出入りを見ている所・`crates/areka-reactor/`（フライアウトの口）・台帳 `shiori.toml` の 3 行・`doc/COMPAT_ARCHITECTURE.md` §8。
 - **規模**: 11〜14 のまま。**優先度の区分**: A のまま。**要件定義のモデル**: Fable のまま（答えが後から届く・止まっている間に範囲が作り直される）。
+
+## 2026-12-22 申し送り: コンパクトなレイアウト（要件に入れる）
+
+開発者の指示で、WinUI3 で作る画面はマウスで触ることを前提にした詰まったレイアウトにする（手本は Windows 11 のタスクマネージャー）。次を要件に入れる。
+
+- ツールチップは、文字の周りの余白を WinUI の標準より広げない。長い文は折り返し、空の行や飾りの余白を足さない。
+- 余白を変える必要が出たら、数は `reactor-compact-settings` の寸法の表に置く。ツールチップは操作する部品ではないので、`reactor-compact-settings` の着地は待たなくてよい。
