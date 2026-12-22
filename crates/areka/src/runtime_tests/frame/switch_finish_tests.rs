@@ -91,6 +91,7 @@ fn shell_target() -> SkinCandidate {
         folder: "summer".to_owned(),
         name: Some("夏服".to_owned()),
         hidden: false,
+        shared: false,
     }
 }
 
@@ -100,6 +101,7 @@ fn balloon_target() -> SkinCandidate {
         folder: "fluffy".to_owned(),
         name: Some("ふわふわ".to_owned()),
         hidden: false,
+        shared: false,
     }
 }
 

@@ -216,7 +216,7 @@ fn request_skin_switch_with(
         candidates,
         &req.target,
         current.as_deref(),
-        installed.as_deref().map_err(|e| *e),
+        installed.as_ref().map_err(|e| *e),
         pick,
     ) {
         Ok(target) => target,

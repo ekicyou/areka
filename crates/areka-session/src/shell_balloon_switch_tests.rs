@@ -96,6 +96,7 @@ fn candidate() -> SkinCandidate {
         folder: "balloon2".to_owned(),
         name: None,
         hidden: false,
+        shared: false,
     }
 }
 
@@ -369,6 +370,7 @@ fn a_shell_alias_switch_carries_the_absolute_folder() {
                 folder: folder.to_owned(),
                 name: None,
                 hidden: false,
+                shared: false,
             },
             None,
             |request| {

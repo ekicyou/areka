@@ -34,6 +34,7 @@ use crate::boot_config::BootContext;
 use crate::exit_wait::{self, WorkGate};
 use crate::ghost_session::{GhostSeats, seat_current};
 use crate::log_history::TARGET_ERROR;
+use areka_ghost::catalog_shells::{ShellTier, shell_tier};
 use areka_placement::seat::{
     GhostSeatId, in_seat_map, in_seat_map_mut, put_in_seat_map, seats_in_map, take_from_seat_map,
 };
@@ -669,12 +670,13 @@ fn current_skin(
     ctx: &SwitchContext,
     kind: SkinKind,
 ) -> Option<SkinCandidate> {
-    let (dir, folder) = match kind {
+    let (dir, folder, shared) = match kind {
         SkinKind::Shell => {
             let dir = session_of(world, seat)
                 .and_then(|session| session.runtime())
                 .map(|runtime| runtime.mount().shell.dir.clone())?;
-            (dir, ctx.current_shell.clone()?)
+            let shared = shell_tier(&ctx.roots, &ctx.ghost_dir, &dir) == ShellTier::Shared;
+            (dir, ctx.current_shell.clone()?, shared)
         }
         SkinKind::Balloon => {
             let folder = ctx.current_balloon.clone().unwrap_or_else(|| {
@@ -683,7 +685,7 @@ fn current_skin(
                     .map(|n| n.to_string_lossy().into_owned())
                     .unwrap_or_default()
             });
-            (ctx.balloon_dir.clone(), folder)
+            (ctx.balloon_dir.clone(), folder, false)
         }
     };
     Some(SkinCandidate {
@@ -691,6 +693,7 @@ fn current_skin(
         folder,
         name: None,
         hidden: false,
+        shared,
     })
 }
 
