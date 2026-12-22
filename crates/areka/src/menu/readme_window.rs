@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 
+use areka_ghost::sink::TalkRunner;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_reactor::{FoundationState, TextWindowDescription};
 use areka_session::ghost_session::{GhostSeats, seat_current};
@@ -23,6 +24,8 @@ struct Request {
     seat: GhostSeatId,
     tag: String,
     release: bool,
+    /// 頼んだときに席に居たゴースト。
+    runner: Option<TalkRunner>,
 }
 
 type Loaded = (Request, TextWindowDescription);
@@ -33,6 +36,8 @@ struct ReadmeLoads {
     rx: Receiver<Loaded>,
     /// 前面の戻しを預かった頼みの累計。
     deferred: usize,
+    /// 窓に出ている説明書を頼んだゴースト（窓のリンクはこの名前で開く）。
+    shown: Option<TalkRunner>,
 }
 
 /// 「説明書」を選んだときの道。
@@ -114,6 +119,7 @@ pub(super) fn request_load(
         seat,
         tag: tag.to_owned(),
         release,
+        runner: readme::runner_of(world, seat),
     };
     readme_load::spawn(request, sources, loads_sender(world))?;
     if release {
@@ -167,6 +173,7 @@ fn loads_sender(world: &mut World) -> WakingSender<Loaded> {
             tx,
             rx,
             deferred: 0,
+            shown: None,
         });
     }
     world.non_send::<ReadmeLoads>().tx.clone()
@@ -182,7 +189,14 @@ pub(crate) fn drain_readme_loads(world: &mut World) {
     for (request, description) in loaded {
         let state = foundation_state(world);
         match decide(state.as_ref()) {
-            ReadmeStep::Window => show_text_window(world, README_WINDOW, description),
+            ReadmeStep::Window => {
+                // The reactor refuses a description without tabs and leaves the open window as it is.
+                let replaced = !description.tabs.is_empty();
+                show_text_window(world, README_WINDOW, description);
+                if replaced {
+                    world.non_send_mut::<ReadmeLoads>().shown = request.runner;
+                }
+            }
             ReadmeStep::Os => open_by_os(world, request.seat, &request.tag, state.as_ref()),
             ReadmeStep::Skip => skip(request.seat),
         }
@@ -190,6 +204,22 @@ pub(crate) fn drain_readme_loads(world: &mut World) {
             release_foreground(world);
         }
     }
+}
+
+/// 説明書の窓で押されたリンクを、窓の説明書を頼んだゴーストの名前で開く。
+pub(crate) fn open_link(world: &World, url: &str) {
+    let shown = world
+        .get_non_send::<ReadmeLoads>()
+        .and_then(|loads| loads.shown.clone());
+    let Some(runner) = shown else {
+        error!(
+            event = "readme_link_dropped",
+            destination = url,
+            "[menu::readme_window] a link was pressed but no readme window was requested"
+        );
+        return;
+    };
+    readme::open_link(world, url, runner);
 }
 
 /// 取り出しの系を `Input` 段の土台の汲み出しの後へ足す（`BODY_SYSTEMS` の `after_input` から）。

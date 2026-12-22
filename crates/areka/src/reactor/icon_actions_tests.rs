@@ -149,6 +149,7 @@ mod dispatching {
     use std::cell::RefCell;
     use std::rc::Rc;
     use std::sync::mpsc::{self, Receiver};
+    use std::time::Duration;
 
     use areka_kanade::resources::{ResourceId, ResourceOutcome};
     use areka_kanade::{CloseReason, KanadeMsg};
@@ -160,13 +161,16 @@ mod dispatching {
     use areka_session::ghost_seats_pair_input_test_support::{
         FakeInputEnds, put_fake_input_for_test,
     };
+    use areka_session::ghost_seats_pair_readme_test_support::put_fake_readme_for_test;
     use log_capture_kit::{LineFormat, capture_lines};
+    use temp_path_kit::TempPath;
 
     use super::super::*;
     use super::{give_handles, queued, seat as bare_seat, windows_of};
     use crate::menu::reactor_show::{
         FakeFoundation, FallbackReason, Route, poll_menu_outcome, route,
     };
+    use crate::menu::readme_window;
     use crate::menu::trigger::poll_menu_query;
     use crate::menu::{Frame, ItemBody, MenuItem, MenuWiring};
 
@@ -520,6 +524,62 @@ mod dispatching {
             fake.borrow().refreshed.len(),
             1,
             "開いた知らせで中身を送り直す"
+        );
+    }
+
+    fn link_notice() -> Notice {
+        Notice::LinkPressed {
+            url: "https://example.invalid/a".to_owned(),
+        }
+    }
+
+    #[test]
+    fn a_pressed_link_reaches_the_opening_side_once_as_the_ghost_of_the_readme() {
+        let (mut world, a, _b, fake) = two_seats();
+        let dir = TempPath::new("icon-actions-link");
+        std::fs::create_dir_all(dir.path()).expect("一時フォルダを作れる");
+        let path = dir.path().join("readme.txt");
+        std::fs::write(&path, "説明").expect("一時フォルダへ書ける");
+        let _script = put_fake_readme_for_test(&mut world, a.id, path);
+        let ghost = areka_session::readme::runner_of(&world, a.id)
+            .expect("席にゴーストが居る")
+            .name;
+        readme_window::show_readme(&mut world, a.id, "script");
+        let limit = Instant::now() + Duration::from_secs(10);
+        while fake.borrow().shown.is_empty() {
+            assert!(Instant::now() < limit, "読み込みが終わらない");
+            std::thread::sleep(Duration::from_millis(5));
+            readme_window::drain_readme_loads(&mut world);
+        }
+        forget_seat(&mut world, a.id);
+
+        let lines = deliver(&mut world, link_notice());
+
+        // テストの World には開くスレッドが無いので、届いた 1 件はこの 1 行になる。
+        let handed = lines_of(&lines, "open_external_dropped");
+        assert_eq!(handed.len(), 1, "{lines:?}");
+        assert!(handed[0].contains("reason=\"no_opener\""), "{lines:?}");
+        assert!(handed[0].contains(&format!("ghost={ghost:?}")), "{lines:?}");
+        assert!(
+            handed[0].contains("destination=https://example.invalid/a"),
+            "{lines:?}"
+        );
+        assert!(
+            lines_of(&lines, "readme_link_dropped").is_empty(),
+            "{lines:?}"
+        );
+    }
+
+    #[test]
+    fn a_pressed_link_without_a_readme_window_is_only_recorded() {
+        let (mut world, _a, _b, _fake) = two_seats();
+
+        let lines = deliver(&mut world, link_notice());
+
+        assert_eq!(lines_of(&lines, "readme_link_dropped").len(), 1);
+        assert!(
+            lines_of(&lines, "open_external_dropped").is_empty(),
+            "{lines:?}"
         );
     }
 }

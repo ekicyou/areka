@@ -1,4 +1,4 @@
-//! 通知領域のアイコンから届いた知らせの振り分け（左クリック・閉鎖要求・土台の終わりの記録）。
+//! 通知領域のアイコンから届いた知らせの振り分け（左クリック・閉鎖要求・説明書のリンク・土台の終わりの記録）。
 
 use std::ffi::c_void;
 use std::time::Instant;
@@ -14,6 +14,7 @@ use wintf::ecs::{WindowHandle, WindowHidden};
 use super::desk::ReactorDesk;
 use crate::bindings::{HWND, IsWindowVisible};
 use crate::menu::reactor_show::release_foreground;
+use crate::menu::readme_window;
 use crate::menu::tray_open::open_from_tray;
 
 /// 土台が受け取った知らせを、届いた順にこの刻みの中で行う系（メニューの結果を読む系の後）。
@@ -68,11 +69,7 @@ pub(crate) fn dispatch(world: &mut World, notice: Notice, now: Instant) {
             on_taskbar_close(world, Entity::PLACEHOLDER);
         }
         Notice::Settings(notice) => crate::settings::on_notice(world, notice),
-        Notice::LinkPressed { url } => tracing::debug!(
-            event = "reactor_link_pressed",
-            url,
-            "[icon_actions] a link was pressed"
-        ),
+        Notice::LinkPressed { url } => readme_window::open_link(world, &url),
     }
 }
 
