@@ -1,5 +1,6 @@
 use super::*;
 
+use areka_emo_atlas::ElementId;
 use areka_emo_compose::plan::Extent;
 use areka_emo_compose::{BindSet, Composer, PatternState};
 use areka_parsers::shell::Element;
@@ -633,3 +634,9 @@ fn a_shape_change_removes_the_hidden_nodes_behind_it() {
         assert!(bed.world.get_entity(*e).is_err(), "{e:?}");
     }
 }
+
+#[path = "draw_nodes_value_tests.rs"]
+mod value_tests;
+
+#[path = "draw_nodes_value_warp_tests.rs"]
+mod value_warp_tests;

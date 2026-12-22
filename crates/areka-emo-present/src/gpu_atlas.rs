@@ -4,7 +4,9 @@ use std::collections::HashMap;
 use std::mem::ManuallyDrop;
 
 use areka_emo_atlas::{AtlasTable, ElementId, Placement};
-use areka_emo_compose::{AssetColorSpace, ComposeMode, DrawPlan, Fit, IRect, PlanItem, Transform};
+use areka_emo_compose::{
+    AssetColorSpace, ComposeMode, DrawPlan, Fit, IRect, Mix, PlanItem, Transform,
+};
 
 use windows_core::Interface;
 use windows_numerics::{Matrix3x2, Vector2};
@@ -100,12 +102,48 @@ impl LeafDraw {
         }
     }
 
-    fn interpolation(self) -> D2D1_INTERPOLATION_MODE {
+    /// 行列を持つまとめの 1 枚（絵 1 枚のまとめも）を描く補間。行列を持たなければ `None`。
+    pub(crate) fn sheet_sampling(
+        fit: Option<Fit>,
+        transform: Transform,
+    ) -> Option<D2D1_INTERPOLATION_MODE> {
+        match Self::of(fit, transform, 1.0) {
+            Self::Plain => None,
+            draw => Some(draw.interpolation()),
+        }
+    }
+
+    pub(crate) fn interpolation(self) -> D2D1_INTERPOLATION_MODE {
         match self {
             Self::Plain | Self::Matrix => D2D1_INTERPOLATION_MODE_LINEAR,
             Self::MatrixAverage => D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
         }
     }
+}
+
+/// 描く項が中に 1 つも無い（空のまとめだけも含む）、`SOURCE_OVER` でないまとめの番号を、後ろから順に。
+///
+/// この項は、節へ写すと何も塗らない葉 `fill((0, 0))` を持つ。
+pub(crate) fn hollow_groups(plan: &DrawPlan) -> impl Iterator<Item = usize> + '_ {
+    // 後ろから見て中に居るまとめの数と、そのうち描く項を持つと分かった外側の数。
+    let (mut depth, mut filled) = (0_usize, 0);
+    let items = plan.items.iter().enumerate().rev();
+    items.filter_map(move |(i, item)| match *item {
+        PlanItem::GroupEnd => {
+            depth += 1;
+            None
+        }
+        PlanItem::Image { .. } | PlanItem::Fill { .. } => {
+            filled = depth;
+            None
+        }
+        PlanItem::GroupBegin { mix, .. } => {
+            let empty = depth > filled;
+            depth = depth.saturating_sub(1);
+            filled = filled.min(depth);
+            (empty && mix != Mix::SOURCE_OVER).then_some(i)
+        }
+    })
 }
 
 /// 装置ごとのアトラスの頁の GPU の絵と、絵ごとの葉の命令の列。
@@ -208,6 +246,9 @@ impl GpuAtlas {
                 }
                 _ => {}
             }
+        }
+        if hollow_groups(plan).next().is_some() {
+            self.fill_with((0, 0), repeat)?;
         }
         Ok(())
     }

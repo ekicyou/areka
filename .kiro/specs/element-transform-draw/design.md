@@ -625,6 +625,7 @@ impl VisualGroup { pub const fn new(mix: MixMode) -> Self; }
 | `crop` を持つまとめ | 普通は、まとめの節の下に切り抜きの節を 1 つ置き、中の項をその下に置く。`replace` では切り抜きをまとめの外に置く |
 
 - 上の部品は要る項にだけ付け、付くかどうかを節の「形」（`shape`）に入れる。値も静的な指定も無い計画では、節の数・部品・層が今とまったく同じになる（14.2）。
+- 描く項を中に持たないまとめのうち、`SOURCE_OVER` でない重ね方のものには、wintf が読み飛ばさないよう、何も塗らずまとめの範囲だけを持つ中身を付ける。`SOURCE_OVER` のまとめには付けない。
 - `sync`・隠した節の使い回し・装置と直し方の差し替えは今のまま。
 
 #### LookStore・SnapshotPort（`presenter/looks.rs`・`show.rs`・`snapshot.rs`）

@@ -1,5 +1,6 @@
 use super::*;
 
+use areka_emo_atlas::ElementId;
 use areka_emo_compose::plan::Extent;
 use areka_emo_compose::{AssetColorSpace, ComposeMode};
 use windows_numerics::Matrix3x2;

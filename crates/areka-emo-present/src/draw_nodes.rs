@@ -1,22 +1,25 @@
 //! 計画を描画の木の節へ写す部品と、計画の重ね方から節の混ぜ方への写し。
 
-use areka_emo_atlas::ElementId;
+use std::mem::Discriminant;
+
 use areka_emo_compose::{
-    BlendKind, BlendMode, CompositeRule, DrawPlan, IRect, Mix, PlanItem, Transform,
+    Affine, BlendKind, BlendMode, CompositeRule, Crop, DrawPlan, Fit, IRect, Mix, PlanItem,
+    Transform,
 };
 use bevy_ecs::component::{Component, Mutable};
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::*;
+use windows_numerics::Matrix3x2;
 use wintf::com::shared::D2D1Device;
 use wintf::ecs::{
     Arrangement, ClipShape, HitTest, LayoutScale, MixMode, Offset, Size, Visual, VisualDrawContent,
     VisualGroup, VisualTransform,
 };
-use wintf::numerics::Aabb;
+use wintf::numerics::{Aabb, Transform2D};
 
 use crate::bindings::*;
 use crate::command::PresentError;
-use crate::gpu_atlas::{GpuAtlas, LeafDraw, LeafTone};
+use crate::gpu_atlas::{GpuAtlas, LeafDraw, LeafTone, hollow_groups};
 
 /// 計画の重ね方 → 節の混ぜ方（写しはこの 1 か所）。
 pub(crate) fn mix_mode_of(mix: Mix) -> MixMode {
@@ -88,18 +91,32 @@ pub(crate) struct DrawNodes {
     /// `slots[..live]` が見えている節、`slots[live..]` は計画が短くなって隠してある節（伸びたら戻して使う）。
     slots: Vec<Slot>,
     live: usize,
-    parents: Vec<Entity>,
+    /// 開いているまとめの、項の親の節と、まとめの座標でのその左上。
+    parents: Vec<(Entity, (f32, f32))>,
+    /// 写している計画の、項ごとの [`Around::hollow`]。
+    hollow: Vec<Option<(u32, u32)>>,
     /// 節の葉を記録した装置（替われば残す節の葉も差し替える）。
     device: Option<D2D1Device>,
     /// 節の葉の直し方（替われば残す節の葉も差し替える）。
     tone: LeafTone,
 }
 
-/// 計画の 1 項と、それを写した節（`clip` は範囲の切り抜きの節・`node` はその中の節）。
+/// 計画の 1 項と、それを写した節。外から `clip`（範囲の切り抜き）→ `node` → `cut`（まとめの中の切り抜き）。
 struct Slot {
     item: PlanItem,
+    around: Around,
     clip: Option<Entity>,
     node: Option<Entity>,
+    cut: Option<Entity>,
+}
+
+/// 項の節の値を決める、項の外の事。
+#[derive(Clone, Copy, PartialEq)]
+struct Around {
+    /// 項の座標での、親の節の左上。
+    corner: (f32, f32),
+    /// 何も描かない中身を持つまとめ（[`hollow_groups`]）なら、面の外形の大きさ。
+    hollow: Option<(u32, u32)>,
 }
 
 impl DrawNodes {
@@ -109,6 +126,7 @@ impl DrawNodes {
             slots: Vec::new(),
             live: 0,
             parents: Vec::new(),
+            hollow: Vec::new(),
             device: None,
             tone: LeafTone::AsIs,
         }
@@ -127,11 +145,19 @@ impl DrawNodes {
         plan: &DrawPlan,
         tone: LeafTone,
     ) -> Result<usize, PresentError> {
+        let extent = (plan.extent.w, plan.extent.h);
+        self.hollow.clear();
+        self.hollow.resize(plan.items.len(), None);
+        for i in hollow_groups(plan) {
+            self.hollow[i] = Some(extent);
+        }
         let keep = self
             .slots
             .iter()
-            .zip(&plan.items)
-            .take_while(|(slot, item)| shape(&slot.item) == shape(item))
+            .zip(plan.items.iter().zip(&self.hollow))
+            .take_while(|(slot, (item, hollow))| {
+                shape(&slot.item, slot.around.hollow) == shape(item, **hollow)
+            })
             .count();
         if keep < plan.items.len() {
             self.drop_from(world, keep);
@@ -140,25 +166,42 @@ impl DrawNodes {
         let relink = self.device.as_ref() != Some(gpu.device()) || self.tone != tone;
         let parents = &mut self.parents;
         parents.clear();
-        parents.push(self.root);
+        parents.push((self.root, (0.0, 0.0)));
         for (i, item) in plan.items.iter().enumerate() {
+            let &(parent, corner) = parents.last().expect("根は消えない");
+            let around = Around {
+                corner,
+                hollow: self.hollow[i],
+            };
             if i < keep {
                 let back = i >= shown;
                 if back {
                     // 隠している間の装置・直し方の替わりを取りこぼさないよう、葉は必ず差し替える。
-                    update(world, gpu, &mut self.slots[i], item, true, tone)?;
+                    update(world, gpu, &mut self.slots[i], item, around, tone)?;
                     show(world, &self.slots[i], true);
-                } else if relink || self.slots[i].item != *item {
-                    update(world, gpu, &mut self.slots[i], item, relink, tone)?;
+                } else if relink || self.slots[i].item != *item || self.slots[i].around != around {
+                    update(world, gpu, &mut self.slots[i], item, around, tone)?;
                 }
             } else {
-                let parent = *parents.last().expect("根は消えない");
-                self.slots.push(spawn(world, gpu, parent, item, tone)?);
+                self.slots
+                    .push(spawn(world, gpu, parent, item, around, tone)?);
             }
             self.live = self.live.max(i + 1);
             match item {
-                PlanItem::GroupBegin { .. } => {
-                    parents.push(self.slots[i].node.expect("まとめは節を持つ"));
+                PlanItem::GroupBegin {
+                    crop,
+                    fit: _,
+                    transform: _,
+                    opacity: _,
+                    mix: _,
+                    range: _,
+                } => {
+                    let slot = &self.slots[i];
+                    let corner = crop
+                        .filter(|_| slot.cut.is_some())
+                        .map_or((0.0, 0.0), |crop| (crop.left, crop.top));
+                    let inside = slot.cut.or(slot.node).expect("まとめは節を持つ");
+                    parents.push((inside, corner));
                 }
                 PlanItem::GroupEnd if parents.len() > 1 => {
                     parents.pop();
@@ -189,7 +232,7 @@ impl DrawNodes {
     pub(crate) fn entities(&self) -> Vec<Entity> {
         self.slots[..self.live]
             .iter()
-            .flat_map(|s| [s.clip, s.node])
+            .flat_map(|s| [s.clip, s.node, s.cut])
             .flatten()
             .collect()
     }
@@ -198,7 +241,7 @@ impl DrawNodes {
         self.live = self.live.min(keep);
         // 後ろから消すので、まとめの子は親より先に消える。
         for slot in self.slots.drain(keep..).rev() {
-            for e in [slot.node, slot.clip].into_iter().flatten() {
+            for e in [slot.cut, slot.node, slot.clip].into_iter().flatten() {
                 let _ = world.try_despawn(e);
             }
         }
@@ -217,14 +260,204 @@ fn show(world: &mut World, slot: &Slot, visible: bool) {
     }
 }
 
-/// 節の形（種類と切り抜きの節の有無）。違えばそこから後ろを作り直す。
-fn shape(item: &PlanItem) -> (u8, bool) {
-    match item {
-        PlanItem::Image { range, .. } => (0, range.is_some()),
-        PlanItem::Fill { .. } => (1, false),
-        PlanItem::GroupBegin { range, .. } => (2, range.is_some()),
-        PlanItem::GroupEnd => (3, false),
+/// 節の形（種類と、付く節と部品）。違えばそこから後ろを作り直す。
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct Shape {
+    kind: Discriminant<PlanItem>,
+    /// 範囲の切り抜きの節。行列を持つ項では、行列もこの節に付く。
+    clip: bool,
+    /// 項の節に付く行列。
+    turned: bool,
+    /// 絵の節に付くまとめ（不透明度が 1 未満の絵）。
+    sheet: bool,
+    /// まとめの中の切り抜きの節。
+    cut: bool,
+    /// 描く項の無いまとめの節に付く、何も描かない中身。
+    hollow: bool,
+}
+
+fn shape(item: &PlanItem, hollow: Option<(u32, u32)>) -> Shape {
+    let (clip, moved, sheet, cropped) = match *item {
+        PlanItem::Image {
+            element: _,
+            fit,
+            transform,
+            opacity,
+            mix: _,
+            range,
+        } => {
+            let moved = matrix(fit, transform).is_some();
+            (range.is_some(), moved, opacity < 1.0, false)
+        }
+        PlanItem::GroupBegin {
+            fit,
+            transform,
+            opacity: _,
+            mix: _,
+            range,
+            crop,
+        } => {
+            let moved = matrix(fit, transform).is_some();
+            (range.is_some(), moved, false, crop.is_some())
+        }
+        PlanItem::Fill { rect: _ } | PlanItem::GroupEnd => (false, false, false, false),
+    };
+    Shape {
+        kind: std::mem::discriminant(item),
+        clip,
+        turned: moved && !clip,
+        sheet,
+        cut: cropped && !clip,
+        hollow: hollow.is_some(),
     }
+}
+
+/// 項から決まる節の値。
+#[derive(Default)]
+struct Parts {
+    /// 範囲の切り抜きの節の行列と置き場所。
+    clip: Option<(VisualTransform, Arrangement)>,
+    place: Arrangement,
+    turn: Option<VisualTransform>,
+    content: Option<VisualDrawContent>,
+    group: Option<VisualGroup>,
+    /// まとめの中の切り抜きの節の置き場所。
+    cut: Option<Arrangement>,
+}
+
+impl Parts {
+    /// `size` の大きさの項を置く。範囲が在れば、行列は範囲の切り抜きの節に付ける。
+    ///
+    /// 範囲の節の左上は範囲の左上なので、項の左上との差を行列の手前に入れる。
+    fn at(
+        transform: Transform,
+        matrix: Option<Matrix3x2>,
+        range: Option<Aabb>,
+        (w, h): (f32, f32),
+        corner: (f32, f32),
+    ) -> Self {
+        let (x, y) = transform.offset();
+        let (x, y) = (x as f32 - corner.0, y as f32 - corner.1);
+        let Some(range) = range else {
+            return Self {
+                place: place_at(x, y, w, h),
+                turn: matrix.map(visual_transform),
+                ..Self::default()
+            };
+        };
+        let (left, top) = (range.left(), range.top());
+        let shift = Matrix3x2::translation(left, top);
+        let turn = visual_transform(matrix.map_or(shift, |m| shift * m));
+        Self {
+            clip: Some((turn, place_at(x, y, range.width(), range.height()))),
+            place: place_at(0.0 - left, 0.0 - top, w, h),
+            ..Self::default()
+        }
+    }
+}
+
+fn parts(
+    gpu: &mut GpuAtlas,
+    item: &PlanItem,
+    around: Around,
+    tone: LeafTone,
+) -> Result<Option<Parts>, PresentError> {
+    Ok(Some(match *item {
+        PlanItem::Image {
+            element,
+            fit,
+            transform,
+            opacity,
+            mix,
+            range,
+        } => {
+            let draw = LeafDraw::of(fit, transform, opacity);
+            let size = gpu.original(element);
+            let size = (size.w as f32, size.h as f32);
+            let range = range.map(|r| range_in_item(r, transform, fit, None));
+            let sheet = opacity < 1.0;
+            let mix_mode = mix_mode_of(mix);
+            Parts {
+                content: Some(VisualDrawContent {
+                    local_aabb: Aabb::new(0.0, 0.0, size.0, size.1),
+                    command_list: gpu.toned_leaf(element, draw, tone)?.clone(),
+                    interpolation_mode: draw.interpolation(),
+                    // 不透明度を持つ絵は、まとめを閉じるときに重ねる。
+                    mix_mode: if sheet { MixMode::default() } else { mix_mode },
+                }),
+                group: sheet.then(|| VisualGroup {
+                    mix: mix_mode,
+                    opacity,
+                    sampling: LeafDraw::sheet_sampling(fit, transform),
+                }),
+                ..Parts::at(
+                    transform,
+                    matrix(fit, transform),
+                    range,
+                    size,
+                    around.corner,
+                )
+            }
+        }
+        PlanItem::Fill { rect } => {
+            let (w, h) = (rect.w as f32, rect.h as f32);
+            let (x, y) = (rect.x as f32, rect.y as f32);
+            Parts {
+                content: Some(VisualDrawContent::new_ex(
+                    Aabb::new(0.0, 0.0, w, h),
+                    gpu.fill((rect.w, rect.h))?.clone(),
+                    D2D1_INTERPOLATION_MODE_LINEAR,
+                    D2D1_COMPOSITE_MODE_SOURCE_OVER,
+                )),
+                place: place_at(x - around.corner.0, y - around.corner.1, w, h),
+                ..Parts::default()
+            }
+        }
+        PlanItem::GroupBegin {
+            fit,
+            transform,
+            opacity,
+            mix,
+            range,
+            crop,
+        } => {
+            let range = range.map(|r| range_in_item(r, transform, fit, crop));
+            let size = range.map_or((0.0, 0.0), |r| (r.width(), r.height()));
+            // 中身の無い節は描かれないので、消す重ね方が効くよう、範囲だけの中身を持たせる。
+            let content = match around.hollow {
+                Some(extent) => {
+                    let (w, h) = fit.map_or(extent, |fit| fit.from);
+                    Some(VisualDrawContent::new_ex(
+                        range.unwrap_or(Aabb::new(0.0, 0.0, w as f32, h as f32)),
+                        gpu.fill((0, 0))?.clone(),
+                        D2D1_INTERPOLATION_MODE_LINEAR,
+                        D2D1_COMPOSITE_MODE_SOURCE_OVER,
+                    ))
+                }
+                None => None,
+            };
+            Parts {
+                content,
+                group: Some(VisualGroup {
+                    mix: mix_mode_of(mix),
+                    opacity,
+                    sampling: LeafDraw::sheet_sampling(fit, transform),
+                }),
+                cut: crop.filter(|_| range.is_none()).map(|crop| {
+                    let r = crop_rect(crop);
+                    place_at(r.left(), r.top(), r.width(), r.height())
+                }),
+                ..Parts::at(
+                    transform,
+                    matrix(fit, transform),
+                    range,
+                    size,
+                    around.corner,
+                )
+            }
+        }
+        PlanItem::GroupEnd => return Ok(None),
+    }))
 }
 
 fn spawn(
@@ -232,214 +465,159 @@ fn spawn(
     gpu: &mut GpuAtlas,
     parent: Entity,
     item: &PlanItem,
+    around: Around,
     tone: LeafTone,
 ) -> Result<Slot, PresentError> {
-    let (clip, node) = match *item {
-        PlanItem::Image {
-            element,
-            fit,
-            transform,
-            opacity,
-            mix,
-            range,
-        } => {
-            let draw = LeafDraw::of(fit, transform, opacity);
-            let (content, place) = image_parts(gpu, element, draw, transform, mix, range, tone)?;
-            let clip = range.map(|r| spawn_clip(world, parent, r));
-            let node = world
-                .spawn((
-                    Visual::default(),
-                    content,
-                    place,
-                    HitTest::none(),
-                    ChildOf(clip.unwrap_or(parent)),
-                ))
-                .id();
-            (clip, Some(node))
-        }
-        PlanItem::Fill { rect } => {
-            let content = fill_content(gpu, rect)?;
-            let node = world
-                .spawn((
-                    Visual::default(),
-                    content,
-                    rect_place(rect),
-                    HitTest::none(),
-                    ChildOf(parent),
-                ))
-                .id();
-            (None, Some(node))
-        }
-        PlanItem::GroupBegin {
-            transform,
-            mix,
-            range,
-            ..
-        } => {
-            let clip = range.map(|r| spawn_clip(world, parent, r));
-            let node = world
-                .spawn((
-                    Visual::default(),
-                    group_of(mix),
-                    group_place(transform, range),
-                    HitTest::none(),
-                    ChildOf(clip.unwrap_or(parent)),
-                ))
-                .id();
-            (clip, Some(node))
-        }
-        PlanItem::GroupEnd => (None, None),
-    };
-    Ok(Slot {
+    let mut slot = Slot {
         item: item.clone(),
-        clip,
-        node,
-    })
+        around,
+        clip: None,
+        node: None,
+        cut: None,
+    };
+    let Some(parts) = parts(gpu, item, around, tone)? else {
+        return Ok(slot);
+    };
+    slot.clip = parts
+        .clip
+        .map(|(turn, place)| spawn_clip(world, parent, turn, place));
+    // `Visual` が付くときに節か描画面の持ち主かが決まるので、節にする部品を先に入れる。
+    let mut node = world.spawn((
+        parts.place,
+        HitTest::none(),
+        ChildOf(slot.clip.unwrap_or(parent)),
+    ));
+    if let Some(turn) = parts.turn {
+        node.insert(turn);
+    }
+    if let Some(content) = parts.content {
+        node.insert(content);
+    }
+    if let Some(group) = parts.group {
+        node.insert(group);
+    }
+    let node = node.insert(Visual::default()).id();
+    slot.node = Some(node);
+    slot.cut = parts
+        .cut
+        .map(|place| spawn_clip(world, node, VisualTransform::default(), place));
+    Ok(slot)
 }
 
-/// 形の同じ項の中身だけを差し替える（等しい部品は書かないので版は上がらない）。`relink` は装置が替わった回。
+/// 形の同じ項の中身だけを差し替える（等しい部品は書かないので版は上がらない）。
 fn update(
     world: &mut World,
     gpu: &mut GpuAtlas,
     slot: &mut Slot,
     item: &PlanItem,
-    relink: bool,
+    around: Around,
     tone: LeafTone,
 ) -> Result<(), PresentError> {
-    let node = slot.node;
-    match *item {
-        PlanItem::Image {
-            element,
-            fit,
-            transform,
-            opacity,
-            mix,
-            range,
-        } => {
-            let draw = LeafDraw::of(fit, transform, opacity);
-            let (content, place) = image_parts(gpu, element, draw, transform, mix, range, tone)?;
-            set(world, node, content);
-            set(world, node, place);
-        }
-        PlanItem::Fill { rect } => {
-            let same_size = matches!(slot.item, PlanItem::Fill { rect: old } if (old.w, old.h) == (rect.w, rect.h));
-            if relink || !same_size {
-                let content = fill_content(gpu, rect)?;
-                set(world, node, content);
-            }
-            set(world, node, rect_place(rect));
-        }
-        PlanItem::GroupBegin {
-            transform,
-            mix,
-            range,
-            ..
-        } => {
-            set(world, node, group_of(mix));
-            set(world, node, group_place(transform, range));
-        }
-        PlanItem::GroupEnd => {}
-    }
-    let range = match *item {
-        PlanItem::Image { range, .. } | PlanItem::GroupBegin { range, .. } => range,
-        _ => None,
-    };
-    if let Some(r) = range {
-        set(world, slot.clip, rect_place(r));
+    if let Some(parts) = parts(gpu, item, around, tone)? {
+        let (turn, place) = parts.clip.unzip();
+        set(world, slot.clip, turn);
+        set(world, slot.clip, place);
+        set(world, slot.node, Some(parts.place));
+        set(world, slot.node, parts.turn);
+        set(world, slot.node, parts.content);
+        set(world, slot.node, parts.group);
+        set(world, slot.cut, parts.cut);
     }
     slot.item = item.clone();
+    slot.around = around;
     Ok(())
 }
 
 fn set<T: Component<Mutability = Mutable> + PartialEq>(
     world: &mut World,
     e: Option<Entity>,
-    value: T,
+    value: Option<T>,
 ) {
-    if let Some(mut c) = e.and_then(|e| world.get_mut::<T>(e)) {
+    if let Some(value) = value
+        && let Some(mut c) = e.and_then(|e| world.get_mut::<T>(e))
+    {
         c.set_if_neq(value);
     }
 }
 
-fn spawn_clip(world: &mut World, parent: Entity, range: IRect) -> Entity {
+fn spawn_clip(
+    world: &mut World,
+    parent: Entity,
+    turn: VisualTransform,
+    place: Arrangement,
+) -> Entity {
     world
         .spawn((
             Visual {
                 clip: Some(ClipShape::Rectangle),
                 ..Visual::default()
             },
-            // 中身を持たない切り抜きを描画面の持ち主でなく節にするため。
-            VisualTransform::default(),
-            rect_place(range),
+            // 行列が恒等でも付ける。中身を持たない切り抜きを描画面の持ち主でなく節にするため。
+            turn,
+            place,
             HitTest::none(),
             ChildOf(parent),
         ))
         .id()
 }
 
-/// 絵の葉と置き場所。範囲が在れば位置は切り抜きの節の左上からの値。
-fn image_parts(
-    gpu: &mut GpuAtlas,
-    element: ElementId,
-    draw: LeafDraw,
-    transform: Transform,
-    mix: Mix,
-    range: Option<IRect>,
-    tone: LeafTone,
-) -> Result<(VisualDrawContent, Arrangement), PresentError> {
-    let leaf = gpu.toned_leaf(element, draw, tone)?.clone();
-    let size = gpu.original(element);
-    let (x, y) = local(transform, range);
-    let content = VisualDrawContent {
-        local_aabb: Aabb::new(0.0, 0.0, size.w as f32, size.h as f32),
-        command_list: leaf,
-        interpolation_mode: D2D1_INTERPOLATION_MODE_LINEAR,
-        mix_mode: mix_mode_of(mix),
-    };
-    Ok((content, place(x, y, size.w, size.h)))
-}
-
-fn fill_content(gpu: &mut GpuAtlas, rect: IRect) -> Result<VisualDrawContent, PresentError> {
-    let list = gpu.fill((rect.w, rect.h))?.clone();
-    Ok(VisualDrawContent::new_ex(
-        Aabb::new(0.0, 0.0, rect.w as f32, rect.h as f32),
-        list,
-        D2D1_INTERPOLATION_MODE_LINEAR,
-        D2D1_COMPOSITE_MODE_SOURCE_OVER,
-    ))
-}
-
-fn group_of(mix: Mix) -> VisualGroup {
-    VisualGroup::new(mix_mode_of(mix))
-}
-
-fn group_place(transform: Transform, range: Option<IRect>) -> Arrangement {
-    let (x, y) = local(transform, range);
-    let (w, h) = range.map_or((0, 0), |r| (r.w, r.h));
-    place(x, y, w, h)
-}
-
-fn local(transform: Transform, range: Option<IRect>) -> (i64, i64) {
+/// 項の座標（`fit` と変形を掛ける前・項の左上から）での、範囲の矩形。
+///
+/// 切り抜きが在れば計画の範囲は外向きに丸めてあるので、切り抜きそのものを範囲とする。
+fn range_in_item(range: IRect, transform: Transform, fit: Option<Fit>, crop: Option<Crop>) -> Aabb {
+    if let Some(crop) = crop {
+        return crop_rect(crop);
+    }
+    if let Some(fit) = fit {
+        return Aabb::new(0.0, 0.0, fit.from.0 as f32, fit.from.1 as f32);
+    }
     let (x, y) = transform.offset();
-    let (ox, oy) = range.map_or((0, 0), |r| (r.x, r.y));
-    (x - ox, y - oy)
+    let left = range.x.saturating_sub(x) as f32;
+    let top = range.y.saturating_sub(y) as f32;
+    Aabb::new(left, top, left + range.w as f32, top + range.h as f32)
 }
 
-fn rect_place(r: IRect) -> Arrangement {
-    place(r.x, r.y, r.w, r.h)
+fn crop_rect(crop: Crop) -> Aabb {
+    Aabb::new(crop.left, crop.top, crop.right, crop.bottom)
+}
+
+/// 項の座標に掛ける行列（大きさと反転の後に変形）。どちらも無ければ `None`。
+fn matrix(fit: Option<Fit>, transform: Transform) -> Option<Matrix3x2> {
+    let fit = fit.map(|fit| matrix_of(fit.matrix()));
+    let turn = transform.turn.map(matrix_of);
+    match (fit, turn) {
+        (Some(fit), Some(turn)) => Some(fit * turn),
+        (fit, turn) => fit.or(turn),
+    }
+}
+
+fn matrix_of(m: Affine) -> Matrix3x2 {
+    Matrix3x2 {
+        m11: m.m11,
+        m12: m.m12,
+        m21: m.m21,
+        m22: m.m22,
+        m31: m.dx,
+        m32: m.dy,
+    }
+}
+
+fn visual_transform(mat: Matrix3x2) -> VisualTransform {
+    VisualTransform::new(Transform2D {
+        mat,
+        ..Transform2D::identity()
+    })
 }
 
 pub(crate) fn place(x: i64, y: i64, w: u32, h: u32) -> Arrangement {
+    place_at(x as f32, y as f32, w as f32, h as f32)
+}
+
+fn place_at(x: f32, y: f32, width: f32, height: f32) -> Arrangement {
     Arrangement {
-        offset: Offset {
-            x: x as f32,
-            y: y as f32,
-        },
+        offset: Offset { x, y },
         scale: LayoutScale::default(),
-        size: Size {
-            width: w as f32,
-            height: h as f32,
-        },
+        size: Size { width, height },
     }
 }
 
