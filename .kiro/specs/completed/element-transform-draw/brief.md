@@ -1,6 +1,6 @@
 # Brief: element-transform-draw
 
-> 文法の正本は [doc/keyframe-grammar.md](../../../doc/keyframe-grammar.md)。この spec は 3 章の変形と透過度を「止まった絵で」描けるようにする土台。時間で動かす所は作らない。
+> 文法の正本は [doc/keyframe-grammar.md](../../../../doc/keyframe-grammar.md)。この spec は 3 章の変形と透過度を「止まった絵で」描けるようにする土台。時間で動かす所は作らない。
 
 ## Problem
 

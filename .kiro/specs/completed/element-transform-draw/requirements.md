@@ -6,7 +6,7 @@
 - **今の状態**: areka がサーフェスの中の絵にできるのは、場所をずらすことだけである。element定義に `--scaling`・`--alpha` を書いても、警告が 1 行出るだけで、絵は原寸・不透明のまま出る。合成の計画の項には、どのサーフェスのどの element から来たかが書かれていないので、描いた後で「この絵だけを回す」と指すこともできない。
 - **変えたいこと**: `--scaling`・`--alpha` を ukadoc のとおりに見せる。さらに、element 1 枚・アニメーションのまとまり・サーフェス全体を名指しして、位置のずれ・回転・倍率・せん断・透過度・変形の中心・その場の切り抜きを、合成の計画を作り直さずに当てられるようにする。時間で動かす所は作らない。
 
-（出どころ: `.kiro/specs/element-transform-draw/brief.md`。コードの事実は同 brief の「2026-12-20 棚卸59の再測定」の節が新しい。）
+（出どころ: `.kiro/specs/completed/element-transform-draw/brief.md`。コードの事実は同 brief の「2026-12-20 棚卸59の再測定」の節が新しい。）
 
 ## Introduction
 
@@ -18,7 +18,7 @@
 基準にする文書は次の 2 つである。
 
 - ukadoc の element定義の項（<https://ukatech.shillest.net/ukadoc-spec/descript_shell_surfaces.html#element-star>。2026-12-20 に ukadoc の文書 MCP で引き直した）。`--alpha` は SSP 2.8.37 から、`--scaling,横,縦` は SSP 2.8.73 から、片方の 0 と `--scaling,サイズ,基準辺` は SSP 2.8.82 からの機能と書かれている。
-- [doc/keyframe-grammar.md](../../../doc/keyframe-grammar.md) の 3 章（動かす値・掛ける順・変形の中心）と 5 章（相手ごとに当てられる値）。
+- [doc/keyframe-grammar.md](../../../../doc/keyframe-grammar.md) の 3 章（動かす値・掛ける順・変形の中心）と 5 章（相手ごとに当てられる値）。
 
 ukadoc が書いていない点は、SSP 2.9.46 で測った答え（2026-12-20。記録は `research.md` の「SSP の測り」）に合わせる。測りと文法だけでは決まらない所は、要件の討議で決めた（末尾の「討議で決めたこと」）。
 
