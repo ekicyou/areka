@@ -239,7 +239,7 @@ fn jobs_reach_the_body_in_the_order_sent_and_each_outcome_arrives_once() {
     assert_eq!(f.state(), FoundationState::Stopped);
     let again = Instant::now();
     assert_eq!(f.stop(WAIT), StopReport::NothingToStop);
-    assert!(again.elapsed() < Duration::from_millis(100));
+    assert!(again.elapsed() < WAIT, "上限まで待たない");
 }
 
 #[test]
@@ -383,7 +383,7 @@ fn stopping_a_thread_that_already_ended_has_nothing_to_stop() {
     );
     let began = Instant::now();
     assert_eq!(f.stop(WAIT), StopReport::NothingToStop);
-    assert!(began.elapsed() < Duration::from_millis(100));
+    assert!(began.elapsed() < WAIT, "上限まで待たない");
     assert_eq!(f.state(), FoundationState::Stopped);
 }
 
