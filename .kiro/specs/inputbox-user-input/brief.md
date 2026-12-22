@@ -106,3 +106,12 @@
 - **先に要るもの**: `reactor-foundation`・`balloon-communicatebox`。
 - **前の再測定から引き継ぐこと**: `On` で始まる ID は選択肢・アンカーと同じ道（`is_allowed_choice_event`・`msg.rs` の `EventId`）に乗せられる。入力の種類は新しいファイルに置き、kanade の `msg.rs`（675）・`schedule/mod.rs`（758）・`lib.rs` に数行ずつ・`schedule/events.rs`（986・上限の近く）に数行。受け手の表は `crates/areka-runtime/src/consumer_ledger.rs`（419）へ移っている（棚卸㉓の `emo2_boot/consumer_ledger.rs` は古い）。
 - **規模**: 12〜16 のまま（入力の部品を `balloon-communicatebox` が作るので下振れの見込み）。**優先度の区分**: C のまま。**要件定義のモデル**: Fable のまま。
+
+## 2026-12-22 申し送り: コンパクトなレイアウト（要件に入れる）
+
+開発者の指示で、WinUI3 で作る画面はマウスで触ることを前提にした詰まったレイアウトにする（手本は Windows 11 のタスクマネージャー）。次を要件に入れる。
+
+- 寸法は自分で決めず、`reactor-compact-settings` が `areka-reactor` に作る共通の寸法の表・行の部品・密度の辞書を使う。
+- 入力の箱は、入力欄とボタンだけの大きさを基本にする。日付・時刻・スライダーなどの種類も、同じ行の高さと余白にそろえる。
+- 押せる所の高さは 24（拡大率 100% の画素）を下回らない。Windows の「テキストのサイズ」を大きくしても、文字が切れない。
+- **先に要るもの**に `reactor-compact-settings` を足す。
