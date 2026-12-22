@@ -38,12 +38,12 @@
 ## 着手と着地の条件
 - **着手**: 依存を足す実装は、`readme-viewer` が `main` に着地し、このブランチに取り込まれてから始める。同じ `Cargo.lock` と `THIRD-PARTY-NOTICES.md` を変えるためである。要件・設計・タスクの段は先に進めてよい。
 - **着地**: v0.4.0 の版上げの PR より前に着地できなければ、タグ `v0.4.0` の後に着地する。
-- **規模**: 上限は 30 タスク。タスクの段で超えたら、WMA の読み取りだけを `flele-wma-decode` へ切り出す（`brief.md` の再測定の節の決め）。
+- **規模**: 上限は 30 タスク。タスクの段で超えたので、WMA の読み取りだけを `flele-wma-decode` へ切り出した（`brief.md` の再測定の節の決め）。この spec は wav・Ogg Vorbis・FLAC・MP3 の 4 形式で着地し、WMA は `flele-wma-decode` が、呼び手の口を変えずに足す。
 
 ## Boundary Context
 - **In scope**:
   - 4 系統とマスターの音量・ミュート。
-  - wav・Ogg Vorbis・FLAC・MP3・WMA の読み込みと再生。
+  - wav・Ogg Vorbis・FLAC・MP3 の読み込みと再生。
   - ループとループの区間、フェード、クロスフェード。
   - 音の終わりの知らせと、ループの戻りの知らせ。ダッキング。
   - 同時に鳴らせる数の上限、効果音と環境音の重ね、場面の切り替え。
@@ -53,6 +53,7 @@
   - デバイスが無いときの無音の続行と、戻ったときの再開。音が無い間に出力を止めること。
   - 解放の漏れの防止、サンプル、README、公開できる形、決定論のテスト。
 - **Out of scope**:
+  - WMA の読み取り（`flele-wma-decode`）。
   - 定位・リバーブ・EQ・こもらせる声のフィルタ・口パク用の音量計（`flele-spatial-effects`）。
   - さくらスクリプトのタグとプロパティ（`sound-canon-tags`）、`\![play,sound,fade]` の命令（`sound-fade-directive`）、声と台詞の結び付けとオートの基準（`talk-linked-voice`）。
   - areka の側の接続（合図の受け手・スレッドの包み方・World への届け方・相対パスの解き方）と、台本の待ち（`sound-canon-tags`）。
@@ -70,6 +71,7 @@
     - 複数の音を同じ瞬間にそろえて鳴らし始める仕組み
     - Opus・AAC・Apple Lossless・AIFF・MIDI の再生（MIDI を除く 4 つは、音楽プレイヤー向けの形式として後の spec が足す）
 - **Adjacent expectations**:
+  - `flele-wma-decode` は、この spec の読み手の口（2.13）と形式ごとの機能（15.12）の上に、WMA の読み手と機能 `wma` を足す。この spec の後、`sound-canon-tags` の前に取る。
   - `sound-canon-tags` は、正典のタグをどの系統に入れるかを決め、flele の口へつなぐ。正典の `--volume`（0〜100）・`--balance`（-100〜100）・`--rate`・`--seektime` は、書式を解いた値で flele に渡す。正典のイベント `OnSoundStop`・`OnSoundLoop`・`OnSoundError` は、flele の知らせ（Requirement 6）から作る。
   - `sound-fade-directive` は、同じ命令の時刻のフェードを 2 つ頼んでクロスフェードを書く。そのため flele は、同じ系統の音を 2 つ以上同時に鳴らせる形で持つ。
   - `flele-spatial-effects` は、この spec の系統の上にエフェクトを足す。定位は、X3DAudio が計算した値を、音 1 つごとの出力の割り振り（この spec のバランスと同じ口）・フィルタ・再生速度に書いて作る。この spec は、その 3 つを後から重ねられる形で持つ（設計の段で決めること 15〜17）。
@@ -97,14 +99,14 @@
 **Objective:** As a ゲームの作者, I want ノベルゲームで普通に使う形式の音声ファイルがそのまま鳴ること, so that 素材を変換せずに使える
 
 #### Acceptance Criteria
-1. When 呼び手が音声ファイルのパスと系統を渡して鳴らすよう頼んだとき, the flele shall wav（PCM・ADPCM）・Ogg Vorbis・FLAC・MP3・WMA のファイルを読み、鳴らす。
+1. When 呼び手が音声ファイルのパスと系統を渡して鳴らすよう頼んだとき, the flele shall wav（PCM・ADPCM）・Ogg Vorbis・FLAC・MP3 のファイルを読み、鳴らす。
 2. When 鳴らすよう頼まれたとき, the flele shall その音を後の操作で指すための番号を呼び手に返し、同じ番号を別の音に使い回さない。
 3. Where 呼び手が音量・再生速度・バランス・始まりの位置・ループするかどうか・ループの区間・一時停止の状態で始めるかどうか・フェードインを一緒に渡したとき, the flele shall 最初のサンプルからその値を効かせる。
 4. When 同じファイルを 2 回以上鳴らすよう頼まれたとき, the flele shall それぞれを別の音として重ねて鳴らし、別々に操作できるようにする。
 5. The flele shall どの系統の音も流しながら読み、音声の最初の部分をデコードできた時点で鳴らし始める（全体の読み込みを待たない）。音 1 つが抱えるデコード済みの音声は、音声の長さによらない量に収める。
 6. The flele shall ファイルの読み込みとデコードを、呼び手のスレッドを止めずに行う。
-7. If ファイルが無い・開けない・形式を読めない（Opus・AAC・MIDI を含む）とき, the flele shall その音を鳴らさず、終わりの知らせ（Requirement 6）を「失敗」の理由で出し、ファイル名と理由の記録を 1 行残し、ほかの音を鳴らし続ける。
-8. If Windows に WMA を読む機能が無いとき（N エディションなど）, the flele shall WMA のファイルだけを基準 7 のとおりに扱い、ほかの形式は鳴らす。
+7. If ファイルが無い・開けない・形式を読めない（WMA・Opus・AAC・MIDI を含む）とき, the flele shall その音を鳴らさず、終わりの知らせ（Requirement 6）を「失敗」の理由で出し、ファイル名と理由の記録を 1 行残し、ほかの音を鳴らし続ける。
+8. If WMA のファイルを鳴らすよう頼まれたとき, the flele shall その音だけを基準 7 のとおりに扱い、ほかの音は鳴らす（WMA を読む働きと、Windows に WMA を読む機能が無いときの扱いは `flele-wma-decode` が足す）。
 9. If 鳴らしている途中でファイルの続きを読めなくなったとき, the flele shall その音を止め、終わりの知らせを「失敗」の理由で出し、記録を 1 行残す。
 10. When 鳴らすよう頼まれた音の最初のサンプルを鳴らす前に、その音の音量・再生速度・バランス・位置・一時停止・フェードの変更を頼まれたとき, the flele shall 最初のサンプルからその変更を効かせる。
 11. Where 一時停止の状態で始めるよう頼まれたとき, the flele shall 鳴らす準備を済ませて待ち、再開を頼まれたら、ファイルを開き直さずに鳴らし始める（正典の先読みは、この形で受ける）。
@@ -260,7 +262,7 @@
 #### Acceptance Criteria
 1. When 開発者がサンプルを `cargo run -p flele --example …` で走らせたとき, the サンプル shall 「BGM を鳴らす → ボイスを鳴らすと BGM が下がる → ボイスが終わると戻る → BGM をフェードアウトする」を順に行い、今の段を画面に 1 行ずつ出して終わる。
 2. The サンプル shall 音をその場で合成して作り、外の素材を使わない。
-3. The flele の README shall 使い方・4 系統・読める形式（WMA が要る条件・読まない形式・形式ごとの Cargo の機能を含む）・時刻の決まり・デバイスが無いときの動き・音が無い間に出力を止めることを書く。
+3. The flele の README shall 使い方・4 系統・読める形式（読まない形式・形式ごとの Cargo の機能を含む）・時刻の決まり・デバイスが無いときの動き・音が無い間に出力を止めることを書く。
 4. The flele の README shall 名前がゴースト「FLELE」へのオマージュであることと、FLELE の原作者・YAYA-shiori project と関係が無いことを、末尾の「README の文案」のとおりに書く。
 5. The flele shall FLELE の画像・シェル・文章・コードを含まない。
 6. The flele shall 名前「flele」を、クレート名・フォルダ名・束縛の指示書の名前・README にだけ使い、型・関数・記録の文・設定のキーに入れない（`tracing` がクレート名から自動で付ける target は除く）。
@@ -281,8 +283,8 @@
 9. While `readme-viewer` が `main` に着地し、このブランチに取り込まれるまでの間, the flele の作業 shall `Cargo.lock` と `THIRD-PARTY-NOTICES.md` を変えない。
 10. The flele の作業 shall 実装を始めるときに crates.io で名前 `flele` が空いているかを確かめ、使われていたら開発者に聞く。
 11. The flele shall x64 と arm64 の Windows 向けに組み立てられる（arm64 の実機での動きは、機械が無いので確かめず、そのことを README に書く）。
-12. The flele shall 読める形式のそれぞれ（wav・Ogg Vorbis・FLAC・MP3・WMA）を、Cargo の機能（feature）で 1 つずつ入り切りできるようにし、既定では 5 つ全部を入れる。
-13. Where 形式の機能が切られているとき, the flele shall その形式の読み手と、その読み手だけが使う依存（WMA なら Media Foundation の呼び出し、symphonia で読む形式を全部切ったなら symphonia）を組み込まず、その形式のファイルを Requirement 2 の基準 7 のとおりに扱い、説明の文に、機能が切られていることを書く。
+12. The flele shall 読める形式のそれぞれ（wav・Ogg Vorbis・FLAC・MP3）を、Cargo の機能（feature）で 1 つずつ入り切りできるようにし、既定では 4 つ全部を入れる。
+13. Where 形式の機能が切られているとき, the flele shall その形式の読み手と、その読み手だけが使う依存（4 つを全部切ったなら symphonia）を組み込まず、その形式のファイルを Requirement 2 の基準 7 のとおりに扱い、説明の文に、機能が切られていることを書く。
 14. The flele の作業 shall 既定の形・機能を全部切った形・機能を 1 つだけ入れた形のそれぞれで、組み立てが通ることを確かめる。
 
 ### Requirement 16: 決定論のテスト
@@ -293,7 +295,7 @@
 2. The flele の作業 shall テストに少なくとも次を入れる: フェードの途中と終わりの値、遅れた更新、同じ命令の時刻のフェードの組、ダッキングの下げ・戻し・重なり、効果音の上限と全体の上限、終わりの知らせの時刻と回数、ループの戻りの知らせ、今の位置からの差のシーク、止めるときの絞り、音が無い間に出力を止めて始め直すこと、無音の続行と再開、音・系統・マスターの順の解放。
 3. The flele の作業 shall ループの区間のつなぎ目を、サンプルの番号を値にした音声で確かめる（区間の終わりの直前の値の次に、区間の始まりの値が来る）。
 4. The flele の作業 shall 読める形式のそれぞれを、合成した短い音から作った検体で確かめ、外の素材を持ち込まない。
-5. If テストを走らせる機械に WMA を読む機能が無いとき, the WMA のテスト shall 飛ばしたことを出力に示す。
+5. The flele の作業 shall WMA のファイルの頭の並びを、読めない形式として断ることをテストで確かめる（WMA を読むテストは `flele-wma-decode` が足す）。
 6. The flele の作業 shall 本物の XAudio2 を通すテストを少なくとも 1 つ持つ。このテストは、マスターの音量を 0% にして鳴らし、終わりの知らせが届くことを確かめ、音声のデバイスが在っても無くても成功する。
 
 ### Requirement 17: 切り替えで雑音を出さない
@@ -349,13 +351,15 @@ README は dola と同じく英語を主にし、この節だけ日本語を並�
 | 議 17 | Boundary Context の Out of scope の 9 つを、この spec でやらないものとする。リミッターは `flele-spatial-effects` へ申し送った。タグの読み出し（`meta.*`）は、受け先の spec がまだ無い | Boundary Context |
 | 議 18 | 読める形式は、形式ごとの Cargo の機能（`wav`・`vorbis`・`flac`・`mp3`・`wma`）で入り切りできる。既定は 5 つ全部。切った形式のファイルは「形式を読めない」の失敗になる。後の spec が足す形式も、同じ決まりで機能として足す | 14.3・15.12〜15.14 |
 
+タスクの段（2026-12-23）で、議 9・議 16・議 18 のうち WMA の分（WMA を読むこと・WMA の検体・機能 `wma`）を `flele-wma-decode` へ移した。上の表は、討議で決めたときのまま残す。
+
 設計の段で決めること（要件の答えは変わらない）:
 
 1. スレッドの間の受け口の形と、知らせを受け取られないまま溜めない形。
 2. デバイスの喪失と戻りに気付く方法。既定のデバイスの切り替えに失敗したときの作り直しも同じ道にする。
 3. MP3 の先頭の余分なサンプルの扱いと、ループの始まりへ戻る読み直しの避け方。
 4. 3 チャンネル以上の音声の左右への割り振り。
-5. WMA を読む DLL の動的な読み込み。
+5. DLL の動的な読み込み（WMA を読む DLL の分は `flele-wma-decode` へ移した）。
 6. `MaxFrequencyRatio` に 4.0 を明示すること。
 7. 長さが見積もりしか無い音声で、見積もりの位置で末尾が切れるのを避ける方法。
 8. symphonia の `log` の記録を `tracing` に渡すかどうか。

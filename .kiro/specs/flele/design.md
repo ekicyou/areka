@@ -24,11 +24,12 @@
 - 要件 1〜18 を、呼び手の口（`Mixer`）1 つで満たす。
 - 音の終わりの知らせを、どの道でもちょうど 1 回、終わった時刻つきで出す（6.1）。
 - 時刻・状態・順で決まる振る舞いを、デバイスも本物の時計も使わないテストで固定する（16.1）。
-- 形式ごとの読み手を公開の口から切り離し、Cargo の機能で入り切りする（2.13・15.12）。WMA の読み手は、後から別の spec へ動かせる切り口にする。
+- 形式ごとの読み手を公開の口から切り離し、Cargo の機能で入り切りする（2.13・15.12）。WMA の読み手は `flele-wma-decode` が、この切り口の上に足す。
 - `flele-spatial-effects` が定位とエフェクトを足すときに書き直す所を、3 か所（出力の割り振り・フィルタ・出力の組み立て直しの後）に決めておく。
 
 ### Non-Goals
 
+- WMA の読み取り（`flele-wma-decode`）。
 - 定位・リバーブ・EQ・こもらせる声のフィルタ・音量計（`flele-spatial-effects`）。
 - さくらスクリプトのタグ、areka の側の接続、台本の待ち（`sound-canon-tags`・`sound-fade-directive`・`talk-linked-voice`）。
 - `requirements.md` の Out of scope に挙げた 9 つ（リミッター・タグの読み出し・デバイスの選択 ほか）。
@@ -41,13 +42,14 @@
 - クレート `flele` の公開の口: `Mixer`・`PlayRequest`・`Notice`・`Snapshot` ほかの型と、その意味（音量は 0〜100 の `f32`・時刻と長さは 100ns の `i64`）。
 - 4 系統とマスターの組み立て（XAudio2 のサブミックス 4 つとマスター）と、音量・ミュート・ダッキングの計算。
 - 音の一覧と、番号の発行・上限・終わりの知らせ・ループの戻りの知らせ。
-- 読み手の口（`Reader`）と、wav・Ogg Vorbis・FLAC・MP3（symphonia）・WMA（Media Foundation）の読み手。
+- 読み手の口（`Reader`）と、wav・Ogg Vorbis・FLAC・MP3（symphonia）の読み手。
 - 出力の口（`Output`）と、XAudio2 の実装・時計で進む実装。出力の状態（開いていない・鳴らしている・止めている・無音の続行）の切り替え。
-- 束縛の指示書 `flele.txt`・`flele.wma.txt` と生成物、サンプル、README、検体、テスト。
+- 束縛の指示書 `flele.txt` と生成物、サンプル、README、検体、テスト。
 - `deny.toml`・`about.toml`・`about.hbs` への MPL-2.0（symphonia の一族）の許可と、`tech.md`・`structure.md` への追記。
 
 ### Out of Boundary
 
+- WMA の読み手・Media Foundation の束縛・機能 `wma`・WMA の検体（`flele-wma-decode`）。
 - 正典のタグをどの系統に入れるか、相対パスの解き方、合図の受け手、bevy の World への届け方（`sound-canon-tags`）。
 - 利用者が動かす音量のスライダーの曲線（後の音量の設定画面）。
 - 定位の計算・エフェクトの挿し込み・リミッター（`flele-spatial-effects`）。この spec は、その spec が書き足す場所を決めるだけで、定位のための欄や分岐は作らない。
@@ -60,7 +62,7 @@
 - テストだけの依存（`path` だけで書く・`wintf` の先例）: `log-capture-kit`・`temp-path-kit`。
 - 使わないもの: `publish = false` のクレート（`areka-actor` を含む）を本番の依存に入れない。`windows` クレート・XAudio2 の包みのクレート・crossbeam・有界の queue・`tracing-log` を足さない。外のクレートはフォークも `[patch]` もしない。
 - 時計を読むのは `dola::now()` だけ。`QueryUnbiasedInterruptTimePrecise` を flele から直に呼ばない（`tech.md` の「時計の入口の決まり」）。
-- クレートの中の依存の向き: `types` → `reader` → `stream` → `output` → `engine` → `api`。左のモジュールは右のモジュールを使わない。束縛の型を使うのは `output/xaudio/`・`reader/wma.rs`・`dynlib.rs` だけである。
+- クレートの中の依存の向き: `types` → `reader` → `stream` → `output` → `engine` → `api`。左のモジュールは右のモジュールを使わない。束縛の型を使うのは `output/xaudio/` と `dynlib.rs` だけである。
 
 ### Revalidation Triggers
 
@@ -102,7 +104,6 @@ graph TB
     ReaderThread --> Inbox
     ReaderThread --> ReaderTrait[Reader]
     ReaderTrait --> SymphoniaReader
-    ReaderTrait --> WmaReader
 ```
 
 **Architecture Integration**:
@@ -146,7 +147,6 @@ graph TB
 |-------|------------------|-----------------|-------|
 | 出力 | XAudio2 2.9（`xaudio2_9.dll`・Windows に入っている物） | ミキシング・再生速度・出力の割り振り・フィルタの器 | 束縛は `tool-bindings` で作る。DLL は動的に読む |
 | デコード | symphonia 0.6.1（MPL-2.0・`default-features = false`） | wav（PCM・ADPCM）・Ogg Vorbis・FLAC・MP3 | 増えるクレートは 14 個〔測〕。許可は一族の 11 個に限る |
-| デコード（WMA） | Media Foundation（`IMFSourceReader`） | WMA | `mfplat.dll`・`mfreadwrite.dll` を動的に読む |
 | 時計 | `dola::now()` | 時刻の「今」 | 増えるクレートは 0〔測〕 |
 | 伝言 | `std::sync::mpsc`（上限なし） | 受け口・返事 | 新しい依存なし |
 | 記録・誤り | `tracing`・`thiserror` | 記録 1 行・公開の誤りの型 | ワークスペースの版 |
@@ -157,7 +157,7 @@ graph TB
 
 ```
 crates/flele/
-├── Cargo.toml                  # 機能 wav・vorbis・flac・mp3・wma（既定は全部）。publish = false # 理由
+├── Cargo.toml                  # 機能 wav・vorbis・flac・mp3（既定は全部）。publish = false # 理由
 ├── README.md                   # 英語が主。名前の由来の節だけ日本語を並べる
 ├── examples/
 │   └── novel_scene.rs          # サンプル（音を合成して実行ファイルの隣に書き、4 段を順に鳴らす）
@@ -189,25 +189,21 @@ crates/flele/
 │   │   └── region.rs           # 始まりの位置とループの区間の検査・タグからの区間
 │   ├── reader/
 │   │   ├── mod.rs              # trait Reader・SourceInfo・ReadError・形式の見分けと機能の入り切り
-│   │   ├── symphonia.rs        # wav・Ogg Vorbis・FLAC・MP3（機能 wav・vorbis・flac・mp3 のどれかが入のとき）
-│   │   └── wma.rs              # WMA（機能 wma が入のとき）
-│   ├── dynlib.rs               # System32 だけを探す DLL の読み込み（XAudio2 と Media Foundation）
-│   ├── bindings.rs             # 生成物（XAudio2・COM の初期化・DLL の読み込み）
-│   └── bindings_wma.rs         # 生成物（Media Foundation の型・機能 wma が入のとき）
+│   │   └── symphonia.rs        # wav・Ogg Vorbis・FLAC・MP3（機能 wav・vorbis・flac・mp3 のどれかが入のとき）
+│   ├── dynlib.rs               # System32 だけを探す DLL の読み込み（XAudio2）
+│   └── bindings.rs             # 生成物（XAudio2・COM の初期化・DLL の読み込み）
 └── tests/
     ├── real_output_test.rs     # 本物の XAudio2 を通す 1 本（マスター 0%）
-    ├── formats_test.rs         # 形式ごとの検体を読む
     └── specimens/              # 検体（合成した短い音を変換したファイル）と README.md（作り方）
 ```
 
 - テストは、各ファイルの隣の `<stem>_tests.rs` に置く（例: `engine/gain_tests.rs`・`engine/core_tests.rs`）。`core` のテストは題ごとに分け（`core_fade_tests.rs`・`core_limit_tests.rs` ほか）、共通の道具は `engine/core_test_support.rs` に集める。
-- WMA の切り口は、`reader/wma.rs`・`bindings_wma.rs`・`flele.wma.txt`・機能 `wma`・WMA の検体・`formats_test.rs` の WMA の 1 件・README の WMA の段落である。`reader/mod.rs` の見分けの 1 行と `dynlib.rs` は残る。
+- WMA は、`flele-wma-decode` が、読み手のファイル・束縛・機能 `wma`・検体・見分けの表の 1 行を足して読めるようにする。呼び手の口・stream・engine・output は変わらない。
 
 ### Modified Files
 
 - `crates/tool-bindings/src/flele.txt`（新）— XAudio2 ほかの束縛の指示書。出力先は `crates/flele/src/bindings.rs`。
-- `crates/tool-bindings/src/flele.wma.txt`（新）— Media Foundation の型の指示書。出力先は `crates/flele/src/bindings_wma.rs`。
-- `crates/tool-bindings/src/main.rs` — `INSTRUCTIONS` に `"flele"` と `"flele.wma"` を足す。
+- `crates/tool-bindings/src/main.rs` — `INSTRUCTIONS` に `"flele"` を足す。
 - `deny.toml` — symphonia の一族 11 個に限った MPL-2.0 の例外を足し、頭の説明を直す（15.6）。
 - `about.toml` — 同じ 11 個に `accepted = ["MPL-2.0"]` を足す。
 - `about.hbs` — MPL-2.0 のクレートのソースの在りかを出す枝を足す。
@@ -319,7 +315,7 @@ XAudio2 は、音量の切り替えを次の区切りの頭の約 1 ミリ秒で
 | 1.4 | ミュートの間も進める | gain | `set_bus_muted`・`set_master_muted` | — |
 | 1.7, 1.8 | 範囲の外は端へ・NaN は誤り | api | `Error::InvalidValue` | — |
 | 1.9, 1.10 | 系統によらず同じ・自分から止めない | Core | 系統を見るのは gain・duck・limits だけ | — |
-| 2.1 | 5 つの形式 | reader | `Reader` | — |
+| 2.1 | 4 つの形式 | reader | `Reader` | — |
 | 2.2 | 番号 | api | `SoundId`（`AtomicU64`） | 鳴らし始め |
 | 2.3, 2.10 | 最初のサンプルから値が効く | Core・sound | `SoundEntry` → `VoiceSpec` | 鳴らし始め |
 | 2.4 | 同じファイルを重ねる | Core | 音ごとに読み手と voice | — |
@@ -369,7 +365,7 @@ XAudio2 は、音量の切り替えを次の区切りの頭の約 1 ミリ秒で
 | 15.11 | x64 と arm64 | 全部 | `cargo check --target` | — |
 | 15.12, 15.13, 15.14 | 形式ごとの機能 | reader・Cargo.toml | 機能の表 | — |
 | 16.1, 16.2, 16.3 | 決定論のテスト | SilentOutput・Core | Testing Strategy | — |
-| 16.4, 16.5 | 検体 | reader | `formats_test.rs` | — |
+| 16.4, 16.5 | 検体・WMA を断ること | reader | `reader/symphonia_tests.rs`・`reader/mod_tests.rs` | — |
 | 16.6 | 本物の XAudio2 を通す 1 本 | XaOutput | `real_output_test.rs` | — |
 | 17.1, 17.2, 17.3, 17.4, 17.5 | 切り替えで雑音を出さない | gain・finish・sound | 絞りの印 | 絞り |
 | 18.1, 18.2, 18.3, 18.4, 18.6 | 音が無い間は出力を止める・前もって開く | output_state・XaOutput・api | `Output::suspend`・`resume`・`Mixer::prepare_output` | 出力の状態 |
@@ -394,8 +390,7 @@ XAudio2 は、音量の切り替えを次の区切りの頭の約 1 ミリ秒で
 | stream（`stream/`） | 読み込み | 読み手のスレッド・ループ・シーク | 2.5, 2.6, 3, 5.4 | Reader（P0） | Service・Event |
 | Reader（`reader/mod.rs`） | 読み込み | 読み手の口と形式の見分け | 2.1, 2.7, 2.13, 15.12, 15.13 | — | Service |
 | SymphoniaReader | 読み込み | wav・Ogg Vorbis・FLAC・MP3 | 2.1, 3.7 | symphonia（P0） | Service |
-| WmaReader | 読み込み | WMA | 2.1, 2.8 | bindings_wma・dynlib（P0） | Service |
-| dynlib | 土台 | DLL の動的な読み込み | 2.8 | bindings（P0） | Service |
+| dynlib | 土台 | DLL の動的な読み込み | 11.1 | bindings（P0） | Service |
 
 ### 呼び手の口
 
@@ -536,7 +531,7 @@ pub struct SoundStatus {
 ##### Service Interface
 
 ```rust
-pub(crate) enum Msg { Command(Command), Output(OutputEvent), Reader(ReaderEvent), Close }
+pub(crate) enum Msg { Command(Command), Output(OutputEvent), Reader(ReaderEvent), Close(Option<ReplySender<()>>) }  // Drop から閉じるときは None
 
 impl Core {
     pub(crate) fn new(outputs: Box<dyn OutputFactory>, readers: Box<dyn ReaderSpawner>) -> Core;
@@ -546,10 +541,11 @@ impl Core {
     pub(crate) fn flush(&mut self, now: i64);                 // 音量をまとめて書く
     pub(crate) fn drain_notices(&mut self) -> std::vec::Drain<'_, Notice>;
     pub(crate) fn close(&mut self, now: i64);
+    pub(crate) fn is_closed(&self) -> bool;                   // 閉じた後の片付けが終わったか
 }
 ```
 
-- エンジンのスレッドのループ（`engine/mod.rs`）は、`next_deadline` までの `recv_timeout` で待ち、届いた伝言を全部 `handle` に渡してから `flush` を 1 回呼び、`drain_notices` の知らせを `sink` へ渡す。締め切りが無ければ、期限なしの `recv` で待つ。
+- エンジンのスレッドのループ（`engine/mod.rs`）は、`next_deadline` までの `recv_timeout` で待ち、届いた伝言を全部 `handle` に渡してから `flush` を 1 回呼び、`drain_notices` の知らせを `sink` へ渡す。締め切りが無ければ、期限なしの `recv` で待つ。Close の後も、`is_closed` が真になるまで合図と締め切りを処理し続け、それから `close` の返事を出して終わる。
 - `handle` と `on_deadline` は、初めに `Output::advance(now)` を呼び、時計で進む出力が返した合図を、受け口から届いた合図と同じ道で処理する。
 - 出力の組み立てと作り直しは、`handle` の中で長くて 0.7 秒掛かる。`OutputFactory::attach` が終えた時刻を返すので、`Core` は、それ以後の計算（voice を始める時刻・フェードの値・締め切り）にその時刻を使う。
 - 時計を読む関数は `engine/mod.rs` に 1 つだけ置く（`dola::now().as_ticks()`）。エンジンのループと XAudio2 のコールバックは、同じ関数を使う（13.2）。
@@ -669,7 +665,7 @@ pub(crate) fn output_matrix(source: &ChannelLayout, output: &OutputFormat, balan
 
 - **組み立て**: 最初の音（先読みを含む）か、前もって開くこと（`prepare_output`）を頼まれたときに `OutputFactory::attach` を呼ぶ（18.1・18.6）。前もって開いた後、鳴らす音が無ければ、5 秒で止める。失敗したら、`warn!` を 1 行出して Silent に入る（11.1）。
 - **止める**: 鳴らす音が無くなった時刻から 5 秒たったら `Output::suspend`（`StopEngine`）を呼ぶ（18.2）。鳴らす音ができたら `Output::resume`（`StartEngine`）を呼ぶ（18.4）。
-- **喪失に気付く道は 3 つ**: ① `OutputEvent::Lost`（`OnCriticalError`）② `resume` と voice の操作の失敗 ③ 見張り（Running で、ブロックを持って始めている voice があるのに、1 秒の間、そのどれの鳴らし終えたフレームの数も進まない。読み込みが追いつかずブロックが空の voice は数えない）。どれも同じ関数（`enter_silent`）へ入る。既定のデバイスの切り替えに XAudio2 が失敗したときも ① で来る（11.5）。
+- **喪失に気付く道は 3 つ**: ① `OutputEvent::Lost`（`OnCriticalError`）② `resume` と voice の操作の失敗（後から届く `OutputEvent::VoiceError` を含む） ③ 見張り（Running で、ブロックを持って始めている voice があるのに、1 秒の間、そのどれの鳴らし終えたフレームの数も進まない。読み込みが追いつかずブロックが空の voice は数えない）。どれも同じ関数（`enter_silent`）へ入る。既定のデバイスの切り替えに XAudio2 が失敗したときも ① で来る（11.5）。
 - **Silent に入る**: `warn!` を 1 行出し、XAudio2 の出力を捨て、時計で進む出力の上に全部の音の voice を作り直す（11.2）。入った直後に 1 回、その後は鳴らす音がある間だけ 2 秒おきに `attach` を試す。鳴らす音が無い状態から 1 つできたときは、前の試しから 2 秒たっていれば、すぐに試す。失敗は記録しない（11.6）。成功したら `info!` を 1 行出し、XAudio2 の上に voice を作り直す（11.4）。
 - **`reapply_all`**: 出力を組み立てた後と作り直した後に必ず通る 1 つの関数。出力の形（チャンネル数・チャンネルの並び・区切りの長さ）を受け取り、マスターと系統の音量、全部の音の voice・行列・速度を書き直す。`flele-spatial-effects` は、定位とエフェクトの戻しをこの関数に足す。
 
@@ -850,10 +846,9 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 | `OggS` | Ogg（Vorbis） | SymphoniaReader | `vorbis` |
 | `fLaC` | FLAC | SymphoniaReader | `flac` |
 | `ID3`・MPEG の枠の頭 | MP3 | SymphoniaReader | `mp3` |
-| ASF の GUID（`30 26 B2 75 …`） | WMA | WmaReader | `wma` |
-| ほか（MIDI・MP4・AAC ほか） | — | — | — |
+| ほか（WMA・MIDI・MP4・AAC ほか） | — | — | — |
 
-- 機能が切られている形式は、`FailureKind::Unsupported` と、「機能 `wma` が切られている」のように機能の名前を入れた説明の文を返す（15.13）。見分けられない形式と、中身のコーデックを読めないファイル（Ogg の中の Opus など）も `Unsupported` である（2.7）。開けないファイルは `FailureKind::Open`。
+- 機能が切られている形式は、`FailureKind::Unsupported` と、「機能 `mp3` が切られている」のように機能の名前を入れた説明の文を返す（15.13）。見分けられない形式と、中身のコーデックを読めないファイル（Ogg の中の Opus など）も `Unsupported` である（2.7）。開けないファイルは `FailureKind::Open`。
 - 機能と依存の対応（`Cargo.toml`）:
 
 | 機能 | 入れるもの |
@@ -862,9 +857,8 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 | `vorbis` | `dep:symphonia`・`symphonia/ogg`・`symphonia/vorbis` |
 | `flac` | `dep:symphonia`・`symphonia/flac` |
 | `mp3` | `dep:symphonia`・`symphonia/mp3`・`symphonia/id3v2`（頭の ID3v2 のタグを読み飛ばす読み手。入れないと、絵の入った大きいタグの MP3 を見分けられない〔読〕。クレートは増えない） |
-| `wma` | `reader/wma.rs` と `bindings_wma.rs`（外の依存は無い） |
 
-- symphonia の 4 つを全部切ると、`reader/symphonia.rs` も symphonia も組み込まれない。`wma` を切ると、Media Foundation の呼び出しが組み込まれない。
+- symphonia の 4 つを全部切ると、`reader/symphonia.rs` も symphonia も組み込まれない。
 - 形式を足すときは、読み手のファイルと、見分けの表の 1 行と、機能を足す。公開の口は変わらない（2.13）。
 - ファイルは `std::fs::File::open` で開く。Windows では、読み・書き・削除の共有が既定で付く〔読〕ので、鳴らしている間も、ほかのプログラムがファイルを読める・置き換えられる。
 
@@ -882,31 +876,24 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 - 周波数が XAudio2 の受ける範囲の外、チャンネルが 9 以上のファイルは `Unsupported`。
 - symphonia は記録を `log` クレートに出す。flele は `tracing` へ渡す仕掛けを持たない（全体の受け手を置くのはアプリの仕事で、areka では `tracing-subscriber` が入れる `tracing-log` が受ける）。flele が呼び手に伝える失敗は、自分の `warn!` 1 行と知らせで出す。
 
-#### WmaReader と dynlib
+#### dynlib
 
 | Field | Detail |
 |-------|--------|
-| Intent | Media Foundation で WMA を読む。DLL は使うときに読む |
-| Requirements | 2.1, 2.8 |
+| Intent | DLL を使うときに読む |
+| Requirements | 11.1 |
 
-- `dynlib.rs`: `LoadLibraryExW`（`LOAD_LIBRARY_SEARCH_SYSTEM32`）と `GetProcAddress` の薄い包み。`Library::open(name)` と `Library::get::<F>(symbol)` を持ち、`Drop` で `FreeLibrary` する。XAudio2（`xaudio2_9.dll` の `XAudio2CreateWithVersionInfo`）と Media Foundation の両方が使う。普通の束縛（`link!`）で結ぶと、DLL が無い Windows で実行ファイルが起動しなくなるためである。
-- WmaReader が動的に引く関数: `mfplat.dll` の `MFStartup`・`MFShutdown`・`MFCreateFile`・`MFCreateMediaType`、`mfreadwrite.dll` の `MFCreateSourceReaderFromByteStream`。関数の型は `reader/wma.rs` に手で書く。インターフェースの型（`IMFSourceReader`・`IMFMediaType`・`IMFSample`・`IMFMediaBuffer`・`IMFByteStream`）と定数は `bindings_wma.rs` から使う（型だけなので、DLL を結ばない）。
-- DLL が無い・関数が無いときは、`FailureKind::Unsupported` と「Media Foundation が無い」の説明の文を返す。ほかの形式には影響しない（2.8）。
-- ファイルは `MFCreateFile`（読むだけ・書き込みの共有を許す）で開く。〔仮定〕WMA だけは、鳴らしている間の置き換え（名前の付け替え・削除）ができない。
-- 出力の形式を `MFAudioFormat_Float` に決め、`ReadSample` でブロックを取る。`seek` は `SetCurrentPosition` で移り、サンプルの時刻との差を読み捨てる。
-- 〔仮定〕WMA の長さは「分からない」（`None`）で返す。ASF のヘッダーが持つのは 100ns 単位の時間で、サンプルの数ではないためである。
-- WmaReader を作るときに、そのスレッドで `CoInitializeEx`（MTA）と `MFStartup` を呼び、捨てるときに `MFShutdown` と `CoUninitialize` を呼ぶ（読み手は、作ったスレッドで捨てる）。
+- `dynlib.rs`: `LoadLibraryExW`（`LOAD_LIBRARY_SEARCH_SYSTEM32`）と `GetProcAddress` の薄い包み。`Library::open(name)` と `Library::get::<F>(symbol)` を持ち、`Drop` で `FreeLibrary` する。XAudio2（`xaudio2_9.dll` の `XAudio2CreateWithVersionInfo`）が使い、`flele-wma-decode` も同じ物を使う。普通の束縛（`link!`）で結ぶと、DLL が無い Windows で実行ファイルが起動しなくなるためである。
 
 ### 束縛
 
 - `flele.txt`（いつも使う）: `IXAudio2`・`IXAudio2Extension`・`IXAudio2SourceVoice`・`IXAudio2SubmixVoice`・`IXAudio2MasteringVoice`・`IXAudio2Voice` の使うメソッド、2 つのコールバックの全部のメソッド（表を手で組むので 1 つずつ書く）、`XAUDIO2_BUFFER`・`XAUDIO2_VOICE_STATE`・`XAUDIO2_VOICE_DETAILS`・`XAUDIO2_VOICE_SENDS`・`XAUDIO2_SEND_DESCRIPTOR`・`WAVEFORMATEX`、定数（`XAUDIO2_END_OF_STREAM`・`XAUDIO2_VOICE_USEFILTER`・`AudioCategory_GameEffects` ほか）、`CoInitializeEx`・`CoUninitialize`・`LoadLibraryExW`・`GetProcAddress`・`FreeLibrary`。`XAudio2CreateWithVersionInfo` は、動的に読むので書かない。
-- `flele.wma.txt`（機能 `wma`）: Media Foundation のインターフェースと GUID の定数。出力先は `crates/flele/src/bindings_wma.rs` で、`#[cfg(feature = "wma")] mod bindings_wma;` で読む。機能を切った組み立てで、使っていない名前の警告が出ない。
-- 使っていない名前の警告は、既定の機能でも、機能を切った 6 通りでも 0 にする。
+- 使っていない名前の警告は、既定の機能でも、機能を切った 5 通り（全部を切った形と、1 つだけ入れた 4 通り）でも 0 にする。
 
 ### サンプルと README
 
-- **サンプル**（`examples/novel_scene.rs`・`cargo run -p flele --example novel_scene`）: 正弦波で作った BGM とボイスの wav を実行ファイルの隣（`target\` の下）に書き、「BGM を鳴らす → ボイスを鳴らす（BGM が下がる）→ ボイスが終わる（BGM が戻る）→ BGM をフェードアウトする」を順に行い、段ごとに 1 行を出して終わる（14.1・14.2）。実機の確かめのために、引数を 2 つ持つ: `--hold`（BGM をループで鳴らし続け、Enter で終わる）と `--idle`（鳴らし終えた後、閉じずに 30 秒待つ）。
-- **README**（英語が主）: 使い方、4 系統、読める形式（WMA が要る条件・読まない形式・形式ごとの Cargo の機能）、時刻の決まり、デバイスが無いときの動き、音が無い間に出力を止めること、プロセスで最初の音の遅れと `prepare_output`、`sink` の決まり（すぐ戻る・中で `Reply::wait` を呼ばない・`sink` が `Mixer` の写しを持つなら `close` を呼ぶ）、MP3 と WMA の位置の数え方、arm64 の実機で確かめていないこと、名前の由来（`requirements.md` の「README の文案」のとおり・14.4）。「ふるる」の読みは由来の節にだけ書き、`Cargo.toml` の `description` には書かない（14.7）。
+- **サンプル**（`examples/novel_scene.rs`・`cargo run -p flele --example novel_scene`）: 正弦波で作った BGM とボイスの wav を実行ファイルの隣（`target\` の下）に書き、「BGM を鳴らす → ボイスを鳴らす（BGM が下がる）→ ボイスが終わる（BGM が戻る）→ BGM をフェードアウトする」を順に行い、段ごとに 1 行を出して終わる（14.1・14.2）。実機の確かめのために、引数を 3 つ持つ: `--hold`（BGM をループで鳴らし続け、Enter で終わる）、`--idle`（鳴らし終えた後、閉じずに 30 秒待つ）、`--switch`（BGM を鳴らしながら、一時停止・再開・シーク・音量の変更・ミュートの入り切り・停止を順に行い、1 つごとに 1 行を出す）。
+- **README**（英語が主）: 使い方、4 系統、読める形式（読まない形式・形式ごとの Cargo の機能）、時刻の決まり、デバイスが無いときの動き、音が無い間に出力を止めること、プロセスで最初の音の遅れと `prepare_output`、`sink` の決まり（すぐ戻る・中で `Reply::wait` を呼ばない・`sink` が `Mixer` の写しを持つなら `close` を呼ぶ）、MP3 の位置の数え方、arm64 の実機で確かめていないこと、名前の由来（`requirements.md` の「README の文案」のとおり・14.4）。「ふるる」の読みは由来の節にだけ書き、`Cargo.toml` の `description` には書かない（14.7）。
 
 ## Data Models
 
@@ -940,7 +927,7 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 | NaN の値 | `Error::InvalidValue`（その場で） | なし（呼び手の誤り） |
 | 範囲の外の音量・速度・バランス | 端の値に収めて続ける | `warn!` 1 行 |
 | ファイルが無い・開けない | `Ended { Failed { Open } }` | `warn!`（ファイル名と理由） |
-| 形式を読めない・機能が切られている・Media Foundation が無い | `Ended { Failed { Unsupported } }` | `warn!` |
+| 形式を読めない・機能が切られている | `Ended { Failed { Unsupported } }` | `warn!` |
 | 始まりの位置・区間が音声の外 | `Ended { Failed { OutOfRange } }` | `warn!` |
 | シークできない音声に始まりの位置 | 先頭から鳴らす | `warn!` |
 | タグの区間が無い・使えない | 全体を区間にして鳴らす | `warn!` |
@@ -978,7 +965,7 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 | `stream/region_tests.rs` | 区間と始まりの位置の検査・タグの区間・長さが分からないとき | 2.12, 3.4, 3.6, 3.7 |
 | `output/silent_tests.rs` | 速度・一時停止・途中から入れたブロックでの、終わりの時刻と鳴らし終えたフレームの数 | 6.3, 6.4 |
 | `api_tests.rs` | NaN・範囲の外・番号・閉じた後・返事の口 | 1.7, 1.8, 2.2, 12.6 |
-| `reader/mod_tests.rs` | 頭の並びからの形式の見分け。機能を切った形式の説明の文に、機能の名前が入ること（機能を切った組み立てのときだけ走るテスト） | 2.7, 15.13 |
+| `reader/mod_tests.rs` | 頭の並びからの形式の見分け（WMA の頭の並びを断ることを含む）。機能を切った形式の説明の文に、機能の名前が入ること（機能を切った組み立てのときだけ走るテスト） | 2.7, 2.8, 15.13, 16.5 |
 
 ### Integration Tests（`Core` を通す・`engine/core_*_tests.rs`）
 
@@ -995,15 +982,15 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 | 出力の状態 | 最初の音まで `attach` を呼ばない。`prepare_output` で `attach` を呼び、音が無ければ 5 秒で `suspend` する。5 秒で `suspend`、一時停止の音が残る、再開で `resume`。`attach` の失敗で無音の続行、戻って進んだ先から鳴る。`Lost` と見張り。記録が 1 行だけ | 11.1〜11.6, 18.1〜18.4, 18.6 |
 | 解放 | 終わった音の voice が、ほかの音を止めずに壊される。閉じたとき、作った voice が全部、サブミックスとマスターより先に壊される。鳴らして止めることを 1,000 回くり返しても、一覧と voice の数が増えない | 12.4, 12.9, 16.2 |
 
-### 本物を通すテスト（`tests/`）
+### 本物を通すテストと、検体のテスト
 
 - `real_output_test.rs`（16.6）: 短い wav を `temp-path-kit` の置き場に合成し、`Mixer` を開き、マスターを 0% にして鳴らし、`Ended { Completed }` が届くのを待つ（上限 10 秒）。デバイスが在れば XAudio2 で、無ければ無音の続行で、同じ結果になる。画面を使わないので、排他テストの机は要らない。もう 1 本は、短い wav をループで鳴らしながら状態を 50 回読み、位置がいつも区間の中に在ることを確かめてから止める（本物の出力では、鳴らし終えたフレームの数が合図より先へ進む）。
-- `formats_test.rs`（16.4・16.5）: `tests/specimens/` の検体を形式ごとに読み、周波数・チャンネル数・長さ・中身（損失の無い形式は値の一致、有る形式は合成した正弦波の大きさ）・正確なシーク・タグの区間を確かめる。機能が切られている形式は `#[cfg]` で外す。Media Foundation が無い機械では、WMA の件が `SKIP: wma (Media Foundation is not available)` を出して成功で終わる。
-- 検体は、合成した 1 秒ほどの音を変換した小さなファイル（wav の PCM と ADPCM・Ogg Vorbis・FLAC・MP3・WMA。Ogg Vorbis と FLAC の 1 つずつに `LOOPSTART`・`LOOPLENGTH` を付ける。MP3 は ID3v2 のタグつきと無しの 2 つを置く）で、作り方を `tests/specimens/README.md` に書く。
+- `src/reader/symphonia_tests.rs`（16.4）: 読み手の口は公開しないので、`tests/` でなく読み手の隣に置く。`tests/specimens/` の検体を `CARGO_MANIFEST_DIR` から引いて形式ごとに読み、周波数・チャンネル数・長さ・中身（損失の無い形式は値の一致、有る形式は合成した正弦波の大きさ）・正確なシーク・タグの区間を確かめる。機能が切られている形式は `#[cfg]` で外す。
+- 検体は、合成した 1 秒ほどの音を変換した小さなファイル（wav の PCM と ADPCM・Ogg Vorbis・FLAC・MP3。Ogg Vorbis と FLAC の 1 つずつに `LOOPSTART`・`LOOPLENGTH` を付ける。MP3 は ID3v2 のタグつきと無しの 2 つを置く）で、作り方を `tests/specimens/README.md` に書く。
 
 ### 組み立てと包み
 
-- 機能: 既定・`--no-default-features`・機能を 1 つだけ入れた 5 通りの `cargo check -p flele` が、警告 0 で通る（15.14）。機能を切ると使わなくなる部品は、`#[cfg]` で囲う。機能を 1 つだけ入れた形では、`cargo test -p flele --lib reader` も走らせる。
+- 機能: 既定・`--no-default-features`・機能を 1 つだけ入れた 4 通りの `cargo check -p flele` が、警告 0 で通る（15.14）。機能を切ると使わなくなる部品は、`#[cfg]` で囲う。機能を 1 つだけ入れた形では、`cargo test -p flele --lib reader` も走らせる。
 - arm64: `cargo check -p flele --target aarch64-pc-windows-msvc` が通る（15.11）。
 - 束縛: `cargo run -p tool-bindings -- --check` と `tools/bindings-api-guard.ps1 -Package flele` が通る（15.4）。
 - 包み: `cargo package -p dola -p flele` が組み立てまで通る（15.2）。`tools/crates-io.ps1` が、flele を足す前と同じ一覧で通る（15.3）。
@@ -1019,7 +1006,7 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 | 再生中に既定のデバイスを切り替える（`--hold`） | AI（設定の画面の操作） | 11.7 |
 | 再生中にデバイスを無効にし、また有効にする（`--hold`） | 開発者 | 11.7 |
 | `powercfg /requests` を 2 回見る。鳴らしている間（`--hold`）に音声の行が出るかを見てから、音が無い間（`--idle`）に出ないことを確かめる。鳴らしている間にも出ない機械では、この道具で確かめられないので、音声のセッションが「Inactive」になることで代える | 開発者（管理者の権限） | 18.5 |
-| 停止・一時停止・シーク・音量の切り替えで雑音が聞こえない。ダッキングの深さと時間 | 開発者（耳） | 17・7.5 |
+| 停止・一時停止・シーク・音量の切り替えで雑音が聞こえない（`--switch`）。ダッキングの深さと時間 | 開発者（耳） | 17・7.5 |
 
 ## Performance & Scalability
 
@@ -1034,7 +1021,7 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 
 - 出力の組み立て（0.4〜0.7 秒）の間、エンジンは命令を処理しない。届いた命令は、組み立ての後に、届いた順に処理する。読み手のスレッドは、その間も先に進む。
 - プロセスで最初の音の遅れは、最初の音まではデバイスを開かない決め（18.1）から来る。呼び手は、音を使うと分かった時点で `prepare_output` を呼ぶと、この遅れを避けられる（18.6）。開いた後は 5 秒で止まり、後の音は 4〜10 ミリ秒で鳴る。先読み（一時停止で始める）を頼んだときも、その時点でデバイスが開く。
-- 圧縮の形式（Ogg Vorbis・FLAC・MP3・WMA）の、開いて最初のブロックまでの時間と、`opt-level = 'z'` でのデコードの速さは、検体ができてから実装の段で測る。足りなければ、symphonia の一族だけ `opt-level` を上げる（根の `Cargo.toml` の変更になるので、開発者の承認を取る）。
+- 圧縮の形式（Ogg Vorbis・FLAC・MP3）の、開いて最初のブロックまでの時間と、`opt-level = 'z'` でのデコードの速さは、検体ができてから実装の段で測る。足りなければ、symphonia の一族だけ `opt-level` を上げる（根の `Cargo.toml` の変更になるので、開発者の承認を取る）。
 - MP3 のループの戻り（ファイルの頭から枠を数え直す）が 400 ミリ秒の先読みに収まるかも、同じ時に 5 分ほどの MP3 で測る。収まらないときの直し方は、読み手をもう 1 つ区間の始まりで待たせる形で、今は作らない。
 
 ### 決めた値
@@ -1053,7 +1040,7 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 
 - DLL は System32 だけから読む（`LOAD_LIBRARY_SEARCH_SYSTEM32`）。実行ファイルの隣やカレントの DLL を読まない。
 - 呼び手が渡すパスのファイルを、読むだけで開く。書き込まない。
-- デコードは、信頼できないファイルを読む所である。symphonia は安全な Rust で書かれているが、読み手とデコーダーに `unwrap`・`expect` が在る〔読〕。壊れたファイルは `ReadError` か panic になり、panic は読み手のスレッドで捕まえて「途中で読めなくなった」の失敗にする。Media Foundation は OS の部品である。
+- デコードは、信頼できないファイルを読む所である。symphonia は安全な Rust で書かれているが、読み手とデコーダーに `unwrap`・`expect` が在る〔読〕。壊れたファイルは `ReadError` か panic になり、panic は読み手のスレッドで捕まえて「途中で読めなくなった」の失敗にする。
 
 ## 設計の段で決めること 17 項の答え
 
@@ -1063,7 +1050,7 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 | 2 | 喪失は、`OnCriticalError`・操作の失敗・1 秒の見張りの 3 つで気付き、同じ関数へ入る。戻りは、2 秒おきに組み立てを試す（`IMMNotificationClient` は使わない）。既定のデバイスの切り替えの失敗も同じ道 | 「output_state」 |
 | 3 | symphonia が余分を切り落とした番号を使う。ループの戻りは読み手のスレッドの正確なシークで、400 ミリ秒の先読みの間に済ませる。始まりの分を別に持つ仕組みは作らない（実装の段で測る） | 「stream」・「SymphoniaReader」・Performance |
 | 4 | チャンネルの位置で左右 2 本に畳み、バランスを掛け、出力の前左・前右に置く。8 チャンネルまで | 「routing」 |
-| 5 | `dynlib.rs`（System32 だけを探す `LoadLibraryExW` と `GetProcAddress`）で `mfplat.dll`・`mfreadwrite.dll` の 5 つの関数を引く。同じ仕組みで `xaudio2_9.dll` も読む | 「WmaReader と dynlib」 |
+| 5 | `dynlib.rs`（System32 だけを探す `LoadLibraryExW` と `GetProcAddress`）で `xaudio2_9.dll` を読む。WMA を読む DLL も、`flele-wma-decode` が同じ仕組みで読む | 「dynlib」 |
 | 6 | 元の voice を作る 1 か所で、いつも 4.0 を渡す | 「XaOutput」 |
 | 7 | MP3 で末尾の余分の長さが無いとき、長さを「分からない」にし、パケットの `trim_end` を 0 に直してデコードする | 「SymphoniaReader」 |
 | 8 | 渡さない。全体の受け手を置くのはアプリの仕事（areka では `tracing-log` が受ける） | 「SymphoniaReader」 |
@@ -1071,7 +1058,7 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 | 10 | XAudio2 が、音量と割り振りの切り替えを約 1 ミリ秒でなめらかにする〔測〕。flele は、サンプル単位の傾きを作らず、書く値を 1 回の区切りに全幅の 1/3 までしか動かさない上限と、「絞る → 区切りの合図 4 回 → 止める」の順を作る | 「絞り」・「gain」 |
 | 11 | 出力が動いていれば 3〜7 ミリ秒、止めていれば 4〜10 ミリ秒、プロセスで最初の音は 0.4〜0.7 秒（wav・この機械） | Performance |
 | 12 | `AudioCategory_GameEffects`（XAudio2 の既定と同じ値を明示する） | 「XaOutput」 |
-| 13 | `std::fs::File::open`（読み・書き・削除の共有が既定）。WMA は `MFCreateFile` で書き込みの共有だけ | 「Reader」・「WmaReader」 |
+| 13 | `std::fs::File::open`（読み・書き・削除の共有が既定） | 「Reader」 |
 | 14 | `format.metadata()` の改訂の `media.tags` の `raw.key` | 「SymphoniaReader」 |
 | 15 | 行列は `routing.rs` の 1 つの関数が作り、`sound.rs` の `apply_routing` だけが出力へ書く | 「routing」 |
 | 16 | いつも `XAUDIO2_VOICE_USEFILTER` 付きで作る。値は既定（素通し）のまま | 「XaOutput」 |
@@ -1079,8 +1066,7 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 
 ## 規模と WMA の切り出し
 
-- タスクの見立ては 31±2（WMA を入れたまま）。WMA（読み手・束縛・動的な読み込みの MF の部分・検体・テスト）は 3 タスクで、切り出すと 28±2 になる。
-- 30 を超えたら、決めどおり WMA だけを `flele-wma-decode` へ切り出す。動かすものは File Structure Plan の「WMA の切り口」に挙げた 7 つで、残る側の変更は、機能 `wma` の定義と見分けの表の 1 行だけである。切り出したときは、要件 2.1・2.8・15.12・16.5 の WMA の分が `flele-wma-decode` へ移る。
+タスクの段で、WMA を入れたままでは 32 タスクになり、上限の 30 を超えた。決めどおり WMA だけを `flele-wma-decode` へ切り出し、この spec は 29 タスクになった。要件 2.1・2.8・15.12・15.13・16.5 の WMA の分は `flele-wma-decode` へ移る。WMA の設計の調べ（引く関数・束縛・長さの扱い・COM の初期化）は、同 spec の `brief.md` に写した。
 
 ## Open Questions / Risks
 
@@ -1091,12 +1077,8 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 3. **プロセスで最初の音の遅れ**: 前もって出力を開く口（`Mixer::prepare_output`）を足す。要件 18.1 を直し、18.6 を足した。
 4. **知らせの渡し方**: `Mixer::open` に渡した関数を、エンジンのスレッドが呼ぶ。flele は知らせを溜めない。
 5. **`xaudio2_9.dll`**: 動的に読む。無ければ無音の続行に入る。
-6. **検体の作り方**: 実装の段で `ffmpeg` を 1 回だけ使い、5 つの形式の検体（1 秒ほど・合計 100 KB 未満）を作ってリポジトリに置く。取り寄せの前に、ファイル名・出どころ・大きさを示して開発者の承認を取る。道具はリポジトリに入れない。
+6. **検体の作り方**: 実装の段で `ffmpeg` を 1 回だけ使い、4 つの形式の検体（1 秒ほど・合計 100 KB 未満）を作ってリポジトリに置く。取り寄せの前に、ファイル名・出どころ・大きさを示して開発者の承認を取る。道具はリポジトリに入れない。
 7. **細かい決め**: バランスは、反対側だけを直線で下げる（-100 で右が 0）。SSP の聞こえ方と合わせるかは `sound-canon-tags` で決める。ダッキングは、戻る途中で下げ直すときも、決めた時間（200 ミリ秒）をそのまま使う。読み手のスレッドは、開いている音 1 つに 1 本にする。
-
-残っていること:
-
-- **WMA の切り出し**: タスクの見立てが 31±2 なので、タスクの段で切り出しになる見込みが高い。
 
 確かめていない前提（実装と実機の確かめで見る）:
 
@@ -1104,5 +1086,4 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 - デバイスを全部失ったときの XAudio2 の動き（11.7 で確かめる。見張りで拾う）。
 - 圧縮の形式のデコードの速さと、MP3 のループの戻りの時間（Performance の節）。
 - arm64 の実機の動き（確かめない・README に書く）。
-- WMA の長さを「分からない」とすること、WMA のファイルは鳴らしている間に置き換えられないこと。
 - 区切りの長さが 10 ミリ秒でない機械での、更新の間隔と絞りの待ち。
