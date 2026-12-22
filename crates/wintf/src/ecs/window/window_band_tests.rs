@@ -81,7 +81,9 @@ fn expected_band_checks_enter_and_leave_but_not_raise() {
 #[test]
 fn window_band_queue_keeps_pushed_order() {
     let mut queue = WindowBandQueue::default();
+    assert!(queue.is_empty());
     queue.push(BandOp::Enter, vec![e(1), e(2)]);
+    assert!(!queue.is_empty());
     queue.push(BandOp::Raise, vec![e(2)]);
     assert_eq!(
         queue.ops,
@@ -92,106 +94,7 @@ fn window_band_queue_keeps_pushed_order() {
     );
 }
 
-// ============================================================================
-// 偽の OS（`zorder_chain_apply_test_support.rs` の `double` と同じ流儀）
-// ============================================================================
-
-pub(super) mod double {
-    use std::cell::RefCell;
-    use std::collections::{HashMap, HashSet};
-
-    use windows_core::HRESULT;
-
-    use crate::bindings::HWND;
-    use crate::win_style::SetWindowPosFlags;
-
-    /// 偽の画面と、走行中に書かれた窓の記録。
-    #[derive(Default)]
-    pub(crate) struct Script {
-        /// 今の重なり（最上 → 奥）。
-        pub z: Vec<isize>,
-        /// 帯の印（載っていない窓は読めない＝`None`）。
-        pub in_band: HashMap<isize, bool>,
-        /// 書き込みを失敗させる窓。
-        pub write_fails: HashSet<isize>,
-        /// 書き込みは通るが帯が変わらない窓。
-        pub stuck: HashSet<isize>,
-        /// 書いた窓の列（窓, 挿入位置, フラグ）（順序込み）。
-        pub writes: Vec<(isize, isize, SetWindowPosFlags)>,
-    }
-
-    thread_local! {
-        static SCRIPT: RefCell<Option<Script>> = const { RefCell::new(None) };
-    }
-
-    /// 偽の画面を据えて `body` を走らせ、走行後の台本を返す。
-    pub(crate) fn with_script<R>(script: Script, body: impl FnOnce() -> R) -> (R, Script) {
-        struct Restore;
-        impl Drop for Restore {
-            fn drop(&mut self) {
-                SCRIPT.with(|cell| *cell.borrow_mut() = None);
-            }
-        }
-        SCRIPT.with(|cell| *cell.borrow_mut() = Some(script));
-        let _restore = Restore;
-        let out = body();
-        let used = SCRIPT.with(|cell| cell.borrow_mut().take());
-        (out, used.expect("台本は走行中に落ちない"))
-    }
-
-    fn with<R>(f: impl FnOnce(&mut Script) -> R) -> Option<R> {
-        SCRIPT.with(|cell| cell.borrow_mut().as_mut().map(f))
-    }
-
-    fn hwnd(raw: isize) -> HWND {
-        crate::ecs::window::WindowHandle::from_raw(raw as *mut _).hwnd()
-    }
-
-    pub(in super::super) fn top() -> Option<Option<HWND>> {
-        with(|s| s.z.first().map(|&w| hwnd(w)))
-    }
-
-    pub(in super::super) fn next(of: HWND) -> Option<Option<HWND>> {
-        with(|s| {
-            let at = s.z.iter().position(|&w| w == of as isize)?;
-            s.z.get(at + 1).map(|&w| hwnd(w))
-        })
-    }
-
-    pub(in super::super) fn in_band(of: HWND) -> Option<Option<bool>> {
-        with(|s| s.in_band.get(&(of as isize)).copied())
-    }
-
-    pub(in super::super) fn write(
-        of: HWND,
-        insert_after: HWND,
-        flags: SetWindowPosFlags,
-    ) -> Option<windows_core::Result<()>> {
-        with(|s| {
-            let key = of as isize;
-            let after = insert_after as isize;
-            s.writes.push((key, after, flags));
-            if s.write_fails.contains(&key) {
-                return Err(windows_core::Error::from(HRESULT(0x8007_0578u32 as i32)));
-            }
-            if !s.stuck.contains(&key) {
-                // HWND_TOPMOST = -1 は帯へ・HWND_NOTOPMOST = -2 は帯の外へ・HWND_TOP は帯を変えない。
-                match after {
-                    -1 => {
-                        s.in_band.insert(key, true);
-                    }
-                    -2 => {
-                        s.in_band.insert(key, false);
-                    }
-                    _ => {}
-                }
-            }
-            Ok(())
-        })
-    }
-}
-
-use double::{Script, with_script};
+use super::band_double::{Script, with_script};
 
 // 持ち主の並べ直しを止める（SWP_NOOWNERZORDER）: 持ち主の書き込みは OS の持ち主と持たれ窓の
 // 並べ直しに落とされ、持たれ窓だけが帯へ上がった。
@@ -312,7 +215,7 @@ fn queued_ops_apply_in_pushed_order_and_queue_ends_empty() {
             (0x20, NOTOPMOST, FLAGS)
         ]
     );
-    assert!(world.resource::<WindowBandQueue>().ops.is_empty());
+    assert!(world.resource::<WindowBandQueue>().is_empty());
 }
 
 /// 居ない entity と HWND の無い窓は飛ばして `debug!` に残し、残りの窓を書く。

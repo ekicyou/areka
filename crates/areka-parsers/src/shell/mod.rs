@@ -102,6 +102,12 @@ mod animation_options;
 #[cfg(test)]
 mod animation_options_tests;
 
+// point.osuwaripos の行の読み。
+mod osuwari_point;
+
+#[cfg(test)]
+mod osuwari_point_tests;
+
 // 下流は本モジュールからの import だけでモデル型と公開 facade を使え、
 // 内部の model/lexer/decode/parse 分割に直接依存しない。
 pub use alias_file::{AliasFile, parse_alias_file};
@@ -114,8 +120,8 @@ pub use model::{
     AliasKey, AliasOwner, Animation, AppendTarget, Collision, CollisionBounds, CollisionExFault,
     CollisionName, CollisionRegion, CollisionShape, CombinationFault, CombinedInterval,
     DeclaredVersion, DefRef, DrawMethod, Element, ElementOptionFault, ElementOptions, ElementPath,
-    HoverInterval, Interval, Pattern, PatternWait, RefusedCombination, Shell, ShellIssue,
-    SortOrder, SourceLine, Surface, SurfaceAlias, SurfaceAppend,
+    HoverInterval, Interval, OsuwariPoint, Pattern, PatternWait, PointHost, RefusedCombination,
+    Shell, ShellIssue, SortOrder, SourceLine, Surface, SurfaceAlias, SurfaceAppend,
 };
 pub use parse::{ShellText, parse, parse_all};
 pub use pattern_word::{

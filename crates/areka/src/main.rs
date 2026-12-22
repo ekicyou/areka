@@ -219,6 +219,10 @@ fn main() -> Result<()> {
         },
         opts.modules,
     );
+    app.world()
+        .borrow_mut()
+        .world_mut()
+        .insert_non_send(ecs::window::OtherWindows::win32());
     // 最初の絵を読み込む前に、覚えた動く絵の上限を据える。
     settings::load_at_boot(&default_app_profile_dir());
 

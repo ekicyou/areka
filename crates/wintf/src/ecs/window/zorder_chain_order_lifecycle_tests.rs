@@ -23,8 +23,8 @@
 //! - **横断 edge**（`s0 ← b1`）だけが鎖の担当であり、
 //!   [`apply_zorder_chain`] が張る。
 //!
-//! したがって本ファイルの schedule は本番の順序（確立系 → 層の適用 → ペア維持 → 鎖の適用系）
-//! のうち**確立系 → 鎖の適用系**の 2 つの本番 system を、同じ前後で回す。ペア機構を替え玉にしないのは、
+//! したがって本ファイルの schedule は本番の順序（確立系 → 層の適用 → 相手の隣 → ペア維持 → 鎖の適用系 →
+//! 相手の隣の確かめ直し）のうち**確立系 → 鎖の適用系**の 2 つの本番 system を、同じ前後で回す。ペア機構を替え玉にしないのは、
 //! 「バルーンがキャラ窓の直上をグループ指定の有無にかかわらず保つ」が、
 //! **本物のペア edge の上でしか検査できない**主張だからである。
 //!
@@ -163,8 +163,9 @@ fn publish_released(world: &mut World) {
 /// 本番と同じ前後で 2 つの system を回す 1 巡（**確立系 → 鎖の適用系**）。
 ///
 /// 本番の結線（`areka_placement::spawn::wire_zorder_pair`）は `establish_owner_links` →
-/// `apply_window_band` → `apply_zorder_pair_maintenance` → `apply_zorder_chain` の順である。
-/// 層の適用とペア維持系を載せないのは、層の指令をここでは積まないうえ、ペア維持が引き金駆動の
+/// `apply_window_band` → `apply_window_beside` → `apply_zorder_pair_maintenance` → `apply_zorder_chain` →
+/// `recheck_window_beside` の順である。
+/// 層の適用・相手の隣の 2 本・ペア維持系を載せないのは、層の指令をここでは積まないうえ、ペア維持が引き金駆動の
 /// **是正**の腕であって、本ファイルが主張する「所有の鎖が構造で保つ」ことの前提ではないため
 /// である（維持を担うのは OS）。
 ///

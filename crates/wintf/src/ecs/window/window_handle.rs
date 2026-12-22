@@ -40,11 +40,14 @@ pub struct WindowHandle {
 // `single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定する）。
 // 使う: 同じ UI スレッドだけ。wintf の Input の `dispatch_drag_events`、UISetup の `apply_window_pos_changes`・`apply_window_hidden`、GraphicsSetup の
 // `init_window_graphics`、PreRenderSurface の `update_output_white`、FrameFinalize の `tooltip_frame`・`establish_owner_links`・
-// `apply_window_band`・`apply_zorder_pair_maintenance`・`apply_zorder_chain`、hook の `on_window_handle_add`・
+// `apply_window_band`・`apply_window_beside`・`apply_zorder_pair_maintenance`・`apply_zorder_chain`・
+// `recheck_window_beside`、hook の `on_window_handle_add`・
 // `on_window_handle_remove`、窓の手続きの `WM_WINDOWPOSCHANGED`、`spawn_local` で UI スレッドに回るクリック透過の判定
 // `prune_dead_targets` とカーソルの答え `push_cursor`、`WindowPos::to_window_coords`。wintf の外では areka-placement の
 // FrameFinalize の `register_ghost_windows_click_through` とドラッグの observer が呼ぶ `balloon_drag_held`・`apply_balloon_shift`・
-// `enqueue_window_set_pos`、areka-session の FrameFinalize の `sync_scope_window_table` と `&mut World` を取る `wire_reader`（読み手のスレッドと
+// `enqueue_window_set_pos`、`&mut World` を取る `refresh_osuwari_targets`（`osuwari_watch.rs`。`as_raw` で窓の番号の
+// 整数に写すだけ）、`begin_osuwari` が呼ぶ `acquire_osuwari_target`（`osuwari_watch.rs`。同じく番号に写すだけ）、areka-runtime の
+// `publish_beside` が呼ぶ `owner_of`（`frame/osuwari_follow.rs`。`&World` で読み、`as_raw` の値を比べるだけ）、areka-session の FrameFinalize の `sync_scope_window_table` と `&mut World` を取る `wire_reader`（読み手のスレッドと
 // 分ける表へは `WindowKey` の整数に写して渡す）、本体のメニューの Input の `poll_menu_query` と押し離しの受け手が呼ぶ
 // `handle_release`・`poll_once`・`finish`。係はどれも `par_iter`／`ComputeTaskPool` へ仕事を出さない。
 // 捨てる: UI スレッド（窓の実体の despawn か、UI スレッドが持つ World と一緒に落ちる。窓そのものを壊すのは `WM_NCDESTROY`／

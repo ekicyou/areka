@@ -1,9 +1,12 @@
 //! お座りの位置の幾何（基準のモニタ・基準の矩形・仮の矩形・2 つの点を重ねる式）。
 
+use std::cmp::Reverse;
+
 use super::super::osuwari_args::{
-    OriginX, OriginY, OsuwariArea, OsuwariSide, OsuwariSpec, TargetX, TargetY,
-    resolved_target_origin,
+    Margin, OriginX, OriginY, OsuwariArea, OsuwariSide, OsuwariSpec, OsuwariTarget, TargetX,
+    TargetY, resolved_target_origin,
 };
+use super::super::resolver::{clamp_axis, virtual_desktop_union};
 use super::work_area::frame_containing;
 use super::{MonitorFrame, MonitorId, PointPx, RectPx, SizePx};
 
@@ -26,6 +29,10 @@ pub enum MonitorChoice {
         center: PointPx,
     },
     At(PointPx),
+    /// 窓の今の矩形。中心が入るモニタ、どこにも入らなければ重なる面積がいちばん大きいモニタ。
+    OfWindow(RectPx),
+    /// 相手の矩形と重なる面積がいちばん大きいモニタ（重なりが無ければ中心からいちばん近いモニタ）。
+    OfTarget(RectPx),
 }
 
 /// 基準のモニタを選んだ段。
@@ -35,6 +42,8 @@ pub enum MonitorPick {
     SameBounds,
     ContainsCenter,
     PointInside,
+    Overlaps,
+    OfTarget,
     Primary,
 }
 
@@ -67,6 +76,16 @@ pub fn pick_monitor(
         MonitorChoice::At(point) => {
             frame_containing(frames, point).map(|f| (*f, MonitorPick::PointInside))
         }
+        MonitorChoice::OfWindow(window) => frame_containing(frames, center_of(window))
+            .map(|f| (*f, MonitorPick::PointInside))
+            .or_else(|| {
+                frame_of_target(frames, window)
+                    .filter(|f| overlap(f.bounds, window) > 0)
+                    .map(|f| (*f, MonitorPick::Overlaps))
+            }),
+        MonitorChoice::OfTarget(target) => {
+            frame_of_target(frames, target).map(|f| (*f, MonitorPick::OfTarget))
+        }
     };
     found.or_else(|| {
         frames
@@ -75,6 +94,31 @@ pub fn pick_monitor(
             .or_else(|| frames.first())
             .map(|f| (*f, MonitorPick::Primary))
     })
+}
+
+fn frame_of_target(frames: &[MonitorFrame], target: RectPx) -> Option<&MonitorFrame> {
+    let center = center_of(target);
+    let gap = |v: i32, lo: i32, hi: i32| i128::from(v) - i128::from(clamp_axis(v, lo, hi));
+    frames.iter().min_by_key(|f| {
+        let b = f.bounds;
+        let dx = gap(center.x, b.left, b.right);
+        let dy = gap(center.y, b.top, b.bottom);
+        (Reverse(overlap(b, target)), dx * dx + dy * dy)
+    })
+}
+
+pub(super) fn center_of(r: RectPx) -> PointPx {
+    PointPx {
+        x: r.left.midpoint(r.right),
+        y: r.top.midpoint(r.bottom),
+    }
+}
+
+/// 2 つの矩形が重なる面積。
+fn overlap(a: RectPx, b: RectPx) -> i128 {
+    let w = i128::from(a.right.min(b.right)) - i128::from(a.left.max(b.left));
+    let h = i128::from(a.bottom.min(b.bottom)) - i128::from(a.top.max(b.top));
+    w.max(0) * h.max(0)
 }
 
 /// `--area=` の基準の矩形。
@@ -156,6 +200,22 @@ pub fn default_position(
     }
 }
 
+/// 原寸の点を窓の大きさへ写す（四捨五入）。`mirrored` なら反対の端から測る。`native_len` が 0 なら 0。
+pub fn scale_point(native: i32, native_len: u32, len: i32, mirrored: bool) -> i32 {
+    if native_len == 0 {
+        return 0;
+    }
+    let den = i128::from(native_len) * 2;
+    let num = i128::from(native) * i128::from(len) * 2;
+    let scaled = (num + num.signum() * i128::from(native_len)) / den;
+    let at = if mirrored {
+        i128::from(len) - scaled
+    } else {
+        scaled
+    };
+    at.clamp(i128::from(i32::MIN), i128::from(i32::MAX)) as i32
+}
+
 fn midpoint(lo: i32, hi: i32) -> i32 {
     lo.saturating_add(hi.saturating_sub(lo) / 2)
 }
@@ -185,11 +245,33 @@ pub enum SeatCause {
     },
 }
 
+/// 見切れの状態（相手の窓か矩形が変わったら、呼び手が `Clear` に戻す）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ClipState {
+    #[default]
+    Clear,
+    /// 見切れた。`dpi` は最初に見切れたときのキャラクターの窓の DPI。
+    Clipped { dpi: u32 },
+    /// 見切れた後、違う DPI で収まって相手へ戻った。
+    Returned { clipped_dpi: u32 },
+    /// 相手と基準の行き来を止めている。
+    Held,
+}
+
+/// 相手の窓と基準の矩形のどちらに座ったか。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeatedOn {
+    Target,
+    Base,
+}
+
 /// お座りの 1 回の計算の入力。
 #[derive(Debug, Clone, Copy)]
 pub struct SeatInput<'a> {
     pub frames: &'a [MonitorFrame],
     pub monitor: MonitorChoice,
+    /// 相手の窓の矩形（相手が無ければ `None`）。
+    pub target: Option<RectPx>,
     pub size: SizePx,
     pub points: WindowPoints,
     pub spec: &'a OsuwariSpec,
@@ -197,6 +279,10 @@ pub struct SeatInput<'a> {
     pub offset_px: PointPx,
     pub ratio: AxisRatios,
     pub last_placed: Option<PointPx>,
+    /// 前の計算の後の見切れの状態。
+    pub clip: ClipState,
+    /// キャラクターの窓の DPI（分からなければ 0）。
+    pub window_dpi: u32,
 }
 
 /// お座りの 1 回の計算の結果。
@@ -208,6 +294,9 @@ pub struct SeatOutcome {
     pub target: RectPx,
     /// 覚え直した分を含む計算の後の比率。
     pub ratio: AxisRatios,
+    pub seated: SeatedOn,
+    /// 計算の後の見切れの状態。
+    pub clip: ClipState,
 }
 
 /// お座りの計算を断った理由。
@@ -261,7 +350,36 @@ pub fn ratio_of(pos: i32, lo: i32, hi: i32, len: i32) -> Option<AxisRatio> {
     })
 }
 
-/// お座りの 1 回の計算。モニタが無いか大きさが 0 以下なら断る。
+/// 見切れか（全モニタを囲む矩形を `margin` だけ外へ広げて、窓の全体が収まるかを見る）。
+pub fn is_clipped(frames: &[MonitorFrame], at: PointPx, size: SizePx, margin: Margin) -> bool {
+    let bounds: Vec<RectPx> = frames.iter().map(|f| f.bounds).collect();
+    virtual_desktop_union(&bounds).is_none_or(|all| {
+        at.x < all.left.saturating_sub(margin.left)
+            || at.y < all.top.saturating_sub(margin.top)
+            || at.x.saturating_add(size.w) > all.right.saturating_add(margin.right)
+            || at.y.saturating_add(size.h) > all.bottom.saturating_add(margin.bottom)
+    })
+}
+
+fn next_clip(state: ClipState, seated: SeatedOn, window_dpi: u32) -> ClipState {
+    match (state, seated) {
+        (ClipState::Held, _) => ClipState::Held,
+        (ClipState::Returned { clipped_dpi }, SeatedOn::Base) if clipped_dpi == window_dpi => {
+            ClipState::Held
+        }
+        (ClipState::Clipped { .. }, SeatedOn::Base) => state,
+        (_, SeatedOn::Base) => ClipState::Clipped { dpi: window_dpi },
+        (
+            ClipState::Clipped { dpi: clipped_dpi } | ClipState::Returned { clipped_dpi },
+            SeatedOn::Target,
+        ) if clipped_dpi != window_dpi => ClipState::Returned { clipped_dpi },
+        (_, SeatedOn::Target) => ClipState::Clear,
+    }
+}
+
+/// お座りの 1 回の計算。相手に座ると見切れるなら基準の矩形で 1 回だけ求め直す。
+/// 行き来を止めている間は、見切れを調べずに基準の矩形に座る。
+/// モニタが無いか大きさが 0 以下なら断る。
 pub fn seat_position(input: &SeatInput<'_>, cause: SeatCause) -> Result<SeatOutcome, SeatRefusal> {
     let (frame, pick) = pick_monitor(input.frames, input.monitor).ok_or(SeatRefusal::NoMonitor)?;
     let size = input.size;
@@ -269,7 +387,40 @@ pub fn seat_position(input: &SeatInput<'_>, cause: SeatCause) -> Result<SeatOutc
         return Err(SeatRefusal::NonPositiveSize);
     }
     let spec = input.spec;
-    let target = side_rect(base_rect(&frame, spec.area), spec.side);
+    let wanted = input.target.filter(|_| spec.target != OsuwariTarget::Fix);
+    let on_target = wanted
+        .filter(|_| input.clip != ClipState::Held)
+        .map(|target| (target, seat_in(input, target, cause)))
+        .filter(|(_, (at, _))| spec.noclip || !is_clipped(input.frames, *at, size, spec.margin));
+    let seated = if on_target.is_some() {
+        SeatedOn::Target
+    } else {
+        SeatedOn::Base
+    };
+    let clip = wanted.map_or(ClipState::Clear, |_| {
+        next_clip(input.clip, seated, input.window_dpi)
+    });
+    let (target, (position, ratio)) = on_target.unwrap_or_else(|| {
+        let base = side_rect(base_rect(&frame, spec.area), spec.side);
+        (base, seat_in(input, base, cause))
+    });
+    Ok(SeatOutcome {
+        position,
+        monitor: MonitorKey {
+            id: frame.id,
+            bounds: frame.bounds,
+        },
+        pick,
+        target,
+        ratio,
+        seated,
+        clip,
+    })
+}
+
+/// 座る矩形 1 つの中の位置と、計算の後の比率。
+fn seat_in(input: &SeatInput<'_>, target: RectPx, cause: SeatCause) -> (PointPx, AxisRatios) {
+    let (spec, size) = (input.spec, input.size);
     let default = default_position(target, size, input.points, spec, input.offset_px);
     let mut ratio = input.ratio;
     let position = match cause {
@@ -304,14 +455,5 @@ pub fn seat_position(input: &SeatInput<'_>, cause: SeatCause) -> Result<SeatOutc
             position
         }
     };
-    Ok(SeatOutcome {
-        position,
-        monitor: MonitorKey {
-            id: frame.id,
-            bounds: frame.bounds,
-        },
-        pick,
-        target,
-        ratio,
-    })
+    (position, ratio)
 }
