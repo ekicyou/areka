@@ -1,6 +1,13 @@
-//! 相手の窓の隣——自分の窓の一式を、相手の窓の直上か直下へ置くかどうかの判断。
+//! 相手の窓の隣——自分の窓の一式を、並びを保ったまま相手の窓の直上か直下へ置く判断と書き込み。
 
-use super::BandOp;
+use bevy_ecs::prelude::*;
+use tracing::{debug, warn};
+
+use super::window_band::{
+    RANK_WALK_LIMIT, back_to_front_or_warn, os_in_band, os_is_other_app, os_next, os_top, os_write,
+    write_band,
+};
+use super::{BandOp, StayOnTop, WindowHandle, WindowId, ZOrderChainKey};
 use crate::bindings::HWND;
 
 /// 相手の窓のどちら側に居るか（手前・奥）。
@@ -8,6 +15,15 @@ use crate::bindings::HWND;
 pub enum BesideSide {
     Front,
     Back,
+}
+
+/// 1 体のゴーストの窓の一式と、その隣に置く相手。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Beside {
+    /// 一緒に移す窓（キャラクターとバルーンの全部）。
+    pub windows: Vec<Entity>,
+    /// `None` は相手なし（最前面からの戻しだけを行う）。
+    pub target: Option<(WindowId, BesideSide)>,
 }
 
 /// 測った重なりの 1 枚。
@@ -93,6 +109,194 @@ pub(crate) fn decide_beside(
     }
 }
 
+/// [`put_beside`] の結果。既定は「直すものが無かった」。
+#[derive(Debug, Default)]
+pub(crate) struct BesideOutcome {
+    /// 断られた挿入位置と、OS のエラー。
+    refused: Option<(HWND, windows_core::Error)>,
+    /// 書いた後に測り直しても残った直し方。`None` なら望みの順に居る。
+    unsettled: Option<BesideMove>,
+}
+
+impl BesideOutcome {
+    /// 望みどおりに書けなかったことを `warn!` に 1 行残す。
+    pub(crate) fn warn(&self, key: ZOrderChainKey, beside: &Beside) {
+        let (side, hwnd) = target_fields(beside);
+        if let Some((after, error)) = &self.refused {
+            warn!(
+                event = "window_beside_failed",
+                key = key.0,
+                ?side,
+                hwnd,
+                after = format!("0x{:X}", *after as usize),
+                code = format!("0x{:08X}", error.code().0),
+                "[window_beside] insert position refused"
+            );
+        } else if let Some(wanted) = self.unsettled {
+            warn!(
+                event = "window_beside_unsettled",
+                key = key.0,
+                ?side,
+                hwnd,
+                ?wanted,
+                "[window_beside] order still differs after the write"
+            );
+        }
+    }
+}
+
+/// 今の重なりを測り、望みと違うときだけ一式を並びのまま書いて、1 回だけ測り直す。
+///
+/// 望みどおりにならなかったことは記録せずに返す（同じ記録を繰り返すかは呼ぶ側が決める）。
+/// HWND の無い窓は書かない。
+pub(crate) fn put_beside(world: &World, key: ZOrderChainKey, beside: &Beside) -> BesideOutcome {
+    let own: Vec<(Entity, HWND)> = beside
+        .windows
+        .iter()
+        .filter_map(|&entity| Some((entity, world.get::<WindowHandle>(entity)?.hwnd())))
+        .collect();
+    let stay_on_top = beside
+        .windows
+        .iter()
+        .any(|&entity| world.get::<StayOnTop>(entity).is_some());
+    let target = beside.target.map(|(id, _)| id.hwnd());
+    let side = beside.target.map(|(_, side)| side);
+
+    let mut stack = measure_stack(&own, target);
+    let mut wanted = decide_beside(&stack, side, stay_on_top);
+    if wanted == BesideMove::Keep {
+        return BesideOutcome::default();
+    }
+    // 途中で挿入位置の窓が消えると並びが変わりかけのまま残るので、測り直しても並びは初めのものを使う。
+    let ordered = back_to_front_or_warn(&own, |hwnd| stack.iter().position(|w| w.hwnd == hwnd));
+    // 帯を出るだけでは、初めから帯の外に居た窓が相手の奥に残るので、もう 1 回だけ書く。
+    let writes = match wanted {
+        BesideMove::Band(BandOp::Leave) => 2,
+        _ => 1,
+    };
+    let mut refused = None;
+    for _ in 0..writes {
+        let (done, count) = match wanted {
+            BesideMove::Keep => break,
+            BesideMove::Band(op) => (wanted, write_band(op, &ordered)),
+            BesideMove::After(after) => match write_after(&ordered, after) {
+                Ok(()) => (wanted, ordered.len()),
+                Err((written, error)) => {
+                    refused = Some((after, error));
+                    let instead = instead_of_after(&stack, side, stay_on_top);
+                    let count = match instead {
+                        BesideMove::Band(op) => write_band(op, &ordered),
+                        _ => {
+                            rejoin(&ordered[..=written]);
+                            0
+                        }
+                    };
+                    (instead, count)
+                }
+            },
+        };
+        if done != BesideMove::Keep {
+            let (side, hwnd) = target_fields(beside);
+            debug!(
+                event = "window_beside_applied",
+                key = key.0,
+                ?side,
+                hwnd,
+                how = ?done,
+                count,
+                "[window_beside] applied"
+            );
+        }
+        stack = measure_stack(&own, target);
+        wanted = decide_beside(&stack, side, stay_on_top);
+    }
+    BesideOutcome {
+        refused,
+        unsettled: (wanted != BesideMove::Keep).then_some(wanted),
+    }
+}
+
+/// 記録に書く側と相手の番号（相手なしは `-`）。
+fn target_fields(beside: &Beside) -> (Option<BesideSide>, String) {
+    match beside.target {
+        Some((id, side)) => (Some(side), format!("0x{:X}", id.0)),
+        None => (None, "-".to_owned()),
+    }
+}
+
+/// 重なりを手前から、自分の窓の全部と相手の窓が見つかる所まで測る。
+fn measure_stack(own: &[(Entity, HWND)], target: Option<HWND>) -> Vec<Stacked> {
+    let mut missing = own.len() + usize::from(target.is_some());
+    let mut stack = Vec::new();
+    let mut current = os_top();
+    while let Some(hwnd) = current
+        && missing > 0
+        && stack.len() < RANK_WALK_LIMIT
+    {
+        let kind = if own.iter().any(|&(_, w)| w == hwnd) {
+            StackKind::Own
+        } else if target == Some(hwnd) {
+            StackKind::Target
+        } else if os_is_other_app(hwnd) {
+            StackKind::OtherApp
+        } else {
+            StackKind::Ignored
+        };
+        if matches!(kind, StackKind::Own | StackKind::Target) {
+            missing -= 1;
+        }
+        stack.push(Stacked {
+            hwnd,
+            kind,
+            topmost: os_in_band(hwnd) == Some(true),
+        });
+        current = os_next(hwnd);
+    }
+    stack
+}
+
+/// 奥の窓から順に `after` の直後へ置く。失敗したら残りを書かず、そこまでに書いた窓の数を返す。
+fn write_after(
+    ordered: &[(Entity, HWND)],
+    after: HWND,
+) -> Result<(), (usize, windows_core::Error)> {
+    for (written, &(_, hwnd)) in ordered.iter().enumerate() {
+        os_write(hwnd, after).map_err(|error| (written, error))?;
+    }
+    Ok(())
+}
+
+/// 純関数：挿入位置を断られたときの、窓の番号に頼らない直し方。
+fn instead_of_after(stack: &[Stacked], side: Option<BesideSide>, stay_on_top: bool) -> BesideMove {
+    let topmost = stack
+        .iter()
+        .any(|w| w.kind == StackKind::Target && w.topmost);
+    match (side, topmost) {
+        (Some(BesideSide::Front), true) => BesideMove::Band(BandOp::Enter),
+        (Some(BesideSide::Front), false) => BesideMove::Band(BandOp::Raise),
+        (_, true) => BesideMove::Keep,
+        (_, false) => decide_beside(stack, None, stay_on_top),
+    }
+}
+
+/// 途中まで移した窓を、移せなかった窓（`ordered` の最後）の奥へ元の並びで戻す。
+fn rejoin(ordered: &[(Entity, HWND)]) {
+    for pair in ordered.windows(2).rev() {
+        let (hwnd, front) = (pair[0].1, pair[1].1);
+        if let Err(error) = os_write(hwnd, front) {
+            warn!(
+                hwnd = format!("0x{:X}", hwnd as usize),
+                %error,
+                "[window_beside] could not restore the inner order"
+            );
+        }
+    }
+}
+
 #[cfg(test)]
 #[path = "window_beside_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "window_beside_real_tests.rs"]
+mod real_tests;

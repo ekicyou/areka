@@ -81,7 +81,9 @@ fn expected_band_checks_enter_and_leave_but_not_raise() {
 #[test]
 fn window_band_queue_keeps_pushed_order() {
     let mut queue = WindowBandQueue::default();
+    assert!(queue.is_empty());
     queue.push(BandOp::Enter, vec![e(1), e(2)]);
+    assert!(!queue.is_empty());
     queue.push(BandOp::Raise, vec![e(2)]);
     assert_eq!(
         queue.ops,
@@ -96,7 +98,7 @@ fn window_band_queue_keeps_pushed_order() {
 // 偽の OS（`zorder_chain_apply_test_support.rs` の `double` と同じ流儀）
 // ============================================================================
 
-pub(super) mod double {
+pub(in super::super) mod double {
     use std::cell::RefCell;
     use std::collections::{HashMap, HashSet};
 
@@ -114,10 +116,43 @@ pub(super) mod double {
         pub in_band: HashMap<isize, bool>,
         /// 書き込みを失敗させる窓。
         pub write_fails: HashSet<isize>,
-        /// 書き込みは通るが帯が変わらない窓。
+        /// 見える、ほかのプロセスの窓。
+        pub other_apps: HashSet<isize>,
+        /// 挿入位置にすると断られる窓。
+        pub refuses_neighbours: HashSet<isize>,
+        /// 書き込みがこの回数だけ通ったところで消える窓。
+        pub vanishes: Option<(usize, isize)>,
+        /// 書き込みは通るが帯も重なりも変わらない窓。
         pub stuck: HashSet<isize>,
         /// 書いた窓の列（窓, 挿入位置, フラグ）（順序込み）。
         pub writes: Vec<(isize, isize, SetWindowPosFlags)>,
+    }
+
+    impl Script {
+        fn topmost(&self, of: isize) -> bool {
+            self.in_band.get(&of) == Some(&true)
+        }
+
+        /// OS の決まりどおりに重なりと帯を変える。HWND_TOPMOST = -1 は最前面の最上へ、
+        /// HWND_NOTOPMOST = -2 は最前面の窓だけを普通の窓の最上へ、窓の番号はその直後へ移して
+        /// 帯もその窓に合わせる。
+        fn restack(&mut self, key: isize, after: isize) {
+            if after == -2 && !self.topmost(key) {
+                self.in_band.insert(key, false);
+                return;
+            }
+            self.z.retain(|&w| w != key);
+            let (at, topmost) = match after {
+                -1 => (0, true),
+                -2 => (self.z.iter().filter(|&&w| self.topmost(w)).count(), false),
+                _ => {
+                    let after_at = self.z.iter().position(|&w| w == after);
+                    (after_at.map_or(0, |at| at + 1), self.topmost(after))
+                }
+            };
+            self.z.insert(at, key);
+            self.in_band.insert(key, topmost);
+        }
     }
 
     thread_local! {
@@ -162,6 +197,10 @@ pub(super) mod double {
         with(|s| s.in_band.get(&(of as isize)).copied())
     }
 
+    pub(in super::super) fn is_other_app(of: HWND) -> Option<bool> {
+        with(|s| s.other_apps.contains(&(of as isize)))
+    }
+
     pub(in super::super) fn write(
         of: HWND,
         insert_after: HWND,
@@ -171,20 +210,17 @@ pub(super) mod double {
             let key = of as isize;
             let after = insert_after as isize;
             s.writes.push((key, after, flags));
-            if s.write_fails.contains(&key) {
+            let gone = after > 0 && !s.z.contains(&after);
+            if s.write_fails.contains(&key) || gone || s.refuses_neighbours.contains(&after) {
                 return Err(windows_core::Error::from(HRESULT(0x8007_0578u32 as i32)));
             }
             if !s.stuck.contains(&key) {
-                // HWND_TOPMOST = -1 は帯へ・HWND_NOTOPMOST = -2 は帯の外へ・HWND_TOP は帯を変えない。
-                match after {
-                    -1 => {
-                        s.in_band.insert(key, true);
-                    }
-                    -2 => {
-                        s.in_band.insert(key, false);
-                    }
-                    _ => {}
-                }
+                s.restack(key, after);
+            }
+            if let Some((writes, gone)) = s.vanishes
+                && s.writes.len() == writes
+            {
+                s.z.retain(|&w| w != gone);
             }
             Ok(())
         })
@@ -312,7 +348,7 @@ fn queued_ops_apply_in_pushed_order_and_queue_ends_empty() {
             (0x20, NOTOPMOST, FLAGS)
         ]
     );
-    assert!(world.resource::<WindowBandQueue>().ops.is_empty());
+    assert!(world.resource::<WindowBandQueue>().is_empty());
 }
 
 /// 居ない entity と HWND の無い窓は飛ばして `debug!` に残し、残りの窓を書く。

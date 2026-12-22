@@ -24,10 +24,11 @@ use tracing::{debug, warn};
 
 use super::WindowHandle;
 use super::command::guarded_set_window_pos;
-use crate::api::get_window_long_ptr;
+use crate::api::{get_window_long_ptr, is_window_visible};
 use crate::bindings::{
-    GW_HWNDNEXT, GWL_EXSTYLE, GetTopWindow, GetWindow, HWND, HWND_NOTOPMOST, HWND_TOPMOST,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, WS_EX_TOPMOST,
+    GW_HWNDNEXT, GWL_EXSTYLE, GetTopWindow, GetWindow, GetWindowThreadProcessId, HWND,
+    HWND_NOTOPMOST, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE,
+    WS_EX_TOPMOST,
 };
 use crate::ecs::common::{CachedQuery, with_cached_query};
 use crate::win_style::SetWindowPosFlags;
@@ -59,6 +60,11 @@ impl WindowBandQueue {
     /// 指令を 1 つ、対象の窓の entity の列と一緒に末尾へ積む。
     pub fn push(&mut self, op: BandOp, windows: Vec<Entity>) {
         self.ops.push((op, windows));
+    }
+
+    /// 当てていない指令が無いか。
+    pub fn is_empty(&self) -> bool {
+        self.ops.is_empty()
     }
 }
 
@@ -153,16 +159,29 @@ fn apply_op(world: &World, op: BandOp, entities: &[Entity]) {
     }
 
     let ranks = measure_ranks(&targets);
-    for (_, hwnd) in &targets {
-        if !ranks.contains_key(&key(*hwnd)) {
+    let ordered = back_to_front_or_warn(&targets, |hwnd| ranks.get(&key(hwnd)).copied());
+    let applied = write_band(op, &ordered);
+    debug!(?op, applied, skipped, "[window_band] applied");
+}
+
+/// [`back_to_front`] で並べ、順位が測れない窓を `warn!` に残す。
+pub(super) fn back_to_front_or_warn(
+    windows: &[(Entity, HWND)],
+    rank: impl Fn(HWND) -> Option<usize>,
+) -> Vec<(Entity, HWND)> {
+    for (_, hwnd) in windows {
+        if rank(*hwnd).is_none() {
             warn!(
                 hwnd = format!("0x{:X}", key(*hwnd)),
                 "[window_band] z-order rank not measured, placed at the back"
             );
         }
     }
-    let ordered = back_to_front(&targets, |hwnd| ranks.get(&key(hwnd)).copied());
+    back_to_front(windows, rank)
+}
 
+/// 指令を `ordered`（奥から手前）の順に書いて帯の印を確かめ、全部の書き込みが通った窓の数を返す。
+pub(super) fn write_band(op: BandOp, ordered: &[(Entity, HWND)]) -> usize {
     // 裏のプロセスは HWND_TOP では入力先の窓の手前へ出られない（SetWindowPos の注記）。
     // Raise は帯の最上へ上げてから、当てる前に帯の外だった窓を帯の外の最上へ戻す。
     let back_out: Vec<HWND> = match op {
@@ -182,7 +201,7 @@ fn apply_op(world: &World, op: BandOp, entities: &[Entity]) {
         }
     };
     let insert_after = band_insert_after(op);
-    for (_, hwnd) in &ordered {
+    for (_, hwnd) in ordered {
         write(*hwnd, insert_after);
     }
     for hwnd in &back_out {
@@ -194,7 +213,7 @@ fn apply_op(world: &World, op: BandOp, entities: &[Entity]) {
         .count();
 
     if let Some(expected) = expected_band(op) {
-        for (_, hwnd) in &ordered {
+        for (_, hwnd) in ordered {
             let actual = os_in_band(*hwnd);
             if actual != Some(expected) {
                 warn!(
@@ -207,7 +226,7 @@ fn apply_op(world: &World, op: BandOp, entities: &[Entity]) {
             }
         }
     }
-    debug!(?op, applied, skipped, "[window_band] applied");
+    applied
 }
 
 /// 対象の窓の今の重なりの順位（0 が最上）を、最上の窓から辿って測る。
@@ -235,7 +254,7 @@ fn key(hwnd: HWND) -> usize {
 }
 
 // ============================================================================
-// 実行環境への窓口（4 本・テストでは兄弟の偽の OS へ差し替える）
+// 実行環境への窓口（5 本・テストでは兄弟の偽の OS へ差し替える）
 // ============================================================================
 
 /// 最上のトップレベル窓。
@@ -261,7 +280,7 @@ pub(super) fn os_next(hwnd: HWND) -> Option<HWND> {
 }
 
 /// 帯の印（`WS_EX_TOPMOST`）を読む。読めなければ `None`。
-fn os_in_band(hwnd: HWND) -> Option<bool> {
+pub(super) fn os_in_band(hwnd: HWND) -> Option<bool> {
     #[cfg(test)]
     if let Some(scripted) = tests::double::in_band(hwnd) {
         return scripted;
@@ -271,8 +290,20 @@ fn os_in_band(hwnd: HWND) -> Option<bool> {
         .map(|style| style as u32 & WS_EX_TOPMOST as u32 != 0)
 }
 
-/// 帯を直に書く（位置・大きさ・活性を変えない）。
-fn os_write(hwnd: HWND, insert_after: HWND) -> windows_core::Result<()> {
+/// 見える、ほかのプロセスの窓か。
+pub(super) fn os_is_other_app(hwnd: HWND) -> bool {
+    #[cfg(test)]
+    if let Some(scripted) = tests::double::is_other_app(hwnd) {
+        return scripted;
+    }
+    let mut process = 0;
+    // SAFETY: 渡すのは窓の番号と、呼び出しの間だけ生きる u32。消えた番号では書かれず 0 のまま。
+    unsafe { GetWindowThreadProcessId(hwnd, &mut process) };
+    process != std::process::id() && is_window_visible(hwnd)
+}
+
+/// 重なりを直に書く（位置・大きさ・活性を変えない）。
+pub(super) fn os_write(hwnd: HWND, insert_after: HWND) -> windows_core::Result<()> {
     // 持ち主の並べ直しを止める: 持ち主の 1 回の書き込みは OS の持ち主と持たれ窓の並べ直しに
     // 落とされ、持たれ窓だけが帯へ上がった。窓は 1 枚ずつ自分で書く。
     let flags =
@@ -297,7 +328,7 @@ fn os_write(hwnd: HWND, insert_after: HWND) -> windows_core::Result<()> {
 
 #[cfg(test)]
 #[path = "window_band_tests.rs"]
-mod tests;
+pub(super) mod tests;
 
 #[cfg(test)]
 #[path = "window_band_real_tests.rs"]
