@@ -20,6 +20,7 @@ use super::env::{TrialScenario, TrialSpec};
 const TRIAL_ITEM: ItemId = ItemId(1);
 const TRIAL_LABEL: &str = "areka reactor trial";
 const CYCLE_ROUNDS: usize = 20;
+const CYCLE_OPEN_LIMIT: Duration = Duration::from_secs(10);
 const CYCLE_CLOSE_AFTER: Duration = Duration::from_millis(200);
 const PICK_CLOSE_AFTER: Duration = Duration::from_secs(30);
 const BLOCK_FOR: Duration = Duration::from_millis(700);
@@ -47,6 +48,10 @@ struct Step {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Phase {
     Idle,
+    /// 開いた知らせを待つ。`give_up_at` を過ぎたら、開かなかったと記録して閉じる。
+    Opening {
+        give_up_at: Instant,
+    },
     /// 開いて答えを待つ。`close_at` を過ぎたら閉じる。
     Open {
         close_at: Instant,
@@ -110,8 +115,15 @@ impl TrialScript {
                         wake_at: None,
                     }
                 }
-                TrialScenario::Cycle
-                | TrialScenario::Pick
+                TrialScenario::Cycle => {
+                    let give_up_at = now + CYCLE_OPEN_LIMIT;
+                    self.phase = Phase::Opening { give_up_at };
+                    Step {
+                        acts: vec![Act::Open],
+                        wake_at: Some(give_up_at),
+                    }
+                }
+                TrialScenario::Pick
                 | TrialScenario::Probe
                 | TrialScenario::Info
                 | TrialScenario::Readme
@@ -123,6 +135,23 @@ impl TrialScript {
                         wake_at: Some(close_at),
                     }
                 }
+            },
+            Phase::Opening { give_up_at } if now >= give_up_at => {
+                warn!(
+                    event = "reactor_trial_not_opened",
+                    round = self.rounds + 1,
+                    limit_ms = CYCLE_OPEN_LIMIT.as_millis() as u64,
+                    "[reactor::trial] menu did not open within the limit, closing it"
+                );
+                self.phase = Phase::Closing;
+                Step {
+                    acts: vec![Act::Close],
+                    wake_at: None,
+                }
+            }
+            Phase::Opening { give_up_at } => Step {
+                acts: Vec::new(),
+                wake_at: Some(give_up_at),
             },
             Phase::Open { close_at } if now >= close_at => {
                 self.phase = Phase::Closing;
@@ -136,6 +165,29 @@ impl TrialScript {
                 wake_at: Some(close_at),
             },
         }
+    }
+
+    /// 部品が開いたことを受ける。開くのを待つ段でなければ何もしない。
+    fn on_opened(&mut self, now: Instant) {
+        if matches!(self.phase, Phase::Opening { .. }) {
+            self.phase = Phase::Open {
+                close_at: now + self.close_after(),
+            };
+        }
+    }
+
+    /// 受け口から 1 組で読んだ「開いたか」と結果を受け、今行う仕事を返す。
+    fn poll(
+        &mut self,
+        state: &FoundationState,
+        opened: bool,
+        outcome: Option<&Outcome>,
+        now: Instant,
+    ) -> Step {
+        if opened {
+            self.on_opened(now);
+        }
+        self.advance(state, outcome, now)
     }
 
     fn rounds_wanted(&self) -> usize {
@@ -361,7 +413,10 @@ fn run(world: &mut World) {
 impl TrialRun {
     fn tick(&mut self, foundation: &mut Foundation) {
         loop {
-            let outcome = self.pending.as_mut().and_then(PendingOutcome::take);
+            let (opened, outcome) = self
+                .pending
+                .as_mut()
+                .map_or((false, None), |pending| (pending.opened(), pending.take()));
             if let Some(outcome) = &outcome {
                 record_outcome(outcome);
                 if releases_foreground(outcome) {
@@ -371,7 +426,7 @@ impl TrialRun {
             let now = Instant::now();
             let step = self
                 .script
-                .advance(&foundation.state(), outcome.as_ref(), now);
+                .poll(&foundation.state(), opened, outcome.as_ref(), now);
             if let Some(at) = step.wake_at {
                 TickWaker::new().wake_after(at.saturating_duration_since(now));
             }

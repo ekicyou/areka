@@ -18,7 +18,7 @@ fn cycle_waits_while_the_foundation_is_starting() {
     assert!(!s.finished());
 }
 
-/// 開く → 起きる時刻に閉じる → 答えを受ける、を終わるまで回し、出た仕事と受けた回数を返す。
+/// 開く → 開いたと伝わる → 200 ms 後に閉じる → 答えを受ける、を終わるまで回し、出た仕事と受けた回数を返す。
 fn drive_until_finished(s: &mut TrialScript, answer: Outcome) -> (Vec<Act>, usize) {
     let now = Instant::now();
     let mut acts = Vec::new();
@@ -29,7 +29,8 @@ fn drive_until_finished(s: &mut TrialScript, answer: Outcome) -> (Vec<Act>, usiz
         }
         let first = s.advance(&state, None, now);
         acts.extend(first.acts.iter().copied());
-        let later = first.wake_at.unwrap_or(now);
+        s.on_opened(now);
+        let later = now + CYCLE_CLOSE_AFTER;
         let close = s.advance(&state, None, later);
         acts.extend(close.acts.iter().copied());
         let after = s.advance(&state, Some(&answer), later);
@@ -52,23 +53,109 @@ fn cycle_opens_closes_and_receives_twenty_times_then_ends() {
 #[test]
 fn cycle_closes_two_hundred_milliseconds_after_opening() {
     let mut s = script(TrialScenario::Cycle);
+    let state = FoundationState::Usable;
     let now = Instant::now();
-    let open = s.advance(&FoundationState::Usable, None, now);
+    let limit = now + Duration::from_secs(10);
+    let open = s.advance(&state, None, now);
     assert_eq!(open.acts, [Act::Open]);
-    assert_eq!(open.wake_at, Some(now + Duration::from_millis(200)));
-    let early = s.advance(
-        &FoundationState::Usable,
-        None,
-        now + Duration::from_millis(199),
-    );
+    assert_eq!(open.wake_at, Some(limit));
+    for waited in [200, 9_999] {
+        let step = s.advance(&state, None, now + Duration::from_millis(waited));
+        assert_eq!(step.acts, [], "{waited} ms");
+        assert_eq!(step.wake_at, Some(limit), "{waited} ms");
+    }
+    let opened = now + Duration::from_millis(9_999);
+    let close_at = opened + Duration::from_millis(200);
+    s.on_opened(opened);
+    let early = s.advance(&state, None, opened + Duration::from_millis(199));
     assert_eq!(early.acts, []);
-    let late = s.advance(
-        &FoundationState::Usable,
-        None,
-        now + Duration::from_millis(200),
-    );
+    assert_eq!(early.wake_at, Some(close_at));
+    let late = s.advance(&state, None, close_at);
     assert_eq!(late.acts, [Act::Close]);
     assert_eq!(late.wake_at, None);
+}
+
+#[test]
+fn cycle_records_and_closes_when_the_menu_never_opens() {
+    let mut s = script(TrialScenario::Cycle);
+    let state = FoundationState::Usable;
+    let now = Instant::now();
+    let limit = now + Duration::from_secs(10);
+    s.advance(&state, None, now);
+    let (step, events) = capture(|| s.advance(&state, None, limit));
+    assert_eq!(step.acts, [Act::Close]);
+    assert_eq!(step.wake_at, None);
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].level, Level::WARN);
+    assert_eq!(
+        events[0].field_str("event"),
+        Some("reactor_trial_not_opened")
+    );
+    assert_eq!(events[0].field("round"), Some("1"));
+    assert_eq!(events[0].field("limit_ms"), Some("10000"));
+
+    let (late, events) = capture(|| s.poll(&state, true, None, limit + Duration::from_secs(1)));
+    assert_eq!(late, Step::default());
+    assert_eq!(events.len(), 0);
+    let next = s.advance(&state, Some(&Outcome::Dismissed), limit);
+    assert_eq!(next.acts, [Act::Open]);
+}
+
+#[test]
+fn an_outcome_before_the_opening_moves_on_without_closing() {
+    let state = FoundationState::Usable;
+    let now = Instant::now();
+    for opened in [false, true] {
+        let mut s = script(TrialScenario::Cycle);
+        s.poll(&state, false, None, now);
+        let next = s.poll(&state, opened, Some(&Outcome::Dismissed), now);
+        assert_eq!(next.acts, [Act::Open], "opened={opened}");
+        let waiting = s.poll(&state, false, None, now + Duration::from_millis(200));
+        assert_eq!(waiting.acts, [], "opened={opened}");
+    }
+}
+
+#[test]
+fn a_new_round_waits_for_its_own_opening() {
+    let mut s = script(TrialScenario::Cycle);
+    let state = FoundationState::Usable;
+    let now = Instant::now();
+    s.advance(&state, None, now);
+    s.on_opened(now);
+    let closed = now + Duration::from_millis(200);
+    assert_eq!(s.advance(&state, None, closed).acts, [Act::Close]);
+    let second = s.advance(&state, Some(&Outcome::Dismissed), closed);
+    assert_eq!(second.acts, [Act::Open]);
+    let waiting = s.advance(&state, None, closed + Duration::from_millis(200));
+    assert_eq!(waiting.acts, []);
+}
+
+#[test]
+fn an_opening_does_not_change_the_other_scenarios() {
+    let state = FoundationState::Usable;
+    let now = Instant::now();
+    for scenario in [
+        TrialScenario::Pick,
+        TrialScenario::Probe,
+        TrialScenario::Block,
+    ] {
+        let mut told = script(scenario);
+        let mut untold = script(scenario);
+        assert_eq!(
+            told.advance(&state, None, now),
+            untold.advance(&state, None, now),
+            "{scenario:?}"
+        );
+        told.on_opened(now + Duration::from_secs(1));
+        for waited in [1, 2, 29, 30] {
+            let at = now + Duration::from_secs(waited);
+            assert_eq!(
+                told.advance(&state, None, at),
+                untold.advance(&state, None, at),
+                "{scenario:?} {waited} s"
+            );
+        }
+    }
 }
 
 #[test]
