@@ -11,7 +11,7 @@ use areka_emo_atlas::AtlasTable;
 use crate::budget::VISIT_BUDGET;
 use crate::method::is_implemented_name;
 use crate::nesting::ElementKind;
-use crate::outline_walk::{Memo, Outline, Scratch, Step};
+use crate::outline_walk::{Memo, Scratch, Sides, Step, merge};
 use crate::plan::surface_and_binding;
 use crate::world::EmoWorld;
 
@@ -47,8 +47,8 @@ pub(crate) fn shell_bounds_limited(
 ) -> ShellBounds {
     // [left, top, right, bottom]。(0,0) を必ず含むよう 0 から始める。
     let mut acc = [0i64; 4];
-    let mut scratch = BoundsScratch::default();
-    let mut memo = BoundsMemo::new();
+    let mut scratch = Scratch::default();
+    let mut memo = Memo::new();
     for id in world.surface_ids() {
         if let Some(r) = walk(&mut scratch, Some(&mut memo), world, atlas, id, limit) {
             acc = [
@@ -75,50 +75,17 @@ pub(crate) fn shell_bounds_limited(
     }
 }
 
-/// 段の外形（その面の原点からの相対・[left, top, right, bottom]）。何も数えていなければ `None`。
-type Rect = Option<[i64; 4]>;
-
-/// きれいに終わった面の、下で予算に数えた数と外形（その面の原点からの相対・[`crate::outline_walk::Memo`]）。
-pub(crate) type BoundsMemo = Memo<[i64; 4]>;
-
-/// シェルの外形の走査の作業場（走査が終わると空に戻る）。
-pub(crate) type BoundsScratch = Scratch<[i64; 4]>;
-
-/// 外形（[left, top, right, bottom]・その面の原点からの相対）。
-impl Outline for [i64; 4] {
-    /// 外形 `acc` に、`(x, y)` ずらした外形 `r` を飽和で重ねる。
-    fn merge(acc: &mut Rect, r: Rect, x: i64, y: i64) {
-        let Some(r) = r else {
-            return;
-        };
-        let r = [
-            r[0].saturating_add(x),
-            r[1].saturating_add(y),
-            r[2].saturating_add(x),
-            r[3].saturating_add(y),
-        ];
-        *acc = Some(acc.map_or(r, |a| {
-            [
-                a[0].min(r[0]),
-                a[1].min(r[1]),
-                a[2].max(r[2]),
-                a[3].max(r[3]),
-            ]
-        }));
-    }
-}
-
 /// 根の面 `root` からたどり、根の原点からの外形を返す（面の表に無ければ `None`）。たどり方（明示のスタック・
 /// 循環は黙って打ち切る・予算・覚え）は面ごとの外形と共有する [`crate::outline_walk::walk`] で、ここは面ごとの
 /// 寄与（element → pattern の順の子と、自分の層の外形）だけを渡す。
 pub(crate) fn walk(
-    s: &mut BoundsScratch,
-    memo: Option<&mut BoundsMemo>,
+    s: &mut Scratch,
+    memo: Option<&mut Memo>,
     world: &EmoWorld,
     atlas: &AtlasTable,
     root: u32,
     limit: usize,
-) -> Rect {
+) -> Option<Sides> {
     crate::outline_walk::walk(s, world, memo, root, limit, "bounds", |surface, stack| {
         let (master, binding) = surface_and_binding(world, surface)?;
         let mut rect = None;
@@ -128,6 +95,7 @@ pub(crate) fn walk(
                 ElementKind::Surface(child) => {
                     stack.push(Step::Enter {
                         surface: child,
+                        row: Some(i),
                         x: ex,
                         y: ey,
                         quiet: true,
@@ -143,7 +111,7 @@ pub(crate) fn walk(
             let Some((w, h)) = original else {
                 continue;
             };
-            Outline::merge(&mut rect, Some([0, 0, w as i64, h as i64]), ex, ey);
+            merge(&mut rect, Some([0, 0, w as i64, h as i64]), ex, ey);
         }
 
         for pattern in master.animations.iter().flat_map(|a| &a.patterns) {
@@ -156,6 +124,7 @@ pub(crate) fn walk(
             }
             stack.push(Step::Enter {
                 surface: child,
+                row: None,
                 x: pattern.x,
                 y: pattern.y,
                 quiet: true,

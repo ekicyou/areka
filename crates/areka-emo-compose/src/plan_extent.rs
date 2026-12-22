@@ -6,7 +6,7 @@ use areka_parsers::shell::Animation;
 use super::{Extent, surface_and_binding};
 use crate::import::{ImportKey, ImportUse};
 use crate::nesting::ElementKind;
-use crate::outline_walk::{Memo, Outline, Scratch, Step, walk};
+use crate::outline_walk::{Memo, Scratch, Sides, Step, merge, walk};
 use crate::pattern_word::{PatternWord, pattern_word};
 use crate::world::{EmoWorld, SurfaceExtents};
 
@@ -67,7 +67,7 @@ pub(crate) fn build_extents_limited(
     atlas: &AtlasTable,
     budget: usize,
 ) -> SurfaceExtents {
-    let (mut scratch, mut memo) = (Scratch::default(), ExtentMemo::new());
+    let (mut scratch, mut memo) = (Scratch::default(), Memo::new());
     let extents = world
         .surface_ids()
         .map(|id| {
@@ -79,31 +79,38 @@ pub(crate) fn build_extents_limited(
     SurfaceExtents(extents)
 }
 
-/// きれいに終わった面の、下で予算に数えた数と右下（その面の原点からの相対・[`crate::outline_walk::Memo`]）。
-pub(crate) type ExtentMemo = Memo<(i64, i64)>;
-
-/// 右下（その面の原点からの相対）。
-impl Outline for (i64, i64) {
-    /// 右下 `max` に、`(x, y)` ずらした右下 `r` を重ねる。
-    fn merge(max: &mut Option<(i64, i64)>, r: Option<(i64, i64)>, x: i64, y: i64) {
-        let Some((rx, ry)) = r else {
-            return;
-        };
-        let (rx, ry) = (rx.saturating_add(x), ry.saturating_add(y));
-        *max = Some(max.map_or((rx, ry), |(mx, my)| (mx.max(rx), my.max(ry))));
+/// [`compute_extent`] の中身。[`walk_extent`] の答えの右下だけを読む。
+pub(crate) fn compute_extent_limited(
+    s: &mut Scratch,
+    world: &EmoWorld,
+    atlas: &AtlasTable,
+    surface_id: u32,
+    limit: usize,
+    memo: Option<&mut Memo>,
+) -> Extent {
+    // 右下は根で原点にクリップして常に >= 0。u32 へは飽和で写す（大きすぎる外形を小さな値に
+    // 化けさせず、上限の判定へ渡す）。
+    let [_, _, right, bottom] =
+        walk_extent(s, world, atlas, surface_id, limit, memo).unwrap_or_default();
+    let to_u32 = |v: i64| u32::try_from(v.max(0)).unwrap_or(u32::MAX);
+    Extent {
+        w: to_u32(right),
+        h: to_u32(bottom),
     }
 }
 
-/// [`compute_extent`] の中身。`limit` は根の面 1 つの広がりの予算（本番は [`VISIT_BUDGET`]・テストは
+/// 根の面からたどり、根の原点からの 4 辺を、原点で切らずに返す（何も数えなければ `None`）。
+///
+/// `limit` は根の面 1 つの広がりの予算（本番は [`VISIT_BUDGET`]・テストは
 /// 小さな数）。`s` は走査の作業場（呼び手のものを借りて使い回す・入口で空へ戻し、出口でも空）。たどり方は
 /// シェルの外形と共有する [`crate::outline_walk::walk`] で、ここは面ごとの寄与だけを渡す。
 ///
 /// `memo` が在れば（[`build_extents`] が全部の面を根に回すとき・外形を直に確かめるテストの口は渡さない）、きれいに終わった面の
-/// 右下を覚え、後で同じ面に入るとき予算の残りが「入る分（入る 1 ＋面の行の全部）＋下で数えた数」以上ならそれだけ一度に引いて
-/// 覚えた右下を使う（足りなければ今どおり入る＝答えと記録は覚えが無いときと同じ）。段ごとの右下を
-/// その面の原点からの相対で持ち、段が終わったら親の原点へずらして重ねるので、覚えた右下も同じ形で重なる。
+/// 4 辺を覚え、後で同じ面に入るとき予算の残りが「入る分（入る 1 ＋面の行の全部）＋下で数えた数」以上ならそれだけ一度に引いて
+/// 覚えた 4 辺を使う（足りなければ今どおり入る＝答えと記録は覚えが無いときと同じ）。段ごとの 4 辺を
+/// その面の原点からの相対で持ち、段が終わったら親の原点へずらして重ねるので、覚えた 4 辺も同じ形で重なる。
 ///
-/// 当 surface の全定義層を走査し `max_x`/`max_y` を更新する。命令列の経路（`plan.rs` の `flatten_surface`）と
+/// 当 surface の全定義層を走査し 4 辺を広げる。命令列の経路（`plan.rs` の `flatten_surface`）と
 /// 同じくオフセットを累積して明示のスタックで入れ子へ入るが（たどり方は別に書いてある）、
 /// **bind の母集合が異なる**: ops は有効 bind（`binds` ∩ bind animation）のみ、本関数は**全 bind・
 /// `always`・hover の animation の描くコマ**（`binds` 非依存・有効/非有効を問わない）を辿る。これが「外形は有効 bind
@@ -118,15 +125,15 @@ impl Outline for (i64, i64) {
 ///
 /// 子は element → bind の id 昇順の pattern の順に積み、逆にして上から取り出す（深さ優先）。
 /// 取り出す時点の祖先の列は今の段までの経路そのもの（先に取り出した兄弟の段は出る印で外れている）。
-pub(crate) fn compute_extent_limited(
-    s: &mut Scratch<(i64, i64)>,
+fn walk_extent(
+    s: &mut Scratch,
     world: &EmoWorld,
     atlas: &AtlasTable,
     surface_id: u32,
     limit: usize,
-    memo: Option<&mut ExtentMemo>,
-) -> Extent {
-    let answer = walk(
+    memo: Option<&mut Memo>,
+) -> Option<Sides> {
+    walk(
         s,
         world,
         memo,
@@ -135,7 +142,7 @@ pub(crate) fn compute_extent_limited(
         "extent",
         |surface, stack| {
             let (master, binding) = surface_and_binding(world, surface)?;
-            let mut max = None;
+            let mut sides = None;
             for (i, element) in master.elements.iter().enumerate() {
                 let (ex, ey) = element.transform.offset();
                 // element定義の子: 位置を足して子へ入る。範囲を
@@ -144,6 +151,7 @@ pub(crate) fn compute_extent_limited(
                 if let ElementKind::Surface(child) = element.kind {
                     stack.push(Step::Enter {
                         surface: child,
+                        row: Some(i),
                         x: ex,
                         y: ey,
                         quiet: true,
@@ -164,14 +172,14 @@ pub(crate) fn compute_extent_limited(
                 let Some((w, h)) = original else {
                     continue;
                 };
-                // 負オフセットは根で原点にクリップする（外形は (0,0) を左上に固定・負方向はみ出しは転写時クリップ）。
-                Outline::merge(&mut max, Some((w as i64, h as i64)), ex, ey);
+                // 負オフセットは右下を読むときに原点でクリップする（外形は (0,0) を左上に固定・負方向はみ出しは転写時クリップ）。
+                merge(&mut sides, Some([0, 0, w as i64, h as i64]), ex, ey);
             }
 
             // **全** bind animation を母集合として辿る（有効/非有効を問わない）。
             // `always` と hover の animation は全部のコマを通りうるし、純 `bind` は全部のコマを重ねるので、
             // **全部**の pattern を同じやり方で辿る（外形はコマに依らない静的な量のまま）。
-            // 描画順は外形に無関係（max の和集合ゆえ順序不変）だが、決定性のため id 昇順で走査する。
+            // 描画順は外形に無関係（和集合ゆえ順序不変）だが、決定性のため id 昇順で走査する。
             // 番号ごとに書いた順で最初の 1 つ（安定ソートの後の dedup・番号で探し直さない）。
             let mut anims: Vec<&Animation> = master
                 .animations
@@ -209,9 +217,9 @@ pub(crate) fn compute_extent_limited(
                             && let Some(sheet) = world.import_table().sheet(parent)
                         {
                             let (w, h) = sheet.original;
-                            Outline::merge(
-                                &mut max,
-                                Some((w as i64, h as i64)),
+                            merge(
+                                &mut sides,
+                                Some([0, 0, w as i64, h as i64]),
                                 pattern.x,
                                 pattern.y,
                             );
@@ -230,23 +238,16 @@ pub(crate) fn compute_extent_limited(
                     }
                     stack.push(Step::Enter {
                         surface: child,
+                        row: None,
                         x: pattern.x,
                         y: pattern.y,
                         quiet: false,
                     });
                 }
             }
-            max
+            sides
         },
-    );
-    // 右下は根で原点にクリップして常に >= 0。u32 へは飽和で写す（大きすぎる外形を小さな値に
-    // 化けさせず、上限の判定へ渡す）。
-    let (max_x, max_y) = answer.unwrap_or((0, 0));
-    let to_u32 = |v: i64| u32::try_from(v.max(0)).unwrap_or(u32::MAX);
-    Extent {
-        w: to_u32(max_x),
-        h: to_u32(max_y),
-    }
+    )
 }
 
 #[cfg(test)]

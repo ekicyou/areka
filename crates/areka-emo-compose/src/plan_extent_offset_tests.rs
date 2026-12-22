@@ -245,3 +245,31 @@ fn film_inside_nested_child_counts_every_offset() {
     assert_eq!(compute_extent(&world, &atlas, 10), Extent { w: 36, h: 24 });
     assert_eq!(compute_extent(&world, &atlas, 0), Extent { w: 56, h: 34 });
 }
+
+/// 子の原点より左・上へ出た絵を、走査は 4 辺で答える（覚えから引いた答えも同じ）。切るのは面ごとの外形だけ。
+#[test]
+fn child_sticking_out_left_and_above_keeps_all_four_sides() {
+    let atlas = bake_gray(&[("p.png", (10, 8))]);
+    let world = world_of(
+        "surface0\n{\nelement0,overlay,10,-1,2\n}\n\
+         surface1\n{\nelement0,overlay,10,-1,2\nelement1,overlay,10,20,-30\n}\n\
+         surface10\n{\nelement0,overlay,p.png,-4,-7\n}\n",
+        &atlas,
+    );
+    let mut memo = Memo::new();
+    let mut sides = |root| {
+        walk_extent(
+            &mut Scratch::default(),
+            &world,
+            &atlas,
+            root,
+            crate::budget::VISIT_BUDGET,
+            Some(&mut memo),
+        )
+    };
+    assert_eq!(sides(10), Some([-4, -7, 6, 1]));
+    assert_eq!(sides(0), Some([-5, -5, 5, 3]));
+    assert_eq!(sides(1), Some([-5, -37, 26, 3]));
+    assert_eq!(memo.get(&10), Some(&(2, Some([-4, -7, 6, 1]))));
+    assert_eq!(compute_extent(&world, &atlas, 0), Extent { w: 5, h: 3 });
+}
