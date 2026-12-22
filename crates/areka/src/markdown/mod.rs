@@ -1,5 +1,6 @@
 //! Markdown の説明書を、文章の窓に出す塊の列へ直す。
 
+mod builder;
 mod html;
 mod images;
 mod links;
@@ -10,7 +11,6 @@ const MAX_TEXT_BYTES: usize = 1024 * 1024;
 const MAX_BLOCKS: usize = 2_000;
 #[expect(dead_code, reason = "文の切れ目を数える所がまだ無い")]
 const MAX_BREAKS: usize = 20_000;
-#[expect(dead_code, reason = "入れ子を組む所がまだ無い")]
 const MAX_DEPTH: u8 = 16;
 /// 行の頭に続く空白と入れ子の記号の幅。超える行が在れば Markdown として読まない。
 const MAX_LINE_PREFIX: usize = 256;
@@ -28,7 +28,7 @@ const CUT_SEARCH_BYTES: usize = 4 * 1024;
 const MARK: char = '\u{FDD0}';
 
 /// 文を塊の列へ直した結果。
-#[expect(dead_code, reason = "塊を組む所がまだ無い")]
+#[cfg_attr(not(test), expect(dead_code, reason = "読み取りの入口がまだ無い"))]
 pub(crate) struct Converted {
     pub blocks: Vec<Block>,
     /// 途中で終えた理由（`bytes`・`blocks`・`breaks`・`unclosed_html`）。空なら全部を出した。

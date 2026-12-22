@@ -3,7 +3,6 @@
 const COMMENT_END: &str = "-->";
 
 /// HTML のタグを落とす読み手。閉じていない `<script>`・`<style>`・コメントを覚えて、次の文へ持ち越す。
-#[cfg_attr(not(test), expect(dead_code, reason = "塊を組む所がまだ無い"))]
 #[derive(Default)]
 pub(super) struct HtmlStripper {
     /// 閉じるのを待つ終わりの綴り。`-->` か、`/` から始まるタグの名前。
@@ -12,7 +11,6 @@ pub(super) struct HtmlStripper {
     pub(super) dropped: usize,
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "塊を組む所がまだ無い"))]
 impl HtmlStripper {
     /// HTML の塊か文の途中のタグから、タグを落とした文を返す。
     pub(super) fn strip(&mut self, html: &str) -> String {

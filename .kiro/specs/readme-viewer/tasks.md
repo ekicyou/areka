@@ -131,7 +131,7 @@
   - _Dispatch: standard — 確かめる順は設計が与えるが、見出しの読み取りと合計の数え方を新しく書く_
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 6.1, 6.2, 8.3, 8.4_
 
-- [ ] 3.5 出来事から塊を組む: 文・見出し・箇条書き・引用・コード・表・脚注
+- [x] 3.5 出来事から塊を組む: 文・見出し・箇条書き・引用・コード・表・脚注
   - `pulldown-cmark` を設計の 3 つの選択肢で走らせ、設計の対応の表のとおりに塊の列を組む。届いた字から印を取り除く
   - 番号は書かれた始まりから数え、☑・☐ を記号の代わりに付ける。入れ子は 16 段で止め、超えたことを結果に載せる。脚注と打ち消し線は書かれた字のまま出す。1 つだけの改行は改行にする
   - HTML の塊は始まりから終わりまでをつないで 1 度だけ読み手へ渡す。隠している間は、塊の種類によらず中身を足さない
@@ -243,3 +243,5 @@
 - 3.4: 3.6 が使う口は `images.rs` の `TabImages::new(folder)` と `load(written) -> Result<LoadedImage, Refused>`。タブ 1 つにつき 1 つ作る。`readme_image_refused` の警告は `load` の中で残すので、呼ぶ側では記録しない。`expect(dead_code)` は `impl TabImages` の 1 か所で、3.6 で外す。1 つのタブで読む量は、断ったファイルも含めて 64 MiB 以下（design.md の「確かめる順」の 7 に足した）。
 - 3.4: `areka_nar::is_valid_one_level_name` は `NUL .png`（装置の名前＋空白＋拡張子）を通す。画像の側では `images.rs` が断る。`.nar` の側は範囲外なので直していない（完了の棚卸で扱う）。
 - full suite: left to /kiro-complete（全体テストは `/kiro-complete` の 1 回だけになった。以後のタスクと最後の検証は、触ったクレートのテストと `cargo check --workspace --all-targets` で確かめる）。
+- 3.5: 入口は `builder.rs` の `build(&str) -> Converted`（`prepare` を通した文を渡す。`cut` は 3.7 が埋める）。3.7 が止める所は `for event in …` の 1 か所。リンクと画像は `start`・`end` の `_ => {}` に落ち、文字だけが残る（3.6 で置き換える）。`expect(dead_code)` は `build`・`Converted`・`prepare`・`MAX_BREAKS` に残り、3.7 で外す。
+- 3.5: `pulldown-cmark` は、短い表の行を見出しの列の数まで空のマスで埋める。止まるのは表 1 つにつき 262,144 マスなので、362 列 × 720 行の表（1 つ約 2.9 KB）を 80 個並べた 231 KB の文で、`Parser::new_ext` の中だけでメモリの山が 2.0 GB になった（実測）。3.7 で、読む前に見積もって切る（design.md の「読む前の支度」と「数え方」に足した）。
