@@ -109,7 +109,7 @@ pub struct CuePlayer {
     schedule: TimedSchedule<PendingCue>,
     /// 現在の再生状態。
     state: CuePlayerState,
-    /// 選択肢バリアの手前で蓄積された選択肢データ（解決照合専用バッグ・配送列とは別軸）。
+    /// 引き継いだ選択肢と、配った選択肢のうち、まだ消えていない物（解決照合専用バッグ・配送列とは別軸）。
     pending_choices: Vec<PendingChoice>,
     /// 登録された出力先（演者）。**登録順**で保持し、broadcast はこの順で全 sink へ配る
     /// （どの sink も全 cue を受ける・演者側 relevance が action を選別する）。
@@ -193,15 +193,30 @@ impl CuePlayer {
         }
     }
 
+    /// 登録された全部の受け手へ [`CueSink::choice_wait_kept`] を登録順に 1 回ずつ配る。
+    ///
+    /// 待ちの状態も選択肢の列も変えない。
+    pub fn announce_choice_wait_kept(&mut self) {
+        for sink in self.sinks.iter_mut() {
+            sink.choice_wait_kept();
+        }
+    }
+
+    /// 再生の前に、前の台本から続く選択肢を解決照合の列の先頭へ、渡された順で積む。
+    pub fn seed_choices(&mut self, choices: Vec<PendingChoice>) {
+        self.pending_choices.splice(0..0, choices);
+    }
+
     // ── 時刻注入 ──
 
     /// 届いた項目を 1 件だけ進める。
     ///
     /// 届いた合図は、取り出した時の起点＋相対の発火時刻を付けて全 sink へ登録順に配る
-    /// （`Choice` は解決照合用に [`pending_choices`](Self::pending_choices) へも積む）。区切りに
+    /// （`Choice` は解決照合用に [`pending_choices`](Self::pending_choices) へも積み、`Clear` は
+    /// そのスコープの選択肢を、`ClearAll` は全部の選択肢をそこから外す）。区切りに
     /// 着いたら待機状態へ移って止まる（解きを待つ区切りは、先に届いた解きを覚えていれば解いて
-    /// 続ける）。届いた物が無ければ、占有の終わりに届いていれば
-    /// `Completed` へ移る。待機中は `Barrier`、完了の後は `Completed` を返し、進まない。
+    /// 続け、選択肢の区切りは、選択肢が 1 つも残っていなければ止まらずに続ける）。
+    /// 届いた物が無ければ、占有の終わりに届いていれば `Completed` へ移る。待機中は `Barrier`、完了の後は `Completed` を返し、進まない。
     pub fn step(&mut self, now: TimePoint) -> StepOutcome {
         match self.state {
             CuePlayerState::Playing => {}
@@ -219,19 +234,27 @@ impl CuePlayer {
                 payload,
             }) => {
                 let cue = payload.fire(fire_time, at);
-                if let CueCommand::Choice { id, .. } = &cue.command {
-                    self.pending_choices.push(PendingChoice {
+                match &cue.command {
+                    CueCommand::Choice { id, .. } => self.pending_choices.push(PendingChoice {
                         id: id.clone(),
                         scope: cue.actor.clone(),
-                    });
+                    }),
+                    CueCommand::Clear => self.pending_choices.retain(|c| c.scope != cue.actor),
+                    CueCommand::ClearAll => self.pending_choices.clear(),
+                    _ => {}
                 }
                 for sink in self.sinks.iter_mut() {
                     sink.emit(cue.clone());
                 }
                 StepOutcome::Delivered
             }
-            // 注: `WaitForChoice` の手前に選択肢が 1 件も無い台本は不正だが、待機状態は
-            // 観測可能（`state`＋空の `pending_choices`）で、上流が player を捨てて抜ける。
+            // 選べる物が無いまま止まると、誰にも解けない待ちになる。
+            Some(Due::Barrier(_, BarrierKind::WaitForChoice { .. }))
+                if self.pending_choices.is_empty() =>
+            {
+                self.schedule.notify_barrier_resolved();
+                self.step(now)
+            }
             Some(Due::Barrier(at, kind)) => {
                 self.barrier_at = at;
                 self.state = match kind {
@@ -398,7 +421,7 @@ impl CuePlayer {
         self.schedule.origin()
     }
 
-    /// 先積みされた選択肢データ（`WaitForChoice` バリアの手前で蓄積されたもの）。
+    /// 今残っている選択肢（引き継いだ物が先・配った物が後。消えた物と、解いた後の物は無い）。
     pub fn pending_choices(&self) -> &[PendingChoice] {
         &self.pending_choices
     }
