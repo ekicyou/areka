@@ -4,7 +4,7 @@
 //! 作る [`resolve`] を置く。fs は読むが OS は呼ばない（呼ぶのは開く専用のスレッドの実行だけ）。
 //! [`execute`] は 1 件を記録して OS へ渡し、[`serve`] は受信端が閉じるまでそれを繰り返す。
 //! [`Opener`] はそのスレッドへの送信端（World の持ち物）。UI スレッドの入口は、台本の要求の
-//! [`submit_for_talk`] と説明書の [`submit`] の 2 つ。
+//! [`submit_for_talk`]（説明書の窓のリンクも通る）と説明書の [`submit`] の 2 つ。
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -185,23 +185,28 @@ impl Opener {
     }
 }
 
-/// 説明書の入口（UI スレッド・席のゴーストの文脈）。fs も OS も待たない。
-///
-/// 席にゴーストが居ない・[`Opener`] が無い・送れない（スレッドが落ちた）は `error!` 1 行で捨てる。
-pub(crate) fn submit(world: &World, seat: GhostSeatId, destination: Destination) {
-    let Some(session) = world.get_non_send::<GhostSeats>().and_then(|s| s.get(seat)) else {
-        dropped(None, &destination, "no_ghost");
-        return;
-    };
+/// 席のゴーストを「実行するゴースト」として組む。席にゴーストが居なければ None。
+pub fn runner_of(world: &World, seat: GhostSeatId) -> Option<TalkRunner> {
+    let session = world.get_non_send::<GhostSeats>()?.get(seat)?;
     let dir = session.ghost_dir();
     let ghost_dir = std::path::absolute(dir).unwrap_or_else(|_| dir.to_path_buf());
     let name = session.names().and_then(|n| n.name.as_deref());
-    let runner = TalkRunner {
+    Some(TalkRunner {
         name: listed_name(name, &ghost_dir),
         place: Some(GhostPlace {
             master: ghost_dir.join("ghost").join("master"),
             root: ghost_dir,
         }),
+    })
+}
+
+/// 説明書の入口（UI スレッド・席のゴーストの文脈）。fs も OS も待たない。
+///
+/// 席にゴーストが居ない・[`Opener`] が無い・送れない（スレッドが落ちた）は `error!` 1 行で捨てる。
+pub(crate) fn submit(world: &World, seat: GhostSeatId, destination: Destination) {
+    let Some(runner) = runner_of(world, seat) else {
+        dropped(None, &destination, "no_ghost");
+        return;
     };
     submit_for_talk(world, destination, runner);
 }

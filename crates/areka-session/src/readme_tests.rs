@@ -755,3 +755,77 @@ fn drain_builds_script_context_from_the_runner_and_readme_from_the_displayed_gho
     let got: Vec<_> = jobs.try_iter().map(|j| j.context.runner).collect();
     assert_eq!(got, vec![runner_a], "ゴーストが居なくても捨てない");
 }
+
+// -------------------------------------------------------------------------
+// open_link（説明書の窓のリンク）
+// -------------------------------------------------------------------------
+
+/// 控えたゴーストの名前で 1 件だけ送る。席のゴーストが替わった後も居なくなった後も同じ。
+#[test]
+fn open_link_sends_one_job_as_the_kept_ghost_even_after_it_left_the_seat() {
+    let dir = TempPath::new("readme-open-link");
+    let mut world = World::new();
+    let jobs = with_opener(&mut world, dir.path().join("a"));
+    let kept = runner_of(&world, GhostSeatId::FIRST).expect("席にゴーストが居る");
+    let a = std::path::absolute(dir.path().join("a")).expect("絶対パスにできる");
+    assert_eq!(kept.place.as_ref().map(|p| &p.root), Some(&a));
+
+    let b = GhostSession::for_test(None, dir.path().join("b"));
+    for next in [None, Some(b)] {
+        seat_slot_for_test(&mut world, next);
+        for (url, target) in [
+            (
+                "https://example.invalid/a",
+                Target::Url("https://example.invalid/a".to_owned()),
+            ),
+            (
+                "mailto:a@example.invalid",
+                Target::Mail("mailto:a@example.invalid".to_owned()),
+            ),
+        ] {
+            open_link(&world, url, kept.clone());
+
+            let job = jobs.try_recv().expect("1 件渡す");
+            assert_eq!(job.destination.target, target);
+            assert_eq!(job.destination.written, url);
+            assert_eq!(job.destination.tag, "readme:link");
+            assert_eq!(job.context.runner, kept, "控えたゴーストのまま");
+            assert!(jobs.try_recv().is_err(), "ちょうど 1 件");
+        }
+    }
+}
+
+/// 開いてよい行き先でなければ送らず、行き先とゴーストの名前を `error!` で 1 行記録する。
+#[test]
+fn open_link_refuses_other_destinations_with_one_error_and_no_job() {
+    let dir = TempPath::new("readme-open-link-refused");
+    let mut world = World::new();
+    let jobs = with_opener(&mut world, dir.path().to_path_buf());
+
+    for url in ["file:///C:/a.exe", "#top", "other.txt", ""] {
+        assert!(!is_openable_link(url), "{url}");
+        let runner = areka_ghost::sink::TalkRunner {
+            name: "控えたゴースト".to_owned(),
+            place: None,
+        };
+        let ((), events) = log_capture_kit::capture(|| open_link(&world, url, runner));
+
+        assert!(jobs.try_recv().is_err(), "送らない: {url}");
+        assert_eq!(events.len(), 1, "記録は 1 件: {events:?}");
+        let refused = &events[0];
+        assert_eq!(refused.level, tracing::Level::ERROR);
+        assert_eq!(refused.field_str("event"), Some("readme_link_refused"));
+        assert_eq!(refused.field("destination"), Some(url));
+        assert_eq!(refused.field("ghost"), Some("控えたゴースト"));
+    }
+    assert!(is_openable_link("https://example.invalid/"));
+}
+
+/// 席にゴーストが居なければ「実行するゴースト」は組めない。
+#[test]
+fn runner_of_an_empty_seat_is_none() {
+    let mut world = World::new();
+    assert_eq!(runner_of(&world, GhostSeatId::FIRST), None);
+    seat_slot_for_test(&mut world, None);
+    assert_eq!(runner_of(&world, GhostSeatId::FIRST), None);
+}

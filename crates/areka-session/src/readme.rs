@@ -11,6 +11,7 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 
+use areka_ghost::sink::TalkRunner;
 use areka_parsers::package::{README_NAMES, is_markdown_name, readme_candidates};
 use areka_placement::seat::{
     GhostSeatId, GhostSeatMap, in_seat_map, put_in_seat_map, seat_ghost_name, take_from_seat_map,
@@ -30,7 +31,7 @@ pub enum ReadmeRequest {
     /// 開く系の行き先と、そのトークの実行するゴースト。
     Open {
         dest: destination::Destination,
-        runner: areka_ghost::sink::TalkRunner,
+        runner: TalkRunner,
     },
     /// 台本の `\![open,configurationdialog,ID]`（ID は第 2 引数・無ければ `None`）。
     Settings { id: Option<String> },
@@ -40,6 +41,8 @@ pub enum ReadmeRequest {
 const SCRIPT_README_TAG: &str = "\\![open,readme]";
 /// メニューの「説明書」の印（記録の `tag`）。
 pub const MENU_TAG: &str = "menu:readme";
+/// 説明書の窓のリンクの印（記録の `tag`）。
+const LINK_TAG: &str = "readme:link";
 
 /// 説明書のファイルの候補を決める。
 ///
@@ -265,6 +268,34 @@ pub fn open_from_world(world: &World, seat: GhostSeatId, tag: &str) {
     );
 }
 
+/// 説明書のリンクとして開いてよい行き先か（`http://`・`https://`・`mailto:`）。
+pub fn is_openable_link(url: &str) -> bool {
+    destination::classify_link(url).is_some()
+}
+
+/// 説明書のリンクを開く処理へ渡す。開いてよい行き先でなければ記録だけ残す。
+pub fn open_link(world: &World, url: &str, runner: TalkRunner) {
+    let Some(target) = destination::classify_link(url) else {
+        tracing::error!(
+            target: crate::log_history::TARGET_ERROR,
+            ghost = %runner.name,
+            event = "readme_link_refused",
+            destination = %url,
+            "[readme] refused to open a readme link: not http, https or mailto"
+        );
+        return;
+    };
+    opener::submit_for_talk(
+        world,
+        destination::Destination {
+            target,
+            written: url.to_owned(),
+            tag: LINK_TAG.to_owned(),
+        },
+        runner,
+    );
+}
+
 /// 溜まっている要求を、席を起きた順・席の中は届いた順に全件取り出す（開く処理は呼び手が行う）。
 ///
 /// 受け口を空にするのを 1 か所に閉じ、「全件取り出して 1 件も残さない」を OS に触れずに
@@ -308,6 +339,7 @@ pub mod os_port;
 pub(crate) mod destination;
 
 mod opener;
+pub use opener::runner_of;
 
 /// `\![open,…]` の受け口。
 pub mod readme_cue;
