@@ -22,7 +22,7 @@ use areka_ghost::catalog_roots::{
     StoreKind, balloons_for, find_balloon, find_ghost, is_alias_origin, same_folder_name,
     shells_for, survey,
 };
-use areka_ghost::catalog_shells::{ShellTier, shell_tier};
+use areka_ghost::catalog_shells::{ShellTier, find_shared_shell, shell_tier};
 use areka_kanade::RaiseOutcome;
 use areka_nar::{InstallKind, InstallOutcome, NarArchive, NarError};
 use wintf::ecs::world::WakingSender;
@@ -380,11 +380,13 @@ pub(super) fn carry_record(
     {
         note_hidden_by_ghost(roots, dir, &record.folder);
     }
+    let mut shared_shell = None;
     if let (InstallKind::FreeShell { .. }, Some(roots)) = (record.kind, roots) {
         if let Some(dir) = ghost_dir {
             note_hidden_free_shell(roots, dir, &record.folder);
         }
         log_shell_id_clashes(roots, ReportOccasion::Install);
+        shared_shell = find_shared_shell(roots, &record.folder).map(|s| s.entry.dir);
     }
     CarriedInstall {
         kind: record.kind,
@@ -392,6 +394,7 @@ pub(super) fn carry_record(
         ghost_folder: record.ghost_folder,
         object_name: record.object_name,
         ghost_name,
+        shared_shell,
     }
 }
 

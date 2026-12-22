@@ -74,6 +74,8 @@ pub(crate) struct CarriedInstall {
     pub object_name: String,
     /// %lastghostname の値（関わったゴーストが無ければ None＝前の値のまま）。
     pub ghost_name: Option<String>,
+    /// 入れたフリーシェルのフォルダ（ほかの種別は None）。
+    pub shared_shell: Option<std::path::PathBuf>,
 }
 
 impl StartupInstall {

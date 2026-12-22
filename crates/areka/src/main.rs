@@ -88,6 +88,9 @@ mod taskbar_button;
 /// 台本のインストール・更新の要求を席ごとに受ける器。
 mod seat_cues;
 
+/// 変わった最上位のシェルを使っている席の記録。
+mod shared_shell_users;
+
 /// ベースウェアの根の並びの決め方。
 mod roots;
 
