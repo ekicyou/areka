@@ -836,4 +836,4 @@ mod seat_pair_tests;
 
 #[cfg(test)]
 #[path = "shared_shell_tests.rs"]
-mod shared_shell_tests;
+pub(crate) mod shared_shell_tests;

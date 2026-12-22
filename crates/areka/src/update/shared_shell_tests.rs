@@ -31,9 +31,9 @@ use areka_session::ghost_session::ghost_seats::unseat;
 use areka_session::ghost_switch::SwitchInFlight;
 use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, copy_tree, standard_script};
 
-const HOMEURL: &str = "https://example.invalid/dress/";
+pub(crate) const HOMEURL: &str = "https://example.invalid/dress/";
 /// 配る 1 ファイルとその本文・MD5。
-const FILE: &str = "update-probe.txt";
+pub(crate) const FILE: &str = "update-probe.txt";
 const BODY: &[u8] = b"hello";
 const BODY_MD5: &str = "5d41402abc4b2a76b9719d911017c592";
 
@@ -139,7 +139,7 @@ fn site() -> FakeFetch {
 
 /// kanade の代わりに依頼が終わるまで答え、送られたイベントを返す。`reply_for` は照会（`resources`・
 /// 答えは捨てる）とイベントの名前を受けて応えを決める。
-fn answer_kanade(
+pub(crate) fn answer_kanade(
     rx: &mpsc::Receiver<KanadeMsg>,
     mut reply_for: impl FnMut(&str) -> RaiseOutcome,
 ) -> Vec<(String, Vec<String>)> {
@@ -377,7 +377,10 @@ fn two_seats_in_the_bundled_dress(user: &Path) -> (SwitchRig, GhostSeatId, Ghost
 }
 
 /// 席 `seat` の今のシェルの更新を窓口から背景スレッドへ渡し、kanade の代わりの受信端を返す。
-fn order_current_shell(rig: &mut SwitchRig, seat: GhostSeatId) -> mpsc::Receiver<KanadeMsg> {
+pub(crate) fn order_current_shell(
+    rig: &mut SwitchRig,
+    seat: GhostSeatId,
+) -> mpsc::Receiver<KanadeMsg> {
     let (kanade, rx) = mpsc::channel();
     let job = UpdateJob {
         order: UpdateOrder {

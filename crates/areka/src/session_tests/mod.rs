@@ -267,6 +267,7 @@ mod readonly_sites_tests;
 mod reload_tests;
 mod session_end_deadline_body_tests;
 mod session_end_tests;
+mod shared_shell_memory_tests;
 mod shell_balloon_switch_session_tests;
 mod shell_balloon_switch_session_update_tests;
 mod shell_balloon_switch_tests;
