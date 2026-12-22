@@ -34,10 +34,16 @@ struct Stage {
     world: World,
     presenter: EmoPresenter,
     window: Entity,
+    /// サーフェスの 1 画素が画面で占める画素の数（1 辺）。
+    zoom: u32,
 }
 
 impl Stage {
     fn new(mode: ComposeMode, rows: &[&str]) -> Self {
+        Self::zoomed(mode, rows, 1)
+    }
+
+    fn zoomed(mode: ComposeMode, rows: &[&str], zoom: u32) -> Self {
         let elements: String = (0..)
             .zip(rows)
             .map(|(i, row)| format!("element{i},{row}\n"))
@@ -58,13 +64,14 @@ impl Stage {
         emo_world.set_compose_mode(mode);
         let mut world = make_world_with_gpu();
         let mut presenter = EmoPresenter::new();
-        let window = spawn_window_with_dpi(&mut world, 96);
+        let window = spawn_window_with_dpi(&mut world, 96 * zoom as u16);
         presenter.attach_target(T, window, emo_world, atlas, 96);
         show_ok(&mut presenter, &mut world, T, 0);
         Self {
             world,
             presenter,
             window,
+            zoom,
         }
     }
 
@@ -94,17 +101,19 @@ impl Stage {
             .as_ref()
             .expect("装着済み")
             .surface_entity();
-        for at in (0..H).flat_map(|y| (0..W).map(move |x| (x, y))) {
-            let point = screen_point(&self.world, surface, at.0, at.1);
+        let zoom = self.zoom;
+        for client in (0..H * zoom).flat_map(|y| (0..W * zoom).map(move |x| (x, y))) {
+            let at = (client.0 / zoom, client.1 / zoom);
+            let point = screen_point(&self.world, surface, client.0, client.1);
             let clicked = hit_test(&self.world, self.window, point).is_some();
-            let (x, y) = (i64::from(at.0), i64::from(at.1));
+            let (x, y) = (i64::from(client.0), i64::from(client.1));
             let name = self
                 .presenter
                 .hit_region_client(&self.world, T, x, y)
                 .region;
             let covering = NAMES.iter().find(|(_, rect)| within(*rect, at));
             let want = (seen(at), covering.map(|n| n.0).filter(|_| seen(at)));
-            assert_eq!((clicked, name), want, "{what}: {at:?}");
+            assert_eq!((clicked, name), want, "{what}: {client:?}");
         }
     }
 }
@@ -231,6 +240,29 @@ fn a_changed_picture_is_hit_where_it_is_now_and_not_where_it_was() {
         stage.set(&[]);
         stage.assert_answers("値を外した後", |at| within(BOX, at));
         assert_eq!(hit_generation(&stage.presenter, T), painted);
+    }
+}
+
+#[test]
+fn a_changed_picture_is_hit_where_it_is_on_a_doubled_screen() {
+    let cases: [(&str, &[PathStep], Look, Rect); 4] = [
+        ("ずれ", BOX_ROW, moved(10.0, 4.0), [18, 10, 26, 16]),
+        ("倍率", BOX_ROW, scaled(2.0, 2.0), [4, 3, 20, 15]),
+        (
+            "切り抜き",
+            BOX_ROW,
+            cropped([2.0, 1.0, 5.0, 4.0]),
+            [10, 7, 13, 10],
+        ),
+        ("全体のずれ", WHOLE, moved(4.0, 2.0), [12, 8, 20, 14]),
+    ];
+    for mode in [ComposeMode::U8, ComposeMode::F16] {
+        let mut stage = Stage::zoomed(mode, &[CLEAR, "overlay,box.png,8,6"], 2);
+        stage.assert_answers("値の前", |at| within(BOX, at));
+        for (what, steps, look, seen) in cases {
+            stage.set(&[(steps, look)]);
+            stage.assert_answers(&format!("{mode:?} {what}"), |at| within(seen, at));
+        }
     }
 }
 
