@@ -564,7 +564,7 @@ pub(crate) fn written_outside(seat: GhostSeatId, days: u64) -> SettingsWritten;
   - 溜めた記録が出た順に入り、span の欄がある行にも制御文字が無く、プロセスの番号がある（1.6・2.1・8.2）。
   - 読み取りだけなら、ファイルもフォルダもできない（2.3）。
   - 記録の直後に `abort` しても、その記録が残る（7.6）。
-  - `start` が錠を持って書いている間と、層が書いている間に panic しても、知らせのファイルが残り、子のプロセスが時間内に終わる（7.7）。
+  - `start` が錠を持って書いている間と、層が書いている間に panic しても、知らせのファイルが残り、子のプロセスが時間内に終わる（7.7）。本物の受け手は `areka` にあって `areka-session` から使えないので、同じ決まり（`inside_layers()` を見て、印があればファイルだけを書く）の試験用の受け手を据える。
 - `crates/areka/tests/offline_dump_exe_test/no_side_write_test.rs` は変えない。記憶の置き場の木が前後で同じことを今も確かめているので、`logs` ができれば落ちる（2.4）。
 - `panic_report_reentry_tests.rs` の今のテストが通ること。このテストは `init_with_layer` を使い、ファイルの層は `Off` のままなので、7.7 の証拠は上の子のプロセスのテストに持たせる。
 - `set_property`: 書けた・層・値・読み取りだけの答え、書いた値が `get_property` で読めること、`areka-tools.md` の表との突き合わせ（5.2〜5.5・5.9・9.7）。
