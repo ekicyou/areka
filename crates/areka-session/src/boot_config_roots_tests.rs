@@ -236,3 +236,31 @@ fn temporary_root_keeps_aliases_and_logs_alias_and_shell_hides() {
         Some(shell_alias.display().to_string().as_str())
     );
 }
+
+/// 起動の目録の記録で、最上位のシェルの識別子のかぶりが組ごとに 1 件出る。
+#[test]
+fn boot_warns_once_per_shared_shell_id_clash() {
+    let tmp = TempPath::under_target("cfg-roots-shell-clash");
+    let (top, low, roots) = two_roots(&tmp);
+    put_ghost(&top, "a", "");
+    put_balloon(&top, DEFAULT_BALLOON_FOLDER);
+    for (root, folder) in [(&top, "one"), (&low, "two")] {
+        let dir = root.join("shell").join(folder);
+        std::fs::create_dir_all(&dir).expect("フォルダを組む");
+        std::fs::write(dir.join("descript.txt"), "charset,UTF-8\nid,same\n").expect("descript");
+    }
+    let app_dir = tmp.child("app-profile");
+    let (got, events) = capture(|| {
+        resolve_boot_with(
+            Ok(resolved(&roots)),
+            &BootRequest::default(),
+            &app_dir,
+            no_pick,
+            |_, dir| dir.to_path_buf(),
+        )
+    });
+    got.expect("決まる");
+    let warned = events_named(&events, "shared_shell_id_clash");
+    assert_eq!(warned.len(), 1, "{events:?}");
+    assert_eq!(warned[0].field_str("occasion"), Some("boot"));
+}

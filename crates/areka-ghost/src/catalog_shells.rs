@@ -25,6 +25,11 @@ pub fn holds_shared_shells(root: &BasewareRoot) -> bool {
     !root.is_temporary() && !catalog::is_ghost_dir(root.dir())
 }
 
+/// この根に読める最上位のシェルが 1 つでもあるか。
+pub fn has_shared_shells(root: &BasewareRoot) -> bool {
+    !scan_shared_shells(root).is_empty()
+}
+
 /// 最上位のシェルをフォルダ名（`same_folder_name`）で 1 つ引く。根の並びの順で先の根が勝つ。
 /// `menu,hidden` のシェルも引ける。
 pub fn find_shared_shell(roots: &BasewareRoots, folder: &str) -> Option<SharedShell> {

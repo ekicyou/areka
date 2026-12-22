@@ -260,6 +260,7 @@ pub fn resolve_boot_with(
         let survey = areka_ghost::catalog_roots::survey(&resolved.roots);
         report::log_hidden(&survey.hidden, ReportOccasion::Boot);
         report::log_shell_hidden(&survey.shell_hidden);
+        report::log_shell_id_clashes(&resolved.roots, ReportOccasion::Boot);
     }
     if let Some(argv) = argv_ghost.filter(|argv| !catalog::is_ghost_dir(argv)) {
         return Err(AlertScene::GhostMissing {
