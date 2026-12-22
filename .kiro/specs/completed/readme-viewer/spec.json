@@ -1,9 +1,9 @@
 {
   "feature_name": "readme-viewer",
   "created_at": "2026-12-20T16:55:50+09:00",
-  "updated_at": "2026-12-22T07:37:32+09:00",
+  "updated_at": "2026-12-22T20:37:42Z",
   "language": "ja",
-  "phase": "tasks-generated",
+  "phase": "completed",
   "approvals": {
     "requirements": {
       "generated": true,

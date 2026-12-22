@@ -197,7 +197,7 @@ crates/areka/tests/
 - `doc/COMPAT_ARCHITECTURE.md` の 8 章の表に、名前の順・文字コードの順・Markdown の範囲と上限・画像とリンクの絞りの 4 行。
 - `THIRD-PARTY-NOTICES.md` は `tools/test-all.ps1 -License` で作り直す。
 - `.kiro/steering/tech.md`（`pulldown-cmark` の項・上流に頼る所に部品の数の上限）・`structure.md`（`markdown/` と `window/blocks.rs`）・`doc/testing.md`（新しい実機の試験の 1 行）。
-- `.kiro/specs/readme-viewer/research.md` — 実機の測りの記録。
+- `.kiro/specs/completed/readme-viewer/research.md` — 実機の測りの記録。
 
 ## System Flows
 
