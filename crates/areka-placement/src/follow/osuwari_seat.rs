@@ -626,6 +626,7 @@ fn place_osuwari(
     let input = SeatInput {
         frames: &frames,
         monitor,
+        target: None,
         size,
         points: WindowPoints {
             base,
@@ -657,7 +658,10 @@ fn place_osuwari(
         }
     };
     let replaced = match outcome.pick {
-        MonitorPick::SameHandle | MonitorPick::SameBounds | MonitorPick::PointInside => false,
+        MonitorPick::SameHandle
+        | MonitorPick::SameBounds
+        | MonitorPick::PointInside
+        | MonitorPick::OfTarget => false,
         MonitorPick::ContainsCenter | MonitorPick::Primary => true,
     };
     if replaced {

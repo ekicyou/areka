@@ -1,9 +1,12 @@
 //! お座りの位置の幾何（基準のモニタ・基準の矩形・仮の矩形・2 つの点を重ねる式）。
 
+use std::cmp::Reverse;
+
 use super::super::osuwari_args::{
-    OriginX, OriginY, OsuwariArea, OsuwariSide, OsuwariSpec, TargetX, TargetY,
-    resolved_target_origin,
+    Margin, OriginX, OriginY, OsuwariArea, OsuwariSide, OsuwariSpec, OsuwariTarget, TargetX,
+    TargetY, resolved_target_origin,
 };
+use super::super::resolver::{clamp_axis, virtual_desktop_union};
 use super::work_area::frame_containing;
 use super::{MonitorFrame, MonitorId, PointPx, RectPx, SizePx};
 
@@ -26,6 +29,8 @@ pub enum MonitorChoice {
         center: PointPx,
     },
     At(PointPx),
+    /// 相手の矩形と重なる面積がいちばん大きいモニタ（重なりが無ければ中心からいちばん近いモニタ）。
+    OfTarget(RectPx),
 }
 
 /// 基準のモニタを選んだ段。
@@ -35,6 +40,7 @@ pub enum MonitorPick {
     SameBounds,
     ContainsCenter,
     PointInside,
+    OfTarget,
     Primary,
 }
 
@@ -67,6 +73,9 @@ pub fn pick_monitor(
         MonitorChoice::At(point) => {
             frame_containing(frames, point).map(|f| (*f, MonitorPick::PointInside))
         }
+        MonitorChoice::OfTarget(target) => {
+            frame_of_target(frames, target).map(|f| (*f, MonitorPick::OfTarget))
+        }
     };
     found.or_else(|| {
         frames
@@ -74,6 +83,22 @@ pub fn pick_monitor(
             .find(|f| f.is_primary)
             .or_else(|| frames.first())
             .map(|f| (*f, MonitorPick::Primary))
+    })
+}
+
+fn frame_of_target(frames: &[MonitorFrame], target: RectPx) -> Option<&MonitorFrame> {
+    let center = PointPx {
+        x: target.left.midpoint(target.right),
+        y: target.top.midpoint(target.bottom),
+    };
+    let gap = |v: i32, lo: i32, hi: i32| i128::from(v) - i128::from(clamp_axis(v, lo, hi));
+    frames.iter().min_by_key(|f| {
+        let b = f.bounds;
+        let w = i128::from(target.right.min(b.right)) - i128::from(target.left.max(b.left));
+        let h = i128::from(target.bottom.min(b.bottom)) - i128::from(target.top.max(b.top));
+        let dx = gap(center.x, b.left, b.right);
+        let dy = gap(center.y, b.top, b.bottom);
+        (Reverse(w.max(0) * h.max(0)), dx * dx + dy * dy)
     })
 }
 
@@ -190,6 +215,8 @@ pub enum SeatCause {
 pub struct SeatInput<'a> {
     pub frames: &'a [MonitorFrame],
     pub monitor: MonitorChoice,
+    /// 相手の窓の矩形（相手が無ければ `None`）。
+    pub target: Option<RectPx>,
     pub size: SizePx,
     pub points: WindowPoints,
     pub spec: &'a OsuwariSpec,
@@ -261,7 +288,19 @@ pub fn ratio_of(pos: i32, lo: i32, hi: i32, len: i32) -> Option<AxisRatio> {
     })
 }
 
-/// お座りの 1 回の計算。モニタが無いか大きさが 0 以下なら断る。
+/// 見切れか（全モニタを囲む矩形を `margin` だけ外へ広げて、窓の全体が収まるかを見る）。
+pub fn is_clipped(frames: &[MonitorFrame], at: PointPx, size: SizePx, margin: Margin) -> bool {
+    let bounds: Vec<RectPx> = frames.iter().map(|f| f.bounds).collect();
+    virtual_desktop_union(&bounds).is_none_or(|all| {
+        at.x < all.left.saturating_sub(margin.left)
+            || at.y < all.top.saturating_sub(margin.top)
+            || at.x.saturating_add(size.w) > all.right.saturating_add(margin.right)
+            || at.y.saturating_add(size.h) > all.bottom.saturating_add(margin.bottom)
+    })
+}
+
+/// お座りの 1 回の計算。相手に座ると見切れるなら基準の矩形で 1 回だけ求め直す。
+/// モニタが無いか大きさが 0 以下なら断る。
 pub fn seat_position(input: &SeatInput<'_>, cause: SeatCause) -> Result<SeatOutcome, SeatRefusal> {
     let (frame, pick) = pick_monitor(input.frames, input.monitor).ok_or(SeatRefusal::NoMonitor)?;
     let size = input.size;
@@ -269,7 +308,30 @@ pub fn seat_position(input: &SeatInput<'_>, cause: SeatCause) -> Result<SeatOutc
         return Err(SeatRefusal::NonPositiveSize);
     }
     let spec = input.spec;
-    let target = side_rect(base_rect(&frame, spec.area), spec.side);
+    let on_target = input
+        .target
+        .filter(|_| spec.target != OsuwariTarget::Fix)
+        .map(|target| (target, seat_in(input, target, cause)))
+        .filter(|(_, (at, _))| spec.noclip || !is_clipped(input.frames, *at, size, spec.margin));
+    let (target, (position, ratio)) = on_target.unwrap_or_else(|| {
+        let base = side_rect(base_rect(&frame, spec.area), spec.side);
+        (base, seat_in(input, base, cause))
+    });
+    Ok(SeatOutcome {
+        position,
+        monitor: MonitorKey {
+            id: frame.id,
+            bounds: frame.bounds,
+        },
+        pick,
+        target,
+        ratio,
+    })
+}
+
+/// 座る矩形 1 つの中の位置と、計算の後の比率。
+fn seat_in(input: &SeatInput<'_>, target: RectPx, cause: SeatCause) -> (PointPx, AxisRatios) {
+    let (spec, size) = (input.spec, input.size);
     let default = default_position(target, size, input.points, spec, input.offset_px);
     let mut ratio = input.ratio;
     let position = match cause {
@@ -304,14 +366,5 @@ pub fn seat_position(input: &SeatInput<'_>, cause: SeatCause) -> Result<SeatOutc
             position
         }
     };
-    Ok(SeatOutcome {
-        position,
-        monitor: MonitorKey {
-            id: frame.id,
-            bounds: frame.bounds,
-        },
-        pick,
-        target,
-        ratio,
-    })
+    (position, ratio)
 }

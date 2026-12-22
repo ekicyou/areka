@@ -321,6 +321,7 @@ fn seat(
     let input = SeatInput {
         frames,
         monitor: MonitorChoice::At(pt(0, 0)),
+        target: None,
         size,
         points: WindowPoints {
             base: pt(100, 300),
