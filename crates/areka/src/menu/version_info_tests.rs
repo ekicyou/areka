@@ -1,5 +1,12 @@
 use super::*;
-use areka_reactor::TextWindowId;
+use areka_reactor::{TabBody, TextWindowId};
+
+fn plain(body: &TabBody) -> &str {
+    match body {
+        TabBody::Plain(text) => text,
+        TabBody::Blocks(blocks) => panic!("塊の列: {blocks:?}"),
+    }
+}
 
 #[test]
 fn arch_labels() {
@@ -32,11 +39,11 @@ fn description_is_fixed() {
     assert_eq!(d.title, "areka のバージョン情報");
     let header = &d.tabs[0];
     let copy = header.copy.as_ref().unwrap();
-    assert!(header.text.starts_with(&copy.text));
-    assert!(header.text.contains(REPOSITORY_URL));
+    assert!(plain(&header.body).starts_with(&copy.text));
+    assert!(plain(&header.body).contains(REPOSITORY_URL));
     let license =
         std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../LICENSE-MIT")).unwrap();
-    assert!(header.text.ends_with(&license));
+    assert!(plain(&header.body).ends_with(&license));
     assert_eq!(copy.label, "報告の情報を写す");
     assert_eq!(copy.done, "写しました");
     assert_eq!(copy.failed, "写せませんでした");
@@ -47,9 +54,9 @@ fn body_is_root_notices_without_cr() {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../THIRD-PARTY-NOTICES.md");
     let on_disk = std::fs::read_to_string(path).unwrap();
     let d = description();
-    assert_eq!(d.tabs[1].text, on_disk);
-    assert!(!d.tabs[1].text.contains('\r'));
-    assert!(!d.tabs[0].text.contains('\r'));
+    assert_eq!(plain(&d.tabs[1].body), on_disk);
+    assert!(!plain(&d.tabs[1].body).contains('\r'));
+    assert!(!plain(&d.tabs[0].body).contains('\r'));
 }
 
 #[test]

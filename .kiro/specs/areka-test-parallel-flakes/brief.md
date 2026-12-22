@@ -37,6 +37,7 @@
   - `reactor_real_run/tray_actions.rs` の `a_delayed_caption_still_opens_the_menu_from_the_icon_and_an_outside_click_closes_it` と `right_click_and_keys_open_the_menu_left_click_raises_only_that_ghost_and_taskkill_ends_all`: 通知領域のアイコンを押した記録が areka に無い。回し直しで緑。
   - `reactor_real_run.rs` の `present_pick…`: メニューを閉じた後の前面の窓が、開く前と違った（`reactor_real_run.rs:375`・前 `0x53118e`・後 `0x30576`）。その後はくり返していない。
 - **件 11**（申し送り・reactor-cycle-first-open より）: 道具の自分の検査 `tools/perf/invoke-perf-run.selftest.ps1` の `move-after-kill` が、全体テストの検査の段で 1 回赤になった（`Stop-ArekaProcess reported a timeout`）。Visual Studio の更新が Windows SDK を入れ直していた頃と重なる。単独の回し直しでは緑。
+  - （申し送り・readme-viewer より）同じ自己検査が `tools/test-all.ps1 -ChecksOnly -License` でも 1 回赤になった（`move-after-kill: grandchild`）。単独の回し直しでは緑。孫の pwsh の待ちが 20 秒までなので、負荷で間に合わなかったと推測している（測っていない）。
 
 ## Desired Outcome
 

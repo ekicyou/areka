@@ -56,6 +56,7 @@ fn handle_from_raw<T>(raw: *mut std::ffi::c_void) -> *mut T {
 /// tick の門を起動時に入れる口と、それを上書きする読み口（`AREKA_TICK_GATE=1|0`）。
 mod tick_gate_config;
 
+mod markdown;
 mod mcp;
 mod menu;
 mod settings;

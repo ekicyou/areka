@@ -2114,8 +2114,8 @@ priority = "B7"
 values = []
 links = []
 note = """
-実装済み。説明書の窓がバルーンの descript のこの欄を読み、説明書のバイト列の文字コードを決める（areka-ghost の catalog::readme_charset が欄の値を取り、areka-parsers の charset::readme の decode_readme が BOM・欄の値・UTF-8・Shift_JIS の順で読み解く）。読み込みは areka の menu/readme_load.rs が専用のスレッドで行う。
-壊れ方: 無い。欄が無い・名前を解けないときは UTF-8 と Shift_JIS の自動判定へ落ち、読み解けなかったことは記録に残る。
+実装済み。説明書の窓がバルーンの descript のこの欄を読み、説明書のバイト列の文字コードを決める（areka-ghost の catalog::readme_charset が欄の値を取り、areka-parsers の charset::readme の decode_readme が BOM・説明書の 1 行目の `charset,` の指定・欄の値・UTF-8・Shift_JIS の順で読み解く）。読み込みは areka の menu/readme_load.rs が専用のスレッドで行う。
+壊れ方: 無い。欄が無い・名前を解けないときは UTF-8 と Shift_JIS の自動判定へ落ち、読み解けなかったことは記録に残る。1 行目の指定は窓に出さない。
 根拠の場所: crates/areka-parsers/src/charset/readme.rs の decode_readme、crates/areka-ghost/src/catalog.rs の readme_charset、crates/areka/src/menu/readme_load.rs。
 同じ綴りの見出しがゴースト・シェル・バルーン・プラグイン・ヘッドラインセンサの descript の 5 ページにある。プラグインとヘッドラインセンサは説明書の窓に出さないので、読まれないままである。同じページの `charset` は別の欄で、areka-parsers の charset::prescan_charset が読む。名前で引かず、ページを決めてから引くこと。
 担当 spec は version-info-menu（要件 9.18）。
@@ -2130,9 +2130,9 @@ priority = "B7"
 values = []
 links = []
 note = """
-実装済み（所在の解決のみ）。areka-ghost の catalog::list_balloons がこの欄を読み（無ければ readme.txt）、それがバルーンのフォルダ最上位に実在するときだけその所在を Identity の readme として持つ。最上位でない名前（sub/x.txt・..）は「無し」とする。
-開くのは説明書の窓で、右クリックのメニューの「情報」の「説明書」と \\![open,readme] が、窓の「バルーン」のタブにこの説明書を出す。
-壊れ方: 無い。記録: なし（ファイルが無いのは異常ではない）。
+実装済み（所在の解決のみ）。areka-ghost の catalog::list_balloons がこの欄を読み、それがバルーンのフォルダ最上位に実在すればその所在を Identity の readme として持つ。欄が無いか、指すファイルが最上位に無い（sub/x.txt・.. を含む）ときは、readme.md を先頭にする 9 つの名前（crates/areka-parsers の package::README_NAMES）から最上位に在る最初のものを持つ。
+開くのは説明書の窓で、右クリックのメニューの「情報」の「説明書」と \\![open,readme] が、窓の「バルーン」のタブにこの説明書を出す。名前が .md・.markdown なら Markdown として、ほかは字のまま出す。
+壊れ方: 無い。記録: 説明書の窓に出すとき、欄が指すファイルが無く別の名前を選んでいれば warn!（readme_key_missing）を残す。候補がどれも無いときは残さない（異常ではない）。
 根拠の場所: crates/areka-ghost/src/catalog.rs の Identity.readme。
 同じ名前の見出しがゴースト・シェル・バルーン・プラグイン・ヘッドラインの descript のそれぞれにある。名前で引かず、ページを決めてから引くこと。
 担当 spec は areka-P0-baseware-root-layout（要件 2.4）。
@@ -3279,8 +3279,8 @@ priority = "B7"
 values = []
 links = []
 note = """
-実装済み。説明書の窓がゴーストの descript のこの欄を読み、説明書のバイト列の文字コードを決める（areka-ghost の catalog::readme_charset が欄の値を取り、areka-parsers の charset::readme の decode_readme が BOM・欄の値・UTF-8・Shift_JIS の順で読み解く）。読み込みは areka の menu/readme_load.rs が専用のスレッドで行う。
-壊れ方: 無い。欄が無い・名前を解けないときは UTF-8 と Shift_JIS の自動判定へ落ち、読み解けなかったことは記録に残る。
+実装済み。説明書の窓がゴーストの descript のこの欄を読み、説明書のバイト列の文字コードを決める（areka-ghost の catalog::readme_charset が欄の値を取り、areka-parsers の charset::readme の decode_readme が BOM・説明書の 1 行目の `charset,` の指定・欄の値・UTF-8・Shift_JIS の順で読み解く）。読み込みは areka の menu/readme_load.rs が専用のスレッドで行う。
+壊れ方: 無い。欄が無い・名前を解けないときは UTF-8 と Shift_JIS の自動判定へ落ち、読み解けなかったことは記録に残る。1 行目の指定は窓に出さない。
 根拠の場所: crates/areka-parsers/src/charset/readme.rs の decode_readme、crates/areka-ghost/src/catalog.rs の readme_charset、crates/areka/src/menu/readme_load.rs。
 同じ綴りの見出しがゴースト・シェル・バルーン・プラグイン・ヘッドラインセンサの descript の 5 ページにある。プラグインとヘッドラインセンサは説明書の窓に出さないので、読まれないままである。同じページの `charset` は別の欄で、areka-parsers の charset::prescan_charset が読む。名前で引かず、ページを決めてから引くこと。
 担当 spec は version-info-menu（要件 9.18）。
@@ -3295,11 +3295,11 @@ priority = "B7"
 values = []
 links = []
 note = """
-実装済み。areka-parsers の package::resolve がこの欄を読み、マウントの readme として持つ。右クリックのメニューの「情報」の「説明書」と \\![open,readme] が、その名前をゴーストの置き場に継ぎ足したファイルを、説明書の窓の「ゴースト」のタブに文字だけで出す。欄が無いときは readme.txt を使い、readme.txt も無く readme.md だけあるときはそれを字のままで出す。Windows App Runtime が無いパソコンでは窓を使わず、既定の関連付けのアプリで開く。
-壊れ方: 無い。欄が指すファイルが実在しないときは、メニューの「説明書」の項目を灰色で出す（枠は消さない）。
-ログ: ファイルが無いときは debug! を、開けなかったときはパスと符号を添えた error! を残す。
+実装済み。areka-parsers の package::resolve がこの欄を読み、マウントの readme として持つ。右クリックのメニューの「情報」の「説明書」と \\![open,readme] が、その名前をゴーストの置き場に継ぎ足したファイルを、説明書の窓の「ゴースト」のタブに出す（名前が .md・.markdown なら Markdown として、ほかは字のまま）。欄が無いか、指すファイルが無いときは、readme.md・read me.md・readme.markdown・readme.txt・readme.1st・read me.txt・README・お読みください.txt・はじめにお読みください.txt の順で在る最初のものを使う。Windows App Runtime が無いパソコンでは窓を使わず、既定の関連付けのアプリで開く（このときの 9 つの名前は Markdown でないものが先）。
+壊れ方: 無い。候補がどれも無いときは、メニューの「説明書」の項目を灰色で出す（枠は消さない）。
+ログ: 欄が指すファイルが無く別の名前を選んだときは warn! を、候補がどれも無いときは debug! を、開けなかったときはパスと符号を添えた error! を残す。
 根拠の場所: crates/areka-parsers/src/package/model.rs の MountModel.readme。読む側は crates/areka-session/src/readme.rs。
-列挙の読み手: areka-ghost の catalog::list_ghosts もこの欄を読み（無ければ readme.txt）、ゴーストのフォルダ最上位に実在するときだけその所在を Identity の readme として持つ（所在の解決のみで開かない・areka-P0-baseware-root-layout 要件 2.4）。
+列挙の読み手: areka-ghost の catalog::list_ghosts もこの欄を読み（無いか指すファイルが無ければ上の 9 つの名前）、ゴーストのフォルダ最上位に実在するものの所在を Identity の readme として持つ（所在の解決のみで開かない・areka-P0-baseware-root-layout 要件 2.4）。
 同じ名前の見出しがバルーン・シェル・プラグイン・ヘッドラインの descript にもある。名前で引かず、ページを決めてから引くこと。
 束: 配布物の素性と説明文・正典どおりに動く（先に要る仕組み: 資産の素性を保持する場所）。束の順位: 78——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。実装済みへ移したので、下位区分を「読む経路が無い」（順位 45）から同じ束の実装済みの行と同じ綴りへ揃えた（同じ台帳の descript_shell の name,シェル名 が先例）。priority の欄は道具（priority-apply）が linkage.md と briefing.md から書き戻す値なので手で触っていない。下位区分が動いたぶんの順位の付け直しは統合担当（ukadoc-coverage-roadmap）の持ち分である。
 """
@@ -3836,7 +3836,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる。記録: なし。areka にはヘッドラインセンサの descript.txt を読む経路がファイルごと無い。名前として残っているのは areka-sylphya の vocab::DOTTED_ROOTS が持つ `headlinelist` だけで、これはプロパティの語彙の枝を予約しているに過ぎず、設定ファイルの解釈には繋がっていない。ファイル全体が読まれずに終わるので、記述単位の仕訳はしない。
-同じ綴りの見出しはゴースト・シェル・バルーン・プラグイン・ヘッドラインセンサの descript の 5 ページにあり、5 つとも読む経路が無い点で揃う。ただし揃う理由は同じではない——ゴースト・シェル・バルーンの descript は areka が実際に開いて読むファイルで、その中でこの欄だけが引かれない。プラグインとヘッドラインセンサの descript はファイルごと開かれないので、欄を選ばず全滅する。この項目は後者（ファイルごと開かれない）の側である。名前で引かず、ページを決めてから引くこと。
+同じ綴りの見出しはゴースト・シェル・バルーン・プラグイン・ヘッドラインセンサの descript の 5 ページにあり、読まれ方は割れる——ゴースト・シェル・バルーンのこの欄は説明書の窓が読む。プラグインとヘッドラインセンサの descript はファイルごと開かれないので、この欄も読まれない。この項目は後者の側である。名前で引かず、ページを決めてから引くこと。
 束: 配布者向け・プラグイン・ヘッドライン（要件 8.4 の既定）・読む経路が無い（先に要る仕組み: プラグインとヘッドラインの仕組み）。束の順位: 55——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -3849,7 +3849,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる。記録: なし。areka にはヘッドラインセンサの descript.txt を読む経路がファイルごと無い。名前として残っているのは areka-sylphya の vocab::DOTTED_ROOTS が持つ `headlinelist` だけで、これはプロパティの語彙の枝を予約しているに過ぎず、設定ファイルの解釈には繋がっていない。ファイル全体が読まれずに終わるので、記述単位の仕訳はしない。
-同じ綴りの見出しがゴースト・シェル・バルーンの descript にもあり、本ページを含めて 5 ページに並ぶ。5 ページとも読まれずに終わるが、そうなる理由は割れる——ゴースト・シェル・バルーンの descript は areka が開いて読むファイルで、その中でこの欄だけが引かれない。プラグインとヘッドラインセンサの descript はファイルごと開かれない。別ドメインに同じ綴りの項目は無い（SHIORI の資源の側にある `readmebutton.caption` は説明文を開くボタンの見出しで、別の項目である）。名前で引かず、ページを決めてから引くこと。
+同じ綴りの見出しがゴースト・シェル・バルーンの descript にもあり、本ページを含めて 5 ページに並ぶ。読まれ方は割れる——ゴースト・シェル・バルーンのこの欄は areka が読み、説明書の窓に出すファイルを決める。プラグインとヘッドラインセンサの descript はファイルごと開かれないので、この欄も読まれない。別ドメインに同じ綴りの項目は無い（SHIORI の資源の側にある `readmebutton.caption` は説明文を開くボタンの見出しで、別の項目である）。名前で引かず、ページを決めてから引くこと。
 束: 配布者向け・プラグイン・ヘッドライン（要件 8.4 の既定）・読む経路が無い（先に要る仕組み: プラグインとヘッドラインの仕組み）。束の順位: 55——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -4199,7 +4199,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる。記録: なし。areka にはプラグインの descript.txt を読む経路がファイルごと無い。名前として残っているのは areka-sylphya の vocab::DOTTED_ROOTS が持つ `pluginlist` だけで、これはプロパティの語彙の枝を予約しているに過ぎず、設定ファイルの解釈には繋がっていない。ファイル全体が読まれずに終わるので、記述単位の仕訳はしない。
-同じ綴りの見出しはゴースト・シェル・バルーン・プラグイン・ヘッドラインセンサの descript の 5 ページにあり、5 つとも読む経路が無い点で揃う。ただし揃う理由は同じではない——ゴースト・シェル・バルーンの descript は areka が実際に開いて読むファイルで、その中でこの欄だけが引かれない。プラグインとヘッドラインセンサの descript はファイルごと開かれないので、欄を選ばず全滅する。この項目は後者（ファイルごと開かれない）の側である。名前で引かず、ページを決めてから引くこと。
+同じ綴りの見出しはゴースト・シェル・バルーン・プラグイン・ヘッドラインセンサの descript の 5 ページにあり、読まれ方は割れる——ゴースト・シェル・バルーンのこの欄は説明書の窓が読む。プラグインとヘッドラインセンサの descript はファイルごと開かれないので、この欄も読まれない。この項目は後者の側である。名前で引かず、ページを決めてから引くこと。
 束: 配布者向け・プラグイン・ヘッドライン（要件 8.4 の既定）・読む経路が無い（先に要る仕組み: プラグインとヘッドラインの仕組み）。束の順位: 55——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -4212,7 +4212,7 @@ values = []
 links = []
 note = """
 壊れ方: 黙って壊れる。記録: なし。areka にはプラグインの descript.txt を読む経路がファイルごと無い。名前として残っているのは areka-sylphya の vocab::DOTTED_ROOTS が持つ `pluginlist` だけで、これはプロパティの語彙の枝を予約しているに過ぎず、設定ファイルの解釈には繋がっていない。ファイル全体が読まれずに終わるので、記述単位の仕訳はしない。
-同じ綴りの見出しがゴースト・シェル・バルーンの descript にもあり、本ページを含めて 5 ページに並ぶ。5 ページとも読まれずに終わるが、そうなる理由は割れる——ゴースト・シェル・バルーンの descript は areka が開いて読むファイルで、その中でこの欄だけが引かれない。プラグインとヘッドラインセンサの descript はファイルごと開かれない。別ドメインに同じ綴りの項目は無い（SHIORI の資源の側にある `readmebutton.caption` は説明文を開くボタンの見出しで、別の項目である）。名前で引かず、ページを決めてから引くこと。
+同じ綴りの見出しがゴースト・シェル・バルーンの descript にもあり、本ページを含めて 5 ページに並ぶ。読まれ方は割れる——ゴースト・シェル・バルーンのこの欄は areka が読み、説明書の窓に出すファイルを決める。プラグインとヘッドラインセンサの descript はファイルごと開かれないので、この欄も読まれない。別ドメインに同じ綴りの項目は無い（SHIORI の資源の側にある `readmebutton.caption` は説明文を開くボタンの見出しで、別の項目である）。名前で引かず、ページを決めてから引くこと。
 束: 配布者向け・プラグイン・ヘッドライン（要件 8.4 の既定）・読む経路が無い（先に要る仕組み: プラグインとヘッドラインの仕組み）。束の順位: 55——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -4554,7 +4554,7 @@ links = []
 note = """
 壊れ方: 黙って壊れる。記録: debug!。areka-parsers の charset::prescan_charset が大小文字を無視して引き、同 package::read_bindgroup_defaults と areka-ghost の config::resolve_shell_name がシェルの descript を読むときの文字コードとして使う。
 同じ名前の見出しが本台帳の別ページにも並ぶ——ゴースト・バルーン・プラグイン・ヘッドライン・インストール指示・surfaces.txt・surfacetable.txt である。読み手はページごとに別なので状態も割れる。名前で引かず、ページを決めてから引くこと。
-同じページの `readme.charset` は説明文の側の宣言で、areka には読む経路が無い。名前は似ているが別の欄である。
+同じページの `readme.charset` は説明書のファイルの文字コードの宣言で、説明書の窓が読む。名前は似ているが別の欄である。
 宣言された綴りを解けないときは、呼ぶ側が決めた既定の文字コードへ静かに落ちる（areka-parsers の charset::decode）。落とすときに元の綴りを添えた記録が出るが、段は控えめで、areka の main が既定とする記録の水準では見えない。宣言と違う読み方をされたことに利用者は気づけず、文字化けだけが起きる——これが上の段を選んだ根拠である。
 文字コードを一手に引き受ける areka-P0-charset-canon の brief は、この欄を範囲にも範囲外にも挙げていない。担当は決まっていない。
 束: 定義ファイルの文字コード・動くが解けない綴りは黙って既定へ落ちる（先に要る仕組み: 定義ファイルの文字コードの前走査）。束の順位: 46——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
@@ -5437,8 +5437,8 @@ priority = "B7"
 values = []
 links = []
 note = """
-実装済み。説明書の窓がシェルの descript のこの欄を読み、説明書のバイト列の文字コードを決める（areka-ghost の catalog::readme_charset が欄の値を取り、areka-parsers の charset::readme の decode_readme が BOM・欄の値・UTF-8・Shift_JIS の順で読み解く）。読み込みは areka の menu/readme_load.rs が専用のスレッドで行う。
-壊れ方: 無い。欄が無い・名前を解けないときは UTF-8 と Shift_JIS の自動判定へ落ち、読み解けなかったことは記録に残る。
+実装済み。説明書の窓がシェルの descript のこの欄を読み、説明書のバイト列の文字コードを決める（areka-ghost の catalog::readme_charset が欄の値を取り、areka-parsers の charset::readme の decode_readme が BOM・説明書の 1 行目の `charset,` の指定・欄の値・UTF-8・Shift_JIS の順で読み解く）。読み込みは areka の menu/readme_load.rs が専用のスレッドで行う。
+壊れ方: 無い。欄が無い・名前を解けないときは UTF-8 と Shift_JIS の自動判定へ落ち、読み解けなかったことは記録に残る。1 行目の指定は窓に出さない。
 根拠の場所: crates/areka-parsers/src/charset/readme.rs の decode_readme、crates/areka-ghost/src/catalog.rs の readme_charset、crates/areka/src/menu/readme_load.rs。
 同じ綴りの見出しがゴースト・シェル・バルーン・プラグイン・ヘッドラインセンサの descript の 5 ページにある。プラグインとヘッドラインセンサは説明書の窓に出さないので、読まれないままである。同じページの `charset` は別の欄で、areka-parsers の charset::prescan_charset が読む。名前で引かず、ページを決めてから引くこと。
 担当 spec は version-info-menu（要件 9.18）。
@@ -5453,9 +5453,9 @@ priority = "B7"
 values = []
 links = []
 note = """
-実装済み（所在の解決のみ）。areka-ghost の catalog::list_shells がこの欄を読み（無ければ readme.txt）、それがシェルのフォルダ最上位に実在するときだけその所在を Identity の readme として持つ。最上位でない名前（sub/x.txt・..）は「無し」とする。
-開くのは説明書の窓で、右クリックのメニューの「情報」の「説明書」と \\![open,readme] が、窓の「シェル」のタブにこの説明書を出す。
-壊れ方: 無い。記録: なし（ファイルが無いのは異常ではない）。
+実装済み（所在の解決のみ）。areka-ghost の catalog::list_shells がこの欄を読み、それがシェルのフォルダ最上位に実在すればその所在を Identity の readme として持つ。欄が無いか、指すファイルが最上位に無い（sub/x.txt・.. を含む）ときは、readme.md を先頭にする 9 つの名前（crates/areka-parsers の package::README_NAMES）から最上位に在る最初のものを持つ。
+開くのは説明書の窓で、右クリックのメニューの「情報」の「説明書」と \\![open,readme] が、窓の「シェル」のタブにこの説明書を出す。名前が .md・.markdown なら Markdown として、ほかは字のまま出す。
+壊れ方: 無い。記録: 説明書の窓に出すとき、欄が指すファイルが無く別の名前を選んでいれば warn!（readme_key_missing）を残す。候補がどれも無いときは残さない（異常ではない）。
 根拠の場所: crates/areka-ghost/src/catalog.rs の Identity.readme。
 同じ名前の見出しがゴースト・シェル・バルーン・プラグイン・ヘッドラインの descript のそれぞれにある。名前で引かず、ページを決めてから引くこと。
 担当 spec は areka-P0-baseware-root-layout（要件 2.4）。

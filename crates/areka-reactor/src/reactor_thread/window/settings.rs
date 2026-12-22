@@ -15,6 +15,7 @@ use windows_reactor::{
     WindowVisuals,
 };
 
+use super::whole_window;
 use crate::api::{
     EditSerial, IntegerEntry, MAX_INTEGER_ENTRY, Notice, PageRequest, SettingControl, SettingId,
     SettingValue, SettingsItem, SettingsNotice, SettingsPage, SettingsPageId, SettingsSection,
@@ -514,11 +515,8 @@ impl Component for SettingsWindow {
                     .is_closable(false),
             );
         }
-        let root = Border::new()
-            .on_preview_key_down(on_key)
-            .content(navigation);
         context.window_visuals(WindowVisuals::new().client_size(CLIENT_WIDTH, CLIENT_HEIGHT));
-        context.window_frame(&window.title, root)
+        whole_window(context.window_frame(&window.title, navigation), on_key).into()
     }
 }
 

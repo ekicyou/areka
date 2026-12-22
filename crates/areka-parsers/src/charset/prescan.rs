@@ -5,7 +5,7 @@
 //! ほかの行の実エンコードに依存しない。宣言の位置は問わない。
 //! `areka-shiori-client` の `scan_charset_header` と揃うのは位置を問わない点だけで、
 //! 宣言が重なったときは違う（ここは最初の宣言を採り、あちらは SSP で測った後勝ち）。
-//! 公開面（`mod.rs`）は本モジュールを `pub` 公開しない（内部専用・消費側は `decode`）。
+//! 公開面（`mod.rs`）は本モジュールを `pub` 公開しない（内部専用・消費側は `decode` と `readme`）。
 
 /// ファイル全体の行の先読みで charset 宣言名を抽出する。
 ///
@@ -22,7 +22,7 @@
 ///
 /// 宣言がどの行にも見つからなければ「宣言なし」として `None` を返す。
 ///
-/// 純粋関数（環境非依存・panic せず・`Result` を返さない）。消費側は `decode`。
+/// 純粋関数（環境非依存・panic せず・`Result` を返さない）。消費側は `decode` と、1 行目だけを渡す `readme`。
 pub(super) fn prescan_charset(bytes: &[u8]) -> Option<String> {
     let after_bom = bytes.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(bytes);
 
