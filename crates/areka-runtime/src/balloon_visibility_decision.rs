@@ -163,6 +163,7 @@ fn apply_lifecycle_signals(
             TalkLifecycleSignal::ChoiceShown { .. } => {
                 state.talk_had_choice = true;
             }
+            TalkLifecycleSignal::TalkAppended { .. } => {}
             TalkLifecycleSignal::OriginMoved(notice) => {
                 // 動かすのは表示の終わりだけ。期限はトークの終わりの後にだけ在り、置き直しの知らせは
                 // トークが終わる前にしか届かない。

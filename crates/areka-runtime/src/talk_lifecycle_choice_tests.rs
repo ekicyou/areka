@@ -166,3 +166,92 @@ fn choices_in_any_scope_count_once() {
     );
     assert_eq!(count_choice_shown(&signals), 1, "{signals:?}");
 }
+
+/// 追記の合図の cue。
+fn append_cue() -> TalkCue {
+    cue(
+        "0",
+        CueCommand::command_carrier(areka_sakura::contract::APPEND_TAG_CARRIER, Vec::new()),
+    )
+}
+
+/// 追記の合図で、開始の直後（同じ cue の他の知らせより前）に 1 回だけ送る。
+#[test]
+fn append_cue_sends_talk_appended_right_after_talk_started() {
+    let (registered, rx) = registered();
+    let signals = run_talk(&registered, &rx, vec![append_cue(), text("0")]);
+    assert!(
+        matches!(
+            signals[..],
+            [
+                TalkLifecycleSignal::TalkStarted { .. },
+                TalkLifecycleSignal::TalkAppended {
+                    at: dola::TimePoint::ZERO
+                },
+                TalkLifecycleSignal::DisplayEndAt { .. },
+                TalkLifecycleSignal::TalkEnded { .. },
+            ]
+        ),
+        "{signals:?}"
+    );
+}
+
+/// 追記の合図の無いトークでは送らない。
+#[test]
+fn talk_without_append_cue_sends_no_talk_appended() {
+    let (registered, rx) = registered();
+    let signals = run_talk(&registered, &rx, vec![text("0")]);
+    assert!(
+        !signals
+            .iter()
+            .any(|s| matches!(s, TalkLifecycleSignal::TalkAppended { .. })),
+        "{signals:?}"
+    );
+}
+
+/// 時計が 4,200 ms を指す受け口で 1 トークを回す。`before` を流し、待ちの始まりを 2 回告げ、`after` を流す。
+fn run_waiting_talk(before: Vec<TalkCue>, after: Vec<TalkCue>) -> Vec<TalkLifecycleSignal> {
+    let (tx, rx) = channel();
+    let registered = BalloonLifecycleSink::new(
+        tx,
+        TalkClock::new(std::sync::Arc::new(|| {
+            dola::TimePoint::ZERO + dola::TimeSpan::from_millis(4_200)
+        })),
+    );
+    let mut sink: Box<dyn BootCueSink> = registered.clone_box();
+    for c in before {
+        sink.emit(c);
+    }
+    sink.choice_wait_began();
+    sink.choice_wait_began();
+    for c in after {
+        sink.emit(c);
+    }
+    drop(sink);
+    rx.try_iter().collect()
+}
+
+/// 選択肢の合図の無いトーク（引き継いだ待ち）でも、待ちの始まりで今の時刻の知らせを 1 回送る。
+#[test]
+fn choice_wait_began_sends_choice_shown_once_at_the_current_time() {
+    let signals = run_waiting_talk(vec![append_cue()], vec![choice("0", "OnA")]);
+    assert_eq!(count_choice_shown(&signals), 1, "{signals:?}");
+    let now = dola::TimePoint::ZERO + dola::TimeSpan::from_millis(4_200);
+    assert!(
+        signals.contains(&TalkLifecycleSignal::ChoiceShown { at: now }),
+        "{signals:?}"
+    );
+}
+
+/// 選択肢の合図で送った後の待ちの始まりは、もう送らない。
+#[test]
+fn choice_wait_began_after_a_choice_cue_sends_nothing_more() {
+    let signals = run_waiting_talk(vec![choice("0", "OnA")], Vec::new());
+    assert_eq!(count_choice_shown(&signals), 1, "{signals:?}");
+    assert!(
+        signals.contains(&TalkLifecycleSignal::ChoiceShown {
+            at: dola::TimePoint::ZERO
+        }),
+        "{signals:?}"
+    );
+}
