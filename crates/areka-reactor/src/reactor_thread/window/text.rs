@@ -1,6 +1,5 @@
 //! 文章の窓の部品と、開いている文章の窓の取っ手の控え。
 
-use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -13,9 +12,8 @@ use windows_reactor::{
     TextWrapping, VerticalAlignment, View, ViewContext, VirtualKey, WindowVisuals,
 };
 
-use crate::api::{
-    Block, BlockBody, CopyButton, TabBody, TextTab, TextWindowDescription, TextWindowId,
-};
+use super::blocks;
+use crate::api::{CopyButton, TabBody, TextTab, TextWindowDescription, TextWindowId};
 use crate::bindings::{Clipboard, DataPackage, HWND};
 
 thread_local! {
@@ -86,31 +84,12 @@ fn forget(id: TextWindowId, own: Option<HWND>) {
     });
 }
 
-/// 1 つの文章として出す字。
-fn shown_text(body: &TabBody) -> Cow<'_, str> {
+/// タブの中身の大きさ（バイト）。
+fn body_bytes(body: &TabBody) -> usize {
     match body {
-        TabBody::Plain(text) => Cow::Borrowed(text),
-        TabBody::Blocks(blocks) => Cow::Owned(blocks_text(blocks)),
+        TabBody::Plain(text) => text.len(),
+        TabBody::Blocks(blocks) => blocks::text_bytes(blocks),
     }
-}
-
-fn blocks_text(blocks: &[Block]) -> String {
-    let lines: Vec<String> = blocks
-        .iter()
-        .filter_map(|block| match &block.body {
-            BlockBody::Text(runs) => Some(runs.iter().map(|run| run.text.as_str()).collect()),
-            BlockBody::Code(text) | BlockBody::Link { text, .. } => Some(text.clone()),
-            BlockBody::Table { rows, .. } => Some(
-                rows.iter()
-                    .flatten()
-                    .map(|cell| blocks_text(cell))
-                    .collect::<Vec<_>>()
-                    .join("\n"),
-            ),
-            BlockBody::Image(_) | BlockBody::Rule => None,
-        })
-        .collect();
-    lines.join("\n")
 }
 
 const PADDING: f64 = 12.0;
@@ -122,17 +101,21 @@ const CLIENT_HEIGHT: f64 = 640.0;
 const ZOOMS: [u32; 8] = [50, 75, 100, 125, 150, 200, 300, 400];
 /// 新しく開いた窓の拡大率（100%）の番号。
 const DEFAULT_ZOOM: usize = 2;
-const BODY_FONT_SIZE: f64 = 14.0;
+pub(super) const BODY_FONT_SIZE: f64 = 14.0;
 
 /// 拡大率を掛けた字の大きさ。
-fn zoomed(size: f64, zoom: usize) -> f64 {
+pub(super) fn zoomed(size: f64, zoom: usize) -> f64 {
     size * f64::from(ZOOMS[zoom]) / 100.0
 }
 
-/// 1 つの文章のタブの字。下の端の文が無いタブは拡大率を選べないので、OS の既定の大きさのまま。
-fn text_view(tab: &TextTab, zoom: usize) -> View {
+/// タブの中身。下の端の文が無い 1 つの文章は拡大率を選べないので、OS の既定の大きさのまま。
+fn body_view(tab: &TextTab, zoom: usize) -> View {
+    let text = match &tab.body {
+        TabBody::Plain(text) => text,
+        TabBody::Blocks(blocks) => return blocks::stack(blocks, zoom).into(),
+    };
     let text = TextBlock::new()
-        .text(&*shown_text(&tab.body))
+        .text(text)
         .is_text_selection_enabled(true)
         .text_wrapping(TextWrapping::Wrap);
     if tab.status.is_some() {
@@ -279,7 +262,7 @@ impl Component for TextWindow {
                         .text
                         .tabs
                         .iter()
-                        .map(|t| shown_text(&t.body).len())
+                        .map(|t| body_bytes(&t.body))
                         .sum::<usize>(),
                     "[window::text::TextWindow::update] the text window opened"
                 );
@@ -361,7 +344,7 @@ impl Component for TextWindow {
                             .into(),
                     );
                 }
-                rows.push(text_view(tab, self.zoom));
+                rows.push(body_view(tab, self.zoom));
                 let content = Border::new()
                     .is_tab_stop(true)
                     .on_preview_key_down(on_key.clone())

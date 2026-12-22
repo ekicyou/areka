@@ -1,7 +1,5 @@
 use super::*;
-use crate::api::{
-    Block, BlockBody, BlockImage, CellAlign, CopyButton, TabBody, TextRun, TextTab, TextWindowId,
-};
+use crate::api::{Block, BlockBody, CopyButton, TabBody, TextRun, TextTab, TextWindowId};
 
 fn description(body: &str) -> TextWindowDescription {
     TextWindowDescription {
@@ -130,53 +128,45 @@ fn the_window_opens_at_720_by_640_dip() {
     assert_eq!((CLIENT_WIDTH, CLIENT_HEIGHT), (720.0, 640.0));
 }
 
-fn block(body: BlockBody) -> Block {
-    Block {
-        depth: 0,
-        quoted: false,
-        heading: 0,
-        marker: String::new(),
-        body,
-    }
-}
-
-fn run(text: &str) -> TextRun {
-    TextRun {
-        text: text.to_string(),
-        bold: false,
-        italic: false,
+fn block_tab(text: &str) -> TextTab {
+    TextTab {
+        heading: "塊".to_string(),
+        body: TabBody::Blocks(vec![Block {
+            depth: 0,
+            quoted: false,
+            heading: 1,
+            marker: String::new(),
+            body: BlockBody::Text(vec![TextRun {
+                text: text.to_string(),
+                bold: false,
+                italic: false,
+            }]),
+        }]),
+        status: Some("README.md".to_string()),
+        copy: None,
     }
 }
 
 #[test]
-fn a_block_tab_shows_only_its_text_as_one_text() {
-    let cell = |text: &str| vec![block(BlockBody::Text(vec![run(text)]))];
-    let body = TabBody::Blocks(vec![
-        block(BlockBody::Text(vec![run("見"), run("出し")])),
-        block(BlockBody::Rule),
-        block(BlockBody::Image(BlockImage {
-            bytes: Vec::new().into(),
-            width: 1,
-            name: "絵".to_string(),
-            fallback: "代わり".to_string(),
-            source: "a.png".to_string(),
-        })),
-        block(BlockBody::Code("code".to_string())),
-        block(BlockBody::Table {
-            aligns: vec![CellAlign::Left; 2],
-            rows: vec![vec![cell("左"), cell("右")]],
-        }),
-        block(BlockBody::Link {
-            text: "配布元".to_string(),
-            url: "https://example.com/".to_string(),
-        }),
-    ]);
-    assert_eq!(shown_text(&body), "見出し\ncode\n左\n右\n配布元");
+fn a_block_tab_is_built_from_its_blocks_at_the_chosen_zoom() {
+    let view = format!("{:?}", body_view(&block_tab("題名"), 5));
+    for part in ["RichTextBlock", "題名", "F64(56.0)"] {
+        assert!(view.contains(part), "{part}: {view}");
+    }
 }
 
 #[test]
 fn a_plain_tab_shows_its_text_as_is() {
-    assert_eq!(shown_text(&TabBody::Plain("a\n\nb".to_string())), "a\n\nb");
+    let text = "# a\n\n**b**";
+    let view = format!("{:?}", body_view(&description(text).tabs[1], DEFAULT_ZOOM));
+    assert!(view.contains(&format!("{text:?}")), "{view}");
+    assert!(!view.contains("RichTextBlock"), "{view}");
+}
+
+#[test]
+fn the_logged_size_is_the_length_of_the_text() {
+    assert_eq!(body_bytes(&TabBody::Plain("字a".to_string())), 4);
+    assert_eq!(body_bytes(&block_tab("題名").body), 6);
 }
 
 fn with_status(statuses: [Option<&str>; 2]) -> TextWindowDescription {
@@ -240,7 +230,7 @@ fn the_footer_is_absent_without_a_status_on_the_selected_tab() {
 #[test]
 fn the_zoom_scales_the_text_only_where_it_can_be_chosen() {
     let window = with_status([Some("readme.txt"), None]);
-    let size = |tab: usize, zoom| format!("{:?}", text_view(&window.tabs[tab], zoom));
+    let size = |tab: usize, zoom| format!("{:?}", body_view(&window.tabs[tab], zoom));
     for (zoom, points) in [(0, "F64(7.0)"), (2, "F64(14.0)"), (7, "F64(56.0)")] {
         let zoomed = size(0, zoom);
         assert!(zoomed.contains(points), "{zoomed}");
