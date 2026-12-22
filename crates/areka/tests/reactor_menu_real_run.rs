@@ -64,6 +64,7 @@ const OPENED: &str = "event=\"reactor_part_opened\"";
 const HELD: &str = "event=\"mouse_held_by_menu\"";
 const SHIORI_REQUEST: &str = "event=\"shiori_request\"";
 const MOUSE_PRESSES: [&str; 3] = ["id=OnMouseDown", "id=OnMouseUp", "id=OnMouseClick"];
+const PICKED_LABEL: &str = "シェル位置初期化";
 const PICKED_FRAME: &str = "frame=ResetPosition";
 const PICKED_ACTION: &str = "event=\"reset_pos_menu_outcome\"";
 const GUIDE_LABEL: &str = "Windows App Runtime のご案内...";
@@ -300,10 +301,10 @@ fn leaf_after_bands(samples: &[(i32, Option<[i32; 4]>)]) -> Option<i32> {
     (span * 2 > row * 5).then_some(first + step)
 }
 
-/// 案内の項目と区切り線の次から最初のサブメニューでない項目までの、下の矢印の回数（区切り線は飛ばす）。
-fn downs_to_first_leaf(entries: &[(String, bool)]) -> Option<usize> {
+/// 名前が `label` でサブメニューでない項目までの、下の矢印の回数（区切り線は飛ばす）。
+fn downs_to(entries: &[(String, bool)], label: &str) -> Option<usize> {
     let separator = |(label, sub): &(String, bool)| label.is_empty() && !sub;
-    let at = (2..entries.len()).find(|&i| !separator(&entries[i]) && !entries[i].1)?;
+    let at = entries.iter().position(|e| e.0 == label && !e.1)?;
     Some(entries[..=at].iter().filter(|e| !separator(e)).count())
 }
 
@@ -599,8 +600,8 @@ fn win32_fallback_puts_the_guide_first_and_a_chosen_item_acts_once() {
         "fg={fg:#x} fg_is_menu_thread={}",
         thread_of(fg) == popup.tid
     ));
-    let downs = downs_to_first_leaf(&entries)
-        .unwrap_or_else(|| panic!("見出しの次の項目が無い: {entries:?}"));
+    let downs = downs_to(&entries, PICKED_LABEL)
+        .unwrap_or_else(|| panic!("「{PICKED_LABEL}」が無い: {entries:?}"));
     // メニューは押した点に開くので、カーソルが項目に乗ったままだと下の矢印の数え始めがずれる。
     park_cursor(trial_point().1);
     sleep(MENU_GAP);
@@ -650,32 +651,25 @@ fn leaf_after_bands_lands_one_step_below_the_last_heading() {
 }
 
 #[test]
-fn downs_count_items_up_to_the_first_leaf_after_the_guide() {
+fn downs_count_items_up_to_the_named_leaf() {
     let e = |label: &str, sub: bool| (label.to_owned(), sub);
     let menu = [
         e(GUIDE_LABEL, false),
         e("", false),
         e("ゴースト", true),
-        e("シェル", true),
-        e("シェル位置初期化", false),
+        e("交代モード", false),
         e("", false),
+        e("シェル", true),
+        e(PICKED_LABEL, false),
         e("終了", false),
     ];
-    assert_eq!(downs_to_first_leaf(&menu), Some(4));
-    let no_headings = [e(GUIDE_LABEL, false), e("", false), e("終了", false)];
-    assert_eq!(downs_to_first_leaf(&no_headings), Some(2));
-    let split = [
-        e(GUIDE_LABEL, false),
-        e("", false),
-        e("ゴースト", true),
-        e("", false),
-        e("説明書", false),
-    ];
-    assert_eq!(downs_to_first_leaf(&split), Some(3), "区切り線は数えない");
     assert_eq!(
-        downs_to_first_leaf(&[e(GUIDE_LABEL, false), e("", false), e("ゴースト", true)]),
-        None
+        downs_to(&menu, PICKED_LABEL),
+        Some(5),
+        "手前の項目は数え、区切り線は数えない"
     );
+    assert_eq!(downs_to(&menu, "シェル"), None, "サブメニューは選ばない");
+    assert_eq!(downs_to(&menu, "説明書"), None);
 }
 
 #[test]
