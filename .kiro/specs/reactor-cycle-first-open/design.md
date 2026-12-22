@@ -134,7 +134,7 @@ stateDiagram-v2
 
 - `.kiro/specs/reactor-cycle-first-open/measurements.md`（新）— 測りの記録と、直した後の実機の結果。
 
-どのソースも 1,000 行の目安に収まる（いちばん長い `reactor_real_run.rs` が 862 行 → 約 872 行）。
+どのソースも 1,000 行の目安に収まる（いちばん長い `reactor_real_run.rs` が 862 行 → 882 行）。
 
 ### 新しい知らせを見る所
 

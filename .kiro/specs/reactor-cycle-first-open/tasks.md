@@ -97,3 +97,4 @@
 - 3.2: `winui3_menu_opens_on_right_click_and_a_clicked_item_acts_once` が 1 回赤、その後は 3 回続けて緑。開いて 8.5 秒後にメニューが閉じ、その時の前面は reactor の外の窓だった。原因は特定できていない。足した知らせがメニューを閉じる道は、コードには見つからない。
 - 3.2: 通知領域の 2 本（`a_delayed_caption_…`・`right_click_and_keys_…`）が 1 回赤、回し直しで緑。アイコンのクリックが areka の記録に無く、原因は調べていない。
 - 3.2: 作業 1.2 の `reactor_real_run.rs:375` の赤は、くり返さなかった。
+- 最終検証（`2ddf32c05`・2026-12-22）: 全体テストは Rust のテストが緑（失敗 0）、検査の段が 2 つ赤で、2 つとも単独の回し直しで緑。「bindings api guard」は、Visual Studio の更新が Windows SDK 10.0.28000 を入れ直していた間に走り、`dbghelp.lib`（14:11〜14:37 に無かった）と `ucrt.lib`（14:16〜14:30 に無かった）を開けなかった。「perf loop selftest」は `invoke-perf-run.ps1` の `move-after-kill` が時間切れになった（原因は確かめていない）。
