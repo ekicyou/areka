@@ -1,4 +1,12 @@
-//! ログのファイルの日付と残す日数の判断。
+//! ログのファイルの日付と残す日数の判断と、古いログのファイルを消すこと。
+
+use std::path::Path;
+use std::{fs, io};
+
+use areka_sylphya::store::fs_backend;
+use areka_sylphya::{PersistKey, PersistScope, try_load_scope};
+
+use crate::boot_resolve::app_roots;
 
 /// 暦の 1 日。
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -67,6 +75,100 @@ fn day_number(d: Day) -> i64 {
         + year.div_euclid(400)
         + (month * 153 + 2) / 5
         + i64::from(d.day)
+}
+
+/// 記憶にある残す日数。値が無いか壊れていれば 7、記憶を読めなければ `None`。
+pub fn read_keep_days(app_profile_dir: &Path) -> Option<u64> {
+    let entries = try_load_scope(
+        PersistScope::App,
+        &app_roots(app_profile_dir),
+        &fs_backend(),
+    )?;
+    let remembered = entries
+        .into_iter()
+        .find_map(|(key, value)| (key == PersistKey::LogKeepDays).then_some(value));
+    let Some(text) = remembered else {
+        return Some(DEFAULT_KEEP_DAYS);
+    };
+    let days = parse_keep_days(&text);
+    if days.is_none() {
+        tracing::warn!(
+            event = "log_keep_days_invalid",
+            value = text.as_str(),
+            "[log_file] 覚えた残す日数が 1〜9999999999 の整数でないので、7 日とします"
+        );
+    }
+    Some(days.unwrap_or(DEFAULT_KEEP_DAYS))
+}
+
+/// 消す機会 1 回分。期限の切れたログのファイルを消す。
+pub(crate) fn prune(app_profile_dir: &Path, today: Day) {
+    prune_with(app_profile_dir, today, |path| fs::remove_file(path));
+}
+
+fn prune_with(app_profile_dir: &Path, today: Day, remove: impl Fn(&Path) -> io::Result<()>) {
+    let Some(keep_days) = read_keep_days(app_profile_dir) else {
+        tracing::warn!(
+            event = "log_keep_days_unread",
+            profile = %app_profile_dir.display(),
+            "[log_file] 記憶を読めず残す日数が分からないので、今回は古いログのファイルを消しません"
+        );
+        return;
+    };
+    let folder = app_profile_dir.join("logs");
+    let mut pruned = 0usize;
+    let mut failures = Vec::new();
+    match fs::read_dir(&folder) {
+        Ok(entries) => {
+            for entry in entries {
+                match entry.and_then(|entry| remove_if_expired(&entry, today, keep_days, &remove)) {
+                    Ok(removed) => pruned += usize::from(removed),
+                    Err(e) => failures.push(e.to_string()),
+                }
+            }
+        }
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return,
+        Err(e) => failures.push(e.to_string()),
+    }
+    if pruned > 0 {
+        tracing::info!(
+            event = "log_files_pruned",
+            count = pruned,
+            keep_days,
+            "[log_file] 古いログのファイルを消しました"
+        );
+    }
+    if let Some(reason) = failures.first() {
+        tracing::warn!(
+            event = "log_files_prune_failed",
+            count = failures.len(),
+            folder = %folder.display(),
+            reason = reason.as_str(),
+            "[log_file] 消せない古いログのファイルか、読めない項目がありました（次の機会にもう一度試みます）"
+        );
+    }
+}
+
+/// 期限の切れたログのファイルなら消す。`true` はここで消したこと。先に消えていれば `false`。
+fn remove_if_expired(
+    entry: &fs::DirEntry,
+    today: Day,
+    keep_days: u64,
+    remove: impl Fn(&Path) -> io::Result<()>,
+) -> io::Result<bool> {
+    let name = entry.file_name();
+    let expired = name
+        .to_str()
+        .and_then(day_of_file_name)
+        .is_some_and(|day| is_expired(day, today, keep_days));
+    if !expired || !entry.file_type()?.is_file() {
+        return Ok(false);
+    }
+    match remove(&entry.path()) {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(io::Error::new(e.kind(), format!("{}: {e}", name.display()))),
+    }
 }
 
 #[cfg(test)]
