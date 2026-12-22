@@ -19,7 +19,7 @@ pub struct TalkMeta {
     /// 窓に出た台本の中身（出口で封をする）。
     pub spoken: Option<Arc<SpokenTalk>>,
     /// 前のトークから引き継ぐ選択肢の待ち。
-    pub choice_carry: Option<ChoiceCarry>,
+    pub choice_carry: Option<Box<ChoiceCarry>>,
 }
 
 /// 前のトークから引き継ぐ選択肢の待ち。

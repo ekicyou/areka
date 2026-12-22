@@ -154,10 +154,10 @@ impl Rig {
             strict: self.strict,
             ..StartTalk::new(TalkId(id), script)
         };
-        start.meta.choice_carry = Some(ChoiceCarry {
+        start.meta.choice_carry = Some(Box::new(ChoiceCarry {
             choices: Vec::new(),
             timeout_directive: Some(DIRECTIVE),
-        });
+        }));
         self.fx.feed(DispatcherMsg::Start(start));
     }
 

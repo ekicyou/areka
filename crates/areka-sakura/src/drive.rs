@@ -277,7 +277,7 @@ where
                     &reads,
                     &self.system_vars,
                     hooks.judges.as_ref(),
-                    carry.as_ref(),
+                    carry.as_deref(),
                 );
                 let ledger = StrictLedger::new(hooks.ghost.clone(), &script, trace.pending);
                 self.strict_ledger = Some(Rc::new(RefCell::new(ledger)));
@@ -288,7 +288,7 @@ where
             None => compile_carrying(
                 &areka_parsers::sakura::parse(&script),
                 &self.system_vars,
-                carry.as_ref(),
+                carry.as_deref(),
             ),
         };
         self.carried = carry.map(|carry| carry.choices);

@@ -66,9 +66,11 @@ impl Rig {
             strict,
             ..StartTalk::new(TalkId(1), script)
         };
-        start.meta.choice_carry = carried.map(|ids| ChoiceCarry {
-            choices: ids.iter().map(|id| choice(id)).collect(),
-            timeout_directive: Some(DIRECTIVE),
+        start.meta.choice_carry = carried.map(|ids| {
+            Box::new(ChoiceCarry {
+                choices: ids.iter().map(|id| choice(id)).collect(),
+                timeout_directive: Some(DIRECTIVE),
+            })
         });
         assert!(rig.driver.handle(SakuraMsg::Start(start)).is_continue());
         rig

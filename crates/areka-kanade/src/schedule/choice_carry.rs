@@ -21,13 +21,13 @@ pub(super) fn settle(state: &mut State, actions: &mut [Action], config: &KanadeC
         _ => None,
     });
     let Some((start, head)) = next else {
-        super::trace_ledger_cleared(&left, "talk_start");
+        super::trace_ledger_cleared(&left, "not_carried");
         return;
     };
-    start.meta.choice_carry = Some(ChoiceCarry {
+    start.meta.choice_carry = Some(Box::new(ChoiceCarry {
         choices: Vec::new(),
         timeout_directive: left.timeout_directive,
-    });
+    }));
     let mut candidates = left.candidates;
     candidates.extend(head.choice_ids);
     let timeout_directive = head.choice_timeout.unwrap_or(left.timeout_directive);

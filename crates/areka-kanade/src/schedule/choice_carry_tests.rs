@@ -281,10 +281,10 @@ fn an_append_script_takes_over_the_wait_on_every_route() {
         assert_carried(&state, 10, &[CHOICE_ID, "追記1"], directive);
         assert_eq!(
             started(&actions).expect("再生の開始").meta.choice_carry,
-            Some(ChoiceCarry {
+            Some(Box::new(ChoiceCarry {
                 choices: Vec::new(),
                 timeout_directive: directive,
-            }),
+            })),
             "{route:?}"
         );
         let carried = logged_once(&events, Level::INFO, "choice_wait_carried");
@@ -322,6 +322,10 @@ fn the_translated_script_decides_the_carry() {
             cleared.fields.get("talk_id").map(String::as_str),
             Some("3"),
             "捨てたのは前のトークの帳簿"
+        );
+        assert_eq!(
+            cleared.fields.get("at").map(String::as_str),
+            Some("not_carried")
         );
         assert_not_logged(&events, "choice_wait_carried");
     }
