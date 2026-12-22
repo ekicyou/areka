@@ -1,12 +1,16 @@
-//! 補間の指定の在るまとめ（`VisualGroup::sampling`）の答えの画素（WARP・U8 と F16）。
+//! 補間の指定の在るまとめ（`VisualGroup::sampling`）の答えの画素（U8 と F16）。WARP で描く。強いせん断だけは実 GPU で
+//! 描く（WARP は作れる絵の上限が大きく、大きすぎる 1 枚でも失敗しない）。
 
 use super::super::*;
 use super::emit_test_support::*;
 use crate::bindings::{
-    D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_INTERPOLATION_MODE,
-    D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, D2D1_INTERPOLATION_MODE_LINEAR,
+    D2D1_COMPOSITE_MODE, D2D1_COMPOSITE_MODE_DESTINATION_IN, D2D1_COMPOSITE_MODE_SOURCE_OVER,
+    D2D1_INTERPOLATION_MODE, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC,
+    D2D1_INTERPOLATION_MODE_LINEAR,
 };
 use crate::ecs::graphics::color::ComposeMode;
+use crate::ecs::graphics::{GraphicsCore, render_tree_offscreen};
+use crate::ecs::test_support::capture_under_filter;
 use crate::numerics::Transform2D;
 use bevy_ecs::hierarchy::ChildOf;
 use windows_numerics::{Matrix3x2, Vector2};
@@ -97,6 +101,86 @@ fn widened_group_keeps_its_edge_pixels_opaque_and_does_not_bleed() {
                     );
                 }
             }
+        }
+    }
+}
+
+/// 不透明な白の 200×200 の上に、横へ 89.8 度せん断した 600×200 の黒いまとめを `mix` で重ねて実 GPU で描く。
+fn render_sheared(mode: ComposeMode, mix: D2D1_COMPOSITE_MODE, y: f32) -> (Pixels, String) {
+    let core = GraphicsCore::new().expect("実 GPU の装置");
+    let dc = core.device_context().unwrap().get();
+    let mut world = World::new();
+    let root = world
+        .spawn((Visual::default(), at(0.0, 0.0, 200.0, 200.0), mode))
+        .id();
+    world.spawn((
+        Visual::default(),
+        solid_on(dc, rect(0.0, 0.0, 200.0, 200.0), WHITE),
+        ChildOf(root),
+    ));
+    let g = world
+        .spawn((
+            Visual::default(),
+            at(-250.0, y, 600.0, 200.0),
+            VisualTransform(Transform2D {
+                mat: Matrix3x2 {
+                    m21: 89.8f32.to_radians().tan(),
+                    ..Matrix3x2::identity()
+                },
+                ..Transform2D::identity()
+            }),
+            VisualGroup {
+                sampling: Some(D2D1_INTERPOLATION_MODE_LINEAR),
+                ..VisualGroup::new(MixMode::Composite(mix))
+            },
+            ChildOf(root),
+        ))
+        .id();
+    world.spawn((
+        Visual::default(),
+        solid_on(dc, rect(0.0, 0.0, 600.0, 200.0), BLACK),
+        ChildOf(g),
+    ));
+    let mut pixels = None;
+    let log = capture_under_filter("error", || {
+        let device = core.d2d_device().unwrap().get();
+        let size = (200, 200);
+        let image =
+            render_tree_offscreen(device, &mut world, root, size, Matrix3x2::identity()).unwrap();
+        pixels = Some(Pixels {
+            width: image.width,
+            bytes: image.bytes,
+        });
+    });
+    (pixels.unwrap(), log)
+}
+
+#[test]
+fn strongly_sheared_group_is_drawn_without_an_error() {
+    for mode in [ComposeMode::U8, ComposeMode::F16] {
+        let (p, log) = render_sheared(mode, D2D1_COMPOSITE_MODE_SOURCE_OVER, 0.0);
+        assert_eq!(log, "", "{mode:?}");
+        // 絵は 1 行ごとに 286 画素だけ右へずれるので、1 行目を覆い、4 行目より下では右の外に在る。
+        for (color, x, y) in [
+            (BLACK, 100, 0),
+            (BLACK, 180, 0),
+            (WHITE, 0, 3),
+            (WHITE, 100, 100),
+            (WHITE, 199, 199),
+        ] {
+            pixel_near(&p, color, x, y);
+        }
+    }
+}
+
+#[test]
+fn erasing_sheared_group_outside_the_view_still_erases() {
+    for mode in [ComposeMode::U8, ComposeMode::F16] {
+        // 絵は上端で始まってすぐ右へ抜けるので、見える所には 1 画素も無い。
+        let (p, log) = render_sheared(mode, D2D1_COMPOSITE_MODE_DESTINATION_IN, -20.0);
+        assert_eq!(log, "", "{mode:?}");
+        for (x, y) in [(0, 0), (100, 100), (199, 199)] {
+            pixel_near(&p, [0, 0, 0, 0], x, y);
         }
     }
 }

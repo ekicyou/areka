@@ -4,6 +4,8 @@ mod builder_opacity_tests;
 #[cfg(test)]
 mod builder_segment_tests;
 #[cfg(test)]
+mod builder_sheet_tests;
+#[cfg(test)]
 mod builder_tests;
 mod clip_geometry;
 pub mod command;
