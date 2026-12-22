@@ -300,3 +300,158 @@ assertion `left == right` failed: 閉じた後の前面の窓が開く前の窓�
 2026-12-22T03:17:49.198764Z DEBUG actor{actor=reactor}: areka_reactor::reactor_thread::menu: [menu::on_opened] menu opened event="reactor_part_opened" ticket=0 x=960 y=568 rect=Some([940, 564, 1289, 678]) windows=1 open_ms=165 foreground_taken=false
 2026-12-22T03:17:57.582601Z DEBUG actor{actor=reactor}: areka_reactor::reactor_thread::menu: [menu::on_opened] menu opened event="reactor_part_opened" ticket=19 x=960 y=568 rect=Some([940, 564, 1289, 678]) windows=1 open_ms=71 foreground_taken=false
 ```
+
+## 直した後の全部の走り（作業 3.2）
+
+### 走りの条件
+
+| 項目 | 値 |
+| --- | --- |
+| 日時 | 2026-12-22（日本時間）。`reactor_real_run` は 12:21:05〜12:47:31、`reactor_menu_real_run` は 12:47:31〜12:53:00。下に写した行の時刻は UTC |
+| 測ったコミット | `fd1d9beea`（この枝）。走りの途中で記録だけのコミット `38937f23f` が入ったが、`crates` の差分は 0 行 |
+| ビルドの種類 | 開発用（dev、最適化なし） |
+| 机 | 排他テストの机だけ。ひとり占めは取っていない |
+| Windows App Runtime | 2.7.2.0（`reactor_runtime_check` の行の `found`） |
+| 走らせ方 | `AREKA_REACTOR_REAL_RUN=1` を付け、`--test-threads=1 --nocapture` で 1 本ずつ、全部を 1 回ずつ回した |
+| 何もせずに緑になった走り | 0 回（`skip:` の行は、走らせ直しも含めて 0 件） |
+
+生の記録は `target/reactor-cycle-first-open/` に置いた。全部の走りは `after-all-*.log`、走らせ直しは `after-all-rerun-*.log`、前面の窓の記録つきの 3 回は `after-pick-trace-*` である。コミットには入らない。
+
+### 結果のまとめ
+
+| 試験の実行ファイル | 緑 | 赤 | 走らせない印つき | 終了コード |
+| --- | --- | --- | --- | --- |
+| `reactor_real_run` | 61 本 | 2 本 | 2 本 | 101 |
+| `reactor_menu_real_run` | 4 本 | 2 本 | 0 本 | 101 |
+
+赤は 4 本だった。走らせ直すと 3 本が緑になり、1 本（`win32_fallback…`）は赤のまま残った。`present_cycle` は緑で、赤は 0 本である。
+
+### `reactor_real_run` の全結果
+
+実機の試験は 26 本で、緑 22 本、赤 2 本、走らせない印つき 2 本だった。画面を使わない補助の単体テスト 39 本は全部緑だった。
+
+| 試験 | 結果 |
+| --- | --- |
+| `absent_cycle_answers_unavailable_once_without_any_window` | 緑 |
+| `present_block_opens_and_closes_while_the_main_thread_is_blocked` | 緑 |
+| `present_cycle_opens_twenty_times_near_the_point_and_stops_cleanly` | 緑 |
+| `present_info_closes_with_areka_while_the_window_is_open` | 緑 |
+| `present_info_opens_raises_and_closes_only_the_window_on_close_request` | 緑 |
+| `present_pick_click_inside_the_shown_rect_selects_the_item_and_returns_foreground` | 緑 |
+| `present_readme_close_request_closes_only_the_readme_window` | 緑 |
+| `present_readme_opens_a_one_megabyte_readme_while_the_character_keeps_drawing` | 緑 |
+| `present_settings_closes_with_areka_while_the_window_is_open` | 緑 |
+| `present_settings_opens_raises_and_closes_only_the_window_on_close_request` | 緑 |
+| `probe::heading::probe_empty_heading_does_not_open_when_hovered` | 緑 |
+| `probe::probe_access_keys_are_recorded` | 緑 |
+| `probe::probe_alt_tab_windows_key_and_another_window_close_the_menu` | 緑 |
+| `probe::probe_escape_returns_foreground_and_keeps_the_stacking` | 緑 |
+| `probe::probe_keys_stacking_and_submenu_choice` | 緑 |
+| `probe::probe_menu_on_a_monitor_with_another_dpi` | 緑 |
+| `probe::probe_outside_click_on_the_character` | 緑 |
+| `probe::probe_work_area_corner_keeps_the_menu_and_submenu_inside` | 緑 |
+| `probe::theme::probe_theme_follows_the_dark_setting_and_a_switch_while_running` | 緑 |
+| `tray::actions::a_close_request_to_the_host_window_ends_every_ghost` | 緑 |
+| `tray::actions::a_close_request_to_the_icon_receiver_window_ends_every_ghost` | 緑 |
+| `tray::actions::a_delayed_caption_still_opens_the_menu_from_the_icon_and_an_outside_click_closes_it` | 赤 → 走らせ直して緑 |
+| `tray::actions::right_click_and_keys_open_the_menu_left_click_raises_only_that_ghost_and_taskkill_ends_all` | 赤 → 走らせ直して緑 |
+| `tray::icons_follow_two_ghosts_across_a_switch_and_are_gone_after_exit` | 緑 |
+| `tray::restart::icons_come_back_after_an_explorer_restart` | 走らせていない（開発者の承諾が要る印つき） |
+| `tray::restart::icons_follow_a_scale_change_and_its_restore` | 走らせていない（開発者の承諾が要る印つき） |
+
+### `reactor_menu_real_run` の全結果
+
+実機の試験は 3 本で、緑 1 本、赤 2 本だった。補助の単体テスト 3 本は全部緑だった。
+
+| 試験 | 結果 |
+| --- | --- |
+| `winui3_menu_opens_on_right_click_and_a_clicked_item_acts_once` | 赤 → 前面の窓の記録をつけて 3 回走らせ、3 回とも緑 |
+| `winui3_menu_closes_on_a_character_click_escape_and_alt_tab_without_choosing` | 緑 |
+| `win32_fallback_puts_the_guide_first_and_a_chosen_item_acts_once` | 赤 → 走らせ直しても赤 |
+
+### 約 1MB の説明書（5.1〜5.3）
+
+- **5.1**: 約 1MB の説明書の試験は緑だった。読み込んだ大きさは 1,051,488 バイトで、1 MiB（1,048,576 バイト）以上である。
+- **5.2**: 元の検体 `vendors/sample_ghost/emo2.nar` は変わっていない。走りの後の `git status` に出ず、中身のハッシュ（`96749ffe89b3659479298d632a9a0254e1533198`）は main のものと同じである。
+- **5.3**: `readme.md` を消すのは、`spawn_readme` に約 1MB の説明書を頼んだときだけである。頼む試験は 1 本だけで、頼まない `present_readme_close_request…` は緑だった。
+
+```text
+2026-12-22T03:26:51.007045Z DEBUG areka::menu::readme_load: event="readme_window_loaded" tabs=2 bytes=1051488 elapsed_ms=152
+```
+
+### 本物の右クリックのメニュー（4.1）
+
+`winui3_menu_opens…` は、全部の走りの 1 回が赤、後の 3 回が緑だった。緑の 3 回は、どれもメニューとサブメニュー 2 つが開き、押した「シェル位置初期化」が 1 回だけ動いて、終了コード 0 で終わった。`winui3_menu_closes…` は 1 回走らせて緑で、キャラクターのクリック・Esc・Alt+Tab のどれでも、何も選ばずに閉じた。
+
+緑の 3 回の、開いた記録と選んだ記録。
+
+```text
+2026-12-22T04:02:23.678924Z DEBUG actor{actor=reactor}: areka_reactor::reactor_thread::menu: [menu::on_opened] menu opened event="reactor_part_opened" ticket=0 x=2498 y=1157 rect=Some([2478, 1153, 2863, 2471]) windows=1 open_ms=484 foreground_taken=true
+2026-12-22T04:03:10.043632Z  INFO areka::menu::trigger: [menu] selected event="menu_selected" scope=0 frame=ResetPosition id=4
+2026-12-22T04:03:51.526935Z DEBUG actor{actor=reactor}: areka_reactor::reactor_thread::menu: [menu::on_opened] menu opened event="reactor_part_opened" ticket=0 x=2498 y=1157 rect=Some([2478, 1153, 2863, 2471]) windows=1 open_ms=236 foreground_taken=true
+2026-12-22T04:04:35.338118Z  INFO areka::menu::trigger: [menu] selected event="menu_selected" scope=0 frame=ResetPosition id=4
+2026-12-22T04:05:28.700288Z DEBUG actor{actor=reactor}: areka_reactor::reactor_thread::menu: [menu::on_opened] menu opened event="reactor_part_opened" ticket=0 x=2498 y=1157 rect=Some([2478, 1153, 2863, 2471]) windows=1 open_ms=496 foreground_taken=true
+2026-12-22T04:06:14.190228Z  INFO areka::menu::trigger: [menu] selected event="menu_selected" scope=0 frame=ResetPosition id=4
+```
+
+`winui3_menu_closes…` の閉じた記録（キャラクターのクリック・Esc・Alt+Tab の順）。
+
+```text
+2026-12-22T03:49:05.326636Z DEBUG areka::menu::trigger: [menu] dismissed event="menu_dismissed" scope=0
+2026-12-22T03:49:08.523915Z DEBUG areka::menu::trigger: [menu] dismissed event="menu_dismissed" scope=0
+2026-12-22T03:49:10.403367Z DEBUG areka::menu::trigger: [menu] dismissed event="menu_dismissed" scope=0
+```
+
+`reactor_part_closed` の行は、緑の出力には出ない。赤の 1 回の行は下の申し送りに写した。
+
+### 申し送り
+
+#### 1. `winui3_menu_opens…` が 1 回赤になった（原因は特定できていない）
+
+1 回赤になり、その後は続けて 3 回緑だった。原因は特定できていない。
+
+- **起きたこと**: メニューは開いたが、8.5 秒後、サブメニューを確かめる前に何も選ばれずに閉じた。Alt キーを 1 回押した後の画面の写しには、もうメニューが無い。試験は「乗せてもサブメニューが 1 つも開かない」（`reactor_menu_real_run.rs` の 413 行）で止まった。
+- **回数**: 直す前は 3 回のうち 0 回、直した後は 4 回のうち 1 回が赤だった。回数が少なく、赤になる割合が変わったかどうかは言えない。
+
+この変更のせいではないと扱う根拠は次のとおり。どれも根拠であって、証明ではない。
+
+- 開いた知らせを送るのは、開いたときの 1 回だけである。閉じたのはその 8.5 秒後だった。
+- 知らせは、主スレッドを起こし、受け口に「開いた」の印を立てるだけである。
+- 右クリックの道（`crates/areka/src/menu/reactor_show.rs`）は `opened()` を読まない。`git grep` で見ると、試験のほかに読むのは `crates/areka/src/reactor/trial.rs` だけである。
+- メニューの開閉のファイル（`reactor_thread/menu.rs`）の変更は、知らせを送る 1 行だけである。
+- 赤の回は、閉じた時の前面が reactor のメニューの側の窓ではなかった（`foreground_restored="not_reactor_window"`）。前面の窓を約 50 ms ごとに記録した緑の 3 回では、開いてから項目を選ぶまで、前面は reactor の土台の窓（`areka-reactor-host`）のままだった。
+
+赤の回には前面の窓の記録が無い。どの窓が前面だったかも、前面が移ったのが閉じる前か後かも分からない。
+
+```text
+2026-12-22T03:49:47.036531Z DEBUG actor{actor=reactor}: areka_reactor::reactor_thread::menu: [menu::on_opened] menu opened event="reactor_part_opened" ticket=0 x=2498 y=1157 rect=Some([2478, 1153, 2863, 2471]) windows=1 open_ms=247 foreground_taken=true
+2026-12-22T03:49:55.571667Z DEBUG actor{actor=reactor}: areka_reactor::reactor_thread::menu: [menu::finish] menu closed event="reactor_part_closed" ticket=0 outcome=Dismissed foreground_restored="not_reactor_window"
+```
+
+#### 2. `win32_fallback…` は赤のまま残る（試験が古い）
+
+2 回とも同じ所（`reactor_menu_real_run.rs` の 259 行）で赤になった。「シェル位置初期化」を選ぶはずが、「交代モード」を選んでいる。
+
+- **原因**: この試験は、案内の後でサブメニューを持たない最初の項目を選ぶ。試験を書いた `8db2be083`（2026-12-12）の後に、`a913d0b03`（2026-12-13）が「シェル位置初期化」より上へ「交代モード」を足したので、最初の項目が替わった。
+- **この変更と関係が無い根拠**: Windows App Runtime が無いときの Win32 のメニューの試験で、開いた知らせを送る道を通らない。項目の並びも、この変更では触っていない。
+- **要る直し**: 最初の項目ではなく、「シェル位置初期化」を名前で探して選ぶように試験を直す。この作業では直していない。
+
+```text
+押したのが「シェル位置初期化」でない: 2026-12-22T03:48:25.739351Z  INFO areka::menu::trigger: [menu] selected event="menu_selected" scope=0 frame=GhostSwap id=1
+```
+
+#### 3. 通知領域の 2 本は、走らせ直すと緑になった
+
+- **対象**: `a_delayed_caption…`（`tray_actions.rs` の 613 行）と `right_click_and_keys…`（同 524 行）。
+- **起きたこと**: 試験はアイコンを押したが、押された記録が areka に無かった（`clicked=None`）。`right_click_and_keys…` では、同じ走りの中で、もう 1 体のゴーストのアイコンを押した記録は残っている。
+- **この変更と関係が無い根拠**: 押された記録が無いので、メニューを開くところまで進んでいない。
+- **わからないこと**: 記録が無かった原因は調べていない。
+
+```text
+delay_caption id=shellrootbutton.caption delay_ms=600 shown_after_ms=None unanswered=false failed=false caption_empty=false answer=not_met
+raise_emo2_raise clicked=None before_in_front=0 raised=0 ghost_windows=14 answer=not_met
+```
+
+#### 4. 作業 1.2 で見た `present_pick` の赤は出なかった
+
+作業 1.2 の申し送りにある赤（`reactor_real_run.rs` の 375 行だった、閉じた後の前面の窓の判定）は、今回の 1 回では出なかった。前面の窓は、前も後も `0x30576` だった。作業 1.2 で赤になった原因は、今も分かっていない。

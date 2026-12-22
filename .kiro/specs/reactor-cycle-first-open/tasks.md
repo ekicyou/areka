@@ -65,7 +65,7 @@
   - _Dispatch: mechanical — 足す判定と消す手順を設計がそのまま示している_
   - _Requirements: 2.2, 2.3, 2.4, 2.5, 5.1, 5.2, 5.3_
 
-- [ ] 3. 直した後の実機の確かめ
+- [x] 3. 直した後の実機の確かめ
 - [x] 3.1 `present_cycle` を続けて 5 回走らせ、5 回とも緑であることを確かめる
   - 5 回の結果と、各回の 1 回目と 20 回目の開いた記録を `measurements.md` に写す
   - 1 回でも赤なら関係の無い赤とは扱わず、原因を調べて直し、5 回を最初から数え直す
@@ -74,7 +74,7 @@
   - _Dispatch: mechanical — 走らせる物と写す行が決まっている_
   - _Requirements: 1.1, 2.1, 2.2, 2.3, 2.4, 2.5, 4.3_
 
-- [ ] 3.2 `reactor_real_run` と `reactor_menu_real_run` を全部 1 回ずつ走らせる
+- [x] 3.2 `reactor_real_run` と `reactor_menu_real_run` を全部 1 回ずつ走らせる
   - 約 1MB の説明書の試験が緑であることと、本物の右クリックのメニューが今までどおり開いて閉じることを確かめる
   - 関係の無い試験が赤になったら、その試験だけをもう 1 回走らせ、それでも赤なら `measurements.md` の申し送りに残す
   - `present_cycle` の赤は関係の無い赤に数えない。この変更と関係のある赤を直したら、3.1 の 5 回からやり直す
@@ -93,3 +93,7 @@
 - 2.1: `areka-reactor` の `stopping_a_thread_that_already_ended_has_nothing_to_stop` は CPU が混むと時々赤になる（`foundation_tests.rs:386` の 100 ms の判定）。この変更の前のコミットでも 14 回に 1 回赤になった。完了の棚卸で扱う。
 - 2.1: `a_body_that_unwinds_without_ending_still_ends_once` も 10 回に 1 回赤になった。変更の前のコミットでは 14 回とも緑で、原因は分かっていない。次に赤になったら、関係が無いと決める前に panic の文を控える。
 - 2.2: `cargo test -p areka` の `mcp::dump_balloon` の GPU の試験 `balloon_with_arrows_shows_the_arrows_where_the_screen_does` が 1 回赤になった（`dump_balloon_gpu_tests.rs:763`「描画面がまだ合成されていない」・CPU 94%）。単独とレビューの全体の走りでは緑。この変更の範囲の外で、原因は確かめていない。完了の棚卸で扱う。
+- 3.2（完了の棚卸で直すもの）: `win32_fallback_puts_the_guide_first_and_a_chosen_item_acts_once` は毎回赤になる。`a913d0b03` が「交代モード」を「シェル位置初期化」の前に足したので、「最初のサブメニューでない項目」を押す試験の決め方が古い。「シェル位置初期化」を名前で探して押す形に直す（`crates/areka/tests/reactor_menu_real_run.rs` の `downs_to_first_leaf`）。
+- 3.2: `winui3_menu_opens_on_right_click_and_a_clicked_item_acts_once` が 1 回赤、その後は 3 回続けて緑。開いて 8.5 秒後にメニューが閉じ、その時の前面は reactor の外の窓だった。原因は特定できていない。足した知らせがメニューを閉じる道は、コードには見つからない。
+- 3.2: 通知領域の 2 本（`a_delayed_caption_…`・`right_click_and_keys_…`）が 1 回赤、回し直しで緑。アイコンのクリックが areka の記録に無く、原因は調べていない。
+- 3.2: 作業 1.2 の `reactor_real_run.rs:375` の赤は、くり返さなかった。
