@@ -1,7 +1,7 @@
 //! # segment — 分かち書き境界の計算（純粋層・budouy 消費の唯一の場所）
 //!
-//! `TextItem` 列を **run**（`TextItem::LineBreak` か `TextItem::CursorMove` で区切られた極大 `Glyph`
-//! 列）単位で budouy によりセグメント化し、glyph 通し番号上の塊境界列 [`SegmentPlan`] へ
+//! `TextItem` 列を **run**（`TextItem::LineBreak`・`TextItem::CursorMove`・`TextItem::Seam` で区切られた
+//! 極大 `Glyph` 列）単位で budouy によりセグメント化し、glyph 通し番号上の塊境界列 [`SegmentPlan`] へ
 //! 写す。budouy への依存はこのモジュールに封じ込め、layout は [`SegmentPlan`] 値のみを
 //! 消費する（budouy 非依存で判断分岐を全網羅できる）。
 //!
@@ -9,11 +9,14 @@
 //!
 //! ## 計算規則
 //!
-//! - **run 分割規則**: `TextItem::LineBreak` か `TextItem::CursorMove`（`\_l`）で区切られた
+//! - **run 分割規則**: `TextItem::LineBreak`・`TextItem::CursorMove`（`\_l`）・`TextItem::Seam` で区切られた
 //!   各極大 `Glyph` 列を独立に budouy へかけ、run をまたいで塊を結合しない。空 run（連続する
 //!   区切りの間・先頭/末尾の区切り）は塊を生まない。
+//! - **書き足しの境目**（`TextItem::Seam`）: 境目で終わる run は、境目の `tail`（切った字の残り）を
+//!   後ろにつないで budouy へかける。塊の形は切る前と同じになり、残った字で始まる塊の `len` は
+//!   `tail` に入った分も数える。`tail` の字は通し番号を消費せず、`tail` の中で始まる塊は捨てる。
 //! - **glyph index 写像**: glyph 通し番号は **全 items 中の `Glyph` のみ**を
-//!   0 起点で数えた値（visible gate と同じ数え方——`LineBreak`・`CursorMove` は番号を消費しない）。
+//!   0 起点で数えた値（visible gate と同じ数え方——`LineBreak`・`CursorMove`・`Seam` は番号を消費しない）。
 //!   run の文字列は各グリフ（書記素クラスタ）の文字列の連結。budouy `parse(&str) -> Vec<String>`
 //!   の各チャンクのバイト長を `assign_items_to_chunks` へ渡し、各グリフを「先頭バイトが属する
 //!   塊」へ入れて `(start, len)` へ写す。チャンクの境界がクラスタの途中に落ちても（例:
@@ -34,8 +37,9 @@
 //!
 //! ## 不変条件（Postconditions / Invariants）
 //!
-//! - segments は昇順・互いに素・全 `Glyph` をちょうど一度ずつ被覆・各塊は単一 run 内。
-//! - budouy チャンクの連結は run の原文字列と一致（無損失）。
+//! - segments は昇順・互いに素・全 `Glyph` をちょうど一度ずつ被覆・各塊は単一 run 内
+//!   （境目の `tail` を数えた分の `len` は除いて見る）。
+//! - budouy チャンクの連結は run の原文字列（境目の `tail` を含む）と一致（無損失）。
 //! - 同一 items → 同一 plan（決定論）。
 
 use std::sync::OnceLock;
@@ -47,23 +51,25 @@ use crate::state::TextItem;
 pub struct Segment {
     /// 塊先頭の glyph 通し番号。
     pub start: usize,
-    /// 塊のグリフ数（≥ 1）。
+    /// 塊のグリフ数（≥ 1）。塊が書き足しの境目をまたいで切られていれば、境目の `tail` に入った
+    /// 字も数える（切る前の長さ）。このとき `start + len` は次の塊の `start` を越える。
     pub len: usize,
 }
 
 /// 全 items から計算した塊境界列（run 内で連続・run を跨がない・全グリフを被覆）。
 ///
-/// 不変条件: `segments` は昇順・互いに素・全 `Glyph` を被覆・各塊は単一 run 内。
+/// 不変条件: `segments` は昇順・全 `Glyph` を被覆・各塊は単一 run 内。境目の `tail` を数えた
+/// `len` を除いて互いに素。
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct SegmentPlan {
-    /// 塊境界列（昇順・非重複・被覆）。
+    /// 塊境界列（`start` は狭義の昇順・被覆）。
     segments: Vec<Segment>,
 }
 
 impl SegmentPlan {
     /// `glyph_index` を先頭とする塊（存在すれば）。layout のゲート③が塊先頭検出に使う。
     ///
-    /// segments は昇順・互いに素ゆえ、先頭が `glyph_index` に一致する塊は高々 1 個で、
+    /// 塊の先頭は狭義の昇順ゆえ、先頭が `glyph_index` に一致する塊は高々 1 個で、
     /// 先頭で二分探索できる（配置の字ごとに呼ばれる）。
     pub fn segment_starting_at(&self, glyph_index: usize) -> Option<Segment> {
         self.segments
@@ -75,6 +81,12 @@ impl SegmentPlan {
     /// 全塊の昇順列（テスト・診断用）。
     pub fn segments(&self) -> &[Segment] {
         &self.segments
+    }
+
+    /// 境目の `tail` の中で始まる塊を捨てる（`next_glyph`＝境目の次のグリフの通し番号）。
+    fn drop_tail_only(&mut self, next_glyph: usize) {
+        let keep = self.segments.partition_point(|s| s.start < next_glyph);
+        self.segments.truncate(keep);
     }
 
     /// 塊境界列から直接 [`SegmentPlan`] を組む（テスト専用の手組み注入口）。
@@ -98,7 +110,7 @@ static PARSER: OnceLock<budouy::Parser> = OnceLock::new();
 pub fn segment_plan(items: &[TextItem]) -> SegmentPlan {
     let parser = PARSER.get_or_init(budouy::model::load_default_japanese_parser);
 
-    let mut segments: Vec<Segment> = Vec::new();
+    let mut plan = SegmentPlan::default();
     let mut glyph_index: usize = 0;
     let mut run_text = String::new();
     let mut run_item_lens: Vec<usize> = Vec::new();
@@ -131,23 +143,34 @@ pub fn segment_plan(items: &[TextItem]) -> SegmentPlan {
                 glyph_index += 1;
             }
             TextItem::LineBreak { .. } => {
-                flush_run(&mut segments, &run_text, &run_item_lens, run_start);
+                flush_run(&mut plan.segments, &run_text, &run_item_lens, run_start);
                 run_text.clear();
                 run_item_lens.clear();
                 run_start = glyph_index;
             }
             TextItem::CursorMove { .. } => {
                 // カーソル指定も run 境界（番号は消費しない）。カーソルジャンプを跨いで塊を結合しない。
-                flush_run(&mut segments, &run_text, &run_item_lens, run_start);
+                flush_run(&mut plan.segments, &run_text, &run_item_lens, run_start);
+                run_text.clear();
+                run_item_lens.clear();
+                run_start = glyph_index;
+            }
+            TextItem::Seam { tail } => {
+                for (text, _) in tail.iter() {
+                    run_text.push_str(text);
+                    run_item_lens.push(text.len());
+                }
+                flush_run(&mut plan.segments, &run_text, &run_item_lens, run_start);
+                plan.drop_tail_only(glyph_index);
                 run_text.clear();
                 run_item_lens.clear();
                 run_start = glyph_index;
             }
         }
     }
-    flush_run(&mut segments, &run_text, &run_item_lens, run_start);
+    flush_run(&mut plan.segments, &run_text, &run_item_lens, run_start);
 
-    SegmentPlan { segments }
+    plan
 }
 
 /// run の各アイテムを「先頭バイトが属する塊」へ割り当て、空でない塊を序数の列にする（純粋・budouy 非依存）。
@@ -204,7 +227,7 @@ pub(crate) struct BreakMemo {
     key: Option<(u64, usize)>,
     /// 全部の run の塊（閉じた run と開いている run）。
     plan: SegmentPlan,
-    /// 開いている run（最後の改行か `\_l` の後ろ）。
+    /// 開いている run（最後の改行・`\_l`・境目の後ろ）。
     open: OpenRun,
     /// 区切りを計算した回数（伸ばしも 1 回・試験だけの数）。
     #[cfg(test)]
@@ -228,6 +251,25 @@ struct OpenRun {
     settled_glyphs: usize,
 }
 
+impl OpenRun {
+    fn starting_at(start: usize) -> Self {
+        OpenRun {
+            start,
+            ..OpenRun::default()
+        }
+    }
+
+    fn push(&mut self, text: &str) {
+        self.glyph_heads.push(self.chars.len());
+        self.chars.extend(text.chars());
+    }
+
+    /// run の次のグリフの通し番号。
+    fn next_glyph(&self) -> usize {
+        self.start + self.glyph_heads.len()
+    }
+}
+
 impl BreakMemo {
     /// 鍵が前と同じなら覚えた区切り、項目が増えたなら後ろだけ伸ばした区切り、
     /// 消した回数が変わったか項目が減ったなら作り直した区切りを返す。
@@ -248,17 +290,19 @@ impl BreakMemo {
         }
         for item in &items[from..] {
             match item {
-                TextItem::Glyph { text } => {
-                    self.open.glyph_heads.push(self.open.chars.len());
-                    self.open.chars.extend(text.chars());
-                }
+                TextItem::Glyph { text } => self.open.push(text),
                 TextItem::LineBreak { .. } | TextItem::CursorMove { .. } => {
                     self.settle();
-                    let start = self.open.start + self.open.glyph_heads.len();
-                    self.open = OpenRun {
-                        start,
-                        ..OpenRun::default()
-                    };
+                    self.open = OpenRun::starting_at(self.open.next_glyph());
+                }
+                TextItem::Seam { tail } => {
+                    let next = self.open.next_glyph();
+                    for (text, _) in tail.iter() {
+                        self.open.push(text);
+                    }
+                    self.settle();
+                    self.plan.drop_tail_only(next);
+                    self.open = OpenRun::starting_at(next);
                 }
             }
         }
@@ -360,7 +404,9 @@ mod tests {
             .iter()
             .filter_map(|it| match it {
                 TextItem::Glyph { text } => Some(&**text),
-                TextItem::LineBreak { .. } | TextItem::CursorMove { .. } => None,
+                TextItem::LineBreak { .. }
+                | TextItem::CursorMove { .. }
+                | TextItem::Seam { .. } => None,
             })
             .collect()
     }
@@ -696,3 +742,7 @@ mod tests {
 #[cfg(test)]
 #[path = "segment_grow_tests.rs"]
 mod grow_tests;
+
+#[cfg(test)]
+#[path = "segment_seam_tests.rs"]
+mod seam_tests;

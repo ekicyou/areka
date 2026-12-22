@@ -146,6 +146,7 @@ impl LayoutEngine {
                 }
                 TextItem::LineBreak { ratio } => scan.line_break(ratio),
                 TextItem::CursorMove { x, y } => scan.cursor_move(x, y),
+                TextItem::Seam { .. } => {}
             }
         }
         scan.finish()

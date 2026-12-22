@@ -292,6 +292,10 @@ mod tests {
             "segment_grow_tests.rs",
             include_str!("segment_grow_tests.rs"),
         ),
+        (
+            "segment_seam_tests.rs",
+            include_str!("segment_seam_tests.rs"),
+        ),
         ("layout.rs", include_str!("layout.rs")),
         (
             "layout_cluster_tests.rs",
@@ -602,7 +606,7 @@ mod tests {
     #[test]
     fn pure_layer_modules_have_no_windows_imports() {
         // 走査面が痩せても述語は緑のままなので、母数を固定して「黙って減る」経路を塞ぐ。
-        assert_eq!(PURE_SOURCES.len(), 115, "走査する純粋層モジュールの母数");
+        assert_eq!(PURE_SOURCES.len(), 116, "走査する純粋層モジュールの母数");
         const FORBIDDEN: &[&str] = &[
             "use windows",
             "windows::",
