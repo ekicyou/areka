@@ -117,6 +117,18 @@ $env:AREKA_REACTOR_REAL_RUN="1"; cargo test -p areka --test reactor_real_run -- 
 - 筋書き `settings`（`present_settings_` で始まる 2 本）は、設定の窓を開いて前へ出し、窓の閉鎖要求では窓だけが消えて areka と土台が残ること、窓を開いたまま areka を終えても終了コード 0 でプロセスが残らないことを確かめる
 - 1 本だけ回すときは名前を足す（例: `present_pick`）
 
+### 上限いっぱいの説明書の実機の確かめ
+
+`crates/areka/tests/readme_markdown_real_run.rs` は、検体 `emo2` の写しのゴースト・シェル・バルーンに上限いっぱいの `readme.md` と画像を置き、説明書の窓を開く。`AREKA_REACTOR_REAL_RUN` を置いたときだけ子を起こし、置かないときは素通りする。本物の窓を出すので、排他テストの机を借りて回す（`doc/impl-watch.md`）。マウスとキーの入力は送らない。応えない時間の上限は最適化したビルドの実測から決めたので、必ず `--release` を付ける。
+
+```powershell
+$env:AREKA_REACTOR_REAL_RUN="1"; cargo test --release -p areka --test readme_markdown_real_run three_readmes -- --nocapture
+```
+
+- 置く場所を回して 3 回起こし、いちばん長く応えなかった置き方をもう 2 回起こす
+- 確かめること: 落ちずに開くこと、切った・断った・失敗の記録が無いこと、描画の tick が途切れないこと、終了コード 0、開いた窓が応えない時間が 5 秒以内であること
+- 開くまでの時間などの記録と画面の写しは `target\readme-markdown\` に残る
+
 ### emo2 の実機の試験とくり返し
 
 emo2 の検体を本物の areka で起こす試験は 2 本ある。どちらも環境変数で明示したときだけ子を起こし、明示しなければ素通りする（常時の `cargo test -p areka` では回らない）。回す前に排他テストの机を借りる（`doc/impl-watch.md`）。1 本ずつ回し、ほかの実機の試験や負荷の走りと重ねない。回す前に、回す回数と所要時間の見込みを示しておく。
