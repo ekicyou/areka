@@ -34,6 +34,8 @@ mod choice_delivery_tests;
 mod fire_time_tests;
 #[path = "runtime_test_late_delivery_tests.rs"]
 mod late_delivery_tests;
+#[path = "runtime_test_next_due_tests.rs"]
+mod next_due_tests;
 #[path = "runtime_test_occupancy_horizon_tests.rs"]
 mod occupancy_horizon_tests;
 #[path = "runtime_test_origin_notice_tests.rs"]

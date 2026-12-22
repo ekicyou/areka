@@ -14,7 +14,7 @@
 //!
 //! ```text
 //! player.step(now)                 → 届いた 1 件を進める（合図を全 sink へ配る・区切りで止まる）
-//! player.tick(now)                 → step を Delivered の間くり返す
+//! player.tick(now)                 → step を Delivered と Passed の間くり返す
 //! player.reanchor(now, at, t)      → 起点を置き直し、変わったら全 sink へ知らせる
 //! player.shift_origin(now, delta)  → 同上（起点を delta だけ動かす）
 //! ```
@@ -57,6 +57,8 @@ pub enum CueError {
 pub enum StepOutcome {
     /// 合図を 1 件、全部の受け口へ配った。
     Delivered,
+    /// 区切りを 1 件、止まらずに越えた（後ろの項目は次の [`CuePlayer::step`] が配る）。
+    Passed,
     /// 区切りで止まっている（着いた・待っている）。
     Barrier,
     /// 届いた物が無く、まだ終わっていない。
@@ -214,8 +216,9 @@ impl CuePlayer {
     /// 届いた合図は、取り出した時の起点＋相対の発火時刻を付けて全 sink へ登録順に配る
     /// （`Choice` は解決照合用に [`pending_choices`](Self::pending_choices) へも積み、`Clear` は
     /// そのスコープの選択肢を、`ClearAll` は全部の選択肢をそこから外す）。区切りに
-    /// 着いたら待機状態へ移って止まる（解きを待つ区切りは、先に届いた解きを覚えていれば解いて
-    /// 続け、選択肢の区切りは、選択肢が 1 つも残っていなければ止まらずに続ける）。
+    /// 着いたら待機状態へ移って止まる（解きを待つ区切りは、先に届いた解きを覚えていれば解き、
+    /// 選択肢の区切りは、選択肢が 1 つも残っていなければ止まらずに越えて、どちらも `Passed` を
+    /// 返す。後ろの項目は次の呼び出しが配る）。
     /// 届いた物が無ければ、占有の終わりに届いていれば `Completed` へ移る。待機中は `Barrier`、完了の後は `Completed` を返し、進まない。
     pub fn step(&mut self, now: TimePoint) -> StepOutcome {
         match self.state {
@@ -253,7 +256,7 @@ impl CuePlayer {
                 if self.pending_choices.is_empty() =>
             {
                 self.schedule.notify_barrier_resolved();
-                self.step(now)
+                StepOutcome::Passed
             }
             Some(Due::Barrier(at, kind)) => {
                 self.barrier_at = at;
@@ -266,7 +269,7 @@ impl CuePlayer {
                     && let Some(released) = self.early_release.take()
                 {
                     self.release(now, released);
-                    return self.step(now);
+                    return StepOutcome::Passed;
                 }
                 StepOutcome::Barrier
             }
@@ -279,9 +282,9 @@ impl CuePlayer {
         }
     }
 
-    /// 届いた項目を全部進める（[`step`](Self::step) を `Delivered` の間くり返す）。
+    /// 届いた項目を全部進める（[`step`](Self::step) を `Delivered` と `Passed` の間くり返す）。
     pub fn tick(&mut self, now: TimePoint) {
-        while self.step(now) == StepOutcome::Delivered {}
+        while matches!(self.step(now), StepOutcome::Delivered | StepOutcome::Passed) {}
     }
 
     // ── 起点の置き直し ──
@@ -414,6 +417,17 @@ impl CuePlayer {
     /// 選択肢バリアで停止中（`WaitingForChoice`）でも照会できる。
     pub fn occupancy_horizon(&self) -> TimePoint {
         self.schedule.occupancy_horizon()
+    }
+
+    /// 次に進む時刻。
+    ///
+    /// 再生中なら、次に配る項目（合図か区切り）の今の起点での絶対の時刻で、配り終えた後は占有の
+    /// 終わりの時刻。待ちの状態と完了の後は `None`。
+    pub fn next_due(&self) -> Option<TimePoint> {
+        if self.is_completed() {
+            return None;
+        }
+        self.schedule.next_due()
     }
 
     /// 今の起点（置き直すと動く）。
