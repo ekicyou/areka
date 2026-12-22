@@ -33,13 +33,13 @@ const OPAQUE: &[&str] = &[
 
 /// 面 100 は `p100.png`・面 101 は全透明の `t101.png` だけをファイル名の慣習で置いた面（element定義を
 /// 持たない）。`f.png` は 2×2 の動く絵で、経過 0 のコマは 1 番。
-struct Scene {
-    world: EmoWorld,
+pub(super) struct Scene {
+    pub(super) world: EmoWorld,
     atlas: AtlasTable,
 }
 
 impl Scene {
-    fn new(text: &str) -> Scene {
+    pub(super) fn new(text: &str) -> Scene {
         let shell = parse(text);
         let mut dec = MemoryDecoder::new();
         let base = Path::new(BASE);
@@ -84,29 +84,35 @@ impl Scene {
         Scene { world, atlas }
     }
 
-    fn id(&self, rel: &str) -> ElementId {
+    pub(super) fn id(&self, rel: &str) -> ElementId {
         self.atlas.resolve(SetId(0), rel).expect(rel)
     }
 
-    fn asis(&self, rel: &str) -> ElementId {
+    pub(super) fn asis(&self, rel: &str) -> ElementId {
         self.atlas.resolve_asis(SetId(0), rel).expect(rel)
     }
 
-    fn plan(&self, surface: u32, binds: &BindSet, pattern: &PatternState) -> DrawPlan {
+    pub(super) fn plan(&self, surface: u32, binds: &BindSet, pattern: &PatternState) -> DrawPlan {
         plan_of(&self.world, &self.atlas, surface, binds, pattern).expect("計画を組める")
     }
 
-    fn still(&self, surface: u32) -> Vec<PlanItem> {
+    pub(super) fn still(&self, surface: u32) -> Vec<PlanItem> {
         self.plan(surface, &BindSet::default(), &PatternState::default())
             .items
     }
 
-    fn img(&self, rel: &str, x: i64, y: i64, mix: Mix) -> PlanItem {
+    pub(super) fn img(&self, rel: &str, x: i64, y: i64, mix: Mix) -> PlanItem {
         image(self.id(rel), x, y, mix, None)
     }
 }
 
-fn image(element: ElementId, x: i64, y: i64, mix: Mix, range: Option<IRect>) -> PlanItem {
+pub(super) fn image(
+    element: ElementId,
+    x: i64,
+    y: i64,
+    mix: Mix,
+    range: Option<IRect>,
+) -> PlanItem {
     PlanItem::Image {
         fit: None,
         opacity: 1.0,
@@ -128,7 +134,7 @@ fn group(x: i64, y: i64, mix: Mix) -> PlanItem {
     }
 }
 
-fn rect(x: i64, y: i64, w: u32, h: u32) -> IRect {
+pub(super) fn rect(x: i64, y: i64, w: u32, h: u32) -> IRect {
     IRect { x, y, w, h }
 }
 
@@ -639,6 +645,8 @@ fn front_plan(
             x: 0,
             y: 0,
             word: NestWord::Front,
+            fit: None,
+            opacity: 1.0,
             origin: OriginId(0),
         },
         Mark::Close { at: ops.len() },
@@ -732,6 +740,8 @@ fn an_empty_front_layer_leaves_the_following_items_unchanged() {
             x: 0,
             y: 0,
             word: NestWord::Front,
+            fit: None,
+            opacity: 1.0,
             origin: OriginId(0),
         },
         Mark::Close { at: 2 },

@@ -132,6 +132,8 @@ pub(crate) struct PlanScratch {
     pub(crate) chain: Vec<(u32, usize)>,
     /// 入れ子の段の開き・閉じが命令の列のどこに在るか（計画のまとめを組む印）。
     pub(crate) marks: Vec<Mark>,
+    /// 画素の上限の数えで開いている入れ子の段の写し。
+    nests: Vec<crate::plan_cap::Placed>,
     /// 命令の列から計画の項を作る作業の入れ物。
     pub(crate) mix: MixScratch,
     /// 合成 1 回の広がりの予算（本番は [`VISIT_BUDGET`]）。
@@ -164,6 +166,7 @@ impl Default for PlanScratch {
             expanded: HashSet::new(),
             chain: Vec::new(),
             marks: Vec::new(),
+            nests: Vec::new(),
             mix: MixScratch::default(),
             limit: VISIT_BUDGET,
             reported: HashSet::new(),
@@ -187,7 +190,7 @@ impl PlanScratch {
 
     /// 作業場の全部の列と集合の容量（テスト用・繰り返しの合成で増えないことを見る）。
     #[cfg(test)]
-    pub(crate) fn capacities(&self) -> [(&'static str, usize); 19] {
+    pub(crate) fn capacities(&self) -> [(&'static str, usize); 20] {
         let [m0, m1, m2, m3] = self.mix.capacities();
         [
             m0,
@@ -205,6 +208,7 @@ impl PlanScratch {
             ("expanded", self.expanded.capacity()),
             ("chain", self.chain.capacity()),
             ("marks", self.marks.capacity()),
+            ("nests", self.nests.capacity()),
             ("reported", self.reported.capacity()),
             ("pixels_reported", self.pixels_reported.capacity()),
             ("failed_reported", self.failed_reported.capacity()),
@@ -219,12 +223,15 @@ pub(crate) enum Step {
     /// 命令をそのまま積む。
     Op(BlitOp),
     /// 部品の段（`is_top_level=false`）へ、面 `surface` を位置 (x, y) に置いて入る。`word` は入れ子を指す語、
-    /// `origin` は置いた側、`nth` は置いた着せ替えの手順の中の位置（ほかは 0）。
+    /// `fit` と `opacity` は置いた element定義の行の値（ほかが置く面は `None` と 1）、`origin` は置いた側、
+    /// `nth` は置いた着せ替えの手順の中の位置（ほかは 0）。
     Enter {
         surface: u32,
         x: i64,
         y: i64,
         word: NestWord,
+        fit: Option<Fit>,
+        opacity: f32,
         origin: OriginId,
         nth: u32,
     },
@@ -366,7 +373,7 @@ fn flatten_surface(out_ops: &mut Vec<BlitOp>, s: &mut PlanScratch, walk: Walk<'_
         s.open(&walk.level(found, root, (0, 0), true, origin));
     }
     while let Some(frame) = s.frames.last_mut() {
-        let (surface, x, y, word, placer, nth) = match s.steps.get(frame.read) {
+        let (surface, x, y, word, fit, opacity, placer, nth) = match s.steps.get(frame.read) {
             None => {
                 s.steps.truncate(frame.start);
                 if frame.front {
@@ -401,6 +408,8 @@ fn flatten_surface(out_ops: &mut Vec<BlitOp>, s: &mut PlanScratch, walk: Walk<'_
                     x,
                     y,
                     word,
+                    fit: None,
+                    opacity: 1.0,
                     origin,
                 });
                 frame.front = true;
@@ -412,9 +421,11 @@ fn flatten_surface(out_ops: &mut Vec<BlitOp>, s: &mut PlanScratch, walk: Walk<'_
                 x,
                 y,
                 word,
+                fit,
+                opacity,
                 origin,
                 nth,
-            }) => (surface, x, y, word, origin, nth),
+            }) => (surface, x, y, word, fit, opacity, origin, nth),
         };
         frame.read += 1;
         // 循環検出: 現在の祖先経路に既出なら打ち切り（非パニック）。定義だけで決まる
@@ -443,6 +454,8 @@ fn flatten_surface(out_ops: &mut Vec<BlitOp>, s: &mut PlanScratch, walk: Walk<'_
                 x,
                 y,
                 word,
+                fit,
+                opacity,
                 origin,
             });
             let start = s.steps.len();
@@ -501,6 +514,8 @@ impl Level<'_> {
             x: self.offset_x.saturating_add(x),
             y: self.offset_y.saturating_add(y),
             word,
+            fit: None,
+            opacity: 1.0,
             origin,
             nth,
         }
@@ -625,7 +640,14 @@ pub(crate) fn build_plan(
         .world()
         .get_resource::<crate::atlas_bind::AsisPictures>()
         .map_or(&empty, |a| &a.0);
-    let dropped = crate::plan_cap::cap_pixels(out_ops, extent, atlas, asis);
+    let dropped = crate::plan_cap::cap_pixels(
+        out_ops,
+        &scratch.marks,
+        &mut scratch.nests,
+        extent,
+        atlas,
+        asis,
+    );
     if dropped > 0 {
         // 切った所から始まる入れ子は中身を捨てたので開かない（閉じていない段は計画の終わりで閉じる）。
         let kept = out_ops.len();

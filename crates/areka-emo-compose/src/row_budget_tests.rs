@@ -145,7 +145,7 @@ fn undrawn_ops_count_no_pixels() {
     assert_eq!((extent.w, extent.h), (2, 2), "検体の外形");
     let asis = std::collections::HashMap::new();
     assert_eq!(
-        crate::plan_cap::cap_pixels(&mut ops, extent, &atlas, &asis),
+        crate::plan_cap::cap_pixels(&mut ops, &[], &mut Vec::new(), extent, &atlas, &asis),
         0
     );
     assert_eq!(ops.len(), 201);
@@ -208,14 +208,21 @@ fn asis_ops_count_the_pixels_of_the_asis_picture() {
 
     let mut ops = vec![op.clone(); 100];
     assert_eq!(
-        crate::plan_cap::cap_pixels(&mut ops, extent, &atlas, &asis),
+        crate::plan_cap::cap_pixels(&mut ops, &[], &mut Vec::new(), extent, &atlas, &asis),
         36
     );
     assert_eq!(ops.len(), 64);
 
     let mut ops = vec![op.clone(); 100];
     assert_eq!(
-        crate::plan_cap::cap_pixels(&mut ops, extent, &atlas, &Default::default()),
+        crate::plan_cap::cap_pixels(
+            &mut ops,
+            &[],
+            &mut Vec::new(),
+            extent,
+            &atlas,
+            &Default::default()
+        ),
         0,
         "対照: asis 用の絵が無ければ通常の絵の置き場（無い）で 0 画素"
     );
@@ -227,7 +234,7 @@ fn asis_ops_count_the_pixels_of_the_asis_picture() {
     };
     let mut ops = vec![overlay; 100];
     assert_eq!(
-        crate::plan_cap::cap_pixels(&mut ops, extent, &atlas, &asis),
+        crate::plan_cap::cap_pixels(&mut ops, &[], &mut Vec::new(), extent, &atlas, &asis),
         36,
         "asis 用の絵の在る命令は語を問わず asis 用の絵の置き場で数える"
     );

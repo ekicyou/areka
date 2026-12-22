@@ -2,7 +2,8 @@
 //!
 //! 層は面の根か、まとめの中。層の描くものが在る最初の項は透明の上に置くので `SOURCE_OVER` にする
 //! （`asis` は `asis` 用の絵のまま）。入れ子の面は、中に `SOURCE_OVER` でない項が在るか、指す語が
-//! `SOURCE_OVER` でないときだけまとめにし、ほかは `SOURCE_OVER` の結合則で答えが同じなので平らに並べる。
+//! `SOURCE_OVER` でないか、置いた行が大きさか不透明度を持つときだけまとめにし、ほかは `SOURCE_OVER` の
+//! 結合則で答えが同じなので平らに並べる。
 //! まとめの中の位置と範囲はまとめの左上から。
 
 use std::collections::HashMap;
@@ -11,6 +12,7 @@ use areka_emo_atlas::{AtlasTable, ElementId};
 
 use crate::atlas_bind::AsisPictures;
 use crate::draw_plan::{DrawPlan, IRect, Mix, PlanItem, mix_of};
+use crate::fit::Fit;
 use crate::method::{ComposeMethod, CompositeRule};
 use crate::normalized::Transform;
 use crate::origin::OriginId;
@@ -42,8 +44,9 @@ impl NestWord {
 /// 範囲の切り抜きを付ける重ね方（`replace` の写し先・`d2d-source-copy` には付けない）。
 const COPY: Mix = Mix::Composite(CompositeRule::BoundedSourceCopy);
 
-/// 入れ子の段の開き・閉じ。`at` は印より前に積んだ命令の数、`origin` は置かれた面の出どころ。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// 入れ子の段の開き・閉じ。`at` は印より前に積んだ命令の数、`fit` と `opacity` は置いた element定義の行の
+/// 大きさと不透明度、`origin` は置かれた面の出どころ。
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Mark {
     Open {
         at: usize,
@@ -51,6 +54,8 @@ pub(crate) enum Mark {
         x: i64,
         y: i64,
         word: NestWord,
+        fit: Option<Fit>,
+        opacity: f32,
         origin: OriginId,
     },
     Close {
@@ -66,13 +71,13 @@ impl Mark {
     }
 }
 
-enum Event<'a> {
+pub(crate) enum Event<'a> {
     Op(usize, &'a BlitOp),
     Mark(usize, Mark),
 }
 
 /// 命令と印を積んだ順に並べる。画素の上限で切った命令の後ろの印は読まない。
-fn events<'a>(ops: &'a [BlitOp], marks: &'a [Mark]) -> impl Iterator<Item = Event<'a>> {
+pub(crate) fn events<'a>(ops: &'a [BlitOp], marks: &'a [Mark]) -> impl Iterator<Item = Event<'a>> {
     let (mut i, mut k) = (0, 0);
     std::iter::from_fn(move || {
         if let Some(&mark) = marks.get(k)
@@ -104,11 +109,10 @@ type Picture = Option<(ElementId, Mix)>;
 /// 入れ子の段の描き方。
 #[derive(Debug)]
 struct Nest {
-    grouped: bool,
     /// まとめの外の層の左上。
     outer: (i64, i64),
-    /// まとめの開きと閉じの出どころ。
-    origin: OriginId,
+    /// 開いたまとめの出どころ（外側＝置いた側の重ね方と値を運ぶ物、内側＝中身を隔てるだけの物）。
+    groups: [Option<OriginId>; 2],
 }
 
 /// 計画の項を作る作業の入れ物（合成器が持ち、空にして使い回す）。
@@ -189,51 +193,63 @@ pub(crate) fn push_items(
                     x,
                     y,
                     word,
+                    fit,
+                    opacity,
                     origin: placed,
                     ..
                 },
             ) => {
-                let (rx, ry) = (x.saturating_sub(origin.0), y.saturating_sub(origin.1));
                 let extent = world.extent(surface);
-                let outline = IRect {
-                    x: rx,
-                    y: ry,
-                    w: extent.w,
-                    h: extent.h,
+                let size = (extent.w, extent.h);
+                let (from, to) = fit.map_or((size, size), |fit| (fit.from, fit.to));
+                let outline = |origin: (i64, i64), (w, h)| IRect {
+                    x: x.saturating_sub(origin.0),
+                    y: y.saturating_sub(origin.1),
+                    w,
+                    h,
                 };
-                let begin = match word {
-                    NestWord::Asis if has_rows(surface) => {
-                        push(out, PlanItem::Fill { rect: outline }, placed);
-                        Some((Mix::SOURCE_OVER, None))
-                    }
-                    NestWord::Asis | NestWord::Base | NestWord::Front => {
-                        inner[k].not_over.then_some((Mix::SOURCE_OVER, None))
-                    }
-                    NestWord::Mix(_) if !inner[k].drawn => None,
-                    NestWord::Mix(mix) => {
-                        let mix = if first { Mix::SOURCE_OVER } else { mix };
-                        (mix != Mix::SOURCE_OVER || inner[k].not_over)
-                            .then_some((mix, (mix == COPY).then_some(outline)))
-                    }
+                let fill = word == NestWord::Asis && has_rows(surface);
+                let Inner { drawn, not_over } = inner[k];
+                let (by_word, mix) = match word {
+                    NestWord::Mix(mix) if !first => (true, mix),
+                    NestWord::Mix(_) => (true, Mix::SOURCE_OVER),
+                    NestWord::Asis | NestWord::Base | NestWord::Front => (false, Mix::SOURCE_OVER),
                 };
-                let nest = Nest {
-                    grouped: begin.is_some(),
+                let mut nest = Nest {
                     outer: origin,
-                    origin: match word {
-                        NestWord::Mix(_) => placed.parent(&out.origins),
-                        NestWord::Asis | NestWord::Base | NestWord::Front => placed,
-                    },
+                    groups: [None; 2],
                 };
-                if let Some((mix, range)) = begin {
+                let valued = fit.is_some() || opacity < 1.0;
+                if (drawn || fill) && (valued || by_word && (mix != Mix::SOURCE_OVER || not_over)) {
+                    let at = outline(origin, to);
                     let group = PlanItem::GroupBegin {
-                        fit: None,
-                        transform: Transform::translate(rx, ry),
-                        opacity: 1.0,
+                        fit,
+                        transform: Transform::translate(at.x, at.y),
+                        opacity,
                         mix,
-                        range,
+                        range: (mix == COPY).then_some(at),
                         crop: None,
                     };
-                    push(out, group, nest.origin);
+                    let placer = placed.parent(&out.origins);
+                    push(out, group, placer);
+                    nest.groups[0] = Some(placer);
+                    (origin, first) = ((x, y), true);
+                }
+                let at = outline(origin, from);
+                if fill {
+                    push(out, PlanItem::Fill { rect: at }, placed);
+                }
+                if !by_word && (fill || not_over) {
+                    let group = PlanItem::GroupBegin {
+                        fit: None,
+                        transform: Transform::translate(at.x, at.y),
+                        opacity: 1.0,
+                        mix: Mix::SOURCE_OVER,
+                        range: None,
+                        crop: None,
+                    };
+                    push(out, group, placed);
+                    nest.groups[1] = Some(placed);
                     (origin, first) = ((x, y), true);
                 }
                 stack.push(nest);
@@ -256,8 +272,8 @@ fn push(out: &mut DrawPlan, item: PlanItem, origin: OriginId) {
 }
 
 fn close(out: &mut DrawPlan, nest: &Nest, origin: &mut (i64, i64), first: &mut bool) {
-    if nest.grouped {
-        push(out, PlanItem::GroupEnd, nest.origin);
+    for group in nest.groups.into_iter().rev().flatten() {
+        push(out, PlanItem::GroupEnd, group);
         (*origin, *first) = (nest.outer, false);
     }
 }
@@ -357,3 +373,7 @@ fn has_element_rows(world: &EmoWorld, surface: u32) -> bool {
 #[cfg(test)]
 #[path = "plan_mix_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "plan_nest_fit_tests.rs"]
+mod nest_fit_tests;

@@ -75,6 +75,8 @@ pub(crate) fn replace_root(
         x: level.offset_x,
         y: level.offset_y,
         word: NestWord::Base,
+        fit: None,
+        opacity: 1.0,
         origin,
         nth,
     };

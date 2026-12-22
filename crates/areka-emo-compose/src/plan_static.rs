@@ -16,7 +16,7 @@ use crate::plan_mix::NestWord;
 /// # element定義の子
 ///
 /// 欄がサーフェスの番号（[`ElementKind::Surface`]）の element定義は、同じ順の位置に子の段へ入る
-/// 積み荷を置く（位置は段の位置＋ element定義の X,Y）。子が先祖（`visited`）に在る・面の表に無い・
+/// 積み荷を置く（位置は段の位置＋ element定義の X,Y・大きさと不透明度も渡す）。子が先祖（`visited`）に在る・面の表に無い・
 /// 範囲を超える数のときは、その element定義だけを飛ばして `debug!` を 1 行出す（警告は読み込みの
 /// ときに出ている）。動く絵の子は今のコマ 1 枚の命令を置く。
 pub(super) fn push_static_element_ops(s: &mut PlanScratch, level: &Level<'_>) {
@@ -36,11 +36,13 @@ pub(super) fn push_static_element_ops(s: &mut PlanScratch, level: &Level<'_>) {
             level.offset_x.saturating_add(ex),
             level.offset_y.saturating_add(ey),
         );
+        let fit = level.world.element_fit(surface_id, i);
+        let opacity = element.alpha.map_or(1.0, |alpha| f32::from(alpha) / 255.0);
         let op = |picture| BlitOp {
             element: picture,
-            fit: level.world.element_fit(surface_id, i),
+            fit,
             transform: Transform::translate(x, y),
-            opacity: element.alpha.map_or(1.0, |alpha| f32::from(alpha) / 255.0),
+            opacity,
             method: element.method.clone(),
             origin,
         };
@@ -64,6 +66,8 @@ pub(super) fn push_static_element_ops(s: &mut PlanScratch, level: &Level<'_>) {
                     x,
                     y,
                     word: NestWord::of(&element.method),
+                    fit,
+                    opacity,
                     origin,
                     nth: 0,
                 });

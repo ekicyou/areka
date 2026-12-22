@@ -240,5 +240,75 @@ fn pixel_limit_maps_the_trimmed_placement() {
     };
     let mut ops = vec![op; 100];
     let extent = Extent { w: 4, h: 2 };
-    assert_eq!(cap_pixels(&mut ops, extent, &atlas, &HashMap::new()), 36);
+    assert_eq!(
+        cap_pixels(
+            &mut ops,
+            &[],
+            &mut Vec::new(),
+            extent,
+            &atlas,
+            &HashMap::new()
+        ),
+        36
+    );
+}
+
+/// 面 0 の 10×10 の絵の上に行 `row` で面 1 を置いた計画の、絵の枚数と上限の記録の数。面 1 は行 `child` を
+/// `count` 個持ち、面 2 は面 1 を横も縦も 2 倍で置く。
+fn nested_pixels(row: &str, child: &str, count: usize) -> (usize, usize) {
+    let rows = vec![child; count];
+    let (world, atlas) = world_of(&shell(&[
+        (0, &["overlay,b.png,0,0", row]),
+        (1, &rows),
+        (2, &["overlay,1,0,0,--scaling,200%,200%"]),
+    ]));
+    let mut drawn = 0;
+    let logs = capture_logs(|| {
+        let items = still(&world, &atlas, 0);
+        let pictures = items.iter();
+        drawn = pictures
+            .filter(|item| matches!(item, PlanItem::Image { .. }))
+            .count();
+    });
+    (drawn, errors(&logs, "重ねる画素"))
+}
+
+/// 入れ子の中の絵は、入れ子の大きさを段ごとに掛けた矩形で数える。
+#[test]
+fn pixel_limit_counts_nested_pictures_at_the_drawn_size() {
+    let small = "overlay,s.png,0,0";
+    assert_eq!(nested_pixels("overlay,1,0,0", small, 70), (71, 0));
+    assert_eq!(
+        nested_pixels("overlay,1,0,0,--alpha,51", small, 70),
+        (71, 0)
+    );
+    let fitted = "overlay,1,0,0,--scaling,10,10";
+    assert_eq!(nested_pixels(fitted, small, 70), (64, 1));
+    let shrunk = "overlay,1,0,0,--scaling,4,4";
+    assert_eq!(nested_pixels(shrunk, "overlay,b.png,0,0", 99), (100, 0));
+
+    // 1 段の 2 倍（8×8）なら 70 枚とも収まり、2 段の 4 倍（16×16・外形も 16×16）は 63 枚で切れる。
+    assert_eq!(nested_pixels("overlay,2,0,0", small, 70), (71, 0));
+    let doubled = "overlay,2,0,0,--scaling,200%,200%";
+    assert_eq!(nested_pixels(doubled, small, 70), (64, 1));
+}
+
+/// 広げる中心は入れ子の左上。面 1 の -2〜2 に在る絵は、2 倍で x=1 に置くと -3〜5（外形の中は 5×8）、左右に
+/// 裏返すと 1〜9（8×8）に来る。
+#[test]
+fn pixel_limit_scales_nested_pictures_around_the_placed_corner() {
+    let child = "overlay,s.png,-2,0";
+    let count = |scaling| nested_pixels(&format!("overlay,1,1,0,--scaling,{scaling}"), child, 160);
+    assert_eq!(count("200%,200%"), (158, 1));
+    assert_eq!(count("-200%,200%"), (99, 1));
+}
+
+/// 入れ子の大きさは、入れ子を閉じた後の絵の数えに残らない。
+#[test]
+fn pixel_limit_ends_nested_scaling_with_the_nested_surface() {
+    let mut rows = vec!["overlay,b.png,0,0", "overlay,1,0,0,--scaling,10,10"];
+    rows.extend(["overlay,s.png,0,0"; 70]);
+    let (world, atlas) = world_of(&shell(&[(0, &rows), (1, &["overlay,s.png,0,0"])]));
+    // 10×10 の絵・まとめの開き・中の絵・閉じ・4×4 の絵 70 枚。
+    assert_eq!(still(&world, &atlas, 0).len(), 74);
 }
