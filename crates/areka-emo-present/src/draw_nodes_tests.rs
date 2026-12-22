@@ -61,6 +61,8 @@ fn rule_order_indices_equal_d2d_values_and_cover_each_once() {
 
 fn image(element: u32, x: i64, y: i64, mix: Mix) -> PlanItem {
     PlanItem::Image {
+        fit: None,
+        opacity: 1.0,
         element: ElementId(element),
         transform: Transform::translate(x, y),
         mix,
@@ -71,6 +73,8 @@ fn image(element: u32, x: i64, y: i64, mix: Mix) -> PlanItem {
 /// `replace` の絵（範囲は絵の位置と原寸）。
 fn copy_image(element: u32, x: i64, y: i64, (w, h): (u32, u32)) -> PlanItem {
     PlanItem::Image {
+        fit: None,
+        opacity: 1.0,
         element: ElementId(element),
         transform: Transform::translate(x, y),
         mix: Mix::Composite(CompositeRule::BoundedSourceCopy),
@@ -86,6 +90,9 @@ fn fill(x: i64, y: i64, w: u32, h: u32) -> PlanItem {
 
 fn group(x: i64, y: i64, mix: Mix, range: Option<(u32, u32)>) -> PlanItem {
     PlanItem::GroupBegin {
+        crop: None,
+        fit: None,
+        opacity: 1.0,
         transform: Transform::translate(x, y),
         mix,
         range: range.map(|(w, h)| IRect { x, y, w, h }),

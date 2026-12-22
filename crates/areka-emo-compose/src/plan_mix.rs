@@ -168,7 +168,9 @@ pub(crate) fn push_items(
                 let size = atlas.entry(op.element).original;
                 items.push(PlanItem::Image {
                     element,
+                    fit: None,
                     transform: Transform::translate(x, y),
+                    opacity: 1.0,
                     mix,
                     range: (mix == COPY).then_some(IRect {
                         x,
@@ -217,9 +219,12 @@ pub(crate) fn push_items(
                 };
                 if let Some((mix, range)) = begin {
                     items.push(PlanItem::GroupBegin {
+                        fit: None,
                         transform: Transform::translate(rx, ry),
+                        opacity: 1.0,
                         mix,
                         range,
+                        crop: None,
                     });
                     (origin, first) = ((x, y), true);
                 }

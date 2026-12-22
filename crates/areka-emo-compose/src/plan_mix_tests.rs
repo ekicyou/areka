@@ -107,6 +107,8 @@ impl Scene {
 
 fn image(element: ElementId, x: i64, y: i64, mix: Mix, range: Option<IRect>) -> PlanItem {
     PlanItem::Image {
+        fit: None,
+        opacity: 1.0,
         element,
         transform: Transform::translate(x, y),
         mix,
@@ -116,6 +118,9 @@ fn image(element: ElementId, x: i64, y: i64, mix: Mix, range: Option<IRect>) -> 
 
 fn group(x: i64, y: i64, mix: Mix) -> PlanItem {
     PlanItem::GroupBegin {
+        crop: None,
+        fit: None,
+        opacity: 1.0,
         transform: Transform::translate(x, y),
         mix,
         range: None,
@@ -408,6 +413,9 @@ fn dressup_patterns_follow_the_same_rules() {
             s.img("c.png", 0, 0, Mix::SOURCE_OVER),
             PlanItem::GroupEnd,
             PlanItem::GroupBegin {
+                crop: None,
+                fit: None,
+                opacity: 1.0,
                 transform: Transform::translate(2, 2),
                 mix: Mix::Composite(CompositeRule::BoundedSourceCopy),
                 range: Some(rect(2, 2, 4, 4)),

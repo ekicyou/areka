@@ -68,7 +68,7 @@ use statics::push_static_element_ops;
 ///
 /// `element` はアトラス参照（束縛時に `Some(ElementId)` へ解決済みのもののみ命令化される）、
 /// `transform` は flatten 済み最終配置（今は平行移動のみ）、`method` は element定義か pattern定義の語。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(crate) struct BlitOp {
     /// アトラス参照（束縛済み `ElementId`）。
     pub element: ElementId,

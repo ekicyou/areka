@@ -35,12 +35,16 @@ mod bind_steps;
 mod budget;
 pub mod composed;
 pub mod film;
+pub mod fit;
 pub mod import;
+pub mod look;
 pub use film::{FilmSheet, FilmSheets, FilmSkip, FilmSkipReason};
+pub use fit::Fit;
 pub use import::{
     FirstFrameReason, ImportIssue, ImportIssueKind, ImportKey, ImportSheet, ImportTable, ImportUse,
 };
 pub mod nesting;
+pub use look::{Affine, Crop};
 pub mod normalized;
 pub mod pattern;
 pub mod pattern_word;

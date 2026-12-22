@@ -18,6 +18,8 @@ fn plan() -> DrawPlan {
         extent: Extent { w: 16, h: 8 },
         items: vec![
             PlanItem::Image {
+                fit: None,
+                opacity: 1.0,
                 element: ElementId(1),
                 transform: Transform::translate(0, 0),
                 mix: Mix::SOURCE_OVER,

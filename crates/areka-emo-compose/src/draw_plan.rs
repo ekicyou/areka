@@ -2,6 +2,8 @@
 
 use areka_emo_atlas::ElementId;
 
+use crate::fit::Fit;
+use crate::look::Crop;
 use crate::method::{BlendKind, BlendMode, ComposeMethod, CompositeRule};
 use crate::normalized::Transform;
 use crate::plan::Extent;
@@ -50,14 +52,18 @@ pub struct IRect {
 }
 
 /// 計画の 1 項。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum PlanItem {
     /// 絵 1 枚（`range` は `replace` の範囲）。
     Image {
         /// 絵の ID（通常の絵か `asis` 用の絵）。
         element: ElementId,
+        /// 描く大きさと反転。`None` は元の大きさ。
+        fit: Option<Fit>,
         /// 置く位置。
         transform: Transform,
+        /// 不透明度（0〜1）。
+        opacity: f32,
         /// 重ね方。
         mix: Mix,
         /// `replace` の置き換える範囲。
@@ -70,19 +76,25 @@ pub enum PlanItem {
     },
     /// 透明から始まる 1 枚のまとめを開く。中の項の位置と範囲はまとめの左上からの値。
     GroupBegin {
+        /// まとめの 1 枚を描く大きさと反転。`None` は元の大きさ。
+        fit: Option<Fit>,
         /// まとめを置く位置。
         transform: Transform,
+        /// まとめ全体の不透明度（0〜1）。
+        opacity: f32,
         /// まとめ全体の重ね方。
         mix: Mix,
         /// `replace` の置き換える範囲（入れ子の面の外形）。
         range: Option<IRect>,
+        /// 中の座標の切り抜き（合成の計画の段では `None`）。
+        crop: Option<Crop>,
     },
     /// まとめを閉じる。
     GroupEnd,
 }
 
 /// 面 1 つの「描く順の項の列」。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DrawPlan {
     /// 描く面。
     pub surface_id: u32,

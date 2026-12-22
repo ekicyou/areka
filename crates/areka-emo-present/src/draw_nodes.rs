@@ -240,6 +240,7 @@ fn spawn(
             transform,
             mix,
             range,
+            ..
         } => {
             let (content, place) = image_parts(gpu, element, transform, mix, range, tone)?;
             let clip = range.map(|r| spawn_clip(world, parent, r));
@@ -271,6 +272,7 @@ fn spawn(
             transform,
             mix,
             range,
+            ..
         } => {
             let clip = range.map(|r| spawn_clip(world, parent, r));
             let node = world
@@ -309,6 +311,7 @@ fn update(
             transform,
             mix,
             range,
+            ..
         } => {
             let (content, place) = image_parts(gpu, element, transform, mix, range, tone)?;
             set(world, node, content);
@@ -326,6 +329,7 @@ fn update(
             transform,
             mix,
             range,
+            ..
         } => {
             set(world, node, group_of(mix));
             set(world, node, group_place(transform, range));
