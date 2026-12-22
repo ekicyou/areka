@@ -7,13 +7,15 @@
 use std::path::{Path, PathBuf};
 
 use areka_ghost::catalog_roots::{
-    StoreKind, find_balloon, find_ghost, install_root, is_alias_origin, same_folder_name, same_root,
+    StoreKind, find_balloon, find_ghost, install_root, is_alias_origin, overlaps_alias,
+    same_folder_name, same_root,
 };
 use areka_ghost::catalog_shells::find_shared_shell;
 use areka_ghost::{BasewareRoot, BasewareRoots};
 use areka_nar::{
     InstallKind, InstallManifest, InstallOutcome, InstallRequest, IoPhase, NarArchive, NarError,
 };
+use areka_session::roots::user_root::{CopyPlan, plan_copy};
 
 /// 並びの写しで `InstallRoots` に答える。見つかる根が 1 つも無ければ作れない。
 pub(crate) struct CatalogDestinations {
@@ -137,6 +139,36 @@ impl CatalogDestinations {
         }
         dest.root
     }
+
+    /// フリーシェルの入れ先のうち、エイリアスのフォルダと重なる物。何も書かない。
+    /// 書ける根へ写すときは写し先も見る（写しに失敗すれば元へ書くので、元も見る）。
+    pub(crate) fn alias_overlap(&self, manifest: &InstallManifest) -> Option<PathBuf> {
+        let folder = &manifest.directory;
+        let mut roots = vec![install_root(&self.roots, StoreKind::Shell, folder)?.root];
+        if let Some(shell) = find_shared_shell(&self.roots, folder)
+            && let CopyPlan::Copy { user_dir, .. } = plan_copy(
+                &self.roots,
+                self.exe_dir.as_deref(),
+                StoreKind::Shell,
+                &shell.entry.dir,
+            )
+        {
+            roots.push(user_dir);
+        }
+        roots
+            .into_iter()
+            .map(BasewareRoot::new)
+            .flat_map(|root| {
+                let balloons = manifest
+                    .companions
+                    .iter()
+                    .map(|companion| root.balloon_store().join(&companion.directory));
+                std::iter::once(root.shell_store().join(folder))
+                    .chain(balloons)
+                    .collect::<Vec<_>>()
+            })
+            .find(|dir| overlaps_alias(&self.original, dir))
+    }
 }
 
 impl areka_nar::InstallRoots for CatalogDestinations {
@@ -152,6 +184,15 @@ impl areka_nar::InstallRoots for CatalogDestinations {
     fn shell_root(&self, folder: &str) -> PathBuf {
         self.answer(StoreKind::Shell, folder)
     }
+}
+
+/// フリーシェルの本体か同梱のバルーンの入れ先が、エイリアスのフォルダと重なるときのその入れ先
+/// （書く直前に呼ぶ）。見つかる根が 1 つも無いときは [`install_into`] の失敗に任せる。
+pub(crate) fn free_shell_alias_overlap(
+    manifest: &InstallManifest,
+    roots: &BasewareRoots,
+) -> Option<PathBuf> {
+    CatalogDestinations::new(roots.clone())?.alias_overlap(manifest)
 }
 
 /// フリーシェルなのに、見つかる根がどれもゴーストのフォルダそのもので、最上位の `shell/` の置き場に

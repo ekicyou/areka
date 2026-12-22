@@ -47,7 +47,7 @@ pub(crate) fn listed_from<'a>(
 
 /// 写す判断の答え。
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum CopyPlan {
+pub enum CopyPlan {
     /// 写さない（印の付いた項目が無い・実行ファイルの隣の根の直下の物でない・書ける根が並びで下）。
     AsIs,
     /// 写す（`to` は `<書ける根>\<ghost|balloon|shell>\<フォルダ名>`・`user_dir` は書ける根の `dir()` のまま・作業の棚 `<書ける根>\.copy-work\` の親）。
@@ -69,7 +69,7 @@ fn store_of(root: &BasewareRoot, kind: StoreKind) -> PathBuf {
 /// 何も書かない判断。`Copy` になるのは、並びに印の付いた項目が在り、
 /// `dir` の親が `<exe_dir>\<kind の置き場>` で、並びで書ける根が実行ファイルの隣の根より上に在るとき。
 /// シェルでは、ゴーストのフォルダそのものの根（その `shell/` はゴーストのシェル）を写し先にも元にもしない。
-pub(crate) fn plan_copy(
+pub fn plan_copy(
     roots: &BasewareRoots,
     exe_dir: Option<&Path>,
     kind: StoreKind,

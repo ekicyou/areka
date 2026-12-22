@@ -213,8 +213,8 @@ fn alias_target_is_refused_only_for_shell_and_supplement_of_an_alias_ghost() {
         let item = manifest(kind, "x", "emo2", Some("えもこ"));
         assert_eq!(
             (
-                alias_target_refused(&item, &alias_emo2()),
-                alias_target_refused(&item, &emo2())
+                alias_target_refused(&item, &alias_emo2()).is_some(),
+                alias_target_refused(&item, &emo2()).is_some()
             ),
             (expected, false),
             "{kind:?}"

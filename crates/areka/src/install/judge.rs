@@ -1,13 +1,16 @@
 //! インストールの手続きの判断の分かれ目。
 //!
-//! fs も World も読まない。`accept` の照合・宛先の種類・失敗理由の語・イベントの Reference の
-//! 組み立て・台本の引数の検査を、渡された値だけから決める。記録も出さない（出すのは呼び手）。
+//! `accept` の照合・宛先の種類・失敗理由の語・イベントの Reference の組み立て・台本の引数の検査を、
+//! 渡された値だけから決める。World は読まず、fs を読むのはフリーシェルの入れ先とエイリアスの重なりだけ。
+//! 記録も出さない（出すのは呼び手）。
 
 use std::path::{Path, PathBuf};
 
 use areka_ghost::catalog_roots::is_alias_origin;
 use areka_ghost::{BasewareRoots, same_folder_name};
 use areka_nar::{ElementKind, InstallKind, InstallManifest, IoPhase, NarError, RefuseReason};
+
+use super::destination::free_shell_alias_overlap;
 
 /// 複数の値の区切り（byte 値 1）。
 pub(crate) const SEPARATOR: &str = "\u{1}";
@@ -91,9 +94,19 @@ pub(crate) fn destination_of(manifest: &InstallManifest, ghost: &GhostFacts) -> 
     }
 }
 
-/// シェル・追加ファイルの宛先（今のゴースト）がエイリアス由来なら真（書き込まずに断る）。
-pub(crate) fn alias_target_refused(manifest: &InstallManifest, ghost: &GhostFacts) -> bool {
-    matches!(manifest.kind, InstallKind::Shell | InstallKind::Supplement) && runs_from_alias(ghost)
+/// 書き込まずに断る宛先のフォルダ。シェル・追加ファイルはエイリアス由来の今のゴースト、フリーシェルは
+/// エイリアスのフォルダと重なる入れ先（今のゴーストは見ない）。断らないなら None。
+pub(crate) fn alias_target_refused(
+    manifest: &InstallManifest,
+    ghost: &GhostFacts,
+) -> Option<PathBuf> {
+    match manifest.kind {
+        InstallKind::Shell | InstallKind::Supplement => {
+            runs_from_alias(ghost).then(|| ghost.dir.clone())
+        }
+        InstallKind::FreeShell { .. } => free_shell_alias_overlap(manifest, &ghost.roots),
+        InstallKind::Ghost | InstallKind::Balloon => None,
+    }
 }
 
 fn runs_from_alias(ghost: &GhostFacts) -> bool {
