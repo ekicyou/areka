@@ -45,6 +45,7 @@ mod budget;
 mod hit;
 mod hit_picture;
 mod hub;
+mod looks;
 mod picture_changed;
 mod read;
 mod refresh;

@@ -10,6 +10,7 @@ use bevy_ecs::component::Component;
 
 use super::budget::FrameBudget;
 use super::hit_picture::{HitNotes, HitPicture};
+use super::looks::TargetLooks;
 use super::scale_change::AppliedScale;
 use crate::draw_nodes::DrawNodes;
 use crate::gpu_atlas::GpuAtlas;
@@ -237,6 +238,8 @@ pub(super) struct PresentTarget {
     /// 最後に表示が確立した計画の土台の面（`DrawPlan::base_surface`・当たりの領域を引く面）。
     pub(super) shown_base: Option<u32>,
     pub(super) hit_notes: HitNotes,
+    /// 後から当てる値。装着で空から始まり、差し替えでは引き継がない。
+    pub(super) looks: TargetLooks,
 }
 
 impl PresentTarget {

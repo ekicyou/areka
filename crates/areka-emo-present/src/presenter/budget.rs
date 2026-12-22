@@ -9,6 +9,7 @@
 //!
 //! 確保とは別に、節の写しが作り直した項の数（`node_rebuilds`）も同じ器で数える。perf サマリ行の
 //! `alloc_compose_dst` は CPU の合成先を持たないので常に 0（`judge-perf.py` の必須の欄なので欄は残す）。
+//! 後から当てる値を当てた計画と、その作業の入れ物の伸びは数えない（温まりの後の確保 0 は `show_alloc_tests.rs` が確かめる）。
 //!
 //! # なぜ 1 箇所で数えるのか
 //!
@@ -60,8 +61,8 @@ use areka_emo_compose::plan::Extent;
 
 use crate::cache::CacheEntry;
 
-/// 項を持たない計画（席と回収の不成立の始まり）。
-fn empty_plan() -> DrawPlan {
+/// 項を持たない計画（席・回収の不成立・値を当てた計画の始まり）。
+pub(super) fn empty_plan() -> DrawPlan {
     DrawPlan {
         surface_id: 0,
         base_surface: 0,

@@ -32,6 +32,7 @@ impl EmoPresenter {
     ///   ヒットする。
     /// - ミスなら計画を組む（native 原寸）。`SurfaceNotFound` は `error!` ＋表示不変＋`Err`、
     ///   `EmptyComposition` は `warn!` ＋ Hide 縮退＋`Ok`（外形の上限越えの `ExtentTooLarge` も同じ扱い）。
+    /// - 後から当てる値が在れば、計画に当てる（合成メモの計画は変えない）。
     /// - 頁の絵と計画の葉を用意する（失敗し得る GPU 呼び出しはここだけ・どの状態にも触れる前）。
     ///   ミスなら続けて `cache.insert` へ計画を渡す。
     /// - `mount` 未生成なら遅延生成し、節の写し → 配置（原寸・k）→ 可視化の順に同一呼び出し内で
@@ -188,13 +189,14 @@ impl EmoPresenter {
             target.emo_world.asset_space(),
             target.emo_world.compose_mode(),
         );
+        target.looks.apply(target_id, plan, &target.atlas);
         prepare_gpu(
             world,
             target.gpu.get_mut(),
             &target.atlas,
-            plan,
+            target.looks.drawn(plan),
             tone,
-            cache_hit,
+            cache_hit && target.looks.is_empty(),
             target_id,
             &mut target.failure_note,
         )?;
@@ -295,11 +297,11 @@ impl EmoPresenter {
         // 節: 同じ位置の項が等しければ触らない（同一エントリの再適用で版を上げない）。葉は上で記録済み。
         let gpu = target.gpu.get_mut().as_mut().expect("直前に用意した");
         let nodes = target.nodes.as_mut().expect("装着と一緒に作る");
-        let rebuilt = nodes.sync(world, gpu, &entry.plan, tone)?;
+        let drawn = target.looks.drawn(&entry.plan);
+        let rebuilt = nodes.sync(world, gpu, drawn, tone)?;
         target.budget.note_rebuilds(rebuilt);
-        let plan_items = u32::try_from(entry.plan.items.len()).unwrap_or(u32::MAX);
-        let plan_groups = entry
-            .plan
+        let plan_items = u32::try_from(drawn.items.len()).unwrap_or(u32::MAX);
+        let plan_groups = drawn
             .items
             .iter()
             .filter(|item| matches!(item, PlanItem::GroupBegin { .. }))
@@ -478,8 +480,8 @@ impl EmoPresenter {
 /// 頁の絵と計画の葉を用意する。装置が替わっていたら新しい装置で控えを作り、計画の葉を全部記録できて
 /// から前の控えと替える（失敗すれば前の控えのまま・節の葉の差し替えは写しの段）。
 ///
-/// 装置が無いとき、合成メモに当たった適用は控えの葉のまま節を写す（その計画の葉はその控えで記録
-/// 済み）。外れた適用は表示を記録できない。
+/// 装置が無いとき、`reuse`（合成メモに当たり、後から当てる値も無い適用）は控えの葉で節を写す。葉が控えに
+/// 無いことがあるのは、その計画を値つきでしか映していないときなどで、控えの装置で記録する。ほかの適用は表示を記録できない。
 /// `note` は同じ原因の装置の失敗の続きを `debug!` にまとめる控え（失敗の原因を書き、成立点が空にする）。
 #[allow(clippy::too_many_arguments)]
 fn prepare_gpu(
@@ -488,17 +490,25 @@ fn prepare_gpu(
     atlas: &AtlasTable,
     plan: &DrawPlan,
     tone: LeafTone,
-    cache_hit: bool,
+    reuse: bool,
     target_id: TargetId,
     note: &mut Option<(&'static str, i32)>,
 ) -> Result<(), PresentError> {
+    let remember = |note: &mut Option<(&'static str, i32)>, e: PresentError| {
+        if let PresentError::Device { hresult, context } = &e {
+            *note = Some((*context, *hresult));
+        }
+        e
+    };
     let Some(device) = world
         .get_resource::<GraphicsCore>()
         .and_then(|gfx| gfx.d2d_device())
         .cloned()
     else {
-        if cache_hit && gpu.is_some() {
-            return Ok(());
+        if reuse && let Some(gpu) = gpu.as_mut() {
+            return gpu
+                .prepare(plan, tone, *note)
+                .map_err(|e| remember(note, e));
         }
         // 同じ原因の続きは 2 回目から DEBUG。原因は返す `Device` の値と同じ。
         const NO_GFX: (&str, i32) = ("GraphicsCore resource", 0);
@@ -520,12 +530,6 @@ fn prepare_gpu(
         });
     };
     let repeat = *note;
-    let remember = |note: &mut Option<(&'static str, i32)>, e: PresentError| {
-        if let PresentError::Device { hresult, context } = &e {
-            *note = Some((*context, *hresult));
-        }
-        e
-    };
     if let Some(gpu) = gpu.as_mut().filter(|g| *g.device() == device) {
         return gpu
             .prepare(plan, tone, repeat)

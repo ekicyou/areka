@@ -9,7 +9,7 @@ use super::*;
 
 use alloc_count_kit::{AllocSession, AllocTally};
 use areka_emo_atlas::WicDecoderArm;
-use areka_emo_compose::{ComposeMethod, PatternFrame};
+use areka_emo_compose::{ComposeMethod, Look, Looks, PathStep, PatternFrame};
 
 use super::test_support::{make_world_with_gpu, spawn_window_with_dpi};
 use crate::shell_target::load_shell_target;
@@ -172,6 +172,41 @@ fn a_frame_advance_presents_without_allocating_after_warm_up_on_real_gpu() {
     }
     let t = &stage.presenter.targets[&TARGET];
     assert_eq!(t.current_surface_id, Some(BODY), "2 回目の並びも成り立つ");
+}
+
+/// 絵の 1 枚ずつに値を当てる道も、温まりの後に確保しない（コマごとに節の形が変わる、まとまりとまばたきの絵には当てない）。
+#[test]
+fn a_frame_advance_with_values_presents_without_allocating_after_warm_up_on_real_gpu() {
+    let session = AllocSession::begin();
+    let mut stage = stage();
+    let still = show_command(&stage, &PatternState::default());
+    stage.presenter.apply(&mut stage.world, still);
+    let plan = stage.presenter.shown_plan(TARGET).expect("表示中");
+    let look = Look {
+        rotate: 5.0,
+        opacity: 0.5,
+        ..Look::default()
+    };
+    let looks: Looks = plan
+        .pictures()
+        .filter(|path| matches!(path.steps.last(), Some(PathStep::Element { .. })))
+        .map(|path| (path, look))
+        .collect();
+    assert!(looks.len() > 3, "較正: 値を当てる絵が在る");
+    stage
+        .presenter
+        .set_target_looks(&mut stage.world, TARGET, &looks)
+        .expect("装着済み");
+    warm_up(&mut stage);
+    let tallies = count_lap(&mut stage, &session, None);
+    let bad = nonzero(&tallies);
+    let bad_frames: Vec<usize> = bad.iter().map(|(i, _)| *i).collect();
+    if !bad.is_empty() {
+        panic!(
+            "確保した適用: {bad:?}{}",
+            first_sites(&mut stage, &session, &bad_frames)
+        );
+    }
 }
 
 #[test]
