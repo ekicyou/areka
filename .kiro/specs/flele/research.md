@@ -419,3 +419,12 @@ B を土台にし、C に切り替えるかはタスクの段の数で決める�
 - symphonia 0.6.1 のソース（上の「symphonia の口」に挙げたファイル）
 - `tools/bindings_api_guard.py`・`crates/areka-actor/src/lib.rs`（受け口の決まり）・`crates/dola/src/time/convert.rs`（丸めの決まり）
 
+## 追記: `powercfg /requests` の実測（2026-12-23・設計討議）
+
+- 試しのプログラム `target\flele-probe\xa\src\bin\hold.rs` を走らせ、開発者が管理者の端末で `powercfg /requests` を 2 回実行した。
+- 1 回目（XAudio2 とマスターを作って動かしたまま・voice なし・マスター 0%）: `SYSTEM` は「なし」〔測〕。
+- 2 回目（`StopEngine` の後）: `SYSTEM` は「なし」〔測〕。
+- どちらの回も、`実行` の欄に出たのは Claude のデスクトップアプリの 1 行だけだった。
+- 読み取れること: この機械では、止めた出力は自動スリープを止める要求を出さない。音を出していない XAudio2 も出さない。
+- 読み取れないこと: 音を鳴らしている間に音声の行が出るかは見ていない。この道具が音声の要求を映すことを確かめていないので、完了の前の確かめ（Requirement 18.5）で、鳴らしている間の表示と比べる。
+- 設計への効き方: 止める道は `StopEngine` のままにする。マスターを作り直す道は要らない。
