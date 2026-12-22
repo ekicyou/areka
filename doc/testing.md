@@ -195,7 +195,7 @@ emo2_first_load_repeat: condition=basic runs=20 ok=19 load_failed=1 other_failed
 落ちた回の置き場は消えずに残る（中身は上の「残した証拠の場所と読み方」）。次の順に読む。
 
 1. 置き場を見つける。くり返しなら落ちた回の行の `kept=` に、件 1 の試験なら標準エラーの `real-run-kit: kept failed run: <場所>` の行に場所が出る。くり返しの赤の文の終わりにも、落ちた回の一覧が並ぶ
-2. `stderr.log` の `[helper]` の行を読む。`[helper] SHIORI 初期化の入口: ` の行で仲介が SHIORI のどの入口を呼んだかが分かり、`[helper] LOAD 失敗（観測・ack[0]）: ` の行で失敗の訳が分かる。訳が `LoadReturnedFalse { last_error: N }` なら、`N` は SHIORI の LOAD が 0 を返した直後に読んだ OS の最後のエラーの値。DLL がこの値を残す約束は無いので、手がかりとしてだけ読む（5＝アクセス拒否・32＝共有違反なら、ファイルの取り合いを疑う。0 なら手がかり無し）
+2. `stdout.log` の `[helper]` の行を読む（補助プロセスの標準エラーを areka が `event="helper_stderr"` の行として記録に書く）。`[helper] SHIORI 初期化の入口: ` の行で仲介が SHIORI のどの入口を呼んだかが分かり、`[helper] LOAD 失敗（ack 0）: ` の行で失敗の訳が分かる。訳が `Legacy(LoadReturnedFalse { last_error: N })` なら、`N` は SHIORI の LOAD が 0 を返した直後に読んだ OS の最後のエラーの値。DLL がこの値を残す約束は無いので、手がかりとしてだけ読む（5＝アクセス拒否・32＝共有違反なら、ファイルの取り合いを疑う。0 なら手がかり無し）
 3. `stdout.log` の `event="connect_failed"` の行と、その前後を読む（areka が SHIORI とつなげなかった時刻と、その前に起きていたこと）
 4. 写しの中の SHIORI 自身の記録 `sample\ghost\emo2\ghost\master\profile\pasta\logs\` を読む。標準エラーに `real-run-kit: could not copy the failed run's sample: <元> -> <先> (<理由>)` の行が出ていれば、写しは途中までしか残っておらず、この記録の最後が欠けている
 

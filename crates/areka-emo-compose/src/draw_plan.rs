@@ -2,8 +2,11 @@
 
 use areka_emo_atlas::ElementId;
 
+use crate::fit::Fit;
+use crate::look::Crop;
 use crate::method::{BlendKind, BlendMode, ComposeMethod, CompositeRule};
 use crate::normalized::Transform;
+use crate::origin::{Origin, OriginId};
 use crate::plan::Extent;
 
 /// 計画の重ね方（D2D の値への写しは emo-present の 1 か所）。
@@ -50,17 +53,21 @@ pub struct IRect {
 }
 
 /// 計画の 1 項。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum PlanItem {
     /// 絵 1 枚（`range` は `replace` の範囲）。
     Image {
         /// 絵の ID（通常の絵か `asis` 用の絵）。
         element: ElementId,
-        /// 置く位置。
+        /// 描く大きさと反転。`None` は元の大きさ。
+        fit: Option<Fit>,
+        /// 置き方（変形は `fit` の後に掛かる）。
         transform: Transform,
+        /// 不透明度（0〜1）。
+        opacity: f32,
         /// 重ね方。
         mix: Mix,
-        /// `replace` の置き換える範囲。
+        /// `replace` の置き換える範囲（変形する前の場所。`transform` の変形は絵と一緒に掛かる）。
         range: Option<IRect>,
     },
     /// 黒の不透明の塗り（入れ子の `asis` の下地）。
@@ -70,19 +77,26 @@ pub enum PlanItem {
     },
     /// 透明から始まる 1 枚のまとめを開く。中の項の位置と範囲はまとめの左上からの値。
     GroupBegin {
-        /// まとめを置く位置。
+        /// まとめの 1 枚を描く大きさと反転。`None` は元の大きさ。
+        fit: Option<Fit>,
+        /// まとめの置き方（変形は `fit` の後に掛かる）。
         transform: Transform,
+        /// まとめ全体の不透明度（0〜1）。
+        opacity: f32,
         /// まとめ全体の重ね方。
         mix: Mix,
-        /// `replace` の置き換える範囲（入れ子の面の外形）。
+        /// `replace` の置き換える範囲（変形する前の場所）。入れ子の面の外形か、`crop` が在れば
+        /// `crop` の写る先を外向きに丸めた矩形。
         range: Option<IRect>,
+        /// 中の座標の切り抜き（合成の計画の段では `None`）。`fit` の元の大きさの外へも出る。
+        crop: Option<Crop>,
     },
     /// まとめを閉じる。
     GroupEnd,
 }
 
 /// 面 1 つの「描く順の項の列」。
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct DrawPlan {
     /// 描く面。
     pub surface_id: u32,
@@ -92,6 +106,10 @@ pub struct DrawPlan {
     pub extent: Extent,
     /// 描く順の項。
     pub items: Vec<PlanItem>,
+    /// 出どころの表。
+    pub origins: Vec<Origin>,
+    /// 項ごとの出どころ（`items` と同じ長さ・`GroupEnd` は対の `GroupBegin` と同じ）。
+    pub item_origins: Vec<OriginId>,
 }
 
 /// 語 → 重ね方の 1 か所の写し。描けない語は `None`。

@@ -398,6 +398,7 @@ fn collect_observations(
                     box_hovered,
                 ),
                 box_showing,
+                append_text: runtime.as_ref().and_then(|rt| rt.added_append_text(actor)),
             },
         );
     }
@@ -625,9 +626,15 @@ struct IssueOutcome {
 /// 非表示が触るのはバルーン窓の可視性と現サーフェスだけで、内容の合成キャッシュ・会話状態・
 /// キャラクター窓には触れない。
 ///
-/// 隠す契機が箱に届くとき（[`hide_reaches_boxes`]・中断の掛け金は判断が畳んだ後の値）は、
+/// 隠す契機が箱に届くとき（[`hide_reaches_boxes`]・中断の届く先は判断が畳んだ後の値）は、
 /// 同じ scope の箱を隠す印も立てる。窓の非表示は列挙した scope すべてへ
 /// 発行する——箱だけが出ていた scope の窓は既に不可視で、非表示は冪等である。
+///
+/// 中断したトークの追記は、隠す scope が無くても文字の層に閉じさせる（遅れて届く字が、隠れた箱を
+/// 出直させないため）。
+///
+/// 中断と同じフレームに始まった追記が字を足していなければ、箱を隠す印が立つ。そのフレームに増えた
+/// 字は中断した台詞の物なので、続く表示の発行を見送る。
 fn issue_actions(
     presenter: &mut EmoPresenter,
     world: &mut World,
@@ -638,8 +645,21 @@ fn issue_actions(
 ) -> IssueOutcome {
     let mut hidden = Vec::new();
     let mut not_shown = Vec::new();
+    let mut text_hidden = Vec::new();
+    // 借りられなければ、次のトークが始まるまでの後のフレームが閉じる（借用の失敗は観測が記録済み）。
+    if let Some(start) = state.broken_talk_start()
+        && let Ok(mut runtime) = runtime.try_borrow_mut()
+    {
+        runtime.close_append(start);
+    }
     for action in actions {
         match action {
+            VisibilityAction::Show { scope } if text_hidden.contains(scope) => {
+                if let Some(previous) = state.per_scope.get_mut(scope) {
+                    previous.prev_visible = false;
+                }
+                not_shown.push(*scope);
+            }
             VisibilityAction::Show { scope } => {
                 if !issue_show(presenter, world, *scope) {
                     roll_back_show(state, observations, *scope);
@@ -657,8 +677,8 @@ fn issue_actions(
                     );
                     hidden.push(scope);
                 }
-                let reaches_boxes = hide_reaches_boxes(*trigger, state.break_latch);
-                hide_scope_boxes(runtime, scopes, *trigger, reaches_boxes);
+                let reaches_boxes = hide_reaches_boxes(*trigger, state.break_covers_boxes);
+                text_hidden.extend(hide_scope_boxes(runtime, scopes, *trigger, reaches_boxes));
             }
         }
     }
@@ -688,7 +708,7 @@ fn clear_hover_residency(world: &mut World, seat: GhostSeatId, scopes: &[u32]) {
 
 /// 隠した scope の普通のバルーンの手動の位置を捨て、隠す契機が
 /// 箱に届くなら（`reaches_boxes`）箱の手動の位置も捨てて箱を隠す印を立てる（印は次の台詞の頭で
-/// 文字の層が自分で下ろす）。時間切れの数え方には触らない。
+/// 文字の層が自分で下ろす）。時間切れの数え方には触らない。返すのは印の立っている scope。
 ///
 /// 文字層ランタイムを借りられなければ当該の行動だけを見送って誤りレベルで記録する（印が
 /// 立たないので、箱の文字は次の判断まで出たまま＝消えない側の縮退）。
@@ -697,24 +717,28 @@ fn hide_scope_boxes(
     scopes: &[u32],
     trigger: VisibilityTrigger,
     reaches_boxes: bool,
-) {
+) -> Vec<u32> {
     let Ok(mut runtime) = runtime.try_borrow_mut() else {
         error!(
             ?scopes,
             trigger = trigger.as_str(),
             "[balloon-visibility] 文字層ランタイムを借用できず箱を隠す印を立てられない → 本フレームは箱を隠さない"
         );
-        return;
+        return Vec::new();
     };
+    let mut hidden = Vec::new();
     for &scope in scopes {
         let actor = ActorKey::from(scope.to_string());
         if reaches_boxes {
             runtime.forget_manual_of(&actor, StopReason::Hidden);
-            runtime.hide_boxes(&actor);
+            if runtime.hide_boxes(&actor) {
+                hidden.push(scope);
+            }
         } else {
             runtime.forget_manual_at(&PlaceKey::balloon(&actor), StopReason::Hidden);
         }
     }
+    hidden
 }
 
 /// 1 scope の表示を発行し、**実際に可視になったか**を返す。
@@ -933,6 +957,11 @@ mod zorder_chain_tests;
 #[cfg(test)]
 #[path = "balloon_visibility_phase_box_tests.rs"]
 mod box_tests;
+
+// 利用者の中断と追記の始まりが同じフレームに着く場面。
+#[cfg(test)]
+#[path = "balloon_visibility_phase_append_tests.rs"]
+mod append_tests;
 
 #[cfg(test)]
 #[path = "balloon_visibility_phase_seat_tests.rs"]

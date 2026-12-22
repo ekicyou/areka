@@ -160,8 +160,8 @@ enum Way {
     RawBake,
 }
 
-/// 1 枚目が全透明・2 枚目が不透明の anim.png を持つシェルを焼き、「全透明」の `warn!` を数える。
-fn bake_fade_in_warns(way: Way) -> (BakeResult, usize) {
+/// 1 枚目が全透明・2 枚目が不透明の anim.png を持つシェルを焼き、「全透明」の `debug!` を数える。
+fn bake_fade_in_clear_records(way: Way) -> (BakeResult, usize) {
     let mut inner = MemoryDecoder::new();
     inner.insert_animated(
         path("anim.png"),
@@ -207,32 +207,32 @@ fn bake_fade_in_warns(way: Way) -> (BakeResult, usize) {
             AnimationLimits::default(),
         ),
     });
-    let warns = events
+    let records = events
         .iter()
-        .filter(|e| e.level == tracing::Level::WARN && e.message().contains("全透明"))
+        .filter(|e| e.level == tracing::Level::DEBUG && e.message().contains("全透明"))
         .count();
     if way != Way::RawBake {
         assert_eq!(dec.frames.get(), 0, "包んだ焼きは全コマ読みを呼ばない");
     }
-    (result, warns)
+    (result, records)
 }
 
 /// 採寸が使う焼き（包んだ読み手＋`bake_quiet`）でも、包まない読み手の焼きでも「全透明」の
-/// `warn!` は 0 行。対照として包んだ読み手＋出す焼きで 1 行出ることを確かめ、検体が本当に
+/// `debug!` は 0 行。対照として包んだ読み手＋出す焼きで 1 行出ることを確かめ、検体が本当に
 /// 1 枚目だけ全透明であることを示す（`bake_quiet` は絵によらず出さないので、対照が無いと
 /// 0 行の主張が何も確かめない）。
 #[test]
-fn fade_in_animation_all_transparent_warns_zero_lines_on_measure_bake_and_raw_bake() {
-    let (control, control_warns) = bake_fade_in_warns(Way::WrappedBake);
-    let (quiet, quiet_warns) = bake_fade_in_warns(Way::WrappedQuiet);
-    let (raw, raw_warns) = bake_fade_in_warns(Way::RawBake);
+fn fade_in_animation_records_no_all_transparent_line_on_measure_bake_and_raw_bake() {
+    let (control, control_records) = bake_fade_in_clear_records(Way::WrappedBake);
+    let (quiet, quiet_records) = bake_fade_in_clear_records(Way::WrappedQuiet);
+    let (raw, raw_records) = bake_fade_in_clear_records(Way::RawBake);
     assert!(control.errors.is_empty() && quiet.errors.is_empty() && raw.errors.is_empty());
-    assert_eq!(control_warns, 1, "対照: 包んだ読み手＋出す焼きは 1 行");
+    assert_eq!(control_records, 1, "対照: 包んだ読み手＋出す焼きは 1 行");
     assert_eq!(
-        quiet_warns, 0,
+        quiet_records, 0,
         "採寸の焼き（包んだ読み手＋出さない焼き）は 0 行"
     );
-    assert_eq!(raw_warns, 0, "包まない読み手＋出す焼きは 0 行");
+    assert_eq!(raw_records, 0, "包まない読み手＋出す焼きは 0 行");
 }
 
 /// 乗算しない半透明の緑と、その乗算済みの色。

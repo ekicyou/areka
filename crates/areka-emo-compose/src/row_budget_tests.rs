@@ -11,6 +11,7 @@ use crate::budget::Budget;
 use crate::hit_import::regions_of;
 use crate::log_capture::capture_logs;
 use crate::method::ComposeMethod;
+use crate::origin::OriginId;
 use crate::pattern::PatternState;
 use crate::plan::{Extent, compute_extent_limited};
 use crate::plan_bounds::shell_bounds_limited;
@@ -90,7 +91,7 @@ fn hit_import_counts_the_rows_of_an_entered_surface() {
     let run = |limit: usize| {
         let mut list = Vec::new();
         let logs =
-            capture_logs(|| list = regions_of(&world, master, &mut Budget::new(limit), None));
+            capture_logs(|| list = regions_of(&world, master, &mut Budget::new(limit), None).list);
         (list.len(), errors(&logs, "walk=\"hit_import\""))
     };
     assert_eq!(run(100), (0, 1));
@@ -109,7 +110,7 @@ fn hit_import_drops_the_far_regions_first() {
     let world = EmoWorld::build(&parse(text));
     let master = world.surface(0).expect("面 0");
     let mut list = Vec::new();
-    let logs = capture_logs(|| list = regions_of(&world, master, &mut Budget::new(9), None));
+    let logs = capture_logs(|| list = regions_of(&world, master, &mut Budget::new(9), None).list);
     let names: Vec<&str> = list.iter().map(|c| c.name.as_str()).collect();
     assert_eq!(names, ["Direct"], "{logs}");
     assert_eq!(errors(&logs, "walk=\"hit_import\""), 1, "{logs}");
@@ -144,7 +145,7 @@ fn undrawn_ops_count_no_pixels() {
     assert_eq!((extent.w, extent.h), (2, 2), "検体の外形");
     let asis = std::collections::HashMap::new();
     assert_eq!(
-        crate::plan_cap::cap_pixels(&mut ops, extent, &atlas, &asis),
+        crate::plan_cap::cap_pixels(&mut ops, &[], &mut Vec::new(), extent, &atlas, &asis),
         0
     );
     assert_eq!(ops.len(), 201);
@@ -196,22 +197,32 @@ fn asis_ops_count_the_pixels_of_the_asis_picture() {
     );
     let op = crate::BlitOp {
         element: ElementId(0),
+        fit: None,
         transform: crate::normalized::Transform::translate(0, 0),
+        opacity: 1.0,
         method: ComposeMethod::Asis,
+        origin: OriginId(0),
     };
     let extent = Extent { w: 2, h: 2 };
     let asis = std::collections::HashMap::from([(ElementId(0), ElementId(1))]);
 
     let mut ops = vec![op.clone(); 100];
     assert_eq!(
-        crate::plan_cap::cap_pixels(&mut ops, extent, &atlas, &asis),
+        crate::plan_cap::cap_pixels(&mut ops, &[], &mut Vec::new(), extent, &atlas, &asis),
         36
     );
     assert_eq!(ops.len(), 64);
 
     let mut ops = vec![op.clone(); 100];
     assert_eq!(
-        crate::plan_cap::cap_pixels(&mut ops, extent, &atlas, &Default::default()),
+        crate::plan_cap::cap_pixels(
+            &mut ops,
+            &[],
+            &mut Vec::new(),
+            extent,
+            &atlas,
+            &Default::default()
+        ),
         0,
         "対照: asis 用の絵が無ければ通常の絵の置き場（無い）で 0 画素"
     );
@@ -223,7 +234,7 @@ fn asis_ops_count_the_pixels_of_the_asis_picture() {
     };
     let mut ops = vec![overlay; 100];
     assert_eq!(
-        crate::plan_cap::cap_pixels(&mut ops, extent, &atlas, &asis),
+        crate::plan_cap::cap_pixels(&mut ops, &[], &mut Vec::new(), extent, &atlas, &asis),
         36,
         "asis 用の絵の在る命令は語を問わず asis 用の絵の置き場で数える"
     );

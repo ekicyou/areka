@@ -212,7 +212,7 @@ fn opaque_animation_clears_only_frame_zero_top_left_from_every_frame() {
     }
 }
 
-/// 全透明のコマは位置無しで番号と待ち時間を残し、全透明の `warn!` は出さない。
+/// 全透明のコマは位置無しで番号と待ち時間を残し、全透明の記録は出さない。
 #[test]
 fn transparent_frame_keeps_its_number_and_delay_without_warning() {
     let dec = with_animation(animated(
@@ -235,7 +235,7 @@ fn transparent_frame_keeps_its_number_and_delay_without_warning() {
 }
 
 /// 0 番のコマだけが全透明（見えない所から始まる動く絵）でも、鍵のエントリは位置無しで残り、
-/// 全透明の `warn!` は出さない。静止画なら警告する唯一の分かれ目。
+/// 全透明の記録は出さない。静止画なら記録する唯一の分かれ目。
 #[test]
 fn transparent_frame_zero_keeps_the_key_entry_without_warning() {
     let dec = with_animation(animated(
@@ -250,18 +250,19 @@ fn transparent_frame_zero_keeps_the_key_entry_without_warning() {
     let key = table.entry(parent);
     assert!(key.placement.is_none(), "frame 0 has no placement");
     assert_eq!((key.original.w, key.original.h), (2, 2));
-    assert!(!log.contains("全透明"), "no all-transparent warning: {log}");
+    assert!(!log.contains("全透明"), "no all-transparent record: {log}");
 }
 
-/// 全部のコマが透明な動く絵にだけ、全透明の `warn!` を 1 回出す。
+/// 全部のコマが透明な動く絵にだけ、全透明の `debug!` を 1 回出す。
 #[test]
-fn all_transparent_animation_warns_once() {
+fn all_transparent_animation_logs_one_debug() {
     let dec = with_animation(animated(&[([CLEAR; 4], 100), ([CLEAR; 4], 40)], true));
     let (result, log) = crate::log_capture::capture_logs(|| bake(&dec));
     let table = result.table;
     let parent = table.resolve(SetId(0), "anim.png").unwrap();
     assert_eq!(table.animation(parent).unwrap().frames.len(), 2);
-    assert_eq!(log.matches("全透明").count(), 1, "one warning: {log}");
+    assert!(!log.contains("level=WARN"), "no warning: {log}");
+    assert_eq!(log.matches("全透明").count(), 1, "one record: {log}");
     assert!(log.contains("anim.png"), "names the picture: {log}");
 }
 

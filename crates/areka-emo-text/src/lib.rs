@@ -228,7 +228,13 @@ mod tests {
             "viewbox_fade_tests.rs",
             include_str!("viewbox_fade_tests.rs"),
         ),
+        ("actor_append.rs", include_str!("actor_append.rs")),
         ("actor_attach.rs", include_str!("actor_attach.rs")),
+        ("actor_choice_wait.rs", include_str!("actor_choice_wait.rs")),
+        (
+            "actor_choice_wait_tests.rs",
+            include_str!("actor_choice_wait_tests.rs"),
+        ),
         ("actor_forget.rs", include_str!("actor_forget.rs")),
         ("actor_present.rs", include_str!("actor_present.rs")),
         ("actor_held.rs", include_str!("actor_held.rs")),
@@ -291,6 +297,10 @@ mod tests {
         (
             "segment_grow_tests.rs",
             include_str!("segment_grow_tests.rs"),
+        ),
+        (
+            "segment_seam_tests.rs",
+            include_str!("segment_seam_tests.rs"),
         ),
         ("layout.rs", include_str!("layout.rs")),
         (
@@ -388,6 +398,7 @@ mod tests {
         ),
         // 純粋層モジュールの兄弟テスト／支援で、`windows` を触らないもの。
         // いずれも `windows` 参照 0 件——除外一覧に置いておく理由が無い。
+        ("layout_seam_tests.rs", include_str!("layout_seam_tests.rs")),
         (
             "layout_segmented_tests.rs",
             include_str!("layout_segmented_tests.rs"),
@@ -450,6 +461,12 @@ mod tests {
         (
             "state_anchor_tests.rs",
             include_str!("state_anchor_tests.rs"),
+        ),
+        // 追記の始まりの適用とその檻。
+        ("state_append.rs", include_str!("state_append.rs")),
+        (
+            "state_append_tests.rs",
+            include_str!("state_append_tests.rs"),
         ),
         // 印の目印の字を積む檻（純粋）。
         (
@@ -520,6 +537,8 @@ mod tests {
         "actor_reveal_motion_range_tests.rs",
         "viewbox_draw_glyphs_split_tests.rs",
         "actor.rs",
+        "actor_append_hidden_tests.rs",
+        "actor_append_tests.rs",
         "actor_box.rs",
         "actor_box_present_tests.rs",
         "actor_box_sync_tests.rs",
@@ -602,7 +621,7 @@ mod tests {
     #[test]
     fn pure_layer_modules_have_no_windows_imports() {
         // 走査面が痩せても述語は緑のままなので、母数を固定して「黙って減る」経路を塞ぐ。
-        assert_eq!(PURE_SOURCES.len(), 115, "走査する純粋層モジュールの母数");
+        assert_eq!(PURE_SOURCES.len(), 122, "走査する純粋層モジュールの母数");
         const FORBIDDEN: &[&str] = &[
             "use windows",
             "windows::",

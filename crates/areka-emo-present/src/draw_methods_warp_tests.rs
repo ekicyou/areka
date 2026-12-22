@@ -1,11 +1,12 @@
 //! 描画メソッドの語ごとの画素を、WARP の画面の外の描き手で固める檻。
 
 use std::collections::BTreeMap;
+use std::num::NonZeroU32;
 use std::path::Path;
 
 use areka_emo_atlas::{
-    AlphaParams, AtlasTable, DecodedImage, MemoryDecoder, PackConfig, SetId, SurfaceSet,
-    UseSelfAlpha, bake,
+    AlphaParams, AnimatedImage, AnimationFrame, AnimationInfo, AtlasTable, DecodedImage, LoopCount,
+    MemoryDecoder, PackConfig, SetId, SurfaceSet, UseSelfAlpha, bake,
 };
 use areka_emo_compose::{
     BindSet, ComposedSurface, ElementKind, EmoWorld, PatternState, element_kind,
@@ -165,9 +166,56 @@ impl Scene {
         pictures: Vec<(&'static str, u32, u32, Vec<u8>, bool)>,
         faces: &[(u32, &'static str)],
     ) -> Scene {
+        Scene::bake(text, MemoryDecoder::new(), pictures, faces)
+    }
+
+    /// [`Scene::build`] に、コマごとに 100 ms・2 回で終わる動く絵（名, 幅, 高さ, コマごとの乗算済み BGRA）を足す。
+    pub(crate) fn with_film(
+        text: &str,
+        pictures: Vec<(&'static str, u32, u32, Vec<u8>, bool)>,
+        (name, width, height, frames): (&str, u32, u32, &[Vec<u8>]),
+    ) -> Scene {
+        let images: Vec<DecodedImage> = frames
+            .iter()
+            .map(|bgra| DecodedImage {
+                width,
+                height,
+                stride: width * 4,
+                bgra: bgra.clone(),
+                has_alpha: true,
+            })
+            .collect();
+        let first = images[0].clone();
+        let info = AnimationInfo {
+            width,
+            height,
+            frame_count: images.len() as u32,
+        };
+        let film = AnimatedImage {
+            frames: images
+                .into_iter()
+                .map(|image| AnimationFrame {
+                    image,
+                    delay_ms: 100,
+                })
+                .collect(),
+            loop_count: LoopCount::Finite(NonZeroU32::new(2).unwrap()),
+        };
+        let path = Path::new(BASE).join(name);
+        let mut dec = MemoryDecoder::new();
+        dec.insert_animated_unmultiplied(&path, Ok(first.clone()), Ok(film.clone()));
+        dec.insert_animated(&path, info, Ok(first), Ok(film));
+        Scene::bake(text, dec, pictures, &[])
+    }
+
+    fn bake(
+        text: &str,
+        mut dec: MemoryDecoder,
+        pictures: Vec<(&'static str, u32, u32, Vec<u8>, bool)>,
+        faces: &[(u32, &'static str)],
+    ) -> Scene {
         let shell = parse(text);
         let base = Path::new(BASE);
-        let mut dec = MemoryDecoder::new();
         for (name, w, h, bgra, has_alpha) in pictures {
             let image = DecodedImage {
                 width: w,
@@ -217,14 +265,17 @@ impl Scene {
     }
 
     pub(crate) fn draw(&mut self, surface: u32, binds: &BindSet) -> ComposedSurface {
+        self.draw_frame(surface, binds, &PatternState::default())
+    }
+
+    pub(crate) fn draw_frame(
+        &mut self,
+        surface: u32,
+        binds: &BindSet,
+        pattern: &PatternState,
+    ) -> ComposedSurface {
         self.renderer
-            .render(
-                &self.world,
-                &self.atlas,
-                surface,
-                binds,
-                &PatternState::default(),
-            )
+            .render(&self.world, &self.atlas, surface, binds, pattern)
             .expect("画面の外へ描く")
     }
 }

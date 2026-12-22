@@ -115,6 +115,10 @@ mod film_playback_e2e_tests;
 #[cfg(test)]
 mod same_script_everywhere_tests;
 
+// 書き足しの後も、口の動きの始まりは文字の層の字の時刻と一致する。
+#[cfg(test)]
+mod same_script_append_tests;
+
 // 台本を本物の再生機で刻み、文字の層・バルーンの寿命・seriko の受け手へ与える足場。
 #[cfg(test)]
 mod same_script_test_support;

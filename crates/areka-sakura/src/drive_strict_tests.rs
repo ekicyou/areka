@@ -27,7 +27,7 @@ impl StrictJudges for Judges {
     }
 }
 
-fn hooks() -> StrictHooks {
+pub(super) fn hooks() -> StrictHooks {
     StrictHooks {
         ghost: "さくら".into(),
         judges: Arc::new(Judges),
@@ -81,7 +81,7 @@ fn windowless() -> Vec<Box<dyn CueSink + Send>> {
 }
 
 /// strict の記録だけを（点, 本文）にする。
-fn records(events: &[CapturedEvent]) -> Vec<(String, String)> {
+pub(super) fn records(events: &[CapturedEvent]) -> Vec<(String, String)> {
     events
         .iter()
         .filter(|ev| ev.target == RECORD_TARGET)

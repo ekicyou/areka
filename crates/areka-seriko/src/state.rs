@@ -629,7 +629,7 @@ impl ScopeStates {
                 tracing::info!(
                     scope = %scope,
                     id,
-                    "seriko: bind から外れた ID の保持コマを除去（bindopt 7.1）"
+                    "seriko: bind から外れた ID の保持コマを除去"
                 );
             }
         }

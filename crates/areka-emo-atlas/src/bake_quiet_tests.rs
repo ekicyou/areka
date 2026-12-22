@@ -1,29 +1,27 @@
 //! 記録を出さない焼きの入口 [`bake_quiet`] の檻。
 //!
-//! 0 寸・全透明・着せ替えの「無し」・抜き色の絵を持つ 1 つの検体を両入口で焼き、
-//! 出す入口（[`bake`]）は 4 種を絵ごとに 1 行ずつ出し（対照）、出さない入口はその 4 種の文言が
+//! 0 寸・全透明・抜き色の絵を持つ 1 つの検体を両入口で焼き、
+//! 出す入口（[`bake`]）は 3 種を絵ごとに 1 行ずつ出し（対照）、出さない入口はその 3 種の文言が
 //! 0 行で、戻り値は等しいことを確かめる。行は宛先まるごとでなく文言ごとに数える。
 
 use super::*;
 use crate::test_support::{
-    BIND_DEBUG, CLEAR_WARN, KEYED, ZERO_WARN, dressed_shell, dump, elem, opaque_2x2, register, set,
-    surface, transparent_2x2, zero_sized,
+    CLEAR_DEBUG, KEYED, ZERO_WARN, dump, elem, opaque_2x2, register, set, surface, transparent_2x2,
+    zero_sized,
 };
-use areka_parsers::shell::{Interval, Surface};
+use areka_parsers::shell::Surface;
 use std::path::Path;
 
-/// 黙らせる 4 本の文言（`lib.rs` の繰り返しの中）と、その絵の名前。
-const QUIETED: [(&str, &str); 4] = [
+/// 黙らせる 3 本の文言（`lib.rs` の繰り返しの中）と、その絵の名前。
+const QUIETED: [(&str, &str); 3] = [
     (KEYED, "key.png"),
     (ZERO_WARN, "zero.png"),
-    (BIND_DEBUG, "null.png"),
-    (CLEAR_WARN, "clear.png"),
+    (CLEAR_DEBUG, "clear.png"),
 ];
 
-/// 面 0 が見える絵・抜き色の絵・0 寸の絵・全透明の絵・読めない絵を持ち、着せ替えの
-/// アニメーションから面 3000（全透明の `null.png` だけ）を参照するシェル。
+/// 面 0 が見える絵・抜き色の絵・0 寸の絵・全透明の絵・読めない絵を持つシェル。
 fn shell() -> Vec<Surface> {
-    let base = surface(
+    vec![surface(
         0,
         vec![
             elem(0, "solid.png"),
@@ -32,8 +30,7 @@ fn shell() -> Vec<Surface> {
             elem(3, "clear.png"),
             elem(4, "missing.png"),
         ],
-    );
-    dressed_shell(base, Interval::Bind, "null.png")
+    )]
 }
 
 fn decoder(base: &Path) -> MemoryDecoder {
@@ -44,7 +41,6 @@ fn decoder(base: &Path) -> MemoryDecoder {
     register(&mut dec, base, "key.png", (w, h, stride, bgra, false));
     register(&mut dec, base, "zero.png", zero_sized());
     register(&mut dec, base, "clear.png", transparent_2x2());
-    register(&mut dec, base, "null.png", transparent_2x2());
     // "missing.png" は登録しない（読めない絵＝errors に 1 件）。
     dec.insert_pna(base.join("solid.png"));
     dec
@@ -71,7 +67,7 @@ fn fingerprint(r: &BakeResult) -> String {
     format!("{}{:?} pna={}", dump(&r.table), r.errors, r.ignored_pna)
 }
 
-/// 対照: 出す入口は 4 種を絵ごとに 1 行ずつ出す。
+/// 対照: 出す入口は 3 種を絵ごとに 1 行ずつ出す。
 #[test]
 fn bake_emits_each_quieted_record_once_per_image() {
     let (out, _) = bake_by(bake);
@@ -82,7 +78,7 @@ fn bake_emits_each_quieted_record_once_per_image() {
     }
 }
 
-/// 出さない入口はその 4 種の文言が 0 行で、戻り値は出す入口と等しい。
+/// 出さない入口はその 3 種の文言が 0 行で、戻り値は出す入口と等しい。
 #[test]
 fn bake_quiet_emits_none_of_the_quieted_records_and_same_result() {
     let (out, quiet) = bake_by(bake_quiet);

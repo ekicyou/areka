@@ -56,7 +56,15 @@ impl PresentTarget {
             return;
         }
         let masks = self.emo_world.region_masks().map(|m| &**m);
-        let plan = hit_shapes(regions, masks, &mut self.hit_masks, native, HIT_SHAPE_LIMIT);
+        let maps = self.emo_world.hit_region_maps(base_surface);
+        let plan = hit_shapes(
+            regions,
+            maps,
+            masks,
+            &mut self.hit_masks,
+            native,
+            HIT_SHAPE_LIMIT,
+        );
         if plan.dropped > 0 && self.hit_notes.over_limit.insert(surface_id) {
             tracing::warn!(
                 ?target_id,

@@ -9,7 +9,7 @@
 //! - balloon E2E: balloon 画像を surface 表現に**手組み**（balloon→surface 適応は本層外）し、
 //!   shell と同一の bake 経路で処理されることを実証。
 
-use crate::test_support::{BIND_DEBUG, elem, emo2_shell, emo2_shell_dir, set, surface, with_arm};
+use crate::test_support::{CLEAR_DEBUG, elem, emo2_shell, emo2_shell_dir, set, surface, with_arm};
 use crate::{ManifestDeriver, PackConfig, SetId, bake};
 
 /// emo2 shell の実測フィクスチャ事実（本統合テストが依拠する）。
@@ -57,7 +57,7 @@ fn emo2_shell_all_elements_baked() {
             bake(std::slice::from_ref(&set), dec, PackConfig::default())
         });
 
-        // `purple/a/null.png`（着せ替えの「無し」の絵）は `warn` 0 件・見分けた `debug` 1 件。
+        // `purple/a/null.png` は `warn` 0 件・`debug` 1 件。
         let null_lines: Vec<&str> = out
             .lines()
             .filter(|l| l.contains(&format!("rel_path=\"{SHELL_NULL_PNG_KEY}\"")))
@@ -68,9 +68,9 @@ fn emo2_shell_all_elements_baked() {
         );
         let debug = null_lines
             .iter()
-            .filter(|l| l.contains("level=DEBUG") && l.contains(BIND_DEBUG))
+            .filter(|l| l.contains("level=DEBUG") && l.contains(CLEAR_DEBUG))
             .count();
-        assert_eq!(debug, 1, "見分けた debug は 1 件: {out}");
+        assert_eq!(debug, 1, "debug は 1 件: {out}");
 
         assert!(
             result.errors.is_empty(),

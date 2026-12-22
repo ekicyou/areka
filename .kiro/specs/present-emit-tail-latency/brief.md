@@ -71,3 +71,9 @@
 - 触るファイル: `crates/areka-emo-present/src/presenter/{show.rs(540), timing.rs(343)}` と `timing_tests.rs`(585)・`presenter_perf_log_tests.rs`(797)。段の名前を変えるなら `tools/perf/` の読み手も。段は今 5 つ（照会・計画・挿入・頁の上げ・節へ写す）で、最後の印（307 行目）の後の、配置・見える印・記録の区間がまだ段に入らない。Current State の `Stage::MaskGen` と、合成や `set_display` の話は古い。
 - 規模: 5〜10 タスクのまま（残っていなければ計測と記録だけの 2〜3）。分割の案: なし。直しが emo-present の外で大きいと分かったら、計測と記録で閉じて別に起票する。
 - 先に要るもの: 無し。同時に走らせない相手: `show.rs`・`presenter/` を触る spec（`balloon-element-order` ほか）。優先度の区分: B。要件定義のモデル: Opus（原因がロックやスレッドの待ちと分かったら、設計は Fable）。
+
+## 申し送り（balloon-append-tags より・2026-12-23）
+
+- 件 1 の「いちばん安い確かめ」を、ぱすたの実機（release 版）で行った。`get_status` と `sakurascript` を交互に 10 回ずつ送り、返事までの時間は、`get_status` が平均 16.0 ミリ秒・最大 19.0 ミリ秒、`sakurascript` が平均 15.8 ミリ秒・最大 17.9 ミリ秒だった。4 秒以上の遅れは 0 回である。両方が速いので、上の決めのとおり件 1 は閉じてよい。
+- 測ったのは、台詞の合間の約 7 秒だけである。長く動かした後や、負荷の高いときは測っていない。
+- 参照: `.kiro/specs/completed/balloon-append-tags/real-run.md` の「G: 返事までの時間」。

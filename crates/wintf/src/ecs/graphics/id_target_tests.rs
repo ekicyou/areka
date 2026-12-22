@@ -234,6 +234,23 @@ fn mask_shape(n: u32, mask: &Arc<IdMask>, left: i32, top: i32) -> IdShape {
     }
 }
 
+fn fitted_shape(
+    n: u32,
+    mask: &Arc<IdMask>,
+    (left, top, right, bottom): (i32, i32, i32, i32),
+) -> IdShape {
+    IdShape {
+        id: id(n),
+        form: IdForm::FittedMask {
+            mask: Arc::clone(mask),
+            left,
+            top,
+            right,
+            bottom,
+        },
+    }
+}
+
 #[test]
 fn mask_puts_the_id_only_on_set_pixels_one_to_one_and_is_clipped() {
     let dc = warp_dc();
@@ -271,6 +288,95 @@ fn mask_puts_the_id_only_on_set_pixels_one_to_one_and_is_clipped() {
         }
     }
     assert_eq!(pictures.created(), 1);
+}
+
+/// 広げる・縮める・左右と上下に裏返す・面の左上と右下からはみ出す。
+const FITTED: [(i32, i32, i32, i32); 8] = [
+    (20, 30, 131, 99),
+    (20, 30, 40, 41),
+    (131, 30, 20, 99),
+    (20, 99, 131, 30),
+    (40, 41, 20, 30),
+    (57, 30, 20, 53),
+    (-50, -30, 61, 39),
+    (400, 350, 250, 260),
+];
+
+/// 置き先の画素の中心に当たるマスクの画素（置き先の外なら `None`）。
+fn source_of(at: i32, from: i32, to: i32, side: u32) -> Option<u32> {
+    let ratio = (f64::from(at) + 0.5 - f64::from(from)) / f64::from(to - from);
+    (0.0..1.0)
+        .contains(&ratio)
+        .then(|| (ratio * f64::from(side)) as u32)
+}
+
+#[test]
+fn fitted_mask_is_scaled_and_flipped_without_mixed_pixels() {
+    let dc = warp_dc();
+    // 奇数の辺なら、置き先の画素の中心がマスクの画素の境目に乗らず、期待が 1 つに決まる。
+    let (w, h) = (37, 23);
+    let bits = random_bits(w, h, 0x5EED);
+    let mask = mask_from(&bits, w, h);
+    let mut pictures = IdMaskPictures::new();
+    let (under, fitted, after) = (0x80_01_FE, 0x12_34_56, 5);
+    for (left, top, right, bottom) in FITTED {
+        let mut target = IdTarget::with_dc(&dc, SIZE).unwrap();
+        target
+            .paint_with(
+                &dc,
+                &[
+                    rect_shape(under, 0.0, 0.0, 160.0, SIZE.1 as f32),
+                    fitted_shape(fitted, &mask, (left, top, right, bottom)),
+                    rect_shape(after, 25.0, 32.0, 30.0, 36.0),
+                ],
+                &mut pictures,
+            )
+            .unwrap();
+        let got = pixels(&dc, &target);
+        for y in 0..SIZE.1 as i32 {
+            for x in 0..SIZE.0 as i32 {
+                let set = source_of(x, left, right, w)
+                    .zip(source_of(y, top, bottom, h))
+                    .is_some_and(|(mx, my)| bits[(my * w + mx) as usize]);
+                let want = if (25..30).contains(&x) && (32..36).contains(&y) {
+                    bgra(after)
+                } else if set {
+                    bgra(fitted)
+                } else if x < 160 {
+                    bgra(under)
+                } else {
+                    CLEAR
+                };
+                assert_eq!(
+                    got[(y as u32 * SIZE.0 + x as u32) as usize],
+                    want,
+                    "at ({left},{top},{right},{bottom}) pixel ({x},{y})"
+                );
+            }
+        }
+    }
+    assert_eq!(pictures.created(), 1);
+}
+
+#[test]
+fn fitted_mask_without_width_or_height_paints_nothing() {
+    let dc = warp_dc();
+    let mask = mask_from(&[true; 4], 2, 2);
+    for place in [(10, 10, 10, 20), (10, 10, 20, 10)] {
+        let target = painted(
+            &dc,
+            &[
+                fitted_shape(9, &mask, place),
+                rect_shape(1, 50.0, 50.0, 60.0, 60.0),
+            ],
+        );
+        let got = pixels(&dc, &target);
+        assert_eq!(got.iter().filter(|px| **px == bgra(1)).count(), 100);
+        assert_eq!(
+            got.iter().filter(|px| **px == CLEAR).count(),
+            got.len() - 100
+        );
+    }
 }
 
 #[test]

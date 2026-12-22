@@ -68,3 +68,13 @@ fn shift_saturates_instead_of_overflowing() {
     ));
     assert_eq!(e.transform.offset().0, i64::MAX);
 }
+
+#[test]
+fn row_carries_alpha_and_raw_options() {
+    let text = "--alpha,128,--scaling,50%,50%";
+    let e = fold_one(clipped("a.png", 0, 0, text));
+    assert_eq!(e.alpha, Some(128));
+    assert_eq!(e.options.as_str(), text);
+    let nested = fold_one(clipped("3", 0, 0, text));
+    assert_eq!((nested.alpha, nested.options.as_str()), (Some(128), text));
+}

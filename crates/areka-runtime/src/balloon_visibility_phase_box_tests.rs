@@ -301,6 +301,7 @@ fn issue_hide(trigger: VisibilityTrigger, latch: bool) -> (Vec<u32>, Vec<String>
     let runtime = runtime();
     let mut state = BalloonVisibilityState {
         break_latch: latch,
+        break_covers_boxes: latch,
         ..BalloonVisibilityState::default()
     };
     let (outcome, events) = capture(|| {
@@ -341,7 +342,7 @@ fn timeout_hides_the_window_and_raises_the_hide_boxes_flag() {
     }
 }
 
-/// 利用者の中断は、掛け金が掛かったままなら箱も隠す。同じ巡に次の台詞が始まって掛け金が
+/// 利用者の中断は、次の台詞が始まっていなければ箱も隠す。同じ巡にふつうの台詞が始まって掛け金が
 /// 解けていれば、箱の文字は新しい台詞のものなので隠さない。
 #[test]
 fn user_break_raises_the_flag_only_while_latched() {
