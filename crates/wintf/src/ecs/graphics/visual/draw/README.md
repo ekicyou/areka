@@ -118,7 +118,7 @@
 画面に出ない ID の描き先（`IdTarget`・`../../id_target.rs`・`wintf::ecs` から公開）。形の列を ID の色で塗り、点の 1 画素から ID を読む。当たり判定の形の答えを GPU の絵で持つための部品で、描画面（`SurfaceReadback`・WUC）には結び付かない。
 
 ### 公開の名前
-`MAX_ID`（ID の上限・24 ビット）・`IdForm`（`Rect`・`Ellipse`・`Polygon`・`Mask { mask, left, top }`）・`IdShape`（`id` と `form`）・`IdRead`（`Id`・`Empty`・`Outside`・`Unreadable`）・`IdMask`・`IdMaskPictures`（`len`・`created`）・`IdTarget`（`new`・`paint`・`read`・`generation`）。
+`MAX_ID`（ID の上限・24 ビット）・`IdForm`（`Rect`・`Ellipse`・`Polygon`・`Mask { mask, left, top }`・`FittedMask { mask, left, top, right, bottom }`）・`IdShape`（`id` と `form`）・`IdRead`（`Id`・`Empty`・`Outside`・`Unreadable`）・`IdMask`・`IdMaskPictures`（`len`・`created`）・`IdTarget`（`new`・`paint`・`read`・`generation`）。
 
 ### 求め方
 `IdTarget::new(core, (w, h))` に大きさ（一辺 1〜16,384 の物理ピクセル）だけを渡す。どの描画面の大きさにも結ばない。装置（`GraphicsCore`）が無いか大きさが範囲外なら `Err`。形式は合成の色空間に依らずいつも `B8G8R8A8_UNORM`（8 ビット）・α 掛け済み・96 DPI。
@@ -129,6 +129,7 @@
 - ID は不透明の色（B＝下位 8 ビット・G＝中位・R＝上位・A＝255）で塗る。`MAX_ID` を越える ID を含む列は塗らずに失敗にする。
 - `Polygon` は書いた順の頂点を最後から最初へ閉じ、巻き数が 0 でない所を塗る。
 - `Mask` はマスクの左上を (`left`, `top`) に 1 対 1 で置き、立っている画素にだけ ID を置く（拡大も補間もしない）。座標は描き先の画素の単位で、左上が (0, 0)。
+- `FittedMask` はマスクの全体を (`left`, `top`)〜(`right`, `bottom`) へ最近傍で広げ・縮めて置く。`left` > `right` なら左右に、`top` > `bottom` なら上下に裏返す。幅か高さが 0 なら何も塗らない。マスクを ID の色で原寸の作業用の絵へ塗ってから広げるので、ID が混ざった画素は出ない（`FillOpacityMask` に広げた置き先を渡すと線形に補間され、中間の α が出る）。
 - マスク（`IdMask::new(width, height, is_set)`・一辺 1〜16,384）の GPU の絵は `IdMaskPictures` が持つ。同じ `Arc<IdMask>` の実体は 1 度だけ GPU へ載せ、以後の `paint` では引くだけ（載せた回数は `created`、覚えている絵の数は `len`）。
 - 塗り終えるごとに `generation` が 1 上がる。塗りが失敗したら 0 に戻る。
 
