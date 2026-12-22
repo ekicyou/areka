@@ -454,13 +454,10 @@ fn mouse_slot_replacement_clears_choice_ledger_and_stale_slot() {
     );
 }
 
-/// close 握手の開始（`ClosePending` への遷移）で帳簿を消去する。
-///
-/// 経路は正規: active talk 中の `CloseRequest` は保留記録のみ（選択待ちは継続——ここで
-/// 帳簿を消すと選択が棄却され、バリアが解けず `TalkDone` が来ないため握手が進まない）。
-/// 掃除が起きるのは実際に握手へ**遷移する**点（`TalkDone` 消化→`ClosePending`）である。
+/// 選択待ち中の `CloseRequest` は、帳簿の消去と `CancelChoice` を組で行い（帳簿だけを消すと
+/// バリアが解けず `TalkDone` が来ない）、`TalkDone` で握手へ進む。
 #[test]
-fn close_handshake_transition_clears_choice_ledger() {
+fn close_request_during_a_choice_wait_cancels_it_and_reaches_the_handshake() {
     let cfg = config();
     let s = steady_with_ledger(TalkId(3), 6, &["OnMenu"], ChoicePhase::Waiting);
     let (pending, actions) = step(
@@ -470,17 +467,24 @@ fn close_handshake_transition_clears_choice_ledger() {
         },
         &cfg,
     );
-    assert!(actions.is_empty(), "active talk 中の close は保留記録のみ");
     assert!(
-        pending.choice.is_some(),
-        "保留記録は遷移ではない——選択待ちは継続する（バリアを解けなくしない）"
+        matches!(
+            actions.as_slice(),
+            [Action::CancelChoice { talk_id: TalkId(3) }]
+        ),
+        "選択待ちの取り消しを 1 つだけ出す"
+    );
+    assert!(pending.choice.is_none(), "取り消しと組で帳簿を消す");
+    assert!(
+        matches!(pending.phase, Phase::Steady { talk: Some(_) }),
+        "握手はトークの完了を待つ"
     );
     assert_choice_invariant(&pending);
     let (next, close_actions) = step(
         pending,
         Input::TalkDone(TalkDone {
             talk_id: TalkId(3),
-            reason: TalkEndReason::Ended,
+            reason: TalkEndReason::Interrupted,
             quit_reserved: false,
         }),
         &cfg,
@@ -753,4 +757,26 @@ fn choice_happy_path_emits_no_error_level_logs() {
     }
     assert_logged(&ev, Level::INFO, "talk_done_stale");
     assert_no_error_logs(&ev);
+}
+
+/// 区切りの知らせで作った帳簿は、届いた指令と「区切りに着いた」を持つ。
+#[test]
+fn ledger_from_choice_waiting_keeps_directive_and_is_reached() {
+    let s = steady_some(TalkId(3), 6);
+    let (next, _) = step(
+        s,
+        Input::ChoiceWaiting {
+            talk_id: TalkId(3),
+            choice_ids: vec!["OnMenu".to_string()],
+            display_end: at_ms(10_000),
+            timeout_directive: Some(dola::time::testing::delta_ms(5_000)),
+        },
+        &config(),
+    );
+    let ledger = expect_ledger(&next);
+    assert_eq!(
+        ledger.timeout_directive,
+        Some(dola::time::testing::delta_ms(5_000))
+    );
+    assert!(ledger.reached);
 }

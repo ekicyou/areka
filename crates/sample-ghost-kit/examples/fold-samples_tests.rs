@@ -175,6 +175,26 @@ fn no_tracked_files_is_a_fixed_english_error_not_a_panic() {
     );
 }
 
+/// フリーシェルは本体が `<根>/shell/`、同梱バルーンが `<根>/balloon/` へ入る写像で往復する。
+#[test]
+fn a_free_shell_with_a_companion_round_trips_without_mismatches() {
+    let work = WorkDir::new().unwrap();
+    let fake_root = work.path().join("repo");
+    let source = fake_root.join("dress");
+    fs::create_dir_all(source.join("src")).unwrap();
+    let install = "charset,UTF-8\r\ntype,freeshell\r\nname,x\r\ndirectory,dress\r\n\
+        balloon.directory,kaku\r\nballoon.source.directory,src\r\n";
+    fs::write(source.join("install.txt"), install).unwrap();
+    fs::write(source.join("descript.txt"), "type,shell\r\nname,x\r\n").unwrap();
+    fs::write(source.join("src").join("descript.txt"), "type,balloon\r\n").unwrap();
+    let tracked = ["descript.txt", "install.txt", "src/descript.txt"].map(str::to_owned);
+    let scratch = fake_root.join("target").join("fold-samples");
+
+    let mismatches = fold_one(&fake_root, &scratch, &source, &tracked, false).unwrap();
+
+    assert_eq!(mismatches, 0, "フリーシェルの写し先が展開器の置き方と違う");
+}
+
 /// 検体に居ない種別は、panic でなく ASCII の `unsupported kind` の `Err` で断る。
 #[test]
 fn an_unsupported_kind_is_an_ascii_error_not_a_panic() {

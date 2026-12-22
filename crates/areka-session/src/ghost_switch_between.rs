@@ -18,6 +18,8 @@ pub(super) struct BootPlan {
     pub(super) seat: GhostSeatId,
     pub(super) closed: Option<WindowsClosed>,
     pub(super) ghost: GhostDecision,
+    /// 同じゴーストの読み直しで引き継ぐシェル（[`crate::reload::shell_to_reload`]）。
+    pub(super) shell: Option<String>,
     pub(super) origin: BootOrigin,
     pub(super) carry: Option<ShellCarry>,
     /// 起こせたら席に置く起き終わりの控え（切替で来たときだけ）。
@@ -77,7 +79,14 @@ fn boot_target(world: &mut World, plan: BootPlan) {
         );
         return;
     }
-    if boot_into(world, seat, plan.closed, plan.ghost, plan.origin) {
+    if boot_into(
+        world,
+        seat,
+        plan.closed,
+        plan.ghost,
+        plan.shell,
+        plan.origin,
+    ) {
         crate::seat_arrival::on_seat_booted(world, seat, plan.arrival);
         areka_runtime::shell_carry::hand_over(world, Some(seat), plan.carry);
         set_stage(world, seat, WelcomeAttempt::Target);

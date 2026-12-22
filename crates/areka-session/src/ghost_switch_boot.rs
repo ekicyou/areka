@@ -62,6 +62,14 @@ pub fn switch_to(world: &mut World, seat: GhostSeatId, handoff: ChangeHandoff) {
         DiscardReason::Switch
     };
     log_stay_on_top_discard(world, seat, reason);
+    // 更新の後の読み直しも同じゴーストへの切替で来る。次の起動だけが記憶から探し直す。
+    let same_ghost = prev
+        .dir
+        .file_name()
+        .is_some_and(|name| same_folder_name(&name.to_string_lossy(), &target.folder));
+    let shell = same_ghost
+        .then(|| crate::reload::shell_to_reload(world, seat))
+        .flatten();
     take_down(world, seat);
     // 降ろし終えた直後に、名簿のこの席の位置を切替先へ書き換える（最後のゴースト＝既定・印＝切替先）。
     // 既定への戻しと致命はこれに触れない（印は切替先のまま）。
@@ -114,6 +122,7 @@ pub fn switch_to(world: &mut World, seat: GhostSeatId, handoff: ChangeHandoff) {
             seat,
             closed,
             ghost,
+            shell,
             origin,
             carry,
             arrival,
@@ -206,7 +215,7 @@ pub(super) fn switch_to_default(world: &mut World, seat: GhostSeatId, fallen_nam
         prev: prev_face(&flight.prev),
         script: None,
     });
-    if boot_into(world, seat, closed, ghost, origin) {
+    if boot_into(world, seat, closed, ghost, None, origin) {
         crate::seat_arrival::on_seat_booted(world, seat, arrival);
         set_stage(world, seat, WelcomeAttempt::Default);
     } else {
@@ -331,12 +340,14 @@ pub(super) fn take_down(world: &mut World, seat: GhostSeatId) {
 /// 1 体を起こす共通の手順（同期）: 起動入力の作り口の有無 → ほかの席で動いていないか → バルーンの解決 → 窓の準備 → 厳格な起動。
 /// 成功したときだけ窓を投函し、席へ入れ（席の識別子は保ち、名前と今のゴーストの決めを書き直す）て `true`。
 /// ほかの席で動いていれば `warn!(ghost_switch_boot_refused)` の上で `false`。
+/// `shell` は引き継ぐシェル（`None` なら記憶から決める）。
 /// 失敗は `error!(ghost_switch_boot_failed, stage)` の上で `false`（窓は投函していない）。
 pub(super) fn boot_into(
     world: &mut World,
     seat: GhostSeatId,
     closed: Option<WindowsClosed>,
     ghost: GhostDecision,
+    shell: Option<String>,
     origin: BootOrigin,
 ) -> bool {
     let name = ghost.folder.clone().unwrap_or_default();
@@ -402,7 +413,7 @@ pub(super) fn boot_into(
         ghost_root: ghost.dir.clone(),
         balloon_root: balloon.dir.clone(),
     };
-    let prepared = match reopen_ghost_windows(world, &cfg, closed) {
+    let prepared = match reopen_ghost_windows(world, &cfg, closed, shell) {
         Ok(prepared) => prepared,
         Err(err) => return failed("windows", err.to_string()),
     };

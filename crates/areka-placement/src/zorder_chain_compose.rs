@@ -251,7 +251,7 @@ mod written_order_tests;
 #[path = "zorder_chain_tail_order_tests.rs"]
 mod zorder_chain_tail_order_tests;
 
-/// ぱすたと同じ指定から、台帳・合成・確定段の 3 本を繋いで前 3 枚の重なりを**実窓**で測るテスト。
+/// ぱすたと同じ指定から、台帳・合成・確定段のうち 3 本を繋いで前 3 枚の重なりを**実窓**で測るテスト。
 #[cfg(test)]
 #[path = "zorder_chain_inversion_order_tests.rs"]
 mod zorder_chain_inversion_order_tests;

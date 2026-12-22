@@ -1,6 +1,6 @@
 //! 毎フレーム結線の排他 system `frame_system` と、その状態 `RuntimeWiring`。
 //!
-//! `frame_system` は巡の頭で作業領域の同期（`work_area_sync`）を 1 回行い、席ごとに `RuntimeWiring` を
+//! `frame_system` は巡の頭でお座りの相手の読み直しと作業領域の同期（`work_area_sync`）を 1 回ずつ行い、席ごとに `RuntimeWiring` を
 //! 席の表（`GhostSeatMap<RuntimeWiring>`）から取り出し、下の相をこの順に駆動して戻す。相の順の
 //! 所有者は本ファイルで、順そのものが振る舞いの一部である（理由は `run_seat_phases` の中の各相の前に書く）。
 //!
@@ -11,9 +11,11 @@
 //! 4. 装置の作り直し（presenter の `refresh_after_device_change`）
 //! 5. 拡大率の相（`dpi`・`Changed<DPI>` の窓の target を再スケールして窓寸を反映）
 //! 6. 表示倍率の相（`display_scaling`・届いた表示倍率の知らせを席の値に畳み、描く倍率の変わる窓を同じフレームでそろえる）
-//! 7. 作業領域の変化の再スナップ（`work_area_sync`・変化があったフレームだけ）
+//! 7. 作業領域の変化の再スナップ（`work_area_sync`・変化があったフレームだけ）と、続く相手の窓が変わった
+//!    お座りの座り直し（`osuwari_follow`）
 //! 8. 取り出し（`drain_resnap`・表示の指令を FIFO で適用するだけ）
-//! 9. 差し替え（`switch`・シェルとバルーンの置き換えの後始末）
+//! 9. 差し替え（`switch`・シェルとバルーンの置き換えの後始末）と、続く表示中の面のお座り位置の写し
+//!    （`osuwari_follow`）
 //! 10. 可視性（`balloon_visibility`・指令適用後の実状態からバルーンの可視を決めて発行）
 //! 11. 窓寸の突き合わせ（`scale_text::reconcile_reported_sizes`・表示成立点の報告を窓へ反映）
 //! 12. 重なり（`zorder_drain`・台本の指令を台帳へ適用し、席の望む鎖を席の鍵で wintf の受け口へ置く）
@@ -23,7 +25,7 @@
 //!     受け付けた時間つきの指令を変化に直して刻む）
 //! 16. 面の `move` のずれ（`move_shift`）
 //! 17. 連鎖の確定（`drain_resnap`・初期配置を実表示寸で 1 度だけ。スコープ 2 以降の窓は初めて表示した巡に詰め直す）
-//! 18. 連鎖の解き直し（`drain_resnap`・拡大率の遷移ごとに 1 度だけ）
+//! 18. 連鎖の解き直し（`drain_resnap`・拡大率の遷移ごとに 1 度だけ）と、続く席の望む前後の順の公開（`osuwari_follow`）
 //! 19. 文字の拡大率（`scale_text`・文字層の binding を presenter の現適用 k へ合わせる）
 //! 20. 文字（`scale_text`・フレームの時刻が在るとき `present_frame`）
 //! 21. 状態の報告（`status_report`・見えているバルーンの組を変わったときだけ kanade へ）
@@ -50,6 +52,7 @@ mod move_base_wait;
 mod move_complete;
 mod move_hold;
 mod move_shift;
+mod osuwari_follow;
 mod phase_cost;
 mod rescale;
 #[cfg(feature = "test-support")]
@@ -91,6 +94,7 @@ use std::cell::RefCell;
 #[cfg(any(test, feature = "test-support"))]
 use std::rc::Rc;
 
+use areka_placement::follow::{Retargeted, refresh_osuwari_targets};
 use areka_placement::seat::GhostSeatId;
 #[cfg(test)]
 use bevy_ecs::entity::Entity;
@@ -172,7 +176,7 @@ pub use self::zorder_drain::ZOrderAbsentReports;
 
 /// `Update` 登録の排他 system（donor パターン: 席ごとに remove→各フェーズ→insert）。
 ///
-/// 巡の頭でアプリの終了の指示を見て、作業領域の同期を 1 回行い、結線（`RuntimeWiring`）の在る席を
+/// 巡の頭でアプリの終了の指示を見て、お座りの相手の読み直しと作業領域の同期を 1 回ずつ行い、結線（`RuntimeWiring`）の在る席を
 /// 起きた順に 1 つずつ席の表から取り出して [`run_seat_phases`] を回し、同じ席へ戻す（`seat_loop`）。
 /// 取り出しは `&mut World` を各相へ排他に渡すための借用衝突の回避である。本番の進める相と文字の相は
 /// override 無し（フレームの時刻は `FrameTime`）。
@@ -180,7 +184,7 @@ pub use self::zorder_drain::ZOrderAbsentReports;
 /// アプリの終了が指示済み（World の `wintf::AppExit` が指示済みを返す）の巡では、結線を取り出す
 /// より前に判定し、作業領域の同期も含めて相を 1 つも回さずに戻る。記録は
 /// `debug!(event = "frame_phases_skipped_after_exit")` の 1 行。`wintf::AppExit` が World に無い構成は
-/// 未指示とみなす。結線の在る席が無い（フォールバック boot 経路）なら何もしない。
+/// 未指示とみなす。結線の在る席が無い（フォールバック boot 経路）なら、相手の読み直しだけを行う。
 ///
 /// schedule への登録（`add_systems(Update, frame_system.after(update_typewriters))`）は
 /// `register_frame_system` が行う。載せ先が `Update`＝上流の `Update` 鎖の最後の系より後なのは、
@@ -199,6 +203,8 @@ pub fn frame_system(world: &mut World) {
         );
         return;
     }
+    // 結線の在る席が無い早い戻りより前に置く。最後のゴーストが終わった巡で、ほかの窓の見張りを解くため。
+    let retargeted = refresh_osuwari_targets(world);
     if !seat_loop::any_seat_wired(world) {
         return;
     }
@@ -207,7 +213,7 @@ pub fn frame_system(world: &mut World) {
     // 拡大率の相の後）が受ける。
     let work_area_change = work_area_sync::sync_monitor_snapshot(world);
     seat_loop::for_each_wired_seat(world, |wiring, seat, world| {
-        run_seat_phases(wiring, seat, world, work_area_change.as_ref());
+        run_seat_phases(wiring, seat, world, work_area_change.as_ref(), &retargeted);
     });
 }
 
@@ -217,6 +223,7 @@ fn run_seat_phases(
     seat: GhostSeatId,
     world: &mut World,
     work_area_change: Option<&work_area_sync::SnapshotChange>,
+    retargeted: &Retargeted,
 ) {
     // 相別の所要の観測（既定 OFF）。`lap` は OFF なら時刻も取らない。
     let mut laps = phase_cost::PhaseLaps::start(phase_cost::is_enabled());
@@ -253,6 +260,10 @@ fn run_seat_phases(
             timed.defer_resnap(window)
         });
     }
+    // 拡大率の相の後に置く。整合待ちが解けた窓はその相が新しい相手で置き終えていて、ここでは書かない。
+    osuwari_follow::resit_retargeted(world, seat, &retargeted.windows, &mut |window| {
+        wiring.timed.get_mut().defer_resnap(window)
+    });
     laps.lap();
     // 取り出しの所要は、差し替えの相が置き換えの返信のそろったフレームの `swap_ms` へ足す。
     let drain_started = std::time::Instant::now();
@@ -264,6 +275,10 @@ fn run_seat_phases(
     // 取り出しの直後に置く。置き換えを適用した同じフレームで後始末し、続く可視性・窓寸・再スナップ・
     // 文字の層の相がその結果を拾う。
     switch::run_switch_phase(wiring, seat, world);
+    // 面を替え終えた後・窓寸の突き合わせの前に置く。大きさの着地がこのフレームの面の点で座り直させるため。
+    osuwari_follow::push_osuwari_points(&wiring.presenter, seat, world, &mut |window| {
+        wiring.timed.get_mut().defer_resnap(window)
+    });
     laps.lap();
     // 本フレームの表示指令をすべて適用し終えた後に置く。取り出しの前だと 1 フレーム古い可視状態を見る。
     // 窓寸の突き合わせの前でもあるのは、ここで発行した表示が積む窓寸要求を同じフレームのうちに
@@ -275,7 +290,7 @@ fn run_seat_phases(
     // 報告の取り出しが全 target で `None` を返すので、窓書込もログも出ない。
     reconcile_reported_sizes(&mut wiring.presenter, seat, world);
     laps.lap();
-    // 窓寸の突き合わせの直後に置く。鎖の適用系（確定段の末尾）より前である必要がある。後ろだと、
+    // 窓寸の突き合わせの直後に置く。鎖の適用系（確定段）より前である必要がある。後ろだと、
     // 望む鎖を適用系が読むのが 1 心拍ぶん遅れ、組み替えがそのイベントの巡で完了しない。
     // 順序は段の並びが担う（適用系が載る確定段 `FrameFinalize` は 1 巡の並びでこれより後ろ・
     // 段をまたぐ `.before` は書けない）。窓の正本が無い間は相の側が早期に戻り、チャネルが保留バッファを兼ねる。
@@ -312,6 +327,9 @@ fn run_seat_phases(
     // 解き直す別機構が要る。再スナップ・確定の後である理由は確定と同じ。武装していないフレームは
     // 早期 return で、定常フレームは無操作である。
     realign_chain_once(&wiring.presenter, seat, world);
+    // 窓を動かす相の後に置く。相手に座っているかがこのフレームの最後の値になり、重なりの取り出しと常に手前の
+    // 相が積んだ印も、確定段が倒す前に読める。
+    osuwari_follow::publish_beside(world, seat, retargeted.noticed, retargeted.reordered);
     laps.lap();
     // 適用 k の更新点（拡大率の相の `refresh_scale`・取り出しの相の `apply_show`）の両方の下流、
     // かつ `present_frame` の上流に置く。どちらの経路で k が跳ねても同じフレーム内で binding が

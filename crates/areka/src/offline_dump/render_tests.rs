@@ -510,3 +510,48 @@ fn scope_is_not_in_the_name() {
         .expect("書ける");
     assert_eq!(got, out.child(&format!("surface{WRITTEN}.png")));
 }
+
+/// element定義の大きさと不透明度が、書き出しの絵に映る。
+#[test]
+fn scaling_and_alpha_of_the_definition_are_drawn() {
+    let image = |name, width, height, rgba| fixture::Solid {
+        name,
+        width,
+        height,
+        rgba,
+    };
+    let shell = load_shell(
+        "offline-render-scaling-alpha",
+        fixture::ShellSpec {
+            folder: "master",
+            descript: &[],
+            surfaces: &[
+                "surface0",
+                "{",
+                "element0,overlay,ground.png,0,0",
+                "element1,overlay,part.png,2,3,--scaling,200%,50%,--alpha,102",
+                "}",
+            ],
+            images: &[
+                image("ground.png", 16, 8, [100, 100, 100, 255]),
+                image("part.png", 4, 4, [255, 0, 0, 255]),
+            ],
+        },
+    );
+    let got = shell.render(&BindSet::default(), 0).expect("描ける");
+    assert_eq!((shell.canvas.width, shell.canvas.height), (16, 8));
+    // 部品は (2, 3) から 8×2。色は 100 × 0.6 = 60 と 255 × 0.4 + 60 = 162。
+    for (x, y) in (0..8).flat_map(|y| (0..16).map(move |x| (x, y))) {
+        let on_part = (2..10).contains(&x) && (3..5).contains(&y);
+        let want = if on_part {
+            [60, 60, 162, 255]
+        } else {
+            [100, 100, 100, 255]
+        };
+        let px = shell.pixel(&got, x, y);
+        assert!(
+            px.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 1),
+            "({x}, {y}): 描いた {px:?}・期待 {want:?}"
+        );
+    }
+}

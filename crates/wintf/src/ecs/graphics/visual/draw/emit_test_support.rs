@@ -95,7 +95,16 @@ pub(crate) const CLEAR: [u8; 4] = [0, 0, 0, 0];
 
 /// 単色の矩形を 1 つ塗った描く中身（WARP の装置で記録）。`bgra` は不透明の色。
 pub(crate) fn solid(rect: D2D_RECT_F, bgra: [u8; 4]) -> VisualDrawContent {
-    fill(rect, bgra, |dc, brush| unsafe {
+    solid_on(&warp_dc(), rect, bgra)
+}
+
+/// [`solid`] を `dc` の装置で記録した中身（その装置で描く木に置く）。
+pub(crate) fn solid_on(
+    dc: &ID2D1DeviceContext,
+    rect: D2D_RECT_F,
+    bgra: [u8; 4],
+) -> VisualDrawContent {
+    fill(dc, rect, bgra, |dc, brush| unsafe {
         dc.FillRectangle(&rect, brush)
     })
 }
@@ -110,18 +119,18 @@ pub(crate) fn solid_ellipse(w: f32, h: f32, bgra: [u8; 4]) -> VisualDrawContent 
         radiusX: w / 2.0,
         radiusY: h / 2.0,
     };
-    fill(rect(0.0, 0.0, w, h), bgra, |dc, brush| unsafe {
+    fill(&warp_dc(), rect(0.0, 0.0, w, h), bgra, |dc, brush| unsafe {
         dc.FillEllipse(&e, brush)
     })
 }
 
 /// 不透明の色 `bgra` の筆で `paint` を記録した、範囲 `bounds` の描く中身。
 fn fill(
+    dc: &ID2D1DeviceContext,
     bounds: D2D_RECT_F,
     bgra: [u8; 4],
     paint: impl FnOnce(&ID2D1DeviceContext, &ID2D1SolidColorBrush),
 ) -> VisualDrawContent {
-    let dc = warp_dc();
     let color = D2D1_COLOR_F {
         r: bgra[2] as f32 / 255.0,
         g: bgra[1] as f32 / 255.0,
@@ -133,7 +142,7 @@ fn fill(
         dc.SetTarget(&list);
         dc.BeginDraw();
         let brush = dc.CreateSolidColorBrush(&color, None).unwrap();
-        paint(&dc, &brush);
+        paint(dc, &brush);
         dc.EndDraw(None, None).unwrap();
         dc.SetTarget(None);
         list.Close().unwrap();

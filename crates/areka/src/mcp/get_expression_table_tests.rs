@@ -784,7 +784,8 @@ fn real_unit_answers_from_the_current_shell_each_call_without_side_effects() {
         "charset,UTF-8\r\ngroup,別\r\n{\r\n\tscope,1\r\n\t200,横顔\r\n}\r\n",
     )
     .expect("別のシェルへ surfacetable.txt を書く");
-    let switched = session_for_test_mut(&mut rig.world).map(|s| s.set_shell_dir(other.clone()));
+    let switched = session_for_test_mut(&mut rig.world)
+        .map(|s| s.set_shell_dir(other.clone(), other.join("profile").join("areka")));
     let third = ask();
     rig.world.run_schedule(wintf::ecs::Input);
     let after_switch = third

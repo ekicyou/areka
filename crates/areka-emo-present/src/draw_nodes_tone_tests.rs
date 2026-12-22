@@ -1,5 +1,6 @@
 use super::*;
 
+use areka_emo_atlas::ElementId;
 use areka_emo_compose::plan::Extent;
 use areka_emo_compose::{AssetColorSpace, ComposeMode};
 use windows_numerics::Matrix3x2;
@@ -16,8 +17,12 @@ fn plan() -> DrawPlan {
         surface_id: 0,
         base_surface: 0,
         extent: Extent { w: 16, h: 8 },
+        origins: Vec::new(),
+        item_origins: Vec::new(),
         items: vec![
             PlanItem::Image {
+                fit: None,
+                opacity: 1.0,
                 element: ElementId(1),
                 transform: Transform::translate(0, 0),
                 mix: Mix::SOURCE_OVER,
@@ -73,7 +78,11 @@ impl Bed {
 
     fn expected(&mut self, tone: LeafTone) -> Vec<*mut std::ffi::c_void> {
         vec![
-            list_raw(self.gpu.toned_leaf(ElementId(1), tone).expect("葉")),
+            list_raw(
+                self.gpu
+                    .toned_leaf(ElementId(1), LeafDraw::Plain, tone)
+                    .expect("葉"),
+            ),
             list_raw(self.gpu.fill((2, 2)).expect("塗り")),
         ]
     }

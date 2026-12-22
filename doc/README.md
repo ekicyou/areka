@@ -31,6 +31,7 @@
 | `anchor-compat.md` | アンカーの互換対応表（Reference の割付・送出の順・正典が黙る所の裁定） | 今も効く |
 | `choice-cascade-compat.md` | 選択関連イベントの互換対応表（カスケード則・Reference の割付・タイムアウト） | 今も効く |
 | `keyframe-grammar.md` | シェルの絵・バルーンを動かすキーフレームの書き方の正本（surfaces.txt の `keyframe.*`・台本の `\![keyframe,…]`・`--easing`） | 今も効く |
+| `freeshell.md` | フリーシェル（どのゴーストからも使えるシェル）の書式の基準（`install.txt`・`descript.txt` の書き方・入れ先と探す順・記憶・更新・断られる書き方） | 今も効く |
 | `settings-map.md` | 設定画面の地図（項目の一覧と扱い・ページの分け方・段ごとの姿・新しい項目の置き場所の決まり・正典の ID の対応） | 今も効く |
 | `click-through.md` | wintf のクリック透過の仕組みの説明（`crates/areka/src/main.rs` の結線も述べる開発者向けの説明） | 今も効く |
 | `crates-io-publish.md` | `wintf`・`dola`・`wintf-winmsg-executor` を crates.io へ出す手順書 | 今も効く |

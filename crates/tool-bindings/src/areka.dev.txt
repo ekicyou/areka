@@ -36,6 +36,7 @@
   HMENU
   HMODULE
   HWND
+  HWND_MESSAGE
   HWND_NOTOPMOST
   HWND_TOP
   HWND_TOPMOST
@@ -75,6 +76,7 @@
   RT_ICON
   RT_MANIFEST
   RegisterClassW
+  SMTO_NORMAL
   SM_CXVIRTUALSCREEN
   SM_CYVIRTUALSCREEN
   SM_XVIRTUALSCREEN
@@ -84,6 +86,7 @@
   SWP_NOMOVE
   SWP_NOSIZE
   SendInput
+  SendMessageTimeoutW
   SendMessageW
   SetThreadDpiAwarenessContext
   SetWindowPos
@@ -96,6 +99,7 @@
   VK_F12
   VK_SHIFT
   WM_CLOSE
+  WM_NULL
   WNDCLASSW
   WPARAM
   WS_EX_LAYERED

@@ -951,7 +951,7 @@ areka はこの 3 件の綴りを受けないので、綴りを根へ写す作�
 | `\5` | 未対応（書いてあるのに何も起きない） | キャラの移動と重なり | `ukadoc:list_sakura_script:_5c5:1` |
 | `\6` | 未対応（書いてあるのに何も起きない） | 時計合わせ | `ukadoc:list_sakura_script:_5c6:1` |
 | `\8[ファイル名]` | 未対応（書いてあるのに何も起きない） | 音の再生 | `ukadoc:list_sakura_script:_5c8_5b_30d5_30a1_30a4_30eb_540d_5d:1` |
-| `\C` | 未対応（書いてあるのに何も起きない） | バルーンの追記と選択肢のタイムアウト抑止 | `ukadoc:list_sakura_script:_5cC:1` |
+| `\C` | 実装済み（2026-12-23 に `balloon-append-tags` が実装） | バルーンの追記と選択肢のタイムアウト抑止 | `ukadoc:list_sakura_script:_5cC:1` |
 | `\![*]` | 未対応（書いてあるのに何も起きない） | 選択肢マーカーの表示 | `ukadoc:list_sakura_script:_5c_21_5b_2a_5d:1` |
 | `\![anim,add,overlay,ID]` | 未対応（書いてあるのに何も起きない） | サーフェスアニメーション | `ukadoc:list_sakura_script:_5c_21_5banim_2cadd_2coverlay_2cID_5d:1` |
 | `\![anim,add,text,x,y,横幅,縦幅,文字列,表示時間,r,g,b,文字サイズ,文字名]` | 未対応（書いてあるのに何も起きない） | サーフェスアニメーション | `ukadoc:list_sakura_script:_5c_21_5banim_2cadd_2ctext_2cx_2cy_2c_6a2a_5e45_2c_7e26_5e45_2c_6587_5b57_5217_2c_8868_793a_6642_9593_2cr_2cg_2cb_2c_658:1` |
@@ -1125,7 +1125,7 @@ areka はこの 3 件の綴りを受けないので、綴りを根へ写す作�
 | `\![updateother,更新対象/オプション群,...]` | 実装済み（2026-09-30 に `areka-P0-network-update` が実装。`--shell=名前`・`--balloon=名前` で引いたシェル・バルーンを同じ手続きで更新し、総括を `OnUpdateResultEx` で送る。`--plugin=`・`--headline=`・`--language=` は読み飛ばす。調査時点は未対応） | インストールと更新 | `ukadoc:list_sakura_script:_5c_21_5bupdateother_2c_66f4_65b0_5bfe_8c61_2f_30aa_30d7_30b7_30e7_30f3_7fa4_2c..._5d:1` |
 | `\![vanishbymyself]` | 未対応（書いてあるのに何も起きない） | ゴーストの終了 | `ukadoc:list_sakura_script:_5c_21_5bvanishbymyself_5d:1` |
 | `\&[ID]` | 未対応（書いてあるのに何も起きない） | 文字コードの埋め込みと実体参照 | `ukadoc:list_sakura_script:_5c_26_5bID_5d:1` |
-| `\*` | 未対応（書いてあるのに何も起きない） | バルーンの追記と選択肢のタイムアウト抑止 | `ukadoc:list_sakura_script:_5c_2a:1` |
+| `\*` | 実装済み（2026-12-23 に `balloon-append-tags` が実装） | バルーンの追記と選択肢のタイムアウト抑止 | `ukadoc:list_sakura_script:_5c_2a:1` |
 | `\+` | 実装済み（2026-09-27 に `areka-P0-ghost-change-name-resolution` が実装。`\![change,ghost,random]` と同じ切替になり、今のゴーストを除いた目録から 1 体へ切り替わる。調査時点は未対応） | ゴーストの切り替え | `ukadoc:list_sakura_script:_5c_2b:1` |
 | `\_!` | 未対応（書いてあるのに何も起きない） | タグを実行しない区間 | `ukadoc:list_sakura_script:_5c__21:1` |
 | `\_+` | 実装済み（2026-09-27 に `areka-P0-ghost-change-name-resolution` が実装。`\![change,ghost,sequential]` と同じ切替になり、目録の並び〔フォルダ名の昇順〕で次のゴーストへ切り替わる。調査時点は未対応） | ゴーストの切り替え | `ukadoc:list_sakura_script:_5c__2b:1` |
@@ -1755,6 +1755,8 @@ areka はこの 3 件の綴りを受けないので、綴りを根へ写す作�
   - `\![execute,ping,パラメータ1,パラメータ2,...]` — `ukadoc:list_sakura_script:_5c_21_5bexecute_2cping_2c_30d1_30e9_30e1_30fc_30bf1_2c_30d1_30e9_30e1_30fc_30bf2_2c..._5d:1`
 
 #### バルーンの追記と選択肢のタイムアウト抑止（2 件）
+
+> **2026-12-23 の追記**: 2 件とも `balloon-append-tags` が実装した。下の 2 項は調査時点の写しである。
 
 - **利用者に何が起きるか**: 前のトークへ書き足すつもりの文が、バルーンをいったん空にしてから出る。選択肢は待ち時間で勝手に消える。どちらも作者の意図と逆に見える。
 - **その群を成立させる最小の基盤**: バルーンを消さずに書き足す道と、選択肢の待ち時間を止める道。2 件ともタグを読み替える所のどの分岐にも当たらず、そのまま素通しになる。

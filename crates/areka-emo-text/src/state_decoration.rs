@@ -55,7 +55,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use areka_emo_compose::{BoxName, FontFollow};
 use areka_sakura::contract::{ActorKey, FONT_TAG_CARRIER};
 
-use crate::look::{LookLayers, Note, Script, StyleId, TextLook, apply_font_tag};
+use crate::look::{LookLayers, Note, Script, StyleId, StyleTable, TextLook, apply_font_tag};
 use crate::place::{PlaceKey, TextPlace};
 
 use super::{ActorTextState, TextLayerState};
@@ -376,6 +376,12 @@ impl ActorTextState {
         let id = self.styles.intern(&look, &self.decor.layers.default);
         self.glyph_styles
             .extend(std::iter::repeat_n(id, glyph_count));
+    }
+
+    /// 別の表 `from` の番号が指す見た目の、自分の表での番号（無ければ登録する）。
+    pub(super) fn adopt_style(&mut self, from: &StyleTable, id: StyleId) -> StyleId {
+        let default = &self.decor.layers.default;
+        self.styles.intern(from.resolve(id, default), default)
     }
 
     /// 「戻す操作」の実体——見た目を既定へ丸ごと戻し、所有外キーの保持も空にする。既に追記済みの文字には効かない。

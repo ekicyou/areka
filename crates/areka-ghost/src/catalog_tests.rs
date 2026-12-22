@@ -93,12 +93,11 @@ fn identity_reads_seven_items_and_decodes_shift_jis() {
 }
 
 #[test]
-fn readme_falls_back_to_readme_txt_only_when_present() {
+fn readme_falls_back_to_the_default_names_when_the_key_is_absent_or_dangling() {
     let tmp = TempPath::new("catalog-readme");
     let root = BasewareRoot::new(tmp.path().to_path_buf());
     let with = put_ghost_in(&root.ghost_store(), "with", "charset,UTF-8\n");
     put(&with.join("readme.txt"), b"r");
-    // readme 鍵が実在しないファイルを指す → 無し（readme.txt へは倒さない）。
     let dangling = put_ghost_in(
         &root.ghost_store(),
         "dangling",
@@ -108,7 +107,7 @@ fn readme_falls_back_to_readme_txt_only_when_present() {
 
     let listed = scan_ghosts(&root);
     assert_eq!(listed[0].identity.folder, "dangling");
-    assert_eq!(listed[0].identity.readme, None);
+    assert_eq!(listed[0].identity.readme, Some(dangling.join("readme.txt")));
     assert_eq!(listed[1].identity.readme, Some(with.join("readme.txt")));
     assert!(!listed[1].identity.has_thumbnail);
 }
@@ -331,7 +330,7 @@ fn sample_root_emo2_lists_one_ghost_one_balloon() {
                 craftman: Some("ekicyou".into()),
                 craftmanw: Some("えちょ".into()),
                 id: Some("emo2".into()),
-                readme: Some(ghost.join("readme.txt")),
+                readme: Some(ghost.join("readme.md")),
                 has_thumbnail: false,
             },
         }]
@@ -703,9 +702,9 @@ fn balloon_at_reads_one_folder_or_names_the_reason() {
     assert_eq!(balloon_at(&root.balloon_dir("plugin")), Err("not_balloon"));
 }
 
-/// 説明書のファイルは `readme` 鍵の名前だけ、鍵が無ければ `readme.txt` → `readme.md` の順で最初に在るもの。
+/// 説明書のファイルは `readme` 鍵の指すファイル、無ければ既定の名前の順（Markdown が先）で最初に在るもの。
 #[test]
-fn readme_file_follows_the_key_then_txt_then_md() {
+fn readme_file_follows_the_key_then_md_then_txt() {
     let tmp = TempPath::new("catalog-readme-file");
     let dir = |name: &str| tmp.path().join(name);
     let descript = |name: &str| dir(name).join("descript.txt");
@@ -715,7 +714,7 @@ fn readme_file_follows_the_key_then_txt_then_md() {
         "charset,UTF-8\nreadme,manual.txt\nreadme.charset,Shift_JIS\n",
     );
     put(&dir("key").join("manual.txt"), b"m");
-    put(&dir("key").join("readme.txt"), b"r");
+    put(&dir("key").join("readme.md"), b"r");
     put(&descript("txt"), "charset,UTF-8\n");
     put(&dir("txt").join("readme.txt"), b"r");
     put(&descript("md"), "charset,UTF-8\n");
@@ -725,6 +724,11 @@ fn readme_file_follows_the_key_then_txt_then_md() {
     put(&dir("both").join("readme.md"), b"m");
     put(&descript("sub"), r"readme,sub\x.txt");
     put(&dir("sub").join("sub").join("x.txt"), b"x");
+    put(&descript("sub_and_txt"), r"readme,sub\x.txt");
+    put(&dir("sub_and_txt").join("sub").join("x.txt"), b"x");
+    put(&dir("sub_and_txt").join("readme.txt"), b"r");
+    put(&descript("gone"), "charset,UTF-8\nreadme,gone.txt\n");
+    put(&dir("gone").join("お読みください.txt"), b"r");
     put(&descript("none"), "charset,UTF-8\n");
 
     let file = |name: &str| readme_file(&dir(name), &descript(name));
@@ -745,9 +749,19 @@ fn readme_file_follows_the_key_then_txt_then_md() {
     );
     assert_eq!(
         file("both").map(|f| f.path),
-        Some(dir("both").join("readme.txt"))
+        Some(dir("both").join("readme.md"))
+    );
+    assert_eq!(
+        file("gone").map(|f| f.path),
+        Some(dir("gone").join("お読みください.txt")),
+        "鍵の指すファイルが無ければ既定の名前へ進む"
     );
     assert_eq!(file("sub"), None, "直下でない名前は受けない");
+    assert_eq!(
+        file("sub_and_txt").map(|f| f.path),
+        Some(dir("sub_and_txt").join("readme.txt")),
+        "直下でない名前は飛ばして既定の名前へ進む"
+    );
     assert_eq!(file("none"), None);
     assert_eq!(file("txt").and_then(|f| f.charset), None);
 }

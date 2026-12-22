@@ -49,7 +49,12 @@ impl StrictJudges for AllWrong {
 }
 
 fn strict(script: &str, judges: &dyn StrictJudges) -> (CompiledTalk, StrictTrace) {
-    compile_strict(&parse_noted(script), &SystemVarSnapshot::default(), judges)
+    compile_strict(
+        &parse_noted(script),
+        &SystemVarSnapshot::default(),
+        judges,
+        None,
+    )
 }
 
 /// 控え 1 件の写し:（順番, 点, 綴り）。
@@ -102,6 +107,9 @@ const SAMPLES: &[&str] = &[
     "あ\\![nosuch]い\\q[題,ID]\\q[次,ID2]\\![set,choicetimeout,abc]",
     "\\_w[1000]あ\\e\\![nosuch]",
     "あ\\-\\x",
+    "\\C\\e",
+    "\\Cあ\\![nosuch]\\q[題,ID]\\*",
+    "あ\\Cい\\*",
 ];
 
 /// 同じ命令の列から、strict かどうかに関わらず同じ合図の列と終わりの理由ができる。

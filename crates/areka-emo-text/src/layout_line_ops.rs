@@ -16,7 +16,7 @@ use crate::region::TextRegion;
 use crate::state::{CursorCoord, TextItem};
 
 use super::GlyphMetrics;
-use super::styled::glyph_style_advance;
+use super::styled::{glyph_style_advance, style_advance};
 
 #[cfg(test)]
 thread_local! {
@@ -33,6 +33,8 @@ thread_local! {
 /// 塊を置く位置を渡せば浮動小数の丸めまで配置の遠端と一致する（0 から合計して残り行幅と
 /// 比べると、丸めの 1 ULP で先決と配置が食い違い塊が割れる）。見た目は字の**通し番号**（`base_serial`＝列の頭の字の通し番号＋列の中の
 /// 番号）で引く（見た目の番号列は全文の頭から数える）。
+/// 塊が書き足しの境目で切られていれば、足りない字は境目の残りの字（通し番号を持たないので
+/// 自分の装飾番号で測る）で数え、境目の先へは進まない。
 /// 渡された `items` の全部を走るため合計は `visible_count` に依存しない。
 /// 字は台本のタグとタグの間のひと続きごとに分かれて届くので、届いた字の列だけを渡すと塊の
 /// 後ろの字がまだ無く、字が届くたびに合計が変わりうる。分かち書きの折返しでは呼び手
@@ -53,17 +55,26 @@ pub(super) fn segment_advance_sum(
     for item in items {
         #[cfg(test)]
         SEGMENT_SUM_VISITS.with(|c| c.set(c.get() + 1));
-        if let TextItem::Glyph { text } = item {
-            if serial >= len {
+        match item {
+            TextItem::Glyph { text } => {
+                if serial >= len {
+                    break;
+                }
+                // 送り幅の決め方は配置ループと**同じ 1 か所**を通す——
+                // 塊の合計だけが旧幅のまま取り残されると、塊の収まり判定が
+                // 見た目込みの配置と食い違って折返し位置がずれる。
+                let (_, advance, _) =
+                    glyph_style_advance(text, base_serial + serial, font_height, metrics, styles);
+                sum += advance;
+                serial += 1;
+            }
+            TextItem::Seam { tail } => {
+                for (text, id) in tail.iter().take(len.saturating_sub(serial)) {
+                    sum += style_advance(text, *id, font_height, metrics, styles).1;
+                }
                 break;
             }
-            // 送り幅の決め方は配置ループと**同じ 1 か所**を通す——
-            // 塊の合計だけが旧幅のまま取り残されると、塊の収まり判定が
-            // 見た目込みの配置と食い違って折返し位置がずれる。
-            let (_, advance, _) =
-                glyph_style_advance(text, base_serial + serial, font_height, metrics, styles);
-            sum += advance;
-            serial += 1;
+            TextItem::LineBreak { .. } | TextItem::CursorMove { .. } => {}
         }
     }
     sum

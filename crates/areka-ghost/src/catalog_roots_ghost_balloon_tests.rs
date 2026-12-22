@@ -8,12 +8,13 @@ use temp_path_kit::TempPath;
 
 use super::{
     Aliases, BasewareRoots, Hidden, ShellAlias, ShellHidden, StoreKind, balloons_for,
-    list_balloons, shell_alias_dir, shells_for, survey,
+    list_balloons, shells_for, survey,
 };
 use crate::catalog::test_support::{
     TARGET, catalog_warns, put, put_balloon, put_ghost_in, two_roots,
 };
 use crate::catalog::{BalloonEntry, ShellEntry, scan_ghost_balloons};
+use crate::catalog_shells::find_shell;
 use crate::test_log_capture::capture;
 
 /// `balloon\` の直下の `type` 無し・`type,balloon` は数え、`root` はゴーストのフォルダ・`dir` は
@@ -336,34 +337,17 @@ fn shells_for_lists_bound_aliases_first_and_hides_inner_same_name() {
     assert!(plain.hidden.is_empty());
 }
 
-/// 名前（大小違い）と既定のシェル名で、そのゴーストのシェルのエイリアスを引く。
+/// 名前（大小違い）で、そのゴーストのシェルのエイリアスを引く。当たらなければゴーストの中を引く。
 #[test]
-fn shell_alias_dir_by_name_and_default_shell_name() {
-    let f = shell_fixture("ghost-shell-alias-dir");
+fn find_shell_prefers_the_alias_of_that_ghost() {
+    let f = shell_fixture("ghost-shell-find-alias");
+    let find = |ghost: &Path, name: &str| find_shell(&f.roots, ghost, name).map(|e| e.dir);
 
-    assert_eq!(
-        shell_alias_dir(&f.roots, &f.ghost, Some("DEV")),
-        Some(f.dev.clone())
-    );
-    assert_eq!(
-        shell_alias_dir(&f.roots, &f.alias_ghost, Some("extra")),
-        Some(f.extra.clone())
-    );
-    assert_eq!(shell_alias_dir(&f.roots, &f.ghost, Some("x")), None);
-    assert_eq!(shell_alias_dir(&f.roots, &f.ghost, Some("secret")), None);
-    // 既定のシェル名が無い descript は `master`。
-    assert_eq!(
-        shell_alias_dir(&f.roots, &f.ghost, None),
-        Some(f.master.clone())
-    );
-    put(
-        &f.ghost.join(r"ghost\master\descript.txt"),
-        "name,G\r\nseriko.defaultsurfacedirectoryname,extra\r\n",
-    );
-    assert_eq!(
-        shell_alias_dir(&f.roots, &f.ghost, None),
-        Some(f.extra.clone())
-    );
+    assert_eq!(find(&f.ghost, "DEV"), Some(f.dev.clone()));
+    assert_eq!(find(&f.ghost, "master"), Some(f.master.clone()));
+    assert_eq!(find(&f.alias_ghost, "extra"), Some(f.extra.clone()));
+    assert_eq!(find(&f.ghost, "secret"), Some(f.inner_secret.clone()));
+    assert_eq!(find(&f.ghost, "x"), None);
 }
 
 /// まとめての調べはゴーストの下のシェルの隠れを返す。

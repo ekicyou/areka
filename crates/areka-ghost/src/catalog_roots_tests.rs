@@ -12,7 +12,7 @@ use super::{
     find_balloon, find_ghost, fold_key, install_root, is_alias_origin, list_balloons, list_ghosts,
     same_folder_name, same_root, shells_for, strip_verbatim, survey, vet_aliases,
 };
-use crate::catalog::test_support::{put, put_balloon, put_ghost_in, two_roots};
+use crate::catalog::test_support::{junction, put, put_balloon, put_ghost_in, two_roots};
 use crate::catalog::{BasewareRoot, GhostEntry, scan_balloons, scan_ghosts};
 
 /// ASCII・全角英字・ギリシアは大文字小文字を区別しない。
@@ -487,21 +487,6 @@ fn vet_drops_unusable_rows_and_root_items_show_again() {
         .map(|e| e.dir)
         .collect();
     assert_eq!(shells, [emo2.join(r"shell\dev")]);
-}
-
-/// `link` に `target` を指すジャンクションを作る（`cmd /c mklink /J`・管理者は要らない）。
-fn junction(link: &Path, target: &Path) {
-    std::fs::create_dir_all(link.parent().expect("親")).unwrap();
-    let out = std::process::Command::new("cmd")
-        .args(["/c", "mklink", "/J"])
-        .arg(link)
-        .arg(target)
-        .output()
-        .expect("cmd を起こせる");
-    assert!(
-        out.status.success() && link.exists(),
-        "ジャンクションを作れない"
-    );
 }
 
 /// 置き場の項目と実体が同じ（綴りが大小違い・置き場の項目が作業フォルダへのジャンクション）・

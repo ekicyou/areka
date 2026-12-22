@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 
+use areka_ghost::sink::TalkRunner;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_reactor::{FoundationState, TextWindowDescription};
 use areka_session::ghost_session::{GhostSeats, seat_current};
@@ -20,9 +21,13 @@ use crate::reactor::ReactorPumped;
 
 /// 読み込みの頼み。`release` はメニューの前面の戻しを読み終わりまで預かった印。
 struct Request {
+    /// 頼んだ順の番号（1 から）。
+    serial: u64,
     seat: GhostSeatId,
     tag: String,
     release: bool,
+    /// 頼んだときに席に居たゴースト。
+    runner: Option<TalkRunner>,
 }
 
 type Loaded = (Request, TextWindowDescription);
@@ -33,6 +38,12 @@ struct ReadmeLoads {
     rx: Receiver<Loaded>,
     /// 前面の戻しを預かった頼みの累計。
     deferred: usize,
+    /// 最後に配った番号。
+    last_serial: u64,
+    /// 最後に出した説明書の番号。これより前の頼みは、後から読み終わっても出さない。
+    shown_serial: u64,
+    /// 窓に出ている説明書を頼んだゴースト（窓のリンクはこの名前で開く）。
+    shown: Option<TalkRunner>,
 }
 
 /// 「説明書」を選んだときの道。
@@ -80,7 +91,7 @@ pub(crate) fn show_readme(world: &mut World, seat: GhostSeatId, tag: &str) {
     );
     match decide(state.as_ref()) {
         ReadmeStep::Window => {}
-        ReadmeStep::Os => return open_by_os(world, seat, tag, state.as_ref()),
+        ReadmeStep::Os => return open_now_by_os(world, seat, tag, state.as_ref()),
         ReadmeStep::Skip => return skip(seat),
     }
     let Some(ghost) = readme::existing_path(world, seat) else {
@@ -88,7 +99,7 @@ pub(crate) fn show_readme(world: &mut World, seat: GhostSeatId, tag: &str) {
         return readme::open_from_world(world, seat, tag);
     };
     let Some(sources) = sources(world, seat, ghost) else {
-        return open_by_os(world, seat, tag, state.as_ref());
+        return open_now_by_os(world, seat, tag, state.as_ref());
     };
     if let Err(e) = request_load(world, seat, tag, sources) {
         error!(
@@ -97,7 +108,7 @@ pub(crate) fn show_readme(world: &mut World, seat: GhostSeatId, tag: &str) {
             error = %e,
             "[menu::readme_window] could not start the readme loader"
         );
-        open_by_os(world, seat, tag, state.as_ref());
+        open_now_by_os(world, seat, tag, state.as_ref());
     }
 }
 
@@ -110,12 +121,16 @@ pub(super) fn request_load(
     sources: ReadmeSources,
 ) -> std::io::Result<()> {
     let release = tag == readme::MENU_TAG;
+    let tx = loads_sender(world);
+    let serial = next_serial(world);
     let request = Request {
+        serial,
         seat,
         tag: tag.to_owned(),
         release,
+        runner: readme::runner_of(world, seat),
     };
-    readme_load::spawn(request, sources, loads_sender(world))?;
+    readme_load::spawn(request, sources, tx)?;
     if release {
         world.non_send_mut::<ReadmeLoads>().deferred += 1;
     }
@@ -140,6 +155,26 @@ fn sources(world: &World, seat: GhostSeatId, ghost: PathBuf) -> Option<ReadmeSou
         shell_dir: session.runtime().map(|r| r.mount().shell.dir.clone()),
         balloon_dir: seat_current(world, seat).map(|c| c.balloon.dir.clone()),
     })
+}
+
+/// 番号を配る（受け口は据えてあること）。
+fn next_serial(world: &mut World) -> u64 {
+    let mut loads = world.non_send_mut::<ReadmeLoads>();
+    loads.last_serial += 1;
+    loads.last_serial
+}
+
+/// 読み込まずに OS へ渡す。まだ読んでいる前の頼みは、後から出さない。
+fn open_now_by_os(
+    world: &mut World,
+    seat: GhostSeatId,
+    tag: &str,
+    state: Option<&FoundationState>,
+) {
+    loads_sender(world);
+    let serial = next_serial(world);
+    world.non_send_mut::<ReadmeLoads>().shown_serial = serial;
+    open_by_os(world, seat, tag, state);
 }
 
 fn open_by_os(world: &World, seat: GhostSeatId, tag: &str, state: Option<&FoundationState>) {
@@ -167,12 +202,16 @@ fn loads_sender(world: &mut World) -> WakingSender<Loaded> {
             tx,
             rx,
             deferred: 0,
+            last_serial: 0,
+            shown_serial: 0,
+            shown: None,
         });
     }
     world.non_send::<ReadmeLoads>().tx.clone()
 }
 
 /// 届いた記述ごとに、届いた時点の土台の状態で道を決め直す（Input の段）。
+/// もっと後の頼みの説明書を出した後に届いたものは出さない。
 /// 預かった前面の戻しは、窓を頼んだ後に送る（線に `ShowTextWindow` → `ReleaseForeground` の順で載る）。
 pub(crate) fn drain_readme_loads(world: &mut World) {
     let Some(loads) = world.get_non_send::<ReadmeLoads>() else {
@@ -180,16 +219,56 @@ pub(crate) fn drain_readme_loads(world: &mut World) {
     };
     let loaded: Vec<Loaded> = loads.rx.try_iter().collect();
     for (request, description) in loaded {
-        let state = foundation_state(world);
-        match decide(state.as_ref()) {
-            ReadmeStep::Window => show_text_window(world, README_WINDOW, description),
-            ReadmeStep::Os => open_by_os(world, request.seat, &request.tag, state.as_ref()),
-            ReadmeStep::Skip => skip(request.seat),
+        let shown = world.non_send::<ReadmeLoads>().shown_serial;
+        if request.serial < shown {
+            debug!(
+                event = "readme_window_outdated",
+                seat = %request.seat,
+                serial = request.serial,
+                shown,
+                "[menu::readme_window] a newer readme is already shown, this one is not"
+            );
+        } else {
+            show_loaded(world, &request, description);
         }
         if request.release {
             release_foreground(world);
         }
     }
+}
+
+fn show_loaded(world: &mut World, request: &Request, description: TextWindowDescription) {
+    let state = foundation_state(world);
+    // The reactor refuses a description without tabs and leaves the open window as it is.
+    let has_tabs = !description.tabs.is_empty();
+    match decide(state.as_ref()) {
+        ReadmeStep::Window => {
+            show_text_window(world, README_WINDOW, description);
+            if !has_tabs {
+                return;
+            }
+            world.non_send_mut::<ReadmeLoads>().shown = request.runner.clone();
+        }
+        ReadmeStep::Os => open_by_os(world, request.seat, &request.tag, state.as_ref()),
+        ReadmeStep::Skip => return skip(request.seat),
+    }
+    world.non_send_mut::<ReadmeLoads>().shown_serial = request.serial;
+}
+
+/// 説明書の窓で押されたリンクを、窓の説明書を頼んだゴーストの名前で開く。
+pub(crate) fn open_link(world: &World, url: &str) {
+    let shown = world
+        .get_non_send::<ReadmeLoads>()
+        .and_then(|loads| loads.shown.clone());
+    let Some(runner) = shown else {
+        error!(
+            event = "readme_link_dropped",
+            destination = url,
+            "[menu::readme_window] a link was pressed but no readme window was requested"
+        );
+        return;
+    };
+    readme::open_link(world, url, runner);
 }
 
 /// 取り出しの系を `Input` 段の土台の汲み出しの後へ足す（`BODY_SYSTEMS` の `after_input` から）。

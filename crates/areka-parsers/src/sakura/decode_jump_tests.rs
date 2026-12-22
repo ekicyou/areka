@@ -45,3 +45,19 @@ fn jump_tag_is_not_raw() {
 fn bare_jump_stays_raw() {
     assert_eq!(parse("\\j"), vec![Instruction::Raw("\\j".to_owned())]);
 }
+
+#[test]
+fn append_and_no_choice_timeout_are_instructions_without_notes() {
+    let reads = super::parse_noted(r"\C\*");
+    let got: Vec<_> = reads
+        .into_iter()
+        .map(|r| (r.instruction, r.notes))
+        .collect();
+    assert_eq!(
+        got,
+        vec![
+            (Instruction::Append, Vec::new()),
+            (Instruction::NoChoiceTimeout, Vec::new()),
+        ]
+    );
+}

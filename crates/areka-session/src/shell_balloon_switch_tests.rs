@@ -5,7 +5,7 @@ use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use std::cell::Cell;
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 
 use areka_emo_compose::BindSet;
@@ -84,6 +84,7 @@ fn context(kanade: mpsc::Sender<KanadeMsg>) -> SwitchContext {
         ghost_dir: PathBuf::from("ghost"),
         kanade,
         current_shell: None,
+        current_shell_dir: None,
         current_balloon: None,
         balloon_dir: PathBuf::from("balloon"),
         compose_mode: areka_emo_compose::ComposeMode::F16,
@@ -96,6 +97,7 @@ fn candidate() -> SkinCandidate {
         folder: "balloon2".to_owned(),
         name: None,
         hidden: false,
+        shared: false,
     }
 }
 
@@ -339,23 +341,20 @@ fn a_seat_without_windows_starts_no_build() {
     );
 }
 
-/// シェルの組み立ての依頼の欄は、今のゴーストのシェルのエイリアスに当たれば先の絶対パス、当たらなければ
-/// フォルダ名のまま（別のゴーストの同じ名前のエイリアスは引かない）。
+/// シェルの組み立ての依頼の欄は候補のフォルダから作る: ゴーストの中のシェルはフォルダ名、エイリアスと
+/// 最上位のシェルは、ゴーストの中に同じ名前が在っても絶対パス。
 #[test]
-fn a_shell_alias_switch_carries_the_absolute_folder() {
+fn a_shell_outside_the_ghost_switches_with_its_absolute_folder() {
     let wip = PathBuf::from(r"C:\dev\wip");
     let alias = |ghost: &str, dir: &PathBuf| areka_ghost::ShellAlias {
         ghost: ghost.to_owned(),
         dir: dir.clone(),
     };
-    let carried = |folder: &str| {
+    let carried = |dir: &Path| {
         let (tx, _rx) = mpsc::channel::<KanadeMsg>();
         let mut ctx = context(tx);
         ctx.roots = ctx.roots.with_aliases(areka_ghost::Aliases {
-            shells: vec![
-                alias("Ghost", &wip),
-                alias("other", &PathBuf::from(r"C:\dev\master")),
-            ],
+            shells: vec![alias("Ghost", &wip)],
             ..Default::default()
         });
         let mut seen = None;
@@ -365,10 +364,11 @@ fn a_shell_alias_switch_carries_the_absolute_folder() {
             &ctx,
             SkinKind::Shell,
             SkinCandidate {
-                dir: PathBuf::from(folder),
-                folder: folder.to_owned(),
+                dir: dir.to_owned(),
+                folder: "wip".to_owned(),
                 name: None,
                 hidden: false,
+                shared: false,
             },
             None,
             |request| {
@@ -380,11 +380,12 @@ fn a_shell_alias_switch_carries_the_absolute_folder() {
         );
         seen
     };
+    let top = PathBuf::from(r"C:\root\shell\wip");
+    let (tx, _rx) = mpsc::channel::<KanadeMsg>();
+    let inner = context(tx).ghost_dir.join("shell").join("wip");
+    let absolute = |dir: &Path| Some(dir.to_string_lossy().into_owned());
     assert_eq!(
-        (carried("WIP"), carried("master")),
-        (
-            Some(wip.to_string_lossy().into_owned()),
-            Some("master".to_owned())
-        )
+        (carried(&wip), carried(&top), carried(&inner)),
+        (absolute(&wip), absolute(&top), Some("wip".to_owned()))
     );
 }

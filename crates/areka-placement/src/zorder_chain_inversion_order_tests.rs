@@ -1,5 +1,5 @@
 //! ぱすたと同じ指定 `\![reset,zorder]\![set,zorder,s0,b0,s1]` から、**台帳 → 合成（areka）→
-//! 受け口 → 確立系・維持系・鎖の適用系（wintf・確定段から帯の適用系を除いた並び）→ 実窓の重なり**を 1 本に
+//! 受け口 → 確立系・維持系・鎖の適用系（wintf・確定段から帯の適用系と相手の隣の 2 本を除いた並び）→ 実窓の重なり**を 1 本に
 //! 繋いで測るテスト。
 //!
 //! 兄弟の wintf 側の実窓のテスト（`zorder_chain_order_inversion_tests.rs`）は計画を手で組む。
@@ -73,7 +73,7 @@ impl Rig {
         let mut schedule = Schedule::default();
         schedule.set_executor(SingleThreadedExecutor::new());
         // 確定段（`spawn.rs` の `wire_zorder_pair`）と同じ順。本番は確立系と維持系のあいだに
-        // 帯の適用系も挟むが、このテストの窓は帯を持たないので回さない。
+        // 帯の適用系も挟み、相手の隣の 2 本も回すが、このテストの窓は帯も相手も持たないので回さない。
         schedule.add_systems(
             (
                 establish_owner_links,

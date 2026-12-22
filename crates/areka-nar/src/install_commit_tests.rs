@@ -222,6 +222,7 @@ fn a_shell_carries_its_target_ghost_into_the_result() {
                 "type,shell",
                 "name,ためしシェル",
                 "directory,test-shell",
+                "accept,test-ghost",
             ]),
         )
         .done()

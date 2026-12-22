@@ -1,14 +1,13 @@
-//! 焼きの入口 [`bake`] の檻（結線・失敗の脱落と継続・密な採番・0 寸と全透明の記録・着せ替えの「無し」の絵）。
+//! 焼きの入口 [`bake`] の檻（結線・失敗の脱落と継続・密な採番・0 寸と全透明の記録）。
 
 use super::*;
 use crate::decode::MemoryDecoder;
 use crate::pack::PackConfig;
 use crate::table::SetId;
 use crate::test_support::{
-    BIND_DEBUG, CLEAR_WARN, ImageSpec, ZERO_WARN, dressed_shell, elem, full, opaque_2x2, register,
-    set, surface, transparent_2x2, zero_sized,
+    CLEAR_DEBUG, ZERO_WARN, elem, full, opaque_2x2, register, set, surface, transparent_2x2,
+    zero_sized,
 };
-use areka_parsers::shell::{Interval, Surface};
 use std::path::Path;
 
 /// end-to-end 結線（複数セット）。shell + balloon の 2 セットを 1 度の bake で
@@ -143,11 +142,10 @@ fn dense_renumbering_and_roundtrip_after_failure() {
     assert_eq!(result.table.resolve(SetId(0), "b.png"), None);
 }
 
-/// 全透明（α=0 トリム後 0 寸）element を
-/// 含む bake で `warn!` が発火する（tracing capture で決定論 assert・当該 element を名指し）。
-/// **bake 結果自体は既存挙動不変**（全透明はエラーでなく空エントリ・placement None）。
+/// 全透明の element は `warn` 0 件・絵のパスと元の大きさを持つ `debug` 1 件。
+/// 全透明はエラーでなく空エントリ（placement None・原寸記録）。
 #[test]
-fn warn_fires_on_all_transparent_element() {
+fn all_transparent_element_logs_one_debug_not_warn() {
     let base = Path::new("shell/master");
     let shell = vec![surface(0, vec![elem(0, "solid.png"), elem(1, "clear.png")])];
     let mut dec = MemoryDecoder::new();
@@ -158,16 +156,19 @@ fn warn_fires_on_all_transparent_element() {
     let (result, out) =
         crate::log_capture::capture_logs(|| bake(&sets, &dec, PackConfig::default()));
 
-    // warn が発火し、target・当該 element（rel_path）を名指ししている。
-    assert!(
-        out.contains("level=WARN"),
-        "全透明 element で warn 発火: {out}"
-    );
-    assert!(
-        out.contains("target=areka_emo_atlas"),
-        "target 正しい: {out}"
-    );
-    assert!(out.contains("clear.png"), "問題の element を名指し: {out}");
+    assert!(!out.contains("level=WARN"), "全透明は warn 0 件: {out}");
+    let debug: Vec<&str> = out.lines().filter(|l| l.contains(CLEAR_DEBUG)).collect();
+    assert_eq!(debug.len(), 1, "debug は 1 件: {out}");
+    for want in [
+        "level=DEBUG",
+        "target=areka_emo_atlas",
+        "set=0",
+        "rel_path=\"clear.png\"",
+        "original_w=2",
+        "original_h=2",
+    ] {
+        assert!(debug[0].contains(want), "{want} を含む: {out}");
+    }
 
     // bake 結果は既存挙動不変: 全透明はエラーでなく空エントリ（placement None・原寸記録）。
     assert!(result.errors.is_empty(), "全透明は error ではない（不変）");
@@ -225,90 +226,17 @@ fn no_warn_and_output_unchanged_for_normal_bake() {
     assert_eq!(placement.uv_rect.h, 2, "trim 高不変");
 }
 
-// ---- 着せ替えの「無し」の絵の全透明は debug・それ以外は今の warn ----
-
-/// 面 0（不透明の絵）の `interval` のアニメーションが面 3000 を参照し、面 3000 が `rel` だけを持つシェル。
-fn shell_owned_by(interval: Interval, rel: &str) -> Vec<Surface> {
-    dressed_shell(surface(0, vec![elem(0, "solid.png")]), interval, rel)
-}
-
-/// `shell_owned_by` のシェルを、`rel` に `spec` の絵を当てて焼き、捕捉した記録と結果を返す。
-fn bake_owned(interval: Interval, rel: &str, spec: ImageSpec) -> (String, BakeResult) {
+/// 0 寸の絵は全透明の記録の前の 0 寸の `warn` 1 件。
+#[test]
+fn zero_sized_element_keeps_zero_size_warn() {
     let base = Path::new("shell/master");
-    let shell = shell_owned_by(interval, rel);
+    let shell = vec![surface(0, vec![elem(0, "zero.png")])];
     let mut dec = MemoryDecoder::new();
-    register(&mut dec, base, "solid.png", opaque_2x2());
-    register(&mut dec, base, rel, spec);
+    register(&mut dec, base, "zero.png", zero_sized());
     let sets = [set(&shell, base)];
-    let (result, out) =
-        crate::log_capture::capture_logs(|| bake(&sets, &dec, PackConfig::default()));
-    (out, result)
-}
 
-/// `bind` だけから参照される面の全透明の絵は `warn` 0 件・`debug` 1 件（欄は今の `warn` と同じ）。
-/// 索引表は見分けの無い場合（同じ形を `runonce` で参照）と同じ。
-#[test]
-fn bind_only_all_transparent_logs_debug_not_warn() {
-    let (out, result) = bake_owned(Interval::Bind, "null.png", transparent_2x2());
-    assert!(
-        !out.contains("level=WARN"),
-        "bind だけの全透明は warn 0 件: {out}"
-    );
-    let debug: Vec<&str> = out.lines().filter(|l| l.contains(BIND_DEBUG)).collect();
-    assert_eq!(debug.len(), 1, "見分けた debug は 1 件: {out}");
-    let line = debug[0];
-    for want in [
-        "level=DEBUG",
-        "target=areka_emo_atlas",
-        "set=0",
-        "rel_path=\"null.png\"",
-        "original_w=2",
-        "original_h=2",
-    ] {
-        assert!(line.contains(want), "{want} を含む: {line}");
-    }
-    assert!(!line.contains(CLEAR_WARN), "警告の文言と別: {line}");
+    let (_, out) = crate::log_capture::capture_logs(|| bake(&sets, &dec, PackConfig::default()));
 
-    let (_, plain) = bake_owned(Interval::Runonce, "null.png", transparent_2x2());
-    assert_eq!(result.errors.len(), plain.errors.len(), "失敗の集計は同じ");
-    assert_eq!(
-        result.table.len(),
-        plain.table.len(),
-        "索引表の大きさは同じ"
-    );
-    for rel in ["null.png", "solid.png"] {
-        let id = result.table.resolve(SetId(0), rel);
-        assert_eq!(id, plain.table.resolve(SetId(0), rel), "{rel} の番号は同じ");
-        let (got, want) = (
-            result.table.entry(id.unwrap()),
-            plain.table.entry(id.unwrap()),
-        );
-        assert_eq!(got.original, want.original, "{rel} の原寸は同じ");
-        assert_eq!(
-            format!("{:?}", got.placement),
-            format!("{:?}", want.placement),
-            "{rel} の配置・トリムの矩形は同じ"
-        );
-    }
-}
-
-/// `runonce` から参照される面の全透明の絵は今の `warn` 1 件（見分けない・debug 無し）。
-#[test]
-fn runonce_owned_all_transparent_keeps_warn() {
-    let (out, _) = bake_owned(Interval::Runonce, "null.png", transparent_2x2());
-    let warns: Vec<&str> = out.lines().filter(|l| l.contains("level=WARN")).collect();
-    assert_eq!(warns.len(), 1, "今の warn 1 件: {out}");
-    assert!(
-        warns[0].contains(CLEAR_WARN) && warns[0].contains("null.png"),
-        "{out}"
-    );
-    assert!(!out.contains(BIND_DEBUG), "見分けの debug は出ない: {out}");
-}
-
-/// `bind` だけから参照される面の 0 寸の絵は、見分けの前の 0 寸の `warn` 1 件。
-#[test]
-fn bind_only_zero_sized_keeps_zero_size_warn() {
-    let (out, _) = bake_owned(Interval::Bind, "zero.png", zero_sized());
     let warns: Vec<&str> = out.lines().filter(|l| l.contains("level=WARN")).collect();
     assert_eq!(warns.len(), 1, "0 寸の warn 1 件: {out}");
     assert!(
@@ -317,7 +245,7 @@ fn bind_only_zero_sized_keeps_zero_size_warn() {
             && warns[0].contains("target=areka_emo_atlas"),
         "{out}"
     );
-    assert!(!out.contains(BIND_DEBUG), "0 寸は見分けに入らない: {out}");
+    assert!(!out.contains(CLEAR_DEBUG), "全透明の記録は出ない: {out}");
 }
 
 /// 余白込みで頁（2,048 四方）に入らない 1×2,100 の絵は、普通の絵と一緒に焼くと

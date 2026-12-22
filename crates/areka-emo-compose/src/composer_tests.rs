@@ -263,8 +263,8 @@ fn end_to_end_multilayer_ascend_wiring() {
 
 /// 計画の道と外形の表を作る道のソースに `atlas.resolve(` が現れないことを静的に確認する。
 ///
-/// 毎フレームの道の plan.rs／plan_always.rs／bind_steps.rs（着せ替えの手順）／plan_mix.rs／plan_cap.rs／
-/// lib.rs（Composer）と、束縛のときに外形の表を作る plan_extent.rs・outline_walk.rs（合成からは呼ばない）の
+/// 毎フレームの道の plan.rs／plan_static.rs／plan_order.rs／plan_always.rs／bind_steps.rs（着せ替えの手順）／
+/// plan_mix.rs／plan_cap.rs／lib.rs（Composer）と、束縛のときに外形の表を作る plan_extent.rs・outline_walk.rs（合成からは呼ばない）の
 /// 非テストコードは `atlas.entry`（O(1)）のみを引き、
 /// `resolve` は bind_atlas（atlas_bind.rs）の名前引きに限られる。
 /// 本テストは各ソースの非テスト領域文字列を検査し、hot path に `resolve` 呼び出しが無いことを固定する。
@@ -275,6 +275,16 @@ fn hot_path_sources_do_not_call_atlas_resolve() {
     // 各ファイルの的の関数（切った領域に在ることを先に確かめ、空の領域で黙って通らないようにする）。
     for (src, file, target) in [
         (include_str!("plan.rs"), "plan.rs", "fn build_plan"),
+        (
+            include_str!("plan_static.rs"),
+            "plan_static.rs",
+            "fn push_static_element_ops",
+        ),
+        (
+            include_str!("plan_order.rs"),
+            "plan_order.rs",
+            "fn order_bind_layer",
+        ),
         (
             include_str!("plan_extent.rs"),
             "plan_extent.rs",
@@ -296,7 +306,15 @@ fn hot_path_sources_do_not_call_atlas_resolve() {
             "fn walk",
         ),
         (include_str!("plan_mix.rs"), "plan_mix.rs", "fn push_items"),
+        (include_str!("origin.rs"), "origin.rs", "fn push"),
         (include_str!("plan_cap.rs"), "plan_cap.rs", "fn cap_pixels"),
+        (include_str!("fit.rs"), "fit.rs", "fn matrix"),
+        (include_str!("look.rs"), "look.rs", "fn matrix"),
+        (
+            include_str!("look_apply.rs"),
+            "look_apply.rs",
+            "fn apply_looks",
+        ),
     ] {
         let non_test = src.split("mod tests {").next().unwrap_or(src);
         assert!(

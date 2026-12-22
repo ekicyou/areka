@@ -2,6 +2,8 @@
 
 use super::test_support::{bake_emo2, parse_emo2_shell, shell_master_dir};
 use super::{AtlasTable, BindSet, MemoryDecoder, Path, PatternState, SetId, Shell};
+use crate::origin::OriginId;
+use crate::plan::BlitOp;
 use crate::plan_test_support::{bound_world, opaque_wxh, ops_and_extent};
 use areka_parsers::shell::AppendTarget;
 
@@ -86,6 +88,15 @@ fn emo2_blink_binds_are_statically_inactive() {
         &PatternState::default(),
     );
     result.expect("純 bind 込みでも Ok");
+
+    // 出どころの番号は計画ごとの表の添字なので、番号を揃えて描く中身を比べる。
+    let [ops_base, ops_blink, ops_pure] = [ops_base, ops_blink, ops_pure].map(|ops| {
+        let drawn = ops.into_iter().map(|op| BlitOp {
+            origin: OriginId(0),
+            ..op
+        });
+        drawn.collect::<Vec<_>>()
+    });
 
     // `bind+random` のまばたき 1400（pattern0 なし）は静的合成へ寄与しない＝BlitOp 列が完全一致。
     assert_eq!(

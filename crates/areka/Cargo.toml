@@ -35,6 +35,8 @@ areka-runtime = { path = "../areka-runtime" }
 areka-input = { path = "../areka-input" }
 # 切替・読み直し・起動・終わる相の層。
 areka-session = { path = "../areka-session" }
+# Markdown の説明書の読み取り（CommonMark と表）。
+pulldown-cmark = { version = "0.13.6", default-features = false }
 # インストールの URL 取得の失敗の型（install/fetch_url.rs）。
 thiserror = { workspace = true }
 tracing = { workspace = true }

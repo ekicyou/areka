@@ -565,9 +565,7 @@ pub(crate) fn clamp_axis(v: i32, lo: i32, hi: i32) -> i32 {
 /// 全モニタ bounds の和（仮想デスクトップ・物理 px）。空入力は `None`
 /// （モニタ 0 面に架空の既定矩形を発明しない）。
 ///
-/// `DragConstraint` を付与しない（無制約＝仮想デスクトップ全域ドラッグ可）ため未結線だが、
-/// 制約を適用する将来の消費側の正規算出規則としてここで提供・テストする
-/// （単一モニタへの誤った釘付けを避ける規則）。
+/// お座りの見切れの判定（`follow` の `is_clipped`）が使う。
 pub fn virtual_desktop_union(monitor_bounds: &[RectPx]) -> Option<RectPx> {
     monitor_bounds.iter().copied().reduce(|a, b| RectPx {
         left: a.left.min(b.left),

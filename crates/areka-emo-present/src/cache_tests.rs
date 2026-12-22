@@ -9,6 +9,8 @@ fn sized(w: u32, h: u32) -> DrawPlan {
         surface_id: 0,
         base_surface: 0,
         extent: Extent { w, h },
+        origins: Vec::new(),
+        item_origins: Vec::new(),
         items: Vec::new(),
     }
 }

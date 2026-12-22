@@ -135,3 +135,19 @@ pub(crate) mod draw_methods_warp_tests;
 #[cfg(test)]
 #[path = "offscreen_emo2_tests.rs"]
 mod emo2_tests;
+
+#[cfg(test)]
+#[path = "element_fit_warp_tests.rs"]
+mod element_fit_warp_tests;
+
+#[cfg(test)]
+#[path = "element_alpha_warp_tests.rs"]
+mod element_alpha_warp_tests;
+
+#[cfg(test)]
+#[path = "look_warp_tests.rs"]
+mod look_warp_tests;
+
+#[cfg(test)]
+#[path = "look_group_warp_tests.rs"]
+mod look_group_warp_tests;

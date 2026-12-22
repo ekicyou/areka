@@ -259,6 +259,48 @@ fn bind_mustselect_off_is_ignored_with_warn() {
     );
 }
 
+/// 表情替えの形（着せる 1 つを先に書き、残りの `0` を続ける）は `warn!` を 1 つも出さず、
+/// 着ているパーツの `0` だけが指示 1 つごとに 1 回警告する。
+#[test]
+fn bind_mustselect_off_warns_only_for_the_worn_part() {
+    let resolver = tiny_resolver();
+    let bind_resolver = eye_mustselect_resolver();
+    let mut states = fresh_states(); // static = {1100, 1207}
+    let scope = ActorKey::from("0");
+    states.apply(&scope, SurfaceTarget::Show(2100));
+
+    let mut out = MockSurfaceOutput::new();
+    let mut loop_runtime = inert_runtime();
+    let records = out.records();
+    let mut warns = |lines: &[[&str; 3]]| {
+        let flow = capture_logs_flow(|| {
+            for tokens in lines {
+                let _ = handle_message(
+                    &resolver,
+                    &bind_resolver,
+                    &mut states,
+                    &mut loop_runtime,
+                    &mut out,
+                    SerikoMsg::Cue(carrier_cue("0", "bind", tokens)),
+                );
+            }
+        });
+        flow.0.matches("level=WARN").count()
+    };
+
+    assert_eq!(
+        warns(&[["目", "笑", "1"], ["目", "普", "0"], ["目", "閉", "0"]]),
+        0
+    );
+    assert_eq!(warns(&[["目", "笑", "0"], ["目", "笑", "0"]]), 2);
+    // 絵は着せた 1 回だけで、`0` はどれも出し直さない。
+    assert_eq!(records.lock().expect("records mutex poisoned").len(), 1);
+    assert_eq!(
+        states.current_binds(&scope),
+        &BindSet::from_ids([1100, 1207, 1301])
+    );
+}
+
 // ─────────────────────────────────────────────────────────────────────
 // ポリシー×着脱の直積 6 セルの所在。
 //

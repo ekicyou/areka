@@ -27,10 +27,16 @@ pub enum SakuraMsg {
     /// 選択解決。選択待ち（barrier）で止まった talk へ、選ばれた選択肢 id を
     /// **talk アクター境界の型付き入力**として投入する唯一の口。`CuePlayer::resolve_choice` を
     /// 外部から直接呼ぶ経路は構造的に存在せず（アクター内に閉じている）、投函はこの層の外の
-    /// 領分（ここは口の定義のみ）。
+    /// 領分（ここは口の定義のみ）。前の選択待ちを引き継いだ talk では、区切りより先に届いても
+    /// 覚えておき、区切りで使う。
     ResolveChoice { id: String },
     /// 知らせの処理を待つ区切りを時刻 `at` に解く。`talk_id` が今のトークと違えば捨てる。
     ReleaseWait { talk_id: TalkId, at: TimePoint },
+    /// 選択待ちを次の台本へ残す頼み。残っている選択肢を `reply` へ返し、受け口へ
+    /// [`CueSink::choice_wait_kept`] を配る。待ちの状態は変えない。
+    KeepChoiceWait {
+        reply: std::sync::mpsc::Sender<Vec<PendingChoice>>,
+    },
 }
 
 /// spawn_talk の返り値: 中断/時刻注入の投函端＋join ハンドル。
@@ -51,7 +57,7 @@ pub use areka_talk::{
 pub use areka_talk::{ScriptOrigin, SecurityLevel, SstpKind};
 
 // 付帯情報の型（正本=areka-talk）。
-pub use areka_talk::{GhostPlace, TalkMeta, TalkRunner, TalkSender};
+pub use areka_talk::{AppendHead, ChoiceCarry, GhostPlace, TalkMeta, TalkRunner, TalkSender};
 
 // ── 再輸出（二重定義しない） ──
 //
@@ -63,12 +69,17 @@ pub use crate::sysvar::SystemVarSnapshot;
 // 本層は re-export のみ（下流 `areka_sakura::contract::cue_target_of` パスは不変・網羅檻は
 // dola 側 `crates/dola/tests/cue/sink_test.rs` の `cue_target_of_classifies_every_variant`）。
 pub use dola::cue::{
-    ActorKey, BarrierKind, Cue, CueCommand, CuePayload, CueSheet, CueSink, CueTarget, TalkCue,
-    cue_target_of,
+    ActorKey, BarrierKind, Cue, CueCommand, CuePayload, CueSheet, CueSink, CueTarget,
+    PendingChoice, TalkCue, cue_target_of,
 };
 
 // 合図の欄の型。テストの組み立て（`dola::time::testing`）は本番の道から再公開しない。
 pub use dola::time::{TimeDelta, TimePoint, TimeSpan};
+
+// ── `\C` 追記の運搬名 ──
+
+/// 追記の始まりを運ぶ `CueCommand::Custom` のコマンド名（引数は空）。
+pub const APPEND_TAG_CARRIER: &str = "\\C";
 
 // ── `\f` 文字装飾の運搬名 ──
 

@@ -1,6 +1,6 @@
 //! dispatcher が持っている開始（持つ・放す・捨てる・入れ替え）。
 
-use areka_sakura::contract::{StartTalk, TalkId};
+use areka_sakura::contract::{SakuraMsg, StartTalk, TalkId};
 
 use crate::talk_gate::{Admission, TalkGate};
 
@@ -8,6 +8,8 @@ use crate::talk_gate::{Admission, TalkGate};
 pub(crate) struct TalkHold {
     gate: Option<Box<dyn TalkGate>>,
     held: Option<StartTalk>,
+    /// 持っている開始のトークが始まった直後に送る指示（着いた順）。放さずに終わった分は、次の開始を受ける時に消える。
+    after_begin: Vec<SakuraMsg>,
     /// 最後に持った開始のゴースト（手放した後に着く古い指示の記録が使う）。
     ghost: String,
 }
@@ -17,12 +19,14 @@ impl TalkHold {
         Self {
             gate,
             held: None,
+            after_begin: Vec::new(),
             ghost: String::new(),
         }
     }
 
     /// 門に問い、通した開始だけを返す。持っている古い開始は、答えに関わらず落とす。
     pub(crate) fn admit(&mut self, start: StartTalk) -> Option<StartTalk> {
+        self.after_begin.clear();
         if let Some(old) = self.held.take() {
             // kanade の枠は既に新しいトークなので、古い開始の完了は送らない。
             tracing::info!(
@@ -54,8 +58,30 @@ impl TalkHold {
         }
     }
 
-    /// 持っている開始を再生へ渡す（番号が違えば記録して `None`）。
-    pub(crate) fn release(&mut self, talk_id: TalkId) -> Option<StartTalk> {
+    /// 選択肢の待ちを引き継ぐ開始を持っている間に着いた、そのトークへの指示を覚え、覚えたかを返す。
+    ///
+    /// 引き継いだ選択肢は開始を持っている間も画面に出ているので、選択と中断がトークより先に着く。
+    pub(crate) fn remember(&mut self, talk_id: TalkId, order: SakuraMsg) -> bool {
+        let Some(start) = self
+            .held
+            .as_ref()
+            .filter(|start| start.talk_id == talk_id && start.meta.choice_carry.is_some())
+        else {
+            return false;
+        };
+        tracing::info!(
+            event = "talk_held_order_remembered",
+            talk_id = talk_id.0,
+            ghost = %start.meta.runner.name,
+            reason = if matches!(order, SakuraMsg::Close) { "cancel" } else { "choice" },
+            "持っている開始への指示を覚え、再生の始まりに送る"
+        );
+        self.after_begin.push(order);
+        true
+    }
+
+    /// 持っている開始と、始まった直後に送る指示を再生へ渡す（番号が違えば記録して `None`）。
+    pub(crate) fn release(&mut self, talk_id: TalkId) -> Option<(StartTalk, Vec<SakuraMsg>)> {
         let start = self.take(talk_id, "release")?;
         tracing::info!(
             event = "talk_held_released",
@@ -64,7 +90,7 @@ impl TalkHold {
             reason = "release",
             "持っている開始を放して再生する"
         );
-        Some(start)
+        Some((start, std::mem::take(&mut self.after_begin)))
     }
 
     /// 持っている開始を捨て、捨てたかを返す（番号が違えば記録して偽）。

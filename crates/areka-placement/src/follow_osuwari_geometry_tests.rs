@@ -2,7 +2,8 @@
 
 use super::{
     MonitorChoice, MonitorFrame, MonitorId, MonitorKey, MonitorPick, PointPx, RectPx,
-    SIDE_THICKNESS_PX, SizePx, WindowPoints, base_rect, default_position, pick_monitor, side_rect,
+    SIDE_THICKNESS_PX, SizePx, WindowPoints, base_rect, default_position, pick_monitor,
+    scale_point, side_rect,
 };
 use crate::osuwari_args::{OsuwariArea, OsuwariSide, parse_osuwari_tokens};
 
@@ -222,6 +223,24 @@ fn lost_monitor_with_center_outside_falls_back_to_primary() {
 }
 
 #[test]
+fn window_monitor_is_the_one_holding_its_center_then_the_largest_overlap_then_primary() {
+    let frames = two_monitors();
+    let pick = |left, top| {
+        let window = RectPx {
+            left,
+            top,
+            right: left + 200,
+            bottom: top + 300,
+        };
+        pick_monitor(&frames, MonitorChoice::OfWindow(window))
+    };
+
+    assert_eq!(pick(3700, 700), Some((frames[1], MonitorPick::PointInside)));
+    assert_eq!(pick(3700, 1000), Some((frames[1], MonitorPick::Overlaps)));
+    assert_eq!(pick(3700, 1080), Some((frames[0], MonitorPick::Primary)));
+}
+
+#[test]
 fn point_picks_containing_monitor_half_open() {
     let frames = two_monitors();
     assert_eq!(
@@ -299,8 +318,8 @@ fn extreme_coordinates_do_not_panic() {
 }
 
 use super::{
-    AxisRatio, AxisRatios, SeatCause, SeatInput, SeatOutcome, SeatRefusal, moved_axis, ratio_axis,
-    ratio_of, seat_position,
+    AxisRatio, AxisRatios, ClipState, SeatCause, SeatInput, SeatOutcome, SeatRefusal, moved_axis,
+    ratio_axis, ratio_of, seat_position,
 };
 use crate::osuwari_args::OsuwariSpec;
 
@@ -321,6 +340,7 @@ fn seat(
     let input = SeatInput {
         frames,
         monitor: MonitorChoice::At(pt(0, 0)),
+        target: None,
         size,
         points: WindowPoints {
             base: pt(100, 300),
@@ -330,6 +350,8 @@ fn seat(
         offset_px: pt(0, 0),
         ratio,
         last_placed,
+        clip: ClipState::Clear,
+        window_dpi: 96,
     };
     seat_position(&input, cause)
 }
@@ -690,4 +712,34 @@ fn refuses_without_monitor_or_with_non_positive_size() {
             Err(SeatRefusal::NonPositiveSize)
         );
     }
+}
+
+#[test]
+fn a_native_point_scales_to_the_window_and_measures_from_the_far_edge_when_mirrored() {
+    for (native, native_len, len, plain, mirrored) in [
+        (100, 200, 200, 100, 100),
+        (30, 200, 200, 30, 170),
+        (30, 200, 400, 60, 340),
+        (0, 200, 400, 0, 400),
+        (200, 200, 400, 400, 0),
+        (-10, 200, 400, -20, 420),
+        (250, 200, 400, 500, -100),
+        // 1.5 は 0 から遠い側へ丸める。
+        (1, 200, 300, 2, 298),
+        (-1, 200, 300, -2, 302),
+        // 縮めて 1 px に届かない点は端に寄る。
+        (1, 200, 50, 0, 50),
+    ] {
+        let got = [false, true].map(|m| scale_point(native, native_len, len, m));
+        assert_eq!(got, [plain, mirrored], "{native} / {native_len} -> {len}");
+    }
+}
+
+#[test]
+fn a_native_point_survives_extreme_values() {
+    assert_eq!(scale_point(i32::MAX, 1, i32::MAX, false), i32::MAX);
+    assert_eq!(scale_point(i32::MIN, 1, i32::MAX, false), i32::MIN);
+    assert_eq!(scale_point(i32::MIN, 1, i32::MAX, true), i32::MAX);
+    assert_eq!(scale_point(i32::MAX, u32::MAX, 1, false), 0);
+    assert_eq!(scale_point(50, 0, 200, false), 0);
 }
