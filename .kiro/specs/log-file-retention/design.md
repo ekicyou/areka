@@ -131,7 +131,7 @@ crates/areka/src/
 | `crates/areka/src/settings/limits_memory.rs` | `load_at_boot` から `log_keep::load_at_boot` を呼ぶ |
 | `crates/areka/src/mcp/set_property.rs`・`mcp/mod.rs` | 専用の道を 1 つ、`mod` を 1 行 |
 | `doc/ssp-mcp/areka-tools.md`・`doc/settings-map.md`・`.kiro/steering/logging.md` | 要件 9.7〜9.9 |
-| `dist/README.txt` または `.kiro/specs/user-manual-book/brief.md` | 要件 9.1〜9.6（着地の日で分かれる） |
+| `dist/README.txt`、またはマニュアルの章（`book/`）と `dist/README.txt` に残る関わる行 | 要件 9.1〜9.6（着地するときの `main` にある正本に書く） |
 
 `apply_tests.rs` は 934 行あるので、残す日数のテストは `log_keep_tests.rs` に置く。
 
@@ -298,8 +298,8 @@ sequenceDiagram
 | 9.2 | ログに入る物の説明 | 文書 | — | 文書の変更 |
 | 9.3 | 外へ送らないことの説明 | 文書 | — | 文書の変更 |
 | 9.4 | 読み取りだけで書かない物の一覧 | 文書 | — | 文書の変更 |
-| 9.5 | 12-24 より前の着地なら `README.txt` | 文書 | — | 文書の変更 |
-| 9.6 | 12-24 以後なら `user-manual-book` へ渡す | 文書 | — | 文書の変更 |
+| 9.5 | 説明をこの spec で書き上げる | 文書 | — | 文書の変更 |
+| 9.6 | 着地するときの正本に書く | 文書 | — | 文書の変更 |
 | 9.7 | `areka-tools.md` | 文書 | 答えの文 | 文書の変更 |
 | 9.8 | `settings-map.md` | 文書 | — | 文書の変更 |
 | 9.9 | `logging.md` | 文書 | — | 文書の変更 |
@@ -514,7 +514,7 @@ pub(crate) fn written_outside(seat: GhostSeatId, days: u64) -> SettingsWritten;
 書けたときは、`change_sender` で `written_outside` を送り、開いている窓の欄をそろえる。
 
 ### 文書の変更
-- **利用者向けの説明**: 要件 9.1〜9.4 の中身を 1 つの節にまとめ、`--option readonly` の「書かない物」にログのファイルを足す。2026-12-24 より前に着地するなら `dist/README.txt` に書く。以後なら `dist/README.txt` を変えず、`.kiro/specs/user-manual-book/brief.md` に「申し送り（log-file-retention より）」の節を足して同じ中身を渡す。今の日付では、後の方になる見込み。
+- **利用者向けの説明**: 要件 9.1〜9.4 の中身を 1 つの節にまとめ、`--option readonly` の「書かない物」にログのファイルを足す。着地の日によらず、この spec の変更に含める。`user-manual-book` の引っ越しの前なら `dist/README.txt` に書く。後ならマニュアルの該当する章に、`book/AUTHORING.md` の決まり（未公開の機能に付ける版の印を含む）で書き、`dist/README.txt` に残るログに関わる行も直す。引っ越しの最中なら、その着地を待って取り込んでから書く。書いた後に引っ越しが着地したら、取り込んで書く場所を合わせ直す。
 - **`doc/ssp-mcp/areka-tools.md`**: `set_property` の節に、値の範囲と書ける層を書き、答えの表に上の 2 つの断りを足す。
 - **`doc/settings-map.md`**: P29 を「持つ」・段 2 にし、足す spec と今の変え方を書く。段 2 の項目は 2、段 3 は 23、7.6 の数は「持つ」7・「後で持つ」23 になる。段の図も合わせる。
 - **`.kiro/steering/logging.md`**: 「Subscriber初期化」の節に、ファイルの層・場所・残す日数・書かない起動を足す。
