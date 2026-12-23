@@ -66,6 +66,7 @@ fn begin_open(world: &mut World, called: &Rc<Cell<bool>>) -> bevy_ecs::entity::E
 fn counting_item(name: &str, count: &Rc<Cell<u32>>) -> MenuItem {
     let count = Rc::clone(count);
     MenuItem {
+        icon: None,
         label: name.to_string(),
         caption_resource: None,
         enabled: true,
@@ -219,6 +220,7 @@ fn begin_single(world: &mut World, action: crate::menu::MenuAction) {
         .id();
     let flag = Rc::clone(&desk(world).in_flight);
     let item = MenuItem {
+        icon: None,
         label: "readme".to_string(),
         caption_resource: None,
         enabled: true,
