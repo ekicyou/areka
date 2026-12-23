@@ -41,6 +41,7 @@ ukadoc に書いていないことは areka の決めで補い、【areka の決
 | `𠮷野` | 「𠮷」まで出た | 1 | 1.3 |
 | `あ\w9い` | `\w9` で待っている | 4 | 2.2 |
 | `\q[はい,OnYes]\e` | 選択肢を待っている | 12 | 2.3 |
+| `\q[はい,OnYes]\1\e` | 選択肢を待っている | 14 | 2.1・2.3 |
 | `%usernameさん` | 利用者の名前の 1 字目が出た | 9 | 3.1 |
 | `\_u[0x3042]い` | `\_u` の字（あ）まで出た | 11 | 3.2 |
 | `\s[2]あいうえお` | 再生が 1 度も進んでいない | 0 | 2.4 |
@@ -81,11 +82,11 @@ ukadoc に書いていないことは areka の決めで補い、【areka の決
 **Objective:** As a ゴーストの作者, I want 待ちや選択肢の間に止められたときも位置の決まりがはっきりしていること, so that 位置から残りの台本を切り出しても、済んだタグをくり返さない
 
 #### Acceptance Criteria
-1. When 再生がタグに達した後で話が止まったとき, the areka shall そのタグの終わりまでを中断位置に含める。文字を出さないタグ（表情・改行・話者など）も同じに扱う。【areka の決め】
+1. When 再生がタグに達した後で話が止まったとき, the areka shall そのタグの終わりまでを中断位置に含める。文字を出さないタグ（表情・改行・`\0`・`\1` などの話者の切り替え）も同じに扱う。【areka の決め】
 2. While 待ちのタグ（`\w`・`\_w` など）か、終わりを待つ命令の途中にある間, when 利用者が話を止めたとき, the areka shall そのタグの終わりまでを中断位置に含める。【areka の決め】
 3. While 選択肢の待ちの間, when 利用者が話を止めたとき, the areka shall 最後に達した字かタグの終わりを中断位置とし、台本の終わりの `\e`・`\-` を含めない。【areka の決め】
 4. If 再生が 1 度も進まないうちに話が止まったとき, then the areka shall 中断位置を `0` とする。
-5. When 再生で何も起きないタグ（知らないタグ・読めない文字の番号・`\*` など）が台本にあるとき, the areka shall それより後ろの字かタグに達したときに初めて、そのタグの綴りを中断位置に含める。【areka の決め】
+5. When 再生で何も起きないタグ（知らないタグ・読めない文字の番号・`\*`・開いていない `\_a` の閉じ・先頭でない `\C`）が台本にあるとき, the areka shall それより後ろの字かタグに達したときに初めて、そのタグの綴りを中断位置に含める。【areka の決め】
 
 ### Requirement 3: 台本の綴りと出る字が違うところの数え方
 **Objective:** As a ゴーストの作者, I want 利用者の名前などに置き換わる語を使っても、Reference0 と Reference2 が食い違わないこと, so that 名前の長さによらず同じ辞書で位置を扱える
@@ -118,7 +119,7 @@ ukadoc に書いていないことは areka の決めで補い、【areka の決
 #### Acceptance Criteria
 1. The テスト shall 正典の例（`\s[2]あいうえお` の「あ」で `6`）と「中断位置の例」の表の全部の行を、実際の時間・画面・SHIORI に左右されない決定論テストで確かめる。
 2. The テスト shall 利用者の中断から `OnBalloonBreak` の Reference2 までの通しと、要件 4.2 の位置が分からないときの扱いを確かめる。
-3. When 実装が終わったとき, the 網羅の台帳 shall `OnBalloonBreak` の状態を `implemented` とし、Reference2 の縮退の説明を残さない。
+3. When 実装が終わったとき, the 網羅の台帳 shall `OnBalloonBreak` の状態を `implemented` とし、Reference2 の縮退の説明を残さない。台帳から数えた文書（`briefing.md`・`briefing-shiori.md`）と、機械が作る報告も台帳に合わせる。
 4. When 実装が終わったとき, the `doc/COMPAT_ARCHITECTURE.md` §8 shall `OnBalloonBreak` の行から縮退を外し、【areka の決め】の印の付いた決めと、SSP で測っていないことを載せる。
 
 ## 確かめたいこと（OPEN QUESTIONS）
