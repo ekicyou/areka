@@ -1,6 +1,9 @@
 //! 伝言と時刻を受けて状態を進めるエンジンの本体。
 
 #[cfg(test)]
+#[path = "core_duck_tests.rs"]
+mod duck_tests;
+#[cfg(test)]
 #[path = "core_fade_tests.rs"]
 mod fade_tests;
 #[cfg(test)]
@@ -25,6 +28,7 @@ use std::sync::mpsc::Sender;
 
 use windows_core::HRESULT;
 
+use super::duck::Duck;
 use super::finish::Tapering;
 use super::gain::{Level, Ramp};
 use super::sound::SoundEntry;
@@ -47,6 +51,7 @@ pub(crate) struct Core {
     /// [`Bus`] の並びの順。
     pub(super) buses: [Level; 4],
     pub(super) master: Level,
+    pub(super) duck: Duck,
     /// 出力に書いて、まだ `commit` していない値が在る。
     pub(super) uncommitted: bool,
     /// 前の `flush` の後に、区切りの合図を受けた。
@@ -78,6 +83,7 @@ impl Core {
             buses: [Bus::Bgm, Bus::Voice, Bus::Effect, Bus::Ambient]
                 .map(|bus| Level::new(Some(bus))),
             master: Level::new(None),
+            duck: Duck::new(),
             uncommitted: false,
             ticked: false,
             ticking: false,
@@ -103,6 +109,7 @@ impl Core {
                 self.on_output(event);
             }
         }
+        self.update_duck(self.now);
     }
 
     /// 時刻を `now` まで進める。
@@ -169,6 +176,7 @@ impl Core {
             Command::SetBusMuted(bus, muted) => self.buses[bus as usize].status.muted = muted,
             Command::SetMasterVolume(volume) => self.master.status.volume = volume,
             Command::SetMasterMuted(muted) => self.master.status.muted = muted,
+            Command::SetDucking(ducking) => self.duck.settings = ducking,
         }
     }
 

@@ -5,7 +5,7 @@ use super::*;
 use crate::engine::core_test_support::*;
 use crate::output::VoiceId;
 use crate::output::silent::Op;
-use crate::types::{Fade, FadeIn, PlayRequest, SeekTo};
+use crate::types::{Ducking, Fade, FadeIn, PlayRequest, SeekTo};
 
 /// 聞こえる大きさを、区切りごとに追う。
 #[derive(Default)]
@@ -109,6 +109,15 @@ impl Ear {
     }
 }
 
+/// ボイスが鳴っていれば BGM を下げるはず。
+fn voiced(rig: &Rig, ear: &Ear) -> bool {
+    let bus = rig.core.buses[Bus::Voice as usize].status;
+    let mut sounds = rig.core.sounds.iter();
+    !bus.muted
+        && bus.volume != 0.0
+        && sounds.any(|(id, s)| s.bus == Bus::Voice && !s.paused && ear.started.contains(id))
+}
+
 /// `until` まで進める。`late` なら、途中の締め切りに間に合わない。
 fn drive(rig: &mut Rig, ear: &mut Ear, until: i64, late: bool) {
     while rig.now < until {
@@ -135,6 +144,7 @@ impl Random {
 #[test]
 fn random_operations_never_jump_and_end_every_sound_once() {
     const BUSES: [Bus; 4] = [Bus::Bgm, Bus::Voice, Bus::Effect, Bus::Ambient];
+    let mut lowered = 0;
     for seed in 1..=40 {
         let mut random = Random(seed * 0x9E37_79B9);
         let mut rig = Rig::new();
@@ -145,12 +155,15 @@ fn random_operations_never_jump_and_end_every_sound_once() {
         let mut ids = vec![rig.play(PlayRequest::new("a.wav", Bus::Bgm), Audio::new(&[50]))];
         ear.listen(&mut rig);
         let mut seeks = Vec::new();
+        let mut ducking = Ducking::default();
+        // 最後に鳴り始めたときの深さ。
+        let mut depth = None;
         for _ in 0..150 {
             let count = ids.len() as u64;
             let id = ids[(count - 1 - random.below(count.min(4))) as usize];
             let percent = random.below(101) as f32;
             let bus = BUSES[random.below(4) as usize];
-            let answer = match random.below(19) {
+            let answer = match random.below(20) {
                 0 | 1 => {
                     let mut request = PlayRequest::new("a.wav", bus);
                     request.volume = percent;
@@ -204,7 +217,16 @@ fn random_operations_never_jump_and_end_every_sound_once() {
                     seeks.push(rig.seek(id, to));
                     Ok(())
                 }
-                16 | 17 => {
+                16 => {
+                    ducking = Ducking {
+                        depth: percent,
+                        attack: random.below(100) as i64 * MS,
+                        release: random.below(200) as i64 * MS,
+                    };
+                    rig.send(Msg::Command(Command::SetDucking(ducking)));
+                    Ok(())
+                }
+                17 | 18 => {
                     rig.answer_all(id);
                     Ok(())
                 }
@@ -217,19 +239,36 @@ fn random_operations_never_jump_and_end_every_sound_once() {
             };
             assert!(matches!(answer, Ok(()) | Err(Error::NoSuchSound)));
             ear.listen(&mut rig);
+            depth = voiced(&rig, &ear).then(|| depth.unwrap_or(ducking.depth));
             let until = rig.now + random.below(40) as i64 * MS / 2;
             drive(&mut rig, &mut ear, until, random.below(3) == 0);
+            depth = depth.filter(|_| voiced(&rig, &ear));
         }
 
         for &id in &ids {
             rig.answer_all(id);
             ear.listen(&mut rig);
+            depth = voiced(&rig, &ear).then(|| depth.unwrap_or(ducking.depth));
         }
+        let mut audio = Audio::new(&[50]);
+        audio.loops_to = Some(0);
+        ids.push(rig.play(PlayRequest::new("a.wav", Bus::Bgm), audio));
+        ear.listen(&mut rig);
         // 命令が無くなれば、どの値も目標に着いて、合図が止まる。
         let until = rig.now + 1_000 * MS;
         drive(&mut rig, &mut ear, until, false);
         assert!(!rig.core.ticking, "seed {seed}");
         assert!(rig.core.tapering.is_empty(), "seed {seed}");
+        let bgm = rig.core.buses[Bus::Bgm as usize].status;
+        depth = depth.filter(|_| voiced(&rig, &ear));
+        lowered += usize::from(depth.is_some() && !bgm.muted);
+        let volume = if bgm.muted { 0.0 } else { bgm.volume };
+        let expected = volume / 100.0 * depth.unwrap_or(100.0) / 100.0;
+        let written = ear.levels[Bus::Bgm as usize].0;
+        assert!(
+            (written - expected).abs() < 1e-5,
+            "seed {seed}: {written} != {expected}"
+        );
         for sound in rig.core.sounds.values().filter(|sound| !sound.paused) {
             if let Some(voice) = sound.voice {
                 let written = ear.voices[&voice].0;
@@ -251,4 +290,5 @@ fn random_operations_never_jump_and_end_every_sound_once() {
             assert_eq!(answer.try_recv(), Err(TryRecvError::Disconnected));
         }
     }
+    assert!(lowered > 0);
 }

@@ -10,7 +10,7 @@ use crate::types::{Bus, FadeIn, PlayRequest};
 const BUSES: [Bus; 4] = [Bus::Bgm, Bus::Voice, Bus::Effect, Bus::Ambient];
 
 fn request() -> PlayRequest {
-    PlayRequest::new("a.wav", Bus::Voice)
+    PlayRequest::new("a.wav", Bus::Effect)
 }
 
 fn held(blocks: &[u32]) -> Audio {

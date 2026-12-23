@@ -15,7 +15,7 @@ use std::sync::mpsc::Sender;
 
 use crate::output::OutputEvent;
 use crate::stream::ReaderEvent;
-use crate::types::{Bus, Error, Fade, PlayRequest, SeekTo, SoundId};
+use crate::types::{Bus, Ducking, Error, Fade, PlayRequest, SeekTo, SoundId};
 
 /// エンジンの受け口に入る伝言。
 pub(crate) enum Msg {
@@ -73,6 +73,7 @@ pub(crate) enum Command {
     SetBusMuted(Bus, bool),
     SetMasterVolume(f32),
     SetMasterMuted(bool),
+    SetDucking(Ducking),
 }
 
 /// 命令の答えを 1 回だけ送る口。答えずに手放すことは「閉じている」を表す。

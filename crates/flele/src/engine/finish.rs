@@ -59,6 +59,7 @@ impl Core {
             reply.send(Err(no_such_sound(id)));
         }
         self.notify_end(id, time, reason);
+        self.update_duck(time);
     }
 
     /// 絞りを 1 回分進め、絞り終えた voice を、一時停止の音なら止め、ほかは壊す。

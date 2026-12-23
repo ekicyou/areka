@@ -193,7 +193,7 @@ fn a_late_update_continues_from_the_value_of_that_moment() {
 #[test]
 fn a_late_fade_in_goes_on_from_its_first_value() {
     let mut rig = Rig::new();
-    let mut request = PlayRequest::new("a.wav", Bus::Voice);
+    let mut request = PlayRequest::new("a.wav", Bus::Effect);
     request.volume = 80.0;
     request.fade_in = Some(FadeIn {
         duration: 200 * MS,
@@ -212,7 +212,7 @@ fn a_late_fade_in_goes_on_from_its_first_value() {
 #[test]
 fn a_fade_requested_while_loading_is_used_to_create_the_voice() {
     let mut rig = Rig::new();
-    let id = rig.play(PlayRequest::new("a.wav", Bus::Voice), held(&[2_000]));
+    let id = rig.play(PlayRequest::new("a.wav", Bus::Effect), held(&[2_000]));
     assert_eq!(rig.fade(id, fade(0.0, T0, 100 * MS)), Ok(()));
     rig.run_until(T0 + 40 * MS);
     rig.deliver(id, 1);
@@ -357,6 +357,8 @@ fn a_fade_for_an_unknown_sound_is_answered() {
 fn bus_and_master_volumes_move_a_playing_sound_in_steps() {
     for bus in BUSES {
         let mut rig = Rig::new();
+        // ボイスを鳴らしても、BGM の系統が動かないようにする。
+        rig.core.duck.settings.depth = 100.0;
         play(&mut rig, bus);
         rig.run_until(T0 + 5 * MS);
         rig.send(Msg::Command(Command::SetBusVolume(bus, 20.0)));
@@ -365,7 +367,7 @@ fn bus_and_master_volumes_move_a_playing_sound_in_steps() {
         assert_written(&rig, to, &[0.66667, 0.33333, 0.2]);
     }
     let mut rig = Rig::new();
-    play(&mut rig, Bus::Voice);
+    play(&mut rig, Bus::Effect);
     rig.send(Msg::Command(Command::SetMasterVolume(80.0)));
     rig.run_until(T0 + 100 * MS);
     rig.send(Msg::Command(Command::SetMasterMuted(true)));
@@ -409,7 +411,7 @@ fn assert_levels_before_the_last_start(rig: &Rig, expected: &[Op]) {
 fn a_sound_starts_at_levels_set_while_nothing_played() {
     let expected = [
         Op::SetBusGain {
-            bus: Bus::Voice,
+            bus: Bus::Effect,
             gain: 0.25,
         },
         Op::SetMasterGain(0.0),
@@ -417,16 +419,16 @@ fn a_sound_starts_at_levels_set_while_nothing_played() {
     for output_exists in [false, true] {
         let mut rig = Rig::new();
         if output_exists {
-            rig.play(PlayRequest::new("a.wav", Bus::Voice), Audio::new(&[50]));
+            rig.play(PlayRequest::new("a.wav", Bus::Effect), Audio::new(&[50]));
             rig.run_until(T0 + 500 * MS);
         }
         let now = rig.now;
         // 命令と鳴らし始めが、書く前の 1 回にまとまって届いた形。
-        let level = Command::SetBusVolume(Bus::Voice, 25.0);
+        let level = Command::SetBusVolume(Bus::Effect, 25.0);
         rig.core.handle(Msg::Command(level), now);
         rig.core
             .handle(Msg::Command(Command::SetMasterMuted(true)), now);
-        play(&mut rig, Bus::Voice);
+        play(&mut rig, Bus::Effect);
         rig.run_until(now + 100 * MS);
         assert_levels_before_the_last_start(&rig, &expected);
         assert_eq!(commits(&rig).concat(), expected);

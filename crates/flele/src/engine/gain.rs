@@ -142,9 +142,10 @@ impl Level {
         }
     }
 
-    fn target(&self) -> f32 {
+    /// `duck` はダッキングの割合（百分率）。
+    fn target(&self, duck: f32) -> f32 {
         match self.bus {
-            Some(bus) => bus_gain(bus, self.status, 100.0),
+            Some(bus) => bus_gain(bus, self.status, duck),
             None => master_gain(self.status),
         }
     }
@@ -174,7 +175,7 @@ impl Core {
         let now = self.now.max(now);
         let new_quantum = std::mem::take(&mut self.ticked);
         self.settle_tapers(new_quantum, now);
-        self.write_idle_levels();
+        self.write_idle_levels(now);
         let Some(output) = &mut self.output else {
             return;
         };
@@ -200,12 +201,15 @@ impl Core {
             }
         }
         for level in self.buses.iter_mut().chain([&mut self.master]) {
-            let target = level.target();
+            let target = level.target(self.duck.ratio.value(time));
             if let Some(gain) = level.written.step(target, new_quantum) {
                 level.write(&mut **output, gain);
                 self.uncommitted = true;
             }
-            moving |= level.written.needs_tick(target);
+            moving |= level.written.needs_tick(target)
+                || level.bus == Some(Bus::Bgm)
+                    && self.duck.ratio.is_moving(time)
+                    && !level.is_idle(&self.sounds, &self.tapering);
         }
         if moving != self.ticking {
             output.request_ticks(moving);
@@ -216,12 +220,13 @@ impl Core {
 
     /// 鳴っている音が無い系統とマスターは、雑音の心配が無いので、上限を掛けずに書く。
     /// 効かせるのは呼び手。
-    pub(super) fn write_idle_levels(&mut self) {
+    pub(super) fn write_idle_levels(&mut self, now: i64) {
         let Some(output) = &mut self.output else {
             return;
         };
+        let duck = self.duck.ratio.value(now + output.format().quantum);
         for level in self.buses.iter_mut().chain([&mut self.master]) {
-            let target = level.target();
+            let target = level.target(duck);
             if level.written.value != target && level.is_idle(&self.sounds, &self.tapering) {
                 level.write(&mut **output, target);
                 level.written = Written::new(target);

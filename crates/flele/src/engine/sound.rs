@@ -335,7 +335,7 @@ impl Core {
             return Ok(());
         }
         // voice を始めるとすぐに鳴るので、系統とマスターの大きさは、その前に効かせておく。
-        self.write_idle_levels();
+        self.write_idle_levels(self.now);
         let (Some(sound), Some(output)) = (self.sounds.get_mut(&id), &mut self.output) else {
             return Ok(());
         };
@@ -508,7 +508,7 @@ impl Core {
             self.head_ended(id, self.now);
         }
         // voice を始めるとすぐに鳴るので、系統とマスターの大きさは、その前に効かせておく。
-        self.write_idle_levels();
+        self.write_idle_levels(self.now);
         self.commit();
         let (Some(sound), Some(output)) = (self.sounds.get_mut(&id), &mut self.output) else {
             return;
