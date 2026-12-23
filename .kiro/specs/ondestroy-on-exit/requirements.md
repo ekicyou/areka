@@ -18,7 +18,7 @@
 - **終了の `OnDestroy`**: この spec で足す、Reference0 を付けない `OnDestroy`。
 - **読み直しの `OnDestroy`**: SHIORI だけの読み直しで今も送っている、Reference0＝`reload` の `OnDestroy`。
 - **別れの台詞**: `OnClose`・`OnCloseAll`・`OnGhostChanging` の返事の台本。
-- **強制の終了**: 別れの台詞を待たずに降ろす終わり方。今は `OnClose`（全体の終わりでは先に `OnCloseAll`）を NOTIFY で送ってから降ろす。
+- **強制の終了**: 別れの台詞を待たずに降ろす終わり方。今は `OnClose` を NOTIFY で送ってから降ろす。OS のシャットダウンと、「すべて終了」で隠れているゴーストには、その前に `OnCloseAll` も NOTIFY で送る。
 
 ## Boundary Context
 - **In scope**:
@@ -121,7 +121,7 @@ SHIORI を降ろさない操作（シェル・バルーン・`descript` の読�
 **Objective:** As a PC を落とす利用者, I want シャットダウンでも `OnDestroy` が届き、しかも PC の終了が遅れない, so that 記憶が残り、OS に待たされない
 
 #### Acceptance Criteria
-1. When OS がシャットダウン・再起動・ログオフを確定した, the areka shall 動いているゴーストの 1 体ごとに、`OnCloseAll`・`OnClose`・終了の `OnDestroy` の順に NOTIFY で送ってから、SHIORI を降ろす。
+1. When OS がシャットダウン・再起動・ログオフを確定した, the areka shall 動いているゴーストの 1 体ごとに、この spec の前から送っている NOTIFY（`OnCloseAll`・`OnClose`）の後に、終了の `OnDestroy` を送ってから、SHIORI を降ろす。
 2. The areka shall 終了の `OnDestroy` の返事を待つ時間を、OS のシャットダウンで SHIORI を待つ合計の上限（ゴーストの数によらず 3 秒）に含め、上限を延ばさない。
 3. If 終了の `OnDestroy` の返事を待つ間に 3 秒の上限へ達した, then the areka shall 待つのをやめ、残りの後始末を省かずに続ける。
 4. If 3 秒の上限へ達してゴーストを降ろしきれなかった, then the areka shall この spec の前と同じ規則で、そのゴーストだけをきれいに終わらなかったものとして残す。
@@ -135,7 +135,7 @@ SHIORI を降ろさない操作（シェル・バルーン・`descript` の読�
 2. If 終了の `OnDestroy` の往復が失敗した（送れない・返事が今の要求の期限を過ぎた・補助プロセスが終わった）, then the areka shall 失敗を記録に残し、降ろす手順を続ける。
 3. If 終了の `OnDestroy` にエラー応答が返ったか往復が失敗した, then the areka shall 終わり方の扱い（終了か切り替えか・故障の告知・終了コード・既定のゴーストへ戻すか）を、`OnDestroy` を送る前に決まっていたものから変えない。
 4. When SHIORI の呼び出しの失敗・補助プロセスの異常終了・SHIORI の読み込みの失敗でゴーストを降ろす, the areka shall 終了の `OnDestroy` を送らず、この spec の前と同じ手順で降ろす。
-5. If 終了の手順の途中で補助プロセスが終わった, then the areka shall 終了の `OnDestroy` を送らず、この spec の前と同じ扱いで閉じる。
+5. If 終了の手順の途中で補助プロセスが終わったことに areka が降ろす手順へ移る前に気づいた, then the areka shall 終了の `OnDestroy` を送らず、この spec の前と同じ扱いで閉じる。
 6. When 終了の `OnDestroy` を送る, the areka shall ほかのイベントと同じ送出の記録（メソッド・イベント名・Reference）を残す。
 
 ### Requirement 7: 文書を実際の動きに合わせる
@@ -143,7 +143,7 @@ SHIORI を降ろさない操作（シェル・バルーン・`descript` の読�
 
 #### Acceptance Criteria
 1. When この spec の実装が済んだ, the 網羅台帳 shall `OnDestroy` の行の状態を「実装済み」とし、読み直しの場面・この spec で足した場面・送らない場面（SHIORI の故障）を 1 つの行に書く。
-2. When この spec の実装が済んだ, the 互換の対応表（`doc/COMPAT_ARCHITECTURE.md` §8） shall 「areka は閉じるときに `OnDestroy` を送らない」という記述を無くし、`OnOtherGhostClosed` を送る時点の SSP との差と理由を、新しい並びで書く。
+2. When この spec の実装が済んだ, the 互換の対応表（`doc/COMPAT_ARCHITECTURE.md` §8） shall 「areka は閉じるときに `OnDestroy` を送らない」という記述を無くし、`OnOtherGhostClosed` を送る時点の SSP との差と理由を、新しい並びで書く。OS のシャットダウンの手順とゴーストごとに送るイベントの並びを書いた行、網羅台帳の `OnClose` の行にも、`OnDestroy` を足す。
 3. The 互換の対応表 shall ukadoc が書いていない点（送る順・強制の終了と OS のシャットダウンで送ること・故障で送らないこと・Reference0 を付けないこと）を、SSP の記録の有無と分けて書く。
 4. The areka のソースの説明 shall `OnDestroy` を読み直しのときだけ送ると読める記述を残さない。
 
@@ -153,7 +153,7 @@ SHIORI を降ろさない操作（シェル・バルーン・`descript` の読�
 #### Acceptance Criteria
 1. The 決定論のテスト shall 「SHIORI を降ろす経路」の 1〜10 のそれぞれについて、終了の `OnDestroy` の有無・回数・unload との順を確かめる。
 2. The 決定論のテスト shall `OnDestroy` へのエラー応答・往復の失敗・3 秒の上限への到達のそれぞれで、降ろす手順が最後まで進むことを確かめる。
-3. The 既存の終了と切り替えのテスト shall 1 本も削られず、変える期待値は `OnDestroy` の 1 回が増える分だけにとどまる。
+3. The 既存の終了と切り替えのテスト shall 1 本も削られず、変える所は、`OnDestroy` の 1 回が増えることによる期待値と、それを受け取るためのテストの足場だけにとどまる。
 4. The areka shall 終了の `OnDestroy` を送るために、終了・切り替え・読み直しを画面の更新 1 回分遅らせる待ちを足さない。
 
 ## 実装の最初に確かめること
