@@ -91,7 +91,7 @@ graph TB
 | 1 | 印は持たない。窓口の段が `Deleting` の間だけ、`BodySystems::balloon_being_deleted` が消している実体のパスを答える | 印と段が 1 つの値なので、片方だけが残ることが無い。`update_busy`・`install_busy` と同じ形で、`session` のテストは口を差し替えれば断りを確かめられる（前例 `shell_balloon_switch_tests.rs`） | `session` の資源に置く。段と印を別々に下ろすので、外し忘れの道ができる |
 | 2 | `Deleting` は背景のスレッドの答えの受信端を持つ。受信端が「まだ」以外を返せば、必ず `Idle` へ戻す。背景は全体を `catch_unwind` で包む。スレッドを起こせたときだけ `Deleting` にする | 段が残るのは送信端が生きている間、つまりスレッドが動いている間だけになる | 時間の上限で下ろす。OS がまだ動かしている間に断りが解ける |
 | 3 | `FOF_WANTNUKEWARNING` と `FOFX_ADDUNDORECORD` は付けない。測定では、前者を付けた形も試す | 前者は `FOF_NOCONFIRMATION` を一部打ち消し、OS の画面を出しうる。同意の後に 2 枚目が出て、そこで「はい」を押すと完全に消えるおそれがある。同じ守りを使う 2 つの実装（Electron・send2trash）も使っていない。後者はごみ箱から戻すのに要らない | 付けて二重の守りにする。測定で「画面が出ず、ただ失敗する」と分かれば、この案に替える |
-| 4 | 自動の更新が確認だけの間は `update_yield` で取りやめさせる。口が無ければ `update_busy` で断る | 要件 5.2 のとおり | 確認の間も断る |
+| 4 | `update_refuses_switch` が真（更新が答え待ちか実行中）なら断り、次に `update_yield` で確認だけの更新を取りやめさせる。2 つの口が無ければ `update_busy` で断る | 要件 5.2 のとおり | 確認の間も断る |
 | 5 | 動いている席どうしの表示の入れ替えは通す。`handover::to_running` には断りを足さない | バルーンを選び直さない。断りは `accept_switch` と `start_call` に置けば足りる | 入れ替えも止める。守る物は増えない |
 | 6 | 3 つの答えの型に腕 `BalloonDeleting` を足す。更新は `SubmitVerdict::BalloonDeleting` | 全部の腕を並べる `match` は `install/overwrite.rs` の 1 か所だけなので、直しは小さい（`Busy` と同じ「預かって頼み直す」に入れる）。記録の `verdict` で理由が分かる | 今の `Busy` を返す。「切り替えの途中」と読み違える |
 | 7 | 問いに種類の欄は足さない。指定の有無は題と本文で分け、どちらも警告のアイコンで出す | 消す操作なので、指定が無くても警告のアイコンで合う。前の spec の型を変えずに済む | `Question` に種類の欄を足す |
@@ -160,7 +160,7 @@ crates/areka/src/session_tests/
 |---|---|---|
 | `ghost/catalog_roots.rs` | 605 → 606 | `real_dir` を crate の中へ開く |
 | `ghost/catalog.rs` | 639 → 660 | `scan_balloons` を公開する（1 語） |
-| `ghost/lib.rs` | 86 → 88 | `real_path` の宣言 |
+| `ghost/lib.rs` | 85 → 87 | `real_path` の宣言 |
 | `runtime/skin_switch.rs` | 171 → 215 | `SkinVerdict::BalloonDeleting` |
 | `session/body_systems.rs` | 110 → 121 | 口 `balloon_being_deleted` と `NO_BODY` の値 |
 | `session/lib.rs` | 181 → 188 | `balloon_deletion` の宣言 |
@@ -235,7 +235,7 @@ stateDiagram-v2
 2. 終了が始まっていれば、記録だけ残して捨てる（要件 3.10）。
 3. 窓口が `Idle` でない、`install_busy` が真、どれかの席に `seat_operation` が在る → 断って知らせる（要件 5.2・5.7）。
 4. `JudgeInputs` を World から集め直し、`judge` を通す（2 回目の判定）。
-5. 更新: `update_yield(world, 席)` が偽なら断る。口が無ければ `update_busy` が真なら断る。**ほかの断りの後に置く**。先に置くと、断った削除のために自動の更新だけが取りやめになる。
+5. 更新: `update_refuses_switch` が真なら断る。次に `update_yield(world, 席)` が偽なら断る。2 つの口が無ければ、`update_busy` が真なら断る。`update_yield` だけを見ると、ゴーストの答えを待つ段（`AwaitingExec`）の更新が削除の間に走り出しうる。`update_yield` は**ほかの断りの全部の後に置く**。先に置くと、断った削除のために自動の更新だけが取りやめになる。
 6. 門に `begin(フォルダ)`・`enter_write`。偽なら 2 と同じ。
 7. 背景のスレッドを起こす。起こせなければ札が落ちて門が下り、段は `Idle` のまま知らせる。
 8. 段を `Deleting` にする。
@@ -315,7 +315,7 @@ sequenceDiagram
 | 4.9, 4.11 | 同じ名前の残り | Survey・Wording | `same_name_left` | — |
 | 4.10 | 1 件の記録 | Desk | 背景のスレッドが残す | 記録 |
 | 5.1, 5.5 | 始めない・断る | EntryRefusals・InstallUpdateRefusals | 断りの表 | 削除の間の断り |
-| 5.2 | 進んでいれば断る | Desk・EntryRefusals | `any_operation`・`update_yield` | `claim` |
+| 5.2 | 進んでいれば断る | Desk・EntryRefusals | `any_operation`・`update_refuses_switch`・`update_yield` | `claim` |
 | 5.3 | `OnDestroy` の前 | EntryRefusals | `overlap_or_context` | 削除の間の断り |
 | 5.4 | インストールを待たせる | InstallUpdateRefusals | `hand_next_order` | 削除の間の断り |
 | 5.6 | 候補から外す・記憶に書かない | ChainExclude | `ChainContext`・`DuringDelete` | 落ちたゴーストの戻し |
@@ -364,7 +364,7 @@ impl RealPath {
 impl PartialEq for RealPath { /* key で比べる */ }
 ```
 
-- 比べの鍵は今の `root_key`（`fold_key`）で作る。文字列の頭では比べず、`Path` の区切りごとに比べるので、`夏` と `夏2` は混ざらない。
+- 比べの鍵は、`real_dir` の答えをそのまま `fold_key` に掛けて作る。`root_key` は使わない。`root_key` が通る `std::path::absolute` は、Windows で名前の終わりの点と空白を落とす見込みで（未確認）、`areka-balloon.` という名前のフォルダが `areka-balloon` に化けうる。`is_at` も名前を 1 つずつ `fold_key` で比べる。文字列の頭では比べず、`Path` の区切りごとに比べるので、`夏` と `夏2` は混ざらない。
 - 判定・調べ・候補から外す所・印の 4 か所がこの型を使う。綴りの比べ（`same_root`）を誤って混ぜると型が合わない。
 
 ### areka: 判定
@@ -403,8 +403,8 @@ pub(crate) struct Deletable { real: RealPath }
 
 | 順 | 見ること | 理由 |
 |---|---|---|
-| 1 | フォルダ名が `DEFAULT_BALLOON_FOLDER` と `same_folder_name` | `DefaultBalloon` |
-| 2 | 消すバルーン・使用中のバルーン・動いているゴースト・見つかる根・`areka.exe` のフォルダのどれかの実体が引けない | `Unresolved` |
+| 1 | フォルダ名か、実体の末尾の名前が、`DEFAULT_BALLOON_FOLDER` と `same_folder_name` | `DefaultBalloon` |
+| 2 | 消すバルーン・使用中のバルーン・動いているゴースト・見つかる根・`areka.exe` のフォルダのどれかの実体が引けない。`exe_dir` が `None` の場合も含む | `Unresolved` |
 | 3 | 使用中のバルーンと、同じ・上・下のどれか。または、動いているゴースト・根・`areka.exe` のフォルダを中に含む | `InUse` |
 | 4 | `overlaps_alias` が真（エイリアスの先と同じ・下・上。エイリアスのゴーストの中も入る） | `Alias` |
 | 5 | 一時の置き場の下 | `TemporaryRoot` |
@@ -447,8 +447,8 @@ pub(crate) enum DeleteFailure {
     /// 直前の確かめ直しで断った。何も渡していない。
     Kept(KeepReason),
     Com { step: &'static str, hr: i32 },
-    /// ごみ箱へ入れられないと OS が答えたので、消える前に止めた。
-    NotRecyclable,
+    /// ごみ箱へ入れられないと OS が答えたので、消える前に止めた。`partial` は、その前に一部が移っていたか。
+    NotRecyclable { partial: bool },
     Failed { hr: i32, aborted: bool },
     /// フォルダは消えたが、ごみ箱に入ったと確かめられない。
     Permanent,
@@ -462,7 +462,7 @@ pub(crate) fn move_to_recycle_bin(
 
 /// 純粋: `PreDeleteItem` に届いた旗で続けてよいか（`TSF_DELETE_RECYCLE_IF_POSSIBLE` が在るときだけ真）。
 pub(crate) fn may_delete(flags: u32) -> bool;
-pub(crate) struct RecycleFacts { pub refused: bool, pub hr: i32, pub aborted: bool, pub recycled: bool }
+pub(crate) struct RecycleFacts { pub refused: bool, pub hr: i32, pub aborted: bool, pub recycled: bool, pub moved_any: bool }
 /// 純粋: 終わった後の事実から成否を決める。`gone` は「無い」と OS が答えたときだけ真。
 pub(crate) fn settle(facts: &RecycleFacts, gone: bool) -> Result<(), DeleteFailure>;
 ```
@@ -470,14 +470,14 @@ pub(crate) fn settle(facts: &RecycleFacts, gone: bool) -> Result<(), DeleteFailu
 **手順**: STA の初期化 → `CoCreateInstance(FileOperation)` → 旗 → `SHCreateItemFromParsingName(target)` → `Advise(受け手)` → `DeleteItem(項目, 受け手なし)` → **`recheck()`** → `PerformOperations` → `GetAnyOperationsAborted` → `Unadvise` → フォルダが在るかを見る → `settle`。
 
 - **旗**: `FOF_NOCONFIRMATION`・`FOF_SILENT`・`FOF_NOERRORUI`・`FOFX_RECYCLEONDELETE`・`FOFX_EARLYFAILURE`。
-- **受け手**: `PreDeleteItem` は `may_delete` が偽なら印を立てて `E_ABORT` を返す。`PostDeleteItem` は、成功してごみ箱の中の項目が届いたときだけ「入った」と控え、項目が無い成功が 1 つでも在れば取り消す。ほかの口は成功を返すだけにする。受け手の中では記録もせず、パニックしうる処理を書かない。COM の境をまたぐパニックは、プロセスを止めるためである。
+- **受け手**: `PreDeleteItem` は `may_delete` が偽なら印を立てて `E_ABORT` を返す。`PostDeleteItem` は、成功してごみ箱の中の項目が届いたときだけ「入った」と控え、項目が無い成功が 1 つでも在れば取り消す。成功が 1 つでも在れば `moved_any` を立てる。ほかの口は成功を返すだけにする。受け手の中では記録もせず、パニックしうる処理を書かない。COM の境をまたぐパニックは、プロセスを止めるためである。
 - `E_ABORT` が生成器のメタデータに在るかは未確認。無ければ、同じ値の定数を `recycle.rs` に持つ（`tech.md` の決まり）。
 
 | `settle` の入力 | 答え |
 |---|---|
 | 無い・入った | 成功 |
 | 無い・入ったと確かめられない | `Permanent` |
-| 在る・止めた | `NotRecyclable` |
+| 在る・止めた | `NotRecyclable`（`partial` は `moved_any`） |
 | 在る・ほか | `Failed`（`hr` が成功の値でも失敗とする） |
 
 **確かめ直しと OS の間の隙間**: `recheck` は、`claim` で写した `JudgeInputs` から `Ground` を作り直し、`judge` の答えが `claim` の `Deletable` と同じかを見る。要件 2 の判定を全部やり直すことになる。これを `PerformOperations` の直前に置くので、隙間は OS を呼ぶまでの一瞬である。取っ手でフォルダを押さえると自分の移動まで妨げるので、隙間を 0 にはしない。その一瞬に別のプロセスがフォルダか途中を接続点へ替えても、受け手がごみ箱へ入る項目だけを通すので、当たったものは戻せる見込みである（未確認。測ること 1・3）。
@@ -528,6 +528,8 @@ pub(crate) fn poll(world: &mut World);
 - 門を下ろしてから送る。逆にすると、UI が次の削除で入れた印を、前の札が消しうる。
 - **OS の操作がまだ動いている間に段は戻らない**。`PerformOperations` は終わるまで戻らないので、スレッドが巻き戻るのは OS を呼ぶ前か、終わった後である。受け手の中のパニックは巻き戻らずにプロセスを止める。同時に 1 つで、答えの線は削除ごとに新しく作るので、前の答えが次の削除に届くことも無い。
 - `Lost` でフォルダが無いときは、ごみ箱に入ったかが分からない。`Permanent` と同じ `error!` と、「ごみ箱を確かめてください」の知らせを出す。
+
+**起こす札**: `WakingSender` は送ったときだけ次の巡を起こし、落ちたときは起こさない。調べと削除の両方のスレッドに、`Drop` で `TickWaker::new().wake()` を呼ぶ札を、送信端より後に落ちる順で持たせる。答えを送らずに終わっても、画面が静かな間に断りが残らない。
 
 **`poll`**: 受信端が「まだ」なら戻る。答えが来ても切れても、まず段を `Idle` にし、それから知らせる。切れていたら `Lost` として `error!` を残す（ふつうは起こらない）。最後に `TickWaker` で次の巡を起こし、待っていた書庫を渡させる。
 
@@ -593,7 +595,7 @@ pub(crate) fn resolve_balloon_or_last_resort(roots, ghost_dir, chain: ChainConte
 | 指定なし | バルーンを削除します | 名前・フォルダの場所・「ごみ箱へ移します。よろしいですか？」 |
 | 指定あり | 使われる予定のバルーンです | 上に加えて、指しているゴーストとシェル（5 つまで・残りは数）と、推奨・標準・同梱のどれか |
 | 同じ名前が残る | （上のどちらか） | 上に加えて、同じ名前のバルーンが残ることと、その場所 |
-| 断った・失敗 | バルーンを削除できませんでした | 理由。フォルダが残っていれば、その場所と「一部が欠けているかもしれません」（`Failed`・`Com` で、OS に渡した後だけ） |
+| 断った・失敗 | バルーンを削除できませんでした | 理由。フォルダが残っていれば、その場所と「一部が欠けているかもしれません」（`Failed` と、`partial` の `NotRecyclable`） |
 | `Permanent`・`Lost` で無い | バルーンがごみ箱に入りませんでした | 戻せない形で消えたおそれと、フォルダの元の場所 |
 
 ### 記録
@@ -616,7 +618,7 @@ pub(crate) fn resolve_balloon_or_last_resort(roots, ghost_dir, chain: ChainConte
 
 | # | 測ること | 仮の答え | 外れたら直す所 | 骨組み |
 |---|---|---|---|---|
-| 1 | ごみ箱の無いドライブ・「ごみ箱に入れない」設定・容量を超えるフォルダ。旗の値・回数・OS の画面の有無・時間 | どれも、最初の `PreDeleteItem` で止まり、何も消えない。移せるドライブでは 3 秒より十分短い | 一部のドライブで頼れなければ、`Ground` に「移せると確かめたドライブか」の 1 条件と `KeepReason` の腕を足し、ほかのドライブを断る（要件 6.2）。OS の画面が出るなら旗 | 変わらない |
+| 1 | ごみ箱の無いドライブ・「ごみ箱に入れない」設定・容量を超えるフォルダ。旗の値・回数・OS の画面の有無・時間。移せるかを**事前に見る方法**の候補（ドライブの種別・ごみ箱の設定・小さい試しのフォルダを 1 つ移すこと）が、実際の結果と合うかも同じ回に見る | どれも、最初の `PreDeleteItem` で止まり、何も消えない。移せるドライブでは 3 秒より十分短い | 一部のドライブで頼れなければ、`Ground` に「移せると確かめたドライブか」の 1 条件と `KeepReason` の腕を足し、ほかのドライブを断る（要件 6.2）。条件には、同じ回に結果と合った方法を使う。OS の画面が出るなら旗 | 変わらない |
 | 1' | 同上で、**どのドライブでも頼れない**とき | — | 枠を登記せずに止め、開発者へ報告する（要件 6.3） | **成り立たなくなる**。ごみ箱の口から選び直す |
 | 2 | 使用中のファイルのあるフォルダ。取りやめた切り替えの資産づくりが画像を読んでいる間と、共有の指定を全部付けた取っ手が中に在る場合も | 1 つも移さずに失敗する | `recycle.rs` の旗と、失敗の文。一部だけ移る場合も、残った場所を知らせる道は在る | 変わらない |
 | 3 | 中に接続点の在るフォルダ。フォルダ自身が接続点の場合も | 先を消さずに一緒に移る | 先まで消えるなら、`survey` の中と `recheck` の中で接続点を探し、在れば断る（要件 6.4）。中を全部たどるので、メニューの灰色には使わない | 変わらない |
@@ -630,12 +632,12 @@ pub(crate) fn resolve_balloon_or_last_resort(roots, ghost_dir, chain: ChainConte
 
 | ファイル | 確かめること | 要件 |
 |---|---|---|
-| `real_path_tests` | 接続点の先と同じになる。大小が違っても同じ。`夏` は `夏2` を含まない。`is_at` は途中が接続点なら偽。無いフォルダは `None` | 2.2, 2.7 |
-| `judge_tests` | 理由の全部。エイリアスのゴーストの中・引数で渡した置き場の外のゴーストの中・途中（`balloon\` とゴーストのフォルダ）が接続点のもの。別の綴りで使っている席。使用中のバルーンの上と下。根・ゴースト・`areka.exe` を中に含むもの。隣のもの（ゴーストの中・利用者ごとの置き場が並びの下でも）。使用中の 1 つが引けない。消せるもの: 根・ゴーストの中・zip の形の隣・根自身が接続点 | 1.4, 2.1–2.7, 8.1 |
+| `real_path_tests` | 接続点の先と同じになる。大小が違っても同じ。`夏` は `夏2` を含まない。`is_at` は途中が接続点なら偽。終わりが点か空白の名前を、点の無い名前と同じにしない。無いフォルダは `None` | 2.2, 2.7 |
+| `judge_tests` | 理由の全部。エイリアスのゴーストの中・引数で渡した置き場の外のゴーストの中・途中（`balloon\` とゴーストのフォルダ）が接続点のもの。別の綴りで使っている席。使用中のバルーンの上と下。根・ゴースト・`areka.exe` を中に含むもの。隣のもの（ゴーストの中・利用者ごとの置き場が並びの下でも）。使用中の 1 つが引けない。`areka.exe` の場所が分からない。消せるもの: 根・ゴーストの中・zip の形の隣・根自身が接続点 | 1.4, 2.1–2.7, 8.1 |
 | `survey_tests` | 推奨・標準・同梱、隠しシェル、フリーシェルは 1 回だけ、同じ名前が先に当たるゴーストは数えない、上の段に別の指定が在っても数える。`same_name_left` が次に現れるものと一致する | 3.3–3.6, 4.9, 4.11, 8.4 |
 | `recycle_tests` | `may_delete` と `settle` の表の全部。`recheck` が断れば `PerformOperations` へ進まずフォルダが残る。一時フォルダの小さいフォルダを 1 つ移す: 成功して元の場所から消えるか、`NotRecyclable` で残るかのどちらか | 4.1, 4.2, 4.6, 8.5, 8.8 |
 | `wording_tests` | 名前・場所・5 つまでと残りの数・同じ名前の残り・失敗の理由 | 3.2, 3.3, 4.4–4.6, 4.11 |
-| `desk_tests` | 偽のごみ箱と偽の答えで通す。「いいえ」・出せない・`claim` の断り（4 つの印を**別の席**に置いた場合も）・失敗・一部が残る・`Permanent` で、フォルダと記憶のファイルが要件どおり。選んだ後に席が降りる・ゴーストが替わる・終了が始まる。**判定の後に接続点へ替わると、直前の確かめ直しで断る**。偽の口のパニックと、送信端が落ちた場合に `being_deleted` が `None` に戻る。`AskDesk` が答えを捨てた後に、次の削除を始められる。断った削除では `update_yield` を呼ばない。終了が始まった後も記録が 1 件残り、門が下りる。制限モードの 2 つのそれぞれで、選んだ時と「はい」の時に断る | 1.5, 1.8, 2.8, 3.1, 3.8–3.11, 4.1, 4.4–4.6, 4.8, 4.10, 5.2, 5.7–5.9, 8.2, 8.3, 8.10 |
+| `desk_tests` | 偽のごみ箱と偽の答えで通す。「いいえ」・出せない・`claim` の断り（4 つの印を**別の席**に置いた場合も）・失敗・一部が残る・`Permanent` で、フォルダと記憶のファイルが要件どおり。選んだ後に席が降りる・ゴーストが替わる・終了が始まる。**判定の後に接続点へ替わると、直前の確かめ直しで断る**。偽の口のパニックと、送信端が落ちた場合に、次の巡が起きて `being_deleted` が `None` に戻る。調べの答えが来る前も `poll` は待たずに戻る。済んだ後の `balloons_for` に載らない（`GhostLists` が在ればその控えにも載らない）。`AskDesk` が答えを捨てた後に、次の削除を始められる。断った削除では `update_yield` を呼ばない。更新の段が `AwaitingExec` と `Running` のときは断り、`update_yield` を呼ばない（`network-update-canon-order` が先に在るとき。無ければ `update_busy` が真で断る）。終了が始まった後も記録が 1 件残り、門が下りる。制限モードの 2 つのそれぞれで、選んだ時と「はい」の時に断る | 1.5, 1.8, 2.8, 3.1, 3.7–3.11, 4.1, 4.4–4.8, 4.10, 5.2, 5.7–5.9, 8.2, 8.3, 8.10 |
 | `delete_balloon_frame_tests` | 並び・灰色の子が残る・見出しが選べない 4 つの場合（制限モードは 2 つとも）・ほかの席だけが制限モードなら選べる | 1.1–1.3, 1.5, 1.7, 2.9, 8.10 |
 | `balloon_deletion_tests` | 口を差し替え、5 つの入口が断って kanade へ何も送らない。表示の入れ替えは通る。台本・メニュー・MCP の出どころで同じ | 5.1, 5.5, 8.6 |
 | `reload_balloon_delete_tests` | 削除の間の `\![reload,shiori]` で `OnDestroy` が 0 件。終わった後は通る | 5.3, 5.9, 8.6 |
@@ -644,6 +646,8 @@ pub(crate) fn resolve_balloon_or_last_resort(roots, ghost_dir, chain: ChainConte
 | `install/desk_balloon_delete_tests`・`update/balloon_delete_tests` | 書庫が列に残り、終わった次の巡で渡る。更新は断って記録 1 件 | 5.4, 5.5, 8.6 |
 
 「9 つの段」は、前回・履歴・推奨・シェルの descript・シェルの同梱・ゴーストの descript・ゴーストの同梱・唯一・既定か無作為である。
+
+1.6 は、台本と MCP に口を足さないことで満たすので、テストを置かない。
 
 8.8 の「1 つ移す確かめ」は、ふだんの走行で本物のごみ箱を使う唯一のテストである。`#[ignore]` の測定は、環境変数を渡して明示したときだけ走る。
 
@@ -655,7 +659,7 @@ pub(crate) fn resolve_balloon_or_last_resort(roots, ghost_dir, chain: ChainConte
 
 | 相手 | 先に在るとき（この spec がすること） | 後のとき（相手へ渡す文） |
 |---|---|---|
-| `network-update-canon-order` | `claim` の 5 で `update_yield` を呼ぶ。`update/auto_due.rs` の `AutoFacts` に「削除の間」を足し、`decide` が `Wait` を返す（候補は列に残る。切れ目の答えが削除の間に届いたときも渡さずに待つ）。`request_update_reload` は `overlap_or_context` を通るので足すものは無い | `claim` の `update_busy` を `update_yield` に替え、自動の更新の始める条件に `balloon_being_deleted` が `None` であることを足す。`update_yield` は、削除のほかの断りの後に呼ぶ |
+| `network-update-canon-order` | `claim` の 5 で `update_refuses_switch`・`update_yield` の順に聞く。`update/auto_due.rs` の `AutoFacts` に「削除の間」を足し、`decide` が `Wait` を返す（候補は列に残る。切れ目の答えが削除の間に届いたときも渡さずに待つ）。`request_update_reload` は `overlap_or_context` を通るので足すものは無い | `claim` の `update_busy` を「`update_refuses_switch` が真なら断る → `update_yield` が偽なら断る」に替え、自動の更新の始める条件に `balloon_being_deleted` が `None` であることを足す。`update_yield` は、削除のほかの断りの後に呼ぶ |
 | `property-catalog-lists` | 削除の背景のスレッドが、記録の後・答えを送る前に `GhostLists::rescan` を呼ぶ（成否を問わない）。`GhostLists` の複製は `claim` で取る | 「新しくする点」の表に「バルーンの削除・`run` の戻り（成否を問わない）・`balloon-delete` のスレッド・`rescan`」を足す |
 | `master-folder-resolve` | `survey` で、ゴーストの指定の読み手へ `GhostHome` を渡す | `survey.rs` の読み手 3 つの引数を替える |
 | `ghost-uuid` | なし | なし。`find_balloon_by_name` を通すので、照合がそのまま効く |
@@ -682,7 +686,7 @@ pub(crate) fn resolve_balloon_or_last_resort(roots, ghost_dir, chain: ChainConte
 3. `judge.rs`。
 4. `survey.rs` と `wording.rs`。
 5. `ChainContext`・候補から外すこと・`DuringDelete`。
-6. 口 `balloon_being_deleted` と、`session` の入口の断り。
+6. 口 `balloon_being_deleted` と、`session` の入口の断り。`BODY_SYSTEMS` には、いつも `None` を返す関数を結んでおき、7 で `desk::being_deleted` に差し替える。
 7. 窓口 `desk.rs`（1・3・4・6 の後）。
 8. インストールと更新の断り（7 の後）。
 9. `UserOperation::DeleteBalloon` とメニューの枠。まだ登記しない（3・7 の後）。
@@ -712,3 +716,4 @@ pub(crate) fn resolve_balloon_or_last_resort(roots, ghost_dir, chain: ChainConte
 2. 使用中のバルーンの**中**に在るバルーンも、使用中と同じに断る。要件 2.4 が挙げるのは、消すバルーンが中に含む場合だけである。
 3. 置き場の 1 つでも実体を引けないとき（見つかるのに実体を答えないドライブ）は、全部のバルーンを消せないものとする。
 4. 背景のスレッドが答えを作れずに終わり、フォルダも無いときは、戻せない形で消えたおそれとして知らせる。
+5. 置き場の中を指すエイリアス（起動のときに `inside_root` で使えないとされたもの）のフォルダは、ふつうの置き場のバルーンとして扱い、消せるものとする。
