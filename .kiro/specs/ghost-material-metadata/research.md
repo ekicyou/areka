@@ -403,3 +403,21 @@
 ### 12.5 タスクの見積もり
 
 末端のタスクは 29（幅は 26〜32）。7 章の見積もり（28〜39）の低い側に収まるのは、置き場の表・比の記憶・判定の口を作らないと決めたためである。内訳は `design.md` の「作る順と規模」にある。
+
+## 13. 設計の検証の後の直し（2026-12-23）
+
+`design-validation.md`（条件つきの GO）の重大な問題 3 件と軽い指摘 14 件を、`design.md` に反映した。コードは読んだだけで、Windows のビルドとテストは走らせていない。
+
+| 指摘 | 直し | 読んで確かめた所 |
+|---|---|---|
+| 記録を出す関数が呼び出し元とメニューの道に合わない | 探す関数を、記録を出さない芯（`locate_quiet`・`borrow_quiet`）と記録する包みに分けた。調べの関数は World を取らず、`Arc<MaterialNotes>` を引数で受ける。起動の調べは別のスレッドで走らせる | `boot_config.rs` の `resolve_boot_with`（World の前）・`install/worker.rs` の `carry_record`・`roots/edit.rs` の `roots-log` のスレッド・`update/worker.rs`。起動の前のインストール（`before_boot_ports.rs`）も `carry_record` を呼ぶので、`Arc` は `main.rs` で作る |
+| 選択の記憶の書式 | `\|` 区切り・先頭に版の印 `v1`・`%`・`\|`・`=` を逃がす。動いている間は World の資源の写しを元に書く。読めない項目は元の文字のまま書き戻す | `roots/resolve.rs` の `MEMORY_SEPARATOR`（`\|`） |
+| 借りた素材の状態のフォルダ | `material_id_of` の綴りにそろえてから段を作る。フォルダ名で書いた段は `dir-…`。パスが長いときは警告して場所を答えない | `shell_id.rs` の `memory_folder`（`id-`・64 単位・ハッシュ）。長いパスを有効にする設定は、ソースを探した範囲では見つからなかった |
+| 既定のシェル | `resolve_shell.rs` の `default_shell_folder` の決まりを使う | `default_shell_name`（`seriko.defaultsurfacedirectoryname` → `master`） |
+| 面の番号と別名の読み | 読み込みの前半を `read_shell_front` に切り出し、本物の読み込みと共用する。失敗の `error!` も出さない `LoadRecords::Silent` を足す | `shell_target.rs` の `load_shell_target_with`（353〜427 行）と `list_file_names`（858 行〜） |
+| 側が在るかの決まり | 既定のサーフェスの番号がシェルに在るときだけ真にし、ほかの面へ下がらない | `measure.rs` の `initial_surface_of`（表示は、在る最初の面へ下がる） |
+| 目録の「隠れ」 | 探す順も、同じフォルダ名の後の素材を飛ばす | `catalog_roots.rs` の `merge`（エイリアスと先の根の両方で隠す） |
+
+- 開発者に残した問いは 4 つである（タスクが 30 を越えたとき・`areka.actor.swap` を SHIORI が名前で読むこと・作者向けの文書の置き場・`.rtf` の利用条件）。側を指さない選択・劇の窓の鍵・起動の調べの範囲は、下書きのとおりに決まった。
+- タスクの見積もりは 29 から 27（幅 25〜30）に直した。12.5 の数字は古い。
+- SSP の測定が外れたときの替えの形は、要件が別のファイルを認めていないので、先に設計していない。
