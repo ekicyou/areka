@@ -102,7 +102,7 @@ fn mark_sender(start: &mut Action, sender: &TalkSender) {
 /// 普段の状態か: 相が `Steady`・流れているトークが起動の挨拶でない・保留の終了も保留の切替も無い。
 ///
 /// 殻（受け付けの控え）と運行表の腕の両方から呼ぶ純粋な関数で、2 か所の判断が食い違わない。
-/// 中断の無効化モード（`no_user_break`）と選択肢の最中は見ない（受け付けた後は置き換える）。
+/// 中断の無効化モード（`no_user_break`）と選択肢の最中は見ない（受け付けた後、主のトークなら置き換える）。
 pub(crate) fn accepts(state: &State) -> bool {
     let steady = match &state.phase {
         Phase::Steady { talk } => talk
