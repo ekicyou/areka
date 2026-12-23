@@ -278,3 +278,41 @@ L2 の費用は、1 行につき番号と文字列の参照（64 ビットで 24
 4. `surfaces.txt` の行の番号（4.4 節）と、結果の運び方（4.5 節）。`collision-sort` は `ShellIssue` の種類にすると `shell-surfaces-split-files` の設計が書いている。
 5. 992 行の `shell_target.rs` の空け方（6 節）。
 6. 記録の宛先と文言の頭。今の件数を確かめるテストを壊さない形にする（5 節）。
+
+## 10. 設計のための調べと決め（2026-12-23・設計の段）
+
+### 10.1 調べ方
+- 種類: 今ある仕組みを広げる機能なので、軽い調べ（light discovery）を選んだ。読み手が 6 クレートに散るため、読み手とテストは全部拾った。
+- 使ったスキルと決まり: `japanese-writing`（文書の文）、`kiro-spec-design` の `rules/`（境界・まとめ方・見直しの門）。
+- ukadoc は MCP で引いた。項目の全部を並べるために、MCP の `rawUrl` が指す公開の元（`ukatech/ukadoc-spec`・`69ad2b2`・2026-12-22）を作業用の場所に写して数えた。
+- `origin/main` 42f78cf6 までの、この枝に無い設計（`balloon-canon-residue`・`ghost-material-metadata`・`shell-tooltip`・`tasktray-balloon`・`network-update-canon-order`・`nicxlive-rs`）も見た。前の 3 つは読むキーを足す。
+
+### 10.2 分かったこと
+- **型の見本は組める。** `Key<S, C>`・`ReadIn<F>`・登録のマクロの小さい見本を `rustc` 1.97.0（edition 2024）で組んだ。組める例 1 つが通り、組めない例 5 つ（文字列で引く E0308・別の種類 E0277・大小 E0308・`iter` E0599・自分で作る E0451）が見込みどおりに落ちた。
+- **`cargo check -p areka-parsers` は Linux で通る。** 5 節で「確かめ直していない」とした点は解けた。ほかのクレートは試していない。
+- **キーの表の数**: 展開した形で、ゴースト 36（シェルと合わせて 204）・シェル 183・バルーン 183・`surfaces.txt` の surface ブレス 61。`catalog.toml` に在って表に無いキーは 0 だった（`disable.font.(フォント定義)` は展開して持つ）。
+- **説明文の中だけのキーは `offsetx*` のほかにも在った。** `disable.bind`・`disable.onmousemove`・`disable.seriko.talk`、`menu.*.color.{r,g,b}`、`surfaces.txt` の `offset.x`・`offset.y` である。8 節 1 の答えになる。
+- **検体を表に通した答え**: `key,value` のファイル 48 個で、読む 694・未対応 742・知らない 25（11 ファイル）。`surfaces.txt` 8 個で、知らない行は `sakura50` の `patturn` 12 行だけだった。`emily4` の未対応 126 行は 4 つの形にまとまる。ファイルになっている固定物では知らないキーが 0 だった（8 節 3 の答え。Rust のテストの文面の中は M3）。
+- **`charset` は最初の行が勝つ。** 値の表は後勝ちだが、文字コードを決める `prescan_charset` は最初の宣言を採る。上書きの記録で「使った行」を逆に書かないように、特別に扱う。
+- **1 つの見出しが 2 つの読み手に当たる。** `surface5.cursor` は画像の側とカーソルの側の両方が読む。種類を 1 つに決める形にすると今の値が変わるので、種類を 3 つの印で持つ。
+- **`declared_scopes` はキーの在ることだけを見る。** `char2.` で始まれば残りが何でもスコープが増える。表を回す口をなくすために、番号だけを返す口が要る。
+
+### 10.3 まとめ方（synthesis）
+- **一般化**: 要件 2.2・3.3・4.3 と未対応の見分けは、どれも「数字の並びを `*` にした形」を使う。形を求める関数を 1 つにした。`key,value` と `surfaces.txt` の記録も、同じ `FileFindings` と `records` で文にする。
+- **作るか借りるか**: 新しいクレートは要らない。行番号つきの読み（`parse_kv_with_line`）、行番号つきの字句（`keyframe-definition` の `lex_with_lines`）、ソースの走査（`workspace_scan`）を使い、型の登録だけを作る。
+- **減らしたもの**: 覚える入れ物、クレートごとの申告の表、種類を値で持つ引数、プロセスに 1 つの重なり除きの表。番号だけが付くキーの登録の形は、使う spec（`ghost-material-metadata`）が来るまで作らない。
+
+### 10.4 9 節の答え
+| 9 節 | 答え |
+|---|---|
+| 1 キーの表 | T4。通らない読みは見張り G1〜G6 で落とす（G7 は逆向きの検査） |
+| 2 ukadoc の表 | U1 と U2 |
+| 3 記録を出す所 | ゴーストとシェルは E1、バルーンは `descript.txt` も含めて E2 |
+| 4 行の番号と運び方 | L2 と S3 |
+| 5 `shell_target.rs` | 記録の関数 3 つを `shell_target_issue_log.rs` へ移す |
+| 6 宛先と頭 | 宛先は `areka_emo_present::config_findings` と `areka_placement::source`、頭は `config:` |
+
+### 10.5 危うさ
+- 型の移し替えが広い（本番 24・テスト 61 ファイル）。`areka-placement` を触る設計済みの spec と重なりやすいので、単独で着地させるのが安全である。
+- ukadoc だけが変わって写しが古い間は、突き合わせのテストが気付けない。その間に作者が新しいキーを書くと warn が出る。
+- `surfaces.txt` の行のキーを列挙型に替えるときに、今の寛容な読み（番号の無い `collision`、`.` の無い `animation`）を変えるおそれがある。今の `shell/` のテストを期待を変えずに通して防ぐ。
