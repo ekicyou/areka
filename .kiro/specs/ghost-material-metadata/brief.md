@@ -146,3 +146,8 @@
 - 表示の側の既定の面をシェルの値から読む直しは、`shell-descript-default-surface` が引き取った。「次の棚卸へ渡すこと」の 3 は、これで持ち主が決まった。
 - 優先の順の決まりを 2 か所に書かない。後に着地した側が 1 つにまとめる。設計の「この順は、差し替えの検査と比にだけ使う」は、向こうが先に着地していれば古くなるので、実装を始めるときの /kiro-validate-design で直す。
 - 出どころ: `shell-descript-default-surface/requirements.md`「Boundary Context」。
+
+## 決め: 素材の登記簿は作らない（開発者）
+
+- 世界で 1 つの値と偽装への手当ては、正典の UUID と metainfo-standard の検証の決まりに任せる。外の U1 に登記簿は置かない。
+- 上の本文と `requirements.md` の「登記簿」への言及は、この決めで読み替える。

@@ -155,3 +155,8 @@
 - **見直しが要る論点**: 返事が無かったときに姿を出す手段（別のイベントを続けて送る・更新の前に出ていた面を出す など）。上の差 3・4 の、読み直しの後に送るイベントの順と一緒に決める。
 - **変わった事実**: 更新の対象に最上位のシェルが加わった。書いた直後と、失敗して元へ戻せなかったときに `UpdatePorts::shell_changed` が呼ばれ、同じシェルを使うほかのゴーストを記録する。
 - **参照先**: `completed/freeshell-install/` の `real-machine.md` と `tasks.md` の Implementation Notes。
+
+## 決め: 推奨バルーンも更新の対象にする（開発者）
+
+- `recommended.balloon`・`recommended.balloon.path` を読むのは `shell-companion-balloon`。この 2 つの指定を、紐づくバルーンの決め方（`declared_balloon`）の先頭に置く。
+- この spec が後に着地するなら、要件 6.4・決めの表の 18・設計の「`recommended.*` を読まない」を、読む形に直してから実装する。先に着地するなら今の要件のままでよく、段を足すのは `shell-companion-balloon`。

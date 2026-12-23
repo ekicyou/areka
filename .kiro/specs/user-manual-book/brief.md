@@ -75,7 +75,7 @@
 
 ## Existing Spec Touchpoints
 - **Extends**: なし。
-- **Adjacent**: `dist/README.txt` を触る予定の未着手の brief＝`double-boot-guard`・`elevated-drop-filter`・`install-live-target-hazards`・`release-code-signing`・`start-menu-entry`・`update-check-options`。`start-menu-entry` は winget の案内文と `README.md` の起動の文も触る。
+- **Adjacent**: `dist/README.txt` を触る予定の未着手の brief＝`double-boot-guard`・`install-live-target-hazards`・`release-code-signing`・`start-menu-entry`・`update-check-options`。`start-menu-entry` は winget の案内文と `README.md` の起動の文も触る。
 
 ## Constraints
 - **v0.4.0 を遅らせない【決まり】**。ほかの spec の着地やリリースの条件にしない。
@@ -177,3 +177,7 @@
 - パラレルの台本（作者向け）の正本は `doc/parallel-script.md`。作者の章からはリンクで送る。
 - 推敲のスキル `yomiyasu` は、今のセッションの一覧に出る。
 - 規模: 12〜16 タスク。優先度の区分: A。要件定義のモデル: Opus。
+
+## 申し送り: 設定の窓の写し
+
+- 設定の窓は `reactor-compact-settings` が並べ方から作り直す（同じウェーブ C46）。この窓の写しは、同 spec の着地の後に撮る。先に公開するなら、写しを置かずに文章だけで書く。

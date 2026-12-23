@@ -606,6 +606,8 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 **2026-12-20 の追加（`seriko-animation-options`）**: `seriko-animation-options` の行を 1 行足した。この spec がシェルの `animation*.option` の `exclusive`・`background`・`shared-index` を ukadoc の定めどおりに働かせるので、台帳 `ledger/assets.toml` の 4 項目（option 欄の総論・`exclusive`・`background`・`shared-index`）を未対応から実装済みへ移し、宛先をこの spec にした。4 項目はすべて `linkage.md` の束「サーフェスアニメーション」に属するので、段階 A の表と節の「サーフェスアニメーション」の行にこの spec（4 件）を足し、節の構成 47 件の状態を数え直した。「サーフェスアニメーション」の束の構成は **47 件**（`linkage.md` の `members` を数えた）で、4 件は ⑴（全数）にも ⑵（過半）にも当たらないので、候補 spec 名の案の欄は変えていない。足した行の中身は `stage = "A"`・`bundle = "サーフェスアニメーション"`・`owner_count = 4`・`wave = "C44-②"` で、段階は「サーフェスアニメーション」が順位表で置かれている段階の写し、ウェーブは基準になるロードマップ（`.kiro/steering/roadmap.md`）の写しである。行数は `[briefs].count` に合わせ、`snapshot_on` は **2026-12-20** にした。
 
+**2026-12-24 の削除（`tick-gate-adoption`）**: spec を閉じてフォルダを消したので、`none = true` の行を 1 行消した。宛先にしている台帳の項目は無い。行数は `[briefs].count` に合わせ、`snapshot_on` は **2026-12-24** にした。
+
 **候補 spec 名の案が既存の説明書と同じ綴りになっている行は 3 行あり、そのうち裁定が要るものは
 2 行である。** 数え方: 5 つの段階の表のうち案を置いた行（行数と、そこから新しい名前の数が
 どう決まるかは「読み方」にある。ここには写さない）の綴りを、いまの spec の置き場の直下に
@@ -640,8 +642,8 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 89
-snapshot_on = "2026-12-20"
+count = 88
+snapshot_on = "2026-12-24"
 ```
 
 **段階と束の決め方**: その spec が台帳 4 本の宛先の欄に持つ id を全部引き、**いちばん多くを含む
@@ -921,13 +923,6 @@ none = true
 reason = "台帳 4 本の宛先の欄をこの名前で引いて 0 件"
 owner_count = 0
 wave = "W14"
-
-[[spec]]
-name = "tick-gate-adoption"
-none = true
-reason = "台帳 4 本の宛先の欄をこの名前で引いて 0 件。門の採否は性能の話で、正典の項目に当たる行を持たない"
-owner_count = 0
-wave = "保留"
 
 [[spec]]
 name = "areka-P0-default-balloon-bundle"

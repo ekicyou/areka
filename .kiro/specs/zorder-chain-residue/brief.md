@@ -154,3 +154,7 @@ zsp は「所有の鎖」でスコープ窓の重なりを構造保証して着�
 - `zorder-front-back` は、分岐の対応表（`zorder_group_branch_coverage_tests.rs`・`zorder_inversion_branch_coverage_tests.rs`）に触らず、表が名指すテストの名前も変えない。前後の形の分岐は、別のテストで見る。
 - 表の作りを直すのはこの spec である。そのとき、前後の形の分岐を表に足すかを決める。
 - 出どころ: `zorder-front-back/design.md`「次の棚卸へ渡すこと」の「ほかに分かったこと」。
+
+## 申し送り: `tick-gate-adoption` は閉じた
+
+- 刻みを省く門は既定で働いているので、この spec は無い。上の本文で同 spec を相手に挙げた所は、重なりとしては数えない。測る側の直しは `roadmap.md` の覚え書きに在る。

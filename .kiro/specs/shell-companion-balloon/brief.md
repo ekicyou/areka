@@ -107,5 +107,5 @@
 ## 申し送り（`network-update-canon-order` より・2026-12-24）
 
 - `recommended.balloon`・`recommended.balloon.path` を読むのは、この spec である。`network-update-canon-order` は、更新するバルーンの決め方の先頭に、推奨の指定を足すことを求めている（同 spec の要件 7.9）。
-- 設計の「履歴・推奨・シェルの指定は、更新の対象を選ぶ所へ入れない」と合わない。どちらにするかを、実装を始めるときの /kiro-validate-design で決め、決めた方に合わせて直す。
+- **決め（開発者）**: 推奨の指定を、更新の対象選びに入れる。`declared_balloon` の先頭の段に置く。履歴とシェルの指定は入れない。2 本のうち後に着地した側が、この段と、推奨が在れば推奨のバルーンが更新の対象になる試験を足す。`design.md` の「`network-update-canon-order`」の行は直してある。
 - 出どころ: `network-update-canon-order/requirements.md` の要件 7.9、同 `design.md`「Docs」。

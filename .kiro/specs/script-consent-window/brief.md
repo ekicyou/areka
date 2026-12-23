@@ -54,3 +54,8 @@ areka 自身の窓（WinUI3・`areka-reactor`）で尋ねる。バルーンは�
 - 同意の窓は、`shell-companion-balloon` が作る尋ねる机（`AskDesk`）を使う約束をしていない。使うかは、この spec が決める。
 - `\![change,balloon]` で、同意の窓と推奨の警告が続けて出ないようにする。後に着地した側が順を決める。
 - 出どころ: `shell-companion-balloon/design.md`「重なりの約束」。
+
+## 申し送り: 窓の並べ方と寸法
+
+- 開発者が承認したレイアウトがある。正本は `.kiro/specs/reactor-compact-settings/layout.md`、見本の絵は同じフォルダの `layout-mock.html`。
+- この spec の窓の形は同文書の 8 節、寸法は 3 節の表に従う。足りない寸法は、表に名前を足す。

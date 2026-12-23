@@ -17,7 +17,7 @@ areka が WinUI 3（`windows-reactor`）で描く画面の、並べ方と寸法�
 | メニューに足す項目（着せ替え・スタートメニューに登録・アイコン化 ほか） | 同じメニュー | まだ無い | `popup-menu-shell-look`・`start-menu-entry`・`tasktray-minimize` ほか | メニューの行の寸法だけ |
 | 設定の窓に足す項目（P25・P09 と、段 3 の 23 項目） | `settings/model.rs` | まだ無い | `areka-usage-stats`・`menu-thumbnail-preview`・項目ごとの spec | 4 節の行の部品 |
 | 入力の吹き出し・入力の箱 | `areka-reactor`（新しい部品） | まだ無い | `balloon-communicatebox`・`inputbox-user-input` | 3 節の寸法と 8 節 |
-| 同意の窓 | `areka-reactor` | まだ無い（作るかどうかも要件で決まる） | `script-impact-tiers` | 同じ |
+| 同意の窓 | `areka-reactor` | まだ無い | `script-consent-window` | 同じ |
 | バックログの窓 | `areka-reactor` | まだ無い | `backlog-viewer` | 3 節の寸法と 8 節。下の端の行は 6 節と同じ |
 | ツールチップ | `areka-reactor`（今は wintf） | 描く部品の種類が未決 | `shell-tooltip`・`balloon-link-hover` | WinUI の標準のまま。寸法を足さない |
 | 見本の絵の窓 | `areka-reactor` | まだ無い | `menu-thumbnail-preview` | 絵だけ。余白 0 |
