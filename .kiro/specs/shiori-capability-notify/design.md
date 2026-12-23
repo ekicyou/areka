@@ -39,7 +39,7 @@
 
 ### Revalidation Triggers
 - 要求に見出しを足す、応答から読む見出しを足す（`areka-script`・`balloon-markers`・`mcp-shiori-query` など）: 表に 1 行足す。
-- `EventId` に種類や欄を足す: 追加の見出しを運ぶかを、突き合わせのテストで答える。
+- `EventId` に種類や欄を足す: 突き合わせのテストに、その種類の値を 1 つ足す。
 - 起動の並びか `Phase` を変える: `awaits_reply` と起動の並びのテストを見直す。
 - SSP で測った中身が仮の答えと違う: 下の「測る値と仮の答え」のとおり直す。
 
@@ -134,6 +134,8 @@ crates/areka-kanade/src/schedule/
 - `external_state_tests.rs`・`translate_test_support.rs`・`translate_tests.rs`・`translate_path_tests.rs`
 - `script_log_tests.rs`・`start_kind_tests.rs`・`talk_meta_tests.rs`・`talk_record_tests.rs`・`post_settle_idle_tests.rs`
 
+`translate_tests.rs` の `reply_whose_batch_sends_the_next_get_notes_that_get` は、応答を 1 つ足すだけでは足りない。`capability` の段で注記が `None` であることも確かめる。
+
 **相を並べるテスト**（`BootCapability` を足す）
 
 - `crates/areka-kanade/src/actor_resources_tests.rs`
@@ -142,16 +144,18 @@ crates/areka-kanade/src/schedule/
 **名前と並びを直に書くテスト**
 
 - `crates/areka-kanade/src/schedule/events_tests.rs` — 許可の表の写しと、組み立ての関数の一覧。
-- `crates/areka-kanade/src/actor_tests.rs`・`crates/areka-kanade/tests/kanade/full_run_test.rs`・`crates/areka-kanade/tests/kanade/prefetch_test.rs`
+- `crates/areka-kanade/src/actor_tests.rs`・`crates/areka-kanade/tests/kanade/full_run_test.rs`・`crates/areka-kanade/tests/kanade/prefetch_test.rs` — `actor_tests.rs` の `boot_prefetch_issues_username_…` と `prefetch_test.rs` の `prefetch_204_…` は、件数の `3 + default_positions.len()` も `4 + …` にする。
 - `crates/areka-ghost/tests/ghost/emo2_greeting_e2e_test.rs`
 - `crates/areka/src/update/worker_path_tests.rs` — 切り出しの番号 `5 + …` を `6 + …` にする。
 - `crates/areka/src/runtime_tests/spine_boot_smoke_tests.rs` — `boot_len` の 6 を 7 にし、並びに 1 行。
 - `crates/areka/src/runtime_tests/spine_conformance_script.rs` — 呼び出しの列と `Status` の列に 1 行ずつ。
 
+**注記だけ直すテスト**: `crates/areka/src/runtime_tests/spine_test_support.rs`（「6／5 呼び出し」）・`crates/areka-ghost/tests/ghost/spine_e2e_test_s3_helper_liveness_detected.rs`（「6 本目」）。
+
 **確かめを足すテスト**
 
 - `crates/areka-shiori-client/src/shiori2_tests.rs`・`crates/areka-shiori-client/src/client_shiori2_tests.rs` — `basewareversion` のテストを、`capability` との 2 件の表にする。
-- `crates/areka-kanade/src/schedule/host_complete_tests.rs` — 追加の見出しの突き合わせ。
+- `crates/areka-kanade/src/schedule/host_complete_tests.rs` — 追加の見出しの突き合わせ。表は `areka_shiori_client::capability::KNOWN_HEADERS` を直に使う（テストでの先例は `actor_other_ghost_tests.rs`）。
 - `crates/areka-kanade/tests/kanade/failure_test.rs` — `capability` での失敗とエラー応答。
 
 中身を確かめるテストのうち、6 つの文字列を直に書くのは `capability_tests.rs` だけにする。ほかは `events::capability` から期待を作る。SSP の中身に合わせて直すとき、触るテストが 1 つで済む。
@@ -159,8 +163,10 @@ crates/areka-kanade/src/schedule/
 ### 変えるファイル（文書・実装のときだけ）
 
 - `doc/ukadoc-coverage/ledger/shiori.toml` — `capability` の行、群 4 の件数、`basewareversion` の行の「構築関数」の場所。
-- `doc/ukadoc-coverage/briefing-shiori.md` ほか `doc/ukadoc-coverage/` の写し — 台帳を直した後に `cargo run -p ukadoc-survey -- check` で食い違いを調べて直す。
-- `doc/COMPAT_ARCHITECTURE.md` — SHIORI/2.x の節の「送らない行」と、8 章の表。
+- `doc/ukadoc-coverage/briefing.md` — `implemented` と `absent` の件数（987・990 行と、982 行の文）。2026-12-23 の数え直しでは 75 → 76・211 → 210。ほかの spec が先に入っていたら数え直す。
+- `doc/ukadoc-coverage/briefing-shiori.md` — 群 4 の件数（846 行と 866 行付近。25 → 24）、名前の並びから `capability` を外す、228 行からの文。この件数の間違いはテストが見つけない。
+- `doc/ukadoc-coverage/` の生成物 — `ukadoc-survey` の `report`・`report-summary`・`check` をこの順に走らせ、最後に `cargo test -p ukadoc-survey --test consistency` を通す。`check` が通るだけでは、`briefing.md` の件数の食い違いは見つからない。
+- `doc/COMPAT_ARCHITECTURE.md` — SHIORI/2.x の節の「送らない行」、8 章の表、文字コードを採用する前の要求の行（288 行）。288 行は、要求を 2 件から 3 件（`OnInitialize` → `capability` → `username`）に直し、`capability` の Reference は ASCII だけだと書く。この行の「実測」は `capability` に及ばないことも書く。`shiori_wiring.rs` の注記が 1 件多いのは、`GET Version` を数えているためである。
 
 ## System Flows
 
@@ -290,8 +296,8 @@ pub fn capability(snapshot: &ExecutionSnapshot) -> ShioriCall;
 | 確かめ | 所 | 方法 | 赤になる変更 |
 |---|---|---|---|
 | 書く見出しは全部表に在る（4.1） | `capability_tests.rs` | `ShioriRequest` と `RequestHeaders` の欄を全部埋めて `build_request` を呼び、行の名前（末尾の番号を除く）を集める | `push_header_lines` に見出しを足した。欄を足したときはコンパイルが止まる |
-| 追加の見出しは全部表に在る（4.1） | `host_complete_tests.rs` | 本番の `complete_call` が作る `extra_headers()` の名前を表と比べる。あわせて `EventId` の全種類を、欄を省かない `match` で「運ぶ・運ばない」に分ける | `OnHostComplete` に名前を足した。`EventId` に種類か欄を足したときはコンパイルが止まる |
-| 読む見出しは全部表に在る（4.2） | `capability_tests.rs` | `include_str!` で `shiori3.rs` と `shiori4.rs` を読み、`eq_ignore_ascii_case("…")` の名前を集め、`Value` を足して、表の応答の名前と等しいことを確かめる | 読み手に名前を足した・外した |
+| 追加の見出しは全部表に在る（4.1） | `host_complete_tests.rs` | `EventId` の全種類の値を 1 つずつ作り、どれも `extra_headers()` の名前を表と比べる。`HostComplete` の値は本番の `complete_call` から取る。作り忘れを防ぐため、欄を省かない `match` で全種類を挙げる | どれかの種類が運ぶ名前を足した。`EventId` に種類か欄を足したときはコンパイルが止まる |
+| 読む見出しは全部表に在る（4.2） | `capability_tests.rs` | `include_str!` で `shiori3.rs` と `shiori4.rs` を読み、`eq_ignore_ascii_case("…")` の名前を集め、`Value` を足して、表の応答の名前と等しいことを、大文字と小文字を区別せずに確かめる | 読み手に名前を足した・外した |
 | 読む欄は全部表に在る（4.2） | `capability_tests.rs` | `ParsedResponse` を `..` なしで分解し、欄ごとに見出しの名前か「見出しでない」を割り当てる | 欄を足したときはコンパイルが止まる |
 | 載せる見出しは本当に書く（4.3） | `capability_tests.rs` | 1 行目で集めた名前に、`announced` の要求の行が全部在る | `push_header_lines` から外した |
 | 載せる見出しは本当に読む（4.3） | `capability_tests.rs` | その見出しだけを持つ応答を `parse_response` に渡し、無いときと結果が変わる | 読み手から外した |
@@ -303,6 +309,7 @@ pub fn capability(snapshot: &ExecutionSnapshot) -> ShioriCall;
 
 - **台帳**（6.1）: `capability` の行を `implemented` にし、送る時点（`OnInitialize` の直後）・6 つの中身・2.x の相手へ送らないこと・実装とテストの場所を書く。
 - **COMPAT の 2.x の節**（6.2）: `capability` を、3.0 と SHIORI4 の相手へ送り、2.x の相手へは送らないと書く。
+- **COMPAT の文字コードの行**: 上のファイルの一覧のとおり、採用する前の要求の件数と並びを直す。
 - **COMPAT の 8 章**（6.3）: 載せる見出しの線引きと、`basewareversion` との前後が SSP と逆になることを、根拠と、SSP で測ったかどうかを添えて書く。
 
 ## Error Handling
