@@ -153,7 +153,7 @@ crates/areka-sakura/src/
 | ファイル | 行数 | 変える所 |
 |---|---|---|
 | `state.rs` | 797 → 約 822（先約 870） | 欄 `form_marks`、合図の腕、`Text` の腕で範囲を控える |
-| `reveal_fade.rs` | — | `TEXT_COMMAND` を `areka-sakura` から再公開する |
+| `reveal_fade.rs` | 139 → 約 139 | `TEXT_COMMAND` を `areka-sakura` から再公開する |
 | `state_append.rs` | 144 → 約 175 | `apply_append_keeping`、控えの切り落とし |
 | `state_decoration.rs` | 751 → 約 752 | `clear_content` で控えを消す |
 | `lookahead.rs` | 394 → 約 490（`text-typesetting` 込み） | `begins_with` に控えを足す。`typeset_basis` が `formed_plan` を使う |
