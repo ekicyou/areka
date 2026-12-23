@@ -1,13 +1,20 @@
 use super::*;
 
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError, mpsc};
 
+use areka_reactor::{FoundationState, SettingControl, SettingsNotice, SettingsWindowDescription};
+use areka_runtime::spine::SPIN_WAIT;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistOutcome, ScopeRoots, WriteFailed, save_scope};
+use log_capture_kit::capture;
 use temp_path_kit::TempPath;
+use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use crate::sample_test_support::switch_rig;
+use crate::settings::tests::{fake_world, named, refreshed, seat};
+use crate::settings::{SettingsDesk, change_sender, drain_written, on_notice};
+use crate::write_queue::{WriteQueue, push};
 
 static SERIAL: Mutex<()> = Mutex::new(());
 
@@ -112,4 +119,185 @@ fn only_a_written_value_is_shown_and_it_reads_back_from_the_memory() {
 #[test]
 fn without_a_writer_seat_there_is_no_memory_to_write() {
     assert!(writer_kvs(&World::new()).is_none());
+}
+
+// ---- 設定の窓の項目 ----
+
+/// 送り直した記述ごとの、日数の欄の値・変えられるか・受けた番号。
+fn days_fields(sent: &[SettingsWindowDescription]) -> Vec<(u64, bool, EditSerial)> {
+    sent.iter()
+        .flat_map(|description| &description.pages)
+        .flat_map(|page| &page.sections)
+        .flat_map(|section| &section.items)
+        .filter(|item| item.id == KEEP_DAYS)
+        .map(|item| match item.control {
+            SettingControl::Integer { value, .. } => (value, item.enabled, item.acked),
+            ref other => panic!("整数の欄のはず: {other:?}"),
+        })
+        .collect()
+}
+
+fn open_desk(shown: GhostSeatId) -> SettingsDesk {
+    SettingsDesk {
+        open: true,
+        shown: Some(shown),
+        ..SettingsDesk::default()
+    }
+}
+
+fn entered(entry: IntegerEntry, serial: u64) -> SettingsNotice {
+    SettingsNotice::Changed {
+        item: KEEP_DAYS,
+        value: SettingValue::Integer(entry),
+        serial: EditSerial(serial),
+    }
+}
+
+#[test]
+fn days_entered_in_the_window_are_remembered_and_sent_back() {
+    let _turn = take_turn();
+    let mut rig = switch_rig(vec![(
+        "A",
+        FakeShiori::Scripted(Box::new(|| standard_script(r"\0A\e"))),
+    )]);
+    rig.world.insert_resource(WintfTaskPool::with_threads(1));
+    rig.wire_app_memory();
+    rig.plant_boot_record("A");
+    rig.boot("A");
+    let app_dir = rig.app_dir();
+    let shown_seat = app_scope_writer_seat(&rig.world).expect("書き手の席がある");
+    let (_, fake) = fake_world(FoundationState::Usable);
+    rig.world.insert_non_send(std::rc::Rc::clone(&fake));
+    rig.world.insert_non_send(open_desk(shown_seat));
+
+    let mut rounds = Vec::new();
+    for (days, serial) in [(1, 1), (9_999_999_999, 2)] {
+        on_notice(&mut rig.world, entered(IntegerEntry::Value(days), serial));
+        let (tx, rx) = mpsc::channel();
+        push(
+            &mut rig.world,
+            Box::new(move || {
+                let _ = tx.send(());
+            }),
+        )
+        .expect("積める");
+        rx.recv_timeout(SPIN_WAIT).expect("書きの列が進む");
+        let ((), events) = capture(|| drain_written(&mut rig.world));
+        let changed: Vec<_> = named(&events, "setting_changed")
+            .into_iter()
+            .map(|e| {
+                (
+                    e.field("before").map(str::to_owned),
+                    e.field("after").map(str::to_owned),
+                )
+            })
+            .collect();
+        rounds.push((read_keep_days(&app_dir), changed));
+    }
+    let sent = days_fields(&refreshed(&fake));
+    let down = rig.shutdown();
+
+    let text = |days: u64| Some(format!("Integer(Value({days}))"));
+    assert_eq!(
+        (rounds, sent, down),
+        (
+            vec![
+                (Some(1), vec![(text(7), text(1))]),
+                (Some(9_999_999_999), vec![(text(1), text(9_999_999_999))]),
+            ],
+            vec![
+                (1, true, EditSerial(1)),
+                (9_999_999_999, true, EditSerial(2)),
+            ],
+            true
+        )
+    );
+}
+
+#[test]
+fn values_that_are_not_days_are_not_queued_and_the_field_goes_back() {
+    let _turn = take_turn();
+    SHOWN.store(30, Ordering::Relaxed);
+    for entry in [
+        IntegerEntry::Value(0),
+        IntegerEntry::Value(10_000_000_000),
+        IntegerEntry::NotInteger,
+    ] {
+        let (mut world, fake) = fake_world(FoundationState::Usable);
+        let a = seat(&mut world, "a", 100, true);
+        world.insert_non_send(open_desk(a));
+
+        let ((), events) = capture(|| on_notice(&mut world, entered(entry, 5)));
+
+        assert_eq!(
+            (
+                named(&events, "setting_rejected").len(),
+                days_fields(&refreshed(&fake)),
+                world.get_non_send::<WriteQueue>().is_none(),
+                shown(),
+            ),
+            (1, vec![(30, true, EditSerial(5))], true, 30),
+            "{entry:?}"
+        );
+    }
+}
+
+#[test]
+fn without_a_writer_seat_the_window_leaves_a_warn_and_goes_back() {
+    let _turn = take_turn();
+    let (mut world, fake) = fake_world(FoundationState::Usable);
+    let a = seat(&mut world, "a", 100, true);
+    world.insert_non_send(open_desk(a));
+
+    let ((), events) = capture(|| on_notice(&mut world, entered(IntegerEntry::Value(9), 6)));
+
+    let warned: Vec<_> = named(&events, "setting_write_unavailable")
+        .into_iter()
+        .map(|e| (e.level, e.field("item").map(str::to_owned)))
+        .collect();
+    assert_eq!(
+        (
+            warned,
+            days_fields(&refreshed(&fake)),
+            world.get_non_send::<WriteQueue>().is_none(),
+        ),
+        (
+            vec![(tracing::Level::WARN, Some(KEEP_DAYS.0.to_string()))],
+            vec![(7, true, EditSerial(6))],
+            true
+        )
+    );
+}
+
+#[test]
+fn days_written_outside_the_window_reach_the_open_field_without_a_record() {
+    let _turn = take_turn();
+    let (mut world, fake) = fake_world(FoundationState::Usable);
+    let a = seat(&mut world, "a", 100, true);
+    world.insert_non_send(open_desk(a));
+    SHOWN.store(14, Ordering::Relaxed);
+    change_sender(&world)
+        .expect("窓口がある")
+        .send(written_outside(a, 14))
+        .expect("送れる");
+
+    let ((), events) = capture(|| drain_written(&mut world));
+
+    assert_eq!(
+        (events.len(), days_fields(&refreshed(&fake))),
+        (0, vec![(14, true, EditSerial(0))])
+    );
+}
+
+#[test]
+fn a_readonly_run_shows_the_days_but_does_not_let_them_change() {
+    let _turn = take_turn();
+    let (mut world, fake) = fake_world(FoundationState::Usable);
+    let a = seat(&mut world, "a", 100, true);
+    world.insert_resource(areka_session::readonly::ReadOnlyRun);
+    world.insert_non_send(open_desk(a));
+
+    crate::settings::on_opened(&mut world);
+
+    assert_eq!(days_fields(&refreshed(&fake)), [(7, false, EditSerial(0))]);
 }

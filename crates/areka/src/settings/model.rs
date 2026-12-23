@@ -15,6 +15,7 @@ pub(crate) const BALLOON_SYNC: SettingId = SettingId(2);
 pub(crate) const MAX_FRAMES: SettingId = SettingId(3);
 pub(crate) const MAX_PIXELS: SettingId = SettingId(4);
 pub(crate) const MAX_TOTAL_PIXELS: SettingId = SettingId(5);
+pub(crate) const KEEP_DAYS: SettingId = SettingId(6);
 
 const TITLE: &str = "設定";
 const PAGE_THIS_GHOST: &str = "このゴースト";
@@ -31,6 +32,11 @@ const UNIT_FRAMES: &str = "枚";
 const UNIT_PIXELS: &str = "画素";
 const LIMITS_TAKE_EFFECT: &str = "変えた値は、次に絵を読み込むときから効きます。";
 const LIMIT_RANGE: &str = "1〜9999999999 の整数";
+const HEADING_LOG: &str = "記録";
+const LABEL_KEEP_DAYS: &str = "記録を残す日数";
+const UNIT_DAYS: &str = "日";
+const KEEP_DAYS_TAKE_EFFECT: &str =
+    "日数を減らすと、次の起動か日付が変わったときに、古いログが消えます。";
 const ON: &str = "入";
 const OFF: &str = "切";
 const PERCENT: &str = "%";
@@ -59,6 +65,8 @@ pub(crate) struct SettingsView {
     /// 出しているゴーストのキャラクターの窓の DPI。
     pub character_dpis: Vec<u32>,
     pub limits: LimitsReport,
+    /// ログを残す日数。
+    pub keep_days: u64,
     pub readonly: bool,
     pub acked: BTreeMap<SettingId, EditSerial>,
     pub subject_acked: EditSerial,
@@ -136,30 +144,47 @@ pub(crate) fn build_description(view: &SettingsView) -> SettingsWindowDescriptio
         id: page_id(PageKind::Advanced),
         label: PAGE_ADVANCED.into(),
         subject: None,
-        sections: vec![SettingsSection {
-            heading: HEADING_LIMITS.into(),
-            notes: vec![LIMITS_TAKE_EFFECT.into()],
-            items: vec![
-                limit(
-                    MAX_FRAMES,
-                    LABEL_MAX_FRAMES,
-                    UNIT_FRAMES,
-                    view.limits.frames,
-                ),
-                limit(
-                    MAX_PIXELS,
-                    LABEL_MAX_PIXELS,
-                    UNIT_PIXELS,
-                    view.limits.pixels,
-                ),
-                limit(
-                    MAX_TOTAL_PIXELS,
-                    LABEL_MAX_TOTAL_PIXELS,
-                    UNIT_PIXELS,
-                    view.limits.total_pixels,
-                ),
-            ],
-        }],
+        sections: vec![
+            SettingsSection {
+                heading: HEADING_LIMITS.into(),
+                notes: vec![LIMITS_TAKE_EFFECT.into()],
+                items: vec![
+                    limit(
+                        MAX_FRAMES,
+                        LABEL_MAX_FRAMES,
+                        UNIT_FRAMES,
+                        view.limits.frames,
+                    ),
+                    limit(
+                        MAX_PIXELS,
+                        LABEL_MAX_PIXELS,
+                        UNIT_PIXELS,
+                        view.limits.pixels,
+                    ),
+                    limit(
+                        MAX_TOTAL_PIXELS,
+                        LABEL_MAX_TOTAL_PIXELS,
+                        UNIT_PIXELS,
+                        view.limits.total_pixels,
+                    ),
+                ],
+            },
+            SettingsSection {
+                heading: HEADING_LOG.into(),
+                notes: vec![KEEP_DAYS_TAKE_EFFECT.into()],
+                items: vec![SettingsItem {
+                    id: KEEP_DAYS,
+                    label: LABEL_KEEP_DAYS.into(),
+                    control: SettingControl::Integer {
+                        value: view.keep_days,
+                        unit: UNIT_DAYS.into(),
+                    },
+                    enabled,
+                    notes: vec![LIMIT_RANGE.into()],
+                    acked: acked(KEEP_DAYS),
+                }],
+            },
+        ],
     };
     SettingsWindowDescription {
         title: TITLE.into(),

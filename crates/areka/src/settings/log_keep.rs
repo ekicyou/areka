@@ -3,14 +3,17 @@
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use areka_reactor::MAX_INTEGER_ENTRY;
+use areka_placement::seat::GhostSeatId;
+use areka_reactor::{EditSerial, IntegerEntry, MAX_INTEGER_ENTRY, SettingValue};
 use areka_session::ghost_session::ghost_seats::app_scope_writer_seat;
 use areka_session::log_file::retention::{DEFAULT_KEEP_DAYS, MAX_KEEP_DAYS, read_keep_days};
 use areka_sylphya::persist::PersistScope;
 use areka_sylphya::{Kvs, PersistKey, WriteOutcome};
 use bevy_ecs::world::World;
 
-use super::seat_kvs;
+use super::model::KEEP_DAYS;
+use super::{Answer, SettingsChangeSender, SettingsWritten, seat_kvs};
+use crate::write_queue::Job;
 
 const _: () = assert!(MAX_KEEP_DAYS == MAX_INTEGER_ENTRY);
 
@@ -42,6 +45,54 @@ pub(crate) fn write(kvs: &Kvs, days: u64) -> WriteOutcome {
     outcome
 }
 
+/// 残す日数を書く仕事を作る。
+///
+/// 書き手の席が無ければ warn を残して `None`（呼び手は書かずにその番号を受けたことにする）。
+pub(crate) fn write_job(
+    world: &World,
+    seat: GhostSeatId,
+    days: u64,
+    serial: Option<EditSerial>,
+    done: SettingsChangeSender,
+) -> Option<Job> {
+    let Some(kvs) = writer_kvs(world) else {
+        tracing::warn!(
+            event = "setting_write_unavailable",
+            item = KEEP_DAYS.0,
+            value = days,
+            "[settings] App の範囲の記憶の書き手の席が無いので、記録を残す日数を書きません"
+        );
+        return None;
+    };
+    let before = shown();
+    Some(Box::new(move || {
+        let answer = Answer::new(
+            done,
+            SettingsWritten {
+                seat,
+                item: KEEP_DAYS,
+                serial,
+                before: Some(SettingValue::Integer(IntegerEntry::Value(before))),
+                value: SettingValue::Integer(IntegerEntry::Value(days)),
+                outcome: None,
+            },
+        );
+        answer.send(write(&kvs, days));
+    }))
+}
+
+/// 窓の外（MCP）で書けた残す日数を窓口へ返す知らせ（番号と前の値なし）。
+pub(crate) fn written_outside(seat: GhostSeatId, days: u64) -> SettingsWritten {
+    SettingsWritten {
+        seat,
+        item: KEEP_DAYS,
+        serial: None,
+        before: None,
+        value: SettingValue::Integer(IntegerEntry::Value(days)),
+        outcome: Some(WriteOutcome::Written),
+    }
+}
+
 #[cfg(test)]
 #[path = "log_keep_tests.rs"]
-pub(super) mod tests;
+pub(crate) mod tests;

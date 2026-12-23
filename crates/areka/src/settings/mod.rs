@@ -2,7 +2,7 @@
 
 mod apply;
 mod limits_memory;
-mod log_keep;
+pub(crate) mod log_keep;
 mod model;
 
 pub(crate) use apply::{seat_kvs, written_outside};
@@ -240,6 +240,7 @@ fn describe(world: &World, awake: &[GhostSeatId], shown: GhostSeatId) -> Setting
         balloon_sync: scaling.balloon_sync,
         character_dpis,
         limits: AnimationLimits::report(),
+        keep_days: log_keep::shown(),
         readonly: areka_session::readonly::of(world),
         acked: desk.map(|d| d.acked.clone()).unwrap_or_default(),
         subject_acked: desk.map_or(EditSerial(0), |d| d.subject_acked),
