@@ -1,0 +1,492 @@
+# Implementation Plan
+
+> **実装を始める前に**: `/kiro-validate-design nicxlive-rs` を回し、今のコードとのずれを確かめて設計を直す（文書だけのウェーブの約束）。この計画は Linux のコンテナで書いた。MSVC のビルドは 1 度も動かしていない。実装は Windows の PC で行う。
+>
+> - **並べ方**: 設計の「実装の順」のとおりに並べた（上流の確かめ → 同梱とビルドと最小の shim と CI → MSVC で測る → shim の全部と生の束縛 → 安全な API → モデルでの照合 → 公開の段・ライセンス・文書）。1 つだけ前に出した。モデルの置き場と取り寄せ（群 4）は、shim と安全な API のテストがモデルを読むので、設計の順の 5 から、MSVC で測る群 3 の直後へ移した。
+> - **場所**: どのタスクにも「場所:」の行を書いた。「Windows（MSVC）だけ」は Windows の PC でしか確かめられない。「Linux でも確かめられる」は `x86_64-unknown-linux-gnu` でも同じ確かめができる（道具は PowerShell 7 で動かす。クラウドの Linux のセッションでは、環境の準備で `pwsh` を入れる）。「GitHub Actions」はブランチの push が要る。
+> - **止まる所**: 1.1（上流の差が設計の骨組みを変える）・3.1 と 3.2（M1 か M2 が直せない）・7.3 と 7.6（2 体のパペットが混ざる）・2.1 と 8.1（承認していないライセンス）。止まったら後のタスクへ進まず、開発者へ報告する。
+> - **ライセンスの承認**: 開発者が 2026-12-23 に承認したのは `BSD-2-Clause` と `BSL-1.0` の 2 つである（要件 17.5）。依存を足すタスク（2.1）と、`Cargo.lock`・`deny.toml`・`about.toml`・`THIRD-PARTY-NOTICES.md` を直すタスク（8.1）は、この承認の範囲で進める。ほかのライセンスで検査が止まったら、一覧を広げずに開発者へ示す（要件 17.9）。
+> - **記録**: 測った値・止めた理由・上流の差・確かめ方は、この文書の末尾の「Implementation Notes」に足す。
+> - **しないこと**: crates.io へ版を出さない（要件 16.8）。上流のソースを書き換えない。全体テスト（`tools/test-all.ps1 -Format -License`）は `/kiro-complete` の 1 回だけで、タスクでは触ったクレートのテストと、名指した検査を回す。
+> - **数の読み方**: ソースの本数・フォルダの数・モデルの数は `b406be4` の値である。1.1 で固定したコミットが進んでいれば、実物の数に読み替える。
+
+- [ ] 1. 上流を固定し、書き換えずに同梱する
+- [ ] 1.1 上流の最新のコミットを確かめ、固定するコミットを決める
+  - 上流（`nijigenerate/nicxlive`）の `main` の先頭を確かめ、設計が読んだ `b406be4`（2026-12-19。番号は `design.md` の Overview に在る）から進んでいるかを見る
+  - 進んでいれば、差を 5 つの見方で確かめる: ビルドするソース（`CMakeLists.txt` と `cmake/*.cmake` の `.cpp`）・依存（Boost の版と `find_package` の行）・C API（`core/unity_native.hpp`）・shim が頼る上流の名前（設計の表）・`njgLoadPuppet` の本体
+  - 差が設計の骨組みを変えるとき（Boost のヘッダー・stb_image・zlib のほかのライブラリが要る、shim が頼る名前が無くなった、など）は、固定せずに差を開発者へ報告して止まる
+  - 固定するコミットの番号と日付、差の確かめの結果（進んでいなければ「差なし」）が Implementation Notes に在る
+  - 場所: Linux でも確かめられる（ネットを使う）
+  - _Dispatch: standard — 差が在れば上流のコードを読んで設計と突き合わせる_
+  - _Requirements: 2.1, 2.12, 2.13_
+
+- [ ] 1.2 同梱の照合の道具を作る
+  - `tools/nicxlive-vendor.ps1` に 3 つの形を作る。`-Check`（既定・ネットを使わない）は、同梱の実物と 2 つの照合の表を比べ、違うファイル・表に無いファイル・欠けたファイル・100 字を超える相対パス・README と `PIN.toml` の食い違いを名前つきで示し、1 つでもあれば終了コード 1 で終わる
+  - `-Verify` は、`PIN.toml` のコミットの上流と Boost の書庫を `target/nicxlive-vendor/` へ取り寄せ、書庫の SHA-256 を確かめてから、2 つの表が上流の実物と同じかを示す。追跡されたファイルは書き換えない
+  - `-Update -Commit <番号>` は、上流のソース・Boost のヘッダー・2 つの表・`PIN.toml` を入れ替える。同じ引数なら同じ結果になる
+  - Boost の範囲は設計の決め方（nicxlive が読む 4 つのヘッダーから、`#include` の行と文字列の中のパスを条件によらず全部たどる）で求め、改行が LF の tar の書庫（`boost-1.90.0-b2-nodocs.tar.xz`・SHA-256 は設計の Technology Stack）から取る
+  - Windows と Linux の PowerShell 7 の両方で動く。端末へ出す文は ASCII だけにし、`tools/encoding-check.ps1` が緑になる
+  - `target/` の下に作った見本で、1 字変えたファイルを `-Check` が名前つきで赤にし、変えていない見本を緑にする（較正）
+  - 場所: Linux でも確かめられる
+  - _Dispatch: standard — 新しい道具の 3 つの形と較正を、設計の契約から組む_
+  - _Requirements: 2.8, 2.9_
+
+- [ ] 1.3 `nicxlive-sys` の入れ物を作り、上流のソースと Boost を同梱する
+  - `crates/nicxlive-sys/` に manifest を置く（ワークスペースの版・`license = "MIT AND BSD-2-Clause AND BSL-1.0"`・`description`・`repository`・`publish = true`・包みに入れるファイルの `include`・docs.rs の的の指定）。`include` にテスト用のモデルは入れない
+  - 空の `src/lib.rs`・`LICENSE-MIT`・固定したコミットと Boost の版だけを書いた README の下書きを置く（本文は 9.1 で書く）
+  - `vendor/.gitattributes`（`* -text`）を先に置き、道具の `-Update -Commit <1.1 で決めた番号>` で、上流の `CMakeLists.txt`・`cmake/`・`core/`・`fmt/`・`utils/`・`LICENSE` と、Boost の `LICENSE_1_0.txt`・34 フォルダ・直下の 27 ファイル、2 つの照合の表、`PIN.toml` を作る。同梱したファイルは 1 字も書き換えない
+  - `tools/nicxlive-vendor.ps1 -Check` と `-Verify` が緑になり、`cargo metadata` が `nicxlive-sys` をワークスペースの一員として返す
+  - `cargo test -p log-capture-kit` が緑のまま（同梱の木がワークスペースの見張りに掛からない）
+  - 場所: Linux でも確かめられる（ネットを使う）
+  - _Dispatch: mechanical — 道具の出力と設計の一覧どおりに置く_
+  - _Requirements: 1.1, 1.5, 1.6, 2.1, 2.3, 2.4, 2.7_
+
+- [ ] 2. `cargo build` で C++ をビルドし、最小の shim と CI の最初の形を作る
+- [ ] 2.1 ビルドするソースの一覧と、コンパイルとリンクの届け出を作る
+  - 依存を足す: `libz-sys`（機能 `static` だけ・既定の機能なし）と、ビルド用の `cc`（機能 `parallel`）。`Cargo.lock` に `libz-sys` と `jobserver` が加わる。manifest に `links = "nicxlive"` を書く
+  - 足した依存のライセンスを `cargo deny check licenses` で見る。止まる理由が `nicxlive-sys` 自身の `BSD-2-Clause` と `BSL-1.0`（承認済み・一覧へ足すのは 8.1）だけであることを確かめる。ほかのライセンスで止まったら、一覧を広げずにライセンスの名と持ち主を開発者へ示して止まる
+  - ビルドの一覧を 3 つ作る: ビルドする 68 本・浮動小数点の指定を付ける 18 本・shim が取り込む 1 本（`core/unity_native.cpp`）
+  - `build.rs` は、18 本を浮動小数点の指定つきで中間のファイルまでコンパイルし、残りのソースと shim を合わせて静的ライブラリ `nicxlive` を 1 つ作る。指定は C++20・`NDEBUG`・MSVC の `/utf-8` と `/bigobj`。AVX2 向けの指定はどの的でも付けない。出力は `OUT_DIR` だけに置き、ネットへ出ない。zlib のヘッダーは `libz-sys` が渡す置き場から読む
+  - この段の shim は、`core/unity_native.cpp` を取り込み、`nicx_shim_abi_version` だけを出す翻訳単位にする（中身は 2.3 と群 5 で足す）
+  - `source_list_test` が 3 つを確かめる: 一覧の合計が上流の `CMakeLists.txt` と `cmake/*.cmake` の `.cpp` と同じ・浮動小数点の 18 本が上流の指定と `core/imagefmt/` と同じ・同梱の木の `.cpp` が全部どれかの一覧に在る
+  - Linux で `cargo test -p nicxlive-sys --test source_list_test` が緑になり、ビルドの後も `git status` に `target` の外の新しいファイルが出ない
+  - 場所: Linux でも確かめられる（MSVC の 3 つの的は 3.1 で測る）
+  - _Dispatch: standard, effort high — リポジトリで初めての C++ のビルドを、設計の指定から組む_
+  - _Requirements: 1.4, 2.5, 2.11, 3.1, 3.4, 3.6, 3.7, 3.9, 4.2_
+
+- [ ] 2.2 ビルドの周りの決まり（最適化・作り直し・docs.rs・足りない道具の文・指定の記録）を足す
+  - cargo の最適化が 0 のときは C++ を 2 でビルドし、1 以上・`s`・`z` はそのまま使う。デバッグ情報は付けない。CRT は `cc` の既定（`crt-static` を見て選ぶ・デバッグ用の CRT を選ばない）に任せる
+  - 作り直しの条件を `build.rs`・`build/`・`shim/`・`vendor/` と `DOCS_RS` に限る
+  - `PIN.toml` のコミットの番号と Boost の版を、クレートの定数（`NICXLIVE_COMMIT`・`BOOST_VERSION`）として出す
+  - `DOCS_RS` が在るときは、定数だけを出して終わる（C++ をビルドせず、リンクも届け出ない）
+  - コンパイラが見つからないときは、「nicxlive-sys needs a C++20 compiler」と、的ごとの道具の名前（MSVC の的は Visual Studio 2022 以降の C++ のビルドの道具・ARM64 は部品 `VC.Tools.ARM64`、Linux は g++ 11 以降）を足して失敗させる
+  - 2 つのビルドのコンパイラの指定を、`nicxlive-sys: flags:` で始まる行で出す（CI の AVX2 の検査が読む）
+  - 2 回目の `cargo build -p nicxlive-sys` が C++ を作り直さない。`DOCS_RS=1 cargo doc -p nicxlive-sys` が C++ をビルドせずに通る。ビルドの出力のファイルに指定の行が在り、`arch:AVX2` も `mavx2` も含まない。在りえないコンパイラを指した回が、上の文を出して失敗する
+  - 場所: Linux でも確かめられる
+  - _Dispatch: standard — 設計が挙げた決まりを build.rs の分かれ道に足す_
+  - _Requirements: 2.2, 3.2, 3.3, 3.5, 3.7, 3.8, 18.7_
+
+- [ ] 2.3 最小の shim（ヘッダーの構造体・配置を返す関数・コンパイル時の照合）を作る
+  - shim のヘッダーを、設計の下書き（Supporting References）のとおりに作る。読むのは `<stddef.h>` と `<stdint.h>` だけで、構造体の欄は幅の決まった整数・`float`・その配列だけにする。結果の値・命令の種類・印の定数、不透明なハンドル、呼び返しの型、`NICX_SHIM_ABI_VERSION` を持つ
+  - 構造体 1 つの大きさ・整列・欄ごとの位置を返す関数（`nicx_layout`）を出す
+  - 9 つの構造体の大きさと欄ごとの位置を、shim のソースの `static_assert` で照合する。数は的に依らない 1 組にする（大きさは設計の Physical Data Model の表）
+  - shim の翻訳単位が `core/unity_native.cpp` を取り込んだまま、shim が頼る上流の名前（設計の表）を参照してコンパイルできる（M2 を測るため）
+  - リンクを確かめる `layout_test` の最初の形を置く: テストの中の宣言で `nicx_shim_abi_version` と `nicx_layout` を呼び、9 つの構造体の大きさが設計の表と同じことを見る（5.1 で生の束縛の宣言に置き換える）
+  - ヘッダーが C のコンパイラ（`-x c -std=c11`）で読め、Linux で `cargo test -p nicxlive-sys` が緑になる
+  - 場所: Linux でも確かめられる
+  - _Dispatch: standard — 設計の下書きのヘッダーを実物にし、照合の数を起こす_
+  - _Requirements: 5.1, 5.2, 5.7, 5.9_
+
+- [ ] 2.4 的のビルドの CI の最初の形を作る
+  - `.github/workflows/nicxlive-targets.yml` を作る。きっかけは、設計の 7 つの `paths` に当たる `pull_request` と、手での起動（`workflow_dispatch`）。権限は `contents: read` だけで、秘密の値を読まず、crates.io へ何も出さない
+  - ジョブは設計の表の 7 つ: `windows-2025-vs2026` で 3 つの MSVC の的 × 動的な CRT と静的な CRT、`ubuntu-24.04` で Linux。Rust の版は `release.yml` の `RUST_TOOLCHAIN` と同じ値に固定する
+  - x64 と i686 のジョブはビルドしてテストを実行する。ARM64 のジョブは、テストの実行ファイルのリンク（`cargo test --no-run`）までを確かめる
+  - `arm64-md` に AVX2 の検査を置く: ビルドの出力の `nicxlive-sys: flags:` の行を読み、行が無ければ赤、`arch:AVX2` か `mavx2` を含めば赤にする
+  - 静的な CRT の 3 つのジョブに取り込み表の検査を置く: テストの実行ファイルを `dumpbin /dependents` で読み、`tools/package.ps1` の拒否表と同じ名前（VC++ の実行時の DLL）が在れば赤にする
+  - Linux のジョブは、同梱の照合 → ビルド → テスト → `DOCS_RS=1 cargo doc` を回す
+  - この時点のビルドとテストは `-p nicxlive-sys` だけを相手にする。モデルの取り寄せと束縛の検査の段は 5.7 で、`-p nicxlive` は 6.1 で足す
+  - ジョブの名前が的と CRT を、段の名前が失敗した段を示す。`run:` の本文は ASCII だけで、`tools/encoding-check.ps1` が緑になる
+  - 場所: 定義は Linux でも書ける。走らせて確かめるのは 3.2
+  - _Dispatch: standard — PR で走る初めての workflow を、設計のジョブの表から組む_
+  - _Requirements: 3.10, 15.1, 15.2, 15.3, 15.4, 15.5, 15.6, 15.7, 15.8, 15.10, 15.11_
+
+- [ ] 3. MSVC でしか測れない値を先に測る（通るまで群 4 から後へ進まない）
+- [ ] 3.1 開発者の PC で、3 つの MSVC の的と 2 つの CRT のビルドとリンクを測る
+  - 机の前提を確かめる: Visual Studio の C++ のビルドの道具（ARM64 は部品 `VC.Tools.ARM64`）と、rustup の 3 つの的。無ければ、足りない物の名前を開発者へ示して入れてもらう
+  - x64 の机から、`x86_64-pc-windows-msvc`・`i686-pc-windows-msvc`・`aarch64-pc-windows-msvc` × 動的な CRT・静的な CRT（`RUSTFLAGS=-C target-feature=+crt-static`）の 6 通りで、`nicxlive-sys` のビルドとテストの実行ファイルのリンクを通す。x64 と i686 はテストも実行する
+  - 設計の表「MSVC で測る値」の M1〜M7 と M10 を測る: 68 本と shim のコンパイルとリンク（M1）・`unity_native.cpp` を取り込んだ翻訳単位（M2）・Boost のヘッダーが同梱の範囲に収まるか（M3）・構造体の配置の `static_assert`（M4）・x64 のビルドの時間（M5）・静的な CRT の実行ファイルが VC++ の実行時の DLL を読まないか（M6）・リンクに要るライブラリ（M7）・警告 D9025 など（M10）
+  - 外れた値は、表の「外れたときに直す所」のとおりに `build.rs`・同梱の範囲・shim の書き方で直す。上流のソースは変えない
+  - **M1 か M2 を直せないときは、ここで止める。** 的・誤りの文・試した直し方（M2 は、shim の作りを S3 に替える話になること）を開発者へ報告し、後のタスクへ進まない。前提の道具を C++ のコンパイラだけにしたままではビルドできない的が在るときも、同じく止めて報告する
+  - 6 通りがビルドとリンクを通り、M1〜M7 と M10 の測った値（仮の答えと合ったか・直した所）が Implementation Notes に在る
+  - 場所: Windows（MSVC）だけ
+  - _Dispatch: judgment — MSVC で初めて動かし、外れた値を build.rs・shim・同梱のどこで直すか、止めるかを決める_
+  - _Requirements: 3.1, 3.5, 3.10, 3.11, 4.1, 4.2, 4.3, 4.4, 4.5_
+
+- [ ] 3.2 下書きの PR を開き、Linux と CI の機械の値を測る
+  - ワークツリーのブランチを push し、下書きの PR を 1 つ開く（`workflow.md` が認める、CI のための push である。この PR は完了まで使い回す）
+  - 的のビルドの CI の 7 つのジョブを走らせ、緑にする（`windows-2025-vs2026` の道具での 6 通りと、`ubuntu-24.04` の Linux）
+  - M9（公開の段の機械 `windows-latest` に C++ の道具が在るか）を測る。下書きの PR の間だけ、`windows-latest` で x64 をビルドするジョブを足して測り、測った後にジョブを外す。無いと分かったら、8.2 で公開の段のイメージを `windows-2025-vs2026` に替える
+  - 赤のジョブは 3.1 と同じ決まりで直す。M1 か M2 に当たる赤を直せないときは、ここで止めて報告する
+  - 7 つのジョブが緑で終わった回の URL と、M9 の結果が Implementation Notes に在る
+  - 場所: GitHub Actions（ブランチの push が要る）
+  - _Dispatch: standard — CI の結果を読み、設計の表の直し方を当てる_
+  - _Requirements: 4.3, 4.5, 4.7, 15.5, 15.6, 15.11, 16.7_
+
+- [ ] 4. テスト用のモデルの置き場と取り寄せを作る
+- [ ] 4.1 モデルの置き場（一覧・出どころの文書・`empty08.inx`）を作る
+  - `vendors/puppet_models/` に、`.gitattributes`（`* -text`）・`empty08.inx`（702 バイト・git に置く唯一のモデル）・取り寄せる 4 つのモデルの一覧（名前・バイト数・SHA-256・コミットを固定した https の URL）・出どころの文書を置く。値は設計の ModelShelf の表を使う
+  - 出どころの文書は、5 つのモデルごとに出どころ・ライセンス・クレジットを書く 1 つの文書にする。Aka と Midori に CC BY 4.0 のクレジット（Design & Rigging: seagetch）を書く。`ada-static.inx` はテストだけに使い、2 クレートの包みにも areka の配布物にも入れないと書く
+  - 5 つの出どころ（URL と SHA-256）とライセンスを、置く時点でもう 1 度確かめる。確かめられないモデルが在れば、一覧にも置き場にも入れずに開発者へ報告する
+  - `empty08.inx` の SHA-256 が設計の表と同じで、一覧に 4 行が在り、文書が 5 つのモデルを挙げている
+  - 場所: Linux でも確かめられる（ネットを使う）
+  - _Dispatch: mechanical — 設計の表の値をそのまま置く_
+  - _Requirements: 14.8, 14.9, 14.10, 14.14, 14.15_
+
+- [ ] 4.2 モデルの取り寄せの道具を作る
+  - `tools/puppet-model-fetch.ps1` が一覧を読み、`target/puppet-models/<名前>` へ取り寄せる。https の URL だけを許す
+  - 置き場の物の SHA-256 が一覧と同じなら取り寄せない。取り寄せた物は SHA-256 が合ったときだけ置く。途中のファイルは成功したとき以外は消す。何度回しても同じ結果になる
+  - 行ごとに `present`・`fetched`・`FAILED` を出し、1 つでも失敗すれば終了コード 1 で終わる
+  - `-SelfTest` は、ネットを使わずに偽の一覧で 4 つの分かれ道（在る・取り寄せた・SHA-256 が違う・URL が https でない）を確かめる。作業の物は `target/puppet-model-fetch-selftest/` の下に置く
+  - Windows と Linux の PowerShell 7 の両方で動く。端末へ出す文は ASCII だけにし、`tools/encoding-check.ps1` が緑になる
+  - `-SelfTest` が緑になる。実の取り寄せの 1 回目が 4 行とも `fetched`、2 回目が 4 行とも `present` を出す
+  - 場所: Linux でも確かめられる（実の取り寄せはネットを使う）
+  - _Dispatch: standard — 新しい道具を設計の契約から組む_
+  - _Requirements: 14.10, 14.12_
+
+- [ ] 5. shim の全部と生の束縛を作る
+- [ ] 5.1 束縛を作り直す道具と生の束縛、ヘッダーの指紋の照合を作る
+  - 束縛を作り直す机に `bindgen-cli` 0.73.2 と libclang を入れる。道具は版を確かめ、無ければ入れ方の 1 行を出して失敗する
+  - `tools/nicxlive-bindings.ps1` が、shim のヘッダーから生の束縛（`src/raw.rs`）を、設計の RawBindings の指定（的を `x86_64-pc-windows-msvc` に固定した C11 の読み）で作る。先頭にヘッダーの指紋（FNV-1a 64 ビット）の定数を書き、1,000 行を超えたら失敗する。`-Check` は作り直して今の束縛と比べる
+  - `nicxlive-sys` は束縛を `raw` の名前のモジュールで公開し、ヘッダーの指紋をコンパイルの時点で計算して、束縛の定数と違えばコンパイルを失敗させる。`build.rs` は bindgen を呼ばず、依存にも bindgen を足さない
+  - `layout_test` を、束縛の構造体と shim の返す値（大きさ・整列・欄ごとの位置）を全部の構造体と欄で比べる形に書き直す
+  - ヘッダーを 1 字変えて束縛を作り直さない状態が、コンパイルの失敗になる（確かめたら戻す）。`-Check` と `layout_test` が緑になり、`cargo test -p log-capture-kit` が緑のまま
+  - これより後の shim のタスクは、ヘッダーを直すたびにこの道具で束縛を作り直す
+  - 場所: Linux でも確かめられる（libclang が要る）
+  - _Dispatch: standard — 新しい道具と、コンパイル時の指紋の照合を組む_
+  - _Requirements: 5.8, 5.14, 5.15, 5.16_
+
+- [ ] 5.2 shim の土台（結果の値・例外の受け止め・ハンドルの表・実行時・ログの呼び返し）を作る
+  - どの関数も、成功・引数の誤り・失敗・例外の 4 つの結果の値を返す。本体を `try` で包み、`std::exception` とそれ以外の型の例外を受け止めて、文をスレッドごとの「最後の誤りの文」に入れる
+  - 最後の誤りの文を呼び手のバッファへ写す口を出す。バッファが短いときは外へ書かず、要る長さを返す
+  - ハンドルは shim が持つ表に載っている物だけを受ける。NULL と表に無い値は引数の誤りを返し、プロセスを落とさない
+  - 実行時の初期化（上流の初期化の後で時計を 1 回入れ直す）と終了、ログの呼び返しの設定（NULL で外す）を出す
+  - `smoke_test` の最初の部分が Linux で緑になる: 初期化と終了が成功を返し、NULL と shim が渡していないハンドルが引数の誤りを返し、短いバッファに要る長さが返ってバッファの外が書き換わらない
+  - 場所: Linux でも確かめられる
+  - _Dispatch: standard — 設計の決まりを shim の共通の部品として組む_
+  - _Requirements: 5.4, 5.5, 5.6, 5.13, 12.5_
+
+- [ ] 5.3 Renderer の口と、テクスチャの呼び返しの中継を出す
+  - Renderer の生成（viewport の大きさ・利用者のデータ・作成と更新と解放の呼び返し）と破棄を出す。破棄は、残った Puppet を先に後始末する
+  - 呼び返しは shim の中継を通し、テクスチャの説明を shim の構造体へ写して渡す。上流の構造体は外へ出さない
+  - 描き先の情報（3 つのハンドルと viewport）と、上流が数えたテクスチャの統計を出す
+  - Renderer ごとの控え（上流のハンドル・ホストの呼び返し・viewport・Puppet・命令とインデックスの配列）を持つ
+  - `smoke_test` で、Renderer の生成と破棄・描き先の情報・統計が成功を返し、破棄した後のハンドルが引数の誤りを返す
+  - 場所: Linux でも確かめられる
+  - _Dispatch: standard — 上流の口を shim の構造体へ写す_
+  - _Requirements: 5.2, 5.3, 5.13_
+
+- [ ] 5.4 パペットの読み込み（ファイルとメモリ）と後始末を出す
+  - ファイルからの読み込みは上流の道のまま出す。メモリからの読み込みは、先頭のマジックが合わなければ失敗を返し、合えば上流のメモリの読み込みの後で、`njgLoadPuppet` の後半と同じ手順を同じ順で行う
+  - 読み込みの中の例外は、上流と同じく失敗として返す。`std::exception` でない型の例外も受け止める
+  - 1 つの Renderer に読める Puppet は 1 つで、2 つ目は引数の誤りを返す。Puppet の後始末を出し、後始末した Renderer にもう 1 度読める
+  - `smoke_test` で、`empty08.inx` がファイルからもメモリからも読め、でたらめな 12 バイトが失敗と誤りの文を返し、2 つ目の読み込みが引数の誤りを返し、後始末の後の読み直しが成功する
+  - 場所: Linux でも確かめられる
+  - _Dispatch: standard, effort high — 上流の読み込みの後半を、ファイルの中の名前を使って同じ順で写す_
+  - _Requirements: 5.4, 5.6, 5.13_
+
+- [ ] 5.5 パラメータとパーツの口、拡大率と平行移動を出す
+  - パラメータの数と、添え字ごとの情報（UUID・軸の数・最小・最大・既定）を出す。名前は呼び手のバッファへ写し、長さを返す。バッファが短いときは外へ書かず、要る長さを返す
+  - 添え字での読み出し（今の値と `latestInternal`）と、軸の指定つきの更新を出す。指した軸だけを書き、1 軸のパラメータに Y を指すと引数の誤りを返す
+  - パーツの数と、添え字ごとの番号（上流のノードの UUID）と名前を、木をたどる順で出す。同じ名前のパーツも別々の行で出す
+  - パペットの拡大率と平行移動を出す
+  - `smoke_test` に、取り寄せた `Arch Chan Model.inp` を読む場合を足す（`empty08.inx` にはパラメータもパーツも無いため。モデルが無ければ、取り寄せのコマンドを示して失敗する）: パラメータが 19 件・短いバッファに要る長さが返って外が書き換わらない・X だけの更新で Y が変わらない・パーツの番号が全部 0 でなく互いに違う・範囲の外の添え字が引数の誤りを返す
+  - 場所: Linux でも確かめられる
+  - _Depends: 4.2_
+  - _Dispatch: standard — 上流のパラメータとノードの読み書きを shim の口へ写す_
+  - _Requirements: 5.10, 5.11, 5.13, 7.5, 7.11, 10.2, 10.6_
+
+- [ ] 5.6 フレームの口（開始・Tick・取り出し・読み取り・Flush）と命令の写しを出す
+  - フレームの開始・Tick・命令の取り出し・Flush を出す。Tick と取り出しは、上流を呼ぶ前に、その Renderer の描き先と viewport を入れ直す
+  - 取り出しは、上流の命令を shim の命令の構造体へ写して Renderer ごとの配列に持つ。インデックスは 1 フレームぶんを 1 本の配列へ写し、命令は位置と数で指す。配列は容量を保つ
+  - 命令ごとのパーツの番号を、上流の描画の列の同じ添え字のノードから読む。上流のソースは変えない。ブレンドの種類は上流の整数のまま渡す
+  - 直前の取り出しの結果（命令の列・インデックスの列・3 本の共有バッファ）を指すポインタと数を返す読み取りの口を出す
+  - shim は呼ぶ順を強制しない
+  - `smoke_test` で、`empty08.inx` の 1 フレームが成功と 0 件の命令を返し、`Arch Chan Model.inp` の 1 フレーム目の命令の数が 49 件で、DrawPart の番号が全部パーツの一覧に在る
+  - 場所: Linux でも確かめられる
+  - _Dispatch: standard, effort high — 上流の命令を shim の構造体へ写し、Renderer ごとに大域の値を入れ直す_
+  - _Requirements: 5.3, 5.12, 5.13, 10.1, 10.7_
+
+- [ ] 5.7 CI に取り寄せと束縛の検査を足し、`nicxlive-sys` のテストを 4 つの的で通す
+  - テストを実行する 5 つのジョブ（x64 と i686 の 2 つの CRT・Linux）の先頭に、モデルの取り寄せの段を足す。全体テストと同じコマンドを使い、取り寄せた物は `actions/cache`（鍵は一覧の SHA-256）で持つ
+  - Linux のジョブに、束縛の検査（`tools/nicxlive-bindings.ps1 -Check`）の段を足す。ジョブの中で、道具が固定した版の `bindgen-cli` と libclang を入れる
+  - Windows の PC で、x64 と i686 の `cargo test -p nicxlive-sys`（`layout_test`・`source_list_test`・`smoke_test`）を緑にする。実の MSVC でも構造体の配置が同じ（M4）ことが、ここで確かまる
+  - ブランチを push し、下書きの PR の 7 つのジョブを緑にする。ARM64 はリンクまで、ほかの的はテストの実行までが通る
+  - 緑で終わった回の URL が Implementation Notes に在る
+  - 場所: Windows（MSVC）だけ。CI は GitHub Actions（ブランチの push が要る）
+  - _Dispatch: standard — CI の段を足し、赤を設計の決まりで直す_
+  - _Requirements: 4.1, 4.7, 5.8, 5.14, 14.12, 15.2, 15.3_
+
+- [ ] 6. 安全な API（`nicxlive`）を作る
+- [ ] 6.1 `nicxlive` の入れ物を作り、依存の向きをテストで固める
+  - `crates/nicxlive/` に manifest（ワークスペースの版・`license = "MIT"`・`description`・`repository`・`publish = true`・`include`・docs.rs の的の指定）、`LICENSE-MIT`、README の下書きを置く。依存は `nicxlive-sys`・`thiserror`・`tracing` だけで、テスト用の依存は crates.io のクレートだけにする
+  - 根の `Cargo.toml` の `[workspace.dependencies]` に `nicxlive-sys`（版と path。`dola` と同じ形）を足す。`Cargo.lock` に 2 クレートが加わる
+  - テストの入口（`tests/puppet.rs`）を作り、`manifest_test` が、2 クレートの manifest に `nicxlive-sys` のほかの path の依存が無いことを確かめる
+  - 根の `Cargo.toml` に `[patch]` が無く、areka のほかのクレートの依存に 2 クレートが無い（`cargo tree -i nicxlive-sys` に出るのが `nicxlive` だけ）
+  - 的のビルドの CI のビルドとテストの相手に `-p nicxlive` を足す
+  - Linux で `cargo test -p nicxlive --test puppet` の `manifest_test` と、`cargo check --workspace --all-targets` が緑になる
+  - 場所: Linux でも確かめられる
+  - _Dispatch: mechanical — `dola` の manifest の形と、設計が値を決めたテストを置く_
+  - _Requirements: 1.1, 1.2, 1.3, 1.5, 1.6, 1.7, 1.8_
+
+- [ ] 6.2 誤りの型とログの中継（ErrorLog）を作る
+  - 誤りの型を設計の 10 種類で作り、引数の誤り・nicxlive の失敗・C++ の例外・ホストの失敗・呼ぶ順の誤り・表に無い名前を型で区別できるようにする
+  - shim の結果の値を誤りへ写す。失敗と例外のときは、最後の誤りの文を取って誤りに入れ、同じ文を出所 `nicxlive::native` の `tracing` へ流す（失敗は `warn!`、例外は `error!`）
+  - ログの呼び返しの中継を作る。文は UTF-8 として読めないバイトを置き換え文字にして読み、`debug!` で流す。中継の本体から panic を外へ出さない
+  - 単体テストで、結果の値の 4 つが決めた誤りの種類になり、UTF-8 でないバイトを含む文が置き換え文字つきで読める。受け手を差して `tracing` へ届くことを見るテストは 8.4 で書く（ワークスペースの見張りの例外と一緒に入れるため）
+  - 場所: Linux でも確かめられる
+  - _Dispatch: standard — 設計の誤りの型と中継を起こす_
+  - _Requirements: 12.1, 12.2, 12.3, 12.4, 12.5, 12.6, 12.7_
+
+- [ ] 6.3 実行時の持ち主と呼び直しの見張り（RuntimeGate）を作る
+  - プロセスに 1 つの持ち主（スレッドの番号と、生きている Renderer の数）を、短い区間だけ取る錠の中に持つ。持ち主が居ないときに最初の Renderer を作るスレッドが持ち主になり、実行時を初期化してログの呼び返しを設定する
+  - 持ち主でないスレッドからの生成は `OtherThread` で断る。最後の Renderer の後始末が済むと、ログの呼び返しを外して実行時を終え、持ち主を空にする
+  - スレッドごとの印（何もしていない・呼び出しの中・命令の窓の中）を持つ。nicxlive を呼ぶ入口は、印が「何もしていない」でなければ nicxlive を呼ばずに `Reentrant` を返す
+  - 印が「何もしていない」でないときに手放された値の後始末を、スレッドごとの後回しの列に入れ、印が戻る所で実行する
+  - 単体テストで、印が立っている間の入口が `Reentrant` を返し、後回しの列が印の戻りで空になり、別のスレッドからの生成が `OtherThread` になり、持ち主が空になった後は別のスレッドが持ち主になれる。実行時を取り合うテストは、共通の錠で直列に回す
+  - 場所: Linux でも確かめられる
+  - _Dispatch: standard, effort high — スレッドの持ち主・呼び直しの印・後回しの後始末を、設計の状態の図から組む_
+  - _Requirements: 6.1, 6.7, 6.8, 8.7, 11.7_
+
+- [ ] 6.4 テクスチャのホストと中継（HostBridge）を作る
+  - 利用者が実装するホストの口（作成・更新・解放）と、テクスチャの説明・ハンドル（0 を持たない型）・統計の型を作る
+  - Renderer ごとの中継を、番地が変わらない箱に入れて shim へ渡す。中継は、幅・高さ・チャネルの数・ミップの段数・format の値・描き先とステンシルの印をホストへ渡し、ホストが返したハンドルを返す。更新はハンドル・画素のバイト列・幅・高さ・チャネルの数を、解放はハンドルを渡す
+  - 中継の本体で panic を受け止め、中身を控える。作成でホストが誤りを返したら最初の誤りを控えて 0 を返す。失敗か panic を控えた後の作成と更新はホストを呼ばず、解放はホストへ届ける
+  - 統計は自分で数える: 作成はホストが成功を返した回数、解放はホストへ届けた回数、今在る数はその差
+  - 単体テストで、中継を直に呼んで、説明の欄がホストへ届き、誤りと panic が控えられて 0 が返り、控えた後の作成がホストを呼ばず、解放が届いて統計が合う
+  - 場所: Linux でも確かめられる
+  - _Dispatch: standard, effort high — C++ から呼ばれる中継で、panic と失敗を持ち帰る_
+  - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.6, 11.9_
+
+- [ ] 6.5 Renderer の寿命（生成・後始末・`close`・描き先の情報）を作る
+  - 生成は、viewport の幅と高さが 1 以上であることを確かめ（違えば引数の誤りを返して作らない）、RuntimeGate で持ち主を確かめ、HostBridge を作って shim の Renderer を作る
+  - Renderer とその読み口を、別のスレッドへ動かせない型にする。動かすコードがコンパイルできないことを、文書の中の `compile_fail` のテストで確かめる
+  - 手放すときと `close` は、Puppet の後始末 → Renderer の破棄 → 持ち主の数を減らす、の順で行う。`close` はホストと最後のテクスチャの統計を返す。後始末の中の shim の失敗は `error!` で流して続ける
+  - 描き先の情報（3 つのハンドルと viewport。0 のハンドルは「無い」）・テクスチャの統計・ホストの借用を出す。Renderer どうしは、ホスト・命令の配列・状態を別々に持つ
+  - テストの共通の部品（モデルの置き場の引き方・直列の錠・数えるホスト）を作る。一時のファイルは `CARGO_TARGET_TMPDIR` の下だけに作る。モデルが無いかバイト数が一覧と違うときは、取り寄せのコマンドを示して失敗させる（黙って飛ばさない）
+  - `lifecycle_test` の最初の部分が緑になる: 生成と後始末・viewport の検査・2 つの Renderer を同時に持てること・別のスレッドからの生成の拒否・`close` がホストと統計を返すこと・後始末の後に作成と解放の数が同じこと
+  - 場所: Linux でも確かめられる
+  - _Dispatch: standard — 設計の Renderer の寿命を、Gate と HostBridge の上に組む_
+  - _Requirements: 6.1, 6.6, 6.7, 6.8, 6.9, 6.10, 6.12, 6.13, 9.9, 11.9, 14.7, 14.11_
+
+- [ ] 6.6 パペットの読み込みと、パラメータの表・パーツの表を作る
+  - ファイルからの読み込みは、Rust でファイルを読んでメモリからの読み込みへ渡す（拡張子は見ない・読めなければ入出力の誤り）。メモリからの読み込みは shim のメモリの読み込みを呼ぶ
+  - Puppet の実体は Renderer の非公開の欄に置き、利用者には借用の読み口（読むだけ・書ける）を渡す。Puppet を持っている Renderer への 2 つ目の読み込みは、nicxlive を呼ばずに呼ぶ順の誤りを返す。後始末の口を出し、別のモデルを読み直せる
+  - 読み込みの直後に、パラメータの表（名前・鍵・軸の数・最小・最大・既定を nicxlive が返した順で）とパーツの表（番号と名前を木をたどる順で）を作り、後始末まで変えない。名前から引く表は、同じ名前が 2 つ以上在れば先に出た方を指す
+  - 表の列挙・名前から鍵を引く口（表に無い名前は、その名前を含む誤り）・番号からパーツの名前を引く口を出す。同じ名前が 2 つ在る表（手で組んだ見本）で、名前が先の方を指し、後の方も列挙と鍵で扱えることを単体テストで確かめる
+  - `lifecycle_test` の残りが緑になる: バイト列からの読み込み・日本語のフォルダへ写した `empty08.inx` の読み込み・壊れたバイト列（先頭の 12 バイト・半分に切った Aka）が panic せずに誤りを返すこと・2 つ目の Puppet の拒否・読み直し。ホストの失敗の持ち帰りは 6.10 で足す
+  - 場所: Linux でも確かめられる
+  - _Depends: 4.2_
+  - _Dispatch: standard — 読み込みと 2 つの表を、設計の借用の読み口の形で組む_
+  - _Requirements: 6.2, 6.3, 6.4, 6.5, 6.11, 7.1, 7.2, 7.12, 10.2, 10.3, 10.4, 10.6_
+
+- [ ] 6.7 パラメータの更新と読み出し、拡大率と平行移動を作る
+  - 鍵での更新（値 1 つ・値 2 つ・X だけ・Y だけ）と、名前での更新を出す。鍵での更新は名前の照合をしない。別の Puppet の鍵は引数の誤りにする
+  - 値の検査: NaN と無限大は引数の誤りを返して nicxlive へ渡さない。1 軸のパラメータは値 1 つと X だけを、2 軸のパラメータは値 2 つと X・Y を受け、種類が合わなければ引数の誤りを返す。範囲の外の値は丸めずに渡す
+  - 表に無い名前は、その名前を含む誤りを返し、どのパラメータも動かさない
+  - 今の値の読み出しは、読むたびに nicxlive から取る（値を控えない）
+  - 拡大率と平行移動の設定を出し、有限でない値を引数の誤りで断る
+  - `param_test` の、Tick の要らない部分が緑になる: 表の順・名前と鍵での更新の読み返し・片方の軸だけの更新でもう片方が変わらないこと・表に無い名前・NaN と無限大・軸の数に合わない値・別の Puppet の鍵
+  - 場所: Linux でも確かめられる
+  - _Dispatch: standard — 設計の検査と更新の口を起こす_
+  - _Requirements: 7.3, 7.4, 7.5, 7.6, 7.7, 7.8, 7.9, 7.11, 7.12, 8.10_
+
+- [ ] 6.8 命令と共有バッファの読み口（Frame）を作る
+  - 命令の列・インデックスの列・3 本の共有バッファを借用で持つ読み口を作る。読み取りは nicxlive を呼ばず、何も描かず、GPU の資源も作らない
+  - 命令を 7 種類の列挙で区別し、受け取った順のまま返す。DrawPart・マスクの描画・DynamicComposite（開始と終了の両方）・ApplyMask（相手の種類と dodge）・BeginMask（ステンシルを使う印）の読み口を、設計の一覧の欄で出す
+  - テクスチャのハンドルは 0 を「無い」にして返す。ブレンドの種類は整数のまま返す。DrawPart と、相手がパーツの ApplyMask にパーツの番号を付ける
+  - 共有バッファを、単精度の浮動小数点数の列と頂点の数で返す。命令ごとに、頂点・UV・deform を頂点ごとの値で返す口と、位置と間隔を返す口を出す
+  - 窓の外へ持ち出せる写しを作る口を出す。写しは同じ読み口を返し、別のスレッドへ送れる型にする
+  - 単体テストで、手で組んだ命令と配列を読ませて、7 種類が順のまま返り、0 のハンドルが「無い」になり、頂点ごとの値が位置と間隔から自分で引いた値と同じで、写しの中身が借用と同じになる
+  - 場所: Linux でも確かめられる
+  - _Dispatch: standard — shim の構造体から、設計の読み口の一覧を起こす_
+  - _Requirements: 8.9, 9.1, 9.2, 9.3, 9.4, 9.5, 9.6, 9.7, 9.10, 9.11, 10.1_
+
+- [ ] 6.9 フレームの進行と命令の窓を作る
+  - フレームの開始・Tick・命令の窓を、設計の状態の図のとおりに進める。順を外した呼び出しは nicxlive を呼ばずに呼ぶ順の誤りを返す。フレームの開始はどの状態からでも受ける。Puppet の無い Renderer も同じ 3 段を踏める
+  - フレームの開始は viewport の幅か高さが 1 より小さいとき、Tick は経過秒が負か有限でないときに、nicxlive を呼ばずに引数の誤りを返す
+  - 命令の窓は、印を「命令の窓の中」にして命令を取り出し、利用者の関数に読み口とホストを借用で渡し、戻ったら Flush する。Flush は手放すときに働く見張りが呼び、利用者の関数が panic しても済ませてから panic を伝える。窓が閉じた直後に、後回しの後始末を実行する
+  - 読み口を作るときに、命令ごとの位置と数が共有バッファとインデックスの配列に収まることと、インデックスの値がその命令の頂点の数より小さいことを確かめる。収まらない命令が在れば、利用者の関数を呼ばずに Flush して nicxlive の失敗を返す
+  - Tick か取り出しの中の C++ の例外の後は、その Renderer を「後始末だけ受ける」状態にし、ほかの操作を誤りで断る
+  - 借用を窓の外へ持ち出すコードがコンパイルできないことを、文書の中の `compile_fail` のテストで確かめる
+  - `frame_test` が緑になる: 順を外した呼び出しの誤り・経過秒の検査・窓の中の panic の後で次のフレームが進むこと・窓の中から別の Renderer を呼ぶと `Reentrant`・窓の中で手放した Renderer が窓の後で後始末されること・写しの中身が借用と同じこと・拡大率が次の Tick の行列に効くこと
+  - `param_test` の残りが緑になる: 1 フレームに 2 回の更新で最後の値が効くこと・既定値から動かすと deform が変わること・ファイルからの読み込み（上流の道。生の束縛で直に呼ぶ）とメモリからの読み込みの結果が同じこと（`memory_load_matches_file_load`）
+  - 場所: Linux でも確かめられる
+  - _Dispatch: standard, effort high — 借用の寿命・panic をまたぐ Flush・状態の移りを、設計の図から組む_
+  - _Requirements: 7.3, 7.10, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8, 8.9, 8.10, 12.8, 14.3_
+
+- [ ] 6.10 ホストの失敗・panic・呼び直しを Renderer の操作へつなぐ
+  - shim の呼び出しから戻った所で、HostBridge の控えを見る。panic が在れば Renderer を「後始末だけ受ける」状態にして同じ panic を続け、失敗が在れば同じ状態にしてホストの失敗の誤りを返す。きっかけの操作は、パペットの読み込み・フレームの開始・命令の窓の 3 つ
+  - 読み込みの途中でホストが失敗したら、Puppet を後始末して、作らせたテクスチャを全部解放させる
+  - 「後始末だけ受ける」状態では、手放すこと・`close`・統計とホストの読み出しのほかを誤りで断る
+  - ホストの呼び返しの中から同じスレッドで安全な API を呼ぶと、nicxlive を呼ばずに `Reentrant` が返り、デッドロックしない
+  - `host_test` が緑になる: DrawPart の albedo の枠がホストの返したハンドルであること・0 の枠が「無い」・作成の n 回目で失敗するホストでの誤りとその後の拒否・更新の失敗も同じ扱いになること・読み込みの途中の失敗で作成と解放の数が合うこと・呼び返しの中の panic の持ち帰り・呼び返しの中からの呼び直しの誤り・後始末の後に作成と解放の数が同じこと
+  - 場所: Linux でも確かめられる
+  - _Dispatch: standard — HostBridge の控えを、Renderer の 3 つの操作の戻りへつなぐ_
+  - _Requirements: 6.5, 6.9, 9.3, 11.5, 11.6, 11.7, 11.10, 14.4, 14.5_
+
+- [ ] 7. 実物のモデルで照合し、上流の動きを確かめる
+- [ ] 7.1 命令の中身とパーツの表を、実物のモデルで確かめる
+  - `command_test`: 命令が 7 種類に分かれて上流が出した順のまま届く。DrawPart の欄（行列・色・不透明度・整数のままのブレンドの種類・テクスチャの 3 つの枠）、ApplyMask の相手の種類と dodge、BeginMask のステンシルの印、DynamicComposite の開始と終了の欄が読める
+  - 頂点ごとの読み口の値が、共有バッファを位置と間隔から自分で引いた値と同じになる。共有バッファが 3 本とも、単精度の浮動小数点数の列と頂点の数で返る
+  - 描き先の情報が 2 つのハンドルと viewport を返し、0 のハンドル（固定したコミットではブレンド）が「無い」になる
+  - `part_test`: DrawPart と、相手がパーツの ApplyMask の番号が全部パーツの表に在り、番号から名前を引ける。同じ名前のパーツ（Arch-chan に 6 組）が別々の番号で載る。同じファイルを読み直すと同じ番号になり、番号が読み込みから後始末まで変わらない
+  - テストの入口を分け合うので、群 7 のテストのタスクは並べて走らせない
+  - 場所: Linux でも確かめられる
+  - _Dispatch: standard — 設計が挙げた確かめを、実物のモデルの値で起こす_
+  - _Requirements: 9.1, 9.2, 9.4, 9.5, 9.6, 9.7, 9.9, 9.10, 10.1, 10.2, 10.3, 10.4, 10.5, 10.6_
+
+- [ ] 7.2 5 つのモデルの数を照合する
+  - 固定したコミットが `b406be4` から進んでいれば、先に 5 つのモデルの数を数え直す。要件 14 の表と違う値は差し替え、違いを Implementation Notes に書いて開発者へ報告する
+  - `model_count_test` が、5 つのモデルを 1 つずつ読み、パラメータを既定値のまま経過秒 1/60 で 1 フレーム進めて、パラメータ・命令・DrawPart・頂点（共有バッファの頂点の数）・インデックス・マスクの区間・DynamicComposite の数を表と照合する。表の数は、固定したコミットで測った値として持つ
+  - `empty08.inx` が誤りを返さず、0 件の命令を返す
+  - Linux で `model_count_test` が 5 つとも緑になる
+  - 場所: Linux でも確かめられる（MSVC での照合は 7.6）
+  - _Dispatch: mechanical — 設計と要件が値を決めたテストを置く_
+  - _Requirements: 14.1, 14.2, 14.6_
+
+- [ ] 7.3 2 つと 3 つの Renderer の照合を作る
+  - `multi_renderer_test`: 2 つの Renderer（Aka と Midori・別々の viewport）を 1 つずつ順に 6 フレーム進め、どちらも、命令の数と、DrawPart ごとの頂点と deform の値が、1 体だけで進めたときと同じになる。照合は命令ごとの値で行う（共有バッファの頂点の数は合計になるため）
+  - 片方の Puppet のパラメータを動かして両方を進めても、動かしていない方の deform が変わらない
+  - 3 つの Renderer にそれぞれモデルを読んで順に進め、どの Renderer も 1 体だけのときと同じ数の命令を返す。フレームを交互に進めても同じになる
+  - **2 体のどちらかが 1 体だけのときと違う値を返したら、先へ進まずに開発者へ報告する**（伺かは 2 体を同時に表示するので、パペットのシェルの一揃いが成り立たなくなる）
+  - Linux で `multi_renderer_test` が緑になる
+  - 場所: Linux でも確かめられる（MSVC での照合は 7.6）
+  - _Dispatch: standard — 1 体だけの基準と比べる照合を、命令ごとの値で組む_
+  - _Requirements: 6.10, 13.4, 14.16, 14.17, 14.18_
+
+- [ ] 7.4 誤りの種類ごとのテストを作る
+  - `error_test`: 誤りの種類ごとに 1 件ずつ起こし、型で区別できる（引数の誤り・nicxlive の失敗・ホストの失敗・呼ぶ順の誤り・表に無い名前・呼び直し・別のスレッド・後始末だけ受ける状態）
+  - 壊れたバイト列の読み込みが、panic せずに誤りを返す。失敗しうる操作の結果がどれも `Result` で返る
+  - Linux で `error_test` が緑になる
+  - 場所: Linux でも確かめられる
+  - _Dispatch: mechanical — 設計が種類と起こし方を決めたテストを置く_
+  - _Requirements: 12.1, 12.2, 12.3_
+
+- [ ] 7.5 上流の動きの 7 項目を確かめ、確かめ方を記録する
+  - `upstream_facts_test` に、設計の表「上流の動き」の右の列のテストを書く: 命令の窓の間はポインタが変わらない・`format` が `channels` と同じ値（1・3・4）・ホストの失敗の後は Renderer が後始末だけ受ける・共有バッファが x の列と y の列の 2 本・範囲の外の値が丸められずに残る・`latestInternal` が Tick で変わる・2 つ目の Puppet が断られる
+  - 物理が今の値を書き換えることと、実行時を作り直した後の最初のフレームが 1 回目と同じ値になることも確かめる
+  - コードを読んで確かめる項目は、固定したコミットの行で読み直す（設計の行の番号は `b406be4` の物）
+  - 7 項目ごとに、確かめ方（読んだファイルと行、または書いたテストの名前）を Implementation Notes に残す
+  - 結果が安全な API の約束（命令の窓・誤りの扱い・Renderer の数）と合わなければ、安全な API を結果に合わせ、要件と食い違う点を開発者へ報告する
+  - Linux で `upstream_facts_test` が緑になり、7 項目の答えと確かめ方が Implementation Notes に在る（クレートの文書へ書くのは 9.2）
+  - 場所: Linux でも確かめられる
+  - _Dispatch: standard — 上流のコードを読み、設計の答えをテストで確かめ直す_
+  - _Requirements: 7.9, 7.11, 13.1, 13.2, 13.3_
+
+- [ ] 7.6 MSVC で数と 2 体・3 体を照合する（M8）
+  - Windows の PC で、x64 と i686 の `cargo test -p nicxlive-sys -p nicxlive` を回す。5 つのモデルの数と、2 体・3 体の照合が Linux と同じになる（M8）
+  - 数が違えば、テストの表を差し替えて開発者へ報告する。**2 体の照合が赤になったら、先へ進まずに開発者へ報告する**
+  - ブランチを push し、下書きの PR の 7 つのジョブを緑にする（x64 と i686 は 2 つの CRT でテストの実行まで、ARM64 は 2 つの CRT でリンクまで、Linux はテストの実行まで）
+  - 4 つの的の C++ のビルドの時間と、Midori の 1 フレーム（Tick と取り出し）の時間を測る
+  - M8 の結果・測った時間・緑で終わった回の URL が Implementation Notes に在る
+  - 場所: Windows（MSVC）だけ。CI は GitHub Actions（ブランチの push が要る）
+  - _Dispatch: standard — MSVC の結果を Linux の値と比べ、違いを設計の決まりで扱う_
+  - _Requirements: 4.1, 4.7, 13.4, 14.1, 14.6, 14.16, 14.17, 14.18, 15.2, 15.3, 15.10, 15.11_
+
+- [ ] 8. ライセンス・公開の段・全体テストへ 2 クレートを足す
+- [ ] 8.1 同梱物のライセンスの全文と、ライセンスの検査の設定を足す
+  - `crates/nicxlive-sys/licenses/` に、nicxlive の `LICENSE`（BSD-2-Clause・Inochi2D Project と nijigenerate Project の著作権の表示）・Boost の `LICENSE_1_0.txt`・stb_image の表示・上流の imagefmt の `LICENSE`・上流の `core/licenses/` の 16 ファイルを置き、包みの `include` に入れる
+  - `license` の欄が、`nicxlive-sys` は `MIT AND BSD-2-Clause AND BSL-1.0`、`nicxlive` は `MIT` である
+  - `deny.toml` の `allow` と `about.toml` の `accepted` に `BSD-2-Clause` と `BSL-1.0` を足す（2026-12-23 に開発者が承認・要件 17.5）。`about.toml` の `clarify` で、`nicxlive-sys` のライセンスのファイルと SHA-256 を指す
+  - `cargo deny check` が緑になる。ほかのライセンスで止まったら、一覧を広げずにライセンスの名と持ち主を開発者へ示して止まる
+  - `cargo about generate` で `THIRD-PARTY-NOTICES.md` を作り直す。「Inochi2D Project」「nijigenerate Project」「Boost Software License」「stb_image」の字が載る。載らなければ、`about.hbs` に同梱物の固定の節を足して作り直す
+  - 場所: Windows の PC（全体テストと同じ道具 `cargo-deny`・`cargo-about` を使う）
+  - _Dispatch: standard — `clarify` が未検証で、載らないときの直し方を選ぶ_
+  - _Requirements: 17.1, 17.2, 17.3, 17.4, 17.5, 17.6, 17.8, 17.9_
+
+- [ ] 8.2 公開前の確認の道具と公開の段に 2 クレートを足す
+  - `tools/crates-io.ps1` の公開する一覧を `dola`・`wintf`・`wintf-winmsg-executor`・`nicxlive-sys`・`nicxlive` の 5 つにし、較正の見本に 2 クレートを足す。出す順は手で並べず、cargo に決めさせる今の形を保つ
+  - `.github/workflows/crates-io.yml` の冒頭の注記を 5 つに直し、段「公開前の確認」の制限を 60 分にする。認証は Trusted Publishing だけのまま変えない。M9 で `windows-latest` に C++ の道具が無いと分かっていれば、イメージを `windows-2025-vs2026` に替える
+  - 引数なしの `tools/crates-io.ps1`（包むだけ・ネットを使わない）が、較正と、2 クレートの判定「一覧」「欄」「版」「大きさ」を緑で通す
+  - `-Verify` を手で 1 回回し、2 クレートが包みの中身だけから組み立てられる（C++ のビルドを含む）ことを確かめる。crates.io へは何も出さない
+  - 2 つの包みがそれぞれ圧縮後 10 MB 以下で、`nicxlive-sys` の包みが上流のソース・Boost のヘッダー・stb_image・ライセンスの全文を含み、どちらの包みもテスト用のモデルを含まない（`cargo package --list` で見る）
+  - 場所: Windows（MSVC）だけ（公開の段と同じ OS で、`-Verify` が C++ をビルドする）
+  - _Depends: 3.2_
+  - _Dispatch: mechanical — 今の一覧と較正の見本に 2 つを足す_
+  - _Requirements: 2.4, 2.6, 2.7, 14.9, 16.1, 16.2, 16.3, 16.4, 16.5, 16.6, 16.7, 16.8_
+
+- [ ] 8.3 全体テストに、モデルの取り寄せと 2 つの検査を足す
+  - `tools/test-all.ps1` に、段 `puppet model fetch` を `sample fetch` の直後に足す。取り寄せが赤のときは、`sample fetch` が赤のときと同じ段を回さない。CI と同じコマンド（`pwsh -NoProfile -File tools/puppet-model-fetch.ps1`）を使う
+  - 検査の組に `nicxlive vendor check`（同梱の照合・ネットを使わない）と `puppet model fetch check`（取り寄せの道具の `-SelfTest`）を足す。冒頭の説明の段の一覧も直す
+  - 検査の組だけの形（`tools/test-all.ps1 -ChecksOnly -License`）が緑になる: 足した 2 つの検査・公開前の確認（5 つのクレート・ネットを使わない）・`cargo deny check`・`cargo about generate`（`THIRD-PARTY-NOTICES.md` に差が出ない）
+  - 段の並びと、取り寄せが赤のときに飛ばす段は、`sample fetch` の今の書き方と同じ形にする。2 クレートのテストを含む全体の 1 回（`-Format -License`）は、`/kiro-complete` が回す
+  - 場所: Windows（MSVC）だけ
+  - _Dispatch: mechanical — 今の段と検査の並びに、同じ形で足す_
+  - _Requirements: 2.9, 14.12, 14.13, 16.12, 17.6_
+
+- [ ] 8.4 ログが `tracing` へ届くことのテストと、見張りの例外を足す
+  - `log_test`: 壊れたバイト列を読ませて上流のログと失敗の文を出させ、出所 `nicxlive::native` の出来事として届くことを確かめる。shim が受け止めた例外の文も届く。UTF-8 でないバイトを含む文が、置き換え文字つきで届く。受け手が無いときも、読み込みの結果が変わらない
+  - テストは `tracing` の受け手を直に差す。2 クレートは `log-capture-kit` に依存できないためである
+  - ワークスペースの見張り（`crates/log-capture-kit/tests/with_default_guard_test.rs`）の例外の表に、`crates/nicxlive/tests/puppet/log_test.rs` の 1 件を理由つきで足し、件数の定数を 1 つ増やす（2 クレートの外のファイルを直す、境界をまたぐ作業である）
+  - `cargo test -p nicxlive --test puppet` と `cargo test -p log-capture-kit` が緑になる
+  - 場所: Linux でも確かめられる
+  - _Depends: 6.2_
+  - _Dispatch: standard — 受け手を差すテストと、見張りの例外の表を一緒に直す_
+  - _Requirements: 1.2, 12.4, 12.5, 12.6, 12.7_
+
+- [ ] 9. 文書と手順を直す
+- [ ] 9.1 (P) `nicxlive-sys` の README とクレートの文書を書く
+  - README を英語で書く: クレートの役割・前提の道具（C++20 のコンパイラ。MSVC の的は Visual Studio 2022 以降の C++ のビルドの道具、Linux は g++ 11 以降。CMake・libclang・Boost は要らない）・対応する的（3 つの MSVC の的と `x86_64-unknown-linux-gnu`。ほかの的の動きは約束しない）・固定したコミットと Boost の版・安全な API は `nicxlive` に在ること・nicxlive と nijilive と Inochi2D の名前と元の場所の URL
+  - 固定したコミットを上げる手順（ソースの入れ替え・同梱の照合・5 つの差の確かめ・4 つの的のビルドとテスト・モデルの数の数え直し・番号の書き直し）を README に書く
+  - クレートの文書に、固定したコミットの番号と Boost の版を書く。公開の定数に文書のコメントを付ける（1 行目は日本語、続きは英語）
+  - README の番号が `PIN.toml` と同じで、`tools/nicxlive-vendor.ps1 -Check` が緑になる
+  - 場所: Linux でも確かめられる
+  - _Boundary: CrateDocs（nicxlive-sys）_
+  - _Depends: 1.3_
+  - _Dispatch: standard — 設計が挙げた項目から英語の README を書く_
+  - _Requirements: 2.2, 2.10, 3.2, 4.6, 17.7, 18.1, 18.5, 18.6_
+
+- [ ] 9.2 (P) `nicxlive` の README とクレートの文書を書く
+  - README を英語で書く: クレートの役割・最小の例（Renderer を作り、モデルを読み、1 フレーム進めて命令を数える）・絵は描かないこと・対応する的・ライセンス・nicxlive と nijilive と Inochi2D の名前と URL。クレートの文書が README を取り込み、例のコンパイルを文書のテスト（`no_run`）で確かめる
+  - クレートの文書に書く: 1 フレームの手順・命令の窓の決まり・テクスチャのホストの決まり（`format` の値の範囲とチャネルの数との関係・呼び返しが呼ばれる時点・呼び返しの中から安全な API を呼び直せないこと・ホストを Renderer の間で入れ替えないこと）・スレッドの決まり・Renderer と Puppet の数（1 つの Renderer に 1 体。2 体以上は Puppet ごとに Renderer を作る）・共有バッファの並びと、位置と間隔の単位
+  - 7.5 で確かめた上流の動きの 7 項目の答えを書く。範囲の外の値を nicxlive がどう扱うか・今の値が変わる時点・ファイルに UUID の無いノードの番号が読み込みのたびに変わりうること・信頼できないモデルを読むときの限界・上流の計測の行（`NJCX_PROFILE=1`）が `tracing` を通らないことも書く
+  - 公開の型と関数の全部に文書のコメントを付ける（1 行目は日本語、続きは英語）
+  - `cargo test -p nicxlive --doc` が緑になり、文書のコメントの無い公開の項目が 0 件で、`DOCS_RS=1 cargo doc -p nicxlive-sys -p nicxlive` が通る
+  - 場所: Linux でも確かめられる
+  - _Boundary: CrateDocs（nicxlive）_
+  - _Depends: 7.5_
+  - _Dispatch: standard — 設計が挙げた決まりと、確かめた答えから文書を書く_
+  - _Requirements: 4.6, 6.11, 7.9, 7.11, 9.8, 10.8, 11.8, 13.1, 17.7, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7_
+
+- [ ] 9.3 (P) crates.io の手順書と `release` スキルの手順を 5 つのクレートに直す
+  - `doc/crates-io-publish.md` に書く: 出すクレートは 5 つ・2 クレートの最初の版は、この spec が `main` に入った後、次のリリースの前に、開発者が手元から出すこと（出すコミットは `main` の先頭・版はそのときのワークスペースの版・出す前に手元で `-Verify` を緑にする）・最初の版を出した後の 2 クレートの Trusted Publishing の設定・出さないまま次のリリースを打つと公開の段が 1 度止まり、その回はほかの 3 クレートも上がらないこと・公開の段の機械に要る前提の道具（C++ のコンパイラ）
+  - `release` スキルの手順（`procedure.md` と `SKILL.md`）を直す: 版上げで動かす根の `Cargo.toml` の行を 4 行にし（段 1.3・2.1・3.2・5.1 と再開の表）、公開の段と公開後の確かめで 5 つのクレートを扱う
+  - 2 つの文書に「3 つのクレート」「3 行」の古い記述が残らない
+  - 場所: Linux でも確かめられる
+  - _Boundary: PublishStage（手順書と release スキル）_
+  - _Depends: 8.2_
+  - _Dispatch: mechanical — 設計が挙げた行と項目を、今の文書の形に合わせて直す_
+  - _Requirements: 16.9, 16.10, 16.13_
+
+- [ ] 9.4 (P) steering と根の README に 2 クレートを書く
+  - `.kiro/steering/tech.md` の「crates.io への公開」: 出すクレートに 2 つを加え、版上げで動かす行の説明を 4 行に合わせる
+  - `tech.md` の「Testing」: PR で走る CI が的のビルドの CI の 1 つであること・走る条件（7 つの `paths` と手での起動）・CI が赤の PR はマージしないこと・全体テストの新しい段と検査を書く。「Required Tools」に C++ のビルドの道具を書く
+  - `.kiro/steering/structure.md` に、2 クレートと `vendors/puppet_models/` の項を足す
+  - 根の `README.md` の「前提」に、Visual Studio の C++ のビルドの道具（MSVC・C++20）が要ることを書く
+  - 4 つの節と 2 つの項を読めば、出すクレートが 5 つ・版の行が 4 行・PR で走る CI が 1 つと分かる
+  - 場所: Linux でも確かめられる
+  - _Boundary: steering（tech.md・structure.md）と根の README_
+  - _Dispatch: mechanical — 設計が挙げた節に、決まった内容を足す_
+  - _Requirements: 15.12, 16.11_
+
+- [ ] 9.5 (P) `/kiro-complete` の手順に、PR の使い回しと CI の緑待ちを足す
+  - `.claude/skills/kiro-complete/SKILL.md` と `.kiro/steering/workflow.md` に 3 つを足す: 今のブランチの PR が既に在れば、新しく作らずに使い回す（下書きなら、マージの前に下書きを外す）・その PR に CI の検査が在れば、全部が緑になるのを待ってからマージする・緑を待つ間もマージの机を持つ
+  - CI の検査が赤で終わったら、マージせずに止まり、赤のジョブを報告する手順にする
+  - CI の検査の無い PR（2 クレートに触らない spec）の手順が今のまま変わらない
+  - 2 つの文書を読めば、PR が在るときの分かれ道と、赤のときの止まり方が分かる
+  - 場所: Linux でも確かめられる
+  - _Boundary: 完了の手順（kiro-complete の SKILL.md・workflow.md）_
+  - _Dispatch: standard — 今の完了の手順に、PR と CI の分かれ道を足す_
+  - _Requirements: 15.9, 15.13, 15.14_
+
+- [ ] 10. 完了の前の確かめと申し送りを整える
+- [ ] 10.1 最後の形の 2 クレートで、4 つの的の CI を緑にする
+  - Windows の PC で、`cargo test -p nicxlive-sys -p nicxlive`・`cargo check --workspace --all-targets`・`cargo fmt --all -- --check`・`cargo test -p log-capture-kit`・`tools/nicxlive-vendor.ps1 -Check` を緑にする
+  - ブランチを push し、下書きの PR の先頭のコミットで、的のビルドの CI の 7 つのジョブが全部緑で終わる。赤のジョブが在れば、失敗した的と段を読んで直す
+  - 完了のマージは、この PR を使い回し、7 つのジョブの緑を待ってから行う（9.5 で直した `/kiro-complete` の手順）
+  - 緑で終わった回の URL が Implementation Notes に在る
+  - 場所: Windows（MSVC）だけ。CI は GitHub Actions（ブランチの push が要る）
+  - _Dispatch: standard — 最後の差分で出た赤を、的と段から直す_
+  - _Requirements: 4.1, 4.7, 15.1, 15.5, 15.9_
+
+- [ ] 10.2 完了の報告の申し送りを整える
+  - 報告で開発者に頼むことを書く: 2 クレートの最初の版の公開（`main` に入った後・次のリリースの前・手元から）と、2 クレートの Trusted Publishing の設定
+  - 報告に入れる: この spec の間は crates.io へ何も出していないこと・MSVC で測った値（M1〜M10）と直した所・要件 14 の表と違った数・上流の動きの確かめが要件の約束と食い違った点
+  - 申し送りの文が Implementation Notes に在り、`/kiro-complete` の報告へそのまま写せる
+  - 場所: Linux でも確かめられる
+  - _Dispatch: mechanical — 記録した値を、決まった項目へ並べる_
+  - _Requirements: 13.3, 14.6, 16.8, 16.14_
+
+## Implementation Notes
+
+- （実装の記録をここへ足す: 固定したコミットと上流の差・MSVC で測った値 M1〜M10・緑で終わった CI の回の URL・要件 13 の 7 項目の確かめ方・要件 14 の表と違った数・完了の報告の申し送り）
