@@ -113,7 +113,7 @@ graph LR
 | 5（決め 6） | 同じ本体側名が 2 体居るときの宛先 | 1 体だけ。表示中、ほかは起きた順の先頭 | `session/other_ghost_target.rs` の `pick_one` をコミュニケートで使わず、`session/communicate.rs` で選ぶ |
 | 6（決め 12） | 台本の無い応答（204・空の台本）の宛先へ送るか | 送らない | 空の台本は `verdict` の表。204 も送るなら、`client/client.rs` の `map_get_result` が値を捨てる所から直すので、開発者に報告する |
 | 7 | 受け手がパッシブモード・インダクションモードの間に、SSP が `OnCommunicate` を届けるか | 届けない（正典が `OnRaiseOtherFailure` に `passivemode`・`inductionmode` を置く `\![raiseother]` と同じ） | 2 つのモードは `surface-restore-event` が作る。後に着地した側が、受け手の kanade の断りをコミュニケートにもつなぐ。届けるのが正しければ、`kanade/other_ghost.rs` の `communicate` の欄を見て断りから外す |
-| 8（仮 13〜15） | `MarkerSend` の在る・無い話しかけと、`Marker` の付いた返事で、受け手のマーカーに何が出るか。いつ消えるか。`Marker` だけの応答で印の絵も出るか。`OnCommunicate` の要求に `Marker` の見出しが付くか | 在れば `MarkerSend`、無ければ `from 送り手`。返事の `Marker` が勝つ。次の台詞で消える。絵も出る。要求には付かない | 何を出すかは `kanade/schedule/communicate.rs` の `marker_show` の 1 つの関数。消える時と絵は `balloon-markers` の `StatusState`・`StatusPlan`。要求の見出しは `kanade/communicate.rs` |
+| 8（決め 13〜15） | `MarkerSend` の在る・無い話しかけと、`Marker` の付いた返事で、受け手のマーカーに何が出るか。いつ消えるか。`Marker` だけの応答で印の絵も出るか。`OnCommunicate` の要求に `Marker` の見出しが付くか | 在れば `MarkerSend`、無ければ `from 送り手`。返事の `Marker` が勝つ。次の台詞で消える。絵も出る。要求には付かない | 何を出すかは `kanade/schedule/communicate.rs` の `marker_show` の 1 つの関数。消える時と絵は `balloon-markers` の `StatusState`・`StatusPlan`。要求の見出しは `kanade/communicate.rs` |
 | 9（要件 10） | SHIORI/2.x の相手とのコミュニケートの全部（「SHIORI/2.x の分」の表） | 決めない | 測った後に本書へ足す |
 
 測り方は、SSP で里々のポストとクローディアを並べ、`ssp_shiori_log.txt` の要求を全部写す。1・2・5・6 は、応答に `Reference0` を付けて決まった台本を返す測り用の辞書を、検体の写しに書いて使う。SSP の版も書く。
@@ -805,3 +805,9 @@ pub(crate) enum LineupChange {
 5. **起動の相**: `BootLineup` を足す。
 6. **応答の番号の上限**: 255。
 7. **名前の扱い**: 宛先の後ろの空白は残して字面で比べる。本体側名が同じ別のゴーストへの切り替えでも、顔ぶれを送る。送り手に本体側名が無ければ、Reference0 と `Sender` を空にして送る。
+
+範囲を広げた後に、次の 3 件も推奨どおりに確定した（同じ日）。
+
+8. **`MarkerSend` の無い話しかけ**: 受け手の返事に `from 送り手の本体側名` を出す。
+9. **返事の `Marker` と送り手の `MarkerSend`**: 返事の `Marker` を出す。
+10. **消える時と優先**: 次の台詞が始まるまで出す。`Marker` と `MarkerSend` の字は `\![set,balloonmarker]` の字に勝ち、`from 送り手` は譲る。

@@ -86,13 +86,13 @@
 | 決め 10 | 受け手が `sstp.allowcommunicate,0` を書いていれば、送らずに記録する | 正典 6 は応答の `Reference0` での送信も `COMMUNICATE` の頁で扱う。無視すると作者の意思に反する | 4.6 |
 | 決め 11 | `SenderType` は `internal,communicate`、`Sender` は送り手の本体側名、`Surface` の表示していない側の番号は `-1` にする | `\![raiseother]` の `internal,raise` と、測った `Sender` に倣う。`-1` は要件 5.3 にそろえる | 3.3・3.4 |
 | 決め 12 | 台本の無い応答（204・空の台本）に宛先が在っても送らない。204 の宛先は記録もしない | 再生し終える台本が無い。204 の宛先は、kanade に届く前に応答ごと捨てられる | 2.5・6.3 |
-| 仮 13 | `MarkerSend` が無ければ、受け手の返事の台詞に `from 送り手の本体側名` を出す | 正典 6 は応答の `Reference0` での送信も SSTP の `COMMUNICATE` として扱い、正典 12 は SSTP の台詞の既定の表示を「from 送信元」とする | 9.3 |
-| 仮 14 | 受け手の返事に `Marker` が在れば、送り手の `MarkerSend` より優先する | 正典に順の決まりが無い。`Marker` は、その台詞のために受け手の作者が書いた字である | 9.4 |
-| 仮 15 | マーカーは、次の台詞が始まるまで出す。`\C` で続ける台詞も「次の台詞」と数える | 正典は消える時を書いていない。`balloon-markers` の決めと同じ | 9.6 |
+| 決め 13 | `MarkerSend` が無ければ、受け手の返事の台詞に `from 送り手の本体側名` を出す | 正典 6 は応答の `Reference0` での送信も SSTP の `COMMUNICATE` として扱い、正典 12 は SSTP の台詞の既定の表示を「from 送信元」とする | 9.3 |
+| 決め 14 | 受け手の返事に `Marker` が在れば、送り手の `MarkerSend` より優先する | 正典に順の決まりが無い。`Marker` は、その台詞のために受け手の作者が書いた字である | 9.4 |
+| 決め 15 | マーカーは、次の台詞が始まるまで出す。`\C` で続ける台詞も「次の台詞」と数える | 正典は消える時を書いていない。`balloon-markers` の決めと同じ | 9.6 |
 
-仮 13〜15 は、2026-12-23 に範囲を広げた後の仮の決めで、設計の話し合いで確かめる。
+決め 13〜15 は、範囲を広げた後の話し合い（2026-12-23）で決めた。
 
-SSP で測れば決まるのは、決め 3・4・5・6・7・11・12 と仮 13〜15 である。測ることを実装の最初のタスクに置き、違えば該当の要件だけを直す。決め 3 と 4 が違ったときは設計の骨組みも変わるので、開発者に報告してから直す。
+SSP で測れば決まるのは、決め 3・4・5・6・7・11・12・13〜15 である。測ることを実装の最初のタスクに置き、違えば該当の要件だけを直す。決め 3 と 4 が違ったときは設計の骨組みも変わるので、開発者に報告してから直す。
 
 ### brief の記述のうち、今の `main`（`e501787`）で違うもの
 
@@ -238,10 +238,10 @@ SSP で測れば決まるのは、決め 3・4・5・6・7・11・12 と仮 13�
 #### Acceptance Criteria
 1. When SHIORI が台本と一緒に空でない `Marker` を返す, the areka shall その台本を再生し始めるときに、その文字列をそのゴーストのバルーンのマーカーに出す。
 2. When 宛先のある台本の応答に空でない `MarkerSend` が在り、受け手が `OnCommunicate` に台本を返す, the areka shall その返事を再生し始めるときに、`MarkerSend` の文字列を受け手のバルーンのマーカーに出す。
-3. When `MarkerSend` の無い `OnCommunicate` に受け手が台本を返す, the areka shall その返事を再生し始めるときに、`from ` に送り手の本体側名を続けた文字列を受け手のバルーンのマーカーに出す。送り手に本体側名が無ければ何も出さない（仮 13）。
-4. When 受け手の返事の応答に空でない `Marker` が在る, the areka shall `MarkerSend` と送り手の名前の代わりに、`Marker` の文字列を出す（仮 14）。
+3. When `MarkerSend` の無い `OnCommunicate` に受け手が台本を返す, the areka shall その返事を再生し始めるときに、`from ` に送り手の本体側名を続けた文字列を受け手のバルーンのマーカーに出す。送り手に本体側名が無ければ何も出さない（決め 13）。
+4. When 受け手の返事の応答に空でない `Marker` が在る, the areka shall `MarkerSend` と送り手の名前の代わりに、`Marker` の文字列を出す（決め 14）。
 5. If 応答に宛先が無い、または要件 2・4・6 で `OnCommunicate` を送らない, the areka shall `MarkerSend` を使わない。
-6. The areka shall 要件 9.1〜9.4 の文字列を次の台詞が始まるまで出す。`Marker` と `MarkerSend` の文字列は `\![set,balloonmarker]` の字より優先し、`from 送り手の本体側名` は `\![set,balloonmarker]` の字が在ればそれに譲る（仮 15・正典 12）。
+6. The areka shall 要件 9.1〜9.4 の文字列を次の台詞が始まるまで出す。`Marker` と `MarkerSend` の文字列は `\![set,balloonmarker]` の字より優先し、`from 送り手の本体側名` は `\![set,balloonmarker]` の字が在ればそれに譲る（決め 15・正典 12）。
 7. The areka shall 資源の問い合わせ・[NOTIFY]・`OnTranslate` への応答の `Marker` と `MarkerSend` を使わない。
 8. The areka shall `Marker` も `MarkerSend` も無い、コミュニケートでない台詞のマーカーを、`balloon-markers` の動きから変えない。
 
