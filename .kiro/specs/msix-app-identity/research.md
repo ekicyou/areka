@@ -322,7 +322,7 @@ brief は `areka-session` も候補に挙げているが、中継は `areka-sess
 
 未決事項 6（`areka` と打ったときにどちらが立つか）は、コードに関わらない。仮の答えのままでよい。
 
-### 9.2 設計で決められる
+### 9.2 設計で決められる（2026-12-23 に決めた。答えは 11.1）
 
 1. 判定の置き場。推し: `areka-user-data`（5.1 の C）。
 2. 専用のフォルダの場所の取り方。推し: ファミリー名から組む（3.2 の A）。
@@ -347,3 +347,56 @@ brief は `areka-session` も候補に挙げているが、中継は `areka-sess
 - 別名: `MicrosoftDocs/windows-dev-docs` の `hub/apps/desktop/modernize/desktop-to-uwp-extensions.md`、`MicrosoftDocs/winrt-related` の `element-uap3-appexecutionalias.md`
 - 上流のソース: crates.io の `windows-reactor` 0.101.0・`windows-core` 0.101.0・`windows-bindgen` 0.103.1
 - 別名のファイルの形・子のプロセスの報告・`%TEMP%` の実験: 検索結果の要約だけを読んだ（[Inside MSIX](https://devblogs.microsoft.com/insidemsix/activation-via-command-line/)・[Cygwin のメーリングリスト](https://sourceware.org/pipermail/cygwin-patches/2021q1/011255.html)・[MSIX のフォーラム](https://techcommunity.microsoft.com/t5/msix/are-child-processes-quot-break-away-quot-or-not-by-default/m-p/1671578)・[Advanced Installer](https://www.advancedinstaller.com/msix-temp-folder-access.html)）。二次の資料なので、根拠にはしていない
+
+## 11. 設計で決めたこと（2026-12-23・`/kiro-design`）
+
+- **調べの種類**: 今の仕組みを広げる形なので、結び目だけを読む軽い調べ。Windows の文書は 3 節の結果を使い、新しくは調べていない。
+- **使ったスキル**: `japanese-writing`（文の書き方）。`.kiro/steering/logging.md`（記録のレベルと欄）。
+- **番号の読み替え**: この文書の 1〜8 節は、直す前の要件の番号で書いてある。今の要件では、3.3 が「`initial_install.nar` を見ない」、3.4 が「写せないとき」、2.9 が「identity の無い中継」、7.5 が「先に測る」、7.6 が「違えば設計を直す」。
+
+### 11.1 9.2 の答え
+
+| 9.2 の番号 | 決めたこと |
+|---|---|
+| 1 | `areka-user-data` の `package.rs`。areka へは `areka-session` の `package.rs` を通して配る |
+| 2 | ファミリー名から組む。フォルダが無ければ「取れない」 |
+| 3 | `GetCurrentPackagePath` と比べる。両方を `canonicalize` してから部品ごとに比べる |
+| 4 | `readonly::engage` の後、`log_file::start()` の前（`write_failure::check_user_root`） |
+| 5 | `LocalState` の直下。1 段置くとパスが長くなり、フォルダの在否で「取れない」を見分けられなくなる |
+| 6 | 使える環境変数 → `LocalState` → 使えない。MSIX 版では winget の控えと書けるかを見ない |
+| 7 | `RuntimeCheck::SkipPackaged` と `RuntimeReport::Skipped`。「無いふり」を先に見る |
+| 8 | `BridgeCommand`（隣・別名・分からない）。別名の在否はページを開くたびに見る |
+| 9 | 分ける。判定は `package_run`、置き場は今の `user_data_layout` |
+| 10 | 値を渡す。環境変数の口は作らない |
+
+### 11.2 コードを読んで足した発見
+
+- **切替の写しの失敗は、今の順番では「今のゴーストを続ける」にできない**。`accept_switch`（`ghost_switch_entry.rs`）は kanade へ切替を送ってから `switch_copy::start` を呼ぶ。失敗が分かるころには前のゴーストが止まっている。落ちた切替先が既定のゴーストなら致命になる（`ghost_switch_boot.rs`）。→ MSIX 版では送る前に写す。
+- **2 体目以降は `boot_extra_seat_with` を必ず通る**（`ghost_seat_extra.rs`）。呼び出し・復元・引数の 3 つとも、起こす直前の 1 か所で断れる。`switch_copy.rs` と `ghost_call.rs` は変えなくてよい。
+- **入れる先は、先頭の根が消えていると次の根になる**（`CatalogDestinations` の `head_skipped`）。写しの失敗とは別に、入れ先へ書く道がもう 1 つある。→ 答えの出口で断る。空のパスを返せば `areka-nar` が「根が実在しない」で断る（`areka-nar/src/install.rs` の `create_at`）。シェルに同じ前例がある。
+- **更新には「対象を断る」道が既にある**（`refuse_alias`・語は `readonly`）。写しに失敗した対象にも同じ印を付ける。
+- **位置の引数と `--ghost` の絶対パスは写さない**（`boot_config.rs` の `resolve_boot_with`）。入れ先の中を直に指されると入れ先で動くので、起動の口で断る。
+- **並びに利用者ごとの置き場の印が無いのは `AREKA_ROOT` を設定したときだけ**（`listed_from`）。要件 3.1 の対象外を、環境変数を読み直さずに見分けられる。
+- **`main.rs` の本文を見る試験の前例**がある（`readonly_body_tests.rs`・`main_winapp_log_tests.rs`）。起動の順をこの形で固定する。
+- **中継は Claude の identity を受け継ぐかもしれない**。その場合も「別のアプリの物」になり、`AppxManifest.xml` の印で控えなしになる。
+
+### 11.3 比べた案
+
+| 決め事 | 採らなかった案 | 理由 |
+|---|---|---|
+| 入れ先を守る方法 | `copy_for_write` の答えを `Result` に変える | 今の呼び手と試験が全部変わり、zip 版の道にも触る。被せる 1 段なら zip 版は今の関数のまま |
+| 同 | 写しに失敗したら、まだ無い写し先のパスを返す | 後の段で「ゴーストが無い」という別の告知になり、理由が伝わらない |
+| 使えない置き場の表し方 | `Layout` を列挙に変える | 読み手と試験が多い。欄 1 つなら、読むのは起動の口だけで済む |
+| 入れ先に居る印 | `WindowsApps` のパス | `-Register` のフォルダと、別のドライブの入れ先を取りこぼす |
+| 切替の写し | 背景で写し、終わったら要求を出し直す | 待つ間の新しい状態が増える。写しは 1 回だけなので、測って長ければ替える |
+| help へ渡す物 | 関数を渡す | 値と、試験で差し替えられる確かめに分ける方が読みやすい |
+
+### 11.4 まとめ直し
+
+- **同じ問題としてまとめた物**: 写しの失敗・並びの順・根の消失・直の指定は、どれも「書く先が入れ先になる」という 1 つの問題なので、`refuse_inside` 1 つで見る。
+- **既にある物を使った所**: 告知（`AlertScene::MemoryWrite`）・控えなしの道・更新の断り・`exe_dir` が `None` なら `initial_install.nar` を見ない決まり。
+- **作らなかった物**: 新しいクレート・identity を読む trait・新しい告知の文面・WinRT の束縛・判定を替える環境変数。
+
+### 11.5 残るリスク
+
+外れると骨組みが変わる前提は、design.md の「実機の測り」の表の M1・M2・M5・M6・M17。M17 のほかは最初のタスクで測る。
