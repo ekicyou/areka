@@ -270,3 +270,74 @@ W2 と W8 は初回の提出（`msix-store-release` の開発者の作業）で�
 14. 自動テストを `package check` の段に混ぜるか、段を足すか。
 
 設計へ持ち越す調べ物: W1〜W7、`ghost/pasta-in-windows` のファイル名、`makepri` の設定ファイルの形、`appcert.exe` の報告書の見本。
+
+## 10. 設計の記録（2026-12-23・`/kiro-spec-design`）
+
+### 10.1 Summary
+
+- **Discovery Scope**: Extension（`tools/package.ps1` への追加）。ギャップ分析が外の事実を調べ終えていたので、軽い調べ（light）で足りない所だけを足した。
+- **Key Findings**:
+  - `.msix` の中身は、`Test-ZipContent` を広げなくても、判定済みの zip との突き合わせだけで判定できる。
+  - Sandbox の判定は、環境変数も標準出力も使わず、ログのファイルだけでできる。W5 の答えに左右されない。
+  - `package.ps1` は読み込むとビルドが始まるので、手元の確かめと共有する関数を別のファイルへ移す必要がある。
+
+### 10.2 足した調べ
+
+| 調べた事 | 分かった事 | 確かさ |
+|---|---|---|
+| 設計の雛形が SDK のスキーマを通るか | 印に値を入れ `rescap` の行を外した形が通った。`.exe` の無い別名・`uap:Capability` の `userNotificationListener`・`ar_eka` の Name・`CN=` の無い Publisher は落ちた。読めない参照と、Python の検証器が読めない正規表現を落として回した | 【確】 |
+| Identity の形の決まり | `ST_PackageName`・`ST_Publisher_2010` の正規表現を読み、`CN=a, O="b, inc"` が当たり、`CN=a,O=b`（空白なし）が外れることを確かめた | 【確】 |
+| 束のマニフェストの形 | `BundleManifestSchema2013.xsd` に `Bundle/Identity@Version` と `Packages/Package@Architecture`・`@FileName`・`@Type` がある | 【確】 |
+| PRI の設定ファイルの形 | [CPython の `RESOURCES_XML_TEMPLATE`](https://raw.githubusercontent.com/python/cpython/v3.13.5/PC/layout/support/appxmanifest.py)。`<packaging>` に分ける指定がある。省けるかは確かめていない | 【確】／省けるかは【推】 |
+| Sandbox が在るかの見方 | winget-pkgs の `SandboxTest.ps1` は `Get-Command 'WindowsSandbox'` で見て、終わりの印に `done` のファイルを置く | 【確】 |
+| PowerShell 7 の `Appx` | 直に読むと失敗する報告があり、`-UseWindowsPowerShell` が定番の逃げ道。Windows 11 ではそれも失敗したという報告が 1 件ある（W15 に足した） | 【抜粋】 |
+| WACK の報告書の形 | 書いた文書は見つからない。W12 のまま | 【推】 |
+| `Remove-AppxPackage -PreserveApplicationData` の注記 | 元の文書を開けず、食い違いは解けなかった。W9 のまま | 【抜粋】 |
+| ログの既定の細かさと共有 | `log_history.rs` の `env_filter` は未設定なら info。`log_file.rs` は読み書きの共有で開く。名前は `areka-YYYY-MM-DD.log` | 【確】（コード） |
+| 同梱の `.nar` のファイル名 | `emo2`・`StayseeBalloon`・`areka-balloon` に空のフォルダと 0 バイトのファイルは無い。ASCII の外の名前は `頬差分.pdn` の 1 つ。`pasta-in-windows` は手元に無く、確かめていない | 【確】 |
+| 隣の spec の設計 | `origin/main` に `msix-app-identity`・`msix-store-release` の `design.md` は無い | 【確】 |
+
+### 10.3 Synthesis
+
+- **Generalization**: 「依存のフレームワークのファイルを選ぶ」は、入れるとき（要件 7.4・7.6）と Sandbox（8.3）で同じ仕事なので、`Find-FrameworkFiles`・`Get-MissingFrameworks` にまとめた。違いは、入っている物を数えるかだけ。
+- **Build vs. Adopt**: 包む・署名・検査は Windows SDK の道具を直に呼ぶ。`winapp` CLI は中で同じ道具を呼ぶだけで、道具が 1 つ増えるので採らない。マニフェストの組み立てに外部ライブラリは使わない。
+- **Simplification**:
+  - `Test-ZipContent` に MSIX の引数を足す案をやめ、突き合わせの判定にした。
+  - 44・50・150 の絵のコミットと、その見張りのテストをやめ、包むたびに縮める。
+  - `tools/test-all.ps1` に段を足さない。
+  - Sandbox の `wsb` CLI は使わない。中から終わらせる形なら、どの版の Windows でも動く。
+
+### 10.4 Design Decisions
+
+#### Decision: `.msix` の判定を zip との突き合わせにする
+- **Context**: 要件 6.1・6.3。zip の判定の許可の並びは `Test-ZipContent` の中に直接書いてある。
+- **Alternatives Considered**: ⑴ `Test-ZipContent` に外す一覧と管理用のファイルの引数を足す／⑵ 判定済みの zip と、項目の並びとバイトを比べる。
+- **Selected Approach**: ⑵。
+- **Rationale**: zip だけの道を触らない（要件 1.1）。バイトが同じことは要件 1.4 の証拠にもなる。同梱物が増えても MSIX の側を直さずに済む。
+- **Trade-offs**: zip の判定に漏れがあれば MSIX にも漏れる。機械種別と取り込み表は、`.msix` から読み直さずにバイトの一致で示す。x64 に Arm の物が無いことだけは直に見る（M3）。
+
+#### Decision: 絵を包むたびに縮める（5.3 節の推し「ウ＋コミット」から変えた）
+- **Context**: 要件 6.2 は、今のアイコンから作ることを求める。
+- **Selected Approach**: `targetsize` は今の PNG を写し、44・50・150 は `app.png` から縮める。
+- **Rationale**: 作り忘れの見張りが要らない。ストアも WACK も、回ごとに絵のバイトが同じことを求めない。
+- **Trade-offs**: GDI+ の版で絵がわずかに変わり得る。
+
+#### Decision: Sandbox の判定をログのファイルだけでする
+- **Context**: 別名で起こした areka に環境変数と標準出力が届くかは分からない（W5）。
+- **Selected Approach**: 中では起こして 90 秒待ち、ログを写すだけ。判定は外の `Test-RunLog` がして、要件の 3 つの行だけを使う。
+- **Rationale**: 5.1 の側に日本語の目印を持ち込まない。目印は 1 か所のままで済む。
+- **Trade-offs**: 合格でも毎回 90 秒かかる。
+
+#### Decision: `-Msix` のときだけ MSIX の完成品に触る
+- **Context**: 要件 1.1 と 1.8。
+- **Selected Approach**: 指定なしの回は、前の `.msix` を消しも作りもしない。指定ありの回は、CPU 種別が 1 つでも束と upload を消す。
+- **Trade-offs**: 指定なしで回した後は、新しい zip の隣に古い `.msix` が残り得る。
+
+### 10.5 Risks & Mitigations
+
+- 骨組みが変わる値は見つからなかった。W1 の arm64・W4・W6・W10 は、外れると要件かアプリの側の決めに戻る（設計の表の ⚠）。測るのを最初のタスクに置く。
+- PowerShell のコードは 1 行も実行していない。純関数と自動テストを先に書き、Windows で `package.ps1 -SelfTest` を通してから包む段に進む。
+
+### 10.6 設計の見直しの結果
+
+`design-review-gate.md` の機械の検査（要件 66 項目の対応・境界の節・ファイルの置き場・部品の漏れ）を通した。直したのは 1 回で、言い回し 2 つと、移した定数の置き場を `Get-Help` に書くことの 3 点。
