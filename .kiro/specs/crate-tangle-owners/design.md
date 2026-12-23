@@ -182,7 +182,7 @@ graph TD
 
 着手の時点で**実装が着地していない** spec だけ、次の文を直す。着地していれば文書は直さず、コードを直す（最初の 2 本は C4、残りは表の右端）。行番号は動くので、引用した字で探す。`completed/` の下と、`research.md`・`design-validation.md`・`provisional-*.md` は記録なので触らない。
 
-要件 1.7 が求めるのは最初の 2 本である。残る 5 本は、文書を直さずに実装すると C8 の見張りが失敗するので、同じ時に直す。
+最初の 2 本は配置の部品の置き場、残る 5 本は再公開を直す。5 本は、文書を直さずに実装すると C8 の見張りが失敗する。**この表は 2026-12-23 の控えである。着手の時点で、下の「探す字」と配置の `areka-ghost` の字で全部の未完了の spec を引き直し、一覧を作り直す。** 増えた spec も同じ決まりで直す。
 
 #### composite-shell
 
@@ -249,7 +249,7 @@ graph TD
 | `shiori-capability-notify` | `design.md`「`areka_shiori_client` の名前を書いてよいのは、今までどおり `shiori/real.rs` だけ。」 | 「通信の型を引いてよいのは `shiori/real.rs` だけ。`announced_references` は `events_baseware.rs` が持ち主から引く。」 | `real.rs` の再公開を消し、`events_baseware.rs` が引く |
 | 〃 | 向きの文と構成図の `real.rs` の段、変えるファイルの `real.rs` の行 | 消し、`capability.rs` から `events_baseware.rs` へ直接つなぐ | 〃 |
 
-この後に着地した設計が同じ形の再公開を足していれば、同じ決まりで直す。探す字は、`areka-sakura`・`areka-kanade`・`areka-ghost` の近くの「再公開」「再輸出」「再び公開」「`pub use`」と、`contract.rs`・`sink.rs`・`real.rs` である。
+**探す字**: 再公開は、`areka-sakura`・`areka-kanade`・`areka-ghost` の近くの「再公開」「再輸出」「再び公開」「`pub use`」と、`contract.rs`・`sink.rs`・`real.rs` である。
 
 - **`MCP_PASS_THRU` を使うのは誰か**: areka-kanade の外で使うのは、areka の `mcp/query_shiori.rs` だけである。areka は頭の字を知らなくてもよい。areka-kanade が自分の関数 `PassThru::mcp` を出せば、再公開も、areka から areka-shiori-client への本番の依存も要らない。`sstp-receive` は、同じ形の関数を 1 つ足せばよい。
 - **`real.rs` に絞る決まり**: 今の `shiori/mod.rs` の説明が絞っているのは「areka-shiori-client 型」である。文字列の定数と、値だけの関数を別のファイルが引いても、この説明とは食い違わない。
@@ -547,10 +547,15 @@ reason = "配置は会話と SHIORI の通信の層を知らない（crate-tangl
 
 内訳: 数え直しと前の値 1、ほかの spec の文書 1、関数の引っ越し 1、部品の引っ越し 1（着地済みのときだけ）、書き直しの台本 1、引く側 5（emo-text／seriko／runtime／input・session・areka／対象の 3 クレートの中と先進坑）、再公開の削除 1、見張り 1、コメントと steering 1、許す値の行と報告 1、クレートごとの確かめと Windows の試験 1。
 
-## Open Questions / Risks
+## 話し合いで決めたことと危険
 
-1. **`composite-shell` の口に `own_home` を足すこと**。仮の決めは、足す（C2）。代案は、areka-session が `key` と `home` を先に求めて配置へ渡す形。口は変わらないが、出すシェルのフォルダを解く処理が配置の外にも要る。
-2. **C2 の対象を 7 本に広げること**。要件 1.7 は 2 本だけを名指す。仮の決めは、残る 5 本も直す。代案は、直さずに各 spec の実装に任せる形。見張りが赤にするので漏れはしないが、実装の途中で設計と食い違う。
-3. **areka-kanade の `real.rs` に絞る決まり**。仮の決めは、文字列の定数と値だけの関数を例外にし、使うファイルが areka-shiori-client から引く（C2）。代案は、要件 3.6 の例外に `ABSENT_REFERENCE` と同じ理由の物を加え、`pub(crate) use` を認める形。要件の変更が要る。
-4. **危険: ほかの spec との差分のぶつかり**。この spec だけのウェーブで実装すれば起きない。前提が崩れたら C1 の重なりの報告で気付く。
-5. **危険: 条件つきのソースの漏れ**。x86_64 のコンパイラは見つけない。台本の 0 件で補う。
+2026-12-23 の設計の話し合いで、3 件を推奨案で決めた。承認は、開発者の指示（親セッションが条件に従って承認する）による。
+
+| # | 決め | 選ばなかった形 |
+|---|---|---|
+| 1 | `composite-shell` の口 `ShellLocator` に `own_home` を足す（C2） | areka-session が `key` と `home` を先に求めて配置へ渡す。シェルのフォルダを解く処理が 2 か所に要る |
+| 2 | 文書を直す相手を 7 本に広げる（C2・要件 1.7） | 再公開を足す 5 本を各 spec の実装に任せる。見張りで漏れは防げるが、実装の途中で設計と食い違う |
+| 3 | areka-kanade の「`shiori/real.rs` だけ」の決まりは、通信の型に限ると読む。文字列の定数と値だけの関数は、使うファイルが持ち主から引く（C2） | 要件 3.6 の例外を広げて `pub(crate) use` を認める。例外が増える |
+
+- **危険: ほかの spec との差分のぶつかり**。この spec だけのウェーブで実装すれば起きない。前提が崩れたら C1 の重なりの報告で気付く。
+- **危険: 条件つきのソースの漏れ**。x86_64 のコンパイラは見つけない。台本の 0 件で補う。
