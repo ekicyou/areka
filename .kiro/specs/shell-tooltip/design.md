@@ -188,8 +188,10 @@ graph TB
 | `crates/areka-sylphya/src/{lib,key,kvs,reader,guardian}.rs` | 42・429・331・215・523 | 公開・`selector_text`・`Rejected`・`register_set`・受け手への分岐 |
 | `crates/areka-ghost/src/{prop_write_queue,host_request_sink}.rs` | 122・192 | `Rejected` の腕（`debug!` と、断った答え） |
 | `crates/areka/src/mcp/set_property.rs` | 372 | `Rejected` の腕 |
+| `crates/areka/src/mcp/set_property_tests.rs`・`crates/areka-ghost/src/{prop_write_queue,host_request_sink}_tests.rs` | — | `Rejected` の行を足す |
 | `crates/areka-session/src/{ghost_session,ghost_session_runtime,hooks,seat_closing}.rs` | 763・218・147・637 | モジュールの宣言・登録・`seat_leaving` の中身 |
-| `crates/areka-session/src/shell_balloon_switch.rs` | 483 | 受理したときに刻みを 1 回起こす 1 行 |
+| `crates/areka-session/src/shell_balloon_switch.rs` | 483 | `accept_skin_with` で刻みを 1 回起こす 1 行 |
+| `crates/areka/src/tick_gate_config_producers_tests.rs` | — | `AREKA_PRODUCERS` に `shell_balloon_switch.rs` の 1 行（要素の数も 1 増やす） |
 | `crates/areka-kanade/src/msg.rs` | 740 | `KanadeMsg::ReferencedResourceQuery` と中身の型 |
 | `crates/areka-kanade/src/actor.rs` | 988 | 腕を 4 行足す（992 行。これより増やさない） |
 | `crates/areka-kanade/src/actor_resources.rs` | 134 | `answer_referenced` |
@@ -255,7 +257,13 @@ stateDiagram-v2
     Shown --> Idle: end cause or closed
 ```
 
-毎刻みの順（`watch_seat` の中）: 出入りを決める → **番を進める** → 止まりの時計を進める（期限なら機会）。番を進めるときは、消すきっかけを先に見て、残っていれば答えと表示の結果を読む。だから、離れたのと答えが届いたのが同じ刻みなら、答えを捨てる。
+毎刻みの順（`watch_seat` の中）: 出入りを決める → **番を進める** → 止まりの時計を進める（期限なら機会）。番を進める順は、状態で分ける。
+
+- **Asking**: 消すきっかけを先に見る。離れたのと答えが届いたのが同じ刻みなら、答えを捨てる（要件 3.5）。
+- **Opening**: `progress` を先に読み、`Shown` か `Failed` を記録してから、消すきっかけを見る。土台の結果を汲む系は見張りの後に走るので、開いた知らせは次の刻みで読むことになる。きっかけを先に見ると、出たものを `ended_before_shown` と記録したり、失敗の警告を落としたりする。
+- **Shown**: 消すきっかけを先に見て、残っていれば `progress` を読む。
+
+`Shown` と記録される刻みは、実際に出た刻みより遅れうる。消す時機には影響しない。
 
 | 今の状態 | 出来事 | 次 | すること |
 | --- | --- | --- | --- |
@@ -266,7 +274,8 @@ stateDiagram-v2
 | Asking | 答え＝空でない文字 | Opening | 今のカーソルの点で `show` |
 | Asking | 答え＝空・204 | Idle | 理由 `no_answer`。警告しない |
 | Asking | 答え＝送らなかった | Idle | 理由 `not_sent` |
-| Asking | 失敗・線が切れた | Idle | `warn!`（スコープ・当たり判定名・理由） |
+| Asking | 失敗（通信・時間切れ） | Idle | `warn!`（スコープ・当たり判定名・理由） |
+| Asking | 返事の線が切れた（kanade が終わった） | Idle | 理由 `not_sent`。ふつうの終了でも起きるので警告しない |
 | Opening | `Shown` | Shown | 出したと記録 |
 | Opening | `Failed` | Idle | `warn!`（理由） |
 | Opening・Shown | `Closed` | Idle | 自分で消えた・別の求めに替わったと記録 |
@@ -286,6 +295,7 @@ stateDiagram-v2
 
 - **同じ滞在の決め方**: 機会の刻みに `rest.spent` が真になる。当たり判定の名前が替わるか窓を出ると、`plan_hover` が偽へ戻すか表から消す。見張りは毎刻み走るので、`spent` が真のままなら同じ滞在。1 回の刻みの間に出て戻ったときは、`OnMouseLeave` も送られないので同じ滞在のまま。
 - **サーフェスが替わったとき**: `plan_hover` はカーソルが動くまで当たり判定を解き直さないので、番も続く。窓の位置と大きさは見ない。
+- **出す前にサーフェスが替わったとき**: `send_rest` は当たり判定を解き直して文字を決めるが、`HoverState.region` は替えない。当たり判定の名前が替わっていれば、カーソルが次に動いた刻みに「前の名前を出て、今の名前に入った」になり、ツールチップは消える。新しい滞在なので、また止まれば出る（要件 5.2・5.7）。
 - **時間**: 番は期限を持たない。
 - **切り替えの途中の機会**: `leaving` が真の間に来た機会でも出さない。出すと次の刻みで消えるため。その滞在の 1 回は使ったものとする（下の「仮に決めた点」の 2）。
 
@@ -401,8 +411,9 @@ pub(crate) fn tooltip_brace(header: &[String], raw: &[String]) -> Option<Tooltip
 ```
 
 - 今の字句分けは `,` の前後の空白を捨て、`[` と `]` の間の `,` では分けない。そのため `Token::Brace` に `raw: Vec<String>` を足す。中身を入れるのは、見出しの先頭の欄が `.tooltips` で終わるブレスだけで、ほかは空にする（ほかのブレスでは確保が増えない）。
-- 字句分けの中では、開いているブレスの本体の 1 行を「行の番号・原文の借用・欄」の組で持つ。`}` の抜けで本体を途中で切る今の処理（`split_off`）が、原文も同じ位置で切るため。
-- `is_brace_name` に `.tooltips` を足す。今は、後ろに `{` の無い行（例 `surface5`）の次に tooltipブレスが来ると、その行が tooltipブレスの見出しに選ばれ、tooltipブレスの有無で面の定義が変わる。足すとこれが無くなる（要件 1.8）。`}` の抜けた壊れた文でもサーフェスの読み取りが変わらないことをテストで確かめる。
+- 字句分けの中では、開いているブレスの本体の 1 行を「行の番号・原文の借用・欄」の組で持つ。`}` の抜けで本体を途中で切る今の処理（`split_off`）が、原文も同じ位置で切るため。ブレスの外の行も同じ組で持ち、見出しを選ぶ `pick_heading` の引数もこの形にそろえる。
+- `is_brace_name` に `.tooltips` を足す。今は、後ろに `{` の無い行（例 `surface5`）の次に tooltipブレスが来ると、その行が tooltipブレスの見出しに選ばれ、tooltipブレスの有無で面の定義が変わる。足すとこれが無くなる（要件 1.8）。tooltipブレスの `}` が抜けていても、サーフェスの読み取りは変わらない。崩れの記録には、その見出しと行の番号が出る。
+- **限り**: サーフェスのブレスの `}` が抜けていて、後ろに tooltipブレスが来るときは、次のブレスの始まりを区切りにする今の字句分けの働きで、サーフェスが 1 つ多く読めることがある。どのブレスが続いても同じなので、直さない。
 - `//` で始まる行は注として捨てられるので、当たり判定名が `//` で始まる行は読めず、記録も出ない。`{` だけ・`}` だけの行も同じ。今の字句分けの限りとして残す。
 
 #### ShellTooltipTable（areka-runtime）
@@ -492,6 +503,8 @@ pub fn selector_text(raw_key: &str, at: usize) -> Option<&str>;
 pub enum WriteOutcome { Written, Refused, Rejected(&'static str), Failed(WriteFailed), Withheld }
 ```
 
+`selector_text` は、`parse_dotted` と同じ区切りの関数を使う（括弧の中の `.` の扱いを 1 か所にするため）。
+
 番人の決まり:
 
 1. 分岐するのは `SylphyaMsg::Write` のうち、書き手が `Writer::ByName`・書く鍵がちょうど 1 つ・消す鍵が無いものだけ。`Kvs::set` はいつもこの形になる。
@@ -507,7 +520,7 @@ pub enum WriteOutcome { Written, Refused, Rejected(&'static str), Failed(WriteFa
 | --- | --- |
 | 台本（`prop_write_queue.rs`） | `debug!`（警告は番人が出し済み） |
 | SHIORI（`host_request_sink.rs`） | `Refused` と同じ断りの答え |
-| MCP（`set_property.rs`） | `NG:<理由>; nothing was written` |
+| MCP（`set_property.rs`） | `NG:<理由>; nothing was written`。文書の答えの表には、理由ごとに 1 行ずつ書く（テストが表の行を字のまま突き合わせるため） |
 
 - 台本の「SET の後の GET」の順は、今の書きの列の待ち合わせが守る。受け手は番人の中で終わるので、待ち合わせが済めば読める。
 - `SylphyaMsg::Set`（返事の無い書き）は、本番の呼び手を見つけられなかった（テストだけが使う）。分岐を足さない。
@@ -576,7 +589,7 @@ pub seat_leaving: fn(&World, GhostSeatId) -> bool,
 - 中身は `seat_closing` の `is_closing(world, seat) || app_ending(world)`。`NO_BODY` は偽。
 - 番が見る `leaving(world, seat)`（`tooltip_turn.rs`）は、`SkinSwitchInFlight` が在って `kind == SkinKind::Shell`、`ghost_switch_in_flight`、`seat_leaving` のどれか。バルーンの切り替えは含めない。
 - 台本の `\-` による終わりには始まりの印が無い。窓が閉じた刻みに「窓が閉じた」で消える。
-- シェルの切り替えの受理は、次の刻みを起こすとは限らない。`request_skin_switch_with` が受理したところで `TickWaker::new().wake()` を 1 回呼ぶ。ゴーストの切り替えと終了は、kanade の返事と台詞で次の刻みが来る。
+- シェルの切り替えの受理は、次の刻みを起こすとは限らない。`accept_skin_with` が切り替えの印を席の表へ置いた直後に `TickWaker::new().wake()` を 1 回呼ぶ（シェルの読み直しは `request_skin_switch_with` を通らず、ここへ直に来るため）。`TickWaker` を使うファイルの一覧を固定する番人（`tick_gate_config_producers_tests.rs`）にも 1 行足す。ゴーストの切り替えと終了は、kanade の返事と台詞で次の刻みが来る。
 
 #### TooltipPort
 
@@ -686,10 +699,13 @@ fn drop_orphan(world: &mut World);
 #### TooltipDesk（areka）
 
 ```rust
+struct Live { id: TooltipId, outcome: PendingOutcome, progress: TooltipProgress }
+
 /// 口の中身（NonSend）。
 struct TooltipDesk {
     next: u64,
-    live: Option<(TooltipId, PendingOutcome)>,
+    /// 届いた結果は `progress` に控える（受け口からは 1 回しか取れない）。
+    live: Option<Live>,
     /// 消したが、結果がまだ届かない受け口。
     closing: Vec<PendingOutcome>,
     /// 記録を出した「使えない」理由。
@@ -706,7 +722,8 @@ pub(super) fn install(world: &mut World);
 | `Starting` | `Starting` |
 | `Unavailable(理由)`・`Stopped` | `Unavailable`。`said` に無ければ `warn!`（`event = "tooltip_unavailable"`・`reason`）を 1 件残して足す |
 
-- `progress`: `live` と番号が違えば `Closed`。結果が届いていれば、`Failed`・`Unavailable`・`Stopped` は `Failed(理由)`、`Dismissed` は `Closed`。届いておらず `opened()` が真なら `Shown`、偽なら `Opening`。
+- `show`: 土台が `Usable` でなければ仕事を送らず、番号だけを返して `progress` を `Failed` にする。土台は起動中の仕事を溜めて後で出すので、呼び手が `ready` を見忘れても、さかのぼって出ないようにするため（要件 7.4）。
+- `progress`: 何度読んでも同じ答えを返す。`live` と番号が違えば `Closed`。結果が届いていれば、`Failed`・`Unavailable`・`Stopped` は `Failed(理由)`、`Dismissed` は `Closed`。届いておらず `opened()` が真なら `Shown`、偽なら `Opening`。
 - 受け口を結果が来るまで `closing` に残す。先に落とすと、土台が 1 回ごとに `info!`（`reactor_outcome_discarded`）を残すため。片付けは次の呼び出しのついでに行う。
 - 仕事は 1 本の線で送った順に届く。ボタンを押した刻みは「ツールチップを消す → メニューを開く」の順になる。
 
@@ -827,7 +844,8 @@ M6〜M11 は配線の後に測る。要件 9.4 の確かめは、M1〜M4・M6・
 - `Head,痛い , です` の文字が `痛い , です`、`Head[a,b],文` の名前が `Head[a`、`Head, 文` の文字が ` 文`（1.2）。
 - `,` なし・名前が空・文字が空の行が、原文と理由つきの警告になり、同じブレスのほかの行は残る（1.3）。
 - `Head` と `HEAD` の 2 行が 1 件になり、番号と綴りは先、文字は後。警告は先の行に 1 件（1.5・1.6）。
-- 同じ文から tooltipブレスを抜いたものと、`Shell`・箱・cursorブレス・崩れの列が等しい。見出しと `{` の間に注の行がある形、`surface5` の直後に来る形、`}` が抜けた形を含む（1.8）。
+- 同じ文から tooltipブレスを抜いたものと、`Shell`・箱・cursorブレスが等しい。見出しと `{` の間に注の行がある形、`surface5` の直後に来る形、tooltipブレスの `}` だけが抜けた形を含む（1.8）。
+- 崩れの列（行の番号を持つ）まで等しいことは、tooltipブレスを最後に置いた整った文だけで比べる。
 - シェルを 1 回読み込むと同じ警告が 1 回だけ出て、採寸の静かな読みでは出ない（9.2）。
 
 ### プロパティ（areka-sylphya・areka-session）
@@ -850,6 +868,8 @@ M6〜M11 は配線の後に測る。要件 9.4 の確かめは、M1〜M4・M6・
 - 定義が在れば問い合わせ 0 件。SET で消した後は問い合わせる（2.1〜2.3）。
 - 離れた後・押した後・入り直した後に届いた答えで `show` が呼ばれない。離れたのと答えが同じ刻みでも呼ばれない（3.4・3.5）。
 - 消すきっかけのそれぞれで `hide` が 1 回（席が無くなる・3 つの始まりの印・隠れる・窓が消える・押す・メニューの門・出る）。移動・サーフェスの替わり・窓の位置と大きさの変化・長い時間では呼ばれない（5.5〜5.7）。
+- 出たのと離れたのが同じ刻みなら、`shown` の記録の後に `hide` が 1 回。失敗と離れたのが同じ刻みなら、失敗の `warn!` が残る（7.5・9.1）。
+- 出す前にサーフェスが替わって名前が変わったら、今の名前で文字を決め、カーソルが動いたら消え、また止まれば出る（5.7）。
 - `Starting`・`Unavailable`・口なしで、問い合わせも `show` も 0 件。起動が済んだ後にさかのぼらない（7.1・7.3・7.4）。
 - 答えを返さない偽の SHIORI の間も、刻みと次の `OnMouseMove` の送りが進む（3.3）。
 - `display_text`: `\n`・CRLF・CR が改行、`\w9`・`%username`・`\\` は字のまま（6.1・6.2）。
@@ -858,6 +878,7 @@ M6〜M11 は配線の後に測る。要件 9.4 の確かめは、M1〜M4・M6・
 ### 本体と土台（areka・areka-reactor）
 
 - 状態ごとの `ready` の答えと、同じ理由の記録が 1 回だけであること（7.2）。
+- 起動中の `show` は仕事を送らず `Failed` になる。閉じた後に `progress` を 2 回読んでも `Closed`（7.4・8.1）。
 - 2 つ目の `show` で前のものへ閉じる仕事が出て、前の番号の `hide` が新しいものに効かない（8.2・8.3）。
 - `place`: 下に入る・上へ回る・どちらも入らない・右の端・負の座標・拡大率 150% の作業域。どの答えも避ける範囲と重ならない（6.6〜6.8）。
 - 公開の型に `Flyout`・`Popup`・`ToolTip` の名が出ない（`lib_tests.rs` の字面の検査に足す・8.6）。
