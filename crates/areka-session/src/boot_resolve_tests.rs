@@ -74,6 +74,7 @@ fn ghost(
                 folder: folder.clone(),
                 ..Default::default()
             },
+            icon: None,
         })
         .collect();
     let inputs = GhostInputs {
