@@ -384,3 +384,41 @@ M7 の「`OnSecondChange` はドラッグとメニューの間も送っている
 12 のうち、シェルとバルーンの切り替えでは待ちを続ける。切り替えの中止の後の扱いは設計で決める。
 
 M2 の測りで「届く」と分かったら 2.2 を送る側へ変えるので、設計とタスクに切り替える道を残す。
+
+## 15. 設計の段の調べと決め（2026-12-23）
+
+- 種類: 既存の作りへの拡張（light discovery）。案 B を元にした。外の依存は足さない。
+- 使ったスキル: `kiro-spec-design`（`design-principles`・`design-discovery-light`・`design-synthesis`・`design-review-gate`）、`japanese-writing`。
+- コードを読んだだけで、ビルド・テスト・SSP の測りは実行していない。
+
+### 15.1 12 章の残りの答え
+
+| 番号 | 分かったこと | 根拠 | 設計への影響 |
+| --- | --- | --- | --- |
+| R1 | 測っていない | — | 最初のタスクに置く |
+| R2 | バルーンの差し替えでは、出ていたバルーンは本当に消え、次の台詞で現れる。箱の文字は残る。一時的に空になる道が無いとは言い切れない | `frame/switch.rs` の `finish_balloon`、`BalloonVisibilityState::forget_scope` の説明 | また出たら数え直す決めにし、一時的な空でも出ているバルーンの上で送らないようにした |
+| R3 | 解決できない番号では、表示も番号も変えない。`ShownSurfaces` の決めと同じ | `areka-emo-present/src/presenter/show.rs` の合成の失敗の腕 | 違いは描けない面だけ |
+| R4 | SHIORI だけの読み直しでは `RuntimeWiring` が残り、台帳は新しくならない。トークの番号は 1 から振り直される | `areka-session/src/ghost_session_runtime.rs`、`reload.rs` の `wants_runtime_only` | `restart_stage_facts` で送り直し、前の kanade のトークを載せない |
+| R5 | 誤って出うる。文字の合図は UI のメッセージで、始まりの知らせは別の線で届く。文字を進める相の後に両方が届くと、始まりだけが先に効く | `talk_lifecycle.rs`、`areka-emo-text/src/sink.rs`・`actor_held.rs`、`frame.rs` の相の順 | 全消しの発火時刻と始まりの時刻を比べる。3.3 節の「無い見込み」は取り消す |
+| R6 | Win32 のメニューは World を借りずに出し、表示の間もフレームが回る | `areka/src/menu/trigger.rs:544`・`:590`、`wintf/src/runtime/tick_bridge.rs` の `run_async_tick` | 足すコードなし。WinUI の側は実機で見る |
+
+### 15.2 設計の統合
+
+- **一般化**: 要件 1.2〜1.5・2.2・2.7 は、どれも「あるトークのバルーンが出たか・いつ消えたか・トークがいつ終わったか」の 3 つで答えが決まる。1 つの型 `BalloonTalk` にまとめ、待ちの始まりを毎回そこから求める。順の場合分けが要らなくなった。
+- **作るか、使うか**: 時刻は `TalkLifecycleSignal::TalkEnded { at }` が既に運んでいる。隠れているかは `ghost_swap::is_hidden`、組は `report_balloons` を使う。新しく作るのは、全消しの時刻の読み口だけである。
+- **減らしたもの**: kanade に「待っている」状態を持たない。`TalkDone` を別に数えない。M2 が外れたときに要る欄（待ち時間）は、測るまで足さない。
+
+### 15.3 前の章と変えた決め
+
+| 前の章 | 変えたこと | 理由 |
+| --- | --- | --- |
+| 9 章の「`ExecutionStateUpdate` に種類を足す」 | `KanadeMsg::Stage` を新しく作る | `status.rs` は `std` だけに依存すると決めている。`actor.rs` に増えるのは 1 行。ほかの設計が足す行（`sakura-time-critical` 1・`ondestroy-on-exit` 2・`currentghost-property-others` 2）と合わせても 994 行 |
+| 11 章の 3「トークの終わりの分は次の `Tick` から数える」 | 画面の側の `ended_at` を使う | 次の `Tick` から数えると、始まりと送りの両方で最大 1 秒ずつ遅れる |
+| 11 章の 10 | 毎フレームの届けに載せ、`SessionHooks::seat_hidden` から引く | 窓の印 `WindowHidden` と違い、門の無い席の扱いも `is_hidden` が持つ |
+| 11 章の 12（中止の後） | 前のトークの待ちは戻さず、送り出しの台詞をふつうのトークとして数える | 別れの表情のまま残らない |
+
+### 15.4 残る危険
+
+- 毎フレームの相が増やす知らせで、「ほかの知らせが届いたら失敗」と書いた今のテストが赤になる。見つけた 3 本は設計に書いた。ほかにも在るかは、Windows でテストを回して確かめる。
+- `actor.rs` は上限に近い。着地の順によっては、先に行を外へ移す。
+
