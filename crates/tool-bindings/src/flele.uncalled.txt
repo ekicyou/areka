@@ -1,0 +1,5 @@
+--out crates/flele/src/bindings_uncalled.rs
+--dead-code
+--filter
+  IXAudio2EngineCallback::{OnCriticalError, OnProcessingPassEnd, OnProcessingPassStart}
+  IXAudio2VoiceCallback::{OnBufferEnd, OnBufferStart, OnLoopEnd, OnStreamEnd, OnVoiceError, OnVoiceProcessingPassEnd, OnVoiceProcessingPassStart}

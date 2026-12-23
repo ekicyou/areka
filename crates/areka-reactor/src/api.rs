@@ -90,6 +90,24 @@ pub enum MenuEntry {
     Separator,
 }
 
+/// 行の左に出す絵。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MenuIcon {
+    /// 16×16 の座標の図形。文字と同じ色で塗る。
+    Glyph(&'static str),
+    /// ファイルの絵。元の色で出す。
+    Picture(MenuPicture),
+}
+
+/// ファイルの絵の指定。
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct MenuPicture {
+    /// ファイルを探す元のフォルダ。
+    pub dir: PathBuf,
+    /// 書かれたままのファイルの指定。
+    pub file: String,
+}
+
 /// メニューの項目の記述。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MenuItemDescription {
@@ -97,6 +115,7 @@ pub struct MenuItemDescription {
     pub label: MenuLabel,
     pub enabled: bool,
     pub checked: bool,
+    pub icon: Option<MenuIcon>,
 }
 
 /// サブメニューの記述。
@@ -105,6 +124,7 @@ pub struct SubmenuDescription {
     pub label: MenuLabel,
     pub enabled: bool,
     pub entries: Vec<MenuEntry>,
+    pub icon: Option<MenuIcon>,
 }
 
 /// 表示の文字（`&` の綴りを含まない）とアクセスキーの 1 文字。
@@ -141,6 +161,8 @@ pub enum Outcome {
 pub struct FoundationConfig {
     pub notify_icon: NotifyIconSource,
     pub tray: TraySource,
+    /// メニューの一覧の絵の読み手。
+    pub menu_pictures: PictureSource,
     pub runtime_check: RuntimeCheck,
     pub start_limit: Duration,
 }
@@ -194,6 +216,22 @@ pub struct TraySource {
     pub standard_icon: u16,
     /// Windows のアイコンとして読めないファイルの読み手（reactor のスレッドで呼ぶ・COM は初期化済み）。
     pub decode: fn(&Path) -> Result<IconPixels, String>,
+}
+
+/// 一覧の絵の読み手。どちらも絵の読み手のスレッドで呼ぶ（COM は初期化済み）。
+#[derive(Debug, Clone, Copy)]
+pub struct PictureSource {
+    /// 元のフォルダと書かれたままの指定を、ファイルに解く。
+    pub resolve: fn(&Path, &str) -> Result<PathBuf, UnusablePicture>,
+    /// Windows のアイコンとして読めないファイルの読み手。
+    pub decode: fn(&Path) -> Result<IconPixels, String>,
+}
+
+/// ファイルに解けなかった絵の、最後に見た場所と理由。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnusablePicture {
+    pub file: PathBuf,
+    pub reason: String,
 }
 
 /// 結果を待つ相手の居ない知らせ。

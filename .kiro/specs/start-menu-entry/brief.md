@@ -7,7 +7,7 @@ winget の portable と配布 zip は、スタートメニューに何も作ら�
 
 ## Current State
 - スタートメニューの項目の正体は、利用者の「プログラム」フォルダ（`FOLDERID_Programs`＝ふつうは `%APPDATA%\Microsoft\Windows\Start Menu\Programs\`）に置くショートカット（`.lnk`）。管理者の権限もインストーラーも要らない。areka に `.lnk` を作る道は無い。
-- 右クリックメニューの枠は `crates/areka/src/menu/mod.rs` の `Frame`（14 種・並びは `Frame::ORDER`）、名前は `menu/captions.rs` の `FRAME_CAPTIONS`。枠ごとに `menu/*_frame.rs` が供給関数を登記し、項目の `checked` でチェックも付けられる。計画に足した項目は WinUI3 と Win32 の両方のメニューに並ぶ。
+- 右クリックメニューの枠は `crates/areka/src/menu/mod.rs` の `Frame`、並びとまとめの見出しと区切り線は `menu/layout.rs` の `SECTIONS`、アイコンは `menu/icons.rs`、名前は `menu/captions.rs` の `FRAME_CAPTIONS`。枠ごとに `menu/*_frame.rs` が供給関数を登記し、項目の `checked` でチェックも付けられる。計画に足した項目は WinUI3 と Win32 の両方のメニューに並ぶ。
 - 起動した exe の本当の場所は `areka_session::boot_config::exe_location()` が解く（winget の Links のリンク経由でも、入れ先の `areka.exe` を返す）。
 - winget の入れ先のフォルダの名前に版は入らない＝上げ直しても同じパスに `areka.exe` が居る。
 - アプリのアイコンは `areka.exe` に埋めてある（✅ `app-icon`）＝ショートカットに絵を別に渡さなくてよい。
@@ -76,3 +76,9 @@ winget の portable と配布 zip は、スタートメニューに何も作ら�
 開発者の指示で、WinUI3 で作る画面はマウスで触ることを前提にした詰まったレイアウトにする（手本は Windows 11 のタスクマネージャー）。次を要件に入れる。
 
 - メニューに足す項目は、`popup-menu-redesign` が決めた行の高さと余白をそのまま使う。この項目だけの余白や高さを作らない。
+
+## 申し送り（popup-menu-redesign より・2026-12-23 着地）
+
+- 並び・まとめの見出し・区切り線は `crates/areka/src/menu/layout.rs` の `SECTIONS` だけが決める。`Frame::ORDER` は無くなり、枠の一覧は `Frame::ALL` になった。枠を足すときは `Frame::ALL` と、`layout.rs` のちょうど 1 か所に書く。
+- 固定の項目のアイコンは `menu/icons.rs` が持つ。枠を足すとアイコンの行も要る。
+- 詳細は `completed/popup-menu-redesign/design.md` の「Revalidation Triggers」。
