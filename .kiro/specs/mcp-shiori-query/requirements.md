@@ -31,8 +31,8 @@ OK:status=204 headers=1; the ghost returned no script.
 
 - **組**: `X-MCP-PassThru-` の後ろに付ける名前（**名前の後半**）と値の 1 組。
 - **データのヘッダ**: 応答のヘッダのうち、名前が `X-MCP-PassThru-` で始まるもの。
-- **返った台本**: 応答の `Value`（SHIORI/2.x では `Sentence`）のうち、空でないもの。
-- **エラー応答**: areka が今エラーとして扱う応答。状態が 400 か 500 のもの、または `ErrorLevel` の付いたもの。
+- **返った台本**: 応答の `Value` のうち、空でないもの。SHIORI/2.x では `Sentence`、`event` が SHIORI のリソースの名前（`username` など）のときは `String` から読む。
+- **エラー応答**: areka が今エラーとして扱う応答。状態が 400 か 500 のもの、または `ErrorLevel` の付いたもの。SHIORI/2.x の応答では、areka は `ErrorLevel` を読まないので、状態だけで決まる。
 
 ### 正典の原文
 
@@ -97,7 +97,7 @@ brief.md が決めていない点を、次のように仮に決めて要件を�
   - `sstp-receive` は、本 spec の運ぶ仕組みを、頭を `X-SSTP-PassThru-` に替えて使う。
   - `shiori-capability-notify` は、areka が読み書きする見出しと一覧の突き合わせのテストを置き、末尾の変わる名前を一覧に書く仕組みは、要る spec が足すと決めている。本 spec と同 spec の後に実装する方が、`X-MCP-PassThru-` を「載せない見出し」として一覧に足す（K9）。
   - `shiori-error-level-keep-value` が着地すると、エラー応答の範囲が狭まる。本 spec の結果は、そのときの areka の扱いに従う。
-  - `script-impact-tiers`・`check-script-arg-checks`・`range-choice-tag` は `areka-tools.md` を触るので、同じウェーブに置かない。
+  - `script-impact-tiers`・`check-script-arg-checks`・`range-choice-tag`・`zorder-property` は `areka-tools.md` を触るので、同じウェーブに置かない。
 
 ## Requirements
 
@@ -127,7 +127,7 @@ brief.md が決めていない点を、次のように仮に決めて要件を�
 
 #### Acceptance Criteria
 
-1. When `passthru` に組が在る, the areka shall 組ごとに、名前が `X-MCP-PassThru-（名前の後半）` のヘッダを 1 行ずつ要求に付ける。名前の後半の綴り（大文字と小文字を含む）と値は変えない。
+1. When `passthru` に組が在る, the areka shall 組ごとに、名前が `X-MCP-PassThru-（名前の後半）` のヘッダを 1 行ずつ要求に付ける。名前の後半の綴り（大文字と小文字を含む）と値は変えない。ヘッダの並びは約束しない。
 2. When `passthru` が無い、または空である, the areka shall `X-MCP-PassThru-` で始まるヘッダを付けず、同じ引数の `raise_event` と同じ要求を送る。
 3. The areka shall 組を、頼まれたイベントの要求だけに付ける。返った台本を翻訳にかける要求（`OnTranslate`）・台本が起こした別のイベント・ほかのツールが頼んだ要求には付けない。
 4. If 組の値に、宛先のゴーストの文字コードで表せない文字が在る, the areka shall Reference と同じ扱い（数値文字参照への置き換えと、ログの記録）で送る。
@@ -143,7 +143,7 @@ brief.md が決めていない点を、次のように仮に決めて要件を�
 
 1. If 名前の後半が空である、または空白・`:`・制御文字・ASCII の外の文字を含む, the areka shall SHIORI を呼ばず、`NG:`・`isError: true` で、どの名前が使えないかを答える。
 2. If 名前の後半が `X-MCP-PassThru-` で始まる（大文字と小文字は区別しない）, the areka shall SHIORI を呼ばず、`NG:`・`isError: true` で、頭を除いた名前だけを渡すよう答える。
-3. If 大文字と小文字の違いを除いて同じになる名前の後半が 2 つ以上在る, the areka shall SHIORI を呼ばず、`NG:`・`isError: true` で、重なった名前を答える。
+3. If 大文字と小文字の違いを除いて同じになる名前の後半が 2 つ以上在る, the areka shall SHIORI を呼ばず、`NG:`・`isError: true` で、重なった名前を答える。綴りまで同じキーが 2 つ在る JSON は、受け取った時点で後の値だけが残るので、断る対象にしない。
 4. If 組の値に CR・LF・NUL のどれかが在る, the areka shall 取り除かずに断り、SHIORI を呼ばず、`NG:`・`isError: true` で、どの名前の値かを答える。
 5. The areka shall 値に在るほかの制御文字（バイト値 1 など）・空の値・前後の空白を断らず、そのまま送る。
 6. If `event` が空か空白だけである、または `event` か `references` に CR・LF・NUL が在る, the areka shall SHIORI を呼ばず、`raise_event` と同じ文で答える。
@@ -169,7 +169,7 @@ brief.md が決めていない点を、次のように仮に決めて要件を�
 7. If `query_shiori` への応答に `X-SSTP-PassThru-*` が在る, the areka shall 結果に入れず、返さなかったヘッダの名前を debug のログに 1 件残す。
 8. When 応答の状態が 204 である, the areka shall 200 のときと同じようにデータのヘッダを読んで返す。
 9. If 宛先が見つからない・起動や終了や切替の途中で受け付けられない・SHIORI との通信が失敗した, the areka shall 同じ場合の `raise_event` と同じ `NG:` の文で答える。
-10. If 10 秒のうちに応答が無い, the areka shall `NG:areka did not respond within 10 seconds` で答える。待つ間も、画面の描画とほかの MCP の呼び出しを止めない。
+10. If 10 秒のうちに応答が無い, the areka shall `NG:areka did not respond within 10 seconds` で答える。待つ間も、画面の描画・ほかのゴースト・宛先のゴーストに聞かないツールを止めない。同じゴーストに聞くツール（`get_status`・`sakurascript`・`raise_event` など）は、`raise_event` の応答を待つ間と同じく待たされる。
 11. If 応答の状態の番号が読めない, the areka shall `NG:the ghost returned an unreadable response.`・`isError: true` で答える。
 
 ### Requirement 5: 台本の扱いを `raise_event` に揃える
@@ -193,9 +193,9 @@ brief.md が決めていない点を、次のように仮に決めて要件を�
 
 1. The `query_shiori` の定義とサーバーの指示文 shall 次のことを英文で伝える: SSP に無い areka 独自のツールであること、データはヘッダで返ること、ゴーストが台本を返すと再生され、今の台本を中断すること、答えられるのは `X-MCP-PassThru-*` に対応したゴーストだけであること。
 2. The help のページ shall `query_shiori` の名前と日本語の 1 行を、ほかの独自のツールと同じ所に載せる。
-3. When 実装が済む, the `doc/ssp-mcp/areka-tools.md` shall `query_shiori` の節（引数・断る条件・答えの文・例・`raise_event` との使い分け）を持ち、独自のツールの本数と並びの記述を実物に合わせる。
+3. When 実装が済む, the `doc/ssp-mcp/areka-tools.md` shall `query_shiori` の節（引数・断る条件・答えの文・例・`raise_event` との使い分け）を持ち、独自のツールの本数と並びの記述を実物に合わせる。ツールを足す手順の表（⑹）には、隠れているゴーストへ送るかを決める振り分けの行を足す（今の表から漏れている）。
 4. When 実装が済む, the `doc/ssp-mcp/areka-tools.md` shall ゴーストの作者に向けて、SHIORI ごとの読み方と返し方を、本書の表をもとに書く。動かして確かめたものと、文書で読んだだけのものと、不明のものを区別する。
-5. When 実装が済む, the `doc/COMPAT_ARCHITECTURE.md` shall `X-MCP-PassThru-*` が正典に無い areka の独自拡張であること、名前を分けた理由、`X-` の名付けは慣わしで原文が見つからなかったことを書く。
+5. When 実装が済む, the `doc/COMPAT_ARCHITECTURE.md` shall `X-MCP-PassThru-*` が正典に無い areka の独自拡張であること、名前を分けた理由、`X-` の名付けは慣わしで原文が見つからなかったことを書き、8 章の SHIORI/2.x の要求と応答の見出しの表にも行を足す。
 6. When 実装が済む, the 網羅台帳 `doc/ukadoc-coverage/ledger/shiori.toml` shall `X-SSTP-PassThru-*` の要求側と応答側の 2 行に「運ぶ仕組みは在る・SSTP の受信は無い」と書き、状態は未対応（`absent`）のままにする。
 
 ### Requirement 7: 確かめ
