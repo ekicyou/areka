@@ -129,3 +129,10 @@
 - **同じウェーブに置かない相手**: `master-folder-resolve`・`ghost-uuid`（`catalog.rs`・順はどちらが先でもよい）・`popup-menu-redesign`（`menu/mod.rs`）。
 - **優先度の区分**: A（`/kiro-discovery` の M1 で起票）。**要件定義のモデル**: Opus（識別子の探す順は `shell_id` と依頼 05 の先例に従う形）。
 - **測ること**: SSP が descript.txt の知らないキーを読み飛ばすことは、実機で確かめていない。最初のタスクで測る。
+
+## 申し送り（popup-menu-redesign より・2026-12-23 着地）
+
+- 並び・まとめの見出し・区切り線は `crates/areka/src/menu/layout.rs` の `SECTIONS` だけが決める。`Frame::ORDER` は無くなり、枠の一覧は `Frame::ALL` になった。枠を足すときは `Frame::ALL` と、`layout.rs` のちょうど 1 か所に書く。
+- 固定の項目のアイコンは `menu/icons.rs` が持つ。枠を足すとアイコンの行も要る。
+- 詳細は `completed/popup-menu-redesign/design.md` の「Revalidation Triggers」。
+- 同じフォルダの仮の設計（`provisional-design.md`・`provisional-design-validation.md`）は、無くなった `Frame::ORDER` を前提に書かれている。設計の段で測り直す。

@@ -640,7 +640,7 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 88
+count = 89
 snapshot_on = "2026-12-20"
 ```
 
@@ -1299,6 +1299,13 @@ none = true
 reason = "束はまだ割り当てていない。右クリックメニューの「設定…」の項目名を SHIORI から引き（configurationbutton.caption）、台本の \\![open,configurationdialog,ID] で設定の窓を開く（2 件・状態は実装済み）。OnConfigurationDialogHelp は送らない理由とともに持つ（1 件・状態は未実装）。"
 owner_count = 3
 wave = "C44"
+
+[[spec]]
+name = "popup-menu-redesign"
+none = true
+reason = "束はまだ割り当てていない。右クリックメニューの「すべて終了」の項目名を SHIORI から引く（quitbutton.caption の 1 件・状態は実装済み）。"
+owner_count = 1
+wave = "C46"
 ```
 
 **新しい説明書の登記先はこの文書ではない。** 起票した spec を登記するのは正本のロードマップの

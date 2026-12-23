@@ -117,3 +117,13 @@
   VK_RIGHT
   GetSystemMetricsForDpi
   SM_CXSMICON
+  CLSCTX_INPROC_SERVER
+  COINIT_MULTITHREADED
+  CUIAutomation
+  CoCreateInstance
+  CoInitializeEx
+  IUIAutomation::{ElementFromHandle, get_RawViewWalker}
+  IUIAutomationElement::{get_CurrentBoundingRectangle, get_CurrentControlType, get_CurrentIsEnabled, get_CurrentItemStatus, get_CurrentName}
+  IUIAutomationTreeWalker::{GetFirstChildElement, GetNextSiblingElement}
+  SetProcessDpiAwarenessContext
+  UIA_MenuItemControlTypeId
