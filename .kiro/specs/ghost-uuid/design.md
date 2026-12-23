@@ -140,6 +140,7 @@ crates/areka/src/session_tests/ghost_uuid_boot_tests.rs    # 本物の起動・�
 | `crates/areka-session/src/other_ghost_target.rs` | `resolve`・`by_name` |
 | `crates/areka-session/src/ghost_session.rs`・`ghost_session_handle.rs` | `GhostSession` の欄 `running_uuid`、2 つの組み立て（`boot_ghost` の倒れ先と `boot_wired`）と `for_test`、読む口 |
 | `crates/areka-session/src/ghost_seats.rs` | `put_session` が席の entity に `RunningUuid` を付ける |
+| `crates/areka-session/src/ghost_seats_pair_test_support.rs` | テストの席は `put_session` を通らないので、ここでも `RunningUuid` を付け、テストが UUID を渡せる口を 1 つ足す |
 | `crates/areka-session/src/ghost_session_runtime.rs` | `rebuild_runtime_in_place` で読み直して登録し直す |
 | `crates/areka-session/src/reload.rs` | `reload_names` で読み直す。`current_skin` の `SkinCandidate` は `uuid: None` |
 | `crates/areka-session/src/ghost_session_balloon_props.rs` | 登録する名前を 6 から 10 にする |
@@ -158,7 +159,8 @@ crates/areka/src/session_tests/ghost_uuid_boot_tests.rs    # 本物の起動・�
 | `doc/COMPAT_ARCHITECTURE.md` §8 | 今の 2 行を直し、areka が決めた所の行を足す |
 | `dist/README.txt` | `--ghost` の説明（UUID・探す順・`/` で始まる UUID）と、`--dump-shell` の説明の 1 句 |
 | `.kiro/steering/tech.md`・`structure.md` | ネットワーク更新の MD5 の項に「`areka-ghost` も自分の束縛で `BCryptHash` を呼ぶ」を足す。`areka-ghost` の説明に `uuid.rs`・`md5.rs`・`windows-core` を足す |
-| `.kiro/specs/ukadoc-catalog-refresh/brief.md` | 完了のときに、写しに項目が無ければ 13 行を申し送る |
+| `.kiro/specs/ukadoc-catalog-refresh/brief.md` | 完了のときに、写しに項目が無ければ 13 行と、ソースの URL の書き替えを申し送る |
+| `doc/ukadoc-coverage/report/` | 写しに項目が在って台帳に行を足したときだけ、道具で作り直す |
 
 ## System Flows
 
@@ -187,7 +189,7 @@ flowchart TD
 |---|---|---|
 | 起動・2 体目の呼び出し・ゴーストの切り替え・`\![reload,ghost]` | `boot_wired`（結線が成立しなければ `boot_ghost` の倒れ先）→ `put_session` | 新しい `RunningUuid` を読み、読み手を登録し、席に付ける |
 | `\![reload,descript]`（ゴーストを含む） | `reload_names` | 同じ取っ手の中身を差し替える。席と `currentghost.` の両方が新しくなる |
-| `\![reload,shiori]` | `rebuild_runtime_in_place` | 実行系が `descript.txt` を読み直すので、取っ手の中身も差し替え、新しい読み口へ登録し直す |
+| `\![reload,shiori]` | `rebuild_runtime_in_place` | 新しい実行系が起きた後に、取っ手の中身も差し替え（起こせなかったときは今の値を保つ）、新しい読み口へ登録し直す |
 | バルーンの切り替え・`\![reload,balloon]`・`\![reload,descript]`（バルーンを含む） | `balloon_names` → `BalloonPropsTable::set_names` | 今の道で新しい値が入る。足すコードは無い |
 
 切り替えの途中で席にセッションが無い間も、席の entity には前の取っ手が残る。UUID で指すと、名前で指したときと同じく「受け付けられない席」になる。
@@ -290,7 +292,7 @@ pub struct PathSeg {
 - 形: 長さは 24 バイト。先頭の 22 文字は `A-Za-z0-9+/`、残りは `==`。22 文字目の値の制限は見ない。
 - `parse_seg` は、小文字にする前の括弧の中を `is_uuid_shape` で見て `uuid` を入れる。`selector` には今までどおり小文字の値を入れる。
 - `to_canonical_string` と `PullShape::of` は `uuid` を読まない。覚える値の鍵と読み手の引き方は変わらない。
-- `PartialEq` は今の `derive` のままにする。UUID の形でない名前では `uuid` がいつも無しなので、今の比べ方と同じになる。
+- `PartialEq` は今の `derive` のままにする。UUID の形でない名前では `uuid` がいつも無しなので、今の比べ方と同じになる。UUID の形の名前では、大小だけが違う 2 つが等しくなくなる。本番に `PropPath` を `==` で比べる所や表の鍵にする所は無いので、動きは変わらない。`parse_dotted` の説明（「大文字だけが違う入力は同じ Ok か同じ Err になる」）は直す。
 
 ### areka-ghost
 
@@ -369,7 +371,7 @@ pub fn ghost_uuid_keys(ghost_dir: &Path) -> Option<UuidKeys>;
 ```
 
 - `Identity` の説明を「素性（7 項目と UUID の 1 欄）。これ以外は足さない」に直す。
-- `BalloonDescriptNames` にも `uuid_keys: UuidKeys` を足し、今の 1 回の読み取りから作る。
+- `BalloonDescriptNames` にも `uuid_keys: UuidKeys` を足し、今の 1 回の読み取りから作る。`take` が表から `name` と `homeurl` を取り除くので、その前に作る。
 - `ghost_uuid_keys` は今の `master_descript_keys` を使う。自分ではパスを組まない（`master-folder-resolve` が変えるのは `master_descript` だけで済む）。
 
 ### areka-runtime
@@ -409,9 +411,10 @@ impl RunningUuid {
 }
 ```
 
-- **持ち主**: `GhostSession` の欄。`boot_wired` と `boot_ghost` の倒れ先が、実行系が起きた直後に `read` と `wire` を呼ぶ。実行系が起きなかったときは `read` だけにする。
+- **持ち主**: `GhostSession` の欄。`boot_wired` と `boot_ghost` の倒れ先が、実行系を起こす前に `read` を済ませ、起動の関数から戻った直後（`rewire_runtime_consumers` より前）に `wire` を呼ぶ。登録より前に SHIORI が読むと値なしになりうるのは、今のほかの読み手と同じである。実行系が起きなかったときは `read` だけにする。
 - **席**: `put_session` が席の entity に複製を付ける。席を据える道も起こし直す道もここを通る。
 - **並行**: 書くのは UI のスレッドだけ。読むのは UI のスレッドと、プロパティを読むスレッド。鍵は値を写す間だけ持ち、`PullSource` の「待たない」の約束を守る。
+- **読む口**: 3 つの元の値も要る後の spec（`sstp-receive`・`activeghostlist`）は、`UuidKeys` の写しを返す口をここに足す。この spec では `uuid()` だけにする。
 - **広げ方**: `currentghost-property-others` は、`wire` の隣に自分の読み手を足す。
 
 #### OtherGhostTarget
@@ -425,6 +428,8 @@ impl RunningUuid {
 6. どれでもない: `Target::Missing`（`written` は書かれた値）。
 
 - 5 で選んだ席が受け付けられないときは、`Target::Unacceptable` の `written` に席のゴースト名を入れる。失敗のイベントの Reference1 が、同じ相手を名前で指したときと同じになる（要件 2.7）。
+- 席と UUID の組を先に集めてから `find_by_uuid` に渡す（`uuid()` は `String` を返すため）。表示中の席が在れば並びの先頭に置く。
+- 記録に書くフォルダ名は `seat_current` と `running_folder` から取る。切り替えの途中の席にはセッションが無いためである。
 - 表示中の席は今の `displayed_seat` で引く。交代モードでなければ `None` なので、要件 5.2 の 2 つの場合を 1 つの式で満たす。
 
 ### areka
@@ -460,7 +465,7 @@ fn reads_as_value(kind: Kind, arg: &str) -> bool;
 | `md5_tests` | RFC 1321 の 5 つの値 | 1.1 |
 | `uuid_tests` | ukadoc の例の値。4 つの元の優先の順。`uuid_base` の足し方。末尾の `/` の有無で UUID が変わること。`githubrepo` の形の表（末尾の `/`・`.git`・`http://`・`/tree/main`・GitHub 以外・区切り 1 つ）。`uuid_base` だけの対象。base64 の全部 0 と全部 255 | 1.1–1.8, 9.1 |
 | `uuid_tests` | 照合: 大小だけが違う値・長さの違う値・GUID は当たらない。同じ UUID が 2 つなら先頭 | 2.3, 2.4, 9.3 |
-| `catalog_uuid_tests` | Shift_JIS の日本語の `name`。ゴースト・シェル・バルーンの 3 つの一覧。同じ目録を 2 回読んでも警告は 1 件・値を変えると 2 件目 | 1.5, 1.9, 9.1 |
+| `catalog_uuid_tests` | Shift_JIS の日本語の `name`。ゴースト・シェル・バルーンの 3 つの一覧。同じ目録を 2 回読んでも警告は 1 件・値を変えると 2 件目。`name` だけのバルーンで、一覧の UUID と `balloon_descript_names` の UUID が同じ | 1.5, 1.9, 9.1 |
 | `key_uuid_tests` | `ghostlist(UUID).name` の `uuid` が元の綴り。`ByName` と正準の文字は小文字のまま。大小だけが違う 2 つの UUID が `uuid` で区別できる。UUID の形でない名前は `uuid` が無し | 7.1, 7.2, 9.3 |
 | `shell_balloon_uuid_tests` | 名前が UUID より優先（最上位のシェルの名前との一致を含む）。最上位でない候補が先。当たった記録が 1 件 | 2.2, 2.6, 4.1–4.3, 9.2 |
 | `parse_uuid_tests` | `--ghost /…==`・`--ghost=/…==`・`/g /…==`・`--dump-shell /…==` を値として読む。`--install /…==` は今のまま。`--ghost emo2 /o nobootcheck` も今のまま | 3.4, 9.4 |
@@ -500,7 +505,7 @@ fn reads_as_value(kind: Kind, arg: &str) -> bool;
 |---|---|---|
 | `ghost-material-metadata` | `catalog.rs` の `Identity`・`identity()` | こちらが足すのは `uuid_keys` の 1 欄と 1 行だけ。あちらは自分の欄を並べて足し、`uuid_keys` に自分の値を入れない。素材 ID の元に UUID を使うなら `identity.uuid_keys.uuid` を読む。使うかどうかはあちらが決める。実装の時期を重ねない |
 | `master-folder-resolve` | `catalog.rs` の `master_descript`・`is_ghost_dir` | こちらは `ghost/master` のパスを新しく組まない。`ghost_uuid_keys` は `master_descript_keys` を通すので、あちらの置き換えがそのまま効く。実装の時期を重ねない |
-| `property-catalog-lists` | `key.rs`・一覧の根 | あちらは ID・パス・名前を `Selector::ByName` で引き、外れたら `PathSeg::uuid` を `find_by_uuid` に渡す。3 つの一覧の 4 つの名前は `Identity::uuid_keys` から出す。後に着地した方がつなぐ（要件 7.3）。`GENERIC_PROP_NAMES` に 4 つを足すかは、D8 の影響を見てあちらか `ukadoc-catalog-refresh` が決める |
+| `property-catalog-lists` | `key.rs`・一覧の根 | あちらは ID・パス・名前を `Selector::ByName` で引き、外れたら `PathSeg::uuid` を `find_by_uuid` に渡す。`ghostlist`・`balloonlist` の 4 つの名前は `Identity::uuid_keys` から出す。`activeghostlist` は起きているゴーストの値なので、`RunningUuid` から出す（要件 5.6）。後に着地した方がつなぐ（要件 7.3）。`GENERIC_PROP_NAMES` に 4 つを足すかは、D8 の影響を見てあちらか `ukadoc-catalog-refresh` が決める |
 | `currentghost-property-others` | `currentghost.` 直下・台帳の行 | こちらは 4 つの名前だけを登録する。あちらは残りの名前を登録し、この 4 つを登録し直さない（同じ形の 2 度目の登録は前の読み手を置き換える）。`currentghost.shelllist` の 4 つは `Identity::uuid_keys` から出す。台帳の行の持ち主はあちらのまま |
 | `sstp-receive` | SSTP の宛先・一覧の答え | `ReceiverGhostUUID`・`IfGhost` は席の `RunningUuid::uuid` と比べ、`Get…UUIDList`・`Get…MetaInfoList` は `UuidKeys` から答える。後に着地した方がつなぐ（要件 7.4） |
 
@@ -508,9 +513,11 @@ fn reads_as_value(kind: Kind, arg: &str) -> bool;
 
 ## 記録の手順
 
+**ソースに書く正典の URL**: `uuid`・`uuid_base`・`metainfo`・`githubrepo` は正典の写しに無いので、`// ukadoc: <URL>` と書くと網羅の検査が赤になる（`SourceUrlNotInCatalog`）。写しに項目が無い間は `// 正典: <URL>` と書く（前例: `areka-kanade` の `schedule/events.rs` の `OnMoveComplete`）。書くのは `uuid.rs`・`ghost_session_uuid.rs`・`ghost_session_balloon_props.rs` の 3 つにとどめる。
+
 1. 完了のときに `doc/ukadoc-coverage/catalog.toml` を `uuid`・`uuid_base`・`metainfo`・`githubrepo` で引く（今は 0 件）。
-2. 在れば、プロパティの 4 行と `descript.txt` の 9 行を台帳に足す（要件 8.2）。
-3. 無ければ、足す 13 行・状態・持ち主を `ukadoc-catalog-refresh` の `brief.md` に書く（要件 8.3）。
+2. 在れば、プロパティの 4 行と `descript.txt` の 9 行を台帳に足し、同じ変更でソースの `正典:` を、写しの URL の `ukadoc:` に替える。その後に `ukadoc-survey` の `report` と `report-summary` を走らせ、`doc/ukadoc-coverage/report/` も直す（要件 8.2）。
+3. 無ければ、足す 13 行・状態・持ち主と、「行を足す変更で、上の 3 ファイルの `正典:` を `ukadoc:` に替える」ことを `ukadoc-catalog-refresh` の `brief.md` に書く（要件 8.3）。替えないと、`implemented` の行が `ImplementedWithoutEvidence` で赤になる。
 4. 互換の記録には、要件 1.4・1.5・1.8・2.4・3.4・4.6・5.4 の決めと、6.3 の答えが `craftman` などの空の文字と違うことを書く（要件 8.4）。測定で変わった所は、変わった後の決めを書く。
 
 ## Performance

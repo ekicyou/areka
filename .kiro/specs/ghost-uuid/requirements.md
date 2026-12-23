@@ -168,7 +168,7 @@ ukadoc に書かれていない次の 4 点は、このウェーブでは測れ�
 #### Acceptance Criteria
 1. The areka の網羅の台帳 shall 今ある `\![raiseother]`・`\![notifyother]` の行から「UUID の宛先は未対応」を消し、この 2 行と `\![change,ghost]`・`\![call,ghost]`・`\![change,shell]`・`\![change,balloon]`・ゴーストの `descript.txt` の `balloon` の行の備考に、UUID を受けることを書く（この 7 行の持ち主は変えない）。`currentghost.` と `currentghost.balloon.` の汎用の名前の 2 行の備考には、要件 6 の 4 つの名前の答えを書き、`doc/ukadoc-coverage/briefing-sakura-script.md` の `\![raiseother]`・`\![notifyother]` の 2 行からも「UUID の宛先は未対応」を消す。
 2. Where 正典の写し（`doc/ukadoc-coverage/catalog.toml`）に `uuid`・`uuid_base`・`metainfo`・`githubrepo` の項目がある, the areka の網羅の台帳 shall プロパティの 4 行と、ゴースト・シェル・バルーンの `descript.txt` の `metainfo`・`githubrepo`・`uuid_base` の 9 行を、持ち主を本 spec、状態を実装の範囲に合わせて書く。
-3. If この spec の完了のときに正典の写しに 2 の項目が無いとき, then the 本 spec の完了の手順 shall 台帳に行を足さず、足す 13 行・状態・持ち主を `ukadoc-catalog-refresh` の brief へ申し送る。【議題 9】
+3. If この spec の完了のときに正典の写しに 2 の項目が無いとき, then the 本 spec の完了の手順 shall 台帳に行を足さず、足す 13 行・状態・持ち主と、ソースに書いた正典の URL を検査の読める印に替えることを `ukadoc-catalog-refresh` の brief へ申し送る。【議題 9】
 4. The areka の互換の記録（`doc/COMPAT_ARCHITECTURE.md` §8） shall 「UUID を受けない」と書いた今の 2 行（`\![call,ghost,…]` の `sequential` と UUID での指定・UUID の宛先）を今の働きに直し、ukadoc に書かれていない所を areka がどう決めたか（要件 1.4・1.5・1.8・2.4・3.4・4.6・5.4 の結果と、6.3 の値なしの答えが `currentghost.balloon.craftman` などの空の文字列と違うこと）を記録する。
 5. The areka の利用者向けの説明 shall `--ghost` の値に UUID を書けることと、名前・フォルダ名・UUID の順で探すことを書く（`dist/README.txt`。着地するときに起動オプションの説明がマニュアルへ移っていれば、そちら）。
 6. When 外部のライブラリを足したとき, the areka の `THIRD-PARTY-NOTICES.md` shall その表記を含み、ライセンスの検査に通る。
