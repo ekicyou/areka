@@ -84,8 +84,8 @@ Windows が無いので、写しの上で areka-shiori-client の OS 依存の�
 | 1.5 | 不足 | Reference なしの `OnDestroy` を組む関数が無い。`events::raise` でも組める |
 | 1.6・1.7 | 済（同じ一括に入れる場合） | 2.2 |
 | 1.8・1.9 | 済 | 2.2 |
-| 2.1・2.6 | 済 | 席ごとに kanade が別。`OnOtherGhostClosed` は止まった通知の後に送る（`session/seat_closing.rs:458`） |
-| 2.2〜2.4 | 不足 | #6。隠れた席は `close_hidden` が `UserAll` で強制の終了へ進む（`seat_closing.rs:387`） |
+| 2.1・2.7 | 済 | 席ごとに kanade が別。`OnOtherGhostClosed` は止まった通知の後に送る（`session/seat_closing.rs:458`） |
+| 2.2〜2.4・2.6 | 不足 | #6。隠れた席は `close_hidden` が `UserAll` で強制の終了へ進む（`seat_closing.rs:387`） |
 | 2.5 | 済 | 2.1 |
 | 3.1〜3.4 | 不足 | #3・#4・#5・#7 |
 | 3.5・3.6 | 済 | 降ろし終えてから起こす。中止は `Steady` へ戻り、降ろす指示を作らない |
@@ -234,6 +234,8 @@ b1 の値を session で運ぶ道は 2 つある。
 - 7.4 に当たるソース: `kanade/schedule/events.rs:27`・`:143`、`kanade/change.rs:143`。並びを説明する文は `kanade/schedule/mod.rs` の `force_quit` と `to_unloading_quit`、`session/session_end.rs` の冒頭、`kanade/shiori/probe.rs` の `ShioriCut` にもある。
 
 ## 7. 要件の側で直すか決める点
+
+> 2026-12-23 の話し合いで全部決めた。結果は `requirements.md` の「決めたこと」（要件 2.6 を足したので、`OnOtherGhostClosed` の項目は 2.7 になった）。
 
 1. **6.1 は今の決まりだけでは満たせない**。要件は「エラー応答を致命にしない今の決まりをそのまま使う」と書くが、NOTIFY へのエラー応答は今、気づかれもしない。c1〜c3 から選ぶ。
 2. **6.2 の記録は今は出ない**。要件は正しく、足す働きとして設計に入れる。
