@@ -26,7 +26,7 @@ areka にはアイコン化（最小化）が無い。キャラクターを一�
 - areka のコード:
   - 最小化の状態は無い。窓を隠す・戻す呼び出しも無い（OS の `ShowWindow` を呼ぶのは、窓を作るときの表示だけ）。`\![set,windowstate,…]` の受け口は無い（`crates/areka/src/emo2_boot/consumer_ledger.rs` が「担当なし」の例に挙げている）。
   - キャラクターの窓はタスクバーにボタンを出さない窓（`WS_EX_TOOLWINDOW`・`crates/areka/src/placement/spawn.rs`）。OS の「最小化」の操作の対象にならない。
-  - メニューの枠は 7 つで、「アイコン化」の枠は無い（`crates/areka/src/menu/mod.rs` の `Frame::ORDER`）。
+  - 「アイコン化」の枠は無い（枠は `crates/areka/src/menu/mod.rs` の `Frame`、並びは `menu/layout.rs` の `SECTIONS`）。
   - 通知領域のアイコンとダブルクリックの受け口は、土台（`tasktray-icon`）が持つ。アイコンのファイルの読み込みも `tasktray-icon` が持つ。
 - BTS の台帳（`areka-P0-ssp-bts-salvage` の `bts-ledger.md`）: 最小化の間の動きに触れる要望がある（`ValueNotify` の束＝最小化の間でも台本を動かしたい。BTS 0000286・0000332）。
 
@@ -107,3 +107,9 @@ areka にはアイコン化（最小化）が無い。キャラクターを一�
 - **規模**: 10〜15。**優先度の区分**: A。
 - **要件定義のモデル**: Opus。議題 1 で「話と時計を止めて、後で再開する」を選んだときだけ、設計を Fable にする（止める・再開する時刻の約束に先例が無い）。
 - **古くなった記述**: Current State の「枠は 7 つ」「`\![set,windowstate,…]` の受け口は無い」、Scope の Out の `stayontop`（担当は着地済み）。
+
+## 申し送り（popup-menu-redesign より・2026-12-23 着地）
+
+- 並び・まとめの見出し・区切り線は `crates/areka/src/menu/layout.rs` の `SECTIONS` だけが決める。`Frame::ORDER` は無くなり、枠の一覧は `Frame::ALL` になった。枠を足すときは `Frame::ALL` と、`layout.rs` のちょうど 1 か所に書く。
+- 固定の項目のアイコンは `menu/icons.rs` が持つ。枠を足すとアイコンの行も要る。
+- 詳細は `completed/popup-menu-redesign/design.md` の「Revalidation Triggers」。
