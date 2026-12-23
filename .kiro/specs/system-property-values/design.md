@@ -199,12 +199,13 @@ crates/pilot/examples/pilot-system-env-probe/          # M1〜M20 を測る先�
 | `crates/areka-session/src/lib.rs` | `pub mod system_env;` と `mod bindings_system_env;`（理由つきの `dead_code` の allow） |
 | `crates/areka-session/src/runtime_boot.rs`（`boot_runtime`） | `boot_with_gate` を `boot_with_hooks` に替え、登録の関数を渡す |
 | `crates/areka-session/src/ghost_session.rs`（`boot_ghost` の倒れ先） | 同上（763 行・増えるのは数行） |
-| `crates/areka-session/src/ghost_session_scope_monitor.rs`（`os_monitor_of_rect`） | `HMONITOR` を読む芯を `system_env/os/monitor.rs` へ移して呼ぶ。答えは変えない |
+| `crates/areka-session/src/ghost_session_scope_monitor.rs`（`os_monitor_of_rect`） | `HMONITOR` を読む芯を `system_env/os/monitor.rs` へ、型 `MonitorReading`・`ScreenRect` を `system_env/port.rs` へ移して呼び、型はこのファイルから出し直す（互いに引き合う輪を作らない）。答えは変えない |
 | `crates/areka-ghost/src/runtime_gate.rs` | `BootHooks` と `boot_with_hooks` を足す。`boot_with_gate` はそれを呼ぶ派生になる |
 | `crates/areka-ghost/src/runtime.rs`（`boot_wired`） | 引数 `gate` を `hooks: BootHooks` に替え、読み口を作った直後に関数を 1 回呼ぶ（891 行・増えるのは数行） |
 | `crates/areka-ghost/src/lib.rs` | 公開の口に 2 つ足す |
 | `crates/areka-sylphya/src/key.rs` | `system.network.adapter(…)` の括弧の中をいつも名前にする・記録用の名前 `loggable_name` |
 | `crates/areka-sylphya/src/reader.rs`・`crates/areka-ghost/src/sylphya_wiring.rs`・`crates/areka/src/mcp/get_property.rs` | 値なし・読めない名前・実行系なしの記録で `loggable_name` を使う |
+| `crates/areka-sylphya/src/actor.rs`（`warn_refused`）・`crates/areka-ghost/src/host_request_sink.rs`（`write_answer`・`invalid`）・`crates/areka-ghost/src/prop_write_queue.rs`（`record`）・`crates/areka-ghost/src/prop_set_script_sink.rs` | 書き込みを断った記録でも `loggable_name` を使う（名前を書く記録が残っていないことを、実装の時に grep で確かめる） |
 | `crates/areka/src/main.rs` | `system_env::start` と `system_env::stop` の 2 行 |
 | `crates/tool-bindings/src/main.rs`（`INSTRUCTIONS`） | 指示書の名前を 1 つ足す |
 | `crates/pilot/Cargo.toml`・`crates/tool-bindings/src/pilot.dev.txt` と、その生成物 | 先進坑の `[[example]]` の宣言と、使う名前を足す |
@@ -250,6 +251,7 @@ stateDiagram-v2
     RunningAgain --> Closed: close
 ```
 
+- 図の `Idle --> Running` の間に、知らせからの頼みだけは下の「間」を置く。
 - `request` は待たずに戻る。走っている間に何度頼まれても、次の 1 回にまとまる（19.3）。
 - 知らせからの頼みは、走る前に短い間（ネットワークと RAS 0.2 秒・壁紙 0.5 秒・ごみ箱 1 秒）を置き、その間の知らせも 1 回にまとめる。刻みからの頼みは間を置かない。間を置くと、1 刻みに 2 回起きるためである（8.8）。
 
@@ -322,9 +324,9 @@ stateDiagram-v2
 | 9.2 | 残量・残り時間 | value/power | `power` | — |
 | 9.3 | 状態の語の列 | value/power | `power` | — |
 | 9.4 | バッテリーなし | value/power | `power` | — |
-| 10.1 | ドライブの数 | value/disk | `drives` | — |
+| 10.1 | ドライブの数 | value/disk | `drive_letters` | — |
 | 10.2 | 並び | value/disk | ビットの低い順 | — |
-| 10.3 | レター・種類 | value/disk | `drives` | — |
+| 10.3 | レター・種類 | value/disk | `drive_letters`・`drive_kind` | — |
 | 10.4 | 容量 | value/disk・Slot | `disk_space` | 刻み |
 | 10.5 | 応答しないドライブ | QueryLane（ドライブごと） | `request_now` | 刻み |
 | 10.6 | 増減 | Sampler | 消えたレターの置き場を空にする | 刻み |
@@ -453,7 +455,8 @@ pub trait InstantPort: Send + Sync {
     fn cpu_times(&self) -> Result<CpuTimes, EnvError>;
     fn memory(&self) -> Result<MemoryReading, EnvError>;
     fn power(&self) -> Result<PowerReading, EnvError>;
-    fn drives(&self) -> Result<Vec<DriveRow>, EnvError>;
+    fn drive_letters(&self) -> Result<Vec<char>, EnvError>;       // GetLogicalDrives の印だけ
+    fn drive_kind(&self, letter: char) -> Result<DriveKind, EnvError>; // `type` を読んだ時だけ
     fn theme(&self) -> Result<ThemeReading, EnvError>;
     fn screensaver_running(&self) -> Result<bool, EnvError>;
     fn slate(&self) -> Result<SlateReading, EnvError>;
@@ -478,7 +481,7 @@ pub trait SlowPort: Send + Sync {
 |---|---|
 | `MonitorRow` | `reading: Option<MonitorReading>`（今ある型）・`dpi: Option<u32>`。読めない 1 枚は `None` のまま列に残す |
 | `PowerReading` | `ac: Option<bool>`・`flags: u8`・`percent: Option<u8>`・`lifetime: Option<u32>`・`saver: bool` |
-| `DriveRow` | `letter: char`・`kind: DriveKind` |
+| `DriveKind` | `Fixed`・`Removable`・`Network`・`Optical`・`Ram`・`Unknown` |
 | `NetworkReading` | `internet: bool`・`cost: Option<Cost>`・`line: Option<u64>`（回線の LUID）・`rows: Vec<InterfaceRow>` |
 | `InterfaceRow` | `luid`・`name: PrivateText`・`if_type: u32`・`medium: i32`・`oper_status: i32`・`addresses: PrivateAddrs`・`down_bps`・`up_bps: Option<u64>`・`rx`・`tx: u64`・`in_list: bool`・`wifi_direct: bool` |
 | `RasProfile` | `name: PrivateText`・`vpn: bool`・`state: RasState`（`Connected`・`Connecting`・`Disconnected`） |
@@ -486,6 +489,7 @@ pub trait SlowPort: Send + Sync {
 
 - 事前条件: `SlowPort` の関数は `QueryLane` のスレッドからだけ呼ぶ。`InstantPort` はどのスレッドからも呼べる。
 - 変わらない値（`os_version`・`native_arch`・`wine`・`cpu_topology`・`cpu_identity`・`cpu_features`・`logical_processors`）は、`SystemEnv` が最初に成功した答えを `OnceLock` に控える。失敗は控えない。
+- ドライブの `count`・`mountpoint`・容量の番号・刻みは `drive_letters` だけを使う。`GetDriveTypeW` を呼ぶ `drive_kind` は、`system.disk.index(ID).type` を読んだ時に、そのドライブにだけ呼ぶ。切れたドライブで遅れると分かったとき（M7）に、これだけを `SlowPort` へ移せる。
 - `disk_space` は `SetThreadErrorMode(SEM_FAILCRITICALERRORS)` を合わせて使い、エラーの窓を出させない。
 
 ### 置き場（`store.rs`）
@@ -503,15 +507,17 @@ pub(crate) enum Freshness {
 pub(crate) enum Miss {
     /// 名前・番号・キーが無い（失敗ではない・記録しない）。
     NoSuch,
-    /// まだ 1 回も測り終えていない、または値が古い（失敗ではない・記録しない）。
+    /// 起動の後にまだ 1 回も測り終えていない（失敗ではない・記録しない）。
     NotYet,
+    /// 測ったことは在るが、上限より古い値しか無い（失敗ではない・記録しない）。
+    Stale,
     /// OS から取れなかった（最初の 1 回だけ警告する）。
     Unreadable(EnvError),
 }
 
 impl<T> Slot<T> {
-    pub(crate) fn begin(&self, now_ms: u64);
-    pub(crate) fn finish(&self, started_ms: u64, result: Result<T, EnvError>);
+    pub(crate) fn begin(&self, now_ms: u64) -> Started;      // 測り始めの時刻と世代
+    pub(crate) fn finish(&self, started: Started, result: Result<T, EnvError>);
     pub(crate) fn clear(&self);
     pub(crate) fn read(&self, now_ms: u64, fresh: Freshness) -> Result<Arc<T>, Miss>;
 }
@@ -520,31 +526,36 @@ impl<T> Slot<T> {
 - 錠を持つのは `Arc` を差し替える間と写す間だけ。測っている間は持たない。
 - 値の時刻は、測り終えた時でなく**測り始めた時**にする。長く止まっていた問い合わせが後から返した答えは、古さの判定で落ちる。
 - 失敗で終わったら前の値を捨てる（2.2）。
+- `Slot` は世代の番号を持つ。`begin` が今の世代を返し、`finish` は同じ世代のときだけ書く。`clear` は世代を進めるので、外したドライブの走りかけの答えは書き戻されない。
 
-| 値 | 古さの上限 | 測る前の答え | OS から取れないとき |
-|---|---|---|---|
-| `cpu.usage` | 10 秒 | 値なし | 値なし |
-| `cpu.load`・`memory.load` | 60 秒（窓の中の点が 0 なら値なし） | 値なし | 値なし |
-| ディスクの容量 | 2 分 | `-1` | `-1` |
-| `network.status`・`.ipaddress`・`.downlink`・`.downlink.estimate` | 10 秒 | 値なし | 値なし |
-| `network.type`・`.cost` | 10 秒 | `unknown` | `unknown` |
-| `network.rx`・`.tx` | 10 秒 | `0`（11.11） | 値なし |
-| `network.rx.rate`・`.tx.rate` | 10 秒 | 値なし | 値なし |
-| アダプタの一覧 | 10 秒（ネットワークと RAS の両方） | 値なし | 値なし（取れなかった欄だけなら `-1`・`unknown`） |
-| `dnd.mode` | 10 秒 | 値なし | 値なし |
-| 壁紙 | 測り直しが 10 秒で終わること | 値なし | 値なし。画像のパスだけ取れないときは `path` が空 |
-| ごみ箱 | 無し（控えた最新） | 値なし | 値なし |
-| `monitor.power`・`session.state` | 無し | `on`・`active` | 値なし（登録の失敗） |
+| 値 | 古さの上限 | 測る前（`NotYet`） | 古いとき（`Stale`） | OS から取れないとき |
+|---|---|---|---|---|
+| `cpu.usage` | 10 秒 | 値なし | 値なし | 値なし |
+| `cpu.load`・`memory.load` | 60 秒（窓の中の点が 0 なら古いとみなす） | 値なし | 値なし | 値なし |
+| ディスクの容量 | 2 分 | `-1` | `-1` | `-1` |
+| `network.status`・`.ipaddress`・`.downlink`・`.downlink.estimate` | 10 秒 | 値なし | 値なし | 値なし |
+| `network.type`・`.cost` | 10 秒 | 値なし | 値なし | `unknown` |
+| `network.rx`・`.tx` | 10 秒 | `0`（11.11） | 値なし | 値なし |
+| `network.rx.rate`・`.tx.rate` | 10 秒 | 値なし | 値なし | 値なし |
+| アダプタの一覧 | 10 秒（ネットワークと RAS の両方） | 値なし | 値なし | 値なし（取れなかった欄だけなら `-1`・`unknown`） |
+| `dnd.mode` | 10 秒 | 値なし | 値なし | 値なし |
+| 壁紙 | 測り直しが 10 秒で終わること | 値なし | 値なし | 値なし。画像のパスだけ取れないときは `path` が空 |
+| ごみ箱 | 無し（控えた最新） | 値なし | — | 値なし |
+| `monitor.power`・`session.state` | 無し | `on`・`active` | — | 値なし（登録の失敗） |
 
-その場で聞く項目の「OS から取れないとき」は 2.1 の表のとおりで、書いていないものは値なし。`cpu.features` と命令名は、標準の判定を使うので失敗しない（x86/x64 のほかは値なし）。
+`NotYet` と `Stale` を分けるのは、`rx`・`tx` の累計が、復帰の直後や問い合わせが遅れたときに `0` へ落ちて見えないようにするため。
+
+その場で聞く項目の「OS から取れないとき」は 2.1 の表のとおりで、書いていないものは値なし。`cpu.features` と命令名は、標準の判定を使うので失敗しない。次は失敗ではなく「無い」（`NoSuch`・警告しない）とする: 仮想マシンでない PC の `cpu.vmbrand`・x86/x64 のほかの `cpu.features`／命令名／`family`／`model`／`stepping`・設定が保存されていない `theme.os.mode`・部分の無い `locale.country`・矩形の合うものが無い壁紙。`EnvError::Unsupported`（64 を超える論理プロセッサなど）は `Unreadable` に入れて 1 回だけ警告する。
 
 ### 問い合わせの列（`lane.rs`）
 
 ```rust
 pub(crate) enum Keep { Resident, WhileBusy }
+/// 何の頼みで走るか。両方がまとまったときは `Tick`。
+pub(crate) enum Trigger { Notice, Tick }
 
 impl QueryLane {
-    pub(crate) fn new(kind: LaneKind, keep: Keep, settle: Duration, job: Arc<dyn Fn() + Send + Sync>) -> Self;
+    pub(crate) fn new(kind: LaneKind, keep: Keep, settle: Duration, job: Arc<dyn Fn(Trigger) + Send + Sync>) -> Self;
     /// 知らせからの頼み。`settle` の間に来た頼みもまとめる。待たずに戻る。
     pub(crate) fn request(&self);
     /// 刻みからの頼み。間を置かずに走らせる。待たずに戻る。
@@ -561,6 +572,8 @@ impl QueryLane {
 
 - 1 刻みの中身は `Sampler::tick(&mut self)`。スレッドは `recv_timeout(5 秒)` で待ち、止める合図で終わるだけの薄い輪にする。テストは `tick` を偽の時計で直に呼ぶ。
 - 1 刻みでする順: ⑴ 時計を 2 つ読んで眠りを判定 → ⑵ CPU とメモリ → ⑶ ドライブの並びを前と比べ、消えたレターの置き場を空にして、増えたレターを頼む → ⑷ ネットワーク・RAS・邪魔しないモードを頼む → ⑸ 12 刻みごと（初めの刻みを含む）に全ドライブを頼む。初めの刻みと復帰の刻みでは壁紙とごみ箱も頼む。
+- **立て直し**: 12 刻み（60 秒）ごとに、次の 3 つを見る。⑴ 壁紙・ごみ箱の最後の問い合わせが失敗していれば頼み直す。⑵ 失敗した登録（電源・セッション・ごみ箱・IP Helper）をもう一度試すよう、知らせのスレッドへ合図を投げる（成功したら「登録の失敗」を消し、状態は初めの値から始める）。⑶ 知らせのスレッドか窓が無ければ、起こし直す。知らせの窓が無い間は、5 秒の刻みごとに壁紙も頼む（起床は増えない）。
+- **返らない問い合わせ**: 列の仕事が 30 秒を超えて返らなければ、刻みが列の名前だけを `warn!` で 1 件残す（終わるまで繰り返さない）。
 - **CPU の割合**: 前の刻みとの差で `(カーネル＋ユーザー − アイドル) ÷ (カーネル＋ユーザー)`（カーネルはアイドルを含む）。百分率にして四捨五入し、0〜100 に収める。分母が 0・値が減った・眠った区間は捨てる。プロセッサのグループが 2 つ以上なら測らず `Unsupported`（8.9）。
 - **60 秒の平均**: `(測った時刻, 値)` を並べて持ち、読んだ時に 60 秒より古い点を除いて平均する。測りが遅れても窓は延びない。
 - **通信量**: 1 刻みごとに全部のアダプタの数を LUID ごとに控え、次の刻みで今の回線の分だけを足す。
@@ -580,7 +593,7 @@ impl TrafficMeter {
 | 新しく現れた LUID・数が減った | 0 | 0 |
 | `offline` | 0 | 0 |
 
-ネットワークの測りは知らせでも走るが、累計を進めるのは刻みが頼んだ測りだけにする。刻みの頼みかどうかは `EnvStore` の印で渡す。
+ネットワークの測りは知らせでも走るが、累計を進めるのは刻みが頼んだ測りだけにする。列が仕事へ渡す `Trigger` が `Tick` のときだけ `TrafficMeter::tick` を呼ぶ。
 
 ### 知らせ（`notice.rs`・`os/notify.rs`）
 
@@ -613,7 +626,7 @@ impl NoticeDesk {
 
 - セッションの状態は `disconnected` と `locked` の 2 つの印で持つ。切断中なら `disconnected`、そうでなくロック中なら `locked`、どちらでもなければ `active`。
 - 窓は `wintf::executor` の `WindowType::TopLevel` で作り、表示しない（`WS_EX_TOOLWINDOW`・`WS_EX_NOACTIVATE`）。窓の手続きは値に直して渡し、`SlowPort` を呼ばない。ここが止まると、ほかのアプリの一斉の知らせも待たせるためである。
-- ごみ箱の登録に失敗したら、12 刻み（60 秒）ごとに調べ直す。ネットワークの登録に失敗しても、5 秒の刻みが残る。
+- 登録に失敗したものは、刻みの「立て直し」が 60 秒ごとに試し直す。ごみ箱は、登録できない間も 60 秒ごとに調べ直す。ネットワークは、登録できなくても 5 秒の刻みが残る。
 - Windows 10 のタブレットの状態は、このスレッドが窓を作った時と知らせの時に読んで控える。遅れるなら外す（M19）。
 - RAS の知らせ（`RasConnectionNotificationW`）は使わない。つないだ・切ったときは IP の口も変わるので、上の 2 つで足りると見る（M12）。
 - **後の spec の使い方**: `os-state-events`・`desktop-change-events` は、`os/notify.rs` の窓の手続きに腕を、`OsNotice` に変種を足し、`NoticeDesk::on_notice` から自分の送り先へ渡す。値は `InstantPort` の `power`・`monitors` と置き場の壁紙を使う。相手が先に着地していれば、本 spec がその受け口に同じ知らせを足す。
@@ -675,7 +688,7 @@ pub fn boot_with_hooks(
 - 今の `parse_seg` は、括弧の中が数字だけなら番号にする。`system.network.adapter(007)` は `7` になって元の綴りが失われ、`u32` を超える数は読めない名前になる。
 - **直す**: 区切りが 3 つ目で、前の 2 つが選択子の無い `system`・`network`、名前が `adapter` のときだけ、括弧の中をいつも `Selector::ByName` にする。ほかの名前の読みは 1 つも変わらない（1.8）。正準の文字との行き来も保たれる。
 - 残る限り: 閉じていない `(` を含む名前（例 `a(b`）は引けない。`index(ID)` では引ける。
-- `loggable_name(&str) -> Cow<str>` は、この道の括弧の中を `*` に置き換える。値なしの `debug!`・読めない名前の `warn!` と `debug!`・実行系が無いときの `warn!` で使う（11.9）。
+- `loggable_name(&str) -> Cow<str>` は、この道の括弧の中を `*` に置き換える。値なしの `debug!`・読めない名前の `warn!` と `debug!`・実行系が無いときの `warn!`・書き込みを断った記録で使う（11.9）。
 
 ### 項目ごとの決め（`value/`）
 
@@ -704,7 +717,7 @@ pub fn boot_with_hooks(
 
 **アダプタの一覧**: `assemble(profiles, network)` が 1 つの並びを作る。
 
-1. RAS の電話帳の項目（`RasEnumEntriesW`）を、OS が返す順に置く。種類は、項目の設定（`RasGetEntryPropertiesW`）が VPN なら `vpn`、ほかは `ppp`。
+1. RAS の電話帳の項目（`RasEnumEntriesW`）を、OS が返す順に置く。電話帳が無い・サービスが無い PC は「0 件で成功」とみなし、一覧をアダプタだけで作る。種類は、項目の設定（`RasGetEntryPropertiesW`）が VPN なら `vpn`、ほかは `ppp`。
 2. つながっているプロファイルは、名前が同じ（英字の大小を区別しない）口をアダプタの側から探し、アドレス・速度・LUID を借りる。借りた口はアダプタの側に載せない。
 3. 残りのアダプタを `GetAdaptersAddresses` の順に置く。`IfType` が 24（ループバック）・131（トンネル）と、Wi-Fi Direct の仮想アダプタを除く。
 
@@ -737,7 +750,7 @@ pub fn boot_with_hooks(
 
 - **待たない**: 読み手は、すぐ終わる問い合わせと、短い錠の読みだけをする。
 - **取れない**: `Miss` の 3 つに分け、記録するのは `Unreadable` だけ。`unwrap`・`panic` は使わない。
-- **列の中の panic**: スレッドの入口で受け、`error!` を 1 件残し、その種類を「読めない」にする。
+- **列の中の panic**: 仕事 1 回ごとに受け、`error!` を 1 件残し、`Slot` を失敗で終わらせてから列を `Idle` へ戻す。次の頼みはふつうに走る。
 - **権利に関わる文字**: アダプタ名・アドレス・壁紙のパスは `PrivateText`・`PrivateAddrs` で持ち、`Debug` でも出ない。`EnvError` は文字列を持てないので、失敗の記録にも混ざらない。
 - **見える所**: スレッドの CPU は名簿の `actor:system-*` の行に出る。始まりと終わりだけ `info!` を 1 件ずつ残す。
 
@@ -751,16 +764,16 @@ pub fn boot_with_hooks(
 |---|---|---|
 | `names_tests` | 127 の形が全部読める名前・重なりが無い・`CPU_FEATURES` の全部が綴りのまま引ける・正典に無いキーに形が無い | 1.6, 2.5, 7.11 |
 | `answer_tests` | 項目ごとに、値を返す場面と取れない場面。代わりの値は 2.1 の一覧の全部 | 2.1〜2.4, 3〜7, 9, 12, 15.1 |
-| `failure_log_tests` | 同じ項目の 1 回目だけ警告・記録に差した名前とアドレスとパスの文字が無い | 2.7, 11.9, 18.6 |
+| `failure_log_tests` | 同じ項目の 1 回目だけ警告・「無い」は警告しない・記録に差した名前とアドレスとパスの文字が無い | 2.7, 11.9, 18.6 |
 | `average_tests` | 起動の直後・60 秒より前・60 秒より後・復帰の後・値が減ったとき | 8.1〜8.5, 15.2 |
 | `traffic_tests` | 切り替え・`offline`・数が減る・新しい口・眠り・初めの刻み | 11.7, 11.10〜11.12 |
-| `store_tests` | 古さの 3 つの決まり・遅れて返った答えが使われない・失敗で前の値が消える | 14.3 |
-| `lane_tests` | 走っている間の 10 回の頼みが 1 回になる・返らない列がほかの列を止めない・閉じるのに待たない | 10.5, 14.2, 14.5, 15.3, 19.3 |
-| `sampler_tests` | 1 刻みの頼み先・12 刻みごとの容量・ドライブの増減・復帰の測り直し・グループが 2 つの PC | 8.8, 8.9, 10.6, 10.7 |
+| `store_tests` | 古さの 3 つの決まり・測る前と古いときの区別（累計が `0` に落ちない）・外したドライブの遅い答えが書き戻されない・遅れて返った答えが使われない・失敗で前の値が消える | 14.3 |
+| `lane_tests` | 走っている間の 10 回の頼みが 1 回になる・返らない列がほかの列を止めない・panic の後も次の頼みが走る・知らせと刻みの頼みの見分け・閉じるのに待たない | 10.5, 14.2, 14.5, 15.3, 19.3 |
+| `sampler_tests` | 1 刻みの頼み先・問い合わせと登録の失敗から 60 秒後の立て直し・知らせの窓が無い間の壁紙・30 秒の警告・12 刻みごとの容量・ドライブの増減・復帰の測り直し・グループが 2 つの PC | 8.8, 8.9, 10.6, 10.7 |
 | `notice_tests` | 起動の直後・消灯と減光・切断とロックの重なり・登録の失敗・壁紙とごみ箱とネットワークの頼み先 | 13, 15.5, 18.4, 19.2, 20.9 |
 | `value/` の各テスト | 偽のバイト列のトポロジー・CPUID の値・電源の印の組・矩形・色・アダプタの並びと名前（`007`・括弧・`.` を含む名前） | 5〜7, 9, 11, 18, 20 |
 | `holiday_tests` | 内閣府の一覧の 2022 年から載っている最後の年まで、全部の日を 1 日ずつ比べる | 15.7, 17 |
-| `key_name_keyed_tests`（areka-sylphya） | `adapter(007)`・`adapter(99999999999)` が名前になる・ほかの名前の読みが変わらない | 1.8, 20.3 |
+| `key_name_keyed_tests`（areka-sylphya） | `adapter(007)`・`adapter(99999999999)` が名前になる・ほかの名前の読みが変わらない・読みと書きの断りの記録にアダプタ名が出ない（書きの側は areka-ghost のテスト） | 1.8, 11.9, 20.3 |
 
 - `syukujitsu.csv` は、実装の段に `https://www8.cao.go.jp/chosei/shukujitsu/syukujitsu.csv` から取り、UTF-8 に直して置く。先頭に取った日と URL、利用の条件を書く。**この環境からは届かなかった（プロキシが 403）ので、中身はまだ無い。作り物で代えない。** 一覧が振替休日も「休日」と書いている見込み（未確認）なので、比べるときは両方を「休日」に読み替え、「振替休日」と「休日」の区別は名指しの日付（例: 2026-05-06 と 2026-09-22）で別に確かめる。
 
@@ -791,13 +804,13 @@ pub fn boot_with_hooks(
 | M4 | `ProductName`・`DisplayVersion` の実物（10・11・Server） | 上の「OS」のとおり | `value/machine.rs` |
 | M5 | `~MHz`・CPUID 0x16 とタスクマネージャーの「基本速度」（Intel・AMD・arm64） | 0x16、無ければ `~MHz` | `value/cpu.rs` の順 |
 | M6 | 仮想化を有効にした実機と、仮想マシンの中の CPUID | 「区画を作る」権限で見分けられる | 見分けられなければ `Microsoft Hv` をいつも値なしにする |
-| M7 | 切れたネットワークドライブの `GetDriveTypeW`・`GetDiskFreeSpaceExW` の所要 | 前者はすぐ戻る・後者は遅れる | 前者も遅れるなら、種類を `SlowPort` へ移してドライブの列で測り、測る前の種類は値なしにする（要件 10.3 に「測る前」の決めが要る） |
+| M7 | 切れたネットワークドライブの `GetDriveTypeW`・`GetDiskFreeSpaceExW` の所要と、後者が止まっている間に areka を終わらせたときの所要（14.5） | 前者はすぐ戻る・後者は遅れる | 前者も遅れるなら、`drive_kind` だけを `SlowPort` へ移してドライブの列で測り、測る前の種類は値なしにする（`port.rs`・`os/disk.rs`・`answer.rs`・`lane.rs` の呼び手と偽の OS。要件 10.3 に「測る前」の決めが要る） |
 | M8 | 眠っているハードディスクを 60 秒ごとの測りが起こすか | 起こさない | 固定ドライブの測りを 10 分ごとにし、要件 10.7 の数を直す |
 | M9 | パッケージ外での `GetInternetConnectionProfile` の動作と所要・VPN 中の答え | 動く・1 秒より短い | `INetworkListManager`・`INetworkCostManager` に替える（`os/network.rs` だけ。名前は在る） |
 | M10 | VPN 中の `GetBestInterfaceEx` | VPN の口を返す | `GetIpForwardTable2` で既定の経路を自分で選ぶ |
 | M11 | 接続中のプロファイルと口の名前が同じか | 同じ | `RasGetProjectionInfoW` のアドレスで突き合わせる（構造体 `tagRASPPPIPW` は束縛に在る） |
 | M12 | VPN をつなぐ・切る・ケーブルを抜くときに IP Helper の知らせが 2 秒以内に来るか | 来る | `RasConnectionNotificationW` の合図を待つ仕事を足す |
-| M13 | `RasEnumEntriesW` を 5 秒ごとに呼ぶ負担・サービスを起こすか | 小さい | プロファイルの一覧を 10 秒ごとにする。要件 20.9 の中に収まる |
+| M13 | `RasEnumEntriesW` を 5 秒ごとに呼ぶ負担・サービスを起こすか・電話帳の無い PC の戻り値 | 小さい | プロファイルの一覧を 10 秒ごとにする。要件 20.9 の中に収まる |
 | M14 | Wi-Fi Direct の仮想アダプタの見分け | 説明の文字の初めが `Microsoft Wi-Fi Direct Virtual Adapter` | `os/network.rs` の条件 |
 | M15 | パッケージ外での `NotificationMode` の値・所要・使える版 | 読める | 読めなければ値なし。`system-dnd` の列を消し、台帳を `vocabulary-only` にする |
 | M16 | `IDesktopWallpaper` の矩形が `monitors()` と同じ画素か・スライドショーで知らせが来るか | 同じ・来る | 矩形が違えば、機器のパス（`EnumDisplayDevicesW` の `EDD_GET_DEVICE_INTERFACE_NAME`）で突き合わせる。知らせが来なければ、5 秒の刻みで壁紙も頼む |
@@ -806,7 +819,7 @@ pub fn boot_with_hooks(
 | M19 | タブレット: Windows 11 の変換できる PC・据え置きの PC、Windows 10 の `UserInteractionMode` が見えない窓で読めるかと所要 | 上の決めのとおり | 決められない側を値なしにする |
 | M20 | 測るスレッドを足した後の待機の CPU と、`system.*` の読み 1 回の所要 | 差は 0.1 ポイントより小さい・1 ミリ秒より短い | CPU: 5 秒の刻みで RAS と邪魔しないモードを 2 回に 1 回にする。読み: 鍵の表に `system` の行を足して番人を通さない |
 
-**骨組みが変わりうるもの**: 無い見込み。どれも 1〜2 ファイルの中の直しで済む。要件の文に戻るのは M7・M8 の 2 つで、外れたらそこで止めて開発者に報告する。
+**骨組みが変わりうるもの**: 無い見込み。どれも 1〜2 ファイル（M7 は 5 か所）の中の直しで済む。要件の文に戻るのは M7・M8 の 2 つで、外れたらそこで止めて開発者に報告する。
 
 ## API の名前の確かめ
 
@@ -860,7 +873,7 @@ pub fn boot_with_hooks(
 | 1 | つながっているプロファイル（VPN など）の口を、アダプタの側にも載せるか | 載せない。`default` が 1 つに決まる（20.6）。正典は書いていない |
 | 2 | Windows 10 のタブレットモードも持つか | 持つ。取れなければ値なし |
 | 3 | `theme.app` の設定が無いときの答え | `light`（areka の窓の既定の色・未確認） |
-| 4 | 祝日の 2021 年の扱い（17.5 は「2022 年からの決まり」と「2021 年より前なら空」で、2021 年がどちらにも入らない） | 空にする |
+| 4 | 祝日の 2021 年の扱い | 決めた。要件 17.5 の文を「2022 年より前なら空」に直した |
 | 5 | 復帰の直後（10 秒まで）の `cpu.usage`・`network.*` | 値なし（眠る前の値を今の値として返さない） |
 | 6 | 既定では出ない trace の `shiori_request` に、台本が載せた IP アドレスが残ること | 変えない |
 | 7 | 約 36 タスクを 1 本で進めること | 開発者の決めのとおり |

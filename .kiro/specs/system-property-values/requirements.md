@@ -342,7 +342,7 @@
 2. The areka shall 振替休日を「振替休日」、祝日に挟まれた休日を「休日」の名前で祝日に含める。
 3. While OS の地域の設定が日本である, the areka shall `system.holiday.country` に `JP` を返す（祝日でない日も同じ）。
 4. While OS の地域の設定が日本でない, the areka shall `system.holiday.name`・`.country` に空の文字列を返す（祝日表を持たない国。正典の「名前の載っていない祝日表の場合は空」に当てる）。
-5. The areka shall 祝日を、2022 年からの祝日法の決まりで計算し、外のサーバーへ通信しない。今日が 2021 年より前なら `name` は空にする。
+5. The areka shall 祝日を、2022 年からの祝日法の決まりで計算し、外のサーバーへ通信しない。今日が 2022 年より前なら `name` は空にする。
 6. When 日付または地域の設定が変わったとき, the areka shall その後の読みで、変わった後の値を返す。
 
 ### Requirement 18: 壁紙
