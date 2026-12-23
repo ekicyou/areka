@@ -238,3 +238,4 @@
 - 最終検証: トレイの絵の読み込みを分けた後（4.2）、トレイのアイコンの絵そのものを見る実機の試験は走らせていない。走らせたのは、通知領域からメニューを開く計測だけである。
 - 最終検証: 起票済みの仕様 `start-menu-entry`・`tasktray-minimize`・`popup-menu-shell-look` の brief に、無くなった `Frame::ORDER` の名前が残る。完了のときに直す。
 - 5.3: 後の仕様 `reactor-compact-settings` のレイアウトは、このメニューの寸法（行の余白 `11,4,11,5`・区切り線 `-4,4,-4,4`・絵 16・行の送り）を元に、設定の窓の行の高さを 32 と決めている。残りの測定で `ROW_PADDING` か行の送りを変えたら、`log-file-retention` のセッション（`local_55bc1938-30d7-4e0d-a1ef-40769560330b`）へ知らせる。
+- 完了時の棚卸: その場で解決 1 件（3 本の brief に残っていた `Frame::ORDER` を今の並びの表に直した）。申し送り 8 本（`start-menu-entry`・`tasktray-minimize`・`popup-menu-shell-look`・`ghost-material-metadata`・`menu-thumbnail-preview`・`reactor-compact-settings`・`tasktray-icon-animation`・`real-run-input-guard-observations`）。右ボタンの離しの取りこぼしは、担当の `real-run-input-guard-observations` へ「件 5」として渡した。新しい起票は 0 件。
