@@ -390,7 +390,7 @@ pub(super) fn read_surfaces_files(
 
 ### `animation-sort` がシェルに 1 つと分かったときの小さい形
 
-`parse_files`・`FileIssue`・`surfaces_files`・3.6 の記録は、この文書のまま作る。次は**作らない**: `DefRef::File`・`AnimationOrder`・`SurfaceMaster.animation_order`・`IgnoredAnimationSort`。`areka-emo-compose` の変更は `ShapeIssue::UnknownAnimationSort` を外すことだけになる（知らない値の扱いは `plan_order.rs` に今のまま在る）。
+`parse_files`・`FileIssue`・`surfaces_files`・3.6 の記録は、この文書のまま作る。次は**作らない**: `DefRef::File`・`AnimationOrder`・`SurfaceMaster.animation_order`・`IgnoredAnimationSort`。`areka-emo-compose` の変更は `ShapeIssue::UnknownAnimationSort` を外すことと、`plan_order.rs` の知らない値の `debug!` を消すことの 2 つになる（知らない値を `descend` として並べる動きは、今のまま在る）。`composing_unknown_sort_repeatedly_adds_no_warn` の期待も、話し合いの決め 3 のとおりに直す。
 
 勝つファイルは 4 組の絵で見分ける。最初のファイルと最初に書いたファイルの違いは、`surfaces.txt` に宣言の無い組に出る（前者は全部 `descend`、後者は全部 `ascend`）。
 
