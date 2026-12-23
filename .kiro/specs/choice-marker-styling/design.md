@@ -117,9 +117,9 @@ graph TB
 
 | ファイル | 今の行 | 見込み | 変えること |
 |---|---:|---:|---|
-| `crates/areka-parsers/src/balloon/model.rs` | 828 | 855 | `BalloonModel` に `cursor_notselect: BalloonCursor` と `with_cursor_notselect`・`cursor_notselect()` を足す |
+| `crates/areka-parsers/src/balloon/model.rs` | 828 | 855 | `BalloonModel` に `cursor_notselect: BalloonCursor` と `with_cursor_notselect`・`cursor_notselect()` を足す。`pen_color` の説明の「描画は参照しない」を直す |
 | `crates/areka-parsers/src/balloon/parse.rs` | 259 | 295 | `cursor.notselect.*` の 10 個のキーを読む |
-| `crates/areka-emo-text/src/color.rs` | 370 | 620 | 印の値の型・名前の表・上書きの解釈・重ね（`MarkerDef::paint`）。色の語の解決（`ColorSpec::resolve`） |
+| `crates/areka-emo-text/src/color.rs` | 370 | 620 | 印の値の型・名前の表・上書きの解釈・重ね（`MarkerDef::paint`）。色の語の解決（`ColorSpec::resolve`）。理由の定数 `REASON_VALUE_COUNT` を `look.rs` から移す（`look.rs` が引く向きにする） |
 | `crates/areka-emo-text/src/look.rs` | 983 | 990 以下 | `TextLook.marker`・`LookLayers.cursor_text` の型・`cursor*` の振り分け・`Note::MarkerMethodFallback`。`UNOWNED_KEYS` から 12 個を外す |
 | `crates/areka-emo-text/src/state.rs` | 797 | 802 | `ChoiceSpan.marker` と、`Choice` の適用での写し |
 | `crates/areka-emo-text/src/state_anchor.rs` | 118 | 119 | アンカーの空の上書き |
@@ -158,6 +158,7 @@ graph TB
 
 - `doc/ukadoc-coverage/ledger/sakura-script.toml`（10 行）・`assets.toml`（21 行）
 - `doc/COMPAT_ARCHITECTURE.md` §8、`doc/anchor-compat.md` の 2.1 の 8（マウスが乗ったアンカーの見た目に枠と下線が加わる）
+- 互換の記録には、反転の印のバルーンで `\f[cursormethod,notcopypen]` を書くと、塗りが選択中の文字の色と同じになって字が見えないことも書く（要件 4.8 のとおりの動き）
 
 ## System Flows
 
@@ -502,7 +503,11 @@ impl LineLayoutStore {
 - `mark_fading` は `marker_ranges(…).text` を引いて、字ごとの色を決める。
 - `ReplacedEffect::Hover` を `ReplacedEffect::Marker([u32; 4])`（色のビット）に替える。同じ濃さの字でも、色の違う 2 つの選択肢の字は別の見分けの筆になる。
 - `hover_text_id` を、色ごとの筆の同一性の列（`Vec<(IUnknown, [u32; 4])>`）を返す関数に替え、`line_pieces` がそれを引く。
-- **濃さの決め**: 矩形と枠は、今の帯と同じくはじめから不透明に描く。下線は、作者の下線と同じく、その下の字の濃さと動きに従う。`LineStroke.effect` で字の見分けの筆を引き、塗る筆だけを `pen` にすれば実現できる。まだ見えていない字の所には、今の `annotate_lines` のとおり印を描かない（要件 3.11）。
+- **濃さの決め**: 矩形と枠は、今の帯と同じくはじめから不透明に描く。下線は、作者の下線と同じく、その下の字の濃さと動きに従う。`LineStroke.effect` で字の見分けの筆を引き、塗る筆だけを `pen` にする。まだ見えていない字の所には、今の `annotate_lines` のとおり印を描かない（要件 3.11）。
+- **継ぎ目の決め**: 今の `round_seams` は、見分けの筆が違い、差す前の効果が同じ 2 片を「1 本だった線」とみなして端を丸める。線の色が字の色と別になるので、次の 3 つを足す。
+  - `LinePiece` に `pen: Option<[u32; 4]>`（印の線の色のビット。作者の線は `None`）を足し、`round_seams` は `pen` も同じ 2 片だけをつなぐ。色の違う印の下線どうしと、作者の下線と印の下線は、つながない。
+  - `line_pieces` は、差す前の効果（`before`）の色を、塗る筆からでなく、区間の効果の筆（`LineStroke.effect`）から読む。見えている字の片と途中の字の片が同じ値になる。
+  - 色のビットは、`Decoration` と同じく、合成の色空間へ直した後の筆の色から取る。`ReplacedEffect::Marker`・`LinePiece.pen`・色ごとの筆の列の 3 つで同じにする。
 
 ### 結線の層
 
@@ -550,7 +555,7 @@ panic する道は足さない。`looks.look_of` は範囲の外で既定の見�
 ソースを変える前に、次の順で行う。
 
 1. テスト用の定義に線の色を足し、塗りの色と同じにする。対象は `descript-cursor.txt`・`line_pitch_readback_test.rs` の中の定義・`actor_test_support.rs` の `cursor_model`。今のコードは線の色を読まないので、今のテストは緑のままになる。
-2. `tests/choice_marker_pixels_test.rs` を足す。形は `tests/pixel_snapshot_real_gpu.rs` と同じで、環境変数で選んだ `target\` の下のフォルダ（`before` か `after`）へ場面ごとの画素を書き、比べるテストは 1 画素でも違えば赤にする。どちらも、先例と同じく `#[ignore]` を付けて全体のテストから外し、手で走らせる。
+2. `tests/choice_marker_pixels_test.rs` を足す。形は `tests/pixel_snapshot_real_gpu.rs` と同じで、環境変数で選んだ `target\` の下のフォルダ（`before` か `after`）へ場面ごとの画素を書き、比べるテストは 1 画素でも違えば赤にする。どちらも、先例と同じく `#[ignore]` を付けて全体のテストから外し、手で走らせる。同じファイルを変更の前と後の両方で組み立てるので、変わる型（`HighlightPaint`・`ResolvedChoiceStyle`・`decorate_canvas`）には触れず、定義の文字列・合図・`inject_choice_hover` だけで場面を作る。
 3. `before` を書く。この時点の版をコミットの本文に残す。
 4. 実装の後に `after` を書いて比べる。
 
@@ -577,6 +582,8 @@ panic する道は足さない。`looks.look_of` は範囲の外で既定の見�
 - 印の下線の位置と太さが、同じ文字の `\f[underline,1]` と一致すること。作者の下線の在る選択肢で線が 1 本になること（3.5・3.6）。
 - マウスが離れた後の画素が、乗る前と一致すること。形状が下線の印を、面の下端の行（縦書きは左端の列）で確かめる（3.12）。
 - 途中の字で、色の違う 2 つの選択肢が 1 行に在るとき、不透明度 1 の重ねが焼き分けない行と一致すること（3.11）。
+- `round_seams` の今の試験の表に 2 行を足す: `\f[color,red]` の選択肢の途中で下線が 1 本につながること、線の色の違う 2 つの選択肢の下線がつながらないこと（3.5・3.10）。
+- `ChoicePaint::default()` の選択肢の行が、選択肢の無い同じ文字の行と 1 画素も違わないこと。手で走らせる前後の比べと違い、全体のテストで毎回確かめる（2.8・7.4）。
 - `emo2`: 線の色が 65,0,0 なので枠が出る。`assert_hover_band` は `Band` の枠の太さで、塗りの縦の範囲を上下 1 画素ずつ狭めて比べる。
 
 ### 記録
