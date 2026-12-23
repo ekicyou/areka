@@ -39,7 +39,7 @@ SSP で測る値（M1〜M9）は、どれもまだ確かめていない。この
 
 ### Allowed Dependencies
 
-- `areka` → `wintf`・`areka-placement`（`seat_scope`）・`areka-session`（`GhostSeats`）・`areka-kanade`・`areka-actor`・`areka-input`（`hold`）。どれも今ある依存で、`Cargo.toml` は変えない。
+- `areka` → `wintf`・`areka-placement`（`seat_scope`）・`areka-session`（`GhostSeats`・`ghost_swap::withhold_event`）・`areka-kanade`・`areka-actor`・`areka-input`（`hold`）。どれも今ある依存で、`Cargo.toml` は変えない。
 - `areka-input` → `wintf`（今ある依存）。
 - 新しい OS の API と束縛は使わない。
 
@@ -101,8 +101,8 @@ flowchart TD
 ```
 crates/areka/src/key_press/
 ├── mod.rs              # 入口 on_key_down・end_hold、送る条件、Reference の組み立て、送信、記録
-├── hold.rs             # 押しっぱなしの 1 続きの型と、繰り返しの判断（純関数）
-├── hold_tests.rs
+├── run.rs              # 押しっぱなしの 1 続きの型と、繰り返しの判断（純関数）
+├── run_tests.rs
 ├── names.rs            # キー名の表と reference0・normalize_vk（純関数）
 ├── names_tests.rs
 └── key_press_tests.rs  # World と mpsc の受信端で、送る場面・送らない場面・値を確かめる
@@ -133,7 +133,7 @@ crates/wintf/src/ecs/window/key_run.rs               # KeyRun（テストは同�
 | --- | --- | --- | --- |
 | `on_ghost_key_down` | areka | 近道と送る道の振り分け | 4.1, 4.2, 4.5, 4.6, 4.7 |
 | `key_press`（`mod.rs`） | areka | 送る条件・値・送信・記録 | 1.1〜1.7, 2.4, 2.7〜2.9, 3.6, 4.3, 4.4, 5.2〜5.7 |
-| `key_press::hold` | areka・純粋 | 繰り返しの判断と回数 | 1.2, 1.6, 2.5, 2.6, 3.4, 3.5, 4.2 |
+| `key_press::run` | areka・純粋 | 繰り返しの判断と回数 | 1.2, 1.6, 2.5, 2.6, 3.4, 3.5, 4.2 |
 | `key_press::names` | areka・純粋 | Reference0・左右の区別を消す | 2.1〜2.3, 5.4, 7.2 |
 | `KeyRun` | wintf | 押しっぱなしの続きが切れたか | 1.6 |
 | 窓の入口の記録 | wintf | 失った押下を残す | 5.5, 5.6 |
@@ -166,8 +166,8 @@ fn modifiers(key: KeyDown) -> String;            // shift, ctrl, alt の順・�
 `on_key_down` は次の順に見る。
 
 1. `areka_input::hold::is_held()` か `is_os_close(key)` なら、1 続きを終えて戻る。
-2. 繰り返しなら `hold::repeat_step` に従う（下の表）。
-3. 最初の押下なら、前の 1 続きを終え、回数 1 で送る。送れたら新しい 1 続きを置く。前の返事を待っていても送る。
+2. 繰り返しなら `run::repeat_step` に従う（下の表）。
+3. 最初の押下なら、前の 1 続きを終え、回数 1 で送る。終える 1 続きの返信端が落ちていれば（kanade が処理せずに止まった）、`info!(key_press_not_sent, reason = "kanade_stopped")` を 1 行残す。送れたら新しい 1 続きを置く。前の返事を待っていても送る。
 
 送信は次の順に見る。どれも、送れなければ 1 続きを残さない。
 
@@ -176,6 +176,7 @@ fn modifiers(key: KeyDown) -> String;            // shift, ctrl, alt の順・�
 | `seat_scope(world, window)` が在る | 送らない | `warn!`・`no_seat` |
 | `GhostSeats::get(seat)` が在る | 送らない（切り替えの間） | `info!`・`switching` |
 | `is_boot_done()` が真 | 送らない | `info!`・`booting` |
+| `ghost_swap::withhold_event(world, seat, "OnKeyPress")` が偽 | 送らない（交代モードで隠れ、台本が順番待ちの席。隠れた窓も前面に残ればキーを受ける） | 今ある `info!(ghost_swap_event_withheld)` が 1 行。重ねて出さない |
 | `kanade()` が在る | 送らない | `warn!`・`no_kanade` |
 | `Sender::send` が通る | 送らない | `warn!`・`send_failed` |
 
@@ -199,7 +200,7 @@ fn modifiers(key: KeyDown) -> String;            // shift, ctrl, alt の順・�
 - メニュー中と Alt+F4 は失敗ではないので、最初の押下だけを `debug!` に残す。
 - kanade が断ったとき（終了・切り替えの待ち）は、kanade の `warn!(raise_event_not_steady)` が理由つきで 1 行残す（`crates/areka-kanade/src/schedule/change.rs:99`）。areka は重ねて出さない。返事の `NotSteady` を見て 1 続きを終えるので、断られる繰り返しは多くて 1 つである。ただし、断った返事が届く前に押し直した最初の押下は、そのたびに 1 行出る。
 
-### key_press::hold（純粋）
+### key_press::run（純粋）
 
 ```rust
 /// 同じ 1 続きかを決める 3 つの値。
@@ -247,6 +248,7 @@ pub(super) fn repeat_step(
 | 最初の押下は送れ、途中で終了や切り替えの待ちに入った | 次に送った繰り返しが断られて終わる。切り替えが取りやめになっても、次の最初の押下まで送らない |
 | キーを押したまま、別のゴーストの窓・別のアプリの窓から移ってきた | 窓か `KeyRun` が違うので送らない |
 | 同じゴーストのキャラクターの窓とバルーンの窓の間で移った | 同じく送らない（要件 1.6 の「別の窓から押したまま移ってきたキー」に含める） |
+| キーを押したまま、マウスでメニューを開いて閉じた | 最初の押下を送っていても、`engage` で続きが切れるので、次の最初の押下まで送らない |
 | 2 つのキーを交互に押す | 押すたびに最初の押下が来るので、1 から数え直す |
 | 2 つのキーを押したままにする | OS が繰り返すのは最後に押したキーだけと見込む（未確認）。後のキーの 1 続きだけが残り、先のキーの繰り返しが来ても送らない |
 | 日本語入力がオンの 229 | `vk` が 229 の 1 続きとして同じに扱う。別の字のキーを押せば、最初の押下なので 1 から数える |
@@ -313,7 +315,7 @@ pub fn break_key_run();
 
 ### 窓の入口の記録（`wndproc_bridge.rs`）
 
-World の借用中に `WM_KEYDOWN` か `WM_SYSKEYDOWN` を受け、`lParam` の 30 ビット目が 0（最初の押下）なら、`warn!(event = "key_down_world_busy", entity)` を 1 行出し、`break_key_run()` を呼ぶ。繰り返しでは出さない。`vk` は載せない。戻り値と、ドラッグの扱い（`handle_message_while_world_busy`）は変えない。
+World の借用中に `WM_KEYDOWN` か `WM_SYSKEYDOWN` を受け、`lParam` の 30 ビット目が 0（最初の押下）なら、`warn!(event = "key_down_world_busy", entity)` を 1 行出し、`break_key_run()` を呼ぶ。繰り返しでは出さない。`vk` は載せない。戻り値と、ドラッグの扱い（`handle_message_while_world_busy`）は変えない。借用中に出す記録を並べたファイル頭の説明にも、この 1 行を足す。
 
 今の `keyboard.rs` の `key_down_dropped` は `vk` を載せるが、入口で先に戻るので本番の道ではまず出ない。送れなかった押下の記録なので 5.7 にも反しない。変えずに残す。
 
@@ -340,7 +342,7 @@ impl GhostSession {
 2026-12-23 の `origin/main`（`e563434`）に、この表を触る spec の `design.md` は無い（`minute-hour-events`・`os-state-events`・`surface-restore-event` は `brief.md` だけ）。そのため、ここで決める。
 
 - `ALLOWED_EVENT_IDS` と説明・各行の URL を `schedule/events_allowed.rs` へ丸ごと移し、末尾に `"OnKeyPress"` を足す。
-- `events.rs` に `#[path = "events_allowed.rs"] mod allowed;` と `pub use allowed::ALLOWED_EVENT_IDS;` を置く。`schedule/mod.rs` と `lib.rs` は変えない。公開の道 `areka_kanade::events::ALLOWED_EVENT_IDS` も変わらない。
+- `events.rs` に `#[path = "events_allowed.rs"] mod allowed;` と `pub use allowed::ALLOWED_EVENT_IDS;` を置く。`schedule/mod.rs` と `lib.rs` は変えない。公開の道 `areka_kanade::events::ALLOWED_EVENT_IDS` も変わらない。説明の中の `is_allowed_choice_event` へのリンクは `super::` を付ける。
 - 2 つの判定（`is_allowed_event_id`・`allowed_static`）は `events.rs` に残す。
 - 後の spec は `events_allowed.rs` の末尾に行を足す。別の spec の設計が先に `main` へ入れば、その決めに従い、この節を直す。
 
@@ -359,7 +361,7 @@ impl GhostSession {
 | M5 | 繰り返しを送り、返事待ちの間だけ省く | 下の「M5 が外れたとき」 |
 | M6 | areka の近道のキーは届かない | `on_ghost_key_down` で、近道を働かせた後にも `on_key_down` を呼ぶ |
 | M7 | 229 が届く | 届かないなら、`on_key_down` の 1 の段に 229 を外す条件を足す |
-| M8 | Alt+F4 は届かず、Alt+Space は届く | `is_os_close` の条件。Ctrl・Shift つきの Alt+F4 もここで測る。Alt+Enter で警告音が鳴るなら、要件 4.6（既定の動きを変えない）と合わせて開発者に聞く |
+| M8 | Alt+F4 は届かず、Alt+Space は届く | `is_os_close` の条件。Ctrl・Shift つきの Alt+F4 もここで測る。Alt だけ・F10 だけを押した後に、次のキーが OS のメニュー操作に取られて届かないことが無いかも見る（areka の窓でも見る）。Alt+Enter で警告音が鳴るなら、要件 4.6（既定の動きを変えない）と合わせて開発者に聞く |
 | M9 | 範囲外 | 直さない。結果を記録し、起票するかを開発者に聞く |
 
 **M5 が外れたとき**: 骨組みに触れうるのはこの値だけである。どの場合も、直しは `key_press/` の中（最後の 1 つだけ系の登録を足す）で済み、kanade・wintf・表は変わらない。したがって、測る前に設計を止める必要はないと判断した。
@@ -409,14 +411,14 @@ impl GhostSession {
 実物の窓もキーボードも使わない。返事待ちは、受け取った `reply` を返すか持ったままにして作るので、時計と待ちが要らない。
 
 - **`names_tests.rs`**: 名前を持つ 114 個の仮想キーと名前の対を、正典から写した一覧と等値で比べる。28・29・91・92・226・229 は数になる。0〜255 のどれも、左右を区別する 6 つの名前を返さない。160〜165 は `shift`・`control`・`alt` になる。
-- **`hold_tests.rs`**: 状態の移り方の表の、繰り返しの行を 1 行ずつ確かめる。`HoldKey` の 3 つの値が 1 つずつ違う場合と、`reply_state` の全部の写しも確かめる。
+- **`run_tests.rs`**: 状態の移り方の表の、繰り返しの行を 1 行ずつ確かめる。`HoldKey` の 3 つの値が 1 つずつ違う場合と、`reply_state` の全部の写しも確かめる。
 - **`key_press_tests.rs`**（`on_ghost_key_down` を直接呼び、届いた `RaiseEvent` を見る）:
   - A・Alt+Enter・Ctrl だけの押下で、名前・GET・Reference の 5 要素がそろい、受け手は偽を返す（1.1, 1.3, 1.4, 2.x, 4.6）。
   - 返事を持ったまま繰り返しを 2 回渡しても送らず、返した後の繰り返しの Reference2 が `4` になる（3.4, 3.5）。返事待ちの間の別のキーの最初の押下は、順に送られる（3.6）。
   - `NotSteady` を返した後の繰り返し・返信端を落とした後の繰り返しは送らず、次の最初の押下は送る（1.6, 5.6）。
   - 2 つの席の窓で、受けた席の受信端にだけ届く。押したまま移った先には届かない（1.5, 1.6）。バルーンの窓の Reference3（2.7）。
   - `break_key_run` の後の繰り返しは送らない。`engage` して離した後の Esc の繰り返しも送らない（1.6, 5.2）。
-  - 門が閉じている間・起動の途中・セッションが無い間・Alt+F4 は送らない。送れない理由の記録が 1 行だけで、`vk` を持たない（4.4, 5.2, 5.3, 5.5）。
+  - 門が閉じている間・起動の途中・台本が順番待ちの隠れた席・セッションが無い間・Alt+F4 は送らない。送れない理由の記録が 1 行だけで、`vk` を持たない（4.4, 5.2, 5.3, 5.5）。
   - 229 で Reference0 と 1 が `229`（5.4）。送れた記録は `DEBUG`（5.7）。
 - **`shortcut_tests.rs`**: 今のテストは `other_keys_are_not_consumed` のほか変えずに通る（7.3）。近道の繰り返しと、修飾キーを先に離した F12・F10 の繰り返しで、何も送らない（4.2）。先に F12 だけを押して送った後の近道でも同じ。
 - **wintf**: 借用中の最初の押下で `key_down_world_busy` が 1 行出て、番号が進む。繰り返しでは出ない。非活性化で番号が進み、活性化では進まない（借用中も同じ）。今の `keyboard_tests.rs` は変えない。
