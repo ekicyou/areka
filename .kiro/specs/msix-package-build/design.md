@@ -166,11 +166,11 @@ doc/
 
 - `tools/package.ps1` — 引数 4 つ、`preflight` の検査、MSIX の段、`finalize` の追加分、`Get-Help` の説明。`$SCRIPT_VERSION` を `2.2.0` にする（`BUILD-INFO.txt` の `script=` の行だけが変わる）。次の物は `package-common.ps1` へ移す: `Read-PeInfo`・`Get-DeniedImports`・`$DLL_DENY_PREFIXES`・`Get-ZipEntryMap`・`Read-ZipEntry`・`Test-RunLog`・`$LOG_MARKER_*`。`Get-Help` の較正値の一覧で、移した定数の置き場を書き直す。
 - `tools/package.selftest.ps1` — `Test-PackageArgs` に足した検査の項目と、`msix.selftest.ps1` の読み込み。
-- `tools/tool-common.ps1` — GDI+ で縮める関数 `Save-ScaledPng` を足す（`app-icon.ps1` の `Invoke-Seed` の中から取り出す）。
-- `tools/app-icon.ps1` — `Invoke-Seed` が `Save-ScaledPng` を呼ぶ。動きは変えない。
+- `tools/tool-common.ps1` — GDI+ で縮める関数 `Save-ScaledPng` を足す（`app-icon.ps1` の `Invoke-Seed` の中から取り出す）。頭の関数の一覧にも足す。
+- `tools/app-icon.ps1` — `Invoke-Seed` が `Save-ScaledPng` を呼ぶ。移すのは縮めて渡されたパスへ書く所だけで、`.tmp` の名前・上書きしない `Move`・`OK`／`FAIL` の行は `Invoke-Seed` に残す。動きは変えない。
 - `doc/README.md` — 直下の表に `msix-packaging.md` の行を足す（照合テスト `doc_tree_guard_test.rs` が求める）。
 
-`tools/test-all.ps1`・`.github/workflows/release.yml`・Rust のコード・`Cargo.toml` は変えない。
+`tools/test-all.ps1`・`.github/workflows/release.yml`・Rust のコード・`Cargo.toml` は変えない。`.kiro/steering/structure.md` の `tools/` の一覧は `/kiro-complete` で直す。
 
 ## System Flows
 
@@ -336,7 +336,7 @@ sequenceDiagram
 3. `Get-RequiredRuntime` で要る Runtime を読む。
 4. `Find-SdkTool` で `makeappx.exe` と `makepri.exe` を探す。
 
-続けて、前の実行の完成品を消す。`-Msix` のときは、今回の Identity の種類（手元用かストア用か）の `.msix`・束・upload を消す。CPU 種別を 1 つだけ作る回でも、束と upload は消す。古い束が新しい `.msix` の隣に残ると、同じ中身だと取り違えるためである。もう一方の CPU 種別の `.msix` は、zip と同じ扱いで残す。`-Msix` を付けない回は MSIX の完成品に触らない（1.1）。
+続けて、前の実行の完成品を消す。`-Msix` のときは、今回の Identity の種類（手元用かストア用か）の `.msix`・束・upload を消す。CPU 種別を 1 つだけ作る回でも、束と upload は消す。古い束が新しい `.msix` の隣に残ると、同じ中身だと取り違えるためである。もう一方の CPU 種別の `.msix` は、zip と同じ扱いで残す。`-Msix` を付けない回は MSIX の完成品に触らない（1.1）。消せない物が在っても残り全部の削除を試し、消せなかった物の絶対パスを全部印字してから終了コード 1 で止まる。
 
 **足す段**（zip の段の並びの後、起動確認の前）
 
@@ -366,7 +366,8 @@ sequenceDiagram
 
 **失敗と完成**
 
-- `msix-work/` は最初の MSIX の段で空にする。仮のファイルは作る前に `$script:TmpFiles` へ入れるので、`Invoke-Cleanup` は変えない。
+- `msix-work/` は最初の MSIX の段で空にする。仮のファイルは作る前に `$script:TmpFiles` へ入れる。
+- `Invoke-Cleanup` を、消せないファイルが在っても最後まで進む形に直す。今は最初に消せなかったファイルで例外になり、残りの完成品の削除・子の停止・環境変数の復元が飛ぶ。直した後は、⑴ 完成品を仮のファイルより先に消す ⑵ 1 つずつ `try`／`catch` で囲み、`$REMOVE_RETRY` 回まで `$REMOVE_RETRY_WAIT_SEC` 秒おきにやり直す ⑶ それでも残った物は絶対パスを印字する ⑷ 終了コードは変えない。ほかのプロセスが掴んだままのファイルは残り得るので、⑶ の印字で開発者に知らせる。
 - `finalize` は、今の zip と `.sha256` の改名に続けて MSIX を移し、1 つ移すたびに `$script:Finalized` へ入れる。途中で落ちると終了コードが 1 になり、移し終えた zip も消える（1.8）。
 - 完成品の名前の印字は、全部の移動が済んでからにする。手元用のときは `local dev identity; this .msixupload cannot be submitted to the Store` を添える。
 - 配置のフォルダ `msix-{arch}/` は、`stage-{arch}/` と同じく失敗しても残す。
@@ -478,12 +479,12 @@ function ConvertTo-MsixVersion([string]$ArekaVersion) # -> '0.4.1.0'。受け付
 #### RuntimeReader
 
 ```powershell
-# 引数を省くと crates/areka-reactor/src/api.rs と runtime_check.rs を読む。自動テストは文字列を渡す
+# 引数を省くと crates/areka-reactor/src/api.rs と runtime_check.rs を、$PSScriptRoot からの相対で読む（雛形と priconfig.xml も同じ）。自動テストは文字列を渡す
 function Get-RequiredRuntime([string]$ApiText, [string]$RuntimeCheckText)
 # -> { Name = 'Microsoft.WindowsAppRuntime.2'; Family = 'Microsoft.WindowsAppRuntime.2_8wekyb3d8bbwe'; Version = '2.6.4.0' }
 ```
 
-- `api.rs` からは `pub const REQUIRED_RUNTIME: RuntimeVersion = RuntimeVersion([a, b, c, d]);`、`runtime_check.rs` からは `const FRAMEWORK_FAMILY: PCWSTR = w!("…");` を読む。行の頭に合わせ、語の間の空白と改行の違いは許す。
+- `api.rs` からは `pub const REQUIRED_RUNTIME: RuntimeVersion = RuntimeVersion([a, b, c, d]);`、`runtime_check.rs` からは `const FRAMEWORK_FAMILY: PCWSTR = w!("…");` を読む。行の頭に合わせ、`const` の前の `pub`・`pub(crate)` は在っても無くてもよい（今の `FRAMEWORK_FAMILY` は `pub(crate) const`）。語の間の空白と改行の違いは許す。
 - どちらも、ちょうど 1 件当たらなければ throw する。`Name` は `Family` から末尾の `_` と 13 字を外した物。末尾が 13 字の形でなければ throw する。
 - 名前を `FRAMEWORK_FAMILY` から作るので、マニフェストと起動時の確認は同じ名前になる。
 
@@ -579,7 +580,7 @@ pwsh -NoProfile -File tools/msix-local.ps1 <操作> [-Path <.msix か .msixbundl
 - **用意**: 期限内で秘密の鍵を持つ物が在れば使う。無ければ `New-SelfSignedCertificate` で作る。用途はコード署名、期限は 2 年、鍵は `-KeyExportPolicy NonExportable`。
 - **秘密の鍵**: ファイルに書き出す道を作らない。鍵そのものも書き出せない指定にする。`signtool sign /fd SHA256 /sha1 <拇印>` が証明書の置き場から使う。外に書くのは公開の部分だけの `target/msix-local/areka-localdev.cer`。
 - **署名**: 元のファイルは書き換えず、写しに署名する。束に署名すると中の `.msix` にも効く【確】。
-- **信頼の確かめ**: `Test-DevCertTrusted` が `LocalMachine\TrustedPeople` を読むだけで開き、同じ拇印を探す。無ければ、次の行を印字する。`sign` は署名を済ませているので 0 で終わり、`install` は 3 で止まる。
+- **信頼の確かめ**: `Test-DevCertTrusted` は、渡された物に署名した証明書の拇印を `Get-AuthenticodeSignature` で読み、`LocalMachine\TrustedPeople` を読むだけで開いて探す。今の証明書の拇印は使わない。証明書を作り直した後に古い署名の物を渡すと、確かめを通って前の物を外した後で導入に失敗するためである。`sandbox` では、持ち込む `.cer` の拇印とも同じことを確かめる。`Get-AuthenticodeSignature` が `.msix` を読めるかは確かめていない（W17）。拇印が無ければ、次の行を印字する。`sign` は署名を済ませているので 0 で終わり、`install` は 3 で止まる。
 
   ```
   certutil -addstore TrustedPeople "<絶対パス>\areka-localdev.cer"     (run in an elevated terminal)
@@ -679,7 +680,7 @@ function Read-WackReport([string]$XmlText) # -> { Overall; Items = { Result; Nam
 
 ## Windows で測る値
 
-最初のタスクで、実機だけで測れる物（W1・W3〜W6・W11〜W15）を先に測る。W2・W8 と W10 のストアの分は、初回の提出まで分からない。
+最初のタスクで、実機だけで測れる物（W1・W3〜W6・W9・W11〜W13・W15〜W17）を先に測る。W2 と W10 のストアの分は、初回の提出まで分からない。W8 はタグを打つ前の試し上げで、W14 は CI を作るときに分かる（どちらも `msix-store-release`）。
 
 「直す所」が雛形・中身の一覧・Sandbox の判定・1 つの関数に収まらない物には ⚠ を付けた。⚠ は骨組み（スクリプトの分け方と段）を変えないが、要件かアプリの側の決めに戻る。
 
@@ -701,6 +702,7 @@ function Read-WackReport([string]$XmlText) # -> { Overall; Items = { Result; Nam
 | W14 | GitHub の runner で道具が見つかるか | 見つかる | `Find-SdkTool`（探す場所を足す） |
 | W15 | `Import-Module -UseWindowsPowerShell` で `Appx`・`PKI` が使えるか | 使える | `Import-WindowsModule`。駄目なら、そのコマンドを `powershell.exe` の子で回す |
 | W16 | `LogonCommand` が管理者の権限で動き、`LocalMachine` へ証明書を入れられるか | 動く | `msix-sandbox-guest.ps1` の段 `cert` |
+| W17 | `Get-AuthenticodeSignature` が `.msix` と束から署名の証明書を読めるか | 読める | `Test-DevCertTrusted`。読めなければ `signtool verify /pa /v` の出力から拇印を読む |
 
 ## Error Handling
 
@@ -709,7 +711,7 @@ function Read-WackReport([string]$XmlText) # -> { Overall; Items = { Result; Nam
 - **前提の誤りは先に全部見る**。`package.ps1` は `preflight` で、`msix-local.ps1` は操作の頭で検査し、終了コード 3 で止まる。このとき、作る・消す・入れる・外すのどれも始めていない。
 - **段の失敗は 1**。段の名前と、外の道具の出力の末尾を印字する（今の `Step` の動き）。
 - **判定の否は全部並べてから止まる**（6.6）。
-- 端末へ出す文は ASCII だけにする。値やパスは `Show-Ascii` を通す。`encoding-check.ps1` の決まりに従う。
+- 端末へ出す文は ASCII だけにする。値やパスは `Show-Ascii` を通す。`encoding-check.ps1` の決まりに従う。注釈の外の文字は全部 ASCII にするので、自動テストで使う日本語のファイル名は文字の番号から組み立てる。
 
 ### Error Categories and Responses
 
@@ -738,6 +740,7 @@ function Read-WackReport([string]$XmlText) # -> { Overall; Items = { Result; Nam
 - **中身の検査**（6.1, 6.3, 6.4）: 偽の zip と `.msix` で、合格の組・ファイルの欠け・余計なファイル・1 バイト違い・x64 に arm64 の exe・署名のファイル・% 符号化した日本語の名前を見る。マニフェストは、権限の追加・別名の `Executable` の違い・見える Application が 2 つ・絵の欠けが否になる。
 - **束と upload**（6.5, 6.6）: 片方の欠け・版の違い・中身の違う upload が否になる。否が 2 つあれば 2 つとも返る。
 - **手元の確かめの判定**（7.6, 8.2, 8.3, 9.2, 9.3）: 依存の選び方（CPU 種別の違い・版の不足・一番新しい物）、目印の文言で作った記録の 3 条件、合格・不合格・壊れた報告書。
+- **後始末**（1.8）: 掴んだままのファイルを 1 つ混ぜても、残りの完成品が消え、環境変数が戻り、残った物のパスが出る。今の項目 `cleanup idempotent` は変えずに通る。
 - **引数**（1.1, 3.3）: `-Msix` なしの `-MsixName` を `Test-PackageArgs` が断る。今の項目は変えずに通る。
 - **絵**（6.2）: `New-MsixAssets` が 18 枚を書き、寸法が名前どおりになる。`app-icon.ps1 -SelfTest` の `seed keeps existing` も変えずに通る。
 
@@ -745,7 +748,7 @@ function Read-WackReport([string]$XmlText) # -> { Overall; Items = { Result; Nam
 
 1. `tools/package.ps1 -Arch all` を指定なしで回し、変更の前と比べて zip の項目の並びが同じで、`BUILD-INFO.txt` 以外のバイトが変わらない（1.1）。同じソースから建てた exe のバイトが回ごとに変わるなら、その exe は判定の合格で代える。
 2. `-Arch all -Msix` で 4 種類がそろう。`-Arch x64 -Msix` では x64 の `.msix` だけになり、古い束と upload が消える（1.2, 1.3）。
-3. 雛形をわざと壊して `makeappx` を失敗させ、zip も MSIX も 1 つも残らない（1.8）。
+3. 雛形をわざと壊して `makeappx` を失敗させ、zip も MSIX も 1 つも残らない（1.8）。`finalize` の途中で `.msix` の移動を失敗させた場合も見る。
 4. `sign` → `install` → 別名 2 つの起動 → 同じ版の入れ直し → `remove` → `clean-cert`。ストア版と zip 版の代わりに、別の Name の物が残ることを見る（2.2, 2.3, 7.1–7.8）。
 5. `sandbox` の合格と、依存のフォルダを空にしたときの終了コード 3（8.1–8.5）。
 6. `wack` の報告書を読めること（9.1–9.3）。
