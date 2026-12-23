@@ -1,0 +1,31 @@
+--out crates/flele/src/bindings.rs
+--dead-code
+--filter
+  AudioCategory_GameEffects
+  COINIT_MULTITHREADED
+  CoInitializeEx
+  CoUninitialize
+  E_INVALIDARG
+  E_POINTER
+  FreeLibrary
+  GetProcAddress
+  HMODULE
+  IXAudio2::{CommitChanges, CreateMasteringVoice, CreateSourceVoice, CreateSubmixVoice, RegisterForCallbacks, StartEngine, StopEngine}
+  IXAudio2Extension::{GetProcessingQuantum}
+  IXAudio2MasteringVoice::{GetChannelMask}
+  IXAudio2SourceVoice::{GetState, SetFrequencyRatio, Start, Stop, SubmitSourceBuffer}
+  IXAudio2Voice::{DestroyVoice, GetVoiceDetails, SetOutputMatrix, SetVolume}
+  LOAD_LIBRARY_SEARCH_SYSTEM32
+  LoadLibraryExW
+  RPC_E_CHANGED_MODE
+  WAVEFORMATEX
+  WAVE_FORMAT_IEEE_FLOAT
+  XAUDIO2_BUFFER
+  XAUDIO2_COMMIT_NOW
+  XAUDIO2_END_OF_STREAM
+  XAUDIO2_SEND_DESCRIPTOR
+  XAUDIO2_USE_DEFAULT_PROCESSOR
+  XAUDIO2_VOICE_DETAILS
+  XAUDIO2_VOICE_SENDS
+  XAUDIO2_VOICE_STATE
+  XAUDIO2_VOICE_USEFILTER

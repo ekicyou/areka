@@ -3,7 +3,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, OnceLock};
 
 use super::*;
-use crate::api::{HiddenWindow, Notice, NotifyIconSource, TraySource};
+use crate::api::{HiddenWindow, Notice, NotifyIconSource, PictureSource, TraySource};
 use crate::bridge::Event;
 use crate::reactor_thread::{BODY, Body, EventSender};
 
@@ -22,6 +22,10 @@ fn install_body() -> mpsc::Receiver<Event> {
         },
         tray: TraySource {
             standard_icon: 0,
+            decode: |_| Err(String::new()),
+        },
+        menu_pictures: PictureSource {
+            resolve: |dir, file| Ok(dir.join(file)),
             decode: |_| Err(String::new()),
         },
         startup: None,

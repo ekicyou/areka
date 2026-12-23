@@ -12,8 +12,9 @@ use tracing::warn;
 use crate::api::IconPixels;
 use crate::bindings::{
     CreateIconFromResourceEx, DestroyIcon, FindWindowW, GetDpiForMonitor, GetModuleHandleW,
-    GetSystemMetrics, GetSystemMetricsForDpi, HICON, HINSTANCE, IMAGE_ICON, LR_LOADFROMFILE,
-    LoadImageW, MDT_EFFECTIVE_DPI, MONITOR_DEFAULTTOPRIMARY, MonitorFromWindow, SM_CXSMICON,
+    GetSystemMetrics, GetSystemMetricsForDpi, HICON, HINSTANCE, HMONITOR, IMAGE_ICON,
+    LR_LOADFROMFILE, LoadImageW, MDT_EFFECTIVE_DPI, MONITOR_DEFAULTTOPRIMARY, MonitorFromWindow,
+    SM_CXSMICON,
 };
 
 const ICON_RESOURCE_VERSION: u32 = 0x0003_0000;
@@ -174,10 +175,15 @@ pub(crate) fn tray_icon_side() -> u32 {
     // The monitor's DPI changes on a scale change before Explorer updates its taskbar window.
     // SAFETY: MonitorFromWindow only reads the window; a null or gone window gives the primary monitor.
     let monitor = unsafe { MonitorFromWindow(tray, MONITOR_DEFAULTTOPRIMARY as u32) };
+    icon_side_at(monitor_dpi(monitor).unwrap_or(0))
+}
+
+/// モニターの拡大率に合わせた DPI。取れなければ `None`。
+pub(crate) fn monitor_dpi(monitor: HMONITOR) -> Option<u32> {
     let (mut x, mut y) = (0, 0);
     // SAFETY: x and y are locals written by the call; a bad monitor handle only fails.
     let known = unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut x, &mut y) }.is_ok();
-    icon_side_at(if known { x } else { 0 })
+    known.then_some(x)
 }
 
 fn icon_side_at(dpi: u32) -> u32 {
@@ -202,12 +208,31 @@ pub(crate) fn load_standard(group: u16, size: u32) -> Result<OwnedIcon, String> 
         .map_err(|e| format!("standard icon group {group} at {size}: {e}"))
 }
 
-/// ファイルをアイコンとして読み、断られたら `decode` の絵を一辺 `size` に収めて取っ手にする。
+/// ファイルから読んだ絵。通知領域は取っ手に、一覧は画素に直して使う。
+pub(crate) enum FilePicture {
+    Icon(OwnedIcon),
+    /// `fit` が返した、α を掛けない BGRA8 の正方形。
+    Pixels(Vec<u8>),
+}
+
+/// ファイルを通知領域のアイコンの取っ手にする。
 pub(crate) fn load_file(
     path: &Path,
     decode: fn(&Path) -> Result<IconPixels, String>,
     size: u32,
 ) -> Result<OwnedIcon, String> {
+    match read_file(path, decode, size)? {
+        FilePicture::Icon(icon) => Ok(icon),
+        FilePicture::Pixels(pixels) => create_icon(&pixels, size),
+    }
+}
+
+/// ファイルをアイコンとして読み、断られたら `decode` の絵を一辺 `size` に収める。
+pub(crate) fn read_file(
+    path: &Path,
+    decode: fn(&Path) -> Result<IconPixels, String>,
+    size: u32,
+) -> Result<FilePicture, String> {
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain(once(0)).collect();
     let refused = match load_image(
         null_mut(),
@@ -215,13 +240,13 @@ pub(crate) fn load_file(
         size,
         LR_LOADFROMFILE as u32,
     ) {
-        Ok(icon) => return Ok(icon),
+        Ok(icon) => return Ok(FilePicture::Icon(icon)),
         Err(e) => e,
     };
     let pixels = decode(path).map_err(|e| {
         format!("not a Windows icon ({refused}) and the picture reader refused it: {e}")
     })?;
-    create_icon(&fit(&pixels, size)?, size)
+    fit(&pixels, size).map(FilePicture::Pixels)
 }
 
 fn load_image(module: HINSTANCE, name: PCWSTR, size: u32, flags: u32) -> Result<OwnedIcon, String> {
@@ -230,11 +255,17 @@ fn load_image(module: HINSTANCE, name: PCWSTR, size: u32, flags: u32) -> Result<
     // integer resource id in `module`; without LR_SHARED the returned icon is owned by the caller.
     let icon = unsafe { LoadImageW(module, name, IMAGE_ICON as u32, side, side, flags) };
     if icon.is_null() {
-        return Err(windows_core::Error::from_thread().to_string());
+        let e = windows_core::Error::from_thread();
+        // LoadImageW leaves the last error at 0 when it refuses a readable file that is no icon.
+        return Err(if e.code().is_ok() {
+            "no error code".into()
+        } else {
+            e.to_string()
+        });
     }
     Ok(OwnedIcon(icon.cast()))
 }
 
 #[cfg(test)]
 #[path = "tray_picture_tests.rs"]
-mod tests;
+pub(crate) mod tests;

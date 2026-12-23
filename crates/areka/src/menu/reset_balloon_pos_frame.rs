@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use bevy_ecs::world::World;
 
-use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
+use super::{Frame, ItemBody, MenuContext, MenuItem, captions, icons};
 use areka_placement::reset_balloon_pos::{BalloonResetTrigger, reset_balloon_positions};
 use areka_placement::reset_pos::DefaultPlacementBasis;
 use areka_placement::seat::GhostSeatId;
@@ -35,6 +35,7 @@ fn reset_balloon_item(world: &World, menu: &MenuContext) -> MenuItem {
         caption_resource: captions::resource_for(Frame::ResetBalloonPosition),
         enabled: reset_balloon_enabled(world, menu.seat),
         checked: None,
+        icon: Some(icons::of_frame(Frame::ResetBalloonPosition)),
         body: ItemBody::Action(Rc::new(|world: &mut World, menu: &MenuContext| {
             reset_balloon_positions(world, menu.seat, BalloonResetTrigger::Menu);
         })),
