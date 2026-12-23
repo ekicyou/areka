@@ -1,0 +1,22 @@
+{
+  "feature_name": "ukadoc-catalog-refresh",
+  "created_at": "2026-12-23T13:01:33Z",
+  "updated_at": "2026-12-23T13:40:36Z",
+  "language": "ja",
+  "phase": "tasks-generated",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": false
+}
