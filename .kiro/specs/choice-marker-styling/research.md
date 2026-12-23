@@ -272,3 +272,9 @@
 - Rust の型の組み立て、テスト、画素。どれも Windows が要る。
 - SSP の実際の描き方（9 節の 1 つ目）。areka の決め 1・2 で進める。
 - 拡大率 1.25・1.5 の枠の見え方（`design.md` の「Windows で測る値」）。
+
+## 12. 設計の話し合いの結果（2026-12-23）
+
+- 7 件とも推奨案で確定した。`design.md` の「Open Questions / Risks」の表が正本である。
+- 検査（`design-validation.md`）の問題 1 は、`LinePiece.pen` と `before` の読み方で直した。問題 2 は、`MarkerFont` に値を足さず、文字の色が書かれていない選択中の印を `OnFill(0,0,0)` にして直した。`underline` と `nop` でも文字が読める。
+- 要件 1.9 は、表示済みの選択肢に絞った。

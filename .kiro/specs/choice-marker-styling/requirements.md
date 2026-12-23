@@ -52,7 +52,7 @@
 |---|---|---|---|
 | 形状 | `cursorstyle`／`cursornotselectstyle` | `square` | **`none`**（今と同じく印を出さない・決め 2） |
 | 塗りの色 | `cursorcolor`・`cursorbrushcolor`／`cursornotselectcolor`・`cursornotselectbrushcolor` | 0,0,0 | 0,0,0 |
-| 文字の色 | `cursorfontcolor`／`cursornotselectfontcolor` | 0,0,0（**形状が `none` なら、その文字の元の色のまま**） | **その文字の元の色のまま**（今と同じ・決め 2） |
+| 文字の色 | `cursorfontcolor`／`cursornotselectfontcolor` | 0,0,0（**矩形の中を塗らないとき（重ねた後の形状が `none`・`underline`、または描画方法が `nop`）は、その文字の元の色のまま**・決め 11） | **その文字の元の色のまま**（今と同じ・決め 2） |
 | 線の色 | `cursorpencolor`／`cursornotselectpencolor` | 選択中の文字の色 | 非選択中の文字の色 |
 | 描画方法 | `cursormethod`／`cursornotselectmethod` | `none` | `none` |
 
@@ -61,7 +61,7 @@
 ### 今と変わる所（台本に `\f[cursor*]` が無くても変わるもの）
 
 - `cursor.style` が矩形の形で、線の色が塗りの色と違うバルーンでは、選択中の印に枠が出る。検体の `emo2`・`StayseeBalloon`・`claudia`・`bottle` と、同梱の `areka-balloon` が当てはまる。
-- `cursor.style` に下線の形を書いたバルーンでは、下線が出る。
+- `cursor.style` に下線の形を書いたバルーンでは、下線が出る。`underline` では塗りが消え、`cursor.font.color.*` が無ければ文字は元の色のままになる（`\f[color,default.cursor]` も普通の文字の色になる）。
 - `cursor.notselect.*` を書いたバルーンでは、非選択中の選択肢の見た目が変わる。検体の `claudia` は、非選択中の文字の色が定義の色になる。
 - `cursor.style,none` と `cursor.font.color.*` を並べて書いたバルーンでは、選択中の文字の色が変わる（決め 6）。
 - `cursor.blendmethod` に `black`・`white`・`notcopypen`・`nop` を書いたバルーンでは、塗りが変わる（決め 1）。
@@ -82,6 +82,7 @@
 8. **`disable` の一括**: `\f[disable]` は、印を定義の値へ戻す（無効表示用の印は作らない）。（要件 1）
 9. **縦書きの下線の側**: `\f[underline,1]` の下線の今の位置（列の左側）に合わせる。`brief.md` は列の右側と書くが、文字の下線は左に出ることが `doc/COMPAT_ARCHITECTURE.md` に記録されている。（要件 3）
 10. **既存のバルーンに枠が出る**: 正典どおり、線の色が塗りの色と違えば枠を出す。太さと位置は正典に無いので、画像の 1 画素・矩形の内側とする。（要件 3）
+11. **文字の色が書かれていないときの黒は、塗るときだけ**: 正典の既定は 0（黒）だが、塗りが無いのに文字だけ黒くすると、暗い色のバルーンで読めなくなる。反転の印（要件 2.5）と同じ決めにする。`\f[color,default.cursor]` の色と、書かれていない線の色は、定義の値だけで描いたときに塗るかどうかで決める。（要件 2）
 
 ## Boundary Context
 
@@ -120,7 +121,7 @@
 6. When 台本が `\c` で内容を消したとき, the areka の文字の層 shall 実行時の値を保つ。
 7. When 選択肢より後に書かれた `\f[cursor*]` が効くとき, the areka の文字の層 shall 先に書かれたその選択肢の印を変えない。
 8. The areka の文字の層 shall 実行時の値をスコープごとに持ち、あるスコープの `\f[cursor*]` で別のスコープの選択肢の印を変えない。箱での効く場所の分け方は、ほかの `\f` と同じにする。
-9. When 選択肢の表示中にバルーンが替わったとき, the areka の文字の層 shall 実行時の値がある項目は、指定したときに決まった値（語で書いた色は、そのとき決まった色）を保ち、ほかの項目は新しいバルーンの定義の値で描く。
+9. When 選択肢の表示中にバルーンが替わったとき, the areka の文字の層 shall 表示済みの選択肢では、実行時の値がある項目は、指定したときに決まった値（語で書いた色は、そのとき決まった色）を保ち、ほかの項目は新しいバルーンの定義の値で描く。替わった後に足す選択肢では、語で書いた色を、ほかの `\f` と同じく新しい定義で決め直す。
 
 ### Requirement 2: バルーンの定義の値
 
