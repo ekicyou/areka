@@ -8,13 +8,13 @@
 
 **Impact**: wintf が `DISSOLVE` の絵を描く 1 か所を、新しい描き方に替える。計画・節・描き直しの範囲・公開の口は変えない。等倍で置いた半透明の絵の点の並びは今と変わる。
 
-行の番号は `main` の `e501787` の物である。`draw/` は `crates/wintf/src/ecs/graphics/visual/draw/`、`present/` は `crates/areka-emo-present/src/` を指す。この設計は Linux でコードを読んで書いた。**WARP も実機の GPU も動かしていない。** D2D の動きについて書いた事のうち、測っていない物には【未測定】と付ける。
+行の番号は `main` の `e501787` の物である。`draw/` は `crates/wintf/src/ecs/graphics/visual/draw/`、`present/` は `crates/areka-emo-present/src/` を指す。この設計は Linux でコードを読んで書いた。描き方は、2026-12-24 に WARP と実機の GPU で測って案 B'' に決めた（`verification/probe.md`）。測っていない物には【未測定】と付ける。
 
 ### Goals
 
 - 等倍・拡大縮小・反転・`--alpha`・入れ子のどの絵も、同じ 1 つの描き方で点を打つ。
 - 点を数え始める所を、描く列の再生が既に持っている根の変換から求める。
-- 最初の試しの答えがどちらでも、触るファイルと関数の名前が変わらない（テストは案 B' のときだけ 1 本増える）。
+- 切り抜き・層・範囲だけの描き直しで、点の並びが変わらない。
 
 ### Non-Goals
 
@@ -39,7 +39,7 @@
 
 ### Allowed Dependencies
 
-- `emit_dissolve.rs` が使うのは、`emit.rs` の `GroupWork`・`report_once` と D2D の束縛だけである。`emit.rs` が `emit_dissolve.rs` を呼ぶ。`emit_read.rs` と同じ形である。
+- `emit_dissolve.rs` が使うのは、`emit.rs` の `GroupWork`・`report_once`、`emit.rs` も使う `prepare_dc`・`intermediate_format`、D2D の束縛だけである。`emit.rs` が `emit_dissolve.rs` を呼ぶ。`emit_read.rs` と同じ形である。
 - 依存するクレートも、束縛の指示書に足す名前も無い。
 
 ### Revalidation Triggers
@@ -83,56 +83,48 @@ DC はどれも 96 DPI で、1 DIP が 1 画素である（`composite.rs` の `S
 
 まとめを閉じる所の O も、まとめの中の `root` ではなく、親の `root` から求める。まとめの 1 枚は親の描き先に載る 1 枚の絵だからである。このため `draw_group` は `draw_image` に親の `root` を渡す。
 
-### 描き方（推し・案 B）【未測定】
+### 描き方（案 B''）
 
-1. 記録用の DC で命令の列を作る。変換は `今の DC の変換 × 平行移動(−O)`、描き方は `DrawImage`・`SOURCE_OVER`・その件の補間である。
-2. 元の DC の変換を `平行移動(O)` だけにし、列を `BlendImage(DISSOLVE)`・最近傍で描く。
-3. 元の DC の変換を戻す。
+D2D の `DISSOLVE` は、描き先で見えている範囲が変わると点の並びが別の物になる。このため、`DISSOLVE` を描き先へ直に描かない。いつも同じ大きさの作業用の絵の全面で点を打ち、その答えを描き先へ置く。
 
-平行移動だけの `BlendImage` では点が絵に付く、という今の性質を使う。絵にあたる列を O に置くので、点は O から数えられる見込みである。絵の動き・大きさ・向きは列の中の座標にだけ現れる。補間は列の中で 1 度だけ掛かり、外側は整数の平行移動なので、色も縁も二重ににじまない。拡大した絵の縁は、列の中で `SOURCE_OVER` の絵と同じに描かれるので、縁の薄れない葉（`LeafDraw::Matrix`）の効き目も残る。
+1. 描き先を、O から数えて 256 画素ごとの格子に分ける。格子 (i, j) の左上は `O + (i, j) × 256` で、番号は負にもなる。
+2. 絵の外接矩形を外向きに丸めて 2 画素広げ、描き先の絵の範囲と交わらせる。それに掛かる格子のそれぞれで、次の 2 つを行う。
+   1. 作業用の DC で、`picture`（256×256・透明から始まる）へ絵を描く。変換は `今の DC の変換 × 平行移動(−格子の左上)`、描き方は `DrawImage`・`SOURCE_OVER`・その件の補間である。
+   2. 同じ DC で、`dots`（256×256・透明から始まる）へ `picture` を `BlendImage(DISSOLVE)`・恒等・最近傍で描く。
+3. 全部の格子の `dots` を描き終えてから、元の DC の変換を `平行移動(格子の左上)` だけにして、`dots` を 1 枚ずつ `DrawImage`・`SOURCE_OVER`・最近傍で置く。途中で失敗しても、描き先には何も載っていない。
+4. 元の DC の変換を戻す。
 
-公開文書で確かめられたのは、列が `DrawImage` と効果の入力に使えることと、列が絵を参照で持つことだけである（検索の抜粋）。`BlendImage` に渡した列の座標の扱いは文書に見つからなかった。リポジトリの中では、葉と `wrapped_image` の列を今も `BlendImage` へ渡している。
+点は 256 画素ごとに繰り返す。格子の線は O だけで決まるので、絵が動いても点は変わらない。補間は `picture` へ描くときに 1 度だけ掛かり、置くときは整数の平行移動なので、色も縁も二重ににじまない。
 
-### 代わりの描き方（案 B'）
+**作業用の絵の持ち方**:
 
-絵を、原点を固定した作業用の絵に描き、それを整数の平行移動と `BlendImage(DISSOLVE)` で置く。作業用の絵の左上の画素がそのまま点の数え始めになるので、列の座標の扱いに頼らない。
+- 作業用の DC と `picture` は、描画面ごと（`GroupWork`）に 1 つだけ持つ。`picture` は `dots` を描き終えたら（`EndDraw`）次の格子に使い回す。
+- `dots` は、節・用途・格子の番号ごとに 1 枚持つ。元の DC の `EndDraw` までは、置いた `dots` がまだ読まれていないことがある。1 枚を別の格子や別の絵に使い回すと、その中身を書き換えうるためである。鍵が同じなら、同じ回の再生の中で描き直しても中身は同じになる。このために、範囲だけの描き直しでも `dots` は格子の全面を描き、描く範囲で切らない。
+- 用途は、節の絵とまとめを閉じる絵を分ける。同じ節がどちらも描くことがあるためである。
+- 再生 1 回で使わなかった `dots` は、その再生の終わりに放す。1 枚も残らなければ DC と `picture` も放す。装置が替わったときと、描くのに失敗したときは全部を捨てる。
+- 1 枚は 256 KB（`f16` は 512 KB）である。300×400 の絵なら `dots` は 4〜9 枚になる。
 
-- 描き先を、O から数えて 1,024 画素ごとの格子に分ける。絵が掛かる格子のそれぞれに 1 枚を作り、点は格子の左上から数える。格子の線は O だけで決まるので、絵が動いても変わらない。
-- 1 枚の大きさは、格子の左上から、絵と描き先の交わりの右下までとする。O より左や上に在る絵（余白・反転した入れ子）も、負の番号の格子に入るだけで済む。
-- 原点から絵までの全部を 1 枚にする形は採らない。大きい面で重く、O より左上の絵を扱えない。
+### 試しの答え
 
-### 試しの答えと描き方
+P1〜P7 の数は `verification/probe.md` に在る。
 
-最初のタスクで次を WARP で測り、`verification/probe.md` に数と画像の要約を残す（3.6）。検体は α 128 の一様な絵と、色が画素ごとに違う絵である。案 B と案 B' を同じ検体で一度に測る。
+| 描き方 | 答え |
+|---|---|
+| 案 B（命令の列を O に置いて `BlendImage`） | 外れた。小数の位置・回転・層・切り抜き・範囲だけの描き直しで点が変わる |
+| 案 B'（格子ごとの絵を描き先へ直に `BlendImage`） | 外れた。同じ場面に加えて、絵の位置でも点が変わる |
+| 案 B''（上の描き方） | WARP と実機の GPU、`u8` と `f16` のどれでも、外れた場面が 0 |
+| 案 B'' の格子を 1,024 にする | WARP の `f16` で、整数の位置の色が 7.85／255 ずれる。2.2 に合わない |
 
-| # | 測る事 | 仮の答え | 外れたら直す所 |
-|---|---|---|---|
-| P1 | 今の描き方で、整数・小数だけ動かしたときの点 | 絵に付く | 直す所は無い。1.1 のテストが赤にならない場面を検体から外す |
-| P2 | 案 B の点の原点は、列の (0, 0) か、中身の左上か（同じ絵を列の中の違う位置に置く） | (0, 0) | `draw_dissolve` の中身を案 B' にする |
-| P3 | 絵が O の左や上へ出たとき・小数の位置・2 倍・反転・回転でも、点が残るか。O を (0, 0)・(5, 3)・(−4, −2) に変え、⑴ 絵と O を一緒に動かすと点が O の差だけ動くか、⑵ O だけを変えても点が O の差だけ動くか | 残る・O の差だけ動く | 同上 |
-| P4 | 層・矩形と図形の切り抜き・不透明度の層の中と、範囲だけの描き直しで、画素が同じか | 同じ | 同上 |
-| P5 | 整数の位置で不透明な画素が抜けず、色が元の値のままか。2 倍の不透明な絵の縁も抜けないか | 抜けない・同じ | 同上 |
-| P6 | 案 B' で P2〜P5 を満たすか（O を変える組も含む） | 満たす | 設計へ戻る |
-| P7 | `u8` と `f16` の両方で P2〜P5 が同じ答えか | 同じ | 記録用の DC の準備（`prepare_dc`）。それで直らなければ案 B' |
-
-| 案 B（P2〜P5・P7） | 案 B'（P6） | 採る形 | `draw_dissolve` のほかに変わる所 |
-|---|---|---|---|
-| 全部満たす | 問わない | 案 B | `GroupWork::recorder` |
-| 1 つでも外れる | 満たす | 案 B' | `recorder` の代わりに `WorkUse::Dots(i32, i32)`（格子の番号）。引数に `exact`（描き先での外接矩形）を足す |
-| 外れる | 外れる | 止めて開発者に報告する | 骨組みが変わるので、この設計では続けない |
-
-O を変えずに測ると、描き先の (0, 0) から数える描き方でも「残る」と読めてしまい、1.5 を満たさない形を採りかねない。
-
-どちらを採っても、`dot_origin`・呼び手・触るファイルは同じである。テストは、案 B' のときだけ T14 が増える。
+測っていない事は、`dots` を使い回す形、まとめの中から呼ぶ形、費用である。前の 2 つは T6・T13・T14 で確かめる。
 
 ### 主な決め
 
 | # | 決め | 理由 | 退けた形 |
 |---|---|---|---|
-| 1 | 等倍も拡大縮小も同じ描き方に通す | 今の拡大の道は点の原点を選べず、1.5 を満たせない | 等倍だけ直す形、変換をわずかに崩して行列の道に乗せる形（案 A・縁の α が減ると不透明な画素が抜ける） |
+| 1 | 等倍も拡大縮小も案 B'' に通す | 今の拡大の道は点の原点を選べず、1.5 を満たせない。描き先へ直に `DISSOLVE` を描くと、切り抜きと描き直しで点が変わる | 等倍だけ直す形、変換をわずかに崩して行列の道に乗せる形（案 A・縁の α が減ると不透明な画素が抜ける） |
 | 2 | O は `root` から求め、まとめの 1 枚の範囲は変えない | `builder.rs` と `diff.rs` を触らずに、上の表の全部が 1 つの式で決まる | 1 枚に局所の (0, 0) を必ず含める形（余白が付くと左上がまた動く） |
 | 3 | 新しいファイルに置く | `emit.rs` は 631 行ある。`emit_read.rs` と同じ分け方になる | `emit.rs` に書き足す形 |
-| 4 | 列を作れなければ、今の描き方で描き、`error!` をプロセスで 1 度残す | 点の並びがずれるだけで、絵は見える。周りの作りと同じ | その件を描かない形 |
+| 4 | 作業用の絵を作れなければ、今の描き方で描き、`error!` をプロセスで 1 度残す | 点の並びがずれるだけで、絵は見える。周りの作りと同じ | その件を描かない形 |
 | 5 | 余白つきの点のテストは、後に着地した側が足す | どちらが先でも、先の側のテストは相手の型を要らない | — |
 
 ### Technology Stack
@@ -145,21 +137,21 @@ O を変えずに測ると、描き先の (0, 0) から数える描き方でも�
 
 | ファイル | 責務 |
 |---|---|
-| `draw/emit_dissolve.rs` | 点の原点と `DISSOLVE` の描き方。150 行ほど |
+| `draw/emit_dissolve.rs` | 点の原点、`DISSOLVE` の描き方、作業用の絵の控え（`DotWork`）。250 行ほど |
 | `draw/emit_dissolve_tests.rs` | 原点の計算（画面なし）と、点の並び（WARP）。wintf の口で書ける物 |
 | `present/dissolve_dots_warp_tests.rs` | シェルの語・コマ・後から当てる値での点の並び（WARP） |
 | `.kiro/specs/dissolve-dots-fixed-to-target/verification/probe.md` | P1〜P7 の記録と、採った形、実機の GPU を確かめたか |
 
-P1〜P7 の試しのコードは `draw/emit_dissolve_probe_tests.rs` に書き、記録を終えたら同じタスクで消す。
+P1〜P7 の試しのコードは、記録を終えて消した。
 
 ### 変えるファイル
 
 | ファイル（今の行数） | 変える事 |
 |---|---|
-| `draw/emit.rs`（631） | `draw_image` に親の `root` を渡す引数を足し、`Blend(DISSOLVE)` だけを `draw_dissolve` へ回す。呼び手 2 か所の引数。`GroupWork` に記録用の DC の控え。`emit` の説明に点の原点を足す |
+| `draw/emit.rs`（631） | `draw_image` に親の `root` を渡す引数を足し、`Blend(DISSOLVE)` だけを `draw_dissolve` へ回す。呼び手 2 か所の引数。`GroupWork` に `DotWork` を持たせ、`begin`・`sweep` で一緒に始めて放す。`emit` の説明に点の原点を足す |
 | `draw/mod.rs`（41） | モジュールの宣言 |
 | `draw/README.md`（146） | 「まとめの節」の後に、点の原点の数行 |
-| `crates/wintf/src/ecs/graphics/composite_read_damage_tests.rs` | まとめの左上が動く場面のバイト一致を 1 本足す |
+| `crates/wintf/src/ecs/graphics/composite_read_damage_tests.rs` | まとめの左上が動く場面と、小数の位置・回転の絵の場面のバイト一致を足す |
 | `present/offscreen.rs`（153） | 新しいテストの宣言だけ |
 | `present/element_fit_warp_tests.rs`（500） | `:345` を `words()` へ。`words_without_dots` と説明を消す。割合のテストに等倍の組を足す |
 | `present/element_alpha_warp_tests.rs`（292） | `:69`・`:172-173` を `words()` へ。`use` の行 |
@@ -174,14 +166,14 @@ P1〜P7 の試しのコードは `draw/emit_dissolve_probe_tests.rs` に書き�
 |---|---|---|---|
 | DotOrigin | `draw/emit_dissolve.rs` | `root` から O を求める | 1.5, 1.6, 1.7 |
 | DissolveDraw | `draw/emit_dissolve.rs` | O から数えた点で絵を描く | 1.1〜1.4, 2.1〜2.4 |
-| Recorder | `draw/emit.rs` | 記録用の DC を使い回す | 2.6 |
+| DotWork | `draw/emit_dissolve.rs`（持つのは `GroupWork`） | 作業用の DC と絵を使い回す | 2.3, 2.6 |
 
 ```rust
 /// 世界の (0, 0) が描き先のどの画素に在るか（`DISSOLVE` の点を数え始める所）。
 pub(super) fn dot_origin(root: Matrix3x2) -> (f32, f32);
 
 /// 絵 `image` を今の DC の変換で `DISSOLVE` で重ねる。点は `origin` の画素から数える。
-/// 戻るとき DC の変換は呼ぶ前と同じ。
+/// `exact` は描き先での絵の外接矩形。戻るとき DC の変換は呼ぶ前と同じ。
 ///
 /// # Safety
 /// 呼び手が `dc` の `BeginDraw` の中で呼ぶ。`dc6` は `dc` と同じ DC。
@@ -191,22 +183,26 @@ pub(super) unsafe fn draw_dissolve(
     image: &ID2D1Image,
     interpolation: D2D1_INTERPOLATION_MODE,
     origin: (f32, f32),
+    exact: Aabb,
+    key: (Entity, DotUse),
     work: &mut GroupWork,
-    entity: Entity,
 );
 
-impl GroupWork {
-    /// 命令の列を記録する DC。装置が同じ間は使い回す。
-    pub(super) fn recorder(
-        &mut self,
-        dc: &ID2D1DeviceContext,
-    ) -> windows_core::Result<ID2D1DeviceContext>;
+/// `dots` の用途。
+pub(super) enum DotUse {
+    /// 節の絵。
+    Item,
+    /// まとめを閉じる絵。
+    Sheet,
 }
+
+/// 点を打つ作業用の DC と絵の控え。
+pub(super) struct DotWork { /* 装置・DC・picture・(節, 用途, 格子の番号) ごとの dots */ }
 ```
 
-- **記録用の DC**: 初めて `DISSOLVE` を描くときに作り、`GroupWork` と同じ間だけ持つ。描き先と同じ合成の色空間で `prepare_dc` を通す。`DISSOLVE` の無いサーフェスでは作らない。記録の途中でほかの絵を描かないので、入れ子でも 1 つで足りる。装置が替われば作り直す。控えの絵の数（`created`・`len`）には数えない。
-- **命令の列**: 1 件ごとに毎回作る。費用は `--alpha` の絵が今払う物と同じ形で、絵を持つメモリは増えない。
-- **`--alpha` の絵・入れ子の面**: `group_image` が返す絵（作業用の絵か、それを包んだ列）を、そのまま列の中へ描く。中の `DISSOLVE` の絵は中の `root` で、閉じる `DISSOLVE` は親の `root` で数えるので、両方が同時に在っても混ざらない。
+- **DotWork**: 初めて `DISSOLVE` を描くときに作る。DC は描き先と同じ合成の色空間で `prepare_dc` を通し、96 DPI にする。絵の形式は `GroupWork` の控えと同じ（`intermediate_format`）。`DISSOLVE` の無いサーフェスでは作らない。格子を描く間にほかの絵を描かないので、入れ子でも DC と `picture` は 1 つで足りる。`GroupWork` の控えの数（`created`・`len`）には数えず、テスト用に別の数を持つ。
+- **費用**: 掛かる格子 1 つにつき、作業用の DC の `BeginDraw`／`EndDraw` が 2 回増える【未測定】。
+- **`--alpha` の絵・入れ子の面**: `group_image` が返す絵（作業用の絵か、それを包んだ列）を、そのまま `picture` へ描く。中の `DISSOLVE` の絵は中の `root` で、閉じる `DISSOLVE` は親の `root` で数えるので、両方が同時に在っても混ざらない。
 - **描き直し**: 1 枚の左上が変われば、まとめの項の鍵（`local_aabb`）と中の件の鍵が変わる。描画面の根の変換が変われば全部を描き直す。O だけが変わって描き直されない場面は無い。描き先を読む層の写す範囲が変わったときは、O も同じだけ動くので画面の点は変わらない。
 - **近道の対象外**: 点が描き先に残るので、前の画素を写して動かすと点も動いてしまう。`unscrollable` の印は今のまま要る（2.5）。
 
@@ -214,19 +210,19 @@ impl GroupWork {
 
 | Requirement | Summary | Components | Tests |
 |---|---|---|---|
-| 1.1 | 等倍の絵が動いても点が残る | DissolveDraw | T2, T8（案 B' なら T14 も） |
+| 1.1 | 等倍の絵が動いても点が残る | DissolveDraw | T2, T8, T14 |
 | 1.2 | X・Y、コマ、位置のずれ（小数） | DissolveDraw | T3, T8 |
 | 1.3 | 画像ファイルと `--scaling` で同じ | DissolveDraw | T9 |
 | 1.4 | `--alpha`・入れ子の面 | DissolveDraw（`draw_group` から） | T8, T9 |
-| 1.5 | 外形の左上から原寸で数える | DotOrigin | T1, T4, T5 |
+| 1.5 | 外形の左上から原寸で数える | DotOrigin・DissolveDraw | T1, T4, T5, T15 |
 | 1.6 | 等倍の入れ子の中 | DotOrigin | T6 |
 | 1.7 | 拡大などをした入れ子の中 | DotOrigin | T1, T7 |
 | 2.1 | 割合・不透明・透明 | DissolveDraw | T10, T11 |
 | 2.2 | 色がにじまない | DissolveDraw | T2 |
-| 2.3 | 決定論 | DissolveDraw | T11 |
+| 2.3 | 決定論 | DissolveDraw・DotWork | T11, T13 |
 | 2.4 | 範囲だけの描き直しとの一致 | DissolveDraw・DotOrigin | T12 |
 | 2.5 | 近道の対象外 | 変更なし（`diff.rs`） | T11 |
-| 2.6 | `DISSOLVE` が無ければ同じ | `emit.rs` の分岐・Recorder | T11, T13 |
+| 2.6 | `DISSOLVE` が無ければ同じ | `emit.rs` の分岐・DotWork | T11, T13 |
 | 3.1, 3.2 | 画素のテスト・前は赤 | — | T2〜T10 |
 | 3.3, 3.4 | 外した比べを戻す | — | T9 |
 | 3.5 | 今のテストを残す | — | T11 |
@@ -237,7 +233,7 @@ impl GroupWork {
 
 | 起きる事 | 動き |
 |---|---|
-| 記録用の DC か列を作れない、列を閉じられない | DC の変換を戻し、今の `BlendImage` で描く。`error!` に実体・`HRESULT` を残す（プロセスで 1 度・`report_once`）。記録用の DC の控えは捨て、次の回に作り直す |
+| 作業用の DC か絵を作れない、描き先の大きさを取れない、作業用の DC の `EndDraw` が失敗する | DC の変換を戻し、その件を今の `BlendImage` で描く。`error!` に実体・`HRESULT` を残す（プロセスで 1 度・`report_once`）。`DotWork` は捨て、次の回に作り直す |
 | `BlendImage` を持たない Windows | 今のまま `SOURCE_OVER` に落ちる。新しい描き方へは来ない |
 | O を決められない（有限でない・絶対値 65,536 以上） | O を (0, 0) とする。点は描いている 1 枚の左上から数えられる |
 
@@ -258,15 +254,16 @@ impl GroupWork {
 | T9 | `element_fit_warp_tests.rs`・`element_alpha_warp_tests.rs`・`look_warp_tests.rs` | 今の名前のまま | 4 か所を `words()` に戻す。許しは 1 のまま広げない。丸めの差だけで点が違う組が出たら、その組の `d2d-dissolve` だけを外し、不透明度の一様な絵を使うテストを T8 のファイルに足す（3.4） |
 | T10 | `element_fit_warp_tests.rs` | `dissolve_keeps_the_share_of_dots` | 等倍と等倍 ＋ `--alpha,102` を足す。24×20 の絵を足して、数える画素を今の組と同じ数にする。差 0.08 まで |
 | T11 | 今のテスト | `draw_methods_dissolve_is_deterministic_and_keeps_opaque_and_clear_on_warp`・`dissolve_items_match_full_bytes`・`integer_move_of_a_dissolve_subtree_is_redrawn_without_copy`・`diff_tests.rs`・`emit_blend_tests.rs`・`emit_group_work_tests.rs` | 変えずに緑 |
-| T12 | `composite_read_damage_tests.rs` | `dissolve_in_a_group_whose_corner_moves_matches_full_bytes` | まとめの中の左端の絵を動かす・隠す回に、範囲だけの描き直しと全部の描き直しがバイトで同じ。`check_frames` で拡大 1・1.25 と `u8`・`f16` |
-| T13 | `emit_dissolve_tests.rs` | `a_tree_without_dissolve_makes_no_recorder` | `DISSOLVE` の無い列では記録用の DC を作らない。在る列では 2 回目も同じ DC を使う |
-| T14 | 同 | `dots_continue_across_the_tiles` | **案 B' を採ったときだけ**。O から 1,024 画素の線と 0 の線をまたぐ絵で、不透明な画素が抜けず、動かしても重なる所の点が同じ |
+| T12 | `composite_read_damage_tests.rs` | `dissolve_in_a_group_whose_corner_moves_matches_full_bytes` | まとめの中の左端の絵を動かす・隠す回に、範囲だけの描き直しと全部の描き直しがバイトで同じ。`check_frames` で拡大 1・1.25 と `u8`・`f16`。小数の位置と回転の `DISSOLVE` の絵の一部に、動く別の絵が掛かる場面も同じに比べる（今の描き方では点が変わる場面） |
+| T13 | `emit_dissolve_tests.rs` | `a_tree_without_dissolve_makes_no_dot_work` | `DISSOLVE` の無い列では `DotWork` を作らない。在る列では 2 回目に新しい絵を作らず、画素が同じ。`DISSOLVE` の絵が無くなれば放す |
+| T14 | 同 | `dots_continue_across_the_tiles` | O から 256 画素の線と 0 の線をまたぐ絵で、不透明な画素が抜けず、二重に載らず、動かしても重なる所の点が同じ。1 回の再生に `DISSOLVE` の絵が 2 枚在っても、それぞれを単独で描いた答えと同じ |
+| T15 | 同 | `dots_do_not_change_under_a_clip_or_a_layer` | 小数の位置と回転の絵を含め、矩形の切り抜き・図形の切り抜き・不透明度の層の中で描いた画素が、掛けない答えと点の並びで同じ。矩形の切り抜きはバイトで比べる |
 
 - T5 の 1.25 と T7 の回転に ±1 を許すのは、1 枚の左上が動くと最後の線形の描画の行列と元の座標が変わり、点が同じでも丸めが違いうるためである【未測定】。±1 を超えたら、許しを広げる前に差を `probe.md` に記録し、点が動いたのかを見分ける。
 - 画面の外の描き手（`present/offscreen.rs`）は原寸のまとめを通さない。このため、倍率と 1 枚の左上のテスト（T4〜T7・T12）は wintf の側に置く。
-- 記録用の DC を作れない場面は WARP で起こせないので、テストを書かず、コードを読んで確かめる。
+- 作業用の絵を作れない場面は WARP で起こせないので、テストを書かず、コードを読んで確かめる。
 - `surface-overflow-draw` と本仕様のうち、後に着地した側が、余白つきのテストを 1 本足す。「`DISSOLVE` の絵を含む面を、余白 0 と、4 辺の違う余白で描き、外形の内側がバイトで同じ」という形で、倍率は 100% と 125% とする。端数の倍率で縁の 1 画素を除くのは、向こうの設計の T2 と同じである。本仕様が後なら `present/presenter/overflow_warp_tests.rs`、先なら向こうの T2 の検体に `blend-dither` の絵を足す。
-- 実機の GPU で、P1〜P7 と同じ試しと T2・T5・T7 を 1 回走らせ、結果を `probe.md` に書く。走らせられなければ「確かめていない」と書く（3.7）。完了の条件にはしない。試しで、WARP で満たした案が実機だけで外れたら、もう一方の案が両方で満たすときにそちらを採る。どちらも外れるか、T2・T5・T7 が実機で赤なら、開発者に報告する。
+- 実機の GPU で T2・T5・T7 を 1 回走らせ、結果を `probe.md` に書く（P1〜P7 は測り終えた）。走らせられなければ「確かめていない」と書く（3.7）。完了の条件にはしない。実機で赤なら、開発者に報告する。
 
 ## 文書の文面
 
@@ -275,14 +272,13 @@ impl GroupWork {
 
 ## 討議で決めたこと（2026-12-23・開発者が推奨どおり一括で承認）
 
-1. 描き方は案 B を推しとし、外れたら案 B' にする。両方とも外れたら止めて報告する。
-2. 案 B' を採ったとき、点の並びが 1,024 画素ごとに繰り返すことを認める。座標だけで決まる約束は守られる。
-3. 命令の列を作れないときは、今の描き方で描き、`error!` を 1 度残す。
+1. 描き方は、2026-12-24 の測定で案 B と案 B' が両方とも外れたため、案 B'' に替えた。開発者が 2026-12-24 に承認した。
+2. 点の並びが 256 画素ごとに繰り返すことを認める（同じ承認。1,024 画素の格子は 2.2 に合わない）。座標だけで決まる約束は守られる。
+3. 作業用の絵を作れないときは、今の描き方で描き、`error!` を 1 度残す。
 4. 実機の GPU では実装のときに 1 回試す。できなければ「確かめていない」と記録する。
 
 ## 確かめていないこと
 
-- 案 B が成り立つこと（P2〜P5・P7）。成り立たなければ、上の表のとおり案 B' に替える。
 - T9 で丸めの差が出ないこと。検体の値は整数になるように作られているので出にくいと読めるが、測っていない。
-- 実機の GPU での点。D2D の `DISSOLVE` の中身が WARP と同じかも確かめていない。
-- 点の絵が毎フレーム動くときの、命令の列を作る費用。`element-keyframe-motion` が負荷を測るときに見る。
+- Intel Arc のほかの GPU での点。
+- 点の絵が毎フレーム動くときの、作業用の絵を描く費用。`element-keyframe-motion` が負荷を測るときに見る。
