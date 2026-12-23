@@ -76,3 +76,8 @@ ukadoc プロパティ **`currentghost.seriko.zorder`**（SSP 2.8.78・[SET有�
 - **規模**: S〜M（8〜11。`front`・`back` のタグまで持つなら 12〜15）。**先に要るもの**: 無し。`zorder-chain-residue` の B-4（文書の行）は引き取ってよい。
 - **優先度の区分**: C。**要件定義のモデル**: Opus。
 - **議題**: `front`・`back` を持つか。空の文字列で descript の基本の組も消すか（正典は「すべて」）。
+
+## 申し送り（`script-impact-tiers` より・2026-12-24）
+
+- `script-impact-tiers` が先に着地していたら、`set_property.rs` の `push_write` に、新しい引数 `value` を渡す。
+- 出どころ: `script-impact-tiers/design.md`「設計済みの spec との着地の順」。

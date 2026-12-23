@@ -96,3 +96,8 @@
 - 優先度の区分: A（開発者が起票を承認・pasta の依頼 06）。要件定義のモデル: Opus（近道と `RaiseEvent` が先例）。
 - 同じウェーブに置かない相手: `events.rs` の表を触る起票（`inputbox-user-input`・`update-check-options` など）・`fullscreen-consent`。
 - 見つけた穴・古くなった記述: ⑴ `schedule/events.rs` はちょうど 1,000 行で、1 行も足せない。先に一部を別のファイルへ移す。⑵ Current State の「areka の本体は運んでいない」は今も当たるが、受け口と近道が在ることが抜けている。⑶ 押しっぱなしの間、返事のたびに今の台詞が置き換わる。SSP の繰り返しの送り方と合わせて要件で決める。
+
+## 申し送り（`sakura-time-critical` より・2026-12-24）
+
+- `OnKeyPress` は、`\t` の区間の間も止めない。
+- 出どころ: `sakura-time-critical/requirements.md`「Boundary Context」。

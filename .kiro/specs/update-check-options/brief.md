@@ -98,3 +98,9 @@
 - **優先度の区分**: C。**要件定義のモデル**: Opus（オプションの意味が正典で決まった）。
 - **古くなった記述**: Constraints の「節は MCP の snapshot に無い」。受け口の場所 `crates/areka/src/emo2_boot/update_cue.rs`（上の場所へ移った）。
 - **議題**: 残るのは 2（`\![execute,install,url,URL,homeurl]` を同居させるか）と 3（`other_homeurl_override` を聞く対象）。
+
+## 申し送り（`network-update-canon-order` より・2026-12-24）
+
+- 更新の手続きを途中で止める口は、`network-update-canon-order` が作る。`checkonly` は `DiffDecided`、`testonly` は `CommitBegin` で止める。
+- 確かめるだけの更新も、台詞の終わりを待つ仕組みと 2 段の総括（`OnUpdateCheckResultEx` → `OnUpdateCheckResult`）に乗せる。
+- 出どころ: `network-update-canon-order/design.md`「Docs」、同 `requirements.md` の要件 7.9。

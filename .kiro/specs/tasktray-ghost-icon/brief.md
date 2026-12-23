@@ -92,10 +92,12 @@
 - 文言の `&` はそのまま出る（下線にならない・実機の測り）。
 - 参照先: `.kiro/specs/completed/tasktray-icon/design.md` の `seat_icons`・`icon_image` の節。
 
-## 2026-12-18 棚卸57の再測定（main 94a0b0fa3）
-- 前提の変化: `tasktray-icon`（PR#643）が着地した＝先頭になった。本文のうち、descript の `icon` を起動と切り替えで当てる所（Desired Outcome の 1 つ目・Approach の前半）と絵の読み込み（PNG なども・`crates/areka/src/reactor/icon_image.rs`）は `tasktray-icon` が済ませた。Current State の「`.ico` を読む所も無い」は古い。残るのは、台本の `\![set,tasktrayicon,…]` の受け口・空のファイル名と `--reset` の戻し・文言・取り消しの時点・網羅台帳のタグの 1 行（`sakura-script.toml`）。議題 1（動く絵）と 4（`.ico` 以外）は冒頭の「範囲の変更」で答えが出ている。
-- 触るファイル: `crates/areka-runtime/src/{consumer_ledger.rs(424), consumer_ledger_test_support.rs(170), lib.rs}`＋新しい受け口のファイルと試験・受け口を並べる `crates/areka-session/src/runtime_boot.rs`(229)・`crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`・席の値を上書きする `crates/areka/src/reactor/{seat_icons.rs(148), mod.rs(26)}`＋受け取りの新しいファイル・`doc/ukadoc-coverage/ledger/sakura-script.toml`。`areka-reactor` は触らない見込み（差し替えの口 `TrayIcon` は在る）。`Cargo.lock` は使わない。`\!` の名前の表は `emo2_boot/` から `crates/areka-runtime/src/consumer_ledger.rs` へ移った。
-- 規模: 6〜9 タスク。分割の案: なし。畳む候補: なし。
-- 先に要るもの: 無し（先頭）。後ろに待つのは `tasktray-icon-animation`・`tasktray-minimize`。
-- 同じウェーブに置けない相手: `consumer_ledger.rs` に行を足す spec＝v0.4.0 の `other-ghost-talk`（`runtime_boot.rs` も）・`parallel-visual-script`・`window-timed-directives`、タスクトレイの列の `tasktray-balloon`・`tasktray-minimize`（3 本は 1 度に 1 本・働きの順はこの spec → `tasktray-minimize`）。`version-info-menu` とは、相手が `crates/areka/src/reactor/` に新しいファイルを置かないなら重なり 0。
-- 優先度の区分: A。要件定義のモデル: Opus（`\!` の受け口を 1 つ足す先例どおり・台本の相対パスは `talk_path::resolve` が在る）。
+## 2026-12-24 棚卸61の再測定（main 00a33be94）
+
+- 要件・設計・タスク（12）が `main` に在る。触るファイルと手順は `design.md`・`tasks.md` が正本。冒頭の「windows-reactor 待ち・着手しない」は終わった。先に要るものは無い。
+- 前提の変化（`popup-menu-redesign`）: 断る理由の字は、もう `icon_image.rs` の `From<IconUnusable> for UnusablePicture` に在る。タスク 2.3 の「席の写しの側から移す」は済んでいて、残るのは理由 2 つの腕を足すこと。この変換はメニューの一覧の絵も使う。
+- 同じく、`load_file` は `read_file` を呼ぶ形に分かれた。通知領域の読み方は変わっていないので、`probe_icon` は設計のとおり `load_file` を呼ぶ。
+- 設計の一覧に無い直し先: `crates/areka/src/tick_gate_config_producers_tests.rs` の `AREKA_PRODUCERS`（64 → 65）。`WakingSender` を使う本番ファイルは全部載せる決まりで、`tray_icon_cue.rs` が当たる。
+- 前提の変化（`parallel-visual-script`）: 受け口の列に、パラレルの流れのための `parallel_sinks` が増えた。このタグは流れで当てるタグの表に無いので、流れでは読み捨てられる。`doc/parallel-script.md` 4 章の表に 1 語を足す。受け口の数（17 → 18・13 → 14）は設計のまま。
+- `dist/README.txt` で直すのは「■ 通知領域のアイコン」の今ある行で、最後の文書のタスク（4.2）だけ。`README.md` の同じ説明も直す。`user-manual-book` の着地を待ってから書ける。
+- 同じウェーブに置かない相手: `tasktray-balloon`・`tasktray-minimize`・`shell-tooltip`・`master-folder-resolve`・`backlog-canon-store`。後ろに待つのは `tasktray-icon-animation`・`tasktray-minimize`。

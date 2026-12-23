@@ -82,3 +82,8 @@
 ## 2026-12-22 の申し送り
 
 - `OnMinuteChange`・`OnHourTimeSignal` を送る `minute-hour-events` が起票された。どちらも Reference1（見切れ）・Reference2（重なり）を持つ。先に着地していたら、`OnSecondChange` と一緒に実際の値を入れるかを要件の段で決める。
+
+## 申し送り（`talk-flow-tags` より・2026-12-24）
+
+- `talk-flow-tags` が先に着地していたら、`settle_until` が終わらせた移動も、ほかと同じ `EndedMoves` の道に載せる。`\4`・`\5` は一瞬で終わるので、`in_motion` に数えない。
+- 出どころ: `talk-flow-tags/design.md`「ほかの spec との合わせ方」。

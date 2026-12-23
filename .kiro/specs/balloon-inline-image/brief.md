@@ -79,3 +79,24 @@
 
 - 台本の付帯情報は `areka_talk::TalkMeta`（`runner: TalkRunner { name, place: Option<GhostPlace { master, root }> }`・`sender: TalkSender`）。受け手は `BootCueSink::begin_talk(talk_id, origin, &TalkMeta)` でトークごとに受け取り、そのトークの最初の合図より前に届く。`GhostSlot` を引かずにこれを覚えて使う（作りの例は `crates/areka-session/src/readme/readme_cue.rs` の `ReadmeCueSink`）。
 - 相対パスは `areka_sakura::talk_path::resolve(place, written, SearchOrder)`（在る無しを差し替えてテストするなら `resolve_in`）（`areka_ghost::sink` からも再公開）で解く。`SearchOrder::MasterOnly` は ghost/master だけ、`MasterThenRoot` は ghost/master の次にゴーストの最上位を探す。解けないときは `Unresolved::{Empty, NoPlace, NotFound { last_tried }}`（`reason()` が `empty_path`・`no_place`・`not_found`）で、ログに残してから断る。どちらの探し方を使うかはこの spec の要件の段で決める。
+
+## 申し送り（`text-combine-upright` より・2026-12-24）
+
+- 縦中横は、字の項目の種類を足さない。`text-combine-upright` が先に着地していたら、この spec が `form_plan` の場合分けに画像の腕を足す（足さないとコンパイルが止まる）。画像は、数字の並びを区切る物として扱う。
+- 出どころ: `text-combine-upright/design.md`「着地の順と重なり」。
+
+## 申し送り（`talk-flow-tags` より・2026-12-24）
+
+- `talk-flow-tags` が先に着地していたら、`TextItem::Image` にも `no_wrap` を持たせ、画像の合図を `\_s` の組の全員へ同じ時刻に置く。この spec が先なら、向こうが足す。
+- 出どころ: `talk-flow-tags/design.md`「ほかの spec との合わせ方」。
+
+## 申し送り（`script-impact-tiers` より・2026-12-24）
+
+- `script-impact-tiers` が先に着地していたら、`Instruction::InlineImage` を `impact_of` に足す（鍵 `_b`）。足さないとコンパイルが止まる。
+- 出どころ: `script-impact-tiers/design.md`「設計済みの spec との着地の順」。
+
+## 申し送り（`balloon-image-layer` より・2026-12-24）
+
+- `balloon-image-layer` がこの spec の後に、決めを 6 つ替える。座標の形を描く（要件 1.7・10.5・11.2）、リソースと TIFF では `--source` を使う（9.3）、exe/dll のリソースを出す（9.4・10.2）、引用符の無い exe/dll を文中の画像として読む（設計の決定 13）。base64 は、読めない引数として扱う。
+- この spec は今の決めのまま実装してよい。設計は「`ImageSeam` は座標の形のために残す」と書くが、向こうはこれを使わず、`FixedOverlaySeam` と一緒に消す。
+- 出どころ: `balloon-image-layer/requirements.md`「上流の決めから変える所」、同 `design.md`「討議で決めたこと」の 5。

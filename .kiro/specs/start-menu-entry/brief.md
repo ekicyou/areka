@@ -82,3 +82,9 @@ winget の portable と配布 zip は、スタートメニューに何も作ら�
 - 並び・まとめの見出し・区切り線は `crates/areka/src/menu/layout.rs` の `SECTIONS` だけが決める。`Frame::ORDER` は無くなり、枠の一覧は `Frame::ALL` になった。枠を足すときは `Frame::ALL` と、`layout.rs` のちょうど 1 か所に書く。
 - 固定の項目のアイコンは `menu/icons.rs` が持つ。枠を足すとアイコンの行も要る。
 - 詳細は `completed/popup-menu-redesign/design.md` の「Revalidation Triggers」。
+
+## 申し送り（`msix-app-identity` より・2026-12-24）
+
+- `areka_session::package::is_msix()` が真なら、「スタートメニューに登録」の項目をメニューに出さない。MSIX 版は、OS がスタートメニューに載せるためである。
+- 後に着地した側が、この条件と、MSIX 版・zip 版の 2 通りのテストを足す。
+- 出どころ: `msix-app-identity/design.md`「申し送り」。

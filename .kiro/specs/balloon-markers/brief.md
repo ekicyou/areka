@@ -116,3 +116,14 @@
 ## 申し送り（mcp-ssp-catch-up の起票より・2026-12-04）
 
 - MCP の `dump_balloon` の `hide`（`balloonmarker`＝SSTP の印か `\![set,balloonmarker]` の文・`balloonnum`＝`\![set,balloonnum]` の文）は `mcp-ssp-catch-up` が受け口と描き直しの道を作る。この spec で印と数を描くようになったら、`hide` で除いた絵からそれが消えることを確かめるテストを足す。
+
+## 申し送り（`text-combine-upright` より・2026-12-24）
+
+- 後に着地する側が、`bake_tile` から切り出す `draw_line_text` の直後で、縦中横などの重ねを描くようにする。
+- 出どころ: `text-combine-upright/design.md`「着地の順と重なり」。
+
+## 申し送り（`crate-tangle-owners` より・2026-12-24）
+
+- `areka-sakura`・`areka-kanade`・`areka-ghost` では、別のクレートの型を再公開しない。`SstpShow` は `areka_talk::SstpShow` を直接引き、`areka-emo-text` に `areka-talk` の依存の行を足す。
+- 設計の「SSTP の値は `areka_sakura::contract` の再公開で受ける」とタスク 3.2 に合わない。実装を始めるときの /kiro-validate-design で直す。
+- 出どころ: `crate-tangle-owners/design.md`「再公開を足す 5 本」。`crate-tangle-owners` が先に着地していれば、設計の文は向こうが直している。

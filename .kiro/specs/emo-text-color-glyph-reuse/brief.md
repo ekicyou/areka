@@ -63,13 +63,18 @@
 - 縦書きで隣り合う絵文字どうしは、ふつうの字間でもインクの画素を少し共有し、`F16` では分けて焼くとその数画素が変わる（`doc/COMPAT_ARCHITECTURE.md` §8 の限界 (2)）。画素の檻はこの画素だけを除いている。
 - 根拠は `.kiro/specs/completed/text-reveal-dance/design.md` の Revalidation Triggers と `tasks.md` の Implementation Notes。
 
-## 2026-12-18 棚卸57の再測定（main 94a0b0fa3）
-- 前提の変化: `text-reveal-dance` が着地した（上の申し送り）。字の絵を持つ新しい `viewbox_draw_pose.rs`（356 行・`GlyphBitmaps`・`reuse`）が、絵を控えへ戻す所の候補に加わった。`bake_fade_tile` は `viewbox_draw_fade.rs` に残り、残りの絵と字の絵を `CreateBitmap` で作る。`viewbox_draw_glyphs.rs`（`to_art`）と `marker_surface.rs`（`marker_bitmap`）は変わっていない。描く所は 2 つのまま（受け手の道＝`viewbox_draw_glyphs.rs` の `translate`・`color_part`、今の道＝`viewbox_draw_record.rs` の `bake_tile` の `DrawTextLayout`）。
-- 触るファイル（確か）: `crates/areka-emo-text/src/{viewbox_draw_record.rs(496), viewbox_draw_fade.rs(749), viewbox_draw_glyphs.rs(941), marker_surface.rs(428), viewbox_draw.rs(430), viewbox_draw_nodes.rs(310), viewbox_draw_pose.rs(356)}`・覚える場所の新しいファイルと試験の兄弟・`lib.rs`(683) の 2 つの一覧（emo-text に新しいファイルを足す席）。決め次第: `viewbox_draw_scroll_fade.rs`(195)・`viewbox_draw_render.rs`(756)・`crates/tool-bindings/src/areka-emo-text.txt` と `bindings.rs`・件 2 で `author_dpi` を消すなら `region.rs`(468) と `actor.rs`・`actor_box.rs`・`actor_present.rs`・`layout.rs` と約 25 の試験。依存のクレートは足さない（`Cargo.lock` は使わない）。`viewbox_draw_glyphs.rs` は残り 59 行＝足す分は新しいファイルへ。
-- 規模: 件 1・件 2 を入れて 18〜24 タスク＝30 の内。分割の案: なし。畳む候補: なし（同じ描く所を触る未完了の spec はバグでなく、版も違う）。
-- 先に要るもの: 働きの上では無し（先頭）。メモリの増えを直す件 1 を持つので `/release` の直前のウェーブに置く。同じウェーブに置かない相手: `talk-fast-forward`（`marker_surface.rs`・`lib.rs`）と emo-text の描く所を触る spec。v0.4.0 の候補とは重なり 0（`parallel-visual-script` は emo-text の `sink.rs` を決めしだいで触るだけ）。
-- 直す順と確かめ: 直しと檻は記録なしで作れる。檻は、温めの後の同じトークで `CreateBitmap` を呼ぶ回数を数で固定する形（先例 `dots_baked`・`fade_bakes`）と、控えの上限・回収の檻。87 B と 224 B が減ったかだけは経路つきの記録 1 本（`tools/perf/talk-rig.ps1 -WithStack`・約 13 分・机は要らない）で見る。**記録の前に、開発者に管理者の端末で `tools/perf/heap-trace-broker-install.ps1` を 1 回走らせてもらう**。比べる相手は `heap-final2` の 1 トークあたり 87 B 3.1 個・224 B 0.87 個。
-- 効きは推定のまま（`CreateBitmap` 56 回に 87 B の対は 3 つしか出ず、224 B は D2D の中の物）。減らなかったときの扱い（開発者の判断に渡す）を要件に書く。
-- 見つけた穴: 命令の列は焼いた絵を参照で持つ。前の列が描かれうる間に同じ絵へ描くと、前の行の画素まで変わる＝「その列を持つ節が無くなってから戻す」を要件と檻に置く。戻す時期は、字の絵・残りの絵・動いている字の絵の 3 種類で決める。
-- 速さの測りは `text-reveal-fade` の research.md §9.2 と同じ見本で、1 つの実行体の中で入れ替えて比べる短い形（長い負荷の走りと静かな机は使わない）。
-- 優先度の区分: A（`text-reveal-fade` の 8.1 の裁定で開発者が起票を頼んだ・件 1 はメモリの増え）。メモリリークの調べの席に置ける。要件定義のモデル: Opus（控えの上限と回収は wintf の `SurfaceCompositePool` が先例）。
+## 2026-12-24 棚卸61の再測定（main 00a33be94）
+
+- 要件・設計・タスク（29）が `main` に在る。触るファイルと手順は `design.md`・`tasks.md` が正本。先に要るものは無い。
+- 前提の変化: 設計の後に `parallel-visual-script` が着地し、`crates/areka-emo-text/src` の 15 ファイルが変わった。`viewbox_draw*.rs`・`marker_surface.rs`・`region.rs`・`actor_present.rs`・`actor_box.rs` は変わっていないので、描く道・絵の寿命・`ScaleContract` の呼び手（33 ファイル・91 か所）は設計のまま。
+- ずれた数: `lib.rs` は 702 → 716 行、`PURE_SOURCES` の母数は 122 → 126。設計の「母数 122 は変えない」は「126 は変えない」と読む。
+- 増えた動き: パラレルの流れの `\s` で、まだ現れていない字が別の場所（`PlaceKey`）へ移る（`state_reroute.rs`）。絵の覚えは場所ごとなので、移った先では焼き直しになる。回数の檻の台本には、この形を入れない。
+- 設計の一覧に無い直し先: `scroll_marker_tests.rs:256` は `ScaleContract` を欄ごとに組む（タスク 7 の「欄を直に組むテスト」に当たる）。
+- emo-text の外で触るのは `crates/tool-bindings/src/areka-emo-text.txt`（測りの答えしだいで `areka-emo-text.font_face4.txt` も）だけ。`Cargo.lock` と `crates/wintf` には触らない。
+- 同じウェーブに置かない相手: `surface-overflow-draw`（`actor_box.rs`）と、emo-text に新しいファイルを足す spec。
+- 人の手: ヒープの記録（タスク 8.2）の前に、開発者が管理者の端末で `tools/perf/heap-trace-broker-install.ps1` を 1 回走らせる。
+
+## 申し送り（`text-combine-upright` より・2026-12-24）
+
+- 縦中横などの重ねの描きは、色つきの字形の使い回しの対象にしない。後に着地する側が、重ねの描きの呼び出しを新しい引数に合わせ、「使い回さない」で渡す。
+- 出どころ: `text-combine-upright/design.md`「着地の順と重なり」。

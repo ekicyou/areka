@@ -157,6 +157,7 @@ crates/areka/tests/reactor_real_run/
 - `crates/areka/src/reactor/icon_image.rs`（90）・`icon_image_tests.rs`（205） — `resolve_script` と断る理由 2 つ。
 - `crates/areka-reactor/src/reactor_thread/tray_picture.rs`（240）・`tray_picture_tests.rs`（319）・`reactor_thread/mod.rs`（595）・`lib.rs`（32） — `probe_icon` とその公開。
 - `crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`（284） — 受け口 13 → 14。
+- `crates/areka/src/tick_gate_config_producers_tests.rs` — `WakingSender` を名指す本番のファイルの一覧に `tray_icon_cue.rs` の 1 行（64 → 65）。
 - `crates/areka/tests/reactor_real_run/tray.rs`（802） — `tray_script_run.rs` をつなぐ 2 行だけ。`tray_restart.rs` は、立ち上げ直しと拡大率の道具の見える範囲だけを広げてよい。
 - `README.md`・`dist/README.txt`・`doc/COMPAT_ARCHITECTURE.md`・`doc/ukadoc-coverage/ledger/sakura-script.toml` — 要件 9。`doc/ukadoc-coverage/report/` は道具（`ukadoc-survey` の `report`・`report-summary`）で作り直す。
 

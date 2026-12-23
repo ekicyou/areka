@@ -98,3 +98,9 @@ SSP プロパティ木の過半は `currentghost` の外にある——`system.*
 - **同じファイルを作り直す相手**: `ghost-material-metadata`（`catalog.rs` の素性）。
 - **優先度の区分**: C。**要件定義のモデル**: Opus。
 - **議題**: `ghostlist(0)` を番号と読むか名前と読むか（SSP は名前と読む＝`doc/ssp-mcp/survey.md` 7.3 節の 5）。areka に基盤の無い枝（`headlinelist`・`pluginlist`・`history`・`rateofuselist`・`.ext.*`）は語彙と値なしの登記まで。
+
+## 申し送り（`ghost-material-metadata` より・2026-12-24）
+
+- `ghost-material-metadata` が `descript.txt` の新しいキー `supporturl`・`borrowable` を読む。SHIORI からこの 2 つを読むプロパティの口は、この spec が受け持つ。
+- 要件と設計にはまだ無い。実装を始めるときの /kiro-validate-design で、プロパティの名前と、入れるかどうかを決める。後に着地した側がつなぐ。
+- 出どころ: `ghost-material-metadata/requirements.md`「次の棚卸へ渡すこと」。

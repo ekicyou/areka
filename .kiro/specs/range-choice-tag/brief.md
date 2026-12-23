@@ -75,12 +75,31 @@
 - **なぜこの spec へ**: 触る場所が同じ＝選択肢の読み（`crates/areka-parsers/src/sakura/lexer.rs` の `legacy_q_title_end`・`legacy_q_star` と `decode.rs` の旧形の見分け）と、選択待ちの区切り（`crates/areka-sakura/src/compile.rs` の `\q` の合図を数える条件・`drive.rs` の選択肢の ID の一覧）。旧形を `\q[タイトル,ID]` と同じ合図へ写せば、下流は区別しなくてよい見込み。
 - **規模**: +2〜3 タスク（読みの写し・旧形の通し番号の扱い・テスト）。旧形の通し番号（`\q0`・`\q1`）が並びや ID の扱いに効くかは、要件の段で ukadoc を引き、読めない点は SSP の MCP で測る（打つ前に許し）。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
-- **前提の変化**: `balloon-append-tags`（`\C`・`\*`）が着地し、選択肢の待ちを次のトークへ引き継ぐようになった。範囲の選択肢の開きは次の 3 か所で選択肢として数える必要がある。どれも今は `\q` の形だけを見る: ⑴ `areka-sakura` の `append.rs` の `read_append`（引き継ぐ ID を集める） ⑵ dola の `cue/runtime.rs` の `pending_choices`（ここに無いと区切りで止まらない・`\c` で消えた選択肢もここから外す） ⑶ `compile.rs` の `has_choice`。
-- **前提の変化 2**: 追記の始まりは、まだ現れていない字を切り、開いているアンカーを閉じる（emo-text の `state_append.rs` の `start_append`・`trim_spans`）。開いたままの範囲の選択肢を同じ所でどう閉じ、題をどう作り直すかを要件で決める。`\q` は題が先に決まるので、ここで作り直すのはアンカーだけ。
-- **触るファイル**: `crates/areka-parsers/src/sakura/{decode.rs 494, model.rs 189, lexer.rs 509}`／`crates/areka-sakura/src/{compile.rs 667, anchor_pair.rs 68, append.rs 35, drive.rs 794}`／`crates/dola/src/cue/{command.rs 366, sink.rs 165, runtime.rs 433}`／`crates/areka-ghost/src/sink.rs`／emo-text の `state.rs`（797）・`state_anchor.rs`・`state_append.rs`・`actor.rs`（888）・`lookahead.rs`（394）／`crates/areka-input/src/{balloon.rs, balloon_pressed.rs, shell_box_handler.rs}`／`crates/areka/src/mcp/check_script_judge.rs` と `doc/ssp-mcp/areka-tools.md`／台帳 `sakura-script.toml` の `\__q` の行（absent・持ち主なし）・`doc/COMPAT_ARCHITECTURE.md` §8。
-- **規模**: 13〜18（引き継ぎの分で 1 増えた）。切らない。
-- **先に要るもの**: 働きの上では無し。`parallel-visual-script`・`talk-fast-forward`・`talk-flow-tags` とは `compile.rs`・`decode.rs`・dola の `cue/` が重なる。画像の範囲（`\_b[…,inline]`）は `balloon-inline-image` が作るので、無くても進められる。
-- **優先度の区分**: A。**要件定義のモデル**: Opus（範囲の仕組みはアンカー、引き継ぎは `balloon-append-tags` が先例）。
-- **古くなった記述**: 10-16 の申し送りの「`BalloonLifecycleSink` が範囲の選択肢の cue でも `ChoiceShown` を送ればよい」は要らない見込み。待ちの始まり（`choice_wait_began`）でも `ChoiceShown` を送るようになった（`crates/areka-runtime/src/talk_lifecycle.rs`）。10-10 の「ついでに直す 1 件」（記録が 2 行出る）は済んでいる。本文の `crates/areka/src/input_events/balloon.rs` は `crates/areka-input/src/balloon.rs`、`emo2_boot/` の 2 本は `crates/areka-runtime/src/`。
+## 2026-12-24 棚卸61の再測定（main 00a33be94）
+
+- **前提の変化（`parallel-visual-script` の着地）**: `design.md` の「ほかの spec との合わせ方」は、同 spec に設計が無い前提で書かれている。実装の前に、次の 4 点を設計へ足す。
+  1. `crates/areka-sakura/src/parallel.rs` の `read_in_flow` と `tag_name` は、`Instruction` の全部の種類を書き並べた `match` である。`RangeChoice`・`RangeChoiceEnd` の腕が要る。パラレルの流れの中では、`\q`・`\_a` と同じく読み捨てる。
+  2. 対の判定は、アンカーと同じく、読み捨てた命令を除いた列（`compile.rs` と `check_script_judge.rs` の `effective`）に当てる。`append.rs` も `read_all` を通る。
+  3. `crates/areka-emo-text/src/state_reroute.rs`（新しい・149 行）が、まだ現れていない字を別の場所へ移すときに、範囲と `anchor_open` も移す。`OpenSpans` に替えるなら、ここも直し、開いたままの `\__q` を移すテストを足す。
+  4. strict の点の数は増えている。設計の「今の 16 から 4 増える」は数え直す。
+- **行数**: `compile.rs` は 848（設計は 667）で、この spec の後は約 940 になる見込み。`state.rs` 806・`state_append.rs` 178・`state_decoration.rs` 770・`spine.rs` 873。
+- **規模**: 20 タスク。**先に要るもの**: 無い。`Cargo.lock`・`dist/README.txt` には触れない。emo-text に新しいソースは足さない。
+- **同じウェーブに置かない相手**: `backlog-canon-store`（`decode.rs`・`compile.rs`）・`emo-text-color-glyph-reuse`（emo-text の `actor.rs`）。
+- **開発者の許し**: SSP の測りと最後の実機の確かめで、本物のマウスを動かす。
+- **優先度の区分**: A。
 - **引き継ぐ申し送り**: dola は crates.io に公開している。`CueCommand` に種類を足すなら、公開 API の追加として次のリリースへ 1 項目申し送る。
+
+## 申し送り（`text-combine-upright` より・2026-12-24）
+
+- 後に着地する側が、範囲の選択肢の中に `\![text,combine-upright,12]` を置いたテストを足す。1 字分の正方形の全部が押せることと、題と引数に `12` が入ることを見る。コードの変更は要らない。
+- 出どころ: `text-combine-upright/design.md`「次の棚卸へ渡すこと」と「着地の順と重なり」。
+
+## 申し送り（`talk-flow-tags` より・2026-12-24）
+
+- `talk-flow-tags` が先に着地していたら、空の範囲の判定で、字の相手を `Speakers` から求める。旧形の選択肢の改行は、今のスコープだけに置く。
+- 出どころ: `talk-flow-tags/design.md`「ほかの spec との合わせ方」。
+
+## 申し送り（`script-impact-tiers` より・2026-12-24）
+
+- `script-impact-tiers` が先に着地していたら、増えた命令を `impact_of` に足す（鍵 `__q`）。足さないとコンパイルが止まる。
+- 出どころ: `script-impact-tiers/design.md`「設計済みの spec との着地の順」。

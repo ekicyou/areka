@@ -148,7 +148,7 @@ graph TB
 | `viewbox_draw_picture_life_tests.rs` | 寿命の檻（3 つの場面と較正） | 500 |
 | `actor_picture_count_tests.rs` | 回数の檻（同じトークのくり返し・矢印・描き直しの回数 0） | 450 |
 
-7 つとも COM を触るか COM の物を持つので、`lib.rs` の `SOURCES_OUTSIDE_THE_PURE_SCAN` に載せる。`PURE_SOURCES` の母数 122 は変えない。
+7 つとも COM を触るか COM の物を持つので、`lib.rs` の `SOURCES_OUTSIDE_THE_PURE_SCAN` に載せる。`PURE_SOURCES` の母数 126 は変えない。
 
 ### 変えるファイル
 

@@ -97,3 +97,21 @@
 - **規模**: M（12〜16）。**先に要るもの**: 無し。
 - **優先度の区分**: C。**要件定義のモデル**: Opus。
 - **議題**: `currentghost.shelllist` に最上位の `shell/` のシェルを入れるか（推し＝メニューの「シェル」と同じ並び）。
+
+## 申し送り（`surface-restore-event` より・2026-12-24）
+
+- `surface-restore-event` は、今の面の番号を `ShownSurfaces::surface` から読む。描けない面の答えを `surface.num` とそろえるためである。
+- `surface-restore-event` が先に着地していたら、この spec の実装で、`areka-runtime` の `frame/stage_facts.rs` の読み元を `current_surface_id` から `ShownSurfaces::surface` へ替える。設計の「並行する spec との調整」には「使える」としか書いていない。
+- 出どころ: `surface-restore-event/design.md`「ほかの spec との順」の表「相手の設計へ書き足す文」。
+
+## 申し送り（`zorder-front-back` より・2026-12-24）
+
+- `zorder-front-back` の後は、ゴーストの `descript.txt` の `seriko.sticky-window` で作った組も、同じ帳簿（`StickyGroupLedger`）に入る。読む所のコードは変えなくてよい。
+- 要件 4.11 は「シェルの descript」と書いている。後に着地した側が、調査台帳の注記にゴーストの側も含める。`seed_sticky_descript` をテストで呼ぶなら、引数を新しい形に合わせる。
+- 出どころ: `zorder-front-back/design.md`「次の棚卸へ渡すこと」。
+
+## 申し送り（`shell-descript-default-surface` より・2026-12-24）
+
+- 既定の面は、シェルの `descript.txt` の値、ゴーストの値、組み込みの値の順で決まるようになる。プロパティ `seriko.defaultsurface` も、この順で決まった値を返す。
+- シェルを切り替えた後もその時の値を返すようにする作業は、後に着地した側が行う（この spec の要件 3.8）。
+- 出どころ: `shell-descript-default-surface/requirements.md`「Boundary Context」。

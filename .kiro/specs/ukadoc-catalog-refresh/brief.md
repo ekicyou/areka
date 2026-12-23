@@ -107,3 +107,13 @@
 ## window-timed-directives からの申し送り（2026-12-20）
 
 - 手元の目録（`doc/ukadoc-coverage/catalog.toml`・2026-08-24 の写し）は SSP 2.9.45 より古く、`OnMoveComplete` の項が無い（ukadoc には https://ukatech.shillest.net/ukadoc-spec/list_shiori_event.html#OnMoveComplete がある）。いまは `ledger/sakura-script.toml` の `\![move]` の行の注記で受け持っている。目録を取り直したら、`ledger/shiori.toml` に `OnMoveComplete` の行を足し、持ち主を `window-timed-directives`（完了）、状態を働く範囲（NOTIFY と GET・References 0〜7）に合わせる。`crates/areka-kanade/src/schedule/events.rs` の `// 正典:` のコメントも `// ukadoc:` に戻せる。
+
+## 申し送り（`shell-descript-default-surface` より・2026-12-24）
+
+- `sakura.`・`kero.`・`char*.seriko.defaultsurface` の 3 行は、網羅台帳のゴーストの項目からシェルの項目へ移す。持ち主は `shell-descript-default-surface` である。
+- 出どころ: `shell-descript-default-surface/requirements.md`「Boundary Context」。
+
+## 申し送り（`script-impact-tiers` より・2026-12-24）
+
+- `script-impact-tiers` が先に着地していたら、写しの更新で増えたタグの影響の段を決め、段の表と `doc/impact-tiers.md` に行を足す。足さないと、一覧のテストが赤になる。タグでない見出しが増えたら、除く名前に足す。
+- 出どころ: `script-impact-tiers/design.md`「設計済みの spec との着地の順」。

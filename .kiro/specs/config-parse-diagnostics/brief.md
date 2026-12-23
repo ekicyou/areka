@@ -76,3 +76,15 @@
 - **優先度の区分**: C のまま（覚え書きからの起票）。**要件定義のモデル**: Opus のまま。**分割の案**: 切らない。
 - **見つけた穴・古くなった記述**: 本文 Current State の「`shell::parse` は常に `Shell` を返し、崩れを黙って捨てる」「バルーンは何も報告しない」は古い（上のとおり）。本文の行数（43・28・576・252）も古い。Upstream の「`mcp-reload`（未完了）」と Adjacent の `seriko-trigger-intervals`・`anchor-tag-canon` は着地済み。`animation*.name` の行は `seriko-script-triggers` が読むまで「読まなかった行」として記録に出る＝記録の期待に入れておく。
 - **v0.2.0 の間の割り込み**: 可（`windows` を使うファイル・`Cargo.toml` に触れず、`idle-talk-growth` の候補とも重ならない）。
+
+## 申し送り（`zorder-front-back` より・2026-12-24）
+
+- `seriko.zorder`・`seriko.sticky-window` は、ゴーストの `descript.txt` にも書ける。後に着地した側が、2 つを「ゴースト・シェル」の組に登録し、`shell_or_ghost` の引数の型を合わせる。登録を忘れると、正しいゴーストに警告が出る。
+- 設計が写した ukadoc のゴーストのキーの表には、この 2 つが無い。`zorder-front-back` が先に着地していれば、実装を始めるときの /kiro-validate-design で直す。2 本は同じウェーブで実装しない。
+- 出どころ: `zorder-front-back/design.md`「次の棚卸へ渡すこと」。
+
+## 申し送り（`shell-descript-default-surface` より・2026-12-24）
+
+- `sakura.`・`kero.`・`char*.seriko.defaultsurface` は、シェルの `descript.txt` でも読むキーになる。後に着地した側が、読むキーの登録をゴーストとシェルの両方に直す。
+- 設計の登録の表では、ゴーストの分だけに在る。`shell-descript-default-surface` が先に着地していれば、実装を始めるときの /kiro-validate-design で直す。
+- 出どころ: `shell-descript-default-surface/requirements.md`「Boundary Context」。

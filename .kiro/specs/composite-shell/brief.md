@@ -192,3 +192,25 @@ animation900.pattern0,add,500,0,40,12
 - 先に要るもの: 無し（「借りないで」の印と素材の識別子だけは `ghost-material-metadata` の後に効く）。同じ読み込みの道を変える `puppet-shell`・`shell-surfaces-split-files` とは同時に進めない。
 - 規模: 20〜28 タスク。優先度の区分: A。要件定義のモデル: Opus。
 - 要件の段で決めること 1 の「SSP の読み飛ばし方を測る」は、記法の区切りの字を選ぶための確かめ。ukadoc で先に決め、測りは実装の最初のタスクに置いてよい。
+
+## 申し送り（`ghost-material-metadata` より・2026-12-24）
+
+- 借り先のシェルを利用者が入れ替える画面を作るときは、役者の差し替えと同じ口（`ghost-material-metadata` の要件 10.1）を使う。画面の持ち主は `shell-multi-compose` とした。この spec で画面は作らない。
+- 出どころ: `ghost-material-metadata/requirements.md`「次の棚卸へ渡すこと」。
+
+## 申し送り（`dressup-state-save` より・2026-12-24）
+
+- 着せ替えの保存（`dressup-state-save`）が先に着地していたら、つなぐ 5 点をこの spec が足す。名前の有無の調べ方・複数を選べるかの判定・戻し方・覚える項目・最初の姿と持ち越しである。
+- 借りた着せ替えが合成シェルの記録に入ることと、相手のフォルダが変わらないことのテストも足す。この spec が先なら、向こうが足す。
+- 出どころ: `dressup-state-save/design.md`「上流との合わせ方」。
+
+## 申し送り（`crate-tangle-owners` より・2026-12-24）
+
+- 配置（`areka-placement`）は `areka-ghost` に依存しない。相手のシェルを探す `RootsShellLocator` は、`areka-placement` でなく `areka-runtime` に置く。
+- 設計の「`areka-placement` の `RootsShellLocator`」と合わない。実装を始めるときの /kiro-validate-design で直す。
+- 出どころ: `crate-tangle-owners/requirements.md`「決めたこと」の決め 1、同 `design.md` の `composite-shell` の節（直す文が 1 つずつ在る）。
+
+## 申し送り（`shell-descript-default-surface` より・2026-12-24）
+
+- 既定の面は、シェルの値を先に使うようになる。先に着地した側が、シェルの切り替えで名指しの既定の面も決め直すようにし、後の側はそれを使う。別名を当てる段はこの spec が足す。
+- 出どころ: `shell-descript-default-surface/requirements.md`「Boundary Context」。

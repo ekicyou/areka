@@ -145,3 +145,8 @@
 ## 2026-12-22 の申し送り
 
 - 範囲の外に置いた `\i[ID,wait]`・`\__w[animation,ID]`・`\![anim,…]` は、`anim-script-control` が持つ（この spec の着地の後に始める）。
+
+## 申し送り（`config-parse-diagnostics` より・2026-12-24）
+
+- `config-parse-diagnostics` が先に着地していたら、`animation*.name` を読むキーとして `SurfaceKey` に足す。足すまでは「未対応のキー」として記録される。`keyframe-definition` が先に足していれば要らない。
+- 出どころ: `config-parse-diagnostics/design.md`「ほかの spec との順」。

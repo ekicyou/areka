@@ -134,3 +134,15 @@
 - `PositionedLine` に `ink_overhang`（インクの下端が行の矩形の下端より外にある量）と `ink_top_inset`（行の矩形の上端から字のインクの上端までの量）が増えた。どちらも横書きだけで、縦書きは 0。
 - 参照: `.kiro/specs/completed/bottom-row-text-clip/design.md` の「設計の討議で決めたこと」8 と「純粋層 > LineInkCount」。
 - 見直しが要る論点: 影・縁取りのはみ出しを、最下行のインクの越え（`ink_overhang`）に含めるか。今の数えは字の形のはみ出しだけを見る。また、下線の矩形を決める処理 `stroke_rect(raw)` は原点の引数を持たない（行の原点は `collect_underlines` が `baseline_origin` に焼く）。
+
+## 申し送り（`text-combine-upright` より・2026-12-24）
+
+- `text-combine-upright` が先に着地していたら、影は、行の字と同じ順で `viewbox_draw_form.rs` の重ね（縦中横の塊など）にも付ける。重ねは `LineDraw::overlays` に在り、写しの行列とインクの矩形を持つ。
+- 影の分だけ行の範囲を広げる計算にも、この矩形を足す。
+- 出どころ: `text-combine-upright/design.md`「次の棚卸へ渡すこと」と「着地の順と重なり」。
+
+## 申し送り（`choice-marker-styling` より・2026-12-24）
+
+- 選択肢の文字の影（`cursor.font.shadow*`・`cursor.notselect.font.shadow*` の 8 行）は、`choice-marker-styling` では作らない。影の描き方を作るのはこの spec なので、ここで引き取るかを要件で決める。推す案は引き取る方である。
+- 引き取るなら、網羅台帳の 8 行の持ち主を、実装を始めるときに `choice-marker-styling` からこの spec へ替える。
+- 出どころ: `choice-marker-styling/requirements.md`「Boundary Context」の決め 3。

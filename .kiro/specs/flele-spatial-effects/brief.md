@@ -9,7 +9,7 @@
 
 ## Current State
 
-- `flele`（芯）は未着手。この spec はその上に積む。
+- ✅ `flele`（芯）は 2026-12-23 に着地した。この spec はその上に積む。
 - 調べた事実（2026-12-19）:
   - `windows-bindgen` 0.101 のメタデータに X3DAudio・XAPOFX・`xaudio2fx.h` の定義は入っていない（`xaudio2.h` だけ）。足りないのは次のとおり。
     - 関数: `X3DAudioInitialize`・`X3DAudioCalculate`・`CreateFX`・`CreateAudioReverb`・`CreateAudioVolumeMeter`

@@ -74,3 +74,9 @@ main `436b5074` で確かめた。
 - 触るファイル: `crates/areka-shiori-client/src/shiori3.rs` のそばの一覧・`schedule/boot.rs`（364）と新しいファイル・`schedule/events.rs`。
 - 古くなった記述: `schedule/events.rs` は 986 行でなく、ちょうど 1,000 行。許す名前の 1 行も足せないので、先に減らす（`minute-hour-events` が先ならその後）。
 - 規模: 3〜5 タスク。先に要るもの: なし（ファイルの順だけ）。優先度の区分: C。要件定義のモデル: Opus。
+
+## 申し送り（`crate-tangle-owners` より・2026-12-24）
+
+- `areka-kanade` の `real.rs` に `announced_references` の再公開を足さない。`events_baseware.rs` が `areka_shiori_client` から直接引く。
+- 設計の「`areka_shiori_client` の名前を書いてよいのは `shiori/real.rs` だけ」と合わない。実装を始めるときの /kiro-validate-design で直す。
+- 出どころ: `crate-tangle-owners/design.md`「再公開を足す 5 本」。`crate-tangle-owners` が先に着地していれば、設計の文は向こうが直している。

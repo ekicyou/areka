@@ -117,22 +117,32 @@
 - **隣**: `composite-shell`（ほかのシェルのサーフェスを借りる合成シェル）。合成シェルは、ほかのゴーストの中のシェルも借りる。「借りないで」の印は合成シェルの借用にも効かせる。`composite-shell` が先に着地していれば、その読み込みに印の判定を足す。借りたシェルの作者の表記をどう見せるかは、この spec の要件の段で決める。
 - **差し替えと表情**: 遊ぶ人が役者のシェルを差し替えると、サーフェス番号の割り当ても変わり、番号で書いた表情は崩れる。`composite-shell` のまとめ書き（`さくら/*` の借り先を 1 行で決める形）の借り先を入れ替えて差し替えるか、その表情の名前を持っていることを差し替える素材への要求にするかを、要件の段で決める。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
-
-- **前提の変化（`freeshell-install` の着地）**: シェルの識別子は、3 段（`id` → `directory` → フォルダ名）と、どの段で取ったかまで `crates/areka-ghost/src/shell_id.rs` の `shell_id` に在る。最上位のシェルどうしのかぶりは `shell_id_clashes` が見つけ、起動のときに記録する。**識別子から置き場を引く関数はまだ無い**（`catalog_shells.rs` の `find_shared_shell`・`find_shell` はフォルダ名で引く）。この spec が作るのは、識別子 → 置き場の表と、ゴースト・バルーン・劇への広げ方。
-- **前提の変化（記憶）**: 最上位のシェルの記憶は `<ゴースト>/ghost/master/profile/areka/shell/<識別子から作る名前>` に在る（`shell_memory_root`）。借りた素材の状態の置き場は、この形を先例にする。
-- **前提の変化（並びの命令）**: 依頼 05 の `\![play,cast,set,…]`・`\![play,cast,clear…]` は、2026-12-15 の開発者の裁定で `\![actor,enter,…]`・`\![actor,leave…]` に替わる（取り決めを版 2 に上げる。書き換えは pasta の側）。シェルの指定は仮に `--shell=ゴースト/シェル`・`--side=番号` で、`shell-multi-compose` が持つ。上の本文の「set のゴーストの探し方」「アクター名を席の名前として読む」は、`actor,enter` の引数に読み替える。
-- **今のコード**: 独自のキーを読む所は 0。`Identity` は 7 項目のまま（`catalog.rs:117`）。`craftmanurl` はバルーンのプロパティ用にだけ読んでいて、目録には無い。`InstallManifest` の `charset_declared` は消えた。
-- **触るファイル**: `crates/areka-ghost/src/{catalog(636), catalog_roots(605), catalog_shells(213), shell_id(143)}.rs` とテスト・案内の入口（`crates/areka/src/menu/mod.rs`(494)・URL を開く所は `crates/areka-session/src/readme/os_port.rs`(194)）・遊ぶ人の差し替えの記憶（sylphya の persist）・作者向けの文書。
-- **規模**: 19〜25 タスク。
-- **先に要るもの**: 無い（`freeshell-install` は着地済み。`shell-multi-compose`・`play-package` の前の先頭）。要件の段の最初に pasta のセッションとの相談（P2）が要る。
-- **同じウェーブに置かない相手**: `master-folder-resolve`・`ghost-uuid`（`catalog.rs`・順はどちらが先でもよい）・`popup-menu-redesign`（`menu/mod.rs`）。
-- **優先度の区分**: A（`/kiro-discovery` の M1 で起票）。**要件定義のモデル**: Opus（識別子の探す順は `shell_id` と依頼 05 の先例に従う形）。
-- **測ること**: SSP が descript.txt の知らないキーを読み飛ばすことは、実機で確かめていない。最初のタスクで測る。
-
 ## 申し送り（popup-menu-redesign より・2026-12-23 着地）
 
 - 並び・まとめの見出し・区切り線は `crates/areka/src/menu/layout.rs` の `SECTIONS` だけが決める。`Frame::ORDER` は無くなり、枠の一覧は `Frame::ALL` になった。枠を足すときは `Frame::ALL` と、`layout.rs` のちょうど 1 か所に書く。
 - 固定の項目のアイコンは `menu/icons.rs` が持つ。枠を足すとアイコンの行も要る。
 - 詳細は `completed/popup-menu-redesign/design.md` の「Revalidation Triggers」。
 - 同じフォルダの仮の設計（`provisional-design.md`・`provisional-design-validation.md`）は、無くなった `Frame::ORDER` を前提に書かれている。設計の段で測り直す。
+
+## 2026-12-24 棚卸61の再測定（main 00a33be94）
+
+- **前提の変化（`popup-menu-redesign` の着地）**: メニューのタスクを待たせる相手は無くなった。設計の「`main` に未着地」は古い。
+  - `MenuItem` に `icon: Option<MenuIcon>` が増えた。「作者」「利用条件」の項目でも値を決める。固定の項目の絵は `crates/areka/src/menu/icons.rs` が持つので、絵を付けるならこのファイルも直す（設計のファイルの表に無い）。
+- **設計に無い直し**: `Identity` に項目を足すと、組み立てている次の所も直す。`crates/areka-ghost/src/catalog_all_shells_tests.rs`、`crates/areka-runtime/src/special_name.rs`、`crates/areka-session/src/` の `boot_resolve_tests.rs`・`boot_resolve_balloon_tests.rs`・`boot_resolve_option_tests.rs`・`ghost_call_progress_tests.rs`。
+- **規模**: 29 タスク。**先に要るもの**: 無い。`Cargo.lock` には触れない。`dist/README.txt` には書く。
+- **同じウェーブに置かない相手**: `master-folder-resolve`・`ghost-uuid`（`catalog.rs`・順はどちらが先でもよい）・`composite-shell`・`keyframe-definition`・`shell-tooltip`（`shell_target.rs`）・`minute-hour-events`（`boot_config.rs`）。
+- **読み替え**: 依頼 05 の `\![play,cast,set,…]`・`\![play,cast,clear…]` は `\![actor,enter,…]`・`\![actor,leave…]` に替わる（2026-12-15 の裁定）。引数は `shell-multi-compose` が持つ。
+- **測ること**: SSP が descript.txt の知らないキーを読み飛ばすことを、最初のタスクで測る。
+- **優先度の区分**: A。
+
+## 申し送り（`crate-tangle-owners` より・2026-12-24）
+
+- 配置（`areka-placement`）は `areka-ghost` に依存しない。`shell_facts.rs` と `actor_swap_ratio.rs` は、`areka-placement` でなく `areka-runtime` に置く。記憶の根の関数 `profile_areka_root` は `areka-user-data` から引く。
+- 設計の「クレートの向き」とファイルの木に合わない。実装を始めるときの /kiro-validate-design で直す。
+- 出どころ: `crate-tangle-owners/requirements.md`「決めたこと」の決め 1、同 `design.md` の `ghost-material-metadata` の節（直す文が 1 つずつ在る）。
+
+## 申し送り（`shell-descript-default-surface` より・2026-12-24）
+
+- 表示の側の既定の面をシェルの値から読む直しは、`shell-descript-default-surface` が引き取った。「次の棚卸へ渡すこと」の 3 は、これで持ち主が決まった。
+- 優先の順の決まりを 2 か所に書かない。後に着地した側が 1 つにまとめる。設計の「この順は、差し替えの検査と比にだけ使う」は、向こうが先に着地していれば古くなるので、実装を始めるときの /kiro-validate-design で直す。
+- 出どころ: `shell-descript-default-surface/requirements.md`「Boundary Context」。
