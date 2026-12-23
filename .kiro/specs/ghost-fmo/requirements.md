@@ -68,12 +68,12 @@ areka_fmo_head_00004468_000f0dea.ghostpath␁D:\areka\ghost\claudia\
 
 ### 決めたこと（2026-12-23 の要件の話し合い）
 
-開発者の指示（子の議題は、3 つの条件に当たらなければ普通に承認する）に基づき、親セッションが推奨どおりに承認した。**案 2 だけは保留**で、開発者の答えを待っている。
+開発者の指示（子の議題は、3 つの条件に当たらなければ普通に承認する）に基づき、親セッションが推奨どおりに承認した。案 2 は、親が開発者に尋ねて承認を得た。
 
 | 番号 | 案 | 理由 | 使う要件 |
 |---|---|---|---|
 | 案 1 | SSP やほかの areka と同じ名前の FMO を分け合う。書くときは今の中身を読み、自分の組だけを入れ替え、よその組はそのまま残す | 識別 ID の決まり（正典 4）は、複数の書き手を前提にしている。丸ごと書くと相手の一覧を消す | 3.1〜3.5 |
-| 案 2 | areka が Direct SSTP を受けられなくても、FMO に載せる。areka の窓は届いたメッセージに答えずすぐ戻るので、送り手は「返事が無い」と扱う。**Direct SSTP の受け口と、SSP のゴーストへの送信を持つ spec は今は無い**（`sstp-receive` は「分けて起票する候補」に置くだけ）。`direct-sstp` の brief を新しく起票して渡す | 載せないとこの spec の目的が果たせない。SSTP の読み書きは `sstp-receive` が作るので、その後でないと書けない | 1.1・Out of scope |
+| 案 2 | areka が Direct SSTP を受けられなくても、FMO に載せる。areka の窓は届いたメッセージに答えずすぐ戻るので、送り手は「返事が無い」と扱う。Direct SSTP の受け口と、SSP のゴーストへの送信は、一緒に起票した `direct-sstp` へ渡す | 載せないとこの spec の目的が果たせない。SSTP の読み書きは `sstp-receive` が作るので、その後でないと書けない | 1.1・Out of scope |
 | 案 3 | `--fmo-name` に対応する。完了 spec `areka-P0-startup-options-core` の要件 1.6（受けて記録だけ）を、この 1 つについて改める。設定の画面の項目（`doc/settings-map.md` の N63）は足さない。完了 spec の文書は直さず、改めたことを本書と `doc/COMPAT_ARCHITECTURE.md` に書く | 対応しなかったのは FMO が無かったためである。別の名前で動かせると、試しの areka が利用者の一覧に混ざらない | 6 |
 | 案 4 | サーフェスの番号は変わるたびに書く。続けて変わったら最新だけを書く | 正典 5 の「現在表示している」に合う。FMO の中身が変わるので、YAYA の辞書の古い一覧も作り直される | 2.4 |
 | 案 5 | 正典 7 の `ssp` と `sakura` は作らない | どちらも別のベースウェアの名前で、持つと SSP だと名乗ることになる。SSP の二重起動の確かめに当たるおそれもある。N63 で「見せかけを持たない」と決めた。作らない理由を `doc/COMPAT_ARCHITECTURE.md` に書く | Out of scope |
@@ -113,7 +113,7 @@ areka_fmo_head_00004468_000f0dea.ghostpath␁D:\areka\ghost\claudia\
   - 決定論のテスト・SSP の測り・クローディアから話しかける実機の確かめ・SSP と同時に動かす実機の確かめ。
   - 網羅台帳の `spec_fmo_mutex` の 6 行・`hwnd`・`updatefmobutton.caption`、`doc/COMPAT_ARCHITECTURE.md`、`dist/README.txt` と `doc/settings-map.md` の `--fmo-name` の行。
 - **Out of scope**:
-  - Direct SSTP の受け取りと、SSP のゴーストへの話しかけ（案 2。新しい spec `direct-sstp` へ渡す案）。
+  - Direct SSTP の受け取りと、SSP のゴーストへの話しかけ（案 2。`direct-sstp`）。
   - SSTP の受け口（`sstp-receive`）。
   - `ssp`・`sakura` という名前の Mutex（案 5）。
   - 「FMOの整理／更新」のメニュー項目（案 12）と、FMO の名前を変える設定の項目（N63）。
@@ -124,6 +124,7 @@ areka_fmo_head_00004468_000f0dea.ghostpath␁D:\areka\ghost\claudia\
   - `currentghost-property-others`: 今のサーフェスの表を作る。本 spec の番号はこれを読む。
   - `makoto-dll-host`: MAKOTO を読み込んだら、`modulestate` に自分の語を足す。
   - `double-boot-guard`: 見張りの名前は同 spec のもので、FMO とは分ける。記憶の置き場が違う areka は同時に動くので、FMO を分け合う相手になる。
+  - `direct-sstp`: 受け口ができるまで、SSP のゴーストからの話しかけは届かない。
   - `sstp-receive`・`property-ipc-transport`: `hwnd` を知った SHIORI は、自分の窓へ Direct SSTP を送りうる。受け口ができるまで返事は無い。
   - `ghost-uuid`: 識別 ID は UUID にしない。
   - このウェーブは文書だけを変える。台帳と `doc/`・`dist/` の更新は実装のときに行う。
