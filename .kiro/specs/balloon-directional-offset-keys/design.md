@@ -133,7 +133,7 @@ crates/areka-runtime/src/
 | `placement/windowposition.rs` | 調整量を `balloon_adjust` へ足す |
 | `placement/resolver.rs`（712） | P5 の取り方・保つ側の受け取り・`ScopePlacement.balloon_settled` |
 | `placement/reseed.rs`（653） | `resolve_scopes` の引数・`install_balloon` での控えの書き込み・シェルの切り替えの順 |
-| `placement/script_balloon.rs`（707） | `overlay_offset` と `script_share` を移す（減る）。利用者が動かした窓では側を保って解く |
+| `placement/script_balloon.rs`（707） | `overlay_offset` は `place_offset` に置き換えて無くし、`script_share` は `offset_share.rs` へ移す（減る）。利用者が動かした窓では側を保って解く |
 | `placement/reseed_scaling.rs`・`reset_balloon_pos.rs`・`face_windowposition.rs`・`scope_add.rs`・`persist.rs`・`spawn.rs`（846） | 新しい引数と、控えの引き渡し |
 | `placement/source.rs`（288） | 読み込みのときに、ずらしの警告を 1 度呼ぶ |
 | `placement/follow/drag_follow.rs`（544） | `follow_balloon` が書けたら印を外す。大きさの変わりの随伴では、ドラッグ中のバルーンを書かずに印を付ける |
@@ -445,12 +445,11 @@ pub fn write_unwritten_balloons(world: &mut World, seat: GhostSeatId);
 
 #### ReseedPaths
 
-`resolve_scopes` の `Layer` を次の 3 つにする。面の値は `SurfaceBalloonOffset.applied` を読む。
+`resolve_scopes` の `Layer` を次の 2 つにする。面の値は `SurfaceBalloonOffset.applied` を読む。
 
 | 層 | 台本の値 | 面の値 | 使う所 |
 |---|---|---|---|
 | `Full` | 入れる | 入れる | 標準の位置（今の `Script` の呼び手すべて） |
-| `ScriptOnly` | 入れる | 入れない | シェルの切り替えで記憶に足す分 |
 | `DescriptOnly` | 入れない | 入れない | 記憶から除く分 |
 
 `install_balloon`・`spawn_scope_windows` と、面の `windowposition` で動かさなかった窓の腕が、`record_settled` を呼ぶ。
@@ -459,18 +458,21 @@ pub fn write_unwritten_balloons(world: &mut World, seat: GhostSeatId);
 
 1. 今の材料（席の `DefaultPlacementBasis` はまだ古い）と `BalloonSettled` で、位置に入っている面の分を求める: `面の分(旧) = place_offset(控えの chosen) − place_offset(面の値なしで選んだ値)`。
 2. `SurfaceBalloonOffset` の `shown` と `applied` を、新しいシェルの値で入れ替える。前のシェルの値はここで無くなる。
-3. `Full` で標準を解く。記憶の無いスコープはこの位置に据える。
-4. 記憶のあるスコープは、今と同じく「記憶＋（`ScriptOnly` − `DescriptOnly`）」にし、1 の値を足す。面の値も台本の値も無ければ記憶のとおりで、今と同じ道になる。
-5. 控えを新しい方向と値にし、記憶のあるスコープは下の「記憶の書き直し」を行う。
+3. `Full` で標準を解く。利用者が動かした印の無いスコープは、今と同じ道でこの位置に据える。面の分(新) も 1 と同じ式で、新しい方向と値から求める。
+4. 利用者が動かした印のあるスコープは、次のどちらかにする。
+   - 面の分が旧・新とも 0: 今と同じ道（記憶＋（`Full` − `DescriptOnly`））。記憶は書き直さない。
+   - どちらかが 0 でない: 追従の値（`BalloonFollow`）をそのまま使い、位置を動かさない。渡された記憶は使わない（資産づくりのときに読んだ値なので、その後のドラッグより古いことがある）。据え直し（`reinstall_balloon`）は通さず、`apply_face_windowposition` の動かした窓の腕と同じにする: 追従の値と基準の組・動かした印には触らず、`BalloonLimit` を新しい値に替え、`BalloonKeywordBase` を外す。`ScriptBalloonUnsettled` があれば、仮の標準を 3 の `Full` の結果に替える（替えないと、着地のときに新旧の標準の差が足されて動く）。
+5. 控えを新しい方向と値にし、4 の後の方のスコープは下の「記憶の書き直し」を行う。
 
-4 により、利用者が動かしたバルーンは、選んだ値が変わってもその場から動かない。以後のサーフェスの切り替えは、新しいシェルの値の差で動く。
+これで、利用者が動かしたバルーンは、選んだ値が変わってもその場から動かない。以後のサーフェスの切り替えは、新しいシェルの値の差で動く。
 
-**記憶の書き直し**。控えを替えて位置を動かさない場面（シェルの切り替え・読み直しと、利用者が動かした窓でのバルーンの面の切り替え・バルーンの切り替え）では、記憶も合わせる。
+**記憶の書き直し**。控えを替えて位置を動かさない場面（シェルの切り替え・読み直しと、利用者が動かした窓でのバルーンの面の切り替え・バルーンの切り替え）で、面の分が旧か新のどちらかで 0 でないとき、記憶も合わせる。
 
-`新しい記憶 ＝ 今の倍率に直した記憶 ＋ 面の分(旧) − 面の分(新)`
+`新しい記憶 ＝ 今の追従の値 − 新しい控えで求めた除く分（OffsetShare）`
 
-- `面の分(新)` は、新しい控えの方向で `place_offset(chosen) − place_offset(面の値なしで選んだ値)` とする。
-- 書くときは `BalloonOffsetZoom` も今の値にする。面の分がどちらも 0 なら書かない（新しい綴りの無いシェルの記憶は変わらない）。解けないときは書かず、`balloon_persist_skipped` の警告を出す。
+- ドラッグを離したときと同じ式・同じ書き込みの口（`persist_entries`）で、`BalloonOffsetZoom` も今の値にする。placement は記憶を読む口を持たない（`placement/persist_save.rs:37` は投函だけ）ので、記憶を読まずに済むこの形にする。方向が変わって台本の分の符号が変わったときも、一緒に合う。
+- シェルの切り替えでは、除く分を**新しいシェルの材料**で求める。席の `DefaultPlacementBasis` はこの時点でまだ古いので、席の材料を読む `offset_share` をそのまま呼ぶと、新しい面の値と古い descript が混ざる。式の本体は材料を引数で受け、`offset_share(world, seat, scope)` は席の材料を渡すだけの薄い包みにする。
+- 面の分がどちらも 0 なら書かない（新しい綴りの無いシェルの記憶は変わらない）。解けないときと拡大率の待ちの間は書かず、`balloon_persist_skipped` の警告を出す。
 - 書かないと、面の値 50 のシェル A で離し、値の無い B へ替え、B を読み直したときに 50 ずれる。
 - 式は `offset_share.rs` に置き、`reseed.rs` と `face_windowposition.rs` の両方が呼ぶ。
 
@@ -496,7 +498,7 @@ pub(crate) fn offset_share(world: &World, seat: GhostSeatId, scope: usize) -> Of
 fn balloon_offsets(&self, scope: u32) -> Option<&SurfaceBalloonOffsets>;
 
 pub(super) fn push_surface_offsets<S: ShownRatioSource + ?Sized>(
-    source: &S, seat: GhostSeatId, world: &mut World);   // お座り位置の写しの直後
+    source: &S, seat: GhostSeatId, world: &mut World);   // 差し替えの後始末の直後・お座り位置の写しの直前
 pub(super) fn write_leftover_balloons(seat: GhostSeatId, world: &mut World); // 連鎖の解き直しの直後
 ```
 
@@ -608,8 +610,9 @@ pub(super) fn write_leftover_balloons(seat: GhostSeatId, world: &mut World); // 
 1. **今と位置が変わる狭い場面がある。** `balloon.alignment` が `none`・台本の値がある・利用者がバルーンを動かした・その後に標準の位置の左右の側が変わる条件になった（別のモニタへ移した、サーフェスの幅が変わったなど）、の全部がそろうとき。今はずらしの命令・左右の向きの命令・大きさの変化・シェルの切り替え・記憶への書き込みで、今置いてある側と逆の側の符号で差を取る。この設計は置いた側で取る。要件 4.2 の「実際に置いた側」に従うと、4.6 の「前と同じ位置」と、この場面だけ食い違う。
 2. **次の起動で `none` の側が逆になると、記憶の往復がずれる。** 記憶から除く分は離したときの側で求めるが、起動では主のモニタの作業領域で側を決め直す。側が違うと、面の値の x の 2 倍だけずれる。直すには記憶に側を足すことになり、記憶の形式を変えない決め（要件 6.4）に反するので、直さない。
 3. **拡大率の待ちの間に最初の面が出ると、当たるのは待ちの後になる。** キャラクターの窓の大きさも同じだけ遅れるので、今の動きと同じ形だが、4.4 を満たせない場面として残る。シェルの差し替えを頼んでから済むまでの間に古いシェルの面が替わったときも、5.2 の「同じフレーム」より遅れる。
-4. **丸め。** 拡大率か表示倍率が変わった後は、差を足した位置と解き直した位置が 1px 違うことがある。同じ倍率の中で面を行き来する分には、差が打ち消し合ってずれはたまらない。
-5. **ドラッグ中の動きが今と変わる。** 今は、バルーンのドラッグ中に面の大きさが変わると、キャラクターの窓がずれた分だけバルーンも動く。要件 6.2 に従い、綴りを書かないシェルでも動かさない。
+4. **拡大率の待ちの間にシェルかバルーンの面を切り替えると、記憶が古いまま残る。** 待ちの間は記憶を書き直さないので、次にドラッグするか書き直すまで、読み直しや次の起動で面の値の分だけ違う所に出ることがある。警告は残る。
+5. **丸め。** 拡大率か表示倍率が変わった後は、差を足した位置と解き直した位置が 1px 違うことがある。同じ倍率の中で面を行き来する分には、差が打ち消し合ってずれはたまらない。
+6. **ドラッグ中の動きが今と変わる。** 今は、バルーンのドラッグ中に面の大きさが変わると、キャラクターの窓がずれた分だけバルーンも動く。要件 6.2 に従い、綴りを書かないシェルでも動かさない。
 
 ## 決まったこと（2026-12-23 設計の討議・全議題を推奨案で承認）
 
