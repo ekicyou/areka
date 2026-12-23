@@ -167,7 +167,6 @@ crates/areka-kanade/src/schedule/
 | `areka/src/tick_gate_config_producers_tests.rs` | — | `WakingSender` を使うファイルの一覧 `AREKA_PRODUCERS` に `reactor/tray_balloon_cue.rs` を足す（64 → 65） |
 | `areka-runtime/src/script_restriction_tests.rs` | — | `probe_for` の網羅の `match` に `TrayBalloonSink` を足す（制限の無い組へ） |
 | `areka-kanade/src/schedule/events.rs` | 1,000 → 約 808 | 許可表を出し、再公開の 1 行を置く。ほかは変えない |
-| `areka-kanade/src/schedule/mod.rs` | 823 → 825 | モジュールの宣言 |
 | `areka-kanade/src/schedule/events_tests.rs` | 762 → 764 | 期待の集合に 2 語 |
 | `areka-kanade/src/schedule/raise_event_tests.rs` | 202 → 230 | 2 語が GET で通ること |
 | `dist/README.txt`・`doc/COMPAT_ARCHITECTURE.md` 8 章・`doc/ukadoc-coverage/ledger/{sakura-script,shiori}.toml` と作り直す報告 | — | 要件 7。実装のときに行う |
@@ -601,10 +600,10 @@ pub(crate) fn read_balloon(lparam: LPARAM) -> Option<RawBalloon>;
 
 ### kanade の許可表
 
-`events.rs` は 1,000 行ちょうどで、1 行も足せない。`main` にある 4 つの設計（`emo-text-color-glyph-reuse`・`font-size-keywords`・`ghost-uuid`・`seriko-missing-surface-default`）に、許可表の置き場を決めたものは無い。そこで次のように決める。
+`events.rs` は 1,000 行ちょうどで、1 行も足せない。`main` にある 4 つの設計（`emo-text-color-glyph-reuse`・`font-size-keywords`・`ghost-uuid`・`seriko-missing-surface-default`）に、許可表の置き場を決めたものは無かった。その後に入った `key-press-event` は同じ分け方を決めている。次のようにする。
 
-- `events.rs:115-308` の説明つきの `ALLOWED_EVENT_IDS` を、まるごと `schedule/events_allowed.rs` へ移す。中身は変えない。表は `pub const` のまま 1 つに保つ。説明の中のリンク `is_allowed_choice_event` だけは `super::events::is_allowed_choice_event` に直す。
-- `events.rs` には `pub use super::events_allowed::ALLOWED_EVENT_IDS;` の 1 行を置く。`lib.rs:94` の再公開・`allowed_static`・`is_allowed_event_id`・テストの参照は書き換えない。
+- `events.rs:115-308` の説明つきの `ALLOWED_EVENT_IDS` を、まるごと `schedule/events_allowed.rs` へ移す。中身は変えない。表は `pub const` のまま 1 つに保つ。説明の中のリンク `is_allowed_choice_event` だけは `super::is_allowed_choice_event` に直す。
+- `events.rs` には `#[path = "events_allowed.rs"] mod allowed;` と `pub use allowed::ALLOWED_EVENT_IDS;` を置く。`schedule/mod.rs` は変えない。`lib.rs:94` の再公開・`allowed_static`・`is_allowed_event_id`・テストの参照は書き換えない。
 - `events_allowed.rs` の表の末尾に次を足す。
 
 ```rust
@@ -618,7 +617,7 @@ pub(crate) fn read_balloon(lparam: LPARAM) -> Option<RawBalloon>;
 - `events.rs` の冒頭の表には行を足さない。「汎用の入口（許可表の名前）」の行がこの 2 語を含む。roadmap の「`events.rs` に足さず、新しいファイルに置く」に従う。
 - 表を 2 つに割って `allowed_static` が両方を見る形は採らない。`ALLOWED_EVENT_IDS` を直に読む所（`resources.rs:279`・`steady_test.rs:235`）が、片方だけを見てしまう。
 - `value_replaces_active_talk` は変えない。2 語は偽の一覧に無いので、話の最中の返事は今の話を置き換える（決定 10）。
-- 後でイベントを足す spec は、`events_allowed.rs` に行を足せる。先に別の設計が違う分け方で `main` に入ったら、そちらに従って 2 行を足す。
+- この分け方は、先に `main` へ入った `key-press-event` の設計「許す名前の表」に合わせた。どちらを先に実装しても、先の方が表を移し、後の方は末尾に行を足すだけになる。`shiori-capability-notify` も許可表に 2 行を足すので、表が移った後ならその 2 行も `events_allowed.rs` に置く。
 
 ### 消費者台帳
 
@@ -731,9 +730,11 @@ pub(crate) fn read_balloon(lparam: LPARAM) -> Option<RawBalloon>;
 
 | spec | 重なるファイル | 頼ってよいこと・気を付けること |
 | --- | --- | --- |
-| `tasktray-ghost-icon` | `consumer_ledger.rs` と見本・一致のテスト、`runtime_boot.rs`、`reactor/mod.rs` | 台本のタグを席ごとに受ける道は `seat_cues` に在る。2 本目の受け口を足すなら同じ器に 1 本足す。絵と文言の差し替えは `set_icon` を通り、出ている通知の状態に触らない |
+| `tasktray-ghost-icon` | `consumer_ledger.rs` と見本・一致のテスト、`runtime_boot.rs`、`reactor/mod.rs` | 台本のタグを席ごとに受ける道は `seat_cues` に在る。両方の設計が、同じ器に 3 本目の受け口を足すと書いている。後に実装する側は 4 本目として足し、配列の長さと受け口の数（18 → 19・14 → 15）を直す。絵と文言の差し替えは `set_icon` を通り、出ている通知の状態に触らない |
 | `tasktray-icon-animation` | `tray.rs`・`tray_tests.rs` | `tray.rs` は約 845 行、`tray_tests.rs` は約 935 行になる。こま送りは新しい子モジュールに置く。こまの書き直しに `NIF_INFO` を付けない。こまの書き直しで通知が消えないかは、測り 11 の答えを使う |
 | `tasktray-minimize` | `reactor/icon_actions.rs`・`events_allowed.rs`・`consumer_ledger.rs` | イベントの名前は `events_allowed.rs` に足せる。通知を押しても `IconActivated` は届かないので、クリックで戻す働きと混ざらない |
+| `key-press-event`・`shiori-capability-notify` | `events.rs`・`events_allowed.rs`・`events_tests.rs` | 上の「kanade の許可表」のとおり。後の方は末尾に行を足す |
+| `backlog-canon-store` | `runtime_boot.rs` | 受け口を `runtime_sinks` の外で足すので、受け口の数は変わらない |
 | `script-impact-tiers` | — | `BalloonRequest.sender` と `origin` の記録を使える |
 
 実装は 1 本ずつ進める。先に別の 1 本が着地していたら、行数と受け口の数を測り直してから始める。
