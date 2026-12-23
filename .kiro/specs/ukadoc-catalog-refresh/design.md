@@ -113,6 +113,7 @@ graph TB
 
 ```
 id-map.tsv                # 対応表。道具は読まない（build_map の出力）
+added-items.tsv           # 増えた項目の id を B1〜B7 に分けた一覧（判定の漏れを見る元）
 changed-items.tsv         # 本文が 10 文字以上変わった既存の項目の一覧（要件 4.7）
 tools/build_map.py        # 新旧のスナップショットと hand-map から対応表と changed-items を作る
 tools/hand-map.toml       # 人が決めた 59 行（旧 id = 新 id と、決めた理由）
@@ -286,7 +287,7 @@ impl EntryId {
 
 #### BuildMap
 
-- **入力**: 新旧の `index.json`・`hand-map.toml`。**出力**: `id-map.tsv`・`changed-items.tsv`。
+- **入力**: 新旧の `index.json`・`hand-map.toml`。**出力**: `id-map.tsv`・`changed-items.tsv`・`added-items.tsv`（増えた項目の id と、下の「判定」の表のページで決まる B1〜B7）。
 - **決め方**: ⑴ ページと見出し（空白と先頭の `UKADOC Project` を除く）が一致し候補が 1 つ → `auto`。⑵ `descript_ghost` の見出しが `descript_shell` の 1 件と一致 → `auto-moved`。⑶ 残りは `hand-map.toml` → `hand`。`auto` で決まる id が `hand-map.toml` にもあれば止まる。
 - **自己検査**: 旧 id が 1,749 件で重複なし、新 id が全部スナップショットにある、`hand-map.toml` に余りがない。外れたら id を挙げて止まり、何も書かない。
 - **`changed-items.tsv`**: 欄は新 id・旧 id・足された文字数・減った文字数・種類（`ghost-note`＝ゴースト側にも書ける、という説明が付いたもの／`other`）。比べる前に除くものは `research.md` 10 章と同じ。畳み込みでは、同じ見出しの組は旧い行ごとに比べ、組み直された 9 項目（`hand` のうち 2 行以上が集まるもの）は、旧い本文を元の並びでつないで比べる。本文そのものは書かない。
@@ -469,11 +470,12 @@ note = """
 - 下書きの id が、台帳の `【未判定】` の行か、前に自分が反映した行のときだけ書く。ほかの行に当たれば止まる。
 - 塊を下書きの値で作り直し、`bundle` の束の `members` に足す。束の名前が `linkage.md` に無ければ止まる。
 - `bundle = "単独"` のときは、`linkage.md` の「単独項目」の節に囲みを作る。`reason`・`breakage` を下書きに書く。順位は段階 E の行に入れる。
+- `--check` は何も書かず、下書きの形だけを確かめる。判定のタスクはこれで終わりを見る。
 - `--status` で `【未判定】` の残りの件数と id を出す。途中の見通しに使う。着地の関門は `verify --final` と下のテストである。
 
 #### Recount
 
-`recount.py --root <作業ツリー>`。台帳・`linkage.md`・`briefing.md`・`roadmap-draft.md` だけを読み、数を書き直す。
+`recount.py --root <作業ツリー>`。台帳・`linkage.md`・`briefing.md`・`roadmap-draft.md` を読み、数を書き直す。新しい持ち主の `wave` を写すとき（手順 6）だけ、`roadmap.md` も読む。
 
 1. `links` 全体のつながりから機械の束を作り、束 id（構成 id の最小）を求める。
 2. 束ごとに `members`（文字順）・`machine`・`hand`・`themes`・`domains` を書き直す。束の名前・基盤・壊れ方・解説の文は触らない。
@@ -561,16 +563,7 @@ W1〜W4 は 1 つのタスクにまとめ、「Windows の作業木で行う」�
 
 ## タスクの見立て
 
-| まとまり | 数 | 並べられるか |
-|---|---:|---|
-| C1 道具と単体テスト | 1 | — |
-| C2 `build_map` と人が決める 59 行・一覧 | 1 | — |
-| C2 `rekey`・`verify`・`verify_source` | 2 | `verify` は別の担当に書かせる |
-| C2 `recount`・`apply_judgement`・`rebuild` | 1 | 上と並べられる |
-| C3 文書の手の直しと入れ替え | 2 | 並べられない |
-| C4 判定 B1〜B7（B5 は 2 つに分けてよい） | 7 | 下書きは並べられる。反映は 1 つずつ |
-| C5 手引き・申し送り・Windows の確認 | 2 | — |
-| 合計 | 16 | |
+タスクの切り方は `tasks.md` が持つ。実行するタスクは 21 本である。要件の段の見立て（14〜17）より多いのは、判定を 7 本の下書きと 2 本の反映に分け、突き合わせ・数え直し・Windows での確認を独立させたためで、範囲は変わっていない。
 
 ## Risks
 
