@@ -44,7 +44,7 @@
 - `windows-reactor` 0.101.0 の公開の口。名前を書いてよいのは `reactor_thread/app.rs` と `reactor_thread/window/` の中だけ（`lib_tests.rs` が確かめる）。**`metrics.rs` には書かない**。
 - `areka-reactor` の非公開の束縛（`bindings.rs`）。指示書 `areka-reactor.txt` から作り直す。
 - 今ある依存の `windows-core`・`windows-collections`・`tracing`。
-- 依存の向きは `api.rs`・`bindings.rs` → `metrics.rs` → `window/rows.rs` → `window/settings.rs` → `app.rs`。左の物は右の物を使わない。`menu_row.rs` は `metrics.rs` を使う。
+- 依存の向きは `api.rs`・`bindings.rs` → `metrics.rs` → `window/rows.rs` → `window/settings.rs` → `app.rs`。左の物は右の物を使わない。`menu_row.rs` は `metrics.rs` を使う。`window/settings.rs` は、`receiver.rs` の `work_area_of` と `tray_picture.rs` の `monitor_dpi` も使う。
 
 ### Revalidation Triggers
 
@@ -282,7 +282,7 @@ sequenceDiagram
 | `SECTION_GAP` | 12 | 見出しの間 |
 | `PANE_ROW` | 36 | 左の欄の 1 行（32 と、上下の外側の 2 ずつ） |
 | `TITLE_BAR`・`BANNER` | 32・48 | 題の帯と知らせ |
-| `CONTENT_LINE` | 0（確かめ 3 で決める） | 中身の上と左の縁の線 |
+| `CONTENT_LINE` | 0（確かめ 3 で決める） | 中身の上と左の縁の線と、窓の枠に取られる分 |
 | `MIN_CLIENT`・`MAX_CONTENT` | (480, 240)・560 | 窓の最小の大きさと、中身の幅の上限 |
 | `ROW_PADDING`・`SEPARATOR_PADDING`・`ICON_SIDE` | 今と同じ | メニューの行 |
 
@@ -309,7 +309,7 @@ pub(super) fn minimum_size(scale: f64, client: (i32, i32), dpi: u32) -> (f64, f6
 - `fit_to_work_area` は、幅と高さのどちらかが作業域より大きいときだけ答えを返す。大きさは軸ごとに小さい方、位置は窓の全体が入る一番近い所にする。矩形は `GetWindowRect` の値で、見えない縁も含む。
 - `minimum_size` = `(min(480 × scale, client.0 × 96 ÷ dpi), min(240, client.1 × 96 ÷ dpi))`。作業域に合わせて縮めた窓を、最小の大きさが押し戻さないため。
 
-**CONTENT_LINE の決まり**: 「詳しい設定」の高さ 252 は、窓 284 から題の帯 32 を引いた値と同じで、余りが無い。`NavigationView` が中身の上と左に線 1 を引いて中身を狭めるなら、このままではスクロールになる。確かめ 3 で線の幅を測り、式に足す。線が 1 なら窓は 637×285 になり、要件 10.5 のとおり `requirements.md`・`layout.md`・試験の数も同じ値に直す。余白から 1 を引いて 284 を保つ形は採らない。拡大率 150% の端数の丸めで 1 画素あふれるおそれがある。
+**CONTENT_LINE の決まり**: 「詳しい設定」の高さ 252 は、窓 284 から題の帯 32 を引いた値と同じで、余りが無い。`NavigationView` が中身の上と左に線 1 を引いて中身を狭めるなら、このままではスクロールになる。上流には、窓の枠が中身の 1 画素を取ることがあるという注記も在る（`native/winui/window/mod.rs`）。確かめ 3 で、線だけでなくページに使える高さの不足を測り、その全部を式に足す。線が 1 なら窓は 637×285 になり、要件 10.5 のとおり `requirements.md`・`layout.md`・試験の数も同じ値に直す。余白から 1 を引いて 284 を保つ形は採らない。拡大率 150% の端数の丸めで 1 画素あふれるおそれがある。
 
 ### CompactSizes
 
@@ -377,7 +377,7 @@ pub(super) fn parts(children: Vec<View>) -> View;
 | 窓 | `whole_window(window_frame(題, 中身))`。今のまま |
 | 中身 | 知らせが在れば、行 `[Auto, STAR]` の `Grid` に知らせと `NavigationView`。無ければ `NavigationView` だけ |
 | 左の欄 | `open_pane_length(pane_width × scale)`。`header` は使わない |
-| ページ | `ScrollViewer` → 列 `[STAR.max(560 × scale)]` の `Grid` → 余白 16・12 の `Border` → 間 12 の `StackPanel`（選び替えの行と、見出しごとのまとまり） |
+| ページ | `ScrollViewer` → 列 `[STAR.max(560 × scale)]` の `Grid` → 余白 16・12 の `Border`（今の `on_preview_key_down` を残す）→ 間 12 の `StackPanel`（選び替えの行と、見出しごとのまとまり） |
 | 見出しのまとまり | 間 0 の `StackPanel`（見出し・見出しの注・行・項目の注） |
 
 ページの幅の上限を `Grid` の列に付けるのは、`Border` に `max_width` と左寄せを付けると、`STAR` の列が中身の幅まで縮むため。
@@ -389,7 +389,7 @@ pub(super) fn parts(children: Vec<View>) -> View;
 | スイッチ | `ToggleSwitch`（入／切の字は `on_content`・`off_content`） | 名前＝題名 |
 | スライダー | 幅 128 の `Slider`、幅 88 の `ComboBox` | 名前＝題名、選択欄は「題名＋の候補」 |
 | 整数 | 幅 128 の `NumberBox`、単位の字 | 名前＝題名、説明＝`hint` |
-| ゴーストの選び替え | 2 体以上は幅 96〜224 の `ComboBox`、1 体なら名前の `TextBlock` | 名前＝題名 |
+| ゴーストの選び替え | 2 体以上は幅 96〜224 の `ComboBox`、1 体なら名前の `TextBlock`（長い名前は折り返す） | 名前＝題名 |
 
 - 幅はどれも `scale` を掛けて渡す。高さは渡さない。
 - `hint` が在れば、部品にツールチップを付け、`automation_help_text` にも渡す。`enabled` では分けない。選べない欄でツールチップが出ないのは、要件 4.2 が認めている。`hint` を使うのは今は整数の部品だけで、ほかの部品の `hint` は読まない（前提 A4）。
@@ -455,7 +455,7 @@ fn slider_choices(value: u32, presets: &[u32]) -> (Vec<u32>, usize);
 |---|---|
 | 1 選択欄・数の欄 24、左の欄の行 32 | 効かない鍵が選択欄のものなら、その部品に `min_height(24)` を渡す。それでも要件 8.2 か 2.3 を満たせなければ、止めて要件に戻す |
 | 2 メニューの行の送り・文章の窓の字の大きさ | 5 つの鍵を 1 つずつ外して原因を探し、その鍵を持たない。要件 8.2 か 2.3 に当たるなら要件に戻す |
-| 3 題の帯の高さ・中身の縁の線と余白 | `TITLE_BAR`・`CONTENT_LINE` と、要件・`layout.md`・試験の数を直す |
+| 3 題の帯の高さ・中身の縁の線と余白・ページに使える高さ・見出しと注と行の実際の高さ（拡大率 100% と 150%） | `ScrollViewer` の見える高さを測り、「窓の中身の高さ − 32」に足りない分の全部を `CONTENT_LINE` に入れる（線のほかに、上流が枠に取られると書いている 1 画素も入る）。見出し 24・注 20・行 32 が違えば、その寸法も直す。要件・`layout.md`・試験の数も同じ値に直す |
 | 4 左の欄の項目の余白 | `pane_width` の 44 と、同じ 3 か所を直す |
 | 5 題名・欄の字・単位の下端 | 1 画素を超えてずれたら、題名と単位の下に余白 1 を足す |
 | 6 数の欄の左の余白 2 と、10 桁の入力の途中 | 詰まって見えたら余白を `8,2,6,1` にする。10 桁と消すボタンが 128 に入らなくなるので、`NUMBER_WIDTH` を 136 にし、要件 1.5 と「小さい部品の寸法」の説明も直す |
