@@ -225,3 +225,47 @@ b の変種として、UUID の形のときだけ入る `uuid: Option<String>` �
 3. `cargo about` と `cargo deny` の結果（`md-5` を足す場合）。`md-5` 0.11.0 のライセンスは MIT OR Apache-2.0 で、`deny.toml` の許す範囲に入る。道具は回していない。
 4. SHIORI だけの読み直し（`start_shiori`）で、席の名前が書き直されるか。
 5. `ghost-material-metadata` と `master-folder-resolve` の設計が、先に `main` に入っていないか。設計を書く直前に確かめる。
+
+## 10. 設計のときの調べと決定（2026-12-23・`/kiro-design`）
+
+- **調べの種類**: 今の仕組みを広げる spec なので、light discovery（つなぐ所・依存・リスク）で調べた。
+- **確かめ方**: 設計で挙げた関数・呼び手・テストのファイルは、`main` `23fc674` のソースで読んで確かめた。ukadoc の MCP で `uuid`・`githubrepo`・`metainfo`・`OnRaiseOtherFailure` を読んだ。ukadoc の例の値は Python で計算し直して一致した。Windows での組み立て・テスト・SSP での測定はしていない。
+- **使ったスキル**: `kiro-spec-design` の規則一式（設計の原則・light discovery・まとめ直し・関門）と、`japanese-writing`（言い回し）。
+
+### 10.1 新しく分かったこと
+
+1. **束縛**: `tool-bindings` は `src/main.rs` の一覧 `INSTRUCTIONS` に載せた指示書だけを作る。指示書のファイルを置くだけでは足りない。公開の口の見張り（`tools/bindings_api_guard.py`）は、指示書の `--out` から対象の crate を選ぶので、直さなくてよい。
+2. **`unsafe` の見張り**: `areka-ghost` のソースには `unsafe` も束縛も無く、それを見張るテストも無い。`areka-update` には `unsafe` を書いてよいファイルを見張るテストがあるが、自分の crate しか見ない。
+3. **席を据える道**: 起動（`seat_session`）も起こし直し（`reseat_session`）も `put_session` を通る。席に付ける物はここに 1 回書けば足りる。4.4 の「書く 3 か所」は、共有の取っ手を使うと、席に付ける 1 か所と読み直しの 2 か所になる。
+4. **`\![reload,shiori]`**（9 章の 4 の答え）: `rebuild_runtime_in_place` は `rewrite_seat_names` を呼ばない。実行系は `descript.txt` を読み直すが、席の名前は書き直されない。UUID は読み直しに含める形で設計した。
+5. **受け付けられない席の失敗の名前**: 失敗のイベントの Reference1 には `Target::Unacceptable` の `written` が入る。UUID で当たったときに書かれた値を入れると、名前で指したときと違う Reference になる（要件 2.7）。ukadoc は Reference1 を「ゴースト名または\0名」としているので、ゴースト名を入れる。
+6. **`PathSeg` を組む所**: `key.rs` と `key_paren_dot_tests.rs` だけで、欄を足す影響は `areka-sylphya` の中に収まる。
+7. **ほかの spec**: 5 章の相手には、どれも `design.md` がまだ無い。`ghost-material-metadata` には仮の設計（`provisional-design.md`）があり、`Identity` に `craftmanurl`・`license`・`support_url` を足す案なので、`uuid_keys` の 1 欄とは重ならない。
+
+### 10.2 まとめ直し（synthesis）
+
+- **まとめた物**: 4 つの引く関数の「形を見る・大小まで比べる・先頭を選ぶ」は同じなので、`find_by_uuid` の 1 つにした。`currentghost.` とバルーンと一覧の 4 つの値も同じなので、型 `UuidKeys` の 1 つにした。引く関数そのものは 1 つにまとめない（名前の引き方はほかの spec の持ち物）。
+- **在る物を使うか、作るか**: MD5 は OS の CNG を使う（開発者の決定）。base64 は、片道の 16 バイト → 24 文字だけなので自前で書く。`base64` クレートと `CryptBinaryToStringW` は、直の依存か束縛が増えるので採らない。
+- **省いた物**: UUID 専用の crate、当たり方を返す新しい戻り値の型、席の名前の型への欄の追加、`Selector` の作り直し、復号。
+
+### 10.3 決定（7 章の残り）
+
+| 7 章 | 決定 | 設計 |
+|---|---|---|
+| 1 | `areka-ghost` に非公開の束縛を持つ（4.1 の丙） | D1・D3 |
+| 2 | 自前で書く | D2 |
+| 3 | 1 つの型 `UuidKeys` にまとめ、`Identity` に 1 欄だけ足す | D4 |
+| 4 | 別の欄 `PathSeg::uuid` に、UUID の形のときだけ残す | D7・D10 |
+| 5 | 送らない（要件 5.4） | OtherGhostTarget |
+| 6 | 受ける（要件 3.4） | CliParse |
+| 7 | 読んだときに `warn!`。同じ（フォルダ・値）では 1 回 | D5 |
+| 8 | 引く関数の中で記録し、戻り値は変えない | D6 |
+| 9 | 足さない | D8 |
+| 10 | `areka-session` の共有の取っ手 `RunningUuid` | D9 |
+| 11 | 実装の最初のタスク | 「SSP で測る 4 点」 |
+
+### 10.4 関門の結果
+
+- 要件の番号 56 個が、すべて対応の表に在る（スクリプトで照合した）。
+- 1 回目の見直しで、テストを足す今のファイル 2 つを変えるファイルの節に書き足し、言い回しを 1 か所直した。要件の不足や矛盾は見つからなかった。
+- 残した問いは 1 つ（`\![reload,shiori]` の扱い・設計の Open Questions）。
