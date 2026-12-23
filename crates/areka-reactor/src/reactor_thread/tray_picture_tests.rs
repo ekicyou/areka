@@ -144,23 +144,28 @@ fn square(size: u32, colour: [u8; 4]) -> Vec<u8> {
 fn ico_file(images: &[(u32, [u8; 4])]) -> Vec<u8> {
     let bodies: Vec<_> = images
         .iter()
-        .map(|&(size, colour)| icon_resource_bits(&square(size, colour), size))
+        .map(|&(size, colour)| (size, icon_resource_bits(&square(size, colour), size)))
         .collect();
+    ico_of(&bodies)
+}
+
+/// 一辺とアイコンのリソースの形の組を並べたアイコンのファイルのバイト列。
+pub(crate) fn ico_of(images: &[(u32, Vec<u8>)]) -> Vec<u8> {
     let mut out = Vec::new();
     for v in [0u16, 1, images.len() as u16] {
         out.extend_from_slice(&v.to_le_bytes());
     }
     let mut offset = 6 + 16 * images.len() as u32;
-    for (&(size, _), body) in images.iter().zip(&bodies) {
-        out.extend_from_slice(&[size as u8, size as u8, 0, 0]);
-        out.extend_from_slice(&1u16.to_le_bytes());
-        out.extend_from_slice(&32u16.to_le_bytes());
+    for (size, body) in images {
+        out.extend_from_slice(&[*size as u8, *size as u8, 0, 0]);
+        // Planes and bits per pixel, as the body's own header states them.
+        out.extend_from_slice(&body[12..16]);
         out.extend_from_slice(&(body.len() as u32).to_le_bytes());
         out.extend_from_slice(&offset.to_le_bytes());
         offset += body.len() as u32;
     }
-    for body in bodies {
-        out.extend_from_slice(&body);
+    for (_, body) in images {
+        out.extend_from_slice(body);
     }
     out
 }
@@ -175,21 +180,24 @@ fn chunk(id: &[u8; 4], body: &[u8]) -> Vec<u8> {
     out
 }
 
-/// 1 コマのアイコンを持つ ANI のバイト列。
-fn ani_file(frame: &[u8]) -> Vec<u8> {
-    let header: Vec<u8> = [36u32, 1, 1, 0, 0, 0, 0, 10, 1]
+/// 渡したアイコンをコマの順に持つ ANI のバイト列。
+pub(crate) fn ani_file(images: &[&[u8]]) -> Vec<u8> {
+    let count = images.len() as u32;
+    let header: Vec<u8> = [36u32, count, count, 0, 0, 0, 0, 10, 1]
         .iter()
         .flat_map(|v| v.to_le_bytes())
         .collect();
     let mut frames = b"fram".to_vec();
-    frames.extend(chunk(b"icon", frame));
+    for image in images {
+        frames.extend(chunk(b"icon", image));
+    }
     let mut body = b"ACON".to_vec();
     body.extend(chunk(b"anih", &header));
     body.extend(chunk(b"LIST", &frames));
     chunk(b"RIFF", &body)
 }
 
-fn write(dir: &TempPath, name: &str, bytes: &[u8]) -> PathBuf {
+pub(crate) fn write(dir: &TempPath, name: &str, bytes: &[u8]) -> PathBuf {
     let path = dir.path().join(name);
     fs::write(&path, bytes).unwrap();
     path
@@ -249,7 +257,7 @@ fn multi_size_icon_file_yields_the_image_of_the_requested_side() {
 #[test]
 fn animated_cursor_file_loads_as_an_icon() {
     let dir = TempPath::under_target("tray-picture-ani");
-    let path = write(&dir, "ghost.ani", &ani_file(&ico_file(&[(32, RED)])));
+    let path = write(&dir, "ghost.ani", &ani_file(&[&ico_file(&[(32, RED)])]));
     decoded();
 
     let icon = load_file(&path, decode_refuses, 32).unwrap();

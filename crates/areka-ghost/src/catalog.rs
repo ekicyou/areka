@@ -146,6 +146,8 @@ pub struct GhostEntry {
     /// 走査した根（項目からどの根の下にあるかを引く）。
     pub root: PathBuf,
     pub identity: Identity,
+    /// ゴーストの descript の `icon` に書かれた値（空の値は `None`）。
+    pub icon: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -186,6 +188,7 @@ pub(crate) fn ghost_at(dir: &Path) -> Result<GhostEntry, &'static str> {
         dir: dir.to_path_buf(),
         root: dir.to_path_buf(),
         identity: identity(folder_name(dir), dir, &descript),
+        icon: descript.get("icon").cloned(),
     })
 }
 
