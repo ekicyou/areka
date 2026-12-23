@@ -3,11 +3,12 @@
 use super::super::MixMode;
 use super::command::*;
 use super::diff::{DamageEntry, PxRect};
+use super::emit_dissolve::{DotUse, DotWork, dot_origin, draw_dissolve};
 use super::emit_read::{draw_blend_atop, draw_layer_on_scratch, reads_destination};
 use crate::bindings::{
     D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE,
-    D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_BLEND_MODE, D2D1_COMPOSITE_MODE,
-    D2D1_COMPOSITE_MODE_SOURCE_ATOP, D2D1_COMPOSITE_MODE_SOURCE_OVER,
+    D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1, D2D1_BLEND_MODE, D2D1_BLEND_MODE_DISSOLVE,
+    D2D1_COMPOSITE_MODE, D2D1_COMPOSITE_MODE_SOURCE_ATOP, D2D1_COMPOSITE_MODE_SOURCE_OVER,
     D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_INTERPOLATION_MODE,
     D2D1_LAYER_OPTIONS1_INITIALIZE_FROM_BACKGROUND, D2D1_LAYER_OPTIONS1_NONE,
     D2D1_LAYER_PARAMETERS1, D2D1_PIXEL_FORMAT, D2D1_PRIMITIVE_BLEND_COPY,
@@ -77,8 +78,10 @@ static MIX_OUT_OF_RANGE: AtomicBool = AtomicBool::new(false);
 #[derive(Default)]
 pub(crate) struct GroupWork {
     /// 描き先の入れ物の合成の色空間（作業用の絵の形式と精度）。
-    mode: ComposeMode,
+    pub(super) mode: ComposeMode,
     slots: Vec<WorkSlot>,
+    /// `DISSOLVE` の点を打つ作業用の DC と絵（`created`・`len` には数えない）。
+    pub(super) dots: DotWork,
     /// 作った絵の数（使い回しの確かめ用）。
     created: u64,
 }
@@ -116,10 +119,12 @@ impl GroupWork {
         for slot in &mut self.slots {
             slot.used = false;
         }
+        self.dots.begin();
     }
 
     fn sweep(&mut self) {
         self.slots.retain(|slot| slot.used);
+        self.dots.sweep();
     }
 
     /// 節と用途 `key` の控えを抜き出す。装置か大きさが違えば作り直す。
@@ -139,23 +144,10 @@ impl GroupWork {
                 return Ok(slot);
             }
         }
-        let props = D2D1_BITMAP_PROPERTIES1 {
-            pixelFormat: D2D1_PIXEL_FORMAT {
-                format: intermediate_format(self.mode),
-                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
-            },
-            dpiX: 96.0,
-            dpiY: 96.0,
-            bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
-            colorContext: ManuallyDrop::new(None),
-        };
-        // SAFETY: Windows API 境界。生きている装置から DC と絵を作るだけ。
-        let (work, bitmap) = unsafe {
-            let work = device.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)?;
-            prepare_dc(&work, self.mode);
-            let bitmap = work.CreateBitmap(size, None, 0, &props)?;
-            (work, bitmap)
-        };
+        // SAFETY: Windows API 境界。生きている装置から DC を作るだけ。
+        let work = unsafe { device.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE) }?;
+        prepare_dc(&work, self.mode);
+        let bitmap = target_bitmap(&work, self.mode, size)?;
         self.created += 1;
         Ok(WorkSlot {
             key,
@@ -204,6 +196,26 @@ impl GroupWork {
     }
 }
 
+/// 合成の色空間 `mode` の形式の、描き先にできる絵（1 DIP＝1 画素）。
+pub(super) fn target_bitmap(
+    dc: &ID2D1DeviceContext,
+    mode: ComposeMode,
+    size: D2D_SIZE_U,
+) -> windows_core::Result<ID2D1Bitmap1> {
+    let props = D2D1_BITMAP_PROPERTIES1 {
+        pixelFormat: D2D1_PIXEL_FORMAT {
+            format: intermediate_format(mode),
+            alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
+        },
+        dpiX: 96.0,
+        dpiY: 96.0,
+        bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
+        colorContext: ManuallyDrop::new(None),
+    };
+    // SAFETY: Windows API 境界。生きている DC から絵を作るだけ。
+    unsafe { dc.CreateBitmap(size, None, 0, &props) }
+}
+
 /// 列 `commands` を `dc` へ画家の順に再生する。
 ///
 /// - `root` は描画面の変換（`GlobalArrangement` の拡大＋`BeginDraw` の offset）。DIP→物理。
@@ -212,6 +224,8 @@ impl GroupWork {
 /// - ブレンドは世界の変形を効かせたあと `BlendImage` で描き、絵の外を変えない。
 ///   ブレンドの描き方が無いときと範囲の外の値は、種類ごとにプロセスで 1 度だけ `error!` を残して
 ///   `SOURCE_OVER` で描く。
+/// - `DISSOLVE` の点は、世界の (0, 0) が描き先に在る画素から数える（`emit_dissolve`）。まとめの中ではまとめの
+///   1 枚での位置、まとめを閉じる絵では親の `root` での位置。
 /// - `BlendAtop` は描き先の画素を作業用の絵へ写してその上でブレンドし、`SOURCE_ATOP` で閉じる
 ///   （`emit_read`）。まとめも 1 枚を同じ描き方で閉じる。
 /// - 層はどれも変換を恒等にし、範囲を物理の整数の矩形へ外向きに丸めて積む。
@@ -325,6 +339,7 @@ pub(super) fn play(
                         item.mix_mode,
                         item.interpolation_mode,
                         (item.world_aabb, root),
+                        (root, DotUse::Item),
                         work,
                     );
                 }
@@ -419,7 +434,8 @@ pub(super) fn pair_end(commands: &[DrawCommand], start: usize) -> usize {
 
 /// 絵 `image` を今の変換のまま混ぜ方 `mix` で描く。ブレンドの描き方が無いときは落とし先の重ね方で、
 /// 範囲の外の値は `SOURCE_OVER` で、種類ごとにプロセスで 1 度だけ `error!` を残して描く。
-/// `bounds` は絵の外接矩形とそれを物理へ写す変換（描き先を読む件の範囲に使う）。
+/// `bounds` は絵の外接矩形とそれを物理へ写す変換（描き先を読む件と `DISSOLVE` の範囲に使う）。
+/// `dots` は描き先の根の変換（`DISSOLVE` の点の原点）と用途。
 ///
 /// # Safety
 /// 呼び手が `dc` の `BeginDraw` の中で呼ぶ。`dc6` は `dc` と同じ DC。
@@ -432,10 +448,20 @@ unsafe fn draw_image(
     mix: MixMode,
     interpolation: D2D1_INTERPOLATION_MODE,
     bounds: (Aabb, Matrix3x2),
+    dots: (Matrix3x2, DotUse),
     work: &mut GroupWork,
 ) {
     let composite = match draw_method(mix, dc6.is_some()) {
         DrawMethod::Image(c) => c,
+        DrawMethod::Blend(D2D1_BLEND_MODE_DISSOLVE) => {
+            if let Some(dc6) = dc6 {
+                let (origin, exact) = (dot_origin(dots.0), bounds.0.transform(bounds.1));
+                let key = (entity, dots.1);
+                // SAFETY: 呼び手の約束（`BeginDraw` の中）。
+                unsafe { draw_dissolve(dc, dc6, image, interpolation, origin, exact, key, work) };
+            }
+            return;
+        }
         DrawMethod::Blend(b) => {
             if let Some(dc6) = dc6 {
                 // SAFETY: 呼び手の約束（`BeginDraw` の中）。
@@ -543,6 +569,7 @@ fn draw_group(
             group.mix,
             group.interpolation(),
             (group.local_aabb, to_px),
+            (root, DotUse::Sheet),
             work,
         );
     }

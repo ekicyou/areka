@@ -149,3 +149,48 @@ dc6.BlendImage(&list, D2D1_BLEND_MODE_DISSOLVE, None, None, NEAREST);
 dc.SetTransform(&Matrix3x2::translation(x as f32, y as f32));
 dc6.BlendImage(&picture, D2D1_BLEND_MODE_DISSOLVE, None, None, NEAREST);
 ```
+
+## T2 が、描き方を替える前に赤だった記録（要件 3.2）
+
+2026-12-24 に WARP で走らせた。テストを先に書き、`emit.rs` の `DISSOLVE` の分岐を一時的な定数で切って、前の描き方（描き先へ直に `BlendImage`）のまま走らせた。定数は消した。
+
+```
+RUST_BACKTRACE=0 cargo test -p wintf --lib emit_dissolve
+```
+
+```
+test ecs::graphics::visual::draw::emit_dissolve_tests::dots_stay_when_a_picture_moves_by_a_fraction ... FAILED
+test ecs::graphics::visual::draw::emit_dissolve_tests::dots_stay_when_a_plain_picture_moves ... FAILED
+test ecs::graphics::visual::draw::emit_dissolve_tests::dots_continue_across_the_tiles ... FAILED
+
+---- ecs::graphics::visual::draw::emit_dissolve_tests::dots_stay_when_a_plain_picture_moves stdout ----
+assertion `left == right` failed: まとめ false・(10, 8)→(11, 8): 点の載り方が違う画素（1170 画素中）
+  left: 572
+ right: 0
+
+---- ecs::graphics::visual::draw::emit_dissolve_tests::dots_stay_when_a_picture_moves_by_a_fraction stdout ----
+assertion `left == right` failed: まとめ false・(0.25, 0): (20, 16)
+  left: [0, 0, 0, 0]
+ right: [199, 100, 50, 255]
+
+---- ecs::graphics::visual::draw::emit_dissolve_tests::dots_continue_across_the_tiles stdout ----
+assertion `left == right` failed: (-30, -20): 外形の左上から (-30, -20)
+  left: true
+ right: false
+```
+
+上は関係する行の抜き書きである。T2 は、絵を右へ 1 画素動かしただけで、重なる 1,170 画素のうち 572 画素で点の載り方が変わった。定数を切り替えると、同じテストが全部緑になった。
+
+## 絵の外接矩形を広げる幅（測って設計を直した）
+
+初めの設計は、絵の外接矩形を 2 画素広げて、掛かる格子を選ぶと書いている。補間を指定しないまとめの 1 枚を 4 倍より大きく広げると、縁が 2 画素より外へにじむので、足りない。
+
+2026-12-24 に WARP で、右の縁を 256 の線の 3 画素手前に置いて測った。数は、縁から何画素外まで描かれたかである。
+
+| 倍率 | `SOURCE_OVER` | 2 画素だけ広げた `DISSOLVE` |
+|---|---|---|
+| 4 | 1 | 1 |
+| 8 | 3 | **2** |
+| 12 | 5 | **2** |
+
+2 画素の広げ方では、格子の線の向こうへ出た縁の点が描かれない。このため、実装は `2 × 倍率`（1 倍以下なら 2）だけ広げる。描き直しの範囲（`diff.rs` の `item_bounds`）と同じ幅である。テストは `dots_reach_the_blurred_edge_beyond_a_tile`。

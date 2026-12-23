@@ -39,7 +39,7 @@
 
 ### Allowed Dependencies
 
-- `emit_dissolve.rs` が使うのは、`emit.rs` の `GroupWork`・`report_once`、`emit.rs` も使う `prepare_dc`・`intermediate_format`、D2D の束縛だけである。`emit.rs` が `emit_dissolve.rs` を呼ぶ。`emit_read.rs` と同じ形である。
+- `emit_dissolve.rs` が使うのは、`emit.rs` の `GroupWork`・`target_bitmap`・`report_once`、`emit.rs` も使う `prepare_dc`・`intermediate_format`、D2D の束縛だけである。`emit.rs` が `emit_dissolve.rs` を呼ぶ。`emit_read.rs` と同じ形である。
 - 依存するクレートも、束縛の指示書に足す名前も無い。
 
 ### Revalidation Triggers
@@ -88,7 +88,7 @@ DC はどれも 96 DPI で、1 DIP が 1 画素である（`composite.rs` の `S
 D2D の `DISSOLVE` は、描き先で見えている範囲が変わると点の並びが別の物になる。このため、`DISSOLVE` を描き先へ直に描かない。いつも同じ大きさの作業用の絵の全面で点を打ち、その答えを描き先へ置く。
 
 1. 描き先を、O から数えて 256 画素ごとの格子に分ける。格子 (i, j) の左上は `O + (i, j) × 256` で、番号は負にもなる。
-2. 絵の外接矩形を外向きに丸めて 2 画素広げ、描き先の絵の範囲と交わらせる。それに掛かる格子のそれぞれで、次の 2 つを行う。
+2. 絵の外接矩形を外向きに丸めて `2 × max(1, 拡大率)` 画素広げ（`diff.rs` の件の外接矩形と同じ余白。補間の指定の無いまとめを 4 倍より大きく拡大すると、縁のにじみが 2 画素を超えるため）、描き先の絵の範囲と交わらせる。それに掛かる格子のそれぞれで、次の 2 つを行う。
    1. 作業用の DC で、`picture`（256×256・透明から始まる）へ絵を描く。変換は `今の DC の変換 × 平行移動(−格子の左上)`、描き方は `DrawImage`・`SOURCE_OVER`・その件の補間である。
    2. 同じ DC で、`dots`（256×256・透明から始まる）へ `picture` を `BlendImage(DISSOLVE)`・恒等・最近傍で描く。
 3. 全部の格子の `dots` を描き終えてから、元の DC の変換を `平行移動(格子の左上)` だけにして、`dots` を 1 枚ずつ `DrawImage`・`SOURCE_OVER`・最近傍で置く。途中で失敗しても、描き先には何も載っていない。
