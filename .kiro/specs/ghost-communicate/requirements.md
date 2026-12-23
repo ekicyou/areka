@@ -82,7 +82,7 @@
 | 決め 6 | 同じ本体側名が 2 体以上なら 1 体だけに送る。交代モードなら表示中のゴースト、ほかは起きた順の先頭 | `\![raiseother]` の同じ名前の決まりと同じ | 1.5 |
 | 決め 7 | Reference1 は、窓に出した台本（`OnTranslate` の後）にする | `OnOtherGhostTalk` の Reference4 と同じ決め（`doc/COMPAT_ARCHITECTURE.md` §8） | 3.1 |
 | 決め 8 | 届かなかったことは記録だけに残し、送り手へイベントで知らせない | 正典にコミュニケートの失敗のイベントが無い。`OnRaiseOtherFailure` は `\![raiseother]` のもの | 6.1 |
-| 決め 9 | SHIORI/2.x の相手とのコミュニケートは本 spec が持ち、SSP で測ってから要件・設計・タスクを足す（要件 10）。それまでは、応答の宛先を読まず、areka からは `OnCommunicate` も `otherghostname` も送らない。台本や MCP が名前を書いて頼んだ分は、今のまま通す | 2.x は宛先の見出し（`To`）も通知の書き方も 3.0 と違い、全体の記録が無い | 7.1・7.4・10 |
+| 決め 9 | SHIORI/2.x の相手とのコミュニケートは本 spec が持ち、SSP で測ってから要件・設計・タスクをまとめる。本 spec で続けるか分けるかも、測った後に決める（要件 10）。それまでは、応答の宛先を読まず、areka からは `OnCommunicate` も `otherghostname` も送らない。台本や MCP が名前を書いて頼んだ分は、今のまま通す | 2.x は宛先の見出し（`To`）も通知の書き方も 3.0 と違い、全体の記録が無い | 7.1・7.4・10 |
 | 決め 10 | 受け手が `sstp.allowcommunicate,0` を書いていれば、送らずに記録する | 正典 6 は応答の `Reference0` での送信も `COMMUNICATE` の頁で扱う。無視すると作者の意思に反する | 4.6 |
 | 決め 11 | `SenderType` は `internal,communicate`、`Sender` は送り手の本体側名、`Surface` の表示していない側の番号は `-1` にする | `\![raiseother]` の `internal,raise` と、測った `Sender` に倣う。`-1` は要件 5.3 にそろえる | 3.3・3.4 |
 | 決め 12 | 台本の無い応答（204・空の台本）に宛先が在っても送らない。204 の宛先は記録もしない | 再生し終える台本が無い。204 の宛先は、kanade に届く前に応答ごと捨てられる | 2.5・6.3 |
@@ -112,7 +112,7 @@ SSP で測れば決まるのは、決め 3・4・5・6・7・11・12・13〜15 �
   - `OnTranslate` の Reference1 と `OnOtherGhostTalk` の Reference2 の `communicate`（ゴーストからの分）。
   - 受け手の descript の `sstp.allowcommunicate`（ゴースト同士のコミュニケートの分だけ）。
   - 応答の `Marker` と `MarkerSend` の読み取りと、マーカーへ出す文字列の受け渡し。描くのは `balloon-markers`。
-  - SHIORI/2.x の相手とのコミュニケートと顔ぶれの通知。**持ち主は本 spec。SSP で測ってから要件・設計・タスクを足す。**
+  - SHIORI/2.x の相手とのコミュニケートと顔ぶれの通知。**持ち主は本 spec。SSP で測ってから要件・設計・タスクを足す。**本 spec で続けるか分けるかは、測った後に開発者が決める。
   - 届かなかったときの記録・決定論のテスト・実機の確かめ・網羅台帳と `doc/COMPAT_ARCHITECTURE.md` の該当の行。
 - **Out of scope**:
   - 利用者の入力欄からの `OnCommunicate`（`balloon-communicatebox`）。
