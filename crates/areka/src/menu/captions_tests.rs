@@ -5,7 +5,7 @@
 //! 1 回の表示につき 1 行であること・上限超過（`Timeout`）で全件が既定名になること・
 //! 表示可否が `0` のときだけ抑止されること・問い合わせない 3 名が運行の許可表に無いこと。
 //!
-//! 期待値はすべて書き下した値で、対応表や [`Frame::ORDER`] から導かない（表を書き換えたら
+//! 期待値はすべて書き下した値で、対応表や [`Frame::ALL`] から導かない（表を書き換えたら
 //! 赤になるように）。ただし「問い合わせない 3 名」だけは運行（kanade）の本物の許可表と
 //! 突き合わせる——写しを置くと、許可表が増えた日に気付けないからである。
 
@@ -22,6 +22,7 @@ use crate::menu::{ItemBody, MenuItem};
 /// 文言にリソースを使う葉の項目。
 fn leaf(label: &str, resource: Option<&'static str>) -> MenuItem {
     MenuItem {
+        icon: None,
         label: label.to_string(),
         caption_resource: resource,
         enabled: true,
@@ -33,6 +34,7 @@ fn leaf(label: &str, resource: Option<&'static str>) -> MenuItem {
 /// 子項目を持つ見出し。
 fn submenu(label: &str, resource: Option<&'static str>, children: Vec<MenuItem>) -> MenuItem {
     MenuItem {
+        icon: None,
         label: label.to_string(),
         caption_resource: resource,
         enabled: true,
@@ -102,13 +104,13 @@ fn visibility_of(outcome: ResourceOutcome) -> (Visibility, Vec<String>) {
     (interpreted.visibility, lines)
 }
 
-/// 対応表は枠の数と同じ長さで、[`Frame::ORDER`] の順に各枠の組と、置き場の 3 枠と「すべて終了」
-/// （SHIORI のリソース名を持たない）を並べる。
+/// 対応表は枠の数と同じ長さで、[`Frame::ALL`] の順に各枠の組を並べる。
+/// SHIORI のリソース名を持たないのは、交代モードと置き場の 3 枠である。
 #[test]
 fn frame_captions_table_is_the_sixteen_rows() {
     assert_eq!(
         FRAME_CAPTIONS.len(),
-        Frame::ORDER.len(),
+        Frame::ALL.len(),
         "枠を増やしたら対応表も同時に増やす"
     );
     assert_eq!(
@@ -157,12 +159,15 @@ fn frame_captions_table_is_the_sixteen_rows() {
             ),
             (Some("inforootbutton.caption"), Frame::Info, "情報"),
             (Some("closebutton.caption"), Frame::Close, "終了"),
-            (None, Frame::CloseAll, "すべて終了"),
+            (Some("quitbutton.caption"), Frame::CloseAll, "すべて終了"),
         ]
         .as_slice()
     );
-    for (i, frame) in Frame::ORDER.iter().enumerate() {
-        assert_eq!(FRAME_CAPTIONS[i].1, *frame, "対応表は枠の並び順に並べる");
+    for (i, frame) in Frame::ALL.iter().enumerate() {
+        assert_eq!(
+            FRAME_CAPTIONS[i].1, *frame,
+            "対応表は枠の判別値の順に並べる"
+        );
     }
 }
 
@@ -211,7 +216,7 @@ fn visible_resource_is_chosen_by_scope() {
     assert!(visible_resource_for(2).is_allowed());
 }
 
-/// 問い合わせない 3 名は運行の許可表に 1 つも無く、引く 10 名はすべて許可表にある。
+/// 問い合わせない 3 名は運行の許可表に 1 つも無く、引く項目名はすべて許可表にある。
 #[test]
 fn unqueried_resources_are_absent_from_the_real_allow_table() {
     assert_eq!(
