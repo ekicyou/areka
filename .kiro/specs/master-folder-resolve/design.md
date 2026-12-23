@@ -446,7 +446,8 @@ impl GhostSession {
 |---|---|
 | `readme/opener.rs` `runner_of` | `GhostPlace.master` を `home().master()` の絶対パスにする |
 | `menu/readme_window.rs` `sources` | `ghost_descript` を `home().descript()` にする。説明書のファイルを探す所は変えない |
-| `reactor/seat_icons.rs`・`icon_image.rs` | 席の `cfg.home` を受け取り、`GhostPlace { master, root }` を作る。探す順は変えない |
+| `reactor/seat_icons.rs`・`icon_image.rs` | `icon_image::resolve` は `&GhostHome` を受け取り、`GhostPlace { master, root }` を作る。通知領域は席の `cfg.home` を渡す。探す順は変えない |
+| `reactor/desk.rs`（メニューの一覧のアイコン・`popup-menu-redesign` が追加） | 起動していないゴーストも並ぶので、席の値は使えない。一覧の絵を解く所で `GhostHome::locate(dir)` を呼ぶ。`icon` の値も目録の走査で選んだ master から来るので、同じ選び方になる。見張りの許可表に 1 行足す |
 | `update/desk.rs` | `Here` に `home` を持たせる。`target` は `descript.txt` のあるフォルダを引数で受ける |
 | `reload.rs` `reload_names` | `session.home()` で読み、失敗の記録に `home.descript()` を出す |
 | `shell_balloon_switch.rs` → `SwitchBuildRequest::Shell` | `ghost_root` の代わりに `home` を渡す |
@@ -535,9 +536,10 @@ impl GhostSession {
 
 ## 討議で決めたことと残る危険
 
-2026-12-23 の設計の討議で、開発者が 4 件とも推奨案で承認した。
+2026-12-23 の設計の討議で、開発者が 4 件とも推奨案で承認した（1・2・3・5）。4 は、その後に `main` を取り込んで分かったこと。
 
 1. **`ghost`・`shell` という名前**: 例外を設けず、どの入口でも新しい置き場を見ない。要件 2.1〜2.3 に除く条件を足した。
 2. **引数の型**: 薄い入口を残さず `&GhostHome` に替える。テストのおよそ 230 行（見積もり）を機械的に直す。残せば 100 行ほどで済む見込みだが、動いている席から選び直す誤りをコンパイルで止められない。
 3. **劇の配下の `master`（`play-package` への申し送り）**: 新しい置き場を持つ劇が、配下のゴーストを `master` という名前で置くと、起動のたびに `master_both_places` の警告が出る。使う master は正しい。`play-package` が、劇で警告を止めるかを決める。
-4. **調べる権限が無いとき**: 「あるのに読めない」に数え、起動を失敗させる。最上位に読めない `master` フォルダを持つ今までのゴーストは起動しなくなるが、読もうとしたパスが記録に出る。
+4. **`ghost-uuid` との重なり**: 先に `main` に入った `ghost-uuid` の設計は、`catalog.rs` の `master_descript_keys` に入れ物のパスを渡す。こちらが後なら `ghost_uuid_keys` も `&GhostHome` を受ける形に直し、あちらが後ならその形に合わせる。
+5. **調べる権限が無いとき**: 「あるのに読めない」に数え、起動を失敗させる。最上位に読めない `master` フォルダを持つ今までのゴーストは起動しなくなるが、読もうとしたパスが記録に出る。
