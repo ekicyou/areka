@@ -20,6 +20,8 @@ The container has only the branches it fetched, and `mcp__ccd_session_mgmt__list
 - `git ls-remote --heads origin | grep -F <short>` — a branch counts unless its PR is already merged. Compare the whole name part, not a substring (`tasktray-icon` is not `tasktray-icon-animation`).
 - `mcp__claude-code-remote__list_sessions` with `mine: true` — a non-archived session titled exactly `<short>`.
 
+**`ready` specs are not started in the cloud**, named or not: their implementation needs the Windows build, tests and measurements of the developer's PC. Skip them ("実装は Windows の PC で行う") and give `/kiro-validate-design <name>` in the report as a command to run on the PC.
+
 Sessions on the developer's PC are not visible from here; the "in flight" specs in the roadmap's wave table are never started.
 
 ## Step 3 — replacements

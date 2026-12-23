@@ -13,4 +13,4 @@
 5. push して PR を作り、スカッシュマージする。題は `docs(<名>): 要件・設計・タスク分解`。クラウドでは `gh pr` が使えないので、`cloud.md` の Step 0 の表の `gh api` を使う。
 6. `main` に入ったことを確かめて、報告して終わる。`/kiro-complete` は使わない（spec を `completed/` へ移すため）。`/kiro-impl` も始めない。
 
-実装を始める人へ: 先に `/kiro-validate-design <名>` で、今のコードとのずれを確かめて直す。
+実装を始める人へ: `/kiro-validate-design <名>` から始める。手順は `impl-ready.md`。
