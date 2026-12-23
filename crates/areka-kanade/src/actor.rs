@@ -35,6 +35,7 @@ use areka_actor::{ActorHandle, ReplySender, reply_channel, run_inbox, spawn_acto
 
 use crate::actor_sstp::{FirstReply, Folded, SstpReply, first_reply_of};
 use crate::actor_stop::{StopTerm, notify_stop, send_notice, stop_term};
+use crate::actor_talk::send_talk_command;
 use crate::change::{KanadeNotice, RaiseOutcome, TalkGap};
 use crate::msg::{
     EventId, KanadeConfig, KanadeMsg, ShioriCall, ShioriFailure, ShioriMsg, ShioriOutcome,
@@ -56,7 +57,7 @@ use crate::translate::TranslateSeams;
 /// 全て drop されると inbox が切断され body は正常終了する。
 ///
 /// # talk 再生系への送出口
-/// `sakura` は [`TalkCommand`]（`Start` / `ResolveChoice` / `CancelChoice`）の単一チャンネルである。
+/// `sakura` は [`TalkCommand`]（`Start` / `StartParallel` / `ResolveChoice` / `CancelChoice`）の単一チャンネルである。
 /// 起動系と選択解決系を別チャンネルへ分けないことが順序保存の契約であり（`areka-talk` の
 /// [`TalkCommand`] doc の前提）、kanade が投函した順序が relay ＋ dispatcher 単一 inbox を
 /// 経て FIFO で下流へ届く。選択待ちの解決を再生層の正規入力経路で行う（kanade 側にバリア状態・
@@ -486,9 +487,9 @@ struct BatchResult {
 /// [`drive_translating`] の反復本体から切り出してあるのは、[`Action`] → [`TalkCommand`] 写像を発行点
 /// （選択調停・タイムアウト解除）と切り離して実行で檻に入れられるようにするためである。
 ///
-/// # talk 指示 3 形の写像
-/// [`Action::StartTalk`]／[`Action::ResolveChoice`]／[`Action::CancelChoice`] はそれぞれ
-/// [`TalkCommand::Start`]／[`TalkCommand::ResolveChoice`]／[`TalkCommand::CancelChoice`] へ
+/// # talk 指示 4 形の写像
+/// [`Action::StartTalk`]／[`Action::StartParallel`]／[`Action::ResolveChoice`]／[`Action::CancelChoice`] は
+/// それぞれ同じ名前の [`TalkCommand`]（`StartTalk` は [`TalkCommand::Start`]）へ
 /// **そのまま包んで**同一チャンネルへ送出する（値の解釈・書き換えをしない）。起動系と解決系を
 /// 別チャンネルへ分けないことが順序保存の契約であり、状態機械が 1 バッチで並べた順序が
 /// そのまま下流で観測される。送出失敗は [`send_talk_command`] が `error!` を残し**運行は継続**
@@ -522,6 +523,9 @@ fn execute_batch(
         match action {
             Action::StartTalk(start) => {
                 send_talk_command(sakura, TalkCommand::Start(start));
+            }
+            Action::StartParallel(start) => {
+                send_talk_command(sakura, TalkCommand::StartParallel(start));
             }
             Action::ResolveChoice { talk_id, id } => {
                 send_talk_command(sakura, TalkCommand::ResolveChoice { talk_id, id });
@@ -896,31 +900,6 @@ fn round_trip(
     }
 }
 
-/// talk 再生系へ [`TalkCommand`] を送出する**唯一の実行点**。
-///
-/// 送出失敗（sakura／中継の切断）は `error!`（event=`talk_command_send_failed`）を残したうえで
-/// **運行を継続する**——当該指示は不成立（起動なら talk が起きず TalkDone も来ない・解決なら
-/// バリアが解けない）だが、選択・再生の失敗でゴーストを終了させないという既存の起動失敗規律と
-/// 同一の扱いである。
-/// 種別は `kind` フィールドで区別でき、沈黙の失敗経路は持たない。
-fn send_talk_command(sakura: &Sender<TalkCommand>, command: TalkCommand) {
-    let (kind, talk_id) = match &command {
-        TalkCommand::Start(start) => ("start", start.talk_id.0),
-        TalkCommand::StartParallel(start) => ("start_parallel", start.talk_id.0),
-        TalkCommand::ResolveChoice { talk_id, .. } => ("resolve_choice", talk_id.0),
-        TalkCommand::CancelChoice { talk_id } => ("cancel_choice", talk_id.0),
-    };
-    if sakura.send(command).is_err() {
-        tracing::error!(
-            target: "kanade",
-            event = "talk_command_send_failed",
-            kind = %kind,
-            talk_id = talk_id,
-            "talk 指示の送出に失敗（再生系切断）——当該指示は不成立・運行は継続"
-        );
-    }
-}
-
 #[cfg(test)]
 #[path = "actor_tests.rs"]
 pub(crate) mod tests;
@@ -984,6 +963,11 @@ mod liveness_tests;
 #[cfg(test)]
 #[path = "actor_move_complete_tests.rs"]
 mod move_complete_tests;
+
+// パラレルの開始の命令への写しと順の檻。
+#[cfg(test)]
+#[path = "actor_talk_tests.rs"]
+mod talk_tests;
 
 #[cfg(test)]
 #[path = "actor_boot_choice_tests.rs"]

@@ -174,7 +174,7 @@ fn untranslated_script_keeps_its_source_for_the_script_log_label() {
         let (actions, returned) = start_next(&mut state).expect("列に台本が在る");
         assert_eq!(returned, source);
         assert!(state.translate.is_none());
-        let events = capture(|| script_log::record(&config(), &actions, Some(&returned)));
+        let events = capture(|| script_log::record(&config(), &actions, None, Some(&returned)));
         let labels: Vec<_> = events
             .iter()
             .filter(|e| e.target == script_log::TARGET)

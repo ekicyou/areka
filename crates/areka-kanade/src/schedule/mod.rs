@@ -58,6 +58,8 @@ pub(crate) mod log_capture;
 pub(crate) mod mouse_events;
 pub(crate) mod move_complete;
 pub(crate) mod other_ghost;
+/// パラレルの 1 本の入口の分けと開始。
+mod parallel;
 /// post の出口の規則（`step` の入口の控えと、出口で通す規則の順）。
 mod post_settle;
 /// SHIORI の資源の名前（固定の名前と番号つきの名前）。
@@ -241,7 +243,12 @@ fn step_with(
     talk_gap::observe(&mut state, marked_reply);
     actions.extend(talk_record::observe_boot_talk(&mut state));
     balloon_events::settle(&mut state, &actions);
-    script_log::record(config, &actions, queued_source.or(talk_source).as_ref());
+    script_log::record(
+        config,
+        &actions,
+        talk_source.as_ref(),
+        queued_source.as_ref(),
+    );
     (state, actions)
 }
 

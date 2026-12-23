@@ -246,7 +246,7 @@ pub(crate) struct State {
     pub phase: Phase,
     /// 直近 Tick の注入時刻（Tick 受領ごとに更新・close 期限計算の基準）。
     pub last_now: Option<TimePoint>,
-    /// talk_id 採番カウンタ（単調増番・再利用しない・StartTalk 生成時にインクリメント）。
+    /// talk_id 採番カウンタ（単調増番・再利用しない・再生の開始を作るたびにインクリメント）。
     pub next_talk_id: u64,
     /// boot 中・active talk 中に受領した close 指示の保留。
     pub pending_close: Option<CloseReason>,
@@ -306,7 +306,7 @@ pub(crate) struct State {
 impl State {
     /// 初期運行状態（[`Phase::Idle`]・Tick 未受領・採番カウンタ 1・保留 close なし・選択帳簿なし）。
     ///
-    /// `next_talk_id` は 1 起点の単調増番であり、StartTalk 生成のたびにインクリメントし
+    /// `next_talk_id` は 1 起点の単調増番であり、再生の開始を作るたびにインクリメントし
     /// 再利用しない（[`crate::talk::TalkId`] の一意性契約）。
     pub(crate) fn initial() -> State {
         State {
@@ -435,6 +435,10 @@ pub(crate) enum Action {
     /// unload 発行（同上）。
     ShioriUnload,
     StartTalk(StartTalk),
+    /// パラレルの 1 本の開始（→ [`TalkCommand::StartParallel`](crate::talk::TalkCommand)）。
+    ///
+    /// 主のトークの開始を数える決まりに紛れ込まないよう、[`Action::StartTalk`] と別の腕にする。
+    StartParallel(StartTalk),
     /// リソース照会結果を注入クロージャ（[`resources::ResourceSink`]）へ**同期的に**渡す
     /// （prefetch）。シェルが sink を呼ぶ副作用指示であり、sink が返るまで次段（OnFirstBoot）
     /// へ進まない。リソース照会は talk を生成しない——結果を StartTalk へ流さず sink へ渡すのみ。

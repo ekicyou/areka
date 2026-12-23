@@ -95,6 +95,7 @@ impl Drive {
 fn kind(action: &Action) -> String {
     match action {
         Action::StartTalk(_) => "StartTalk".to_string(),
+        Action::StartParallel(_) => "StartParallel".to_string(),
         Action::ShioriRequest(ShioriCall::Get { id, .. }) => format!("Get:{}", id.as_str()),
         Action::ShioriRequest(ShioriCall::Notify { id, .. }) => format!("Notify:{}", id.as_str()),
         Action::ResolveChoice { .. } => "ResolveChoice".to_string(),
