@@ -295,3 +295,8 @@ Research Needed:
 - 頁のスクリプトの順の検査と、`extra-ghost` の見張りは、試作に入れていない。
 - winget の 5 つの動き（design.md の「winget の確かめ」）。
 - GitHub Actions の上での走り。初めての走りは PR になる。
+
+## 設計の討議で決めた事（2026-12-24）
+
+- **版の印の直し手**: 予定の版を動かした spec か棚卸が直す。予定を動かした人が事情を知っていて、`/release` の手順も変わるファイルも増えない。
+- **`doc/pasta-profile.md`**: 注記を付けて `doc/archive/` へ移す。`doc/README.md` の「`doc/archive/` の外の文書はどれも今も効く」という決まりに、例外を作らずに済む。

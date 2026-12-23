@@ -203,4 +203,4 @@
 5. The プロジェクトの決まり shall まだ公開していない機能の説明に版の印を付けることを定める
 6. The プロジェクトの決まり shall 未着手の spec の「`dist/README.txt` に書く」を「マニュアルの章に書く」と読み替えることを 1 か所で定める
 7. Where スキルの手順が利用者向けの説明の場所として `dist/README.txt` だけを挙げている, the スキルの手順 shall マニュアルも対象に含める
-8. The `doc/pasta-profile.md` shall 今のぱすたさんとは人物と絵が合わない古い文書だという注記を先頭に持つ
+8. The `doc/pasta-profile.md` の文書 shall 古い文書の置き場 `doc/archive/` に在り、今のぱすたさんとは人物と絵が合わない古い文書だという注記を先頭に持つ

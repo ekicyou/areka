@@ -17,7 +17,7 @@
 ### Non-Goals
 - requirements.md の Out of scope に挙げた物の全部。
 - テーマの着せ替え、独自の CSS、npm の依存、全体テスト（`tools/test-all.ps1`）への組み込み。
-- `/release` の手順の追加（版の印を見直す段を含む。末尾の「Open Questions」を参照）。
+- `/release` の手順の追加（版の印を見直す段を含む。「版の印」を参照）。
 
 ## Boundary Commitments
 
@@ -142,9 +142,9 @@ book/
 | `dist/winget/Areka.Areka.Portable.locale.{ja-JP,en-US}.yaml` | `InstallationNotes` の最後にマニュアルの URL を足す |
 | `.kiro/steering/structure.md` | 「文書の置き場」に `book/` の例外と、利用者向けの説明の決まりを足す |
 | `.kiro/steering/roadmap.md` | 「説明を書く場所」（110 行）を `structure.md` への案内 1 行にする。「許す重なり」に `book/src/` の別々の節を足す |
-| `doc/README.md` | 「決まり」に `book/` の例外を足す。「`doc/archive/` の外は今も効く文書」という決まりに、`pasta-profile.md` だけの例外を足し、その行を注記つきの古い文書だと分かる文にする |
-| `.kiro/steering/product.md` | `doc/pasta-profile.md` を案内する 1 か所に、古い文書だと添える |
-| `doc/pasta-profile.md` | 先頭に古い文書だという注記を足す |
+| `doc/README.md` | 「決まり」に `book/` の例外を足す。一覧から `pasta-profile.md` の行を消し、前の名前の表の行き先を `doc/archive/pasta-profile.md` に替える |
+| `.kiro/steering/product.md` | 「詳細」の一覧から `doc/pasta-profile.md` を消す |
+| `doc/pasta-profile.md` | `doc/archive/pasta-profile.md` へ移し、先頭に古い文書だという注記を足す。`roadmap.md` と `doc/ideas/novel-platform.md` に在る過去の作業の記録は直さない。移した後に `cargo test -p log-capture-kit --test doc_tree_guard_test` を通す |
 | `doc/COMPAT_ARCHITECTURE.md` | SSP と同時に起動しない注意の場所を示す 1 か所を、`dist/README.txt` から `book/src/usage-folders.md` へ替える |
 | `.claude/skills/kiro-next/SKILL.md` | 古い記述を探す対象と、許す重なりに `book/src/` を足す（103・120 行） |
 | `.claude/skills/release/procedure.md` | 2.2 の「CRLF」を実物に合わせて「LF」に直す。手順は変えない |
@@ -454,6 +454,7 @@ BOM つき UTF-8・LF・`■` の見出しを保つ。文は今までどおり�
 - 置く場所は、節の全体なら見出しのすぐ下の段落の頭、一部だけなら段落・箇条書き・表のセルの頭。見出しには入れない。
 - 書く版は、その説明が `main` に入る時点で次に出す予定の版。
 - 0.4.0 までの機能には付けない。版が公開された後も消さない。
+- 予定と違う版で出ることになったら、版の列を動かした spec か棚卸で印を直す。`/release` の手順には足さない。
 
 ### 章の仕上げ
 
@@ -487,7 +488,7 @@ BOM つき UTF-8・LF・`■` の見出しを保つ。文は今までどおり�
 **`structure.md` に足す決まり**（基準はここ 1 か所）
 - 利用者向けの説明は `book/src/` のマニュアルの章に書く。文書の置き場は `doc/` だけという決まりの例外。
 - 利用者に見える動きを変える spec は、着地までに章を直す。`dist/README.txt` に残る起動・終了・最初の手当て・起動オプションの 1 行・記憶の置き場・同梱物に関わるときは、その行も直す。
-- まだ公開していない機能には版の印を付ける。付け方は `book/AUTHORING.md`。
+- まだ公開していない機能には版の印を付ける。付け方は `book/AUTHORING.md`。出す版の予定を動かした spec か棚卸は、印も直す。
 - 未着手の spec の文書に「`dist/README.txt` に書く」とあれば、「マニュアルの章に書く」と読み替える。
 
 ## Error Handling
@@ -600,10 +601,9 @@ graph TD
 | 11.3 | winget の案内文 |
 | 11.4, 11.5, 11.6 | `structure.md` に足す決まり |
 | 11.7 | `kiro-next` の `SKILL.md` |
-| 11.8 | `doc/pasta-profile.md` |
+| 11.8 | `doc/archive/pasta-profile.md` |
 
-## Open Questions / Risks
+## Risks
 
-- **OPEN QUESTION 1: 版の印に書いた版と、実際に出た版が違ったとき**。0.4.5 の予定で印を付けた機能が、先に 0.4.1 で出ることがある。仮の決め: `/release` の手順は変えず、版の列を動かした spec か棚卸で印を直す。`/release` で毎回直すと決めるなら、版上げの手順に「出す版より大きい印を探して直す」段と、変わってよいファイルの一覧への追加が要る。
 - **RISK: 相談や下読みの返事が遅れる**。3 は後の章の全部が待つので、器と並べて早く送る。待つ間に、章ごとの事実の突き合わせ・絵を撮ること・6 の入口と決まりを進める。
 - **RISK: mdBook の版を上げると検索が壊れる**。版を固定し、上げたときは検査が見つける。読み込みの順が原因の壊れ方は、頁のスクリプトの順の検査が見つける。
