@@ -262,7 +262,7 @@ crates/wintf/src/ecs/layout/hit_test/
 - `crates/areka-emo-compose/src/look_apply.rs`（868 行）— 書き出す計画の `base_origin` を `None` にする（1 行）。
 - `crates/areka-emo-compose/src/world.rs`（581 行）— `bind_box_stacks`（束縛の後に `covered` を埋めた表を載せる）と `box_stack(surface_id)`。
 - `crates/areka-emo-compose/src/lib.rs` — 公開する型の追加。
-- `crates/areka-emo-compose/src/{boxes_tests.rs, boxes_nesting_tests.rs}` — `ElementBelowImage` を確かめるテスト 2 本を外す（足さない）。`DrawPlan` を直に組むテスト（約 20 か所。どのファイルも 800 行未満）に欄を 1 行ずつ足す。
+- `crates/areka-emo-compose/src/{boxes_tests.rs, boxes_nesting_tests.rs}` — `ElementBelowImage` を確かめるテスト 2 本の報告の期待値を「無し」に、同じ番号に画像と箱を置くテスト 1 本の報告の期待値を `ElementNumberShared` 1 件に変える（足さない）。`DrawPlan` を直に組むテスト（約 20 か所。どのファイルも 800 行未満）に欄を 1 行ずつ足す。
 - `crates/areka-emo-present/src/mount.rs`（373 行）— 層 1 以降の実体を作って窓の子へ挿す `use_layers` を足す。可視・当たり・配置・片付けを全部の層へ配る。一番奥の層の実体を答える口はそのまま。
 - `crates/areka-emo-present/src/presenter/show.rs`（545 行）— 節の写しを `LayerStack` 経由にする（分けていなければ今と同じ 1 回の `sync`）。
 - `crates/areka-emo-present/src/presenter/hit.rs`（180 行）— `alpha_hits` を、見えている層のどれかが当たるかに変える。
@@ -394,7 +394,7 @@ flowchart TD
 | 10.2 | 試験用シェル | 文書・検体・測り | `shell-balloon-order` | — |
 | 10.3 | 決定論的なテスト | テスト | Testing Strategy | — |
 | 10.4 | 基準ごとに 1 本 | テスト | Testing Strategy の表 | — |
-| 10.5 | 既存の箱のテスト | テスト | 期待値を変える 2 本を列挙 | — |
+| 10.5 | 既存の箱のテスト | テスト | 報告の期待値を変える 3 本を列挙 | — |
 | 10.6 | 箱の無いシェルのテスト | テスト | 期待値を変えない | — |
 
 ## Components and Interfaces
@@ -935,7 +935,7 @@ pub(crate) fn box_receiving_point<'a>(
 
 ### 既存のテスト（要件 10.5・10.6）
 
-- 期待値を変える（外す）のは、最初の版の縮めを確かめる 2 本だけ: `boxes_tests.rs` の `ElementBelowImage` のテスト（729 行目付近）と `boxes_nesting_tests.rs` のもの（167 行目付近）。
+- 期待値を変えるのは、報告の期待値の 3 本だけ: `ElementBelowImage` を期待する 2 本（`boxes_tests.rs` の 729 行目付近と `boxes_nesting_tests.rs` の 167 行目付近）は「無し」へ、同じ番号に画像 3 行と箱 3 つを置く `boxes_tests.rs` の 1 本（539 行目付近）は `ElementNumberShared` 1 件へ変える（要件 2.3 が足す警告）。箱の置き場所と並びの期待値は変えない。
 - 窓の子の並びのテスト（`actor_box_sync_tests.rs` 517 行目付近・`actor_box_present_tests.rs` 343 行目付近・`marker_surface_tests.rs` 137 行目付近）は、検体 `shell-balloon` に箱より手前の絵が無いので、期待値を変えない。
 - `DrawPlan` を直に組むテストには欄 `base_origin: None` を足す（期待値は変えない）。
 
