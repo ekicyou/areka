@@ -266,7 +266,7 @@ fn a_choice_can_still_be_answered_after_the_parallel() {
     assert_not_logged(&events, "choice_rejected_no_wait");
 }
 
-/// `Tag` つきでも届いた時点では完了を決めず、主のトークの控えにも触らない。
+/// `Tag` つきでも届いた時点では完了を決めずに札を番号で持ち、主のトークの控えにも触らない。
 #[test]
 fn a_tagged_parallel_decides_nothing_on_arrival() {
     let mut state = steady(active(3, "OnTest"));
@@ -287,6 +287,12 @@ fn a_tagged_parallel_decides_nothing_on_arrival() {
     only_parallel(&actions);
     assert!(decided_completions(&state, &actions).is_empty());
     assert_eq!(state.completes.playing, playing);
+    let held: Vec<_> = state.completes.parallel.iter().collect();
+    let ticket = PostTicket {
+        command: "SEND".into(),
+        tag: "t1".into(),
+    };
+    assert_eq!(held, [(&TalkId(10), &ticket)]);
 }
 
 /// 外から頼まれたイベントの返事は、`nobreak` でも列へ入れずに始め、頼み手の出どころを応答のレベルで下げる。

@@ -181,7 +181,7 @@
   - _Dispatch: standard — 挨拶ごとに合流する道が違う_
   - _Requirements: 7.2, 7.5_
 
-- [ ] 5.5 `Tag` つきのパラレルの 1 本の完了を、流れの終わりで知らせる
+- [x] 5.5 `Tag` つきのパラレルの 1 本の完了を、流れの終わりで知らせる
   - 札を流れの番号で覚え（上限なし）、流れが終わったら `completed`、止められたら `interrupted` で `OnHostComplete` を送る。届いた時点では送らない
   - ゴーストを降ろす時に残っている札は `interrupted` で決める。主のトークの札には触らない
   - 終わり・止まり・降ろす時・札なしの 4 つの場合と、2 本の札が混ざらないことを固定するテストが緑
@@ -292,3 +292,4 @@
 - 5.2: `parallel::split_reply` は、パラレルの返事を「台本なし」と `StartParallel` に分ける。5.4 の挨拶の返事にも使える。出どころは `ScriptOrigin::GHOST` なので、頼み手の出どころが要る 5.3 は `start_if` を直に呼ぶ。`steady.rs` は 954 行。areka crate 全体は同じコードで 2200 件緑。
 - 5.3: `Tag` つきのパラレルの札は、5.5 までは `sstp::on_send` の早い戻りで捨てている（知らせは出ない）。5.5 はその戻りの前で札を覚え、`a_tagged_parallel_decides_nothing_on_arrival` に札を持っていることの確かめを足す。`OnHostComplete` の返事は、設計の条件（相が生きている）どおり、終了・切り替えの保留の間でも始まる。areka crate 全体は同じコードで 2200 件緑（その後の変更はコメントだけ）。
 - 5.4: 段の在る挨拶は続きの段を送らないので、`split_reply` でなく `start_if`／`start_and_unload` を使う。記録 `parallel_greeting_unload` と `change_yielded_parallel_start` を足した（今の記録は「204」と書いているため）。areka crate 全体は同じコードで 2200 件緑。
+- 5.5: 残っている札は、終了・切り替えが始まった時（生きている相を出る時）に `interrupted` で決める（設計の文のとおり・`OnClose`／`OnGhostChanging` より前）。流れはその後も挨拶の間は続くので、挨拶の間に最後まで流れた時や、切り替えが取り消された時は、知らせが `interrupted` のまま流れは終わりまで続く。開発者へ報告する。

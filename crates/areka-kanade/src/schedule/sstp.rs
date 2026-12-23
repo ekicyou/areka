@@ -117,8 +117,9 @@ pub(crate) fn accepts(state: &State) -> bool {
 ///
 /// パラレルの 1 本でない `nobreak` なら [`queue_send`] へ。受け付けないなら状態を変えず `debug!`（`sstp_not_accepted`）を残し、
 /// post なら捨てる（[`drop_post`]）。受け付けたら台本から CR・LF・NUL を取り除き、パラレルの 1 本なら
-/// 枠・帳簿・列に触らず、翻訳もせずに strict の印と送り手を書いた開始だけを返す。そうでなければ
-/// 共通の手で採番・枠の差し替え（古い番号と選択肢の帳簿を控えへ）をし、再生の開始に strict の印と送り手を書き、
+/// 枠・帳簿・列に触らず、翻訳もせずに strict の印と送り手を書いた開始だけを返す
+/// （控えが在れば番号で覚え、結果は流れの終わりで決める）。そうでなければ共通の手で
+/// 採番・枠の差し替え（古い番号と選択肢の帳簿を控えへ）をし、再生の開始に strict の印と送り手を書き、
 /// 控えが在れば再生中の控えに置き、翻訳へ預ける（0 文字か `notranslate` なら預けずに再生の開始を
 /// そのまま返す）。旧トークの後始末は定常の置き換えと同じく dispatcher と
 /// [`super::balloon_events::settle`] に任せる。
@@ -141,6 +142,9 @@ pub(super) fn on_send(mut state: State, script: String, ask: SstpAsk) -> (State,
     mark_sender(&mut start, &ask.sender);
     tracing::info!(target: "kanade", event = "sstp_send_started", command = "SEND", tagged = ask.ticket.is_some(), talk_id = talk_id.0, strict = ?ask.strict, parallel = parallel.then_some(true), "外からの台本を新しいトークとして始める");
     if parallel {
+        if let Some(ticket) = ask.ticket {
+            state.completes.parallel.insert(talk_id, ticket);
+        }
         return (state, vec![start]);
     }
     if let Some(ticket) = ask.ticket {
