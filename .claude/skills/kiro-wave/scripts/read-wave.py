@@ -59,6 +59,14 @@ def read_models(text):
     return models
 
 
+def table_specs(sec, wave):
+    """Specs of the wave's row ("| **C1**… | ① `name`… |") in the wave table."""
+    for l in sec:
+        if l.startswith(f"| **{wave}**"):
+            return re.findall(r"[①-⑳] `([a-zA-Z0-9-]+)`", l.split(" | ")[1])
+    return []
+
+
 def docs_only(text):
     """Specs listed in a start-command block of the wave section whose caption (the
     block's first line) says 文書だけ, the outlined waves included."""
@@ -122,6 +130,12 @@ def read_wave(text):
             warns.append(f"{s}: not a start line; /kiro-wave does not start it, run it by hand")
     if release and specs:
         raise ValueError("the code block mixes /release with specs")
+    block = [l.split() for l in sec[open_ + 1:close]]
+    listed = {key(w[1]) for w in block if len(w) > 1 and w[0].startswith("/")}
+    wave = next((w[1] for w in block if len(w) > 1 and w[0] == "Wave"), None)
+    for name in table_specs(sec, wave):
+        if key(name) not in listed:
+            warns.append(f"{name}: in the wave table but not in the code block; not started")
     if not specs and not release:
         raise ValueError("the code block lists no /kiro-start, /kiro-validate-design or /release command")
     return m.group(0), specs, warns, release
@@ -131,7 +145,7 @@ SAMPLE = """# Roadmap
 ## ウェーブ編成（着手順の正本・2026-01-02 棚卸㉙）
 | Wave | ユニット | 開始コマンド | 根拠 |
 |---|---|---|---|
-| **C1** | x | `/kiro-start areka-P0-<名>` | y |
+| **C1**（3 本） | ① `a-spec`（v0.1.0） ② `e-spec` ③ `lost-spec`（v0.1.0） | `/kiro-start areka-P0-<名>` | ① `crates/x` |
 
 **C1 の開始コマンド**:
 
@@ -184,7 +198,7 @@ def self_test():
     assert date == "2026-01-02", date
     assert specs == [("Fable", "b-spec", ""), ("Opus", "areka-P0-a-spec", ""), ("Opus", "b-ready", " impl"),
                      ("Fable", "c-spec", ""), ("Fable", "f-ready", " impl")], specs
-    assert len(warns) == 2 and warns[0].startswith("/kiro-design e-spec") and warns[1].startswith("c-spec"), warns
+    assert len(warns) == 3 and warns[2].startswith("lost-spec: in the wave table") and warns[0].startswith("/kiro-design e-spec") and warns[1].startswith("c-spec"), warns
     rel = SAMPLE_RELEASE
     assert read_wave(rel)[1:] == ([], [], "0.1.0"), read_wave(rel)
     assert docs_only(SAMPLE) == set(), docs_only(SAMPLE)
