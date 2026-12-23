@@ -13,7 +13,7 @@ use std::time::Duration;
 //   ClearAll@0 / Emote{10}@0 / hello@0(D=250ms) / Wait@250ms / Choice@350ms(id=targetA) /
 //   Barrier@350ms（選択待ち）。占有 horizon=350ms。barrier が**最終 horizon 要素**（menu
 //   ケース）ゆえ、Tick で barrier 到達後に解決すると、既に開始からの経過 ≥ horizon
-//   で **その場で** 完了する（次 Tick を待たない・settle_after_tick と同型の後始末を共用）。
+//   で **その場で** 完了する（次 Tick を待たない・settle の後始末を共用）。
 
 const MENU_SCRIPT: &str = r"\s[10]hello\_w[100]\q[選択A,targetA]\e";
 
@@ -475,7 +475,7 @@ fn choice_waiting_display_end_is_first_tick_origin_plus_horizon() {
 /// **ちょうど 2 通**が同一ポートを因果順で流れ、3 通目は存在しない（ポート disconnect で確定）。
 ///
 /// 既存挙動の保存も同時に固定する: 残台本なしのメニュー形は解決の**その場で** settle し、
-/// 追加 `Tick` なしに `Ended` へ到達する（`on_resolve_choice` の即 settle）。
+/// 追加 `Tick` なしに `Ended` へ到達する（選択を解いた `handle` が続けて進める）。
 #[test]
 fn choice_waiting_is_not_renotified_after_resolve_and_done_follows() {
     let (done_tx, done_rx) = mpsc::channel::<TalkNotice>();

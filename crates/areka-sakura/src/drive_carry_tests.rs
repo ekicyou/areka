@@ -325,3 +325,44 @@ fn strict_findings_are_recorded_when_an_early_pick_ends_the_talk() {
     let points: Vec<String> = records(&events).into_iter().map(|(p, _)| p).collect();
     assert_eq!(points, ["CommandUnhandled", "ReadUnknownTag"]);
 }
+
+/// 始める手は何も配らず、進める手は 1 件ずつ配り、完了は後始末をするまで知らせない。
+/// 覚えた選択で区切りを解いた後始末は、続きを自分で進めず呼び手へ戻す。
+#[test]
+fn settling_an_early_pick_leaves_the_rest_to_the_caller() {
+    let mut rig = Rig::started(r"\CXX", Some(&["a"]), false);
+    assert!(rig.pick("a").is_continue());
+    assert_eq!(rig.driver.next_due(), None);
+
+    assert!(rig.driver.begin(at_ms(0)).is_continue());
+    assert_eq!(rig.driver.next_due(), Some(at_ms(0)));
+    assert_eq!(rig.log(), [""; 0]);
+
+    let late = at_ms(LATE);
+    while rig.driver.step(late) == StepOutcome::Delivered {}
+    assert_eq!(rig.log(), ["XX"]);
+    assert_eq!(rig.driver.next_due(), None);
+
+    assert!(rig.driver.settle().is_continue());
+    assert!(rig.driver.next_due().is_some_and(|due| due <= late));
+    assert_eq!(rig.notices(), []);
+
+    assert_eq!(rig.driver.step(late), StepOutcome::Completed);
+    assert_eq!(rig.notices(), []);
+    assert_eq!(rig.log(), ["XX"]);
+
+    assert!(rig.driver.settle().is_break());
+    assert_eq!(rig.notices(), [done(TalkEndReason::Ended)]);
+    assert_eq!(rig.log(), ["XX", "ended"]);
+    assert_eq!(rig.driver.next_due(), None);
+}
+
+/// 待ちを残す関数は、最初の刻みの前は引き継いだ列、始まった後は今残っている列を返す。
+#[test]
+fn keep_choices_returns_the_remaining_choices() {
+    let mut rig = Rig::started(r"\C\q[own,own]XX", Some(&["a"]), false);
+    assert_eq!(rig.driver.keep_choices(), [choice("a")]);
+    assert!(rig.tick(0).is_continue());
+    assert_eq!(rig.driver.keep_choices(), [choice("a"), choice("own")]);
+    assert_eq!(rig.log(), ["kept", "XX", "kept"]);
+}
