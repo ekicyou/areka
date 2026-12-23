@@ -13,6 +13,9 @@ mod play_tests;
 #[path = "core_random_tests.rs"]
 mod random_tests;
 #[cfg(test)]
+#[path = "core_seek_tests.rs"]
+mod seek_tests;
+#[cfg(test)]
 #[path = "core_sound_tests.rs"]
 mod sound_tests;
 
@@ -39,7 +42,7 @@ pub(crate) struct Core {
     /// 音が一覧に在る間は、必ず在る。
     pub(super) output: Option<Box<dyn Output>>,
     pub(super) sounds: BTreeMap<SoundId, SoundEntry>,
-    /// もう終わった音の、絞り終えたら壊す voice。
+    /// どの音の今の voice でもない、絞り終えたら壊す voice。
     pub(super) tapering: Vec<Tapering>,
     /// [`Bus`] の並びの順。
     pub(super) buses: [Level; 4],
@@ -147,6 +150,7 @@ impl Core {
                 reply.send(self.sound_mut(id).map(SoundEntry::pause));
             }
             Command::Resume { id, reply } => reply.send(self.resume(id)),
+            Command::Seek { id, to, reply } => self.seek(id, to, reply),
             Command::SetVolume { id, volume, reply } => {
                 reply.send(self.sound_mut(id).map(|sound| {
                     sound.volume = Ramp::fixed(volume);
@@ -192,13 +196,22 @@ impl Core {
 
     fn on_reader(&mut self, event: ReaderEvent) {
         match event {
-            ReaderEvent::Opened { id, info, .. } => {
-                if let Some(sound) = self.sounds.get_mut(&id) {
-                    sound.source = Some(info);
-                }
-            }
-            ReaderEvent::Block { id, block, .. } => self.receive_block(id, block),
-            ReaderEvent::SeekDone { .. } => {}
+            ReaderEvent::Opened {
+                id,
+                info,
+                looping,
+                start,
+            } => self.opened(id, info, looping, start),
+            ReaderEvent::Block {
+                id,
+                generation,
+                block,
+            } => self.receive_block(id, generation, block),
+            ReaderEvent::SeekDone {
+                id,
+                generation,
+                result,
+            } => self.seek_done(id, generation, result),
             // 記録は、読み手のスレッドが出している。
             ReaderEvent::Failed { id, kind, message } => {
                 self.finish(id, self.now, EndReason::Failed { kind, message });
@@ -208,11 +221,7 @@ impl Core {
 
     /// 番号で指された音。終わった音か知らない番号なら [`Error::NoSuchSound`]。
     pub(super) fn sound_mut(&mut self, id: SoundId) -> Result<&mut SoundEntry, Error> {
-        self.sounds.get_mut(&id).ok_or_else(|| {
-            // 終わりと行き違った命令は普通に起きるので、警告にしない。
-            tracing::debug!(sound = id.0, "[mixer] no such sound");
-            Error::NoSuchSound
-        })
+        self.sounds.get_mut(&id).ok_or_else(|| no_such_sound(id))
     }
 
     /// 書いた値を、一緒に効かせる。
@@ -223,4 +232,11 @@ impl Core {
             output.commit();
         }
     }
+}
+
+/// 番号で指された音が無いことを記録し、その誤りを返す。
+pub(super) fn no_such_sound(id: SoundId) -> Error {
+    // 終わりと行き違った命令は普通に起きるので、警告にしない。
+    tracing::debug!(sound = id.0, "[mixer] no such sound");
+    Error::NoSuchSound
 }

@@ -1,6 +1,6 @@
 //! エンジンの本体を、時計で進む出力と合成の読み手で動かすテストの道具。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, VecDeque};
 use std::io;
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
@@ -10,12 +10,14 @@ use windows_core::HRESULT;
 use super::core::Core;
 use super::{Command, Msg, ReplySender};
 use crate::output::silent::{Op, Probe, SilentOutput};
-use crate::output::{Output, OutputError, OutputEventSender, OutputFactory};
+use crate::output::{Output, OutputError, OutputEventSender, OutputFactory, VoiceId};
 use crate::reader::{ChannelLayout, SourceInfo};
 use crate::stream::{
     Block, OpenRequest, ReaderEvent, ReaderEventSender, ReaderLink, ReaderSpawner, SpawnError,
 };
-use crate::types::{EndReason, Error, Fade, FailureKind, Notice, PlayRequest, SoundId};
+use crate::types::{
+    EndReason, Error, Fade, FailureKind, Notice, PlayRequest, Position, SeekTo, SoundId,
+};
 
 /// 1 ミリ秒（100ns 刻み）。
 pub(super) const MS: i64 = 10_000;
@@ -48,6 +50,13 @@ pub(super) struct Audio {
     pub failure: Option<FailureKind>,
     /// 渡してよいブロックの数。`Rig::deliver` が増やす。
     pub delivered: usize,
+    pub info: SourceInfo,
+    /// `Rig::open` を呼ぶまで、ファイルを開き終えない。
+    pub opens_late: bool,
+    /// `Rig::answer` を呼ぶまで、シークに答えない。
+    pub seeks_late: bool,
+    /// どのシークも、この誤りで断る。
+    pub refusal: Option<Error>,
 }
 
 impl Audio {
@@ -57,7 +66,16 @@ impl Audio {
             loops_to: None,
             failure: None,
             delivered: usize::MAX,
+            info: info(),
+            opens_late: false,
+            seeks_late: false,
+            refusal: None,
         }
+    }
+
+    /// `index` 番のブロックの始まりのフレーム。
+    fn start_of(&self, index: usize) -> u32 {
+        self.blocks[..index].iter().sum::<u32>() * FRAMES
     }
 }
 
@@ -65,40 +83,104 @@ pub(super) struct Reader {
     id: SoundId,
     audio: Audio,
     events: ReaderEventSender,
+    opened: bool,
+    start: u64,
     credit: u32,
     /// 渡したブロックの数。
     pub sent: usize,
+    /// 次に渡すブロックと、その頭から飛ばすフレーム。
+    next: (usize, u32),
+    generation: u32,
+    /// まだ答えていないシークの、行き先と世代。
+    pub asked: VecDeque<(u64, u32)>,
 }
 
 impl Reader {
+    fn open(&mut self) {
+        self.opened = true;
+        if !self.audio.blocks.is_empty() {
+            // 長さ 0 のブロックは、始まりの位置では選べない。
+            if self.start != 0 {
+                self.move_to(self.start);
+            }
+            let end = self.audio.start_of(self.audio.blocks.len());
+            (self.events)(ReaderEvent::Opened {
+                id: self.id,
+                info: self.audio.info.clone(),
+                looping: self
+                    .audio
+                    .loops_to
+                    .map(|to| (self.audio.start_of(to).into(), end.into())),
+                start: self.start,
+            });
+        }
+        self.pump();
+    }
+
+    /// 音声の外なら `false` を返し、動かない。
+    fn move_to(&mut self, frame: u64) -> bool {
+        let starts = |index| u64::from(self.audio.start_of(index));
+        let index = (0..self.audio.blocks.len()).find(|&index| frame < starts(index + 1));
+        if let Some(index) = index {
+            self.next = (index, (frame - starts(index)) as u32);
+        }
+        index.is_some()
+    }
+
+    fn answer(&mut self) {
+        let (frame, generation) = self.asked.pop_front().expect("no seek was asked");
+        let result = if let Some(error) = self.audio.refusal {
+            Err(error)
+        } else if self.move_to(frame) {
+            Ok(frame)
+        } else {
+            Err(Error::OutOfRange)
+        };
+        if result.is_ok() {
+            self.generation = generation;
+        }
+        (self.events)(ReaderEvent::SeekDone {
+            id: self.id,
+            generation,
+            result,
+        });
+        self.pump();
+    }
+
+    /// これからのシークを、どれも `error` で断る。
+    pub(super) fn refuse(&mut self, error: Error) {
+        self.audio.refusal = Some(error);
+    }
+
     fn pump(&mut self) {
         let count = self.audio.blocks.len();
-        while self.credit > 0 && self.sent < self.audio.delivered {
-            let index = match self.audio.loops_to {
-                _ if self.sent < count => self.sent,
-                Some(to) => to + (self.sent - count) % (count - to),
-                None => {
-                    if let Some(kind) = self.audio.failure.take() {
-                        (self.events)(failed(self.id, kind));
-                    }
-                    return;
+        while self.opened && self.credit > 0 && self.sent < self.audio.delivered {
+            let (index, skip) = self.next;
+            if index == count {
+                if let Some(kind) = self.audio.failure.take() {
+                    (self.events)(failed(self.id, kind));
                 }
-            };
+                return;
+            }
             let end = index + 1 == count && self.audio.failure.is_none();
-            let frames = self.audio.blocks[index] * FRAMES;
-            let before: u32 = self.audio.blocks[..index].iter().sum();
+            let start = self.audio.start_of(index) + skip;
+            let frames = self.audio.start_of(index + 1) - start;
             (self.events)(ReaderEvent::Block {
                 id: self.id,
-                generation: 0,
+                generation: self.generation,
                 block: Arc::new(Block {
                     seq: self.sent as u64,
                     frames,
-                    start_frame: u64::from(before * FRAMES),
+                    start_frame: start.into(),
                     last: end && self.audio.loops_to.is_none(),
                     wraps: end && self.audio.loops_to.is_some(),
-                    pcm: vec![0.0; frames as usize].into(),
+                    pcm: (start..start + frames).map(|frame| frame as f32).collect(),
                 }),
             });
+            self.next = match self.audio.loops_to {
+                Some(to) if index + 1 == count => (to, 0),
+                _ => (index + 1, 0),
+            };
             self.sent += 1;
             self.credit -= 1;
         }
@@ -127,7 +209,7 @@ impl ReaderSpawner for Spawner {
     fn spawn(
         &mut self,
         id: SoundId,
-        _open: OpenRequest,
+        open: OpenRequest,
         events: ReaderEventSender,
     ) -> Result<Box<dyn ReaderLink>, SpawnError> {
         let mut readers = self.0.lock().unwrap();
@@ -135,21 +217,24 @@ impl ReaderSpawner for Spawner {
             .next
             .take()
             .ok_or_else(|| io::Error::other("no more threads"))?;
-        if !audio.blocks.is_empty() {
-            events(ReaderEvent::Opened {
-                id,
-                info: info(),
-                looping: None,
-                start: 0,
-            });
-        }
-        let reader = Reader {
+        let Position::Frame(start) = open.start else {
+            unimplemented!("the synthetic reader starts at a frame")
+        };
+        let mut reader = Reader {
             id,
             audio,
             events,
+            opened: false,
+            start,
             credit: 0,
             sent: 0,
+            next: (0, 0),
+            generation: 0,
+            asked: VecDeque::new(),
         };
+        if !reader.audio.opens_late {
+            reader.open();
+        }
         readers.running.insert(id, reader);
         Ok(Box::new(Link(id, Arc::clone(&self.0))))
     }
@@ -165,8 +250,13 @@ impl ReaderLink for Link {
         reader.pump();
     }
 
-    fn seek(&self, _frame: u64, _generation: u32) {
-        unimplemented!("the synthetic reader does not seek")
+    fn seek(&self, frame: u64, generation: u32) {
+        let mut readers = self.1.lock().unwrap();
+        let reader = readers.running.get_mut(&self.0).unwrap();
+        reader.asked.push_back((frame, generation));
+        if !reader.audio.seeks_late {
+            reader.answer();
+        }
     }
 }
 
@@ -282,6 +372,14 @@ impl Rig {
         self.ask(|reply| Command::Fade { id, fade, reply })
     }
 
+    /// シークを頼む。答えは、返した口に後から届く。
+    pub(super) fn seek(&mut self, id: SoundId, to: SeekTo) -> Receiver<Result<(), Error>> {
+        let (sender, answer) = channel();
+        let reply = ReplySender(sender);
+        self.send(Msg::Command(Command::Seek { id, to, reply }));
+        answer
+    }
+
     /// 伝言を 1 つ渡し、それが起こした伝言も全部渡してから、音量を書く。
     pub(super) fn send(&mut self, msg: Msg) {
         self.core.handle(msg, self.now);
@@ -295,14 +393,38 @@ impl Rig {
         self.core.flush(self.now);
     }
 
+    fn with_reader(&mut self, id: SoundId, act: impl FnOnce(&mut Reader)) {
+        act(self.readers.lock().unwrap().running.get_mut(&id).unwrap());
+        self.pump();
+    }
+
     /// 読み手に、あと `blocks` 個のブロックを渡させる。
     pub(super) fn deliver(&mut self, id: SoundId, blocks: usize) {
-        let mut readers = self.readers.lock().unwrap();
-        let reader = readers.running.get_mut(&id).unwrap();
-        reader.audio.delivered = reader.audio.delivered.saturating_add(blocks);
-        reader.pump();
-        drop(readers);
-        self.pump();
+        self.with_reader(id, |reader| {
+            reader.audio.delivered = reader.audio.delivered.saturating_add(blocks);
+            reader.pump();
+        });
+    }
+
+    /// 読み手に、ファイルを開き終えさせる。
+    pub(super) fn open(&mut self, id: SoundId) {
+        self.with_reader(id, Reader::open);
+    }
+
+    /// 読み手に、待たせているシークの 1 つ目へ答えさせる。
+    pub(super) fn answer(&mut self, id: SoundId) {
+        self.with_reader(id, Reader::answer);
+    }
+
+    /// 待たせているシークの全部へ答えさせる。終わった音には何もしない。
+    pub(super) fn answer_all(&mut self, id: SoundId) {
+        let waiting = |rig: &Self| {
+            let readers = rig.readers.lock().unwrap();
+            readers.running.get(&id).map_or(0, |r| r.asked.len())
+        };
+        while waiting(self) > 0 {
+            self.answer(id);
+        }
     }
 
     /// 締め切りのたびに起こしながら、`time` まで進める。
@@ -323,6 +445,18 @@ impl Rig {
     /// 前に呼んだ後に出た知らせ。
     pub(super) fn notices(&mut self) -> Vec<Notice> {
         self.core.drain_notices().collect()
+    }
+
+    /// 音の今の位置。
+    pub(super) fn position(&self, id: SoundId) -> u64 {
+        self.core.sounds[&id].position(self.core.output.as_deref())
+    }
+
+    /// `voice` に入れられたサンプル。合成の音声では、値がフレームの番号になる。
+    pub(super) fn samples(&self, voice: VoiceId) -> Vec<f32> {
+        let outputs = self.outputs.lock().unwrap();
+        let probe = outputs.attached.last().expect("no output is attached");
+        probe.lock().unwrap().samples[&voice].clone()
     }
 
     /// 今の出力が受けた操作の全部。
@@ -350,6 +484,54 @@ pub(super) fn assert_committed(ops: &[Op]) {
         }
     }
     assert!(!waiting, "not committed");
+}
+
+/// voice への操作。大きさは百分率の整数に丸める。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) enum Act {
+    Create(i32),
+    Gain(i32),
+    Start,
+    Stop,
+    Destroy,
+}
+
+/// 締め切りのたびに起こしながら `until` ミリ秒まで進め、voice が受けた操作を時刻（ミリ秒）と返す。
+/// `seen` 番より前の操作は入れない。
+#[track_caller]
+pub(super) fn trace(rig: &mut Rig, mut seen: usize, until: i64) -> Vec<(i64, VoiceId, Act)> {
+    let percent = |gain: f32| (gain * 100.0).round() as i32;
+    let mut acts = Vec::new();
+    loop {
+        let ops = rig.ops();
+        assert_committed(&ops);
+        for op in &ops[seen..] {
+            let (voice, act) = match op {
+                Op::CreateVoice { voice, spec } => (*voice, Act::Create(percent(spec.gain))),
+                Op::SetVoiceGain { voice, gain } => (*voice, Act::Gain(percent(*gain))),
+                Op::Start(voice) => (*voice, Act::Start),
+                Op::Stop(voice) => (*voice, Act::Stop),
+                Op::DestroyVoice(voice) => (*voice, Act::Destroy),
+                _ => continue,
+            };
+            acts.push(((rig.now - T0) / MS, voice, act));
+        }
+        seen = ops.len();
+        if rig.now >= at(until) {
+            return acts;
+        }
+        let next = rig.core.next_deadline().unwrap_or(i64::MAX);
+        rig.jump_to(next.clamp(rig.now, at(until)));
+    }
+}
+
+/// 道具が始まってから `ms` ミリ秒の時刻。
+pub(super) fn at(ms: i64) -> i64 {
+    T0 + ms * MS
+}
+
+pub(super) fn voice(rig: &Rig, id: SoundId) -> VoiceId {
+    rig.core.sounds[&id].voice.unwrap()
 }
 
 pub(super) fn ended(id: SoundId, time: i64, reason: EndReason) -> Notice {

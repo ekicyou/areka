@@ -8,14 +8,6 @@ use crate::output::VoiceId;
 use crate::output::silent::Op;
 use crate::types::{Fade, PlayRequest};
 
-/// voice 1 つへの操作。大きさは百分率の整数に丸める。
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Act {
-    Gain(i32),
-    Start,
-    Stop,
-    Destroy,
-}
 use Act::{Destroy, Gain, Start, Stop};
 
 fn play(rig: &mut Rig, audio: Audio) -> SoundId {
@@ -33,10 +25,6 @@ fn held(blocks: &[u32]) -> Audio {
     }
 }
 
-fn at(ms: i64) -> i64 {
-    T0 + ms * MS
-}
-
 fn fade_out(ms: i64, duration: i64) -> Fade {
     Fade {
         target: 0.0,
@@ -46,41 +34,17 @@ fn fade_out(ms: i64, duration: i64) -> Fade {
     }
 }
 
-fn voice(rig: &Rig, id: SoundId) -> VoiceId {
-    rig.core.sounds[&id].voice.unwrap()
-}
-
 fn lines(logs: &[CapturedEvent], level: Level) -> Vec<&CapturedEvent> {
     logs.iter().filter(|log| log.level == level).collect()
 }
 
-/// 締め切りのたびに起こしながら `until` ミリ秒まで進め、`voice` が受けた操作を時刻（ミリ秒）と返す。
-/// `seen` 番より前の操作は入れない。
+/// [`trace`] のうち、`voice` が受けた操作。
 #[track_caller]
-fn follow(rig: &mut Rig, voice: VoiceId, mut seen: usize, until: i64) -> Vec<(i64, Act)> {
-    let mut acts = Vec::new();
-    loop {
-        let ops = rig.ops();
-        assert_committed(&ops);
-        for op in &ops[seen..] {
-            let act = match *op {
-                Op::SetVoiceGain { voice: v, gain } if v == voice => {
-                    Gain((gain * 100.0).round() as i32)
-                }
-                Op::Start(v) if v == voice => Start,
-                Op::Stop(v) if v == voice => Stop,
-                Op::DestroyVoice(v) if v == voice => Destroy,
-                _ => continue,
-            };
-            acts.push(((rig.now - T0) / MS, act));
-        }
-        seen = ops.len();
-        if rig.now >= at(until) {
-            return acts;
-        }
-        let next = rig.core.next_deadline().unwrap_or(i64::MAX);
-        rig.jump_to(next.clamp(rig.now, at(until)));
-    }
+fn follow(rig: &mut Rig, voice: VoiceId, seen: usize, until: i64) -> Vec<(i64, Act)> {
+    let acts = trace(rig, seen, until).into_iter();
+    acts.filter(|&(_, owner, act)| owner == voice && !matches!(act, Act::Create(_)))
+        .map(|(ms, _, act)| (ms, act))
+        .collect()
 }
 
 /// 頼んだ区切りの合図が、もう届かない（デバイスが止まった）ことにする。
@@ -423,6 +387,22 @@ fn stopping_one_of_two_sounds_leaves_the_other_on_time() {
     let expected = [
         ended(stopped, at(30), EndReason::Stopped),
         ended(kept, at(150), EndReason::Completed),
+    ];
+    assert_eq!(rig.notices(), expected);
+}
+
+#[test]
+fn a_sound_played_right_after_a_stop_does_not_wait_for_the_taper() {
+    let mut rig = Rig::new();
+    let stopped = play(&mut rig, long());
+    rig.run_until(at(100));
+    assert_eq!(rig.stop(stopped), Ok(()));
+    let next = play(&mut rig, Audio::new(&[50, 50, 50]));
+    assert_eq!(rig.core.tapering.len(), 1);
+    rig.run_until(at(500));
+    let expected = [
+        ended(stopped, at(100), EndReason::Stopped),
+        ended(next, at(250), EndReason::Completed),
     ];
     assert_eq!(rig.notices(), expected);
 }

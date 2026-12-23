@@ -15,7 +15,7 @@ use std::sync::mpsc::Sender;
 
 use crate::output::OutputEvent;
 use crate::stream::ReaderEvent;
-use crate::types::{Bus, Error, Fade, PlayRequest, SoundId};
+use crate::types::{Bus, Error, Fade, PlayRequest, SeekTo, SoundId};
 
 /// エンジンの受け口に入る伝言。
 pub(crate) enum Msg {
@@ -41,6 +41,12 @@ pub(crate) enum Command {
     },
     Resume {
         id: SoundId,
+        reply: ReplySender<()>,
+    },
+    /// 答えは、読み手が移り終えてから届く。
+    Seek {
+        id: SoundId,
+        to: SeekTo,
         reply: ReplySender<()>,
     },
     SetVolume {

@@ -1,6 +1,5 @@
 use super::*;
 use crate::engine::core_test_support::*;
-use crate::output::VoiceId;
 use crate::output::silent::Op;
 use crate::types::{Bus, Fade, FadeIn, PlayRequest};
 
@@ -36,10 +35,6 @@ fn fade_out(at: i64, duration: i64) -> Fade {
         stop_at_end: true,
         ..fade(0.0, at, duration)
     }
-}
-
-fn voice(rig: &Rig, id: SoundId) -> VoiceId {
-    rig.core.sounds[&id].voice.unwrap()
 }
 
 /// 一緒に効いた書き込みの組。書いて効かせていない値と、空の組が無いことも確かめる。

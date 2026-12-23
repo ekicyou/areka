@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use super::core::Core;
+use super::core::{Core, no_such_sound};
 use super::gain::Written;
 use crate::output::{OutputError, VoiceId};
 use crate::types::{Bus, EndReason, FailureKind, Notice, SoundId};
@@ -31,43 +31,48 @@ impl Taper {
     }
 }
 
-/// もう終わった音の、絞っている voice。
+/// 絞り終えたら壊す voice。終わった音か、シークで移った音の物。
 pub(super) struct Tapering {
+    pub(super) id: SoundId,
     pub(super) voice: VoiceId,
     pub(super) bus: Bus,
     pub(super) written: Written,
-    taper: Taper,
+    pub(super) taper: Taper,
 }
 
 impl Core {
     /// 音を一覧から取り出して片付け、終わりの知らせを出す。一覧に無い音には何もしない。
     pub(super) fn finish(&mut self, id: SoundId, time: i64, reason: EndReason) {
-        let Some(sound) = self.sounds.remove(&id) else {
+        let Some(mut sound) = self.sounds.remove(&id) else {
             return;
         };
-        // 最後まで鳴った音には、絞る残りが無い。
-        if let Some(voice) = sound.playing().filter(|_| reason != EndReason::Completed) {
-            self.tapering.push(Tapering {
-                voice,
-                bus: sound.bus,
-                written: sound.written,
-                taper: sound.taper.unwrap_or_default(),
-            });
-        } else if let (Some(voice), Some(output)) = (sound.voice, &mut self.output) {
-            output.destroy_voice(voice);
+        if let Some(output) = &mut self.output {
+            // 最後まで鳴った音には、絞る残りが無い。
+            if reason == EndReason::Completed
+                && let Some(voice) = sound.voice.take()
+            {
+                output.destroy_voice(voice);
+            }
+            self.tapering.extend(sound.retire_voice(id, &mut **output));
+        }
+        for reply in sound.take_seeks() {
+            reply.send(Err(no_such_sound(id)));
         }
         self.notify_end(id, time, reason);
     }
 
-    /// 絞りを 1 回分進め、絞り終えた voice を、終わった音なら壊し、一時停止の音なら止める。
+    /// 絞りを 1 回分進め、絞り終えた voice を、一時停止の音なら止め、ほかは壊す。
+    /// シークで移った音は、前の voice を壊してから鳴らし始める。
     pub(super) fn settle_tapers(&mut self, new_quantum: bool, now: i64) {
         let Some(output) = &mut self.output else {
             return;
         };
+        let mut destroyed = Vec::new();
         self.tapering.retain_mut(|tapering| {
             let done = tapering.taper.pass(new_quantum, now);
             if done {
                 output.destroy_voice(tapering.voice);
+                destroyed.push(tapering.id);
             }
             !done
         });
@@ -84,6 +89,9 @@ impl Core {
         }
         for (id, error) in failures {
             self.output_failed(id, &error);
+        }
+        for id in destroyed {
+            self.begin(id);
         }
     }
 

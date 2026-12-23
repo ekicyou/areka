@@ -1,10 +1,11 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::mpsc::TryRecvError;
 
 use super::*;
 use crate::engine::core_test_support::*;
 use crate::output::VoiceId;
 use crate::output::silent::Op;
-use crate::types::{Fade, FadeIn, PlayRequest};
+use crate::types::{Fade, FadeIn, PlayRequest, SeekTo};
 
 /// 聞こえる大きさを、区切りごとに追う。
 #[derive(Default)]
@@ -16,12 +17,10 @@ struct Ear {
     levels: [(f32, f32); 5],
     buses: BTreeMap<VoiceId, Bus>,
     owners: BTreeMap<VoiceId, SoundId>,
-    started: BTreeSet<VoiceId>,
-    completed: BTreeSet<SoundId>,
+    /// 鳴らし始めたことのある音。
+    started: BTreeSet<SoundId>,
     ended: BTreeSet<SoundId>,
     destroyed: BTreeSet<VoiceId>,
-    /// 壊した時に、まだ聞こえていた voice。最後まで鳴った音だけに許される。
-    cut: Vec<VoiceId>,
 }
 
 impl Ear {
@@ -31,14 +30,19 @@ impl Ear {
             if let Some(voice) = sound.voice {
                 self.owners.insert(voice, id);
             }
+            if let Some((_, end)) = sound.looping {
+                assert!(rig.position(id) < end, "{id:?} left the region");
+            }
+            assert!(sound.queue.len() <= 8, "{id:?} holds too many blocks");
         }
+        let mut completed = BTreeSet::new();
         for notice in rig.notices() {
             let Notice::Ended { id, reason, .. } = notice else {
                 continue;
             };
             assert!(self.ended.insert(id), "{id:?} ended twice");
             if reason == EndReason::Completed {
-                self.completed.insert(id);
+                completed.insert(id);
             }
         }
         let ops = rig.ops();
@@ -53,8 +57,8 @@ impl Ear {
                 Op::Start(voice) => {
                     let state = self.voices.get_mut(voice).unwrap();
                     assert!(!state.2, "started twice");
-                    // 2 回目からは、無音から上がる。
-                    state.1 = (!self.started.insert(*voice)).then_some(0.0);
+                    // 音の 2 回目からは、voice が替わっていても、無音から上がる。
+                    state.1 = (!self.started.insert(self.owners[voice])).then_some(0.0);
                     state.2 = true;
                 }
                 Op::Stop(voice) => {
@@ -65,9 +69,8 @@ impl Ear {
                 Op::DestroyVoice(voice) => {
                     assert!(self.destroyed.insert(*voice), "destroyed twice");
                     let (_, heard, running) = self.voices.remove(voice).unwrap();
-                    if running && heard != Some(0.0) {
-                        self.cut.push(*voice);
-                    }
+                    let cut = running && heard != Some(0.0);
+                    assert!(!cut || completed.contains(&self.owners[voice]), "cut");
                 }
                 Op::SetBusGain { bus, gain } => self.levels[*bus as usize].0 = *gain,
                 Op::SetMasterGain(gain) => self.levels[4].0 = *gain,
@@ -140,12 +143,14 @@ fn random_operations_never_jump_and_end_every_sound_once() {
             ..Ear::default()
         };
         let mut ids = vec![rig.play(PlayRequest::new("a.wav", Bus::Bgm), Audio::new(&[50]))];
+        ear.listen(&mut rig);
+        let mut seeks = Vec::new();
         for _ in 0..150 {
             let count = ids.len() as u64;
             let id = ids[(count - 1 - random.below(count.min(4))) as usize];
             let percent = random.below(101) as f32;
             let bus = BUSES[random.below(4) as usize];
-            let answer = match random.below(14) {
+            let answer = match random.below(19) {
                 0 | 1 => {
                     let mut request = PlayRequest::new("a.wav", bus);
                     request.volume = percent;
@@ -157,6 +162,10 @@ fn random_operations_never_jump_and_end_every_sound_once() {
                     let mut audio = Audio::new(&[30, 7, 50]);
                     audio.loops_to = (random.below(2) == 0).then_some(1);
                     audio.delivered = if random.below(3) == 0 { 0 } else { usize::MAX };
+                    audio.info.length = (random.below(2) == 0).then_some(870);
+                    audio.info.seekable = random.below(8) != 0;
+                    audio.seeks_late = random.below(2) == 0;
+                    audio.refusal = (random.below(6) == 0).then_some(Error::NotSeekable);
                     ids.push(rig.play(request, audio));
                     Ok(())
                 }
@@ -186,6 +195,19 @@ fn random_operations_never_jump_and_end_every_sound_once() {
                     rig.send(Msg::Command(Command::SetMasterMuted(percent < 30.0)));
                     Ok(())
                 }
+                13..=15 => {
+                    let to = match random.below(3) {
+                        0 => SeekTo::Frame(random.below(1_000)),
+                        1 => SeekTo::Time(random.below(100) as i64 * MS),
+                        _ => SeekTo::TimeDelta((random.below(100) as i64 - 50) * MS),
+                    };
+                    seeks.push(rig.seek(id, to));
+                    Ok(())
+                }
+                16 | 17 => {
+                    rig.answer_all(id);
+                    Ok(())
+                }
                 _ => {
                     if rig.core.sounds.contains_key(&id) {
                         rig.deliver(id, 2);
@@ -199,6 +221,10 @@ fn random_operations_never_jump_and_end_every_sound_once() {
             drive(&mut rig, &mut ear, until, random.below(3) == 0);
         }
 
+        for &id in &ids {
+            rig.answer_all(id);
+            ear.listen(&mut rig);
+        }
         // 命令が無くなれば、どの値も目標に着いて、合図が止まる。
         let until = rig.now + 1_000 * MS;
         drive(&mut rig, &mut ear, until, false);
@@ -220,9 +246,9 @@ fn random_operations_never_jump_and_end_every_sound_once() {
         assert_eq!(rig.core.next_deadline(), None, "seed {seed}");
         assert_eq!(ear.ended.len(), ids.len(), "seed {seed}");
         assert!(ear.voices.is_empty(), "seed {seed}");
-        for voice in &ear.cut {
-            let id = ear.owners[voice];
-            assert!(ear.completed.contains(&id), "{id:?} was cut, seed {seed}");
+        for answer in seeks {
+            assert!(answer.try_recv().is_ok(), "no answer, seed {seed}");
+            assert_eq!(answer.try_recv(), Err(TryRecvError::Disconnected));
         }
     }
 }

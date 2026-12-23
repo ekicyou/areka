@@ -280,7 +280,7 @@ fn assert_ended_by_output(rig: &mut Rig, id: SoundId, logs: &[CapturedEvent], hr
 fn a_failed_output_operation_ends_the_sound_once() {
     let mut rig = Rig::new();
     // 最後でない空のブロックは、読み手が作らず、出力が断る。
-    let (id, logs) = capture(|| rig.play(request("a.wav"), Audio::new(&[0, 50])));
+    let (id, logs) = capture(|| rig.play(request("a.wav"), Audio::new(&[50, 0, 50])));
     assert_ended_by_output(&mut rig, id, &logs, 0x8007_0057_u32 as i32);
 }
 

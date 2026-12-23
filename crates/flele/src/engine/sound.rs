@@ -4,15 +4,18 @@ use std::collections::VecDeque;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use super::ReplySender;
 use super::core::Core;
-use super::finish::Taper;
+use super::finish::{Taper, Tapering};
 use super::gain::{Ramp, Written, voice_gain};
 use super::limits::MAX_OPEN_SOUNDS;
 use super::routing::output_matrix;
 use crate::output::{Output, OutputError, OutputFormat, VoiceId, VoiceSpec};
 use crate::reader::SourceInfo;
 use crate::stream::{Block, OpenRequest, ReaderLink};
-use crate::types::{Bus, EndReason, Error, Fade, FailureKind, Notice, PlayRequest, SoundId};
+use crate::types::{
+    Bus, EndReason, Error, Fade, FailureKind, Notice, PlayRequest, SeekTo, SoundId, time_to_frame,
+};
 
 /// 先に作っておくブロックの数（約 400 ミリ秒）。
 const PREFETCH_BLOCKS: u32 = 8;
@@ -38,10 +41,22 @@ pub(super) struct SoundEntry {
     pub(super) link: Box<dyn ReaderLink>,
     /// ファイルを開くまでは `None`。ブロックは、開いた後にだけ届く。
     pub(super) source: Option<SourceInfo>,
-    /// 最初のブロックが届くまで（読み込み中）は `None`。
+    /// ループの区間（終わりの番号は含まない）。
+    pub(super) looping: Option<(u64, u64)>,
+    /// 最初のブロックが届くまで（読み込み中）と、シークの先で前の voice の絞りとブロックを待つ間は `None`。
     pub(super) voice: Option<VoiceId>,
-    /// voice に入れて、まだ終わりの合図を受けていないブロック。
+    /// voice に入れて、まだ終わりの合図を受けていないブロック。voice が無い間は、作ったら入れるブロック。
     pub(super) queue: VecDeque<Arc<Block>>,
+    /// `queue` の先頭のブロックが始まったときの、voice が鳴らし終えたフレームの数。途中から入れたら負。
+    head: i64,
+    /// `queue` が空のときの位置。
+    next_frame: u64,
+    /// 今鳴らすブロックの世代。読み手が移れたシークの世代になる。
+    generation: u32,
+    /// 読み手の答えを待つシークの世代と返事の口。答えは、頼んだ順に届く。
+    seeks: VecDeque<(u32, ReplySender<()>)>,
+    /// ファイルを開く前に頼まれたシーク。
+    unopened_seeks: Vec<(SeekTo, ReplySender<()>)>,
     /// 音が途切れたことを記録した。
     pub(super) underrun_logged: bool,
 }
@@ -70,8 +85,14 @@ impl SoundEntry {
             started: false,
             link,
             source: None,
+            looping: None,
             voice: None,
             queue: VecDeque::new(),
+            head: 0,
+            next_frame: 0,
+            generation: 0,
+            seeks: VecDeque::new(),
+            unopened_seeks: Vec::new(),
             underrun_logged: false,
         }
     }
@@ -79,6 +100,15 @@ impl SoundEntry {
     /// 動いている voice。一時停止を頼まれた音も、絞り終えるまでは動いている。
     pub(super) fn playing(&self) -> Option<VoiceId> {
         self.voice.filter(|_| !self.paused || self.taper.is_some())
+    }
+
+    /// 答えの出ていないシークの返事の口を、全部取り出す。
+    pub(super) fn take_seeks(&mut self) -> impl Iterator<Item = ReplySender<()>> + use<> {
+        let asked = std::mem::take(&mut self.seeks).into_iter();
+        let unopened = std::mem::take(&mut self.unopened_seeks).into_iter();
+        asked
+            .map(|(_, reply)| reply)
+            .chain(unopened.map(|(_, reply)| reply))
     }
 
     pub(super) fn pause(&mut self) {
@@ -96,9 +126,97 @@ impl SoundEntry {
         self.stop_at_end = fade.stop_at_end;
     }
 
-    /// 絞らずに始める大きさ。書いた値は次の区切りで効くので、その時刻の値にする。
+    /// voice を始める大きさ。鳴らしたことのある音は、0 から上げる。
     fn first_gain(&self, format: &OutputFormat, now: i64) -> f32 {
-        voice_gain(self.volume.value(now + format.quantum), false)
+        // 書いた値は次の区切りで効くので、その時刻の値にする。
+        voice_gain(self.volume.value(now + format.quantum), self.started)
+    }
+
+    /// 次に鳴らすフレームの、列の中のブロックの番号と、その頭からの数。
+    /// 列の全部を鳴らし終えていれば、番号は列の長さ。
+    fn cursor(&self, output: Option<&dyn Output>) -> (usize, u32) {
+        let played = output
+            .zip(self.voice)
+            .map_or(0, |(output, voice)| output.frames_played(voice));
+        let mut rest = u64::try_from(played as i64 - self.head).unwrap_or(0);
+        for (index, block) in self.queue.iter().enumerate() {
+            let frames = u64::from(block.frames);
+            if rest < frames {
+                return (index, rest as u32);
+            }
+            rest -= frames;
+        }
+        (self.queue.len(), 0)
+    }
+
+    /// 今の位置（ファイルの上のサンプルの番号）。ループする音では、いつも区間の終わりより前。
+    pub(super) fn position(&self, output: Option<&dyn Output>) -> u64 {
+        let (index, offset) = self.cursor(output);
+        match (self.queue.get(index), self.queue.back()) {
+            (Some(block), _) => block.start_frame + u64::from(offset),
+            (None, Some(last)) => self.after(last),
+            (None, None) => self.next_frame,
+        }
+    }
+
+    /// `block` の次に鳴らす位置。
+    fn after(&self, block: &Block) -> u64 {
+        match self.looping {
+            Some((start, _)) if block.wraps => start,
+            _ => block.start_frame + u64::from(block.frames),
+        }
+    }
+
+    /// シークの行き先のサンプルの番号。
+    fn seek_target(
+        &self,
+        to: SeekTo,
+        source: &SourceInfo,
+        output: Option<&dyn Output>,
+    ) -> Result<u64, Error> {
+        if !source.seekable {
+            return Err(Error::NotSeekable);
+        }
+        let frames = |time| i128::from(time_to_frame(time, source.sample_rate));
+        let frame = match to {
+            SeekTo::Frame(frame) => frame.into(),
+            SeekTo::Time(time) => frames(time),
+            SeekTo::TimeDelta(delta) => i128::from(self.position(output)) + frames(delta),
+        };
+        let region_end = self.looping.map(|(_, end)| end);
+        u64::try_from(frame)
+            .ok()
+            .filter(|frame| {
+                [source.length, region_end]
+                    .iter()
+                    .flatten()
+                    .all(|end| frame < end)
+            })
+            .ok_or(Error::OutOfRange)
+    }
+
+    /// voice を手放す。動いていれば、絞ってから壊す物として返し、動いていなければ、すぐに壊す。
+    pub(super) fn retire_voice(
+        &mut self,
+        id: SoundId,
+        output: &mut dyn Output,
+    ) -> Option<Tapering> {
+        let playing = self.playing().is_some();
+        let voice = self.voice.take()?;
+        self.head = 0;
+        let taper = self.taper.take().unwrap_or_default();
+        if !playing {
+            output.destroy_voice(voice);
+            return None;
+        }
+        let written = std::mem::replace(&mut self.written, Written::new(0.0));
+        Some(Tapering {
+            id,
+            voice,
+            bus: self.bus,
+            written,
+            taper,
+        })
     }
 
     /// 今の値で voice を作るときの値。
@@ -113,22 +231,11 @@ impl SoundEntry {
         }
     }
 
-    fn submit(
-        &mut self,
-        voice: VoiceId,
-        block: Arc<Block>,
-        output: &mut dyn Output,
-    ) -> Result<(), OutputError> {
-        output.submit(voice, Arc::clone(&block), 0)?;
-        self.queue.push_back(block);
-        Ok(())
-    }
-
-    /// 最初のブロックで voice を作り、一時停止でなければ始める。
-    fn begin(
+    /// 今の値で voice を作り、列のブロックを先頭の `skip` フレームを飛ばして入れ、一時停止でなければ始める。
+    fn build_voice(
         &mut self,
         id: SoundId,
-        block: Arc<Block>,
+        mut skip: u32,
         output: &mut dyn Output,
         now: i64,
     ) -> Result<(), OutputError> {
@@ -144,7 +251,10 @@ impl SoundEntry {
         let voice = output.create_voice(&spec)?;
         self.voice = Some(voice);
         self.written = Written::new(spec.gain);
-        self.submit(voice, block, output)?;
+        self.head = -i64::from(skip);
+        for block in &self.queue {
+            output.submit(voice, Arc::clone(block), std::mem::take(&mut skip))?;
+        }
         if !self.paused {
             self.start(id, voice, output, now)?;
         }
@@ -243,11 +353,7 @@ impl Core {
         if tapering {
             return Ok(());
         }
-        let gain = if sound.started {
-            0.0
-        } else {
-            sound.first_gain(&output.format(), self.now)
-        };
+        let gain = sound.first_gain(&output.format(), self.now);
         output.set_voice_gain(voice, gain);
         sound.written = Written::new(gain);
         output.commit();
@@ -279,23 +385,135 @@ impl Core {
         Ok(())
     }
 
-    pub(super) fn receive_block(&mut self, id: SoundId, block: Arc<Block>) {
+    /// シークを読み手に頼む。返事は、読み手が答えてから送る。
+    pub(super) fn seek(&mut self, id: SoundId, to: SeekTo, reply: ReplySender<()>) {
+        if let Err(error) = self.sound_mut(id) {
+            reply.send(Err(error));
+            return;
+        }
+        let (Some(sound), output) = (self.sounds.get_mut(&id), self.output.as_deref()) else {
+            return;
+        };
+        let Some(source) = &sound.source else {
+            sound.unopened_seeks.push((to, reply));
+            return;
+        };
+        match sound.seek_target(to, source, output) {
+            Ok(frame) => {
+                let newest = sound.seeks.back().map_or(sound.generation, |seek| seek.0);
+                let generation = newest + 1;
+                sound.link.seek(frame, generation);
+                sound.seeks.push_back((generation, reply));
+            }
+            Err(error) => {
+                tracing::warn!(
+                    sound = id.0,
+                    path = %sound.path.display(),
+                    %error,
+                    "[mixer] could not seek"
+                );
+                reply.send(Err(error));
+            }
+        }
+    }
+
+    pub(super) fn opened(
+        &mut self,
+        id: SoundId,
+        info: SourceInfo,
+        looping: Option<(u64, u64)>,
+        start: u64,
+    ) {
+        let Some(sound) = self.sounds.get_mut(&id) else {
+            return;
+        };
+        sound.source = Some(info);
+        sound.looping = looping;
+        sound.next_frame = start;
+        for (to, reply) in std::mem::take(&mut sound.unopened_seeks) {
+            self.seek(id, to, reply);
+        }
+    }
+
+    /// 読み手がシークに答えた。移れたなら、前の世代のブロックと voice を手放す。
+    pub(super) fn seek_done(&mut self, id: SoundId, generation: u32, result: Result<u64, Error>) {
+        let (Some(sound), Some(output)) = (self.sounds.get_mut(&id), &mut self.output) else {
+            return;
+        };
+        let Some((_, reply)) = sound.seeks.pop_front() else {
+            return;
+        };
+        if let Ok(frame) = result {
+            sound.generation = generation;
+            sound.next_frame = frame;
+            sound.link.credit(sound.queue.len() as u32);
+            sound.queue.clear();
+            self.tapering.extend(sound.retire_voice(id, &mut **output));
+        }
+        reply.send(result.map(|_| ()));
+        self.begin(id);
+    }
+
+    pub(super) fn receive_block(&mut self, id: SoundId, generation: u32, block: Arc<Block>) {
+        let (Some(sound), Some(output)) = (self.sounds.get_mut(&id), &mut self.output) else {
+            return;
+        };
+        if generation != sound.generation {
+            sound.link.credit(1);
+            return;
+        }
+        sound.queue.push_back(Arc::clone(&block));
+        let Some(voice) = sound.voice else {
+            self.begin(id);
+            return;
+        };
+        if let Err(error) = output.submit(voice, block, 0) {
+            self.output_failed(id, &error);
+        }
+    }
+
+    /// voice の無い音を、ブロックが届いていれば鳴らし始める。
+    /// シークの答えか、前の voice の絞りの終わりを待っているなら、まだ始めない。
+    pub(super) fn begin(&mut self, id: SoundId) {
+        let Some(sound) = self.sounds.get(&id) else {
+            return;
+        };
+        let waits = !sound.seeks.is_empty() || self.tapering.iter().any(|voice| voice.id == id);
+        let Some(block) = sound.queue.front().filter(|_| !waits) else {
+            return;
+        };
+        if sound.voice.is_some() {
+            return;
+        }
+        // 中身の無い音声。出力は空のブロックを断る。
+        if block.frames == 0 && block.last {
+            self.finish(id, self.now, EndReason::Completed);
+        } else {
+            self.rebuild_voice(id, None);
+        }
+    }
+
+    /// 今の位置から鳴る voice を、今の出力に作る。前の voice を壊すのは呼び手。
+    ///
+    /// `old` は、前の voice の進み具合を読む出力。読めなければ、列の先頭のブロックから鳴らす。
+    pub(super) fn rebuild_voice(&mut self, id: SoundId, old: Option<&dyn Output>) {
+        let Some(sound) = self.sounds.get_mut(&id) else {
+            return;
+        };
+        let (heard, skip) = sound.cursor(old);
+        sound.voice = None;
+        sound.taper = None;
+        // 前の voice の合図はもう受けないので、鳴らし終えたブロックをここで片付ける。
+        for _ in 0..heard {
+            self.head_ended(id, self.now);
+        }
         // voice を始めるとすぐに鳴るので、系統とマスターの大きさは、その前に効かせておく。
         self.write_idle_levels();
         self.commit();
         let (Some(sound), Some(output)) = (self.sounds.get_mut(&id), &mut self.output) else {
             return;
         };
-        // 中身の無い音声。出力は空のブロックを断る。
-        if block.frames == 0 && block.last {
-            self.finish(id, self.now, EndReason::Completed);
-            return;
-        }
-        let result = match sound.voice {
-            Some(voice) => sound.submit(voice, block, &mut **output),
-            None => sound.begin(id, block, &mut **output, self.now),
-        };
-        if let Err(error) = result {
+        if let Err(error) = sound.build_voice(id, skip, &mut **output, self.now) {
             self.output_failed(id, &error);
         }
     }
@@ -310,7 +528,7 @@ impl Core {
 
     pub(super) fn block_ended(&mut self, voice: VoiceId, seq: u64, time: i64) {
         let Some(id) = self.owner(voice) else {
-            // 絞っている voice は、音が終わった後もブロックを鳴らす。
+            // 絞っている voice は、音が終わった後も、シークで移った後も、ブロックを鳴らす。
             if let Some(output) = &mut self.output
                 && self.tapering.iter().any(|tapering| tapering.voice == voice)
             {
@@ -318,14 +536,27 @@ impl Core {
             }
             return;
         };
-        let (Some(sound), Some(output)) = (self.sounds.get_mut(&id), &mut self.output) else {
+        if let Some(output) = &mut self.output {
+            output.block_done(voice, seq);
+        }
+        debug_assert_eq!(
+            self.sounds[&id].queue.front().map(|block| block.seq),
+            Some(seq),
+            "blocks end in the order of submission"
+        );
+        self.head_ended(id, time);
+    }
+
+    /// 列の先頭のブロックを鳴らし終えた。
+    fn head_ended(&mut self, id: SoundId, time: i64) {
+        let Some(sound) = self.sounds.get_mut(&id) else {
             return;
         };
         let Some(block) = sound.queue.pop_front() else {
             return;
         };
-        debug_assert_eq!(block.seq, seq, "blocks end in the order of submission");
-        output.block_done(voice, seq);
+        sound.head += i64::from(block.frames);
+        sound.next_frame = sound.after(&block);
         sound.link.credit(1);
         if block.wraps {
             self.notices.push(Notice::Looped { id, time });
