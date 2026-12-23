@@ -649,7 +649,7 @@ function Test-SandboxRun([string]$LogText) # -> { Name; Ok; Detail }[]（ちょ�
 
 `Test-RunLog` の 7 行のうち `ghost window opened`・`talk started`・`no SHIORI connection failure` を名前で選ぶ。残りの 4 行（番犬・有界の終了・終了コード・バルーン）は、zip の起動確認だけの条件なので見ない。自動終了の目印が無いログでは、`Test-RunLog` は全部の行からトークの始まりを探す（今のコードの動き）。
 
-合否と理由を `sandbox-…/verdict.txt` に書き、画面にも出す。
+合否と理由を `sandbox-…/verdict.txt` に書き、画面にも出す。`Test-SandboxRun` と、下の `Read-WackReport` は、自動テストから読めるように `tools/msix-common.ps1` に置く。
 
 #### LocalWack
 
@@ -680,7 +680,7 @@ function Read-WackReport([string]$XmlText) # -> { Overall; Items = { Result; Nam
 
 ## Windows で測る値
 
-最初のタスクで、実機だけで測れる物（W1・W3〜W6・W9・W11〜W13・W15〜W17）を先に測る。W2 と W10 のストアの分は、初回の提出まで分からない。W8 はタグを打つ前の試し上げで、W14 は CI を作るときに分かる（どちらも `msix-store-release`）。
+最初のタスクで、実機だけで測れる物（W1・W3・W4・W6・W9・W11〜W13・W15〜W17）を先に測る。W2 と W10 のストアの分は、初回の提出まで分からない。W8 はタグを打つ前の試し上げで、W14 は CI を作るときに分かる（どちらも `msix-store-release`）。
 
 「直す所」が雛形・中身の一覧・Sandbox の判定・1 つの関数に収まらない物には ⚠ を付けた。⚠ は骨組み（スクリプトの分け方と段）を変えないが、要件かアプリの側の決めに戻る。
 
