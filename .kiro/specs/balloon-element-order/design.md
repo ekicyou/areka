@@ -79,11 +79,7 @@
 - areka の入力は、当たった部品ではなく点の座標で、箱への操作かシェルへの操作かを決める（`shell_box.rs`）。要件 5 は wintf の順に依らない。
 - 文字だけが変わるコマでは `apply_show` が呼ばれない。絵の描画面と文字の描画面が別なので、絵は描き直されない。層を増やしてもこの作りは変わらない。
 
-設計で分かったこと（詳しい根拠は `research.md` 11 章）:
-
-- 背面の animation があるサーフェスでは、element定義と前面の塊が「前面の層のまとめ」1 つに入ることがある（中に `SOURCE_OVER` でない項があるとき）。分け目がこのまとめの中に来る。このまとめは位置 (0,0)・不透明度 1・`SOURCE_OVER` なので、後ろに続く `SOURCE_OVER` の項をまとめの外へ出しても、重ねた結果は式の上で同じである。
-- pattern定義の `base` が絵を替えているとき、替わった絵の項の出どころは `base` を書いた animation になる。その animation が前面のものだと、出どころだけでは「替わった絵」と「前面のコマ」を見分けられない。`DrawPlan` に替わった絵の出どころを 1 欄足して見分ける。
-- 後から当てる値を当てた計画は出どころの表を持たず、項を包みで挟み直す。値がある間は分けない。
+設計で分かったことは 3 つある。分け目が根の「前面の層のまとめ」の中に来ること、`base` が替えた絵を出どころだけでは見分けられないこと、後から当てる値を当てた計画は出どころを持たないことである。扱いは PlanLayers と「いつ分けるか」に書いた。根拠は `research.md` 11.1 節にある。
 
 ### Architecture Pattern & Boundary Map
 
@@ -166,7 +162,7 @@ graph TB
 |---|---|
 | `overlay` と同じ重ね方 | `overlay`・`add`・`bind`・element定義の `base`・`d2d-source-over` |
 | 奥を書き換える | `overlayfast`・`interpolate`・`replace`・`asis`・`reduce`・`blend-*`・`d2d-source-over` 以外の `d2d-*` |
-| 描けない（部品を描かない。振り分けに数えない） | `auto`・未知の語・光る 2 語 |
+| 描けない語（`auto`・未知の語・光る 2 語） | 画像の行と pattern定義は描かない（振り分けにも届く範囲にも数えない）。サーフェスを置く element定義の行は、今も中身を `SOURCE_OVER` で描く（`plan_mix.rs` の `NestWord::of`）ので、`overlay` と同じ重ね方に入れ、届く範囲に数える |
 | 振り分けに数えない | pattern定義の `base`（絵を替える。上の 3 の扱い）と、絵を描かない語（`start`・`stop`・`insert`・`move` ほか。`insert` は差し込む相手を数える） |
 
 `d2d-source-over` は要件の用語の列挙（`d2d-*`）に入っているが、areka は `overlay` と同じ式で描く。本書は用語の定義文（「`overlay` と同じ重ね方で描くもの以外」）に従って `overlay` の側に入れた（「設計ディスカッションへ渡すこと」の 4）。
@@ -181,7 +177,7 @@ graph TB
 - 後から当てる値が 1 つも無い。
 - **文字の出ている箱**（そのフレームの時刻で字が 1 字以上現れていて、隠す印が無い箱）のうちに、`front_from` を持ち、手前の部品が箱の四角に**届きうる**箱が 1 つ以上ある。
 
-「届きうる」（`covered`）は読み込みのときに決める。`front_from` から手前の部品ごとに、定義から届く範囲（element定義の行は X,Y と描く大きさ、子のサーフェスは外形、animation と着せ替えは全部の pattern定義が置く面の届く範囲の和）を求め、箱の四角と交われば届きうるとする。範囲を求めきれない部品は面の全体に届くとみなす。コマごとの重なりは見ない。ボールが箱の上を通るたびに描画面を作ったり消したりしないためである。
+「届きうる」（`covered`）は読み込みのときに決める。`front_from` から手前の部品ごとに、届く範囲（絵は透明でない画素を囲む矩形、子のサーフェスと animation と着せ替えは、たどった先の絵の矩形の和。測り方は Components の BoxReach）を求め、箱の四角と交われば届きうるとする。範囲を求めきれない部品は面の全体に届くとみなす。コマごとの重なりは見ない。ボールが箱の上を通るたびに描画面を作ったり消したりしないためである。
 
 分け目は、文字が出ていて届きうる箱の `front_from` の、重複を除いた昇順の列である。層の数は分け目の数＋1 になる。ふつうは 2 枚である。箱と絵が交互に並べば箱の数＋1 枚まで増える（要件 1.3 があるので上限は置かない。メモリは未確認）。
 
@@ -211,8 +207,8 @@ graph TB
 
 ```
 crates/areka-emo-compose/src/
-├── box_stack.rs              # 新規: BoxStack（BoxSlot・PartPos）。箱の重ね順と front_from を定義から決める。報告 2 種を作る
-├── box_stack_tests.rs        # 新規
+├── box_stack.rs              # 新規: BoxStack（BoxStackDraft・BoxSlot・PartPos）。箱の重ね順と front_from を定義から決める。報告 2 種を作る
+├── box_stack_tests.rs        # 新規（新しい報告 2 種のテストもここ。boxes_tests.rs には足さない）
 ├── box_reach.rs              # 新規: BoxReach。部品の届く範囲と covered（束縛の後に 1 度）
 ├── box_reach_tests.rs        # 新規
 ├── plan_layers.rs            # 新規: PlanLayers。layer_bounds・seat_of・split_plan（計画を層へ分ける純粋な関数）
@@ -222,18 +218,24 @@ crates/areka-emo-present/src/
 ├── layer_stack.rs            # 新規: LayerStack（層ごとの DrawNodes・層ごとの計画の入れ物・今の分け目）
 ├── layer_stack_tests.rs      # 新規
 ├── shell_target_box_log.rs   # 新規: BoxIssueLog。log_box_issue を shell_target.rs から移し、腕を 2 つ足す
+├── shell_target_box_log_tests.rs  # 新規
 └── presenter/
     ├── box_layers.rs         # 新規: BoxLayerApi。set_text_boxes・box_seats・picture_over_box_hits・層の組み直し
-    └── box_layers_tests.rs   # 新規
+    ├── box_layers_tests.rs   # 新規: 層の数と項・数えられる量
+    ├── box_layers_hit_tests.rs       # 新規: 手前の絵の当たり
+    └── box_layers_snapshot_tests.rs  # 新規: 読み出しの絵（snapshot_tests.rs には足さない）
 
 crates/areka-emo-text/src/
 ├── actor_box_seat.rs         # 新規: BoxSeating。文字の出ている箱の一覧と、箱の面を挿す位置の式（純粋な部分）
-└── actor_box_seat_tests.rs   # 新規
+└── actor_box_seat_tests.rs   # 新規（窓の子の並びの新しいテストもここ。actor_box_sync_tests.rs には足さない）
 
 crates/areka-emo-text/tests/fixtures/shell-balloon-order/
 ├── descript.txt              # 新規
 ├── surfaces.txt              # 新規: 挟んだ並びの検体（下の「検体」の節）
 └── *.png                     # 新規: 数十ピクセルの絵（不透明・半透明・透明の領域を持つ）
+
+crates/areka-input/src/
+└── shell_box_handler_cover_tests.rs  # 新規: 手前の絵に隠れた箱の操作（shell_box_handler_tests.rs には足さない）
 
 crates/wintf/src/ecs/layout/hit_test/
 ├── draw_order.rs             # 新規: DrawOrderHitWalk。描画の順（手前から）の走査
@@ -243,15 +245,17 @@ crates/wintf/src/ecs/layout/hit_test/
 └── measurements.md           # 新規（実装の最初のタスク）: 実機の測りの記録
 ```
 
+新しいテストは、上の新しい兄弟のファイルに置く。上限（1,000 行）に近い今のテストのファイル（`boxes_tests.rs` 845 行・`presenter/snapshot_tests.rs` 834 行・`actor_box_sync_tests.rs` 799 行・`shell_box_handler_tests.rs` 794 行）には、テストを足さない。
+
 ### Modified Files
 
-- `crates/areka-emo-compose/src/boxes.rs`（464 行）— `BoxIssue::ElementBelowImage` と `place` の中の判定を外す。`ElementNumberShared`・`FrontRewriter` を足す。`BoxLayout` がサーフェスごとの `BoxStack`（定義から決まる部分）を持つ。`placements` の並びを「奥から手前」と説明に書く。
+- `crates/areka-emo-compose/src/boxes.rs`（464 行）— `BoxIssue::ElementBelowImage` と `place` の中の判定を外す。`ElementNumberShared`・`FrontRewriter` を足す。`BoxLayout` がサーフェスごとの `BoxStackDraft`（定義から決まる部分）を持つ。`placements` の並びを「奥から手前」と説明に書く。
 - `crates/areka-emo-compose/src/draw_plan.rs`（226 行）— `DrawPlan` に `base_origin: Option<OriginId>` を足す。
-- `crates/areka-emo-compose/src/plan.rs`（707 行）・`plan_base.rs`（128 行）— 根の段で `base` が置いた面の出どころを `base_origin` へ写す（数行）。
+- `crates/areka-emo-compose/src/plan.rs`（707 行）・`plan_base.rs`（128 行）— `replace_root` が element定義の層と置き換えた 1 つの面の出どころを `base_origin` へ写す（数行）。
 - `crates/areka-emo-compose/src/look_apply.rs`（868 行）— 書き出す計画の `base_origin` を `None` にする（1 行）。
 - `crates/areka-emo-compose/src/world.rs`（581 行）— `bind_box_stacks`（束縛の後に `covered` を埋めた表を載せる）と `box_stack(surface_id)`。
 - `crates/areka-emo-compose/src/lib.rs` — 公開する型の追加。
-- `crates/areka-emo-compose/src/{boxes_tests.rs, boxes_nesting_tests.rs}` — `ElementBelowImage` を確かめるテスト 2 本を外し、新しい報告のテストを足す。`DrawPlan` を直に組むテスト（約 20 か所）に欄を足す。
+- `crates/areka-emo-compose/src/{boxes_tests.rs, boxes_nesting_tests.rs}` — `ElementBelowImage` を確かめるテスト 2 本を外す（足さない）。`DrawPlan` を直に組むテスト（約 20 か所。どのファイルも 800 行未満）に欄を 1 行ずつ足す。
 - `crates/areka-emo-present/src/mount.rs`（373 行）— 層 1 以降の実体を作って窓の子へ挿す `use_layers` を足す。可視・当たり・配置・片付けを全部の層へ配る。一番奥の層の実体を答える口はそのまま。
 - `crates/areka-emo-present/src/presenter/show.rs`（545 行）— 節の写しを `LayerStack` 経由にする（分けていなければ今と同じ 1 回の `sync`）。
 - `crates/areka-emo-present/src/presenter/hit.rs`（180 行）— `alpha_hits` を、見えている層のどれかが当たるかに変える。
@@ -262,7 +266,9 @@ crates/wintf/src/ecs/layout/hit_test/
 - `crates/areka-emo-text/src/surface_window_child.rs`（195 行）— 箱の面（と印の面）を、作り直さずに窓の子の並びの中で動かす口。
 - `crates/areka-emo-text/src/{actor.rs, marker_surface.rs}` — `ShownBox` の並びの鍵、印の面を箱の面と一緒に動かす所。
 - `crates/areka-runtime/src/frame/scale_text.rs`（373 行）— TextScalePhase。箱の同期の前に、文字の出ている箱を表示層へ伝え、層の答えを箱の同期へ渡す。
-- `crates/areka-input/src/shell_box.rs`（149 行）— BoxPointGate。`box_receiving_point` を足す。`shell_box_handler.rs`・`char_watch.rs` の 2 か所の呼び出しを替える。
+- `crates/areka-input/src/shell_box.rs`（149 行）— BoxPointGate。`box_receiving_point` を足す。
+- `crates/areka-input/src/shell_box_handler.rs`（402 行）— `read_point` に `World` と窓の実体を足し（呼び手の `locate` は両方を持っている）、`box_under_point` の呼び出しを替える。`shell_box_handler_tests.rs` の `read_point` の呼び出し 1 か所も合わせる。
+- `crates/areka-input/src/char_watch.rs`（663 行）— `wheel_box` に `World` と窓の実体を足し（呼び手のホイールの走査は両方を持っている）、`box_under_point` の呼び出しを替える。
 - `crates/wintf/src/ecs/layout/hit_test/mod.rs`（583 行）— `hit_test_ex` の走査を `draw_order` に替え、前後の決まりを説明に書く。
 - `crates/wintf/src/ecs/common/tree_iter.rs` — 説明文だけ（「最前面」と言えるのは節どうしに限ると書く）。
 - `crates/wintf/src/ecs/graphics/visual/placement.rs` — `child_class` を `&World` から引く小さな関数（クレートの中だけ）。
@@ -350,12 +356,12 @@ flowchart TD
 | 4.2 | 手前が `overlay` の類なら画像と同じ見え方 | PlanLayers, VisualMount | 手前の層は `SOURCE_OVER` の項だけ | — |
 | 4.3 | 奥を書き換える部品とその奥は箱より奥 | BoxStack | `front_from` を一番手前の奥を書き換える部品の次へ | — |
 | 4.4 | 絵どうしの合成は前と同じ | PlanLayers, BoxLayerApi | 分けない間は同じ計画。分けた間は項の順を保つ | 層の組み直し |
-| 4.5 | 描けないメソッドは描かず箱も変えない | BoxStack | 描けない語は振り分けに数えない | — |
+| 4.5 | 描けないメソッドは描かず箱も変えない | BoxStack | 描かない部品は振り分けに数えない | — |
 | 4.6 | 前後は定義から決める | BoxStack | 読み込みのときに 1 度 | — |
 | 4.7 | 4.3 に当たるときの警告 | BoxStack, BoxIssueLog | `BoxIssue::FrontRewriter` | — |
 | 5.1 | 手前の絵が当たれば絵への操作 | BoxLayerApi, BoxPointGate | `picture_over_box_hits`・`box_receiving_point` | — |
 | 5.2 | 当たらなければ箱への操作 | BoxPointGate | 同上（偽なら今の道） | — |
-| 5.3 | 強調・カーソル・通知も同じ判定 | BoxPointGate | 判定は `hit` を作る 1 か所 | — |
+| 5.3 | 強調・カーソル・通知も同じ判定 | BoxPointGate, BoxLayerApi | 強調と通知は `hit` を作る 1 か所。カーソルの形は絵の当たり（`alpha_hits`）から決まり、箱を見ない | — |
 | 5.4 | 操作の時点のコマで判定 | BoxLayerApi | 層の入れ物の α をその場で読む | — |
 | 5.5 | 届くか通るかの決まりを変えない | VisualMount | 層ごとに `HitTest::surface_alpha()` | — |
 | 5.6 | 箱どうしの前後を描画と操作でそろえる | BoxSeating | `shown_boxes` と挿す位置が同じ `order` を使う | — |
@@ -395,7 +401,7 @@ flowchart TD
 | PlanLayers | emo-compose | 計画を分け目で層ごとの計画へ分ける | 1.1, 1.3, 1.5, 3.1, 3.2, 3.3, 3.7, 4.2, 4.4, 8.4 | `DrawPlan` の出どころ (P0)・BoxStack (P0) | Service |
 | VisualMount（広げる） | emo-present | 絵の層の描画面の実体・並び・可視・当たり・配置 | 1.2, 1.11, 4.1, 5.5, 7.1 | wintf の ECS (P0) | State |
 | LayerStack | emo-present | 層ごとの節の写しと計画の入れ物 | 3.4, 3.5, 3.6, 8.4 | `DrawNodes` (P0)・VisualMount (P0) | State |
-| BoxLayerApi | emo-present | 文字の出ている箱を受け取り、層を組み直し、箱の置き場と当たりを答える | 1.7, 1.8, 1.10, 3.4, 4.4, 5.1, 5.4, 8.1, 8.2 | PlanLayers (P0)・LayerStack (P0)・VisualMount (P0) | Service, State |
+| BoxLayerApi | emo-present | 文字の出ている箱を受け取り、層を組み直し、箱の置き場と当たりを答える | 1.7, 1.8, 1.10, 3.4, 4.4, 5.1, 5.3, 5.4, 8.1, 8.2 | PlanLayers (P0)・LayerStack (P0)・VisualMount (P0) | Service, State |
 | BoxIssueLog | emo-present | 箱の報告を 1 件 1 行で記録する | 2.3, 4.7, 7.2, 7.3 | `BoxIssue` (P0) | Service |
 | BoxSeating | emo-text | 箱の面を挿す位置と、文字の出ている箱の一覧 | 1.1, 1.6, 1.9, 1.12, 2.2, 5.6, 7.1 | `BoxSeat` (P0)・`TextLayerState` (P0) | Service, State |
 | TextScalePhase | runtime | 文字の層と表示層を同じフレームでつなぐ | 1.10 | BoxLayerApi (P0)・BoxSeating (P0) | Service |
@@ -420,7 +426,8 @@ flowchart TD
 - animation が奥を書き換えるかは、その animation の全部の pattern定義（`import` 行が広げたコマを含む）と、`insert` で差し込む相手（たどる深さは面の animation の数で止める）で決める。
 - 同じ番号の報告は、サーフェスと element番号の組ごとに 1 件。その番号に、箱が 2 つ以上あるか、箱と画像（サーフェスを置く行を含む）が両方あるときに作る。同じ名前の重複で読み捨てた行は数えない。
 - 手前の奥を書き換える部品の報告は、サーフェスと箱の組ごとに 1 件。
-- `covered` はここでは決めない（絵の大きさが要る）。束縛の後に BoxReach が埋める。
+- 型を 2 つに分ける。`fold_boxes` が作るのは `BoxStackDraft`（定義から決まる部分。`covered` を持たない）。`covered` 入りの `BoxStack` を作れるのは、束縛の後の `EmoWorld::bind_box_stacks`（BoxReach）だけである。`layer_bounds`・`seat_of`・`split_plan` は `BoxStack` だけを受け取るので、`covered` を埋めていない表は渡せない。
+- 面の定義に無い番号の animation（コマだけが在るもの。計画では前面の塊に積まれる）は、表に載らない。語も位置も読み込みのときには分からないので、`front_from` にも届く範囲にも数えない。計画に現れたときの扱いは PlanLayers に書く。
 
 **Contracts**: Service [x] / State [x]
 
@@ -446,21 +453,26 @@ pub struct BoxSlot {
     pub covered: bool,
 }
 
+/// 束縛の後の表。作れるのは `EmoWorld::bind_box_stacks` だけ（欄は非公開）。
 #[derive(Clone, Debug, PartialEq)]
-pub struct BoxStack { /* 欄は非公開 */ }
+pub struct BoxStack { /* `BoxStackDraft` と、箱ごとの `covered` */ }
 
 impl BoxStack {
     /// 箱の列（奥から手前）。添字が箱の重ね順。
     pub fn slots(&self) -> &[BoxSlot];
     /// 箱の重ね順（奥が 0）。
     pub fn order_of(&self, name: &BoxName) -> Option<usize>;
-    /// 根のすぐ下の出どころの位置。背面の animation と、この面に無い animation は `None`。
+    /// 根のすぐ下の出どころの位置。背面の animation と、面の定義に無い animation は `None`。
     pub fn pos_of(&self, kind: OriginKind) -> Option<PartPos>;
 }
 
+/// 定義から決まる表（箱の重ね順・`front_from`・前面の animation の描く順）。`covered` を持たない。
+#[derive(Clone, Debug, PartialEq)]
+pub struct BoxStackDraft { /* 欄は非公開 */ }
+
 impl BoxLayout {
-    /// 定義から決まる表（`covered` は偽のまま）。箱の無い番号は `None`。
-    pub fn stack(&self, surface_id: u32) -> Option<&BoxStack>;
+    /// 箱の無い番号は `None`。読むのは `bind_box_stacks` とテストだけ。
+    pub fn stack_draft(&self, surface_id: u32) -> Option<&BoxStackDraft>;
 }
 
 /// 足す報告。
@@ -482,7 +494,7 @@ pub enum RewriterPart { Element(u32), Animation(u32) }
 
 **Implementation Notes**
 
-- Integration: `boxes.rs` の `place` が今している `ElementBelowImage` の判定の場所で、番号の重なりの報告を作る。`front_from` と `FrontRewriter` は `fold_boxes` の最後に、面ごとに作る。
+- Integration: `fold_boxes` が置き場所の列を作った後に、面ごとに `box_stack.rs` の関数を呼び、表と報告 2 種（番号の重なり・`FrontRewriter`）を受け取る。`place` の中の `ElementBelowImage` の判定は外す。
 - Validation: 文面で書いた定義から表と報告を確かめる純粋なテスト（Windows に依らない）。
 - Risks: `insert` の入れ子と、着せ替えの手順（`bind_steps.rs`）が置く面の扱いを読み違えると、奥を書き換える部品を見落とす。見落とすと、分けたときに絵どうしの画素が変わる。テストで `insert` 越しの例を固定し、`split_plan` の側でも「手前の層へ移す項は `SOURCE_OVER` だけ」を確かめて、違えば分けない（下の PlanLayers）。
 
@@ -495,8 +507,10 @@ pub enum RewriterPart { Element(u32), Animation(u32) }
 
 **Responsibilities & Constraints**
 
-- 部品の届く範囲を、定義と絵の大きさから求める。element定義の行は X,Y と描く大きさ（`--scaling` を掛けた後）。サーフェスを置く行は、置いた位置と子の届く範囲。animation と着せ替えは、全部の pattern定義について「置く位置＋指す面の届く範囲」の和（`insert` の相手を含む）。動く画像と取り込んだ絵のコマは、コマの矩形の和。
-- 面の届く範囲は、外形（`build_extents`）と違い、**全部の animation の全部の pattern定義**を数える。外形は `sometimes` などの抽選の animation を数えないので、そのまま使うと届く範囲を小さく見積もる。
+- 絵 1 枚の届く範囲は、**透明でない画素を囲む矩形**で測る。描く大きさ（絵の全体）では測らない。サーフェスと同じ大きさの透明な絵に小さな中身を描く書き方で、中身が箱から離れていれば届かないと答えるためである。材料は今の `AtlasTable` にある（`Placement` の `trim_offset` と `uv_rect` の大きさ。焼くときに α が 0 でない画素を囲んだ矩形）。置き場の無い絵（全部が透明）の範囲は空。行に大きさの直しがあれば `Fit::map_rect` で写し、行の X,Y を足す。
+- `overlay` と同じ重ね方で描かない絵（子のサーフェスの中の `asis` 用の絵や `reduce` の絵など）は、描く大きさの全体を範囲とする。入れ子の `asis` が塗る下地は、置いた面の外形を範囲とする。
+- サーフェスを置く行は、置いた位置と子の面の届く範囲（子の大きさの直しがあれば同じく写す）。描けない語で置いた行も、中身が描かれるので数える。animation と着せ替えは、全部の pattern定義について「置く位置＋指す面の届く範囲」の和（`insert` の相手を含む）。動く画像と取り込んだ絵は、全部のコマの矩形の和。
+- 面の届く範囲は、その面の element定義の行と animation の届く範囲の和で、外形（`build_extents`）と違い、**全部の animation の全部の pattern定義**を数える。外形は `sometimes` などの抽選の animation を数えないので、そのまま使うと届く範囲を小さく見積もる。
 - たどる広がりは外形と同じ予算で止める。予算が尽きた・循環した・位置を定義から決められない部品は、面の全体に届くとみなす（届かないと誤るより、届くと誤るほうが害が小さい。誤っても描画面が 1 枚増えるだけ）。
 - 箱の四角は X,Y と `size`。届く範囲と 1 画素でも交われば `covered` を真にする。
 
@@ -506,7 +520,7 @@ pub enum RewriterPart { Element(u32), Animation(u32) }
 
 ```rust
 impl EmoWorld {
-    /// 束縛の後に 1 度呼ぶ。`layout` の表に `covered` を埋めて面の表に載せる。
+    /// 束縛の後に 1 度呼ぶ。`layout` の `BoxStackDraft` に `covered` を足した `BoxStack` を作り、面の表に載せる。
     pub fn bind_box_stacks(&mut self, layout: &BoxLayout, atlas: &AtlasTable);
     /// 表示層が読む表（`covered` 入り）。箱の無い面と、束縛の前は `None`。
     pub fn box_stack(&self, surface_id: u32) -> Option<&BoxStack>;
@@ -519,7 +533,7 @@ impl EmoWorld {
 **Implementation Notes**
 
 - Integration: `ShellTarget::take_world`・`build_world` が `bind_atlas` の直後に呼ぶ（スコープごとの面の表のどれにも同じ表が載る）。
-- Validation: 「箱から離れたまばたき」「箱を横切る animation」「`sometimes` の animation」「`insert` 越し」「子のサーフェス」の 5 例を純粋なテストで固定する。
+- Validation: 「箱から離れたまばたき」「サーフェスと同じ大きさで、中身が箱から離れた絵」「箱を横切る animation」「`sometimes` の animation」「`insert` 越し」「子のサーフェス（描けない語で置いた行を含む）」の 6 例を純粋なテストで固定する。
 - Risks: 届く範囲の見積もりは新しい計算で、今のコードに同じものが無い。この関数の答えが要件 8.3 の合否を決める（「設計ディスカッションへ渡すこと」の 2）。
 
 #### PlanLayers
@@ -532,7 +546,8 @@ impl EmoWorld {
 **Responsibilities & Constraints**
 
 - 純粋。入れ物（分け目の列・層ごとの計画）は呼び手のものを空にして使い回し、定常では確保しない。
-- 項の部品は、項の出どころを親へたどって決める。`base_origin` の下の項は「替わった絵」で、どの分け目よりも奥。根のすぐ下の出どころが `Element`・`Animation` なら `BoxStack::pos_of` の位置（`None` は奥）。根そのものが出どころの項（前面の層のまとめの開きと閉じ）は、部品に数えない。
+- 項の部品は、項の出どころを親へたどって決める。`base_origin` の下の項は「替わった絵」で、どの分け目よりも奥。根のすぐ下の出どころが `Element`・`Animation` なら `BoxStack::pos_of` の位置。根そのものが出どころの項（前面の層のまとめの開きと閉じ）は、部品に数えない。
+- `pos_of` が `None` を返す項は、直前の項と同じ層に入れる（先頭なら層 0）。背面の animation の項は計画の先頭に並ぶので層 0 に入る。面の定義に無い animation の項は前面の塊の中に現れ、直前の項の層に入る。この項は読み込みのときの振り分け（要件 4.3・4.6）に数えられていないので、手前の層に入って `SOURCE_OVER` でなければ、下の `Err` で 1 枚の描き方へ倒れる。届く範囲にも数えられていないので、この項だけでは層は分かれない（箱はその絵の手前に出る。本 spec の前と同じ見え方）。
 - 分け目ごとに「その位置以上の部品に属する最初の項」の添字を求める。計画の項は位置の順に並んでいるので、添字は分け目について単調になる。
 - 層 0 は先頭から最初の添字まで。層 j は j 番目の添字から次の添字まで。項の順は変えない（要件 3.3）。
 - 前面の層のまとめの中に添字が来たとき: 層 0 の終わりにまとめの閉じを足し、最後の層から元の閉じを除く。まとめが位置 (0,0)・不透明度 1・大きさの直し無し・切り抜き無し・`SOURCE_OVER` で、出どころが根のときだけ行う。
@@ -570,7 +585,8 @@ pub enum SplitError {
 
 pub struct DrawPlan {
     // …今の欄…
-    /// 根の段の element定義の層を置き換えた `base` の面の出どころ。置き換えていなければ `None`。
+    /// `replace_root` が根の段の element定義の層と置き換えた 1 つの面の出どころ（置いた側の出どころは animation）。
+    /// 置き換えていなければ `None`。
     pub base_origin: Option<OriginId>,
 }
 ```
@@ -581,8 +597,8 @@ pub struct DrawPlan {
 
 **Implementation Notes**
 
-- Integration: `plan.rs` の走査が、根の段で `NestWord::Base` の面へ入るときに作る出どころを `base_origin` に写す。メモの鍵は変えない。
-- Validation: 計画の項と出どころを直に組む純粋なテスト。分け目の無い計画・前面の層のまとめがある計画・`base` が替えた計画・箱が 2 つで分け目が 2 つの計画を固定する。
+- Integration: `base_origin` に写すのは、`replace_root`（`plan_base.rs`）が element定義の層と置き換えた 1 つの積み荷の面へ入るときに作る出どころだけである。`replace_root` がその積み荷に印を付け、`plan.rs` の走査が印を見て写す。「`NestWord::Base` で入ること」を条件にしない（語に頼ると、`base` の語でサーフェスを置く element定義の行を「替わった絵」と取り違える形を作れる。今は `fold.rs` の `normalize_element` がこの行の語を `overlay` に直すので、行が `NestWord::Base` で入ることは無い）。メモの鍵は変えない。
+- Validation: 計画の項と出どころを直に組む純粋なテスト。分け目の無い計画・前面の層のまとめがある計画・`base` が替えた計画・箱が 2 つで分け目が 2 つの計画・面の定義に無い animation の項がある計画を固定する。合成器で組んだ計画でも、箱より大きい番号の `elementN,base,サーフェス番号` の行が `base_origin` を持たず、箱より手前の層に入ることを確かめる。
 - Risks: 「まとめの外へ出しても同じ」は `SOURCE_OVER` の結合則に頼る。8 ビットの丸めで 1 階調の差が出うる（未確認）。画面の外の描き手で、分ける前の計画の絵と、層の計画を順に重ねた絵を比べるテストを置く。
 
 ### areka-emo-present
@@ -644,7 +660,7 @@ impl VisualMount {
 | Field | Detail |
 |---|---|
 | Intent | 文字の出ている箱を受け取り、層を組み直し、箱のすぐ奥の層と「手前の絵が当たるか」を答える |
-| Requirements | 1.7, 1.8, 1.10, 3.4, 4.4, 5.1, 5.4, 8.1, 8.2 |
+| Requirements | 1.7, 1.8, 1.10, 3.4, 4.4, 5.1, 5.3, 5.4, 8.1, 8.2 |
 
 **Responsibilities & Constraints**
 
@@ -795,8 +811,9 @@ pub(crate) fn box_receiving_point<'a>(
 ) -> Option<&'a ShownBox>;
 ```
 
-- 今の `box_under_point` の 3 つの呼び出し（移動と押下の `shell_box_handler.rs` の `read_point`、ホイールの `char_watch.rs`）を、この関数に替える。`picture_in_front` には `EmoPresenter::picture_over_box_hits` を渡す（席の `RuntimeWiring` から表示層を読む）。
-- 強調・カーソルの形・通知は、どれも `read_point` の `hit` から決まる（`judge_box_move`・`judge_box_press`）。`hit` を作る 1 か所に判定を置くので、3 つが同じ判定になる（要件 5.3）。`None` のときは今の「箱の外」の道（シェルの絵への操作）へ進む。
+- 今の `box_under_point` の呼び出しは 2 か所（移動と押下が通る `shell_box_handler.rs` の `read_point`、ホイールの `char_watch.rs` の `wheel_box`）で、両方をこの関数に替える。どちらの関数も今は `World` と表示層を受け取っていないので、引数に `World` と窓の実体を足す（呼び手の `locate` とホイールの走査は両方を持っている）。表示層は、絵の当たりの解決（`resolve_hit_owned`）と同じく `window_runtime_wiring(world, window)` の `presenter()` から読み、`picture_in_front` に `EmoPresenter::picture_over_box_hits` を渡す。
+- 強調と通知は、`read_point` の `hit` から決まる（`judge_box_move`・`judge_box_press`）。`hit` を作る 1 か所に判定を置くので、2 つが同じ判定になる。`None` のときは今の「箱の外」の道（シェルの絵への操作）へ進む。
+- カーソルの形は `read_point` を通らない。`cursor_answer.rs` の `answer_char_cursor` が、絵の当たり（`resolve_hit_owned` の答えの領域の名前）だけから決め、箱を見ない。層を分けても、絵の当たりは使っている層のどれかが当たるかで答え（BoxLayerApi の `alpha_hits`）、領域の名前は 1 本の計画から塗った ID の絵で引くので、形は分ける前と同じになる。結果は要件 5.1・5.2 と合う（要件 5.3）。手前の絵が当たる点では絵の領域の形になり、箱が受ける点では今までどおりの形（箱の下の絵の領域の形か、既定の形）になる。このファイルは変えず、テストを 1 本足して固定する。
 - 一番手前の箱だけを見る。その箱より手前の絵が当たれば、奥の箱があってもシェルの絵への操作にする（手前の絵は奥の箱も隠している）。
 - 表示層を借りられないときは、`picture_in_front` を偽として今の道へ進む（箱への操作になる）。
 
@@ -813,7 +830,7 @@ pub(crate) fn box_receiving_point<'a>(
 
 - 描画の決まり（変えない）: 描画面の持ち主 H の下では、⑴ 手動の持ち主（H の部分木を、節と用意中の自動の持ち主を通り抜けて前順にたどり、出会った順に先のものほど手前）、⑵ 自動で上げた持ち主（同じ前順で後のものほど手前。手動の持ち主より奥）、⑶ H の描画面に描く節（後の子ほど手前。⑴⑵ より奥）の順に手前から並ぶ。
 - 走査は同じ順で実体を返す。H について、⑴ を前順に 1 つずつ（それぞれを持ち主として同じ規則で下る）、⑵ を前順の逆に 1 つずつ、⑶ を今と同じ「逆順・後順」で返し、最後に H 自身を返す。
-- 分類は `placement.rs` の `child_class`（描画の並びを決めている関数）を読む。`Visual` を持たない実体と窓の外の実体（分類が「その他」）の下は、今の順（逆順・後順）のまま下る。根に渡された実体が描画面の持ち主でないときも、今の順のまま下り、持ち主に着いた所から上の規則に切り替える。
+- 分類は `placement.rs` の `child_class`（描画の並びを決めている関数）を読む。走査の芯は、子の並びと分類を引く関数を引数で受け取る（`wuc_children_order` と同じ形）。`hit_test_ex` は `World` から引く関数を渡す。`Visual` を持たない実体と窓の外の実体（分類が「その他」）の下は、今の順（逆順・後順）のまま下る。根に渡された実体が描画面の持ち主でないときも、今の順のまま下り、持ち主に着いた所から上の規則に切り替える。
 - 見えない `Visual` の部分木を飛ばす扱いは今のまま。
 - 走査の積み場はスレッドごとに使い回し、定常では確保しない（今の `hit_test_ex` と同じ。クリックの透過の判定から毎フレーム呼ばれる）。
 - 公開の関数（`hit_test`・`hit_test_ex`・`hit_test_in_window`・`hit_test_in_window_ex`）の形は変えない。変わるのは、重なった手動の持ち主どうし（と、手動の持ち主と節の兄弟）で返る実体である。前後の決まりは `hit_test_ex` の説明に 1 か所書き、ほかの説明はそこを指す（要件 6.4）。
@@ -825,8 +842,8 @@ pub(crate) fn box_receiving_point<'a>(
 **Implementation Notes**
 
 - Integration: `hit_test_ex` の中の `DepthFirstReversePostOrder` を `DrawOrderWalk` に替える。`DepthFirstReversePostOrder` は公開の型として残し、順も変えない。
-- Validation: `research.md` 5.1 の表の 4 行（手動どうし・節どうし・自動どうし・手動と節）を、重ねた実体で 1 本ずつ確かめる。描画の側の並び（`wuc_children_order`）と走査の順が逆順の関係にあることを、同じ木で確かめるテストを 1 本置く。
-- Risks: areka のシェルの窓とバルーンの窓では、重なった所で「当たった実体」が絵の面から箱の面・差し込み口へ変わる。areka の製品のコードは当たった実体を使わないが、wintf がポインタの状態を付ける実体は変わる。入った・出たの通知の出方が変わらないことは未確認で、areka-input の今のテストを期待値を変えずに通して確かめる（要件 6.3）。
+- Validation: `research.md` 5.1 の表の 4 行（手動どうし・節どうし・自動どうし・手動と節）を 1 本ずつ確かめる。`draw_order_tests.rs` は分類を引数で渡す（`placement_tests.rs` が `wuc_children_order` を確かめる形と同じ）。分類に読む部品（`VisualGraphics` ほか）の一部は wintf の係（`sync_surface_owner_parts`）が入れ外しするので、係を回さないテストの世界では製品と違う分類になりうるためである。描画の側の並び（`wuc_children_order`）と走査の順が合うことを、同じ木と同じ分類で確かめるテストを 1 本置く。
+- Risks: areka のシェルの窓とバルーンの窓では、重なった所で「当たった実体」が絵の面から箱の面・差し込み口へ変わる。areka の製品のコードは当たった実体を使わないが、wintf がポインタの状態を付ける実体は変わる。入った・出たの通知の出方が変わらないことは未確認で、areka-input の今のテストを期待値を変えずに通して確かめる（要件 6.3）。このとき、wintf の係を 1 回まわした世界（部品が製品と同じに入った状態）で確かめる。係を回さない世界では分類が全部「その他」になり、今の順のまま通ってしまう。
 
 ### 文書・検体・測り
 
@@ -889,9 +906,10 @@ pub(crate) fn box_receiving_point<'a>(
 | 同上 | 同じ番号の箱と画像は箱が手前、同じ番号の箱は後に書いた箱が手前、既定の行き先と同じ名前の扱いは今のまま | 2.1, 2.2, 2.4, 2.5 |
 | 同上 | 番号の重なりの報告が組ごとに 1 件で、箱の名前の全部を持つ。`ElementBelowImage` が出ない | 2.3, 7.2 |
 | 同上 | 前面の animation は手前・背面は奥、子のサーフェスと動く画像は行の位置 | 3.1, 3.2, 1.5 |
-| 同上 | 奥を書き換える行・animation（`insert` 越しを含む）で `front_from` が進む。描けない語は数えない。報告が箱ごとに 1 件。振り分けが `mix_of` と食い違わない | 4.3, 4.5, 4.6, 4.7 |
-| `box_reach_tests.rs` | 離れたまばたきは届かない、横切る animation は届く、`sometimes` の animation も数える、求めきれない部品は全体 | 1.9, 8.3 |
+| 同上 | 奥を書き換える行・animation（`insert` 越しを含む）で `front_from` が進む。描けない語の画像の行と pattern定義は数えない。描けない語でサーフェスを置く行は `overlay` と同じ側に数える。報告が箱ごとに 1 件。振り分けが `mix_of` と食い違わない | 4.3, 4.5, 4.6, 4.7 |
+| `box_reach_tests.rs` | 離れたまばたきは届かない、サーフェスと同じ大きさで中身が箱から離れた絵は届かない、横切る animation は届く、`sometimes` の animation も数える、描けない語で置いた子のサーフェスも数える、求めきれない部品は全体 | 1.9, 8.3 |
 | `plan_layers_tests.rs` | 項の順を保って区切る、分け目 2 つで 3 層、前面の層のまとめの閉じの付け替え、`base` が替えた計画では替わった絵が奥で前面のコマが手前、`SOURCE_OVER` でない項が手前へ行くなら `Err` | 3.3, 3.7, 4.2, 4.4 |
+| 同上 | 箱より大きい番号の `elementN,base,サーフェス番号` の行は `base_origin` を持たず、箱より手前の層に入る。面の定義に無い animation の項は直前の項の層に入る | 1.1, 3.7 |
 | 同上 | 同じ入力を繰り返しても入れ物の容量が増えない | 8.4 |
 
 ### Integration Tests（`areka-emo-present`・`areka-emo-text`・WARP）
@@ -903,11 +921,11 @@ pub(crate) fn box_receiving_point<'a>(
 | 同上 | 同じ集合の `set_text_boxes` は節・版・確保を動かさない。`wintf::damage` の行で、文字だけのコマに絵の層の描き直しが無い | 8.1, 8.7 |
 | 同上 | animation の再生中、2 巡目から確保が 0 件で、層の数が変わらない | 8.4 |
 | 同上 | 面の切り替えと `set_text_boxes` のどちらが先でも、フレームの終わりの層と置き場が同じ | 1.10 |
-| 同上 | `picture_over_box_hits` が、手前の層の不透明な点で真・透明な点で偽・奥の層だけが不透明な点で偽。コマが替わると答えも替わる | 5.1, 5.2, 5.4 |
-| 同上 | 拡大率とタグの倍率を変えると、全部の層に同じ配置が書かれる | 1.11 |
-| `presenter/snapshot_tests.rs`（今ある） | 層を分けている間も、読み出しの絵が分ける前と同じバイト列。文字を含まない | 9.1, 9.2, 9.3 |
-| `shell_target_*_tests.rs` | 検体の読み込みで、新しい 2 種の行が出て、今の警告の行は同じ文面で出る | 2.3, 4.7, 7.3 |
-| `actor_box_seat_tests.rs`・`actor_box_sync_tests.rs` | 窓の子の並びが `[差し込み口, 箱…, 層…]` の決めた順。印の面が箱の面のすぐ手前。置き場が変わると面を作り直さずに動く。文字の状態は変わらない | 1.6, 1.12, 5.6, 7.1 |
+| `presenter/box_layers_hit_tests.rs` | `picture_over_box_hits` が、手前の層の不透明な点で真・透明な点で偽・奥の層だけが不透明な点で偽。コマが替わると答えも替わる | 5.1, 5.2, 5.4 |
+| `presenter/box_layers_tests.rs` | 拡大率とタグの倍率を変えると、全部の層に同じ配置が書かれる | 1.11 |
+| `presenter/box_layers_snapshot_tests.rs` | 層を分けている間も、読み出しの絵が分ける前と同じバイト列。文字を含まない | 9.1, 9.2, 9.3 |
+| `shell_target_box_log_tests.rs` | 検体の読み込みで、新しい 2 種の行が出て、今の警告の行は同じ文面で出る | 2.3, 4.7, 7.3 |
+| `actor_box_seat_tests.rs` | 窓の子の並びが `[差し込み口, 箱…, 層…]` の決めた順。印の面が箱の面のすぐ手前。置き場が変わると面を作り直さずに動く。文字の状態は変わらない | 1.6, 1.12, 5.6, 7.1 |
 | `tests/box_order_test.rs`（新規・検体を使う通し） | 重ねた絵（上の 3）で、番号の大きい画像と前面のコマが文字を隠し、半透明の点で透け、背面のコマと番号の小さい画像は文字の奥。文字が現れる・送られる・フェードする間も同じ | 1.2, 3.5, 4.1, 4.2 |
 | 同上 | 分ける前の計画の絵と、層の計画を順に重ねた絵が同じ（前面の層のまとめを付け替えた例は 1 階調まで許す） | 4.4 |
 
@@ -916,9 +934,10 @@ pub(crate) fn box_receiving_point<'a>(
 | 対象 | 確かめること | 要件 |
 |---|---|---|
 | `areka-input` の `shell_box_tests.rs` | 手前の絵が当たる点は `None`、当たらない点は箱。奥の箱だけが重なる点・同じ番号の箱の前後 | 5.1, 5.2, 2.2 |
-| `areka-input` の箱のハンドラのテスト | 隠れた選択肢は強調されず、押しても選ばれず、絵への通知になる。話していない間の扱いは今のまま。箱の字の上は今までどおり areka に届く | 5.3, 5.5, 5.7 |
-| `wintf` の `draw_order_tests.rs` | 手動の持ち主どうしは先頭が先、節どうしは末尾が先、自動で上げた持ち主、手動と節の兄弟。`wuc_children_order` の逆順と一致 | 6.1, 6.2 |
-| `wintf` の今ある当たり判定のテスト・`areka-input` の今あるテスト | 期待値を変えずに通る | 6.3, 10.6 |
+| `areka-input` の `shell_box_handler_cover_tests.rs` | 隠れた選択肢は強調されず、押しても選ばれず、絵への通知になる。話していない間の扱いは今のまま。箱の字の上は今までどおり areka に届く | 5.3, 5.5, 5.7 |
+| `areka-input` の `cursor_answer_tests.rs`（393 行） | 層を分けている間、箱の四角の中で、手前の絵の当たり領域の上の点はその領域の形になり、手前の絵が当たらない点は分ける前と同じ形になる | 5.3 |
+| `wintf` の `draw_order_tests.rs`（分類を引数で渡す） | 手動の持ち主どうしは先頭が先、節どうしは末尾が先、自動で上げた持ち主、手動と節の兄弟。同じ分類で引いた `wuc_children_order` の並びと合う | 6.1, 6.2 |
+| `wintf` の今ある当たり判定のテスト・`areka-input` の今あるテスト（wintf の係を 1 回まわした世界） | 期待値を変えずに通る | 6.3, 10.6 |
 
 ### 既存のテスト（要件 10.5・10.6）
 
@@ -951,7 +970,7 @@ pub(crate) fn box_receiving_point<'a>(
 | M2 | 層を 1 枚足したときの GPU メモリと、分けている間の 1 コマの所要（要件 8.4・8.5） | 合格の線に収まる | 隠した層を持ち続ける決め（文字が消えたら層を消す形へ）・層の数の上限 | **変わりうる**（上限を置くなら要件 1.3 の改めが要る） |
 | M3 | 拡大率が 1 でないとき、分けた絵と分けない絵の差が、層の境の半透明の縁で見て分かるか（要件 4.4） | 見て分からない | 分ける条件（拡大率が 1 でないときの扱い） | 変わらない |
 | M4 | 今の箱を使うシェル（「窓際のぱすたさん」ほか）で、前面のコマが文字の手前になって困る重なりがあるか | 無い | 要件 3.1 の決め（開発者の裁定） | 変わらない |
-| M5 | wintf の走査の順を変えた後、areka の今の入力のテストが期待値を変えずに通るか（要件 6.3） | 通る | 走査の適用の範囲 | 変わらない |
+| M5 | wintf の走査の順を変えた後、areka の今の入力のテストが、wintf の係を 1 回まわした世界で、期待値を変えずに通るか（要件 6.3） | 通る | 走査の適用の範囲 | 変わらない |
 
 ## 設計ディスカッションへ渡すこと
 

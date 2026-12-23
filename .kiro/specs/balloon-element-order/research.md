@@ -422,3 +422,22 @@ brief の見立て（11〜15 タスク）は、案 1 なら近い。案 2・案 
 - `doc/COMPAT_ARCHITECTURE.md`・`doc/release-notes/`
 
 `brief.md` の 2026-12-07 の一覧と比べて、`areka-emo-present` の `presenter.rs`・`cache.rs`・`presenter/snapshot.rs` と `crates/areka/src/mcp/dump_surface.rs` は触らなくなった（計画を 1 本のまま保つため）。`areka-parsers` も触らない。加わったのは `areka-runtime` の `frame/scale_text.rs`、`areka-input` の 3 ファイル、`areka-emo-present` の `presenter/{show,hit,looks}.rs`、`areka-emo-compose` の `draw_plan.rs`・`world.rs`・`look_apply.rs` である。同じウェーブに置けない相手の引き直しは、実装を始めるときの棚卸で行う（本ウェーブは `roadmap.md` に触らない）。
+
+### 11.7 設計の検証を受けた直し（2026-12-23）
+
+`design-validation.md` の指摘 2 と「小さな気付き」1〜4・6・8・9 を、ソースで確かめてから `design.md` に入れた。ビルドとテストは走らせていない。
+
+| 直し | 確かめた所 | `design.md` に入れたこと |
+|---|---|---|
+| 気付き 1 `base_origin` を写す条件 | `fold.rs:583-587`（`normalize_element` が element定義の `base` を `overlay` に直す）・`plan_static.rs:68`・`plan_base.rs:60-90` | 条件を「`replace_root` が置き換えた 1 つの面」にした。**検証の前提は今のコードと合わない**: `elementN,base,サーフェス番号` の行は読み込みのとき `overlay` になるので、`NestWord::Base` で入らない。根の段で `NestWord::Base` の面へ入るのは、今は `replace_root` が置き換えた 1 つだけである（勝った `base` が無ければ、残る `base` の積み荷は面が無いか循環で入れない）。語に頼らない条件のほうが崩れにくいので、条件の書き方とテストは入れた |
+| 気付き 2 `BoxStack` の 2 つの状態 | 設計の型の定義 | 型を `BoxStackDraft`（定義から決まる）と `BoxStack`（`covered` 入り）に分けた。別の表にする案は、表と `covered` の組み合わせを取り違えられるので採らなかった |
+| 気付き 3 定義に無い animation | `plan_stage.rs:55`（`anim.is_some_and(...)` が偽なら前面の塊）・`pattern.rs:365-375`（`drawn_ids`） | `pos_of` が `None` の項は直前の項と同じ層に入れる。読み込みのときの振り分けと届く範囲には数えられないので、手前の層で `SOURCE_OVER` でなければ `split_plan` の `Err` で 1 枚の描き方へ倒す |
+| 気付き 4 カーソルの形 | `cursor_answer.rs:147-170`（`resolve_hit_owned` の領域の名前だけで決める） | 記述を直し、`cursor_answer_tests.rs` にテスト 1 本を足すと書いた |
+| 気付き 6 入力の呼び出し | `shell_box_handler.rs:71-96`（`read_point`）・`char_watch.rs:571-587`（`wheel_box`）・`lib.rs:470-476`（表示層の読み方） | 呼び出しは 2 か所。引数を足す所を Modified Files に書いた |
+| 気付き 8 テストのファイルの行数 | `wc -l`（845・834・799・794） | 新しいテストを置く兄弟のファイルを File Structure Plan に足した |
+| 気付き 9 wintf の分類 | `visual/systems.rs:41-49`（`sync_surface_owner_parts`）・`placement.rs:306-310`（`wuc_children_order` は分類を引数で受け取る） | 走査の芯は分類を引数で受け取る。M5 は係を 1 回まわした世界で確かめる |
+| 指摘 2 届く範囲の測り方 | `areka-emo-atlas/src/table.rs:69-87`（`AtlasEntry`・`Placement`）・`trim.rs:1-7`（囲むのは α が 0 でない画素）・`fit.rs:27`（`Fit::map_rect`）・`plan_mix.rs:34-41`（描けない語で置いた子は `SOURCE_OVER`） | 絵は透明でない画素を囲む矩形で測る。描けない語でサーフェスを置く行は描かれるので、`overlay` と同じ側に入れて数える |
+
+指摘 2 の「不透明な画素」は、焼くときの切り取りの決まり（α が 0 でない画素）で読んだ。当たり判定の 128 ではない。半透明の縁も範囲に入るので、届くと誤る側に倒れる。
+
+`design.md` の「いつ分けるか」は、`covered` の段落の中の、届く範囲の測り方を述べた括弧の 1 か所だけを BoxReach に合わせた（分ける時機の決めには触れていない）。行数を抑えるため、Existing Architecture Analysis の「設計で分かったこと」の 3 項目は 1 段落にまとめ、根拠は 11.1 節に残した。
