@@ -191,10 +191,10 @@ crates/areka-seriko/tests/fixtures/script-triggers/
 
 | テスト | 直す中身 |
 |---|---|
-| `crates/areka-parsers/src/sakura/{decode_tests,decode_font_tests,parse_noted_tests}.rs` の `\i[…]` を知らないタグの例に使う所 | 別の知らないタグ（`\m[umsg,0,0]`）に替える。`\i[a,b]` の例は変わらない |
+| `crates/areka-parsers/src/sakura/{decode_tests,decode_font_tests,parse_noted_tests}.rs` と `crates/areka/src/mcp/check_script_judge_tests.rs`（`row02`）の `\i[…]` を知らないタグの例に使う所 | 別の知らないタグ（`\m[umsg,0,0]`）に替える。`\i[a,b]` の例は変わらない |
 | `crates/areka-parsers/src/shell/interval_combination_tests.rs`（`refused_combinations_carry_full_spelling_and_fault`） | `yen-e` の組み合わせを、動く側と `StartWordsTwice` などへ移す |
 | `crates/areka-seriko/src/table_always_tests.rs`・`table_combination_tests.rs`・`table_interval_words_tests.rs`・`table_parts_tests.rs`・`table_tests.rs`・`table_trigger_tests.rs`・`table_calls_tests.rs`（1 つずつ） | 「採らない語」の例を `yen-e` から `endtalk` に替える |
-| `crates/areka/src/mcp/check_script_judge_tests.rs`・`crates/areka/src/runtime_tests/strict_judges_tests.rs`・`crates/areka-sakura/src/strict_tests.rs` | 種類・表・検出点の数を、着手した時の数に 1 ずつ足す（今の木では 12 行・18 行・17 個。`check-script-arg-checks` が先なら表は 39 行目・検出点は 21 個） |
+| `crates/areka/src/mcp/check_script_judge_tests.rs`・`crates/areka/src/runtime_tests/strict_judges_tests.rs`・`crates/areka-sakura/src/strict_tests.rs` | 種類・表・検出点の数を、着手した時の数に 1 ずつ足す（今の木では、足した後に 12 行・18 行・17 個になる。`check-script-arg-checks` が先なら表は 39 行目・検出点は 21 個） |
 | `crates/areka-runtime/src/frame/scope_delta_tests.rs`・`crates/areka/src/runtime_tests/frame/{switch_finish_tests,switch_finish_box_tests,switch_finish_face_tests,switch_cursor_tests}.rs` | `SwapFinish::Shell` に足した欄を組み立てに書く |
 | `crates/areka/src/mcp/check_script_judge_tests.rs` の手書きの表 `Table` | `SkinLookup::pick_animation` の実装 |
 | `script-impact-tiers` が先に入っていて、`\i` を未実装のタグの例に使うテストが在れば、それ | 別の知らないタグに替える |
@@ -740,7 +740,7 @@ pub fn animation_missing(facts: &dyn SkinLookup, surface_id: u32, text: &str) ->
 ## 文書
 
 - `doc/COMPAT_ARCHITECTURE.md` §8: 「台本から始めるアニメーション」の節を足し、A1〜A14・SSP の測りの結果・定義の場所を書く。「interval の組み合わせ」の組める範囲に `yen-e` を足す。「animation の option」の `exclusive` に、長さ 0 の数え方と終わった区間の控えを書く。
-- `doc/ssp-mcp/areka-tools.md`: ⑶ の種類を 8 つにして `missing_animation` の行を足す。表の 2 行目の例から `\i[5]` を外し、`\m[umsg,0,0]` に替える。18 行目（出る台本 `\s[0]\i[99999]`・出ない台本 `\s[0]\i[1]`）を足す。「名前だけ予約した種類」から `missing_animation` を外す。⑷ に、面が字面で決まらない `\i` と切り替えの後の `\i` を足す。⑸ の「診断の基準」の例からも `\i[…]` を外す。⑺ は次を直す。検出点の表に `AnimationAbsent` を足し、種類の数と予約の数を直す。「`check_script` と同じ集まりになる」の条件に「面が台本の字面で決まらない `\i` に、始められない物を持たない」を足す。「記録の順」の例外に、seriko が当てる時に決める `AnimationAbsent` を足す。
+- `doc/ssp-mcp/areka-tools.md`: ⑶ の種類を 8 つにして `missing_animation` の行を足す。表の 2 行目の例から `\i[5]` を外し、`\m[umsg,0,0]` に替える。18 行目（出る台本 `\s[0]\i[99999]`・出ない台本 `\s[0]\i[1]`）を足す。表の下の `row01`〜`row17`・17 行と書いた所も直す。`check_script` のツールの説明（`crates/areka-mcp/src/tools/check_script.rs`）の無い ID を挙げる所に `\i` を足す。「名前だけ予約した種類」から `missing_animation` を外す。⑷ に、面が字面で決まらない `\i` と切り替えの後の `\i` を足す。⑸ の「診断の基準」の例からも `\i[…]` を外す。⑺ は次を直す。検出点の表に `AnimationAbsent` を足し、種類の数と予約の数を直す。「`check_script` と同じ集まりになる」の条件に「面が台本の字面で決まらない `\i` に、始められない物を持たない」を足す。「記録の順」の例外に、seriko が当てる時に決める `AnimationAbsent` を足す。
 - 網羅台帳: `yen-e`・`animation*.name`・`\i[ID番号]` を `implemented`・担当 `seriko-script-triggers` にし、備考を書き直す。`never` は、台本から呼ぶ口が無いと書いた 1 文だけを直す。担当の数を `roadmap-draft.md` に写す。
 - 申し送り: 次の文を 2 本の `brief.md` の末尾へ書く。文書だけのウェーブは自分の spec の中しか変えられないので、文面だけをここに置く。`parallel-visual-script` は開発が進んでいるので、実装を待たずに、棚卸かその spec のセッションが写す。
   - `parallel-visual-script`: 「`seriko-script-triggers` が、書かれた `\e` に着いた知らせ（`CueSink::script_end_reached`）を足す。`compile` の `scan` が控える `CompiledTalk::script_end` は、並べて流れる区間にも付く。知らせてよいのは主の流れの `TalkDriver` だけで、区間の側は `script_end` を読まない。読むと、区間が終わるたびに `yen-e` が動く。」
