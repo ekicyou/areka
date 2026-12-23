@@ -80,10 +80,11 @@ SSP で測れば決まるのは、仮 3・仮 4・仮 5・仮 6・仮 7・仮 11
 
 ### brief の記述のうち、今の `main`（`e501787`）で違うもの
 
-- 「in-process の SHIORI と helper の両方の道」: 本番に in-process の道は無い。SHIORI4 も helper のプロセスを通る。応答の読みは SHIORI/3.0 と SHIORI4 で `read_header_fields`（`crates/areka-shiori-client/src/shiori3.rs`）を分け合い、2.x は別の口で読む。
+- 「in-process の SHIORI と helper の両方の道」: 本番に in-process の道は無い。SHIORI4 も helper のプロセスを通る。応答の読みは SHIORI/3.0 と SHIORI4 で `read_header_fields`（`crates/areka-shiori-client/src/shiori3.rs`）を分け合う。2.x も同じ関数を通り、後から欄を消す（`crates/areka-shiori-client/src/shiori2.rs`）。このため要件 7.1 は、新しい欄も同じ所で消して満たす。
 - 「相手へ届ける道は、`\![raiseother]` と同じものを使う」: 届ける口は使えるが、宛先の引き方は同じにできない。`other_ghost_target.rs` はゴースト名で引き、本体側名では引かない。
 - 「クローディアのメニューから会話が往復することを実機で確かめる」: 上の「検体の辞書を読んで分かったこと」のとおり、FMO が無いと始まらない見込み。
 - brief に無い正典の決まりが 2 つある。`Surface` の見出し（正典 7）と、`OnTranslate`・`OnOtherGhostTalk` の種類の語 `communicate`（正典 10）である。後者は `other-ghost-talk` が「出どころの spec が着地したときに、その spec が足す」と渡している。
+- 「`ALLOWED_EVENT_IDS` に `OnCommunicate` の行が要る」（brief の「Existing Spec Touchpoints」）: ゴーストからの分は許可の表を引かないので要らない。
 - `ValueReply`・`OtherGhostEvent`・`SenderWord::Communicate` は brief のとおり在る。`crates/areka-kanade/src/actor.rs` は 984 行から 988 行に増えた。`schedule/events.rs` は 1,000 行のまま。
 
 ## Boundary Context
