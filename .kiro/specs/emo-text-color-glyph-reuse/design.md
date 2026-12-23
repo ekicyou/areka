@@ -52,7 +52,7 @@
 
 ### Allowed Dependencies
 
-- 依存の向き: `region` → `viewbox_draw_pictures`（絵の置き場） → `viewbox_draw_glyphs` と子の `reuse` → `viewbox_draw_{record,fade,pose}` → `viewbox_draw_nodes` → `actor_*`。右の物だけが左の物を使う。
+- 依存の向き: `region` → `viewbox_draw_pictures`（絵の置き場） → `viewbox_draw_glyphs` と子の `reuse` → `viewbox_draw_{record,fade,pose}` → `viewbox_draw_nodes` → `marker_surface` → `actor_*`。右の物だけが左の物を使う。今ある `viewbox_draw_render` → `marker_bitmap`（`marker_surface.rs`）の呼び出しは例外で、変えない。
 - 絵の置き場は D2D の型と `bevy_ecs` だけを使い、行・台詞・トークを知らない。
 - クレートは足さない。束縛は、M2 の答えしだいで `ID2D1DeviceContext::GetImageWorldBounds`、M5 が外れたときに `IDWriteFontFace5::Equals` を足す。ほかは足さない。
 - wintf に頼るのは次の順番だけである: 1 回の tick の中で、`Update`（`present_frame`）→ `PreRenderSurface`（`update_draw_trees`）→ `RenderSurface` と進む。
@@ -162,7 +162,7 @@ graph TB
 | `viewbox_draw_nodes.rs`（310） | `RecordedLine` に札の欄。`draw_content` が部品 2 つを返す | +15 |
 | `viewbox_draw_render.rs`（756） | `render_styled_in` でフレームの始まり・終わり・失敗を置き場へ知らせる | +10 |
 | `viewbox_draw.rs`（430） | `LayerPictures` の欄、`new_shared` の引数（置き場の型に合わせて `pub(crate)` へ狭める）、`request_clear` で丸の印を空にしない | +15 |
-| `actor.rs`（888） | 場所の絵の表（`place_pictures`）の欄 | +5 |
+| `actor.rs`（888） | 取っ手の型 `PlacePictures` と、場所の絵の表（`place_pictures`）の欄 | +12 |
 | `actor_decoration.rs`（360）・`actor_present.rs`（962） | 描き手と印の面を作るとき、場所の絵を渡す。装置の替わりで表を空にする | +10・+8 |
 | `actor_forget.rs`（75）・`actor_box.rs`（582） | actor を忘れるときと、箱の定義を入れ替えるとき（`set_box_layout`）に、当たる場所を表から外す | +1・+1 |
 | `marker_surface.rs`（428） | `ArrowPictures`（上と下の矢印の絵の覚え）と、それを受け取る口 | +35 |
@@ -219,7 +219,7 @@ flowchart TD
     Old --> Note
 ```
 
-- 「重ならない」は、単位どうしと、今の的に先に在るインクの両方と交わらないことである。
+- 「重ならない」は、単位どうし・同じ走りのほかの字形・今の的に先に在るインクのどれとも交わらないことである。ほかの字形の部分の走りも、描き始める前にインクを測って比べに入れる。測れなければ、走り全体を前の手順で描く。`F16` では単色の字を行の絵へ、色つきの字形を続きの絵へ描くので、単色のほかの字形は比べに入れない。
 - 走りが右から左（`bidiLevel` が奇数）のときは、字形ごとの試しを飛ばす。
 - 走りの字形を 3 つに分ける。**使い回せる字形**は、色つきで `REUSABLE_FORMATS` に在るもの。**見えない字形**は、インクの無いもの（異体字の指定などで入りうる）で、飛ばす。**ほかの字形**は、単色の字や確かめていない形式で、続くものをまとめて部分の走りにし、前の手順で描く。描く順は走りの順のままにする。
 - 分けて描いても画素が変わらないことは M3 で確かめる。画素が変わる種類の並びだけは、走り全体を前の手順で描く（2.5）。
@@ -303,6 +303,7 @@ stateDiagram-v2
 
 - `PictureStore` は World の NonSend の資源（`Rc<RefCell<PictureStore>>`）で、最初に描き手を作るときに入れる。ゴーストの席は World を分け合うので、合計の上限はプロセスのバルーン全部に掛かる。
 - `LayerPictures` は場所ごとに 1 つの取っ手である。`TextLayerRuntime` の `place_pictures: HashMap<PlaceKey, PlacePictures>` が持ち、描き手は `Rc` の写しを持つ。無ければ、描き手を作るときに入れる。
+- 取っ手の型は `actor.rs` に置く（絵の置き場は矢印を知らない）: `struct PlacePictures { layer: Rc<LayerPictures>, arrows: Rc<ArrowPictures> }`。
 - 場所の絵を表から外すのは次の 3 つだけである: 装置の替わり（`drop_renders_after_device_change` で全部）・actor を忘れるとき（`forget_actor`）・箱の定義の入れ替え（`set_box_layout` で箱の場所の全部）。台詞の切れ目・箱を隠す・サーフェスの切り替え・拡大率の替わりでは外さない。
 - 借り・覚え・片付けは、自分の `LayerId` の物だけを相手にする。上限の回収だけが、場所をまたいで古い物から手放す。
 - スレッド: 置き場・描き手・節は UI スレッドだけが触る。D2D の工場は `MULTI_THREADED` だが、直列化に頼る使い方は足さない。COM の物を別のアパートメントへ渡さない。
@@ -360,9 +361,6 @@ impl LayerPictures {
 
 impl Drop for LayerPictures { /* 自分の LayerId の物を全部手放す */ }
 
-/// 文字の場所 1 つの絵の取っ手（`TextLayerRuntime` が `PlaceKey` ごとに持つ）。
-#[derive(Clone)]
-pub(crate) struct PlacePictures { pub layer: Rc<LayerPictures>, pub arrows: Rc<ArrowPictures> }
 ```
 
 - Preconditions: `take` は `begin_frame` の後に呼ぶ（呼ばなくても正しいが、控えに当たらない）。
@@ -475,7 +473,7 @@ impl Painter {
 
 **続きの絵**
 
-- `to_art` は控えから `PictureUse::Art` で借り、閉じた後も `Canvas` に持って、同じ描きの中の次の続きに使い直す。使い直す前に `Clear` する。
+- 受け手には区切りの寸を渡す。`to_art` は、借りた行の絵の寸（区切りより大きいことがある）でなく区切りの寸で、控えから `PictureUse::Art` で借り、閉じた後も `Canvas` に持って、同じ描きの中の次の続きに使い直す。使い直す前に `Clear` する。
 - 借りた絵は行より大きいことがある。`close` の `DrawImage` に、行の寸の範囲を渡す。
 
 **Implementation Notes**
@@ -585,7 +583,7 @@ impl ScaleContract { pub fn new(scale: f32) -> Self; }
 
 使い回しの入切は、描き手の `#[cfg(test)]` の口 `set_reuse_for_test(bool)` で行う。切ると、色つきの行も前の手順で描き、`take` はいつも新しい絵を作る。
 
-数えは `PictureStore` の `#[cfg(test)]` の欄で行う: `made` と `lent`（`PictureUse` の種類ごとの、作った数と貸した数）・`glyphs_drawn`（色つきの字形を描いた数）。丸の印は今の `dots_baked`、矢印は `MarkerSurface` に足す `made` で数える。
+数えは `PictureStore` の `#[cfg(test)]` の欄で行う: `made` と `lent`（`PictureUse` の種類ごとの、作った数と貸した数）・`glyphs_drawn`（色つきの字形を描いた数）。丸の印は今の `dots_baked`、矢印は `ArrowPictures` に足す `made` で数える（印の面は作り直されるので、面の側では数えない）。
 
 較正は `PictureStore` の `#[cfg(test)]` の欄 `fault: Fault` で行う。値は `None`・`LendHeld`（札の残る絵も貸す）・`IgnoreInk`（重なりの判定をしない）・`DropFraction`（端数を鍵に入れない）・`MakeOne`（控えに在っても 1 回だけ作る）である。壊した走りで比べが食い違うことを、同じテストの中で確かめる。
 
@@ -644,18 +642,18 @@ impl ScaleContract { pub fn new(scale: f32) -> Self; }
 
 ## 着地の順
 
-| 段 | 中身 | タスクの見込み |
+| 段 | 中身 | タスクの数 |
 |---|---|---|
-| 1 | M1〜M11 の測りと、止める条件の判定 | 2 |
-| 2 | 直す前の見え方の檻（9.5）と `RowFaces` | 2 |
-| 3 | 置き場の「覚え」の側・場所の絵の持ち主・上限の檻 | 4 |
-| 4 | 鍵・インク・判定・焼いて置く。2 つの道への結線。画素の檻 | 6 |
+| 1 | M1〜M11 の測りと、止める条件の判定 | 4 |
+| 2 | ファイルの骨・直す前の見え方の檻（9.5）・`RowFaces` | 3 |
+| 3 | 置き場の「覚え」の側・鍵・場所の絵の持ち主 | 3 |
+| 4 | インク・判定・焼いて置く。2 つの道への結線。画素の檻と上限の檻 | 6 |
 | 5 | 矢印と丸の印 | 2 |
-| 6 | 置き場の「控え」の側・札・5 種類の絵の借り。寿命の檻・回数の檻 | 6 |
+| 6 | 置き場の「控え」の側・札・5 種類の絵の借り。寿命の檻・回数の檻 | 7 |
 | 7 | 件 2 | 1 |
-| 8 | 時間の測り・メモリの確かめ・記録 | 3 |
+| 8 | 時間の測り・メモリの確かめ・締め | 3 |
 
-合計は約 26 で、30 の内に収まる。段 3〜4 の間は、行の絵を今までどおり作る。段 6 で初めて寿命の危険が入る。
+合計は 29 で、30 の内に収まる。段 3〜4 の間は、行の絵を今までどおり作る。段 6 で初めて寿命の危険が入る。
 
 ## Performance & Scalability
 
