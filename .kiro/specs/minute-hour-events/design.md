@@ -150,7 +150,7 @@ flowchart TD
 - `kanade/status_derive_tests.rs`: 全部の欄を書いている 1 か所に `idle_secs: None` を足す。
 - `kanade/schedule/events_tests.rs`: 許す名前の等値の一覧に 2 語を足す（足さないと落ちる）。
 - `kanade/schedule/events_change_tests.rs`・`start_kind_tests.rs`: 置き換えない語に 2 語を足す（足さなくても通るが、2 語の決まりを確かめるために足す）。
-- `crates/areka/src/runtime_tests/spine_conformance_script.rs`: 定数の出所を書いた説明 2 行のファイル名。
+- `crates/areka/src/runtime_tests/spine_conformance_script.rs`: `OnSecondChange` の値の出所を `schedule/events.rs` と書いた説明のファイル名（6 か所）。
 
 期待値を緩めたり、テストを消したりする所は無い。
 
@@ -603,7 +603,7 @@ script 種別の記録は、台本が返ったときに元のイベントの名�
 
 ## 文書（実装のときに書く）
 
-- **実装の始め**: 網羅台帳の `OnMinuteChange`・`OnHourTimeSignal` の `owner` と、`roadmap-draft.md` の `owner_count` を登記する。
+- **実装の始め**: 網羅台帳の `OnMinuteChange`・`OnHourTimeSignal` の `owner` を登記し、`roadmap-draft.md` に `[[spec]]` の行（`owner_count = 2`）が無ければ足して、`[briefs].count` を行数に合わせる。
 - **網羅台帳 `ledger/shiori.toml`**: 2 行を `implemented` にし、根拠に許す名前の表・`events_time.rs`・送る所・テストを書く。`OnSecondChange` の行は、構築関数の場所を `events_time.rs` に直し、Reference4 を載せたことを足す（8.6）。`OnHourTimeSignal` の行に在る「`OnHour` は載せない」の説明は残す。測れなかった項目は「未確認」と書く。報告を道具で作り直し、`briefing.md` の件数を直して `cargo test -p ukadoc-survey` を通す。
 - 許す名前の表をこの spec が移すなら、台帳と `briefing-shiori.md` に在る「許可表は `schedule/events.rs`」の記述を `events_allowed.rs` に直す。
 - **`doc/COMPAT_ARCHITECTURE.md` §8**（8.7）: 次の行を足す。
