@@ -328,6 +328,7 @@ pub struct RangeChoice {
 ```
 
 - `decode_bare` に `"__q" => Instruction::RangeChoiceEnd`、`decode_tag` に `"__q" => decode_range_choice(args, notes)` を足す。
+- `decode_tag` の `"__q"` の腕の上に、アンカーと同じ形で正典の URL の行（`// ukadoc: …`、台帳の `_5c__q_5bID_2c..._5d:1` の URL）を置く。無いと、台帳を `implemented` にしたときに `ukadoc-survey` が `ImplementedWithoutEvidence` で赤になる。
 - `decode_range_choice` は、`args` が空のときだけ `ReadNote::ArgumentDefaulted` を付ける。字句は `\__q[]` を引数 0 個、`\__q[""]` と `\__q[,x]` を空文字列の第 1 引数で渡す（`lexer.rs:395` の読み。今の `\_a` と同じ）。
 
 #### LegacyChoiceDecode
@@ -585,7 +586,7 @@ strict との違いは 1 つ残る。値が空の環境変数だけの範囲は�
 
 ### 文書の表を読むテスト
 
-`strict_judges_tests.rs` は `areka-tools.md` の表を読み、検出点の名前と数、台本ごとの記録の数、行数（今は種類 11・診断 17）を突き合わせる。**点を足すコミットで、文書の 3 つの表と数も一緒に変える。** 分けると赤になる。3 行目（旧形）と 10 行目は、読みを変えるコミットで替える。`check_script_judge_tests.rs` には足した行ごとのテストを置く（10.1〜10.4）。
+`strict_judges_tests.rs` は `areka-tools.md` の表を読み、検出点の名前と数、台本ごとの記録の数、行数（今は種類 11・診断 17）を突き合わせる。**点を足すコミットで、文書の 3 つの表と数も一緒に変える。** 分けると赤になる。3 行目（旧形）は読みを変えるコミットで、10 行目は点を足すコミットで替える。`check_script_judge_tests.rs` には足した行ごとのテストを置く（10.1〜10.4）。
 
 ### 直す今のテスト（要件 12.5）
 
@@ -610,7 +611,7 @@ strict との違いは 1 つ残る。値が空の環境変数だけの範囲は�
 | 同 表の下の説明（126-128 行） | 行の番号と、`\__q` の判定の関数名 `judge_range_choices` | 10.6 |
 | `doc/ukadoc-coverage/ledger/sakura-script.toml` の `_5c__q_5bID_2c..._5d:1`（4013 行） | `implemented`・持ち主 `range-choice-tag`。壊れ方とログを今の動きに直す（「debug! 記録」は今の `warn!` とも違う）。`balloon-inline-image` の着地の前なら、範囲の中の画像がまだ押せないと書く | 11.1, 11.4 |
 | 同 旧形の行（5393 行） | `alias` のまま、注記を「タイトルだけの選択肢になり、直後で改行する」に直す | 11.2 |
-| 同じフォルダの `roadmap-draft.md` の `owner_count` と、作り直す報告（`briefing-sakura-script.md`・`linkage.md`） | 登記は着手のとき。作り直しは `doc/ukadoc-coverage/README.md` の手順 | 11.5 |
+| 同じフォルダの `roadmap-draft.md` の `owner_count` 、`briefing.md` の状態ごとの数、作り直す報告（`briefing-sakura-script.md`・`linkage.md`） | 登記は着手のとき。作り直しは `doc/ukadoc-coverage/README.md` の手順 | 11.5 |
 | `doc/COMPAT_ARCHITECTURE.md` §8 | 小見出し「範囲の選択肢（`\__q`）と旧形の選択肢」を足し、裁定（2.1〜2.3・2.5〜2.7・3.3・3.6・5.5・7.2・8.6・9.2〜9.4）を、討議と測りの根拠つきで表にする。要件 2.5 の行き先の替わりと、8.6 の待ちが残る限りも書く。263 行目の「所有先未定」から `\__q` を外す | 11.3 |
 | `doc/anchor-compat.md` 3.1（「同じ種類の範囲は重ならず」）と、型の名前・関数の名前を引く行 | 今の形に直す。D-7 は `pair_anchors` のままなので変えない | 11.3 |
 | `.kiro/steering/roadmap.md` の「次のリリースへの申し送り」 | `dola` の `CueCommand` に 2 種の追加 | — |
