@@ -22,7 +22,7 @@
 - 利用者が相方を本体の上へドラッグすると、約 2 秒以内に `OnOverlap` が Reference0＝`0-1` で届く。離すと、Reference0 が空、Reference1＝`0-1` で届く。
 - 台本が `\1\![moveasync,--X=-500,--time=3000,--event=walk]` で相方を歩かせ、相方が左の壁にかかると、`OnOffscreen` が Reference0＝`1`・Reference2＝`1`・Reference3＝`walk` で届く。返事の `\1\![moveasync,cancel]` で、相方はその場に止まる。
 
-この spec は文書だけのウェーブで進めている。文書を書いた環境は Linux で、コードも SSP も動かしていない。Windows か SSP でしか測れない値は「仮の答え」の表に置き、要件では【仮 M1】のように印を付けた。`brief.md` で決まらない点は「決めていないこと」に番号を付けて置き、要件では【未決 1】のように印を付けた。
+この spec は文書だけのウェーブで進めている。文書を書いた環境は Linux で、コードも SSP も動かしていない。Windows か SSP でしか測れない値は「仮の答え」の表に置き、要件では【仮 M1】のように印を付けた。`brief.md` で決まらなかった 8 点は、要件の議論で決めて「要件の議論で決めたこと」に置いた。要件では【決 1】のように印を付けた。
 
 ### 正典に書いてあること
 
@@ -97,7 +97,7 @@ SSP とは別のベースウェア ninix-kagari（`lib/ninix/surface.rb` の `ch
 | M10 | 見えないキャラクター（`\s[-1]`・`\![set,alpha,0]`・倍率 0）を判定に入れるか | 入れない | ninix-kagari は表示中の物だけを見る |
 | M11 | `OnSecondChange` の Reference1・2 が、全部のキャラクターを見た値か、本体だけの値か。ほかのゴーストとの重なりを数えるか | そのゴーストのどれか 1 人でも当たれば `1`。ほかのゴーストとの重なりは数えない | areka の案。ninix-kagari は、見切れを本体だけ、重なりを本体と相方だけで見る |
 | M12 | 同期の `\![move]` の途中で応答の台本に置き換わったとき、`cancel` を書かなければ移動が続くか | 続く | areka の今の動き |
-| M13 | 2 つのイベントが続けて届き、両方が台本を返したとき、どちらが再生されるか。移動の終わりに `OnMoveComplete` と見切れ・重なりが重なったときの順も見る | 後に届いた方の台本が残る。見切れ・重なりが先、`OnMoveComplete` が後 | 前半は areka の今の決まり。後半は areka の案【未決 7】 |
+| M13 | 2 つのイベントが続けて届き、両方が台本を返したとき、どちらが再生されるか。移動の終わりに `OnMoveComplete` と見切れ・重なりが重なったときの順も見る | 後に届いた方の台本が残る。見切れ・重なりが先、`OnMoveComplete` が後 | 前半は areka の今の決まり。後半は areka の案【決 7】 |
 
 ## Boundary Context
 
@@ -105,15 +105,15 @@ SSP とは別のベースウェア ninix-kagari（`lib/ninix/surface.rb` の `ch
   - 見切れと重なりの判定、判定の周期、4 つのイベントの Reference0〜3。
   - `seriko.overlap.ratio` の読み取り（全体とスコープごと・ゴースト側とシェル側）。
   - `--option=force-overlap-events` を正典のオプションとして読むこと。
-  - `OnSecondChange` の Reference1・2 に判定の結果を入れること【未決 2】。
+  - `OnSecondChange` の Reference1・2 に判定の結果を入れること【決 2】。
   - 決定論のテスト・網羅台帳・`doc/COMPAT_ARCHITECTURE.md` §8 の行。
 - **Out of scope**:
-  - SERIKO の `#kasanari`・`#mikire`・`#mikirezu`。判定の結果を使う後の spec が作る。
-  - 「画面見切れ判定をしない」「キャラの重なり判定をしない」の設定と、その画面の項目【未決 1】。
+  - SERIKO の `#kasanari`・`#mikire`・`#mikirezu`。判定の結果を使う後の spec が作る（起票は次の棚卸）。
+  - 「画面見切れ判定をしない」「キャラの重なり判定をしない」の設定と、その画面の項目【決 1】。
   - 窓の位置の決まり、移動の式、`\![moveasync,cancel]`、`OnMoveComplete`。どれも今のまま使う。
   - マウスの当たり判定。`seriko.overlap.ratio` は効かない。
   - バルーンの窓と、ほかのアプリの窓との重なり。
-  - areka のほかに起動しているベースウェア（SSP など）のゴースト【未決 3】。
+  - areka のほかに起動しているベースウェア（SSP など）のゴースト【決 3】。
   - お座りの見切れ（`--margin=`・`--noclip`）。
   - `Status` ヘッダへの追加。正典の `Status` に、見切れと重なりの語は無い。
 - **Adjacent expectations**:
@@ -141,7 +141,7 @@ SSP とは別のベースウェア ninix-kagari（`lib/ninix/surface.rb` の `ch
 8. When SHIORI が 4 つのイベントのどれかに台本を返した, the areka shall ふだんのイベントの返事と同じに再生する（台詞の最中なら今の台詞を置き換える）
 9. If SHIORI が台本を返さなかった, then the areka shall 今の台詞・表情・窓の位置を変えない
 10. When 1 回の判定で 2 つ以上のイベントを送る, the areka shall `OnOverlap`・`OnOffscreen`・`OnOtherOverlap`・`OnOtherOffscreen` の順に送る【仮 M6】
-11. When 移動の終わりの判定（4.3）で送るイベントと、同じ移動の `OnMoveComplete` が重なった, the areka shall 見切れと重なりのイベントを先に、`OnMoveComplete` を後に送る【仮 M13・未決 7】
+11. When 移動の終わりの判定（4.3）で送るイベントと、同じ移動の `OnMoveComplete` が重なった, the areka shall 見切れと重なりのイベントを先に、`OnMoveComplete` を後に送る【仮 M13・決 7】
 
 ### Requirement 2: 見切れと重なりの判定
 
@@ -153,7 +153,7 @@ SSP とは別のベースウェア ninix-kagari（`lib/ninix/surface.rb` の `ch
 2. While 透明でない所を囲む矩形の幅か高さが 50 ピクセル未満である, the areka shall 代わりに、アニメーションの絵も含めた外形を使う【仮 M2】
 3. When 2 つのキャラクターの判定の矩形が面積を持って交わった, the areka shall その 2 人を重なっていると判定する。辺が接しただけでは重なりとしない【仮 M8】
 4. When 判定の矩形の一部か全部が、全モニタの作業領域を合わせた範囲の外にある, the areka shall そのキャラクターを見切れていると判定する【仮 M3】
-5. The areka shall 一部がはみ出した状態と全部が出た状態を、同じ 1 つの見切れとして扱う。前者から後者へ変わっただけでは知らせない【未決 4】
+5. The areka shall 一部がはみ出した状態と全部が出た状態を、同じ 1 つの見切れとして扱う。前者から後者へ変わっただけでは知らせない【決 4】
 6. The areka shall 絵が見えていないキャラクター（`\s[-1]`・不透明度 0・倍率 0・まだ表示していない）を、判定から外す【仮 M10】
 7. When サーフェス・着せ替え・倍率・モニタの構成・作業領域が変わった, the areka shall 次の判定から、変わった後の絵と作業領域で判定する（例: 縦向きにした画面を横向きへ戻すと、見切れが消える）
 8. The areka shall 1 回の判定を、全部のキャラクターの同じ時刻の位置で行う
@@ -180,7 +180,7 @@ SSP とは別のベースウェア ninix-kagari（`lib/ninix/surface.rb` の `ch
 #### Acceptance Criteria
 
 1. While どのゴーストの移動も動いていない, the areka shall 約 2 秒ごとに判定する
-2. While どれか 1 つの移動が動いている, the areka shall 約 100 ミリ秒ごとに、全部のゴーストのキャラクターを判定する【未決 5】
+2. While どれか 1 つの移動が動いている, the areka shall 約 100 ミリ秒ごとに、全部のゴーストのキャラクターを判定する【決 5】
 3. When 移動が、着く・`\![moveasync,cancel]`・ドラッグ・次の移動への置き換えのどれかで終わった, the areka shall 1 回判定する。シェルの切り替えで捨てた移動は含めない【仮 M5】
 4. The areka shall 描画の 1 フレームごとの判定をしない
 5. While 利用者がキャラクターをドラッグしている, the areka shall 4.1 の周期のまま判定する
@@ -215,8 +215,8 @@ SSP とは別のベースウェア ninix-kagari（`lib/ninix/surface.rb` の `ch
 7. The areka shall Reference3 に、受け取るゴースト自身が動かしているキャラクターの移動の ID を、Reference2 と同じ順と数で入れる。ほかのゴーストのキャラクターと、ID の無い移動の要素は空にする
 8. While ゴーストが 1 体だけ起動している, the areka shall 全体のイベントも送る【仮 M9】
 9. When ゴーストが起動・終了・切り替えで増減した, the areka shall 次の判定から増減した後のキャラクターで判定し、残るゴーストに違いを知らせる
-10. The areka shall 同じ areka の中で起動しているゴーストだけを数える【未決 3】
-11. While ゴーストが交代モードで隠れている, the areka shall そのゴーストのキャラクターを判定に入れず、そのゴーストへ 4 つのイベントを送らない【未決 6】
+10. The areka shall 同じ areka の中で起動しているゴーストだけを数える【決 3】
+11. While ゴーストが交代モードで隠れている, the areka shall そのゴーストのキャラクターを判定に入れず、そのゴーストへ 4 つのイベントを送らない【決 6】
 
 ### Requirement 7: `--option=force-overlap-events` と利用者の設定
 
@@ -224,14 +224,14 @@ SSP とは別のベースウェア ninix-kagari（`lib/ninix/surface.rb` の `ch
 
 #### Acceptance Criteria
 
-1. The areka shall 見切れと重なりの知らせを利用者が止める設定を持たず、いつも知らせる【未決 1】
+1. The areka shall 見切れと重なりの知らせを利用者が止める設定を持たず、いつも知らせる【決 1】
 2. When 名前付きの形の `\![move]`・`\![moveasync]` に `--option=force-overlap-events` が書かれている, the areka shall 正典のオプションとして読み、知らないオプションの警告を残さない
 3. While `--option=force-overlap-events` を付けた移動が動いている, the areka shall 動かしているゴーストに、見切れと重なりを要件 1・5・6 のとおり知らせる
 4. The areka shall `--option=force-overlap-events` と `--option=ignore-sticky-window` を、1 つの移動に両方書かれたときも、どちらも働かせる
 5. The areka shall 旧い位置の形に、このオプションの欄を足さない
 6. The areka shall ほかの知らないオプションについて、今と同じ警告の記録を残す
 
-### Requirement 8: 時間のイベントの見切れと重なり【未決 2】
+### Requirement 8: 時間のイベントの見切れと重なり【決 2】
 
 **Objective:** As a ゴーストの作者, I want `OnSecondChange` の見切れと重なりの値が実際の状態と合うこと, so that 見切れている間は話さない辞書が areka でも同じに動く
 
@@ -283,11 +283,11 @@ SSP とは別のベースウェア ninix-kagari（`lib/ninix/surface.rb` の `ch
 5. When 実装が終わった, the `doc/COMPAT_ARCHITECTURE.md` §8 shall 正典が黙る点の決めと、利用者の設定を持たないことを持つ。「`force-overlap-events` と移動中の判定は `overlap-offscreen-events` が持つ」と書いた今の行は、実際の動きに直す
 6. When 実装が終わった, the 受け手の表と `check_script` shall `--option=force-overlap-events` を、読むオプションとして扱う（今の `check_script` がオプションの単位で見ないときは、判定を足さない）
 
-## 決めていないこと（要件の議論の議題）
+## 要件の議論で決めたこと
 
-どれも `brief.md` では決まらない。要件は「置いた仮定」で書いた。
+2026-12-23 に、8 件とも推奨案で確定した。
 
-| 番号 | 問い | 置いた仮定 | 理由 |
+| 番号 | 問い | 決めたこと | 理由 |
 | --- | --- | --- | --- |
 | 1 | 利用者が判定を止める設定を持つか。`brief.md` は「読んで止めること」を範囲に入れるが、後からできた `doc/settings-map.md` の N55 は「持たない」とする | 持たない。いつも知らせる。`force-overlap-events` は受けるが、止める設定が無いので、付けても付けなくても同じに届く | N55 の方が新しい。`brief.md` も、値の置き場が無ければ「止めない」とする。使われない仕組みを作らずに済む |
 | 2 | `OnSecondChange`・`OnMinuteChange`・`OnHourTimeSignal` の Reference1・2 に実際の値を入れるか | 入れる。`OnSecondChange` はこの spec で必ず入れる。残りの 2 つは、`minute-hour-events` とこの spec のうち、後から着地した方がつなぐ | 値の出どころは同じ判定で、`minute-hour-events` の `brief.md` もこの spec の担当とする。里々の標準のランダムトークは、見切れている間は話さない。値が `0` のままだと、この動きが SSP と違う |
@@ -296,4 +296,4 @@ SSP とは別のベースウェア ninix-kagari（`lib/ninix/surface.rb` の `ch
 | 5 | 移動の間の約 100 ミリ秒の判定を、動いているゴーストだけにするか、全部にするか | 全部のゴーストを判定する | 全体のイベントは、動いていないゴーストにも届く。正典は対象を書いていない |
 | 6 | 交代モードで隠れているゴーストを判定に入れるか | 入れない。イベントも送らない。現れたら次の判定から入れる | 見えない窓との重なりを知らせると、利用者には理由の分からない台詞になる。今の areka は、台本が順番待ちの隠れたゴーストへイベントを送らない。ここでは、隠れたゴースト全部に広げる |
 | 7 | 続けて届いたイベントの両方が台本を返したら、どちらを残すか | 後に届いた方が残る今の決まりのままにし、送る順で決める。`OnOverlap`・`OnOffscreen` → 全体のイベント → `OnMoveComplete` の順 | 着いた後の続きを書く `OnMoveComplete` の台本が、ぶつかった反応で消えない。正典は順を書いていない |
-| 8 | 仮の答えのうち、利用者から見て分かる M3・M7・M11 を、この値で進めてよいか | 表の仮の答えで進める | どれも SSP で測って直す（要件 10）。外れても直すのは値と条件だけで、骨組みは変わらない |
+| 8 | 仮の答えのうち、利用者から見て分かる M3・M7・M11 を、この値で進めてよいか | 進める | どれも SSP で測って直す（要件 10）。外れても直すのは値と条件だけで、骨組みは変わらない |
