@@ -189,7 +189,7 @@ flowchart TD
 | 1.2 | スコープごとの並びから選ぶ | `ShellSurfaceFallback`・`ShellBoxAssets` | `candidates_of`・`candidates_by_scope` | — |
 | 1.3 | descript の面が無ければ組み込みの面 | `decide` | 並びの前から試す | — |
 | 1.4 | 動く絵・着せ替え・字を同じに扱う。別名は通さない | 面の腕・`observe_talk_cue`・`resolve_for_text` | `SurfaceAnswer::target` | `FellBack` の後 |
-| 1.5 | 切り替えと読み直しは代わりの面を使う | `ScopeStates::apply`（変えない） | `apply(Show(to))` が `to` を覚え、表示の層も `to` を出す | — |
+| 1.5 | 切り替えと読み直しは代わりの面を使う | `ScopeStates::apply`（変えない） | `apply(Show(to))` が `to` を覚える。読み直しは表示の層が出している番号を採る（`capture_for_reload`）ので、無い番号の `Show` を出さないこと（4.4 のテスト）と今の `shell_carry_tests.rs` で足りる | — |
 | 1.6 | 隠れた・未表示のスコープにも出す | 面の腕 | `apply` は隠れた・未知のスコープで `Changed` | `FellBack` の後 |
 | 1.7 | 切り替えの後は新しいシェルで決める | `SerikoReplace::Shell::resolver` | `surface_resolver` | 「切り替えの途中」 |
 | 2.1 | どれも無ければ今の面と動く絵を保つ | 面の腕 | `Absent` で戻る | `Absent` の戻り |
@@ -372,7 +372,7 @@ pub(crate) fn resolve_for_text(
 |---|---|---|
 | `assets.rs` の `build_shell_assets_with_limits` | `SurfaceResolver::from_keys(aliases)`・`fallback_candidates` をその場で組む | `boxes.surface_resolver()`・`candidates_by_scope(default_surfaces, scopes)`・`other_candidates` |
 | `lib.rs` の `wire_runtime` | `naming_defaults: naming_defaults(default_surfaces)` | 消す（`BootAssets::resolver` が材料を持つ） |
-| `frame/switch.rs` の `split` | `ShellSurfaceFallback { .. }` をその場で組む | `assets.boxes.surface_fallback()`。`assets.resolver` は今のまま渡す |
+| `frame/switch.rs` の `split` | `ShellSurfaceFallback { .. }` をその場で組む | `assets.boxes.surface_fallback()`。`assets.resolver` は今のまま渡す。`Replace` は同じ材料を `resolver` と `fallback` の 2 つに載せるが、どちらも同じ `boxes` から作るので食い違わない |
 | `shell_box_assets.rs` の `hand_to` | `from_keys(aliases)` と集合を閉包へ渡す | `surface_resolver()` だけを閉包へ渡す |
 
 `lib.rs` の結線の後に残す `SurfaceResolver::new(BTreeMap::new())` は、誰も読まない置き物なので変えない。
@@ -413,7 +413,7 @@ pub const MSG_SURFACE_ABSENT: &str =
 
 `note` に「無い面の代わりに既定の面を出す」ことと `SurfaceResolver::substitute` を書き足す。`status` は変えない。
 
-- `ledger/sakura-script.toml` の `ukadoc:list_sakura_script:_5cs_5bID_756a_53f7_5d:1`
+- `ledger/sakura-script.toml` の `ukadoc:list_sakura_script:_5cs_5bID_756a_53f7_5d:1`。「ログ: 出る（綴りが解けなかったときだけ消費側の記録）」は合わなくなるので、無い面の警告も出ると書き直す
 - `ledger/assets.toml` の `ukadoc:descript_ghost:` の `sakura.`・`kero.`・`char_2a.seriko.defaultsurface_2c_6570_5024:1`
 
 この文書だけのウェーブでは、`owner` の登記も含めて台帳を変えない。実装を始めるときに行う。
@@ -450,7 +450,7 @@ strict で送った台本では、これに strict の記録が 1 件加わる�
 
 `crates/areka-seriko/src/actor_missing_surface_tests.rs`（新規）:
 - スコープ 0・1・2 の無い面の `\s` が代わりの面の `Show` を 1 件出し、ほかのスコープの面を変えない（1.1, 1.2）。隠れたスコープと、`\p[2]` の直後でまだ出ていないスコープでも出す（1.6）。
-- 動く絵の表を持つ統括器 2 つに、片方へは無い番号、もう片方へは `ShowSurface{代わりの番号}` を送る。その後の刻みも含めて指令の列が同じになる。代わりの面がすでに出ている場合も比べる（1.4）。
+- 動く絵の表を持つ統括器 2 つに、片方へは無い番号、もう片方へは `ShowSurface{代わりの番号}` を送る。その後の刻みも含めて指令の列が同じになる。代わりの面がすでに出ている場合も比べる。`ActorRig::configured` で組み、先に着せ替え（`\![bind]`）を替えておき、`Show` の着せ替えの列も同じことを比べる（1.4）。
 - 並びのどれも無いとき、無い番号を受けた統括器と受けない統括器で、その後の刻みの指令・今の面・字の控えが同じになる。次の `\s` は効く（2.1, 2.3）。隠れた・未表示のスコープは何も出さない（2.2）。
 - 記録の件数と欄。同じ無い番号を 2 回送ると警告が 2 件残る。解けない名前と範囲外の数では今の `error!` だけが残る（3.2, 4.1–4.3）。
 - 無い番号の `Show` を 1 件も出さない（4.4）。
@@ -461,7 +461,9 @@ strict で送った台本では、これに strict の記録が 1 件加わる�
 
 ### 検体と文書のテスト
 
-- `crates/areka-runtime/src/assets_alias_tests.rs`: 解決器・文字の層・strict の 3 つの道の表に、代わりの面を足す。`dot_sakura` の相方の 9 は面 10 になる。strict は `SurfaceAbsent` のまま（1.4, 4.5）。
+- `crates/areka-runtime/src/assets_alias_tests.rs`: 解決器・文字の層・strict の 3 つの道の表に、代わりの面を足す。`dot_sakura` の相方の 9 は面 10 になる。strict は `SurfaceAbsent` のまま（1.4, 4.5）。seriko の道は、起動で組んだ解決器そのものの `assets.resolver.substitute(..)` を呼び、`FellBack { missing: 9, to: 10 }` を確かめる。文字の層の道は `assets.boxes.surface_resolver()` を使う。材料を渡し忘れると「空の集合＝今と同じ」になり、記録も出ずに機能が効かなくなるので、ここで捕まえる。
+- `crates/areka/src/runtime_tests/frame/switch_tests.rs`: シェルの切り替えの材料を分けるテストに、`others` と、`Replace` に載る解決器の材料が `boxes` と同じことを足す（1.7）。
+- `crates/areka/src/runtime_tests/frame/switch_finish_box_tests.rs`: 切り替えの後始末が済んでから無い番号の `\s` を送ると、字が新しいシェルの既定の面の箱へ行く（1.4, 1.7）。
 - `crates/areka/src/runtime_tests/strict_judges_tests.rs`: 文書の表と再生・検査の答えが合う（4.5, 4.6, 5.4）。
 
 ### 変わる既存のテスト
@@ -474,7 +476,7 @@ strict で送った台本では、これに strict の記録が 1 件加わる�
 | `areka-seriko/src/actor_scope_tests.rs` | 材料を `NamingDefaults` から `with_resolver` へ移す。期待は変わらない |
 | `areka-seriko/src/{actor_replace,shell_fallback,state_stage_view,state_text_surface}_tests.rs` | `ShellSurfaceFallback` を欄ごとに組む 5 か所に `others` を足す。期待は変わらない |
 | `areka-seriko/src/looper_talk_route_tests.rs` | 面 7 のテストは材料なしの解決器なので期待は変わらない |
-| `areka-sakura/src/strict_tests.rs` | 80〜85 行目の定数、文面の一覧に 1 行、222 行目の本文 |
+| `areka-sakura/src/strict_tests.rs` | 80〜85 行目の定数、文面の一覧に 1 行、その説明の「文面の定数 11 個」を 12 個へ、222 行目の本文 |
 | `areka-sakura/src/drive_strict_tests.rs` | 259・302 行目の定数 |
 | `areka/src/mcp/check_script_judge_tests.rs` | 167・427 行目の定数。168・175 行目（`\s[-2]`・名前）は変わらない |
 | `areka/src/mcp/check_script_tests.rs` | 267・294 行目の定数 |
@@ -501,4 +503,4 @@ strict で送った台本では、これに strict の記録が 1 件加わる�
 |---|---|---|---|---|
 | 1 | 上の「変わる既存のテスト」の外に、無い面の `\s` に頼るテストが無いか | 無い | そのテストの期待。要件 3 に当たる動きなら `substitute` の `AsIs` の条件 | 無い |
 | 2 | 登記済みの検体（`emo2`・`dot_sakura` ほか）の台本に、今は無視されている無い面の `\s` が在るか | 在っても既定の面へ替わるだけで、直す物は無い | 期待を画像や記録で固定したテスト。見た目が変わる検体は §8 の行に書く | 無い |
-| 3 | 起動した areka で `\0\s[9998]\e` を送ると既定の面が出て、合成の失敗の記録が残らないか | 出る。記録は `surface_missing_fell_back` の 1 件（strict なら `SurfaceAbsent` も 1 件） | 起動の材料の渡し方（`assets.rs` の `ShellBoxAssets` の組み立て） | 無い |
+| 3 | 起動した areka で `\0\s[9998]\e` を送ると既定の面が出て、合成の失敗の記録が残らないか。その後にゴーストを読み直しても既定の面か | 出る。記録は `surface_missing_fell_back` の 1 件（strict なら `SurfaceAbsent` も 1 件）。続けてゴーストを読み直しても、既定の面のまま | 起動の材料の渡し方（`assets.rs` の `ShellBoxAssets` の組み立て） | 無い |
