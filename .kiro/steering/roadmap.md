@@ -2601,6 +2601,7 @@ pasta（SHIORI のエンジン・`C:\home\maz\git\pasta`）の取り決めの正
 - **通知**: zip 版もポーリングで同じイベントを出す。areka 独自の SHIORI イベントでゴーストへ渡すだけで、保存も外部への送信もしない。
 - **CI**: winget の更新を `/release` のスキルから CI へ移す。PR ではビルドの確かめだけ（公開と提出のきっかけはタグのまま）。
 - **開発者の手**: Partner Center（登録・名前「areka」の予約・Identity の値と製品 ID・初回の提出）・Entra ID のアプリ登録・GitHub Secrets・管理者権限の要る手元の操作。各 spec はその手前で止まり、チェックリストで示す。
+- **ストアの活動の期限**: 開発者アカウントは 2026-12-23 に復帰済み（Partner Center の登録は完了）。Microsoft の認定チームの通知で、復帰から 90 日以内（2027-03-23）にアプリを 1 本公開しないと、ストアでの活動が無いとみなされる（超えた後の扱いは未確認）。この日付は spec の中身を変えない。初回の提出の日取りを決める時の目安にする。
 - **順**: `msix-app-identity` ∥ `msix-package-build` → `msix-notification-listener` → `msix-store-release`。
 
 #### Specs (dependency order)

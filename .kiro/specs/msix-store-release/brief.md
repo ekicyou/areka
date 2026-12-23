@@ -78,5 +78,6 @@ MSIX 版をストアへ出す道と、ストアに載せるための材料が無
   - Partner Center: 開発者登録・アプリ名「areka」の予約・Identity の値（Name・Publisher・PublisherDisplayName）と製品 ID の取得・初回の提出（`.msixupload` を上げ、版 `0.4.1.0` が通るかを見る・`runFullTrust` の理由と認定の注意書きを書く・掲載情報とプライバシーポリシーの URL を入れる）。
   - Entra ID: アプリの登録と Partner Center での Manager の役割・Tenant ID・Client ID・Client Secret・Seller ID。
   - GitHub Secrets と変数: 上の 4 つ・winget の fork へ書き込める PAT・ストアへの提出を開ける変数。
+- 開発者アカウントは 2027-03-23 までにアプリを 1 本公開する必要がある（Microsoft の認定チームの通知）。初回の提出の手順は、この日付に間に合う日取りで開発者に示せる形にする。
 - 秘密の値はリポジトリにもログにも出さない。
 - PR のワークフローは Rust のビルドに時間が掛かる＝並びと手間の見積もりを設計の段で示す。
