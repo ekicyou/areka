@@ -111,96 +111,6 @@
 
 ---
 
-## 2026-10-02 棚卸⑳の再測定（main `03e8d7d6`・α 完成宣言の後）
-
-- 残りは項目 2〜6（項目 1 は `balloon-markers` へ移した）。互いに関係の薄い 5 件である。
-- 変わっていない点: バルーンの面の番号は `0` の直書き（`emo2_boot/frame/attach.rs` の `surface_id: 0`）・`defaultsurface` と `\![reload,balloon]` は無い。
-- **項目 4（`\![reload,balloon]`）は安くなった**: α がバルーンだけを組み直す道（`build_balloon_assets`・切替の仕組み）を作った＝その上に載せる。
-- **項目 2（面の偶数・奇数で左右のバルーンを選ぶ）が最も利用者に近い**（優先度 中）。着手するときは項目 2 を先に、3〜6 は後ろへ。
-- **触るファイル**: `crates/areka-emo-present/src/balloon.rs`（658）・`crates/areka/src/emo2_boot/frame/{attach,switch}.rs`・`crates/areka/src/placement/config.rs`（715）。`shell-balloon`・`balloon-markers` と emo-present の `balloon.rs`・`emo2_boot/frame/` を共有＝同時に走らせない。
-
-
----
-
-## 2026-10-04 棚卸㉑の再測定（main `634032f6`・C2 の着地の後）
-
-- 規模: M（12〜16 タスク・項目 2〜6 の 5 件）。切らない。棚卸⑳のとおり項目 2 を先に、3〜6 は後ろ。20 を超えそうなら項目 2（面の偶数・奇数と左右）で 1 本、3〜6 で 1 本に切る。
-- 前提の状態: `shell-balloon`（PR#227）・`shell-balloon-switch`（バルーンだけを組み直す道）は着地済み＝満たす。
-- 崩れた前提／古くなった位置:
-  - 面の番号の `0` の直書きは今も `emo2_boot/frame/attach.rs` の装着の `surface_id: 0`。`\b[数字]` の面の切り替えは seriko の `areka-seriko/src/actor.rs`（`CueCommand::BalloonSurface` の腕）を通る。左右の判定は `areka/src/placement/resolver.rs`（`BalloonSide::Auto` の腕）と `placement/config.rs` の `balloon_alignment`。
-  - **`shell-balloon` で `\b[…]` が二通りの意味を持つようになった**: 名前なら箱の行き先の切り替え（emo-text の `state_route.rs`）、数字なら普通のバルーンの面（seriko）。項目 2 の自動の偶奇の選択は**普通のバルーンだけ**の話で、箱（`balloon.名前`ブレス）には面が無いので効かせる対象が無い。要件で「箱には適用しない」と明記するだけでよい。
-  - 項目 4（`\![reload,balloon]`）が載る道は `emo2_boot/shell_balloon_switch.rs` と `frame/switch.rs`（バルーンの切替の結び直し・`set_balloon_label` の呼び出しもここ）。
-  - 棚卸⑳の「`shell-balloon` と共有＝同時に走らせない」は相手の完了で消えた。今の相手は `balloon-font-file`（`frame/attach.rs`・`frame/switch.rs` に普通のバルーンのフォント探し場所を渡す呼び出しを足す）と `shell-companion-balloon`（`frame/switch.rs`）。
-- 触るファイル（並走の照合用）:
-  - `crates/areka-emo-present/src/balloon.rs`（658 行・系列と面の解決）
-  - `crates/areka/src/emo2_boot/frame/{attach.rs, switch.rs}`・`crates/areka/src/emo2_boot/shell_balloon_switch.rs`
-  - `crates/areka/src/placement/{config.rs（715 行）, resolver.rs}`
-  - `crates/areka-seriko/src/actor.rs`（`\b[数字]` の面の選択）
-  - `balloon.defaultsurface` を読む場所（ゴースト／シェルの descript の読み手・要件で確定）・`balloonc*` の系列（emo-present の `balloon.rs`）
-  - 多面の検体（新規）・`doc/ukadoc-coverage/ledger/assets.toml`・`doc/COMPAT_ARCHITECTURE.md` §8
-- 議題（答えで作業が変わるものだけ）: 棚卸⑬の 2 件（面の偶奇の規則と縦書きの矢印）のうち、縦書きの矢印は `balloon-markers` へ移った（項目 1 ごと）。残るのは面の偶奇の自動切替の規則（キャラのどちら側に出たかで偶奇を選ぶ・`\b[数字]` で明示されたときの優先）だけ。
-- 見つけた穴: なし。
-- 並走の判定（厳しめ）:
-  - `balloon-font-file` とは `frame/attach.rs`・`frame/switch.rs` が重なる＝**並べない**。
-  - `shell-balloon-frame-align` とは、ファイルの重なりは 0 にできる（本 spec は emo-text・`frame/scale_text.rs`・`frame/status_report.rs`・`balloon_visibility_phase.rs` に触らない、と設計で約束する条件つき）。`Status` の `balloon(ID群)` の番号の出どころ（項目 2 が変える）を相手のテストが読むので、相手と同じウェーブなら項目 2 の番号の規則を先に相手へ知らせる。**条件つきで並べられる**。
-- **裁定（棚卸㉑・roadmap の裁定 5）**: `\![reload,balloon]` は `mcp-reload` が持つ。本 spec の項目 4 は範囲から外す（二重の持ち主を 1 つにした）。
-
-
----
-
-## 2026-10-05 棚卸㉒の再測定（main `f26aa1c1`・C3 の着地の後）
-
-- 規模: M（10〜14 タスク）。項目 4 が `mcp-reload` へ移ったので㉑の 12〜16 から下がった。残りは項目 2（面の偶数・奇数で左右のバルーンを選ぶ・普通のバルーンだけ）・3（`defaultsurface`）・5（`balloonc*` の kero 側）・6（多面の検体）。切らない。項目 2 を先に。
-- 前提の状態: 満たす。㉑の「条件つきで並べられる」相手 `shell-balloon-frame-align`（PR#236）は着地＝条件は消えた。`emo2_boot` の結線の列では `balloon-font-file` の後。
-- 崩れた前提／古くなった位置:
-  - 面の番号の `0` の直書きは今も `emo2_boot/frame/attach.rs` の装着の `PresentCommand::ShowSurface`（`surface_id: 0`）。C3 は `frame/attach.rs`・`frame/switch.rs`・`shell_balloon_switch.rs`・emo-present の `balloon.rs` に触れていない。
-  - `Status` の `balloon(…)` の番号は、C3 の後は表示層の絵の番号（`frame/status_report.rs` が presenter の `surface_id` を読み、届けはフレームの終わり）＝項目 2 で番号の選び方が変わっても `status_report.rs` は触らずに追従する。
-  - `areka-seriko/src/actor.rs` は C3（`surface-element-nesting`）で部品の時計が入り 660 行。`\b[数字]` の腕（`CueCommand::BalloonSurface`）は変わらず。`placement/config.rs`（706 行）・`resolver.rs`（491 行）は `mouse-drag-events` が使われない注記を消しただけで、`BalloonSide::Auto` の腕と `balloon_alignment` は変わらず。
-  - 本文の Scope（「上記 6 項目＋追加登記の 7〜10」）と Desired Outcome の `\![reload,balloon]` は古い＝今の範囲は項目 2・3・5・6。
-- 触るファイル（並走の照合用）:
-  - `crates/areka-emo-present/src/balloon.rs`（658 行・系列と面の解決・`balloonc*` の行）
-  - `crates/areka/src/emo2_boot/{frame/attach.rs, frame/switch.rs, shell_balloon_switch.rs}`
-  - `crates/areka/src/placement/{config.rs, resolver.rs}`・`crates/areka-seriko/src/actor.rs`
-  - `defaultsurface` を読む所（ゴーストの descript の読み手・要件で確定）・多面の検体（新規）・`doc/ukadoc-coverage/ledger/assets.toml`・`doc/COMPAT_ARCHITECTURE.md` §8
-- 議題（答えで作業が変わるものだけ）: 面の偶奇の自動切替の規則（キャラのどちら側に出たかで偶奇を選ぶ・`\b[数字]` で明示されたときの優先）だけ。
-- 見つけた穴: なし。軽微: 上記の Scope の古い書き方（着手のときに読み替える）。
-- 並走の判定（厳しめ）: `balloon-lifecycle-events`・`budoux-reveal-reflow`・`text-typesetting` とは重なり 0＝**並べられる**。`anchor-tag-canon` とは、向こうが dola に種類を足さなければ 0（足すと `areka-seriko/src/actor.rs`）。`balloon-font-file`（`frame/attach.rs`・`frame/switch.rs`）・`balloon-markers`（emo-present の `balloon.rs` の系列の表）・`talk-fast-forward`（同じ表の `clickwait` の行）・`shell-companion-balloon`（`frame/switch.rs`）とは重なる＝並べない。
-
-
-## 2026-10-10 棚卸㉓の再測定（main `ee3af616`・C4 の着地の後）
-
-- 前提の変化:
-  - ファイルを分け合っていた `self-alpha-declaration` が着地し（10-06）、`crates/areka-emo-present/src/balloon.rs` は空いた（701 行。透過の宣言を読む `load_balloon_use_self_alpha` が足された。系列の表 `SeriesFamily` と面の解決 `resolve_balloon_faces` は変わらず）。
-  - `balloon-lifecycle-events` が着地した（10-08）＝項目 7・8・10 は済み（本文に追記済み）。残りは項目 2・3・5・6 のまま。
-  - バルーンの面の番号の `0` の直書きは今も 1 か所＝`crates/areka/src/emo2_boot/frame/attach.rs` の装着（`PresentCommand::ShowSurface` の `surface_id: 0`）。バルーンを切り替えた後の出し直しも同じ装着を通る。
-  - 項目 4 が `mcp-reload` へ移ったので、切替の側に足すものが無くなった＝`emo2_boot/frame/switch.rs` と `shell_balloon_switch.rs` には触らずに済む見込み（設計で約束にする）。
-  - `crates/areka-seriko/src/actor.rs` は `animated-image-playback` で 766 行になった。`\b[数字]` の腕（`CueCommand::BalloonSurface`）は変わらず。`crates/areka/src/placement/config.rs`（706）・`resolver.rs`（491）の左右の判定も変わらず。
-- 触るファイル: emo-present の `balloon.rs`・`emo2_boot/frame/attach.rs`（455）・`placement/{config,resolver}.rs`・seriko の `actor.rs`・`balloon.defaultsurface` を読む所（要件で確定）・多面の検体（新規）・台帳 `assets.toml`・`doc/COMPAT_ARCHITECTURE.md` §8。
-- 規模: 10〜14 タスク。
-- 先に要るもの: 働きの上では無し。ファイルの重なりは次のとおり。
-  - 重なる: `balloon-font-file`（`frame/attach.rs`）・`extra-character-windows`（`frame/attach.rs`・`placement/config.rs`）・`balloon-markers`・`talk-fast-forward`（emo-present の `balloon.rs` の系列の表）・`seriko-trigger-intervals`（seriko の `actor.rs`）。
-  - 0: `shell-companion-balloon`（上の約束つき）・`network-update-canon-order`・`baseware-root-list`・`emily-ghost-verification`。
-- 優先度の区分: C（ukadoc の拾い残し。残りの項目にバグは 0 件）。
-- 要件定義のモデル: Opus（議題は面の偶数・奇数の自動切替の規則 1 つ）。
-- 分割の案: なし。
-- 見つけた穴・古くなった記述:
-  - 本文の Scope・Desired Outcome は古いまま（棚卸㉒の注記どおり、項目 2・3・5・6 と読み替える）。
-  - 棚卸㉑・㉒の触るファイルの `frame/switch.rs`・`shell_balloon_switch.rs` は外せる。
-  - roadmap の台帳の行の規模「12〜16」と前提「`shell-balloon`」は古い（棚卸㉒で 10〜14・前提は完了済み）。
-
-## 2026-10-11 棚卸㉔の再測定（main `7c5469f3`）
-
-- 前提の変化: seriko の `actor.rs` を分け合っていた `seriko-trigger-intervals` が着地した（776 行。`\b[数字]` の腕は変わらず、cue の受け口の頭に「文字の時刻の写し」へ渡す 1 行が入った）。emo-present の `balloon.rs`（701）・`emo2_boot/frame/attach.rs`（455）・`placement/{config,resolver}.rs`（706・491）は変更 0。面の番号の `0` の直書きも装着の 1 か所のまま。
-- 触るファイル: 棚卸㉓のまま。
-- 規模: 10〜14 タスクのまま。
-- 先に要るもの: 働きの上では無し。ファイルの重なりの相手が入れ替わった。
-  - seriko の `actor.rs`: `seriko-trigger-lottery-gaps`（窓の知らせの受け口を触る。件 1 は `\b[番号]` の切り替えで引き金が構え直ることをテストで固定する＝同じ腕の近く）・`seriko-script-triggers`（cue の受け口で名前を開封する所）。棚卸㉓の節の「`seriko-trigger-intervals`」はこの 2 本に読み替える。
-  - emo-present の `balloon.rs` の系列の表: 10-10 に起票された `balloon-webp-names`（面の絵の名前に `.webp` を受け、名前から絵のファイルを探す所を 1 か所にまとめる）。面の解決の土台が変わるので、あちらを先に置くと二度手間が無い。`balloon-markers`・`talk-fast-forward` は棚卸㉓のまま。
-  - 重なり 0: `extent-element-offset`・`collisionex-regions`・`animated-image-import`・`seriko-interval-combinations`・`seriko-talk-clock-fidelity`。
-- 優先度の区分: C のまま。
-- 要件定義のモデル: Opus のまま。
-- 見つけた穴・古くなった記述: `sakura.balloon.defaultsurface` はゴーストの descript の鍵で、今はどこも読んでいない（バルーンの descript の読み手 `crates/areka-parsers/src/balloon/parse.rs` の仕事ではない）。`config-parse-diagnostics` の brief はこの spec を `balloon/parse.rs` の相手に挙げるが、こちらの触るファイルに無い＝重ならない見込み（要件で確かめる）。
-
 ## 2026-10-23 `pasta-in-windows-verification` からの申し送り（タスク 5.3・開発者 「0.1.0までに解決しない場合、独立して起票せよ」「原則として、すべての申し送りが0.1.0に解決するのであれば承認する。申し送り漏れはダメですよ。」）
 
 - 網羅台帳 `assets.toml` で本 spec が持ち主の `arrow0.*`・`arrow1.*` の行は、v0.1.0 の新しい spec `balloon-scroll-arrows` が引き取る（ぱすたの縦書きのバルーンが使う・`verification.md` 10 節の「バルーン `arrow0.*`・`arrow1.*`」の欄）。台帳の持ち主は同 spec が自分の行を直すときに書き換える。
@@ -212,3 +122,15 @@
 - **正典（ukadoc `\b[ID番号]`）**: 「奇数はキャラクターの右側に表示するためのバルーンのために予約されているため、使えるIDは0または偶数のみ」。台本の奇数は作者の誤りだが、SSP は奇数を受けても置いた側の向きの絵で描く。
 - **この spec で満たすこと**: 項目 2 の「どちらの側に出るかで偶数・奇数を自動で選ぶ」に、台本が奇数の ID を書いたときも同じ対（`ID & !1` と `ID | 1`）の中から置いた側の絵を選ぶ、を含める。どっとさくらのメニューを決定論のテストと実機の確かめの検体に足す。
 - **優先度**: 区分 B（実機で見える崩れ・持ち主はこの spec）。v0.1.0 の版の門には入れない（ぱすたは `\b[1]` を使わない）。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+- **前提の変化**: 今の範囲は項目 2（面の偶数・奇数を、バルーンの出る側で選ぶ）・3（`defaultsurface`）・5（`balloonc*` の相方側）・6（多面の検体）だけ。項目 1 は `balloon-markers`、4 は完了 `mcp-reload`、7・8・10 は完了 `balloon-lifecycle-events`、9 は `talk-fast-forward`、11・12・14・15 は `emo-text-canon-residue` へ移った。項目 2 を先に作る。
+- **項目 2 の決まり**: SSP の動きは測り済み（上の 2026-11-01 の節）＝実機の測りを待たずに設計できる。`\b[名前]` の箱には面が無いので当てない。残る議題は、位置の決まった後に側が変わったとき（ドラッグ・`\![set,balloonalign]`・頭上と足元）に選び直すか。
+- **項目 3 の鍵**: ukadoc では、シェルの descript.txt の `balloon.defaultsurface`（全員に共通）と `sakura.`・`kero.`・`char*.` の付いた鍵で、ゴーストの descript.txt にも書ける。シェルの側が勝ち、人ごとの鍵が共通の鍵に勝つ。既定は 0。areka は今も読まない。
+- **項目 5 の使い手が無い**: `balloon-communicatebox` は入力の部品を windows-reactor で描く決めになった。`balloonc*` の絵を使う予定が残っているかを要件で開発者に聞き、無ければ範囲から外す。
+- **触るファイル**: `crates/areka-emo-present/src/balloon.rs`（850）・`crates/areka-runtime/src/frame/attach.rs`（577・`surface_id: 0` の直書きは 501 行目）・`crates/areka-placement/src/{config,resolver}.rs`（727・712）・`crates/areka-seriko/src/actor.rs`（791・`CueCommand::BalloonSurface` の腕は 568 行目）・`doc/ukadoc-coverage/ledger/assets.toml`・`doc/COMPAT_ARCHITECTURE.md` §8・多面の検体（新規）。
+- **規模**: 10〜14 タスク（項目 5 を外せば 9〜12）。
+- **先に要るもの**: 働きの上では無し。`balloon-markers`・`talk-fast-forward` とは系列の表 `SeriesFamily`、`balloon-font-file` とは `frame/attach.rs`、`seriko-script-triggers` とは seriko の `actor.rs` が重なる。
+- **優先度の区分**: 項目 2 は B（実機で見える崩れ）、ほかは C。
+- **要件定義のモデル**: Opus。
+- **古くなった記述**: 本文の Scope・Desired Outcome・Constraints（「M1 では着手しない」）と、`crates/areka/src/emo2_boot/`・`crates/areka/src/placement/` のパス。

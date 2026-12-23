@@ -6,7 +6,7 @@
 //! 記録は [`History`] が全種別で 1 本の通し番号を振り、欄を [`TEXT_CAP_CHARS`] 字に切り、
 //! 種別ごとに [`PER_KIND_CAP`] 件かつ [`PER_KIND_BYTE_CAP`] バイトの内に収めて持つ（超えた分は最古から捨てる）。
 //! 入れ物はプロセスに 1 つの置き場に据え、[`record`] で積み [`snapshot`]・[`last_id`] で読む。
-//! 出口は [`init`] が標準出力の層と履歴の層（[`HistoryLayer`]＋[`HistoryFilter`]）と
+//! 出口は [`init`] が標準出力の層とログのファイルの層（[`log_file`]）と履歴の層（[`HistoryLayer`]＋[`HistoryFilter`]）と
 //! 写しの層（[`CaptureLayer`]＋[`CaptureFilter`]・[`capture_begin`]／[`capture_finish`] の窓）を重ねて据える。
 
 use std::any::TypeId;
@@ -23,11 +23,13 @@ use tracing_subscriber::EnvFilter;
 #[cfg(any(test, feature = "test-support"))]
 use tracing_subscriber::Registry;
 use tracing_subscriber::filter::LevelFilter;
+use tracing_subscriber::fmt::format::Writer;
 use tracing_subscriber::layer::{Context, Filter, Layer, SubscriberExt};
 use tracing_subscriber::registry::LookupSpan;
 use tracing_subscriber::util::SubscriberInitExt;
 
 use crate::bindings::{GetLocalTime, SYSTEMTIME};
+use crate::log_file;
 
 /// 種別（SSP の 5 語）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -384,7 +386,7 @@ pub fn snapshot(kind: Kind) -> Vec<Record> {
 }
 
 /// 現地時刻（`GetLocalTime`）。
-fn local_time() -> SYSTEMTIME {
+pub(crate) fn local_time() -> SYSTEMTIME {
     let mut t = SYSTEMTIME::default();
     // SAFETY: `t` はこの関数の局所の値で書き込み先として有効。GetLocalTime に前提も失敗の道も無い。
     unsafe { GetLocalTime(&mut t) };
@@ -607,10 +609,10 @@ pub fn inside_layers() -> bool {
 }
 
 /// 印を立て、落ちるときに立てる前の値へ戻す（入れ子で外側の印を早く下ろさない）。
-struct InsideMark(bool);
+pub(crate) struct InsideMark(bool);
 
 impl InsideMark {
-    fn enter() -> Self {
+    pub(crate) fn enter() -> Self {
         InsideMark(INSIDE.with(|c| c.replace(true)))
     }
 }
@@ -707,9 +709,10 @@ impl<S: Subscriber> Subscriber for Marked<S> {
 }
 
 /// ログの出口を据える（`fn main()` の先頭で 1 度だけ。2 度目はパニックする）。
-/// 標準出力の層（`RUST_LOG` のフィルタ・未設定や不正なら info）と履歴の層と写しの層を重ねる。
+/// 標準出力の層とログのファイルの層（どちらも `RUST_LOG` のフィルタ・未設定や不正なら info）と、履歴の層と写しの層を重ねる。
 /// `init()` は `log` クレートの受け口も据える。
 pub fn init() {
+    log_file::begin_pending();
     layers_on(tracing_subscriber::registry()).init();
 }
 
@@ -728,12 +731,23 @@ where
     B: Subscriber + for<'a> LookupSpan<'a> + Send + Sync + 'static,
 {
     Marked(
-        base.with(tracing_subscriber::fmt::layer().with_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info")),
-        ))
-        .with(HistoryLayer.with_filter(HistoryFilter))
-        .with(CaptureLayer.with_filter(CaptureFilter)),
+        base.with(tracing_subscriber::fmt::layer().with_filter(env_filter()))
+            .with(
+                tracing_subscriber::fmt::layer()
+                    .with_ansi(false)
+                    .fmt_fields(log_file::FileFields::default())
+                    .with_timer(log_file::write_stamp as fn(&mut Writer<'_>) -> fmt::Result)
+                    .with_writer(log_file::writer)
+                    .with_filter(env_filter()),
+            )
+            .with(HistoryLayer.with_filter(HistoryFilter))
+            .with(CaptureLayer.with_filter(CaptureFilter)),
     )
+}
+
+/// `RUST_LOG` の指定。無いか読めなければ info 以上。
+fn env_filter() -> EnvFilter {
+    EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"))
 }
 
 /// 写しの窓を触るテストが順に回るための握り。

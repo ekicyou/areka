@@ -62,10 +62,12 @@
 2. `keyframe.*` と同じ名前の `animation*.keyframe` だけを持ち pattern の無い番号の扱い（推し: 描く物が無いので記録して無視。空の animation を作らない）。
 3. 分けた surfaces のファイルにまたがる同名の後勝ちの順（読み込む順）。
 
-## 2026-12-19 棚卸58の再測定（main f4274d0dd）
-- 前提の変化: `seriko-interval-combinations`・`shell-hover-animation` が `crates/areka-parsers/src/shell/` に `interval.rs`（新しいファイル）と `Interval::Combined`・`Interval::Hover` を足した。`decode.rs` は 828 行（Constraints の 861 行は古い）・`model.rs` は 781 行。行の番号がずれた: `is_brace_name` は `lexer.rs` の 164 行目、element のオプションの原文は `decode.rs` の 248 行目、`decode_animations` は 447 行目から、`ElementOptions` は `model.rs` の 91 行目、`ShellIssue` は 540 行目。
-- 触るファイル: `crates/areka-parsers/src/shell/{lexer.rs 210, decode.rs 828, model.rs 781, element_options.rs 99}` と読み手の新しいファイル・`crates/areka-emo-compose/src/{normalized.rs 127, fold.rs 620}` と検証・畳み込みの新しいファイル・決め次第で `crates/areka-emo-present/src/shell_target.rs`（記録を出す所）・台帳 `assets.toml`・`doc/COMPAT_ARCHITECTURE.md` §8。
-- 1 本だけの席: CSS の形の読み手は dola の `CssEasing` だが、`areka-parsers` も `areka-emo-compose` も今は dola に依存しない。どちらかに dola を足すと `Cargo.lock` を取る。emo-text の新しいファイルは無い。
-- 規模: 17〜21 タスク。分割の案: なし。畳む候補: なし。先に要るもの: 無し。
-- 同じウェーブに置けない: `seriko-animation-options`（`decode.rs` の `decode_animations`・`model.rs` の `Animation`・`Animation` に欄を足すなら `fold.rs`）・`window-snap-other-windows`（`decode.rs`・`model.rs`）・`element-transform-draw`（`element_options.rs`・`normalized.rs`）。v0.4.0 の 2 本と重なるので、v0.4.0 の公開の前の割り込みには入らない。
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+
+- 前提の変化: `element-transform-draw`・`seriko-animation-options`・`window-snap-other-windows` は着地した。element の行で読むオプションは `--clipping`・`--alpha`・`--scaling` の 3 つになり、残りが「描画に映さない」の警告になる（`element_options.rs` の `read_options`）。オプションの原文は正規化の後も残る（`NormalizedElement.options`）。`animation*.option` は値になった（`AnimationOptions`）。`animation*.name` は今も記録なしで落ちる。
+- 同じ番号の element の見分け: 描く側は「番号と、同じ番号の行の中の何行目か（描かない行も数える）」で絵を指す（`crates/areka-emo-compose/src/origin.rs` の `PathStep::Element { number, nth }`）。決めること 1 の推しと同じ形なので、数え方をこれに合わせる。
+- 触るファイル: `crates/areka-parsers/src/shell/{lexer.rs 210, decode.rs 885, model.rs 860, element_options.rs 278}` と読み手の新しいファイル・`crates/areka-emo-compose/src/{normalized.rs 127, fold.rs 659}` と検証・畳み込みの新しいファイル・決め次第で `crates/areka-emo-present/src/shell_target.rs`（992 行＝足す分は兄弟のファイルへ）・台帳 `assets.toml`・`doc/COMPAT_ARCHITECTURE.md` §8。
+- 1 本だけの席: CSS の形の読み手は dola の `CssEasing` だが、`areka-parsers` も `areka-emo-compose` も今は dola に依存しない。どちらかに足すと `Cargo.lock` を取る。
+- 規模: 17〜21 タスク。先に要るもの: 無し。
 - 優先度の区分: A。要件定義のモデル: Opus（転記と検証の分け方は `balloon.名前` の前例に乗る）。
+- 古くなった記述: Current State の「読むのは `--clipping` だけ」「原文は正規化で落ちる」と行の番号、Constraints の「`decode.rs` は 861 行」。

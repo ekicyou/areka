@@ -62,3 +62,11 @@ kanade の降ろす相へ移る所で、NOTIFY を 1 本送ってから降ろす
 - 版: いつか（台本と SHIORI）
 - 要件定義のモデル: Opus（既存の NOTIFY の送り方と降ろす相に乗るだけ）
 - 議題: ⑴ 送る順（SSP で測る）⑵ 切り替えでも送るか（ukadoc は「終了が指示された際」とだけ書く＝SSP で測る）
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+
+- 前提の変化（SSP の記録が既に在る）: SSP で測ると決めた順は、完了 spec の測りで読める。⑴ `\![change,ghost,…]` の切り替えと、台本の `\-` での終了では、`OnDestroy` の直後に `unload`（`completed/ghost-call/research.md` の 9 章・`completed/shiori2-protocol/research.md`）。⑵ `\![reload,ghost]` でも Reference0 が空の `OnDestroy` を送ってから `unload`（`completed/areka-P0-mcp-reload/research.md` の 10.2）。⑶ 残るゴーストへの `OnOtherGhostClosed` は、終わるゴーストの `OnDestroy` より前（`doc/COMPAT_ARCHITECTURE.md` §8）。＝「降ろす指示の直前に 1 本・切り替えでも送る」で要件を書ける。メニューからの終了（`OnClose` の後）とメニューからの切り替えは記録が無いので、実装の最初に確かめる。
+- 範囲に足すもの: `\![reload,ghost]` の読み直し（切り替えと同じ道を通る。`\![reload,shiori]` も同じ道で降ろすが、`reload` 付きを既に送っているので重ねて送らない）・複数のゴーストの 1 体だけの終了と「全て終了」・OS のシャットダウンの 3 秒の予算（送れば往復が 1 つ増える）。
+- 触るファイル: kanade の `schedule/{mod.rs（823・`to_unloading_quit`）, close.rs（577）, change.rs（452）}` と兄弟のテスト・`shiori.toml` の 1 行・COMPAT §8（「areka は閉じるときに `OnDestroy` を送らない」と書いた行も直す）。許す名前の表には `OnDestroy` が既に在るので `events.rs` の行は足さない。
+- 規模: 5〜8 タスク。先に要るもの: なし。優先度の区分: C。要件定義のモデル: Opus。
+- 古くなった記述: Current State の `crates/areka/src/emo2_boot/reload.rs` は `crates/areka-session/src/reload.rs` へ移った。Existing Spec Touchpoints の `script-security-level`・`mouse-click-wheel-events` は着地済み。

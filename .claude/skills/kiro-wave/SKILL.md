@@ -31,6 +31,8 @@ Think in English. Every developer-facing message (progress, warnings, the report
 - **Never print the remote URL** (it may carry a token). Mask with `sed -E 's#https://[^@]*@#https://***@#'`.
 - Git Bash rewrites `origin/main:path` as a Windows path: prefix `git show <ref>:<path>` with `MSYS_NO_PATHCONV=1`.
 
+**Where this runs.** `[ "$CLAUDE_CODE_REMOTE" = "true" ]` → a cloud session: read `cloud.md` in this folder first. Its replacements for Steps 0, 2, 3 and 4 win over the text below (REST instead of `gh pr`, `create_session` instead of `start_session`, started sessions are never detached). Otherwise ignore that file.
+
 ## Step 0 — Land this worktree's changes first (PR → squash merge)
 1. Default branch from `git symbolic-ref refs/remotes/origin/HEAD` (fallback `main`). `git fetch origin <default>` (masked output). If the fetch fails, STOP and report it (a stale roadmap may start the wrong wave).
 2. Find what is not landed yet:
@@ -55,12 +57,12 @@ Think in English. Every developer-facing message (progress, warnings, the report
    ```bash
    MSYS_NO_PATHCONV=1 git show origin/<default>:.kiro/steering/roadmap.md | python -I .claude/skills/kiro-wave/scripts/read-wave.py --models <name>...
    ```
-   Output: one `<Fable|Opus|unknown> <name>` line each (looked up in the spec ledger's `Fable` column: ○ → Fable, − → Opus). For `unknown`, read the brief on `origin/<default>` and take the last line that contains `要件定義のモデル` (the latest 棚卸の再測定 section, e.g. `- 要件定義のモデル: **Opus に下げる**`): ignoring `*`, its value starting with `Opus` → Opus; `Fable`, missing, or unclear → treat as Fable (excluded in Step 3, with the reason "モデルを確かめられない"). Check the spec exists before trusting `unknown` (Step 2).
+   Output: one `<Fable|Opus|unknown> <name>` line each, with ` docs` at the end when the spec belongs to a documents-only wave (looked up in the spec ledger's `Fable` column: ○ → Fable, − → Opus). For `unknown`, read the brief on `origin/<default>` and take the last line that contains `要件定義のモデル` (the latest 棚卸の再測定 section, e.g. `- 要件定義のモデル: **Opus に下げる**`): ignoring `*`, its value starting with `Opus` → Opus; `Fable`, missing, or unclear → treat as Fable (excluded in Step 3, with the reason "モデルを確かめられない"). Check the spec exists before trusting `unknown` (Step 2).
 3. **Wave mode**: run, from the repository root:
    ```bash
    MSYS_NO_PATHCONV=1 git show origin/<default>:.kiro/steering/roadmap.md | python -I .claude/skills/kiro-wave/scripts/read-wave.py
    ```
-   Output: `date <YYYY-MM-DD>` then one `<Fable|Opus> <name>` line per spec. `WARN …` lines on stderr are relayed to the developer as they are. `FAIL …` (exit 1) → STOP and tell the developer to run `/kiro-next` first (or fix the wave section); start nothing.
+   Output: `date <YYYY-MM-DD>`, then `scope docs` when the wave is documents-only (its caption says 文書だけ: requirements, design and tasks are merged, implementation comes later), then one `<Fable|Opus> <name>` line per spec. `WARN …` lines on stderr are relayed to the developer as they are. `FAIL …` (exit 1) → STOP and tell the developer to run `/kiro-next` first (or fix the wave section); start nothing.
    A `release <X.Y.Z>` line instead of spec lines means the inventory found nothing left in the current version and recommends the release (developer 2026-10-23: 「ウェーブの対象が０本となり、リリースできるなら、/releaseを開始コマンドとせよ」): start nothing — `/release` runs only when the developer types it — and tell the developer to type `/release <X.Y.Z>` (one untagged fenced block), then stop.
    The script treats a spec as Fable when either the code block or the ledger's `Fable` column says Fable. The block may still list specs that landed after the inventory (marked ✅ in the caption); Step 2 skips them.
 
@@ -99,6 +101,12 @@ Named mode:
 - 最初の 1 行の /kiro-start <name> をそのまま実行する。/kiro-start は Step 0.5 で origin/<default> を取り込むので、手元の main が古くても構わない。
 - 今のウェーブの外かもしれない。走っている spec とファイルが重ならないかを brief の最後の再測定の節と roadmap の「ウェーブ編成」「直列の列」で確かめ、重なりがあれば要件の話し合いで開発者に知らせる。
 - 要件の話し合いは、開発者がこのセッションを開いて行う。push・PR・マージはしない（kiro-complete の仕事）。
+```
+
+**Documents-only specs** (`scope docs`, or ` docs` after the name in named mode): in either background text, replace the last bullet with these two:
+```
+- 要件・設計・タスク分解の話し合いは、開発者がこのセッションを開いて行う。
+- これは文書だけのウェーブの 1 本である。実装はしない。`.claude/skills/kiro-wave/docs-only.md` を先に読み、その手順でタスク分解まで進め、開発者の承認の後に文書だけの PR を main へスカッシュマージする。
 ```
 
 ## Step 4 — Report (persona language)

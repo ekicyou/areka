@@ -1,8 +1,13 @@
+use std::rc::Rc;
+
 use areka_reactor::{
-    ItemId, MenuEntry, MenuItemDescription, MenuLabel, PopupBounds, SubmenuDescription,
+    ItemId, MenuEntry, MenuIcon, MenuItemDescription, MenuLabel, MenuPicture, PopupBounds,
+    SubmenuDescription,
 };
 
 use super::*;
+use crate::menu::captions::CaptionMap;
+use crate::menu::{Frame, ItemBody, MenuItem, plan};
 
 fn label(text: &str, access_key: Option<char>) -> MenuLabel {
     MenuLabel {
@@ -13,6 +18,7 @@ fn label(text: &str, access_key: Option<char>) -> MenuLabel {
 
 fn item(id: u32, name: &str, enabled: bool, checked: bool) -> PlanEntry {
     PlanEntry::Item {
+        icon: None,
         id,
         label: name.to_owned(),
         enabled,
@@ -26,6 +32,7 @@ fn three_kinds_map_in_order_with_ids_and_flags() {
         item(3, "&Ghost", true, false),
         PlanEntry::Separator,
         PlanEntry::Submenu {
+            icon: None,
             label: "Sub".to_owned(),
             enabled: true,
             children: vec![item(7, "A", false, true), PlanEntry::Separator],
@@ -36,6 +43,7 @@ fn three_kinds_map_in_order_with_ids_and_flags() {
         d.entries,
         vec![
             MenuEntry::Item(MenuItemDescription {
+                icon: None,
                 id: ItemId(3),
                 label: label("Ghost", Some('G')),
                 enabled: true,
@@ -43,10 +51,12 @@ fn three_kinds_map_in_order_with_ids_and_flags() {
             }),
             MenuEntry::Separator,
             MenuEntry::Submenu(SubmenuDescription {
+                icon: None,
                 label: label("Sub", None),
                 enabled: true,
                 entries: vec![
                     MenuEntry::Item(MenuItemDescription {
+                        icon: None,
                         id: ItemId(7),
                         label: label("A", None),
                         enabled: false,
@@ -62,6 +72,7 @@ fn three_kinds_map_in_order_with_ids_and_flags() {
 #[test]
 fn disabled_empty_submenu_maps_as_is() {
     let plan = vec![PlanEntry::Submenu {
+        icon: None,
         label: "Head".to_owned(),
         enabled: false,
         children: vec![],
@@ -70,11 +81,45 @@ fn disabled_empty_submenu_maps_as_is() {
     assert_eq!(
         d.entries,
         vec![MenuEntry::Submenu(SubmenuDescription {
+            icon: None,
             label: label("Head", None),
             enabled: false,
             entries: vec![],
         })]
     );
+}
+
+/// 登記した絵は、項目でも見出しでも、計画を通って記述まで変わらずに届く。
+#[test]
+fn icons_reach_the_description_unchanged() {
+    let picture = MenuIcon::Picture(MenuPicture {
+        dir: "ghost/master".into(),
+        file: "icon.png".to_owned(),
+    });
+    for icon in [Some(MenuIcon::Glyph("M0 0h16v16z")), Some(picture), None] {
+        let leaf = |body| MenuItem {
+            label: "x".to_owned(),
+            caption_resource: None,
+            enabled: true,
+            checked: None,
+            icon: icon.clone(),
+            body,
+        };
+        let child = leaf(ItemBody::Action(Rc::new(|_, _| {})));
+        let heading = leaf(ItemBody::Submenu(vec![child]));
+
+        let plan = plan::build(vec![(Frame::Shell, heading)], &CaptionMap::default());
+        let d = describe(&plan.entries, PopupBounds::WorkArea);
+
+        let [MenuEntry::Submenu(heading)] = &d.entries[..] else {
+            panic!("one heading: {:?}", d.entries);
+        };
+        assert_eq!(heading.icon, icon);
+        let [MenuEntry::Item(child)] = &heading.entries[..] else {
+            panic!("one child: {:?}", heading.entries);
+        };
+        assert_eq!(child.icon, icon);
+    }
 }
 
 #[test]

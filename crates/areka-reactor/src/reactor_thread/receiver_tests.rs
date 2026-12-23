@@ -8,7 +8,7 @@ use log_capture_kit::capture;
 use windows_core::{PCWSTR, w};
 
 use super::*;
-use crate::api::{HiddenWindow, Notice, NotifyIconSource, TraySource};
+use crate::api::{HiddenWindow, Notice, NotifyIconSource, PictureSource, TraySource};
 use crate::bindings::{
     CreateWindowExW, DestroyWindow, GetModuleHandleW, IsWindow, NIN_KEYSELECT, NIN_SELECT, WM_APP,
     WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED, WM_SETTINGCHANGE,
@@ -93,6 +93,10 @@ fn install_body() -> mpsc::Receiver<Event> {
         },
         tray: TraySource {
             standard_icon: 0,
+            decode: |_| Err(String::new()),
+        },
+        menu_pictures: PictureSource {
+            resolve: |dir, file| Ok(dir.join(file)),
             decode: |_| Err(String::new()),
         },
         startup: None,

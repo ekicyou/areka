@@ -45,6 +45,13 @@
 - 同じ走りの頭のクリック（2428,802）は、ずれずに通った。1 回だけ見て、再現していない。原因（画面ごとの DPI の換算の丸め・`SetCursorPos` と `GetCursorPos` の座標の違い ほか）は確かめていない。
 - 記録の正本は `completed/mcp-user-response/real-run-6.2.md` の場面 A の注。ずれたまま自動の確かめを回すと、押せずに止まる走りが混ざる。
 
+### 件 5（申し送り・popup-menu-redesign より・2026-12-23）: 右ボタンを離した直後にポインタが外れると、メニューが開かないことがある
+
+- 実機の計測で、キャラクターの上で右ボタンを離し、すぐポインタを退避すると、メニューが開かない回があった。離してから待って退避すると通った。件 3 と同じ形である。
+- **見立て（計測の記録とソースから推した。再現の試験はしていない）**: 離した印は `BUTTON_BUFFERS` に溜まり、次の周回で `transfer_buffers_to_world`（`crates/wintf/src/ecs/pointer/buffers.rs`）が `PointerState` へ移す。その前に `WM_MOUSELEAVE` か、ほかの entity への `WM_MOUSEMOVE` が届くと、`leave_pointer`（`crates/wintf/src/ecs/window_proc/mouse_move.rs`）が `PointerState` を外す。移す先が無いので、離した印は記録も残さず捨てられる。押下も同じ道で失われる。
+- 直し方は 1 つに決まらない（離脱を次の配りの後まで遅らせる・外す前に溜めを配る・配る間だけ状態を作り直す）。どれもマウスのイベントの順と、離れた後のイベントの出方が変わるので、要件か設計で選ぶ。
+- この見立ては画面なしの試験で赤にできる見込みである（溜めに離した印を入れ、`WM_MOUSELEAVE` を呼び、移して配る）。
+
 ## Desired Outcome
 
 次のどれかで、件ごとに閉じる。

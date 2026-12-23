@@ -64,3 +64,13 @@
 1. `--wait` の間に読み手がバルーンをクリックしたとき（今の割り込みの決まりに従うか）。
 2. `\s[-1]` で隠したキャラクターに当てた `--wait`（推し: 時計は進むので、そのまま終わりまで待つ）。
 3. パラレルの台本（`parallel-visual-script`）から当てた動きの印（どの流れが始めたか）。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+
+- 前提の変化: 長さの先に決まらない処理を待つ区切りは、`window-timed-directives` が作った。`crates/dola/src/cue/command.rs` の `BarrierKind::WaitForRelease` で台本を止め、`CuePlayer::resolve_release` で解く。`--event=` つきの `\![move]` が使っている（`crates/areka-sakura/src/{timed, compile, drive}.rs`）。`--wait` はこれに乗せ、新しい区切りを作らない。区切りに着く前に届いた解きも 1 つ覚えるので、すぐ終わる動きでも止まらない。
+- 長さの決まる `--wait`（`\![transition,…]` の `--time`）は、`TimedTiming::script_wait` のように、台本の組み立てのときに長さを足す形が前例。
+- 台本が始めた変化を終わりの値へ飛ばす前例も在る（`crates/areka-runtime/src/frame/timed_window.rs` の `conclude_talk`。始めたトークの番号で見分ける）。「始めた台本の印」はこれに倣う。
+- 触るファイル: `crates/areka-runtime/src/{consumer_ledger.rs 462, frame.rs}` と受け手の新しいファイル・`crates/areka-sakura/src/{timed, compile, drive}.rs`。
+- 先に要るもの: `element-keyframe-motion` の設計（動きの台帳）・`keyframe-definition` の設計（値とオプションの読み手）。着手中の `parallel-visual-script` が台本の再生と待ちを何本もの流れに分けるので、その設計が main に入ってから待ちの所を設計する。
+- 規模: 23〜29 タスク（`--wait` が軽くなった分、下の端に寄る）。優先度の区分: A。要件定義のモデル: Opus（待ちも飛ばしも前例に乗る）。
+- 古くなった記述: Current State の「`--wait` の前例が無い」「待ちの区切りは 2 種類」「`conclude_tagged` は areka の使い手が 0」、Approach の「新しい区切りとして作る」、行の番号。

@@ -77,3 +77,11 @@ main `1c55c5bf` で確かめた。構成の調べの全体は構成図（https:/
 3. 27 口の仕分けの表: 口ごとに「状態の型を降ろす」「メッセージに置き換える」「残す」のどれにするか。
 4. 残す口の形: 据え忘れがコンパイルで捕まる形（据えないと組めない構造体を起動の引数にする、など）をどれにするか。
 5. `session_hooks_missing` の記録と `NO_BODY` の扱い: 口が消えたら記録ごと消すか。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+
+- 前提の変化: 上向きの口は 27 でなく 29。`BodySystems` が 16 口になった（起票の後に `open_readme` と `open_settings` が入った）。`SessionHooks` 12 口と `InputHooks` 1 口は同じ。
+- 設計を書く時期: 口は今も増えている。仕分けの表と呼び出し元の一覧は、先に書くと古くなる。要件は先に決めてよい（「束を無くすか、据え忘れがコンパイルで捕まる形だけ残す」「同じフレームで届く」は口の数に依らない）。設計とタスクは、`crate-tangle-owners` が着地した後、この spec を実装する直前に書く。要件には口の数を書かず、「着手の時に在る口の全部」と書く。
+- 触るファイル: `crates/areka-runtime/src/session_hooks.rs`・`crates/areka-session/src/{hooks,body_systems}.rs`・`crates/areka-input/src/hooks.rs`・`crates/areka/src/main.rs` と呼び出し元の全部。
+- 規模: 20〜28 タスク。30 を超えるなら口の束ごとに切る。先に要るもの: `crate-tangle-owners`・`crate-tangle-survey` の着地。
+- 優先度の区分: A。要件定義のモデル: Opus（語彙だけのクレートは `areka-talk` の前例がある）。

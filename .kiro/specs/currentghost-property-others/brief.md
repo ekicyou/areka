@@ -58,33 +58,6 @@
 - 共有しうる相手: `currentghost-property-tree`・`system-property-values`・`property-catalog-lists`・`zorder-property`・`mcp-get-property`。
 - 議題: `currentghost.status` を kanade のスレッドから UI の側へどう写すか（kanade に知らせを足すなら kanade の進行の列に入る）。
 
-## 2026-10-05 棚卸㉒の再測定（main `f26aa1c1`・C3 の着地の後）
-
-- 規模: M〜L（14〜18）のまま。切る: なし（一度切り出した spec）。
-- 前提の状態: `currentghost-property-tree`（動く値の口）はまだ＝着手できない。読む道は `mcp-get-property`（✅ 10-04）でできた。
-- 崩れた前提／古くなった位置:
-  - **出すと赤になるテストがある**: `crates/areka/src/mcp/get_property_tests.rs` の `reads_values_through_the_ghost_own_asker_on_a_real_runtime` は `currentghost.name` が `NG:Cannot find such property name.` になることを期待する。`currentghost.name`（`currentghost.汎用`）は本 spec の範囲＝出したらこの期待を値へ書き換える（触るファイルに足す）。
-  - `currentghost.status` の写し方の議題に相手が増えた: `mcp-kanade-tools`（優先）の `get_status` も kanade の `ExecutionStatus` を読む。先に着地した方の読み口を使う。
-  - `mouse-drag-events` で `OnMouseDragStart`／`OnMouseDragEnd` が入ったが、`currentghost.*` の値の源は変わらない。`catalog.rs` の `list_shells`・`list_all_shells` は同じ名前で在る（377 行）。
-  - 行数: `emo2_boot/mod.rs` 883・`ghost_switch.rs` 891・`shell_balloon_switch.rs` 442。
-- 触るファイル: `crates/areka-sylphya/src/vocab/dotted.rs`・`crates/areka-ghost/src/{sylphya_wiring.rs, catalog.rs（読むだけ）}`・`crates/areka/src/emo2_boot/{mod.rs, ghost_switch.rs, shell_balloon_switch.rs}`・`currentghost-property-tree` が作る値を集める所・`crates/areka/src/mcp/get_property_tests.rs`（`currentghost.name` の期待）・`doc/ukadoc-coverage/ledger/property.toml`。
-- 議題（答えで作業が変わるものだけ）: `currentghost.status` の写し方（前回どおり）。
-- 見つけた穴: 上の `get_property_tests.rs` の期待（着地のときに直す・今は直さない）。
-
-## 2026-10-10 棚卸㉓の再測定（main `ee3af616`・C4 の着地の後）
-
-- **前提の変化**:
-  - `currentghost-property-tree`（動く値の口）は未着手のまま＝着手できない。sylphya は C4 で変更 0。
-  - **`currentghost.status` の読み口ができた**: `mcp-get-status`（✅ 10-06）が kanade へ状態を聞く `KanadeMsg::StatusQuery` を足し、`crates/areka/src/mcp/get_status.rs` が `ExecutionStatus::render` の値を返している。議題「kanade から UI の側へどう写すか」は、この問い合わせを使うか、変わるたびに写すかの二択に縮んだ（返事が後から来る形なので、読む時にその場で待つ使い方は口の形しだい）。`farewell-talk-status`（バグ・未着手）が同じ値を直す＝そちらが先なら直った値がそのまま出る。
-  - **値の源が無い項目が 10 行ある**: `currentghost.seriko.tooltip.*`（5 行）は surfaces.txt の tooltip ブレス、`currentghost.seriko.cursor.*`（5 行）は cursor ブレスが源だが、どちらも読み手がまだ無い（`crates/areka-parsers/src/shell/` に該当 0。tooltip ブレスは `shell-tooltip`〔その他・未着手〕が読む）。本 spec では値なしのまま登記し、読み手ができた時に出す、と要件で書き分ける。
-  - `crates/areka-ghost/src/catalog.rs` は `ghost-standard-balloon` で 414 行になった（`list_shells`・`list_all_shells` は同じ名前で在る）。
-- **触るファイル**: 前回のまま＝`crates/areka-sylphya/src/vocab/dotted.rs`（407）・`crates/areka-ghost/src/{sylphya_wiring.rs, catalog.rs（読むだけ）}`・`crates/areka/src/emo2_boot/{mod.rs, ghost_switch.rs, shell_balloon_switch.rs}`（**912**・**902**・442＝足すのは呼び出しの数行）・`currentghost-property-tree` が作る値を集める所・`crates/areka/src/mcp/get_property_tests.rs`（`currentghost.name` が値なしになる期待を値へ書き換える）・台帳 `property.toml`（`currentghost-property-tree` が持ち主だった行のうち本 spec の分 38 行（`balloon` 以外の 34 行と `balloon.mousecursor.*` の 4 行）を本 spec へ直す（`currentmonitor` の 4 行は `scope-currentmonitor-property` の分））・`doc/COMPAT_ARCHITECTURE.md` §8。
-- **規模**: M（12〜16。源の無い 10 行を登記だけにするので 14〜18 から少し下げた）。**分割の案**: なし（一度切り出した spec）。
-- **先に要るもの**: `currentghost-property-tree`（その前に `property-name-case-fold`）。
-- **ファイルの重なり**: `system-property-values`・`property-catalog-lists`・`zorder-property`（`dotted.rs`・`emo2_boot/mod.rs`）と、`emo2_boot` の結線の列の全員。`system-property-values` とは働きの依存が無く、ファイルを分け合うだけ。
-- **優先度の区分**: C（ukadoc の `currentghost.*` の拾い残し）。**要件定義のモデル**: Opus（口の形と scope の数え方は前の spec が決める）。
-- **見つけた穴・古くなった記述**: 上の「値の源が無い 10 行」。`get_property_tests.rs` の `currentghost.name` の期待は今もそのまま（着地のときに直す・今は直さない）。
-
 ## どっとさくらで見えた事実（2026-10-23 `areka-P0-dot-sakura-specimen` の実機の 1 回）
 
 - MCP の `get_property` で、ゴースト・シェル・バルーンの名前（`currentghost.*`）がどれも `NG:Cannot find such property name.` だった。答えたのは `baseware.name`=`areka` だけ。ゴーストの名前は `get_active_ghost_list`（`．さくら`）で取れた。
@@ -113,3 +86,14 @@
 ## window-timed-directives からの申し送り（2026-12-20）
 
 - `currentghost.scope(ID).scaling` などの倍率の値は、時間つきの `\![set,scaling]` の途中では、フレームごとに書くスコープの倍率の表（`crates/areka-runtime/src/scope_scale.rs`）から読む。表の値はタグの倍率を含む。横と縦で別の値や負の値（裏返し）になりうる。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+
+- **前提の変化**: `currentghost-property-tree`・`property-query-channels`・`property-name-case-fold` が着地した。働きの上の待ちは無い。
+- **動く値の口は在る**: `SylphyaReader::register_pull`。読み手はほかのスレッドの返事を待ってはいけない約束なので、`currentghost.status` を `KanadeMsg::StatusQuery` で聞きに行く形は使えない。変わるたびに写した表から答える形が残る。
+- **カーソルの源ができた**: `shell-mouse-cursor` が cursor ブレスの読み手（`crates/areka-parsers/src/shell/cursor.rs` と `crates/areka-runtime/src/shell_cursor_table.rs`）を足した＝`currentghost.seriko.cursor.*` の 5 行は値を出せる。源が無いのは `currentghost.seriko.tooltip.*` の 5 行だけ（読み手は `shell-tooltip`）で、値なしのまま登記する。
+- **持ち主の外**: `currentghost.scope(ID).rect`・`scaling`・`currentmonitor.*` は着地済み。登録する形が重ならないようにする。
+- **触るファイル**: `crates/areka-session/src/ghost_session*.rs`（読み手と登録。手本は `ghost_session_scope_rect.rs`・`ghost_session_balloon_props.rs`）・面とカーソルの事実を写す所（`crates/areka-runtime/src/`）・シェルの一覧（`crates/areka-ghost/src/catalog_shells.rs` の `shells_for`＝最上位の `shell/` のシェルも並ぶ）・`crates/areka/src/mcp/get_property_tests.rs`（852・`currentghost.name` が値なしになる期待を値へ直す）・台帳 `property.toml`（38 行）・`doc/COMPAT_ARCHITECTURE.md` §8。`crates/areka/src/emo2_boot/` は無くなった。
+- **規模**: M（12〜16）。**先に要るもの**: 無し。
+- **優先度の区分**: C。**要件定義のモデル**: Opus。
+- **議題**: `currentghost.shelllist` に最上位の `shell/` のシェルを入れるか（推し＝メニューの「シェル」と同じ並び）。

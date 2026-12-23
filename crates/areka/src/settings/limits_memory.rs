@@ -6,13 +6,12 @@ use areka_emo_atlas::{AnimationLimits, LimitKind, parse_limit};
 use areka_placement::seat::GhostSeatId;
 use areka_reactor::{EditSerial, IntegerEntry, MAX_INTEGER_ENTRY, SettingId, SettingValue};
 use areka_session::boot_resolve::read_app_values;
-use areka_session::ghost_session::ghost_seats::app_scope_writer_seat;
 use areka_sylphya::persist::PersistScope;
 use areka_sylphya::{PersistKey, WriteOutcome};
 use bevy_ecs::world::World;
 
 use super::model::{MAX_FRAMES, MAX_PIXELS, MAX_TOTAL_PIXELS};
-use super::{Answer, SettingsChangeSender, SettingsWritten, seat_kvs};
+use super::{Answer, SettingsChangeSender, SettingsWritten, log_keep};
 use crate::write_queue::Job;
 
 pub(super) const KINDS: [LimitKind; 3] =
@@ -53,11 +52,12 @@ pub(crate) fn read_remembered(app_profile_dir: &Path) -> [Option<u64>; 3] {
     })
 }
 
-/// 起動の前に覚えた上限を読み、上限の解き方へ渡す（1 回だけ）。
+/// 起動の前に覚えた上限を読んで上限の解き方へ渡し、ログを残す日数も読む（1 回だけ）。
 pub(crate) fn load_at_boot(app_profile_dir: &Path) {
     for (kind, value) in KINDS.into_iter().zip(read_remembered(app_profile_dir)) {
         AnimationLimits::set_remembered(kind, value);
     }
+    log_keep::load_at_boot(app_profile_dir);
 }
 
 /// App の範囲の書き手の席の記憶へ 1 項目を書く仕事を作る。
@@ -71,7 +71,7 @@ pub(crate) fn write_job(
     serial: Option<EditSerial>,
     done: SettingsChangeSender,
 ) -> Option<Job> {
-    let kvs = app_scope_writer_seat(world).and_then(|writer| seat_kvs(world, writer));
+    let kvs = log_keep::writer_kvs(world);
     let item = setting_id(kind);
     let Some(kvs) = kvs else {
         tracing::warn!(
