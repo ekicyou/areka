@@ -382,3 +382,57 @@ M1 と M2 は、余白つきの窓を 1 枚出すだけの小さな検体で測�
 5. **8.2 と 1.8** は、§5 の場合に外形の内側の画素で食い違う。
 
 【仮定 4】の「約 11 倍」と、2.6 の一辺・面積の値は、コードと計算に合っている。
+
+## 12. 設計の段の調べ（2026-12-23・`44d1c8d`）
+
+### 概要
+
+- 調べの種類: 今ある仕組みへの足し込み（light）。§1〜§9 を材料に、境目のコードを読み直した。Windows の組み立ても実測もしていない。
+- 使った指針: `kiro-spec-design` の rules、`japanese-writing`、`two-tunnel.md`（検体の置き場と、進めてよいかを開発者が判断する決まり）。
+- 決めは a-2 ＋ P2。§9 の 9 項の答えは下の表のとおり。
+- `main` に、同じ所を触る着地済みの設計は無い（`.kiro/specs/*/design.md` は 0 本）。
+
+### コードを読み直して分かった事
+
+| 事 | 場所 | 設計への効き目 |
+|---|---|---|
+| 指令を OS の引数へ写す所は 1 つ | `wintf/src/ecs/window/command.rs` の `window_pos_args` | 積み手を変えずに、ここだけで広げられる |
+| 配置の相は `Update`、窓の指令を積む係は `UISetup` | `wintf/src/ecs/world/mod.rs`・`schedule_labels.rs` | 余白の係を `UISetup` に置けば、合流で最後の値が勝つ |
+| 同じ取っ手の値を並列のテストが使うので、自発の印はスレッドごとに持つ | `command.rs` の `SELF_INITIATED_DEPTH` の doc | 余白の表もスレッドごとに持つ |
+| `rect` の読み手は窓のスレッドを待たない別のスレッドで動く | `areka-session/src/ghost_session_scope_rect.rs` の `os_window_rect` | 立つ矩形の写しだけをプロセスで 1 つ持つ。余白と矩形を別々に読むと流しの途中で食い違う |
+| 「窓に位置を置くと二重にずれる」という注が在る | `visual_sync.rs` の `visual_property_sync_system` | 窓の根の Visual のずらしが効く見込みの根拠（M8 で確かめる） |
+| 描く列の変化の門は `Arrangement` ほかの変化だけを見る | `visual/systems.rs` の `TreeChangeFilter` | `SurfaceInsets` の変化を足さないと、原点だけの変化を取りこぼす |
+| 描き直しの計画は根の変換のビットの一致を見る | `composite.rs` の `same_scale` | 原点が変わった回は自動で全部を描く |
+| 名前は外形の外で必ず無しになる | `presenter/hit.rs`・`IdTarget` | §3.3 で「広げる」とした `char_watch.rs:212` は直さなくてよい |
+| 書き出しの控えは合成メモの項に付き、余白を鍵に持たない | `presenter/snapshot.rs` の `last_shown` | 余白がある間は控えを返さず、描き直しの口へ回す |
+| `MonitorFromRect` は `wintf` の束縛に無い | `tool-bindings/src/wintf.txt` | 束縛を 1 つ足す |
+| `command.rs` は 970 行 | — | 末尾のテストを先に別のファイルへ移す |
+
+外の資料（検索の要約で読んだ。原文は開いていない）: OS は窓の面積の大部分が別の DPI のモニタへ移ったときに `WM_DPICHANGED` を送る（[WPF の Per-Monitor の頁](https://learn.microsoft.com/en-us/windows/win32/hidpi/declaring-managed-apps-dpi-aware)）。[`MonitorFromRect`](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-monitorfromrect) は重なる面積の最も大きいモニタを返す。2 つが同じ規則だと書いた資料は見つかっていない。Per-Monitor v2 の窓を、知らせを無視しても OS が引き伸ばさないことも推し量りで、M9 で測る。
+
+### §9 の答え
+
+| # | 答え |
+|---|---|
+| 1 | OS へ書いた余白（`applied`）で引く。書く直前に切り替える |
+| 2 | 立つ矩形で持ち、直に書く所で足す |
+| 3 | 立つ矩形の写しをプロセスで 1 つの表に置く |
+| 4 | 根の変換と描画面の大きさに余白を入れる。自動で上げた持ち主の原点は描画面の左上から数えるので、同じ式で合う |
+| 5 | 指令と記録の値は立つ矩形。読み戻した矩形から余白を引く |
+| 6 | 四捨五入（窓の大きさと同じ `scale_len`） |
+| 7 | 案 a・a-2・P2 |
+| 8 | 揃えない。M2 の後で足せる |
+| 9 | `WM_DPICHANGED` と `WM_WINDOWPOSCHANGED` の両方で、立つ矩形の `MonitorFromRect` から引く |
+
+### まとめ直し（synthesis）
+
+- **一般化**: 窓の余白と描画面の余白は、物理ピクセルの同じ型（`InsetsPx`）で持つ。`wintf` はキャラクターもバルーンも知らないので、`balloon-window-keyframe` は同じ口を使える。作るのはキャラクターの窓に要る分だけにする。
+- **作るか使うか**: 指令の合流・束の書き込み・α の判定・位置の宣言（`DpiSuggestedRectPolicy`）は今の物を使う。新しく作るのは、余白の表と受け口だけである。
+- **減らした物**: 指令に余白の欄を足す案、項ごとの切り抜き、フレームの相の追加、当たりの描き先の拡大、`resize_hidden` での当て直しは、要らないので外した。
+
+### 危うさと手当て
+
+- OS が知らせを無視した窓を引き伸ばす（M9） — 最初のタスクで測る。外れたら H2 か案 d を比べ直す。
+- 窓の根のずらしが効かない（M8） — まとめの Visual を 1 つ挟む。
+- 立つ矩形と OS の窓の取り違え — 型を分け、余白の有無で同じ操作を比べるテストを置く。
+- 余白が変わる瞬間のずれ（M1） — 直さない決め。測って記録し、渡す側へ申し送る。
