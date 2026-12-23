@@ -63,6 +63,7 @@ pub struct SoundStatus {
     /// バランス（-100〜100）。
     pub balance: f32,
     /// ループの区間（始まりと終わり）。ループしなければ `None`。
+    /// 長さが分からない音声の全体のループは、終わりの `u64::MAX` がファイルの終わりを表す。
     pub looping: Option<(u64, u64)>,
     /// フェードの途中ならその行き先。
     pub fade: Option<FadeStatus>,
