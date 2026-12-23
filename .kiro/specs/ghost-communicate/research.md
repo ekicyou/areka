@@ -284,3 +284,39 @@ brief の「`ALLOWED_EVENT_IDS` に `OnCommunicate` の行が要る」は、ゴ�
 15. **MCP の `raise_event` と SHIORI の post への応答の宛先**。要件 1.2 の字のとおりなら送る。`nobreak` で待つ列に入る返事まで含めるかを決める。
 16. **ふつうの起動の台詞の途中の受け手へ送るか**（6 章の 8）。要件 4.2 のとおり断るなら、`\![raiseother]` に無い判断を足す。そろえるなら、要件 4.2 を「呼ばれて起動の台詞を終えていない席」に狭める。推奨: そろえる。
 17. **`sstp.allowcommunicate` の読み取り**（要件 4.6）。受け手の descript の値を、席の側のどこで読むか。今は `crates/` に読む行が無い。
+
+## 11. 設計の段で調べたこと（2026-12-23）
+
+- 種類: 今の仕組みへの追加（Extension）。軽い調べ（`design-discovery-light.md`）で足りた。外の技術もクレートも足さない。
+- 使った手引き: `kiro-spec-design` の 4 つの規則、`japanese-writing`。ukadoc は `OnOtherGhostTalk` の Reference2 の並びを引き直した（`break`・`communicate`・`sstp-send`・`owned`・`remote`・`notranslate`・`plugin-script`・`plugin-event`）。
+- 突き合わせた設計: `main` に在る 7 本（`shiori-capability-notify`・`key-press-event`・`sakura-time-critical`・`ondestroy-on-exit`・`makoto-dll-host`・`property-catalog-lists`・`currentghost-property-others`）。`minute-hour-events`・`os-state-events`・`surface-restore-event`・`overlap-offscreen-events`・`dressup-change-events`・`timer-raise-directives`・`file-watch-directives`・`mcp-shiori-query` は、まだ設計が無い。
+
+### 11.1 コードを読んで新しく分かったこと
+
+| 分かったこと | 根拠 | 設計への効き |
+|---|---|---|
+| 再生の層は、受け口を落としてから `TalkDone` を送る | `crates/areka-sakura/src/drive.rs` の `settle_after_tick`（説明にも書いてある） | 喋り終えた知らせは、必ず `TalkDone` より先に席の線に在る。話し終えた知らせを捌く前に線を汲めば、9 章の 6 の前後を決められる |
+| 席の線を汲む系は `Input` の段、kanade の知らせを捌く系は `Update` の段で走る | `session/other_ghost_line.rs` の `register`・`session/ghost_quit.rs` の `register_ghost_quit_phase` | 何もしないと、`OnCommunicate` が先、`OnOtherGhostTalk` が後になる巡が在る。9 章の 6 の「先に届く見込み」は、いつも成り立つわけではなかった |
+| 止まった知らせは、降ろした後に同じ送り端から出る | `kanade/actor.rs` の `execute_batch`（`StopSelf`）・`kanade/actor_stop.rs` | 知らせを一括の先頭に置けば、送り手の席が消える前に捌ける |
+| 結果を待つ控えは送り手の席に在り、席が消えると捨てられる | `session/other_ghost_line.rs` の `forget` | 別れの台詞の後の結果を記録できない。控えを World に置く |
+| 切り替えの途中で、セッションの無い席が数フレーム残ることがある | `session/ghost_switch_between.rs` の `boot_or_hold` | その間に配ると、切り替え中のゴーストが一度消える。配るのを止める |
+| `boot_runtime` は、ふつうの起動・切り替え・呼び出し・SHIORI だけの読み直しの全部が通る | `session/runtime_boot.rs`・`session/ghost_session_runtime.rs` | 7.4 節の「起動の入口 3 つ」は、ここ 1 つで足りる。倒れ先は 1 体目だけが通り、顔ぶれは空である |
+| `boot_with_gate` の引数は 7 つで、clippy の上限に着いている | `crates/areka-ghost/src/runtime_gate.rs` | `makoto-dll-host` と同じ名前の束 `BootParts` にする |
+| `GhostBootOptions` を直に組む所は 30 を超える | `grep` | 欄を足さない |
+| 選択肢を選んだ後、返事が 204 だと、同じトークが終わりまで進む | `kanade/schedule/steady.rs` の `on_cascade_reply`（`ResolveChoice` だけを返す） | `TalkDone` だけを見ると、選択肢のある台本でも送ってしまう。`ChoiceWaiting` が届いた時に控えを捨てる |
+| 元のイベントの控えは、値の掃除の前の Reference を写す | `kanade/schedule/translate.rs` の `note_last_round_trip` | 欠番の印（NUL）が `OnTranslate` の Reference3 に混ざる。控える時に空の値に替える |
+
+### 11.2 まとめ直し（synthesis）
+
+- **一般化**: 顔ぶれの変化は `otherghostname` だけでなく FMO も使うので、口（`ghost_lineup::changed`）を配り先から分けた。中身は今要る分だけにした。種類の語の判定は 1 つの関数（`translate_kind`）にし、利用者の入力の分を足せる形にした。
+- **作るか、使うか**: 受け手の断り・返事での置き換え・交代モードの列・`\t` の断りは、`OtherGhostEvent` の今の道を使う。新しく作るのは、宛先の控えと顔ぶれの知らせだけである。
+- **減らしたもの**: `Marker` に備えた入れ物、`\![raiseother]` と共通の結果の控え、kanade に 2.x を教える欄は作らない。
+
+### 11.3 決め
+
+10 章の 6・8・9・10・11・12・14・17 は、`design.md` の「主な決め」で決めた。10 は、挙げてあった 1-b と 1-c のどちらでもなく、`ShioriOutcome` に種類を 1 つ足して殻で分ける形にした。1-b の「触る行が少ない」と、1-a の「型で気づける」の両方を取れる。
+
+### 11.4 危なさ
+
+- 起動の並びのテストを、`capability` に続いてもう一度直す。先に着地した側の共有の関数に足せば、直す所は減る。
+- 決め 3 と 4 は SSP で測っていない。外れたときに直す所は、それぞれ `verdict` の表と、受け手の kanade の `on_event` に収めた。
