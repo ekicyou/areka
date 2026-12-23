@@ -357,4 +357,4 @@
 - 完了時にその場で解決: 全スレッド捕捉の見張りが、窓口を呼ばずに渡す形も見つけるようにした（赤になるテストを先に足した）。
 - 完了時にその場で解決: 要件 18.5 に、`powercfg` が使えない機械での代わりの確かめ方を足した（開発者の承認あり）。
 - 完了時にその場で解決: crates.io に出すときに README の導入の行を替えることを、`tech.md` の「crates.io への公開」に書いた。
-- 完了の全体テスト（コミット `eb6d08868`）: `x64 workspace tests` の `wintf` の GPU の試験 13 本だけが赤で、ほかの段は全部緑。枝は `crates/wintf` を変えておらず、直後の `cargo test -p wintf --lib` は 2,039 本全部が緑。`wintf-gpu-test-load-flakes` の brief へ申し送った。
+- 完了の全体テスト（コミット `eb6d08868`）: `x64 workspace tests` の `wintf` の GPU の試験 13 本だけが赤で、ほかの段は全部緑。枝は `crates/wintf` を変えておらず、直後の `cargo test -p wintf --lib` は 2,039 本全部が緑。`wintf-gpu-test-load-flakes` の brief へ申し送った。開発者の承認（2026-12-23）で、申し送りをもって緑として扱った。
