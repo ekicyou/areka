@@ -222,7 +222,7 @@ fn topmost(h: HWND) -> bool {
     (unsafe { GetWindowLongPtrW(h, GWL_EXSTYLE) } as i64 & i64::from(WS_EX_TOPMOST)) != 0
 }
 
-fn dpi_of(h: HWND) -> u32 {
+pub(crate) fn dpi_of(h: HWND) -> u32 {
     // SAFETY: 値だけを返す照会。窓が無効なら 0 を返すだけ。
     unsafe { GetDpiForWindow(h) }
 }

@@ -1,0 +1,169 @@
+# flele
+
+Sound playback for games and desktop mascots on Windows, built on XAudio2. It plays audio files on four buses (BGM, voice, sound effects and ambience) with loops, fades, crossfades and automatic ducking of the BGM under voices.
+
+It is made for Windows 11; it has not been tried on Windows 10. It builds for x64 and arm64, but it has never been run on arm64 hardware.
+
+It is not on crates.io yet. Until it is, depend on the repository:
+
+```toml
+flele = { git = "https://github.com/ekicyou/areka" }
+```
+
+## Usage
+
+This plays a looping BGM, speaks one line over it, then fades the BGM out. The file names are placeholders for your own files.
+
+```rust,no_run
+use std::sync::mpsc;
+
+use flele::{Bus, Fade, Looping, Mixer, Notice, PlayRequest};
+
+fn main() -> Result<(), flele::Error> {
+    let (sender, notices) = mpsc::channel();
+    // This function is the "sink". It runs on the mixer's thread, so it only hands the notice over.
+    let mixer = Mixer::open(move |notice| {
+        let _ = sender.send(notice);
+    })?;
+
+    let mut request = PlayRequest::new("bgm.ogg", Bus::Bgm);
+    request.looping = Looping::Whole;
+    let bgm = mixer.play(request)?;
+
+    // The BGM is lowered while this plays.
+    let voice = mixer.play(PlayRequest::new("line01.ogg", Bus::Voice))?;
+    for notice in notices.iter() {
+        if let Notice::Ended { id, reason, .. } = notice
+            && id == voice
+        {
+            println!("the voice ended: {reason:?}");
+            break;
+        }
+    }
+
+    // Fade to silence in 3 seconds and stop. Times are in units of 100 ns.
+    let fade = Fade {
+        target: 0.0,
+        duration: 30_000_000,
+        at: flele::now(),
+        stop_at_end: true,
+    };
+    mixer.fade(bgm, fade).wait()?;
+    for notice in notices.iter() {
+        if let Notice::Ended { id, .. } = notice
+            && id == bgm
+        {
+            break;
+        }
+    }
+
+    mixer.close().wait()
+}
+```
+
+A sample that needs no files of your own (it makes its tones as it runs) is in the repository:
+
+```text
+cargo run -p flele --example novel_scene
+```
+
+## Commands, replies and notices
+
+- A `Mixer` can be cloned and used from any thread. No command waits for files or audio. Commands are processed in the order they are sent.
+- `play` returns the `SoundId` of the new sound at once. Ids are never reused. Every id gets exactly one `Notice::Ended`, with the time and the reason: `Completed`, `Stopped` or `Failed`. A file that cannot be opened or read is reported this way, not by `play`.
+- `Notice::Looped` is sent each time a looping sound goes back to the start of its loop.
+- Commands on one sound (`stop`, `pause`, `resume`, `seek`, `set_volume`, `set_rate`, `set_balance`, `fade`) and `status` return a `Reply`. You may drop it. `try_take` returns `None` until the answer has arrived. `wait` blocks until it arrives. Once the answer has been taken, or if the mixer closed without answering, `try_take` returns `Some(Err(Error::Closed))`.
+- `close`, or dropping every clone of the `Mixer`, stops all open sounds. Wait for the reply of `close` if you need the notices to be delivered and the device to be released before you go on.
+
+Rules for the sink (the function given to `Mixer::open`):
+
+- Return quickly. No sound processing happens while it runs.
+- You may send commands from it, but do not call `Reply::wait` there. If the answer has not arrived, `wait` does not block: it logs an error and returns `Error::Closed`.
+- If the sink owns a clone of the `Mixer`, the last clone is never dropped, so call `close` yourself.
+- If it panics, the open sounds end without a notice and later commands return `Error::Closed`.
+
+## The four buses
+
+Every sound is on one of `Bus::Bgm`, `Bus::Voice`, `Bus::Effect` or `Bus::Ambient`. Loops, fades, per-sound commands and notices work the same on all of them, and each bus can play many sounds at once. The buses differ in three ways only:
+
+- Each bus has its own volume and mute. The master volume and mute apply on top. A muted sound keeps playing silently.
+- While a voice is playing, the BGM is lowered (ducking).
+- Sound effects have a limit of their own.
+
+Volumes are 0 to 100 and scale the amplitude (50 is half). The playback rate is 1 to 400 percent and changes the pitch too. The balance is -100 (left only) to 100 (right only). A value out of range is moved to the nearest end and logged. NaN is refused with `Error::InvalidValue`.
+
+**Ducking.** `Ducking::depth` is the level the BGM goes down to, in percent of its normal level: 40 by default, and 100 turns ducking off. It takes 200 ms to go down and 600 ms to come back. `set_ducking` changes all three, from the next time the BGM starts to go down or up. A paused voice does not count, and neither does any voice while the voice bus is muted or at volume 0.
+
+**Limits.**
+
+- At most 32 sound effects play at once, looping ones included. Paused and still loading effects do not count. When a 33rd starts, the oldest effect that does not loop is stopped. If all 32 loop, the new one ends with `Failed` (`FailureKind::Limit`), and `resume` of a paused effect returns `Error::Limit`.
+- `resume` of an effect that is still loading returns `Ok` even at the limit. It may then end with `Failed` (`FailureKind::Limit`) when its audio arrives.
+- At most 64 sounds are open at once on all buses together, paused and loading ones included. A further one ends with `Failed` (`FailureKind::Limit`).
+
+## Seeking
+
+`seek` takes a sample frame (`SeekTo::Frame`), a time from the start (`SeekTo::Time`) or a difference from the current position (`SeekTo::TimeDelta`). A position outside the audio, or at or after the end of the loop region, is refused with `Error::OutOfRange`. A sound that cannot seek returns `Error::NotSeekable`. The position does not change in either case.
+
+A `TimeDelta` is added to the position at the moment the command is processed. Several of them sent before the earlier ones have answered do not add up. A difference that would go before the start is not moved to 0: it is `Error::OutOfRange`.
+
+## Saving and restoring
+
+`status` returns a `Snapshot`: the open sounds with their position, volume, rate, balance, loop and fade, the buses, the master and the current ducking level. `SoundStatus::to_request` turns one sound back into a `PlayRequest`. Note that:
+
+- A running fade is not carried over. The request has the volume of the moment, so a sound saved during a fade-in comes back quiet. To continue the fade, ask for it again using `SoundStatus::fade`.
+- A seek asked for before the file was opened does not show in the status.
+- A sound of unknown length that does not loop, read exactly as it finishes, may end with `Failed` (`FailureKind::OutOfRange`) when played again. Nothing was left to play.
+
+## Formats
+
+| Format | Cargo feature |
+| --- | --- |
+| WAV (PCM and ADPCM) | `wav` |
+| Ogg Vorbis | `vorbis` |
+| FLAC | `flac` |
+| MP3 | `mp3` |
+
+All four features are on by default. To pick only some, turn the default features off:
+
+```toml
+flele = { git = "https://github.com/ekicyou/areka", default-features = false, features = ["wav", "vorbis"] }
+```
+
+- The format is recognized from the start of the file, not from its extension. A file in a format whose feature is off ends with `Failed` (`FailureKind::Unsupported`), and the message names the feature.
+- Not supported: WMA, Opus, AAC, MIDI and other formats, and Ogg files with more than one stream.
+- Files may have 1 to 8 channels and a sample rate of 1,000 to 200,000 Hz. More than two channels are mixed down to front left and front right.
+- Files are read while they play.
+
+**Loops.** `Looping::Whole` repeats the whole file. `Looping::Range` plays from the start position to the end of the region, then repeats the region. Its numbers are sample frames at the file's own sample rate (one frame covers all channels), and the end is not included. `Looping::FromTags` takes the region from the `LOOPSTART` and `LOOPLENGTH` (or `LOOPEND`) comments of an Ogg Vorbis or FLAC file, and loops the whole file if they are missing or unusable.
+
+**MP3 positions.** If the file records how many samples the encoder added (the LAME tag does), positions and the length leave them out. If it does not, position 0 is the first decoded sample and the length is unknown.
+
+## Time
+
+All times and durations are `i64` counts of 100 ns. `flele::now()` returns the same value as `dola::now()` from the [dola](https://crates.io/crates/dola) crate. The clock does not advance while the machine sleeps.
+
+A fade takes the time it starts at (`at`). If that time is in the past, the fade is treated as already running. If it is in the future, the volume holds until then. To crossfade, fade the old sound out with `Mixer::fade` and start the new one with `PlayRequest::fade_in`, both with the same `at` and `duration`.
+
+The time in `Notice::Ended` depends on the reason. For `Completed`, it is when the audio engine finished the sound, to within one processing period (normally 10 ms); the delay until it is heard from the speaker is not added. For `Stopped`, it is when the sound was stopped, or the end of the fade that stopped it. For `Failed`, it is when the failure was noticed.
+
+## Without an audio device
+
+A missing or lost audio device is not an error. The mixer carries on in silence: positions, fades, ducking and notices advance in real time, and one warning is logged through `tracing`. While there is a sound to play, it tries the device again every 2 seconds. When a device is back, the sounds that have not ended are heard again from where they have got to. Playback follows the Windows default output device.
+
+## The output stops when there is no sound
+
+The audio device is not opened until the first `play` or `prepare_output`. After 5 seconds with nothing to play (paused sounds do not count, and are kept), the mixer stops the XAudio2 engine, so that it does not keep an audio stream running while idle. It starts again on the next `play` or `resume`.
+
+**The first sound of each `Mixer` is late** by the time it takes to open the device: about 0.4 to 0.7 seconds on the development machine. Call `prepare_output` early to avoid that. Playing with `PlayRequest::paused` also opens the device, reads the start of the file and waits for `resume`.
+
+## License
+
+[MIT](https://github.com/ekicyou/areka/blob/main/LICENSE-MIT). The file formats are read with [symphonia](https://crates.io/crates/symphonia), which is licensed under MPL-2.0.
+
+## Name
+
+### About the name
+The name *flele* (read "fururu") is a homage to **FLELE**, a music-player ghost for the Japanese desktop-mascot platform Ukagaka. Only the name is borrowed: this crate contains no images, shells, text or code from FLELE. This crate is not affiliated with, or endorsed by, the original author of FLELE or the [YAYA-shiori project](https://github.com/YAYA-shiori/flele_aya), which now distributes it.
+
+### 名前について
+flele（ふるる）の名前は、伺かの音楽プレイヤーのゴースト「**FLELE**」へのオマージュです。借りたのは名前だけで、FLELE の画像・シェル・文章・コードは含みません。このクレートは、FLELE の原作者とも、今 FLELE を配っている [YAYA-shiori project](https://github.com/YAYA-shiori/flele_aya) とも関係がなく、どちらの公認も受けていません。
