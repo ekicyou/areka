@@ -6,7 +6,7 @@
 
 **Users**: AI エージェントと、答える側のゴーストの作者。後で SSTP の受信（`sstp-receive`）を作る開発者は、同じ運ぶ仕組みを頭の文字列だけ替えて使う。
 
-**Impact**: areka 独自のツールが 3 本から 4 本になる。`raise_event` の要求・再生・答えは変えない。ほかの GET が使う呼び出しの道も変えない。
+**Impact**: areka 独自のツールが 3 本から 4 本になる。`raise_event` の要求・再生・答えは変えない。ほかの GET の動きも変えない。
 
 ### Goals
 - ツール `query_shiori` を 1 本足し、`X-MCP-PassThru-*` を要求に付け、応答から読んで返す。
@@ -53,7 +53,7 @@
 - 要求の側には、追加の見出しを書く `RequestHeaders.extra` が在る。SHIORI/3.0 と SHIORI4 には書けるが、SHIORI/2.x の `build_request` は書かない。
 - 応答の側は、状態の番号と知らない見出しを、読み・判定・写し・往復・返事の 5 つの段で順に捨てる。204 は `Ok(None)` になり、見出しの置き場が無い。
 - 往復は 1 度に 1 つだけである。kanade は SHIORI の返事を同期で待つ。
-- `ShioriProbe` は、SHIORI の回り役と kanade の殻が共有する置き場である。回り役が返事より先に「手伝いの死の旗」を書き、殻が返事の後に読む。本番では `crates/areka-ghost/src/runtime.rs` の 747 行で作った物を、783 行で kanade へ渡している。
+- `ShioriProbe` は、SHIORI の回り役と kanade の殻が共有する置き場である。回り役が返事より先に「手伝いの死の旗」を書き、殻が返事の後に読む。本番では `crates/areka-ghost/src/runtime.rs` の 747 行で作った物を、790 行で kanade へ渡している。
 
 ### 応答の事実の運び方
 
@@ -61,7 +61,7 @@ research.md は、書き換わる受け取り口を `EventId` に持たせる案
 
 | 案 | 中身 | 判断 |
 |---|---|---|
-| R4 | `EventId` に `Arc<Mutex<…>>` の口を持たせる | 採らない。`EventId` は名前を表す値で、複製・比較・表示ができる。口を入れると「中身を見ずに等しいとする」という決めが要り、翻訳の出どころの控え（`SourceEvent`）にも口の写しが残る |
+| R4 | `EventId` に `Arc<Mutex<…>>` の口を持たせる | 採らない。`EventId` は名前を表す値で、複製・比較・表示ができる。書き換わる口を入れると「中身を見ずに等しいとする」という決めが要り、控えの写しからも同じ口へ書けてしまう |
 | R5 | `ShioriOutcome` に、事実つきの種類を足す | 採らない。値だけで運べるが、`anchor.rs`・`mouse_events.rs`・`translate.rs`・`actor_sstp.rs` と、テスト `real_tests.rs` の網羅の `match` に、そこへ来ないはずの腕が要る |
 | R6 | `ShioriCall` か `ShioriMsg` に、事実の返信端を足す | 採らない。`actor_raise_reply_tests.rs` などの偽の SHIORI が種類を全部挙げて分けるので、書き換えが要る（要件 7.3 に反する） |
 | **R8** | 回り役が `ShioriProbe` へ事実を書き、殻が返事の後に取り出す | **採る**。`EventId` は純粋な値のまま、`ShioriOutcome` も `ShioriMsg` も変わらない。書く順と読む順は、手伝いの死の旗と同じである |
@@ -93,7 +93,7 @@ graph LR
 |---|---|---|---|
 | D1 | 応答の事実は `ShioriProbe` の置き場で渡す | 上の表 | R4・R5・R6 |
 | D2 | 応答の読み手は、一覧に在る頭の見出しをいつも集める | 1 回の読みで済む。一致が無ければ `Vec` の確保が起きない | 頼まれたときだけ別の関数で読む案は、復号が 2 回になる。知らない見出しを全部集める案は、どの応答でも確保が増える |
-| D3 | `ShioriBackend` に、既定の実装を持つ手を 1 つ足す | 30 ある今の実装を直さずに済む | 今の手の戻り値を替える案は、本番とテストの上書きを直すことになる |
+| D3 | `ShioriBackend` に、既定の実装を持つ手を 1 つ足す | 31 ある今の実装を直さずに済む | 今の手の戻り値を替える案は、本番とテストの上書きを直すことになる |
 | D4 | エラーかどうかは `map_get_reply` の結果が `Err` かで決める | 判定が 1 か所に残り、`shiori-error-level-keep-value` とどちらが先でも合う | 状態の番号と `ErrorLevel` を自分で見る案は、条件が 2 か所に分かれる |
 | D5 | 組は、検査を通った物だけが作れる型 `PassThru` で運ぶ | MCP の側が検査を忘れると、値を作れない | 文字列の組のまま運ぶ案は、後の呼び手が検査を忘れうる |
 | D6 | `passthru` の型は `check.rs` で調べる | `array of string` と同じ書き方で、オブジェクトを一般に扱える | ツールごとの `check_values` に書く案は、次のツールでまた書くことになる |
@@ -173,20 +173,21 @@ doc/ssp-mcp/query-shiori-probe/
 
 - `crates/areka-shiori-client/src/shiori3.rs`（386 → 約 400） — `ParsedResponse`・`HeaderFields` に欄 `pass_thru`。`read_header_fields` の最後に、頭が一致した行を集める腕を 1 つ。`build_request` の説明の「`X-SSTP-PassThru` は送出しない」を今の姿に直す。
 - `crates/areka-shiori-client/src/shiori4.rs`（53 → 55） — 欄を写す 2 行。
-- `crates/areka-shiori-client/src/shiori2.rs`（190 → 約 195） — `Event`・`ID` の行の直後に `extra` を書く。応答は `..parsed` で欄が残るので変えない。
+- `crates/areka-shiori-client/src/shiori2.rs`（190 → 約 195） — `Event`・`ID` の行の直後（`TRANSLATE` では `Sender` の直後）に `extra` を書く。応答は `..parsed` で欄が残るので変えない。
 - `crates/areka-shiori-client/src/client.rs`（491 → 約 560） — `CarriedReply`・`get_carrying`・`carried_reply`。
 - `crates/areka-shiori-client/src/lib.rs` — `pub mod pass_thru;` と再び公開する名前。
 - `crates/areka-kanade/src/msg.rs`（740 → 約 765） — `KanadeMsg::SstpQuery`・`EventId::PassThru` と、`as_str`・`extra_headers` の腕。
 - `crates/areka-kanade/src/request_origin.rs`（144 → 145） — `of_event` の腕 1 つ。
 - `crates/areka-kanade/src/sstp.rs`（56 → 約 95） — `SstpQueryOutcome`・`QueryAnswer`。
-- `crates/areka-kanade/src/shiori/probe.rs`（311 → 約 330） — 置き場と、書く手・取り出す手。
-- `crates/areka-kanade/src/shiori/real.rs`（670 → 約 750） — `ShioriBackend::get_carrying`・`carry_call`・頭の文字列の再公開。
+- `crates/areka-kanade/src/shiori/probe.rs`（311 → 約 330） — 置き場と、書く手・取り出す手。冒頭の説明の置き場の数も直す。
+- `crates/areka-kanade/src/shiori/real.rs`（670 → 約 750） — `ShioriBackend::get_carrying`・`carry_call`・頭の文字列と `has_prefix` の再公開。
 - `crates/areka-kanade/src/actor_sstp.rs`（116 → 約 205） — `query_input`・`SstpReply::Query` と返事・`fold_error_response`（`actor.rs` から移す）。
 - `crates/areka-kanade/src/actor.rs`（988 → 972） — 下の節。
 - `crates/areka-kanade/src/schedule/sstp.rs`（333 → 約 370） — `QUERY_SHIORI_TOOL`・`SstpAsk::pass_thru`・`SstpAsk::mcp_query`・要求の組み立て・記録の欄 `tool`。
 - `crates/areka-kanade/src/lib.rs` — `pub mod pass_thru;`。
 - `crates/areka-mcp/src/check.rs`（97 → 約 112） — `object` と `additionalProperties.type`。
 - `crates/areka-mcp/src/tools/outcome.rs`（43 → 46） — 行の区切り `SCRIPT_LINE_BREAK`。
+- `crates/areka-mcp/src/tools/bridge.rs` — `call` の記録を、本文の最初の CR LF までにする。
 - `crates/areka-mcp/src/tools/mod.rs`（261 → 約 272） — `pub mod`・`ToolCall::QueryShiori`・`name` の腕・`OWN_TABLE` の 4 行目。冒頭の説明のツールの名前。
 - `crates/areka-mcp/src/handler.rs`（180） — `INSTRUCTIONS` の 6 文目と説明の数。
 - `crates/areka/src/mcp/mod.rs`（203 → 約 220） — `mod`・`dispatch` の 2 か所の腕。
@@ -223,7 +224,7 @@ doc/ssp-mcp/query-shiori-probe/
 
 - `doc/ssp-mcp/areka-tools.md` — 冒頭と ⑴ の本数と並び、⑹ の手順の表、新しい節 `query_shiori`。
 - `doc/COMPAT_ARCHITECTURE.md` — 8 章に `X-MCP-PassThru-*` の項、SHIORI/2.x の表（`GET Sentence`・`GET String` の行）に見出しを足す。
-- `doc/ukadoc-coverage/ledger/shiori.toml` — `X-SSTP-PassThru-*` の要求側と応答側の 2 行の `note`。`status` は `absent` のまま。
+- `doc/ukadoc-coverage/ledger/shiori.toml` — `X-SSTP-PassThru-*` の要求側と応答側の 2 行の `note`。`status` は `absent` のまま。応答側の「読み飛ばす」という説明は、`query_shiori` への応答では名前だけ DEBUG に残ることに合わせて直す。
 
 ## Requirements Traceability
 
@@ -326,7 +327,7 @@ pub struct ParsedResponse {
 - 名前は前後の半角の空白とタブを落とし、綴りはそのまま残す。値は `Value` と同じく頭の空白とタブだけを落とす（要件 4.2）。
 - 同じ名前は後勝ちにせず、全部残す（要件 4.1）。
 - 3.0・SHIORI4・2.x の読みは全部 `read_header_fields` を通るので、直す所は 1 つである。
-- 2.x の要求では、`GET Sentence` の `Event`、`GET String` の `ID` の直後に書く。`TRANSLATE` の要求に組は来ない。post の完了の知らせ（`OnHostComplete`）の `extra` は SHIORI4 の相手だけに出るので、2.x の今の要求は変わらない。
+- 2.x の要求では、`GET Sentence` の `Event`、`GET String` の `ID` の直後に書く。`event` に `OnTranslate` を渡すと、2.x の相手には `TRANSLATE` で届く。この要求には名前の行が無いので、`Sender` の直後に書く。areka が自分で送る `OnTranslate` は組を持たないので、今のバイト列は変わらない。post の完了の知らせ（`OnHostComplete`）の `extra` は SHIORI4 の相手だけに出るので、2.x の今の要求は変わらない。
 
 #### ShioriCarry
 
@@ -389,7 +390,7 @@ pub enum PairError {
 pub struct PassThruId { pub name: String, pub origin: RequestOrigin, pub pass_thru: PassThru }
 
 impl PassThruId {
-    /// 送出の檻が使う最後の守り。名前・Reference・組のどれにも、行を切る字が無いこと。
+    /// 送出の檻が使う最後の守り。名前が空でなく、名前・Reference・組のどれにも、行を切る字が無いこと。
     pub(crate) fn is_sendable(&self, references: &[String]) -> bool;
 }
 
@@ -406,8 +407,8 @@ pub enum AnswerFacts {
 - **使える名前**: 1 字以上で、全部の字が `!`（0x21）から `~`（0x7E）までに在り、`:` を含まない（要件 3.1）。
 - **調べる順**: 組を渡された順に見て、1 組ごとに 使えない名前 → 頭つき → 前の名前との重なり → 値の改行 の順に調べ、最初の誤りを返す。`serde_json` のオブジェクトはキーの順に並ぶので、同じ引数には同じ誤りを返す。
 - **値**: CR・LF・NUL（今の `LINE_BREAKERS`）だけを断り、ほかは書き換えない（要件 3.5）。
-- **2 段の守り**: 1 段目は `new` で、通らなければ値が作れない。2 段目は送出の檻で、`is_sendable` が同じ検査をもう一度行う。破れていれば、今の `EventId::Sstp` と同じく `event_id_not_allowed` を残して送らず、ゴーストは内部の失敗として終わる。`new` を通った値では起きない。Reference と違い、取り除いて送ることはしない（要件 3.4）。
-- 頭の文字列は `shiori/real.rs` が再び公開した物を使い、`areka_kanade::pass_thru::MCP_PASS_THRU` としても公開する。
+- **2 段の守り**: 1 段目は `new` で、通らなければ値が作れない。2 段目は送出の檻で、`is_sendable` が、名前が空でないことと、行を切る字（CR・LF・NUL）が無いことだけをもう一度見る。破れていれば、今の `EventId::Sstp` と同じく `event_id_not_allowed` を残して送らず、ゴーストは内部の失敗として終わる。`new` を通った値では起きない。Reference と違い、取り除いて送ることはしない（要件 3.4）。
+- 頭の文字列と `has_prefix` は、`shiori/real.rs` が再び公開した物を使う。頭の文字列は`areka_kanade::pass_thru::MCP_PASS_THRU` としても公開する。
 
 #### CarryCall
 
@@ -476,7 +477,7 @@ impl SstpAsk {
 }
 ```
 
-- `on_notify` は、`ask.pass_thru` が `None` なら今の `events::sstp_notify` を、`Some` なら同じファイルの関数で `EventId::PassThru` の GET を組む。組は `ask` から取り出して移し、控え（`NotifyStage`）に二重に残さない。
+- `on_notify` は、`ask.pass_thru` が `None` なら今の `events::sstp_notify` を、`Some` なら同じファイルの関数で `EventId::PassThru` の GET を組む。組は `ask` から取り出して `EventId` へ移す。`EventId` の控え（`NotifyStage`・`reply_source`・翻訳の出どころ）には組の写しが残るが、要求にもログにも使わない。
 - `on_notify_reply` の分岐は変えない。`strict` は `None`、`nobreak`・`notranslate` は偽、`ticket` は `None` で、`raise_event` で `strict` を省いたときと同じになる。
 - **記録**（要件 5.6）: `sstp_notify_sent`・`sstp_notify_talk` に欄 `tool` を足す。値は送り手の名前（`raise_event`・`query_shiori`）で、post では空にする。`sstp_notify_sent` には組の数 `pass_thru` も足す。`areka::log::script` の語（`Ghost:<イベント名>`）は、文書とテストが固定しているので変えない。
 
@@ -592,14 +593,17 @@ pub fn render(status: i32, headers: &[(String, String)], is_error: bool, script:
 | 事実が無い | 置き場のつなぎの不具合 | 同上 | WARN `sstp_query_no_facts` |
 | 通信の失敗 | 補助のプロセスが落ちた | 宛先が居ないときと同じ | 今のまま |
 
-エージェントが渡した値とゴーストが返した値は、記録に載せない。名前と数だけを載せる。
+この spec が足す記録には、組の値とデータのヘッダの値を載せない。名前と数だけを載せる。今の記録のうち、値に触れるのは次の 2 つである。
+
+- 橋の `call`（`crates/areka-mcp/src/tools/bridge.rs`）は、`isError: true` の本文を全部 DEBUG に残す。エラー応答ではデータのヘッダの値も載ってしまうので、**本文の最初の CR LF までだけを残す**ように直す。CR LF の入った `NG:` の本文を返すツールはほかに無いので、ほかのツールの記録は変わらない。
+- `shiori_request` の TRACE は Reference の値を残す。`raise_event` と同じ今の動きなので変えない。組は載らない。
 
 ## Testing Strategy
 
 どれも、実物の SHIORI と窓を使わない（要件 7.1）。
 
 ### 線の層（`areka-shiori-client`）
-1. 3.0・SHIORI4・2.x（`GET Sentence` と `GET String`）の要求で、`ID`・`Event` の直後に、与えた名前と値の行が出る。`extra` が空なら今のバイト列と同じになる（2.1、2.2、2.5、7.2）。
+1. 3.0・SHIORI4・2.x（`GET Sentence`・`GET String`・`TRANSLATE`）の要求で、`ID`・`Event`（`TRANSLATE` では `Sender`）の直後に、与えた名前と値の行が出る。`extra` が空なら今のバイト列と同じになる（2.1、2.2、2.5、7.2）。
 2. 同じ 3 つの話し方の応答から、見出しが現れた順・応答の綴りで集まる。大小の違う頭・同じ名前 2 つ・値の頭の空白・全角の空白・空の値・204 を含める（4.1、4.2、4.8、7.2）。
 3. Shift_JIS の相手で、組の値の表せない文字が数値文字参照になり、置き換えた数に入る（2.4）。
 4. `has_prefix` の表（頭より短い名前・多バイトの文字・大小）（4.2）。
@@ -608,9 +612,9 @@ pub fn render(status: i32, headers: &[(String, String)], is_error: bool, script:
 ### 進行の層（`areka-kanade`）
 6. `PassThru::new` の表: 使えない名前 6 種（空・空白・`:`・制御文字・日本語・DEL）、頭つき（大小違い）、大小だけ違う重なり、値の CR・LF・NUL。通る側はバイト値 1・空・前後の空白・`!`・`~`（3.1〜3.5）。
 7. `PassThru::new` に `X-MCP-PassThru-` と `X-SSTP-PassThru-` を渡し、要求の見出しと `carry_call` の分け方が頭に従って入れ替わる（2.6、2.7）。
-8. `is_sendable` は、行を切る字の在る組を断る（テストのモジュールで直に組む）。檻は `event_id_not_allowed` を残し、何も送らない（3.4 の 2 段目）。
-9. `carry_call`: 事実の決め方の表の 4 行・返さなかった名前の DEBUG がちょうど 1 件・在るべき頭だけなら 0 件・通信の失敗で前の事実が消える（4.4、4.7、4.11、4.12）。
-10. 本物の回り役（`spawn_shiori_actor`）と偽の `ShioriBackend`、`spawn_kanade_translating` を同じ置き場でつなぎ（先例は `actor_other_ghost_tests.rs`）、次を確かめる。
+8. `is_sendable` は、行を切る字の在る組を断る（壊れた `PassThru` は欄が公開されていないので、`pass_thru.rs` の子の `pass_thru_tests.rs` で直に組む）。同じテストから往復の関数を呼び、檻は `event_id_not_allowed` を残し、何も送らない（3.4 の 2 段目）。
+9. `carry_call`: 事実の決め方の表の 4 行・返さなかった名前の DEBUG がちょうど 1 件・在るべき頭だけなら 0 件・通信の失敗で前の事実が消える（4.4、4.7、4.11、4.12）。既定の `get_carrying` が、値あり → 200、値なし → 204、`ShioriError::Status` → その番号を返し、見出しを空にする。
+10. 本物の回り役（`spawn_shiori_actor`）と偽の `ShioriBackend`、`spawn_kanade_translating` を同じ置き場でつなぎ（置き場まで分け合う先例は無いので、このファイルに起動の道具を新しく書く。`actor.rs` の中の `raise_reply_tests` の道具には手が届かない）、次を確かめる。
     - 台本と見出し → `Answered`・台本つき・再生の開始が 1 つ・返る台本は翻訳の前（4.5、5.1）。
     - 見出しだけの 204 と空の 200 → 再生の開始が 0・翻訳を送らない（5.2、5.3）。
     - GET は 1 回で、`OnTranslate` の要求に組が付かない（1.3、2.3）。
@@ -619,17 +623,18 @@ pub fn render(status: i32, headers: &[(String, String)], is_error: bool, script:
     - 続けて `SstpNotify` を送り、応答に `X-MCP-PassThru-*` が在っても `SstpNotifyOutcome` に足されない（5.5）。
     - 起動の前は `NotAccepted`、通信の失敗は `Failed`（4.9）。
     - 組つきの要求を続けて 2 回送り、1 回目の見出しが 2 回目の答えに混ざらない。
+    - 返事の受け手を落としてから送っても、返った台本の再生は始まり、kanade は止まらない（4.10 の「取り消さない」。先例は `actor_sstp_tests.rs` の `dropped_reply_receiver_still_plays_and_keeps_running`）。
 11. 置き場をつながない殻へ送ると、`Unreadable` と `warn!` が 1 件になる。
 12. `sstp_notify_talk` の欄 `tool` が、2 つのツールで違う（5.6）。
 
 ### MCP とアプリの層
-13. 14 本・14 本目の名前・先頭の 13 本の定義と並びが今と同じ・指示文の 6 文（1.1、1.2、6.1）。
+13. 14 本・14 本目の名前・先頭の 13 本の定義と並びが今と同じ・指示文の 6 文（1.1、1.2、6.1）。help の 1 行は、`OWN_TABLE` を回る今の `help_tests.rs` が新しいツールも見る（6.2）。
 14. 実ソケットで、`passthru` がオブジェクトでない・値が数・値が `null` → `-32602` と文（1.5）。
 15. `render` の本文を逐語で固定する。要件の例・エラー応答・台本と見出しの両方・値に改行と引用符と `:`・見出し 0 件（4.1、4.3〜4.6）。
 16. 断る 4 種と `event`・`references` の誤りで、kanade に何も届かず、文が表のとおりになる（3.1〜3.4、3.6）。
 17. `SstpQueryOutcome` の 4 種 → 答えの文。`Failed` は `ghost_name` の有無で 2 通り（4.9、4.11）。
 18. 隠れているゴーストへの依頼が断られる（4.9・`dispatch` の腕）。
-19. 時間切れは `raise_event` と同じ橋を通る。上限を縮めた橋で `query_shiori` を呼び、`NG:` の文を確かめる（4.10）。
+19. 時間切れは `raise_event` と同じ橋を通る。上限を縮めた橋で `query_shiori` を呼び、`NG:` の文を確かめる（4.10）。橋の記録は、CR LF の在る `NG:` の本文なら 1 行目だけ、無い本文なら今と同じ全文を残す。
 
 ### 本番と同じつなぎ（`areka-ghost`）
 20. 台本どおりに答える SHIORI（`ScriptedShioriBackend`）で起動し、`SstpQuery` が `Answered { status: 200, .. }` を返す。`runtime.rs` が別の置き場を渡すと `Unreadable` になり、赤になる。
@@ -685,8 +690,8 @@ REG.OnMcpProbeError = function(act) return RES.err("probe", data(act)) end
 ## ほかの spec との順
 
 - **`shiori-capability-notify`**（設計とタスクが `main` に在る）: 突き合わせのテストが `EventId` の全種類と `ParsedResponse` の全欄を挙げる。後に実装する方が次を行う。
-  - この spec が後: `KnownHeader` に「頭だけ一致すればよい」印を足し、要求の `X-MCP-PassThru-`、応答の `X-MCP-PassThru-`・`X-SSTP-PassThru-` の 3 行を `announced: false` で置く。`EventId::PassThru` の値と、`pass_thru` の欄の割り当てを足す。
-  - 同 spec が後: 同じ 3 行と印を、同 spec が表を作るときに入れる。同 spec の「要る spec が `KnownHeader` に足す」は、この spec が先に在るときは表がまだ無いので、表を作る側が入れる。
+  - この spec が後: `KnownHeader` に「頭だけ一致すればよい」印を足し、要求の `X-MCP-PassThru-`、応答の `X-MCP-PassThru-`・`X-SSTP-PassThru-` の 3 行を `announced: false` で置く。`EventId::PassThru` の値と、`pass_thru` の欄の割り当てを足す。突き合わせも直す: 読む見出しの等しさの確かめ（`eq_ignore_ascii_case("…")` の名前を集める物）からは印の付いた行を外し、代わりに `PASS_THRU_PREFIXES` と等しいことを確かめる。`extra_headers()` の名前は、印の付いた行とだけ頭で比べる。
+  - 同 spec が後: 同じ 3 行と印を、同 spec が表を作るときに入れる。同 spec の「要る spec が `KnownHeader` に足す」は、この spec が先に在るときは表がまだ無いので、表を作る側が入れる。受け手の `shiori-capability-notify` の設計にはまだこの取り決めが無いので、この spec の実装の文書のタスクで、同 spec の `design.md`（まだ `completed/` に無い場合）にこの行と上の突き合わせの直しを書き足す。
 - **`balloon-markers`**: 後に入る方が、`SstpAsk::mcp_query` の `show` を `None` にする（`raise_event` と同じ）。
 - **`sakura-time-critical`**: `accepts` を通るので、`query_shiori` も `raise_event` と同じく区間の中で割り込める。合わせる行は無い。
 - **`shiori-error-level-keep-value`**: 着地すると、200 で `Value` と `ErrorLevel` が在る応答は `OK:` になる。この spec のコードは直さない。
@@ -700,7 +705,7 @@ REG.OnMcpProbeError = function(act) return RES.err("probe", data(act)) end
 4. 殻と運行表: `SstpQuery`・`mcp_query`・返事・記録の欄。`areka-ghost` のつなぎのテスト。
 5. MCP の層: `check.rs`・定義・`OWN_TABLE`・指示文。`ToolCall` に種類を足すと `areka` の `dispatch` のコンパイルが止まるので、6 と同じタスクにする。
 6. アプリの層: `query_shiori.rs`・`dispatch` の 2 か所。
-7. 文書と台帳。
+7. 文書と台帳。`shiori-capability-notify` が未実装なら、同 spec の設計への書き足しもここで行う。
 8. 実機の確かめと記録。
 
 2 が終われば、5 の `check.rs` と `render` は 3・4 と並べて進められる。
