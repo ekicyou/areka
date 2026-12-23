@@ -30,7 +30,7 @@
 
 | 資料 | 確かめた方法と結果 |
 |---|---|
-| ukadoc | 検索した（2026-12-23）。「縦中横」「text_combine_upright」「text_orientation」「text_spacing_trim」は 0 件。第 1 引数が `text` の `\!` も 0 件（`text` を含むタグは `\![anim,add,text,…]` と `\![open,textareabox,…]` などで、名前は重ならない）。`vertical` の項は、半角の字の向きにも括弧の詰めにも触れていない |
+| ukadoc | 検索した（2026-12-23）。「縦中横」「text_combine_upright」「text_orientation」「text_spacing_trim」は 0 件。第 1 引数が `text` の `\!` も 0 件（areka には独自の `\![text,reveal,…]` がすでに在る。`text` を含むタグは `\![anim,add,text,…]` と `\![open,textareabox,…]` などで、名前は重ならない）。`vertical` の項は、半角の字の向きにも括弧の詰めにも触れていない |
 | CSS Writing Modes Level 4 | W3C の草案の原稿（`w3c/csswg-drafts` の `css-writing-modes-4/Overview.bs`・2026-12-23 取得）の `text-orientation` と `text-combine-upright` の節を読んだ |
 | CSS Text Level 4 | 同じ場所の `css-text-4/Overview.bs`（同日取得）の `text-spacing-trim` の節を読んだ。字の分類は見直し中と書かれている（Issue 9503） |
 | JLReq（日本語組版処理の要件） | W3C の原稿（`w3c/jlreq`・同日取得）の、行頭の始め括弧・括弧と句読点の連続・縦中横の節を読んだ |
@@ -120,11 +120,11 @@
 1. When 台本に `\![text,combine-upright,文字列]` がある, the areka shall 文字列を、その位置に縦中横の字として足す。
 2. The areka shall `text` と `combine-upright` を、小文字の完全一致で読む。
 3. When 文字列が `"…"` で囲まれている, the areka shall ほかの `\!` のタグと同じ決まりで囲みを外し、中の `,` を字として扱う（例: `\![text,combine-upright,"1,2"]`）。
-4. If 文字列が無い、空である、または半角の空白だけである, then the areka shall 何も表示せず、前後の字の並びを変えず、書かれたタグを含む警告を 1 件残す。
+4. If 文字列が無い、空である、または半角の空白だけである, then the areka shall 何も表示せず、前後の字の並びを変えず、書かれたタグを含む警告を 1 件残す。台本にほかの字が無いときに前の台詞を消すかどうかは、働かないほかの `\!` と同じにする。
 5. If 囲まれていない `,` で文字列の後ろに引数が続く（`\![text,combine-upright,1,2]`）, then the areka shall 1 つ目の文字列だけを使い、使わなかった引数を含む警告を 1 件残す。
 6. The areka shall 文字列の中の `%` の変数を、ほかの `\!` のタグの引数と同じに扱い、この spec のために展開しない。
 7. The areka shall 要件 1.1 を、`text_combine_upright` の値にかかわらず行う。
-8. When 第 2 引数が `combine-upright` でない `\![text,…]` がある, the areka shall この spec の前と同じに、受け手の無い命令として扱う。
+8. The areka shall `\![text,reveal,…]` の働きと、`reveal` でも `combine-upright` でもない `\![text,…]` を受け手の無い命令とする扱いを、この spec の前と変えない。
 9. The areka shall 塊の字を、本体側・相方側のバルーンとシェル内バルーンのうち、そのとき字の行き先になっている場所に足す。
 
 ### Requirement 2: 塊の形と置き方
@@ -159,7 +159,7 @@
 6. The areka shall 全角の数字を自動では組まない（全角の数字は今も 1 字ずつ立っている）。
 7. If 数字の並びの途中に、字の見た目（書体・大きさ・色・飾り）の変わり目、選択肢・アンカーの範囲の始まりか終わりがある, then the areka shall その並びのどの部分も塊にしない（**仮定 8**）。
 8. When 数字の並びの途中に、待ち（`\w` など）や表情のタグのように字の見た目も位置も変えないタグだけがある, the areka shall タグが無いときと同じに並びを数える。
-9. The areka shall `\n`・`\_l`・行の中の印・文中の画像・縦中横のタグの塊・つなぎ目で、数字の並びを区切る。
+9. The areka shall `\n`・`\_l`・行の中の印・文中の画像・縦中横のタグの塊・つなぎ目で、数字の並びを区切る。ただし、つなぎ目の手前に残った並びの長さは、切る前の長さで数える（4.10）。
 10. When `%month` のような変数が数字の字に置き換わる, the areka shall 台本に数字を書いたときと同じに 3.3〜3.9 を当てる。
 11. While バルーンが横書きである, the areka shall `text_combine_upright` の値にかかわらず、数字を今と同じに表示し、警告を残さない。
 
@@ -173,7 +173,7 @@
 2. While 塊の最後の字の時刻が来ていない, the areka shall 塊のどの字も描かず、塊より前の字の表示を続ける。
 3. The areka shall 塊の後ろの字の現れる時刻と口パクを、同じ字をタグなしで書いたときと同じにする。
 4. While バルーンが横書きである, the areka shall タグの中の字を、同じ字をタグなしで書いたときと同じ時刻に 1 字ずつ現す。
-5. When 字の現れ方（フェード・跳ね・揺れなど）が決められている, the areka shall 塊を 1 つの字として、全部の字に同じ現れ方を同時に当てる。
+5. When 字の現れ方（フェード・跳ね・揺れなど）が決められている, the areka shall 塊を 1 つの字として、全部の字に同じ現れ方を同時に当てる。塊の途中で現れ方が変わるときは、最後の字の現れ方を使う。
 6. When 数字の並びが何回かに分かれて届く（`1\w92` など）, the areka shall 区間の全文から塊になるかどうかを先に決め、数字を横倒しで見せてから塊へ組み直すことをしない。
 7. If 区間の全文が知らされていない、または届いた字と食い違う, then the areka shall 届いた字だけで塊を決め、1 字も失わずに表示を続ける。このときに限り、後から届いた数字で、表示済みの数字の向きと位置が変わることを許す。
 8. When `\C` の台本が始まり、塊がその時刻までに現れている（ちょうどその時刻に現れた塊を含む）, the areka shall 塊を丸ごと残し、続きの字を塊の次の位置から足す（**仮定 5**）。
@@ -189,7 +189,7 @@
 
 1. The areka shall `line_break` と `budoux_newline` のどの設定でも、塊の中で行を分けない。
 2. If 塊が今の行に収まらず、その行にすでに字か画像がある, then the areka shall 塊を分けずに次の行へ送る。
-3. While 禁則が有効である, the areka shall 塊の前が切れ目かどうかを中身の始めの字で、塊の後ろが切れ目かどうかを中身の終わりの字で、`text-typesetting` の要件 2・要件 4 の決まりにより決める（`\![text,combine-upright,!?]` は行頭に来ない。**仮定 4**）。
+3. While 禁則が有効である, the areka shall 塊の前が切れ目かどうかを中身の始めの字で、塊の後ろが切れ目かどうかを中身の終わりの字で、`text-typesetting` の要件 2・要件 4 の決まりにより決める（`\![text,combine-upright,!?]` は行頭に来ない。**仮定 4**）。2.7 で半角の形に替える字も、作者が書いたままの字で決める。
 4. While `line_break` の有効な値が `anywhere` である, the areka shall 塊の前後を、ほかの字の間と同じに切れ目とする。
 5. While 文節の折り返しが有効である, the areka shall 塊の字を地の文と同じ字として文節の境を求め、境が塊の中に落ちたときは、その境を塊の直後へ移してから、ほかの境と同じ決まりを当てる。
 6. When 塊を含む英数字の並びが行頭から置いても 1 行に収まらない, the areka shall 塊を 1 字とみなして、`text-typesetting` の要件 4.6 のとおり 1 字ずつ置く。
@@ -278,7 +278,6 @@
 6. When `\C` の台本が始まった, the areka shall 残った字の行と、画面に描かれている位置を変えない（**仮定 10**）。
 7. When つなぎ目の前後の字が 8.5 の組み合わせに当たる, the areka shall 続けて書いたときと同じ間隔になる位置に、足した字を置く。残った「閉じ」の送り幅が変わるときは、その字の墨を動かさず、押せる範囲と下線の長さだけを合わせる。
 8. The areka shall 詰めのために、字の表示の時刻を早めも遅らせもしない。
-9. When 面・バルーン・字の大きさの定義が表示中に変わった, the areka shall 変わった後の値で、表示している台詞の詰めと行を決め直す（9.4 と 9.6 の例外とする）。
 
 ### Requirement 10: 3 つのキーの読み取りと警告
 
@@ -289,9 +288,9 @@
 1. The areka shall `text_combine_upright`・`text_orientation`・`text_spacing_trim` の値を、小文字の完全一致で読む。
 2. The areka shall 3 つのキーを、`descript.txt`、面ごとの定義（`balloons0s.txt` など。書かれていれば `descript.txt` に優先する）、シェル内バルーンの `balloon.*`ブレスのどれからでも、`line_break` と同じ優先順で読む。
 3. The areka shall 3 つのキーを、本体側・相方側・シェル内バルーンのそれぞれで独立に働かせる。
-4. If 値が受け付けるもののどれでもない（空・大文字・`digits 1`・`digits 5`・`text_combine_upright` の `all`・`text_spacing_trim` の `auto` や `trim-both` などを含む。**仮定 12**）, then the areka shall そのキーを既定の値として扱い、書かれていた値を含む警告を、場所（本体側・相方側・シェル内バルーンの名前）ごとに、バルーンを装着したときと、書かれた値が前と変わったときに 1 件だけ残す。
+4. If 値が受け付けるもののどれでもない（空・大文字・`digits 1`・`digits 5`・`text_combine_upright` の `all`・`text_spacing_trim` の `auto` や `trim-both` などを含む。値の途中の空白が 2 つ以上のもの・**仮定 12**）, then the areka shall そのキーを既定の値として扱い、書かれていた値を含む警告を、場所（本体側・相方側・シェル内バルーンの名前）ごとに、バルーンを装着したときと、書かれた値が前と変わったときに 1 件だけ残す。
 5. When 3 つのキーのどれかが書かれていない, the areka shall そのキーを既定の値として扱い、警告を残さない。
-6. When 面の切り替えやバルーンの切り替えで 3 つのキーのどれかの有効な値が変わった, the areka shall 切り替えた後の値で、表示している台詞を並べ直す。
+6. When 面・バルーン・字の大きさの定義が表示中に変わった, the areka shall 変わった後の値で、表示している台詞の塊・向き・詰め・行を決め直す（4.10・9.4・9.6 の例外とする）。
 7. The areka shall 3 つのキーを互いに独立に働かせ、どれか 1 つだけを書いてもほかの 2 つの表示を変えない。
 
 ### Requirement 11: 台本の検査とバックログ
@@ -301,8 +300,8 @@
 #### Acceptance Criteria
 
 1. When `\![text,combine-upright,…]` を含む台本を、台本の検査（`check_script`・strict の記録）が調べた, the areka shall それを「受け手の無い命令」と答えない。
-2. When 台本の検査が `\![text,combine-upright,…]` を調べた, the areka shall 要件 1.4 に当たるものを「読めない引数」、要件 1.5 に当たるものを「無視した」と答える。
-3. When 第 2 引数が `combine-upright` でない `\![text,…]` を検査した, the areka shall この spec の前と同じ答えを返す。
+2. When 台本の検査が `\![text,combine-upright,…]` を調べた, the areka shall 種類 `unreadable_argument` で、要件 1.4 に当たるものを `check-script-arg-checks` の「断り」、要件 1.5 に当たるものを同じく「一部を読まない」の文面で答える。
+3. When `combine-upright` 以外の第 2 引数を持つ `\![text,…]` を検査した, the areka shall この spec の前と同じ答えを返す。
 4. Where バックログ（`backlog-canon-store`）が使える, the areka shall タグの中の字を、同じ字をタグなしで書いたときと同じに、台詞の字として貯める。
 
 ### Requirement 12: 既定の表示の維持・記録・確かめ
@@ -312,7 +311,7 @@
 #### Acceptance Criteria
 
 1. When 3 つのキーがどれも書かれていないか既定の値（`none`・`mixed`・`space-all`）で書かれ、台本に縦中横のタグが無い, the areka shall 字の行・行内の位置・向き・描いた結果・現れる時刻を、この spec の前と同じにする。
-2. The areka shall 既存の決定論のテストを、期待値も内容も書き換えずに成功させる。ただし、ソースファイルの一覧とその数を持つ見張り（`crates/areka-emo-text/src/lib.rs`）に足したファイルを加えることと、`\!` の受け手の表の見本に `text` を加えることは除く。
+2. The areka shall 既存の決定論のテストを、期待値も内容も書き換えずに成功させる。ただし、ソースファイルの一覧とその数を持つ見張り（`crates/areka-emo-text/src/lib.rs`）に足したファイルを加えることと、`\!` の受け手の表の見本に `text,combine-upright` の組を加えることは除く。
 3. The areka の決定論のテスト shall 要件 2〜5・要件 8・要件 9 の並びと時刻を、決まった字幅で判定する。書字方向で結果が変わりうる項は、横書きと 2 つの縦書きで判定する。
 4. The areka の決定論のテスト shall つなぎ目を塊の前・途中・ちょうど・後に置いた場合と、括弧の連続の途中に置いた場合に、残った字が動かないことを判定する。
 5. The areka の決定論のテスト shall 描いた画素から、`12`・`123`・`!?` の塊が 1 字分の正方形の中に立って並ぶこと、`text_orientation` の 3 つの値で `A` と「あ」の向きが要件 7 のとおりになること、詰めた括弧の墨が欠けないことを判定する。
