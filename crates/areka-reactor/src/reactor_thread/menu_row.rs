@@ -25,6 +25,9 @@ const SEPARATOR_PADDING: Thickness = Thickness {
     bottom: 4.0,
 };
 
+/// 拡大率 100% での絵の一辺。
+const ICON_SIDE: u32 = 16;
+
 /// チェックの付いた図形の行に出す ✓。原本は `crates/areka/menu-icons/check.svg`。
 const CHECK_GLYPH: &str = "M2.88,8.21L6.27,11.50L13.09,3.83C13.29,3.61 13.64,3.59 13.87,3.79C14.09,3.99 14.11,4.34 13.91,4.57L6.71,12.67C6.50,12.90 6.14,12.91 5.92,12.69L2.12,8.99C1.90,8.78 1.89,8.43 2.11,8.22C2.32,8.00 2.67,7.99 2.88,8.21Z";
 
@@ -133,6 +136,12 @@ fn dress(element: &impl Interface, padding: Thickness) -> Result<MenuFlyoutItemB
     element
         .cast::<MenuFlyoutItemBase>()
         .map_err(call("cast MenuFlyoutItemBase"))
+}
+
+/// 拡大率に合わせた一覧の絵の一辺。
+#[cfg_attr(not(test), expect(dead_code, reason = "一覧の絵を頼む側がまだ無い"))]
+fn picture_side(dpi: u32) -> u32 {
+    (ICON_SIDE * dpi + 48) / 96
 }
 
 /// 図形の文字列から `PathIcon` の XAML を作る。

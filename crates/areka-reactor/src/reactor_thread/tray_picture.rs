@@ -202,12 +202,31 @@ pub(crate) fn load_standard(group: u16, size: u32) -> Result<OwnedIcon, String> 
         .map_err(|e| format!("standard icon group {group} at {size}: {e}"))
 }
 
-/// ファイルをアイコンとして読み、断られたら `decode` の絵を一辺 `size` に収めて取っ手にする。
+/// ファイルから読んだ絵。通知領域は取っ手に、一覧は画素に直して使う。
+pub(crate) enum FilePicture {
+    Icon(OwnedIcon),
+    /// `fit` が返した、α を掛けない BGRA8 の正方形。
+    Pixels(Vec<u8>),
+}
+
+/// ファイルを通知領域のアイコンの取っ手にする。
 pub(crate) fn load_file(
     path: &Path,
     decode: fn(&Path) -> Result<IconPixels, String>,
     size: u32,
 ) -> Result<OwnedIcon, String> {
+    match read_file(path, decode, size)? {
+        FilePicture::Icon(icon) => Ok(icon),
+        FilePicture::Pixels(pixels) => create_icon(&pixels, size),
+    }
+}
+
+/// ファイルをアイコンとして読み、断られたら `decode` の絵を一辺 `size` に収める。
+pub(crate) fn read_file(
+    path: &Path,
+    decode: fn(&Path) -> Result<IconPixels, String>,
+    size: u32,
+) -> Result<FilePicture, String> {
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain(once(0)).collect();
     let refused = match load_image(
         null_mut(),
@@ -215,13 +234,13 @@ pub(crate) fn load_file(
         size,
         LR_LOADFROMFILE as u32,
     ) {
-        Ok(icon) => return Ok(icon),
+        Ok(icon) => return Ok(FilePicture::Icon(icon)),
         Err(e) => e,
     };
     let pixels = decode(path).map_err(|e| {
         format!("not a Windows icon ({refused}) and the picture reader refused it: {e}")
     })?;
-    create_icon(&fit(&pixels, size)?, size)
+    fit(&pixels, size).map(FilePicture::Pixels)
 }
 
 fn load_image(module: HINSTANCE, name: PCWSTR, size: u32, flags: u32) -> Result<OwnedIcon, String> {
@@ -237,4 +256,4 @@ fn load_image(module: HINSTANCE, name: PCWSTR, size: u32, flags: u32) -> Result<
 
 #[cfg(test)]
 #[path = "tray_picture_tests.rs"]
-mod tests;
+pub(crate) mod tests;

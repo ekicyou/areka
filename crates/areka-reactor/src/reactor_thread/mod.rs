@@ -3,6 +3,7 @@
 mod app;
 mod host;
 mod menu;
+mod menu_picture;
 mod menu_row;
 mod notify_icon;
 mod receiver;

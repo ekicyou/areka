@@ -119,3 +119,11 @@ fn assert_warned(events: &[CapturedEvent], event: &str, detail: &str) {
             .is_some_and(|d| d.starts_with(detail))
     );
 }
+
+#[test]
+fn the_picture_side_follows_the_dpi() {
+    assert_eq!(
+        [96, 120, 144, 168, 192].map(picture_side),
+        [16, 20, 24, 28, 32]
+    );
+}
