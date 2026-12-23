@@ -1,14 +1,18 @@
 # cargo-deny 設定 — areka の MIT 化を守るライセンスゲート
 #
-# 目的: 依存グラフに強コピーレフト（GPL/AGPL/LGPL/MPL 等）が
+# 目的: 依存グラフにコピーレフト（GPL/AGPL/LGPL/MPL 等）が
 #       紛れ込んだ瞬間に `cargo deny check` を失敗させ、
 #       areka を MIT で配布し続けられる状態を機械的に担保する。
+#       例外は、MPL-2.0 を許す symphonia の一族だけ（下の exceptions）。
 #
 # 実行: cargo deny check licenses   （ライセンスのみ）
 #       cargo deny check            （全チェック）
 #
 # 方針メモ:
 #   - allow に列挙した SPDX ライセンスのみ許可。未列挙は全て拒否。
+#   - MPL-2.0 は allow に入れず、exceptions にクレート名を 1 つずつ書いて許す。
+#     改変せずに使い、ソースの在りかを THIRD-PARTY-NOTICES.md で示せば、
+#     MIT の配布物に入れられる。about.toml にも同じ名前を書く。
 #   - `A OR B` 形式の crate は allow 内のいずれかを満たせば通過するため、
 #     r-efi (Apache-2.0 OR LGPL-2.1-or-later OR MIT) は LGPL を
 #     allow せずとも MIT/Apache 側で自動的に通る＝LGPL は締め出したまま。
@@ -33,6 +37,21 @@ allow = [
     "BSD-3-Clause",   # encoding_rs の AND 側で必須
     "Unicode-3.0",    # unicode-ident の AND 側で必須
     "ISC",            # libloading（shiori4_host の依存）
+]
+
+# 名前の一括指定（symphonia*）は書けない。一族のクレートが増えたら 1 行足す
+exceptions = [
+    { allow = ["MPL-2.0"], crate = "symphonia" },
+    { allow = ["MPL-2.0"], crate = "symphonia-bundle-flac" },
+    { allow = ["MPL-2.0"], crate = "symphonia-bundle-mp3" },
+    { allow = ["MPL-2.0"], crate = "symphonia-codec-adpcm" },
+    { allow = ["MPL-2.0"], crate = "symphonia-codec-pcm" },
+    { allow = ["MPL-2.0"], crate = "symphonia-codec-vorbis" },
+    { allow = ["MPL-2.0"], crate = "symphonia-common" },
+    { allow = ["MPL-2.0"], crate = "symphonia-core" },
+    { allow = ["MPL-2.0"], crate = "symphonia-format-ogg" },
+    { allow = ["MPL-2.0"], crate = "symphonia-format-riff" },
+    { allow = ["MPL-2.0"], crate = "symphonia-metadata" },
 ]
 
 [advisories]

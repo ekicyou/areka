@@ -23,7 +23,7 @@ use crate::msg::{ShioriCall, ShioriOutcome};
 use crate::schedule::resource_id::ResourceId;
 use crate::status::{ExecutionSnapshot, ExecutionStatus};
 
-/// SHIORI Resource 照会で送出し得るリソース ID の確定ホワイトリスト（利用者名＋メニュー 15 名＋更新 2 名＋既定位置 8 名の 26 名）。
+/// SHIORI Resource 照会で送出し得るリソース ID の確定ホワイトリスト（利用者名＋メニュー 17 名＋更新 2 名＋既定位置 8 名の 28 名）。
 ///
 /// イベント発火の許可集合（[`crate::schedule::events::ALLOWED_EVENT_IDS`]）とは**別族**である。
 /// egress ガードは「イベント許可 ∨ リソース許可」で判定するため、本集合の要素は許可外拒否を
@@ -31,7 +31,7 @@ use crate::status::{ExecutionSnapshot, ExecutionStatus};
 ///
 /// 内訳は利用者名（boot prefetch）・メニュー枠 7 種の項目名・本体側／相方側の
 /// メニュー表示可否・更新先と番号の起点・「シェル位置初期化」の項目名
-/// ・「バルーン位置初期化」の項目名
+/// ・「バルーン位置初期化」の項目名・「すべて終了」の項目名・「他のゴーストを呼ぶ」の項目名・「設定…」の項目名
 /// ・「ネットワーク更新」の項目名の古い名前 `updatebuttoncaption`
 /// ・「情報」枠の項目名 `inforootbutton.caption` と「バージョン情報」の項目名 `firststaffbutton.caption`
 /// である。`popupmenu.type` 系は**問い合わせない**裁定なので載せない。
@@ -56,6 +56,8 @@ pub const ALLOWED_RESOURCE_IDS: &[&str] = &[
     "readmebutton.caption",
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#closebutton.caption:1
     "closebutton.caption",
+    // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#quitbutton.caption:1
+    "quitbutton.caption",
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#sakura.popupmenu.visible:1
     "sakura.popupmenu.visible",
     // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html#kero.popupmenu.visible:1
@@ -185,9 +187,9 @@ pub type ResourceSink = Box<dyn Fn(&'static str, ResourceOutcome) + Send>;
 mod tests {
     use super::*;
 
-    /// リソース許可集合は厳密にこの 26 名（語彙の凍結檻）。
+    /// リソース許可集合は厳密にこの 28 名（語彙の凍結檻）。
     #[test]
-    fn allowed_resource_ids_are_exactly_the_twenty_six_names() {
+    fn allowed_resource_ids_are_exactly_the_twenty_eight_names() {
         assert_eq!(
             ALLOWED_RESOURCE_IDS,
             &[
@@ -199,6 +201,7 @@ mod tests {
                 "ghostinstallbutton.caption",
                 "readmebutton.caption",
                 "closebutton.caption",
+                "quitbutton.caption",
                 "sakura.popupmenu.visible",
                 "kero.popupmenu.visible",
                 "homeurl",
@@ -219,7 +222,7 @@ mod tests {
                 "kero.defaultleft",
                 "kero.defaulttop",
             ],
-            "リソース許可集合は利用者名＋メニュー枠 7 種の項目名＋本体側／相方側の表示可否＋更新先と番号の起点＋位置初期化の項目名 2 つ＋「ネットワーク更新」の項目名の古い名前＋「他のゴーストを呼ぶ」の項目名＋「情報」枠と「バージョン情報」の項目名＋本体側／相方側の既定位置 4 語ずつの 26 名"
+            "リソース許可集合は利用者名＋メニュー枠 7 種の項目名＋本体側／相方側の表示可否＋更新先と番号の起点＋位置初期化の項目名 2 つ＋「ネットワーク更新」の項目名の古い名前＋「他のゴーストを呼ぶ」の項目名＋「設定…」の項目名＋「情報」枠と「バージョン情報」の項目名＋本体側／相方側の既定位置 4 語ずつと「すべて終了」の項目名の 28 名"
         );
     }
 

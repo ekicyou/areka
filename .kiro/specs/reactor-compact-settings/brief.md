@@ -133,3 +133,8 @@ WinUI3 で作った設定の窓は隙間が多い。項目は 2 ページで 5 �
 
 - 設定の窓の中身も、題の帯ごと `window/mod.rs` の `whole_window` で包むようになった。外すと、題の帯や空いた所を押した後に Esc が届かない。
 - 直した後の実機で、スライダー（ドラッグとキー）・数の入力・窓の移動・最大化は今までどおり効いた。題の帯の最小化と最大化のボタン、タッチは見ていない。
+
+## 申し送り（popup-menu-redesign より・2026-12-23 着地）
+
+- メニューの行の余白は `crates/areka-reactor/src/reactor_thread/menu_row.rs` の `ROW_PADDING`（`11,4,11,5`）の 1 か所に在る。実機の行の送りは、拡大率 200% で 31、150% で平均 31.5、100% で 31 画素だった（`completed/popup-menu-redesign/measurements.md`）。
+- WinUI は、ハイコントラストのとき、文字の色を差し替え、`Opacity` を無視する。メニューは行の `HighContrastAdjustment` を `None` にして直した。設定の窓で図形の色や薄さを自分で決めるなら、同じことが起きないかをハイコントラストで見る。
