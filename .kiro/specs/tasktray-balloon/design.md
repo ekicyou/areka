@@ -156,7 +156,7 @@ crates/areka-kanade/src/schedule/
 | `areka/src/reactor/mod.rs` | 26 → 32 | モジュールの宣言と登録 |
 | `areka/src/reactor/icon_actions.rs` | 179 → 183 | `dispatch` の腕 1 つ |
 | `areka/src/seat_cues.rs` | 125 → 142 | 3 本目の受け端と `take_tray_balloon`・捨てた数の記録 |
-| `areka/src/seat_cues_tests.rs`・`seat_cues_test_support.rs` | 126・32 | 配列の数・受け端の組み立て |
+| `areka/src/seat_cues_tests.rs`・`seat_cues_test_support.rs` | 126・32 | 配列の数・受け端の組み立て。今の補助の戻り（2 つ組）は変えず、通知の送り口は別の補助で渡す（`install/desk_seat_pair_tests.rs` が 2 つ組を分けて受けるため） |
 | `areka-session/src/body_systems.rs` | 110 → 114 | `cue_sinks` の戻りを 2 本から 3 本へ・`NO_BODY` |
 | `areka-session/src/runtime_boot.rs` | 238 → 241 | 列の最後に通知の受け口・説明の番号 |
 | `areka-session/src/runtime_boot_tests.rs` | 457 → 465 | 受け口の数 17 → 18 |
@@ -219,6 +219,8 @@ sequenceDiagram
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 次の段階 | `Handed` | `Unseen` | `Unseen` | `Unseen` | `Unseen` | `AwaitShow` | `Unseen` |
 
+番号は、終わりを送ったときと渡せなかったときに消す。番号の無い状態からは終わりを送らない。
+
 **渡せなかったとき**（`on_failed`・断られたか、アイコンが出ていない）: 渡す前の段階が `Idle` で、Windows に届いていないことが確かなら `Idle` のままにする。それ以外（前の通知が残っているかもしれない・時間切れで断られたので後から出るかもしれない）は `Stray` へ移す。`Stray` の次に渡した通知は `Unseen` から始まるので、残っていた通知のクリックを新しい通知のものと取り違えない。
 
 **知らせが来たとき**（`on_raw`）: 各マスは「主スレッドへ送るもの → 次の段階」。「無視」は記録だけを残す。
@@ -244,7 +246,7 @@ sequenceDiagram
 | Windows が断った | `Silent(Refused)` を送り、上の「渡せなかったとき」に従う。試し直しの時計に乗せない | 控えを捨てて記録 |
 | アイコンが表に無いか、出ていない | Windows を呼ばず `Silent(NoIcon)`。段階は「渡せなかったとき」に従う | 控えを捨てて記録 |
 | アイコンの表そのものが無い（受ける窓を得られなかった） | `run_job` が `Silent(NoIcon)` を返す | 控えを捨てて記録 |
-| エクスプローラーの立ち上げ直し | 番号が生きているアイコンごとに `Silent(ShellRestarted)` を送り `Idle` へ。通知は渡し直さない | 控えを捨てて記録 |
+| エクスプローラーの立ち上げ直し | 番号の在るアイコンごとに `Silent(ShellRestarted)` を送り、全部のアイコンを（`Stray` も）`Idle` に戻す。通知は渡し直さない | 控えを捨てて記録 |
 | アイコンの消去（席の終わり・全部の消去） | 表から外れ、状態も消える。遅れた知らせは表に無い番号なので `tray_balloon_ignored`（`not_registered`） | 席を忘れるとき・終了が決まったときに、控えを捨てて記録 |
 | アイコンの書き直し（文言・絵・拡大率） | 状態に触らない。書き直しに `NIF_INFO` は無い | — |
 | 土台が使えなくなった・止まった | スレッドごと消える | 次の刻みに、全部の席の控えと預かりを捨てて記録 |
@@ -273,7 +275,7 @@ stateDiagram-v2
     Held --> Held: newer request replaces
     Held --> Live: foundation usable and same ghost
     Held --> Live: newer request while usable
-    Held --> Empty: foundation unusable or ghost changed or seat ended
+    Held --> Empty: foundation unusable or ghost changed or seat ended or exiting
     Empty --> Live: request while usable
     Live --> Live: newer request replaces
     Live --> Empty: BalloonEnded with same serial
@@ -687,7 +689,7 @@ pub(crate) fn read_balloon(lparam: LPARAM) -> Option<RawBalloon>;
 | --- | --- | --- |
 | `reactor/tray_balloon_cue_tests.rs` | 3 つの `--text` が順に並ぶ・題なし・`--icon` の 4 語と省略と一覧に無い語・`--timeout` の記録・本文なしと全部空で送らない・知らないオプションを飛ばして残りで組む・最後の値を採る・オプションの順を入れ替えても同じ・改行と NUL を除いて記録する・改行だけの `--text` は空 | 2.1〜2.6, 2.8〜2.12 |
 | 同上 | `references` が題とバイト値 1 区切りを返す・題なしは空・`begin_talk` の送り手が頼みに載る | 4.5, 4.6, 6.2 |
-| `reactor_thread/tray_balloon_tests.rs` | 状態の 2 つの表を 1 マスずつ固定する・長さ 7 までの全列挙で上の性質 1・2 が成り立つ・置き換えるモデルに断られる場面を加えて取り違えが 0 件・知らせが遅れるモデルでは、残る並びを「取り違えが残る場面」のとおりに固定する | 3.3, 3.4, 4.1, 4.2, 4.4 |
+| `reactor_thread/tray_balloon_tests.rs` | 状態の 3 つの表を 1 マスずつ固定する・長さ 7 までの全列挙で上の性質 1・2 が成り立つ・置き換えるモデルに断られる場面を加えて取り違えが 0 件・知らせが遅れるモデルでは、残る並びを「取り違えが残る場面」のとおりに固定する | 3.3, 3.4, 4.1, 4.2, 4.4 |
 | 同上 | 63・64・255・256 単位の境・サロゲートの組と CRLF を割らない・省いた記録 | 2.7 |
 | 同上 | 代役の通知領域で、未登録・保留中のアイコンは Windows を呼ばず `NoIcon`・断られたら `Refused` で時計を置かない・別のアイコンに触らない・立ち上げ直しで `ShellRestarted` が 1 回届き通知を渡し直さない・消したアイコンの遅れた知らせを捨てる | 1.3, 1.6, 5.1, 5.2, 5.5 |
 | `reactor_thread/tray_shell_tests.rs` | `balloon_data` の `uFlags` が `NIF_INFO` だけ・3 種と無しの `dwInfoFlags`・終端の NUL | 1.5, 1.7, 2.3 |
