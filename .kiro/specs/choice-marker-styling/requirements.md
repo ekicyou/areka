@@ -33,6 +33,7 @@
 | 形状の語 | `square`: 矩形を表示／`underline`: 下線を表示／`square+underline`: 矩形と下線を表示／`none`: 表示しない／`default`: バルーン設定の標準に戻る | `list/sakura-script/choice-marker/note-1` |
 | 色の書き方 | `R,G,B`・`R%,G%,B%`・`#` の 16 進・色名・`default`・`disable`・`default.anchor`／`.anchornotselect`／`.anchorvisited`／`.cursor`／`.cursornotselect`／`.plain`。「いずれにも当てはまらない値…は無視される」 | 同上 |
 | 色の `default` | 「指定した文字をその文字のデフォルト色に戻す。デフォルト色は、バルーンのdescript.txtに定義されたものなど(未定義時黒)」 | 同上 |
+| 色の `default.plain`・`default.cursor`・`default.cursornotselect` | 「※選択肢・アンカーの文字の色に対してのみ指定可能」 | 同上 |
 | 色の `disable` | 「無効表示用の色に設定できる」 | 同上 |
 | 描画方法 | 「形状がsquareまたはsquare+underlineの場合のみ有効。Win32APIのSetROP2関数で使用できる全オペレータが指定可能。defaultでバルーン設定の標準に戻る」。「R2_」を含まない小文字の名前で書く | `…/choice-marker/f-cursormethod`・`…/f-cursornotselectmethod` |
 | `copypen` | 「cursorbrushcolorの色がそのまま描画される」 | `…/choice-marker/f-cursormethod` |
@@ -65,12 +66,13 @@
 - `cursor.style,none` と `cursor.font.color.*` を並べて書いたバルーンでは、選択中の文字の色が変わる（仮定 6）。
 - `cursor.blendmethod` に `black`・`white`・`notcopypen`・`nop` を書いたバルーンでは、塗りが変わる（仮定 1）。
 - 台本の `\f[color,default.cursornotselect]` は、今は選択中の文字の色になるが、非選択中の文字の色になる。
+- `cursor.style,none` と `cursor.font.color.*` を並べて書いたバルーンでは、台本の `\f[color,default.cursor]` が、普通の文字の色でなく定義の色になる。
 
 ### 仮定（要件ディスカッションで確かめる）
 
 `brief.md` と正典だけでは決まらず、仮に置いた決め。
 
-1. **描画方法の再現の範囲**: 描く先の色に依らない 5 つ（`black`・`white`・`copypen`・`notcopypen`・`nop`）だけを正典どおりに描き、残りの 11 は `none` と同じ描き方へ縮退して記録する。`anchor-style-canon` も同じ決めを使う。同梱の `areka-balloon` と検体の `bottle` は `cursor.blendmethod,mergepennot` を書いているので、縮退の側に入り、塗りと文字の色は今と変わらない。（要件 4）
+1. **描画方法の再現の範囲**: 描く先の色に依らない 5 つ（`black`・`white`・`copypen`・`notcopypen`・`nop`）だけを正典どおりに描き、残りの 11 は `none` と同じ描き方へ縮退して記録する。`anchor-style-canon` も同じ決めを使う。同梱の `areka-balloon` と検体の `bottle` は `cursor.blendmethod,mergepennot` を書いているので、縮退の側に入り、塗りと文字の色は今と変わらない。`mergepennot` は、白い地の上では計算の結果が塗りの色と同じになる。正典は `cursor.font.color.*` を「ラスタオペレーションコマンドが無い場合使用」と書くが、描画方法が在っても文字の色の指定を使う。（要件 4）
 2. **非選択中の指定が無いとき**: 形状は `none`、文字は元の色のままにする。正典は形状の既定を「不明」、文字の色の既定を 0（黒）と書く。黒にすると、文字の色だけを決めた暗い色のバルーンで選択肢が読めなくなる。（要件 2）
 3. **descript の非選択中の指定を範囲に入れる**: `\f[cursornotselect*,default]` の戻り先になるため。影の 8 行（`cursor.font.shadow*`・`cursor.notselect.font.shadow*`）は範囲に入れない。（要件 2）
 4. **実行時の値が効く範囲**: `\f[cursor*]` より後に書いた選択肢だけに効き、表示済みの選択肢は変えない。1 つの台本の中で選択肢ごとに印を変えられる。（要件 1）
@@ -78,6 +80,8 @@
 6. **形状が `none` でも文字の色は効く**: 検体の `claudia` が `cursor.notselect.style,none` と `cursor.notselect.font.color.*` を並べて書いているため。（要件 3）
 7. **選択肢の文字の色の優先**: 印に文字の色が指定されていれば、台本の `\f[color,…]` より印の文字の色を優先する。（要件 3）
 8. **`disable` の一括**: `\f[disable]` は、印を定義の値へ戻す（無効表示用の印は作らない）。（要件 1）
+9. **縦書きの下線の側**: `\f[underline,1]` の下線の今の位置（列の左側）に合わせる。`brief.md` は列の右側と書くが、文字の下線は左に出ることが `doc/COMPAT_ARCHITECTURE.md` に記録されている。（要件 3）
+10. **既存のバルーンに枠が出る**: 正典どおり、線の色が塗りの色と違えば枠を出す。太さと位置は正典に無いので、画像の 1 画素・矩形の内側とする。（要件 3）
 
 ## Boundary Context
 
@@ -108,15 +112,15 @@
 
 #### Acceptance Criteria
 
-1. When 台本が `\f[cursorstyle,…]`・`\f[cursorcolor,…]`・`\f[cursorbrushcolor,…]`・`\f[cursorfontcolor,…]`・`\f[cursorpencolor,…]`・`\f[cursormethod,…]` のどれかを正しい値で指定したとき, the areka の文字の層 shall その後に書かれた選択肢の、選択中の印の当該の項目だけを指定の値にする。
+1. When 台本が `\f[cursorstyle,…]`・`\f[cursorcolor,…]`・`\f[cursorbrushcolor,…]`・`\f[cursorfontcolor,…]`・`\f[cursorpencolor,…]`・`\f[cursormethod,…]` のどれかを正しい値で指定したとき, the areka の文字の層 shall その後に書かれた選択肢の、選択中の印の当該の項目だけを指定の値にする（線の色の指定が無いときの線の色は、文字の色の実行時の値ではなく定義の値に従う）。
 2. When 台本が `\f[cursornotselectstyle,…]`・`\f[cursornotselectcolor,…]`・`\f[cursornotselectbrushcolor,…]`・`\f[cursornotselectfontcolor,…]`・`\f[cursornotselectpencolor,…]`・`\f[cursornotselectmethod,…]` のどれかを正しい値で指定したとき, the areka の文字の層 shall その後に書かれた選択肢の、非選択中の印の当該の項目だけを指定の値にする。
 3. The areka の文字の層 shall `cursorcolor` と `cursorbrushcolor`、`cursornotselectcolor` と `cursornotselectbrushcolor` をそれぞれ同じ項目として扱い、後に書かれた方の値を使う。
 4. When 1 つの項目に値 `default` が指定されたとき, the areka の文字の層 shall その項目の実行時の値を消し、以後の選択肢ではその項目を定義の値で描く。
 5. When 戻す操作が行われたとき, the areka の文字の層 shall 10 項目すべての実行時の値を消す。
 6. When 台本が `\c` で内容を消したとき, the areka の文字の層 shall 実行時の値を保つ。
 7. When 選択肢より後に書かれた `\f[cursor*]` が効くとき, the areka の文字の層 shall 先に書かれたその選択肢の印を変えない。
-8. The areka の文字の層 shall 実行時の値をスコープごとに持ち、あるスコープの `\f[cursor*]` で別のスコープの選択肢の印を変えない。
-9. When 選択肢の表示中にバルーンが替わったとき, the areka の文字の層 shall 実行時の値がある項目はその値を保ち、ほかの項目は新しいバルーンの定義の値で描く。
+8. The areka の文字の層 shall 実行時の値をスコープごとに持ち、あるスコープの `\f[cursor*]` で別のスコープの選択肢の印を変えない。箱での効く場所の分け方は、ほかの `\f` と同じにする。
+9. When 選択肢の表示中にバルーンが替わったとき, the areka の文字の層 shall 実行時の値がある項目は、指定したときに決まった値（語で書いた色は、そのとき決まった色）を保ち、ほかの項目は新しいバルーンの定義の値で描く。
 
 ### Requirement 2: バルーンの定義の値
 
@@ -128,7 +132,7 @@
 2. The areka の文字の層 shall 非選択中の印の定義の値を、`cursor.notselect.style`・`cursor.notselect.brush.color.*`・`cursor.notselect.pen.color.*`・`cursor.notselect.font.color.*` から決める。
 3. If 項目が書かれていないとき, then the areka の文字の層 shall その項目に「値の決まり方」の表の値を使う。
 4. If 1 つの色の R・G・B のうち一部だけが書かれているとき, then the areka の文字の層 shall 書かれていない成分に、塗りと文字の色では 0 を、線の色では同じ状態の文字の色の同じ成分を使う。
-5. Where バルーンが選択中の `cursor.*` を 1 つも書いていない, the areka の文字の層 shall 選択中の印を今と同じ反転の見た目で描く。
+5. Where バルーンが選択中の `cursor.*` を 1 つも書いていない, the areka の文字の層 shall 選択中の印を今と同じ反転の見た目で描く。ただし、実行時の値によって塗りの矩形を描かなくなるときは、文字をその元の色のままで描く。
 6. When 面ごとの設定ファイルが `cursor.*` か `cursor.notselect.*` を書いているとき, the areka の文字の層 shall その面では、descript.txt の値より面ごとの設定ファイルの値を優先する。
 7. If `cursor.style` か `cursor.notselect.style` の値が正典の 4 つ（大文字と小文字は区別しない）のどれでもないとき, then the areka の文字の層 shall その項目が書かれていないときの形状で描き、バルーンの名前と元の値を警告に残す。
 8. While 台本とバルーンのどちらにも「今と変わる所」に当てはまる指定が無く、台本に `\f[cursor*]` も無い間, the areka の文字の層 shall 選択肢とアンカーの見た目を今と 1 画素も変えない。
@@ -139,14 +143,14 @@
 
 #### Acceptance Criteria
 
-1. While 印の形状が `square` か `square+underline` である間, the areka の文字の層 shall 選択肢の範囲に、塗りの色の矩形と線の色の枠を描く。
+1. While 印の形状が `square` か `square+underline` である間, the areka の文字の層 shall 選択肢の範囲に、中を要件 4 の描画方法で塗った矩形と、線の色の枠を描く。
 2. While 印の形状が `underline` か `square+underline` である間, the areka の文字の層 shall 選択肢の文字に、線の色の下線を引く。
 3. While 印の形状が `underline` である間, the areka の文字の層 shall 塗りの矩形も枠も描かない。
 4. While 印の形状が `none` である間, the areka の文字の層 shall 塗りの矩形も枠も下線も描かない。
-5. The areka の文字の層 shall 印の下線を、`\f[underline,1]` の下線と同じ位置と太さで引く（横書きは文字の下、縦書きは列の右側）。
+5. The areka の文字の層 shall 印の下線を、`\f[underline,1]` の下線と同じ位置と太さで引く（横書きは文字の下、縦書きは今と同じ列の左側・仮定 9）。
 6. If 選択肢の文字に作者の `\f[underline,1]` の下線と印の下線の両方があるとき, then the areka の文字の層 shall 下線を 1 本だけ、線の色で引く。
 7. When 印の文字の色が「その文字の元の色のまま」以外に決まるとき, the areka の文字の層 shall 形状に関わらず、選択肢の文字をその色で描き、台本の `\f[color,…]` の色より優先する。
-8. The areka の文字の層 shall 枠を、選択肢の矩形の内側に、バルーンの画像の 1 画素の太さで描く。
+8. The areka の文字の層 shall 枠を、選択肢の矩形の内側に、バルーンの画像の 1 画素の太さで描く。線の色が矩形の中を塗った色と同じときは、枠を描かない。
 9. When 1 つの選択肢が 2 行以上に折り返されたとき, the areka の文字の層 shall 行ごとに印を描く。
 10. When 1 つの行に 2 つ以上の選択肢が並んだとき, the areka の文字の層 shall 選択肢ごとに、その選択肢の値と状態で印を描く。
 11. While 選択肢の文字が 1 字ずつ表示されている途中である間, the areka の文字の層 shall まだ見えていない文字の所に印を描かない。
@@ -164,8 +168,8 @@
 2. While 描画方法が `none` か `copypen` である間, the areka の文字の層 shall 矩形の中を塗りの色のまま塗る。
 3. While 描画方法が `black`・`white`・`notcopypen`・`nop` のどれかである間, the areka の文字の層 shall 矩形の中を、それぞれ黒で塗る・白で塗る・塗りの色の各成分を反転した色で塗る・塗らない。
 4. While 描画方法が要件 4.2 と 4.3 に無い 11 個のどれかである間, the areka の文字の層 shall `none` と同じ描き方をする。
-5. When 要件 4.4 の縮退がバルーンの定義から起きたとき, the areka の文字の層 shall バルーンの名前と描画方法の名前を警告に残し、同じ値の間はくり返さない。
-6. When 要件 4.4 の縮退が台本の指定から起きたとき, the areka の文字の層 shall スコープ・キー・描画方法の名前を警告に残し、同じ台本の同じ指定ではくり返さない。
+5. When 要件 4.4 の縮退に当たる名前をバルーンの定義から受け取ったとき, the areka の文字の層 shall 形状に関わらず、バルーンの名前と描画方法の名前を警告に残し、同じ値の間はくり返さない。
+6. When 要件 4.4 の縮退に当たる名前を台本から受け取ったとき, the areka の文字の層 shall 形状に関わらず、スコープ・キー・描画方法の名前を警告に残し、同じ台本の同じ指定ではくり返さない。
 7. While 印の形状が `underline` か `none` である間, the areka の文字の層 shall 描画方法を見た目に使わない。
 8. The areka の文字の層 shall 描画方法を矩形の中だけに使い、枠・下線・文字の色を変えない。
 9. If `cursor.blendmethod` の値が要件 4.1 のどの名前でもない（大文字と小文字は区別しない）とき, then the areka の文字の層 shall `none` として描き、バルーンの名前と元の値を警告に残す。
@@ -178,12 +182,12 @@
 
 1. The areka の文字の層 shall 色の 8 つのキー（別名を含む）の値を、`\f[color,…]` と同じ書き方（`R,G,B`・`R%,G%,B%`・`#` の 16 進・色名・語）で受け取る。
 2. When 色の値が `disable` のとき, the areka の文字の層 shall `\f[color,disable]` と同じ無効表示用の色を使う。
-3. When 色の値が `default.plain` のとき, the areka の文字の層 shall バルーンの普通の文字の既定の色を使う。
-4. When 色の値が `default.cursor` のとき, the areka の文字の層 shall 選択中の文字の色の定義の値を使う。
-5. When 色の値が `default.cursornotselect` のとき, the areka の文字の層 shall 非選択中の文字の色の定義の値を使い、定義に書かれていなければバルーンの普通の文字の既定の色を使う。この扱いは `\f[color,default.cursornotselect]` にも当てはめる。
+3. When 文字の色の 2 つのキーの値が `default.plain` のとき, the areka の文字の層 shall バルーンの普通の文字の既定の色を使う。
+4. When 文字の色の 2 つのキーの値が `default.cursor` のとき, the areka の文字の層 shall 選択中の文字の色の定義の値を使い、定義の値が「その文字の元の色のまま」ならバルーンの普通の文字の既定の色を使う。
+5. When 文字の色の 2 つのキーの値が `default.cursornotselect` のとき, the areka の文字の層 shall 非選択中の文字の色の定義の値を使い、定義に書かれていなければバルーンの普通の文字の既定の色を使う。この扱いは `\f[color,default.cursornotselect]` にも当てはめる。
 6. When 色の値が `default.anchor`・`default.anchornotselect`・`default.anchorvisited` のどれかのとき, the areka の文字の層 shall `\f[color,…]` に同じ値を書いたときと同じ色を使い、同じ警告を残す。
 7. The areka の文字の層 shall `cursorstyle`・`cursornotselectstyle`・`cursormethod`・`cursornotselectmethod` の値を、小文字の完全一致で読む。
-8. If `\f[cursor*]` の値が無い・多い・読めないとき, then the areka の文字の層 shall その項目の値を変えず、キー・値・理由を警告に残し、台本の再生を続ける。
+8. If `\f[cursor*]` の値が無い・多い・読めないとき、または塗りか線の色に `default.plain`・`default.cursor`・`default.cursornotselect` が書かれたとき, then the areka の文字の層 shall その項目の値を変えず、キー・値・理由を警告に残し、台本の再生を続ける。
 9. When 開発者が `\f[cursor*]` を含む台本を `check_script` で調べたとき, the areka shall 正しいキーを「効かない」と診断しない。
 
 ### Requirement 6: アンカー・箱・ほかの表示との関係
@@ -208,7 +212,7 @@
 1. The 決定論テスト shall 10 項目のそれぞれについて、定義の値の有無・実行時の値の有無・`default` での復帰の組み合わせを確かめる。
 2. The 決定論テスト shall 4 つの形状について、選択中と非選択中、横書きと縦書きの描画結果（塗り・枠・下線の位置と色）を確かめる。
 3. The 決定論テスト shall 描画方法の 17 個の名前すべてについて、描く色と、縮退の警告の有無を確かめる。
-4. The 決定論テスト shall 要件 2.8 の条件で、変更の前と後の描画結果が一致することを確かめる。
+4. The 決定論テスト shall 要件 2.8 の条件で、描画結果が、変更の前に記録した描画結果と一致することを確かめる。
 5. When 実装が終わったとき, the 網羅台帳 shall `\f[cursor*]` の 10 行と、descript の `cursor.*`・`cursor.notselect.*` の影を除く 21 行の状態と備考を、実際の動きに合わせて示す。
 6. When 実装が終わったとき, the 互換の記録 shall 正典に無い areka の決め（「仮定」のうち確定したもの）を示す。
 7. The areka の文字の層 shall 下線の形を塗りへ置き換えたことの警告を出さず、残る縮退の警告に「M1 未対応」の語を使わない。
