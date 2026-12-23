@@ -152,7 +152,7 @@ fn foreground_answer(same: bool, child_reactor: Option<bool>) -> &'static str {
 }
 
 /// 記録の行の文字列の欄（`ghost="…"`）の中身。
-fn quoted<'a>(line: &'a str, name: &str) -> Option<&'a str> {
+pub(crate) fn quoted<'a>(line: &'a str, name: &str) -> Option<&'a str> {
     let rest = line.split_once(&format!(" {name}=\""))?.1;
     rest.split_once('"').map(|(v, _)| v)
 }
@@ -162,7 +162,7 @@ fn uid_of(line: &str) -> Option<u32> {
 }
 
 /// `descript.txt`（UTF-8）の `name` を替え、`icon` を 1 行だけにした文。
-fn with_icon(descript: &str, name: &str, icon: &str) -> String {
+pub(crate) fn with_icon(descript: &str, name: &str, icon: &str) -> String {
     let mut out: Vec<String> = descript
         .lines()
         .filter(|l| !l.starts_with("icon,"))
@@ -178,7 +178,7 @@ fn with_icon(descript: &str, name: &str, icon: &str) -> String {
     out.join("\r\n") + "\r\n"
 }
 
-fn descript_name(descript: &str) -> Option<&str> {
+pub(crate) fn descript_name(descript: &str) -> Option<&str> {
     descript.lines().find_map(|l| l.strip_prefix("name,"))
 }
 
@@ -193,7 +193,7 @@ fn riff_chunk(id: &[u8; 4], body: &[u8]) -> Vec<u8> {
 }
 
 /// 一色で塗った正方形 1 枚の `.ico`（32 ビット・下から上の行・AND マスクは全部 0）。
-fn ico_bytes(side: u32, bgra: [u8; 4]) -> Vec<u8> {
+pub(crate) fn ico_bytes(side: u32, bgra: [u8; 4]) -> Vec<u8> {
     let mut image = Vec::new();
     for v in [40u32, side, side * 2] {
         image.extend_from_slice(&v.to_le_bytes());

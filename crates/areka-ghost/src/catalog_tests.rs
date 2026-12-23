@@ -192,6 +192,23 @@ fn empty_values_count_as_absent() {
     );
 }
 
+/// `icon` は書かれたままの値を持ち、空の値と書かれていないゴーストは無し（何も記録しない）。
+#[test]
+fn icon_is_listed_as_written_and_absent_when_empty_or_missing() {
+    let tmp = TempPath::new("catalog-icon");
+    let root = BasewareRoot::new(tmp.path().to_path_buf());
+    let store = root.ghost_store();
+    put_ghost_in(&store, "a", "charset,UTF-8\nICON, art/My Face.ICO \n");
+    put_ghost_in(&store, "b", "charset,UTF-8\nicon, \n");
+    put_ghost_in(&store, "c", "charset,UTF-8\n");
+
+    let mut listed = Vec::new();
+    let events = capture(|| listed = scan_ghosts(&root));
+    let icons: Vec<Option<&str>> = listed.iter().map(|g| g.icon.as_deref()).collect();
+    assert_eq!(icons, [Some("art/My Face.ICO"), None, None]);
+    assert!(events.iter().all(|e| e.target != TARGET), "{events:?}");
+}
+
 #[test]
 fn is_ghost_dir_checks_master_descript_only() {
     let tmp = TempPath::new("catalog-isghost");
@@ -233,6 +250,7 @@ fn temp_root_lists_requirement_8_1_layout() {
                     readme: Some(alpha.join("manual.txt")),
                     has_thumbnail: true,
                 },
+                icon: None,
             },
             GhostEntry {
                 root: root.dir().to_path_buf(),
@@ -242,6 +260,7 @@ fn temp_root_lists_requirement_8_1_layout() {
                     name: Some("Beta".into()),
                     ..Identity::default()
                 },
+                icon: None,
             },
         ]
     );
@@ -333,6 +352,7 @@ fn sample_root_emo2_lists_one_ghost_one_balloon() {
                 readme: Some(ghost.join("readme.md")),
                 has_thumbnail: false,
             },
+            icon: None,
         }]
     );
     assert_eq!(root_balloons, []);
