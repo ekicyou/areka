@@ -425,7 +425,7 @@ sequenceDiagram
 
 往復のテストは、1 回ごとに作成待ちを届けるか取り消す。残したまま次へ進むと、`ensure_scope` が早く戻り、2 回目の依頼が出ない。
 
-### ゴーストの読み直し（`areka-runtime/src/frame_attach_tests.rs` に足す）
+### ゴーストの読み直し（`areka/src/runtime_tests/frame_attach_carry_tests.rs` に足す）
 
 - `a_reload_falls_back_to_the_shell_default`: シェルにだけ値を書いた資産を装着の相に通す。前の面が無いときの戻り先が、シェルの値の番号になる（2.1）。
 
