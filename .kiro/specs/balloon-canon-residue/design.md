@@ -103,7 +103,7 @@ graph TB
 | # | 問い | 決め |
 |---|---|---|
 | 1 | 側の答え方 | `ScopePlacement` に欄を足さない（直に組む所が約 58 か所ある）。側を答える純粋な関数を `resolver.rs` から切り出し、P5 も同じ関数を呼ぶ。答えは `StandardScope` に載せ、`install_balloon` の引数にする。据え直さない 2 つの道は明示に書く（「側を書く所」の表） |
-| 2 | 番号を選ぶ所 | seriko が選ぶ（案 A）。側が変わったときも seriko が選び直す。UI が先に絵を替える案 C は、実機で食い違いが目に付くときだけ足す |
+| 2 | 番号を選ぶ所 | 案 C。ふだんは seriko が選ぶ。側が変わったときは、材料を配る相が同じ関数で選んだ面を同じ巡に表示層へ出し、同じ材料を seriko へも送って選び直させる。前の材料で選ばれた指令が後から届いたら捨てる |
 | 3 | 関数と型の置き場所 | `areka-parsers` の `balloon/face_pair.rs` |
 | 4 | 堂々巡り | 側の語は偶数の面から取る。偶数の面が無い組だけ、奇数の面から取る |
 | 5 | 側をまだ知らないとき | 番号のまま選ぶ（在れば頼んだ番号、無ければ組のもう片方）。側を渡さない既存のテストの値は変わらない見込み。本番の渡し忘れは、装着のときの `warn!(event = "balloon_face_side_unknown")` と、本物の起動を通すテストで見つける |
@@ -115,7 +115,7 @@ graph TB
 | 11 | ドラッグ中に側が変わったとき | 面は選び直し、窓は置き直さない。ドラッグの終わりは今と同じ扱いにする |
 | 12 | 記録を出す所 | seriko だけが出す。プロパティの表と装着は出さない |
 | 13 | 既定の面の読み手 | `sakura.` が読めなければ `char0.` を見る。起動とシェルの切り替えで 1 回ずつ読む。`SerikoReplace::Shell` には載せず、後始末の後の相が配る |
-| 14 | 絵が替わるまでの巡 | 位置が替わった巡を N とし、絵は N+1 巡に替わる。許すのは N+2 巡まで |
+| 14 | 絵が替わるまでの巡 | 位置が替わった巡と同じ巡に絵も替える。食い違う巡は許さない |
 
 ### 側を書く所
 
@@ -142,7 +142,7 @@ graph TB
 `\![set,balloonalign]` は UI の巡で当たる。`none` の左右は窓の大きさと作業領域が無いと決まらないので、台本のスレッドでは先に答えられない。向きの語によって答える時が違うと作者が読み分けられないので、全部の語で同じにする。
 
 - 命令の後、UI が当てるまでに読んだ `num` は、前の側の面の番号を答える。その時点で画面に出ている面と一致する。
-- UI が当てた巡に、表を先に、続けて seriko を更新する。表は絵より 1〜2 巡早く新しい番号を答える。Status の `balloon(…)` は表示層の今の面を読むので、絵と同じ巡に替わる。
+- UI が当てた巡に、表・表示層の絵・seriko の順に更新する。`num` と Status の `balloon(…)` は、絵と同じ巡に新しい番号になる。
 - `\b[ID]` の直後の `num` は、今と同じくその場で新しい面を答える。
 
 ## File Structure Plan
@@ -211,6 +211,7 @@ crates/areka/src/session_tests/
 - `areka-runtime/src/frame/scale_text.rs`（373）・`dpi.rs`: 大きさの照合の後に `settle_balloon_extent` を呼ぶ。報告源の trait に既定の実装つきの読み口を足す。
 - `areka-runtime/src/frame/display_scaling.rs`: バルーンの切り替えの後の標準の材料を、出している面の原寸で書く。
 - `areka-runtime/src/frame/wiring.rs`（451）・`frame.rs`（608）: 相の置き場と呼び出しを足す。
+- `areka-runtime/src/frame/drain_resnap.rs`（973・上限まで 27 行）: 取り出しの相 `run_drain_phase` で、バルーンの `ShowSurface` を当てる前に `is_stale_balloon_face` を呼ぶ 1 か所を足す。
 - `areka-runtime/src/lib.rs`（787）: `wire_runtime` の引数と、起動の先渡しを足す。
 - `areka-session/src/ghost_session.rs`（763）: `StartupDescriptValues` と窓を作る閉包へ値を通す。
 
@@ -232,18 +233,27 @@ sequenceDiagram
     Talk->>UI: set balloonalign
     Note over UI: frame N
     UI->>UI: solve and move window and store side
-    UI->>Props: set policy
-    UI->>Seriko: face policies with frame time
-    Seriko->>Seriko: choose face and record
-    Seriko->>UI: ShowBalloon and wake
-    Note over UI: frame N plus 1
+    UI->>Props: set policy and get face
     UI->>UI: show face and apply definition
     UI->>UI: resize window and settle position
+    UI->>Seriko: face policies with frame time
+    Note over UI: draw frame N
+    Seriko->>Seriko: choose same face and record
+    Seriko->>UI: ShowBalloon with same face
 ```
 
 - 材料を配る相は、窓を動かす全部の相の後、文字の拡大率の相の前に置く。側が変わらない巡は、Component の比べだけで戻る。
-- 許す食い違いは N+2 巡までとする。決定論のテストは「材料 1 通に対して指令が 1 件出る」「その指令は次の取り出しで当たる」の 2 つに分けて確かめる。実時間の巡の数は Windows で測る。
-- バルーンが 1 度も見えていないなら、食い違いは画面に出ない。例外は「Open Questions」の 2 に書く。
+- 相は描画と文字の相より前にあるので、その巡に描く絵は新しい側の面になる。台本の頭に `\![set,balloonalign]` を書き、同じ巡に文字が現れても、反対の向きの面は描かれない（1.5、3.2）。可視性の相が先に窓を見せる指令を出しても、描く前に絵が替わる見込みである。実際の画面で一瞬も見えないかは Windows で確かめる（未検証）。
+- 後から届く seriko の指令は同じ面なので、表示は変わらない。前の材料で選ばれた指令（反対の向きの面や、そのアニメーションのコマ）は「遅れて届いた指令を捨てる」の決まりで捨てる。
+
+### 遅れて届いた指令を捨てる
+
+取り出しの相は、バルーンの `ShowSurface` の番号 `f` を当てる前に、表の `face_for(scope, f)` を見る。答えが `f` と違う番号なら、前の材料で選ばれた指令なので捨てて `debug!` を残す。
+
+- 同じ材料で選んだ面 `f` は、もう 1 度選んでも `f` になる（`pick_in_pair` の性質・表のテストで固定する）。だから、2 か所の材料がそろっている間は 1 件も捨てない。
+- 答えが `None`（行がまだ無い・組が無い）のときは捨てずに今までどおり当てる。
+- バルーンの切り替えの `commit` から `finish_balloon` までは捨てない。seriko は新しい材料で選び、表は前のバルーンの材料のままなので、比べられない。
+- 捨てた分の絵は出し直さなくてよい。UI がもう新しい面を出しており、seriko も材料を受けると新しい面を送るからである。
 
 ### 起動
 
@@ -669,11 +679,16 @@ pub(super) struct FacePolicyBook {
 pub(crate) fn boot_policies(seeds: &BalloonFaceSeeds, balloons: &[BalloonScopeAssets])
     -> BTreeMap<u32, BalloonFacePolicy>;
 
-pub(super) fn run_face_policy_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId, world: &World);
+pub(super) fn run_face_policy_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId,
+    world: &mut World);
+
+/// 前の材料で選ばれた、捨てるべき指令か（切り替えの途中は常に false）。
+pub(super) fn is_stale_balloon_face(props: &BalloonPropsTable, scope: u32, face: u32,
+    swap_in_flight: bool) -> bool;
 ```
 
 - 相の契機は毎フレーム。スコープごとに窓の `BalloonSideRule` を読み、`sent` と同じで `dirty` でもなければ戻る。何も変わらない巡に確保は無い。
-- 変わったスコープは、表の `set_policy` を先に呼び、変わった分をまとめて seriko へ 1 通で送る。seriko の送り手がまだ無い巡は `dirty` のまま残し、次の巡に送る。
+- 変わったスコープは、表の `set_policy` を先に呼ぶ。返った面が表示層の今の面と違えば、可視性を変えない `ShowSurface` をその場で当て、`select_balloon_face` → そのスコープの大きさの照合 → `settle_balloon_extent` を続けて通す。窓がまだ装着されていないスコープでは出さない（装着が出す）。その後、変わった分をまとめて seriko へ 1 通で送る。seriko の送り手がまだ無い巡は `dirty` のまま残し、次の巡に送る。
 - `replace_defaults`（シェルの切り替え）と `replace_words`（バルーンの切り替え）は、それぞれ既定の面と語の表を替えて全スコープを `dirty` にする。
 - `wire_runtime` は引数 `balloon_faces: &BalloonFaceSeeds` を取る。`boot_policies` の結果を表と seriko の両方へ入れ、`FacePolicyBook` にも同じ値を控える。
 
@@ -717,6 +732,7 @@ pub(super) fn run_face_policy_phase(wiring: &mut RuntimeWiring, seat: GhostSeatI
 | seriko の送り手が無い | `dirty` のまま次の巡に送る。続いても記録は重ねない |
 | seriko の受信端が消えている | `debug!`。終了の途中の正常な出来事である（今の送り口と同じ） |
 | 位置を直す材料が足りない（窓・追従の部品が無い） | `warn!(event = "balloon_extent_unsettled", scope, reason)` を出し、原寸は進めて繰り返さない |
+| 前の材料で選ばれた指令が届いた | 捨てて `debug!`。UI がもう新しい面を出している |
 | 選んだ面の合成が失敗する | 今と同じく `error!` を残し、前の絵のまま |
 
 ## Testing Strategy
@@ -735,7 +751,7 @@ pub(super) fn run_face_policy_phase(wiring: &mut RuntimeWiring, seat: GhostSeatI
 ### 結び付きのテスト
 
 - `balloon_face_agreement_tests.rs` に、奇数の面を含む集まり、4 つの側、途中の材料の入れ替えを足す。既定の面が 2 のまま `\b[99]` が断られた後に側が変わる列と、バルーンの切り替えの途中で側が変わる列も入れる。seriko の出した面と `num` が、同じ順の入力でいつも同じになることを確かめる（6.4）。
-- `balloon_face_policy_tests.rs`: 何も変わらない巡は 0 通、側が変わった巡は 1 通、送り手が無い巡の次に送ること（1.4、7.4）。
+- `balloon_face_policy_tests.rs`: 何も変わらない巡は 0 通、側が変わった巡は 1 通、送り手が無い巡の次に送ること（1.4、7.4）。側が変わったのと同じ巡に、表示層の面・定義・窓の大きさ・位置がそろうこと（3.1）。前の材料で選ばれた指令を捨て、バルーンの切り替えの途中では捨てないこと。
 - `ghost_session_balloon_side_boot_tests.rs`: 本物の起動を通し、全スコープの窓に側が在ること、`balloon_face_side_unknown` が 0 件であること、SHIORI だけの読み直しの後も側と頼んだ番号が残ることを確かめる。渡し忘れをここで見つける（1.5、1.6）。
 
 ### 実 GPU の足場のテスト
@@ -746,6 +762,7 @@ pub(super) fn run_face_policy_phase(wiring: &mut RuntimeWiring, seat: GhostSeatI
 - `dot_sakura` を左に出し、`\b[1]\0\s[0]` を再生して面 0 になること（8.2、2.2）。
 - `emo2-kakukaku` は配置の設定で右に、`claudia_vertical` は台本の `\![set,balloonalign,right]` で右に出し、面 0 の絵が出ること（8.3、4.1）。
 - 台詞の途中で側を変え、表示済みの文字が残ること（3.2）。
+- 台本の頭で `\![set,balloonalign,right]` を実行し、文字が最初に現れた巡の絵が奇数の面であること。動く面の検体でも、側の変化の後に前の面のコマが出ないこと（1.5）。
 - 動く面の検体（`crates/areka-emo-compose/tests/fixtures/animated-playback/balloon/`）を右に出し、面 1 のコマだけが出ること。
 - 既定の面が 2 のとき、最初に見えた巡の窓の大きさと位置が面 2 か 3 の決まりどおりであること（1.5、6.2）。
 - `dump_balloon` が選んだ面の絵を返すこと（2.6）。
@@ -781,7 +798,7 @@ pub(super) fn run_face_policy_phase(wiring: &mut RuntimeWiring, seat: GhostSeatI
 |---|---|---|---|---|
 | 1 | SSP が頭上・足元に出すときの面（1.3、8.7） | 偶数の面 | 奇数なら `prefers_odd` と 1.3。台本の番号のままなら `pick_in_pair` で番号の偶奇を使う。左右の設定で決まるなら、`BalloonFacePolicy` に左右の答えの欄を 1 つ足し、`FacePolicyPhase` がそれを入れる | 変わらない。3 つ目だけ、配る型の欄が増える |
 | 2 | 右に出した後の `num` と Status の `balloon(…)`（6.4、8.7） | 実際に出ている面 | 台本の番号なら、表の `Num` の答えを `requested` に替え、`status_report.rs` が番号を表から読む。選びは変えない。6.4 も直す | 変わらない |
-| 3 | 側が変わってから絵が替わるまでの巡の数 | 1 巡。上限は 2 巡 | 2 巡を超えるか、目に付くなら案 C を足す。材料を配る相が表の選んだ面をその場で表示層へ出し、大きさの照合と `settle_balloon_extent` をもう 1 度通す | 部品が 1 つ増える。型と配る道は変わらない |
+| 3 | 側が変わる巡に、前の絵が画面に一瞬でも見えないか（1.5、3.2） | 見えない | 可視性の相が先に見せた窓の、前の絵が見えるなら、位置の指令が待っている間はそのスコープの可視性の相を 1 巡見送る。直すのは `run_balloon_visibility_phase` の条件 1 か所 | 変わらない |
 | 4 | 既定の面が 2 のとき、最初に見えた瞬間の大きさと位置（6.2） | 正しい大きさと位置で現れる | 前の大きさが一瞬見えるなら、測りを選んだ面で行う（M2）。`measure.rs` に面の番号を渡し、側を決めた後でバルーンを測る | 起動の準備の順が変わる。選びの関数は変わらない |
 | 5 | どっとさくらのメニュー（8.5） | しっぽがさくらの方を向く | — | — |
 
@@ -803,20 +820,19 @@ pub(super) fn run_face_policy_phase(wiring: &mut RuntimeWiring, seat: GhostSeatI
 5. `balloon_default_face.rs`。2〜4 と並べて進められる。
 6. seriko の材料・選び直し・記録。2 の後。
 7. プロパティの表と、2 か所の一致のテスト。2 の後。6 と並べて進められる。
-8. 起動の先渡し・装着・材料を配る相。4〜7 の後。
-9. 足したスコープ・バルーンの切り替え・シェルの切り替え。8 の後。
-10. `balloon_extent.rs` と大きさの照合（6.2）。4 の後ならいつでもよい。`\b[2]` の今の崩れだけでも直り、単独で確かめられる。
+8. `balloon_extent.rs` と大きさの照合（6.2）。4 の後ならいつでもよい。`\b[2]` の今の崩れだけでも直り、単独で確かめられる。
+9. 起動の先渡し・装着・材料を配る相・遅れて届いた指令を捨てる決まり。4〜8 の後（相が `settle_balloon_extent` を呼ぶ）。
+10. 足したスコープ・バルーンの切り替え・シェルの切り替え。9 の後。
 11. 実物の検体のテスト、実機の確かめ、文書。
 
-8 までは、`FacePolicies` を送る所が無いので、本番の見た目は変わらない。
+9 より前は `FacePolicies` を送る所が無いので、面の選びは本番では変わらない。変わるのは、3 の設定ファイルの無い面の定義と、8 の位置の直しだけである。
 
-## Open Questions
+## 話し合いで決めたこと（2026-12-23・開発者「推奨どおり承認」）
 
-仮の決めで書いてある。設計の話し合いで確かめる。
-
-1. **側が変わってから絵が替わるまでの巡**: 1 巡遅れ、上限 2 巡とした。その間、位置は新しい側、絵は前の向きになる。
-2. **台本の頭の `\![set,balloonalign]`**: この命令は `\s` でキャラクターが現れた巡に当たる。同じ巡にバルーンの文字も現れると、前の側の絵が 1〜2 巡見えうる。1.5 の「初めて現れるとき」ではなく、3.2 の「側の変化」として扱った。気になるなら案 C で縮める。
-3. **`\![set,balloonalign]` の直後の `num`**: UI が当てるまで前の番号を答えるとした。左・右・頭上・足元だけ先に答える作りもできるが、`none` は先に答えられない。
-4. **`none` の左右**: 起動の側に固定せず、標準の位置を解き直したときに替わってよいとした。`\s` で前のスコープの幅が大きく変わった後などに、バルーンが反対の側へ移り、絵も替わることがある。位置が替わるのは今と同じで、この設計は絵を合わせるだけである。
-5. **ドラッグ中の側の変化**: 手で持っているバルーンの絵も替わるとした。
-6. **読めない `balloon.defaultsurface` の警告の数え方**: 同じ鍵がシェルとゴーストの両方で読めなければ 2 件とした。
+| # | 問い | 決め | 理由 |
+|---|---|---|---|
+| 1 | 側が変わったとき、絵をいつ替えるか | 位置と同じ巡に替える（案 C）。遅れて届いた指令は捨てる | 1〜2 巡遅れる案は、台本の頭で向きを決めたときに反対の向きの絵が見え、1.5 を満たさない |
+| 2 | `\![set,balloonalign]` の直後の `num` | UI が当てるまで前の面の番号を答える | 画面に出ている面と一致する。`none` は先に答えられず、語によって振る舞いを変えない |
+| 3 | `none` の左右が解き直しで替わること | 認め、絵も合わせて替える | 位置が替わるのは今の動きで、固定すると位置の決まりを変えることになる |
+| 4 | ドラッグ中に側が変わったとき | 絵は替え、窓は動かさない | 離した後の絵が設定と合う |
+| 5 | 読めない `balloon.defaultsurface` の警告の数 | 書かれたファイルごとに 1 件 | 直す場所が 2 つあると作者に伝わる |
