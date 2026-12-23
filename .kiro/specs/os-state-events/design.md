@@ -128,7 +128,9 @@ crates/areka-session/src/
 ├── seat_broadcast.rs              # 1 つの変化を、起きているゴースト全部へ配る口
 ├── seat_broadcast_tests.rs
 ├── os_events.rs                   # 据え付けと、列を汲む UI スレッドの系
-├── os_events_tests.rs             # 列から kanade の受信箱までの通し
+├── os_events_tests.rs             # 列から kanade の受信箱までの通しと、2 席の支え
+├── os_events_seat_tests.rs        # 席の場面の通し
+├── os_events_exit_tests.rs        # 終了と起動の場面の通し
 └── os_events/
     ├── outlet.rs                  # NoticeOutlet の実体・時刻つきの列・スリープの待ち
     ├── outlet_tests.rs
@@ -466,7 +468,7 @@ impl BatteryReader {
 | 今が取れない | 無し。前の値を保つ |
 | 前が無く、今が取れた | 無し。初めの値にする |
 
-- `BatteryReader` は `system_env::start` が 1 つだけ作り、World の資源に置く。UI スレッドの系と 2 つの起動の道は、どれも同じ物の写しを使う（起動の道は `boot_battery_source(world)` で受け取る）。だから「最初の 1 回だけ警告」（3.8）は、アプリ全体で 1 回になる。
+- `BatteryReader` は、`system_env::start` の直後・ゴーストを起こす前に、起動の側が `SystemEnv::instant()` から 1 つだけ作り、World の資源に置く（`system_env` は `os_events` を引かない）。UI スレッドの系と 2 つの起動の道は、どれも同じ物の写しを使う（起動の道は `boot_battery_source(world)` で受け取る）。だから「最初の 1 回だけ警告」（3.8）は、アプリ全体で 1 回になる。
 - 1 つの変化の Reference は、1 回の読みから作る（4.6）。
 - Reference0・1 は、分からなければ `-1`。残り時間は OS の秒のまま。Reference2 は `ac` の `Some(false)`＝`offline`・`Some(true)`＝`online`・`None`＝空。
 - **読み直し**: 電源の種類が変わり、同じ読みで `charging` が変わっていなければ、1 秒後と 3 秒後を期限にする。読み直しも上の表に掛ける。`charging` が変わったら残りをやめる。復帰を待つ間に期限が過ぎた分は、決まった後の 1 回の読みで済ませる。
@@ -631,7 +633,7 @@ fn screensaver_profile(&self) -> Result<ScreenSaverProfile, EnvError>;   // Inst
 
 - **始めるとき**: `git show origin/main:` で 4 つの隣の設計と実装の有無を見直す。`doc/ukadoc-coverage/ledger/shiori.toml` の 14 行の `owner` を本 spec にする。
 - **終わるとき**: 14 行に状態と根拠を書く。許す名前の 14 行の URL は `// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#<名前>:1` の形にする。`briefing.md` と `briefing-shiori.md` の件数を数え直し、`ukadoc-survey` の `report` → `report-summary` → `check` の順に走らせ、`cargo test -p ukadoc-survey` を通す。
-- **§8 に書くこと**: 送る細かさ・`Low` と `Critical` をたびに送ること・順・電池なしの値・`normal`／`auto` の決め方と 2 回目・スリープの直前の 1 秒・スクリーンセーバーの名前の形と最大 6 秒の遅れ・切り替えの順・ロック中の再生・隠れているゴースト・`backup` を使わないこと・33% と 5% ちょうどの扱い・予告なしに眠った後（電池切れなど）は、利用者が起こしてもたいてい `auto` になること。測った値か未確認かを添え、SSP と違う所はその違いも書く。
+- **§8 に書くこと**: 送る細かさ・`Low` と `Critical` をたびに送ること・順・電池なしの値・`normal`／`auto` の決め方と 2 回目・スリープの直前の 1 秒・スクリーンセーバーの名前の形と最大 6 秒の遅れ・切り替えの順・ロック中の再生・隠れているゴースト・`backup` を使わないこと・33% と 5% ちょうどの扱い・起動の途中の知らせが後から届きうる 2 つの短い間・予告なしに眠った後（電池切れなど）は、利用者が起こしてもたいてい `auto` になること。測った値か未確認かを添え、SSP と違う所はその違いも書く。
 
 ## 作る順とタスクの見込み
 
@@ -639,14 +641,14 @@ fn screensaver_profile(&self) -> Result<ScreenSaverProfile, EnvError>;   // Inst
 2. M1〜M10・A1〜A4 を測り、要件と設計を直す（1）
 3. 許す名前 14 行（1）・配りの口（1）
 4. 電池の判定（1）・モニターとセッションとスクリーンセーバーの判定（1）
-5. 向こうの窓へ足す登録・腕・出口（1）・`OsTracker` と UI スレッドの系（1）・スクリーンセーバーの刻みと読み（1）
+5. 向こうの窓へ足す登録・腕・出口（1）・`OsTracker`（1）・UI スレッドの系（1）・スクリーンセーバーの刻みと読み（1）
 6. kanade の相（1）・`BootHooks` と 2 つの起動の道（1）
 7. **ここで止まる**: M5〜M7 が測れて仮の答えのとおりなら進む。そうでなければ開発者の決めを待つ
 8. `SleepGate`（1）・登録と判定へのつなぎ（1）・スリープの待ち（1）
 9. 席の場面の通し（1）・終了と起動の並びの通し（1）
 10. 実機の確かめ（1）・台帳と §8（1）
 
-合計 **18**。20 を超えたらスクリーンセーバー（5 の 1 つと判定の一部）を切り出す。3 の 2 つ、4 の 2 つ、6 は並べて進められる。
+合計 **19**。20 を超えたらスクリーンセーバー（5 の 1 つと判定の一部）を切り出す。3 の 2 つ、4 の 2 つ、6 は並べて進められる。
 
 ## 設計の話し合いで決めたこと
 
