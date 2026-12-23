@@ -1,0 +1,22 @@
+{
+  "feature_name": "balloon-directional-offset-keys",
+  "created_at": "2026-12-23T11:09:12Z",
+  "updated_at": "2026-12-23T12:47:14Z",
+  "language": "ja",
+  "phase": "tasks-generated",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true
+}
