@@ -159,7 +159,7 @@ doc/ghost-master-folder.md     # 作者向けの文書
 
 1000 行の上限に近いファイル（`runtime.rs` 891・`reload.rs` 847・`update/desk.rs` 839・`boot_config.rs` 811）は、どれも引数の置き換えが主で、足す行は 20 行以内に収める。新しいテストは上の新しいファイルへ書く。
 
-テストの直し: 引数の型が変わるので、およそ 230 行を機械的に書き換える（`&root` を `&GhostHome::locate(&root)` にするなど）。期待する値は変えない。例外は `alert_tests.rs:131`・`:151` の 2 か所で、要件 7.1 が文を変える。
+テストの直し: 引数の型が変わるので、およそ 230 行を機械的に書き換える（`&root` を `&GhostHome::locate(&root)` にするなど）。期待する値は変えない。例外は 2 つ。`alert_tests.rs:131`・`:151` は、要件 7.1 が文を変える。`shiori_wiring_version_tests.rs:89`・`:131` は、`ghost_label` が「2 つ上」を見ることと呼び出しのつづりを固定しているので、入れ物を受け取る形に書き直す（返る名前 `dot_sakura` と、名前が取れないときの表示は変えない）。
 
 ## System Flows
 
@@ -327,7 +327,7 @@ impl GhostHome {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MasterChoice {
-    /// 新しい置き場のフォルダが無い。
+    /// 新しい置き場のフォルダが無い、または名前が `ghost`・`shell` なので見ない。
     Old,
     /// 新しい置き場のフォルダはあるが使えない。
     OldSkippedNew(SkipReason),
@@ -498,7 +498,7 @@ impl GhostSession {
 
 ## Testing Strategy
 
-どれも一時フォルダに足場を作る決定論のテストで、Linux でも Windows でも同じ結果になるようにする。
+新しい置き場の足場は、入れ物の名前を `ghost`・`shell` 以外にする（今の `icon_image_tests.rs`・`seat_icons_tests.rs` は `tmp/ghost` を入れ物にしているので、そのままでは `master` を見ない）。どれも一時フォルダに足場を作る決定論のテストで、Linux でも Windows でも同じ結果になるようにする。
 
 ### Unit Tests
 - `ghost_home_tests.rs`: 新しい置き場 4 状態 × 今までの置き場 3 状態の 12 通りを表で回し、`master()` と `choice()` を固定する（9.1）。`type` の値の大小・前後の空白・空の値も見る。

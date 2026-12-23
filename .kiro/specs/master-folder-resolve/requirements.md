@@ -16,7 +16,7 @@ brief で決まっていなかった点は、2026-12-23 の要件の討議で開
 - **入れ物**: ゴースト 1 体分のフォルダ（`<根>/ghost/<名>/`）、または劇 1 本分のフォルダ（`play/<名>/`）。
 - **新しい置き場**: `<入れ物>/master/`。
 - **今までの置き場**: `<入れ物>/ghost/master/`。
-- **新しい置き場が使える**: 新しい置き場に `descript.txt` があり、その `type` が `ghost` であること。
+- **新しい置き場が使える**: 新しい置き場に `descript.txt` があり、その `type` が `ghost` で、入れ物の名前が下の「使えない名前」でないこと。
 - **使えない名前**: 新しい置き場だけを持つゴーストのフォルダ名に使えない `ghost` と `shell`（大文字と小文字は区別しない）。
 - **master**: 2 つの置き場のうち、その入れ物で使うと決まったほうのフォルダ。
 - **根**: areka がゴースト・バルーン・シェルを探すフォルダ。並びで何本でも登録できる。
@@ -64,9 +64,9 @@ brief で決まっていなかった点は、2026-12-23 の要件の討議で開
 
 #### Acceptance Criteria
 1. When 入れ物の新しい置き場が使える（`descript.txt` があり、`type` が `ghost`）, the areka shall 新しい置き場を master とする。
-2. When 新しい置き場に `descript.txt` が無いか、`descript.txt` の `type` が無い・`ghost` でないとき、今までの置き場に `descript.txt` がある, the areka shall 今までの置き場を master とする。
+2. When 新しい置き場に `descript.txt` が無いか、`descript.txt` の `type` が無い・`ghost` でないとき、今までの置き場に `descript.txt` がある, the areka shall 今までの置き場を master とする。使えない名前の入れ物は 2.6 に従う。
 3. If 新しい置き場が使えず、今までの置き場にも `descript.txt` が無い, the areka shall 今までの置き場に `descript.txt` が無いときと同じに扱う（目録に出さない・起動できない）。
-4. If 新しい置き場の `descript.txt` があるのに読めない, the areka shall 今までの置き場へ移らず、今までの置き場の `descript.txt` が読めないときと同じ失敗として扱う。
+4. If 使えない名前でない入れ物で、新しい置き場の `descript.txt` があるのに読めない, the areka shall 今までの置き場へ移らず、今までの置き場の `descript.txt` が読めないときと同じ失敗として扱う。
 5. The areka shall ゴーストのフォルダにも劇のフォルダにも、同じ選び方を当てる。
 6. The areka shall 1 つの master を丸ごと使い、2 つの置き場のファイルを混ぜない。master に無いファイルを、もう一方の置き場から補わない。
 
