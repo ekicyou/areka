@@ -131,7 +131,7 @@ sequenceDiagram
 | 台本の値の着地 | `script_balloon.rs:542` | 預けない。反映ずみの拡大率で解き、続く組み直しが新しい大きさへ合わせる |
 | バルーンの大きさの着地 | `script_balloon.rs:650-651`（`runtime/frame/scale_text.rs:311`） | 待つ窓の報告は取り出されない（`scale_text.rs:267`）。片方だけ待つときは反映ずみの拡大率で解く |
 | ドラッグ中・離したときの基準 | `placement/follow/balloon_drag.rs:115`・記憶の分は `:286` | 反映ずみの拡大率で書く。今は新しい `DPI` を書くので、次の比が掛からない |
-| キーワードの位置の出し直し | `placement/follow/keyword_base.rs:143` | 待つ窓の大きさは変わらないので起きない |
+| キーワードの位置の出し直し | `placement/follow/keyword_base.rs:143` | 待つのがキャラクターなら大きさが変わらないので起きない。バルーンだけが待つときは今と同じに出し直す。台本のバルーンは、続く組み直しが標準で据える |
 | 表示倍率の変化 | `placement/reseed_scaling.rs:92`・`runtime/frame/display_scaling.rs:106` | 今も待ちが終わるまで始まらない |
 | シェルの切り替えの後の連動の読み直し | `runtime/frame/display_scaling.rs:218` | 待ちの間も `rescale_windows` を呼ぶが、書くのはバルーンの大きさだけである。続くシェルの操作（預けた分）が据え直すので、最後の位置は合う |
 | 上限による解き直し | `runtime/frame/dpi.rs:436` | 今も札のある窓を外す |
@@ -461,6 +461,14 @@ pub(super) fn settle_proceeding_windows<S: ScaleReportSource>(
 | 見えない窓の大きさを、相の中で出せるか | 出せる（`NativeExtent` は採寸で付く） | `drawn_extent` が見る大きさ |
 
 最初のタスクは、今のコードで拡大率の相の記録（窓・順・フレーム・札）を取ることである。拡大率の違う 2 枚のモニタが手元に無ければ、理由を書いて仮の答えのまま進め、最後の実機の確かめ（5.4）で一緒に見る。
+
+## 申し送り（次の棚卸へ渡すこと）
+
+| 相手の spec | 直す場所 | 直すこと |
+|---|---|---|
+| `balloon-directional-offset-keys` | `design.md` の「先に着いた方の決め（`balloon-offset-rescale-fix`）」と、`settle_surface_offset` の見送りの条件（SurfaceOffsetSettle） | キャラクターの札のほかに、`WaitingBalloonOps`（処理の待ちの間に預けた操作の列）が残っているスコープも見送る。バルーンだけが待つ間にシェルの切り替えを預けると、古い控えから差を取るためである |
+
+このウェーブでは自分の spec のフォルダの外を変えないので、相手の文書には書いていない。先にこの spec を実装したときは、相手の実装がこの条件を足す。相手が先なら、この spec の 4.5 のタスクが足す。
 
 ## 残る危うさ
 

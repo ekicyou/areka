@@ -597,7 +597,6 @@ pub(super) fn write_leftover_balloons(seat: GhostSeatId, world: &mut World); // 
 - 利用者が動かしたバルーンの標準の差は、控えの側を保って解く。
 - `reanchor_after_balloon_resize`（`script_balloon.rs`）の計算の形はこの spec では変えない。不具合（−435 のはずが −585）は残り、直すのは同 spec である。
 - 同 spec が値を 2 つに分けるときは、`settle_surface_offset` の順 3 を「標準の側だけに足す」に替える。先に向こうの設計が入ったら、こちらがその分け方に合わせる。
-- `settle_surface_offset` は、キャラクターの札のほかに、同 spec の `WaitingBalloonOps`（拡大率の処理の待ちの間に預けた操作の列）が残っているスコープも見送る。
 
 ## 文書の直し（実装のとき）
 
