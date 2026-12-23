@@ -1,6 +1,6 @@
 //! 運行表のパラレルの 1 本（入口の分け・相と帳簿に触らない開始・開始の中身の取り出し）。
 
-use super::{Action, State, take_talk_id};
+use super::{Action, Phase, State, TermCause, phase_label, take_talk_id};
 use crate::msg::ShioriOutcome;
 use crate::talk::{ScriptOrigin, StartTalk, TalkId, is_parallel_script};
 
@@ -33,6 +33,16 @@ pub(super) fn split_reply(
     }
 }
 
+/// 終了・切り替えの挨拶の返事がパラレルの 1 本: それを始め、続きの段を送らずに挨拶なしで降ろす相へ進む。
+pub(super) fn start_and_unload(mut state: State, script: String) -> (State, Vec<Action>) {
+    let (talk_id, start) = start(&mut state, script, ScriptOrigin::GHOST);
+    tracing::info!(target: "kanade", event = "parallel_greeting_unload", talk_id = talk_id.0, phase = phase_label(&state.phase), "終了・切り替えの挨拶の返事がパラレルの 1 本——流れを始め、挨拶なしで降ろす");
+    state.phase = Phase::Unloading {
+        cause: TermCause::CloseSilent,
+    };
+    (state, vec![start, Action::ShioriUnload])
+}
+
 /// 番号だけを取り、相・選択肢の帳簿・`prev_talk` に触らずに [`Action::StartParallel`] を作る。
 pub(super) fn start(state: &mut State, script: String, origin: ScriptOrigin) -> (TalkId, Action) {
     let talk_id = take_talk_id(state);
@@ -60,3 +70,7 @@ pub(super) fn start_of_mut(action: &mut Action) -> Option<&mut StartTalk> {
 #[cfg(test)]
 #[path = "parallel_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "parallel_greeting_tests.rs"]
+mod greeting_tests;

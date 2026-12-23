@@ -174,7 +174,7 @@
   - _Dispatch: standard — 受け付けの判定の順を入れ替えて分ける_
   - _Requirements: 3.8, 4.4, 7.1, 7.3, 7.8, 7.10_
 
-- [ ] 5.4 起動・終了・切り替えの挨拶の返事で分ける
+- [x] 5.4 起動・終了・切り替えの挨拶の返事で分ける
   - 挨拶の台本が返らなかったときの道へ進み、その 1 本を流れとして始める。段の在る挨拶では、続きの段（`OnBoot`・`OnClose`）を送らない。切り替えを譲った後の返事も同じに分ける
   - 起動・`OnFirstBoot`・終了・`OnCloseAll`・切り替え・`OnGhostChanging`・譲った後の返事のそれぞれで、進む相と返る取り出しを固定するテストが緑
   - _Boundary: ParallelEntry_
@@ -291,3 +291,4 @@
 - 5.1: 5.2 で `schedule/parallel.rs` の `start_if` の `expect(dead_code)` を消す。台本の記録の出どころは開始ごとに選ぶ（同じ一歩で列の台本が始まることがあるため）。利用者の中断 → `OnBalloonBreak` の返事がパラレルの 1 本 → 列の台本も始まる道は、5.2 で入口から確かめる。strict の印と送り手を後から書く所（`sstp.rs`・`steady_choice_script.rs`）は主のトークの開始だけを見ているので、`start_of_mut` へ替える（5.2・5.3）。
 - 5.2: `parallel::split_reply` は、パラレルの返事を「台本なし」と `StartParallel` に分ける。5.4 の挨拶の返事にも使える。出どころは `ScriptOrigin::GHOST` なので、頼み手の出どころが要る 5.3 は `start_if` を直に呼ぶ。`steady.rs` は 954 行。areka crate 全体は同じコードで 2200 件緑。
 - 5.3: `Tag` つきのパラレルの札は、5.5 までは `sstp::on_send` の早い戻りで捨てている（知らせは出ない）。5.5 はその戻りの前で札を覚え、`a_tagged_parallel_decides_nothing_on_arrival` に札を持っていることの確かめを足す。`OnHostComplete` の返事は、設計の条件（相が生きている）どおり、終了・切り替えの保留の間でも始まる。areka crate 全体は同じコードで 2200 件緑（その後の変更はコメントだけ）。
+- 5.4: 段の在る挨拶は続きの段を送らないので、`split_reply` でなく `start_if`／`start_and_unload` を使う。記録 `parallel_greeting_unload` と `change_yielded_parallel_start` を足した（今の記録は「204」と書いているため）。areka crate 全体は同じコードで 2200 件緑。
