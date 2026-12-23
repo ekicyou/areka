@@ -17,6 +17,7 @@
   - _Boundary: DissolveDraw_
   - _Dispatch: standard — 試しの描き方を 2 つ組み、測った値を設計の表と照らす_
   - _Requirements: 3.6, 3.7_
+  - _Blocked: 案 B も案 B' も WARP と実機の GPU の両方で外れた（`verification/probe.md`）。設計に無い案 B''（256 画素の格子）を採るかどうかの、開発者の決めを待つ_
 
 - [ ] 2. 点を外形の左上から数えて描く
 
