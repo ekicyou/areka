@@ -64,7 +64,7 @@
 5. When interval が `never` 以外の、再生できるアニメーションが `\i` で指されたとき, the areka shall それも 1 回始め、そのアニメーションが自動で始まる決まりは変えない。（仮定 A1）
 6. When 再生中のアニメーションが `\i` でもう一度指されたとき, the areka shall 最初の pattern からやり直す。（仮定 A2）
 7. When 1 つの台本に `\i` が続けて書かれているとき, the areka shall 書いた順に全部を始め、`exclusive` の決まりが止める物のほかは、先に始めた再生を止めない。
-8. The areka shall 着せ替え・`always`・当たり判定に乗っている間だけ動くアニメーションが `\i` で指されたとき、呼び出しの `start` で指されたときと同じに扱う。（仮定 A1）
+8. The areka shall 着せ替え・`always`・当たり判定に乗っている間だけ動くアニメーションが `\i` で指されたとき、呼び出しの `start` で指されたときと同じに扱う。着せ替えが無効なアニメーションも同じで、3.1 の警告の対象にしない。（仮定 A1）
 9. The areka shall `\i` で台本を待たせず、後ろの文字と命令の時刻を変えない。
 10. While interval が `never` のアニメーションがどこからも呼ばれていないとき, the areka shall それを再生しない。
 
@@ -144,7 +144,7 @@
 1. When `\i[ID]` を持つ台本を `check_script` で調べるか、厳しい検査を付けて再生したとき, the areka shall それを知らないタグとしても、受け手の無い命令としても報告しない。
 2. The areka shall `\e` で `yen-e` を起こすための内部の知らせを、`check_script` の答えにも厳しい検査の記録にも出さない。
 3. When `\i` か `\e` でアニメーションを始めたとき, the areka shall スコープ・アニメーションの番号・始めた時刻・きっかけの種類を、調べるときの水準の記録に残す。
-4. The areka shall `yen-e` を採ったことを、`talk`・`runonce`・`periodic` と同じ形で、シェルの読み込みごとに 1 回記録する。
+4. The areka shall `yen-e` を採ったことを、`talk`・`runonce`・`periodic` と同じ形で、シェルを読み込むときにアニメーション 1 本につき 1 件記録する。
 5. The areka shall `\i` も `yen-e` も使わないゴーストとシェルで、絵・再生の時刻・記録を変えない。
 
 ### Requirement 9: 確かめと文書
@@ -154,8 +154,9 @@
 1. The areka shall 要件 1〜8 の働きを、実際の時計に頼らず時刻を渡すテストで判定できるようにする。
 2. The areka shall 1 フレームの途中の時刻に来た `\i` と `\e` でも、来た時刻をそのまま再生の始まりにする。
 3. When 実装を終えるとき, the 開発者 shall Windows の実機で、検体 `emily4` の `\s[20]\i[61]` で看板が出ることと、`yen-e`・`never`・名前を持つ面を足した検体で要件 1・2・5 の働きを確かめる。
-4. When 実装を終えるとき, the 開発者 shall 網羅台帳の `yen-e`・`never`・`animation*.name`・`\i[ID番号]` の 4 行の状態と備考を、着地したときの動きに合わせて直す。（仮定 A12）
+4. When 実装を終えるとき, the 開発者 shall 網羅台帳の `yen-e`・`never`・`animation*.name`・`\i[ID番号]` の 4 行を、着地したときの動きに合わせて直す。`never` の行はもう「実装済み」なので、台本から呼ぶ口が無いと書いた備考だけを直す。（仮定 A12）
 5. When 実装を終えるとき, the 開発者 shall 正典が書いていない所の決め（「仮定」のうち承認されたもの）を `doc/COMPAT_ARCHITECTURE.md` の §8 に書き、`yen-e` を含む組み合わせを動かさないと書いた今の記述を直す。
+6. When 実装を終えるとき, the 開発者 shall `doc/ssp-mcp/areka-tools.md` の、`\i` を知らないタグの例に挙げた行を別のタグの例に替える。
 
 ## 仮定
 
