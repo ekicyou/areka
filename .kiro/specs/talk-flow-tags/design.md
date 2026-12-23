@@ -92,7 +92,7 @@ graph TB
 | 3 | 1 字のずれは、合図 `\_s` を受けた所で「次の字は塊の頭から」にしてそろえる | 追記の仕組みがそのまま使え、受け手に区間の状態が要らない | 式を変える（区間の外の台本も変わる） |
 | 4 | 「折り返さない」は字の項目の欄 `no_wrap` に持つ | 先読みの照合、追記の切り、場所ごとの違いが追加なしで合う。直し忘れをコンパイラが知らせる | 入切の項目を足す。字ごとの列を別に持つ |
 | 5 | 停止は場所ごとの `PlaceScroll` に持ち、台本の終わりで「届いた字の数まで」の保留に替える | 終わりと同じフレームの最後の字でも、中断の後に現れる残りの字でも動かない | 提示の後に解く（中断の後の字で動く） |
-| 6 | `\4`・`\5` は、行き先を画面の座標で求めて今の瞬時の移動へ渡す | 吸着、バルーンの追従、動いている途中の移動の扱いが `\![move]` と同じになる | 移動の処理をもう 1 つ書く |
+| 6 | `\4`・`\5` は、行き先を画面の座標で求め、今の位置との差を今の瞬時の移動へ渡す | 吸着、バルーンの追従、動いている途中の移動の扱いが `\![move]` と同じになる | 移動の処理をもう 1 つ書く |
 | 7 | `\4`・`\5` は預からない | 要件 5.11・5.12。当てる時点の画面だけで決まる | `\![move]` と同じに預かる（後で突然動く） |
 
 ### Technology Stack
@@ -152,13 +152,14 @@ crates/areka/src/runtime_tests/talk_flow_tests.rs        # 台本から字・窓
 | `areka-runtime/src/move_cue_place.rs` | 374 → 374 | `window_rect` を `pub(crate)` にする |
 | `areka-runtime/src/frame.rs` | 608 → 610 | `partner_step` の宣言 |
 | `areka-runtime/src/frame/move_hold.rs` | 562 → 582 | `Partner` を預からない。`ShownRatioSource::visible` |
-| `areka-runtime/src/frame/drain_resnap.rs` | 973 → 977 | 腕 1 つ（`partner_step` を呼ぶだけ） |
+| `areka-runtime/src/frame/timed_window.rs` | 658 → 680 | 着いている移動を先に着かせる口 `settle_until` |
+| `areka-runtime/src/frame/drain_resnap.rs` | 973 → 979 | 腕 1 つ（`partner_step` を呼ぶだけ） |
 | `areka-runtime/src/consumer_ledger.rs`・`consumer_ledger_test_support.rs` | 462 → 474・192 → 206 | 表の 5 行と見本 |
 | `areka/src/mcp/check_script_judge.rs` | 155 → 178 | 新しい命令の腕、`\e` より後ろの閉じ忘れを出さない |
 | `areka/src/runtime_tests/spine.rs` | 779 → 781 | テストの登録 |
 
 - `compile.rs` は、設計済みの `range-choice-tag`（+93）・`backlog-canon-store`（+38）・`balloon-inline-image`・`check-script-arg-checks`・`sakura-time-critical`（各 13〜20）が全部先に入ると 925 行前後になる。着手時に 950 行を超える見込みなら、選択待ちの時間の読み（`choice_timeout_of`〜`parse_choice_timeout`・約 70 行）を新しい `choice_timeout.rs` へ移してから始める。
-- `drain_resnap.rs` は `balloon-canon-residue` も触る。4 行より多くは足さない。
+- `drain_resnap.rs` は `balloon-canon-residue` も触る。6 行より多くは足さない。
 - `TextItem::Glyph { text }` と書くテストは 13 か所（emo-text 9・ほかのクレート 4）ある。`..` を足す。
 
 文書と台帳は「Documents and Ledger」に書く。
@@ -339,6 +340,7 @@ pub const STEP_CLOSE_TAG_CARRIER: &str = "\\5";
 Token::Verbatim { tag: VerbatimTag, text: String, closed: bool }
 ```
 
+- `NO_ARG_TAGS` から `_?`・`_!` を外す（`scan` が先に読むので届かない）。
 - `scan` は `\_?`（`\_!`）を見たら、同じ 3 文字が次に現れる所までを原文のまま `text` にする。範囲は始めの `\` から閉じの終わりまで。閉じが無ければ入力の末尾までで `closed` は偽。
 - 探すときは `\\` と `\%` を 2 文字の組として飛ばす。`\\_?` の中の `\_?` は閉じにならない（**仮定**。測り M8）。
 - 閉じた区間が空なら、トークンを出さない。閉じの無い区間は、空でも出す（印を運ぶため）。
@@ -356,7 +358,7 @@ Token::Verbatim { tag: VerbatimTag, text: String, closed: bool }
 | `\__w`・`\__w[]`・`\__w[-1]`・`\__w[abc]` | `Unreadable` | `ArgumentRefused` |
 | `\__w[animation,…]` | 今と同じ `Raw` | `UnknownTag` |
 
-- 数は `\_w`・`\p` と同じ `parse::<u64>()`・`parse::<u32>()` で読む。
+- 数は `\_w`・`\p` と同じ `parse::<u64>()`・`parse::<u32>()` で読む。`u64` に収まらない数は読めない引数とする。
 - 実装した腕の上に、正典の URL の行（`// ukadoc: …`）を置く。台帳の検査が根拠として読む。`\_?`・`\_!` の行は `Verbatim` の腕の上に置く。
 
 ### 組み立て（`areka-sakura`）
@@ -418,7 +420,7 @@ pub(crate) fn warn_unclosed_verbatim(reads: &[Read]);
 | `Text` が空（閉じの無い空の素通し） | 合図を出さない |
 
 - 走査の終わりで区間が開いていれば、引数の無い `SYNC_TAG_CARRIER` を補う。置く所はアンカーの補いの隣で、選択待ちの区切りより前。
-- 合図 `\_s` と `\_n` は、それだけでは台本を空でなくしない（`\_n\_n\e` だけの台本が前の台詞を消さない。今と同じ）。`backlog-canon-store` の `voice_marks` と同じ条件（合図がこの種類だけなら列を空にし、strict の控えの位置も空にする）で数える。`\4`・`\5`・`autoscroll` だけの台本は、ほかの `\!` と同じに前の台詞を消す。
+- 合図 `\_s`（`SyncSpeech` の腕が一緒に出す名指しの合図も含む）と `\_n` は、それだけでは台本を空でなくしない（`\_n\_n\e` だけの台本が前の台詞を消さない。今と同じ）。`backlog-canon-store` の `voice_marks` と同じ条件（合図がこの種類だけなら列を空にし、strict の控えの位置も空にする）で数える。`\4`・`\5`・`autoscroll` だけの台本は、ほかの `\!` と同じに前の台詞を消す。
 - `surface_follows` の「時間を使う命令」に `WaitFromBase(Until(_))` を足す。
 - strict の控えは合図の数で数えるので、1 つの命令から 2 つ以上の合図を作っても合う。
 
@@ -473,7 +475,9 @@ pub struct TextLayerState { /* … */ no_wrap: bool }                // 層に 1
 |---|---|
 | `segment_plan`・`BreakMemo::plan` | `no_wrap` の字で run を閉じ、次の run をその字の後ろから始める。塊は作らない |
 | `Scan::glyph` | `no_wrap` なら ③ と ③' の両方を飛ばし、`seg_remaining` を 0 にして今の行に置く。判定は `WrapPlan` の枝の前に置く |
+| `BreakMemo` の次の run | 折り返さない字も番号を 1 つ使うので、`next_glyph() + 1` から始める（改行の腕の `next_glyph()` と違う） |
 | `rest_of_run` | `no_wrap` の字で止まる（境目の `tail` に入れない） |
+| `start_append` | 残した最後の字が `no_wrap` なら `Seam` を置かない（`balloon-inline-image` の「塊を終わらせる項目が最後なら置かない」に合わせる。配置は置いても変わらない） |
 
 - 区間の後の字は新しい塊の頭なので、今の判定がそのまま働く。行が折り返しの位置を超えていれば次の行へ送られる（3.6）。
 - 描画範囲の外の字は、面の大きさで切れる。余白つきの面では、止まっている字は `cut_to`（`viewbox_diff.rs:115`）が両方の軸で切る。
@@ -513,7 +517,7 @@ impl TextLayerRuntime {
 | 関数 | 止まっている間 |
 |---|---|
 | `observe_visible(count)` | 手動の位置を捨てない。`Ending` で `count > until` なら `Off` にして、今の決まりで捨てる |
-| `window_for` | 手動の位置が無ければ、先頭から `glyphs` 字までを含む行だけで求めた自動の先頭の行（字が無ければ 0）を手動の位置にする。手動の位置が自動の先頭以上なら、自動の先頭に合わせて自動の範囲を返す。`Ending` で見える字が `until` に着いたら `Off` にする |
+| `window_for` | 手動の位置が無ければ、先頭から `glyphs` 字までを含む行だけで求めた自動の先頭の行（字が無ければ 0）を手動の位置にする。その時の自動の範囲が字の下がりの分だけ寄っていれば（`slide_ink_inside`）、寄せた送りの量を装置の画素の整数で一緒に覚え、同じ行に居る間はその量で描く（止めた後にあふれても数 px 戻らない。利用者が送ったとき、拡大率が変わったとき、手動の位置を捨てたときに忘れる）。手動の位置が自動の先頭以上なら、自動の先頭に合わせて自動の範囲を返す。`Ending` で見える字が `until` に着いたら `Off` にする |
 | `step` の新しい側 | 自動の先頭で止まり、手動のまま残る |
 | `forget(Cleared)` | 手動の位置を捨て、`On` の `glyphs` を 0 にする。`Ending` は `Off` にする |
 | `forget`（ほかの理由） | 手動の位置を捨てる。`On` は残り、次の提示で `glyphs` から求め直す。`Ending` は `Off` にする |
@@ -522,7 +526,7 @@ impl TextLayerRuntime {
 - `marker_visibility` の下の矢印は「手動の位置が自動の先頭より前」に、`has_hidden_lines` は「自動の先頭が 0 より大きい」に替える。`Off` では手動の位置がいつも自動の先頭より前なので、どちらも今と同じ答えになる。
 - `disable`: 層の印を立て、文字の状態を持つ全部の場所を、合図の発火時刻に見える字の数で `hold` にする。先に届いた字だけが状態に在るので、同じ時刻の後ろの字は数に入らない。印が立っている間に初めて提示する場所は `held_from_start` で始める。
 - `enable`: 印を倒し、全部の場所を `drop_hold` にして手動の位置も捨てる。止まっていなくても同じに働く。
-- 台本の終わり: `release_talk` が印を倒し、`On` の場所を `end_hold(届いている字の数)` にする。中断と置き換えでも同じ印 `TalkEnded` が届く。
+- 台本の終わり: `release_talk` が印を倒し、`On` の場所を `end_hold(届いている字の数)` にする。印が立っていて、まだ 1 度も提示していない場所（最初の字と終わりが同じフレームに入った場所）は、`Ending { glyphs: 0, until: 届いている字の数 }` で作る。中断と置き換えでも同じ印 `TalkEnded` が届く。
 - `ClearAll` は印を倒し、`drop_hold` の後に今の `forget_all_manual` を呼ぶ。`begin_append` は印を倒して `drop_hold` だけを呼ぶ（手動の位置は、字が増えたときに今の決まりで捨てられる）。
 - 第 2 引数が `disable` でも `enable` でもなければ、警告 `autoscroll_unreadable` を残して何もしない。
 - `PlaceScroll` は描き直しの鍵に値で入っているので（`actor_frame_whole.rs:165`）、鍵は足さない。
@@ -543,7 +547,7 @@ trait ShownRatioSource {
 ```
 
 - `MoveCueSink` が運搬名 `\4`・`\5` を選び、`Partner` を今の線へ送る。
-- `release_ready` は `Partner` を取り出したら、ほかの判定より先に「今当てる」列へ入れる。同じ巡の指令とは台本の順を保つ。前の巡から預かっている指令は追い越す。追い越す相手は、表示を待つ窓に関わる移動（当の窓が出ていなければ `\4` は捨てられる）か、既定の位置の答えを待つ並べ直し（後で全部の窓を置き直す）だけなので、残る結果は変わらない。
+- `release_ready` は `Partner` を取り出したら、ほかの判定より先に「今当てる」列へ入れる。同じ巡の指令とは台本の順を保つ。前の巡から預かっている指令は追い越す。そのため、まだ出ていない別の窓を基準にした移動（`\0\![move,…,--base=2]\4` など）や、既定の位置の答えを待つ並べ直しが先に預かられていると、後から当たるそちらの位置が残り、`\4`・`\5` の結果は消える。要件 5.11・5.12（着いた時点で決め、後から当てない）を優先した結果で、`research.md` と互換の記録に残す。
 - 本番の `visible` は `EmoPresenter::target_visible` を読む（隠れた窓は偽）。
 
 #### PartnerStep と PartnerApply（`frame/partner_step.rs`）
@@ -570,8 +574,11 @@ pub(super) fn apply_partner_step<S: ShownRatioSource + ?Sized>(
 
 - 端で止める: 左へは `min(作業領域の左端, 今の左端)` より左へ行かない。右へは `max(作業領域の右端 − 自分の幅, 今の左端)` より右へ行かない。すでに超えていれば、外の側へは動かず、引き戻しもしない。
 - 中心は「左端＋右端」の和で比べる（割り算の丸めを入れない）。
+- 動いている途中の窓: 位置の指令の取り出し（`frame.rs:310`）は、時間つきの移動を進める相（同 314）より前に走る。`\0\![move,-300,,1000]\1\5` のように、移動の終わりと同じ時刻に着いた `\5` が途中の位置を読まないよう、矩形を読む前に、自分と相手の両方のスコープで `TimedWindows::settle_until(…, scope, stamp.fire_time)` を呼ぶ。この口は、その時刻までの指令を始め（今の `begin_due`）、着いている移動（今の `arrived`）を着かせる。まだ終わっていない `\![moveasync]` は、今の位置で計算する。
 - 適用: 2 つの窓の矩形（`window_rect`）、両方の `visible`、動く窓の作業領域（`work_area_for_window`）を集める。どれかが無ければ、理由（`self_hidden`・`partner_hidden`・`no_window`・`no_work_area`）を `partner_step_skipped` として `info!` で残して終える。上限を越えるスコープも窓が無いのでここへ来る。
-- 行き先は `MoveDirective { x: Px(左端), y: Fix, base: Global, 参照点はどちらも left.top, ignore_sticky_window: true }` にし、拡大率 1・同期・知らせなしで、今の `instant_move` へ渡す。基準が画面の原点で拡大率が 1 なので、物理 px のまま届く。`move_applied` の記録の `k` は 1 になる。
+- 行き先は `MoveDirective { x: Px(目標の左端 − 今の左端), y: Fix, base: Me, 参照点はどちらも left.top, ignore_sticky_window: true }` にし、拡大率 1・同期・知らせなしで、今の `instant_move` へ渡す。拡大率が 1 なので、差は物理 px のまま届く。`move_applied` の記録の `k` は 1 になる。
+- 基準を `Global` にしない理由: 絶対の位置へ書いた軸では、`land_move` の `rebase_shift_axes` が面の `move` のずれを当て直す。`window_rect` の位置にはそのずれが入っているので、二度数えて行き先がずれる。
+- `\![set,alignmenttodesktop,left]`・`right` で左右の端に吸い付いた窓は、`\![move]` と同じく横へ動かない。
 
 #### CommandLedger
 
@@ -631,12 +638,12 @@ pub(super) fn apply_partner_step<S: ShownRatioSource + ?Sized>(
 - **素通しの区間**（`lexer_verbatim_tests.rs`）: 7.1〜7.3・7.5・7.7・7.8 の例。`%username` が `substitute_system_vars` で置き換わらない。`\\_?` で閉じない。`\_?\C\_?` は追記にならない。`\q[ID]\_?[題]\_?` は旧形にならない。
 - **命令と印**（`decode_talk_flow_tests.rs`）: 上の綴りの表の全部の行。閉じの無い区間の範囲が、前の字を含まない（8.3）。
 - **話し手と基準**（`talk_flow_tests.rs`）: 開く・閉じる・組を替える・空の組（2.1・2.8・2.9・2.13）。残りの計算と飽和（4.1・4.2・4.5）。
-- **合図の列**（`compile_talk_flow_tests.rs`）: 「同時発話の区間」の表。`offset` が人数で変わらない（2.4）。相手の表の全部の行（2.5・2.6）。組の外のスコープ、スコープの切り替え（2.3・2.7）。`\_s[0,2,3]` の名指し（2.11）。`１\_w[1000]２\__w[2500]３` で「３」が 2,500 ms、`\__w[clear]\__w[500]` で 500 ms（4.1・4.5）。`\c` と `--event` の後（4.6・4.10）。`\_n\_n\e` が空の表になる。strict の控えの位置（8.6）。
+- **合図の列**（`compile_talk_flow_tests.rs`）: 「同時発話の区間」の表。`offset` が人数で変わらない（2.4）。相手の表の全部の行（2.5・2.6）。組の外のスコープ、スコープの切り替え（2.3・2.7）。`\_s[0,2,3]` の名指し（2.11）。`１\_w[1000]２\__w[2500]３` で「３」が 2,500 ms、`\__w[clear]\__w[500]` で 500 ms（4.1・4.5）。`\c` と `--event` の後（4.6・4.10）。`\_n\_n\e` と `\_s[0,2]\_s\e` が空の表になる。strict の控えの位置（8.6）。
 - **字の時刻**（`state_reveal_tests.rs`・`areka-seriko` の `talk_tests.rs`）: `\0\![*]\_sあい\_s` と、区間の中の `\q` の後で、2 人の時刻が等しい。文字の層と口の動きの答えも等しい（2.3・2.12）。
 - **折り返さない**（`layout_hard_limit_tests.rs`・`layout_seam_tests.rs`・`segment_grow_tests.rs`・`state_append_tests.rs`）: 1 字ずつと文節の両方、横書きと縦書き 2 方向で 1 行のまま（3.1）。`\n`・`\_l`（3.2）。区間の終わりの 2 通り（3.6）。伸ばした計画と `segment_plan` の答えが同じ。追記の後も行が変わらない（1.4）。見える数を 1 つずつ増やしても字が動かない（3.8）。
 - **押せる範囲と動き**（`choice_tests.rs`・`actor_fade_tests.rs`）: はみ出した選択肢の行が描画範囲で切れる（3.5）。遠辺を超えた字に動きが付かない（3.3）。
-- **送りの停止**（`scroll_marker_tests.rs`・`actor_scroll_tests.rs`・`actor_held_tests.rs`）: 止まっている間の表の全部の行。同じフレームで終わりと最後の字が来る（6.7）。中断の後に残りの字が現れる。`\c`（6.8）、`enable`（6.6）、追記（6.9）、止めた後に初めて使う場所（6.2）、読めない引数（6.10）。`Off` の今のテストは変えずに通る。
-- **行き先**（`partner_step_tests.rs`）: 上の表の行ごと、奇数の幅、左右の端、すでに端を超えた窓、負の座標の画面（5.1〜5.5・5.10）。隠れた相手と窓の無い相手では動かず、後から表示しても動かない（5.11）。組に入っていても相手が動かない（5.8）。
+- **送りの停止**（`scroll_marker_tests.rs`・`actor_scroll_tests.rs`・`actor_held_tests.rs`）: 止まっている間の表の全部の行。同じフレームで終わりと最後の字が来る（6.7）。中断の後に残りの字が現れる。`\c`（6.8）、`enable`（6.6）、追記（6.9）、止めた後に初めて使う場所と、提示の前に台本が終わった場所（6.2・6.7）、字の下がりで寄った範囲が止めた後に動かないこと（6.1）、読めない引数（6.10）。`Off` の今のテストは変えずに通る。
+- **行き先**（`partner_step_tests.rs`）: 上の表の行ごと、奇数の幅、左右の端、すでに端を超えた窓、負の座標の画面（5.1〜5.5・5.10）。隠れた相手と窓の無い相手では動かず、後から表示しても動かない（5.11）。組に入っていても相手が動かない（5.8）。時間つきの移動の終わりと同じ時刻に着いた `\4`・`\5` を、自分が動いていた場合と相手が動いていた場合で（5.12）。面の `move` のずれが当たっている窓（5.1・5.2）。
 - **検査**（`check_script_judge_tests.rs`・`strict_tests.rs`・`strict_judges_tests.rs`）: 8.1〜8.6・8.8 の台本。文書の表との突き合わせ。
 
 ### 層をまたぐテスト（`talk_flow_tests.rs`）
@@ -649,7 +656,7 @@ pub(super) fn apply_partner_step<S: ShownRatioSource + ?Sized>(
 
 ### 直す今のテスト（10.4）
 
-`research.md` 13 節の 5 か所と、`TextItem::Glyph { text }` の 13 か所。`compile_anchor_tests.rs:111` の `\_n` は、まだ持ち主の無い `\__t` に替える。
+`research.md` 13 節の 5 か所と、`TextItem::Glyph { text }` の 13 か所。加えて字句のテスト 3 か所（`lexer_bare_tag_tests.rs:54・56`、`lexer_word_boundary_tests.rs:200` の `_!`・`_?`）を `Token::Verbatim` の期待に直す。`compile_anchor_tests.rs:111` の `\_n` は、まだ持ち主の無い `\__t` に替える。
 
 ### 実機の確かめ（10.7）
 
@@ -663,6 +670,8 @@ pub(super) fn apply_partner_step<S: ShownRatioSource + ?Sized>(
 | 同 `diagnostic-rows` | 閉じの無い `\_?`・`\_!` の 2 行と、読めない `\__w`・`\_s` の 2 行 | 8.3, 8.4 |
 | 同 ⑷ | `\![set,autoscroll,…]` の第 2 引数と、`\e`・`\-` より後ろの閉じ忘れを診ないこと | 8.3, 8.7 |
 | `doc/ukadoc-coverage/ledger/sakura-script.toml` | 9 行を `implemented`・持ち主 `talk-flow-tags`、注記を今の動きに。`\_s` は別名のまま。数の表と報告は同じフォルダの `README.md` の手順で作り直す | 9.1, 9.3 |
+| `.kiro/specs/backlog-canon-store/` の `design.md`・`tasks.md` | 相手がまだ実装されていないときだけ。下の「1 行の形」と、`\_s`・`\_n` を `voice_marks` に数えることを、相手のタスクとして書き足す（申し送りの漏れを防ぐ） | 2.10 |
+| `.kiro/specs/click-wait-tag/` の `tasks.md`（無ければ `brief.md`） | 相手がまだ実装されていないときだけ。`\x` の腕の 1 行とテストを書き足す | 4.7 |
 | `doc/COMPAT_ARCHITECTURE.md` §8 | 決定 1〜16 のうち正典が黙る点を、根拠と「SSP で測ったか」を付けて表にする。263 行目の「所有先未定」から `\_n`・`\_s`・`\_?`・`\_!` を外す | 9.2 |
 
 点を足すコミットで、文書の表と数も一緒に変える（`strict_judges_tests.rs` が表を読む）。
@@ -708,7 +717,7 @@ pub(super) fn apply_partner_step<S: ShownRatioSource + ?Sized>(
 | 5 | `\_n`（状態 → 区切り → 配置と動き） | 3 | 2 の後。7 と並べられる |
 | 6 | `autoscroll`（純粋な決まり → 口 → 終わりと追記） | 3 | 5 の後（同じクレートの `actor.rs`・`state.rs` を触る） |
 | 7 | `\4`・`\5`（計算 → 受け口と預かり → 適用） | 3 | 2 の後。5・6 と並べられる |
-| 8 | 検査の文書、バックログの行（相手が先に着地していたとき） | 2 | 3 の後 |
+| 8 | 検査の文書、バックログの行（相手が先に着地していたら広げ、まだなら相手のタスクへ書き足す） | 2 | 3 の後 |
 | 9 | 層をまたぐテスト、台帳と互換の記録、実機 | 3 | 最後 |
 
 ## 仮定（設計の討議で確かめる点）
