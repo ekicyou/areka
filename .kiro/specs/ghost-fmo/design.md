@@ -458,7 +458,7 @@ const RETRY: Duration = Duration::from_secs(1);
 | 出来事 | レベル | 載せる値 | 要件 |
 |---|---|---|---|
 | `fmo_opened` | info | 名前・新しく作ったか | 7.1 |
-| `fmo_unavailable` | warn | 名前・理由 | 7.1, 4.3 |
+| `fmo_unavailable` | warn | 名前・理由・ゴーストがこの一覧に載らないこと | 7.1, 4.3 |
 | `fmo_rows_written` | info | 名前・載せたゴーストの名前と識別 ID。顔ぶれか窓の番号が変わったときだけ | 7.2 |
 | `fmo_surfaces_written` | trace | 名前 | 7.2 |
 | `fmo_row_skipped` | warn | 名前・ゴースト・要る大きさと残り | 7.3, 4.1 |
@@ -546,7 +546,7 @@ pub(crate) fn finish(world: &mut World, budget: WaitBudget);
 | `ghost-communicate` | `ghost_lineup::changed`・`LineupState`・`LineupUpdate` | **必ず先。**本 spec は `changed` の先頭に 1 行足し、出口の並びで `hwnd` を前に置く |
 | `currentghost-property-others`・`shell-descript-default-surface` | `ShownSurfaces` | 読むだけ。中の作りが変わっても直さない |
 | `surface-restore-event`・`dressup-change-events` | 出口の並び・`is_round_trip`・`KanadeMsg`・`actor.rs` の行数 | `dressup::settle` の後に `windows::settle` を置く。漏れなく書く `match` に互いの腕を足す |
-| `makoto-dll-host` | `modules`・`session_end.rs` | `makoto-ghost:running`・`makoto-shell:running` を足す |
+| `makoto-dll-host` | `modules`・`session_end.rs` | `makoto-ghost:running`・`makoto-shell:running` を足す。同 spec が先に着地していれば、本 spec で書く |
 | `property-catalog-lists` | `ghost_session_runtime.rs`・`seat_closing.rs` | 行を並べるだけ |
 | `shell-companion-balloon`・`balloon-delete` | `ghost_reset` からの読み直し | 直す所は無い。切り替えと同じ道を通るので、`load` が増える |
 | `double-boot-guard` | `areka-session.txt`・`cli/`・`main.rs`・`session_end.rs` | 束縛は合わせて作り直す。`fmo::start` は見張りを取った後に置く。見張りを画面の前に手放す所では、FMO の待ちも済ませる |
@@ -565,7 +565,7 @@ pub(crate) fn finish(world: &mut World, budget: WaitBudget);
 2. **残った組**（同）: 窓の持ち主が同じ番号・違う番号・窓が無い・`hwnd` の行が無い・自分と同じ番号の古い組・識別 ID が areka の形でない組（3.5）。
 3. **大きさ**（同）: ちょうど 65,531 バイトは入り、1 バイト超えると組が丸ごと消える。2 番目が入らず 3 番目が入る。文字コードの違いで片方だけ入らない（4.1、4.2）。
 4. **YAYA の読み方**（同）: 検体の辞書の手順（CR+LF で分ける・最初の `.` で切る・自分の番号を除く・語で捨てる）をテストの中に写し、書いた中身から相手の名前だけが取れる。読み直しの後の全文が前と違う（2.3、5.4）。
-5. **`hwnd` の控え**（`schedule/windows_tests.rs`）: 起動の途中に届いた番号は定常で 1 度だけ出る。`otherghostname` より先に出て、両方が 1 つの処理で終わる。答えの後に `WindowsTold` が 1 度だけ出る。ほかの NOTIFY の答えでは出ない。依頼の返事に混ざらない。切り替えと終了の相では出ない。応答の台本を再生しない。`SystemAll` の強制終了では、0 の `hwnd` → `OnCloseAll` → `OnClose` の順になり、ほかの理由では 0 の `hwnd` が出ない（5.1〜5.6、5.8、5.9）。
+5. **`hwnd` の控え**（`schedule/windows_tests.rs`）: 起動の途中に届いた番号は定常で 1 度だけ出る。`otherghostname` より先に出て、両方が 1 つの処理で終わる。答えの後に `WindowsTold` が 1 度だけ出る。ほかの NOTIFY の答えでは出ない。依頼の返事に混ざらない。切り替えと終了の相では出ない。応答の台本を再生しない。`SystemAll` の強制終了では、0 の `hwnd` → `OnCloseAll` → `OnClose` の順になり、ほかの理由では 0 の `hwnd` が出ない。0 を送った後に続く並びは、送らないときと同じである（5.1〜5.6、5.8、5.9）。
 6. **Reference**（`windows_tests.rs`）: 飛んだスコープの 0・2 つの並びの長さ・2.x の要求のバイト列（5.3、5.7）。
 7. **名前**（`fmo/names_tests.rs`・`cli/parse_tests.rs`）: 既定・指定・空・`\`・長さの境目。短い形 `/f`（6.1〜6.4）。
 
@@ -581,6 +581,7 @@ pub(crate) fn finish(world: &mut World, budget: WaitBudget);
 2. SSP と areka を、起こす順 2 通り × 終える順 2 通りで動かし、どの時点でも残った側の組が在る（8.5）。
 3. areka を強制終了し、次に起こした areka が残った組を消す。SSP を動かしたまま行う（3.5）。
 4. 実機の自動テストを走らせている間、`Sakura` の中身が変わらない（8.6）。
+5. クローディアとポストを出したまま Windows からログオフし、2 体とも記憶が書かれ、次の起動が「前回落ちた」扱いにならない。記録で、0 の `hwnd` が `OnCloseAll`・`OnClose` より前に在り、ほかの並びが今と同じである（5.8、5.9）。
 
 ## タスクの順
 
@@ -591,3 +592,15 @@ pub(crate) fn finish(world: &mut World, budget: WaitBudget);
 5. 文書を直し、実機で確かめる。
 
 塊 A と塊 B は、触るファイルが重ならない。`WindowNumbers` は両方が使うので先に作る。見積もりは 17 タスクで、測りの結果で定期の読み直しを入れると 1 増える。
+
+## 決めたこと（2026-12-23 の設計の話し合い）
+
+開発者の指示に基づき、親セッションが 7 件を推奨どおりに承認した。
+
+1. **`modulestate` の MAKOTO の語**: 本 spec と `makoto-dll-host` の、後に着地する側が足す。
+2. **OS のセッションの終了**: 終了の通知の前に、番号を全部 0 にした `hwnd` を 1 度送る。後の並びと、ほかのゴーストの記憶の書きが変わらないことを、テストと実機で確かめる。
+3. **消された組**: 次に書く時に戻す。数秒おきの読み直しは切っておき、測りの結果で入れる。
+4. **`hwnd` の時点**: `OnBoot` の後。起動の相は足さない。
+5. **番号だけが変わったとき**: 伝え終えるまで前の番号の組を残す。
+6. **`--fmo-name` を OS が断ったとき**: もとの名前へ戻さず、理由と、一覧に載らないことを記録して続ける。
+7. **FMO の権限**: OS の既定のまま。開けないときの記録は 6 と同じ。
