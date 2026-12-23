@@ -9,6 +9,7 @@ use std::rc::Rc;
 
 use areka_ghost::catalog_roots::same_folder_name;
 use areka_kanade::ChangeOrigin;
+use areka_reactor::{MenuIcon, MenuPicture};
 use bevy_ecs::world::World;
 
 use super::{Frame, ItemBody, MenuContext, MenuItem, captions, icons};
@@ -23,14 +24,21 @@ pub(crate) fn register(world: &mut World) {
     super::call_ghost_frame::register(world);
 }
 
-/// ゴーストの一覧の（フォルダ名, ラベル）。並びは根の並びの和で、ラベルは `name`（無ければフォルダ名）。
-pub(super) fn ghost_entries(ctx: &BootContext) -> Vec<(String, String)> {
+/// ゴーストの一覧の（フォルダ名, ラベル, 絵）。並びは根の並びの和で、ラベルは `name`（無ければフォルダ名）。
+/// 絵は descript の `icon` の在るゴーストだけに付く。
+pub(super) fn ghost_entries(ctx: &BootContext) -> Vec<(String, String, Option<MenuIcon>)> {
     areka_ghost::catalog_roots::list_ghosts(&ctx.roots)
         .into_iter()
         .map(|entry| {
             let folder = entry.identity.folder;
             let label = entry.identity.name.unwrap_or_else(|| folder.clone());
-            (folder, label)
+            let icon = entry.icon.map(|file| {
+                MenuIcon::Picture(MenuPicture {
+                    dir: entry.dir,
+                    file,
+                })
+            });
+            (folder, label, icon)
         })
         .collect()
 }
@@ -58,8 +66,8 @@ fn ghost_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
     let current = seat_current(world, menu.seat).and_then(|c| c.ghost.folder.as_deref());
     let children: Vec<MenuItem> = ghost_entries(ctx)
         .into_iter()
-        .map(|(folder, label)| MenuItem {
-            icon: None,
+        .map(|(folder, label, icon)| MenuItem {
+            icon,
             label,
             caption_resource: None,
             enabled: true,

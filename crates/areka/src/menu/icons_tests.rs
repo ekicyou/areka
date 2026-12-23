@@ -44,12 +44,22 @@ const FIXED: [&str; 20] = [
     "すべて終了",
 ];
 
-/// ゴースト 1 体を置いた根で、本番と同じ枠を全部登記して作った計画の 1 段目。
+/// 検体のシェルとバルーンの名前。
+const SHELL: &str = "検体のシェル";
+const BALLOON: &str = "検体のバルーン";
+
+/// ゴースト 1 体（シェルとバルーン 1 つずつ）を置いた根で、本番と同じ枠を全部登記して作った計画の 1 段目。
 fn entries(swap_on: bool) -> Vec<PlanEntry> {
     let tmp = TempPath::new("menu-icons");
     let master = tmp.child("ghost").join("A").join("ghost").join("master");
     std::fs::create_dir_all(&master).expect("フォルダを組む");
     std::fs::write(master.join("descript.txt"), "charset,UTF-8\n").expect("descript");
+    for (dir, name) in [("ghost/A/shell/master", SHELL), ("balloon/kaku", BALLOON)] {
+        let dir = tmp.child(dir);
+        std::fs::create_dir_all(&dir).expect("フォルダを組む");
+        let descript = format!("charset,UTF-8\nname,{name}\n");
+        std::fs::write(dir.join("descript.txt"), descript).expect("descript");
+    }
     let root = BasewareRoot::new(tmp.path().to_path_buf());
     let ctx = boot_context_named(root.dir(), &root, "A", "StayseeBalloon");
 
@@ -136,7 +146,13 @@ fn every_fixed_row_has_its_own_glyph_and_list_children_have_none() {
     glyphs.dedup();
     assert_eq!(glyphs.len(), 20, "同じ図形を 2 つの行に当てている");
 
-    assert!(!listed.is_empty(), "一覧の中の項目が 1 つも無い");
+    // ゴースト（2 枠）・シェル・バルーン・置き場（2 枠）の子が 1 つずつ在る。
+    let names: Vec<&str> = listed.iter().map(|(label, _)| label.as_str()).collect();
+    assert!(
+        names.contains(&SHELL) && names.contains(&BALLOON),
+        "{names:?}"
+    );
+    assert_eq!(listed.len(), 6, "{names:?}");
     for (label, icon) in listed {
         assert_eq!(icon, None, "一覧の中の項目「{label}」");
     }

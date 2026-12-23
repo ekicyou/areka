@@ -44,10 +44,10 @@ fn call_ghost_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
     };
     let children: Vec<MenuItem> = ghost_entries(ctx)
         .into_iter()
-        .map(|(folder, label)| {
+        .map(|(folder, label, icon)| {
             let running = seat_running(world, &folder, None).is_some();
             MenuItem {
-                icon: None,
+                icon,
                 label,
                 caption_resource: None,
                 enabled: ghost_swap::name_candidate(world, &folder, menu.seat, false),

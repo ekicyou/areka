@@ -14,6 +14,7 @@ use std::sync::mpsc::{self, Receiver};
 
 use areka_ghost::BasewareRoot;
 use areka_kanade::{ChangeOrigin, KanadeMsg};
+use areka_reactor::{MenuIcon, MenuPicture};
 use bevy_ecs::world::World;
 use log_capture_kit::capture;
 use temp_path_kit::TempPath;
@@ -199,6 +200,41 @@ fn without_boot_context_only_a_disabled_frame_is_shown() {
             vec![]
         ))
     );
+}
+
+/// 子の絵は、descript に `icon` の在るゴーストの行にだけ、そのゴーストのフォルダを元に付く。
+#[test]
+fn only_children_whose_descript_has_icon_get_a_picture() {
+    let tmp = TempPath::new("ghost-frame-picture");
+    let root = fixture_root(&tmp);
+    put_ghost(&tmp, "A", "charset,UTF-8\nname,Alice\nicon,face.ico\n");
+    let (world, _rx) = wired_world(Some(boot_context(&root, "B")));
+
+    assert_eq!(
+        pictures(&ghost_item(&world).expect("枠")),
+        [
+            ("Alice".to_owned(), Some(picture(&root, "A", "face.ico"))),
+            ("B".to_owned(), None),
+        ]
+    );
+}
+
+pub(crate) fn picture(root: &BasewareRoot, folder: &str, file: &str) -> MenuIcon {
+    MenuIcon::Picture(MenuPicture {
+        dir: root.ghost_dir(folder),
+        file: file.to_owned(),
+    })
+}
+
+/// 子の（ラベル・絵）の列。
+pub(crate) fn pictures(item: &MenuItem) -> Vec<(String, Option<MenuIcon>)> {
+    let ItemBody::Submenu(children) = &item.body else {
+        panic!("子を持つ見出しのはず");
+    };
+    children
+        .iter()
+        .map(|c| (c.label.clone(), c.icon.clone()))
+        .collect()
 }
 
 // ---------------------------------------------------------------- 選択
