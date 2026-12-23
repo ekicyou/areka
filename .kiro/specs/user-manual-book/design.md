@@ -145,7 +145,7 @@ book/
 | `doc/README.md` | 「決まり」に `book/` の例外を足す。一覧から `pasta-profile.md` の行を消し、前の名前の表の行き先を `doc/archive/pasta-profile.md` に替える |
 | `.kiro/steering/product.md` | 「詳細」の一覧から `doc/pasta-profile.md` を消す |
 | `doc/pasta-profile.md` | `doc/archive/pasta-profile.md` へ移し、先頭に古い文書だという注記を足す。`roadmap.md` と `doc/ideas/novel-platform.md` に在る過去の作業の記録は直さない。移した後に `cargo test -p log-capture-kit --test doc_tree_guard_test` を通す |
-| `doc/COMPAT_ARCHITECTURE.md` | SSP と同時に起動しない注意の場所を示す 1 か所を、`dist/README.txt` から `book/src/usage-folders.md` へ替える |
+| `doc/COMPAT_ARCHITECTURE.md` | SSP と同時に起動しない注意の場所を示す 1 か所を、`dist/README.txt` から `book/src/usage-folders.md` へ替える。「動く絵の上限」の説明の場所を示す 1 か所は `book/src/trouble.md` へ替える |
 | `.claude/skills/kiro-next/SKILL.md` | 古い記述を探す対象と、許す重なりに `book/src/` を足す（103・120 行） |
 | `.claude/skills/release/procedure.md` | 2.2 の「CRLF」を実物に合わせて「LF」に直す。手順は変えない |
 
