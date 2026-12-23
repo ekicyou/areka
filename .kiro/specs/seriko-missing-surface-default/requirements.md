@@ -20,9 +20,9 @@
 
 ### 今の areka（main 23fc674）
 
-- 絵は変わらず、誤りの記録が 1 件残る。ただし、内側で覚えている「今の面」は無い番号に替わる。それまでの面の動く絵は止まり、同じ無い番号を続けて書くと、2 回目からは誤りの記録が残らない（strict の記録は残る）。
+- 絵は変わらず、誤りの記録が残る（最初の 1 回は、合成と表示の両方が残すので 2 件）。ただし、内側で覚えている「今の面」は無い番号に替わる。それまでの面の動く絵は止まり、同じ無い番号を続けて書くと、2 回目からは誤りの記録が残らない（strict の記録は残る）。
 - 字の行き先（シェルの中の箱）は変わらない。
-- 台本を厳しく調べる送り方（strict）の記録と MCP の `check_script` は、`missing_surface` を知らせる。文面は「playback does not change the surface」。
+- 台本を厳しく調べる送り方（strict）の記録と MCP の `check_script` は、`missing_surface` を知らせる。文面は「playback does not change the surface」。まだシェルを組み立てていないスコープ（初めて名指しする 3 人目以降）は調べず、知らせない。
 - `surface.num` を読む口はまだ無い（持ち主は `currentghost-property-others`）。
 - 3 人目以降を `\p[n]` で初めて名指ししたとき、読み直し、シェルの切り替えでは、もう既定の面を使っている。
 
@@ -101,7 +101,7 @@
 2. If 既定の面の並びのどれもシェルに無い, the areka shall スコープ・無かった番号・試した番号を、警告の記録 1 件に残す。
 3. When 同じ無い番号の `\s` を続けて受ける, the areka shall `\s` ごとに記録を 1 件残す。
 4. When 代わりの面を出す, the areka shall 面が見つからないという合成の失敗の記録を重ねて残さない。
-5. When 台本の `\s` が無い面を指す, the areka shall strict の記録と MCP の `check_script` で、今と同じ種類 `missing_surface` を知らせる。
+5. When 台本の `\s` が無い面を指す, the areka shall strict の記録と MCP の `check_script` で、今と同じ条件・同じ種類 `missing_surface` を知らせる。
 6. The areka shall 無い面を知らせる文面を、既定の面が在ればそれを出すという動きに合わせる。解けない名前と範囲の外の数を知らせる文面は、面を変えないという今の内容を保つ。
 
 ### Requirement 5: テストと対応表
