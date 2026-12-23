@@ -9,15 +9,17 @@ use tracing::{debug, error, warn};
 use windows_core::{EventRevoker, Interface};
 
 use super::host::XamlHost;
+use super::menu_picture::{MenuPictures, WaitingRow, call};
+use super::menu_row;
+use super::tray_picture::monitor_dpi;
 use super::window;
-use crate::api::{ItemId, MenuDescription, MenuEntry, MenuLabel, ScreenPoint};
+use crate::api::{ItemId, MenuDescription, MenuEntry, ScreenPoint};
 use crate::bindings::{
     EnumThreadWindows, FlyoutPlacementMode, FrameworkElement, GetCurrentThreadId,
-    GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, HWND, HWND_TOPMOST, IControl,
-    IFlyoutBase, IMenuFlyoutItem, IUIElement, IsWindow, IsWindowVisible, LPARAM, MenuFlyout,
-    MenuFlyoutItem, MenuFlyoutItemBase, MenuFlyoutSeparator, MenuFlyoutSubItem, RECT,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetWindowPos,
-    ToggleMenuFlyoutItem,
+    GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, HWND, HWND_TOPMOST, IFlyoutBase,
+    IUIElement, IsWindow, IsWindowVisible, LPARAM, MONITOR_DEFAULTTONEAREST, MenuFlyout,
+    MenuFlyoutItemBase, MonitorFromPoint, POINT, RECT, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SetForegroundWindow, SetWindowPos,
 };
 use crate::bridge::{PartEnd, Ticket};
 
@@ -142,13 +144,15 @@ impl Verdict {
 
 /// メニューの形の部品。reactor のスレッドに 1 つだけ置き、土台の窓より先に落とす。
 pub(super) struct MenuPart {
+    pictures: RefCell<MenuPictures>,
     _thread: PhantomData<*const ()>,
 }
 
 impl MenuPart {
-    pub(super) fn new(report: Report) -> Self {
+    pub(super) fn new(report: Report, pictures: MenuPictures) -> Self {
         PARTS.with_borrow_mut(|parts| parts.report = Some(report));
         Self {
+            pictures: RefCell::new(pictures),
             _thread: PhantomData,
         }
     }
@@ -169,7 +173,8 @@ impl MenuPart {
         retire_shown();
 
         let started = Instant::now();
-        let (flyout, revokers) = match build(host, ticket, at, menu) {
+        let mut waiting = Vec::new();
+        let (flyout, revokers) = match build(host, ticket, at, menu, &mut waiting) {
             Ok(built) => built,
             Err(detail) => {
                 release_foreground();
@@ -177,6 +182,9 @@ impl MenuPart {
                 return;
             }
         };
+        self.pictures
+            .borrow_mut()
+            .begin(waiting, side_for(dpi_at(at), at));
         let foreground = PARTS.with_borrow_mut(|parts| parts.held.take_for_open(foreground_now()));
         take_foreground(host.hwnd(), Some(ticket));
         PARTS.with_borrow_mut(|parts| {
@@ -202,6 +210,11 @@ impl MenuPart {
             restore_foreground(foreground);
             fail(ticket, "open", format!("ShowAt: {e}"));
         }
+    }
+
+    /// 届いた一覧の絵を、開いているメニューの行へ入れる。
+    pub(super) fn deliver_pictures(&self) {
+        self.pictures.borrow_mut().deliver();
     }
 
     /// 開いている部品を隠す。結果は閉じたときの道で決まる。
@@ -238,6 +251,26 @@ impl Drop for MenuPart {
     }
 }
 
+fn dpi_at(at: ScreenPoint) -> Option<u32> {
+    // SAFETY: MonitorFromPoint takes the point by value and always gives the nearest monitor.
+    let monitor =
+        unsafe { MonitorFromPoint(POINT { x: at.x, y: at.y }, MONITOR_DEFAULTTONEAREST as u32) };
+    monitor_dpi(monitor)
+}
+
+/// 一覧の絵の一辺。拡大率を取れなければ、記録して 100% の大きさにする。
+fn side_for(dpi: Option<u32>, at: ScreenPoint) -> u32 {
+    menu_row::picture_side(dpi.unwrap_or_else(|| {
+        warn!(
+            event = "menu_picture_dpi_unknown",
+            x = at.x,
+            y = at.y,
+            "[menu::side_for] list pictures are read at the 100% size"
+        );
+        96
+    }))
+}
+
 fn has_no_entries(menu: &MenuDescription) -> bool {
     menu.entries.is_empty()
 }
@@ -256,15 +289,12 @@ fn retire_shown() {
     }
 }
 
-fn call(name: &'static str) -> impl Fn(windows_core::Error) -> String {
-    move |e| format!("{name}: {e}")
-}
-
 fn build(
     host: &XamlHost,
     ticket: Ticket,
     at: ScreenPoint,
     menu: &MenuDescription,
+    waiting: &mut Vec<WaitingRow>,
 ) -> Result<(IFlyoutBase, Vec<EventRevoker>), String> {
     host.move_to(at).map_err(call("SetWindowPos"))?;
     host.set_popup_bounds(menu.bounds)
@@ -287,7 +317,7 @@ fn build(
 
     let items = flyout.Items().map_err(call("Items"))?;
     let mut revokers = Vec::new();
-    append_entries(&items, &menu.entries, ticket, &mut revokers)?;
+    append_entries(&items, &menu.entries, ticket, &mut revokers, waiting)?;
     revokers.push(
         base.Opened(move |_, _| on_opened(ticket))
             .map_err(call("add Opened"))?,
@@ -304,71 +334,24 @@ fn append_entries(
     entries: &[MenuEntry],
     ticket: Ticket,
     revokers: &mut Vec<EventRevoker>,
+    waiting: &mut Vec<WaitingRow>,
 ) -> Result<(), String> {
     for entry in entries {
-        let element = match entry {
+        let row = match entry {
             MenuEntry::Item(item) => {
-                let element: IMenuFlyoutItem = if item.checked {
-                    let toggle =
-                        ToggleMenuFlyoutItem::new().map_err(call("ToggleMenuFlyoutItem::new"))?;
-                    toggle.SetIsChecked(true).map_err(call("SetIsChecked"))?;
-                    toggle.cast().map_err(call("cast IMenuFlyoutItem"))?
-                } else {
-                    MenuFlyoutItem::new()
-                        .map_err(call("MenuFlyoutItem::new"))?
-                        .cast()
-                        .map_err(call("cast IMenuFlyoutItem"))?
-                };
-                element.SetText(&item.label.text).map_err(call("SetText"))?;
                 let id = item.id;
-                revokers.push(
-                    element
-                        .Click(move |_, _| on_click(ticket, id))
-                        .map_err(call("add Click"))?,
-                );
-                let element = element
-                    .cast::<MenuFlyoutItemBase>()
-                    .map_err(call("cast MenuFlyoutItemBase"))?;
-                enabled_and_access_key(&element, &item.label, item.enabled)?;
-                element
+                let (row, click) = menu_row::item(item, move || on_click(ticket, id), waiting)?;
+                revokers.push(click);
+                row
             }
             MenuEntry::Submenu(submenu) => {
-                let element = MenuFlyoutSubItem::new().map_err(call("MenuFlyoutSubItem::new"))?;
-                element
-                    .SetText(&submenu.label.text)
-                    .map_err(call("SetText"))?;
-                let children = element.Items().map_err(call("Items"))?;
-                append_entries(&children, &submenu.entries, ticket, revokers)?;
-                let element = element
-                    .cast::<MenuFlyoutItemBase>()
-                    .map_err(call("cast MenuFlyoutItemBase"))?;
-                enabled_and_access_key(&element, &submenu.label, submenu.enabled)?;
-                element
+                let (row, children) = menu_row::submenu(submenu, waiting)?;
+                append_entries(&children, &submenu.entries, ticket, revokers, waiting)?;
+                row
             }
-            MenuEntry::Separator => MenuFlyoutSeparator::new()
-                .map_err(call("MenuFlyoutSeparator::new"))?
-                .cast::<MenuFlyoutItemBase>()
-                .map_err(call("cast MenuFlyoutItemBase"))?,
+            MenuEntry::Separator => menu_row::separator()?,
         };
-        items.Append(&element).map_err(call("Items.Append"))?;
-    }
-    Ok(())
-}
-
-fn enabled_and_access_key(
-    element: &MenuFlyoutItemBase,
-    label: &MenuLabel,
-    enabled: bool,
-) -> Result<(), String> {
-    element
-        .cast::<IControl>()
-        .and_then(|control| control.SetIsEnabled(enabled))
-        .map_err(call("SetIsEnabled"))?;
-    if let Some(key) = access_key_text(label.access_key) {
-        element
-            .cast::<IUIElement>()
-            .and_then(|element| element.SetAccessKey(&key))
-            .map_err(call("SetAccessKey"))?;
+        items.Append(&row).map_err(call("Items.Append"))?;
     }
     Ok(())
 }
@@ -580,10 +563,6 @@ fn restore_wanted(before_alive: bool, now_is_reactor_window: bool) -> Result<(),
         return Err("not_reactor_window");
     }
     Ok(())
-}
-
-fn access_key_text(key: Option<char>) -> Option<String> {
-    key.map(String::from)
 }
 
 fn largest(rects: &[RECT]) -> Option<RECT> {

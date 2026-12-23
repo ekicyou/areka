@@ -17,7 +17,7 @@ use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 
 use crate::menu::captions::CaptionMap;
-use crate::menu::ghost_frame::tests::{boot_context, shape};
+use crate::menu::ghost_frame::tests::{boot_context, picture, pictures, shape};
 use crate::menu::plan::{PlanEntry, build};
 use crate::menu::{Frame, ItemBody, MenuAction, MenuContext, MenuItem, wire_menu};
 use areka_session::boot_config::BootContext;
@@ -291,5 +291,23 @@ fn selecting_a_hidden_running_ghost_reserves_a_display_switch() {
         (rx.try_iter().count(), selected),
         (0, vec![Some("DisplaySwitched".to_owned())]),
         "{events:?}"
+    );
+}
+
+/// 子の絵は、descript に `icon` の在るゴーストの行にだけ付く。
+#[test]
+fn only_children_whose_descript_has_icon_get_a_picture() {
+    let tmp = TempPath::new("call-ghost-frame-picture");
+    let root = fixture_root(&tmp);
+    put_ghost(&tmp, "C", "charset,UTF-8\nname,Carol\nicon,face.png\n");
+    let (world, _rx) = wired_world(Some(boot_context(&root, "A")));
+
+    assert_eq!(
+        pictures(&item_of(&world, Frame::CallGhost).expect("枠")),
+        [
+            ("Alice".to_owned(), None),
+            ("B".to_owned(), None),
+            ("Carol".to_owned(), Some(picture(&root, "C", "face.png"))),
+        ]
     );
 }

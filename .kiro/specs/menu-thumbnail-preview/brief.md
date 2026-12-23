@@ -103,3 +103,7 @@
 - **先に要るもの**: `popup-menu-redesign`（項目の記述にアイコンの欄が入る）。dola と wintf の整備は着地済み。
 - **ファイルの重なり**: `popup-menu-shell-look`・`start-menu-entry`・`tasktray-minimize`（`menu/`）・`reactor-compact-settings`（設定の項目を足すなら）。
 - **規模**: 10〜14。**優先度の区分**: A。**要件定義のモデル**: Opus。
+
+## 申し送り（popup-menu-redesign より・2026-12-23 着地）
+
+- 項目の記述（`MenuItem`・`PlanEntry`・`MenuItemDescription`）に絵の欄が入った。ゴーストの一覧の絵は別のスレッドで読み、読み終えてから開いている行へ入れる（`crates/areka-reactor/src/reactor_thread/menu_picture.rs`）。プレビューの絵でこの読み手を使うかは、設計で決める。
