@@ -66,7 +66,7 @@ fn boot_with_early_reset() -> Run {
         .put_first_seat_state(placement_basis(BTreeMap::new(), 2));
     let (tx, wiring) = wiring();
     harness.advance_frame();
-    tx.send(PositionCue::ResetWindowPos)
+    tx.send(PositionCue::ResetWindowPos { flow: None })
         .expect("送出は成功する");
 
     let round1_logs = capture_logs(|| {
@@ -219,7 +219,7 @@ fn a_reset_discards_the_held_move_and_is_held_itself() {
     tx.send(to_global(1, 10)).expect("送出は成功する");
     drain(&mut harness, &wiring, &only_scope0_shown());
 
-    tx.send(PositionCue::ResetWindowPos)
+    tx.send(PositionCue::ResetWindowPos { flow: None })
         .expect("送出は成功する");
     let held_round = drain(&mut harness, &wiring, &only_scope0_shown());
     assert!(
@@ -255,7 +255,7 @@ fn a_reset_discards_the_held_move_and_is_held_itself() {
 fn a_move_behind_a_held_reset_applies_after_it_in_arrival_order() {
     let (mut harness, tx, wiring) = settled_rig();
     let before0 = x_of(&harness, 0);
-    tx.send(PositionCue::ResetWindowPos)
+    tx.send(PositionCue::ResetWindowPos { flow: None })
         .expect("送出は成功する");
     tx.send(to_global(0, 30)).expect("送出は成功する");
     let held_round = drain(&mut harness, &wiring, &only_scope0_shown());
@@ -281,7 +281,7 @@ fn a_move_behind_a_held_reset_applies_after_it_in_arrival_order() {
 #[test]
 fn a_hidden_partner_does_not_hold_the_reset() {
     let (mut harness, tx, wiring) = settled_rig();
-    tx.send(PositionCue::ResetWindowPos)
+    tx.send(PositionCue::ResetWindowPos { flow: None })
         .expect("送出は成功する");
     tx.send(to_global(0, 30)).expect("送出は成功する");
     let logs = drain(&mut harness, &wiring, &partner_hidden());
@@ -313,7 +313,7 @@ fn a_hidden_partner_does_not_hold_the_reset() {
 #[test]
 fn a_held_reset_applies_when_the_partner_settles_as_hidden() {
     let (mut harness, tx, wiring) = settled_rig();
-    tx.send(PositionCue::ResetWindowPos)
+    tx.send(PositionCue::ResetWindowPos { flow: None })
         .expect("送出は成功する");
     let held_round = drain(&mut harness, &wiring, &only_scope0_shown());
     assert_eq!(
@@ -343,7 +343,7 @@ fn a_held_reset_applies_when_the_partner_settles_as_hidden() {
 #[test]
 fn a_reset_in_the_steady_state_applies_on_arrival_without_new_records() {
     let (mut harness, tx, wiring) = settled_rig();
-    tx.send(PositionCue::ResetWindowPos)
+    tx.send(PositionCue::ResetWindowPos { flow: None })
         .expect("送出は成功する");
     let logs = drain(&mut harness, &wiring, &both_shown());
     assert_eq!(
@@ -413,7 +413,7 @@ fn shown_before_landing(
 #[test]
 fn a_reset_waits_for_the_window_size_to_land() {
     let (mut harness, tx, wiring) = settled_rig();
-    tx.send(PositionCue::ResetWindowPos)
+    tx.send(PositionCue::ResetWindowPos { flow: None })
         .expect("送出は成功する");
     let (before_landing, landed) = shown_before_landing(&mut harness, &wiring);
     assert!(
@@ -499,7 +499,7 @@ fn end_talk(life_tx: &Sender<TalkLifecycleSignal>) {
 #[test]
 fn a_reset_mid_talk_waits_for_a_partner_without_a_surface_command_and_applies_on_its_surface() {
     let (mut harness, tx, _life_tx, mut wiring) = talk_rig();
-    tx.send(PositionCue::ResetWindowPos)
+    tx.send(PositionCue::ResetWindowPos { flow: None })
         .expect("送出は成功する");
     let held_round = talk_round(&mut harness, &mut wiring, &partner_not_requested());
     let held = events(&held_round, "reset_window_pos_held");
@@ -528,7 +528,7 @@ fn a_reset_mid_talk_waits_for_a_partner_without_a_surface_command_and_applies_on
 #[test]
 fn a_reset_applies_when_the_talk_ends_without_a_partner_surface_command() {
     let (mut harness, tx, life_tx, mut wiring) = talk_rig();
-    tx.send(PositionCue::ResetWindowPos)
+    tx.send(PositionCue::ResetWindowPos { flow: None })
         .expect("送出は成功する");
     let held_round = talk_round(&mut harness, &mut wiring, &partner_not_requested());
     assert_eq!(
@@ -558,7 +558,7 @@ fn a_reset_applies_when_the_talk_ends_without_a_partner_surface_command() {
 #[test]
 fn a_reset_arriving_with_its_talk_end_in_one_round_applies_that_round() {
     let (mut harness, tx, life_tx, mut wiring) = talk_rig();
-    tx.send(PositionCue::ResetWindowPos)
+    tx.send(PositionCue::ResetWindowPos { flow: None })
         .expect("送出は成功する");
     end_talk(&life_tx);
     let logs = talk_round(&mut harness, &mut wiring, &partner_not_requested());
@@ -593,13 +593,13 @@ fn a_move_at_the_talk_start_applies_after_the_partner_surface() {
 fn a_reset_blocked_behind_a_held_reset_records_its_wait_once_it_waits_alone() {
     let (mut harness, tx, life_tx, mut wiring) = talk_rig();
     let waiting_both = SettledSource::new().unshown(1, NeverShown::NotRequested);
-    tx.send(PositionCue::ResetWindowPos)
+    tx.send(PositionCue::ResetWindowPos { flow: None })
         .expect("送出は成功する");
     talk_round(&mut harness, &mut wiring, &waiting_both);
     end_talk(&life_tx);
     talk_round(&mut harness, &mut wiring, &waiting_both);
 
-    tx.send(PositionCue::ResetWindowPos)
+    tx.send(PositionCue::ResetWindowPos { flow: None })
         .expect("送出は成功する");
     let blocked_round = talk_round(&mut harness, &mut wiring, &waiting_both);
     assert!(

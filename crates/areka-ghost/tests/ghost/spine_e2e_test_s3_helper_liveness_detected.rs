@@ -56,6 +56,7 @@ fn s3_helper_liveness_detected_mid_scenario_drives_autonomous_fault_termination(
         shiori: ShioriWiring::Custom(Box::new(move || {
             Ok(Box::new(backend) as Box<dyn ShioriBackend>)
         })),
+        parallel_sinks: Vec::new(),
         sinks: vec![Box::new(surface_sink), Box::new(text_sink)],
         system_vars: SystemVarWiring::Custom(crate::common::test_system_vars()),
         app_profile_dir: None,

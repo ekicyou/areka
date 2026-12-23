@@ -3,7 +3,7 @@
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use areka_emo_compose::ScaleRatio;
-use areka_kanade::talk::ReleaseLine;
+use areka_kanade::talk::{FlowId, ParallelId, ReleaseLine};
 use areka_placement::seat::GhostSeatId;
 use areka_sakura::{EasingChoice, TalkId};
 use dola::time::testing::{at_ms, ms};
@@ -35,7 +35,7 @@ fn motion(duration: TimeSpan) -> MotionSpec {
 fn stamp(fire_time: TimePoint) -> CueStamp {
     CueStamp {
         fire_time,
-        talk: Some(TalkId(7)),
+        flow: Some(FlowId::Main(TalkId(7))),
     }
 }
 
@@ -62,12 +62,15 @@ fn alpha(scope: u32, to: f64, duration: TimeSpan, fire: TimePoint) -> TimedReque
     }
 }
 
-type Released = Receiver<(TalkId, TimePoint)>;
+type Released = Receiver<(FlowId, TimePoint)>;
 
 fn token() -> (ReleaseToken, Released) {
     let (tx, rx) = channel();
-    let line = ReleaseLine::new(move |talk, at| tx.send((talk, at)).is_ok());
-    (ReleaseToken::for_test(TalkId(7), line, zero_clock()), rx)
+    let line = ReleaseLine::new(move |flow, at| tx.send((flow, at)).is_ok());
+    (
+        ReleaseToken::for_test(FlowId::Main(TalkId(7)), line, zero_clock()),
+        rx,
+    )
 }
 
 /// `scope` の窓を原点基準の横 `x` へ `duration` で動かす同期の移動。
@@ -281,7 +284,10 @@ fn dropping_the_state_releases_a_flight_token() {
 
     let logs = capture_logs(|| drop(timed));
 
-    assert_eq!(released.try_recv(), Ok((TalkId(7), TimePoint::ZERO)));
+    assert_eq!(
+        released.try_recv(),
+        Ok((FlowId::Main(TalkId(7)), TimePoint::ZERO))
+    );
     assert_eq!(reasons(&logs), vec!["dropped"]);
 }
 
@@ -370,7 +376,10 @@ fn a_shell_switch_stops_moves_quietly_and_keeps_looks_at_their_end_values() {
     };
     assert!(!timed.moving(1));
     assert_eq!(timed.look(0), kept);
-    assert_eq!(released.try_recv(), Ok((TalkId(7), TimePoint::ZERO)));
+    assert_eq!(
+        released.try_recv(),
+        Ok((FlowId::Main(TalkId(7)), TimePoint::ZERO))
+    );
     assert_eq!(reasons(&logs), vec!["shell_switched"]);
 
     let after = timed.advance(&mut harness.world, SEAT, at_ms(600));
@@ -426,7 +435,7 @@ fn a_user_break_concludes_the_visible_talks_changes_like_a_natural_end() {
     timed.accept(alpha(0, 0.0, ms(1000), at_ms(0)));
     let other = CueStamp {
         fire_time: at_ms(0),
-        talk: Some(TalkId(8)),
+        flow: Some(FlowId::Main(TalkId(8))),
     };
     timed.accept(scaling(0, 200.0, ms(1000), other));
     timed.advance(&mut harness.world, SEAT, at_ms(250));
@@ -458,6 +467,41 @@ fn a_user_break_concludes_the_visible_talks_changes_like_a_natural_end() {
     assert_eq!(timed.look(0).alpha, 0.0);
     assert_eq!(timed.look(0).tag, (140.0, 140.0), "ほかのトークは続く");
     assert!(advanced.running);
+}
+
+/// パラレルの流れの変化は、番号が中断したトークと同じでも飛ばない。
+#[test]
+fn a_user_break_leaves_changes_of_parallel_flows_running() {
+    for id in [
+        ParallelId::Script(TalkId(7)),
+        ParallelId::Section {
+            talk: TalkId(7),
+            index: 1,
+        },
+    ] {
+        let mut harness = steady_harness();
+        let start = x_of(&harness, 1);
+        let mut timed = TimedWindows::default();
+        let flow_stamp = CueStamp {
+            fire_time: at_ms(0),
+            flow: Some(FlowId::Parallel(id)),
+        };
+        timed.accept(scaling(0, 200.0, ms(1000), flow_stamp));
+        let mut request = move_x(1, start + 1000, ms(1000), at_ms(0), None);
+        let TimedRequest::Move { stamp, .. } = &mut request else {
+            panic!("移動の指令");
+        };
+        *stamp = flow_stamp;
+        timed.accept(request);
+        timed.advance(&mut harness.world, SEAT, at_ms(250));
+
+        timed.note_user_break(Some(TalkId(7)));
+        timed.advance(&mut harness.world, SEAT, at_ms(400));
+
+        assert_eq!(timed.look(0).tag, (140.0, 140.0), "{id:?}");
+        assert!(timed.moving(1), "{id:?}");
+        assert_eq!(x_of(&harness, 1), start + 400, "{id:?}");
+    }
 }
 
 /// 番号の無いトークの中断は何も飛ばさない。

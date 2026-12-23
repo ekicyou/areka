@@ -6,7 +6,7 @@ use crate::frame::test_support::zero_clock;
 use crate::look_cue_args::{LookValue, ScalingDirective};
 use crate::talk_clock::{controllable_clock, set_now};
 use areka_ghost::sink::BootCueSink;
-use areka_kanade::talk::{ReleaseLine, ScriptOrigin, TalkMeta};
+use areka_kanade::talk::{FlowId, ReleaseLine, ScriptOrigin, TalkMeta};
 use dola::cue::ActorKey;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Mutex};
@@ -27,14 +27,14 @@ fn cue_at(actor: &str, name: &str, tokens: &[&str]) -> TalkCue {
     )
 }
 
-/// 札が送った解く指示（トークの番号・時刻）の受け端。
-type Released = Receiver<(TalkId, TimePoint)>;
+/// 札が送った解く指示（流れの識別・時刻）の受け端。
+type Released = Receiver<(FlowId, TimePoint)>;
 
 /// 送った解く指示を受ける送り口。
 fn release_line() -> (ReleaseLine, Released) {
     let (tx, rx) = channel();
     (
-        ReleaseLine::new(move |talk_id, at| tx.send((talk_id, at)).is_ok()),
+        ReleaseLine::new(move |flow, at| tx.send((flow, at)).is_ok()),
         rx,
     )
 }
@@ -111,7 +111,7 @@ fn move_carries_stamp_motion_and_sync_mode() {
         stamp,
         CueStamp {
             fire_time: FIRE,
-            talk: Some(TalkId(7))
+            flow: Some(FlowId::Main(TalkId(7)))
         }
     );
     assert!(
@@ -154,7 +154,7 @@ fn moveasync_cancel_is_move_cancel() {
             scope: 1,
             stamp: CueStamp {
                 fire_time: FIRE,
-                talk: Some(TalkId(7))
+                flow: Some(FlowId::Main(TalkId(7)))
             }
         }
     );
@@ -185,7 +185,7 @@ fn set_scaling_and_alpha_are_selected() {
         }
     );
     assert_eq!(motion.duration, ms(200));
-    assert_eq!(stamp.talk, Some(TalkId(7)));
+    assert_eq!(stamp.flow, Some(FlowId::Main(TalkId(7))));
 
     let sent = emit_one(sink.as_mut(), &rx, cue_at("1", "set", &["alpha", "30"]));
     let PositionCue::SetAlpha {
@@ -209,7 +209,7 @@ fn copy_forgets_the_talk() {
     let PositionCue::MoveCancel { stamp, .. } = sent else {
         panic!("止める指令のはず: {sent:?}");
     };
-    assert_eq!(stamp.talk, None, "写しは番号を持ち越さない");
+    assert_eq!(stamp.flow, None, "写しは番号を持ち越さない");
 }
 
 #[test]
@@ -234,7 +234,10 @@ fn sync_move_with_event_carries_token_once_dropped_releases_once() {
 
     set_now(&wall, FIRE + ms(500));
     let logs = capture_logs(|| drop(token));
-    assert_eq!(released.try_recv(), Ok((TalkId(7), FIRE + ms(500))));
+    assert_eq!(
+        released.try_recv(),
+        Ok((FlowId::Main(TalkId(7)), FIRE + ms(500)))
+    );
     assert!(
         matches!(released.try_recv(), Err(TryRecvError::Empty)),
         "指示は 1 回"
@@ -254,7 +257,10 @@ fn late_drop_releases_at_drop_time() {
     set_now(&wall, FIRE + ms(2_000));
     drop(token);
 
-    assert_eq!(released.try_recv(), Ok((TalkId(7), FIRE + ms(2_000))));
+    assert_eq!(
+        released.try_recv(),
+        Ok((FlowId::Main(TalkId(7)), FIRE + ms(2_000)))
+    );
 }
 
 /// 理由を添えて捨てた札は、その理由で 1 行残して 1 回だけ解く。
@@ -266,7 +272,10 @@ fn discarded_token_logs_its_reason_once() {
     set_now(&wall, FIRE + ms(700));
     let logs = capture_logs(|| token.discard("superseded"));
 
-    assert_eq!(released.try_recv(), Ok((TalkId(7), FIRE + ms(700))));
+    assert_eq!(
+        released.try_recv(),
+        Ok((FlowId::Main(TalkId(7)), FIRE + ms(700)))
+    );
     assert!(matches!(released.try_recv(), Err(TryRecvError::Empty)));
     let dropped = dropped_lines(&logs);
     assert_eq!(dropped.len(), 1, "{logs:?}");
@@ -284,7 +293,10 @@ fn unsent_cue_releases_with_send_failed() {
         sink.emit(cue_at("0", "move", &["--X=10", "--event=OnDone"]));
     });
 
-    assert_eq!(released.try_recv(), Ok((TalkId(7), TimePoint::ZERO)));
+    assert_eq!(
+        released.try_recv(),
+        Ok((FlowId::Main(TalkId(7)), TimePoint::ZERO))
+    );
     let dropped = dropped_lines(&logs);
     assert_eq!(dropped.len(), 1, "{logs:?}");
     assert!(dropped[0].contains("reason=\"send_failed\""), "{logs:?}");
@@ -308,13 +320,13 @@ fn drop_after_receiver_stopped_is_logged_without_panic() {
 fn handed_over_token_sends_nothing_on_drop() {
     let (mut sink, rx, released, _wall) = talking_sink();
     let handle = token_of(sink.as_mut(), &rx).hand_over();
-    assert_eq!(handle.talk_id(), TalkId(7));
+    assert_eq!(handle.flow(), FlowId::Main(TalkId(7)));
     assert!(
         matches!(released.try_recv(), Err(TryRecvError::Empty)),
         "渡した札は落ちても何も送らない"
     );
     handle.release(FIRE).expect("線は生きている");
-    assert_eq!(released.try_recv(), Ok((TalkId(7), FIRE)));
+    assert_eq!(released.try_recv(), Ok((FlowId::Main(TalkId(7)), FIRE)));
 }
 
 #[test]

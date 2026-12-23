@@ -14,7 +14,7 @@ areka のワークツリー（`C:\home\maz\git\areka\.claude\worktrees\kiro-star
 | `shell-multi-compose`（舞台の窓・並び・転換・字の行き先） | `.kiro/specs/shell-multi-compose/` | 条件つき GO | 54〜78（brief は L 超） |
 | `ghost-material-metadata`（役・席・舞台の定義） | `.kiro/specs/ghost-material-metadata/` | 条件つき GO | 16〜21（外した決定を戻すと 20 超） |
 | `sound-canon-tags`（音） | `.kiro/specs/sound-canon-tags/` | 条件つき GO | 27〜34（brief は 14〜20） |
-| `parallel-visual-script`（並走） | `.kiro/specs/parallel-visual-script/` | 条件つき GO | 16〜21 |
+| `parallel-visual-script`（並走） | `.kiro/specs/completed/parallel-visual-script/` | 条件つき GO | 16〜21 |
 | `talk-fast-forward`（`\x` の待ち・早送り・`xtimeout`） | `.kiro/specs/talk-fast-forward/` | 条件つき GO | 25〜32（brief は 19〜24） |
 | `sakura-time-directives`（`\_q`・待ちを飛ばす口） | `.kiro/specs/sakura-time-directives/` | 条件つき GO | 9〜13 |
 | `element-animation-easing`（変化の形） | `.kiro/specs/completed/element-animation-easing/` | 条件つき GO | 9〜13（最初の 2 段） |

@@ -50,6 +50,7 @@
 //! 記録なしで失敗を飲み込む経路は持たない——[`ActorTextState::apply_font_args`] の腕がすべて記録へ
 //! 落ちることは、`match` の腕を字面で数える試験（`state_decoration_reset_tests.rs`）が見張る。
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use areka_emo_compose::{BoxName, FontFollow};
@@ -307,6 +308,17 @@ impl Decoration {
     }
 }
 
+impl Decoration {
+    /// 今から足す字の見た目（アンカーが開いていれば下線を立てた写し）。
+    pub(super) fn look_to_push(&self, anchor_open: bool) -> Cow<'_, TextLook> {
+        let mut look = Cow::Borrowed(&self.current);
+        if anchor_open {
+            look.to_mut().underline = true;
+        }
+        look
+    }
+}
+
 impl ActorTextState {
     /// グリフ序数と同じ序数空間の装飾番号列（`items` のグリフだけを数えた序数）。
     pub fn glyph_styles(&self) -> &[StyleId] {
@@ -369,19 +381,26 @@ impl ActorTextState {
             return;
         }
         self.warn_script_once(actor, quiet);
-        let mut look = std::borrow::Cow::Borrowed(&self.decor.current);
-        if self.anchor_is_open() {
-            look.to_mut().underline = true;
-        }
-        let id = self.styles.intern(&look, &self.decor.layers.default);
+        let id = self.intern_current_look();
         self.glyph_styles
             .extend(std::iter::repeat_n(id, glyph_count));
+    }
+
+    /// 今から足す字の見た目の番号（無ければ登録する）。
+    pub(super) fn intern_current_look(&mut self) -> StyleId {
+        let look = self.decor.look_to_push(self.anchor_is_open());
+        self.styles.intern(&look, &self.decor.layers.default)
     }
 
     /// 別の表 `from` の番号が指す見た目の、自分の表での番号（無ければ登録する）。
     pub(super) fn adopt_style(&mut self, from: &StyleTable, id: StyleId) -> StyleId {
         let default = &self.decor.layers.default;
         self.styles.intern(from.resolve(id, default), default)
+    }
+
+    /// 見た目 `look` の、自分の表での番号（無ければ登録する）。
+    pub(super) fn adopt_look(&mut self, look: &TextLook) -> StyleId {
+        self.styles.intern(look, &self.decor.layers.default)
     }
 
     /// 「戻す操作」の実体——見た目を既定へ丸ごと戻し、所有外キーの保持も空にする。既に追記済みの文字には効かない。

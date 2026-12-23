@@ -412,3 +412,34 @@ fn pending_lists_undelivered_payloads_in_order_with_planned_fire_time() {
         [(at_ms(1240), ms(200), "b"), (at_ms(1340), ms(300), "c")]
     );
 }
+
+// ============================================================================
+// 次に取り出す項目の時刻
+// ============================================================================
+
+#[test]
+fn next_due_answers_the_next_item_without_taking_it() {
+    let mut sched = TimedSchedule::with_horizon(at_ms(1000), ms(500));
+    sched.insert(Entry::Payload(ms(100), "a"));
+    sched.insert(Entry::Barrier(ms(200), BarrierKind::WaitForInput));
+
+    assert_eq!(sched.next_due(), Some(at_ms(1100)));
+    assert_eq!(sched.remaining(), 2);
+    sched.shift_origin(at_ms(1000), delta_ms(-300));
+    assert_eq!(sched.next_due(), Some(at_ms(800)));
+
+    assert_eq!(labels(&mut sched, at_ms(850)), ["a"]);
+    assert_eq!(sched.next_due(), Some(at_ms(900)));
+    sched.pop_due(at_ms(900));
+    assert_eq!(sched.next_due(), None, "区切りの間");
+
+    sched.notify_barrier_resolved();
+    assert_eq!(sched.next_due(), Some(at_ms(1200)), "占有の終わり");
+}
+
+#[test]
+fn next_due_sticks_to_the_edge_of_the_time_range() {
+    let mut sched = three_at_origin(TimePoint::from_ticks(i64::MAX));
+    assert_eq!(sched.next_due(), Some(TimePoint::from_ticks(i64::MAX)));
+    assert_eq!(sched.pop_due(TimePoint::from_ticks(i64::MAX)), None);
+}

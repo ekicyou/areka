@@ -25,7 +25,7 @@ fn text_cues(sink: &RecordingSink) -> Vec<(String, TimePoint)> {
 fn driver_at_release_barrier(
     talk_id: TalkId,
 ) -> (
-    TalkDriver<TalkNotice>,
+    SoleTalk<TalkNotice>,
     std::sync::mpsc::Receiver<TalkNotice>,
     RecordingSink,
 ) {

@@ -55,7 +55,8 @@ use crate::{origin::CellClock, stop_log::StopCause};
 #[path = "looper_trigger.rs"]
 mod top_trigger;
 use top_trigger::{
-    arm_slot, glyph_wall, observe_talk_cue, rebase_talk_boxes, revealed_at, seed_feeds, settle_talk,
+    arm_slot, glyph_wall, observe_flow_cue, observe_talk_cue, rebase_talk_boxes, revealed_at,
+    seed_feeds, settle_talk,
 };
 
 // 一番上の面の働きのコマの配線と、描くコマの置き方。
@@ -393,6 +394,13 @@ impl LoopRuntime {
         }
         let routing = &self.config.text_routing;
         observe_talk_cue(&mut self.feeds, &mut self.armed, routing, cue, resolver);
+    }
+
+    /// 届いた流れの合図を 1 件、字の行き先へ渡す（[`observe_flow_cue`]）。
+    pub(crate) fn observe_flow_cue(&mut self, cue: &TalkCue, resolver: &SurfaceResolver) {
+        if self.has_talk {
+            observe_flow_cue(&mut self.feeds, &self.config.text_routing, cue, resolver);
+        }
     }
 
     /// 文字の層と同じ箱の材料。

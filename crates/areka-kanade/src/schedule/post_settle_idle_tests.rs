@@ -27,6 +27,7 @@ fn without_rules(
 fn shape(action: &Action) -> String {
     match action {
         Action::StartTalk(t) => format!("StartTalk({t:?})"),
+        Action::StartParallel(t) => format!("StartParallel({t:?})"),
         Action::ShioriRequest(
             ShioriCall::Get {
                 id,

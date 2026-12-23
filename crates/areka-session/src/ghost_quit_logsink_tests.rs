@@ -59,6 +59,7 @@ fn connect_failure_reaches_quit_app_without_real_sink_wiring() {
         ghost_root: temp.path().to_path_buf(),
         default_encoding: DefaultEncoding::Utf8,
         shiori: ShioriWiring::Custom(Box::new(|| Err(CONNECT_ERR.to_string()))),
+        parallel_sinks: Vec::new(),
         sinks: vec![Box::new(LogSink::new()), Box::new(DiscardSink::new())],
         system_vars: SystemVarWiring::FromSylphya,
         app_profile_dir: None,

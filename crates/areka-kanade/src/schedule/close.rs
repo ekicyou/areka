@@ -15,6 +15,8 @@
 //! - `ClosePending` + `ShioriReply{NoContent}`（204）→ **応答なし＝無言終了**
 //!   （204 は拒否ではない）。追加イベントを発行せず
 //!   `Unloading{CloseSilent}` へ直行する。
+//! - `ClosePending` + `ShioriReply{Value(パラレルの 1 本)}` → それを始め、204 と同じ
+//!   `Unloading{CloseSilent}` へ直行する。
 //! - `CloseTalkWait{talk_id}` + `TalkDone{talk_id, reason: Ended | Interrupted}` →
 //!   **終了へ進む**。別れの台詞は末尾に `\-` が在るのと同じ結果として扱うため、
 //!   最後まで再生されても中断されても `Unloading{Quit}`＋`ShioriUnload` になる。よって close 握手
@@ -31,7 +33,7 @@ use super::{
     Action, Input, Phase, State, TermCause, close_all, events, events_close_all, to_unloading_quit,
 };
 use crate::msg::{CloseReason, KanadeConfig, ShioriOutcome};
-use crate::talk::{StartTalk, TalkId};
+use crate::talk::{StartTalk, TalkId, is_parallel_script};
 use dola::{TimeDelta, TimePoint};
 
 /// close 握手（ClosePending / CloseTalkWait）のフェーズ分岐。
@@ -60,6 +62,7 @@ pub(crate) fn step(state: State, input: Input, config: &KanadeConfig) -> (State,
 /// `ClosePending`（OnClose GET 応答待ち）の遷移。
 ///
 /// - `ShioriReply{Value(script)}` → StartTalk 配送＋`CloseTalkWait` へ（deadline を入口で計算）。
+/// - `ShioriReply{Value(パラレルの 1 本)}` → それを始めて無言終了と同じ相へ。
 /// - `ShioriReply{NoContent}`（204）→ 無言終了（`Unloading{CloseSilent}`・追加イベントなし）。
 /// - `ShioriReply{Notified}` → 構造上あり得ない（OnClose は GET）・warn!＋維持。
 /// - `Tick{now}` → `last_now` 更新のみ・ClosePending 維持（close 中は pump しない）。
@@ -67,6 +70,9 @@ pub(crate) fn step(state: State, input: Input, config: &KanadeConfig) -> (State,
 fn on_close_pending(mut state: State, input: Input, config: &KanadeConfig) -> (State, Vec<Action>) {
     match input {
         Input::ShioriReply { outcome, .. } => match outcome {
+            ShioriOutcome::Value(script, _) if is_parallel_script(&script) => {
+                super::parallel::start_and_unload(state, script)
+            }
             ShioriOutcome::Value(script, _) => start_close_talk(state, script, config),
             ShioriOutcome::NoContent => {
                 tracing::info!(target: "kanade", event = "close_silent", "OnClose 応答なし（204）——追加イベントなしで無言終了へ");

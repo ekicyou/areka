@@ -41,23 +41,23 @@ use areka_runtime::spine::*;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::rc::Rc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
 use areka_actor::ActorHandle;
-use areka_emo_compose::{BindSet, PatternState};
+use areka_emo_compose::{BindSet, ComposeMode, PatternState};
 use areka_emo_present::{EmoPresenter, PresentCommand, TargetId};
 use areka_emo_text::actor::{TextLayerRuntime, spawn_emo_text};
 use areka_emo_text::state::TextLayerConfig;
 use areka_ghost::dispatcher::DispatcherMsg;
 use areka_ghost::sink::BootCueSink;
-use areka_ghost::{GhostRuntime, ShioriWiring, TickerMode, boot_with_kanade_stop};
-use areka_kanade::{CloseReason, KanadeNotice, ShioriBackend};
+use areka_ghost::{BootShell, GhostRuntime, ShioriWiring, TalkGate, TickerMode, boot_with_gate};
+use areka_kanade::{BootOrigin, CloseReason, KanadeNotice, ShioriBackend};
 use areka_sakura::ActorKey;
 use areka_seriko::{
-    AnimationTable, BindResolver, DisplayCommand, LoopRng, SerikoLoopConfig, SerikoSink,
-    SurfaceOutput, SurfaceResolver, spawn_seriko,
+    AnimationTable, BindResolver, DisplayCommand, LoopRng, NamingDefaults, SerikoLoopConfig,
+    SerikoSink, SurfaceOutput, SurfaceResolver, spawn_seriko,
 };
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
@@ -69,25 +69,30 @@ use sample_ghost_kit::SampleRoot;
 use wintf::ecs::{DPI, Point, WindowPos};
 use wintf::executor::JoinHandle;
 
+use areka_placement::seat_windows::SeatStateForTest as _;
 use areka_placement::spawn::test_support::{
     n_scope_placements, n_titles, titles, two_scope_placements,
 };
 use areka_placement::test_support::give_fake_handles;
+use areka_placement::{AuthorDpi, DefaultSurfaces};
 
+use areka_runtime::CueSinkSources;
 use areka_runtime::adapter::PresentBridge;
 use areka_runtime::assets::{
     BootAssets, LoopTables, actor_keyed_balloon_tables, build_boot_assets,
 };
-use areka_runtime::frame::test_support::count_level;
+use areka_runtime::frame::test_support::{count_level, placement_basis};
 use areka_runtime::frame::{
-    RuntimeWiring, all_shown, run_attach_phase, run_dpi_phase, run_move_drain_with,
+    RuntimeWiring, ScopeSources, all_shown, run_attach_phase, run_dpi_phase, run_move_drain_with,
     run_text_advance_phase, run_text_phase, run_text_scale_phase,
 };
 use areka_runtime::move_cue::{MoveCueSink, PositionCue};
+use areka_runtime::scope_cue::{ScopeCueSink, ScopeNamingTx};
 use areka_runtime::shell_box_assets::ShellBoxAssets;
 use areka_runtime::talk_clock::TalkClock;
 use areka_runtime::talk_lifecycle::{BalloonLifecycleSink, TalkLifecycleSignal};
 use areka_runtime::target_map::{balloon_target, shell_target};
+use areka_runtime::window_state_cue::WindowStateDirective;
 use areka_runtime::zorder_cue::{ZOrderCueSink, ZOrderDirective};
 
 /// `GraphicsCore`＋`WucGraphicsResource` を実資源として載せた wintf World（headless GPU）。
@@ -146,6 +151,17 @@ struct SeatChoices {
     )>,
     /// 5 本の受け口の後ろに足す受け口。
     extra_sinks: Vec<Box<dyn BootCueSink>>,
+    /// パラレルの流れの受け手が常に手前の指令を送る線（無ければ受信端の無い線）。
+    window_state_tx: Option<mpsc::Sender<WindowStateDirective>>,
+    /// 真なら、パラレルの流れの受け手を 1 つも据えない。
+    no_parallel_sinks: bool,
+    /// 真なら、scope を名指す線を本番と同じにつなぐ（窓の無い scope に窓を足し、面の決まっていない scope に
+    /// 既定の面を出す）。
+    scope_naming: bool,
+    /// seriko が出したシェルの面を、出した順に写す線（scope・面）。
+    shown_tx: Option<mpsc::Sender<(String, u32)>>,
+    /// 主のトークの開始の門（無ければ全部通す）。
+    gate: Option<Box<dyn TalkGate>>,
 }
 
 /// spine ハーネスの SERIKO ループ駆動モード。
@@ -207,6 +223,7 @@ struct GatedOutput {
     sent: Arc<AtomicUsize>,
     /// 偽なら、トークの指令も定常の列へ積む（トークの終わりに容量が返らない）。
     talk_lane: bool,
+    shown_tx: Option<mpsc::Sender<(String, u32)>>,
 }
 
 impl GatedOutput {
@@ -226,6 +243,13 @@ impl GatedOutput {
                     .unwrap_or_else(PoisonError::into_inner),
             );
             self.gate = None;
+        }
+        if let DisplayCommand::Show {
+            scope, surface_id, ..
+        } = command
+            && let Some(shown_tx) = &self.shown_tx
+        {
+            let _ = shown_tx.send((scope.as_str().to_owned(), *surface_id));
         }
         self.sent.fetch_add(1, Ordering::Relaxed);
     }
@@ -471,6 +495,14 @@ impl SpineHarness {
         // scope ごとに導出済みの写像を、scope キーだけアクタ鍵語彙へ写して渡す（値移送）。
         let balloon_tables = actor_keyed_balloon_tables(balloon_scope_tables);
         let loop_config = match driver {
+            LoopDriver::Inert if choices.scope_naming => SerikoLoopConfig {
+                text_routing: boxes.text_routing(),
+                naming_defaults: NamingDefaults {
+                    written: BTreeMap::new(),
+                    others: DefaultSurfaces::unwritten_candidates(2),
+                },
+                ..SerikoLoopConfig::disabled()
+            },
             LoopDriver::Inert => SerikoLoopConfig::disabled(),
             LoopDriver::Live(rng, pick_rng) => SerikoLoopConfig {
                 shell_table,
@@ -495,10 +527,22 @@ impl SpineHarness {
                 gate,
                 sent: Arc::clone(&sent_by_seriko),
                 talk_lane,
+                shown_tx: choices.shown_tx,
             },
         );
         // loop tick 直接注入端: SerikoSink を 1 本 clone してハーネスへ保持する（欄 `tick_sink` の説明を参照）。
         let tick_sink = surface_sink.clone();
+        let scope_sources = shell_source.clone().map(|shell| ScopeSources {
+            ghost_root: sample.folder().to_path_buf(),
+            shell,
+            balloon_root: sample
+                .balloon("emo2-kakukaku")
+                .expect("emo2 の同梱バルーン")
+                .to_path_buf(),
+            author_dpi: AuthorDpi::DEFAULT,
+            compose_mode: ComposeMode::U8,
+            default_surfaces: DefaultSurfaces::builtin(),
+        });
         let wiring_assets = BootAssets {
             shells,
             balloons,
@@ -526,15 +570,35 @@ impl SpineHarness {
         // move・lifecycle・Z 順の 5 本だけを同じ順で渡す（名指しの受け口と上限越えの包みは渡さない）（readme・切替・読み直し・窓の状態などの残りは渡さず、その cue は
         // 届け先が無い）。
         let (move_tx, move_rx) = mpsc::channel::<PositionCue>();
-        let move_sink = MoveCueSink::new(move_tx, clock.clone());
+        let move_sink = MoveCueSink::new(move_tx.clone(), clock.clone());
 
         // ── lifecycle channel＋実 BalloonLifecycleSink（wire_runtime 手順4 と同型） ──
         // talk スレッドの BalloonLifecycleSink が送出端、UI スレッドの RuntimeWiring が受信端
         // lifecycle_rx（バルーン可視性相が drain）を保持する。本番の 4 本目と同じ実 sink を
         // throwaway でなく登録する。
         let (lifecycle_tx, lifecycle_rx) = choices.lifecycle.unwrap_or_else(mpsc::channel);
-        let lifecycle_sink = BalloonLifecycleSink::new(lifecycle_tx, clock.clone());
+        let lifecycle_sink = BalloonLifecycleSink::new(lifecycle_tx.clone(), clock.clone());
         let (zorder_tx, zorder_rx) = mpsc::channel::<ZOrderDirective>();
+
+        // ── パラレルの流れの受け手（本番と同じ並び）。名指しの線の受信端は `scope_naming` のときだけ据える。 ──
+        let (scope_tx, scope_rx) = mpsc::channel();
+        let scope_generation = Arc::new(AtomicU64::new(0));
+        let scope_tx = ScopeNamingTx::new(scope_tx, Arc::clone(&scope_generation));
+        let parallel_sinks = if choices.no_parallel_sinks {
+            Vec::new()
+        } else {
+            areka_session::runtime_boot::parallel_sinks(&CueSinkSources {
+                surface: surface_sink.clone(),
+                text: emo_text_sink.clone(),
+                clock: clock.clone(),
+                balloon_props: Default::default(),
+                move_tx,
+                lifecycle_tx,
+                zorder_tx: zorder_tx.clone(),
+                window_state_tx: choices.window_state_tx.unwrap_or_else(|| mpsc::channel().0),
+                scope_tx: scope_tx.clone(),
+            })
+        };
 
         // ── scripted boot（実 sink 注入・TickerMode::Disabled＝Tick 注入で駆動） ──
         // sinks は broadcast 登録先で surface（seriko）／text（EmoTextSink）／move（MoveCueSink）／
@@ -548,25 +612,38 @@ impl SpineHarness {
             Box::new(lifecycle_sink),
             Box::new(ZOrderCueSink::new(zorder_tx)),
         ];
+        if choices.scope_naming {
+            // 本番と同じく、作成待ちが面の指令より先に届くように先頭へ置く。
+            sinks.insert(0, Box::new(ScopeCueSink::new(scope_tx)));
+        }
         sinks.extend(choices.extra_sinks);
         let options = areka_session::runtime_boot::runtime_boot_options(
             sample.folder().to_path_buf(),
             ShioriWiring::Custom(connect),
             sinks,
+            parallel_sinks,
             None,
             TickerMode::Disabled,
         );
         // 停止通知の channel（本番 `wire_runtime` と同型）: 送出端は kanade へ、受信端は
         // 席のセッションへ据える。終了相を回さないテストでは読まれないだけで無害である。
         let (kanade_stop_tx, kanade_stop_rx) = mpsc::channel::<KanadeNotice>();
-        let ghost = boot_with_kanade_stop(options, Some(kanade_stop_tx))
-            .expect("scripted boot は解決可能な emo2 ghost_root で成功する");
+        let ghost = boot_with_gate(
+            options,
+            Some(kanade_stop_tx),
+            BootOrigin::Plain,
+            BootShell::default(),
+            None,
+            None,
+            choices.gate,
+        )
+        .expect("scripted boot は解決可能な emo2 ghost_root で成功する");
 
         // ── frame 三相結線状態（wire_runtime 手順6 相当・System 登録はせず直接駆動する） ──
         // RuntimeWiring は move の受信端 move_rx を保持し frame 相 drain（run_move_drain_phase）に
         // 備える。move の spine e2e は上の実 MoveCueSink 経由で cue→channel→drain を通す。
         // 表示ライフサイクルの受信端 lifecycle_rx も同様に保持し、可視性相の drain に備える。
-        let wiring = RuntimeWiring::new(
+        let mut wiring = RuntimeWiring::new(
             presenter,
             rx,
             move_rx,
@@ -577,13 +654,22 @@ impl SpineHarness {
             wiring_assets,
         );
         if choices.seat_with_kanade {
-            areka_session::ghost_seats_test_support::seat_for_test(
-                &mut world,
-                areka_session::ghost_session::GhostSession::for_test(
-                    Some(ghost.kanade().clone()),
-                    std::path::PathBuf::new(),
-                ),
+            let mut session = areka_session::ghost_session::GhostSession::for_test(
+                Some(ghost.kanade().clone()),
+                std::path::PathBuf::new(),
             );
+            if choices.scope_naming {
+                session = session.with_seriko_sink(tick_sink.clone());
+            }
+            areka_session::ghost_seats_test_support::seat_for_test(&mut world, session);
+        }
+        if choices.scope_naming {
+            wiring.install_scope_adds(
+                scope_rx,
+                scope_generation,
+                scope_sources.expect("読み込んだシェルは面の表の元を残す"),
+            );
+            world.put_first_seat_state(placement_basis(BTreeMap::new(), scope_count));
         }
         areka_session::ghost_seats_test_support::seat_notices_for_test(&mut world, kanade_stop_rx);
 
@@ -684,7 +770,7 @@ impl SpineHarness {
         // 許可を先頭で束縛する（巻き戻りでも後から束縛した装置の世界より後に返る）。
         let SpineHarness {
             gpu,
-            world,
+            mut world,
             wiring,
             runtime,
             ghost,
@@ -712,6 +798,8 @@ impl SpineHarness {
         // SerikoSink クローンを drop しても、ハーネス保持の tick_sink clone が生きていると seriko inbox が
         // 切断されず worker が終了しない。全 Sender drop で自然終了させるため seriko join の前に drop する。
         drop(tick_sink);
+        // 席のセッションも送信端を持つことがある（`SeatChoices::scope_naming`）。
+        areka_session::ghost_seats_test_support::seat_slot_for_test(&mut world, None);
         join_bounded("spine seriko join", seriko).expect(
             "seriko worker should terminate once all SerikoSink clones drop after shutdown",
         );
@@ -765,6 +853,12 @@ mod display_tests;
 mod many_scope_tests;
 #[path = "spine_move_cue_tests.rs"]
 mod move_cue_tests;
+#[path = "parallel_script_tests.rs"]
+mod parallel_script_tests;
+#[path = "parallel_seat_tests.rs"]
+mod parallel_seat_tests;
+#[path = "parallel_window_tests.rs"]
+mod parallel_window_tests;
 #[path = "spine_seriko_loop_tests.rs"]
 mod seriko_loop_tests;
 #[path = "spine_talk_close_tests.rs"]

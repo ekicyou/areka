@@ -143,7 +143,11 @@ fn execute_resetwindowpos_sends_without_warn() {
         let cue = actor_carrier_cue("0", "execute", tokens);
         let logs = capture_logs(|| sink.emit(cue));
         assert_eq!(count_level(&logs, "WARN"), 0, "{tokens:?}: {logs:?}");
-        assert_eq!(rx.try_recv(), Ok(PositionCue::ResetWindowPos), "{tokens:?}");
+        assert_eq!(
+            rx.try_recv(),
+            Ok(PositionCue::ResetWindowPos { flow: None }),
+            "{tokens:?}"
+        );
         assert_eq!(rx.try_recv(), Err(TryRecvError::Empty), "送出は 1 件のみ");
     }
 }

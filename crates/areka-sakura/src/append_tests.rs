@@ -38,6 +38,21 @@ fn append_script_yields_written_choices_and_last_timeout() {
         // `\e` の後ろは読まない。
         (r"\C\q[題,A]\e\q[題,B]\*\-", head(&["A"], None)),
         (r"\C\C\q[題,A]\e", head(&["A"], None)),
+        // 区間の中の命令は読まず、区間の外は読む。
+        (
+            r"\C\![parallel,1]\-\q[中,X]\*\![parallel,0]\e",
+            head(&[], None),
+        ),
+        (
+            r"\C\q[題,A]\![set,choicetimeout,1500]\![parallel,1]\q[中,X]\*\![set,choicetimeout]\-\![parallel,0]\q[題,B]\e",
+            head(&["A", "B"], Some(Some(delta_ms(1500)))),
+        ),
+        (r"\C\![parallel,1]\q[中,X]", head(&[], None)),
+        // 区間の中でも `\e` は台本の終わり。
+        (
+            r"\C\q[題,A]\![parallel,1]\e\![parallel,0]\q[題,B]\-",
+            head(&["A"], None),
+        ),
     ] {
         assert_eq!(read_append(script), want, "{script}");
     }
@@ -76,6 +91,10 @@ fn head_agrees_with_the_compiled_talk() {
         r"\C\![set,choicetimeout,abc]\e",
         r"\C\q[題,A]\c\C\q[題,B]\e\q[題,Z]\*\-",
         r"\C\q[題,A]\*\-",
+        r"\C\q[題,A]\![parallel,1]\q[中,X]\*\-\![parallel,0]\q[題,B]\e",
+        r"\C\q[題,A]\![parallel,1]\q[中,X]\*\-",
+        r"\C\q[題,A]\![parallel,1]\e\![parallel,0]\q[題,B]\-",
+        r"\C\q[題,A]\![parallel,0]\q[題,B]\*\e",
     ] {
         let talk = compile_carrying(
             &areka_parsers::sakura::parse(script),

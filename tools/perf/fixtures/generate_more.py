@@ -238,6 +238,7 @@ def case_K1() -> g.Fixture:
 def case_K2() -> g.Fixture:
     f = _healthy("K2_talk_spans_closed_and_open").cpu_series(count=12)
     f.talk_span(80.0, 85.0).cpu_point(82.0, 3.0).cpu_point(87.0, 9.0).cpu_point(91.0, 6.0)
+    f._add(_at(86.0), g.talk_line(_at(86.0), "steady_talk").replace("steady_talk", "sstp_send_started") + " parallel=true")
     f._add(_at(90.0), g.talk_line(_at(90.0), "steady_talk"))
     f._add(_at(92.0), g.talk_line(_at(92.0), "steady_talk_replace"))
     return f.declare(
@@ -249,6 +250,7 @@ def case_K2() -> g.Fixture:
             "終わりの記録が無いまま走行が終わる。91 秒の 6.00 が発話中の頂になる。",
             "steady_talk_done で閉じないと 9.00、差し替えで区間を開き直すと 3.00、",
             "最後に閉じずに捨てると 3.00 に化ける。",
+            "86 秒のパラレルの開始（parallel=true）は発話の始まりではない。数えると 9.00 に化ける。",
         ],
         contains=("metric=talk_peak_cpu_pct value=6.00",),
     )

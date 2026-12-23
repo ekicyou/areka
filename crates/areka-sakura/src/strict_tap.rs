@@ -1,4 +1,4 @@
-//! strict の台本の合図の配り口。`compile_strict` が残す控え [`StrictTrace`] と、
+//! strict の台本の合図の配り口。strict の走査が表ごとに残す控え [`StrictTrace`] と、
 //! strict の talk だけ実の sink を覆う [`StrictTap`] を置く。
 
 use std::cell::RefCell;
@@ -11,10 +11,11 @@ use dola::cue::{CueProbe, CueSink, OriginNotice, TalkCue};
 
 use crate::strict::{CharCursor, DetectionPoint, Place, record};
 
-/// `compile_strict` の控え: 合図ごとの台本の位置と、合図の順番に結びつけた誤り。
+/// 合図の表 1 つの strict の控え: 合図ごとの台本の位置と、合図の順番に結びつけた誤り。
 ///
-/// 順番は sink へ配られる合図（`CuePayload::Command`）だけを数える。先頭の全消しは順番 0、
-/// 区切りと、後で足すエピローグの合図は数えない。
+/// 順番は sink へ配られる合図（`CuePayload::Command`）だけを数える。先頭の全消しは順番 0
+/// （全消しを置かない区間とパラレルの 1 本の表は、最初の合図が順番 0）、区切りと、後で足すエピローグの
+/// 合図は数えない。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct StrictTrace {
     /// 合図の順番 → 台本の読みの範囲（バイト）。None は台本に元の無い合図。

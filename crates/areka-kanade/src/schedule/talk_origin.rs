@@ -3,6 +3,7 @@
 //! [`step`](super::step) の出口で、振り分けの後・翻訳へ預ける前に [`stamp`] を 1 回呼ぶ。
 //! 腕（起動・切替・終了・常駐）は出どころを決めず、ここで一括に付ける。
 
+use super::parallel::start_of_mut;
 use super::{Action, State};
 use crate::talk::{ScriptOrigin, TalkId, TalkSender};
 use areka_talk::SecurityLevel;
@@ -17,7 +18,7 @@ pub(super) fn stamp(reply_origin: Option<ScriptOrigin>, mut actions: Vec<Action>
         return actions;
     };
     for action in &mut actions {
-        if let Action::StartTalk(start) = action {
+        if let Some(start) = start_of_mut(action) {
             if origin.level == SecurityLevel::External
                 && start.origin.level != SecurityLevel::External
             {

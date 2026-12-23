@@ -40,6 +40,8 @@ mod actor_other_ghost;
 mod actor_sstp;
 // 殻の停止と通知の手 4 つ（`actor.rs` を薄く保つための分室・殻は同じ名前で使う）。
 mod actor_stop;
+// 殻が再生の側へトークの指示を送る口。
+mod actor_talk;
 // 殻が翻訳の依頼（`Action::Translate`）を実行する 1 関数（呼び手は `actor` の `execute_batch` の腕）。
 mod actor_translate;
 pub mod msg;

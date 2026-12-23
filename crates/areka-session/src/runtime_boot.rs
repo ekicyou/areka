@@ -120,7 +120,25 @@ fn runtime_sinks(
     (sinks, lines)
 }
 
-/// 実行系の側の起動: 束の複製から sink（並びは [`runtime_sinks`]）を組み、交代モードの門つきで
+/// 束の複製から、パラレルの流れに複製する sink の列を組む（並びは [`runtime_sinks`] の中の順と同じ）。
+///
+/// 流れはトークの始まりと終わりを知らせないので、表示ライフサイクル・中断を禁じる旗・他のゴーストとの線は入れない。
+/// ほかに入れない受け口は、流れでは読み捨てるタグの物である。
+pub fn parallel_sinks(sources: &CueSinkSources) -> Vec<Box<dyn BootCueSink>> {
+    vec![
+        Box::new(ScopeCueSink::new(sources.scope_tx.clone())),
+        Box::new(ScopeGate::new(sources.surface.for_parallel())),
+        Box::new(ScopeGate::new(sources.text.for_parallel())),
+        Box::new(MoveCueSink::new(
+            sources.move_tx.clone(),
+            sources.clock.clone(),
+        )),
+        Box::new(ZOrderCueSink::new(sources.zorder_tx.clone())),
+        Box::new(WindowStateCueSink::new(sources.window_state_tx.clone())),
+    ]
+}
+
+/// 実行系の側の起動: 束の複製から sink（並びは [`runtime_sinks`] と [`parallel_sinks`]）を組み、交代モードの門つきで
 /// （置き場が在れば）起こし、成立したら受信端を World へ据える。`Err` のとき World は変わっていない。
 ///
 /// 停止通知の送出端は引数 `kanade_stop` をそのまま kanade へ渡す（ここでは channel を作らない）。
@@ -141,8 +159,14 @@ pub fn boot_runtime(
         boot_origin,
     } = inputs;
     let (sinks, lines) = runtime_sinks(world, sources);
-    let boot_options =
-        runtime_boot_options(ghost_root.clone(), shiori, sinks, app_profile_dir, ticker);
+    let boot_options = runtime_boot_options(
+        ghost_root.clone(),
+        shiori,
+        sinks,
+        parallel_sinks(sources),
+        app_profile_dir,
+        ticker,
+    );
     let gate = crate::ghost_swap::gate::enroll(world);
     let shell = crate::shell_memory::boot_shell(world, &ghost_root, shell);
     let runtime = match areka_ghost::boot_with_gate(
@@ -183,6 +207,7 @@ pub fn runtime_boot_options(
     ghost_root: std::path::PathBuf,
     shiori: ShioriWiring,
     sinks: Vec<Box<dyn BootCueSink>>,
+    parallel_sinks: Vec<Box<dyn BootCueSink>>,
     app_profile_dir: Option<std::path::PathBuf>,
     ticker: TickerMode,
 ) -> GhostBootOptions {
@@ -192,6 +217,7 @@ pub fn runtime_boot_options(
         default_encoding: DefaultEncoding::Ansi,
         shiori,
         sinks,
+        parallel_sinks,
         system_vars: SystemVarWiring::FromSylphya,
         app_profile_dir,
         ticker,

@@ -1,7 +1,7 @@
 //! strict の talk の配り口の覆いの檻。
 //!
 //! 記録は talk スレッドの上で書かれる。捕捉の窓はスレッドごとなので、多くの檻は駆動の状態機械
-//! （[`TalkDriver`]）をテストのスレッドの上で直に回す（`spawn_talk` の本体と同じ `handle`）。
+//! （[`SoleTalk`]）をテストのスレッドの上で直に回す（`spawn_talk` の本体と同じ `handle`）。
 //! 別のスレッドから後で届く知らせだけは実の talk スレッドで回し、talk の終わった後にテストのスレッドから送る。
 
 use super::test_support::{NoopSink, TalkNotice, dones, driver};

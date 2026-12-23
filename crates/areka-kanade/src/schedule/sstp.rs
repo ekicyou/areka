@@ -4,13 +4,14 @@
 //! （[`on_notify`]）とその応答の腕（[`on_notify_reply`]）を置く。
 
 use super::host_complete::PostResult;
+use super::parallel::{start_if, start_of_mut};
 use super::translate::{self, ScriptSource};
 use super::wait_queue::Waiting;
 use super::{Action, Phase, State, events};
 use crate::host_post::{PostOptions, PostTicket};
 use crate::msg::{KanadeConfig, ShioriCall, ShioriOutcome};
 use crate::request_origin::{RequestOrigin, SenderName};
-use crate::talk::{ScriptOrigin, TalkSender};
+use crate::talk::{ScriptOrigin, TalkSender, is_parallel_script};
 use events::SourceEvent;
 
 /// SSTP SEND のトークの `ActiveTalk::origin`（記録用）。
@@ -86,14 +87,14 @@ impl SstpAsk {
 
 /// 受け付けた台本の再生の開始に strict の印を立てる（真のときだけ・翻訳は台本と出どころだけを替える）。
 fn mark_strict(start: &mut Action, strict: Option<bool>) {
-    if let Action::StartTalk(start) = start {
+    if let Some(start) = start_of_mut(start) {
         start.strict = strict == Some(true);
     }
 }
 
 /// 受け付けた台本の再生の開始に送り手（MCP の道具・post なら `Runner`）を書く。
 fn mark_sender(start: &mut Action, sender: &TalkSender) {
-    if let Action::StartTalk(start) = start {
+    if let Some(start) = start_of_mut(start) {
         start.meta.sender = sender.clone();
     }
 }
@@ -101,7 +102,7 @@ fn mark_sender(start: &mut Action, sender: &TalkSender) {
 /// 普段の状態か: 相が `Steady`・流れているトークが起動の挨拶でない・保留の終了も保留の切替も無い。
 ///
 /// 殻（受け付けの控え）と運行表の腕の両方から呼ぶ純粋な関数で、2 か所の判断が食い違わない。
-/// 中断の無効化モード（`no_user_break`）と選択肢の最中は見ない（受け付けた後は置き換える）。
+/// 中断の無効化モード（`no_user_break`）と選択肢の最中は見ない（受け付けた後、主のトークなら置き換える）。
 pub(crate) fn accepts(state: &State) -> bool {
     let steady = match &state.phase {
         Phase::Steady { talk } => talk
@@ -114,14 +115,17 @@ pub(crate) fn accepts(state: &State) -> bool {
 
 /// `Input::SstpSend` の腕（MCP の `sakurascript` と SHIORI の post の SEND）。
 ///
-/// `nobreak` なら [`queue_send`] へ。受け付けないなら状態を変えず `debug!`（`sstp_not_accepted`）を残し、
-/// post なら捨てる（[`drop_post`]）。受け付けたら台本から CR・LF・NUL を取り除き、
-/// 共通の手で採番・枠の差し替え（古い番号と選択肢の帳簿を控えへ）をし、再生の開始に strict の印と送り手を書き、
+/// パラレルの 1 本でない `nobreak` なら [`queue_send`] へ。受け付けないなら状態を変えず `debug!`（`sstp_not_accepted`）を残し、
+/// post なら捨てる（[`drop_post`]）。受け付けたら台本から CR・LF・NUL を取り除き、パラレルの 1 本なら
+/// 枠・帳簿・列に触らず、翻訳もせずに strict の印と送り手を書いた開始だけを返す
+/// （控えが在れば番号で覚え、結果は流れの終わりで決める）。そうでなければ共通の手で
+/// 採番・枠の差し替え（古い番号と選択肢の帳簿を控えへ）をし、再生の開始に strict の印と送り手を書き、
 /// 控えが在れば再生中の控えに置き、翻訳へ預ける（0 文字か `notranslate` なら預けずに再生の開始を
 /// そのまま返す）。旧トークの後始末は定常の置き換えと同じく dispatcher と
 /// [`super::balloon_events::settle`] に任せる。
 pub(super) fn on_send(mut state: State, script: String, ask: SstpAsk) -> (State, Vec<Action>) {
-    if ask.nobreak {
+    // 改行を取り除いた後の台本で決める（再生の側が読む綴りと同じ）。
+    if ask.nobreak && !is_parallel_script(&script.replace(crate::sstp::LINE_BREAKERS, "")) {
         return queue_send(state, script, ask);
     }
     if !accepts(&state) {
@@ -130,11 +134,19 @@ pub(super) fn on_send(mut state: State, script: String, ask: SstpAsk) -> (State,
         return (state, Vec::new());
     }
     let script = strip_line_breaks(script);
-    let (talk_id, mut start) =
-        super::start_talk(&mut state, SEND_ORIGIN, script.clone(), ask.origin.origin);
+    let origin = ask.origin.origin;
+    let (talk_id, mut start) = start_if(&mut state, script.clone(), origin)
+        .unwrap_or_else(|script| super::start_talk(&mut state, SEND_ORIGIN, script, origin));
+    let parallel = matches!(start, Action::StartParallel(_));
     mark_strict(&mut start, ask.strict);
     mark_sender(&mut start, &ask.sender);
-    tracing::info!(target: "kanade", event = "sstp_send_started", command = "SEND", tagged = ask.ticket.is_some(), talk_id = talk_id.0, strict = ?ask.strict, "外からの台本を新しいトークとして始める");
+    tracing::info!(target: "kanade", event = "sstp_send_started", command = "SEND", tagged = ask.ticket.is_some(), talk_id = talk_id.0, strict = ?ask.strict, parallel = parallel.then_some(true), "外からの台本を新しいトークとして始める");
+    if parallel {
+        if let Some(ticket) = ask.ticket {
+            state.completes.parallel.insert(talk_id, ticket);
+        }
+        return (state, vec![start]);
+    }
     if let Some(ticket) = ask.ticket {
         state.completes.playing = Some((talk_id, ticket));
     }
@@ -154,7 +166,7 @@ pub(super) fn on_send(mut state: State, script: String, ask: SstpAsk) -> (State,
     (state, actions)
 }
 
-/// `nobreak` の台本。生きている相なら受け付けの判定に依らず列の最後へ入れ、そうでなければ捨てる。
+/// `nobreak` の台本（パラレルの 1 本は来ない）。生きている相なら受け付けの判定に依らず列の最後へ入れ、そうでなければ捨てる。
 fn queue_send(mut state: State, script: String, ask: SstpAsk) -> (State, Vec<Action>) {
     if !super::is_live_phase(&state.phase) {
         drop_post(&mut state, ask, "SEND", "not_live");
@@ -255,7 +267,8 @@ pub(super) fn on_notify(
 /// 相が `Steady` で空でない（空白だけも含む・[`super::has_script`]）台本なら、`nobreak` は出どころを応答の
 /// レベルで下げて列の最後へ入れ、そうでなければ [`on_send`] と同じ採番と枠の差し替えで新しいトークを始め
 /// （`origin = NOTIFY_ORIGIN`）、再生の開始に strict の印と送り手を書く。翻訳は `step` の出口の規則が
-/// 元のイベント（`EventId::Sstp`）の出どころで預ける（`notranslate` なら翻訳しない印を置く）。空・204
+/// 元のイベント（`EventId::Sstp`）の出どころで預ける（`notranslate` なら翻訳しない印を置く）。
+/// パラレルの 1 本は `nobreak` でも列へ入れず、枠・帳簿に触らない開始にする（翻訳もしない）。空・204
 /// （エラー応答は殻が 204 に写す）は何もせず今のトークを残す。それ以外（失敗など）は
 /// `on_shiori_reply` へ渡す。
 pub(super) fn on_notify_reply(
@@ -278,7 +291,9 @@ pub(super) fn on_notify_reply(
         return super::on_shiori_reply(state, outcome, origin, config);
     }
     match outcome {
-        ShioriOutcome::Value(script, level) if super::has_script(&script) && ask.nobreak => {
+        ShioriOutcome::Value(script, level)
+            if super::has_script(&script) && ask.nobreak && !is_parallel_script(&script) =>
+        {
             state.waits.push(Waiting {
                 script,
                 label: NOTIFY_ORIGIN,
@@ -294,11 +309,15 @@ pub(super) fn on_notify_reply(
             (state, Vec::new())
         }
         ShioriOutcome::Value(script, _) if super::has_script(&script) => {
+            let origin = ask.origin.origin;
             let (talk_id, mut start) =
-                super::start_talk(&mut state, NOTIFY_ORIGIN, script, ask.origin.origin);
+                start_if(&mut state, script, origin).unwrap_or_else(|script| {
+                    super::start_talk(&mut state, NOTIFY_ORIGIN, script, origin)
+                });
+            let parallel = matches!(start, Action::StartParallel(_));
             mark_strict(&mut start, ask.strict);
             mark_sender(&mut start, &ask.sender);
-            tracing::info!(target: "kanade", event = "sstp_notify_talk", command = "NOTIFY", tagged = ask.ticket.is_some(), talk_id = talk_id.0, strict = ?ask.strict, "外から頼まれたイベントの台本を新しいトークとして始める");
+            tracing::info!(target: "kanade", event = "sstp_notify_talk", command = "NOTIFY", tagged = ask.ticket.is_some(), talk_id = talk_id.0, strict = ?ask.strict, parallel = parallel.then_some(true), "外から頼まれたイベントの台本を新しいトークとして始める");
             if ask.notranslate {
                 state.completes.no_translate = Some(talk_id);
             }
@@ -331,3 +350,7 @@ mod notify_post_tests;
 #[cfg(test)]
 #[path = "sstp_origin_invariant_tests.rs"]
 mod origin_invariant_tests;
+
+#[cfg(test)]
+#[path = "sstp_parallel_tests.rs"]
+mod parallel_tests;

@@ -13,37 +13,29 @@
 
 // ── sakura 固有（kanade↔sakura 契約の外・本層に物理定義） ──
 
-/// sakura アクターの inbox メッセージ（areka-actor inbox 規約・投函経路は inbox 一貫）。
+/// トーク 1 本だけを回す包み（`spawn_talk`・`talk_handler`）の inbox メッセージ。
+///
+/// 本番の配送（areka-ghost の dispatcher）は使わず、`Playback` を直に呼ぶ。
 #[non_exhaustive]
 pub enum SakuraMsg {
     /// talk 起動（spawn_talk が spawn 直後に自己投函する。外部からは送らない）。
     Start(StartTalk),
     /// 時刻前進（注入式）。最初の刻みの時刻が台本の起点になる。
-    ///
-    /// 本番は areka-ghost の dispatcher（`dispatcher.rs` の `on_tick`）が送る（スコープ外シーム）。
     Tick(TimePoint),
-    /// kanade からの中断（単一 Close funnel）。areka-actor 停止規約の Close 相当。
+    /// 中断（単一 Close funnel）。areka-actor 停止規約の Close 相当。
     Close,
-    /// 選択解決。選択待ち（barrier）で止まった talk へ、選ばれた選択肢 id を
-    /// **talk アクター境界の型付き入力**として投入する唯一の口。`CuePlayer::resolve_choice` を
-    /// 外部から直接呼ぶ経路は構造的に存在せず（アクター内に閉じている）、投函はこの層の外の
-    /// 領分（ここは口の定義のみ）。前の選択待ちを引き継いだ talk では、区切りより先に届いても
-    /// 覚えておき、区切りで使う。
+    /// 選択解決。選択待ち（barrier）で止まった talk へ、選ばれた選択肢 id を渡す。
+    /// 前の選択待ちを引き継いだ talk では、区切りより先に届いても覚えておき、区切りで使う。
     ResolveChoice { id: String },
     /// 知らせの処理を待つ区切りを時刻 `at` に解く。`talk_id` が今のトークと違えば捨てる。
     ReleaseWait { talk_id: TalkId, at: TimePoint },
-    /// 選択待ちを次の台本へ残す頼み。残っている選択肢を `reply` へ返し、受け口へ
-    /// [`CueSink::choice_wait_kept`] を配る。待ちの状態は変えない。
-    KeepChoiceWait {
-        reply: std::sync::mpsc::Sender<Vec<PendingChoice>>,
-    },
 }
 
 /// spawn_talk の返り値: 中断/時刻注入の投函端＋join ハンドル。
 pub struct TalkHandle {
     /// Tick / Close の投函端（Start は spawn_talk が投函済み）。
     pub inbox: std::sync::mpsc::Sender<SakuraMsg>,
-    /// 非 RAII join ハンドル（テストの終了同期・本番は kanade 裁量）。
+    /// 非 RAII join ハンドル（終了の同期）。
     pub actor: areka_actor::ActorHandle,
 }
 

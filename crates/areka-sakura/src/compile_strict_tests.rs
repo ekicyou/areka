@@ -49,12 +49,13 @@ impl StrictJudges for AllWrong {
 }
 
 fn strict(script: &str, judges: &dyn StrictJudges) -> (CompiledTalk, StrictTrace) {
-    compile_strict(
+    let (talk, trace, _) = compile_strict(
         &parse_noted(script),
         &SystemVarSnapshot::default(),
         judges,
         None,
-    )
+    );
+    (talk, trace)
 }
 
 /// 控え 1 件の写し:（順番, 点, 綴り）。

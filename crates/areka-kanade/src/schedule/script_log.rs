@@ -1,7 +1,7 @@
-//! script 種別のログ——再生を始めたトーク 1 つにつき 1 件（表示の語の決め方の正本）。
+//! script 種別のログ——再生を始めたトーク（パラレルの 1 本を含む）1 つにつき 1 件（表示の語の決め方の正本）。
 //!
 //! [`step`](super::step) は `route` の前に [`source_of`] で、この入力で始まるトークの出どころを控え、
-//! 出口で [`record`] を呼ぶ。返す一括の [`Action::StartTalk`] のうち台本が 0 文字でないものごとに
+//! 出口で [`record`] を呼ぶ。返す一括の再生の開始のうち台本が 0 文字でないものごとに
 //! [`emit`] を 1 回だけ通す（翻訳に預けた一括は出口に出ないので重ならない）。0 文字の台本を残さない
 //! のは、毎秒の `OnSecondChange` に空の応答を返す SHIORI で、空の記録が種別ごとの上限を埋めて本物の
 //! 台本を押し出すのを防ぐため。
@@ -9,6 +9,7 @@
 //! 表示の語: 外からの台本は [`SSTP_SEND_LABEL`]、SHIORI のイベントへの応答は [`event_label`]
 //! （`Ghost:<名前>`）、SHIORI の往復から生まれていないトークは [`PLAIN_LABEL`]。
 
+use super::parallel::start_of;
 use super::translate::{Replied, ScriptSource};
 use super::{Action, Input, State};
 use crate::msg::KanadeConfig;
@@ -43,21 +44,29 @@ pub(super) fn source_of(state: &State, input: &Input, replied: &Replied) -> Opti
     }
 }
 
-/// 出口で呼ぶ。返す一括の [`Action::StartTalk`] のうち台本が 0 文字でないものごとに 1 件出す。
-pub(super) fn record(config: &KanadeConfig, actions: &[Action], source: Option<&ScriptSource>) {
-    // 表示の語は空でない台本を見つけたときだけ作る（毎秒の刻みなど大半の一歩は確保しない）。
-    let mut label = None;
+/// 出口で呼ぶ。返す一括の再生の開始のうち台本が 0 文字でないものごとに 1 件出す。
+///
+/// `queued` は列から始めたトークの出どころ。パラレルの 1 本は列に入らないので、いつも `source` を使う。
+pub(super) fn record(
+    config: &KanadeConfig,
+    actions: &[Action],
+    source: Option<&ScriptSource>,
+    queued: Option<&ScriptSource>,
+) {
     for action in actions {
-        if let Action::StartTalk(start) = action
-            && !start.script.is_empty()
-        {
-            let label = label.get_or_insert_with(|| match source {
-                Some(ScriptSource::Event(event)) => event_label(event.id.as_str()),
-                Some(ScriptSource::SstpSend(_)) => SSTP_SEND_LABEL.to_string(),
-                None => PLAIN_LABEL.to_string(),
-            });
-            emit(&config.ghost_name, label, &start.script);
-        }
+        let Some(start) = start_of(action).filter(|start| !start.script.is_empty()) else {
+            continue;
+        };
+        let source = match action {
+            Action::StartParallel(_) => source,
+            _ => queued.or(source),
+        };
+        let label = match source {
+            Some(ScriptSource::Event(event)) => event_label(event.id.as_str()),
+            Some(ScriptSource::SstpSend(_)) => SSTP_SEND_LABEL.to_string(),
+            None => PLAIN_LABEL.to_string(),
+        };
+        emit(&config.ghost_name, &label, &start.script);
     }
 }
 

@@ -228,6 +228,8 @@ pub enum KanadeMsg {
     ChoiceTimeoutDue { now: TimePoint },
     /// sakura（mock sink 含む）からの再生完了通知。
     TalkDone(crate::talk::TalkDone),
+    /// パラレルの 1 本の流れの終わりの通知（区間では届かない）。
+    ParallelDone(crate::talk::ParallelDone),
     /// 通常 close 指示（OnClose 握手を開始・終了権限は SHIORI 側）。
     CloseRequest { reason: CloseReason },
     /// 強制終了指示（OS シャットダウン・デバッグ）。quit ゲートを迂回し終了系列へ直行。
@@ -395,13 +397,13 @@ impl MoveCompleteNotice {
 /// 移動の終わりの知らせの既定の名前。
 pub const MOVE_COMPLETE_EVENT: &str = "OnMoveComplete";
 
-/// 移動が終わった知らせ（トークの番号・知らせの中身・区切りを解く取っ手）。
+/// 移動が終わった知らせ（運んだ流れ・知らせの中身・区切りを解く取っ手）。
 ///
 /// `release` が無いのは区切りを置かない移動（非同期の移動）。取っ手は落としても区切りを解かないので、
 /// 受けた kanade が送った後（送らなかったときも）に必ず解く。
 #[derive(Debug)]
 pub struct MoveFinished {
-    pub talk: Option<crate::talk::TalkId>,
+    pub flow: Option<crate::talk::FlowId>,
     pub notice: MoveCompleteNotice,
     pub release: Option<crate::talk::ReleaseHandle>,
 }

@@ -1,6 +1,4 @@
-use super::choice_tests::{
-    MENU_SCRIPT, StateFixture, close_and_join, occupy, release, spawn_probe_talk, state_fixture,
-};
+use super::choice_tests::{MENU_SCRIPT, StateFixture, close_and_join, state_fixture};
 use super::*;
 use crate::test_log_capture::{assert_logged, assert_logged_event, capture};
 use crate::test_support::{RecordingSink, test_system_vars};
@@ -18,9 +16,8 @@ fn relay_choice_waiting(
     timeout_directive: Option<TimeDelta>,
 ) -> KanadeMsg {
     let mut fx = state_fixture();
-    let (probe, _obs_rx) = spawn_probe_talk();
     let talk_id = TalkId(906);
-    occupy(&mut fx.state, talk_id, probe);
+    fx.state.active = Some(talk_id);
 
     for now in ticks {
         fx.feed(DispatcherMsg::Tick { now: *now });
@@ -41,7 +38,6 @@ fn relay_choice_waiting(
         fx.kanade_rx.try_recv().is_err(),
         "転送はちょうど 1 通（dispatcher は増幅しない）"
     );
-    release(&mut fx.state);
     msg
 }
 
@@ -104,8 +100,7 @@ fn choice_waiting_forwards_display_end_unchanged_to_kanade() {
 #[test]
 fn choice_waiting_with_mismatched_or_empty_slot_is_discarded_as_stale() {
     let mut fx = state_fixture();
-    let (probe, _obs_rx) = spawn_probe_talk();
-    occupy(&mut fx.state, TalkId(907), probe);
+    fx.state.active = Some(TalkId(907));
     fx.feed(DispatcherMsg::Tick { now: at_ms(1_000) });
 
     let events = capture(|| {
@@ -127,7 +122,7 @@ fn choice_waiting_with_mismatched_or_empty_slot_is_discarded_as_stale() {
         "不一致 ChoiceWaiting は kanade へ転送されない"
     );
 
-    release(&mut fx.state);
+    fx.state.active = None;
     let events = capture(|| {
         fx.feed(DispatcherMsg::ChoiceWaiting(ChoiceWaiting {
             talk_id: TalkId(907),
@@ -173,9 +168,8 @@ fn choice_waiting_forward_failure_after_kanade_stopped_is_recorded_at_debug_and_
         kanade_rx,
         _self_rx,
     } = state_fixture();
-    let (probe, _obs_rx) = spawn_probe_talk();
     let talk_id = TalkId(910);
-    occupy(&mut state, talk_id, probe);
+    state.active = Some(talk_id);
 
     drop(kanade_rx);
 
@@ -198,12 +192,10 @@ fn choice_waiting_forward_failure_after_kanade_stopped_is_recorded_at_debug_and_
         "dropping ChoiceWaiting forward",
     );
     assert_eq!(
-        state.current_talk_id(),
+        state.active,
         Some(talk_id),
         "転送失敗は slot を乱さない（talk は選択待ちのまま継続する）"
     );
-
-    release(&mut state);
 }
 
 /// 実 talk が選択待ちバリアへ到達すると `ChoiceWaiting` が dispatcher 経由で kanade へ届き、

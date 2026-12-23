@@ -14,11 +14,11 @@
 //! `boot` が受け取る sink は演者数に依らない可変長 `Vec<Box<dyn BootCueSink>>` である。
 //! [`BootCueSink`] は `CueSink + Clone + Send + 'static` へ blanket impl されるため、`LogSink`／`DiscardSink` 等の
 //! 既存 sink は**無改変で適合**する。dispatcher は talk 起動ごとに [`BootCueSink::clone_box`] で各 sink の
-//! 独立インスタンスを取得し、per-talk の `spawn_talk` へ `Vec<Box<dyn CueSink + Send>>` として手渡す
+//! 独立インスタンスを取得し、再生へ `Vec<Box<dyn CueSink + Send>>` として手渡す
 //! （登録順＝broadcast 順＝決定論）。
 
 pub use areka_sakura::talk_path;
-pub use areka_talk::{GhostPlace, TalkMeta, TalkRunner, TalkSender};
+pub use areka_talk::{GhostPlace, ParallelId, TalkMeta, TalkRunner, TalkSender};
 
 use areka_sakura::contract::{CueCommand, CueSink, ScriptOrigin, TalkCue, TalkId};
 use areka_talk::ReleaseLine;
@@ -28,7 +28,7 @@ use areka_talk::ReleaseLine;
 /// `CueSink + Clone + Send + 'static` を満たす全ての型へ blanket impl されるため、
 /// 既存の [`LogSink`]／[`DiscardSink`] や演者 sink（seriko／emo-text）は本 trait を
 /// **何も実装せずに**満たす。dispatcher は保持する `Vec<Box<dyn BootCueSink>>` の各要素を
-/// talk 起動ごとに [`clone_box`](BootCueSink::clone_box) で複製し、per-talk の `spawn_talk` へ
+/// talk 起動ごとに [`clone_box`](BootCueSink::clone_box) で複製し、再生へ
 /// `Vec<Box<dyn CueSink + Send>>` として手渡す（凍結像の刻印点・登録順＝broadcast 順）。
 ///
 /// 上位境界 `CueSink + Send` を持つため、`Box<dyn BootCueSink>` は
@@ -46,6 +46,10 @@ pub trait BootCueSink: CueSink + Send {
     /// 登録された受け口へ 1 回だけ渡す。既定は何もしない。区切りを解く札を作る受け口だけが上書きして、
     /// 送り口を自分の複製へ写す。
     fn bind_release_line(&mut self, _line: &ReleaseLine) {}
+
+    /// この複製が受け持つパラレルの流れ。流れの複製の直後、最初の cue より前に 1 回だけ呼ぶ。
+    /// 流れの複製には `begin_talk` を呼ばない。既定は何もしない。
+    fn begin_flow(&mut self, _flow: ParallelId, _origin: ScriptOrigin, _meta: &TalkMeta) {}
 }
 
 impl<T> BootCueSink for T

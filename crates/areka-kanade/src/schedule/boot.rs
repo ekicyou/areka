@@ -4,6 +4,7 @@
 //! BootType / BootMain / BootVersion の応答進行）の遷移本体を担い、運行表の `step`
 //! （`schedule/mod.rs`）からフェーズ分岐として呼ばれる。
 
+use super::parallel::start_if;
 use super::{Action, ActiveTalk, Input, Phase, State, events, resources};
 use crate::change::{BootOrigin, KanadeNotice, ReloadScope, ShioriMethod};
 use crate::msg::{CloseReason, KanadeConfig, ShioriCall, ShioriOutcome};
@@ -268,6 +269,8 @@ fn boot_root(state: &State, config: &KanadeConfig) -> Option<ShioriCall> {
 /// fire-and-forget（完了を待たず basewareversion へ進む）だが、追跡 slot は boot 完了時に
 /// `Steady{talk}` へ引き継がれる（`Steady{talk: None}` へ丸めない）。
 ///
+/// 台本がパラレルの 1 本なら、その開始を先頭に積み、ほかは 204 と同じに進む。
+///
 /// `baseware_version` の `Status` は**フェーズ更新後**のスナップショットから導出する
 /// （送出時点の phase）。Value 経路は `BootVersion{Some}`→`talk_active=true`
 /// ＝`Status: talking`、204 経路は `BootVersion{None}`→非アクティブ＝Status 行なし。
@@ -277,6 +280,11 @@ fn to_baseware_version(
     config: &KanadeConfig,
 ) -> (State, Vec<Action>) {
     let mut actions: Vec<Action> = Vec::new();
+    let script = script.and_then(|script| {
+        start_if(&mut state, script, ScriptOrigin::GHOST)
+            .map(|(_, start)| actions.push(start))
+            .err()
+    });
     let talk = if let Some(script) = script {
         // Value 経路: 挨拶 talk を採番して起動する。
         let talk_id = super::take_talk_id(&mut state);

@@ -4,6 +4,7 @@ use std::sync::mpsc::channel;
 
 use areka_emo_compose::ScaleRatio;
 use areka_emo_present::{DisplayZoom, TagScale};
+use areka_kanade::talk::FlowId;
 use areka_placement::chain_finalize::ChainFinalized;
 use areka_placement::chain_realign::ChainRealignPending;
 use areka_placement::display_scaling::DisplayScaling;
@@ -37,7 +38,7 @@ fn tag(x: f64, y: f64) -> TagScale {
 fn stamp(fire_ms: i64) -> CueStamp {
     CueStamp {
         fire_time: at_ms(fire_ms),
-        talk: Some(TalkId(7)),
+        flow: Some(FlowId::Main(TalkId(7))),
     }
 }
 

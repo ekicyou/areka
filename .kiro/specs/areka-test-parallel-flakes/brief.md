@@ -94,3 +94,9 @@
 - **件を 1 つ足す**: `crates/areka/src/mcp/dump_balloon_gpu_tests.rs` の 2 本が、ビルドとほかの試験を並べて回した `cargo test -p areka` で 1 回ずつ赤になった。`balloon_with_arrows_shows_the_arrows_where_the_screen_does`（「描画面がまだ合成されていない」・単独の回し直しは 4 回とも緑）と `arrows_not_yet_composed_wait_for_the_next_frame`（次のフレームの後も印を積めないまま）。
 - **見直しが要る論点**: どちらも、矢印の印の合成が決まったフレーム数で済むと見込んでいる。原因は確かめていない。
 - **参照先**: `completed/freeshell-install/` の `tasks.md` の Implementation Notes。
+
+## 申し送り（parallel-visual-script より）
+
+- **件 12**: `crates/areka/src/markdown/builder_tests.rs` の `hostile_texts_of_full_size_are_converted_in_linear_time`（1 本 3 秒まで）と `crates/areka/src/markdown/images_tests.rs` の `jpeg_headers_are_read_in_one_pass`（10 秒まで）が、混んだ機械で赤になることがある。単独の回し直しでは緑。どちらも実時間の上限で「入力の長さに比例する」ことを確かめている。
+- **見直しが要る論点**: 機械の混み具合に左右されずに、比例することを確かめる形（読んだ量を数える・長さを倍にして比べる など）。
+- **参照先**: `.kiro/specs/completed/parallel-visual-script/` の `tasks.md` の Implementation Notes の 6.4。

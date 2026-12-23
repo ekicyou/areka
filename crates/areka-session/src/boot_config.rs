@@ -720,7 +720,7 @@ pub(crate) fn remembered(
 /// - `sinks`: 可変長 sink 列を `vec![LogSink, DiscardSink]` で埋める。broadcast で
 ///   全 cue は登録された全 sink へ配られるため、両スロットを `LogSink` にすると 1 cue が 2 回ログ
 ///   される。記録 sink を **1 本（`LogSink`）だけ**にし、もう一方を破棄専用の
-///   `DiscardSink` で埋めることで cue ごと 1 回ログへ正す。
+///   `DiscardSink` で埋めることで cue ごと 1 回ログへ正す。パラレルの流れの sink は、当てる窓が無いので空。
 /// - `ticker`: `TickerMode::Real` を既定 `TickerConfig`（`base_interval=50ms`／
 ///   `kanade_interval=1000ms`／実クロック `dola::now`）で駆動する。
 ///
@@ -740,6 +740,7 @@ pub fn ghost_boot_options(
             Box::new(areka_ghost::sink::LogSink::new()),
             Box::new(areka_ghost::sink::DiscardSink::new()),
         ],
+        Vec::new(),
         app_profile_dir,
         areka_ghost::TickerMode::Real(Default::default()),
     )

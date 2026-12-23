@@ -151,6 +151,17 @@ impl<T> TimedSchedule<T> {
         }
     }
 
+    /// 次に取り出す項目（合図か区切り）の、今の起点での絶対の時刻。
+    ///
+    /// 項目を取り出し終えた後は、占有の終わりの時刻。区切りで止まっている間は `None`。
+    pub fn next_due(&self) -> Option<TimePoint> {
+        if self.current_barrier.is_some() {
+            return None;
+        }
+        let offset = self.entries.last().map_or(self.horizon, Entry::offset);
+        Some(clamp(absolute(self.origin, offset)))
+    }
+
     /// 「時刻 `at` が、台本の時刻 `script_time` である」ように起点を置く。
     ///
     /// `now` は呼び手の現在の時刻で、知らせの効く時刻になる（表は覚えない）。

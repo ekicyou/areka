@@ -14,7 +14,7 @@ pub(crate) struct MoveCompleteDone {
 /// 伝言を運行表の入力へ写し、取っ手を控えに移す。取っ手があれば同期の移動として NOTIFY を頼む。
 pub(crate) fn input_of(finished: MoveFinished) -> (Input, MoveCompleteDone) {
     let MoveFinished {
-        talk,
+        flow,
         notice,
         release,
     } = finished;
@@ -23,7 +23,7 @@ pub(crate) fn input_of(finished: MoveFinished) -> (Input, MoveCompleteDone) {
         release,
     };
     let input = Input::MoveComplete {
-        talk,
+        flow,
         notice,
         notify: done.release.is_some(),
     };
@@ -39,9 +39,9 @@ pub(crate) fn finish(done: MoveCompleteDone, first: Option<&FirstReply>) {
     let Some(handle) = release else {
         return;
     };
-    let talk_id = handle.talk_id();
+    let flow = handle.flow();
     let at = dola::now();
     if handle.release(at).is_err() {
-        tracing::warn!(target: "kanade", event = "move_release_send_failed", name = %name, talk_id = talk_id.0, "区切りを解く指示を再生の側へ入れられなかった（受け箱は止まっている）");
+        tracing::warn!(target: "kanade", event = "move_release_send_failed", name = %name, talk_id = flow.main_talk().map(|t| t.0), flow = flow.parallel().map(tracing::field::debug), "区切りを解く指示を再生の側へ入れられなかった（受け箱は止まっている）");
     }
 }

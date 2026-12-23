@@ -200,6 +200,7 @@ fn boot_sends_on_translate_with_the_expanded_script() {
         shiori: ShioriWiring::Custom(Box::new(move || {
             Ok(Box::new(TranslateProbeBackend { seen: seen_tx }) as Box<dyn ShioriBackend>)
         })),
+        parallel_sinks: Vec::new(),
         sinks: vec![],
         system_vars: SystemVarWiring::Custom(taro_source(calls)),
         ..crate::test_support::fake_options(root.to_path_buf())

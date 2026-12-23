@@ -139,7 +139,8 @@ fn a_script_reset_and_the_cues_after_it_wait_for_the_answer() {
     let (tx, wiring) = wiring();
     let window = w.first_seat_windows().char_window(0).expect("窓");
     let before = pos_of(&w, window);
-    tx.send(PositionCue::ResetWindowPos).expect("送れる");
+    tx.send(PositionCue::ResetWindowPos { flow: None })
+        .expect("送れる");
     tx.send(PositionCue::ResetSticky).expect("送れる");
     run_move_drain_with(&wiring, &all_shown, SEAT, &mut w);
     assert_eq!(pos_of(&w, window), before, "答えの前に並べ直した");

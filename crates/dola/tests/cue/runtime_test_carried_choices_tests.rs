@@ -182,6 +182,7 @@ fn empty_choice_barrier_is_passed_without_completing_early() {
         text(ms(100), "後", ms(200)),
     ]))
     .unwrap();
+    assert_eq!(player.step(at_ms(100)), StepOutcome::Passed);
     assert_eq!(player.step(at_ms(100)), StepOutcome::Delivered);
     assert_eq!(player.step(at_ms(100)), StepOutcome::Idle);
     assert_eq!(player.state(), &CuePlayerState::Playing);

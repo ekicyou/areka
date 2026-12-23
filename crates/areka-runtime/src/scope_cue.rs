@@ -5,7 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 
-use areka_ghost::sink::{BootCueSink, TalkMeta};
+use areka_ghost::sink::{BootCueSink, ParallelId, TalkMeta};
 use areka_sakura::TalkId;
 use areka_sakura::contract::ScriptOrigin;
 use dola::cue::{CueProbe, CueSink, OriginNotice, TalkCue};
@@ -42,7 +42,7 @@ impl ScopeNamingTx {
 /// 合図の actor を見て、台本 1 回につきスコープごとに 1 度だけ名指しを送る受け口。
 ///
 /// 配送は台本ごとに [`BootCueSink::clone_box`] で複製するので、見たスコープの集まりは
-/// 複製ごとに空から始まる（`Clone` を持たず、`begin_talk` でゴーストの名前を受け取る）。
+/// 複製ごとに空から始まる（`Clone` を持たず、`begin_talk` か `begin_flow` でゴーストの名前を受け取る）。
 /// 席の切り替えが確定して世代が進んだら、台本の途中でも見たスコープを忘れて名指しし直す。
 pub struct ScopeCueSink {
     line: ScopeNamingTx,
@@ -71,6 +71,10 @@ impl BootCueSink for ScopeCueSink {
     }
 
     fn begin_talk(&mut self, _talk_id: TalkId, _origin: ScriptOrigin, meta: &TalkMeta) {
+        self.ghost.clone_from(&meta.runner.name);
+    }
+
+    fn begin_flow(&mut self, _flow: ParallelId, _origin: ScriptOrigin, meta: &TalkMeta) {
         self.ghost.clone_from(&meta.runner.name);
     }
 }
@@ -111,7 +115,7 @@ impl CueSink for ScopeCueSink {
 /// seriko と文字の受け口を包み、上限を越えるスコープの合図だけを内側へ渡さない包み。
 ///
 /// `emit`・`emit_with`・`preview` は上限を越えるスコープの合図を除いて渡す（先渡しの列と届く合図をそろえる）。
-/// ほかの口（選択待ち・起点の知らせ・`begin_talk`・複製）は内側へそのまま渡す。
+/// ほかの口（選択待ち・起点の知らせ・`begin_talk`・`begin_flow`・複製）は内側へそのまま渡す。
 pub struct ScopeGate {
     inner: Box<dyn BootCueSink>,
 }
@@ -146,6 +150,10 @@ impl BootCueSink for ScopeGate {
 
     fn begin_talk(&mut self, talk_id: TalkId, origin: ScriptOrigin, meta: &TalkMeta) {
         self.inner.begin_talk(talk_id, origin, meta);
+    }
+
+    fn begin_flow(&mut self, flow: ParallelId, origin: ScriptOrigin, meta: &TalkMeta) {
+        self.inner.begin_flow(flow, origin, meta);
     }
 
     fn bind_release_line(&mut self, line: &areka_kanade::talk::ReleaseLine) {

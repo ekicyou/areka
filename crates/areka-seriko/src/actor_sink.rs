@@ -14,7 +14,8 @@ use crate::table::AnimationTable;
 
 /// 単一の出力契約 [`dola::cue::CueSink`] を実装する送出ブリッジ（cue 再生ランタイムが保持する結線契約）。
 ///
-/// inbox の送り口（[`areka_actor::RetainedSender`]）を内包し、届いた発火を [`SerikoMsg::Cue`] として橋渡しする。
+/// inbox の送り口（[`areka_actor::RetainedSender`]）を内包し、届いた発火を [`SerikoMsg::Cue`]（流れ用は
+/// [`SerikoMsg::ParallelCue`]）として橋渡しする。
 /// トークの物（合図・置き直しの知らせ・トークの終わり）は inbox のトークの列へ、ほかは定常の列へ積む
 /// （届く順はどちらも合わせて送った順）。
 /// broadcast された全 cue が本 sink へ届き、担当（Shell）選別は `handle_message` の演者側
@@ -34,6 +35,8 @@ pub struct SerikoSink {
     pub(super) worn: WornBinds,
     /// この複製がトークの物を 1 つ以上送った（＝落ちるときに [`SerikoMsg::TalkEnded`] を送る）。
     started: bool,
+    /// パラレルの流れ用（合図を [`SerikoMsg::ParallelCue`] で送り、置き直しの知らせを送らない）。
+    parallel: bool,
 }
 
 /// 複製＝トークの境界: 複製は「トークの物を送った」の印を偽から始める（`EmoTextSink` と同じ手口）。
@@ -44,6 +47,7 @@ impl Clone for SerikoSink {
             facts: Arc::clone(&self.facts),
             worn: self.worn.clone(),
             started: false,
+            parallel: self.parallel,
         }
     }
 }
@@ -72,7 +76,15 @@ impl SerikoSink {
             facts: Arc::default(),
             worn,
             started: false,
+            parallel: false,
         }
+    }
+
+    /// パラレルの流れ用の受け口（複製しても流れ用のまま）。
+    pub fn for_parallel(&self) -> Self {
+        let mut sink = self.clone();
+        sink.parallel = true;
+        sink
     }
 
     /// アクターへ [`SerikoMsg::Close`] を送り、正常停止を要求する。
@@ -144,10 +156,15 @@ impl SerikoSink {
     /// （silent failure 禁止／通常運転で panic しない）。
     fn deliver(&mut self, cue: TalkCue) {
         self.started = true;
-        if let Err(err) = self.tx.send_burst(SerikoMsg::Cue(cue)) {
-            // Err の内側に move された SerikoMsg::Cue から発火の識別情報を復元してログへ載せる。
-            let SerikoMsg::Cue(dropped) = err.0 else {
-                unreachable!("emit が送るのは常に SerikoMsg::Cue");
+        let msg = if self.parallel {
+            SerikoMsg::ParallelCue(cue)
+        } else {
+            SerikoMsg::Cue(cue)
+        };
+        if let Err(err) = self.tx.send_burst(msg) {
+            // Err の内側に move された合図から発火の識別情報を復元してログへ載せる。
+            let (SerikoMsg::Cue(dropped) | SerikoMsg::ParallelCue(dropped)) = err.0 else {
+                unreachable!("emit が送るのは合図だけ");
             };
             tracing::error!(
                 at = %dropped.at,
@@ -183,9 +200,10 @@ impl dola::cue::CueSink for SerikoSink {
     }
 
     /// 置き直しの知らせだけを [`SerikoMsg::OriginSet`] として合図と同じ口へ積む。最初の起点の知らせは
-    /// 送らない（seriko は起点を持たない）。積めなかったときは `deliver` と同じく `error!` 1 行のみ。
+    /// 送らない（seriko は起点を持たない）。流れ用の受け口も送らない（全部のスコープの
+    /// 字の時刻が動くため）。積めなかったときは `deliver` と同じく `error!` 1 行のみ。
     fn origin_set(&mut self, notice: OriginNotice) {
-        if notice.previous.is_none() {
+        if self.parallel || notice.previous.is_none() {
             return;
         }
         self.started = true;

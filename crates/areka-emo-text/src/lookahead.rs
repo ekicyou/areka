@@ -38,6 +38,16 @@ pub(crate) fn advance_state(
     resolve: Option<&ResolveSurface<'_>>,
     cue: &TalkCue,
 ) -> bool {
+    route_cue(state, resolve, cue);
+    state.apply_cue(cue)
+}
+
+/// 合図が `\s` なら `resolve` で番号に解いて行き先へ渡す（閉包が無ければ読まない）。字の出方には触らない。
+pub(crate) fn route_cue(
+    state: &mut TextLayerState,
+    resolve: Option<&ResolveSurface<'_>>,
+    cue: &TalkCue,
+) {
     let surface = match &cue.command {
         CueCommand::Emote { key } => Some(SurfaceRef::Key(key)),
         CueCommand::ShowSurface { id } => Some(SurfaceRef::Id(*id)),
@@ -51,7 +61,6 @@ pub(crate) fn advance_state(
             }
         }
     }
-    state.apply_cue(cue)
 }
 
 /// 先渡しを受け取ってからの消去の数え（区間の番号の元）。空回しと本番で同じ数え方をする。

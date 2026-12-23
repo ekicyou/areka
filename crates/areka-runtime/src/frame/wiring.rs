@@ -16,6 +16,7 @@ use areka_emo_present::TargetId;
 use areka_emo_present::balloon_definitions::ScopeBalloonDefinitions;
 use areka_emo_present::{EmoPresenter, PresentCommand};
 use areka_emo_text::actor::TextLayerRuntime;
+use areka_kanade::talk::ParallelId;
 use areka_parsers::balloon::BalloonModel;
 use areka_sakura::held::HeldQueue;
 
@@ -56,6 +57,8 @@ pub struct RuntimeWiring {
     pub(super) move_rx: Receiver<PositionCue>,
     /// 対象か基準の窓が最初の面を表示するまで預かった位置の指令（順のまま・`move_hold.rs`）。
     pub(super) move_held: RefCell<VecDeque<HeldCue>>,
+    /// 終わったパラレルの流れのうち、預かった位置の指令が指す物。
+    pub(super) move_ended_flows: RefCell<HashSet<ParallelId>>,
     /// 時間つきの窓の状態（位置の指令の相が受け付け、時間つきの窓の相が進める）。
     pub(crate) timed: RefCell<super::timed_window::TimedWindows>,
     /// 位置の指令の相がキャラ窓の大きさを写す入れ物（フレームをまたいで使い回す）。
@@ -191,6 +194,7 @@ impl RuntimeWiring {
             present_drain: Default::default(),
             move_rx,
             move_held: RefCell::default(),
+            move_ended_flows: RefCell::default(),
             timed: RefCell::default(),
             landed_sizes: RefCell::default(),
             text_scale: Default::default(),

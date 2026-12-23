@@ -9,22 +9,26 @@ use crate::actor_move_complete::{finish, input_of};
 use crate::actor_sstp::FirstReply;
 use crate::msg::{MoveCompleteNotice, MoveFinished, MoveResult};
 use crate::schedule::log_capture::{assert_not_logged, capture, logged_once};
-use crate::talk::{ReleaseHandle, ReleaseLine, TalkId};
+use crate::talk::{FlowId, ParallelId, ReleaseHandle, ReleaseLine, TalkId};
 use dola::TimePoint;
 use std::sync::mpsc::{self, Receiver};
 use tracing::Level;
 
-type Released = Receiver<(TalkId, TimePoint)>;
+type Released = Receiver<(FlowId, TimePoint)>;
 
 fn handle(talk: u64) -> (ReleaseHandle, Released) {
+    handle_of(FlowId::Main(TalkId(talk)))
+}
+
+fn handle_of(flow: FlowId) -> (ReleaseHandle, Released) {
     let (tx, rx) = mpsc::channel();
-    let line = ReleaseLine::new(move |talk, at| tx.send((talk, at)).is_ok());
-    (ReleaseHandle::new(TalkId(talk), line), rx)
+    let line = ReleaseLine::new(move |flow, at| tx.send((flow, at)).is_ok());
+    (ReleaseHandle::new(flow, line), rx)
 }
 
 fn finished(id: &str, talk: Option<u64>, release: Option<ReleaseHandle>) -> MoveFinished {
     MoveFinished {
-        talk: talk.map(TalkId),
+        flow: talk.map(|t| FlowId::Main(TalkId(t))),
         notice: MoveCompleteNotice {
             id: id.to_string(),
             scope: 0,
@@ -58,7 +62,7 @@ fn a_sync_move_is_notified_and_then_released() {
         .expect("kanade に届く");
 
     let (talk, at) = released.recv_timeout(LIMIT).expect("区切りを解く");
-    assert_eq!(talk, TalkId(7));
+    assert_eq!(talk, FlowId::Main(TalkId(7)));
     assert!(at >= before, "解いた時刻は受けた後の今の時刻");
     assert_eq!(
         drain(&rig.calls),
@@ -102,7 +106,7 @@ fn an_old_talk_is_not_notified_but_still_released() {
 
     assert_eq!(
         released.recv_timeout(LIMIT).expect("区切りを解く").0,
-        TalkId(3)
+        FlowId::Main(TalkId(3))
     );
     assert!(drain(&rig.calls).is_empty(), "知らせは送らない");
     close(rig);
@@ -127,7 +131,7 @@ fn a_shiori_failure_still_releases() {
 
     assert_eq!(
         released.recv_timeout(LIMIT).expect("区切りを解く").0,
-        TalkId(7)
+        FlowId::Main(TalkId(7))
     );
     drop(rig.kanade);
     rig.handle.join().expect("kanade が止まる");
@@ -143,19 +147,31 @@ fn finish_records_a_failure_and_releases() {
 
     let warn = logged_once(&events, Level::WARN, "move_complete_failed");
     assert_eq!(warn.fields.get("name").map(String::as_str), Some("OnDone"));
-    assert_eq!(released.try_recv().expect("解く").0, TalkId(7));
+    assert_eq!(
+        released.try_recv().expect("解く").0,
+        FlowId::Main(TalkId(7))
+    );
 }
 
 /// 往復が無かった（送らなかった）ときも解き、失敗は記録しない。
 #[test]
 fn finish_without_a_round_trip_still_releases() {
-    let (release, released) = handle(7);
-    let (_, done) = input_of(finished("OnDone", None, Some(release)));
+    let talk = TalkId(7);
+    for flow in [
+        FlowId::Main(talk),
+        FlowId::Parallel(ParallelId::Script(talk)),
+        FlowId::Parallel(ParallelId::Section { talk, index: 1 }),
+    ] {
+        let (release, released) = handle_of(flow);
+        let mut moved = finished("OnDone", None, Some(release));
+        moved.flow = Some(flow);
+        let (_, done) = input_of(moved);
 
-    let events = capture(|| finish(done, None));
+        let events = capture(|| finish(done, None));
 
-    assert_not_logged(&events, "move_complete_failed");
-    assert_eq!(released.try_recv().expect("解く").0, TalkId(7));
+        assert_not_logged(&events, "move_complete_failed");
+        assert_eq!(released.try_recv().expect("解く").0, flow);
+    }
 }
 
 /// 受け箱が止まっていて解く指示を入れられなければ、記録を 1 行残す。
