@@ -53,7 +53,7 @@
 ### 今の作りと、残す決まり
 - 面の値を運ぶ道は `point.osuwaripos` の先例に合わせる（`parsers/osuwari_point.rs` → `parsers/decode.rs:662` → `compose/fold.rs:419` → `present/presenter/read.rs:245` → `runtime/frame/osuwari_follow.rs:66`）。見出しの複数の番号と範囲・`surface.append` の条件・後勝ち・アニメーションのコマを見ないことは、この道に乗せると満ちる。
 - 標準の位置を解く所は `placement/reseed.rs:378` の `resolve_scopes` に集まっている。起動（`lib.rs:485`）とスコープの追加（`scope_add.rs:168`）は別に解くが、`scale_then_merge` を通る点は同じである。
-- バルーンの追従の書き込みは、どの場面でも `follow_balloon`（`placement/follow/drag_follow.rs:376`）を通る。ドラッグを離したときの押し戻しだけは別に書く。
+- バルーンの追従の書き込みは、どの場面でも `follow_balloon`（`placement/follow/drag_follow.rs:376`）を通る。例外は 2 つある。ドラッグを離したときの押し戻しは別に書く。まだ作られていない窓は `write_unborn_position`（`placement/follow/osuwari_seat.rs:546`）が作る前の位置を直に置く。
 
 ### 全体の形
 
@@ -167,8 +167,10 @@ sequenceDiagram
     Phase->>Writer: write only windows still marked
 ```
 
-- 面の値を当てる相は、お座り位置の写し（`frame.rs:279`）の直後に置く。可視性の相より前なので、初めて出るバルーンは見える前に位置が決まる。
+- 面の値を当てる相は、シェルの差し替えの後始末（`frame.rs:276`）の直後・お座り位置の写し（`frame.rs:279`）の直前に置く。お座りの窓が座り直すときの随伴も、新しい値で書ける。可視性の相より前なので、初めて出るバルーンは見える前に位置が決まる。
 - 残った印を書く相は、連鎖の解き直し（`realign_chain_once`）の直後に置く。大きさが変わるサーフェスでは再スナップが、時間つきの移動の最中はその相が、先に新しい値で書いて印を外す。何も書かなかった窓だけがここで書かれる。
+- 「1 フレームに 1 回」は、同じ窓への指令を畳んだ後（`crates/wintf/src/ecs/window/command.rs:626` の `coalesce_geometry`）の数で数える。拡大率の待ちが外れたフレームでは、畳む前の指令は 2 つになりうる。
+- 窓がまだ作られていない（`WindowHandle` が無い）フレームでは、作る前の `WindowPos` に位置を直に置き、印を残す。スコープを足したフレームで最初の面が出るとこの形になる。窓ができた次のフレームに `follow_balloon` が押し戻しの関門を通して書き、印を外す。
 - この書き込みは `BalloonFollowTrigger::Placement(PlacementRoute::Resnap)` で呼ぶ。再スナップの随伴と同じ見張りと関門が効く。
 
 ### 見送る場面
@@ -377,6 +379,7 @@ pub struct BalloonSettled {
 }
 ```
 
+- 既定は、方向が左・`by_auto` が偽・値が 0・出どころが候補なし（`BalloonDirection` と `OffsetSource` に既定を実装する）。
 - 書くのは `record_settled`（`balloon_settled.rs`）だけにする。前の控えと方向か値が違うときに、9.1 の情報の記録を 1 行出す。出どころだけが違うときは出さない。
 - 作者の値で持つので、拡大率と表示倍率が変わっても直さなくてよい。
 - 窓と同じ寿命で消える。スコープを消して足し直すと、新しい窓の控えになる。
@@ -401,7 +404,11 @@ pub struct BalloonSettled {
 ```rust
 /// キャラクターの窓の控え: 表示中の面の値と、位置に入っている面の値。部品が無い窓は両方 EMPTY と同じ。
 #[derive(Component, Default)]
-pub struct SurfaceBalloonOffset { shown: SurfaceBalloonOffsets, applied: SurfaceBalloonOffsets }
+pub struct SurfaceBalloonOffset {
+    shown: SurfaceBalloonOffsets,
+    applied: SurfaceBalloonOffsets,
+    warned: Option<SurfaceBalloonOffsets>, // 当てられないと警告し終えた値
+}
 
 /// 値を直したが、バルーンの窓をまだ書いていない印。
 #[derive(Component)]
@@ -428,11 +435,11 @@ pub fn write_unwritten_balloons(world: &mut World, seat: GhostSeatId);
 | 7 | 当てた値を、見えている値にする | `SurfaceBalloonOffset.applied` |
 | 8 | 差が 0 でなければ印を付ける | `BalloonOffsetUnwritten` |
 
-- 失敗しうるのは 1 だけなので、控えの一部だけが直ることは無い。材料が無ければ理由つきの警告を 1 度出し、7 だけを行う（毎フレーム警告しないため）。`chosen` は直していないので、次に面の値が変わったときの差に、当てられなかった分も入る。
+- 失敗しうるのは 1 だけなので、控えの一部だけが直ることは無い。材料が無ければ理由つきの警告を出し、その値を `warned` に覚えて戻る（同じ値で毎フレーム警告しないため）。`applied` は進めない。進めると、`resolve_scopes` と記憶の分が、位置に入っていない分まで入っているものとして計算してしまう。違いが残るので、材料がそろったフレームで当たる。
 - 4 を行わないと、大きさの変わる最初のサーフェスで `rederive_keyword_balloon_offset`（`follow/keyword_base.rs:62`）が面の値を消す。5 を行わないと、着地のときに面の値が 2 度足される。
 - 利用者が動かした印は変えない。利用者のずらしは追従の値の中に残る。
 - `applied` は `resolve_scopes` が読む面の値でもある。見送っている間に台本の命令や初期化が来ても、古い値で解いてから後で差が足されるので、結果は同じになる。
-- `adopt_surface_offset` は 3 と 8 を除いて同じことをし、利用者が動かした印を付け、書いていない印を外す。`on_balloon_drag_end`（`follow/balloon_drag.rs:202`）が、動かせない指定の判定を抜けた後、記憶の分を求める前に呼ぶ。
+- `adopt_surface_offset` は追従の値を触らず、`applied` を `shown` にし、利用者が動かした印を付けてから `Full` でそのスコープを解き、返った `balloon_settled`（方向・`by_auto`・選んだ値）を控える。控えの古い方向は使わない。ドラッグ中に `\![set,balloonalign]` が来ると、`apply_script_balloon` は値だけを替えて解き直さずに戻る（`placement/script_balloon.rs:397-412`）ためである。キーワードの素材と仮の標準があれば、控えの `chosen` との差を 4・5 と同じに足す。書いていない印は外す。解けなければ今の控えを残して警告する。`on_balloon_drag_end`（`follow/balloon_drag.rs:202`）が、動かせない指定の判定を抜けた後、記憶の分を求める前に呼ぶ。
 - 記憶へは書かない。起動とスコープの追加では部品を付けずに窓を作り、最初の面が出たフレームで差が足される。記憶から戻したバルーンも同じ道で、面の値の分が足される。
 
 #### ReseedPaths
@@ -503,8 +510,8 @@ pub(super) fn write_leftover_balloons(seat: GhostSeatId, world: &mut World); // 
 | `offset.xl` など | 使わない | `ShellIssue::UnusedOffsetSpelling`（同上） |
 | `balloon.offsetx` と `offset.x` の併記 | 前者を使う | 警告 1 行（見出し・2 つの値） |
 | 選んだ値か方向が変わった | — | 情報 1 行 `balloon_offset_chosen`（席・ゴースト・スコープ・方向・x と出どころ・y と出どころ） |
-| 面の値を当てる材料が無い | 位置はそのまま。次に変わったときに合わせる | 警告 1 行 `surface_offset_skipped`（理由） |
-| 残った印の窓を書けない | 印を外す | 警告 1 行 `surface_offset_unwritten`（理由） |
+| 面の値を当てる材料が無い | 位置はそのまま。材料がそろったフレームで合わせる | 警告 1 行 `surface_offset_skipped`（理由） |
+| 残った印の窓の entity が無い | 印を外す | 警告 1 行 `surface_offset_unwritten`（理由） |
 | 記憶の分を解けない | 書かない | 今の `balloon_persist_skipped` |
 
 出どころは「ファイル＋綴り」の字にする（例: `surfaces.txt sakura.balloon.offsetx`、`ghost descript.txt char0.balloon.offsetyc`、候補が無ければ `none`）。
@@ -532,6 +539,9 @@ pub(super) fn write_leftover_balloons(seat: GhostSeatId, world: &mut World); // 
 | キーワードの素材が残ったまま面が替わる | 出し直しの後も面の値が残る | 5.2 |
 | 着地の前に台本の値を当て、面が替わる | 面の値が 1 度だけ入る | 7.3 |
 | ドラッグ中の面の切り替え（大きさが同じ面・違う面） | 動かない。離すと、その位置が保たれる | 6.2, 6.3 |
+| ドラッグ中に台本の向きを替えて離し、その後に面が替わる | 新しい方向の値で差が足される | 6.3, 7.1 |
+| 窓の無いスコープを足し、同じフレームで面の値のある面を出す | 作る前の位置に入り、窓ができた次のフレームで関門を通る | 4.1, 4.4 |
+| 材料が無いフレームの後に材料がそろう | 警告は 1 行で、そろったフレームで当たる | 9.5 |
 | 動かせない指定で終わったドラッグ | 終わった後のフレームで当たる | 6.1, 6.2 |
 | 利用者が動かした後の面・台本 | 利用者のずらしが残る | 6.1 |
 | 記憶の往復 | 値のある面で離し、別の値の面で起動しても、利用者のずらしが同じ | 6.4 |
