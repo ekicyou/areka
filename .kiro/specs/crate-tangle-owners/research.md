@@ -276,3 +276,32 @@ dola の時刻の型は `dola::TimePoint` と `dola::time::TimePoint` のどち�
 - **実装の順。** 2 本は v0.5.0 の spec で、この spec は v0.4.0 の割り込みの予定なので、ふつうはこの spec が先になる。
 - **`crate-tangle-survey` の要件**（ブランチの上で確定・`main` には未着地）: 道具の名前は `crate-survey`。許す値の表は、クレートごとの再公開の数（項目で数える・制限の付かない `pub use` だけ）と、クレート A から B への依存の有無（通常の依存とテストの依存を分ける）を門にできる。`tools/test-all.ps1` の段にはしない。式の中に直接書いた道は数えない。
 - **`mcp-shiori-query`**: `areka-kanade/src/shiori/real.rs` に、頭の文字列と `has_prefix` の再公開を足す（`design.md:186・414`）。頭の文字列は `areka_kanade::pass_thru::MCP_PASS_THRU` としても外へ出す。要件 2.6 に当たる。
+
+## 15. 設計の段の記録（2026-12-23・main `1d633ce` まで）
+
+- **調べの種類**: 今あるコードへの変更なので、軽い調べ（design-discovery-light）にした。1〜14 章の結果を使い、足りない所だけを読んだ。外の資料は要らなかった。
+- **使ったスキル**: `kiro-spec-design` の 4 つの決まりと、`japanese-writing`（文の書き方）。
+
+### 15.1 新しく分かったこと
+
+| 事柄 | 中身 | 効く所 |
+|---|---|---|
+| `composite-shell` は、口を渡すだけでは足りない（14 章の 1 つ目の訂正） | `ShellSource` が、出すシェル自身の `key` と `home` を呼び手に求める。作る関数 `lender_home`・`root_key` は areka-ghost に在る。`root_key` は `pub(crate)` | 設計の C2。口に `own_home` を足す |
+| `ghost-material-metadata` は、部品が 2 つ | `actor_swap_ratio.rs` の `ratio_for(&CastDecision, …)` も areka-ghost の型を取る。3.1 の表と 14 章は `shell_facts.rs` だけを挙げていた | C2・C4 |
+| `swap_default_surfaces` | areka-ghost を使わないので配置にも残せるが、使うのは移す 2 つの部品だけなので一緒に移す | C4 |
+| 4.3 の areka-runtime の行の補い | 任意の依存に加えて `[dev-dependencies]` の行も要る。写しはワークスペース全体で組んだので、`test-support` が必ず付き、不足が見えなかった。先例は同じクレートの `areka-shiori-client`・`crash-report-kit`。クレートを 1 つだけ組む確かめは、まだしていない | C6・C11 |
+| 再公開を足す設計が、あと 2 本 | `shiori-capability-notify`（`real.rs` に `announced_references`）と、着地したばかりの `click-wait-tag`（`contract.rs`） | C2 |
+| 同じ日に着地したほかの設計 | `balloon-offset-rescale-fix`・`config-parse-diagnostics`・`ghost-communicate` に、対象の 3 クレートの再公開も、配置から areka-ghost への新しい線も無い。`config-parse-diagnostics` は配置で `MAX_WINDOW_SCOPE` を再公開するが、対象の外 | — |
+| `mcp-shiori-query` の公開する定数 | areka-kanade の外で使うのは areka の `mcp/query_shiori.rs` だけ。関数 `PassThru::mcp` で足りる | C2 |
+| 名指しの中継 | `use a::X; pub use self::X;` と `pub(crate) use` を通した形は E0364 で組めない。`use a as t; pub use t::X;` と `use a::meta; pub use meta::X;` は組める（rustc の小さな見本） | C8 の決まり 6 |
+| `crate-survey` の表 | `reexports` は `class` が必須、`reason` は空にできない。守れている `dep_edge` は `ABSENT` を出さない | C9 |
+
+### 15.2 まとめ方の検討
+
+- **一般化**: 再公開の 3 クレートと、後から足される再公開は、「道の先頭が別のワークスペースのクレート」の 1 つの決まりで扱える。数え直し・書き直し・見張りが同じ決まりを使う。
+- **作るか、在る物を使うか**: 見張りは `workspace_scan` の部品を使い、`use` の木の読みだけを足す。`syn` は新しい依存になるので使わない。`deny.toml` は再公開を見ず、`-License` のときしか走らない。
+- **減らした物**: 書き直しの台本は道具として残さない。`limits.toml` に型ごとの `non_owner_routes` の行を足さない。`pub(crate) use` の見張りは作らず、最後の数え直しで見る。
+
+### 15.3 見直しの結果
+
+見直しの関門は、1 回の直しの後に通った。要件 46 件は全部が対応表に在り、C2 で引用した文書の字は、`main` `1d633ce` の文書にどれも 1 か所だけ在る。直したのは、`dep_edge` の `ABSENT` の説明と、`click-wait-tag` の追加である。

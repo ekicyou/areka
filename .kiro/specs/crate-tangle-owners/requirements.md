@@ -32,7 +32,7 @@ areka の開発者にとって、どのクレートが本当にどのクレー�
 | areka-kanade の `ABSENT_REFERENCE` | areka-shiori-client の定数の再公開。引いているのは areka-kanade の中だけ |
 | 独立したワークスペースの先進坑 | `crates/pilot/examples/pilot-windows-rs-next/q7-vertical` が、道の依存で areka-sakura の再公開を引く。根のワークスペースのビルドとテストには現れない |
 | 直接の依存の数 | 今まで再公開で済ませていたクレートに areka-talk などの行が要るので、直接の依存の行は増えうる。`crate-tangle-survey` の「重複した依存」の数も増えうる |
-| 着地した spec の文書（再公開） | 再公開を新しく足す設計が 3 本ある。`balloon-markers` は areka-sakura に areka-talk の `SstpShow` を、`ghost-uuid` は areka-ghost に areka-sylphya の `is_uuid_shape` を、`mcp-shiori-query` は areka-kanade に通す見出しの頭の文字列と `has_prefix` を足す |
+| 着地した spec の文書（再公開） | 再公開を新しく足す設計が 5 本ある。`balloon-markers` は areka-sakura に areka-talk の `SstpShow` を、`ghost-uuid` は areka-ghost に areka-sylphya の `is_uuid_shape` を、`mcp-shiori-query` は areka-kanade に通す見出しの頭の文字列と `has_prefix` を、`shiori-capability-notify` は areka-kanade に `announced_references` を足す。`click-wait-tag` も areka-sakura の `contract.rs` に再公開を足す |
 | 着地した spec の文書（配置 → areka-ghost） | 配置の本番のソースから areka-ghost を新しく使う設計が 2 本ある。`composite-shell` は `shell_locator.rs`（`BasewareRoots`・`find_lender`）、`ghost-material-metadata` は `shell_facts.rs`（`ShellFacts`・`ShellFactsSource`）を配置に置く。どちらも v0.5.0 の spec |
 
 ## Boundary Context
@@ -51,7 +51,7 @@ areka の開発者にとって、どのクレートが本当にどのクレー�
   - この作業の前から使われていなかった依存の行を探して消すこと。
 - **Adjacent expectations**:
   - `crate-tangle-survey` が先に着地し、前後の数を測る道具と許す値の表を持っている。
-  - `master-folder-resolve`・`ghost-material-metadata` は記憶の根の関数を使う設計で、`balloon-markers` は areka-sakura の再公開を使う設計である。先に着地した分は、この spec が新しい道へ直す。`ghost-uuid`・`mcp-shiori-query` が足す再公開も同じ。この spec の後に実装する分は、その spec が持ち主から引く。
+  - `master-folder-resolve`・`ghost-material-metadata` は記憶の根の関数を使う設計で、`balloon-markers` は areka-sakura の再公開を使う設計である。先に着地した分は、この spec が新しい道へ直す。`ghost-uuid`・`mcp-shiori-query`・`click-wait-tag`・`shiori-capability-notify` が足す再公開も同じ。この spec の後に実装する分は、その spec が持ち主から引く。
   - `Cargo.lock` の依存の行が変わるので、実装のウェーブでは「依存を足す・外す spec は 1 本だけ」の席を取る。
   - 引く側が約 500 ファイルあるので、実装は `/release 0.4.0` の直後に、この spec だけのウェーブで行う。（決め 2）
 
@@ -103,7 +103,7 @@ areka の開発者にとって、どのクレートが本当にどのクレー�
 5. The 依存の変更 shall ワークスペースの外のクレートを足さず、版を変えない。
 6. The 依存の変更 shall 依存の輪を作らず、areka-user-data・areka-talk・dola に、今より上の層への依存を足さない。
 
-参考（main `42f78cf`・着手のときに 4.1〜4.3 の決まりで決め直す）: 本番の areka-talk の行が新しく要るのは areka-runtime・areka-session・areka-input・areka、テストの行は areka-seriko。areka-input の dola はテストの依存から本番へ移り、areka-sakura の行は消える。areka-session の areka-sakura は `talk_path` のためにテストの依存から本番へ移る。areka-user-data の行が新しく要るのは areka-placement と areka-ghost（本番）、areka-runtime（`test-support` が有効にする任意の依存。テストの依存だけでは本体のテストが組めないことを写しで確かめた）。`balloon-markers` が先に着地していれば、areka-emo-text にも areka-talk の本番の行が要る。
+参考（main `42f78cf`・着手のときに 4.1〜4.3 の決まりで決め直す）: 本番の areka-talk の行が新しく要るのは areka-runtime・areka-session・areka-input・areka、テストの行は areka-seriko。areka-input の dola はテストの依存から本番へ移り、areka-sakura の行は消える。areka-session の areka-sakura は `talk_path` のためにテストの依存から本番へ移る。areka-user-data の行が新しく要るのは areka-placement と areka-ghost（本番）、areka-runtime（`test-support` が有効にする任意の依存と、自分のテストのためのテストの依存の両方。テストの依存だけでは本体のテストが組めないことを写しで確かめた）。`balloon-markers` が先に着地していれば、areka-emo-text にも areka-talk の本番の行が要る。
 
 ### Requirement 5: 着手のときに対象を数え直す
 **Objective:** As a 後で実装する担当者, I want 対象を決まりから求められること, so that この文書の後に着地した spec の分も漏らさない
@@ -155,6 +155,6 @@ areka の開発者にとって、どのクレートが本当にどのクレー�
 | 決め 2 | 実装の時期 | `/release 0.4.0` の直後に、この spec だけのウェーブで行う | 約 500 ファイルを触る。後の spec は初めから新しい道で書ける。`roadmap.md` の「v0.4.0 の割り込み」からの変更なので、登記は次の棚卸が行う | Boundary Context |
 | 決め 3 | 記憶の根の関数の引っ越し先 | areka-user-data | 同じ `profile/areka` の組み立てを既に持つ。areka-sylphya は「パスを解釈しない」と決めている | 1.2・1.5 |
 | 決め 4 | areka-ghost の `sink` の再公開と、areka-kanade の中の `crate::talk` の近道 | どちらも消す。`ABSENT_REFERENCE` は、外へ出すのだけをやめて中の名前を残す | 決まりを 1 つにする。`ABSENT_REFERENCE` には「areka-shiori-client を直接引く場所を絞る」という理由がある | 2.3・2.4・3.6 |
-| 決め 5 | 再公開が戻るのを何で止めるか | 許す値の表に行を足し、全体テストで走る見張りを 1 本足す | 表は手で回す物なので、普段のテストで気付けない。再公開を足す設計が既に 3 本ある | 7.4・7.5・7.6 |
+| 決め 5 | 再公開が戻るのを何で止めるか | 許す値の表に行を足し、全体テストで走る見張りを 1 本足す | 表は手で回す物なので、普段のテストで気付けない。再公開を足す設計が既に 5 本ある | 7.4・7.5・7.6 |
 | 決め 6 | 根のワークスペースに入っていない先進坑を直すか | 道と依存の行だけを直す。組めるようにする作業はしない | areka-sakura を道の依存で引くので、放置すると直す所が増える | 3.5・6.5 |
 | 決め 7 | 重複した依存の数が増えることを認めるか | 認めて、増えた行を報告する | 隠れていた依存が見えるようになった分である。減らすのは `crate-tangle-interface` の仕事とする | 7.3 |
