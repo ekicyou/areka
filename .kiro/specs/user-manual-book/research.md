@@ -241,3 +241,57 @@ Research Needed:
 9. **タスクバーのボタン**: Requirement 3.1 の一覧に足すか。
 10. **公開日に間に合わないとき（仮 9）**: 案 Q は 2 本目の PR が要る。「1 spec＝1 PR」の例外にするか。
 11. **Pages の有効化**: まだ無効。マージより前に要る。
+
+---
+
+# 設計の調べと決め（2026-12-24）
+
+## Summary
+- **Feature**: `user-manual-book`
+- **Discovery Scope**: 既存の仕組みへの足し込み（light）。外の物の版と検索の動きだけは、一時フォルダの試作で確かめた。
+- **使ったスキル**: `japanese-writing`（文の書き方）・`kiro-spec-design` の規則。
+- **Key Findings**:
+  - mdBook の `additional-js` は elasticlunr より後に読まれ、検索のたびに `elasticlunr.tokenizer` を引く。語の切り方を 1 つのファイルにでき、`head.hbs` の写しは要らない。
+  - 組み立てた HTML を見れば、見出しの番地の規則を真似ずにリンクと絵を検査できる。
+  - 画面の検索と、本文の語の総当たりの両方で、漏れが 0 だった。
+
+## 調べの記録
+
+### 検索
+- **やり方**: 今の `dist/README.txt` を 22 頁に分け、mdBook 0.5.4 で組み、手元で配信してブラウザで引いた。
+- **結果**: `LOCALAPPDATA` 5・`SSP` 7・`winget` 6・`記憶` 6・`交代モード` 3・`--sstp-listen` 1・`areka.exe` 12・`portable` 2・在りえない語 0。`?search=` を付けて直に開いても 5 件。
+- **総当たり**: 2,494 語で漏れ 0。pasta の切り方では 172 件、空白だけで切ると 1,519 件、`limit-results = 5` では 155 件の漏れが出た＝検査が不具合を見つけられる。
+- **3.2 節の案との違い**: `.` と `_` でも切る。`Areka.Areka.Portable` を `portable` で、`AREKA_ROOT` を `ROOT` で引けるようになる。
+
+### ワークフロー
+- `manual.yml` の下書きを、道具とスキルを写した一時フォルダで `tools/encoding-check.ps1` にかけ、PASS を得た（同じ走りの失敗 2 件は、写しに `Cargo.toml` が無いため）。
+- 環境 `github-pages` は `main` だけに公開を許している（API で確かめた）。`https://ekicyou.github.io/areka/` はまだ 404。
+- `release.yml` は action を SHA で指している。同じ形にする。v5 の SHA は、`upload-pages-artifact` が `184611a949513b20f61dfa428290541c8711cfdf`、`deploy-pages` が `368f82528645a54fb793d4d04e342629a3f51346`（2026-12-24）。
+
+### 文書
+- `README.md` の MCP の記述は古い。`crates/areka-mcp/src` には SSP と同じ 10 本と、独自の 3 本（`check_script`・`set_property`・`wait_user_response`）の名前が在る。
+- `/release` の手順書 2.2 の「CRLF」は、実物（LF）と合わない。
+- `doc/COMPAT_ARCHITECTURE.md` は、SSP と同時に起動しない注意の場所として `dist/README.txt` を指している。注意が移るので、1 か所だけ直す。C46 の行に無いファイルだが、同じ行を触る spec は見つけていない。
+
+## 設計の決め
+
+| 決め | 採った案 | 採らなかった案と理由 |
+| --- | --- | --- |
+| 検査の作り | 組み立てた HTML を見る 1 本 | pasta の道具を削って写す（5 章の案 C）。見出しの番地の規則を真似る部分と、使わない検査が残る |
+| 語の切り方の共有 | 頁と道具が同じファイルを読む | 2 つに写して一致を試験する。写しが残る |
+| 検索の確かめ | 本文の語の総当たり | 決まった語の一覧。原稿が変わるたびに直す必要がある |
+| 出力の場所 | `target/book` | `book/book`。`.gitignore` に 1 行要る |
+| 版の印 | 太字の文字だけ | 囲みの飾り。CSS のファイルが 1 つ増える |
+| 使い方の章 | 5 頁に分ける | 1 頁。1 万字を超える |
+| 記憶を書けない知らせ | 案内先の節に変え方を書く（5 章の案ア） | 知らせの文を変える。Rust の変更が要る |
+| 決まりの置き場 | `structure.md` の 1 か所。roadmap は案内だけ | roadmap に置く。棚卸で書き換わる文書なので残りにくい |
+
+## 総合（synthesis）
+- **まとめたもの**: 本の中のリンク・絵・外の文書の URL は、どれも「行き先の頁と見出しが在るか」の 1 つの問いなので、1 つの関数で見る。
+- **採った既存の物**: mdBook の検索と elasticlunr・GitHub の公式の公開の action。
+- **省いた物**: npm の依存・Node の取り寄せの段・CSS・`head.hbs`・全体テストへの段の追加・`.gitignore` の変更。
+
+## まだ確かめていないこと
+- 頁のスクリプトの順の検査と、`extra-ghost` の見張りは、試作に入れていない。
+- winget の 5 つの動き（design.md の「winget の確かめ」）。
+- GitHub Actions の上での走り。初めての走りは PR になる。
