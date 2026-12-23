@@ -71,7 +71,7 @@
 - `crates/areka-session/src/ghost_session_runtime.rs`（218 行 → 約 260） — `DownTarget` と `shut_down_timed` を足し、`rebuild_runtime_in_place` の 128〜148 行目を呼び出しに替える。`use std::time::Instant` は部品が使うので残る。
 - `crates/areka-session/src/ghost_session.rs`（763） — 38 行目の近くに `pub(crate) use ghost_session_runtime::{DownTarget, shut_down_timed};` を足す。
 - `crates/areka-session/src/ghost_switch_boot.rs`（469） — `take_down` の 318〜337 行目を呼び出しに替え、上の 2 つを取り込む。
-- `crates/areka-session/src/ghost_switch.rs`（260） — 15 行目の `use std::time::Instant` を消す（使うのは `take_down` だけだった）。48 行目を `use areka_runtime::change_cue::ChangeRequestRaw;` に替え、ほかの `use` と同じ塊に置く。
+- `crates/areka-session/src/ghost_switch.rs`（260） — 15 行目の `use std::time::Instant` を消す（使うのは `take_down` だけだった）。48 行目を `use areka_runtime::change_cue::ChangeRequestRaw;` に替え、`areka_placement::seat` と `areka_runtime::frame` の取り込みの間に置く（書式の検査の並び順）。
 - `crates/areka-session/src/runtime_boot.rs` — 22 行目を消し、28 行目を `use areka_runtime::change_cue::{ChangeCueSink, ChangeRequestRaw};` に替える。
 - `crates/areka-runtime/src/frame/drain_resnap.rs`（973）・`drain_resnap_defer.rs` — 記録の文だけ。
 
@@ -80,17 +80,21 @@
 - `crates/log-capture-kit/src/expect.rs`・`src/expect_tests.rs` — `events_containing` とその自己テスト。
 - `crates/log-capture-kit/src/lib.rs` — `pub use expect::{ExpectField, events_containing, expect_one};` と、説明「そのほかの窓口」の 1 行。
 - `crates/areka-runtime/src/balloon_visibility_phase_test_support.rs`（69） — `visibility_lines` を消し、`LINE_TAG` を置く。
-- `crates/areka-session/src/ghost_switch_test_support.rs`（899 → 約 911） — `script_without_unload` を `ghost_switch_between_tests.rs` から移す。
+- `crates/areka-session/src/ghost_switch_test_support.rs`（899 → 約 911） — `script_without_unload` を `ghost_switch_between_tests.rs` から移す。このファイルは `test-support` でも組まれるので、`#[cfg(test)] pub(crate) fn` にする（付けないと使っていない関数の警告が出る）。
 
 **テスト**
 
 - `crates/areka-session/src/ghost_session_runtime_tests.rs`（209 → 約 310） — T3・T4。
 - `crates/areka-session/src/boot_log_ghost_tests.rs`（81 → 約 160） — T1・T2。
 - `crates/areka-session/src/log_history_convention_tests.rs`（382 → 約 405） — T5。
-- `crates/areka-session/src/ghost_switch_between_tests.rs` — `script_without_unload` の取り込み。
+- `crates/areka-session/src/ghost_switch_between_tests.rs` — `script_without_unload` の取り込み。移した関数だけが使っていた 6 行目の `ScriptedShioriBackend`・`ScriptedShioriBackendBuilder` の取り込みは消す。
 - `crates/areka-runtime/src/balloon_visibility_phase_tests.rs`・`balloon_visibility_phase_log_tests.rs` — 可視性の行の取り出し。
-- `crates/areka/src/runtime_tests/` の `frame_visibility_integration_tests.rs`・`frame_shell_box_integration_tests.rs`・`balloon_visibility_phase_notice_tests.rs` — 可視性の行の取り出し。1 つ目は使っていない `BalloonWiring` も消す。
+- `crates/areka/src/runtime_tests/` の `frame_visibility_integration_tests.rs`・`frame_shell_box_integration_tests.rs`・`balloon_visibility_phase_notice_tests.rs` — 可視性の行の取り出し。1 つ目は使っていない `BalloonWiring` も消す。3 つ目は、`notice_lines` だけが使っていた 25 行目の `CapturedEvent` の取り込みも消す。
 - 件 1 の残りの 9 ファイル（C1 の表）、件 3 の 5 ファイル（C3）、件 4 の `event` の 28 ファイル（C6 の表）、件 6 の 2 ファイル（C8）。
+
+**文書**
+
+- `.kiro/steering/structure.md` — 507 行目あたりの `expect.rs` の中身の説明に `events_containing` を足す（実装の最後のタスクで行う）。
 
 `with_default_guard_test.rs` は 987 行である。直すのは文字列の中だけなので、行は増やさない。
 
@@ -350,7 +354,7 @@ pub const LINE_TAG: &str = "[balloon-visibility]";
 
 ### 変えたテストの確かめ
 
-- 件 3 は、7 か所のうち 1 か所で、置き場の代わりに普通のファイルの下の道を渡し、「起動中の印を書けない」の文で赤になることを見て戻す。`expect` の形は 7 か所とも同じである。
+- 件 3 は、`seed_session_mark` の頭に、いつも `Err` を返す 1 行を一時的に入れ、7 か所を通るテストがどれも「起動中の印を書けない」の文で赤になることを見て戻す。
 - 件 4 の 39 か所と可視性の行は、判定を変えないので、触ったクレートのテストが緑のままであることで確かめる。件数が 0 であることを見る所は、名の綴りが前と同じことを差分で見る。
 - `BalloonWiring` を外した後は、`gpu_frame_world` を使う 4 ファイル（`frame_visibility_integration_tests.rs`・`frame_shell_box_integration_tests.rs`・`frame_balloon_timeout_notice_e2e_tests.rs`・`frame_scale_notice_integration_tests.rs`）を GPU の在る机で走らせる。
 
