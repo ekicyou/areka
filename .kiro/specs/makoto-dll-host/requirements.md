@@ -38,7 +38,7 @@
 - **Out of scope**:
   - `\![load,makoto]`・`\![unload,makoto]`・`\![reload,makoto]`、MCP の `reload` の `target: "makoto"`、シェルを切り替えた後の付け直し（`makoto-reload-directives`）。
   - `OnTranslate`・環境変数の展開・どの台詞を翻訳へ通すか（`areka-P0-translate-pipeline` で完了）。
-  - `sstp.alwaystranslate` と SSTP の「翻訳しない」の指定（SSTP の受け口がまだ無い）。
+  - `sstp.alwaystranslate` と SSTP の「翻訳しない」の指定（SSTP の通信の受け口がまだ無い）。MCP から流した台本は、今の差し込み口をそのまま通るので、「翻訳しない」の印が無ければ MAKOTO も通る。
   - SHIORI の通信の文字コード（`areka-P0-charset-canon` で完了）と、`loadu`・`load` の選び方（`areka-P0-shiori-loadu` で完了）。
   - MAKOTO/1.0（`execute` を呼ぶ古い形）、SHIORI4 の C ABI に合わせた MAKOTO、SAORI・PLUGIN・HEADLINE の DLL、応答の文字コードの自動判別。
 - **Adjacent expectations**:
@@ -81,9 +81,9 @@
 
 #### Acceptance Criteria
 1. When 台詞を DLL へ渡すとき, the areka shall 1 行目を `EXECUTE MAKOTO/2.0`、続けて `Sender: areka`・`String: <台詞>`・`Charset: <文字コードの名前>`、最後に空行という並びの要求を送り、行の区切りを CR+LF にする。
-2. When 応答の 1 行目が `MAKOTO/` で始まり、状態の番号が 200 で、`String` の見出しがあるとき, the areka shall `String` の値をその DLL の翻訳の結果とする。値が空の場合も同じとする。
+2. When 応答の 1 行目が `MAKOTO/` で始まり、状態の番号が 200 で、`String` の見出しがあるとき, the areka shall `String` の値をその DLL の翻訳の結果とする。値が空の場合も同じとする。見出しの `:` の直後の空白は 1 つだけ除き、それより後ろの空白は台詞の一部として残す。
 3. When 応答の状態の番号が 204 のとき, the areka shall 元の台詞をその DLL の結果とし、`debug` で記録する。
-4. If 応答の状態の番号が 200 でも 204 でもないとき、200 でも `String` の見出しが無いとき、または応答を読み取れないとき, the areka shall 元の台詞をその DLL の結果とし、DLL の名前・ゴースト側かシェル側か・元のイベントの ID・理由を `warn` で記録する。
+4. If 応答の状態の番号が 200 でも 204 でもないとき、200 でも `String` の見出しが無いとき、または応答を読み取れないとき, the areka shall 元の台詞をその DLL の結果とし、DLL の名前・ゴースト側かシェル側か・元のイベントの ID・理由を `warn` で記録する。元のイベントが無い台本（MCP から流した台本など）では、ID が無いことを書く。
 5. If 渡す台詞に CR・LF・NUL の文字があるとき, the areka shall それを除いた台詞を送り、除いたことを `debug` で記録する。その DLL が元の台詞へ戻す結果になったときは、除く前の台詞を使う。
 6. The areka shall MAKOTO の DLL へ、SHIORI の版の問い合わせ（`GET Version`）を送らない。
 7. The areka shall 応答の見出しの名前の大文字と小文字を区別せず、見出しの並び順にも、知らない見出しにも左右されずに読む。
@@ -97,7 +97,7 @@
 3. If 応答に `Charset` が無いとき、または名前を解決できないとき, the areka shall 要求に使った文字コードで応答を読む。名前を解決できないときは `warn` で記録する。
 4. While `shiori.forceencoding` が効いている間, the areka shall 応答の `Charset` に従わず、その文字コードで要求を送り応答を読む。
 5. If 台詞に、その DLL へ送る文字コードで表せない文字があるとき, the areka shall その DLL を呼ばずに元の台詞をその DLL の結果とし、`warn` で記録する（仮決め 5）。
-6. If 応答に、その文字コードとして正しくないバイトの並びがあるとき, the areka shall SHIORI の通信と同じく、その箇所を代わりの文字に置き換えて読み、`warn` で記録する。
+6. If 応答に、その文字コードとして正しくないバイトの並びがあるとき, the areka shall SHIORI の通信と同じく、その箇所を代わりの文字に置き換えて読む。記録は DLL ごとに、初回を `warn`、2 回目からを `debug` とする。
 7. The areka shall 文字コードの状態を DLL ごとに分けて持ち、SHIORI の通信ともほかの DLL とも共有しない。
 8. The areka shall SHIORI の通信で扱える文字コードをすべて MAKOTO の通信でも扱う。
 
@@ -174,7 +174,7 @@
 2. When 実装が済んだとき, the 開発者 shall Windows の実機で、Shift_JIS で応答する試験用の DLL を使い、台詞が文字化けしないことを確かめる。
 3. The areka のリポジトリ shall YAYA as MAKOTO の配布物を含めず、確認に使った版と置き方だけを記録する。
 4. The `doc/COMPAT_ARCHITECTURE.md` shall §5 に MAKOTO の動かし方を、§8 に ukadoc が定めていない点の areka の決まりを持つ。§8 に書くのは、失敗と 204 の扱い、文字コードの決め方、表せない文字の扱い、`[a.dll,b.dll]` と `alias.txt`、シェルの descript の `makoto,`、待つ上限と外した DLL の扱い、メモリの解放、空の台詞の扱いとする。
-5. When 実装が済んだとき, the 網羅台帳 `doc/ukadoc-coverage/ledger/assets.toml` shall ゴーストの descript の `makoto,` の行と「トランスレータ」のページの行の状態と説明を、実装に合わせて持つ。`\![load|unload|reload,makoto]` の 3 行は `makoto-reload-directives` が直す。
+5. When 実装が済んだとき, the 網羅台帳 `doc/ukadoc-coverage/ledger/assets.toml` shall ゴーストの descript の `makoto,` の行と「トランスレータ」のページの行の状態と説明を、実装に合わせて持つ。`makoto.dll` を読めないと書いたほかの行（`assets.toml` の「全体の構成」「ゴースト」「シェル」、`shiori.toml` の「DLL共通仕様」）の説明も合わせる。`\![load|unload|reload,makoto]` の 3 行は `makoto-reload-directives` が直す。
 
 ## Windows でしか確かめられず、まだ確かめていないこと
 この要件は Linux の環境で、コードと資料を読んで書いた。次の点は動かして確かめていない。
