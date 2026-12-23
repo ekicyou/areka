@@ -329,3 +329,10 @@
 - タスクの順の案: ⑴ 部品の種類の測り（W1〜W4。ほかと独立に始められる）、⑵ `shell_target.rs` の先行の分け、⑶ 読み取り・表・プロパティ、⑷ 問い合わせ、⑸ 見張りと描く口、⑹ 実機の確かめ、⑺ 台帳と §8。
 - 実機の確かめは `AREKA_REACTOR_TRIAL` に筋書きを足す形が在る。土台が使えないときは `AREKA_REACTOR_RUNTIME=absent` で作れる。
 - 同じ所を触る spec: `balloon-link-hover`（部品と描く口・kanade）、`currentghost-property-others`（読み手の登録・台帳の 5 行）、`reactor-popup-menu-followup`（`menu.rs`・重なり）、`reactor-compact-settings`（寸法の表）。
+
+## 9. 7 章の扱い（要件の話し合いの前の整理）
+
+- 3〜12・14・15・17 と、13 のうちカーソルの絵との重なりは、`requirements.md` に直しを入れた。
+- 1・2 は、開発者が決める議題にした。
+- 13 の「近く」の幅は、実機の目で見る項目とする。どれだけ離すかは設計で決める（5 章の 9）。
+- 16 は、別の spec との約束なので残した。避ける範囲を渡すかは設計で決める（5 章の 9）。
