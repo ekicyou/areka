@@ -30,7 +30,7 @@
 ### Out of Boundary
 
 - 型・関数・テストの中身、クレートの分け方、クレートをまたぐ引っ越し。
-- 道具 `crate-survey`（`crate-tangle-survey` が作る）の中身と、許す値の表のほかの数の行。例外は、折り返しで増えた `test_tree_lines` の上限だけ（「許す値の表の行」）。
+- 道具 `crate-survey`（`crate-tangle-survey` が作る）の中身と、許す値の表のほかの数の行。例外は、折り返しと見張りの直しで増えた `test_tree_lines` の上限だけ（「許す値の表の行」）。
 - 過去の記録（決め 7）の中の道。`.kiro/specs/` にある他の spec の設計の古い道は、その spec が実装を始めるときに対応表 `moved-files.tsv` で読み替える（読み替え方を `structure.md` に書く）。
 
 ほかの spec へ引き渡す作業は無い。
@@ -79,7 +79,7 @@ graph TB
 | D1 | 列挙する見張りの鍵と名簿の左の名前を、`src/` からの相対の道（`actor/mod.rs`）に揃える。`PURE_SOURCES` の左の名前も同じ | ファイル名だけでは、複数の `mod.rs` が 1 件に重なり、名簿に載っていないファイルに気付けない |
 | D2 | `mod.rs` を名前で見分けるときは、親のフォルダの名前を使う（下の「見分けの名前」） | `golden_tests/mod.rs` などのテストを、本番のファイルとして読まないため |
 | D3 | D2 を足すと今まで読んでいたファイルが外れる見張りでは、外れるファイルを名前で並べて読み続ける。`_test` だけの末尾には D2 を当てない | 今のコードに D2 だけを当てると、`placement_tests/mod.rs` など 4 本と、本番の `wintf/src/ecs/layout/hit_test/mod.rs` が外れる（`research.md` の 14 章）。要件 4.2・4.3 に反する |
-| D4 | 見張りの直しを、移す前の 1 つのコミットにまとめる | 今の配置のまま、読む集まりが変わらないことを確かめられる。移すコミットの差分が道の字だけになる |
+| D4 | 見張りの直しを、移す前に済ませる。移すコミットには混ぜない | 今の配置のまま、読む集まりが変わらないことを確かめられる。移すコミットの差分が道の字だけになる |
 | D5 | `lib.rs` が `#[path]` で宣言する先頭のモジュールも、4 本以上なら移す。フォルダの名前はモジュールの名前にし、`lib.rs` の `#[path]` の行を消す | 要件 2.1・2.4 をそのまま当てた形。`#[path]` を残すと、フォルダの中が `mod.rs` にならない。今は当てはまる物が無い |
 | D6 | 移動の道具は使い捨てとし、この spec のフォルダに置く。`tools/` と全体テストには足さない | 後の spec が切るのは 1 度に 1 フォルダで、手で足りる。`.kiro/specs/completed/` に残るので読み返せる |
 | D7 | クレートは、一緒に直す所が少ない順に移す | スクリプトの誤りが早く見つかる。今の値では emo-present → seriko → emo-compose → emo-text → placement → runtime → session で、試しの移動はこの順で型検査が毎回通った |
@@ -160,7 +160,7 @@ crates/<直下が 100 本以上のクレート>/src/
 | `apply <クレート>` | `moved-files.tsv`・`guards.toml` の `labels` | 移動と書き直しを済ませた作業ツリー。機械で決められなかった字の一覧（`target/src-folders/todo-<クレート>.txt`） |
 | `refs [--write]` | `moved-files.tsv`・要件 5.1 の範囲 | 残っている古い道の一覧。`--write` では、指すファイルが 1 つに決まる物を直す |
 | `snapshot <名> --guards old\|new [--guard-reads <出力のファイル>] [--deps <target のフォルダ>] [--tests <一覧のファイル>]` | 今の作業ツリー・`guards.toml` | `target/src-folders/<名>.json` |
-| `compare <前> <後>` | 2 つの記録・`moved-files.tsv` | 食い違いの一覧。同じファイルは対応表で引き当てる |
+| `compare <前> <後>` | 2 つの記録・`moved-files.tsv` | 食い違いの一覧。同じファイルは対応表で引き当てる。両方に在る欄だけを比べ、片方にしか無い欄の名前を必ず出す。`--all-fields` を付けると、片方だけの欄があれば終了コード 1（`before` と `after` の比べで使う） |
 | `diffcheck <前のコミット>` | git の差分・`moved-files.tsv` | 道の字と整形のほかの差分の一覧 |
 
 終了コードは、0 が成功、1 が食い違いか残りあり、2 が前提の違反。2 のときは、作業ツリーに何も書かない。
@@ -182,7 +182,7 @@ crates/<直下が 100 本以上のクレート>/src/
 
 **`apply` の決まり**
 
-- 始める前に、作業ツリーがきれいなこと、そのクレートの行がどれも「前の道だけがある」（これから移す）か「後の道だけがある」（移し終えた）であることを確かめる。違えば終了コード 2。移すのは前者だけ。
+- 始める前に、この spec のフォルダの外に未コミットの変更が無いこと、そのクレートの行がどれも「前の道だけがある」（これから移す）か「後の道だけがある」（移し終えた）であることを確かめる。違えば終了コード 2。移すのは前者だけ。
 - 書き直しを全部メモリーの中で作り、書き直した後の相対の道が全部実物（移した後の場所）に届くことを確かめてから、`git mv` と書き込みをする。改行の形は変えない。
 - 書き直すのは次の字だけである。
   1. `#[path]`・`include_str!`・`include_bytes!`・`include!` の相対の道。前の場所で実物に解き、対応表を通し、後の場所からの相対の道にする。動かない検体への道も含む。
@@ -216,7 +216,7 @@ crates/<直下が 100 本以上のクレート>/src/
 - 動かさないかたまりと理由、どこからも届かないファイル。
 - D5 に当たるかたまり。中のファイルの名前の頭がフォルダの名前と合わないことを添える。
 - 3 本のかたまりの一覧。あと 1 本で基準に届く所を、後の spec が見る。
-- タスクの見積もり: `10 ＋ 対象のクレートの数`。30 を超えたら、ファイルを動かす前に止めて諮る（要件 1.6）。今の値なら 17。
+- タスクの見積もり: `14 ＋ 対象のクレートの数`。30 を超えたら、ファイルを動かす前に止めて諮る（要件 1.6）。今の値なら 21。
 
 ### GuardInventory
 
@@ -269,7 +269,7 @@ crates/<直下が 100 本以上のクレート>/src/
 - 見張りが禁じる語・許す件数・名簿の件数の定数（`PURE_SOURCES` の 122 など）を変えない。
 - テストの関数を足さず、名前も変えない。較正（既知の正例が挙がることの確かめ）は、今ある判定の中で道だけ直す。
 - 直す前と後で、今の配置での `compare` の食い違いが 0 件であること。D2 で外れるファイルが出たら `keep` に書き、見張りの中にも同じ名前を並べる。0 本なら並びを作らない。
-- **読んだ道の書き出し**: `rewrite = true` の見張りの全部で、列挙と絞り込みを通ったファイルごとに `GUARD-READ <id> <道>` を出す行を一時的に足し、`-- --nocapture` で走らせて集める。直す前（`before`）・直した後（`guards`）・移した後（`after`）の 3 回採り、`snapshot --guard-reads` に渡して比べる。`guards.toml` は条件の写しなので、テストのコードの間違いは、これでしか見つからない。行は採るたびに消し、`git status --porcelain` で残っていないことを確かめる。コミットしない。
+- **読んだ道の書き出し**: `rewrite = true` の見張りの全部で、列挙と絞り込みを通ったファイルごとに `GUARD-READ <id> <道>` を出す行を一時的に足し、`-- --nocapture` で走らせて集める。直す前（`before`）・直した後（`guards`）・移した後（`after`）の 3 回採り、`snapshot --guard-reads` に渡して比べる。`guards.toml` は条件の写しなので、テストのコードの間違いは、これでしか見つからない。行は採るたびに消し、`crates/` に残っていないことを差分で確かめる。コミットしない。
 - 移した後の `compare` では、欠けたファイルも増えたファイルも食い違いとして直す（要件 4.3 は「同じ」を求める）。
 
 ### RefFixes
@@ -311,7 +311,7 @@ crates/<直下が 100 本以上のクレート>/src/
 
 ### LandingReport
 
-次を `landing-report.md` に書き、PR の本文にも要点を載せる。
+`landing-report.md` は最初のタスクで作り、測った値・確かめの結果・残した理由を、分かった時にその場で書き足す。最後に次を揃え、PR の本文にも要点を載せる。
 
 1. `crate-survey` の要約（前の値との差つき）と、クレートごとの `src_root` の合計・本番・テストの前・後・差。
 2. `snapshot` の直下の数と `src_root.total` の突き合わせ。2 つの数が違えば、訳が分かるまでファイルを動かさない。
@@ -326,7 +326,9 @@ crates/<直下が 100 本以上のクレート>/src/
 | 時 | 命令 |
 |---|---|
 | 着手したとき（ファイルを変える前） | `cargo run -p crate-survey -- measure --out target/crate-survey/before.json` |
-| クレートを 1 つ移すごと・移し終えた後 | `cargo run -p crate-survey -- measure --baseline target/crate-survey/before.json` |
+| 見張りを直し終えたとき | `cargo run -p crate-survey -- measure --baseline target/crate-survey/before.json --out target/crate-survey/guards.json` |
+| クレートを 1 つ移すごと | `cargo run -p crate-survey -- measure --baseline target/crate-survey/guards.json` |
+| 移し終えた後（報告に載せる差） | `cargo run -p crate-survey -- measure --baseline target/crate-survey/before.json` |
 | 許す値の表を直した後 | `cargo run -p crate-survey -- gate` |
 
 結果は `target/crate-survey/survey.json` の `diff` で見る。差の鍵はモジュールの道と名前で、ファイルの道を含まない。この spec はモジュールの道を変えないので、次のとおりになる。
@@ -335,8 +337,8 @@ crates/<直下が 100 本以上のクレート>/src/
 |---|---|---|
 | `moved` | 0 件 | モジュールの道が変わっている（要件 3.1 に反する）。移す前へ戻す |
 | `added`・`removed` | 0 件 | 再公開・`use`・口・依存・テストの木のどれかが増減した。移す前へ戻す。例外は、切ったフォルダの名前が `<クレート名>_tests` の形で、道具がテストの木と数えた場合。訳を報告に書く |
-| `changed` | 区分 `crate` の、対象のクレートの `src/` の直下の数（合計・本番・テスト）だけ。`src/` の直下の合計の減りを足すと、`moved-files.tsv` の行数と同じ | 折り返しで増えた区分 `test_tree` の行数だけは認め、報告に書く。ほかは移す前へ戻す |
-| `totals` | `src_root_files_prod`・`src_root_files_test` が減り、`test_tree_lines` が折り返しの分だけ動きうる。ほかの差は 0 | 同じ |
+| `changed` | 区分 `crate` の、対象のクレートの `src/` の直下の数（合計・本番・テスト）だけ。`src/` の直下の合計の減りを足すと、`moved-files.tsv` のうち移し終えたクレートの行数と同じ | 区分 `test_tree` の行数は、折り返しで増えた分と、見張りの直しで増減した分（`before.json` との比べのときだけ）を認め、報告に書く。ほかは移す前へ戻す |
+| `totals` | `src_root_files_prod`・`src_root_files_test` が減り、`test_tree_lines` が折り返しと見張りの直しの分だけ動きうる。ほかの差は 0 | 同じ |
 
 `unlinked_files` は差に出ないので、2 つの細部のファイルを直に比べ、同じであることを見る。`prefix_groups` は数え方が違うので、比べに使わない。
 
@@ -353,7 +355,7 @@ reason = "4 本以上のかたまりをフォルダに分けた後の本数（cr
 - 表は 0 行で着地するので、行が無ければ足す（要件 6.4）。
 - 同じ `metric` と `crate` の行がすでにあれば、足さずに `max` を下げ、`reason` を書き直す（重なりは表の誤りになる）。
 - `gate` は終了コード 0 で、足した行に `OVER` も `LOWER` も出ない。
-- 折り返しのせいで `crate-tangle-tests-home` の `test_tree_lines` の行が `OVER` になったら、増えた行数の全部が折り返しだと示せたときだけ、その分だけ上げ、`reason` に書き足す。示せなければ上げない。
+- 折り返しか見張りの直しのせいで `crate-tangle-tests-home` の `test_tree_lines` の行が `OVER` になったら、増えた行数の全部がその 2 つだと示せたときだけ、その分だけ上げ、`reason` に書き足す。示せなければ上げない。
 - 門は `tools/test-all.ps1` に入らない。手で回す。
 
 実物の道具の命令や欄がこの節と違っていたら、`doc/crate-survey.md` に合わせる。直下の数を出さない場合は、`snapshot` の数を並べ、「この spec のスクリプトで数えた」と報告に書く。
@@ -363,10 +365,12 @@ reason = "4 本以上のかたまりをフォルダに分けた後の本数（cr
 | 順 | コミット | そのコミットの前に通すもの |
 |---|---|---|
 | 1 | 道具・表・一覧（`.kiro/specs/crate-tangle-src-folders/` だけ） | `plan` が 0・見積もりが 30 以下・`src_root.total` と直下の数が一致 |
-| 2 | 見張りの直し | ⓐ・`compare before guards` が 0 件（読んだ道を含む）・直した見張りのクレートのテスト |
+| 2 | 見張りの直し（分けてよい） | 各コミットの前に ⓐ と直したクレートのテスト。最初の移動の前に `compare before guards` が 0 件（読んだ道を含む） |
 | 3〜 | クレートごとの移動（1 クレート 1 コミット） | `apply` → `cargo fmt --all` → `todo` の直し → ⓐ・`diffcheck`（1 つ前のコミットから）・今の `snapshot` と `guards` の `compare`・`crate-survey` の差・ⓑ |
 | 次 | 道具と文書の道 | `refs` の残りが報告と一致・`ukadoc-survey` と log-capture-kit のテスト |
 | 最後 | `structure.md`・`limits.toml`・`landing-report.md` | 下の「移し終えた後の 1 回」が全部済んでいる・`gate` が 0・`crate-survey` のテスト |
+
+表の行は段を表す。1 コミットに限るのは、クレートごとの移動だけである。
 
 - **ⓐ**: `cargo check --workspace --all-targets` と `cargo fmt --all -- --check`。これで、どのコミットでもビルドできることを示す（要件 6.5）。
 - **ⓑ**: 移したクレート・ソースを書き直したほかのクレート・log-capture-kit のテスト。
@@ -380,11 +384,12 @@ reason = "4 本以上のかたまりをフォルダに分けた後の本数（cr
 
 **移し終えた後の 1 回**:
 
-1. 同じ採り方で `snapshot after --guards new --guard-reads …` を採り（`--target-dir target\src-folders\after`）、`compare before after` が 0 件。`plan` を回し直し、4 本以上のかたまりが、理由を書いた物のほかに残っていないこと。
+1. 同じ採り方で `snapshot after --guards new --guard-reads …` を採り（`--target-dir target\src-folders\after`）、`compare before after --all-fields` が 0 件。`plan` を回し直し、4 本以上のかたまりが、理由を書いた物のほかに残っていないこと。
 2. **わざとの違反**: `rewrite = true` のうち、列挙の仕方か名簿の突き合わせを書き換えた見張り（今の値なら 4 つ。`guards.toml` に `violation` がある物）に、移した先のフォルダの中で違反を 1 つずつ入れ、まとめて 1 回、`--no-fail-fast` でテストを回す（付けないと、最初の赤で残りが走らない）。入れる語はコンパイルが通る形にし、見張りが読み飛ばすコメントの中には置かない。見張りが全部赤になることを見る。名簿と突き合わせる見張りには、名簿に無い空のファイルを `draw/` などに置く。`zorder_` の名簿では、名簿に無い `zorder_probe/mod.rs` を置く（`zorder_x.rs` は直す前の形でも捕まるので、確かめにならない）。絞り込みだけを直した見張りは、もともと下のフォルダまで歩くので、違反では誤りが見えない。こちらは読んだ道の比べで示す。禁じる語を探す見張りには、移した本番のファイルに語を 1 つ足す。
-3. 違反を全部戻し、`git status --porcelain` が空であることを確かめる。違反はコミットしない。
+3. 違反を全部戻し、`crates/` に、直した見張りのほかの変更が無いことを確かめる。違反はコミットしない。
 4. 違反を戻した状態で、`guards.toml` の見張りの全部（書き換えていない物も。wintf の `format_tests.rs` など）のテストを 1 回回し、緑を確かめる。
-5. `crate-survey` の `measure --baseline …` を回し、差の表のとおりか確かめ、数を報告に書く。
+5. 途中で見張りを直したら、1 の `after` を採り直して比べ、ⓐ をもう一度通す。
+6. `crate-survey` の `measure --baseline target/crate-survey/before.json` を回し、差の表のとおりか確かめ、数を報告に書く。
 
 **全体テスト**は、ここでは回さない（D8）。`/kiro-validate-impl` も、`workflow.md` のとおり触ったクレートのテストと型検査だけを回す。
 
