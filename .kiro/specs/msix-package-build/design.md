@@ -74,7 +74,7 @@ Windows で測るまで分からない値は「Windows で測る値」の表に�
 | zip の中身（`package.ps1` の段 `{arch} assemble`） | この spec の外す一覧（ふつうは直さなくてよい。MSIX は zip に従う） |
 | ログのファイルの名前・置き場・目印の文言 | この spec の Sandbox の判定 |
 
-`msix-app-identity`・`msix-store-release` の設計は、2026-12-23 の `origin/main` にまだ無い（`git ls-tree` で確かめた）。分け合う部品は、この設計が先に `main` に入れば、これに従う。
+`msix-app-identity` の設計は、この設計より先に `main` に入った。その「申し送り」（exe と `AppxManifest.xml` をパッケージの根に並べる・別名 2 つと隠した中継の Application・`MinVersion` は `REQUIRED_RUNTIME` と同じ・中身に `initial_install.nar` を足さない）を、この設計はすべて満たす。向こうは中身を「zip と同じ exe」と書くが、x64 の `.msix` だけは、起動しない `areka-shiori-host.arm64.exe` を外す。`msix-store-release` の設計はまだ無い。
 
 ## Architecture
 
@@ -692,7 +692,7 @@ function Read-WackReport([string]$XmlText) # -> { Overall; Items = { Result; Nam
 | W4 | 別名で起こした中継の標準入出力がつながるか | つながる | 雛形で中継の Application に `Subsystem` を足す。⚠ それでも駄目なら中継の exe の作りを変えることになり、この spec の外なので開発者に報告する |
 | W5 | 別名で起こした areka に環境変数と標準出力が届くか | 使わないので、どちらでもよい | 直す所は無い |
 | W6 | Sandbox でゴーストの窓が開くか（vGPU の有り無し） | vGPU ありなら開く | `.wsb` の `vGPU` の値と、`$RUN_SEC`・`$SANDBOX_TIMEOUT_SEC`。⚠ vGPU ありでも開かなければ要件 8.2 の条件を見直すので、開発者に報告する。製品の描画は `D3D_DRIVER_TYPE_HARDWARE` だけで作る |
-| W7 | 包まれた状態で上流の `AddPackageDependency` が成功するか | 成功する | この spec に直す所は無い（`msix-app-identity`） |
+| W7 | マニフェストの依存だけで WinUI が起きるか（`msix-app-identity` の設計は、上流が identity のあるときに `AddPackageDependency` を呼ばないとソースで確かめた） | 起きる | この spec に直す所は無い（`msix-app-identity`） |
 | W8 | ストアが `0.4.1.0` を受け付けるか | 断られる見込みが高い | `ConvertTo-MsixVersion` の 1 行と、その期待値 |
 | W9 | `-PreserveApplicationData` が署名済みの物に効くか | 効かないものとして作る | `Remove-DevPackage` の 1 行と印字の文 |
 | W10 | `頬差分.pdn` が `makeappx`・WACK・ストアを通るか | 通る | `$MSIX_EXCLUDE` に足す。⚠ 要件 6.1 の例外が増えるので、開発者に報告する |
