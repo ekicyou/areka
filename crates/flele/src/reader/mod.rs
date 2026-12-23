@@ -1,0 +1,131 @@
+//! 読み手の口と音声の情報（形式の見分け）。
+
+#[cfg(any(feature = "wav", feature = "vorbis", feature = "flac", feature = "mp3"))]
+mod symphonia;
+#[cfg(test)]
+#[path = "mod_tests.rs"]
+mod tests;
+
+use std::fs::File;
+use std::io::{Read, Seek};
+use std::path::Path;
+
+use crate::types::FailureKind;
+
+/// 頭まで戻したファイルから読み手を作る関数。
+type OpenReader = fn(File) -> Result<Box<dyn Reader>, OpenError>;
+
+#[cfg(any(feature = "wav", feature = "vorbis", feature = "flac", feature = "mp3"))]
+const SYMPHONIA: Option<OpenReader> = Some(symphonia::open);
+#[cfg(not(any(feature = "wav", feature = "vorbis", feature = "flac", feature = "mp3")))]
+const SYMPHONIA: Option<OpenReader> = None;
+
+/// 形式ごとの読み手の口。
+pub(crate) trait Reader: Send {
+    fn info(&self) -> &SourceInfo;
+    /// out に最大 max_frames フレームを足し、足したフレームの数を返す。0 はファイルの終わり。
+    fn read(&mut self, out: &mut Vec<f32>, max_frames: usize) -> Result<usize, ReadError>;
+    /// 次の read が frame ちょうどから始まるようにする。
+    fn seek(&mut self, frame: u64) -> Result<(), ReadError>;
+}
+
+/// 開いた音声の情報。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SourceInfo {
+    pub sample_rate: u32,
+    pub channels: ChannelLayout,
+    /// 正しく分かるときだけ。
+    pub length: Option<u64>,
+    pub seekable: bool,
+    pub loop_tags: Option<LoopTags>,
+}
+
+/// チャンネルの数と並び。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ChannelLayout {
+    pub count: u16,
+    /// WAV の `dwChannelMask` と同じビット。位置が分からなければ `None`。
+    pub mask: Option<u32>,
+}
+
+/// コメントのタグ `LOOPSTART`・`LOOPLENGTH`・`LOOPEND`（在った物だけ）。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct LoopTags {
+    pub start: Option<u64>,
+    pub length: Option<u64>,
+    pub end: Option<u64>,
+}
+
+/// 読み取りの途中の失敗。
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub(crate) struct ReadError(pub String);
+
+/// 開くときの失敗。
+#[derive(Debug, thiserror::Error)]
+#[error("{message}")]
+pub(crate) struct OpenError {
+    pub kind: FailureKind,
+    pub message: String,
+}
+
+impl OpenError {
+    fn io(error: std::io::Error) -> Self {
+        Self {
+            kind: FailureKind::Open,
+            message: format!("could not open the file: {error}"),
+        }
+    }
+
+    fn unsupported(reason: impl std::fmt::Display) -> Self {
+        Self {
+            kind: FailureKind::Unsupported,
+            message: format!("unsupported audio format: {reason}"),
+        }
+    }
+}
+
+/// ファイルを開き、頭の並びで形式を見分けて、その形式の読み手を返す。
+pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError> {
+    let mut file = File::open(path).map_err(OpenError::io)?;
+    let mut head = Vec::new();
+    file.by_ref()
+        .take(16)
+        .read_to_end(&mut head)
+        .map_err(OpenError::io)?;
+    file.rewind().map_err(OpenError::io)?;
+
+    let (feature, enabled) =
+        detect(&head).ok_or_else(|| OpenError::unsupported("unknown file header"))?;
+    let open_reader = SYMPHONIA.filter(|_| enabled).ok_or_else(|| {
+        OpenError::unsupported(format_args!("the feature `{feature}` is disabled"))
+    })?;
+    open_reader(file)
+}
+
+/// 頭の並びから、読む機能の名前と、それが入っているかを返す。
+fn detect(head: &[u8]) -> Option<(&'static str, bool)> {
+    if head.starts_with(b"RIFF") && head.get(8..12) == Some(b"WAVE") {
+        Some(("wav", cfg!(feature = "wav")))
+    } else if head.starts_with(b"OggS") {
+        Some(("vorbis", cfg!(feature = "vorbis")))
+    } else if head.starts_with(b"fLaC") {
+        Some(("flac", cfg!(feature = "flac")))
+    } else if head.starts_with(b"ID3") || is_mp3_frame(head) {
+        Some(("mp3", cfg!(feature = "mp3")))
+    } else {
+        None
+    }
+}
+
+/// MPEG の Layer III の枠の頭か。同じ同期の並びで始まる AAC（ADTS）と Layer I・II を除く。
+fn is_mp3_frame(head: &[u8]) -> bool {
+    let &[0xff, b1, b2, ..] = head else {
+        return false;
+    };
+    let version = (b1 >> 3) & 0b11;
+    let layer = (b1 >> 1) & 0b11;
+    let bitrate = b2 >> 4;
+    let sample_rate = (b2 >> 2) & 0b11;
+    b1 >= 0xe0 && version != 0b01 && layer == 0b01 && bitrate != 0b1111 && sample_rate != 0b11
+}

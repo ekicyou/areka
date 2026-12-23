@@ -190,6 +190,7 @@ mod dispatching {
         wiring.registry.register(
             Frame::Info,
             Rc::new(move |_, _| MenuItem {
+                icon: None,
                 label: label.clone(),
                 caption_resource: Some("readmebutton.caption"),
                 enabled: true,
