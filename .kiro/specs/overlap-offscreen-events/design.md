@@ -758,7 +758,7 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 
 `key-press-event` の設計が、`ALLOWED_EVENT_IDS` を `schedule/events_allowed.rs` へ丸ごと移し、後の spec が末尾に行を足すと決めている。`tasktray-balloon` の設計も同じ形に合わせた。この spec も従い、次の 4 語を末尾に足す。
 
-- `// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnOverlap:1` の形の URL を、1 語ごとに付ける。
+- `// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnOverlap:1` の形の URL を、1 語ごとに付ける。`ukadoc-catalog-refresh` が先に着地していれば、カタログの新しい URL で書く。
 - まだ誰も移していなければ、同じ設計のとおりにこの spec が移す。
 - `shiori-capability-notify` の設計は、表を `events.rs` に残し、`baseware_version` を別のファイルへ移すと書く。先にそれが実装されて表が `events.rs` に在れば、行数の余りがあっても、表を `events_allowed.rs` へ移してから足す。2 つの移しは別の所を触るので、両方とも成り立つ。
 
@@ -900,7 +900,7 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 
 ## ほかの設計との分け合い
 
-2026-12-23 の `origin/main` を見直した。research.md の 7 節の後に入った設計のうち、同じ所を触るのは次の 7 つである。
+2026-12-23 の `origin/main` を見直した。research.md の 7 節の後に入った設計のうち、同じ所を触るのは次の 8 つである。
 
 | spec | 分け合う所 | 従い方 |
 | --- | --- | --- |
@@ -908,6 +908,7 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 | `balloon-canon-residue` | `SeatWindowsSeed`・`switch.rs`・`frame.rs` | 欄と行を足し合うだけ。同時に実装しない |
 | `shell-tooltip` | `switch.rs`・`session_hooks.rs` | `session_hooks.rs` は触らない |
 | `minute-hour-events` | `events_time.rs`・`events_allowed.rs`・`ExecutionSnapshot` | 3 つの時刻のイベントを作る 1 つの関数で値を入れる（「`OnSecondChange`」の段） |
+| `ukadoc-catalog-refresh` | 網羅台帳・カタログの URL | `seriko.overlap.ratio` の仲間 4 行の持ち主は、向こうがこの spec と書く。根拠の URL は、着地の順に合わせる |
 | `os-state-events` | `events_allowed.rs` | 同じ形。末尾に行を足す |
 | `mcp-shiori-query`・`timer-raise-directives` | `actor.rs` | 行数を分け合う（「`actor.rs` の行数」） |
 
