@@ -337,7 +337,7 @@ sequenceDiagram
 | Survey | `areka/balloon_delete/survey.rs` | 指しているものと、同じ名前の残り | 3.3–3.6, 4.9, 4.11 | 読み手と `find_balloon*`（P0） | Service |
 | Recycle | `areka/balloon_delete/recycle.rs` | ごみ箱へ移す・消える前に止める | 4.1–4.3, 4.6, 8.5 | Windows Shell（P0） | Service |
 | Wording | `areka/balloon_delete/wording.rs` | 画面の文 | 3.2, 3.3, 4.4–4.6, 4.11 | — | — |
-| Desk | `areka/balloon_delete/desk.rs` | 段と全体の進行 | 1.2, 1.8, 3.1, 3.7–3.11, 4.1–4.10, 5.2, 5.7–5.9 | 上の全部・AskDesk・WorkGate（P0） | State |
+| Desk | `areka/balloon_delete/desk.rs` | 段と全体の進行 | 1.2, 1.5, 1.8, 3.1, 3.7–3.12, 4.1–4.10, 5.2, 5.7–5.9 | 上の全部・AskDesk・WorkGate（P0） | State |
 | DeleteBalloonFrame | `areka/menu/delete_balloon_frame.rs` | メニューの枠 | 1.1–1.7, 2.8, 2.9 | Judge・Desk（P0） | — |
 | RestrictionLink | `session/restriction.rs` | 削除を制限モードの判定に入れる | 1.7, 1.8, 8.10 | `limits_operation`（P0） | Service |
 | EntryRefusals | `session/balloon_deletion.rs` と 5 つの入口 | 削除の間の断り | 5.1–5.3, 5.5 | `BodySystems`（P0） | Service |
