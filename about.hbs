@@ -19,6 +19,13 @@ areka 自身のライセンスは MIT です（ルートの `LICENSE-MIT` を参
 {{#each used_by}}
 - {{{crate.name}}} {{crate.version}}
 {{/each}}
+{{#if (eq id "MPL-2.0")}}
+
+ソースの在りか（改変せずに使用）:
+{{#each used_by}}
+- {{{crate.name}}} {{crate.version}}: {{{crate.repository}}}
+{{/each}}
+{{/if}}
 
 ```
 {{{text}}}

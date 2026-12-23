@@ -26,6 +26,8 @@ mod bindings;
 mod common;
 #[path = "reactor_real_run/desktop.rs"]
 mod desktop;
+#[path = "reactor_real_run/menu_look.rs"]
+mod menu_look;
 #[path = "reactor_real_run/probe.rs"]
 mod probe;
 #[path = "reactor_real_run/tray.rs"]

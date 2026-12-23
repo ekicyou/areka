@@ -15,7 +15,7 @@ use areka_ghost::catalog_roots::same_folder_name;
 use areka_ghost::catalog_shells::{ShellTier, shell_tier, shells_for};
 use bevy_ecs::world::World;
 
-use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
+use super::{Frame, ItemBody, MenuContext, MenuItem, captions, icons};
 use areka_placement::seat::seat_ghost_name;
 use areka_session::boot_config::BootContext;
 use areka_session::ghost_session::GhostSeats;
@@ -81,6 +81,7 @@ pub(super) fn skin_frame(
         .map(|identity| {
             let folder = identity.folder;
             MenuItem {
+                icon: None,
                 label: identity.name.unwrap_or_else(|| folder.clone()),
                 caption_resource: None,
                 enabled: true,
@@ -113,6 +114,7 @@ pub(super) fn skin_frame(
         caption_resource: captions::resource_for(frame),
         enabled: !children.is_empty(),
         checked: None,
+        icon: Some(icons::of_frame(frame)),
         body: ItemBody::Submenu(children),
     }
 }

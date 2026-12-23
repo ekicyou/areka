@@ -4,8 +4,8 @@ use std::time::{Duration, Instant};
 
 use areka_kanade::WaitBudget;
 use areka_reactor::{
-    Foundation, FoundationConfig, FoundationState, NotifyIconSource, RuntimeCheck, StopReport,
-    TraySource,
+    Foundation, FoundationConfig, FoundationState, NotifyIconSource, PictureSource, RuntimeCheck,
+    StopReport, TraySource,
 };
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules, SystemSet};
 use bevy_ecs::world::World;
@@ -13,6 +13,8 @@ use tracing::{debug, error, info};
 use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 use wintf::ecs::world::TickWaker;
+
+use super::icon_image;
 
 pub(crate) const START_LIMIT: Duration = Duration::from_secs(10);
 /// 通常の終了の道の待ちの上限（OS のセッションの終了の道は渡された予算の残り）。
@@ -114,7 +116,11 @@ fn config(runtime_check: RuntimeCheck) -> FoundationConfig {
         },
         tray: TraySource {
             standard_icon: TRAY_ICON_GROUP,
-            decode: super::icon_image::decode,
+            decode: icon_image::decode,
+        },
+        menu_pictures: PictureSource {
+            resolve: |dir, written| icon_image::resolve(dir, written).map_err(Into::into),
+            decode: icon_image::decode,
         },
         runtime_check,
         start_limit: START_LIMIT,
