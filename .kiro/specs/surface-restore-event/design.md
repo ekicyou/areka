@@ -858,11 +858,11 @@ pub fn force_leave(world: &mut World, seat: GhostSeatId);
 | --- | --- | --- |
 | `key-press-event`（`events_allowed.rs`） | 末尾に URL と `"OnSurfaceRestore"` の 2 行を足す | `key-press-event/design.md` の「許す名前の表」のとおりに表を移してから 2 行を足す。後に着地する側は、移す作業を省く |
 | `shiori-capability-notify` | 許す名前の表が `events.rs` に残っているので、上の「無いとき」を行う。足された `capability` の行も一緒に移す | 後に着地する側は、`events_allowed.rs` の末尾に足す。表を移した後は `baseware_version` を外す必要が無いが、外しても困らない |
-| `currentghost-property-others`（`ShownSurfaces`） | `SessionHooks::seriko_sink` で席の `SerikoSink` を引き、`shown_surfaces().surface(0・1)` を読む | `current_surface_id` を読む。向こうが着地するときに、`frame/stage_facts.rs` の読み元を差し替える。向こうの `design.md` の「`surface-restore-event`」の行に、そう書いてある |
+| `currentghost-property-others`（`ShownSurfaces`） | `SessionHooks::seriko_sink` で席の `SerikoSink` を引き、`shown_surfaces().surface(0・1)` を読む | `current_surface_id` を読む。向こうが着地するときに、`frame/stage_facts.rs` の読み元を差し替える（下の「相手の設計へ書き足す文」） |
 | `minute-hour-events`（送る所） | 向こうの設計では、時報 → 分 → 秒の順に、前の返事を受けてから次を送る。`OnSecondChange` は必ず最後なので、その 204 の腕から呼ぶこの設計のままで「どれも台本を返さなかったときだけ、最後に送る」になる。時報か分が台本を返した刻みの `OnSecondChange` は NOTIFY で届くので、この腕は通らない | 同じ腕から呼ぶ。向こうが後に着地しても、呼ぶ所は動かさない |
-| `minute-hour-events`（話せるか） | `time_events::begin` の「話していれば `Busy`」を `!snapshot.talk_playable()` に替え、`events_time.rs` の `on_second_change` と `OnMinuteChange` も同じ関数を読む。これで分は 8.2 のとおり NOTIFY になり、時報はモードを抜けるまで待つ（向こうの「再生できるまで待つ」の決まり）。モードの間のテストを足す | 向こうが `talk_playable` を読む。向こうの `design.md` の `begin` の手順 3 に、そう書いてある |
+| `minute-hour-events`（話せるか） | `time_events::begin` の「話していれば `Busy`」を `!snapshot.talk_playable()` に替え、`events_time.rs` の `on_second_change` と `OnMinuteChange` も同じ関数を読む。これで分は 8.2 のとおり NOTIFY になり、時報はモードを抜けるまで待つ（向こうの「再生できるまで待つ」の決まり）。モードの間のテストを足す | 向こうが `talk_playable` を読む（下の「相手の設計へ書き足す文」） |
 | `sakura-time-critical`（制限モード） | `on_mouse` の `withholds_mouse` の次にドラッグの抑えを並べる。`on_event` と `input_of` では `timecritical` を先に見て、次に `other_ghost_refusal` を見る（8.6 の順）。`FailureReason` と `OtherGhostOutcome` には、向こうの行の隣に足す。`\t` の区間はトークの再生中にしか無いので、`talk_playable` に足す物は無い | `input_of` に `&State` を渡す形・断った結果の控え・理由の腕を、この spec が作る。向こうは `timecritical` の行を先頭に足す。`steady.rs:117-119` の目印は、この spec が消す |
-| `tasktray-minimize`・`double-boot-guard` | 下の「止める相手が後からできるとき」のとおり、この spec がつなぐ | 向こうがつなぐ。この spec の実装の PR で、向こうの `brief.md` に 1 行ずつ書き足す |
+| `tasktray-minimize`・`double-boot-guard` | 下の「止める相手が後からできるとき」のとおり、この spec がつなぐ | 向こうがつなぐ。向こうへ渡す文は下の表 |
 | `sakura-time-critical`（`OnSurfaceRestore`）・`ondestroy-on-exit` | ぶつからない。出口の処理は `balloon_events::settle` の次に置き、`StartTalk` を読むだけである。終了の `OnDestroy` は降ろす相で出るので `unloading` が先に当たる | 同左 |
 
 **許す名前の表**には、`key-press-event`・`minute-hour-events`・`os-state-events`・`tasktray-balloon` も行を足す。どれも置き場は同じ `events_allowed.rs` で、最初に着地した側が表を移し、後の側は末尾に足す。
@@ -872,7 +872,17 @@ pub fn force_leave(world: &mut World, seat: GhostSeatId);
 - `tasktray-minimize`: `UserOperation` に「最小化」を足し、パッシブモードの間だけ断る（`refuses_exit` と同じ条件）。利用者の最小化の入口で `refuse` を呼ぶ。台本の `\![set,windowstate,minimize]` は止めない。
 - `double-boot-guard`: 引き渡された `--install` は入れる。ただし、イベントを送る席を選ぶときに、`refused(席, FileDrop)` が在る席を外す。
 
-この 4 つの spec とのつなぎは、タスクを 1 つ置いて、実装の終わりに在るかどうかを見て行う（「タスクの順」）。
+**相手の設計へ書き足す文**: 文書だけのウェーブでは自分のフォルダの外を触れないので、ここに置く。次の棚卸で相手へ渡す。渡っていなければ、この spec の実装に着手するときに、最初のタスクで相手の設計を直す。
+
+| 相手 | 直す所 | 書き足す文 |
+| --- | --- | --- |
+| `currentghost-property-others` | `design.md` の隣の spec の表の「`surface-restore-event`」の行 | 向こうが先に着地していたら、本 spec の実装で `areka-runtime` の `frame/stage_facts.rs` の読み元を `current_surface_id` から `ShownSurfaces::surface` へ替える（描けない面の答えを `surface.num` と揃えるため）。 |
+| `minute-hour-events` | `design.md` の `begin` の手順 3 | 話せるかどうかの値は 1 つの関数から読む。後に実装する側がつなぐ（`surface-restore-event` が足すパッシブモードとインダクションモードでは、話していなくても話せない）。 |
+| `sakura-time-critical` | `design.md` の「後から来るパッシブモードの抑えは」の箇条 | パッシブモードは `surface-restore-event` が作る。話せるかどうかの値は 1 つの関数から読む。後に実装する側がつなぐ。 |
+| `tasktray-minimize` | `brief.md` の範囲 | 利用者の最小化は、`surface-restore-event` のパッシブモードの間だけ断る。台本の指令は止めない。後に着地した側がつなぐ。 |
+| `double-boot-guard` | 設計（無ければ `brief.md`） | 引き渡された `--install` のイベントは、`surface-restore-event` の制限モードのゴーストへ送らない。後に着地した側がつなぐ。 |
+
+この 4 つの spec（`currentghost-property-others` を除く）とのつなぎは、タスクを 1 つ置いて、実装の終わりに在るかどうかを見て行う（「タスクの順」）。
 
 URL は、網羅台帳の検査が証拠として拾う形（`// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnSurfaceRestore:1`）で書く。
 
@@ -959,7 +969,7 @@ URL は、網羅台帳の検査が証拠として拾う形（`// ukadoc: https:/
 
 ## タスクの順
 
-1. **測りと準備**: M1〜M17 を SSP で測り、外れた分の要件と設計を直す（M12・M15・M16 は SSP に合わせる）。「ほかの spec との順」の「在るか」と `actor.rs` の行数を見る。網羅台帳の `owner` と `owner_count` を登記する。
+1. **測りと準備**: M1〜M17 を SSP で測り、外れた分の要件と設計を直す（M12・M15・M16 は SSP に合わせる）。「ほかの spec との順」の「在るか」と `actor.rs` の行数を見る。網羅台帳の `owner` と `owner_count` を登記する。「相手の設計へ書き足す文」が相手に届いているかを見て、無ければ直す。
 2. **土台**: 許す名前の表・`StageFacts`・`KanadeMsg::Stage`。モードの型と置き場。
 3. **`OnSurfaceRestore` の判断**: `surface_restore.rs` とテスト。
 4. **`OnSurfaceRestore` の画面の側**: 読み口 3 つ・`frame/stage_facts.rs`・読み直しの送り直し・今のテストの `match` の腕・偽の SHIORI。
@@ -967,7 +977,7 @@ URL は、網羅台帳の検査が証拠として拾う形（`// ukadoc: https:/
 6. **モードの画面の側**: 置き場の据え付けと読み直し。利用者の中断。バルーンの時間切れ。
 7. **操作**: 断る判定と強制解除の項目 → **抜け出す道のテスト** → メニューの灰色と動作の判定 → ドロップ → 「終了」と Alt+F4 → 「すべて終了」とタスクバー。終了を断る変更は、抜け出す道のテストが通ってから入れる。
 8. **通しのテスト**: 実フレーム・`areka-ghost` の通し・モードなしの比べ。
-9. **つなぎ**: `minute-hour-events`・`sakura-time-critical`・`tasktray-minimize`・`double-boot-guard` のうち、先に着地した物とつなぐ。まだの物は、後の側が行うことが向こうの文書に書いてあるかを確かめ、`brief.md` しか無い 2 つには 1 行ずつ書き足す。
+9. **つなぎ**: `minute-hour-events`・`sakura-time-critical`・`tasktray-minimize`・`double-boot-guard` のうち、先に着地した物とつなぐ。まだの物は、後の側が行うことが向こうの文書に書いてあるかを確かめる。
 10. **仕上げ**: 台帳・§8・`get-status-diff-areka.md`。実機（クローディアと制限モード）。
 
 3・4 と 5・6 は、2 が済めば並べて進められる（待ちを捨てる処理だけは 3 の後）。7 は 2 と 6 の据え付けの後に始められる。

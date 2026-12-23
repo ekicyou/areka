@@ -385,7 +385,7 @@ pub(super) fn settle(state: &mut State, actions: Vec<Action>) -> Vec<Action>;
 
 1. `reading` を取り出す。無ければ `idle_secs` を `None` にして、秒だけを送る。
 2. 放置の時間を写す。`Ok(ms)` なら `idle_secs = Some(ms / 1000)` にする。`Err` なら `None` にし、`idle_unreadable` が偽のときだけ警告を残して真にする。`Ok` に戻ったら偽にする。
-3. 話していれば `Busy`、いなければ `Playable` として `judge` を呼び、`marks` を置き換え、`notes` を記録する。話しているかは `State::snapshot().talk_active` で見る。今の Reference3 と同じ値である。`surface-restore-event` がパッシブモードとインダクションモードを足すと、話していなくても「話せない」場面ができる。話せるかどうかの値は 1 つの関数から読む形にし、後に実装する側がつなぐ。
+3. 話していれば `Busy`、いなければ `Playable` として `judge` を呼び、`marks` を置き換え、`notes` を記録する。話しているかは `State::snapshot().talk_active` で見る。今の Reference3 と同じ値である。
 4. `SEND_ORDER` の順に送るものを並べる。先頭を組んで返し、残りを `rest` に置く。
 
 **`settle`**: `step_with` の `translate::after` の直後、`post_settle` の `settle` の前に 1 行で呼ぶ。

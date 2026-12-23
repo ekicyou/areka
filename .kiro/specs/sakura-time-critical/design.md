@@ -441,7 +441,7 @@ pub(super) fn withholds_mouse(state: &State, input: &MouseInput) -> bool;
 #### MouseWithhold
 
 - `steady::on_mouse` の、終了の保留と切り替えの保留の守りの次に置く。`withholds_mouse` が真なら、状態を変えずに空の一括を返す。
-- 後から来るパッシブモードの抑えは、この判定の隣に並ぶ。抑える語が違うので（`OnMouseDragStart`・`OnMouseDragEnd` だけ）、共通の仕組みは作らない。`steady.rs:117-119` の `SEAM` は、置く場所をこの判定の隣と書き直す。パッシブモードは `surface-restore-event` が作る。話せるかどうかの値（`OnSecondChange` の GET・NOTIFY と Reference3）は 1 つの関数から読む形にし、後に実装する側がつなぐ。
+- 後から来るパッシブモードの抑えは、この判定の隣に並ぶ。抑える語が違うので（`OnMouseDragStart`・`OnMouseDragEnd` だけ）、共通の仕組みは作らない。`steady.rs:117-119` の `SEAM` は、置く場所をこの判定の隣と書き直す。
 - `mouse_events.rs` に `pub(super) fn first_event_id(kind: MouseEventKind) -> &'static str` を足す。ボタンの解放は `plan_click` の 1 段目、出入りは今の 5 語の対応を使う。`on_mouse_extended` の出入りの腕もこれを使う。
 
 記録は `target: "kanade"`・`event = "mouse_time_critical"` で、欄は `id`（イベントの名前）・`scope`・`region`・`reason`（`time_critical` か `time_critical_starting`）とする。

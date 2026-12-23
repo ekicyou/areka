@@ -930,7 +930,7 @@ pub fn refresh_all_shell_lists(world: &World);
 | `popup-menu-shell-look` | `*.menu` の読み取り | `read_dressup_menus` を使う。`bind.menu` の持ち主は本 spec |
 | `property-catalog-lists` | 一覧の引き方・`property.toml`・8 節 | `selector_matches` と「パス → フォルダ名 → 名前」の順を手本にする |
 | `system-property-values`・`zorder-property` | 台帳・8 節・形の重なりのテスト | 名前は重ならない。`currentghost.` に足す側が形のテストへ足す |
-| `surface-restore-event` | 今の面 | `ShownSurfaces::surface` を使える。向こうが先に着地していたら、本 spec の実装で `areka-runtime` の `frame/stage_facts.rs` の読み元を `current_surface_id` から `ShownSurfaces::surface` へ替える（描けない面の答えを `surface.num` と揃えるため） |
+| `surface-restore-event` | 今の面 | `ShownSurfaces::surface` を使える |
 
 ## 文書と台帳
 
