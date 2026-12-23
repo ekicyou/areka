@@ -97,7 +97,6 @@ pub(crate) fn compile_strict(
 }
 
 /// strict の台本の [`compile_parallel`]。控えの決まりは [`compile_strict`] と同じ。
-#[cfg_attr(not(test), expect(dead_code))]
 pub(crate) fn compile_parallel_strict(
     reads: &[Read],
     judges: &dyn StrictJudges,

@@ -23,6 +23,9 @@ pub(crate) struct ParallelFlow {
     phase: FlowPhase,
     /// strict の流れの残りの控え（覆いと分け持つ）。
     ledger: Option<Rc<RefCell<StrictLedger>>>,
+    /// 起点を押しても再生機を作れない流れにする（試験だけ）。
+    #[cfg(test)]
+    pub(crate) unbuildable: bool,
 }
 
 enum FlowPhase {
@@ -60,6 +63,8 @@ impl ParallelFlow {
             id,
             phase: FlowPhase::Armed { sheet, sinks },
             ledger,
+            #[cfg(test)]
+            unbuildable: false,
         }
     }
 
@@ -88,7 +93,14 @@ impl ParallelFlow {
             return Ok(());
         };
         let sheet = std::mem::replace(sheet, CueSheet::new(Vec::new()));
-        let mut player = build_player(self.id, &sheet.with_absolute_start_time(now))?;
+        let sheet = sheet.with_absolute_start_time(now);
+        #[cfg(test)]
+        let sheet = if self.unbuildable {
+            CueSheet::new(Vec::new())
+        } else {
+            sheet
+        };
+        let mut player = build_player(self.id, &sheet)?;
         for sink in sinks.drain(..) {
             player.register_sink(sink);
         }
@@ -119,6 +131,7 @@ impl ParallelFlow {
     }
 
     /// 知らせの処理を待つ区切りを `at` に解く。区切りの後ろは進めない（呼び手が進める）。
+    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn release(&mut self, at: TimePoint) {
         match &mut self.phase {
             FlowPhase::Driving(player) => {

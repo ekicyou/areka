@@ -27,7 +27,8 @@
 //! （scope→`ActorKey`・`Surface`→`Emote`・テキスト系→`Text`/`NewLine`/`Clear`・`at`＝台本の起点からの隔たり）。
 //! **cue の型自体の正本は dola** が所有し、本クレートは消費する。
 //!
-//! wintf には依存しない（headless）。`std::time::Instant` は本クレートに一切現れない。
+//! wintf には依存しない（headless）。再生の時刻に `std::time::Instant` は使わない
+//! （使うのは、台本の読みと組み立ての所要を測る所だけ）。
 
 pub mod anchor_pair;
 pub mod append;
@@ -38,8 +39,8 @@ pub mod drive;
 pub mod duration;
 pub mod held;
 pub mod parallel;
-#[cfg_attr(not(test), expect(dead_code))]
 pub(crate) mod parallel_flow;
+pub mod playback;
 pub mod reveal;
 pub mod strict;
 pub(crate) mod strict_tap;
@@ -53,6 +54,7 @@ pub use compile::{
 };
 pub use drive::{spawn_talk, spawn_talk_on, talk_handler};
 pub use parallel::{ParallelFault, ParallelRead, read_all};
+pub use playback::{MainStart, ParallelStart, Playback, SectionSinks};
 pub use sysvar::expand_system_vars;
 pub use timed::{EasingChoice, TimedKind, TimedNote, TimedTiming, timed_directive_of};
 

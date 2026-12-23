@@ -35,7 +35,8 @@
 //! （GPU のドライバの DLL で数十 KB）を talk のたびにヒープから取って返し、待機のヒープの
 //! 高水位を押し上げるため。
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::ops::{ControlFlow, Range};
 use std::rc::Rc;
 use std::sync::LazyLock;
@@ -43,12 +44,14 @@ use std::sync::mpsc::Sender;
 
 use crate::compile::{compile_carrying, compile_strict};
 use crate::contract::{
-    ChoiceWaiting, CueSheet, PendingChoice, SakuraMsg, StartTalk, SystemVarSnapshot, TalkDone,
-    TalkEndReason, TalkHandle, TalkId, TimePoint,
+    ChoiceWaiting, CueSheet, PendingChoice, SakuraMsg, StartTalk, SystemVarSnapshot, TalkCue,
+    TalkDone, TalkEndReason, TalkHandle, TalkId, TimePoint,
 };
+use crate::parallel_flow::FlowStrict;
 use crate::strict::StrictHooks;
-use crate::strict_tap::{StrictLedger, StrictTap};
+use crate::strict_tap::{StrictLedger, StrictTap, StrictTrace};
 use areka_actor::{ActorCarriers, run_inbox, spawn_actor_reused};
+use areka_talk::PARALLEL_COMMAND;
 use dola::cue::{BarrierKind, CuePlayer, CuePlayerState, CueSink, StepOutcome};
 
 /// per-talk transient を起動し、`Tick`/`Close` の投函端と join ハンドルを返す。
@@ -212,6 +215,12 @@ pub(crate) struct TalkDriver<D> {
     strict_arm: Option<(Vec<Option<Range<usize>>>, String)>,
     /// strict の talk の残りの控え（覆いと分け持つ）。自然な終わりで記録し、打ち切りでは捨てる。
     strict_ledger: Option<Rc<RefCell<StrictLedger>>>,
+    /// まだ始まっていないパラレルの区間の表（始まる順）。
+    sections: VecDeque<CueSheet>,
+    /// strict の talk の、台本と区間ごとの控え（`sections` と同じ並び）。
+    section_strict: Option<(String, VecDeque<StrictTrace>)>,
+    /// 直前に配った区間を始める合図の発火時刻（[`take_section`](Self::take_section) が取り出す）。
+    section_mark: Rc<Cell<Option<TimePoint>>>,
 }
 
 impl<D> TalkDriver<D>
@@ -236,6 +245,9 @@ where
             strict_hooks,
             strict_arm: None,
             strict_ledger: None,
+            sections: VecDeque::new(),
+            section_strict: None,
+            section_mark: Rc::default(),
         }
     }
 
@@ -265,7 +277,7 @@ where
 
     /// `Start` 受領: parse → compile。空 sheet なら即 `TalkDone`→`Break`、非空 sheet なら
     /// `Armed`（アンカー刻印待ち）へ遷移して継続（刻印・CuePlayer 構築は初回 `Tick`）。
-    fn on_start(&mut self, start: StartTalk) -> ControlFlow<()> {
+    pub(crate) fn on_start(&mut self, start: StartTalk) -> ControlFlow<()> {
         // Start 二重受領は error!＋無視（プロトコル異常・非 panic）。
         if !matches!(self.phase, TalkPhase::Idle) {
             tracing::error!("duplicate Start received; ignoring");
@@ -290,7 +302,7 @@ where
             // strict: 印付きの読み → 控え付きの走査（合図の列は `compile` と同じ）。
             Some(hooks) => {
                 let reads = areka_parsers::sakura::parse_noted(&script);
-                let (compiled, trace, _) = compile_strict(
+                let (compiled, trace, sections) = compile_strict(
                     &reads,
                     &self.system_vars,
                     hooks.judges.as_ref(),
@@ -298,6 +310,9 @@ where
                 );
                 let ledger = StrictLedger::new(hooks.ghost.clone(), &script, trace.pending);
                 self.strict_ledger = Some(Rc::new(RefCell::new(ledger)));
+                if !sections.is_empty() {
+                    self.section_strict = Some((script.clone(), sections.into()));
+                }
                 self.strict_arm = Some((trace.cue_spans, script));
                 compiled
             }
@@ -309,6 +324,7 @@ where
             ),
         };
         self.carried = carry.map(|carry| carry.choices);
+        self.sections = compiled.sections.into();
 
         // 空 sheet: 時間軸駆動せず即終端。end は Ended 固定でなく compiled.end
         // （裸の `\-` は空 sheet＋Quit）。
@@ -403,6 +419,9 @@ where
                 }
             }
         }
+        if !self.sections.is_empty() {
+            player.register_sink(Box::new(SectionMark(Rc::clone(&self.section_mark))));
+        }
         if let Some(choices) = &mut self.carried {
             player.seed_choices(std::mem::take(choices));
         }
@@ -429,6 +448,30 @@ where
         match &mut self.phase {
             TalkPhase::Driving { player, .. } => player.step(now),
             TalkPhase::Armed { .. } | TalkPhase::Idle => StepOutcome::Idle,
+        }
+    }
+
+    /// 直前の [`step`](Self::step) が区間を始める合図を配っていれば、その発火時刻と、始める区間の表と
+    /// strict の材料を返す。合図は書いた順に 1 回ずつ配られるので、n 番目の合図が n 番目の区間に当たる。
+    pub(crate) fn take_section(&mut self) -> Option<(TimePoint, CueSheet, Option<FlowStrict<'_>>)> {
+        let origin = self.section_mark.take()?;
+        let sheet = self.sections.pop_front()?;
+        let strict = match (&self.strict_hooks, &mut self.section_strict) {
+            (Some(hooks), Some((script, traces))) => traces.pop_front().map(|trace| FlowStrict {
+                ghost: hooks.ghost.clone(),
+                script,
+                trace,
+            }),
+            _ => None,
+        };
+        Some((origin, sheet, strict))
+    }
+
+    /// 最初の刻みを待つ台本の合図の数（始まった後と終わった後は 0）。
+    pub(crate) fn armed_cues(&self) -> usize {
+        match &self.phase {
+            TalkPhase::Armed { sheet, .. } => sheet.cues().len(),
+            TalkPhase::Driving { .. } | TalkPhase::Idle => 0,
         }
     }
 
@@ -728,6 +771,18 @@ fn resolve_picked(talk_id: TalkId, player: &mut CuePlayer, id: &str) {
     );
     if let Some(first) = first {
         player.resolve_choice(&first);
+    }
+}
+
+/// 主の再生機に最後に登録する受け手。区間を始める合図の発火時刻を控える。
+struct SectionMark(Rc<Cell<Option<TimePoint>>>);
+
+impl CueSink for SectionMark {
+    fn emit(&mut self, cue: TalkCue) {
+        let carrier = cue.command.as_command_carrier();
+        if carrier.is_some_and(|(name, args)| name == PARALLEL_COMMAND && args == ["1"]) {
+            self.0.set(Some(cue.fire_time));
+        }
     }
 }
 
