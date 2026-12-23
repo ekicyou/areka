@@ -1,26 +1,29 @@
-//! 数字だけの element定義の欄に同じ名前の画像が在るとき、欄をその画像のファイル名へ直す。
+//! 数字だけの element定義の欄のうち、画像として読むものを、その画像のファイル名へ直す。
 //!
-//! SSP はファイル名の欄の拡張子を補うので、`200` は `200.png` が在ればその画像になる（2.9.44 の測り）。
-//! 画像が無い欄は触らず、サーフェスの番号のまま残す（読み分けは `areka_emo_compose::element_kind`）。
+//! 欄の番号のサーフェスが在ればサーフェスとして読み、番号のまま残す。無くて同じ名前の画像
+//! （`200` なら `200.png`）が在れば、その画像として読む。どちらも無い欄も番号のまま残す。
+//! 自分だけを指す欄はサーフェスとして読むと必ず循環して描けないので、同じ名前の画像が在れば画像として読む。
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
-use areka_emo_compose::EmoWorld;
-use areka_parsers::shell::{ElementOptionFault, ElementPath, Shell, ShellIssue};
+use areka_emo_compose::{ElementKind, EmoWorld, element_kind};
+use areka_parsers::shell::{
+    AppendTarget, DefRef, ElementClip, ElementOptionFault, ElementPath, Shell, ShellIssue,
+};
 
 use crate::image_name::{PNG_ONLY, face_digits_of};
 
-/// 画像として読んだ数字だけの欄 1 つ。
-pub(super) struct DigitImage {
-    digits: String,
-    file: String,
-    element: u32,
-    options: String,
-}
-
-/// `names`（シェルのフォルダのファイル名）に `<数字>.png` が在る欄を、そのファイル名へ書き換える。
-/// 綴りの数字列どうしを比べる（`0100` は `100.png` に当たらない）。
-pub(super) fn resolve_digit_images(shell: &mut Shell, names: &[String]) -> Vec<DigitImage> {
+/// 数字だけの欄のうち画像として読むものを、そのファイル名へ書き換える。
+/// 戻り値は、サーフェスを先に読んだために使わなかった同じ名前の画像。
+/// `names` はシェルのフォルダのファイル名で、綴りの数字列どうしを比べる（`0100` は `100.png` に当たらない）。
+/// `images` は `surface<数字>.png` だけで建つサーフェスの表。
+/// `issues` は `shell` を作った読み手の崩れ（登場順のまま）で、書き換えた欄の切り抜きの崩れを画像のものへ直す。
+pub(super) fn resolve_digit_images(
+    shell: &mut Shell,
+    issues: &mut Vec<ShellIssue>,
+    names: &[String],
+    images: &BTreeMap<u32, String>,
+) -> BTreeSet<String> {
     let mut files: BTreeMap<String, &String> = BTreeMap::new();
     for name in names {
         if let Some((digits, _)) = face_digits_of("", name, PNG_ONLY) {
@@ -28,53 +31,114 @@ pub(super) fn resolve_digit_images(shell: &mut Shell, names: &[String]) -> Vec<D
             *file = name.min(*file);
         }
     }
-    let elements = shell
-        .surfaces
-        .iter_mut()
-        .flat_map(|s| &mut s.elements)
-        .chain(shell.appends.iter_mut().flat_map(|a| &mut a.elements));
-    let mut read = Vec::new();
-    for element in elements {
-        let Some(file) = files.get(element.path.as_str()) else {
+    let mut unused = BTreeSet::new();
+    let surfaces = shell.surfaces.iter().flat_map(|s| &s.elements);
+    let appends = shell.appends.iter().flat_map(|a| &a.elements);
+    if !surfaces
+        .chain(appends)
+        .any(|e| files.contains_key(e.path.as_str()))
+    {
+        return unused;
+    }
+    let world = EmoWorld::build_with_images_quiet(shell, images);
+    // 崩れはブレスを名指せない（同じ見出しのブレスが在りうる）ので、同じ番号・同じ綴りの行と登場順に突き合わせる。
+    // 画像として読まない行も `None` で数えないと、後ろの崩れがずれる。
+    let mut clips: BTreeMap<(u32, String), VecDeque<Option<ElementClip>>> = BTreeMap::new();
+    for def in &shell.definitions {
+        let brace = match *def {
+            DefRef::Surface(i) => shell
+                .surfaces
+                .get_mut(i)
+                .map(|s| (&s.targets, &mut s.elements)),
+            DefRef::Append(i) => shell
+                .appends
+                .get_mut(i)
+                .map(|a| (&a.targets, &mut a.elements)),
+            _ => None,
+        };
+        let Some((targets, elements)) = brace else {
             continue;
         };
-        read.push(DigitImage {
-            digits: element.path.as_str().to_string(),
-            file: file.to_string(),
-            element: element.layer,
-            options: element.options.as_str().to_string(),
-        });
-        element.path = ElementPath::new(file.to_string());
+        for element in elements {
+            let kind = element_kind(&element.path);
+            if kind == ElementKind::Image {
+                continue;
+            }
+            let mut file = files.get(element.path.as_str());
+            if let (ElementKind::Surface(id), Some(name)) = (kind, file)
+                && world.surface(id).is_some()
+                && !names_only(targets, id)
+            {
+                unused.insert(name.to_string());
+                file = None;
+            }
+            if let Some(clip) = element.options.clipping() {
+                clips
+                    .entry((element.layer, element.options.as_str().to_string()))
+                    .or_default()
+                    .push_back(file.map(|_| clip));
+            }
+            if let Some(file) = file {
+                element.path = ElementPath::new(file.to_string());
+            }
+        }
     }
-    read
+    issues.retain_mut(|issue| {
+        let ShellIssue::ElementOption {
+            element,
+            text,
+            fault: fault @ ElementOptionFault::NestedSurface,
+            ..
+        } = issue
+        else {
+            return true;
+        };
+        let rows = clips.get_mut(&(*element, text.clone()));
+        match rows.and_then(VecDeque::pop_front).flatten() {
+            None => true,
+            Some(clip) if clip.is_empty() => {
+                *fault = ElementOptionFault::ClipEmpty;
+                true
+            }
+            Some(_) => false,
+        }
+    });
+    unused
 }
 
-/// 同じ番号のサーフェスも在る画像を 1 行の `warn!` にする（画像を足しただけで部品が替わったことに気づけるように）。
-pub(super) fn log_shadowed_surfaces(read: &[DigitImage], world: &EmoWorld) {
-    let files: BTreeSet<&str> = read
-        .iter()
-        .filter(|d| {
-            let id = d.digits.parse::<u32>();
-            id.is_ok_and(|id| world.surface(id).is_some())
+/// 見出しの番号（除外を引いた残り）が `id` 1 つだけか。
+fn names_only(targets: &[AppendTarget], id: u32) -> bool {
+    let excluded = |n: u32| {
+        targets.iter().any(|t| match *t {
+            AppendTarget::Exclude(x) => x == n,
+            AppendTarget::ExcludeRange { start, end } => {
+                (start.min(end)..=start.max(end)).contains(&n)
+            }
+            _ => false,
         })
-        .map(|d| d.file.as_str())
-        .collect();
+    };
+    let mut left = targets
+        .iter()
+        .filter_map(|t| match *t {
+            AppendTarget::Single(n) => Some(n..=n),
+            AppendTarget::Range { start, end } => Some(start.min(end)..=start.max(end)),
+            _ => None,
+        })
+        .flatten()
+        .filter(|&n| !excluded(n))
+        .peekable();
+    left.peek().is_some() && left.all(|n| n == id)
+}
+
+/// 同じ名前の画像よりサーフェスを先に読んだことを、読み込み 1 回に 1 行の `debug!` で残す。
+pub(super) fn log_surfaces_over_images(files: &BTreeSet<String>) {
     if !files.is_empty() {
-        tracing::warn!(
+        tracing::debug!(
             target: "areka_emo_present::shell_target",
             files = ?files,
-            "shell: 数字だけの element定義を、同じ番号のサーフェスでなく同じ名前の画像として読んだ"
+            "shell: 数字だけの element定義を、同じ名前の画像が在ってもサーフェスとして読んだ"
         );
     }
-}
-
-/// 読み手は画像の在る無しを知らずに「切り抜かずに置く」と報告するが、画像として読んだ欄では切り抜きが効く。
-pub(super) fn is_stale_issue(read: &[DigitImage], issue: &ShellIssue) -> bool {
-    matches!(
-        issue,
-        ShellIssue::ElementOption { element, text, fault: ElementOptionFault::NestedSurface, .. }
-            if read.iter().any(|d| d.element == *element && d.options == *text)
-    )
 }
 
 #[cfg(test)]
