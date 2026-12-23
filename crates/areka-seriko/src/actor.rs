@@ -69,6 +69,8 @@ pub const BIND_NOEVENT_COMMAND: &str = "bind-noevent";
 pub enum SerikoMsg {
     /// broadcast された 1 発火（`SerikoSink::emit` が橋渡しする・到着順に適用）。
     Cue(TalkCue),
+    /// パラレルの流れの合図。届いた順に当てる。字の列（`observe_cue`）へ渡すのは `\s` の合図だけ。
+    ParallelCue(TalkCue),
     /// 時間駆動ループの 1 tick（絶対の時刻）。
     ///
     /// cue と同一 inbox を FIFO 共有し、`SerikoSink::send_tick` が橋渡しする。`handle_message` の
@@ -338,7 +340,10 @@ where
                 loop_runtime.drain_shifts(&mut |shift| emit_display(&mut out, shift));
                 return ControlFlow::Continue(());
             }
-            if matches!(msg, SerikoMsg::Cue(_) | SerikoMsg::OriginSet(_)) {
+            if matches!(
+                msg,
+                SerikoMsg::Cue(_) | SerikoMsg::ParallelCue(_) | SerikoMsg::OriginSet(_)
+            ) {
                 return handle_message(
                     &resolver,
                     &bind_resolver,
@@ -399,7 +404,7 @@ pub(crate) fn handle_message<O: SurfaceOutput>(
 /// inbox メッセージ 1 件の振り分け（[`handle_message`] の本体）。
 ///
 /// - [`SerikoMsg::Close`] → `Break`（正常終了）。
-/// - [`SerikoMsg::Cue`] → 演者側 relevance（`cue_target_of`・単一権威）で担当（Shell）を選別し、
+/// - [`SerikoMsg::Cue`]／[`SerikoMsg::ParallelCue`] → 演者側 relevance（`cue_target_of`・単一権威）で担当（Shell）を選別し、
 ///   `Emote{key}`／`ShowSurface{id}`／`BalloonSurface` のみが解決層へ進む一本経路。担当外（非 Shell・純粋 Wait）は
 ///   良性 `debug!`＋skip（正常経路・duration honor）、破損入力は `warn!`/`error!`＋skip。常に `Continue`。
 ///   `cue_target_of == None` 枝の内側（Wait 判定より前）に `\![bind]` 名前自己選別分岐を持ち、
@@ -468,11 +473,22 @@ fn dispatch_message<O: SurfaceOutput>(
             loop_runtime.apply_origin_notice(&notice);
             return ControlFlow::Continue(());
         }
-        SerikoMsg::Cue(cue) => cue,
+        // 文字の時刻の列へ、種類で振り分ける前に 1 回だけ渡す（表に `talk` が無ければ真偽 1 つで戻る）。
+        SerikoMsg::Cue(cue) => {
+            loop_runtime.observe_cue(&cue, resolver);
+            cue
+        }
+        // ほかの合図を渡すと、流れが主のトークの字の時刻を動かす。
+        SerikoMsg::ParallelCue(cue) => {
+            if matches!(
+                cue.command,
+                CueCommand::Emote { .. } | CueCommand::ShowSurface { .. }
+            ) {
+                loop_runtime.observe_cue(&cue, resolver);
+            }
+            cue
+        }
     };
-
-    // 文字の時刻の列へ、種類で振り分ける前に 1 回だけ渡す（表に `talk` が無ければ真偽 1 つで戻る）。
-    loop_runtime.observe_cue(&cue, resolver);
 
     // Shell 系のみ本アクターが action する。broadcast で seriko は全 cue を受け取るため、
     // 担当外（非 Shell）・純粋 Wait の受信は「異常」でなく「正常な担当外受信」——action を無視
@@ -756,6 +772,9 @@ mod inbox_capacity_tests;
 #[cfg(test)]
 #[path = "actor_origin_tests.rs"]
 mod origin_tests;
+#[cfg(test)]
+#[path = "actor_parallel_tests.rs"]
+mod parallel_tests;
 #[cfg(test)]
 #[path = "actor_parts_tests.rs"]
 mod parts_tests;
