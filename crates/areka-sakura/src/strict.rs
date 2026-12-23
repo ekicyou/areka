@@ -9,6 +9,8 @@ use std::sync::Arc;
 
 use dola::cue::CueFinding;
 
+use crate::parallel::ParallelFault;
+
 /// 記録の宛先（`areka` の `log_history::TARGET_ERROR` と同じ。`get_log` の `log_type=error` で読める）。
 pub const RECORD_TARGET: &str = "areka::log::error";
 
@@ -33,6 +35,15 @@ pub const MSG_ANCHOR_REOPENED: &str =
 pub const MSG_ANCHOR_STRAY_CLOSE: &str = "no anchor is open; playback ignores this close";
 pub const MSG_CHAR_CODE_DROPPED: &str =
     "areka cannot show this character number; playback drops it";
+pub const MSG_PARALLEL_TAG_IGNORED: &str =
+    "this tag has no effect in a parallel flow; playback drops it";
+pub const MSG_PARALLEL_MARK_MISPLACED: &str =
+    "the parallel mark has no effect at this position; playback drops it";
+pub const MSG_PARALLEL_NESTED_OPEN: &str =
+    "a parallel section is already open; playback ignores this open mark";
+pub const MSG_PARALLEL_STRAY_CLOSE: &str =
+    "no parallel section is open; playback ignores this close mark";
+pub const MSG_PARALLEL_MARK_UNREADABLE: &str = "the parallel mark takes 1 or 0; playback drops it";
 
 /// 再生の側で strict の記録を書く分岐の全部。予約の種類
 /// （`missing_animation`・`unknown_entity`）の点は持たない。
@@ -54,11 +65,16 @@ pub enum DetectionPoint {
     BalloonInvalid,
     BalloonAbsent,
     BalloonBoxMissing,
+    ParallelTagIgnored,
+    ParallelMarkMisplaced,
+    ParallelNestedOpen,
+    ParallelStrayClose,
+    ParallelMarkUnreadable,
 }
 
 impl DetectionPoint {
-    /// 16 個すべて。
-    pub const ALL: [DetectionPoint; 16] = {
+    /// 21 個すべて。
+    pub const ALL: [DetectionPoint; 21] = {
         use DetectionPoint::*;
         [
             ReadUnknownTag,
@@ -77,6 +93,11 @@ impl DetectionPoint {
             BalloonInvalid,
             BalloonAbsent,
             BalloonBoxMissing,
+            ParallelTagIgnored,
+            ParallelMarkMisplaced,
+            ParallelNestedOpen,
+            ParallelStrayClose,
+            ParallelMarkUnreadable,
         ]
     };
 
@@ -100,6 +121,11 @@ impl DetectionPoint {
             BalloonInvalid => "BalloonInvalid",
             BalloonAbsent => "BalloonAbsent",
             BalloonBoxMissing => "BalloonBoxMissing",
+            ParallelTagIgnored => "ParallelTagIgnored",
+            ParallelMarkMisplaced => "ParallelMarkMisplaced",
+            ParallelNestedOpen => "ParallelNestedOpen",
+            ParallelStrayClose => "ParallelStrayClose",
+            ParallelMarkUnreadable => "ParallelMarkUnreadable",
         }
     }
 
@@ -108,12 +134,15 @@ impl DetectionPoint {
         use DetectionPoint::*;
         match self {
             ReadUnknownTag | FontUnknownKey => "unknown_tag",
-            ReadUnclosed | ReadDefaulted | ChoiceTimeoutUnreadable | CharCodeDropped => {
-                "unreadable_argument"
-            }
-            FontIgnored => "ignored",
+            ReadUnclosed
+            | ReadDefaulted
+            | ChoiceTimeoutUnreadable
+            | CharCodeDropped
+            | ParallelMarkUnreadable => "unreadable_argument",
+            FontIgnored | ParallelTagIgnored | ParallelMarkMisplaced => "ignored",
             CommandUnhandled => "unknown_command",
-            AnchorReopened | AnchorUnclosed | AnchorStrayClose => "unpaired_tag",
+            AnchorReopened | AnchorUnclosed | AnchorStrayClose | ParallelNestedOpen
+            | ParallelStrayClose => "unpaired_tag",
             SurfaceUnresolved | SurfaceAbsent => "missing_surface",
             BalloonInvalid | BalloonAbsent | BalloonBoxMissing => "missing_balloon",
         }
@@ -134,6 +163,11 @@ impl DetectionPoint {
             AnchorStrayClose => MSG_ANCHOR_STRAY_CLOSE,
             SurfaceUnresolved | SurfaceAbsent => MSG_MISSING_SURFACE,
             BalloonInvalid | BalloonAbsent | BalloonBoxMissing => MSG_MISSING_BALLOON,
+            ParallelTagIgnored => MSG_PARALLEL_TAG_IGNORED,
+            ParallelMarkMisplaced => MSG_PARALLEL_MARK_MISPLACED,
+            ParallelNestedOpen => MSG_PARALLEL_NESTED_OPEN,
+            ParallelStrayClose => MSG_PARALLEL_STRAY_CLOSE,
+            ParallelMarkUnreadable => MSG_PARALLEL_MARK_UNREADABLE,
         }
     }
 
@@ -227,6 +261,17 @@ pub fn read_note_point(note: &areka_parsers::sakura::ReadNote) -> DetectionPoint
         ReadNote::UnknownTag => DetectionPoint::ReadUnknownTag,
         ReadNote::Unclosed => DetectionPoint::ReadUnclosed,
         ReadNote::ArgumentDefaulted => DetectionPoint::ReadDefaulted,
+    }
+}
+
+/// 流れで読み捨てる理由の点（`compile` と `check_script` の見分けの決まりの 1 か所）。
+pub fn parallel_fault_point(fault: ParallelFault) -> DetectionPoint {
+    match fault {
+        ParallelFault::Tag => DetectionPoint::ParallelTagIgnored,
+        ParallelFault::MarkMisplaced => DetectionPoint::ParallelMarkMisplaced,
+        ParallelFault::NestedOpen => DetectionPoint::ParallelNestedOpen,
+        ParallelFault::StrayClose => DetectionPoint::ParallelStrayClose,
+        ParallelFault::MarkArgument => DetectionPoint::ParallelMarkUnreadable,
     }
 }
 

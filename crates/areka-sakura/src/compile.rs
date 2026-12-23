@@ -76,22 +76,16 @@ pub fn compile_parallel(instructions: &[Instruction]) -> CueSheet {
 /// 同じ [`CompiledTalk`] を作り、台本の解釈で分かる誤りを命令ごとに控える。
 ///
 /// 控えの順は `check_script` の診断と同じ（命令の順に、読みの印 → 命令の腕 → アンカー）。
-/// 合図の順番は sink へ配られる合図だけを数え、先頭の全消し（か追記の合図）を順番 0 に含め、区切りは
-/// 数えない。
+/// 合図の順番は表ごとに、sink へ配られる合図だけを数え、先頭の全消し（か追記の合図）を順番 0 に含め、
+/// 区切りは数えない。返すのは主の表の控えと、[`CompiledTalk::sections`] と同じ並びの区間ごとの控え。
 /// `\e`・`\-` で走査が止まるので、その後ろは控えない。
 pub(crate) fn compile_strict(
     reads: &[Read],
     vars: &SystemVarSnapshot,
     judges: &dyn StrictJudges,
     carry: Option<&ChoiceCarry>,
-) -> (CompiledTalk, StrictTrace) {
-    let mut tracer = Tracer {
-        reads,
-        judges,
-        index: 0,
-        at: 0,
-        trace: StrictTrace::default(),
-    };
+) -> (CompiledTalk, StrictTrace, Vec<StrictTrace>) {
+    let mut tracer = Tracer::new(reads, judges);
     let compiled = scan(
         reads.iter().map(|read| &read.instruction),
         vars,
@@ -99,7 +93,24 @@ pub(crate) fn compile_strict(
         carry,
         false,
     );
-    (compiled, tracer.trace)
+    (compiled, tracer.trace, tracer.sections)
+}
+
+/// strict の台本の [`compile_parallel`]。控えの決まりは [`compile_strict`] と同じ。
+#[cfg_attr(not(test), expect(dead_code))]
+pub(crate) fn compile_parallel_strict(
+    reads: &[Read],
+    judges: &dyn StrictJudges,
+) -> (CueSheet, StrictTrace) {
+    let mut tracer = Tracer::new(reads, judges);
+    let compiled = scan(
+        reads.iter().map(|read| &read.instruction),
+        &SystemVarSnapshot::default(),
+        Some(&mut tracer),
+        None,
+        true,
+    );
+    (compiled.sheet, tracer.trace)
 }
 
 /// strict の控えを取る走査の連れ。`compile` では居ない（控えを取らない）。
@@ -110,10 +121,27 @@ struct Tracer<'a> {
     index: usize,
     /// 今の命令の頭で控えた「次に作られる合図」の順番（先頭の全消しを差し込む前の数え方）。
     at: usize,
+    /// 今の積む先の表の控え。
     trace: StrictTrace,
+    /// 区間を読む間だけ在る、脇に置いた主の表の控えと、開く印の範囲。
+    main: Option<(StrictTrace, Range<usize>)>,
+    /// 始まる区間ごとの控え。
+    sections: Vec<StrictTrace>,
 }
 
-impl Tracer<'_> {
+impl<'a> Tracer<'a> {
+    fn new(reads: &'a [Read], judges: &'a dyn StrictJudges) -> Self {
+        Self {
+            reads,
+            judges,
+            index: 0,
+            at: 0,
+            trace: StrictTrace::default(),
+            main: None,
+            sections: Vec::new(),
+        }
+    }
+
     fn span(&self) -> Range<usize> {
         self.reads[self.index].span.clone()
     }
@@ -123,11 +151,32 @@ impl Tracer<'_> {
         self.trace.pending.push((self.at, point, span));
     }
 
-    /// 命令の頭: 順番を控え、読みの印を控える。
-    fn head(&mut self, index: usize, next_cue: usize) {
-        (self.index, self.at) = (index, next_cue);
-        for note in &self.reads[index].notes {
+    /// 今の命令の読みの印を控える。
+    fn read_notes(&mut self) {
+        for note in &self.reads[self.index].notes {
             self.find(strict::read_note_point(note));
+        }
+    }
+
+    fn open_section(&mut self) {
+        self.main = Some((std::mem::take(&mut self.trace), self.span()));
+    }
+
+    /// 主の表の控えへ戻る。始まらない区間の控えは、開く印の位置で主の表に入れる。
+    fn close_section(&mut self, starts: bool) {
+        let Some((main, open)) = self.main.take() else {
+            return;
+        };
+        let section = std::mem::replace(&mut self.trace, main);
+        let at = self.trace.cue_spans.len();
+        if starts {
+            self.trace.cue_spans.push(Some(open));
+            self.sections.push(section);
+        } else {
+            let moved = section.pending.into_iter();
+            self.trace
+                .pending
+                .extend(moved.map(|(_, point, span)| (at, point, span)));
         }
     }
 
@@ -212,16 +261,16 @@ fn scan<'a>(
     for (index, instruction) in instructions.enumerate() {
         rest.next();
         if let Some(t) = tracer.as_deref_mut() {
-            // 区間の中の控えは、主の表の「区間を始める合図」の順番に付ける。
-            let next_cue = main
-                .as_ref()
-                .map_or(cues.len() - barriers, SheetProgress::delivered);
-            t.head(index, next_cue);
+            (t.index, t.at) = (index, cues.len() - barriers);
         }
         let is_text = matches!(instruction, Instruction::Text(_));
         let text_goes_on = std::mem::replace(&mut after_text, is_text) && is_text;
         match reads[index] {
-            ParallelRead::Main | ParallelRead::Apply => {}
+            ParallelRead::Main | ParallelRead::Apply => {
+                if let Some(t) = tracer.as_deref_mut() {
+                    t.read_notes();
+                }
+            }
             ParallelRead::Head => continue,
             ParallelRead::Open => {
                 main = Some(SheetProgress {
@@ -230,6 +279,9 @@ fn scan<'a>(
                     cues: std::mem::take(&mut cues),
                     barriers: std::mem::take(&mut barriers),
                 });
+                if let Some(t) = tracer.as_deref_mut() {
+                    t.open_section();
+                }
                 continue;
             }
             ParallelRead::Close => {
@@ -240,17 +292,16 @@ fn scan<'a>(
                         scope,
                         cues,
                         barriers,
-                    } = close_section(main, section, &mut sections);
-                }
-                if let Some(t) = tracer.as_deref_mut() {
-                    let span = t.span();
-                    t.spans_up_to(cues.len() - barriers, Some(span));
+                    } = close_section(main, section, &mut sections, tracer.as_deref_mut());
                 }
                 continue;
             }
             ParallelRead::Discard(fault) => {
                 if !text_goes_on {
                     warn_discarded(fault, instruction);
+                    if let Some(t) = tracer.as_deref_mut() {
+                        t.find(strict::parallel_fault_point(fault));
+                    }
                 }
                 continue;
             }
@@ -524,8 +575,7 @@ fn scan<'a>(
             }
         }
         // この命令から作った合図（重なりで足す閉じを含む）は、この命令の範囲を持つ。
-        // 位置の控えは主の表の物なので、区間の中の合図では触らない。
-        if let Some(t) = tracer.as_deref_mut().filter(|_| main.is_none()) {
+        if let Some(t) = tracer.as_deref_mut() {
             let span = t.span();
             t.spans_up_to(cues.len() - barriers, Some(span));
         }
@@ -537,7 +587,7 @@ fn scan<'a>(
             scope,
             cues,
             barriers,
-        } = close_section(main, cues, &mut sections);
+        } = close_section(main, cues, &mut sections, tracer.as_deref_mut());
     }
 
     // 閉じの無いアンカーは走査の終わり（`\e`・`\-`・末尾）で閉じる。
@@ -599,7 +649,11 @@ fn close_section(
     mut main: SheetProgress,
     section: Vec<Cue>,
     sections: &mut Vec<CueSheet>,
+    tracer: Option<&mut Tracer<'_>>,
 ) -> SheetProgress {
+    if let Some(t) = tracer {
+        t.close_section(!section.is_empty());
+    }
     if section.is_empty() {
         tracing::debug!(
             event = "parallel_section_empty",

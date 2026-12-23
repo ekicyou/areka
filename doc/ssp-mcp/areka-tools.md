@@ -97,10 +97,15 @@ OK:4 diagnostics
 | `unreadable_argument` | 閉じていない | `the bracket or quote is not closed; playback drops everything from here to the end` |
 | `unreadable_argument` | 既定の値へ落とす | `the argument is missing or unreadable; playback uses the default value` |
 | `unreadable_argument` | 出せない文字の番号 | `areka cannot show this character number; playback drops it` |
-| `ignored` | — | `areka accepts this but it has no effect yet` |
+| `unreadable_argument` | 読めないパラレルの印 | `the parallel mark takes 1 or 0; playback drops it` |
+| `ignored` | areka がまだ対応していない | `areka accepts this but it has no effect yet` |
+| `ignored` | パラレルの流れで効かないタグ | `this tag has no effect in a parallel flow; playback drops it` |
+| `ignored` | 効かない位置のパラレルの印 | `the parallel mark has no effect at this position; playback drops it` |
 | `unpaired_tag` | 閉じが無い | `the anchor is not closed; playback extends it to the end of the script` |
 | `unpaired_tag` | 開いている間の新しい開き | `a new anchor opens before the previous one closes; playback closes the previous one here` |
 | `unpaired_tag` | 開いていない所の閉じ | `no anchor is open; playback ignores this close` |
+| `unpaired_tag` | パラレルの区間の中の開く印 | `a parallel section is already open; playback ignores this open mark` |
+| `unpaired_tag` | パラレルの区間の外の閉じる印 | `no parallel section is open; playback ignores this close mark` |
 
 <!-- diagnostic-kinds:end -->
 
@@ -127,13 +132,19 @@ OK:4 diagnostics
 | 15 | `unpaired_tag` | アンカーが開いている間の新しい開き（診断は新しい開きに付く） | `\_a[x]あ\_a[y]い\_a` | `\_a[x]あ\_a\_a[y]い\_a` |
 | 16 | `unpaired_tag` | アンカーが開いていない所の閉じ | `\_a` | `\_a[x]あ\_a` |
 | 17 | `unreadable_argument` | `\_u[…]`・`\_m[…]` の出せない番号（0・制御の文字・片割れのサロゲート・U+10FFFF より上）と読めない番号（再生はその埋め込みを捨てる） | `\_u[0]`・`\_u[0x09]`・`\_u[0xD83D]`・`\_u[0x110000]`・`\_u[abc]`・`\_m[0]` | `\_u[0x3000]`・`\_m[65]`・`\_u[ 0X22ee,1]` |
+| 18 | `ignored` | パラレルの流れの中で効かないタグ（続いた字は 1 続きで 1 件） | `\![parallel,1]あ\![parallel,0]`・`\![parallel,1]\n[half]\![parallel,0]`・`\![parallel,1]\-\![parallel,0]` | `\![parallel,1]\s[0]\![parallel,0]` |
+| 19 | `ignored` | 台本の先頭でない `\![parallel]` と、`\![parallel]` で始まる台本の中の `\![parallel,1]`・`\![parallel,0]` | `あ\![parallel]` | `\![parallel,1]\s[0]\![parallel,0]` |
+| 20 | `unpaired_tag` | パラレルの区間の中の開く印 | `\![parallel,1]\![parallel,1]\![parallel,0]` | `\![parallel,1]\s[0]\![parallel,0]` |
+| 21 | `unpaired_tag` | パラレルの区間の外の閉じる印 | `\![parallel,0]` | `\![parallel,1]\s[0]\![parallel,0]` |
+| 22 | `unreadable_argument` | 引数が `1` でも `0` でもない `\![parallel,…]` | `\![parallel,2]`・`\![parallel,1,1]` | `\![parallel,1]\s[0]\![parallel,0]` |
 
 <!-- diagnostic-rows:end -->
 
 - 「誰も拾わない `\!`」は、名前と第 1 引数の組で決まる。拾う組の一覧は `crates/areka-runtime/src/consumer_ledger.rs` の `ConsumerLedger::canonical` で、各機能の処理が実際に拾う組と一致することをテスト（`consumer_ledger_agreement_tests.rs`）で固定している。
 - `\s`・`\b` は、その場の話し手（`\0`・`\1`・`\h`・`\u`・`\p[n]`）のシェルとバルーンで判定する。
-- 表の各行の「出る台本」「出ない台本」は `crates/areka/src/mcp/check_script_judge_tests.rs` の `row01`〜`row17` が固定している。strict の再生でも、17 行の「出る台本」で記録が残り「出ない台本」で残らないことを、`strict_judges_tests.rs` がこの表を読んで確かめる（8 行目の「出ない台本」の `\b[名前]` は、再生では今のサーフェスに在る箱の名前で確かめる。⑺）。
-- `unpaired_tag`（14〜16 行目）は、再生が使うのと同じ判定（`areka_sakura::pair_anchors`）の答えを開き・閉じの位置に付けたもので、再生の警告と同じ所に同じ内容で出る。重なった開きが閉じられないまま終わる台本（`\_a[x]あ\_a[y]い`）では、2 つ目の開きに 15 行目・14 行目の順で 2 件付く。`\e`・`\-` の後ろの `\_a` には出さない（再生はそこで読むのをやめるので、開きも閉じも数えない）。
+- 1〜17 行目の「出る台本」「出ない台本」は `crates/areka/src/mcp/check_script_judge_tests.rs` の `row01`〜`row17` が固定している。strict の再生でも、22 行の「出る台本」で記録が残り「出ない台本」で残らないことを、`strict_judges_tests.rs` がこの表を読んで確かめる（8 行目の「出ない台本」の `\b[名前]` は、再生では今のサーフェスに在る箱の名前で確かめる。⑺）。
+- アンカーの `unpaired_tag`（14〜16 行目）は、再生が使うのと同じ判定（`areka_sakura::pair_anchors`）の答えを開き・閉じの位置に付けたもので、再生の警告と同じ所に同じ内容で出る。重なった開きが閉じられないまま終わる台本（`\_a[x]あ\_a[y]い`）では、2 つ目の開きに 15 行目・14 行目の順で 2 件付く。`\e`・`\-` の後ろの `\_a` には出さない（再生はそこで読むのをやめるので、開きも閉じも数えない）。
+- パラレルの行（18〜22 行目）は、再生が使うのと同じ読み分け（`areka_sakura::read_all`）の答えを付けたもの。読み捨てる命令には、その 1 件だけが付く（ほかの種類の診断は重ならない）。「流れ」は、`\![parallel]` で始まる台本の全体と、`\![parallel,1]` から `\![parallel,0]` までの区間を指す。
 
 **名前だけ予約した種類**（今は出さない）:
 
@@ -265,7 +276,7 @@ OK:4 diagnostics
 
 ### `ignored` について
 
-`ignored` は、areka がまだ対応していないもので、台本の誤りではない。`ignored` を除いて読みたいときは、種類の名前で外せる（本文が `ignored ` で始まる記録を除く）。
+`ignored` の記録は 2 通りある。`FontIgnored` は、areka がまだ対応していないもので、台本の誤りではない。`ParallelTagIgnored` と `ParallelMarkMisplaced` は、パラレルの流れの決まりで効かない所に書いたもので、台本を直す。まだ対応していないものだけを除いて読みたいときは、`point` の欄が `FontIgnored` の記録を外す。
 
 ### 切替の後ろの `\s`・`\b`
 
@@ -312,6 +323,11 @@ SSP の欄は [survey.md](survey.md) 8 節の実測（2026-10-29）。
 | BalloonInvalid | `missing_balloon` | 表情: `SerikoSink::emit_with` の `BalloonSurface`（`resolve_balloon_key` が `Invalid`） | 合図が配られた・話し手のスコープにバルーンが在る | `\b[-2]` | `\b[-1]` |
 | BalloonAbsent | `missing_balloon` | 同（ID が今のバルーンに無い） | 同 | `\b[99]` | `\b[0]` |
 | BalloonBoxMissing | `missing_balloon` | 文字の層: `route_select`（名前の形の `\b[名前]` の箱が今のサーフェスに無い・空回しの写しでない） | UI が合図を捌いた | `\b[無い箱]` | 今のサーフェスに在る箱の名前 |
+| ParallelTagIgnored | `ignored`（パラレルの流れで効かないタグ） | 台本の解釈: 読み分け（`read_all`）が `Discard(Tag)` | 再生がその命令に届いた | `\![parallel,1]あ\![parallel,0]` | `\![parallel,1]\s[0]\![parallel,0]` |
+| ParallelMarkMisplaced | `ignored`（効かない位置の印） | 同（`Discard(MarkMisplaced)`） | 同 | `あ\![parallel]` | `\![parallel,1]\s[0]\![parallel,0]` |
+| ParallelNestedOpen | `unpaired_tag`（区間の中の開く印） | 同（`Discard(NestedOpen)`） | 同 | `\![parallel,1]\![parallel,1]\![parallel,0]` | `\![parallel,1]\s[0]\![parallel,0]` |
+| ParallelStrayClose | `unpaired_tag`（区間の外の閉じる印） | 同（`Discard(StrayClose)`） | 同 | `\![parallel,0]` | `\![parallel,1]\s[0]\![parallel,0]` |
+| ParallelMarkUnreadable | `unreadable_argument`（読めない印） | 同（`Discard(MarkArgument)`） | 同 | `\![parallel,2]` | `\![parallel,1]\s[0]\![parallel,0]` |
 
 <!-- strict-points:end -->
 

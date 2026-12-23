@@ -273,7 +273,7 @@ where
             // strict: 印付きの読み → 控え付きの走査（合図の列は `compile` と同じ）。
             Some(hooks) => {
                 let reads = areka_parsers::sakura::parse_noted(&script);
-                let (compiled, trace) = compile_strict(
+                let (compiled, trace, _) = compile_strict(
                     &reads,
                     &self.system_vars,
                     hooks.judges.as_ref(),

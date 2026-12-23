@@ -175,13 +175,6 @@ pub(crate) struct SheetProgress {
     pub(crate) barriers: usize,
 }
 
-impl SheetProgress {
-    /// ここまでに積んだ、受け手へ配られる合図の数。
-    pub(crate) fn delivered(&self) -> usize {
-        self.cues.len() - self.barriers
-    }
-}
-
 /// 読み捨てた命令 1 つを警告に残す。
 pub(crate) fn warn_discarded(fault: ParallelFault, instruction: &Instruction) {
     let reason = match fault {

@@ -229,7 +229,7 @@ element1,balloon,a,0,0
         assert_eq!(RECORD_TARGET, TARGET_ERROR);
     }
 
-    /// ⑶ の 17 行: 「出る台本」で文書の種類と文面の記録が 1 件残り、「出ない台本」で残らない。
+    /// ⑶ の 22 行: 「出る台本」で文書の種類と文面の記録が 1 件残り、「出ない台本」で残らない。
     #[test]
     fn diagnostic_rows_replay_as_the_document_says() {
         // （種類, 場合, 文面）。
@@ -237,15 +237,21 @@ element1,balloon,a,0,0
             .into_iter()
             .map(|c| (unquote(&c[0]), c[1].clone(), unquote(&c[2])))
             .collect();
-        assert_eq!(kinds.len(), 11, "種類と文面の表の行数");
+        assert_eq!(kinds.len(), 16, "種類と文面の表の行数");
         // 文面が 2 つ以上ある種類の行が引く「場合」（行の番号 → 種類の表の「場合」の欄）。
         let case_of = |row: usize| match row {
             9 => "閉じていない",
             10 | 11 => "既定の値へ落とす",
+            12 => "areka がまだ対応していない",
             14 => "閉じが無い",
             15 => "開いている間の新しい開き",
             16 => "開いていない所の閉じ",
             17 => "出せない文字の番号",
+            18 => "パラレルの流れで効かないタグ",
+            19 => "効かない位置のパラレルの印",
+            20 => "パラレルの区間の中の開く印",
+            21 => "パラレルの区間の外の閉じる印",
+            22 => "読めないパラレルの印",
             _ => "—",
         };
         let rows = table("diagnostic-rows");
@@ -294,7 +300,7 @@ element1,balloon,a,0,0
                 assert_eq!(play(script), [], "{row} 行目 {script}");
             }
         }
-        assert_eq!(rows.len(), 17, "⑶ の行数");
+        assert_eq!(rows.len(), 22, "⑶ の行数");
     }
 
     /// 誤りを複数含む台本で、記録の種類・位置・綴り・文面・順が `check_script` の診断と同じ。

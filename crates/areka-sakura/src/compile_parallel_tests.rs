@@ -464,64 +464,223 @@ fn carried_choices_wait_after_the_sections() {
     );
 }
 
-struct AllHandled;
+/// どの `\!` も誰も拾わず、`\f` は知らないキーと答える判定（印と読み捨てる命令が渡れば控えに出る）。
+struct NothingHandled;
 
-impl StrictJudges for AllHandled {
+impl StrictJudges for NothingHandled {
     fn command_handled(&self, _: &str, _: Option<&str>) -> bool {
-        true
+        false
     }
     fn font(&self, _: &[String]) -> Option<DetectionPoint> {
-        None
+        Some(DetectionPoint::FontUnknownKey)
     }
 }
 
-/// 区間の合図の数は、主の表の控えの番号に混ざらない。
-#[test]
-fn strict_positions_on_the_main_sheet_skip_the_section_cues() {
-    let script = r"\![parallel,1]\s[1]\_w[10]\s[2]\![parallel,0]\i[9]ab";
-    let (talk, trace) = compile_strict(
+/// 表 1 つの控えの写し: 合図の位置の綴り（位置なしは `-`）と、（順番, 点, 綴り）の列。
+type Notes<'a> = (Vec<&'a str>, Vec<(usize, DetectionPoint, &'a str)>);
+
+fn notes(script: &str, trace: StrictTrace) -> Notes<'_> {
+    (
+        trace
+            .cue_spans
+            .into_iter()
+            .map(|span| span.map_or("-", |span| &script[span]))
+            .collect(),
+        trace
+            .pending
+            .into_iter()
+            .map(|(at, point, span)| (at, point, &script[span]))
+            .collect(),
+    )
+}
+
+/// 主の表の控えと、区間ごとの控え。どの表も、配られる合図の数だけ位置を持つ。
+fn strict(script: &str) -> (Notes<'_>, Vec<Notes<'_>>) {
+    let (talk, main, sections) = compile_strict(
         &parse_noted(script),
         &SystemVarSnapshot::default(),
-        &AllHandled,
+        &NothingHandled,
         None,
     );
     let plain = compiled(script);
-    assert_eq!(rows(&talk.sheet), rows(&plain.sheet));
-    assert_eq!(rows(&talk.sections[0]), rows(&plain.sections[0]));
-    assert_eq!(trace.cue_spans.len(), talk.sheet.cues().len());
-    let positions: Vec<_> = trace.pending.iter().map(|(at, _, _)| *at).collect();
-    assert_eq!(positions, [2], "全消し・区間を始める合図の次");
-}
-
-/// 主の表の合図の位置を、台本の綴りで書く（位置なしは `-`）。
-fn main_spans(script: &str) -> Vec<&str> {
-    let (talk, trace) = compile_strict(
-        &parse_noted(script),
-        &SystemVarSnapshot::default(),
-        &AllHandled,
-        None,
-    );
-    assert_eq!(trace.cue_spans.len(), talk.sheet.cues().len(), "{script}");
-    trace
-        .cue_spans
+    assert_eq!(rows(&talk.sheet), rows(&plain.sheet), "{script}");
+    assert_eq!(talk.sections.len(), sections.len(), "{script}");
+    for (sheet, trace) in talk
+        .sections
         .iter()
-        .map(|span| span.clone().map_or("-", |span| &script[span]))
-        .collect()
+        .chain([&talk.sheet])
+        .zip(sections.iter().chain([&main]))
+    {
+        let delivered = sheet
+            .cues()
+            .iter()
+            .filter(|cue| matches!(cue.payload, CuePayload::Command(_)))
+            .count();
+        assert_eq!(trace.cue_spans.len(), delivered, "{script}");
+    }
+    (
+        notes(script, main),
+        sections
+            .into_iter()
+            .map(|trace| notes(script, trace))
+            .collect(),
+    )
 }
 
-/// 区間の中の命令は、主の表の合図の位置を書き換えない。
 #[test]
-fn section_commands_leave_the_main_sheet_spans_alone() {
-    assert_eq!(
-        main_spans(r"ab\s[5]\![parallel,1]\s[1]\![parallel,0]cd"),
-        ["-", "ab", r"\s[5]", r"\![parallel,0]", "cd"]
+fn strict_notes_are_numbered_per_sheet() {
+    use DetectionPoint::*;
+    let (main, sections) = strict(
+        r"\i[1]ab\![parallel,1]\i[2]\s[1]字\s[2]\![parallel,1]\![parallel,0]\i[3]cd\![parallel,1]\_w[1]\n\![parallel,0]\![parallel,0]",
     );
     assert_eq!(
-        main_spans(r"\![parallel,1]\s[1]\s[2]\s[3]\![parallel,0]ab"),
-        ["-", r"\![parallel,0]", "ab"]
+        main,
+        (
+            vec!["-", "ab", r"\![parallel,1]", "cd", r"\![parallel,1]"],
+            vec![
+                (1, ReadUnknownTag, r"\i[1]"),
+                (3, ReadUnknownTag, r"\i[3]"),
+                (5, ParallelStrayClose, r"\![parallel,0]"),
+            ]
+        )
     );
     assert_eq!(
-        main_spans(r"ab\s[5]\![parallel,1]\s[1]\e"),
-        ["-", "ab", r"\s[5]", "-"]
+        sections,
+        [
+            (
+                vec![r"\s[1]", r"\s[2]"],
+                vec![
+                    (0, ReadUnknownTag, r"\i[2]"),
+                    (1, ParallelTagIgnored, "字"),
+                    (2, ParallelNestedOpen, r"\![parallel,1]"),
+                ]
+            ),
+            (vec![r"\_w[1]"], vec![(1, ParallelTagIgnored, r"\n")]),
+        ]
+    );
+}
+
+/// 区切りは区間の表でも数えない。
+#[test]
+fn strict_section_numbers_skip_the_release_barrier() {
+    let command = r"\![move,--X=1,--time=100,--event=OnMoved]";
+    let script = format!(r"\![parallel,1]{command}字\s[1]\![parallel,0]");
+    let (_, sections) = strict(&script);
+    assert_eq!(
+        sections,
+        [(
+            vec![command, r"\s[1]"],
+            vec![
+                (0, DetectionPoint::CommandUnhandled, command),
+                (1, DetectionPoint::ParallelTagIgnored, "字"),
+            ]
+        )]
+    );
+}
+
+/// 始まらない区間の控えは、主の表の開く印の位置に、台本の順のまま入る。
+#[test]
+fn strict_notes_of_a_section_that_does_not_start_go_to_the_main_sheet() {
+    use DetectionPoint::*;
+    let (main, sections) = strict(r"ab\![parallel,1]字\n\![parallel,0]\i[1]cd");
+    assert_eq!(
+        main,
+        (
+            vec!["-", "ab", "cd"],
+            vec![
+                (2, ParallelTagIgnored, "字"),
+                (2, ParallelTagIgnored, r"\n"),
+                (2, ReadUnknownTag, r"\i[1]"),
+            ]
+        )
+    );
+    assert_eq!(sections, []);
+    assert_eq!(
+        strict(r"\![parallel,1]字"),
+        ((vec![], vec![(0, ParallelTagIgnored, "字")]), vec![])
+    );
+}
+
+/// 閉じる印の無い区間は、走査の終わりでも `\e` でも同じに控えを分ける。
+#[test]
+fn strict_notes_of_an_unclosed_section_stay_on_its_sheet() {
+    for tail in ["", r"\e\n"] {
+        let script = format!(r"\_a[x]ab\![parallel,1]\s[1]字{tail}");
+        let (main, sections) = strict(&script);
+        assert_eq!(
+            main,
+            (
+                vec!["-", r"\_a[x]", "ab", r"\![parallel,1]", "-"],
+                vec![(1, DetectionPoint::AnchorUnclosed, r"\_a[x]")]
+            ),
+            "{script}"
+        );
+        assert_eq!(
+            sections,
+            [(
+                vec![r"\s[1]"],
+                vec![(1, DetectionPoint::ParallelTagIgnored, "字")]
+            )],
+            "{script}"
+        );
+    }
+}
+
+/// 印の書き誤りは 1 件ずつ、正しい印は「知らない命令」にもならない。
+#[test]
+fn strict_mark_faults_leave_one_note_each() {
+    use DetectionPoint::*;
+    for (script, found) in [
+        (r"\![parallel]", vec![ParallelMarkMisplaced]),
+        (r"\![parallel,0]", vec![ParallelStrayClose]),
+        (r"\![parallel,2]", vec![ParallelMarkUnreadable]),
+        (r"\![parallel,1]\![parallel,1]", vec![ParallelNestedOpen]),
+        (r"\![parallel,1]\s[1]\![parallel,0]", vec![]),
+    ] {
+        let ((_, main), _) = strict(script);
+        let points: Vec<_> = main.into_iter().map(|(_, point, _)| point).collect();
+        assert_eq!(points, found, "{script}");
+    }
+}
+
+/// 読み捨てる命令は、読みの印や命令の腕の誤りを重ねず 1 件だけ控える。続いた字は 1 件。
+#[test]
+fn strict_discarded_tag_leaves_only_its_own_note() {
+    use DetectionPoint::ParallelTagIgnored;
+    let (main, _) = strict(
+        r"\![parallel,1]あ\_u[0x3046]\n[abc]\![nosuch]\f[colour,red]\_a\_u[0]\![set,choicetimeout,abc]い",
+    );
+    assert_eq!(
+        main.1,
+        [
+            (0, ParallelTagIgnored, r"あ\_u[0x3046]"),
+            (0, ParallelTagIgnored, r"\n[abc]"),
+            (0, ParallelTagIgnored, r"\![nosuch]"),
+            (0, ParallelTagIgnored, r"\f[colour,red]"),
+            (0, ParallelTagIgnored, r"\_a"),
+            (0, ParallelTagIgnored, r"\_u[0]"),
+            (0, ParallelTagIgnored, r"\![set,choicetimeout,abc]"),
+            (0, ParallelTagIgnored, "い"),
+        ]
+    );
+}
+
+/// パラレルの 1 本の表は、頭の印を数えず、最初の合図が順番 0。
+#[test]
+fn strict_parallel_script_numbers_from_its_first_cue() {
+    use DetectionPoint::*;
+    let script = r"\![parallel]\![parallel,1]\s[1]字\_w[1]\i[1]\e\n";
+    let (sheet, trace) = compile_parallel_strict(&parse_noted(script), &NothingHandled);
+    assert_eq!(rows(&sheet), rows(&parallel(script)));
+    assert_eq!(
+        notes(script, trace),
+        (
+            vec![r"\s[1]", r"\_w[1]"],
+            vec![
+                (0, ParallelMarkMisplaced, r"\![parallel,1]"),
+                (1, ParallelTagIgnored, "字"),
+                (2, ReadUnknownTag, r"\i[1]"),
+            ]
+        )
     );
 }
