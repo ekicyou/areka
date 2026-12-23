@@ -727,12 +727,12 @@ REG.OnMcpProbeError = function(act) return RES.err("probe", data(act)) end
 
 2 が終われば、5 の `check.rs` と `render` は 3・4 と並べて進められる。
 
-## 決めと未決
+## 決めたこと（2026-12-23 の設計の話し合い）
 
-要件の K1〜K12 はそのまま使う。設計で仮に決めた次の点は、設計の話し合いで確かめる。
+要件の K1〜K12 はそのまま使う。設計の議題は、次のように決めた。
 
-- **未決 1**: 応答の事実を `ShioriProbe` の置き場で渡すこと（D1）。research.md の推し（R4）と違う。
-- **未決 2**: 応答は在るのに事実が無いとき（つなぎの不具合）の答え。仮に、読めない応答と同じ文にした。
-- **未決 3**: 組を断る 4 つの文と、`argument passthru must be object of string` の文面。
-- **未決 4**: 実機の検体を pasta・YAYA・里々・華和梨の 4 つにすること。要件 7.4 は検体の数を決めていない。
-- **未決 5**: `shiori-capability-notify` と、どちらを先に実装するか。どちらでも作れるように書いた。
+1. 応答の事実は `ShioriProbe` の置き場で渡す（D1）。research.md の推し（R4）は採らない。
+2. 応答は在るのに事実が無いとき（つなぎの不具合）は、読めない応答と同じ文で答え、`warn!` を 1 件残す。
+3. 組を断る 4 つの文と、`argument passthru must be object`・`argument passthru must be object of string` の文面は、この設計のとおりにする。
+4. 実機の検体は pasta・YAYA・里々・華和梨の 4 つにする。要件 7.4 の合否は pasta で決め、ほかの 3 つが返せないときは結果を記録する。
+5. `shiori-capability-notify` とは、後に実装する方が見出しの表を合わせる。この spec が先なら、同 spec の `design.md` へ書き足すことを、この spec の実装のタスクに入れる。
