@@ -99,7 +99,7 @@
 ### 文書
 
 - `doc/keyframe-grammar.md`・`doc/COMPAT_ARCHITECTURE.md`・`doc/ideas/easing-grammar-2026-12-12.md`・`.kiro/specs/element-keyframe-image/brief.md`: 新しい順に直す。
-- `.kiro/specs/digit-element-surface-first/public-page-wording.md`（新しく作る）: 公開の頁とホワイトボードの、今の文と直した文の組。
+- `.kiro/specs/completed/digit-element-surface-first/public-page-wording.md`（新しく作る）: 公開の頁とホワイトボードの、今の文と直した文の組。
 
 ## System Flows
 
