@@ -1,9 +1,9 @@
 {
   "feature_name": "balloon-font-file",
   "created_at": "2026-12-23T11:08:13Z",
-  "updated_at": "2026-12-23T12:13:21Z",
+  "updated_at": "2026-12-23T12:42:52Z",
   "language": "ja",
-  "phase": "design-generated",
+  "phase": "tasks-generated",
   "approvals": {
     "requirements": {
       "generated": true,
@@ -14,7 +14,7 @@
       "approved": true
     },
     "tasks": {
-      "generated": false,
+      "generated": true,
       "approved": false
     }
   },
