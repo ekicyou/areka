@@ -13,8 +13,8 @@ use crate::display_scaling::char_window_zoom;
 use crate::face_windowposition::{BalloonUserMoved, mark_user_moved};
 use crate::follow::{BalloonFollow, OffsetRescale, rescale_follow_offset};
 use crate::reseed::{
-    Layer, SizeSource, StandardScope, reinstall_balloon, resolve_descript_scopes, resolve_scopes,
-    resolve_standard_scopes,
+    Layer, SideRule, SizeSource, StandardScope, reinstall_balloon, resolve_descript_scopes,
+    resolve_scopes, resolve_standard_scopes,
 };
 use crate::reset_pos::DefaultPlacementBasis;
 use crate::resolver::{OffsetBase, PointPx};
@@ -462,6 +462,7 @@ fn solve_script_scope(
         &basis.balloon,
         Layer::Script,
         balloon_size.map_or(SizeSource::Window, |size| SizeSource::Balloon(scope, size)),
+        SideRule::Keep,
     )
     .into_iter()
     .find(|s| s.placement.scope == scope)
@@ -472,9 +473,10 @@ fn reseat(world: &mut World, solved: StandardScope, prev: Option<PointPx>) -> bo
     let StandardScope {
         running,
         mut placement,
+        settled,
     } = solved;
     let Some(prev) = prev else {
-        reinstall_balloon(world, &running, &placement);
+        reinstall_balloon(world, &running, &placement, settled);
         return true;
     };
     let Some(follow) = world.get::<BalloonFollow>(running.char_window) else {
@@ -496,7 +498,7 @@ fn reseat(world: &mut World, solved: StandardScope, prev: Option<PointPx>) -> bo
         zoom: char_window_zoom(world, running.char_window),
     };
     placement.balloon_keyword_base = None;
-    reinstall_balloon(world, &running, &placement);
+    reinstall_balloon(world, &running, &placement, settled);
     mark_user_moved(world, running.char_window);
     true
 }

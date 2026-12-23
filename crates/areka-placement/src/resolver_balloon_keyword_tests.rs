@@ -38,6 +38,7 @@ fn keyword_cfg(
         balloon_offset_descript_x: 0,
         balloon_limit,
         balloon_x_mode,
+        balloon_kept_side: None,
     }
 }
 

@@ -23,6 +23,7 @@ use bevy_ecs::world::World;
 use tracing::{debug, info, warn};
 use wintf::ecs::{DPI, Point, SizeI, WindowPos};
 
+use super::balloon_settled::{BalloonSettled, kept_side, record_settled};
 use super::config::{Alignment, build_placement_config};
 use super::diag::PlacementRoute;
 use super::display_scaling::{ScopeZooms, StandardSizes, char_window_zooms, write_standard_sizes};
@@ -84,7 +85,12 @@ pub fn apply_shell_descript(
     } else {
         Vec::new()
     };
-    for StandardScope { running, placement } in standard {
+    for StandardScope {
+        running,
+        placement,
+        settled,
+    } in standard
+    {
         let scope = running.input.scope;
         // 1 件を入れて 1 件を返す（`apply_restored_placements` の事後条件）。破れたら黙って進めない。
         let Some(mut p) = apply_restored_placements(vec![placement], restored, &snapshot).pop()
@@ -133,7 +139,7 @@ pub fn apply_shell_descript(
             }
         }
 
-        reinstall_balloon(world, &running, &p);
+        reinstall_balloon(world, &running, &p, settled);
         if reshifted {
             // 基準に DPI が付くと据え直しが印を外すので付け直す。
             mark_user_moved(world, running.char_window);
@@ -165,20 +171,24 @@ pub(crate) fn reinstall_balloon(
     world: &mut World,
     running: &RunningScope,
     placement: &ScopePlacement,
+    settled: BalloonSettled,
 ) {
-    install_balloon(world, running, placement);
+    install_balloon(world, running, placement, settled);
     write_standard_sizes(world, running.char_window, running.balloon_window);
 }
 
 /// [`reinstall_balloon`] から標準の位置の材料の書きを除いた据え直し。
 ///
 /// 追従は基準（`balloon_offset_base`）と今のずれ（`balloon_offset`）の 2 つから作る。
+/// `placement` の元の標準が居た側 `settled` を控える。
 pub(crate) fn install_balloon(
     world: &mut World,
     running: &RunningScope,
     placement: &ScopePlacement,
+    settled: BalloonSettled,
 ) {
     let c = running.char_window;
+    record_settled(world, c, settled);
     let base = placement.balloon_offset_base;
     world.entity_mut(c).insert(BalloonFollow::placed(
         running.balloon_window,
@@ -315,6 +325,8 @@ fn restart_descript_osuwari(
 pub(crate) struct StandardScope {
     pub running: RunningScope,
     pub placement: ScopePlacement,
+    /// この標準がバルーンを出す側。
+    pub settled: BalloonSettled,
 }
 
 /// 台本の値を重ねて標準の位置を解く。
@@ -338,6 +350,7 @@ pub(crate) fn resolve_standard_scopes(
         balloon,
         Layer::Script,
         SizeSource::Window,
+        SideRule::Keep,
     )
 }
 
@@ -355,6 +368,7 @@ pub(crate) fn resolve_descript_scopes(
         balloon,
         Layer::DescriptOnly,
         SizeSource::Window,
+        SideRule::Keep,
     )
 }
 
@@ -375,7 +389,16 @@ pub(crate) enum SizeSource {
     Standard,
 }
 
-/// 標準の位置を `layer` で、大きさを `sizes` から取って解く。
+/// バルーンの左右が自動で決まるときの側の決め方。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SideRule {
+    /// 利用者が動かしたバルーンは、置いた側の控えを保つ。ほかは決め直す。
+    Keep,
+    /// 控えがあっても決め直す。
+    Decide,
+}
+
+/// 標準の位置を `layer` で、大きさを `sizes` から、側を `side` の決め方で解く。
 pub(crate) fn resolve_scopes(
     world: &World,
     windows: &GhostWindows,
@@ -383,6 +406,7 @@ pub(crate) fn resolve_scopes(
     balloon: &BalloonPlacementInputs,
     layer: Layer,
     sizes: SizeSource,
+    side: SideRule,
 ) -> Vec<StandardScope> {
     let mut cfg = build_placement_config(&src.ghost_kv, &src.shell_kv);
     for &scope in cfg.scopes.keys() {
@@ -456,6 +480,11 @@ pub(crate) fn resolve_scopes(
         {
             overlay_align(sc, align);
         }
+        if side == SideRule::Keep
+            && let Some(sc) = cfg.scopes.get_mut(&scope)
+        {
+            sc.balloon_kept_side = kept_side(world, running.char_window);
+        }
         running_scopes.push(running);
     }
     // 解決は起動と同じく全スコープを昇順に並べて 1 度に通す——スコープ 1 以降の仮の X は前の
@@ -496,7 +525,16 @@ pub(crate) fn resolve_scopes(
         };
         placement.balloon_offset_base =
             placement.balloon_offset_base.with_zoom(running.zooms.shell);
-        resolved.push(StandardScope { running, placement });
+        let settled = cfg
+            .scopes
+            .get(&scope)
+            .map(|sc| BalloonSettled::of(sc, &placement, work_area))
+            .unwrap_or_default();
+        resolved.push(StandardScope {
+            running,
+            placement,
+            settled,
+        });
     }
     resolved
 }

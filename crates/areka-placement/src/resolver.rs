@@ -14,6 +14,7 @@
 //! 「パニックしない」契約の防波堤。通常入力では通常の加減算と同値）。
 
 use areka_emo_present::DisplayZoom;
+use areka_parsers::balloon::BalloonDirection;
 use tracing::warn;
 use wintf::ecs::DPI;
 
@@ -216,6 +217,32 @@ pub fn keyword_balloon_pos(
         x: base_x.saturating_add(adjust.x),
         y: base_y.saturating_add(adjust.y),
     })
+}
+
+/// バルーンを出す側（P5 と、置いた側の控えが同じ答えを使う）。
+///
+/// 自動（正典 `none`）は、保つ側（[`ScopeConfig::balloon_kept_side`]）があればそれ、無ければ
+/// キャラ窓の中心が作業領域の中央より左なら右、それ以外は左。
+pub(crate) fn placed_direction(
+    sc: &ScopeConfig,
+    char_center_x: i32,
+    area_center_x: i32,
+) -> BalloonDirection {
+    match sc.balloon_x_mode {
+        BalloonXMode::CenterTop => BalloonDirection::Above,
+        BalloonXMode::CenterBottom => BalloonDirection::Below,
+        BalloonXMode::Side => match sc.balloon_alignment {
+            BalloonSide::Left => BalloonDirection::Left,
+            BalloonSide::Right => BalloonDirection::Right,
+            BalloonSide::Auto => sc.balloon_kept_side.unwrap_or({
+                if char_center_x < area_center_x {
+                    BalloonDirection::Right
+                } else {
+                    BalloonDirection::Left
+                }
+            }),
+        },
+    }
 }
 
 /// 既定位置解決（純粋関数・パニックしない・入力順のまま返す・出力長＝入力長）。
@@ -481,17 +508,10 @@ pub fn resolve_placement_in(
         ) {
             Some(pos) => pos,
             None => {
-                // `Auto`（正典 `none`）: キャラ窓の中心が作業領域の中央より左なら右側、
-                // それ以外は左側。
-                // ponytail: 判定は初期配置の 1 度だけ。ドラッグで中央をまたいでも側は
-                // 替わらない——追従させるなら移動後の再導出にこの式を通す。
                 let char_center_x = x.saturating_add(w / 2);
                 let area_center_x = work_area.left.saturating_add(work_area.right) / 2;
-                let on_right = match sc.balloon_alignment {
-                    BalloonSide::Left => false,
-                    BalloonSide::Right => true,
-                    BalloonSide::Auto => char_center_x < area_center_x,
-                };
+                let on_right =
+                    placed_direction(sc, char_center_x, area_center_x) == BalloonDirection::Right;
                 // 右に出すときだけ descript の `balloon.offsetx` の分は左向きが＋（シェルへ
                 // 近づく向き）。`windowposition.x` の分は左右とも右向きが＋のまま。
                 let (balloon_base_x, ox) = if on_right {

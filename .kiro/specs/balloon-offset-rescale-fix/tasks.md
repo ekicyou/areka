@@ -33,7 +33,7 @@
   - _Dispatch: standard — 読み口の優先順位に新しい論理が要る_
   - _Requirements: 2.2, 2.6, 5.3_
 
-- [ ] 2.3 置いた側を控え、利用者が動かしたバルーンで保つ
+- [x] 2.3 置いた側を控え、利用者が動かしたバルーンで保つ
   - 標準の式から側の判定を関数に切り出し、式も控えも同じ関数を使う。側の型は `areka-parsers` の `balloon/face_pair.rs` に置く
   - バルーンを据えるすべての道で、置いた側と、自動で決まった側かを控える
   - 自動で決まり、利用者が動かした印がある窓だけ、控えの側で標準を解く。位置の初期化では決め直す
@@ -212,3 +212,4 @@
 - 全体テストは `/kiro-complete` に任せる（full suite: left to /kiro-complete）。
 - 2.1: 足場は dpi_balloon_rescale_test_support.rs の RescaleSeat。バルーンは windowposition.limit,0 で組むので、画面の内への押し戻しは見られない。
 - 2.2: 窓の DPI を直に読む所が 3 つ残る。script_balloon.rs の rescale_unsettled_standard は 3.2（rescale_balloon_follow_offset と同じ DPI で比を取ること）、keyword_base.rs の基準は 3.5、balloon_drag.rs の基準は 3.7 で layout_dpi に替える。5.2 に、着地の前の印と合計の上限が重なる場面を 1 つ入れる。
+- 2.3: install_balloon の経路の引数は 3.2 で足す。ドラッグ中に台本が向きを替えると側の控えが古いまま残るので、3.7 で、離したときに今の材料で控え直す（隣の spec の設計と同じ）。

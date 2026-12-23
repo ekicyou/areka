@@ -8,7 +8,7 @@ use crate::dpi_sync::DpiSyncHold;
 use crate::follow::BalloonFollow;
 use crate::reseed::test_support::{BALLOON, CHAR0, booted_world, new_shell};
 use crate::reseed::{
-    BalloonPlacementInputs, Layer, SizeSource, StandardScope, resolve_scopes,
+    BalloonPlacementInputs, Layer, SideRule, SizeSource, StandardScope, resolve_scopes,
     resolve_standard_scopes,
 };
 use crate::reset_balloon_pos::{BalloonResetTrigger, reset_balloon_positions};
@@ -180,6 +180,7 @@ fn balloon_size_given_by_the_caller_wins_over_the_note() {
         &no_balloon(),
         Layer::Script,
         SizeSource::Balloon(1, SizeI::new(500, 100)),
+        SideRule::Keep,
     );
 
     assert_eq!(solved[1].placement.balloon_offset.x, -500 - 7);

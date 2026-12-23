@@ -59,6 +59,8 @@ pub mod diag;
 mod error;
 pub use self::error::PlacementError;
 mod balloon_offset_scale;
+/// バルーンを置いた側の控え。
+pub mod balloon_settled;
 /// 窓ごとの整合ゲート（窓の拡大率とモニタ別拡大率表が揃うまで窓書込を見送る）。
 pub mod dpi_sync;
 pub mod face_windowposition;

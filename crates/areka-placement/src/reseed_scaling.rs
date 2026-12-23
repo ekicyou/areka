@@ -11,7 +11,7 @@ use tracing::warn;
 use wintf::ecs::WindowDragging;
 
 use super::face_windowposition::BalloonUserMoved;
-use super::reseed::{Layer, SizeSource, StandardScope, install_balloon, resolve_scopes};
+use super::reseed::{Layer, SideRule, SizeSource, StandardScope, install_balloon, resolve_scopes};
 use super::reset_pos::DefaultPlacementBasis;
 use super::seat::{GhostSeatId, seat_ghost_name};
 use super::seat_windows::{seat_state, seat_windows};
@@ -96,10 +96,12 @@ pub fn reseed_for_scaling(
         &basis.balloon,
         Layer::Script,
         SizeSource::Standard,
+        SideRule::Keep,
     );
     for StandardScope {
         running,
         mut placement,
+        settled,
     } in solved
     {
         let scope = running.input.scope;
@@ -109,7 +111,7 @@ pub fn reseed_for_scaling(
         if !keyword_pending.contains(&scope) {
             placement.balloon_keyword_base = None;
         }
-        install_balloon(world, &running, &placement);
+        install_balloon(world, &running, &placement, settled);
     }
 }
 

@@ -10,6 +10,7 @@ use bevy_ecs::prelude::{Component, Entity};
 use bevy_ecs::world::World;
 use tracing::{info, warn};
 
+use super::balloon_settled::record_settled;
 use super::reseed::{StandardScope, reinstall_balloon, resolve_standard_scopes};
 use super::reset_pos::DefaultPlacementBasis;
 use super::resolver::OffsetBase;
@@ -81,14 +82,20 @@ pub fn apply_face_windowposition(
         .into_iter()
         .find(|s| s.running.input.scope == scope);
     let moved = match standard {
-        Some(StandardScope { running, placement }) => {
+        Some(StandardScope {
+            running,
+            placement,
+            settled,
+        }) => {
             let untouched = !world
                 .entity(running.char_window)
                 .contains::<BalloonUserMoved>();
             if untouched {
-                reinstall_balloon(world, &running, &placement);
+                reinstall_balloon(world, &running, &placement, settled);
             } else {
-                // 動かしたバルーンは置き直さないが、画面の内に保つ指定は新しい面の値にする。
+                // 動かしたバルーンは置き直さないが、以後のずらしは新しい面の標準から測るので、
+                // 側の控えと画面の内に保つ指定は新しい面の値にする。
+                record_settled(world, running.char_window, settled);
                 world
                     .entity_mut(running.balloon_window)
                     .insert(BalloonLimit(placement.balloon_limit));
