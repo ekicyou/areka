@@ -42,6 +42,7 @@
 - kanade の本番のコードで `areka_shiori_client` の名前を書いてよいのは、今までどおり `kanade/shiori/real.rs` だけである。応答の見出しの型は、ここで kanade の型へ写す。
 - kanade は席も宛先の相手も知らない。席を引くのは `areka-session` だけである。
 - 新しい外部クレートは足さない。
+- **先に着地していること**: `minute-hour-events` と `currentghost-property-others`（どちらも設計が `main` に在る）。後者の `ShownSurfaces` が無いと、話し終えた時点のサーフェスの番号を正しく引けない（3.3）。
 
 ### Revalidation Triggers
 - 応答から読む見出しか要求の見出しを足す: `capability` の見出しの表（`shiori-capability-notify` が作る `client/capability.rs`）。
@@ -89,7 +90,7 @@ graph LR
 | 10 宛先の運び方 | `ShioriOutcome` に宛先つきの種類 `Addressed` を足し、殻が `step` の直前に `Value` と宛先へ分ける | `ShioriOutcome::Value(` を書く 171 行に触らない。欄を省かない `match` は、新しい種類でコンパイルが止まるので読み落としに気づける（`resources.rs` の `outcome_of` だけは `other =>` の腕が在るので、テストで固める） | 1-b は返事の往復の型を変えるので、偽の SHIORI を持つ 20 ファイルほどに触る。1-c は 171 行を直す |
 | 11 起動の相 | 1 つ足す（`Phase::BootLineup`） | 殻が状態機械へ戻すのは、一括の最後の往復の結果だけである。次の GET と並べると、`otherghostname` の期限切れが消える。`capability` と同じ形になる | 並べる案はテストの直しが少ないが、失敗の扱いが起動のほかの通知と違ってしまう |
 | 12 遅らせた通知の持ち主 | kanade が、まだ送っていない最新の顔ぶれを 1 つ持つ | 受けられる相かを知るのは kanade だけで、行き違いが無い。何度変わっても、最後の 1 つで済む | 席の側が持つと、相を推し量ることになる |
-| 14 サーフェスの番号の出どころ | 番号を引く関数 `seat_surfaces` を 1 つ置く。`ShownSurfaces` が `main` に在ればそれを読み、無ければ `EmoPresenter::current_surface_id` を読む | 待たずに始められ、後で替えるのは関数 1 つである。今の値の弱点は「残る弱さ」に書く | `ShownSurfaces` を待つ案は、会話の全部を番号のために止める |
+| 14 サーフェスの番号の出どころ | `currentghost-property-others` が作る `ShownSurfaces`（台本の順で決まる今のサーフェス）を読む。同 spec の着地を、本 spec の着手の条件にする | 話し終えた時点の番号を、台本の最後の `\s[…]` まで含めて引ける | 今の `EmoPresenter::current_surface_id` は、最後の `\s[…]` の直後に 1 つ前の番号を返しうるので、要件 3.3 を満たせない |
 | 17 `sstp.allowcommunicate` の読み取り | descript を読む `areka-parsers` の `MountModel` に欄を足し、席の entity に部品として置く。`session/communicate.rs` が受け手を決めた後に見る | descript を読む所を増やさない。`sstp-receive` も同じ欄を使える。部品なので、実行系の無いテストの席でも値を置ける | kanade へ渡す案は、断ったことを送り手の側で記録するために、結果の種類が 1 つ増える |
 
 ### Technology Stack
@@ -108,6 +109,7 @@ graph LR
 | 4（決め 5） | `otherghostname` を送るきっかけ・`-1` の書き方・ほかに誰も居ないとき | 読み込みと顔ぶれの変化で送り、表示していない側は `-1`、居なければ Reference なし | 書き方は `kanade/lineup.rs` の `references`。きっかけは `session/ghost_lineup.rs` の `changed` を呼ぶ所と、`kanade/schedule/lineup.rs` の `differs` |
 | 5（決め 6） | 同じ本体側名が 2 体居るときの宛先 | 1 体だけ。表示中、ほかは起きた順の先頭 | `session/other_ghost_target.rs` の `pick_one` をコミュニケートで使わず、`session/communicate.rs` で選ぶ |
 | 6（決め 12） | 台本の無い応答（204・空の台本）の宛先へ送るか | 送らない | 空の台本は `verdict` の表。204 も送るなら、`client/client.rs` の `map_get_result` が値を捨てる所から直すので、開発者に報告する |
+| 7 | 受け手がパッシブモード・インダクションモードの間に、SSP が `OnCommunicate` を届けるか | 届けない（正典が `OnRaiseOtherFailure` に `passivemode`・`inductionmode` を置く `\![raiseother]` と同じ） | 2 つのモードは `surface-restore-event` が作る。後に着地した側が、受け手の kanade の断りをコミュニケートにもつなぐ。届けるのが正しければ、`kanade/other_ghost.rs` の `communicate` の欄を見て断りから外す |
 
 測り方は、SSP で里々のポストとクローディアを並べ、`ssp_shiori_log.txt` の要求を全部写す。1・2・5・6 は、応答に `Reference0` を付けて決まった台本を返す測り用の辞書を、検体の写しに書いて使う。SSP の版も書く。
 
@@ -126,7 +128,8 @@ crates/areka-kanade/src/
 ├── communicate_tests.rs
 ├── lineup.rs                      # 顔ぶれの型と、otherghostname の Reference の組み立て
 ├── lineup_tests.rs
-├── actor_references.rs            # actor.rs から移す clean_references と、欠番の例外
+├── actor_lineup_tests.rs          # 起動の間に溜まった知らせのうち、最新の 1 つだけを送る
+├── actor_egress.rs                # 送出の檻（actor.rs から移す refuse_unless_allowed・clean_references）と、欠番の例外
 └── schedule/
     ├── communicate.rs             # 宛先の控え・再生し終えたかの判定・送らなかった記録
     ├── communicate_tests.rs       # 判定の表と、控えの一生
@@ -151,7 +154,7 @@ crates/areka-session/src/
 | `client/request_headers.rs` | `ValueReply::references`・`RequestHeaders::v3_only` | 73 → 82 |
 | `client/client.rs` | `map_get_reply` で写す。`parse_for` で上限の警告 | 491 → 503 |
 | `client/lib.rs` | 宣言 | 76 → 77 |
-| `kanade/actor.rs` | **先に** `clean_references` を `actor_references.rs` へ移す（約 40 行減）。その後、宛先を分ける 5 行と `KanadeMsg::Lineup` の腕を足す | 988 → 956 |
+| `kanade/actor.rs` | **先に** `refuse_unless_allowed` と `clean_references` を `actor_egress.rs` へ移す（約 90 行減。`file-watch-directives` の設計と同じ移し方。先に着地していれば移し済み）。その後、宛先を分ける 5 行と `KanadeMsg::Lineup` の腕を足す | 988 → 約 910 |
 | `kanade/msg.rs` | `ShioriOutcome::Addressed` と `split_address`、`KanadeMsg::Lineup`、`KanadeConfig::lineup`、`EventId::v3_only`、`extra_headers` の腕 | 740 → 778 |
 | `kanade/change.rs` | `KanadeNotice::Communicate` | 198 → 201 |
 | `kanade/other_ghost.rs` | `OtherGhostEvent`・`OtherGhostId` に `communicate` の欄 | 46 → 52 |
@@ -345,10 +348,10 @@ sequenceDiagram
 | AddressBook | `kanade/schedule/communicate.rs` | 宛先の控えと判定 | 1.1〜1.3, 2.1〜2.5, 3.5, 3.6, 6.3 | ReplyReferences (P0) | State |
 | CommunicateEvent | `kanade/communicate.rs` | `OnCommunicate` の組み立て | 3.1〜3.5 | OtherGhostEvent (P0) | Service, Event |
 | CommunicateMark | `kanade/schedule/communicate.rs`・`areka-talk/src/spoken.rs` | 種類の語を付ける | 3.8, 3.9 | EventId (P0) | — |
-| ReferenceCleaner | `kanade/actor_references.rs` | 値の掃除と、欠番の例外 | 3.2, 6.5 | なし | — |
+| ReferenceCleaner | `kanade/actor_egress.rs` | 値の掃除と、欠番の例外 | 3.2, 6.5 | なし | — |
 | CommunicateDelivery | `session/communicate.rs` | 受け手を引いて渡し、記録する | 1.4〜1.6, 2.6, 2.7, 4.1〜4.6, 6.1, 6.2, 6.4 | AddressBook (P0), recipients (P0) | Service |
 | AllowCommunicate | `areka-parsers/src/package/`・`session/communicate.rs` | descript の可否 | 4.6 | なし | State |
-| GhostLineup | `session/ghost_lineup.rs` | 顔ぶれと、変化の口 | 3.3, 5.2, 5.5〜5.7, 5.10, 5.11 | GhostSeats (P0), ShownSurfaces (P2) | Service |
+| GhostLineup | `session/ghost_lineup.rs` | 顔ぶれと、変化の口 | 3.3, 5.2, 5.5〜5.7, 5.10, 5.11 | GhostSeats (P0), ShownSurfaces (P0) | Service |
 | LineupNotice | `kanade/lineup.rs`・`kanade/schedule/lineup.rs` | `otherghostname` を送る | 5.1〜5.5, 5.8, 5.9, 7.5 | GhostLineup (P0) | State, Event |
 
 ### 線の層
@@ -527,6 +530,20 @@ pub struct LineupGhost {
     pub sakura_name: String,
     pub surfaces: SurfacePair,
 }
+/// UI から kanade へ渡す、変わった後の顔ぶれ。
+#[derive(Debug, Clone)]
+pub struct LineupUpdate {
+    pub ghosts: Vec<LineupGhost>,
+    seq: u64,
+    /// この席へ最後に送った知らせの番号（席と全部の知らせが分け合う）。
+    latest: Arc<AtomicU64>,
+}
+impl LineupUpdate {
+    /// `latest` を 1 つ進め、その番号を持つ知らせを作る。
+    pub fn next(latest: &Arc<AtomicU64>, ghosts: Vec<LineupGhost>) -> Self;
+    /// 後から新しい知らせが送られていれば真。
+    pub fn is_stale(&self) -> bool;
+}
 /// `otherghostname` の Reference（本体側名の無いゴーストは載せない）。
 pub fn references(ghosts: &[LineupGhost]) -> Vec<String>;
 
@@ -544,6 +561,7 @@ pub(super) fn settle(state: &mut State, actions: &mut Vec<Action>);
 ```
 
 - `boot_notice` は `KanadeConfig::lineup`（既定は空）を送り、`sent` に写す。ID は `EventId::Static("otherghostname")`、`Status` は起動のほかの通知と同じ `snapshot_without_talk` から作る。
+- **届くのは最新の 1 つだけ**: kanade は起動の並びを 1 つの知らせとして処理し終えるまで受信箱を見ないので、その間の知らせは溜まる。殻は `KanadeMsg::Lineup` を取り出した時に `is_stale` を見て、真なら `step` へ入れずに捨てる。番号を進めてから送るので、捨てた知らせの後には必ず新しいものが届く。残る 1 つは最後に送ったものなので、同じ受信箱で先に入った `OnOtherGhostClosed` を追い越さない（5.7）。
 - `on_lineup` は、`waiting` が在るか、`sent` とフォルダ名か本体側名の並びが違うときだけ `waiting` を置き換える。番号の違いは見ない（5.5）。まだ `boot_notice` を送っていない間は比べず、いつも `waiting` に置く（空の顔ぶれが先に届いても失わない）。
 - `settle` は、相が `Steady` で、`waiting` が在り、一括に往復が無いときだけ、一括の末尾に NOTIFY を 1 つ足す。`post_settle::settle` の後、`note_last_round_trip` の前に呼ぶ。応答は `steady_notify_reply` の今の腕で終わる。
 - **不変条件**: 1 つの知らせの処理が終わった時点で相が `Steady` なら、`waiting` は空である。応答の材料を取る依頼（`RaiseEvent`・`OtherGhostEvent` など）の一括に `otherghostname` が混ざると、送れなかった依頼が「送れた」と答えてしまう。定常へ入った一括か、その処理の最後の一括で必ず送り終えるので、次の依頼の一括には混ざらない。テストで固定する。
@@ -614,10 +632,11 @@ pub(crate) enum LineupChange {
 
 - 起きているゴースト＝セッションを持ち、`kanade()` が在る席。起動の台詞の途中と隠れているゴーストを含む。起こす途中・実行系だけを組み直す途中の席は入らないので、`at_boot` に「自分を除く」引数は要らない。
 - 呼ぶ所は 3 つ: `put_session` の終わり（`Arrived`）、`take_down_seat` の `unseat` の後（`Left`）、`reload_names` で名前を書き直した後（`Renamed`）。
+- 番号は席の entity の部品 `LineupSeq(Arc<AtomicU64>)`（新）が持ち、`changed` が配るたびに `LineupUpdate::next` で進める。
 - 配り先は、変わった席を除く起きている席の全部。各席には自分を除いた顔ぶれを渡す。来た席を除くのは、起動の設定で同じものを受け取っているからである。
 - `Left { ending_all: true }` では `otherghostname` を配らない。それでも口は呼ばれるので、`ghost-fmo` は同じ関数に 1 行足せば、一覧を書き直せる。
 - **席は在るがセッションが無い席（切り替えの途中）が 1 つでも在る間は配らない。**その間に配ると、切り替え中のゴーストが一度消えて、また現れる。切り替えは必ず `put_session` か `take_down_seat` で終わり、そこでもう一度呼ばれるので、変化は失われない。
-- `seat_surfaces` は `RuntimeWiring::presenter` の `current_surface_id(shell_target(0 と 1))` を読む。`ShownSurfaces` が在れば、`GhostSession::seriko_sink()` から得た表を読む。
+- `seat_surfaces` は、席の `SerikoSink::shown_surfaces()` から `surface(0)` と `surface(1)` を読む。隠れている・まだ出していない側は `None`（線では `-1`）になる。
 
 #### 起動への渡し方
 
@@ -626,7 +645,6 @@ pub(crate) enum LineupChange {
 
 ## 残る弱さ
 
-- **サーフェスの番号（3.3）**: `ShownSurfaces` が無い間は、台本の最後の `\s[…]` の直後に話し終えると、1 つ前の番号を送りうる。画面の指令を取り出す相が、知らせを捌く相より後に走るからである。`currentghost-property-others` を先に着地させれば起きない。先に着地したときは、同 spec の実装で `seat_surfaces` の中を替える。
 - **起きたばかりのゴースト（5.3）**: 顔ぶれを配る時点では、まだ面を出していないので `-1,-1` になる。番号だけの変化では送り直さない（決め 5）ので、次に顔ぶれが変わるまでそのままである。検体の辞書は番号を使わない。
 - **合図の無い台本**: `\-` だけのように合図の列が空の台本では、`drive.rs` の `on_start` が受け口を落とす前に `TalkDone` を送る。このときだけ `OnOtherGhostTalk` が `OnCommunicate` の後に届きうる。
 - **文字コードが決まらない相手**: `username` の照会が失敗するか、応答に `Charset` が無ければ、`otherghostname` は初めの文字コードで送る。同じ相手への `OnBoot` も同じ文字コードになる。
@@ -643,24 +661,29 @@ pub(crate) enum LineupChange {
 
 ## ほかの spec との順
 
-どの順で着地しても働くように書いた。後の側がすることは次のとおり。
+`minute-hour-events` と `currentghost-property-others` は、先に着地していることを着手の条件にする。ほかは、どの順で着地しても働くように書いた。後の側がすることは次のとおり。
 
 | spec | 分け合う所 | 後に着地する側がすること |
 |---|---|---|
 | `shiori-capability-notify` | 見出しの表・起動の相 | 表の「載せない」に、応答の `Reference` と要求の `Surface` を足す。`EventId` の突き合わせに、コミュニケートの値を 1 つ足す。`BootLineup` は `BootPrefetch` の後なので、`BootCapability` とは独立に入る |
 | `key-press-event` | `events_allowed.rs` | 先の側が作り、後の側は行だけ足す |
+| `surface-restore-event` | 受け手のパッシブモード・インダクションモードの断り | 後に着地した側が、`\![raiseother]` の断りをコミュニケートにもつなぎ、`poll` に理由を足す。測る値 7 の結果に従う |
+| `file-watch-directives` | `actor_egress.rs` | 先の側が移し、後の側は移し済みのものを使う |
+| `mcp-shiori-query` | `ParsedResponse`・`carry_call` と GET の写しの共有 | `carry_call` の結果が `Addressed` でも、MCP への答えは台本だけを使い、宛先は捨てる（再生しないため）。`ParsedResponse` を値で組むテストに互いの欄を足す |
+| `os-state-events` | 起動の相 `BootBattery` | `BootLineup` は `username` と既定位置の照会の後、起動のイベントの直前に置く。並びのテストを合わせる |
+| `double-boot-guard` | `take_down_seat` の `unseat` の後 | 行を並べるだけ（互いに読まない） |
 | `sakura-time-critical` | `OtherGhostOutcome::TimeCritical` | `session/communicate.rs` の `poll` に腕を足す。本 spec が後なら最初から書く |
 | `ondestroy-on-exit` | 降ろす一括の並び・`actor.rs` | 知らせが `OnDestroy` より前に在ることをテストで確かめる |
 | `makoto-dll-host` | `BootParts`・翻訳の後の台本 | 欄を足す。Reference1 は MAKOTO の後の台本になる（封をした台本を読むので、直す所は無い） |
 | `property-catalog-lists`・`system-property-values` | `BootHooks` | `BootParts` の `gate` の欄を `hooks` に替える |
 | `property-catalog-lists` | `put_session`・`unseat` | `put_session` では `settle` を `changed` より前に置く。終わるときは、同 spec が `OnOtherGhostClosed` の前に外し、本 spec は `unseat` の後に配る |
-| `currentghost-property-others` | `ShownSurfaces`・`boot_with_gate` の引数 `props` | `seat_surfaces` の中を替える。`BootParts` に `props` の欄を足す |
+| `currentghost-property-others` | `ShownSurfaces`・`boot_with_gate` の引数 `props` | **必ず先に着地させる。**本 spec は `BootParts` に `props` の欄を入れ、`seat_surfaces` で `ShownSurfaces` を読む |
 | `balloon-communicatebox` | `translate_kind`・種類の語 | 自分の種類を足す |
 | `ghost-fmo` | `ghost_lineup::changed` | 1 行足す |
 
-`minute-hour-events`・`os-state-events`・`surface-restore-event`・`overlap-offscreen-events`・`dressup-change-events` は、2026-12-23 の時点で設計が無い。どれも許可の表に行を足す見込みなので、`events_allowed.rs` の末尾に足せば重ならない。`mcp-shiori-query` が応答の見出しを読むなら `ReplyReferences` を使える。
+`minute-hour-events`・`os-state-events`・`overlap-offscreen-events` は、許可の表を `events_allowed.rs` へ移して末尾に行を足す同じ形なので、後の側は行を足すだけで済む。
 
-`actor.rs` は、`clean_references` を移さないまま全部の spec の行を足すと上限に着く。本 spec の最初の実装タスクで移す。
+`actor.rs` は、送出の檻を移さないまま全部の spec の行を足すと上限に着く。まだ `actor_egress.rs` が無ければ、本 spec の最初の実装タスクで移す。
 
 ## Testing Strategy
 
@@ -672,7 +695,7 @@ pub(crate) enum LineupChange {
 3. **`step` を通す**（`schedule/communicate_step_tests.rs`）: `OnClose` の別れの台詞・`OnGhostChanging` の台詞・`\-` の 3 つで、知らせが `ShioriUnload` より前に在る。待つ列から始まる台本（`nobreak` の post・`OnHostComplete` の応答）でも宛先が残る。翻訳で台本が替わればその台本が、`external` に下がればその安全度が載る。翻訳の後が空なら送らない。`username` の答えに `Reference0` が付いていても、答えは今と同じに使われる（1.2、1.3、2.1、2.5、3.1、3.5）。
 4. **`OnCommunicate` の形**（`communicate_tests.rs`）: Reference の番号のずれと抜け、`Surface` の 4 通り、`SenderType`、`round`。線のバイト列で、抜けた番号の行が無い（3.1〜3.5）。
 5. **種類の語**: `OnTranslate` の Reference1 が、コミュニケートで `communicate`、台本の `\![raise,OnCommunicate]` で欠番になる。`kinds_wire` の並び（3.8、3.9、7.4）。
-6. **顔ぶれ**（`schedule/lineup_tests.rs`）: 起動の全部の由来で 1 度だけ、起動のイベントの前に出る。番号だけの違いでは出ない。切り替えの相の間に 2 度変わると、中止で定常へ戻った時に最後の 1 つだけが出る。定常で依頼の返事に混ざらない（5.1〜5.5、5.9、7.5）。
+6. **顔ぶれ**（`schedule/lineup_tests.rs`）: 起動の全部の由来で 1 度だけ、起動のイベントの前に出る。番号だけの違いでは出ない。切り替えの相の間に 2 度変わると、中止で定常へ戻った時に最後の 1 つだけが出る。起動の並びの間に顔ぶれが何度変わっても、起動の後に届くのは最新の 1 度だけで、間に入った `OnOtherGhostClosed` より後になる（殻を通す `actor_lineup_tests.rs`）。定常で依頼の返事に混ざらない（5.1〜5.5、5.9、7.5）。
 7. **2.x の相手**（`client_shiori2_tests.rs`）: `v3_only` の GET と NOTIFY はバイト列を作らず、同じ名前の `v3_only` でない要求は作る（7.1、7.4）。
 
 ### Integration Tests
@@ -691,25 +714,22 @@ pub(crate) enum LineupChange {
 
 ## タスクの順
 
-1. SSP で 1〜6 を測る。1 か 2 が外れたら開発者に報告する。
-2. `clean_references` を移す。`events_allowed.rs` が無ければ作る。
+1. SSP で 1〜7 を測る。1 か 2 が外れたら開発者に報告する。
+2. 送出の檻が `actor_egress.rs` に無ければ移す。許可の表が `events_allowed.rs` に無ければ移す。
 3. **塊 A（会話）**: 応答の読みと 2.x の印 → `Addressed` と宛先の控え → `OnCommunicate` の形と種類の語 → 席の側の受け渡しと `sstp.allowcommunicate` → 会話のテスト。
 4. **塊 B（顔ぶれ）**: `otherghostname` の組み立てと `BootLineup`（起動の並びのテストを同じタスクで直す） → 起動への渡し方 → 変化の口と 3 つの呼び所。
 5. 文書を直し、実機で確かめる。
 
 塊 A と塊 B は、`msg.rs`・`types.rs`・`schedule/mod.rs`・`lib.rs` の別々の行を触るほかは重ならない。`SurfacePair` と `seat_surfaces` は両方が使うので、塊 A で作る。
 
-## 未決
+## 決めたこと（2026-12-23 の設計の話し合い）
 
-どれも仮の決めで書いてある。設計の話し合いで確かめる。
+開発者の指示に基づき、7 件を推奨どおりに確定した。
 
-1. **番号の出どころと着地の順**: `current_surface_id` で始める。`currentghost-property-others` を先に実装すれば「残る弱さ」の 1 つ目は無くなる。
-2. **隠れているゴーストの番号**: 交代モードで隠すのは窓だけなので、`-1` ではなく持っている番号を送る。
-3. **起きたばかりのゴーストの `-1,-1`**: そのまま送る。
-4. **上限の 255**。
-5. **起動の相を足すこと**: テストの直しは、`capability` に続いて 2 度目になる。
-6. **宛先の後ろの空白を残すこと**: `Value` と同じ扱いにし、字面で比べる。
-7. **本体側名が同じ別のゴーストへの切り替え**: フォルダ名でも比べるので、中身が番号のほかは同じ `otherghostname` を送る。
-8. **切り替えの途中は配らないこと**: 切り替えが長引くと、別の席の終わりの知らせもその分遅れる。
-9. **起動の間に届いた顔ぶれ**: kanade は起動の並びを 1 つの知らせとして処理し終えるまで受信箱を見ない。3 体を続けて起こすと、1 体目には最新の 1 つでなく 2 つが届く。要件 5.9 の「1 度」に合わない。
-10. **本体側名の無い送り手**: Reference0 と `Sender` が空の `OnCommunicate` を送る。
+1. **サーフェスの番号**: `currentghost-property-others` を先に実装し、`ShownSurfaces` を読む。古い番号を送りうる期間を作らない。
+2. **起動の間に届いた顔ぶれ**: 最新の 1 度だけを届ける。話し合いで示した「最新だけを入れる共有の置き場」は、先に届いていた知らせが後の顔ぶれを取り出し、`OnOtherGhostClosed` を追い越しうる。このため、通し番号で古い知らせを捨てる形にした。届く回数と中身は同じである。
+3. **切り替えの途中**: 顔ぶれを配らず、済んだ後に 1 度配る。
+4. **顔ぶれに載せる番号**: 起きたばかりのゴーストは `-1,-1`、交代モードで隠れているゴーストは持っている番号を送る。
+5. **起動の相**: `BootLineup` を足す。
+6. **応答の番号の上限**: 255。
+7. **名前の扱い**: 宛先の後ろの空白は残して字面で比べる。本体側名が同じ別のゴーストへの切り替えでも、顔ぶれを送る。送り手に本体側名が無ければ、Reference0 と `Sender` を空にして送る。

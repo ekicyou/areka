@@ -109,8 +109,10 @@ SSP で測れば決まるのは、決め 3・4・5・6・7・11・12 である�
   - `other-ghost-talk`（完了）: `\![raiseother]`・`\![notifyother]`・`OnOtherGhostTalk` の動きは、Reference2 に語が増えるほかは変えない。
   - `shiori-capability-notify`: 応答の `Reference*` は、同 spec の要件 2.3 では「読み飛ばしている見出し」に在る。本 spec が読むようにするので、対応の表へ「載せない見出し」として移す。正典は `Reference0` を拡張と記していないため、`capability` では知らせない。`Surface` も正典の SHIORI の頁に無い見出しなので、同じく載せない見出しに加える。どちらも、忘れると同 spec の突き合わせのテストが失敗する。
   - `sakura-time-critical`: `\t` の区間は同 spec が作る。先に着地していれば、要件 4.4 が働く。後に着地するときは、同 spec の要件 5 の断りがコミュニケートにも当てはまることを同 spec の実装で確かめる。
+  - `currentghost-property-others`: 台本の順で決まる今のサーフェスの表を作る。要件 3.3 の番号はこれを読むので、**先に実装する**。`minute-hour-events` も先に実装する。
+  - `surface-restore-event`: パッシブモードとインダクションモードを作る。受け手がモードの間のコミュニケートは、`\![raiseother]` の断りと同じに扱う見込みで、SSP で測って確かめる（要件 8.3）。後に着地した側がつなぐ。
   - `property-catalog-lists`: `activeghostlist` の顔ぶれは MCP の `get_active_ghost_list` に合わせる。`otherghostname` の顔ぶれは、終わったゴーストを `OnOtherGhostClosed` の直前に外す同 spec の設計と食い違わないようにする。
-  - `ondestroy-on-exit`・`minute-hour-events`・`key-press-event`: 起動と終了の並びや、送ってよいイベントの表に触る。同時に実装しない。新しいイベントは `schedule/events.rs` に足さず、新しいファイルに置く。
+  - `ondestroy-on-exit`・`key-press-event`: 起動と終了の並びや、送ってよいイベントの表に触る。同時に実装しない。新しいイベントは `schedule/events.rs` に足さず、新しいファイルに置く。
   - `ghost-fmo`: 起きているゴーストの一覧を、FMO と `otherghostname` で食い違わせない。本 spec が作る顔ぶれの変化の口を使う。
   - `balloon-communicatebox`: 種類の語 `communicate` を利用者の入力にも付ける。先に着地した側が語を足す。
   - このウェーブは文書だけを変える。台帳と `doc/` の更新は実装のときに行う。
@@ -177,7 +179,7 @@ SSP で測れば決まるのは、決め 3・4・5・6・7・11・12 である�
 6. The areka shall 起動の台詞の途中のゴーストを顔ぶれに含め、終わったゴーストと起動の途中で止まったゴーストを含めない。
 7. When ゴーストの終了を `OnOtherGhostClosed` で知らせる, the areka shall 残りのゴーストへ `OnOtherGhostClosed` を送った後に `otherghostname` を送る。
 8. When SHIORI が `otherghostname` に台本やエラーの応答を返す, the areka shall 台本を再生せず、起動と終了の残りの順をそのまま続ける。
-9. If 顔ぶれが変わったときに、残りのゴーストが起動の台詞の途中などで通知を受けられない, the areka shall 受けられるようになった時に、その時点の顔ぶれを 1 度送る。
+9. If 顔ぶれが変わったときに、残りのゴーストが起動の台詞の途中などで通知を受けられない, the areka shall 受けられるようになった時に、間に何度変わっていても、その時点の最新の顔ぶれを 1 度だけ送る。
 10. While 交代モードである, the areka shall 隠れているゴーストへも、順番を待つ台本の有無を問わず `otherghostname` を送る。
 11. When 「すべて終了」かアプリの終わりでゴーストが終わる, the areka shall 残りのゴーストへ `otherghostname` を送らない（決め 5）。
 
@@ -207,7 +209,7 @@ SSP で測れば決まるのは、決め 3・4・5・6・7・11・12 である�
 #### Acceptance Criteria
 1. The 決定論のテスト shall 2 体の偽の SHIORI で、宛先のある台本・`OnCommunicate`・宛先のある返事・2 回目の `OnCommunicate`・宛先の無い返事で終わるまでの 1 本の会話を確かめる。
 2. The 決定論のテスト shall 中断・置き換え・選択肢のある台本・`\-` で終わる台本・宛先が居ない・`sstp.allowcommunicate,0`・SHIORI/2.x の相手・受け付けられない席・同じ本体側名の 2 体・隠れているゴーストの各場合と、`otherghostname` の起動・呼び出し・切り替え・終了・「すべて終了」・本体側名の変更・遅らせた通知の各場合を確かめる。
-3. When 実装を始める, the 開発者 shall 「決めたこと」のうち SSP で測れるものを測り、違った要件を実装の前に直す。
+3. When 実装を始める, the 開発者 shall 「決めたこと」のうち SSP で測れるものと、受け手がパッシブモード・インダクションモードの間の扱いを測り、違った要件を実装の前に直す。
 4. When 実装が済む, the 開発者 shall ポストとクローディアを areka に並べ、ポストのメニューから始めた会話が往復し、クローディアの返事で終わることを実機で確かめる（決め 1）。
 5. When 実装が済む, the 網羅台帳 shall `OnCommunicate`・`otherghostname` と応答の `Reference0`・`Reference1～` と `sstp.allowcommunicate` の行の状態を実際の対応に合わせ、`OnCommunicate` の行には利用者の入力欄からの分が未対応かどうかも書く。
 6. When 実装が済む, the 網羅台帳 shall `OnOtherGhostTalk` の行の「`communicate` は出どころが無く入らない」という記述を、ゴーストからのコミュニケートで入るという記述に改める。
