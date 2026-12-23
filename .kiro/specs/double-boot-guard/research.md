@@ -279,3 +279,52 @@ Microsoft Learn は、この環境からは検索の抜き書きだけを読め�
 - [CreateMutexW](https://learn.microsoft.com/en-us/windows/win32/api/synchapi/nf-synchapi-createmutexw): 名前の上限 `MAX_PATH`、`Local\`・`Global\`、`ERROR_ALREADY_EXISTS`、先に作られる危険と鍵ファイルの代わり。
 - [Appendix A: SDDL for Mandatory Labels](https://learn.microsoft.com/en-us/previous-versions/dotnet/articles/bb625958(v=msdn.10)): `S:(ML;;NW;;;…)` の書き方。
 - [SSP ヘルプ「起動オプション一覧」](https://ukatech.shillest.net/ukadoc-ssp/functions/option/): 要件の正典の表と同じ文であることを確かめた。`--install` の行にはさらに「任せる先のSSPがゴーストがインストールされていない旨の警告ダイアログ…が出ている状態でも対応できる」とある。areka は 6.7 で告知の前に見張りを放すので、2 つ目が自分で起動して入れる。`--ghost` は正典では複数を起こすが、areka は最初の 1 つだけを使う（3.1）。
+
+## 11. 設計の段の調べと決めたこと（2026-12-23）
+
+### 11.1 調べ方
+- 種類: 今ある仕組みへの追加（light）に、Win32 のパイプとミューテックスの文書の確かめを足した。main `3558cab` のコードを読み、ビルドもテストもしていない。
+- 使った手引き: `kiro-spec-design` の規則 4 つ、`japanese-writing`。
+
+### 11.2 新しく分かったこと
+| 分かったこと | 根拠 | 設計への効き方 |
+|---|---|---|
+| 呼ぶ側が定常に入る前に `OnGhostCalling` を頼むと、`NotSteady` で取りやめになる | `areka-kanade/src/schedule/talk_gap.rs:42-64`・`areka-session/src/ghost_call_progress.rs` の `step` | 起動の途中に届いた `--ghost` は、最初の定常到達を待ってから呼ぶ。`startup_call` は `raise_event: false` なので当たらない |
+| `InstallOrder` を組むテストは 14 か所ある。欄を足すと全部を直す | `crates/areka/src` の検索 | C1 を替えた（11.3） |
+| `InstallOrigin` は `Copy` で、全部の値で分ける `match` は無い。`install` の `DeskAsk` を全部の値で分けるテストも無い（`worker_tests.rs:352-359` は `_` を持つ） | 同上 | 値を足しても今のテストは通る |
+| 席が降りると、その席あての待っている依頼は捨てられる | `install/seat_gone.rs` | 窓口が空いてから出す。札が消えたら `Lost` |
+| MCP の待受は `spawn_actor("mcp")` で起き、`main` の終わりで落ちる | `areka-mcp/src/server.rs:72,115` | 見張りを放す前に畳む |
+| 後始末の片付けは `exit_wait::register_gate` に登記でき、ふつうの終了と OS のセッションの終了の両方で呼ばれる | `exit_wait.rs`・`session_end.rs` | 6.8 の記録を 1 か所で済ませる |
+| `alert::raise` は、`AREKA_APP_SMOKE_EXIT_MS` も自分で足して抑える | `alert.rs` の `raise` | 6.5 の画面に新しい判定は要らない |
+
+外の文書（`MicrosoftDocs/sdk-api` の原稿で確かめた）:
+- `DisconnectNamedPipe` は、相手が読んでいない中身を捨てる。だから、答えを書いた後に相手が閉じるのを待つ。
+- `PeekNamedPipe` は、同期の取っ手だと別のスレッドの入出力に待たされうる。非同期の取っ手を使う。相手が閉じた後に失敗することは、文書に書かれていない（W11）。
+- `FILE_FLAG_FIRST_PIPE_INSTANCE` の 2 つ目は `ERROR_ACCESS_DENIED`。だから、パイプを閉じてから見張りを放す。
+- ミューテックスの名前は大文字と小文字を区別する。名前の材料を小文字にそろえる。
+- 整合性の段: 印の無い物は中と同じに扱われる（[SDDL for Mandatory Labels](https://learn.microsoft.com/en-us/previous-versions/dotnet/articles/bb625958(v=msdn.10)) ほかの検索の抜き書き）。管理者が作ったパイプに高の印が自動で付くかは、抜き書きどうしで読みが割れたので、自分で `ML` の行を付ける（W4）。
+
+### 11.3 方式の選び方
+| 項目 | 決めたこと | 替えた・残した理由 |
+|---|---|---|
+| 4.1 見張り | A1 | おすすめのまま |
+| 4.2 受け渡し | B1 を束縛で直に | `tokio` を MCP のスレッドに閉じる `tech.md` の決まりを守る |
+| 4.3 置き場 | 混ぜる。World を知らない `boot_guard/` と、World を見る `boot_handoff` に分けた | `seat_closing` から切り替えを呼ぶには、World の側が `areka-session` に要る |
+| 4.4 終わりの道 | **C1 の代わりに、`InstallOrigin::Handoff` に札を持たせる** | C1 は今あるテストを 14 か所直すので 10.1 に反する。運ぶ中身と流れは C1 と同じ。出どころで分かれる所は、今も `remove_downloaded` と消す判断に在る |
+| 8 の 6 | 管理者の areka へは通さない | 4.2 の理由 |
+| 8 の 9 | `closing.wait` の直後。時間切れなら放さない | 6.7 は書き終えたうえで放すことを求める |
+| 8 の 11 | 1 MiB・頭 12 バイト・UTF-16 | JSON の依存を足さない。パスを失わない |
+| 8 の 12 | NAR があるときだけ譲る | 窓を手前に出すだけなら要らない |
+| 8 の 13 | `--option bootunlock,standalone` を付ける | 今の「2 つ立てて測れる」を保つ |
+
+### 11.4 まとめ方の検討
+- **まとめた物**: 「置き場が揃ったパス」（1.4 の名前・3.5 の比べ）は `settle` 1 つ。「全体の終わりが始まったか」（6.2・6.8）は `whole_app_ending` 1 つ。「見えたら手前に出す」（起動の直後・呼ばれたゴースト）は `RaiseWait` 1 つ。
+- **作らずに使う物**: ゴーストの呼び出し・インストールの窓口・帯の指令・告知・後始末の片付け・起床の口。
+- **やめた物**:
+  - 頼みの後に「確定」を送る 3 往復目。相手がつながっているかを列に入れる直前に見れば、古い頼みは捨てられる。残る隙間は、見てから答えを書くまでの間だけ。
+  - 受け口のスレッドを 2 本以上にすること。1 本の上限が 2 秒で、2 つ目は送り直す。
+  - 列の長さの上限。送れるのは同じ利用者だけで、毎刻み空になる。
+  - 門を通さない頼みだけを通す別の口。版の違う areka は 7.6 で終わる。
+
+### 11.5 残した問い
+design.md の「未決」の 3 つ（`--random` と `callghost`・待ちきれなかったときの見張り・続けて呼ぶ 2 件目）。
