@@ -430,6 +430,7 @@ descript_keys! {
 ```
 
 - 種類の組は、使う組だけを `kinds.rs` に並べる（`(Ghost)`・`(Shell)`・`(Balloon)`・`(Ghost, Shell)`・`(Shell, Balloon)`・`(Balloon, Face)`・`(Balloon, Face, BoxBrace)`・`(BoxBrace)`・`(Ghost, Shell, Balloon)`・4 種のファイルの全部）。足りない組を使うと組めない。
+- スコープの番号の上限 `MAX_WINDOW_SCOPE` は `areka-parsers` へ移し、`areka-placement` は再び公開する。上限を 2 か所に持たない。
 - 番号だけが付くキー（`ghost-material-metadata` の `depend<N>`・`actor<N>.name`）は今の読み手に無い。先に作らず、同 spec が登録の形を 1 つ足す。
 - 登録の中身は「登録する今のキー」に並べる。
 
@@ -642,7 +643,7 @@ pub enum ShellIssue { /* 今の 14 種 */ UnknownCollisionSort { value: String }
 |---|---|---|
 | 読む（`surface*`・`surface.append*`・`descript`） | 数えない | 登録に在れば数えない。無ければ、そのブレスの ukadoc の表で未対応か知らない行に分ける。`surface.append*` の `name` は今の読み手が読まないので未対応 |
 | 読む（`%.surface.alias`・`*.cursor`） | 数えない | 数えない（別名はキーが自由・カーソルは今の `RowUnreadable` が読めない行を全部知らせる） |
-| 読む（`balloon.*`） | 数えない | `BoxBrace` の登録に在れば数えない。`windowposition.*`・`use_self_alpha`・`use_input_alpha` は今の `BraceKeyIgnored` が名指すので数えない。残りは `Face` と同じ ukadoc の表に在れば未対応（`anchor.*` など）、無ければ知らない行（`origim.x` など） |
+| 読む（`balloon.*`） | 数えない | `BoxBrace` の登録に在れば数えない。`windowposition.*`・`use_self_alpha`・`use_input_alpha` は今の `BraceKeyIgnored` が名指すので数えない。残りは ukadoc のバルーンの表（`Balloon` の 183。`name` なども含む。3.8）に在れば未対応（`anchor.*` など）、無ければ知らない行（`origim.x` など） |
 | ukadoc に在って読まない `%.tooltips` | 未対応 1 | 名前が自由なので、全部を未対応に数える |
 | ukadoc に在って読まない `char0.`・`char1.` の `surface.alias` | 未対応 1 | 名前が自由なので数えない |
 | ukadoc に在って読まない `%.collisionoption` | 未対応 1 | `nodrag*`・`nocontextmenu*` は未対応、ほかは知らない行 |
@@ -752,7 +753,7 @@ Windows か SSP でしか分からない値は、仮の答えで設計した。�
 
 | # | 測ること | 仮の答え | 外れたときに直す所 |
 |---|---|---|---|
-| M1 | SSP が `descript.txt` の `//` の行をどう扱うか | コメントとして捨てる。要件 1.4 は扱いによらず記録しない | 記録も読み方も変えない（6.1）。SSP との違いを、この spec のタスク 18 で `doc/COMPAT_ARCHITECTURE.md` §8 の行に書く |
+| M1 | SSP が `descript.txt` の `//` の行をどう扱うか | コメントとして捨てる。要件 1.4 は扱いによらず記録しない | 記録も読み方も変えない（6.1）。SSP との違いを、この spec の最後の文書のタスクで `doc/COMPAT_ARCHITECTURE.md` §8 の行に書く |
 | M2 | `--offline-dump` の、検体のシェルごとの今の終了コード | `dot_sakura` の 3 つと `R_POST_and_KOMAINU` は、今 0 なら 1 に変わる（知らないキーを持つため） | 期待どおりなので直さない（議題 7）。前後の表を実装の報告に載せる |
 | M3 | Rust のテストの中に書いた `descript.txt`・`surfaces.txt` の文面で、warn や info の数が変わるもの | ファイルになっている固定物では知らないキーは 0。文面の中のものは数えていない | テストの文面に実在しないキーが在れば、期待でなく文面を直すかを 1 件ずつ決める。登録の漏れなら `keys.rs` |
 | M4 | 開発者の PC の大きなゴーストで、知らないキーが 1 ファイルに何種類在るか | 10 種類以内 | 上限は要件 4.4 の値なので、超えるファイルが多ければ開発者に聞く |
@@ -765,10 +766,10 @@ Windows か SSP でしか分からない値は、仮の答えで設計した。�
 1. **表**（`table_tests.rs`・6.1）: 今の `kv/parse_tests.rs` と同じ入力で、`get` は `parse_kv` と、`get_folded` は `parse_kv_lowercased` と同じ値を返す。後の行の空の値・大小違いの重なり・CRLF・BOM・`//` の行を含む。
 2. **型の守り**（`table.rs` の説明・7.3）: `compile_fail` の見本 7 つ（「引き方ごとの証明」の後に並べたもの）。理由の番号（E0308 など）も書き、別の理由で組めない見本を通さない。
 3. **登録の全部で 0 件**（`keys_tests.rs`・7.2・2.4・2.8）: 登録の表から種類ごとに綴りを作り（スコープは `sakura.`・`kero.`・`char0.`・`char1.`・`char2.`・`char12.`、番号は 0・12）、1 つのファイルに並べて、知らないキーと未対応が 0 件になること。
-4. **判定の対**（`findings_tests.rs`・7.1・1.1〜1.6・2.1〜2.10）: 種類ごとに、記録が出る文面と 1 か所だけ直した文面の対。`char02.defaultx`・`arrow5.x`（番号の形）、`Origin.x`（大小）、`Name` と `name`（区別しない重なり）、`Origin.x` と `origin.x`（重なりに数えない）、`charset` の重なり（最初の行を使う）、ゴーストに書いた `shiori.logo.x`（未対応）、面に書いた `dpi`（未対応）と `type`（知らない）、`bindgroup01.name` と `char0.bindgroup3.addid`（今の warn がキーと行を名指すので数えない）、`char99999999999.name`（今の `scope_over_cap` がキーを言わないので数える）、ゴーストの `char0.name`（未対応）。数えない 2 つは、今の warn が 1 件出ることと、この spec の warn が 0 件であることを同じテストで見る（どちらの警告も出ない番号の崩れを残さない）。
+4. **判定の対**（`findings_tests.rs`・7.1・1.1〜1.6・2.1〜2.10）: 種類ごとに、記録が出る文面と 1 か所だけ直した文面の対。`char02.defaultx`・`arrow5.x`（番号の形）、`Origin.x`（大小）、`Name` と `name`（区別しない重なり）、`Origin.x` と `origin.x`（重なりに数えない）、`charset` の重なり（最初の行を使う）、ゴーストに書いた `shiori.logo.x`（未対応）、面に書いた `dpi`（未対応）と `type`（知らない）、`sakura.bindgroup01.name` と `char0.bindgroup3.addid`（今の warn がキーと行を名指すので数えない）、`char99999999999.name`（今の `scope_over_cap` がキーを言わないので数える）、ゴーストの `char0.name`（未対応）。数えない 2 つは、今の warn が 1 件出ることと、この spec の warn が 0 件であることを同じテストで見る（どちらの警告も出ない番号の崩れを残さない）。
 5. **まとめ**（`report_tests.rs`・4.1〜4.6・6.4）: 11 種類で「ほか 1 種類」・64 字の切り詰め・0 件で空・水準と `event`・文言が上の見本と 1 字違わないこと。
 6. **ukadoc の表**（`ukadoc_tests.rs`・2.7）: 字の順に並び、重なりが無いこと。写しとの突き合わせ。例外の表に古い行が無いこと。
-7. **`surfaces.txt`**（`brace_tests.rs`・`unread_tests.rs`・3.1〜3.6・3.8）: 見出しの表の全部の行と、行のキーごとの対。`surface5.cursor` が今と同じに 2 つの読み手へ渡ること。`animationA.interval` と `5foo` が今の崩れ 1 件だけになること。`collision-sort` の `none`・空・`asend`・ブレスの外。`balloon.名前` の `origim.x`（知らない行 1）・`origin.x`（0）・`anchor.style`（未対応）・`windowposition.x`（今の記録だけ）。今の `shell/` のテストが、期待を変えずに通ること。
+7. **`surfaces.txt`**（`brace_tests.rs`・`unread_tests.rs`・3.1〜3.6・3.8）: 見出しの表の全部の行と、行のキーごとの対。`surface5.cursor` が今と同じに 2 つの読み手へ渡ること。`animationA.interval` と `5foo` が今の崩れ 1 件だけになること。`collision-sort` の `none`・空・`asend`・ブレスの外。`balloon.名前` の `origim.x`（知らない行 1）・`origin.x`（0）・`anchor.style` と `name`（未対応）・`windowposition.x`（今の記録だけ）。今の `shell/` のテストが、期待を変えずに通ること。
 8. **検体**（`sample_tests.rs`・7.4・7.5）: 48 個で読めない行と上書きが 0、`emo2` のシェルとバルーンで知らない行が 0、知らないキーが 25 行・11 ファイル、`sakura50` の `patturn` が 1 件 12 行。種類は、テストの中のファイルの並びで名指す。
 
 ### Integration Tests
@@ -817,7 +818,7 @@ Windows か SSP でしか分からない値は、仮の答えで設計した。�
 | 17 | 検体・`--offline-dump`・`get_log` のテスト | 14〜16 の後 |
 | 18 | 実機の確かめ・M5・M6 と文書 | 最後 |
 
-タスクの境目ごとにワークスペースが組めるように進める。6 では新しい口（`balloon::parse` の `Descript` 版など）を今の口の隣に足し、今の口は使う所が無くなった 10 で消す。`DescriptSource` の欄の型は、使う側のクレートと一緒に替えるしかないので、8・9 を 1 つの変更にし、`areka-runtime` と `areka` の分もそこに入れる。
+タスクの境目ごとにワークスペースが組めるように進める。6 では新しい口（`balloon::parse` の `Descript` 版など）を仮の名前で今の口の隣に足し、今の口は使う所が無くなった 10 で消して、名前を戻す。今の `balloon::parse` を直に呼ぶ `areka-emo-text` のテスト 3 か所（`region_tests.rs`・`wrap.rs`・`writing.rs`）もそこで移す。`DescriptSource` の欄の型は、使う側のクレートと一緒に替えるしかないので、8・9 を 1 つの変更にし、`areka-runtime` と `areka` の分もそこに入れる。
 
 ## Supporting References
 
