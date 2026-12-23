@@ -28,7 +28,7 @@
 
 - 側の 4 つの値 `BalloonDirection`（左・右・頭上・足元）と、組から面を選ぶ関数 `choose_face`・`pick_in_pair`。
 - スコープごとの側の決まり `BalloonSideRule` と、それをキャラクターの窓に書く手順。
-- 面の選びの材料 `BalloonFacePolicy` を、UI から seriko とプロパティの表へ配る道。
+- 面の選びの材料 `BalloonFacePolicy` を、UI から seriko とプロパティの表へ配る道。同じ巡に面を出し、前の側で選ばれて遅れて届いた指令を捨てる決まりを含む。
 - `balloon.defaultsurface` の読み手。
 - 面の大きさが変わったとき、台本の値の無いバルーンの位置を直す処理。
 - 選びの記録 `balloon_face_selected`・`balloon_default_face_missing`。
@@ -65,7 +65,7 @@
 
 ### Architecture Pattern & Boundary Map
 
-配置の層が側の決まりをスコープごとに 1 つ持ち、UI の 1 つの相がその変化を見て、2 つの選び手へ同じ材料を配る。
+配置の層が側の決まりをスコープごとに 1 つ持ち、UI の 1 つの相がその変化を見て、2 つの選び手へ同じ材料を配る。側が変わった巡は、同じ相が選んだ面を表示層へも直接出す。
 
 ```mermaid
 graph TB
@@ -75,6 +75,7 @@ graph TB
     Defaults[default faces] --> PolicyPhase
     PolicyPhase --> Seriko[seriko]
     PolicyPhase --> Props[props table]
+    PolicyPhase --> Presenter
     Script[script b tag] --> Seriko
     Script --> Props
     Seriko --> Presenter[presenter]
@@ -103,7 +104,7 @@ graph TB
 | # | 問い | 決め |
 |---|---|---|
 | 1 | 側の答え方 | `ScopePlacement` に欄を足さない（直に組む所が約 58 か所ある）。側を答える純粋な関数を `resolver.rs` から切り出し、P5 も同じ関数を呼ぶ。答えは `StandardScope` に載せ、`install_balloon` の引数にする。据え直さない 2 つの道は明示に書く（「側を書く所」の表） |
-| 2 | 番号を選ぶ所 | 案 C。ふだんは seriko が選ぶ。側が変わったときは、材料を配る相が同じ関数で選んだ面を同じ巡に表示層へ出し、同じ材料を seriko へも送って選び直させる。前の材料で選ばれた指令が後から届いたら捨てる |
+| 2 | 番号を選ぶ所 | 案 C。ふだんは seriko が選ぶ。側が変わったときは、材料を配る相が同じ関数で選んだ面を同じ巡に表示層へ出し、同じ材料を seriko へも送って選び直させる。前の側で選ばれた指令が後から届いたら捨てる |
 | 3 | 関数と型の置き場所 | `areka-parsers` の `balloon/face_pair.rs` |
 | 4 | 堂々巡り | 側の語は偶数の面から取る。偶数の面が無い組だけ、奇数の面から取る |
 | 5 | 側をまだ知らないとき | 番号のまま選ぶ（在れば頼んだ番号、無ければ組のもう片方）。側を渡さない既存のテストの値は変わらない見込み。本番の渡し忘れは、装着のときの `warn!(event = "balloon_face_side_unknown")` と、本物の起動を通すテストで見つける |
@@ -166,7 +167,7 @@ crates/areka-seriko/src/
 ├── actor_face_policy.rs            # 材料が届いたときの腕・記録・SerikoSink の送り口
 └── actor_face_policy_tests.rs
 crates/areka-runtime/src/frame/
-├── balloon_face_policy.rs          # 側・語・既定の面から材料を組み、変わったときだけ配る相
+├── balloon_face_policy.rs          # 側・語・既定の面から材料を組み、変わったときだけ配る相。同じ巡に面を出し、遅れた指令を捨てる
 ├── balloon_face_policy_tests.rs
 └── balloon_face_side_display_tests.rs  # 実 GPU の足場で、絵・定義・プロパティの一致を見る
 crates/areka/src/session_tests/
@@ -244,15 +245,16 @@ sequenceDiagram
 
 - 材料を配る相は、窓を動かす全部の相の後、文字の拡大率の相の前に置く。側が変わらない巡は、Component の比べだけで戻る。
 - 相は描画と文字の相より前にあるので、その巡に描く絵は新しい側の面になる。台本の頭に `\![set,balloonalign]` を書き、同じ巡に文字が現れても、反対の向きの面は描かれない（1.5、3.2）。可視性の相が先に窓を見せる指令を出しても、描く前に絵が替わる見込みである。実際の画面で一瞬も見えないかは Windows で確かめる（未検証）。
-- 後から届く seriko の指令は同じ面なので、表示は変わらない。前の材料で選ばれた指令（反対の向きの面や、そのアニメーションのコマ）は「遅れて届いた指令を捨てる」の決まりで捨てる。
+- 後から届く seriko の指令は同じ面なので、表示は変わらない。前の側で選ばれた指令（反対の向きの面や、そのアニメーションのコマ）は「遅れて届いた指令を捨てる」の決まりで捨てる。
 
 ### 遅れて届いた指令を捨てる
 
-取り出しの相は、バルーンの `ShowSurface` の番号 `f` を当てる前に、表の `face_for(scope, f)` を見る。答えが `f` と違う番号なら、前の材料で選ばれた指令なので捨てて `debug!` を残す。
+取り出しの相は、バルーンの `ShowSurface` の番号 `f` を当てる前に、表の `face_for(scope, f)` を見る。答えが `f` と違う番号なら、前の側で選ばれた指令なので捨てて `debug!` を残す。
 
 - 同じ材料で選んだ面 `f` は、もう 1 度選んでも `f` になる（`pick_in_pair` の性質・表のテストで固定する）。だから、2 か所の材料がそろっている間は 1 件も捨てない。
 - 答えが `None`（行がまだ無い・組が無い）のときは捨てずに今までどおり当てる。
 - バルーンの切り替えの `commit` から `finish_balloon` までは捨てない。seriko は新しい材料で選び、表は前のバルーンの材料のままなので、比べられない。
+- 組が違う古い指令（既定の面だけが替わった直後の、前の既定の面のコマなど）は、番号だけでは見分けられないので捨てない。1〜数巡だけ前の面に戻りうるが、seriko が材料を受けて新しい面を送るので必ず直る。向きは側に合ったままなので、1.5 と 3.2 には触れない。
 - 捨てた分の絵は出し直さなくてよい。UI がもう新しい面を出しており、seriko も材料を受けると新しい面を送るからである。
 
 ### 起動
@@ -265,7 +267,7 @@ sequenceDiagram
 
 ### バルーンの切り替え
 
-側の決まり（左右と台本の向き）は、バルーンが替わっても変わらない。変わるのは組ごとの語だけなので、`commit` で新しい定義から材料を組み、`SerikoReplace::Balloon` の `policies` に載せる。seriko は合図 `Rebased` の前に新しい材料で選ぶので、反対の向きの面を挟まない（1.6、4.3）。表は `finish_balloon` で同じ材料に替える。`commit` から `finish_balloon` までの巡に側が変わると、相が古い語で組んだ材料を seriko へ送ることがある。そこで `finish_balloon` は、語の表を作り直した後に全スコープを `dirty` にし、同じ巡の相に新しい語の材料を送り直させる。
+側の決まり（左右と台本の向き）は、バルーンが替わっても変わらない。変わるのは組ごとの語だけなので、`commit` で新しい定義から材料を組み、`SerikoReplace::Balloon` の `policies` に載せる。seriko は合図 `Rebased` の前に新しい材料で選ぶので、反対の向きの面を挟まない（1.6、4.3）。`finish_balloon` は、新しい語とその時点の窓の側から材料を組み、面の値を入れる `install_scope_props` より前に表へ入れる。後にすると、表が前のバルーンの語で面を選び、違う面の定義が当たる。`commit` から `finish_balloon` までの巡に側が変わると、相が古い語で組んだ材料を seriko へ送ることがある。そこで `finish_balloon` は、語の表を作り直した後に全スコープを `dirty` にし、同じ巡の相に新しい語の材料を送り直させる。
 
 ### シェルの切り替え
 
@@ -283,7 +285,7 @@ sequenceDiagram
 | 1.2 | 右は奇数 | 同上 | `BalloonDirection::prefers_odd` | 起動 |
 | 1.3 | 頭上・足元は偶数 | 同上 | `BalloonDirection::prefers_odd` | 起動 |
 | 1.4 | スコープごとに別 | BalloonSide, FacePolicyPhase | スコープを鍵にした材料 | 側が変わったとき |
-| 1.5 | 最初から合う面 | FacePolicyPhase, AttachFace | `boot_policies`・`attach_scope` | 起動 |
+| 1.5 | 最初から合う面 | FacePolicyPhase, AttachFace | `boot_policies`・`attach_scope`・`is_stale_balloon_face` | 起動 |
 | 1.6 | 足したスコープ・切り替え | AttachFace, FacePolicyPhase | `face_for`・`policies` | バルーンの切り替え |
 | 2.1 | 番号は組の指定 | FacePair, SerikoFacePolicy | `pick_in_pair` | — |
 | 2.2 | 左の `\b[1]` は面 0 | 同上 | 同上 | — |
@@ -292,7 +294,7 @@ sequenceDiagram
 | 2.5 | `\b[名前]` は今のまま | SerikoFacePolicy | `resolve_balloon_key`（変更なし） | — |
 | 2.6 | `dump_balloon` は出した面 | 変更なし（表示層の今の面を読む） | `current_surface_id` | — |
 | 3.1 | 側が変われば選び直す | BalloonSide, FacePolicyPhase, SerikoFacePolicy | `FacePolicies` | 側が変わったとき |
-| 3.2 | 台詞の途中でも行う | 同上 | 同上 | 側が変わったとき |
+| 3.2 | 台詞の途中でも行う | 同上 | `FacePolicies`・`is_stale_balloon_face` | 側が変わったとき |
 | 3.3 | シェルの切り替え | BalloonSide, FacePolicyPhase | `apply_shell_descript` | シェルの切り替え |
 | 3.4 | ドラッグで替えない | BalloonSide | ドラッグは側を書かない | — |
 | 3.5 | 記憶の位置で決めない | BalloonSide | 記憶を重ねる前の配置で求める | 起動 |
@@ -341,7 +343,7 @@ sequenceDiagram
 | SelectionRecords | `areka-seriko` | 選びの記録 | 7.1–7.4, 5.6 | SerikoFacePolicy（P0） | State |
 | SkinFacts | `areka-seriko` | 無い面の判定 | 4.4, 4.5 | 無し | Service |
 | BalloonPropsTable | `areka-runtime` | プロパティの面を選ぶ | 4.2, 6.4 | FacePair（P0） | State |
-| FacePolicyPhase | `areka-runtime` | 材料を組んで配る | 1.4–1.6, 3.1–3.3, 5.7 | BalloonSide・SerikoFacePolicy・BalloonPropsTable（P0） | Batch |
+| FacePolicyPhase | `areka-runtime` | 材料を組んで配り、同じ巡に面を出し、遅れた指令を捨てる | 1.4–1.6, 3.1–3.3, 5.7 | BalloonSide・SerikoFacePolicy・BalloonPropsTable（P0） | Batch |
 | AttachFace | `areka-runtime` | 選んだ面で装着する | 1.5, 1.6, 6.1 | BalloonPropsTable（P0） | Service |
 
 ### 共有の部品（`areka-parsers`）
@@ -682,7 +684,7 @@ pub(crate) fn boot_policies(seeds: &BalloonFaceSeeds, balloons: &[BalloonScopeAs
 pub(super) fn run_face_policy_phase(wiring: &mut RuntimeWiring, seat: GhostSeatId,
     world: &mut World);
 
-/// 前の材料で選ばれた、捨てるべき指令か（切り替えの途中は常に false）。
+/// 前の側で選ばれた、捨てるべき指令か（切り替えの途中は常に false）。
 pub(super) fn is_stale_balloon_face(props: &BalloonPropsTable, scope: u32, face: u32,
     swap_in_flight: bool) -> bool;
 ```
@@ -732,7 +734,7 @@ pub(super) fn is_stale_balloon_face(props: &BalloonPropsTable, scope: u32, face:
 | seriko の送り手が無い | `dirty` のまま次の巡に送る。続いても記録は重ねない |
 | seriko の受信端が消えている | `debug!`。終了の途中の正常な出来事である（今の送り口と同じ） |
 | 位置を直す材料が足りない（窓・追従の部品が無い） | `warn!(event = "balloon_extent_unsettled", scope, reason)` を出し、原寸は進めて繰り返さない |
-| 前の材料で選ばれた指令が届いた | 捨てて `debug!`。UI がもう新しい面を出している |
+| 前の側で選ばれた指令が届いた | 捨てて `debug!`。UI がもう新しい面を出している |
 | 選んだ面の合成が失敗する | 今と同じく `error!` を残し、前の絵のまま |
 
 ## Testing Strategy
@@ -751,7 +753,7 @@ pub(super) fn is_stale_balloon_face(props: &BalloonPropsTable, scope: u32, face:
 ### 結び付きのテスト
 
 - `balloon_face_agreement_tests.rs` に、奇数の面を含む集まり、4 つの側、途中の材料の入れ替えを足す。既定の面が 2 のまま `\b[99]` が断られた後に側が変わる列と、バルーンの切り替えの途中で側が変わる列も入れる。seriko の出した面と `num` が、同じ順の入力でいつも同じになることを確かめる（6.4）。
-- `balloon_face_policy_tests.rs`: 何も変わらない巡は 0 通、側が変わった巡は 1 通、送り手が無い巡の次に送ること（1.4、7.4）。側が変わったのと同じ巡に、表示層の面・定義・窓の大きさ・位置がそろうこと（3.1）。前の材料で選ばれた指令を捨て、バルーンの切り替えの途中では捨てないこと。
+- `balloon_face_policy_tests.rs`: 何も変わらない巡は 0 通、側が変わった巡は 1 通、送り手が無い巡の次に送ること（1.4、7.4）。側が変わったのと同じ巡に、表示層の面・定義・窓の大きさ・位置がそろうこと（3.1）。前の側で選ばれた指令を捨て、バルーンの切り替えの途中では捨てないこと。
 - `ghost_session_balloon_side_boot_tests.rs`: 本物の起動を通し、全スコープの窓に側が在ること、`balloon_face_side_unknown` が 0 件であること、SHIORI だけの読み直しの後も側と頼んだ番号が残ることを確かめる。渡し忘れをここで見つける（1.5、1.6）。
 
 ### 実 GPU の足場のテスト
