@@ -165,6 +165,29 @@ fn unknown_asset_space_is_silent_and_equal() {
     assert_quiet_matches_emit(dir.path(), &dec, &["素材の色空間"]);
 }
 
+/// サーフェスと同じ名前の画像が両方在るシェル（サーフェスを先に読んだ `debug!` と、切り抜きの `warn!`）。
+#[test]
+fn surface_over_image_is_silent_and_equal() {
+    let dir = TempPath::new("shell-quiet-surface-over-image");
+    std::fs::write(
+        dir.child("surfaces.txt"),
+        concat!(
+            "charset,UTF-8\n",
+            "surface0\n{\nelement0,overlay,200,0,0,--clipping,0,0,1,1\n}\n",
+            "surface200\n{\nelement0,overlay,base.png,0,0\n}\n",
+        ),
+    )
+    .expect("記述ファイル作成");
+    write_descript(dir.path());
+    std::fs::File::create(dir.child("200.png")).expect("画像の置き場所を作れる");
+    let dec = decoder_with(dir.path(), &["base.png", "200.png"]);
+    assert_quiet_matches_emit(
+        dir.path(),
+        &dec,
+        &["サーフェスとして読んだ", "切り抜かずに置く"],
+    );
+}
+
 /// 出さない入口で読み、`Err` が返ることと、読み込みの記録が `needle` を含む `error!` 1 行だけで
 /// あることを確かめる。
 fn assert_quiet_failure(dir: &Path, needle: &str) -> ShellLoadError {
