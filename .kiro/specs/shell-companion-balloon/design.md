@@ -2,13 +2,13 @@
 
 > 2026-12-23。コードは `main` `e501787` の上のブランチで読んだ。文書だけのウェーブの設計で、組み立て・テスト・SSP での測定は 1 つもしていない。行番号は実装を始めるときにずれている前提で、関数の名前で探す。パスの `session`・`runtime`・`ghost`・`sylphya` は `crates/areka-session/src`・`crates/areka-runtime/src`・`crates/areka-ghost/src`・`crates/areka-sylphya/src` を指す。
 
-> 2026-12-23 に範囲を足した。推奨の警告（要件 9）・バルーンの削除（要件 10）・設定のリセット（要件 11）で、設計は「追加の範囲」の節にまとめた。この部分の開発者の承認はまだ無い。
+> 2026-12-23 に範囲を足した。推奨の警告（要件 9）と設定のリセット（要件 11）で、設計は「追加の範囲」の節にまとめた。バルーンの削除（要件 10・欠番）は、同じ日の開発者の決めで spec `balloon-delete` に分けた。
 
 ## Overview
 
 **Purpose**: シェルに添えたバルーン、または `descript.txt` に書いたバルーンを、そのシェルに着替えたときと、初めて起こすゴーストで使えるようにする。利用者が自分で選んだバルーンは、ゴーストとシェルの組ごとに覚える。
 
-加えて、推奨から外れたバルーンを選ぶときの警告、メニューからのバルーンの削除、1 体のゴーストの設定のリセットを作る。
+加えて、推奨から外れたバルーンを選ぶときの警告と、1 体のゴーストの設定のリセットを作る。
 
 **Users**: シェルにバルーンを添えて配る作者と、着替える利用者が使う。
 
@@ -20,7 +20,8 @@
 - `frame/switch.rs`（937 行）を分け、1,000 行の上限の内に収める。
 
 ### Non-Goals
-- ゴーストとシェルの削除、バルーンの一覧の窓、areka 全体の設定のリセット、SHIORI の保存したファイルの消去。
+- バルーンの削除と、指定されたバルーンを消すときの警告（spec `balloon-delete`）。ゴーストとシェルの削除。
+- areka 全体の設定のリセット、SHIORI の保存したファイルの消去。
 - シェルのフォルダの中の `balloon/`、1 つの台本に 2 つの切り替えを並べたときの扱い、書庫の読み方と入れ先。
 
 ## Boundary Commitments
@@ -31,18 +32,19 @@
 - シェルの履歴（鍵 `areka.last.shellballoon(…)`・書く時・読む時）と、履歴のためのシェルの見分け方。
 - 着替えでバルーンを決める所と、シェルの段に続けてバルーンの段を進める相。
 - 操作の前に「はい／いいえ」を尋ねる机 `AskDesk`（同時に 1 つ）。
-- 推奨から外れるかの判定、バルーンをごみ箱へ移す手順と消せるかの判定、記憶の鍵を「リセットで消す／残す」に分ける表。
+- 推奨から外れるかの判定、記憶の鍵を「リセットで消す／残す」に分ける表。
 
 ### Out of Boundary
 - バルーンの一覧と隠れ方（`balloons_for`）、シェルの探し方（`find_shell`）、フリーシェルの識別子の決め方（`shell_id`）。どれも今のまま使う。
 - 名前と UUID の照合の中身（`ghost-uuid`）、master フォルダの選び方（`master-folder-resolve`）。
 - seriko のアクター・表示の橋渡し・kanade。変えない。
-- 台本の影響の段と同意の窓（`script-impact-tiers`）。`AskDesk` を同意の窓に使うかは、あちらが決める。
+- 台本の影響の段（`script-impact-tiers`）と同意の窓（`script-consent-window`）。`AskDesk` を同意の窓に使うかは、`script-consent-window` が決める。
+- バルーンを消す手順と、消している間の守り（`balloon-delete`）。この spec は、削除があることを前提にしない。
 - 設定の窓とその部品（`reactor-compact-settings`・`areka-reactor`）。変えない。
 - 起動の最後の手段（`LastResort`）に入る条件と、そのときに記憶を書かない決まり。
 
 ### Allowed Dependencies
-- 依存の向きは今のまま: `areka-sylphya` → `areka-ghost` → `areka-runtime` → `areka-session` → `areka`（右が左を使う）。外部の依存は増やさない。ごみ箱の COM は、`areka` の今の束縛の指示書 `areka.txt` に名前を足して呼ぶ。
+- 依存の向きは今のまま: `areka-sylphya` → `areka-ghost` → `areka-runtime` → `areka-session` → `areka`（右が左を使う）。外部の依存は増やさず、束縛の指示書も変えない。
 - `session` の中では `boot_resolve` → `balloon_choice` → `boot_config`・`shell_balloon_switch`（右が左を使う）。`boot_resolve` は `balloon_choice` を引かない。
 - `runtime` は段の名前（`BalloonRoute`）を知らない。受け取るのは替える先のバルーンだけ。
 - バルーンを名前で引くのは `find_balloon_by_name`、フォルダ名で引くのは `find_balloon` だけ。別の照合を書かない。
@@ -52,6 +54,7 @@
 - 履歴の鍵の作り方（`shell_key`）を変えたとき。公開した後に変えると、利用者の履歴が引けなくなる。
 - `SwitchChain` の段と、イベントを送る時を変えたとき: `currentghost-property-others`・`balloon-directional-offset-keys` を見直す。
 - `PersistKey` に腕を足したとき: `reset_class` の `match` が網羅でないとビルドが止まるので、足した側が「消す／残す」を決める。
+- `AskDesk`・`tell_not_done`・推奨とシェルの読み手・`request_ghost_reset`・鎖の引数 `running` の形を変えたとき: `balloon-delete` を見直す。
 - `balloons_for` が空になる条件を変えたとき: 起動の最後の手段（完了 `ghost-switch-balloon-fallback`）を見直す。
 
 ## Architecture
@@ -100,7 +103,7 @@ graph TB
 | D10 | 利用者の選択かどうかは型 `SkinMemory` の腕で渡す | 真偽の引数だと、呼び手を読んでも意味が分からない |
 | D11 | 消えたシェルの行は消さない | 入れ直したシェルで履歴を使うため（要件 3.10）。1 行は 100 バイトに満たず、読むのは鍵の合う 1 行だけ |
 
-追加の範囲の判断（D12〜D20）は「追加の範囲」の節にある。
+追加の範囲の判断（D12〜D17）は「追加の範囲」の節にある。
 
 ### Technology Stack
 
@@ -108,8 +111,7 @@ graph TB
 |---|---|---|---|
 | 言語 | Rust 2024 | 全部 | 依存の追加なし |
 | 記憶 | `areka-sylphya`（SQLite） | 履歴の鍵 1 種 | 表の形は変えない |
-| 尋ねる画面 | 今の `alert.rs`（`TaskDialogIndirect`） | 推奨・削除・リセット | 警告のアイコンと「いいえ」を既定にした種類を足す |
-| ごみ箱 | OS の `IFileOperation`（`areka` の非公開の束縛） | バルーンの削除 | 外部クレートの追加 0 |
+| 尋ねる画面 | 今の `alert.rs`（`TaskDialogIndirect`） | 推奨・リセット | 警告のアイコンと「いいえ」を既定にした種類を足す |
 
 ## File Structure Plan
 
@@ -126,9 +128,7 @@ crates/areka-runtime/src/frame/switch_chain.rs        # シェルの段の後: �
 crates/areka-ghost/src/catalog_shell_balloon_tests.rs # シェルと推奨の読み手
 crates/areka/src/runtime_tests/frame/switch_dress_up_tests.rs  # 2 段の進み方（偽の返信・GPU なし）
 crates/areka/src/session_tests/dress_up_memory_tests.rs        # 履歴・前回のバルーン・着替えの後の再起動
-
-# 追加の範囲
-crates/areka-session/src/ask_desk.rs                  # 尋ねる机（同時に 1 つ・答えは UI のスレッドで受ける）
+crates/areka-session/src/ask_desk.rs                  # ここから追加の範囲。尋ねる机（同時に 1 つ・答えは UI のスレッドで受ける）
 crates/areka-session/src/ask_desk_tests.rs
 crates/areka-session/src/recommend.rs                 # 推奨から外れるかの判定・警告の文・前の答えの控え
 crates/areka-session/src/recommend_tests.rs
@@ -136,13 +136,6 @@ crates/areka-session/src/shell_balloon_switch_recommend_tests.rs  # 入口: 尋�
 crates/areka-session/src/ghost_reset.rs               # 消す鍵と残す鍵の表・消す手順・始める口
 crates/areka-session/src/ghost_reset_tests.rs
 crates/areka/src/session_tests/ghost_reset_boot_tests.rs  # リセットの後の起動が、記憶の無い起動と同じか
-crates/areka/src/balloon_delete/mod.rs                # 削除の窓口（調べる → 尋ねる → 確かめ直す → 移す）
-crates/areka/src/balloon_delete/judge.rs              # 消せるかの判定（純粋）
-crates/areka/src/balloon_delete/survey.rs             # 指しているゴーストとシェルを集める（背景）
-crates/areka/src/balloon_delete/recycle.rs            # IFileOperation（unsafe はここだけ）
-crates/areka/src/balloon_delete/{balloon_delete,judge,survey,recycle}_tests.rs  # 上の 4 つのテスト（mod.rs の分が balloon_delete_tests.rs）
-crates/areka/src/menu/delete_balloon_frame.rs         # 「バルーンを削除」の枠
-crates/areka/src/menu/delete_balloon_frame_tests.rs
 crates/areka/src/menu/reset_ghost_frame.rs            # 「このゴーストの設定を初めに戻す…」の葉
 crates/areka/src/menu/reset_ghost_frame_tests.rs
 ```
@@ -174,18 +167,13 @@ crates/areka/src/menu/reset_ghost_frame_tests.rs
 | ファイル（今の行数） | 変えること |
 |---|---|
 | `ghost/catalog.rs` | バルーンの `recommended_ghost_keys`。`ghost_at` を crate の外から呼べるようにする |
-| `session/alert.rs`（546） | `Dialog::Caution`（警告のアイコン・はい／いいえ・既定は「いいえ」）と `ask_caution`、行えなかった知らせ `tell_not_done` |
-| `session/shell_balloon_switch.rs` | 入口に推奨の判定、`SkinVerdict::Asking`、「はい」の後の入り直し、削除の間の断り |
-| `session/ghost_switch_entry.rs`（367）・`ghost_call.rs` | 削除の間の断り（`accept_switch` と `start_call` の先頭） |
-| `session/reload.rs`（847） | `ReloadInFlight::reset` と、起動の由来・シェルの引き継ぎ・面の控えの 3 か所の分かれ目。25 行以内。始める口は `ghost_reset.rs` に置く |
+| `session/alert.rs`（546） | `Dialog::Caution`（警告のアイコン・はい／いいえ・`nDefaultButton` は `IDNO`）と `ask_caution`、行えなかった知らせ `tell_not_done` |
+| `session/shell_balloon_switch.rs` | 入口に推奨の判定、`SkinVerdict::Asking`、「はい」の後の入り直し |
+| `session/reload.rs`（847） | `ReloadInFlight::reset` と、起動の由来・シェルの引き継ぎ・面の控えの 3 か所の分かれ目。`start_switch`・`own_switch` を crate の中へ開く。25 行以内。始める口は `ghost_reset.rs` に置く |
 | `session/ghost_switch_boot.rs`（469） | 窓を閉じた直後に `ghost_reset::erase_if_requested` を呼ぶ 1 行 |
-| `session/body_systems.rs` | 口 `balloon_delete_busy: fn(&World) -> bool` |
 | `runtime/skin_switch.rs` | `SkinVerdict::Asking` |
 | `areka/src/main.rs`（726） | 口の束と窓口の登録 |
-| `areka/src/menu/{mod,captions,icons,layout}.rs` | 枠 2 つ（`DeleteBalloon`・`ResetGhost`）。並びは「更新・インストール・置き場」のまとまりに削除、「設定・情報」のまとまりにリセット |
-| `areka/src/install/desk.rs`（795） | 次の書庫を渡す前に、削除の間なら待つ |
-| `areka/src/update/desk.rs`（839） | 受け付けの判定に、削除の間の断りを 1 つ足す |
-| `crates/tool-bindings/src/areka.txt`・`areka/src/bindings.rs` | `FileOperation`・`IFileOperation`・`SHCreateItemFromParsingName` と旗。生成し直す |
+| `areka/src/menu/{mod,captions,icons,layout}.rs` | 枠 1 つ（`ResetGhost`）。「設定・情報」のまとまりに置く |
 
 `SkinSwitchInFlight`・`SwapFinish::Shell`・`SwitchBuildRequest::Shell`・`BalloonInputs` を欄ごとに組むテストは、欄を足すだけの直しになる。`next_default_basis` を引くテスト 2 つ（`frame_switch_basis_tests.rs`・`frame_display_scaling_boot_test_support.rs`）は `use` の行を替える。引数 `running` を足すので、`boot_config_balloon_tests.rs`・`boot_config_roots_tests.rs`・`boot_config_last_resort_tests.rs`・`ghost_switch_balloon_tests.rs`・`crates/areka/src/session_tests/boot_config_input_tests.rs` の呼び出しも直す。満杯に近い `switch_finish_tests.rs`（956）・`switch_tests.rs`（934）には足さない。
 
@@ -326,7 +314,7 @@ stateDiagram-v2
 | 8.5 | 再起動 | Testing Strategy | — | — |
 | 8.6 | 決定論 | Testing Strategy | — | — |
 | 8.7 | 推奨の警告のテスト | Testing Strategy | — | — |
-| 8.8 | 削除のテスト | Testing Strategy | — | — |
+| 8.8 | 欠番（`balloon-delete`） | — | — | — |
 | 8.9 | リセットのテスト | Testing Strategy | — | — |
 | 9.1 | 切り替える前に尋ねる | RecommendCheck・AskDesk・SwitchEntry | `recommend_miss`・`ask` | 尋ねる流れ |
 | 9.2 | メニューと台本 | SwitchEntry | `request_skin_switch_with` | 尋ねる流れ |
@@ -340,19 +328,6 @@ stateDiagram-v2
 | 9.10 | 尋ねている間 | AskDesk | 背景のスレッド・`Asking` | 尋ねる流れ |
 | 9.11 | 答えを捨てる | AskDesk・SwitchEntry | `AskGround` | 尋ねる流れ |
 | 9.12 | 出せないとき | SwitchEntry | `Answer::NotShown` | — |
-| 10.1 | メニューの一覧 | DeleteBalloonFrame | `Frame::DeleteBalloon` | 削除の流れ |
-| 10.2 | 選べないバルーン | DeleteJudge | `judge` | — |
-| 10.3 | ゴーストの中 | DeleteJudge | `judge` | — |
-| 10.4 | 必ず尋ねる | BalloonDeleteDesk・AskDesk | `ask` | 削除の流れ |
-| 10.5 | 指しているものを挙げる | DesignatorSurvey | `designators_of` | 削除の流れ |
-| 10.6 | 指しているかの判定 | DesignatorSurvey・NamedSteps | `find_balloon*`・`same_root` | — |
-| 10.7 | ごみ箱へ移す | RecycleBin | `move_to_recycle_bin` | 削除の流れ |
-| 10.8 | 失敗のとき | RecycleBin・BalloonDeleteDesk | `RecycleError`・`tell_not_done` | 削除の流れ |
-| 10.9 | 間は始めない | BalloonDeleteDesk と 5 つの入口 | `balloon_delete_busy` | 削除の流れ |
-| 10.10 | 進んでいればやめる | BalloonDeleteDesk | `claim` | 削除の流れ |
-| 10.11 | 記憶は書かない | BalloonDeleteDesk | 書く処理を作らない | — |
-| 10.12 | 読み取りだけ・抑止 | DeleteBalloonFrame・BalloonDeleteDesk | `readonly::of`・`Answer::NotShown` | — |
-| 10.13 | 記録 | BalloonDeleteDesk | `balloon_deleted`・`balloon_delete_failed` | — |
 | 11.1 | メニューと確かめ | ResetGhostFrame・AskDesk | `Frame::ResetGhost` | リセットの流れ |
 | 11.2 | 消す値 | GhostReset | `reset_class` | リセットの流れ |
 | 11.3 | 残す値 | GhostReset | `reset_class` | — |
@@ -362,6 +337,8 @@ stateDiagram-v2
 | 11.7 | 消せないとき | GhostReset | `write_failure::fatal` | — |
 | 11.8 | 進んでいるとき | GhostReset | `request_ghost_reset` の判定 | — |
 | 11.9 | 読み取りだけ・抑止 | ResetGhostFrame・GhostReset | 同上 | — |
+
+要件 10 は欠番（`balloon-delete` へ移した）。
 
 ## Components and Interfaces
 
@@ -379,13 +356,9 @@ stateDiagram-v2
 | FrameSwitch | `runtime/frame/switch.rs` | 待ちと依頼と返信 | 5.5, 5.6 | seriko（P0） | State |
 | SwitchChain | `runtime/frame/switch_chain.rs`・`runtime/skin_switch.rs` | シェルの段の後を進め、締めくくる | 5.1, 5.2, 5.4, 5.7 | SwitchFinish（P0） | State, Event |
 | SwitchFinish | `runtime/frame/switch_finish.rs` | 片方ずつの後始末 | 3.1, 3.3, 3.4, 4.4, 5.3, 5.8 | `SessionHooks`（P0） | Service |
-| AskDesk | `session/ask_desk.rs`・`alert.rs` | 尋ねて、答えを UI のスレッドへ返す | 9.1, 9.10, 9.11, 10.4, 11.1 | `alert.rs`（P0） | State |
+| AskDesk | `session/ask_desk.rs`・`alert.rs` | 尋ねて、答えを UI のスレッドへ返す | 9.1, 9.10, 9.11, 11.1, 11.8 | `alert.rs`（P0） | State |
 | RecommendCheck | `session/recommend.rs`・`ghost/catalog.rs` | 推奨から外れるかの判定と文 | 9.1–9.5, 9.8, 9.9 | `find_balloon*`・`resolve_switch_target`（P0） | Service, State |
-| BalloonDeleteDesk | `areka/src/balloon_delete/mod.rs` | 削除の段を進める | 10.4, 10.8–10.13 | AskDesk・DesignatorSurvey・RecycleBin（P0） | State |
-| DeleteJudge | `areka/src/balloon_delete/judge.rs` | 消せるか | 10.2, 10.3 | `BasewareRoots`（P0） | Service |
-| DesignatorSurvey | `areka/src/balloon_delete/survey.rs` | 指しているゴーストとシェル | 10.5, 10.6 | BalloonKeyReaders（P0） | Batch |
-| RecycleBin | `areka/src/balloon_delete/recycle.rs` | ごみ箱へ移す | 10.7, 10.8 | `IFileOperation`（P0） | Service |
-| DeleteBalloonFrame・ResetGhostFrame | `areka/src/menu/` | メニューの枠 2 つ | 10.1, 10.12, 11.1, 11.9 | 上の窓口（P0） | — |
+| ResetGhostFrame | `areka/src/menu/reset_ghost_frame.rs` | メニューの葉 | 11.1, 11.9 | GhostReset・AskDesk（P0） | — |
 | GhostReset | `session/ghost_reset.rs`・`reload.rs`・`ghost_switch_boot.rs` | 記憶を消して起こし直す | 11.2–11.9 | sylphya・切り替えの道（P0） | Service, State |
 
 ### areka-ghost
@@ -581,6 +554,8 @@ pub struct ShellDone {
     pub declared: BTreeSet<usize>,
     pub shell_changed: ChangedNotice,
     pub started_at: Instant,
+    /// シェルの後始末が済んだ時刻（2 段の間の長さの起点）。
+    pub shell_finished_at: Instant,
     /// シェルの段を済ませた結線の置き場（`Weak::ptr_eq` で同じ結線かを見る）。
     pub wiring: Weak<Mutex<Option<SwapPayload>>>,
 }
@@ -610,7 +585,7 @@ pub struct BalloonSwap { pub assets: BalloonAssets, pub natives: SwapNatives }
 - 2 段目を頼むときに `cancel_pending` を呼ばない。呼ぶと、1 段目の確定から預かっている指令（`committed_held`）を捨てる。印は `Committed` のままなので、スコープの名指しは締めくくりまで預けられる。
 - 2 段目は、返信を見る前に `ShellDone.wiring` が今の結線と同じかを確かめる。違えば締めくくりを行わない。行うと、前のシェルのスコープを新しいゴーストに足し、知らせも新しいゴーストへ送ってしまう。
 - 2 段目の返信がそろえば、`remove_unkept` → `finish_balloon` → 標準の大きさ → `swap_balloon_sources` → `close_dress_up` の順に進む。返信の失敗では `error!(skin_switch_failed, stage=attach, kind=Balloon)` を残して `close_dress_up` へ進む。
-- `skin_switch_done` に欄 `balloon` を足す。値は `-`（続きなし）・`replaced`・`failed`・`skipped`（頼まなかった）。`since_commit_ms` は 1 段目の確定から測る。
+- `skin_switch_done` に欄 `balloon` を足す。値は `-`（続きなし）・`replaced`・`failed`・`skipped`（頼まなかった）。`since_commit_ms` は 1 段目の確定から測る。欄 `stage_gap_ms` は、シェルの後始末からバルーンの後始末までの長さで、続きが無ければ載せない。
 
 #### SwitchFinish
 - `next_default_basis`・`finish_shell`・`finish_balloon`・`record_memory`・`raise_changed` を移す。最初のタスクでは、動かすだけで中身を変えない。
@@ -618,7 +593,7 @@ pub struct BalloonSwap { pub assets: BalloonAssets, pub natives: SwapNatives }
 - `finish_balloon` は、呼び手が組んだ `SkinMemory` を受ける。
 - `finish_shell` が古いバルーンの値で配置を解き、`finish_balloon` が新しい値で解き直す。ふつうに 2 回切り替えたときと同じ計算になる。
 
-## 追加の範囲（要件 9〜11）
+## 追加の範囲（要件 9・11）
 
 ### 判断
 
@@ -628,11 +603,8 @@ pub struct BalloonSwap { pub assets: BalloonAssets, pub natives: SwapNatives }
 | D13 | 尋ねるのはプロセスで同時に 1 つ | 画面が重なると、どの答えがどの操作のものか分からない |
 | D14 | 推奨は受け付けの前に尋ね、「はい」で受け付けを初めからやり直す | 印を置いて待つと、答えが来るまでほかの切り替えも台詞の切れ目も止まる |
 | D15 | 台本の分だけ、（ゴースト・バルーン）の答えをプロセスの間だけ控える | 毎秒の台本が切り替えを命じても、画面が出続けない。ファイルには書かない |
-| D16 | 指しているものは背景で集める | ゴーストとシェルの数だけ `descript.txt` と `install.txt` を読む。UI で読むと止まる |
-| D17 | 確かめ直しから移し終わりまで、5 つの入口を断る | 消えかけのフォルダを次のバルーンに選ばせない。フォルダの名前を先に変える案は、ごみ箱から元の場所へ戻せなくなる |
-| D18 | ごみ箱は `IFileOperation` | 移せないドライブで黙って消さない旗を使える。ファイルを自分で消す案は戻せない |
-| D19 | リセットは「降ろす → 記憶を消す → 起こす」。今の切り替えの道に乗せる | 動いたまま 1 つずつ戻すと、位置・倍率・着せ替えの戻し方をそれぞれ書くことになる。起こし直せば、起動の鎖が全部を決める |
-| D20 | リセットの起動は、ふつうの起動（`BootOrigin::Plain`）にする | 読み直しの起動は知らせを送らないので、面の控えが無いと姿が出ない。控えると、前の着せ替えが残る。`OnBoot` を送れば、2 回目からの起動と同じに立つ |
+| D16 | リセットは「降ろす → 記憶を消す → 起こす」。今の切り替えの道に乗せる | 動いたまま 1 つずつ戻すと、位置・倍率・着せ替えの戻し方をそれぞれ書くことになる。起こし直せば、起動の鎖が全部を決める |
+| D17 | リセットの起動は、ふつうの起動（`BootOrigin::Plain`）にする | 読み直しの起動は知らせを送らないので、面の控えが無いと姿が出ない。控えると、前の着せ替えが残る。`OnBoot` を送れば、2 回目からの起動と同じに立つ |
 
 ### AskDesk
 
@@ -650,17 +622,19 @@ pub fn ask(
 pub fn is_asking(world: &World) -> bool;
 ```
 
-- `ask` は専用のスレッドで `alert::ask_caution` を呼び、答えを線で返す。`Input` の段の系が受け取り、席が在って同じゴーストで、終了が始まっていないときだけ `then` を呼ぶ。合わなければ `info!(ask_answer_dropped)` を 1 件残して捨てる。
+- `ask` は専用のスレッドで `alert::ask_caution` を呼び、答えを `wintf` の `waking_channel` で返す。ふつうの線では、画面が静かなときに答えを取り出す巡が来ない。`Input` の段の系が受け取り、席が在って同じゴーストで、終了が始まっていないときだけ `then` を呼ぶ。合わなければ `info!(ask_answer_dropped)` を 1 件残して捨てる。
 - 終了の待ちには登記しない。画面が出たままでも areka は終われる。
 - `then` は UI のスレッドだけが持ち、スレッドへは渡さない（`Send` を求めない）。
-- 抑止のときは画面を出さず、同じ道で `NotShown` を返す。
+- 抑止は `alert::alerts_suppressed` で見る（`AREKA_NO_ALERT` と、有界の自動終了の両方）。抑止のときは画面を出さず、同じ道で `NotShown` を返す。
+- 画面を出す口は `AskDesk` の欄 `show: fn(&Question) -> Answer` に持ち、テストは偽の口に差し替える。既定の口は、`cfg!(any(test, feature = "test-support"))` の組み立てでは画面を出さずに `NotShown` を返す。入口のテストが推奨の指定に当たっても、本物の画面で止まらない（前例は `runtime_guide.rs` の `dialog_suppressed`）。
+- 行えなかった知らせ `tell_not_done` も、抑止を同じ口で見て、背景のスレッドで出す。
 
 ### 推奨の警告
 
 ```rust
-/// 推奨から外れた理由。どちらも無ければ外れていない。
+/// 推奨から外れた理由（書かれた値のまま）。どちらも無ければ外れていない。
 pub(crate) struct RecommendMiss {
-    /// ゴーストの推奨バルーン（見つかれば名前、無ければ書かれた値）。外れていなければ空。
+    /// ゴーストの推奨バルーン。外れていなければ空。
     pub by_ghost: Vec<String>,
     /// バルーンの推奨ゴースト。同上。
     pub by_balloon: Vec<String>,
@@ -668,15 +642,16 @@ pub(crate) struct RecommendMiss {
 pub(crate) fn recommend_miss(
     ghost: &GhostEntry, balloon: &BalloonEntry,
     from_ghost: &RecommendedBalloonKeys, from_balloon: &RecommendedGhostKeys,
-    balloons: &[BalloonEntry], ghosts: &[GhostEntry],
 ) -> Option<RecommendMiss>;
+/// 警告に出す名前（見つかれば名前、無ければ書かれた値）。外れたときだけ一覧を読む。
+pub(crate) fn recommend_names(roots: &BasewareRoots, ghost_dir: &Path, miss: &RecommendMiss) -> RecommendMiss;
 ```
 
 - **当たりの判定**: 選んだバルーン 1 つだけの一覧に `find_balloon`・`find_balloon_by_name` を当てる。今のゴースト 1 つだけの一覧に、フォルダ名の比べと `resolve_switch_target` を当てる。1 つだけの一覧で見るので、同じ名前のバルーンが 2 つあっても、どちらも推奨どおりになる。`ghost-uuid` の後は UUID も当たる。
-- 全体の一覧（`balloons`・`ghosts`）は、警告に出す名前を引くためだけに使う。
+- 全体の一覧は、外れて尋ねるときに `recommend_names` が初めて読む。推奨どおりの選択では、全部のゴーストの `descript.txt` を UI のスレッドで読まない。自動のときの記録は、書かれた値のまま残す。
 - **今のゴースト**は席のフォルダから `ghost_at` で読む。起動の引数で直に渡したゴーストにも使える。
 - **入口の順**: 切り替え先を決める → 推奨の判定（種別がバルーンで、使用中と違うときだけ）→ `update_yield`（`network-update-canon-order` の後）→ `accept_skin_with`。推奨から外れれば `ask` を呼び、`SkinVerdict::Asking` を返す。
-- **入り直し**: 「はい」と `NotShown` では、決まっていた `SkinCandidate` のフォルダを `SkinSpec::Folder` で指し、推奨の判定だけを飛ばして入口を初めから通る。更新中などの断りは、その時点の状態で掛かる。消えていれば今の `skin_switch_unknown` になる。
+- **入り直し**: 「はい」と `NotShown` では、決まっていた `SkinCandidate` のフォルダを `SkinSpec::Folder` で指し、推奨の判定だけを飛ばして入口を初めから通る。出どころ（`SkinOrigin`）は元の要求のものを渡す。インストール中に断られるのはメニューの要求だけなので、替えると判定が変わる。更新中などの断りは、その時点の状態で掛かる。消えていれば今の `skin_switch_unknown` になる。
 - **前の答え**: `AnsweredPairs`（ゴーストのフォルダ・バルーンのフォルダ → はい／いいえ）を World に置く。出どころが台本のときだけ読み書きする。`NotShown` は控えない。
 - **自動のとき**: 起動の鎖・ゴーストの切り替え・`decide_dress_up` は、決まった後に `recommend_miss` を呼び、外れていれば `info!(recommend_mismatch_followed, route, balloon, by_ghost, by_balloon)` を 1 件残す。
 
@@ -696,60 +671,6 @@ sequenceDiagram
     Desk->>Entry: re enter with chosen folder on yes
 ```
 
-### バルーンの削除
-
-```rust
-/// 消せない理由（`None` なら消せる）。
-pub(crate) enum KeepReason { InUse, Alias, DefaultBalloon, TemporaryRoot, BesideExe, Junction, Unknown }
-pub(crate) fn judge(
-    roots: &BasewareRoots, exe_dir: Option<&Path>, ghost_dir: &Path,
-    balloon: &BalloonEntry, in_use: &[PathBuf],
-) -> Option<KeepReason>;
-
-/// 指しているゴーストかシェル。
-pub(crate) struct Designator { pub ghost: String, pub shell: Option<String>, pub how: DesignatedAs }
-pub(crate) enum DesignatedAs { Recommended, Standard, Companion }
-pub(crate) fn designators_of(roots: &BasewareRoots, balloon_dir: &Path) -> Vec<Designator>;
-
-pub(crate) enum RecycleError { ComInit(String), Refused(String), Aborted, Left(PathBuf) }
-/// 前提: 呼ぶスレッドで COM（STA）を初期化済み。`Ok` ならフォルダはもう無い。
-pub(crate) fn move_to_recycle_bin(dir: &Path) -> Result<(), RecycleError>;
-```
-
-**判定**: フォルダの親が、並びの根の `balloon\` か今のゴーストの `balloon\` のどちらかと `same_root` で合うことを確かめ、合わなければ `Unknown` で断る。使用中は全部の席の `current.balloon.dir` と `same_root` で比べる。`BesideExe` は今の `plan_copy` が `Copy` を返すことで見る（利用者ごとの置き場を使っているときだけ起きる）。`DefaultBalloon` はフォルダ名が `DEFAULT_BALLOON_FOLDER` と同じかで見る。
-
-**指しているものの集め方**: `list_ghosts` のゴーストごとに `balloons_for` を引き、次の指定をそれぞれ `find_balloon`・`find_balloon_by_name` で引いて、消すフォルダと同じ場所ならその名前を載せる。
-
-- ゴーストの推奨の 2 つ・標準の 2 つ・同梱の最初の 1 個。
-- `shells_for`（隠しを含む）の各シェルの標準の 2 つと同梱の最初の 1 個。
-
-段の先後は見ない。上の段に別の指定が在っても、書かれていれば「指している」と数える。フリーシェルは全部のゴーストで見えるので、シェルのフォルダで重なりを除き、1 回だけ載せる（ゴーストの名前は付けない）。
-
-```mermaid
-stateDiagram-v2
-    [*] --> Idle
-    Idle --> Surveying: menu
-    Surveying --> Asking: designators
-    Asking --> Idle: no or not shown
-    Asking --> Deleting: yes and claimed
-    Asking --> Idle: claim refused and told
-    Deleting --> Idle: done or failed and told
-```
-
-- **確かめ直し（`claim`）**: UI のスレッドで、`judge` をもう一度通し、どの席にも切り替え・読み直し・呼び出しが無く、更新とインストールが忙しくないことを見る。通れば段を `Deleting` にする。同じ関数の中で行うので、間に別の操作は入らない。
-- **断る入口**（`balloon_delete_busy` が真の間）: `request_skin_switch_with`・`accept_switch`・`start_call` は `warn!(balloon_deleting)` を残して今の `Busy` を返す。インストールの机は、次の書庫を渡さずに待つ。更新の受け付けは断る。
-- **ごみ箱**: 専用のスレッドを STA で初期化し、`IFileOperation` に `FOF_NOCONFIRMATION`・`FOF_SILENT`・`FOF_NOERRORUI`・`FOF_WANTNUKEWARNING`・`FOFX_RECYCLEONDELETE`・`FOFX_EARLYFAILURE` を付けて 1 つのフォルダを渡す。ごみ箱へ移せないときは OS が自分で尋ねる見込みで、測定 8 で確かめる。終わりの値と `GetAnyOperationsAborted` を見た後、フォルダが残っていないことを自分でも確かめる。
-- **知らせ**: 失敗したときと `claim` で断ったときは、`tell_not_done` で題と理由を出す。成功は知らせない。次にメニューを開くと一覧から消えている。
-- **途中の終了**: `Deleting` は終了の待ち（`WorkGate`）に登記し、移し終わるまで今の上限の時間だけ待つ。
-- **別の areka**: 同じ置き場を使う別のプロセスの使用中は見えない。使っているファイルがあれば OS が断り、`Left` になる。
-
-| 出来事 | 記録 |
-|---|---|
-| 選べない理由 | `debug!(balloon_delete_kept, reason)` |
-| 済んだ | `info!(balloon_deleted, dir, designators)` |
-| 失敗 | `error!(balloon_delete_failed, dir, reason, left)` |
-| 確かめ直しで断った | `warn!(balloon_delete_refused, reason)` |
-
 ### 設定のリセット
 
 | 記憶の鍵 | 範囲 | リセット | 理由 |
@@ -768,7 +689,7 @@ pub(crate) enum ResetClass { Clear, Keep }
 pub(crate) fn reset_class(key: PersistKey) -> ResetClass;
 pub enum ResetVerdict { Started, Refused(&'static str) }
 pub fn request_ghost_reset(world: &mut World, seat: GhostSeatId) -> ResetVerdict;
-/// 降ろした後・起こす前に呼ぶ。リセットでなければ何もしない。
+/// 降ろした後・起こす前に呼ぶ。リセットでなければ何もしない（`reload::own_switch` を通して見る）。
 pub(crate) fn erase_if_requested(world: &World, seat: GhostSeatId, ghost_dir: &Path) -> Result<(), PersistFailure>;
 ```
 
@@ -787,7 +708,8 @@ sequenceDiagram
     Boot->>Boot: decide shell balloon position zoom
 ```
 
-- **始める**: 今の読み直しの判定（切り替え・読み直しが無い）に、更新・インストール・削除が忙しくないことを足す。`ReloadInFlight` に `reset: true` を付け、今の `start_switch` の道で頼む。台詞の切れ目は kanade が待つ。
+- **始める**: 今の読み直しの判定（切り替え・読み直しが無い）に、更新・インストールが忙しくないことを足す。断ったら `tell_not_done` で知らせる。`ReloadInFlight` に `reset: true` を付け、今の `start_switch` の道で頼む（`reload.rs` の私有なので、crate の中へ開く）。台詞の切れ目は kanade が待つ。
+- **印の見方**: `erase_if_requested` と、`reset` で分かれる 3 か所（由来・シェルの引き継ぎ・面の控え）は、どれも `own_switch` を通して見る。印だけを見ると、ほかの切り替えに追い越されたときに、頼まれていない切り替えで記憶を消しうる。
 - **消す**: `take_down` は実行系の番人が書きを片づけて止まるまで待つので、消した後に古い値が書かれることは無い。`try_load_scope` で今在る鍵を全部読み、`Clear` のものだけを `remove_scope_keys` へ 1 回で渡す。シェルごとの履歴も、今在る行がそのまま出てくるので、シェルの一覧から鍵を作り直さない。消えたシェルの行も消える。
 - **失敗**: 消せなければ、名簿を書けないときと同じく予約を下ろして `write_failure::fatal` へ渡す。読めなければ（`None`）`error!(ghost_reset_memory_unreadable)` を残し、何も消さずに起こす。
 - **起こす**: リセットのときは、引き継ぐシェル（`shell_to_reload`）と面の控え（`carries_shell_state`）を無しにし、由来を `BootOrigin::Plain` にする。記憶が無いので、シェルは既定、バルーンは推奨 → 既定のシェルの標準 → ゴーストの標準の順になる。位置は、記憶の無い起動と同じに SHIORI の答えと `descript.txt` から決まる。
@@ -801,10 +723,8 @@ sequenceDiagram
 | 場面 | 題 | 本文に載せること |
 |---|---|---|
 | 推奨 | 推奨と違うバルーンです | 選んだバルーン・今のゴースト・外れた側・推奨の一覧・「切り替えますか？」 |
-| 削除（指定なし） | バルーンを削除します | 名前・フォルダ・「ごみ箱へ移します。よろしいですか？」 |
-| 削除（指定あり） | 使われる予定のバルーンです | 上に加えて、指しているゴーストとシェル（5 つまで・残りは数）と、どの指定か |
 | リセット | このゴーストの設定を初めに戻します | ゴーストの名前・消える物・残る物・「ゴーストを起こし直します。よろしいですか？」 |
-| 行えなかった | 削除できませんでした／初めに戻せませんでした | 理由 |
+| 行えなかった | 設定を初めに戻せませんでした | 理由 |
 
 ## Data Models
 
@@ -853,23 +773,17 @@ sequenceDiagram
 
 | ファイル | 確かめること | 要件 |
 |---|---|---|
-| `ask_desk_tests` | 偽の画面で、同時に 1 つ。席が降りた・ゴーストが替わった・終了が始まったときに答えを捨てる。抑止で `NotShown` | 9.10–9.12, 8.7 |
+| `ask_desk_tests` | 偽の画面で、同時に 1 つ。席が降りた・ゴーストが替わった・終了が始まったときに答えを捨てる。抑止（`AREKA_NO_ALERT`・有界の自動終了）で `NotShown`。既定の口がテストの組み立てで画面を出さない | 9.10–9.12, 8.7 |
 | `recommend_tests` | 両方の側。`.path` だけ・名前だけ・両方で片方に当たる・入っていない指定・空の値。同じ名前のバルーン 2 つ。両方に外れて 1 回。一覧の名前 | 9.1, 9.3–9.5, 8.7 |
-| `shell_balloon_switch_recommend_tests` | メニュー・台本・`random`・`lastinstalled` で尋ねる。使用中と同じ・読み直し・着替えでは尋ねない。「はい」で同じフォルダへ入り直し、更新中なら断る。「いいえ」で依頼・記憶・イベントが 0。台本の 2 回目は尋ねず、メニューの 2 回目は尋ねる。出せないときは切り替わる | 9.2, 9.6–9.9, 9.12, 8.7 |
+| `shell_balloon_switch_recommend_tests` | メニュー・台本・`random`・`lastinstalled` で尋ねる。使用中と同じ・読み直し・着替えでは尋ねない。「はい」で同じフォルダへ元の出どころのまま入り直し、更新中なら断る（インストール中はメニューだけ断る）。推奨どおりの選択では全体の一覧を読まない。「いいえ」で依頼・記憶・イベントが 0。台本の 2 回目は尋ねず、メニューの 2 回目は尋ねる。出せないときは切り替わる | 9.2, 9.6–9.9, 9.12, 8.7 |
 | `boot_config_shell_balloon_tests`（上の表のファイル） | 自動で外れたときの記録が 1 件 | 9.8 |
-| `judge_tests` | 消せない 7 種類と、ゴーストの中・根・zip の形の `areka.exe` の隣が消せること | 10.2, 10.3, 8.8 |
-| `survey_tests` | 推奨・標準・同梱、シェル（隠し・フリーシェル）。ゴーストの中の同じ名前が先に当たるゴーストでは、根のものを指していないと数える | 10.5, 10.6, 8.8 |
-| `balloon_delete_tests` | 偽のごみ箱で段の進み方。「いいえ」・抑止・確かめ直しの断り・失敗・部分的に残る。間は 5 つの入口が断るか待つ。記憶が変わらない。戻したフォルダを履歴がまた使う | 10.4, 10.7–10.13, 8.8 |
-| `recycle_tests` | 一時フォルダの本物のフォルダを 1 つ移し、元の場所から消えること。無いフォルダは `Err` | 10.7, 10.8 |
-| `delete_balloon_frame_tests`・`reset_ghost_frame_tests` | 並び・選べる条件・読み取りだけで灰色 | 10.1, 10.12, 11.1, 11.9 |
-| `ghost_reset_tests` | 全部の鍵の分け方。偽の置き場で、消す鍵が全部消え、残す鍵とほかのゴーストの記憶が残る。書けない・読めない。進んでいるときの断り | 11.2–11.4, 11.7–11.9, 8.9 |
+| `reset_ghost_frame_tests` | 並び・選べる条件・読み取りだけで灰色・断りの知らせ | 11.1, 11.8, 11.9 |
+| `ghost_reset_tests` | 全部の鍵の分け方。偽の置き場で、消す鍵が全部消え、残す鍵とほかのゴーストの記憶が残る。書けない・読めない。進んでいるときの断り。ほかの切り替えに追い越されたときに何も消さない | 11.2–11.4, 11.7–11.9, 8.9 |
 | `ghost_reset_boot_tests` | リセットの後のシェル・バルーン・位置・倍率が、同じ材料で記憶の無い起動と同じ。`OnBoot` が 1 回で、`OnFirstBoot`・`OnGhostChanged` は 0。開いている設定の窓の値 | 11.5, 11.6, 8.9 |
-
-`recycle_tests` は本物のごみ箱に小さいフォルダを 1 つ残す。画面を出さず、名前は毎回替える。
 
 今の着替えのテストには、ゴーストに標準バルーンが在る材料を使うものがある。新しい順ではバルーンも替わるので、期待する値を直すものが出る。実装のときに 1 件ずつ、要件 2.1 による変化かを確かめてから直す。
 
-## SSP で測る 8 点（実装の最初のタスク）
+## SSP で測る 6 点（実装の最初のタスク）
 
 下の答えは要件の決定に基づく仮のもので、SSP では確かめていない。最初のタスクで測り、結果を `research.md` に書く。違えば、要件・この設計・コードを SSP に合わせる。
 
@@ -879,11 +793,10 @@ sequenceDiagram
 | 2 | シェルの `descript.txt` と同梱が違うバルーンを指すとき | `descript.txt` が先（要件 1.1） | `balloon_choice.rs` の `steps` の並び |
 | 3 | 履歴の無いシェルを着たまま終了し、次に起動したときのバルーン | 前回のバルーン（要件 4.1） | `boot_resolve.rs` の `resolve_balloon` で、`LastBalloon` を並べる位置 |
 | 4 | 今のシェルを `\![change,shell]` で指したとき | 決め直さない（要件 6.1） | `shell_balloon_switch.rs` の `same_root` の条件 1 つ |
-
 | 5 | 推奨の警告が出る操作・選べる答え・入っていない指定・2 つの鍵 | メニューと台本で出る。はい／いいえ。入っていなくても出る。どちらかに当たればよい（要件 9.2〜9.4・9.8） | 操作は `shell_balloon_switch.rs` の出どころの条件。指定は `recommend.rs` の `recommend_miss` |
-| 6 | 指定の無いバルーンの削除で確認が出るか・シェルの標準と同梱も対象か | areka はどちらでも尋ね、シェルと同梱も挙げる（要件 10.4・10.5） | `survey.rs` の指定の一覧。必ず尋ねることは、違っても変えない |
-| 7 | 設定のリセットの入口・消える値・残る値・イベント | ゴーストごと。履歴と見た目の値を消し、回数は残す。`OnBoot`（要件 11.2・11.3・11.6） | `ghost_reset.rs` の `reset_class` と由来 |
-| 8 | Windows: ごみ箱の無いドライブと、使用中のファイルがあるとき（要件 10.7・10.8） | 前者は OS が尋ねる。後者は 1 つも移さずに失敗する | `recycle.rs` の旗。黙って完全に消す旗しか無ければ、そのドライブのバルーンを `judge` で断る |
+| 6 | 設定のリセットの入口・消える値・残る値・イベント | ゴーストごと。履歴と見た目の値を消し、回数は残す。`OnBoot`（要件 11.2・11.3・11.6） | `ghost_reset.rs` の `reset_class` と由来 |
+
+5 と 6 は、要件の「追加の範囲で決めたこと」の A2（台本でも尋ねる）・A3（自動で外れたときは尋ねない）・A4（入っていない指定でも尋ねる）・A9（リセットの範囲）を含む。承認済みの答えでも、SSP が違えば SSP に合わせて直す。
 
 どの答えでも、型とファイルの分け方は変わらない。5 で、着替えや起動のときにも尋ねると分かれば、答えを待つ間の見せ方を開発者に相談する。
 
@@ -902,13 +815,16 @@ sequenceDiagram
 | `seriko-missing-surface-default` | `split` のシェルの腕 | あちらは `fallback` の欄、こちらは `next_balloon` の欄だけを触る |
 | `balloon-canon-residue` | `SerikoReplace::Balloon` の `policies`・`finish_shell` の後の向きの相・遅れて届いた面の扱い | この spec の 2 段目は `finish_shell` の後、同じフレームで頼む。向きの相は、切り替えが `Committed` の間はスコープの印を残すだけにし、材料を送らない。送ると、古いバルーンの語で作った材料が、バルーンの依頼の後に seriko へ届く。遅れて届いた面を捨てない判定は、2 段目も `kind=Shell` のままなので、`kind` でなく `Committed` を見る。2 段目の荷物の `policies` は、**新しいシェルの既定の面と側**（左右と台本の向き）に、新しいバルーンの語を合わせて組む。前のシェルの材料は使わない（あちらの設計の「Revalidation Triggers」の約束）。2 段目は `finish_shell` の後に頼むので、新しいシェルの値がそろっている。後に着地した側が合わせる |
 | `network-update-canon-order` | `resolve_balloon` の段 3・4 を抜き出す `declared_balloon`・入口の `update_yield` | `declared_balloon` は `pick_named(ghost_steps)` で作る。履歴・推奨・シェルの指定は、更新の対象を選ぶ所へ入れない。入口の順は、切り替え先を決める → `update_yield` → `decide_dress_up` → `accept_skin_with`。後に着地した側が合わせる |
-| `network-update-canon-order` | `update_refuses_switch`・更新の受け付け・`reload.rs`（追加の範囲） | 削除の間の断りは、更新の判定と別の口 `balloon_delete_busy` で行う。更新の受け付けは、手で頼んだものも自動のものも、始める条件に「削除の間でない」を足す。`ReloadInFlight::reset` は、更新の読み直しの終わりの知らせとは独立。`areka.update.*` の鍵は areka 全体の値なので、`reset_class` では残す |
+| `network-update-canon-order` | `update_refuses_switch`・`reload.rs`（追加の範囲） | リセットを始める判定は `update_busy` を見る。あちらが判定を分けた後は、「更新が動いているか」を答える方を使う。`ReloadInFlight::reset` は、更新の読み直しの終わりの知らせとは独立。`areka.update.*` の鍵は areka 全体の値なので、`reset_class` では残す |
 | `ghost-material-metadata` | `PersistKey::ActorSwap`（追加の範囲） | ゴーストの記憶に入る利用者の選択なので、`reset_class` では消す。後に着地した側が腕を足す |
 | `ghost-uuid` | 推奨の判定（追加の範囲） | `recommended.ghost` は `resolve_switch_target`、`recommended.balloon` は `find_balloon_by_name` で引くので、UUID もそのまま当たる。テストは後に着地した側が足す |
-| `script-impact-tiers` | 尋ねる画面 | あちらは brief だけ。同意の窓は WinUI を待つ形で、`AskDesk` を使う約束はしない。台本の切り替えで、あちらの同意と推奨の警告が 2 回出ないように、後に着地した側が順を決める |
+| `balloon-delete` | `AskDesk`・読み手・鎖の引数・切り替えの入口・`request_ghost_reset` | この spec が先に着地する。削除の間の断りは、あちらが入口（シェルとバルーンの切り替え・ゴーストの切り替え・読み直し・呼び出し・インストール・更新）とリセットの判定に後から足す。鎖の引数 `running` も、あちらが「候補から外すフォルダ」と合わせて 1 つの型にまとめる。この spec は、そのための口や欄を先に作らない |
+| `script-impact-tiers` | なし | あちらは段の表と記録だけで、タグを止めない。推奨の警告は段を見ない |
+| `script-consent-window` | 尋ねる画面 | 同意の窓は WinUI を待つ形で、この spec は `AskDesk` を使う約束をしない。`\![change,balloon]` で同意と推奨の警告が続けて出ないように、後に着地した側が順を決める |
+| `audit-app-leftovers`・`timer-raise-directives` | `ghost_switch_boot.rs` の `take_down`（引数と中身） | この spec が触るのは、`switch_to` の中の窓を閉じた後の 1 行と、`boot_into` のバルーンを決める 1 行だけ。どちらが先でもよい。予約の片付け（`settle_for_restart`）は `take_down` の中なので、記憶を消すより前に済む |
 | `reactor-compact-settings` | 設定の窓 | 触らない（リセットの入口はメニュー） |
 | `audit-app-leftovers` | `areka/src/menu/`・`install/` のテストの記録の濾し方 | 新しいテストは初めから共有の `events_named`・`count_event` を使う |
-| `double-boot-guard` | 別の areka が使うバルーンの削除 | この spec は、別のプロセスの使用中を調べない |
+| `double-boot-guard` | `alert.rs` | あちらは場面 `AlertScene` を、こちらは種類 `Dialog` と口を足す |
 | `shell-tooltip` | `SwapFinish::Shell`・`accept_skin_with`・`finish_shell` | 欄は互いに独立（`tooltips` と `next_balloon`） |
 | `network-update-canon-order`・`ghost-material-metadata` | `persist/mod.rs`・`keytable.rs`・`alert.rs` | 別々の鍵を足すだけ |
 | `install-package-type`・`property-catalog-lists`・`ghost-material-metadata` | `resolve_boot_with`・`catalog.rs` | 触る関数が違う。`resolve_boot_with` でこちらが変えるのは、最後の手段を呼ぶ 1 行の引数だけ |
@@ -928,10 +844,9 @@ sequenceDiagram
 
 | ファイル | 変えること | 要件 |
 |---|---|---|
-| `doc/COMPAT_ARCHITECTURE.md` §8 | 「推奨の警告」「バルーンの削除」「設定のリセット」の 3 行を足す。「メッセージボックスを出さない」決まりとの線引き（操作の前に尋ねる画面と、削除・リセットを行えなかった知らせだけ）も書く | 7.6 |
-| `dist/README.txt`（かマニュアルの章） | メニューの 2 項目、推奨の警告、消せないバルーンとごみ箱からの戻し方、リセットで消える物と残る物 | 7.7 |
-| `doc/freeshell.md` | 標準の指定でも削除のときに警告が出ることと、推奨をむやみに書かないこと | 7.8 |
-| `.kiro/steering/tech.md` | 束縛の節に、ごみ箱の `IFileOperation` を `areka` の束縛で呼ぶことを 1 行足す（完了のとき） | — |
+| `doc/COMPAT_ARCHITECTURE.md` §8 | 「推奨の警告」「設定のリセット」の 2 行を足す。「メッセージボックスを出さない」決まりの例外（操作の前に尋ねる画面と、リセットを行えなかった知らせ）も書く | 7.6 |
+| `dist/README.txt`（かマニュアルの章） | メニューの「このゴーストの設定を初めに戻す…」、推奨の警告、リセットで消える物と残る物 | 7.7 |
+| `doc/freeshell.md` | 推奨の指定では、ほかのバルーンを選ぶたびに警告が出ることと、推奨をむやみに書かないこと | 7.8 |
 
 **台帳の持ち主**: `owner` と `owner_count` の登記は、実装を始めるときに行う。
 
@@ -944,7 +859,7 @@ sequenceDiagram
 
 ## 作る順
 
-1. 測定 8 点。
+1. SSP の測定 6 点。
 2. `frame/switch.rs` から後始末を動かす（中身は変えない）。
 3. 鍵と読み手（`areka-sylphya`・`areka-ghost`）。
 4. 段の一覧と起動の鎖、記録しない問い。
@@ -953,24 +868,24 @@ sequenceDiagram
 7. 尋ねる机と `alert.rs` の種類。
 8. 推奨の警告。
 9. 設定のリセット（5 の後）。
-10. バルーンの削除: 束縛とごみ箱 → 判定と調べ → 窓口と 5 つの入口 → メニュー。
+10. **2 段の間の長さを実機で測る**（6 の後）。バルーンも替わる着替えをリリースの組み立てで 10 回以上行い、`stage_gap_ms`・`since_commit_ms`・入口の `elapsed_ms` を `research.md` に書き、目でも見る。新しいシェルと古いバルーンの組が見て分かるなら、完了にする前に開発者へ報告し、同時に替える形（X2）をこの spec で作るかを決めてもらう。
 11. 文書と台帳。
 
-3〜5 と、6 の資産づくりは別々のファイルなので並べられる。8・9・10 は 7 の後なら並べられる（`shell_balloon_switch.rs` と `menu/` の表だけが重なる）。
+3〜5 と、6 の資産づくりは別々のファイルなので並べられる。8 と 9 は 7 の後なら並べられる。
 
-**タスクの見積もり: 32 前後（29〜35）**。1 本の spec の上限 30 を超えうる。
+**タスクの見積もり: 25〜28**。1 本の spec の上限 30 に収まる見込みである。
 
 | まとまり | 見込み |
 |---|---|
-| 測定 | 1 |
+| SSP の測定 | 1 |
 | 着替え・履歴・起動（要件 1〜6） | 12 |
+| 2 段の間の長さの測定 | 1 |
 | 尋ねる机 | 1 |
-| 推奨の警告（要件 9） | 4 |
-| バルーンの削除（要件 10） | 7 |
-| 設定のリセット（要件 11） | 4 |
-| 文書と台帳（要件 7） | 3 |
+| 推奨の警告（要件 9） | 4〜5 |
+| 設定のリセット（要件 11） | 4〜5 |
+| 文書と台帳（要件 7） | 2〜3 |
 
-上限に合わせて範囲を削ることはしていない。分けるなら、要件 10 がいちばん独立している。使うのは読み手と尋ねる机だけで、着替えの相に触らない。分けるかどうかは開発者が決める（要件の A11）。
+2 段の間が目立ち、X2 をこの spec で作ると決まったときは、この見込みの外になり、30 を超えうる。
 
 ## Performance
 
@@ -981,10 +896,9 @@ sequenceDiagram
 - **見た目の変化**: ゴーストに標準バルーンが在ると、何も指定の無いシェルへの着替えでも、バルーンがそれに替わる。前の版で選んだバルーンは履歴に写さないので、最初の着替えで替わりうる。要件で決めた動きで、利用者向けの説明に書く。
 - **2 段の間**: 新しいシェルと古いバルーンが数フレーム並ぶ。実機で目立てば、この spec を完了にする前に開発者へ報告し、1 つの荷物で同時に替える案（research.md の X2）をこの spec で作るかを決めてもらう。
 - **片方だけの切り替えにも触れる**: イベントを送る時が `settle_after_switch` の後に動く。今のテストを残して、数と順が変わらないことを確かめる。
-- **削除**: 取り消せない操作に近い。必ず尋ねる・ごみ箱へ移す・確かめ直す・親フォルダを照らす、の 4 つで守る。ごみ箱の無いドライブの動きは測るまで分からない。
 - **リセット**: 消した記憶は戻せない。尋ねる画面に消える物を全部挙げる。
 - **推奨の警告**: 推奨を書いたゴーストでは、バルーンを選ぶたびに出る。ukadoc も「みだりに指定しないこと」と書く。
-- **未確認**: 組み立てとテストの全部、測定の 8 点、上の 2 つの時間、`IFileOperation` の旗の組み合わせ。
+- **未確認**: 組み立てとテストの全部、SSP の 6 点、入口の読みと 2 段の間の時間。
 
 ## 設計の話し合いで決めたこと
 
@@ -998,3 +912,5 @@ sequenceDiagram
 | 4 | 片方だけの切り替えも、`settle_after_switch` の後にイベントを送る | 今の位置を保つ。流れが 2 本になる |
 | 5 | エイリアスのシェルと、同じ名前のゴーストの中のシェルは、履歴を分ける | 名前で共有する。作者の試しの選択が普段の記憶に混ざる |
 | 6 | 着替えの前に、記憶の書きを UI のスレッドで最大 1 秒待つ | 待たない。直前の選択を見落とすことがある |
+
+同じ日に、開発者が「分けてダイアログも可」と決めた。これにより、バルーンの削除（要件 10）を spec `balloon-delete` へ移し、操作の前に尋ねる画面と行えなかった知らせにダイアログを使うことを確定した。
