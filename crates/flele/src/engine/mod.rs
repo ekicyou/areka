@@ -14,6 +14,7 @@ mod sound;
 use std::sync::mpsc::Sender;
 
 use crate::output::OutputEvent;
+use crate::status::Snapshot;
 use crate::stream::ReaderEvent;
 use crate::types::{Bus, Ducking, Error, Fade, PlayRequest, SeekTo, SoundId};
 
@@ -74,6 +75,9 @@ pub(crate) enum Command {
     SetMasterVolume(f32),
     SetMasterMuted(bool),
     SetDucking(Ducking),
+    Status {
+        reply: ReplySender<Snapshot>,
+    },
 }
 
 /// 命令の答えを 1 回だけ送る口。答えずに手放すことは「閉じている」を表す。

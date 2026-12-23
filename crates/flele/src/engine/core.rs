@@ -24,6 +24,9 @@ mod seek_tests;
 #[cfg(test)]
 #[path = "core_sound_tests.rs"]
 mod sound_tests;
+#[cfg(test)]
+#[path = "core_status_tests.rs"]
+mod status_tests;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -37,6 +40,7 @@ use super::gain::{Level, Ramp};
 use super::sound::SoundEntry;
 use super::{Command, Msg};
 use crate::output::{Output, OutputError, OutputEvent, OutputEventSender, OutputFactory};
+use crate::status::Snapshot;
 use crate::stream::{ReaderEvent, ReaderEventSender, ReaderSpawner};
 use crate::types::{Bus, EndReason, Error, Notice, SoundId};
 
@@ -180,6 +184,25 @@ impl Core {
             Command::SetMasterVolume(volume) => self.master.status.volume = volume,
             Command::SetMasterMuted(muted) => self.master.status.muted = muted,
             Command::SetDucking(ducking) => self.duck.settings = ducking,
+            Command::Status { reply } => reply.send(Ok(self.snapshot())),
+        }
+    }
+
+    /// 今の時刻の状態。何も書き換えない。
+    fn snapshot(&self) -> Snapshot {
+        let output = self.output.as_deref();
+        Snapshot {
+            time: self.now,
+            master: self.master.status,
+            buses: self.buses.each_ref().map(|level| level.status),
+            duck: self.duck.ratio.value(self.now),
+            // 番号の大きい音ほど新しい。
+            sounds: self
+                .sounds
+                .iter()
+                .rev()
+                .map(|(&id, sound)| sound.status(id, output, self.now))
+                .collect(),
         }
     }
 

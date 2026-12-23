@@ -17,6 +17,7 @@ use crate::stream::{
 };
 use crate::types::{
     EndReason, Error, Fade, FailureKind, Notice, PlayRequest, Position, SeekTo, SoundId,
+    time_to_frame,
 };
 
 /// 1 ミリ秒（100ns 刻み）。
@@ -217,8 +218,9 @@ impl ReaderSpawner for Spawner {
             .next
             .take()
             .ok_or_else(|| io::Error::other("no more threads"))?;
-        let Position::Frame(start) = open.start else {
-            unimplemented!("the synthetic reader starts at a frame")
+        let start = match open.start {
+            Position::Frame(frame) => frame,
+            Position::Time(time) => time_to_frame(time, audio.info.sample_rate) as u64,
         };
         let mut reader = Reader {
             id,

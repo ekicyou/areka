@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use crate::types::{Bus, SoundId};
+use crate::types::{Bus, Looping, PlayRequest, Position, SoundId};
 
 /// ある時刻のミキサーの状態。
 #[derive(Clone, Debug, PartialEq)]
@@ -52,9 +52,9 @@ pub struct SoundStatus {
     pub paused: bool,
     /// サンプリング周波数。読み込み中は `None`。
     pub sample_rate: Option<u32>,
-    /// 位置（サンプルの番号）。読み込み中は `None`。
-    pub position: Option<u64>,
-    /// 長さ（サンプルの数）。見積もりしか無ければ `None`。
+    /// 今の位置（[`Position::Frame`]）。ファイルを開くまでは、頼まれた始まりの位置。
+    pub position: Position,
+    /// 長さ（サンプルの数）。読み込み中と、見積もりしか無いときは `None`。
     pub length: Option<u64>,
     /// 音量（0〜100）。
     pub volume: f32,
@@ -62,11 +62,37 @@ pub struct SoundStatus {
     pub rate: f32,
     /// バランス（-100〜100）。
     pub balance: f32,
-    /// ループの区間（始まりと終わり）。ループしなければ `None`。
+    /// ループの区間（[`Looping::Range`]）か [`Looping::Off`]。ファイルを開くまでは、頼まれたループの仕方。
     /// 長さが分からない音声の全体のループは、終わりの `u64::MAX` がファイルの終わりを表す。
-    pub looping: Option<(u64, u64)>,
+    pub looping: Looping,
     /// フェードの途中ならその行き先。
     pub fade: Option<FadeStatus>,
+}
+
+impl SoundStatus {
+    /// 読み出した値で鳴らし直す頼みを作る。
+    ///
+    /// 途中のフェードは引き継がず、音量は読み出した時の値になる。
+    /// ファイルを開く前に読み出した音は、頼まれた始まりの位置とループの仕方のままになる。
+    pub fn to_request(&self) -> PlayRequest {
+        // ループしない音は、鳴り終わりぎわに位置が長さと同じになりうる。
+        // そのまま渡すと、音声の外として断られる。
+        let last = self
+            .length
+            .map_or(u64::MAX, |length| length.saturating_sub(1));
+        PlayRequest {
+            volume: self.volume,
+            rate: self.rate,
+            balance: self.balance,
+            start: match self.position {
+                Position::Frame(frame) => Position::Frame(frame.min(last)),
+                time => time,
+            },
+            looping: self.looping,
+            paused: self.paused,
+            ..PlayRequest::new(self.path.clone(), self.bus)
+        }
+    }
 }
 
 /// 途中のフェードの行き先。

@@ -478,7 +478,7 @@ pub enum Error { Closed, InvalidValue, NoSuchSound, OutOfRange, NotSeekable, Lim
 - Invariants: `sink` を呼ぶのはエンジンのスレッドだけで、音ごとの知らせは起きた順に届く。flele は知らせを溜めない。
 - `Reply` は捨ててよい（エンジンは、受け取り手のいない返事を黙って捨てる）。エンジンが返事を出す前に閉じたら、`Error::Closed` になる。
 - `PlayRequest` は `PlayRequest::new(path, bus)` で既定の値を持ち、欄を直に書き換えて使う。破壊的な変更を気にしないので、`#[non_exhaustive]` は付けない（dola と同じ方針）。
-- `SoundStatus::to_request()` が、読み出した位置・音量・速度・バランス・ループの区間を入れた `PlayRequest` を返す（10.4）。
+- `SoundStatus::to_request()` が、読み出した位置・音量・速度・バランス・ループの区間を入れた `PlayRequest` を返す（10.4）。一時停止も引き継ぎ（2.3）、途中のフェードは引き継がない（音量は読んだ時の値）。位置とループは `PlayRequest` と同じ型で持つので、ファイルを開く前に読み出しても、頼まれた始まりとループのまま鳴らし直せる。
 
 **Implementation Notes**
 
@@ -502,10 +502,10 @@ pub struct SoundStatus {
     pub loading: bool,                  // 読み込み中（10.6）
     pub paused: bool,                   // 一時停止している。読み込み中でも持つ（10.1）
     pub sample_rate: Option<u32>,       // 読み込み中は None（10.6）
-    pub position: Option<u64>,          // サンプルの番号。読み込み中は None
+    pub position: Position,             // 今の位置（サンプルの番号）。ファイルを開くまでは、頼まれた始まりの位置
     pub length: Option<u64>,            // 見積もりしか無ければ None（10.7）
     pub volume: f32, pub rate: f32, pub balance: f32,
-    pub looping: Option<(u64, u64)>,    // 解いた後の区間。ループしなければ None。長さが分からない音声の全体は終わりが u64::MAX
+    pub looping: Looping,               // Off か、解いた後の区間（Range。長さが分からない音声の全体は終わりが u64::MAX）。ファイルを開くまでは、頼まれたループ
     pub fade: Option<FadeStatus>,       // 目標・終わりの時刻・終わったら止めるか（10.2）
 }
 ```
@@ -554,7 +554,7 @@ impl Core {
 ##### State Management
 
 - `SoundEntry` が持つもの: 系統・パス・状態（読み込み中・鳴っている・一時停止）・音量の `Ramp`・「終わったら止める」の印・速度・バランス・ループの区間・`SourceInfo`・読み手とのつなぎ（`ReaderLink`）・voice の番号・出力へ渡したブロックの列・絞りの印・シークの世代。
-- 読み込み中に届いた変更は `SoundEntry` に書くだけで、voice を作るときにその値を使う（2.10）。読み込み中のシークは、始まりの位置の書き換えになる。
+- 読み込み中に届いた変更は `SoundEntry` に書くだけで、voice を作るときにその値を使う（2.10）。読み込み中のシークは、ファイルを開いてから読み手に頼み、鳴り始めの位置だけが変わる（それまで状態の位置は、頼まれた始まりのまま）。
 - **シーク**: 長さが分かっていて位置が外なら、またはループする音で位置が区間の終わり以降なら、その場で `Error::OutOfRange` を返す。それ以外は読み手に頼み、読み手が成功を返してから、音を切り替える（絞る → 古い voice を壊す → 新しい世代のブロックで voice を作る）。読み手が失敗を返したら、読み手は元の位置へ戻り、エンジンは何も変えずに誤りを返す（5.6）。「今の位置からの差」は、命令を処理する時点の位置に足して求める（5.13）。
 - **時間から位置への換算**: `サンプルの番号 = 時間 × サンプリング周波数 ÷ 10^7` を、dola と同じ丸め（最も近い整数・中間は 0 から遠い側）で求める（5.12）。
 

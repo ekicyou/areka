@@ -12,13 +12,25 @@ use super::limits::MAX_OPEN_SOUNDS;
 use super::routing::output_matrix;
 use crate::output::{Output, OutputError, OutputFormat, VoiceId, VoiceSpec};
 use crate::reader::SourceInfo;
+use crate::status::{FadeStatus, SoundStatus};
 use crate::stream::{Block, OpenRequest, ReaderLink};
 use crate::types::{
-    Bus, EndReason, Error, Fade, FailureKind, Notice, PlayRequest, SeekTo, SoundId, time_to_frame,
+    Bus, EndReason, Error, Fade, FailureKind, Looping, Notice, PlayRequest, Position, SeekTo,
+    SoundId, time_to_frame,
 };
 
 /// 先に作っておくブロックの数（約 400 ミリ秒）。
 const PREFETCH_BLOCKS: u32 = 8;
+
+/// 音声のファイル。
+pub(super) enum Source {
+    /// まだ開いていない。頼まれた始まりとループを、そのまま持つ。
+    Unopened {
+        start: Position,
+        looping: Looping,
+    },
+    Opened(SourceInfo),
+}
 
 /// 開いている音 1 つの持ち物。
 pub(super) struct SoundEntry {
@@ -39,9 +51,9 @@ pub(super) struct SoundEntry {
     /// voice を始めたことがある。
     pub(super) started: bool,
     pub(super) link: Box<dyn ReaderLink>,
-    /// ファイルを開くまでは `None`。ブロックは、開いた後にだけ届く。
-    pub(super) source: Option<SourceInfo>,
-    /// ループの区間（終わりの番号は含まない）。
+    /// ブロックは、開いた後にだけ届く。
+    pub(super) source: Source,
+    /// ループの区間（終わりの番号は含まない）。ファイルを開くまでは意味を持たない。
     pub(super) looping: Option<(u64, u64)>,
     /// 最初のブロックが届くまで（読み込み中）と、シークの先で前の voice の絞りとブロックを待つ間は `None`。
     pub(super) voice: Option<VoiceId>,
@@ -49,7 +61,7 @@ pub(super) struct SoundEntry {
     pub(super) queue: VecDeque<Arc<Block>>,
     /// `queue` の先頭のブロックが始まったときの、voice が鳴らし終えたフレームの数。途中から入れたら負。
     head: i64,
-    /// `queue` が空のときの位置。
+    /// `queue` が空のときの位置。ファイルを開くまでは意味を持たない。
     next_frame: u64,
     /// 今鳴らすブロックの世代。読み手が移れたシークの世代になる。
     generation: u32,
@@ -84,7 +96,10 @@ impl SoundEntry {
             taper: None,
             started: false,
             link,
-            source: None,
+            source: Source::Unopened {
+                start: request.start,
+                looping: request.looping,
+            },
             looping: None,
             voice: None,
             queue: VecDeque::new(),
@@ -100,6 +115,41 @@ impl SoundEntry {
     /// 動いている voice。一時停止を頼まれた音も、絞り終えるまでは動いている。
     pub(super) fn playing(&self) -> Option<VoiceId> {
         self.voice.filter(|_| !self.paused || self.taper.is_some())
+    }
+
+    /// 時刻 `now` の状態。
+    pub(super) fn status(&self, id: SoundId, output: Option<&dyn Output>, now: i64) -> SoundStatus {
+        // シークで移る間も列は空で voice が無いので、世代で読み込み中と分ける。
+        let loading = !self.started && self.generation == 0 && self.queue.is_empty();
+        let (source, position, looping) = match &self.source {
+            Source::Unopened { start, looping } => (None, *start, *looping),
+            Source::Opened(source) => (
+                (!loading).then_some(source),
+                Position::Frame(self.position(output)),
+                self.looping
+                    .map_or(Looping::Off, |(start, end)| Looping::Range { start, end }),
+            ),
+        };
+        let end = self.volume.end();
+        SoundStatus {
+            id,
+            bus: self.bus,
+            path: self.path.clone(),
+            loading,
+            paused: self.paused,
+            sample_rate: source.map(|source| source.sample_rate),
+            position,
+            length: source.and_then(|source| source.length),
+            volume: self.volume.value(now),
+            rate: self.rate,
+            balance: self.balance,
+            looping,
+            fade: (end > now).then_some(FadeStatus {
+                target: self.volume.to,
+                end,
+                stop_at_end: self.stop_at_end,
+            }),
+        }
     }
 
     /// 答えの出ていないシークの返事の口を、全部取り出す。
@@ -239,7 +289,7 @@ impl SoundEntry {
         output: &mut dyn Output,
         now: i64,
     ) -> Result<(), OutputError> {
-        let Some(source) = &self.source else {
+        let Source::Opened(source) = &self.source else {
             tracing::error!(
                 sound = id.0,
                 path = %self.path.display(),
@@ -282,7 +332,7 @@ impl SoundEntry {
 
     /// 割り振りの行列を出力へ書く。効かせるのは呼び手。
     fn apply_routing(&self, voice: VoiceId, output: &mut dyn Output) {
-        if let Some(source) = &self.source {
+        if let Source::Opened(source) = &self.source {
             let matrix = output_matrix(&source.channels, &output.format(), self.balance);
             output.set_voice_matrix(voice, &matrix);
         }
@@ -407,7 +457,7 @@ impl Core {
         let (Some(sound), output) = (self.sounds.get_mut(&id), self.output.as_deref()) else {
             return;
         };
-        let Some(source) = &sound.source else {
+        let Source::Opened(source) = &sound.source else {
             sound.unopened_seeks.push((to, reply));
             return;
         };
@@ -440,7 +490,7 @@ impl Core {
         let Some(sound) = self.sounds.get_mut(&id) else {
             return;
         };
-        sound.source = Some(info);
+        sound.source = Source::Opened(info);
         sound.looping = looping;
         sound.next_frame = start;
         for (to, reply) in std::mem::take(&mut sound.unopened_seeks) {
