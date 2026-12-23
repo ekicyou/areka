@@ -162,7 +162,7 @@ graph LR
 - **置き場が同じ**: seriko の記録を使い、読んだ物は捨てる。書けるかの判定も前のままにする。seriko の側が「分からない」で、今度は読めていれば、まだ「分からない」スコープだけ、読んだ記録にこの走りの操作を重ねて「記録あり」にする。
 - **置き場が違う**: 読んだ物に入れ替える。
 - `commit` より前の失敗・中止・取りやめでは、seriko にも記憶にも何も起きない。
-- `commit` の後に窓の置き換えが失敗したとき（`stage = "attach"`）は、seriko は新しいシェル、記憶の層は前のシェルのままになる。操作の知らせは seriko の置き場の札を持つので、正しい記録に入る。どの記録も書き換えない。着せ替えが新しいシェルの物になるのは今の動きで、上流も「シェルは替わった」と扱う。
+- `commit` の後に窓の置き換えが失敗したとき（`stage = "attach"`）は、seriko は新しいシェル、記憶の層は前のシェルのままになる。操作の知らせは seriko の置き場の札を持つので、正しい記録に入る。どの記録も書き換えない。着せ替えが新しいシェルの物になるのは今の動きで、`dressup-change-events` と `shell-descript-default-surface`（どちらも設計が `main` に在る）も同じに扱う。対応表のこの失敗の行（383 行目）は、`shell-descript-default-surface` が持ち主である。同 spec は、頼んだ後の失敗では別名・着せ替え・既定の面が新しいシェルの物になると書く。この spec は、その行に「戻した着せ替えの記録も新しいシェルの物を使い、操作はそのシェルの記録に入る」の 1 文を足すだけにする。
 
 **バルーンの差し替え**でも `forget_unkept` が、窓の無いスコープの着せ替えを捨てる。戻してあった組も消えるので、残すスコープ（`keep`）に無くて記録に在るスコープへ、もう 1 度記録を戻す（要件 3.12）。足した後に外したスコープも、起動の直後と同じ姿に戻る。
 
@@ -172,6 +172,8 @@ SHIORI だけの読み直しでは seriko が残るので、何もしない（�
 
 ゴーストの中のシェルを `refresh,1` の書庫で入れ直すと、記憶のファイルも消える。使っている席の seriko は前の記録を持ったままなので、そのままだと `\![reload,shell]` で前の姿が戻り、次の操作で前の記録がファイルに戻る。入れた後の記録（`install/desk.rs` の `record_installed`）から `reread_installed` を呼び、そのシェルを使っている席の記録を読み直して seriko へ渡す。姿はその場では変えない。`refresh` の無い入れ直しではファイルが残るので、同じ記録が読まれるだけである。ゴーストの書庫は、降ろして入れて起こし直すので、起動の読みで足りる。
 
+**残る危うさ**: フォルダが消えてから `record_installed` が届くまでの短い間に着せ替えると、前の記録の全体が新しいファイルに書かれ、読み直しでもそれが戻る。見え方は、入れ直したのに前の着せ替えが残ることだけで、「最初の姿に戻す」で消せる。起きる間が短いので受け入れる。
+
 ### 降ろす時
 
 知らせの線の受け手は `GhostSession` が持ち、`detach_for_reap` で `SessionRemains` へ移る。`finish` が seriko を join した後に、残った知らせを `save_scope` で直に書く。
@@ -180,6 +182,8 @@ SHIORI だけの読み直しでは seriko が残るので、何もしない（�
 - 降ろす道（ゴーストの切り替え・席だけの終了・アプリの終了）は、どれも `finish` を通る。seriko を join したときは、線が閉じるまで汲む。実行系の終了か join に失敗したときは、`finish` が seriko を待たずに戻る。そのときは、届いている分だけを待たずに汲んで書く（`try_iter`）。最後の操作が落ちうるのは、この失敗の道だけである。
 - 書けなければ、今の受け口（`WriteFailureTx`）へ送る。アプリの終了では、後始末の告知（`tell_at_close`）が拾う。
 - ゴーストの読み直しは降ろし終えてから起こすので、起動の読みは最後の操作まで含む。
+
+**OS の終了**では、残った知らせ（ふだんは最後の 1 フレームの操作 1 件）の書きが、1 件につき錠を最大 1 秒待つ。この待ちは、終了の期限（合計 3 秒）に数えない。起きるのは、終了の直前に着せ替え、しかも同じ記憶をほかの areka が書いている時だけである。見え方は、終了が 1 件につき最大 1 秒延びるか、OS に打ち切られて最後の 1 回の着せ替えが次の起動で戻らないかのどちらかになる。別の期限の仕組みは作らない。
 
 **SHIORI だけの読み直し**では、組み直しが 1 フレームの中で終わる。その間に来た知らせは線に残り、次のフレームで新しい番人へ渡る。送り手が引けないフレーム（起こし直しに失敗した後など）では、線に残して待つ。
 
@@ -234,7 +238,8 @@ crates/areka/src/
 
 ### 文書（実装のとき）
 
-- `doc/COMPAT_ARCHITECTURE.md` §8: M1〜M11 の決めと根拠と確かめの有無、要件 2.12 の例外、番号を振り直した後の `\![reload,ghost]` では姿が違いうること、書く時が SSP と違いうること。「シェルを差し替えた後に…着せ替えは新しいシェルの `descript.txt` の既定に戻す」の行（382 行目）を「既定に記録を重ねる」に直し、定義点に `state_memory.rs` を足す。
+- `doc/COMPAT_ARCHITECTURE.md` §8 には、次の 3 つを、起きる条件と見え方を付けて書く。①書けない場所に在るエイリアスのシェルでは覚えない（`warn!` が 1 件残る）。そこで「最初の姿に戻す」を選ぶと姿だけが戻り、前に書かれた記録が在れば、次の起動か読み直しでまた効く。②使っているシェルを `refresh,1` の書庫で入れ直しても、姿は次の読み直しか起動まで変わらない。入れている最中に着せ替えると、前の記録が残ることがある。③OS の終了の直前の着せ替えは、ほかの areka が同じ記憶を書いている間だけ、残らないことがある。
+- `doc/COMPAT_ARCHITECTURE.md` §8 のほかの分: M1〜M11 の決めと根拠と確かめの有無、番号を振り直した後の `\![reload,ghost]` では姿が違いうること、書く時が SSP と違いうること。「シェルを差し替えた後に…着せ替えは新しいシェルの `descript.txt` の既定に戻す」の行（382 行目）を「既定に記録を重ねる」に直し、定義点に `state_memory.rs` を足す。
 - `dist/README.txt`（説明の引っ越しの後はマニュアルの章）: 「右クリックメニュー」に「最初の姿に戻す」、「記憶の置き場」にシェルごとの着せ替え、台本による着せ替えは残らないこと、「エイリアス」に書けないフォルダでは覚えないこと。鍵の名前は載せない。
 - `doc/freeshell.md` 4 節: 最上位のシェルの着せ替えも、ゴーストごとに分かれることを 1 行。
 - 網羅台帳: 保存は ukadoc の項目に無いので、足す行と登記する `owner` は無い見込みである。実装を始めるときに、`assets.toml` の `bindgroup*.default` の 3 行の説明が「起動の姿はいつも既定」と読めないかを確かめ、直したら生成物を作り直す。
@@ -243,7 +248,7 @@ crates/areka/src/
 
 | Requirement | Summary | Components | Interfaces / Flows |
 |---|---|---|---|
-| 1.1, 1.2, 1.9 | 選んだ項目（姿が変わらなくても）と、排他で変わった項目を覚える | LiveRecord, DressRecord | `note_dress` |
+| 1.1, 1.2, 1.9, 1.10 | 選んだ項目（姿が変わらなくても）と、排他で変わった項目を覚える | LiveRecord, DressRecord | `note_dress`・`settle_category` |
 | 1.3, 1.4, 1.5 | 台本・hover・連れ・戻し・持ち越し・役者を覚えない | LiveRecord | `remembers`。比べるのは `worn_binds` |
 | 1.6 | `mustselect` の断り | LiveRecord | `MustSelectKept` を除く |
 | 1.7, 1.8 | 名前の無い定義・同名・字のまま | LiveRecord, DressRecord | `name_of` が `None` なら飛ばす。字を畳まない |
@@ -266,8 +271,8 @@ crates/areka/src/
 | 3.10, 3.11 | 失敗では変えない・記録なしで警告しない | SwapRestore, MemoryRead | `commit` の前は渡さない・「記録なし」 |
 | 3.12 | 姿の無いスコープも戻す | BootRestore, SwapRestore | 全スコープ・バルーンの差し替えの後 |
 | 4.1, 4.2, 4.7 | 記録か既定・無い名前を飛ばす・名前で引く | RestorePlan | `restore_scope`・`NameGone` |
-| 4.3 | 無い名前を操作の時に消す | LiveRecord | `keep_known` |
-| 4.4, 4.5, 4.6 | 選び方の決まり | RestorePlan | 外す段と `apply_named_bind` |
+| 4.3 | 使えない記録を操作の時に消す | DressRecord, LiveRecord | `drop_unusable` |
+| 4.4, 4.5, 4.6 | 選び方の決まり | DressRecord, RestorePlan | `drop_unusable` と `apply_named_bind` |
 | 4.8 | 連れは今の定義から | RestorePlan | `worn_binds` だけに入れる |
 | 4.9 | 定義を読めない | BootRestore, SwapRestore | 資産の失敗では口も読みも通らない |
 | 5.1, 5.2, 5.3 | 壊れた値 | MemoryRead, LiveRecord | 状態の表の「壊れている」 |
@@ -323,27 +328,35 @@ pub struct RecordedItem { pub category: String, pub part: String, pub on: bool }
 /// スコープ 1 つの記録。着た順に並び、同じ名前は 1 件だけ持つ。
 pub struct DressRecord(Vec<RecordedItem>);
 
-/// スコープ 1 つの、今のシェルに在る名前。
-pub struct DressNames(BTreeSet<(String, String)>);
+/// スコープ 1 つの、今のシェルに在る名前と、`multiple` のカテゴリ。
+pub struct DressNames { pub parts: BTreeSet<(String, String)>, pub multiple: BTreeSet<String> }
 
 impl DressRecord {
     /// 同じ名前の前の 1 件を消して、末尾へ足す。
     pub fn note(&mut self, item: RecordedItem);
     /// `later` の項目を順に `note` する。
     pub fn overlay(&mut self, later: &DressRecord);
-    pub fn keep_known(&mut self, known: &DressNames);
+    /// 使えない記録を外す。戻す時・操作を入れる前・読み直して重ねる時が、同じ関数を使う。
+    pub fn drop_unusable(&mut self, known: &DressNames) -> Vec<(RecordedItem, RestoreSkip)>;
+    /// `category` の「着た」のうち `worn` に無い物を「脱いだ」に直す。
+    pub fn settle_category(&mut self, category: &str, worn: &BTreeSet<String>);
     pub fn items(&self) -> &[RecordedItem];
     pub fn to_value(&self) -> String;
     pub fn parse(value: &str) -> Result<DressRecord, DressRecordError>;
 }
 ```
 
+`drop_unusable` は次の 2 つをこの順に外す。
+
+1. 今のシェルに無い名前（`NameGone`）。
+2. 複数を選べないカテゴリに着た記録が在ったのに、1 で 1 つも残らなくなったときの、そのカテゴリの残りの記録（`WornPartGone`）。「脱いだ」だけを残すと、何も着ていない姿になる。
+
 値の形と読みの厳しさは Data Models に書いた。`overlay` は同じ物を 2 度重ねても結果が変わらない。読み直しの合流はこれに頼る。
 
 #### RestorePlan（`dress_restore.rs`）
 
 ```rust
-/// 名前が無い（4.2）・着たパーツが無い（4.4）・後の物に外された（4.5）・記録に無い既定を外した（4.5）・断られた（4.6）
+/// `RestoreSkip` は `dress_record.rs` に置く。名前が無い（4.2）・着たパーツが無い（4.4）・後の物に外された（4.5）・記録に無い既定を外した（4.5）・断られた（4.6）
 pub(crate) enum RestoreSkip { NameGone, WornPartGone, OnlyLastWorn, DefaultTakenOff, MustSelectKept }
 pub(crate) struct Restored { pub worn: Vec<RecordedItem>, pub shed: Vec<RecordedItem>,
                              pub skipped: Vec<(RecordedItem, RestoreSkip)> }
@@ -353,20 +366,19 @@ pub(crate) fn restore_scope(
 ) -> Restored;
 ```
 
-1. 今のシェルに無い名前を外す（`NameGone`）。
-2. 複数を選べないカテゴリで、着た記録が在ったのに 1 つも残らなければ、そのカテゴリの記録を全部外す（`WornPartGone`）。
-3. 残りを着た順に `apply_named_bind` で当てる。返る表示の指令は捨てる。
-4. 結果が既定と同じ組なら、`dynamic_binds` から外す。外した後は `recompute_visible` と `publish_worn` を呼ぶ（ふだんは `commit_bind` が受け持つ）。
-5. `worn`・`shed`・外した理由は、当てた時の返り値でなく、**最後の組と記録を比べて**決める。途中で断られても、最後の組が記録のとおりなら理由を残さない。
+1. `drop_unusable` を記録の写しに当てる。
+2. 残りを着た順に `apply_named_bind` で当てる。返る表示の指令は捨てる。
+3. 結果が既定と同じ組なら、`dynamic_binds` から外す。外した後は `recompute_visible` と `publish_worn` を呼ぶ（ふだんは `commit_bind` が受け持つ）。
+4. `worn`・`shed`・外した理由は、当てた時の返り値でなく、**最後の組と記録を比べて**決める。途中で断られても、最後の組が記録のとおりなら理由を残さない。
 
 | 例（どれも複数を選べない「服」） | 当て方 | 結果 |
 |---|---|---|
 | 脱いだ制服・着た水着。更新で `default,1` のコートが増えた | 制服を外す → 水着を着る（排他でコートも外れる） | 水着だけ |
 | `multiple` のころに着た水着と上着 | 水着 → 上着の順に排他で置き換わる | 上着だけ |
 | `mustselect` で、脱いだ制服だけ | 今着ている `mustselect` の脱衣は断られる | 制服のまま |
-| 着た水着が無くなった | 段 2 でカテゴリごと外す | 既定の制服 |
+| 着た水着が無くなった | 段 1 でカテゴリごと外す | 既定の制服 |
 
-5 が要るのは `mustselect` のためである。「制服を脱いだ・水着を着た」という普通の記録でも、着た順に当てると、制服の脱衣は 1 度断られ、次の水着の排他で外れる。返り値を見ると、起動のたびに `mustselect_kept` の警告が出てしまう。
+4 が要るのは `mustselect` のためである。「制服を脱いだ・水着を着た」という普通の記録でも、着た順に当てると、制服の脱衣は 1 度断られ、次の水着の排他で外れる。返り値を見ると、起動のたびに `mustselect_kept` の警告が出てしまう。
 
 2 つ目以降の決まりは、`apply_named_bind` がもともと持つ排他と断りから出る。`mustselect` のカテゴリに既定も記録も無いときに何も着せないのも、今と同じである。
 
@@ -394,7 +406,7 @@ pub enum DressChangeKind {
     Put(DressRecord),
     Remove,
     /// 読めなかったファイルへ重ねる。`later` は、読めなかった時からの操作の全部。
-    /// `known` が `None` なら、無い名前を消さない（7.3）。
+    /// `known` が `None` なら、使えない記録を外さない（7.3）。
     Merge { later: DressRecord, known: Option<DressNames> },
 }
 pub type DressReporter = Box<dyn Fn(DressWrite) + Send>;
@@ -422,7 +434,18 @@ impl ScopeStates {
 
 `mustselect` の選び直しは、合図の形で結果が変わる。メニューが「反対に替える」で送ると、今着ているパーツでは「脱ぐ」になって断られ、何も入らない。「着る」で送れば 2 で入る。**`mustselect` のカテゴリは、メニューが `on = Some(true)` で送ることを前提にする**（仮定の表の P4）。
 
-入れた後に、今のシェルに無い名前を記録から消し（4.3）、`saving` が真なら知らせを 1 件送る。`saving` が偽なら、記録も変えない。`remembers` が真になりえない原因では、前後の写しも作らずに戻る。台本の `\![bind]` の費用は増えない。
+**入れる前後の手入れ**は、次の順で行う。
+
+1. 入れる前に、`drop_unusable` を記録に当てる（4.3）。入れた後に当てると、いま脱いだ項目まで消えうる。
+2. 上の項目を入れる。
+3. 選んだ項目のカテゴリが複数を選べないなら、`settle_category` で、今着ていない物の「着た」を「脱いだ」に直す。
+
+| 例（どれも複数を選べない「服」・既定は制服） | 手入れが無いと | 手入れの後 |
+|---|---|---|
+| 制服 → 水着を選ぶ。更新で水着が消える。帽子をかぶる | 「制服を脱いだ」だけが残り、次の起動で何も着ていない | 1 で服の記録が全部消え、制服と帽子になる |
+| 水着を選ぶ。台本が私服に替える。制服を選び、脱ぐ | 差に水着が出ないので「水着を着た」が残り、次の起動で水着になる | 3 で水着が「脱いだ」になり、服は何も着ない。利用者が最後に見た姿と同じ |
+
+手入れの後に、`saving` が真なら知らせを 1 件送る。`saving` が偽なら、記録も変えない。`remembers` が真になりえない原因では、前後の写しも作らずに戻る。台本の `\![bind]` の費用は増えない。
 
 **`install_memory`** は、起動と差し替えの両方で使う。置き場を今と比べ、上の「シェルの切り替えと読み直し」の決まりで記録を選び、`carried` 以外の全部のスコープへ `restore_scope` を当て、`info!` を 1 スコープ 1 件残し、写しを出す。
 
@@ -516,7 +539,7 @@ pub(crate) fn settle_write(write: DressWrite, backend: &Arc<dyn StoreBackend>)
 
 | 読み直しの結果 | すること |
 |---|---|
-| 読めた・記録が在る | 記録に `later` を重ね、`known` に無い名前を消して書く |
+| 読めた・記録が在る | 読んだ記録に `drop_unusable` を当て、`later` を重ね、`later` に出るカテゴリのうち複数を選べない物は「着た」を最後の 1 件だけにして書く |
 | 読めた・記録が無いか壊れている | `later` を書く |
 | 読めない | 書かずに、理由 `Unusable` の `PersistFailure`（層＝シェル・置き場・鍵）を受け口へ送る。今の告知を出して終わる |
 | 読めない・読み取りだけの走り | `later` だけを控えへ入れる。ファイルは変わらない |
@@ -556,13 +579,15 @@ pub(crate) fn settle_write(write: DressWrite, backend: &Arc<dyn StoreBackend>)
 | `dressup-change-events` | 前提。`actor_bind.rs` の分けた後半に `note_dress` を差し込む。`DressCause` をそのまま使う。戻す時は `dress_begins`・`dress_ended` を呼ばないので、控えは増えない。差し替えでは、向こうの `take_told` が先頭に在る。一覧（`FreshList`・`SendList`）は戻した後に受信箱へ入る | 起きない。先に始めるなら、利用者の操作の受け口も差し込む所も無いので、開発者に報告する |
 | `composite-shell` | 下の 5 点をこの spec が足す | 下の 5 点を向こうが足す。値の形と鍵は変わらない |
 | `actor-enter`（brief だけ） | `ScopeDress` の出し入れは `note_dress` を通らない。登場の「シェルの初期状態」は生の `static_binds` を使う。最初に登場した役者は、今の組をそのまま持つ | 向こうの設計がこれに従う。出し入れの後に写しを出す |
+| `shell-descript-default-surface` | `SerikoReplace::Shell` に欄 `naming_defaults` が在る。隣に `dress` を足し、`Replace` の腕では記録を戻した後に面の戻り先を決める順を保つ。383 行には 1 文を足す | 同じ欄と行を向こうが直す。この spec が先に 383 行を直すことはしない |
+| `shell-companion-balloon` | 後始末は `frame/switch_finish.rs` に移っている。`split` は `switch.rs` に残るので、足す所は同じ | 同じ |
 | `double-boot-guard` | 触らない。2 つ立ったときは、スコープごとに後から書いた方が残る | 同じ |
 
 合成シェルでつなぐ 5 点:
 
-1. **名前の有無**（7.3）: `restore_scope` と `keep_known` が引く名前を、自前とすべての借り口の和にする。読めなかった相手（`shell_lender_missing`）が 1 つでも在れば、`known` を `None` にし、`NameGone` の項目を記録に残す。
-2. **複数を選べないか**: 段 2 は、その名前のカテゴリを持つ所のどれにも `multiple` が無いときだけ当てる。
-3. **戻し方**: 段 3 の `apply_named_bind` は、向こうの設計で借り口が在れば `bind_lent.rs` へ分かれる。着た順に当て直すので、`ScopeDress` の `worn` と `notes` の両方ができる。`multiple` の借り口とそうでない借り口が混ざると、同じ組に戻らないことがある。
+1. **名前の有無**（7.3）: `drop_unusable` が引く名前を、自前とすべての借り口の和にする。読めなかった相手（`shell_lender_missing`）が 1 つでも在れば、`known` を `None` にし、`NameGone` の項目を記録に残す。
+2. **複数を選べないか**: `drop_unusable` の 2 と `settle_category` は、その名前のカテゴリを持つ所のどれにも `multiple` が無いときだけ当てる。
+3. **戻し方**: `restore_scope` の `apply_named_bind` は、向こうの設計で借り口が在れば `bind_lent.rs` へ分かれる。着た順に当て直すので、`ScopeDress` の `worn` と `notes` の両方ができる。`multiple` の借り口とそうでない借り口が混ざると、同じ組に戻らないことがある。
 4. **覚える項目**: 前後の差の代わりに、その操作が `notes` に足した分（外れた名前と操作した名前）を入れる。当てた項目を足す決まり（1.9）は同じ。
 5. **最初の姿と持ち越し**: `InitialArm` は `ScopeDress` を丸ごと既定に戻す。起こす時に外すスコープは、向こうの控え（`DressCarry` か `notes`）を持つスコープにする。
 
@@ -581,7 +606,7 @@ pub(crate) fn settle_write(write: DressWrite, backend: &Arc<dyn StoreBackend>)
 
 ## 仮の答えと直す所
 
-**M1〜M11 を SSP で測ることが、実装の最初のタスクである。** SSP の版・手順・結果と、操作の前後の `shell\profile` の写しをこのフォルダに残す。写しのゴーストを使う。
+**M1〜M11 を SSP で測ることが、実装の最初のタスクである。** 台本の分の保存（M1・M2）を先に測る。 SSP の版・手順・結果と、操作の前後の `shell\profile` の写しをこのフォルダに残す。写しのゴーストを使う。
 
 **M1 か M2 で、SSP が台本の分も保存していると分かったら、実装の担当者は記録を残して止まり、ほかのタスクへ進む前に開発者へ報告する。** M3・M5・M11 が外れたとき、または「要件の話し合いで決めたこと」と合わないときも、値を決める前に報告する。測れない項目は「未確認」と書く。
 
@@ -591,7 +616,7 @@ pub(crate) fn settle_write(write: DressWrite, backend: &Arc<dyn StoreBackend>)
 | M2 | `remembers` の `Silent` | 同じ。加えて `Silent` を 2 つに分ける |
 | M3 | `remembers` の `recorded` | `Script` のとき `recorded` を返す。記録に在る項目だけ、台本の値で置き換わる |
 | M5 | `DressRecord` が触れた項目だけを持つこと | 全部を覚えるなら、`note_dress` が一覧の全項目を入れる。戻す計算と値の形は変わらない |
-| M7 | `restore_scope` の段 1・2 と `apply_named_bind` | 段 2 の 1 か所か、外す理由の表 |
+| M7 | `drop_unusable` と `apply_named_bind` | `drop_unusable` の 2 の 1 か所か、外す理由の表 |
 | M8 | 戻す時に控えを呼ばないこと・戻す位置 | 一覧に入らないなら §8 に書くだけにする。イベントが届くなら、戻す時に上流の控えを呼ぶ形を開発者に報告して決める |
 | M9 | 3 つの戻す時（起動・差し替え・`carried`） | 戻らない道だけ、`install_memory` を既定に置く形に替える |
 | M4・M6・M10 | すぐ書くこと・名前で引くこと・`worn_binds` だけを比べること | 直さない。違いを §8 に書く |
@@ -630,18 +655,18 @@ pub(crate) fn settle_write(write: DressWrite, backend: &Arc<dyn StoreBackend>)
 
 ### Unit Tests
 
-1. `dress_record_tests.rs`: 値の往復（スコープの字を持たないこと、記号・空白・半角の大小の違う名前を含む）。同じ名前を 2 度入れると末尾の 1 件になる。Data Models の「壊れている」を 1 つずつ。同じ物を 2 度重ねても同じ（1.8、5.1、5.6、10.4）。
+1. `dress_record_tests.rs`: 値の往復（スコープの字を持たないこと、記号・空白・半角の大小の違う名前を含む）。同じ名前を 2 度入れると末尾の 1 件になる。Data Models の「壊れている」を 1 つずつ。同じ物を 2 度重ねても同じ。`drop_unusable` と `settle_category` の表（1.8、4.3、4.4、5.1、5.6、10.4）。
 2. `dress_restore_tests.rs`（10.2 の表）: 番号だけの振り直し・削除・追加・`default` の変更・`multiple` から複数を選べないカテゴリへ・`mustselect` へ。RestorePlan の例の 4 行。理由の 5 種類。`mustselect` で「脱いだ制服・着た水着」を戻すと、`shed` に制服が入り、警告は 0 件。既定と同じ組なら `dynamic_binds` に残らない（4.1〜4.7、8.3）。
 3. 同: `addid` の元だけを戻し、連れは今の定義で付く。`addid` の行を消すと付かない（4.8）。
-4. `state_memory_tests.rs`・覚える: 着る・脱ぐ・排他・カテゴリの既定を脱ぐ・選び直し・`mustselect` の断り・`mustselect` を「着る」で選び直す・無い名前・名前の無い定義・同名の定義（1.1、1.2、1.6、1.7、1.9）。
-5. 同・状態: 状態の表の 4 行 × 3 列。スコープ 0 が壊れていてもスコープ 1・2 は戻る。操作したスコープの無い名前だけが消える（4.3、5.1〜5.4、6.1）。
+4. `state_memory_tests.rs`・覚える: 着る・脱ぐ・排他・カテゴリの既定を脱ぐ・選び直し・`mustselect` の断り・`mustselect` を「着る」で選び直す・無い名前・名前の無い定義・同名の定義（1.1、1.2、1.6、1.7、1.9）。手入れの表の 2 つの例を、次の起動で戻した姿まで通す（制服 → 水着 → 更新で水着が消える → 帽子、水着 → 台本が私服 → 制服を着て脱ぐ）（1.1、1.10、4.3、4.4）。
+5. 同・状態: 状態の表の 4 行 × 3 列。スコープ 0 が壊れていてもスコープ 1・2 は戻る。操作したスコープの使えない記録だけが消える（4.3、5.1〜5.4、6.1）。
 6. 同・覚えない: `Script`・`Silent`・hover・連れ・戻し・`saving` が偽（1.3〜1.5、2.12）。利用者の後に台本が替えても、記録は利用者の値のまま。
 7. `actor_memory_tests.rs`: 起こした直後の `worn_binds` の写しが戻した組である。最初の `Show` がその組を載せる（3.1、3.8、3.12）。`carried` のスコープは生の既定で、記録は持つ（3.4）。
 8. 同・差し替え: `Rebased` が戻した組を運び、既定の組を 1 度も出さない（3.2、3.8）。同じ置き場では、読んだ物より後の操作が残る（3.3）。別の置き場では、差し替えの前の操作が前の置き場の札、後の操作が新しい札を持つ（2.4）。「分からない」の後に読めた差し替えで合流する。バルーンの差し替えの後も、窓の無いスコープの組が残る（3.12）。
 9. 同・最初の姿: 台本で着せた分も消え、上流の `take_dress` が 1 組・`user` を返す。変わらなければ 0 件。ほかのスコープは変わらない。姿が既定で記録だけ在るときも `Remove` が出る（6.1〜6.4、6.6）。
 10. sylphya: `persist_tests.rs` の往復、`keytable_tests.rs`（ファイルの行 23 → 24。数の入ったテストの名前も直す・`FIXED_WRITER_NAMES`・全部の鍵の `match`）、`table_rows_tests.rs`。`guardian_tests.rs` に、層を付け替えた後の `PersistWriteAt` が前の置き場へ入ること（2.4、7.5）。
 11. `dress_memory_tests.rs`: 3 種類のシェルの置き場、「記録なし」と「分からない」の分け、書けないエイリアスのシェルで `saving` が偽になり、ゴーストの中のシェルでは確かめないこと、読み取りだけの走りで確かめないこと（2.3、2.6、2.12、5.4）。書けないフォルダは、今の `write_failure_probe_tests.rs` と同じ作り方をする。
-12. `dress_memory_write_tests.rs`: 1 回の汲み出しで 1 スコープ 1 件、`Merge` の 4 行、1 件目が書かれる前の 2 件目（2.7、5.6、5.7）。`alert_memory_write_tests.rs` の `remembered_text_covers_every_key`（2.5）。
+12. `dress_memory_write_tests.rs`: 1 回の汲み出しで 1 スコープ 1 件、`Merge` の 4 行、消えた水着の例を `Merge` で行う、1 件目が書かれる前の 2 件目（2.7、5.6、5.7）。`alert_memory_write_tests.rs` の `remembered_text_covers_every_key`（2.5）。
 
 ### Integration Tests
 
