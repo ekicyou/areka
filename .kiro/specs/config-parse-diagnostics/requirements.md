@@ -121,8 +121,10 @@
 4. When 起動の間には使わず、説明書を開くとき・更新するとき・インストールするときに初めて使うキーが書かれている, the areka shall そのキーを読むキーとして扱い、記録しない。
 5. The areka shall 番号や接頭辞を含むキー（`sakura.bindgroup12.name`・`char2.defaultx` など）を、読み手が受け付ける形かどうかで判定する。
 6. If 大文字と小文字を区別する読み手だけが読むキーが、違う大小の綴りで書かれている, then the areka shall そのキーを、読まなかった、大小だけが違う綴りとして warn の水準で記録する。
-7. The areka shall 未対応のキーかどうかを、ukadoc のその種類のファイルの項目で決める。ゴーストの `descript.txt` では、シェルの `descript.txt` の項目も未対応のキーに含める。
+7. The areka shall 未対応のキーかどうかを、ukadoc のその種類のファイルの項目で決める。ゴーストの `descript.txt` では、シェルの `descript.txt` の項目も未対応のキーに含める。ukadoc が `char*` のように番号を `*` で書くキーは、`char0.name`・`char1.name` も含める。面の設定ファイルでは、ukadoc が「設定不可（無意味）」とする項目を、誰も定めていないキーとして扱う。
 8. The areka shall `charset` の行を、読むキーとして扱う。
+9. If キーの番号の形が崩れていて、今の専用の警告がそのキーと行の番号を名指している（着せ替えの `sakura.bindgroup01.name`・`char0.bindgroup3.default` など）, then the areka shall そのキーを 2.1・2.2 の記録で重ねて数えない。
+10. If キーの番号の形が崩れていて、2.9 の専用の警告が出ない（`char02.defaultx`・番号が上限を越える `char99999999999.name`・`arrow5.x` など）, then the areka shall そのキーを 2.1 の warn の記録に数える。
 
 ### Requirement 3: `surfaces.txt` の読まなかった行と知らない値
 **Objective:** As a シェルの作者, I want `surfaces.txt` で無視された行を知ること, so that `patturn` のような書き間違いをすぐに見つけられる
@@ -135,6 +137,7 @@
 5. If `collision-sort` の値が `ascend`・`descend`・`none` のどれでもなく、空でもない, then the areka shall 値の原文を warn の水準で記録する。
 6. The areka shall 今ある `surfaces.txt` の崩れの記録（閉じていないブレス・読めない数など）の内容と水準を変えず、それらが既に名指した行を 3.1〜3.3 で重ねて記録しない。
 7. While 分けた `surfaces*.txt` を読む版である, the areka shall 3.1〜3.5 の記録に、その行が書かれたファイルの名前を入れる。
+8. The areka shall シェル内バルーンの `balloon.名前` ブレスの行も 3.1・3.3 で判定する。そのとき、ukadoc のバルーンの `descript.txt` の項目を、そのブレスの設定として載せているものとみなす。今の記録が名指すキー（`windowposition.*`・`use_self_alpha`・`use_input_alpha`）は重ねて数えない。
 
 ### Requirement 4: 記録のまとめ方と上限
 **Objective:** As a 作者, I want 記録が読める量に収まること, so that 大きなゴーストでも大事な行が埋もれない
@@ -186,7 +189,7 @@
 
 ## 議題の結論
 
-2026-12-23 に開発者が決めた。議題 1・5・8 は、出した推奨案を開発者が直した。
+2026-12-23 に開発者が決めた。2.7 の番号と面のファイルの扱い、2.9・2.10、3.8 は、設計の議題で決めた。議題 1・5・8 は、出した推奨案を開発者が直した。
 
 | # | 議題 | 結論 | 理由 | 要件 |
 |---|---|---|---|---|

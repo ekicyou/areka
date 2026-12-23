@@ -178,7 +178,7 @@ crates/log-capture-kit/tests/
 | `areka-runtime/src/{assets,shell_cursor_table,shell_cursor_assets}.rs`（702・354・236） | ゴーストの表の型。`build_balloon_scopes` の輪の後で記録する |
 | `areka/src/menu/readme_load.rs`（365） | `readme` の 1 か所 |
 
-これとは別に、`areka-emo-compose/src/boxes.rs`（464）は `balloon::parse` へ渡す表を `Descript<Balloon>` に集め直す（1 行）。`areka-runtime/src/scope_build.rs`（202）は記録を出さない入口を呼ぶ。
+これとは別に、`areka-emo-compose/src/boxes.rs`（464）は `split_brace` の表を `Descript<BoxBrace>` に替える（`size`・`font.follow`・当てはまらないキーの引き方の 4 か所）。`areka-runtime/src/scope_build.rs`（202）は記録を出さない入口を呼ぶ。
 
 ### 変えるファイル: `surfaces.txt` の読み
 `areka-parsers/src/shell/` の `lexer.rs`（210・`lex_with_lines` と、`is_brace_name` を `brace.rs` へ移す）、`parse.rs`（88・輪と `unread`）、`decode.rs`（885）・`boxes.rs`（127）・`undrawn.rs`（69）・`cursor.rs`（34）・`legacy.rs`（141）・`osuwari_point.rs`（24）・`alias_file.rs`（63）（`fields.first()` の 11 か所を行のキーに替える）、`model.rs`（860・`ShellIssue::UnknownCollisionSort` で約 12 行）、`mod.rs`（131）。
@@ -236,19 +236,20 @@ flowchart TB
     C -->|無い| U[読めない行]
     C -->|在る| D{登録が受けるか}
     D -->|受ける| Z
-    D -->|番号の形で読み手が warn を出す| Z
+    D -->|今の専用の warn がキーと行を名指す| Z
     D -->|受けない| E{小文字にすると受けるか}
     E -->|はい| K[誰も定めていない 大小違い]
-    E -->|いいえ| F{同じ形の読むキーが在るか}
-    F -->|在る| K
-    F -->|無い| G{形が ukadoc の表に在るか}
+    E -->|いいえ| F{番号が崩れているか 名指しの番号に合わないか}
+    F -->|はい| K
+    F -->|いいえ| G{形が ukadoc の表に在るか}
     G -->|在る| S[未対応]
     G -->|無い| K
 ```
 
 - **形**: キーの数字の並びを `*` に替えたもの。照合のときだけ小文字にし、記録には書かれた綴りの形を出す。
-- **「同じ形の読むキーが在る」**の例: `arrow5.x` は形が `arrow*.x` で ukadoc の形と等しいが、読み手は `arrow0.x`・`arrow1.x` しか受けない。未対応でなく、番号の間違いとして warn にする（2.5）。`char02.defaultx` も同じになる。
-- **読み手が既に warn を出す番号の崩れ**は、この spec では数えない。当たるのは `resolve_bind.rs` の 2 種（`char` の番号が 2 以上でない着せ替えのキー、`bindgroup` の番号が数字だけの形でないキー）と、`scope_over_cap` の番号の上限越えである。作者には今の warn が 1 行ずつ届いていて、同じ行を 2 回知らせないためである。
+- **番号の判定**（2.7・2.10）: ukadoc が番号を `*` で書くキー（`char*`・`bindgroup*` など）は、番号が 10 進で先頭の 0 が無く、スコープなら `MAX_WINDOW_SCOPE` 以下のときに正しい形とみなす。`char0.name`・`char1.name` は正しい形なので、読み手が受けなければ未対応になる。`char02.defaultx` と `char99999999999.name` は崩れているので warn になる。番号を名指すキー（`arrow0`・`arrow1`）は、その番号だけが正しい。`arrow5.x` は warn になる。
+- **今の専用の warn が名指す番号の崩れ**は数えない（2.9）。当たるのは `resolve_bind.rs` の 2 種だけである（`char` の番号が 2 以上でない着せ替えのキーと、`bindgroup`・`bindoption` の番号が数字だけの形でないキー）。どちらもキーと行の番号を記録する。
+- **`scope_over_cap` は 2.9 に当たらない。** 今の記録は番号だけを言い、キーも行も言わない。そのため、上限を越えた番号のキーはこの spec の warn に必ず数える。今の `scope_over_cap` も変えずに残す。
 - 上書きは別に数える。知らないキーが 2 回書かれていれば、上書きと知らないキーの両方に出る。
 
 ## 要件 7.3 の守り
@@ -285,7 +286,7 @@ flowchart TB
 | `osuwari_point` | 完全一致 | `SurfaceKey::OsuwariX`・`OsuwariY` | 組めない |
 | `legacy` | 数字で始まるキー | `SurfaceKey::Legacy` | 組めない |
 | `boxes`・`undrawn` | `element` で始まるキー | `SurfaceKey::Element` | 組めない |
-| `balloon.名前` の本体（`areka-emo-compose`） | 渡された全部の行 | 全部の行を「読む」とする。当てはまらないキーは今の `BraceKeyIgnored` が知らせる | 読み手が何を足しても、この spec の記録は出ない |
+| `balloon.名前` の本体（`areka-emo-compose`） | `table.remove("size")` など | `Descript<BoxBrace>` を登録のキーで引く | 組めない |
 | `*.cursor` の本体（`areka-runtime`） | 渡された全部の行 | 同上。読めない行は今の `RowUnreadable` が知らせる | 同上 |
 | 新しい見出しのブレス | 各読み手の見出しの判定 | `brace_kinds(head)` の 1 か所 | 見出しが読むものにならず、本体が読み手に届かない |
 
@@ -336,6 +337,8 @@ flowchart TB
 | 3.2 | 知らない見出し | Brace, Unread | `brace_kinds` | `surfaces.txt` |
 | 3.4 | 記録しない行 | Lexer, Unread | `lex_with_lines` | `surfaces.txt` |
 | 3.5 | `collision-sort` | ShellIssue | `UnknownCollisionSort` | `surfaces.txt` |
+| 2.9, 2.10 | 番号の崩れ | Keys, Findings | `Acceptance::ReportedByReader` | 判定 |
+| 3.8 | シェル内バルーンのブレス | Unread, Keys | `BoxBrace` | `surfaces.txt` |
 | 3.6 | 今の記録と重ねない | Brace | キーの形だけで決める | `surfaces.txt` |
 | 3.7 | ファイルの名前 | Unread, ShellEmit | `SurfacesUnread::file` | ほかの spec との順 |
 | 4.1, 4.2, 4.3, 4.4, 4.5, 4.6 | まとめと上限 | Report | `FileFindings::records` | − |
@@ -357,13 +360,13 @@ flowchart TB
 | Component | Layer | Intent | Req Coverage | Key Dependencies | File |
 |---|---|---|---|---|---|
 | ScopeWord | parsers | `sakura.`・`kero.`・`char<n>.` の綴りを 1 か所で読む | 2.5 | − | `descript/scope_word.rs` |
-| Keys | parsers | 読むキーの登録 | 1.3, 2.3〜2.6, 2.8, 7.3 | ScopeWord (P0) | `descript/{kinds,keys}.rs` |
+| Keys | parsers | 読むキーの登録 | 1.3, 2.3〜2.6, 2.8〜2.10, 3.8, 7.3 | ScopeWord (P0) | `descript/{kinds,keys}.rs` |
 | DescriptTable | parsers | 登録したキーだけで引ける表 | 1.1, 1.4, 1.6, 6.1〜6.3, 7.3 | Keys (P0)・`charset::decode` (P0) | `descript/table.rs` |
 | UkadocKeys | parsers | ukadoc に在るキーか | 2.1, 2.7, 3.1〜3.3 | − | `descript/ukadoc*.rs`・`shell/ukadoc_lines.rs` |
-| Findings | parsers | 1 つのファイルを調べる | 1.1〜1.6, 2.1〜2.8 | DescriptTable・UkadocKeys (P0) | `descript/findings.rs` |
+| Findings | parsers | 1 つのファイルを調べる | 1.1〜1.6, 2.1〜2.10 | DescriptTable・UkadocKeys (P0) | `descript/findings.rs` |
 | Report | parsers | まとめて文にする | 4.1〜4.6, 6.4 | Findings・Unread (P0) | `descript/report.rs` |
 | Brace | parsers | `surfaces.txt` の登録 | 3.1〜3.3, 3.6, 7.3 | Lexer (P0) | `shell/brace.rs` |
-| Unread | parsers | 読まなかった行を集める | 3.1〜3.4, 3.7 | Brace・UkadocKeys (P0) | `shell/unread.rs` |
+| Unread | parsers | 読まなかった行を集める | 3.1〜3.4, 3.7, 3.8 | Brace・UkadocKeys (P0) | `shell/unread.rs` |
 | GhostEmit | placement | ゴーストの記録 | 5.1, 5.3, 5.9 | Report (P0) | `source.rs` |
 | ShellEmit | present | シェルの 2 ファイルの記録 | 3.5, 5.1, 5.2, 5.10 | Report (P0) | `shell_target.rs`・`config_findings.rs` |
 | BalloonEmit | runtime | バルーンの記録を 1 回に束ねる | 5.1, 5.2, 5.4, 5.8 | `log_records` (P0) | `assets.rs`・`scope_build.rs` |
@@ -375,6 +378,8 @@ flowchart TB
 
 ```rust
 pub enum Ghost {}  pub enum Shell {}  pub enum Balloon {}  pub enum Face {}
+/// シェル内バルーンの `balloon.名前` ブレスの本体（ファイルではないが、同じ表で引く）。
+pub enum BoxBrace {}
 /// ゴースト・シェル・バルーンのどれかの descript.txt（目録と説明書の読み）。調べる口は持たない。
 pub enum AnyDescript {}
 
@@ -404,6 +409,7 @@ impl<S> ScopedKey<S> {
 pub enum ScopeWord { Canon, Alias }
 
 /// 登録が書かれたキーをどう扱うか。
+/// `ReportedByReader` は、今の専用の warn がキーと行を名指すものだけに使う。
 pub enum Acceptance { Read, ReportedByReader, NotRead }
 ```
 
@@ -414,7 +420,8 @@ descript_keys! {
     /// 名前
     NAME: (Ghost, Shell, Balloon) Folded = "name";
     COMPOSE: (Ghost) Exact = "areka.compose";
-    ORIGIN_X: (Balloon, Face) Exact = "origin.x";
+    ORIGIN_X: (Balloon, Face, BoxBrace) Exact = "origin.x";
+    BOX_SIZE: (BoxBrace) Exact = "size";
     CHARSET: (Ghost, Shell, Balloon, Face) Folded = "charset";
     scoped DEFAULT_X: (Ghost, Shell) = "defaultx";                 // sakura.・kero.・char0.・char1.・char<n>.
     numbered CHAR_NAME: (Ghost) = "name";                          // char<n>. だけ（n は 2 以上）
@@ -422,7 +429,7 @@ descript_keys! {
 }
 ```
 
-- 種類の組は、使う組だけを `kinds.rs` に並べる（`(Ghost)`・`(Shell)`・`(Balloon)`・`(Ghost, Shell)`・`(Shell, Balloon)`・`(Balloon, Face)`・`(Ghost, Shell, Balloon)`・4 種の全部）。足りない組を使うと組めない。
+- 種類の組は、使う組だけを `kinds.rs` に並べる（`(Ghost)`・`(Shell)`・`(Balloon)`・`(Ghost, Shell)`・`(Shell, Balloon)`・`(Balloon, Face)`・`(Balloon, Face, BoxBrace)`・`(BoxBrace)`・`(Ghost, Shell, Balloon)`・4 種のファイルの全部）。足りない組を使うと組めない。
 - 番号だけが付くキー（`ghost-material-metadata` の `depend<N>`・`actor<N>.name`）は今の読み手に無い。先に作らず、同 spec が登録の形を 1 つ足す。
 - 登録の中身は「登録する今のキー」に並べる。
 
@@ -475,6 +482,7 @@ pub enum BindKeyFault { Scope, Number }
 - **`declared_scopes` の扱い**: 今は `char2.` で始まるキーが 1 つでもあれば、残りが何でもスコープ 2 を作る。この働きは変えない。`mentioned_scopes` は番号だけを返すので、値を読む抜け道にならない。`char2.foo` は値を読まれないので、誰も定めていないキーとして記録する。
 - **行の分け方**は今の `parse_kv_with_line` のままで、最初のカンマで分け、前後の空白を取る。`//` で始まる行も表に残すが、登録に `//` で始まるキーは無いので引けない（値は変わらない）。
 - **バルーンの 2 層**: `balloon::parse(descript: &Descript<Balloon>, image: Option<&Descript<Face>>)` にする。中で使う `BalloonLayers` は、面 → `descript.txt` の順に引き、`(Balloon, Face)` の両方で読めるキーだけを受ける。表の複製が要らなくなる。
+- **シェル内バルーンの箱**: `areka-emo-compose` の `split_brace` は、行を `Descript<BoxBrace>` に集めて `BOX_SIZE`・`BOX_FONT_FOLLOW` で引き、残りを `balloon::parse_box(&Descript<BoxBrace>)` に渡す。今の `BraceKeyIgnored` に出す 3 種は `Descript<BoxBrace>::inapplicable()` が綴りの順に返す。値・既定・今の記録は変えない。
 
 #### Findings・Report
 
@@ -633,7 +641,8 @@ pub enum ShellIssue { /* 今の 14 種 */ UnknownCollisionSort { value: String }
 | 見出し | 見出しの数え方 | 本体の行（原文にカンマが在る行だけ） |
 |---|---|---|
 | 読む（`surface*`・`surface.append*`・`descript`） | 数えない | 登録に在れば数えない。無ければ、そのブレスの ukadoc の表で未対応か知らない行に分ける。`surface.append*` の `name` は今の読み手が読まないので未対応 |
-| 読む（`%.surface.alias`・`balloon.*`・`*.cursor`） | 数えない | 数えない（別名はキーが自由・ほかの 2 つは今の記録が在る） |
+| 読む（`%.surface.alias`・`*.cursor`） | 数えない | 数えない（別名はキーが自由・カーソルは今の `RowUnreadable` が読めない行を全部知らせる） |
+| 読む（`balloon.*`） | 数えない | `BoxBrace` の登録に在れば数えない。`windowposition.*`・`use_self_alpha`・`use_input_alpha` は今の `BraceKeyIgnored` が名指すので数えない。残りは `Face` と同じ ukadoc の表に在れば未対応（`anchor.*` など）、無ければ知らない行（`origim.x` など） |
 | ukadoc に在って読まない `%.tooltips` | 未対応 1 | 名前が自由なので、全部を未対応に数える |
 | ukadoc に在って読まない `char0.`・`char1.` の `surface.alias` | 未対応 1 | 名前が自由なので数えない |
 | ukadoc に在って読まない `%.collisionoption` | 未対応 1 | `nodrag*`・`nocontextmenu*` は未対応、ほかは知らない行 |
@@ -692,13 +701,17 @@ pub(crate) fn build_added_scope_balloon(/* build_balloon_assets と同じ引数 
 | シェル | `menu` F・`seriko.dpi`・`seriko.zorder`・`seriko.sticky-window`・`seriko.use_self_alpha`・スコープつきの `balloon.dontmove`・`%.bindgroup<N>.{default,name,hover}`・`%.bindoption<N>.group` |
 | バルーン | `type` F・`craftmanurl` F・`dpi`・`use_self_alpha` |
 | シェル・バルーン | `areka.colorspace` |
-| バルーン・面 | `windowposition.{x,y,limit}`・`origin.{x,y}`・`wordwrappoint.{x,y}`・`validrect.{top,bottom,left,right}`・`font.{name,height,bold,italic,outline,strike,underline,shadowstyle}`・`font.color.{r,g,b}`・`font.shadowcolor.{r,g,b}`・前の 14 個に `disable.` を付けたもの・`cursor.{style,blendmethod}`・`cursor.{brush,pen,font}.color.{r,g,b}`・`arrow{0,1}.{x,y}`・`arrow.filename`・`marker.filename`・`vertical`・`writing_mode`・`budoux_newline`・`text_reveal`・`text_scroll_out` |
+| 箱 | `size`・`font.follow` |
+| バルーン・面 | `windowposition.{x,y,limit}` |
+| バルーン・面・箱 | `origin.{x,y}`・`wordwrappoint.{x,y}`・`validrect.{top,bottom,left,right}`・`font.{name,height,bold,italic,outline,strike,underline,shadowstyle}`・`font.color.{r,g,b}`・`font.shadowcolor.{r,g,b}`・前の 14 個に `disable.` を付けたもの・`cursor.{style,blendmethod}`・`cursor.{brush,pen,font}.color.{r,g,b}`・`arrow{0,1}.{x,y}`・`arrow.filename`・`marker.filename`・`vertical`・`writing_mode`・`budoux_newline`・`text_reveal`・`text_scroll_out` |
 
 この表で検体の 48 個（キー 1461 個）を数えると、読む 694・未対応 742・知らない 25（11 ファイル・多いファイルで 8 個）になった。知らないキーの数とファイルの数は要件の表と同じである。未対応は要件の表（718）より 24 多い。要件の表は手で写した別の表で数えたもので、違いうると書いてある。検体の `surfaces.txt` では `patturn` の 12 行だけが知らない行になり、リポジトリの固定物（`tests/fixtures`・`examples/fixtures`）では、種類を正しく当てれば知らないキーは 0 個だった。
 
 ## ほかの spec との順
 
 どの組も同じウェーブには置かない。どちらが先でも、後から入る側が下の作業をする。
+
+**崩れの型の決まり**: `ShellIssue` と `FileIssue` は `shell-surfaces-split-files` も触る。後に実装する側が、先に着地した形に合わせる。
 
 **共通の決まり**: 先に設計された spec の多くは `&BTreeMap<String, String>` を受ける読み手を書いている。この spec が先に着地していれば、その spec は引数を `&Descript<F>` にし、`keys.rs` に登録の行を足す。相手が先なら、この spec の移し替えの中で足す。登録を忘れれば組めないので、着地の順によらず気付ける。
 
@@ -709,9 +722,9 @@ pub(crate) fn build_added_scope_balloon(/* build_balloon_assets と同じ引数 
 | `balloon-directional-offset-keys` | 40 の綴りと `offset.x`・`offset.y` を `SurfaceKey` に、`%.balloon.offset{x,y}{l,r,c,b}` をスコープつきの登録に足す。`offset.xl` などは `UnusedOffsetSpelling` が知らせるので「読む」に数える | 着地まで未対応（info）に入る。`warn_unreadable_offsets` は GhostEmit と同じ関数に置かれ、互いに触れない。`is_brace_name` は `brace.rs` に移っている。見出しの候補から外す直しはそこで行い、箱として読む決めは `brace_kinds` に残す |
 | `composite-shell` | 相手のシェルの分は `debug!` に下げる。`log_records` に水準を下げる引数を足す。頭の無い `surface.alias` を `BraceKinds` に足す | 相手がその引数を足す。頭の無い `surface.alias` は、それまで知らない見出しになる |
 | `shell-tooltip` | `%.tooltips` を「読む」に替え、本体は数えない。`Token::Brace` に足された `raw` はそのまま使う | 着地まで未対応に入る。相手が `BraceKinds` に欄を足し、ukadoc の表の行は残す |
-| `balloon-markers` | `onlinemarker.*`・`number.*`・`sstpmarker.*`・`sstpmessage.*` を `(Balloon, Face)` に登録する。別名の勝ち負け（`drop_overridden_aliases`）は、`BalloonLayers` が面の層で両方の名前を先に見る形に直す | 同じ登録を相手が足す |
+| `balloon-markers` | `onlinemarker.*`・`number.*`・`sstpmarker.*`・`sstpmessage.*` を `(Balloon, Face)` に登録する。箱でも読むなら `(Balloon, Face, BoxBrace)` にする。別名の勝ち負け（`drop_overridden_aliases`）は、`BalloonLayers` が面の層で両方の名前を先に見る形に直す | 同じ登録を相手が足す |
 | `balloon-canon-residue` | 頭の無い `balloon.defaultsurface` と、スコープつきの同じキーを `(Ghost, Shell)` に登録する。設定ファイルの無い面の定義は、調べるファイルを増やさない | 同じ登録を相手が足す |
-| `choice-marker-styling` | `cursor.notselect.*` の 10 個を `(Balloon, Face)` に登録する | 同左を相手が足す |
+| `choice-marker-styling` | `cursor.notselect.*` の 10 個を `(Balloon, Face, BoxBrace)` に登録する（箱も同じ読み手で読むため） | 同左を相手が足す |
 | `ghost-uuid` | `metainfo`・`githubrepo`・`uuid_base` を 3 種の `Folded` に登録し、`UuidKeys::from_descript` は `Descript` を受ける | 同左を相手が足す |
 | `ghost-material-metadata` | `supporturl`・`borrowable`・`depend<N>`・`actor<N>.{name,swappable,require.surface}` を登録する。番号だけが付く登録の形を足す。ukadoc に無いキーなので、登録しないと warn になる。`borrower_keys` は本文でなく `Descript` を受ける。`%.seriko.defaultsurface` の組を `(Ghost, Shell)` に広げ、`SurfaceInventory::descript`・`material_flags`・`swap_default_surfaces` も `Descript` で受ける。`config:` の記録は `load_shell_target_with` に残し、`read_shell_front` は調べた結果を返すだけにする | 登録の形とキーを相手が足す |
 | `makoto-dll-host` | `makoto` を `(Ghost, Shell)` の `Folded` に登録する | 同左を相手が足す |
@@ -752,10 +765,10 @@ Windows か SSP でしか分からない値は、仮の答えで設計した。�
 1. **表**（`table_tests.rs`・6.1）: 今の `kv/parse_tests.rs` と同じ入力で、`get` は `parse_kv` と、`get_folded` は `parse_kv_lowercased` と同じ値を返す。後の行の空の値・大小違いの重なり・CRLF・BOM・`//` の行を含む。
 2. **型の守り**（`table.rs` の説明・7.3）: `compile_fail` の見本 7 つ（「引き方ごとの証明」の後に並べたもの）。理由の番号（E0308 など）も書き、別の理由で組めない見本を通さない。
 3. **登録の全部で 0 件**（`keys_tests.rs`・7.2・2.4・2.8）: 登録の表から種類ごとに綴りを作り（スコープは `sakura.`・`kero.`・`char0.`・`char1.`・`char2.`・`char12.`、番号は 0・12）、1 つのファイルに並べて、知らないキーと未対応が 0 件になること。
-4. **判定の対**（`findings_tests.rs`・7.1・1.1〜1.6・2.1〜2.7）: 種類ごとに、記録が出る文面と 1 か所だけ直した文面の対。`char02.defaultx`・`arrow5.x`（番号の形）、`Origin.x`（大小）、`Name` と `name`（区別しない重なり）、`Origin.x` と `origin.x`（重なりに数えない）、`charset` の重なり（最初の行を使う）、ゴーストに書いた `shiori.logo.x`（未対応）、面に書いた `dpi`（未対応）と `type`（知らない）、`bindgroup01.name` と `char0.bindgroup3.addid`（今の warn が在るので数えない）。
+4. **判定の対**（`findings_tests.rs`・7.1・1.1〜1.6・2.1〜2.10）: 種類ごとに、記録が出る文面と 1 か所だけ直した文面の対。`char02.defaultx`・`arrow5.x`（番号の形）、`Origin.x`（大小）、`Name` と `name`（区別しない重なり）、`Origin.x` と `origin.x`（重なりに数えない）、`charset` の重なり（最初の行を使う）、ゴーストに書いた `shiori.logo.x`（未対応）、面に書いた `dpi`（未対応）と `type`（知らない）、`bindgroup01.name` と `char0.bindgroup3.addid`（今の warn がキーと行を名指すので数えない）、`char99999999999.name`（今の `scope_over_cap` がキーを言わないので数える）、ゴーストの `char0.name`（未対応）。数えない 2 つは、今の warn が 1 件出ることと、この spec の warn が 0 件であることを同じテストで見る（どちらの警告も出ない番号の崩れを残さない）。
 5. **まとめ**（`report_tests.rs`・4.1〜4.6・6.4）: 11 種類で「ほか 1 種類」・64 字の切り詰め・0 件で空・水準と `event`・文言が上の見本と 1 字違わないこと。
 6. **ukadoc の表**（`ukadoc_tests.rs`・2.7）: 字の順に並び、重なりが無いこと。写しとの突き合わせ。例外の表に古い行が無いこと。
-7. **`surfaces.txt`**（`brace_tests.rs`・`unread_tests.rs`・3.1〜3.6）: 見出しの表の 5 行と、行のキーごとの対。`surface5.cursor` が今と同じに 2 つの読み手へ渡ること。`animationA.interval` と `5foo` が今の崩れ 1 件だけになること。`collision-sort` の `none`・空・`asend`・ブレスの外。今の `shell/` のテストが、期待を変えずに通ること。
+7. **`surfaces.txt`**（`brace_tests.rs`・`unread_tests.rs`・3.1〜3.6・3.8）: 見出しの表の全部の行と、行のキーごとの対。`surface5.cursor` が今と同じに 2 つの読み手へ渡ること。`animationA.interval` と `5foo` が今の崩れ 1 件だけになること。`collision-sort` の `none`・空・`asend`・ブレスの外。`balloon.名前` の `origim.x`（知らない行 1）・`origin.x`（0）・`anchor.style`（未対応）・`windowposition.x`（今の記録だけ）。今の `shell/` のテストが、期待を変えずに通ること。
 8. **検体**（`sample_tests.rs`・7.4・7.5）: 48 個で読めない行と上書きが 0、`emo2` のシェルとバルーンで知らない行が 0、知らないキーが 25 行・11 ファイル、`sakura50` の `patturn` が 1 件 12 行。種類は、テストの中のファイルの並びで名指す。
 
 ### Integration Tests
