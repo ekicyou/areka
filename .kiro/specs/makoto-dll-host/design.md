@@ -124,7 +124,9 @@ crates/
 │   ├── makoto_wiring_tests.rs
 │   ├── makoto_peer.rs            # MakotoPeer の本物（補助のプロセスとの往復・降ろし・終わらせる手）
 │   ├── makoto_link.rs            # DLL 1 本のスレッドの本体（読み込み・往復・記録・保守）
+│   ├── makoto_peer_tests.rs      # 起こす前に決まる段
 │   ├── makoto_link_tests.rs
+│   ├── makoto_test_support.rs    # 偽の相手（areka-ghost の兄弟テストが共有する）
 │   ├── makoto_chain.rs           # MakotoHost（鎖・待ち・入れ替え・片付け）
 │   ├── makoto_chain_tests.rs     # 順序・失敗・入れ替え
 │   ├── makoto_chain_teardown_tests.rs  # 片付けと競合
@@ -140,6 +142,7 @@ crates/
 │   └── src/{lib.rs, config.rs, config_tests.rs, bindings.rs}
 ├── areka-session/src/
 │   ├── session_end_makoto_tests.rs   # OS の終了で席をまたぐ順・時間・印
+│   ├── makoto_test_support.rs        # 席のテストが使う偽の相手
 │   └── seat_reaper_makoto_tests.rs   # 背景の席の期限を縮める
 └── tool-bindings/src/areka-shiori-makoto-testdll.txt
 ```
@@ -160,8 +163,9 @@ crates/
 | `crates/areka-ghost/src/runtime_gate.rs` | 試験用の起こす入口 `boot_with_makoto` |
 | `crates/areka-ghost/tests/ghost.rs`・`tests/ghost/shiori4_fixture.rs` | テストの宣言。成果物を探す関数を同じテストの中へ公開 |
 | `crates/areka-session/src/ghost_seats_shutdown.rs`（163 行） | 席の `MakotoHost` を集める。期限つきなら `SeatsDown` に載せて返し、期限なしなら最後にまとめて待つ |
+| `crates/areka-session/src/ghost_session_handle.rs`（299 行） | 「MAKOTO の降ろしを待たずに降ろす」口を、`GhostSession` から `GhostRuntime::shutdown_leaving_makoto` まで通す |
 | `crates/areka-session/src/session_end.rs`（202 行） | 最後に MAKOTO の降ろしを待つ |
-| `crates/areka-session/src/seat_reaper.rs`（257 行） | 背景で降ろし中の席の `MakotoHost` を持ち、待つ前に期限を縮める |
+| `crates/areka-session/src/seat_reaper.rs`（257 行） | 背景で降ろし中の席の `MakotoHost` を持ち、待つ前に期限を縮める。`SessionRemains` に、MAKOTO の降ろしを待たない降ろし方を足す（上の行の口が通る） |
 | `crates/tool-bindings/src/main.rs` | `INSTRUCTIONS` に `areka-shiori-makoto-testdll` |
 | `tools/bindings_api_guard.py` | `C_VOID_ALLOWLIST` に試験用の DLL の `load`・`request`（HGLOBAL の値を渡す口） |
 | `tools/test-all.ps1` | 「build i686 artifacts」の段に `-p areka-shiori-makoto-testdll`。冒頭の説明の DLL の数 |
@@ -248,7 +252,7 @@ stateDiagram-v2
 |---|---|---|---|
 | `shutdown`（切り替え・読み直し・背景の席） | 今 + 1 秒 | 降ろしを始めた時 + 1 秒 | `shutdown` の最後 |
 | アプリの終了（`shutdown_all_seats` の `budget` が無いとき） | 全部の席で、降ろし始める前の時刻 + 1 秒 | 最後の席を降ろした時 + 1 秒 | `shutdown_all_seats` の最後に 1 回 |
-| `shutdown_within`（OS の終了） | 予算の開始 + 1 秒（予算の終わりを超えない） | 予算の終わり | `end_session_from` の最後 |
+| `shutdown_within`（OS の終了） | 予算の開始 + 1 秒（予算の終わりを超えない） | 予算の終わりの 0.2 秒前（終わらせる手間を上限の中に収める） | `end_session_from` の最後 |
 | 背景で降ろし中の席を、アプリか OS の終了が待つとき | 予算の開始 + 1 秒まで縮める | 予算の開始 + 2 秒まで縮める | `SeatReaper::wait` が待つ前に縮める |
 
 OS の終了では、猶予を席ごとに数えない。全部の席が「予算の開始 + 1 秒」を分け合う。席ごとに 1 秒を使うと、3 体が待っているだけで後の席の SHIORI の時間が無くなる。
@@ -283,7 +287,7 @@ sequenceDiagram
     R->>W: finish with no cut
     R-->>E: result and no ShioriCut
     E->>E: next seat and reaping seats and session mark
-    E->>H: wait_unloaded until budget end
+    E->>H: wait_unloaded until just before budget end
     H->>M: terminate what is left
 ```
 
@@ -296,7 +300,7 @@ kanade の待ちは、起きるたびに次の順で判断する。
 3. 片付けの期限を過ぎていれば `Abandoned` と書いて鍵を放し、補助のプロセスを終わらせ、`warn` を 1 件書き、鎖の残りを呼ばずに元の台詞を返す。
 4. どれでもなければ、片付けの期限まで（片付け前なら期限なしで）待つ。
 
-片付け前に期限なしで待ってよいのは、接続のスレッドが必ず結果を書くからである。往復は `MakotoLimits::request_timeout`、読み込みは握手 5 秒と LOAD の返事 30 秒で戻り、panic しても `Gone` が書かれる。
+片付け前に期限なしで待ってよいのは、接続のスレッドが必ず結果を書くからである（`AREKA_SHIORI_REQUEST_TIMEOUT_MS=0` を指定したときだけは、SHIORI と同じく上限なしで待つ）。往復は `MakotoLimits::request_timeout`、読み込みは握手 5 秒と LOAD の返事 30 秒で戻り、panic しても `Gone` が書かれる。
 
 ### SHIORI の見張りが誤って働かない理由
 
@@ -306,6 +310,11 @@ kanade の待ちは、起きるたびに次の順で判断する。
 - **結果の型**: `ShioriCut` は今までどおり見張りだけが作る。MAKOTO を切ったことは `ShioriCut` にも `GhostShutdownError` にも載せない。
 
 残る限り: 複数の席を降ろす OS の終了では、MAKOTO の待ちが最大で 1 秒を使う。SHIORI の側が残りの 2 秒で終わらなければ、今までどおり見張りが切る。決定 9 が猶予を認めているので、この 1 秒は許す。
+
+### 残る限り
+
+- 長い待ちが終わった直後で、kanade が溜まった通知をまだ処理している間に片付けに入ると、旗は立たず、通知は捨てられない。上限に達した DLL はもう呼ばないので、同じ DLL では 1 回しか起きない。
+- アプリの終了は、背景で降ろし中の席を待ってから残りの席を降ろす。両方に止まった DLL があると、MAKOTO の待ちは合わせて最長 4 秒ほどになる（計算で、測っていない）。このとき窓は閉じている。
 
 ### 溜まった通知を捨てる
 
@@ -596,7 +605,7 @@ pub(crate) struct CharsetCandidate<'a> { pub key: &'static str, pub label: Optio
 pub(crate) struct CharsetDecision<'a> {
     pub charset: Charset,
     pub forced: bool,
-    /// 採った鍵。既定値なら "default"。
+    /// 採った鍵。既定値なら "default"。SHIORI の側は、今の記録の語（`forceencoding`・`encoding`）へ写して書く。
     pub source: &'static str,
     pub rejected: Vec<(&'static str, &'a str, &'static str)>,
 }
@@ -770,8 +779,8 @@ pub fn boot_with_makoto(parts: BootParts<'_>, makoto: MakotoWiring)
 
 - `shutdown_all_seats`: 降ろす前に、全部の席の `session.runtime()` から `MakotoHost` の写しを取る。
   - `budget` があるとき（OS の終了）: 写しを `SeatsDown` の新しい欄 `makoto: Vec<Arc<MakotoHost>>` に載せて返し、待つのは `end_session_from` に任せる。
-  - `budget` が無いとき（アプリの終了）: 全部の席へ `begin_teardown(今 + 1 秒)` を呼び、席ごとに `shutdown_leaving_makoto` で降ろし、最後に全部の写しへ同じ期限で `wait_unloaded(今 + MAKOTO_UNLOAD_LIMIT)` を呼ぶ。`makoto` の欄は空で返す。
-- `end_session_from`: 印を書き、背景の仕事と土台を待った後、`os_session_end_done` を書く前に、`down.makoto` の全部へ `wait_unloaded(予算の終わり)` を呼ぶ。降ろしは席を降ろした時点で始まっているので、ほとんどの場合すぐ戻る。
+  - `budget` が無いとき（アプリの終了）: 全部の席へ `begin_teardown(今 + 1 秒)` を呼び、席ごとに `shutdown_leaving_makoto` で降ろし、最後に全部の写しへ同じ期限で `wait_unloaded(今 + MAKOTO_UNLOAD_LIMIT)` を呼ぶ。この腕の本体は、猶予と降ろしの上限を引数で受ける crate 内の関数に分け、試験は上限 0 で呼ぶ。`makoto` の欄は空で返す。
+- `end_session_from`: 印を書き、背景の仕事と土台を待った後、`os_session_end_done` を書く前に、`down.makoto` の全部へ `wait_unloaded(予算の終わりの 0.2 秒前)` を呼ぶ。降ろしは席を降ろした時点で始まっているので、ほとんどの場合すぐ戻る。
 - `SeatReaper::reap`: 残りを背景へ渡す前に `MakotoHost` の写しを取り、席ごとに覚える。`SeatReaper::wait` は待つ前に、まだ終わっていない席へ `hurry(budget.started + MAKOTO_TEARDOWN_GRACE, budget.started + budget.limit * 2 / 3)` を呼ぶ。2 つを同じ時刻にすると、SHIORI が降りるのに 1 秒より長くかかった席で、正常な DLL まで `unload` を受けずに終わらされる。`reap_with` の形は変えない（既存のテストが 6 か所で呼ぶ）。
 
 ### 試験用の DLL（`areka-shiori-makoto-testdll`）
@@ -851,7 +860,7 @@ pub fn boot_with_makoto(parts: BootParts<'_>, makoto: MakotoWiring)
 | `session_end_makoto_tests.rs` | 1 体目の降ろしが止まっていても、2 体目の SHIORI が切られず、印が消える。止まった DLL は最後に終わらされる。値の大小の約束。期限の無いアプリの終了で、2 体の降ろしが止まっていても待つのは 1 回だけ | 6.6, 7.1, 7.3 |
 | `seat_reaper_makoto_tests.rs` | 背景の席の降ろしが止まっていても、期限の前に降ろし終わり、打ち切った席に数えられない | 7.3 |
 
-片付けのテストは時計を待たない形で書く。期限を過去にして `begin_teardown` を呼べばすぐ切れ、期限を 60 秒先にして応答を放せば切れない。「止まっている」ことは、偽の相手が送る合図を受けてから次へ進む。`areka-session` のテストは、席を起こした後に `runtime().makoto().swap` で偽の相手を入れ、予算の開始を過去に置いて `end_session_from` を呼ぶ。偽の相手の「止まる」は、終わらせる手が呼ばれるまで戻らない形とし、呼ばれた回数を数える。
+片付けのテストは時計を待たない形で書く。期限を過去にして `begin_teardown` を呼べばすぐ切れ、期限を 60 秒先にして応答を放せば切れない。「止まっている」ことは、偽の相手が送る合図を受けてから次へ進む。`areka-session` のテストは、席を起こした後に `runtime().makoto().swap` で偽の相手を入れ、席をまたぐ順を次の形で確かめる。試験は 2 つに分け、どちらも予算は 60 秒にする。⑴ `end_session_from` を通し、1 体目の降ろしが止まったまま、2 体目の SHIORI に降ろしが届いて印が消えるのを補助のスレッドが見てから、偽の相手を合図で放す（終わらせる手 0 回・SHIORI の打ち切りなし）。⑵ 席を降ろす関数だけを予算つきで呼び、返った入れ物に過去の期限で `wait_unloaded` を呼ぶ（止まった DLL の終わらせる手 1 回・SHIORI の解く手 0 回）。偽の相手の「止まる」は、合図か終わらせる手が来るまで戻らない形とし、終わらせる手の回数を数える。
 
 `areka-ghost` の既存の SHIORI のテストは、`shiori_wiring_version_tests.rs` の 3 本の見る先を除いて変えない。緑のままであることが要件 8.2 の確かめになる。
 
@@ -884,7 +893,7 @@ pub fn boot_with_makoto(parts: BootParts<'_>, makoto: MakotoWiring)
 | `MAKOTO_TEARDOWN_GRACE` の 1 秒で、ふつうの応答が間に合うか | 間に合う | `MAKOTO_TEARDOWN_GRACE`（1.5 秒まで。それより延ばすと SHIORI の時間が半分を切る） |
 | 応答しない DLL が 60 秒より前に送信の失敗で戻る条件（`SMTO_ABORTIFHUNG`） | 14 秒ほどで戻ることがある | 直さない。どちらでも `Disabled` になり、`reason` だけが変わる |
 | YAYA as MAKOTO が要求の `Charset` を見るか、204 をどう返すか、呼ぶ関数の名前 | UTF-8 で話し、`charset,UTF-8` の側に置けば最初の台詞から化けない | 化けるなら置き方の説明。決め方を変えるなら要件 3.1 へ戻す |
-| `on_os_session_end` 全体の時間 | MAKOTO が止まっていても 3 秒まで | `end_session_from` の待つ順 |
+| `on_os_session_end` 全体の時間 | MAKOTO が止まっていても 3 秒まで | 待ちを切り上げる余り（0.2 秒）か、`end_session_from` の待つ順 |
 
 SSP の動き（最初の要求の文字コード、`makoto,` を書かないとき、エラーの応答）も未確認だが、要件で areka の決まりを決めてあるので設計は変わらない。違いが分かれば COMPAT §8 に書く。
 
