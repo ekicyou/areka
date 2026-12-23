@@ -8,7 +8,7 @@
 **Impact**: 今は「知らないタグ」として捨てている座標の形を、文中の画像と同じ合図 `\_b` で運ぶ。文字の並び（`TextItem`・序数・折り返し）には触れない。座標の画像の無い台本は、合図も並びも画素も変わらない。
 
 - 「上流」は `.kiro/specs/balloon-inline-image/` を指す。**上流はまだコードになっていない**。上流の型と関数の名前は、上流の `design.md` に書かれたものである。
-- コードの行と関数は、2026-12-23 の作業ブランチ（`0a34cf7`）で読んで確かめた。Windows のビルド・テスト・SSP は**どれも動かしていない**。確かめていない点は【未確認】と書き、「実装で最初に測ること」に集めた。
+- コードの行と関数は、2026-12-23 の作業ブランチ（`0a34cf7`）で読んで確かめた。その後に着地した `parallel-visual-script`（`9f4e417`）は、触る所の差だけを見て「ほかの設計との合わせ方」に足した。Windows のビルド・テスト・SSP は**どれも動かしていない**。確かめていない点は【未確認】と書き、「実装で最初に測ること」に集めた。
 
 ### Goals
 - 座標の 3 つの形・`fixed`・`background`・`foreground`・リソース・TIFF のページを読む。
@@ -208,11 +208,12 @@ graph TB
 | `balloon-font-file` | `actor_box.rs`・`actor.rs`・`actor_present.rs`（増えない） | 行の場所だけ | 同じ |
 | `emo-text-color-glyph-reuse` | `actor_present.rs`（+8）・`marker_surface.rs`（`ArrowPictures`）・`actor.rs` | 絵の置き場 `PictureStore` は字と矢印の物なので使わない。座標の画像は段の一覧に持つ | 同じ |
 | `balloon-delete`・`zorder-front-back` | 重なりなし（`areka/balloon_delete`・`areka-placement` を触る。emo-text・台本の読み・`dump_balloon` に触らない） | — | — |
+| `parallel-visual-script`（着地済み・`9f4e417`） | 流れで当てる命令の網羅の `match`（`areka-sakura/src/parallel.rs` の `read_in_flow`・`tag_name`）・`compile.rs`（848 行）・`state*.rs` | パラレルの流れの中では、文字・`\_l`・`\f` と同じに `PlacedImage` を読み捨てて記録する（`false`・綴りは `\_b`）。`doc/parallel-script.md` の「読み捨てるタグ」に 1 つ足す | — |
 | `click-wait-tag` | 矢印の `present_markers` を `actor_marker.rs` へ移す・待ちの印の面・`EmptyPages` | 待ちの印の面を `front` に数える。画像の足された所で `EmptyPages::text_added` を通し、`page_cleared`・`head_cleared` へ渡す `had_text` を `has_content` で求める | 相手が同じ 2 つを入れる |
 | `talk-flow-tags` | `\_s` の組・`compile.rs` | 座標の画像の合図も、文中の画像と同じに組の全員へ置き、7.12 のテストを足す | `\_s` は今のコードでは効かないので、相手が腕と 7.12 のテストを足す（PR の本文で `talk-flow-tags` へ渡す） |
 | `range-choice-tag`・`balloon-break-position`・`script-impact-tiers` | 命令の網羅の `match` | `PlacedImage` は字に数えない（`fills_range` は偽・`glyphs_of` は 0 字・鍵は `_b`） | 相手の `match` でコンパイルが止まる |
 
-`PURE_SOURCES` の数は、どの順でも「その時点の数 ＋ 5」にする。上流の後なら 130 → **135** である。`crate-tangle-src-folders` が先なら、同じ名前のファイルを相手の決めたフォルダに置く。
+`PURE_SOURCES` の数は、どの順でも「その時点の数 ＋ 5」にする。`9f4e417` の時点で 126 なので、上流の 8 を足した後なら 134 → **139** である。`crate-tangle-src-folders` が先なら、同じ名前のファイルを相手の決めたフォルダに置く。
 
 `actor_present.rs` は今 962 行である。増える見込みは、上流 1〜2・`choice-marker-styling` 4・`emo-text-color-glyph-reuse` 8・`talk-flow-tags` 3・この spec 8 で、全部入っても 987 行になる。`text-typesetting` は約 67 行、`click-wait-tag` は `present_markers` の分を減らす。
 
@@ -266,7 +267,7 @@ crates/
 **画像を手に入れる所**
 - `areka-parsers/src/sakura/inline_image.rs`（上流の新しいファイル）— `InlineImageTag` に振り分けの答え・リソース・`--source`・`fixed`・上下を足す。
 - `areka-parsers/src/sakura/{model.rs（189）, decode.rs（494）, mod.rs}` — `Instruction::PlacedImage` と `_b` の腕。
-- `areka-sakura/src/compile.rs`（667）— 腕 1 つ（約 12 行）。着手時に 950 行を超える見込みなら、`talk-flow-tags` の設計が決めた切り出し（`choice_timeout.rs`）を先に行う。
+- `areka-sakura/src/compile.rs`（667）— 腕 1 つ（約 12 行）。着手時に 950 行を超える見込みなら、`talk-flow-tags` の設計が決めた切り出し（`choice_timeout.rs`）を先に行う。`parallel-visual-script` の着地で 848 行に増えたので、上流の分を足した後に余裕が 100 行を切る見込みである。
 - `areka-sakura/src/strict.rs`（250）— `inline_image_points` の条件と、読めない引数の文面。
 - `areka-seriko/src/looper_trigger.rs`（387）— 上流が足す `\_b` の腕に、文中の画像だけを数える条件 1 つ。
 - `areka/src/mcp/check_script_judge.rs`（155）— 腕 1 つ。
@@ -290,7 +291,7 @@ crates/
 
 **触らない**: `balloon_visibility_phase.rs`（973）・`balloon_visibility_decision.rs`・`look.rs`・`viewbox_draw_glyphs.rs`・`consumer_ledger.rs`。
 
-**記録（実装の終わり）**: `doc/ukadoc-coverage/ledger/sakura-script.toml`・`doc/COMPAT_ARCHITECTURE.md` §8・`doc/ssp-mcp/{areka-tools.md, dump-images-diff-areka.md}`。
+**記録（実装の終わり）**: `doc/ukadoc-coverage/ledger/sakura-script.toml`・`doc/COMPAT_ARCHITECTURE.md` §8・`doc/ssp-mcp/{areka-tools.md, dump-images-diff-areka.md}`・`doc/parallel-script.md`。
 
 ## System Flows
 
