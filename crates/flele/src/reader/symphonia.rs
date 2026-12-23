@@ -1,53 +1,87 @@
 //! symphonia で wav・Ogg Vorbis・FLAC・MP3 を読む読み手。
 
 use std::fs::File;
-use std::io::ErrorKind;
+use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use std::ops::RangeInclusive;
 
 use ::symphonia::core::audio::Channels;
 use ::symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
 use ::symphonia::core::errors::Error;
 use ::symphonia::core::formats::probe::Hint;
-use ::symphonia::core::formats::well_known::FORMAT_ID_WAVE;
-use ::symphonia::core::formats::{FormatOptions, FormatReader, SeekMode, SeekTo, TrackType};
+use ::symphonia::core::formats::well_known::{
+    FORMAT_ID_FLAC, FORMAT_ID_MP3, FORMAT_ID_OGG, FORMAT_ID_WAVE,
+};
+use ::symphonia::core::formats::{
+    FormatId, FormatOptions, FormatReader, SeekMode, SeekTo, Track, TrackType,
+};
 use ::symphonia::core::io::{MediaSource, MediaSourceStream};
 use ::symphonia::core::meta::MetadataOptions;
 use ::symphonia::core::units::{Duration, Timestamp};
 use ::symphonia::default::{get_codecs, get_probe};
 
-use super::{ChannelLayout, OpenError, ReadError, Reader, SourceInfo};
+use super::{ChannelLayout, LoopTags, OpenError, ReadError, Reader, SourceInfo};
 
 const MAX_CHANNELS: usize = 8;
 /// `xaudio2_9.dll` が受ける周波数。SDK 28000 のヘッダーの上限 384,000 は、DLL が断る。
 const SAMPLE_RATES: RangeInclusive<u32> = 1_000..=200_000;
 /// 長さの分からない wav では、symphonia がシークの先のバイトの位置を検査せずに掛け算する。
 const MAX_SEEK_FRAME: u64 = 1 << 40;
+/// MP3 の枠は、前の枠の重なりと、前の枠に置いたビットを使う。
+/// 24,000 Hz・2 チャンネル・8 kbps・CRC つきでは、1 枠（576 フレーム）に 1 バイトしか置けず、上限の 255 バイト前は 255 個前の枠になる。
+/// 重なりと合成フィルターのために、さらに 2 枠要る。
+const MP3_WARM_UP: i64 = 130 * 1_152;
+/// Vorbis の最大のブロック。
+const OGG_WARM_UP: i64 = 8_192;
+/// Ogg の 1 ページの最大の長さ（255 パケット × 4,096 フレーム）より長い。
+/// symphonia は、シークした先の最後のページに誤った時刻を付け、前のページから続くパケットを捨て、
+/// 末尾の近くのシークを断るので、いつも 1 ページより手前へ移ってから進む。
+const OGG_LEAD: i64 = 1 << 20;
+
+/// シークの先のどれだけ手前から読むか。
+struct SeekRule {
+    /// 最初のパケットの時刻。
+    first: i64,
+    /// symphonia に移らせる位置の、シークの先からの手前の分。
+    lead: i64,
+    /// デコードだけして捨てる分。
+    warm_up: i64,
+    /// シークの前に開き直す。
+    reopen: bool,
+}
 
 struct SymphoniaReader {
+    file: File,
     format: Box<dyn FormatReader>,
     decoder: Box<dyn AudioDecoder>,
     track_id: u32,
     info: SourceInfo,
-    /// symphonia のシークが先頭のほかでは使えないので、先頭からパケットを飛ばして進む。
-    seek_from_start: bool,
+    seek_rule: SeekRule,
+    /// 番号 0 のフレームの時刻。
+    origin: i64,
+    /// 読み終えたパケットの終わりのフレームの番号。
+    position: i64,
+    /// 長さが見積もりなので、symphonia がそこで末尾を切るのをやめさせる。
+    keep_tail: bool,
+    /// 長さまで読んだら、続きを読まずに終わる。MP3 の後ろのタグの中の絵には、枠の頭に見える並びが在る。
+    /// つなげた Ogg では後の音が黙って消えるので、MP3 だけにする。
+    stop_at_length: bool,
     /// デコードした塊（チャンネルを交互に並べたサンプル）。`used` より前は渡し終えた。
     chunk: Vec<f32>,
     used: usize,
     ended: bool,
 }
 
-pub(super) fn open(file: File) -> Result<Box<dyn Reader>, OpenError> {
+pub(super) fn open(mut file: File) -> Result<Box<dyn Reader>, OpenError> {
     let seekable = file.is_seekable();
-    let stream = MediaSourceStream::new(Box::new(file), Default::default());
-    let format = get_probe()
-        .probe(
-            &Hint::new(),
-            stream,
-            FormatOptions::default(),
-            MetadataOptions::default(),
-        )
-        .map_err(open_error)?;
+    let fact_frames = read_fact(&mut file);
+    let mut format = probe(&file)?;
+    let loop_tags = read_loop_tags(&mut *format);
 
+    // 2 本目のパケットに当たると、symphonia の Ogg のシークが終わらなくなる。
+    let streams = format.tracks().len();
+    if streams > 1 {
+        return Err(OpenError::unsupported(format_args!("{streams} streams")));
+    }
     let track = format
         .default_track(TrackType::Audio)
         .ok_or_else(|| OpenError::unsupported("no readable audio track"))?;
@@ -69,15 +103,29 @@ pub(super) fn open(file: File) -> Result<Box<dyn Reader>, OpenError> {
         return Err(OpenError::unsupported(format_args!("{count} channels")));
     }
 
-    let is_wav = format.format_info().format == FORMAT_ID_WAVE;
-    // data の長さが分からない wav では、symphonia は `fact` の値を確かめずに長さにする。
-    let length = track
-        .num_frames
-        .filter(|_| !is_wav || track.duration.is_some());
-    // symphonia は wav のシークの先を「フレームの番号 × ブロックのバイト数」で出し、
-    // 確かめていない長さの外も断る。
-    let seek_from_start =
-        params.frames_per_block.is_some_and(|frames| frames > 1) || length != track.num_frames;
+    let format_id = format.format_info().format;
+    let is_wav = format_id == FORMAT_ID_WAVE;
+    let is_mp3 = format_id == FORMAT_ID_MP3;
+    let block_frames = params.frames_per_block.unwrap_or(1);
+    let delay = i64::from(track.delay.unwrap_or(0));
+
+    let mut origin = 0;
+    let mut length = track.num_frames;
+    if is_wav {
+        // data の長さが分からない wav では、symphonia は `fact` の値を確かめずに長さにする。
+        length = length
+            .filter(|_| track.duration.is_some())
+            .map(|frames| without_block_padding(frames, block_frames, fact_frames));
+    } else if is_mp3 {
+        // 余分の長さを書くエンコーダーの印が無ければ、長さは見積もりか、枠の数の自己申告である。
+        length = length.filter(|_| delay > 0);
+    } else if format_id == FORMAT_ID_OGG {
+        origin = track.start_ts.get().saturating_add(delay).max(0);
+        length = length
+            .and_then(|end| i64::try_from(end).ok()?.checked_sub(origin))
+            .and_then(|frames| u64::try_from(frames).ok());
+    }
+    let seek_rule = seek_rule(track, format_id, block_frames, length);
 
     let info = SourceInfo {
         sample_rate,
@@ -87,22 +135,122 @@ pub(super) fn open(file: File) -> Result<Box<dyn Reader>, OpenError> {
         },
         length,
         seekable,
-        loop_tags: None,
+        loop_tags,
     };
     let decoder = get_codecs()
         .make_audio_decoder(params, &AudioDecoderOptions::default())
         .map_err(open_error)?;
     let track_id = track.id;
     Ok(Box::new(SymphoniaReader {
+        file,
         format,
         decoder,
         track_id,
+        keep_tail: is_mp3 && info.length.is_none(),
+        stop_at_length: is_mp3 && info.length.is_some(),
         info,
-        seek_from_start,
+        seek_rule,
+        origin,
+        position: 0,
         chunk: Vec::new(),
         used: 0,
         ended: false,
     }))
+}
+
+fn probe(file: &File) -> Result<Box<dyn FormatReader>, OpenError> {
+    let mut file = file.try_clone().map_err(OpenError::io)?;
+    file.rewind().map_err(OpenError::io)?;
+    get_probe()
+        .probe(
+            &Hint::new(),
+            MediaSourceStream::new(Box::new(file), Default::default()),
+            FormatOptions::default(),
+            MetadataOptions::default(),
+        )
+        .map_err(open_error)
+}
+
+/// wav の `fact` のフレームの数。symphonia は、data の長さが分かる wav ではこの値を渡さない。
+fn read_fact(file: &mut File) -> Option<u64> {
+    let mut head = [0; 12];
+    file.read_exact(&mut head).ok()?;
+    if !head.starts_with(b"RIFF") {
+        return None;
+    }
+    loop {
+        let mut chunk = [0; 8];
+        file.read_exact(&mut chunk).ok()?;
+        let [a, b, c, d, size @ ..] = chunk;
+        let size = u32::from_le_bytes(size);
+        match &[a, b, c, d] {
+            b"fact" => {
+                let mut frames = [0; 4];
+                file.read_exact(&mut frames).ok()?;
+                return Some(u32::from_le_bytes(frames).into());
+            }
+            b"data" => return None,
+            _ => file
+                .seek(SeekFrom::Current(i64::from(size) + i64::from(size % 2)))
+                .ok()?,
+        };
+    }
+}
+
+/// `fact` が最後のブロックの途中を指すときだけ、その後ろを詰め物とみなして長さから除く。
+fn without_block_padding(frames: u64, block_frames: u64, fact: Option<u64>) -> u64 {
+    fact.filter(|&fact| fact > 0 && fact < frames && frames - fact < block_frames)
+        .unwrap_or(frames)
+}
+
+fn read_loop_tags(format: &mut dyn FormatReader) -> Option<LoopTags> {
+    let mut metadata = format.metadata();
+    let tags = &metadata.skip_to_latest()?.media.tags;
+    let value = |name: &str| {
+        tags.iter()
+            .find(|tag| tag.raw.key.eq_ignore_ascii_case(name))
+            .and_then(|tag| tag.raw.value.to_string().trim().parse().ok())
+    };
+    let tags = LoopTags {
+        start: value("LOOPSTART"),
+        length: value("LOOPLENGTH"),
+        end: value("LOOPEND"),
+    };
+    tags.start.or(tags.length).or(tags.end).map(|_| tags)
+}
+
+fn seek_rule(
+    track: &Track,
+    format_id: FormatId,
+    block_frames: u64,
+    length: Option<u64>,
+) -> SeekRule {
+    let mut rule = SeekRule {
+        first: 0,
+        lead: 0,
+        warm_up: 0,
+        reopen: false,
+    };
+    // symphonia は、確かめていない長さの外へのシークを断る。
+    let unsure_length = track.num_frames.is_some() && length.is_none();
+    match format_id {
+        // symphonia は wav のシークの先を「フレームの番号 × ブロックのバイト数」で出す。
+        FORMAT_ID_WAVE if block_frames > 1 || unsure_length => rule.lead = i64::MAX,
+        FORMAT_ID_MP3 => {
+            rule.first = -i64::from(track.delay.unwrap_or(0));
+            rule.warm_up = MP3_WARM_UP;
+            rule.lead = if unsure_length { i64::MAX } else { MP3_WARM_UP };
+        }
+        FORMAT_ID_OGG => {
+            rule.first = track.start_ts.get();
+            rule.warm_up = OGG_WARM_UP;
+            rule.lead = OGG_LEAD;
+        }
+        // 後ろへ戻ると、symphonia は前に読んだ枠の番号と比べて、続く枠を捨てる。
+        FORMAT_ID_FLAC => rule.reopen = true,
+        _ => {}
+    }
+    rule
 }
 
 fn open_error(error: Error) -> OpenError {
@@ -137,24 +285,40 @@ impl SymphoniaReader {
         usize::from(self.info.channels.count)
     }
 
+    fn frame_at(&self, ts: Timestamp) -> i64 {
+        ts.get().saturating_sub(self.origin)
+    }
+
+    fn is_cut_off(&self) -> bool {
+        self.info
+            .length
+            .is_some_and(|length| self.position < length as i64)
+    }
+
     /// 次のパケットを `chunk` にデコードし、その先頭のフレームの番号を返す。`None` は終わり。
-    /// `skip_to` 以前に終わるパケットは、デコードせずに飛ばす。
+    /// 番号が `skip_to` 以前で終わるパケットは、デコードせずに飛ばす。
     fn next_chunk(&mut self, skip_to: i64) -> Result<Option<i64>, ReadError> {
         self.chunk.clear();
         self.used = 0;
         let block_frames = self.decoder.codec_params().frames_per_block.unwrap_or(1);
-        while !self.ended {
+        while !self.ended && (self.is_cut_off() || !self.stop_at_length) {
             let mut packet = match self.format.next_packet() {
                 Ok(Some(packet)) => packet,
+                Ok(None) if self.is_cut_off() => {
+                    return Err(ReadError("the file ended before its length".into()));
+                }
                 Ok(None) => break,
                 // 長さの分からない wav は、ファイルの終わりをこの誤りで知らせる。
                 Err(error) if is_end_of_data(&error) && self.info.length.is_none() => break,
                 Err(error) => return Err(read_error(error)),
             };
             if packet.track_id != self.track_id
-                || packet.pts.saturating_add(packet.dur).get() <= skip_to
+                || self.frame_at(packet.pts.saturating_add(packet.dur)) <= skip_to
             {
                 continue;
+            }
+            if self.keep_tail {
+                packet.trim_end = Duration::ZERO;
             }
             let audio = loop {
                 match self.decoder.decode(&packet) {
@@ -180,7 +344,23 @@ impl SymphoniaReader {
                 return Err(ReadError("the audio format changed midway".into()));
             }
             audio.copy_to_vec_interleaved(&mut self.chunk);
-            return Ok(Some(packet.pts.saturating_add(packet.trim_start).get()));
+
+            let channels = self.channels();
+            let frames = self.chunk.len() / channels;
+            let start = self.frame_at(packet.pts.saturating_add(packet.trim_start));
+            self.position = start.saturating_add(frames as i64);
+            let clip = |frame: i64| usize::try_from(frame).unwrap_or(0).min(frames);
+            let end = self
+                .info
+                .length
+                .map_or(frames, |length| clip((length as i64).saturating_sub(start)));
+            self.used = clip(0i64.saturating_sub(start)) * channels;
+            self.chunk.truncate(end * channels);
+            if self.used >= self.chunk.len() {
+                self.used = self.chunk.len();
+                continue;
+            }
+            return Ok(Some(start));
         }
         self.ended = true;
         Ok(None)
@@ -211,6 +391,7 @@ impl Reader for SymphoniaReader {
     fn seek(&mut self, frame: u64) -> Result<(), ReadError> {
         self.chunk.clear();
         self.used = 0;
+        self.position = 0;
         self.ended = self.info.length == Some(frame);
         if self.ended {
             return Ok(());
@@ -220,17 +401,18 @@ impl Reader for SymphoniaReader {
             return Err(past_end());
         }
 
+        if self.seek_rule.reopen {
+            self.format = probe(&self.file).map_err(|error| ReadError(error.to_string()))?;
+        }
         let target = i64::try_from(frame).map_err(|_| past_end())?;
-        let (seek_to, skip_to) = if self.seek_from_start {
-            (0, target)
-        } else {
-            (target, i64::MIN)
-        };
+        let rule = &self.seek_rule;
+        let ts = target.saturating_add(self.origin);
+        let skip_to = target.saturating_sub(rule.warm_up);
         self.format
             .seek(
                 SeekMode::Accurate,
                 SeekTo::Timestamp {
-                    ts: Timestamp::new(seek_to),
+                    ts: Timestamp::new(ts.saturating_sub(rule.lead).max(rule.first)),
                     track_id: self.track_id,
                 },
             )
@@ -252,6 +434,9 @@ impl Reader for SymphoniaReader {
     }
 }
 
+#[cfg(test)]
+#[path = "symphonia_specimen_tests.rs"]
+mod specimen_tests;
 #[cfg(all(test, feature = "wav"))]
 #[path = "symphonia_tests.rs"]
 mod tests;
