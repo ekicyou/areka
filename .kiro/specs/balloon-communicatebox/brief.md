@@ -78,12 +78,6 @@
 
 2026-11-01 開発者「コミュニケーションボックスはリアクター待ちです」＝v0.1.0 から windows-reactor 待ちの段へ移した（入力の部品は WinUI3 の側に任せる見込み）。棚卸㉝の C16 で `/kiro-wave` が始めたセッションは止めて消した＝マージしない。windows-reactor のアプリ化の仕様が下りてきたら、この brief を測り直してから要件の段へ進む。ぱすたの申し送りの 1 本であることは変わらない。
 
-## 2026-12-09 棚卸54の再測定（main 57d06c26）
-- **前提の変化**: 入力の部品は windows-reactor で描く決め（棚卸54）＝フライアウトは `areka-reactor` に集める。前の見立ての「入力欄の部品を wintf に置く（先例 `tooltip/os.rs`）」と `Win32_UI_Input_Ime` の機能の追加は外れる。areka で初めての文字の入力の部品を `areka-reactor` の上に作る spec のまま（`inputbox-user-input` が後で使う）。
-- **先に要るもの**: `reactor-foundation`。
-- **前の再測定から引き継ぐこと**（場所は測り直した）: 受け手の表は `crates/areka-runtime/src/consumer_ledger.rs`（419・2 行と数の直し）・kanade の許可の表 `schedule/events.rs`（986・**上限の近く**・2 語と手書きの数の直し）・状態の語 `opening(communicate)` を立てるか（`crates/areka-kanade/src/status.rs` 387）は要件の段・キャラクターの窓は `WS_EX_NOACTIVATE` を持たない＝入力欄を出すときの活性化は要件で決める・ukadoc の `communicatebox.placeholder.color.r/g/b`（2.9.10）は台帳に行が無い。
-- **規模**: 14〜19 のまま（wintf の部品の分が `areka-reactor` の部品に替わる）。**優先度の区分**: A のまま。**要件定義のモデル**: Opus のまま。
-
 ## 申し送り（other-ghost-talk より）
 
 - コミュニケートボックスから送った話しかけに返った台本を喋ったとき、`OnOtherGhostTalk` の Reference2 に `communicate` を付ける。`other-ghost-talk` は印の入れ物 `SpokenKinds`（`crates/areka-talk/src/spoken.rs`）を作り、今は `sstp-send,owned`（MCP の `sakurascript`）だけを立てている。印を足す場所と書き方は `.kiro/specs/completed/other-ghost-talk/design.md` の「Revalidation Triggers」と要件 6.6 を見る。
@@ -96,3 +90,13 @@
 - 入力の吹き出しは、入力欄とボタンを 1 行に並べる。題名や案内の文が要るときだけ、上に 1 行を足す。
 - 押せる所の高さは 24（拡大率 100% の画素）を下回らない。Windows の「テキストのサイズ」を大きくしても、文字が切れない。
 - **先に要るもの**に `reactor-compact-settings` を足す。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+- **前提の変化**: 入力の部品は windows-reactor で描く（棚卸54の決め）。`reactor-foundation` は着地した。
+- **設計の前に実機の試しが要る**: 入力欄をバルーンの中の `communicatebox.x/y/width/height`（ぱすたは 304×24）に置くには、題の帯の無い小さい面が要る。`windows-reactor` 0.101.0 の `WindowVisuals` に、題の帯と枠を消す口は無い。候補は 3 つで、どれを選ぶかで骨組みが変わる。⑴ 今の土台の窓（`WS_EX_NOACTIVATE`・`WS_EX_TRANSPARENT`）から `TextBox` 入りの `Flyout` を出す ⑵ 自前の Win32 の窓に XAML の島を載せる ⑶ reactor の普通の窓から枠を外す。
+- **試しで見ること**: 日本語の変換と候補の窓の位置・焦点を取れるか・外を押したときに消えずに残せるか・閉じた後に前面が戻るか。メニューでは、島の中でアクセスキーが効かなかった（`reactor-popup-menu-followup` の件 1）ので、キーが届くとは決めてかかれない。
+- **利用者が開く入口**: SSP ヘルプ「ゴーストとあそぶ」は、ゴーストのメニュー（ダブルクリック）の「話しかける」で開くと書き、「右クリックメニュー」の一覧に項目は無い。`\![open,communicatebox]` を作れば足りる見込み。
+- **SSP で見ること**: 縦書きのバルーンでの向き・鍵が無いときの大きさ（ukadoc は「不明」）。
+- **先に要るもの**: `reactor-compact-settings`（寸法の表・密度の辞書）。
+- **触るファイル**: `crates/areka-reactor/`・`crates/areka-parsers/src/balloon/`（新しいファイル）・`crates/areka-runtime/src/consumer_ledger.rs`（462・2 行）・kanade の `schedule/events.rs`（1,000 行ちょうど＝新しいファイルへ）・状態の語 `opening(communicate)` を立てるなら `crates/areka-kanade/src/status.rs`・網羅台帳（`communicatebox.placeholder.color.*` は行が無い）。
+- **規模**: 14〜19。**優先度の区分**: A。**要件定義のモデル**: Opus（試しで 3 つの候補から 1 つに決まってから設計する）。

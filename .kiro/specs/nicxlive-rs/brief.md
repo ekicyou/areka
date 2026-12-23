@@ -119,3 +119,13 @@ nicxlive について一次資料で確かめたこと（2026-12-15・HEAD `5308
 - テスト用のモデルのライセンスを守る: Midori・Aka は CC BY 4.0（Design & Rigging: seagetch・クレジット必須）、Arch-chan は CC0、empty08 は BSD-2、ada-static はテストだけに使い成果物に入れない。大きいモデル（Midori 約 20 MB）をリポジトリに置くかは要件の段で決める。
 - テストの根と一時のファイルはワークツリーの `target\` の下だけ。
 - まだ確かめていないこと（要件の段か実装の早い段で実測かコードで確かめる）: 共有バッファのポインタの有効な期間・`createTexture` の `format` の値の範囲と失敗の扱い・stride の単位（float の数かバイトか）・パラメータの範囲の外の値の扱い・`latestInternal` の更新の時点・複数の Renderer で共有のアトラスがぶつかるか。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+
+- 前提の変化: 上流の `main` は `5308152` から進んだ（`b406be4`・2026-12-19 付け）。新しい `CMakeLists.txt` は Boost 1.90 以上と、ビルド済みの `Boost::json` のライブラリを必須にしている。Current State の「依存は Boost のヘッダーだけ」が当たるのは `5308152`（Boost 1.70 以上・ヘッダーだけ）まで。C API のヘッダーの差は `njgGetGcHeapSize` が消えた 1 か所だけ。
+- 要件の段で決めることの追加: ⑴ 固定するコミットを `5308152` にするか、新しい `main` にして Boost の json もビルドするか。実測の表の数は `5308152` の頃の物なので、新しい方を選ぶなら数え直す。⑵ areka のワークスペースの一員にするか。一員にすると `tools/test-all.ps1` の `cargo test --workspace` が毎回 C++ をビルドし、開発者の PC と CI の全部に cmake・libclang・Boost が要る。
+- 置き場所: 根の `Cargo.toml` の members は `crates/*` の 1 段だけなので、Approach の例の `crates/nicxlive-rs/sys/` は当たらない。1 段に並べるか、members に行を足す。
+- 触るファイル: 新しい 2 クレート・`Cargo.lock`・`THIRD-PARTY-NOTICES.md`・`.github/workflows/`（ビルドの CI と `crates-io.yml`）・`doc/crates-io-publish.md`・`release` スキルの公開の段。
+- 規模: 18〜26 タスク。分割の案: なし。先に要るもの: 無し。
+- 優先度の区分: D。要件定義のモデル: Fable（C++ との境目と、crates.io に出す公開の API を、前例の無いところから決める）。
+- クラウドでできること: 上流のソースは取り寄せて読めるので、「まだ確かめていないこと」は設計の段でコードから確かめる。MSVC の 3 つの的のビルドだけは CI か開発者の PC が要るので、最初のタスクに置く。

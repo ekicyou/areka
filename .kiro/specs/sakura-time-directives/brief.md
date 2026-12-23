@@ -50,70 +50,15 @@ compile の汎用キャリアアームへ allowlist 判定を追加（純関数�
 
 > **📌 2026-10-01 `/kiro-discovery`（シェル内バルーン）からの注記**——新 spec `talk-fast-forward` が「クリックで進める働き」（areka 独自・利用者の 1 クリックで台詞の時計を次の `\x` か台詞の終わりまで早回し）を持つ。**`\_q`・`\![quicksection]`・`\![set,balloonwait]` は本 spec の担当のまま**で、進める働きとは別物（進めるのは利用者の操作、`\_q` と `balloonwait` は台本の指示）。両者が同じ台詞の時計を触るので、後から着地する側が「進めている間の `balloonwait` の倍率」「`\_q` の区間の中で進めること」を決定論テストで固定する。
 
-
----
-
-## 2026-10-02 棚卸⑳の再測定（main `03e8d7d6`・α 完成宣言の後）
-
-- **B 群の `\![set,choicetimeout]` を `areka-P0-choice-timeout-directive` へ切り出した**（利用者に見えるバグ＝時間切れなしを指定したメニューが 30 秒で閉じる。ウェーブ C1）。本 spec に残るのは A 群（`quicksection`・`balloonwait`）・B 群の `balloontimeout`（受ける側は `balloon-lifecycle-events` の項目 7）・C 群・D 群。
-- 残りも全部入れると 20 タスクを超える見込み＝要件の段で「A と `balloontimeout`（compile の中で閉じる）」と「C・D（消費する者がまだ居ない＝音の再生・時間つきの移動・拡大と透明度が無い）」に分け、C・D は消費する者が現れるまで置く。
-- `compile.rs`（346 行）は `text-decoration-canon` の完了で空いた。今は `choice-timeout-directive`・`anchor-tag-canon`・`talk-fast-forward` と共有＝同時に走らせない。A 群は `talk-fast-forward`・`text-reveal-fade` と「台詞の時計」を分け合う。
-
-
----
-
-## 2026-10-04 棚卸㉑の再測定（main `634032f6`・C2 の着地の後）
-
-- 規模: 残り全部では 20 を超える（A・B の残り・C・D で 24〜30）＝**切る**。案: ⒜ 本 spec＝A 群（`\![quicksection,…]`・`\![set,balloonwait,…]`）＋`\_q`（網羅台帳で本 spec が持ち主・下記）＋B 群の `\![set,balloontimeout]` のコンパイルの側＝M（10〜14）／⒝ C 群・D 群＝消費する者が現れるまで置く（`\![sound,wait]` は音の再生、`\![wait,syncobject]` は同期の物、D 群は時間つきの移動・拡大・透明度が無い）。C 群の `\![embed]` だけは消費する者（SHIORI）が既に居るので、`property-query-channels` の再測定の案どおり別 spec（仮名 `sakura-embed-directive`）へ出し、本 spec の C 群からは外す。⒝ を今 brief に分けるかは任意（置くだけなら本 brief の「Out」に残せば足りる）。
-- 前提の状態: `choice-timeout-directive`（✅ 10-03）は着地。`talk-fast-forward`（台詞の時計を分け合う・後着がテストで固定する約束）はまだ。
-- 崩れた前提／古くなった位置:
-  - `crates/areka-sakura/src/compile.rs` は 411 行（前回 346）。汎用キャリアの腕は `compile` の `Instruction::GenericCommand { name, raw_args }` の腕。`choice-timeout-directive` が `\![set,choicetimeout]` の先読みをここへ入れた＝本 spec の「位置によらない属性の先読み」の雛形が在る（`compile_choice_timeout_tests.rs`）。
-  - `\_q` は字句で正しく切れない既知の不具合（`anchor-tag-canon` の brief の棚卸⑫の追記）が `\_` の 2 文字の裸の形すべてに在る。`\_q` を実装するなら、その直し（`anchor-tag-canon` の働きの側の先頭）の後でないと動かない。
-  - 網羅台帳 `sakura-script.toml` で本 spec が持ち主の行は 9（`\_q`・`quicksection` 2・`balloonwait`・`scaling` 2・`alpha`・`sound,wait`・`wait,syncobject`）。`move` の行は 2026-10-18 に `areka-P0-move-canon` へ移った（時間の部分は持ち主の無い残りとして台帳の note に記す）。`\![set,balloontimeout]` の行の持ち主は `balloon-canon-residue` のまま（受ける側は `balloon-lifecycle-events` の項目 7）。
-- 触るファイル（並走の照合用・⒜）:
-  - `crates/areka-sakura/src/compile.rs`・`crates/areka-sakura/src/duration.rs`（文字ごとの時間の焼き込み）と兄弟のテスト
-  - `\_q` を含めるなら `crates/areka-parsers/src/sakura/{lexer,decode}.rs`
-  - `doc/ukadoc-coverage/ledger/sakura-script.toml`・`doc/COMPAT_ARCHITECTURE.md` §8
-- 議題（答えで作業が変わるものだけ）: `\_q` を本 spec の ⒜ に入れるか（入れるなら字句の直しの後＝`anchor-tag-canon` の後）。
-- 見つけた穴: なし。並走の照合: 台本のコンパイルの列（`anchor-tag-canon`・`talk-fast-forward`）と `compile.rs` を分け合う＝直列のまま。`sakura-time-critical` は `\t` を汎用キャリアへ写せば `compile.rs` を触らずに済む（向こうの再測定）。
-
 ## 2026-10-04 棚卸㉑で切った後の範囲
 
 - 残した範囲: ⒜ A 群（`\![quicksection,…]`・`\![set,balloonwait,…]`）と B 群の `\![set,balloontimeout]` のコンパイル側。`\_q` を入れるかは議題のまま（入れるなら字句の直し＝`anchor-tag-canon` の後）。
 - 規模: M（10〜14 タスク）。
 - 移した先: `\![embed]` は新しい spec `sakura-embed-directive` へ。C 群の残り（`\![sound,wait]`・`\![wait,syncobject]`）と D 群（同期の `\![move]` の時間・`\![set,scaling]`・`\![set,alpha]` の `--time`／`--wait`）は、消費する者（音の再生・同期の物・時間つきの移動・拡大・透明度）が現れるまで roadmap の覚え書きへ戻す（本 spec では作らない）。
 
-## 2026-10-05 棚卸㉒の再測定（main `f26aa1c1`・C3 の着地の後）
-
-- 規模: M（10〜14）のまま。切る: なし。
-- 前提の状態: 台本のコンパイルの列で `anchor-tag-canon`（働き）→ `talk-fast-forward` の後ろ。どちらもまだ＝着手は待ち。
-- 崩れた前提／古くなった位置: なし。C3 は `crates/areka-sakura/`・`crates/areka-parsers/src/sakura/` に触れていない（`compile.rs` 411・`duration.rs` 104・`lexer.rs` 415・`decode.rs` 400 は前回と同じ）。網羅台帳 `sakura-script.toml` で本 spec が持ち主の行は 10 のまま。`\![set,balloontimeout]` の受ける側の `balloon-lifecycle-events` は C4 予定。
-- 触るファイル: `crates/areka-sakura/src/{compile.rs, duration.rs}` と兄弟のテスト・（`\_q` を入れるなら）`crates/areka-parsers/src/sakura/{lexer,decode}.rs`・`doc/ukadoc-coverage/ledger/sakura-script.toml`・`doc/COMPAT_ARCHITECTURE.md` §8。
-- 議題（答えで作業が変わるものだけ）: `\_q` を入れるか（前回どおり・入れるなら `anchor-tag-canon` の後）。
-- 見つけた穴: なし。
-
-
 ---
 
 > **📌 2026-10-05 相互登記（`areka-P0-balloon-lifecycle-events` の要件の討議）**——**`\![set,balloontimeout,時間]` は本 spec の担当から外し、`balloon-lifecycle-events` が丸ごと持つ**（開発者裁定「並走の spec が触らないなら本 spec が担当すべき」）。正典は「時間切れはスクリプトの表示が終わってからカウント」「そのスクリプト中のみ有効」で、タグは汎用の `\!` の運び手で表示が終わる時刻までに必ず表示の側へ届くため、コンパイルの側の先読みは要らない（`choicetimeout` とは違い、区切りの値へ焼き込む必要が無い）。本 spec に残るのは A 群（`\![quicksection,…]`・`\![set,balloonwait,…]`）と `\_q`（議題）。網羅台帳の `balloontimeout` の行の持ち主は `balloon-lifecycle-events` が直す。
-
-
----
-
-## 2026-10-10 棚卸㉓の再測定（main `ee3af616`・C4 の着地の後）
-
-- 前提の変化:
-  - `\![set,balloontimeout]` は `balloon-lifecycle-events`（10-08）が持って着地した（台帳の行は `implemented`）。本 spec に残るのは `\![quicksection,…]`・`\![set,balloonwait,…]`・`\_q` の 3 語。
-  - **`\_q` を待たせていた理由は無かった**: 棚卸㉑・㉒の「`\_q` は字句で正しく切れない・直しは `anchor-tag-canon` の後」は誤り。字句の直しは完了 `sakura-bare-tag-lexer`（PR#134）で済んでいて、`\_q` は裸の `_q` として切れる（`crates/areka-parsers/src/sakura/lexer_bare_tag_tests.rs` が固定）。今は `decode.rs` の `decode_bare` に腕が無く、素通しになるだけ＝腕を 1 本足せば読める（裸の `\+` を `\![change,ghost,random]` へ写す腕が先例）。議題「`\_q` を入れるか」は「入れる」で閉じてよい。
-  - `mcp-author-tools`（10-08 着地）: `decode.rs` は腕ごとに印を返す形になり、`crates/areka-sakura/src/compile.rs`（411 行）は `parse_choice_timeout` を公開しただけ。台本の検査（MCP の `check_script`）は `\!` の受け取り手の表に無い名前を「知らない命令」と答える＝`quicksection` と `set` の `balloonwait` を表（`crates/areka/src/emo2_boot/consumer_ledger.rs`・943 行・担当は台本の組み立て）に足し、一致の検査（`consumer_ledger_agreement_tests.rs`）に見本を足す。値の読み取りを `parse_choice_timeout` と同じ形の公開の関数にすれば、検査が使い回せる。
-  - `budoux-reveal-reflow`（10-06 着地）: 文字の層へ先渡しされる合図は再生時間つき＝倍率や瞬間表示を焼き込んだ値がそのまま入る（文字の層に手は要らない）。
-- 触るファイル: `crates/areka-sakura/src/{compile.rs, duration.rs, lib.rs}` と兄弟のテスト・`crates/areka-parsers/src/sakura/{decode.rs, model.rs}`（`\_q`）・受け取り手の表の 2 本・（検査に値の誤りを答えさせるなら）`crates/areka/src/mcp/check_script_judge.rs`・台帳 `sakura-script.toml`・`doc/COMPAT_ARCHITECTURE.md` §8。emo-text には触らない。
-- 規模: 8〜12 タスク（棚卸㉒は 10〜14。`balloontimeout` が抜け、表と検査が増えた）。
-- 分割の案: 切らない。
-- 先に要るもの: 働きの前提は無い。ファイルの順は台本のコンパイルの列（`anchor-tag-canon` → `range-choice-tag` → `talk-fast-forward` の後）。進める働きとの決め（進めている間の倍率・`\_q` の中で進めること）は後から着地する側が検査で固定する。
-- 優先度の区分: C（ukadoc の先送りの追跡）。
-- 要件定義のモデル: Opus（コンパイルの中で閉じる・`\_q` の議題は解けた）。
-- 見つけた穴・古くなった記述: 網羅台帳で本 spec が持ち主の 9 行のうち 5 行（`\![set,alpha]`・`\![set,scaling]` の 2 行・`\![sound,wait]`・`\![wait,syncobject]`）は、棚卸㉑で範囲から外したのに持ち主が本 spec のまま＝着手のときに付け替える。冒頭の「着手ゲート: M1 外」「allowlist 8 コマンド族」は今の範囲（3 語）と合わない。
 
 ## 2026-10-10 `areka-P0-seriko-trigger-intervals` の完了時の申し送り
 
@@ -123,18 +68,6 @@ compile の汎用キャリアアームへ allowlist 判定を追加（純関数�
 - **口パクが、文字の現れる時刻の式を写して持つようになった**: `seriko-trigger-intervals` で、seriko は interval `talk,数値` のために「i 文字目が現れる時刻」を自分でも計算する（`crates/areka-seriko/src/talk.rs` の `TalkFeed`・`TalkEpoch`）。式は文字の層と同じで、入力は cue の時刻・再生時間・文字数だけ。**共有ではなく写し**で、文字の層の式を変えても赤になるテストは無い。
 - **本 spec がすること**: 上の節は「倍率や瞬間表示を焼き込んだ再生時間が cue に入るので、文字の層に手は要らない」と書く。seriko の写しも同じ cue の再生時間から計算するので、**cue の再生時間を変えるだけなら `talk.rs` にも手は要らない見込み**。要るのは確かめ: `\_q` で再生時間 0 の字がまとめて届くと、1 回の刻みで区切りを 2 つ以上越える。この場面は判定の純粋な関数のテストだけが固定していて、配線を通したテストも実機の確かめも無い（`\_q` が未対応で踏めなかった）。本 spec の実機の確かめに「`talk,数値` の面で `\_q` を流し、口が最新の区切りで 1 回だけ動く」を 1 項目足す（検体は `crates/areka-seriko/tests/fixtures/trigger-intervals/` を使い回せる）。
 - 文字が現れる時刻の式そのもの・起点の取り方に触ることになったら、`talk.rs` の写しも同じに変える。写しの見張りは新しい spec `seriko-talk-clock-fidelity` が持つ。
-
-## 2026-10-11 棚卸㉔の再測定（main `7c5469f3`）
-
-- 前提の変化:
-  - 台本のコンパイルの列の先頭だった `anchor-tag-canon`（10-10）が着地した。行数: `crates/areka-sakura/src/compile.rs` 481（411 から）・`crates/areka-parsers/src/sakura/decode.rs` 502（400 から）・`sakura/model.rs` 172。新しいファイル `crates/areka-sakura/src/anchor_pair.rs`（アンカーの開きと閉じの対応）ができた。
-  - `decode_bare` に `\_q` の腕を足す形と、値の読み取りを `parse_choice_timeout` と同じ形の公開の関数にする案は、そのまま使える（どちらの関数も今もある）。
-  - `consumer_ledger.rs`（943）は変わっていない。台本の検査（`crates/areka/src/mcp/check_script_judge.rs`・218 行）は診断の種類が 7 つになった。
-- 触るファイル: 棚卸㉓のとおり。
-- 規模: 8〜12 タスクのまま。切らない。
-- 先に要るもの: 働きの前提は無い。ファイルの順は、列の残り `range-choice-tag` → `talk-fast-forward` の後（どちらも未着手）。列の外では `sakura-time-critical`（`decode.rs`・`model.rs`・`consumer_ledger.rs`）・`mcp-reload`・`inputbox-user-input`（`consumer_ledger.rs`）・`check-script-arg-checks`（検査に値の誤りを答えさせるときだけ `check_script_judge.rs`）と並べられない。kanade と `crates/areka-mcp/` には触らないので、`mcp-kanade-tools`・`mcp-receiver-bugs`・`mcp-stdio-bridge-residue` とは重なり 0。
-- 優先度の区分: C のまま。要件定義のモデル: Opus のまま。
-- 見つけた穴・古くなった記述: 棚卸㉓の節の「`compile.rs`（411 行）」は 481 行。同じ節が書いた台帳の持ち主の付け替えと冒頭の古い記述は、手つかずで残っている。
 
 > **2026-10-28 `/kiro-discovery`（ノベルゲーム基盤）の申し送り**: `\![sound,wait]`（＝`\_V`）を消費する者は、新しい `sound-canon-tags`（ノベルゲーム基盤の段の先頭）が作る。範囲から外した理由「消費する者が現れるまで」は、その着地で解ける。
 
@@ -166,3 +99,15 @@ compile の汎用キャリアアームへ allowlist 判定を追加（純関数�
 
 - `TextLayerState::set_instant_section` の区間の字は、フェードに加えて字の動き（跳ねる・揺れる）もしない。現れる時刻に定位置へ不透明で出る。立てて下ろす使い方は変わらない。
 - 根拠は `.kiro/specs/completed/text-reveal-dance/design.md` の Revalidation Triggers と `tasks.md` の Implementation Notes。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+
+- 残っている範囲は 3 語＝`\_q`・`\![quicksection,…]`・`\![set,balloonwait,…]`。`balloontimeout`・`choicetimeout`・時間つきの `move`／`scaling`／`alpha` は着地済み、`\![embed]` は `sakura-embed-directive`、`\![sound,wait]` は `sound-canon-tags`、`\![wait,syncobject]` は持ち主を外す（台帳の後の 2 行の持ち主が今も本 spec＝着手のときに直す）。本文の 4 群 8 族の表と「着手ゲート」は古い。
+- 前提の変化: 字句は `\_q` を裸の `_q` に切れている。`decode_bare` に腕を 1 本足せば読める。値の読み取りは `parse_choice_timeout` と同じ形の公開の関数にする。`TextLayerState::set_instant_section` はもう在り、呼び手だけが無い。時刻を進める腕が `window-timed-directives`（時間つきの指令・`WaitForRelease`）と `balloon-append-tags`（`\C`）で増えたので、暫定の設計の「時刻を進める腕は `Pace` に通す」の表を引き直す。
+- 触るファイル: `crates/areka-sakura/src/{compile.rs 667, duration.rs 75, lib.rs}`・`crates/areka-parsers/src/sakura/{decode.rs 494, model.rs}`・`crates/areka-emo-text/src/`（`\_q` の区間の出入りを `apply_cue` で受ける所）・`crates/areka-runtime/src/consumer_ledger.rs`（462）と一致のテスト・台帳 `sakura-script.toml`・`doc/COMPAT_ARCHITECTURE.md` §8。
+- 規模: 9〜13 タスク（暫定の設計の見立て）。分割なし。
+- 先に要るもの: 無し。前の節の「`range-choice-tag` → `talk-fast-forward` の後」はファイルの順だけ。`talk-fast-forward` とはどちらが先でもよく、出し直しの印が使う「待ちを飛ばす口」（`Pace`）はこの spec が作る方が素直。`parallel-visual-script` は同じ `compile.rs` の走査を組み替えるので、あちらの設計が main に入った後に設計を書くと直しが少ない。
+- 優先度の区分: A（2026-11-20 開発者「`\_q` は割と優先度高い」・pasta の依頼 01）。
+- 要件定義のモデル: Opus。
+- 先頭のタスクで測れるもの: `balloonwait` の端数の丸めと範囲の外の値（SSP の MCP・値が決まるだけで骨組みは変わらない）。
+- 実機の確かめに残す 1 項目: `talk,数値` の面に `\_q` を流し、口が最新の区切りで 1 回だけ動くこと。

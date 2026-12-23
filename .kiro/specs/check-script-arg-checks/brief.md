@@ -89,20 +89,6 @@ MCP のツール `check_script` は、台本を再生せずに「areka で効く
   3. 縮退して受けるもの（`\![move]` の時間つき・`install` の読まない後ろの引数・更新の読み飛ばした指定）を `unreadable_argument` と `ignored` のどちらで返すか、文面を足すか。足すと `mcp-strict-errors` が揃える正本（`areka-tools.md` の ⑶）が変わる。
 - **覚え書きとの違い**: 覚え書きは「判定を純粋な関数へ取り出せば足せる」と書くが、10 のうち 7 つは既に純粋な関数になっている。ukadoc の照合は不要（areka の道具の話で、正典の主張を含まない）。
 
-## 2026-10-11 棚卸㉔の再測定（main `7c5469f3`）
-
-- 前提の変化:
-  - `anchor-tag-canon`（10-10）が着地した＝`check_script_judge.rs` を先に触る相手が 1 つ減り、今すぐ始められる先頭になった。
-  - 同 spec が判定に足したもの: 診断の種類は 6 つから 7 つ（`crates/areka-mcp/src/tools/check_script.rs` の `Kind` に `unpaired_tag`）・文面の定数 3 つ・アンカーの開きと閉じの対応を再生と同じ関数（`areka_sakura::pair_anchors`）で診る段。「再生と同じ関数の答えを種類へ写す」本 spec の手本がもう 1 つ増えた。
-  - 正本 `doc/ssp-mcp/areka-tools.md` は 167 行（種類は 7 つ・見本の表は 17 行・固定するテストは `row01`〜`row17`）。本 spec が見本の行を足すなら 18 行目から。
-  - 取り出しの 3 つの受け口（`change_cue.rs` 119・`switch_cue.rs` 123・`readme_cue.rs` 140）と、既に関数がある 7 つは変わっていない。
-- 触るファイル: 棚卸㉓のとおり。行数: `check_script_judge.rs` 218・`check_script_judge_tests.rs` 404・`check_script_tests.rs` 281・`areka-tools.md` 167。
-- 規模: M（8〜12 タスク）のまま。
-- 先に要るもの: なし。同じウェーブに置けない相手: `mcp-strict-errors`・`script-impact-tiers`・`anchor-style-canon`・`text-align-shadow-canon`・`font-size-keywords`・`sakura-time-directives`・`talk-fast-forward`（`check_script_judge.rs`）・`popup-menu-residue`（`readme_cue.rs`）・`doc/ssp-mcp/areka-tools.md` を直す `mcp-user-response`・`mcp-shiori-query`・`mcp-reload`（向こうは受け取り手の数の 1 行だけ＝その 1 行を本 spec が預かれば重なり 0）。
-  - 重なり 0: `mcp-kanade-tools`・`mcp-receiver-bugs`・`mcp-stdio-bridge-residue`。
-- 優先度の区分: C のまま。要件定義のモデル: Opus のまま。
-- 見つけた穴・古くなった記述: 本文 Current State の「診断の種類は 6 つ」「`check_script_judge.rs`・196 行」は古い。Adjacent と棚卸㉓の節の「`mcp-reload`（`change_cue.rs`）」は当たらない（向こうの触るファイルに無い）。同じ節の `anchor-tag-canon` は着地済み。
-
 ## 申し送り（2026-10-17・`areka-P0-move-canon` の要件ディスカッションから）
 
 - `move-canon` の後、`parse_move_directive` は名前付きの形（`--X=` ほか）も読む。使えない組み合わせと読めない値は断らず、SSP 2.9.18 と同じに置き換えて記録する（`MoveDegradation::NamedForm`・`UnsupportedBase` は無くなる見込み）。`\![move]` の診断は「何を何に置き換えたか」を作者へ知らせる形になる。
@@ -126,3 +112,16 @@ MCP のツール `check_script` は、台本を再生せずに「areka で効く
 - やること: 上の表のタグに `\![set,windowstate,…]` を足し、第 2 引数が `stayontop`・`!stayontop` 以外のもの（`minimize` は `tasktray-minimize` の着地の後は外す）を、受け手が使う判定と同じ関数の答えで `unreadable_argument` か `ignored` として返す。第 3 引数以降の余り（同要件 1.6・状態は第 2 引数で決まる）も同じ形で診るかは設計で決める。
 - 先に要るもの: `stay-on-top-directives` の着地（受け手と判定の関数が要る）。
 - 規模: +1 タスク。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+
+- 前提の変化: `mcp-strict-errors` が着地し、`check_script` の判定は strict の再生と同じ見分けの点（`crates/areka-sakura/src/strict.rs` の `DetectionPoint`・16 個）と判定の口（`StrictJudges`）を通る形になった（`check_script_judge.rs` は 155 行）。`doc/ssp-mcp/areka-tools.md` の ⑶ の表は、`check_script` と strict の両方が同じ行で同じに答えることをテストが確かめている＝**引数の診断を足すと、strict の再生の記録も同じに増やすかを決めないと進めない**。
+- 前提の変化: 受け口の置き場が散った。`move_cue_args.rs` の `parse_move_directive`・`change_cue.rs`（125）・`switch_cue.rs`（124）・`window_state_cue.rs` の `parse_window_state` は `crates/areka-runtime/src/`、`readme_cue.rs`（176）は `crates/areka-session/src/readme/`、`script_request`・`parse_update_command` は本体の `crates/areka/src/{install,update}/`、`parse_zorder_tokens` は `areka-placement`、`parse_bind_directive`（`pub(crate)`）は `areka-seriko`。strict の判定の本番の実装 `ArekaStrictJudges` は `areka-runtime` に在り、本体のクレートの 2 つの関数を呼べない＝判定を下のクレートへ移すか、判定を上から渡す形かを設計で決める。
+- 前提の変化: `stay-on-top-directives` は着地した＝10-30 の追記の `\![set,windowstate,…]` は今すぐ足せる。件 2 の揺れるテストの作り（`dispatch_and_wait` が先に「その場の答え」を読む）は今も同じ。
+- 触るファイル: 上の受け口と `check_script_judge.rs`・`check_script_judge_tests.rs`（608）・`check_script_tests.rs`・`strict.rs`・`crates/areka-runtime/src/strict_judges.rs`・`doc/ssp-mcp/areka-tools.md`（507・⑶ は 17 行まで在る）。
+- 規模: 11〜15 タスク（本文の 8〜12 に、件 2・`windowstate`・strict との一致で 3）。分割なし。
+- 先に要るもの: 無し。`check_script_judge.rs`・`areka-tools.md` を触る `script-impact-tiers`・`range-choice-tag`・`font-size-keywords`・`mcp-shiori-query` とは同じウェーブに置かない。
+- 優先度の区分: C。
+- 要件定義のモデル: Opus。
+- 議題（10-10 の節の 1〜3 に足す）: strict の再生でも引数の誤りを記録するか。
+- 古くなった記述: 本文の表の `crates/areka/src/emo2_boot/` のパス・診断の種類「6 つ」（今は 7 つ）・Downstream の `mcp-strict-errors`（着地済み）・Out of Boundary の「既にある関数は変えない」（公開の範囲か置き場は変わりうる）。

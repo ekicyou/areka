@@ -58,21 +58,15 @@ Win32 の採り口を 1 か所に集め（偽の値を差せる継ぎ目つき�
 - 共有しうる相手: `currentghost-property-tree`・`currentghost-property-others`・`property-catalog-lists`・`mcp-get-property`。
 - 議題: `system.cpu.*`・`memory.*` などの読みを毎回 Win32 へ問い合わせるか、間隔を置いて採るか（動く値の口の形しだい）。
 
-## 2026-10-05 棚卸㉒の再測定（main `f26aa1c1`・C3 の着地の後）
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
 
-- 規模: M〜L（14〜18）のまま。切る: なし（一度切り出した spec）。
-- 前提の状態: `currentghost-property-tree`（動く値の口）はまだ＝着手できない。読む道は `mcp-get-property`（✅ 10-04）でできた＝着地後は MCP の `get_property` で `system.monitor.count` などを実機で確かめられる。
-- 崩れた前提／古くなった位置: なし。`crates/wintf/src/ecs/window/monitor.rs`（424）は C3 で変わっていない（`Monitor` の `bounds`・`work_area`・`dpi`・`is_primary`）。sylphya の `BackingLayer::SystemEnv` は縮退のまま。`system.dnd.mode` は投げ込み（ファイルのドラッグ）の様子で、`mouse-drag-events` の窓のドラッグとは別物。
-- 触るファイル: 新規の Win32 の採り口（例 `crates/areka/src/property/system_env.rs`）・`crates/wintf/src/ecs/window/monitor.rs`（読むだけ）・`crates/areka-sylphya/src/{vocab/dotted.rs, key.rs}`・`crates/areka-ghost/src/sylphya_wiring.rs`・`crates/areka/src/emo2_boot/mod.rs`・`doc/ukadoc-coverage/ledger/property.toml`・`doc/COMPAT_ARCHITECTURE.md` §8。
-- 議題（答えで作業が変わるものだけ）: 前回の 1 つ（毎回問い合わせるか間隔を置くか・動く値の口の形しだい）。
-- 見つけた穴: なし。
-
-## 2026-10-10 棚卸㉓の再測定（main `ee3af616`・C4 の着地の後）
-
-- **前提の変化**: `currentghost-property-tree`（動く値の口）は未着手のまま＝着手できない。C4 は値の源に触れていない＝モニタの値 `crates/wintf/src/ecs/window/monitor.rs` は `f26aa1c1` からの変更 0（`wintf-tooltip` は wintf の別の所）・sylphya も変更 0（`BackingLayer::SystemEnv` は縮退のまま）。網羅台帳 `property.toml` の `system.*` は 25 行で、持ち主は今も `property-catalog-lists`（着地のときに本 spec へ直す）。
-- **触るファイル**: 前回のまま＝新規の Win32 の採り口（例 `crates/areka/src/property/system_env.rs`）・`monitor.rs`（読むだけ）・`crates/areka-sylphya/src/{vocab/dotted.rs, key.rs}`（407・411）・`crates/areka-ghost/src/sylphya_wiring.rs`（415）・`crates/areka/src/emo2_boot/mod.rs`（**912**＝足すのは呼び出しの数行）・台帳 `property.toml`（25 行）・`doc/COMPAT_ARCHITECTURE.md` §8。**足す 1 本**: 根の `Cargo.toml`（下の穴）。
-- **規模**: M〜L（14〜18）のまま。**分割の案**: なし（一度切り出した spec）。
-- **先に要るもの**: `currentghost-property-tree`（その前に `property-name-case-fold`）。
-- **ファイルの重なり**: `currentghost-property-others`・`property-catalog-lists`・`zorder-property`（`dotted.rs`・`emo2_boot/mod.rs`）・`property-name-case-fold`・`property-catalog-lists`（`key.rs`）・`emo2_boot` の結線の列の全員（`mod.rs`）。根の `Cargo.toml` に触るなら、版上げ（スキル `/release`）や依存を足す spec（`mcp-stdio-bridge`・`makoto-dll-host`）と同じウェーブに置けない。
-- **優先度の区分**: C（ukadoc の `system.*` の拾い残し）。**要件定義のモデル**: Opus（議題は「毎回問い合わせるか間隔を置くか」の 1 つで、口の形は前の spec が決める）。
-- **見つけた穴・古くなった記述**: 電源・ディスク・テーマの値を採るには、Windows の機能（電源＝`Win32_System_Power`・ディスクの空き＝`Win32_Storage_FileSystem`・テーマの設定＝`Win32_System_Registry` の見込み）が要るが、根の `Cargo.toml` の `windows` の機能の一覧に今は無い（在るのは `Win32_System_SystemInformation`・`Win32_System_Performance` など）。触るファイルの一覧に根の `Cargo.toml` が無かった。機能を足すだけなら `Cargo.lock` は変わらない見込みだが、設計の段で確かめる。
+- **前提の変化**: `currentghost-property-tree`・`property-query-channels`・`property-name-case-fold` が着地した。働きの上の待ちは無い。「読む時に問い合わせる」口は `SylphyaReader::register_pull` で在る。読み手はほかのスレッドの返事を待ってはいけない約束。
+- **誤りの訂正**: `system.dnd.mode` は投げ込みの様子ではない。正典は「邪魔しない」モード（`quiet`／`normal`）。
+- **正典が増えた（ukadoc の MCP・12-23）**: `system.holiday.(キー)`・`system.wallpaper.(キー)`・`system.monitor.index(ID).wallpaper.(キー)`・`system.monitor.power`。`system.cpu.(キー)` には `usage`・`cores`・`logicalprocessors`・`clockboost`・`cache` などが並ぶ。台帳の `system.*` の 25 行は古い写しで、増えた分の行は無い（`ukadoc-catalog-refresh`）。どこまで持つかを要件で決める。
+- **均した値**: `system.cpu.load`・`system.memory.load` は「分単位程度で移動平均」。読む時に採るだけでは作れない＝間隔を置いて採る仕事が要る。
+- **`bpp` の源**: 窓が居るモニターの色の深さは `crates/areka-session/src/ghost_session_scope_monitor.rs` が読んでいる。同じ読み方を使える。
+- **Win32 の機能**: 根の `Cargo.toml` の `windows` の機能は要らなくなった。使う名前を指示書（`crates/tool-bindings/src/<crate>.txt`）に足して束縛を作り直す＝依存を足す席は使わない。
+- **触るファイル**: 新しい採り口（`crates/areka-session/src/` の見込み）・その crate の指示書と `bindings.rs`・`ghost_session.rs`（763）の登録・`crates/areka-sylphya/src/vocab/dotted.rs`（459）・台帳 `property.toml`・`doc/COMPAT_ARCHITECTURE.md` §8。`crates/areka/src/emo2_boot/` は無くなった。
+- **規模**: M〜L（14〜18。増えた項目まで持つと 20 を超えうる）。**先に要るもの**: 無し。`system.monitor.power` の源は `os-state-events` の `OnDisplayPowerStatus` と同じ。
+- **優先度の区分**: C。**要件定義のモデル**: Opus。
+- **議題**: 増えた項目（祝日・壁紙・モニタの電源）を本 spec で持つか、値なしの登記にするか。
