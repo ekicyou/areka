@@ -331,8 +331,21 @@ impl Core {
 
     /// 止めた所から続ける。まだ鳴らしていない音は、本来の大きさで始める。
     pub(super) fn resume(&mut self, id: SoundId) -> Result<(), Error> {
-        if !self.sound_mut(id)?.paused {
+        let sound = self.sound_mut(id)?;
+        if !sound.paused {
             return Ok(());
+        }
+        // 鳴らしたことも voice も無い音は読み込み中で、鳴り始めるときに `begin` が上限を見る。
+        let (bus, sounds_now) = (sound.bus, sound.started || sound.voice.is_some());
+        if sounds_now && !self.make_room(bus) {
+            let error = Error::Limit;
+            tracing::warn!(
+                sound = id.0,
+                path = %self.sounds[&id].path.display(),
+                %error,
+                "[mixer] could not resume the sound"
+            );
+            return Err(error);
         }
         // voice を始めるとすぐに鳴るので、系統とマスターの大きさは、その前に効かせておく。
         self.write_idle_levels(self.now);
@@ -488,9 +501,23 @@ impl Core {
         // 中身の無い音声。出力は空のブロックを断る。
         if block.frames == 0 && block.last {
             self.finish(id, self.now, EndReason::Completed);
-        } else {
-            self.rebuild_voice(id, None);
+            return;
         }
+        // 鳴らしたことのある音は、もう数に入っている。一時停止の音は、再開のときに見る。
+        let (bus, first) = (sound.bus, !sound.started && !sound.paused);
+        if first && !self.make_room(bus) {
+            let message = "every sounding effect loops".to_owned();
+            tracing::warn!(
+                sound = id.0,
+                path = %self.sounds[&id].path.display(),
+                error = %message,
+                "[mixer] could not play the sound"
+            );
+            let kind = FailureKind::Limit;
+            self.finish(id, self.now, EndReason::Failed { kind, message });
+            return;
+        }
+        self.rebuild_voice(id, None);
     }
 
     /// 今の位置から鳴る voice を、今の出力に作る。前の voice を壊すのは呼び手。

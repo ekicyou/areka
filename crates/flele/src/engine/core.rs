@@ -10,6 +10,9 @@ mod fade_tests;
 #[path = "core_finish_tests.rs"]
 mod finish_tests;
 #[cfg(test)]
+#[path = "core_limit_tests.rs"]
+mod limit_tests;
+#[cfg(test)]
 #[path = "core_play_tests.rs"]
 mod play_tests;
 #[cfg(test)]
