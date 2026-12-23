@@ -594,4 +594,4 @@ pub(crate) fn written_outside(seat: GhostSeatId, days: u64) -> SettingsWritten;
 `tools/perf` の測りは `areka_emo_present=debug` を付けて areka を動かすので、着地の後はその行もファイルへ書く。着地の前の値とそのまま比べない、と結果に添える。
 
 ## Supporting References
-- 調べた事実と、比べた案: `.kiro/specs/log-file-retention/research.md`
+- 調べた事実と、比べた案: `.kiro/specs/completed/log-file-retention/research.md`
