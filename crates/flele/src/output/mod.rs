@@ -43,6 +43,7 @@ pub(crate) trait Output {
     /// エンジンが終わりの合図を処理した。出力は、そのブロックを手放してよい。
     fn block_done(&mut self, voice: VoiceId, seq: u64);
     fn set_voice_gain(&mut self, voice: VoiceId, gain: f32);
+    /// 並びは `VoiceSpec::matrix` と同じ。
     fn set_voice_matrix(&mut self, voice: VoiceId, matrix: &[f32]);
     fn set_voice_ratio(&mut self, voice: VoiceId, ratio: f32);
     fn destroy_voice(&mut self, voice: VoiceId);
@@ -85,6 +86,7 @@ pub(crate) struct VoiceSpec {
     pub sample_rate: u32,
     pub channels: u16,
     pub gain: f32,
+    /// 音声の s 番から出力の d 番への係数を `[channels * d + s]` に置く（XAudio2 の `SetOutputMatrix` の並び）。
     pub matrix: Vec<f32>,
     pub ratio: f32,
 }
