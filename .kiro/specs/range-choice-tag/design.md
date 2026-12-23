@@ -37,7 +37,7 @@
 
 - 当たりの行の作り方とホバーの塗り（`crates/areka-emo-text/src/choice.rs`・`viewbox_draw*.rs`）、当たりの順（`crates/areka-input/src/balloon.rs` の `hit_choice_row`）。今の処理のまま使う。
 - kanade の選択のイベントと待ち、`crates/areka-sakura/src/drive.rs`、字句（`lexer.rs`）、口パク（`areka-seriko`）、`\!` の受け手の台帳（`consumer_ledger.rs`）。1 行も変えない。
-- アンカーの動き。ただし、共有する処理の直し（下の SnapshotSync）はアンカーの題にも効く。
+- アンカーの動き。ただし、共有する処理の直し（下の AppendTrim と SnapshotSync）はアンカーの範囲と題にも効く。
 
 ### Allowed Dependencies
 
@@ -127,7 +127,7 @@ crates/areka/src/runtime_tests/range_choice_tests.rs          # 台本と押下�
 | ファイル | 今 → 後 | 変えること |
 |---|---|---|
 | `crates/areka-parsers/src/sakura/model.rs` | 189 → 215 | `Instruction` に 2 種、型 `RangeChoice`、`Choice::line_break` |
-| `crates/areka-parsers/src/sakura/decode.rs` | 494 → 510 | `"__q"` の腕 2 つ、`fold_legacy_q` を `decode_legacy_choice` へ替える、`Raw` に畳むと書いた説明を直す |
+| `crates/areka-parsers/src/sakura/decode.rs` | 494 → 510 | `"__q"` の腕 2 つ、`fold_legacy_q` を `decode_legacy_choice` へ替える、`Raw` に畳むと書いた説明と、`decode_passthrough_bare` の説明の例に在る `\__q` を直す |
 | `crates/areka-parsers/src/sakura/mod.rs` | — | テストの登録 1 つ |
 | `crates/areka-sakura/src/anchor_pair.rs` | 68 → 95 | 走査を `pair_tags` に分ける。型の名前を `PairIssue`・`PairFinding` に替える |
 | `crates/areka-sakura/src/range_choice.rs` | 新 → 120 | `judge_range_choices` |
@@ -135,13 +135,13 @@ crates/areka/src/runtime_tests/range_choice_tests.rs          # 台本と押下�
 | `crates/areka-sakura/src/append.rs` | 35 → 50 | 空でない範囲の ID も集める |
 | `crates/areka-sakura/src/strict.rs` | 250 → 300 | 点 4 つ、文面 4 つ、`range_choice_point` |
 | `crates/areka-sakura/src/lib.rs` | 54 → 56 | `range_choice` の宣言と再公開 |
-| `crates/dola/src/cue/command.rs` | 366 → 390 | 合図 2 種と説明。冒頭の「13 バリアント」を 15 に直す |
+| `crates/dola/src/cue/command.rs` | 366 → 390 | 合図 2 種と説明。冒頭の「13 バリアント」を 15 に直す（`crates/dola/src/cue/mod.rs` 12 行目の同じ数も直す） |
 | `crates/dola/src/cue/sink.rs` | 165 → 169 | `cue_target_of` の腕 2 つ（`Balloon`）と説明 |
 | `crates/dola/src/cue/runtime.rs` | 433 → 437 | `step` で開きを待ちの一覧へ積む |
 | `crates/areka-ghost/src/sink.rs` | 288 → 298 | `command_kind` の腕 2 つと、名前のテスト |
 | `crates/areka-emo-text/src/state.rs` | 797 → 805 | `ChoiceSpan::gathered`、`open: OpenSpans`、合図の腕 2 つ、不変条件の説明 |
 | `crates/areka-emo-text/src/state_anchor.rs` | 118 → 160 | 開いた印を種類ごとに持つ。アンカーと範囲の選択肢の両方を扱う |
-| `crates/areka-emo-text/src/state_append.rs` | 144 → 144 | 開いた印を全部外す。題の作り直しの条件を `gathered` に替える |
+| `crates/areka-emo-text/src/state_append.rs` | 144 → 155 | 開いた印を全部外す。題の作り直しの条件を `gathered` に替える。末尾の空の範囲を外す |
 | `crates/areka-emo-text/src/state_decoration.rs` | 751 → 751 | `clear_content` が印を全部外す（349 行）。下線の条件 `anchor_is_open`（373 行）は変えない |
 | `crates/areka-emo-text/src/actor.rs` | 888 → 891 | 全部の種類を並べた `match`（483-496 行）に 2 種、`settle_late_choice` の条件（507 行） |
 | `crates/areka-emo-text/src/actor_append.rs` | 136 → 160 | 切った後に当たりの写しをそろえる |
@@ -492,7 +492,9 @@ impl TextLayerState {
 
 - `start_append` は `anchor_end` の代わりに `close_spans` を呼ぶ。
 - `trim_spans` の題の作り直しの条件を `span.kind == Anchor` から `span.gathered` に替える。`\q` の題は今のまま作り直さない。
-- 字が 1 つも現れていない範囲は、今の `partition_point` で列から外れる。`dola` の一覧には残る（要件 8.6 で認めた限り）。
+- 字が 1 つも現れていない範囲は、字を切ったときは今の `partition_point` で列から外れる。字を 1 つも切らないときは `trim_spans` が呼ばれないので残る（例: `\__q[x]\w9あ\__q` の `\w9` の間に追記が始まったとき。「あ」はまだ届いていない）。そこで `start_append` は、切った数に関わらず、列の末尾から「`gathered` が真で、字の範囲が空」の範囲を外し、`settled` を列の長さまでに抑える。末尾からだけ外すので、通し番号と添字は一致したまま。題が空の `\q` は今のまま残す（`an_empty_span_at_the_end_stays_when_nothing_is_cut`）。
+- 上の外し方は、字の無いアンカーの範囲にも当たる。もともと押せる行が無いので、見える動きは変わらない。
+- `dola` の一覧には残る（要件 8.6 で認めた限り）。
 
 #### SnapshotSync
 
@@ -501,7 +503,7 @@ impl TextLayerState {
 - **先にテストを書く**: 本番の提示の道（`actor_frame_memo_tests.rs` の足場）で、範囲の途中まで見せたフレームの後に追記の合図を当て、もう 1 フレーム進めて `choice_hit_rows` の題を見る。期待は「現れていた字だけ」。`\__q` と `\_a` の 2 通り。
 - **直し**: テストが失敗したら、`begin_append` の `apply_append` の直後に、写しの全部の行を状態と突き合わせる。通し番号の範囲が在れば `label` を写し、無ければ行を捨てる。矩形は変えない（見えている字は切られない）。
 - テストが直しの前から通ったら、直しは入れず、テストだけを残して `research.md` に結果を書く。
-- 題が伸びる側は直さない。新しい `Text` の最初の字は合図の発火と同じ時刻に現れ（`crates/areka-sakura/src/reveal.rs` の式）、同じフレームで描き直されるため。範囲の途中で 2 つ目の `Text` が届いた後の題をテストで確かめる。
+- 題が伸びる側は直さない。新しい字が現れるフレームで必ず描き直され、写しの題もそこでそろうため。`\q` か印の直後の `Text` は、最初の字が合図の 50 ms 後に現れるので、その間だけ写しの題は前のまま（まだ見えていない字が入っていないだけ）である。`\__q[x]あ\q[い,y]うえ\__q` の題をテストで確かめる。
 
 #### ActorHooks と LifecycleHook
 
@@ -568,7 +570,7 @@ strict との違いは 1 つ残る。値が空の環境変数だけの範囲は�
 - **再生機**（`runtime_test_choice_delivery_tests.rs`・`runtime_test_carried_choices_tests.rs`）: `ChoiceBegin` だけで区切りに止まる、`Clear` で外れる、違うスコープの `Clear` では外れない（6.1・7.1・7.3・8.7）。直列化の往復と、`references` のキーの有無（`command_tests.rs`）。
 - **範囲と題**（`state_anchor_tests.rs`）: 複数の `Text`・改行・`\_l`・環境変数・印・中の `\q` での範囲と題（5.5・3.7）。違うスコープと箱へ出た字（3.6）。`\c` の後（7.2・7.3）。アンカーとの重なり 3 通りで、範囲と下線が互いに影響しない（2.7・4.3）。
 - **当たりの行**（`choice_anchor_tests.rs`）: 3 行にわたる範囲、折り返し、`\_l` の飛び、部分表示、縦書き 2 方向（3.1〜3.4・3.8）。範囲の中の `\q` と旧形が別の行になり、`hit_choice_row` で `\q` が勝つ（2.6・9.6。当たりの順は `balloon_pure_core_tests.rs`）。範囲の強調が全部の行に付き、`\q` の強調は `\q` だけに付く（4.1・4.5）。
-- **追記の始まり**（`state_append_tests.rs`・`actor_append_tests.rs`）: 途中で切った範囲の終わりと題、`\q` の題は変わらない、1 字も現れていない範囲が消える、足した字が入らない（8.3〜8.6）。写しの題（SnapshotSync）。
+- **追記の始まり**（`state_append_tests.rs`・`actor_append_tests.rs`）: 途中で切った範囲の終わりと題、`\q` の題は変わらない、1 字も現れていない範囲が消える（字を切ったときと、`\w9` の間で切る字が無いときの両方）、足した字が入らない（8.3〜8.6）。写しの題（SnapshotSync）。
 - **済み**（`actor_choice_settle_tests.rs`）: 選んだ後に届いた範囲が済みになる（8.8）。選んだ時に開いていた範囲が、伸びた後も済みのまま（5.7）。
 - **時間切れの起点**（`talk_lifecycle_choice_tests.rs`）: `ChoiceBegin` で `ChoiceShown` が 1 回（6.5）。
 - **ホバーと押下**（`balloon_hover_flag_tests.rs`・`balloon_pressed_tests.rs`・`shell_box_handler_tests.rs`）: 同じ通し番号の 2 行の間で注入し直さない（4.4）、外で消える（4.2）、どちらの行でも同じ選択が 1 回（5.1）、右と中のボタンでは選ばない（5.8）。
@@ -590,6 +592,7 @@ strict との違いは 1 つ残る。値が空の環境変数だけの範囲は�
 - `areka-parsers`: `parse_bare_tag_tests.rs`（10 綴りの一覧から `__q` を外す・`choice_range_pair_shows_only_the_body`・`input_of_bracketless_tags_only_yields_no_text`・205 行）、`parse_noted_tests.rs`（`folded_legacy_q_span_covers_both_brackets`・170-171 行・`raw_iff_unknown_tag_or_unclosed` の材料）、`validation_tests.rs`（旧形の 4 本）、`decode_tests.rs`（`legacy_double_bracket_q_star_to_raw`・`lenient_passthrough_never_aborts_keeps_valid_neighbors`）。
 - `Choice { … }` を直に組む所（`areka-parsers` の 10 か所・`areka-sakura` の `compile_arm_tests.rs` の 8 か所）に `line_break: false` を足す。
 - `ChoiceSpan { … }` を直に組む所（`areka-emo-text` のテスト。`state_anchor_tests.rs`・`state_cue_apply_tests.rs`・`choice_test_support.rs`・`viewbox_draw_*` ほか）に `gathered` を足す。
+- `areka-sakura` の `append_tests.rs` の `head_agrees_with_the_compiled_talk`: 数える合図に `ChoiceBegin` を足し、範囲・空・開き直し・閉じ無しの台本を加える（追記の頭の読みと `compile` の答えがそろうことを守るテスト）。
 - `strict_tests.rs`（点の数と文面の一覧）、`check_script_judge_tests.rs` の `row03_legacy_two_bracket_q`。
 
 ### 実機の確かめ（要件 12.6）
@@ -600,9 +603,10 @@ strict との違いは 1 つ残る。値が空の環境変数だけの範囲は�
 
 | 文書 | 変えること | 要件 |
 |---|---|---|
-| `doc/ssp-mcp/areka-tools.md` の `diagnostic-kinds` | 4 行を足す（`unpaired_tag` 3・`ignored` 1）。`ignored` の文面が 2 つになるので、今の行の「場合」を「まだ効かない」、足す行を「空の範囲」にし、`strict_judges_tests.rs` の `case_of` に 12 行目と足した行を足す | 10.6 |
+| `doc/ssp-mcp/areka-tools.md` の `diagnostic-kinds` | 4 行を足す（`unpaired_tag` 3・`ignored` 1）。`ignored` の文面が 2 つになるので、今の行の「場合」を「まだ効かない」、足す行を「空の範囲」にする。`unpaired_tag` の 3 行の「場合」は、アンカーの行と取り違えないよう「範囲の選択肢の閉じが無い」「範囲の選択肢が開いている間の新しい開き」「範囲の選択肢が開いていない所の閉じ」とする。`strict_judges_tests.rs` の `case_of` に 12 行目と足した行を足す | 10.6 |
 | 同 `diagnostic-rows` | 3 行目を「題の無い旧形」（`\q*[ID]`／`\q*[ID][題]`）に替える。10 行目の「出る台本」に `\__q[]あ\__q` を足す。末尾に 4 行（下の表）を足す | 10.6 |
 | 同 `strict-points` | 4 行を足す。赤と緑の台本は下の表 | 10.6 |
+| 同 ⑷「診ていないもの」 | `\e`・`\-` より後ろを診ない物に、`\__q` の対の崩れと空の範囲を足す | 10.6 |
 | 同 表の下の説明（126-128 行） | 行の番号と、`\__q` の判定の関数名 `judge_range_choices` | 10.6 |
 | `doc/ukadoc-coverage/ledger/sakura-script.toml` の `_5c__q_5bID_2c..._5d:1`（4013 行） | `implemented`・持ち主 `range-choice-tag`。壊れ方とログを今の動きに直す（「debug! 記録」は今の `warn!` とも違う）。`balloon-inline-image` の着地の前なら、範囲の中の画像がまだ押せないと書く | 11.1, 11.4 |
 | 同 旧形の行（5393 行） | `alias` のまま、注記を「タイトルだけの選択肢になり、直後で改行する」に直す | 11.2 |
