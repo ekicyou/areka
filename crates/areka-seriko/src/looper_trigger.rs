@@ -319,6 +319,23 @@ pub(super) fn observe_talk_cue(
     }
 }
 
+/// パラレルの流れの合図 1 件を当てる: `\s` だけが、字の行き先と、まだ現れていない字を動かす
+/// （[`TalkFeed::follow_flow_surface`]）。ほかの合図は主のトークの字の列に触らない。
+pub(super) fn observe_flow_cue(
+    feeds: &mut HashMap<ActorKey, TalkFeed>,
+    routing: &TextRouting,
+    cue: &TalkCue,
+    resolver: &SurfaceResolver,
+) {
+    let target = match &cue.command {
+        CueCommand::Emote { key } => resolver.resolve(&cue.actor, key),
+        CueCommand::ShowSurface { id } => SurfaceTarget::Show(*id),
+        _ => return,
+    };
+    let outcome = target.for_text(&routing.surface_ids);
+    feed_of(feeds, &cue.actor).follow_flow_surface(cue.fire_time, routing, outcome);
+}
+
 /// 門が開いた直後に、控えた `\s` の答えの在るスコープの行き先を決め直す（控えの無いスコープは
 /// 普通のバルーンのまま＝字の列を作らない）。
 pub(super) fn seed_feeds(

@@ -28,7 +28,7 @@ element2,balloon,kami,0,60
 }
 ";
 
-fn routing() -> TextRouting {
+pub(super) fn routing() -> TextRouting {
     let world = EmoWorld::build(&parse(SHELL));
     let (layout, report) = fold_boxes(&parse_boxes(SHELL), &BTreeMap::new(), &world);
     assert_eq!(report.issues, vec![], "文面は誤りを持たない");

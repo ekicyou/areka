@@ -133,7 +133,7 @@ impl Rig {
             mode: MoveMode::Async { event: None },
             stamp: CueStamp {
                 fire_time: at_ms(0),
-                talk: None,
+                flow: None,
             },
             release: None,
             k: ScaleRatio::ONE,
@@ -252,7 +252,7 @@ fn a_canceled_move_does_not_leave_the_window_on_the_old_target() {
         scope: SCOPE as u32,
         stamp: CueStamp {
             fire_time: at_ms(600),
-            talk: None,
+            flow: None,
         },
     });
     rig.frame(600);
@@ -422,7 +422,7 @@ impl ShellRig {
             },
             stamp: CueStamp {
                 fire_time: at_ms(now_ms),
-                talk: None,
+                flow: None,
             },
         });
         self.frame_routes(now_ms)

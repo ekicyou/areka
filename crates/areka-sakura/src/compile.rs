@@ -12,6 +12,8 @@
 //! - 内容 cue を持つ台本の先頭へ `ClearAll` cue を 1 つ前置し（`start_time=0`・`duration=0`）、
 //!   新しい talk が全バルーン空から始まるようにする。`\C` で始まる台本は、代わりに追記の合図
 //!   （[`APPEND_TAG_CARRIER`]）を先頭に持つ。
+//! - パラレルの区間は別の表へ組み、主の表には区間を始める合図（[`PARALLEL_COMMAND`]）を 1 つ置く。
+//!   パラレルの 1 本は [`compile_parallel`] が 1 つの表に組む。どちらの表にも `ClearAll` を置かない。
 //!
 //! # 先頭待ちの保存
 //!
@@ -24,10 +26,12 @@ use crate::contract::{
     APPEND_TAG_CARRIER, ActorKey, BarrierKind, ChoiceCarry, Cue, CueCommand, CuePayload, CueSheet,
     FONT_TAG_CARRIER, SCOPE_TAG_CARRIER, SURFACE_FOLLOWS_MARK, TalkEndReason, TimeDelta, TimeSpan,
 };
+use crate::parallel::{ParallelRead, SheetProgress, read_all, warn_discarded};
 use crate::strict::{self, DetectionPoint, StrictJudges};
 use crate::strict_tap::StrictTrace;
 use crate::sysvar::SystemVarSnapshot;
 use areka_parsers::sakura::{Instruction, Read};
+use areka_talk::PARALLEL_COMMAND;
 use std::ops::Range;
 
 /// 純粋コンパイル: `Instruction` 列 → cue ドメインの発火列＋確定終端理由（決定的・no I/O）。
@@ -59,36 +63,53 @@ pub fn compile_carrying(
     vars: &SystemVarSnapshot,
     carry: Option<&ChoiceCarry>,
 ) -> CompiledTalk {
-    scan(instructions.iter(), vars, None, carry)
+    scan(instructions.iter(), vars, None, carry, false)
+}
+
+/// パラレルの 1 本を組む。先頭の印を除き、頭の全消しを置かない。字を当てないので変数の値は受けない。
+pub fn compile_parallel(instructions: &[Instruction]) -> CueSheet {
+    let vars = SystemVarSnapshot::default();
+    scan(instructions.iter(), &vars, None, None, true).sheet
 }
 
 /// strict の台本の [`compile`]。`compile` と同じ走査で
 /// 同じ [`CompiledTalk`] を作り、台本の解釈で分かる誤りを命令ごとに控える。
 ///
 /// 控えの順は `check_script` の診断と同じ（命令の順に、読みの印 → 命令の腕 → アンカー）。
-/// 合図の順番は sink へ配られる合図だけを数え、先頭の全消し（か追記の合図）を順番 0 に含め、区切りは
-/// 数えない。
+/// 合図の順番は表ごとに、sink へ配られる合図だけを数え、先頭の全消し（か追記の合図）を順番 0 に含め、
+/// 区切りは数えない。返すのは主の表の控えと、[`CompiledTalk::sections`] と同じ並びの区間ごとの控え。
 /// `\e`・`\-` で走査が止まるので、その後ろは控えない。
 pub(crate) fn compile_strict(
     reads: &[Read],
     vars: &SystemVarSnapshot,
     judges: &dyn StrictJudges,
     carry: Option<&ChoiceCarry>,
-) -> (CompiledTalk, StrictTrace) {
-    let mut tracer = Tracer {
-        reads,
-        judges,
-        index: 0,
-        at: 0,
-        trace: StrictTrace::default(),
-    };
+) -> (CompiledTalk, StrictTrace, Vec<StrictTrace>) {
+    let mut tracer = Tracer::new(reads, judges);
     let compiled = scan(
         reads.iter().map(|read| &read.instruction),
         vars,
         Some(&mut tracer),
         carry,
+        false,
     );
-    (compiled, tracer.trace)
+    (compiled, tracer.trace, tracer.sections)
+}
+
+/// strict の台本の [`compile_parallel`]。控えの決まりは [`compile_strict`] と同じ。
+pub(crate) fn compile_parallel_strict(
+    reads: &[Read],
+    judges: &dyn StrictJudges,
+) -> (CueSheet, StrictTrace) {
+    let mut tracer = Tracer::new(reads, judges);
+    let compiled = scan(
+        reads.iter().map(|read| &read.instruction),
+        &SystemVarSnapshot::default(),
+        Some(&mut tracer),
+        None,
+        true,
+    );
+    (compiled.sheet, tracer.trace)
 }
 
 /// strict の控えを取る走査の連れ。`compile` では居ない（控えを取らない）。
@@ -99,10 +120,27 @@ struct Tracer<'a> {
     index: usize,
     /// 今の命令の頭で控えた「次に作られる合図」の順番（先頭の全消しを差し込む前の数え方）。
     at: usize,
+    /// 今の積む先の表の控え。
     trace: StrictTrace,
+    /// 区間を読む間だけ在る、脇に置いた主の表の控えと、開く印の範囲。
+    main: Option<(StrictTrace, Range<usize>)>,
+    /// 始まる区間ごとの控え。
+    sections: Vec<StrictTrace>,
 }
 
-impl Tracer<'_> {
+impl<'a> Tracer<'a> {
+    fn new(reads: &'a [Read], judges: &'a dyn StrictJudges) -> Self {
+        Self {
+            reads,
+            judges,
+            index: 0,
+            at: 0,
+            trace: StrictTrace::default(),
+            main: None,
+            sections: Vec::new(),
+        }
+    }
+
     fn span(&self) -> Range<usize> {
         self.reads[self.index].span.clone()
     }
@@ -112,11 +150,32 @@ impl Tracer<'_> {
         self.trace.pending.push((self.at, point, span));
     }
 
-    /// 命令の頭: 順番を控え、読みの印を控える。
-    fn head(&mut self, index: usize, next_cue: usize) {
-        (self.index, self.at) = (index, next_cue);
-        for note in &self.reads[index].notes {
+    /// 今の命令の読みの印を控える。
+    fn read_notes(&mut self) {
+        for note in &self.reads[self.index].notes {
             self.find(strict::read_note_point(note));
+        }
+    }
+
+    fn open_section(&mut self) {
+        self.main = Some((std::mem::take(&mut self.trace), self.span()));
+    }
+
+    /// 主の表の控えへ戻る。始まらない区間の控えは、開く印の位置で主の表に入れる。
+    fn close_section(&mut self, starts: bool) {
+        let Some((main, open)) = self.main.take() else {
+            return;
+        };
+        let section = std::mem::replace(&mut self.trace, main);
+        let at = self.trace.cue_spans.len();
+        if starts {
+            self.trace.cue_spans.push(Some(open));
+            self.sections.push(section);
+        } else {
+            let moved = section.pending.into_iter();
+            self.trace
+                .pending
+                .extend(moved.map(|(_, point, span)| (at, point, span)));
         }
     }
 
@@ -141,29 +200,48 @@ impl Tracer<'_> {
     }
 }
 
-/// `compile` と `compile_strict` が共有する走査。`tracer` が在るときだけ控えを取る（合図の列は同じ）。
+/// 流れで読み捨てる命令の代わりに、台本を先に読む判定へ見せる命令（どの判定にも関わらない）。
+static NO_EFFECT: Instruction = Instruction::Clear;
+
+/// `compile` の仲間が共有する走査。`tracer` が在るときだけ控えを取る（合図の列は同じ）。
+/// `parallel_script` は、台本をパラレルの 1 本として組むか。
 fn scan<'a>(
     instructions: impl Iterator<Item = &'a Instruction> + Clone,
     vars: &SystemVarSnapshot,
     mut tracer: Option<&mut Tracer<'_>>,
     carry: Option<&ChoiceCarry>,
+    parallel_script: bool,
 ) -> CompiledTalk {
+    let reads = read_all(instructions.clone(), parallel_script);
+    // 読み捨てる命令を除いた台本（添字は元のまま）。先に読む判定はみなこの列を読む。
+    let effective = instructions
+        .clone()
+        .zip(&reads)
+        .map(|(instruction, read)| match read {
+            ParallelRead::Discard(_) => &NO_EFFECT,
+            _ => instruction,
+        });
+    // 下の 4 つは今の積む先の表の物。区間を読む間、主の表の分は `main` へ脇に置く。
     let mut offset = TimeSpan::ZERO;
     let mut scope: u32 = 0;
     let mut cues: Vec<Cue> = Vec::new();
+    // 走査の中で置いた区切りの数。区切りは配られないので、控えの順番から引く。
+    let mut barriers: usize = 0;
+    let mut main: Option<SheetProgress> = None;
+    let mut sections: Vec<CueSheet> = Vec::new();
     // 終端命令なしで末尾に着いたら通常終了。
-    let end = instructions
+    let end = effective
         .clone()
         .find_map(end_reason_of)
         .unwrap_or(TalkEndReason::Ended);
-    let append = starts_with_append(instructions.clone());
+    let append = starts_with_append(effective.clone());
     // 選択肢の待ち時間の最後の指定（`None`＝一度も書かれていない・`Some(None)`＝既定に戻した）。
     // 読むたびに上書きし、走査後の選択待ちの区切りへ 1 回だけ入れる。
     let mut last_choice_timeout: Option<Option<TimeDelta>> = None;
     // アンカーの開き `\_a[…]` と閉じ `\_a` の対応の崩れ（位置の昇順）。走査の前に 1 回だけ判定し、
     // 開きと閉じの腕が自分の位置の分を先頭から順に取り出す。
     // 判定も走査も `\e`・`\-` で止まるので、崩れの位置は必ずどちらかの腕を通る。
-    let anchor_findings = pair_anchors(instructions.clone());
+    let anchor_findings = pair_anchors(effective.clone());
     let mut anchor_findings = anchor_findings.iter().peekable();
     let mut anchor_issue_at = |index: usize, issue: AnchorIssue| {
         anchor_findings
@@ -174,15 +252,58 @@ fn scan<'a>(
     let mut anchor_unclosed = false;
     // 選択肢の合図を 1 つでも出した（走査の後で選択待ちの区切りを出す）。
     let mut has_choice = false;
-    // 走査の中で置いた区切りの数。区切りは配られないので、控えの順番から引く。
-    let mut barriers: usize = 0;
+    // 直前の命令が字か（続いた字の読み捨てを 1 件にまとめる）。
+    let mut after_text = false;
 
     // 名指しの腕が自分より後ろを読むための、走査と並んで進む写し。
-    let mut rest = instructions.clone();
+    let mut rest = effective.zip(&reads);
     for (index, instruction) in instructions.enumerate() {
         rest.next();
         if let Some(t) = tracer.as_deref_mut() {
-            t.head(index, cues.len() - barriers);
+            (t.index, t.at) = (index, cues.len() - barriers);
+        }
+        let is_text = matches!(instruction, Instruction::Text(_));
+        let text_goes_on = std::mem::replace(&mut after_text, is_text) && is_text;
+        match reads[index] {
+            ParallelRead::Main | ParallelRead::Apply => {
+                if let Some(t) = tracer.as_deref_mut() {
+                    t.read_notes();
+                }
+            }
+            ParallelRead::Head => continue,
+            ParallelRead::Open => {
+                main = Some(SheetProgress {
+                    offset: std::mem::replace(&mut offset, TimeSpan::ZERO),
+                    scope,
+                    cues: std::mem::take(&mut cues),
+                    barriers: std::mem::take(&mut barriers),
+                });
+                if let Some(t) = tracer.as_deref_mut() {
+                    t.open_section();
+                }
+                continue;
+            }
+            ParallelRead::Close => {
+                if let Some(main) = main.take() {
+                    let section = std::mem::take(&mut cues);
+                    SheetProgress {
+                        offset,
+                        scope,
+                        cues,
+                        barriers,
+                    } = close_section(main, section, &mut sections, tracer.as_deref_mut());
+                }
+                continue;
+            }
+            ParallelRead::Discard(fault) => {
+                if !text_goes_on {
+                    warn_discarded(fault, instruction);
+                    if let Some(t) = tracer.as_deref_mut() {
+                        t.find(strict::parallel_fault_point(fault));
+                    }
+                }
+                continue;
+            }
         }
         let choice_timeout = written_choice_timeout(instruction);
         if let Some(directive) = choice_timeout {
@@ -201,7 +322,7 @@ fn scan<'a>(
             Instruction::SpeakerScope { n } => {
                 scope = *n;
                 if scope >= 2 {
-                    let args = surface_follows(rest.clone())
+                    let args = surface_follows(rest.clone(), main.is_some())
                         .then(|| SURFACE_FOLLOWS_MARK.to_string())
                         .into_iter()
                         .collect();
@@ -459,6 +580,15 @@ fn scan<'a>(
         }
     }
 
+    if let Some(main) = main {
+        SheetProgress {
+            offset,
+            scope,
+            cues,
+            barriers,
+        } = close_section(main, cues, &mut sections, tracer.as_deref_mut());
+    }
+
     // 閉じの無いアンカーは走査の終わり（`\e`・`\-`・末尾）で閉じる。
     // 選択待ちの区切りを出す台本でも、閉じはその前に並ぶ。アンカーは下の区切りの判定に関わらない
     // （`Choice` だけを数える）。
@@ -491,8 +621,8 @@ fn scan<'a>(
     // できないので per-scope Clear でなく全消しで表し、書き込むスコープ数に依らず 1 件。
     // `CueSheet::new` の安定ソートと同一 `at` の FIFO で先頭に配送される。内容 cue を持たない台本
     // （リテラル空・裸終端・無視タグのみ）は空 sheet のままにし、drive の `is_empty()` 即時
-    // TalkDone を保つ。追記の台本は前の台詞を残すので置かない。
-    if !append && !cues.is_empty() {
+    // TalkDone を保つ。追記の台本は前の台詞を残し、パラレルの 1 本はバルーンに触らないので置かない。
+    if !append && !parallel_script && !cues.is_empty() {
         cues.insert(
             0,
             emit(0, TimeSpan::ZERO, TimeSpan::ZERO, CueCommand::ClearAll),
@@ -509,7 +639,35 @@ fn scan<'a>(
     CompiledTalk {
         sheet: CueSheet::new(cues),
         end,
+        sections,
     }
+}
+
+/// 区間を閉じ、主の表の続きへ戻る。区間に合図が在れば、表を足して主の表へ区間を始める合図を置く。
+fn close_section(
+    mut main: SheetProgress,
+    section: Vec<Cue>,
+    sections: &mut Vec<CueSheet>,
+    tracer: Option<&mut Tracer<'_>>,
+) -> SheetProgress {
+    if let Some(t) = tracer {
+        t.close_section(!section.is_empty());
+    }
+    if section.is_empty() {
+        tracing::debug!(
+            event = "parallel_section_empty",
+            "[compile] 当てるタグの無いパラレルの区間なので始めない"
+        );
+        return main;
+    }
+    sections.push(CueSheet::new(section));
+    main.cues.push(emit(
+        main.scope,
+        main.offset,
+        TimeSpan::ZERO,
+        CueCommand::command_carrier(PARALLEL_COMMAND, vec!["1".to_string()]),
+    ));
+    main
 }
 
 /// 前の台詞へ書き足す台本か（命令の列の先頭が `\C`）。
@@ -538,16 +696,34 @@ pub(crate) fn written_choice_timeout(instruction: &Instruction) -> Option<Choice
 }
 
 /// 名指しの後、時間を使う命令・次のスコープの切り替え・終端より前にシェルの面の指令があるか。
-fn surface_follows<'a>(rest: impl Iterator<Item = &'a Instruction>) -> bool {
-    for instruction in rest {
+///
+/// 区間の中の名指し（`in_section`）は閉じる印で止まる。区間の外の名指しは次の区間の中も見て、区間が
+/// 時間かスコープを進めたら閉じる印まで飛ばす（どちらも主のトークには効かない）。
+fn surface_follows<'a>(
+    rest: impl Iterator<Item = (&'a Instruction, &'a ParallelRead)>,
+    in_section: bool,
+) -> bool {
+    let mut entered = false;
+    let mut skipping = false;
+    for (instruction, read) in rest {
+        match read {
+            ParallelRead::Open => entered = true,
+            ParallelRead::Close if in_section => return false,
+            ParallelRead::Close => (entered, skipping) = (false, false),
+            _ => {}
+        }
         match instruction {
-            Instruction::Surface(_) => return true,
+            Instruction::Surface(_) if !skipping => return true,
+            Instruction::End | Instruction::Quit => return false,
             Instruction::Text(_)
             | Instruction::SystemVar(_)
             | Instruction::Wait(_)
-            | Instruction::SpeakerScope { .. }
-            | Instruction::End
-            | Instruction::Quit => return false,
+            | Instruction::SpeakerScope { .. } => {
+                if !entered {
+                    return false;
+                }
+                skipping = true;
+            }
             _ => {}
         }
     }
@@ -630,6 +806,8 @@ pub struct CompiledTalk {
     pub sheet: CueSheet,
     /// コンパイル時点で確定した終端理由。
     pub end: TalkEndReason,
+    /// 開く印の順のパラレルの区間。主の表の i 番目の「区間を始める合図」が i 番目に当たる。
+    pub sections: Vec<CueSheet>,
 }
 
 #[cfg(test)]
@@ -650,6 +828,9 @@ mod choice_timeout_tests;
 #[cfg(test)]
 #[path = "compile_font_tests.rs"]
 mod font_tests;
+#[cfg(test)]
+#[path = "compile_parallel_tests.rs"]
+mod parallel_tests;
 #[cfg(test)]
 #[path = "compile_scope_tests.rs"]
 mod scope_tests;

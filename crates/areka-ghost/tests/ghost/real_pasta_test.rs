@@ -128,6 +128,7 @@ fn real_pasta_boot_observes_a_cue_then_shuts_down_cleanly() {
             DefaultEncoding::Ansi,
             Arc::new(RejectingHostSink),
         ))),
+        parallel_sinks: Vec::new(),
         sinks: vec![Box::new(surface_sink), Box::new(text_sink)],
         system_vars: SystemVarWiring::Custom(crate::common::test_system_vars()),
         app_profile_dir: None,

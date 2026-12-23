@@ -104,7 +104,7 @@
 
 > **2026-11-22 申し送り（window-resetwindowpos-hold より）**: 位置の指令の預かり（`crates/areka-runtime/src/frame/move_hold.rs` の `HeldCue.talk_ends`）は「その指令を運んだトークが終わったか」を、トークの終わりの通し番号（`RuntimeWiring.talk_ends`。`balloon_visibility_phase.rs` が `TalkEnded` で進める）で読む。`PositionCue` と `TalkEnded { at }` はトークの識別を持たないので、割り込みでトーク A の `TalkEnded` と次のトーク B の時刻 0 の位置の指令が同じフレームに届くと、B の指令も「運んだトークが終わった」と読み、まだ面の指令を受けていない窓を隠れたままと決めて並べ直しを早く当てる（起動の確定が直す・害はこれだけ）。トークを並べて走らせるこの spec でトークの識別を出来事に持たせるなら、見直しが要る論点: 預かりの判定を通し番号からトークの識別へ替えるか。参照: `.kiro/specs/completed/window-resetwindowpos-hold/design.md` の預かりの節と tasks.md の Implementation Notes「残る競り」。
 
-> **pasta の取り決め（取り決めの版 1）からの依頼 02「パラレル」**（依頼書: https://github.com/ekicyou/pasta/blob/main/doc/areka-requests/02-parallel.md ・食い違えば pasta の `book/src/reference/baseware-contract.md` が正・0.7.0 に要る・フェーズ 3 の前半）:
+> **pasta の取り決め（取り決めの版 1）からの依頼 02「パラレル」**（依頼書: https://github.com/ekicyou/pasta/blob/main/doc/areka-requests/02-parallel.md ・食い違えば pasta の `book/src/reference/baseware-contract.md` が正・pasta のどの版に要るかは未定＝areka の着地待ち・フェーズ 3 の前半）:
 > - 足すこと: 1 本まるごとの印は引数なしの `\![parallel]` で、1 本の最初の文字から書く（前に `\0` も空白も置かない）。区間は `\![parallel,1]`〜`\![parallel,0]`（閉じる印が無ければ 1 本の終わりまで・入れ子は効かせずに記録・閉じる印でスコープを開く前の値へ戻す）。パラレルに書ける物＝見た目（サーフェス・着せ替え・アニメーション・`\i[ID]`）・位置・重ね順・大きさ・透明度・切り抜き・音・待ち・進める命令・既読スキップモードの入切。読み捨てて記録する物＝字・選択肢・`\x`・`\_q`・`\__v`・`\![set,choicetimeout]`・`\![set,balloontimeout]`・`nouserbreakmode`・続きの命令・目印・出し直しの印・話者の名前・ウィンドウモードの命令・並び・字を受ける印・転換（どの種類も）。届いた順にそのまま当てる（勝ち負けなし）。パラレルの流れは自分の末尾まで走り、クリックで進める働きは効かない。出し直しの頭とウィンドウモードを出る時に止める。続きの命令の返事がパラレルの 1 本なら話はそこで終わる。選ばれるのを待つ間も走る。既読スキップの間は主の 1 本の中の区間も待ちを飛ばして一度に配り、先頭に印の在る 1 本は速く進めない。
 > - 取りやめること: 前の暫定設計（`provisional-design.md` の 5 章の 1）の「引数なしの `\![parallel]` を効かせない」前提。
 
@@ -151,6 +151,12 @@
 - 先に要るもの: `balloon-append-tags`（`compile.rs` の頭の `ClearAll`）。`window-snap-other-windows`・`emo-text-color-glyph-reuse` とは 0。版の外では `talk-fast-forward`（この spec を先に）・`sakura-time-critical`・`seriko-script-triggers`。
 - 優先度の区分: A（10-21 開発者の依頼）。要件定義のモデル: Fable（主のトークのスレッドと dispatcher のスレッドが、流れを進める役を受け渡しながら全部の流れを時刻の順に配る並行の約束を新しく作る＝`02-parallel.md` の 6.5。何本も並べて流す約束の先例は無い）。
 - 本文の古い所: 「待ち行列は設計で禁じている」（`schedule/wait_queue.rs` からもトークが始まる）。seriko の `observe_cue` は起点の見積もりをしない（`actor_sink.rs` の `origin_set`）。`emo2_boot/{mod,talk_lifecycle}.rs` は `crates/areka-session/src/runtime_boot.rs` と `crates/areka-runtime/src/talk_lifecycle.rs`。2026-11-22 の申し送りの「`PositionCue` はトークの識別を持たない」は、時間つきの指令では古い（預かりの判定 `move_hold.rs` は今も通し番号で、論点は残る）。骨組みは `doc/ideas/novel-redesign-2026-11-20/02-parallel.md`（コードの行は当時の物）。
+
+## pasta との着地の順
+
+- 今の pasta には、区間の印を閉じない不具合が在る（pasta の spec `parallel-mark-close`）。閉じない区間は台本の終わりまで続き、後ろの台詞と `\-` が読み捨てられる。
+- areka のパラレルが入る版を出す前に、`parallel-mark-close` を入れた pasta を出し、同梱のゴーストの `pasta.dll` も更新する。
+- タスクの生成は、`balloon-append-tags` の着地と main の取り込みの後に行う（設計の「前提と申し送り」の引き直し 4 つの後）。
 
 ## 申し送り（balloon-append-tags より・2026-12-23）
 

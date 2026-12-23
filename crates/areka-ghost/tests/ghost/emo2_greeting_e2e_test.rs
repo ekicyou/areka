@@ -620,6 +620,7 @@ fn emo2_greeting_one_lap_records_frozen_onfirstboot_cues_and_closes_cleanly() {
         shiori: ShioriWiring::Custom(Box::new(|| {
             Ok(Box::new(greeting_backend()) as Box<dyn ShioriBackend>)
         })),
+        parallel_sinks: Vec::new(),
         sinks: vec![Box::new(surface_sink), Box::new(text_sink)],
         system_vars: SystemVarWiring::Custom(crate::common::test_system_vars()),
         app_profile_dir: None,
@@ -716,6 +717,7 @@ fn emo2_greeting_one_lap_records_both_exchange_sequence_and_cues() {
         ghost_root: ghost_root.to_path_buf(),
         default_encoding: DefaultEncoding::Utf8,
         shiori: wiring,
+        parallel_sinks: Vec::new(),
         sinks: vec![Box::new(surface_sink), Box::new(text_sink)],
         system_vars: SystemVarWiring::Custom(crate::common::test_system_vars()),
         app_profile_dir: None,

@@ -1,5 +1,6 @@
 //! 移動の終わりの種から知らせを作り、kanade へ渡す。
 
+use areka_kanade::talk::FlowId;
 use areka_kanade::{KanadeMsg, MoveCompleteNotice, MoveFinished, MoveResult};
 use areka_placement::resolver::PointPx;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
@@ -64,7 +65,7 @@ pub(super) fn send_move_finished(
         return;
     }
     let finished = MoveFinished {
-        talk: ended.stamp.talk,
+        flow: ended.stamp.flow,
         notice,
         release: ended.release.map(ReleaseToken::hand_over),
     };
@@ -82,9 +83,10 @@ pub(super) fn send_move_finished(
         seat = %seat,
         ghost = seat_ghost_name(world, seat),
         scope = ended.scope,
-        talk = ?ended.stamp.talk,
+        talk = ?ended.stamp.flow.and_then(FlowId::main_talk),
         ?released,
         at = ?now,
+        flow = ended.stamp.flow.and_then(FlowId::parallel).map(tracing::field::debug),
         "移動の終わりの知らせを kanade へ送れなかった——区切りがあれば解く"
     );
 }

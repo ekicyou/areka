@@ -129,9 +129,13 @@ fn send_completion(completion: &Completion) -> Action {
     Action::ShioriRequest(complete_call(completion))
 }
 
-/// 終了・切り替えの始まり: 列を全部捨て（控えつきは 204）、送れる相なら完了の控えを全部、一括の
+/// 終了・切り替えの始まり: 残ったパラレルの 1 本の控えを `interrupted` で決め（降ろす時に止まった流れの
+/// 終わりは届かない）、列を全部捨て（控えつきは 204）、送れる相なら完了の控えを全部、一括の
 /// 最初の往復の直前へ並べる。殻は最後の往復の答えしか入れ直さないので、並べた完了の答えは捨てられる。
 fn settle_shutdown(state: &mut State, actions: &mut Vec<Action>) {
+    for ticket in std::mem::take(&mut state.completes.parallel).into_values() {
+        state.completes.decide(ticket, PostResult::Interrupted);
+    }
     for ticket in state.waits.purge(phase_label(&state.phase)) {
         state.completes.decide(ticket, PostResult::Dropped);
     }

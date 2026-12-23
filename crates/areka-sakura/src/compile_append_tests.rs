@@ -264,7 +264,7 @@ fn strict_append_keeps_cues_spans_and_order() {
     let script = r"\Cあ\*\![nosuch]\q[題,ID]\C\x";
     let held = carry(Some(delta_ms(3000)));
     for carry in [None, Some(&held)] {
-        let (talk, trace) = compile_strict(
+        let (talk, trace, _) = compile_strict(
             &parse_noted(script),
             &SystemVarSnapshot::default(),
             &Accepting,
@@ -303,7 +303,7 @@ fn strict_append_keeps_cues_spans_and_order() {
         );
     }
     // 選択肢の無い追記でも、引き継ぎの区切りは strict と同じ所に立つ。
-    let (talk, trace) = compile_strict(
+    let (talk, trace, _) = compile_strict(
         &parse_noted(r"\Cあ\e"),
         &SystemVarSnapshot::default(),
         &Accepting,

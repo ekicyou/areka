@@ -30,7 +30,7 @@ fn a_script_reset_sends_only_the_default_position_query_to_kanade() {
         GhostSession::for_test(Some(kanade_tx), PathBuf::from("ghost/A")),
     );
     let (tx, wiring) = wiring();
-    tx.send(PositionCue::ResetWindowPos)
+    tx.send(PositionCue::ResetWindowPos { flow: None })
         .expect("送出は成功する");
 
     let logs = capture_lines(LineFormat::LevelTargetFields, || {

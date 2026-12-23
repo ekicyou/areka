@@ -14,7 +14,7 @@ pub(super) struct GlyphFades {
     /// 現れ方が変わった序数と値の並び（序数の昇順）。`None` は場所の既定に従う。
     runs: Vec<(usize, Option<RevealMode>)>,
     /// この序数より前の字は、現れた時点で不透明。
-    opaque_until: usize,
+    pub(super) opaque_until: usize,
 }
 
 /// フェードか動きの途中の字 1 つ。
@@ -44,7 +44,7 @@ impl GlyphFades {
         self.opaque_until = self.opaque_until.min(keep);
     }
 
-    fn directive_at(&self, ordinal: usize) -> Option<RevealMode> {
+    pub(super) fn directive_at(&self, ordinal: usize) -> Option<RevealMode> {
         let run = self.runs.partition_point(|&(start, _)| start <= ordinal);
         run.checked_sub(1).and_then(|i| self.runs[i].1)
     }

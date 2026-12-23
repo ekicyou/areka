@@ -9,8 +9,8 @@ use super::hover_renew::renew_hovered;
 use super::top_calls::{push_top, put_visible, run_top_calls, start_top_always, top_clock};
 use super::{
     LoopRuntime, SerikoLoopConfig, advance_top_anchors, advance_top_plays, arm_slot, glyph_wall,
-    note_binds, part_gates, revealed_at, settle, slot_binds, start_top_at, talk_bounds,
-    talk_window, top_gates, top_kinds,
+    note_binds, part_gates, settle, slot_binds, start_top_at, talk_bounds, talk_window, top_gates,
+    top_kinds,
 };
 use crate::origin::CellClock;
 use crate::output::DisplayCommand;
@@ -120,7 +120,11 @@ impl LoopRuntime {
         let talks = table.has_talk();
         // 引き金: 構える条件を満たす面でだけ構える（面に入った）。文字はこの出来事の時刻までに現れた数の
         // 次から数える。
-        let revealed = (talks && open).then(|| revealed_at(feeds, scope, at));
+        let revealed = (talks && open).then(|| {
+            feeds
+                .get(scope)
+                .map_or(0, |feed| feed.revealed_at_event(at))
+        });
         let state = (has_trigger || talks).then(|| arm_slot(armed, &key, sid, open, at, revealed));
         if carried && let Some(plays) = playback.get_mut(&key) {
             let gates = top_gates(states, scope, slot);

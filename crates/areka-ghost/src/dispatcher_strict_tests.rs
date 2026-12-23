@@ -1,8 +1,10 @@
 //! 配り口が印の真の台本だけ strict の束ねを渡すことの檻。
 
+use super::choice_tests::state_fixture;
 use super::*;
 use crate::test_log_capture::capture;
-use areka_sakura::strict::{DetectionPoint, StrictJudges};
+use areka_sakura::strict::{DetectionPoint, RECORD_TARGET, StrictJudges};
+use dola::time::testing::at_ms;
 use std::sync::Arc;
 use tracing::Level;
 
@@ -62,4 +64,20 @@ fn strict_talk_without_judges_plays_without_records_and_says_so_once() {
             .any(|e| e.message.contains("strict talk without strict judges")),
         "{events:?}"
     );
+}
+
+/// strict のパラレルの 1 本にも束ねが渡り、印の後の余分な字の誤りが記録に残る。
+#[test]
+fn strict_parallel_script_leaves_its_records() {
+    let mut fx = state_fixture();
+    fx.state.strict = Some(hooks());
+    let events = capture(|| {
+        fx.feed(DispatcherMsg::StartParallel(StartTalk {
+            strict: true,
+            ..StartTalk::new(TalkId(5), r"\![parallel]字\s[1]\e")
+        }));
+        fx.feed(DispatcherMsg::Tick { now: at_ms(0) });
+    });
+    let records = events.iter().filter(|e| e.target == RECORD_TARGET).count();
+    assert_eq!(records, 1, "{events:?}");
 }

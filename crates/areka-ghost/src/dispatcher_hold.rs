@@ -1,15 +1,23 @@
 //! dispatcher が持っている開始（持つ・放す・捨てる・入れ替え）。
 
-use areka_sakura::contract::{SakuraMsg, StartTalk, TalkId};
+use areka_sakura::contract::{StartTalk, TalkId};
 
 use crate::talk_gate::{Admission, TalkGate};
+
+/// 門が開始を持っている間に着いた、そのトークへの指示。
+pub(crate) enum HeldOrder {
+    /// 選ばれた選択肢の ID。
+    ResolveChoice(String),
+    /// トークの中断。
+    Cancel,
+}
 
 /// 開始の門と、門が持たせた開始（高々 1 つ）。
 pub(crate) struct TalkHold {
     gate: Option<Box<dyn TalkGate>>,
     held: Option<StartTalk>,
-    /// 持っている開始のトークが始まった直後に送る指示（着いた順）。放さずに終わった分は、次の開始を受ける時に消える。
-    after_begin: Vec<SakuraMsg>,
+    /// 持っている開始のトークが始まった直後に当てる指示（着いた順）。放さずに終わった分は、次の開始を受ける時に消える。
+    after_begin: Vec<HeldOrder>,
     /// 最後に持った開始のゴースト（手放した後に着く古い指示の記録が使う）。
     ghost: String,
 }
@@ -61,7 +69,7 @@ impl TalkHold {
     /// 選択肢の待ちを引き継ぐ開始を持っている間に着いた、そのトークへの指示を覚え、覚えたかを返す。
     ///
     /// 引き継いだ選択肢は開始を持っている間も画面に出ているので、選択と中断がトークより先に着く。
-    pub(crate) fn remember(&mut self, talk_id: TalkId, order: SakuraMsg) -> bool {
+    pub(crate) fn remember(&mut self, talk_id: TalkId, order: HeldOrder) -> bool {
         let Some(start) = self
             .held
             .as_ref()
@@ -73,15 +81,15 @@ impl TalkHold {
             event = "talk_held_order_remembered",
             talk_id = talk_id.0,
             ghost = %start.meta.runner.name,
-            reason = if matches!(order, SakuraMsg::Close) { "cancel" } else { "choice" },
+            reason = if matches!(order, HeldOrder::Cancel) { "cancel" } else { "choice" },
             "持っている開始への指示を覚え、再生の始まりに送る"
         );
         self.after_begin.push(order);
         true
     }
 
-    /// 持っている開始と、始まった直後に送る指示を再生へ渡す（番号が違えば記録して `None`）。
-    pub(crate) fn release(&mut self, talk_id: TalkId) -> Option<(StartTalk, Vec<SakuraMsg>)> {
+    /// 持っている開始と、始まった直後に当てる指示を再生へ渡す（番号が違えば記録して `None`）。
+    pub(crate) fn release(&mut self, talk_id: TalkId) -> Option<(StartTalk, Vec<HeldOrder>)> {
         let start = self.take(talk_id, "release")?;
         tracing::info!(
             event = "talk_held_released",

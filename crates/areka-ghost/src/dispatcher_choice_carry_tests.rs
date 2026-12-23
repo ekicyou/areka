@@ -1,9 +1,10 @@
 //! 選択肢の待ちを次のトークへ引き継ぐ取り次ぎと、始まらずに終わった待ちの知らせの檻。
 //!
-//! 配送係の状態をテストのスレッドで直に回し、再生は本物のトークのスレッドが行う。トークへの頼みは
-//! 受信箱の順に捌かれ、置き換えは合流を待つので、受け口の記録の順は毎回同じになる。
+//! 配送係の状態をテストのスレッドで直に回す。再生も同じスレッドで進むので、受け口の記録の順は
+//! 毎回同じになる。
 
-use super::choice_tests::{StateFixture, occupy, release, spawn_vanished_talk, state_fixture};
+use super::choice_tests::{StateFixture, state_fixture};
+use super::parallel_tests::Tap;
 use super::strict_tests::hooks;
 use super::*;
 use crate::sink::TalkMeta;
@@ -13,7 +14,6 @@ use areka_sakura::contract::{ChoiceCarry, CueCommand, ScriptOrigin, TalkCue};
 use dola::TimeDelta;
 use dola::time::testing::at_ms;
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
 use tracing::Level;
 
 const DIRECTIVE: TimeDelta = TimeDelta::from_ticks(1_234_567);
@@ -128,7 +128,6 @@ impl Rig {
         rig.start(1, MENU);
         rig.play_out();
         rig.waiting_of(1);
-        rig.catch_up();
         rig.take_log();
         rig
     }
@@ -171,20 +170,6 @@ impl Rig {
         self.tick(LATE);
     }
 
-    /// 再生中のトークが、受信箱に入れた物を全部捌き終えるまで待つ（返事の来る頼みを列の最後に足す）。
-    fn catch_up(&self) {
-        let active = self.fx.state.active.as_ref().expect("再生中のトーク");
-        let (reply, choices) = channel();
-        active
-            .handle
-            .inbox
-            .send(SakuraMsg::KeepChoiceWait { reply })
-            .expect("トークは生きている");
-        choices
-            .recv_timeout(Duration::from_secs(5))
-            .expect("頼みへの返事が届くべき");
-    }
-
     fn answer(&self, answer: Admission) {
         *self.gate.lock().unwrap() = answer;
     }
@@ -198,7 +183,7 @@ impl Rig {
     fn next_notice(&self) -> DispatcherMsg {
         self.fx
             ._self_rx
-            .recv_timeout(Duration::from_secs(5))
+            .try_recv()
             .expect("トークの知らせが届くべき")
     }
 
@@ -335,8 +320,7 @@ fn carried_talk_closed_before_its_first_tick_drops_the_wait() {
 #[test]
 fn carried_talk_that_could_not_play_drops_the_wait() {
     let mut rig = Rig::carried(r"\CYY\e");
-    release(&mut rig.fx.state);
-    occupy(&mut rig.fx.state, TalkId(2), spawn_vanished_talk());
+    rig.fx.state.playback.close_main();
     let done = rig.done_of(2);
     rig.fx.feed(DispatcherMsg::Done(done));
     assert_eq!(rig.take_log(), ["2:ended", "-:dropped"]);
@@ -535,6 +519,42 @@ fn choice_picked_while_the_carried_start_is_held_ends_the_talk_without_waiting()
             "{picked}"
         );
     }
+}
+
+/// 門が開始を持っている間もパラレルの 1 本は始まり、残していた待ち・持っている開始・覚えた選択は変わらない。
+#[test]
+fn parallel_script_starts_while_the_carried_start_is_held_and_touches_none_of_it() {
+    let mut rig = Rig::waiting();
+    let flows = Log::default();
+    rig.fx.state.parallel_sinks = vec![Tap::original("flow", &flows)];
+    rig.answer(Admission::Hold);
+    rig.append(2, r"\CYY\e");
+    rig.fx.feed(pick(2, "b"));
+    assert_eq!(rig.take_log(), ["1:kept", "1:ended"]);
+
+    rig.fx.feed(DispatcherMsg::StartParallel(StartTalk::new(
+        TalkId(3),
+        r"\![parallel]\s[31]\e",
+    )));
+    rig.tick(LATE);
+    assert_eq!(
+        *flows.lock().unwrap(),
+        [
+            "flow script3:begin(ghost,)",
+            "flow script3:s31",
+            "flow script3:end"
+        ]
+    );
+    assert_eq!(rig.take_log(), Vec::<String>::new());
+
+    rig.release_held(2);
+    rig.tick(LATE);
+    rig.tick(LATE * 2);
+    assert_eq!(rig.done_of(2).reason, TalkEndReason::Ended);
+    assert_eq!(
+        rig.take_log(),
+        ["2:begin[a,b]", "2:upcoming", "2:YY", "2:ended"]
+    );
 }
 
 /// 持たれている間に覚えた選択は、その開始が捨てられるか置き換わったら消え、次のトークへ届かない。

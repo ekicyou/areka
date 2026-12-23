@@ -95,6 +95,7 @@ impl Drive {
 fn kind(action: &Action) -> String {
     match action {
         Action::StartTalk(_) => "StartTalk".to_string(),
+        Action::StartParallel(_) => "StartParallel".to_string(),
         Action::ShioriRequest(ShioriCall::Get { id, .. }) => format!("Get:{}", id.as_str()),
         Action::ShioriRequest(ShioriCall::Notify { id, .. }) => format!("Notify:{}", id.as_str()),
         Action::ResolveChoice { .. } => "ResolveChoice".to_string(),
@@ -492,6 +493,27 @@ fn path_choice_cascade_returns_resolve_then_start() {
 fn path_choice_timeout() {
     let (d, _) = assert_path(choice_timeout, &["StartTalk"]);
     assert!(d.s.choice.is_none());
+}
+
+/// パラレルの 1 本かどうかは翻訳の前に決まる。翻訳の結果が印で始まっても、主のトークのまま始める。
+#[test]
+fn a_translation_that_begins_with_the_parallel_mark_stays_a_main_talk() {
+    const MARKED: &str = r"\![parallel]\0\s[5]\e";
+    for prepare in [steady_pump as Prepare, steady_replace] {
+        let (mut d, origin) = prepare();
+        let value = ShioriOutcome::Value(ORIGINAL.into(), areka_talk::SecurityLevel::Local);
+        assert_eq!(kinds(&d.reply(value, origin)), ["Translate"], "{origin}");
+
+        let actions = d.feed(Input::TranslateDone(Ok(
+            crate::schedule::translate::Translated::local(MARKED),
+        )));
+
+        assert_eq!(kinds(&actions), ["StartTalk"], "{origin}");
+        let start = started(&actions);
+        assert_eq!(start.script, MARKED, "{origin}");
+        let active = active_talk(&d.s.phase).expect("主のトークを再生中");
+        assert_eq!(active.talk_id, start.talk_id, "{origin}");
+    }
 }
 
 // ============================================================

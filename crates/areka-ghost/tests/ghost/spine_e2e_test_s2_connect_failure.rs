@@ -36,6 +36,7 @@ fn s2_connect_failure_drives_autonomous_kanade_termination_and_full_teardown() {
         ghost_root: root.clone(),
         default_encoding: DefaultEncoding::Utf8,
         shiori: ShioriWiring::Custom(Box::new(|| Err("simulated connect failure".to_string()))),
+        parallel_sinks: Vec::new(),
         sinks: vec![
             Box::new(RecordingSink::new()),
             Box::new(RecordingSink::new()),

@@ -132,3 +132,9 @@
 - **この spec に残る物**: クリックで進める働き・`\![play,fastforward]`・`\![play,fastmode]`・`\![play,again]`・`parallel-visual-script` から引き取る 4 つ・件 A・`finish_fades` と `conclude_talk` を呼ぶ結線。規模は 18〜23 タスク。
 - **先に要るもの**: `parallel-visual-script` の設計が main に在ること（引き取る 4 つの形が決まる）。`click-wait-tag` とは「次の `\x` まで進める」の止まる点を分け合う＝あちらの設計を先に読む。同じファイル（`compile.rs`・`drive.rs`・`dispatcher.rs`）を触るので、同じ時に実装しない。
 - **優先度の区分**: A。**要件定義のモデル**: Opus。
+
+## 申し送り（parallel-visual-script より）
+
+- **変わった事実**: パラレルの流れの再生機は主のトークと別に在る（`crates/areka-sakura/src/playback.rs`）。流れを全部止める口は `StopParallel`。止めた流れが預かりに残した位置の指令（`\![move]`・並べ直し）は、捨てられずに当たる。当てずに捨てるのは、SHIORI の読み直しの口（`drop_stopped_flow_moves`）だけである。
+- **見直しが要る論点**: 主のトークを進める働きを、流れの再生機へ配らないこと。出し直しの印で流れを止めるとき、残った位置の指令を当てるか捨てるか。
+- **参照先**: `.kiro/specs/completed/parallel-visual-script/` の `design.md` の Revalidation Triggers・MoveFlow。

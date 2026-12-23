@@ -1,4 +1,8 @@
-//! 再生駆動層（drive）— per-talk transient アクターの起動・自己投函・cue 再生ランタイム glue。
+//! 再生駆動層（drive）— 主のトーク 1 本の駆動と、それだけを回すアクターの起動・自己投函。
+//!
+//! 本番の再生は、配送（areka-ghost の dispatcher）のスレッドが [`Playback`] を直に呼んで行い、駆動
+//! （[`TalkDriver`]）はその中で動く。[`spawn_talk`]・[`talk_handler`] は、トーク 1 本だけを回す包みで、
+//! 配送を通さない試験が使う。
 //!
 //! [`spawn_talk`] は talk ごとに名前付きのアクター（`sakura-talk-{talk_id}`）を起こし、
 //! spawn 直後に [`SakuraMsg::Start`] を自身の inbox へ**自己投函**する。以降の `Tick`/`Close`
@@ -17,24 +21,27 @@
 //!   [`CuePlayer`] を構築して両演者 sink を **broadcast** 登録する。各 cue の絶対発火時刻は
 //!   `アンカー + 相対 start_time`＝異なる時刻に再生開始した同一台本は異なる絶対発火時刻で
 //!   配送される（配送時導出は desync を招くので禁忌）。
-//! - 以降の `Tick(t)` は [`CuePlayer::tick`] へ委譲する（broadcast fan-out は CuePlayer が担う）。
+//! - 以降の `Tick(t)` は [`Playback::tick`] が受け、次の時刻が来ている間 [`CuePlayer::step`] を 1 件ずつ
+//!   呼ぶ（broadcast fan-out は CuePlayer が担う）。
 //!   完了は [`CuePlayer::is_completed`]（占有 horizon gated）で検知し [`TalkDone`] を返す
 //!   （entry 枯渇でなく horizon 到達で完了するので早期終了しない）。
 //!
 //! # 高々 1 回の唯一機構
 //!
-//! body は [`TalkPhase`] の所有権スロットを保持し、全終端経路は「phase を [`TalkPhase::Idle`]
-//! へ差し替え → `done.send(D::from(TalkDone))` → 直後に `Break`」で実装する（終端後は phase が
-//! Idle かつ body が `Break` で終わるため二度目の TalkDone は構造的に不能）。
+//! [`TalkDriver`] は [`TalkPhase`] の所有権スロットを保持し、全終端経路は「phase を
+//! [`TalkPhase::Idle`] へ差し替え → `done.send(D::from(TalkDone))` → 直後に `Break`」か、駆動を
+//! 使い切る [`TalkDriver::close`] で実装する。[`Playback`] は終わった駆動を落とすので、二度目の
+//! TalkDone は構造的に不能である。
 //!
 //! # talk のスレッド
 //!
-//! talk の body は、終わっても残るスレッド（[`areka_actor::ActorCarriers`]）の上で回す。
+//! [`spawn_talk`] の body は、終わっても残るスレッド（[`areka_actor::ActorCarriers`]）の上で回す。
 //! talk ごとに OS のスレッドを起こすと、Windows がプロセスに載っている DLL のスレッドごとの領域
 //! （GPU のドライバの DLL で数十 KB）を talk のたびにヒープから取って返し、待機のヒープの
 //! 高水位を押し上げるため。
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
 use std::ops::{ControlFlow, Range};
 use std::rc::Rc;
 use std::sync::LazyLock;
@@ -42,13 +49,16 @@ use std::sync::mpsc::Sender;
 
 use crate::compile::{compile_carrying, compile_strict};
 use crate::contract::{
-    ChoiceWaiting, CueSheet, PendingChoice, SakuraMsg, StartTalk, SystemVarSnapshot, TalkDone,
-    TalkEndReason, TalkHandle, TalkId, TimePoint,
+    ChoiceWaiting, CueSheet, PendingChoice, SakuraMsg, StartTalk, SystemVarSnapshot, TalkCue,
+    TalkDone, TalkEndReason, TalkHandle, TalkId, TimePoint,
 };
+use crate::parallel_flow::FlowStrict;
+use crate::playback::{MainStart, Playback};
 use crate::strict::StrictHooks;
-use crate::strict_tap::{StrictLedger, StrictTap};
+use crate::strict_tap::{StrictLedger, StrictTap, StrictTrace};
 use areka_actor::{ActorCarriers, run_inbox, spawn_actor_reused};
-use dola::cue::{BarrierKind, CuePlayer, CuePlayerState, CueSink};
+use areka_talk::{FlowId, PARALLEL_COMMAND};
+use dola::cue::{BarrierKind, CuePlayer, CuePlayerState, CueSink, StepOutcome};
 
 /// per-talk transient を起動し、`Tick`/`Close` の投函端と join ハンドルを返す。
 ///
@@ -144,8 +154,81 @@ pub fn talk_handler<D>(
 where
     D: From<TalkDone> + From<ChoiceWaiting> + Send + 'static,
 {
-    let mut driver = TalkDriver::new(sinks, system_vars, done, strict);
-    move |msg| driver.handle(msg)
+    let mut talk = SoleTalk::new(sinks, system_vars, done, strict);
+    move |msg| talk.handle(msg)
+}
+
+/// 主のトークを 1 本だけ [`Playback`] で再生する包み。
+///
+/// 台本の区間の流れは受け手なしで進む。主のトークが終われば、残りの区間を待たずに終わる。
+struct SoleTalk<D> {
+    playback: Playback<D>,
+    /// `Start` を受けるまで持つ、主のトークの開始の材料。
+    unstarted: Option<Unstarted>,
+}
+
+struct Unstarted {
+    sinks: Vec<Box<dyn CueSink + Send>>,
+    system_vars: SystemVarSnapshot,
+    strict: Option<StrictHooks>,
+}
+
+impl<D> SoleTalk<D>
+where
+    D: From<TalkDone> + From<ChoiceWaiting>,
+{
+    fn new(
+        sinks: Vec<Box<dyn CueSink + Send>>,
+        system_vars: SystemVarSnapshot,
+        done: Sender<D>,
+        strict: Option<StrictHooks>,
+    ) -> Self {
+        Self {
+            playback: Playback::new(done, Box::new(|_| {})),
+            unstarted: Some(Unstarted {
+                sinks,
+                system_vars,
+                strict,
+            }),
+        }
+    }
+
+    /// inbox メッセージ 1 件を処理し、`run_inbox` 用の `ControlFlow` を返す。
+    fn handle(&mut self, msg: SakuraMsg) -> ControlFlow<()> {
+        match msg {
+            SakuraMsg::Start(start) => match self.unstarted.take() {
+                Some(Unstarted {
+                    sinks,
+                    system_vars,
+                    strict,
+                }) => self.playback.start_main(MainStart {
+                    start,
+                    sinks,
+                    section_sinks: Box::new(|_| Vec::new()),
+                    system_vars,
+                    strict,
+                }),
+                None => tracing::error!("duplicate Start received; ignoring"),
+            },
+            SakuraMsg::Tick(_) if self.unstarted.is_some() => {
+                tracing::error!("Tick received before Start; ignoring");
+            }
+            SakuraMsg::Tick(now) => self.playback.tick(now),
+            SakuraMsg::Close => {
+                self.playback.close_main();
+                return ControlFlow::Break(());
+            }
+            SakuraMsg::ResolveChoice { id } => self.playback.resolve_choice(&id),
+            SakuraMsg::ReleaseWait { talk_id, at } => {
+                self.playback.release(FlowId::Main(talk_id), at);
+            }
+        }
+        if self.unstarted.is_some() || self.playback.has_main() {
+            ControlFlow::Continue(())
+        } else {
+            ControlFlow::Break(())
+        }
+    }
 }
 
 /// 1 talk の駆動状態機械（body ローカル・他 talk と共有しない）。
@@ -173,14 +256,15 @@ enum TalkPhase {
         player: CuePlayer,
         /// 終端理由（自然終端で返す reason）。
         end: TalkEndReason,
-        /// 受けた `Tick` の時刻の最大値（区切りが解けたときに同じ時刻で `tick` し直すのに使う）。
-        last_tick: TimePoint,
     },
 }
 
 /// per-talk 駆動アクター本体。[`TalkPhase`] スロットと未登録の演者 sink を保持し、cue 再生の
 /// 制御（配送・状態機械・完了）は [`CuePlayer`] へ委譲する（自前実装しない）。
-struct TalkDriver<D> {
+///
+/// 再生は 4 つの手で進める: 始める（[`begin`](Self::begin)）・次の時刻（[`next_due`](Self::next_due)）・
+/// 1 件進める（[`step`](Self::step)）・後始末（[`settle`](Self::settle)）。
+pub(crate) struct TalkDriver<D> {
     /// 駆動状態機械。
     phase: TalkPhase,
     /// 初回 `Tick` で [`CuePlayer`] へ登録する演者 sink（register 順＝呼び出し側が与える broadcast 順）。
@@ -208,13 +292,19 @@ struct TalkDriver<D> {
     strict_arm: Option<(Vec<Option<Range<usize>>>, String)>,
     /// strict の talk の残りの控え（覆いと分け持つ）。自然な終わりで記録し、打ち切りでは捨てる。
     strict_ledger: Option<Rc<RefCell<StrictLedger>>>,
+    /// まだ始まっていないパラレルの区間の表（始まる順）。
+    sections: VecDeque<CueSheet>,
+    /// strict の talk の、台本と区間ごとの控え（`sections` と同じ並び）。
+    section_strict: Option<(String, VecDeque<StrictTrace>)>,
+    /// 直前に配った区間を始める合図の発火時刻（[`take_section`](Self::take_section) が取り出す）。
+    section_mark: Rc<Cell<Option<TimePoint>>>,
 }
 
 impl<D> TalkDriver<D>
 where
-    D: From<TalkDone> + From<ChoiceWaiting> + Send + 'static,
+    D: From<TalkDone> + From<ChoiceWaiting>,
 {
-    fn new(
+    pub(crate) fn new(
         sinks: Vec<Box<dyn CueSink + Send>>,
         system_vars: SystemVarSnapshot,
         done: Sender<D>,
@@ -231,30 +321,15 @@ where
             strict_hooks,
             strict_arm: None,
             strict_ledger: None,
-        }
-    }
-
-    /// inbox メッセージ 1 件を処理し、`run_inbox` 用の `ControlFlow` を返す。
-    fn handle(&mut self, msg: SakuraMsg) -> ControlFlow<()> {
-        match msg {
-            SakuraMsg::Start(start) => self.on_start(start),
-            SakuraMsg::Tick(t) => self.on_tick(t),
-            SakuraMsg::Close => self.on_close(),
-            SakuraMsg::ResolveChoice { id } => self.on_resolve_choice(id),
-            SakuraMsg::ReleaseWait { talk_id, at } => self.on_release_wait(talk_id, at),
-            SakuraMsg::KeepChoiceWait { reply } => self.on_keep_choice_wait(reply),
+            sections: VecDeque::new(),
+            section_strict: None,
+            section_mark: Rc::default(),
         }
     }
 
     /// `Start` 受領: parse → compile。空 sheet なら即 `TalkDone`→`Break`、非空 sheet なら
     /// `Armed`（アンカー刻印待ち）へ遷移して継続（刻印・CuePlayer 構築は初回 `Tick`）。
-    fn on_start(&mut self, start: StartTalk) -> ControlFlow<()> {
-        // Start 二重受領は error!＋無視（プロトコル異常・非 panic）。
-        if !matches!(self.phase, TalkPhase::Idle) {
-            tracing::error!("duplicate Start received; ignoring");
-            return ControlFlow::Continue(());
-        }
-
+    pub(crate) fn on_start(&mut self, start: StartTalk) -> ControlFlow<()> {
         let StartTalk {
             script,
             talk_id,
@@ -273,7 +348,7 @@ where
             // strict: 印付きの読み → 控え付きの走査（合図の列は `compile` と同じ）。
             Some(hooks) => {
                 let reads = areka_parsers::sakura::parse_noted(&script);
-                let (compiled, trace) = compile_strict(
+                let (compiled, trace, sections) = compile_strict(
                     &reads,
                     &self.system_vars,
                     hooks.judges.as_ref(),
@@ -281,6 +356,9 @@ where
                 );
                 let ledger = StrictLedger::new(hooks.ghost.clone(), &script, trace.pending);
                 self.strict_ledger = Some(Rc::new(RefCell::new(ledger)));
+                if !sections.is_empty() {
+                    self.section_strict = Some((script.clone(), sections.into()));
+                }
                 self.strict_arm = Some((trace.cue_spans, script));
                 compiled
             }
@@ -292,6 +370,7 @@ where
             ),
         };
         self.carried = carry.map(|carry| carry.choices);
+        self.sections = compiled.sections.into();
 
         // 空 sheet: 時間軸駆動せず即終端。end は Ended 固定でなく compiled.end
         // （裸の `\-` は空 sheet＋Quit）。
@@ -311,128 +390,141 @@ where
         ControlFlow::Continue(())
     }
 
-    /// `Tick(t)` 受領: cue 再生ランタイムへ委譲する。
+    /// 始める手: 初回 `Tick` を待つ talk の起点を `now` に押し、再生機を作って受け口を登録する。
     ///
-    /// - **初回 `Tick`（`Armed`）**: `t` を絶対開始時刻としてアンカー刻印し、刻印済み台本から
-    ///   [`CuePlayer`] を構築、両演者 sink を broadcast 登録して `player.tick(t)`。以降の cue
-    ///   絶対発火時刻は `t + 相対 start_time`。
-    /// - **以降の `Tick`（`Driving`）**: `player.tick(t)`（broadcast は CuePlayer 内）。
-    ///
-    /// いずれも [`CuePlayer::is_completed`]（占有 horizon gated）が真なら `TalkDone{end}` を
-    /// 送出し `Break`（自然終端・entry 枯渇でなく horizon 到達で完了）。
-    ///
-    /// 受けた `Tick` は同値・逆行も含めすべて再生機へ渡す（冪等は再生機の責務）。`last_tick` は
-    /// 受けた時刻の最大値を保つ。
-    ///
-    /// 状態未確定（`Idle`＝`Start` 未受領・投函経路上は非到達の防御枝）なら no-op で `Continue`。
-    fn on_tick(&mut self, t: TimePoint) -> ControlFlow<()> {
-        // phase を所有権ごと取り出して分岐する（終端時は Idle のまま・継続時は書き戻す）。
-        match std::mem::replace(&mut self.phase, TalkPhase::Idle) {
-            TalkPhase::Idle => {
-                // 状態未確定は防御枝（投函経路上 Start 先行が保証される・非到達）。
-                tracing::error!("Tick received before Start; ignoring");
-                ControlFlow::Continue(())
-            }
+    /// 合図はまだ配らない。初回 `Tick` を待っていなければ何もしない。再生機を作れなければ
+    /// `TalkDone{Interrupted}` を送って `Break`。
+    pub(crate) fn begin(&mut self, now: TimePoint) -> ControlFlow<()> {
+        let (talk_id, sheet, end) = match std::mem::replace(&mut self.phase, TalkPhase::Idle) {
             TalkPhase::Armed {
                 talk_id,
                 sheet,
                 end,
-            } => {
-                // 初回 Tick: dispatch 刻印（アンカー＝初回注入時刻 t）。相対 start_time は
-                // 書き換えず、その上にアンカーが載る。刻印済み台本から CuePlayer を構築する。
-                let sheet = sheet.with_absolute_start_time(t);
-                let mut player = match CuePlayer::from_sheet(&sheet) {
-                    Ok(player) => player,
-                    Err(e) => {
-                        tracing::error!(talk_id = talk_id.0, error = %e, "cue player not built; ending talk");
-                        self.send_done(
-                            talk_id,
-                            TalkEndReason::Interrupted,
-                            end == TalkEndReason::Quit,
-                        );
-                        return ControlFlow::Break(());
-                    }
-                };
-                // 演者 sink を broadcast 登録（register 順: surface, text）。strict の talk は
-                // 実の sink を全部覆いへ入れ、覆い 1 つを登録する（覆いが登録順のまま配る）。
-                match (self.strict_arm.take(), &self.strict_ledger) {
-                    (Some((cue_spans, script)), Some(ledger)) => {
-                        player.register_sink(Box::new(StrictTap::new(
-                            std::mem::take(&mut self.sinks),
-                            cue_spans,
-                            &script,
-                            Rc::clone(ledger),
-                        )));
-                    }
-                    _ => {
-                        for sink in self.sinks.drain(..) {
-                            player.register_sink(sink);
-                        }
-                    }
-                }
-                if let Some(choices) = &mut self.carried {
-                    player.seed_choices(std::mem::take(choices));
-                }
-                player.tick(t);
-                self.settle_after_tick(talk_id, player, end, t)
+            } => (talk_id, sheet, end),
+            phase => {
+                self.phase = phase;
+                return ControlFlow::Continue(());
             }
-            TalkPhase::Driving {
-                talk_id,
-                mut player,
-                end,
-                last_tick,
-            } => {
-                player.tick(t);
-                self.settle_after_tick(talk_id, player, end, t.max(last_tick))
+        };
+        // 相対 start_time は書き換えず、その上にアンカーが載る。
+        let sheet = sheet.with_absolute_start_time(now);
+        let mut player = match CuePlayer::from_sheet(&sheet) {
+            Ok(player) => player,
+            Err(e) => {
+                tracing::error!(talk_id = talk_id.0, error = %e, "cue player not built; ending talk");
+                self.send_done(
+                    talk_id,
+                    TalkEndReason::Interrupted,
+                    end == TalkEndReason::Quit,
+                );
+                return ControlFlow::Break(());
             }
+        };
+        // 演者 sink を broadcast 登録（register 順: surface, text）。strict の talk は
+        // 実の sink を全部覆いへ入れ、覆い 1 つを登録する（覆いが登録順のまま配る）。
+        match (self.strict_arm.take(), &self.strict_ledger) {
+            (Some((cue_spans, script)), Some(ledger)) => {
+                player.register_sink(Box::new(StrictTap::new(
+                    std::mem::take(&mut self.sinks),
+                    cue_spans,
+                    &script,
+                    Rc::clone(ledger),
+                )));
+            }
+            _ => {
+                for sink in self.sinks.drain(..) {
+                    player.register_sink(sink);
+                }
+            }
+        }
+        if !self.sections.is_empty() {
+            player.register_sink(Box::new(SectionMark(Rc::clone(&self.section_mark))));
+        }
+        if let Some(choices) = &mut self.carried {
+            player.seed_choices(std::mem::take(choices));
+        }
+        self.phase = TalkPhase::Driving {
+            talk_id,
+            player,
+            end,
+        };
+        ControlFlow::Continue(())
+    }
+
+    /// 次に進む時刻。始まっていない・区切りで待っている・終わった talk は `None`。
+    pub(crate) fn next_due(&self) -> Option<TimePoint> {
+        match &self.phase {
+            TalkPhase::Driving { player, .. } => player.next_due(),
+            TalkPhase::Armed { .. } | TalkPhase::Idle => None,
         }
     }
 
-    /// `player.tick` の後始末: 占有 horizon 到達（[`CuePlayer::is_completed`]）なら
-    /// `TalkDone{end}` を送出し `Break`（phase は既に Idle）、未完了なら `Driving` を書き戻して
-    /// `Continue`。完了検知は entry 枯渇でなく horizon 到達で真になる（早期終了しない）。
+    /// 時刻 `now` までに来た項目を 1 件だけ進める。
     ///
-    /// 完了を見る前に、引き継いだトークで選択が届いていて選択待ちの区切りに着いていれば、待ちを
-    /// 知らせずにその選択で解いて進める。
-    ///
-    /// 未完了側では書き戻しの直前に**選択待ち成立の検出**（[`notify_choice_waiting_if_newly_waiting`]
-    /// (Self::notify_choice_waiting_if_newly_waiting)）を挟む。完了側で検出しないのは
-    /// [`CuePlayerState`] が排他ゆえ——`WaitingForChoice` なら `is_completed()` は必ず偽である。
-    fn settle_after_tick(
-        &mut self,
-        talk_id: TalkId,
-        mut player: CuePlayer,
-        end: TalkEndReason,
-        last_tick: TimePoint,
-    ) -> ControlFlow<()> {
-        if matches!(player.state(), CuePlayerState::WaitingForChoice)
-            && let Some(id) = self.picked.take()
-        {
-            resolve_picked(talk_id, &mut player, &id);
-            player.tick(last_tick);
+    /// `Barrier` か `Completed` が返ったら、呼び手は続けて [`settle`](Self::settle) を呼ぶ。
+    pub(crate) fn step(&mut self, now: TimePoint) -> StepOutcome {
+        match &mut self.phase {
+            TalkPhase::Driving { player, .. } => player.step(now),
+            TalkPhase::Armed { .. } | TalkPhase::Idle => StepOutcome::Idle,
         }
+    }
+
+    /// 直前の [`step`](Self::step) が区間を始める合図を配っていれば、その発火時刻と、始める区間の表と
+    /// strict の材料を返す。合図は書いた順に 1 回ずつ配られるので、n 番目の合図が n 番目の区間に当たる。
+    pub(crate) fn take_section(&mut self) -> Option<(TimePoint, CueSheet, Option<FlowStrict<'_>>)> {
+        let origin = self.section_mark.take()?;
+        let sheet = self.sections.pop_front()?;
+        let strict = match (&self.strict_hooks, &mut self.section_strict) {
+            (Some(hooks), Some((script, traces))) => traces.pop_front().map(|trace| FlowStrict {
+                ghost: hooks.ghost.clone(),
+                script,
+                trace,
+            }),
+            _ => None,
+        };
+        Some((origin, sheet, strict))
+    }
+
+    /// 最初の刻みを待つ台本の合図の数（始まった後と終わった後は 0）。
+    pub(crate) fn armed_cues(&self) -> usize {
+        match &self.phase {
+            TalkPhase::Armed { sheet, .. } => sheet.cues().len(),
+            TalkPhase::Driving { .. } | TalkPhase::Idle => 0,
+        }
+    }
+
+    /// 後始末の手: 占有 horizon 到達（[`CuePlayer::is_completed`]）なら `TalkDone{end}` を送出し
+    /// `Break`、未完了なら選択待ちの成立を知らせて `Continue`。
+    ///
+    /// 引き継いだトークで選択が届いていて選択待ちの区切りに着いていれば、待ちを知らせずにその選択で
+    /// 解く。区切りの後ろは進めず、[`next_due`](Self::next_due) が答えて呼び手が進める。
+    pub(crate) fn settle(&mut self) -> ControlFlow<()> {
+        let TalkPhase::Driving {
+            talk_id,
+            player,
+            end,
+        } = &mut self.phase
+        else {
+            return ControlFlow::Continue(());
+        };
+        let (talk_id, end) = (*talk_id, *end);
         if player.is_completed() {
-            // 自然終端: player を drop（残り無し）。phase は Idle のまま。高々 1 回機構。
             // 受け口は終わりを知らせる**前**に落とす——受け口が落ちる時に送る最後の合図（中断の旗の
             // TalkEnded）を TalkDone より前に並べ、TalkDone を受けた側が次の手を打つ前にこのトークの
             // 終わりが各層へ届いているようにするため。
             // strict の残りの控え（最後の合図より後ろの命令の誤り）も終わりの前に記録する。
             self.finish_strict();
-            drop(player);
+            self.phase = TalkPhase::Idle;
             self.send_done(talk_id, end, false);
-            ControlFlow::Break(())
-        } else {
-            // 選択待ち成立の一度きり検出＋通知（tick 経路。`on_resolve_choice` からの合流でも
-            // 呼ばれるが、解決と tick の後も、区切りは talk あたり高々 1 つなので選択待ちには戻らない）。
-            self.notify_choice_waiting_if_newly_waiting(talk_id, &mut player);
-            self.phase = TalkPhase::Driving {
-                talk_id,
-                player,
-                end,
-                last_tick,
-            };
-            ControlFlow::Continue(())
+            return ControlFlow::Break(());
         }
+        if matches!(player.state(), CuePlayerState::WaitingForChoice)
+            && let Some(id) = self.picked.take()
+        {
+            resolve_picked(talk_id, player, &id);
+        }
+        self.notify_choice_waiting_if_newly_waiting();
+        ControlFlow::Continue(())
     }
 
     /// 選択待ちバリアの成立（[`CuePlayerState::WaitingForChoice`] 遷移）を**一度きり**検出し、
@@ -455,7 +547,14 @@ where
     /// 1 回配る。押下の選択は始まりを受けた UI から
     /// `ChoiceWaiting` と同じ dispatcher の inbox へ送られるので、この順なら選択は必ず待ちの後に
     /// kanade へ着く。再生器の状態の移りの中では配らない（`ChoiceWaiting` より先に文字の層へ着く）。
-    fn notify_choice_waiting_if_newly_waiting(&mut self, talk_id: TalkId, player: &mut CuePlayer) {
+    fn notify_choice_waiting_if_newly_waiting(&mut self) {
+        let TalkPhase::Driving {
+            talk_id, player, ..
+        } = &mut self.phase
+        else {
+            return;
+        };
+        let talk_id = *talk_id;
         if self.choice_notified || !matches!(player.state(), CuePlayerState::WaitingForChoice) {
             return;
         }
@@ -500,154 +599,72 @@ where
         self.choice_notified = true;
     }
 
-    /// `Close` 受領: 進行中の再生を即時停止し、中断 ACK を返す。
+    /// 進行中の再生を即時停止し、中断 ACK（`TalkDone{Interrupted}`）を 1 回返す。
     ///
-    /// `Driving` なら [`CuePlayer`] を落として残 entry を捨ててから（未発火 cue は sink へ届かない）、
-    /// `Armed`（初回 Tick 前）なら直接、`TalkDone{Interrupted}` を送出し
-    /// `Break` する。phase は取り出しで Idle へ差し替わるため二度目の ACK は不能（通算高々 1 回）。
-    /// `Idle`（`Start` 前の防御枝・自然終端後は既に body が終わっていて Close 未達）は
-    /// 二度目の TalkDone を送らずログのみ。
-    ///
-    /// いずれの場面でも、止めた時点の状態が持ち回っている終わり方（[`TalkEndReason::Quit`]＝
-    /// 台本が `\-` で終了を予約している）を読み、`quit_reserved` として完了通知に載せる。
-    /// 終わり方そのものは `Interrupted` のままで種類は増やさず、予約を終了へ結び付けるかどうかは
-    /// 運行の側（areka-kanade）が判断する。
-    fn on_close(&mut self) -> ControlFlow<()> {
-        match std::mem::replace(&mut self.phase, TalkPhase::Idle) {
+    /// 止めた時点の状態が持ち回っている終わり方（[`TalkEndReason::Quit`]＝台本が `\-` で終了を
+    /// 予約している）を読み、`quit_reserved` として完了通知に載せる。終わり方そのものは
+    /// `Interrupted` のままで種類は増やさず、予約を終了へ結び付けるかどうかは運行の側
+    /// （areka-kanade）が判断する。
+    pub(crate) fn close(mut self) {
+        let (talk_id, end) = match std::mem::replace(&mut self.phase, TalkPhase::Idle) {
             TalkPhase::Driving {
                 talk_id,
                 player,
                 end,
-                ..
             } => {
-                // 落として残 entry を捨てる（以降配送しない）。受け口は中断の知らせの**前**に
-                // 落とす（最後の合図を知らせより前に並べる・自然終端と同じ理由）。
+                // 受け口は中断の知らせの**前**に落とす（最後の合図を知らせより前に並べる・
+                // 自然終端と同じ理由）。
                 drop(player);
-                self.send_done(
-                    talk_id,
-                    TalkEndReason::Interrupted,
-                    end == TalkEndReason::Quit,
-                );
-                ControlFlow::Break(())
+                (talk_id, end)
             }
-            TalkPhase::Armed { talk_id, end, .. } => {
-                // 初回 Tick 前の中断: CuePlayer 未構築。ACK のみ返す。
-                self.send_done(
-                    talk_id,
-                    TalkEndReason::Interrupted,
-                    end == TalkEndReason::Quit,
-                );
-                ControlFlow::Break(())
-            }
-            TalkPhase::Idle => {
-                // 状態未確定での Close（Start 前の防御枝・投函経路上は通常非到達）。
-                // 二度目の TalkDone を送らずログのみ（通算高々 1 回）。
-                tracing::debug!("Close received without active playback state; no ACK sent");
-                ControlFlow::Break(())
-            }
-        }
+            TalkPhase::Armed { talk_id, end, .. } => (talk_id, end),
+            TalkPhase::Idle => return,
+        };
+        self.send_done(
+            talk_id,
+            TalkEndReason::Interrupted,
+            end == TalkEndReason::Quit,
+        );
     }
 
-    /// `ResolveChoice{id}` 受領: 選択待ち（barrier）で止まった talk へ選択 id を投入する型付き口。
-    /// 解決入力の唯一の到達点であり、
+    /// 選択待ち（barrier）で止まった talk へ選択 id を投入する型付き口。解決入力の唯一の到達点であり、
     /// [`CuePlayer::resolve_choice`] を外部から直接呼ぶ経路は存在しない（アクター内に閉じる）。
     ///
-    /// - **`Driving`**（駆動中＝唯一 `resolve_choice` を呼ぶ状態）: `player.resolve_choice(&id)` へ
-    ///   委譲する（id 照合＋一致時の先積みクリアは [`CuePlayer`] の責務）。
-    ///   - `Some`: 選択が解決され `Playing` へ戻った。**その場で**最後に受けた時刻 `last_tick` のまま
-    ///     `player.tick` を 1 回呼び、区切りの後ろに既に来ている項目（初回起動の後始末など）を配ってから
-    ///     [`settle_after_tick`] で完了を見る。時刻はずらさず、次 Tick を待たない（一 tick 遅延を
-    ///     残さない）。未完了なら `Driving` を書き戻して継続。
-    ///   - `None`（id 不一致・非待機）: 状態を変えず `warn!` で記録して継続する（barrier は解けない）。
-    /// - **`Armed`/`Idle`**（初回 Tick 前・Start 前 or 終端後＝CuePlayer 未構築 or talk 不在）:
-    ///   投函経路上は非到達の**誤投函**。`warn!` して継続する（防御枝・talk を
-    ///   終端させない）。
+    /// 区切りの後ろは進めない。呼び手が最後に受けた時刻のまま進める（時刻はずらさず、次 Tick を
+    /// 待たない）。id の不一致・待っていない時・初回 Tick 前は、`warn!` で記録して状態を変えない。
     ///
-    /// 前の選択待ちを引き継いだトークでは、どの状態で届いても捨てずに覚え、区切りで使う
-    /// （[`settle_after_tick`](Self::settle_after_tick)）。kanade は送った時に待ちを終えているので、
+    /// 前の選択待ちを引き継いだトークでは、どの状態で届いても捨てずに覚え、区切りの後始末
+    /// （[`settle`](Self::settle)）で使う。kanade は送った時に待ちを終えているので、
     /// 捨てると終わらないトークになる。
-    fn on_resolve_choice(&mut self, id: String) -> ControlFlow<()> {
+    pub(crate) fn resolve_choice(&mut self, id: &str) {
         if self.carried.is_some() {
-            return self.on_carried_choice(id);
+            tracing::debug!(event = "carried_choice_picked", choice_id = %id, "choice picked on a carried wait");
+            self.picked = Some(id.to_string());
+            return;
         }
-        match std::mem::replace(&mut self.phase, TalkPhase::Idle) {
-            TalkPhase::Driving {
-                talk_id,
-                mut player,
-                end,
-                last_tick,
-            } => match player.resolve_choice(&id) {
-                Some(_) => {
-                    // 区切りの後ろで既に時刻の来た項目を、最後に受けた時刻のまま配る（時刻はずらさない）。
-                    player.tick(last_tick);
-                    // tick 完了経路と同じ後始末で完了を見る（次 Tick を待たない）。
-                    self.settle_after_tick(talk_id, player, end, last_tick)
-                }
-                None => {
-                    // id 不一致・非待機: 状態不変で記録して継続（barrier は解けない）。
+        match &mut self.phase {
+            TalkPhase::Driving { player, .. } => {
+                if player.resolve_choice(id).is_none() {
                     tracing::warn!(
                         choice_id = %id,
                         "ResolveChoice: no matching pending choice (id mismatch or not waiting); continuing"
                     );
-                    self.phase = TalkPhase::Driving {
-                        talk_id,
-                        player,
-                        end,
-                        last_tick,
-                    };
-                    ControlFlow::Continue(())
                 }
-            },
-            TalkPhase::Armed {
-                talk_id,
-                sheet,
-                end,
-            } => {
-                // 誤投函（初回 Tick 前・CuePlayer 未構築）: warn して継続（防御枝）。
+            }
+            TalkPhase::Armed { .. } | TalkPhase::Idle => {
                 tracing::warn!(
                     choice_id = %id,
                     "ResolveChoice received before playback started (Armed); ignoring"
                 );
-                self.phase = TalkPhase::Armed {
-                    talk_id,
-                    sheet,
-                    end,
-                };
-                ControlFlow::Continue(())
-            }
-            TalkPhase::Idle => {
-                // 誤投函（Start 前 or 終端後＝talk 不在）: warn して継続（防御枝）。phase は Idle のまま。
-                tracing::warn!(
-                    choice_id = %id,
-                    "ResolveChoice received with no active talk (Idle); ignoring"
-                );
-                ControlFlow::Continue(())
             }
         }
     }
 
-    fn on_carried_choice(&mut self, id: String) -> ControlFlow<()> {
-        tracing::debug!(event = "carried_choice_picked", choice_id = %id, "choice picked on a carried wait");
-        self.picked = Some(id);
-        match std::mem::replace(&mut self.phase, TalkPhase::Idle) {
-            TalkPhase::Driving {
-                talk_id,
-                player,
-                end,
-                last_tick,
-            } => self.settle_after_tick(talk_id, player, end, last_tick),
-            phase => {
-                self.phase = phase;
-                ControlFlow::Continue(())
-            }
-        }
-    }
-
-    /// `KeepChoiceWait` 受領: 受け口へ選択待ちを残すと知らせ、残っている選択肢を返す。
+    /// 受け口へ選択待ちを残すと知らせ、残っている選択肢を返す。
     ///
     /// 開始の前は知らせる待ちが無いので、空の列だけを返す。待ちの状態は変えない。
-    fn on_keep_choice_wait(&mut self, reply: Sender<Vec<PendingChoice>>) -> ControlFlow<()> {
-        let choices = match &mut self.phase {
+    pub(crate) fn keep_choices(&mut self) -> Vec<PendingChoice> {
+        match &mut self.phase {
             TalkPhase::Driving { player, .. } => {
                 player.announce_choice_wait_kept();
                 player.pending_choices().to_vec()
@@ -659,49 +676,34 @@ where
                 self.carried.clone().unwrap_or_default()
             }
             TalkPhase::Idle => Vec::new(),
-        };
-        if reply.send(choices).is_err() {
-            tracing::error!("KeepChoiceWait reply receiver dropped");
         }
-        ControlFlow::Continue(())
     }
 
-    /// `ReleaseWait` 受領: 知らせの処理を待つ区切りを `at` に解き、最後に受けた時刻のまま配り直す。
+    /// 知らせの処理を待つ区切りを `at` に解く。区切りの後ろは進めない（呼び手が進める）。
     ///
     /// 今のトークと番号が違う解き（置き換えられた古いトークへの指示）は捨てて `debug!` を 1 行残す。
     /// 区切りより先に届いた解きは [`CuePlayer::resolve_release`] が覚える。
-    fn on_release_wait(&mut self, talk_id: TalkId, at: TimePoint) -> ControlFlow<()> {
-        match std::mem::replace(&mut self.phase, TalkPhase::Idle) {
+    pub(crate) fn release_wait(&mut self, talk_id: TalkId, at: TimePoint) {
+        match &mut self.phase {
             TalkPhase::Driving {
                 talk_id: current,
-                mut player,
-                end,
-                last_tick,
-            } if current == talk_id => {
+                player,
+                ..
+            } if *current == talk_id => {
                 player.resolve_release(at);
-                player.tick(last_tick);
-                self.settle_after_tick(current, player, end, last_tick)
             }
             TalkPhase::Armed {
-                talk_id: current,
-                sheet,
-                end,
-            } if current == talk_id => {
+                talk_id: current, ..
+            } if *current == talk_id => {
                 // 区切りは初回 Tick より後にしか出ない合図から解かれるので、ここへは来ない。
                 tracing::warn!(
                     event = "release_wait_before_start",
                     talk_id = talk_id.0,
                     "ReleaseWait received before playback started (Armed); ignoring"
                 );
-                self.phase = TalkPhase::Armed {
-                    talk_id: current,
-                    sheet,
-                    end,
-                };
-                ControlFlow::Continue(())
             }
             phase => {
-                let current = match &phase {
+                let current = match phase {
                     TalkPhase::Driving { talk_id, .. } | TalkPhase::Armed { talk_id, .. } => {
                         Some(talk_id.0)
                     }
@@ -713,8 +715,6 @@ where
                     current_talk_id = ?current,
                     "stale ReleaseWait discarded"
                 );
-                self.phase = phase;
-                ControlFlow::Continue(())
             }
         }
     }
@@ -762,6 +762,18 @@ fn resolve_picked(talk_id: TalkId, player: &mut CuePlayer, id: &str) {
     );
     if let Some(first) = first {
         player.resolve_choice(&first);
+    }
+}
+
+/// 主の再生機に最後に登録する受け手。区間を始める合図の発火時刻を控える。
+struct SectionMark(Rc<Cell<Option<TimePoint>>>);
+
+impl CueSink for SectionMark {
+    fn emit(&mut self, cue: TalkCue) {
+        let carrier = cue.command.as_command_carrier();
+        if carrier.is_some_and(|(name, args)| name == PARALLEL_COMMAND && args == ["1"]) {
+            self.0.set(Some(cue.fire_time));
+        }
     }
 }
 

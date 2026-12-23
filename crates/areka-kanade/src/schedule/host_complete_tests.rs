@@ -3,6 +3,13 @@
 use super::{Completion, PostResult, complete_call};
 use crate::host_post::{COMPLETE_EVENT, PostTicket};
 use crate::msg::{EventId, ShioriCall};
+use crate::schedule::Input;
+use crate::schedule::log_capture::{assert_not_logged, logged_once, step_capturing};
+use crate::schedule::translate_test_support::{
+    active, config, fingerprint, non_steady_states, steady,
+};
+use crate::talk::{ParallelDone, ParallelEndReason, TalkId};
+use tracing::Level;
 
 fn build(
     command: &str,
@@ -71,5 +78,28 @@ fn tag_is_preserved_verbatim() {
     for tag in ["", " ", "  a b  ", "タグ　全角\u{3000}"] {
         let (extra, _, _) = build("c", tag, PostResult::Answered);
         assert_eq!(extra[0], ("Tag".to_string(), tag.to_string()));
+    }
+}
+
+/// 札の無いパラレルの 1 本の終わりは、どの相でも記録だけを残し、主のトークの完了として扱わない。
+#[test]
+fn parallel_done_without_a_ticket_only_leaves_a_record() {
+    let mut states = non_steady_states();
+    states.push(("Steady{None}", steady(None)));
+    states.push(("Steady{Some}", steady(active(3, "OnSecondChange"))));
+    for (label, state) in states {
+        let before = fingerprint(&state);
+        let (state, actions, events) = step_capturing(
+            state,
+            Input::ParallelDone(ParallelDone {
+                talk_id: TalkId(3),
+                reason: ParallelEndReason::Ended,
+            }),
+            &config(),
+        );
+        assert!(actions.is_empty(), "{label}");
+        assert_eq!(fingerprint(&state), before, "{label}");
+        logged_once(&events, Level::TRACE, "parallel_done_without_ticket");
+        assert_not_logged(&events, "unknown_talk_done");
     }
 }

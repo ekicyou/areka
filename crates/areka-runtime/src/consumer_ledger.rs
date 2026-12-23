@@ -142,6 +142,7 @@ pub enum CommandConsumer {
     /// 選択肢の時間切れの指定 `\![set,choicetimeout,時間]` の担当（台本の組み立て
     /// `areka_sakura::compile` が `set,choicetimeout` だけを読み、選択待ちの区切りへ秒を書く）。
     /// 第 1 引数が `choicetimeout` の出現だけを担当する（`set` の他の第 1 引数は別の担当か担当なし）。
+    /// areka 独自のパラレルの印 `\![parallel…]` は、書き誤りも組み立てが読むので選別子なしで担当する。
     ///
     /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bset_2cchoicetimeout_2c_6642_9593_5d:1
     ScriptCompile,
@@ -378,6 +379,7 @@ const CANONICAL_ROWS: &[(&str, Option<&str>, CommandConsumer)] = {
         ("update", None, UpdateSink),
         ("updateother", None, UpdateSink),
         ("set", Some("choicetimeout"), ScriptCompile),
+        (areka_kanade::talk::PARALLEL_COMMAND, None, ScriptCompile),
         (
             areka_ghost::prop_sink::PROP_SET_CUE_NAME,
             None,

@@ -9,8 +9,10 @@ use crate::host_post::{
 };
 use crate::msg::{EventId, KanadeConfig, ShioriCall, ShioriFault, ShioriOutcome};
 use crate::status::{ExecutionSnapshot, ExecutionStatus};
-use crate::talk::{ScriptOrigin, TalkId, TalkSender};
-use std::collections::VecDeque;
+use crate::talk::{
+    ParallelDone, ParallelEndReason, ScriptOrigin, TalkId, TalkSender, is_parallel_script,
+};
+use std::collections::{BTreeMap, VecDeque};
 
 /// `Tag` 付きの post の結果。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +58,8 @@ pub(crate) struct CompleteState {
     pub pending: VecDeque<Completion>,
     /// 再生中のトークが `Tag` 付きの SEND のものなら、その番号と控え。
     pub playing: Option<(TalkId, PostTicket)>,
+    /// `Tag` 付きの SEND のパラレルの 1 本の控え（流れの終わりか、生きている相を出る時に取り出す）。
+    pub parallel: BTreeMap<TalkId, PostTicket>,
     /// 送った `OnHostComplete` の応答待ち（送る直前に置き、応答で必ず取り出す）。
     pub awaiting: Option<SourceEvent>,
     /// 翻訳に通さないと決めたトーク（翻訳の出口の規則が 1 回だけ読む）。
@@ -87,7 +91,23 @@ pub(super) fn complete_call(completion: &Completion) -> ShioriCall {
     }
 }
 
-/// `OnHostComplete` の応答の腕。応答待ちの控えを必ず取り出す。台本は今のトークを切らずに列の最後へ。
+/// パラレルの 1 本の終わりの腕。札が在れば取り出して結果を決め、無ければ記録だけを残す（相と主のトークの
+/// 控えは変えない）。
+pub(super) fn on_parallel_done(mut state: State, done: ParallelDone) -> (State, Vec<Action>) {
+    if let Some(ticket) = state.completes.parallel.remove(&done.talk_id) {
+        let result = match done.reason {
+            ParallelEndReason::Ended => PostResult::Completed,
+            ParallelEndReason::Stopped => PostResult::Interrupted,
+        };
+        state.completes.decide(ticket, result);
+        return (state, Vec::new());
+    }
+    tracing::trace!(target: "kanade", event = "parallel_done_without_ticket", talk_id = done.talk_id.0, reason = ?done.reason, "札の無いパラレルの 1 本が終わった");
+    (state, Vec::new())
+}
+
+/// `OnHostComplete` の応答の腕。応答待ちの控えを必ず取り出す。台本は今のトークを切らずに列の最後へ
+/// （パラレルの 1 本なら列へ入れずに始める）。
 pub(super) fn on_complete_reply(
     mut state: State,
     outcome: ShioriOutcome,
@@ -98,6 +118,12 @@ pub(super) fn on_complete_reply(
         return super::on_shiori_reply(state, outcome, origin, config);
     };
     match outcome {
+        ShioriOutcome::Value(script, _)
+            if super::is_live_phase(&state.phase) && is_parallel_script(&script) =>
+        {
+            let (_, start) = super::parallel::start(&mut state, script, ScriptOrigin::GHOST);
+            (state, vec![start])
+        }
         ShioriOutcome::Value(script, level) if super::has_script(&script) => {
             if super::is_live_phase(&state.phase) {
                 state.waits.push(Waiting {
@@ -135,3 +161,7 @@ mod tests;
 #[cfg(test)]
 #[path = "host_complete_reply_tests.rs"]
 mod reply_tests;
+
+#[cfg(test)]
+#[path = "host_complete_parallel_tests.rs"]
+mod parallel_tests;

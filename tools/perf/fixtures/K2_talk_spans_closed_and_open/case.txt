@@ -10,5 +10,6 @@ note = 90 秒の steady_talk の中で 92 秒に steady_talk_replace（再生中
 note = 終わりの記録が無いまま走行が終わる。91 秒の 6.00 が発話中の頂になる。
 note = steady_talk_done で閉じないと 9.00、差し替えで区間を開き直すと 3.00、
 note = 最後に閉じずに捨てると 3.00 に化ける。
+note = 86 秒のパラレルの開始（parallel=true）は発話の始まりではない。数えると 9.00 に化ける。
 
 contains = metric=talk_peak_cpu_pct value=6.00

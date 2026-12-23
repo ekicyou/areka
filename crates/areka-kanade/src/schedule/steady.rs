@@ -22,6 +22,7 @@
 
 use super::choice::{CascadePlan, choice_deadline, plan_cascade};
 use super::choice_carry::release_for_pending;
+use super::parallel::split_reply;
 use super::{Action, CascadeNext, ChoicePhase, ChoiceState, Input, Phase, State, events};
 use crate::answer::{AcceptedAnswer, AnswerKind};
 use crate::msg::{
@@ -250,7 +251,7 @@ pub(super) fn on_choice_waiting(
 /// [`plan_cascade`] が段列を一意に決める（本層で再判定しない）:
 /// - [`CascadePlan::Script`]（`script:` 前置）→ SHIORI イベントも翻訳も発行せず、結末を
 ///   `choice_script::begin` に決めさせて帳簿を消す。台本があれば
-///   `[ResolveChoice, StartTalk(新)]` をこの順で、空なら [`Action::ResolveChoice`] のみを返す
+///   `[ResolveChoice, StartTalk(新)]`（パラレルの 1 本なら `StartParallel`）をこの順で、空なら [`Action::ResolveChoice`] のみを返す
 ///   （空でも会話を止めない）。
 /// - [`CascadePlan::Named`]（`On` 始まり）→ 任意名イベント **1 段のみ**を発行する
 ///   （`OnChoiceSelectEx`／`OnChoiceSelect` を先行発火しない）。残段なし。
@@ -401,6 +402,7 @@ pub(super) fn on_choice(mut state: State, input: ChoiceInput) -> (State, Vec<Act
 /// - [`ShioriOutcome::NoContent`]／[`ShioriOutcome::Failed`]（error 記録）→ 残段あり:
 ///   次段 GET を発行し `Cascading{next: None}` を維持。残段なし: 帳簿を消し
 ///   `[ResolveChoice{old}]` のみを発行する（起動なし）。
+/// - パラレルの 1 本 → 残段を発行せず、残段なしの 204 と同じに閉じて開始を後ろへ足す。
 /// - 構造上起こらない応答（GET に対する `Notified`／`Unloaded`）は防御的に警告し、会話を選択待ちの
 ///   まま停止させないため 204 と同一に扱う（Error Strategy「選択系の失敗は会話を止めない」）。
 fn on_cascade_reply(
@@ -412,6 +414,8 @@ fn on_cascade_reply(
     origin: &'static str,
 ) -> (State, Vec<Action>) {
     let old_talk_id = ledger.talk_id;
+    let (outcome, parallel) = split_reply(&mut state, outcome);
+    let next = next.filter(|_| parallel.is_none());
     let outcome = match outcome {
         ShioriOutcome::Value(script, _) => {
             // Value 短絡: 以降の段を発行せず、解決と新トーク起動を同一バッチへ。
@@ -484,7 +488,11 @@ fn on_cascade_reply(
             });
             (state, vec![Action::ShioriRequest(call)])
         }
-        None => (state, vec![resolve_choice(old_talk_id, choice_id, outcome)]),
+        None => {
+            let mut actions = vec![resolve_choice(old_talk_id, choice_id, outcome)];
+            actions.extend(parallel);
+            (state, actions)
+        }
     }
 }
 
@@ -612,6 +620,7 @@ fn fire_choice_timeout_if_due(state: &mut State, now: TimePoint) -> Option<Vec<A
 ///   `TalkDone{Interrupted}` で `Steady{None}` へ復帰する——独自のバリア状態や `skip_barrier` の
 ///   外部到達口は作らない。帳簿が消えるため、
 ///   以降に到着する当該選択待ち宛の選択確定は [`on_choice`] の受領検証で棄却される。
+/// - パラレルの 1 本 → 204 と同じに閉じ、開始を後ろへ足す。
 /// - 構造上起こらない応答（GET に対する `Notified`／`Unloaded`）は警告のうえ 204 と同一に扱う
 ///   （会話を選択待ちのまま停止させない）。
 fn on_timeout_reply(
@@ -621,6 +630,7 @@ fn on_timeout_reply(
     origin: &'static str,
 ) -> (State, Vec<Action>) {
     let talk_id = ledger.talk_id;
+    let (outcome, parallel) = split_reply(&mut state, outcome);
     let outcome = match outcome {
         ShioriOutcome::Value(script, _) => {
             let (new_talk_id, start) =
@@ -670,7 +680,9 @@ fn on_timeout_reply(
         outcome = outcome,
         "タイムアウト後に応答なし——選択待ちを解除しトークを終了させる（Req7.5・DD-11）"
     );
-    (state, vec![Action::CancelChoice { talk_id }])
+    let mut actions = vec![Action::CancelChoice { talk_id }];
+    actions.extend(parallel);
+    (state, actions)
 }
 
 /// Steady での選択待ちの期限の知らせ（[`Input::ChoiceTimeoutDue`]）。
@@ -739,6 +751,7 @@ fn on_tick(mut state: State, now: TimePoint) -> (State, Vec<Action>) {
 /// Failed を含む全部の応答が届き、先頭の腕（アンカー・クリック・選択）が台本以外を捌く。`origin`
 /// は応答の出所イベント ID（actor が発行 call の id を転記・pump は "OnSecondChange"／マウスは
 /// "OnMouseMove"／"OnMouseDoubleClick"）。これを ActiveTalk へ転記し、再生中の分岐に用いる:
+/// - パラレルの 1 本 → 出所と再生中かに依らず開始だけを返す（相・帳簿は変えず、捨てず、待たせない）。
 /// - `talk: None` + `Value(script)` → 一意 talk_id 採番＋StartTalk・`Steady{Some(origin)}` へ（origin ラベルは
 ///   応答の実イベント名・OnSecondChange 起動／マウス起動を同一経路で扱う）。
 /// - `talk: None` + `NoContent`（204）→ StartTalk なし・`Steady{None}` 維持。
@@ -791,7 +804,9 @@ fn on_reply(
             }
         }
     }
+    let (outcome, parallel) = split_reply(&mut state, outcome);
     match state.phase {
+        Phase::Steady { .. } if parallel.is_some() => (state, parallel.into_iter().collect()),
         Phase::Steady { talk: None } => match outcome {
             ShioriOutcome::Value(script, _) => {
                 // origin は応答の出所（動的化）。pump なら "OnSecondChange"、マウスなら
@@ -933,3 +948,7 @@ mod choice_timeout_tests;
 #[cfg(test)]
 #[path = "steady_choice_wake_tests.rs"]
 mod choice_wake_tests;
+
+#[cfg(test)]
+#[path = "steady_parallel_tests.rs"]
+mod parallel_tests;

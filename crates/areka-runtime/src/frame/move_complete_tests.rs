@@ -2,7 +2,7 @@
 
 use std::sync::mpsc::{Receiver, channel};
 
-use areka_kanade::talk::ReleaseLine;
+use areka_kanade::talk::{FlowId, ReleaseLine};
 use areka_kanade::{KanadeMsg, MoveCompleteNotice, MoveFinished, MoveResult};
 use areka_placement::resolver::PointPx;
 use areka_placement::seat::GhostSeatId;
@@ -23,12 +23,15 @@ use crate::session_hooks::{NO_BODY, SessionHooks};
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
 
-type Released = Receiver<(TalkId, TimePoint)>;
+type Released = Receiver<(FlowId, TimePoint)>;
 
 fn token() -> (ReleaseToken, Released) {
     let (tx, rx) = channel();
-    let line = ReleaseLine::new(move |talk, at| tx.send((talk, at)).is_ok());
-    (ReleaseToken::for_test(TalkId(7), line, zero_clock()), rx)
+    let line = ReleaseLine::new(move |flow, at| tx.send((flow, at)).is_ok());
+    (
+        ReleaseToken::for_test(FlowId::Main(TalkId(7)), line, zero_clock()),
+        rx,
+    )
 }
 
 fn sync(event: Option<&str>) -> MoveMode {
@@ -55,7 +58,7 @@ fn move_cue(
         mode,
         stamp: CueStamp {
             fire_time: fire,
-            talk: Some(TalkId(7)),
+            flow: Some(FlowId::Main(TalkId(7))),
         },
         release,
     }
@@ -118,7 +121,7 @@ fn an_arrived_sync_move_hands_its_notice_and_handle_to_kanade() {
     let mut sent = finished(&rx);
     assert_eq!(sent.len(), 1);
     let f = sent.remove(0);
-    assert_eq!(f.talk, Some(TalkId(7)));
+    assert_eq!(f.flow, Some(FlowId::Main(TalkId(7))));
     assert_eq!(
         f.notice,
         MoveCompleteNotice {
@@ -133,9 +136,12 @@ fn an_arrived_sync_move_hands_its_notice_and_handle_to_kanade() {
     assert!(released.try_recv().is_err(), "札では解かない");
     assert!(warned(&logs, "move_release_dropped").is_empty(), "{logs:?}");
     let handle = f.release.expect("取っ手を渡す");
-    assert_eq!(handle.talk_id(), TalkId(7));
+    assert_eq!(handle.flow(), FlowId::Main(TalkId(7)));
     handle.release(at_ms(600)).expect("解ける");
-    assert_eq!(released.try_recv(), Ok((TalkId(7), at_ms(600))));
+    assert_eq!(
+        released.try_recv(),
+        Ok((FlowId::Main(TalkId(7)), at_ms(600)))
+    );
 }
 
 /// 止めた移動は、止めた位置と残りと経過の `canceled` を送る。
@@ -161,7 +167,7 @@ fn a_canceled_move_reports_where_it_stopped() {
         scope: 1,
         stamp: CueStamp {
             fire_time: at_ms(250),
-            talk: Some(TalkId(7)),
+            flow: Some(FlowId::Main(TalkId(7))),
         },
     })
     .expect("送れる");
@@ -382,7 +388,10 @@ fn a_failed_send_releases_the_barrier_once() {
 
     let logs = capture_logs(|| frame(&mut wiring, &mut harness, 500));
 
-    assert_eq!(released.try_recv(), Ok((TalkId(7), at_ms(500))));
+    assert_eq!(
+        released.try_recv(),
+        Ok((FlowId::Main(TalkId(7)), at_ms(500)))
+    );
     assert!(released.try_recv().is_err(), "解くのは 1 回");
     let failed = warned(&logs, "move_complete_send_failed");
     assert_eq!(failed.len(), 1, "{logs:?}");
@@ -415,7 +424,10 @@ fn a_withheld_seat_gets_no_notice_but_the_barrier_is_released() {
     let logs = capture_logs(|| frame(&mut wiring, &mut harness, 500));
 
     assert!(finished(&rx).is_empty(), "知らせは送らない");
-    assert_eq!(released.try_recv(), Ok((TalkId(7), at_ms(500))));
+    assert_eq!(
+        released.try_recv(),
+        Ok((FlowId::Main(TalkId(7)), at_ms(500)))
+    );
     let withheld: Vec<_> = logs
         .iter()
         .filter(|l| l.contains("event=\"ghost_swap_event_withheld\"") && l.contains("level=INFO"))

@@ -2,9 +2,11 @@
 
 use super::{Action, Input, Phase, State, events, events_close_all};
 use crate::msg::{CloseReason, KanadeConfig, ShioriCall, ShioriOutcome};
+use crate::talk::is_parallel_script;
 
 /// `ClosePending { then: Some(one) }`（`OnCloseAll` の GET の返事待ち）の遷移。
 ///
+/// - パラレルの 1 本 → それを始めて挨拶なしで降ろす（`OnClose` は送らない）。
 /// - 台本 → 別れの台詞の待ちへ（`OnClose` は送らない）。
 /// - 204 → `one` で `OnClose` の GET を送り `ClosePending { then: None }` へ。
 /// - Tick → `last_now` を進めるだけ。
@@ -16,6 +18,10 @@ pub(super) fn step(
     one: CloseReason,
 ) -> (State, Vec<Action>) {
     match input {
+        Input::ShioriReply {
+            outcome: ShioriOutcome::Value(script, _),
+            ..
+        } if is_parallel_script(&script) => super::parallel::start_and_unload(state, script),
         Input::ShioriReply {
             outcome: ShioriOutcome::Value(script, _),
             ..

@@ -25,12 +25,16 @@ use crate::boot_resolve::read_last_shell;
 use crate::ghost_switch_test_support::{
     FakeShiori, SwitchRig, standard_script, with_boot_default_positions,
 };
+use crate::reload::{ReloadInFlight, ReloadOrigin, ReloadRequest, ReloadVerdict, request_reload};
 use crate::shell_balloon_switch::{
     SkinKind, SkinOrigin, SkinRequest, SkinSpec, SkinVerdict, request_skin_switch,
 };
+use areka_ghost::dispatcher::DispatcherMsg;
 use areka_input::user_break::UserBreakWiring;
+use areka_kanade::talk::{StartTalk, TalkId};
 use areka_placement::spawn::GhostWindows;
 use areka_runtime::frame::RuntimeWiring;
+use areka_runtime::reload_args::{DescriptNotes, ReloadTarget};
 use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
 use areka_runtime::spine::ScriptedShioriBackendBuilder;
 use areka_runtime::target_map::shell_target;
@@ -314,6 +318,60 @@ fn script_shell_switch_round_trips_with_raise_event() {
          (LastShell の投函の並び, 実 fs の LastShell), 完了の記録の印の台詞の終わり方, ((見え方ごとの窓寸・シェルの表示), \
          装着の子が互いに素, 下端が保たれた), 子の欠けたフレーム, (終了の指示, 中断の旗, 降ろせた))"
     );
+}
+
+/// サーフェスの読み直しは、待ちの途中のパラレルの流れを止めない。読み直した後も、続きのサーフェスが新しい表示に出る。
+#[test]
+fn a_parallel_flow_goes_on_over_a_shell_reload() {
+    const FLOW: &str = r"\![parallel]\s[2101]\_w[5000]\s[2102]\e";
+    let mut lap = lap_rig(|| standard_script(r"\0\s[0]\1\s[10]\0A\e"));
+    let surface = |rig: &SwitchRig| {
+        let wiring = rig.world.first_seat_map::<RuntimeWiring>()?;
+        wiring.presenter().current_surface_id(shell_target(0))
+    };
+    let greeted = lap.rig.wait_steady()
+        && lap.frames_until(UNBOUNDED, |rig| {
+            let wiring = rig.world.first_seat_map::<RuntimeWiring>();
+            wiring.is_some_and(|w| w.talk_ends == 1) && surface(rig) == Some(0)
+        });
+    assert!(greeted, "起動の台詞が終わる");
+
+    session_for_test(&lap.rig.world)
+        .and_then(|session| session.dispatcher())
+        .expect("配送が在る")
+        .send(DispatcherMsg::StartParallel(StartTalk::new(
+            TalkId(900),
+            FLOW,
+        )))
+        .expect("配送は生きている");
+    assert!(lap.frames_until(CREEP, |rig| surface(rig) == Some(2101)));
+    let windows = lap.windows.clone();
+    let before = look_of(&lap.rig, &windows);
+    let request = ReloadRequest {
+        target: ReloadTarget::Shell,
+        origin: ReloadOrigin::Script,
+        notes: DescriptNotes::default(),
+    };
+    let (reloaded, events) = capture(|| {
+        let world = &mut lap.rig.world;
+        let verdict = request_reload(world, GhostSeatId::FIRST, request);
+        assert_eq!(verdict, ReloadVerdict::Accepted);
+        lap.frames_until(NO_TICKS, |rig| {
+            rig.world.first_seat_map::<ReloadInFlight>().is_none()
+        })
+    });
+    let done = |e: &&CapturedEvent| e.field_str("event") == Some("reload_done");
+    assert!(reloaded && events.iter().filter(done).count() == 1);
+    let after = look_of(&lap.rig, &windows);
+    assert!(
+        after.full() && before.entities().is_disjoint(&after.entities()),
+        "前提: 読み直しで表示が作り直された"
+    );
+    assert_ne!(surface(&lap.rig), Some(2102), "前提: 流れは待ちの途中");
+
+    let went_on = lap.frames_until(UNBOUNDED, |rig| surface(rig) == Some(2102));
+    let shutdown_ok = lap.rig.shutdown();
+    assert_eq!((went_on, shutdown_ok), (true, true));
 }
 
 /// 今の見え方（キャラ窓ごとの装着の子・窓寸・シェルの表示）。

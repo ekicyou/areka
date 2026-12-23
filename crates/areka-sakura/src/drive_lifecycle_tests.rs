@@ -808,3 +808,41 @@ fn a_talk_started_after_the_previous_one_ended_runs_on_the_same_thread() {
     );
     assert_eq!(second, third);
 }
+
+/// 開始の前の刻みと 2 度目の開始は、`error!` を残して無視し、トークを終わらせない。
+#[test]
+fn out_of_order_messages_are_logged_and_ignored() {
+    let (mut talk, rx) = driver(one_sink(NoopSink), None);
+    let start = || SakuraMsg::Start(StartTalk::new(TalkId(1), r"\s[1]\_w[100]"));
+    let (flow, counts) = log_capture_kit::count_levels(|| talk.handle(SakuraMsg::Tick(at_ms(0))));
+    assert!(flow.is_continue());
+    assert_eq!(counts.error, 1);
+    assert!(talk.handle(start()).is_continue());
+    let (flow, counts) = log_capture_kit::count_levels(|| talk.handle(start()));
+    assert!(flow.is_continue());
+    assert_eq!(counts.error, 1);
+    assert!(talk.handle(SakuraMsg::Tick(at_ms(50))).is_continue());
+    assert!(talk.handle(SakuraMsg::Tick(at_ms(150))).is_break());
+    assert_eq!(dones(&rx).len(), 1);
+}
+
+/// 区間の合図は主のトークの受け手へ届かず、主のトークが終われば、残りの区間を待たずに終わる。
+#[test]
+fn sole_talk_ends_with_main_even_if_a_section_remains() {
+    let sink = RecordingSink::new();
+    let records = sink.records();
+    let (mut talk, rx) = driver(one_sink(sink), None);
+    let script = r"\![parallel,1]\s[1]\_w[1000]\s[2]\![parallel,0]\s[3]\_w[100]";
+    assert!(
+        talk.handle(SakuraMsg::Start(StartTalk::new(TalkId(1), script)))
+            .is_continue()
+    );
+    assert!(talk.handle(SakuraMsg::Tick(at_ms(0))).is_continue());
+    assert!(talk.handle(SakuraMsg::Tick(at_ms(100))).is_break());
+    assert_eq!(dones(&rx).len(), 1);
+    let surfaces: Vec<_> = commands(&records)
+        .into_iter()
+        .filter(|command| matches!(command, CueCommand::Emote { .. }))
+        .collect();
+    assert_eq!(surfaces, [CueCommand::Emote { key: "3".into() }]);
+}
