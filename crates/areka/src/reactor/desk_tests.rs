@@ -90,7 +90,7 @@ fn no_stop_answer_changes_the_exit_code() {
 }
 
 #[test]
-fn config_takes_the_tray_group_for_the_standard_icon_and_reads_other_pictures() {
+fn config_takes_the_tray_group_for_the_standard_icon_and_reads_other_pictures_for_both_places() {
     // SAFETY: テストスレッドの COM 初期化。結果は既初期化でも続けてよいので捨てる。
     unsafe {
         let _ = crate::bindings::CoInitializeEx(
@@ -110,9 +110,32 @@ fn config_takes_the_tray_group_for_the_standard_icon_and_reads_other_pictures() 
     .unwrap();
     let config = config(RuntimeCheck::PretendAbsent);
     assert_eq!(config.tray.standard_icon, 2);
-    let got = (config.tray.decode)(&path).unwrap();
+    for decode in [config.tray.decode, config.menu_pictures.decode] {
+        let got = decode(&path).unwrap();
+        assert_eq!(
+            (got.width, got.height, got.bgra),
+            (1, 1, vec![255, 0, 0, 255])
+        );
+    }
+}
+
+#[test]
+fn config_finds_list_pictures_only_inside_the_ghost_folder() {
+    let tmp = temp_path_kit::TempPath::under_target("reactor-desk-menu-picture");
+    let ghost = tmp.child("ghost");
+    std::fs::create_dir_all(&ghost).unwrap();
+    let inside = ghost.join("icon.png");
+    let outside = tmp.child("outside.png");
+    for path in [&inside, &outside] {
+        std::fs::write(path, b"x").unwrap();
+    }
+    let resolve = config(RuntimeCheck::PretendAbsent).menu_pictures.resolve;
+    assert_eq!(resolve(&ghost, "icon.png"), Ok(inside));
     assert_eq!(
-        (got.width, got.height, got.bgra),
-        (1, 1, vec![255, 0, 0, 255])
+        resolve(&ghost, outside.to_str().unwrap()),
+        Err(areka_reactor::UnusablePicture {
+            file: outside,
+            reason: "outside_ghost".to_owned(),
+        })
     );
 }

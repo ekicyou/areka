@@ -35,6 +35,7 @@ fn ghost(
                 folder: (*folder).to_owned(),
                 ..Default::default()
             },
+            icon: None,
         })
         .collect();
     let inputs = GhostInputs {

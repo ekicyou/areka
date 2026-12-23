@@ -126,6 +126,7 @@ pub fn catalog_entry(folder: &str, name: Option<&str>) -> GhostEntry {
             name: name.map(str::to_owned),
             ..areka_ghost::Identity::default()
         },
+        icon: None,
     }
 }
 

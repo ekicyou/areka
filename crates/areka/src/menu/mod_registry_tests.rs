@@ -1,7 +1,7 @@
 //! 登記の口（[`MenuRegistry`]）の決定論テスト。
 //!
 //! 確かめること: 置き換えが記録されること・取り消した枠が写しから消えること・写しが登記順
-//! ではなく枠の並び順になること・供給関数が写しを取るたびに呼ばれること。
+//! ではなく枠の判別値の順になること・供給関数が写しを取るたびに呼ばれること。
 
 use std::cell::Cell;
 
@@ -12,6 +12,7 @@ use super::*;
 /// 何もしない動作を持つ、有効な葉の項目。
 fn leaf(label: impl Into<String>) -> MenuItem {
     MenuItem {
+        icon: None,
         label: label.into(),
         caption_resource: None,
         enabled: true,
@@ -48,11 +49,11 @@ fn replaced_lines(lines: &[String]) -> Vec<&String> {
         .collect()
 }
 
-/// 並びを決める定数と登記の添字が食い違わない: 枠は 16 個、①・①'・①''・②〜⑩・⑩'・⑪〜⑬の順、判別値が添字に一致する。
+/// 全部の枠の列と登記の添字が食い違わない: 枠は 16 個で、判別値が添字に一致する。
 #[test]
-fn frame_order_is_the_sixteen_frames_and_matches_slot_indices() {
+fn all_is_the_sixteen_frames_and_matches_slot_indices() {
     assert_eq!(
-        Frame::ORDER,
+        Frame::ALL,
         [
             Frame::Ghost,
             Frame::CallGhost,
@@ -70,16 +71,15 @@ fn frame_order_is_the_sixteen_frames_and_matches_slot_indices() {
             Frame::Info,
             Frame::Close,
             Frame::CloseAll,
-        ],
-        "並びは ①ゴースト ①'他のゴーストを呼ぶ ①''交代モード ②シェル ③バルーン ④シェル位置初期化 ⑤バルーン位置初期化 ⑥ネットワーク更新 ⑦インストール ⑧置き場を追加 ⑨置き場を先頭へ ⑩置き場を外す ⑩'設定… ⑪情報 ⑫終了 ⑬すべて終了"
+        ]
     );
     assert_eq!(
         MenuRegistry::default().slots.len(),
-        Frame::ORDER.len(),
+        Frame::ALL.len(),
         "登記の席の数は枠の数と同じ"
     );
-    for (i, frame) in Frame::ORDER.iter().enumerate() {
-        assert_eq!(*frame as usize, i, "{frame:?} の判別値が並びの位置と違う");
+    for (i, frame) in Frame::ALL.iter().enumerate() {
+        assert_eq!(*frame as usize, i, "{frame:?} の判別値が列の位置と違う");
     }
 }
 
@@ -89,7 +89,7 @@ fn snapshot_of_empty_registry_is_empty() {
     assert!(labels(&MenuRegistry::default()).is_empty());
 }
 
-/// 写しは登記順ではなく枠の並び順。登記していない枠は現れない。
+/// 写しは登記順ではなく枠の判別値の順。登記していない枠は現れない。
 #[test]
 fn snapshot_follows_frame_order_not_registration_order() {
     let mut registry = MenuRegistry::default();
