@@ -257,3 +257,31 @@ seriko の側（`NamingDefaults`）:
 - 6: 差し替えを頼んだ後の失敗では、名指しと `\s` の既定の面を別名・着せ替えと同じシェルの値にする（要件 3.7）。対応表の「シェル・バルーンの切替の途中で失敗したとき」の行も実物に合わせる（要件 4.6）。
 - 7: 同じファイルの `char0.`（`char1.`）を見る。`balloon.defaultsurface` にそろえる。
 - 8: 読めない値の記録は、書かれた鍵ごとに 1 件。欄の形は設計で決める。
+
+## 12. 設計の段で確かめた事と決めた事（2026-12-23）
+
+### 調べ方
+
+- 今あるコードへの足し込みなので、軽い調べ（結線の点・依存・危なさ）で済ませた。新しい依存は無く、外の資料は引いていない。
+- 使ったスキル: `kiro-spec-design`（手順と審査の関門）、`japanese-writing`（文章の決まり）。
+- `ukadoc-survey` の台帳の一貫性のテスト（`--test consistency`）は、この時点で 105 件が全部合格する。ほかのクレートは Linux で組めないので回していない。
+
+### 設計で分かった事
+
+1. **名指しの集合は `resolver.fallback()` から引ける。** `seriko-missing-surface-default` の後は、起動の解決器も `Replace` の解決器も集合を持つ。`on_scope_named` に解決器を渡せば T3 になり、集合の写しは要らない。直すテストの足場は `actor_scope_tests.rs` の `rig()` の 1 つで、同 spec が足す `ActorRig::with_resolver` を使える。
+2. **候補も解決器から引く形（S2 の軽い版）は採らない。** スコープ 2 以上では `candidates_of` と `NamingDefaults` の答えが同じになるので、動きの上では足りる。ただし `NamingDefaults` が使われない設定として残るか、27 ファイルの直しになる。隣の設計 2 本も `NamingDefaults` を前提にしている。
+3. **頼んだ後の失敗では、途中に名指しされたスコープの面の指令が当てられない。** `committed_held` を作成待ちへ移すのは `settle_after_switch` だけで、失敗の道は通らない。前からの作りで、対応表 383 行に含めて書く。
+4. **SSP の測り 3 が外れたときに直す所は、並びの作り方だけではない。** ゴーストの読み直しの戻り先（`frame/attach.rs:298`）は、`initial_surface_id` の番号 1 つから並びを組み直している。並びを 3 つにするなら、ここへ並びを運ぶ必要がある。
+5. `split` は、機能 `test-support` の無いビルドでは `switch` の中からしか見えない。窓の側と seriko の側を 1 本で確かめるテストを `areka-runtime` に置くため、`run_switch_phase` と同じ見え方にする。
+
+### まとめ・既存の物の利用・削り
+
+- **まとめ**: 窓の測り・足す窓・戻り先・名指し・`\s` は、どれも「今のシェルの `DefaultSurfaces`」の使い手である。値を `build_shell_assets` の引数 1 つに集め、`ShellWorldSource` がシェルと一緒に運ぶ。
+- **既存の物の利用**: 鍵の綴りは `scope_prefixes` と `char_key_scope`、記録の形は `balloon-canon-residue`、番号の集合は `ShellSurfaceFallback` を使う。
+- **削り**: `ScopeSources` と `ScopeBuildRequest` の欄、記録の欄 `to`、記録を出さない入口、`SwapBuilt`・`SwapFinish` の新しい欄を置かない。
+
+### 審査の関門
+
+- 機械の検査: 要件の番号は全部、設計の対応表に在る。境界の 4 つの節とファイルの表は埋まっている。設計の部品はどれもファイルの表に載っている。
+- 判断の検査で直した所（1 回）: 頼んだ後の失敗が起きる条件に、荷物の世代の食い違いと seriko の停止が抜けていた。表と箇条書きを直した。
+- 要件の抜けや食い違いは見つからなかった。
