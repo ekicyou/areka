@@ -76,7 +76,7 @@ graph LR
 | D3 | `Note::StylesheetKeyword` を消す | 出す所が無くなる。消せば、見ている所の直し漏れがコンパイルの失敗で見つかる |
 | D4 | `larger`・`smaller` に上限も下限も置かない | 数の指定と同じ。有限の値にならないときは今の検査が止める |
 | D5 | `areka-tools.md` の 12 行目の「出ない台本」に `\f[height,large]` を足す | 自動テストがこの欄を読んで再生するので、`ignored` が出ないことも確かめられる |
-| D6 | §8 の行の出典の列は「`font-size-keywords`（要件 …）／上書き: `areka-P0-text-decoration-canon`（要件 7.7）」と書き、項目の頭に「【上書き】」を付ける | 同じ表の既存の行（右ボタンのクリックの順・`element` の外形など）がこの書き方をしている |
+| D6 | §8 の行の出典の列は「`font-size-keywords`（要件 …）／上書き: `areka-P0-text-decoration-canon`（要件 7.7）」と書き、項目の頭に「【上書き】」を付ける | 同じ表の既存の行（右ボタンのクリックの順・`surface.append` の終状態）がこの書き方をしている |
 
 ### Technology Stack
 
@@ -94,6 +94,7 @@ graph LR
 | 同 | 553 行 `FontClass::Ignored` の注記 | 「・スタイルシートの語」を消す |
 | 同 | 567 行 `classify_font_tag` | `\| Note::StylesheetKeyword` を消す |
 | 同 | 595〜602 行 `STYLESHEET_SIZE_KEYWORDS` | 表 `STYLESHEET_SIZES` に替える。「換算を見送る」の注記も書き直す |
+| 同 | 737 行付近 `apply_font_tag` の注記 | 大きさの基準の説明を「相対と `larger`／`smaller` はそのとき効いている大きさ、百分率と絶対の 7 語は既定の大きさが基準」に直す |
 | 同 | 844〜863 行 `HeightSpec` | `Keyword` を消し、`OfDefault`・`OfCurrent` を足す。注記の「6 通り」を「7 通り」にする |
 | 同 | 876〜878 行 `parse_height` | 表を引いて、当たった語の `HeightSpec` を返す |
 | 同 | 888〜909 行 `apply_height` | `Keyword` の腕を 2 つの計算の腕に替える。注記の「6 通り」を「7 通り」にする |
@@ -126,7 +127,7 @@ graph LR
 ### 着手時に測り直すこと
 
 - **`look.rs` の行数**。今は 983 行で、下の設計どおりに書いて `rustfmt` を通すと 989 行になった（差は +6）。上限は 1,000 行である（`crates/log-capture-kit/tests/file_length_guard_test.rs`。例外の表には足さない）。`text-align-shadow-canon`・`choice-marker-styling`・`anchor-style-canon` も `look.rs` を触る予定なので、先に着地していれば増えている。
-- **995 行以上なら案 B に切り替える**。`HeightSpec`・`STYLESHEET_SIZES`・`parse_height` を新しい兄弟ファイル `crates/areka-emo-text/src/look_height.rs` へ移し、`look.rs` から `use` する。このとき `crates/areka-emo-text/src/lib.rs` の `PURE_SOURCES` に 1 行足し、件数の期待値（今は 122）を 1 増やす。`lib.rs` は「emo-text の席」（1 ウェーブに 1 本）なので、**同じウェーブの別の spec が席を使っていたら、着手せずに開発者へ知らせる**。
+- **`rustfmt` の後に 1,000 行を超える見込みなら案 B に切り替える**（差は +6〜+7 行。目安は着手時に 994 行以上）。`HeightSpec`・`STYLESHEET_SIZES`・`parse_height` を新しい兄弟ファイル `crates/areka-emo-text/src/look_height.rs` へ移し、`look.rs` から `use` する。`lib.rs` に `mod look_height;` を足し、移した型・表・関数は `pub(crate)` にする。このとき `crates/areka-emo-text/src/lib.rs` の `PURE_SOURCES` に 1 行足し、件数の期待値（今は 122）を 1 増やす。`lib.rs` は「emo-text の席」（1 ウェーブに 1 本）なので、**同じウェーブの別の spec が席を使っていたら、着手せずに開発者へ知らせる**。
 - `Note::StylesheetKeyword` を見ている所が 2 か所のままか（`git grep StylesheetKeyword -- crates`）。
 
 ## Components and Interfaces
@@ -185,7 +186,7 @@ const STYLESHEET_SIZES: [(&str, HeightSpec); 9] = [
 
 **`doc/COMPAT_ARCHITECTURE.md` §8 の行**（4 列）:
 
-1. **項目**: 【上書き】スタイルシートの大きさキーワード（`xx-small`〜`xx-large`・`larger`／`smaller`。正典は語も大きさも定めない）
+1. **項目**: `**【上書き】スタイルシートの大きさキーワード**`（今の行と同じく太字にする）（`xx-small`〜`xx-large`・`larger`／`smaller`。正典は語も大きさも定めない）
 2. **裁量**: 9 語で大きさを変える。絶対の 7 語は既定の見た目の大きさの 3/5・3/4・8/9・1・6/5・3/2・2 倍（重ねて効かない）。`larger` はそのとき効いている大きさの 1.2 倍、`smaller` は 1/1.2（重ねて効く）。整数に丸めない。小文字の完全一致だけを受け、`xxx-large` は読めない値として扱う。定義点＝`look.rs::STYLESHEET_SIZES`。以前は「語彙のみ」（受理して大きさを変えず、記録を残す）だったが、2026-12-23 の開発者の裁定で改めた。
 3. **根拠**: 正典逐語「スタイルシートのサイズ指定も可能。」の 1 文だけで、語の一覧も大きさの対応も無い（今の行の URL を残す）。CSS を知る作者の予想と合うように、絶対の 7 語は CSS Fonts Module Level 4 の対応表に、`larger`／`smaller` は CSS2 が段の比として挙げた 1.2 に合わせた。以前に換算を見送った理由は「上流が語形を定めたときに二重の正典ができる」だった。ukadoc が語か大きさを定めたら、この行と定義点を ukadoc に合わせる。
 4. **出典**: font-size-keywords（要件 1〜3・5.1・5.2）／上書き: areka-P0-text-decoration-canon（要件 7.7）
@@ -212,7 +213,7 @@ const STYLESHEET_SIZES: [(&str, HeightSpec); 9] = [
 | 3.1 | `apply_height` は `height` だけを書く | T2 |
 | 3.2 | 既存の `Default` の腕・`reset_look` | T12 |
 | 3.3 | 既存の `applied` と `rebase` | T11 |
-| 3.4 | `apply_height` の出口の検査と、既存の `Err` の腕の警告 | T5, T10 |
+| 3.4 | `apply_height` の出口の検査と、既存の `Err` の腕の警告 | T5, T12 |
 | 3.5 | 丸めない計算 | T2, T6 |
 | 3.6 | `parse_height` の完全一致 | T1, T7 |
 | 3.7 | 既存の `REASON_BAD_HEIGHT` | T7 |
@@ -264,7 +265,7 @@ const STYLESHEET_SIZES: [(&str, HeightSpec); 9] = [
 
 - **T9・T10**（書き直し）: File Structure Plan のとおり。
 - **T11**: 既定 12 の状態で `large` を当てると 14.4、続けて `larger` で 17.279999 になる。`attached_layers`（既定 20）を差し込むと 28.8 に計算し直される。
-- **T12**: 9 語を順に当てて `warn` が 0 件。その後の `\f[height,default]` と、もう一度 `large` を当てた後の `\f[default]` で、どちらも既定の大きさに戻る。
+- **T12**: 9 語を順に当てて `warn` が 0 件。その後の `\f[height,default]` と、もう一度 `large` を当てた後の `\f[default]` で、どちらも既定の大きさに戻る。同じ捕捉の中で `\f[height,3e38]` と `larger` を当てると、警告がちょうど 1 件になり、大きさは 3e38 のまま変わらない（警告を拾えていることの確かめを兼ねる）。
 
 **`check_script_judge_tests.rs`・`strict_judges_tests.rs`**
 
