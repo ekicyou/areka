@@ -42,7 +42,7 @@
 - `brief.md` が挙げた `resolver_resolve*_tests.rs` と `captions_tests.rs` には残っていない（0 行）。
 - 棚卸60 の数に無かったのは、「要件」の語が付かない 4 行（287・637・141・151）と「Req3.4」の 3 行である。
 - `brief.md` の場所に無い 4 行も含める。`frame_visibility_integration_tests.rs` は件 4 で開き、`drain_resnap_defer.rs` は対象の記録のすぐ隣に在るからである。
-- 67 行のうち 8 行は、番号を消すと文が成り立たない（`frame_shell_box_align_tests.rs` 502、`file_length_guard_test.rs` 65、`temp_path_guard_test.rs` 512・571、`with_default_guard_test.rs` 141・198・374、`workspace_scan_test.rs` 259）。
+- 67 行のうち 9 行は、番号を消すと文が成り立たない（`frame_shell_box_align_tests.rs` 502、`file_length_guard_test.rs` 65、`temp_path_guard_test.rs` 203・512・571、`with_default_guard_test.rs` 141・198・374、`workspace_scan_test.rs` 259）。
 - 記録の文を字面で読むテストは、「実表示寸で連鎖を再解決」（`frame_chain_finalize_tests.rs`・`frame_reset_hold_tests.rs`・`frame_chain_finalize_restart_tests.rs`）、「初期配置を確定」（`frame_chain_finalize_tests.rs`）、「記憶から戻した組の判断」（`frame_shared_test_support.rs` の `PAIR_LINE`）の 3 つの字面を引く。`tools/` で `chain_finalize:` か `resnap:` を引く所は 0 件だった。
 
 **件 2〜件 5 の対象**
@@ -159,7 +159,7 @@
 
 ## 決めたこと（2026-12-23 の要件ディスカッション）
 
-1. 番号は消すだけを基本にし、消すと成り立たない 8 行だけ言い直す。
+1. 番号は消すだけを基本にし、消すと成り立たない 9 行だけ言い直す。
 2. 件 1 の範囲を 4 行広げ、67 行・13 ファイルにする。
 3. 降ろす所の記録の違いはそろえない。件数・文・履歴に残ることを保ち、出所のモジュールの名だけは片方が変わってよい。
 4. `event` の絞り込みは、`brief.md` が挙げた場所の 42 か所のうち、共有の関数で書ける 39 か所だけを替える。
