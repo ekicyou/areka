@@ -422,3 +422,157 @@ M2 の測りで「届く」と分かったら 2.2 を送る側へ変えるので
 - 毎フレームの相が増やす知らせで、「ほかの知らせが届いたら失敗」と書いた今のテストが赤になる。見つけた 3 本は設計に書いた。ほかにも在るかは、Windows でテストを回して確かめる。
 - `actor.rs` は上限に近い。着地の順によっては、先に行を外へ移す。
 
+
+## 16. 制限モードのギャップ分析（2026-12-23）
+
+開発者は 2026-12-23 に、パッシブモードを別の spec へ分けず、この spec で作ると決めた。要件に 7〜12 を足し、2.8 を条件つきの文から実際の決めへ替えた。この章はその材料である。
+
+- 調べ方: コード・正典の全文（`ukatech/ukadoc-spec` の `main` を `passive`・`induction`・`cantalk` で検索）・SSP のヘルプの全文・ninix-kagari の `lib/ninix/sakura.rb`・手元の検体の辞書・ほかの spec の文書を読んだ。
+- ビルド・テスト・SSP の測りは実行していない。行番号はこのブランチの作業木の値である。
+
+### 16.1 まとめ
+
+- 正典の 17 個の制限のうち、areka に止める相手が在るのは 10 個。残りの 7 個は相手が無い（最小化・nar のダブルクリック・メール・ヘッドライン・オートチェンジ・アンインストール・コミュニケートボックス）。
+- 抜け忘れると、終了も切り替えもできなくなる。SSP は「制限モード強制解除」で救う。areka に開発者用機能の設定は無いので、モードの間はいつも出す（要件 11）。
+- **`design.md` の目印の位置では 2.8 を満たせない**。制限モードの間、`OnSecondChange` は NOTIFY になり、目印を置いた「204 が返った腕」を通らない。帳簿が残るので、モードを抜けた最初の 204 で、15 秒を過ぎた分を送ってしまう（16.3）。
+- 規模は M から L になる。
+
+### 16.2 制限と、今のコード
+
+パスは `crates/` からの相対で書く。
+
+| 正典の制限 | 今 | 場所 | 足りないもの | 要件 |
+| --- | --- | --- | --- | --- |
+| メニューの項目を制限する | 在る。項目ごとに `enabled` を持つ | 登記は `areka/src/menu/mod.rs:88`（`Frame`）・供給は各 `*_frame.rs`・灰色は `win32.rs:167` | 席のモードを読む口 | 10.1, 10.2 |
+| ゴーストを切り替えられない | 在る。メニューの「ゴースト」（同じゴーストを選ぶと読み直しに当たる） | `menu/ghost_frame.rs:73`・入口は `areka-session/src/ghost_switch_entry.rs:107`（`ChangeOrigin::Manual`） | 同上 | 10.1 |
+| 終了できない | 在る。入口は 4 つ（16.4） | `areka-session/src/seat_closing.rs:83`・`:128` | 利用者からの頼みだけを断る判定 | 10.1, 10.4, 10.5 |
+| ネットワーク更新できない | 在る。利用者の入口はメニューだけで、定期の自動更新は無い | `menu/update_frame.rs:27`・`areka/src/update/desk.rs:524` | 席のモードを読む口 | 10.1 |
+| ファイルのドロップを無視 | 在る。`OnFileDrop2`・`OnDirectoryDrop`・書庫のインストール | `areka/src/file_drop.rs:40` | 席を引いた直後の判定 1 つ | 10.3 |
+| スクリプトブレークしない | 在る。普通のバルーンと箱の 2 つの入口 | `areka-input/src/user_break.rs:126`・`:253`・`:417`、`shell_box.rs:47` | 「話している最中」と組にした判定。話し終えた後は閉じられる（M12） | 9.1, 9.2 |
+| 選択肢がタイムアウトしない | 在る。毎秒と、期限で 1 回だけ起こす線の 2 つが同じ関数を呼ぶ | `areka-kanade/src/schedule/steady.rs:551` | 判定と、抜けたときの期限の数え直し | 9.3, 9.5 |
+| 吹き出しが時間経過で消えない | 在る。ドラッグと滞在の間は時間切れを止め、解けたら数え直す | `areka-runtime/src/balloon_visibility_wait.rs:216`・`:312` | 抑止の種類を 1 つ足す | 9.4, 9.5 |
+| `OnSurfaceRestore` が来ない | この spec が作る | `design.md` の `surface_restore.rs` | 捨てる処理（16.3） | 2.8 |
+| cantalk は常に false | 在る。`talk_active` から決める | `areka-kanade/src/schedule/events.rs:522` | 「話していないがトークできない」を表す値 | 8.1 |
+| 最小化できない | **無い**。`\![set,windowstate,minimize]` は読めない値として記録される | `areka-runtime/src/window_state_cue.rs` | `tasktray-minimize` が足す | 範囲外 |
+| nar のダブルクリック | **無い**。2 つ目の areka が起動の前に自分で入れ、イベントは送らない | `areka/src/install/startup.rs`・`procedure.rs` の `Raised::Unsent` | `double-boot-guard` が引き渡しを足す | 範囲外 |
+| メールチェック・ヘッドラインセンス | **無い** | — | 足す spec は無い（`roadmap.md` の「起票しなかったもの」） | 範囲外 |
+| オートチェンジ | **無い**。交代モードは表示の交代で、ゴーストを替えない | `areka-session/src/ghost_swap/` | 足す spec は無い | 範囲外 |
+| アンインストール | **無い** | — | 足す spec は無い（同上） | 範囲外 |
+| コミュニケートボックス | **無い** | — | Materia だけの制限なので、箱ができても止めない | 範囲外 |
+
+一覧の外にある制限と知らせ:
+
+| 項目 | 今 | 場所 | 足りないもの | 要件 |
+| --- | --- | --- | --- | --- |
+| `\![enter,…]`・`\![leave,…]` | 運ばれるが受け手が無い | `areka-runtime/src/consumer_ledger.rs:366` の並び | 受け口 1 つと、担当の表の 4 行 | 7.1, 7.2, 12.4 |
+| `Status` の `passive`・`induction` | 語と並び順だけ在る | `areka-kanade/src/status.rs:183-185`・`:251` | 欄と導出の 2 行 | 8.3, 8.7 |
+| `OnMouseDragStart`・`OnMouseDragEnd` | 目印だけ在る | `schedule/steady.rs:117` | 判定 | 8.4 |
+| `\![raiseother]`・`\![notifyother]` の理由 | 受け口が在る | `schedule/other_ghost.rs:22`・`areka-session/src/other_ghost_failure.rs` | 結果と理由を 2 つずつ | 8.6 |
+| `OnMinuteChange`・`OnHourTimeSignal` | `main` に無い。`minute-hour-events` が作る | 向こうの設計は `State::snapshot().talk_active` で見る | 8.1 と同じ値を読むこと | 8.2 |
+| 「制限モード強制解除」 | 無い。`leavepassivebutton.caption` は語彙だけ | `schedule/resources.rs:42`・`menu/captions.rs`・`menu/layout.rs` | 枠・許す名前・項目名 | 11.1〜11.3 |
+
+### 16.3 気をつけること
+
+1. **2.8 の捨てる処理**: 判断を `on_tick`（`steady.rs:702`）で行うか、NOTIFY で送る刻みからも呼ぶ必要がある。モードの間は帳簿を見て、15 秒たっていたら `not_sent`（`passive` か `induction`）を記録して空にする。
+2. **`talk_active` を流用しない**: `talk_active` を真にすると、`Status` に `talking` が載り、外から見た状態も「話している」になる。Reference3 と GET・NOTIFY だけを決める別の値（`talk_playable`）を `ExecutionSnapshot` から計算する。`events.rs` は 1,000 行ちょうどなので、`:523` の 1 行を置き換えるだけにする。
+3. **`snapshot_without_talk` にもモードを載せる**（`types.rs:376`）。モードはトークに属さない。インダクションモードの間の `OnClose` でも `induction` が載る。
+4. **期限の数え直し**: 選択肢の期限は `ArmChoiceWake` で 1 回だけ起こす。モードの間に起きた分は捨てるので、抜けたときに期限を決め直し、もう一度頼む。頼まなくても毎秒の判定で動くが、最大 1 秒遅れる。
+5. **バルーンの数え直し**: 今の抑止は、計測が立つ前に解けたときは「話し終えた時刻」から数える（`balloon_visibility_wait.rs` の `released` の分岐）。モードの間も計測は立つので、抜けた時点から数え直す 9.5 と合う。
+6. **入る瞬間の行き違い**: モードを知らせのメッセージで運ぶと、kanade が知るまでに `OnSecondChange` が GET で 1 回出て、返事の雑談が割り込みうる。置き場を共有すれば、処理する時点の値で決まる（16.5）。
+7. **SHIORI だけの読み直し**: UI の側の `RuntimeWiring` は残る（15.1 の R4）。モードを UI の側の表だけに持つと残り、7.4 に反する。受け口は `boot_runtime` のたびに作り直されるので、そこで置き場を新品にすれば消える。
+8. **「すべて終了」**: `request_close_all` は全席を降ろす印を先に立て、交代モードを止めてから各席へ送る（`seat_closing.rs:128`）。残る席が在るときは、印と交代モードを元に戻す処理が要る。残す席が在ることを先に数えるのが安全である。
+9. **メニューを開いた後の変化**（10.2）: `enabled` は開いた時点の値で、選ばれた動作は後で走る。動作の側でも同じ判定を通す。
+
+### 16.4 終了の道と、残す道
+
+| 道 | 入口 | パッシブモードの間 | 根拠 |
+| --- | --- | --- | --- |
+| メニューの「終了」（通知領域からも同じ） | `menu/mod.rs:484` → `request_close` | 断る | 正典の「終了できない」 |
+| メニューの「すべて終了」 | `menu/close_all_frame.rs` → `request_close_all` | そのゴーストのメニューでは断る。ほかのゴーストのメニューからは、そのゴーストを残す | 【仮 M15】 |
+| ゴーストの窓への閉じる要求（Alt+F4） | `areka-session/src/app_exit.rs:305` | 断る | 【仮 M15】 |
+| タスクバー・`taskkill`（`/F` なし） | `app_exit.rs:351` | そのゴーストを残す | 【仮 M15】 |
+| 台本の `\-`・MCP から頼んだ台本 | kanade の `to_unloading_quit` | 通す | 「さくらスクリプトで実行した場合は可能」 |
+| OS のセッションの終了 | `areka-session/src/session_end.rs:69` → `ForceQuit` | 通す | OS は待たずにプロセスを終わらせうる。止めても記憶が失われるだけである |
+| 強制退避（Ctrl+Shift+左ダブルクリック） | `areka-input/src/lib.rs:588` | 通す。中断の判定より前に見るので、足すコードは無い | 固まったゴーストから抜ける口 |
+| SHIORI の失敗・手伝いの死 | `on_seat_stopped` | 通す | 残しても何もできない |
+
+インダクションモードの間は、どの道も止めない。
+
+### 16.5 実装の案
+
+**案 A: `\![enter,nouserbreakmode]` と同じ形**。受け口が線で UI へ送り、UI の旗を `ExecutionStateUpdate` で kanade へ知らせる。
+
+- 良い点: 前例がそのまま使える。
+- 悪い点: kanade が遅れて知る（16.3 の 6）。UI の表に残る（同 7）。UI と kanade に写しが 2 つできる。
+
+**案 B: 実行系ごとの共有の置き場**（推す）。受け口がタグの時点で置き場へ書き、kanade はメッセージを処理する前に写し、UI は席から同じ置き場を読む。強制解除は UI が同じ置き場を消す。
+
+- 良い点: 真実が 1 か所。起こすたびに新品になるので、7.4 が型で守られる。`sakura-time-critical` の `TalkProgressCell` と同じ考え方で、`actor.rs` に増えるのは 1 行。
+- 悪い点: 席から置き場を引く口が UI の側に要る。
+
+**案 C: kanade が持ち、UI は問い合わせる**。UI の判定（メニュー・ドロップ・中断・時間切れ）が毎回返事を待つことになるので採らない。
+
+形は、2 つの旗の組（パッシブ・インダクション）と、それに問う関数にする。例: `restricts()`（どちらかに入っている）・`holds_timeouts()` と `refuses_exit()`（パッシブだけ）。各所が旗を直に見ないようにすれば、測りで M10 や M14 が外れても、直す所は 1 つで済む。
+
+### 16.6 ファイルの行数
+
+| ファイル | 今 | 増える分（案 B の見込み） | 余裕 |
+| --- | --- | --- | --- |
+| `areka-kanade/src/actor.rs` | 988 | 1（写す行）。`Stage` の 1 と、ほかの設計の 5 を足して 995 | 乏しい |
+| `areka-kanade/src/schedule/events.rs` | 1,000 | 0（1 行の置き換え） | 無い |
+| `areka-runtime/src/balloon_visibility_phase.rs` | 973 | 3〜5（抑止の観測） | 乏しい |
+| `areka-kanade/src/schedule/steady.rs` | 935 | 10〜15。`sakura-time-critical` の 6 と合わせて 956 前後 | 在る |
+| `areka/src/update/desk.rs` | 839 | 0（判定は `update_frame.rs` に置く） | 在る |
+| `areka-session/src/seat_closing.rs` | 637 | 40 | 在る |
+| `areka/src/menu/mod.rs` | 500 | 10（枠と「終了」の判定） | 在る |
+| `areka-input/src/user_break.rs` | 459 | 20 | 在る |
+| `areka-kanade/src/status.rs` | 387 | 15 | 在る |
+| `areka-kanade/src/schedule/other_ghost.rs` | 119 | 15 | 在る |
+
+新しいファイルの見込み: 旗の型と置き場（kanade）・受け口（runtime）・kanade の判定・強制解除の枠（areka）と、それぞれのテスト。
+
+### 16.7 ほかの spec との境目
+
+| 相手 | 状態 | 境目 |
+| --- | --- | --- |
+| `sakura-time-critical` | タスクまで承認済み・未実装 | `on_mouse` の先頭・`other_ghost.rs`・`status.rs`・`other_ghost_failure.rs`・`actor.rs` の同じ所に触る。置き場は分ける（区間はトークに属し、モードは属さない）。同時に実装しない。向こうの `design.md` はパッシブモードの目印を書き直す予定なので、先に着地した側に合わせる |
+| `minute-hour-events` | 設計中（別のブランチ）・範囲外に「パッシブモード。areka にはまだ無い」と書く | `talk_active` を直に読むので、後に着地した側が `talk_playable` へ替える。`OnHourTimeSignal` は、向こうの「再生できるまで待つ」の決まりで、モードを抜けた後に届く |
+| `tasktray-minimize` | brief だけ | 利用者の最小化だけを、パッシブモードの間だけ止める |
+| `double-boot-guard` | brief だけ | 引き渡された `--install` のイベントを、制限モードのゴーストへ送らない |
+| `balloon-markers` | タスクまで承認済み | `\![enter,onlinemode]` は別の受け口。寿命の決め（読み直しと切り替えで終わる）は 7.4 と同じ |
+| `parallel-visual-script` | 開発中 | パラレルの範囲に書けない指令は捨てる仮の設計なので、4 つの綴りも捨てられる。足すコードは無い見込み |
+| `popup-menu-shell-look` | brief だけ | 灰色の項目は、今の `enabled` をそのまま描けばよい |
+| `sstp-receive` | brief だけ | 正典は、外から来た台本がモードに入ることを禁じていない。`script_restriction.rs` に行を足さない |
+
+相手の文書は、この段では直せない（`docs-only.md` の範囲）。この spec の実装の PR で書き足す。
+
+### 16.8 見積もり
+
+| 部分 | 規模 | 理由 |
+| --- | --- | --- |
+| 出入り・置き場・`Status`・イベントの抑え | S〜M | 前例が在る |
+| 中断と時間切れ | M | 数え直しの場面が多い |
+| メニュー・ドロップ・終了・強制解除 | M | 入口が多く、「すべて終了」の途中で残す処理が新しい |
+| 測り M9〜M17・実機・台帳 | M | Windows と SSP が要る |
+
+全体で **L**（制限モードを足す前の見立ては M）。足すタスクは 8〜12 の見込み。危険度は中で、いちばん大きいのは「終了できなくなる」バグと「すべて終了」が途中で止まるバグである。要件 11 のテストを、10.4・10.5 の制限より先に書くとよい。
+
+### 16.9 設計で決めること
+
+1. 置き場の形（案 B）と、kanade・UI のそれぞれがどこで読むか。
+2. 2.8 の捨てる処理をどこから呼ぶか。`design.md` の `after_idle_second` の目印は書き直す。
+3. `talk_playable` の置き場と、`minute-hour-events` とのつなぎ方。
+4. 選択肢とバルーンの数え直し。モードに入って抜けることを 1 フレームのうちに済ませる台本でも数え直すか。
+5. 終了を断る判定を `request_close` の中に置くか、入口ごとに置くか。`request_close_all` で残す席が在るときの、印と交代モードの扱い。
+6. 強制解除の枠を、並びのどこに置くか（推すのは「終了」のすぐ上）。モードの外で出さないために、供給関数が「出さない」を返せる形が要る（今の供給関数は必ず項目を返す）。
+7. 強制解除とほぼ同時に台本の `enter` が効いたときの順。後に書いた方が勝つ、でよいか。
+8. 実装の順。`OnSurfaceRestore` の分と制限モードの分は、2.8 のほかは独立しているので、並べて進められる。
+
+### 16.10 `design.md` に残っている古い記述
+
+この段では `design.md` を直していない。次の所が、新しい要件と食い違う。
+
+- Non-Goals の「パッシブモードを作ること」、Revalidation Triggers の「パッシブモードへ入る道ができる」。
+- Requirements Traceability の 2.8「`after_idle_second` の目印」と、`Due` の前に目印を置く段落。
+- 「文書」の「パッシブモードが無いこと」、「設計の議論で決まったこと」の 6 の「目印だけを置く。受け取る spec はまだ無い」。
+- 「タスクの順」と規模の M。
