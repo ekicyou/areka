@@ -299,3 +299,42 @@
 - 判断 10 のうち、空の範囲は `check_script` と strict にも出す（要件 10.2）。
 
 8 節の問題点は、13 件とも要件に反映した。ほかの設計判断は設計の段で決める。
+
+## 11. 設計の段の調べ（2026-12-23・`94209ee`）
+
+- **調べの型**: 今ある仕組みの拡張（light）。新しい外部の依存は無い。触る所のコードを読み直し、2・3 節の行番号と署名が合っていることを確かめた。ビルド、テスト、SSP の測りはしていない。
+- **使ったスキル**: `kiro-spec-design`（design-principles・design-discovery-light・design-synthesis・design-review-gate）、`japanese-writing`。設計の形は、完了 spec `areka-P0-anchor-tag-canon` と `balloon-append-tags` に合わせた。
+- **ほかの spec**: `origin/main`（`a083c2d`）で、`parallel-visual-script`・`talk-fast-forward`・`talk-flow-tags`・`balloon-inline-image`・`choice-marker-styling` に `design.md` は無い。同じファイルに触る設計で `main` に在るのは `font-size-keywords`（`areka-tools.md` の 12 行目の台本）と `seriko-missing-surface-default`（`strict.rs` の文面と種類の表の行数）の 2 本で、どちらも足す所が違う。基準の版と `origin/main` の間で、`areka-sakura`・`areka-parsers`・`areka-emo-text`・`areka-input`・`dola` のソースは変わっていない。
+
+### 11.1 新しく分かったこと
+
+- **文書の表がテストの入力になっている。** `crates/areka/src/runtime_tests/strict_judges_tests.rs` は `doc/ssp-mcp/areka-tools.md` の 3 つの表を読み、検出点の名前と行数（種類 11・診断 17・点は `DetectionPoint::ALL` の数）を突き合わせる。点を足すコミットと、旧形の読みを変えるコミットは、文書の表も一緒に変えないと赤になる。4 節の 10.6 の行にはこの制約が無かった。
+- **`ignored` の文面が 2 つになる。** 今は種類 `ignored` の行が 1 つなので、テストは場合の欄を見ずに文面を引く。2 つになると、12 行目にも場合の指定が要る。
+- **emo-text に新しいファイルは要らない。** `state_anchor.rs`（118 行）と今のテストのファイルに余りがある。`roadmap.md` は、この spec を「emo-text の席を使う spec」に数えているが、この設計では使わない。
+- **題が伸びる側では、写しは古くならない見込み。** 塊の最初の字は `max(前の字 + 間隔, 塊の頭)` に現れる（`reveal.rs`）。前の塊が続いていれば、この値は塊の頭に等しい。題が伸びるフレームで見える字も増え、写しが作り直される。
+- **箱で開いた範囲の印が `\c` の後に残る場合がある**（3 節 g の続き）。行き先がバルーンへ替わってからの `\c` は箱の場所の `clear_content` を呼ばない。`settle_scope_choices` が済みにするので、要件の結果は変わらない。
+
+### 11.2 まとめ直しの結果
+
+- **共通にした物**: 対の判定の走査（`pair_tags`）、文字の層の開いた印（`OpenSpans`）、題の作り直しの条件（`gathered`）。どれも今ある 2 種類（アンカーと範囲の選択肢）のためで、3 種類目は見込んでいない。
+- **今ある物を使う所**: 当たりの行、ホバー、当たりの順、選択の送り口、kanade の待ち、引き継ぎ、時間切れ。変えない。
+- **減らした物**: 当たりの順の 3 段目、`SpanKind::RangeChoice`、旧形の専用の命令、新しい診断の種類、互換の記録の新しい文書。
+
+### 11.3 決めたこと（7 節の残り）
+
+| 判断 | 決め | 理由 |
+|---|---|---|
+| 1 | 案 A（`ChoiceBegin`・`ChoiceEnd`） | 判断 4 が「それまでに届いた字」に決まったので、題を載せる案 A′ の利点が無い |
+| 2 | `SpanKind::Choice` ＋欄 `gathered` | 種類を比べる所を直さずに済む。題の作り直しの条件も、種類でなくこの欄で決まる |
+| 3 | コンパイルの前の判定（`judge_range_choices`） | 展開後の字とスコープの両方を知るのはこの段だけ。`check_script` と `read_append` も同じ関数を使う |
+| 5 | 開きで積む | 3 節 (c) |
+| 8 | `pair_tags` に分け、公開名 `pair_anchors` は残す。型の名前は `PairIssue`・`PairFinding` に替える | 範囲の選択肢の崩れを `AnchorIssue` と呼ぶと読み違える。古い名前の使い手は 4 ファイルだけ |
+| 9 | L1（`Choice::line_break`） | 5.3 節 |
+| 10 | 点 4 つ。空の範囲の種類は `ignored` | 種類を増やさない（OPEN QUESTION 2） |
+| 12 | 先にテストを書き、失敗したら追記の始まりで写しの題をそろえる | 疑いはまだ確かめていない |
+
+SSP の測りで骨組みが変わるのは、入れ子（要件 2.2）、押せる所の形（3.3）、題を最初から全部渡す必要（5.5）、旧形のイベントの名前（9.2）の 4 つである。`design.md` の「SSP Measurements」に、台本と仮の答えと直す所を書いた。
+
+### 11.4 設計の見直し
+
+設計の関門（design-review-gate）は、直し 1 回で通った。要件の 80 項目は全部、対応の表に在る。直したのは、字の判定を置く関数の名前、`strict-points` の緑の台本、文書の表とコードを同じコミットで変える範囲の 3 つ。要件の矛盾や抜けは見つからなかった。決めきれない 5 点は、仮定を付けて `design.md` の「OPEN QUESTIONS」に書いた。
