@@ -6,7 +6,7 @@
 
 **実装の時期**: `/release 0.4.0` の直後に、この spec だけのウェーブで、Windows の PC の上で行う。それまでに触るファイルは増減するので、この設計は**対象の一覧でなく、当てる決まり**を書く。数は 2026-12-23 の main `42f78cf` の参考で、最初の手順で数え直す。
 
-**確かめた範囲**: リポジトリの外の写しで引っ越しと書き直しを通して行い、x86_64 の Windows（gnu）向けの型検査を全クレートで通した（`research.md` 6 章）。テストの実行、クレートを 1 つずつ組む確かめ、見張りのテスト、C2 と C4 は、まだ試していない。
+**確かめた範囲**: リポジトリの外の写しで引っ越しと書き直しを通して行い、x86_64 の Windows（gnu）向けの型検査を全クレートで通した（`research.md` 6 章）。クレートを 1 つずつ組む確かめと、見張りの決まりの試作も同じ写しで済ませた。写しの dola の時刻の型は `dola::time::X` で書いた（D3 の `dola::X` も同じ 3 つの型がクレートの根に在る）。テストの実行、C2 と C4 は、まだ試していない。
 
 ### Goals
 
@@ -84,7 +84,7 @@ graph LR
 | D4 | 見張りの置き場 | `log-capture-kit/tests/` に 1 ファイル | 4 クレートのテストに分けると、決まりが 4 か所に散る |
 | D5 | 見張りが見る範囲 | 外へ出す `pub use` だけ。`pub(crate) use` は、最後の数え直しで見る | 要件 7.5 は「外へ」だけを止める。`pub(crate)` まで止めると、認めた例外 `ABSENT_REFERENCE` の表が要る |
 | D6 | 配置に入りうる 2 組の部品 | `RootsShellLocator`・`FolderShellFacts`・`actor_swap_ratio` を areka-runtime に置く | 口の型を下の層へ降ろす形は、型の持ち主が変わる |
-| D7 | `<土台>/profile/areka` の組み立て | areka-user-data の中の 3 か所も同じ関数を呼ぶ | 同じクレートに同じ組み立てが 4 つ残ると、要件 1.2 の「1 か所だけ」が読みにくい |
+| D7 | `<土台>/profile/areka` の組み立て | areka-user-data の中の 3 か所と、areka-session の `boot_config.rs` の 1 か所も同じ関数を呼ぶ | 同じクレートに同じ組み立てが 4 つ残ると、要件 1.2 の「1 か所だけ」が読みにくい |
 
 **使うもの**: Rust 2024 と今の依存だけ。新しい外部のクレートは無い。
 
@@ -195,10 +195,11 @@ graph TD
 | 新しいファイルの表の `areka-placement/src/shell_locator.rs` | `areka-runtime/src/shell_locator.rs` |
 | 変えるファイルの表の `areka-runtime/src/{assets,…,lib}.rs` の行 | `lib.rs` に `shell_locator` の宣言を足す、と加える |
 | 見出し「### areka-ghost・areka-placement」 | 「### areka-ghost・areka-emo-present・areka-runtime」 |
+| 部品の表の `ShellLocator` の「present・placement」 | 「present・runtime」 |
 | `trait ShellLocator` の中身 | `fn own_home(&self, ghost_dir: &Path, shell_dir: &Path) -> (String, ShellHome);` を足す。値は、同じフォルダかを比べる字と、属する入れ物。`NoLocator` は `shell_dir` の字と `ShellHome::Ghost(ghost_dir)` を返す |
 | `ShellSource<'a>` の 4 つの欄 | `{ pub dir: &'a Path, pub ghost_dir: &'a Path, pub locator: &'a dyn ShellLocator }`。取り込みの入口が、合成シェルのときだけ `locator.own_home` を 1 回呼ぶ。今の 3 つの入口は `ghost_dir` に `dir` を入れる（`NoLocator` は何も見つけないので使われない） |
 | 「`areka-placement` の `RootsShellLocator { roots: BasewareRoots }` が `find_lender` を呼ぶ。」 | 「`areka-runtime` の `RootsShellLocator` が `find_lender` と `lender_home` を呼ぶ。同じフォルダかを比べる字は、areka-ghost の `root_key` を `pub` にして使う。」 |
-| 「起動の測り」の行の「引数を足す」 | 「引数 `locator: &dyn ShellLocator` を足す。`areka-session` が `BootContext.roots` から `RootsShellLocator` を作って渡す。`BootContext` が無いときと、シェルを指さない入口・テスト用の入口は `NoLocator` を渡す」 |
+| 「起動の測り」の行の「引数を足す」 | 「引数 `locator: &dyn ShellLocator` を足す。`measure_scope_sizes` と `build_shell_assets` へは、ゴーストのフォルダ（`ShellSource` の `ghost_dir`）も一緒に渡す。`areka-session` が `BootContext.roots` から `RootsShellLocator` を作って渡す。`BootContext` が無いときと、シェルを指さない入口・テスト用の入口は `NoLocator` を渡す」 |
 | `tasks.md` 4.1「根の並びで探す口を、相手のフォルダを探す 3.3 の関数で実装する。」 | 後ろに「実装は areka-runtime に置く。」を足す |
 | `tasks.md` 6.1「起動の測りの道へ根の並びを渡し、測りでも相手が見つかるようにする。」 | 「起動の測りの道へ、相手を探す口を引数で渡し、測りでも相手が見つかるようにする。配置は根の並びを知らない。」 |
 
@@ -271,6 +272,8 @@ pub fn profile_areka_root(base: &Path) -> PathBuf {
 - 冒頭の説明に「ゴースト・シェル・バルーンの記憶の根も、同じ関数 [`profile_areka_root`] で組む」の 1 文を足す。`Cargo.toml` の `description` は「記憶の置き場」を「記憶の置き場と、記憶の根の組み立て」にする。
 - areka-ghost の定義は消し、`pub use` も残さない。呼び出し元は `use areka_user_data::profile_areka_root;` にする。
 - areka-sylphya は変えない。今と同じく根を受け取るだけである。
+- 呼び出し元のクレートの行も、この段で足す: areka-placement と areka-ghost（`[dependencies]`）、areka-runtime（任意の依存とテストの依存の 2 行）。配置の areka-ghost の行もこの段で消す。C4 で移す部品が在るときだけ、C4 の終わりに消す。
+- areka-session の `boot_config.rs` の `app_profile_dir_for` にも、逃げ道の `"."` に `profile/areka` を継ぐ同じ組み立てが 1 つ在る。これも `profile_areka_root(Path::new("."))` にする。返る値は変わらない。
 - **足すテスト**（`lib_tests.rs`、1 本）: `profile_areka_root_joins_without_touching_the_disk`。`TempPath` の下の無いフォルダを渡し、返る値が `<base>\profile\areka` と等しく、`base` が作られていないことを見る。
 
 ### C4 配置に入った部品の引っ越し（要件 1.6）
@@ -311,7 +314,7 @@ C1 の時点で配置に在る部品だけを移す。無ければ何もしな�
 
 **残りが無いことの確かめ**（C7 の前に行う）
 
-1. 台本を数えるだけの形で全部の `.rs` に走らせ、残りが 0 になる。
+1. 台本を数えるだけの形で全部の `.rs` に走らせ、C7 で消す文を除いた残りが 0 になる。
 2. C7 の削除を作業ツリーに当て、`cargo check --workspace --all-targets` が通る。止まったら、再公開は戻さず、引く側を直す。
 3. 2 は x86_64 の Windows で組まれるソースしか見ない。そのほかの条件つきのソースは 1 で見る。変えた行が `target_arch` などの条件の中に在れば、その対象でも `cargo check` する。
 
@@ -369,7 +372,7 @@ C1 の時点で配置に在る部品だけを移す。無ければ何もしな�
 const REEXPORT_FREE_CRATES: [&str; 3] = ["areka-sakura", "areka-kanade", "areka-ghost"];
 const PLACEMENT_MANIFEST: &str = "crates/areka-placement/Cargo.toml";
 
-/// `crates/**/Cargo.toml` の `[package]` と `[lib]` の `name`（`-` は `_` に直す）。
+/// `crates/**/Cargo.toml` の `[package]` の `name`（`-` は `_` に直す）。`[lib]` の `name` は集めない。
 fn workspace_crate_names() -> BTreeSet<String>;
 /// 別のクレートの物を外へ出す宣言の `(1 始まりの行番号, 出している道)`。
 fn foreign_reexports(src: &str, crates: &BTreeSet<String>) -> Vec<(usize, String)>;
@@ -395,8 +398,14 @@ fn dependency_lines_on(manifest: &str, package: &str) -> Vec<ManifestLine>;
 - `pub type X = areka_talk::X;`、値を写した `pub const`、中で呼ぶだけの関数。
 - マクロが作る `use` と `include!`。
 - `pub(crate) use`。C11 で数え、レビューで見る。
+- `Cargo.toml` で名前を変えた依存（`t = { package = "areka-talk" }`）と、`r#` の付いた名前。
 
-3 クレートに、ワークスペースのクレートと同じ名前の自分のモジュール（wintf の `ecs::dola` のような物）を置くと、誤って当たる。今は 1 つも無い。
+**`[lib]` の `name` を集めない理由**: 試験用の DLL `areka-shiori-testdll` は `[lib] name = "shiori"` で、areka-kanade の自分のモジュール `shiori` と同じ名前である。集めると、`pub use shiori::{ShioriBackend, …}`（`areka-kanade/src/lib.rs:75`）などに 8 件誤って当たる（検証の試作で確かめた）。`[package]` と違う `[lib]` の名前を持つのは、`use` で引けない試験用の DLL だけなので、集めなくても漏れない。
+
+**誤って当たる形**（どちらも今は 1 つも無い。ファイルの冒頭の説明に書く）
+
+- 3 クレートに、ワークスペースのクレートと同じ名前の自分のモジュール（wintf の `ecs::dola` のような物）を置いたとき。
+- 決まり 6 はファイルの全体で名前を集めるので、`mod tests` の中の `use areka_talk::meta;` と、外の自分のモジュールの `pub use meta::X;` が同じファイルに在るとき。
 
 **配置の依存**: `manifest_lines` のうち、節の名前に `dependencies` を含む行を見る。`[dependencies]`・`[dev-dependencies]`・`[build-dependencies]`・`[target.….dependencies]`・`[dependencies.areka-ghost]`・`x = { package = "areka-ghost" }` が当たる。直接の行だけを見るので、別のクレートを通した依存は C11 の `cargo tree` で確かめる。
 
@@ -416,9 +425,9 @@ fn dependency_lines_on(manifest: &str, package: &str) -> Vec<ManifestLine>;
 | `the_three_crates_reexport_nothing_from_other_crates` | 本番の判定 |
 | `placement_does_not_depend_on_ghost` | 本番の判定 |
 | `foreign_reexports_are_found_in_every_form` | 決まり 3〜6 の形が 1 件ずつ当たる。入れ子の波かっこ・複数行・`as`・先頭の `::`・`extern crate`・別名を含む |
-| `own_and_private_uses_are_ignored` | `pub use contract::*`・`pub use crate::…`・`pub use self::…`・`pub(crate) use areka_talk::X`・非公開の `use`・コメント・`std` の物が当たらない |
+| `own_and_private_uses_are_ignored` | `pub use contract::*`・`pub use shiori::ShioriBackend`・`pub use crate::…`・`pub use self::…`・`pub(crate) use areka_talk::X`・非公開の `use`・コメント・`std` の物が当たらない |
 | `dependency_lines_are_found_in_every_table` | 上の 6 つの表の形が当たり、コメントの行と `areka-user-data` が当たらない |
-| `the_scan_sees_real_sources_and_names` | 名前の集まりに `dola`・`areka_talk`・`areka_shiori_client` が在り、3 クレートとも 1 ファイル以上を読み、`contract.rs` の終わりに 1 行足すとその行だけが当たる |
+| `the_scan_sees_real_sources_and_names` | 名前の集まりに `dola`・`areka_talk`・`areka_shiori_client` が在って `shiori` が無く、3 クレートとも 1 ファイル以上を読み、`contract.rs` の終わりに 1 行足すとその行だけが当たる |
 
 最後の 1 本は、走査が空振りして緑になるのを防ぐ。
 
@@ -527,8 +536,9 @@ reason = "配置は会話と SHIORI の通信の層を知らない（crate-tangl
 | 引っ越し・書き直し・削除の後の全クレートの型検査（x86_64 の gnu 向け） | 写しで通った（main `42f78cf`） |
 | 1,000 行の上限 | 写しで超過なし |
 | テストの実行（areka-sakura を除く）・msvc 向けのビルド・リンク | 未確認。Windows で行う |
-| クレートを 1 つずつ組む確かめ・arm64 と i686 | 未確認 |
-| 見張りのテスト | 未作成。別名と E0364 の動きだけを小さな見本で確かめた |
+| クレートを 1 つずつ組む確かめ | 写しで、触る 12 クレートが通った（gnu 向け・`--all-targets` と `test-support` の形も） |
+| arm64 と i686 | 未確認 |
+| 見張りのテスト | 未作成。判定の決まりは試作で確かめた（今の `main` で 9 文 37 項目に当たり、書き直した写しで 0） |
 | C2 と C4 の形 | 文書と今のコードを読んで確かめただけ |
 
 ## 見積もり
