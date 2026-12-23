@@ -49,7 +49,8 @@
 
 ### Revalidation Triggers
 
-- `balloon-directional-offset-keys`: `BalloonDirection` と `placed_direction` を使う。2026-12-23 の時点でこの spec に design.md は無いので、型はここで決める。値の意味を変えたら、そちらの設計を見直す。
+- `balloon-directional-offset-keys`（設計が先に `main` へ入った）: 側の型と `none` の扱いは、あちらの決めに従う。中身は「`balloon-directional-offset-keys` との突き合わせ」に書く。
+- `balloon-markers`（設計済み）: 同じ `balloon_definitions.rs` の `FaceDefinition` に印の絵の束を足す。あちらの設計は「設定ファイルを持たない面は面 0 の定義になる」と今の動きを書いており、この設計はそれを descript.txt だけの定義に変える。印の絵もその面の定義で引く。
 - `shell-companion-balloon`: シェルとバルーンを一度に替えるなら、`SerikoReplace::Balloon` の `policies` を新しいシェルの既定の面と側で組む。
 - `seriko-missing-surface-default`（設計済み）: `areka-seriko` の `actor.rs`・`actor_shell_arm.rs`・`lib.rs`、`areka-runtime` の `frame/switch.rs`、`doc/COMPAT_ARCHITECTURE.md`、網羅台帳の `assets.toml` を、この設計と同じく直す。触る腕は違うが、実装が後に入る方が行番号と、`switch.rs`（937 行）が 1,000 行を超えないかを確かめ直す。バルーンはこの設計の後 `shell_fallback::decide` を使わない。
 - `SerikoReplace::Balloon`・`StartupDescriptValues`・`SeatWindowsSeed`・`ScopeWindowPositions` の形が変わる。
@@ -112,7 +113,7 @@ graph TB
 | 7 | 大きさの違う面の位置 | 測りは面 0 のまま（M1）。大きさが変わった巡に、面の原寸の差で位置を直す |
 | 8 | 設定ファイルの無い面 | 面ごとの定義を必ず作り、descript.txt だけを重ねる |
 | 9 | `\![set,balloonalign]` の直後の `num` | 命令が UI で当たるまでは前の面の番号を答える（「`num` の答える時」） |
-| 10 | `none` の側が解き直しで替わるか | 替わってよい。解き直しは位置も替えるので、位置と側は同じ巡に替わる。起動の側へ固定しない |
+| 10 | `none` の側が解き直しで替わるか | 替わってよい。解き直しは位置も替えるので、位置と側は同じ巡に替わる。起動の側へ固定しない。ただし利用者が動かしたバルーンでは、置いた側を保つ（`balloon-directional-offset-keys` の決め） |
 | 11 | ドラッグ中に側が変わったとき | 面は選び直し、窓は置き直さない。ドラッグの終わりは今と同じ扱いにする |
 | 12 | 記録を出す所 | seriko だけが出す。プロパティの表と装着は出さない |
 | 13 | 既定の面の読み手 | `sakura.` が読めなければ `char0.` を見る。起動とシェルの切り替えで 1 回ずつ読む。`SerikoReplace::Shell` には載せず、後始末の後の相が配る |
@@ -145,6 +146,22 @@ graph TB
 - 命令の後、UI が当てるまでに読んだ `num` は、前の側の面の番号を答える。その時点で画面に出ている面と一致する。
 - UI が当てた巡に、表・表示層の絵・seriko の順に更新する。`num` と Status の `balloon(…)` は、絵と同じ巡に新しい番号になる。
 - `\b[ID]` の直後の `num` は、今と同じくその場で新しい面を答える。
+
+### `balloon-directional-offset-keys` との突き合わせ
+
+2026-12-23 に、あちらの設計が先に `main` へ入った。分け合うのは側の型と、側を覚える控えである。次のとおり合わせる。
+
+| 分け合う物 | あちらの決め | この設計の扱い |
+|---|---|---|
+| 側の型 | `BalloonDirection { Left, Right, Above, Below }`・既定は左。置き場所は `areka-placement` の `balloon_offset_choose.rs` | 名前・値・既定をそのまま使う。定義は `areka-parsers` に置き、あちらの場所から再公開する。`areka-seriko` は `areka-placement` を使わないので、定義が上のクレートにあると選びの関数から見えない。型は 1 つだけにし、あちらの使い方は変わらない |
+| 置いた側の控え | `BalloonSettled` の `direction`・`by_auto`（今の位置が、どの方向で出来ているか） | そのまま残す。`BalloonSideRule` は別に持つ。組が替わると語も替わるので、語を除いた左右の答えと台本の向きが要り、`direction` だけからは求められない |
+| `none` で利用者が動かしたバルーン | 解き直しでも、置いた側を保つ（`ScopeConfig.balloon_kept_side`）。初期化のときだけ決め直す | `placed_direction` と `side_rule` は保つ側を先に見る。面の向きも変わらない |
+| サーフェスの切り替え | 標準の位置を解き直さず、差だけを足す | 側を書く契機にしない |
+| `ScopePlacement` | `balloon_settled` の欄を足す | この設計からは欄を足さない |
+
+- 2 つの控えは、同じ解きの結果から同じ所で書く。ドラッグ中を除き、`BalloonSideRule` と今の組の語から求めた側は、`BalloonSettled.direction` と必ず一致する。ドラッグ中に台本が向きを替えると、`BalloonSideRule` はすぐ替わり、`BalloonSettled` は離したときに替わる。面はすぐ替え、位置は離すまで変えない決めなので、この違いは正しい。
+- 実装がどちらから始まっても成り立つ。後から入る方が、先に入ったコードの型と控えに自分の分を足す。あちらがまだ入っていなければ、`balloon_kept_side` と `BalloonSettled` に触れる分は無しで作り、あちらの実装が足す。
+- あちらがフレームの終わりに足す「残った印を書く相」がある場合、材料を配る相はその後に置く。位置の直しで書いた窓の印は、`follow_balloon` が外す。
 
 ## File Structure Plan
 
@@ -184,6 +201,7 @@ crates/areka/src/session_tests/
 - `areka-emo-present/src/presenter/read.rs`（332）: 原寸を窓の大きさに直す読み口 `window_extent_of` を足す。
 
 **`areka-placement`**
+- `balloon_offset_choose.rs`（あちらの実装が先に在る場合だけ）: 側の型の定義を `areka-parsers` へ移し、再公開に替える。
 - `resolver.rs`（712）: P5 の左右の判定を `balloon_side::placed_direction` へ出す。「判定は初期配置の 1 度だけ」の注記を今の動きに直す。
 - `scope_windowposition.rs`（234）: 値の型を `ScopeWindowPosition` にし、側の語は `side_face` から、数と `limit` は `face` から取る。
 - `face_windowposition.rs`（112）: 引数の型を替え、側を書く。
@@ -352,8 +370,8 @@ sequenceDiagram
 
 ```rust
 /// バルーンを出す側。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum BalloonDirection { Left, Right, Top, Bottom }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum BalloonDirection { #[default] Left, Right, Above, Below }
 
 impl BalloonDirection {
     /// この側に出すとき、組の奇数の面を使うか。
@@ -365,7 +383,7 @@ impl BalloonDirection {
 pub struct BalloonFacePolicy {
     /// 組が語を持たないときの側（台本の向きが効いていればその側）。
     pub base: BalloonDirection,
-    /// 組の偶数の番号 → 語が指す側（Top か Bottom）。台本の向きが効いている間は空。
+    /// 組の偶数の番号 → 語が指す側（Above か Below）。台本の向きが効いている間は空。
     pub words: BTreeMap<u32, BalloonDirection>,
     pub default_face: u32,
 }
@@ -469,7 +487,7 @@ pub(crate) fn store_side_rule(world: &mut World, char_window: Entity, rule: Ball
 pub fn side_words(definitions: &ScopeBalloonDefinitions) -> BTreeMap<u32, BalloonDirection>;
 ```
 
-- `resolver.rs` の P5 は `placed_direction` の 4 つの値で分ける。式も丸めも変えない。`balloon-directional-offset-keys` は、この値が決まった後でずらしを選べばよい。
+- `resolver.rs` の P5 は `placed_direction` の 4 つの値で分ける。式も丸めも変えない。`none` で保つ側（`ScopeConfig.balloon_kept_side`）が入っていれば、今の式より先にそれを使う。
 - `side_rule` は、記憶と「画面の内に保つ」補正を重ねる前の `ScopePlacement` から求める。P5 と同じ入力なので答えも同じになる。このことをテストで固定する（3.5）。
 - 起動は `areas.primary`、解き直しは `resolve_scopes` が使った作業領域を渡す。
 - 語が読めない（数でも 4 つの語でもない）ときの警告は、今の `resolve_windowposition_vocab` だけが出す。`side_words` は警告を出さず、語なしとして扱う。
@@ -744,7 +762,7 @@ pub(super) fn is_stale_balloon_face(props: &BalloonPropsTable, scope: u32, face:
 - `face_pair_tests.rs`: 側 4 つ × 在る面の組（両方・偶数だけ・奇数だけ・無し）× 頼んだ番号（偶数・奇数・無し）の全部の答えを表で固定する（1.1、1.2、1.3、2.1、2.2、4.1）。候補の順（4.3、5.3、5.4、5.6）、側を知らないとき、`u32::MAX` も入れる。
 - `balloon_default_face_tests.rs`: 5 段の優先順、`sakura.` が読めず `char0.` が読めるとき、`char02.` を読まないこと、読めない値の警告の件数（5.1、5.2、5.5）。
 - `balloon_side_tests.rs`:
-  - 設定 3 つ × 語 3 つ × 台本の向き 6 つで、`side_rule` の答えと P5 が置いた位置が同じ側を指すこと。
+  - 設定 3 つ × 語 3 つ × 台本の向き 6 つで、`side_rule` の答えと P5 が置いた位置が同じ側を指すこと。`BalloonSettled` が在れば、その `direction` とも一致すること。`none` で利用者が動かしたバルーンは、解き直しの後も側が変わらないこと。
   - 「側を書く所」の表の行ごとに、側が新しい値になること。ドラッグ中と、利用者が動かしたスコープを含める（3.1、3.3、3.5）。
   - 組の 2 枚で語が違う 4 通りで、何度当てても側が 1 つに落ち着くこと（3.7、8.4）。
 - `balloon_extent_tests.rs`: 4 つの側で端が決まりどおりの位置に付くこと、面 0 → 2 → 0 で元に戻ること、作者の DPI が違うバルーンへ替えた 2 例（300/96 → 600/192 は動かない・300/96 → 300/192 は 150 px 寄る）、整合待ちの間に面が替わっても 2 度足さないこと、DPI だけが変わったときに動かないこと、動かしたバルーンを保つこと、キャラクターの今の幅が起動の測りと違っても幅の分が混ざらないこと（6.2、6.3、8.4）。
@@ -835,6 +853,6 @@ pub(super) fn is_stale_balloon_face(props: &BalloonPropsTable, scope: u32, face:
 |---|---|---|---|
 | 1 | 側が変わったとき、絵をいつ替えるか | 位置と同じ巡に替える（案 C）。遅れて届いた指令は捨てる | 1〜2 巡遅れる案は、台本の頭で向きを決めたときに反対の向きの絵が見え、1.5 を満たさない |
 | 2 | `\![set,balloonalign]` の直後の `num` | UI が当てるまで前の面の番号を答える | 画面に出ている面と一致する。`none` は先に答えられず、語によって振る舞いを変えない |
-| 3 | `none` の左右が解き直しで替わること | 認め、絵も合わせて替える | 位置が替わるのは今の動きで、固定すると位置の決まりを変えることになる |
+| 3 | `none` の左右が解き直しで替わること | 認め、絵も合わせて替える。利用者が動かしたバルーンだけは、`balloon-directional-offset-keys` の決めに従って側を保つ | 位置が替わるのは今の動きで、固定すると位置の決まりを変えることになる |
 | 4 | ドラッグ中に側が変わったとき | 絵は替え、窓は動かさない | 離した後の絵が設定と合う |
 | 5 | 読めない `balloon.defaultsurface` の警告の数 | 書かれたファイルごとに 1 件 | 直す場所が 2 つあると作者に伝わる |
