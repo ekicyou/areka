@@ -141,7 +141,7 @@ graph TB
 
 | # | 項目 | 決めたこと | 理由 |
 |---|---|---|---|
-| 1 | C++ のビルドの細部 | `cc` で 68 本と shim をビルドし、1 つの静的ライブラリにまとめる。指定は `/std:c++20`・`/EHsc`・`/utf-8`・`/bigobj`（MSVC）、`-std=c++20`（GCC・Clang）。18 本に `/fp:strict`（MSVC）か `-ffp-contract=off -fno-fast-math` を付ける。`NDEBUG` をいつも定義する。cargo の最適化が 0 のときは C++ を `/O2`（`-O2`）でビルドし、デバッグ情報を付けない。ソースの一覧は `build/sources.rs` に持ち、テストが上流の `CMakeLists.txt` と突き合わせる | 上流の Release の構成に合わせる。`NDEBUG` が無いと C の `assert` がプロセスを落とす（上流に 31 か所）。Linux の実測で、最適化なしはテストの時間が約 6 倍・ライブラリが 208 MB になった |
+| 1 | C++ のビルドの細部 | `cc` で 68 本と shim をビルドし、1 つの静的ライブラリにまとめる。指定は `/std:c++20`・`/EHsc`・`/utf-8`・`/bigobj`（MSVC）、`-std=c++20`（GCC・Clang）。18 本に `/fp:strict`（MSVC）か `-ffp-contract=off -fno-fast-math` を付ける。`NDEBUG` をいつも定義する。cargo の最適化が 0 のときは C++ を `/O2`（`-O2`）でビルドし、デバッグ情報を付けない。ソースの一覧は `build/sources.rs` に持ち、テストが上流の `CMakeLists.txt` と突き合わせる | 上流の Release の構成に合わせる。`NDEBUG` が無いと C の `assert` がプロセスを落とす（上流に 31 か所）。代わりに、上流の `#ifndef NDEBUG` の検査（80 か所。多くは添え字と長さを確かめて例外を投げる）が消え、`#ifdef NDEBUG` の 3 か所は `std::abort()` になる。意味だけを壊した Aka を 12 種読ませたが、落ちた物は無かった（5 種は失敗を返し、7 種は読めた。`design-validation.md`）。Linux の実測で、最適化なしはテストの時間が約 6 倍・ライブラリが 208 MB になった |
 | 2 | Boost の持ち方 | ライブラリ（`boost/` の直下のフォルダ）の単位で持つ。nicxlive が読む 4 つのヘッダーから、条件つきの読み込みも全部たどって届く 34 フォルダと直下の 27 ファイルを丸ごと置く（3,270 本・28.1 MB・gzip 2.9 MB） | 読まれるヘッダーはコンパイラと版で変わる。ファイル単位だと、crates.io の利用者のコンパイラ（Clang・別の版の MSVC）で足りないヘッダーが出うる |
 | 3 | shim の作り | S2: shim の翻訳単位が上流の `core/unity_native.cpp` を `#include` で取り込む。`unity_native.cpp` はビルドの一覧から外す | メモリからの読み込み・読み込みの直後のパーツの表・片方の軸の更新が、ファイルの中の名前に届かないと作れない。S3（同じ役目を書き直す）は約 1,200 行を上流に追従させ続ける |
 | 4 | プロセス全体の排他 | 実行時を 1 つのスレッドに縛る。型は `!Send`・`!Sync` にする。別のスレッドが Renderer を持っている間の生成は誤りで断る。同じスレッドの中の呼び直しは、スレッドごとの印で断る | 上流の時計・UUID の表・テクスチャの束縛がスレッドごとの変数で、別のスレッドからの Tick は `bad_function_call` の例外になった（Linux で実行して確認） |
@@ -249,6 +249,10 @@ crates/nicxlive/
         ├── host_test.rs        # ホストの失敗・panic・呼び直し・統計
         ├── model_count_test.rs # 5 つのモデルの数の照合
         ├── multi_renderer_test.rs # 2 つ・3 つの Renderer の照合
+        ├── part_test.rs        # パーツの番号と表
+        ├── command_test.rs     # 命令の種類と中身・頂点ごとの読み口・描き先の情報
+        ├── error_test.rs       # 誤りの種類
+        ├── log_test.rs         # ログと失敗の文が tracing へ届くこと
         ├── upstream_facts_test.rs # 要件 13 の 7 項目のうちテストで確かめる物
         └── manifest_test.rs    # 2 クレートの Cargo.toml に、ワークスペースのクレートへの依存が無いこと
 
@@ -448,6 +452,8 @@ stateDiagram-v2
 | LicenseSet | 道具と文書 | ライセンスの全文と検査の設定 | 17.1〜17.9 | `cargo deny`・`cargo about` (P0) | — |
 | CrateDocs | 文書 | README とクレートの文書 | 2.2, 2.10, 3.2, 4.6, 15.12, 17.7, 18.1〜18.7 | — | — |
 
+要件 1.1〜1.3・1.5〜1.8 は File Structure Plan と Allowed Dependencies（と `manifest_test`）が、14.1〜14.6・14.16〜14.18 は Testing Strategy のテストが受ける。部品ごとの対応は Requirements Traceability の表に在る。
+
 ### nicxlive-sys
 
 #### VendorTree
@@ -461,7 +467,7 @@ stateDiagram-v2
 
 - `vendor/nicxlive/` に、固定したコミットの `CMakeLists.txt`・`cmake/`・`core/`・`fmt/`・`utils/`・`LICENSE` を置く。`CMakeLists.txt` と `cmake/` はビルドに使わず、ソースの一覧の突き合わせに使う。
 - `vendor/boost/` に、Boost 1.90.0 の `LICENSE_1_0.txt` と、`boost/` の 34 フォルダと直下の 27 ファイルを置く。範囲は「nicxlive が読む 4 つのヘッダー（`property_tree/ptree.hpp`・`property_tree/json_parser.hpp`・`qvm/mat.hpp`・`qvm/mat_operations.hpp`）から、`#include` の行と文字列の中のパスを条件によらず全部たどり、届いたヘッダーの在るフォルダと直下のファイル」と決める。この決め方はコンパイラに依らない。
-- `vendor/PIN.toml` が、固定したコミットの番号と日付・Boost の版・書庫の URL と SHA-256 を持つ。`build.rs` がこれを読んで `NICXLIVE_COMMIT` と `BOOST_VERSION` を環境変数で渡し、`lib.rs` の定数になる。README の値は照合の道具が `PIN.toml` と比べる。
+- `vendor/PIN.toml` が、固定したコミットの番号と日付・Boost の版・書庫の URL と SHA-256 を持つ。`build.rs` がこれを読んで環境変数 `NICXLIVE_SYS_COMMIT` と `NICXLIVE_SYS_BOOST_VERSION` で渡し、`lib.rs` の定数 `NICXLIVE_COMMIT` と `BOOST_VERSION` になる。README の値は照合の道具が `PIN.toml` と比べる。
 - 2 つの照合の表は、ファイルごとの相対パスと SHA-256 を持つ。上流の表は固定したコミットの `git ls-tree` の順で、Boost の表は書庫の中身から作る。
 - 同梱の相対パスは最長 73 字（`boost/json/detail/charconv/detail/fast_float/constexpr_feature_detect.hpp`）である。照合の道具は、`vendor/` からの相対パスが 100 字を超えるファイルを赤にする。
 - 包み（`.crate`）には `vendor/` の全部を入れる。大きさの見積もりは圧縮後 3.4 MB（Boost 2.9 MB・nicxlive 0.5 MB）で、10 MB の上限に収まる。
@@ -732,7 +738,7 @@ pub trait TextureHost {
 - `load_bytes`: Puppet を持っていれば、nicxlive を呼ばずに `Error::CallOrder` を返す。`nicx_puppet_load_memory` の後で、パラメータの表とパーツの表を作る。読めないときは `Error::Native` を返す。読み込みの途中でホストが失敗したら、Puppet を後始末し（作らせたテクスチャが解放される）、`Error::Host` を返して Renderer を `Poisoned` にする。
 - `unload`: Puppet を後始末する。Puppet が無ければ何もしない。別のモデルを同じ Renderer に読み直せる。
 - `begin_frame`・`tick`・`with_commands` は「Renderer のフレームの状態」の図のとおりに進む。`begin_frame` は viewport の幅か高さが 1 より小さいときに、`tick` は経過秒が負か有限でないときに、nicxlive を呼ばずに `Error::InvalidArgument` を返す。
-- `with_commands`: 窓を開き、`nicx_frame_emit` と読み取りの 3 つの関数で `Frame` を作り、利用者の関数に `&Frame` と `&mut H` を渡す。戻ったら Flush する。関数は `Frame` の寿命がどれであっても受ける型（`FnOnce(&Frame<'_>, &mut H) -> R`）なので、借用を戻り値にするコードはコンパイルできない。
+- `with_commands`: 窓を開き、`nicx_frame_emit` と読み取りの 3 つの関数で `Frame` を作り、利用者の関数に `&Frame` と `&mut H` を渡す。戻ったら Flush する。`Frame` を作るときに、命令ごとの位置と数（頂点・UV・deform・インデックス）が共有バッファとインデックスの配列に収まることと、インデックスの値がその命令の頂点の数より小さいことを確かめる。収まらない命令が在れば（壊れたモデルで起きる。インデックスに 60000 を入れたモデルが読めた）、利用者の関数を呼ばずに Flush し、`Error::Native` を返す。読み口は確かめた範囲だけを読むので、panic しない。関数は `Frame` の寿命がどれであっても受ける型（`FnOnce(&Frame<'_>, &mut H) -> R`）なので、借用を戻り値にするコードはコンパイルできない。
 - `render_targets`: 描き先・合成・ブレンドの 3 つのハンドル（0 は `None`）と viewport の大きさを返す。固定したコミットでは、ブレンドはいつも `None` である。
 - `Drop` と `close`: Puppet の後始末 → `nicx_renderer_destroy` → 持ち主の数を減らす、の順で行う。`close` はホストと最後の統計を返す。印が `Idle` でないときの `close` は、`Error::Reentrant` を返し、Renderer は後回しの列で後始末される。
 - Renderer どうしは、ホスト・命令の配列・Puppet・状態を別々に持つ。
@@ -826,7 +832,7 @@ pub struct PartInfo { pub id: PartId, pub name: String }
 - `Frame<'a>` は、`NicxCommand` の列・インデックスの列・3 本の共有バッファを借用で持つ。読み取りの関数は nicxlive を呼ばない。
 - 命令は 7 種類を列挙の型で区別し、nicxlive が出した順のまま返す。
 - テクスチャのハンドルは、0 を `None` にして返す。ブレンドの種類は `i32` のまま返す。
-- `OwnedFrame` は `Frame` の写し（命令・インデックス・3 本のバッファ）で、窓の外へ持ち出せる。`OwnedFrame::frame` が同じ読み口（`Frame`）を返す。
+- `OwnedFrame` は `Frame` の写し（命令・インデックス・3 本のバッファ）で、窓の外へ持ち出せる。`OwnedFrame` は `Send` で、これを公開の約束にする。実行時は 1 つのスレッドに縛られるので、別のスレッドで描く利用者は写しを送る。`OwnedFrame::frame` が同じ読み口（`Frame`）を返す。
 
 **Contracts**: Service [x]
 
@@ -1012,7 +1018,7 @@ pub enum Error {
 
 **Implementation Notes**
 
-- Integration: テストは `CARGO_TARGET_TMPDIR` の親（`target`）の下の `puppet-models/` を読む。モデルが無いか、バイト数が一覧と違えば、取り寄せのコマンドを示して失敗する（黙って飛ばさない）。`empty08.inx` は `CARGO_MANIFEST_DIR` から `vendors/puppet_models/` を引く。
+- Integration: テストは、環境変数 `NICXLIVE_TEST_MODELS` が在ればその置き場を、無ければ `CARGO_MANIFEST_DIR` から 2 段上の `target/puppet-models/`（取り寄せの道具が書く所と同じ）を読む。cargo の出力の置き場を変えた机でも、道具とテストが同じ所を見る。モデルが無いか、バイト数が一覧と違えば、取り寄せのコマンドを示して失敗する（黙って飛ばさない）。`empty08.inx` は `CARGO_MANIFEST_DIR` から `vendors/puppet_models/` を引く。
 - Integration: `vendors/puppet_models/README.md` が、モデルごとの出どころ・ライセンス・クレジットを書く 1 つの文書になる。`ada-static.inx` は 2 クレートの包みにも areka の配布物にも入れないと書く。2 クレートの `include` はモデルを含まない。
 - Risks: 取り寄せ先は第三者の場所である。消えたら取り寄せが赤になり、モデルを使うテストは回らない。
 
@@ -1042,6 +1048,7 @@ pub enum Error {
 | `linux-x64` | `ubuntu-24.04` | `x86_64-unknown-linux-gnu` | — | 取り寄せ → 同梱の照合 → ビルド → テスト → 束縛の `-Check` → `DOCS_RS=1 cargo doc` |
 
 - ビルドとテストは `-p nicxlive-sys -p nicxlive --target <的>` で回す。
+- 取り寄せたモデルは `actions/cache` で持つ（鍵は `models.tsv` の SHA-256）。Aka と Midori の取り寄せ先は Git LFS の配信で、ジョブごとに 38 MB を取ると相手の転送量の枠を使うためである。
 - AVX2 の検査: ビルドの出力（`build/nicxlive-sys-*/output`）の `nicxlive-sys: flags:` の行を読み、行が無ければ赤、`arch:AVX2`・`mavx2` を含めば赤にする。
 - 取り込み表の検査: テストの実行ファイルの取り込み表を `dumpbin /dependents` で読み、`tools/package.ps1` の拒否表と同じ名前（VC++ の実行時の DLL）が在れば赤にする。
 - Rust の版は `release.yml` の `RUST_TOOLCHAIN` と同じ値に固定する。`run:` の本文は `tools/encoding-check.ps1` の決まり（端末へ出す文は ASCII だけ）に従う。
@@ -1093,7 +1100,7 @@ pub enum Error {
 
 - `nicxlive-sys` の README（英語）: 役割・前提の道具（C++20 のコンパイラ。MSVC の的は Visual Studio 2022 以降の C++ のビルドの道具、Linux は g++ 11 以降。CMake・libclang・Boost は要らない）・対応する的（3 つの MSVC の的と `x86_64-unknown-linux-gnu`。ほかは約束しない）・固定したコミットと Boost の版・安全な API は `nicxlive` に在ること・コミットを上げる手順・nicxlive と nijilive と Inochi2D の名前と URL。
 - `nicxlive` の README（英語）: 役割・最小の例（Renderer を作り、モデルを読み、1 フレーム進めて命令を数える）・絵は描かないこと・対応する的・ライセンス・名前と URL。`lib.rs` が README を文書として取り込み、例は doctest（`no_run`）でコンパイルを確かめる。
-- `nicxlive` のクレートの文書: 1 フレームの手順・命令の窓の決まり・テクスチャのホストの決まり・スレッドの決まり（実行時は 1 つのスレッドが持つ。別のスレッドは `OtherThread`）・Renderer と Puppet の数（2 体以上は Puppet ごとに Renderer を作る）・共有バッファの並び・「上流の動き」の表の答え。
+- `nicxlive` のクレートの文書: 1 フレームの手順・命令の窓の決まり・テクスチャのホストの決まり・スレッドの決まり（実行時は 1 つのスレッドが持つ。別のスレッドは `OtherThread`。Renderer はスレッドが終わる前に手放す。`thread_local!` に置いたままスレッドを終えない）・Renderer と Puppet の数（2 体以上は Puppet ごとに Renderer を作る）・共有バッファの並び・「上流の動き」の表の答え。
 - 公開の型と関数は文書のコメントを持つ。1 行目は日本語（リポジトリの決まり）、続きは英語で書く。
 - docs.rs: 2 クレートとも `[package.metadata.docs.rs]` で `default-target = "x86_64-unknown-linux-gnu"`・`targets = []` を指定する。
 
@@ -1168,6 +1175,7 @@ pub enum Error {
 | 別のスレッドが Renderer を持っている間の生成 | `OtherThread` | 変わらない |
 | ファイルが無い | `Io` | Puppet は無いまま |
 | 中身が壊れている・マジックが合わない | `Native` | Puppet は無いまま。Renderer は使える |
+| 命令の位置か数が共有バッファに収まらない・インデックスの値が頂点の数以上（壊れたモデル） | `Native` | 変わらない。そのフレームは Flush して捨てる |
 | Tick や Emit の中の C++ の例外 | `Exception` | Renderer を `Poisoned` にする（上流の状態が途中で止まっているため） |
 | ホストの作成か更新の失敗 | `Host` | `Poisoned`。読み込みの途中なら、作らせたテクスチャを解放させる |
 | ホストの panic | 同じ panic | `Poisoned` |
@@ -1197,6 +1205,10 @@ pub enum Error {
 - `frame_test`: 順を外した呼び出しの誤り・経過秒の検査・窓の中の panic の後で次のフレームが進むこと・窓の中から別の Renderer を呼ぶと `Reentrant`・窓の中で手放した Renderer が窓の後で後始末されること・`to_owned` の中身が借用と同じこと・拡大率が次の Tick の行列に効くこと（8.1〜8.10）。
 - `host_test`: albedo の枠がホストの返したハンドルであること・0 の枠が `None`・作成の n 回目で失敗するホストでの `Error::Host` と `Poisoned`・読み込みの途中の失敗で作成と解放の数が合うこと・呼び返しの中の panic の持ち帰り・呼び返しの中からの呼び直しの誤り・後始末の後の `created == released`（9.3・11.1〜11.10・14.4・14.5・6.5・6.9）。
 - `multi_renderer_test`: 2 つの Renderer（Aka と Midori・別々の viewport）を順に 6 フレーム進め、命令の数と、DrawPart ごとの頂点と deform の値が 1 体だけのときと同じ。片方のパラメータを動かしても、もう片方の deform が変わらない。3 つの Renderer で命令の数が同じ。フレームを交互に進めても同じ（14.16〜14.18・13.4）。照合は命令ごとの値で行う（共有バッファの頂点の数は合計になるため）。
+- `part_test`: DrawPart と、相手がパーツの ApplyMask の番号が、どれもパーツの表に在る。番号から名前を引ける。同じ名前のパーツ（Arch-chan に 6 組）が別々の番号で載る。同じファイルを読み直すと同じ番号になる。番号が読み込みから後始末まで変わらない（10.1〜10.7）。
+- `command_test`: 命令が 7 種類に分かれ、上流が出した順のまま届く。DrawPart の欄（行列・色・不透明度・ブレンドの種類が整数のまま・テクスチャの 3 つの枠）が読める。ApplyMask の相手の種類と dodge、BeginMask のステンシルの印、BeginDynamicComposite の欄が読める。頂点ごとの読み口の値が、共有バッファを位置と間隔から自分で引いた値と同じ。`render_targets` が 2 つのハンドルと viewport を返し、0 のハンドルが `None` になる（9.1〜9.11）。
+- `error_test`: 誤りの種類ごとに 1 件ずつ起こし、型で区別できる（引数・nicxlive の失敗・ホストの失敗・呼ぶ順・表に無い名前・呼び直し・別のスレッド・`Poisoned`）。壊れたバイト列の読み込みが panic せずに誤りを返す（12.1〜12.3）。
+- `log_test`: 壊れたバイト列を読ませて上流のログと失敗の文を出させ、出所 `nicxlive::native` の出来事として届く。UTF-8 でないバイトを含む文が、置き換え文字つきで届く。受け手が無いときも、読み込みの結果が変わらない（12.4〜12.7）。受け手の差し方は「未決の事項」15。
 - `upstream_facts_test`: 「上流の動き」の表の右の列のテスト（13.1・13.2）。物理が `value` を書き換えること、実行時を作り直した後の最初のフレームが 1 回目と同じ値になること（時計の入れ直し）も確かめる。
 
 ### E2E（CI と道具）
@@ -1234,6 +1246,8 @@ pub enum Error {
 12. **要件より広げた所**: `TextureHost::update` が誤りを返せる。EndDynamicComposite に描き先の情報を付ける。`Renderer::close` がホストと最後の統計を返す。
 13. **版の行が 4 行になる**: `[workspace.dependencies]` に `nicxlive-sys` の行が増える。版の指定は `dola` と同じ形（`=` を付けない）にした。
 14. **文書のコメントの言葉**: 1 行目を日本語、続きを英語にする。
+15. **ログのテストの受け手**: `log_test` は `tracing` の受け手を差す。ワークスペースの見張り（`crates/log-capture-kit/tests/with_default_guard_test.rs`）は、`log-capture-kit` の外でこの呼び出しを見つけると、例外の表に無い限り赤にする。2 クレートは kit に依存できない（要件 1.2）。例外の表に `log_test.rs` の 1 件を足す前提で書いた。
+16. **`pub use raw::*`**: `nicxlive-sys` は生の束縛を公開するのが役目なので、束縛のモジュールを `raw` の名前で公開する。見張り `bindings_visibility_guard_test`（`bindings` の名前の公開を赤にする）には掛からない。
 
 ## Supporting References
 
