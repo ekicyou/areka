@@ -933,7 +933,7 @@ W10 が外れたときは、実装を止めて開発者に報告する。替え�
 4. `areka` の `boot_handoff/` と `main.rs` の結線。
 5. E2E・測りの道具・説明・実機の確かめ。
 
-`msix-app-identity`・`ghost-uuid`・`install-package-type` とは同時に実装しない。どれが先でも、上に書いた合わせ方で着地できる。
+`msix-app-identity`・`ghost-uuid`・`install-package-type` と、`main.rs` を触る `ghost-material-metadata`・`network-update-canon-order` とは同時に実装しない。後の 2 つは、起動の並びで見張りの前後に置き場へ書く物を足さないので、どちらが先でもよい。どれが先でも、上に書いた合わせ方で着地できる。
 
 ## 決めたことと残るリスク
 

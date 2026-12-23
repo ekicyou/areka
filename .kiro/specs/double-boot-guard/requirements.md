@@ -59,7 +59,7 @@
 
 ## 実装を始める条件
 - 先に要る spec は無い。文書は Linux で書いたので、Windows の動きはどれも実機で確かめていない。実装の最初に、末尾の「確かめていない事」を実機で測る。
-- `crates/areka/src/main.rs` か `crates/areka/src/cli/parse.rs` を触る spec（`msix-app-identity`・`ghost-uuid`）とは、同時に実装しない。インストールの同じファイルを触る `install-package-type` とも、同時に実装しない。
+- `crates/areka/src/main.rs` か `crates/areka/src/cli/parse.rs` を触る spec（`msix-app-identity`・`ghost-uuid`・`ghost-material-metadata`・`network-update-canon-order`）とは、同時に実装しない。インストールの同じファイルを触る `install-package-type` とも、同時に実装しない。
 
 ## Requirements
 

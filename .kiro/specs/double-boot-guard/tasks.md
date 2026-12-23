@@ -1,6 +1,6 @@
 # Implementation Plan
 
-> **始める条件**: `/kiro-validate-design double-boot-guard` をその時点の `main` で走らせ直し、設計とのずれを `design.md` に反映するまで、どのタスクにも入らない。この設計は、実装より前に文書だけで作ったため。`msix-app-identity`・`ghost-uuid`・`install-package-type` とは同時に実装しない。どれが先に着地していても、設計に書いた合わせ方で進める。
+> **始める条件**: `/kiro-validate-design double-boot-guard` をその時点の `main` で走らせ直し、設計とのずれを `design.md` に反映するまで、どのタスクにも入らない。この設計は、実装より前に文書だけで作ったため。`msix-app-identity`・`ghost-uuid`・`install-package-type`・`ghost-material-metadata`・`network-update-canon-order` とは同時に実装しない。どれが先に着地していても、設計に書いた合わせ方で進める。
 >
 > **進め方**
 > - 組み立てとテストは Windows で行う。どのタスクも、終わりにワークスペースが組み立てられ、触ったクレートのテストが通る状態にする。
