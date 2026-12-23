@@ -9,7 +9,7 @@ use crate::actor_move_complete::{finish, input_of};
 use crate::actor_sstp::FirstReply;
 use crate::msg::{MoveCompleteNotice, MoveFinished, MoveResult};
 use crate::schedule::log_capture::{assert_not_logged, capture, logged_once};
-use crate::talk::{FlowId, ReleaseHandle, ReleaseLine, TalkId};
+use crate::talk::{FlowId, ParallelId, ReleaseHandle, ReleaseLine, TalkId};
 use dola::TimePoint;
 use std::sync::mpsc::{self, Receiver};
 use tracing::Level;
@@ -17,9 +17,13 @@ use tracing::Level;
 type Released = Receiver<(FlowId, TimePoint)>;
 
 fn handle(talk: u64) -> (ReleaseHandle, Released) {
+    handle_of(FlowId::Main(TalkId(talk)))
+}
+
+fn handle_of(flow: FlowId) -> (ReleaseHandle, Released) {
     let (tx, rx) = mpsc::channel();
     let line = ReleaseLine::new(move |flow, at| tx.send((flow, at)).is_ok());
-    (ReleaseHandle::new(FlowId::Main(TalkId(talk)), line), rx)
+    (ReleaseHandle::new(flow, line), rx)
 }
 
 fn finished(id: &str, talk: Option<u64>, release: Option<ReleaseHandle>) -> MoveFinished {
@@ -152,16 +156,22 @@ fn finish_records_a_failure_and_releases() {
 /// 往復が無かった（送らなかった）ときも解き、失敗は記録しない。
 #[test]
 fn finish_without_a_round_trip_still_releases() {
-    let (release, released) = handle(7);
-    let (_, done) = input_of(finished("OnDone", None, Some(release)));
+    let talk = TalkId(7);
+    for flow in [
+        FlowId::Main(talk),
+        FlowId::Parallel(ParallelId::Script(talk)),
+        FlowId::Parallel(ParallelId::Section { talk, index: 1 }),
+    ] {
+        let (release, released) = handle_of(flow);
+        let mut moved = finished("OnDone", None, Some(release));
+        moved.flow = Some(flow);
+        let (_, done) = input_of(moved);
 
-    let events = capture(|| finish(done, None));
+        let events = capture(|| finish(done, None));
 
-    assert_not_logged(&events, "move_complete_failed");
-    assert_eq!(
-        released.try_recv().expect("解く").0,
-        FlowId::Main(TalkId(7))
-    );
+        assert_not_logged(&events, "move_complete_failed");
+        assert_eq!(released.try_recv().expect("解く").0, flow);
+    }
 }
 
 /// 受け箱が止まっていて解く指示を入れられなければ、記録を 1 行残す。
