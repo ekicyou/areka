@@ -95,7 +95,7 @@
 
 #### Acceptance Criteria
 1. While MSIX 版の起動である, the areka shall 自前の Windows App Runtime の有無の確認をせずに WinUI の部品を起動し、確認を省いたことをログに残す。
-2. While MSIX 版の起動である, the areka shall Windows App Runtime を入れるように勧める案内を出さない。
+2. While MSIX 版の起動で、4.4 の指定が有効でない, the areka shall Windows App Runtime を入れるように勧める案内を出さない。
 3. If MSIX 版の起動で WinUI の部品を起動できない, then the areka shall 理由をログに残し、zip 版で起動に失敗したときと同じ簡易表示のメニューを使う。
 4. While 試験用の「Windows App Runtime が無いふり」の指定が有効である, the areka shall MSIX 版の起動でも、無いときの動きをする。
 
@@ -105,7 +105,7 @@
 #### Acceptance Criteria
 1. While MSIX 版の起動である, when 利用者が help のページを開く, the areka shall Claude Desktop の設定例の `command` に、中継の別名の絶対パスを載せる。
 2. The areka shall MSIX 版の起動で利用者に見せる中継のパスに、版の番号の入る入れ先のパスを使わない。
-3. If MSIX 版の起動で中継の別名が見つからない, then the areka shall warn をログに残し、設定例には別名のパスを載せ、Windows の設定で中継の別名を有効にするように help のページに書く。（未決事項 5）
+3. If MSIX 版の起動で help のページを開いたときに中継の別名が見つからない, then the areka shall warn をログに残し、設定例には別名のパスを載せ、Windows の設定で中継の別名を有効にするように help のページに書く。（未決事項 5）
 4. When 利用者がターミナルで別名の `areka` に起動オプションを付けて起動する, the areka shall MSIX 版の起動として立ち、zip 版と同じ起動オプションを受ける。
 
 ### Requirement 6: スタートメニューの項目
@@ -127,8 +127,10 @@
    - `%LOCALAPPDATA%\areka` が有る PC と無い PC で、同じ置き場になること。
    - WinUI のメニューが出て、Windows App Runtime の案内が 1 つも出ないこと。
    - Claude Desktop が、別名のパスで中継を起こせること。
+   - SHIORI の補助プロセスが起き、ゴーストが話すこと。
+   - ログに出た置き場が、エクスプローラーでも同じ場所に見えること。
    - 版を上げた後も、記憶と Claude Desktop の設定がそのまま使えること。
-   - アンインストールで、パッケージ専用のフォルダが消えること。
+   - アンインストールで、パッケージ専用のフォルダが消えること。Windows の「設定」のアプリの「リセット」でも消えるか。
    - panic の知らせのファイルが、エクスプローラーで開いた一時フォルダ（`%TEMP%`）に見えること。
 5. If 実機の結果が要件の前提と違う, then the 開発者 shall 設計を直してから、その結果に関わる実装を進める。
 
@@ -137,7 +139,7 @@
 
 #### Acceptance Criteria
 1. The `dist/README.txt` shall MSIX 版の記憶・ゴーストの写し・中継の控え・ログの場所を、zip 版・winget 版と分けて書く。
-2. The `dist/README.txt` shall MSIX 版をアンインストールすると記憶と入れたゴースト・バルーンが消えることと、残したい物を先に写す方法を書く。
+2. The `dist/README.txt` shall MSIX 版をアンインストールすると記憶と入れたゴースト・バルーンが消えることと、残したい物を先に写す方法を書く。要件 7.4 の確かめで「リセット」でも消えると分かったら、それも書く。
 3. The `dist/README.txt` shall MSIX 版と zip 版が記憶を共有せず、引き継がないことを書く。
 4. The `dist/README.txt` shall MSIX 版では `initial_install.nar` を入れた後も元のファイルを消さないことを書く。
 5. The `dist/README.txt` shall MSIX 版では更新しても Claude Desktop の設定を書き直さなくてよいことを書く。
@@ -162,5 +164,6 @@
 - 別名から起こしたプロセスが package identity を持ち、別名が更新の後も同じ場所に残ること。利用者は Windows の設定で別名を切れる。
 - Store 版の Claude Desktop が別名のパスで中継を起こせること。
 - パッケージ専用のフォルダがアンインストールで消えること。
+- 自分のパッケージ専用のフォルダへ書いた物が、さらに別の場所へ回されないこと。
 
 ソースで確かめた事実が 1 つある。上流の `windows-reactor` 0.101.0 は、package identity があると `AddPackageDependency` を呼ばずに起動する（`src/native/app/mod.rs` の `bootstrap_runtime`）。brief はいつも呼ぶと書いているが、無害かを確かめる調べは「WinUI のメニューが出るか」の確かめ（要件 7.4）で足りる。
