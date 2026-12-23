@@ -166,7 +166,7 @@ graph TB
 | `actor_decoration.rs`（360）・`actor_present.rs`（962） | 描き手と印の面を作るとき、場所の絵を渡す。装置の替わりで表を空にする | +10・+8 |
 | `actor_forget.rs`（75）・`actor_box.rs`（582） | actor を忘れるときと、箱の定義を入れ替えるとき（`set_box_layout`）に、当たる場所を表から外す | +1・+1 |
 | `marker_surface.rs`（428） | `ArrowPictures`（上と下の矢印の絵の覚え）と、それを受け取る口 | +35 |
-| `lib.rs`（702） | 一覧に 7 行 | +7 |
+| `lib.rs`（716） | 一覧に 7 行 | +7 |
 | `region.rs`（468）と `ScaleContract::new` の呼び手（33 ファイル・91 か所） | 件 2 | 減る |
 | `crates/tool-bindings/src/areka-emo-text.txt`・`bindings.rs` | M2 の答えが `GetImageWorldBounds` のときだけ | +1・生成 |
 | `crates/tool-bindings/src/areka-emo-text.font_face4.txt` と、その生成物 | M5 が外れたときだけ | +1・生成 |
@@ -619,6 +619,7 @@ impl ScaleContract { pub fn new(scale: f32) -> Self; }
 - 同じトーク（絵文字・印・フェード・動き・矢印を含む）を 4 回流し、2 回目から後の `made` を種類ごとに固定する。仮の数は 7 種類とも 0 である。違えば、2 回目から後が同じ数で `lent` より少ないことを確かめ、実の数で固定する。色つきの字形・続きの絵・矢印が 0 でなければ、要件 5.3 に反するので直す。
 - `lent` は、この spec の前に作っていた枚数に等しい。`made` の合計が `lent` の合計より少ないことも確かめる（5.4）。
 - 2 回目から後の `glyphs_drawn` は 0（8.10）。
+- 台本には、パラレルの流れの `\s` で、まだ現れていない字が別の場所へ移る形（`state_reroute.rs`）を入れない。覚えは場所ごとなので、移った先で初めて描く字形は焼き直しになる。
 - シェル内バルーンで、`ClearAll` の後のフレームに文字が届く台詞をくり返しても、2 回目から後の `glyphs_drawn` と矢印の `made` は 0（1.4・1.6・5.3）。同じフレームに届く形だけでは、描き手が残って空振りする。
 - 装置の替わり・actor を忘れる・箱の定義の入れ替えの後は、その場所の覚えと控えが 0 になる（3.6）。
 - `MakeOne` で数が 1 つ増え、比べが食い違う（5.5）。
@@ -631,6 +632,7 @@ impl ScaleContract { pub fn new(scale: f32) -> Self; }
 - 使い捨ての `#[ignore]` のテストを `src/` に置き、`set_reuse_for_test(false)` と `true` を回ごとに逆の順で入れ替える。`false` は、色つきの行も `DrawTextLayout`、控えも使わない＝この spec の前の手順である。本線には残さない。
 - 見本・組・回数は `text-reveal-fade` の `research.md` §9.2 と同じにし、絵文字 6 つの行を足す。`debug`・`U8` で測る。
 - 1 フレームの時間と、字形を描く呼び出し（`DrawTextLayout`・`draw_layout_as`・`draw_layout_split_at`）の時間を、「覚えにある字形だけの行」と「初めての字形を含む行」に分けて採る。
+- 測る間だけ負荷テストの机（`--desk test,sole`）を取る。M7 も同じ。
 - 判定は要件 8.5 の中央値の比べで行う。満たさない組は数を開発者に示す。測った数と測っていないもの（`F16`・release）は `research.md` に残す。
 
 ### Memory check（6.1〜6.8）
