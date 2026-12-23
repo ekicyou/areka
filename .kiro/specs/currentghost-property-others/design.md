@@ -129,7 +129,7 @@ graph TB
 
 - **選んだ形**: ギャップ分析の案 C（層ごとの表）。1 つの表にまとめる案は、書き手が 4 スレッドになり、`Boot` の前に手に入る値まで上の層を待たせる。
 - **今ある形の踏襲**: `BalloonPropsTable`（複製が同じ表を指す・起動のスコープの先入れ）、`WornBinds`（seriko が書き、ほかが読む）、`choice_wake`（kanade の設定の欄で渡す）。
-- **依存の向き**: `areka-emo-compose` → `areka-emo-present`・`areka-seriko`・`areka-placement` → `areka-ghost`（kanade・sylphya の上）→ `areka-runtime` → `areka-session` → `areka`。右の層だけが左の層を引く。
+- **依存の向き**: `areka-kanade`・`areka-sylphya` → `areka-ghost` → `areka-placement` → `areka-runtime` → `areka-session` → `areka`。`areka-emo-compose` → `areka-emo-present`・`areka-seriko`・`areka-placement` も同じ向きで `areka-runtime` へ入る。右の層だけが左の層を引く。`areka-ghost` は emo-present・seriko・placement を引かない。
 
 ### `scope(ID).surface(ID2).rect` の作り方
 
@@ -293,9 +293,9 @@ sequenceDiagram
 | バルーンの切り替え | 今ある `set_names` の束に、カーソルの 4 値も載る | `install_scope_props` |
 | ゴーストの descript の読み直し | 名前の 4 欄と、ほかの descript の値を読み直す | `GhostRuntime::set_names` |
 | スコープを足した | 顔ぶれに入れる | `finish_scope` |
-| 外した・足せなかった・作成待ちの取り消し | 顔ぶれから外す | `forget_scope_props`（3 つの場面が全部通る） |
+| 外した・足せなかった・作成待ちの取り消し | 顔ぶれから外し、`ShownSurfaces::forget` で行を消す | `forget_scope_props`（3 つの場面が全部通る） |
 | 装着が済んだ | 顔ぶれを、窓の在るスコープに合わせる | `run_attach_phase` |
-| 根の変更・インストール | 全部の席の一覧を写し直す | `refresh_all_shell_lists` |
+| 根の変更・インストール・シェルかゴーストの切り替え・どの種類の読み直しでも | 全部の席の一覧を写し直す | `refresh_all_shell_lists` |
 
 ゴーストの切り替えと読み直しでは、実行系と表が組で新しくなるので、前のゴーストの値は残らない。複数のゴーストは束を 1 つずつ持ち、値は混ざらない。
 
@@ -315,7 +315,7 @@ sequenceDiagram
 | 2.3 | 数でない ID | `scope_selector` の `None` | — | — |
 | 2.4 | 無いスコープの答え | スコープの読み手 | `has_scope`・`surface` | — |
 | 2.5 | `scope.count` | `ShellPropsTable` | `scope_count` | — |
-| 2.6 | 足し引きの反映 | `finish_scope`・`forget_scope_props` | `add_scope`・`drop_scope` | 出来事と表 |
+| 2.6 | 足し引きの反映 | `finish_scope`・`forget_scope_props` | `add_scope`・`drop_scope`・`forget` | 出来事と表 |
 | 3.1 | スコープの名前 | `GhostPropsTable` | `scope_name` | — |
 | 3.2 | 名前なしは空 | `GhostPropsTable` | `scope_name` | — |
 | 3.3 | 実際に出た面 | `ShownSurfaces` | `surface` | `\s` と読みの順 |
@@ -370,12 +370,12 @@ sequenceDiagram
 | 9.5 | 位置 | `ShellListTable` | `at` | — |
 | 9.6 | パス・フォルダ名・名前 | `ShellListTable` | `find` | — |
 | 9.7 | 数字は名前 | `selector_matches` | — | — |
-| 9.8 | 今のシェル | `GhostPropsTable::shell_dir` | `find_dir` | — |
+| 9.8 | 今のシェル | `GhostPropsTable::shell_dir`・`ShellListTable` | `current` | — |
 | 9.9 | 値を出す名前 | 一覧の読み手 | `ShellField` | — |
 | 9.10 | `path`・`index`・`menu` | 一覧の読み手 | `ShellField` | — |
 | 9.11 | 書かれていない値 | `ShellRow` の空の文字 | — | — |
 | 9.12 | ほかの名前 | 登録しない | — | — |
-| 9.13 | 写し直す時 | `refresh_seat_shell_list`・`refresh_all_shell_lists` | — | 出来事と表 |
+| 9.13 | 写し直す時 | `refresh_all_shell_lists` | — | 出来事と表 |
 | 10.1 | ゴーストの値 | `GhostPropsTable` | `text` | — |
 | 10.2 | 空の文字 | `GhostPropsTable` | `text` | — |
 | 10.3 | `path` | `GhostPropsTable` | `text` | — |
@@ -537,6 +537,8 @@ impl ShownSurfaces {
     ) -> bool;
     /// 残さないスコープの行を消す（バルーンの差し替え）。
     pub(crate) fn retain(&self, keep: &BTreeSet<ActorKey>);
+    /// 外した・作れなかった・作成を取り消したスコープの行を消す。その後の `\p`・`\s` の合図は新しい行を作る。
+    pub fn forget(&self, scope: u32);
     /// 今出ているサーフェス。隠れている・まだ出していない・行が無いは `None`。
     pub fn surface(&self, scope: u32) -> Option<u32>;
     /// `\s[id]` が実際に出すサーフェス。
@@ -563,6 +565,8 @@ impl SerikoSink {
 - バルーンの差し替えの依頼では、シェルの面は変えず、残さないスコープの行だけを消す。
 - 名指しの面の選び方は `naming_surface(defaults, surface_ids, scope) -> Option<u32>` に取り出し、seriko の `on_scope_named` と共に使う。
 - 外形が描けない面も「在る面」として番号を返す。`\s` は受け付けられ、何も描かれないだけだからである【仮定 3】。
+- 「外れた」の印は別に持たない。UI の側に印を置くと、名指し直した直後（`\p[2]\s[10]`）の読みが、窓が出来るまで `-1` になるからである。
+- シェルの差し替えの直後の数フレームに初めて名指したスコープでは、seriko が前のシェルの番号の集まりで既定の面を選ぶので、`surface.num` と画面が食い違いうる。次の `\s` で揃う。8 節に書く。
 - 上限を越えるスコープの合図は、手前の `ScopeGate` が落とすので届かない。
 
 #### PlayingAnims
@@ -579,10 +583,11 @@ impl PlayingAnims {
 
 impl LoopRuntime {
     /// `playback` のシェルの分を、前に書いた列と比べ、違うときだけ書く。
-    pub(crate) fn publish_playing(&mut self, out: &PlayingAnims);
+    pub(crate) fn publish_playing(&mut self);
 }
 ```
 
+- 表の取っ手は `LoopRuntime` が持つ。`handle_message` の引数は変わらず、直に呼ぶ今のテストも変わらない。
 - 呼ぶのは、メッセージ 1 件の処理の終わりの 1 か所（`handle_message` と、殻が先に捌く差し替えの腕）である。刻みも `\s` も着せ替えも同じ所を通る。
 - 比べるだけの回は確保しない。書く回も、スコープごとの列の容量を使い回す。面が替わって空になった列も残す。
 - `parts`（部品の時計）は読まない。着ているだけの着せ替えは `playback` に入らない。
@@ -608,6 +613,7 @@ impl StatusBoard {
 
 - `KanadeConfig` に `status_board: Option<StatusBoard>`（既定 `None`）を足す。
 - 写すのは `drive_translating` の 2 つの `step` の直後で、`execute_batch` より前にする。`execute_batch` が台本を起こし SHIORI を待つので、後に置くと、台本の最初の読みに `talking` が入らず、SHIORI からの問い合わせにも古い値を返す。
+- 写すのは `State::snapshot()` で、`get_status` と同じ元である。切り替えと終了の各段で送る `Status` は `snapshot_without_talk()` から作られるので、その間だけ `talking` の有無が違いうる。8 節に書く。
 - `online` は写しの値を使わず、読むときに `OnlineCounter::is_online`（鍵なし）で合わせる。kanade がメッセージを受けるまでの遅れが無くなる。
 
 ### ghost
@@ -682,6 +688,8 @@ pub struct ShellRow {
 
 /// `shells_for(…, true)` と同じ並びの、隠しシェルを含む一覧。
 pub fn shell_rows(roots: &BasewareRoots, ghost_dir: &Path) -> Vec<ShellRow>;
+/// シェルのフォルダ 1 つの行（一覧に無いシェルを着ているとき用）。
+pub fn shell_row(dir: &Path) -> ShellRow;
 ```
 
 並べる処理を `shells_for` から取り出して共に使う。メニューと一覧の順は同じ関数で決まる。`craftmanurl`・`homeurl` は `Identity` に足さず、シェルごとに descript をもう 1 度読む。
@@ -723,8 +731,6 @@ impl ShellPropsTable {
     pub fn add_scope(&self, scope: u32);
     pub fn drop_scope(&self, scope: u32);
     pub fn has_scope(&self, scope: u32) -> bool;
-    /// 外したか、作れなかったと分かっているスコープ。
-    pub fn is_gone(&self, scope: u32) -> bool;
     /// 最大の番号 + 1。
     pub fn scope_count(&self) -> u32;
     pub fn default_surface(&self, scope: u32) -> Option<u32>;
@@ -734,7 +740,7 @@ impl ShellPropsTable {
 }
 ```
 
-- `surface.num` の答えは次の順で決める。負の番号と `is_gone` は `-1`。ほかは `ShownSurfaces::surface`、無ければ `-1`。
+- `surface.num` の答えは次の順で決める。負の番号は `-1`。ほかは `ShownSurfaces::surface`、無ければ `-1`。外したスコープは `ShownSurfaces::forget` が行を消すので `-1` になる。
 - これにより、`\p[2]\s[10]\![get,…]` のように窓を作っている途中のスコープでも、`surface.num` はすぐ答える。ほかの項目は `has_scope` で決めるので、窓が出来るまで値なしになる【仮定 4】。
 - 顔ぶれは、起動で資産の在るスコープを先に入れ、装着の後で窓の在るスコープに合わせる。
 
@@ -758,22 +764,23 @@ impl CursorList {
 pub fn selector_matches(selector: &Selector, name: &str) -> bool;
 ```
 
-行の読み取りは、カーソルの表示が使う `heading_scope`・`read_row` をそのまま使う。読めない行はどちらからも外れるので、数え方が揃う。同じスコープ・場面・綴りの行は前の行を消し、後の行をその位置に足す。値は第 3 欄から後ろをつないだ原文にする。`selector_matches` はシェルの一覧でも使う。
+行の読み取りは、カーソルの表示が使う `heading_scope`・`read_row` をそのまま使う。読めない行はどちらからも外れるので、数え方が揃う。同じスコープ・場面・綴りの行は前の行を消し、後の行をその位置に足す。値は第 3 欄から後ろをつないだ原文にする。`selector_matches` はシェルの一覧でも使う。`u32` に収まらない数字だけの名前は、`parse_dotted` が先に断るので引けない。`key.rs` は触らず、制限として 8 節に書く。
 
 #### ShellListTable
 
 ```rust
 #[derive(Clone, Default)]
-pub struct ShellListTable(/* Arc<RwLock<Arc<Vec<ShellRow>>>> */);
+pub struct ShellListTable(/* Arc<RwLock<..>>（行の列と `worn`） */);
 
 impl ShellListTable {
-    pub fn set(&self, rows: Vec<ShellRow>);
+    /// `worn` は今着ているシェルの行。一覧に無いとき（着たまま根を外したとき）だけ渡す。
+    pub fn set(&self, rows: Vec<ShellRow>, worn: Option<ShellRow>);
     pub fn count(&self) -> usize;
     pub fn at(&self, index: u32) -> Option<(usize, ShellRow)>;
     /// 絶対パス → フォルダ名 → `name` の順に一覧を 3 回探す。
     pub fn find(&self, selector: &Selector) -> Option<(usize, ShellRow)>;
-    /// 今のシェルのフォルダの行（`same_root`・綴りだけを比べる）。
-    pub fn find_dir(&self, dir: &Path) -> Option<(usize, ShellRow)>;
+    /// 今のシェルのフォルダの行（`same_root`・綴りだけを比べる）。一覧に無ければ `worn` を返し、位置は `None`。
+    pub fn current(&self, dir: &Path) -> Option<(Option<usize>, ShellRow)>;
 }
 ```
 
@@ -810,6 +817,8 @@ impl EmoPresenter {
 
 `areka-session` は emo-compose と emo-present を通常の依存に持たないので、倍率を掛ける計算は `window_size` に閉じ込める。
 
+倍率の読みは `resize_facts_publish.rs` の trait `ShowScaleSource`（`next_show_scales` 1 つ・本物は `EmoPresenter`）を通す。形は `move_shift.rs` の `MoveShiftSource` に倣い、テストは偽物を渡す。
+
 `run_seat_phases` の終わりで、窓の在るスコープの値を World と表示の層から読み、表と違うときだけ書く。変わらないフレームは読みの鍵だけで、確保しない。作業領域の写しは、変わったときだけ作り直す。
 
 ### session
@@ -831,8 +840,6 @@ impl EmoPresenter {
 /// `Boot` の前に登録する読み手の列。
 pub(crate) fn boot_sources(tables: &PropTables, balloon: &BalloonPropsTable) -> Vec<PullEntry>;
 
-/// 席 1 つの一覧を写し直す。
-pub fn refresh_seat_shell_list(world: &World, seat: GhostSeatId);
 /// 動いている全部の席の一覧を写し直す。
 pub fn refresh_all_shell_lists(world: &World);
 ```
@@ -845,7 +852,7 @@ pub fn refresh_all_shell_lists(world: &World);
 
 **先読みの表**。`SurfaceRectSource` は `ScopeWindowTable`・`WindowRectFn`・`PropTables` を持つ。`wire` に `Option<PropTables>` を渡し、席を据える所では `GhostSession` が抱えている結線から、作り直しでは `rewire_runtime_consumers` の `tables` から渡す。
 
-**シェルの一覧を写す時**。起動と作り直しは `boot_runtime` が `Boot` の前に行う。シェルの切り替えと読み直しは、`hooks.rs` の `set_shell_dir` が今のフォルダを替えた後に、その席だけを写し直す。根の変更は `areka/src/roots/edit.rs` の `apply`、インストールは `areka/src/install/desk.rs` の `record_installed` の終わりで、全部の席を写し直す。`record_installed` は背景のスレッドへ答える前に走るので、インストールの完了を知らせる台本は新しい一覧を読む。
+**シェルの一覧を写す時**。起動と作り直しは `boot_runtime` が `Boot` の前に行う。シェルの切り替えと読み直しは `hooks.rs` の `set_shell_dir` が今のフォルダを替えた後に、ゴーストの切り替えと読み直し（SHIORI だけ・descript を含む）は新しい表か値が入った後に、全部の席を写し直す。根の変更は `areka/src/roots/edit.rs` の `apply`、インストールは `areka/src/install/desk.rs` の `record_installed` の終わりで、全部の席を写し直す。`record_installed` は背景のスレッドへ答える前に走るので、インストールの完了を知らせる台本は新しい一覧を読む。写し直した一覧に今のシェルの行が無い席では、`shell_row` で読んだ 1 行を `worn` に入れる。`shelllist.current` は `index` だけが値なしになり、ほかの値は返り続ける。
 
 ## Data Models
 
@@ -870,13 +877,13 @@ pub fn refresh_all_shell_lists(world: &World);
 
 ## Testing Strategy
 
-どれも実機・実 GPU・時計を使わない。窓の矩形は `ScopeRectReadSeam` で偽の値を返す。
+単体テストは実機・実 GPU・時計を使わない。シェルの切り替えの通し（統合テスト 3）は、装着の相が GPU の資源を待つので、今ある窓と GPU つきの足場（`shell_balloon_switch_session_lap_test_support.rs`）を使う。窓の矩形は `ScopeRectReadSeam` で偽の値を返す。
 
 ### Unit Tests
 
 1. **`resize_plan_agreement_tests.rs`**（4.6, 4.13, 4.14, 15.4）: 揃え方 5 つ × 大きさの組（同じ・大きい・小さい・奇数の幅）× ずれの有無 × モニタ 1 枚と 2 枚で、`preview_resize` と、World の上で `resize_window_by` → `apply_char_shift(0)` を通した後の `WindowPos` を比べる。引き戻しの起きる場面では、先読みが引き戻す前の矩形になる。お座りは `None` になる。
 2. **`surface_facts_tests.rs`**（4.5, 5.1–5.4）: 検体のシェルの全部の面で、着せ替えなし・全部着たときの `Composer::plan` の外形と一致する。画像だけの面・`surface.append` だけの面・別名だけの番号・幅 0 の面を分けて確かめる。
-3. **`shown_surfaces_tests.rs`**（3.3–3.7, 15.3）: 上の表の 6 行、別名、番号が別名の鍵でもあるシェルの例外、返した番号を `\s` に渡すと同じ面になること。同じ合図の列を seriko の `handle_message` にも流し、在る面では両者の今の面が同じになること。合図と差し替えを 2 スレッドから送り、表と受信の順が同じになること。
+3. **`shown_surfaces_tests.rs`**（3.3–3.7, 15.3）: 上の表の 6 行、別名、番号が別名の鍵でもあるシェルの例外、スコープを外した後の `-1` と `\p[2]\s[10]` で名指し直した直後の `10`、返した番号を `\s` に渡すと同じ面になること。同じ合図の列を seriko の `handle_message` にも流し、在る面では両者の今の面が同じになること。合図と差し替えを 2 スレッドから送り、表と受信の順が同じになること。
 4. **`looper_playing_tests.rs`**（3.9–3.11）: 再生の始まりと終わり・面の切り替え・部品とバルーンの除外・着ているだけの着せ替えの除外。今ある `looper_alloc_tests.rs` に、表をつないだ刻みが確保しない場面を足す。
 5. **`status_board_tests.rs`**（11.1–11.5）: `execute_batch` の先の偽の受け手が、台本の起動を受けた時点で表を読み、`talking` が入っている。偽の SHIORI が応答を止めている間も答える。`online` の数を変えた直後の読み。`scriptbusy` が入らない。
 6. **`ghost_props_tests.rs`・`descript_values_tests.rs`**（3.1, 3.2, 6.1–6.5, 10.1–10.5）: 新旧の綴り・読めない形・空の値・`username` の有無・名前の読み直し。
@@ -888,9 +895,9 @@ pub fn refresh_all_shell_lists(world: &World);
 1. **起動の最初の読み**（12.4）: `Boot` の台本の 1 つ目の合図で読む偽の受け手を使い、位置を除く項目が値を返すことを、窓を作らずに確かめる。
 2. **MCP と台本**（1.2, 1.3, 15.6）: ゴースト 2 体で、39 行を `get_property` と `\![get,property,…]` の両方で読み、同じ答えになり、混ざらない。
 3. **切り替えと読み直し**（12.1–12.3, 15.5）: シェル・バルーン・ゴースト・SHIORI だけ・descript の 5 通りで、前後の値が全部替わる。今のサーフェスが新しいシェルに無いときの戻り先も見る。
-4. **シェルの一覧の写し直し**（9.13）: ゴースト 2 体で、根の変更とインストールの記録の後に、両方の `shelllist.count` が替わる。
+4. **シェルの一覧の写し直し**（9.8, 9.13）: ゴースト 2 体で、根の変更・インストールの記録・片方の読み直しの後に、両方の `shelllist.count` が替わる。最上位の `shell/` のシェルを着たまま根を外しても `shelllist.current.name` が返り、`index` は値なしになる。
 5. **書き込み**（13.1–13.3）: SET 有効の名前へ書くと `warn!` が 1 件残り、読みは変わらない。
-6. **先読みと毎フレームの相**（4.5, 4.6, 4.9, 12.6, 15.4）: 今ある大きさの偽の供給源（`PhysicalSizeSource`）を使う枠組みで、読んだ値と、次の面の大きさを報告した後の窓を比べる。隠れている間の倍率の変更と、時間つきの `\![move]` の途中も通す。
+6. **先読みと毎フレームの相**（4.5, 4.6, 4.9, 12.6, 15.4）: 今ある大きさの偽の供給源（`PhysicalSizeSource`）と、倍率の偽の供給源（下の `ShowScaleSource`）を使う枠組みで、読んだ値と、次の面の大きさを報告した後の窓を比べる。隠れている間の倍率の変更と、時間つきの `\![move]` の途中も通す。
 7. **形の重なり**（1.7, 7.9, 8.1, 8.2, 9.12, 10.8）: 81 個の数と重なり、値なしと決めた名前が `NG:` になること。
 
 着地済みのテストは、要件 15.7 の 3 本のほかは期待を変えない。
@@ -936,6 +943,7 @@ pub fn refresh_all_shell_lists(world: &World);
 - `animation.num` の最大 1 刻みの遅れ。
 - 窓を作っている途中のスコープの答え。
 - `currentghost.keroname` が `%keroname` の代わりの値を使わないこと。
+- シェルの差し替えの直後に初めて名指したスコープの `surface.num`、切り替えと終了の間の `status`、`u32` に収まらない数字だけの名前。
 
 ## 仮定と未決の点
 
