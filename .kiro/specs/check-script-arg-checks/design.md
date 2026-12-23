@@ -132,6 +132,7 @@ crates/
 | `crates/areka-runtime/src/change_cue.rs` | 125 → 約 115 | 判定を `parse_change_args` へ。記録はそのまま |
 | `crates/areka-runtime/src/switch_cue.rs` | 124 → 約 115 | 同上 |
 | `crates/areka-runtime/src/window_state_cue.rs` | 169 → 169 | `parse_window_state` と `ParsedWindowState` を `pub(crate)` にする |
+| `crates/areka-runtime/src/move_cue.rs` | 724 → 725 | `mod args` の `MoveNote` を `pub(crate) use` で出す（`strict_args.rs` が網羅の `match` で使う） |
 | `crates/areka-seriko/src/bind.rs` | 594 → 約 602 | 公開の関数 `bind_args_malformed` |
 | `crates/areka-seriko/src/lib.rs` | — | 上の再輸出 1 行 |
 | `crates/areka-emo-text/src/look.rs` | **983** → 約 945 | `FontClass` と `classify_font_tag` を子へ移し、`pub use` する。`FontTagFailure` の説明を直す |
@@ -141,7 +142,7 @@ crates/
 | `crates/areka/src/install/judge.rs` | 301 → 約 235 | `ScriptRequest`・`ScriptRefusal`・`script_request`・`is_http` を移し、再輸出する |
 | `crates/areka/src/install/install_cue.rs` | 160 → 約 158 | 余りの引数を `unread_arguments` から得る |
 | `crates/areka/src/update/mod.rs` | 267 → 約 240 | `TargetKind`・`RawUpdateRequest`・`CURRENT_ALL` を再輸出にする |
-| `crates/areka/src/update/update_cue.rs` | 210 → 約 110 | `parse_update_command`・`Refusal`・`Parsed` を再輸出にする |
+| `crates/areka/src/update/update_cue.rs` | 210 → 約 110 | `parse_update_command` を再輸出にする。`Refusal`・`Parsed` はテストだけが名前で使うので `#[cfg(test)]` で再輸出する |
 | `crates/areka/src/mcp/check_script_judge.rs` | 155 → 約 160 | `command_points` を使い、`Cursor` の腕を足す |
 | `doc/ssp-mcp/areka-tools.md` | 507 → 約 560 | ⑶・⑷・⑺（「文書」の節） |
 | `doc/COMPAT_ARCHITECTURE.md`・`doc/ukadoc-coverage/ledger/sakura-script.toml` | — | 移した関数の置き場を書いた行のパスだけ（「文書」の節） |
@@ -297,7 +298,7 @@ pub(crate) fn cursor_faults(x: &str, y: &str) -> ArgFaults;
 
 | # | タグ | 判定の関数（受け口も呼ぶ） | 答え → 誤り |
 |---|---|---|---|
-| 1 | `move`・`moveasync` | `move_cue::parse_move_command(name, 0, args)` | `Cancel` → なし。`notes` の 1 件ごとに: `UnparsableAxis`・`UnknownRefWord`・`Timed(UnparsableDuration・UnreadableEasing・UnknownEase)` → 置き換え。`MalformedArg`・`UnknownKey`・`UnknownOption`・`DuplicateKey`・`Timed(EaseOverridden・DuplicateTime)` → 一部を読まない。`OtherGhostBase` → なし（解く段だけが作る） |
+| 1 | `move`・`moveasync` | `move_cue::parse_move_command(name, 0, args)` | `Cancel` → なし。`notes` の 1 件ごとに: `UnparsableAxis`・`UnknownRefWord`・`Timed(UnparsableDuration・UnreadableEasing・UnknownEase)` → 置き換え。`MalformedArg`・`UnknownKey`・`UnknownOption`・`DuplicateKey`・`Timed(EaseOverridden・DuplicateTime)` → 一部を読まない（`DuplicateTime` は `\![move]` からは出ないが、網羅の `match` のために写す）。`OtherGhostBase` → なし（解く段だけが作る） |
 | 2 | `set,zorder` | `areka_placement::zorder_group_ledger::parse_zorder_tokens(&args[1..])` | `Err` → 断り。`Ok` → なし |
 | 3 | `bind`・`bind-noevent` | `areka_seriko::bind_args_malformed(args)` | 真 → 断り |
 | 4 | `\f` | `look::classify_font_tag(args)`（`font` が呼ぶ） | `BadValue` → `ArgumentsRefused`。ほかは今のまま |
@@ -510,7 +511,7 @@ pub fn bind_args_malformed(tokens: &[&str]) -> bool;
 - 「strict の記録は書かない所」の表から「`\f` の値の誤り（`BadValue`）」の行を除く。文字の層の `apply_font_args` の行の理由に `ArgumentsRefused` を足し、「各受け口・seriko・文字の層が引数の誤りで出す警告」の行（理由: 同じ判定で `Arguments*` が記録済み）を足す。
 - 「`ignored` について」を「areka がまだ対応していないタグか引数で、台本の誤りではない」にする。
 
-**置き場を書いた行**: `COMPAT_ARCHITECTURE.md` の「定義点」が `parse_update_command`・`script_request`・`classify`・`classify_jump` を指す 5 行（372・373・374・429・431 行目）と、`sakura-script.toml` の「根拠の場所」が `ScriptRequest::Url`・`classify`・`classify_jump` を指す 7 行（1417・1974・2178・2222・2248・2351・5295 行目）のパスを、新しいファイルへ直す。台帳の `owner` は触らない。
+**置き場を書いた行**: `COMPAT_ARCHITECTURE.md` の「定義点」が `parse_update_command`・`script_request`・`classify`・`classify_jump` を指す 5 行（372・373・374・429・431 行目）と、`sakura-script.toml` の「根拠の場所」が `ScriptRequest::Url`・`classify`・`classify_jump` を指す 7 行（1417・1974・2178・2222・2248・2351・5295 行目）と `parse_update_command` を指す 3 行（3786・3824・3843 行目）のパスを、新しいファイルへ直す。台帳の `owner` は触らない。
 
 ## Error Handling
 
@@ -562,7 +563,7 @@ pub fn bind_args_malformed(tokens: &[&str]) -> bool;
 | `set,zorder` | `ZOrderCueSink` と、窓 0・1 を持つ World（`areka_placement::test_support::spawn_first_seat_windows`）で `areka_runtime::frame::run_zorder_drain_phase` を 1 回 | `ZOrderGroupLedger::groups` が空でない |
 | `bind`・`bind-noevent` | `spawn_seriko` と `MockSurfaceOutput`、カテゴリ `服`・パーツ `帽子` を持つ `BindResolver::from_groups` | 台本の前に置いた `\s[0]` の表示の後に、着せ替えの集合が変わった `Show` が届いた |
 | `\f` | `spawn_emo_text` と `TextLayerRuntime` | `actor_state("0")` の `current_look` が既定と違う |
-| `\_l` | 同上。項目の列を `LayoutEngine::layout`（`FixedMetrics`）へ通す | `\_l` の後ろの字の位置が、`\_l` の無い台本と違う |
+| `\_l` | 同上。項目の列を `LayoutEngine::layout`（`FixedMetrics`）へ通す | `\_l` の後ろの字の位置が、`\_l` の無い台本と違う。台本は 2 行目で `\_l` を書く（例: `あ\nい\_l[abc,0]う` と `あ\nいう`）。1 行目では `\_l[abc,0]`・`\_l[centery,0]` の後ろの字が、`\_l` の無いときと同じ位置になるためである |
 | 更新・インストール・切替・開く系・`set,windowstate` | `UpdateCueSink`・`InstallCueSink::with_readonly(tx, false)`・`ChangeCueSink`・`SwitchCueSink`・`ReadmeCueSink`・`WindowStateCueSink` と受信端 | 要求か指令が届いた |
 
 - 台本は要件 2 の表の「断り」「未対応」（タグの全部が断られるもの）と「出ない台本」を使う。`move` と `\_l` には「断り」が無いので、「出ない台本」と「置き換え」の台本で働くことを見る。
@@ -593,7 +594,8 @@ fn dispatch_and_wait(
 - `look_font_tag_tests.rs` の `classify_font_tag_…` の `bold,abc`・`height,0`・`name` の 3 行を `Some(FontClass::BadValue)` にする。
 - `strict_judges_tests.rs` の行の数（38・13）と、`strict_tests.rs` の点の数（16 → 20）。
 - テストの偽物 7 つに関数を足す（期待は変えない）。
-- `check_script_tests.rs` の 3 本（要件 8 の形）。
+- `check_script_tests.rs` の 3 本（要件 8 の形）。使わなくなる `try_outcome` の `use` を除く。
+- 点の数「16」・行の数「17 行」を書いた注記（`strict.rs`・`strict_tests.rs`・`check_script_judge_tests.rs` の 2 か所・`strict_judges_tests.rs`）を、20 と 38 に合わせる。
 
 ### Windows で確かめること
 
@@ -629,7 +631,6 @@ fn dispatch_and_wait(
 3. **⑷ から除く「引数を取らないタグ」**: `\![*]` と `\![reloadsurface]` だけとする。`\![reset,zorder]`（要件 6.3 の例に在る）や `\![enter,nouserbreakmode]` は、第 1 引数を持ち、後ろに余りを書けるので並べる。
 4. **`calendar skin`・`calendar plugin`**: ukadoc がスペース区切りも受け付けると書いているので、「未対応」の語に入れる。
 5. **記録の固定の範囲**: 要件 5.2 の 4 つに、クレートを移す断りの型の記録 2 つを足す。
-6. **`\![move,…]` の `Timed(DuplicateTime)`**: 今の読みでは `\![move]` から出ないが、網羅の `match` のために「一部を読まない」へ写す。
 
 リスク:
 
