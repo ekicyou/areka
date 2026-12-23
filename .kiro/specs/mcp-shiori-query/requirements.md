@@ -62,21 +62,24 @@ OK:status=204 headers=1; the ghost returned no script.
 
 6 つのうち 4 つ（YAYA・里々・華和梨・pasta）は、文書か辞書の上では要求と応答の両方を扱える。
 
-### 仮の決め（要件の話し合いで確かめる）
+### 決めたこと（2026-12-23 の要件の話し合い）
 
-brief.md が決めていない点を、次のように仮に決めて要件を書いた。番号は `K<n>`。
+brief.md が決めていない点を、次のように決めた。番号は `K<n>`。
 
-| # | 議題 | 仮の決め | 理由 | 要件 |
+| # | 議題 | 決め | 理由 | 要件 |
 |---|---|---|---|---|
 | K1 | SHIORI/2.x のゴーストにも組を付けるか | 付ける。応答からも読む | 華和梨の文書は 2.x でも任意のヘッダを扱えると書く。組はエージェントが渡したときだけ付くので、今のゴーストの動きは変わらない。付けないと、渡したデータが届かなかったことを別に知らせる仕組みが要る。SSP が 2.x の相手にどうするかは測っていない | 2.5 |
 | K2 | 結果の形 | 1 行目に状態、続けてデータのヘッダを 1 つ 1 行の JSON、最後に `raise_event` と同じ `Script: ` の行 | `check_script` の「1 行目＋ JSON の行」と `raise_event` の `Script: ` の両方に揃う。JSON なので、値に `:` や引用符が在っても名前と値の区切りが曖昧にならない | 4 |
 | K3 | 組の渡し方 | 引数 `passthru` に、名前の後半をキー、値を文字列とするオブジェクトで渡す | 名前の重なりが起きにくく、エージェントが書きやすい | 1.2 |
 | K4 | 名前の後半に使える文字 | 空白と `:` を除く、印字できる ASCII だけ | `:` と空白は、読む側でヘッダの名前が切れる。ASCII の外の文字は、ゴーストの文字コードで表せないと別の名前に化ける。正典は「任意の文字列」とだけ書く | 3.1 |
 | K5 | 値に、ゴーストの文字コードで表せない文字が在るとき | 今の Reference と同じく、数値文字参照に置き換えて送り、ログに残す。結果には書かない | 正典の「文字コード変換等最低限の処理」に当たる。イベント名・Reference と扱いを分けない | 2.4 |
-| K6 | エラー応答 | `NG:`・`isError: true` にし、データのヘッダも返す | `raise_event` は「台本なし」と答えるので、エージェントが失敗に気付けない。YAYA や湊は 200 の応答にも `ErrorLevel` を付けることがあり、そのときもデータは失わせない | 4.4 |
+| K6 | エラー応答 | `NG:`・`isError: true` にし、データのヘッダも返す | `raise_event` は「台本なし」と答えるので、エージェントが失敗に気付けない。YAYA や湊は 200 の応答にも `ErrorLevel` を付けることがあり、そのときもデータは失わせない。`ErrorLevel`・`ErrorDescription` の中身は結果に入れず、今までどおりログで見る | 4.4 |
 | K7 | SHIORI のリソース（`username` など）を直接読む形 | 採らない。名前で断りもしない | 正典に無い。`event` にリソースの名前を渡すと、`raise_event` と同じく、返った値を台本として再生する | 5.4 |
 | K8 | `strict` の引数 | 持たない | brief の入力は 4 つ。台本の誤りを調べるなら `raise_event` を使える | 1.2 |
 | K9 | `capability` に `X-MCP-PassThru-*` を載せるか | 載せない | 正典の `capability` が並べるのは正典の拡張ヘッダで、`shiori-capability-notify` の決め 2 もそれだけを載せる | Boundary |
+| K10 | 400・500 のほかの 4xx・5xx（404・503 など） | 今の areka の扱いに合わせて `OK:` とし、番号で伝える | areka はエラーとせず、台本が在れば再生する。`NG:` にすると「再生したのに失敗」という答えが起こる | 4.3 |
+| K11 | SHIORI4 の負の状態（SHIORI の中の異常） | `NG:status=<負の番号> headers=0; the ghost returned an error.` | `raise_event` は「台本なし」と答えるので、失敗に気付けない | 4.12 |
+| K12 | 10 秒の時間切れの後 | 動きは `raise_event` と同じ（取り消さない）。ツールの説明に、時間切れでもゴーストに届いていることがあると書く | すでに SHIORI へ渡った要求は取り消せない。知らずに送り直すと 2 回届く | 4.10・6.1 |
 
 ## Boundary Context
 
@@ -169,8 +172,9 @@ brief.md が決めていない点を、次のように仮に決めて要件を�
 7. If `query_shiori` への応答に `X-SSTP-PassThru-*` が在る, the areka shall 結果に入れず、返さなかったヘッダの名前を debug のログに 1 件残す。
 8. When 応答の状態が 204 である, the areka shall 200 のときと同じようにデータのヘッダを読んで返す。
 9. If 宛先が見つからない・起動や終了や切替の途中で受け付けられない・SHIORI との通信が失敗した, the areka shall 同じ場合の `raise_event` と同じ `NG:` の文で答える。
-10. If 10 秒のうちに応答が無い, the areka shall `NG:areka did not respond within 10 seconds` で答える。待つ間も、画面の描画・ほかのゴースト・宛先のゴーストに聞かないツールを止めない。同じゴーストに聞くツール（`get_status`・`sakurascript`・`raise_event` など）は、`raise_event` の応答を待つ間と同じく待たされる。
+10. If 10 秒のうちに応答が無い, the areka shall `NG:areka did not respond within 10 seconds` で答える。頼みは取り消さず、後から返った台本は再生する。待つ間も、画面の描画・ほかのゴースト・宛先のゴーストに聞かないツールを止めない。同じゴーストに聞くツール（`get_status`・`sakurascript`・`raise_event` など）は、`raise_event` の応答を待つ間と同じく待たされる。
 11. If 応答の状態の番号が読めない, the areka shall `NG:the ghost returned an unreadable response.`・`isError: true` で答える。
+12. If SHIORI4 のゴーストが負の状態を返した, the areka shall `isError: true` で `NG:status=<負の番号> headers=0; the ghost returned an error.` と答える。
 
 ### Requirement 5: 台本の扱いを `raise_event` に揃える
 
@@ -191,7 +195,7 @@ brief.md が決めていない点を、次のように仮に決めて要件を�
 
 #### Acceptance Criteria
 
-1. The `query_shiori` の定義とサーバーの指示文 shall 次のことを英文で伝える: SSP に無い areka 独自のツールであること、データはヘッダで返ること、ゴーストが台本を返すと再生され、今の台本を中断すること、答えられるのは `X-MCP-PassThru-*` に対応したゴーストだけであること。
+1. The `query_shiori` の定義とサーバーの指示文 shall 次のことを英文で伝える: SSP に無い areka 独自のツールであること、データはヘッダで返ること、ゴーストが台本を返すと再生され、今の台本を中断すること、答えられるのは `X-MCP-PassThru-*` に対応したゴーストだけであること、時間切れの答えが返っても、イベントはゴーストに届いていて後から喋ることがあること。
 2. The help のページ shall `query_shiori` の名前と日本語の 1 行を、ほかの独自のツールと同じ所に載せる。
 3. When 実装が済む, the `doc/ssp-mcp/areka-tools.md` shall `query_shiori` の節（引数・断る条件・答えの文・例・`raise_event` との使い分け）を持ち、独自のツールの本数と並びの記述を実物に合わせる。ツールを足す手順の表（⑹）には、隠れているゴーストへ送るかを決める振り分けの行を足す（今の表から漏れている）。
 4. When 実装が済む, the `doc/ssp-mcp/areka-tools.md` shall ゴーストの作者に向けて、SHIORI ごとの読み方と返し方を、本書の表をもとに書く。動かして確かめたものと、文書で読んだだけのものと、不明のものを区別する。
