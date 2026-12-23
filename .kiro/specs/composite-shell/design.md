@@ -240,6 +240,7 @@ impl ElementPath {
 - `*` の前が数字だけの鍵と、`Shared` の `*` だけの鍵は断る（4.4）。
 - `alias.txt` の読み手は `lender.rs` を呼ばない（3.10）。`prepend_aliases` で添字がずれるので、取り込みは足した数だけ `LentAlias.alias` を進める。
 - `element` の欄（段 2）は `:` で見分ける。英字 1 字の後に `:\` か `:/` が続く欄は、今と同じにパスとして読む（12.1）。
+- 読み手は `シェル:画像` の字をそのまま `ElementPath`（借り口 0）に入れ、`uses_syntax` を立てる。`lender.rs` に相手と画像の名前へ分ける純粋な関数を置き、取り込みがそれを使って `ElementPath::lent` へ置き換える。
 - 段 1 の間、相手を指す見出しは今と同じに崩れとして記録する。
 
 `bind_overlay.rs`:
