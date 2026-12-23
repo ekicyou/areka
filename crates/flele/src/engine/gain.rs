@@ -1,13 +1,16 @@
-//! 音量の動きと、出力へ書く大きさの計算。
-
-#![cfg_attr(not(test), expect(dead_code, reason = "使うエンジンがまだ無い"))]
+//! 音量の動きと、出力へ書く大きさの計算と書き込み。
 
 #[cfg(test)]
 #[path = "gain_tests.rs"]
 mod tests;
 
+use std::collections::BTreeMap;
+
+use super::core::Core;
+use super::sound::SoundEntry;
+use crate::output::Output;
 use crate::status::BusStatus;
-use crate::types::Bus;
+use crate::types::{Bus, SoundId};
 
 /// 1 回の区切りに動かす幅の上限（全幅は 1）。
 const MAX_STEP: f32 = 1.0 / 3.0;
@@ -40,6 +43,16 @@ impl Ramp {
             start,
             duration,
         }
+    }
+
+    /// `to` に着く時刻。
+    pub(crate) fn end(&self) -> i64 {
+        self.start.saturating_add(self.duration.max(0))
+    }
+
+    /// 時刻 `time` の後にも、続けて値が変わるか。まだ始まっていない動きは含まない。
+    fn is_moving(&self, time: i64) -> bool {
+        self.from != self.to && self.start <= time && time < self.end()
     }
 
     /// 時刻 `time` の値。
@@ -80,4 +93,142 @@ pub(crate) fn master_gain(status: BusStatus) -> f32 {
 /// 作ったばかりの voice の初めの値には使わない。
 pub(crate) fn limit_step(previous: f32, target: f32) -> f32 {
     target.clamp(previous - MAX_STEP, previous + MAX_STEP)
+}
+
+/// 出力に書いた大きさ。
+pub(super) struct Written {
+    value: f32,
+    /// 今の区切りが始まったときの値。区切りの中で何度書いても、ここから上限までしか動かさない。
+    base: f32,
+}
+
+impl Written {
+    pub(super) fn new(value: f32) -> Self {
+        Self { value, base: value }
+    }
+
+    /// `target` へ近づける。書く値が変わったら、それを返す。
+    fn step(&mut self, target: f32, new_quantum: bool) -> Option<f32> {
+        if new_quantum {
+            self.base = self.value;
+        }
+        let value = limit_step(self.base, target);
+        (value != std::mem::replace(&mut self.value, value)).then_some(value)
+    }
+
+    /// 次の区切りの合図が要るか。`target` に着いた後も、書いた値が効く区切りまでは要る。
+    /// 合図を止めると区切りの変わり目が分からず、次に動かす起点が古いまま残る。
+    fn needs_tick(&self, target: f32) -> bool {
+        self.value != target || self.value != self.base
+    }
+}
+
+/// 系統かマスターの、呼び手が決めた値と、出力に書いた大きさ。
+pub(super) struct Level {
+    /// マスターは `None`。
+    bus: Option<Bus>,
+    pub(super) status: BusStatus,
+    written: Written,
+}
+
+impl Level {
+    pub(super) fn new(bus: Option<Bus>) -> Self {
+        Self {
+            bus,
+            status: BusStatus::default(),
+            // 作ったばかりの出力の大きさ。
+            written: Written::new(1.0),
+        }
+    }
+
+    fn target(&self) -> f32 {
+        match self.bus {
+            Some(bus) => bus_gain(bus, self.status, 100.0),
+            None => master_gain(self.status),
+        }
+    }
+
+    fn write(&self, output: &mut dyn Output, gain: f32) {
+        match self.bus {
+            Some(bus) => output.set_bus_gain(bus, gain),
+            None => output.set_master_gain(gain),
+        }
+    }
+
+    fn is_idle(&self, sounds: &BTreeMap<SoundId, SoundEntry>) -> bool {
+        !sounds
+            .values()
+            .any(|sound| sound.playing().is_some() && self.bus.is_none_or(|bus| bus == sound.bus))
+    }
+}
+
+impl Core {
+    /// 音・系統・マスターの大きさのうち、変わった物を書いて、一緒に効かせる。
+    ///
+    /// 受け口に届いていた伝言を全部処理した後に、1 回だけ呼ぶ。
+    pub(crate) fn flush(&mut self, now: i64) {
+        let mut wrote = self.write_idle_levels();
+        let Some(output) = &mut self.output else {
+            return;
+        };
+        let now = self.now.max(now);
+        // 書いた値は、次の区切りの頭で効く。
+        let time = now + output.format().quantum;
+        let new_quantum = std::mem::take(&mut self.ticked);
+        let mut moving = false;
+        for sound in self.sounds.values_mut() {
+            let Some(voice) = sound.playing() else {
+                continue;
+            };
+            let target = voice_gain(sound.volume.value(time), false);
+            if let Some(gain) = sound.written.step(target, new_quantum) {
+                output.set_voice_gain(voice, gain);
+                wrote = true;
+            }
+            moving |= sound.written.needs_tick(target) || sound.volume.is_moving(time);
+        }
+        for level in self.buses.iter_mut().chain([&mut self.master]) {
+            let target = level.target();
+            if let Some(gain) = level.written.step(target, new_quantum) {
+                level.write(&mut **output, gain);
+                wrote = true;
+            }
+            moving |= level.written.needs_tick(target);
+        }
+        if wrote {
+            output.commit();
+        }
+        if moving != self.ticking {
+            output.request_ticks(moving);
+            self.ticking = moving;
+        }
+    }
+
+    /// 鳴っている音が無い系統とマスターは、雑音の心配が無いので、上限を掛けずに書く。
+    /// 書いたら `true` を返す。効かせるのは呼び手。
+    pub(super) fn write_idle_levels(&mut self) -> bool {
+        let Some(output) = &mut self.output else {
+            return false;
+        };
+        let mut wrote = false;
+        for level in self.buses.iter_mut().chain([&mut self.master]) {
+            let target = level.target();
+            if level.written.value != target && level.is_idle(&self.sounds) {
+                level.write(&mut **output, target);
+                level.written = Written::new(target);
+                wrote = true;
+            }
+        }
+        wrote
+    }
+
+    /// 次に、鳴っている音のフェードの始めの値を書く時刻。始まった後は、区切りの合図で書く。
+    pub(super) fn next_fade_start(&self, quantum: i64) -> Option<i64> {
+        self.sounds
+            .values()
+            .filter(|sound| sound.playing().is_some() && sound.volume.from != sound.volume.to)
+            .map(|sound| sound.volume.start.saturating_sub(quantum))
+            .filter(|&time| time > self.now)
+            .min()
+    }
 }

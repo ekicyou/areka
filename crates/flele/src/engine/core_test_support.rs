@@ -15,7 +15,7 @@ use crate::reader::{ChannelLayout, SourceInfo};
 use crate::stream::{
     Block, OpenRequest, ReaderEvent, ReaderEventSender, ReaderLink, ReaderSpawner, SpawnError,
 };
-use crate::types::{EndReason, Error, FailureKind, Notice, PlayRequest, SoundId};
+use crate::types::{EndReason, Error, Fade, FailureKind, Notice, PlayRequest, SoundId};
 
 /// 1 ミリ秒（100ns 刻み）。
 pub(super) const MS: i64 = 10_000;
@@ -255,7 +255,14 @@ impl Rig {
         answer.try_recv().unwrap()
     }
 
-    /// 伝言を 1 つ渡し、それが起こした伝言も全部渡す。
+    pub(super) fn fade(&mut self, id: SoundId, fade: Fade) -> Result<(), Error> {
+        let (sender, answer) = channel();
+        let reply = ReplySender(sender);
+        self.send(Msg::Command(Command::Fade { id, fade, reply }));
+        answer.try_recv().unwrap()
+    }
+
+    /// 伝言を 1 つ渡し、それが起こした伝言も全部渡してから、音量を書く。
     pub(super) fn send(&mut self, msg: Msg) {
         self.core.handle(msg, self.now);
         self.pump();
@@ -265,6 +272,7 @@ impl Rig {
         while let Ok(msg) = self.inbox.try_recv() {
             self.core.handle(msg, self.now);
         }
+        self.core.flush(self.now);
     }
 
     /// 読み手に、あと `blocks` 個のブロックを渡させる。
@@ -280,7 +288,7 @@ impl Rig {
     /// 締め切りのたびに起こしながら、`time` まで進める。
     pub(super) fn run_until(&mut self, time: i64) {
         while let Some(deadline) = self.core.next_deadline().filter(|&next| next < time) {
-            self.jump_to(deadline);
+            self.jump_to(deadline.max(self.now));
         }
         self.jump_to(time);
     }

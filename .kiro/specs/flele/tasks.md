@@ -137,7 +137,7 @@
   - _Dispatch: standard, effort high — 後のタスクが全部乗る状態の流れで、1 回だけの保証を持つ_
   - _Requirements: 1.1, 1.9, 1.10, 2.3, 2.4, 2.5, 2.7, 2.9, 2.10, 5.11, 6.1, 6.2, 6.3, 6.6, 6.7, 8.1, 8.2, 8.7, 9.1, 12.2, 12.3, 12.9_
 
-- [ ] 4.3 音量の書き込みを 1 か所にまとめ、系統・マスター・フェードを働かせる
+- [x] 4.3 音量の書き込みを 1 か所にまとめ、系統・マスター・フェードを働かせる
   - 音・系統・マスターの値を、変わった分だけ、次の区切りの時刻の値で書き、1 回の更新でまとめて効かせる。動いている間だけ区切りの合図を頼む
   - フェード・フェードイン・「終わったら止める」を受ける。止めた時刻は、処理が遅れてもフェードの終わりの時刻にする
   - 系統とマスターの音量とミュートを、鳴っている音にも後の音にも効かせ、ミュートの間も位置とフェードと終わりを進める
@@ -302,3 +302,8 @@
 - 4.2（4.5 へ）: `receive_block` は `generation` を見ず、`SeekDone` は捨てている。`Opened` の `looping` と `start` も持っていない（`looping` は 4.8 も使う）。`begin` が、共通の作り直しの元になる。
 - 4.2（4.10 へ）: 出力の操作の失敗・`VoiceError`・`Lost` は、仮に、その音（`Lost` は全部の音）を `Failed { Read }` で終わらせている。`output_failed` と `Lost` の枝を `enter_silent` に置き換え、`a_failed_output_operation_ends_the_sound_once` と `an_output_error_event_ends_the_sound_once` を書き直す。`create_voice` と `start` の失敗だけを通すテストはまだ無い。
 - 4.2: `lib.rs` の `mod engine` の `expect(dead_code)` は 5.1 が消す。束縛の指示書を足したら `crates/log-capture-kit/tests/workspace_scan/mod.rs` の `GENERATED_BINDINGS_COUNT` も直す（33 に直した）。
+- 4.3（4.4・4.5 へ）: `SoundEntry::playing()`（voice が在り、一時停止でない）を、`flush`・系統が空いているかの判定・フェードの始まりの締め切りが使う。絞っている途中の voice はまだ聞こえるので、停止・一時停止の後もここで「鳴っている」と数え、合図を頼み続ける（数えないと、絞りの途中の系統の変更が跳び、絞りにも合図が来ない）。`flush` は一時停止の音を書かないので、再開は voice を始める前に `written` を作り直し（絞った後は 0、まだ鳴らしていない音は今の値）、`write_idle_levels` を呼んで `commit` する。直の音量の変更は `Ramp::fixed` に替え、`stop_at_end` を外す。
+- 4.3（4.6 へ）: `Level::target` は、ダッキングの割合に 100 を渡している。そこを替え、割合の `Ramp` を `flush` の `moving` と締め切りに足す。
+- 4.3（4.8 へ）: `FadeStatus.end` は `volume.end()`、印は `stop_at_end`。系統の状態は `buses[i].status`・`master.status`。
+- 4.3（4.9・4.10 へ）: 出力を作り直したら、`Level` の `written` を全部 1.0 に、`ticking` と `ticked` を偽に戻す（戻さないと、音量も合図の頼みも新しい出力へ届かない）。止めている間に `flush` が書くか・合図を頼むかは 4.9 が決める。
+- 4.3（5.1 へ）: `flush` は、届いた伝言を全部処理した後だけでなく、`on_deadline` の後にも 1 回呼ぶ（未来のフェードの始まりは締め切りだけが起こす）。締め切りを過ぎていて受け口が空なら `on_deadline` を呼ぶ。`handle(Msg::Output)` は、先に起きた「最後まで鳴った」が受け口に残っているかもしれないので、わざとフェードの終わりで止めない。

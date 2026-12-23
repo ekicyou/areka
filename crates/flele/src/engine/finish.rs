@@ -18,6 +18,22 @@ impl Core {
         self.notify_end(id, time, reason);
     }
 
+    /// 「終わったら止める」フェードが時刻 `until` までに終わった音を、早い順に、その時刻で終わらせる。
+    pub(super) fn stop_faded(&mut self, until: i64) {
+        while let Some((end, id)) = self.next_fade_stop().filter(|&(end, _)| end <= until) {
+            self.finish(id, end, EndReason::Stopped);
+        }
+    }
+
+    /// 次に「終わったら止める」フェードが終わる時刻と、その音。
+    pub(super) fn next_fade_stop(&self) -> Option<(i64, SoundId)> {
+        self.sounds
+            .iter()
+            .filter(|(_, sound)| sound.stop_at_end)
+            .map(|(&id, sound)| (sound.volume.end(), id))
+            .min()
+    }
+
     /// 一覧に入れずに断った音の、記録と終わりの知らせを出す。
     pub(super) fn refuse(&mut self, id: SoundId, path: &Path, kind: FailureKind, message: String) {
         tracing::warn!(

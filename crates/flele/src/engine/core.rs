@@ -1,6 +1,9 @@
 //! 伝言と時刻を受けて状態を進めるエンジンの本体。
 
 #[cfg(test)]
+#[path = "core_fade_tests.rs"]
+mod fade_tests;
+#[cfg(test)]
 #[path = "core_finish_tests.rs"]
 mod finish_tests;
 #[cfg(test)]
@@ -13,11 +16,12 @@ use std::sync::mpsc::Sender;
 
 use windows_core::HRESULT;
 
+use super::gain::Level;
 use super::sound::SoundEntry;
 use super::{Command, Msg};
 use crate::output::{Output, OutputError, OutputEvent, OutputEventSender, OutputFactory};
 use crate::stream::{ReaderEvent, ReaderEventSender, ReaderSpawner};
-use crate::types::{EndReason, Error, Notice, SoundId};
+use crate::types::{Bus, EndReason, Error, Notice, SoundId};
 
 /// 音の一覧と出力を持ち、渡された時刻で進む部品。スレッドも時計も持たない。
 pub(crate) struct Core {
@@ -28,6 +32,13 @@ pub(crate) struct Core {
     /// 音が一覧に在る間は、必ず在る。
     pub(super) output: Option<Box<dyn Output>>,
     pub(super) sounds: BTreeMap<SoundId, SoundEntry>,
+    /// [`Bus`] の並びの順。
+    pub(super) buses: [Level; 4],
+    pub(super) master: Level,
+    /// 前の `flush` の後に、区切りの合図を受けた。
+    pub(super) ticked: bool,
+    /// 出力に区切りの合図を頼んでいる。
+    pub(super) ticking: bool,
     pub(super) notices: Vec<Notice>,
     /// 今の処理の時刻。出力の組み立てに掛かった分だけ、渡された時刻より先へ進むことがある。
     pub(super) now: i64,
@@ -49,22 +60,42 @@ impl Core {
             reader_events: Arc::new(move |event| drop(reader_inbox.send(Msg::Reader(event)))),
             output: None,
             sounds: BTreeMap::new(),
+            buses: [Bus::Bgm, Bus::Voice, Bus::Effect, Bus::Ambient]
+                .map(|bus| Level::new(Some(bus))),
+            master: Level::new(None),
+            ticked: false,
+            ticking: false,
             notices: Vec::new(),
             now: i64::MIN,
         }
     }
 
     pub(crate) fn handle(&mut self, msg: Msg, now: i64) {
-        self.on_deadline(now);
         match msg {
-            Msg::Command(command) => self.on_command(command),
-            Msg::Output(event) => self.on_output(event),
-            Msg::Reader(event) => self.on_reader(event),
+            Msg::Command(command) => {
+                self.on_deadline(now);
+                self.on_command(command);
+            }
+            Msg::Reader(event) => {
+                self.on_deadline(now);
+                self.on_reader(event);
+            }
+            // フェードの終わりより先に起きた「最後まで鳴った」が、まだ受け口に残っているかもしれないので、
+            // ここではフェードの終わりで止めない。
+            Msg::Output(event) => {
+                self.advance(now);
+                self.on_output(event);
+            }
         }
     }
 
     /// 時刻を `now` まで進める。
     pub(crate) fn on_deadline(&mut self, now: i64) {
+        self.advance(now);
+        self.stop_faded(self.now);
+    }
+
+    fn advance(&mut self, now: i64) {
         self.now = self.now.max(now);
         let mut events = Vec::new();
         if let Some(output) = &mut self.output {
@@ -77,7 +108,13 @@ impl Core {
 
     /// 次に `on_deadline` を呼ぶ時刻。
     pub(crate) fn next_deadline(&self) -> Option<i64> {
-        self.output.as_ref()?.next_deadline()
+        let output = self.output.as_ref()?;
+        output
+            .next_deadline()
+            .into_iter()
+            .chain(self.next_fade_stop().map(|(end, _)| end))
+            .chain(self.next_fade_start(output.format().quantum))
+            .min()
     }
 
     pub(crate) fn drain_notices(&mut self) -> std::vec::Drain<'_, Notice> {
@@ -92,13 +129,25 @@ impl Core {
                 self.finish(id, self.now, EndReason::Stopped);
                 reply.send(result);
             }
+            Command::Fade { id, fade, reply } => {
+                let now = self.now;
+                reply.send(self.sound_mut(id).map(|sound| sound.fade(fade, now)));
+            }
+            Command::SetBusVolume(bus, volume) => self.buses[bus as usize].status.volume = volume,
+            Command::SetBusMuted(bus, muted) => self.buses[bus as usize].status.muted = muted,
+            Command::SetMasterVolume(volume) => self.master.status.volume = volume,
+            Command::SetMasterMuted(muted) => self.master.status.muted = muted,
         }
     }
 
     fn on_output(&mut self, event: OutputEvent) {
         match event {
-            OutputEvent::BlockEnded { voice, seq, time } => self.block_ended(voice, seq, time),
-            OutputEvent::Tick { .. } => {}
+            OutputEvent::BlockEnded { voice, seq, time } => {
+                // 同じ時刻なら「最後まで鳴った」にする。
+                self.stop_faded(time - 1);
+                self.block_ended(voice, seq, time);
+            }
+            OutputEvent::Tick { .. } => self.ticked = true,
             OutputEvent::Lost { code } => {
                 let ids: Vec<_> = self.sounds.keys().copied().collect();
                 for id in ids {

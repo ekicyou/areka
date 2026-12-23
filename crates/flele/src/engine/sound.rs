@@ -5,13 +5,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::core::Core;
-use super::gain::{Ramp, voice_gain};
+use super::gain::{Ramp, Written, voice_gain};
 use super::limits::MAX_OPEN_SOUNDS;
 use super::routing::output_matrix;
 use crate::output::{Output, OutputError, OutputFormat, VoiceId, VoiceSpec};
 use crate::reader::SourceInfo;
 use crate::stream::{Block, OpenRequest, ReaderLink};
-use crate::types::{Bus, EndReason, FailureKind, Notice, PlayRequest, SoundId};
+use crate::types::{Bus, EndReason, Fade, FailureKind, Notice, PlayRequest, SoundId};
 
 /// 先に作っておくブロックの数（約 400 ミリ秒）。
 const PREFETCH_BLOCKS: u32 = 8;
@@ -23,6 +23,10 @@ pub(super) struct SoundEntry {
     /// 鳴らす命令を処理した時刻。
     pub(super) requested_at: i64,
     pub(super) volume: Ramp,
+    /// `volume` の動きが終わったら止める。
+    pub(super) stop_at_end: bool,
+    /// voice に書いた大きさ。voice が無い間は意味を持たない。
+    pub(super) written: Written,
     pub(super) rate: f32,
     pub(super) balance: f32,
     pub(super) paused: bool,
@@ -52,6 +56,8 @@ impl SoundEntry {
                 },
                 None => Ramp::fixed(request.volume),
             },
+            stop_at_end: false,
+            written: Written::new(0.0),
             rate: request.rate,
             balance: request.balance,
             paused: request.paused,
@@ -61,6 +67,18 @@ impl SoundEntry {
             queue: VecDeque::new(),
             underrun_logged: false,
         }
+    }
+
+    /// 鳴っている（一時停止でない）音の voice。
+    pub(super) fn playing(&self) -> Option<VoiceId> {
+        self.voice.filter(|_| !self.paused)
+    }
+
+    pub(super) fn fade(&mut self, fade: Fade, now: i64) {
+        self.volume = self
+            .volume
+            .fade_to(fade.target, fade.at, fade.duration, now);
+        self.stop_at_end = fade.stop_at_end;
     }
 
     /// 今の値で voice を作るときの値。書いた値は次の区切りで効くので、音量はその時刻の値にする。
@@ -102,8 +120,10 @@ impl SoundEntry {
             );
             return Ok(());
         };
-        let voice = output.create_voice(&self.voice_spec(source, &output.format(), now))?;
+        let spec = self.voice_spec(source, &output.format(), now);
+        let voice = output.create_voice(&spec)?;
         self.voice = Some(voice);
+        self.written = Written::new(spec.gain);
         self.submit(voice, block, output)?;
         if !self.paused {
             output.start(voice)?;
@@ -148,6 +168,12 @@ impl Core {
     }
 
     pub(super) fn receive_block(&mut self, id: SoundId, block: Arc<Block>) {
+        // voice を始めるとすぐに鳴るので、系統とマスターの大きさは、その前に効かせておく。
+        if self.write_idle_levels()
+            && let Some(output) = &mut self.output
+        {
+            output.commit();
+        }
         let (Some(sound), Some(output)) = (self.sounds.get_mut(&id), &mut self.output) else {
             return;
         };
