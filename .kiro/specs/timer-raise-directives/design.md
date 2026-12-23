@@ -137,7 +137,7 @@ graph TB
 |---|---|---|
 | `kanade/msg.rs` | `ScriptRaise::talk_id` を `source: RaiseSource` にする | 740 → 755 |
 | `kanade/schedule/script_raise.rs` | `Talk` のときだけ番号を照合する。札を殻へ写す `input_of` | 66 → 88 |
-| `kanade/actor.rs` | 札を持つ変数 1 行と、`ScriptRaise` の腕の書き換え | 988 → 989 |
+| `kanade/actor.rs` | 札を持つ変数 1 行と、`ScriptRaise` の腕の書き換え、テストのファイルの宣言 | 988 → 993 |
 | `kanade/lib.rs` | `raise_round` の宣言と公開、`RaiseSource` の公開 | 127 → 131 |
 | `ghost/script_raise_sink.rs` | `source: RaiseSource::Talk(talk_id)` を渡す | 136 → 136 |
 | `runtime/lib.rs` | `timer_raise_cue` の宣言 | 787 → 789 |
@@ -152,7 +152,7 @@ graph TB
 | `session/ghost_seats_shutdown.rs` | `take_seats_for_exit` の始めで全部の席の予約を消す | 163 → 165 |
 | `session/ghost_call_progress.rs` | `other_ghost_line::register` の隣で予約の系を登録する | 1 行 |
 
-`kanade/actor.rs` には `sakura-time-critical` が 1 行、`ondestroy-on-exit` が 2 行、`makoto-dll-host` が数行を足す。足し合わせても 1,000 行に届かない見込みだが、後から実装する側が数える。
+`kanade/actor.rs` には `sakura-time-critical` が 1 行、`ondestroy-on-exit` が 2 行、`makoto-dll-host` が数行を足す。足し合わせると 1,000 行に届くおそれが在るので、後から実装する側が数え、超えるならテストのファイルを `kanade/raise_round.rs` から宣言する。
 
 ### 直すファイル（テスト）
 
@@ -165,13 +165,14 @@ graph TB
 - `areka/tick_gate_config_producers_tests.rs`: `areka-runtime/timer_raise_cue.rs`（`wake()`）と `areka-session/raise_timer.rs`（`wake_at(`）の 2 行を足し、64 から 66 にする。
 - `areka/mcp/check_script_judge_tests.rs`: 4 つのタグは知っている命令、プラグイン宛ての 2 つは知らない命令。
 - `session/ghost_switch_pair_tests.rs`・`session/ghost_switch_between_tests.rs`: `take_down` の引数を足す。
+- `session/body_systems_tests.rs`: 席の消し方の登録の数を 13 から 14 にし、文に予約の表を足す。
 - `session/other_ghost_raise_tests.rs`: 札の付いた送りのテストを足す。
 
 受け口の数は `tasktray-ghost-icon` も同じだけ増やす。後から実装する側が数を直す。
 
 ### 直すファイル（文書・実装のときに行う）
 
-- `doc/ukadoc-coverage/ledger/sakura-script.toml` の 4 行、`doc/ukadoc-coverage/briefing-sakura-script.md` と `report/`（生成器で作り直す）。
+- `doc/ukadoc-coverage/ledger/sakura-script.toml` の 4 行、`doc/ukadoc-coverage/roadmap-draft.md` の `[[spec]]` の行と `[briefs].count`、`doc/ukadoc-coverage/briefing-sakura-script.md`（手で直す）、`report/`（生成器で作り直す）。
 - `doc/COMPAT_ARCHITECTURE.md` §8。
 - `doc/ssp-mcp/areka-tools.md:177` の例を `\![timerraiseplugin,…]` に替える。
 
