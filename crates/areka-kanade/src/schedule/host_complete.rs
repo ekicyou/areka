@@ -9,7 +9,7 @@ use crate::host_post::{
 };
 use crate::msg::{EventId, KanadeConfig, ShioriCall, ShioriFault, ShioriOutcome};
 use crate::status::{ExecutionSnapshot, ExecutionStatus};
-use crate::talk::{ScriptOrigin, TalkId, TalkSender};
+use crate::talk::{ParallelDone, ScriptOrigin, TalkId, TalkSender};
 use std::collections::VecDeque;
 
 /// `Tag` 付きの post の結果。
@@ -85,6 +85,12 @@ pub(super) fn complete_call(completion: &Completion) -> ShioriCall {
         references,
         status: ExecutionStatus::derive(&ExecutionSnapshot::INACTIVE),
     }
+}
+
+/// パラレルの 1 本の終わりの腕。札の無い終わりは記録だけを残す（相・帳簿は変えない）。
+pub(super) fn on_parallel_done(state: State, done: ParallelDone) -> (State, Vec<Action>) {
+    tracing::trace!(target: "kanade", event = "parallel_done_without_ticket", talk_id = done.talk_id.0, reason = ?done.reason, "札の無いパラレルの 1 本が終わった");
+    (state, Vec::new())
 }
 
 /// `OnHostComplete` の応答の腕。応答待ちの控えを必ず取り出す。台本は今のトークを切らずに列の最後へ。

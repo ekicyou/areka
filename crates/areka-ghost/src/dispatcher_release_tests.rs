@@ -5,7 +5,7 @@ use super::*;
 use crate::test_log_capture::{assert_logged_event, capture};
 use crate::test_support::{RecordingSink, test_system_vars};
 use areka_sakura::contract::{CueCommand, ScriptOrigin, TalkCue, TalkEndReason};
-use areka_talk::{FlowId, ParallelId, ReleaseLine, TalkMeta};
+use areka_talk::{FlowId, ParallelEndReason, ParallelId, ReleaseLine, TalkMeta};
 use dola::time::testing::at_ms;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
@@ -99,10 +99,10 @@ fn release_wait_for_a_parallel_flow_is_discarded() {
     }
 }
 
-/// 移動の合図を受けたら、起動の時に渡された送り口で自分のトークの区切りを解く受け口。
+/// 移動の合図を受けたら、起動の時に渡された送り口で自分の流れの区切りを解く受け口。
 struct ReleasingSink {
     line: Option<ReleaseLine>,
-    talk: Option<TalkId>,
+    flow: Option<FlowId>,
 }
 
 impl CueSink for ReleasingSink {
@@ -111,8 +111,8 @@ impl CueSink for ReleasingSink {
             .command
             .as_command_carrier()
             .is_some_and(|(name, _)| name == "move");
-        if let (true, Some(line), Some(talk)) = (is_move, &self.line, self.talk) {
-            line.send(FlowId::Main(talk), cue.fire_time)
+        if let (true, Some(line), Some(flow)) = (is_move, &self.line, self.flow) {
+            line.send(flow, cue.fire_time)
                 .expect("dispatcher は動いている");
         }
     }
@@ -122,12 +122,16 @@ impl BootCueSink for ReleasingSink {
     fn clone_box(&self) -> Box<dyn BootCueSink> {
         Box::new(ReleasingSink {
             line: self.line.clone(),
-            talk: None,
+            flow: None,
         })
     }
 
     fn begin_talk(&mut self, talk_id: TalkId, _origin: ScriptOrigin, _meta: &TalkMeta) {
-        self.talk = Some(talk_id);
+        self.flow = Some(FlowId::Main(talk_id));
+    }
+
+    fn begin_flow(&mut self, flow: ParallelId, _origin: ScriptOrigin, _meta: &TalkMeta) {
+        self.flow = Some(FlowId::Parallel(flow));
     }
 
     fn bind_release_line(&mut self, line: &ReleaseLine) {
@@ -143,7 +147,7 @@ fn bound_release_line_resumes_the_waiting_talk() {
         kanade_tx,
         vec![Box::new(ReleasingSink {
             line: None,
-            talk: None,
+            flow: None,
         })],
         test_system_vars(),
         None,
@@ -169,6 +173,38 @@ fn bound_release_line_resumes_the_waiting_talk() {
     let done = done.expect("区切りが解けてトークが終わるべき");
     assert_eq!(done.talk_id, talk_id);
     assert_eq!(done.reason, TalkEndReason::Ended);
+
+    close_and_join(&tx, handle);
+}
+
+/// 流れ用の受け手の原本も起動の時に送り口を受け、複製した流れの受け手が自分の流れの区切りを解ける。
+#[test]
+fn bound_release_line_resumes_the_waiting_parallel_flow() {
+    let (kanade_tx, kanade_rx) = mpsc::channel::<KanadeMsg>();
+    let (tx, handle) = spawn_dispatcher_with_gate(
+        kanade_tx,
+        Vec::new(),
+        vec![Box::new(ReleasingSink {
+            line: None,
+            flow: None,
+        })],
+        test_system_vars(),
+        None,
+        None,
+    );
+    let send = |msg| tx.send(msg).expect("dispatcher は生きている");
+    send(DispatcherMsg::StartParallel(StartTalk::new(
+        TalkId(62),
+        r"\![parallel]\![move,--X=1,--event=OnDone]\s[1]\e",
+    )));
+    send(DispatcherMsg::Tick { now: at_ms(0) });
+    match kanade_rx.recv_timeout(Duration::from_secs(5)) {
+        Ok(KanadeMsg::ParallelDone(done)) => assert_eq!(
+            (done.talk_id, done.reason),
+            (TalkId(62), ParallelEndReason::Ended)
+        ),
+        _ => panic!("区切りが解けて流れの終わりが kanade へ届くべき"),
+    }
 
     close_and_join(&tx, handle);
 }

@@ -265,6 +265,7 @@ fn route(state: State, input: Input, config: &KanadeConfig) -> (State, Vec<Actio
         }
 
         Input::TalkDone(done) => on_talk_done(state, done, config),
+        Input::ParallelDone(done) => host_complete::on_parallel_done(state, done),
 
         // ShioriReply: Unload 完了・呼出失敗（Failed）の横断判定を先に行い、
         // それ以外は応答待ちフェーズへ委譲する。origin は応答の出所。

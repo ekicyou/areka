@@ -161,6 +161,7 @@ pub fn spawn_kanade_translating(
                 KanadeMsg::Tick { now } => Input::Tick { now },
                 KanadeMsg::ChoiceTimeoutDue { now } => Input::ChoiceTimeoutDue { now },
                 KanadeMsg::TalkDone(td) => Input::TalkDone(td),
+                KanadeMsg::ParallelDone(done) => Input::ParallelDone(done),
                 KanadeMsg::CloseRequest { reason } => Input::CloseRequest { reason },
                 KanadeMsg::ForceQuit { reason } => Input::ForceQuit { reason },
                 KanadeMsg::ShioriDown { kind, reason } => Input::ShioriDown { kind, reason },
@@ -905,6 +906,7 @@ fn round_trip(
 fn send_talk_command(sakura: &Sender<TalkCommand>, command: TalkCommand) {
     let (kind, talk_id) = match &command {
         TalkCommand::Start(start) => ("start", start.talk_id.0),
+        TalkCommand::StartParallel(start) => ("start_parallel", start.talk_id.0),
         TalkCommand::ResolveChoice { talk_id, .. } => ("resolve_choice", talk_id.0),
         TalkCommand::CancelChoice { talk_id } => ("cancel_choice", talk_id.0),
     };

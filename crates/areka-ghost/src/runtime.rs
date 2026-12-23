@@ -720,7 +720,7 @@ pub(crate) fn boot_wired(
         env!("CARGO_PKG_VERSION"),
     );
 
-    // kanade → talk 再生系は [`TalkCommand`] の単一チャンネル。起動・選択解決・選択解除の 3 形が
+    // kanade → talk 再生系は [`TalkCommand`] の単一チャンネル。起動・パラレルの 1 本の起動・選択解決・選択解除が
     // 同じチャンネル・単一 relay・dispatcher の単一 inbox を流れるので、FIFO 順が保たれる。
     let (start_tx, start_rx) = mpsc::channel::<areka_kanade::TalkCommand>();
     let (down_tx, down_rx) = mpsc::channel::<KanadeMsg>();
@@ -805,8 +805,14 @@ pub(crate) fn boot_wired(
     )));
     sinks.push(Box::new(ScriptRaiseCueSink::new(kanade_tx.clone())));
     sinks.push(Box::new(ScriptPropSetCueSink::new(prop_writes)));
-    let (dispatcher_tx, dispatcher_handle) =
-        spawn_dispatcher_with_gate(kanade_tx.clone(), sinks, system_var_source, strict, gate);
+    let (dispatcher_tx, dispatcher_handle) = spawn_dispatcher_with_gate(
+        kanade_tx.clone(),
+        sinks,
+        options.parallel_sinks,
+        system_var_source,
+        strict,
+        gate,
+    );
 
     let start_relay_handle = spawn_relay::<areka_kanade::TalkCommand, DispatcherMsg>(
         "start-relay",
@@ -883,6 +889,10 @@ mod shell_tests;
 #[cfg(test)]
 #[path = "runtime_layer_root_tests.rs"]
 mod layer_root_tests;
+
+#[cfg(test)]
+#[path = "runtime_parallel_tests.rs"]
+mod parallel_tests;
 
 #[cfg(test)]
 #[path = "runtime_names_tests.rs"]

@@ -23,8 +23,8 @@ use areka_sakura::contract::{
     ChoiceWaiting, CueSink, PendingChoice, StartTalk, TalkCommand, TalkDone, TalkEndReason, TalkId,
 };
 use areka_sakura::strict::StrictHooks;
-use areka_sakura::{MainStart, Playback};
-use areka_talk::{FlowId, ReleaseLine};
+use areka_sakura::{MainStart, ParallelStart, Playback};
+use areka_talk::{FlowId, ParallelDone, ParallelId, ReleaseLine, ScriptOrigin, TalkMeta};
 use dola::TimePoint;
 
 use crate::dispatcher_hold::{HeldOrder, TalkHold};
@@ -36,8 +36,14 @@ use crate::talk_gate::TalkGate;
 pub enum DispatcherMsg {
     /// kanade からの talk 起動。
     Start(StartTalk),
+    /// kanade からのパラレルの 1 本の起動（今の talk を閉じず、開始の門にも問わない）。
+    StartParallel(StartTalk),
+    /// 走っているパラレルの流れを全部止める（主のトークは続く）。
+    StopParallel,
     /// 再生からの完了通知。
     Done(TalkDone),
+    /// 再生からのパラレルの 1 本の終わりの通知。
+    ParallelDone(ParallelDone),
     /// ticker からの時刻前進（運ぶ時刻を変えずに再生へ渡す）。
     Tick { now: TimePoint },
     /// 停止規約の Close（active talk を終了させてから停止）。
@@ -76,6 +82,7 @@ impl From<TalkCommand> for DispatcherMsg {
     fn from(command: TalkCommand) -> Self {
         match command {
             TalkCommand::Start(start) => DispatcherMsg::Start(start),
+            TalkCommand::StartParallel(start) => DispatcherMsg::StartParallel(start),
             TalkCommand::ResolveChoice { talk_id, id } => {
                 DispatcherMsg::ResolveChoice { talk_id, id }
             }
@@ -118,6 +125,8 @@ struct DispatcherState {
     /// 構築時注入の sink 列（登録順＝broadcast 順）。talk 起動ごとに各要素を `clone_box` して
     /// 再生へ渡す。
     sinks: Vec<Box<dyn BootCueSink>>,
+    /// パラレルの流れに複製する受け手の原本（登録順＝broadcast 順）。
+    parallel_sinks: Vec<Box<dyn BootCueSink>>,
     /// システム変数の供給シーム。talk 起動ごとに一度呼んで凍結スナップショットを得、再生へ渡す。
     system_vars: SystemVarSource,
     /// strict の記録の束ね（ゴースト名と判定）。`None` は判定の差し込みが無い構築。
@@ -128,7 +137,13 @@ impl DispatcherState {
     fn handle(&mut self, msg: DispatcherMsg) -> ControlFlow<()> {
         match msg {
             DispatcherMsg::Start(start) => self.on_start(start),
+            DispatcherMsg::StartParallel(start) => self.on_start_parallel(start),
+            DispatcherMsg::StopParallel => {
+                self.playback.stop_parallel();
+                ControlFlow::Continue(())
+            }
             DispatcherMsg::Done(done) => self.on_done(done),
+            DispatcherMsg::ParallelDone(done) => self.on_parallel_done(done),
             DispatcherMsg::Tick { now } => self.on_tick(now),
             DispatcherMsg::Close => self.on_close(),
             DispatcherMsg::ResolveChoice { talk_id, id } => self.on_resolve_choice(talk_id, &id),
@@ -384,11 +399,20 @@ impl DispatcherState {
         // （boot 時 1 回きりの固定像ではない）。sakura は値源を所有せず、この凍結像だけを参照する。
         let system_vars = (self.system_vars)(&start.script);
 
+        // 区間の流れの受け手は、区間が始まるたびにこの組をもう 1 度複製して作る。
+        let originals: Vec<_> = self
+            .parallel_sinks
+            .iter()
+            .map(|sink| sink.clone_box())
+            .collect();
+        let meta = start.meta.clone();
+        let section_sinks = Box::new(move |id| flow_sinks(&originals, id, origin, &meta));
+
         let strict = strict_hooks_for(&start, self.strict.as_ref());
         self.playback.start_main(MainStart {
             start,
             sinks,
-            section_sinks: Box::new(|_| Vec::new()),
+            section_sinks,
             system_vars,
             strict,
         });
@@ -430,6 +454,33 @@ impl DispatcherState {
         ControlFlow::Continue(())
     }
 
+    /// `StartParallel` 受領: 今のトークを閉じず、開始の門にも問わずに、流れ用の受け手だけで始める。
+    /// slot・残していた待ち・持っている開始には触らない。
+    fn on_start_parallel(&mut self, start: StartTalk) -> ControlFlow<()> {
+        let id = ParallelId::Script(start.talk_id);
+        let sinks = flow_sinks(&self.parallel_sinks, id, start.origin, &start.meta);
+        let strict = strict_hooks_for(&start, self.strict.as_ref());
+        self.playback.start_parallel(ParallelStart {
+            start,
+            sinks,
+            strict,
+        });
+        ControlFlow::Continue(())
+    }
+
+    /// `ParallelDone` 受領: そのまま kanade へ送る（停止後の送出失敗は debug で記録して続ける）。
+    fn on_parallel_done(&mut self, done: ParallelDone) -> ControlFlow<()> {
+        if self.kanade.send(KanadeMsg::ParallelDone(done)).is_err() {
+            tracing::debug!(
+                event = "parallel_done_forward_failed",
+                talk_id = done.talk_id.0,
+                reason = ?done.reason,
+                "kanade already stopped; dropping ParallelDone forward (expected during shutdown)"
+            );
+        }
+        ControlFlow::Continue(())
+    }
+
     /// `Close` 受領: 稼働中の active と流れがあれば終了させ、持っている開始を手放してから、
     /// dispatcher 自身を停止する。
     fn on_close(&mut self) -> ControlFlow<()> {
@@ -446,6 +497,23 @@ impl DispatcherState {
             self.playback.close_main();
         }
     }
+}
+
+/// パラレルの流れ `id` の受け手を複製し、再生へ渡す前に流れの識別・出どころ・付帯情報を渡す（登録順）。
+fn flow_sinks(
+    originals: &[Box<dyn BootCueSink>],
+    id: ParallelId,
+    origin: ScriptOrigin,
+    meta: &TalkMeta,
+) -> Vec<Box<dyn CueSink + Send>> {
+    originals
+        .iter()
+        .map(|sink| {
+            let mut sink = sink.clone_box();
+            sink.begin_flow(id, origin, meta);
+            sink as Box<dyn CueSink + Send>
+        })
+        .collect()
 }
 
 /// 印が真の台本のときだけ束ねを渡す。判定の差し込みが無い構築では、名と判定が揃わず記録を書けないので
@@ -475,13 +543,15 @@ pub fn spawn_dispatcher(
     system_vars: SystemVarSource,
     strict: Option<StrictHooks>,
 ) -> (Sender<DispatcherMsg>, ActorHandle) {
-    spawn_dispatcher_with_gate(kanade, sinks, system_vars, strict, None)
+    spawn_dispatcher_with_gate(kanade, sinks, Vec::new(), system_vars, strict, None)
 }
 
-/// [`spawn_dispatcher`] の派生。開始を通すか持つかを `gate` に問う（`None` は門なし＝全部通す）。
+/// [`spawn_dispatcher`] の派生。`parallel_sinks` はパラレルの流れに複製する受け手で、`gate` には
+/// 主のトークの開始を通すか持つかを問う（`None` は門なし＝全部通す）。
 pub fn spawn_dispatcher_with_gate(
     kanade: Sender<KanadeMsg>,
     sinks: Vec<Box<dyn BootCueSink>>,
+    parallel_sinks: Vec<Box<dyn BootCueSink>>,
     system_vars: SystemVarSource,
     strict: Option<StrictHooks>,
     gate: Option<Box<dyn TalkGate>>,
@@ -493,18 +563,19 @@ pub fn spawn_dispatcher_with_gate(
             .recv()
             .expect("self sender is always sent before the actor thread can observe anything else");
         let line = release_line(self_sender.clone());
-        let mut sinks = sinks;
-        for sink in &mut sinks {
+        let (mut sinks, mut parallel_sinks) = (sinks, parallel_sinks);
+        for sink in sinks.iter_mut().chain(&mut parallel_sinks) {
             sink.bind_release_line(&line);
         }
 
         let mut state = DispatcherState {
             active: None,
-            playback: Playback::new(self_sender, Box::new(|_| {})),
+            playback: Playback::new(self_sender.clone(), parallel_done_port(self_sender)),
             hold: TalkHold::new(gate),
             wait_kept: None,
             kanade,
             sinks,
+            parallel_sinks,
             system_vars,
             strict,
         };
@@ -516,6 +587,20 @@ pub fn spawn_dispatcher_with_gate(
     let _ = self_tx_reply.send(tx.clone());
 
     (tx, handle)
+}
+
+/// パラレルの 1 本の終わりを dispatcher 自身の受け箱へ入れる口。
+fn parallel_done_port(inbox: Sender<DispatcherMsg>) -> Box<dyn FnMut(ParallelDone)> {
+    Box::new(move |done| {
+        if inbox.send(DispatcherMsg::ParallelDone(done)).is_err() {
+            tracing::debug!(
+                event = "parallel_done_forward_failed",
+                talk_id = done.talk_id.0,
+                reason = ?done.reason,
+                "dispatcher inbox already closed; dropping ParallelDone"
+            );
+        }
+    })
 }
 
 /// 区切りを解く指示を受け箱へ直に入れる送り口。受け箱は `Close` でだけ止まるので、UI の預かった札が
@@ -542,6 +627,9 @@ mod choice_waiting_tests;
 #[cfg(test)]
 #[path = "dispatcher_hold_tests.rs"]
 mod hold_tests;
+#[cfg(test)]
+#[path = "dispatcher_parallel_tests.rs"]
+mod parallel_tests;
 #[cfg(test)]
 #[path = "dispatcher_release_tests.rs"]
 mod release_tests;

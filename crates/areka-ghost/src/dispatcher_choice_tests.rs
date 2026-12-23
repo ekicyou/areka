@@ -30,11 +30,12 @@ pub(super) fn state_fixture() -> StateFixture {
     StateFixture {
         state: DispatcherState {
             active: None,
-            playback: Playback::new(self_tx, Box::new(|_| {})),
+            playback: Playback::new(self_tx.clone(), parallel_done_port(self_tx)),
             hold: TalkHold::new(None),
             wait_kept: None,
             kanade: kanade_tx,
             sinks: Vec::new(),
+            parallel_sinks: Vec::new(),
             system_vars: test_system_vars(),
             strict: None,
         },

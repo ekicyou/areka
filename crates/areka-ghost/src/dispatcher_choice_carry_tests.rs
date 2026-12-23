@@ -4,6 +4,7 @@
 //! 毎回同じになる。
 
 use super::choice_tests::{StateFixture, state_fixture};
+use super::parallel_tests::Tap;
 use super::strict_tests::hooks;
 use super::*;
 use crate::sink::TalkMeta;
@@ -518,6 +519,42 @@ fn choice_picked_while_the_carried_start_is_held_ends_the_talk_without_waiting()
             "{picked}"
         );
     }
+}
+
+/// 門が開始を持っている間もパラレルの 1 本は始まり、残していた待ち・持っている開始・覚えた選択は変わらない。
+#[test]
+fn parallel_script_starts_while_the_carried_start_is_held_and_touches_none_of_it() {
+    let mut rig = Rig::waiting();
+    let flows = Log::default();
+    rig.fx.state.parallel_sinks = vec![Tap::original("flow", &flows)];
+    rig.answer(Admission::Hold);
+    rig.append(2, r"\CYY\e");
+    rig.fx.feed(pick(2, "b"));
+    assert_eq!(rig.take_log(), ["1:kept", "1:ended"]);
+
+    rig.fx.feed(DispatcherMsg::StartParallel(StartTalk::new(
+        TalkId(3),
+        r"\![parallel]\s[31]\e",
+    )));
+    rig.tick(LATE);
+    assert_eq!(
+        *flows.lock().unwrap(),
+        [
+            "flow script3:begin(ghost,)",
+            "flow script3:s31",
+            "flow script3:end"
+        ]
+    );
+    assert_eq!(rig.take_log(), Vec::<String>::new());
+
+    rig.release_held(2);
+    rig.tick(LATE);
+    rig.tick(LATE * 2);
+    assert_eq!(rig.done_of(2).reason, TalkEndReason::Ended);
+    assert_eq!(
+        rig.take_log(),
+        ["2:begin[a,b]", "2:upcoming", "2:YY", "2:ended"]
+    );
 }
 
 /// 持たれている間に覚えた選択は、その開始が捨てられるか置き換わったら消え、次のトークへ届かない。

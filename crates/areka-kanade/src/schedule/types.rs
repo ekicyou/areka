@@ -22,6 +22,7 @@ pub(crate) enum Input {
         now: TimePoint,
     },
     TalkDone(TalkDone),
+    ParallelDone(crate::talk::ParallelDone),
     CloseRequest {
         reason: CloseReason,
     },

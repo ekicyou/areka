@@ -296,6 +296,7 @@ fn spawned_dispatcher_asks_the_given_gate() {
     let (tx, handle) = spawn_dispatcher_with_gate(
         kanade_tx,
         Vec::new(),
+        Vec::new(),
         test_system_vars(),
         None,
         Some(Box::new(gate)),

@@ -228,6 +228,8 @@ pub enum KanadeMsg {
     ChoiceTimeoutDue { now: TimePoint },
     /// sakura（mock sink 含む）からの再生完了通知。
     TalkDone(crate::talk::TalkDone),
+    /// パラレルの 1 本の流れの終わりの通知（区間では届かない）。
+    ParallelDone(crate::talk::ParallelDone),
     /// 通常 close 指示（OnClose 握手を開始・終了権限は SHIORI 側）。
     CloseRequest { reason: CloseReason },
     /// 強制終了指示（OS シャットダウン・デバッグ）。quit ゲートを迂回し終了系列へ直行。

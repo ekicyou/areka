@@ -77,7 +77,7 @@ impl StartTalk {
 /// kanade → talk 再生系への指示（**順序保存が契約**）。
 ///
 /// # 順序保存（Ordering / delivery）
-/// 3 形は**単一型**であるため単一チャンネルを流れ、送出側が投函した順序が
+/// どの形も**単一型**であるため単一チャンネルを流れ、送出側が投函した順序が
 /// relay ＋ dispatcher の単一 inbox を経て FIFO で保存される。
 /// この順序保存は本型の**契約**であり、下流はこれに依存してよい。
 /// 具体的には、カスケード完了後に同一バッチで
@@ -88,6 +88,8 @@ impl StartTalk {
 pub enum TalkCommand {
     /// talk 起動。
     Start(StartTalk),
+    /// パラレルの 1 本の起動（今の talk を閉じない）。
+    StartParallel(StartTalk),
     /// 選択待ちバリアの解決指示。
     ///
     /// `talk_id` は stale ガード用（現行 slot と不一致なら棄却される）、

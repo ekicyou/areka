@@ -22,7 +22,7 @@ use super::bounded::run_join_bounded;
 /// スレッドは `TalkCommand` の全 Sender drop（＝kanade 停止）で自然終了する。
 ///
 /// # 観測面
-/// - [`commands`](Self::commands): 3 形（`Start`/`ResolveChoice`/`CancelChoice`）の**到着順**の
+/// - [`commands`](Self::commands): 4 形（`Start`/`StartParallel`/`ResolveChoice`/`CancelChoice`）の**到着順**の
 ///   記録列。`TalkCommand` が単一チャンネルを流れることによる FIFO 順序保存を
 ///   観測する面である。
 /// - [`started`](Self::started): 記録列のうち `TalkCommand::Start` の射影。
@@ -80,7 +80,9 @@ pub(super) fn starts_of(commands: &[TalkCommand]) -> Vec<StartTalk> {
         .iter()
         .filter_map(|command| match command {
             TalkCommand::Start(start) => Some(start.clone()),
-            TalkCommand::ResolveChoice { .. } | TalkCommand::CancelChoice { .. } => None,
+            TalkCommand::StartParallel(_)
+            | TalkCommand::ResolveChoice { .. }
+            | TalkCommand::CancelChoice { .. } => None,
         })
         .collect()
 }
@@ -266,10 +268,12 @@ pub fn spawn_mock_sakura_gated(
             let mut index = 0usize;
             // 全 TalkCommand Sender drop（kanade 停止）で recv が Err→ループ終了。
             while let Ok(command) = talk_rx.recv() {
-                // 到着順の記録は 3 形共通（記録より先に副作用を起こさない）。
+                // 到着順の記録はどの形も共通（記録より先に副作用を起こさない）。
                 let start_talk_id = match &command {
                     TalkCommand::Start(start) => Some(start.talk_id),
-                    TalkCommand::ResolveChoice { .. } | TalkCommand::CancelChoice { .. } => None,
+                    TalkCommand::StartParallel(_)
+                    | TalkCommand::ResolveChoice { .. }
+                    | TalkCommand::CancelChoice { .. } => None,
                 };
                 commands_body
                     .lock()
