@@ -19,7 +19,7 @@
 ### Non-Goals
 
 - `*.balloon.defaultsurface`、プロパティ `seriko.defaultsurface` を読む口、無い面の `\s` の扱いそのもの、既定の面に別名を当てること。
-- 差し替えを頼んだ後の失敗から、元のシェルへ戻す道を作ること。
+- 差し替えを頼んだ後の失敗から、元のシェルへ戻す道を作ること（名指しされた窓の後始末だけは行う）。
 - 既定の面の並びを 3 つ以上にすること。
 
 ## Boundary Commitments
@@ -110,7 +110,7 @@ research.md 9 節の番号に対応する。
 - `crates/areka-runtime/src/assets.rs`（702）: `ShellWorldSource::new` に `default_surfaces.clone()` を渡す（478 行）。
 - `crates/areka-runtime/src/frame/scope_add.rs`（633）: `ScopeSources` の欄と、依頼へ写す 1 行をなくす。
 - `crates/areka-runtime/src/lib.rs`（787）: `ScopeSources` を組む所から 1 行をなくす。`naming_defaults()` は変えない。
-- `crates/areka-runtime/src/frame/switch.rs`（937）: `split` が `naming_defaults` を組む（増えるのは数行）。`split` を `run_switch_phase` と同じく、機能 `test-support` の無いビルドでも `frame` の中から見えるようにする。
+- `crates/areka-runtime/src/frame/switch.rs`（937）: `step_committed` の失敗の腕が `settle_after_switch` を呼ぶ（1 行）。`split` が `naming_defaults` を組む（増えるのは数行）。`split` を `run_switch_phase` と同じく、機能 `test-support` の無いビルドでも `frame` の中から見えるようにする。
 - `crates/areka-seriko/src/actor.rs`（791）: `SerikoReplace::Shell` の欄、`Replace` の腕の 1 行、`on_scope_named` へ渡す `resolver`。新しいテストのモジュールの宣言。
 - `crates/areka-seriko/src/actor_scope.rs`（177）: `on_scope_named` が `resolver` を受け、集合をそこから引く。
 - `crates/areka-seriko/src/looper_stage.rs`（243）: `replace_naming_defaults` を足す。`looper.rs`（933）は触らない。
@@ -145,6 +145,7 @@ research.md 9 節の番号に対応する。
 | `read_default_surfaces` | placement | 2 つの `descript.txt` から既定の面を決める | 1.1–1.8, 2.2, 2.3 | `scope_prefixes`・`char_key_scope` (P0) | Service |
 | `ShellWorldSource` | runtime | シェルの面の表と既定の面を 1 組で運ぶ | 2.1, 2.5, 3.1, 3.2, 3.6 | `DefaultSurfaces` (P0) | State |
 | `split` | runtime | 切り替えの資産から seriko への依頼を組む | 3.1–3.3 | `naming_defaults` (P0) | — |
+| `step_committed` の失敗の腕 | runtime | 途中に名指しされた窓の後始末をする | 3.3, 3.7 | `settle_after_switch` (P0) | — |
 | `on_scope_named` | seriko | 名指しで出す面を選ぶ | 2.1, 2.4, 3.2–3.4, 3.7 | `SurfaceResolver::fallback` (P0) | State |
 
 ### areka-placement
@@ -270,7 +271,11 @@ sequenceDiagram
 
 ### 差し替えを頼んだ後の失敗
 
-`commit` が依頼を送った後に、返信のどれかが失敗か送り手の脱落なら、`step_committed` は `error!(skin_switch_failed, stage=attach)` を残して戻る（`frame/switch.rs:548-561`）。後始末は 1 つも走らない。この spec はこの作りを変えない。残る値は次のとおりで、対応表 383 行の直しの材料にする。
+`commit` が依頼を送った後に、返信のどれかが失敗か送り手の脱落なら、`step_committed` は `error!(skin_switch_failed, stage=attach)` を残して戻る（`frame/switch.rs:548-561`）。今は後始末が 1 つも走らない。
+
+この設計は、失敗の腕で戻る前に、後始末の最後の段 `scope_add::settle_after_switch(wiring, seat, world, None)` だけを呼ぶ（2026-12-23 の設計の話し合いで承認）。途中に名指しされた 3 人目以降の窓を元のシェルの材料で頼み、預かった面の指令をその作成待ちへ移し、seriko に面を出し直させる。`declared` を渡さないので、新しいシェルの `char<n>.` の窓は足さない。シェルとバルーンのどちらの切り替えでも同じに呼ぶ。元のシェルへ戻す道ではない。呼ばないと、窓だけができて面の指令が当たらず、違う番号の `\s` が来るまで空のままになる（要件 3.3 に合わない）。
+
+残る値は次のとおりで、対応表 383 行の直しの材料にする。
 
 | 物 | 失敗の後 | 根拠 |
 |---|---|---|
@@ -292,10 +297,10 @@ sequenceDiagram
 | 標準の位置の材料・置き方・重なり順・窓の組・動かせない指定・バルーンの連動 | 元のまま | 同 724-780・595 |
 | 窓の顔ぶれ | 元のまま（外しも足しもしない） | 同 579・600 |
 | 今のシェルのフォルダ（更新の対象・メニューの印）・記憶 `LastShell`・`OnShellChanged` | 元のまま。イベントは送らない | 同 781-803 |
-| 途中に届いた、窓の無いスコープ宛ての指令（`committed_held`） | 当てられずに残り、次の切り替えの確定で捨てられる | `scope_add.rs:120-133,534` |
+| 途中に届いた、窓の無いスコープ宛ての指令（`committed_held`） | 作成待ちへ移り、窓ができたときに当たる（この設計。今は当てられずに残り、次の切り替えの確定で捨てられる） | `scope_add.rs:120-133,603` |
 
-- **失敗の後に 3 人目以降を名指しすると**: 窓は元のシェルの面の表と既定の面の大きさで作られ、面の番号は新しいシェルで選ばれる。元のシェルにもその番号が在れば、元のシェルの絵が出る。無ければ合成の失敗の記録が残り、絵は出ない。次の `\s` でも同じになる。
-- **途中に名指しされていた 3 人目以降**: 窓は次のフレームに元のシェルで作られるが、選んだ面の指令は当てられない。seriko は面を出したつもりでいるので、違う番号の `\s` が来るまで絵が出ない。
+- **失敗の後に 3 人目以降を名指しすると**: 窓は元のシェルの面の表と既定の面の大きさで作られ、面の番号は新しいシェルで選ばれる。元のシェルにもその番号が在れば、元のシェルの絵が出る。無ければ絵は出ず、`error!` が 1 件残る（`areka-emo-present/src/presenter/show.rs:163`）。元のシェルに在る番号の `\s` が来れば、その絵が出る。
+- **途中に名指しされていた 3 人目以降**: 上と同じになる。窓は元のシェルで作られ、預かった指令と出し直しが当たる。
 - **送り手の脱落で失敗したとき**: 荷物が置き場に無ければ、窓の絵は全部元のまま、seriko だけが新しくなる。seriko が止まったのなら、その後の `\s` も名指しも効かない。世代の違う荷物は置き場に残り、送り手も生きているので、それだけでは失敗にならない（`adapter.rs:192-197`）。
 - **直り方**: 次のシェルの切り替えか読み直しが成功すれば、上の全部がそのシェルの値にそろう。
 - **起きる条件**: 荷物のスコープの表示対象が登録されていない（`apply_replace` が失敗を返すのはこのときだけ）・荷物が置き場に無い・seriko が止まった、のどれかで、どれも結線の誤りか異常終了である。絵が読めないなどの失敗は、頼む前の資産づくりで決まる。
@@ -322,7 +327,7 @@ sequenceDiagram
 | 2.5 | ゴーストごとに決める | 席ごとの `RuntimeWiring` と seriko | 共有の値を持たない | — |
 | 3.1 | 切り替えで決め直す | `build_shell` | `&source.shell_kv` | — |
 | 3.2 | 足す窓も新しい値 | `ShellWorldSource`・`SerikoReplace::Shell` | `swap_shell_sources`・`replace_naming_defaults` | 途中の名指し |
-| 3.3 | 途中の名指しも新しい値 | `on_scope_named` | `resolver.fallback()` | 途中の名指し |
+| 3.3 | 途中の名指しも新しい値 | `on_scope_named`・`step_committed` の失敗の腕 | `resolver.fallback()`・`settle_after_switch` | 途中の名指し・失敗の節 |
 | 3.4 | 在る面は替えない | `fall_back_shell_surfaces`（変えない） | `decide` の `Keep` | — |
 | 3.5 | 読み直しで決め直す | `build_shell`・`prepare_stages_for_shell` | 読み直しも同じ関数を通る | — |
 | 3.6 | 頼む前の失敗では替えない | `step_waiting`・`commit`（変えない） | — | 失敗の節 |
@@ -357,7 +362,7 @@ sequenceDiagram
 |---|---|
 | 459（既定の面が指す面がシェルに無いとき） | 既定の面は、シェルの `descript.txt` → ゴーストの `descript.txt` → 組み込みの順に決まると書く。ukadoc の「シェル側に書かれていればシェル側が優先され、書かれていなければゴースト側の値が使われる。」を、`https://ukatech.shillest.net/ukadoc-spec/descript_shell.html#sakura.seriko.defaultsurface` を付けて引く。シェルの値が指す面が無いときも、ゴーストの値は試さず組み込みの面へ落とす。完了 `descript-window-keys` の要件 1.6・1.7 を、ukadoc の書き方が変わったので改めたと書く。シェルに値を書いたゴーストでは、起動の位置が前の版と変わりうることも書く。定義点に `read_default_surfaces` を足し、出どころに `shell-descript-default-surface` を足す |
 | 463（読めない値） | 既定の面の側を「その鍵を書かれていないものとして次の鍵へ進む（シェルの正典の綴り → シェルの別名 → ゴーストの正典の綴り → ゴーストの別名 → 組み込み）」に替える。記録は読めない鍵ごとに 1 件で、欄 `source` がファイルを示す。定義点の `insert_readable` を `read_default_surface` に替える。動かせない指定の側は変えない |
-| 383（切替の途中で失敗したとき） | 失敗を 2 つに分ける。差し替えを頼む前（`stage=build`・取りやめ）は、元のまま続ける。頼んだ後（`stage=attach`）は戻す道が無いと書き、「差し替えを頼んだ後の失敗」の表を要約する。新しくなる物は、別名・着せ替え・動く絵の表・名指しと `\s` の既定の面・置き換えの届いた窓の絵。元のまま残る物は、文字の層の箱・カーソル・位置の材料・窓を足す材料・今のシェルの記録。イベントと記憶が 0 件であることは残す。バルーンの分も 1 文で書く |
+| 383（切替の途中で失敗したとき） | 失敗を 2 つに分ける。差し替えを頼む前（`stage=build`・取りやめ）は、元のまま続ける。頼んだ後（`stage=attach`）は戻す道が無いと書き、「差し替えを頼んだ後の失敗」の表を要約する。新しくなる物は、別名・着せ替え・動く絵の表・名指しと `\s` の既定の面・置き換えの届いた窓の絵。元のまま残る物は、文字の層の箱・カーソル・位置の材料・窓を足す材料・今のシェルの記録。イベントと記憶が 0 件であることは残す。失敗の後に名指しした 3 人目以降の絵が出ない場合について、起きる条件（結線の誤りか異常終了で、選んだ番号が元のシェルに無いとき）・見え方（窓は在るが空で、`error!` が 1 件残る）・元に戻る方法（元のシェルに在る面の `\s`、または次の切り替えか読み直しの成功）を書く。バルーンの分も 1 文で書く |
 
 `seriko-missing-surface-default` が 459 行の次に足す行は、「既定の面の並び」を引くだけなので直さない。完了した `descript-window-keys` の文書は書き換えない（要件 4.7）。
 
@@ -379,7 +384,7 @@ sequenceDiagram
 | 値が読めない | 次の鍵へ進む | `warn!(descript_value_unreadable)`。鍵ごとに 1 件 |
 | 既定の面がシェルに無い | 組み込みの面へ落とす（今と同じ） | `default_surface_missing`・`shell_switch_surface_fell_back`（今と同じ） |
 | 名指しの候補がどれも無い | 面を出さない（今と同じ） | 今の `warn!` |
-| 頼んだ後の失敗 | 「差し替えを頼んだ後の失敗」の表のとおり | 今の `error!(skin_switch_failed, stage=attach)` |
+| 頼んだ後の失敗 | 「差し替えを頼んだ後の失敗」の表のとおり。途中に名指しされた窓の後始末だけを行う | 今の `error!(skin_switch_failed, stage=attach)`。選んだ面が元のシェルに無ければ、表示の層の `error!` が 1 件 |
 
 ## Testing Strategy
 
@@ -421,6 +426,7 @@ sequenceDiagram
 - `a_failed_replacement_moves_only_the_seriko_side`: 頼んだ後の返信を失敗させる。名指しの番号は新しいシェル、依頼の材料は元のシェルになる（3.7 と対応表 383 行の根拠）。
 
 - `a_scope_named_while_committed_gets_the_new_surface_on_its_new_window`: `Committed` の間にスコープ 2 を名指しし、後始末の後の作成待ちが、新しい番号の指令を持つ（3.3）。
+- `a_failed_replacement_still_finishes_the_scope_named_meanwhile`: `Committed` の間に名指しし、返信を失敗させる。窓が元の材料で頼まれ、預かった指令が作成待ちに在る。選んだ番号が元のシェルに在れば出て、無ければ `error!` が 1 件残ることを、`Rig::deliver_real` で届けて見る（3.3, 3.7, 4.6 の根拠）。
 - `the_added_window_is_measured_with_the_new_default`: 今の `Rig::deliver_real` で組み立ての結果を届け、足した窓の大きさが新しいシェルの既定の面の大きさになる（3.2, 4.2）。
 
 往復のテストは、1 回ごとに作成待ちを届けるか取り消す。残したまま次へ進むと、`ensure_scope` が早く戻り、2 回目の依頼が出ない。
@@ -443,14 +449,14 @@ sequenceDiagram
 |---|---|---|---|---|
 | 1 | シェルの値が読めない（`abc`・空・`-1`）とき、SSP はどの値を使うか | 次の鍵の値（ゴーストに書いてあればその値） | `read_default_surfaces` の決め方。要件 1.5 とその節のテスト、§8 の 463 行 | 無い |
 | 2 | シェルの `char0.` とゴーストの `sakura.` が両方在るとき、どちらが勝つか | シェルの `char0.` | `read_default_surfaces` の見る順。要件 1.3 とそのテスト | 無い |
-| 3 | シェルの値が無い面を指すとき、読み直しの後に出るのはゴーストの値の面か、面 0 か | 面 0。違っても直すとは限らず、開発者に示して決める | 直すなら、`DefaultSurfaces` が 1 つの番号でなく並びを持つ形にする。`fallback_candidates` と、番号 1 つから並びを組み直す `frame/attach.rs:298` も直す。`ScopeAssets.initial_surface_id` では足りなくなる | 窓と seriko へ運ぶ道は変わらない。値の型と、並びを受けるテストが変わる |
+| 3 | シェルの値が無い面を指すとき、読み直しの後に出るのはゴーストの値の面か、面 0 か | 面 0。違っても直すとは限らない。違ったら、実装を先へ進める前に開発者に示して決める | 直すなら、`DefaultSurfaces` が 1 つの番号でなく並びを持つ形にする。`fallback_candidates` と、番号 1 つから並びを組み直す `frame/attach.rs:298` も直す。`ScopeAssets.initial_surface_id` では足りなくなる | 窓と seriko へ運ぶ道は変わらない。値の型と、並びを受けるテストが変わる |
 | 4 | 変える前の、上のコマンドの結果 | 全部通る | 赤が在れば名前を控え、この spec の赤と分ける | 無い |
 
 測り方は要件の「まだ確かめていない事」のとおり。SSP の環境に置いた写しの `descript.txt` を書き換え、1 と 2 は `currentghost.scope(0).seriko.defaultsurface` を、3 は読み直しの後の `currentghost.scope(0).surface.num` も読む。
 
 ## Open Questions / Risks
 
-- **着地の順**: `seriko-missing-surface-default` の前に実装すると、名指しの集合の持ち方が仮の形になる。順を守ることを第一とする。
-- **頼んだ後の失敗の後の名指し**: 窓は元のシェル、番号は新しいシェルになり、絵が出ないことがある。要件 3.7 が決めた範囲の結果で、対応表に書いて閉じる。戻す道を作るには、`commit` の前の定義を seriko と UI の両方で控える必要があり、起きる条件のまれさに合わない。
+- **着地の順**: `seriko-missing-surface-default` の前に実装すると、名指しの集合の持ち方が仮の形になる。`seriko-missing-surface-default` を先に実装すると決めた（2026-12-23 の設計の話し合い）。
+- **頼んだ後の失敗の後の名指し**: 窓は元のシェル、番号は新しいシェルになり、絵が出ないことがある。要件 3.7 が決めた範囲の結果で、対応表に書いて閉じる。戻す道を作るには、`commit` の前の定義を seriko と UI の両方で控える必要があり、起きる条件のまれさに合わない（2026-12-23 の設計の話し合いで承認）。
 - **頼む直前の名指し**: seriko が `Replace` の前に選んだ面の指令が、`commit` の後に UI へ届くと、前のシェルの番号のまま新しい窓へ当たる。頼む前の名指しなので要件 3.3 の外で、今も同じ作りである。1 フレームの中の短い間だけなので、制限として残す。
 - **窓が増える**: シェルに `char2.seriko.defaultsurface` だけを書いても 3 人目の窓が作られる。`declared_scopes` の今の決まりで、この spec は変えない。
