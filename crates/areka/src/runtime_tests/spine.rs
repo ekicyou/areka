@@ -553,6 +553,7 @@ impl SpineHarness {
             sample.folder().to_path_buf(),
             ShioriWiring::Custom(connect),
             sinks,
+            Vec::new(),
             None,
             TickerMode::Disabled,
         );

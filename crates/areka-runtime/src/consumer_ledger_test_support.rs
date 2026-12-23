@@ -77,6 +77,8 @@ pub fn samples() -> Vec<(&'static str, Option<&'static str>, Vec<&'static str>)>
         ("updateother", None, vec!["--balloon=B", "--shell=S"]),
         // areka-sakura の compile_choice_timeout_tests.rs
         ("set", Some("choicetimeout"), vec!["choicetimeout", "5000"]),
+        // areka-sakura の compile_parallel_tests.rs の印
+        (areka_kanade::talk::PARALLEL_COMMAND, None, vec!["1"]),
         // areka-ghost の prop_sink.rs の boot_count_carrier_is_persisted
         (PROP_SET_CUE_NAME, None, vec!["areka.boot.count", "1"]),
         // talk_lifecycle_signals_tests.rs の待ち時間の指定

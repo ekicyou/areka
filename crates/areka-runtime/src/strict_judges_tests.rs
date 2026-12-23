@@ -8,12 +8,13 @@ use super::{ArekaStrictJudges, production};
 #[test]
 fn command_handled_follows_the_canonical_ledger() {
     let judges = ArekaStrictJudges::canonical();
-    let rows: [(&str, Option<&str>, bool); 6] = [
+    let rows: [(&str, Option<&str>, bool); 7] = [
         ("move", None, true),
         // 印 `\![*]`・`%*` は文字の層が拾う。
         (areka_parsers::sakura::MARKER_COMMAND, None, true),
         ("set", Some("zorder"), true),
         ("open", Some("readme"), true),
+        (areka_kanade::talk::PARALLEL_COMMAND, Some("1"), true),
         ("open", Some("nosuchthing"), false),
         ("nosuchcommand", None, false),
     ];

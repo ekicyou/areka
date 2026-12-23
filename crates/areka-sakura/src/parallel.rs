@@ -37,7 +37,7 @@ pub enum ParallelFault {
 }
 
 /// 流れで当てる `\!` の、名前と引数の頭（後ろの引数は見ない）。
-const APPLIED_COMMANDS: &[&[&str]] = &[
+pub const APPLIED_COMMANDS: &[&[&str]] = &[
     &["bind"],
     &["bind-noevent"],
     &["anim"],

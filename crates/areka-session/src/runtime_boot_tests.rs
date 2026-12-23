@@ -46,12 +46,13 @@ use sample_ghost_kit::SampleRoot;
 struct Rig {
     sources: CueSinkSources,
     _present_rx: areka_actor::RetainedReceiver<PresentCommand>,
-    _move_rx: Receiver<areka_runtime::move_cue::PositionCue>,
-    _lifecycle_rx: Receiver<areka_runtime::talk_lifecycle::TalkLifecycleSignal>,
-    _zorder_rx: Receiver<areka_runtime::zorder_cue::ZOrderDirective>,
+    move_rx: Receiver<areka_runtime::move_cue::PositionCue>,
+    lifecycle_rx: Receiver<areka_runtime::talk_lifecycle::TalkLifecycleSignal>,
+    zorder_rx: Receiver<areka_runtime::zorder_cue::ZOrderDirective>,
     /// 常に手前の線の受信端（窓の側が 1 度だけ作る・読み直しで組み直した受け口も同じ線へ送る）。
     window_state_rx: Receiver<areka_runtime::window_state_cue::WindowStateDirective>,
     scope_rx: Receiver<areka_runtime::scope_cue::ScopeNamed>,
+    seriko: areka_actor::ActorHandle,
     _text: Box<dyn std::any::Any>,
     _runtime: Rc<RefCell<TextLayerRuntime>>,
 }
@@ -63,7 +64,7 @@ fn rig() -> Rig {
     )));
     let (text, text_pump) = spawn_emo_text(Rc::clone(&runtime));
     let (present_tx, present_rx) = areka_actor::retained_channel::<PresentCommand>();
-    let (surface, _seriko) = spawn_seriko(
+    let (surface, seriko) = spawn_seriko(
         SurfaceResolver::new(BTreeMap::new()),
         areka_seriko::DefaultBinds::uniform(areka_emo_compose::BindSet::default()),
         BindResolver::empty(),
@@ -89,11 +90,12 @@ fn rig() -> Rig {
             scope_tx,
         },
         _present_rx: present_rx,
-        _move_rx: move_rx,
-        _lifecycle_rx: lifecycle_rx,
-        _zorder_rx: zorder_rx,
+        move_rx,
+        lifecycle_rx,
+        zorder_rx,
         window_state_rx,
         scope_rx,
+        seriko,
         _text: Box::new(text_pump),
         _runtime: runtime,
     }
@@ -257,6 +259,7 @@ fn runtime_boot_options_carry_strict_judges() {
         ShioriWiring::Helper {
             helper_dir: PathBuf::from("runtime_boot_tests/使わない/helper"),
         },
+        Vec::new(),
         Vec::new(),
         None,
         TickerMode::Disabled,
@@ -455,3 +458,7 @@ mod script_security_e2e;
 // 台本の `\![open,readme]` を起動の道で偽の OS まで通すテスト。
 #[path = "readme_script_e2e_tests.rs"]
 mod readme_script_e2e;
+
+// パラレルの流れに複製する受け口の列のテスト（同じ束と起動の足場を借りる）。
+#[path = "runtime_boot_parallel_tests.rs"]
+mod parallel;
