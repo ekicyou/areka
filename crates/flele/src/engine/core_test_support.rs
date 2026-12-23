@@ -248,18 +248,38 @@ impl Rig {
         id
     }
 
-    pub(super) fn stop(&mut self, id: SoundId) -> Result<(), Error> {
+    fn ask(&mut self, command: impl FnOnce(ReplySender<()>) -> Command) -> Result<(), Error> {
         let (sender, answer) = channel();
-        let reply = ReplySender(sender);
-        self.send(Msg::Command(Command::Stop { id, reply }));
+        self.send(Msg::Command(command(ReplySender(sender))));
         answer.try_recv().unwrap()
     }
 
+    pub(super) fn stop(&mut self, id: SoundId) -> Result<(), Error> {
+        self.ask(|reply| Command::Stop { id, reply })
+    }
+
+    pub(super) fn pause(&mut self, id: SoundId) -> Result<(), Error> {
+        self.ask(|reply| Command::Pause { id, reply })
+    }
+
+    pub(super) fn resume(&mut self, id: SoundId) -> Result<(), Error> {
+        self.ask(|reply| Command::Resume { id, reply })
+    }
+
+    pub(super) fn set_volume(&mut self, id: SoundId, volume: f32) -> Result<(), Error> {
+        self.ask(|reply| Command::SetVolume { id, volume, reply })
+    }
+
+    pub(super) fn set_rate(&mut self, id: SoundId, rate: f32) -> Result<(), Error> {
+        self.ask(|reply| Command::SetRate { id, rate, reply })
+    }
+
+    pub(super) fn set_balance(&mut self, id: SoundId, balance: f32) -> Result<(), Error> {
+        self.ask(|reply| Command::SetBalance { id, balance, reply })
+    }
+
     pub(super) fn fade(&mut self, id: SoundId, fade: Fade) -> Result<(), Error> {
-        let (sender, answer) = channel();
-        let reply = ReplySender(sender);
-        self.send(Msg::Command(Command::Fade { id, fade, reply }));
-        answer.try_recv().unwrap()
+        self.ask(|reply| Command::Fade { id, fade, reply })
     }
 
     /// 伝言を 1 つ渡し、それが起こした伝言も全部渡してから、音量を書く。
@@ -311,6 +331,25 @@ impl Rig {
         let probe = outputs.attached.last().expect("no output is attached");
         probe.lock().unwrap().ops.clone()
     }
+}
+
+/// どの値も、voice を始める前か `flush` の終わりまでに効いていて、空の組が無い。
+#[track_caller]
+pub(super) fn assert_committed(ops: &[Op]) {
+    let mut waiting = false;
+    for op in ops {
+        match op {
+            Op::Commit => assert!(std::mem::take(&mut waiting), "an empty commit"),
+            Op::Start(_) => assert!(!waiting, "started before the commit"),
+            Op::SetVoiceGain { .. }
+            | Op::SetVoiceMatrix { .. }
+            | Op::SetVoiceRatio { .. }
+            | Op::SetBusGain { .. }
+            | Op::SetMasterGain(_) => waiting = true,
+            _ => {}
+        }
+    }
+    assert!(!waiting, "not committed");
 }
 
 pub(super) fn ended(id: SoundId, time: i64, reason: EndReason) -> Notice {

@@ -35,6 +35,29 @@ pub(crate) enum Command {
         id: SoundId,
         reply: ReplySender<()>,
     },
+    Pause {
+        id: SoundId,
+        reply: ReplySender<()>,
+    },
+    Resume {
+        id: SoundId,
+        reply: ReplySender<()>,
+    },
+    SetVolume {
+        id: SoundId,
+        volume: f32,
+        reply: ReplySender<()>,
+    },
+    SetRate {
+        id: SoundId,
+        rate: f32,
+        reply: ReplySender<()>,
+    },
+    SetBalance {
+        id: SoundId,
+        balance: f32,
+        reply: ReplySender<()>,
+    },
     Fade {
         id: SoundId,
         fade: Fade,

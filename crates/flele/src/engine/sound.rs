@@ -5,13 +5,14 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use super::core::Core;
+use super::finish::Taper;
 use super::gain::{Ramp, Written, voice_gain};
 use super::limits::MAX_OPEN_SOUNDS;
 use super::routing::output_matrix;
 use crate::output::{Output, OutputError, OutputFormat, VoiceId, VoiceSpec};
 use crate::reader::SourceInfo;
 use crate::stream::{Block, OpenRequest, ReaderLink};
-use crate::types::{Bus, EndReason, Fade, FailureKind, Notice, PlayRequest, SoundId};
+use crate::types::{Bus, EndReason, Error, Fade, FailureKind, Notice, PlayRequest, SoundId};
 
 /// 先に作っておくブロックの数（約 400 ミリ秒）。
 const PREFETCH_BLOCKS: u32 = 8;
@@ -20,7 +21,7 @@ const PREFETCH_BLOCKS: u32 = 8;
 pub(super) struct SoundEntry {
     pub(super) bus: Bus,
     pub(super) path: PathBuf,
-    /// 鳴らす命令を処理した時刻。
+    /// 鳴らす命令（一時停止で始めた音は、最初の再開）を処理した時刻。
     pub(super) requested_at: i64,
     pub(super) volume: Ramp,
     /// `volume` の動きが終わったら止める。
@@ -30,6 +31,10 @@ pub(super) struct SoundEntry {
     pub(super) rate: f32,
     pub(super) balance: f32,
     pub(super) paused: bool,
+    /// 一時停止を頼まれて、voice を止める前に絞っている。
+    pub(super) taper: Option<Taper>,
+    /// voice を始めたことがある。
+    pub(super) started: bool,
     pub(super) link: Box<dyn ReaderLink>,
     /// ファイルを開くまでは `None`。ブロックは、開いた後にだけ届く。
     pub(super) source: Option<SourceInfo>,
@@ -61,6 +66,8 @@ impl SoundEntry {
             rate: request.rate,
             balance: request.balance,
             paused: request.paused,
+            taper: None,
+            started: false,
             link,
             source: None,
             voice: None,
@@ -69,9 +76,17 @@ impl SoundEntry {
         }
     }
 
-    /// 鳴っている（一時停止でない）音の voice。
+    /// 動いている voice。一時停止を頼まれた音も、絞り終えるまでは動いている。
     pub(super) fn playing(&self) -> Option<VoiceId> {
-        self.voice.filter(|_| !self.paused)
+        self.voice.filter(|_| !self.paused || self.taper.is_some())
+    }
+
+    pub(super) fn pause(&mut self) {
+        // もう絞っているなら、始めからやり直さない。
+        if !self.paused {
+            self.taper = self.playing().map(|_| Taper::default());
+            self.paused = true;
+        }
     }
 
     pub(super) fn fade(&mut self, fade: Fade, now: i64) {
@@ -81,13 +96,18 @@ impl SoundEntry {
         self.stop_at_end = fade.stop_at_end;
     }
 
-    /// 今の値で voice を作るときの値。書いた値は次の区切りで効くので、音量はその時刻の値にする。
+    /// 絞らずに始める大きさ。書いた値は次の区切りで効くので、その時刻の値にする。
+    fn first_gain(&self, format: &OutputFormat, now: i64) -> f32 {
+        voice_gain(self.volume.value(now + format.quantum), false)
+    }
+
+    /// 今の値で voice を作るときの値。
     fn voice_spec(&self, source: &SourceInfo, format: &OutputFormat, now: i64) -> VoiceSpec {
         VoiceSpec {
             bus: self.bus,
             sample_rate: source.sample_rate,
             channels: source.channels.count,
-            gain: voice_gain(self.volume.value(now + format.quantum), false),
+            gain: self.first_gain(format, now),
             matrix: output_matrix(&source.channels, format, self.balance),
             ratio: self.rate / 100.0,
         }
@@ -126,7 +146,20 @@ impl SoundEntry {
         self.written = Written::new(spec.gain);
         self.submit(voice, block, output)?;
         if !self.paused {
-            output.start(voice)?;
+            self.start(id, voice, output, now)?;
+        }
+        Ok(())
+    }
+
+    fn start(
+        &mut self,
+        id: SoundId,
+        voice: VoiceId,
+        output: &mut dyn Output,
+        now: i64,
+    ) -> Result<(), OutputError> {
+        output.start(voice)?;
+        if !std::mem::replace(&mut self.started, true) {
             tracing::debug!(
                 sound = id.0,
                 path = %self.path.display(),
@@ -135,6 +168,25 @@ impl SoundEntry {
             );
         }
         Ok(())
+    }
+
+    /// 割り振りの行列を出力へ書く。効かせるのは呼び手。
+    fn apply_routing(&self, voice: VoiceId, output: &mut dyn Output) {
+        if let Some(source) = &self.source {
+            let matrix = output_matrix(&source.channels, &output.format(), self.balance);
+            output.set_voice_matrix(voice, &matrix);
+        }
+    }
+
+    /// 入れてあるブロックが無くなって音が途切れたことを、1 回だけ記録する。
+    fn log_underrun(&mut self, id: SoundId) {
+        if !std::mem::replace(&mut self.underrun_logged, true) {
+            tracing::warn!(
+                sound = id.0,
+                path = %self.path.display(),
+                "[mixer] the audio could not be read in time and was interrupted"
+            );
+        }
     }
 }
 
@@ -167,13 +219,70 @@ impl Core {
         }
     }
 
+    /// 止めた所から続ける。まだ鳴らしていない音は、本来の大きさで始める。
+    pub(super) fn resume(&mut self, id: SoundId) -> Result<(), Error> {
+        if !self.sound_mut(id)?.paused {
+            return Ok(());
+        }
+        // voice を始めるとすぐに鳴るので、系統とマスターの大きさは、その前に効かせておく。
+        self.write_idle_levels();
+        let (Some(sound), Some(output)) = (self.sounds.get_mut(&id), &mut self.output) else {
+            return Ok(());
+        };
+        sound.paused = false;
+        if !sound.started {
+            sound.requested_at = self.now;
+        }
+        let tapering = sound.taper.take().is_some();
+        let Some(voice) = sound.voice else {
+            return Ok(());
+        };
+        if sound.queue.is_empty() {
+            sound.log_underrun(id);
+        }
+        if tapering {
+            return Ok(());
+        }
+        let gain = if sound.started {
+            0.0
+        } else {
+            sound.first_gain(&output.format(), self.now)
+        };
+        output.set_voice_gain(voice, gain);
+        sound.written = Written::new(gain);
+        output.commit();
+        self.uncommitted = false;
+        if let Err(error) = sound.start(id, voice, &mut **output, self.now) {
+            self.output_failed(id, &error);
+        }
+        Ok(())
+    }
+
+    pub(super) fn set_rate(&mut self, id: SoundId, rate: f32) -> Result<(), Error> {
+        let sound = self.sound_mut(id)?;
+        sound.rate = rate;
+        if let (Some(voice), Some(output)) = (sound.voice, &mut self.output) {
+            output.set_voice_ratio(voice, rate / 100.0);
+            self.uncommitted = true;
+        }
+        Ok(())
+    }
+
+    pub(super) fn set_balance(&mut self, id: SoundId, balance: f32) -> Result<(), Error> {
+        self.sound_mut(id)?.balance = balance;
+        if let (Some(sound), Some(output)) = (self.sounds.get(&id), &mut self.output)
+            && let Some(voice) = sound.voice
+        {
+            sound.apply_routing(voice, &mut **output);
+            self.uncommitted = true;
+        }
+        Ok(())
+    }
+
     pub(super) fn receive_block(&mut self, id: SoundId, block: Arc<Block>) {
         // voice を始めるとすぐに鳴るので、系統とマスターの大きさは、その前に効かせておく。
-        if self.write_idle_levels()
-            && let Some(output) = &mut self.output
-        {
-            output.commit();
-        }
+        self.write_idle_levels();
+        self.commit();
         let (Some(sound), Some(output)) = (self.sounds.get_mut(&id), &mut self.output) else {
             return;
         };
@@ -200,7 +309,15 @@ impl Core {
     }
 
     pub(super) fn block_ended(&mut self, voice: VoiceId, seq: u64, time: i64) {
-        let Some(id) = self.owner(voice) else { return };
+        let Some(id) = self.owner(voice) else {
+            // 絞っている voice は、音が終わった後もブロックを鳴らす。
+            if let Some(output) = &mut self.output
+                && self.tapering.iter().any(|tapering| tapering.voice == voice)
+            {
+                output.block_done(voice, seq);
+            }
+            return;
+        };
         let (Some(sound), Some(output)) = (self.sounds.get_mut(&id), &mut self.output) else {
             return;
         };
@@ -215,13 +332,8 @@ impl Core {
         }
         if block.last {
             self.finish(id, time, EndReason::Completed);
-        } else if sound.queue.is_empty() && !sound.paused && !sound.underrun_logged {
-            sound.underrun_logged = true;
-            tracing::warn!(
-                sound = id.0,
-                path = %sound.path.display(),
-                "[mixer] the audio could not be read in time and was interrupted"
-            );
+        } else if sound.queue.is_empty() && !sound.paused {
+            sound.log_underrun(id);
         }
     }
 }

@@ -3,7 +3,6 @@ use tracing::Level;
 
 use super::*;
 use crate::engine::core_test_support::*;
-use crate::engine::gain::Ramp;
 use crate::output::silent::Op;
 use crate::output::{VoiceId, VoiceSpec};
 use crate::types::{Bus, FadeIn, PlayRequest};
@@ -148,11 +147,11 @@ fn a_late_fade_in_starts_at_the_volume_of_that_moment() {
 fn values_changed_while_loading_are_used_to_create_the_voice() {
     let mut rig = Rig::new();
     let id = rig.play(request(), held(&[50]));
-    let sound = rig.core.sounds.get_mut(&id).unwrap();
-    sound.volume = Ramp::fixed(25.0);
-    sound.rate = 50.0;
-    sound.balance = -100.0;
-    sound.paused = true;
+    assert_eq!(rig.set_volume(id, 25.0), Ok(()));
+    assert_eq!(rig.set_rate(id, 50.0), Ok(()));
+    assert_eq!(rig.set_balance(id, -100.0), Ok(()));
+    assert_eq!(rig.pause(id), Ok(()));
+    assert_eq!(rig.ops(), []);
     rig.deliver(id, 1);
 
     let (voice, spec) = created(&rig).remove(0);
@@ -274,20 +273,4 @@ fn a_sound_that_is_supplied_in_time_logs_no_underrun() {
     });
     assert_eq!(at_level(&logs, Level::DEBUG).len(), 1);
     assert_eq!(at_level(&logs, Level::WARN).len(), 0);
-}
-
-#[test]
-fn running_out_of_blocks_while_paused_is_not_an_underrun() {
-    let mut rig = Rig::new();
-    let audio = Audio {
-        delivered: 1,
-        ..Audio::new(&[50, 50])
-    };
-    let id = rig.play(request(), audio);
-    let ((), logs) = capture(|| {
-        rig.core.sounds.get_mut(&id).unwrap().paused = true;
-        rig.run_until(T0 + 60 * MS);
-    });
-    assert_eq!(rig.core.sounds[&id].queue.len(), 0);
-    assert_eq!(logs.len(), 0);
 }

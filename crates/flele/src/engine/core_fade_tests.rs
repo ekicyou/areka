@@ -267,6 +267,7 @@ fn a_fade_out_stops_the_sound_at_the_end_of_the_fade() {
                 let case = format!("{state:?} at {at} for {duration} late {late}");
                 assert_eq!(rig.notices(), [stopped], "{case}");
                 assert_eq!(rig.core.sounds.len(), 0, "{case}");
+                rig.run_until(rig.now + 50 * MS);
                 assert_eq!(rig.core.next_deadline(), None, "{case}");
                 rig.run_until(T0 + 3_000 * MS);
                 assert_eq!(rig.notices(), [], "{case}");

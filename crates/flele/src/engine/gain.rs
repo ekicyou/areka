@@ -7,6 +7,7 @@ mod tests;
 use std::collections::BTreeMap;
 
 use super::core::Core;
+use super::finish::Tapering;
 use super::sound::SoundEntry;
 use crate::output::Output;
 use crate::status::BusStatus;
@@ -155,71 +156,78 @@ impl Level {
         }
     }
 
-    fn is_idle(&self, sounds: &BTreeMap<SoundId, SoundEntry>) -> bool {
+    fn is_idle(&self, sounds: &BTreeMap<SoundId, SoundEntry>, tapering: &[Tapering]) -> bool {
         !sounds
             .values()
-            .any(|sound| sound.playing().is_some() && self.bus.is_none_or(|bus| bus == sound.bus))
+            .filter(|sound| sound.playing().is_some())
+            .map(|sound| sound.bus)
+            .chain(tapering.iter().map(|voice| voice.bus))
+            .any(|playing| self.bus.is_none_or(|bus| bus == playing))
     }
 }
 
 impl Core {
-    /// 音・系統・マスターの大きさのうち、変わった物を書いて、一緒に効かせる。
+    /// 絞り終えた voice を片付け、音・系統・マスターの大きさのうち、変わった物を書いて、一緒に効かせる。
     ///
     /// 受け口に届いていた伝言を全部処理した後に、1 回だけ呼ぶ。
     pub(crate) fn flush(&mut self, now: i64) {
-        let mut wrote = self.write_idle_levels();
+        let now = self.now.max(now);
+        let new_quantum = std::mem::take(&mut self.ticked);
+        self.settle_tapers(new_quantum, now);
+        self.write_idle_levels();
         let Some(output) = &mut self.output else {
             return;
         };
-        let now = self.now.max(now);
         // 書いた値は、次の区切りの頭で効く。
         let time = now + output.format().quantum;
-        let new_quantum = std::mem::take(&mut self.ticked);
-        let mut moving = false;
+        let mut moving = !self.tapering.is_empty();
         for sound in self.sounds.values_mut() {
             let Some(voice) = sound.playing() else {
                 continue;
             };
-            let target = voice_gain(sound.volume.value(time), false);
+            let tapered = sound.taper.is_some();
+            let target = voice_gain(sound.volume.value(time), tapered);
             if let Some(gain) = sound.written.step(target, new_quantum) {
                 output.set_voice_gain(voice, gain);
-                wrote = true;
+                self.uncommitted = true;
             }
-            moving |= sound.written.needs_tick(target) || sound.volume.is_moving(time);
+            moving |= tapered || sound.written.needs_tick(target) || sound.volume.is_moving(time);
+        }
+        for tapering in &mut self.tapering {
+            if let Some(gain) = tapering.written.step(0.0, new_quantum) {
+                output.set_voice_gain(tapering.voice, gain);
+                self.uncommitted = true;
+            }
         }
         for level in self.buses.iter_mut().chain([&mut self.master]) {
             let target = level.target();
             if let Some(gain) = level.written.step(target, new_quantum) {
                 level.write(&mut **output, gain);
-                wrote = true;
+                self.uncommitted = true;
             }
             moving |= level.written.needs_tick(target);
-        }
-        if wrote {
-            output.commit();
         }
         if moving != self.ticking {
             output.request_ticks(moving);
             self.ticking = moving;
         }
+        self.commit();
     }
 
     /// 鳴っている音が無い系統とマスターは、雑音の心配が無いので、上限を掛けずに書く。
-    /// 書いたら `true` を返す。効かせるのは呼び手。
-    pub(super) fn write_idle_levels(&mut self) -> bool {
+    /// 効かせるのは呼び手。
+    pub(super) fn write_idle_levels(&mut self) {
         let Some(output) = &mut self.output else {
-            return false;
+            return;
         };
-        let mut wrote = false;
         for level in self.buses.iter_mut().chain([&mut self.master]) {
             let target = level.target();
-            if level.written.value != target && level.is_idle(&self.sounds) {
+            if level.written.value != target && level.is_idle(&self.sounds, &self.tapering) {
                 level.write(&mut **output, target);
                 level.written = Written::new(target);
-                wrote = true;
+                self.uncommitted = true;
             }
         }
-        wrote
     }
 
     /// 次に、鳴っている音のフェードの始めの値を書く時刻。始まった後は、区切りの合図で書く。

@@ -9,6 +9,12 @@ mod finish_tests;
 #[cfg(test)]
 #[path = "core_play_tests.rs"]
 mod play_tests;
+#[cfg(test)]
+#[path = "core_random_tests.rs"]
+mod random_tests;
+#[cfg(test)]
+#[path = "core_sound_tests.rs"]
+mod sound_tests;
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -16,7 +22,8 @@ use std::sync::mpsc::Sender;
 
 use windows_core::HRESULT;
 
-use super::gain::Level;
+use super::finish::Tapering;
+use super::gain::{Level, Ramp};
 use super::sound::SoundEntry;
 use super::{Command, Msg};
 use crate::output::{Output, OutputError, OutputEvent, OutputEventSender, OutputFactory};
@@ -32,9 +39,13 @@ pub(crate) struct Core {
     /// 音が一覧に在る間は、必ず在る。
     pub(super) output: Option<Box<dyn Output>>,
     pub(super) sounds: BTreeMap<SoundId, SoundEntry>,
+    /// もう終わった音の、絞り終えたら壊す voice。
+    pub(super) tapering: Vec<Tapering>,
     /// [`Bus`] の並びの順。
     pub(super) buses: [Level; 4],
     pub(super) master: Level,
+    /// 出力に書いて、まだ `commit` していない値が在る。
+    pub(super) uncommitted: bool,
     /// 前の `flush` の後に、区切りの合図を受けた。
     pub(super) ticked: bool,
     /// 出力に区切りの合図を頼んでいる。
@@ -60,9 +71,11 @@ impl Core {
             reader_events: Arc::new(move |event| drop(reader_inbox.send(Msg::Reader(event)))),
             output: None,
             sounds: BTreeMap::new(),
+            tapering: Vec::new(),
             buses: [Bus::Bgm, Bus::Voice, Bus::Effect, Bus::Ambient]
                 .map(|bus| Level::new(Some(bus))),
             master: Level::new(None),
+            uncommitted: false,
             ticked: false,
             ticking: false,
             notices: Vec::new(),
@@ -114,6 +127,7 @@ impl Core {
             .into_iter()
             .chain(self.next_fade_stop().map(|(end, _)| end))
             .chain(self.next_fade_start(output.format().quantum))
+            .chain(self.next_taper_timeout())
             .min()
     }
 
@@ -128,6 +142,20 @@ impl Core {
                 let result = self.sound_mut(id).map(|_| ());
                 self.finish(id, self.now, EndReason::Stopped);
                 reply.send(result);
+            }
+            Command::Pause { id, reply } => {
+                reply.send(self.sound_mut(id).map(SoundEntry::pause));
+            }
+            Command::Resume { id, reply } => reply.send(self.resume(id)),
+            Command::SetVolume { id, volume, reply } => {
+                reply.send(self.sound_mut(id).map(|sound| {
+                    sound.volume = Ramp::fixed(volume);
+                    sound.stop_at_end = false;
+                }));
+            }
+            Command::SetRate { id, rate, reply } => reply.send(self.set_rate(id, rate)),
+            Command::SetBalance { id, balance, reply } => {
+                reply.send(self.set_balance(id, balance));
             }
             Command::Fade { id, fade, reply } => {
                 let now = self.now;
@@ -179,11 +207,20 @@ impl Core {
     }
 
     /// 番号で指された音。終わった音か知らない番号なら [`Error::NoSuchSound`]。
-    fn sound_mut(&mut self, id: SoundId) -> Result<&mut SoundEntry, Error> {
+    pub(super) fn sound_mut(&mut self, id: SoundId) -> Result<&mut SoundEntry, Error> {
         self.sounds.get_mut(&id).ok_or_else(|| {
             // 終わりと行き違った命令は普通に起きるので、警告にしない。
             tracing::debug!(sound = id.0, "[mixer] no such sound");
             Error::NoSuchSound
         })
+    }
+
+    /// 書いた値を、一緒に効かせる。
+    pub(super) fn commit(&mut self) {
+        if let Some(output) = &mut self.output
+            && std::mem::take(&mut self.uncommitted)
+        {
+            output.commit();
+        }
     }
 }

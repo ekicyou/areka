@@ -106,10 +106,10 @@ fn a_read_failure_midway_ends_the_sound_when_it_is_noticed() {
     rig.deliver(id, 1);
     let failed = ended_by_reader(id, T0 + 30 * MS, FailureKind::Read);
     assert_eq!(rig.notices(), [failed]);
-    assert_released(&rig, voices(&rig)[0]);
 
     rig.run_until(T0 + 500 * MS);
     assert_eq!(rig.notices(), []);
+    assert_released(&rig, voices(&rig)[0]);
 }
 
 #[test]
@@ -202,6 +202,7 @@ fn events_that_arrive_after_the_end_change_nothing() {
         let stopped = ended(id, T0 + 20 * MS, EndReason::Stopped);
         assert_eq!(rig.notices(), [stopped]);
     }
+    rig.run_until(T0 + 100 * MS);
     let ops = rig.ops();
 
     for id in ids {

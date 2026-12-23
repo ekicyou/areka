@@ -1,10 +1,43 @@
-//! 終わりの知らせ（音ごとにちょうど 1 回）と、終わった音の片付け。
+//! 終わりの知らせ（音ごとにちょうど 1 回）と、終わった音の片付けと、絞りの終わり。
 
 use std::path::Path;
 
 use super::core::Core;
-use crate::output::OutputError;
-use crate::types::{EndReason, FailureKind, Notice, SoundId};
+use super::gain::Written;
+use crate::output::{OutputError, VoiceId};
+use crate::types::{Bus, EndReason, FailureKind, Notice, SoundId};
+
+/// 絞りを始めてから待つ合図の数。3 つ目の区切りで大きさが 0 になり、4 つ目でその区切りが終わる。
+const TAPER_TICKS: u32 = 4;
+/// これだけの間に次の合図が来なければ、もう来ないとみなす。
+const TAPER_TIMEOUT: i64 = 600_000;
+
+/// 絞りの進み具合。
+#[derive(Default)]
+pub(super) struct Taper {
+    /// 大きさを書いた回数。絞り始めの 1 回と、その後の合図の数。
+    passes: u32,
+    deadline: i64,
+}
+
+impl Taper {
+    /// 次の大きさを書く前に呼ぶ。もう絞り終えていたら `true`。
+    fn pass(&mut self, new_quantum: bool, now: i64) -> bool {
+        if self.passes == 0 || new_quantum {
+            self.passes += 1;
+            self.deadline = now + TAPER_TIMEOUT;
+        }
+        self.passes > TAPER_TICKS || now >= self.deadline
+    }
+}
+
+/// もう終わった音の、絞っている voice。
+pub(super) struct Tapering {
+    pub(super) voice: VoiceId,
+    pub(super) bus: Bus,
+    pub(super) written: Written,
+    taper: Taper,
+}
 
 impl Core {
     /// 音を一覧から取り出して片付け、終わりの知らせを出す。一覧に無い音には何もしない。
@@ -12,10 +45,56 @@ impl Core {
         let Some(sound) = self.sounds.remove(&id) else {
             return;
         };
-        if let (Some(voice), Some(output)) = (sound.voice, &mut self.output) {
+        // 最後まで鳴った音には、絞る残りが無い。
+        if let Some(voice) = sound.playing().filter(|_| reason != EndReason::Completed) {
+            self.tapering.push(Tapering {
+                voice,
+                bus: sound.bus,
+                written: sound.written,
+                taper: sound.taper.unwrap_or_default(),
+            });
+        } else if let (Some(voice), Some(output)) = (sound.voice, &mut self.output) {
             output.destroy_voice(voice);
         }
         self.notify_end(id, time, reason);
+    }
+
+    /// 絞りを 1 回分進め、絞り終えた voice を、終わった音なら壊し、一時停止の音なら止める。
+    pub(super) fn settle_tapers(&mut self, new_quantum: bool, now: i64) {
+        let Some(output) = &mut self.output else {
+            return;
+        };
+        self.tapering.retain_mut(|tapering| {
+            let done = tapering.taper.pass(new_quantum, now);
+            if done {
+                output.destroy_voice(tapering.voice);
+            }
+            !done
+        });
+        let mut failures = Vec::new();
+        for (&id, sound) in &mut self.sounds {
+            if let (Some(voice), Some(taper)) = (sound.voice, &mut sound.taper)
+                && taper.pass(new_quantum, now)
+            {
+                sound.taper = None;
+                if let Err(error) = output.stop(voice) {
+                    failures.push((id, error));
+                }
+            }
+        }
+        for (id, error) in failures {
+            self.output_failed(id, &error);
+        }
+    }
+
+    /// 絞りの合図を待つのをやめる、最も早い時刻。
+    pub(super) fn next_taper_timeout(&self) -> Option<i64> {
+        self.sounds
+            .values()
+            .filter_map(|sound| sound.taper.as_ref())
+            .chain(self.tapering.iter().map(|tapering| &tapering.taper))
+            .map(|taper| taper.deadline)
+            .min()
     }
 
     /// 「終わったら止める」フェードが時刻 `until` までに終わった音を、早い順に、その時刻で終わらせる。
@@ -49,7 +128,7 @@ impl Core {
     ///
     /// 音を終わらせるのは仮の扱い。出力が失敗しても無音で鳴らし続ける仕組みが入れば、終わらせない。
     pub(super) fn output_failed(&mut self, id: SoundId, error: &OutputError) {
-        let Some(sound) = self.sounds.get(&id) else {
+        let Some(sound) = self.sounds.get_mut(&id) else {
             return;
         };
         tracing::warn!(
@@ -63,6 +142,10 @@ impl Core {
             kind: FailureKind::Read,
             message: format!("the audio output failed: {error}"),
         };
+        // 失敗した voice には、絞りも効かない。
+        if let (Some(voice), Some(output)) = (sound.voice.take(), &mut self.output) {
+            output.destroy_voice(voice);
+        }
         self.finish(id, self.now, reason);
     }
 
