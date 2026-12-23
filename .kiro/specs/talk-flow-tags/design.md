@@ -672,6 +672,7 @@ pub(super) fn apply_partner_step<S: ShownRatioSource + ?Sized>(
 | `doc/ukadoc-coverage/ledger/sakura-script.toml` | 9 行を `implemented`・持ち主 `talk-flow-tags`、注記を今の動きに。`\_s` は別名のまま。数の表と報告は同じフォルダの `README.md` の手順で作り直す | 9.1, 9.3 |
 | `.kiro/specs/backlog-canon-store/` の `design.md`・`tasks.md` | 相手がまだ実装されていないときだけ。下の「1 行の形」と、`\_s`・`\_n` を `voice_marks` に数えることを、相手のタスクとして書き足す（申し送りの漏れを防ぐ） | 2.10 |
 | `.kiro/specs/balloon-break-position/` の `design.md`・`tasks.md` | 相手がまだ実装されていないときだけ。下の「中断位置の控え」を相手のタスクとして書き足す | 2.3 |
+| `.kiro/specs/` の `range-choice-tag`・`sakura-time-critical`・`check-script-arg-checks`・`balloon-inline-image`・`text-typesetting` の `tasks.md` | 相手がまだ実装されていないときだけ。下の表の「相手がすること」を相手のタスクとして書き足す | 10.3 |
 | `.kiro/specs/click-wait-tag/` の `tasks.md`（無ければ `brief.md`） | 相手がまだ実装されていないときだけ。`\x` の腕の 1 行とテストを書き足す | 4.7 |
 | `doc/COMPAT_ARCHITECTURE.md` §8 | 決定 1〜16 のうち正典が黙る点を、根拠と「SSP で測ったか」を付けて表にする。263 行目の「所有先未定」から `\_n`・`\_s`・`\_?`・`\_!` を外す | 9.2 |
 
@@ -726,7 +727,7 @@ pub(super) fn apply_partner_step<S: ShownRatioSource + ?Sized>(
 | 4 | 口の動きと字の時刻のそろえ | 1 | 3 の後 |
 | 5 | `\_n`（状態 → 区切り → 配置と動き） | 3 | 2 の後。7 と並べられる |
 | 6 | `autoscroll`（純粋な決まり → 口 → 終わりと追記） | 3 | 5 の後（同じクレートの `actor.rs`・`state.rs` を触る） |
-| 7 | `\4`・`\5`（計算 → 受け口と預かり → 適用） | 3 | 2 の後。5・6 と並べられる |
+| 7 | `\4`・`\5`（計算 → 着かせる口と表示の口 → 受け口と適用） | 3 | 2 の後。5・6 と並べられる |
 | 8 | 検査の文書、バックログの行（相手が先に着地していたら広げ、まだなら相手のタスクへ書き足す） | 2 | 3 の後 |
 | 9 | 層をまたぐテスト、台帳と互換の記録、実機 | 3 | 最後 |
 
