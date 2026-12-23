@@ -83,7 +83,7 @@ impl Axis {
     }
 }
 
-/// 4 key 族（typed。値ドメインは文字列）。
+/// 永続 key 族（typed。値ドメインは文字列）。
 ///
 /// 各 variant は正準 key 文字列（[`PersistKey::to_canonical_key`]）と 1 対 1 に対応する
 /// （戻すのは [`PersistKey::from_canonical_key`]）。
