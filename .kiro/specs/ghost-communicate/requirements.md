@@ -238,10 +238,10 @@ SSP で測れば決まるのは、決め 3・4・5・6・7・11・12 と仮 13�
 #### Acceptance Criteria
 1. When SHIORI が台本と一緒に空でない `Marker` を返す, the areka shall その台本を再生し始めるときに、その文字列をそのゴーストのバルーンのマーカーに出す。
 2. When 宛先のある台本の応答に空でない `MarkerSend` が在り、受け手が `OnCommunicate` に台本を返す, the areka shall その返事を再生し始めるときに、`MarkerSend` の文字列を受け手のバルーンのマーカーに出す。
-3. When `MarkerSend` の無い `OnCommunicate` に受け手が台本を返す, the areka shall その返事を再生し始めるときに、`from ` に送り手の本体側名を続けた文字列を受け手のバルーンのマーカーに出す（仮 13）。
+3. When `MarkerSend` の無い `OnCommunicate` に受け手が台本を返す, the areka shall その返事を再生し始めるときに、`from ` に送り手の本体側名を続けた文字列を受け手のバルーンのマーカーに出す。送り手に本体側名が無ければ何も出さない（仮 13）。
 4. When 受け手の返事の応答に空でない `Marker` が在る, the areka shall `MarkerSend` と送り手の名前の代わりに、`Marker` の文字列を出す（仮 14）。
 5. If 応答に宛先が無い、または要件 2・4・6 で `OnCommunicate` を送らない, the areka shall `MarkerSend` を使わない。
-6. The areka shall マーカーの文字列を次の台詞が始まるまで出し、`\![set,balloonmarker]` の字より優先する（仮 15・正典 12）。
+6. The areka shall 要件 9.1〜9.4 の文字列を次の台詞が始まるまで出す。`Marker` と `MarkerSend` の文字列は `\![set,balloonmarker]` の字より優先し、`from 送り手の本体側名` は `\![set,balloonmarker]` の字が在ればそれに譲る（仮 15・正典 12）。
 7. The areka shall 資源の問い合わせ・[NOTIFY]・`OnTranslate` への応答の `Marker` と `MarkerSend` を使わない。
 8. The areka shall `Marker` も `MarkerSend` も無い、コミュニケートでない台詞のマーカーを、`balloon-markers` の動きから変えない。
 

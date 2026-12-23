@@ -122,7 +122,7 @@ brief の「`ALLOWED_EVENT_IDS` に `OnCommunicate` の行が要る」は、ゴ�
 | `ondestroy-on-exit` | 新しいイベントの組み立てを `events_destroy.rs` に置く。`other_ghost_notify_unreadable` を `notify_reply_unreadable` に変える | 同じ置き方にする。記録の名前を当てにしない |
 | `property-catalog-lists` | 終わったゴーストを `OnOtherGhostClosed` の**直前**に一覧から外す | `otherghostname` は `unseat` の後に送る。知らせを受けた台本が 2 つの一覧を比べても食い違わない |
 | `makoto-dll-host` | 台詞は `OnTranslate` の後に MAKOTO を通る。`boot_wired` の引数を `BootParts` に束ねる | Reference1 は MAKOTO の後の台本になる。起動へ顔ぶれを渡す欄は `BootParts` の形に合わせる |
-| `balloon-markers` | `Marker`・`MarkerSend` は範囲外 | 変わらず |
+| `balloon-markers` | `Marker`・`MarkerSend` は同 spec の範囲外 | 本 spec が読み、同 spec の `TalkMeta::sstp` へ値を渡す（2026-12-23 に範囲へ足した） |
 | `currentghost-property-others` | `ShownSurfaces` | 3.7 節 |
 
 ### 4.2 SHIORI/2.x へ送らない決まりの置き場所
@@ -310,7 +310,8 @@ brief の「`ALLOWED_EVENT_IDS` に `OnCommunicate` の行が要る」は、ゴ�
 
 - **一般化**: 顔ぶれの変化は `otherghostname` だけでなく FMO も使うので、口（`ghost_lineup::changed`）を配り先から分けた。中身は今要る分だけにした。種類の語の判定は 1 つの関数（`translate_kind`）にし、利用者の入力の分を足せる形にした。
 - **作るか、使うか**: 受け手の断り・返事での置き換え・交代モードの列・`\t` の断りは、`OtherGhostEvent` の今の道を使う。新しく作るのは、宛先の控えと顔ぶれの知らせだけである。
-- **減らしたもの**: `Marker` に備えた入れ物、`\![raiseother]` と共通の結果の控え、kanade に 2.x を教える欄は作らない。
+- **範囲の追加（2026-12-23）**: この章を書いた後に、開発者の決定で `Marker`・`MarkerSend` と SHIORI/2.x の相手が範囲に入った。`Marker` の入れ物は `design.md` の「MarkerShow」に在る。
+- **減らしたもの**: `\![raiseother]` と共通の結果の控え、kanade に 2.x を教える欄は作らない。
 
 ### 11.3 決め
 

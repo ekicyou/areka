@@ -6,7 +6,7 @@
 
 **Users**: SSP 向けに掛け合いを書いたゴーストの作者は、辞書を直さずに使える。作者は `otherghostname` で、隣に誰が居るかも知る。
 
-**Impact**: SHIORI の応答から読む見出しと、起動の並びの通知が 1 つずつ増える。kanade から UI への知らせと、UI から kanade への依頼も 1 種類ずつ増える。`\![raiseother]` の宛先の引き方と失敗のイベントは変えない。
+**Impact**: SHIORI の応答から読む見出し（`Reference*`・`Marker`・`MarkerSend`）と、起動の並びの通知 1 つが増える。kanade から UI への知らせと、UI から kanade への依頼も 1 種類ずつ増える。コミュニケートの返事と `Marker` の付いた応答では、バルーンのマーカーに文字が出る。`\![raiseother]` の宛先の引き方と失敗のイベントは変えない。
 
 ### Goals
 - 応答の宛先を台本と一緒に運び、最後まで再生したときだけ `OnCommunicate` を 1 回送る。
@@ -93,7 +93,7 @@ graph LR
 | 10 宛先の運び方 | `ShioriOutcome` に宛先とマーカーつきの種類 `Annotated` を足し、殻が `step` の直前に `Value` と添え物（宛先とマーカー）へ分ける | `ShioriOutcome::Value(` を書く 171 行に触らない。欄を省かない `match` は、新しい種類でコンパイルが止まるので読み落としに気づける（`resources.rs` の `outcome_of` だけは `other =>` の腕が在るので、テストで固める） | 1-b は返事の往復の型を変えるので、偽の SHIORI を持つ 20 ファイルほどに触る。1-c は 171 行を直す |
 | 11 起動の相 | 1 つ足す（`Phase::BootLineup`） | 殻が状態機械へ戻すのは、一括の最後の往復の結果だけである。次の GET と並べると、`otherghostname` の期限切れが消える。`capability` と同じ形になる | 並べる案はテストの直しが少ないが、失敗の扱いが起動のほかの通知と違ってしまう |
 | 12 遅らせた通知の持ち主 | kanade が、まだ送っていない最新の顔ぶれを 1 つ持つ | 受けられる相かを知るのは kanade だけで、行き違いが無い。何度変わっても、最後の 1 つで済む | 席の側が持つと、相を推し量ることになる |
-| 14 サーフェスの番号の出どころ | `currentghost-property-others` が作る `ShownSurfaces`（台本の順で決まる今のサーフェス）を読む。同 spec の着地を、本 spec の着手の条件にする | 話し終えた時点の番号を、台本の最後の `\s[…]` まで含めて引ける | 今の `EmoPresenter::current_surface_id` は、最後の `\s[…]` の直後に 1 つ前の番号を返しうるので、要件 3.3 を満たせない |
+| 14 サーフェスの番号の出どころ | `currentghost-property-others` が作る `ShownSurfaces`（台本の順で決まる今のサーフェス）を読む。話しかけの番号は、送り手の kanade の殻が知らせを出す瞬間に読む。顔ぶれの番号は席の側が読む（`seat_surfaces`） | 話し終えた時点の番号を、台本の最後の `\s[…]` まで含めて引ける。待つ列の次の台本が始まる前に読むので、次の台本の番号も混ざらない | 今の `EmoPresenter::current_surface_id` は 1 つ前の番号を返しうる。席の側で読む案は、続けて始まる台本の番号を拾いうる。どちらも要件 3.3 を満たせない |
 | 17 `sstp.allowcommunicate` の読み取り | descript を読む `areka-parsers` の `MountModel` に欄を足し、席の entity に部品として置く。`session/communicate.rs` が受け手を決めた後に見る | descript を読む所を増やさない。`sstp-receive` も同じ欄を使える。部品なので、実行系の無いテストの席でも値を置ける | kanade へ渡す案は、断ったことを送り手の側で記録するために、結果の種類が 1 つ増える |
 
 ### Technology Stack
@@ -160,12 +160,12 @@ crates/areka-session/src/
 | `client/client.rs` | `map_get_reply` で写す。`parse_for` で上限の警告 | 491 → 503 |
 | `client/lib.rs` | 宣言 | 76 → 77 |
 | `kanade/actor.rs` | **先に** `refuse_unless_allowed` と `clean_references` を `actor_egress.rs` へ移す（約 90 行減。`file-watch-directives` の設計と同じ移し方。先に着地していれば移し済み）。その後、宛先を分ける 5 行と `KanadeMsg::Lineup` の腕を足す | 988 → 約 910 |
-| `kanade/msg.rs` | `ShioriOutcome::Annotated` と `split_notes`、`KanadeMsg::Lineup`、`KanadeConfig::lineup`、`EventId::v3_only`、`extra_headers` の腕 | 740 → 778 |
+| `kanade/msg.rs` | `KanadeConfig::shown_surfaces`（`Box<dyn Fn() -> SurfacePair + Send>`・既定は両方 `None`。`BootRecordSink` と同じ形）、`ShioriOutcome::Annotated` と `split_notes`、`KanadeMsg::Lineup`、`KanadeConfig::lineup`、`EventId::v3_only`、`extra_headers` の腕 | 740 → 778 |
 | `kanade/change.rs` | `KanadeNotice::Communicate` | 198 → 201 |
 | `kanade/other_ghost.rs` | `OtherGhostEvent`・`OtherGhostId` に `communicate` の欄 | 46 → 52 |
 | `kanade/actor_other_ghost.rs`・`kanade/actor_sstp.rs` | 欄を写す・`first_reply_of` の腕 | 各 +3 まで |
 | `kanade/request_origin.rs` | コミュニケートなら `ScriptOrigin::COMMUNICATE` | 144 → 150 |
-| `kanade/shiori/real.rs` | `handle_call` が宛先を写し、`headers_of` が `v3_only` を受ける | 670 → 685 |
+| `kanade/shiori/real.rs` | `handle_call` が宛先とマーカーを写して `Annotated` を作り、`headers_of` が `v3_only` を受ける | 670 → 690 |
 | `kanade/lib.rs` | 宣言と公開 | 127 → 133 |
 | `kanade/schedule/mod.rs` | 宣言・`step_with` の 3 か所・`route` の 1 腕・`phase_label`・`is_live_phase`・`dispatch_phase`・`awaits_reply` | 823 → 843 |
 | `kanade/schedule/types.rs` | `Input::Lineup`・`Phase::BootLineup`・`State` の 2 欄 | 481 → 494 |
@@ -255,10 +255,10 @@ sequenceDiagram
 別れの台詞・`\-`・切り替えの送り出しの台詞では、送り手がこの後すぐに降りる。コードを追って、次の順になることを確かめた。
 
 1. 再生の層は、受け口を落としてから `TalkDone` を送る（`crates/areka-sakura/src/drive.rs` の `settle_after_tick`）。喋り終えた知らせ `OtherGhostCue::Ended` は `TalkDone` より先に席の線に入る。例外は合図の列が空の台本で、「残る弱さ」に書く。
-2. kanade は `TalkDone` で `Unloading` へ進み、一括に `Action::ShioriUnload` を載せる。**知らせはこの一括の先頭に置く。**殻は一括を先頭から実行するので、SHIORI を降ろす前に UI へ出る。`OnHostComplete` や、`ondestroy-on-exit` が足す `OnDestroy` より前にもなる。
+2. kanade は `TalkDone` で `Unloading` へ進み、一括に `Action::ShioriUnload` を載せる。**知らせはこの一括の先頭に置く。**殻は知らせを出すときに、今のサーフェスの番号を読んで入れる。次の台本の開始も同じ一括の後ろに在るので、次の台本の `\s[…]` は混ざらない。殻は一括を先頭から実行するので、SHIORI を降ろす前に UI へ出る。`OnHostComplete` や、`ondestroy-on-exit` が足す `OnDestroy` より前にもなる。
 3. 止まった知らせ `KanadeNotice::Stopped` は、降ろした後に同じ送り端から出る。受信端は届いた順なので、UI は必ず先に話し終えた知らせを捌く。
 4. UI は、起きた順に席を回り、席の中は届いた順に捌く（`session/ghost_quit.rs` の `run_ghost_quit_phase`）。話し終えた知らせを捌く時点では、送り手の席・名前・表示の結線がまだ在る。席を外すのは、次に捌く `Stopped` である。
-5. 台本と安全度は kanade の控えから知らせに載せる。席から読むのは、本体側名とサーフェスの番号だけである。
+5. 台本と安全度は kanade の控えから、サーフェスの番号は殻から知らせに載せる。席から読むのは本体側名だけである。
 6. 渡した後の結果の控えは、送り手の席ではなく World に 1 つ置く。席に置く `\![raiseother]` の控えは、席が消えると捨てられるからである。
 
 切り替えでは、知らせを捌いた後に `take_down` が走る。`GhostSeatNames` が新しいゴーストの名前に替わるのは、さらに後の `reseat_session` である。強制終了・期限切れ・故障では `Ended` も `Quit` も来ないので、送らない。
@@ -309,7 +309,7 @@ sequenceDiagram
 | 2.5 | 台本の無い応答では送らない | AddressBook | `empty_script`・204 は `Ok(None)` |
 | 2.6, 2.7 | 取り消さず、待たない | CommunicateDelivery | 送りは一方向 |
 | 3.1, 3.2 | Reference の並び | CommunicateEvent, ReferenceCleaner | `on_communicate`・欠番の印 |
-| 3.3 | `Surface` | CommunicateEvent, GhostLineup | `seat_surfaces`・`surface_header` |
+| 3.3 | `Surface` | CommunicateEvent | `KanadeConfig::shown_surfaces`・`FinishedCommunicate::surfaces`・`surface_header` |
 | 3.4 | `Sender`・`SenderType` | CommunicateEvent | `ScriptOrigin::COMMUNICATE` |
 | 3.5 | `external` を引き継ぐ | AddressBook, CommunicateEvent | 封をした時の安全度 |
 | 3.6 | 返事と、続く会話 | AddressBook | 上限なし・`round` |
@@ -430,6 +430,8 @@ pub struct FinishedCommunicate {
     pub level: SecurityLevel,
     /// 会話の何回目の話しかけか（初回は 0）。
     pub round: u32,
+    /// 再生し終えた時点の番号。殻がこの知らせを出すときに `KanadeConfig::shown_surfaces` から入れる。
+    pub surfaces: SurfacePair,
 }
 
 // kanade/msg.rs
@@ -483,7 +485,7 @@ pub(super) fn report(state: &mut State, ghost: &str);
 ```
 
 - **State Management**: `playing` の番号は、常に今のトークか、`step` の途中で決着を待つ直前のトークである。`reply` は `step` の出口で必ず空になる。
-- 殻は宛先だけを置き、`round` は `before` が埋める。
+- 殻は添え物だけを置き、`round` は `before` が埋める。待つ列へ入れる腕は、応答の元のイベントがコミュニケートでないので `round` に 0 を書く。
 - 回数は、応答の元のイベントがコミュニケートなら `round + 1`、ほかは 0 である。元のイベントは `State::reply_source`（待つ列では `Waiting::to` に入れた値）から取る。
 - `before` は `translate::before` より先に呼ぶ。`translate::before` が `reply_source` を取り出すからである。
 - 待つ列へ入れる腕のうち応答の台本を入れる 3 か所（`sstp.rs` の `on_notify_reply`・`host_complete.rs` の `on_complete_reply`・`other_ghost.rs` の `wait_reply`）は、`reply` を取り出して `Waiting::to` に入れる。`sstp.rs` の `queue_send` は応答ではないので `None` を書く。`wait_queue::start_next` が、取り出した台本の番号と一緒に `playing` へ置く。
@@ -503,11 +505,10 @@ pub struct CommunicateHead {
     pub marker: Option<String>,
 }
 
-/// 送り手の本体側名・話し終えた知らせ・サーフェスの番号から、受け手へ渡すイベントを作る。
+/// 送り手の本体側名と話し終えた知らせから、受け手へ渡すイベントを作る。
 pub fn on_communicate(
     from: Arc<str>,
     finished: &FinishedCommunicate,
-    surfaces: SurfacePair,
     reply: ReplySender<OtherGhostOutcome>,
 ) -> OtherGhostEvent;
 
@@ -555,13 +556,14 @@ fn marker_show(reply_to: Option<(&str, &CommunicateHead)>, own: Option<String>) 
 | ほか | 在る | — | `sender`＝空、`marker`＝`Marker` |
 | ほか | 無い | — | 何も書かない |
 
-- `SstpShow` は `balloon-markers` の設計が `areka-talk` に作る型で、`message_of` は渡された文字列を `\![set,balloonmarker]` の字と `from 送り主` より優先する。消えるのは、次の台詞の `begin_talk` が値を入れ替えるときである（9.6）。描く側には手を入れない。
+- `SstpShow` は `balloon-markers` の設計が `areka-talk` に作る型で、`message_of` の優先の順は、渡された文字列 → `\![set,balloonmarker]` の字 → `from 送り主` である（正典 12 と同じ）。消えるのは、次の台詞の `begin_talk` が値を入れ替えるときである（9.6）。描く側には手を入れない。
 - `after_route` が、再生の開始の `meta.sstp` へ書く。元のイベントがコミュニケートかは、種類の語と同じ所で分かる。
-- 待つ列へ入る返事では、`balloon-markers` の `Waiting::show` に入れる。同 spec は SHIORI の返事の 2 か所に `None` を書くので、そこを `marker_show` の値に替える。
+- 待つ列へ入る返事では、`Waiting::to` を書く 3 か所（`sstp.rs` の `on_notify_reply`・`host_complete.rs` の `on_complete_reply`・`other_ghost.rs` の `wait_reply`）の全部で、`balloon-markers` の `Waiting::show` に `marker_show` の値を入れる。値が `None` なら、`on_notify_reply` は `ask.show` を、ほかの 2 つは `None` を今のまま使う。
 - `sender` が空で `marker` が在る値は、文字列だけを出す。`marker` は空でないときだけ作るので、`from ` だけが出ることは無い。
 - 送り手に本体側名が無い話しかけでは、`MarkerSend` か `Marker` が在るときだけ値を作る。
 - `MarkerSend` は、宛先が在るときだけ `CommunicateTo` に入る。送らずに終われば、宛先と一緒に捨てられる（9.5）。
 - 改行の扱いは描く側の `single_line` に任せる。`OnCommunicate` の要求には載せない。
+- `Marker` と `MarkerSend` の名前は大文字と小文字を区別せず、値は `Value` と同じに頭の半角の空白とタブだけを削る。残りが空なら無いのと同じに扱う。
 - 2.x の相手では、`Reference` と同じ所で 2 つとも空に戻す。
 
 #### LineupNotice
@@ -597,8 +599,8 @@ pub fn references(ghosts: &[LineupGhost]) -> Vec<String>;
 // kanade/schedule/lineup.rs（State::lineup）
 #[derive(Default)]
 pub(crate) struct LineupState {
-    /// 最後に送った顔ぶれ。
-    sent: Vec<LineupGhost>,
+    /// 最後に送った顔ぶれ（起動の通知を送る前は `None`）。
+    sent: Option<Vec<LineupGhost>>,
     /// まだ送っていない最新の顔ぶれ。
     waiting: Option<Vec<LineupGhost>>,
 }
@@ -628,7 +630,7 @@ pub(crate) fn poll(world: &mut World);
 `on_finished` の順:
 
 1. 送り手の席の線を汲む（`other_ghost_line::drain_seat`）。喋り終えた知らせ `OnOtherGhostTalk` を先に送るためである。後になると、その返事が `OnCommunicate` の返事を置き換える。
-2. 送り手の本体側名（`seat_face`）とサーフェスの番号（`seat_surfaces`）を読む。
+2. 送り手の本体側名（`seat_face`）を読む。サーフェスの番号は知らせに入っている。
 3. 送り手を除く席から、本体側名が一致するものを起きた順に集め、`pick_one` で 1 体を選ぶ。居なければ警告を残して終える。
 4. `recipients` に無い席・`AllowCommunicate` が偽の席なら、理由を記録して終える。
 5. `on_communicate` で作ったイベントを `send_kanade` で渡し、結果の受け端を控えに足す。
@@ -679,7 +681,7 @@ pub(crate) enum LineupChange {
 
 - 起きているゴースト＝セッションを持ち、`kanade()` が在る席。起動の台詞の途中と隠れているゴーストを含む。起こす途中・実行系だけを組み直す途中の席は入らないので、`at_boot` に「自分を除く」引数は要らない。
 - 呼ぶ所は 3 つ: `put_session` の終わり（`Arrived`）、`take_down_seat` の `unseat` の後（`Left`）、`reload_names` で名前を書き直した後（`Renamed`）。
-- 番号は席の entity の部品 `LineupSeq(Arc<AtomicU64>)`（新）が持ち、`changed` が配るたびに `LineupUpdate::next` で進める。
+- 番号は席の entity の部品 `LineupSeq(Arc<AtomicU64>)`（新）が持つ。席を初めて据えるとき（`put_session`）に無ければ 0 で置き、据え直しと読み直しでは作り直さない。`changed` が配るたびに `LineupUpdate::next` で進める。
 - 配り先は、変わった席を除く起きている席の全部。各席には自分を除いた顔ぶれを渡す。来た席を除くのは、起動の設定で同じものを受け取っているからである。
 - `Left { ending_all: true }` では `otherghostname` を配らない。それでも口は呼ばれるので、`ghost-fmo` は同じ関数に 1 行足せば、一覧を書き直せる。
 - **席は在るがセッションが無い席（切り替えの途中）が 1 つでも在る間は配らない。**その間に配ると、切り替え中のゴーストが一度消えて、また現れる。切り替えは必ず `put_session` か `take_down_seat` で終わり、そこでもう一度呼ばれるので、変化は失われない。
@@ -688,6 +690,7 @@ pub(crate) enum LineupChange {
 #### 起動への渡し方
 
 - `boot_runtime`（ふつうの起動・切り替え・呼び出し・SHIORI だけの読み直しの全部が通る）が `at_boot` を呼び、`BootParts::lineup` に入れる。`boot_wired` が `KanadeConfig::lineup` へ移す。
+- 同じ束の欄 `shown_surfaces` に、`ShownSurfaces::surface(0)` と `surface(1)` を読む関数を入れる。seriko は実行系より先に起きているので、表はもう在る。
 - `BootParts` の欄は、着地する時点の `boot_with_gate` の引数の全部と `lineup` である。今は 7 つで、最後は `gate`。先に `main` に入った設計に合わせ、`property-catalog-lists` か `system-property-values` が着地していれば `gate` の代わりに `hooks: BootHooks`、`currentghost-property-others` が着地していれば `props: GhostPropsWiring`、`makoto-dll-host` が着地していれば `makoto` の欄も持つ。`boot_with_gate` は残し、空の顔ぶれで `boot_with_parts` を呼ぶ。窓に結べなかったときの倒れ先（`boot_ghost`）は、1 体目だけが通るので `boot_with_gate` のままでよい。
 
 ## 残る弱さ
@@ -731,11 +734,11 @@ pub(crate) enum LineupChange {
 |---|---|---|
 | `shiori-capability-notify` | 見出しの表・起動の相 | 表の「載せない」に、応答の `Reference` と要求の `Surface` を足す。応答の `Marker` と `MarkerSend` は「知らせる」で足す（正典が SSP 拡張と記す。`capability` の頁の例にも `response.marker` が在る）。並びの中の位置は同 spec の測りに合わせる。`EventId` の突き合わせに、コミュニケートの値を 1 つ足す。`BootLineup` は `BootPrefetch` の後なので、`BootCapability` とは独立に入る |
 | `key-press-event` | `events_allowed.rs` | 先の側が作り、後の側は行だけ足す |
-| `balloon-markers` | `SstpShow`・`TalkMeta::sstp`・`Waiting::show` | **必ず先に着地させる。**本 spec は値を書くだけで、型と描く側を変えない |
-| `sstp-receive` | `TalkMeta::sstp` | SSTP の台詞の値は同 spec が書く。SSTP の `NOTIFY` への応答に `Marker` が在るときの順は、同 spec が決める |
+| `balloon-markers` | `SstpShow`・`TalkMeta::sstp`・`Waiting::show` | **必ず先に着地させる。**本 spec は値を書くだけで、型と描く側を変えない。同 spec の要件 8.8 と `SstpShow` の説明は「`None` なら SSTP でない」と書くので、実装のときに「マーカーの表示を持つ台詞」へ直す。`Some` は「SSTP で届いた」という意味ではなくなる |
+| `sstp-receive` | `TalkMeta::sstp` | SSTP の台詞の値は同 spec が書く。`OnSSTPBreak` を送るかは、この欄でなく台本の出どころで決める。SSTP の `NOTIFY` への応答に `Marker` が在るときの順は、同 spec が決める |
 | `surface-restore-event` | 受け手のパッシブモード・インダクションモードの断り | 後に着地した側が、`\![raiseother]` の断りをコミュニケートにもつなぎ、`poll` に理由を足す。測る値 7 の結果に従う |
 | `file-watch-directives` | `actor_egress.rs` | 先の側が移し、後の側は移し済みのものを使う |
-| `mcp-shiori-query` | `ParsedResponse`・`carry_call` と GET の写しの共有 | `carry_call` の結果が `Annotated` でも、MCP への答えは台本だけを使い、宛先は捨てる（再生しないため）。`ParsedResponse` を値で組むテストに互いの欄を足す |
+| `mcp-shiori-query` | `ParsedResponse`・`carry_call` と GET の写しの共有 | `carry_call` もふつうの GET と同じに `Annotated` を返し、殻が同じ所で分ける。`query_shiori` への返事の台本も再生されるので、宛先と `Marker` は働く。MCP への答えには台本だけを載せる。`ParsedResponse` を値で組むテストに互いの欄を足す |
 | `os-state-events` | 起動の相 `BootBattery` | `BootLineup` は `username` と既定位置の照会の後、起動のイベントの直前に置く。並びのテストを合わせる |
 | `double-boot-guard` | `take_down_seat` の `unseat` の後 | 行を並べるだけ（互いに読まない） |
 | `sakura-time-critical` | `OtherGhostOutcome::TimeCritical` | `session/communicate.rs` の `poll` に腕を足す。本 spec が後なら最初から書く |
@@ -756,14 +759,14 @@ pub(crate) enum LineupChange {
 テストの名前とコードのコメントには、spec の名前も要件の番号も書かない。
 
 ### Unit Tests
-1. **応答の読み**（`reply_references_tests.rs`）: 大文字と小文字、同じ番号の後勝ち、`Reference255` と `256`、`Reference4000000000`、`ReferenceX`。3.0 と SHIORI4 で同じ、2.x で空（1.1、7.1〜7.3）。
+1. **応答の読み**（`reply_references_tests.rs`）: 大文字と小文字、同じ番号の後勝ち、`Reference255` と `256`、`Reference4000000000`、`ReferenceX`。3.0 と SHIORI4 で同じ、2.x で空。`Marker` と `MarkerSend` の大文字と小文字・空の値・版の違いも同じファイルで確かめる（1.1、7.1〜7.3、9.1、9.2）。
 2. **`verdict` の表**（`schedule/communicate_tests.rs`）: 上の表の 1 行ごとに、知らせか、理由つきの記録が 1 件だけ出る。引き継いだ選択肢を待ちの前に選んで 204 が返る場合も含む（2.1〜2.4、6.3）。
 3. **`step` を通す**（`schedule/communicate_step_tests.rs`）: `OnClose` の別れの台詞・`OnGhostChanging` の台詞・`\-` の 3 つで、知らせが `ShioriUnload` より前に在る。待つ列から始まる台本（`nobreak` の post・`OnHostComplete` の応答）でも宛先が残る。翻訳で台本が替わればその台本が、`external` に下がればその安全度が載る。翻訳の後が空なら送らない。`username` の答えに `Reference0` が付いていても、答えは今と同じに使われる（1.2、1.3、2.1、2.5、3.1、3.5）。
 4. **`OnCommunicate` の形**（`communicate_tests.rs`）: Reference の番号のずれと抜け、`Surface` の 4 通り、`SenderType`、`round`。線のバイト列で、抜けた番号の行が無い（3.1〜3.5）。
 5. **種類の語**: `OnTranslate` の Reference1 が、コミュニケートで `communicate`、台本の `\![raise,OnCommunicate]` で欠番になる。`kinds_wire` の並び（3.8、3.9、7.4）。
 6. **顔ぶれ**（`schedule/lineup_tests.rs`）: 起動の全部の由来で 1 度だけ、起動のイベントの前に出る。番号だけの違いでは出ない。切り替えの相の間に 2 度変わると、中止で定常へ戻った時に最後の 1 つだけが出る。起動の並びの間に顔ぶれが何度変わっても、起動の後に届くのは最新の 1 度だけで、間に入った `OnOtherGhostClosed` より後になる（殻を通す `actor_lineup_tests.rs`）。定常で依頼の返事に混ざらない（5.1〜5.5、5.9、7.5）。
 7. **2.x の相手**（`client_shiori2_tests.rs`）: `v3_only` の GET と NOTIFY はバイト列を作らず、同じ名前の `v3_only` でない要求は作る（7.1、7.4）。
-8. **マーカー**（`schedule/communicate_tests.rs`・`communicate_step_tests.rs`）: `marker_show` の表の 5 行。待つ列から始まる返事でも値が残る。`OnTranslate` と資源の応答の `Marker` は使わない。どちらも無い台詞の `TalkMeta::sstp` は今と同じ（9.1〜9.8）。
+8. **マーカー**（`schedule/communicate_tests.rs`・`communicate_step_tests.rs`）: `marker_show` の表の 5 行。待つ列から始まる返事（`nobreak` 付きの post・完了の知らせ・ほかのゴーストのイベントの 3 つ）でも値が残る。`OnTranslate` と資源の応答の `Marker` は使わない。どちらも無い台詞の `TalkMeta::sstp` は今と同じ（9.1〜9.8）。
 
 ### Integration Tests
 1. **会話の 1 本**（`communicate_conversation_tests.rs`）: 2 体の偽の SHIORI を本物の kanade で起こし、宛先のある台本 → `OnCommunicate` → 宛先のある返事 → 2 回目 → 宛先の無い返事、で終わる。`round` が 0、1 と進み、3 回目が無い（8.1、2.6、2.7、3.6、3.7）。1 通目の `MarkerSend` が受け手の返事に付き、2 通目は `from 送り手` になる（9.2、9.3）。
@@ -789,7 +792,7 @@ pub(crate) enum LineupChange {
 5. 文書を直し、実機で確かめる。
 6. **塊 C（2.x）**: 1 の測りから要件・設計・タスクを足し、承認を得て作る。
 
-塊 A と塊 B は、`msg.rs`・`types.rs`・`schedule/mod.rs`・`lib.rs` の別々の行を触るほかは重ならない。`SurfacePair` と `seat_surfaces` は両方が使うので、塊 A で作る。
+塊 A と塊 B は、`msg.rs`・`types.rs`・`schedule/mod.rs`・`lib.rs` の別々の行を触るほかは重ならない。`SurfacePair` は両方が使うので、塊 A で作る。`seat_surfaces` は顔ぶれだけが使う。
 
 ## 決めたこと（2026-12-23 の設計の話し合い）
 

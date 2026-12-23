@@ -1,114 +1,109 @@
-# 設計の検証: ghost-communicate
+# 設計の検証: ghost-communicate（2 回目）
 
-- 検証した日: 2026-12-23
-- 対象: `design.md`・`requirements.md`・`research.md`・`spec.json`・steering（`roadmap.md` の「文書だけのウェーブの約束」と「分け合う所」）
-- 比べた設計: `shiori-capability-notify`・`key-press-event`・`sakura-time-critical`・`ondestroy-on-exit`・`makoto-dll-host`・`property-catalog-lists`・`currentghost-property-others`・`ghost-material-metadata`（名前と共有する型の検索が中心で、全文は読んでいない）
-- 調べ方: 設計が挙げた道を今のコードでたどった。Linux のコンテナなので、ビルド・テスト・SSP の測りはどれも実行していない。結果はすべて、コードを読んだだけのものである。
-- パスの省略は `design.md` と同じ（`kanade/`・`session/`・`client/`）。
+- 検証した日: 2026-12-23（コミット `9604b78`）
+- 対象: 範囲を広げた後の `requirements.md`・`design.md`。あわせて `research.md`・`spec.json`・`roadmap.md` の「文書だけのウェーブの約束」
+- 比べた設計: `balloon-markers` の口と状態の節、`mcp-shiori-query` の応答の道、`file-watch-directives`・`minute-hour-events`・`os-state-events`・`overlap-offscreen-events`・`double-boot-guard`・`property-catalog-lists`・`system-property-values`・`currentghost-property-others`・`makoto-dll-host` の分け合う所。全文は読んでいない。`sstp-receive` は `brief.md` だけで、設計はまだ無い
+- 調べ方: 今のコードと文書を読んでたどった。Linux のコンテナなので、ビルド・テスト・SSP の測りは実行していない
 
 ## 設計レビューの要約
 
-判定は **GO** である。宛先を台本と一緒に運んで `TalkDone` で送る骨組みは、ふつうの台詞・別れの台詞・送り出しの台詞・待つ列の台本のどれでも、今のコードの順と合う。直す所は、判定の表の抜け 1 つ、起動中に届いた顔ぶれの扱い、ほかの設計との引数の食い違いの 3 件で、どれも骨組みを変えずに `design.md` の追記で直せる。
+判定は **GO** である。前回の指摘は直っており、顔ぶれの通し番号の仕組みに、最後の 1 つを失う道や `OnOtherGhostClosed` を追い越す道は見つからなかった。新しく足したマーカーの骨組みも `balloon-markers` の口に合う。直す所は 3 件で、どれもほかの設計との突き合わせの行か、要件の文の直しで済む。
+
+## 前回の検証で見つけたことと、その後
+
+前回は、引き継いだ選択肢を早く選ぶと送ってしまうこと、起動の間の顔ぶれが 1 つにまとまらないこと、`BootParts` がほかの設計と食い違うことの 3 件を挙げた。1 件目は `verdict` の表に `ResolveChoice` の行が入り、テストの場合も足された。`ResolveChoice` は必ず `TalkDone` より前の `step` で出るので、控えは先に捨てられる。2 件目は `LineupUpdate` の通し番号で古い知らせを捨てる形になり、要件 5.9 の文もそろった。3 件目は「着地する時点の引数の全部と `lineup`」と書かれ、`hooks`・`props`・`makoto` の対応が決まった。軽い指摘 7 件も、本文・「残る弱さ」・「決めたこと」のどれかに反映されている。
 
 ## 重大な問題
 
-3 件とも GO を妨げないが、タスク分解の前に `design.md` を直す。
+3 件とも GO を妨げないが、タスク分解の前に直す。
 
-### 🔴 1. 引き継いだ選択肢を早く選ぶと、選択肢のある台本でも送ってしまう
+### 🔴 1. `mcp-shiori-query` の台本は再生されるのに、「再生しない」として宛先を捨てる
 
-- **問題**: 設計は「選択肢のある台本は `ChoiceWaiting` で控えを捨てる。このため、選んだ後に台本が終わりまで進んでも送らない」と書く。`ChoiceWaiting` が 1 度も出ない道が在る。
-- **根拠**:
-  1. 選択肢を待つ間に `\C` で始まる台本が来ると、`kanade/schedule/choice_carry.rs` の `settle` が、待ちの帳簿を `Waiting`・`reached: false` で新しいトークへ移す。
-  2. 新しいトークが区切りに着く前でも、`steady.rs` の `on_choice` は選択を受け付ける（`reached` を見ない）。返事が 204 なら、`on_cascade_reply` は `ResolveChoice` だけを返す。
-  3. `crates/areka-sakura/src/drive.rs` の `on_carried_choice` は選択を覚え、`settle_after_tick` が区切りに着いた時に、待ちを知らせずに解く（同じファイルの説明にも「待ちを知らせずに」とある）。その後 `TalkDone` が `Ended` で来る。
-  4. `verdict` の表は 1 行目に当たり、知らせを出す。
-- **影響**: 要件 2.4 と決め 3 に反する。起きるのは、`\C` の台本に宛先が付き、表示の途中で選ばれ、返事が 204 のときだけである。
-- **直し方**: `verdict` の表に「一括に、そのトークの `ResolveChoice` が在る → 捨てる（`choice`）」の行を、`TalkDone` の行と並べて足す。`after_route` は一括を受け取るので、形は変わらない。`communicate_tests.rs` に「引き継いだ選択肢を区切りの前に選び、204 が返る」場合を足す。
-- **要件**: 1.2・2.4・6.3・8.2　**設計の場所**: 「宛先の控えの一生」
+- **問題**: 「ほかの spec との順」の `mcp-shiori-query` の行は、「宛先は捨てる（再生しないため）」と書く。同 spec の台本は再生される。
+- **根拠**: `.kiro/specs/mcp-shiori-query/design.md` の答えの表（136 行）は「台本あり → 再生する」とし、266 行は `on_notify_reply` で再生の規則を `raise_event` にそろえると書く。`carry_call` は、今の GET の腕と同じ関数で `ShioriOutcome` へ写す（452 行）。
+- **影響**: 書いてあるとおりに作ると、`query_shiori` で頼んだイベントの返事だけ、宛先と `Marker` が消える。要件 1.2（どのイベントへの応答からも同じに読む）と 9.1 に反する。
+- **直し方**: 行を「`carry_call` も `Annotated` を返す。殻はほかの GET と同じに添え物を分け、台本を再生し終えたら送る。MCP への答えには台本だけを使う」に替える。`communicate_step_tests.rs` に、組つきの往復でも宛先が残る場合を足す（後に着地する側が書く）。
+- **要件**: 1.2・9.1　**設計の場所**: 「ほかの spec との順」
 
-### 🔴 2. 起動の間に届いた顔ぶれは、最新の 1 つにまとまらない
+### 🔴 2. 待つ列へ入る返事の 1 つで、`Marker` が消える
 
-- **問題**: 設計は「何度変わっても、最後の 1 つで済む」と書く。これは切り替えの相の間には成り立つが、起動の間には成り立たない。
-- **根拠**: 殻は受信箱を 1 通ずつ処理し、`Boot` の 1 通は `drive_translating`（`kanade/actor.rs:336`）の中で定常に入るまで回り続ける。起動の間に届いた `KanadeMsg::Lineup` は受信箱に残り、`waiting` には入らない。定常に入った後で 1 通ずつ `on_lineup` へ渡り、どれも `sent` と違うので、そのたびに送る。起動時に A・B・C を続けて起こすと、A には起動の通知の後に「B」「B と C」の 2 件が届く。
-- **影響**: 最後の中身は正しいが、要件 5.9 の「その時点の顔ぶれを 1 度送る」とは違う。このままテストを書くと、起動の場合だけ通らない。
-- **関連する穴**: `on_lineup` は `sent`（既定は空）と比べる。`boot_notice` より前に空の顔ぶれが届くと「違いなし」になり、その後で古い `config.lineup` を送ったままになる。今の殻ではこの順は起きないが、`step` を直に呼ぶテストでは起き、殻の動きが変われば表に出る。
-- **直し方**: 次の 2 つを書く。
-  - 起動の間の分は、変わった回数だけ届くと「残る弱さ」に書き、要件 5.9 の文を合わせるかを設計の話し合いで決める（推奨: 害が無いので、まとめる仕組みは足さない）。遅らせた通知のテストは切り替えの相で行う（今の設計の Unit Tests 6 のとおり）。
-  - `State` を作るときか `boot_notice` の前は、`config.lineup` と比べる。または、まだ 1 度も送っていなければ必ず `waiting` に置く。
-- **要件**: 5.2・5.9・8.2　**設計の場所**: 「主な決め」の議題 12・「LineupNotice」
+- **問題**: 設計は、`balloon-markers` が `None` を書く「SHIORI の返事の 2 か所」を `marker_show` の値に替えると書く。応答の台本を待つ列へ入れる所は 3 か所在る。
+- **根拠**: 2 か所は `host_complete.rs` の `on_complete_reply` と `other_ghost.rs` の `wait_reply` である。残りは `kanade/schedule/sstp.rs` の `on_notify_reply` の `nobreak` の腕（281 行）で、`balloon-markers` の設計はここに `SstpAsk::show` を書く（post と `raise_event` では `None`）。`after_route` は再生の開始にしか書かず、列から始める `start_next` はその後に走るので、ここで入れなければ後から補う所が無い。設計の `Waiting::to` の説明は、3 か所を正しく挙げている。
+- **影響**: `nobreak` の post で頼んだイベントの返事に `Marker` が在っても出ない。要件 9.1 に反する。
+- **直し方**: 「3 か所とも `marker_show` の値を入れる。`on_notify_reply` では、値が無ければ `ask.show` を残す」と書く。Unit Tests 8 の「待つ列から始まる返事」に、`nobreak` の post を名指しで入れる。
+- **要件**: 9.1・9.8　**設計の場所**: 「MarkerShow」
 
-### 🔴 3. 起動の引数の束が、先に `main` に入った設計と食い違う
+### 🔴 3. マーカーの優先の決まりが、`balloon-markers` と 2 か所で食い違う
 
-- **問題**: 設計は `BootParts` を `makoto-dll-host` とだけ合わせ、「`boot_with_gate` は残す」と書く。同じ関数を、ほかの設計が別の形に変える。
-- **根拠**: `property-catalog-lists`（設計 353〜365 行）は、最後の引数 `gate` を `hooks: BootHooks` に替える。`currentghost-property-others`（667 行）は、引数 `props: GhostPropsWiring` を足す。`system-property-values`（203・681 行）も `BootHooks` を使う。前の 2 つは `makoto-dll-host` より先に `main` に入っている（コミット `7d057c1`・`16a6ec3`、後が `6a19a56`）。`design.md` の「ほかの spec との順」の `property-catalog-lists` と `currentghost-property-others` の行に、この引数の話が無い。
-- **影響**: 「文書だけのウェーブの約束」⑷（先に設計が `main` に入った方の決めに従う）に反する。後に実装する側が、`BootParts` の欄の `gate` と `BootHooks` のどちらを残すかで手が止まる。
-- **直し方**: `BootParts` の欄を「その時点の `boot_with_gate` の引数の全部と `lineup`」と書き、`BootHooks` が在れば `gate` の代わりに `hooks` を、`GhostPropsWiring` が在れば `props` を欄にすると決める。表の 2 行と `system-property-values` の行に書き足す。
-- **要件**: 5.1　**設計の場所**: 「変えるファイル（本番）」・「起動への渡し方」・「ほかの spec との順」
+- **問題と根拠**:
+  1. 要件 9.6 は、マーカーの文字列を `\![set,balloonmarker]` の字より優先すると書く。要件 9.3 の `from 送り手` もここに入る読み方になる。`balloon-markers` の `message_of` は、渡された文字列が無いとき「タグの字 → 無ければ `from 送り主`」の順に出す。正典 12 も「消去すると、既定の送信元表示に戻る」なので、`from` はタグの字に負けるのが正しい。
+  2. `balloon-markers` の要件 8.8 は、MCP のほかの台本を「すべて『SSTP でない』として扱う」とし、`SstpShow` の説明も「`None` なら SSTP でない」と書く。本 spec は SHIORI の返事にも `Some` を入れるので、この意味が変わる。`sstp-receive` が `OnSSTPBreak` を送るかを `TalkMeta::sstp` の有無で決めると、`Marker` の付いた台詞の中断を SSTP の中断と取り違える。設計は「型と描く側を変えない」とだけ書いている。
+- **影響**: 1 は要件どおりのテストが、描く側の正しい動きで失敗する。2 は後から作る `sstp-receive` の誤りになる。
+- **直し方**: 要件 9.6 を「`Marker`・`MarkerSend` の文字列はタグの字より優先する。`from 送り手` は、台詞の中でタグの字が指定されればそちらを出す」に分ける。設計の `balloon-markers` の行に、同 spec の要件 8.8 と型の説明を実装のときに直すこと、`sstp-receive` の行に「`Some` は SSTP で届いた印ではない」ことを足す。
+- **要件**: 9.3・9.6　**設計の場所**: 「MarkerShow」・「ほかの spec との順」
 
 ## 良い所
 
-- **決着を付ける所の選び方**: 席に届く `Ended` は置き換えでも同じ形で来るので、終わり方を知る kanade の `TalkDone` で決めている。知らせを一括の先頭に置くので、`execute_batch` が先頭から順に実行する今の決まりだけで、SHIORI を降ろす前・`Stopped` の前に UI へ出る。
-- **顔ぶれを差分でなく全体で配ること**: 毎回その時点の全員を渡すので、切り替えの途中に配らなくても、最後の `put_session` か `take_down_seat` で必ず正しい中身になる。
+- **通し番号で古い知らせを捨てる形**: 残るのは必ず最後に送った知らせなので、受信箱の順がそのまま守られる。共有の置き場なら起きる追い越しを、設計の話し合いで見つけて避けている。
+- **添え物を 1 か所で分けること**: 宛先とマーカーを `Annotated` で運び、殻の 1 か所で分けるので、運行表の `match` にも、`Value` を書く多くのテストにも触らない。
 
-## 場面ごとの確かめ
+## 重点の確かめ
 
-### ⒜ 宛先の付いた台本
-
-| 場面 | たどった結果 |
-|---|---|
-| ふつうの台詞 | `GET` の応答 → `step_with` → 翻訳へ預ける → `TalkDone{Ended}` → 知らせ。翻訳の前後でトークの番号は変わらず、控えは残る。封をした台本と下げた後の安全度を写せる（`talk_spoken.rs` の `seal`・`translate.rs` の `on_done`） |
-| 別れの台詞・`\-` | `CloseTalkWait` の `Ended`・`Quit` と、定常の `Quit` は `to_unloading_quit` へ進み、一括は `ShioriUnload` を含む。先頭の知らせが先に出る。UI の `drain_seats` は席の中を届いた順に並べるので、`Stopped` より先に捌く |
-| 送り出しの台詞 | `ChangeTalkWait` の `Ended` も同じ終わりへ進む。UI は `switch_to` の前に知らせを捌くので、送り手の名前は前のゴーストのまま |
-| 保留の切り替えが在る台詞 | `consume_pending` が `OnGhostChanging` を返す。知らせはその前に出る |
-| 待つ列の台本 | `on_notify_reply`・`on_complete_reply`・`wait_reply` の 3 か所が応答の台本を入れ、`start_next` が番号を取る。前の控えを決着させてから次を置く順も、`settle` の前に `after_route` を呼ぶので守れる |
-| 選択肢 → 204 | ふつうの選択肢では `ChoiceWaiting` が必ず先に来るので捨てる。引き継いだ選択肢だけ抜ける（重大な問題 1） |
-| `Ended` が届く途中で置き換わった | `on_talk_done` は `talk_done_stale` として捨て、控えは `replaced` で終わる。`OnOtherGhostTalk` は「終わった」と知らせるのに `OnCommunicate` は出ない。設計の「行き違い」に書いてある |
-| 中断と終わりが行き違った | 中断を受けた後に `Ended` が来れば、1 行目が当たって送る。最後まで再生しているので決め 3 に合う |
-
-### ⒝ 起動の並び
+### ⑴ 顔ぶれの通し番号
 
 | 場面 | たどった結果 |
 |---|---|
-| ふつうの起動・切り替え・呼び出し・更新 | `on_prefetch_reply` の `[ResourceOutcome, BootDefaultPositions]` の後に NOTIFY を置き、返事の後で根か `OnBoot` へ進む形は、今の「最後の往復だけを入れ直す」決まりに合う |
-| 読み直し | 根を選ぶ前に `basewareversion` へ進む分かれ道を `BootLineup` の返事の側へ移す。台詞は無く、要件 5.1 に合う |
-| SHIORI/2.x | `build_request` が `None` なら NOTIFY は `Ok(())` になり、`Notified` として次へ進む |
-| `username` の GET の失敗 | `on_shiori_reply` が `BootPrefetch` だけを故障の判定から外しているので、`BootLineup` へ進む。続く NOTIFY が失敗すれば故障になる。今も続く `OnBoot` の失敗で故障になるので、悪くはならない |
-| 相を並べる所 | 本番で起動の相を並べるのは `phase_label`・`is_live_phase`・`dispatch_phase`・`awaits_reply` の 4 つで、設計の一覧と一致する。`awaits_reply` だけは `matches!` なので、書き忘れてもコンパイルは通る |
+| 起動の間に何度も変わる | `Boot` の 1 通が終わるまで受信箱は読まれない。古い知らせは取り出した時に `latest` と違うので捨てられ、最後の 1 つだけが `on_lineup` へ入る |
+| 最後の 1 つを失うか | 失わない。番号を進めるのも送るのも UI のスレッドで、捨てられた知らせの後には必ず新しい知らせが同じ受信箱に入る。送れないのは kanade が止まったときだけである |
+| `OnOtherGhostClosed` を追い越すか | 追い越さない。「顔ぶれ 1 → 終了の知らせ → 顔ぶれ 2」と並んだとき、1 が捨てられても、2 は元の位置で処理される。1 が先に処理されたなら、その中身には終わる前のゴーストが載っていて正しい |
+| 切り替え（席に据え直す） | 席の entity と番号は続き、kanade は新しい。新しい受信箱に古い番号の知らせは入らず、顔ぶれは `at_boot` で全員分を受け取る |
+| SHIORI だけの読み直し | 番号を続けて使っても害は無い。前の kanade に残った知らせは一緒に消えるが、`at_boot` がその時点の全員を渡し直す。読み直しは UI のスレッドを離さないので、間に変化は入らない |
+| 短い間に変わって元に戻る | 途中を捨てて `sent` と同じになれば送らない。相手の知る中身は正しいままである |
 
-### ⒞ 顔ぶれ
+### ⑵ マーカー
 
-| 場面 | たどった結果 |
+| 始まり方 | `TalkMeta::sstp` が文字の層へ届くか |
 |---|---|
-| 続けて何体も起こす | 起動は UI のスレッドで `boot_runtime` から `put_session` まで途切れずに進むので、渡した顔ぶれと据えた時の間に抜けは無い。通知の数は重大な問題 2 |
-| 切り替えの途中 | `hold_between` で待つ間は席が在ってセッションが無い。再開は `put_session`、閉じれば `take_down_seat` を通り、既定へ戻す道も `boot_into` を通る。配らないままになる道は見つからなかった |
-| 切り替えの中止 | `cancel_by_user_break` の一括に往復が無いので、`settle` が最新の 1 つを足す |
-| SHIORI だけの読み直し | 降ろしてから付け直すまで UI のスレッドが途切れないので、ほかの席へ配る間が無い |
+| すぐに始まる | 届く。`after_route` が一括の `StartTalk` に書き、dispatcher が `begin_talk` へ付帯情報ごと渡す |
+| 翻訳を経る | 届く。預けるのは一括の全体で、`translate::on_done` が替えるのは台本と出どころだけである |
+| 待つ列から始まる | `Waiting::show` を通って届く。入れる所の 1 つが抜けている（重大な問題 2） |
+| MCP の `sakurascript` | 応答でないので `after_route` は書かず、`MCP (local)` のまま残る |
+| 交代モードで待つ | 届く。`begin_talk` は放されて再生するときに呼ばれる |
 
-### ⒟ 前後と交代モード
+- **タグの字を捨てる決まり**: `Some` で始まると、前にタグで出した字は全スコープで消える。`Marker` の付いた台詞でも同じになる。正典の「本来この部分を使う機能が発動するまで有効」に合うので、直さなくてよい。
+- **対象のスコープ**: 本体と、台本が切り替えたスコープに出る。要件 9.1 の「そのゴーストのバルーン」に反しない。
+- **`Marker` だけの応答**: `Annotated` の `to` が `None` になり、宛先の控えも記録も作られない。`MarkerSend` だけで宛先が無ければ `Value` のままで、要件 9.5 に合う。
+- **使わない応答**: 資源は `outcome_of`、翻訳は `read_reply` が添え物を捨て、NOTIFY は値を運ばない。要件 9.7 に合う。
 
-- `OnOtherGhostTalk` と `OnCommunicate`: `Input` の段と `Update` の段の差を `drain_seat` で埋める考えは正しい。空の合図列の台本だけ例外が在る（軽い指摘 1）。
-- 交代モード: `OnOtherGhostTalk` は `from` が `None` なのでふつうの列、`OnCommunicate` の返事は返事の列に入る。`Board::admit` は 1 体につき 1 つだけ持ち、後の返事が前の台本を置き換える。受け手の kanade も同じ順に置き換えるので、消えた台本の宛先は `replaced` で終わる。
+### ⑶ 要件の割り当て
 
-### ⒠ 要件
+1.1〜10.4 の全部が、設計の表に割り当てられている。書いてあるとおりでは満たせないのは 1.2（重大な問題 1）と 9.1（同 1・2）、文を直すのは 9.6（同 3）である。4.4 は `sakura-time-critical`、パッシブモードの断りは `surface-restore-event` の後でだけ試せる。10.1〜10.4 は測りと承認の手順で、設計が書き方を決めていないのは要件どおりである。
 
-表の割り当てに抜けは無い。そのまま満たせないのは 2.4（重大な問題 1）と 5.9（重大な問題 2）、書き足しが要るのは 5.2（軽い指摘 2）である。4.4 は `sakura-time-critical` の後でだけ試せる。同 spec は `from` が在るイベントを断るので、設計のとおり働く。3.1〜3.4・4.1・5.1 の SSP の測りは「未測定」と書かれ、外れたときに直す所も在る。
+### ⑷ ウェーブの約束
+
+- 変えたのは `.kiro/specs/ghost-communicate/` の中だけである（`ghost-fmo` の `brief.md` は、切り出しとして許される）。
+- 測る値に仮の答えと直す所が在り、測りはタスクの先頭に在る。1 と 2 が外れたときは報告すると書いてある。
+- **承認の後に範囲が広がっている。** `spec.json` の設計の承認は `14177c8` で付き、要件 9・10 と「MarkerShow」はその後の `9604b78` で入った。仮 13〜15 は「設計の話し合いで確かめる」と書かれているが、「決めたこと」の 7 件に無い。
 
 ## 軽い指摘
 
-1. **「`Ended` は必ず `TalkDone` より先」は、合図の無い台本で成り立たない。** `\-` だけの台本のように合図の列が空になると、`drive.rs` の `on_start` が受け口を落とす前に `TalkDone` を送る。dispatcher は先に `begin_talk` を呼んでいるので、`Ended` は後から来る。このとき `OnOtherGhostTalk` が `OnCommunicate` の後になりうる。「残る弱さ」に書くか、`on_start` で受け口を先に落とす。
-2. **SHIORI だけの読み直しでは、席の名前と `AllowCommunicate` が更新されない。** `rebuild_runtime_in_place` は descript を読み直した実行系を付けるが、`put_session` も `rewrite_seat_names` も呼ばない。要件 5.2 の「読み直し」に含めるなら、`attach_runtime` の後で名前を書き直して `changed(Renamed)` を呼ぶ。含めないなら、その旨を書く。
-3. **「`match` は新しい種類でコンパイルが止まる」は `outcome_of` に当てはまらない。** `kanade/schedule/resources.rs` の `outcome_of` には `other =>` の腕が在り、書き忘れると `Reference0` の付いた `username` の答えが失敗になる。テストを 1 つ足す。
-4. **`CommunicateWaits` は NonSend で置く。** `ReplyReceiver` は `mpsc::Receiver` を包むので `Sync` でなく、ふつうの `Resource` にできない。設計は「World の資源」とだけ書いている。
-5. **`AddressBook::reply` の回数を誰が入れるかが書かれていない。** 殻が置く時点では `CommunicateTo` しか無く、`round` は `before` が決める。型を分けるか、`before` が埋めると書く。
-6. **`username` の応答で文字コードが決まらないことが在る。** GET が失敗するか、応答に `Charset` が無ければ、`otherghostname` は初めの文字コードのまま出る。続く `OnBoot` も同じなので直さなくてよいが、COMPAT の行に書く。
-7. **`sakura.name` の無い送り手が決まっていない。** `OnCommunicate` の Reference0 と `Sender` が空になる。`\![raiseother]` と同じに空で送る、と 1 行書く。
+1. **`LineupState::sent` で「まだ送っていない」を表せない。** 説明は「`boot_notice` を送っていない間は比べない」と書くが、型は `Vec` で、既定の空と区別が付かない。`Option<Vec<LineupGhost>>` にする。
+2. **`LineupSeq` を誰が付けるかが無い。** `seat_session` で席の entity に付けるか、`changed` が無ければ作るかを書く。据え直しでは作り直さないことも書く。
+3. **サーフェスの番号は、次の台詞の番号になることが在る。** `ShownSurfaces` は台本のスレッドがすぐに書き換える。待つ列の台本は `TalkDone` と同じ `step` で始まるので、UI が知らせを捌く前に次の `\s[…]` が当たりうる。「残る弱さ」に足す。
+4. **`Marker`・`MarkerSend` の読みのテストが無い。** Unit Tests 1 に、名前の大文字と小文字・空の値・SHIORI4・2.x で空、を足す。値の前後の空白をどこまで削るかも決める。
+5. **送り手に本体側名が無いときの要件 9.3**: 設計は何も出さないと決めたが、要件の文には無い。1 語足す。
+6. **範囲を広げる前の文が残っている。**
+   - `design.md`: 「殻は宛先だけを置き」（今は添え物）、`real.rs` の行の「宛先を写し」、Overview の Impact にマーカーが無いこと。
+   - `research.md`: 11.2 の「`Marker` に備えた入れ物は作らない」と、`balloon-markers` の行の「範囲外」。
+7. **待つ列の `round`**: 待つ列へ入る返事は `OnCommunicate` への返事ではないので、いつも 0 になる。`before` が埋めた値は `route` の腕から見えないので、「0 を書く」と決めておく。
+8. **先に要る spec が台帳と違う。** `roadmap.md` の `ghost-communicate` の行は `minute-hour-events` だけを挙げる。このウェーブでは触れないので、`currentghost-property-others` と `balloon-markers` を足すことを最後の報告に書く。
 
 ## 最終判断
 
-**GO**。要件の全部に実現する所が在り、たどった道で骨組みを変えるものは無かった。重大な問題の 3 件は、表の 1 行・比べ方と弱さの記述・引数の束の書き方で直る。
+**GO**。骨組みを変える指摘は無い。重大な問題の 3 件は、ほかの設計との行 3 つ、`Waiting::show` の 1 か所、要件 9.6 の文で直る。
 
 ### 次にすること
 
-1. 設計の話し合いで重大な問題 1〜3 を直す。2 は、要件 5.9 の文を変えるかを開発者に確かめる。
-2. 軽い指摘 1・2・7 の扱いを決め、残りは `design.md` に書き足す。
-3. その後で `/kiro-spec-tasks ghost-communicate` へ進む。
+1. 重大な問題 1〜3 を直す。3 は要件の文を変えるので、開発者に確かめる。
+2. 仮 13〜15 と、広げた範囲の設計の承認を開発者に確かめる。
+3. 軽い指摘を反映して、`/kiro-spec-tasks ghost-communicate` へ進む。
