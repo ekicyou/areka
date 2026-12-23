@@ -305,3 +305,45 @@
 | `areka.*` の覚える値が `\![get,property,…]` で読めるか | 10.2 | コードでは断る所が見つからない。テストで確かめる |
 | `popup-menu-redesign` の後の `MenuItem` の形 | 8 | 着地した後に読む |
 | `Kunigunde2.nar` のほかに、`id` の重なる配布物がどれだけ在るか | 3.6・D1 | `dot_sakura` で足りるなら不要 |
+
+## 11. 再検討（2026-12-23・開発者の差し戻しの後）
+
+最初の議案（9 件）は、開発者に差し戻された。開発者の言葉と、読み直して分かったことを残す。
+
+### 11.1 開発者の決めと指摘
+
+| 事柄 | 開発者の言葉 | 扱い |
+|---|---|---|
+| spec を分けるか | 「分けない。」 | 決まり。7 章の「甲」は取らない。規模は作る順で扱う（`doc/ideas/novel-redesign-2026-11-20/06-material.md` 13 章も「一度切り出した spec は、規模を理由に分けない」） |
+| キーの頭の `areka.` | 「汎用名を考えた方が良いと思うが？areka付けます？ちょっと逃げに思うなぁ。」 | 接頭辞の無い名前で考え直す |
+| `seat` | 「seatとは？唐突。」 | 「席」「seat」を使わない。差し替えの単位は、取り決めの言葉の「アクター」で書く |
+| 全体 | 「検討が足りないと思う。再検討をしっかり行い、再度議題を提出せよ」 | この節 |
+
+### 11.2 前の検討で読めていなかった資料
+
+1. **metainfo-standard**（<https://github.com/ukatech/metainfo-standard>・2026-12-23 に `84babff` を読んだ）。伺かの素材の「名刺」の標準で、SSP 2.9.35 が UUID を採り入れた。
+   - 置き場は `.ukagaka/descript.txt`。項目は `type`（今は `ghost` だけ）・`name`・`craftman`・`craftmanurl`・`uuid`・`languages`・`sakura.name`・`kero.name`・`has_terms`・`icon`・`homeurl`・`uuid_base`・`tags`。`links/` と `infos/` は第三者が広げてよい。
+   - UUID は、`metainfo`（無ければ `githubrepo` → `homeurl` → `name`）に `uuid_base` を足した文字列の MD5 を base64 にした値。移転（`jump_to.txt`）と検証の決まりを持つ。シェルとバルーンの `descript.txt` にも `metainfo`・`uuid_base` が在る（ukadoc）。
+   - **頭に `metainfo.` を付けてゴーストの `descript.txt` に書く形は、廃止された**（`metainfo.uuid_base` → `uuid_base`）。接頭辞の無い名前に寄せた先例である。
+   - areka の側では、`ghost-uuid`（brief だけ）が UUID の計算と照合を持つ。
+2. **`doc/ideas/novel-redesign-2026-11-20/06-material.md`**（暫定の設計）と `93-corrections.md`。
+   - 「席」は 4 つの意味（舞台の上の場所・並びの名前・`descript.txt` の行・差し替えの単位）で使われている、と検証が指摘していた。
+   - 要求の中身は、面の番号（`0-8,12`）で書く案だった。
+3. **正典の利用条件**。SSP の「情報」メニューには「キャラクタの利用条件」があり、ゴーストのフォルダの `terms.md` → `terms.markdown` → `terms.rtf` → `terms.txt` を出す（SSP ヘルプ「情報メニュー」）。`\![open,terms]` もある。metainfo-standard の `has_terms` は、このファイルの有無を表す。areka は、インストールのときにだけ利用条件を出す（`crates/areka/src/install/terms.rs`）。メニューには無い。
+4. **世間の先例（VRM 1.0 の meta）**。アバターの利用条件を、`avatarPermission`・`commercialUsage`・`creditNotation`・`allowRedistribution`・`modification`・`licenseUrl`・`otherLicenseUrl` などの項目で持つ（<https://github.com/vrm-c/vrm-specification> の `specification/VRMC_vrm-1.0/meta.md`）。許可の種類ごとに項目を分ける形である。
+5. **正典の真偽の値の書き方**。`descript.txt` の入り切りは `1`・`0` で書く（`sakura.bindgroup*.default`・`seriko.use_self_alpha`・metainfo の `has_terms`）。前の案の `deny`・`allow` は、正典の書き方と違う。
+6. **検体の面の番号**（`vendors/sample_ghost/*.nar` の `surface*.png` を数えた）。0〜8 を全部持つのは `dot_sakura` の 3 つのシェルだけ。`claudia`・`emily4`・`konnoyayame`・`R_POST_and_KOMAINU` は欠ける番号がある。`10` はどれにも在る。番号の慣習は、当てにできるシェルと、できないシェルがある。
+
+### 11.3 考え直したこと
+
+| 事柄 | 前の案 | 考え直した案と理由 |
+|---|---|---|
+| 世界で 1 つの宛名 | 外の U1 の登記簿に任せる | 正典の UUID が既にその役目を持つ。素材 ID は、人が台本と `descript.txt` に書く短い宛名とし、世界で 1 つであることは UUID に任せる。U1 の登記簿の要否は、次の棚卸へ報告する |
+| キーの名前 | `areka.license`・`areka.supporturl`・`areka.borrow`・`areka.material*`・`areka.seat*` | 接頭辞を付けない。素材についての事実（支援先・借りてよいか・役者の差し替え）は、どのベースウェアや紹介サイトが読んでも同じ意味になる。`areka.compose`・`areka.colorspace` は areka の描画の切り替えなので、接頭辞が合う。2 つは性質が違う |
+| ライセンス | 1 行の文字列のキー | 新しいキーを作らず、正典の利用条件のファイルを使う。条件の正本が 2 か所になるのを避ける |
+| 値の書き方 | `deny`・`allow` | `1`・`0` |
+| 差し替えの単位の名前 | 席（seat） | アクター。取り決めは「アクター名を、差し替える席の名前として読む」と書くので、新しい名詞は要らない |
+| 差し替えの既定 | 書かない席は替えてよい | 作者が書いたアクターだけ替えられる。理由は 3 つ。⑴ 選ぶ画面は、台本が走る前にアクターの一覧が要る。一覧の元は宣言しか無い。⑵ 背景や台詞の箱もアクターなので、既定で替えられると、作者が全部に「替えさせない」を書くことになる。⑶ 原案は「呼ぶ側がスロット要件を宣言し」と書く |
+| 差し替え相手への要求 | 表情の名前だけ | 番号でも名前でも書ける。別名を持つシェルは少なく（検体 6 つのうち 3 つ）、名前だけにすると多くのシェルが外れる |
+| 大きさの比 | 既定の面の高さの比 | 同じ。位置の基点が左上なので、舞台の上の高さがそろえば足元もそろう。横の中心はずれうる（取り決めが比だけを許すため）。pasta へ伝える |
+| 差し替えを選ぶ画面 | `shell-multi-compose` へ | 同じ向きだが、開発者に諮る。この spec の着地の時点では、差し替えを描く側（舞台・合成シェル）がまだ無く、選んでも見える結果が無い |
