@@ -212,9 +212,10 @@ sequenceDiagram
 | 出来事 | `GhostSeatCurrent` の入れ直し | 差し替え |
 |---|---|---|
 | ゴーストの切り替え・読み直し・既定への戻し・更新の後の読み直し | 在る | 捨てる |
-| 異常で止まったゴーストの代わりが新しい席で起きる | 前の席ごと消える | 席と一緒に捨てる |
+| 異常で止まったゴーストの代わりに、既定のゴーストが同じ席で起きる | 在る | 捨てる（記録の理由は `ghost_replaced`） |
+| 代わりを起こさずに席を降ろす | 席の entity ごと消える | 席と一緒に捨てる（`seat_closed`） |
 | descript の読み直し（`ghost` を含む） | 無い（名前だけ） | 残す。差し替えていない側だけが新しい値になる |
-| SHIORI だけの読み直し | 無い | 残す。受信端は替わる |
+| SHIORI だけの読み直し | 無い | 残す。受信端は替わり、汲んでいない合図は `rebound` で捨てる（インストールと更新の頼みと同じ） |
 | シェル・バルーンの切り替えと読み直し | 無い | 残す |
 | 切り替えの最中（降ろしてから据えるまで） | 無い | 前の絵と文言を出し続ける |
 
@@ -399,8 +400,14 @@ impl TrayIconCueSink {
 pub(crate) fn cue_sinks(world: &World) -> [Box<dyn BootCueSink>; 3];
 /// 届いている差し替えの合図を、席を起きた順・席の中は届いた順に全件取り出す。
 pub(crate) fn take_tray_icon(world: &World) -> Vec<(GhostSeatId, TrayIconCue)>;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DropReason { Rebound, SeatClosed, GhostGone, Exiting }
+/// 当てずに捨てた合図を記録する（`tray_script` も呼ぶ）。
+pub(crate) fn record_dropped(seat: GhostSeatId, cue: &TrayIconCue, reason: DropReason);
 ```
-- 受信端を結び直すとき（`bind_pending`）と席を忘れるとき（`forget`）に、汲んでいない差し替えの合図を 1 件ずつ `tray_script::record_dropped` へ渡す。ゴーストの名前は合図の `runner.name` から取る。結び直す時点では席の名前が次のゴーストに替わっているためである。
+- 受信端を結び直すとき（`bind_pending`）と席を忘れるとき（`forget`）に、汲んでいない差し替えの合図を 1 件ずつ `record_dropped` で記録する。ゴーストの名前は合図の `runner.name` から取る。結び直す時点では席の名前が次のゴーストに替わっているためである。
+- 捨てた記録はここに置き、`tray_script` から呼ぶ。`seat_cues` は `reactor/` を引かない。
 - インストールと更新の記録（`seat_cue_requests_dropped`）の欄と出る条件は変えない。
 
 #### icon_image
@@ -435,7 +442,7 @@ pub(crate) fn resolve_script(
 ```
 - 手順は、⑴ `written` の先頭 2 文字がどちらも `\` か `/` なら `NetworkPath`、⑵ `place` が無ければ `NoPlace`、⑶ `numbered` なら末尾の `.ico` の前に `00` を入れた名前を探す、⑷ 書かれた名前を探す、の順である。⑴ と ⑵ では `exists` を 1 度も呼ばない。
 - ⑶ で書かれた名前へ進むのは `NotFound` のときだけにする。連番の先頭が在って使えないとき（フォルダの外・読めない）は、その理由で断る。6.4 の「無ければ」を字のとおりに読んだ。
-- ⑶ と ⑷ の探し方と囲いの判定は、今の `resolve` と同じ内側の関数を使う。今の `resolve` の働きと断る理由は変えない。
+- ⑶ と ⑷ の探し方と囲いの判定は、今の `resolve` と同じ内側の関数を使う。今の `resolve` の働きと断る理由は変えない。囲いの判定（`canonicalize`・`is_file`）は `exists` を通らないので、フォルダの外と連番のテストは本物のファイルで行う。
 - ⑴ は `\\server\…`・`//server/…`・`\/server`・`\\?\…`・`\\.\…` を断る。`\` 1 つで始まる形は、`ghost/master` のドライブの根からのパスになるので、囲いの判定に任せる。
 - 囲いの中のリンクがネットワーク上の場所を指しているときは、在るかの問い合わせがリンクの先へ届く。3.7 は書き方だけを断る決まりで、リンクは利用者のパソコンの中の設定なので、この形は受け入れる。
 
@@ -527,16 +534,11 @@ pub(crate) fn send_current(world: &mut World, seat: Entity);
 **Contracts**: Batch [x]
 
 ```rust
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum DropReason { Rebound, SeatClosed, GhostGone, Exiting }
-
 pub(crate) fn register(world: &mut World);
 /// `Input` 段の系。
 fn drain(world: &mut World);
 /// 絵が読めるかの確かめを差し替えられる本体。
 fn drain_with(world: &mut World, probe: impl FnMut(&Path) -> Result<(), String>);
-/// 当てずに捨てた合図を記録する（`seat_cues` も呼ぶ）。
-pub(crate) fn record_dropped(seat: GhostSeatId, cue: &TrayIconCue, reason: DropReason);
 ```
 - Trigger: `Input` 段・`dispatch_pointer_events` の後。`WakingSender` が次の刻みを起こす。窓も窓の表も読まないので、隠れている席でも同じに動く。
 - 合図が無ければ、席にも土台にも触らずに戻る（7.6）。
@@ -603,7 +605,7 @@ pub fn probe_icon(
 - 絵と文言が替わり、2 体のもう片方には仕事が 0 であること（1.1・1.2・1.5）。
 - 断る理由ごとに、仕事が 0 で、`SeatIcon` が変わらず、警告が 1 件であること（3.1・3.2・3.3・3.7）。
 - 同じパスで 2 回差し替えると 2 回送ること（2.5）。10 回差し替えても、`tray_icon_interval_ignored` が増えないこと（D6）。
-- 据え直し: 名前と `GhostSeatCurrent` を一緒に入れ直すと、送られるのが新しい元の値の 1 回だけで、前の差し替えが 1 度も送られないこと。続けて結んだ受信端の合図が当たること（5.2・5.5・8.2）。捨てる observer を外すと赤になることも確かめる。
+- 据え直し: 名前と `GhostSeatCurrent` を一緒に入れ直すと、送られるのが新しい元の値の 1 回だけで、前の差し替えが 1 度も送られないこと。続けて結んだ受信端の合図が当たること（5.2・5.5・8.2）。違うフォルダの既定のゴーストへ同じ席で戻す形でも、同じに捨てること。捨てる observer を外すと赤になることも確かめる。
 - 名前だけの入れ直しで差し替えが残り、差し替えていない側だけが新しくなること（5.4・4.6）。受信端だけの結び直しで残ること（SHIORI だけの読み直し）。
 - セッションの居ない席に届いた合図が `ghost_gone` で捨てられ、アイコンが変わらないこと（3.5・5.3）。
 - 窓を持たない席で当たること（1.7）。合図の無い刻みで仕事が 0 であること（7.6）。
