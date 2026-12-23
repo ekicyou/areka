@@ -82,13 +82,13 @@ brief で決まっていない点は、仮の決めで要件を書いた。該�
 
 #### Acceptance Criteria
 1. When ゴーストが起動する, the areka shall SHIORI の DLL を master から読み込み、SHIORI へ渡すフォルダを master にする。
-2. The areka shall 今までの置き場を基準にしていたファイルの探し方（台本の相対パス・説明書・アイコン・マウスカーソルなど）を、master を基準にして行う。探す順は変えない。
+2. The areka shall 今までの置き場を基準にしていたファイルの探し方（台本の相対パス・アイコン・マウスカーソルなど）と、説明書の設定（`readme`・`readme.charset`）の読みを、master を基準にして行う。探す順は変えない。説明書のファイルは、今と同じく入れ物の直下で探す。
 3. When 探す順に「ゴーストのフォルダ」が含まれる, the areka shall master がどちらの置き場でも、入れ物のフォルダをゴーストのフォルダとして使う。
 4. The areka shall 記録と画面に出すゴーストの名前とフォルダを、master がどちらの置き場でも、入れ物のフォルダをもとに決める。
-5. When ゴーストの `descript.txt` を読み直す, the areka shall master の `descript.txt` を読む。
-6. When ゴーストのネットワーク更新の対象を調べる, the areka shall `homeurl` と名前を master の `descript.txt` から読む。書き先は今と同じく入れ物のフォルダとする。
-7. When ゴースト・シェル・追加ファイルの書庫をインストールする, the areka shall 書庫の中の場所のまま入れ、master に合わせて置き場を移さない。`accept` の照合に使う名前は、宛先のゴーストの master の `descript.txt` から読む。
-8. While ゴーストが動いている, the areka shall 起動のときに決めた master を使い続ける。動いている間に置き場のファイルが増減したときは、そのゴーストを次に起動したときに選び直す。（仮定 3）
+5. When ゴーストの `descript.txt` を読み直す, the areka shall 起動のときに決めた master の `descript.txt` を読む。
+6. When ゴーストのネットワーク更新の対象を調べる, the areka shall `homeurl` と名前を、起動のときに決めた master の `descript.txt` から読む。書き先は今と同じく入れ物のフォルダとする。
+7. When ゴースト・シェル・追加ファイルの書庫をインストールする, the areka shall 書庫の中の場所のまま入れ、master に合わせて置き場を移さない。`accept` の照合に使う名前は、動いている宛先のゴーストが、起動のときに決めた master の `descript.txt` から読む。
+8. While ゴーストが動いている, the areka shall 起動のときに決めた master を使い続ける。動いている間に置き場のファイルが増減したときは、そのゴーストを次に起動したときに選び直す。`\![reload,ghost]` と更新の後の読み直しは、ゴーストを起動し直すので、選び直しに含む。（仮定 3）
 
 ### Requirement 4: 記憶の置き場
 **Objective:** As a areka の利用者, I want ゴーストの記憶が読む場所と書く場所で食い違わないこと, so that 覚えさせたことが次の起動で戻る
@@ -123,6 +123,7 @@ brief で決まっていない点は、仮の決めで要件を書いた。該�
 1. When ゴーストが無くて起動できないことを知らせる, the areka shall 置くフォルダの条件として、今までの置き場と新しい置き場の両方を示し、今までの置き場を先に書く。（仮定 6）
 2. When `--ghost` のフォルダがゴーストでないことを記録する, the areka shall 両方の置き場に `descript.txt` が無いことが分かる文にする。（仮定 6）
 3. When 特定の `descript.txt` を読めないことを記録する, the areka shall 実際に読もうとしたファイルのパスを示す。
+4. When `shiori` の値が master の外を指すことを記録する, the areka shall 使った master のパスを示し、今までの置き場と決めつけた文にしない。
 
 ### Requirement 8: 文書
 **Objective:** As a ゴーストと劇の作者, I want 新しい置き場の決まりと SSP との違いを文書で読めること, so that 配る相手に合わせて置き場を選べる
@@ -134,6 +135,7 @@ brief で決まっていない点は、仮の決めで要件を書いた。該�
 4. The 作者向けの文書 shall 追加ファイルの書庫は、宛先のゴーストの置き場に合わせて作ることを書く。
 5. The 対応表 shall 新しい置き場が areka の拡張であることと、選び方・記録の決まりを載せる。
 6. The 利用者向けの説明（`dist/README.txt`）と `doc/freeshell.md` shall ゴーストのフォルダの条件・アイコンを探す場所・記憶の場所を書いた今の行を、新しい置き場でも正しい説明に改める。（仮定 7）
+7. The 作者向けの文書 shall 置き場を移すと、辞書や台本に書いた master の外への相対パス（`..\..\shell\…` など）が 1 段ずれることと、pasta の VS Code 拡張と `pasta_check` の説明が今までの置き場だけを挙げていることを書く。
 
 ### Requirement 9: 確かめ
 **Objective:** As a areka の開発者, I want 選び方と今までどおりの動きを決定論のテストで確かめること, so that 劇を載せる前に、今あるゴーストを壊していないと示せる
@@ -145,6 +147,7 @@ brief で決まっていない点は、仮の決めで要件を書いた。該�
 4. The 確かめ shall 要件 2.3・2.4 の見分けを固定する。
 5. The 確かめ shall 今までの置き場だけを持つゴーストの今あるテストが、期待する値を変えずに通ることを示す。
 6. The 確かめ shall 本番のコードに、master の選び方を通らずに置き場を決める箇所と、master から決まった段数を上がって入れ物を求める箇所が残っていないことを示す。
+7. The 確かめ shall 新しい置き場の `descript.txt` があるのに読めないとき、今までの置き場へ移らないこと（要件 1.4）を固定する。
 
 ## 未決の論点
 
