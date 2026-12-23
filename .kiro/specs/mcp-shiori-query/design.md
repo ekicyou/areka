@@ -209,7 +209,7 @@ doc/ssp-mcp/query-shiori-probe/
 | 送出の檻 `refuse_unless_allowed` | `EventId::PassThru(id) => id.is_sendable(references),` | +1 |
 | `use` | `fold_error_response` | 0 |
 
-`actor.rs` の写しにこの変更を入れて `rustfmt` にかけ、972 行になることを確かめた（16 行の減り。コンパイルはしていない）。`currentghost-property-others`・`ondestroy-on-exit`・`sakura-time-critical`・`makoto-dll-host` が足す行は合わせて 10 行前後なので、どの順で入っても上限に触れない。新しいテストのモジュールの宣言は `actor_sstp.rs` に書き、`actor.rs` の行を使わない。
+`actor.rs` の写しにこの変更を入れて `rustfmt` にかけ、972 行になることを確かめた（16 行の減り。コンパイルはしていない）。`currentghost-property-others`・`ondestroy-on-exit`・`sakura-time-critical`・`makoto-dll-host` が足す行は合わせて 10 行前後、`shell-tooltip` は 4 行、`timer-raise-directives` は 5 行で、全部で 20 行ほどになる。この spec の減りを含めれば 990 行台前半に収まる見込みである。ほかの spec が先に全部入ると 1,000 行を越えうるので、そのときは `main` の行数を数え直してから、この spec の移動を先に行う。新しいテストのモジュールの宣言は `actor_sstp.rs` に書き、`actor.rs` の行を使わない。
 
 ### 変えるファイル（テスト）
 
@@ -712,7 +712,7 @@ REG.OnMcpProbeError = function(act) return RES.err("probe", data(act)) end
 - **`balloon-markers`**: 後に入る方が、`SstpAsk::mcp_query` の `show` を `None` にする（`raise_event` と同じ）。
 - **`sakura-time-critical`**: `accepts` を通るので、`query_shiori` も `raise_event` と同じく区間の中で割り込める。合わせる行は無い。
 - **`shiori-error-level-keep-value`**: 着地すると、200 で `Value` と `ErrorLevel` が在る応答は `OK:` になる。この spec のコードは直さない。
-- **同じウェーブに置かない**: `areka-tools.md` を触る `script-impact-tiers`・`check-script-arg-checks`・`range-choice-tag`・`zorder-property`。
+- **同じウェーブに置かない**: `areka-tools.md` を触る `script-impact-tiers`・`check-script-arg-checks`・`range-choice-tag`・`zorder-property`・`shell-tooltip`・`timer-raise-directives`（後の 2 つは `actor.rs` も触る）。
 
 ## タスクの順
 

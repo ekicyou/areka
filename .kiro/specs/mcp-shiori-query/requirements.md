@@ -100,7 +100,7 @@ brief.md が決めていない点を、次のように決めた。番号は `K<n
   - `sstp-receive` は、本 spec の運ぶ仕組みを、頭を `X-SSTP-PassThru-` に替えて使う。
   - `shiori-capability-notify` は、areka が読み書きする見出しと一覧の突き合わせのテストを置き、末尾の変わる名前を一覧に書く仕組みは、要る spec が足すと決めている。本 spec と同 spec の後に実装する方が、`X-MCP-PassThru-` を「載せない見出し」として一覧に足す（K9）。
   - `shiori-error-level-keep-value` が着地すると、エラー応答の範囲が狭まる。本 spec の結果は、そのときの areka の扱いに従う。
-  - `script-impact-tiers`・`check-script-arg-checks`・`range-choice-tag`・`zorder-property` は `areka-tools.md` を触るので、同じウェーブに置かない。
+  - `script-impact-tiers`・`check-script-arg-checks`・`range-choice-tag`・`zorder-property`・`shell-tooltip`・`timer-raise-directives` は `areka-tools.md` を触るので、同じウェーブに置かない。
 
 ## Requirements
 

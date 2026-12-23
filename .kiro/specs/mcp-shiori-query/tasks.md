@@ -1,7 +1,7 @@
 # Implementation Plan
 
 > 実装を始める前に `/kiro-validate-design mcp-shiori-query` を行い、今のコードとのずれを直す（文書だけのウェーブの約束）。
-> `script-impact-tiers`・`check-script-arg-checks`・`range-choice-tag`・`zorder-property` とは同時に実装しない。
+> `script-impact-tiers`・`check-script-arg-checks`・`range-choice-tag`・`zorder-property`・`shell-tooltip`・`timer-raise-directives` とは同時に実装しない。
 > 実装・テスト・測りは Windows で行う。この計画を書いた環境では、どれも動かしていない。
 > 本番の呼び手が後のタスクで入る手には、それまで警告を抑える印を付け、呼び手を入れるタスクで外す（3.3 の分は 4.1、5.3 の分は 5.4 で外す）。テストが先に使う手は `#[cfg_attr(not(test), expect(dead_code))]`、どこからも使わない手は `#[expect(dead_code)]` とする。
 > `raise_event` を固定しているテスト（設計の一覧）は書き換えない。書き換えが要ると分かったら、直す前に開発者へ報告する。
