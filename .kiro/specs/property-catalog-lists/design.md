@@ -175,6 +175,7 @@ crates/areka/src/mcp/
 - `crates/areka-session/src/ghost_session_runtime.rs` — `rebuild_runtime_in_place` で同じ 2 つ。
 - `crates/areka-session/src/runtime_boot.rs` — `boot_runtime` が `BootHooks` に `on_reader` を渡す。
 - `crates/areka-session/src/ghost_seats.rs`（318 行） — `running_sessions`・`folder_key` を足し、`put_session`・`unseat`・`forget_session` の終わりで `settle`。
+- `crates/areka-session/src/seat_closing.rs` — `take_down_seat` が知らせを送る直前に `drop_active`。
 - `crates/areka-session/src/ghost_switch_boot.rs` — `take_down` の終わりで `settle`。
 - `crates/areka-session/src/reload.rs`（847 行） — `reload_names` で `refresh_ghost`。
 - `crates/areka-session/src/hooks.rs` — `set_current_balloon` と `reload_skin_applied`（バルーンのとき）で `refresh_balloon`。
@@ -182,7 +183,7 @@ crates/areka/src/mcp/
 - `crates/areka-session/src/lib.rs` — `pub mod ghost_lists`。
 - `crates/areka/src/install/{worker,desk}.rs` — `spawn_worker` に `GhostLists` を渡し、`install_into` の後で `rescan`。
 - `crates/areka/src/update/{worker,mod}.rs` — `UpdateJob`・`KanadePorts` に `GhostLists`。`worker_tests.rs` は今 974 行で、欄の 2 行だけを足す。新しいテストは別のファイルに置く。
-- `crates/areka/src/roots/edit.rs` — `apply` で `set_roots`、`roots-log` の仕事に `GhostLists` を載せて `rescan`。
+- `crates/areka/src/roots/edit.rs` — `apply` で `set_roots`、`roots-log` の `work` の閉包に `GhostLists` を持たせて `rescan`。
 - `crates/areka/src/mcp/resolve.rs` — `active` が `running_sessions` を使う。
 - `crates/areka/src/reactor/{icon_image,seat_icons}.rs` — `resolve`・`IconUnusable` を `areka-ghost` のものへ替える。絵の読み（`decode`）は残す。
 - `crates/areka-placement/src/zorder_property_deferral_tests.rs` — 走査する表に `PENDING_PROPS` を足す（6 本 → 7 本、公開の定数 9 本 → 10 本）。
@@ -223,15 +224,17 @@ sequenceDiagram
 |---|---|---|---|
 | 起動・2 体目以降・呼び出し・切り替え・SHIORI の読み直し | 起動の入口 3 つ | UI | `begin_boot`（走査を含む・5.3） |
 | 席を据えた・降ろした・忘れた | `put_session`・`unseat`・`forget_session`・`take_down`・`rebuild_runtime_in_place` の戻り | UI | `settle`（走査なし） |
-| ゴーストの descript の読み直し | `reload_names` | UI | `refresh_ghost`（1 フォルダ） |
+| 1 体の終了を周りへ知らせる直前 | `take_down_seat`（`seat_closing.rs`） | UI | `drop_active`（走査なし） |
+| ゴーストの descript の読み直し | `reload_names` が名前を替えられたとき | UI | `refresh_ghost`（1 フォルダ） |
 | バルーンの切り替え・読み直し | `hooks.rs` の 2 つ | UI | `refresh_balloon`（1 フォルダ） |
-| インストール | `install_into` の戻り（成否を問わない） | `install` | `rescan` |
+| インストール | `install_into` の戻り（成否を問わない）。起動中のゴーストへの上書きでは `gate.end()` の後、`Extracted` を頼む前 | `install` | `rescan` |
 | 更新 | `prepare_target` が写したとき・`run_engine` の戻り | `update` | `rescan` |
-| 書ける置き場への写し（切り替え・呼び出し） | 写しのスレッドの終わり | 写し | `rescan` |
-| 根の並びの変更 | `apply` → `roots-log` | UI で `set_roots`、`roots-log` で `rescan` | 走査は UI を止めない |
+| 書ける置き場への写し（切り替え・呼び出し） | 写しのスレッドが答えを送った後 | 写し | `rescan`（続く起動は `begin_boot` が走査するので待たせない。予約が下りたときのための走査） |
+| 根の並びの変更 | `apply` → `roots-log` | UI で `set_roots`、`roots-log` で記録より先に `rescan` | 走査は UI を止めない |
 | エイリアスの変更 | 起動のときに読む | − | 次の areka の起動で効くので、実行中の点は無い |
 
 - インストールと更新の知らせの台本は、同じ背景のスレッドが `rescan` の後に頼む。よって知らせの台本は新しい一覧を読む。窓口の `DeskAsk::OrderDone` を待つ形にすると、知らせの台本に間に合わない。
+- `take_down_seat` は `OnOtherGhostClosed` を送ってから `unseat` を呼び、その順は今のテストが固定している。知らせを受けた台本が終わったゴーストを一覧に見ないよう、送る直前に `drop_active` で外す。`unseat` の `settle` は残す。
 - プロセスの終了で全部の席を取り出す `take_seats_for_exit` では `settle` しない。その後に始まる台本が無い。
 
 ## Requirements Traceability
@@ -253,7 +256,7 @@ sequenceDiagram
 | 3.12 | `currentghost.balloon` との一致 | catalog_listed, hooks | `refresh_balloon`, `folder_prop_path` | 新しくする点 |
 | 4.1, 4.3 | どの道・どのゴーストでも同じ | GhostLists, reader | `register_lists` | − |
 | 4.2, 4.4, 4.5 | 値なしの形・書き込み・ほかの名前 | 変えない（今の読み口と鍵の表） | − | − |
-| 5.1 | 顔ぶれの新しさ | ghost_lists/boot | `begin_boot`, `settle` | 起動・切り替え |
+| 5.1 | 顔ぶれの新しさ | ghost_lists/boot | `begin_boot`, `settle`, `drop_active` | 起動・切り替え |
 | 5.2, 5.3 | 一覧の新しさ | GhostLists と各出来事 | `rescan`, `set_roots` | 新しくする点 |
 | 5.4 | 最初の台本と読み込み中の SHIORI | BootHooks, ghost_lists/boot | `on_reader`, `begin_boot` | 起動・切り替え |
 | 5.5, 5.6 | 待たない・1 つの時点 | GhostLists, reader | `snapshot` | − |
@@ -368,7 +371,7 @@ pub struct BootHooks {
 ```rust
 /// 3 つの一覧の写し（複製どうしで共有する・World の資源でもある）。
 #[derive(Resource, Clone, Default)]
-pub struct GhostLists { /* Arc: 写しの RwLock<Arc<ListsSnapshot>>・根の Mutex・走査の Mutex */ }
+pub struct GhostLists { /* Arc: 写しの RwLock<Arc<ListsSnapshot>>・根の Mutex・走査の番号と控え */ }
 
 pub(crate) struct ListsSnapshot {
     pub ghosts: Vec<Arc<ListEntry>>,
@@ -387,14 +390,19 @@ impl GhostLists {
     /// 一覧に在るフォルダ 1 つを読み直す（無ければ何もしない）。ゴーストは起きている並びの項目も替える。
     pub(crate) fn refresh_ghost(&self, dir: &Path);
     pub(crate) fn refresh_balloon(&self, dir: &Path);
+    /// 起きている並びから席を 1 つ外す（終了を周りへ知らせる直前）。
+    pub(crate) fn drop_active(&self, seat: GhostSeatId);
     pub(crate) fn snapshot(&self) -> Arc<ListsSnapshot>;
 }
 ```
 
-- **不変の条件**: 写しは丸ごと差し替わる。走査は写しの鍵の外で行う。`rescan` と `refresh_*` は走査の鍵で 1 つずつ通り、後から始めた走査が後に入る。根の鍵は写し取る間だけ持つので、`set_roots` は進行中の走査を待たない。
+- **差し替えの決まり**: 書く側は、ファイルの読みを済ませてから書き込みの鍵を取り、鍵の中で今の写しを読み直し、自分の持ち分だけを替えた新しい写しを入れる。持ち分は、走査が `ghosts`・`balloons`、`settle`・`drop_active` と `begin_boot` の並びの部分が `active`、`refresh_*` が該当の項目だけ。`active` を書くのは UI のスレッドだけである。
+- **走査の順**: 走査どうしを鍵で待たせず、通し番号で決める。走査は根を写し取る前に番号を取る。入れるときに、自分より新しい番号の走査が済んでいれば結果を捨てる（新しい走査は、捨てる側が見たものを全部見ている）。`refresh_*` も番号を取り、番号と項目を控える。それより前に始まった走査が後から入るときは、控えた項目を重ねる。済んだ走査より古い控えは消す。
+- この決まりにより、UI のスレッドはほかのスレッドの走査を待たない。`roots-log` の走査が落ちた NAS で止まっていても、バルーンの切り替えは進む。根の鍵は写し取る間だけ持つ。
 - `rescan` は所要と件数を `debug!(ghost_lists_scanned, ghosts, balloons, ms)` で残す。
 - 走査が終わるまで、読み手は前の写しを読む（5.3）。
-- `key` は `folder_key`（小文字・`\`・末尾の区切りなし）。`ghost_seats.rs` の `same_folder` の中の `norm` を関数に出して使う。
+- `key` は `folder_key`（小文字・`\`・末尾の区切りなし）。`ghost_seats.rs` の `same_folder` の中の `norm` を関数に出して使う。`me`・`begin_boot`・`settle`・`refresh_*` のフォルダも、鍵にする前に `std::path::absolute` を通す。
+- `refresh_*` は、フォルダが読めなければ何も替えない（`reload_names` が今の名前を保つのと同じ）。
 - `path` は `areka-runtime` の `folder_prop_path` で作る。`currentghost.balloon.path` と同じ関数なので 3.12 の値がそろう。
 
 #### find（照合と値）
@@ -420,7 +428,7 @@ pub(crate) fn item_text(entry: &ListEntry, index: usize, prop: ListProp) -> Opti
 pub(crate) fn register_lists(reader: &SylphyaReader, lists: &GhostLists, me: &Path);
 ```
 
-- 引き方の表と項目の表を持ち、掛け合わせて形を作る。項目は、`ghostlist` 11（`icon` を含む）・`activeghostlist` 10・`balloonlist` 8（`sakuraname`・`keroname`・`icon` を除く）。引き方は 3・3・2（`balloonlist` に `current` は無い）。それに `count` が 1 つずつ加わる。
+- 引き方の表と項目の表を持ち、掛け合わせて形を作る。`index` の引き方は `index(0)` と綴る（`index(*)` は `BadIndex` になる。登録の側が `(*)` に寄せる）。項目は、`ghostlist` 11（`icon` を含む）・`activeghostlist` 10・`balloonlist` 8（`sakuraname`・`keroname`・`icon` を除く）。引き方は 3・3・2（`balloonlist` に `current` は無い）。それに `count` が 1 つずつ加わる。
 - 読み手 `ListReader` は 1 つで、受け取った `PropPath` を根・引き方・項目に分け、`snapshot()` を 1 回だけ取って `find_item`・`item_text` へ渡す。
 - 正典の URL の行は、引き方の表に 10 行、項目の表に 10 行（汎用 9 と `icon`）置く。`craftman` は台帳に項目が無いので置かない。
 - 登録しない形（`username`・`menu`・`balloonlist.current.name` など）は、今の値なしのまま残る。
@@ -487,7 +495,7 @@ pub(crate) fn on_reader(world: &mut World, ghost_dir: &Path) -> Box<dyn FnOnce(&
 - `catalog_listed_tests.rs`: 2 つの根とエイリアスと隠れを持つ置き場で、フォルダの並びが `list_ghosts`・`list_balloons` と一致する。descript の 7 つの値、サムネイルと `icon` の在る無し、読めない descript が 1 件だけ除かれる（1.1・1.2・1.5・3.1〜3.3・3.7〜3.9・5.7）。
 - `find_tests.rs`: パス → 名前 → 本体側名の順、同じ名前の 2 体は先頭、別のゴーストの本体側名と同じ名前（8.2）。大小・区切り・末尾の違い、全角英字の違い、空・`kero.name`・フォルダ名だけ・`id` が当たらないこと（2.1〜2.5・2.9・2.10）。
 - `pending_tests.rs`: 49 の名前が、テストに書いた一覧と過不足なく一致し、待っている機能を持つ。形ごとに具体の名前へ直して読み、全部が値なしになる。`.ext` への書き込みは断られ、値が変わらない（8.6・6.3・6.6）。
-- `ghost_lists_tests.rs`: 走査の途中に読んだ写しが前の一覧のままで、件数と項目が食い違わない（5.6）。`refresh_ghost` が 2 つの一覧の値を替える。
+- `ghost_lists_tests.rs`: 走査の途中に読んだ写しが前の一覧のままで、件数と項目が食い違わない（5.6）。`refresh_ghost` が 2 つの一覧の値を替える。途中で止めた `rescan` に `settle`・`refresh_balloon`・新しい `rescan` を割り込ませ、どの結果も失われず、割り込んだ側が待たない（5.1・5.2・3.12）。
 
 ### Integration Tests
 
@@ -499,6 +507,7 @@ pub(crate) fn on_reader(world: &mut World, ghost_dir: &Path) -> Box<dyn FnOnce(&
   - 切り替えの前に外でフォルダを足すと、切り替えの後の `ghostlist.count` が増える（5.3・8.5）。
 - `property_lists_tests.rs`（MCP）:
   - 2 体が起きているときの `activeghostlist` の順と `current` の違いを `get_active_ghost_list` と比べる。1 体が終わった後も比べる（8.4）。
+  - 残ったゴーストの偽の SHIORI が `OnOtherGhostClosed` を受けた時に `activeghostlist.count` を読み、終わったゴーストを含まない数が返る（5.1）。
   - `get_property` と `\![get,property,…]` の答えが一致する（8.7）。
 - インストールと更新の背景のスレッドのテスト: `install_into` の後、知らせの頼みが窓口へ届いた時点で、写しに新しいゴーストが在る（5.2・8.5）。更新も同じ。
 - バルーンの読み直しの後、`balloonlist(名前)` の 6 つの値が `currentghost.balloon` と一致する（3.12）。
@@ -512,6 +521,8 @@ pub(crate) fn on_reader(world: &mut World, ghost_dir: &Path) -> Box<dyn FnOnce(&
 | `dotted.rs` の根 10・汎用 17 | 変えない |
 | `ukadoc-survey` の腕 b〜f と報告の新しさ | 台帳・`roadmap-draft.md`・報告を同じコミットで直す |
 | `icon_image_tests.rs` | 解く部分のテストを `ghost_icon_tests.rs` へ移す |
+| `switch_copy_tests.rs`（6 か所）・`install/worker_tests.rs`（3）・`install/desk_overwrite_tests.rs`（1）・`update/worker_panic_tests.rs`（1）・`update/shared_shell_tests.rs`（2） | 引数か欄が増えて組めなくなるので、`GhostLists` を足す |
+| `edit_log_order_tests.rs`（4 か所） | `queue_change_log` の型は変えない。`GhostLists` は `work` の閉包に持たせる（同じ写しを共有するので、スレッドを起こす時の 1 回だけでよい） |
 
 ## Performance & Scalability
 
