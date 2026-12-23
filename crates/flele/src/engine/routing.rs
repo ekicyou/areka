@@ -1,7 +1,5 @@
 //! 出力への割り振りの行列。
 
-#![cfg_attr(not(test), expect(dead_code, reason = "使うエンジンがまだ無い"))]
-
 #[cfg(test)]
 #[path = "routing_tests.rs"]
 mod tests;

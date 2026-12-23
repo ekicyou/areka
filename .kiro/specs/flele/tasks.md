@@ -127,7 +127,7 @@
   - _Dispatch: standard — 式は設計が与え、境目の扱いを組む_
   - _Requirements: 1.2, 1.5, 1.6, 4.1, 4.2, 4.3, 4.7, 4.8, 4.11, 13.3, 13.4, 17.3_
 
-- [ ] 4.2 鳴らす命令から終わりの知らせまでを、時刻を受けて進む部品として作る
+- [x] 4.2 鳴らす命令から終わりの知らせまでを、時刻を受けて進む部品として作る
   - 鳴らす → 読み手を起こす → 最初のブロックで voice を作って始める → 終わったら次のブロックを頼む → 最後のブロックで終わる、の流れを、伝言と時刻だけで進める。読み込み中に届いた変更は、voice を作るときの値になる。voice を始めるときに、命令からの時間を欄に入れた `debug!` を 1 行出す
   - 終わりの知らせを出すのは、音を一覧から取り出す 1 つの関数だけにする。失敗は種類と説明の文を付け、ファイル名と理由の記録を 1 行残す。知らない番号への命令は「音が無い」を返す
   - 開いている音が 64 のときと、読み手を起こせないときは、音を作らずに失敗の知らせを 1 つ出す
@@ -296,3 +296,9 @@
 - 3.4: デバイスが無い機械での組み立ての失敗は、この PC では通していない。4 系統への振り分けを取り違えていないことは、5.6 のダッキングの聞き取りで確かめる。
 - 4.1（4.3・4.4・4.6 へ）: `Ramp` の値は百分率、`voice_gain`・`bus_gain`・`master_gain`・`limit_step` は割合（0〜1）。フェードは `ramp.fade_to(目標, 命令の時刻, 長さ, 今)`、直の変更は `Ramp::fixed(音量)`、フェードインは `Ramp { from: 0.0, .. }`。`flush` は「今＋区切り」の値を `limit_step(前に書いた値, 値)` に通す。voice を作るときの初めの値は通さない。30 ミリ秒より短い大きなフェードは、書く値が上限で遅れるので、テストで 1 回で着くことを期待しない。ダッキングの割合も `Ramp` の百分率で渡す。
 - 4.1: `gain.rs` の頭の `expect(dead_code)` は、全部を使い始めたら消す。
+- 4.2: `Core::new(outputs, readers, inbox: mpsc::Sender<Msg>)`。`Core::now` は戻らない（出力の組み立てに掛かった分だけ、渡された時刻より先へ進む）。番号で指す命令は全部 `Core::sound_mut(id)` を通す。答えの口は `ReplySender<T>` で、答えずに手放すと「閉じている」になる（5.1 の `Reply<T>` が受ける）。`Msg::Close` は 4.11 が足す。
+- 4.2（4.3 へ）: `flush` はまだ無い。`SoundEntry` に「前に書いた音量」（voice を作ったときの `VoiceSpec.gain` から始める）が要る。`Tick` は今は捨てている。系統とマスターの音量は一度も書いていない。`next_deadline` は出力の締め切りだけを返す。
+- 4.2（4.4 へ）: `Stop` は `finish` の中で voice をすぐ壊す。`finish` の `destroy_voice` を「絞ってから壊す列」へ替える。一時停止で始めた音は `begin` が voice を始めず、鳴り始めの `debug!` も出さないので、再開がその両方を行う。一時停止の間に列が空になっても途切れの記録は出さない。鳴っている音を 2 つ重ね、片方を止めても、もう片方が自分の時刻で鳴り終わるテストを足す。
+- 4.2（4.5 へ）: `receive_block` は `generation` を見ず、`SeekDone` は捨てている。`Opened` の `looping` と `start` も持っていない（`looping` は 4.8 も使う）。`begin` が、共通の作り直しの元になる。
+- 4.2（4.10 へ）: 出力の操作の失敗・`VoiceError`・`Lost` は、仮に、その音（`Lost` は全部の音）を `Failed { Read }` で終わらせている。`output_failed` と `Lost` の枝を `enter_silent` に置き換え、`a_failed_output_operation_ends_the_sound_once` と `an_output_error_event_ends_the_sound_once` を書き直す。`create_voice` と `start` の失敗だけを通すテストはまだ無い。
+- 4.2: `lib.rs` の `mod engine` の `expect(dead_code)` は 5.1 が消す。束縛の指示書を足したら `crates/log-capture-kit/tests/workspace_scan/mod.rs` の `GENERATED_BINDINGS_COUNT` も直す（33 に直した）。

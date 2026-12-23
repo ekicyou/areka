@@ -1,4 +1,4 @@
-//! エンジンのスレッドの入口。
+//! エンジンのスレッドの入口と、その受け口に入る伝言。
 
 mod core;
 #[cfg(test)]
@@ -10,3 +10,39 @@ mod limits;
 mod output_state;
 mod routing;
 mod sound;
+
+use std::sync::mpsc::Sender;
+
+use crate::output::OutputEvent;
+use crate::stream::ReaderEvent;
+use crate::types::{Error, PlayRequest, SoundId};
+
+/// エンジンの受け口に入る伝言。
+pub(crate) enum Msg {
+    Command(Command),
+    Output(OutputEvent),
+    Reader(ReaderEvent),
+}
+
+/// 呼び手からの命令。
+pub(crate) enum Command {
+    /// `id` は、まだ使っていない番号。
+    Play {
+        id: SoundId,
+        request: PlayRequest,
+    },
+    Stop {
+        id: SoundId,
+        reply: ReplySender<()>,
+    },
+}
+
+/// 命令の答えを 1 回だけ送る口。答えずに手放すことは「閉じている」を表す。
+pub(crate) struct ReplySender<T>(pub(crate) Sender<Result<T, Error>>);
+
+impl<T> ReplySender<T> {
+    fn send(self, result: Result<T, Error>) {
+        // 答えを受け取らずに捨てた呼び手には、送れなくてよい。
+        let _ = self.0.send(result);
+    }
+}

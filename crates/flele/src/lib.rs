@@ -16,6 +16,10 @@ mod bindings;
 )]
 mod bindings_uncalled;
 mod dynlib;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "エンジンを動かすスレッドがまだ無い")
+)]
 mod engine;
 #[expect(dead_code, reason = "出力を使うエンジンと、口の実装がまだ無い")]
 mod output;
