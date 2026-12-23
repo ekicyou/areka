@@ -27,6 +27,8 @@ const FRAME: u128 = 10_000_000 * RATIO_ONE;
 /// 渡されたブロックを、時刻の計算だけで消化する出力。
 ///
 /// 時刻を受けるのは `advance` だけで、ほかの操作は、最後に進めた時刻に効く。
+/// 聞く人が居ないので、ブロックが届くのを待たない。動いている voice は、ブロックが無い間も進んだものとし、
+/// 遅れて入ったブロックを、本来の時刻に鳴らし終えたものとして消化する。
 pub(crate) struct SilentOutput {
     /// 区切りの刻みの起点。
     origin: i64,
@@ -49,6 +51,8 @@ struct Voice {
     submitted: u128,
     /// ブロックの通し番号と、それを鳴らし終える量。
     blocks: VecDeque<(u64, u128)>,
+    /// 動いていたのにブロックが無くて進めなかった量。次に入るブロックで取り戻す。
+    owed: u128,
 }
 
 impl SilentOutput {
@@ -79,28 +83,52 @@ impl SilentOutput {
     fn record(&self, op: Op) {
         self.probe.lock().unwrap().ops.push(op);
     }
+
+    #[cfg(test)]
+    fn check(&self, operation: Operation) -> Result<(), OutputError> {
+        if self.probe.lock().unwrap().fault == Some(operation) {
+            return Err(OutputError::new(DEVICE_INVALIDATED, "the device is gone"));
+        }
+        Ok(())
+    }
 }
 
 impl Voice {
-    fn advance(&mut self, voice: VoiceId, from: i64, to: i64, due: &mut Vec<(i64, OutputEvent)>) {
-        let reached = self.position + self.step * (to - from) as u128;
+    /// `waits` なら、ブロックが無い間に進めなかった量を貯めない。
+    fn advance(
+        &mut self,
+        voice: VoiceId,
+        from: i64,
+        to: i64,
+        waits: bool,
+        due: &mut Vec<(i64, OutputEvent)>,
+    ) {
+        if !self.playing {
+            return;
+        }
         while let Some(time) = self.next_end(from).filter(|&time| time <= to)
             && let Some((seq, _)) = self.blocks.pop_front()
         {
             due.push((time, OutputEvent::BlockEnded { voice, seq, time }));
         }
-        if self.playing {
-            self.position = reached.min(self.submitted);
-        }
+        let reached = self.position + self.owed + self.step * (to - from) as u128;
+        self.position = reached.min(self.submitted);
+        self.owed = if waits { 0 } else { reached - self.position };
     }
 
-    /// 先頭のブロックを鳴らし終える時刻。`now` は `position` の時刻。
+    /// 先頭のブロックを鳴らし終える時刻。`now` は `position` の時刻。貯めた量で足りるブロックは、
+    /// `now` より前に鳴らし終えている。
     ///
     /// 端数は切り上げる。切り捨てると、この時刻に鳴らし終えた数がブロックの終わりに届かない。
     fn next_end(&self, now: i64) -> Option<i64> {
         let &(_, end) = self.blocks.front().filter(|_| self.playing)?;
-        let ticks = (end - self.position).div_ceil(self.step);
-        Some(now.saturating_add(i64::try_from(ticks).unwrap_or(i64::MAX)))
+        let ticks = |amount: u128| i64::try_from(amount).unwrap_or(i64::MAX);
+        let reach = self.position + self.owed;
+        Some(if end >= reach {
+            now.saturating_add(ticks((end - reach).div_ceil(self.step)))
+        } else {
+            now.saturating_sub(ticks((reach - end) / self.step))
+        })
     }
 }
 
@@ -115,16 +143,19 @@ fn step(sample_rate: u32, ratio: f32) -> u128 {
 )]
 impl Output for SilentOutput {
     fn format(&self) -> OutputFormat {
+        #[cfg(not(test))]
+        let count = 2;
+        #[cfg(test)]
+        let count = self.probe.lock().unwrap().channels.unwrap_or(2);
         OutputFormat {
-            channels: ChannelLayout {
-                count: 2,
-                mask: None,
-            },
+            channels: ChannelLayout { count, mask: None },
             quantum: QUANTUM,
         }
     }
 
     fn create_voice(&mut self, spec: &VoiceSpec) -> Result<VoiceId, OutputError> {
+        #[cfg(test)]
+        self.check(Operation::Create)?;
         let voice = VoiceId::next();
         self.voices.insert(
             voice,
@@ -135,6 +166,7 @@ impl Output for SilentOutput {
                 position: 0,
                 submitted: 0,
                 blocks: VecDeque::new(),
+                owed: 0,
             },
         );
         #[cfg(test)]
@@ -151,6 +183,8 @@ impl Output for SilentOutput {
         block: Arc<Block>,
         skip_frames: u32,
     ) -> Result<(), OutputError> {
+        #[cfg(test)]
+        self.check(Operation::Submit)?;
         let target = self.voice_mut(voice)?;
         if skip_frames >= block.frames {
             return Err(OutputError::new(E_INVALIDARG, "nothing to play"));
@@ -173,6 +207,8 @@ impl Output for SilentOutput {
     }
 
     fn start(&mut self, voice: VoiceId) -> Result<(), OutputError> {
+        #[cfg(test)]
+        self.check(Operation::Start)?;
         self.voice_mut(voice)?.playing = true;
         #[cfg(test)]
         self.record(Op::Start(voice));
@@ -180,6 +216,8 @@ impl Output for SilentOutput {
     }
 
     fn stop(&mut self, voice: VoiceId) -> Result<(), OutputError> {
+        #[cfg(test)]
+        self.check(Operation::Stop)?;
         self.voice_mut(voice)?.playing = false;
         #[cfg(test)]
         self.record(Op::Stop(voice));
@@ -254,9 +292,7 @@ impl Output for SilentOutput {
 
     fn resume(&mut self) -> Result<(), OutputError> {
         #[cfg(test)]
-        if self.probe.lock().unwrap().resume_fails {
-            return Err(OutputError::new(E_INVALIDARG, "could not resume"));
-        }
+        self.check(Operation::Resume)?;
         self.suspended = false;
         #[cfg(test)]
         self.record(Op::Resume);
@@ -270,9 +306,19 @@ impl Output for SilentOutput {
         if self.suspended {
             return;
         }
+        #[cfg(not(test))]
+        let waits = false;
+        #[cfg(test)]
+        let waits = {
+            let probe = self.probe.lock().unwrap();
+            if probe.stalled {
+                return;
+            }
+            probe.waits
+        };
         let mut due = Vec::new();
         for (&id, voice) in &mut self.voices {
-            voice.advance(id, from, now, &mut due);
+            voice.advance(id, from, now, waits, &mut due);
         }
         if self.ticks {
             let mut time = self.next_tick(from);
@@ -290,6 +336,10 @@ impl Output for SilentOutput {
 
     fn next_deadline(&self) -> Option<i64> {
         if self.suspended {
+            return None;
+        }
+        #[cfg(test)]
+        if self.probe.lock().unwrap().stalled {
             return None;
         }
         let tick = self.ticks.then(|| self.next_tick(self.now));
@@ -310,9 +360,30 @@ pub(crate) struct Probe {
     pub samples: BTreeMap<VoiceId, Vec<f32>>,
     /// ブロックの終わりの合図を、voice ごとに 1 つ遅らせて返す。戻すと、次の `advance` が残りを返す。
     pub delay_ends: bool,
-    /// `resume` を失敗させる。
-    pub resume_fails: bool,
+    /// この操作を失敗させる。
+    pub fault: Option<Operation>,
+    /// 時刻が進んでも、voice も合図も進めない（デバイスが黙って止まった）。
+    pub stalled: bool,
+    /// ブロックの無い voice は、次のブロックが入るまで進まない（本物のデバイスと同じ）。
+    pub waits: bool,
+    /// 出力のチャンネルの数（既定は 2）。
+    pub channels: Option<u16>,
     held: Vec<OutputEvent>,
+}
+
+/// `Probe::fault` で失敗させる操作の誤りの値（`AUDCLNT_E_DEVICE_INVALIDATED`）。
+#[cfg(test)]
+pub(crate) const DEVICE_INVALIDATED: HRESULT = HRESULT(0x8889_0004_u32 as i32);
+
+/// 失敗させられる操作。
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Operation {
+    Create,
+    Submit,
+    Start,
+    Stop,
+    Resume,
 }
 
 /// 出力が受けた操作。

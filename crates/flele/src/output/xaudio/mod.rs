@@ -6,7 +6,6 @@ mod callback;
 mod tests;
 mod voice;
 
-use std::cell::Cell;
 use std::collections::BTreeMap;
 use std::ops::Deref;
 use std::ptr::null_mut;
@@ -125,8 +124,6 @@ struct XaOutput {
     events: OutputEventSender,
     /// `commit` を待つ操作に付ける番号。
     operation_set: u32,
-    /// 最後に記録した失敗。
-    failure: Cell<HRESULT>,
     voices: BTreeMap<VoiceId, SourceVoice>,
     /// `Bus` の順。
     buses: [MixVoice<IXAudio2SubmixVoice>; 4],
@@ -220,7 +217,6 @@ impl XaOutput {
             clock,
             events,
             operation_set: 1,
-            failure: Cell::new(HRESULT(0)),
             voices: BTreeMap::new(),
             buses,
             master,
@@ -237,16 +233,16 @@ impl XaOutput {
             .ok_or_else(|| Error::new(E_INVALIDARG, "unknown voice"))
     }
 
-    /// 戻り値で伝えられない失敗を記録する。
-    fn report(&self, result: Result<()>, operation: &str) {
+    /// 戻り値で伝えられない失敗を、エンジンへ知らせる。
+    fn report(&self, result: Result<()>, operation: &'static str) {
         let Err(error) = result else { return };
         let hresult = error.code();
-        // デバイスを失うと、作り直すまで、区切りのたびに同じ失敗がくり返す。
-        if self.failure.replace(hresult) == hresult {
-            tracing::debug!(?hresult, %error, "[output] failed to {operation} again");
-        } else {
-            tracing::warn!(?hresult, %error, "[output] failed to {operation}");
-        }
+        // 目立つ記録は、これを受けて無音の続行に入るエンジンが、1 行だけ出す。喪失の合図と重なっても増えない。
+        tracing::debug!(?hresult, %error, "[output] failed to {operation}");
+        (self.events)(OutputEvent::Failed {
+            code: hresult.0,
+            operation,
+        });
     }
 }
 

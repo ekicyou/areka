@@ -222,17 +222,20 @@ fn a_real_output_plays_suspends_resumes_and_is_destroyed() {
         _ => false,
     });
 
-    let ((), logged) = capture(|| {
-        output.set_master_gain(f32::NAN);
-        output.set_master_gain(f32::NAN);
-    });
+    // 値を返さない操作の失敗は、エンジンが無音の続行に入るときの 1 行に任せ、ここでは目立つ記録にしない。
+    received.try_iter().for_each(drop);
+    let ((), logged) = capture(|| output.set_master_gain(f32::NAN));
     let levels: Vec<_> = logged.iter().map(|event| event.level).collect();
-    assert_eq!(levels, [tracing::Level::WARN, tracing::Level::DEBUG]);
-    let failure = &logged[0];
+    assert_eq!(levels, [tracing::Level::DEBUG]);
     assert_eq!(
-        failure.message(),
+        logged[0].message(),
         "[output] failed to set the gain of the master"
     );
-    assert_eq!(failure.field("hresult"), Some("HRESULT(0x88960001)"));
+    assert_eq!(logged[0].field("hresult"), Some("HRESULT(0x88960001)"));
+    let failed = OutputEvent::Failed {
+        code: 0x8896_0001_u32 as i32,
+        operation: "set the gain of the master",
+    };
+    assert_eq!(received.try_recv(), Ok(failed));
     drop(output);
 }

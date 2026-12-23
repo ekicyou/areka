@@ -191,8 +191,46 @@ fn block_started_in_the_middle_is_shorter() {
 }
 
 #[test]
-fn empty_voice_waits_and_continues_from_the_next_block() {
+fn late_blocks_end_when_they_would_have_ended_in_time() {
     let mut output = SilentOutput::new(0);
+    let voice = playing(&mut output, &spec(48_000, 1.0), &[4_800]);
+    let now = 3 * TENTH + TENTH / 2;
+    assert_eq!(advance(&mut output, now), [ended(voice, 0, TENTH)]);
+    assert_eq!(output.frames_played(voice), 4_800);
+    assert_eq!(output.next_deadline(), None);
+
+    // 進めなかった量は、そのときの速さで数えてある。
+    output.set_voice_ratio(voice, 2.0);
+    for seq in 1..=3 {
+        output.submit(voice, block(seq, 4_800), 0).unwrap();
+    }
+    let quarter = TENTH / 4;
+    assert_eq!(output.next_deadline(), Some(now - 3 * quarter));
+    let expected = [
+        ended(voice, 1, now - 3 * quarter),
+        ended(voice, 2, now - quarter),
+    ];
+    assert_eq!(advance(&mut output, now), expected);
+    assert_eq!(output.frames_played(voice), 16_800);
+    assert_eq!(output.next_deadline(), Some(now + quarter));
+    assert_eq!(
+        advance(&mut output, 4 * TENTH),
+        [ended(voice, 3, now + quarter)]
+    );
+
+    // 止めている間の分は、取り戻さない。
+    output.stop(voice).unwrap();
+    assert_eq!(advance(&mut output, 6 * TENTH), []);
+    output.start(voice).unwrap();
+    output.submit(voice, block(4, 4_800), 0).unwrap();
+    assert_eq!(output.next_deadline(), Some(6 * TENTH + quarter));
+    assert_eq!(output.frames_played(voice), 19_200);
+}
+
+#[test]
+fn empty_voice_of_a_device_waits_and_continues_from_the_next_block() {
+    let mut output = SilentOutput::new(0);
+    output.probe.lock().unwrap().waits = true;
     let voice = playing(&mut output, &spec(48_000, 1.0), &[4_800]);
     assert_eq!(advance(&mut output, 3 * TENTH), [ended(voice, 0, TENTH)]);
     assert_eq!(output.frames_played(voice), 4_800);

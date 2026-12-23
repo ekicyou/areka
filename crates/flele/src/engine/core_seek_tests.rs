@@ -762,13 +762,14 @@ fn the_position_holds_while_paused_and_before_the_first_block() {
     assert_eq!(rig.position(id), 700 + 600 + 400);
 }
 
-/// 出力を、今の時刻から始まる新しい物に替え、前の物を返す。
-fn replace_output(rig: &mut Rig) -> Box<dyn Output> {
+/// 出力を、今の時刻から始まる新しい物に替える。`readable` なら、前の出力から位置を読む。
+fn replace_output(rig: &mut Rig, readable: bool) {
     let output = SilentOutput::new(rig.now);
     let mut outputs = rig.outputs.lock().unwrap();
     outputs.attached.push(Arc::clone(&output.probe));
     drop(outputs);
-    rig.core.output.replace(Box::new(output)).unwrap()
+    rig.core.silent = readable;
+    rig.core.reapply_all(Box::new(output), false);
 }
 
 #[test]
@@ -778,8 +779,7 @@ fn a_rebuilt_voice_enters_the_middle_of_the_block_it_was_playing() {
     rig.run_until(at(130));
     assert_eq!(rig.set_rate(id, 50.0), Ok(()));
     assert_eq!(rig.set_balance(id, 100.0), Ok(()));
-    let old = replace_output(&mut rig);
-    rig.core.rebuild_voice(id, Some(&*old));
+    replace_output(&mut rig, true);
 
     let new = voice(&rig, id);
     let ops = rig.ops();
@@ -804,16 +804,13 @@ fn a_rebuilt_voice_enters_the_middle_of_the_block_it_was_playing() {
     assert_eq!(rig.core.sounds[&id].queue.len(), 8);
 
     // 進み具合を読めないときは、鳴らしていたブロックの頭から続ける。
-    let _ = replace_output(&mut rig);
-    rig.core.rebuild_voice(id, None);
+    replace_output(&mut rig, false);
     assert_eq!(rig.position(id), 1_500);
 
     // 途中から入れたブロックを、入れた所より前へは戻さない。
     rig.run_until(at(330));
-    let old = replace_output(&mut rig);
-    rig.core.rebuild_voice(id, Some(&*old));
-    let _ = replace_output(&mut rig);
-    rig.core.rebuild_voice(id, None);
+    replace_output(&mut rig, true);
+    replace_output(&mut rig, false);
     assert_eq!(rig.position(id), 2_000);
 }
 
@@ -822,8 +819,7 @@ fn a_seek_after_a_rebuild_lands_exactly() {
     let mut rig = Rig::new();
     let id = rig.play(request(), tune());
     rig.run_until(at(130));
-    let old = replace_output(&mut rig);
-    rig.core.rebuild_voice(id, Some(&*old));
+    replace_output(&mut rig, true);
     assert_eq!(rig.seek(id, SeekTo::Frame(6_000)).try_recv(), Ok(Ok(())));
     assert_eq!(rig.position(id), 6_000);
     rig.run_until(at(200));
@@ -839,8 +835,7 @@ fn a_sound_that_ran_out_goes_on_after_a_rebuild() {
     };
     let id = rig.play(request(), audio);
     rig.run_until(at(100));
-    let old = replace_output(&mut rig);
-    rig.core.rebuild_voice(id, Some(&*old));
+    replace_output(&mut rig, true);
     assert_eq!(rig.position(id), 500);
     rig.deliver(id, 3);
     assert_plays_from(&rig, voice(&rig, id), 500);
@@ -854,8 +849,7 @@ fn blocks_heard_before_a_rebuild_are_not_played_again() {
     let id = rig.play(request(), looped());
     delay_ends(&rig, true);
     rig.run_until(at(220));
-    let old = replace_output(&mut rig);
-    rig.core.rebuild_voice(id, Some(&*old));
+    replace_output(&mut rig, true);
     // 届いていない終わりの合図の分の知らせも、ここで出る。
     let returned = Notice::Looped { id, time: at(220) };
     assert_eq!(rig.notices(), [returned]);
@@ -869,8 +863,7 @@ fn blocks_heard_before_a_rebuild_are_not_played_again() {
     delay_ends(&rig, true);
     rig.run_until(at(70));
     assert_eq!(rig.position(id), 500);
-    let old = replace_output(&mut rig);
-    rig.core.rebuild_voice(id, Some(&*old));
+    replace_output(&mut rig, true);
     assert_eq!(rig.notices(), [ended(id, at(70), EndReason::Completed)]);
     assert_eq!(rig.ops(), []);
 }
@@ -882,8 +875,7 @@ fn a_paused_sound_is_rebuilt_without_starting() {
     rig.run_until(at(100));
     assert_eq!(rig.pause(id), Ok(()));
     rig.run_until(at(115));
-    let old = replace_output(&mut rig);
-    rig.core.rebuild_voice(id, Some(&*old));
+    replace_output(&mut rig, true);
     let new = voice(&rig, id);
     rig.run_until(at(300));
     // 前の voice の絞りも引き継がない。

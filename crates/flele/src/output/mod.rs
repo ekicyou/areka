@@ -95,10 +95,12 @@ pub(crate) struct VoiceSpec {
 }
 
 /// 出力がエンジンへ返す合図。`time` は合図が起きた時刻。
+/// `Failed` は、値を返さない操作（音量・行列・速さの書き込みと `commit`）の失敗で、`operation` は記録に入れる句。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum OutputEvent {
     BlockEnded { voice: VoiceId, seq: u64, time: i64 },
     Tick { time: i64 },
     Lost { code: i32 },
     VoiceError { voice: VoiceId, code: i32 },
+    Failed { code: i32, operation: &'static str },
 }

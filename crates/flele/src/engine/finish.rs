@@ -4,7 +4,7 @@ use std::path::Path;
 
 use super::core::{Core, no_such_sound};
 use super::gain::Written;
-use crate::output::{OutputError, VoiceId};
+use crate::output::VoiceId;
 use crate::types::{Bus, EndReason, FailureKind, Notice, SoundId};
 
 /// 絞りを始めてから待つ合図の数。3 つ目の区切りで大きさが 0 になり、4 つ目でその区切りが終わる。
@@ -77,23 +77,27 @@ impl Core {
             }
             !done
         });
-        let mut failures = Vec::new();
-        for (&id, sound) in &mut self.sounds {
+        let mut failure = None;
+        for sound in self.sounds.values_mut() {
             if let (Some(voice), Some(taper)) = (sound.voice, &mut sound.taper)
                 && taper.pass(new_quantum, now)
             {
                 sound.taper = None;
                 if let Err(error) = output.stop(voice) {
-                    failures.push((id, error));
+                    failure = Some(error);
                 }
             }
         }
-        for (id, error) in failures {
-            self.output_failed(id, &error);
+        if let Some(error) = failure {
+            self.output_failed(error);
         }
         for id in destroyed {
             self.begin(id);
         }
+    }
+
+    pub(super) fn is_tapering(&self, voice: VoiceId) -> bool {
+        self.tapering.iter().any(|tapering| tapering.voice == voice)
     }
 
     /// 絞りの合図を待つのをやめる、最も早い時刻。
@@ -102,6 +106,8 @@ impl Core {
             .values()
             .filter_map(|sound| sound.taper.as_ref())
             .chain(self.tapering.iter().map(|tapering| &tapering.taper))
+            // `flush` の途中で始まった絞りは、まだ締め切りを持たない。次の区切りの合図で `flush` が決める。
+            .filter(|taper| taper.passes > 0)
             .map(|taper| taper.deadline)
             .min()
     }
@@ -131,31 +137,6 @@ impl Core {
             "[mixer] could not play the sound"
         );
         self.notify_end(id, self.now, EndReason::Failed { kind, message });
-    }
-
-    /// 出力の操作に失敗した音を、記録を残して終わらせる。
-    ///
-    /// 音を終わらせるのは仮の扱い。出力が失敗しても無音で鳴らし続ける仕組みが入れば、終わらせない。
-    pub(super) fn output_failed(&mut self, id: SoundId, error: &OutputError) {
-        let Some(sound) = self.sounds.get_mut(&id) else {
-            return;
-        };
-        tracing::warn!(
-            sound = id.0,
-            path = %sound.path.display(),
-            hresult = ?error.code(),
-            %error,
-            "[mixer] the audio output failed"
-        );
-        let reason = EndReason::Failed {
-            kind: FailureKind::Read,
-            message: format!("the audio output failed: {error}"),
-        };
-        // 失敗した voice には、絞りも効かない。
-        if let (Some(voice), Some(output)) = (sound.voice.take(), &mut self.output) {
-            output.destroy_voice(voice);
-        }
-        self.finish(id, self.now, reason);
     }
 
     fn notify_end(&mut self, id: SoundId, time: i64, reason: EndReason) {

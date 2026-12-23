@@ -654,38 +654,3 @@ fn every_command_for_an_unknown_sound_is_answered() {
     assert_eq!(answers, [Err(Error::NoSuchSound); 5]);
     assert_eq!(lines(&logs, Level::DEBUG).len(), 5);
 }
-
-#[test]
-fn an_output_that_refuses_to_start_or_stop_ends_the_sound_once() {
-    for resume in [false, true] {
-        let mut rig = Rig::new();
-        let id = play(&mut rig, long());
-        let voice = voice(&rig, id);
-        if resume {
-            assert_eq!(rig.pause(id), Ok(()));
-            rig.run_until(at(100));
-        }
-        rig.core.output.as_mut().unwrap().destroy_voice(voice);
-        let (answer, logs) = capture(|| {
-            let answer = if resume {
-                rig.resume(id)
-            } else {
-                rig.pause(id)
-            };
-            rig.run_until(at(200));
-            answer
-        });
-        assert_eq!(answer, Ok(()));
-        let time = if resume { at(100) } else { at(40) };
-        let notices = rig.notices();
-        assert!(
-            matches!(
-                &notices[..],
-                [Notice::Ended { id: ended, time: t, reason: EndReason::Failed { .. } }]
-                    if *ended == id && *t == time
-            ),
-            "{notices:?}"
-        );
-        assert_eq!(lines(&logs, Level::WARN).len(), 1);
-    }
-}

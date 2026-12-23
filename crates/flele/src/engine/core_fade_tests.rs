@@ -164,7 +164,7 @@ fn a_fade_is_written_every_quantum_and_reaches_the_target_at_its_end() {
     while let Some(next) = rig
         .core
         .next_deadline()
-        .filter(|&next| next < T0 + 2_000 * MS)
+        .filter(|&next| next < T0 + 1_000 * MS)
     {
         let before = commits(&rig).len();
         rig.jump_to(next);
@@ -305,14 +305,15 @@ fn an_end_still_waiting_in_the_inbox_wins_over_a_later_fade_end() {
     assert_eq!(rig.fade(id, fade_out(T0, 60 * MS)), Ok(()));
     let voice = voice(&rig, id);
     let now = T0 + 80 * MS;
+    let from = rig.core.output_serial;
     let tick = OutputEvent::Tick { time: now };
     let end = OutputEvent::BlockEnded {
         voice,
         seq: 0,
         time: T0 + 50 * MS,
     };
-    rig.core.handle(Msg::Output(tick), now);
-    rig.core.handle(Msg::Output(end), now);
+    rig.core.handle(Msg::Output { from, event: tick }, now);
+    rig.core.handle(Msg::Output { from, event: end }, now);
     let completed = ended(id, T0 + 50 * MS, EndReason::Completed);
     assert_eq!(rig.notices(), [completed]);
 }
@@ -449,7 +450,7 @@ fn a_bus_without_a_playing_sound_does_not_wait_for_steps() {
         gain: 0.0,
     };
     assert_eq!(commits(&rig), [vec![idle]]);
-    assert_eq!(rig.core.next_deadline(), Some(T0 + 2_000 * MS));
+    assert_eq!(rig.core.next_deadline(), watch(T0));
 
     rig.run_until(T0 + 50 * MS);
     let now = rig.now;
@@ -546,10 +547,9 @@ fn a_reversal_after_the_target_is_reached_moves_from_the_level_being_heard() {
 
 #[test]
 fn the_engine_wakes_only_while_something_moves() {
-    let end = Some(T0 + 2_000 * MS);
     let mut rig = Rig::new();
     let id = play(&mut rig, Bus::Bgm);
-    assert_eq!(rig.core.next_deadline(), end);
+    assert_eq!(rig.core.next_deadline(), watch(rig.now));
 
     let start = T0 + 505 * MS;
     assert_eq!(rig.fade(id, fade(50.0, start, 100 * MS)), Ok(()));
@@ -562,7 +562,7 @@ fn the_engine_wakes_only_while_something_moves() {
     rig.run_until(T0 + 600 * MS);
     assert_eq!(rig.core.next_deadline(), Some(T0 + 610 * MS));
     rig.run_until(T0 + 610 * MS);
-    assert_eq!(rig.core.next_deadline(), end);
+    assert_eq!(rig.core.next_deadline(), watch(rig.now));
 
     // 長さの無いフェードも、上限で遅れている間は合図が要る。
     assert_eq!(rig.fade(id, fade(0.0, rig.now, 0)), Ok(()));
@@ -570,7 +570,7 @@ fn the_engine_wakes_only_while_something_moves() {
     rig.run_until(T0 + 620 * MS);
     assert_eq!(rig.core.next_deadline(), Some(T0 + 630 * MS));
     rig.run_until(T0 + 630 * MS);
-    assert_eq!(rig.core.next_deadline(), end);
+    assert_eq!(rig.core.next_deadline(), watch(rig.now));
 
     for command in [
         Command::SetBusMuted(Bus::Bgm, true),
@@ -583,7 +583,7 @@ fn the_engine_wakes_only_while_something_moves() {
         rig.run_until(now + 20 * MS);
         assert_eq!(rig.core.next_deadline(), Some(now + 30 * MS));
         rig.run_until(now + 30 * MS);
-        assert_eq!(rig.core.next_deadline(), end);
+        assert_eq!(rig.core.next_deadline(), watch(rig.now));
     }
 }
 

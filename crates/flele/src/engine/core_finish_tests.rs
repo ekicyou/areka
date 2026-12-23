@@ -228,13 +228,10 @@ fn events_that_arrive_after_the_end_change_nothing() {
         assert_eq!(rig.stop(id), Err(Error::NoSuchSound));
     }
     for seq in 0..2 {
-        rig.send(Msg::Output(OutputEvent::BlockEnded {
-            voice,
-            seq,
-            time: rig.now,
-        }));
+        let time = rig.now;
+        rig.emit(0, OutputEvent::BlockEnded { voice, seq, time });
     }
-    rig.send(Msg::Output(OutputEvent::VoiceError { voice, code: -1 }));
+    rig.emit(0, OutputEvent::VoiceError { voice, code: -1 });
     assert_eq!(rig.notices(), []);
     assert_eq!(rig.ops(), ops);
 }
@@ -254,52 +251,6 @@ fn a_command_for_an_unknown_sound_is_answered_and_changes_nothing() {
     rig.run_until(T0 + 50 * MS);
     let completed = ended(id, T0 + 50 * MS, EndReason::Completed);
     assert_eq!(rig.notices(), [completed]);
-}
-
-/// 出力の失敗で終わった知らせと、その記録 1 行が在り、voice が残っていない。
-#[track_caller]
-fn assert_ended_by_output(rig: &mut Rig, id: SoundId, logs: &[CapturedEvent], hresult: i32) {
-    let notices = rig.notices();
-    assert!(
-        matches!(
-            &notices[..],
-            [Notice::Ended { id: ended, time, reason: EndReason::Failed { .. } }]
-                if *ended == id && *time == rig.now
-        ),
-        "{notices:?}"
-    );
-    let warnings = warnings(logs);
-    assert_eq!(warnings.len(), 1);
-    assert_eq!(warnings[0].field("path"), Some("a.wav"));
-    let expected = format!("{:?}", HRESULT(hresult));
-    assert_eq!(warnings[0].field("hresult"), Some(expected.as_str()));
-    assert_released(rig, voices(rig)[0]);
-}
-
-#[test]
-fn a_failed_output_operation_ends_the_sound_once() {
-    let mut rig = Rig::new();
-    // 最後でない空のブロックは、読み手が作らず、出力が断る。
-    let (id, logs) = capture(|| rig.play(request("a.wav"), Audio::new(&[50, 0, 50])));
-    assert_ended_by_output(&mut rig, id, &logs, 0x8007_0057_u32 as i32);
-}
-
-#[test]
-fn an_output_error_event_ends_the_sound_once() {
-    for lost in [false, true] {
-        let mut rig = Rig::new();
-        let id = rig.play(request("a.wav"), Audio::new(&[50]));
-        let voice = voices(&rig)[0];
-        rig.run_until(T0 + 10 * MS);
-        let code = 0x8896_0004_u32 as i32;
-        let event = if lost {
-            OutputEvent::Lost { code }
-        } else {
-            OutputEvent::VoiceError { voice, code }
-        };
-        let ((), logs) = capture(|| rig.send(Msg::Output(event)));
-        assert_ended_by_output(&mut rig, id, &logs, code);
-    }
 }
 
 #[test]

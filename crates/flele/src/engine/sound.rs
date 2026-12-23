@@ -60,6 +60,7 @@ pub(super) struct SoundEntry {
     /// voice に入れて、まだ終わりの合図を受けていないブロック。voice が無い間は、作ったら入れるブロック。
     pub(super) queue: VecDeque<Arc<Block>>,
     /// `queue` の先頭のブロックが始まったときの、voice が鳴らし終えたフレームの数。途中から入れたら負。
+    /// voice が無い間は、voice を作って入れるときに飛ばす数の負の値か 0。
     head: i64,
     /// `queue` が空のときの位置。ファイルを開くまでは意味を持たない。
     next_frame: u64,
@@ -252,8 +253,8 @@ impl SoundEntry {
         output: &mut dyn Output,
     ) -> Option<Tapering> {
         let playing = self.playing().is_some();
-        let voice = self.voice.take()?;
         self.head = 0;
+        let voice = self.voice.take()?;
         let taper = self.taper.take().unwrap_or_default();
         if !playing {
             output.destroy_voice(voice);
@@ -281,11 +282,10 @@ impl SoundEntry {
         }
     }
 
-    /// 今の値で voice を作り、列のブロックを先頭の `skip` フレームを飛ばして入れ、一時停止でなければ始める。
+    /// 今の値で voice を作り、列のブロックを今の位置から入れ、一時停止でなければ始める。
     fn build_voice(
         &mut self,
         id: SoundId,
-        mut skip: u32,
         output: &mut dyn Output,
         now: i64,
     ) -> Result<(), OutputError> {
@@ -297,11 +297,11 @@ impl SoundEntry {
             );
             return Ok(());
         };
+        let (_, mut skip) = self.cursor(None);
         let spec = self.voice_spec(source, &output.format(), now);
         let voice = output.create_voice(&spec)?;
         self.voice = Some(voice);
         self.written = Written::new(spec.gain);
-        self.head = -i64::from(skip);
         for block in &self.queue {
             output.submit(voice, Arc::clone(block), std::mem::take(&mut skip))?;
         }
@@ -373,7 +373,7 @@ impl Core {
                     .insert(id, SoundEntry::new(request, link, self.now));
                 self.ensure_output();
                 if !paused {
-                    self.wake_output(id);
+                    self.wake_output();
                 }
             }
             Err(error) => {
@@ -401,7 +401,7 @@ impl Core {
             );
             return Err(error);
         }
-        self.wake_output(id);
+        self.wake_output();
         // voice を始めるとすぐに鳴るので、系統とマスターの大きさは、その前に効かせておく。
         self.write_idle_levels(self.now);
         let (Some(sound), Some(output)) = (self.sounds.get_mut(&id), &mut self.output) else {
@@ -415,7 +415,8 @@ impl Core {
         let Some(voice) = sound.voice else {
             return Ok(());
         };
-        if sound.queue.is_empty() {
+        // 時計で進む出力は、ブロックを待たずに進むので、途切れない。
+        if sound.queue.is_empty() && !self.silent {
             sound.log_underrun(id);
         }
         if tapering {
@@ -427,7 +428,7 @@ impl Core {
         output.commit();
         self.uncommitted = false;
         if let Err(error) = sound.start(id, voice, &mut **output, self.now) {
-            self.output_failed(id, &error);
+            self.output_failed(error);
         }
         Ok(())
     }
@@ -536,7 +537,7 @@ impl Core {
             return;
         };
         if let Err(error) = output.submit(voice, block, 0) {
-            self.output_failed(id, &error);
+            self.output_failed(error);
         }
     }
 
@@ -572,31 +573,41 @@ impl Core {
             self.finish(id, self.now, EndReason::Failed { kind, message });
             return;
         }
-        self.rebuild_voice(id, None);
+        self.rebuild_voice(id);
     }
 
-    /// 今の位置から鳴る voice を、今の出力に作る。前の voice を壊すのは呼び手。
-    ///
-    /// `old` は、前の voice の進み具合を読む出力。読めなければ、列の先頭のブロックから鳴らす。
-    pub(super) fn rebuild_voice(&mut self, id: SoundId, old: Option<&dyn Output>) {
+    /// 捨てる出力の voice を、今の位置だけを残して手放す。
+    /// 新しい出力に `begin` を通さずに作り直す音なら `true`。
+    pub(super) fn leave_voice(&mut self, id: SoundId) -> bool {
+        // 失ったデバイスの進み具合は読まず、列の先頭のブロックの頭（途中から入れたなら、その所）へ戻る。
+        let old = self.output.as_deref().filter(|_| self.silent);
         let Some(sound) = self.sounds.get_mut(&id) else {
-            return;
+            return false;
         };
         let (heard, skip) = sound.cursor(old);
-        sound.voice = None;
+        // 始めるのに失敗した音は、効果音の上限を見る所からやり直す。
+        let kept = sound.voice.take().is_some() && sound.started;
         sound.taper = None;
         // 前の voice の合図はもう受けないので、鳴らし終えたブロックをここで片付ける。
         for _ in 0..heard {
             self.head_ended(id, self.now);
         }
+        if let Some(sound) = self.sounds.get_mut(&id) {
+            sound.head = -i64::from(skip);
+        }
+        kept
+    }
+
+    /// voice の無い音に、今の位置から鳴る voice を、今の出力に作る。
+    pub(super) fn rebuild_voice(&mut self, id: SoundId) {
         // voice を始めるとすぐに鳴るので、系統とマスターの大きさは、その前に効かせておく。
         self.write_idle_levels(self.now);
         self.commit();
         let (Some(sound), Some(output)) = (self.sounds.get_mut(&id), &mut self.output) else {
             return;
         };
-        if let Err(error) = sound.build_voice(id, skip, &mut **output, self.now) {
-            self.output_failed(id, &error);
+        if let Err(error) = sound.build_voice(id, &mut **output, self.now) {
+            self.output_failed(error);
         }
     }
 
@@ -609,10 +620,12 @@ impl Core {
     }
 
     pub(super) fn block_ended(&mut self, voice: VoiceId, seq: u64, time: i64) {
+        // 止まった出力からは届かない。見張りが 2 度見る前に終わる音は、これでしか進んだと分からない。
+        self.output_moved();
         let Some(id) = self.owner(voice) else {
             // 絞っている voice は、音が終わった後も、シークで移った後も、ブロックを鳴らす。
-            if let Some(output) = &mut self.output
-                && self.tapering.iter().any(|tapering| tapering.voice == voice)
+            if self.is_tapering(voice)
+                && let Some(output) = &mut self.output
             {
                 output.block_done(voice, seq);
             }
@@ -645,7 +658,7 @@ impl Core {
         }
         if block.last {
             self.finish(id, time, EndReason::Completed);
-        } else if sound.queue.is_empty() && !sound.paused {
+        } else if sound.queue.is_empty() && !sound.paused && !self.silent {
             sound.log_underrun(id);
         }
     }

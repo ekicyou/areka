@@ -22,8 +22,14 @@ mod play_tests;
 #[path = "core_random_tests.rs"]
 mod random_tests;
 #[cfg(test)]
+#[path = "core_return_tests.rs"]
+mod return_tests;
+#[cfg(test)]
 #[path = "core_seek_tests.rs"]
 mod seek_tests;
+#[cfg(test)]
+#[path = "core_silent_tests.rs"]
+mod silent_tests;
 #[cfg(test)]
 #[path = "core_sound_tests.rs"]
 mod sound_tests;
@@ -40,9 +46,10 @@ use windows_core::HRESULT;
 use super::duck::Duck;
 use super::finish::Tapering;
 use super::gain::{Level, Ramp};
+use super::output_state::Progress;
 use super::sound::SoundEntry;
 use super::{Command, Msg};
-use crate::output::{Output, OutputError, OutputEvent, OutputEventSender, OutputFactory};
+use crate::output::{Output, OutputError, OutputEvent, OutputFactory};
 use crate::status::Snapshot;
 use crate::stream::{ReaderEvent, ReaderEventSender, ReaderSpawner};
 use crate::types::{Bus, EndReason, Error, Notice, SoundId};
@@ -51,10 +58,24 @@ use crate::types::{Bus, EndReason, Error, Notice, SoundId};
 pub(crate) struct Core {
     pub(super) outputs: Box<dyn OutputFactory>,
     pub(super) readers: Box<dyn ReaderSpawner>,
-    pub(super) output_events: OutputEventSender,
+    pub(super) inbox: Sender<Msg>,
     pub(super) reader_events: ReaderEventSender,
     /// 音が一覧に在る間は、必ず在る。
     pub(super) output: Option<Box<dyn Output>>,
+    /// 出力が合図に付ける番号。遅れて届いた前の出力の合図を、これで見分ける。
+    pub(super) output_serial: u64,
+    /// デバイスが無く、時計で進む出力で続けている。
+    pub(super) silent: bool,
+    /// 出力の組み立てを最後に試し終えた時刻。組み立てた出力を据えて鳴らせなかったなら、その時刻。
+    pub(super) tried_at: i64,
+    /// まだ処理していない出力の失敗。
+    pub(super) failure: Option<OutputError>,
+    /// 無音の続行の間に組み立てて、まだ据えていない出力。
+    pub(super) returning: Option<Box<dyn Output>>,
+    /// 失ったと記録して、戻ったとまだ記録していない。
+    pub(super) loss_logged: bool,
+    /// 始めた voice が無ければ `None`。
+    pub(super) progress: Option<Progress>,
     /// 出力を止めている。
     pub(super) suspended: bool,
     /// 組み立てた出力に、鳴らす音が無くなった時刻。
@@ -88,10 +109,17 @@ impl Core {
         Self {
             outputs,
             readers,
+            inbox,
             // 送れないのはエンジンが終わった後だけで、合図を使う相手がもう居ない。
-            output_events: Arc::new(move |event| drop(inbox.send(Msg::Output(event)))),
             reader_events: Arc::new(move |event| drop(reader_inbox.send(Msg::Reader(event)))),
             output: None,
+            output_serial: 0,
+            silent: false,
+            tried_at: i64::MIN,
+            failure: None,
+            returning: None,
+            loss_logged: false,
+            progress: None,
             suspended: false,
             quiet_since: None,
             sounds: BTreeMap::new(),
@@ -120,9 +148,11 @@ impl Core {
             }
             // フェードの終わりより先に起きた「最後まで鳴った」が、まだ受け口に残っているかもしれないので、
             // ここではフェードの終わりで止めない。
-            Msg::Output(event) => {
+            Msg::Output { from, event } => {
                 self.advance(now);
-                self.on_output(event);
+                if from == self.output_serial {
+                    self.on_output(event);
+                }
             }
         }
         self.update_duck(self.now);
@@ -134,7 +164,7 @@ impl Core {
         self.stop_faded(self.now);
     }
 
-    fn advance(&mut self, now: i64) {
+    pub(super) fn advance(&mut self, now: i64) {
         self.now = self.now.max(now);
         let mut events = Vec::new();
         if let Some(output) = &mut self.output {
@@ -155,6 +185,7 @@ impl Core {
             .chain(self.next_fade_start(output.format().quantum))
             .chain(self.next_taper_timeout())
             .chain(self.next_suspend())
+            .chain(self.next_output_check())
             .min()
     }
 
@@ -226,15 +257,16 @@ impl Core {
             }
             OutputEvent::Tick { .. } => self.ticked = true,
             OutputEvent::Lost { code } => {
-                let ids: Vec<_> = self.sounds.keys().copied().collect();
-                for id in ids {
-                    self.output_failed(id, &OutputError::from_hresult(HRESULT(code)));
-                }
+                self.output_lost(OutputError::from_hresult(HRESULT(code)));
             }
             OutputEvent::VoiceError { voice, code } => {
-                if let Some(id) = self.owner(voice) {
-                    self.output_failed(id, &OutputError::from_hresult(HRESULT(code)));
+                if self.owner(voice).is_some() || self.is_tapering(voice) {
+                    self.output_failed(OutputError::from_hresult(HRESULT(code)));
                 }
+            }
+            OutputEvent::Failed { code, operation } => {
+                let message = format!("failed to {operation}");
+                self.output_failed(OutputError::new(HRESULT(code), message));
             }
         }
     }

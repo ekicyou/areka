@@ -2,15 +2,15 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::io;
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 
 use windows_core::HRESULT;
 
 use super::core::Core;
 use super::{Command, Msg, ReplySender};
-use crate::output::silent::{Op, Probe, SilentOutput};
-use crate::output::{Output, OutputError, OutputEventSender, OutputFactory, VoiceId};
+use crate::output::silent::{DEVICE_INVALIDATED, Op, Operation, Probe, SilentOutput};
+use crate::output::{Output, OutputError, OutputEvent, OutputEventSender, OutputFactory, VoiceId};
 use crate::reader::{ChannelLayout, SourceInfo};
 use crate::stream::{
     Block, OpenRequest, ReaderEvent, ReaderEventSender, ReaderLink, ReaderSpawner, SpawnError,
@@ -274,18 +274,34 @@ pub(super) struct Outputs {
     /// 組み立てに掛かる時間。
     pub takes: i64,
     pub fails: bool,
+    /// これから組み立てる出力の、失敗させる操作。
+    pub fault: Option<Operation>,
+    /// これから組み立てる出力は、初めから voice も合図も進めない。
+    pub stalled: bool,
+    /// これから組み立てる出力のチャンネルの数（既定は 2）。
+    pub channels: Option<u16>,
+    /// 次の組み立ての間に、受け口へ届く伝言。
+    pub during: Vec<Msg>,
+    /// 組み立てを始めた時刻（失敗した分も入る）。
+    pub attempts: Vec<i64>,
     pub attached: Vec<Arc<Mutex<Probe>>>,
+    /// `attached` の出力ごとの、合図の送り口。
+    pub events: Vec<OutputEventSender>,
 }
 
-struct Factory(Arc<Mutex<Outputs>>);
+struct Factory(Arc<Mutex<Outputs>>, Sender<Msg>);
 
 impl OutputFactory for Factory {
     fn attach(
         &mut self,
-        _events: OutputEventSender,
+        events: OutputEventSender,
         now: i64,
     ) -> (Result<Box<dyn Output>, OutputError>, i64) {
         let mut outputs = self.0.lock().unwrap();
+        outputs.attempts.push(now);
+        for msg in outputs.during.drain(..) {
+            self.1.send(msg).unwrap();
+        }
         let now = now + outputs.takes;
         if outputs.fails {
             // ERROR_NOT_FOUND（デバイスが無いときの値）
@@ -293,7 +309,12 @@ impl OutputFactory for Factory {
             return (Err(error), now);
         }
         let output = SilentOutput::new(now);
+        let mut probe = output.probe.lock().unwrap();
+        (probe.fault, probe.channels) = (outputs.fault, outputs.channels);
+        (probe.stalled, probe.waits) = (outputs.stalled, true);
+        drop(probe);
         outputs.attached.push(Arc::clone(&output.probe));
+        outputs.events.push(events);
         (Ok(Box::new(output)), now)
     }
 }
@@ -315,7 +336,7 @@ impl Rig {
         let readers = Arc::<Mutex<Readers>>::default();
         Self {
             core: Core::new(
-                Box::new(Factory(Arc::clone(&outputs))),
+                Box::new(Factory(Arc::clone(&outputs), sender.clone())),
                 Box::new(Spawner(Arc::clone(&readers))),
                 sender,
             ),
@@ -392,11 +413,42 @@ impl Rig {
         self.pump();
     }
 
+    /// `output` 番に組み立てた出力から、合図を届ける。
+    pub(super) fn emit(&mut self, output: usize, event: OutputEvent) {
+        let events = Arc::clone(&self.outputs.lock().unwrap().events[output]);
+        events(event);
+        self.pump();
+    }
+
+    /// 最後に組み立てた出力が、デバイスを失ったと知らせる。
+    pub(super) fn lose(&mut self) {
+        let last = self.outputs.lock().unwrap().events.len() - 1;
+        let code = DEVICE_INVALIDATED.0;
+        self.emit(last, OutputEvent::Lost { code });
+    }
+
+    /// 最後に組み立てた出力の記録と切り替え。
+    pub(super) fn probe(&self) -> Arc<Mutex<Probe>> {
+        let outputs = self.outputs.lock().unwrap();
+        Arc::clone(outputs.attached.last().expect("no output is attached"))
+    }
+
+    /// 受け口が空になるまで、届いた伝言を全部渡しては音量を書く。
     fn pump(&mut self) {
-        while let Ok(msg) = self.inbox.try_recv() {
-            self.core.handle(msg, self.now);
+        let mut next = self.inbox.try_recv();
+        loop {
+            while let Ok(msg) = next {
+                self.core.handle(msg, self.now);
+                next = self.inbox.try_recv();
+            }
+            self.core.flush(self.now);
+            // 出力の組み立てに掛かった分は、時計も進んでいる。
+            self.now = self.now.max(self.core.now);
+            next = self.inbox.try_recv();
+            if next.is_err() {
+                return;
+            }
         }
-        self.core.flush(self.now);
     }
 
     fn with_reader(&mut self, id: SoundId, act: impl FnOnce(&mut Reader)) {
@@ -410,6 +462,18 @@ impl Rig {
             reader.audio.delivered = reader.audio.delivered.saturating_add(blocks);
             reader.pump();
         });
+    }
+
+    /// どの読み手にも、あと `blocks` 個のブロックを、音量を書くより前に渡させる。
+    pub(super) fn deliver_together(&mut self, ids: &[SoundId], blocks: usize) {
+        let mut readers = self.readers.lock().unwrap();
+        for id in ids {
+            let reader = readers.running.get_mut(id).unwrap();
+            reader.audio.delivered += blocks;
+            reader.pump();
+        }
+        drop(readers);
+        self.pump();
     }
 
     /// 読み手に、ファイルを開き終えさせる。
@@ -462,16 +526,12 @@ impl Rig {
 
     /// `voice` に入れられたサンプル。合成の音声では、値がフレームの番号になる。
     pub(super) fn samples(&self, voice: VoiceId) -> Vec<f32> {
-        let outputs = self.outputs.lock().unwrap();
-        let probe = outputs.attached.last().expect("no output is attached");
-        probe.lock().unwrap().samples[&voice].clone()
+        self.probe().lock().unwrap().samples[&voice].clone()
     }
 
     /// 今の出力が受けた操作の全部。
     pub(super) fn ops(&self) -> Vec<Op> {
-        let outputs = self.outputs.lock().unwrap();
-        let probe = outputs.attached.last().expect("no output is attached");
-        probe.lock().unwrap().ops.clone()
+        self.probe().lock().unwrap().ops.clone()
     }
 }
 
@@ -541,6 +601,11 @@ pub(super) fn at(ms: i64) -> i64 {
 /// 時刻 `time` に鳴らす音が無くなった出力を止める締め切り。
 pub(super) fn suspension(time: i64) -> Option<i64> {
     Some(time + 5_000 * MS)
+}
+
+/// 時刻 `time` に進んでいた voice が、1 秒の間止まっていないかを見る締め切り。
+pub(super) fn watch(time: i64) -> Option<i64> {
+    Some(time + 1_000 * MS)
 }
 
 pub(super) fn voice(rig: &Rig, id: SoundId) -> VoiceId {

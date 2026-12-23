@@ -21,7 +21,11 @@ use crate::types::{Bus, Ducking, Error, Fade, PlayRequest, SeekTo, SoundId};
 /// エンジンの受け口に入る伝言。
 pub(crate) enum Msg {
     Command(Command),
-    Output(OutputEvent),
+    /// `from` は、合図を出した出力の番号。
+    Output {
+        from: u64,
+        event: OutputEvent,
+    },
     Reader(ReaderEvent),
 }
 

@@ -4,7 +4,7 @@ use super::*;
 use crate::engine::ReplySender;
 use crate::engine::core_test_support::*;
 use crate::output::silent::Op;
-use crate::types::{Ducking, Fade, FailureKind, PlayRequest, SeekTo};
+use crate::types::{Ducking, Fade, PlayRequest, SeekTo};
 
 fn request(paused: bool) -> PlayRequest {
     let mut request = PlayRequest::new("a.wav", Bus::Bgm);
@@ -300,35 +300,4 @@ fn a_fade_that_ended_long_ago_does_not_shorten_the_count() {
     rig.run_until(at(24_999));
     assert_eq!(rig.notices(), [ended(id, at(11_000), EndReason::Stopped)]);
     assert_eq!(switches(&rig), []);
-}
-
-#[test]
-fn a_failed_restart_starts_no_voice() {
-    for resume in [false, true] {
-        let mut rig = suspended();
-        let prepared = rig.play(request(true), long());
-        let probe = Arc::clone(&rig.outputs.lock().unwrap().attached[0]);
-        probe.lock().unwrap().resume_fails = true;
-        let id = if resume {
-            assert_eq!(rig.resume(prepared), Ok(()));
-            prepared
-        } else {
-            rig.play(request(false), long())
-        };
-        let notices = rig.notices();
-        assert!(
-            matches!(
-                notices[..],
-                [Notice::Ended { id: ended, reason: EndReason::Failed { kind: FailureKind::Read, .. }, .. }]
-                    if ended == id
-            ),
-            "{notices:?}"
-        );
-        assert!(!rig.ops().iter().any(|op| matches!(op, Op::Start(_))));
-        assert_at_rest(&rig);
-
-        probe.lock().unwrap().resume_fails = false;
-        rig.play(request(false), long());
-        assert_eq!(switches(&rig), [Op::Suspend, Op::Resume]);
-    }
 }

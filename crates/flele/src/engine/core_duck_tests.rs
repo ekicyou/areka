@@ -67,7 +67,7 @@ fn bgm_is_lowered_while_a_voice_plays_and_returns_after_it() {
     assert_bgm(&mut rig, &[(1_690, 99.0), (1_700, 100.0)]);
     rig.run_until(at(1_800));
     assert!(!rig.core.ticking);
-    assert_eq!(rig.core.next_deadline(), Some(at(10_000)));
+    assert_eq!(rig.core.next_deadline(), watch(at(1_800)));
 }
 
 #[test]

@@ -142,6 +142,11 @@ impl Level {
         }
     }
 
+    /// 出力が新しくなった。
+    pub(super) fn forget_written(&mut self) {
+        self.written = Self::new(None).written;
+    }
+
     /// `duck` はダッキングの割合（百分率）。
     fn target(&self, duck: f32) -> f32 {
         match self.bus {
@@ -172,9 +177,12 @@ impl Core {
     ///
     /// 受け口に届いていた伝言を全部処理した後に、1 回だけ呼ぶ。
     pub(crate) fn flush(&mut self, now: i64) {
-        let now = self.now.max(now);
         let new_quantum = std::mem::take(&mut self.ticked);
-        self.settle_tapers(new_quantum, now);
+        self.settle_tapers(new_quantum, self.now.max(now));
+        self.watch_progress();
+        self.settle_output(self.wants_sound());
+        // 出力を組み立てると、`self.now` が進む。
+        let now = self.now.max(now);
         self.write_idle_levels(now);
         let Some(output) = &mut self.output else {
             return;
@@ -227,12 +235,16 @@ impl Core {
         };
         let duck = self.duck.ratio.value(now + output.format().quantum);
         for level in self.buses.iter_mut().chain([&mut self.master]) {
+            if !level.is_idle(&self.sounds, &self.tapering) {
+                continue;
+            }
             let target = level.target(duck);
-            if level.written.value != target && level.is_idle(&self.sounds, &self.tapering) {
+            if level.written.value != target {
                 level.write(&mut **output, target);
-                level.written = Written::new(target);
                 self.uncommitted = true;
             }
+            // 動かす起点を残さないので、着いた値が効くのを合図で待たなくてよい。
+            level.written = Written::new(target);
         }
     }
 
