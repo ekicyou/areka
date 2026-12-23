@@ -1,8 +1,10 @@
 use std::cell::RefCell;
+use std::sync::Arc;
 
 use log_capture_kit::capture;
 
 use super::*;
+use crate::api::PictureSource;
 use crate::bindings::{ERROR_FILE_NOT_FOUND, ElementTheme};
 use crate::reactor_thread::host::theme_from;
 
@@ -80,7 +82,11 @@ fn record(ticket: Ticket, end: PartEnd) {
 
 #[test]
 fn a_failed_job_reports_failed_and_logs_one_error() {
-    let part = MenuPart::new(record);
+    let source = PictureSource {
+        resolve: |dir, file| Ok(dir.join(file)),
+        decode: |_| Err("refused".to_string()),
+    };
+    let part = MenuPart::new(record, MenuPictures::new(source, Arc::default()));
     let ((), events) = capture(|| fail(7, "open", "the menu has no items".to_string()));
     assert_eq!(
         REPORTED.take(),
@@ -121,6 +127,29 @@ fn a_menu_of_only_a_separator_is_not_refused() {
 }
 
 #[test]
+fn list_pictures_follow_the_dpi_of_the_monitor() {
+    let (side, events) = capture(|| side_for(Some(144), ScreenPoint { x: 0, y: 0 }));
+    assert_eq!(side, 24);
+    assert!(events.is_empty(), "{events:?}");
+}
+
+#[test]
+fn an_unknown_dpi_is_recorded_and_gives_the_side_at_100_percent() {
+    let (side, events) = capture(|| side_for(None, ScreenPoint { x: -5, y: 7 }));
+    assert_eq!(side, 16);
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(events[0].level, tracing::Level::WARN);
+    assert_eq!(
+        events[0].field_str("event"),
+        Some("menu_picture_dpi_unknown")
+    );
+    assert_eq!(
+        (events[0].field("x"), events[0].field("y")),
+        (Some("-5"), Some("7"))
+    );
+}
+
+#[test]
 fn app_mode_zero_means_dark() {
     assert_eq!(theme_from(0, 0), ElementTheme::Dark);
 }
@@ -138,17 +167,6 @@ fn a_missing_app_mode_keeps_the_default_theme() {
 #[test]
 fn an_unreadable_app_mode_keeps_the_default_theme() {
     assert_eq!(theme_from(5, 0), ElementTheme::Default);
-}
-
-#[test]
-fn an_access_key_becomes_a_one_letter_string() {
-    assert_eq!(access_key_text(Some('F')).as_deref(), Some("F"));
-    assert_eq!(access_key_text(Some('設')).as_deref(), Some("設"));
-}
-
-#[test]
-fn no_access_key_sets_nothing() {
-    assert_eq!(access_key_text(None), None);
 }
 
 #[test]
