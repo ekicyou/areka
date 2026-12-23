@@ -107,7 +107,7 @@
 
 1. When `ghostlist(文字)` または `activeghostlist(文字)` の項目が読まれたとき, the areka shall 文字がゴースト名（descript の `name`）・本体側名（`sakura.name`）・ゴーストのフォルダの絶対パスのどれかに一致するゴーストの値を返す。
 2. When `balloonlist(文字)` の項目が読まれたとき, the areka shall 文字がバルーン名（descript の `name`）かバルーンのフォルダの絶対パスに一致するバルーンの値を返す。
-3. The areka shall 名前の照合で半角英字の大小だけを同じとみなす（全角英字の大小・かなの違いは別の名前）。前後の空白は削らない。
+3. The areka shall 名前の照合で半角英字の大小だけを同じとみなす（全角英字の大小・かなの違いは別の名前）。前後の空白は削らない。丸括弧の釣り合わない名前（例 `foo:(`）は今の名前の解釈で区切れないので、名前では引けないままとする。
 4. The areka shall パスの照合で、英字の大小・`\` と `/`・末尾の区切りの有無の違いを同じとみなす。
 5. When 複数の項目が一致したとき, the areka shall パスが一致するもの、ゴースト名またはバルーン名が一致するもの、本体側名が一致するものの順に選び、同じ種類の中では一覧の並びの先頭を選ぶ。【仮の前提 Q2】
 6. When 3 つの一覧の括弧の中が数字だけのとき（例 `ghostlist(0)`・`ghostlist(007)`・`balloonlist(2026)`）, the areka shall それを番号でなく、書かれた綴りのままの名前として照合する。番号で引けるのは `index(ID)` だけとする。【仮の前提 Q1】
@@ -135,7 +135,7 @@
 10. When `ghostlist`・`activeghostlist` の項目 `username` が、起きているゴーストについて読まれ、areka がそのゴーストの SHIORI から呼ばれ方を既に受け取っているとき, the areka shall その値を返す。読まれたことをきっかけに SHIORI へ聞かない。【仮の前提 Q7】
 11. If ゴーストが起きていないか、呼ばれ方を受け取っていない, then the areka shall `username` を値なしで答える。
 12. If 当てはまらないか値の元が無い項目（`menu`・`sakura.bind.menu`・`kero.bind.menu`・`char*.bind.menu`・`shiori.変数名`・`update_result`・`update_time`、`balloonlist` の `sakuraname`・`keroname`・`username`）が読まれた, then the areka shall 値なしで答える。
-13. The areka shall `balloonlist` の項目の値を、同じバルーンを使っているゴーストの `currentghost.balloon` の同じ名前の値と一致させる。
+13. While 使用中のバルーンの descript.txt が読み込んだ後に変わっていないあいだ, the areka shall `balloonlist` の項目の値を、そのバルーンを使っているゴーストの `currentghost.balloon` の同じ名前の値と一致させる。
 
 ### Requirement 4: どの道でも同じ答え
 
@@ -144,7 +144,7 @@
 #### Acceptance Criteria
 
 1. The areka shall 本 spec の名前を、プロパティを読む既存のすべての道（MCP の `get_property`・`\![get,property,…]`・`%property[…]`・SHIORI からの読み取り）で、同じゴーストが同じ時点に読んだとき同じ値で答える。
-2. The areka shall 値なしの答えを、その道の今の「値なし」と同じ形で返す（MCP は `NG:Cannot find such property name.`・`\![get,property]` と `%property[…]` は空の文字列）。
+2. The areka shall 値なしの答えを、その道の今の「値なし」と同じ形で返す（MCP は `NG:Cannot find such property name.`・`\![get,property]` と `%property[…]` は空の文字列・SHIORI からの読み取りは着地済みの「値なし」の応答）。
 3. When 複数のゴーストが起きているとき, the areka shall `current` 以外の項目を、どのゴーストが読んでも同じ値で答える。
 4. If 本 spec の名前へ書き込みが行われた, then the areka shall 今の「書けない正典の名前」の扱い（断って記録に警告を残し、値を変えない）を保つ。
 5. The areka shall 本 spec の名前の外（`baseware.*`・`currentghost.*`・areka 独自の名前）の今の答えを変えない。
@@ -156,7 +156,7 @@
 #### Acceptance Criteria
 
 1. When ゴーストの起動・終了・切り替え・読み直しが終わったとき, the areka shall その後に始まる台本の `activeghostlist` の読みへ、新しい顔ぶれと順を返す。
-2. When areka がゴーストまたはバルーンを入れた・更新した、または根の並びかエイリアスの変更が効いたとき, the areka shall その後に始まる台本の `ghostlist`・`balloonlist` の読みへ、変わった後の一覧を返す。
+2. When areka がゴーストまたはバルーンを入れた・更新した・書ける置き場へ写した、または根の並びかエイリアスの変更が効いたとき, the areka shall その後に始まる台本の `ghostlist`・`balloonlist` の読みへ、変わった後の一覧を返す。
 3. While areka の外でフォルダが足された・消されたことが一覧にまだ映っていないあいだ, the areka shall 前の一覧の値で答えてよい。遅くとも次にゴーストが起動するか切り替わるときには映す。【仮の前提 Q9】
 4. When 起動の最初の台本が本 spec の名前を読んだとき, the areka shall 値を返し、`activeghostlist` にそのゴースト自身を含める。
 5. The areka shall 本 spec の名前の読みを、描画の処理・ほかのゴースト・SHIORI の返事を待たずに答える。
@@ -186,9 +186,9 @@
 1. When 本 spec の実装が着地したとき, the areka ワークスペース shall 網羅台帳の `ghostlist` 5・`activeghostlist` 3・`balloonlist` 3 の 11 行を、実装とテストの在り処・正典の URL の証拠つきで更新する。
 2. The areka ワークスペース shall 汎用プロパティ名の行のうち本 spec が値を出す 10 行（`name`・`sakuraname`・`keroname`・`craftmanw`・`craftmanurl`・`path`・`thumbnail`・`homeurl`・`index`・`username`）に、どの根で値が出てどの根で出ないかを書く。
 3. The areka ワークスペース shall 値の元が無いまま残る行に待っている機能を書き、引き受ける spec が在る行はその spec へ持ち主を付け替える（サウンドの 21 行は `sound-canon-tags`、`.ext` の 4 行は `property-ipc-transport`、`menu`・`*.bind.menu` の 4 行は `currentghost-property-others`、`system.*` の 25 行は `system-property-values`）。【仮の前提 Q10】
-4. The areka ワークスペース shall 正典が黙っている点の決めと SSP との違いを `doc/COMPAT_ARCHITECTURE.md` 8 節に登記する（並びの順・一致の順と範囲・数字だけの括弧・descript に無い値・`path` の形・`thumbnail` と `icon`・`username`・`activeghostlist.count`・ゴーストの中のバルーン・一覧の新しさ）。
+4. The areka ワークスペース shall 正典が黙っている点の決めと SSP との違いを `doc/COMPAT_ARCHITECTURE.md` 8 節に登記する（丸括弧の釣り合わない名前・並びの順・一致の順と範囲・数字だけの括弧・descript に無い値・`path` の形・`thumbnail` と `icon`・`username`・`activeghostlist.count`・ゴーストの中のバルーン・一覧の新しさ）。
 5. The areka ワークスペース shall 台帳に行の無い正典の追加（`uuid` など 2.9.35 の 4 つ）の行を足さない（正典の写しの更新は `ukadoc-catalog-refresh`、値は `ghost-uuid`）。
-6. The areka ワークスペース shall 台帳の持ち主と件数の変更を、文書だけのウェーブでは行わず、実装を始めるときに行う。
+6. The areka ワークスペース shall 台帳の持ち主の変更と、それに合わせた `doc/ukadoc-coverage/roadmap-draft.md` の行と件数（`owner_count`）の変更を、文書だけのウェーブでは行わず、実装を始めるときに行う。
 
 ### Requirement 8: 決定論の確かめ
 
@@ -203,6 +203,7 @@
 5. The areka ワークスペース shall ゴーストを入れた後と切り替えた後に、一覧が新しくなることを確かめる。
 6. The areka ワークスペース shall 登記した名前が 6.1 の数と過不足なく一致し、どれも値なしで答え、待っている機能を持つことを確かめる。
 7. The areka ワークスペース shall MCP の `get_property` と `\![get,property,…]` が同じ値を返すことを確かめる。
+8. The areka ワークスペース shall 起動の最初の台本が `activeghostlist` を読んだとき、自分自身を含む値が返ること（5.4）を確かめる。
 
 ## 未決の問い（要件ディスカッションの議題）
 
@@ -215,7 +216,7 @@
 | Q3 | ゴーストのフォルダの中のバルーンを `balloonlist` に入れるか | 入れない | brief が値の元に `list_balloons` を挙げ、どのゴーストが読んでも同じ答えになる。ただし、中のバルーンを使うゴーストは自分のバルーンを `balloonlist` で引けず、メニューの顔ぶれとも違う。ほかの案: 読んだゴーストの候補の一覧（`balloons_for`）にする。その場合は 4.3 も変える | 1.2・4.3 |
 | Q4 | `ghostlist`・`balloonlist` の並び | フォルダ名のバイト順 | 今の目録の並び。SSP の並びは記録が無い | 1.5 |
 | Q5 | descript に無い名前の値 | 空の文字列 | 着地済みの `currentghost.balloon` と SSP の実測（`homeurl`）に揃えた。`sakuraname`・`keroname`・ゴーストの `name` は未測。正典は `homeurl` に SHIORI などから取った値も入ることをほのめかすが、descript の値だけを返す | 3.1〜3.4 |
-| Q6 | `thumbnail`・`icon` の値の形と範囲 | 画像の絶対パス・ファイルが無ければ値なし・`icon` は `ghostlist` の 3 つの引き方だけ | 正典は「対象のサムネイル。」「アイコンのパス。」だけで、`icon` は名前で引く形しか載せない。areka の目録はゴーストの最上位の `thumbnail.png` を見るが、正典の構成図は `ghost/master` に置いている | 3.7〜3.9 |
+| Q6 | `thumbnail`・`icon` の値の形と範囲 | 画像の絶対パス・ファイルが無ければ値なし・`icon` は `ghostlist` の 3 つの引き方だけ | 正典は「対象のサムネイル。」「アイコンのパス。」だけで、`icon` は名前で引く形しか載せない。サムネイルの場所は正典の中で分かれる（「ゴースト」のページは `ghost/master`、「全体の構成」と「ネットワーク更新」のページは最上位）。areka の目録は最上位の `thumbnail.png` だけを見る。正典は jpg と pnr も許す | 3.7〜3.9 |
 | Q7 | `username` を答えるか | 起動のときに受け取った値だけを答える | 相手の SHIORI へ聞くと読みが待つ（読み手の約束に反する）。起動の後で呼ばれ方が変わると古い値になる。ほかの案: 値なしの登記に留める | 3.10・3.11 |
 | Q8 | 正典に無い `activeghostlist.count` を答えるか | 答える | SSP が答え、一覧をたどる台本に要る | 1.3 |
 | Q9 | areka の外でのフォルダの変化をいつ映すか | 遅くとも次の起動・切り替え | 読むたびに数えるか写しを持つかは設計で決める。読むたびに数えればすぐ映るが、ゴーストが多いと読みが遅くなる | 5.3 |
