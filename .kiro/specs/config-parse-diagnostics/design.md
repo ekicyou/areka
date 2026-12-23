@@ -298,7 +298,7 @@ flowchart TB
 
 | 番号 | 見る語 | 許すファイル（着地のとき） |
 |---|---|---|
-| G1 | `parse_kv`・`parse_kv_lowercased`（開き括弧を付けずに語で数える。`.flat_map(parse_kv)` の形も当たる） | `install.txt` の読み 3 つ（`areka-nar/src/manifest.rs`・`areka-ghost/src/catalog.rs`・`shell_id.rs`）と `kv/parse.rs` |
+| G1 | `parse_kv`・`parse_kv_lowercased`・`parse_kv_with_line`・`kv_lines`（開き括弧を付けずに語で数える。`.flat_map(parse_kv)` の形も当たる） | `install.txt` の読み 3 つ（`areka-nar/src/manifest.rs`・`areka-ghost/src/catalog.rs`・`shell_id.rs`）と `kv/parse.rs` |
 | G2 | `areka_parsers::charset` を引き込むファイルと `areka-parsers` の中の、`decode`・`decode_readme`（語で数える） | `descript/table.rs`、`surfaces.txt`＝`shell_target.rs`、`alias.txt`＝`shell_target_alias_file.rs`、`install.txt`＝`manifest.rs`・`catalog.rs`、`areka/src/install/terms.rs`、`surfacetable.txt`＝`areka/src/mcp/get_expression_table.rs` |
 | G3 | 文面を分けるか探す呼び出し: `.lines(`・`split(`・`split_once(`・`rsplit(`・`rsplit_once(`・`splitn(`・`split_terminator(`・`split_inclusive(`・`.find(`・`.rfind(`・`.contains("`・`.matches(`・`match_indices(`・`strip_prefix(`・`.bytes()`・`.chars()`・`.as_bytes()`・`b'\n'`（引数を問わない） | G2 のファイル、`Descript` を使うファイル、`areka-parsers/src/`（`sakura/` を除く）だけを見て、今の数で止める |
 | G4 | `shell/` の `Token::Brace`・`fields.first()`・`fields[0]`・`fields.get(0)`・`.as_slice()`・`split_first(`・`.iter().next()` と、`prescan.rs` の `eq_ignore_ascii_case(` | `lexer.rs`・`brace.rs`・`parse.rs`・`alias_file.rs` |
@@ -732,6 +732,7 @@ pub(crate) fn build_added_scope_balloon(/* build_balloon_assets と同じ引数 
 | `currentghost-property-others` | `%.menu` を `(Shell)` に、バルーンのカーソルの 4 つ（`mousecursor` と `cursor`、`.arrow`・`.text`・`.wait`）を `(Balloon)` に登録する | 同左を相手が足す |
 | `property-catalog-lists` | `craftmanurl` の種類の組にゴーストを足す | 同左を相手が足す |
 | `master-folder-resolve` | パスは `GhostHome` から取る。`source.rs` は組んだパスをそのまま記録に渡す | 相手がパスの組み方を替えれば、記録のパスも替わる |
+| `overlap-offscreen-events` | 同 spec が公開した `kv_lines`（全部の行を畳まずに返す）を `pub(crate)` に下げ、`Descript` の行の分け方の芯に使う。`seriko.overlap.ratio` を、頭の無いものとスコープつき（`char0.`・`char1.` を含む）で `(Ghost, Shell)` に登録する。登録したキーの行だけを書いた順に畳まず返す引き方 `written_rows` を `Descript` に足し、`OverlapRatios::resolve` は文面でなく `&Descript<Ghost>`・`&Descript<Shell>` を受ける。同 spec は無効な値の行を飛ばして前の行を使うので、このキーの上書きの記録だけは、有効な値の最後の行を「使う行」とする（有効かどうかは `areka-parsers` に置く判定 1 つを両方が使う） | 着地まで未対応（info）に入る。`kv_lines` は公開しない。登録・`written_rows`・上書きの「使う行」の決めを相手が足す |
 | `tasktray-balloon`・`balloon-break-position`・`balloon-element-order` | 触れ合わない（設定のキーを足さない） | 同左 |
 | `ukadoc-catalog-refresh` | 新しい写しで突き合わせのテストを流し、表に無いキーと、古くなった例外の行を直す | 写しを新しくすると突き合わせのテストが赤になりうる。同じ変更の中で `ukadoc_*.rs` の表と例外を直す |
 | `seriko-script-triggers`・`surfaces-basepos`（brief だけ） | 読むキーを `SurfaceKey` に足す | 着地まで `animation*.name`・`point.basepos.*` は未対応に入る |
