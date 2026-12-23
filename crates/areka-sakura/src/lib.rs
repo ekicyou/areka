@@ -38,6 +38,8 @@ pub mod drive;
 pub mod duration;
 pub mod held;
 pub mod parallel;
+#[cfg_attr(not(test), expect(dead_code))]
+pub(crate) mod parallel_flow;
 pub mod reveal;
 pub mod strict;
 pub(crate) mod strict_tap;
