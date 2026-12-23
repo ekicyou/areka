@@ -26,7 +26,7 @@
 | 仮 1 | 送る時点は `OnInitialize` の直後で、`username` の問い合わせと起動の台詞より前にする。`basewareversion` は今の場所（起動の台詞の返事の後）から動かさない。このため `basewareversion` との前後だけは SSP と逆になる | 1.1・1.2 | 話し合い |
 | 仮 2 | 一覧には、正典が「SSP拡張」と記す見出しだけを載せる。`Charset`・`Sender`・要求の `SecurityLevel`・`ID`・`Reference*`・`Value` は載せない | 2.1〜2.4 | SSP の記録（Windows が要る。実装の最初のタスク） |
 | 仮 3 | SHIORI4 の相手へも、3.0 の相手と同じ中身で送る。brief は 3.0 の相手だけを書いているが、SHIORI4 が運ぶ見出しは 3.0 と同じで、`basewareversion` も今は両方へ送っている | 1.1・3.3 | 話し合い |
-| 仮 4 | `response.errorlevel` と `response.errordescription` を載せる。areka はこの 2 つを読むが、`ErrorLevel` の付いた応答は、状態が 200 でも台詞を捨てて返事なしとして扱う（`doc/COMPAT_ARCHITECTURE.md` の「SHIORI のエラー応答」の行）。里々のゴーストでは、ダイアログの代わりに、その台詞が消えるおそれがある（検体 `R_POST_and_KOMAINU` の `satori.dll` に `response.errorlevel` の文字列が在ることまで確かめた。実機の動きは確かめていない） | 2.1 | 話し合いと、里々の検体での実機の確かめ |
+| 仮 4 | `response.errorlevel` と `response.errordescription` を載せる。areka はこの 2 つを読む。`ErrorLevel` の付いた応答は、状態が 200 でも台詞を捨てて返事なしとして扱う（`doc/COMPAT_ARCHITECTURE.md` の「SHIORI のエラー応答」の行）が、これは `capability` を送らない今も起きている（`research.md` 4 章）。里々のソースでは、載せれば今と同じ動きになり、載せずに送るとエラーをダイアログで出す。実機の動きは確かめていない | 2.1 | 話し合いと、里々の検体での実機の確かめ |
 
 ## Boundary Context
 
@@ -63,7 +63,7 @@
 #### Acceptance Criteria
 1. The areka shall `capability` の Reference に、次の 6 つを 1 つずつ、この順で 0 番から番号を空けずに載せる: `request.securityorigin`・`request.sendertype`・`request.status`・`response.securitylevel`・`response.errorlevel`・`response.errordescription`（仮 2・仮 4）。
 2. The areka shall 要求で送る見出しを `request.`、応答で読む見出しを `response.` で始め、見出しの名前を小文字で書く。
-3. The areka shall 読み飛ばしている応答の見出し（`Marker`・`MarkerSend`・`ValueNotify`・`BalloonOffset`・`Age`・`X-SSTP-PassThru-*`）と、送っていない要求の見出し（`BaseID`・`X-SSTP-PassThru-*`）を `capability` に載せない。
+3. The areka shall 読み飛ばしている応答の見出し（`Marker`・`MarkerSend`・`ValueNotify`・`BalloonOffset`・`Age`・`Sender`・`Reference*`・`X-SSTP-PassThru-*`）と、送っていない要求の見出し（`BaseID`・`X-SSTP-PassThru-*`）を `capability` に載せない。
 4. The areka shall 正典が拡張と記していない見出し（要求の `Charset`・`Sender`・`SecurityLevel`・`ID`・`Reference*` と、応答の `Charset`・`Value`）と、ukadoc に無い見出し（`OnHostComplete` に付ける `Tag`）を `capability` に載せない（仮 2）。
 5. If SSP の要求を測った結果が要件 2.1・2.4 の線引きや並びと違う, the areka shall 載せる見出しの種類と並びを SSP に合わせ、そのときも areka が扱わない見出しは載せない。
 
