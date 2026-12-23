@@ -273,3 +273,14 @@ ukadoc は「通知されるレベルはユーザーが設定変更可能。通�
 ## 12. 要件の議論の結果（2026-12-23）
 
 11 章の 1〜6 は推奨どおり。ただし 3（仮 6）は「変えない」をやめ、他のゴーストからの NOTIFY も GET と同じ条件にそろえる（要件の決め 6）。7 は `degraded` にする。画面の知らせは、開発者が「作らない」と決めた（要件の決め 9）。本書の「仮 n」は要件の旧番号で、今の「決め n」とは番号が合わない（仮 1〜3＝決め 1〜3、仮 4＝決め 4 で中身を反対に、仮 5＝決め 5、仮 6＝決め 6 で中身を反対に、仮 7＝決め 7）。
+
+## 13. 設計の調べ（2026-12-23・light discovery）
+
+- **使ったスキル**: `kiro-spec-design`（手順とレビューの関門）と `japanese-writing`（文章）。
+- **まとめた所**: GET・NOTIFY・記録の 3 か所の条件は同じなので、`keeps_value` 1 つにした。
+- **在る物を使った所**: 記録は `tracing`、捕捉は `log-capture-kit`。在るときだけ欄を出す書き方は `areka-seriko` の `trigger.rs` に先例がある。新しい依存は無い。
+- **作らなかった物**: `ValueReply` の新しい欄、長さの上限、kanade の新しいテスト。
+- **台帳の状態を変えたときの影響**: `main` の写しで `ErrorLevel` だけを `degraded` にして道具を走らせた（Linux）。変わるのは `report/shiori.md` と `report/summary.md` だけで、`check` と `--test consistency`（105 件）は通った。`briefing.md` の件数の囲みに `spec_shiori3` のページは無い。
+- **Linux での注意**: `cargo test -p ukadoc-survey` の `io::snapshot::tests` の 6 件は、台帳を変える前から Linux で失敗する（Windows のパスを前提にしたテスト）。
+- **`briefing-shiori.md` の冒頭の件数**: `implemented` 21 は調査時点の数で、台帳は今 122 である。後の spec は群ごとの行だけを直し、冒頭は変えていない。7 章の「briefing を読む検査は無い」は `briefing-shiori.md` の話で、`briefing.md` には検査が在る。
+- **7 章への補い**: `kanade/shiori/real.rs:119` の説明は、決め 6 で NOTIFY の判定も変わるので直す。`client/error.rs` の 2 か所も直す。台帳の「`parse_response` の腕」は、今は `read_header_fields` に在る。
