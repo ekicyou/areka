@@ -450,15 +450,24 @@ pub(super) fn read_surfaces_files(
 - `doc/COMPAT_ARCHITECTURE.md` §8: 仮の答え 1〜5 の 5 点に、決めと SSP の版・測りの結果を書く（6.3）。測れなかった点は理由を書く。
 - ほかの行は直さない（6.4）。網羅台帳の `owner` の登記も、実装を始めるときに行う。
 
-## まだ設計の無い spec との継ぎ目
+## ほかの spec との継ぎ目
 
-先に設計が `main` に入った方の決めに従う。本 spec が先なら次のとおり。
+先に設計が `main` に入った方の決めに従う。`composite-shell` の設計は本 spec より先に入った。残りの 2 つは、本 spec が先なら次のとおり。
 
 | spec | 継ぎ目 |
 |---|---|
 | `config-parse-diagnostics` | 新しい崩れは `ShellIssue` の種類として積む。ファイルの番号は `parse_files` が付けるので、読み手の中で気にしなくてよい。`collision-sort` の知らない値を知らせるなら、3.6 と同じ所（ファイルを締める所）に置く |
-| `composite-shell` | フォルダ 1 つの読みは `read_surfaces_files` を呼ぶ。2 つのシェルの定義の列をつなぐときは、借りる側の先頭にも `DefRef::File` を置く（最初のファイルの設定は列の外の `Shell.animation_sort` に在るため）。借りる側の `file` には、先の名前の列の長さを足す |
+| `composite-shell`（設計は先に入った。実装は同時に進めない） | 下の「`composite-shell` との合わせ方」 |
 | `keyframe-definition` | 同じ名前の後勝ちは、`parse_files` が流す順に従う。新しい転記の列は `ShellText` に足す |
+
+### `composite-shell` との合わせ方
+
+同 spec の設計は、`animation-sort` を「合成の段に入る面の借り口の値」で引き、自前のアニメーションを足したサーフェスでも相手の値を使う。面を最初に定義した側の設定に従う点は、本 spec と同じである。違うのは値の置き場所で、同 spec は借り口の表（`LenderFacts.animation_sort`）、本 spec は面（`SurfaceMaster.animation_order`）に置く。後に実装する方が、次のとおり合わせる。
+
+- **並べ方の値**: 相手が分けたファイルを持つと、借り口に 1 つの値では足りない。面の値に寄せる。相手から写したブレスの前に、元のファイルの値を持つ `DefRef::File` を置き、写した分の後ろに、合成シェルの最初のファイルへ戻す `DefRef::File { file: 0, .. }` を置く（同 spec は写したブレスを列の先頭へ差し込むため）。
+- **番号**: 写した分の `file` には、合成シェルの名前の列の長さから後の番号を使う。
+- **相手の読み**: `shell_weave_read.rs` は、相手の `surfaces.txt` を直に開く代わりに `read_surfaces_files` を呼ぶ。
+- **記録**: 同 spec は `shell_target.rs` の記録の写しを `shell_target_issue_log.rs` へ移す。同 spec が先に実装されたら、本 spec の記録の直しはそのファイルに入れる。相手の側の崩れは、同 spec の決めのとおり `debug!` に下げる。
 
 ## Performance & Scalability
 
