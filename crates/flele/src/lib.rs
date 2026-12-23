@@ -8,12 +8,13 @@ mod api;
     clippy::upper_case_acronyms,
     clippy::too_many_arguments
 )]
-#[expect(
-    dead_code,
-    reason = "出力の実装がまだ無い。windows-bindgen は、表だけを使うコールバックにも呼ぶ側のメソッドを出す"
-)]
 mod bindings;
-#[cfg_attr(not(test), expect(dead_code, reason = "使う出力の実装がまだ無い"))]
+#[allow(non_snake_case, non_camel_case_types, clippy::upper_case_acronyms)]
+#[allow(
+    dead_code,
+    reason = "windows-bindgen は、関数の表だけを使うコールバックにも呼ぶ側のメソッドを出す"
+)]
+mod bindings_uncalled;
 mod dynlib;
 mod engine;
 #[expect(dead_code, reason = "出力を使うエンジンと、口の実装がまだ無い")]

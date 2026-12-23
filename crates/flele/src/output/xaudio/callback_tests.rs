@@ -2,6 +2,7 @@ use std::ptr::{null_mut, without_provenance_mut};
 use std::sync::Mutex;
 
 use super::*;
+use crate::bindings_uncalled as calls;
 
 const NOW: i64 = 12_345;
 
@@ -19,10 +20,11 @@ fn voice_table_reports_block_ends_and_errors_only() {
     let (sender, events) = recorder();
     let voice = VoiceId(7);
     let callback = VoiceCallback::new(voice, || NOW, sender);
-    let table = callback.interface();
+    let raw = callback.interface().into_raw();
     let last = without_provenance_mut(usize::MAX);
-    // SAFETY: `callback` はこの関数の終わりまで生きている。
+    // SAFETY: `callback` はこの関数の終わりまで生きている。2 つの束縛の型は同じ表を指す。
     unsafe {
+        let table = calls::IXAudio2VoiceCallback::from_raw(raw);
         table.OnVoiceProcessingPassStart(4);
         table.OnBufferStart(null_mut());
         table.OnBufferEnd(null_mut());
@@ -51,9 +53,10 @@ fn voice_table_reports_block_ends_and_errors_only() {
 fn engine_table_reports_ticks_only_while_they_are_requested() {
     let (sender, events) = recorder();
     let callback = EngineCallback::new(|| NOW, sender);
-    let table = callback.interface();
-    // SAFETY: `callback` はこの関数の終わりまで生きている。
+    let raw = callback.interface().into_raw();
+    // SAFETY: `callback` はこの関数の終わりまで生きている。2 つの束縛の型は同じ表を指す。
     let pass = || unsafe {
+        let table = calls::IXAudio2EngineCallback::from_raw(raw);
         table.OnProcessingPassStart();
         table.OnProcessingPassEnd();
     };
@@ -74,7 +77,8 @@ fn engine_table_reports_ticks_only_while_they_are_requested() {
 fn engine_table_reports_the_loss_with_its_code() {
     let (sender, events) = recorder();
     let callback = EngineCallback::new(|| NOW, sender);
-    // SAFETY: `callback` はこの関数の終わりまで生きている。
-    unsafe { callback.interface().OnCriticalError(HRESULT(-9)) };
+    let raw = callback.interface().into_raw();
+    // SAFETY: `callback` はこの関数の終わりまで生きている。2 つの束縛の型は同じ表を指す。
+    unsafe { calls::IXAudio2EngineCallback::from_raw(raw).OnCriticalError(HRESULT(-9)) };
     assert_eq!(*events.lock().unwrap(), [OutputEvent::Lost { code: -9 }]);
 }

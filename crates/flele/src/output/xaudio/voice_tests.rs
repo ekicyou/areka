@@ -6,7 +6,8 @@ use std::sync::{Mutex, Weak};
 use windows_core::{HRESULT, Interface};
 
 use super::*;
-use crate::bindings::{IXAudio2_Vtbl, IXAudio2SourceVoice_Vtbl, IXAudio2VoiceCallback};
+use crate::bindings::{IXAudio2_Vtbl, IXAudio2SourceVoice_Vtbl};
+use crate::bindings_uncalled::IXAudio2VoiceCallback;
 use crate::output::OutputEvent;
 use crate::types::Bus;
 
@@ -54,6 +55,8 @@ struct Fake {
     refuse: Cell<&'static str>,
     callback: Cell<*mut c_void>,
     blocks: RefCell<Vec<Weak<Block>>>,
+    /// 列に残ったブロックの数と、鳴らし終えたフレームの数。
+    state: Cell<(u32, u64)>,
     events: Weak<dyn Fn(OutputEvent) + Send + Sync>,
 }
 
@@ -163,6 +166,7 @@ fn fake() -> (Box<Fake>, OutputEventSender, Arc<Mutex<Vec<OutputEvent>>>) {
         refuse: Cell::new(""),
         callback: Cell::new(std::ptr::null_mut()),
         blocks: RefCell::default(),
+        state: Cell::default(),
         events: Arc::downgrade(&events),
     });
     (fake, events, received)
@@ -294,12 +298,18 @@ unsafe extern "system" fn submit_source_buffer(
 }
 
 unsafe extern "system" fn get_state(
-    _this: *mut c_void,
+    this: *mut c_void,
     state: *mut XAUDIO2_VOICE_STATE,
     flags: u32,
 ) {
     // SAFETY: 上のとおり。
-    unsafe { (*state).SamplesPlayed = if flags == 0 { 4_321 } else { 0 } };
+    let fake = unsafe { &*this.cast::<Fake>() };
+    let (queued, played) = fake.state.get();
+    // SAFETY: 上のとおり。
+    unsafe {
+        (*state).BuffersQueued = queued;
+        (*state).SamplesPlayed = if flags == 0 { played } else { 0 };
+    }
 }
 
 unsafe extern "system" fn set_frequency_ratio(this: *mut c_void, ratio: f32, set: u32) -> HRESULT {
@@ -467,9 +477,26 @@ fn operations_carry_the_operation_set_and_return_failures() {
             Call::Ratio(4.0, 8),
         ]
     );
-    assert_eq!(voice.samples_played(), 4_321);
     fake.refuse.set("start");
     assert_eq!(voice.start(0).unwrap_err().code(), REFUSED);
     fake.refuse.set("stop");
     assert_eq!(voice.stop(0).unwrap_err().code(), REFUSED);
+}
+
+#[test]
+fn the_played_count_never_goes_back_and_ends_at_all_the_submitted_frames() {
+    let (fake, events, _) = fake();
+    let mut voice = fake.create(&spec(), events).unwrap();
+    let played = |voice: &SourceVoice, queued, raw| {
+        fake.state.set((queued, raw));
+        voice.frames_played()
+    };
+    voice.submit(fake.block(0, 100, false), 30).unwrap();
+    assert_eq!(played(&voice, 1, 50), 50);
+    assert_eq!(played(&voice, 0, 69), 69);
+    voice.submit(fake.block(1, 40, true), 0).unwrap();
+    assert_eq!(played(&voice, 1, 90), 90);
+    assert_eq!(played(&voice, 1, 0), 90);
+    assert_eq!(played(&voice, 0, 0), 110);
+    assert_eq!(played(&voice, 0, 0), 110);
 }

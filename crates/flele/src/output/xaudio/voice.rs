@@ -4,6 +4,7 @@
 #[path = "voice_tests.rs"]
 mod tests;
 
+use std::cell::Cell;
 use std::mem::ManuallyDrop;
 use std::ptr::without_provenance_mut;
 use std::sync::Arc;
@@ -29,6 +30,12 @@ pub(super) struct SourceVoice {
     channels: u32,
     /// XAudio2 は、入れたブロックを写さずに読む。
     blocks: Vec<Arc<Block>>,
+    /// 入れたフレームの数。
+    submitted: u64,
+    /// 最後のブロックを入れた。
+    complete: bool,
+    /// `frames_played` が返した、いちばん大きい値。
+    played: Cell<u64>,
     _callback: Arc<VoiceCallback>,
 }
 
@@ -84,6 +91,9 @@ impl SourceVoice {
             raw: raw.ok_or_else(|| Error::from(E_POINTER))?,
             channels: spec.channels.into(),
             blocks: Vec::new(),
+            submitted: 0,
+            complete: false,
+            played: Cell::new(0),
             _callback: callback,
         };
         voice.set_gain(spec.gain, XAUDIO2_COMMIT_NOW as u32)?;
@@ -99,6 +109,8 @@ impl SourceVoice {
         // 成功すれば `blocks` が鳴り終わるまで生かし、失敗すれば XAudio2 は読まない。
         // `pcm` は `frames` × チャンネル数の長さ（`BlockMaker` が作る）なので、鳴らす範囲は `pcm` に収まる。
         unsafe { self.raw.SubmitSourceBuffer(&buffer, None) }.ok()?;
+        self.submitted += u64::from(block.frames - skip_frames);
+        self.complete = block.last;
         self.blocks.push(block);
         Ok(())
     }
@@ -122,12 +134,19 @@ impl SourceVoice {
         unsafe { self.raw.Stop(0, operation_set) }.ok()
     }
 
-    /// 鳴らし終えたフレームの数。最後のブロックが終わると 0 に戻る。
-    pub(super) fn samples_played(&self) -> u64 {
+    /// 鳴らし終えたフレームの数。減らない。最後のブロックの後に、次のブロックを入れないこと。
+    pub(super) fn frames_played(&self) -> u64 {
         let mut state = XAUDIO2_VOICE_STATE::default();
         // SAFETY: `raw` は壊す前の voice で、`state` は書き込める。
         unsafe { self.raw.GetState(&mut state, 0) };
-        state.SamplesPlayed
+        // XAudio2 の数は、最後のブロックが終わると 0 に戻る。
+        let played = if self.complete && state.BuffersQueued == 0 {
+            self.submitted
+        } else {
+            state.SamplesPlayed
+        };
+        self.played.set(self.played.get().max(played));
+        self.played.get()
     }
 
     pub(super) fn set_gain(&self, gain: f32, operation_set: u32) -> Result<()> {

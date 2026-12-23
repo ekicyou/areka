@@ -744,7 +744,7 @@ pub(crate) struct VoiceSpec { pub bus: Bus, pub sample_rate: u32, pub channels: 
 **Responsibilities & Constraints**
 
 - **組み立て**（`attach`・エンジンのスレッドで呼ぶ）: `xaudio2_9.dll` を `dynlib` で読む → `XAudio2CreateWithVersionInfo` → `CreateMasteringVoice`（デバイスの ID を渡さない・種別は `AudioCategory_GameEffects`）→ マスターのチャンネル数・並び・`IXAudio2Extension::GetProcessingQuantum` を読む → サブミックスを 4 つ（チャンネル数と周波数はマスターと同じ）作る → エンジンのコールバックを登録する。DLL が無い・デバイスが無いは、どちらも `OutputError` で返し、エンジンは Silent に入る。
-- **COM の初期化**: XAudio2 の `OutputFactory` が、最初の `attach` で 1 回だけ `CoInitializeEx`（MTA）を呼び、自分の `Drop`（エンジンのスレッドの終わりで、出力を捨てた後）で `CoUninitialize` を呼ぶ。
+- **COM の初期化**: XAudio2 の `OutputFactory` が、最初の `attach` で 1 回だけ `CoInitializeEx`（MTA）を呼ぶ。`CoUninitialize` は、`OutputFactory` と作った出力の最後の 1 つが手放された時に呼ぶ（設計の順では、エンジンのスレッドの終わりの `OutputFactory` の `Drop`）。
 - **壊す順は型で決める**: `XaOutput` の欄を「voice の表 → サブミックス 4 つ → マスター → `IXAudio2` → エンジンのコールバックの構造体 → DLL」の順に並べ、それぞれの包みの `Drop` が `DestroyVoice`・解放を呼ぶ。Rust は欄を並べた順に壊すので、順を書き換えない限り、元の voice → サブミックス → マスターの順になる。束縛の voice の型は `Clone` できるので、包みの外へ出さない。voice のコールバックの構造体は、その voice の `DestroyVoice` の後に壊す。決定論のテストが確かめるのは、エンジンが出力へ頼む順（全部の voice を壊してから出力を捨てる）である。XAudio2 の中の順は、この欄の並びと、`real_output_test.rs` が落ちずに閉じることで守る。
 - **元の voice**: `CreateSourceVoice` を呼ぶのは `voice.rs` の 1 か所で、いつも `XAUDIO2_VOICE_USEFILTER` を付け、`MaxFrequencyRatio` に 4.0 を渡す。形式は、ファイルの周波数とチャンネル数の `f32`（`WAVE_FORMAT_IEEE_FLOAT`）。フィルタの値は既定のまま（公式の文書は「素通しと同じ」と書く〔読〕・フィルタつきで作った voice の定数の信号は 1.0 のまま鳴った〔測〕）。
 - **ブロックを生かしておく**: XAudio2 は、入れたブロックのメモリを写さずに読む。包みは、入れたブロックの `Arc` を列で持ち、エンジンが `block_done` で知らせた分と、`DestroyVoice` が戻った後にだけ手放す（壊すときに終わりの合図は来ない〔測〕）。ループする音のブロックが溜まらない（2.5）。
@@ -754,7 +754,7 @@ pub(crate) struct VoiceSpec { pub bus: Bus, pub sample_rate: u32, pub channels: 
   - `OnProcessingPassStart`: 合図を頼まれている間（`AtomicBool`）だけ、時計を読んで `Tick` を送る。
   - `OnCriticalError`: `Lost` を送る。
   - ほかのコールバックは何もしない。どのコールバックも、待たず、ロックを取らず、ファイルを読まない。
-- **音量の書き込み**: `set_*_gain` は、今の操作の組（`OperationSet`）の番号を付けて `SetVolume` を呼び、`commit` が `CommitChanges` を呼んで番号を進める。
+- **音量の書き込み**: `set_*_gain`・`set_voice_matrix`・`set_voice_ratio` は、今の操作の組（`OperationSet`）の番号を付けて呼び、`commit` が `CommitChanges` を呼んで番号を進める。`start`・`stop` はすぐに効かせる（組に入れると、失敗が `commit` で起きて呼び手へ返せない）。
 - **止める・始め直す**: `suspend` は `StopEngine`、`resume` は `StartEngine` を呼ぶ。
 - **最後のブロック**には `XAUDIO2_END_OF_STREAM` を付ける（voice が空になったことを、XAudio2 が途切れとして数えないようにする）。
 
@@ -887,7 +887,8 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 
 ### 束縛
 
-- `flele.txt`（いつも使う）: `IXAudio2`・`IXAudio2Extension`・`IXAudio2SourceVoice`・`IXAudio2SubmixVoice`・`IXAudio2MasteringVoice`・`IXAudio2Voice` の使うメソッド、2 つのコールバックの全部のメソッド（表を手で組むので 1 つずつ書く）、`XAUDIO2_BUFFER`・`XAUDIO2_VOICE_STATE`・`XAUDIO2_VOICE_DETAILS`・`XAUDIO2_VOICE_SENDS`・`XAUDIO2_SEND_DESCRIPTOR`・`WAVEFORMATEX`、定数（`XAUDIO2_END_OF_STREAM`・`XAUDIO2_VOICE_USEFILTER`・`AudioCategory_GameEffects` ほか）、`CoInitializeEx`・`CoUninitialize`・`LoadLibraryExW`・`GetProcAddress`・`FreeLibrary`。`XAudio2CreateWithVersionInfo` は、動的に読むので書かない。
+- `flele.txt`（いつも使う）: `IXAudio2`・`IXAudio2Extension`・`IXAudio2SourceVoice`・`IXAudio2SubmixVoice`・`IXAudio2MasteringVoice`・`IXAudio2Voice` の使うメソッド、`XAUDIO2_BUFFER`・`XAUDIO2_VOICE_STATE`・`XAUDIO2_VOICE_DETAILS`・`XAUDIO2_VOICE_SENDS`・`XAUDIO2_SEND_DESCRIPTOR`・`WAVEFORMATEX`、定数（`XAUDIO2_END_OF_STREAM`・`XAUDIO2_VOICE_USEFILTER`・`AudioCategory_GameEffects` ほか）、`CoInitializeEx`・`CoUninitialize`・`LoadLibraryExW`・`GetProcAddress`・`FreeLibrary`。`XAudio2CreateWithVersionInfo` は、動的に読むので書かない。
+- `flele.uncalled.txt`（`mod bindings_uncalled`・理由つきの `dead_code` の allow）: 2 つのコールバックの全部のメソッド。表を手で組むので 1 つずつ書く。`windows-bindgen` は、使わない「呼ぶ側のメソッド」も出すので、分ける。
 - 使っていない名前の警告は、既定の機能でも、機能を切った 5 通り（全部を切った形と、1 つだけ入れた 4 通り）でも 0 にする。
 
 ### サンプルと README

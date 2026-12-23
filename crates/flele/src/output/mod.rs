@@ -1,7 +1,7 @@
 //! 出力の口と、出力が返す合図。
 
 pub(crate) mod silent;
-mod xaudio;
+pub(crate) mod xaudio;
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -30,18 +30,21 @@ pub(crate) trait OutputFactory: Send {
 pub(crate) trait Output {
     fn format(&self) -> OutputFormat;
     fn create_voice(&mut self, spec: &VoiceSpec) -> Result<VoiceId, OutputError>;
+    /// `last` のブロックの後には入れない。
     fn submit(
         &mut self,
         voice: VoiceId,
         block: Arc<Block>,
         skip_frames: u32,
     ) -> Result<(), OutputError>;
+    /// すぐに効く。`stop` も同じ。
     fn start(&mut self, voice: VoiceId) -> Result<(), OutputError>;
     fn stop(&mut self, voice: VoiceId) -> Result<(), OutputError>;
     /// voice を作ってからの通しの数。減らない。合図より先へ進んでいてよい。
     fn frames_played(&self, voice: VoiceId) -> u64;
     /// エンジンが終わりの合図を処理した。出力は、そのブロックを手放してよい。
     fn block_done(&mut self, voice: VoiceId, seq: u64);
+    /// 音量・行列・速さの `set_*` は、次の `commit` で一緒に効く。
     fn set_voice_gain(&mut self, voice: VoiceId, gain: f32);
     /// 並びは `VoiceSpec::matrix` と同じ。
     fn set_voice_matrix(&mut self, voice: VoiceId, matrix: &[f32]);

@@ -13,10 +13,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use windows_core::{HRESULT, Interface};
 
-use crate::bindings::{
-    IXAudio2EngineCallback, IXAudio2EngineCallback_Vtbl, IXAudio2VoiceCallback,
-    IXAudio2VoiceCallback_Vtbl,
-};
+use crate::bindings::{IXAudio2EngineCallback, IXAudio2VoiceCallback};
+use crate::bindings_uncalled::{IXAudio2EngineCallback_Vtbl, IXAudio2VoiceCallback_Vtbl};
 use crate::output::{OutputEvent, OutputEventSender, VoiceId};
 
 /// voice 1 つの合図を送る、XAudio2 へ番地を渡す構造体。
