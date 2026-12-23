@@ -170,7 +170,7 @@ SSP ヘルプ・里々・YAYA・pasta の文書を引いたが、`OnBatteryNotif
 4. The areka shall Reference0 に残量の％を整数で、Reference1 に残り時間を秒で入れ、分からないものには `-1` を入れる
 5. The areka shall Reference2 に、電池で動いていれば `offline`、電源につながっていれば `online` を入れ、OS から分からなければ空の文字列を入れる。UPS は見分けず、`backup` を使わない
 6. The areka shall Reference3 に、当たる状態の語を `high`・`low`・`critical`・`charging`・`no_battery`・`power_saving` の順に空白なしのカンマ区切りで入れ、同じ時点の `system.power.battery.flag` と同じ値にする。`high`・`low`・`critical` は OS の判定に従い、残量の％から計算し直さない（OS の文書では `low` は 33% 未満、`critical` は 5% 未満なので、ちょうど 33% と 5% は正典の「1/3 以下」「5％以下」とずれうる）
-7. While PC に電池が無い, the areka shall 起動の `OnBatteryNotify` を Reference0＝`-1`・1＝`-1`・3＝`no_battery` で送る。その後は、電池が付くか電源の種類が変わるまで、電池のイベントを 1 つも送らない【仮 M4】
+7. While PC に電池が無い, the areka shall 起動の `OnBatteryNotify` を Reference0＝`-1`・1＝`-1`・3＝`no_battery` を含む値（節約機能が入っていれば `no_battery,power_saving`。3.6 と同じ値）で送る。その後は、電池が付くか電源の種類が変わるまで、電池のイベントを 1 つも送らない【仮 M4】
 8. If 電池の値を OS から 1 つも取れない, then the areka shall 電池のイベントを送らず、最初の 1 回だけ警告の記録を残し、ゴーストの起動を続ける
 9. When PC がスリープから戻った後に、眠る前と電池の値が違っていた, the areka shall 今の値の `OnBatteryNotify` を 1 回だけ送り、眠っていた間の変化を 1 つずつ送らない
 
