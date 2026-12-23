@@ -169,7 +169,7 @@ tools/fmo-probe.ps1                # 測りの道具（写す・見本の組を�
 | `crates/areka/src/main.rs` | 起動の文脈を据えた直後に `fmo::start`。`run()` の後で片付けの待ちを取り出し、`closing.wait` の後で待つ | 726 → 735 |
 | `crates/areka/src/thread_roles.rs` | 書き手のスレッドの役割の名前 | +2 |
 | `crates/real-run-kit/src/launch.rs` | 子に既定の `--fmo-name` を渡す | 440 → 448 |
-| `tools/perf/invoke-perf-run.ps1`・`tools/package.ps1` | 本物の areka を起こす所で名前を渡す | 各 +2 |
+| `tools/perf/invoke-perf-run.ps1`・`tools/perf/invoke-followup-checks.ps1`・`tools/package.ps1` | 本物の areka を起こす所で名前を渡す | 各 +2 |
 
 ### 変えるファイル（テスト）
 
@@ -591,7 +591,7 @@ pub(crate) fn finish(world: &mut World, budget: WaitBudget);
 4. **塊 C（つなぐ）**: 窓の表の `load` と変化の印 → 席の系 → 読み直し・切り替え・終わりの片付け → `--fmo-name` と `main` → 実機の試験と計測の既定の名前。
 5. 文書を直し、実機で確かめる。
 
-塊 A と塊 B は、触るファイルが重ならない。`WindowNumbers` は両方が使うので先に作る。見積もりは 17 タスクで、測りの結果で定期の読み直しを入れると 1 増える。
+塊 A と塊 B は、触るファイルが重ならない。`WindowNumbers` は両方が使うので先に作る。見積もりは 20 タスクで、測りの結果で定期の読み直しを入れると 1 増える。
 
 ## 決めたこと（2026-12-23 の設計の話し合い）
 
