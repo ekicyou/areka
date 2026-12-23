@@ -37,7 +37,7 @@
 - `\![bind,…]` の読み方と当て方。記録の量。
 - 合成シェルで一覧に載せる範囲とまとめ方（`composite-shell` の要件 9）。
 - 返事の再生・置き換え・翻訳・故障の扱い。今の kanade の決まりをそのまま使う。
-- シェルの切り替えの段取り。この spec は、始まり・差し替え・終わりの 3 か所で合図を送る行を足すだけである。
+- シェルの切り替えの段取り。この spec は、始まり・差し替え・終わりで合図を送る行を足すだけである。
 
 ### Allowed Dependencies
 
@@ -140,6 +140,8 @@ sequenceDiagram
 | 切れ目に `OnBalloonClose` などの往復が在る | その返事まで済ませてから判断する。台詞が返れば、その終わりまで待つ |
 | 毎秒の `OnSecondChange` が先に台詞を始める | 同じく待つ。台詞が返らなければ、返事の直後に引き取る |
 | 最後の `OnDressupChanged` の返事の台本が、一覧を送る前に着せ替えを変える | その変化は次の組に入る。今の組の一覧は、組を作った時点の値のまま送る |
+| 組を送っている間に、入力・`OnSecondChange`・終了の要求が来る | 組の往復は 1 通の処理の中で続けて行うので、割り込まない。終わってから処理する。1 件 50 ミリ秒の SHIORI なら、99 個の変化で約 5 秒待つ |
+| 台本に `\![bind]` と `\![change,shell,…]` が在り、台本がすぐ終わる | `TalkDone` が `HoldBegan` より先に着くと、組は切り替えの前に送られる。待っている切り替えはまだ無いので、要件 3.7 に反しない |
 | 利用者が台本を中断した・別の台本に置き換わった | 終わり方を見分けない。どの台本も流れていなくなった時に引き取る |
 
 ### 着せ替えの一覧だけを送る時（[NOTIFY]）
@@ -153,15 +155,21 @@ sequenceDiagram
 
 SHIORI だけの読み直しでは、窓も seriko も残るので、起動の時点の値がそのまま今の値である。ゴーストの読み直しでは、起動の時点の値は戻す前の既定なので送らない。どちらも、送るのは 1 回だけになる。
 
-### シェルの切り替えを待つ間
+### シェルの切り替えと SHIORI の読み直しを待つ間
 
-シェルの切り替えは、台詞の切れ目を待つ・資産を作る・切れ目を待ち直す、の順に進む。切れ目の見張り（`State::talk_gap`）は結果が出ると消えるので、資産を作っている間は見張りが無い。見張りだけを見ると、その間に組を送ってしまう。このため、UI が始まりと終わりを合図で伝える。
+シェルの切り替えは、台詞の切れ目を待つ・資産を作る・切れ目を待ち直す、の順に進む。切れ目の見張り（`State::talk_gap`）は結果が出ると消えるので、資産を作っている間は見張りが無い。見張りだけを見ると、その間に組を送ってしまう。同じすき間は、SHIORI だけの読み直し（`\![reload,shiori]`）が `OnDestroy`（Reference0＝`reload`）を送ってから `ChangeGhost` を送るまでにも在る。このため、どちらも UI が始まりと終わりを合図で伝える。
 
 | 時 | 合図 | kanade |
 |---|---|---|
-| 受理して、切れ目を頼む直前 | `ShellSwitchBegan` | 引き取りを止める |
+| シェルの切り替え・読み直しを受理して、切れ目を頼む直前 | `HoldBegan` | 引き取りを止める |
+| SHIORI の読み直しで、切れ目を頼む直前（`reload.rs` の `start_shiori`） | `HoldBegan` | 引き取りを止める |
 | 新しいシェルに替わった（`finish_shell`） | `SendList` | 新しい一覧を [NOTIFY] で送る |
-| 完了・中止・取りやめ・失敗のどれでも、相が終わった | `ShellSwitchEnded` | 引き取りを再開する。何も流れていなければその場で引き取る |
+| シェルの切り替えの相が終わった（完了・中止・取りやめ・失敗のどれでも） | `HoldEnded` | 引き取りを再開する。何も流れていなければその場で引き取る |
+| SHIORI の読み直しが、kanade を残したまま終わった（`poll_destroy` の `gap_cancelled`・`gap_left`・`gap_not_sent`、`start_switch` が受理されなかった、`on_switch_end` の `Cancelled`・`NotAccepted` と `overtaken`） | `HoldEnded` | 同じ |
+
+- `HoldEnded` を送り忘れると、その kanade は知らせの組を二度と送らない。終わり方の全部をテストで確かめる。
+- SHIORI の読み直しが受理されて kanade が降りるときは、`HoldEnded` は要らない。残った変化は `DropDress` が捨てて記録する。
+- アプリの終了の片付け（2 つのファイルの `discard_for_exit`）では送らない。送ると、強制終了の直前に組と返事の台本が始まりうる。
 
 替わったシェルの分は、seriko が差し替えの依頼を受けた時に控えを捨てているので、再開しても古い変化は送られない。差し替えを頼む前に終わったなら、控えは残っていて、要件 3.7 のとおり送られる。
 
@@ -210,15 +218,17 @@ crates/areka/src/runtime_tests/
 | `kanade/msg.rs`（740） | `KanadeMsg::Dressup`、`KanadeConfig::dress`（既定 `None`） |
 | `kanade/schedule/types.rs`（481） | `Input` に 2 種類、`Action` に 3 種類、`State::dressup` |
 | `kanade/schedule/mod.rs`（823） | モジュールの宣言、`route` の腕 2 つ、`step_with` の `before` と `settle` の 2 行 |
-| `kanade/schedule/post_settle.rs`（199） | `is_round_trip` を兄弟へ見せる |
+| `kanade/schedule/post_settle.rs`（199） | `is_round_trip` に `DressList` を足し、兄弟へ見せる |
 | `kanade/schedule/boot.rs`（364） | `on_prefetch_reply` の 3 つの一括に `dressup::boot_list` の結果を挟む |
-| `kanade/actor.rs`（988） | 行動 3 つの腕、`BatchResult` の欄、`Input` への写し。切れ目の返信の 2 関数を `actor_talk_gap.rs` へ移してから足す（差し引きで減る） |
+| `kanade/actor.rs`（988） | 行動 3 つの腕、`BatchResult` の欄、`Input` への写し。切れ目の返信の 2 関数（約 35 行）を `actor_talk_gap.rs` へ移してから足す（差し引きはほぼ同じで、1,000 行を超えない） |
+| `runtime/spine.rs` | 偽の SHIORI の `notify`（下のテストの直し） |
 | `kanade/schedule/events.rs`（1,000） | 表を移して再公開し、頭の Reference の表に 2 行。1,000 行から減る。組み立ての関数は足さない |
 | `kanade/lib.rs`（127） | `dress` の公開、`events` の公開面に 2 つ |
 | `areka-ghost/src/runtime_gate.rs`（75）・`runtime.rs`（891） | `BootShell` に欄 `dress` を足し、`boot_wired` が `KanadeConfig` へ移す |
 | `session/shell_memory.rs`（60）・`runtime_boot.rs`（238） | `BootShell` の新しい欄。`boot_runtime` が `sources.surface` から `DressSource` を作って入れる |
-| `session/shell_balloon_switch.rs`（483） | シェルのとき、切れ目を頼む直前に `ShellSwitchBegan`。`discard_for_exit` で `ShellSwitchEnded` |
-| `runtime/frame/switch.rs`（937） | `finish_shell` の `reload_skin_applied` の前に `SendList`。`run_switch_phase` の終わりの腕に、シェルのとき `ShellSwitchEnded` |
+| `session/shell_balloon_switch.rs`（483） | シェルのとき、切れ目を頼む直前に `HoldBegan` |
+| `session/reload.rs`（847） | `start_shiori` で `HoldBegan`。上の表の終わり方で `HoldEnded` |
+| `runtime/frame/switch.rs`（937） | `finish_shell` の `reload_skin_applied` の前に `SendList`。`run_switch_phase` の終わりの腕に、シェルのとき `HoldEnded` |
 | `runtime/frame/attach.rs`（577） | `replay` の後、控えが在ったとき（ゴーストの読み直し）だけ `SendList` |
 | `runtime/shell_carry.rs`（441） | `emit_binds` の命令名を `BIND_NOEVENT_COMMAND` に替え、説明を合わせる |
 | `runtime/assets.rs`（702） | `BindResolver` にシェルのフォルダを渡す |
@@ -226,8 +236,9 @@ crates/areka/src/runtime_tests/
 テストの直し:
 
 - `KanadeConfig::dress` の既定が `None` なので、kanade と `areka-ghost` だけのテストは並びが変わらない。`BootShell` を直に作る `runtime_layer_root_tests.rs` の 2 か所は欄を足す。
-- 窓の側から組むテストは、起動の並びに 1 件増える。偽の SHIORI（`runtime/spine.rs` の `notify`）は、台本に `OnNotifyDressupInfo` が無ければ `Ok(())` で答える。`shiori-capability-notify` が `capability` に足す決まりと同じ場所である。
+- 窓の側から組むテストは、起動の並びに 1 件増える。偽の SHIORI（`runtime/spine.rs` の `notify`）は、今は台本に無いイベントで panic するので、`OnNotifyDressupInfo` には `Ok(())` で答えるように直す。`shiori-capability-notify` が `capability` に足す決まりと同じ場所である。
 - 期待の並びは、`session/ghost_switch_test_support.rs` の `with_boot_default_positions` が、既定位置の語の後へ 1 件を足す。直に書いている `areka/src/runtime_tests/` の `spine_boot_smoke_tests.rs`（`boot_len`）と `spine_conformance_script.rs` は手で直す。
+- `execute_batch` を直に呼ぶ `kanade/actor_tests.rs` と `actor_stop_notify_tests.rs` は、引数が増えた分を直す。
 - `kanade/schedule/events_tests.rs` の許す名前の写しに 2 語。`runtime/shell_carry_tests.rs` に命令名の確かめ。
 
 文書（実装のとき）:
@@ -254,7 +265,7 @@ crates/areka/src/runtime_tests/
 | 3.3 | 最後の `\![bind]` を含める | DressPort | 受信箱の順 |
 | 3.4 | GET の返事の後に一覧 | DressWait | 送る列 |
 | 3.6 | 始まったら・替わったら捨てる | DressWait, DressShell, DressPort | `DropDress`・差し替えの腕 |
-| 3.7 | 切り替えを待つ間は送らない | DressWait, SwitchSignals | `ShellSwitchBegan`・`ShellSwitchEnded` |
+| 3.7 | 切り替えを待つ間は送らない | DressWait, SwitchSignals | `HoldBegan`・`HoldEnded` |
 | 4.1, 4.2, 4.7 | 1 項目 1 Reference・6 欄・空の一覧 | DressEvents | `info` |
 | 4.3, 4.6 | 並び・名前の無い定義・同名 | DressList | `dress_list` |
 | 4.4 | オプションの綴り | DressList, DressEvents | `must_select`・`multiple` |
@@ -292,7 +303,7 @@ crates/areka/src/runtime_tests/
 | DressWait（`schedule/dressup.rs`） | kanade・純粋 | 待つ・列を作る・送る・捨てる | 1.1, 1.2, 1.5, 2.4, 3.1〜3.7, 5.1, 5.2, 7.2, 8.1〜8.8 | DressEvents（P0） |
 | DressShell（`actor_dress.rs`） | kanade・殻 | 引き取りと一覧の往復 | 3.6, 5.3〜5.5, 8.6, 8.7 | `DressSource`（P0） |
 | BootList（`boot.rs`） | kanade・純粋 | 起動の並びへ挟む | 5.3, 5.4, 5.6, 5.8, 5.9 | DressWait（P0） |
-| SwitchSignals（`switch.rs`・`shell_balloon_switch.rs`） | runtime・session | シェルの切り替えの合図 | 3.7, 5.5, 5.7 | DressBridge（P0） |
+| SwitchSignals（`switch.rs`・`shell_balloon_switch.rs`・`reload.rs`） | runtime・session | シェルの切り替えと SHIORI の読み直しの合図 | 3.7, 5.5, 5.7 | DressBridge（P0） |
 | RestoreSignal（`attach.rs`・`shell_carry.rs`） | runtime | 静かに戻し、終わったら合図 | 5.4, 6.2, 6.5 | DressBridge（P0） |
 
 ### seriko
@@ -388,7 +399,7 @@ impl SerikoSink {
 - `take_dress` は `SerikoMsg::TakeDress` を定常の列へ積み、返事を待つ。返信端は `Debug` を持たないので、`Debug` を手で書いた 1 欄の包みに入れて載せる。
 - どちらの頼み方でも控えは空になる。`Changes` で変化が無ければ、一覧は空のまま返す。台本が終わるたびに一覧を組まないためである。`List` はいつも一覧を組む。
 - `on_bind` は、命令の名前から `Script` か `Silent` を選ぶ。`send_user_dress` は `BindDirective` を直に組み、`User` で同じ当て方を通す。排他・`mustselect` の決まりと記録も同じになる。
-- シェルの差し替えの腕は、`bind_resolver` を入れ替える前に `take_told` を呼び、1 つ以上在れば数を記録する。
+- シェルの差し替えの腕は、先頭の `forget_unkept` より前（`bind_resolver` を入れ替える前でもある）に `take_told` を呼び、1 つ以上在れば数を記録する。
 
 ### areka-runtime
 
@@ -428,7 +439,7 @@ pub enum DressAsk { Changes, List }
 /// 殻が kanade のスレッドで同期に呼ぶ。相手が止まっていれば `None`。
 pub type DressSource = Box<dyn Fn(DressAsk) -> Option<DressReport> + Send>;
 /// UI から kanade への合図。
-pub enum DressupSignal { ShellSwitchBegan, ShellSwitchEnded, SendList, ChangedByUser }
+pub enum DressupSignal { HoldBegan, HoldEnded, SendList, ChangedByUser }
 ```
 
 seriko の同じ形の型とは別に持つ。2 つのクレートの間に依存を足さないためである。
@@ -454,8 +465,8 @@ pub fn info_references(list: &[DressEntry]) -> Vec<String>;
 pub(crate) struct DressupState {
     /// 引き取る理由が在る（最後の引き取りの後に、台本が流れたか利用者が操作した）。
     due: bool,
-    /// シェルの切り替え・読み直しの最中。
-    shell_switching: bool,
+    /// シェルの切り替え・読み直しか、SHIORI の読み直しの最中。
+    held: bool,
     /// 組の残り（イベントの名前・Reference・GET か NOTIFY か）。
     sending: VecDeque<DressCall>,
 }
@@ -475,7 +486,7 @@ pub(super) fn boot_list(config: &KanadeConfig) -> Option<Action>;
 5. `sending` に残りが在れば、先頭の 1 件を足して終わる。
 6. `due` で、下の条件を全部満たせば、`due` を下ろして `Action::TakeDress` を足す。
 
-引き取る条件: `Phase::Steady { talk: None }`・`pending_close` なし・`pending_change` なし・`talk_gap` なし・`shell_switching` でない。待ちの列は、`post_settle` が先に始めているので空である。
+引き取る条件: `Phase::Steady { talk: None }`・`pending_close` なし・`pending_change` なし・`talk_gap` なし・`held` でない。待ちの列は、`post_settle` が先に始めているので空である。
 
 **`on_taken`** は、`None` なら `warn!` を残して終わる。変化が空なら何もしない。それ以外は `sending` を次のとおり作る。送り始めるのは、同じ `step` の出口の規則である。
 
@@ -484,7 +495,7 @@ pub(super) fn boot_list(config: &KanadeConfig) -> Option<Action>;
 
 `Status` は、列に入れた時ではなく、1 件を送る時の `state.snapshot()` から作る。最後の `OnDressupChanged` の返事で台本が始まっていれば、一覧の要求には `talking` が載る。
 
-**`on_signal`**: `ShellSwitchBegan` と `ShellSwitchEnded` は旗を替える。`ChangedByUser` は `due` を立てる。`SendList` は、`change::drop_reason` が理由を返せば記録して捨て、`config.dress` が無ければ記録して捨て、それ以外は `Action::DressList` を返す。
+**`on_signal`**: `HoldBegan` と `HoldEnded` は旗を替える。`ChangedByUser` は `due` を立てる。`SendList` は、`change::drop_reason` が理由を返せば記録して捨て、`config.dress` が無ければ記録して捨て、それ以外は `Action::DressList` を返す。
 
 **`boot_list`**: `config.dress` が無ければ、理由を記録して `None`（要件 5.9）。由来が `Reloaded { Ghost }` なら `None`。それ以外は `Action::DressList`。
 
@@ -499,6 +510,7 @@ pub(super) fn boot_list(config: &KanadeConfig) -> Option<Action>;
 | `DropDress { reason }` | `DressSource(Changes)` を呼び、変化が 1 つ以上在れば数と理由を記録する | なし |
 
 - `DressList` の往復が `Failed` なら、一括の残りを実行せずに戻す。起動の途中なら、状態機械は今の起動の失敗と同じに `Unloading{Fault}` へ進む。エラー応答は `round_trip_folding` が `Notified` に直すので、起動は続く。
+- `DressList` は `is_round_trip` に足す。`TakeDress` と同じ一括に並ばないので、結果が 2 つになることはない。
 - `TakeDress` は往復に数えない。`RaiseEvent` などの返信の材料（最初の往復の結果）には影響しない。
 - 引き取りは送出の順を変えない。`DropDress` は降ろす往復より前に済む。
 
@@ -568,16 +580,16 @@ pub(super) fn boot_list(config: &KanadeConfig) -> Option<Action>;
 | 場面 | 扱い | 記録（target `kanade`、seriko の行は seriko の既定） |
 |---|---|---|
 | 途中の `OnDressupChanged` がエラー応答 | 返事なしとして残りを送る | 今の `warn!(shiori_error_response)` |
-| 途中で期限切れ・通信の断 | 今の決まりで降ろす。残りは送らない | 今の `error!(shiori_failed)` と、`warn!(dressup_not_sent, count, next)`（`next` は残りの先頭のイベントの名前） |
-| 終了・切り替え・読み直しの始まり、降ろす時 | 控えを捨てる | `info!(dressup_changes_dropped, count, reason)`。0 個なら出さない |
-| シェルが替わった | seriko が控えを捨てる | `info!(event = "dressup_changes_dropped", count, reason = "shell_replaced")` |
-| 100 個以上 | `OnDressupChanged` を省く | `info!(dressup_changed_skipped, count)` |
+| 途中で期限切れ・通信の断 | 今の決まりで降ろす。残りは送らない | 今の `error!(shiori_failed)` と、`warn!(dressup_not_sent, count, next, reason)`（`next` は残りの先頭のイベントの名前。残りには必ず `OnNotifyDressupInfo` も在る） |
+| 終了・切り替え・読み直しの始まり、降ろす時 | 控えを捨てる | `info!(dressup_changes_dropped, id = "OnDressupChanged", count, reason)`。0 個なら出さない |
+| シェルが替わった | seriko が控えを捨てる | `info!(event = "dressup_changes_dropped", id = "OnDressupChanged", count, reason = "shell_replaced")` |
+| 100 個以上 | `OnDressupChanged` を省く | `info!(dressup_changed_skipped, id = "OnDressupChanged", count)` |
 | 起動でシェルを読めていない | 一覧を送らない | `info!(dressup_info_not_sent, id, reason = "no_dress_source")` |
 | `SendList` が定常でない・終わりの待ちに届いた | 送らない | `warn!(dressup_info_not_sent, id, reason)`。理由は `drop_reason` の語 |
 | 引き取りの相手が止まっている | 送らない | `warn!(dressup_source_gone, id)`。`DropDress` のときは降ろす途中なので `debug!` |
-| 一覧を送る時に、知らせていない変化が残っていた | 数を記録して捨てる。一覧がその結果を含む | `info!(dressup_changes_dropped, count, reason = "list_sent")` |
+| 一覧を送る時に、知らせていない変化が残っていた | 数を記録して捨てる。一覧がその結果を含む | `info!(dressup_changes_dropped, id = "OnDressupChanged", count, reason = "list_sent")` |
 
-- `reason = "list_sent"` が起きるのは、シェルの差し替えを頼んでから `SendList` が届くまでの数フレームに、別の台本が着せ替えたときだけである。
+- `reason = "list_sent"` が起きるのは、シェルの差し替えを頼んでから `SendList` が届くまでの数フレームに別の台本が着せ替えたときと、SHIORI だけの読み直しで、降ろす途中の台本が着せ替えたときである。
 - 送出は、今の `trace!(shiori_request)` が 1 件ずつ残す（要件 8.9）。
 
 ## Testing Strategy
@@ -596,7 +608,7 @@ kanade の純粋な関数は `step` に入力を直に渡し、引き取りの�
 
 6. `events_dressup_tests.rs`: 2 つのイベントの Reference の全部の欄、空の欄の区切り、空の一覧（1.3、1.4、4.1、4.2、4.4、4.7）。
 7. `dressup_tests.rs` の組: 変化が 1・2・99・100 個のときの件数・順・GET と NOTIFY（1.1、1.2、1.5、2.4、3.4、5.1、8.8、10.2）。変化 0 個で何も送らない（5.2）。
-8. 同・待ち: 台本の間、待ちの列の台本、選択肢の待ち、切れ目の見張り、シェルの切り替えの間は引き取らない。最後まで・置き換え・中断のどの終わり方でも、次に何も流れていない時に 1 回だけ引き取る（3.1、3.2、3.5、3.7）。切り替えが中止になったら、その合図の処理の中で引き取る（3.7）。
+8. 同・待ち: 台本の間、待ちの列の台本、選択肢の待ち、切れ目の見張り、シェルの切り替えの間は引き取らない。最後まで・置き換え・中断のどの終わり方でも、次に何も流れていない時に 1 回だけ引き取る（3.1、3.2、3.5、3.7）。切り替えが中止になったら、その合図の処理の中で引き取る（3.7）。`\![reload,shiori]` の切れ目の結果が出た後、`ChangeGhost` の前に `Tick` が来ても引き取らない（3.6）。
 9. 同・返事: 2 つとも台本を返すと後の台本が残る。204 で何も変わらない。返事の台本の後に次の引き取りが 1 回起きる。翻訳を挟んでも一覧が後に出る（3.4、8.1〜8.5）。
 10. 同・失敗: 途中のエラー応答で残りが出る。途中の期限切れで残りが出ず、降りる（8.6、8.7）。終了・切り替え・強制終了で `DropDress` が降ろす往復より前に 1 つ出る（3.6）。
 11. `boot_dressup_tests.rs`: 由来の全部で、一覧の有無と位置、ほかの並びが変わらないこと（5.3、5.4、5.6、5.8、5.9）。
@@ -608,7 +620,7 @@ kanade の純粋な関数は `step` に入力を直に渡し、引き取りの�
 
 13. `dress_source_tests.rs`: 型の写しと、`change_by_user` の後の引き取りで `user` になる（7.1、7.2）。
 14. `shell_carry_tests.rs`・`areka/src/runtime_tests/frame_attach_carry_tests.rs`: 復元の命令名が `bind-noevent` で、戻した後の組が前と同じ。戻した後に `SendList` が 1 回だけ出る（5.4、6.2、6.5、10.4）。
-15. `session/` の `shell_balloon_switch_session_lap_tests.rs`・`shell_balloon_switch_session_abort_tests.rs`・`reload_skin_tests.rs`: 一覧が `OnShellChanged` の前に 1 回、読み直しでも 1 回、中止と失敗では 0 回（5.5、5.7）。どの終わり方でも `ShellSwitchEnded` が出る（3.7）。
+15. `session/` の `shell_balloon_switch_session_lap_tests.rs`・`shell_balloon_switch_session_abort_tests.rs`・`reload_skin_tests.rs`: 一覧が `OnShellChanged` の前に 1 回、読み直しでも 1 回、中止と失敗では 0 回（5.5、5.7）。どの終わり方でも `HoldEnded` が出る（3.7）。SHIORI の読み直しも、kanade が残る終わり方の全部で `HoldEnded` が出る（3.6）。
 16. `dressup_events_tests.rs`: Introduction の例（妹 → 男の子）を台本から流し、偽の SHIORI に 3 件が順に届く。起動の `OnNotifyDressupInfo` が `OnBoot` の前に届く（1.1〜1.4、3.3、5.3）。
 17. `session/ghost_session_runtime_tests.rs`: SHIORI だけの読み直しで、今の着せ替えの一覧が 1 回届く（5.4）。
 
@@ -629,7 +641,7 @@ kanade の純粋な関数は `step` に入力を直に渡し、引き取りの�
 2. seriko: `bind_list.rs`・サムネイル・`ToldDress`・引き取りと利用者の口。
 3. kanade の下ごしらえ: `actor_talk_gap.rs` への移動、`events_allowed.rs`（無ければ移す）。動きは変えない。
 4. kanade: 境界の型・`events_dressup.rs`・`dressup.rs`・殻の腕・起動の一覧。`config.dress` が `None` なので、ここまでは本番の動きが変わらない。
-5. つなぎ: `dress_source.rs`・`BootShell`・合図の 3 か所・復元の命令名と、起動の並びのテスト。復元を `bind-noevent` に替えることと、`DressSource` を入れることは、同じタスクで行う。分けると、読み直しのたびに `OnDressupChanged` が届く版ができる。
+5. つなぎ: `dress_source.rs`・`BootShell`・合図の各所・復元の命令名と、起動の並びのテスト。復元を `bind-noevent` に替えることと、`DressSource` を入れることは、同じタスクで行う。分けると、読み直しのたびに `OnDressupChanged` が届く版ができる。
 6. 台帳・§8・生成物・実機の確かめ。
 
 2 と 3 は同時に進められる。
