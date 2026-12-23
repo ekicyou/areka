@@ -340,3 +340,67 @@ reactor の側の新しいファイル（例: `reactor_thread/tray_balloon.rs`�
 - `ToastDismissalReason`: https://learn.microsoft.com/en-us/uwp/api/windows.ui.notifications.toastdismissalreason
 - AUMID と未包装のアプリのトースト: https://learn.microsoft.com/en-us/windows/apps/design/shell/tiles-and-notifications/send-local-toast-other-apps
 - `AppNotificationManager`: https://learn.microsoft.com/en-us/windows/apps/develop/notifications/app-notifications/app-notifications-quickstart
+
+## 11. 設計の調べと決定（2026-12-23・`/kiro-design`）
+
+### 11.1 進め方
+
+- 種類は「今ある仕組みの拡張」。軽い調べで足りるが、Windows の知らせの部分だけは外の文書も読んだ。
+- 読んだ決まり: `japanese-writing`（文章）、`kiro-spec-design` の設計の決まり・まとめ方・関門。ほかに当たるスキルは無い。
+- コードは作業木（247065e）で読み、`main`（a083c2d）との差を確かめた。`popup-menu-redesign` の着地で `api.rs` は 511 行、`reactor_thread/mod.rs` は 610 行、`trial.rs` は 558 行になった。設計が使う型と関数の形は変わっていない。
+
+### 11.2 Microsoft の文書（GitHub の写し）
+
+`learn.microsoft.com` はこのセッションから開けなかった。元になる `MicrosoftDocs/sdk-api` の写しは開けたので、読み取りの道具が抜き出した文で確かめた。全文は読んでいない。最初のタスクで原文を読み直す。
+
+| 分かったこと | 設計への影響 |
+| --- | --- |
+| `NIN_BALLOONHIDE` は「アイコンを消したときなど、通知が消えたとき」に届き、「時間切れかクリックで消えたときは届かない」 | 画面に出ている通知の `HIDE` を閉じるボタンと読む根拠になる |
+| 「1 つのタスクバーに出る通知は 1 度に 1 つ。新しい通知は列に入り、古い通知が消えてから出る」 | 置き換わらず順番待ちになる場合に備え、`AwaitShow`・`Unseen`・`Unsure` を置く |
+| 題が空ならアイコンは出ない | 要件 2.3 の但し書きのとおり |
+| `NIIF_RESPECT_QUIET_TIME` は初回ログインの 1 時間に出さない指定で、常に付けることを勧めている。抑えられたら `HIDE` が届く | 付けない。利用者が書いた台本の知らせを areka の判断で減らさないため |
+| 英語では本文 200 字・題 48 字までを勧めている | 上限は配列の長さ（255・63 単位）のままとする |
+
+- https://raw.githubusercontent.com/MicrosoftDocs/sdk-api/docs/sdk-api-src/content/shellapi/nf-shellapi-shell_notifyiconw.md
+- https://raw.githubusercontent.com/MicrosoftDocs/sdk-api/docs/sdk-api-src/content/shellapi/ns-shellapi-notifyicondataw.md
+
+### 11.3 まとめ（一般化・借りる物・減らした物）
+
+- **一般化**: 「断られた」「出なかった」「区別できない」「立ち上げ直しで消えた」を、どれも「反応として扱わない終わり」`Silent(理由)` にまとめた。主スレッドの判定は 1 本で済む。
+- **借りる物**: 席ごとの受け端（`seat_cues`）・汎用の入口（`RaiseEvent` と返信端）・交代モードの判定（`withhold_event`）・土台の列。新しい仕組みは通知の状態だけである。
+- **減らした物**: 主スレッドへの「出た」の知らせ（使う所が無い）・待ちの時計・`SHQueryUserNotificationState`・イベントの組み立て関数・残す形の確かめの筋書き。
+
+### 11.4 8 章の 14 件の答え
+
+| # | 決めたこと |
+| --- | --- |
+| 1 | 案 C。reactor は番号と段階、主スレッドは題・本文・宛先を持つ |
+| 2 | 中身を入れた `NIM_MODIFY` を 1 回。「出た」を境にする。前の通知の「出た」を見ていないときは 1 段慎重に扱う |
+| 3 | `HIDE` は `Shown` のときだけ `OnTrayBalloonTimeout` にする。アイコンの消去は先に表から外し、立ち上げ直しは段階を戻すので混ざらない |
+| 4 | 主スレッドで預かり、最後の 1 つを出す。土台の列に積むと全部が順に出てしまう |
+| 5 | `registered && !pending`。断られたら `Silent(Refused)` を返す |
+| 6 | 許可表をまるごと `events_allowed.rs` へ移す。冒頭の説明の表には足さない |
+| 7 | 本体に置き、`seat_cues` の 3 本目・列の最後にする。使う側と同じ crate に収まり、`areka-session` に席の線と公開の口を足さずに済む |
+| 8 | フォルダの最後の名前（`same_folder_name`）で比べる。`dir` の全体では、更新で置き場が写された同じゴーストを別物と見る。A → B → A は同じと見る。通知は消さない |
+| 9 | `withhold_event` をそのまま呼ぶ |
+| 10 | 変えない |
+| 11 | `\r\n`。行を区別せず、つないだ後の 255 単位で切る。CRLF を割らない |
+| 12 | 使わない |
+| 13 | `TalkSender` を `origin` と `sender` の 2 欄に写す |
+| 14 | 通知の記録は `tray_balloon_` で始め、アイコンのクリックの記録と分ける |
+
+### 11.5 退けた案
+
+- **「出た」が来たら、いつでも今の通知のものと見る**: 段階が 2 つ減る。ただし文書どおり順番待ちになると、出る前に 2 つ渡しただけで取り違える。
+- **区別できない状態を、前の通知の終わりを見るまで続ける**: 「出た」が 1 度欠けると、後の通知のイベントを全部落とす。
+- **許可表を 2 つに割る**: `ALLOWED_EVENT_IDS` を直に読む所が片方しか見なくなる。
+- **知らせが来ない通知を時計で片付ける**: 通知は Windows が後から出してよいので、長さを決める根拠が無い。控えは席ごとに 1 つなので、残っても害が無い。
+
+### 11.6 この文書の前の章で直す所
+
+- 0 章・10 章の「原文は未読」は、上の 2 ページについては抜き書きまで進んだ。`SHQueryUserNotificationState` は未読のまま。
+- 2.2 節の `NIF_INFO` などは、`main` の新しい束縛にもまだ無い。
+- 2.6 節の「`dir` を比べれば分かる」は足りない（11.4 の 8）。
+- 2.7 節の `frame/scale_notice.rs`・`frame/move_complete.rs` は `crates/areka-runtime/src/` に在る（`areka-session` ではない）。
+- 5 章の 5（案 B）の「今の `Job` の列は起動中の仕事を溜めるので、追加の仕組みは少ない」は、「最後の 1 つだけ」を満たさない。主スレッドの預かりが要る。
+- 2.1 節に無かった点: 受ける窓を得られなかったとき、列に積んだ仕事は debug の記録だけを残して消える（`tray.rs` の `drain`）。通知では `run_job` が先に答える。
