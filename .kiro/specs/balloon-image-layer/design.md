@@ -27,7 +27,7 @@
 - `\_b[…]` を文中・座標・読めない形に振り分ける関数と、リソースの指し方の読み（`image_form.rs`）。
 - 命令 `Instruction::PlacedImage` と、長さ 0 の `\_b` の合図。
 - exe/dll からアイコン 1 つを取り出して画素にする読み手（`areka-emo-atlas` の `icon`）と、TIFF のページを選ぶ口。
-- 場所ごとの座標の画像の列 `PlacedImages`（時刻・寿命・送りの基準）と、「場所に見せる物が在るか」を答える 2 つの関数。
+- 場所ごとの座標の画像の列 `PlacedImages`（時刻・寿命・送りの基準）と、「場所に見せる物が在るか」を答える 3 つの関数。
 - 座標の画像を描く段・まとめの節・窓の子の面（`placed_image_layer.rs`・`actor_placed_image.rs`）。
 - `dump_balloon` に座標の画像を重ねること。
 - 台帳の座標の 3 行と `inline` の 3 行の注記、`doc/COMPAT_ARCHITECTURE.md` §8 の行。
@@ -42,7 +42,7 @@
 ### Allowed Dependencies
 - 依存の向きは今のまま: `areka-parsers` → `dola` → `areka-sakura` → `areka-emo-atlas`・`areka-emo-present` → `areka-emo-text` → `areka-runtime` → `areka-session` → `areka`。左の crate は右の crate を引かない。
 - 上流の `InlineImageTag`・`InlineImage`・`InlineImages`・`InlineImageSink`・`load_images`・`ImageFiles`・`ElementDecoder::decode_bytes`・`log_head`。
-- wintf の `VisualGroup`・`VisualDrawContent`・`OwnSurface`・`MixMode`（どれも今ある公開の型）。
+- wintf の `VisualTransform`・`VisualGroup`・`VisualDrawContent`・`OwnSurface`・`MixMode`（どれも今ある公開の型）。
 - 外部クレートは足さない（`Cargo.lock` は動かない）。`areka-emo-atlas` にテスト用の機能 `test-support` を足し、`areka-runtime`・`areka` の `[dev-dependencies]` から付ける。
 - アイコンの読みに Windows の API を使わない。WIC を使うのは、PNG の中身と TIFF だけである。
 
@@ -133,9 +133,9 @@ graph TB
 | # | 項目 | 決定 | 理由 |
 |---|---|---|---|
 | 1 | 文字の下の画像の描き場所 | 案 C。`emo-surface` の 2 番目の子に `SOURCE_ATOP` のまとめの節を 1 つ足し、その中に画像の節を並べる | 半透明でも 3.3 を満たすのはこの案だけ。絵の α が変わらないので、当たりも変わらない（3.10） |
-| 2 | 文字の上と箱の描き場所 | 案 B。窓の子の面を文字の面の直前（上）に、箱の下の画像は箱の文字の面の直後に置く。画像の在る間だけ持つ | 矢印の面と同じ形。中身の作りは 1 と同じまとめの節 |
+| 2 | 文字の上と箱の描き場所 | 案 B。窓の子の面を文字の面の直前（上）に、箱の下の画像は箱の文字の面の直後に置く。画像の在る間だけ持つ | 矢印の面と同じ形。中の画像の節は 1 と同じ作り |
 | 3 | `areka-emo-present` の受け口 | `TextSlotView::picture()` が `emo-surface` の実体を答えるだけ。節を足すのも消すのも文字の層 | 差し替えで絵の面が替わると、装着先の値（`TextSlotBinding`）が変わり、段が作り直す。入れ直しの専用の道が要らない |
-| 4 | 状態の持ち方と「見せる物が在るか」 | T1。`ActorTextState` に欄 `placed: PlacedImages`。答える口は `has_content`（在るか）と `shown_things`（時刻までに見せる物の数）の 2 つで、1 ファイルに置く | 文字の並びに触れないので 1.5・11.5 が作りで満ちる |
+| 4 | 状態の持ち方と「見せる物が在るか」 | T1。`ActorTextState` に欄 `placed: PlacedImages`。答える口は `has_content`（在るか）・`content_count`（在る数）・`shown_things`（時刻までに見せる物の数）の 3 つ。数え方の本体は `placed_image.rs` の純粋な関数 1 つに置く | 文字の並びに触れないので 1.5・11.5 が作りで満ちる |
 | 5 | スクロールの基準と丸め | Q を時刻で行う。画像の現れる時刻までに現れた字で並べた自動の送りを基準にする。`x × k` を画素に丸めてから送りを足す | 下の「スクロールの基準」 |
 | 6 | 振り分けと命令・合図 | `image_form.rs` の純粋な関数 1 つ。命令は `Instruction::PlacedImage { args }`、合図は同じ運搬名 `\_b` で長さ 0。受け手は同じ関数で見分ける | 命令を分けると `check_script` などの漏れをコンパイラが止める。運搬名が同じなら、担当の表と読み込みは変えずに済む |
 | 7 | 資源の取り出し方 | R1（自前の PE の読み手）。組が無いときだけ `SystemResources\<名>.mun` を読む | 指されたファイルを実行ファイルとして開かないので、6.12 が作りで満ちる。`.mun` も同じ読み手で読める |
@@ -154,7 +154,7 @@ graph TB
 この形で次が決まる。
 - フェードは画像の節の `Visual.opacity` で当てる。層がまとめの中に閉じるので、`SOURCE_ATOP` は壊れない。
 - スクロールは画像の節の位置（`Arrangement.offset`）を書くだけで、命令の列を記録し直さない。
-- `emo-surface` は k 倍で描かれる。まとめの節に `1/k` の拡大を付け、中の座標を物理の画素にする。送りの整数の画素がそのまま使え、画像も元の大きさから 1 度だけ伸ばされる。バルーンのタグの倍率は縦横同じ正の値なので（`tag_scale.rs:141`）、`1/k` は 1 つの数で足りる。
+- `emo-surface` は k 倍で描かれる。まとめの節に `VisualTransform` で `1/k` の拡大を付け（節の描画は `Arrangement.scale` を読まない・`visual/world_visual.rs:330-335`）、中の座標を物理の画素にする。送りの整数の画素がそのまま使え、画像も元の大きさから 1 度だけ伸ばされる。バルーンのタグの倍率は縦横同じ正の値なので（`tag_scale.rs:141`）、`1/k` は 1 つの数で足りる。
 - まとめの中の節は、自動で別の描画面へ上がらない。バルーンの絵のまとめも、後ろに `SOURCE_OVER` でない中身が在ると上がらない（`promotion_shape.rs` の `later_overlap`）。絵の面は 1 枚のままになる見込みで、WARP で確かめる【未確認】。
 
 **SSP の測りが仮の答えと違うとき**: 直すのはまとめの節の重ね方の定数 1 つ（`UNDER_MIX`）と要件 3.3 である。「透けた所でも画像が見える」なら `SOURCE_OVER` にする。このときバルーンの絵の α が画像の所で増えるので、3.10 を守るための当たりの直しが要る。測りの答えが出た時点で要件へ戻し、当たりの扱いを決めてから進む。
@@ -164,12 +164,12 @@ graph TB
 
 基準は**画像の現れる時刻までに現れた字で並べたときの、自動の送りの位置**とする。「画像より前に書かれた字の数」では決めない。長さ 0 の合図なので、次の字は画像と同じ時刻に現れる。`…\n\n\_b[a.png,10,10]次` のように次の字で行が増えて送りが起きると、書かれた順の数を基準にした画像は、初めて見えたフレームでもう 2 行ずれている。要件 4.2 の「見えているバルーンの座標」に合うのは時刻の方である。
 
-時刻の数は、追記で字の時刻が置き直されると変わる（`fit_to_seen` は見せ終えた字の時刻を追記の時刻へそろえる）。そこで、追記を当てる直前に、現れた画像の「字の数」を数えて画像に固定する。固定した後は時刻を見ない。
+時刻の数は、追記で字の時刻が置き直されると変わる（`fit_to_seen` は見せ終えた字の時刻を追記の時刻へそろえる）。そこで、追記を当てる直前に、現れた画像ごとに「その画像の時刻までに現れた字の数」を、時刻をそろえる前の時刻の列で数えて画像に固定する。追記の時刻までの数ではない。固定した後は時刻を見ない。
 
-フレームが飛んでも、時刻と字の数だけで決まるので答えは同じになる。計算は、字の数・配置の入力・拡大率・全文の先読みの番号・消した回数のどれかが変わったときだけ行う。
+フレームが飛んでも、時刻と字の数だけで決まるので答えは同じになる。計算は、`FrameKey`（`actor_present.rs:845`）と同じ入力（字の数・項目の数・追記の切れ目 `cuts`・配置の入力・拡大率・全文の先読みの番号・消した回数）のどれかが変わったときだけ行う。先読みの無い台本では、後から届く字で折り返しが変わるので、項目の数も要る。
 
 ### 見せる物の数え方
-`research.md` §3.4 の 12 か所の扱いを次に決める。左の 2 つの関数のほかに、画像の有無を見る式を書かない。
+`research.md` §3.4 の 12 か所の扱いを次に決める。右の欄に挙げた口のほかに、画像の有無を見る式を書かない。
 
 | 読む所 | 使う口 |
 |---|---|
@@ -179,7 +179,7 @@ graph TB
 | `PlaceFrame`（`actor_frame_whole.rs`） | 現れた画像の数の欄を 1 つ足す。画像が現れたフレームで門が開き、箱の写しと手動の送りの判断が走る |
 | `balloon_visibility_decision.rs` | 変えない（数だけを受け取る） |
 | `balloon_places`・`place_frame` の「対象か」 | 変えない。座標の画像は別の段が描くので、文字の無い場所に文字の面を作らない |
-| `ActorTextState::is_empty`・`lookahead.rs` | 変えない。読み手は全文の先読みだけで、先読みは文字の並びだけを扱う |
+| `ActorTextState::is_empty`・`lookahead.rs` | 読み手は全文の先読みだけで、先読みは文字の並びだけを扱うので、今のコードのままなら変えない。上流が `lookahead.rs:290-298` の「字を足した」の判定に運搬名 `\_b` を足すので、`form` が `Inline` の物だけに絞る条件を 1 つ足す |
 
 箱の写し（`refresh_shown_boxes`）は、提示に成功した場所に加えて、画像の現れた箱も見る。文字の範囲が潰れた箱は文字の提示が「描かなかった」と答えるためである。
 
@@ -208,7 +208,7 @@ graph TB
 | `balloon-font-file` | `actor_box.rs`・`actor.rs`・`actor_present.rs`（増えない） | 行の場所だけ | 同じ |
 | `emo-text-color-glyph-reuse` | `actor_present.rs`（+8）・`marker_surface.rs`（`ArrowPictures`）・`actor.rs` | 絵の置き場 `PictureStore` は字と矢印の物なので使わない。座標の画像は段の一覧に持つ | 同じ |
 | `balloon-delete`・`zorder-front-back` | 重なりなし（`areka/balloon_delete`・`areka-placement` を触る。emo-text・台本の読み・`dump_balloon` に触らない） | — | — |
-| `click-wait-tag` | 矢印の `present_markers` を `actor_marker.rs` へ移す・待ちの印の面・`EmptyPages` | 待ちの印の面を `front` に数える。画像の足された所で `EmptyPages::text_added` を通す | 相手が同じ 2 つを入れる |
+| `click-wait-tag` | 矢印の `present_markers` を `actor_marker.rs` へ移す・待ちの印の面・`EmptyPages` | 待ちの印の面を `front` に数える。画像の足された所で `EmptyPages::text_added` を通し、`page_cleared`・`head_cleared` へ渡す `had_text` を `has_content` で求める | 相手が同じ 2 つを入れる |
 | `talk-flow-tags` | `\_s` の組・`compile.rs` | 座標の画像の合図も、文中の画像と同じに組の全員へ置く | 相手が腕を足す |
 | `range-choice-tag`・`balloon-break-position`・`script-impact-tiers` | 命令の網羅の `match` | `PlacedImage` は字に数えない（`fills_range` は偽・`glyphs_of` は 0 字・鍵は `_b`） | 相手の `match` でコンパイルが止まる |
 
@@ -275,7 +275,7 @@ crates/
 - `areka-runtime/Cargo.toml`・`areka/Cargo.toml` — `[dev-dependencies]` の `areka-emo-atlas` に `test-support`。
 
 **置いて描く所**
-- `areka-emo-present/src/presenter/read.rs` — `TextSlotView::picture()`。`mount.rs` は変えない（`surface_entity()` が在る）。
+- `areka-emo-present/src/presenter/read.rs` — `TextSlotView::picture()`。`mount.rs` は「唯一の子」という説明文 2 か所（`:16`・`:98`）だけを直す（`surface_entity()` は在る）。
 - `areka-emo-text/src/state.rs`（797）— 欄 `placed`・合図の腕・`apply_origin_notice` の 1 行・子の宣言。
 - `areka-emo-text/src/state_decoration.rs`（751）— `clear_content` の 1 行。
 - `areka-emo-text/src/state_reveal_fade.rs` — `finish_fades` が画像も「いきなり」にする。
@@ -284,10 +284,11 @@ crates/
 - `areka-emo-text/src/actor_present.rs`（962）— `present_frame` から段を呼ぶ・`observe_visible` へ渡す数・`arrange_lines` を見える数で呼べる形に分ける・子の宣言。
 - `areka-emo-text/src/actor_frame_whole.rs`（214）・`actor_append.rs`（136）・`actor_box.rs`（582）・`actor_fade.rs`（150）— 「見せる物の数え方」と「窓の子の並び」、`wants_next_frame` に途中の画像を足す。
 - `areka-emo-text/src/{surface.rs, surface_window_child.rs, surface_tests.rs, canvas.rs, viewbox_draw_fade.rs, viewbox_draw_frame_render_tests.rs}` — 使わない型の印 2 つを消す。
+- `areka-emo-text/src/lookahead.rs`（394）— 「字を足した」の判定を文中の画像だけに絞る（上流の形を着手時に確かめる）。
 - `areka-runtime/src/frame/scale_text.rs`（373）— `next_reveal` へ画像の時刻も渡す。
 - `areka/src/mcp/dump_balloon.rs`（249）— 重ねる面。
 
-**触らない**: `balloon_visibility_phase.rs`（973）・`balloon_visibility_decision.rs`・`lookahead.rs`・`look.rs`・`viewbox_draw_glyphs.rs`・`consumer_ledger.rs`。
+**触らない**: `balloon_visibility_phase.rs`（973）・`balloon_visibility_decision.rs`・`look.rs`・`viewbox_draw_glyphs.rs`・`consumer_ledger.rs`。
 
 **記録（実装の終わり）**: `doc/ukadoc-coverage/ledger/sakura-script.toml`・`doc/COMPAT_ARCHITECTURE.md` §8・`doc/ssp-mcp/{areka-tools.md, dump-images-diff-areka.md}`。
 
@@ -488,7 +489,8 @@ pub enum InlineImageSource<'a> {
     /// `page` は `--source` の値（`File` は拡張子が TIFF のときだけ `Some`・`Data` はそのまま）。
     File { written: &'a str, environment: bool, page: Option<u32> },
     Data { payload: Option<&'a str>, written: &'a str, page: Option<u32> },
-    Resource { written: &'a str, environment: bool, icon: IconRef },
+    /// `path` は番号を外したパス（場所とネットワークの判定はこれだけを読む）。`written` は番号を付けた形で、記録だけに使う。
+    Resource { path: &'a str, written: Cow<'a, str>, environment: bool, icon: IconRef },
 }
 pub enum InlineImageFault<'a> {
     // 上流の種類
@@ -569,7 +571,7 @@ pub fn load_icon(
 - **木の読み**: 見出し → 区画の表 → 資源の木の 3 段だけをたどる（種類 14 の組・種類 3 の絵）。位置は区画の範囲とファイルの長さで確かめ、外れたら `NotExecutable`。段の数が決まっているので循環しない。1 つの段の項の数は 16 ビットの数 2 つの和までで、読む量も決まる。
 - **番号**: 組の並び順（名前つきが先、番号つきが後）を 0 から数える。**ID**: 番号つきの組だけが当たる。言語の違う物は、木の中で最初の 1 つを使う。
 - **大きさ**: 目録の幅と高さ（0 は 256）で `|幅−32| + |高さ−32|` が最小の絵を選ぶ。同じなら面積の大きい方、次に色数の多い方（色の深さの欄が 0 なら色の数の欄から求める）。
-- **BMP の絵**: 1・4・8・16・24・32 ビットの圧縮なしだけを読む。高さは抜き型を含む値の半分で、下の行から並ぶ。32 ビットで α が 1 つでも 0 でなければ α を使い、全部 0 なら抜き型を使う。ほかの深さは抜き型を使う。色は乗算して返す。
+- **BMP の絵**: 1・4・8・16・24・32 ビットの圧縮なしだけを読む。高さは抜き型を含む値の半分で、下の行から並ぶ。32 ビットで α が 1 つでも 0 でなければ α を使い、全部 0 なら抜き型を使う。ほかの深さは抜き型を使う。色は乗算して返す。高さが奇数・0・負、見出しが 40 バイト未満、色の表が長すぎる、1 行の長さがあふれる絵は、`admit` を呼ぶ前に `Unreadable` にする。
 - **PNG の絵**: 先頭の署名で見分け、`decode_bytes` へ渡して PNG の透過のまま使う。
 - 上流の透過の指定（抜き色・`opaque`）は通さない（6.10）。
 
@@ -613,12 +615,12 @@ pub(crate) struct LoadJob {
 pub(crate) fn mun_path(path: &Path, windows_dir: &Path) -> Option<PathBuf>;
 ```
 
-- **ネットワークの確かめ**: 上流の `is_remote_path` へ渡すのは `ImageHead::path`（番号を外したパス）である。外部扱いの台本では、`exists`・`open`・`read` のどれよりも前に断る。`.mun` のフォルダは `windows_dir` から作り、台本から入るのは、既に開けたファイルの名前だけである。
+- **ネットワークの確かめ**: `is_remote_path`・`resolve_in`・`mun_path` へ渡すのは `InlineImageSource::Resource` の `path`（番号を外したパス）だけである。読み込みの側は番号を外し直さない。外部扱いの台本では、`exists`・`open`・`read` のどれよりも前に断る。`.mun` のフォルダは `windows_dir` から作り、台本から入るのは、既に開けたファイルの名前だけである。
 - **`.mun`**: `load_icon` が `NoIcons` を返したときだけ、`windows_dir\SystemResources\<ファイル名>.mun` を同じ読み手で開く。中に組が在る dll は、自分の組だけを使う。
 - **読む量**: 要る所だけを `Seek` で読む。256 MiB は資源 1 つのデータに当て、exe 全体の大きさでは断らない。
 - **合計の鍵**: 上流の「同じ画像」の鍵に、リソースの番号か ID と、ページを足す。
 - **base64 の `--source`**: 先頭の 4 バイトが `II*\0` か `MM\0*` ならページとして使い、違えば `inline_image_option_ignored` を残して 1 枚目を出す。
-- 座標の画像も同じ合図の名で集まるので、合計・待ち方・束は上流のまま使える。同じ引数の画像は 1 度だけ読む。
+- 座標の画像も同じ合図の名で集まるので、合計・待ち方・束は上流のまま使える。画素は、合計の鍵（指し方・透過・番号・ページ）ごとに `Arc` を 1 つだけ持つ。座標だけが違う画像は引数が違うが、同じ画素を共有する。D2D の絵も、画素の `Arc` と切り抜きの組ごとに 1 つにする。
 
 ### 文字の層（純粋）
 
@@ -649,7 +651,12 @@ impl PlacedImages {
 impl TextLayerState {
     /// 場所に見せる物（文字か画像）が在るか。まだ現れていない物も数える。
     pub fn has_content(&self, place: &PlaceKey) -> bool;
-    /// 時刻までに見せる物の数（見える字 ＋ 現れた画像）。
+    /// 場所に在る物の数（字 ＋ 画像。まだ現れていない物も数える）。
+    pub fn content_count(&self, place: &PlaceKey) -> usize;
+}
+impl TextLayerRuntime {
+    /// 時刻までに見せる物の数（見える字 ＋ 現れた画像）。字の数え方が `text-combine-upright` で
+    /// runtime の側（`shown_glyphs_at`）へ移るので、こちらに置く。
     pub fn shown_things(&self, place: &PlaceKey, frame_now: TimePoint) -> usize;
 }
 ```
@@ -658,11 +665,12 @@ impl TextLayerState {
 |---|---|
 | 合図 | `form` が `Placed` で束に画像が在れば、今の行き先の場所へ 1 つ足す。時刻は「合図の時刻・最後の字の時刻・最後の画像の時刻」の一番遅いもの |
 | `\c`・`ClearAll` | `clear_content` で空にする。行き先でない場所の画像は残る（7.4） |
-| 追記の前（`fit_to_seen` の頭） | 現れた画像の `settled_glyphs` が無ければ、今の時刻で数えて入れる。その後、字と同じ式で時刻をそろえる |
+| 追記の前（`fit_to_seen` の頭） | 現れた画像の `settled_glyphs` が無ければ、その画像の時刻までに現れた字の数を、そろえる前の時刻の列で数えて入れる。その後、字と同じ式で時刻をそろえる |
 | 追記（`start_append`） | 時刻が追記の時刻（隠れたスコープは隠した時刻）より後の画像を捨てる。`cut` の数は字の数のまま変えない |
 | 時刻の置き直し（`apply_origin_notice`） | `shift_after` と同じ式で動かす |
 
 - 空回しの写しにも画像が足されるが、全文の一致の判定（`begins_with`）は字の列と装飾だけを比べるので、結果は変わらない。
+- `fit_to_seen` は字の数え方を引数（関数）で受ける。`text-combine-upright` の後は、組んだ字の数え方を渡す。
 - 不変条件: `items`・`reveal`・`glyph_styles`・`choices` に触らない。
 
 #### PlacedGeometry
@@ -703,19 +711,21 @@ pub(super) fn arrange_shown(/* arrange_lines と同じ引数 */ visible: usize) 
 ```
 
 - 対象は、装着先が在り（`routing`）、現れた画像を 1 つ以上持つ場所。文字の描き手の有無と、文字の範囲の潰れを見ない。
-- **面の入れ替え**: 面を作ったときの装着先・寸・原点・色空間を覚え、今の値と違えば作り直す。対象でなくなった場所の面は消す。`\b[n]`・バルーンの差し替え・箱の登録の外れ・actor を忘れる口・装置の作り直しが、どれもこの 1 つの比べで片付く。既に消えた実体には何もしない。
+- **面の入れ替え**: 面を作ったときの装着先・寸・原点・色空間と、`GraphicsCore` の変わった番号（change tick）を覚え、今の値と違えば作り直す。対象でなくなった場所の面は消す。`\b[n]`・バルーンの差し替え・箱の登録の外れ・actor を忘れる口が、この比べで片付く。既に消えた実体には何もしない。
+- **装置の作り直し**: `emo-surface` の実体は装置が替わっても残る（`areka-emo-present/src/presenter/refresh.rs:175-226`）ので、装着先の比べでは気付けない。`GraphicsCore` の番号が変わったら、節・まとめ・面・D2D の絵の一覧・描く道具を全部捨て、装置が使えるようになってから作り直す。`GraphicsCore` は、文字の提示と同じ `with_graphics_core`（`actor_present.rs:215`）で借りる。
+- **箱の前後の入れ替わり**: `unregister_box`（`actor_box.rs:532`）と `set_box_layout`（`:46`）で、その箱の画像の面も捨てる。残すと、2 つの箱の element番号が入れ替わったとき、文字の面だけが新しい位置へ挿し直され、「文字の下」の画像が文字の手前に残る。`balloon-element-order` が箱を作り直さずに動かすなら、同じ所で画像の面も動かす。
 - **基準**: `settled_glyphs` か、画像の時刻までに見える字の数で `arrange_shown` を呼び、`visible_window_scaled` の送りを読む。字の数が 0 か、文字の描き手が無ければ 0。答えは画像ごとに覚える。
 - **不透明度**: `fade_opacity(frame_now, 現れた時刻, 指示か場所の既定)`。動き（`motion`）は読まない。`finish_fades` は、その時点の画像の指示も「いきなり」にする。
 - **見えるか**: 差し込み口が見えない間は、窓の子の面の `Visual.is_visible` を偽にする。節は残すので、`dump_balloon` は隠れたバルーンでも文字と同じに最後の絵を読める。
 - 途中のフェードが在る間は `wants_next_frame` が真を返す。
-- 装着先がまだ無い場所は次のフレームで試し直す。窓を作っている途中（`expected` に在る）なら、文字の提示と同じく次の画面の更新を予約する。画像だけの台詞では、文字の側が予約を置かないためである。
+- 装着先がまだ無い場所は次のフレームで試し直す。窓を作っている途中（`expected` に在る）なら、文字の提示と同じく次の画面の更新を予約する。画像だけの台詞では、文字の側が予約を置かないためである。装着先が見つからない警告も文字の道に在る（`actor_present.rs:143-148`）ので、段が場所ごとに 1 度だけ出す（`unresolved_warned` を使う）。
 - 失敗はその場所の画像だけに閉じる。上限を越えた寸など、入力で答えの決まる失敗は、入力が変わるまで試し直さない。
 
 #### PlacedLayer と WindowOrder
 
 | Field | Detail |
 |---|---|
-| Intent | 文字の下と上の画像を、同じ作りのまとめの節で描く |
+| Intent | 文字の下と上の画像を、同じ作りの画像の節で描く |
 | Requirements | 3.1, 3.2, 3.3, 3.4, 3.6, 3.7, 3.8, 3.9, 3.10, 4.6 |
 
 ```rust
@@ -724,13 +734,13 @@ const UNDER_MIX: MixMode = MixMode::Composite(D2D1_COMPOSITE_MODE_SOURCE_ATOP);
 
 /// 描く画像 1 つ（値が前と同じなら書かない）。
 pub struct PlacedPicture { pub image: Arc<InlineImage>, pub at: (i64, i64), pub opacity: f32 }
-/// まとめの節と、その下の画像の節（列の順）。
-struct PictureGroup { /* group: Entity, nodes, 最後に描いた列と k */ }
-/// 窓の子の面と、その中のまとめの節。
-pub struct PlacedSurface { /* owner: Entity, size, group: PictureGroup */ }
+/// 親の節と、その下の画像の節（列の順）。親は、絵の面ならまとめの節、窓の子の面なら面そのもの。
+struct PictureNodes { /* parent: Entity, nodes, 最後に描いた列と k */ }
+/// 窓の子の面と、その中の画像の節。
+pub struct PlacedSurface { /* owner: Entity, size, nodes: PictureNodes */ }
 /// 場所 1 つの下と上。
 pub struct PlacedLayers { under: Option<UnderLayer>, over: Option<PlacedSurface> }
-enum UnderLayer { OnPicture(PictureGroup), Surface(PlacedSurface) }
+enum UnderLayer { OnPicture(PictureNodes), Surface(PlacedSurface) }
 
 // areka-emo-present
 impl TextSlotView {
@@ -740,7 +750,7 @@ impl TextSlotView {
 ```
 
 - `TextSlotBinding` に `picture: Option<Entity>` を足す。`from_view` が入れ、`new` は `None` にする（箱の装着先は `new` で作るので、いつも `None`）。
-- **下（普通のバルーン）**: `binding.picture` の最後の子に、`UNDER_MIX`・拡大 `1/k` のまとめの節を置く。**下（箱）・上**: 矢印の面と同じ形の窓の子（`OwnSurface`・`HitTest::none()`・寸は `image_limit × k`・位置は `box_origin × k`）に、`SOURCE_OVER` のまとめの節を置く。
+- **下（普通のバルーン）**: `binding.picture` の最後の子に、`UNDER_MIX`・拡大 `1/k` のまとめの節を置く。**下（箱）・上**: 矢印の面と同じ形の窓の子（`OwnSurface`・`HitTest::none()`・寸は `image_limit × k`・位置は `box_origin × k`）に、画像の節をそのまま並べる。重ね方が `SOURCE_OVER` なので、まとめは要らない（作業用の絵 1 枚分のメモリを省く）。
 - 画像の節は、命令の列（切り抜いた絵を `size × k` へ描く・反転と補間は上流の決め）・位置・不透明度を持つ。位置と不透明度が変わるだけなら命令の列を作り直さない。
 - D2D の絵は、上流の「切り抜いた画素から絵を作る関数」と一覧の型を使い、段が 1 つ持つ。今の節に無い絵は捨てる。描く道具（専用の D2D の文脈）は `GraphicsCore` から作り、装置が替われば捨てる。
 - 当たりを持つ節は 1 つも置かない。下の画像は絵の α を変えないので、`HitTest::surface_alpha()` とシェルの名前の解決も変わらない。
@@ -756,6 +766,7 @@ impl TextSlotView {
 #### DumpLayers
 - 重ねる順は、背景 → 文字 → 文字の上の画像 →（状態の印）→ 矢印。
 - 文字の下の画像が在るときだけ、背景を `binding.picture` の描画面の写しに替える。今の縮める関数（`overlay_text`）で、透明から始めた原寸の画布へ重ねる。写しには画像が入っている。
+- 読む口は `PlacedLayers` の公開の関数にし、絵の面も画像の面もそこから読む（今の `begin_owner_read` は crate の中だけの口・`surface.rs:79`）。`PendingReadBack` に寸を答える `size` を足し、重ねる側は寸を計算し直さない。描画面の寸は切り上げで、丸めた寸と 1 画素ずれるためである。
 - 文字の面が無くても、画像が在れば重ねる。節の無い面は読み戻しを積まない（読み戻しが来ず、答えが返らないため）。
 - 箱の画像は、箱の文字と同じに含めない。
 
@@ -786,7 +797,7 @@ impl TextSlotView {
 
 | # | 測ること | 仮の答え | 外れたら直す所 |
 |---|---|---|---|
-| T1 | `emo-surface` の 2 番目の子に `SOURCE_ATOP` のまとめを置いたとき、絵の面が 1 枚のままで、α が 0・127・128・255 の所の値が変わらないか（WARP と実の GPU） | 変わらない | 文字の下の画像も窓の子の面にする。`UnderLayer::OnPicture` を、バルーンの絵の形で切り抜く面へ替える。`areka-emo-present` に絵の計画をもう 1 組写す口が要り、**タスクが 2 件ほど増える**。半透明の所では 3.3 を満たせず、要件の見直しが要る |
+| T1 | `emo-surface` の 2 番目の子に `SOURCE_ATOP` のまとめを置いたとき、絵の面が 1 枚のままで、α が 0・127・128・255 の所の値が変わらないか（WARP と実の GPU）。バルーンの絵のまとめが既に別の面に上がっている所へ画像が現れたときの、最初のフレームも見る | 変わらない | 文字の下の画像も窓の子の面にする。`UnderLayer::OnPicture` を、バルーンの絵の形で切り抜く面へ替える。`areka-emo-present` に絵の計画をもう 1 組写す口が要り、**タスクが 2 件ほど増える**。半透明の所では 3.3 を満たせず、要件の見直しが要る |
 | T2 | 送りとフェードの間の、バルーンの絵の描き直しの時間 | 1 フレームの予算に収まる | `PlacedLayer` だけ。まとめに矩形の切り抜きを付け、描き直す範囲を画像の範囲へ狭める |
 | T3 | `C:\Windows\System32\shell32.dll` に組が無く、`SystemResources\shell32.dll.mun` が同じ読み手で読め、番号と ID が OS の答え（`ExtractIconExW`・`FindResourceW`）と合うか | 合う | 場所の規則は `mun_path` だけ。形式が違えば、`PeResources` の内側を `LoadLibraryExW`（データとして開く）に替える。口 `load_icon` は変わらない |
 | T4 | 組の並び順が OS の番号と合うか（`areka.exe` と、名前つきの組を持つ exe） | 合う | `PeResources` の番号の数え方 |
@@ -803,7 +814,7 @@ impl TextSlotView {
 | 文字を描く範囲の外（3.6） | 絵の中なら描く | `PlacedLayer` の寸（まとめの節の切り抜き） |
 | `background` で透けた所（3.3） | 画像も透ける | `UNDER_MIX`（「文字の下の画像の重ね方」） |
 | 半透明の絵の上の `background` の画素（3.3） | 絵と同じ不透明度 | 同じ |
-| `foreground` で透けた所（3.4） | 画像が見える | 上の面のまとめの重ね方 |
+| `foreground` で透けた所（3.4） | 画像が見える | 上の面の画像の節の重ね方 |
 | `background` と `foreground` の両方（3.5） | 後に書いた方 | `InlineImageTag::read` の 1 か所 |
 | 画像どうしの前後（3.7） | 後の画像が手前 | 節の順 |
 | 矢印との前後（3.8） | 矢印が手前 | `window_children_of` |
@@ -831,21 +842,21 @@ SSP の測りで骨組みが変わる値は無い。
 ### Unit Tests
 - `image_form_tests.rs`: 要件 2 の例の全部と、`+5`・`010`・` 10 `・`-0`・桁あふれ・整数 4 つ・`inline` が 4 番目・引用符の中の番号・`.EXE`・`\_b[]`（1.8・1.9・2.1〜2.5）。`--source` の表の全部、`background` と `foreground` の順（3.5・6.4〜6.6・6.9）。
 - `pe_resources_tests.rs`: 32 ビット・64 ビットの見出し、名前つきと番号つきの組、番号と ID、言語 2 つ、組が無い、途中で切れたファイル、範囲の外を指す項（6.1・6.2・6.11）。プログラムの区画に「動けば分かる」中身を置いた PE でも、読むのは資源の範囲だけであることを、読まれた位置の記録で確かめる（6.12）。256 MiB を超える長さを名乗る読み手から、アイコンを読める（6.14）。
-- `group_tests.rs`・`dib_tests.rs`: 16・32・48・256 の組、正方形でない絵の同点、色数の同点（6.7）。1・4・8・16・24・32 ビット、α が全部 0、抜き型の無い絵（6.10）。
-- `inline_image_load_resource_tests.rs`: 外部扱いの台本で、ネットワークのパスの exe/dll に `exists`・`open`・`read` が 0 回（番号の 3 つの書き方・`//server/…`・`\\?\…`）。`.mun` へ移る条件、Windows のフォルダの外では移らないこと。1 つの exe の 2 つのアイコンが別に数えられること。理由ごとの記録が 1 度（6.11〜6.15・8.1・8.5・8.6）。
+- `group_tests.rs`・`dib_tests.rs`: 16・32・48・256 の組、正方形でない絵の同点、色数の同点（6.7）。1・4・8・16・24・32 ビット、α が全部 0、抜き型の無い絵、壊れた見出しと寸（6.10・6.11）。
+- `inline_image_load_resource_tests.rs`: 外部扱いの台本で、ネットワークのパスの exe/dll に `exists`・`open`・`read` が 0 回（`\_b[\\srv\s\a.exe,1,10,20]`・`\_b["\\srv\s\a.exe,1",10,20]`・`\_b[//srv/s/a.exe,1,inline]`・`\\?\…`）。`.mun` へ移る条件、Windows のフォルダの外では移らないこと。1 つの exe の 2 つのアイコンが別に数えられること。同じ画像を 100 か所に置いても画素の `Arc` が 1 つであること。理由ごとの記録が 1 度（6.11〜6.15・8.1・8.5・8.6）。
 - `state_placed_image_tests.rs`: 画像を挟んだ台本の `items`・時刻・装飾の番号が、画像を除いた台本と等しい（1.5・11.5）。`\c` の行き先・`ClearAll`・追記の前後とちょうど・隠れたスコープ・時刻の置き直し（7.2・7.4〜7.7）。追記で時刻がそろっても基準の数が変わらない（4.2）。束に無い画像は列に入らない（7.10）。
 - `placed_image_tests.rs`: 位置の表（負・拡大率 1.25・縦書き 2 方向・`fixed`・`i32` の端）、`shown_things` と `has_content`（1.6〜1.8・4.1・4.3・7.9）。
 
 ### Integration Tests
 - `compile_placed_image_tests.rs`・`check_script_judge_tests.rs`: 後ろの字の時刻が画像の無いときと同じ（7.1）。strict と `check_script` が同じ点を返す（9.1〜9.4）。口の動きの数えが変わらない。
-- `actor_placed_image_tests.rs`: スクロールした後に出した画像の位置が、フレームを 1 つずつ進めても 1 度に飛ばしても同じ（4.2）。手で戻す・出直す（4.7）。潰れた範囲（3.11）。面の切り替え・差し替え・装置の作り直しの後の作り直し（7.8）。箱の並びが矢印・上の画像・文字・下の画像の順（3.8・3.9）。
+- `actor_placed_image_tests.rs`: スクロールした後に出した画像の位置が、フレームを 1 つずつ進めても 1 度に飛ばしても同じ（4.2）。手で戻す・出直す（4.7）。潰れた範囲（3.11）。面の切り替え・差し替えの後の作り直し（7.8）。装着先を変えずに装置だけを替えたときの作り直し。箱の並びが矢印・上の画像・文字・下の画像の順（3.8・3.9）。同じ位置の 2 つの箱の element番号が、面の切り替えで入れ替わった後の並び（`\s[0]` で A＝10・B＝5、`\s[1]` で A＝5・B＝10）。
 - `placed_image_script_tests.rs`: 画像だけの台詞で、普通のバルーンと箱が出て同じ決まりで消える。隠れたバルーンへの画像だけの追記で出直す（7.9・11.3）。テスト用の exe を文中と座標の両方で出す（6.3）。画像と文中の画像を足した合計の上限（5.4）。
 - 座標の画像の有無で、選択肢の当たりの写しと送るイベントが同じ（3.10）。
 - 待機中のフレームの確保の数（T6）。
 
 ### 見た目（WARP の読み戻し）
 - `placed_image_readback_test.rs`: 文字の下・上・2 枚の重なり・負の座標・はみ出し・縦書き・箱（11.1）。バルーンの絵の α が 0・半分・255 の 3 つの帯の上で、下の画像の α が絵と同じで、色が式と 1 階調以内で合う（3.3）。同じ帯の上で、上の画像は自分の α で出る（3.4）。拡大率 1・1.25・2。フェードの途中（7.3）。
-- `dump_balloon_placed_gpu_tests.rs`: 書き出しの絵と画面の面を重ねた絵が合う（9.5）。画像だけの台詞と、隠れたバルーン。
+- `dump_balloon_placed_gpu_tests.rs`: 書き出しの絵と画面の面を重ねた絵が合う（9.5）。画像だけの台詞と、隠れたバルーン。拡大率 1.25 と、端数の出る寸。
 - 今ある読み戻しのテストの期待値を変えない（11.5）。
 
 ### 実機（11.7）
