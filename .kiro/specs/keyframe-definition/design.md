@@ -164,7 +164,7 @@ crates/areka-emo-present/src/
 - `crates/areka-parsers/src/shell/mod.rs` — `mod` と再輸出。
 - `crates/areka-emo-compose/Cargo.toml`・`Cargo.lock` — `dola`。
 - `crates/areka-emo-compose/src/lib.rs` — `pub mod keyframe;` と、冒頭の「制約」の依存の一覧。
-- `crates/areka-emo-compose/src/fold.rs`（659 行） — `fold_shell_with` に `Option<&mut KeyframeFold>` を足す。呼ぶ所は「畳み込みへの差し込み」の 3 か所。
+- `crates/areka-emo-compose/src/fold.rs`（659 行） — 3 引数の `fold_shell_with` は残し、中身を `fold_shell_with_keyframes` に移す（今のテストの呼び出しは直さない）。`fold_plain_surface`・`fold_append` に `BlockRef` を渡す。
 - `crates/areka-emo-compose/src/world.rs`（581 行） — `build_with_keyframes`・`set_keyframes`・`keyframes`。
 - `crates/areka-emo-present/src/shell_target.rs`（992 行） — 先に `log_nest_issue`・`log_shape_issues`・`log_box_issue` を `shell_target_issue_log.rs` へ移して約 180 行空ける。その後 `KeyframeReading` を作る所・`ShellTarget` の欄・`build_world` で載せる所を足す。
 
@@ -202,11 +202,25 @@ sequenceDiagram
 - `KeyframeReading::new` は面の表を組む前に終わる。`element-keyframe-image` は、この直後に `reading.table().iter()` で `image` の値を集め、焼く一覧と読み分けに足せる。
 - `resolve_digit_images` は element の欄を書き換えるだけで、行の数と順は変えない。`KeyframeBlock` の行と `Shell` の対応は保たれる。
 - `load_shell_target_quiet` も同じ値を作り、記録だけを出さない。
-- `EmoWorld::build` など今の入口は、`KeyframeReading` を受けない。その面の表の `keyframes()` は、`hop` と `swing` だけの表と空のサーフェスの表を返す。
+- `EmoWorld::build` など今の入口は、`KeyframeReading` を受けない。その面の表の `keyframes()` は、`hop` と `swing` だけの表と空のサーフェスの表を返す。この既定の `Arc<ShellKeyframes>` は `static` の `LazyLock` で 1 度だけ作り、全部の面の表で分け合う。`KeyframeTable` の `hop` と `swing` の読みも 1 度だけになる（`read` は既定の表を写して始める）。
 
 ### 畳み込みへの差し込み
 
-`fold_shell_with(world, shell, records, keyframes: Option<&mut KeyframeFold<'_>>)`。`KeyframeText` に行が 1 つも無ければ `None` を渡す。
+```rust
+/// `fold_shell_with_keyframes(world, shell, records, None)` と同じ。
+/// 本番の `world.rs` は下の関数を直に呼ぶので、呼び手はテストだけになる。
+#[cfg(test)]
+pub(crate) fn fold_shell_with(world: &mut World, shell: &Shell, records: Records);
+
+pub(crate) fn fold_shell_with_keyframes(
+    world: &mut World,
+    shell: &Shell,
+    records: Records,
+    keyframes: Option<&mut KeyframeFold<'_>>,
+);
+```
+
+`keyframes` には `KeyframeReading::fold` の答えを渡す。参照の行が 1 つも無いかは、`fold` だけが見る。`DefRef::Surface(index)`・`DefRef::Append(index)` の `index` から `BlockRef` を作り、`fold_plain_surface`・`fold_append` に渡す。
 
 1. `fold_plain_surface`・`fold_append` で、`may_copy` が真を返した後に 1 度 `begin(block, elements)` を呼ぶ。上限を越えて捨てる見出しでは呼ばない。
 2. 番号ごとに `apply(id, fresh)` を呼ぶ。`fresh(animation)` は「その番号がこのサーフェスにまだ無い」。既に在るサーフェスでは `!numbers.animations.contains(&animation)` を渡し、`add_lines` より**前**に呼ぶ。新しく作るサーフェスでは常に真を渡す。
@@ -366,10 +380,11 @@ pub fn read_fill_mode(text: &str) -> Result<FillMode, Unreadable>;
 pub fn read_easing(text: &str) -> Result<CssEasing, Unreadable>;     // CssEasing の FromStr に渡すだけ
 ```
 
-- **数の字句**: 頭から `[+-]? (数字+ (. 数字+)? | . 数字+) ([eE] [+-]? 数字+)?` を ASCII だけで切り出し、残りを単位とする。`e` の後ろに数字が無ければ指数ではない（`1em`）。`1.`・`inf`・全角の数字は読めない。
-- **10 の累乗の掛け算は字句の段で行う**: 値を求めるときに指数を足した文字を 1 度だけ `f64` にする（`%` は −2、ミリ秒を秒にするときは −3）。読んでから 100 で割ると `33.3%` と `0.333` が違う数になる。2026-12-23 に `f64` で確かめた。
+- **数の字句**: 頭から `[+-]? (数字+ (. 数字+)? | . 数字+) ([eE] [+-]? 数字+)?` を ASCII だけで切り出す。単位は、その直後に続く ASCII の英字の並びか、`%` 1 つ。その後ろに残った字は呼び手が見る（範囲のほかは、残りが在れば読めない）。`2s-6s` は、数 `2`・単位 `s`・残り `-6s` になる。`e` の後ろに数字が無ければ指数ではない（`1em`）。`1.`・`inf`・全角の数字は読めない。
+- **10 の累乗の掛け算は字句の段で行う**: 値を求めるときに指数を足した文字を 1 度だけ `f64` にする（`%` は −2、ミリ秒を秒にするときは −3）。読んでから 100 で割ると `33.3%` と `0.333` が違う数になる。2026-12-23 に `f64` で確かめた。書かれた指数か、足した後の指数が `i32` に収まらなければ `Unreadable`（`1e99999999999999999999` など）。
 - 有限でない数は `Unreadable`。時刻の型に収まらない時間は dola の `TimeRangeError` を `Unreadable` にする。100 ナノ秒より細かい端数は dola の型の決まりで丸まる。
 - **範囲**: 数と単位を頭から 1 つ読み、残りが空なら `Fixed`、`-` で始まれば後ろも 1 つ読んで `Range`。前だけに単位が在れば読めない。どちらかが負か、最小が最大より大きければ読めない。`-` の前後の空白は受けない。
+- **間の 0**: 定義に書かないときの値は `IterationDelay::None`。`0` と `0-0` も `None` にして、同じ「間が無い」を 1 つの値にする。当てる側に `0` と書けば `PlayOptions::iteration_delay` は `Some(IterationDelay::None)` で、書かれていない `None` とは見分けられる。
 - **回数**: `infinite`（大小を区別しない）か、`+` を付けてもよい数字だけの並びで、`u32` に収まる 1 以上の数。`3.0` と `1e1` は CSS の整数ではないので読めない。
 
 #### values
@@ -514,8 +529,8 @@ pub struct KeyframeDef {
 ブレス 1 つを読む手順:
 
 1. 行の原文を最初のカンマで「頭」と「残り」に分ける。欄の前後の空白は除く。頭は大小を区別しない。
-2. 全部の行を頭で分ける。`frame` と `keyframe` は書いた順の列に、ほかの知っている頭は最後の行だけを残し、前の行に `RepeatedLine` を記録する。知らない頭は `UnknownLine`。頭が `%` の付いた数なら `PointWithoutHead` にして、`frame,` が抜けていることを示す。
-3. `keyframe` の行が 1 つでも在れば合成とする。ほかの行に `LineInComposite` を記録し、名前の列を返す。空の名前は `EmptyNameField`。
+2. `keyframe` の行が 1 つでも在るかを先に見る。在れば合成とし、`keyframe` のほかの行は、頭を知っているか・重なっているかを見ずに、1 行に 1 件 `LineInComposite` だけを記録する。`keyframe` の行の名前を書いた順に並べて返し、読み終える。空の名前は `EmptyNameField`。
+3. 合成でなければ、全部の行を頭で分ける。`frame` は書いた順の列に、ほかの知っている頭は最後の行だけを残し、前の行に `RepeatedLine` を記録する。知らない頭は `UnknownLine`。頭が `%` の付いた数なら、代わりに `PointWithoutHead` にして、`frame,` が抜けていることを示す。
 4. `target` を読む。無いか知らなければ使えない定義。`offset-distance`・`offset-distance-rotate` なら `NotYetUsable` を 1 件だけ記録して終える。`offset-path` の行には別の記録を出さない。ほかの `target` に在る `offset-path` は `UnknownLine` にする。
 5. ほかの行を読む。読めなければ `UnreadableLine` を記録して「書かないとき」の値を使う。`time` の行そのものが無いときだけ `TimeMissing` を、見出しの行に付けて記録する。
 6. `easing` と `composition` は `target` の後に決める。`image`・`clipping` の `composition,add` は `CompositionUnused`、`image` の `easing` は `EasingUnused`。`image`・`clipping` の `composition` は書かれていなくても `Replace` にする。
@@ -617,11 +632,24 @@ pub struct TargetKeyframes {
 }
 
 /// 面の表を組む前に済む読み取りの全部。
-pub struct KeyframeReading { /* table・ブレスごとの読んだ行・issues */ }
+pub struct KeyframeReading {
+    table: Arc<KeyframeTable>,
+    /// 鍵は `Shell.surfaces`・`Shell.appends` の位置。
+    surfaces: BTreeMap<usize, ReadBlock>,
+    appends: BTreeMap<usize, ReadBlock>,
+    issues: Vec<KeyframeIssue>,
+}
+
+/// ブレス 1 つの、読み終えた行（element・サーフェス自身・アニメーション）。
+pub(crate) struct ReadBlock { /* 中身は「ブレスごとの決まり」 */ }
 
 impl KeyframeReading {
     pub fn new(text: &KeyframeText, shell: &Shell) -> KeyframeReading;
     pub fn table(&self) -> &KeyframeTable;
+    /// `KeyframeFold` を作る唯一の口。`surfaces` と `appends` の両方が空なら `None`。
+    pub(crate) fn fold(&self) -> Option<KeyframeFold<'_>>;
+    /// 表・割り当てた結果・記録を 1 つにまとめる。`folded` が `None` でも、定義の記録は返る。
+    pub(crate) fn finish(self, folded: Option<Folded>) -> (ShellKeyframes, Vec<KeyframeIssue>);
 }
 ```
 
@@ -676,7 +704,10 @@ impl SurfaceKeyframes {
 
 /// 1 つのシェルのキーフレームの全部。
 #[derive(Clone, Debug, Default, PartialEq)]
-pub struct ShellKeyframes { /* table・BTreeMap<u32, SurfaceKeyframes> */ }
+pub struct ShellKeyframes {
+    table: Arc<KeyframeTable>,
+    surfaces: BTreeMap<u32, SurfaceKeyframes>,
+}
 
 impl ShellKeyframes {
     pub fn table(&self) -> &KeyframeTable;
@@ -685,12 +716,30 @@ impl ShellKeyframes {
     pub fn surfaces(&self) -> impl Iterator<Item = (u32, &SurfaceKeyframes)>;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum BlockRef { Surface(usize), Append(usize) }
+
+pub(crate) struct KeyframeFold<'a> {
+    reading: &'a KeyframeReading,
+    /// `begin` で替わる: 今のブレス・番号ごとの element の行の数・このブレスで見たサーフェス。
+    block: Option<BlockRef>,
+    block_counts: HashMap<u32, u32>,
+    seen: HashSet<u32>,
+    surfaces: BTreeMap<u32, SurfaceState>,
+    /// 鍵は（行の番号, 間違いの種類）。
+    merged: BTreeMap<(usize, MergedKind), MergedIssue>,
+}
+
+/// 割り当てた結果（借用を持たない）。
+pub(crate) struct Folded {
+    surfaces: BTreeMap<u32, SurfaceKeyframes>,
+    issues: Vec<KeyframeIssue>,
+}
 
 impl KeyframeFold<'_> {
     pub(crate) fn begin(&mut self, block: BlockRef, elements: &[Element]);
     pub(crate) fn apply(&mut self, id: u32, fresh: impl Fn(u32) -> bool);
-    pub(crate) fn finish(self) -> (ShellKeyframes, Vec<KeyframeIssue>);
+    pub(crate) fn into_folded(self) -> Folded;
 }
 
 impl EmoWorld {
@@ -706,7 +755,7 @@ impl EmoWorld {
 }
 ```
 
-`KeyframeFold` がサーフェスごとに持つ途中の値は、element の番号ごとの行の数・固有名を採った行（名前 → 行の番号）・サーフェス自身の行を持つブレスの列・でき上がった element とアニメーションの表である。
+`build_with_keyframes` は `reading.fold()` → `fold_shell_with_keyframes` → `into_folded` → `reading.finish(folded)` の順に呼ぶ。`SurfaceState` が持つ途中の値は、element の番号ごとの行の数・固有名を採った行（名前 → 行の番号）・サーフェス自身の行を持つブレスの列・でき上がった element とアニメーションの表である。
 
 - **`begin`**: ブレスの中の element の番号ごとの行の数を数える。このブレスで見たサーフェスの番号の集まりを空にする。
 - **`apply(id, fresh)`** は次の順に進む。
@@ -716,11 +765,11 @@ impl EmoWorld {
   4. このブレスでこの番号を初めて見たときだけ、サーフェス自身の行を持つブレスとして列に足す。
   5. `fresh(番号)` が真のアニメーションだけを表に足す。偽なら捨て、記録しない（今の先勝ちの警告が出る）。
   6. element の番号ごとの行の数を足す。
-- **`finish`**: サーフェス自身は、ブレスの列が同じサーフェスをまとめて 1 度だけ `merge_rows` にかけ、`Arc` を分け合う。element の固有名と同じ名前のアニメーションが在れば、アニメーションの `name` の行に `NameSharedWithAnimation` を足す。アニメーションの名前は消さない。
+- **`into_folded`**: サーフェス自身は、ブレスの列が同じサーフェスをまとめて 1 度だけ `merge_rows` にかけ、`Arc` を分け合う。element の固有名と同じ名前のアニメーションが在れば、アニメーションの `name` の行に `NameSharedWithAnimation` を足す。アニメーションの名前は消さない。
 
-**1 行 1 件のまとめ**: 広げてから分かる間違いは、鍵を（行の番号・間違いの種類）にした表に、名前の集まり・一番小さいサーフェスの番号・サーフェスの数を足していく。`finish` で 1 件の `KeyframeIssue` にする。同じ行がサーフェスによって違う名前で負けても、全部の名前が 1 件に載る。
+**1 行 1 件のまとめ**: 広げてから分かる間違いは、鍵を（行の番号・間違いの種類）にした表に、名前の集まり・一番小さいサーフェスの番号・サーフェスの数を足していく。`into_folded` で 1 件の `KeyframeIssue` にする。同じ行がサーフェスによって違う名前で負けても、全部の名前が 1 件に載る。
 
-`finish` は `KeyframeReading` の `issues` と合わせる。行を読む段で出た `AppliedTwice`・`OriginOverridden` と、割り当てた後に同じ行で出た同じ種類は、名前を合わせて 1 件にする。最後に、行の番号で安定して並べる。同じ行の中は、読んだ順のままにする。
+`KeyframeReading::finish` は、`KeyframeReading` と `Folded` の記録を合わせる。行を読む段で出た `AppliedTwice`・`OriginOverridden` と、割り当てた後に同じ行で出た同じ種類は 1 件にする。名前は同じ物を 1 つにして合わせ、`surfaces` は `None` にする（行だけで分かる間違いは、サーフェスを絞らずに直せるため）。割り当てた後にだけ出た記録は `Some` のまま残す。最後に、行の番号で安定して並べる。同じ行の中は、読んだ順のままにする。
 
 #### issue
 
@@ -740,6 +789,36 @@ impl KeyframeIssue {
     /// `file` は読んだファイルの名前。
     pub fn message_in(&self, file: &str) -> String;
 }
+```
+
+```rust
+/// `Vec<String>` は、1 行の同じ種類の名前をまとめた物。`String` は、オプションか固有名 1 つ。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum KeyframeFault {
+    // ブレスと定義
+    EmptyName, NameHasComma, NameStartsWithDashes, HeadingNotLowercase, HeadingWithoutName,
+    Replaced, Unusable(UnusableReason), TimeMissing,
+    // 定義の行
+    UnknownLine, RepeatedLine, ExtraFields, LineInComposite,
+    /// 代わりに使う「書かないとき」の値の綴り（`ease`・`100%` など）。`option` の行は `None`。
+    UnreadableLine { fallback: Option<&'static str> },
+    CompositionUnused, EasingUnused, SharedNotInfinite,
+    PointUnreadable, PointWithoutHead, PointRepeated, PointEasingUnreadable,
+    // 名前
+    CompositeCycle(Vec<String>), MissingName(Vec<String>), UnusableName(Vec<String>),
+    EmptyNameField,
+    // 参照の行のオプション
+    OptionUnreadable(String), RepeatedOption(String), UnknownOption(String),
+    OptionBeforeKeyframe(String), OptionNotOverridable(String), NamelessKeyframe,
+    EmptyElementName, ReservedName, SharedPlayOptions(Vec<String>), OnBalloon, NoPattern,
+    // 相手の中の重なり
+    AppliedTwice(Vec<String>), OriginOverridden, NameTaken(String),
+    NameSharedWithAnimation(String),
+}
+
+/// 割り当てた後にも出る 4 種類。
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum MergedKind { AppliedTwice, OriginOverridden, NameTaken, NameSharedWithAnimation }
 ```
 
 文言の形: `shell: {file} の {line} 行目（ブレス `{heading}`）の `{text}` は{理由}ので{どうしたか}`。`surfaces` が在れば、後ろに `（サーフェス {first} ほか {count - 1} 個）` を付ける。1 個なら `（サーフェス {first}）`。
@@ -769,7 +848,7 @@ impl KeyframeIssue {
 | `NoPattern` | その行 | 参照 | 10.4 |
 | `NameTaken`・`NameSharedWithAnimation` | 後の行か、アニメーションの `name` の行 | 固有名か、キーフレームの相手としての名前 | 11.1, 11.3 |
 
-名前を持つ種類は `Vec<String>`（1 行の同じ種類の名前をまとめた物）を持つ。オプションの名前を持つ種類は、オプションごとに 1 件とする。
+オプションの名前を持つ種類は、オプションごとに 1 件とする。
 
 ### areka-emo-present
 
@@ -825,12 +904,12 @@ impl ShellTarget {
 | 8.18, 8.19 | 知らないオプション・描けない行 | applied | `UnknownOption`, `is_implemented_name` | 1 行を読む手順 |
 | 9.1, 9.2, 9.3, 9.4, 9.5 | サーフェス自身 | keyframe_lines, applied, fold | `SurfaceKeyframes::own` | 畳み込みへの差し込み |
 | 10.1, 10.2, 10.3, 10.4, 10.5, 10.6 | アニメーション | keyframe_lines, applied, fold | `AnimationKeyframes`, `fresh` | 畳み込みへの差し込み |
-| 11.1, 11.2, 11.3, 11.4, 11.5, 11.6, 11.7 | 固有名の重なり | applied, fold | `named`, `NameTaken` | `apply`, `finish` |
-| 12.1, 12.2, 12.3, 12.4 | 記録 | issue, fold, shell_target_issue_log | `KeyframeIssue` | 1 行 1 件のまとめ |
+| 11.1, 11.2, 11.3, 11.4, 11.5, 11.6, 11.7 | 固有名の重なり | applied, fold | `named`, `NameTaken` | `apply`, `into_folded` |
+| 12.1, 12.2, 12.3, 12.4 | 記録 | issue, fold, shell_target_issue_log | `KeyframeIssue`, `KeyframeFault` | 1 行 1 件のまとめ |
 | 12.5 | 相手が受けられない値 | fold | 参照をそのまま渡す | — |
 | 13.1, 13.3, 13.4 | 定義と参照の値 | definition, table, play | `KeyframeDef`, `AppliedKeyframe`, `get` | — |
-| 13.2, 13.5, 13.6 | サーフェスごとの値と決まった順 | fold | `ShellKeyframes`（`BTreeMap`） | `finish` |
-| 14.1, 14.2, 14.3, 14.4 | 変えない | keyframe_options, fold, shell_target_issue_log | `Option<&mut KeyframeFold>` | 畳み込みへの差し込み |
+| 13.2, 13.5, 13.6 | サーフェスごとの値と決まった順 | fold | `ShellKeyframes`（`BTreeMap`） | `into_folded`, `finish` |
+| 14.1, 14.2, 14.3, 14.4 | 変えない | keyframe_options, fold, shell_target_issue_log | `KeyframeReading::fold` | 畳み込みへの差し込み |
 | 15.1, 15.2, 15.5 | 文書と台帳 | File Structure Plan の「文書」 | — | — |
 | 15.3, 15.4 | テスト | Testing Strategy | — | — |
 
@@ -850,7 +929,7 @@ impl ShellTarget {
 全部、文字列から値を作る決定論のテスト。時刻・乱数・画面・ファイルを使わない。`shell_target_keyframe_tests.rs` だけは、今の `shell_target_*_tests.rs` と同じ偽の復号器と一時フォルダを使う。
 
 **単体**
-- `number_tests`: `600ms`＝`0.6s`＝`600`、`33.3%`＝`0.333`、`2-6s`・`500ms-2s`・`2-6`・`2s-6`（読めない）、`.5`・`1e3ms`・`1.`・`inf`・全角・`u32` を越える回数・時刻の型を越える時間（2.1〜2.9、1.6、1.7）。
+- `number_tests`: `600ms`＝`0.6s`＝`600`、`33.3%`＝`0.333`、`2-6s`・`500ms-2s`・`2-6`・`2s-6`（読めない）、`.5`・`1e3ms`・`1.`・`inf`・全角・収まらない指数・`iteration-delay` の `0` と `0-0`・`u32` を越える回数・時刻の型を越える時間（2.1〜2.9、1.6、1.7）。
 - `values_tests`: 13 個の `target` ごとの単位・個数・2 つ目の省略・`default`、`alpha` の `1.5`・`150%`・`-10%`、`0200` の綴り（3.1〜3.11）。
 - `definition_tests`・`definition_unusable_tests`: 点が `target` より前、`50%` と `50.0%`、端の補い、形の 3 段の順、`cubic-bezier(…)` のカンマ、`image` の `a, b.png` の綴り、`shared` と回数、同じ行が 2 つ、使えない定義の 4 つの理由（1.3〜1.12、3.9、3.12〜3.14、4.1〜4.14、5.1〜5.3）。
 - `table_tests`: 合成と書き並べた参照が同じ値になる、循環（自分だけ・2 つ・入れ子の中）の件数が定義の順に依らない、1 万段の合成が終わる、各段が次を 2 度含む 60 段の合成で `defs` が 1 つ、小さな図の全部の並びで「全部並べてから最後を残す」素朴な手順と一致する、`hop`・`swing` の記録が 0 件で、同じ文字をシェルに書いた値と等しい（6.1〜6.8、7.1〜7.6）。
@@ -861,7 +940,7 @@ impl ShellTarget {
 - `ElementKey` が、面の表の列を `push_static_element_ops` と同じ数え方で数えた位置と一致する。番号の重なり・`surface0,0`・追記・描けない行を混ぜる（8.16）。
 - `surface0-99` の 1 行の間違いと、100 個のサーフェスで起きる固有名の重なりが、それぞれ 1 件（12.4）。
 - pattern の無い番号の `name`・`keyframe` の後のブレスの本物のアニメーションが生きる。先勝ちで捨てた番号の名前と参照が残らない（10.3〜10.5）。
-- サーフェス自身の行が、同じ番号の後のブレスと追記をまたいで並ぶ。2 度当てと変形の中心は後が勝つ（9.1〜9.5、8.13）。
+- サーフェス自身の行が、同じ番号の後のブレスと追記をまたいで並ぶ。2 度当てと変形の中心は後が勝つ。行の中とブレスの間の両方で重なった行も 1 件（9.1〜9.5、8.13）。
 
 **文法と読み込み**
 - `keyframe_grammar_tests`: 文法の 2・3・5 章の例を、要件 15.3 の補いだけを足して書き写し、記録が 0 件。7 章の表のうち読むだけで起きる間違いを 1 つずつ書き、記録が 1 件ずつ（15.3、15.4）。
@@ -874,12 +953,12 @@ impl ShellTarget {
 ## Performance & Scalability
 
 - キーフレームの行が 1 つも無いシェルでは、`KeyframeFold` を作らない。増える手間は、字句の段で行の番号と原文の借用を並べる分と、`hop`・`swing` を読む分だけになる。
-- 参照の値の数は、最悪で（組の数）×（定義の数）になる。サーフェスの数は掛からない（`Arc` で分け合う）。倍々には増えないので、上限は置かない。
-- 仮の見込み: 定義 1,000・合成 1,000・参照の行 1,000 のシェルで、読み込みの増える分は 100 ミリ秒より短い。実装の後に測り、越えたら `applied` の組の数に上限を足す。測る値で骨組みは変わらない。
+- 参照の値の数は、倍々には増えないが、最悪で（組の数）×（定義の数）になる。element とアニメーションの参照は行ごとに 1 つを `Arc` で分け合うので、サーフェスの数は掛からない。サーフェス自身の参照は、当たるブレスの列が違うサーフェスごとに 1 つ増える（列が同じサーフェスは分け合う）。上限を置くかは Open Questions の 10 で決める。
+- 仮の見込み: 定義 1,000・合成 1,000・参照の行 1,000 のシェルで、読み込みの増える分は 100 ミリ秒より短い。実装の後に測り、越えたら Open Questions の 10 の上限の値を下げる。
 
 ## Open Questions / Risks
 
-設計の話し合いで決める。どれも、仮の答えで設計を書いてある。
+設計の話し合いで決める。1〜8 は、仮の答えで設計を書いてある。9 と 10 は案だけで、上の設計には入れていない。
 
 1. **再生のオプションだけの element の行**（`--time,5` だけなど）: 要件 14.1 を優先し、今の「描画に映さない」の記録のままにする。キーフレームの読みは `--name`・`--keyframe`・`--transform-origin` のどれかが在る行だけで始まる。
 2. **回数の書き方**: `3.0`・`1e1` は読めない値にする（CSS の整数と同じ）。
@@ -889,5 +968,13 @@ impl ShellTarget {
 6. **後の定義に負けたブレスの中身**: 読まない。置き換えの 1 件だけを記録し、中の書き間違いは記録しない。
 7. **`.名前` の無い見出し**（`keyframe` だけ・`keyframe,hop1`）: 要件に項が無いが、記録の無い失敗を作らないために `HeadingWithoutName` を記録する。
 8. **網羅台帳の状態**: `animation*.name` を `vocabulary-only` にする。名前を使う命令が動くまでは `implemented` にしない。
+9. **頭が大文字の `Keyframe,名前`・`animation10.Keyframe,名前` の行**（未決・検証の指摘 1）: 上の設計のままでは写されず、記録も残らない。`Keyframe.hop1` と `{` の間にコメントの行が在るときも、見出しに選ばれず記録が残らない。
+   - 案: `is_brace_name` は `keyframe.` を英字の大小を区別せずに見る。`KeyframeText` に `miscased_rows: Vec<Arc<KeyframeRow>>` を足し、英字の大小だけが違うサーフェスの行と `animation*` の行を写す。1 行に 1 件 `RowNotLowercase` を記録し、参照としては使わない。`animation*.Name` は要件 14.2 に従い、記録しない。
+10. **参照を解く量の上限**（未決・検証の指摘 2）: 上の設計には上限が無く、1 MB ほどの文面で数 GB を使いうる。
+   - 案: `applied.rs` に `const MAX_EXPANDED_NAMES: usize = 1 << 18;`（262,144）を置く。`AppliedKeyframe` を 96 バイトと見積もると、全部を使って約 25 MB。値は仮で、実装の後に測って直す。
+   - 数える物: シェル 1 つの合計で、⑴ 参照の行の全部の組について `expand` が見た名前の数（合成の中の名前と、重なって使わなかった名前も数える）、⑵ サーフェス自身のブレスの列 1 種類ごとに、`merge_rows` がつなぐ定義の数。名前を数えるのは、`defs` だけでなく `repeated` の記録と手間も抑えるため。
+   - 越えたとき（⑴）: `expand_within(names, 残りの数) -> Option<Expansion>` が途中で止まって `None` を返す。その行の参照は全部の組を使わず、行に `TooManyApplied` を 1 件記録する。固有名と変形の中心は残し、その行の分は合計に足さない。後の行は、残りに収まれば使う。
+   - 越えたとき（⑵）: その列のサーフェスでは、サーフェス自身の参照だけを空にし、変形の中心は残す。列の中の `keyframe` の行ごとに `TooManyApplied` を記録し、`MergedKind` で 1 行 1 件にまとめる。
+   - 台本から呼ぶ `expand` には上限を掛けない（1 回で見る名前は、合成の行の名前の合計を越えないため）。
 
 危険: `shell_target.rs` から記録の関数を移すタスクは、同じファイルを触る spec とぶつかる。実装の最初に行い、移すだけのコミットにする。
