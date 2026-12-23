@@ -1,3 +1,5 @@
+windows_core::link!("ole32.dll" "system" fn CoCreateInstance(rclsid : *const IID, punkouter : *mut core::ffi::c_void, dwclscontext : DWORD, riid : *const IID, ppv : *mut LPVOID) -> windows_core::HRESULT);
+windows_core::link!("ole32.dll" "system" fn CoInitializeEx(pvreserved : LPVOID, dwcoinit : DWORD) -> windows_core::HRESULT);
 windows_core::link!("user32.dll" "system" fn CreateWindowExW(dwexstyle : DWORD, lpclassname : windows_core::PCWSTR, lpwindowname : windows_core::PCWSTR, dwstyle : DWORD, x : i32, y : i32, nwidth : i32, nheight : i32, hwndparent : HWND, hmenu : HMENU, hinstance : HINSTANCE, lpparam : LPVOID) -> HWND);
 windows_core::link!("user32.dll" "system" fn DefWindowProcW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> LRESULT);
 windows_core::link!("user32.dll" "system" fn DispatchMessageW(lpmsg : *const MSG) -> LRESULT);
@@ -42,6 +44,7 @@ windows_core::link!("user32.dll" "system" fn RegisterClassW(lpwndclass : *const 
 windows_core::link!("user32.dll" "system" fn SendInput(cinputs : UINT, pinputs : LPINPUT, cbsize : i32) -> UINT);
 windows_core::link!("user32.dll" "system" fn SendMessageTimeoutW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM, fuflags : UINT, utimeout : UINT, lpdwresult : PDWORD_PTR) -> LRESULT);
 windows_core::link!("user32.dll" "system" fn SendMessageW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> LRESULT);
+windows_core::link!("user32.dll" "system" fn SetProcessDpiAwarenessContext(value : DPI_AWARENESS_CONTEXT) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn SetThreadDpiAwarenessContext(dpicontext : DPI_AWARENESS_CONTEXT) -> DPI_AWARENESS_CONTEXT);
 windows_core::link!("user32.dll" "system" fn SetWindowPos(hwnd : HWND, hwndinsertafter : HWND, x : i32, y : i32, cx : i32, cy : i32, uflags : UINT) -> windows_core::BOOL);
 windows_core::link!("shell32.dll" "system" fn Shell_NotifyIconGetRect(identifier : *const NOTIFYICONIDENTIFIER, iconlocation : *mut RECT) -> windows_core::HRESULT);
@@ -50,6 +53,13 @@ windows_core::link!("user32.dll" "system" fn SystemParametersInfoW(uiaction : UI
 windows_core::link!("user32.dll" "system" fn TranslateMessage(lpmsg : *const MSG) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn WindowFromPoint(point : POINT) -> HWND);
 pub type ATOM = u16;
+pub type CLSCTX = i32;
+pub const CLSCTX_INPROC_SERVER: CLSCTX = 1;
+pub type COINIT = i32;
+pub const COINIT_MULTITHREADED: COINIT = 0;
+pub type CONTROLTYPEID = i32;
+pub const CUIAutomation: windows_core::GUID =
+    windows_core::GUID::from_u128(0xff48dba4_60ef_4201_aa87_54103eef594e);
 pub type DPI_AWARENESS_CONTEXT = *mut DPI_AWARENESS_CONTEXT__;
 pub const DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: DPI_AWARENESS_CONTEXT = -4 as _;
 #[repr(C)]
@@ -120,6 +130,7 @@ pub const HWND_TOPMOST: HWND = -1 as _;
 pub struct HWND__ {
     pub unused: i32,
 }
+pub type IID = windows_core::GUID;
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub struct INPUT {
@@ -145,6 +156,328 @@ impl Default for INPUT_0 {
 }
 pub const INPUT_KEYBOARD: i32 = 1;
 pub const INPUT_MOUSE: i32 = 0;
+windows_core::imp::define_interface!(
+    IUIAutomation,
+    IUIAutomation_Vtbl,
+    0x30cbe57d_d9d0_452a_ab13_7ac5ac4825ee
+);
+windows_core::imp::interface_hierarchy!(IUIAutomation, windows_core::IUnknown);
+impl IUIAutomation {
+    pub(crate) unsafe fn ElementFromHandle(
+        &self,
+        hwnd: UIA_HWND,
+    ) -> windows_core::Result<IUIAutomationElement> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).ElementFromHandle)(
+                windows_core::Interface::as_raw(self),
+                hwnd,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn RawViewWalker(&self) -> windows_core::Result<IUIAutomationTreeWalker> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).RawViewWalker)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+}
+#[repr(C)]
+pub struct IUIAutomation_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
+    CompareElements: usize,
+    CompareRuntimeIds: usize,
+    GetRootElement: usize,
+    pub ElementFromHandle: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        UIA_HWND,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    ElementFromPoint: usize,
+    GetFocusedElement: usize,
+    GetRootElementBuildCache: usize,
+    ElementFromHandleBuildCache: usize,
+    ElementFromPointBuildCache: usize,
+    GetFocusedElementBuildCache: usize,
+    CreateTreeWalker: usize,
+    ControlViewWalker: usize,
+    ContentViewWalker: usize,
+    pub RawViewWalker: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    RawViewCondition: usize,
+    ControlViewCondition: usize,
+    ContentViewCondition: usize,
+    CreateCacheRequest: usize,
+    CreateTrueCondition: usize,
+    CreateFalseCondition: usize,
+    CreatePropertyCondition: usize,
+    CreatePropertyConditionEx: usize,
+    CreateAndCondition: usize,
+    CreateAndConditionFromArray: usize,
+    CreateAndConditionFromNativeArray: usize,
+    CreateOrCondition: usize,
+    CreateOrConditionFromArray: usize,
+    CreateOrConditionFromNativeArray: usize,
+    CreateNotCondition: usize,
+    AddAutomationEventHandler: usize,
+    RemoveAutomationEventHandler: usize,
+    AddPropertyChangedEventHandlerNativeArray: usize,
+    AddPropertyChangedEventHandler: usize,
+    RemovePropertyChangedEventHandler: usize,
+    AddStructureChangedEventHandler: usize,
+    RemoveStructureChangedEventHandler: usize,
+    AddFocusChangedEventHandler: usize,
+    RemoveFocusChangedEventHandler: usize,
+    RemoveAllEventHandlers: usize,
+    IntNativeArrayToSafeArray: usize,
+    IntSafeArrayToNativeArray: usize,
+    RectToVariant: usize,
+    VariantToRect: usize,
+    SafeArrayToRectNativeArray: usize,
+    CreateProxyFactoryEntry: usize,
+    ProxyFactoryMapping: usize,
+    GetPropertyProgrammaticName: usize,
+    GetPatternProgrammaticName: usize,
+    PollForPotentialSupportedPatterns: usize,
+    PollForPotentialSupportedProperties: usize,
+    CheckNotSupported: usize,
+    ReservedNotSupportedValue: usize,
+    ReservedMixedAttributeValue: usize,
+    ElementFromIAccessible: usize,
+    ElementFromIAccessibleBuildCache: usize,
+}
+windows_core::imp::define_interface!(
+    IUIAutomationElement,
+    IUIAutomationElement_Vtbl,
+    0xd22108aa_8ac5_49a5_837b_37bbb3d7591e
+);
+windows_core::imp::interface_hierarchy!(IUIAutomationElement, windows_core::IUnknown);
+impl IUIAutomationElement {
+    pub(crate) unsafe fn CurrentControlType(&self) -> windows_core::Result<CONTROLTYPEID> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CurrentControlType)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub(crate) unsafe fn CurrentName(&self) -> windows_core::Result<windows_core::BSTR> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CurrentName)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .map(|| core::mem::transmute(result__))
+        }
+    }
+    pub(crate) unsafe fn CurrentIsEnabled(&self) -> windows_core::Result<windows_core::BOOL> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CurrentIsEnabled)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub(crate) unsafe fn CurrentItemStatus(&self) -> windows_core::Result<windows_core::BSTR> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CurrentItemStatus)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .map(|| core::mem::transmute(result__))
+        }
+    }
+    pub(crate) unsafe fn CurrentBoundingRectangle(&self) -> windows_core::Result<RECT> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CurrentBoundingRectangle)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+}
+#[repr(C)]
+pub struct IUIAutomationElement_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
+    SetFocus: usize,
+    GetRuntimeId: usize,
+    FindFirst: usize,
+    FindAll: usize,
+    FindFirstBuildCache: usize,
+    FindAllBuildCache: usize,
+    BuildUpdatedCache: usize,
+    GetCurrentPropertyValue: usize,
+    GetCurrentPropertyValueEx: usize,
+    GetCachedPropertyValue: usize,
+    GetCachedPropertyValueEx: usize,
+    GetCurrentPatternAs: usize,
+    GetCachedPatternAs: usize,
+    GetCurrentPattern: usize,
+    GetCachedPattern: usize,
+    GetCachedParent: usize,
+    GetCachedChildren: usize,
+    CurrentProcessId: usize,
+    pub CurrentControlType: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut CONTROLTYPEID,
+    ) -> windows_core::HRESULT,
+    CurrentLocalizedControlType: usize,
+    pub CurrentName: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    CurrentAcceleratorKey: usize,
+    CurrentAccessKey: usize,
+    CurrentHasKeyboardFocus: usize,
+    CurrentIsKeyboardFocusable: usize,
+    pub CurrentIsEnabled: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut windows_core::BOOL,
+    ) -> windows_core::HRESULT,
+    CurrentAutomationId: usize,
+    CurrentClassName: usize,
+    CurrentHelpText: usize,
+    CurrentCulture: usize,
+    CurrentIsControlElement: usize,
+    CurrentIsContentElement: usize,
+    CurrentIsPassword: usize,
+    CurrentNativeWindowHandle: usize,
+    CurrentItemType: usize,
+    CurrentIsOffscreen: usize,
+    CurrentOrientation: usize,
+    CurrentFrameworkId: usize,
+    CurrentIsRequiredForForm: usize,
+    pub CurrentItemStatus: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CurrentBoundingRectangle:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut RECT) -> windows_core::HRESULT,
+    CurrentLabeledBy: usize,
+    CurrentAriaRole: usize,
+    CurrentAriaProperties: usize,
+    CurrentIsDataValidForForm: usize,
+    CurrentControllerFor: usize,
+    CurrentDescribedBy: usize,
+    CurrentFlowsTo: usize,
+    CurrentProviderDescription: usize,
+    CachedProcessId: usize,
+    CachedControlType: usize,
+    CachedLocalizedControlType: usize,
+    CachedName: usize,
+    CachedAcceleratorKey: usize,
+    CachedAccessKey: usize,
+    CachedHasKeyboardFocus: usize,
+    CachedIsKeyboardFocusable: usize,
+    CachedIsEnabled: usize,
+    CachedAutomationId: usize,
+    CachedClassName: usize,
+    CachedHelpText: usize,
+    CachedCulture: usize,
+    CachedIsControlElement: usize,
+    CachedIsContentElement: usize,
+    CachedIsPassword: usize,
+    CachedNativeWindowHandle: usize,
+    CachedItemType: usize,
+    CachedIsOffscreen: usize,
+    CachedOrientation: usize,
+    CachedFrameworkId: usize,
+    CachedIsRequiredForForm: usize,
+    CachedItemStatus: usize,
+    CachedBoundingRectangle: usize,
+    CachedLabeledBy: usize,
+    CachedAriaRole: usize,
+    CachedAriaProperties: usize,
+    CachedIsDataValidForForm: usize,
+    CachedControllerFor: usize,
+    CachedDescribedBy: usize,
+    CachedFlowsTo: usize,
+    CachedProviderDescription: usize,
+    GetClickablePoint: usize,
+}
+windows_core::imp::define_interface!(
+    IUIAutomationTreeWalker,
+    IUIAutomationTreeWalker_Vtbl,
+    0x4042c624_389c_4afc_a630_9df854a541fc
+);
+windows_core::imp::interface_hierarchy!(IUIAutomationTreeWalker, windows_core::IUnknown);
+impl IUIAutomationTreeWalker {
+    pub(crate) unsafe fn GetFirstChildElement<P0>(
+        &self,
+        element: P0,
+    ) -> windows_core::Result<IUIAutomationElement>
+    where
+        P0: windows_core::Param<IUIAutomationElement>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).GetFirstChildElement)(
+                windows_core::Interface::as_raw(self),
+                element.param().abi(),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn GetNextSiblingElement<P0>(
+        &self,
+        element: P0,
+    ) -> windows_core::Result<IUIAutomationElement>
+    where
+        P0: windows_core::Param<IUIAutomationElement>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).GetNextSiblingElement)(
+                windows_core::Interface::as_raw(self),
+                element.param().abi(),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+}
+#[repr(C)]
+pub struct IUIAutomationTreeWalker_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
+    GetParentElement: usize,
+    pub GetFirstChildElement: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    GetLastChildElement: usize,
+    pub GetNextSiblingElement: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    GetPreviousSiblingElement: usize,
+    NormalizeElement: usize,
+    GetParentElementBuildCache: usize,
+    GetFirstChildElementBuildCache: usize,
+    GetLastChildElementBuildCache: usize,
+    GetNextSiblingElementBuildCache: usize,
+    GetPreviousSiblingElementBuildCache: usize,
+    NormalizeElementBuildCache: usize,
+    Condition: usize,
+}
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct KEYBDINPUT {
@@ -281,6 +614,8 @@ pub const SPI_GETSCREENSAVERRUNNING: i32 = 114;
 pub const SWP_NOACTIVATE: i32 = 16;
 pub const SWP_NOMOVE: i32 = 2;
 pub const SWP_NOSIZE: i32 = 1;
+pub type UIA_HWND = *mut core::ffi::c_void;
+pub const UIA_MenuItemControlTypeId: i32 = 50011;
 pub type UINT = u32;
 pub type ULONG_PTR = usize;
 pub const VK_CONTROL: i32 = 17;
