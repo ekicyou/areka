@@ -35,9 +35,9 @@
 | 0.12.9（最新・2026-12-21） | 2,015 | 0.12.6 から消えた id と URL は無く、41 件増えた |
 
 - 0.12.9 と 0.2.7 で一致する id も URL も 0 件である。0.12.9 の id と URL に重複は無い。
-- ページの種類は 38 から 39 になった（`spec_saori_ex` の 57 項目が増えた）。ページ名は URL のファイル名から取れ、綴りは前と同じ。新 id からは、今の読み方ではページ名を取れない。
+- ページの種類は 38 から 39 になった（`spec_saori_ex` の 57 項目が増えた）。ページ名は URL のファイル名から取れ、綴りは前と同じ。新 id からは、今の読み方ではページ名を取れない（id の先頭 2 区切りから求める読み方にすれば、2,015 件すべてで決まる）。
 - 今の道具に 0.12.9 を渡すと「別のページが同じページ URL に畳まれる」で止まる。`brief.md` が書く `,` での失敗は 0.10.3 のもの。
-- 本文の書式が全項目で変わり、本文のハッシュも全部変わる。今回に限り `diff` の「本文が変わった」は役に立たない。
+- 本文の書式が全項目で変わり、本文のハッシュも全部変わる。今回に限り `diff` の「本文が変わった」は役に立たない。書式・記号・版番号・「対応」「既定値」の行を除いて比べると、機械で対応した 1,690 件のうち 10 文字以上の書き足しや書き換えがあるのは約 290 件で、うち約 120 件は `descript_shell` の「ゴースト側の descript.txt にも書ける」という説明が主である（`research.md` の 10 章）。
 
 ### 旧 id と新 id の対応
 | 旧 id の数 | 対応の付き方 |
@@ -47,7 +47,7 @@
 | 9 | 見出しが変わった。`\![set,tasktrayicon,…]` など引数が増えたタグ 5 件・`dev_bind`・`manual_update`・`spec_sstp` の 2 件 |
 | 44 | ページが粗い粒度に組み直された（`spec_shiori3` 26・`spec_update_file` 9・`spec_fmo_mutex` 6・`spec_web` 3）。多くが畳み込みになる |
 
-- 増えた項目は約 320 件。うち約 140 件は、id の綴り（`introduction_`・`caption_`・`note`・`index` など）から見て説明の節である。
+- 畳み込みの後、旧い 1,749 行は 1,690 行になり、増えた項目は 325 件である（合計 2,015）。増えた項目のうち約 140 件は、id の綴り（`introduction_`・`caption_`・`note`・`index` など）から見て説明の節である。
 - 台帳に `introduced` を書いた 406 行のうち、機械的に対応が決まる行に、新しい版番号の一覧と食い違うものは無い。
 
 ### 畳み込みで判定が割れる行
@@ -60,7 +60,7 @@
 - 文書の中の id: `linkage.md` 3,131・`briefing-sakura-script.md` 748・`briefing.md` 437・`roadmap-draft.md` 416・`briefing-assets.md` 227・`briefing-shiori.md` 49・`values.md` 24・`README.md` 6・`briefing-property.md` 6。
 
 ## 検査が求めること（コードで確かめた）
-増えた項目の扱いは、次の検査で決まる。**「写しと id だけを先に替え、増えた項目の判定は後で」とは分けられない。**
+増えた項目の扱いは、次の検査で決まる。**増えた項目を `unclassified` のまま残して `main` へ入れることはできない。** ブランチの途中のコミットでなら、備考に目印を付けた仮の `not-applicable` で入れておける（試作で `check` が 0 件になった）。
 
 1. 写しの id はすべて、担当のページを持つ台帳に 1 行だけある（`crates/ukadoc-survey/src/check/structure.rs`）。
 2. `unclassified` の行は 1 行も残せない。`target + alias_excluded + not_applicable_excluded` が台帳の全行数と等しいことを検査が求め（`tests/consistency/linkage_checks.rs` の `identity_findings`）、`priority-apply` も `unclassified` で止まる（`src/documents/derive.rs` の `priorities`）。
@@ -131,7 +131,7 @@
 
 #### Acceptance Criteria
 1. When 1 つの旧 id だけが 1 つの新 id に対応するとき, the 移し替え shall `status`・`introduced`・`owner`・`values` と、id と URL 以外の備考の文を変えない。
-2. When 台帳の行が `alias_of`・`supersedes`・`links`・備考の中で旧 id を引いているとき, the 移し替え shall それを対応する新 id に替える。
+2. When 台帳の行が `alias_of`・`supersedes`・`links`・備考の中で旧 id を引いているとき, the 移し替え shall それを対応する新 id に替え、替えた結果重複した関連は 1 つにする（畳み込みに関わらない行でも起きる。`currentghost.scope(ID).name`・`.x`・`.y` の 3 行）。
 3. When 台帳の備考が項目の旧 URL を引いているとき, the 移し替え shall それを対応する新 URL に替える。
 4. The 移し替えた台帳 shall 旧 id を 1 つも含まず、行を新 id の文字順に並べる。
 5. When 移し替えが終わったとき, the 本 spec の作業手順 shall 移す前後の台帳を機械で比べ、1〜3 と要件 5 の決まりに合わない違いが 0 件だと確かめる。
@@ -148,7 +148,7 @@
 5. When 旧い行の持ち主が 2 種類以上のとき, the 移し替え shall 最も多くの行を持つ spec（同数なら、旧 id の文字順で先に現れる spec）を持ち主とする。【仮定 4】
 6. When 旧い行の `introduced` が空を除いて 1 種類のとき, the 移し替え shall その版を書き、2 種類以上なら空にして版を備考に書く。
 7. The 移し替え shall `values` と `links` に旧い行の和集合を書き、重複と、自分自身への関連を除く。
-8. When 旧い行の束が 2 つ以上あるとき, the 移し替え shall 最も多くの行が属する束（同数なら、段階が早い束）を新しい行の束とする。
+8. When 旧い行の束が 2 つ以上あるとき, the 移し替え shall 最も多くの行が属する束（同数なら段階が早い束、段階も同じなら段階の中の順位が上の束）を新しい行の束とする。
 
 ### Requirement 6: 増えた項目を判定する
 **Objective:** As a 開発者, I want 新しく入った ukadoc の項目が今の実装に照らして判定されていること, so that 拾い残しを台帳と報告で見つけられる
@@ -182,14 +182,14 @@
 5. The `linkage.md` shall 引用する機械の束 id を、作り直した報告にある id にする。
 6. When 台帳の持ち主に新しい spec の名前が現れたとき, the `roadmap-draft.md` shall その spec の行を `[[spec]]` に持つ。
 7. The 3 文書 shall 検査が見張る数を、数え直した値にする。
-8. The `linkage.md` と `roadmap-draft.md` shall 「SAORI の項目は写しに 0 件」という記述を、`spec_saori_ex` が入った後の事実に合わせる。
+8. The `linkage.md` と `roadmap-draft.md` shall 「SAORI の項目は写しに 0 件」「DirectSSTP の項目は写しに 0 件」という記述を、`spec_saori_ex` と `spec/sstp/direct` が入った後の事実に合わせる。
 
 ### Requirement 9: 旧 id を引く文書を直す
 **Objective:** As a 文書の読み手, I want 文書の id が今の写しで引けること, so that 引用から項目へたどり着ける
 
 #### Acceptance Criteria
-1. The 3 文書・`briefing-*.md` の 4 本・`values.md` shall 旧 id と旧 URL を含まず、対応する新 id と新 URL を引く。
-2. While 1 を行う間, the 本 spec の作業手順 shall id・URL・要件 8 が求める箇所のほかの文と、日付付きの記録の数を書き換えない。
+1. The 3 文書・`briefing-*.md` の 4 本・`values.md` shall 旧 id と旧 URL を含まず（頭の `ukadoc:` を省いた綴りも含めて数える）、対応する新 id と新 URL を引く。
+2. While 1 を行う間, the 本 spec の作業手順 shall id・URL・要件 8 が求める箇所のほかの文と、日付付きの記録の数を書き換えない。畳み込みで同じ id の行が並んだ表の行は、1 行にまとめてよい。
 3. The 手引き `README.md` shall 項目数・ページ数・ドメインごとの表・版番号を持つ項目の数・id の書き方・証拠の URL の書き方・記入例を、新しい写しに合わせる。
 4. The 完了した `areka-P0-ukadoc-survey-toolkit` の `requirements.md` shall 検査が見張る付録 A.1 の記入例の id だけを新 id に替え、替えた日付と理由を同じ節に 1 行残す。【仮定 2】
 5. The 手引き `README.md` shall 説明だけの項目の扱い（要件 7）と、次に写しを取り直すときの手順を書く。
@@ -240,4 +240,4 @@
 | 5 | 説明だけの項目の状態 | `not-applicable`（7.1） | 台帳の状態の語は凍結されていて増やせず、`unclassified` は残せない。`absent` にすると束と優先度が付き、残りの仕事が約 140 件多く見える。`memo_shiorievent` に先例がある。別の案: 写しに載せない（写しが公開版と一致しなくなる） |
 | 6 | 合う束の無い増えた項目 | 新しい束は作らず、単独項目として段階 E に置く（8.2） | 束の組み直しは範囲外。別の案: 本 spec で新しい束を作り、段階を開発者が決める |
 | 7 | 既存の行を新しい本文に照らして見直すか | 見直さない（Out of scope・4.6） | 本文の書式が全部変わり、意味の変わった項目を機械で見分けられない。1,690 件を人が読む量になる。別の案: 書式の違いを除いて比べる調べを 1 タスクだけ足し、変わった項目の一覧を `coverage-roadmap-refresh` へ渡す |
-| 8 | 増えた約 320 件の判定を同じ spec で済ませるか | 済ませる（6.1） | 検査が `unclassified` を許さないので、写しの更新と分けて着地できない。規模は `brief.md` の見立て 12〜16 タスクの上の方になる。別の案: `unclassified` を一時的に許すよう検査を緩め、判定を別の spec に切る |
+| 8 | 増えた 325 件の判定を同じ spec で済ませるか | 済ませる（6.1） | 検査が `unclassified` を許さないので、写しの更新と分けて着地できない。規模は `brief.md` の見立て 12〜16 タスクの上の方になる。別の案: `unclassified` を一時的に許すよう検査を緩め、判定を別の spec に切る |
