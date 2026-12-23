@@ -10,7 +10,7 @@
 //!
 //! ## 二層構成（compile / drive）
 //!
-//! - **compile**（純粋コンパイル）: `&[Instruction]` → `CompiledTalk{sheet, end}`。
+//! - **compile**（純粋コンパイル）: `&[Instruction]` → `CompiledTalk{sheet, end, sections}`。
 //!   clock・sink・talk_id・アクターを知らない決定的な写像層。
 //! - **drive**（per-talk transient アクター駆動）: 刻印済み `CueSheet` から dola の受動ランタイム
 //!   [`dola::cue::CuePlayer`] を構築し、注入時刻（`Tick(TimePoint)`）で駆動して全 cue を演者 sink 群へ
@@ -46,7 +46,9 @@ pub mod talk_path;
 pub mod timed;
 
 pub use anchor_pair::{AnchorFinding, AnchorIssue, pair_anchors};
-pub use compile::{ChoiceTimeoutDirective, CompiledTalk, compile, parse_choice_timeout};
+pub use compile::{
+    ChoiceTimeoutDirective, CompiledTalk, compile, compile_parallel, parse_choice_timeout,
+};
 pub use drive::{spawn_talk, spawn_talk_on, talk_handler};
 pub use parallel::{ParallelFault, ParallelRead, read_all};
 pub use sysvar::expand_system_vars;

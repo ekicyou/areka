@@ -1,5 +1,6 @@
-//! パラレルの流れの読み分け: 印の見分けと、流れで当てるタグの表（純粋・no I/O）。
+//! パラレルの流れの読み分け: 印の見分けと、流れで当てるタグの表、読み捨ての記録。
 
+use crate::contract::{Cue, TimeSpan};
 use areka_parsers::sakura::{Instruction, RAISE_TAG_CARRIER};
 use areka_talk::PARALLEL_COMMAND;
 
@@ -163,6 +164,79 @@ fn is_applied_command(name: &str, raw_args: &[String]) -> bool {
                 .zip(raw_args)
                 .all(|(want, arg)| want == arg)
     })
+}
+
+/// 合図を積む表 1 つの、走査の途中の状態。
+pub(crate) struct SheetProgress {
+    pub(crate) offset: TimeSpan,
+    pub(crate) scope: u32,
+    pub(crate) cues: Vec<Cue>,
+    /// `cues` のうちの区切りの数。
+    pub(crate) barriers: usize,
+}
+
+impl SheetProgress {
+    /// ここまでに積んだ、受け手へ配られる合図の数。
+    pub(crate) fn delivered(&self) -> usize {
+        self.cues.len() - self.barriers
+    }
+}
+
+/// 読み捨てた命令 1 つを警告に残す。
+pub(crate) fn warn_discarded(fault: ParallelFault, instruction: &Instruction) {
+    let reason = match fault {
+        ParallelFault::Tag => {
+            tracing::warn!(
+                event = "parallel_tag_discarded",
+                tag = %tag_name(instruction),
+                "[compile] パラレルの流れで効かないタグを読み捨てる"
+            );
+            return;
+        }
+        ParallelFault::MarkMisplaced => "misplaced",
+        ParallelFault::NestedOpen => "nested_open",
+        ParallelFault::StrayClose => "stray_close",
+        ParallelFault::MarkArgument => "argument",
+    };
+    tracing::warn!(
+        event = "parallel_mark_discarded",
+        reason,
+        "[compile] パラレルの印の書き誤りを読み捨てる"
+    );
+}
+
+/// 記録に載せるタグの名前（字は `text`・`\!` は名前と第 1 引数）。
+fn tag_name(instruction: &Instruction) -> String {
+    let name = match instruction {
+        Instruction::Text(_) => "text",
+        Instruction::SystemVar(name) => return format!("%{name}"),
+        // `\!` でない綴りの運び手（`\j` ほか）は、名前がそのままタグの綴りである。
+        Instruction::GenericCommand { name, .. } if name.starts_with('\\') => name,
+        Instruction::GenericCommand { name, raw_args } => {
+            return match raw_args.first() {
+                Some(first) => format!(r"\![{name},{first}]"),
+                None => format!(r"\![{name}]"),
+            };
+        }
+        Instruction::CharCodeDropped { raw, .. } | Instruction::Raw(raw) => {
+            raw.split('[').next().unwrap_or_default()
+        }
+        Instruction::NewLine(_) => r"\n",
+        Instruction::Clear => r"\c",
+        Instruction::Cursor { .. } => r"\_l",
+        Instruction::BalloonSurface(_) => r"\b",
+        Instruction::Font { .. } => r"\f",
+        Instruction::Choice(_) => r"\q",
+        Instruction::Anchor(_) | Instruction::AnchorEnd => r"\_a",
+        Instruction::Quit => r"\-",
+        Instruction::Append => r"\C",
+        Instruction::NoChoiceTimeout => r"\*",
+        Instruction::Wait(_) => r"\_w",
+        Instruction::SpeakerScope { .. } => r"\p",
+        Instruction::Surface(_) => r"\s",
+        Instruction::End => r"\e",
+    };
+    name.to_string()
 }
 
 #[cfg(test)]
