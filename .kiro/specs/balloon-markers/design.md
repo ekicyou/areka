@@ -249,7 +249,7 @@ emo-text の新しいファイルは `lib.rs` の 2 つの一覧に載せる。�
 | `crates/areka-emo-text/src/actor_box.rs` | 582 | `marker_child_index`・`box_child_index` を状態の面を数える形にする。面が箱を持つかの読み口を足す |
 | `crates/areka-emo-text/src/actor_scroll.rs` | 217 | 箱の絵の束の型を `BoxMarkerImages` にする |
 | `crates/areka-emo-text/src/actor_held.rs` | 164 | `Held::TalkBegan` |
-| `crates/areka-emo-text/src/actor_forget.rs` | 75 | actor の印の絵と時計を捨てる（字は残す） |
+| `crates/areka-emo-text/src/actor_forget.rs` | 75 | actor の印の絵・時計・状態の印の面を捨てる（字は残す） |
 | `crates/areka-emo-text/src/sink.rs` | 569 | `TextMsg::TalkBegan` と、それだけを送る `TextTalkLine` |
 | `crates/areka-emo-text/src/draw.rs` | 518 | `ResolvedFont::plain` と、名前の列の読みの切り出し |
 | `crates/areka-emo-text/src/viewbox_draw.rs`・`viewbox_draw_record.rs` | 430・496 | `bake_tile` の字の描きを `draw_line_text` に切り出し、クレートの中へ開く |
@@ -257,21 +257,23 @@ emo-text の新しいファイルは `lib.rs` の 2 つの一覧に載せる。�
 | `crates/areka-sakura/src/contract.rs` | 102 | `SstpShow` の再公開 |
 | `crates/areka-kanade/src/online.rs` | 67 | 始まりの回数・`snapshot`・起こし・モジュールの説明 |
 | `crates/areka-kanade/src/schedule/sstp.rs`・`wait_queue.rs` | 333・99 | `SstpAsk::show`・`Waiting::show` と、付帯情報へ書く手 |
+| `crates/areka-kanade/src/schedule/host_complete.rs`・`other_ghost.rs` | 137・119 | `Waiting` を組む所に `show: None` を足す |
+| `crates/areka-kanade/src/status_query_tests.rs`・`schedule/{sstp_notify_post,sstp_post,wait_queue,host_complete_reply}_tests.rs` | 132・314・328・248・223 | `Waiting` を組む所に欄を足す |
 | `crates/areka-runtime/src/scope_cue.rs` | 198 | `ScopeGate::for_text` と `begin_talk` の送り |
 | `crates/areka-runtime/src/shell_box_assets.rs` | 149 | `resolve_box_markers` が状態の絵も解く。値の型は `BoxMarkerImages` |
 | `crates/areka-runtime/src/assets.rs` | 702 | 箱の鍵の警告を 1 回呼ぶ。`empty_definitions` の欄 |
 | `crates/areka-runtime/src/scope_build.rs`・`frame/scope_add.rs` | 202・633 | 箱の絵の束の型だけ |
 | `crates/areka-runtime/src/frame/balloon_face.rs` | 120 | `set_status_images` の 1 行 |
 | `crates/areka-runtime/src/frame/wiring.rs` | 451 | 欄 `online`・箱の絵の束の型 |
-| `crates/areka-runtime/src/frame/scale_text.rs` | 373 | 進める相で通信の数を渡し、文字の相で状態の印の段を呼ぶ |
+| `crates/areka-runtime/src/frame/scale_text.rs` | 373 | 進める相で通信の数を渡し、文字の相で状態の印の段と箱の変化の起こしを呼ぶ |
 | `crates/areka-runtime/src/balloon_visibility.rs` | 580 | 契機 `OnlineMode`・観測の欄・状態の欄・子の宣言 |
 | `crates/areka-runtime/src/balloon_visibility_decision.rs` | 311 | 新しい段の呼び出しと `hide_reaches_boxes` の腕 |
-| `crates/areka-runtime/src/balloon_visibility_phase.rs` | 973 | 観測を 1 行で呼ぶだけ。ほかは足さない |
+| `crates/areka-runtime/src/balloon_visibility_phase.rs` | 973 | 観測の 1 行と、`issue_show` へ契機を渡す引数だけ。増えるのは 10 行ほどで、983 行前後になる |
 | `crates/areka-runtime/src/consumer_ledger.rs`・`…_tests.rs`・`…_test_support.rs` | 462・589・192 | 表の 4 行・`onlinemode` の期待・見本 4 つ |
 | `crates/areka-runtime/src/strict_judges_tests.rs` | 243 | 伝言の種類の `match` に腕を足す |
 | `crates/areka-session/src/runtime_boot.rs` | 238 | `ScopeGate::for_text(text)` |
 | `crates/areka/src/runtime_tests/zorder_wiring_tests.rs` | 118 | 受け口の並びの字の期待（`:50`） |
-| `crates/areka/src/update/procedure.rs`・`worker.rs`・`desk.rs`・`mod.rs` | 430・341・839・267 | `file_started`・`DeskAsk::FileStarted`・腕 2 つ・宣言 |
+| `crates/areka/src/update/procedure.rs`・`worker.rs`・`desk.rs`・`mod.rs` | 430・341・839・267 | `file_started`・`DeskAsk::FileStarted`・依頼のゴーストのフォルダの控え・腕 2 つ・宣言 |
 | `crates/areka/src/update/procedure_test_support.rs` | 351 | 偽の口が `file_started` を順に控える |
 | `crates/areka/src/mcp/dump_balloon.rs` | 249 | 面の列を使う形に直す |
 | `crates/areka-emo-atlas/examples/gen_default_balloon/texts.rs` と `vendors/sample_ghost/areka-balloon.nar` | 429・書庫 | 説明書の 2 行を除き、書庫を作り直す |
@@ -572,7 +574,8 @@ pub fn load_picture(
 ) -> Result<Picture, DecodeError>;
 ```
 
-- `animated::load` に、使用済みの画素 0・`PackConfig::default()`・記録用の鍵を渡して呼ぶ。上限の判定・縮める 3 段・警告は今の物をそのまま使う。
+- `animated::load` に、使用済みの画素 0・`PackConfig::default()`・`premultiplied: true`（矢印が使う `decode` と同じ、色に α を掛けた読み）を渡して呼ぶ。
+- 上限の判定と縮める 3 段は今の物をそのまま使う。警告の文も `bake: …` のまま変えない。記録用の鍵は `AtlasKey { set: SetId(u32::MAX), rel_path: 絵のパスの全体, kind: Normal }` とする。焼きの記録は集合の小さい番号と相対パスを載せるので、欄を見れば印の読みと分かる。
 - `max_total_pixels` は `bake` 1 回の合計なので、印では絵 1 枚ごとに 0 から数える。印の絵は小さく、絵ごとの上限で足りる。
 
 #### StatusImages
@@ -763,7 +766,13 @@ impl StatusState {
 - **オンライン**: `online_shown` は、`Forced` なら真、`HiddenSince(n)` なら `online && begun > n`、`Follow` なら `online`。
 - **進み具合の字**: スコープごとに「字と出どころ（台本か更新）」を 1 つ持つ。更新が使い始めたら全スコープの字を捨てる。終わりには、出どころが更新の字だけを消す。更新の途中に台本が出した字は、次のファイルが始まるまで勝ち、次のファイルが無ければ更新の後も残る。
 - **SSTP**: 台詞の値と、対象のスコープの集合（始めはスコープ 0 だけ）を 1 つ持つ。`begin_talk` のたびに入れ替える。`Some` で始まったら、`visible` の真偽によらずタグの字を全スコープで捨てる。
-- **`message_of` の順**: 対象のスコープで `visible` が真なら、渡されたマーカーの文字列 → タグの字 → `from 送り主`。そうでなければタグの字だけ。渡された文字列が空なら、渡されなかったのと同じに扱う。
+- **`message_of` の順**: 対象のスコープでは次の表のとおりにする。対象でないスコープと、SSTP でない台詞では、タグの字だけを出す。渡された文字列が空なら、渡されなかったのと同じに扱う。
+
+  | 渡された文字列 | `visible` が真 | `visible` が偽（`nodescript`） |
+  | ---- | ---- | ---- |
+  | 在る | 渡された文字列 | 何も出さない（要件 9.4 のとおり、タグの字も出さない） |
+  | 無い | タグの字 → 無ければ `from 送り主` | タグの字 → 無ければ何も出さない |
+
 - **並行**: UI スレッドだけが触る。時刻を持たない `begin_talk` も、列の中で合図との順を守る。
 - **消さない物**: `Clear`・`ClearAll` は何も変えない。ゴーストの終了で、持ち主の `TextLayerRuntime` ごと無くなる。
 
@@ -840,7 +849,7 @@ pub struct StatusGeometry {
     pub compose: ComposeMode,
 }
 
-/// 描く道具（面をまたいで 1 組・装置が替わったら捨てる）。
+/// 描く道具（面をまたいで 1 組・装置が替わったら面と一緒に捨てる）。
 pub struct StatusPainter { /* D2D の文脈・DirectWrite・FontCatalog・印の絵のビットマップ */ }
 impl StatusPainter { pub fn new(core: &GraphicsCore) -> Result<Self, TextLayerError>; }
 
@@ -852,7 +861,10 @@ impl StatusSurface {
     pub fn draw(&mut self, world: &mut World, painter: &mut StatusPainter, items: &[StatusItem]) -> Result<(), TextLayerError>;
     pub fn owner(&self) -> Entity;
     pub fn size(&self) -> (u32, u32);
+    /// 描いた節が 1 つ以上在るか（無い面には wintf が描画面を作らず、読み戻しは来ない）。
+    pub fn has_nodes(&self) -> bool;
     pub fn begin_read_back(&self, world: &World) -> Result<Option<PendingReadBack>, TextLayerError>;
+    /// 持ち主が既に居なければ（親の窓が先に消えた）何もせず、警告も出さない。
     pub fn despawn(self, world: &mut World);
 }
 
@@ -875,6 +887,7 @@ pub(crate) fn draw_line_text(/* DC・工場・的・行・原点・筆・変換�
 - 面の寸は `image_limit × 拡大率` で、位置は `box_origin × 拡大率`。矢印の面と同じ式なので、絵（箱なら箱とシェルの重なり）の外は切れる。
 - 持ち主と節は `HitTest::none()` のままにする。
 - 1 行の字は、行の長さを `GetMetrics` で測り、`LinePlacement` から始まりを求める。切り取りは、焼く絵の寸を `clip_right`・`clip_bottom` までにして行う。
+- 切られて何も残らない字、絵の外に全部出る絵と字、上限を越えた絵には節を作らない。節の無い面も「描いた」と覚え、項目か寸法が替わるまで試し直さない。
 - 窓の子の位置は「自分より奥に来る物のうち、最も手前の物の直前」に決める。矢印の `marker_child_index` も同じ関数を通し、状態の印の面が在れば、その手前に入る。`box_child_index` は、手前の箱が持つ状態の印の面も数える。
 - `anchor` か寸法が前と違えば、面を片付けて作り直す。文字の面が作り直された箱でも、並びが崩れない。
 
@@ -903,15 +916,22 @@ impl TextLayerRuntime {
     pub fn online_forced(&self) -> bool;
     /// 今の面が箱を持つか（`balloon_shown_glyphs` と同じ判定）。
     pub fn surface_has_boxes(&self, surface: Option<u32>) -> bool;
-    /// 普通のバルーンに出ている状態の印の面（奥から順）。
+    /// 前に呼んだ後で「スコープ 0 以外の箱に字が出ているか」が替わったか（答えると、今の値を覚える）。
+    pub fn take_box_text_change(&mut self) -> bool;
+    /// 普通のバルーンに出ている状態の印の面（奥から順・節の無い面も含む）。
     pub fn status_surfaces(&self, actor: &ActorKey) -> impl Iterator<Item = (StatusKind, &StatusSurface)>;
 }
 ```
 
 - 見えている場所: 普通のバルーンは差し込み口の `Visual::is_visible` が真の場所。箱は `box_still_shown` が真で、箱の文字の面が在る場所。
 - 箱の絵は、箱の束 → スコープのバルーンの束の順に、種類ごとに選ぶ（`marker_images` と同じ決まり）。
-- 始まりの時刻は場所ごとに持つ。印が出ていない・場所が隠れた・絵の束が替わったときに捨てる。
-- 何も出さず面も持たないときは、最初の比べだけで戻る。
+- 始まりの時刻は場所ごとに持つ。捨てるのは、印が出なくなった・場所が隠れた・絵の束が替わった・actor を忘れたときだけである。面を作り直しても捨てない。
+- **装置の作り直し**: 段の頭で `GraphicsCore` の変化の時刻を見て、前と違えば状態の印の面を全部片付け、`StatusPainter` と失敗の覚えを捨てる。装置が有効なら同じフレームで全部を描き直し、無効なら有効になったフレームで描く。オンラインの印は、始まりからの経過のまま続きの絵を出す。
+  - 変化の時刻は `status` の自分の欄に控える。`runtime.seen_graphics` は、先に走る `present_frame` が書き換える（`actor_present.rs:180-197`）ので使わない。控え方は `drop_renders_after_device_change` と同じにする。初めての回は控えるだけで、控えるときに変化の時刻を 1 つ進める。
+  - `StatusPainter::new` は、装置が有効なことを確かめてから `present::with_graphics_core`（`actor_present.rs:215-229`）を通して呼ぶ。`resource_scope` を直に使うと、道具を作っただけで変化の印が立ち、捨てて作り直すことをくり返す。
+  - この作り直しは「出し始めた」「消した」の記録に数えない。捨てた枚数を `debug!` に 1 回残す。
+- `forget_actor` は、その actor の状態の印の面も片付ける。親の窓が先に消えていれば、面の entity も居ないので、覚えだけを捨てる。
+- 何も出さず、面も道具も持たないときは、最初の比べだけで戻る。
 - 失敗した面は、寸法・項目・装置が変わるまで試し直さない。装置が無いだけの失敗は次のフレームで試し直す。1 つの面の失敗は、ほかの面と文字を止めない。
 - 出し始めと消えた時だけ、スコープ・場所・種類・`StatusCause` を `debug!` に残す。
 
@@ -979,7 +999,7 @@ impl ScopeGate { pub fn for_text(sink: EmoTextSink) -> Self; }
 
 #### KanadeSstpAsk
 
-`SstpAsk` と `Waiting` に欄 `show: Option<SstpShow>` を足し、始めるトークの `meta.sstp` へ書く（要件 8.8）。`mcp_send` は `Some(SstpShow { sender: "MCP (local)", marker: None, visible: true })` を入れる。名前は定数 `MCP_SENDER_LABEL` に置く。`mcp_notify` と `post` は `None` にする。`begin_talk` へ届く値は、翻訳へ預けた後も付帯情報として変わらない。
+`SstpAsk` と `Waiting` に欄 `show: Option<SstpShow>` を足し、始めるトークの `meta.sstp` へ書く（要件 8.8）。`mcp_send` は `Some(SstpShow { sender: "MCP (local)", marker: None, visible: true })` を入れる。名前は定数 `MCP_SENDER_LABEL` に置く。`mcp_notify` と `post` は `None` にする。`Waiting` を組む本番の所はほかに 2 つ在り（`host_complete.rs:103`・`other_ghost.rs:97`）、どちらも SHIORI の返事の台本なので `None` を書く。`begin_talk` へ届く値は、翻訳へ預けた後も付帯情報として変わらない。
 
 ### 結線の層
 
@@ -994,6 +1014,9 @@ pub(super) fn feed_online(runtime: &mut TextLayerRuntime, online: &OnlineCounter
 pub(super) fn run_status_marks(runtime: &mut TextLayerRuntime, world: &mut World, frame_now: TimePoint);
 ```
 
+- **箱の変化の起こし**: 可視性の相は提示より前に走るので、箱に字が出た・消えたことを次の tick まで知らない。文字の相は `present_frame` の後に毎回 `take_box_text_change` を呼び、答えが真で `online_forced` も真なら `TickWaker::wake` を 1 回呼ぶ。
+  - 起こしが続くことは無い。起こすのは値が替わったフレームだけで、呼ぶたびに今の値を覚える。次の tick で本体側を開け閉めしても、ほかのスコープの箱の字は替わらない（`hide_reaches_boxes` の `OnlineMode` は偽）ので、値はもう動かない。
+  - `forced` が偽のフレームでも値は覚える。`enter` の後に、古い値との差で余分に起こさない。
 - `RuntimeWiring::online` の既定は `&online::PROCESS`。テストは自分の数へ差し替える。
 - 合図より先に数を渡すので、同じフレームの `\![leave,onlinemode]` は今の始まりの回数を覚える。
 - 失敗は `error!` を残し、次の画面更新を予約する（`present_frame` の失敗と同じ扱い）。
@@ -1023,6 +1046,9 @@ pub(super) fn keep_online_body(
     content: &mut ContentDecisions,
     logs: &mut Vec<VisibilityLogEvent>,
 );
+
+/// 発行する `Show` の契機。`settle_online_body` が開けたスコープ 0 なら `OnlineMode`、ほかは `Content`。
+pub(super) fn show_trigger(state: &BalloonVisibilityState, scope: u32) -> VisibilityTrigger;
 
 /// 本フレームの発行を全部重ねた後の姿で、開くか閉じるかを決める（`decide` の最後）。
 pub(super) fn settle_online_body(
@@ -1057,7 +1083,9 @@ pub(super) struct ScopeAfter { pub window: bool, pub boxes: bool }
 - `hide_reaches_boxes` の `OnlineMode` は偽にする。窓だけを隠し、箱の字には触れない。
 - 開けたら `prev_visible` を真、隠したら偽にする。今の段と同じ書き方なので、自分の発行が「外からの変化」に化けない。
 - 時間切れの計測は変えない。開いた本体側は見えているスコープとして、一緒に隠される。
-- `balloon_visibility_phase.rs`（973 行）には、観測の欄を埋める 1 行だけを足す。
+- 条件 3 の箱の字は、直前の提示の写し（`shown_boxes`）で読む。写しが替わったら [StatusPhases](#statusphases) が次の tick を起こすので、開け閉めは 1 tick 遅れで追い付く。
+- **発行の失敗の記録**: 今の `issue_show` は、契機を `content` に固定して記録する（`balloon_visibility_phase.rs:749-778`）。`issue_show` に引数 `trigger` を足し、呼び手が `show_trigger` の答えを渡す。`online_opened` は、開けたフレームで立ち、本体側の字が増えたら下りるので、2 つの契機を取り違えない。`VisibilityAction::Show` の形は変えない。変えると、発行を組む既存のテストを全部直すことになる。
+- `balloon_visibility_phase.rs`（973 行）に足すのは、観測の欄の 1 行・取り込み・`issue_show` の引数で、10 行ほどである。1,000 行を越えない。
 
 #### UpdateProgressRoute
 
@@ -1073,14 +1101,21 @@ trait UpdatePorts {
     fn file_started(&self, _file: &str, _index: usize, _total: usize) {}
 }
 // worker.rs: DeskAsk::FileStarted { file: String, index: usize, total: usize }
+// desk.rs: UpdateDesk に足す欄。依頼を渡せたときに `UpdateOrder::ghost_dir` を控える
+// order_ghost_dir: Option<PathBuf>
 // progress_show.rs
+/// 席の今のゴーストが、依頼を受けたゴーストか（フォルダで比べる・`reload_folder` と同じ比べ方）。
+pub(super) fn is_order_ghost(world: &World, seat: GhostSeatId, order_ghost_dir: &Path) -> bool;
 pub(super) fn show(world: &mut World, seat: Option<GhostSeatId>, progress: Option<&UpdateProgress>);
 ```
 
 ##### Event Contract
 - 送る側: `observe` の閉包が `Progress::DownloadBegin` を見たら、SHIORI へのイベントより先に `file_started` を呼ぶ。返事は待たない。
-- 受ける側: `FileStarted` は `order_seat` の席の文字の層へ `number = index + 1` で渡す。`OrderDone` と `WorkerPanicked` は、預かった次の依頼を始める前に `None` を渡す。
-- 席が降りた・切り替わった: 文字の層が無ければ `debug!` で落とす。新しいゴーストの層に渡った `None` は、更新の字が無いので何もしない。
+- 受ける側: `FileStarted` は、`order_seat` の席の今のゴーストのフォルダ（`GhostSeats::get(seat).ghost_dir()`）が `order_ghost_dir` と同じときだけ、文字の層へ `number = index + 1` で渡す。`OrderDone` と `WorkerPanicked` は、預かった次の依頼を始める前に `None` を渡す。
+- 席が降りた・切り替わった: 違うゴーストに替わっていれば、`FileStarted` を `debug!` で捨てる。更新の途中でも台本の `\![change,ghost,…]` は受け付けられ、席の番号は変わらない（`crates/areka-session/src/ghost_switch_entry.rs:145`）ので、席だけでは見分けられない。替わった先のゴーストには何も出ず、その台本の字も捨てない。文字の層が無いときも `debug!` で捨てる。
+- `None` は、フォルダを比べずに渡す。別のゴーストの層には更新の字が無いので、何も起きない。
+- 同じゴーストを読み直したときはフォルダが同じなので、次のファイルから進み具合がまた出る。更新を起こしたゴーストのままだからである（要件 7.1）。
+- 送る側は、イベントを送れなくなった後（`procedure.rs` の `closed`）も `file_started` を呼び続ける。`closed` は、SHIORI との往復が失敗しただけでも真になる（`worker.rs:185-192`）。そこで止めると、ゴーストが居るのに古いファイル名のまま動かず、要件 7.2 に反する。替わったゴーストへ出さないことは、上のフォルダの比べで守る。
 - 1 回の依頼に対象が 3 つまで在る。対象の間では何も送らないので、前の字が残る（要件 7.4）。総数は対象ごとの数である。
 
 #### DumpLayers
@@ -1097,7 +1132,8 @@ pub(super) enum LayerKind { Text, Status(StatusKind), Arrows }
 /// `hide` で除く層か（純粋）。
 pub(super) fn is_hidden(kind: LayerKind, hide: &[HideItem]) -> bool;
 
-/// 積めた写しの列（奥から順）。まだ合成されていない面が在れば `Ok(None)`。
+/// 積めた写しの列（奥から順）。節の無い印の面は飛ばす。
+/// 節が在ってまだ合成されていない面が在るときだけ `Ok(None)`。
 pub(super) fn layers_of(
     world: &World,
     runtime: &TextLayerRuntime,
@@ -1109,6 +1145,8 @@ pub(super) fn layers_of(
 
 - 並びは 文字 → オンライン → 進み具合 → SSTP → 矢印。`BalloonMarker` は `Status(Sstp)`、`BalloonNum` は `Status(Number)` を除く。
 - 文字の面が無くても、状態の印の面が在れば重ねる。どちらも無ければ、今と同じく背景だけで答える。
+- `has_nodes` が偽の面は、読み戻しを積まずに飛ばす（今の矢印の除き方と同じ・`dump_balloon.rs:102-109`）。節の無い面の読み戻しは `Ok(None)` のまま変わらず、待つ側に期限が無い（`crates/areka/src/mcp/mod.rs:152-196`）ので、飛ばさないと答えが返らず tick も止まらない。文字の面は今の扱いを変えない。
+- 隠れているバルーンを撮ると、最後の絵と字だけが写り、状態の印は写らない。隠れた場所の面は片付いていて、要件 10.8 の「出ている」印に当たらない。隠れると矢印が写らないのと同じである。差の文書の行にも書く（要件 11.7）。
 - 画面の面を読むだけで、状態も節も変えない。答えの文は今のままにする。
 
 #### ConsumerRows
@@ -1163,11 +1201,14 @@ Windows でだけ確かめる物は、ほかに 3 つ在る。どれも最初の
 | 動く絵が上限を越えた | 今の `warn!` と、1 枚目の静止画 |
 | 面の寸が上限を越えた・節を作れない | `error!` を 1 回。寸法か装置が変わるまで試さない |
 | `GraphicsCore` が無いか無効 | `error!` と、次のフレームの試し直し |
+| `GraphicsCore` が作り直された | `debug!` を 1 回。面と道具を全部捨てて描き直す。時計の始まりと字は残す |
+| 切られて描く物が残らない | 記録しない。節の無い面として覚え、`dump_balloon` は飛ばす |
+| 更新の途中でゴーストが替わった | `debug!` と、進み具合を捨てる |
 | 文字の層を借りられない（窓口の側） | `error!` と、その 1 回の進み具合を捨てる。次のファイルで追い付く |
 
 ### Monitoring
 
-記録の語は次のとおりにする。`balloon_status: 印の絵を選んだ`（`debug!`）・`balloon_status: 印を出し始めた`／`印を消した`（`debug!`・スコープ・場所・種類・きっかけ）。絵の切り替えごとの記録は残さない。本体側の開閉は、今の遷移の記録に `trigger=online_mode` で出る。
+記録の語は次のとおりにする。`balloon_status: 印の絵を選んだ`（`debug!`）・`balloon_status: 印を出し始めた`／`印を消した`（`debug!`・スコープ・場所・種類・きっかけ）。絵の切り替えごとの記録は残さない。本体側の開閉は、今の遷移の記録に `trigger=online_mode` で出る。開くのに失敗した記録にも同じ語が載る。
 
 ## Testing Strategy
 
@@ -1178,25 +1219,28 @@ Windows でだけ確かめる物は、ほかに 3 つ在る。どれも最初の
 - **鍵の読み**（`status_marks_tests.rs`・parsers）: マイナス・`--数値`・面の層の `number.x` が descript.txt の `number.xr` に勝つこと・同じ層の両方・大きさ 0・色 256・間隔 49・片方だけの座標（要件 1.1〜1.9）。
 - **絵の選び**（`status_images_tests.rs`）: スコープ 0・1・2 の順、書かれた名前の先頭と戻り、番号の途切れ、番号の無い絵、大小と拡張子、`sstp_new` と `sstp`（要件 2.1〜2.6）。
 - **時計**（`status_clock_tests.rs`）: 連番の一周、動く絵の 300 ミリ秒 3 コマ、0・10・50 ミリ秒のコマ、回数つきの終わり、遅れて呼んだときの答え、`next` が必ず先に進むこと（要件 4.1〜4.8）。
-- **状態**（`status_state_tests.rs`）: `enter`・`leave` と始まりの回数の全部の移り、`balloonnum` の省き方の表、更新と台本の字の勝ち負け、`message_of` の順の表、消去と次の台詞で残ること（要件 5・6・7・8・9）。
+- **状態**（`status_state_tests.rs`）: `enter`・`leave` と始まりの回数の全部の移り、`balloonnum` の省き方の表、更新と台本の字の勝ち負け、`message_of` の表の 4 つの欄、消去と次の台詞で残ること（要件 5・6・7・8・9）。
 - **計画**（`status_plan_tests.rs`）: 見えない場所、箱と普通のバルーンの出し分け、絵が無いときの字、SSTP の対象のスコープ、`next` の最も早い値（要件 2.8・3.1・6.9・6.10・8.2・9.2）。
 
 ### Integration Tests
 
 - **検体**（`status_images_specimen_tests.rs`）: 要件 12.4 の表の答えと、`areka-balloon` の面 0 で `onlinemarker.x` が 3、面 1 で 12 になること。
 - **通信の数**（`online_tests.rs`）: 重なりと、始まりの回数が減らないこと。起こしは、数を変えた後に呼ばれること（要件 3.3・3.4）。
-- **本体側の開閉**（`balloon_visibility_online_tests.rs`）: 規則の表の全部の行と、`\b[-1]` の後に開き直さないこと。通信中・進み具合・タグの字だけでは開かないこと（要件 3.5・5.2・7.5・9.7・10.7）。
+- **本体側の開閉**（`balloon_visibility_online_tests.rs`）: `show_trigger` の答え、規則の表の全部の行と、`\b[-1]` の後に開き直さないこと。通信中・進み具合・タグの字だけでは開かないこと（要件 3.5・5.2・7.5・9.7・10.7）。
+- **箱の変化の起こし**（`frame/status_marks_tests.rs`）: `forced` の間に箱へ字が出たら 1 回だけ起きること、値が替わらない次のフレームでは起きないこと、`forced` が偽なら起きないこと（要件 5.2・4.9）。
+- **actor を忘れる**（`actor_status_tests.rs`）: 窓が先に消えていても警告が出ず、面の覚えと時計が残らず、字は残ること。
 - **先読みの空回し**（`actor_status_tests.rs`）: 先渡しに `\![enter,onlinemode]` が在っても、合図の時刻まで状態が変わらないこと。
 - **トークの始まりの順**（`scope_cue_tests.rs`・`actor_status_tests.rs`）: 前の台詞の合図 → `TalkBegan` → 次の台詞の合図の順に当たること。「トークの終わり」が増えないこと。
 - **MCP と post**（`sstp_tests.rs`・`sstp_post_tests.rs`）: MCP の台本だけが `SstpShow` を持つこと。待つ列を通った台本でも同じこと（要件 8.8）。
-- **更新の道**（`procedure_tests.rs`・`progress_show_tests.rs`）: `file_started` がイベントより先に呼ばれること、対象の間で消えないこと、失敗・中断・スレッドの倒れで消えること（要件 7）。
+- **更新の道**（`procedure_tests.rs`・`progress_show_tests.rs`）: `file_started` がイベントより先に呼ばれること、対象の間で消えないこと、失敗・中断・スレッドの倒れで消えること。途中で別のゴーストへ替わったら、進み具合が出ず、そのゴーストの台本の字も残ること。同じゴーストの読み直しの後は次のファイルから出ること。SHIORI との往復が失敗した後も、次のファイルの字に替わること（要件 6.8・7）。
 - **受け取り手の表**: 4 行の見本で、13 の受け口のどれにも届かないこと（要件 11.3）。
 
 ### GPU と画素のテスト
 
 - `status_surface_tests.rs`・`status_line_tests.rs`: 右寄せ・下寄せ・切り取りの位置、絵の外が切れること、拡大率 1.5 での位置（要件 6.6・6.7・8.4・8.5・10.1〜10.3）。
-- `actor_status_present_tests.rs`: 当たりの判定が印の有無で変わらないこと、矢印と重なっても矢印を押せること、窓の子の並びが作る順に依らないこと、字の無いバルーンに印が出ること（要件 10.1・10.4・10.6）。
-- `dump_balloon_status_gpu_tests.rs`: `hide` の 4 通りの組で残る印と消える印、撮った後の画面の面が同じこと（要件 10.8〜10.11）。
+- `actor_status_present_tests.rs`: 当たりの判定が印の有無で変わらないこと、矢印と重なっても矢印を押せること、窓の子の並びが作る順に依らないこと、字の無いバルーンに印が出ること（要件 10.1・10.4・10.6）。装置の変化の後に、中身の同じ字と静止画も同じフレームで描き直すこと、動く印が 0 番に戻らないこと、作り直しが次のフレームでくり返されないこと（要件 3.1・6.8・8.2）。
+- `dump_balloon_layers_tests.rs`: 切られて何も残らない送り主の字（`sstpmessage.xr` が `x` より左）のバルーンで、待たずに答えが返ること。節が在って合成の前の面では待つこと（要件 10.8）。
+- `dump_balloon_status_gpu_tests.rs`: 隠れたバルーンに状態の印が写らないこと、 `hide` の 4 通りの組で残る印と消える印、撮った後の画面の面が同じこと（要件 10.8〜10.11）。
 
 ### E2E/UI Tests（実機・要件 12.5）
 
@@ -1230,6 +1274,9 @@ emo-text に新しいソースファイルを足す spec なので、実装す�
 5. 開いた本体側を台本が `\b[-1]` で隠したら、次のトークまで開き直さない。
 6. `\p[n]` や `\1` で切り替えただけで何も続かないスコープは、合図が無いことがあり、SSTP の印の対象にならないことがある。
 7. 更新の最後のファイルの後に台本が出した字は、更新が終わっても残す。
+8. SSTP の表示を出さない指定（`nodescript`）の台詞にマーカーの文字列が渡されたら、その文字列も `\![set,balloonmarker]` の字も出さない。文字列が渡されていなければ、タグの字は出す。
+9. 隠れたバルーンが、同じ SSTP の台詞の間にまた出たら、SSTP の印と送り主の字も出す。
+10. 隠れているバルーンを `dump_balloon` で撮った絵には、状態の印を写さない。
 
 **リスク**
 
