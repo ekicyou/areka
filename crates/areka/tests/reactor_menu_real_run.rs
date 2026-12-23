@@ -5,9 +5,11 @@
 //! 窓の列挙と前面の窓で確かめる。在る道は土台を本物にし、無い道は子の既定の
 //! `AREKA_REACTOR_RUNTIME=absent` のまま走る。
 //!
-//! 押す項目は根の最初の群でサブメニューの見出しの次に来る「シェル位置初期化」で、動作の記録は
-//! `reset_pos_menu_outcome`。WinUI3 のメニューでは左の列に乗せて開いたサブメニューの帯の下の行を押し、
-//! Win32 のメニューでは `MN_GETHMENU` で読んだ並びから下の矢印の回数を決めて Enter で選ぶ。
+//! 押す項目は見出し「位置を戻す」の下の「シェル位置初期化」で、動作の記録は `reset_pos_menu_outcome`。
+//! WinUI3 のメニューでは左の列を最後の行までなぞり、開いた見出しの数が検体で決まる数と合うときだけ、
+//! 「位置を戻す」の子のメニューの 1 行目を押す。1 段目の項目は押さない。数が違えば何も押さずに落ちる。
+//! Win32 のメニューでは `MN_GETHMENU` で読んだ並びから下の矢印の回数を決めて見出しへ動き、右の矢印で
+//! 開いた子のメニューの 1 行目を確かめてから Enter で選ぶ。
 //!
 //! 本物の窓を出し、クリックとキーを送るので、排他テストの机を持って回す。有効にするのは環境変数
 //! `AREKA_REACTOR_REAL_RUN`（空でない値）。未設定なら全部の試験が即 return する。
@@ -38,7 +40,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use bindings::{
     GetClassNameW, GetMenuItemCount, GetMenuStringW, GetSubMenu, GetWindowThreadProcessId, HMENU,
     HWND, MF_BYPOSITION, MN_GETHMENU, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, SendMessageW,
-    VK_ESCAPE,
+    VK_ESCAPE, VK_RIGHT,
 };
 use common::{handle_from_raw, lines_with, mouse, wait_new};
 use desktop::{
@@ -64,6 +66,13 @@ const OPENED: &str = "event=\"reactor_part_opened\"";
 const HELD: &str = "event=\"mouse_held_by_menu\"";
 const SHIORI_REQUEST: &str = "event=\"shiori_request\"";
 const MOUSE_PRESSES: [&str; 3] = ["id=OnMouseDown", "id=OnMouseUp", "id=OnMouseClick"];
+/// 検体 emo2 を空の根（`AREKA_ROOT` で渡す）で起こしたときに開く見出しの数（上から順に「シェル」
+/// 「バルーン」「位置を戻す」「情報」）。「ゴースト」「他のゴーストを呼ぶ」は一覧が空で、「置き場」は
+/// 子が 3 つとも選べないので開かない。
+const OPENING_HEADINGS: usize = 4;
+/// そのうち「位置を戻す」が上から何番目か（0 から）。
+const RESET_HEADING_AT: usize = 2;
+const PICKED_HEADING: &str = "位置を戻す";
 const PICKED_LABEL: &str = "シェル位置初期化";
 const PICKED_FRAME: &str = "frame=ResetPosition";
 const PICKED_ACTION: &str = "event=\"reset_pos_menu_outcome\"";
@@ -286,25 +295,25 @@ fn assert_picked_once(run: &Run, rec: &mut Records) {
     rec.add(format!("action {action}"));
 }
 
-/// 乗せた点の列で、最後のサブメニューの帯の下の行に落ちる点（帯の下で最初に何も開かなかった点の 1 刻み下）。
-/// 帯の下で何も開かない点が帯の行の 2.5 倍を越えて続いたときだけ決める（使えない見出しの 1 行を飛ばすため）。
-fn leaf_after_bands(samples: &[(i32, Option<[i32; 4]>)]) -> Option<i32> {
-    let step = samples.get(1)?.0 - samples[0].0;
-    let row = submenu_bands(samples)
-        .iter()
-        .map(|b| b.1 - b.0 + step)
-        .max()?;
-    let last = samples.iter().rposition(|s| s.1.is_some())?;
-    let after = &samples[last + 1..];
-    let first = after.first()?.0;
-    let span = after.last()?.0 - first;
-    (span * 2 > row * 5).then_some(first + step)
+/// 根をなぞって開いた見出しの帯から、「位置を戻す」に乗せる高さと、そこで開くはずの子のメニューの矩形を
+/// 決める。開いた見出しの数が検体で決まる数と違えば、どの行かを決められないので `None`。
+fn reset_heading(bands: &[(i32, i32, [i32; 4])]) -> Option<(i32, [i32; 4])> {
+    let &(top, bottom, sub) = bands.get(RESET_HEADING_AT)?;
+    (bands.len() == OPENING_HEADINGS).then_some(((top + bottom) / 2, sub))
 }
 
-/// 名前が `label` でサブメニューでない項目までの、下の矢印の回数（区切り線は飛ばす）。
+/// 2 行の子のメニューの 1 行目に落ちる点（上の余白より下で、2 行の境の中央より上）。
+/// 根のメニューに重なる点なら `None`。
+fn first_child_point(sub: [i32; 4], root: [i32; 4]) -> Option<(i32, i32)> {
+    let (x, y) = ((sub[0] + sub[2]) / 2, sub[1] + (sub[3] - sub[1]) / 3);
+    let on_root = (root[0]..root[2]).contains(&x) && (root[1]..root[3]).contains(&y);
+    (!on_root).then_some((x, y))
+}
+
+/// 名前が `label` の見出しまでの、下の矢印の回数（区切り線は飛ばす）。
 fn downs_to(entries: &[(String, bool)], label: &str) -> Option<usize> {
     let separator = |(label, sub): &(String, bool)| label.is_empty() && !sub;
-    let at = entries.iter().position(|e| e.0 == label && !e.1)?;
+    let at = entries.iter().position(|e| e.0 == label && e.1)?;
     Some(entries[..=at].iter().filter(|e| !separator(e)).count())
 }
 
@@ -314,7 +323,7 @@ fn level_of(line: &str) -> Option<&str> {
         .find(|w| ["ERROR", "WARN", "INFO", "DEBUG", "TRACE"].contains(w))
 }
 
-/// 出ている Win32 のメニューの根の項目（名前・子の有無）。区切り線は名前が空で子が無い。
+/// 出ている Win32 のメニューの 1 段の項目（名前・子の有無）。区切り線は名前が空で子が無い。
 fn win32_entries(menu: HMENU) -> Vec<(String, bool)> {
     // SAFETY: 値だけを返す照会。他プロセスの HMENU も同じ desktop の USER の物として読める。
     let count = unsafe { GetMenuItemCount(menu) }.max(0) as u32;
@@ -337,6 +346,14 @@ fn win32_entries(menu: HMENU) -> Vec<(String, bool)> {
             (String::from_utf16_lossy(&buf[..n]), sub)
         })
         .collect()
+}
+
+/// 出ているメニューの窓（クラス `#32768`）の項目。
+fn popup_entries(popup: &Win) -> Vec<(String, bool)> {
+    // SAFETY: popup はこの子のメニューの窓で、HMENU を問うだけ。引数は使わない。
+    let raw = unsafe { SendMessageW(popup.h, MN_GETHMENU as u32, 0, 0) };
+    assert_ne!(raw, 0, "メニューの窓から HMENU を読めない");
+    win32_entries(handle_from_raw(raw as *mut std::ffi::c_void))
 }
 
 #[test]
@@ -405,23 +422,33 @@ fn winui3_menu_opens_on_right_click_and_a_clicked_item_acts_once() {
             ));
         }
         samples.push((y, sub));
-        if leaf_after_bands(&samples).is_some() {
-            break;
-        }
     }
     let bands = submenu_bands(&samples);
     rec.add(format!("x={x} step={step} bands={bands:?}"));
-    assert!(
-        !bands.is_empty(),
-        "乗せてもサブメニューが 1 つも開かない。\n{}",
-        c.run.output()
-    );
-    let y = leaf_after_bands(&samples).unwrap_or_else(|| {
+    let (heading_y, sub) = reset_heading(&bands).unwrap_or_else(|| {
         panic!(
-            "サブメニューの見出しの下の行を決められない: {samples:?}\n{}",
+            "開いた見出しが {OPENING_HEADINGS} 個でないので、何も押さない: {bands:?}\n{}",
             c.run.output()
         )
     });
+    mouse(0, x, heading_y);
+    sleep(HOVER_GAP);
+    assert_eq!(
+        submenu(),
+        Some(sub),
+        "「{PICKED_HEADING}」に戻っても同じ子のメニューが開かないので、何も押さない。\n{}",
+        c.run.output()
+    );
+    let (x, y) = first_child_point(sub, r)
+        .unwrap_or_else(|| panic!("子のメニュー {sub:?} の 1 行目が根 {r:?} に重なる"));
+    mouse(0, x, y);
+    sleep(HOVER_GAP);
+    assert_eq!(
+        submenu(),
+        Some(sub),
+        "1 行目へ動く間に子のメニューが閉じたので、何も押さない。\n{}",
+        c.run.output()
+    );
     click(x, y);
     rec.add(format!("click=({x},{y})"));
     assert_picked_once(&c.run, &mut rec);
@@ -581,10 +608,7 @@ fn win32_fallback_puts_the_guide_first_and_a_chosen_item_acts_once() {
                 c.run.output()
             )
         });
-    // SAFETY: popup はこの子のメニューの窓で、HMENU を問うだけ。引数は使わない。
-    let raw = unsafe { SendMessageW(popup.h, MN_GETHMENU as u32, 0, 0) };
-    assert_ne!(raw, 0, "メニューの窓から HMENU を読めない");
-    let entries = win32_entries(handle_from_raw(raw as *mut std::ffi::c_void));
+    let entries = popup_entries(&popup);
     rec.add(fallback.clone());
     rec.add(format!(
         "entries={entries:?} shot={:?}",
@@ -600,8 +624,8 @@ fn win32_fallback_puts_the_guide_first_and_a_chosen_item_acts_once() {
         "fg={fg:#x} fg_is_menu_thread={}",
         thread_of(fg) == popup.tid
     ));
-    let downs = downs_to(&entries, PICKED_LABEL)
-        .unwrap_or_else(|| panic!("「{PICKED_LABEL}」が無い: {entries:?}"));
+    let downs = downs_to(&entries, PICKED_HEADING)
+        .unwrap_or_else(|| panic!("見出し「{PICKED_HEADING}」が無い: {entries:?}"));
     // メニューは押した点に開くので、カーソルが項目に乗ったままだと下の矢印の数え始めがずれる。
     park_cursor(trial_point().1);
     sleep(MENU_GAP);
@@ -613,8 +637,29 @@ fn win32_fallback_puts_the_guide_first_and_a_chosen_item_acts_once() {
     for _ in 0..downs {
         tap(VK_DOWN);
     }
+    tap(VK_RIGHT);
+    sleep(MENU_GAP);
+    let child = windows_of(c.run.pid())
+        .into_iter()
+        .find(|w| w.visible && w.class == MENU_CLASS && w.h != popup.h)
+        .unwrap_or_else(|| {
+            panic!(
+                "右の矢印で子のメニューが開かないので、何も選ばない。\n{}",
+                c.run.output()
+            )
+        });
+    let children = popup_entries(&child);
+    rec.add(format!(
+        "downs={downs} children={children:?} shot={:?}",
+        rec.shot("submenu", child.rect)
+    ));
+    assert!(
+        children
+            .first()
+            .is_some_and(|e| e.0 == PICKED_LABEL && !e.1),
+        "開いた子のメニューの 1 行目が「{PICKED_LABEL}」でないので、何も選ばない: {children:?}"
+    );
     tap(VK_RETURN);
-    rec.add(format!("downs={downs}"));
     assert_picked_once(&c.run, &mut rec);
     assert!(
         lines_with(&c.run, OPENED).is_empty(),
@@ -624,34 +669,69 @@ fn win32_fallback_puts_the_guide_first_and_a_chosen_item_acts_once() {
     c.end(&mut rec);
 }
 
+/// 検体の新しい並びをなぞった形の帯（1 行 4 点・見出しの間に開かない行が挟まる所がある）。
+fn swept(headings: &[(usize, i32)]) -> Vec<(i32, i32, [i32; 4])> {
+    let samples: Vec<_> = (0..13 * 4)
+        .map(|i| {
+            let sub = headings.iter().find(|(row, _)| *row == i / 4);
+            (
+                i as i32 * 10,
+                sub.map(|&(_, top)| [400, top, 600, top + 90]),
+            )
+        })
+        .collect();
+    submenu_bands(&samples)
+}
+
 #[test]
-fn leaf_after_bands_lands_one_step_below_the_last_heading() {
-    let a = Some([0, 0, 1, 1]);
-    let b = Some([0, 1, 1, 2]);
-    let samples: Vec<_> = [None, a, a, a, None, b, b, b]
-        .into_iter()
-        .chain([None; 9])
-        .enumerate()
-        .map(|(i, s)| (i as i32 * 10, s))
-        .collect();
-    assert_eq!(leaf_after_bands(&samples), Some(90));
-    assert_eq!(leaf_after_bands(&samples[..14]), None, "帯の下が短い");
-    assert_eq!(leaf_after_bands(&[(0, None), (10, None)]), None, "帯が無い");
-    let gap: Vec<_> = [a, a, None, None, None, b, b]
-        .into_iter()
-        .chain([None; 9])
-        .enumerate()
-        .map(|(i, s)| (i as i32 * 10, s))
-        .collect();
+fn the_reset_heading_is_the_third_of_exactly_four_opened_headings() {
+    // シェル・バルーン・位置を戻す・情報の行。
+    let all = [(3, 120), (4, 160), (5, 200), (10, 400)];
     assert_eq!(
-        leaf_after_bands(&gap),
-        Some(80),
-        "間の使えない見出しの行ではなく最後の帯の下"
+        reset_heading(&swept(&all)),
+        Some((215, [400, 200, 600, 290])),
+        "位置を戻すの行の中ほどと、そこで開いた子のメニュー"
     );
 }
 
 #[test]
-fn downs_count_items_up_to_the_named_leaf() {
+fn no_heading_is_chosen_unless_the_count_matches() {
+    assert_eq!(reset_heading(&swept(&[])), None);
+    assert_eq!(
+        reset_heading(&swept(&[(3, 120), (4, 160), (5, 200)])),
+        None,
+        "1 つ足りない"
+    );
+    assert_eq!(
+        reset_heading(&swept(&[(0, 0), (3, 120), (4, 160), (5, 200), (10, 400)])),
+        None,
+        "1 つ多い"
+    );
+    assert_eq!(
+        reset_heading(&swept(&[(3, 160), (4, 160), (5, 200), (10, 400)])),
+        None,
+        "隣り合う 2 つの見出しを見分けられない"
+    );
+}
+
+#[test]
+fn the_first_child_point_is_in_the_upper_row_and_never_on_the_root() {
+    let root = [100, 0, 420, 1300];
+    // 200% の実測の形（余白 26・1 行 78 の 2 行）と、行を 64 に詰めた形。
+    for (height, row) in [(208, 26..104), (180, 26..90)] {
+        let (x, y) = first_child_point([400, 1000, 600, 1000 + height], root).expect("押せる");
+        assert_eq!(x, 500);
+        assert!(row.contains(&(y - 1000)), "高さ {height}: {y}");
+    }
+    assert_eq!(
+        first_child_point([200, 1000, 400, 1208], root),
+        None,
+        "根のメニューに重なる点は押さない"
+    );
+}
+
+#[test]
+fn downs_count_items_up_to_the_named_heading() {
     let e = |label: &str, sub: bool| (label.to_owned(), sub);
     let menu = [
         e(GUIDE_LABEL, false),
@@ -660,16 +740,16 @@ fn downs_count_items_up_to_the_named_leaf() {
         e("交代モード", false),
         e("", false),
         e("シェル", true),
-        e(PICKED_LABEL, false),
+        e(PICKED_HEADING, true),
         e("終了", false),
     ];
     assert_eq!(
-        downs_to(&menu, PICKED_LABEL),
+        downs_to(&menu, PICKED_HEADING),
         Some(5),
-        "手前の項目は数え、区切り線は数えない"
+        "手前の行は数え、区切り線は数えない"
     );
-    assert_eq!(downs_to(&menu, "シェル"), None, "サブメニューは選ばない");
-    assert_eq!(downs_to(&menu, "説明書"), None);
+    assert_eq!(downs_to(&menu, "終了"), None, "項目は選ばない");
+    assert_eq!(downs_to(&menu, "置き場"), None);
 }
 
 #[test]

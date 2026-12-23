@@ -456,7 +456,7 @@ fn registering_before_the_wiring_warns_and_does_nothing() {
     assert!(!world.contains_non_send::<PendingSeatMenu>());
 }
 
-/// 結線の後に登記した枠は、枠の並び順の位置で写しに現れる。
+/// 結線の後に登記した枠は、枠の判別値の順の位置で写しに現れる。
 #[test]
 fn registering_after_the_wiring_places_the_frame_in_order() {
     let (mut world, _rx) = wired_world();
@@ -494,7 +494,7 @@ fn register_menu_poll_alone_adds_four_systems_without_wiring() {
     );
 }
 
-/// 結線した直後の登記の一覧は組込の 2 項目（情報・終了）だけで、枠の並び順に並ぶ。
+/// 結線した直後の登記の一覧は組込の 2 項目（情報・終了）だけで、枠の判別値の順に並ぶ。
 /// 余分な登記を足すと一覧に現れる（2 周テストが「前のゴーストの登記が残った」を見分ける前提）。
 #[test]
 fn registered_frames_after_wiring_are_the_two_builtin_items() {

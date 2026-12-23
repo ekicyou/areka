@@ -1,12 +1,13 @@
 //! メニューの計画。
 //!
 //! 登記の写し（枠と項目の列）と、照会で決まった項目名から、表示するメニューの構造
-//! ——枠の並び順・区切り線・1 回の表示の中で一意な識別子・アクセスキー `&` の写し——
+//! ——並びの表（[`super::layout`]）のとおりの行・区切り線・1 回の表示の中で一意な識別子・アクセスキー `&` の写し——
 //! を作る純粋な計算を置く。OS の API にも World にも触れない。
 
 use std::collections::HashMap;
 
 use super::captions::CaptionMap;
+use super::layout::{self, Row};
 use super::{Frame, ItemBody, MenuAction, MenuItem};
 
 /// 表示するメニューの 1 要素。閉包を持たないので値として比べられる。
@@ -25,7 +26,7 @@ pub(crate) enum PlanEntry {
         enabled: bool,
         children: Vec<PlanEntry>,
     },
-    /// 群の間の区切り線。
+    /// まとまりの間の区切り線。
     Separator,
 }
 
@@ -74,41 +75,47 @@ impl MenuPlan {
     }
 }
 
-/// 写しと項目名から計画を組み立てる。`snapshot` は既に [`Frame::ORDER`] 順であること。
+/// 写しと項目名から計画を組み立てる。並び・まとめの見出し・区切り線は [`layout`] の表が決め、
+/// `snapshot` の順は問わない（枠ごとに高々 1 つ）。
 pub(crate) fn build(snapshot: Vec<(Frame, MenuItem)>, captions: &CaptionMap) -> MenuPlan {
-    let mut plan = MenuPlan {
-        entries: Vec::new(),
-        actions: HashMap::new(),
-    };
+    let mut items: HashMap<Frame, MenuItem> = snapshot.into_iter().collect();
+    let mut entries: Vec<PlanEntry> = Vec::new();
+    let mut actions = HashMap::new();
     let mut next_id = 1;
-    let mut last_group = None;
-    for (frame, item) in snapshot {
-        let group = group_of(frame);
-        if last_group.is_some_and(|last| last != group) {
-            plan.entries.push(PlanEntry::Separator);
+    let mut row_of = |frame: Frame| {
+        let item = items.remove(&frame)?;
+        Some(convert(frame, item, captions, &mut next_id, &mut actions))
+    };
+    for section in layout::SECTIONS {
+        let rows: Vec<PlanEntry> = section
+            .iter()
+            .filter_map(|row| match row {
+                Row::Frame(frame) => row_of(*frame),
+                Row::Group(group) => {
+                    let children = group.frames.iter().filter_map(|f| row_of(*f)).collect();
+                    group_entry(group.label, children)
+                }
+            })
+            .collect();
+        if !entries.is_empty() && !rows.is_empty() {
+            entries.push(PlanEntry::Separator);
         }
-        last_group = Some(group);
-        let entry = convert(frame, item, captions, &mut next_id, &mut plan.actions);
-        plan.entries.push(entry);
+        entries.extend(rows);
     }
-    plan
+    MenuPlan { entries, actions }
 }
 
-/// 区切り線のための群。{①②③④⑤}{⑥⑦⑧⑨⑩}{⑩'⑪}{⑫⑬} の隣り合う非空の群の間に 1 本入れる。
-/// 空の群は間にあっても区切りを増やさない。
-fn group_of(frame: Frame) -> u8 {
-    match frame {
-        Frame::Ghost
-        | Frame::CallGhost
-        | Frame::GhostSwap
-        | Frame::Shell
-        | Frame::Balloon
-        | Frame::ResetPosition
-        | Frame::ResetBalloonPosition => 0,
-        Frame::Update | Frame::Install | Frame::RootAdd | Frame::RootFront | Frame::RootRemove => 1,
-        Frame::Settings | Frame::Info => 2,
-        Frame::Close | Frame::CloseAll => 3,
-    }
+/// まとめの見出し。子が無ければ出さず、選べる子が無ければ見出しも選べない。
+fn group_entry(label: &str, children: Vec<PlanEntry>) -> Option<PlanEntry> {
+    let enabled = children.iter().any(|child| match child {
+        PlanEntry::Item { enabled, .. } | PlanEntry::Submenu { enabled, .. } => *enabled,
+        PlanEntry::Separator => false,
+    });
+    (!children.is_empty()).then(|| PlanEntry::Submenu {
+        label: label.to_owned(),
+        enabled,
+        children,
+    })
 }
 
 /// 登記の 1 項目を計画の 1 要素へ写す。葉には識別子を払い出して動作を控え、サブメニューは

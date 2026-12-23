@@ -217,7 +217,7 @@ fn fixture() -> MenuPlan {
                     ..leaf("ゴースト")
                 },
             ),
-            (Frame::Shell, leaf("シェル")),
+            (Frame::GhostSwap, leaf("交代モード")),
             (Frame::Close, leaf("終了")),
         ],
         &CaptionMap::default(),

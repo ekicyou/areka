@@ -14,6 +14,9 @@ use crate::bindings::{
 };
 
 use super::*;
+use crate::menu::captions::CaptionMap;
+use crate::menu::layout::layout_tests::{FULL_OUTLINE, full_snapshot};
+use crate::menu::plan;
 
 fn item(id: u32, label: &str, enabled: bool, checked: bool) -> PlanEntry {
     PlanEntry::Item {
@@ -120,4 +123,33 @@ fn build_copies_order_ids_flags_and_labels_into_the_hmenu() {
     // 無効な見出しは灰色で、子が無くても子メニューを開く項目のままである。
     let disabled_heading = state(*menu, 5);
     assert!(has(disabled_heading, MF_POPUP) && has(disabled_heading, MF_GRAYED));
+}
+
+/// 読み戻したメニューの姿。項目は「番号 名前」、見出しは「名前 ▸」、子は字下げ。
+fn outline(menu: HMENU, indent: &str, out: &mut Vec<String>) {
+    for pos in 0..count(menu) {
+        // SAFETY: `state` と同じ（有効なメニュー・子メニューが無い位置には null が返る）。
+        let child = unsafe { GetSubMenu(menu, pos) };
+        let label = label_at(menu, pos as u32);
+        if !child.is_null() {
+            out.push(format!("{indent}{label} ▸"));
+            outline(child, &format!("{indent}  "), out);
+        } else if has(state(menu, pos as u32), MF_SEPARATOR) {
+            out.push(format!("{indent}──"));
+        } else {
+            out.push(format!("{indent}{} {label}", id_at(menu, pos)));
+        }
+    }
+}
+
+/// 全部の枠の計画が、並び・見出し・区切り線・項目名のどれも変わらずに載る。
+#[test]
+fn the_full_menu_reads_back_in_the_same_layout() {
+    let plan = plan::build(full_snapshot(), &CaptionMap::default());
+
+    let menu = build(&plan.entries).expect("the menu builds");
+
+    let mut shown = Vec::new();
+    outline(*menu, "", &mut shown);
+    assert_eq!(shown, FULL_OUTLINE);
 }

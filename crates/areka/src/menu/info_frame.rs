@@ -14,7 +14,7 @@ use super::{
 };
 use crate::reactor::ReactorDesk;
 
-/// ⑪「情報」の供給関数。スコープを見ない。
+/// 「情報」の供給関数。スコープを見ない。
 pub(crate) fn info_item(world: &World, ctx: &MenuContext) -> MenuItem {
     let [(readme_id, readme_label), (version_id, version_label)] = INFO_CHILD_CAPTIONS;
     MenuItem {

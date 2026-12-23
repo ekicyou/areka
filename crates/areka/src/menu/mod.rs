@@ -1,6 +1,6 @@
 //! 右クリックメニュー。
 //!
-//! このファイルは登記の口を持つ: 枠 16 種とその並び（[`Frame::ORDER`]）、登記の単位
+//! このファイルは登記の口を持つ: 枠 16 種（[`Frame::ALL`]）、登記の単位
 //! （[`MenuItem`]）、枠ごとに 1 つだけ持つ供給関数（[`Supplier`]）、登記・取り消し・写しの
 //! 取得（[`MenuRegistry`]）。列挙・切替・インストール・更新の各枠はメニュー本体を
 //! 触らず、自分の枠へ供給関数を登記して項目を足している（登記者は `*_frame.rs`）。
@@ -8,7 +8,7 @@
 //! プロセスに 1 つの [`MenuDesk`] が持つ（メニューは 1 枚ずつ開く）。
 //! 起動時の結線（[`wire_menu`]）と、本体が自分で登記する 2 項目（情報・終了）もここに置く。
 //!
-//! 配下の module は役割ごとに分かれる: [`plan`]（構造の計算）・[`captions`]（項目名と
+//! 配下の module は役割ごとに分かれる: [`layout`]（並びの表）・[`plan`]（構造の計算）・[`captions`]（項目名と
 //! 表示可否の照会）・[`trigger`]（引き金と表示の段取り）・[`win32`]（OS 表示）・
 //! [`ghost_frame`]（「ゴースト」枠の供給関数）・
 //! [`call_ghost_frame`]（「他のゴーストを呼ぶ」枠の供給関数）・
@@ -31,6 +31,7 @@ pub(crate) mod ghost_frame;
 pub(crate) mod ghost_swap_frame;
 pub(crate) mod info_frame;
 pub(crate) mod install_frame;
+mod layout;
 pub(crate) mod plan;
 pub(crate) mod reactor_show;
 pub(crate) mod readme_load;
@@ -70,46 +71,46 @@ pub(crate) const VERSION_INFO_WINDOW: TextWindowId = TextWindowId(0);
 /// 説明書の窓の鍵。
 pub(crate) const README_WINDOW: TextWindowId = TextWindowId(1);
 
-/// メニューの枠。宣言順がそのまま並び順（①・①'・①''・②〜⑩・⑩'・⑪〜⑬）で、判別値を登記の添字に使う。
+/// メニューの枠。判別値を登記の添字に使う。画面の並びは [`layout`] が決める。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Frame {
-    /// ① ゴースト
+    /// ゴースト
     Ghost,
-    /// ①' 他のゴーストを呼ぶ
+    /// 他のゴーストを呼ぶ
     CallGhost,
-    /// ①'' 交代モード
+    /// 交代モード
     GhostSwap,
-    /// ② シェル
+    /// シェル
     Shell,
-    /// ③ バルーン
+    /// バルーン
     Balloon,
-    /// ④ シェル位置初期化
+    /// シェル位置初期化
     ResetPosition,
-    /// ⑤ バルーン位置初期化
+    /// バルーン位置初期化
     ResetBalloonPosition,
-    /// ⑥ ネットワーク更新
+    /// ネットワーク更新
     Update,
-    /// ⑦ インストール
+    /// インストール
     Install,
-    /// ⑧ 置き場を追加
+    /// 置き場を追加
     RootAdd,
-    /// ⑨ 置き場を先頭へ
+    /// 置き場を先頭へ
     RootFront,
-    /// ⑩ 置き場を外す
+    /// 置き場を外す
     RootRemove,
-    /// ⑩' 設定…
+    /// 設定…
     Settings,
-    /// ⑪ 情報
+    /// 情報
     Info,
-    /// ⑫ 終了
+    /// 終了
     Close,
-    /// ⑬ すべて終了
+    /// すべて終了
     CloseAll,
 }
 
 impl Frame {
-    /// 枠の並び順。並びを決める場所はここだけで、写しも計画もこの順に従う。
-    pub(crate) const ORDER: [Frame; 16] = [
+    /// 全部の枠（判別値の順）。画面の並びの意味は持たない。
+    pub(crate) const ALL: [Frame; 16] = [
         Frame::Ghost,
         Frame::CallGhost,
         Frame::GhostSwap,
@@ -170,7 +171,7 @@ pub(crate) enum ItemBody {
 /// ゴーストを起こすたびに `MenuWiring` は新品になるので、登記は起こすたびにやり直す。
 #[derive(Default)]
 pub(crate) struct MenuRegistry {
-    slots: [Option<Supplier>; Frame::ORDER.len()],
+    slots: [Option<Supplier>; Frame::ALL.len()],
 }
 
 impl MenuRegistry {
@@ -192,9 +193,9 @@ impl MenuRegistry {
         self.slots[frame as usize] = None;
     }
 
-    /// 登記のある枠だけを [`Frame::ORDER`] の順に、供給関数をその場で呼んで返す。
+    /// 登記のある枠だけを [`Frame::ALL`] の順に、供給関数をその場で呼んで返す。
     pub(crate) fn snapshot(&self, world: &World, ctx: &MenuContext) -> Vec<(Frame, MenuItem)> {
-        Frame::ORDER
+        Frame::ALL
             .iter()
             .filter_map(|&frame| {
                 let supplier = self.slots[frame as usize].as_ref()?;
@@ -203,10 +204,10 @@ impl MenuRegistry {
             .collect()
     }
 
-    /// 登記のある枠を [`Frame::ORDER`] の順に返す（テスト専用の読み口・供給関数は呼ばない）。
+    /// 登記のある枠を [`Frame::ALL`] の順に返す（テスト専用の読み口・供給関数は呼ばない）。
     #[cfg(test)]
     pub(crate) fn registered_frames(&self) -> Vec<Frame> {
-        Frame::ORDER
+        Frame::ALL
             .into_iter()
             .filter(|&frame| self.slots[frame as usize].is_some())
             .collect()
@@ -462,7 +463,7 @@ pub(crate) fn register(world: &mut World, frame: Frame, supplier: Supplier) {
     wiring.0.registry.register(frame, supplier);
 }
 
-/// ⑫「終了」の供給関数。常に選べる。
+/// 「終了」の供給関数。常に選べる。
 fn close_item(_world: &World, _ctx: &MenuContext) -> MenuItem {
     MenuItem {
         label: captions::default_label(Frame::Close).to_string(),
