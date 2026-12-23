@@ -404,3 +404,12 @@ Windows で確かめる（SSP は要らない）:
 検証の指摘 1（解いた・置き換えた見張りの知らせが届く）は、`WatchSpec::order` と席の「今の見張りの表」で直した。
 
 メタデータ `windows-default` 0.102.0 には、`ReadDirectoryChangesExW`・`GetFileInformationByHandleEx`・`FileRemoteProtocolInfo` の名前が在る。`WaitForMultipleObjects`・`GetOverlappedResult`・`FILE_NOTIFY_INFORMATION` は、より長い名前の末尾として在る（文字列の置き場を分け合う形）。関数として引けるかは、束縛を作るときに確かめる。
+
+### 後から `main` に入った設計との突き合わせ（2026-12-23・`88c884c`）
+
+タスク分解の後に、同じウェーブの 12 本が `main` に入った。見張りと分け合う所は次のとおりで、設計とタスクを先の決めに合わせた。
+
+- `timer-raise-directives`: 降ろす理由の型 `Restart` と `take_down` の引数を分け合う。この設計が独自に決めていた理由の見分けは、更新より読み直しを先に見ていた。`network-update-canon-order` の着地の後は更新を取り違えるので、順を直した。
+- `mcp-shiori-query`・`audit-app-leftovers`: 同じ関数を触る。順と置き場を設計の表に書いた。
+- `ukadoc-catalog-refresh`: 台帳の 4 項目の持ち主を本 spec とする。要件 9.6 と合う。
+- `script-impact-tiers`: `\![execute,filewatch]` を「高」に置き、止めずに実行して記録する。見張りの動きは変わらない。

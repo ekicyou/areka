@@ -116,6 +116,11 @@ graph LR
 
 | 設計 | 従うこと |
 |---|---|
+| `timer-raise-directives` | 実行系を降ろす理由の型 `Restart`（6 つの値）と `Restart::of`、`take_down` が理由を引数で受ける形を決めている。本 spec は同じ型と同じ引数を使い、2 つ目の理由を作らない。先に着地した側がこの型を置く。見張りを解くのは実行系を止める前、予約の片付けは止めた後なので、呼ぶ所は重ならない。受け口の数は、着地の順に数え直す |
+| `network-update-canon-order` | 更新の読み直しも読み直しの窓口を通り、`carries_shell_state` が真になる。このため理由は、`boot_event` を先に見て更新かどうかを決める |
+| `audit-app-leftovers` | `take_down` と `rebuild_runtime_in_place` の「止めて測る」手順を 1 つの部品にまとめる。見張りを解く呼び出しは、その部品の前に置く |
+| `script-impact-tiers` | 始めるタグの段は「高」、解くタグの段は「低」である。止めずに実行して記録するだけなので、見張りの側は何も足さない。先に着地していれば、段の表に 2 つのタグの行が在ることを確かめる |
+| `mcp-shiori-query` | `EventId::PassThru` の腕を送出の檻に足し、`actor.rs` の 25 行を `actor_sstp.rs` へ移す。先に着地していれば、檻と一緒にその腕も `actor_egress.rs` へ移す |
 | `key-press-event`・`tasktray-balloon` | 許す名前の表は `events_allowed.rs` へ移る。本 spec の名前は表を通らないので、行を足さない |
 | `shiori-capability-notify` | `EventId` に種類を足したら、`host_complete_tests.rs` の全種類の `match` に腕を 1 つ足す（先に着地していれば） |
 | `sakura-time-critical` | `\t` の区間で止めるのはマウスのイベントだけなので、見張りのイベントに判定を足さない |
@@ -186,7 +191,7 @@ crates/areka/src/session_tests/file_watch_session_tests.rs # タグから返事�
 | `crates/areka-runtime/src/script_restriction.rs` | 122 | `\![execute,filewatch,…]` の行を `enforced: true` にする |
 | `crates/areka-session/src/runtime_boot.rs` | 238 → 246 | 受け口を列の末尾に足し、受信端を `file_watch::line::hold` へ渡す |
 | `crates/areka-session/src/switch_seat.rs`・`ghost_call_progress.rs`・`lib.rs` | 各 +1〜2 | `other_ghost_line` の `bind`・`register` の隣で同じ口を呼ぶ |
-| `crates/areka-session/src/ghost_switch_boot.rs` | 469 → 480 | `take_down` に引数 `reason: ReleaseReason` を足し、頭で見張りを解く |
+| `crates/areka-session/src/ghost_switch_boot.rs` | 469 → 480 | `take_down` に引数 `restart: Restart` を足し（`timer-raise-directives` と分け合う 1 つの引数）、頭で見張りを解く |
 | `crates/areka-session/src/ghost_session_runtime.rs` | 218 → 220 | `split_runtime` の直後に見張りを解く |
 | `crates/areka-session/src/ghost_seats_shutdown.rs` | 163 → 165 | `take_seats_for_exit` の頭で見張りのスレッドへ終わりを頼む（待たない） |
 | `crates/areka-session/Cargo.toml` | — | `areka-file-watch` |
@@ -593,7 +598,7 @@ pub enum RefusedReason { NotAuthorized, Invalid }
 
 ```rust
 /// 席の項目を捨て、見張りを解き、取っ手が閉じるのを `REPLY_LIMIT` まで待つ（見張りのスレッドが無ければ何もしない）。
-pub(crate) fn release(world: &mut World, seat: GhostSeatId, reason: ReleaseReason);
+pub(crate) fn release(world: &mut World, seat: GhostSeatId, restart: Restart);
 /// アプリの終わり: 待たずに見張りのスレッドを止める。以後の `Start` は捨てて記録する。
 pub(crate) fn shut_down(world: &mut World);
 
@@ -619,15 +624,17 @@ impl FileWatchCloser {
 ```rust
 pub(crate) enum WatchFate { Release, CarryOver }
 /// 降ろす理由から、見張りを解くか引き継ぐかを決める。決めるのはこの関数だけ。
-pub(crate) fn fate_of(reason: ReleaseReason) -> WatchFate;
+pub(crate) fn fate_of(restart: Restart) -> WatchFate;
 ```
 
-理由は `switch_to` が 1 か所で決める。`carries_shell_state` が真なら `ReloadGhost`、予約に `boot_event` が在れば `NetworkUpdate`、ほかは `Switch` とする。`switch_to_default` は `Fallback`、`rebuild_runtime_in_place` は `ReloadShiori` を渡す。
+理由の型は `timer-raise-directives` の `Restart { Update, ShioriOnly, ReloadGhost, SameGhost, Switch, FallBack }` を使う。`switch_to` は `Restart::of` の答えを渡し、`switch_to_default` は `FallBack`、`rebuild_runtime_in_place` は `ShioriOnly` を渡す。`Restart::of` は、`boot_event` が在れば `Update`、次に `carries_shell_state` が真なら `ReloadGhost`、次に同じフォルダなら `SameGhost`、ほかは `Switch` とする。逆の順に見ると、`network-update-canon-order` の着地の後に、更新が読み直しと取り違えられる。`fate_of` は 6 つの値を全部書き、`_` を置かない。
+
+`areka-file-watch` は `Restart` を知らないので、`desk.rs` が記録用の `ReleaseReason` に写して渡す（`SameGhost` は `Switch` にする）。
 
 | | 結果 1: SSP も解く（仮の答え） | 結果 2: SSP は更新の後も見張りを続ける |
 |---|---|---|
-| `fate_of`（`file_watch/fate.rs`） | どの理由でも `Release` | `NetworkUpdate` だけ `CarryOver` にする |
-| 席の項目（`file_watch/line.rs`・`desk.rs`） | 無し | `CarriedWatches`（パスの文字列・`--async`・待ち時間の列）を足す。`release` が `CarryOver` のとき、席の「今の見張りの表」から指定を写して置き（閉じ終わりが間に合わなくても残る）、`bind` が取り出して、新しい持ち主の番号で `Start` を頼む。`Fallback` の `release` と `forget` が捨てる |
+| `fate_of`（`file_watch/fate.rs`） | どの理由でも `Release` | `Update` だけ `CarryOver` にする |
+| 席の項目（`file_watch/line.rs`・`desk.rs`） | 無し | `CarriedWatches`（パスの文字列・`--async`・待ち時間の列）を足す。`release` が `CarryOver` のとき、席の「今の見張りの表」から指定を写して置き（閉じ終わりが間に合わなくても残る）、`bind` が取り出して、新しい持ち主の番号で `Start` を頼む。`FallBack` の `release` と `forget` が捨てる |
 | 取っ手 | 閉じる | 同じように閉じる。引き継ぐのは指定だけ |
 | パス | — | 台本の文字列から新しい master を基準に組み直す（同梱のゴーストは更新で場所が変わることがある） |
 | 起こし直しの間の変化 | 捨てる | 捨てる（始め直した時点を知らせない・要件 1.9） |
