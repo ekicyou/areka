@@ -35,8 +35,7 @@ const LIMIT_RANGE: &str = "1〜9999999999 の整数";
 const HEADING_LOG: &str = "記録";
 const LABEL_KEEP_DAYS: &str = "記録を残す日数";
 const UNIT_DAYS: &str = "日";
-const KEEP_DAYS_TAKE_EFFECT: &str =
-    "日数を減らすと、次の起動か日付が変わったときに、古いログが消えます。";
+const KEEP_DAYS_TAKE_EFFECT: &str = "日数を減らすと、次の起動か翌日に古いログが消えます。";
 const ON: &str = "入";
 const OFF: &str = "切";
 const PERCENT: &str = "%";

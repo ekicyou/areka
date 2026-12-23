@@ -158,7 +158,7 @@ fn pages_headings_items_follow_the_map() {
     assert_eq!(log.heading, "記録");
     assert_eq!(
         log.notes,
-        ["日数を減らすと、次の起動か日付が変わったときに、古いログが消えます。"]
+        ["日数を減らすと、次の起動か翌日に古いログが消えます。"]
     );
     assert_eq!(
         log.items,

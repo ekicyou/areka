@@ -495,7 +495,7 @@ pub(crate) fn written_outside(seat: GhostSeatId, days: u64) -> SettingsWritten;
 
 #### settings model と apply
 - 「詳しい設定」の 2 つ目の見出しとして「記録」を足す。項目は `SettingId(6)`、題名「記録を残す日数」、単位「日」、部品は `SettingControl::Integer`。
-- 項目の注は、今ある `LIMIT_RANGE`（1〜9999999999 の整数）。見出しの下の注は「日数を減らすと、次の起動か日付が変わったときに、古いログが消えます。」。文の終わりは、今ある `LIMITS_TAKE_EFFECT` にそろえる。
+- 項目の注は、今ある `LIMIT_RANGE`（1〜9999999999 の整数）。見出しの下の注は「日数を減らすと、次の起動か翌日に古いログが消えます。」。文の終わりは、今ある `LIMITS_TAKE_EFFECT` にそろえる。
 - 検査は今ある `check_limit` を使う。範囲の外なら、今の道がそのまま欄を元の値へ戻す。
 - `SettingsView` に `keep_days` を足し、`describe` が `log_keep::shown()` を入れる。
 
