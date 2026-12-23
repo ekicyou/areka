@@ -354,3 +354,145 @@ MSVC が要る物は、設計では仮の答えと「外れたら直す所」を
 - **Aka は 2 フレーム目から命令が減る。** 1 体だけで回しても、命令は 210 → 146 → 138 → 130、BeginDynamicComposite は 3 → 2 → 1 → 0 と減った。Midori は 220 と 3 のままだった。`5308152` ではどちらも毎フレーム同じ数だった。DynamicComposite の描き先を、中身が変わらない間は描き直さない作りになったと読める（コードでは確かめていない）。描く側（`puppet-d3d11-draw`）は、DynamicComposite の描き先のテクスチャをフレームをまたいで保つ必要がある。
 - 共有バッファの deform の値の合計が、`5308152` と大きく違った（Aka の 1 フレーム目で 74,182 と 4,978）。deform の中身の決まりが変わった見込みである（コードでは確かめていない）。
 - Requirement 14 の表の数は 1 フレーム目の値として `b406be4` でも合うが、2 フレーム目から後の数はモデルによって変わる。照合は 1 フレーム目で行う。
+
+## 10. 設計の段の調査と決定（2026-12-23）
+
+設計（`design.md`）を書くときに調べたことと、決めた理由を残す。調べた場所は 9 節と同じ Linux のコンテナ（g++ 13.3・Clang 18・Boost 1.90.0）で、**MSVC では何も動かしていない。** 上流のソースはリポジトリの外の作業用のフォルダに置き、リポジトリへは写していない。使ったスキルは `kiro-spec-design`（調査は full）と `japanese-writing` である。
+
+### 10.1 要約
+
+- **Feature**: `nicxlive-rs`
+- **Discovery Scope**: Complex Integration（新しいクレート 2 つ・C++ のビルド・外部のライブラリの包み）
+- **Key Findings**:
+  - 上流（`b406be4`）はスレッドに縛られている。時計がスレッドごとの変数で、別のスレッドからの Tick は例外になる。排他は「実行時を 1 つのスレッドに縛る」形しか作れない。
+  - shim の S2（`unity_native.cpp` の取り込み）で、メモリからの読み込み・パーツの番号・片方の軸の更新が全部作れた。5 つのモデルで、ファイルからの読み込みと同じ結果になった。
+  - 2 つと 3 つの Renderer は、180 フレーム・パラメータを動かしながらでも、1 体だけのときと 1 桁も違わなかった。ただし、同じスレッドで実行時を終えて作り直すと、時計を入れ直さない限り最初のフレームから値が狂う。
+
+### 10.2 調べたこと
+
+#### 上流のスレッドごとの変数
+
+- **Context**: 9.2 の 4（排他の作り方）を決めるため。
+- **Sources**: `core/timing.cpp` 13〜16 行（`gTimeFunc`・`gCurrentTime`・`gLastTime`・`gDeltaTime` が `thread_local`）・`core/nodes/node.cpp` 35 行（`g_takenUUIDs`）・`core/texture_loading.cpp` 12〜13 行・`core/unity_native.cpp` 549〜556 行（`njgRuntimeInit` は初期化済みなら何もしない）。
+- **Findings**:
+  - `njgRuntimeInit` は、呼んだスレッドにだけ時計の関数を入れる。別のスレッドで `njgTickPuppet` を呼ぶと `std::bad_function_call` が投げられた（実行して確認）。上流の `njgTickPuppet` は例外を受けない。
+  - `njgRuntimeTerm` の後、別のスレッドで `njgRuntimeInit` から始めると、30 フレームが元のスレッドのときと同じ値になった。
+  - 同じスレッドで `njgRuntimeTerm` → `njgRuntimeInit` と進むと、`gLastTime` が前の実行時の値のまま残り、最初の Tick の経過秒が負になる。180 フレームの全部で deform が違った（相対の差は最大 124 倍）。`njgRuntimeInit` の直後に `inUpdate` を 1 回呼ぶと、180 フレームが同じ値に戻った。
+- **Implications**: 実行時は 1 つのスレッドが持つ。型を `!Send` にし、別のスレッドでの生成は誤りで断る。shim の `nicx_runtime_init` は `inUpdate` を呼ぶ。
+
+#### S2 の試し（`unity_native.cpp` を取り込んだ翻訳単位）
+
+- **Context**: 9.2 の 3・6・10・12。
+- **Sources**: 作業用のフォルダの試しのプログラム（`unity_native.cpp` を `#include` し、`njgLoadPuppet` の後半を写したメモリからの読み込みを足した物）。上流の 68 本（`unity_native.cpp` を除く）の静的ライブラリとリンクした。
+- **Findings**:
+  - コンパイルとリンクが通った（g++・11 秒）。`gPuppets`・`gRenderers`・`RendererCtx::backend`・`ensurePuppetTextures`・`applyTextureCommands` に届く。
+  - 5 つのモデルで、ファイルからの読み込みとメモリからの読み込みが、パーツの表・命令の数・頂点と deform の値の合計まで同じだった。
+  - 命令ごとのパーツ: DrawPart は全部（Aka 92・Midori 97・Arch-chan 39）、相手がパーツの ApplyMask も全部（28・30・1）で、`backend->queue[i]` の `PartDrawPacket::node` からノードを引けた。番号はパーツの表に全部在った。
+  - パーツの表: Aka 79・Midori 84・Arch-chan 33・`ada-static` 1・`empty08` 0。UUID が 0 の物と重なる物は無い。Arch-chan には同じ名前のパーツが 6 組在る。別々に読んだ 2 回で、番号は同じだった。
+  - 壊れた入力: 先頭の 12 バイトだけ・半分に切った Aka・空のどれも例外になった。半分に切った Aka は `std::exception` でない型が投げられた。shim は全部の型を受ける必要がある。
+  - Puppet を後始末した Renderer に、もう一度読み込めた。Puppet の無い Renderer は 0 件の命令を返した。
+- **Implications**: S2 を選ぶ。メモリからの読み込みの手順が上流とずれたら、ファイルからの読み込みと比べるテストが見つける。
+
+#### 2 体・3 体・交互の進め方
+
+- **Sources**: 同じ試しのプログラム。構成は設計のとおり（`-O2 -DNDEBUG`・18 本に `-ffp-contract=off -fno-fast-math`）。
+- **Findings**:
+  - Renderer 2 つ（Aka と Midori）で、15 フレームごとにパラメータを最小と最大へ動かしながら 180 フレーム進めた。Aka の命令の数・頂点と deform の値の合計は、1 体だけのときと全フレームで同じだった。時計が 1 フレームに 2 回進むことは、結果を変えなかった。
+  - Renderer 3 つ（Aka・Midori・Aka）でも同じだった。テクスチャの作成と解放の数は、ホストごとに合った（84・89・84）。
+  - フレームを交互に進めても（A の開始 → B の開始 → A の Tick → B の Tick → A の取り出し → B の取り出し）、命令の数と値は同じだった。ただし、取り出しのときの viewport は最後に開始した Renderer の物になる。shim は Tick と取り出しの前に、描き先と viewport を入れ直す。
+  - 共有バッファの頂点の数は、プロセスの全部の Renderer の合計になる（Aka を 2 つの Renderer に読むと 6,878）。要件 14 の表の「頂点」は、Renderer が 1 つのときの値である。
+- **Implications**: 2 体以上は Puppet ごとに Renderer を作る形で成り立つ。2 体の照合のテストは、命令ごとの値で比べる。
+
+#### パラメータとテクスチャの呼び返し
+
+- **Findings**:
+  - 最大 1 のパラメータに 6 を入れると、`value` は 6 のまま、Tick の後の `latestInternal` も 6 だった。更新だけでは `latestInternal` は変わらない。
+  - `Parameter::value` の x だけを書くと、y は元のままだった。
+  - 物理のドライバは `value` を書き換える。120 回の Tick で、Aka は 34 件のうち 16 件、Arch-chan は 19 件のうち 4 件が、ホストが触っていないのに変わった。安全な API は値を控えない。
+  - 作成の呼び返しの `format` はいつも `channels` と同じ（1・3・4）、ミップはいつも 1 だった。Aka は 84 回の作成（モデル 76・フレームの描き先 2・DynamicComposite の描き先 3 とステンシル 3）で、更新は 82 回（フレームの描き先のほか全部）。
+  - Arch-chan は、DrawPart の 39 件のうち 36 件で emissive か bump の枠にもハンドルが入る（brief の「実のハンドルは albedo だけ」は Aka と Midori の話である）。
+  - ホストが n 回目から 0 を返すと、読み込みは成功のまま、フレームの描き先は 0、DynamicComposite の描き先は上流の内部の番号（85・86 など）になった。上流の統計は、失敗したフレームの描き先も作成に数えた（ホストが作った 10 に対して 12）。
+- **Implications**: ホストの失敗の後は後始末だけを受ける。統計は安全な API が自分で数える。
+
+#### `NDEBUG` と最適化
+
+- **Sources**: 上流の `assert(` は 31 か所、`NDEBUG` の分岐は 84 か所。上流の Release は CMake の既定で `NDEBUG` を定義する。
+- **Findings**: 最適化なし（`-O0`）は、68 本のビルドが 4 コアで 86 秒・ライブラリが 208 MB、Midori の読み込み 2 回と 4 フレームが 12.0 秒だった。`-O1` は 60 MB・2.1 秒、`-O2 -DNDEBUG` はビルド 123 秒・57 MB・1.1 秒だった。`-O1`（`NDEBUG` なし）と `-O2 -DNDEBUG` で、5 つのモデルの数と deform の値の合計は同じだった。
+- **Implications**: `NDEBUG` をいつも定義し、cargo の最適化が 0 のときも C++ は `-O2`（`/O2`）にする。
+
+#### shim の構造体と bindgen
+
+- **Sources**: 下書きのヘッダー（`design.md` の Supporting References）。Clang 18 の `--target`（`x86_64-unknown-linux-gnu`・`x86_64-pc-windows-msvc`・`aarch64-pc-windows-msvc`・`i686-pc-windows-msvc`）と `bindgen-cli` 0.73.2。
+- **Findings**:
+  - 欄を `int32_t`・`uint32_t`・`uint64_t`・`float` だけにすると、4 つの的で大きさが同じになり（`NicxCommand` 544・`NicxPartPacket` 264 など）、`-Wpadded` が何も出さなかった。
+  - bindgen の出力は 4 つの的で 1 字違わず同じだった（488 行・`rustfmt --check` を通る）。出力には、大きさ・整列・欄ごとの位置を定数の式で比べる照合が入る。
+  - マクロの定数は `u32` になる。結果の型を `uint32_t` にすると、定数と型がそろう。
+- **Implications**: 束縛は 1 つのファイルで 4 つの的に使える。1,000 行の見張りにも掛からない。
+
+#### Boost の範囲
+
+- **Findings**:
+
+  | 決め方 | 本数 | 大きさ | gzip |
+  |---|---|---|---|
+  | g++ が読んだヘッダーだけ | 708 | 4.1 MB | 0.51 MB |
+  | `#include` と文字列の中のパスを条件によらず全部たどった集まり | 1,215 | 14.4 MB | — |
+  | 上の 2 つの和 | 1,269 | 14.5 MB | — |
+  | 全部たどって届いたヘッダーの在るフォルダと直下のファイル（34 フォルダ・27 ファイル） | 3,270 | 28.1 MB | 2.87 MB |
+
+  - 全部たどる走査は、g++ が実際に読んだヘッダーのうち 54 本を拾えなかった（マクロで組み立てる `#include`。MPL の前処理済みのヘッダーなど）。ファイル単位の範囲は、走査だけでは決められない。
+  - フォルダの単位では、g++ が読んだ 23 フォルダは、全部たどった 34 フォルダに含まれる。34 フォルダには `winapi`・`system`・`predef` など、Windows の分岐で読まれうる物が入る。
+  - 同梱の相対パスは最長 73 字である。
+  - 出どころは `https://github.com/boostorg/boost/releases/download/boost-1.90.0/boost-1.90.0-b2-nodocs.tar.xz`（51,942,532 バイト・SHA-256 `9e6bee9ab529fb2b0733049692d57d10a72202af085e553539a05b4204211a6f`）。
+- **Implications**: フォルダの単位を選ぶ。範囲の決め方がコンパイラに依らない。
+
+#### 上流の同梱物とライセンス
+
+- **Findings**: `core/licenses/` に 16 のファイルが在る（D の実行時と Phobos から写した部分が 14＝Boost Software License 1.0、inmath＝MIT、nijilive＝BSD-2-Clause）。`core/imagefmt/LICENSE.imagefmt` は BSD-2-Clause（Tero Hänninen）。stb_image は MIT かパブリックドメイン。SPDX の式は `MIT AND BSD-2-Clause AND BSL-1.0` で足りる見込みである（`phobos-locale-case.txt` が触れる Unicode の表の条件は、実装で全文を読んで確かめる）。
+- **Findings**: Windows では、`core/compat/default_random.cpp` が `bcrypt` を `GetProcAddress` で引き、`core/unity_native.cpp` が `#pragma comment(lib, "Psapi.lib")` を持つ。ASCII でないバイトを含むソースは 28 本である。上流は `<source_location>`・`<span>`・`<bit>`・`<concepts>` を使う。
+
+#### テスト用のモデルの出どころ
+
+- **Sources**: `Inochi2D/inochi2d`（`08aa172c65b2f908aa8393301ce6fa85415da4d7`）・`Speykious/arch-chan`（`ed43dcf7e88d56f79d2e42fecb084bf6923f44e0`）・`Inochi2D/example-models`（`cd95dd00ddff63b1f7d2b84a19914c3c70d05945`）。
+- **Findings**:
+  - `empty08.inx` と `ada-static.inx` は `Inochi2D/inochi2d` の `examples/` に在る。リポジトリの `LICENSE` は BSD-2-Clause（Inochi2D Project・Kitsunebi Games）である。`examples/` に、絵のライセンスの別記は見つからなかった。
+  - `Arch Chan Model.inp` は `Speykious/arch-chan` の `Inochi2D/` に在る。README と `LICENSE.md` が CC0 1.0 と書く。
+  - 3 つとも取り寄せて読み、要件 14 の表の数（1 フレーム目）と同じだった。バイト数と SHA-256 は `design.md` の ModelShelf の表に書いた。
+  - Aka と Midori は、コミットを固定した URL（`media.githubusercontent.com/media/Inochi2D/example-models/<コミット>/<名前>`）でも同じバイト数で取れる。
+  - Arch-chan と Aka は、2 フレーム目から命令が減る（Arch-chan は 49 → 39）。表の照合は 1 フレーム目で行う。
+
+#### `cc` と `libz-sys`
+
+- **Findings**: `cc`（1.13.0 が `Cargo.lock` に在る・最新は 1.15.0）は `compile_intermediates`・`objects`・`static_crt`・`cargo_debug` を持つ。コンパイラの呼び出しの行は、環境変数 `CC_ENABLE_DEBUG_OUTPUT` か `cargo_debug` のときだけ出る。`libz-sys` 1.1.33 は機能 `static` で zlib をソースからビルドし、`cargo:include` を出す（`DEP_Z_INCLUDE`）。MSVC の的ではいつもソースからビルドする。
+- **Implications**: 浮動小数点の指定が要る 18 本は別の `cc::Build` で中間のファイルまで作り、もう 1 つの `cc::Build` に足して、静的ライブラリを 1 つにする。AVX2 の検査のために、`build.rs` が自分で指定の行を出す。
+
+### 10.3 形の比べ
+
+| 案 | 中身 | 良い点 | 悪い点 | 結果 |
+|---|---|---|---|---|
+| 排他 A: スレッドに縛る | 型を `!Send` にし、持ち主のスレッドを 1 つに限る | 上流のスレッドごとの変数と合う。錠を待たない | Renderer をスレッドの間で動かせない | 採る |
+| 排他 B: プロセスの錠 | 型を `Send` にし、どの口も錠を取る | スレッドの間で動かせる | 上流の時計がスレッドごとなので、動かした先で Tick が例外になる | 採らない |
+| Puppet を Renderer が持つ | `load_*` が `&mut Puppet` を返す | 後始末の順を破れない。総称の引数が Puppet に広がらない | Puppet を別の値として持てない | 採る |
+| Puppet を独立した値にする | Renderer と共有の持ち主を使う | 要件の文の「Puppet を返す」に字のとおり合う | Renderer が先に手放された Puppet の状態が増える | 採らない |
+| インデックスを 1 本の列へ写す | shim が 1 フレームぶんを写し、命令は位置と数で指す | 構造体にポインタが要らない。寿命が命令の窓と同じになる | 毎フレーム約 62 KB（Midori）を写す | 採る |
+| インデックスをポインタのまま渡す | 構造体に `uint64_t` でポインタを入れる | 写さない | 寿命が上流のメッシュに依る | 採らない |
+| パーツの番号を UUID にする | 上流のノードの UUID をそのまま出す | 討議の決定のとおり。モデルを作る道具の番号と同じ | UUID の無いノードは読み直しで変わる | 採る（未決の事項 5） |
+| zlib を `libz-sys` で引く | cargo の依存 | 同じ zlib をほかのクレートと 1 つにできる（`links = "z"`） | 依存が 1 つ増える | 採る |
+| zlib を同梱する | ソースを `vendor/` に置く | 依存が増えない | 同梱とライセンスの式が増える | 採らない |
+
+### 10.4 リスクと手当て
+
+- MSVC の 3 つの的でビルドできるかが未検証である。タスクの先頭で測り、通らなければ止めて報告する（`design.md` の M1・M2）。
+- 上流は版を付けずに速く動く。コミットを上げる手順と、3 つの検査（ソースの一覧・メモリからの読み込みとファイルからの読み込みの比べ・モデルの数）で差を見つける。
+- 取り寄せ先（GitHub の配信）が消えると、モデルを使うテストが回らない。SHA-256 はリポジトリに在るので、別の置き場へ移せる。
+- リポジトリが約 31 MB 増える（Boost 28.1 MB・nicxlive 2.5 MB）。
+- 壊れたモデルは C++ の解析器が読む。例外は shim が受けるが、上流の中の記憶の誤りは防げない。
+
+### 10.5 参照（設計の段で足した物）
+
+- 上流 `b406be421253b13792c6d5b8e4af2347d5fc9931`: `core/timing.cpp`・`core/render/common.cpp`・`core/render/command_emitter.cpp`・`core/render/commands.hpp`・`core/render/part_draw_packet.hpp`・`core/math/veca.hpp`・`core/math/mat4.hpp`・`core/puppet.cpp`・`core/nodes/node.cpp`・`fmt/fmt.hpp`・`core/fmt/binfmt.hpp`・`cmake/NicxliveCommon.cmake`・`cmake/NicxliveImagefmt.cmake`・`core/licenses/`。
+- https://github.com/Inochi2D/inochi2d （`examples/empty08.inx`・`examples/ada-static.inx`・BSD-2-Clause）
+- https://github.com/Speykious/arch-chan （`Inochi2D/Arch Chan Model.inp`・CC0 1.0）
+- https://github.com/Inochi2D/example-models （`Aka.inx`・`Midori.inx`・CC BY 4.0）
+- https://github.com/boostorg/boost/releases/tag/boost-1.90.0 （`boost-1.90.0-b2-nodocs.tar.xz`）
+- crates.io: `cc` 1.15.0・`libz-sys` 1.1.33・`bindgen-cli` 0.73.2（2026-12-23）
