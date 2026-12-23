@@ -162,6 +162,7 @@ crates/
 │   ├── zorder_apply.rs                  # 指令の型、指令と値を台帳へ当てて記録する関数、記録の本文（約 270 行・大半は zorder_drain.rs から移す）
 │   ├── zorder_apply_tests.rs            # 置き換えの記録のテスト
 │   ├── zorder_share.rs                  # 錠つきの台帳 ZOrderShare（約 50 行）
+│   ├── zorder_share_tests.rs            # 毎フレームの相と錠の結合テスト
 │   ├── zorder_property.rs               # 速い住み場所 ZOrderPropertyHome と登録の 1 件（約 80 行）
 │   └── zorder_property_tests.rs         # 本物の番人を通す読み書きのテスト
 ├── areka-ghost/src/
@@ -207,6 +208,8 @@ crates/
 - `areka/src/tick_gate_config_producers_tests.rs:206`: 次のフレームを起こす所として `zorder_property.rs` を足す。
 - 相を呼ぶテスト（`areka-runtime` の `frame/zorder_*_tests.rs`・`zorder_wiring_tests.rs`・`zorder_cue_tests.rs`・`balloon_visibility_phase_zorder_chain_tests.rs`・`frame/osuwari_follow_beside_tests.rs`、本体の `runtime_tests/`、`areka-input/src/balloon_test_support.rs`、`areka-session/src/runtime_boot_tests.rs`）: 線の代わりに `ZOrderShare` を使う。`zorder_drain_test_support.rs` に「指令を当ててから相を回す」関数を 1 つ置く。
 - 「窓が無い間は取り出さない」を見る 2 本（`zorder_drain_tests.rs` の `holds_directives_while_the_window_registry_is_absent`・`applies_held_directives_in_arrival_order_once_windows_exist`）は、「窓が無い間も台帳には入り、公開はしない」「窓が出たら届いた順の並びで公開する」に替える。
+- 速い住み場所の偽物を持つ `areka-sylphya/src/fast_tests.rs`・`guardian_tests.rs`・`areka-ghost/src/prop_get_sink_tests.rs`: `write_text` の誤りの型を合わせる。
+- 台帳へ書くテストの口 `zorder_ledger_mut`（`areka` の `runtime_tests/` の 3 ファイルが使う）: `ZOrderShare` を通して書く形へ替える。
 - 記録の出口を見張る `this_phase_emits_no_records_of_its_own`（`zorder_drain_tests.rs`）の対象に `zorder_apply.rs` を足す。足さないと、移した関数が見張りから外れる。
 - `zorder_cue_tests.rs` の `disconnected_receiver_is_recorded_and_does_not_panic` は、線が無くなって起こらない場合になるので消す。起こす順を見るテストが探す字面 `self.tx.send(` は `share.with(` に替える。
 - `zorder_wiring_tests.rs:296` は、descript の組を据えるのが `boot_runtime` の呼び出しより前に在ることを見る形へ替える。
@@ -557,7 +560,7 @@ SHIORI の `SetProperty` では、値の先頭の空白が届く前に落ちる�
 1. 本物の番人と `ZOrderPropertyHome`: 名前の大小、書いた直後の読み、断られた後の読み、warn の件数と水準、断られたときに次のフレームを起こさないこと（3.7、3.8、5.3、5.4）。
 2. 起動の直後: SHIORI の接続の中から `SetProperty` 相当の書き込みを行い、失われずに読めること。descript の組が先に据わっていること（2.7）。
 3. 台本の順: 書きの列を遅くした起動で、「プロパティ → タグ」「タグ → プロパティ」「プロパティ → `\![get,property]`」の結果を見る。待つ処理を外すと赤になることを確かめる（4.6、5.4）。
-4. 毎フレームの相: 窓が無い間の書き込みが、窓が出たフレームで公開されること。同じ値をもう一度書いても、wintf の適用が操作 0 件になること（2.6、2.7）。後者は wintf の既存の道具で `plan_chain_ops` の結果を見る。
+4. 毎フレームの相: 窓が無い間の書き込みが、窓が出たフレームで公開されること。同じ値をもう一度書いても、wintf の適用が操作 0 件になること（2.6、2.7）。後者は、wintf の公開の `apply_zorder_chain` を回し、2 回目の適用の記録が「変化なし」（`NoChange`）であることを見る（手本は `areka-placement/src/zorder_chain_tail_order_tests.rs:141`）。シェルの切り替えのテストは `frame/zorder_descript_tests.rs` に置く。切り替えの処理が `frame` の外から見えないためである。
 5. 4 つの読みと 3 つの書きが同じ結果になること、別の席の設定が変わらないこと、読み取りだけの走りでも書けること、MCP のほかの層が断られること（2.8、5.1、5.2、5.6、5.9）。
 6. 錠: 2 本のスレッドから書き込みと読みをくり返す間に相を回し、終わること。読んだ値がいつも書かれた値のどれかであること（5.7）。
 7. MCP の答えと `areka-tools.md` の表の突き合わせ（6.5）。
@@ -581,13 +584,13 @@ SSP で空文字列を書いたときに descript の組も外れるかは、確
 
 1. 上の 2 つを測る。
 2. 台帳の `WrittenForm`・`replace_all` と、値の読みと書式。操作の引数が変わるので、`areka-runtime` の 2 つの呼び手（`zorder_drain.rs`・`zorder_descript.rs`）と、台帳を直に組むテストも同じ変更で直す。
-3. `ZOrderShare` への持ち替え。この段ではプロパティはまだ無く、今のタグのテストが通ることを確かめる。
+3. `ZOrderShare` への持ち替え（先に台帳を共有し、次にタグの線を無くす）。この段ではプロパティはまだ無く、今のタグのテストが通ることを確かめる。
 4. sylphya の行・誤りの型と、提供しないことのテストの置き換え（同じ変更で行わないと赤になる）。
 5. 起動の直後の登録と、台本の順。
 6. SHIORI と MCP の答え。
 7. 文書と結合テスト、実機の確かめ。
 
-3 と 4 は触るファイルが重ならないので、2 の後に並べて進められる。
+3 と 4 は触るファイルが重ならないが、4 は 3 の途中でコンパイルできない crate のテストを使うので、同じ作業場所では並べない。
 
 ## 決めたこと
 
