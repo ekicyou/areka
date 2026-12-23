@@ -43,6 +43,7 @@
 - 的のビルドの CI（`.github/workflows/nicxlive-targets.yml`）。
 - 上流の動きを確かめた記録（要件 13 の 7 項目）と、その結果を書いたクレートの文書。
 - 公開の段・ライセンスの検査・手順書・`release` スキル・steering（`tech.md`・`structure.md`）・根の `README.md` の「前提」・全体テストへの、2 クレートを足すぶんの直し。
+- `/kiro-complete` の手順（`kiro-complete/SKILL.md`・`workflow.md`）の、PR の使い回しと CI の緑待ちの足し。`tracing` の受け手の見張りの例外の 1 件。
 
 ### Out of Boundary
 
@@ -164,7 +165,7 @@ graph TB
 | zlib | `libz-sys` 1.1（機能 `static`・既定の機能なし） | 上流の PNG の読み書きが使う zlib | `DEP_Z_INCLUDE` で `zlib.h` の置き場を受け取る。新しい依存 |
 | 生の束縛 | `bindgen-cli` 0.73.2（作り直す人だけ） | `nicx_shim.h` から `src/raw.rs` を作る | ビルドでは回さない。版は道具の中に固定する |
 | 安全な API | Rust 2024・`thiserror` 2・`tracing` 0.1 | 誤りの型とログ | どちらもワークスペースの表に在る |
-| 道具 | PowerShell 7 | 同梱の照合・束縛の作り直し・モデルの取り寄せ | Windows と Linux の両方で動く書き方にする |
+| 道具 | PowerShell 7 | 同梱の照合・束縛の作り直し・モデルの取り寄せ | Windows と Linux の両方で動く書き方にする。クラウドの Linux のセッションで回すときは、環境の準備で `pwsh` を入れる |
 | CI | GitHub Actions（`windows-2025-vs2026`・`ubuntu-24.04`） | 4 つの的のビルドとテスト | PR で走る初めての workflow |
 
 ### MSVC で測る値（タスクの先頭で測る）
@@ -172,7 +173,7 @@ graph TB
 | # | 測る値 | 仮の答え | 外れたときに直す所 |
 |---|---|---|---|
 | M1 | 3 つの的で 68 本と shim がコンパイルとリンクを通るか | 通る | `build.rs` の指定を足す。それでも通らなければ、先へ進まずに的・誤りの文・試した直し方を報告する |
-| M2 | `unity_native.cpp` を取り込んだ shim の翻訳単位が MSVC で通るか | 通る | shim の側の書き方を直す。通らなければ S3 に替える（shim の作りが変わる。「未決の事項」1） |
+| M2 | `unity_native.cpp` を取り込んだ shim の翻訳単位が MSVC で通るか | 通る | shim の側の書き方を直す。通らなければ S3 に替える（shim の作りが変わる。「設計の討議で決めたこと」1） |
 | M3 | MSVC が読む Boost のヘッダーが、同梱の 34 フォルダに収まるか | 収まる | 足りないフォルダを足し、照合の表を作り直す |
 | M4 | shim の構造体の配置が 4 つの的で同じか | 同じ（Clang の MSVC 互換の配置で確認） | 欄の型か詰め物を直す。食い違いは `static_assert` がビルドを止める |
 | M5 | C++ のビルドの時間（x64 の机・`-j 4`） | 2〜4 分（Linux の 4 コアで 123 秒） | 最適化を `/O1` に下げる。公開前の確認の制限（30 分）を延ばす |
@@ -189,7 +190,7 @@ M1 と M2 が外れると spec が止まるか shim の作りが変わる。ほ�
 安全な API を作る前に、3 つの的のビルドとリンクを確かめる。タスクは次の順に並べる。
 
 1. 上流の最新のコミットを確かめる。`b406be4` から進んでいれば、差（ビルドするソース・依存・C API・shim が頼る名前）を確かめてから固定する。
-2. 同梱（VendorTree）・`build.rs`・最小の shim（`nicx_shim_abi_version` と `nicx_layout`）・的のビルドの CI を作り、PR の CI で 3 つの MSVC の的と Linux のビルドとリンクを通す（M1〜M7）。通らなければ、ここで止めて報告する。
+2. 同梱（VendorTree）・`build.rs`・最小の shim（`nicx_shim_abi_version` と `nicx_layout`）・的のビルドの CI を作る。3 つの MSVC の的（動的な CRT と静的な CRT）は、まず開発者の PC でビルドとリンクを通す（M1〜M7。x64 の机から ARM64 と i686 をクロスコンパイルする）。Linux と、CI の機械でしか測れない物（`windows-2025-vs2026` と `windows-latest` の道具・M9）は、ワークツリーのブランチを push して下書きの PR を 1 つ開き、的のビルドの CI で回す。通らなければ、ここで止めて報告する。
 3. shim の全部と生の束縛を作り、`nicxlive-sys` のテストを 4 つの的で通す。
 4. 安全な API（RuntimeGate → HostBridge → Renderer → Puppet → Frame）を作る。
 5. モデルの置き場と取り寄せ、数の照合と 2 体の照合のテストを作る（M8）。
@@ -237,7 +238,7 @@ crates/nicxlive/
 │   ├── log.rs                  # ログの呼び返しの中継と tracing への出力
 │   ├── host.rs                 # TextureHost・TextureDesc・TextureHandle・TextureStats・HostBridge（中継）
 │   ├── renderer.rs             # Renderer・RendererConfig・フレームの状態・命令の窓
-│   ├── puppet.rs               # Puppet・パラメータの表・パーツの表・拡大率と平行移動
+│   ├── puppet.rs               # Puppet の実体（非公開）・PuppetRef・PuppetMut・パラメータの表・パーツの表・拡大率と平行移動
 │   └── frame.rs                # Frame・Command・DrawPart・MaskDraw・DynamicPass・SharedBuffer・OwnedFrame
 └── tests/
     ├── puppet.rs               # 入口（#[path] の mod の宣言だけ）
@@ -284,6 +285,8 @@ tools/
 - `.kiro/steering/tech.md` — 「crates.io への公開」（出すクレートと版の 4 行）・「Testing」（PR で走る CI がこの 1 つであることと、走る条件・新しい段）・「Required Tools」（C++ のビルドの道具）。
 - `.kiro/steering/structure.md` — 2 クレートと `vendors/puppet_models/` の項を足す。
 - `README.md`（根）の「前提」 — Visual Studio の C++ のビルドの道具（MSVC・C++20）が要ることを書く。
+- `.claude/skills/kiro-complete/SKILL.md`・`.kiro/steering/workflow.md` — PR の使い回しと、PR の CI の緑を待ってからマージする手順を足す（TargetCi の Implementation Notes）。
+- `crates/log-capture-kit/tests/with_default_guard_test.rs` — 例外の表に `crates/nicxlive/tests/puppet/log_test.rs` の 1 件を理由つきで足し、件数の定数を直す。
 
 ## System Flows
 
@@ -359,7 +362,7 @@ stateDiagram-v2
 ```
 
 - `Free` から `Owned` へ移るときに `nicx_runtime_init` を呼び、ログの呼び返しを設定する。`Owned` から `Free` へ移るときにログの呼び返しを外し、`nicx_runtime_term` を呼ぶ。
-- 後始末の順は、Renderer の中で Puppet の後始末 → Renderer の破棄、最後の Renderer の後で実行時の終了になる。Puppet を Renderer が持つので、利用者はこの順を破るコードを書けない。
+- 後始末の順は、Renderer の中で Puppet の後始末 → Renderer の破棄、最後の Renderer の後で実行時の終了になる。Puppet の実体は Renderer の非公開の欄に在り、利用者には借用の読み口（`PuppetRef`・`PuppetMut`）だけを渡す。読み口を入れ替えても指す先は入れ替わらないので、利用者はこの順を破るコードを書けない。
 
 ## Requirements Traceability
 
@@ -388,7 +391,7 @@ stateDiagram-v2
 | 5.14, 5.15, 5.16 | 生の束縛 | RawBindings | `src/raw.rs`・ヘッダーの指紋・`tools/nicxlive-bindings.ps1` | — |
 | 6.1, 6.12 | Renderer の生成 | Renderer・RuntimeGate | `Renderer::new` | 実行時の持ち主 |
 | 6.2, 6.3, 6.4, 6.5 | 読み込み | Renderer・Puppet | `load_file`・`load_bytes` | — |
-| 6.6, 6.7, 6.9 | 後始末の順 | Renderer・RuntimeGate・HostBridge | `Drop`・`close` | 実行時の持ち主 |
+| 6.6, 6.7, 6.9, 6.13 | 後始末の順と `close` | Renderer・RuntimeGate・HostBridge | `Drop`・`close` | 実行時の持ち主 |
 | 6.8 | プロセス全体の排他 | RuntimeGate | `!Send`・持ち主のスレッド | 実行時の持ち主 |
 | 6.10, 6.11 | Renderer と Puppet の数 | Renderer | `Renderer::new`・`load_*` | — |
 | 7.1, 7.2, 7.12 | パラメータの表 | Puppet | `params`・`param_key` | — |
@@ -405,11 +408,13 @@ stateDiagram-v2
 | 9.10, 9.11 | 意味づけをしない | Frame | `DrawPart::blend_mode`（`i32`） | — |
 | 10.1, 10.7 | 命令のパーツの番号 | Shim・Frame | `NicxPartPacket::part_id`・`DrawPart::part_id` | — |
 | 10.2, 10.3, 10.4, 10.5, 10.6 | パーツの表 | Puppet・Shim | `parts`・`part_name`・`nicx_puppet_part_info` | — |
+| 10.8 | UUID の無いノードの番号の文書 | CrateDocs | `nicxlive/src/lib.rs` と `PartId` の文書 | — |
 | 11.1, 11.2, 11.3, 11.4, 11.8 | ホストへの頼み | HostBridge・CrateDocs | `TextureHost` | 1 フレームの流れ |
 | 11.5, 11.10 | ホストの失敗 | HostBridge・Renderer | `Error::Host`・`Error::Poisoned` | Renderer のフレームの状態 |
 | 11.6, 11.7 | panic と呼び直し | HostBridge・RuntimeGate | `catch_unwind`・`Error::Reentrant` | 1 フレームの流れ |
 | 11.9 | 統計 | HostBridge | `texture_stats`・`close` | — |
 | 12.1, 12.2, 12.3 | 誤りの型 | ErrorLog | `Error` | — |
+| 12.8 | 例外の後は後始末だけ受ける | Renderer・ErrorLog | `Error::Exception`・`Error::Poisoned` | Renderer のフレームの状態 |
 | 12.4, 12.5, 12.6, 12.7 | ログ | ErrorLog・Shim | `nicx_set_log_callback`・`nicx_last_error_message`・`tracing` の出所 `nicxlive::native` | — |
 | 13.1, 13.2, 13.3, 13.4 | 上流の動きの確かめ | UpstreamFacts | 「上流の動き」の表・`upstream_facts_test` | — |
 | 14.1, 14.2, 14.3, 14.4, 14.5, 14.6 | 数の照合 | ModelShelf・テスト | `model_count_test`・`host_test` | — |
@@ -420,6 +425,7 @@ stateDiagram-v2
 | 15.1, 15.2, 15.3, 15.4, 15.5, 15.10, 15.11 | CI のジョブ | TargetCi | ジョブの表 | — |
 | 15.6, 15.7, 15.8, 15.9 | CI のきっかけと権限 | TargetCi | `on:`・`permissions:` | — |
 | 15.12 | 方針の文書 | CrateDocs | `tech.md` の Testing | — |
+| 15.13, 15.14 | 完了の手順（PR の使い回しと緑待ち） | TargetCi | `kiro-complete/SKILL.md`・`workflow.md` | — |
 | 16.1, 16.2, 16.3, 16.4, 16.5, 16.12 | 公開前の確認の道具 | PublishStage | `tools/crates-io.ps1` の `$PUBLISH` と較正の見本 | — |
 | 16.6, 16.7 | 公開の段 | PublishStage | `.github/workflows/crates-io.yml` | M9 |
 | 16.8, 16.13, 16.14 | 最初の版 | PublishStage | `doc/crates-io-publish.md` | — |
@@ -440,17 +446,17 @@ stateDiagram-v2
 | Shim | nicxlive-sys | nicxlive の口を C の形で出し直す | 5.1〜5.13, 7.5, 7.11, 10.1〜10.7, 12.5 | `unity_native.cpp` (P0) | Service, State |
 | RawBindings | nicxlive-sys | shim の口の Rust の宣言と、ヘッダーとの食い違いの検査 | 5.7〜5.9, 5.14〜5.16 | Shim (P0)・bindgen (P1) | Service |
 | RuntimeGate | nicxlive | 実行時の持ち主のスレッド・呼び直しの検知・後回しの後始末 | 6.1, 6.7, 6.8, 8.7, 11.7 | RawBindings (P0) | State |
-| Renderer | nicxlive | Renderer の寿命・フレームの状態・命令の窓 | 6.1〜6.12, 8.1〜8.9, 9.9 | RuntimeGate (P0)・HostBridge (P0) | Service, State |
+| Renderer | nicxlive | Renderer の寿命・フレームの状態・命令の窓 | 6.1〜6.13, 8.1〜8.9, 9.9, 12.8 | RuntimeGate (P0)・HostBridge (P0) | Service, State |
 | Puppet | nicxlive | パラメータの表と更新・パーツの表 | 7.1〜7.12, 8.10, 10.2〜10.6 | RawBindings (P0) | Service |
 | Frame | nicxlive | 命令と共有バッファの読み口 | 8.6, 8.9, 9.1〜9.8, 9.10, 9.11, 10.1 | RawBindings (P0) | Service |
 | HostBridge | nicxlive | テクスチャの呼び返しを利用者のホストへ中継する | 11.1〜11.10, 6.9 | RuntimeGate (P0) | Service, State |
-| ErrorLog | nicxlive | 誤りの型とログ | 12.1〜12.7 | `thiserror` (P0)・`tracing` (P0) | Service |
+| ErrorLog | nicxlive | 誤りの型とログ | 12.1〜12.8 | `thiserror` (P0)・`tracing` (P0) | Service |
 | UpstreamFacts | 文書とテスト | 上流の動きの確かめと記録 | 13.1〜13.4 | Shim (P0) | — |
 | ModelShelf | リポジトリ | テスト用のモデルの一覧・文書・取り寄せ | 14.7〜14.15 | GitHub の配信 (P1) | Batch |
-| TargetCi | CI | 4 つの的のビルドとテスト | 15.1〜15.12, 3.10, 4.7 | GitHub Actions (P0) | Batch |
+| TargetCi | CI | 4 つの的のビルドとテスト | 15.1〜15.14, 3.10, 4.7 | GitHub Actions (P0) | Batch |
 | PublishStage | 道具と文書 | crates.io の公開の段に 2 クレートを足す | 16.1〜16.14 | `tools/crates-io.ps1` (P0) | Batch |
 | LicenseSet | 道具と文書 | ライセンスの全文と検査の設定 | 17.1〜17.9 | `cargo deny`・`cargo about` (P0) | — |
-| CrateDocs | 文書 | README とクレートの文書 | 2.2, 2.10, 3.2, 4.6, 15.12, 17.7, 18.1〜18.7 | — | — |
+| CrateDocs | 文書 | README とクレートの文書 | 2.2, 2.10, 3.2, 4.6, 10.8, 15.12, 17.7, 18.1〜18.7 | — | — |
 
 要件 1.1〜1.3・1.5〜1.8 は File Structure Plan と Allowed Dependencies（と `manifest_test`）が、14.1〜14.6・14.16〜14.18 は Testing Strategy のテストが受ける。部品ごとの対応は Requirements Traceability の表に在る。
 
@@ -492,7 +498,7 @@ stateDiagram-v2
 **Implementation Notes**
 
 - Integration: `vendor/.gitattributes` に `* -text` を置き、根の `* text=auto eol=lf` がバイトを変えないようにする。Boost は改行が LF の tar の書庫から取る（zip は CRLF である）。
-- Risks: リポジトリが約 31 MB 増える（「未決の事項」3）。MSVC が 34 フォルダの外のヘッダーを読むと分かったら、範囲の決め方に測った一覧を足す（M3）。
+- Risks: リポジトリが約 31 MB 増える（「設計の討議で決めたこと」3）。MSVC が 34 フォルダの外のヘッダーを読むと分かったら、範囲の決め方に測った一覧を足す（M3）。
 
 #### BuildScript
 
@@ -659,11 +665,11 @@ pub struct Renderer<H: TextureHost + 'static> { /* !Send・!Sync */ }
 
 impl<H: TextureHost + 'static> Renderer<H> {
     pub fn new(config: RendererConfig, host: H) -> Result<Self>;
-    pub fn load_file(&mut self, path: impl AsRef<std::path::Path>) -> Result<&mut Puppet>;
-    pub fn load_bytes(&mut self, bytes: &[u8]) -> Result<&mut Puppet>;
+    pub fn load_file(&mut self, path: impl AsRef<std::path::Path>) -> Result<PuppetMut<'_>>;
+    pub fn load_bytes(&mut self, bytes: &[u8]) -> Result<PuppetMut<'_>>;
     pub fn unload(&mut self) -> Result<()>;
-    pub fn puppet(&self) -> Option<&Puppet>;
-    pub fn puppet_mut(&mut self) -> Option<&mut Puppet>;
+    pub fn puppet(&self) -> Option<PuppetRef<'_>>;
+    pub fn puppet_mut(&mut self) -> Option<PuppetMut<'_>>;
     pub fn begin_frame(&mut self, viewport_width: u32, viewport_height: u32) -> Result<()>;
     pub fn tick(&mut self, delta_seconds: f64) -> Result<()>;
     pub fn with_commands<R>(&mut self, f: impl FnOnce(&Frame<'_>, &mut H) -> R) -> Result<R>;
@@ -674,18 +680,27 @@ impl<H: TextureHost + 'static> Renderer<H> {
     pub fn close(self) -> Result<(H, TextureStats)>;
 }
 
-pub struct Puppet { /* !Send・!Sync。Renderer が持つ */ }
+/// Renderer が持つ Puppet の、読むだけの借用。実体は Renderer の非公開の欄に在る。
+#[derive(Clone, Copy)]
+pub struct PuppetRef<'a> { /* !Send・!Sync */ }
 
-impl Puppet {
-    pub fn params(&self) -> &[ParamInfo];
+impl<'a> PuppetRef<'a> {
+    pub fn params(&self) -> &'a [ParamInfo];
     pub fn param_key(&self, name: &str) -> Result<ParamKey>;
+    pub fn value(&self, key: ParamKey) -> Result<ParamState>;
+    pub fn parts(&self) -> &'a [PartInfo];
+    pub fn part_name(&self, id: PartId) -> Option<&'a str>;
+}
+
+/// Renderer が持つ Puppet の、書ける借用。
+pub struct PuppetMut<'a> { /* !Send・!Sync */ }
+
+impl<'a> PuppetMut<'a> {
+    pub fn as_ref(&self) -> PuppetRef<'_>;
     pub fn set(&mut self, key: ParamKey, value: ParamValue) -> Result<()>;
     pub fn set_x(&mut self, key: ParamKey, x: f32) -> Result<()>;
     pub fn set_y(&mut self, key: ParamKey, y: f32) -> Result<()>;
     pub fn set_by_name(&mut self, name: &str, value: ParamValue) -> Result<()>;
-    pub fn value(&self, key: ParamKey) -> Result<ParamState>;
-    pub fn parts(&self) -> &[PartInfo];
-    pub fn part_name(&self, id: PartId) -> Option<&str>;
     pub fn set_scale(&mut self, sx: f32, sy: f32) -> Result<()>;
     pub fn set_translation(&mut self, tx: f32, ty: f32) -> Result<()>;
 }
@@ -722,14 +737,14 @@ pub trait TextureHost {
 
 **Implementation Notes**
 
-- Risks: 要件 6.8 の「順に並べる」形ではなく「断る」形である（「未決の事項」2）。上流の時計がスレッドごとの変数なので、生きている Renderer をほかのスレッドから使う形は作れない。
+- Risks: 別のスレッドからの生成は、並べて待たせずに誤りで断る（要件 6.8・「設計の討議で決めたこと」2）。上流の時計がスレッドごとの変数なので、生きている Renderer をほかのスレッドから使う形は作れない。下流は、プロセスの全部のパペットを 1 本のスレッドで読んで進める。別のスレッドで描くときは `OwnedFrame` を送る。
 
 #### Renderer
 
 | Field | Detail |
 |-------|--------|
 | Intent | Renderer の寿命と、1 フレームの手順と、命令の窓を受け持つ |
-| Requirements | 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.9, 6.10, 6.11, 6.12, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.8, 8.9, 9.9 |
+| Requirements | 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.9, 6.10, 6.11, 6.12, 6.13, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.8, 8.9, 9.9, 12.8 |
 
 **Responsibilities & Constraints**
 
@@ -769,7 +784,7 @@ pub struct RenderTargets {
 **Implementation Notes**
 
 - Integration: 下流は窓ごとに Renderer を 1 つ持ち、`with_commands` の中でホスト（GPU の資源の持ち主）と命令を使って描く。
-- Risks: Puppet を Renderer が持つ形にした。要件 6.2 の「読み込んだ Puppet を返す」を、`&mut Puppet` を返すと読んでいる（「未決の事項」4）。
+- Risks: Puppet を Renderer が持つ形にした。要件 6.2 の「読み込んだ Puppet を返す」は、借用の読み口 `PuppetMut` を返す形で満たす。`&mut Puppet` を返す形は採らない。`std::mem::swap` で 2 つの Renderer の Puppet を入れ替えるコードが `unsafe` なしで書け、後始末の順と Renderer どうしの分かれ目を破れるためである（「設計の討議で決めたこと」4）。
 
 #### Puppet
 
@@ -787,7 +802,7 @@ pub struct RenderTargets {
 - 更新は nicxlive の `value` へすぐ書く。1 フレームに 2 回以上書けば、最後の値が次の Tick に使われる。
 - `value` は、読むたびに nicxlive から取る。安全な API は値を控えない。
 - `set_scale`・`set_translation` は、有限でない値を `Error::InvalidArgument` で断る。
-- パーツの番号 `PartId` は nicxlive のノードの UUID である。モデルのファイルが全ノードに UUID を持つとき、読み直しても同じ番号になる。同じ名前のパーツは、別々の番号で表に載る。
+- パーツの番号 `PartId` は nicxlive のノードの UUID である。モデルのファイルが全ノードに UUID を持つとき、読み直しても同じ番号になる。UUID の無いノードの番号は、上流が読み込みのたびに乱数で振るので、読み直すと変わる。このことをクレートの文書と `PartId` の文書に書く（要件 10.8）。同じ名前のパーツは、別々の番号で表に載る。
 
 **Contracts**: Service [x]
 
@@ -818,7 +833,7 @@ pub struct PartInfo { pub id: PartId, pub name: String }
 
 **Implementation Notes**
 
-- Risks: ファイルに UUID の無いノードが在るモデルでは、上流が読み込みのたびに乱数で番号を振る（コードで確認）。その場合、読み直しで番号が変わる（「未決の事項」5）。
+- Risks: ファイルに UUID の無いノードが在るモデルでは、上流が読み込みのたびに乱数で番号を振る（コードで確認）。その場合、読み直しで番号が変わる（「設計の討議で決めたこと」5）。
 
 #### Frame
 
@@ -889,7 +904,7 @@ pub struct BufferRange { pub offset: u32, pub stride: u32 }
 
 **Implementation Notes**
 
-- Integration: 要件 9.5 は BeginDynamicComposite だけを挙げるが、上流は EndDynamicComposite にも同じ描き先の情報を入れる。描く側が元の描き先と viewport を戻すのに使えるので、End にも同じ読み口を付ける。
+- Integration: 上流は EndDynamicComposite にも、Begin と同じ描き先の情報を入れる。描く側が元の描き先と viewport を戻すのに使えるので、End にも同じ読み口を付ける（要件 9.5）。
 - Risks: `shared.vertex_count()` はプロセスの全部の Renderer の Puppet の頂点の合計である（共有バッファがプロセスに 1 組のため）。要件 14.1 の表の「頂点」は、プロセスに Renderer が 1 つのときの値である。
 
 #### HostBridge
@@ -938,10 +953,11 @@ pub struct TextureStats { pub created: u64, pub released: u64, pub current: u64 
 - `format` はいつも `channels` と同じ値で、1・3・4 のどれかである。`mip_levels` はいつも 1 である。
 - 呼び返しが呼ばれる時点: 作成と更新は `load_*`（モデルのテクスチャ）・`begin_frame`（描き先の 2 枚。viewport が変わると作り直す）・`with_commands`（DynamicComposite の描き先とステンシル）。解放は `with_commands`・`unload`・`begin_frame`（作り直し）・後始末。
 - 呼び返しの中から安全な API を呼び直せない。
+- 同じ型のホストを 2 つの Renderer の間で入れ替えない（`host_mut` と `std::mem::swap` で書ける）。入れ替えると、解放が別のホストへ届く。記憶の安全は破れないが、テクスチャが残る。
 
 **Implementation Notes**
 
-- Integration: `update` も誤りを返せる形にした。作成の失敗と同じ道（`Error::Host` と `Poisoned`）で扱う。
+- Integration: `update` も誤りを返せる。作成の失敗と同じ道（`Error::Host` と `Poisoned`）で扱う（要件 11.5・11.10）。
 - Risks: ホストが失敗した後、上流は続けて動き、命令にホストの物でないハンドル（上流の内部の番号）を入れる（Linux で実行して確認）。だから失敗の後は後始末だけを受ける。
 
 #### ErrorLog
@@ -949,7 +965,7 @@ pub struct TextureStats { pub created: u64, pub released: u64, pub current: u64 
 | Field | Detail |
 |-------|--------|
 | Intent | 失敗を型で区別して返し、nicxlive のログと例外の文を `tracing` へ流す |
-| Requirements | 12.1, 12.2, 12.3, 12.4, 12.5, 12.6, 12.7 |
+| Requirements | 12.1, 12.2, 12.3, 12.4, 12.5, 12.6, 12.7, 12.8 |
 
 **Contracts**: Service [x]
 
@@ -1027,7 +1043,7 @@ pub enum Error {
 | Field | Detail |
 |-------|--------|
 | Intent | 4 つの的で 2 クレートのビルド・リンク・テストを確かめる |
-| Requirements | 3.10, 4.7, 15.1, 15.2, 15.3, 15.4, 15.5, 15.6, 15.7, 15.8, 15.9, 15.10, 15.11, 15.12 |
+| Requirements | 3.10, 4.7, 15.1, 15.2, 15.3, 15.4, 15.5, 15.6, 15.7, 15.8, 15.9, 15.10, 15.11, 15.12, 15.13, 15.14 |
 
 **Contracts**: Batch [x]
 
@@ -1055,7 +1071,8 @@ pub enum Error {
 
 **Implementation Notes**
 
-- Integration: この spec の完了の PR は 2 クレートのファイルを含むので、この CI が走る。完了のマージは全ジョブの緑を待つ（`/kiro-complete` の PR の確かめに加える）。`tech.md` の Testing の節に、PR で走る CI がこの 1 つであることと、走る条件を書く。
+- Integration: この spec の完了の PR は 2 クレートのファイルを含むので、この CI が走る。完了のマージは全ジョブの緑を待つ。今の `/kiro-complete` は、PR を完了のときに 1 回だけ作ってすぐマージするので、次の 3 つを `.claude/skills/kiro-complete/SKILL.md` と `.kiro/steering/workflow.md` に足す。⑴ 今のブランチの PR が既に在れば、新しく作らずに使い回す（下書きなら、マージの前に下書きを外す）。⑵ その PR に CI の検査が在れば、全部が緑になるのを待ってからマージする。赤ならマージせずに止まり、赤のジョブを報告する。⑶ 緑を待つ間もマージの机を持つ（当たるのは `paths` に触る PR だけである）。
+- Integration: `tech.md` の Testing の節に、PR で走る CI がこの 1 つであること・走る条件・赤の PR はマージしないことを書く。
 - Risks: PR で走る workflow は areka で初めてである。走る範囲を `paths` で 2 クレートに絞る。
 
 #### PublishStage
@@ -1096,7 +1113,7 @@ pub enum Error {
 | Field | Detail |
 |-------|--------|
 | Intent | README とクレートの文書だけで使い始められるようにする |
-| Requirements | 2.2, 2.10, 3.2, 4.6, 15.12, 17.7, 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7 |
+| Requirements | 2.2, 2.10, 3.2, 4.6, 10.8, 15.12, 17.7, 18.1, 18.2, 18.3, 18.4, 18.5, 18.6, 18.7 |
 
 - `nicxlive-sys` の README（英語）: 役割・前提の道具（C++20 のコンパイラ。MSVC の的は Visual Studio 2022 以降の C++ のビルドの道具、Linux は g++ 11 以降。CMake・libclang・Boost は要らない）・対応する的（3 つの MSVC の的と `x86_64-unknown-linux-gnu`。ほかは約束しない）・固定したコミットと Boost の版・安全な API は `nicxlive` に在ること・コミットを上げる手順・nicxlive と nijilive と Inochi2D の名前と URL。
 - `nicxlive` の README（英語）: 役割・最小の例（Renderer を作り、モデルを読み、1 フレーム進めて命令を数える）・絵は描かないこと・対応する的・ライセンス・名前と URL。`lib.rs` が README を文書として取り込み、例は doctest（`no_run`）でコンパイルを確かめる。
@@ -1208,7 +1225,7 @@ pub enum Error {
 - `part_test`: DrawPart と、相手がパーツの ApplyMask の番号が、どれもパーツの表に在る。番号から名前を引ける。同じ名前のパーツ（Arch-chan に 6 組）が別々の番号で載る。同じファイルを読み直すと同じ番号になる。番号が読み込みから後始末まで変わらない（10.1〜10.7）。
 - `command_test`: 命令が 7 種類に分かれ、上流が出した順のまま届く。DrawPart の欄（行列・色・不透明度・ブレンドの種類が整数のまま・テクスチャの 3 つの枠）が読める。ApplyMask の相手の種類と dodge、BeginMask のステンシルの印、BeginDynamicComposite の欄が読める。頂点ごとの読み口の値が、共有バッファを位置と間隔から自分で引いた値と同じ。`render_targets` が 2 つのハンドルと viewport を返し、0 のハンドルが `None` になる（9.1〜9.11）。
 - `error_test`: 誤りの種類ごとに 1 件ずつ起こし、型で区別できる（引数・nicxlive の失敗・ホストの失敗・呼ぶ順・表に無い名前・呼び直し・別のスレッド・`Poisoned`）。壊れたバイト列の読み込みが panic せずに誤りを返す（12.1〜12.3）。
-- `log_test`: 壊れたバイト列を読ませて上流のログと失敗の文を出させ、出所 `nicxlive::native` の出来事として届く。UTF-8 でないバイトを含む文が、置き換え文字つきで届く。受け手が無いときも、読み込みの結果が変わらない（12.4〜12.7）。受け手の差し方は「未決の事項」15。
+- `log_test`: 壊れたバイト列を読ませて上流のログと失敗の文を出させ、出所 `nicxlive::native` の出来事として届く。UTF-8 でないバイトを含む文が、置き換え文字つきで届く。受け手が無いときも、読み込みの結果が変わらない（12.4〜12.7）。受け手の差し方は「設計の討議で決めたこと」15。
 - `upstream_facts_test`: 「上流の動き」の表の右の列のテスト（13.1・13.2）。物理が `value` を書き換えること、実行時を作り直した後の最初のフレームが 1 回目と同じ値になること（時計の入れ直し）も確かめる。
 
 ### E2E（CI と道具）
@@ -1228,26 +1245,28 @@ pub enum Error {
 - ビルドはネットへ出ない。取り寄せるのはテスト用のモデルだけで、SHA-256 をリポジトリに固定し、https だけを許す。
 - CI は読み取りの権限だけを持ち、秘密の値を読まない。
 
-## 未決の事項と前提（設計の討議へ）
+## 設計の討議で決めたこと（2026-12-23）
 
-設計は、次の前提を置いて書いた。討議で決まれば本文を直す。
+設計の草案が置いた前提と、設計の検証（`design-validation.md`）の指摘を、設計の討議で決めた。決めた内容は本文に反映してある。
 
-1. **shim の作り（S2）**: MSVC で `unity_native.cpp` の取り込みが通る前提である。通らなければ S3 に替え、shim の作りとタスクの数が変わる（M2）。
-2. **別のスレッドは誤りで断る**: 要件 6.8 は「コンパイルできない形でも、順に並べる形でもよい」と書く。設計は、1 つの Renderer を 2 つのスレッドで使うコードをコンパイルできなくし、別のスレッドでの生成を `OtherThread` で断る。上流の時計がスレッドごとの変数なので、順に並べる形は作れない。
-3. **Boost の同梱の範囲**: ライブラリの単位（34 フォルダ・28.1 MB）にした。リポジトリが約 31 MB 増える。g++ が実際に読んだヘッダーだけなら 4.1 MB だが、コンパイラごとに測り直しが要る。
-4. **Puppet を Renderer が持つ**: `load_*` は `&mut Puppet` を返す。Puppet を独立した値にする案（Renderer と共有の持ち主を使う）は、利用者の型に総称の引数が広がり、状態が増えるので採らなかった。
-5. **パーツの番号は UUID**: 討議の決定に従った。ファイルに UUID の無いノードが在るモデルでは、要件 10.5（読み直しても同じ番号）を保てない。表の添え字を番号にすれば無条件に保てる。5 つのモデルは全ノードが UUID を持つ。
-6. **`NDEBUG` と最適化**: C++ はいつも `NDEBUG` つき、dev のプロファイルでも `/O2` でビルドし、デバッグ情報を付けない。
-7. **`ada-static.inx` のライセンス**: 出どころは確かめた。リポジトリは BSD-2-Clause で、絵そのものの条件の別記は見つからなかった。取り寄せの一覧に入れ、テストだけに使う前提で書いた。入れないなら、表の 1 行と照合の 1 件を外す。
-8. **モデルの置き場**: 一覧・文書・`empty08.inx` を `vendors/puppet_models/` に置く。2 クレートのフォルダの中に置く案もある。
-9. **道具は PowerShell 7**: クラウドの Linux のセッションに `pwsh` が無いと、モデルの取り寄せと同梱の照合を回せない（今のコンテナには無い）。
-10. **最初の版**: `main` の先頭から、そのときのワークスペースの版で出す。タグのコミットから出す今の予備の手順とは、出すコミットが違う。
-11. **CI のきっかけ**: 2 クレートと workflow のほかに、モデルの一覧と 3 本の道具も `paths` に入れた。静的な CRT のジョブでも、動かせる的ではテストを回す。
-12. **要件より広げた所**: `TextureHost::update` が誤りを返せる。EndDynamicComposite に描き先の情報を付ける。`Renderer::close` がホストと最後の統計を返す。
-13. **版の行が 4 行になる**: `[workspace.dependencies]` に `nicxlive-sys` の行が増える。版の指定は `dola` と同じ形（`=` を付けない）にした。
-14. **文書のコメントの言葉**: 1 行目を日本語、続きを英語にする。
-15. **ログのテストの受け手**: `log_test` は `tracing` の受け手を差す。ワークスペースの見張り（`crates/log-capture-kit/tests/with_default_guard_test.rs`）は、`log-capture-kit` の外でこの呼び出しを見つけると、例外の表に無い限り赤にする。2 クレートは kit に依存できない（要件 1.2）。例外の表に `log_test.rs` の 1 件を足す前提で書いた。
-16. **`pub use raw::*`**: `nicxlive-sys` は生の束縛を公開するのが役目なので、束縛のモジュールを `raw` の名前で公開する。見張り `bindings_visibility_guard_test`（`bindings` の名前の公開を赤にする）には掛からない。
+1. **shim の作り（S2）**: `unity_native.cpp` を shim の翻訳単位へ取り込む。MSVC で通る前提で、通らなければ S3 に替え、shim の作りとタスクの数が変わる（M2）。これは MSVC で測るまで前提のままである。
+2. **別のスレッドは誤りで断る**: 1 つの Renderer を 2 つのスレッドで使うコードをコンパイルできなくし、別のスレッドでの生成を `OtherThread` で断る。上流の時計がスレッドごとの変数なので、順に並べる形は作れない。要件 6.8 の文をこの形に直した。下流は、プロセスの全部のパペットを 1 本のスレッドで読んで進める。
+3. **Boost の同梱の範囲**: ライブラリのフォルダの単位（34 フォルダ・28.1 MB）にする。リポジトリが約 31 MB 増える。足りないヘッダーは crates.io の利用者の手元で初めて分かるので、決め方がコンパイラに依らない方を採った。g++ が読んだヘッダーだけ（4.1 MB）の形は、コンパイラと版ごとに測り直しが要る。
+4. **Puppet の渡し方**: Puppet の実体は Renderer の非公開の欄に置き、利用者には借用の読み口（`PuppetRef`・`PuppetMut`）を渡す。草案の `&mut Puppet` を返す形は、`std::mem::swap` で 2 つの Renderer の Puppet を入れ替えられ、後始末の順と Renderer どうしの分かれ目を破れるので採らない（設計の検証の指摘 1）。操作を全部 `Renderer` のメソッドにする案は、口が増えるので採らなかった。同じ型のホストの入れ替えは防がず、文書に書く。
+5. **パーツの番号は UUID**: 上流のノードの UUID を番号にする。ファイルに UUID の無いノードは読み直しで番号が変わるので、要件 10.5 を「全部のノードが UUID を持つとき」に直し、10.8（文書に書く）を足した。表の添え字を番号にする案は、上流が木のたどり方を変えると番号がずれるので採らなかった。
+6. **`NDEBUG` と最適化**: C++ はいつも `NDEBUG` つき、dev のプロファイルでも `/O2` でビルドし、デバッグ情報を付けない。上流が試している構成（Release）に合わせる。`NDEBUG` を外すと添え字の検査 80 か所が働くが、プロセスを落とす `assert` 31 か所も働く。壊れたモデルへの備えは、命令の範囲とインデックスの値の確かめ（Renderer の `with_commands`）と、文書の注意書きで持つ。
+7. **`ada-static.inx`**: 取り寄せの一覧に入れ、テストだけに使う。リポジトリは BSD-2-Clause で、絵そのものの条件の別記は見つからなかった。areka は再配布せず、元の場所から取り寄せるだけである。
+8. **モデルの置き場**: 一覧・出どころの文書・`empty08.inx` を `vendors/puppet_models/` に置く。下流の `puppet-sample-shell` が同じ一覧を使える。
+9. **道具は PowerShell 7**: `tools/*.ps1` の決まりに合わせる。クラウドの Linux のセッションで回すときは、環境の準備で `pwsh` を入れる。
+10. **最初の版**: `main` の先頭から、そのときのワークスペースの版で、開発者が手元から出す。タグのコミットから出す今の予備の手順とは別の節として、手順書に書く。2 クレートが入る前のタグからは出せないためである。
+11. **CI と PR の手順**: ⑴ 3 つの MSVC の的は、まず開発者の PC で測る。Linux と CI の機械でしか測れない物は、ブランチを push して下書きの PR で回す。⑵ `/kiro-complete` を「PR が既に在れば使い回す。その PR に CI の検査が在れば緑を待ってからマージする」に直す。⑶ 緑を待つ間もマージの机を持つ。⑷ この spec の後も、CI が赤の PR はマージしない（設計の検証の指摘 2・要件 15.13・15.14）。きっかけの `paths` には、2 クレートと workflow のほかに、モデルの一覧と 3 本の道具も入れる。静的な CRT のジョブでも、動かせる的ではテストを回す。
+12. **要件より広げた所**: `TextureHost::update` が誤りを返せる（要件 11.5・11.10）。EndDynamicComposite に描き先の情報を付ける（9.5）。`Renderer::close` がホストと最後の統計を返す（6.13）。Tick と取り出しの中の C++ の例外の後は、後始末だけを受ける（12.8）。4 つとも要件に書き足した。
+13. **版の行が 4 行になる**: `[workspace.dependencies]` に `nicxlive-sys` の行が増える。版の指定は `dola` と同じ形（`=` を付けない）にする。`release` スキルの手順を直す。
+14. **文書のコメントの言葉**: 1 行目を日本語、続きを英語にする。README は英語にする。
+15. **ログのテストの受け手**: `log_test` は `tracing` の受け手を差す。ワークスペースの見張り（`crates/log-capture-kit/tests/with_default_guard_test.rs`）の例外の表に、`log_test.rs` の 1 件を理由つきで足す。2 クレートは kit に依存できない（要件 1.2）ためである。
+16. **`pub use raw::*`**: `nicxlive-sys` は生の束縛を公開するのが役目なので、束縛のモジュールを `raw` の名前で公開する。見張り `bindings_visibility_guard_test` には掛からない。
+17. **zlib**: 新しい依存 `libz-sys`（機能 `static`）で引く。同梱する案は、同梱とライセンスの式が増えるので採らなかった。
+18. **`cargo about`**: `about.toml` の `clarify` で同梱物のライセンスのファイルを指す。この設定は未検証で、載らなければ `about.hbs` に固定の節を足す。実装のタスクで確かめる。
 
 ## Supporting References
 

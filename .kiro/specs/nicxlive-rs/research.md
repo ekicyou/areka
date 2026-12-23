@@ -497,3 +497,19 @@ MSVC が要る物は、設計では仮の答えと「外れたら直す所」を
 - https://github.com/Inochi2D/example-models （`Aka.inx`・`Midori.inx`・CC BY 4.0）
 - https://github.com/boostorg/boost/releases/tag/boost-1.90.0 （`boost-1.90.0-b2-nodocs.tar.xz`）
 - crates.io: `cc` 1.15.0・`libz-sys` 1.1.33・`bindgen-cli` 0.73.2（2026-12-23）
+
+### 10.6 設計の討議の結果（2026-12-23）
+
+設計の検証（`design-validation.md`・判定 GO）の指摘 3 件と、草案の未決の事項を、開発者が推奨案のとおり一括で承認した。決めた内容は `design.md` の「設計の討議で決めたこと」に在る。10.3 の表から変わった行は次の 1 つである。
+
+| 案 | 結果 | 理由 |
+|---|---|---|
+| Puppet を Renderer が持ち、`load_*` が `&mut Puppet` を返す | 採らない | `std::mem::swap` で 2 つの Renderer の Puppet を、`unsafe` なしで入れ替えられる（設計の検証が rustc 1.97 で確かめた）。A の Tick が B の Puppet を進め、A を手放すと B の Puppet が後始末される |
+| Puppet の実体を Renderer の非公開の欄に置き、借用の読み口（`PuppetRef`・`PuppetMut`）を渡す | 採る | 読み口を入れ替えても指す先は入れ替わらない。使い方（`renderer.puppet_mut()` から `set`）は変わらない |
+
+設計の検証が足した事実:
+
+- 交互の進め方は、描き先と viewport を入れ直さないと 2 つ目の Renderer が食い違い、入れ直すと 4 フレームとも同じだった。
+- 意味だけを壊した Aka 12 種（範囲の外のインデックス・足りない UV・範囲の外のテクスチャの番号など）を `NDEBUG` つきで読ませて、落ちた物は無かった（5 種は失敗を返し、7 種は読めた）。インデックスに 60000 を入れたモデルは読め、そのまま命令に出る。安全な API は、命令の範囲とインデックスの値を読ませる前に確かめる。
+- Renderer を `thread_local!` に置いた形を C++ で作って valgrind で見たが、不正な読み書きは出なかった。
+- `/kiro-complete` は PR を完了のときに 1 回だけ作ってすぐマージする。PR の CI の緑を待つ手順は無かったので、この spec が足す。

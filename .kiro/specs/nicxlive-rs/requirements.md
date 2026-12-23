@@ -28,7 +28,7 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
   - 安全な API の範囲: 実行時の初期化と終了・Renderer・パペットの読み込み（ファイルとメモリ）・パラメータの表と更新・Tick・描画の命令と共有バッファの読み取り・描き先の情報・パーツの識別・テクスチャのホスト・誤りとログ。
   - brief の「まだ確かめていないこと」を確かめて、クレートの文書に書くこと。
   - テスト用のモデル 5 つでの読み込みと数の照合、モデルのライセンスの扱い。
-  - 3 つの MSVC の的と `x86_64-unknown-linux-gnu` のビルドを確かめる CI。
+  - 3 つの MSVC の的と `x86_64-unknown-linux-gnu` のビルドを確かめる CI と、その緑を待つための `/kiro-complete` の手順の直し（PR の使い回しと CI の緑待ち）。
   - crates.io への公開の段への追加（`tools/crates-io.ps1`・`.github/workflows/crates-io.yml`・`doc/crates-io-publish.md`・`release` スキルの公開の段の手順・`tech.md` の「crates.io への公開」）。
   - ライセンスと著作権の表示（BSD-2-Clause ほか・`THIRD-PARTY-NOTICES.md`）。
 - **Out of scope**:
@@ -143,11 +143,12 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 5. If パペットを読めない（ファイルが無い・中身が壊れている・対応しない形式）, then the 安全な API shall 誤りを返し、panic せず、その読み込みの途中でホストに作らせたテクスチャをすべて解放させる。
 6. When 利用者が Puppet か Renderer を手放すとき, the 安全な API shall 利用者が後始末の関数を呼ばなくても、nicxlive の側を後始末する。
 7. The 安全な API shall Puppet → Renderer → 実行時の終了の順で後始末し、利用者がどの順で値を手放してもこの順を保つ（順を破るコードがコンパイルできない形でもよい）。
-8. The 安全な API shall プロセスの中で nicxlive を 2 つのスレッドから同時に呼ばせない（コンパイルできない形でも、実行時に順に並べる形でもよい）。守る範囲はプロセスの全体で、`unsafe` を書かない利用者のコードではこの決まりを破れない。
+8. The 安全な API shall プロセスの中で nicxlive を 2 つのスレッドから同時に呼ばせない。Renderer とそれに属する Puppet を別のスレッドへ動かすコードをコンパイルできなくし、あるスレッドが Renderer を持っている間の、別のスレッドからの Renderer の生成を誤りで断る。守る範囲はプロセスの全体で、`unsafe` を書かない利用者のコードではこの決まりを破れない。
 9. When Renderer の後始末が終わったとき, the 安全な API shall その Renderer がホストに作らせたテクスチャをすべて解放させ終えている。
 10. The 安全な API shall 2 つ以上の Renderer を同時に持てるようにし、Renderer どうしの命令・テクスチャ・パラメータを混ぜない。
 11. If 利用者が、Puppet を 1 つ持っている Renderer に 2 つ目の Puppet を読もうとした, then the 安全な API shall nicxlive を呼ばずに誤りを返す。この制限と、2 体以上を扱うときは Puppet ごとに Renderer を作ることを、クレートの文書に書く。
 12. If Renderer の生成で渡された viewport の幅か高さが 1 より小さい, then the 安全な API shall 誤りを返し、Renderer を作らない。
+13. When 利用者が Renderer を明示して閉じるとき, the 安全な API shall 後始末を済ませて、ホストと最後のテクスチャの統計を返す。
 
 ### Requirement 7: パラメータの表と更新
 **Objective:** As a 安全な API を使う開発者, I want パラメータを名前で引いて動かせること, so that nicxlive の UUID を自分で調べずにモデルを動かせる
@@ -189,7 +190,7 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 2. The 安全な API shall DrawPart の命令ごとに、モデルの行列・描画の行列・回転・色（tint と screen）・不透明度・emission の強さ・マスクのしきい値・ブレンドの種類・多段のブレンドの印・emission か bump を持つ印・マスクとして描く印・描ける印・テクスチャの 3 つの枠（albedo・emissive・bump）・原点・頂点と UV と deform の位置・インデックスの列・頂点の数を返す。
 3. If テクスチャの枠に実のハンドルが無い（nicxlive の値が 0）, then the 安全な API shall その枠を「無い」として返し、0 を有効なハンドルとして返さない。
 4. The 安全な API shall ApplyMask の命令ごとに、相手の種類（Part か Mask）・dodge の印・相手の描画の中身を返し、BeginMask の命令ごとにステンシルを使う印を返す。
-5. The 安全な API shall BeginDynamicComposite の命令ごとに、描き先のテクスチャ・ステンシル・拡大率・回転・自動の拡大の印・元の描き先・元の viewport・描き先の数を返す。
+5. The 安全な API shall BeginDynamicComposite と EndDynamicComposite の命令ごとに、描き先のテクスチャ・ステンシル・拡大率・回転・自動の拡大の印・元の描き先・元の viewport・描き先の数を返す。
 6. The 安全な API shall 共有バッファ（頂点・UV・deform の 3 本）を、単精度の浮動小数点数の列と要素の数で返す。
 7. When 利用者が 1 つの命令の頂点・UV・deform を読むとき, the 安全な API shall 位置と間隔の単位を利用者が知らなくても、頂点ごとの値を返す口を出す。
 8. The 安全な API の文書 shall 共有バッファの中の位置と間隔の単位を書き、共有バッファをまとめて GPU へ送る利用者が自分で位置を計算できるようにする。
@@ -205,9 +206,10 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 2. When パペットの読み込みが終わったとき, the 安全な API shall パーツの表（番号と名前）を作り終えている。
 3. When 利用者がパーツの番号を渡すとき, the 安全な API shall そのパーツの名前を返す。
 4. The 安全な API shall パーツの番号を、Puppet の読み込みから後始末まで変えない。
-5. When 同じモデルのファイルを読み直すとき, the 安全な API shall 同じパーツに同じ番号を返す。
+5. When モデルのファイルが全部のノードに UUID を持ち、同じファイルを読み直すとき, the 安全な API shall 同じパーツに同じ番号を返す。
 6. If 1 つのモデルに同じ名前のパーツが 2 つ以上在る, then the 安全な API shall パーツの表にそのすべてを、別々の番号で載せる。
 7. The shim shall パーツの番号を、nicxlive のソースを変えずに取り出す。
+8. The `nicxlive` のクレートの文書 shall ファイルに UUID の無いノードの番号が、読み込みのたびに変わりうることを書く。
 
 ### Requirement 11: テクスチャのホスト
 **Objective:** As a 描く側を作る開発者, I want テクスチャの作成・更新・解放を自分の実装で受けられること, so that nicxlive のテクスチャを自分の GPU の資源として持てる
@@ -217,12 +219,12 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 2. When nicxlive がテクスチャの作成を求めたとき, the 安全な API shall 幅・高さ・チャネルの数・ミップの段数・format の値・描き先に使う印・ステンシルに使う印をホストへ渡し、ホストが返したハンドルを nicxlive へ返す。
 3. When nicxlive がテクスチャの更新を求めたとき, the 安全な API shall ハンドル・画素のバイト列・幅・高さ・チャネルの数をホストへ渡す。
 4. When nicxlive がテクスチャの解放を求めたとき, the 安全な API shall ハンドルをホストへ渡す。
-5. If ホストがテクスチャの作成に失敗したと返した, then the 安全な API shall きっかけになった操作（パペットの読み込み・フレームの開始）から誤りを返す。
+5. If ホストがテクスチャの作成か更新に失敗したと返した, then the 安全な API shall きっかけになった操作（パペットの読み込み・フレームの開始・命令の取り出し）から誤りを返す。
 6. If ホストの呼び返しの中で panic が起きた, then the 安全な API shall panic を C++ の側へ越えさせず、きっかけになった操作が nicxlive から戻った後で同じ panic を呼び手へ伝える。
 7. If ホストの呼び返しの中から、同じスレッドで安全な API が呼ばれた, then the 安全な API shall nicxlive を呼ばずに誤りを返し、デッドロックしない（呼び直すコードがコンパイルできない形でもよい）。
 8. The 安全な API の文書 shall ホストが受け取る format の値の範囲・チャネルの数との関係・呼び返しが呼ばれる時点を書く。
 9. When 利用者がテクスチャの統計を求めるとき, the 安全な API shall 作成した数・解放した数・今在る数を返す。
-10. When ホストがテクスチャの作成に失敗したと返した後, the 安全な API shall その Renderer とそれに属する Puppet への操作を、後始末を除いて誤りで断る。
+10. When ホストがテクスチャの作成か更新に失敗したと返した後, the 安全な API shall その Renderer とそれに属する Puppet への操作を、後始末を除いて誤りで断る。
 
 ### Requirement 12: 誤りとログ
 **Objective:** As a 安全な API を使う開発者, I want 失敗が `Result` で返り、理由をログで追えること, so that nicxlive の中の失敗でプロセスが落ちず、原因を調べられる
@@ -235,6 +237,7 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 5. When shim が C++ の例外を受け止めたとき, the 安全な API shall 例外の文を `tracing` へ流す。
 6. If ログの文が UTF-8 として読めないバイトを含む, then the 安全な API shall 読めないバイトを置き換え文字にして流し、panic しない。
 7. While `tracing` の受け手が 1 つも登録されていない間, the 安全な API shall ログを捨て、ほかの動きを変えない。
+8. When Tick か命令の取り出しの中で C++ の例外が起きた後, the 安全な API shall その Renderer とそれに属する Puppet への操作を、後始末を除いて誤りで断る。
 
 ### Requirement 13: 上流の動きの確かめと文書化
 **Objective:** As a 下流の spec を回すセッション, I want brief が「まだ確かめていない」とした nicxlive の動きが確かめてあること, so that 下流が推測でなく確かめた結果に合わせて作れる
@@ -293,6 +296,8 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 10. The 的のビルドの CI shall 3 つの MSVC の的のそれぞれで、`crt-static` を指定したビルドとリンクも確かめる。
 11. The 的のビルドの CI shall Linux の機械で `x86_64-unknown-linux-gnu` の 2 クレートをビルドし、テストを実行する。
 12. The `.kiro/steering/tech.md` の GitHub Actions の方針 shall PR で走る CI がこの 1 つであることと、走る条件を書く。
+13. The `/kiro-complete` の手順（`.claude/skills/kiro-complete/SKILL.md` と `.kiro/steering/workflow.md`） shall 今のブランチの PR が既に在れば使い回し、その PR に CI の検査が在れば、全部が緑になるまでマージしない。
+14. If 完了の PR の CI の検査が赤で終わった, then the `/kiro-complete` の手順 shall マージせずに止まり、赤のジョブを報告する。
 
 ### Requirement 16: crates.io への公開の段への追加
 **Objective:** As a areka の開発者, I want リリースのたびに 2 クレートがほかのライブラリと一緒に crates.io へ出ること, so that 手元から版を出す手間が増えない
@@ -374,7 +379,7 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 - **確かめたこと**: Linux で、`5308152` と `b406be4` の両方について、2 つの Renderer にそれぞれ 1 体を読んで順に進めた。2 体とも、1 体だけで進めたときと同じ命令の数・同じ頂点と deform の値を出した。1 つの Renderer に 2 体を読むと、後から読んだ 1 体の命令しか出なかった（`research.md` の 9.3・9.4）。
 - **理由**: 共有バッファ・今の描き先・viewport・時計はプロセスに 1 組で、Renderer ごとの排他では競合を防げない。窓ごとに大きさが違うので、Renderer は窓ごとに分かれる。⑶ の制限は、後で緩めても利用者のコードを壊さない。
 - **確かめていないこと**: MSVC での動きと、3 体以上。実装のテストで確かめ、2 体が混ざると分かったら止めて報告する（Requirement 13 の 4、Requirement 14 の 16〜18）。
-- **設計で決めること**: ⑴ の作り方（実行時を表す値を 1 つのスレッドに縛るか、プロセスに 1 つの錠を持つか）。
+- **設計で決めたこと（2026-12-23）**: ⑴ は、実行時を 1 つのスレッドに縛る形にした。上流の時計がスレッドごとの変数で、別のスレッドからの Tick は例外になるので、プロセスに 1 つの錠で順に並べる形は作れない。別のスレッドからの Renderer の生成は誤りで断る（Requirement 6 の 8）。
 
 ### 7. 命令と共有バッファの借り方
 - **決めたこと**: 利用者が渡した関数を呼んで借用を渡し、戻ったら Flush する。窓の外で使う利用者には、窓の中で写しを作る口を出す（Requirement 8 の 5・9）。
@@ -414,3 +419,7 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 - areka のほかのクレートへの依存は、テスト用も含めて 0 にする（Requirement 1 の 2）。
 - README は英語で書く（`dola` と同じ）。
 - 草案が brief に足した基準は、すべて残す: 同梱の照合と固定したコミットを上げる手順（Requirement 2 の 8〜10）、変わっていなければ C++ を作り直さない（Requirement 3 の 8）、ASCII でないパス（Requirement 6 の 4）、2 軸の片方だけの更新と鍵での更新（Requirement 7 の 5・7）、頂点ごとに読む口（Requirement 9 の 7）、1 つの Renderer に 2 つ以上の Puppet の確かめ（Requirement 13 の ⑺）、README の例のテストと文書のコメント（Requirement 18 の 4・5）。
+
+### 15. 設計の討議で足した基準（2026-12-23）
+- 設計の討議で、次の基準を足すか直した。理由は `design.md` の「設計の討議で決めたこと」に在る。
+- Requirement 6 の 13（`close` がホストと統計を返す）、Requirement 9 の 5（EndDynamicComposite にも描き先の情報）、Requirement 10 の 5 と 8（UUID の無いノードの番号）、Requirement 11 の 5 と 10（更新の失敗も作成の失敗と同じに扱う）、Requirement 12 の 8（C++ の例外の後は後始末だけ受ける）、Requirement 15 の 13 と 14（完了の手順が PR を使い回し、CI の緑を待つ）。
