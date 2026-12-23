@@ -272,7 +272,7 @@ sequenceDiagram
     D->>D: check head and version then decode
     D->>D: is the client still connected
     D->>I: offer
-    I-->>D: Accepted or Closing
+    I-->>D: picked or closing or not picked
     D-->>C: head only answer
     C->>D: close
     D->>D: disconnect and listen again
@@ -283,9 +283,10 @@ sequenceDiagram
 3. 版が違えば、箱が「終わる途中」なら `Closing`、そうでなければ `VersionMismatch` を答える。版の違う 2 つ目も、空くのを待てるようにするため。
 4. 本文を解く。読めなければ `Malformed`。
 5. **箱に入れる直前に、相手がまだつながっているかを見る**（`PeekNamedPipe`）。切れていれば warn `boot_request_abandoned` を残して捨てる。1 つ目が長く止まっていた後で、とっくにあきらめた 2 つ目の頼みを扱うのを防ぐ。
-6. 箱の `offer` の答え（`Accepted` か `Closing`）を書き、相手が閉じるのを待ってから切る。`DisconnectNamedPipe` は読まれていない答えを捨てるため（Microsoft の文書で確認）。
+6. 列に入れた後、UI がその頼みを取り出すのを `PICKUP_LIMIT`（1.5 秒）まで待つ。取り出されたら `Accepted`、別れが始まって捨てられたら `Closing`、取り出されなければ、同じ錠の中で列と番号の覚えから外して `NotPicked` を答える。UI が 1 度も取り出しに来ていない間（起動の途中）は、待たずに `Accepted` を答える（6.1）。固まった 1 つ目に頼みを預けたまま、2 つ目が黙って終わるのを防ぐ。
+7. 答えを書き、相手が閉じるのを待ってから切る。`DisconnectNamedPipe` は読まれていない答えを捨てるため（Microsoft の文書で確認）。
 
-1〜6 の全体に 2 秒の上限を付ける。過ぎれば warn を残して切り、次の接続を待つ（7.5）。
+1〜7 の全体に 2 秒の上限を付ける。過ぎれば warn を残して切り、次の接続を待つ（7.5）。
 
 ### 終わりかけの切り替えと、頼みを失わない順
 
@@ -460,6 +461,8 @@ pub(crate) fn plan_for(readonly: bool, words: GuardWords, has_payload: bool) -> 
 pub(crate) const CLOSING_LIMIT: Duration = Duration::from_secs(40);
 pub(crate) const SILENT_LIMIT: Duration = Duration::from_secs(10);
 pub(crate) const EXCHANGE_LIMIT: Duration = Duration::from_secs(2);
+/// 列に入れた頼みを UI が取り出すのを待つ上限。
+pub(crate) const PICKUP_LIMIT: Duration = Duration::from_millis(1500);
 pub(crate) const RETRY_SLICE: Duration = Duration::from_millis(200);
 
 /// 待つ上限の計算（時計は引数）。
@@ -494,6 +497,7 @@ impl Patience {
 | `VersionMismatch` | `0x0103` | 同上 | 無し（頭の版が 1 つ目の版） |
 | `TooLong` | `0x0104` | 同上 | 無し |
 | `Malformed` | `0x0105` | 同上 | 無し |
+| `NotPicked` | `0x0106` | 同上 | 無し（UI が取り出さないので、列から外した） |
 
 **頼みの本文（上限 1 MiB = 1,048,576 バイト）**
 
@@ -516,7 +520,7 @@ pub struct BootAsk {
     pub call_ghost: bool,
     pub delete_source: bool,
 }
-pub(crate) enum AnswerWord { Accepted, Closing, VersionMismatch, TooLong, Malformed }
+pub(crate) enum AnswerWord { Accepted, Closing, VersionMismatch, TooLong, Malformed, NotPicked }
 /// 頭つきの全体。本文が上限を超えれば長さを返す。
 pub(crate) fn encode(ask: &BootAsk) -> Result<Vec<u8>, usize>;
 pub(crate) fn read_head(bytes: [u8; 12]) -> Option<Head>;
@@ -530,10 +534,13 @@ pub(crate) fn decode(body: &[u8]) -> Result<BootAsk, &'static str>;
 ```rust
 pub(crate) enum Phase { Open, Closing, Shut }
 /// 受け口のスレッドと UI のスレッドが Arc で共有する。中身は 1 つの Mutex。
-pub struct Inbox { /* phase, queue: VecDeque<BootAsk>, seen: VecDeque<RequestId> */ }
+pub struct Inbox { /* phase, ui_started: bool, queue: VecDeque<BootAsk>, seen: VecDeque<RequestId> と Condvar */ }
 pub(crate) enum Offer { Queued, AlreadyQueued, Closing }
+pub(crate) enum Pickup { Picked, Closing, NotPicked }
 impl Inbox {
     pub(crate) fn offer(&self, ask: BootAsk) -> Offer;
+    /// `offer` の後に受け口のスレッドが呼ぶ。`ui_started` が偽ならすぐ `Picked`。
+    pub(crate) fn wait_picked(&self, id: RequestId, limit: Duration) -> Pickup;
     pub fn is_closing(&self) -> bool;
     /// Shut の後は何もしない。
     pub fn set_closing(&self, closing: bool);
@@ -547,6 +554,7 @@ impl Inbox {
 - `Shut` のときも `Closing` と答える。`is_closing` は `Closing` と `Shut` の両方で真。
 - `offer` は 1 回の錠の中で、番号が覚えの中に在るか → 閉じているか → 列へ足す、の順に見る。覚えた番号は、閉じた後でも「受け取った」と答える。覚えるのは新しい方から 64 件。扱わずに捨てた頼みの番号は覚えから外す（`forget`）ので、送り直しには「終わる途中」と答え、2 つ目は空くのを待って自分で起動する。
 - 足したら錠を放してから `TickWaker::new().wake()` を呼ぶ。`WinApp` を作る前に呼んでも害が無いことは、同じ形の MCP の口が示している。
+- `take_all` は `ui_started` を立て、`Condvar` で受け口を起こす。`wait_picked` の判定（列に残っているか）と取り外しは 1 回の錠の中で行うので、UI が取り出した頼みに `NotPicked` を答えることも、外した頼みを UI が扱うことも無い。`AlreadyQueued` のときも、まだ列に在れば同じに待つ。
 - 錠を持ったまま倒れたスレッドが居ても、欄は代入だけなので読み続ける。
 
 #### Door
@@ -577,7 +585,7 @@ pub(crate) enum Exchange {
     Silent { sent: bool, why: SilentWhy },
     Refused(RefusedWhy),
 }
-pub enum SilentWhy { NoDoor, Busy, Denied, TimedOut, Broken(u32) }
+pub enum SilentWhy { NoDoor, Busy, Denied, TimedOut, NotPicked, Broken(u32) }
 pub enum RefusedWhy { TooLong { bytes: usize }, Malformed, Version { theirs: Option<u16> } }
 
 /// OS と時計の口（本番は win32.rs・テストは台本どおりに答える偽物）。
@@ -602,7 +610,7 @@ pub(crate) fn run(plan: Plan, ask: &BootAsk, ports: &mut impl EntryPorts) -> Ver
 ```
 
 - `Denied`（`ERROR_ACCESS_DENIED`）は `Held` と同じに扱う（7.1 の後半）。`WAIT_ABANDONED` は `Taken`（1.6）。待つ間に `Unusable` になったら、見張りなしで起動する。
-- **「受け取られたかもしれない」**: 頼みを送り終えたのに答えが読めなければ `maybe_accepted` を立てる。後の回で `Closing` が返れば下ろす。番号を覚えていれば `Accepted` が返るはずなので、`Closing` は「受け取っていない」と同じ意味になる。
+- **「受け取られたかもしれない」**: 頼みを送り終えたのに答えが読めなければ `maybe_accepted` を立てる。後の回で `Closing` か `NotPicked` が返れば下ろす。`NotPicked` は列から外した後の答えなので、頼みは残っていない。待ちの計算では「答えなし」に数える（6.3）。番号を覚えていれば `Accepted` が返るはずなので、`Closing` は「受け取っていない」と同じ意味になる。
 - **5.4 で自分で起動するとき**: 引き渡せたかは「`Accepted` を読んだか」だけで決める。`maybe_accepted` が立ったまま期限が来ても自分で起動し、warn に `maybe_accepted=true` を残す。起きうるのは、受け口が「相手がつながっているか」を見てから答えを書くまでの間に 1 つ目が 10 秒以上止まり、その後また動いたときだけ。そのときは同じ NAR が 2 回入る（2 回目は上書き）。頼みが失われるより軽い。
 
 #### BootGuardOs（`win32.rs`）
@@ -647,6 +655,8 @@ pub enum GhostServed {
     Called { folder: String },
     NotServed { reason: &'static str },
 }
+/// 今は呼べないが、待てば呼べる（呼び出しの控えが在る・ゴーストの切り替えか見た目の切り替えか再読み込みの途中）。記録は残さない。
+pub fn call_blocked(world: &World) -> bool;
 pub fn serve_ghost_point(world: &mut World, point: &GhostPoint) -> GhostServed;
 ```
 
@@ -680,6 +690,7 @@ AlertScene::BootUnanswered { profile_dir: PathBuf, reason: String, maybe_accepte
 | 理由の元 | 理由の文 |
 |---|---|
 | 答えなし・口が無い | 10 秒待っても、動いている areka から答えがありませんでした。 |
+| `NotPicked` | 動いている areka が固まっていて、頼みを受け取れません。 |
 | `Denied` | 動いている areka につなげません。管理者として起動した areka が動いているかもしれません。 |
 | `StillClosing` | 動いている areka が、40 秒待っても終わりませんでした。 |
 | `TooLong` | 渡す頼みが長すぎます（1 MiB まで）。--install の NAR を減らしてください。 |
@@ -738,7 +749,7 @@ pub(crate) struct HandoffDesk {
     next_ticket: u32,
 }
 struct Work { ask: BootAsk, stage: Stage }
-enum Stage { Fresh, Installing { ticket: u32 }, Ghost { call: Option<String> } }
+enum Stage { Fresh, Installing { ticket: u32 }, Ghost { call: Option<String>, until: Instant } }
 enum RaiseWait { All { until: Instant }, Folder { folder: String, until: Instant } }
 ```
 
@@ -747,7 +758,7 @@ enum RaiseWait { All { until: Instant }, Folder { folder: String, until: Instant
 - **NAR の後**: ゴーストの指定が在ればそれを扱い、`callghost` は使わない。指定が無く `callghost` が在れば、`judge_call_ghost` で最後に入ったゴーストを選び、`startup_call::call_installed(world, front_seat, folder)` で呼ぶ（`OnGhostCalling` なし・もう動いていれば呼ばない）。`boot_target` に渡すのはゴーストの指定の有無だけで、`--random` は数えない。
 - **`Called` の後**: 起こしたゴーストの窓は、裏のプロセスが開くので、ほかのアプリの後ろに出る見込みである（W7）。`RaiseWait::Folder` を積み、その席に見えている窓ができた刻みに 1 回手前へ出す。上限は 60 秒。`Running` は、その場でその席を手前に出す。
 - **見えている窓が 0 枚のとき**（起動の直後）: `RaiseWait::All` を積み、1 枚でも見えた刻みに出す。上限は 10 秒。台本で全部隠れていれば、期限で debug を残して終わる（2.3）。この 2 つの待ちは刻みを起こさない。窓が出るときには刻みが必ず回るため。
-- **2 件続けてゴーストを呼ぶとき**: 前の呼び出しが台詞の切れ目を待っている間は、今の入口が `Busy` で断る。3.7 の「呼べない」として warn を残す。
+- **2 件続けてゴーストを呼ぶとき**: 前の呼び出しが台詞の切れ目を待っている間と、呼び手のゴーストが切り替えの途中の間は、先頭の `Work` を待たせ、空いてから呼ぶ。上限は `Stage::Ghost` に入ってから 60 秒で、過ぎれば 3.7 の「呼べない」として warn を残し、次へ進む。`callghost` のゴーストも同じ。今の入口は断るたびに warn を出すので、呼ぶ前に `boot_handoff::call_blocked` で見る。待つ間も、後から届いた頼みで窓を手前に出すことは止めない。
 - `exit_wait::register_gate(world, "boot-handoff", …, discard_for_exit)` に片付けを登記する。門に仕事は載せない。ふつうの終了と OS のセッションの終了の両方で、`Inbox::shut` と残りの記録が行われる。
 
 #### InstallTicket（`install/`）
@@ -863,11 +874,12 @@ pub(crate) fn raise_seat(world: &mut World, seat: GhostSeatId) -> usize;
 | W9 | 台詞の無い終了の指示から、見張りが空くまで | 後 | 1 秒より短い | `CLOSING_LIMIT`・`SILENT_LIMIT` の値。要件 6.3 の値なので開発者に聞く | 変わらない |
 | W10 | `WinApp` の無いプロセスの受け口が答える | 先 | 答える | **下の段落** | **変わる** |
 | W11 | 2 つ目が閉じた後、`PeekNamedPipe` が失敗を返す | 先 | 返す | `Connection::peer_connected`。`ReadFile` を 1 バイト、0 ミリ秒の上限で試す形に替える | 変わらない |
-| W12 | 1 回のやり取りの時間 | 先 | 50 ミリ秒より短い | `EXCHANGE_LIMIT` | 変わらない |
+| W12 | 1 回のやり取りの時間（取り出しの待ちを除く） | 先 | 50 ミリ秒より短い | `EXCHANGE_LIMIT` | 変わらない |
+| W13 | 本物の areka を 2 つ起こし、1 つ目が重い場面（大きな NAR の取り込み・ゴーストの起動と切り替え・右クリックメニューを開いたまま・窓をつかんで動かしている間）で、頼みが取り出されるまでの時間 | 後 | 1.5 秒より短い | `PICKUP_LIMIT` と `EXCHANGE_LIMIT`。10 秒より長く取り出されない場面が在れば、2 つ目が告知を出すので開発者に報告する | 変わらない |
 
 W10 が外れたときは、実装を止めて開発者に報告する。替える形は次のとおり。受け口のスレッドが自分の message-only 窓とメッセージの回し手を持ち、2 つ目は `FindWindowExW` で探して `SendMessageTimeoutW`（`WM_COPYDATA`）で送る。答えは戻り値の語になる。替わるのは `win32.rs` のパイプの部分・`door.rs` の `Connection`・2 つ目の `exchange` で、送り手のプロセスの SID を受け口が比べる 1 段と、`sync_send_guard_test.rs` の許可表の行が増える。`policy.rs`・`wire.rs` の本文・`inbox.rs`・`enter.rs` の回し・World の側は変わらない。
 
-10.4 の 5 項目は、W5〜W9 と合わせて `verification/real-machine.md` に書く。
+10.4 の 5 項目は、W5〜W9・W13 と合わせて `verification/real-machine.md` に書く。
 
 ## Testing Strategy
 
@@ -877,17 +889,17 @@ W10 が外れたときは、実装を止めて開発者に報告する。替え�
 - `name_tests`: 大文字小文字・末尾の区切り・`\\?\` 付き・ジャンクション・短い名前（作らないドライブでは飛ばす）が同じ名前。違う置き場・違う SID・違う画面の番号は違う名前。まだ無い置き場と普通のファイルで落ちない。FNV-1a の検算の値（1.3・1.4・1.5）。
 - `policy_tests`: 語 4 通り × 頼みの有無 × `readonly` の全部の組。期限: 答えなしで 10 秒、0〜39 秒の間「終わる途中」が続けば 40 秒、5 秒に最後の答えで 15 秒、35 秒に最後の答えで 40 秒（5.1〜5.7・6.3）。
 - `wire_tests`: 書いて読み戻す（空・名前・パス・NAR 複数・対にならないサロゲート）。頭のバイト列を値で固定する。途中で切れた本文を全部の長さで読み、落ちずに断る。知らない旗・余り・大きすぎる数・上限ちょうどと 1 バイト超え（7.4・7.6）。
-- `inbox_tests`: 同じ番号は 1 件だけ列に入り、どちらも受け取ったと答える。閉じた後は入らない。閉じる前に入った物は `take_all` で出る。`Shut` の後は開かない。2 本のスレッドから足す・閉じるを競わせ、「受け取った」と答えた数と取り出した数が一致する（6.1・6.2・6.8）。
-- `door_tests`（偽の接続）: 5 つの答え。閉じている間（`Shut` も）は版が違っても `Closing`。捨てた頼みの送り直しは `Closing`。長すぎる頼みの本文を読まない。途中で切れる・止まる相手の後に、次の接続を扱う。送り終えて閉じた相手の頼みは列に入らない（6.2・7.4・7.5・7.6）。
-- `enter_tests`（偽の口と時計）: 取れた・使えない・開けない・受け取った・終わる途中から空く・答えなしの期限・40 秒の期限・断り・答えを読めず 2 回目で受け取った、の筋書き。`bootunlock` だけの引き渡せない道は自分で起動し、`maybe_accepted` が正しく立つ・下りる。どの筋書きも合計が 40 秒を超えない（1.1・1.6・5.4・6.3・6.4・6.5・7.1）。
+- `inbox_tests`: 同じ番号は 1 件だけ列に入り、どちらも受け取ったと答える。閉じた後は入らない。閉じる前に入った物は `take_all` で出る。`Shut` の後は開かない。2 本のスレッドから足す・閉じるを競わせ、「受け取った」と答えた数と取り出した数が一致する。UI が 1 度取り出した後は、取り出されない頼みが列と覚えから消えて `NotPicked` になり、同じ番号の送り直しを新しい頼みとして受ける。1 度も取り出していない間は待たない。待つ間に別れが始まれば `Closing`（6.1・6.2・6.3・6.8）。
+- `door_tests`（偽の接続）: 6 つの答え。閉じている間（`Shut` も）は版が違っても `Closing`。捨てた頼みの送り直しは `Closing`。長すぎる頼みの本文を読まない。途中で切れる・止まる相手の後に、次の接続を扱う。送り終えて閉じた相手の頼みは列に入らない（6.2・7.4・7.5・7.6）。
+- `enter_tests`（偽の口と時計）: 取れた・使えない・開けない・受け取った・終わる途中から空く・答えなしの期限・40 秒の期限・断り・答えを読めず 2 回目で受け取った・`NotPicked` が続いて 10 秒で終わる、の筋書き。`bootunlock` だけの引き渡せない道は自分で起動し、`maybe_accepted` が正しく立つ・下りる。どの筋書きも合計が 40 秒を超えない（1.1・1.6・5.4・6.3・6.4・6.5・7.1）。
 - `ask_tests`: `--ghost` が位置の引数に勝つ・2 つ目の値を使わない・相対パス・UUID の形と `/` で始まる値が `Name` になる・使わない指定の名前（3.1・3.6・3.8・4.1・4.2）。
-- `alert`: 6 つの理由の文と、抑えたときに画面を出さないこと。新しい `alert_boot_unanswered_tests.rs` に置く（6.5）。
+- `alert`: 7 つの理由の文と、抑えたときに画面を出さないこと。新しい `alert_boot_unanswered_tests.rs` に置く（6.5）。
 - `cli`: 2 語が `guard` と `effective` に入る（5.9）。
 
 ### Integration Tests
 - `win32_tests`: 1 つのプロセスの中の 2 本のスレッドで、`target\` の下の置き場の名前を使い、取る・取れない・放すと取れる・受け口との 1 往復・受け口を止めると 1 秒以内に終わる・放した直後に作り直せる（1.1・7.2・7.5）。
 - `areka-session` の `boot_handoff_tests`: 並びのゴースト・動いているゴースト・置き場の外の動いているゴースト・写したゴーストの元のパス・交代モードで隠れた席・表示中の席が止まりかけのときは隠れた席を選ばない・止まりかけの席・見つからない名前・`random` という名前（3.2〜3.7）。`request_close` が最後の席を受け付けた呼び出しから戻った時点で、箱が閉じている。2 体のうち 1 体の終了では閉じない。1 体が別れの間にもう 1 体が `\-` で止まると閉じる。`request_close_all`・`quit_app`・`begin_app_ending` も同じ（6.2）。
-- `desk_tests`: 起動の前に届いた 2 件が届いた順に進む。定常の前は呼ばない。2 体目だけが先に定常に入っても呼ばず、先頭の席が入ってから呼ぶ。頼みの無い引き渡しで kanade へ何も届かない（2.5・6.1）。終わりが始まると残りを中身つきで記録する。片付けの登記から、OS のセッションの終了でも同じ記録が出る（6.8）。
+- `desk_tests`: 起動の前に届いた 2 件が届いた順に進む。定常の前は呼ばない。2 体目だけが先に定常に入っても呼ばず、先頭の席が入ってから呼ぶ。続けて届いた 2 つのゴーストが、どちらも順に呼ばれる。空かないまま 60 秒が過ぎれば warn を残して次へ進む。頼みの無い引き渡しで kanade へ何も届かない（2.5・6.1）。終わりが始まると残りを中身つきで記録する。片付けの登記から、OS のセッションの終了でも同じ記録が出る（6.8）。
 - `desk_install_tests`: NAR の後にゴースト。`callghost` とゴーストの指定が一緒なら使わない。`deletesource` で入った物だけが消える。スレッドが倒れても次の頼みへ進む。前の頼みの NAR が終わらなくても、次の頼みで窓が手前に出る（2.1・4.3〜4.7）。`bootghost` つきの書庫のテストは、`install-package-type` の後に着地したときだけ足す（4.9）。
 - `seat_raise_tests`: 2 体の窓を互い違いに重ね、`raise_all` が指令を 1 つだけ積む。名指しは 2 つ目の指令になる。`WindowHidden` の窓を含まない（2.1〜2.3・3.3）。
 - `hold_tests`: 放す順（MCP → 受け口 → ミューテックス）・2 回目は何もしない・残った頼みの記録（6.6〜6.8）。`keep_until_exit` の後は、同じ名前を取れない。降ろし中の席を打ち切ったときも `keep_until_exit` へ進む。
@@ -915,14 +927,16 @@ W10 が外れたときは、実装を止めて開発者に報告する。替え�
 
 `msix-app-identity`・`ghost-uuid`・`install-package-type` とは同時に実装しない。どれが先でも、上に書いた合わせ方で着地できる。
 
-## Open Questions / Risks
+## 決めたことと残るリスク
 
-### 未決（仮の答えで設計した）
-1. **`--random` と `callghost` が一緒に渡されたとき**: 要件 4.5 は「ゴーストの指定が一緒にあれば使わない」と書き、起動の途中の決まりは `--random` も指定に数える。仮に、引き渡しでは `--random` が使われないので数えず、`callghost` のゴーストを呼ぶ。数えることにするなら、頼みの旗に 1 つ足す。
-2. **書き終わりを待ちきれなかったとき**: 仮に、見張りを放さない。告知の画面が一緒に出ると、閉じるまで次の起動が待たされる（最長 40 秒で 6.5 の告知）。
-3. **2 件続けて別のゴーストを頼んだとき**: 仮に、前の呼び出しが台詞の切れ目を待っている間の 2 件目は、3.7 の「呼べない」とする。待たせて順に呼ぶなら、`Stage::Ghost` に待ちを 1 つ足す。
+### 議論で決めたこと（2026-12-23）
+1. **固まった 1 つ目**: UI が頼みを取り出したのを見てから「受け取った」と答える。取り出されなければ「答えなし」に数え、10 秒で告知する。起動の途中だけは、すぐ答える。
+2. **`--random` と `callghost` が一緒に渡されたとき**: 引き渡しでは `--random` を使わないので指定に数えず、`callghost` のゴーストを呼ぶ。
+3. **書き終わりを待ちきれなかったとき**: 見張りを放さない。告知の画面が一緒に出ると、閉じるまで次の起動が待たされ、40 秒で 6.5 の告知が出ることがある。
+4. **2 件続けて別のゴーストを頼んだとき**: 2 件目を 60 秒まで待たせ、順に呼ぶ。
 
 ### 残るリスク
+- 起動の途中で固まった 1 つ目は、まだ UI が取り出しに来ていないので「受け取った」と答え、2 つ目は黙って終わる。
 - `ondestroy-on-exit` が着地すると、`OnDestroy` に答えない SHIORI で終了が最大 60 秒延び、起こし直した areka が 40 秒で告知を出しうる。上限は要件の値なので、この spec では変えない。
 - 見張りを持たない areka が残っている間に 1 つ目が終わると、次の areka は知らせずに立つ（要件の範囲外）。
 - 大文字と小文字を区別する設定のフォルダに、綴りの大小だけが違う 2 つの置き場を作ると、同じ置き場と数える。
