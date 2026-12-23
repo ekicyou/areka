@@ -274,7 +274,7 @@ R4 なら、`EventId` の 2 つの `match` は今の `Sstp` の腕に `|` でつ
 ## 11. 設計の段へ持ち越す調べもの
 
 - **Research Needed**: 実機の確かめに使う検体。`X-MCP-PassThru-*` を読んで返す辞書を、どの SHIORI で書くか。里々は、台本が空の 204 にヘッダが残るかが分からない。
-- **Research Needed**: YAYA の検体 `konnoyayame` の辞書はこの環境に無く、要件の行の番号（`shiori3.dic` 453〜471・1180〜1187 行）は確かめていない。
+- **Research Needed**: YAYA の検体 `konnoyayame` は `vendors/sample_ghost/konnoyayame.nar` に在る（前の版の「この環境に無い」は誤り）。展開して `shiori3.dic` を読み、要件の行の番号（453〜471・1180〜1187 行）が合うことを確かめた。
 - **Research Needed**: `shiori-capability-notify` と本 spec のどちらを先に実装するか。後の方が、頭だけで比べる行の仕組みを作る。
 - **Windows で確かめること**: 7.1 の「直さずに済む見込み」と、確保を数えるテスト（`alloc_talk_*`）が E1 で変わらないこと。
 

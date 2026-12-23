@@ -57,7 +57,7 @@ OK:status=204 headers=1; the ghost returned no script.
 | 里々 | **読める**。（ヘッダ名）が「リクエストのヘッダの値」に展開される。「ほかの名前より後に判定される」（`satori:system/names-state`） | **返せる**。「＄返信ヘッダ「名前」 応答に、任意のヘッダを付けます。」（`satori:system/vars-misc`）。台本が空で 204 になる応答にも残るかは**不明** |
 | 蒼空 | **読める見込み**。`Shiori.Headers` に「汎用的なヘッダ情報が連想配列で格納されています」（`aosora:07_05_Shiori`）。任意の名前を含むとは明記されていない | **不明**。文書に在るのは `Reference` を返す `Shiori.ResponseReference` だけ |
 | 湊 | **不明**。文書に在るのは `reference`・`status` だけ（`minato:talk/now`） | **不明**。応答のヘッダを足す手段は文書に無い |
-| 華和梨 | **読める**。`System.Request.*` が「SHIORI/2.x、SHIORI/3.0、SAORI/1.0において、本体が送ってきたヘッダに対応します」（`kawari:shiori/system-entries`） | **返せる**。`System.Response.*` が「本体に返すレスポンスヘッダに対応します」（同） |
+| 華和梨 | **読める**。`System.Request.*` が「SHIORI/2.x、SHIORI/3.0、SAORI/1.0において、本体が送ってきたヘッダに対応します」（`kawari:shiori/system-entries`） | **返せる**。`System.Response.*` が「本体に返すレスポンスヘッダに対応します」（同）。文書は Phase 8 のもので、手元の検体の 7.4 で同じことができるかは**不明** |
 | pasta | **読める**。`act.req.dic` が「すべてのヘッダ（ヘッダ名 → 値…）」（`pasta:lua/shiori-events:reg`） | **返せる**。`RES.ok(value, dic)`・`RES.no_content(dic)` の `dic` は「追加するヘッダの表」（`pasta:lua/shiori-events:res`）。値の CR・LF は空白になる |
 
 6 つのうち 4 つ（YAYA・里々・華和梨・pasta）は、文書か辞書の上では要求と応答の両方を扱える。

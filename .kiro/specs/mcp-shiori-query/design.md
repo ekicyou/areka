@@ -166,7 +166,10 @@ crates/areka/src/mcp/
 crates/areka-ghost/tests/ghost/
 └── sstp_query_test.rs         # 本番と同じつなぎで 1 往復
 doc/ssp-mcp/query-shiori-probe/
-└── main.lua                   # 実機の検体の台本（自作・約 30 行）
+├── main.lua                   # pasta の台本（自作・約 30 行）
+├── mcp_probe.dic              # YAYA の辞書（自作）
+├── dic_mcp_probe.txt          # 里々の辞書（自作）
+└── mcp-probe.txt              # 華和梨の辞書（自作・文字コードは Shift_JIS）
 ```
 
 ### 変えるファイル（本番）
@@ -292,7 +295,7 @@ doc/ssp-mcp/query-shiori-probe/
 | ArgumentCheck（`areka-mcp/check.rs`） | MCP | オブジェクトの型の検査 | 1.5 | なし | — |
 | QueryTool（`areka-mcp/tools/query_shiori.rs`） | MCP | 定義と本文 | 1.1, 1.2, 4.1, 4.3〜4.6, 6.1, 6.2 | なし | API |
 | QueryHandler（`areka/mcp/query_shiori.rs`・`mod.rs`） | アプリ | 断る・頼む・写す | 3.1〜3.4, 3.6, 4.9〜4.11 | QueryShell（P0） | API |
-| ProbeGhost（`doc/ssp-mcp/query-shiori-probe/`） | 検体 | 実機で答える | 7.4 | emo2（P1） | — |
+| ProbeGhost（`doc/ssp-mcp/query-shiori-probe/`） | 検体 | 実機で答える | 7.4 | 検体の書庫 4 つ（P1） | — |
 | Documents（`doc/` の 3 か所） | 文書 | 使い方と約束 | 6.3〜6.6, 7.5 | 実機の結果（P1） | — |
 
 ### 線の層
@@ -641,11 +644,24 @@ pub fn render(status: i32, headers: &[(String, String)], is_error: bool, script:
 
 ### 実機の確かめ（Windows・実装の後）
 
-**検体**: SHIORI は pasta を使う。文書が、要求の見出しを読む `act.req.dic`（`pasta:lua/shiori-events:reg`）と、204 と 200 の両方に見出しを足す `RES.no_content(dic)`・`RES.ok(value, dic)`（`pasta:lua/shiori-events:res`）を示しているためである。YAYA の文書は応答の側だけを書き、里々は 204 に見出しが残るかを書いていない。
+**検体**: 文書か辞書の上で要求と応答の両方を扱える 4 つの SHIORI の全部で確かめる。どれも検体のゴーストがリポジトリに在り、取り寄せは要らない。
 
-**ゴースト**: リポジトリに在る `vendors/sample_ghost/emo2.nar`（pasta・作者は開発者の ekicyou）を `target\` の下へ展開した写しを使う。取り寄せも、新しい書庫の追加も要らない。
+| SHIORI | 元の書庫（`vendors/sample_ghost/`） | 話し方 | 自作の台本を置く所（写しの `ghost\master\` の下） |
+|---|---|---|---|
+| pasta | `emo2.nar` | SHIORI/3.0 | `scripts\main.lua`（emo2 は持たないので上書きにならない） |
+| YAYA | `claudia.nar`（全体が Unlicense） | SHIORI/3.0 | `dic\normal\mcp_probe.dic`（`yaya.txt` の `dicdir, dic/normal` が読む） |
+| 里々 | `R_POST_and_KOMAINU.nar` | SHIORI/3.0 | `dic_mcp_probe.txt` |
+| 華和梨 7.4 | `dot_sakura.nar` | SHIORI/2.x | `mcp-probe.txt`。写しの `kawari.ini` に `dict : mcp-probe.txt` を 1 行足す |
 
-**台本**: 写しの `ghost\master\scripts\main.lua` に、次の自作のファイルを置く。emo2 は `scripts\main.lua` を持たないので、上書きにならない。リポジトリに置くのはこの 1 ファイルだけで、権利はリポジトリと同じ MIT とする。改変した emo2 はコミットせず、配らない。
+- pasta は、要求の見出しを読む `act.req.dic`（`pasta:lua/shiori-events:reg`）と、204 と 200 の両方に見出しを足す `RES.no_content(dic)`・`RES.ok(value, dic)`（`pasta:lua/shiori-events:res`）が文書に在るので、期待どおりに動く見込みが最も高い。**要件 7.4 の 2 つは pasta で必ず満たす。**
+- YAYA は、辞書の `var.req.key`・`var.req.rawvalue` で読み、`SHIORI3FW.PushAdditionalReturn` で返す。どの応答にも `SHIORI3FW.GetAdditionalReturns` が付くので、204 でも残る見込みである（`shiori3.dic` を読んだ）。
+- 里々は、（X-MCP-PassThru-Command）で読み、`＄返信ヘッダ「X-MCP-PassThru-Result」` で返す。204 に見出しが残るかは文書に無いので、ここで測る。
+- 華和梨は、文書（`kawari:shiori/system-entries`）が書くのが Phase 8 で、検体は 7.4 である。7.4 が任意の見出しを読めるか・返せるかは**分かっていない**。SHIORI/2.x の実機での往復（要件 2.5）を見られる検体はこれだけなので、必ず試す。
+- 里々・YAYA・華和梨が答えられなくても、areka の送った要求と受けた応答に誤りが無ければ、この spec の不合格にはしない。「この SHIORI は返せない」という結果を表に書く。areka の側の誤りなら直す。
+
+**置き方**: 書庫を `target\` の下へ展開した写しに、自作のファイルを足す。リポジトリに置くのは自作のファイルだけで、権利はリポジトリと同じ MIT とする。改変したゴーストはコミットせず、配らない。
+
+pasta の台本（ほかの 3 つも、同じ 3 つのイベントに同じ見出しで答える。エラー応答を作る手段が無い SHIORI では `OnMcpProbeError` を省き、省いたと記録する）:
 
 ```lua
 -- doc/ssp-mcp/query-shiori-probe/main.lua
@@ -672,18 +688,19 @@ REG.OnMcpProbeError = function(act) return RES.err("probe", data(act)) end
 | `OnMcpProbeTalk` | `OK:status=200 headers=1; …being played.`・`Result` の行・`Script: ` の行 | 喋る（7.4 ⑵） |
 | `OnMcpProbeError` | `NG:status=500 headers=1; the ghost returned an error.` と `Result` の行 | 喋らない |
 
-どれも `X-SSTP-PassThru-Hidden` は答えに出ず、DEBUG に名前が 1 件残る。結果は `areka-tools.md` の SHIORI ごとの表へ書く。pasta のほかは、確かめていないと名前を挙げて書く（要件 7.5）。
+どれも `X-SSTP-PassThru-Hidden` は答えに出ず、DEBUG に名前が 1 件残る。4 つの SHIORI で同じ表を埋める。結果は `areka-tools.md` の SHIORI ごとの表へ書く。蒼空と湊は検体が無く、任意の見出しを返す手段も文書に無いので、確かめていないと名前を挙げて書く（要件 7.5）。
 
 ## 測る値と仮の答え
 
-この spec の文書を作った環境は Linux で、Windows の組み立てもテストも動かしていない。次は**まだ確かめていない**。1 と 2 はコードを書く前に測れるので、タスクの先頭に置く。
+この spec の文書を作った環境は Linux で、Windows の組み立てもテストも動かしていない。次は**まだ確かめていない**。1〜3 はコードを書く前に測れる（3 は読む側と起動だけ）ので、タスクの先頭に置く。
 
 | # | 測る値 | 仮の答え | 測り方 | 外れたら直す所 |
 |---|---|---|---|---|
-| 1 | emo2 の写しに `scripts\main.lua` を足して起動するか | 起動する。pasta の文書は、この場所をゴーストの作者が書く所としている | 写しに台本を置き、今の areka で起こして、起動の挨拶とログの誤りの有無を見る | 台本を `dic\` の `.pasta` ファイルの Lua の塊へ移す。だめなら YAYA の `konnoyayame` の写しで書き直す。本番のコードは変わらない |
+| 1 | emo2 の写しに `scripts\main.lua` を足して起動するか | 起動する。pasta の文書は、この場所をゴーストの作者が書く所としている | 写しに台本を置き、今の areka で起こして、起動の挨拶とログの誤りの有無を見る | 台本を `dic\` の `.pasta` ファイルの Lua の塊へ移す。だめなら、要件 7.4 の 2 つを満たす検体を YAYA の `claudia` に替える。本番のコードは変わらない |
 | 2 | pasta が、知らない名前の要求の見出しを `act.req.dic` に綴りのまま入れるか | 入れる（`pasta:internals/shiori` に「どのヘッダも dic[ヘッダ名] に入る」と在る） | 今の areka は組を送れないので、`act.req.dic["SecurityOrigin"]` など、areka が送っていて pasta が個別に読まない見出しで確かめる | 検体の台本で、小文字の綴りも引く |
-| 3 | トークごとの確保を数えるテスト（`alloc_talk_*`）の数が変わらないか | 変わらない。一致する見出しが無ければ `Vec` は確保しない | 線の層の変更の直後に、そのテストだけを走らせる | `ParsedResponse::pass_thru` を集める所。頼まれたときだけ集める引数を `read_header_fields` に足す |
-| 4 | 書き換えないと決めたテストが、そのままコンパイルして緑になるか | なる。種類を足す型（`KanadeMsg`・`EventId`）を網羅で分けるテストは見つからなかった | 各タスクの終わりに、触ったクレートのテストを走らせる | 1 つでも書き換えが要れば、直す前に開発者へ報告する（要件 7.3） |
+| 3 | YAYA・里々・華和梨の写しが、辞書を足しても起動し、見出しを読んで返す書き方が通るか | YAYA と里々は通る。華和梨 7.4 は分からない | 辞書の書き方と起動は、コードを書く前に見る（読む側は今も届く `Sender` などで試す）。返す側は実装の後の実機の確かめで見る | 検体の辞書の書き方。どうしても返せない SHIORI は、その結果を表に書く。本番のコードは変わらない |
+| 4 | トークごとの確保を数えるテスト（`alloc_talk_*`）の数が変わらないか | 変わらない。一致する見出しが無ければ `Vec` は確保しない | 線の層の変更の直後に、そのテストだけを走らせる | `ParsedResponse::pass_thru` を集める所。頼まれたときだけ集める引数を `read_header_fields` に足す |
+| 5 | 書き換えないと決めたテストが、そのままコンパイルして緑になるか | なる。種類を足す型（`KanadeMsg`・`EventId`）を網羅で分けるテストは見つからなかった | 各タスクの終わりに、触ったクレートのテストを走らせる | 1 つでも書き換えが要れば、直す前に開発者へ報告する（要件 7.3） |
 
 どれが外れても、段の分け方と公開する型は変わらない。
 
@@ -699,8 +716,8 @@ REG.OnMcpProbeError = function(act) return RES.err("probe", data(act)) end
 
 ## タスクの順
 
-1. 「測る値と仮の答え」の 1 と 2 を測る。
-2. 線の層: 頭の一覧・書く・集める・`get_carrying`。値 3 をここで測る。
+1. 「測る値と仮の答え」の 1〜3 を測る。
+2. 線の層: 頭の一覧・書く・集める・`get_carrying`。値 4 をここで測る。
 3. 進行の層: `PassThru`・`EventId::PassThru`・置き場・`carry_call`。`EventId` の種類を足すと `actor.rs`・`request_origin.rs` のコンパイルが止まるので、`fold_error_response` の移動と同じタスクで直す。
 4. 殻と運行表: `SstpQuery`・`mcp_query`・返事・記録の欄。`areka-ghost` のつなぎのテスト。
 5. MCP の層: `check.rs`・定義・`OWN_TABLE`・指示文。`ToolCall` に種類を足すと `areka` の `dispatch` のコンパイルが止まるので、6 と同じタスクにする。
@@ -717,5 +734,5 @@ REG.OnMcpProbeError = function(act) return RES.err("probe", data(act)) end
 - **未決 1**: 応答の事実を `ShioriProbe` の置き場で渡すこと（D1）。research.md の推し（R4）と違う。
 - **未決 2**: 応答は在るのに事実が無いとき（つなぎの不具合）の答え。仮に、読めない応答と同じ文にした。
 - **未決 3**: 組を断る 4 つの文と、`argument passthru must be object of string` の文面。
-- **未決 4**: 実機の検体を pasta の 1 つだけにすること。要件 7.4 は検体の数を決めていない。YAYA・里々・華和梨は「文書か辞書で読んだだけ」と書く。
+- **未決 4**: 実機の検体を pasta・YAYA・里々・華和梨の 4 つにすること。要件 7.4 は検体の数を決めていない。
 - **未決 5**: `shiori-capability-notify` と、どちらを先に実装するか。どちらでも作れるように書いた。
