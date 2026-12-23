@@ -427,6 +427,8 @@ pub enum EnvError {
     Unsupported(&'static str),
     /// 測るスレッドを起こせなかった。
     NoThread,
+    /// 問い合わせの途中で panic した。
+    Panicked,
 }
 
 /// 記録に出してはいけない文字（アダプタ名・壁紙のパス）。`Debug` は中身を出さない。
@@ -554,8 +556,18 @@ pub(crate) enum Keep { Resident, WhileBusy }
 /// 何の頼みで走るか。両方がまとまったときは `Tick`。
 pub(crate) enum Trigger { Notice, Tick }
 
+/// 列が外へ頼むこと。列は置き場も口も知らない。
+pub(crate) struct LaneHooks {
+    /// 列のスレッドの始めに 1 回呼ぶ（`SlowPort::enter` をつなぐ）。戻り値はスレッドの終わりに落とす。
+    pub enter: Arc<dyn Fn() -> Box<dyn std::any::Any> + Send + Sync>,
+    /// 問い合わせ 1 回の仕事。
+    pub job: Arc<dyn Fn(Trigger) + Send + Sync>,
+    /// 仕事が panic した、またはスレッドを起こせなかった（呼び手が `Slot` を失敗で終わらせる）。
+    pub failed: Arc<dyn Fn(EnvError) + Send + Sync>,
+}
+
 impl QueryLane {
-    pub(crate) fn new(kind: LaneKind, keep: Keep, settle: Duration, job: Arc<dyn Fn(Trigger) + Send + Sync>) -> Self;
+    pub(crate) fn new(kind: LaneKind, keep: Keep, settle: Duration, hooks: LaneHooks) -> Self;
     /// 知らせからの頼み。`settle` の間に来た頼みもまとめる。待たずに戻る。
     pub(crate) fn request(&self);
     /// 刻みからの頼み。間を置かずに走らせる。待たずに戻る。
@@ -572,7 +584,7 @@ impl QueryLane {
 
 - 1 刻みの中身は `Sampler::tick(&mut self)`。スレッドは `recv_timeout(5 秒)` で待ち、止める合図で終わるだけの薄い輪にする。テストは `tick` を偽の時計で直に呼ぶ。
 - 1 刻みでする順: ⑴ 時計を 2 つ読んで眠りを判定 → ⑵ CPU とメモリ → ⑶ ドライブの並びを前と比べ、消えたレターの置き場を空にして、増えたレターを頼む → ⑷ ネットワーク・RAS・邪魔しないモードを頼む → ⑸ 12 刻みごと（初めの刻みを含む）に全ドライブを頼む。初めの刻みと復帰の刻みでは壁紙とごみ箱も頼む。
-- **立て直し**: 12 刻み（60 秒）ごとに、次の 3 つを見る。⑴ 壁紙・ごみ箱の最後の問い合わせが失敗していれば頼み直す。⑵ 失敗した登録（電源・セッション・ごみ箱・IP Helper）をもう一度試すよう、知らせのスレッドへ合図を投げる（成功したら「登録の失敗」を消し、状態は初めの値から始める）。⑶ 知らせのスレッドか窓が無ければ、起こし直す。知らせの窓が無い間は、5 秒の刻みごとに壁紙も頼む（起床は増えない）。
+- **立て直し**: 12 刻み（60 秒）ごとに、次の 4 つを見る。⑴ 壁紙・ごみ箱の最後の問い合わせが失敗していれば頼み直す。⑵ ごみ箱の登録ができていない間は、最後の数え直しが成功していても頼み直す。⑶ 失敗した登録（電源・セッション・ごみ箱・IP Helper）をもう一度試すよう、知らせのスレッドへ合図を投げる（成功したら「登録の失敗」を消し、状態は初めの値から始める）。⑷ 知らせのスレッドか窓が無ければ、起こし直す。知らせの窓が無い間は、5 秒の刻みごとに壁紙も頼む（起床は増えない）。
 - **返らない問い合わせ**: 列の仕事が 30 秒を超えて返らなければ、刻みが列の名前だけを `warn!` で 1 件残す（終わるまで繰り返さない）。
 - **CPU の割合**: 前の刻みとの差で `(カーネル＋ユーザー − アイドル) ÷ (カーネル＋ユーザー)`（カーネルはアイドルを含む）。百分率にして四捨五入し、0〜100 に収める。分母が 0・値が減った・眠った区間は捨てる。プロセッサのグループが 2 つ以上なら測らず `Unsupported`（8.9）。
 - **60 秒の平均**: `(測った時刻, 値)` を並べて持ち、読んだ時に 60 秒より古い点を除いて平均する。測りが遅れても窓は延びない。
@@ -635,7 +647,7 @@ impl NoticeDesk {
 
 ```rust
 pub(crate) static ITEMS: &[(&str, Item)];   // "system.monitor.index(*).rect" など
-pub(crate) static CPU_FEATURES: &[&str];    // "MMX"・"SSE4.1" など（features の綴り）
+// `CPU_FEATURES`（"MMX"・"SSE4.1" など features の綴りの表）は value/cpu.rs に置き、names.rs が引く
 
 impl PullSource for SystemEnvSource {
     fn read(&self, path: &PropPath) -> Option<String>;
@@ -646,6 +658,8 @@ pub struct SystemEnv(/* Arc */);
 
 pub fn start(world: &mut World);
 pub fn stop(world: &mut World);
+/// 渡した口で持ち主を作る（テストで偽の OS を差す・`test-support` でだけ公開）。
+pub fn start_with(world: &mut World, instant: Arc<dyn InstantPort>, slow: Arc<dyn SlowPort>);
 impl SystemEnv {
     pub fn attach(&self, reader: &SylphyaReader);
 }
@@ -863,6 +877,8 @@ pub fn boot_with_hooks(
 | 祝日 | 1 |
 | 通しのテスト・実機の確かめ・台帳と §8 | 3 |
 | **合計** | **36** |
+
+上は設計の時の見込み。タスク分解の結果は 38（`tasks.md`）。
 
 分ける目安の 20 と、`roadmap.md` の上限「1 spec 30 タスク」を超える。上限を伝えたうえで開発者が例外を認めた（2026-12-23）ので 1 本のまま進め、まとまりごとに組み立てが通る順に並べる。
 
