@@ -284,8 +284,10 @@ sequenceDiagram
 | 作成待ちだった窓 | 取り消されたまま。走っている台本が次に名指しすると作り直される | `frame/switch.rs:88-90`・`scope_add.rs:529-549` |
 | 今出ている窓の絵 | スコープごとに違う。置き換えが届いた窓は新しいシェルの面の表と絵、届かなかった窓は前のまま。失敗を返したスコープは、もともと表示対象の登録が無い | `adapter.rs:192-235`・`areka-emo-present/src/presenter/replace.rs:102-158` |
 | 今出ている窓の大きさ | 置き換わった絵に合わせて、同じフレームで変わる | `frame.rs:291` |
-| seriko の字の行き先・文字の層の箱と `\s` の引き方 | 元のまま。預かった材料は、次のシェルの切り替えが上書きする | `actor.rs:238-250,292`・`frame/switch.rs:696-703` を通らない |
+| seriko が控えた `\s` の答え（字の列） | 新しいシェルの戻り先へ替わる | `actor.rs:288` |
+| seriko の字の行き先の表・文字の層の箱と `\s` の引き方 | 元のまま。預かった材料は、次のシェルの切り替えが上書きする | `actor.rs:238-250,292`・`frame/switch.rs:696-703` を通らない |
 | カーソル | 元のまま | 同 719 |
+| 時間つきの移動 | 止まらずに続く | 同 573-577 を通らない |
 | **窓を足す材料（面の表・既定の面・作者の DPI）** | **元のまま** | 同 597-599 |
 | 標準の位置の材料・置き方・重なり順・窓の組・動かせない指定・バルーンの連動 | 元のまま | 同 724-780・595 |
 | 窓の顔ぶれ | 元のまま（外しも足しもしない） | 同 579・600 |
@@ -294,9 +296,9 @@ sequenceDiagram
 
 - **失敗の後に 3 人目以降を名指しすると**: 窓は元のシェルの面の表と既定の面の大きさで作られ、面の番号は新しいシェルで選ばれる。元のシェルにもその番号が在れば、元のシェルの絵が出る。無ければ合成の失敗の記録が残り、絵は出ない。次の `\s` でも同じになる。
 - **途中に名指しされていた 3 人目以降**: 窓は次のフレームに元のシェルで作られるが、選んだ面の指令は当てられない。seriko は面を出したつもりでいるので、違う番号の `\s` が来るまで絵が出ない。
-- **送り手の脱落で失敗したとき**: 荷物の世代が合わなければ、窓の絵は全部元のまま、seriko だけが新しくなる。seriko が止まったのなら、その後の `\s` も名指しも効かない。
+- **送り手の脱落で失敗したとき**: 荷物が置き場に無ければ、窓の絵は全部元のまま、seriko だけが新しくなる。seriko が止まったのなら、その後の `\s` も名指しも効かない。世代の違う荷物は置き場に残り、送り手も生きているので、それだけでは失敗にならない（`adapter.rs:192-197`）。
 - **直り方**: 次のシェルの切り替えか読み直しが成功すれば、上の全部がそのシェルの値にそろう。
-- **起きる条件**: 荷物のスコープの表示対象が登録されていない（`apply_replace` が失敗を返すのはこのときだけ）・荷物の世代が合わない・seriko が止まった、のどれかで、どれも結線の誤りか異常終了である。絵が読めないなどの失敗は、頼む前の資産づくりで決まる。
+- **起きる条件**: 荷物のスコープの表示対象が登録されていない（`apply_replace` が失敗を返すのはこのときだけ）・荷物が置き場に無い・seriko が止まった、のどれかで、どれも結線の誤りか異常終了である。絵が読めないなどの失敗は、頼む前の資産づくりで決まる。
 - **バルーンの切り替えで起きたとき**: seriko のバルーンの表と選んだ面、届いた窓の絵が新しくなり、面の定義・文字の設定・プロパティの値・窓を足す材料・記憶・`OnBalloonChange` は元のままになる（`actor.rs:295-314`・`frame/switch.rs:602-618` を通らない）。
 
 資産づくりの失敗と取りやめは `commit` の前に終わるので、何も替わらない（要件 3.6）。`commit` が依頼を送れずに終わったときも、既定の面は 2 つとも元のままである。
@@ -336,16 +338,16 @@ sequenceDiagram
 
 | spec | この spec が後のとき（この spec が行う） | この spec が先のとき（相手が行う） |
 |---|---|---|
-| `seriko-missing-surface-default` | この設計のとおり。`\s` の並びは `build_shell_assets` の引数から届くので直さない | 前提が崩れるので、実装の順を入れ替えるのを第一とする。それでも先に実装するなら、`LoopRuntime` に名指し用の集合を 1 つ持たせ、起動は `text_routing.surface_ids`、`Replace` は `fallback.surface_ids` の写しを入れる。同 spec は着地のときにそれを消し、`resolver.fallback()` に替える。決め 4 の理由の文も直す |
+| `seriko-missing-surface-default` | この設計のとおり。`\s` の並びは `build_shell_assets` の引数から届くので直さない | 前提が崩れるので、実装の順を入れ替えるのを第一とする。それでも先に実装するなら、`LoopRuntime` に名指し用の集合を 1 つ持たせ、起動は `text_routing.surface_ids`、`Replace` は `fallback.surface_ids` の写しを入れる。同 spec は着地のときにそれを消し、`resolver.fallback()` に替える。決め 4 の理由の文と、決め 5 の「名指しの既定の面は今の `text_routing()` の集合のまま」も直す |
 | `composite-shell` | 同 spec の `SerikoReplace` の欄と `NamingDefaults` の作り直しを使う。読み手の引数と `ShellWorldSource` の欄、集合の引き方だけを足す | `naming_defaults()` と `split` の式を `candidates_in` に替え、`char*.surface.alias` のスコープを `written` に足す。欄と入れ替えの口は足さない |
-| `currentghost-property-others` | ⑴ `step_committed` で `swap_shell_sources` へ渡す前の `shell_source.default_surfaces` を `ShellPropsTable::set_defaults` へ渡す。⑵ `ShownSurfaces::send_replaced` に `naming: NamingDefaults` を足し、`SerikoReplace::Shell` の欄を写す。`naming_surface` の集合は、`send_replaced` が受ける新しい集合にする。⑶ 切り替えと読み直しの後のプロパティの値をテストする（3.8）。8 節へ書く制限「差し替えの直後に初めて名指したスコープの `surface.num`」を外す | ⑴⑵⑶ と制限を書かないことを同 spec が行う。`on_scope_named` から取り出す `naming_surface` には `resolver.fallback().surface_ids` を渡す |
-| `ghost-material-metadata` | `swap_default_surfaces` の中身を `read_default_surfaces(持ち主のゴーストの値か空, シェルの値)` に替え、`DefaultSurfaces` に足された `pub(crate)` の作り手を消す。着ていないシェルの記録も出てよいかをここで決める | 同じ包みを作り、作り手は足さない |
+| `currentghost-property-others` | ⑴ `step_committed` が `finish_shell` を呼ぶ前に、`shell_source.default_surfaces` を `ShellPropsTable::set_defaults` へ渡す。`finish_shell` は最後に `OnShellChanged` を送るので、後で渡すと、SHIORI がそのイベントの中で前の値を読むことがある。⑵ `ShownSurfaces::send_replaced` に `naming: NamingDefaults` を足し、`SerikoReplace::Shell` の欄を写す。`naming_surface` の集合は、`send_replaced` が受ける新しい集合にする。⑶ 切り替えと読み直しの後のプロパティの値と、`OnShellChanged` を送った時点で新しい値であることをテストする（3.8）。8 節へ書く制限「差し替えの直後に初めて名指したスコープの `surface.num`」を外す | ⑴⑵⑶ と制限を書かないことを同 spec が行う。`on_scope_named` から取り出す `naming_surface` には `resolver.fallback().surface_ids` を渡す |
+| `ghost-material-metadata`（`crate-tangle-owners` が `shell_facts.rs` を `areka-runtime` へ移し、作り手を `pub` にすると決めた） | `swap_default_surfaces` の中身を `read_default_surfaces(持ち主のゴーストの値か空, シェルの値)` に替え、`DefaultSurfaces` に足された作り手を消す。置き場はその時の場所のままにする。着ていないシェルの記録も出てよいかをここで決める | 同じ包みを作り、作り手は足さない |
 | `config-parse-diagnostics` | 登録 `%.seriko.defaultsurface` を `(Ghost, Shell)` へ広げ、引数を `&Descript<Ghost>`・`&Descript<Shell>` にする | 最初から `(Ghost, Shell)` で登録する |
-| `balloon-canon-residue` | コードは重ならない。`areka-placement/src/lib.rs` と `frame/switch.rs` の行数だけを確かめる。§8 の 171 行は同 spec の持ち物なので触らない | 同左を同 spec が確かめる |
+| `balloon-canon-residue` | 決め方は重ならないが、同じファイルを触る。`areka-placement/src/lib.rs`・`areka-runtime/src/lib.rs`・`frame/switch.rs`・`areka-seriko/src/actor.rs` の行数を確かめる。§8 の 171 行は同 spec の持ち物なので触らない | 同左を同 spec が確かめる |
 | `shell-companion-balloon` | 後始末が `frame/switch_finish.rs` へ移っている。`split` は `switch.rs` に残るので、直す所は変わらない。対応表 383 行の定義点と、上の表の行番号を合わせる | 動かすだけの移しをする。383 行には、同 spec が足す段の失敗を書き足す |
 | `ukadoc-catalog-refresh` | シェルの項目へ移った台帳の行を直し、ソースの `// ukadoc:` もその行の id に合う URL にする | 移し替えの表が、ソースの URL と台帳の行を一緒に移す。この spec は `// ukadoc:` の 3 行（16〜18 行目）に触らない |
 
-着地した順は、実装の前の `/kiro-validate-design shell-descript-default-surface` で確かめる。
+`crate-tangle-src-folders` が先に着地していれば、この文書のファイルの道は、同 spec の対応表 `moved-files.tsv` で読み替える。着地した順は、実装の前の `/kiro-validate-design shell-descript-default-surface` で確かめる。
 
 ## 文書
 
@@ -418,7 +420,16 @@ sequenceDiagram
 - `a_cancelled_switch_keeps_both`: 待ちの段で資産づくりの失敗と利用者の中断を起こし、続く名指しの番号と依頼の材料が前のシェルのままになる（3.6）。
 - `a_failed_replacement_moves_only_the_seriko_side`: 頼んだ後の返信を失敗させる。名指しの番号は新しいシェル、依頼の材料は元のシェルになる（3.7 と対応表 383 行の根拠）。
 
-要件 2.5 は、値を席ごとの結線と seriko だけが持ち、共有の置き場が無いことで満たす。専用のテストは足さない。要件 4.3 は、「直すファイル（今のテスト）」の期待を変えずに通ることで確かめる。
+- `a_scope_named_while_committed_gets_the_new_surface_on_its_new_window`: `Committed` の間にスコープ 2 を名指しし、後始末の後の作成待ちが、新しい番号の指令を持つ（3.3）。
+- `the_added_window_is_measured_with_the_new_default`: 今の `Rig::deliver_real` で組み立ての結果を届け、足した窓の大きさが新しいシェルの既定の面の大きさになる（3.2, 4.2）。
+
+往復のテストは、1 回ごとに作成待ちを届けるか取り消す。残したまま次へ進むと、`ensure_scope` が早く戻り、2 回目の依頼が出ない。
+
+### ゴーストの読み直し（`areka-runtime/src/frame_attach_tests.rs` に足す）
+
+- `a_reload_falls_back_to_the_shell_default`: シェルにだけ値を書いた資産を装着の相に通す。前の面が無いときの戻り先が、シェルの値の番号になる（2.1）。
+
+要件 2.4 は動きを変えないので、今のテストが通ることで確かめる。要件 2.5 は、値を席ごとの結線と seriko だけが持ち、共有の置き場が無いことで満たす。専用のテストは足さない。要件 4.3 は、「直すファイル（今のテスト）」の期待を変えずに通ることで確かめる。
 
 ### 回すコマンド（Windows）
 
@@ -441,4 +452,5 @@ sequenceDiagram
 
 - **着地の順**: `seriko-missing-surface-default` の前に実装すると、名指しの集合の持ち方が仮の形になる。順を守ることを第一とする。
 - **頼んだ後の失敗の後の名指し**: 窓は元のシェル、番号は新しいシェルになり、絵が出ないことがある。要件 3.7 が決めた範囲の結果で、対応表に書いて閉じる。戻す道を作るには、`commit` の前の定義を seriko と UI の両方で控える必要があり、起きる条件のまれさに合わない。
+- **頼む直前の名指し**: seriko が `Replace` の前に選んだ面の指令が、`commit` の後に UI へ届くと、前のシェルの番号のまま新しい窓へ当たる。頼む前の名指しなので要件 3.3 の外で、今も同じ作りである。1 フレームの中の短い間だけなので、制限として残す。
 - **窓が増える**: シェルに `char2.seriko.defaultsurface` だけを書いても 3 人目の窓が作られる。`declared_scopes` の今の決まりで、この spec は変えない。
