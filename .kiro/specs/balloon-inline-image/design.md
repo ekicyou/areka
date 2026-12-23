@@ -102,7 +102,7 @@ graph TB
 | 台本の読み | `areka-parsers`（既存） | タグ・オプション・base64 を読む | base64 は自前で読む。依存は足さない |
 | 再生 | `dola` 0.3.0・`areka-sakura` | 起点の前の支度を待つ | `CueSink` に既定の中身つきの口を 2 つ足す。既存の実装は書き換えずに通る |
 | 画像 | WIC・`image` 0.25.10（既存） | メモリの中の画像を読む | WIC の束縛に `CreateStream`・`IWICStream::InitializeFromMemory`・`CreateDecoderFromStream` を足す |
-| 描画 | DirectWrite・Direct2D（既存の束縛） | 画像の幅だけ文字をずらし、絵を重ねる | `IDWriteTextLayout1::SetCharacterSpacing` は束縛済み |
+| 描画 | DirectWrite・Direct2D（`HIGH_QUALITY_CUBIC` の定数だけ束縛を足す） | 画像の幅だけ文字をずらし、絵を重ねる | `IDWriteTextLayout1::SetCharacterSpacing` は束縛済み |
 
 ## 主な決定
 
@@ -162,12 +162,11 @@ graph TB
 
 | 書き方 | 答え |
 |---|---|
-| `\\?\X:\…`・`\\.\X:\…`（`X` は英字 1 つ） | 偽（手元のドライブ） |
-| ほかの、区切り 2 つで始まるパス（`\\server\share\…`・`//server/share/…`・`\/server/…`・`\\?\UNC\…`・`\\.\UNC\…`・`\\?\GLOBALROOT\…`） | 真 |
+| 区切り 2 つで始まるパスの全部（`\\server\share\…`・`//server/share/…`・`\/server/…`・`\\?\UNC\…`・`\\.\UNC\…`・`\\?\GLOBALROOT\…`・`\\?\C:\…`・`\\.\C:\..\UNC\…`） | 真 |
 | `\??\` で始まるパス | 真 |
 | ほか（`C:\…`・`images\a.png`・`..\a.png`・`\a.png`） | 偽 |
 
-「許す形だけを通す」決まりなので、知らない接頭辞は断る側へ倒れる。相対パスは、`ghost/master` そのものがネットワークのフォルダにあっても断らない（利用者がそこから起動しており、台本が新しい接続先を選べない）。割り当てたドライブ（`Z:\`）も同じ理由で手元のドライブと同じに読む。ゴースト自身の台本はこの判定を通さない（2.13）。
+`\\?\C:\…` のような手元のドライブの長い書き方も断る。`\\.\C:\..\UNC\server\share\a.png` が正規化で相手の機械を指しうるため（Windows では確かめていない）で、外部の台本は `C:\…` と書けば足りる。相対パスは、`ghost/master` そのものがネットワークのフォルダにあっても断らない（利用者がそこから起動しており、台本が新しい接続先を選べない）。割り当てたドライブ（`Z:\`）も同じ理由で手元のドライブと同じに読む。ゴースト自身の台本はこの判定を通さない（2.13）。
 
 ### base64 の読み手
 
@@ -196,7 +195,7 @@ impl TextItem {
 }
 ```
 
-- `InlineImage` は `Eq` を持つ。`Arc<T: Eq>` の比べはポインタの一致で済み、毎フレームの行の鍵の比べで画素を読まない。`Debug` は手で書き、大きさだけを出す。
+- `InlineImage` の `PartialEq`・`Eq` は手で書き、画素は `Arc::ptr_eq` で比べる。毎フレームの行の鍵の比べで画素を読まない（`derive` の `Eq` では、別の `Arc` が同じ画像を持つときに全部の画素を比べる）。空回しと本番は同じ束を引くので、`Arc` は同じになる。`Debug` は手で書き、大きさだけを出す。
 - 項目が持つのは**読み終えた値**だけ。読み込みの途中の状態は入れない。空回しと本番で項目が等しくないと、先読みが「食い違う」と判断するため。
 - 出せない画像は項目を作らない（9.1）。
 
@@ -224,9 +223,11 @@ impl TextItem {
 
 1 項目＝1 序数なので、画像の一部だけが残ることは無い（7.8）。
 
+追記で切ったリンクの題は `trim_spans` が組み直す。題は序数の範囲で切るので、画像は空の文字列として 1 つ数える。数えないと、`\_b[a.png,inline]\_a[OnX]あいう\_a` を「い」の後で切ったとき、題が「あい」でなく「い」になる（8.3）。
+
 ### 後の spec が従う決まり
 
-1. **序数を数える所は `takes_ordinal` を通す**。`matches!(…, TextItem::Glyph { .. })` で数えない。数え漏れはコンパイラが教えないため。
+1. **序数を数える所と、序数の範囲で飛ばす・切る所は `takes_ordinal` を通す**。`matches!(…, TextItem::Glyph { .. })` で数えない。数え漏れはコンパイラが教えないため。
 2. **`TextItem` の `match` に `_ =>` を書かない**。種類を足したときにコンパイルが止まる所を増やす。
 3. 種類を足す spec は、設計に次の 4 つを書く: 取る序数の数・折り返しの塊を終わらせるか・`\C` で切れる単位・`Seam` の `tail` に入るか。
 4. **塊を終わらせる項目**（`Image` と同じ組）は `tail` に入れず、残った最後の項目になったときは `Seam` を置かない。
@@ -298,9 +299,9 @@ crates/
 - `areka/src/mcp/check_script_judge.rs`（155）— 画像の腕。
 
 **画像の読み込み**
-- `areka-emo-atlas/src/decode.rs`（612）— `ElementDecoder::decode_bytes`（既定は「読めない」）と `MemoryDecoder` の答え。
+- `areka-emo-atlas/src/decode.rs`（612）— `ElementDecoder::decode_bytes`（既定は「読めない」）と `MemoryDecoder` の答え（中身のバイト列を鍵に登録し、上限のテスト用に大きさだけの登録も受ける）。
 - `areka-emo-atlas/src/decode/wic_arm.rs`・`image_arm.rs` — メモリから読む道。`image_arm` の開く関数を読み手の型で一般にする。
-- `tool-bindings/src/areka-emo-atlas.txt` と、作り直す `areka-emo-atlas/src/bindings.rs`。
+- `crates/tool-bindings/src/areka-emo-atlas.txt` と、作り直す `areka-emo-atlas/src/bindings.rs`。
 - `areka-runtime/src/scope_cue.rs`（198）— `ScopeGate` に `prepare`（上限を越えるスコープを除く）・`is_ready` の受け渡し。
 - `areka-runtime/src/consumer_ledger.rs`（462）・`consumer_ledger_test_support.rs` — 運搬名 `\_b` の行（担当は `TextLayer`）と見本。
 - `areka-runtime/src/lib.rs` — モジュールの宣言。
@@ -308,14 +309,14 @@ crates/
 - `areka/src/runtime_tests/zorder_wiring_tests.rs:50` — 受け手の並びを字で見張る文を合わせる。
 
 **文字の層**
-- `sink.rs`（569）— `TextMsg::InlineImages` と `EmoTextSink::deliver_images`。
+- `sink.rs`（569）— `TextMsg::InlineImages` と `EmoTextSink::deliver_images`。`handle_text_msg_with` では、先渡しと同じ印の道（`on_talk_mark`）へ流し、`receive_msg` の腕に足す。
 - `actor_held.rs` — `Held::InlineImages`（時刻を持たない）。`release_talk` で状態の束を空にする。
 - `state.rs`（797）— `TextItem::Image`・`takes_ordinal`・束の欄・適用の腕（中身は子のファイル）。
-- `state_append.rs`（144）— `end_of_glyphs`・`rest_of_run`・`Seam` を置く条件。
+- `state_append.rs`（144）— `end_of_glyphs`・`rest_of_run`・`Seam` を置く条件・`trim_spans` の題の組み立て（序数で飛ばして切るので、画像を空の文字列として数える。`_ => None` はやめる）。
 - `lookahead.rs` — 空回しの「字を足した」の判定。
 - `segment.rs`（748）— `segment_plan` と `BreakMemo::plan` の腕。
 - `layout.rs`（629）— `PositionedGlyph::image`・`PositionedLine::images`。
-- `layout_scan.rs`（532）・`layout_scan_glyph.rs`（199）・`layout_styled.rs`（178）・`layout_line_ops.rs` — 画像の腕、`following_glyph_height`、行の高さと文字の大きさの追跡、インク。
+- `layout_scan.rs`（532）・`layout_scan_glyph.rs`（199）・`layout_styled.rs`（178）・`layout_line_ops.rs` — 画像の腕、`following_glyph_height`（項目を見る 2 か所の両方。`_ =>` はやめる）、行の高さと文字の大きさの追跡、インク。
 - `canvas.rs`（614）— 行の値と画像を住人へ写す。`ImageSeam` は触らない（座標の形のために残す）。
 - `choice.rs`（791）— 区間を画像の境で分ける・区間ごとの帯。計算は `choice_image_band.rs`。
 - `actor_present.rs`（962・余裕 38）— `choice_ranges` から帯の計算を 1 回呼ぶだけ。
@@ -324,6 +325,8 @@ crates/
 - `viewbox_draw_render.rs`（756）・`viewbox_draw_record.rs`（496）・`viewbox_draw_fade.rs`（749）・`viewbox_draw.rs`（430）— 下の「行の描画」の呼び出しだけ。
 - `viewbox_diff.rs` — 行の範囲を文字の領域で切る口。
 - `marker_surface.rs` — `marker_bitmap` の中の「画素の列から D2D の絵を作る」所を、始まりの位置と行の幅を受ける関数に分ける。
+
+- `crates/tool-bindings/src/areka-emo-text.txt` と、作り直す `areka-emo-text/src/bindings.rs` — `D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC`。
 
 **触らない**: `look.rs`（983）・`viewbox_draw_glyphs.rs`（941）。
 
@@ -401,7 +404,7 @@ flowchart TD
 | 1.5 | 大文字と小文字を区別しない | decode・InlineImageTag | `read` | |
 | 1.6 | 続けて書いた数だけ並べる | compile・InlineImageCue | 合図 1 つ＝項目 1 つ | |
 | 1.7 | 座標の形は変えない | decode | `decode_passthrough_tag` | |
-| 2.1 | `ghost/master` を基準に探す | InlineImageLoad | `talk_path::resolve(MasterOnly)` | 判定の順 |
+| 2.1 | `ghost/master` を基準に探す | InlineImageLoad | `talk_path::resolve_in(MasterOnly)` | 判定の順 |
 | 2.2 | ほかのフォルダを探さない | InlineImageLoad | `SearchOrder::MasterOnly` | |
 | 2.3 | `..` を許す | InlineImageLoad | `resolve` は字面を制限しない | |
 | 2.4 | 絶対パス | InlineImageLoad | `resolve` | |
@@ -666,7 +669,7 @@ pub(crate) fn load_images(
     decoder: &dyn ElementDecoder,
     files: &dyn ImageFiles,
 ) -> InlineImages;
-/// 在る無しとファイルの読み（本番は std::fs・テストは呼ばれた回数も数える）。
+/// 在る無し（`talk_path::resolve_in` へ渡す）とファイルの読み（本番は std::fs・テストは呼ばれた回数も数える）。
 pub(crate) trait ImageFiles {
     fn exists(&self, path: &Path) -> bool;
     fn read(&self, path: &Path, limit: u64) -> std::io::Result<Vec<u8>>;
@@ -786,11 +789,12 @@ pub struct LineImages {
 | Intent | 画像の幅だけ文字をずらして 1 行を組み、画像を重ねる |
 | Requirements | 3.3, 3.4, 3.6, 3.8, 3.12, 5.1, 6.4, 7.4, 8.4, 8.7, 10.6 |
 
-- **行の TextLayout**: 画像の位置は全角の空白 1 つ。その範囲に、文字の大きさ 1 画素と、後ろ側の字間「送り − 1」を指定する。空白が 1 画素なので字間は負にならず、行の基線も周りの文字だけで決まる。横書きの箱の高さは `text_em`、縦書きは列の幅（今の列のレシピのまま、文字が列の中心に来る）。
+- **行の TextLayout**: 画像の位置は全角の空白 1 つ。その範囲に、文字の大きさ 1 画素と、後ろ側の字間「送り − 1」を指定する。空白が 1 画素なので字間は負にならず、行の基線も周りの文字だけで決まる。横書きの箱の高さは `text_em`（画像だけの行で `None` のときは既定の文字の大きさ）、縦書きは列の幅（今の列のレシピのまま、文字が列の中心に来る）。
+- **既定の見た目の行**: 画像のある行は、装飾が無くても `line_layout_for` の早い戻り（`default_only`）を通さず、範囲の指定を必ず当てる。
 - **描き始め**: 横書きは原点を `text_drop` だけ下げる。下線は原点から集めるので一緒に下がる。原点 (0, 0) の下線を使う `pull_window` には同じ量を足す。はみ出しの上側からは `text_drop` を引く（負なら 0）。
 - **行の覚え**: `LineLayoutStore` の鍵に、画像の（幅, 高さ）の列を足す。
 - **飾り**: 画像の字は独立した区間にし、下線の区間に入れない。打ち消し線は、文字の範囲指定の後に画像の範囲だけを偽にする（8.7）。
-- **絵**: `MarkerPaint` に `Picture { 矩形, 絵, 反転, 補間 }` と `Skipped`（絵を作れなかった）を足す。フェードと動きは、印と同じく「行の中の順」で字の集まりに結び付くので、作れない絵も 1 つ分を占める。印と画像を拾う条件は 1 つの関数にし、`marker_paints` と `marker_groups` が同じ物を使う。
+- **絵**: `MarkerPaint` に `Picture { 矩形, 絵, 反転, 補間 }` と `Skipped`（絵を作れなかった）を足す。`viewbox_draw_record.rs` と `viewbox_draw_fade.rs` の `has_image` は `Picture` も数える（数えないと、範囲によらない記録とみなされ、LineRange の前提が崩れる）。フェードと動きは、印と同じく「行の中の順」で字の集まりに結び付くので、作れない絵も 1 つ分を占める。印と画像を拾う条件は 1 つの関数にし、`marker_paints` と `marker_groups` が同じ物を使う。
 - **置き場所**: 矩形は `rect_in_line` が決める。左上は拡大率を掛けた後の画素の境に丸める（縦書きの中心そろえで半画素ずれてぼけるのを防ぐ）。大きさは丸めない。
 - **D2D の絵**: 切り抜いた矩形の左上から始まる画素の列を、元の画像の行の幅のまま `CreateBitmap` へ渡す。CPU の写しも、切り抜きの外の画素のにじみも無い。色空間の直しは `marker_bitmap` と同じ。
 - **絵の一覧**: 描き手が（画像の `Arc`・切り抜き → 絵）の一覧を持つ。作れなかった事も覚え、記録を繰り返さない。行の同期の終わりに、今の行に無い物を捨てる。消去・追記・装置の作り直しは、行が無くなるか描き手ごと捨てられるので、別の処理は要らない。
@@ -876,9 +880,9 @@ pub struct LineImages {
 - `base64_tests.rs`: 標準の例・空白入り・`=` なし・外の字・余り 1（2.8・10.3）。
 - `drive_prepare_tests.rs`: 支度が済むまでの `Tick` を捨て、**済んだ後の `Tick` の時刻**が起点になり、2 つ目以降の合図の間隔が遅れの無いときと同じ（7.11・7.12）。待つ間の `Close` が直ちに `Interrupted` を返す。引き継ぎの頼みに答える。画像の無い台本は最初の `Tick` で始まる。
 - `inline_image_load_tests.rs`: `ghost/master` だけを探す・`..`・絶対パス・置き場なしの base64（2.1〜2.4・2.10）。ネットワークの表の全行について、外部扱いでは**在る無しの確かめも読みも 0 回**、ゴースト自身では読む（2.12・2.13）。1 辺 4,096 と 4,097・合計のちょうどと 1 画素の超過・超過の次の小さい画像・同じ画像の 2 度書き（2.11）。`admit` が偽なら画素を求めない。理由ごとの記録が 1 度だけで 256 文字まで（9.1・9.4・9.6・9.7）。透過の 4 通り（4.1〜4.5）。
-- `state_inline_image_tests.rs`: 1 序数・アンカーの題に入らない・束に無い画像は詰めて間が残る・`\c` で消える（1.6・7.1・7.5・8.3・9.1）。追記の始まりが画像の前・ちょうど・後（7.6〜7.9）は、つなぎ目の表の 5 行をそのまま並べる。空回しと本番の項目が等しい。
+- `state_inline_image_tests.rs`: 1 序数・アンカーの題に入らない・束に無い画像は詰めて間が残る・`\c` で消える（1.6・7.1・7.5・8.3・9.1）。追記の始まりが画像の前・ちょうど・後（7.6〜7.9）は、つなぎ目の表の 5 行をそのまま並べる。画像がリンクの前・中にあるときの、追記で切った後の題も確かめる（8.3）。空回しと本番の項目が等しい。
 - `segment_inline_image_tests.rs`: 画像の前後で塊が切れ、`BreakMemo` の答えが `segment_plan` と同じ（3.9）。
-- `layout_inline_image_tests.rs`: 行の中・画像での折り返し・行より高い画像・行より広い画像・`\_l` の直後・範囲より高い画像のスクロール・縦書き 2 方向・箱の領域（3.1〜3.12）。画像の無い台本の出力が今と同じ（3.13）。
+- `layout_inline_image_tests.rs`: 行の中・画像での折り返し・行より高い画像・行より広い画像・`\_l` の直後・改行の直後の画像・範囲より高い画像のスクロール・縦書き 2 方向・箱の領域（3.1〜3.12）。画像の無い台本の出力が今と同じ（3.13）。
 - `choice_image_band_tests.rs`: 画像だけのリンク・文字と画像のリンク・高い画像と同じ行の選択肢。書体の上端の比が 0 でない偽の計測器でも確かめる（8.1・8.2・8.5。既定の書体だけでは誤りが見えないため）。
 
 ### Integration Tests
@@ -889,7 +893,7 @@ pub struct LineImages {
 - 既存の `consumer_ledger_agreement_tests.rs`・`zorder_wiring_tests.rs`・`drive_*_tests.rs` が通る。
 
 ### 見た目（WARP の読み戻し）
-- `inline_image_readback_test.rs`: 画像の後ろの文字が、同じ場所に単独で描いた文字と画素で一致する（字間の指定の確かめ）。下端そろえ・縦書きの中心・透過 4 通り・切り抜きの縁のにじみなし・縮小と反転・帯が透けた所から見える・下線が画像に無い・フェードの途中（3.4・3.6・4・5・6・7.4・8.4・8.7）。
+- `inline_image_readback_test.rs`: 装飾の無い行と有る行の両方で、画像の後ろの文字が、同じ場所に単独で描いた文字と画素で一致する（字間の指定の確かめ）。下端そろえ・縦書きの中心・透過 4 通り・切り抜きの縁のにじみなし・縮小と反転・帯が透けた所から見える・下線が画像に無い・フェードの途中（3.4・3.6・4・5・6・7.4・8.4・8.7）。
 - `wic_arm_bytes_tests.rs`: 同じ画像を `decode` と `decode_bytes` で読んで画素が一致する。APNG・動く WebP は 1 枚目（2.6・2.7・2.9）。
 - 既存の読み戻しのテストの画素が変わらない（3.13）。
 
