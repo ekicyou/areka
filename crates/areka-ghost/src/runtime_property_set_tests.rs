@@ -126,6 +126,7 @@ impl Booted {
             shiori: ShioriWiring::Custom(Box::new(move || {
                 Ok(Box::new(shiori) as Box<dyn ShioriBackend>)
             })),
+            parallel_sinks: Vec::new(),
             sinks: vec![Box::new(TextRecorder(Arc::clone(&text)))],
             system_vars: SystemVarWiring::FromSylphya,
             ..fake_options(temp.path().to_path_buf())

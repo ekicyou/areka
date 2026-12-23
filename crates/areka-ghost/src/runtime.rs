@@ -110,6 +110,8 @@ pub struct GhostBootOptions {
     /// 構築時に注入する sink 列。登録順が broadcast 順。dispatcher が talk 起動ごとに各要素を
     /// `clone_box` して per-talk の `spawn_talk` へ渡す。診断の既定は `vec![LogSink, DiscardSink]` 相当。
     pub sinks: Vec<Box<dyn BootCueSink>>,
+    /// パラレルの流れに複製する受け手の並び（登録の順に配る）。
+    pub parallel_sinks: Vec<Box<dyn BootCueSink>>,
     /// システム変数 provider の結線方式。本番は [`SystemVarWiring::FromSylphya`]、
     /// テストは [`SystemVarWiring::Custom`]。
     pub system_vars: SystemVarWiring,

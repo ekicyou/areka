@@ -47,6 +47,7 @@ impl Booted {
             shiori: ShioriWiring::Helper {
                 helper_dir: ghost.helper_dir(),
             },
+            parallel_sinks: Vec::new(),
             sinks: vec![Box::new(sink)],
             system_vars: SystemVarWiring::Custom(crate::common::test_system_vars()),
             app_profile_dir: None,

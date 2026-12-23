@@ -191,6 +191,7 @@ pub fn runtime_boot_options(
         ghost_root,
         default_encoding: DefaultEncoding::Ansi,
         shiori,
+        parallel_sinks: Vec::new(),
         sinks,
         system_vars: SystemVarWiring::FromSylphya,
         app_profile_dir,

@@ -129,6 +129,7 @@ fn shiori4_v4_ghost_boots_greets_and_shuts_down_through_the_real_helper() {
             DefaultEncoding::Utf8,
             Arc::new(HostRecorder::default()),
         ))),
+        parallel_sinks: Vec::new(),
         sinks: vec![Box::new(text_sink)],
         system_vars: SystemVarWiring::Custom(crate::common::test_system_vars()),
         app_profile_dir: None,
@@ -164,6 +165,7 @@ fn shiori4_helper_wiring_with_the_ghost_host_sink_shuts_down_within_the_bound() 
         shiori: ShioriWiring::Helper {
             helper_dir: ghost.helper_dir(),
         },
+        parallel_sinks: Vec::new(),
         sinks: vec![Box::new(text_sink)],
         system_vars: SystemVarWiring::Custom(crate::common::test_system_vars()),
         app_profile_dir: None,

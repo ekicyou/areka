@@ -33,6 +33,7 @@ pub(crate) fn fake_options(root: PathBuf) -> GhostBootOptions {
         ghost_root: root,
         default_encoding: DefaultEncoding::Utf8,
         shiori: ShioriWiring::Custom(Box::new(crate::shiori_wiring::empty_connect())),
+        parallel_sinks: Vec::new(),
         sinks: vec![Box::new(NoopSink), Box::new(NoopSink)],
         system_vars: SystemVarWiring::Custom(test_system_vars()),
         app_profile_dir: None,

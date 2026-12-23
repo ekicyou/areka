@@ -18,7 +18,7 @@
 //! （登録順＝broadcast 順＝決定論）。
 
 pub use areka_sakura::talk_path;
-pub use areka_talk::{GhostPlace, TalkMeta, TalkRunner, TalkSender};
+pub use areka_talk::{GhostPlace, ParallelId, TalkMeta, TalkRunner, TalkSender};
 
 use areka_sakura::contract::{CueCommand, CueSink, ScriptOrigin, TalkCue, TalkId};
 use areka_talk::ReleaseLine;
@@ -46,6 +46,10 @@ pub trait BootCueSink: CueSink + Send {
     /// 登録された受け口へ 1 回だけ渡す。既定は何もしない。区切りを解く札を作る受け口だけが上書きして、
     /// 送り口を自分の複製へ写す。
     fn bind_release_line(&mut self, _line: &ReleaseLine) {}
+
+    /// この複製が受け持つパラレルの流れ。流れの複製の直後、最初の cue より前に 1 回だけ呼ぶ。
+    /// 流れの複製には `begin_talk` を呼ばない。既定は何もしない。
+    fn begin_flow(&mut self, _flow: ParallelId, _origin: ScriptOrigin, _meta: &TalkMeta) {}
 }
 
 impl<T> BootCueSink for T

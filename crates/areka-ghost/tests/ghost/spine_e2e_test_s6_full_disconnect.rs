@@ -49,6 +49,7 @@ fn s6_full_disconnect_staged_teardown_terminates_all_five_actors_within_bound() 
         shiori: ShioriWiring::Custom(Box::new(move || {
             Ok(Box::new(backend) as Box<dyn ShioriBackend>)
         })),
+        parallel_sinks: Vec::new(),
         sinks: vec![
             Box::new(RecordingSink::new()),
             Box::new(RecordingSink::new()),

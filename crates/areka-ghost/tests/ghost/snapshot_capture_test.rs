@@ -184,6 +184,7 @@ fn capture_real_pasta_snapshots() {
         ghost_root: root.clone(),
         default_encoding: DefaultEncoding::Ansi,
         shiori: wiring,
+        parallel_sinks: Vec::new(),
         sinks: vec![Box::new(surface_sink), Box::new(text_sink)],
         system_vars: SystemVarWiring::Custom(crate::common::test_system_vars()),
         app_profile_dir: None,
