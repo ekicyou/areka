@@ -11,7 +11,7 @@ use areka_ghost::catalog_roots::same_folder_name;
 use areka_kanade::ChangeOrigin;
 use bevy_ecs::world::World;
 
-use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
+use super::{Frame, ItemBody, MenuContext, MenuItem, captions, icons};
 use areka_placement::seat::seat_ghost_name;
 use areka_session::boot_config::BootContext;
 use areka_session::ghost_session::seat_current;
@@ -39,11 +39,11 @@ pub(super) fn ghost_entries(ctx: &BootContext) -> Vec<(String, String)> {
 /// `sakura.name` は読まない。0 体なら子 0 の選べない見出し、起動の文脈が無ければ選べない見出しだけ。
 fn ghost_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
     let frame = |enabled, children| MenuItem {
-        icon: None,
         label: captions::default_label(Frame::Ghost).to_string(),
         caption_resource: captions::resource_for(Frame::Ghost),
         enabled,
         checked: None,
+        icon: Some(icons::of_frame(Frame::Ghost)),
         body: ItemBody::Submenu(children),
     };
     let Some(ctx) = world.get_resource::<BootContext>() else {

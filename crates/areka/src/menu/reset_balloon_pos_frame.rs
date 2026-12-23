@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use bevy_ecs::world::World;
 
-use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
+use super::{Frame, ItemBody, MenuContext, MenuItem, captions, icons};
 use areka_placement::reset_balloon_pos::{BalloonResetTrigger, reset_balloon_positions};
 use areka_placement::reset_pos::DefaultPlacementBasis;
 use areka_placement::seat::GhostSeatId;
@@ -31,11 +31,11 @@ pub(crate) fn reset_balloon_enabled(world: &World, seat: GhostSeatId) -> bool {
 /// 「バルーン位置初期化」の葉。
 fn reset_balloon_item(world: &World, menu: &MenuContext) -> MenuItem {
     MenuItem {
-        icon: None,
         label: captions::default_label(Frame::ResetBalloonPosition).to_string(),
         caption_resource: captions::resource_for(Frame::ResetBalloonPosition),
         enabled: reset_balloon_enabled(world, menu.seat),
         checked: None,
+        icon: Some(icons::of_frame(Frame::ResetBalloonPosition)),
         body: ItemBody::Action(Rc::new(|world: &mut World, menu: &MenuContext| {
             reset_balloon_positions(world, menu.seat, BalloonResetTrigger::Menu);
         })),

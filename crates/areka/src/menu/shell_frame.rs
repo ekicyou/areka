@@ -15,7 +15,7 @@ use areka_ghost::catalog_roots::same_folder_name;
 use areka_ghost::catalog_shells::{ShellTier, shell_tier, shells_for};
 use bevy_ecs::world::World;
 
-use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
+use super::{Frame, ItemBody, MenuContext, MenuItem, captions, icons};
 use areka_placement::seat::seat_ghost_name;
 use areka_session::boot_config::BootContext;
 use areka_session::ghost_session::GhostSeats;
@@ -110,11 +110,11 @@ pub(super) fn skin_frame(
         })
         .collect();
     MenuItem {
-        icon: None,
         label: captions::default_label(frame).to_string(),
         caption_resource: captions::resource_for(frame),
         enabled: !children.is_empty(),
         checked: None,
+        icon: Some(icons::of_frame(frame)),
         body: ItemBody::Submenu(children),
     }
 }

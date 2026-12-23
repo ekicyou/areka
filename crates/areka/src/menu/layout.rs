@@ -3,7 +3,7 @@
 //! 画面の並びを決める場所はここだけで、計画（[`super::plan`]）はこの表を上から読む。
 //! 枠を足すときは [`Frame::ALL`] と、この表のちょうど 1 か所に書く。
 
-use super::Frame;
+use super::{Frame, icons};
 
 /// 1 段目の 1 行。
 pub(super) enum Row {
@@ -14,16 +14,19 @@ pub(super) enum Row {
 /// まとめの見出し。動作もリソース名も持たず、いつも `label` の名前で出す。
 pub(super) struct Group {
     pub label: &'static str,
+    pub glyph: &'static str,
     pub frames: &'static [Frame],
 }
 
 static RESET_POSITIONS: Group = Group {
     label: "位置を戻す",
+    glyph: icons::RESET_POSITIONS,
     frames: &[Frame::ResetPosition, Frame::ResetBalloonPosition],
 };
 
 static ROOTS: Group = Group {
     label: "置き場",
+    glyph: icons::ROOTS,
     frames: &[Frame::RootAdd, Frame::RootFront, Frame::RootRemove],
 };
 

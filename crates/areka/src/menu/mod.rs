@@ -8,7 +8,7 @@
 //! プロセスに 1 つの [`MenuDesk`] が持つ（メニューは 1 枚ずつ開く）。
 //! 起動時の結線（[`wire_menu`]）と、本体が自分で登記する 2 項目（情報・終了）もここに置く。
 //!
-//! 配下の module は役割ごとに分かれる: [`layout`]（並びの表）・[`plan`]（構造の計算）・[`captions`]（項目名と
+//! 配下の module は役割ごとに分かれる: [`layout`]（並びの表）・[`icons`]（固定の項目と見出しの図形）・[`plan`]（構造の計算）・[`captions`]（項目名と
 //! 表示可否の照会）・[`trigger`]（引き金と表示の段取り）・[`win32`]（OS 表示）・
 //! [`ghost_frame`]（「ゴースト」枠の供給関数）・
 //! [`call_ghost_frame`]（「他のゴーストを呼ぶ」枠の供給関数）・
@@ -29,6 +29,7 @@ pub(crate) mod close_all_frame;
 pub(crate) mod describe;
 pub(crate) mod ghost_frame;
 pub(crate) mod ghost_swap_frame;
+mod icons;
 pub(crate) mod info_frame;
 pub(crate) mod install_frame;
 mod layout;
@@ -469,11 +470,11 @@ pub(crate) fn register(world: &mut World, frame: Frame, supplier: Supplier) {
 /// 「終了」の供給関数。常に選べる。
 fn close_item(_world: &World, _ctx: &MenuContext) -> MenuItem {
     MenuItem {
-        icon: None,
         label: captions::default_label(Frame::Close).to_string(),
         caption_resource: captions::resource_for(Frame::Close),
         enabled: true,
         checked: None,
+        icon: Some(icons::of_frame(Frame::Close)),
         body: ItemBody::Action(Rc::new(request_close)),
     }
 }

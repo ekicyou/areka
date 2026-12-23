@@ -6,7 +6,7 @@ use std::rc::Rc;
 
 use bevy_ecs::world::World;
 
-use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
+use super::{Frame, ItemBody, MenuContext, MenuItem, captions, icons};
 use areka_session::ghost_swap;
 
 /// 「交代モード」枠の供給関数を登記する。呼び手はゴーストを起こすたびの結線（`wire_menu` の後）。
@@ -17,11 +17,11 @@ pub(crate) fn register(world: &mut World) {
 /// 「交代モード」の葉。
 fn ghost_swap_item(world: &World, _menu: &MenuContext) -> MenuItem {
     MenuItem {
-        icon: None,
         label: captions::default_label(Frame::GhostSwap).to_string(),
         caption_resource: captions::resource_for(Frame::GhostSwap),
         enabled: true,
         checked: Some(ghost_swap::is_on(world)),
+        icon: Some(icons::of_frame(Frame::GhostSwap)),
         body: ItemBody::Action(Rc::new(|world: &mut World, menu: &MenuContext| {
             ghost_swap::toggle(world, menu.seat);
         })),

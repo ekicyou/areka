@@ -8,36 +8,38 @@ use bevy_ecs::world::World;
 use tracing::{debug, info, warn};
 
 use super::captions::{self, INFO_CHILD_CAPTIONS};
+use super::icons;
 use super::{
     Frame, ItemBody, MenuContext, MenuItem, VERSION_INFO_WINDOW, readme_window, runtime_guide,
     version_info,
 };
 use crate::reactor::ReactorDesk;
+use areka_reactor::MenuIcon;
 
 /// 「情報」の供給関数。スコープを見ない。
 pub(crate) fn info_item(world: &World, ctx: &MenuContext) -> MenuItem {
     let [(readme_id, readme_label), (version_id, version_label)] = INFO_CHILD_CAPTIONS;
     MenuItem {
-        icon: None,
         label: captions::default_label(Frame::Info).to_string(),
         caption_resource: captions::resource_for(Frame::Info),
         enabled: true,
         checked: None,
+        icon: Some(icons::of_frame(Frame::Info)),
         body: ItemBody::Submenu(vec![
             MenuItem {
-                icon: None,
                 label: readme_label.to_string(),
                 caption_resource: Some(readme_id),
                 enabled: readme::is_available(world, ctx.seat),
                 checked: None,
+                icon: Some(MenuIcon::Glyph(icons::README)),
                 body: ItemBody::Action(Rc::new(open_readme)),
             },
             MenuItem {
-                icon: None,
                 label: version_label.to_string(),
                 caption_resource: Some(version_id),
                 enabled: true,
                 checked: None,
+                icon: Some(MenuIcon::Glyph(icons::VERSION_INFO)),
                 body: ItemBody::Action(Rc::new(|world, _| show_version_info(world))),
             },
         ]),

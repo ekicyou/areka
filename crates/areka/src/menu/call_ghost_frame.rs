@@ -10,7 +10,7 @@ use areka_kanade::ChangeOrigin;
 use bevy_ecs::world::World;
 
 use super::ghost_frame::ghost_entries;
-use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
+use super::{Frame, ItemBody, MenuContext, MenuItem, captions, icons};
 use areka_placement::seat::seat_ghost_name;
 use areka_session::boot_config::BootContext;
 use areka_session::ghost_call::{CallRequest, request_ghost_call};
@@ -26,11 +26,11 @@ pub(crate) fn register(world: &mut World) {
 /// 0 体なら子 0 の選べない見出し、起動の文脈が無ければ選べない見出しだけ。
 fn call_ghost_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
     let frame = |enabled, children| MenuItem {
-        icon: None,
         label: captions::default_label(Frame::CallGhost).to_string(),
         caption_resource: captions::resource_for(Frame::CallGhost),
         enabled,
         checked: None,
+        icon: Some(icons::of_frame(Frame::CallGhost)),
         body: ItemBody::Submenu(children),
     };
     let Some(ctx) = world.get_resource::<BootContext>() else {

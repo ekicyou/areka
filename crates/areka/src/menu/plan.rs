@@ -9,7 +9,7 @@ use std::collections::HashMap;
 use areka_reactor::MenuIcon;
 
 use super::captions::CaptionMap;
-use super::layout::{self, Row};
+use super::layout::{self, Group, Row};
 use super::{Frame, ItemBody, MenuAction, MenuItem};
 
 /// 表示するメニューの 1 要素。閉包を持たないので値として比べられる。
@@ -98,7 +98,7 @@ pub(crate) fn build(snapshot: Vec<(Frame, MenuItem)>, captions: &CaptionMap) -> 
                 Row::Frame(frame) => row_of(*frame),
                 Row::Group(group) => {
                     let children = group.frames.iter().filter_map(|f| row_of(*f)).collect();
-                    group_entry(group.label, children)
+                    group_entry(group, children)
                 }
             })
             .collect();
@@ -111,16 +111,16 @@ pub(crate) fn build(snapshot: Vec<(Frame, MenuItem)>, captions: &CaptionMap) -> 
 }
 
 /// まとめの見出し。子が無ければ出さず、選べる子が無ければ見出しも選べない。
-fn group_entry(label: &str, children: Vec<PlanEntry>) -> Option<PlanEntry> {
+fn group_entry(group: &Group, children: Vec<PlanEntry>) -> Option<PlanEntry> {
     let enabled = children.iter().any(|child| match child {
         PlanEntry::Item { enabled, .. } | PlanEntry::Submenu { enabled, .. } => *enabled,
         PlanEntry::Separator => false,
     });
     (!children.is_empty()).then(|| PlanEntry::Submenu {
-        icon: None,
-        label: label.to_owned(),
+        label: group.label.to_owned(),
         enabled,
         children,
+        icon: Some(MenuIcon::Glyph(group.glyph)),
     })
 }
 

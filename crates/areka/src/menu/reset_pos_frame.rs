@@ -13,7 +13,7 @@ use areka_kanade::{KanadeMsg, RaiseOutcome, ShioriMethod};
 use bevy_ecs::world::World;
 use tracing::{info, warn};
 
-use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
+use super::{Frame, ItemBody, MenuContext, MenuItem, captions, icons};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::seat_windows;
 use areka_runtime::frame::request_reset;
@@ -36,11 +36,11 @@ pub(crate) fn reset_position_enabled(world: &World, seat: GhostSeatId) -> bool {
 /// 「シェル位置初期化」の葉。
 fn reset_pos_item(world: &World, menu: &MenuContext) -> MenuItem {
     MenuItem {
-        icon: None,
         label: captions::default_label(Frame::ResetPosition).to_string(),
         caption_resource: captions::resource_for(Frame::ResetPosition),
         enabled: reset_position_enabled(world, menu.seat),
         checked: None,
+        icon: Some(icons::of_frame(Frame::ResetPosition)),
         body: ItemBody::Action(Rc::new(|world: &mut World, menu: &MenuContext| {
             raise_reset_window_pos(world, menu.seat)
         })),

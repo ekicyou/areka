@@ -10,7 +10,7 @@ use std::rc::Rc;
 use areka_ghost::{BasewareRoot, RootMark, same_root};
 use bevy_ecs::world::World;
 
-use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
+use super::{Frame, ItemBody, MenuContext, MenuItem, captions, icons};
 use crate::roots::{self, desk, pick};
 use areka_session::boot_config::BootContext;
 use areka_session::roots::RootsOrigin;
@@ -43,11 +43,11 @@ fn editable(world: &World) -> bool {
 /// 「置き場を追加…」: 葉 1 つ。選ぶとフォルダを選ぶ画面を出す。
 fn add_item(world: &World, _ctx: &MenuContext) -> MenuItem {
     MenuItem {
-        icon: None,
         label: captions::default_label(Frame::RootAdd).to_string(),
         caption_resource: captions::resource_for(Frame::RootAdd),
         enabled: editable(world) && desk::can_pick(world),
         checked: None,
+        icon: Some(icons::of_frame(Frame::RootAdd)),
         body: ItemBody::Action(Rc::new(|world: &mut World, _: &MenuContext| {
             let _ = desk::start_pick(world, areka_session::alert::suppressed(), pick::pick_folder);
         })),
@@ -81,11 +81,11 @@ fn remove_item(world: &World, _ctx: &MenuContext) -> MenuItem {
         })
         .collect();
     MenuItem {
-        icon: None,
         label: captions::default_label(Frame::RootRemove).to_string(),
         caption_resource: captions::resource_for(Frame::RootRemove),
         enabled: editable(world),
         checked: None,
+        icon: Some(icons::of_frame(Frame::RootRemove)),
         body: ItemBody::Submenu(children),
     }
 }
@@ -125,11 +125,11 @@ fn front_item(world: &World, _ctx: &MenuContext) -> MenuItem {
         })
         .collect();
     MenuItem {
-        icon: None,
         label: captions::default_label(Frame::RootFront).to_string(),
         caption_resource: captions::resource_for(Frame::RootFront),
         enabled,
         checked: None,
+        icon: Some(icons::of_frame(Frame::RootFront)),
         body: ItemBody::Submenu(children),
     }
 }
