@@ -112,7 +112,7 @@ graph LR
 | M5 | `\![set,balloontimeout,0]` と `-1` を付けた台詞を置いたままにする。バルーンが残るかも見る | 出ている間は届かない | 届くなら、`BalloonTalk` に待ち時間の欄（M2 と同じ）を足し、`wait_start` の `Showing` の行に「待ち時間がなしのとき」を足す。**返事の後もバルーンが残るなら**、返事の再生の決まり（4.1）に関わるので、直す前に開発者へ報告する |
 | M6 | `\1\s[-1]` の後と、相方の居ないゴースト | `-1` | `references` の `None` の行。隠れているのと居ないので答えが違うなら、`StageFacts::surfaces` の要素を 3 つの場合を持つ列挙へ替える |
 | M7 | 15 秒をまたいでドラッグし続ける。右クリックのメニューを開いたままにする | どちらの間も届く | `StageFacts` に「操作中」の欄を足し、`judge` の「窓が隠れている」の行に並べる。値は、ドラッグは可視性の相の `observe_dragging`、メニューは `seat_hidden` と同じ形の口で `areka_input::hold::is_held` から取る |
-| M8 | `OnSecondChange` に毎秒 `200` と空の `Value` を返す | 届かない | `settle` の「再生の開始」の行に「台本が空なら、前のトークの帳簿を残す」を足す。このゴーストには 204 の腕が来ないので、`on_talk_done`（`schedule/mod.rs`）で、空の台本のトークが完了した所からも `after_idle_second` と同じ判断を呼ぶ。空の台本は画面の側の事実を変えないので、知らせは直さない |
+| M8 | `OnSecondChange` に毎秒 `200` と空の `Value` を返す | 届かない | `settle` の「再生の開始」の行に「台本が空なら、前のトークの帳簿を残す」を足す。このゴーストには 204 の腕が来ないので、`after_idle_second` の手順 2 と 3 を別の関数に分け、`on_talk_done`（`schedule/mod.rs`）で空の台本のトークが完了したときにも呼ぶ。呼ぶのは `balloon_events::after_talk_done` の後で、一括に往復がまだ無いときだけとする（GET を 2 本並べない）。空の台本は画面の側の事実を変えないので、知らせは直さない |
 
 どの場合も、変わるのは表の行・知らせと帳簿の欄・判断を呼ぶ所までである。`StageFacts` → 帳簿 → `OnSecondChange` の 204 の後に送る、という骨組みは変わらない（M8 が外れたときだけ、呼ぶ所が 1 つ増える）。M5 で「バルーンが残る」と分かった場合だけは、この spec の外の再生に触れうるので、そこで止めて報告する。
 
@@ -246,7 +246,7 @@ stateDiagram-v2
 | D → 「前の M・消えた」（`\e` だけの台本の後） | 帳簿は N、事実は M なので送らない（2.2） |
 | … → 消 → 次 | 取り消す（2.1） |
 | 次 → 消（前のトークの遅れた知らせ） | 帳簿は次のトークなので、効かない |
-| 時間切れの知らせ → `OnBalloonTimeout` の返事のトーク → 消 | 同上 |
+| 時間切れの知らせ → `OnBalloonTimeout` の返事のトーク → 消 | 同上。返事のトークが始まった時点で `next_talk_started` を 1 回記録する |
 
 ### 往復の間に起きること
 
@@ -346,6 +346,8 @@ const DUE_SLACK: TimeSpan = TimeSpan::from_millis(100);
 pub(crate) struct RestoreLedger {
     facts: StageFacts,
     watch: Option<Watch>,
+    /// 直前の答えが no_balloon だったか（続く分の記録を debug! に下げる）。
+    last_no_balloon: bool,
 }
 
 struct Watch {
@@ -386,7 +388,7 @@ fn references(facts: &StageFacts) -> Vec<String>;
 | 3 | 一括に `Action::StartTalk` がある | 前の帳簿があれば `next_talk_started` で閉じ、新しいトークの帳簿を作る |
 | 4 | 3 のトークが `ActiveTalk.origin == "OnSurfaceRestore"` | `restore_reply` を記録し、帳簿を作らない |
 
-- 閉じるときの記録: `wait_start` が時刻を返すなら、渡された理由を書く。そうでなく、`over` で、このトークのバルーンが 1 度も出ていなければ `no_balloon` を書く。どちらでもなければ（再生中に置き換えられた・バルーンが出たままだった）、待ちは始まっていないので書かない。
+- 閉じるときの記録: `over` でなければ（再生中に置き換えられた）書かない。`over` で、事実のトークが帳簿と違うか `NotShown` なら `no_balloon` を書く。それ以外は渡された理由を書く。`Showing` のままでも `ended_at` が無くても書くのは、`OnBalloonTimeout`・`OnBalloonClose`・`OnBalloonBreak` の返事が次のトークを始める時点では、「消えた」の知らせがまだ受信箱に在るためである（時間切れの知らせは `StageFacts` より先に送られ、kanade は返事の再生の開始まで続けて処理する）。読みかけのバルーンが出ている間に次のトークが始まったときも同じ理由が残るが、そのトークの分を送らないと決めたことに変わりはない。
 - 台本が名前を書いた `\![raise,OnSurfaceRestore]`・MCP の `raise_event`・ほかのゴーストからのイベントは、`origin` が別の固定の語になる（`actor.rs:544-560`）ので 4 に当たらない（2.3）。
 - 翻訳を待つ間は `StartTalk` が一括に無い。翻訳の結果は同じメッセージの処理の中で戻るので、間に `Tick` は入らない。
 
@@ -434,9 +436,9 @@ fn references(facts: &StageFacts) -> Vec<String>;
 | `event` | 欄 | 出す時 |
 | --- | --- | --- |
 | `surface_restore_sent` | `talk_id`・`reference0`・`reference1`・`waited` | 送るとき 1 回（4.3） |
-| `surface_restore_not_sent` | `talk_id`・`reason`・`phase` | 1 本のトークにつき高々 1 回（4.4） |
+| `surface_restore_not_sent` | `talk_id`・`reason`・`phase` | 1 本のトークにつき高々 1 回（4.4）。`no_balloon` が続くときは、2 本目からを `debug!` で書く |
 
-`reason` は `next_talk_started`・`close_started`・`change_started`・`unloading`・`reload_started`・`no_balloon`・`restore_reply` の 7 つ。`passive` は 2.8 のために空けておく。`no_balloon` は、トークの終わりの時点では決められない（一瞬で終わる台本では、文字が出る前に `TalkDone` が届く）ので、次のトークが始まったときか、15 秒たったときの早い方で書く。待っている間は何も書かない（4.5）。
+`reason` は `next_talk_started`・`close_started`・`change_started`・`unloading`・`reload_started`・`no_balloon`・`restore_reply` の 7 つ。`passive` は 2.8 のために空けておく。`no_balloon` は、トークの終わりの時点では決められない（一瞬で終わる台本では、文字が出る前に `TalkDone` が届く）ので、次のトークが始まったときか、15 秒たったときの早い方で書く。待っている間は何も書かない（4.5）。毎秒台本を返すゴーストでは `no_balloon` が毎秒 1 回起きるので、直前の答えも `no_balloon` だったときは `debug!` に下げる（`RestoreLedger::last_no_balloon` で覚え、ほかの答えが出たら下ろす）。
 
 ### 画面の側
 
@@ -452,7 +454,7 @@ fn references(facts: &StageFacts) -> Vec<String>;
 pub struct StageFactsLedger {
     talk: Option<TrackedTalk>,
     last_sent: Option<StageFacts>,
-    /// 新しい kanade へ持ち越さないトークの始まりの時刻。
+    /// これ以前に始まったトークは、新しい kanade へ持ち越さない。
     skip_until: Option<TimePoint>,
 }
 
@@ -490,7 +492,7 @@ fn track(
 - 置き場にゴーストが無いフレームは、`last_sent` を変えずに見送る。受け手が消えていたら `error!(stage_facts_send_failed)` を 1 回出し、`last_sent` を進める。送れたら `debug!(stage_facts_reported)`。
 - 交代の瞬間は、窓を隠してからフレームの終わりまで、kanade はまだ隠れたと知らない。この間に送っても、返った台本は交代モードの門が待たせるので、隠れた窓は動かない。
 
-**SHIORI だけの読み直し**: `RuntimeWiring` は残り、kanade だけが新しくなる。`restart_stage_facts` は `last_sent` と `talk` を空にし、今のトークの始まりの時刻を `skip_until` に入れる。`skip_until` 以前に始まったトークは `view` が無いのと同じに扱う。新しい kanade は次のフレームでサーフェスと隠れているかを受け取り、前の kanade のトークを自分のトークと取り違えない。ゴーストの切り替えでは `RuntimeWiring` ごと新しくなる。
+**SHIORI だけの読み直し**: `RuntimeWiring` は残り、kanade だけが新しくなる。`restart_stage_facts` は `last_sent` と `talk` を空にし、古い kanade と台本のスレッドを降ろした後の `dola::now()` を `skip_until` に入れる。古いトークの始まりの知らせが受信端に残っていても、必ずこの時刻より前になる。`skip_until` 以前に始まったトークは `view` が無いのと同じに扱う。新しい kanade は次のフレームでサーフェスと隠れているかを受け取り、前の kanade のトークを自分のトークと取り違えない。ゴーストの切り替えでは `RuntimeWiring` ごと新しくなる。
 
 #### 読み口
 
@@ -553,7 +555,7 @@ URL は、網羅台帳の検査が証拠として拾う形（`// ukadoc: https:/
 5. 起動の挨拶と、`SstpSend` の台本の後に送る（1.7）。
 6. Reference が `["0","10"]`、`None` が `-1`、待ちの間に番号が変われば送る時点の番号になる（3.1–3.3, 2.4）。
 7. 返事の台本が再生され、204 とエラー応答では何も始まらず、送り直さない（4.1, 4.2）。
-8. 1 つの一括に GET が 1 本だけで、`OnSecondChange` が毎秒 1 回ずつ欠けずに出る。
+8. 1 つの一括に GET が 1 本だけで、`OnSecondChange` が毎秒 1 回ずつ欠けずに出る。送った ID が `is_allowed_event_id` を満たす。
 
 **`surface_restore_cancel_tests.rs`**
 
@@ -564,6 +566,8 @@ URL は、網羅台帳の検査が証拠として拾う形（`// ukadoc: https:/
 5. 送り出しの台詞を中断して定常へ戻ると、その 15 秒後に送る。切り替えの前のトークの分は送らない（1.3, 2.4）。
 6. `hidden` の間は 15 秒を過ぎても送らず、`false` になった次の `Tick` で 1 回送る。隠れている間に次のトークが始まれば送らない（2.6, 2.7, 2.1）。
 7. 待つ 15 秒の間、記録が 0 行（4.5）。送った記録が 1 行で、番号を持つ（4.3）。
+8. `Showing` のまま `BalloonTimeout` が届き、返事の台本が始まると、送らずに `next_talk_started` が 1 回。`OnBalloonBreak` の返事でも同じ（2.1, 4.4）。
+9. 空の台本が毎秒返ると、`no_balloon` の `info!` は最初の 1 回だけで、続きは `debug!` になる（4.4）。
 
 **`stage_facts_tests.rs`**: `track` の表の各行。前のバルーンが残るフレームで始まりの知らせだけが届いた場合に `Showing` にならない（2.2）。追記は始まりから `Showing`。同じ番号で始まりの時刻が違えば作り直す。`restart_stage_facts` の後は前のトークを載せず、サーフェスと隠れているかを送り直す。同じ事実を 2 回送らない。`hidden` と番号だけの変化で送る。
 
@@ -579,12 +583,12 @@ URL は、網羅台帳の検査が証拠として拾う形（`// ukadoc: https:/
 
 ## 文書
 
-- **網羅台帳**: `shiori.toml` の `OnSurfaceRestore` の行を、実装済みの状態・担当・根拠（URL のある行）に直す。`briefing.md` の実装済みと未対応の件数を直し、`report`・`report-summary`・`check` の後に `cargo test -p ukadoc-survey --test consistency` を通す（6.4）。
+- **網羅台帳**: `shiori.toml` の `OnSurfaceRestore` の行を、実装済みの状態・担当・根拠（URL のある行）に直す。`owner` と、`roadmap-draft.md` の `owner_count` は、実装を始めるときに登記する。`briefing.md` の実装済みと未対応の件数を直し、`report`・`report-summary`・`check` の後に `cargo test -p ukadoc-survey --test consistency` を通す（6.4）。
 - **`doc/COMPAT_ARCHITECTURE.md` §8**: M1〜M8 の決めと測った値（未確認ならそう書く）、交代モードで隠れている間の扱い、中止した切り替えの後、描けない面の番号、最大 0.1 秒早く送ること、パッシブモードが無いことを書く。喋りタイムアウトの既定値の行（188 行目）が `OnSurfaceRestore` に触れているので、合わせて直す（6.5）。
 
 ## タスクの順
 
-1. M1〜M8 を SSP で測る。「ほかの spec との順」の「在るか」を見る。
+1. M1〜M8 を SSP で測る。「ほかの spec との順」の「在るか」を見て、網羅台帳の `owner` と `owner_count` を登記する。
 2. 許す名前の表・`StageFacts`・`KanadeMsg::Stage`。
 3. `surface_restore.rs` とテスト。
 4. 読み口 3 つ・`frame/stage_facts.rs`・読み直しの送り直し・今のテストの `match` の腕。2 と 3 が決まれば 3 と並べて進められる。
