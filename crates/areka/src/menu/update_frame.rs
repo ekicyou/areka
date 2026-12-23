@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use bevy_ecs::world::World;
 
-use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
+use super::{Frame, ItemBody, MenuContext, MenuItem, captions, icons};
 use crate::update::desk;
 
 /// 「ネットワーク更新」枠の供給関数を登記する。呼び手はゴーストを起こすたびの結線（`wire_menu` の後）。
@@ -26,6 +26,7 @@ fn update_item(world: &World, ctx: &MenuContext) -> MenuItem {
         // 読み取りだけの走りでは更新を始めない。
         enabled: desk::can_update(world, ctx.seat) && !areka_session::readonly::of(world),
         checked: None,
+        icon: Some(icons::of_frame(Frame::Update)),
         body: ItemBody::Action(Rc::new(|world: &mut World, ctx: &MenuContext| {
             desk::update_current(world, ctx.seat)
         })),
