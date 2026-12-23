@@ -1,0 +1,22 @@
+{
+  "feature_name": "composite-shell",
+  "created_at": "2026-12-23T10:40:35Z",
+  "updated_at": "2026-12-23T10:40:46Z",
+  "language": "ja",
+  "phase": "requirements-generated",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": false
+    },
+    "design": {
+      "generated": false,
+      "approved": false
+    },
+    "tasks": {
+      "generated": false,
+      "approved": false
+    }
+  },
+  "ready_for_implementation": false
+}
