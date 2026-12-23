@@ -138,6 +138,7 @@ crates/
 ├── areka-runtime/src/
 │   ├── impact_table.rs                  # 段の型・段の表・段を引く関数（約 400）
 │   ├── impact_table_tests.rs            # 全行の判定・重なり・受け手の表・文書・鍵の表との突き合わせ（約 300）
+│   ├── impact_table_catalog_tests.rs    # ukadoc の一覧の全項目が表に在るか（約 80）
 │   ├── script_impact.rs                 # 出どころの呼び名・控え・影響の記録（約 170）
 │   └── script_impact_tests.rs           # 呼び名の全部の組・記録の欄（約 180）
 ├── areka-parsers/src/sakura/
@@ -237,7 +238,7 @@ sequenceDiagram
 |---|---|---|---|---|
 | 1.1, 1.2, 1.3, 1.4, 1.5 | 段の決まり | impact_table・文書 | `Impact`・`TagForm` | — |
 | 1.6 | 道具も同じ決まり | 文書・set_property_impact | 道具の表 | — |
-| 2.1, 2.2, 2.3 | 全タグの表・1 つの表・段なし | impact_table | `impact_of`・`impact_of_command` | — |
+| 2.1, 2.2, 2.3 | 全タグの表・1 つの表・段なし | impact_table・一覧との突き合わせ | `impact_of`・`impact_of_command` | — |
 | 2.4 | 受け手の付け忘れ | impact_table のテスト | `ledger_keys` | — |
 | 2.5, 2.6 | 文書とのずれ・重なり | impact_table のテスト・文書 | 印 `impact-tags` | — |
 | 2.7 | 受け手と同じ読み方 | impact_table | 大文字小文字を区別して比べる | — |
@@ -596,6 +597,14 @@ OK:1 diagnostics
 6. `impact_of_command("\\j", &["http://a/"])` は高（受け口が渡す形）。表に無い綴り（`\![nosuch]`・`\![open]`・`\y`・大文字の `\![Open,file]`）と、閉じていない `\![open,file` は `None`（2.3・2.7）。
 7. 受け手の表の行で段が中か高のもの（合う行が複数あれば、いちばん高い段で見る）の担当は、`ReadmeSink`・`InstallSink`・`UpdateSink` のどれかである。後の spec が中・高のタグを実装して記録を付け忘れたら、ここで赤になる（4.1）。
 
+8. ukadoc の一覧の全項目が表に在る（`impact_table_catalog_tests.rs`・2.1）。
+   - `doc/ukadoc-coverage/catalog.toml` を `include_str!` で読み、`page = "list_sakura_script"` を持つ行の `title` だけを使う。1 項目 1 行の並びなので、行ごとに切り出して `\\` と `\"` を戻せば足りる。TOML の読み手は足さない。
+   - `title` の `(,` を `,` に替えてから `parse_noted` の先頭の命令を `impact_of` に渡す。`None` なら `title` を示して赤にする（2026-12-23 に 342 項目を読ませ、この置き換えが要るのは `\![biff(,…)]` と `\![updatebymyself(,…)]` の 2 つだけと確かめた。置き換えた後の結果は未確認）。
+   - タグでない見出し（今は「環境変数の記述例」の 1 つ）は、名前を挙げて除く。
+   - 読んだ項目が 300 に満たなければ赤にする（読み方が壊れて 0 件で通るのを防ぐ）。項目の数そのものは固定しない。
+   - id（表の鍵）は使わない。`ukadoc-catalog-refresh` が一覧を新しくして id の書き方を変えても、読み方を直さずに動く。
+   - このテストが見つけるのは抜けだけで、段の付け間違いは見つけない。
+
 ### 出どころと記録（`script_impact_tests.rs`）
 
 - 「出どころの呼び名」の表の全部の組。`MCP_SEND`＋`Tool` と `HOST_POST`＋`Runner` が違う名前になること、`External` へ下げたレベルが載ること（4.2）。
@@ -656,6 +665,10 @@ OK:1 diagnostics
 | `balloon-inline-image` | `Instruction::InlineImage` を鍵 `_b` に写す | 同じ腕を足す。台帳の行 `\_b` は書けない名前なので 2.4 の対象外 |
 | `zorder-property` | `set_property.rs` の層の検査の後に `push_write` を呼ぶ形を保つ。足す鍵は速い住み場所なので 0 件のまま | `push_write` の新しい引数 `value` を渡す |
 | `master-folder-resolve` | `opener.rs` の別の関数（`runner_of`） | 同左 |
+| `ukadoc-catalog-refresh` | 新しい一覧に増えたタグで、一覧のテストが赤になりうる。実装の中で段を決めて、段の表と `doc/impact-tiers.md` に行を足す | 一覧を差し替えた側が、赤になったタグの段を要件 1 の決まりで決め、2 つの表に行を足す。タグでない見出しが増えたら、除く名前に足す |
+| `timer-raise-directives`・`tasktray-balloon` | 受け手の行は段の表に低で在る。何も足さない | 同左 |
+| `mcp-shiori-query` | 道具 `query_shiori` を `doc/impact-tiers.md` の道具の表に足す。ゴーストが返した台本を再生するので「台本による」にする。出どころの呼び名は `mcp:query_shiori` になる | 着地する側が同じ行を足す（9.7 のテストが赤で知らせる） |
+| `shell-tooltip` | `set_property` の結果に断り `Rejected` が増えている。`record_if_kept` は書けたときだけ残すので変わらない | 同左 |
 | `tasktray-ghost-icon` | 受け手の行 `set,tasktrayicon` は段の表に低で在る | 同左。受け口の数のテストは本 spec が変えないので重ならない |
 
 ## 最初のタスクで測ること（Windows）
@@ -670,13 +683,15 @@ OK:1 diagnostics
 | W4 | トークの確保のテスト（`alloc_talk_*`）が通るか | 通る（残る量は 0 のまま） | 控えを `Arc` で持ち、複製の量を減らす |
 | W5 | `rustfmt` の後の `impact_table.rs` の行数 | 1,000 行より少ない | 段ごとに行のファイルを分ける |
 
-## Open Questions / Risks
+## 話し合いで決めたこと（2026-12-23）
 
-| # | 問い | 置いた仮定 | 理由 |
+| # | 問い | 答え | 理由 |
 |---|---|---|---|
 | O1 | 運び名の `\!` だけの台本で、前の台詞が残ってよいか | よい（今は消える） | 要件 6.2 は「その命令だけを飛ばす」。知らないタグだけの台本と同じ動きになる |
 | O2 | エイリアスの成功の今の記録を消してよいか | よい | `get_log` に残らない行で、読むのはテスト 1 本だけ。中身は影響の記録から分かる |
-| O3 | 開くスレッドが無くて捨てた記録（`open_external_dropped`）にも段と出どころを足すか | 足す | 要件 4.7 は「行き先を決められない失敗」だけを名指すが、同じ「渡す前の失敗」で、誰の台本かを知りたい理由も同じ |
-| O4 | 段の表が正典の全項目を持つことを、網羅台帳からも機械で確かめるか | しない | 要件 2 が求めるのは受け手と文書との突き合わせ。2026-12-23 の時点の抜けは 0 件と確かめてある。正典に項目が増えても、受け手を付けるときに 2.4 が見つける |
+| O3 | 開くスレッドが無くて捨てた記録（`open_external_dropped`）にも段と出どころを足すか | 足す | 要件 4.7 の「渡す前の失敗」と同じで、誰の台本かを知りたい理由も同じ |
+| O4 | 段の表が ukadoc の全項目を持つことを、一覧からも機械で確かめるか | 確かめる | 新しい依存は要らず、手で写すときの写し漏れも見つかる |
 
-危険: 段の表は 257 行を手で写すので、写し間違いが起きうる。文書との突き合わせは同じ間違いを見つけられないので、レビューで付録と 1 行ずつ比べる。
+## 危険
+
+段の表は 257 行を手で写すので、写し間違いが起きうる。写し漏れは一覧のテストが見つけるが、段の写し間違いは見つけられないので、レビューで付録と 1 行ずつ比べる。
