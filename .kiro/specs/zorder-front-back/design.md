@@ -72,6 +72,7 @@ SSP 2.9.35 以降で、キャラクターが 3 人以上のゴーストを使い
 | 2a | descript が `front,0` のシェルで `\![set,zorder,front,1]` | プロパティ | `front,0,1` | descript の分が消えるなら、`ZOrderGroupLedger::apply_tag` の「前後の指定に前後の形のタグ」の腕で `D` を `pending_base` へ移す。並びが違うなら `FrontBackSides::overlaid`。要件 4.2 |
 | 2b | 続けて `\![reset,zorder]` | プロパティ | `front,0` | `reset_to_descript`。要件 4.3 |
 | 2c | もう一度 `front,1` を実行し、descript が `front,2` のシェルへ替える | プロパティ | `front,2,1` | `rebase_descript`。要件 4.5・4.6 |
+| 2d | 台本で `front,1` を実行した後、descript が `0,2` のシェルへ替える。続けて `\![reset,zorder]` | プロパティ | `front,1`、続けて `0,2` | `rebase_descript` の、`S` が在って新しい値が組の場合。要件 4.6 |
 | 3 | ゴーストの側が `front,0`。シェルの側を、無し・空・読めない値にして起動 | プロパティ | `front,0`・値なし・値なし | `shell_or_ghost`（`config.rs`）。空のときにゴーストの値を使うなら、採る条件を 1 つ足す。読めないときも使うなら、`DescriptValue` に「次に試す値」の欄を足し、`zorder_descript.rs` と `sticky_group_ledger.rs` の断った枝で使う。要件 7.3 |
 | 4a | `\![set,zorder,1,0,front,2]` | プロパティ | 変わらない | `classify_form`（`zorder_group_ledger.rs`）。要件 3.3 |
 | 4b | `\![set,zorder,front,0,0]` | プロパティ | `front,0` | 断るなら `parse_zorder_tokens` の前後の形の枝に `DuplicateElement` を足す。要件 2.9 |
@@ -163,7 +164,7 @@ crates/
 
 | ファイル（今の行数） | 変えること |
 |---|---|
-| `areka-placement/src/zorder_group_ledger.rs`（729・土台の後 約 810） | `ZOrderSpec`・`ZOrderSetting`・`TagApplied` を足す。語の読みと 5 つの操作を広げる。断る理由を 2 つ足す（+100 行・計 約 910 の見込み） |
+| `areka-placement/src/zorder_group_ledger.rs`（729・土台の後 約 810） | `ZOrderSpec`・`ZOrderSetting`・`TagApplied` を足す。語の読みと 5 つの操作を広げる。断る理由を 2 つ足す（+100 行・計 約 910 の見込み）。950 行を超えたら、`interpret_token`・`classify_form`・`parse_zorder_tokens` を新しいファイル `zorder_tokens.rs` へ出し、名簿に足す |
 | `areka-placement/src/zorder_chain_compose.rs`（257） | `compose_front_back_chain`・`place_front_back` を足し、隣どうしをつなぐ処理を `link_chain` に出して共有する（+80 行） |
 | `areka-placement/src/zorder_property_value.rs`（土台の後 約 180） | 値の読みを `ZOrderSetting` で返す。書式を広げる（+70 行） |
 | `areka-placement/src/config.rs`（727） | `DescriptOrigin`・`DescriptValue`・`shell_or_ghost`。説明（4・109・115〜119・156 行目）を直す（+45 行。テストを含む） |
@@ -186,7 +187,9 @@ crates/
 - **`refused_scopes` を読む物**: `zorder_group_ledger_rebase_tests.rs` の 4 か所を `refused` に替える。
 - **`seed_sticky_descript` を呼ぶ物**: 29 ファイルの約 50 か所。`Some("0,1")` をそのまま渡せる `test_support::seed_shell_sticky` に名前だけを替える。
 - **値の型が変わる物**: `placement_prepare_tests.rs:612-667`、`persist_osuwari_tests.rs:580`、`frame_display_scaling_boot_test_support.rs:349`。`zorder_raw: None` と書いた所（`areka`・`areka-session` の 8 ファイル）は変わらない。
-- **字面を探す物**: `areka/src/runtime_tests/zorder_wiring_tests.rs:101` の `zorder_raw.as_deref()`。
+- **字面を探す物**: `areka/src/runtime_tests/zorder_wiring_tests.rs:101` の `zorder_raw.as_deref()` と、`areka-runtime/src/zorder_wiring_tests.rs:321` の `zorder_descript: Option<&str>,`。
+- **`as_deref()` で値を比べる物**: `config.rs:694-695` の `seam_fields_raw_transcription`。
+- **descript を当てる関数を直に呼ぶ物**: `areka-runtime/src/frame/zorder_drain_written_order_tests.rs`。
 - **ファイルの名簿**: `areka-placement/src/spawn_zorder_pair_deferred_tests.rs:76-81` に `src/zorder_front_back.rs` を足す。`areka-runtime` の側は本番ファイルが増えないので変わらない。
 - **分岐の対応表**: `areka/src/placement_tests/zorder_group_branch_coverage_tests.rs`・`zorder_inversion_branch_coverage_tests.rs` には前後の形の分岐を足さない。表の作りを直すのは `zorder-chain-residue` で、同じファイルを 2 つの spec が触ることになるためである。前後の形の分岐は、新しいテストが操作の表の全部の行を見ることで覆う。
 
@@ -205,6 +208,7 @@ crates/
 | `doc/ukadoc-coverage/ledger/property.toml` | `currentghost.seriko.zorder` の `status` を `implemented` に替え、注記を書き直す。正典の URL の行は、土台が `fast_home_entry` に置いた物を使う |
 | `doc/ukadoc-coverage/ledger/sakura-script.toml:3434-3447`・`assets.toml` の `seriko.zorder`（5928 行目）と `seriko.sticky-window`（5892 行目） | 注記に、前後の形・SSP 2.9.35・ゴーストの側の値を足す。`seriko.zorder` の注記に残る `RuntimeWiring::seed_zorder_descript_base` は土台が消す名前なので直す |
 | `doc/ukadoc-coverage/report/property.md`・`summary.md` | `cargo run -p ukadoc-survey` の `report` と `report-summary` で作り直す |
+| `doc/ukadoc-coverage/linkage.md:1606` | `currentghost.seriko.zorder` の状態の写し `degraded` を `implemented` にする |
 | `doc/ssp-mcp/areka-tools.md` | 土台が前後の形を断ると書いていれば直す。値の誤りの理由の例に、足した 2 つの語を加える |
 
 **互換の記録に足す行**
@@ -267,14 +271,14 @@ graph TB
 | 前後の形のタグ `T` | `D` は空、`S` は `T`。`P` はそのまま | descript の組が在れば `P` へ移す。台本の組を捨てる。`D` は空、`S` は `T` | `S` を `重ねる(S, T)` にする |
 | `\![reset,zorder]` | `P` が在れば効かせる | 台本の組を外す。descript の組が無く、`P` が在れば効かせる | `S` を空にする。`D` が無く、`P` が在れば効かせる。どちらも無ければ組 0 本へ戻る |
 | シェルの切り替え・値なし（断られた値を含む） | `P` を捨てる | `P` と descript の組を捨て、台本の組を残す | `P` と `D` を捨てる。`S` が空なら組 0 本へ戻る |
-| 同・新しい値が組 | `P` を捨て、descript の組にする | 台本の組が無ければ descript の組にする。在れば土台のまま（重なれば `P` へ置く） | `S` が空なら descript の組にする。在れば `P` へ置く |
-| 同・新しい値が前後の形 | `P` を捨て、`D` にする | 台本の組が無ければ `D` にする。在れば `P` へ置く | `P` を捨て、`D` を新しい値にする。`S` は残す |
+| 同・新しい値が組 | `P` を捨て、descript の組にする | 台本の組が無ければ descript の組にする。在れば土台のまま（重なれば `P` へ置く） | `P` と `D` を捨てる。`S` が空なら descript の組にする。在れば新しい値を `P` へ置き、`S` だけを効かせる |
+| 同・新しい値が前後の形 | `P` を捨て、`D` にする | `P` と descript の組を捨てる。台本の組が無ければ `D` にする。在れば新しい値を `P` へ置き、台本の組だけを効かせる | `P` を捨て、`D` を新しい値にする。`S` は残す |
 | 書き込み・組の値（空文字列を含む） | 値で置き換える。`P` はそのまま | 土台のまま | `D` が在れば `P` へ移す。値の組だけにする |
 | 書き込み・前後の形の値 `T` | `D` は空、`S` は `T`。`P` はそのまま | descript の組が在れば `P` へ移す。`D` は空、`S` は `T` | `D` が在れば `P` へ移す。`D` は空、`S` は `T` |
 | 起動で descript を据える | 値の形に合わせて、descript の組か `D` にする | 起きない | 起きない |
 | 断られた指定 | 何も変えない | 何も変えない | 何も変えない |
 
-シェルの切り替えは、どの場合も前の `P` を先に捨てる。効かせられない新しい値だけが、新しい `P` になる。
+シェルの切り替えは、どの場合も、前の `P` と効いている descript の指定（descript の組か `D`）を先に外す。効かせられない新しい値だけが、新しい `P` になる。
 
 守る条件は次の 4 つ。
 
@@ -289,6 +293,7 @@ graph TB
 |---|---|---|
 | descript が `front,0`、タグが `back,0` | 読む値は `back,0`。`\![reset,zorder]` で `front,0` へ戻る | `D` は `front,0` のまま残り、合わせると見えないだけである |
 | 上の後に、descript が `front,0,2` のシェルへ替える | `front,2;back,0` | 新しい `D` から、`S` に在る 0 を除く |
+| descript が `front,0`、タグが `front,1`。続けて、descript が組 `0,2` のシェルへ替える | `front,1`。`\![reset,zorder]` で組 `0,2` が効く | 前のシェルの `front,0` は切り替えで外れる。残すと、解除で前のシェルの指定へ戻ってしまう |
 | descript が組 `0,1`。タグ `front,2` の後にタグ `1,3` | 効くのは組 `1,3` だけ。1 は空いている。`P` は `0,1` のまま | 1 回目の切り替えで descript の組を `P` へ移した。2 回目では `D` が空なので `P` を触らない |
 | descript が `front,0`。タグ `1,2`、続けてタグ `front,3` | `front,3`。`front,0` は戻らない | 待っている `P` は、形が戻っても効かせない（要件 2.7） |
 | `P` が在る間に空文字列を書き、続けてタグ `front,1` | `front,1`。`\![reset,zorder]` で `P` が効く | 空文字列は組 0 本の状態と同じに扱う |
@@ -637,9 +642,10 @@ fn shell_or_ghost(
 ```
 
 - 欄の名前は変えない。型が変わるので、出所を落とした渡し方はコンパイルが通らない。
+- `config.rs:157, 159` の `// ukadoc:` の 2 行は、値を採る式の隣に残す。調査台帳 `assets.toml` の 2 つの項の、ただ 1 つの証拠である。消すと整合の検査が赤になる。
 - 値の無い行 `seriko.zorder,` も、キーは空の値で残る（`areka-parsers/src/kv/parse.rs`）。空の値は `UnparsableToken` として断られ、記録に残る（要件 7.3）。
 - 同じ型で運ぶ欄は、`PreparedPlacement` の 2 つ、`StartupDescriptValues::zorder_raw`、`SeatWindowsSeed::sticky_window_raw`（`Option<&DescriptValue>`）、`wire_runtime` の `zorder_descript`（同）である。
-- シェルの切り替えは、同じ関数を `areka-runtime/src/frame/switch.rs:750-754` で通る。ゴーストの descript.txt もその時に読み直され、読めなければ空の表で続く（`areka-placement/src/source.rs:149-150`）。要件 7.4 のために足す処理は無い。
+- シェルの切り替えは、同じ関数を `areka-runtime/src/frame/switch.rs:750-754` で通る。ゴーストの descript.txt もその時に読み直される。読めなければ切り替えそのものが失敗し、前のシェルと前の設定のまま続く（`areka-parsers/src/package/resolve_shell.rs` の `read_ghost_descript`・`areka-runtime/src/switch_assets.rs:255`）。同じファイルを続けて 2 回読むので、2 回目だけが失敗したときは、空の表で続き（`areka-placement/src/source.rs:149-150`）、ゴーストの側の指定は無いものになる。どちらも今の動きで、本 spec は変えない。
 
 #### StickyGroupLedger の拡張
 
@@ -702,7 +708,7 @@ match ledger.setting() {
 | 断られた descript の値 | 指定なしとして、起動と切り替えを続ける。warn 1 件。ゴーストの値なら印を付ける |
 | 効かせられない新しい descript の指定 | `P` へ置く。warn 1 件 |
 | 値の全体の断り・組だけの無視 | `zorder-property` の扱いのまま |
-| ゴーストの descript.txt を読めない | 今の警告のまま。ゴーストの側の指定は無いものになる |
+| シェルの切り替えで、ゴーストの descript.txt を読めない | 今のまま。切り替えが失敗し、前のシェルと前の設定が残る。同じファイルの 2 回目の読みだけが失敗したときは、警告を残し、ゴーストの側の指定を無いものとする |
 
 ## 数字の形も直すと決まったとき
 
@@ -721,6 +727,8 @@ match ledger.setting() {
 - **語の読みと台帳は変えない。** 要素列は `bN,sN` のまま持つ。数字の形では、要素列がスコープの順を表すだけになる。`research.md` 6 章は展開をやめる案を挙げたが、書かれた形を組が覚えているので要らない。
 - **プロパティは変えない。** 全部が数字の形なら、スコープ ID の並びを返し、書き戻すと同じ並びになる。明示の形が混ざるときは、`bN,sN` で返す文字列と実際の並びが合い、書き戻しても同じ並びになる。
 - **前後の指定との同居は起きない。** 台帳が同時に持たないためである。前後の指定は、もともと `place_front_back` を使う。
+
+- **測った 1a と 1b の答えが違うとき**（前後の形はスコープごと、数字の形は全部のバルーンが先）は、`place_front_back` を共有できない。並べ方を引数で選ぶ形にする。
 
 ### 明示の形が混ざるときに今のままにする理由
 
@@ -809,11 +817,11 @@ match ledger.setting() {
 ## 実装の順序
 
 1. SSP で 4 つを測る。開発者の決めが要る違いが在れば、ここで聞く。
-2. `zorder_front_back` を作る。ほかに触らない。
+2. `zorder_front_back` を作る。`areka-placement/src/lib.rs` のモジュールの宣言と、ファイルの名簿（`spawn_zorder_pair_deferred_tests.rs`）の 1 行も足す。
 3. 台帳の型・語の読み・操作を広げる。戻り値と引数が変わるので、`zorder_property_value`・`zorder_apply`・`zorder_descript`・`zorder_drain` の呼び手とテストも同じ変更で直す。断る理由の語、書式、`compose_front_back_chain` もこの段で入れる。台帳だけを先に入れると、受けた前後の指定が窓へ出ない版ができるためである。値の読みは、この段では `front`・`back` を読めない要素として断ったままにする。
 4. 実窓のテスト。着かなければ止めて報告する。
 5. 値の読みを、前後の形へ広げる。
-6. 記録の本文（切り替え・前後の形・待たせた理由）。3 の段では、受理と断りの行だけを出す。
+6. 記録の本文（切り替え・待たせた理由・シェルの切り替えの `value`・解除）。前後の形の受理の行（`added`・`value`）と断りの行は、3 の段で入れる。
 7. `DescriptValue` と `shell_or_ghost`。型を 1 度に替え、重なり順と窓の組の両方を通す。`zorder_descript.rs` を 3・6 と共に触るので、6 の後に行う。
 8. 起動・シェルの切り替え・プロパティの結合テスト。
 9. 数字の形の直し（条件がそろったときだけ）。
