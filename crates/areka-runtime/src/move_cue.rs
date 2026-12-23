@@ -1,7 +1,7 @@
 //! `\![move]`（キャラクタ移動）の型と受け口。
 //!
 //! 本ファイルは指令の型（[`MoveDirective`]・[`AxisSpec`]・[`MoveBase`]・[`RefPoint`]・線を流れる
-//! [`PositionCue`]）と、talk スレッドの受け口 [`MoveCueSink`] を持つ。引数の読みは兄弟の `move_cue_args.rs`
+//! [`PositionCue`]）と、台本のスレッドの受け口 [`MoveCueSink`] を持つ。引数の読みは兄弟の `move_cue_args.rs`
 //! （子モジュール `args`）にあり、[`parse_move_directive`] として再輸出する。移動先の計算と
 //! 基準位置の解き手（`BaseposResolver`／`CanonDefaultBasepos`。本体は `areka_placement::basepos`）の再輸出は
 //! 兄弟の `move_cue_geometry.rs`（子モジュール `geometry`）に、UI スレッドでの適用（`apply_move_directive`）は兄弟の
@@ -351,11 +351,11 @@ pub enum Axis {
 }
 
 // =============================================================================
-// MoveCueSink（talk スレッド純粋解釈）— `\![move]` 名前選別消費
+// MoveCueSink（台本のスレッドで解釈だけをする）— `\![move]` 名前選別消費
 // =============================================================================
 
 /// 窓の位置の指令（`\![move]`・並べ直し・窓の組・吸着・バルーン位置・バルーンを動かさない指定）の
-/// talk スレッド側消費 sink。
+/// 台本のスレッド側の消費 sink。
 ///
 /// broadcast された全 cue のうち、キャリア正準形（`Custom` の String Array）であり自らの
 /// 担当の組を運ぶものを自己選別して解釈し、[`PositionCue`] を mpsc で UI スレッド（frame 相の

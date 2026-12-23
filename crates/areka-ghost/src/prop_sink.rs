@@ -14,7 +14,7 @@ use tracing::{debug, info, warn};
 /// 代入だけで、増分の `areka.prop.inc` は名前だけ予約して未実装。
 pub const PROP_SET_CUE_NAME: &str = "areka.prop.set";
 
-/// `areka.prop.set` キューの talk スレッド側の受け口。
+/// `areka.prop.set` キューの再生側の受け口。
 ///
 /// [`PROP_SET_CUE_NAME`] のキャリアだけを選び、書込 key 統制（[`PersistKey::BootCount`]／
 /// [`PersistKey::VanishCount`] のみ受理）を通して `SylphyaPublisher::persist_put` へ落とす。
@@ -96,7 +96,7 @@ impl CueSink for PropSetCueSink {
             return;
         };
 
-        // talk スレッドを止めないよう、Ghost スコープへ待たずに書く。
+        // 再生を止めないよう、Ghost スコープへ待たずに書く。
         self.publisher
             .persist_put(PersistScope::Ghost, vec![(key, value.to_string())]);
         info!(key = key_token, value, "prop_set_cue applied");

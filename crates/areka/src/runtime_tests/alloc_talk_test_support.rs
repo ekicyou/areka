@@ -1,19 +1,17 @@
-//! トークの檻の共有の足場（区切りの門・受け手の包み・温め・数える区間・記録を残さない偽の SHIORI）。
+//! トークの檻の共有の足場（トークの終わりを数える門・受け手の包み・温め・数える区間・記録を残さない偽の SHIORI）。
 //!
 //! 背骨の足場で emo2 を起こす。トークの入れ方は 2 つ: dispatcher へ直に送る（[`TalkRig::counted`]）と、
 //! kanade へ入れて SHIORI の往復を通す（[`TalkRig::counted_via_shiori`]）。台本の偽の SHIORI は呼び出しを
 //! 記録として積むので、SHIORI を通す区間では [`CountingShioriBackend`] が数だけを残して答える。
 //!
-//! 区間の境は、決まった中身の区切りのトーク（[`FENCE`]）が、トークのスレッドで `actor` の区間を
-//! 作るところで止まっている時。止まっている区切りの始めの確保（dispatcher の sink の複製・
-//! トークの受け口ほか）は区間の前に、区間の終わりの区切りの始めの確保は区間の中にあり、中身が
-//! 同じなので打ち消し合う。区切りが前のトークと同じスレッドで止まることは、そのスレッドの
-//! 後始末が終わったことを意味する。止めた後、dispatcher と kanade が手前の物を捌き終えるのを
-//! 待ってから区間を開け閉めする。
+//! 区間の境は、手前のトークが終わり、dispatcher と kanade が手前に届いた物を捌き終えた時
+//! （[`TalkRig::settle_actors`]）。トークの始まりと終わりは、受け口の並びの最後に足した印の受け口
+//! （[`TalkProbe`]）が知らせる。再生は dispatcher のスレッドが行うので、dispatcher が捌き終えた時には、
+//! トークの後始末も終わっている。
 //!
 //! 区間に入るフレームは、トークの時刻の並びのすべて（字が進む・面の合図だけ・何も進まない）と、
-//! トークの終わりを seriko と UI が捌き終えるまで。バルーンの時間切れは区間に来ない（区切りの
-//! ほかのトークは時間切れなしにする＝[`NO_TIMEOUT`]）。トークの間の一時の確保は区間の中で返れば数に
+//! トークの終わりを seriko と UI が捌き終えるまで。バルーンの時間切れは区間に来ない（区間の
+//! トークは時間切れなしにする＝[`NO_TIMEOUT`]）。トークの間の一時の確保は区間の中で返れば数に
 //! 残らないので、`live_delta` だけを見る。
 //!
 //! 数える区間の前に温まりのトークを置く（区間の数え方は変えない）。バルーンに入る行の数で頭打ちに
@@ -22,12 +20,10 @@
 
 use std::any::TypeId;
 use std::cell::RefCell;
-use std::fmt::{self, Write as _};
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, mpsc};
-use std::thread::ThreadId;
 use std::time::Duration;
 
 use alloc_count_kit::{AllocSession, AllocTally, CountSessionMarker};
@@ -35,13 +31,14 @@ use areka_actor::ActorHandle;
 use areka_emo_text::actor::TextLayerRuntime;
 use areka_ghost::GhostRuntime;
 use areka_ghost::dispatcher::DispatcherMsg;
+use areka_ghost::sink::{BootCueSink, TalkMeta};
 use areka_kanade::{ChoiceInput, KanadeMsg, ShioriBackend};
 use areka_placement::seat::{GhostSeatId, SeatMapForTest as _};
 use areka_placement::seat_windows::seat_windows;
 use areka_runtime::frame::{RuntimeWiring, frame_system};
 use areka_runtime::shell_box_hover::ShellBoxHover;
 use areka_runtime::zorder_cue::ZOrderDirective;
-use areka_sakura::{ActorKey, ChoiceWaiting, StartTalk, TalkId};
+use areka_sakura::{ActorKey, ChoiceWaiting, CueSink, ScriptOrigin, StartTalk, TalkCue, TalkId};
 use areka_seriko::SerikoSink;
 use areka_session::ghost_seats_test_support::session_for_test_mut;
 use areka_session::ghost_session::GhostSession;
@@ -52,7 +49,6 @@ use dola::{TimePoint, TimeSpan};
 use log_capture_kit::CaptureWindowMarker;
 use sample_ghost_kit::SampleRoot;
 use tracing::dispatcher::DefaultGuard;
-use tracing::field::{Field, Visit};
 use tracing::subscriber::Interest;
 use tracing::{Dispatch, Metadata, span};
 use wintf::ecs::{FrameTime, SizeI, WindowPos};
@@ -67,13 +63,12 @@ use super::{
 
 /// 起動の面は [`SHORT`] の終わりの面と同じにする（1 回目の [`SHORT`] も 2 回目と同じ面の切替を通る）。
 const BOOT: &str = r"\0\s[1000]\1\s[10]\e";
-/// 区切りのほかのトークの頭に付ける（区切りは合図を出さないので、時間切れの数えに入らない）。
+/// 区間で回すトークの頭に付ける。
 ///
 /// 足場はトークの待ちを実時計より速く回すので、フレームの時刻は実時計より先へ進み、トークを
 /// 重ねるほど差が開く。トークの終わりの時刻は実時計なので、差が既定の時間切れ（30 秒）を超えると、
 /// トークの終わった直後に時間切れが来て「箱を隠す印」が区間に残る。
 pub(super) const NO_TIMEOUT: &str = r"\![set,balloontimeout,0]";
-const FENCE: &str = r"\e";
 pub(super) const SHORT: &str = r"\0\s[0]ひまやなあ。\s[1000]\1\s[10]……なに。\e";
 const LONG_ROUND: &str = r"\0\s[0]ひまやなあ。\n\s[1000]\1\s[10]……なに。\n";
 /// 温まりのトークの 4 倍。入れ物は倍々で伸びるので、温まりが残した容量の段に収まる長さでは、
@@ -92,8 +87,6 @@ const CHURN_TALKS_MAX: usize = 48;
 
 const WAIT: Duration = Duration::from_secs(30);
 
-const TALK_ACTOR: &[u8] = b"sakura-talk-";
-const TALK_SPAN: u64 = u64::MAX;
 const SERIKO_TICK_GUARD: &str = "areka_seriko::cost";
 /// 本番の既定（info）で消えている観測。
 const OFF_IN_PRODUCTION: [&str; 3] = ["wintf::tick", "wintf::mem", "areka_runtime::frame_cost"];
@@ -134,20 +127,14 @@ pub(super) enum Talk<'a> {
 
 #[derive(Default)]
 struct Marks {
-    talks_arrived: u64,
-    talks_released: u64,
-    hold: bool,
+    talks_begun: u64,
     talks_ended: u64,
     seriko_ticks: u64,
     stale_choices: u64,
     choice_waits: u64,
-    talk_thread: Option<ThreadId>,
-    talk_thread_changes: u64,
 }
 
-/// トークのスレッドの始まりと終わり、seriko の刻みの頭、dispatcher の捨てた知らせを数える門。
-///
-/// `hold` の間は、トークのスレッドを `actor` の区間を作るところで止める。
+/// トークの始まりと終わり、seriko の刻みの頭、dispatcher の捨てた知らせを数える門。
 #[derive(Default)]
 struct TalkGate {
     marks: Mutex<Marks>,
@@ -168,22 +155,6 @@ impl TalkGate {
         f(&self.lock())
     }
 
-    fn talk_arrive(&self) {
-        let mut marks = self.lock();
-        marks.talks_arrived += 1;
-        let me = marks.talks_arrived;
-        let here = std::thread::current().id();
-        if marks.talk_thread.replace(here).is_some_and(|t| t != here) {
-            marks.talk_thread_changes += 1;
-        }
-        self.moved.notify_all();
-        drop(
-            self.moved
-                .wait_while(marks, |m| m.hold && m.talks_released < me)
-                .unwrap_or_else(PoisonError::into_inner),
-        );
-    }
-
     fn wait(&self, what: &str, until: impl Fn(&Marks) -> bool) {
         let marks = self.lock();
         let (marks, timeout) = self
@@ -195,41 +166,38 @@ impl TalkGate {
     }
 }
 
-/// `actor` の区間の名前の頭を確保せずに読む。
-#[derive(Default)]
-struct ActorName {
-    head: [u8; TALK_ACTOR.len()],
-    len: usize,
+/// 複製の始まり（トークの始まり）と落ち（トークの終わり）を門へ知らせる受け口。
+///
+/// 並びの最後に足すので、落ちた時には、ほかの受け口の終わりの知らせはもう出ている。
+struct TalkProbe {
+    gate: Arc<TalkGate>,
+    playing: bool,
 }
 
-impl fmt::Write for ActorName {
-    fn write_str(&mut self, s: &str) -> fmt::Result {
-        for b in s.bytes() {
-            if self.len == self.head.len() {
-                break;
-            }
-            self.head[self.len] = b;
-            self.len += 1;
+impl CueSink for TalkProbe {
+    fn emit(&mut self, _cue: TalkCue) {}
+}
+
+impl BootCueSink for TalkProbe {
+    fn clone_box(&self) -> Box<dyn BootCueSink> {
+        Box::new(TalkProbe {
+            gate: Arc::clone(&self.gate),
+            playing: false,
+        })
+    }
+
+    fn begin_talk(&mut self, _talk_id: TalkId, _origin: ScriptOrigin, _meta: &TalkMeta) {
+        self.playing = true;
+        self.gate.bump(|m| m.talks_begun += 1);
+    }
+}
+
+impl Drop for TalkProbe {
+    fn drop(&mut self) {
+        if self.playing {
+            self.gate.bump(|m| m.talks_ended += 1);
         }
-        Ok(())
     }
-}
-
-impl Visit for ActorName {
-    fn record_debug(&mut self, field: &Field, value: &dyn fmt::Debug) {
-        if field.name() == "actor" {
-            let _ = write!(self, "{value:?}");
-        }
-    }
-}
-
-fn is_talk_actor(attrs: &span::Attributes<'_>) -> bool {
-    if attrs.metadata().name() != "actor" {
-        return false;
-    }
-    let mut name = ActorName::default();
-    attrs.record(&mut name);
-    name.head == TALK_ACTOR
 }
 
 /// 数える窓の受け手を包み、門へ印を渡す。本番で既定の消えている観測は消えたままにする。
@@ -268,12 +236,7 @@ impl tracing::Subscriber for TalkChannels {
         !OFF_IN_PRODUCTION.contains(&meta.target()) && self.inner.enabled(meta)
     }
     fn new_span(&self, attrs: &span::Attributes<'_>) -> span::Id {
-        let id = self.inner.new_span(attrs);
-        if is_talk_actor(attrs) {
-            self.gate.talk_arrive();
-            return span::Id::from_u64(TALK_SPAN);
-        }
-        id
+        self.inner.new_span(attrs)
     }
     fn record(&self, span: &span::Id, values: &span::Record<'_>) {
         self.inner.record(span, values)
@@ -288,10 +251,7 @@ impl tracing::Subscriber for TalkChannels {
         self.inner.enter(span)
     }
     fn exit(&self, span: &span::Id) {
-        self.inner.exit(span);
-        if span.into_u64() == TALK_SPAN {
-            self.gate.bump(|m| m.talks_ended += 1);
-        }
+        self.inner.exit(span)
     }
     unsafe fn downcast_raw(&self, id: TypeId) -> Option<*const ()> {
         // 目印は大きさ 0・整列 1 の型なので、null でない `self` の番地はその正しい値を指す。
@@ -358,7 +318,7 @@ fn land_char_windows(world: &mut World, wiring: &RuntimeWiring) {
     }
 }
 
-/// 起動を済ませ、区切りのトークを止めた足場（結線は席にある）。
+/// 起動のトークまで終えた足場（結線は席にある）。
 pub(super) struct TalkRig {
     world: World,
     runtime: Rc<RefCell<TextLayerRuntime>>,
@@ -406,6 +366,10 @@ impl TalkRig {
             SeatChoices {
                 seat_with_kanade: wiring.seat_with_kanade,
                 boxes: wiring.boxes,
+                extra_sinks: vec![Box::new(TalkProbe {
+                    gate: Arc::clone(&gate),
+                    playing: false,
+                })],
                 ..SeatChoices::default()
             },
         );
@@ -453,8 +417,15 @@ impl TalkRig {
             waiting_talks: 0,
             piled_shiori_talks,
         };
-        rig.hold_fence();
+        rig.end_boot_talk();
         rig
+    }
+
+    /// 起動のトークを空の台本で置き換えて終わらせ、残りを捌き終えるまで回す。
+    fn end_boot_talk(&mut self) {
+        self.start(r"\e");
+        self.settle_actors();
+        self.settle_after_talk();
     }
 
     /// 時刻を実時計に遅れないように進める（バルーンの知らせは実時計の時刻を持ち、フレームの時刻が
@@ -508,7 +479,7 @@ impl TalkRig {
         let sent = Arc::clone(&self.sent_by_seriko);
         let calls = Arc::clone(&self.counting.calls);
         let progress = || {
-            gate.read(|m| m.talks_ended + m.talks_arrived)
+            gate.read(|m| m.talks_ended + m.talks_begun)
                 + (sent.load(Ordering::Relaxed) + calls.load(Ordering::Relaxed)) as u64
         };
         wait_until_paced(what, Progress::Count(&progress), || {
@@ -539,33 +510,27 @@ impl TalkRig {
         }
     }
 
-    /// 区切りのトークを始めてスレッドで止め、dispatcher と kanade が手前の物を捌き終えるのを待つ。
-    fn hold_fence(&mut self) {
-        let arrived = self.gate.read(|m| m.talks_arrived);
-        self.gate.bump(|m| m.hold = true);
-        self.start(FENCE);
-        self.gate.wait("区切りのトークのスレッド", |m| {
-            m.talks_arrived > arrived
-        });
-        self.settle_actors();
-    }
-
     /// dispatcher と kanade が、手前に届いた物を捌き終えるのを待つ（dispatcher が先＝トークの終わりを
     /// kanade へ回し終えてから kanade を待つ）。
+    ///
+    /// 1 回目の古い選択待ちは、手前の物を捌く間に再生が dispatcher の受け箱へ入れた完了を追い越しうる。
+    /// 2 回目はその完了の後ろに並ぶ。
     fn settle_actors(&mut self) {
-        let stale = self.gate.read(|m| m.stale_choices);
-        self.ghost
-            .dispatcher()
-            .send(DispatcherMsg::ChoiceWaiting(ChoiceWaiting {
-                talk_id: TalkId(0),
-                choice_ids: Vec::new(),
-                display_end: at_ms(0),
-                timeout_directive: None,
-            }))
-            .expect("dispatcher は生きている");
-        self.gate.wait("dispatcher が捨てた古い選択待ち", |m| {
-            m.stale_choices > stale
-        });
+        for _ in 0..2 {
+            let stale = self.gate.read(|m| m.stale_choices);
+            self.ghost
+                .dispatcher()
+                .send(DispatcherMsg::ChoiceWaiting(ChoiceWaiting {
+                    talk_id: TalkId(0),
+                    choice_ids: Vec::new(),
+                    display_end: at_ms(0),
+                    timeout_directive: None,
+                }))
+                .expect("dispatcher は生きている");
+            self.gate.wait("dispatcher が捨てた古い選択待ち", |m| {
+                m.stale_choices > stale
+            });
+        }
         self.settle_kanade();
     }
 
@@ -595,18 +560,7 @@ impl TalkRig {
         assert!(answered, "kanade の状態の答え");
     }
 
-    fn release_fence(&mut self) {
-        let ended = self.gate.read(|m| m.talks_ended);
-        self.gate.bump(|m| {
-            m.hold = false;
-            m.talks_released = m.talks_arrived;
-        });
-        self.gate.wait("区切りのトークの終わり", |m| {
-            m.talks_ended > ended
-        });
-    }
-
-    /// 止めた区切りから次の区切りまでを 1 つの区間で数える。`keep` は区間の中で区間の外へ持ち越す物。
+    /// 手前を捌き終えた時から、次に捌き終えた時までを 1 つの区間で数える。`keep` は区間の中で区間の外へ持ち越す物。
     pub(super) fn counted(
         &mut self,
         session: &AllocSession,
@@ -615,24 +569,18 @@ impl TalkRig {
     ) -> AllocTally {
         let calls = self.all_shiori_calls();
         let ((), tally) = session.window(|| {
-            self.release_fence();
             for talk in talks {
                 self.play(*talk);
             }
             if let Some(keep) = keep {
                 *keep = Some(Box::new([0; 40]));
             }
-            self.hold_fence();
+            self.settle_actors();
         });
         assert_eq!(
             self.all_shiori_calls(),
             calls,
             "区間の中で SHIORI を呼ばない"
-        );
-        assert_eq!(
-            self.gate.read(|m| m.talk_thread_changes),
-            0,
-            "トークはみな同じスレッドに乗る"
         );
         tally
     }
@@ -654,7 +602,7 @@ impl TalkRig {
         self.counting.calls.load(Ordering::Relaxed)
     }
 
-    /// 偽の SHIORI を表から答えさせ、止めた区切りから次の区切りまでに `drives` を順に入れて数える。
+    /// 偽の SHIORI を表から答えさせ、手前を捌き終えた時から次に捌き終えた時までに `drives` を順に入れて数える。
     /// 入れるごとに、SHIORI の呼び出しが来て、返った台本のトークが終わり、seriko と UI が捌き終えるまで回す。
     pub(super) fn counted_via_shiori(
         &mut self,
@@ -664,20 +612,14 @@ impl TalkRig {
     ) -> AllocTally {
         self.counting.armed.store(true, Ordering::Relaxed);
         let ((), tally) = session.window(|| {
-            self.release_fence();
             for drive in drives {
                 self.drive(drive);
             }
             if let Some(keep) = keep {
                 *keep = Some(Box::new([0; 40]));
             }
-            self.hold_fence();
+            self.settle_actors();
         });
-        assert_eq!(
-            self.gate.read(|m| m.talk_thread_changes),
-            0,
-            "トークはみな同じスレッドに乗る"
-        );
         tally
     }
 
@@ -784,10 +726,6 @@ impl TalkRig {
 
     pub(super) fn shutdown(self) {
         self.counting.armed.store(false, Ordering::Relaxed);
-        self.gate.bump(|m| {
-            m.hold = false;
-            m.talks_released = m.talks_arrived;
-        });
         let TalkRig {
             mut world,
             runtime,

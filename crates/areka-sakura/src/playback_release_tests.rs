@@ -72,6 +72,34 @@ fn released_flow_catches_up_to_the_last_tick() {
     assert_eq!(rig.take(), ["p11 s3@1020", "p11 dropped", "p11 done Ended"]);
 }
 
+/// 刻みが戻っても、解いた続きは今までに受けたいちばん後の刻みの時刻まで進む。
+#[test]
+fn release_after_a_backward_tick_continues_at_the_largest_tick() {
+    let mut rig = Rig::new();
+    rig.main(1, &format!(r"{MOVE}\s[1]\_w[60]\s[2]\_w[9000]"));
+    rig.tick(0);
+    rig.tick(1000);
+    rig.tick(500);
+    rig.playback.release(main_flow(1), at_ms(900));
+    assert_eq!(rig.take(), ["main s1@900", "main s2@960"]);
+}
+
+/// 前のトークが受けた刻みより前の時刻で始まったトークも、その刻みの時刻までしか進まない。
+#[test]
+fn tick_plays_only_up_to_its_own_time() {
+    let mut rig = Rig::new();
+    rig.main(1, r"\s[1]\_w[9000]");
+    rig.tick(0);
+    rig.tick(1000);
+    rig.playback.close_main();
+    rig.take();
+    rig.main(2, r"\s[2]\_w[100]\s[3]\_w[9000]");
+    rig.tick(500);
+    assert_eq!(rig.take(), ["main s2@500"]);
+    rig.tick(600);
+    assert_eq!(rig.take(), ["main s3@600"]);
+}
+
 /// 最後の刻みより後の時刻で解いた流れは、その時刻の刻みを待つ。
 #[test]
 fn release_after_the_last_tick_waits_for_that_time() {

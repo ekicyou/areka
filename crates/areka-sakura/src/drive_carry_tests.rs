@@ -1,4 +1,4 @@
-//! 前のトークから引き継いだ選択肢の待ちと、待ちを次へ残す頼みの檻。
+//! 前のトークから引き継いだ選択肢の待ちと、待ちを次へ残す口の檻。
 //!
 //! 駆動の状態機械をテストのスレッドの上で直に回し、時刻は全部注入する。
 
@@ -8,7 +8,7 @@ use super::*;
 use crate::contract::{ActorKey, ChoiceCarry, CueCommand, PendingChoice, TalkCue, TimeDelta};
 use dola::time::testing::at_ms;
 use log_capture_kit::count_levels;
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 
 const DIRECTIVE: TimeDelta = TimeDelta::from_ticks(1_234_567);
@@ -86,13 +86,7 @@ impl Rig {
     }
 
     fn keep(&mut self) -> Vec<PendingChoice> {
-        let (reply, choices) = mpsc::channel();
-        assert!(
-            self.driver
-                .handle(SakuraMsg::KeepChoiceWait { reply })
-                .is_continue()
-        );
-        choices.try_recv().expect("残っている選択肢が返る")
+        self.driver.playback.keep_choices().unwrap_or_default()
     }
 
     fn main(&mut self) -> &mut TalkDriver<TalkNotice> {
@@ -274,7 +268,7 @@ fn early_pick_without_carry_is_still_ignored() {
     assert_eq!(waiting(rig.notices()).0, ["own"]);
 }
 
-/// 待ちを残す頼みには、開始の前は空、最初の刻みの前は引き継いだ列、再生の始まった後は今残っている列を
+/// 待ちを残す口は、開始の前は空、最初の刻みの前は引き継いだ列、再生の始まった後は今残っている列を
 /// 返す。受け口へは、始まっていれば 1 回知らせる。待ちの状態は変えない。
 #[test]
 fn keep_request_is_answered_in_every_phase() {
@@ -303,7 +297,7 @@ fn keep_request_is_answered_in_every_phase() {
     }
 }
 
-/// 頼みに続く打ち切りでは、待ちを残す知らせが、受け口が落ちるより先に着く。
+/// 待ちを残した後の打ち切りでは、待ちを残す知らせが、受け口が落ちるより先に着く。
 /// 引き継ぎの無い、ふつうの選択待ちのトークでも答える。
 #[test]
 fn kept_reaches_the_sink_before_the_talk_ends() {

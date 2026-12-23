@@ -100,7 +100,7 @@ fn s4_close_handshake_completes_regular_shutdown_via_quit_ending_close_talk() {
     // ---- close 握手の完走を有界スピン待機で確認する（dispatcher Tick を注入しつつ・sleep なし) ----
     // OnClose GET→close talk（bare quit `\-`・空 sheet 高速経路で即 `TalkDone{Quit}` 発行）→
     // 横断アーム Unloading{Quit}→ShioriUnload という cascade は複数の実スレッド境界
-    // （kanade↔shiori 同期往復・start-relay・dispatcher・per-talk spawn_talk スレッド・
+    // （kanade↔shiori 同期往復・start-relay・dispatcher・
     // dispatcher 自身の inbox 経由の kanade 転送）を跨ぐため有界スピンで待つ。
     //
     // **dispatcher への Tick 注入を続けること**: CloseRequest 受領時に挨拶 talk（`hello`＝250ms）がまだ active なら kanade は

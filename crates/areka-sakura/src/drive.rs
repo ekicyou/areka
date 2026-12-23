@@ -1,4 +1,8 @@
-//! 再生駆動層（drive）— per-talk transient アクターの起動・自己投函・cue 再生ランタイム glue。
+//! 再生駆動層（drive）— 主のトーク 1 本の駆動と、それだけを回すアクターの起動・自己投函。
+//!
+//! 本番の再生は、配送（areka-ghost の dispatcher）のスレッドが [`Playback`] を直に呼んで行い、駆動
+//! （[`TalkDriver`]）はその中で動く。[`spawn_talk`]・[`talk_handler`] は、トーク 1 本だけを回す包みで、
+//! 配送を通さない試験が使う。
 //!
 //! [`spawn_talk`] は talk ごとに名前付きのアクター（`sakura-talk-{talk_id}`）を起こし、
 //! spawn 直後に [`SakuraMsg::Start`] を自身の inbox へ**自己投函**する。以降の `Tick`/`Close`
@@ -31,7 +35,7 @@
 //!
 //! # talk のスレッド
 //!
-//! talk の body は、終わっても残るスレッド（[`areka_actor::ActorCarriers`]）の上で回す。
+//! [`spawn_talk`] の body は、終わっても残るスレッド（[`areka_actor::ActorCarriers`]）の上で回す。
 //! talk ごとに OS のスレッドを起こすと、Windows がプロセスに載っている DLL のスレッドごとの領域
 //! （GPU のドライバの DLL で数十 KB）を talk のたびにヒープから取って返し、待機のヒープの
 //! 高水位を押し上げるため。
@@ -217,12 +221,6 @@ where
             SakuraMsg::ResolveChoice { id } => self.playback.resolve_choice(&id),
             SakuraMsg::ReleaseWait { talk_id, at } => {
                 self.playback.release(FlowId::Main(talk_id), at);
-            }
-            SakuraMsg::KeepChoiceWait { reply } => {
-                let choices = self.playback.keep_choices().unwrap_or_default();
-                if reply.send(choices).is_err() {
-                    tracing::error!("KeepChoiceWait reply receiver dropped");
-                }
             }
         }
         if self.unstarted.is_some() || self.playback.has_main() {

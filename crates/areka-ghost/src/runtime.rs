@@ -69,8 +69,8 @@ pub enum ShioriWiring {
 
 /// per-talk に呼ばれ、システム変数の凍結スナップショットを返す供給シーム。
 ///
-/// dispatcher が talk 起動ごとに一度だけ呼び、返ったスナップショットを per-talk の
-/// `spawn_talk` へ渡す（talk ごとに凍結する）。本番既定は sylphya 読み口由来
+/// dispatcher が talk 起動ごとに一度だけ呼び、返ったスナップショットを再生へ
+/// 渡す（talk ごとに凍結する）。本番既定は sylphya 読み口由来
 /// （[`SystemVarWiring::FromSylphya`]）。テスト・特殊用途は [`SystemVarWiring::Custom`] で
 /// このクロージャを直接注入する。
 pub type SystemVarSource = Box<dyn Fn(&str) -> SystemVarSnapshot + Send>;
@@ -108,7 +108,7 @@ pub struct GhostBootOptions {
     /// SHIORI 結線方式。
     pub shiori: ShioriWiring,
     /// 構築時に注入する sink 列。登録順が broadcast 順。dispatcher が talk 起動ごとに各要素を
-    /// `clone_box` して per-talk の `spawn_talk` へ渡す。診断の既定は `vec![LogSink, DiscardSink]` 相当。
+    /// `clone_box` して再生へ渡す。診断の既定は `vec![LogSink, DiscardSink]` 相当。
     pub sinks: Vec<Box<dyn BootCueSink>>,
     /// パラレルの流れに複製する受け手の並び（登録の順に配る）。
     pub parallel_sinks: Vec<Box<dyn BootCueSink>>,

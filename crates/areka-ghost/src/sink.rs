@@ -14,7 +14,7 @@
 //! `boot` が受け取る sink は演者数に依らない可変長 `Vec<Box<dyn BootCueSink>>` である。
 //! [`BootCueSink`] は `CueSink + Clone + Send + 'static` へ blanket impl されるため、`LogSink`／`DiscardSink` 等の
 //! 既存 sink は**無改変で適合**する。dispatcher は talk 起動ごとに [`BootCueSink::clone_box`] で各 sink の
-//! 独立インスタンスを取得し、per-talk の `spawn_talk` へ `Vec<Box<dyn CueSink + Send>>` として手渡す
+//! 独立インスタンスを取得し、再生へ `Vec<Box<dyn CueSink + Send>>` として手渡す
 //! （登録順＝broadcast 順＝決定論）。
 
 pub use areka_sakura::talk_path;
@@ -28,7 +28,7 @@ use areka_talk::ReleaseLine;
 /// `CueSink + Clone + Send + 'static` を満たす全ての型へ blanket impl されるため、
 /// 既存の [`LogSink`]／[`DiscardSink`] や演者 sink（seriko／emo-text）は本 trait を
 /// **何も実装せずに**満たす。dispatcher は保持する `Vec<Box<dyn BootCueSink>>` の各要素を
-/// talk 起動ごとに [`clone_box`](BootCueSink::clone_box) で複製し、per-talk の `spawn_talk` へ
+/// talk 起動ごとに [`clone_box`](BootCueSink::clone_box) で複製し、再生へ
 /// `Vec<Box<dyn CueSink + Send>>` として手渡す（凍結像の刻印点・登録順＝broadcast 順）。
 ///
 /// 上位境界 `CueSink + Send` を持つため、`Box<dyn BootCueSink>` は

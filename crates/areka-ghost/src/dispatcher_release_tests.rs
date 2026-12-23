@@ -1,56 +1,52 @@
-//! 区切りを解く指示（`ReleaseWait`）を話しているトークへ中継する檻。
+//! 区切りを解く指示（`ReleaseWait`）が、名指されたトークの区切りだけを解く檻。
 
-use super::choice_tests::{close_and_join, occupy, release, spawn_probe_talk, state_fixture};
+use super::choice_tests::{StateFixture, close_and_join, state_fixture};
 use super::*;
 use crate::test_log_capture::{assert_logged_event, capture};
-use crate::test_support::test_system_vars;
-use areka_sakura::contract::{ScriptOrigin, TalkCue, TalkEndReason};
+use crate::test_support::{RecordingSink, test_system_vars};
+use areka_sakura::contract::{CueCommand, ScriptOrigin, TalkCue, TalkEndReason};
 use areka_talk::{FlowId, ParallelId, ReleaseLine, TalkMeta};
 use dola::time::testing::at_ms;
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
 use tracing::Level;
 
-/// 受け箱へ入った順のまま、解きの指示も話しているトークへ届く。
-#[test]
-fn release_wait_is_relayed_to_active_talk_in_inbox_order() {
+/// 移動の知らせの処理を待つ区切りの後ろに字の在る台本。
+const MOVE_THEN_TEXT: &str = r"\![move,--X=1,--event=OnDone]A\e";
+
+type Cues = Arc<Mutex<Vec<TalkCue>>>;
+
+/// [`MOVE_THEN_TEXT`] のトークを、区切りで止まるところまで進める。
+fn waiting_for_release(talk_id: TalkId) -> (StateFixture, Cues) {
     let mut fx = state_fixture();
+    let sink = RecordingSink::new();
+    let cues = sink.records();
+    fx.state.sinks = vec![Box::new(sink)];
+    fx.start(talk_id, MOVE_THEN_TEXT);
+    fx.feed(DispatcherMsg::Tick { now: at_ms(0) });
+    fx.feed(DispatcherMsg::Tick { now: at_ms(1_000) });
+    assert_eq!(texts(&cues), [], "前提: 区切りの後ろの字は出ていない");
+    (fx, cues)
+}
+
+fn texts(cues: &Cues) -> Vec<TimePoint> {
+    let cues = cues.lock().expect("records mutex poisoned");
+    cues.iter()
+        .filter(|cue| matches!(cue.command, CueCommand::Text(_)))
+        .map(|cue| cue.fire_time)
+        .collect()
+}
+
+/// 解きの指示は時刻を変えずに話しているトークへ着き、続きは次の刻みを待たずに受け手へ届く。
+#[test]
+fn release_wait_resumes_active_talk_at_the_given_time() {
     let talk_id = TalkId(41);
-    let (handle, obs) = spawn_probe_talk();
-    occupy(&mut fx.state, talk_id, handle);
-
-    for msg in [
-        DispatcherMsg::ResolveChoice {
-            talk_id,
-            id: "a".to_string(),
-        },
-        DispatcherMsg::ReleaseWait {
-            flow: FlowId::Main(talk_id),
-            at: at_ms(1200),
-        },
-        DispatcherMsg::ResolveChoice {
-            talk_id,
-            id: "b".to_string(),
-        },
-    ] {
-        fx.feed(msg);
-    }
-
-    let got: Vec<String> = (0..3)
-        .map(
-            |_| match obs.recv_timeout(Duration::from_secs(5)).expect("relay") {
-                SakuraMsg::ResolveChoice { id } => format!("resolve:{id}"),
-                SakuraMsg::ReleaseWait { talk_id, at } => {
-                    assert_eq!(at, at_ms(1200));
-                    format!("release:{}", talk_id.0)
-                }
-                _ => "other".to_string(),
-            },
-        )
-        .collect();
-    assert_eq!(got, ["resolve:a", "release:41", "resolve:b"]);
-
-    release(&mut fx.state);
+    let (mut fx, cues) = waiting_for_release(talk_id);
+    fx.feed(DispatcherMsg::ReleaseWait {
+        flow: FlowId::Main(talk_id),
+        at: at_ms(900),
+    });
+    assert_eq!(texts(&cues), [at_ms(900)]);
 }
 
 /// 話しているトークが無いときの解きは捨てて `release_wait_stale` を残す。
@@ -74,10 +70,12 @@ fn release_wait_without_active_talk_is_discarded() {
     assert!(fx.kanade_rx.try_recv().is_err());
 }
 
-/// パラレルの流れ宛ての解きは、番号が話しているトークと同じでも中継せず `release_wait_stale` を残す。
+/// パラレルの流れ宛ての解きは、番号が話しているトークと同じでもその区切りを解かず
+/// `release_wait_stale` を残す。
 #[test]
 fn release_wait_for_a_parallel_flow_is_discarded() {
     let talk_id = TalkId(43);
+    let (mut fx, cues) = waiting_for_release(talk_id);
     for id in [
         ParallelId::Script(talk_id),
         ParallelId::Section {
@@ -85,35 +83,19 @@ fn release_wait_for_a_parallel_flow_is_discarded() {
             index: 1,
         },
     ] {
-        let mut fx = state_fixture();
-        let (handle, obs) = spawn_probe_talk();
-        occupy(&mut fx.state, talk_id, handle);
-
         let events = capture(|| {
             fx.feed(DispatcherMsg::ReleaseWait {
                 flow: FlowId::Parallel(id),
-                at: at_ms(1200),
+                at: at_ms(900),
             });
         });
-        fx.feed(DispatcherMsg::ResolveChoice {
-            talk_id,
-            id: "after".to_string(),
-        });
-
-        assert!(
-            matches!(
-                obs.recv_timeout(Duration::from_secs(5)).expect("relay"),
-                SakuraMsg::ResolveChoice { .. }
-            ),
-            "{id:?} の解きを中継しない"
-        );
+        assert_eq!(texts(&cues), [], "{id:?} の解きで主のトークを続けない");
         assert_logged_event(
             &events,
             Level::DEBUG,
-            "areka_ghost::dispatcher",
+            "areka_sakura::playback",
             "release_wait_stale",
         );
-        release(&mut fx.state);
     }
 }
 

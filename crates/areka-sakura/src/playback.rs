@@ -182,13 +182,14 @@ where
     pub fn tick(&mut self, now: TimePoint) {
         self.last_tick = self.last_tick.max(Some(now));
         self.begin(now);
-        self.advance();
+        self.advance(now);
     }
 
     /// 主のトークの選択肢の待ちを `id` で解き、続きを最後の刻みの時刻まで配る。次の刻みを待たない。
     pub fn resolve_choice(&mut self, id: &str) {
         let Some(main) = &mut self.main else {
-            tracing::warn!(
+            // 自分で終わったトークの完了が呼び手へ届く前に着いた選択で、誤りではない。
+            tracing::debug!(
                 choice_id = %id,
                 "ResolveChoice received with no active talk (Idle); ignoring"
             );
@@ -196,7 +197,7 @@ where
         };
         main.driver.resolve_choice(id);
         self.settle_main();
-        self.advance();
+        self.advance_to_last_tick();
     }
 
     /// `flow` が知らせの処理を待つ区切りだけを `at` に解き、続きを最後の刻みの時刻まで配る。
@@ -213,14 +214,19 @@ where
                         event = "release_wait_stale",
                         talk_id = flow.main_talk().map(|talk| talk.0),
                         flow = flow.parallel().map(tracing::field::debug),
-                        "stale ReleaseWait discarded"
+                        "stale ReleaseWait discarded ({})",
+                        if flow.parallel().is_some() {
+                            "no such parallel flow"
+                        } else {
+                            "no active talk"
+                        }
                     );
                     return;
                 };
                 entry.flow.release(at);
             }
         }
-        self.advance();
+        self.advance_to_last_tick();
     }
 
     /// 主のトークだけを閉じる（`TalkDone{Interrupted}` を 1 回送る）。流れは残る。
@@ -292,12 +298,16 @@ where
         }
     }
 
-    /// 最後の刻みまでに時刻の来た物を、時刻の早い順に 1 件ずつ進める。同じ時刻は主のトークが先、
+    /// 区切りを解いた続きを、最後の刻みの時刻まで進める。
+    fn advance_to_last_tick(&mut self) {
+        if let Some(now) = self.last_tick {
+            self.advance(now);
+        }
+    }
+
+    /// `now` までに時刻の来た物を、時刻の早い順に 1 件ずつ進める。同じ時刻は主のトークが先、
     /// 流れどうしは先に始まった方が先。
-    fn advance(&mut self) {
-        let Some(now) = self.last_tick else {
-            return;
-        };
+    fn advance(&mut self, now: TimePoint) {
         let mut main_stuck = false;
         self.flows.iter_mut().for_each(|entry| entry.stuck = false);
         while let Some(pick) = self.pick(now, main_stuck) {

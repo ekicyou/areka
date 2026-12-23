@@ -652,7 +652,7 @@ fn resolving_the_choice_ends_main_without_another_tick() {
     let ((), events) = capture(|| rig.playback.resolve_choice("yes"));
     assert_eq!(rig.take(), Vec::<String>::new());
     assert_eq!(events.len(), 1, "{events:?}");
-    assert_eq!(events[0].level, tracing::Level::WARN);
+    assert_eq!(events[0].level, tracing::Level::DEBUG);
     assert_eq!(events[0].field("choice_id"), Some("yes"));
 }
 
