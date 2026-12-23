@@ -134,18 +134,18 @@ crates/areka-emo-compose/src/keyframe/
 ├── number_tests.rs
 ├── values.rs                    # KeyframeTarget・Length・KeyframeValue と値の読み手
 ├── values_tests.rs
-├── play.rs                      # PlayOptions・変形の中心・AppliedKeyframe
+├── play.rs                      # PlayOptions・変形の中心
 ├── play_tests.rs
 ├── definition.rs                # ブレス 1 つを KeyframeDef か合成か使えない定義にする
 ├── definition_tests.rs          # 行・点・形
 ├── definition_unusable_tests.rs # 使えない定義・後の行が勝つ・余った欄
 ├── table.rs                     # KeyframeTable・合成を解く・hop と swing
 ├── table_tests.rs
-├── applied.rs                   # 参照の行を 1 行ずつ読む・KeyframeReading
+├── applied.rs                   # AppliedKeyframe・参照の行を 1 行ずつ読む・KeyframeReading
 ├── applied_tests.rs
 ├── fold.rs                      # サーフェスへの割り当て・固有名の重なり・ShellKeyframes
 ├── fold_tests.rs
-├── issue.rs                     # KeyframeIssue・KeyframeFault・文言
+├── issue.rs                     # KeyframeIssue・KeyframeFault・UnusableReason・文言
 ├── issue_tests.rs
 └── keyframe_grammar_tests.rs    # 文法の例と 7 章の間違いを parse_all から通す（接続は mod.rs）
 
@@ -171,7 +171,7 @@ crates/areka-emo-present/src/
 文書（実装のときに直す。文書だけのウェーブの間は触らない）:
 
 - `doc/COMPAT_ARCHITECTURE.md` §8 — 文法の置き場所・`surfaces.txt` で読む書き方・細部の決め・まだ動かないこと。
-- `doc/keyframe-grammar.md` — `requirements.md` の「決めたこと」1〜9 のうち文法に無い物を 2・3・5・7 章へ。公開の文書なので、areka の内部の事情は書かない。
+- `doc/keyframe-grammar.md` — `requirements.md` の「決めたこと」1〜9・12・14 のうち文法に無い物を 2・3・5・7 章へ。公開の文書なので、areka の内部の事情は書かない。
 - `doc/ukadoc-coverage/ledger/assets.toml` の `animation*.name` の行 — 「読まない」の備考を書き直す。状態は `vocabulary-only`、担当は `keyframe-definition` とする（名前を使う命令は `seriko-script-triggers` が作るため）。担当の数は `roadmap-draft.md` にも反映する。
 - `.kiro/steering/tech.md` の「dola を引く crate」、`.kiro/steering/structure.md` の `areka-emo-compose` の節。
 - `.kiro/specs/element-keyframe-motion/brief.md` — 受けられない `target` と、短すぎる `infinite` の記録の申し送り。
@@ -237,10 +237,10 @@ pub(crate) fn fold_shell_with_keyframes(
 | keyframe_lines | parsers | 行を写す | 1.1, 1.13, 1.15, 8.17, 9.1, 9.6, 10.1, 10.3, 10.6, 10.7 | lexer・decode（P0） | State |
 | number | compose | 数・時間・割合を読む | 2.1〜2.11 | dola（P0） | Service |
 | values | compose | `target` と点の値を読む | 3.1〜3.14 | number（P0） | Service, State |
-| play | compose | 再生のオプションと変形の中心を読む | 8.3〜8.11, 5.4 | number・dola（P0） | Service, State |
+| play | compose | 再生のオプションと変形の中心を読む | 8.3〜8.11 | number・dola（P0） | Service, State |
 | definition | compose | ブレス 1 つを定義にする | 1.3〜1.12, 4.1〜4.14, 5.1〜5.3 | values・play（P0） | Service |
 | table | compose | 名前で引き、合成を解く | 6.1〜6.8, 7.1〜7.7 | definition・nesting_scc（P0） | Service, State |
-| applied | compose | 参照の行を 1 度だけ読む | 8.1〜8.19, 9.2, 9.6, 10.1〜10.4, 10.7, 12.6 | table（P0） | Service |
+| applied | compose | 参照の行を 1 度だけ読む | 5.4, 5.5, 8.1〜8.19, 9.2, 9.6, 10.1〜10.4, 10.7, 12.6 | table（P0） | Service |
 | fold | compose | サーフェスへ割り当てる | 8.13, 8.16, 9.1〜9.5, 10.5, 11.1〜11.7 | applied（P0）・`fold_shell_with`（P0） | Service, State |
 | issue | compose | 記録の種類と文言 | 12.1〜12.4, 12.6 | なし | State |
 | shell_target_issue_log | present | 記録を出す | 12.1, 12.3, 14.1 | issue（P0） | Service |
@@ -460,20 +460,6 @@ pub fn read_play_options(words: &[OptionWord]) -> (PlayOptions, Vec<KeyframeFaul
 
 /// 値が 2 つに足りないか読めなければ `Unreadable`。3 つ目からの欄は呼び手が記録する。
 pub fn read_transform_origin(values: &[String]) -> Result<[Length; 2], Unreadable>;
-
-/// 参照 1 つ分。`option,shared` の定義では `options` は必ず空。
-#[derive(Clone, Debug, PartialEq)]
-pub struct AppliedKeyframe {
-    def: Arc<KeyframeDef>,
-    options: PlayOptions,
-}
-
-impl AppliedKeyframe {
-    /// `def.shared` なら `options` を捨てる。
-    pub fn new(def: Arc<KeyframeDef>, options: &PlayOptions) -> Self;
-    pub fn def(&self) -> &Arc<KeyframeDef>;
-    pub fn options(&self) -> &PlayOptions;
-}
 ```
 
 同じオプションが 2 つ在れば、読めるかどうかに関わらず後の物を使い、前の物を記録する。後の物が読めなければ「書かれていない」になる。定義の行の決まり（要件 1.8・1.10）と同じである。
@@ -533,9 +519,6 @@ pub struct KeyframeDef {
 ```rust
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyframeOrigin { Builtin, Shell }
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum UnusableReason { NoTarget, UnknownTarget, NotYetUsable, NoPoints, NoUsableNames }
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum KeyframeBody {
@@ -612,6 +595,20 @@ while stack の一番上が在る:
 #### applied
 
 ```rust
+/// 参照 1 つ分。`option,shared` の定義では `options` は必ず空。
+#[derive(Clone, Debug, PartialEq)]
+pub struct AppliedKeyframe {
+    def: Arc<KeyframeDef>,
+    options: PlayOptions,
+}
+
+impl AppliedKeyframe {
+    /// `def.shared` なら `options` を捨てる。
+    pub fn new(def: Arc<KeyframeDef>, options: &PlayOptions) -> Self;
+    pub fn def(&self) -> &Arc<KeyframeDef>;
+    pub fn options(&self) -> &PlayOptions;
+}
+
 /// 相手 1 つに当てる物。
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TargetKeyframes {
@@ -793,6 +790,10 @@ impl KeyframeIssue {
 ```
 
 ```rust
+/// 定義が使えない理由。`KeyframeBody::Unusable` も同じ型を使う。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnusableReason { NoTarget, UnknownTarget, NotYetUsable, NoPoints, NoUsableNames }
+
 /// `Vec<String>` は、1 行の同じ種類の名前をまとめた物。`String` は、オプションか固有名 1 つ。
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum KeyframeFault {
@@ -897,7 +898,7 @@ impl ShellTarget {
 | 3.12, 3.13, 3.14 | 使えない `target`・効かない重ね方 | definition | `UnusableReason`, `CompositionUnused` | ブレスを読む手順 |
 | 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9, 4.10, 4.11, 4.12, 4.13, 4.14 | 点と形 | definition | `KeyframePoint` | ブレスを読む手順 |
 | 5.1, 5.2, 5.3 | `option,shared` | definition | `KeyframeDef::shared` | ブレスを読む手順 |
-| 5.4, 5.5 | 分け合う定義への参照 | play, applied | `AppliedKeyframe::new` | 1 行を読む手順 |
+| 5.4, 5.5 | 分け合う定義への参照 | applied | `AppliedKeyframe::new` | 1 行を読む手順 |
 | 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.8 | 合成 | definition, table, applied | `expand`, `cycle_classes` | 合成を解く手順 |
 | 7.1, 7.2, 7.3, 7.4, 7.5, 7.6 | 名前の表 | table | `KeyframeTable`, `KeyframeOrigin` | 表を作る手順 |
 | 7.7 | 引けない名前 | applied, issue | `MissingName`, `UnusableName` | 1 行を読む手順 |
@@ -914,7 +915,7 @@ impl ShellTarget {
 | 12.1, 12.2, 12.3, 12.4 | 記録 | issue, fold, shell_target_issue_log | `KeyframeIssue`, `KeyframeFault` | 1 行 1 件のまとめ |
 | 12.6 | 参照を解く量の上限 | table, applied, fold | `MAX_EXPANDED_NAMES`, `expand_within` | 参照を解く量の上限 |
 | 12.5 | 相手が受けられない値 | fold | 参照をそのまま渡す | — |
-| 13.1, 13.3, 13.4 | 定義と参照の値 | definition, table, play | `KeyframeDef`, `AppliedKeyframe`, `get` | — |
+| 13.1, 13.3, 13.4 | 定義と参照の値 | definition, table, applied | `KeyframeDef`, `AppliedKeyframe`, `get` | — |
 | 13.2, 13.5, 13.6 | サーフェスごとの値と決まった順 | fold | `ShellKeyframes`（`BTreeMap`） | `into_folded`, `finish` |
 | 14.1, 14.2, 14.3, 14.4 | 変えない | keyframe_options, fold, shell_target_issue_log | `KeyframeReading::fold` | 畳み込みへの差し込み |
 | 15.1, 15.2, 15.5 | 文書と台帳 | File Structure Plan の「文書」 | — | — |
