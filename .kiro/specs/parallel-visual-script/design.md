@@ -241,7 +241,7 @@ doc/
 - `crates/areka-runtime/src/frame/{move_hold.rs(544), move_complete.rs, timed_window.rs, timed_core.rs}` — 流れが運んだ指令の預かり、番号の型。`drain_resnap.rs`（973）に足すのは引数 1 つの受け渡しだけである。
 - `crates/areka-runtime/src/{consumer_ledger.rs(462), consumer_ledger_test_support.rs}` — `parallel` の行。
 - `crates/areka/src/mcp/check_script_judge.rs`（155）— 読み分けの表を使う。
-- `crates/areka/src/runtime_tests/{consumer_ledger_agreement_tests.rs, strict_judges_tests.rs}` — 当てるタグの表と `parallel_sinks` の突き合わせ、診断の表の行。
+- `crates/areka/src/runtime_tests/{consumer_ledger_parallel_tests.rs, strict_judges_tests.rs}` — 当てるタグの表と `parallel_sinks` の突き合わせ、診断の表の行。
 - `doc/COMPAT_ARCHITECTURE.md` §8、`doc/ssp-mcp/areka-tools.md` ⑶、`doc/README.md`（案内の表に `parallel-script.md` の行。`log-capture-kit` の `doc_tree_guard_test.rs` が照合する）。
 
 触らないファイル: kanade の `schedule/events.rs`・`translate.rs`・`talk_spoken.rs`・`balloon_events.rs`・`talk_gap.rs`・`wait_queue.rs`、seriko の `looper.rs`、`areka-runtime` の `talk_lifecycle.rs`・`user_break_cue.rs`・`other_ghost_cue.rs`、kanade の `choice_carry.rs`、`areka-session` の `ghost_swap/` の全部（例外は Dispatcher の節の「画面に出ていない席」）。
@@ -851,22 +851,22 @@ pub struct GhostBootOptions {
 }
 ```
 
-`parallel_sinks` は `runtime_boot.rs` の `runtime_sinks` が、次の順で組む。
+`parallel_sinks` は `runtime_boot.rs` の公開の関数 `parallel_sinks(&CueSinkSources)` が、次の順で組む（突き合わせの試験も同じ関数を使う）。窓の無い倒れ先の起動（`boot_config::ghost_boot_options`）では空にする。
 
 | # | 受け手 | 流れでの働き |
 |---|---|---|
 | 1 | `ScopeCueSink` | スコープ 2 以降の名指しで窓を出す（主のトークと同じ） |
 | 2 | `ScopeGate`（`SerikoSink::for_parallel()`） | サーフェス・着せ替え・名指しの運び手 |
-| 3 | `MoveCueSink` | 位置・大きさ・透明度・並べ直し |
-| 4 | `ZOrderCueSink` | 重ね順 |
-| 5 | `WindowStateCueSink` | 常に手前・`\v` |
-| 6 | `EmoTextSink::for_parallel()` | `\s` の合図で、字の行き先を引き直す（字・バルーン・トークの始まりと終わりには触らない） |
+| 3 | `ScopeGate`（`EmoTextSink::for_parallel()`） | `\s` の合図で、字の行き先を引き直す（字・バルーン・トークの始まりと終わりには触らない） |
+| 4 | `MoveCueSink` | 位置・大きさ・透明度・並べ直し |
+| 5 | `ZOrderCueSink` | 重ね順 |
+| 6 | `WindowStateCueSink` | 常に手前・`\v` |
 
 - **5 つの寿命の受け手の扱い**: `BalloonLifecycleSink`・`NoUserBreakCueSink`・`OtherGhostCueSink` は並びに入れず、ファイルも変えない。流れはこの 3 つの線へ 1 件も送らない。`SerikoSink` と `EmoTextSink` は並びに入るが、流れ用の複製が下の SerikoFlow・TextFlow の形で働き、トークの始まりと終わりを知らせない。だから、バルーンの出し入れの状態・トークの終わりの通し番号 `talk_ends`・UI の「話している最中」・文字の層の先渡しと字の出方・`OnOtherGhostTalk` は、流れで動かない。
 - `areka-ghost` が足す 4 つ（プロパティ・`\![raise]`）は主のトークの並びにだけ入る。
 - `ScopeGate` は内側の受け手を包むので、`begin_flow` を内側へ手で渡す（`begin_talk` と同じ）。既定が「何もしない」で、渡し忘れてもコンパイルが通るため、包まれた `SerikoSink` に `begin_flow` が届くことを配送の試験で固定する。
 - 並びの順は主のトークの並びの中の順と同じにする（seriko が先、文字の層が後）。絵の切り替えと字の行き先の引き直しが、主のトークの `\s` と同じ順で届く。
-- 突き合わせの試験（`crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`）: 当てるタグの表の行のうち、台帳に担当の在る行は、`parallel_sinks` の受け手 1 つに届くこと。表に無い行は、`parallel_sinks` のどれにも届く前に compile が捨てること。受け手を作る spec が並びに足し忘れると、この試験が落ちる。
+- 突き合わせの試験（`crates/areka/src/runtime_tests/consumer_ledger_parallel_tests.rs`）: 当てるタグの表の行のうち、台帳に担当の在る行は、`parallel_sinks` の受け手 1 つに届くこと。表に無い行は、`parallel_sinks` のどれにも届く前に compile が捨てること。受け手を作る spec が並びに足し忘れると、この試験が落ちる。
 
 ### 受け手（areka-seriko・areka-runtime）
 
@@ -1003,7 +1003,7 @@ pub enum TextMsg {
 - **区切りを解く道**（`playback_release_tests.rs`・3.6）: 流れの区切りを解くと、その流れだけが最後の刻みの時刻で続くこと。主のトークの区切りと、ほかの流れの区切りが解けないこと。区切りより先に届いた解き。相手の居ない解きの記録。
 - **配送**（`dispatcher_parallel_tests.rs`・1.1, 1.2, 6.4, 7.8, 7.9）: `StartParallel` が主を閉じず、開始の門に問わず、`parallel_sinks` の複製にだけ `begin_flow` を呼ぶこと。主の受け手の複製が流れの合図を受けないこと。`Close` で流れが全部止まること。門が開始を持っている間も流れが始まり、残していた待ちと覚えた指示が変わらないこと。包まれた受け手に `begin_flow` が届くこと。シェル・バルーンの切り替えとサーフェスの読み直しの道で流れが止まらないこと（6.6）。`Playback` の panic の後に、走っていたパラレルの 1 本ごとに `ParallelDone{Stopped}` が出て、次の主のトークと次の流れが始まること。
 - **受け手**（seriko・runtime の兄弟の試験・3.2, 6.9）: `ParallelCue` がサーフェスを替え、`\s` の合図で字の列の行き先が主のトークの `\s` と同じに引き直されること。流れの合図が字の時刻を動かさないこと。流れ用の複製が起点の置き直しを送らないこと。文字の層の流れ用の口が `\s` だけを送り、トークの終わりを送らないこと（3.10）。利用者の中断が流れの時間つきの移動を飛ばさないこと。流れが運んだ `\![move]` の預かりが、流れの終わりの知らせで解けること。
-- **突き合わせ**（`consumer_ledger_agreement_tests.rs`・3.1, 3.2）: 当てるタグの表と `parallel_sinks`。
+- **突き合わせ**（`consumer_ledger_parallel_tests.rs`・3.1, 3.2）: 当てるタグの表と `parallel_sinks`。
 
 ### E2E Tests
 
