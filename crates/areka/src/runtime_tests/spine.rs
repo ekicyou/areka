@@ -74,6 +74,7 @@ use areka_placement::spawn::test_support::{
 };
 use areka_placement::test_support::give_fake_handles;
 
+use areka_runtime::CueSinkSources;
 use areka_runtime::adapter::PresentBridge;
 use areka_runtime::assets::{
     BootAssets, LoopTables, actor_keyed_balloon_tables, build_boot_assets,
@@ -84,10 +85,12 @@ use areka_runtime::frame::{
     run_text_advance_phase, run_text_phase, run_text_scale_phase,
 };
 use areka_runtime::move_cue::{MoveCueSink, PositionCue};
+use areka_runtime::scope_cue::ScopeNamingTx;
 use areka_runtime::shell_box_assets::ShellBoxAssets;
 use areka_runtime::talk_clock::TalkClock;
 use areka_runtime::talk_lifecycle::{BalloonLifecycleSink, TalkLifecycleSignal};
 use areka_runtime::target_map::{balloon_target, shell_target};
+use areka_runtime::window_state_cue::WindowStateDirective;
 use areka_runtime::zorder_cue::{ZOrderCueSink, ZOrderDirective};
 
 /// `GraphicsCore`＋`WucGraphicsResource` を実資源として載せた wintf World（headless GPU）。
@@ -146,6 +149,10 @@ struct SeatChoices {
     )>,
     /// 5 本の受け口の後ろに足す受け口。
     extra_sinks: Vec<Box<dyn BootCueSink>>,
+    /// パラレルの流れの受け手が常に手前の指令を送る線（無ければ受信端の無い線）。
+    window_state_tx: Option<mpsc::Sender<WindowStateDirective>>,
+    /// 真なら、パラレルの流れの受け手を 1 つも据えない。
+    no_parallel_sinks: bool,
 }
 
 /// spine ハーネスの SERIKO ループ駆動モード。
@@ -526,15 +533,32 @@ impl SpineHarness {
         // move・lifecycle・Z 順の 5 本だけを同じ順で渡す（名指しの受け口と上限越えの包みは渡さない）（readme・切替・読み直し・窓の状態などの残りは渡さず、その cue は
         // 届け先が無い）。
         let (move_tx, move_rx) = mpsc::channel::<PositionCue>();
-        let move_sink = MoveCueSink::new(move_tx, clock.clone());
+        let move_sink = MoveCueSink::new(move_tx.clone(), clock.clone());
 
         // ── lifecycle channel＋実 BalloonLifecycleSink（wire_runtime 手順4 と同型） ──
         // talk スレッドの BalloonLifecycleSink が送出端、UI スレッドの RuntimeWiring が受信端
         // lifecycle_rx（バルーン可視性相が drain）を保持する。本番の 4 本目と同じ実 sink を
         // throwaway でなく登録する。
         let (lifecycle_tx, lifecycle_rx) = choices.lifecycle.unwrap_or_else(mpsc::channel);
-        let lifecycle_sink = BalloonLifecycleSink::new(lifecycle_tx, clock.clone());
+        let lifecycle_sink = BalloonLifecycleSink::new(lifecycle_tx.clone(), clock.clone());
         let (zorder_tx, zorder_rx) = mpsc::channel::<ZOrderDirective>();
+
+        // ── パラレルの流れの受け手（本番と同じ並び）。名指しの線には受信端が無い（窓は足場が先に立てる）。 ──
+        let parallel_sinks = if choices.no_parallel_sinks {
+            Vec::new()
+        } else {
+            areka_session::runtime_boot::parallel_sinks(&CueSinkSources {
+                surface: surface_sink.clone(),
+                text: emo_text_sink.clone(),
+                clock: clock.clone(),
+                balloon_props: Default::default(),
+                move_tx,
+                lifecycle_tx,
+                zorder_tx: zorder_tx.clone(),
+                window_state_tx: choices.window_state_tx.unwrap_or_else(|| mpsc::channel().0),
+                scope_tx: ScopeNamingTx::new(mpsc::channel().0, Arc::default()),
+            })
+        };
 
         // ── scripted boot（実 sink 注入・TickerMode::Disabled＝Tick 注入で駆動） ──
         // sinks は broadcast 登録先で surface（seriko）／text（EmoTextSink）／move（MoveCueSink）／
@@ -553,7 +577,7 @@ impl SpineHarness {
             sample.folder().to_path_buf(),
             ShioriWiring::Custom(connect),
             sinks,
-            Vec::new(),
+            parallel_sinks,
             None,
             TickerMode::Disabled,
         );
@@ -766,6 +790,8 @@ mod display_tests;
 mod many_scope_tests;
 #[path = "spine_move_cue_tests.rs"]
 mod move_cue_tests;
+#[path = "parallel_script_tests.rs"]
+mod parallel_script_tests;
 #[path = "spine_seriko_loop_tests.rs"]
 mod seriko_loop_tests;
 #[path = "spine_talk_close_tests.rs"]

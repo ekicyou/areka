@@ -56,6 +56,14 @@ impl ScriptRig {
     pub(super) fn boot(
         shiori: impl FnOnce(ScriptedShioriBackendBuilder) -> ScriptedShioriBackendBuilder,
     ) -> Self {
+        Self::boot_with_flows(true, shiori)
+    }
+
+    /// [`Self::boot`] と同じ。`flows` が偽なら、パラレルの流れの受け手を据えない。
+    pub(super) fn boot_with_flows(
+        flows: bool,
+        shiori: impl FnOnce(ScriptedShioriBackendBuilder) -> ScriptedShioriBackendBuilder,
+    ) -> Self {
         let (backend, handle) = shiori(
             ScriptedShioriBackend::builder()
                 .notify("OnInitialize", Ok(()))
@@ -84,6 +92,8 @@ impl ScriptRig {
                 seat_with_kanade: true,
                 clock: Some(clock.clone()),
                 lifecycle: Some((lifecycle_tx.clone(), lifecycle_rx)),
+                window_state_tx: Some(window_state_tx.clone()),
+                no_parallel_sinks: !flows,
                 extra_sinks: vec![
                     Box::new(WindowStateCueSink::new(window_state_tx)),
                     Box::new(NoUserBreakCueSink::new(no_user_break_tx)),
@@ -374,8 +384,13 @@ impl ScriptRig {
 }
 
 pub(super) fn line_of(h: &SpineHarness) -> (String, Vec<TimePoint>) {
+    line_in(h, "0")
+}
+
+/// `scope` の普通のバルーンの字と、字の現れる時刻。
+pub(super) fn line_in(h: &SpineHarness, scope: &str) -> (String, Vec<TimePoint>) {
     let runtime = h.runtime.borrow();
-    let Some(state) = runtime.state().actor_state(&ActorKey::from("0")) else {
+    let Some(state) = runtime.state().actor_state(&ActorKey::from(scope)) else {
         return Default::default();
     };
     let text = state
