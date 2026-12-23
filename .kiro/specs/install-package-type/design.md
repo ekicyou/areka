@@ -36,7 +36,7 @@
 
 ### Allowed Dependencies
 - `areka-nar` → 今と同じ（`areka-parsers`・`encoding_rs`・`miniz_oxide`・`thiserror`・`tracing`）。`areka-nar` は `areka` の型を知らない。
-- `install/` → `areka-nar`・`areka-ghost`（`find_ghost`）・`areka-session`（`alert`・`BootRequest`・`FirstExit`）。
+- `install/` → `areka-nar`・`areka-ghost`（`find_ghost`）・`areka-session`（`alert`・`BootRequest`・`seat_closing::is_app_closing`）。
 - `areka-session` は `bootghost` もパッケージも知らない。受け取るのは「フォルダ名で指す起動のゴースト」だけにする。
 - `crates/areka-kanade/src/schedule/events.rs` には何も足さない。使うイベントは全部、許可表にある。
 
@@ -122,25 +122,26 @@ graph TD
 
 | パス（今の行数） | 変える事 |
 |---|---|
-| `crates/areka-nar/src/lib.rs`（450） | `read` を「読み取り」と「`NarArchive` を作る」に分け、`NarArchive` に `content` を足す。`log_failure` に `content` の欄。公開の再輸出 |
+| `crates/areka-nar/src/lib.rs`（450） | `read` を「読み取り」と「`NarArchive` を作る」に分け、`NarArchive` に `content` を足す。`log_failure` に `content` の欄。`read_entries` と、警告を出す関数もここに置く。公開の再輸出 |
 | `crates/areka-nar/src/manifest.rs`（553） | `PackageManifest`・`PACKAGE_KEYS`・`is_package`・`parse_package` |
 | `crates/areka-nar/src/error.rs`（350） | `EmptyPackage`（15 → 16 種） |
 | `crates/areka-nar/src/{error_tests,lib_vocabulary_tests}.rs` | 16 種目の検体。`EmptyPackage` だけは `OpenedNar::open` で開く |
-| `crates/areka/src/install/procedure.rs`（608 → 約 400） | `OpenedNar::open` の分かれ道・`ArchiveEnd::Package`・`InstallPorts` に 3 つ。移した物を除く |
-| `crates/areka/src/install/procedure_test_support.rs` | `FakePorts` に足した 3 つの口 |
+| `crates/areka/src/install/procedure.rs`（608 → 約 400） | `OpenedNar::open` の分かれ道・`ArchiveEnd::Package`・`InstallPorts` に 4 つ。移した物を除く |
+| `crates/areka/src/install/procedure_test_support.rs` | `FakePorts` に足した 4 つの口。`FakePorts`・`Call`・`run_one` を `pub(in crate::install)` へ広げる（`package.rs` の子のテストから使うため） |
 | `crates/areka/src/install/judge.rs`・`judge_tests.rs` | `failure_word` の腕を 1 つ |
 | `crates/areka/src/install/terms.rs`（72） | `NarArchive` でない物からも引ける `find_terms_in` |
-| `crates/areka/src/install/worker.rs`（540） | `DeskPorts` の 3 つの口・`DeskAsk::ExitStarted`・門の名前に中身のフォルダ名 |
+| `crates/areka/src/install/worker.rs`（540） | `DeskPorts` の 4 つの口・`DeskAsk::ExitStarted`・門の名前に中身のフォルダ名 |
 | `crates/areka/src/install/desk.rs`（795） | `DeskAsk::ExitStarted` に答える腕 |
-| `crates/areka/src/install/desk_exit_tests.rs`（222） | 上の答え（終了の指示の前・後・門が閉じた後） |
+| `crates/areka/src/install/desk_exit_tests.rs`（222） | 上の答え（終了の指示の前・後・「すべて終了」の途中で依頼の席が先に降りたとき・門が閉じた後） |
 | `crates/areka/src/install/before_boot_ports.rs`（132） | パッケージの警告を溜めて渡す・`ON_INSTALL_REFUSE` の `use` |
 | `crates/areka/src/install/startup.rs`（488） | 消す判断・消した後の警告・`callghost`・`bootghost` の受け渡し・`end_word` |
 | `crates/areka/src/install/startup_tests.rs`（793） | `sources_to_delete` の引数だけ。新しいテストは足さない |
 | `crates/areka/src/install/mod.rs` | `mod` の宣言 |
+| `crates/areka-session/src/seat_closing.rs`（637） | `pub fn is_app_closing(world: &World) -> bool` |
 | `crates/areka-session/src/boot_request.rs` | `package_ghost` と `Clone` |
 | `crates/areka-session/src/boot_config.rs`（811） | `package_ghost` をフォルダ名で引く枝（約 20 行） |
 | `crates/areka/src/cli/parse_tests.rs` | `BootRequest` の組み立てに 1 欄 |
-| `dist/README.txt`・`doc/COMPAT_ARCHITECTURE.md`・`doc/ukadoc-coverage/ledger/assets.toml` | 要件 8.6・8.7（実装のときに書く） |
+| `dist/README.txt`・`doc/COMPAT_ARCHITECTURE.md`・`doc/ukadoc-coverage/ledger/{assets,shiori}.toml` | 要件 8.6・8.7（実装のときに書く）。`shiori.toml` は、`ON_*` の移動で古くなる `procedure.rs` の 8 か所と「拒否の 15 種」を直す |
 
 ## Components and Interfaces
 
@@ -204,8 +205,8 @@ fn order_contents(contents: &mut [PackageContent]);
 ```
 
 **開く順**
-1. 今の `read` の前半（読み取り・目次・名前の検証・全エントリの伸長と CRC・`install.txt` の場所と長さ）を `read_entries` として切り出し、両方の入口が使う。壊れた書庫はここで書庫ごと断る。
-2. `is_package` が偽なら、今の後半（`parse_manifest` と、フリーシェルの `descript.txt` の検査）で `Single` にする。`NarArchive::open` は `is_package` を見ずに後半へ進むので、パッケージを今と同じ理由で断る。
+1. 今の `read` の前半（読み取り・目次・名前の検証・全エントリの伸長と CRC）を `read_entries` として切り出し、両方の入口が使う。壊れた書庫はここで書庫ごと断る。
+2. 最上位の `install.txt` を探し、長さの上限（1 MiB・`MAX_INSTALL_TXT_LEN`）を検査してから `is_package` で復号する。探して長さを見る関数は 1 つで、単体・パッケージの最上位・中身の 3 つが使う。`is_package` が偽なら、今の後半（その関数と、`parse_manifest` と、フリーシェルの `descript.txt` の検査）で `Single` にする。`NarArchive::open` は `is_package` を見ずに後半へ進むので、パッケージを今と同じ理由で断る。
 3. 真なら `parse_package` を読む。`name` が無いか空なら `MissingRequiredKey { key: "name" }`、`PACKAGE_KEYS` の外のキーは `IgnoredKey` にする。`directory`・`accept`・`refresh` も読み飛ばした物として記録に残る。
 4. エントリを先頭の段（`fold` で畳んだ綴り）ごとに、1 回の走査で、目次に最初に出た順のまま分ける。`A/install.txt` と `a/x` は同じフォルダになる。
 5. 直下にファイル `install.txt`（ASCII の大小を区別しない）を持つフォルダだけを中身にし、ほかは `skipped_folders` に入れる。中身が 0 なら `EmptyPackage { folders }` で断る。`folders` は、今の `top_level_names` と同じく先頭 8 件と全件数を並べる。
@@ -213,7 +214,8 @@ fn order_contents(contents: &mut [PackageContent]);
 7. `order_contents` が、`fold` で畳んだフォルダ名の順に並べる。文字の番号の順なので、`10` は `2` より前になる。
 
 **守る事**
-- 失敗の記録は 1 件につき 1 回。書庫ごとの断りは `OpenedNar::open` の出口、中身の断りは中身を作った所（欄 `content` つき）で出す。パッケージの `warnings` は開けたときに 1 件ずつ `warn!` で出す。
+- 失敗の記録は 1 件につき 1 回。書庫ごとの断りは `OpenedNar::open` の出口、中身の断りは中身を作った所（欄 `content` つき）で出す。パッケージの `warnings` は開けたときに 1 件ずつ警告として出す。
+- **`tracing::` と `inflate_entry(` は `lib.rs` にだけ置く**。`lib_tests.rs` の `only_the_public_surface_writes_records` と `the_inflate_call_appears_once_outside_its_definition` が、本番のソースを読んでこれを見張っている。`read_entries` は `lib.rs` に残し、`package.rs` は `lib.rs` の `log_failure`（`content` を受ける形）と、警告を出す関数を呼ぶ。
 - 中身の `NarArchive::manifest`・`entry_bytes`・`install` は、中身のフォルダを最上位とする単体の書庫と同じ値を返す。違うのは記録の `content` と、理由に載るエントリの番号だけである。
 - 大きさ・パスの長さ・名前の重なりは 1 で書庫全体に当て終えている。中身では当て直さない。
 
@@ -228,8 +230,13 @@ pub(crate) enum ArchiveEnd {
     Package(PackageEnd),
 }
 impl ArchiveEnd {
-    pub(crate) fn completion(&self) -> Completion;      // 単体は Installed が All、ほかは None
-    pub(crate) fn items(&self) -> Vec<&InstalledItem>;  // 入った物（入れた順）
+    // Package は PackageEnd の同名の関数へ渡す。
+    pub(crate) fn completion(&self) -> Completion;     // 単体は Installed が All、ほかは None
+    pub(crate) fn items(&self) -> Vec<InstalledItem>;  // 入った物の複製（入れた順）
+}
+impl PackageEnd {
+    pub(crate) fn completion(&self) -> Completion;
+    pub(crate) fn items(&self) -> Vec<InstalledItem>;
 }
 
 /// パッケージ 1 本の終わり方。
@@ -291,6 +298,7 @@ pub(super) fn after_package(ports: &mut dyn InstallPorts, end: &PackageEnd) -> R
 
 - Reference の組み立ては今の `complete_ex_refs`・`complete_legacy_refs`・`refuse_refs` を使う。`first_name` は、単体では今と同じ `outcome.name`、パッケージでは 1 件目の `InstalledItem::name` を渡す。
 - 識別子 `package` を載せる綴りはどこにも作らない。
+- `ON_*` の定数は、上に付いている `// ukadoc:` の URL の行と一緒に移す。網羅台帳の検査がこの行を探すため、`bootghost` の URL も `manifest.rs` の `PACKAGE_KEYS` の上に書く。
 - 起動の前は `BootPorts::raise` が `Unsent` を返す。`announce.rs` は出どころで分けない。
 
 ### `install/content.rs`
@@ -327,12 +335,12 @@ pub(super) fn run_package(path: &Path, package: NarPackage, ports: &mut dyn Inst
 `run_package` の手順:
 
 1. `install_package_opened` を記録する。
-2. 最上位の利用条件があれば `ask_terms` を 1 回呼ぶ。拒否なら `Miss::Declined` を `announce::missed` で送り、全部の中身を `unhandled` として記録し、`ArchiveEnd::Declined` で終える。
+2. 最上位の利用条件があれば `ask_terms` を 1 回呼ぶ。拒否なら `Miss::Declined` を `announce::missed` で送り、全部の中身を `unhandled` として記録し、`ArchiveEnd::Declined` で終える。受諾か拒否の知らせで口が閉じたときも、全部の中身を `unhandled` にして `install_package_done` を残してから `Closed` を返す。
 3. 中身ごとに `ports.begin_content` → `run_content`（開けなかった中身は `open_failed`）→ `announce::after_content` → `onward`。
    - `run_content` が `Closed` なら、その中身と残りを `unhandled` に入れて抜ける。
    - `after_content` が `Closed` なら、その中身の理由は残し、残りだけを `unhandled` に入れて抜ける。
    - `onward` が `Stop` なら残りを `unhandled` に入れて抜けるが、口は開いているので 4 へ進む。
-4. 口が開いていれば `announce::after_package`。ここで閉じたら「止める」にする。
+4. `ports.contents_done()` で、最後の中身の名前を門から手放す。続けて、口が開いていれば `announce::after_package`。ここで閉じたら「止める」にする。
 5. `install_package_done` を記録する。
 6. 警告が要れば `package_notice::notice` で組み、`ports.warn_package` へ渡す。口が閉じていたときは、先に `ports.exit_started()` を尋ね、真なら出さない。
 
@@ -345,6 +353,8 @@ pub(super) fn run_package(path: &Path, package: NarPackage, ports: &mut dyn Inst
 ```rust
 /// 2 つ目からの中身も「書く前の段」として記録できるように、中身を扱い始めると知らせる。
 fn begin_content(&mut self, path: &Path, folder: &str);
+/// 中身を全部扱い終えた（途中でやめたときも呼ぶ）。
+fn contents_done(&mut self);
 /// パッケージの警告（OK だけの画面）。
 fn warn_package(&mut self, archive: &Path, notice: PackageNotice);
 /// 口が閉じた後に 1 回尋ねる: アプリの終了が始まったか。
@@ -353,11 +363,12 @@ fn exit_started(&mut self) -> bool;
 
 | 口 | `DeskPorts` | `BootPorts` |
 |---|---|---|
-| `begin_content` | フォルダ名を覚え、`gate.begin("<書庫> の中身 <フォルダ>")` を呼ぶ。`gate_label` にも足す。`begin_archive` で消す | 記録に使うフォルダ名を覚える |
+| `begin_content` | フォルダ名を覚え、`gate.begin("<書庫> の中身 <フォルダ>")` を呼ぶ。`gate_label` にも足す。`begin_archive` で消す | 記録に使うフォルダ名を覚える。`begin_archive` で消す |
+| `contents_done` | フォルダ名を消し、`gate.end()` を呼ぶ。呼ばないと、締めを待つ間に終了したとき、扱い終えた中身が `exit_wait_abandoned` に載る | フォルダ名を消す |
 | `warn_package` | その場で `alert::warn_ok` を出す | **出さずに溜める**。`take_notices` で `startup.rs` へ渡す |
 | `exit_started` | `DeskAsk::ExitStarted { reply: ReplySender<bool> }` を窓口へ尋ねる。返事が無ければ真 | 偽（起動の前に口は閉じない） |
 
-窓口は `FirstExit` が World にあれば真と答える。`begin_close` の後は今の `ask if closing` の腕が返信端を落とすので、答えは真になる。門（`WorkGate::is_closing`）だけを見ると、`FirstExit` が入ってから `begin_close` までの間に「終了ではない」と読み違える。
+窓口は `areka_session::seat_closing::is_app_closing(world)` で答える。これは今の `refusal_all` を呼ぶだけの新しい `pub` 関数で、アプリの終了（`FirstExit` を含む）と「すべて終了」の途中のどちらでも真になる。`FirstExit` だけを見ると、ゴーストが 2 体以上のときの「すべて終了」で、最後の席が止まるまで「終了ではない」と読み違える。`begin_close` の後は今の `ask if closing` の腕が返信端を落とすので、答えは真になる。門（`WorkGate::is_closing`）も、`begin_close` まで閉じないので使わない。
 
 ### `install/package_notice.rs`
 
@@ -528,7 +539,7 @@ Windows の PC の SSP で、受けたイベントと Reference を全部書き�
 | `startup_bootghost_chosen` | info | `folder`・`value` |
 | `startup_bootghost_skipped` | info。`InvalidName` と `NotFound` は warn | `value`・`reason`（`boot_target_given`／`invalid_name`／`not_found`）・`target` |
 | `startup_source_deleted`・`startup_source_delete_failed` | 今と同じ | 今と同じ |
-| `install_accept`・`install_refused`・`install_failed`・`install_survivor`・`install_terms`・`install_done`・`install_alias_target_refused` と `areka-nar` の失敗・警告 | 今と同じ | 今の欄に `content` を足す（単体の書庫では出ない） |
+| `install_accept`・`install_refused`・`install_refused_no_ghost`・`install_failed`・`install_survivor`・`install_terms`・`install_done`・`install_alias_target_refused` と `areka-nar` の失敗・警告 | 今と同じ | 今の欄に `content` を足す（単体の書庫では出ない） |
 
 ### 安全
 新しいパスは作らない。検証を終えた相対パスから先頭の 1 段を外すだけなので、外へ出る形にはならない。`bootghost` は 1 階層の名前だけを受け、置き場の目録にあるゴーストにしか当たらない。
@@ -538,7 +549,7 @@ Windows の PC の SSP で、受けたイベントと Reference を全部書き�
 どのテストも決定論で、Windows でだけ動く（`areka-nar` が `std::os::windows` を使う）。この段では 1 本も走らせていない。新しいテストは上の新しいファイルに置き、名前とコメントに要件の番号を書かない。
 
 **`areka-nar`**
-- `package_tests.rs`: 振り分け（`A/` と `a/` が同じ中身・フォルダのエントリが無い書庫・最上位のファイルを入れない）、順（目次が逆順・大小の混ざった名前・`10` と `2`）、中身が 0 で `EmptyPackage` とフォルダ名、入れ子が `UnsupportedType`、中身の 1 つが壊れた `install.txt` でもほかは `Ok`、CRC の合わない 1 件で書庫ごと断ること。
+- `package_tests.rs`: 振り分け（`A/` と `a/` が同じ中身・フォルダのエントリが無い書庫・最上位のファイルを入れない）、順（目次が逆順・大小の混ざった名前・`10` と `2`）、中身が 0 で `EmptyPackage` とフォルダ名、入れ子が `UnsupportedType`、中身の 1 つが壊れた `install.txt` でもほかは `Ok`、CRC の合わない 1 件で書庫ごと断ること、`install.txt` が 1 MiB を越える中身だけが `TooLarge` で断られること。
 - 中身から作った `NarArchive` と、同じ中身の単体の書庫を別々の根へ入れ、できた木と `InstallOutcome` が一致すること（要件 2.1。フリーシェルと同梱つきも）。
 - 失敗の記録が 1 回で、`content` の欄が中身にだけ付くこと。`NarArchive::open` が今もパッケージを断ること。
 - `package_manifest_tests.rs`: `directory` 無しで通る・`name` 無しと空で断る・`accept`・`refresh`・`directory` を読み飛ばして記録する・`bootghost` の空の値。
