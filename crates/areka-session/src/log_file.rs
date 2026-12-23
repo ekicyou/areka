@@ -366,3 +366,7 @@ fn open(profile: &Path, day: Day) -> io::Result<File> {
 #[cfg(test)]
 #[path = "log_file_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "log_file_child_tests.rs"]
+mod child_tests;
