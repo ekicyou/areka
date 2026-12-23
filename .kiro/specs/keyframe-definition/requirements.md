@@ -52,6 +52,7 @@
 12. If 行・オプション・`--name`・`--transform-origin` に決まった数より多い欄が在るとき（カンマから後ろを丸ごと読む値を除く）, then the areka shall 余った欄だけを無視して記録し、残りを使う。
 13. If `Keyframe.名前` のように `keyframe.` の部分に大文字を含む見出しのブレスが在るとき, then the areka shall それを定義にせず、小文字で書くことを示す記録を残す。
 14. The areka shall 定義の名前を、大文字と小文字を区別した完全一致で見分ける。
+15. If 見出しが `keyframe` だけか、`keyframe` の後ろに `.名前` でなくカンマの欄が続くとき（`keyframe` に大文字を含む物も同じ）, then the areka shall そのブレスを定義にせず、`keyframe.名前` と書くことを示す記録を残す。
 
 ### Requirement 2: 時間・割合・数の書き方
 **Objective:** As a シェルの作者, I want 時間と割合と数がどこに書いても同じに読まれること, so that 1 度覚えた書き方をすべての行とオプションで使える
@@ -154,17 +155,18 @@
 6. When `--transform-origin`・再生のオプションが書かれていないとき, the areka shall 「書かれていない」と分かる形で渡す。
 7. If `--transform-origin` の値が 2 つ揃わないか読めないとき, then the areka shall そのオプションだけを無視して記録する。
 8. If 再生のオプションの値が、要件 1 の 6・7 と要件 2 の決まりで読めないとき, then the areka shall そのオプションだけを無視して記録し、名前は当てる。
-9. If 最初の `--keyframe` より前に再生のオプションが在るとき, then the areka shall そのオプションを無視して記録する。
+9. If 最初の `--keyframe` より前に再生のオプションが在るとき（20 の行を除く）, then the areka shall そのオプションを無視して記録する。
 10. If 組に `--easing`・`--composition`・`--option`・`--target` が在るとき, then the areka shall 動きの中身は上書きできないものとして、そのオプションを無視して記録する。
 11. If 1 つの組に同じ再生のオプションが 2 つ以上在るか、1 つの行に `--name` か `--transform-origin` が 2 つ以上在るとき, then the areka shall 後の物を使い、使わなかった物を記録する。
 12. If `--name` の後ろに名前が無いとき, then the areka shall そのオプションだけを無視して記録する。`--keyframe` の後ろに名前が無いときは、次の `--keyframe` までの再生のオプションごと無視して記録し、前の組には効かせない。
 13. If 同じ相手に同じ定義が 2 度以上当たるとき（合成を解いた後の重なりを含む）, then the areka shall 後に当てた方だけを残し、前の方を無視して記録する。
 14. The areka shall 正典のオプションと新しいオプションがどの順に並んでいても、両方を読む。
-15. The areka shall この要件で読むオプションを「描画に映さない」の記録に含めない。
+15. The areka shall この要件で読むオプションを「描画に映さない」の記録に含めない（20 の行を除く）。
 16. The areka shall 固有名の無い element を、element の番号と、同じ番号の行の中の何行目かで見分けられるようにする。何行目かの数え方は、絵を描く側が今使っている数え方と同じにする。
 17. If 画像でもサーフェスでもなくバルーンを置く element の行に `--name`・`--keyframe`・`--transform-origin` が在るとき, then the areka shall それらを使わずに記録し、バルーンは今までどおりに置く。
 18. If サーフェスブレスの `keyframe` か `animation*.keyframe` の行に、要件 8 で決めていないオプション（正典の `--clipping` などを含む）が在るとき, then the areka shall そのオプションだけを無視して記録する。element の行の知らないオプションは、今の「描画に映さない」の記録に残す。
 19. When 描けない描画メソッドのために element の行が丸ごと使われないとき, the areka shall 今の「描けない」の記録だけを残し、その行の参照と固有名の記録を重ねない。
+20. When element の行に `--name`・`--keyframe`・`--transform-origin` が 1 つも無いとき, the areka shall その行の再生のオプションを、今の「描画に映さない」の記録のまま残し、ほかの記録を足さない。
 
 ### Requirement 9: サーフェス自身への参照
 **Objective:** As a シェルの作者, I want サーフェスブレスに `keyframe,名前` と書けること, so that 表情全体に呼吸のような動きを付けられる
@@ -175,6 +177,7 @@
 3. When 同じサーフェスに `keyframe` の行が 2 つ以上当たるとき（同じ番号の後のブレスと追記を含む）, the areka shall 読んだ順に全部を並べて当てたものとし、`--transform-origin` は後の物を使い、使わなかった物を記録する。
 4. The areka shall `surface.append*` に書いた `keyframe` の行を、同じブレスの element の行と同じ条件でサーフェスへ足す。
 5. When 子エレメントとして置かれたサーフェスに `keyframe` の行が在るとき, the areka shall そのサーフェスを単独で出すときと同じ値を渡す。
+6. If サーフェスブレスの行の頭が `keyframe` と英字の大文字と小文字だけ違うとき, then the areka shall その行を参照として使わず、小文字で書くことを示す記録を 1 行につき 1 件残す。
 
 ### Requirement 10: アニメーションの行の参照と名前
 **Objective:** As a シェルの作者, I want アニメーションのまとまりに名前と動きを付けられること, so that 着せ替えの帽子などをまとめて動かせる
@@ -186,6 +189,7 @@
 4. If `animation*.keyframe` を書いた番号に、同じブレスの中で pattern が 1 つも無いとき, then the areka shall 参照を無視して記録し、その行のために新しいアニメーションを作らない。
 5. When 同じサーフェスの同じ番号のアニメーションが後のブレスや追記で定義されたとき, the areka shall 今の先勝ちの決まりに従い、後の定義の `animation*.name` と `animation*.keyframe` も pattern と一緒に捨てる。
 6. The areka shall `animation*.name` と `animation*.keyframe` の行を、アニメーションの新旧の書式の判定に数えない。
+7. If 行の頭が `animation*.keyframe` と英字の大文字と小文字だけ違うとき, then the areka shall その行を参照として使わず、小文字で書くことを示す記録を 1 行につき 1 件残す。`animation*.name` と大文字と小文字だけ違う行は、使わず、記録もしない。
 
 ### Requirement 11: 固有名の重なり
 **Objective:** As a シェルの作者, I want 同じ名前を 2 度付けたときの勝ち負けが決まっていて知らされること, so that 台本の命令がどの絵に効くかを予測できる
@@ -208,6 +212,7 @@
 3. The areka shall 読めない所を無視した後も、同じ行・同じ定義・ほかの定義の読める所を使い、シェルの読み込みを続ける。
 4. The areka shall 1 つの行の同じ間違いを、その行の見出しが指すサーフェスの数に関わらず 1 件だけ記録する。
 5. When 相手が受けられない `target` の定義（アニメーションやサーフェス自身に当てた `image`、サーフェス自身に当てた `rotate` など）が参照されているとき, the areka shall 参照をそのまま渡す。無視と記録は、相手が何を受けられるかを知っている動かす側が行う。
+6. If 1 つのシェルの参照を定義に解く量が、areka の決めた上限を越えるとき, then the areka shall 越えた行の参照だけを使わずに 1 行につき 1 件記録し、その行の固有名と変形の中心、上限に収まるほかの行の参照を使う。
 
 ### Requirement 13: 動かす側への受け渡し
 **Objective:** As a 動かす側の spec の開発者, I want 確かめ終わった値を受け取れること, so that `surfaces.txt` の文字を読まずに動きを作れる
@@ -224,7 +229,7 @@
 **Objective:** As a 利用者, I want 今あるシェルが今までと同じに動くこと, so that 更新で見え方や記録が変わらない
 
 #### Acceptance Criteria
-1. While シェルにキーフレームのブレス・3 か所の参照・`--name`・`--transform-origin` が 1 つも書かれていないとき, the areka shall 絵・外形・当たり判定・アニメーションの再生・読み込みの記録を、この spec の前と同じにする。
+1. While シェルにキーフレームのブレス・3 か所の参照・`--name`・`--transform-origin` が 1 つも書かれていないとき（頭の英字の大文字と小文字だけが違う物と、`.名前` の無い見出しも、書かれている物に数える）, the areka shall 絵・外形・当たり判定・アニメーションの再生・読み込みの記録を、この spec の前と同じにする。
 2. When 前項のシェルに `animation*.name` の行が在るとき, the areka shall 名前を渡すことのほかは何も変えず、新しい記録を残さない。
 3. When シェルにこの spec の書き方が在るとき, the areka shall 絵・外形・当たり判定・アニメーションの再生を、その書き方を除いたシェルと同じにする。
 4. The areka shall 正典のオプション `--clipping`・`--alpha`・`--scaling` の読み方と記録を変えない。
@@ -254,3 +259,10 @@
 9. **使える点が無い定義**（要件 4 の 14、7 の 6）: 使えない定義として記録する。シェルの `hop`・`swing` がこれに当たっても、最初から使える定義へ戻さない。間違いに気づけなくなるため。
 10. **動かす側が残す記録**（要件 12 の 5）: 相手が受けられない `target` と、1 回が 100 ミリ秒より短い `infinite`。受けられる値は相手で決まり、1 回の長さは当てる側のオプションで変わるため。`time` の書き忘れはここで記録する。`element-keyframe-motion` の brief への申し送りが要る。
 11. **分けた surfaces のファイルにまたがる同名の定義**（要件 7 の 2）: 読み込んだ順で最後の定義が勝つ。効くのは `shell-surfaces-split-files` が着いてから。
+
+次の 4 つは、2026-12-23 の設計の話し合いで足した。開発者が推奨案で承認した。
+
+12. **`.名前` の無い見出し**（要件 1 の 15）: 定義にせず記録する。書き間違いを黙って捨てないため。
+13. **再生のオプションだけの element の行**（要件 8 の 20）: 今の「描画に映さない」の記録のままにする。今あるシェルの記録を変えないため（要件 14 の 1）。
+14. **頭が大文字の参照の行**（要件 9 の 6、10 の 7）: 使わずに記録する。行の頭は小文字だけを受ける決まり（要件 2 の 10）は変えない。`animation*.name` は、今あるシェルに新しい記録を出さないため除く（要件 14 の 2）。
+15. **参照を解く量の上限**（要件 12 の 6）: 1 MB ほどの `surfaces.txt` でメモリを使い切らないため。値は設計で 262,144 と決めた。合成の解き方の決まり（要件 6 の 8）は変えない。
