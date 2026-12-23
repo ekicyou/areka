@@ -19,7 +19,6 @@ use crate::bindings::{
     IBufferByteAccess, IWICImagingFactory, ImageIcon, ImageSource, WriteableBitmap,
 };
 use crate::reactor_thread::Waker;
-use crate::reactor_thread::menu_row::{call, warn_failed};
 use crate::reactor_thread::tray_picture::{FilePicture, OwnedIcon, read_file};
 
 /// 絵を待つメニューの行。
@@ -222,6 +221,16 @@ fn put_bitmap(icon: &ImageIcon, bitmap: Option<&WriteableBitmap>) -> Result<(), 
         .transpose()
         .map_err(call("cast ImageSource"))?;
     icon.SetSource(source.as_ref()).map_err(call("SetSource"))
+}
+
+pub(super) fn call(name: &'static str) -> impl Fn(windows_core::Error) -> String {
+    move |e| format!("{name}: {e}")
+}
+
+pub(super) fn warn_failed(event: &'static str, label: &str, done: Result<(), String>) {
+    if let Err(detail) = done {
+        warn!(event, label, detail = %detail, "[menu_picture::warn_failed] menu row shown without this part");
+    }
 }
 
 /// 絵の鍵。同じ絵でも拡大率が違えば別に持つ。

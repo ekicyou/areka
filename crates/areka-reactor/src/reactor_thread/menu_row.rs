@@ -1,9 +1,8 @@
 //! メニューの 1 行の組み立てと、行の寸法。
 
-use tracing::warn;
 use windows_core::{EventRevoker, Interface};
 
-use super::menu_picture::WaitingRow;
+use super::menu_picture::{WaitingRow, call, warn_failed};
 use crate::api::{MenuIcon, MenuItemDescription, MenuLabel, MenuPicture, SubmenuDescription};
 use crate::bindings::{
     AutomationProperties, IControl, IMenuFlyoutItem, IUIElement, IconElement, ImageIcon,
@@ -72,10 +71,6 @@ fn look(icon: Option<&MenuIcon>, checked: bool) -> Look<'_> {
             status: None,
         },
     }
-}
-
-pub(super) fn call(name: &'static str) -> impl Fn(windows_core::Error) -> String {
-    move |e| format!("{name}: {e}")
 }
 
 /// 項目の行。チェックつきの項目もここで組む。一覧の絵の行は `waiting` に足す。
@@ -233,12 +228,6 @@ fn empty_picture(enabled: bool) -> Result<ImageIcon, String> {
 fn picture_opacity(enabled: bool) -> Option<f64> {
     // WinUI fades the text and the glyphs of a disabled row, but not an ImageIcon.
     (!enabled).then_some(DISABLED_PICTURE_OPACITY)
-}
-
-pub(super) fn warn_failed(event: &'static str, label: &str, done: Result<(), String>) {
-    if let Err(detail) = done {
-        warn!(event, label, detail = %detail, "[menu_row::warn_failed] menu row shown without this part");
-    }
 }
 
 fn enabled_and_access_key(

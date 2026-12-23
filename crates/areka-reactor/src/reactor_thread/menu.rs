@@ -9,8 +9,8 @@ use tracing::{debug, error, warn};
 use windows_core::{EventRevoker, Interface};
 
 use super::host::XamlHost;
-use super::menu_picture::{MenuPictures, WaitingRow};
-use super::menu_row::{self, call};
+use super::menu_picture::{MenuPictures, WaitingRow, call};
+use super::menu_row;
 use super::tray_picture::monitor_dpi;
 use super::window;
 use crate::api::{ItemId, MenuDescription, MenuEntry, ScreenPoint};
