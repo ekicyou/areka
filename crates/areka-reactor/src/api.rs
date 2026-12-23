@@ -216,6 +216,22 @@ pub struct TraySource {
     pub decode: fn(&Path) -> Result<IconPixels, String>,
 }
 
+/// 一覧の絵の読み手。どちらも絵の読み手のスレッドで呼ぶ（COM は初期化済み）。
+#[derive(Debug, Clone, Copy)]
+pub struct PictureSource {
+    /// 元のフォルダと書かれたままの指定を、ファイルに解く。
+    pub resolve: fn(&Path, &str) -> Result<PathBuf, UnusablePicture>,
+    /// Windows のアイコンとして読めないファイルの読み手。
+    pub decode: fn(&Path) -> Result<IconPixels, String>,
+}
+
+/// ファイルに解けなかった絵の、最後に見た場所と理由。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnusablePicture {
+    pub file: PathBuf,
+    pub reason: String,
+}
+
 /// 結果を待つ相手の居ない知らせ。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Notice {
