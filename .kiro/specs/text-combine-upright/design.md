@@ -40,7 +40,7 @@
 ### Allowed Dependencies
 
 - 前提は `text-typesetting` の実装が先に着地していること。
-- 依存の向きは `areka-parsers` → `glyph_form`（値）→ `orientation_table`（表）→ `form_plan`（組み方の計画）→ `typeset_plan` → `layout` → `lookahead` → `actor*` → `viewbox_draw*`（描画）。左の部品は右の部品を参照しない。`form_plan` は `state` と `look` を参照してよい。
+- 依存の向きは `areka-parsers` → `glyph_form`（値）→ `orientation_table`（表）→ `form_plan`（組み方の計画）→ `typeset_plan` → `layout` → `lookahead` → `actor*` → `viewbox_draw*`（描画）。左の部品は右の部品を参照しない。`form_plan` は `state` を参照してよい。
 - 引数の読み手は `areka-sakura` に置き、`areka-emo-text`・`areka-runtime`・`areka` が使う。
 - 新しい外部クレートは足さない。DirectWrite の束縛は 4 つ足す（下の「測る側」と「描画」）。
 
@@ -153,6 +153,7 @@ crates/areka-sakura/src/
 | ファイル | 行数 | 変える所 |
 |---|---|---|
 | `state.rs` | 797 → 約 822（先約 870） | 欄 `form_marks`、合図の腕、`Text` の腕で範囲を控える |
+| `reveal_fade.rs` | — | `TEXT_COMMAND` を `areka-sakura` から再公開する |
 | `state_append.rs` | 144 → 約 175 | `apply_append_keeping`、控えの切り落とし |
 | `state_decoration.rs` | 751 → 約 752 | `clear_content` で控えを消す |
 | `lookahead.rs` | 394 → 約 490（`text-typesetting` 込み） | `begins_with` に控えを足す。`typeset_basis` が `formed_plan` を使う |
@@ -187,14 +188,17 @@ crates/areka-sakura/src/
 ```rust
 // text_tag.rs
 pub const COMBINE_UPRIGHT_ARG: &str = "combine-upright";
-pub struct CombineUprightTag<'a> {
+pub const TEXT_COMMAND: &str = "text";
+pub struct CombineUprightTag<'a, S> {
     pub text: Option<&'a str>,   // 無い・空・半角の空白だけなら None
-    pub extra: &'a [String],     // 使わない引数
+    pub extra: &'a [S],          // 使わない引数
 }
 /// 名前が `text` で第 1 引数が `combine-upright` のときだけ Some（小文字の完全一致）。
-pub fn read_combine_upright<'a>(name: &str, raw_args: &'a [String]) -> Option<CombineUprightTag<'a>>;
+pub fn read_combine_upright<'a, S: AsRef<str>>(name: &str, raw_args: &'a [S]) -> Option<CombineUprightTag<'a, S>>;
 ```
 
+- 引数の型を `S: AsRef<str>` にするのは、`compile` は `String` の列を、文字の層は `as_command_carrier()` の `&str` の列を渡すためである。
+- 命令の名前 `text` の定数は、`reveal_fade.rs` の `TEXT_COMMAND` をここへ移し、`reveal_fade.rs` から再公開する。
 - `compile` の `GenericCommand` の腕は、今の汎用の合図（長さ 0）を出した後、`text` があれば同じ時刻に `Text` の合図を足し、その長さだけ時刻を進める。長さは地の文と同じ `text_playback_duration` で決まる。
 - `text` が `None` なら合図は 1 つだけになる。中身のある台本として数えられるので、前の台詞を消すかどうかは、働かないほかの `\!` と同じになる。
 - 警告は `compile` で出す。イベントは `combine_upright_empty` と `combine_upright_extra` で、欄 `tag` に書かれた引数の列、後者は欄 `extra` に使わない引数を入れる。文字列が空なら、余りがあっても前者の 1 件だけにする。`check_script` は `compile` を呼ばないので、検査で警告は出ない。
@@ -227,9 +231,9 @@ impl TextLayerState { pub(crate) fn mark_user_wait(&mut self); }
 
 - **塊の印**: 汎用の合図を読み手に渡し、`text` があれば `TextLayerState` の印 `combine_next` を立てる。`apply_cue` は始めに印を取り出して下ろし、来た合図が `Text` のときだけ、足した字の番号の範囲を `combined` に入れる。ほかの合図が来たら捨てるので、途切れた台本の印が次の台詞に残らない。
 - **時間の待ち・表情**: 文字の層に項目も印も作らない。だから `1\w92` の `1` と `2` は隣り合い、3.8 を満たす。
-- **利用者の待ち**: `\x` の合図は、いつもスコープ 0 に宛てて届き、今の `apply_cue` は読み飛ばす。待つ間はどのスコープの字も出ないので、`mark_user_wait` は**全部の場所**の `waits` に、その時の字の数を足す。呼ぶのは `click-wait-tag` の「入る」の印の腕 1 か所である。本 spec が先に着地する間は呼び手が無いので、`#[cfg(test)]` を付ける。
+- **利用者の待ち**: `\x` の合図は、いつもスコープ 0 に宛てて届き、今の `apply_cue` は読み飛ばす。待つ間はどのスコープの字も出ないので、`mark_user_wait` は**全部の場所**の `waits` に、その時の字の数を足す。呼ぶのは、`apply_cue` が `\x` の「入る」の印を読む腕 1 か所である。`click-wait-tag` の `WaitMarks` は実行側だけが持ち、空回しを通らない。そこから呼ぶと、届いた側だけに `waits` が付いて `begins_with` が偽になり、全文を使えなくなる。本 spec が先に着地する間は呼び手が無いので、`#[cfg(test)]` を付ける。
 - `clear_content` で全部消える。`begins_with` は 3 つの列の先頭の一致も見る。空回しも同じ `apply_cue` を通るので、全文にも同じ控えができる。
-- **`\C`**: `start_append` は `combined` を残す数で切る。途中で切れた塊は、残った字だけの塊になる（4.12）。`tail` と同じ字の列を同じ順にたどって `tails` を作る。古いつなぎ目に当たったら、その `tails` もつなぐ。項目の最後が字のときだけつなぎ目を置くので、1 つの数に 2 つの列は付かない。
+- **`\C`**: `start_append` は `combined` を残す数で切り、`waits` と前の `tails` は、番号・鍵が残す数以下の物だけを残す。途中で切れた塊は、残った字だけの塊になる（4.12）。`tail` と同じ字の列を同じ順にたどって `tails` を作る。古いつなぎ目に当たったら、その `tails` もつなぐ。項目の最後が字のときだけつなぎ目を置くので、1 つの数に 2 つの列は付かない。
 - 全文が無いときの `tail` は、先頭の印の `wait` を必ず立てる。見えている数字だけで決めた向き（次の節）を、切った後も変えないためである。
 
 ## 組み方の計画（`form_plan.rs`・`orientation_table.rs`）
@@ -248,11 +252,11 @@ pub(crate) enum Role { Plain, Standing, Lying, BlockHead { glyphs: usize, drawn:
 pub(crate) struct TrimPlan { side: TrimSide, pair: bool, at_head: HeadTrim, at_end: bool }
 pub(crate) struct GlyphPlan { role: Role, trim: TrimPlan }
 pub(crate) struct FormPlan { glyphs: Vec<GlyphPlan>, tails: BTreeMap<usize, Vec<GlyphPlan>> }
-pub(crate) fn form_plan(content: &ActorTextState, looks: &LookLayers, rule: FormRule, known: Known) -> FormPlan;
+pub(crate) fn form_plan(content: &ActorTextState, rule: FormRule, known: Known) -> FormPlan;
 pub(crate) fn shown_count(arrived: &ActorTextState, full: Option<&ActorTextState>, visible: usize, rule: FormRule) -> usize;
 ```
 
-`em_bits` を鍵に入れるのは、既定の見た目の大きさが変わると、大きさの比べ（8.5）の答えが変わるためである。
+字の大きさの比べ（8.5）では、既定の装飾の字は `em_bits`、ほかは `content.styles()` の大きさを使う。`em_bits` を鍵に入れるのは、既定の大きさが変わると比べの答えが変わるためである。
 
 ### 塊の決め方
 
@@ -305,8 +309,9 @@ pub(crate) fn shown_count(arrived: &ActorTextState, full: Option<&ActorTextState
 | `begin_append` | `fit_to_seen` で時刻をそろえた後の数を、場所ごとに求めて `apply_append_keeping` へ渡す。見せ終えた塊は残り、途中の塊は消える |
 | `line_fades` | 配置の行から塊を知る（下の「フェードと動き」） |
 
-- `shown_glyphs_at` は、場所の `layout_input` から書字方向と設定を、`lookahead.full_text` から全文を引く。`layout_input` の無い場所は、描く先も無いので時刻だけの数を返す。
-- 境の手前の字がタグの塊の途中か半角の数字のときだけ全文を引く。ほかの字では 1 字を見るだけで返る。
+- `shown_glyphs_at` は、場所の `layout_input` から書字方向・設定・字の大きさを、`lookahead.full_text` から全文を引く。箱は、中断などで隠れると登録が外れて `layout_input` を失うが、字は残り、`\C` の書き足しは登録し直しより先に届く。だから `layout_input` の無い箱では、登録を外しても残る `box_resolved` から引く。どちらにも無い場所だけ、時刻だけの数を返す。
+- 境の手前の字がタグの塊の途中か半角の数字のときだけ全文を引く。ほかの字では 1 字を見るだけで返る。全文の最後の字まで見えていれば、全文を引かずに `visible` を返す。
+- 字の増えないフレームでも呼ばれるので、答えを場所ごとに 1 つ覚える。鍵は、見える数・項目の数・`rewrites_at`・`lookahead_rev`・`FormRule` とする。当たったフレームでは、照合も確保もしない。
 - `TextLayerState::visible_glyphs` は変えない（既存のテストが時刻だけの数として読む）。`apply_append` も残し、数を直さない `apply_append_keeping` として呼ぶ。
 - **表示中に縦書きへ替わったとき**: 横書きで `1` だけ見えていた `[12]` は、縦書きでは `2` の時刻まで出ない。4.2 をそのまま当てる。横書きへ替われば、時刻どおり `1` が出る。
 - 口パクの側は、`\C` のとき塊の 1 字目を「現れた字」として残す。文字の層と 1 字ずれるが、追記の始まりで両方とも字の間隔を頭から数え直すので、後の時刻は同じになる。
@@ -373,7 +378,7 @@ struct UnitExtent { before_last: f32, end: f32, end_trimmed: f32 }
 `limit` は折り返し基準と絶対上限の近い方、`p` は今の位置とする。`text-typesetting` の流れ図の「入る」を次のように広げる。
 
 - **単位・文節が入る**: `end <= limit`、`end_trimmed <= limit`、または `hang` で `before_last <= limit` かつ `end_trimmed <= hard`。`end_trimmed` は、最後の字が詰められる「閉じ」ならその字を半分にした遠端で、ほかは `end` と同じである。
-- 遠端は、行頭から測るときは始めの字を `Edge::Head`、今の位置から測るときは `Edge::Inner` で足す。単位の中の隣り合う字は同じ行に残るものとして足す。
+- 遠端は、行頭から測るときは始めの字を `Edge::Head`、今の位置から測るときは `Edge::Inner` で足す。ただし行が空なら（台詞の先頭・`\n`・`\_l` の直後）、今の位置から測るときも `Edge::Head` にする。単位の中の隣り合う字は同じ行に残るものとして足す。
 - **1 字ずつ置くとき**は、「閉じ」を半分の幅で比べる。
 
 「閉じ」を置く幅は、上から順に当てて決める。
@@ -435,7 +440,7 @@ struct UnitExtent { before_last: f32, end: f32, end_trimmed: f32 }
 2. **`\C` で切ったとき**: 残った字の行は `tail` をつないだ計画で決まるので、切る前と同じになる。`before` は直前の字と行頭かどうかだけで決まる。切ると変わりうるのは最後に残った「閉じ」の幅だけで、その字の墨は動かず、位置が変わるのは足した字である。
 3. 塊は `shown_count` で丸ごと残るか消える。残った数字の長さは、切る前の長さで数える。
 
-モデルに乱数の台詞 15 万本を流し、900,411 通りの切り方と書き足しで確かめた。残った字の行・位置・墨のずれが変わった例、同じ行の組の詰めを間違えた例、上限を超えた例は、どれも 0 件だった。③' が働いた例も 0 件である。製品のコードではないので、同じ確かめを Rust のテストに移す。
+モデルに乱数の台詞 15 万本を流し、900,411 通りの切り方と書き足しで確かめた。残った字の行・位置・墨のずれが変わった例、同じ行の組の詰めを間違えた例、上限を超えた例は、どれも 0 件だった。③' が働いた例も 0 件である。ただし、塊・長すぎる英数字の並び・切れ目で消す空白と、詰めとの組み合わせは、このモデルに入っていない。製品のコードではないので、同じ確かめを Rust のテストに移す。
 
 ## 値と警告（`glyph_form.rs`・`areka-parsers`）
 
@@ -568,7 +573,7 @@ pub(super) struct OverlayDraw { layout: IDWriteTextLayout, place: Matrix3x2, pos
 | `check-script-arg-checks` | 本 spec が後なら、同 spec の `command_faults` に 1 腕と、文書 ⑶ の表に 2 行を足す。本 spec が先なら、`ArgumentsRefused`・`ArgumentsPartlyIgnored` を同じ名前・文面で `strict.rs` に足し、`compile_strict` と `check_script` が読み手の答えから点を作る。同 spec はそれを自分の `command_args` に移す |
 | `script-impact-tiers` | `IMPACT_ROWS` に `text,combine-upright` の行を「低」で足す |
 | `balloon-break-position` | `glyphs_of` が、読み手の `text` を `clusters` で数えて返す。本 spec の後は `text` の字の数だけ進む |
-| `click-wait-tag` | 「入る」の印（`WaitMark::Enter`）の腕から `mark_user_wait` を呼び、`#[cfg(test)]` を外す。同 spec の `ClearPage` の腕が `clear_content` を呼べば、塊の控えも消える |
+| `click-wait-tag` | `TextLayerState::apply_cue` に「入る」の印（`WaitMark::Enter`）を読む腕を足し、そこから `mark_user_wait` を呼んで `#[cfg(test)]` を外す。`WaitMarks` からは呼ばない。空回しと届いた側で `waits` が一致するテストを足す。同 spec の `ClearPage` の腕が `clear_content` を呼べば、塊の控えも消える |
 | `range-choice-tag` | 範囲の選択肢の中のタグの塊について、押せる範囲・題・引数の統合テストを足す（6.1・6.5）。コードの変更は要らない |
 | `backlog-canon-store` | `\![text,combine-upright,12]` の `12` が台詞の字として貯まるテストを足す（11.4）。コードの変更は要らない |
 | `emo-text-color-glyph-reuse` | 重ねの描きの呼び出しを、新しい引数に合わせて「使い回さない」で渡す |
@@ -654,14 +659,14 @@ pub(super) struct OverlayDraw { layout: IDWriteTextLayout, place: Matrix3x2, pos
 - `glyph_form_tests`・`glyph_form_keys_tests`: 3 つのキーの受け付ける値と、10.4 が挙げる読めない値の全部。2 層の後勝ちとブレスの本体（10.2）。
 - `orientation_table_tests`: `A`・`…`・`—`・`ｱ`・`あ`・`「`・アラビア文字・半角の空白の答え（7.3・7.5）。範囲が昇順で重ならないこと。
 - `form_plan_tests`: 「塊の決め方」の 2 つの表の全部。開き・閉じ・中点の全部の字と、8.5 の組の全部（大きさが同じ・大きい・小さい）。全文なしで 1 字ずつ見せ、見えた字が減らないこと（4.7）。
-- `state_form_marks_tests`: 印の直後が `Text` でないとき・`\c`・箱への切り替え。`mark_user_wait` が全部の場所に付くこと（3.9）。空回しとの一致。つなぎ目が 2 つ以上。
+- `state_form_marks_tests`: 印の直後が `Text` でないとき・`\c`・箱への切り替え。`mark_user_wait` が全部の場所に付くこと（3.9）。空回しとの一致。つなぎ目が 2 つ以上。`\C` の後に、残す数より後ろの `waits`・`tails` が残らないこと。
 - `layout_form_block_tests`: 5.1〜5.7 を 3 つの書字方向で。行頭の塊が上限を超えても 2 字目が離れないこと。横書きで、タグのある列と無い列の行が等しいこと（2.10）。
 - `layout_form_trim_tests`: 「手で追った例」の全部を 3 つの書字方向で。幅が「水」と違う字を返す測り手で、詰めないこと（8.8）。設定の組み合わせ（8.11）。
-- `layout_form_seam_tests`: つなぎ目を塊の前・途中・ちょうど・後と、括弧の連続の途中に置く（12.4）。台詞・切る位置・足す字・幅・設定の全数で、残った字の行・位置・`before`・塊かどうかが変わらないこと。
+- `layout_form_seam_tests`: つなぎ目を塊の前・途中・ちょうど・後と、括弧の連続の途中に置く（12.4）。台詞・切る位置・足す字・幅・設定の全数で（塊・長すぎる英数字の並び・切れ目で消す空白と、詰めとの組み合わせを含む）、残った字の行・位置・`before`・塊かどうかが変わらないこと。
 
 ### Integration Tests
 
-- `actor_form_tests`: 塊で始まる台詞で、`balloon_shown_glyphs` と箱の写しが塊の時刻まで 0 のこと（4.2）。`1\w92` を分かれて届く形で流し、`1` が単独で見えないこと（4.6）。`\C` を塊の途中・ちょうどの時刻・遅れたフレームで当てること（4.8・4.9）。表示中の縦書きと横書きの切り替え（2.11）。設定だけの変更（10.6）。本体側・相方側・箱を違う設定で同時に流すこと（10.3）。
+- `actor_form_tests`: 塊で始まる台詞で、`balloon_shown_glyphs` と箱の写しが塊の時刻まで 0 のこと（4.2）。`1\w92` を分かれて届く形で流し、`1` が単独で見えないこと（4.6）。`\C` を塊の途中・ちょうどの時刻・遅れたフレームで当てること（4.8・4.9）。縦書きの箱で、塊の途中で中断して隠した後に `\C` で書き足すと、塊が残らないこと（4.9）。縦書きの `digits` で、字の増えないフレームが確保をしないこと。表示中の縦書きと横書きの切り替え（2.11）。設定だけの変更（10.6）。本体側・相方側・箱を違う設定で同時に流すこと（10.3）。
 - 同じファイル: アンカーの中の塊の範囲と当たり（6.1）、題（6.5）、塊のフェードと跳ね（4.5）、行が増えたときのスクロール（6.6）。
 - `actor_form_warn_tests`: 装着・同じ値での付け直し・別の読めない値・箱で、3 つのキーの件数を確かめる（10.4・10.5）。
 
@@ -689,7 +694,7 @@ pub(super) struct OverlayDraw { layout: IDWriteTextLayout, place: Matrix3x2, pos
 - **`text-align-shadow-canon`**: 「影は、行の字と同じ順で `viewbox_draw_form.rs` の重ねにも付ける。重ねは `LineDraw::overlays` に、写しの行列とインクの矩形を持つ。影の分だけ、行の範囲の広がりにもこの矩形を足すこと。」
 - **`range-choice-tag`**: 「`text-combine-upright` より後に着地するなら、範囲の選択肢の中に `\![text,combine-upright,12]` を置き、1 字分の正方形の全部が押せることと、題と引数に `12` が入ることのテストを足す。先に着地するなら、`text-combine-upright` が足す。」
 - **`backlog-canon-store`**: 「`text-combine-upright` より後に着地するなら、`\![text,combine-upright,12]` の `12` が台詞の字として貯まるテストを足す。字は `CueCommand::Text` で届くので、コードの変更は要らない。」
-- **`click-wait-tag`**: 「`text-combine-upright` より後に着地するなら、`state.rs` の「入る」の印の腕で `TextLayerState::mark_user_wait` を呼び、その関数の `#[cfg(test)]` を外す。呼ばないと、縦書きの `digits` で `1\x[noclear]2` の `1` が、押されるまで見えない。」
+- **`click-wait-tag`**: 「`text-combine-upright` より後に着地するなら、`TextLayerState::apply_cue`（`state.rs`）に「入る」の印（`WaitMark::Enter`）を読む腕を足し、そこから `mark_user_wait` を呼んで、その関数の `#[cfg(test)]` を外す。`WaitMarks` からは呼ばない（空回しに印が付かず、全文を使えなくなる）。空回しと届いた側で控えが一致するテストも足す。呼ばないと、縦書きの `digits` で `1\x[noclear]2` の `1` が、押されるまで見えない。」
 - **`balloon-break-position`・`script-impact-tiers`・`check-script-arg-checks`・`emo-text-color-glyph-reuse`・`balloon-markers`**: 「`text-combine-upright` の `design.md`「着地の順と重なり」の、自分の行を行うこと。」
 
 ## 未決事項（設計の討議で決める）
