@@ -263,3 +263,84 @@
 
 - 手順は `kiro-validate-gap` の枠組み（既存の作り → 要件との差 → 3 案 → 規模とリスク）に従った。外の依存は増えないので、調べたのは ukadoc の照合だけである。
 - 次は要件ディスカッションで仮定 A1〜A7 と 10 節の 6・8・9・10 を決める。要件の承認後に `/kiro-design check-script-arg-checks` へ進む。
+
+---
+
+# 設計の調べものと決定（2026-12-23）
+
+> 上のギャップ分析を土台に、軽い調べもの（既存の機能の拡張）を行った。新しい依存は無いので、外の技術の調べものはしていない。コードは main `4a5ba9d` を読んだだけで、Windows 向けの組み立てもテストも動かしていない。
+
+## Summary
+
+- **Feature**: `check-script-arg-checks`
+- **Discovery Scope**: Extension
+- **Key Findings**:
+  - 上のクレートに在る 3 つの判定は、`areka_parsers` と標準ライブラリだけを使う。型の `impl` も移す型の定義の隣に在るものだけなので、`areka-runtime` へ移して再輸出できる。
+  - 記録の `target` は記録を書くファイルで決まり、移す関数は記録を書かない。`derive(Debug)` の字面は型の道を含まない。受け口の記録は変わらない。
+  - `check_script` の `diagnose` は、名前の無い `\![change,ghost]` の後ろの `\s`・`\b` も診ない。混ざった台本のテストでは切替の `\!` を最後に置く必要がある。
+
+## Research Log
+
+### 移す型を使う所
+
+- **調べた物**: `crates/areka/src/{update,install}`・`crates/areka-session/src/readme*` を `grep` し、`impl`・`use`・`include_str!` を見た。
+- **分かったこと**: `TargetKind` の `impl` は `update/mod.rs` の 1 つ、`OpenKind`・`Target` の `impl` は `destination.rs` に在る。`CURRENT_ALL` は `desk.rs` も使う。`OpenKind`・`Rejection` を `destination.rs` の外で使うのはテストだけである。移すファイルを `include_str!` で読むテストは無い。
+- **設計への影響**: 再輸出だけで使う側が変わらない。`OpenKind`・`Rejection` の再輸出は `#[cfg(test)]` にする。
+
+### `\f[height,…]` の分け方
+
+- **調べた物**: `look.rs` の `parse_height`・`apply_height`、f32 の計算（12・最小の正の数・最大の有限の数の 3 つの大きさ）。
+- **分かったこと**: 相対の負の値は最大の大きさで通り、百分率のあふれ（`3e38%`）は最小の大きさで通る。`0`・負の百分率・読めない語は 3 つとも断られる。
+- **設計への影響**: 3 つの大きさの全部で断られたときだけ「断り」にする。`apply_font_tag` の答えだけで決まる。
+
+### ukadoc の語
+
+- **調べた物**: ukadoc の `\![update…]`・`\![updateother…]`・更新オプションの補足・`\![execute,install,url…]`・`\![open,readme]`・`\![open,explorer…]`・`\![set,windowstate…]`（MCP の `ukadoc` で 2026-12-23 に引いた）。
+- **分かったこと**: `\![open,readme,…]` の種類は 7 つで、`calendar skin`・`calendar plugin` のスペース区切りも受け付けると書いてある。`--option=` は `\![updateother,…]` の書き方で、値は更新オプションの 3 語である。
+- **設計への影響**: `README_KINDS` は 9 語にする。`--option=` の後ろが 3 語のどれかなら「未対応」にする。
+
+### 受け手の表と ⑷ の一覧
+
+- **調べた物**: `CANONICAL_ROWS` の 59 行を数えた。
+- **分かったこと**: 診るもの 20・⑷ に並べるもの 31・内部用の名前 6・引数を取らないタグ 2 に、重なりなく分かれる。
+- **設計への影響**: 4 つの集まりの和が表と同じことをテストにする。
+
+### 働きを見るテストの足場
+
+- **調べた物**: `consumer_ledger_agreement_tests.rs`・`strict_judges_tests.rs`（`doc_tables`）・`spine_many_scope_tests.rs`・`actor_bind_noevent_tests.rs`・`balloon_props_lines_tests.rs`。
+- **分かったこと**: `run_zorder_drain_phase`・`BindResolver::from_groups`・`MockSurfaceOutput`・`TextLayerRuntime::state`・`FixedMetrics`・`LayoutEngine::layout` はどれも本体のテストから呼べる公開の範囲に在る。`areka-placement` のテストの支えは `areka-session` の `test-support` から連なって付く。
+- **設計への影響**: 1 つの足場で全部のタグを本体のテストに置ける。
+
+## Architecture Pattern Evaluation
+
+5 節の案 A・B・C を比べ直した。案 A を退ける理由は見つからなかった。
+
+## Design Decisions
+
+| 10 節の項 | 決めたこと | 理由 |
+|---|---|---|
+| 1 | 案 A。`areka-runtime` の `change_args`・`update_args`・`install_args`・`open_args` に置き、元の場所から再輸出する | 判定を作る所が 1 つのまま残る。渡し忘れが起きない |
+| 2 | 口は `command_args` と `cursor_args` の 2 つ。答えは真偽 4 つの `ArgFaults`。既定の実装は付けない | 命令の形が違う。1 組 1 件と並びの順が型で決まる。書き忘れをコンパイルで止める |
+| 3 | 検出点は文面ごとに 4 個 | 点 1 つに種類と文面が 1 つずつ対応する今の形に合う |
+| 4 | 3 つの大きさに当てる。分類は `look_class.rs` へ移す | 断る条件を 2 か所に書かない。`look.rs` は 983 行で足す余地が無い |
+| 5 | ⑶ はタグ × 呼び名の 21 行。場合は 18 行目から「何を言うか」の先頭で引く | 作者がタグから行を引ける。番号の表を伸ばさない |
+| 8 | 元の引数は `strict_args.rs` が `NoTargets` のときだけ引き直す | `Refusal` の型を変えると受け口の記録が変わる |
+| 11 | ⑷ の一覧を表にし、受け手の表との一致をテストにする | 受け手の表に行を足したときに、診るか診ないかの決め忘れを赤にする |
+| 12 | `reached` は使わず、台本を `talk_handler` で流す足場を新しく作る | 要件 7.2 は「同じ台本を再生」を求める。`reached` は合図を直に配り、重なりの取り出し・着せ替え・文字の層を含まない |
+| 13 | 案 ⓐ | 補助が 1 つで済み、時刻に依る確かめが残らない |
+
+### 3 つの見方での見直し
+
+- **まとめられるもの**: `\![change,ghost]` と `\![change,shell|balloon]` の読みは、選別子が `balloon` のときに `raise-event` を受けないことだけが違う。1 つの関数にした。`\!` の点を積む決まりは `command_points` 1 つにした。
+- **今ある物を使う**: 判定はどれも今の関数を使う。新しく書く判定は無い。外の部品は要らない。
+- **減らしたもの**: タグごとの検出点、上から判定を渡す口、`BindDirective` の公開、`HeightSpec` の公開、`*_args.rs` ごとの兄弟のテスト。
+
+## Risks & Mitigations
+
+- `look_class.rs` は emo-text の新しいソースファイルなので、実装するウェーブで「1 本だけの席」の ⑵ を使う。
+- `COMPAT_ARCHITECTURE.md` と網羅台帳は、移す関数の置き場を行の中に書いている。設計の「文書」の節に直す行を挙げた。
+- Windows でしか測れない値は、設計の「Windows で確かめること」に仮の答えと直す所を書いた。
+
+## 使ったスキル
+
+- `kiro-spec-design`（設計の原則・軽い調べもの・3 つの見方・見直しの関門）と `japanese-writing`（言い換え・能動と受動の使い分け）。見直しの関門は 2 回目で通った。1 回目に、混ざった台本の並び（切替の後ろの `\s`）と、テストの偽物の書き方を直した。
