@@ -130,6 +130,7 @@ fn assert_second_end_is_ignored(state: State, talk_id: TalkId) -> State {
         parallel_done(talk_id, ParallelEndReason::Stopped),
         &config(),
     );
+    assert!(actions.is_empty());
     assert!(decided_completions(&state, &actions).is_empty());
     assert_not_logged(&events, "host_complete_decided");
     logged_once(&events, Level::TRACE, "parallel_done_without_ticket");

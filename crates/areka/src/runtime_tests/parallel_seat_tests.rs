@@ -7,12 +7,13 @@ use areka_kanade::KanadeMsg;
 use areka_kanade::host_post::{HostPost, PostOptions};
 use areka_kanade::talk::{StartTalk, TalkId};
 use areka_placement::seat::GhostSeatId;
-use areka_placement::seat_windows::SeatWindowsForTest as _;
+use areka_placement::seat_windows::{SeatWindowsForTest as _, seat_windows};
 use areka_placement::spawn::GhostWindowMarker;
 use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
+use areka_session::ghost_seats_pair_wiring_test_support::put_fake_wiring_for_test;
 use areka_session::ghost_swap;
 use bevy_ecs::prelude::With;
-use wintf::ecs::WindowHidden;
+use wintf::ecs::{WindowHidden, WindowPos};
 
 use super::append_script_test_support::{START_MS, ScriptRig, events_of};
 use super::parallel_script_tests::Stage;
@@ -206,9 +207,23 @@ fn look_hidden(h: &SpineHarness, at: i64) -> String {
     )
 }
 
+/// 席の窓のスコープ・位置・大きさ・隠れているか。
+fn look_seat(world: &World, seat: GhostSeatId) -> String {
+    let windows = seat_windows(world, seat).expect("窓");
+    let scope = |scope| {
+        let places = [windows.char_window(scope), windows.balloon_window(scope)].map(|window| {
+            let window = world.entity(window.expect("窓"));
+            let place = window.get::<WindowPos>().map(|p| (p.position, p.size));
+            (place, window.contains::<WindowHidden>())
+        });
+        format!("{scope}: {places:?}")
+    };
+    windows.scopes().map(scope).collect::<Vec<_>>().join(" / ")
+}
+
 /// 交代モードで隠れている席でも、流れは待たされずに当たる（面を替え、まだ出ていない窓を足し、窓を動かす）。
 /// 足した窓も含めて、どのフレームでも全部の窓が隠れたまま。待っている主のトークは捨てられない。席が戻ると、流れが
-/// 残した状態で全部の窓が出る。
+/// 残した状態で全部の窓が出る。ほかの席の窓と kanade には何も届かない。
 #[test]
 fn a_flow_of_a_hidden_seat_applies_while_every_window_stays_hidden() {
     let hidden = Arc::new(AtomicBool::new(false));
@@ -229,7 +244,7 @@ fn a_flow_of_a_hidden_seat_applies_while_every_window_stays_hidden() {
     stage.expect(START_MS, "2100,-,- 2238  hidden:0/4");
 
     let world = &mut stage.rig.harness_mut().world;
-    let (kanade, _kanade_rx) = mpsc::channel();
+    let (kanade, other_kanade) = mpsc::channel();
     let (_notices_tx, notices) = mpsc::channel();
     let shown_seat = add_seat_for_test(
         world,
@@ -242,6 +257,10 @@ fn a_flow_of_a_hidden_seat_applies_while_every_window_stays_hidden() {
             scopes: vec![0],
         },
     );
+    let _ends = put_fake_wiring_for_test(world, shown_seat);
+    // 偽の取っ手が無いと、窓への書き込みがどれも断られ、届いても見えない。
+    let shown_windows = seat_windows(world, shown_seat).expect("窓").clone();
+    give_fake_handles(world, &shown_windows);
     ghost_swap::install(world);
     ghost_swap::enter_for_test(world, shown_seat);
     ghost_swap::toggle(world, shown_seat);
@@ -252,6 +271,8 @@ fn a_flow_of_a_hidden_seat_applies_while_every_window_stays_hidden() {
     stage.send(1_100, r"\0\s[2102]ABC\e");
     stage.expect(1_100, "2100,-,- 2238  hidden:4/4");
     let waiting = held_rx.try_recv().expect("主のトークは門で待つ");
+    let other = look_seat(&stage.rig.harness().world, shown_seat);
+    let _ = other_kanade.try_iter().count();
     stage.send(
         1_200,
         r"\![parallel]\s[2101]\![move,--X=200,--base=global]\_w[100]\p[2]\s[2100]\_w[100]\p[1]\s[2100]",
@@ -262,6 +283,8 @@ fn a_flow_of_a_hidden_seat_applies_while_every_window_stays_hidden() {
     stage.assert_always("窓が隠れたまま", |state| {
         state.ends_with("hidden:4/4") || state.ends_with("hidden:6/6")
     });
+    assert_eq!(look_seat(&stage.rig.harness().world, shown_seat), other);
+    assert_eq!(other_kanade.try_iter().count(), 0);
 
     hidden.store(false, Ordering::SeqCst);
     let world = &mut stage.rig.harness_mut().world;

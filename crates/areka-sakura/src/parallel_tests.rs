@@ -63,8 +63,15 @@ fn every_instruction_kind_is_read_in_all_three_places() {
 }
 
 #[test]
-fn commands_in_the_table_are_applied() {
+fn tags_in_the_table_are_applied() {
     for tag in [
+        r"\0",
+        r"\1",
+        r"\w5",
+        r"\__w[100]",
+        r"\_v[a.wav]",
+        r"\_V",
+        r"\8[a.wav]",
         r"\![bind,腕,伸び,1]",
         r"\![bind-noevent,腕,伸び,1]",
         r"\![anim,pause,1]",

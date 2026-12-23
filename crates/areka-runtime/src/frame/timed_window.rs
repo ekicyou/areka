@@ -173,6 +173,27 @@ impl TimedWindows {
         self.inbox.push(request);
     }
 
+    /// 実行系だけを降ろして止まったパラレルの流れの、同期の移動の知らせと区切りの札を外す（動きは続く）。
+    pub(super) fn silence_stopped_flows(&mut self) {
+        for flight in self.moves.values_mut() {
+            flight.silence_stopped_flow();
+        }
+        for request in &mut self.inbox {
+            if let TimedRequest::Move {
+                mode,
+                stamp,
+                release,
+                ..
+            } = request
+            {
+                timed_move::silence_stopped_flow(stamp, mode, release);
+            }
+        }
+        for ended in &mut self.ended {
+            timed_move::silence_stopped_flow(&ended.stamp, &mut ended.mode, &mut ended.release);
+        }
+    }
+
     /// 利用者の中断のとき出ていた台詞のトークの番号を預け、次の相 15b がその変化を終わりへ飛ばす。
     /// 番号の無いトークは飛ばさない。
     pub(crate) fn note_user_break(&mut self, talk: Option<TalkId>) {

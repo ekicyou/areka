@@ -357,6 +357,15 @@ fn applied_tag_without_a_receiver_keeps_the_existing_record() {
         warnings(&events, "head"),
         [("raw_ignored", r"\i[1]".to_string())]
     );
+    for tag in [r"\x", r"\t", r"\_q", r"\__v"] {
+        let (sheet, events) = capture(|| parallel(&format!(r"\![parallel]\s[1]{tag}\s[2]")));
+        assert_eq!(rows(&sheet), ["0@0 s1", "0@0 s2"], "{tag}");
+        assert_eq!(
+            warnings(&events, "head"),
+            [("raw_ignored", tag.to_string())],
+            "{tag}"
+        );
+    }
 }
 
 #[test]

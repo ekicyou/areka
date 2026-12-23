@@ -4,6 +4,7 @@ use std::collections::{BTreeSet, HashSet, VecDeque};
 
 use areka_emo_present::NeverShown;
 use areka_ghost::sink::BootCueSink as _;
+use areka_kanade::KanadeMsg;
 use areka_kanade::talk::{FlowId, ParallelId, ReleaseLine};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::seat_windows;
@@ -16,8 +17,8 @@ use dola::{TimePoint, TimeSpan};
 use super::super::default_pos_query::ResetGate;
 use super::super::reset_hold_test_support::SettledSource;
 use super::super::run_move_drain_with;
-use super::super::shared_test_support::{steady_harness, wiring};
-use super::super::test_support::{capture_logs, pos_of, zero_clock};
+use super::super::shared_test_support::{attach_kanade, steady_harness, wiring};
+use super::super::test_support::{all_shown, capture_logs, pos_of, zero_clock};
 use super::super::timed_window::run_timed_window_phase;
 use super::{BaseAt, HeldCue, PositionCue, RuntimeWiring, forget_scope_cues, release_ready};
 use crate::move_cue::{
@@ -665,6 +666,65 @@ fn a_sync_move_of_a_stopped_flow_is_dropped_quietly() {
     );
     assert_eq!(events[1].field_str("reason"), Some("flow_stopped"));
     assert_eq!(releases.try_iter().count(), 0);
+}
+
+/// 走っている移動は、実行系を降ろしても行き先まで動く。止まった流れの同期の移動だけは、待つ流れがもう無いので、
+/// 知らせも区切りを解く指示も警告も出さない。非同期の移動の知らせは、主のトークの物と同じに送る。
+#[test]
+fn a_running_move_of_a_stopped_flow_plays_on_and_only_the_sync_one_is_silent() {
+    let async_mode = MoveMode::Async {
+        event: Some("OnX".to_owned()),
+    };
+    let stopped = FlowId::Parallel(SCRIPT);
+    for (flow, sync, sent) in [
+        (stopped, true, 0),
+        (stopped, false, 1),
+        (MAIN, true, 1),
+        (MAIN, false, 1),
+    ] {
+        // 走っている移動・相 15b がまだ受け取っていない指令・もう着いて知らせだけが残る移動。
+        for (end, started) in [(500, true), (500, false), (0, false)] {
+            let case = format!("{flow:?} sync={sync} end={end} started={started}");
+            let mut harness = steady_harness();
+            let kanade = attach_kanade(&mut harness.world);
+            let (tx, mut wiring) = wiring();
+            let (released, releases) = std::sync::mpsc::channel();
+            let line = ReleaseLine::new(move |flow, _| released.send(flow).is_ok());
+            let mut cue = sync_move_on(line, flow, 1, end);
+            if let PositionCue::Move { mode, release, .. } = &mut cue
+                && !sync
+            {
+                *mode = async_mode.clone();
+                release.take().expect("札").hand_over();
+            }
+            tx.send(cue).expect("送れる");
+            harness.world.insert_resource(FrameTime(at_ms(250)));
+            run_move_drain_with(&wiring, &all_shown, SEAT, &mut harness.world);
+            if started {
+                run_timed_window_phase(&mut wiring, SEAT, &mut harness.world);
+            }
+
+            let (_, events) = log_capture_kit::capture(|| {
+                wiring.drop_stopped_flow_moves(&tx);
+                harness.world.insert_resource(FrameTime(at_ms(500)));
+                run_timed_window_phase(&mut wiring, SEAT, &mut harness.world);
+            });
+
+            let x = pos_of(&harness.world, harness.char_window(1)).map(|p| p.x);
+            assert_eq!(x, Some(10), "行き先まで動く {case}");
+            let notices: Vec<_> = kanade
+                .try_iter()
+                .filter_map(|msg| match msg {
+                    KanadeMsg::MoveFinished(f) => Some((f.flow, f.release.is_some())),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(notices, vec![(Some(flow), sync); sent], "{case}");
+            assert_eq!(releases.try_iter().count(), 0, "{case}");
+            let warned = events.iter().filter(|e| e.level <= tracing::Level::WARN);
+            assert_eq!(warned.count(), 0, "{case}: {events:?}");
+        }
+    }
 }
 
 /// 組み直した後のトークの番号は 1 から始まり直す。残した指令の流れと同じ番号の新しい流れは、終わったと読まれず、

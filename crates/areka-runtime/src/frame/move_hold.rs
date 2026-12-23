@@ -172,8 +172,9 @@ impl RuntimeWiring {
     /// 実行系だけを降ろした直後に呼び、止まったパラレルの流れが残した位置の指令を当てずに捨てる。
     ///
     /// 捨てるのは、流れの終わりをまだ読んでいない預かりと、線に残る流れの指令。ほかの指令は `line`（この結線の
-    /// 線）へ順のまま送り直す。
+    /// 線）へ順のまま送り直す。もう走っている移動は終わりまで動かし、待つ流れの無い同期の移動の知らせだけを外す。
     pub fn drop_stopped_flow_moves(&self, line: &Sender<PositionCue>) {
+        self.timed.borrow_mut().silence_stopped_flows();
         let ended = self.move_ended_flows.take();
         let (mut kept, gone): (VecDeque<HeldCue>, VecDeque<HeldCue>) = self
             .move_held
