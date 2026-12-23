@@ -335,7 +335,8 @@ pub struct ImpactRow { pub form: TagForm, pub impact: Impact }
 
 pub static IMPACT_ROWS: &[ImpactRow];
 
-/// `\!` の名前と引数（第 1 引数から）の段。表に無ければ `None`。
+/// 汎用の運び手の名前と引数（第 1 引数から）の段。名前の頭が `\` なら、残りの綴りで `Tag` の行を引く。
+/// 表に無ければ `None`。
 pub fn impact_of_command(name: &str, params: &[&str]) -> Option<Impact>;
 
 /// 読んだ命令 1 つの段。表に無い・閉じていない・書けない名前なら `None`。
@@ -354,6 +355,7 @@ pub fn impact_of(read: &areka_parsers::sakura::Read) -> Option<Impact>;
 引き方:
 
 - 名前と引数は、大文字小文字を区別して完全に一致するかで比べる。受け手の表 `ConsumerLedger::consumer_of` と受け口に揃える（要件 2.7）。
+- `impact_of` の `GenericCommand` の腕は `impact_of_command` へ任せる。開く系の受け口は `\j` を名前 `\j` のまま `stamp` へ渡すので、ここで読み替えないと高の `\j` に段が付かない。
 - 当たる行は高々 1 つである。行の優先順位は作らず、2 行が重なればテストを赤にする。
 - `impact_of` は、命令を表の鍵へ写してから表を引く。`match` は `_` を使わずに書き、命令が増えたらコンパイルが止まるようにする。
 
@@ -412,6 +414,7 @@ pub fn record_kept_value(caller: &ImpactCaller, layer: &str, property_name: &str
 | `sender` が `Runner` で、ほか | `ghost` | ゴースト自身（SHIORI が自分から送った台本を含む） |
 
 - 先に `sender` を見るので、`origin` の値が同じ `MCP_SEND` と `HOST_POST` を取り違えない。`embed` は未実装の `\![embed]` の分で、今は届かない。
+- `\![move,…,--event=…]` の終わりの知らせ・`\![raiseother]` の失敗の知らせ・選択肢のイベントへの応答は、運ばれている値が `GHOST` なので `ghost` になる。値をそのまま使う決め（Q7）に従い、`doc/impact-tiers.md` にも書く。
 - `TalkSender` の `match` は `_` を使わずに書く。SSTP の受信などで種類が増えたらコンパイルが止まる。
 - 選択肢の `script:` は、`kanade` が元の台本の `origin` と `sender` を写しているので（読み・`talk_origin.rs` の `of_shown`）、ここでは何もしない。
 
@@ -587,11 +590,11 @@ OK:1 diagnostics
 
 1. 全行について、行から見本の台本を作り、`parse_noted` → `impact_of` の答えがその行の段になる。正典の引数の形（`\_w[5]`・`\j[http://a/]`・`\m[umsg,1,2]`・`\_u[0]`・`%property[a]` など）と、`createnar`・`createupdatedata`・`dropdefault` の両方の形も並べる（2.1・1.5）。
 2. どの 2 行も同じ綴りに当たらない。同じ行の重なりも赤にする（2.6）。
-3. `ledger_keys` から `is_reserved_command_name` に当たる名前を除いた全部が表に在る。足りない名前と第 1 引数を示す（2.4）。
+3. `ledger_keys` から `is_reserved_command_name` に当たる名前を除いた全部が表に在る。名前と第 1 引数が合う行が 1 つ以上在るかで見て、第 2 引数の条件は見ない（`dropdefault` のように第 2 引数が要る行しか無い名前で、誤って赤にしないため）。足りない名前と第 1 引数を示す（2.4）。
 4. 文書の表と、段と綴りの組が両方向で一致する。文書の側の重なりも赤にする（2.5）。
 5. `KEY_TABLE` に「`home` が `File` で `Writable`」の行が無い。在れば名前を示す（2.8）。
-6. 表に無い綴り（`\![nosuch]`・`\![open]`・`\y`・大文字の `\![Open,file]`）と、閉じていない `\![open,file` は `None`（2.3・2.7）。
-7. 受け手の表の行で段が中か高のものの担当は、`ReadmeSink`・`InstallSink`・`UpdateSink` のどれかである。後の spec が中・高のタグを実装して記録を付け忘れたら、ここで赤になる（4.1）。
+6. `impact_of_command("\\j", &["http://a/"])` は高（受け口が渡す形）。表に無い綴り（`\![nosuch]`・`\![open]`・`\y`・大文字の `\![Open,file]`）と、閉じていない `\![open,file` は `None`（2.3・2.7）。
+7. 受け手の表の行で段が中か高のもの（合う行が複数あれば、いちばん高い段で見る）の担当は、`ReadmeSink`・`InstallSink`・`UpdateSink` のどれかである。後の spec が中・高のタグを実装して記録を付け忘れたら、ここで赤になる（4.1）。
 
 ### 出どころと記録（`script_impact_tests.rs`）
 
@@ -609,7 +612,8 @@ OK:1 diagnostics
 
 ### 運び名（`decode_reserved_tests.rs`・`script_impact_tests.rs`・8.4）
 
-- `ledger_keys` のうち書けない名前の全部（数は書かない）について、`\![名前,a,1]` が `Raw` と `ReservedCommand` になり、`check_script` で `unknown_command` 1 件、strict で 1 件、再生の警告 1 件になる。前後の字は残る。
+- `decode_reserved_tests.rs` は `ledger_keys` を引けないクレートに在るので、決まった綴りで確かめる。次の全部の回しは `runtime_tests/script_impact_tests.rs` に置く。
+- `ledger_keys` のうち書けない名前の全部（数は書かない）について、`\![名前,a,1]` が `Raw` と `ReservedCommand` になり、`check_script` で `unknown_command` 1 件、strict で 1 件、再生の警告 1 件（strict では strict の記録との 2 件。知らないタグと同じ）になる。前後の字は残る。
 - 正典の綴り `\f[bold,1]`・`\C`・`\p[2]`・`\v`・`\j[http://a/]`・`\![*]`・`\![text,reveal,fade,150]` の命令は今と同じ。
 - 起動の回数の今のテストは変えない（6.6）。
 
@@ -631,6 +635,7 @@ OK:1 diagnostics
 | `log_history_tests.rs` の `rules_table_is_these_fourteen_rows_in_order` | 15 行目と名前 |
 | `set_property_alias_tests.rs` の `a_valid_table_is_written_…` | `mcp_set_property_alias_written` の `kind`・`rows` を、影響の記録の `property_name`・`value` へ |
 | `areka-mcp` の `check_script_tests.rs`・`tools_own_socket_tests.rs` | `render` の引数 |
+| `areka-sakura/src/strict_tests.rs` の印と検出点の表・`check_script_judge_tests.rs` の `row04_…` | `ReservedCommand` の行を足す（足さなくても赤にならないので忘れやすい） |
 | `readme_tests.rs`・`opener_submit_tests.rs`・`opener_test_support.rs` | `impact: None` を足す |
 
 ## Performance & Scalability
