@@ -285,3 +285,30 @@ MSVC が要る物は、設計では仮の答えと「外れたら直す所」を
 - 実行環境のイメージ: https://github.com/actions/runner-images/blob/main/images/windows/Windows2025-VS2026-Readme.md
 - crates.io の索引: `index.crates.io/ni/cx/nicxlive`・`nicxlive-sys` は 404（2026-12-23）。`cmake` の最新は 0.1.58、`bindgen` の最新は 0.73.2（MSRV 1.71）。
 - リポジトリの中: `Cargo.toml`・`tools/crates-io.ps1`・`tools/test-all.ps1`・`tools/package.ps1`・`tools/sample-fetch.ps1`・`.github/workflows/crates-io.yml`・`.github/workflows/release.yml`・`doc/crates-io-publish.md`・`.claude/skills/release/procedure.md`・`deny.toml`・`about.toml`・`.kiro/steering/tech.md`（「crates.io への公開」・Testing）・`crates/log-capture-kit/tests/*_guard_test.rs`・`crates/tool-bindings/`・`README.md`（「前提」）。
+
+## 9. 要件の討議での仕分け（2026-12-23）
+
+6 節の事項を、開発者に聞く物と、設計の段で決める物に分けた。
+
+### 9.1 6 節への追記: 配布物のビルドは静的な CRT を使う
+
+- `tools/package.ps1` は配布物を `RUSTFLAGS=-C target-feature=+crt-static` でビルドし、段「check static linking」で、できた exe が VC++ の実行時の DLL を読むと失敗にする（コードで確認）。
+- D16 は「動的な CRT にそろえると `MSVCP140.dll` が要る見込み」と書いたが、配布物は動的な CRT でビルドされない。`nicxlive-sys` が動的な CRT だけに対応すると、下流が `areka.exe` に結んだ時点で、CRT の食い違いでリンクが落ちるか、上の段が失敗する。
+- 全体テスト（`tools/test-all.ps1`）は Rust の既定（動的な CRT）でビルドする。2 クレートは両方の CRT でビルドできる必要がある。`cc` クレートは `crt-static` の指定を見て `/MT` と `/MD` を選ぶ。cmake クレートでの渡し方は未検証である。
+
+### 9.2 設計の段で決める事項
+
+開発者に聞かず、`/kiro-design` で決める。
+
+1. C++ のビルドの細部: コンパイラの指定（`/utf-8`・`/EHsc`・`/std:c++20`・`/bigobj` が要るか）、ソースの一覧を自分で持つときの写し漏れの検査、パスの長さ、ビルドの時間（4.2・7 節）。
+2. Boost のヘッダーの持ち方の細かさ（D3）。読まれたヘッダーだけか、フォルダ単位か。
+3. shim の作り（D4）。メモリからの読み込みと、読み込みの直後のパーツの表を要件が求めるので、S2 か S3 から選ぶ。
+4. プロセス全体の排他の作り方（D5）。実行時を表す値を 1 つのスレッドに縛るか、プロセスに 1 つの錠を持つか。
+5. 束縛をリポジトリに置くときの細部（D7）。的によらない構造体の配置、libclang を使わない食い違いの検査、1.4 の見張り（モジュールの名前・1,000 行）の通し方。
+6. ファイルからの読み込みの道（D10）。Rust でファイルを読んでメモリからの読み込みへ渡すか、拡張子の検査を残すか。
+7. 的のビルドの CI の細部（D12）。使うイメージ、的と CRT の組み合わせの表。
+8. `cargo about` に同梱物の著作権の行を載せる設定（D14・1.5）。
+9. docs.rs で文書を作る形（D15）。`DOCS_RS` が在るときにネイティブのビルドを飛ばすか。
+10. 片方の軸の更新と、今の値の読み出しの作り方（D18）。
+11. モデルの取り寄せの道具の形（D11）。`tools/sample-fetch.ps1` に固定のハッシュの形を足すか、別の道具にするか。出どころの文書の置き場（`doc/` に置くなら `doc/README.md` の表も直す）。
+12. 実装の段で測る物: パペットが 2 つのときの時計の進み方、ファイルに UUID の無いノードの番号、物理のドライバがパラメータの値を書き換えるか（7 節）。
