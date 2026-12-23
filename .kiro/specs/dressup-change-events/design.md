@@ -20,7 +20,7 @@
 
 ### Non-Goals
 
-- 着せ替えのメニュー、着せ替えの保存（受け持つ spec は未定）、着せ替えの状態を読むプロパティ。
+- 着せ替えのメニュー、着せ替えの保存（`dressup-state-save`）、着せ替えの状態を読むプロパティ。
 - 並走の再生そのもの（`parallel-visual-script`）。
 - メニューからの着せ替えを台本の途中で送る決まり（`popup-menu-shell-look` が M9 を測って決める）。
 - `OnNotifySelfInfo`・`OnNotifyShellInfo`。
@@ -829,4 +829,4 @@ kanade の純粋な関数は `step` に入力を直に渡し、引き取りの�
 
 - M1〜M8・M10〜M17 は、どれも測っていない。
 
-申し送り: `popup-menu-shell-look` は `change_by_user` を使う。台本の途中で送るなら、`settle` の引き取る条件を替える。次の棚卸（`/kiro-next`）で向こうの brief に書く。着せ替えの保存は、受け持つ spec を開発者と決める。
+申し送り: `popup-menu-shell-look` は `change_by_user` を使う。台本の途中で送るなら、`settle` の引き取る条件を替える。次の棚卸（`/kiro-next`）で向こうの brief に書く。着せ替えの保存は、切り出した `dressup-state-save` が受け持つ。向こうは、じかに着せた組と「誰が変えたか」の区別を使う。

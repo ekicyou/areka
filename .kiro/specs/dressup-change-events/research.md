@@ -411,7 +411,7 @@
 
 ### 13.5 着せ替えの保存（この spec の外）
 
-- **受け持つ spec**: 見つからなかった。`.kiro/specs/`・`completed/`・`roadmap.md` を探した。`shell-hover-animation` と `areka-P0-offline-surface-dump` は、無い物か対象外として触れるだけである。`actor-enter` の brief の控えは、ゴーストが降りるまでしか持たない。
+- **受け持つ spec**: `dressup-state-save`（2026-12-23 に開発者の承認で切り出した）。切り出す前には見つからなかった。`.kiro/specs/`・`completed/`・`roadmap.md` を探した。`shell-hover-animation` と `areka-P0-offline-surface-dump` は、無い物か対象外として触れるだけである。`actor-enter` の brief の控えは、ゴーストが降りるまでしか持たない。
 - **正典と SSP**: ukadoc は `bindgroup*.default` を初期値と書くだけで、保存には触れない。SSP ヘルプの `--dump-bind` の説明に「ユーザーが最後に着せ替えた状態（shell\profile内の保存値）は使われない」と在るので、SSP は保存している。台本からの変化も保存するかは書かれていない。
 - **置き場**: `areka-sylphya` の永続の仕組みの、シェルごとの区画（`PersistScope::Shell`・`<シェル>/profile/areka/`）が使える。鍵は型で決まっているので、1 種類を足す。戻すところは、読み直しの持ち越し（`shell_carry`）と、知らせない復元が使える。保存するのは、じかに着ている組だけでよい。
 - **大きさ**: S〜M（5〜8 タスクの見込み）。

@@ -144,7 +144,7 @@ A5 の例: 1 本の台本で、`\![bind,…]` で X を着せ、`\![bind-noevent
 - **Out of scope**:
   - 着せ替えのメニューそのもの（`popup-menu-shell-look`）。
   - `\![bind,…]` の読み方・名前の解決・`mustselect` などの当て方と、その記録の量。
-  - 着せ替えの保存（ゴーストを起こし直しても、最後の着せ替えのままにすること）。SSP は、最後の着せ替えを `shell\profile` の中に保存する（SSP ヘルプの起動オプション `--dump-bind` の説明による）。areka で受け持つ spec は未定で、開発者と決める議題である。
+  - 着せ替えの保存（ゴーストを起こし直しても、最後の着せ替えのままにすること）。SSP は、最後の着せ替えを `shell\profile` の中に保存する（SSP ヘルプの起動オプション `--dump-bind` の説明による）。areka では、2026-12-23 に切り出した `dressup-state-save` が受け持つ。
   - 並走の再生そのもの（`parallel-visual-script`）。
   - `OnNotifySelfInfo`・`OnNotifyShellInfo` など、areka がまだ送っていないほかの情報の通知。
   - 着せ替えの状態を読むプロパティ。
