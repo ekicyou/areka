@@ -14,7 +14,7 @@ areka を MSIX に包んでストアで配るには、包まれて動いてい�
 - 記憶の置き場は `crates/areka-user-data/src/lib.rs` の `decide()`：`AREKA_USER_ROOT` → winget の印（`Areka.Areka.Portable_*.db`）が exe の隣に有れば `%LOCALAPPDATA%\areka` → exe の隣が書けなければ（`Denied`）`%LOCALAPPDATA%\areka` → それ以外は exe の隣。
 - exe の隣を使う所: `boot_config.rs` の `exe_location()`（140-151）・プロファイル `<exe>\profile\areka`（Beside のとき）・SHIORI の補助 exe（読むだけ）・bridge のパス（`crates/areka/src/main.rs:180`）・`initial_install.nar`（`crates/areka/src/install/startup.rs` で入れた後に必ず消す）・同梱の `ghost/` と `balloon/` の初回の写し（`roots/user_root.rs`）。
 - 一時ファイルは `%TEMP%` の下（panic の知らせ・取り寄せ・タスクトレイのアイコン）。
-- ログのファイルは未着手の `log-file-retention` が記憶の置き場の `logs\` に作る予定。
+- ログのファイルは `log-file-retention` が記憶の置き場の `logs\` に作る（申し送り（log-file-retention より）: ログは `main.rs` の頭で溜め始め、置き場が決まって読み取りだけでないと分かってからファイルを開く。置き場の決め方か `log_history::init()` から `readonly::engage` までの順番を変えるなら、`completed/log-file-retention/design.md` の「Revalidation Triggers」を見直す）。
 - 起動の引数は argv だけを読む。パッケージの起動（AppInstance・プロトコル・ファイルの関連付け）は扱わない。
 
 ## Desired Outcome
