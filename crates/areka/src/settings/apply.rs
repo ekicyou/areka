@@ -16,8 +16,10 @@ use bevy_ecs::world::World;
 use tracing::{error, info, warn};
 
 use super::limits_memory::{self, KINDS, setting_id};
-use super::model::{BALLOON_SYNC, ZOOM};
-use super::{Answer, SettingsChangeSender, SettingsDesk, SettingsWritten, desk_mut, refresh};
+use super::model::{BALLOON_SYNC, KEEP_DAYS, ZOOM};
+use super::{
+    Answer, SettingsChangeSender, SettingsDesk, SettingsWritten, desk_mut, log_keep, refresh,
+};
 use crate::write_queue::{self, Job};
 
 /// 窓からの値を書かない理由。
@@ -35,6 +37,7 @@ pub(crate) enum Rejected {
 enum Write {
     Scaling(ScalingChange),
     Limit(LimitKind, u64),
+    KeepDays(u64),
 }
 
 /// 表示倍率の検査（MCP の `parse_zoom` と同じ `DisplayZoom::new` の範囲）。
@@ -45,7 +48,7 @@ pub(crate) fn check_zoom(value: u32) -> Result<DisplayZoom, Rejected> {
         .ok_or(Rejected::OutOfRange)
 }
 
-/// 上限の検査（1 以上で `MAX_INTEGER_ENTRY` 以下の整数だけ）。
+/// 上限と残す日数の検査（1 以上で `MAX_INTEGER_ENTRY` 以下の整数だけ）。
 pub(crate) fn check_limit(entry: IntegerEntry) -> Result<u64, Rejected> {
     match entry {
         IntegerEntry::Value(n) if (1..=MAX_INTEGER_ENTRY).contains(&n) => Ok(n),
@@ -76,6 +79,7 @@ fn plan(item: SettingId, value: &SettingValue, limits: &LimitsReport) -> Result<
         (BALLOON_SYNC, SettingValue::Toggle(on)) => {
             Ok(Write::Scaling(ScalingChange::BalloonSync(*on)))
         }
+        (KEEP_DAYS, SettingValue::Integer(entry)) => check_limit(*entry).map(Write::KeepDays),
         _ => Err(Rejected::Unexpected),
     }
 }
@@ -120,6 +124,7 @@ pub(crate) fn on_changed(
     let job = match write {
         Write::Scaling(change) => scaling_job(world, seat, item, value, serial, change, done),
         Write::Limit(kind, n) => limits_memory::write_job(world, seat, kind, n, Some(serial), done),
+        Write::KeepDays(days) => log_keep::write_job(world, seat, days, Some(serial), done),
     };
     // 積めないときの error! は書きの列が残す。
     if !job.is_some_and(|job| write_queue::push(world, job).is_ok()) {

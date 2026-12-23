@@ -97,3 +97,14 @@ SSP 2.9.35 から、ゴースト・シェル・バルーンを名前の代わり
   2. 素性に UUID を持たせるか、要るときに計算するか（推し: 目録を作るときに計算して持つ）。
   3. インストール済みの中で同じ UUID が複数あるとき（`\![call,ghost]`・`\![change,*]`・`--ghost`）の選び方（ukadoc は raiseother の一族の分しか書いていない＝SSP で測る）。
   4. プロパティの括弧の中の大小を、どこで区別するか（`key.rs` で小文字化を止めるか、照合の側で原文を持つか）。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+
+- **前提の変化**: `other-ghost-talk` が着地した。raiseother の一族の宛先は `crates/areka-session/src/other_ghost_target.rs`（95）の `by_name` が解く。`Missing` を返す手前に UUID の照合を足す。待つ相手はもう無い。
+- **古くなった記述**: 「MD5 のクレートも無い」は正しいが、自前の MD5 は在る（`crates/areka-update/src/md5.rs`・OS の CNG を呼ぶ・crate の中だけの口）。議題 1 は「`md-5` を足す・CNG の口を分け合う」の 2 つで比べる。CNG の道なら `Cargo.lock` と `THIRD-PARTY-NOTICES.md` は `base64` の分だけになる。
+- **写しは無くなった**: `readme/opener.rs` は `find_by_name_or_folder` をそのまま呼ぶ＝シェルとバルーンの照合は 1 か所に足せば済む。`freeshell-install` で最上位の `shell/` のシェルも候補に入る。
+- **正典の追加（ukadoc の MCP・12-23）**: `ghostlist(UUID)`・`activeghostlist(UUID)` は、同じ UUID が複数あれば並びの先頭。議題 3 の、インストール済みの中での選び方の手がかりになる。
+- **台帳**: `uuid` などの行は、正典の写しを更新する `ukadoc-catalog-refresh` が先に要る見込み（行を足せるかを要件で確かめる）。
+- **触るファイル**: 起票の一覧に `other_ghost_target.rs` を足し、`readme/opener.rs` を外す。**規模**: M（14〜18）。**先に要るもの**: 無し。
+- **同じファイルを作り直す相手**: `ghost-material-metadata`（`catalog.rs` の `Identity`）・`master-folder-resolve`（`catalog.rs`）。
+- **優先度の区分**: C。**要件定義のモデル**: Opus。

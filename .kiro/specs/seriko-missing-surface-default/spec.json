@@ -1,0 +1,22 @@
+{
+  "feature_name": "seriko-missing-surface-default",
+  "created_at": "2026-12-23T10:39:05Z",
+  "updated_at": "2026-12-23T11:04:44Z",
+  "language": "ja",
+  "phase": "tasks-generated",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": false
+}

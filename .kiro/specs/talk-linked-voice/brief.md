@@ -69,3 +69,10 @@
 - 規模の見立て: M（10〜14 タスク）。Opus（dola のバリアに触るなら、設計の段で Fable にするかを決め直す）。
 - 時刻は正確に（声の終わりと文字の終わりを丸めない・更新が遅れたら過ぎた分だけ進める）。
 - 失敗を黙って捨てない。メッセージボックスは出さない。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+
+- **前提の変化**: Current State の「dola に外の完了を待つバリアは無い」は古い。`BarrierKind::WaitForRelease` が在り（`crates/dola/src/cue/command.rs:102`）、`CuePlayer::resolve_release` で解く。今の使い手は `--event=` つきの同期の `\![move]`（`crates/areka-sakura/src/compile.rs:314`）。`\_V` の待ちは `sound-canon-tags` がこの継ぎ目を使うかを決めるので、この spec も同じ物を使う。
+- **先に要るもの**: `flele`（声の終わりの時刻）・`sound-canon-tags`（鳴らした声を指す手がかりと areka の側の接続）・`click-wait-tag`（続きの命令 `\![play,next]` を持つ・棚卸60で `talk-fast-forward` から切り出した）・`backlog-canon-store`（項目の形。聞き直しの分）。どれも設計が済むまで、この spec の設計は書けない。
+- **規模**: 10〜14 タスク。**優先度の区分**: A。
+- **要件定義のモデル**: Opus（待ちの継ぎ目に先例ができたので、dola に新しい区切りを足さない見込み）。

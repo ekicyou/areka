@@ -44,6 +44,7 @@ fn view(n: usize) -> SettingsView {
         balloon_sync: true,
         character_dpis: vec![96],
         limits: default_limits(),
+        keep_days: 7,
         readonly: false,
         acked: BTreeMap::new(),
         subject_acked: EditSerial(0),
@@ -119,7 +120,7 @@ fn pages_headings_items_follow_the_map() {
 
     let adv = &desc.pages[1];
     assert_eq!(adv.subject, None);
-    assert_eq!(adv.sections.len(), 1);
+    assert_eq!(adv.sections.len(), 2);
     assert_eq!(adv.sections[0].heading, "動く絵の上限");
     assert_eq!(
         adv.sections[0].notes,
@@ -152,6 +153,24 @@ fn pages_headings_items_follow_the_map() {
             ),
         ]
     );
+
+    let log = &adv.sections[1];
+    assert_eq!(log.heading, "記録");
+    assert_eq!(
+        log.notes,
+        ["日数を減らすと、次の起動か翌日に古いログが消えます。"]
+    );
+    assert_eq!(
+        log.items,
+        [SettingsItem {
+            id: KEEP_DAYS,
+            label: "記録を残す日数".into(),
+            control: int(7, "日"),
+            enabled: true,
+            notes: vec!["1〜9999999999 の整数".into()],
+            acked: EditSerial(0),
+        }]
+    );
 }
 
 #[test]
@@ -161,6 +180,8 @@ fn values_and_acked_come_from_the_view() {
     v.balloon_sync = false;
     v.acked.insert(ZOOM, EditSerial(7));
     v.acked.insert(MAX_PIXELS, EditSerial(3));
+    v.keep_days = 30;
+    v.acked.insert(KEEP_DAYS, EditSerial(5));
     let desc = build_description(&v);
     let zoom = find(&desc, ZOOM);
     assert!(matches!(
@@ -174,6 +195,12 @@ fn values_and_acked_come_from_the_view() {
     ));
     assert_eq!(find(&desc, MAX_PIXELS).acked, EditSerial(3));
     assert_eq!(find(&desc, MAX_FRAMES).acked, EditSerial(0));
+    let days = find(&desc, KEEP_DAYS);
+    assert!(matches!(
+        days.control,
+        SettingControl::Integer { value: 30, .. }
+    ));
+    assert_eq!(days.acked, EditSerial(5));
 }
 
 #[test]

@@ -16,7 +16,7 @@
 - **areka**:
   - 右クリックメニューは OS 標準（`crates/areka/src/menu/win32.rs`・137 行・`CreatePopupMenu`＋`TrackPopupMenuEx`。持ち主はキャラクターの窓そのもので、メニューのための窓は作らない＝完了 `popup-menu-minimal` の要件 7.5）。
   - steering `tech.md` に「自前の窓もオーナードローも持たない（描画・キーボード操作・外側クリックで閉じる作法は OS 任せ＝α の表現力据え置き方針）」と書いてある。roadmap は owner-draw と着せ替えのメニューを予約に置いている。
-  - メニューの組み立ては枠 11 種の登記（`crates/areka/src/menu/mod.rs` の `Frame::ORDER`）と計画（`menu/plan.rs` の `MenuPlan`）。着せ替えの枠は無い。
+  - メニューの組み立ては枠の登記（`crates/areka/src/menu/mod.rs` の `Frame`）・並びの表（`menu/layout.rs` の `SECTIONS`）と計画（`menu/plan.rs` の `MenuPlan`）。着せ替えの枠は無い。
   - オーナードローの描画の知らせ（`WM_MEASUREITEM`・`WM_DRAWITEM`）は、キャラクターの窓の手続き（`crates/wintf/src/ecs/window_proc/mod.rs` の `dispatch_window_message`）に腕が無い。
   - 着せ替えの状態は seriko の部品が持つ（`crates/areka-seriko/src/state.rs` の `apply_bind`・`apply_bind_exclusive`）。`bindgroup` の名前と既定は読み込みで拾われている（`crates/areka-parsers/src/package/resolve_shell.rs` ほか）。
   - 網羅台帳 `assets.toml`: `menu.*` の行・`sakura.menu`・`sakura.menuitem*`・`sakura.menuitemex*` は absent・持ち主なし。
@@ -121,13 +121,6 @@
 
 2026-11-01 開発者「popup-menu-shell-lookもだいぶ怪しい。そもそもオーナードローメニューはやらないと裁定したし、メニューで凝ったことをしたって、リアクターが来れば作り直し」＝v0.1.0 から windows-reactor 待ちの段へ移した。生きている決まり 6（オーナードローと着せ替えメニューは予約のまま）は解かない。作り直しの後に、着せ替えのメニュー（ぱすたの申し送りの 14）で要るところだけを測り直す。
 
-## 2026-12-09 棚卸54の再測定（main 57d06c26）
-- **前提の変化**: 右クリックメニューは `reactor-popup-menu` が windows-reactor の `MenuFlyout` で出し直す（棚卸54）。この spec は、その後に着せ替えのメニュー（ぱすたの申し送りの 14）で要るところだけを `areka-reactor` の描画で測り直す（2026-11-01 の決めのまま・生きている決まり 6〔オーナードローはやらない〕は解かない）。
-- **先に要るもの**: `reactor-popup-menu`（その前に `reactor-foundation`）を足す。
-- **前の再測定から引き継ぐこと**: 件 11（黒い四角）・件 12（見えずに閉じる）は Win32 のメニューの不具合＝`reactor-popup-menu` で Win32 の描画を外せば消えるかを、そちらの実機の確かめで見る（逃げ道として Win32 を残すなら残る）。着衣の読み先は `crates/areka-seriko/src/{actor_bind.rs,bind.rs}`。申し送りの `sakura.recommendsites` の判定は `popup-menu-extra-resources` の ⑵（windows-reactor 待ち）と一緒に持つ。
-- **ファイルの重なり**: `reactor-popup-menu`・`reactor-settings-window`・`menu-thumbnail-preview`・`tasktray-icon`（`menu/`）と同じウェーブに置かない。
-- **規模・モデル**: 作り直しの後に測り直す（着せ替えのメニューだけなら 6〜8・Opus の見込み）。**優先度の区分**: A のまま。
-
 ## `reactor-popup-menu` の実機の確かめの答え（件 11・件 12）
 
 答えと生の記録の場所は `reactor-popup-menu` の `measurements.md`（着地後は `completed/reactor-popup-menu/measurements.md`）の「6.2 右クリックからの実機の確かめ」と P11。
@@ -148,3 +141,19 @@
 開発者の指示で、WinUI3 で作る画面はマウスで触ることを前提にした詰まったレイアウトにする（手本は Windows 11 のタスクマネージャー）。次を要件に入れる。
 
 - メニューに足す項目は、`popup-menu-redesign` が決めた行の高さと余白をそのまま使う。この項目だけの余白や高さを作らない。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+- **残る範囲**: 着せ替えのメニューだけ（`sakura.menu`・`kero.menu`・`char*.menu` の `auto`／`hidden`・`menuitem*`・`menuitemex*`・`mustselect`・今の着衣の印・選んだときの着せ替え）。標準の `MenuFlyout` のサブメニューとチェックで作れる。
+- **外れる範囲**: `menu.*` の色・絵・字（オーナードロー）と、本文の `WM_MEASUREITEM`・`WM_DRAWITEM` の作り。生きている決まり 6 のまま予約に置く。件 11・12 は WinUI3 のメニューでは起きない（上の「実機の確かめの答え」の節）。
+- **開発者の決めが要る**: 決まり 6 の文は「着せ替えメニュー」も予約に含む。2026-11-01 の決め（作り直しの後に、着せ替えのメニューで要る所だけを測り直す）に合わせて、着せ替えのメニューを予約から外すと明記してから要件に入る。
+- **先に要るもの**: `popup-menu-redesign`（枠の並び・見出し・アイコンの持たせ方）。`dressup-change-events` は、メニューから選んだときに Reference4 を `user` にする口だけを使うので、後でもよい。`composite-shell` が先なら、混ぜた後の着せ替えの一覧を使う。
+- **触るファイル**: `crates/areka/src/menu/`（枠を 1 つ登記・新しい `dressup_frame.rs`）・着衣の読み先 `crates/areka-seriko/src/{actor_bind.rs, bind.rs, state.rs}`・シェルの descript の読み取り・網羅台帳 `assets.toml`。wintf は触らない。
+- **引き継ぐこと**: `sakura.recommendsites` の判定は、`popup-menu-extra-resources` の ⑵ と一緒に持つ。SSP の着せ替えのメニューの並びは `completed/areka-P0-pasta-in-windows-verification/ssp-measurement.md` に在り、残りの並び（カテゴリの順・仕切り）は実機で 1 回見る。サブキャラクターのメニューにも着せ替えが出る（SSP ヘルプ「右クリックメニュー」）。
+- **規模**: 6〜9。**優先度の区分**: A。**要件定義のモデル**: Opus。
+
+## 申し送り（popup-menu-redesign より・2026-12-23 着地）
+
+- 並び・まとめの見出し・区切り線は `crates/areka/src/menu/layout.rs` の `SECTIONS` だけが決める。`Frame::ORDER` は無くなり、枠の一覧は `Frame::ALL` になった。枠を足すときは `Frame::ALL` と、`layout.rs` のちょうど 1 か所に書く。
+- 固定の項目のアイコンは `menu/icons.rs` が持つ。枠を足すとアイコンの行も要る。
+- 詳細は `completed/popup-menu-redesign/design.md` の「Revalidation Triggers」。
+- WinUI は、ハイコントラストのとき、文字の色を差し替え、`Opacity` を無視する。メニューの行は `HighContrastAdjustment` を `None` にして止めてある（`crates/areka-reactor/src/reactor_thread/menu_row.rs`）。行の見た目を変えるときは、この設定との組み合わせを見直す。

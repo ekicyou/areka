@@ -18,9 +18,11 @@ use wintf::ecs::Point;
 use wintf::ecs::pointer::{ButtonReleased, OnPointerReleased};
 
 use super::*;
+use crate::menu::icons;
 use crate::menu::plan::PlanEntry;
 use areka_input::RegionSource;
 use areka_placement::spawn::CharWindowMarker;
+use areka_reactor::MenuIcon;
 use areka_runtime::hit_region::HitRegion;
 
 /// 当たり判定の代役（このテストでは当たり判定を引かないので中身は使われない）。
@@ -133,22 +135,26 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
         ready.plan.entries,
         [
             PlanEntry::Item {
+                icon: Some(icons::of_frame(Frame::Settings)),
                 id: 1,
                 label: "設定…".to_string(),
                 enabled: true,
                 checked: false,
             },
             PlanEntry::Submenu {
+                icon: Some(icons::of_frame(Frame::Info)),
                 label: "情報(&I)".to_string(),
                 enabled: true,
                 children: vec![
                     PlanEntry::Item {
+                        icon: Some(MenuIcon::Glyph(icons::README)),
                         id: 2,
                         label: "取扱説明書(&R)".to_string(),
                         enabled: false,
                         checked: false,
                     },
                     PlanEntry::Item {
+                        icon: Some(MenuIcon::Glyph(icons::VERSION_INFO)),
                         id: 3,
                         label: "バージョン情報".to_string(),
                         enabled: true,
@@ -158,6 +164,7 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
             },
             PlanEntry::Separator,
             PlanEntry::Item {
+                icon: Some(icons::of_frame(Frame::Close)),
                 id: 4,
                 label: "終了".to_string(),
                 enabled: true,

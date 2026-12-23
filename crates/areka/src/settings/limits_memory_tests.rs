@@ -1,6 +1,7 @@
 use super::*;
 
 use areka_runtime::spine::SPIN_WAIT;
+use areka_session::ghost_session::ghost_seats::app_scope_writer_seat;
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistOutcome, ScopeRoots, save_scope};
@@ -128,6 +129,7 @@ fn without_a_writer_seat_nothing_is_queued_and_a_warn_is_left() {
 
 #[test]
 fn a_written_limit_is_what_the_current_limits_return() {
+    let _turn = log_keep::tests::take_turn();
     let mut rig = switch_rig(vec![(
         "A",
         FakeShiori::Scripted(Box::new(|| standard_script(r"\0A\e"))),

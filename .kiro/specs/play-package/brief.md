@@ -83,3 +83,13 @@
 - pasta の取り決めの章（`book/src/reference/baseware-contract.md`）の見出しが 2 つ変わる: 「続き・早送り・高速再生」→「続き・進める・既読スキップ」、「並走」→「パラレル」。見出しへ飛ぶリンクを足すときは新しいアンカー（`#続き進める既読スキップ`・`#パラレル`）を使う。
 
 > **2026-12-14 申し送り**: 劇の入れ物に `surfaces.txt` は置かない。劇がサーフェスを組み合わせたり改変したりするときは、劇の `shell/` に持つマスターシェルを合成シェル（`composite-shell`）にして、その `surfaces.txt` に書く。改変しない役者は、今の決めどおり `\![play,cast,set,…]` で相手のシェルを直に借りる。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+
+- **前提の変化（書庫の種別）**: 今の種別は `ghost`・`shell`・`freeshell`・`supplement`・`balloon` の 5 つ（`crates/areka-nar/src/manifest.rs:255` の `parse_kind`）。`type,play` は、新しい種別を足した `freeshell-install` の先例に従う。
+- **前提の変化（根）**: 根の最上位は `ghost/`・`balloon/`・`shell/` の 3 つ（`crates/areka-ghost/src/catalog_roots.rs:122` の `StoreKind`）。`play/` は 4 つ目になる。
+- **前提の変化（何体も動かす土台）**: `multi-ghost-runtime` と `multi-ghost-closing` は着地済みで、Current State の「動くゴーストは 1 体」は古い。起動の入口に、右クリックのメニューの「他のゴーストを呼ぶ」が増えた。
+- **前提の変化（並びの命令）**: 2026-12-14 の申し送りの `\![play,cast,set,…]` は、2026-12-15 の開発者の裁定で `\![actor,enter,…]` に替わる（舞台の分は `shell-multi-compose`）。
+- **先に要るもの**: `master-folder-resolve`（master を解く関数）・`ghost-material-metadata`（識別子から置き場を引く表）・`shell-multi-compose`（ウィンドウモードの窓と出入り）。3 本の設計が済むまで、この spec の設計は書けない。
+- **規模**: 16〜22 タスク（見立て。要件の段で測り直す）。
+- **優先度の区分**: A。**要件定義のモデル**: Opus（種別・目録・閉じ方・何体もの数え方は、どれも着地した先例に従う）。

@@ -217,6 +217,7 @@ fn a_gone_owner_or_no_seat_sends_nothing_and_the_next_request_checks_again() {
 /// 番人の居ない World で、席の今の値と上限の報告と読み取りだけの判定から記述が組める。
 #[test]
 fn the_description_comes_from_the_seat_without_asking_the_memory() {
+    let _turn = log_keep::tests::take_turn();
     let (mut world, fake) = fake_world(FoundationState::Usable);
     let a = seat(&mut world, "a", 100, true);
     let b = seat(&mut world, "b", 200, false);
@@ -231,6 +232,7 @@ fn the_description_comes_from_the_seat_without_asking_the_memory() {
         balloon_sync: false,
         character_dpis: Vec::new(),
         limits: AnimationLimits::report(),
+        keep_days: log_keep::shown(),
         readonly: true,
         acked: BTreeMap::new(),
         subject_acked: EditSerial(0),
@@ -253,6 +255,7 @@ fn select_subject(world: &mut World, index: usize, serial: u64) {
 
 #[test]
 fn a_subject_change_sends_that_seat_values_and_names() {
+    let _turn = log_keep::tests::take_turn();
     let (mut world, fake) = fake_world(FoundationState::Usable);
     let a = seat(&mut world, "a", 100, true);
     let b = seat(&mut world, "b", 200, false);
@@ -269,6 +272,7 @@ fn a_subject_change_sends_that_seat_values_and_names() {
         balloon_sync: false,
         character_dpis: Vec::new(),
         limits: AnimationLimits::report(),
+        keep_days: log_keep::shown(),
         readonly: false,
         acked: BTreeMap::new(),
         subject_acked: EditSerial(7),
@@ -280,6 +284,7 @@ fn a_subject_change_sends_that_seat_values_and_names() {
 
 #[test]
 fn opening_rebuilds_the_description() {
+    let _turn = log_keep::tests::take_turn();
     let (mut world, fake) = fake_world(FoundationState::Usable);
     let a = seat(&mut world, "a", 100, true);
     open_from_menu(&mut world, a);
@@ -376,6 +381,7 @@ fn view(
         balloon_sync,
         character_dpis: Vec::new(),
         limits: AnimationLimits::report(),
+        keep_days: log_keep::shown(),
         readonly: false,
         acked: BTreeMap::new(),
         subject_acked: EditSerial(0),
@@ -393,6 +399,7 @@ fn open_shown(world: &mut World, fake: &Rc<RefCell<FakeFoundation>>, seat: Ghost
 /// 切り替えは席の名前を書き直してから窓を作り直し、そこで新しいゴーストの表示倍率が席に入る。
 #[test]
 fn a_ghost_switch_sends_the_new_ghost_values_at_the_next_tick() {
+    let _turn = log_keep::tests::take_turn();
     let (mut world, fake) = registered_world();
     let a = seat(&mut world, "a", 100, true);
     let b = seat(&mut world, "b", 200, false);
@@ -426,6 +433,7 @@ fn a_ghost_switch_sends_the_new_ghost_values_at_the_next_tick() {
 
 #[test]
 fn an_added_seat_joins_the_list_once_its_scaling_is_in_place() {
+    let _turn = log_keep::tests::take_turn();
     let (mut world, fake) = registered_world();
     let a = seat(&mut world, "a", 100, true);
     open_shown(&mut world, &fake, a);
@@ -462,6 +470,7 @@ fn an_added_seat_joins_the_list_once_its_scaling_is_in_place() {
 
 #[test]
 fn the_shown_seat_ending_moves_to_the_first_awake_seat() {
+    let _turn = log_keep::tests::take_turn();
     let (mut world, fake) = registered_world();
     let a = seat(&mut world, "a", 100, true);
     let b = seat(&mut world, "b", 200, false);

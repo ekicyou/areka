@@ -26,7 +26,7 @@ areka にはアイコン化（最小化）が無い。キャラクターを一�
 - areka のコード:
   - 最小化の状態は無い。窓を隠す・戻す呼び出しも無い（OS の `ShowWindow` を呼ぶのは、窓を作るときの表示だけ）。`\![set,windowstate,…]` の受け口は無い（`crates/areka/src/emo2_boot/consumer_ledger.rs` が「担当なし」の例に挙げている）。
   - キャラクターの窓はタスクバーにボタンを出さない窓（`WS_EX_TOOLWINDOW`・`crates/areka/src/placement/spawn.rs`）。OS の「最小化」の操作の対象にならない。
-  - メニューの枠は 7 つで、「アイコン化」の枠は無い（`crates/areka/src/menu/mod.rs` の `Frame::ORDER`）。
+  - 「アイコン化」の枠は無い（枠は `crates/areka/src/menu/mod.rs` の `Frame`、並びは `menu/layout.rs` の `SECTIONS`）。
   - 通知領域のアイコンとダブルクリックの受け口は、土台（`tasktray-icon`）が持つ。アイコンのファイルの読み込みも `tasktray-icon` が持つ。
 - BTS の台帳（`areka-P0-ssp-bts-salvage` の `bts-ledger.md`）: 最小化の間の動きに触れる要望がある（`ValueNotify` の束＝最小化の間でも台本を動かしたい。BTS 0000286・0000332）。
 
@@ -89,22 +89,6 @@ areka にはアイコン化（最小化）が無い。キャラクターを一�
 - 実機の確かめは、画面のロックを外した机で行う。
 
 
-## 2026-10-11 棚卸㉔の再測定（main `7c5469f3`）
-- 前提の変化: 無し。
-- 触るファイル（測った分）: `\!` の受け口を足すと、コマンドの名前と担当の表（`crates/areka/src/emo2_boot/consumer_ledger.rs`・943 行・上限 1,000＝テストは兄弟のファイルへ）に 1 行入る。ほかは kanade の `crates/areka-kanade/src/schedule/events.rs`（845）・`menu/mod.rs`（枠を足す）・配置の層・wintf の窓の表示。
-- 規模: 10〜15 タスク（roadmap の見立てのまま）。
-- 先に要るもの: `tasktray-icon`・`tasktray-ghost-icon`＝タスクトレイの列の最後。
-- ファイルの重なり: `tasktray-ghost-icon`・`tasktray-balloon`（上の表）・`tasktray-balloon` と kanade の列の spec（`schedule/events.rs`）・`baseware-root-list`・`popup-menu-residue`（`menu/`）。
-- 優先度の区分: A。要件定義のモデル: Fable を勧める（アイコン化の間に喋るか・時計を進めるかの議題）。
-- 見つけた穴・古くなった記述: 本文に規模と要件定義のモデルが書かれていない（roadmap の行には規模が在る）。
-
-## 2026-10-18 棚卸㉗の再測定（main 2d86dbff）
-- 前提の変化: 無し（windows-reactor 待ちのまま・ソースの変更 0）。
-- 棚卸㉗の振り分け: `\v`・`\![set,windowstate,stayontop]`・`\![set,windowstate,!stayontop]` は、新しい spec `stay-on-top-directives`（v0.1.0）が持つ。本文 Scope の Out の行は、持ち主の居ない項目として書いた行＝古い（今は持ち主が居る）。
-- 受け手の形の申し送り: `stay-on-top-directives` が `\![set,windowstate,…]` の受け手（受け手の表 `crates/areka/src/emo2_boot/consumer_ledger.rs` の `("set", "windowstate")`）を作り、第 2 引数で分ける。この spec は `minimize` の腕を同じ受け手へ足す（受け手を 2 つ作らない）。アイコン化から戻すとき、常に手前の状態も戻す。
-- 版: windows-reactor 待ちのまま。
-- 古くなった記述: 本文 Adjacent の「重なり順を触る spec（`\![set,zorder,…]` の周り）」に `stay-on-top-directives`・`zorder-scope-inversion` を足す。
-
 > **2026-12-22 申し送り**: メニューの並び・見出し・アイコンは `popup-menu-redesign`（v0.4.0）が決める。この spec はその着地の後に始め、触る所を新しい並びで測り直す。
 
 ## 2026-12-22 申し送り: コンパクトなレイアウト（要件に入れる）
@@ -112,3 +96,20 @@ areka にはアイコン化（最小化）が無い。キャラクターを一�
 開発者の指示で、WinUI3 で作る画面はマウスで触ることを前提にした詰まったレイアウトにする（手本は Windows 11 のタスクマネージャー）。次を要件に入れる。
 
 - メニューに足す項目は、`popup-menu-redesign` が決めた行の高さと余白をそのまま使う。この項目だけの余白や高さを作らない。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+- **前提の変化**: 冒頭の「windows-reactor 待ち・着手しない」は終わった。通知領域は `areka-reactor` が持ち、アイコンはゴーストの席ごとに 1 つ在る。左クリックの知らせ `IconActivated` は今、そのゴーストを手前に出す。
+- **受け手**: 完了 `stay-on-top-directives` が `\![set,windowstate,…]` の受け手を作った（`crates/areka-runtime/src/window_state_cue.rs`）。`minimize` は同じ受け手の第 2 引数に足し、受け手を 2 つ作らない。`minimize` は今、読めない値として記録される。戻すときは、常に手前の状態も戻す。
+- **足す議題**: アイコン化の単位（ゴーストごとか、全部まとめてか。推し＝ゴーストごと。正典の「ゴーストを最小化する」と席ごとのアイコンに合う）。戻す操作（推し＝1 回のクリックでも戻す）。議題 1 の推しは「隠すだけで、話も時計も止めない」（止めて再開する時刻の決まりを作らずに済む）。
+- **触るファイル**: 上の受け手・`crates/areka/src/menu/`（枠を 1 つ）・`crates/areka/src/reactor/{seat_icons.rs, icon_actions.rs}`・窓を隠す口（wintf。本番の `ShowWindow` は窓を作るときの表示だけ）・kanade の `schedule/events.rs`（1,000 行ちょうど＝組み立ては新しいファイルへ）・網羅台帳。
+- **先に要るもの**: `popup-menu-redesign`（枠の並び・見出し・アイコン）・`tasktray-ghost-icon`（台本で差し替えた絵と、`icon.minimize` のどちらを出すかの決まり）。
+- **ファイルの重なり**: `tasktray-ghost-icon`・`tasktray-balloon`・`tasktray-icon-animation`・`menu/` に枠を足す spec。
+- **規模**: 10〜15。**優先度の区分**: A。
+- **要件定義のモデル**: Opus。議題 1 で「話と時計を止めて、後で再開する」を選んだときだけ、設計を Fable にする（止める・再開する時刻の約束に先例が無い）。
+- **古くなった記述**: Current State の「枠は 7 つ」「`\![set,windowstate,…]` の受け口は無い」、Scope の Out の `stayontop`（担当は着地済み）。
+
+## 申し送り（popup-menu-redesign より・2026-12-23 着地）
+
+- 並び・まとめの見出し・区切り線は `crates/areka/src/menu/layout.rs` の `SECTIONS` だけが決める。`Frame::ORDER` は無くなり、枠の一覧は `Frame::ALL` になった。枠を足すときは `Frame::ALL` と、`layout.rs` のちょうど 1 か所に書く。
+- 固定の項目のアイコンは `menu/icons.rs` が持つ。枠を足すとアイコンの行も要る。
+- 詳細は `completed/popup-menu-redesign/design.md` の「Revalidation Triggers」。

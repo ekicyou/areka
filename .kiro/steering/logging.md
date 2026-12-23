@@ -1,7 +1,7 @@
 ---
 inclusion: fileMatch
 fileMatchPattern: '**/*.rs'
-updated_at: 2026-10-23
+updated_at: 2026-12-23
 ---
 
 # Logging Guidelines (tracing)
@@ -101,6 +101,15 @@ fn main() {
 ```
 
 areka は `log_history::init()`（`crates/areka-session/src/log_history.rs`）がこれに履歴の層（`get_log` が読む・`RUST_LOG` と独立）を `.with(...)` で足す。
+同じ `init()` がログのファイルの層（`crates/areka-session/src/log_file.rs`）も足す。
+
+- 書く場所は `<記憶の置き場>\logs\areka-YYYY-MM-DD.log`。1 日 1 ファイルで、日付は現地の時刻で決める。
+- 絞り込みは標準出力の層と同じ（`RUST_LOG`、未設定なら `info`）。
+- 残す日数は App の範囲の記憶 `areka.log.keepdays`（1〜9999999999、既定 7）。期限の切れたファイルは、起動のときと日付が変わったときに消す。
+- `--option readonly`・`--help`・`--offline-dump` の起動はファイルに書かない。`init_with_layer` で据えるテストも書かない。
+- ファイルに書き始めるのは `main` が `log_file::start()` を呼んだ時点で、それより前の記録は溜めておいてから書く。
+- 層の中と、ログのファイルの錠を持つ間は、ログを出さない（同じ層へ入り直して固まる）。
+
 積みは全体を包む購読者 `Marked` が持ち、層の中にいる間はスレッドの印（`log_history::inside_layers()`）が立つ。本体の panic の受け手（`crates/areka/src/panic_report.rs`）は印が立っていれば `error!` を出さず知らせのファイルだけ書いて前の受け手へ進む（同じ層へ入り直して固まらないため）。全体の既定の受け手は `init()` で据え、`Marked` を通らない受け手を据えない。
 
 ## 環境変数によるフィルタリング

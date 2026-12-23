@@ -124,3 +124,11 @@
 ## window-timed-directives からの申し送り（2026-12-20）
 
 - 読み手が台本を先へ進めたときは、`TimedWindows::conclude_talk(talk)`（`crates/areka-runtime/src/frame/timed_window.rs`・`pub(crate)`）を呼ぶ。そのトークが始めた時間つきの変化（`\![move]`・`\![moveasync]`・`\![set,scaling]`・`\![set,alpha]`）は、次のフレームで終わりの値へ飛び、ふつうに終わったときと同じに確定する（位置の記憶・`OnMoveComplete`・区切りの解き方も同じ）。
+
+## 2026-12-23 棚卸60の分割（main 4a5ba9dd）
+
+- **分けた**: 後半を新しい spec `click-wait-tag` へ切り出した（棚卸56の「分割の案」どおり）。
+- **`click-wait-tag` へ移した物**: `\x`・`\x[noclear]`・`clickwaitmarker.*` と `clickwait*` の絵・続きの命令 `\![play,next,…]`・「待ちの間は `TalkDone` を出さない」（12-03 の申し送り）・クリック待ちの間の終了と切り替え。上の本文と依頼 01 のうち、これらに当たる所はあちらの brief で読む。
+- **この spec に残る物**: クリックで進める働き・`\![play,fastforward]`・`\![play,fastmode]`・`\![play,again]`・`parallel-visual-script` から引き取る 4 つ・件 A・`finish_fades` と `conclude_talk` を呼ぶ結線。規模は 18〜23 タスク。
+- **先に要るもの**: `parallel-visual-script` の設計が main に在ること（引き取る 4 つの形が決まる）。`click-wait-tag` とは「次の `\x` まで進める」の止まる点を分け合う＝あちらの設計を先に読む。同じファイル（`compile.rs`・`drive.rs`・`dispatcher.rs`）を触るので、同じ時に実装しない。
+- **優先度の区分**: A。**要件定義のモデル**: Opus。

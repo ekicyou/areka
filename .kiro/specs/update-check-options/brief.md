@@ -86,30 +86,15 @@
   2. `\![execute,install,url,URL,homeurl]`（https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_21_5bexecute_2cinstall_2curl_2cURL_2c_7a2e_5225_5d:1 の種別 `homeurl`＝「そのURLをhomeurlとみなしてネットワーク更新を実行する」）を同居させるか。
   3. `other_homeurl_override` を聞くのは、シェル・バルーンだけか、`\![updateother]` の全対象か（正典の Reference0 は「shell,balloon,headline,plugin,languageなど」）。
 
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
 
-## 2026-10-05 棚卸㉒の再測定（main `f26aa1c1`・C3 の着地の後）
-
-- 規模: M（10〜14 タスク）。切る: なし。
-- 前提の状態: **待ち＝`network-update-canon-order`**（未着手）。同じ `crates/areka/src/update/` と `update_cue.rs` を組み替えるので直列のまま。
-- 崩れた前提／古くなった位置:
-  - 起票の指し先はすべてそのまま: `emo2_boot/update_cue.rs` の `UPDATE_OPTIONS`（`checkonly`・`testonly`・`recovery`）と接頭辞 `--option=`（受けて記録だけ残す）・kanade の `schedule/events.rs` の更新の表のコメント（`OnUpdateCheck*` 4 語は載せない・要件 2.15）・`dist/README.txt` の「■ 既知の制限」の 2 行（更新のオプション・更新先の差し替え）。`crates/areka/src/update/`・`update_cue.rs`・`crates/areka-update/` は C3 で 0 行。
-  - kanade の `schedule/events.rs` は `mouse-drag-events` でドラッグの 2 語が足されて 733 行。本 spec が 4 語を足しても上限には遠い。`schedule/resources.rs`（359 行）は棚卸㉑の PR でコメント 1 行だけ変わった（`SEAM(M2…)` が `SEAM(α 後…)` に）＝`ALLOWED_RESOURCE_IDS` へ 1 語足す形はそのまま。
-  - `events.rs` と `resources.rs` は kanade の進行の列のファイル。本 spec は列に名前が無いが、`balloon-lifecycle-events`（`schedule/events.rs`）・`sakura-time-critical`・`property-query-channels`・`script-security-level`（10-05 起票・kanade の列）と同じウェーブに置くなら、表の別の行に足すだけかを着手の前に照合する。
-- 触るファイル（並走の照合用）: 起票のまま＝`crates/areka/src/emo2_boot/update_cue.rs`・`crates/areka/src/update/{mod, procedure, desk}.rs`・`crates/areka-update/src/`（確かめるだけで止める口）・`crates/areka-kanade/src/schedule/{events, resources}.rs`・`doc/ukadoc-coverage/ledger/{sakura-script, shiori}.toml`・`dist/README.txt`（「■ 既知の制限」の 2 行）。
-- 共有しうる相手: `network-update-canon-order`（直列）・上の kanade の列の spec（`events.rs`）・「■ 既知の制限」を触る配布の列（`winget-manifest-submission`・`release-code-signing`・`install-live-target-hazards`）・`coverage-roadmap-refresh`（台帳）。
-- 議題（答えで作業が変わるものだけ）: 起票のまま 3 つ。
-- 見つけた穴: なし。
-
-
-## 2026-10-10 棚卸㉓の再測定（main `ee3af616`・C4 の着地の後）
-
-- 前提の変化: 前提の `network-update-canon-order` は未着手のまま＝本 spec は待ち。
-  - 起票の指し先はすべてそのまま（`crates/areka/src/emo2_boot/update_cue.rs` の `UPDATE_OPTIONS` と `--option=`・kanade の `schedule/resources.rs` の「`other_homeurl_override` は載せない」・`dist/README.txt` の「■ 既知の制限」の 2 行）。
-  - kanade の `crates/areka-kanade/src/schedule/events.rs` は `balloon-lifecycle-events` で 793 行になった（バルーンの 3 イベントの行が足された）。「`OnUpdateCheck*` 4 語は載せない」の注記はそのまま。本 spec が足すのは表の別の行。
-- 触るファイル: 棚卸㉒のまま＝`crates/areka/src/emo2_boot/update_cue.rs`（217）・`crates/areka/src/update/{mod,procedure,desk}.rs`・`crates/areka-update/src/`・kanade の `schedule/{events,resources}.rs`・台帳 `{sakura-script,shiori}.toml`・`dist/README.txt`。
-- 規模: 10〜14 タスク。
-- 先に要るもの: `network-update-canon-order`（同じ手続きの順を組み替える＝働きの依存）。ファイルの重なりは、`mcp-kanade-tools`（kanade の許可の表 `schedule/events.rs`・着手の前に照合）・`baseware-root-list`・`ghost-inner-balloon`（`update/desk.rs`）。
-- 優先度の区分: C（ukadoc の拾い残し・説明書の既知の制限の 2 行）。
-- 要件定義のモデル: Fable（ukadoc の「更新オプション指定」の節を原文で確かめてから、応える・応えないを決める）。
-- 分割の案: なし。
-- 見つけた穴・古くなった記述: なし。
+- **前提の変化**: 正典の「更新オプション指定」の節が ukadoc の MCP で読めるようになった（`ukadoc:list/sakura-script/event/note-1`）。議題 1 の意味は決まる:
+  - `checkonly`: 更新の有無を判定でき次第止める。`OnUpdateCheckComplete`／`OnUpdateCheckFailure`、最後に `OnUpdateCheckResult`（`updateother` は `OnUpdateCheckResultEx`）。
+  - `testonly`: ダウンロードまで行い、置き換えない。
+  - `recovery`: 手元の更新定義を見ず、取ってきた定義と手元の全ファイルのハッシュを比べ、違うものを取る。
+- **触るファイル**: `crates/areka/src/update/{update_cue.rs 210, mod.rs 267, procedure.rs 430, desk.rs 839}`・`crates/areka-update/src/`・kanade の `schedule/{events.rs 1000, resources.rs 336}`・台帳 `{sakura-script,shiori}.toml`・`dist/README.txt` の「■ 既知の制限」の 2 行。**`events.rs` は上限の 1,000 行ちょうど**＝4 語を足す前に表を別のファイルへ分ける。
+- **規模**: M（10〜14）。
+- **先に要るもの**: `network-update-canon-order` の設計（イベントを送る順・台詞の終わりの待ち方・総括の 2 段）。その上に「確かめるだけ」の枝を足す。
+- **優先度の区分**: C。**要件定義のモデル**: Opus（オプションの意味が正典で決まった）。
+- **古くなった記述**: Constraints の「節は MCP の snapshot に無い」。受け口の場所 `crates/areka/src/emo2_boot/update_cue.rs`（上の場所へ移った）。
+- **議題**: 残るのは 2（`\![execute,install,url,URL,homeurl]` を同居させるか）と 3（`other_homeurl_override` を聞く対象）。

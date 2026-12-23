@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>areka の WinUI 3 の画面のレイアウト案（絵）</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:24px 28px 40px;background:#dfe3e8;color:#1b1b1b;width:1600px;
+  font:14px/20px "Segoe UI Variable Text","Segoe UI","Yu Gothic UI","Meiryo",sans-serif}
+h1{font-size:22px;line-height:30px;margin:0 0 4px}
+h2{font-size:18px;line-height:26px;margin:0 0 12px;padding-top:4px}
+p.lead{margin:0 0 20px;color:#444}
+section{margin-bottom:44px}
+.pair{display:flex;gap:40px;align-items:flex-start;margin-bottom:28px}
+.col{flex:none}
+.tag{display:inline-block;font-size:13px;font-weight:600;padding:2px 10px;border-radius:10px;margin-bottom:8px;background:#6b7280;color:#fff}
+.tag.new{background:#0f6cbd}
+.cap{font-size:13px;line-height:19px;color:#333;margin-top:10px;max-width:636px}
+.cap b{color:#000}
+
+/* 窓 */
+.win{position:relative;background:#f3f3f3;border:1px solid #b9b9b9;border-radius:8px;overflow:hidden;
+  box-shadow:0 10px 28px rgba(0,0,0,.22);display:flex;flex-direction:column}
+.tb{flex:none;height:32px;display:flex;align-items:center;padding-left:16px;font-size:12px}
+.tb .btns{margin-left:auto;display:flex;height:100%}
+.tb .btns span{width:46px;display:flex;align-items:center;justify-content:center;font-size:10px;font-family:"Segoe Fluent Icons","Segoe MDL2 Assets","Segoe UI Symbol"}
+.body{flex:1;display:flex;min-height:0}
+.pane{flex:none;padding-top:2px}
+.ni{height:36px;margin:2px 4px;border-radius:4px;display:flex;align-items:center;padding-left:16px;position:relative;white-space:nowrap}
+.c .ni{height:32px}
+.ni.sel{background:rgba(0,0,0,.055)}
+.ni.sel::before{content:"";position:absolute;left:0;top:calc(50% - 8px);width:3px;height:16px;border-radius:2px;background:#005fb8}
+.cont{flex:1;min-width:0;background:#fbfbfb;border:1px solid #e3e3e3;border-right:0;border-bottom:0;border-top-left-radius:8px;overflow:hidden}
+
+/* 部品（標準の寸法＝32） */
+.combo,.num,.txt{display:inline-flex;align-items:center;height:32px;border:1px solid #dcdcdc;border-bottom-color:#8b8b8b;border-radius:4px;background:#fff;white-space:nowrap}
+.combo{padding:0 0 0 12px;border-bottom-color:#c4c4c4;background:#fdfdfd;justify-content:space-between}
+.combo::after{content:"";width:6px;height:6px;border-right:1.4px solid #5c5c5c;border-bottom:1.4px solid #5c5c5c;transform:rotate(45deg) translateY(-2px);margin:0 13px 0 12px;flex:none}
+.num,.txt{padding:0 6px 0 10px}
+.c .combo,.c .num,.c .txt,.combo.c,.num.c,.txt.c{height:24px}
+.c .num,.c .txt,.num.c,.txt.c{padding:0 6px 0 3px}
+.sw{display:inline-flex;align-items:center;gap:12px;height:32px}
+.sw i{width:40px;height:20px;border-radius:10px;border:1px solid #8a8a8a;position:relative;flex:none}
+.sw i::after{content:"";position:absolute;top:3px;left:3px;width:12px;height:12px;border-radius:6px;background:#5c5c5c}
+.sw.on i{background:#005fb8;border-color:#005fb8}
+.sw.on i::after{left:23px;background:#fff}
+.sl{position:relative;height:32px;flex:none}
+.sl::before{content:"";position:absolute;left:0;right:0;top:14px;height:4px;border-radius:2px;background:#8a8a8a}
+.sl b{position:absolute;left:0;top:14px;height:4px;border-radius:2px;background:#005fb8}
+.sl u{position:absolute;top:6px;width:20px;height:20px;border-radius:10px;background:#fff;border:1px solid #cfcfcf;box-shadow:0 1px 2px rgba(0,0,0,.2);margin-left:-10px}
+.sl u::after{content:"";position:absolute;left:4px;top:4px;width:10px;height:10px;border-radius:5px;background:#005fb8}
+.rb{display:flex;align-items:center;height:32px;gap:8px}
+.rb i{width:20px;height:20px;border-radius:10px;border:1px solid #8a8a8a;background:#f6f6f6;flex:none}
+.rb.on i{border:5px solid #005fb8;background:#fff}
+.btn{display:inline-flex;align-items:center;height:32px;padding:0 11px;border:1px solid #d6d6d6;border-bottom-color:#bcbcbc;border-radius:4px;background:#fdfdfd;white-space:nowrap}
+.c .btn,.btn.c{height:24px}
+.btn.acc{background:#005fb8;border-color:#005fb8;color:#fff}
+.info{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 16px;background:#f6f6f6;border-bottom:1px solid #e3e3e3}
+.info::before{content:"i";flex:none;width:16px;height:16px;border-radius:8px;background:#005fb8;color:#fff;font-size:11px;line-height:16px;text-align:center;font-weight:700}
+.info b{font-weight:600}
+
+/* 今の設定の窓（コードのとおり: 余白 12・見出し 20・題名は部品の上） */
+.old .cont{padding:12px}
+.old .h{font-size:20px;line-height:27px}
+.old .lab{display:block;height:20px;margin-bottom:4px}
+.old .gap24{height:24px}.old .gap6{height:6px}.old .gap3{height:3px}
+.old .beside{display:flex;gap:12px;align-items:flex-end}
+.old .radios .rb+.rb{margin-top:8px}
+
+/* 案の設定の窓 */
+.new .cont{padding:12px 16px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 224px;column-gap:12px;min-height:32px;align-items:center}
+.ctl{display:flex;align-items:center;gap:8px;min-width:0}
+.hd{font-weight:600;height:24px;padding-bottom:4px}
+.sec{margin-top:12px}
+.note{font-size:12px;line-height:16px;padding-bottom:4px}
+.wide{width:224px}
+
+/* 寸法の帯 */
+.ruler{display:flex;margin-top:8px;font-size:11px;line-height:14px;color:#b42318}
+.ruler span{border-left:1px solid #b42318;border-right:1px solid #b42318;border-top:1px solid #b42318;height:20px;text-align:center;margin-right:-1px;white-space:nowrap;overflow:hidden;padding-top:3px}
+.vr{position:absolute;right:6px;font-size:11px;line-height:14px;color:#b42318;border-top:1px solid #b42318;border-bottom:1px solid #b42318;display:flex;align-items:center;padding:0 2px;background:rgba(255,255,255,.85)}
+
+/* 文章の窓 */
+.tabs{flex:none;height:40px;display:flex;align-items:flex-end;padding-left:8px}
+.tab{height:32px;padding:0 12px;display:flex;align-items:center;border-radius:8px 8px 0 0;white-space:nowrap}
+.tab.sel{background:#fbfbfb;font-weight:600}
+.tbody{flex:1;background:#fbfbfb;overflow:hidden;min-height:0;position:relative}
+.tbody pre{margin:0;font:inherit;white-space:pre-wrap}
+.sb{position:absolute;right:3px;top:6px;width:3px;height:120px;border-radius:2px;background:#9a9a9a}
+.foot{flex:none;background:#fbfbfb;display:flex;align-items:center}
+.md h3{font-size:24px;line-height:32px;margin:4px 0;font-weight:600}
+.md h4{font-size:18px;line-height:26px;margin:4px 0;font-weight:600}
+.md p,.md ul{margin:4px 0}
+.md ul{padding-left:20px}
+
+/* 暗いテーマ */
+.dark{background:#202020;color:#fff;border-color:#3d3d3d}
+.dark .cont{background:#272727;border-color:#1d1d1d}
+.dark .ni.sel{background:rgba(255,255,255,.07)}
+.dark .ni.sel::before,.dark .sl b,.dark .sl u::after{background:#60cdff}
+.dark .combo,.dark .num,.dark .txt{background:#2d2d2d;border-color:#3a3a3a;border-bottom-color:#9a9a9a}
+.dark .combo{border-bottom-color:#3a3a3a;background:#323232}
+.dark .combo::after{border-color:#cfcfcf}
+.dark .sw i{border-color:#9a9a9a}.dark .sw i::after{background:#cfcfcf}
+.dark .sw.on i{background:#60cdff;border-color:#60cdff}.dark .sw.on i::after{background:#000}
+.dark .sl::before{background:#9a9a9a}
+.dark .sl u{background:#454545;border-color:#333}
+.dark .info{background:#2b2b2b;border-color:#1d1d1d}
+.dark .info::before{background:#60cdff;color:#000}
+
+/* 後の画面の小さな例 */
+.fly{background:#fbfbfb;border:1px solid #cfcfcf;border-radius:8px;box-shadow:0 8px 20px rgba(0,0,0,.2)}
+.lv{height:auto}
+.lrow{display:grid;grid-template-columns:32px 72px minmax(0,1fr);column-gap:8px;padding:4px 16px;min-height:40px;align-items:start}
+.lrow.sel{background:rgba(0,0,0,.055)}
+.face{width:32px;height:32px;border-radius:4px;background:linear-gradient(135deg,#f4c7d0,#c9d8f5);border:1px solid #c9c9c9}
+.face.k{background:linear-gradient(135deg,#d7e9c4,#f3e3b0)}
+.who{font-weight:600;padding-top:6px}
+.say{padding-top:6px}
+.tip{display:inline-block;background:#f9f9f9;border:1px solid #d0d0d0;border-radius:4px;padding:5px 8px 7px;font-size:12px;line-height:16px;box-shadow:0 4px 8px rgba(0,0,0,.14)}
+table.dim{border-collapse:collapse;font-size:13px;background:#fff}
+table.dim td,table.dim th{border:1px solid #c8c8c8;padding:3px 10px;text-align:left}
+table.dim th{background:#eef1f4}
+</style>
+</head>
+<body>
+<h1 id="top">areka の WinUI 3 の画面のレイアウト案（絵）</h1>
+<p class="lead" id="lead">寸法はどれも拡大率 100% の画素。数字の出どころは同じフォルダの <b>layout.md</b>。部品の絵は HTML で似せたもので、実機の写しではない。</p>
+
+<!-- ============ 1 このゴースト ============ -->
+<section id="s1">
+<h2>1　設定の窓「このゴースト」　今と案</h2>
+<div class="pair">
+ <div class="col">
+  <span class="tag">今（コードから描いた 720×560）</span>
+  <div class="win old" style="width:720px;height:560px">
+   <div class="tb">設定<div class="btns"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div></div>
+   <div class="body">
+    <div class="pane" style="width:320px"><div class="ni sel">このゴースト</div><div class="ni">詳しい設定</div></div>
+    <div class="cont">
+     <span class="lab">表示中のゴースト</span>
+     <span class="combo" style="width:132px">えも？？</span>
+     <div class="gap24"></div>
+     <div class="h">大きさ</div><div class="gap6"></div>
+     <span class="lab">表示倍率</span>
+     <div class="beside"><div class="sl" style="width:320px"><b style="width:85px"></b><u style="left:85px"></u></div><span>125%</span></div>
+     <div class="gap6"></div>
+     <span class="lab" style="margin-bottom:8px">表示倍率</span>
+     <div class="radios"><div class="rb"><i></i>100%</div><div class="rb on"><i></i>125%</div><div class="rb"><i></i>150%</div><div class="rb"><i></i>200%</div></div>
+     <div class="gap6"></div>
+     <span class="lab">バルーンも連携する</span>
+     <span class="sw on"><i></i>入</span>
+    </div>
+   </div>
+  </div>
+  <div class="cap">窓 720×560＝<b>403,200 画素</b>。左の欄は 2 行のために <b>320</b>（窓の 44%）。<br>このページの中身の高さは<b>約 441</b>。題名「表示倍率」が 2 回出て、選択肢 4 つが縦に並ぶ（この項目だけで約 242）。右の約 250 は空いたまま。</div>
+ </div>
+ <div class="col">
+  <span class="tag new">案（636×284）</span>
+  <div class="win new c" style="width:636px;height:284px">
+   <div class="tb">設定<div class="btns"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div></div>
+   <div class="body">
+    <div class="pane" style="width:128px"><div class="ni sel">このゴースト</div><div class="ni">詳しい設定</div></div>
+    <div class="cont">
+     <div class="row"><span>表示中のゴースト</span><div class="ctl"><span class="combo wide">えも？？</span></div></div>
+     <div class="sec"><div class="hd">大きさ</div>
+      <div class="row"><span>表示倍率</span><div class="ctl"><div class="sl" style="width:128px"><b style="width:34px"></b><u style="left:34px"></u></div><span class="combo" style="width:88px">125%</span></div></div>
+      <div class="row"><span>バルーンも連携する</span><div class="ctl"><span class="sw on"><i></i>入</span></div></div>
+     </div>
+    </div>
+   </div>
+  </div>
+  <div class="ruler" style="width:636px"><span style="width:129px">左の欄 128</span><span style="width:17px">16</span><span style="width:241px">題名の列 240（窓を広げると伸びる）</span><span style="width:13px">12</span><span style="width:225px">部品の列 224</span><span style="width:16px">16</span></div>
+  <div class="cap">窓 636×284＝<b>180,624 画素（今の 45%）</b>。左の欄は <b>128</b>。<br>このページの中身の高さは <b>156（今の 35%）</b>。窓の高さは、いちばん長いページ「詳しい設定」に合わせている。行は 32、見出しは 24、見出しの間は 12。<br>
+  ・題名は 1 回。右の選択欄が今の値を出し、開くと 100%・125%・150%・200% を選べる（縦に並ぶ 4 つの選択肢の代わり）。<br>
+  ・スライダー（25〜400%・ドラッグと矢印キー）、スイッチ、ゴーストの選び替えは今と同じ働き。<br>
+  ・題名は左の同じ線、部品は右の列の同じ線から始まる。</div>
+  <div style="margin-top:18px;display:flex;gap:24px;align-items:flex-start">
+   <div>
+    <span class="tag new">選択欄を開いたところ</span>
+    <div class="fly" style="width:96px;padding:2px 0">
+     <div style="height:32px;padding:6px 11px">100%</div>
+     <div style="height:32px;padding:6px 11px;background:rgba(0,0,0,.055);position:relative"><span style="position:absolute;left:0;top:8px;width:3px;height:16px;border-radius:2px;background:#005fb8"></span>125%</div>
+     <div style="height:32px;padding:6px 11px">150%</div>
+     <div style="height:32px;padding:6px 11px">200%</div>
+    </div>
+   </div>
+   <div>
+    <span class="tag new">起きているゴーストが 1 体・画面ごとに下げて描いているとき</span>
+    <div class="win new c" style="width:400px;box-shadow:none;border-radius:4px"><div class="cont" style="border:0;border-radius:0">
+     <div class="row"><span>表示中のゴースト</span><div class="ctl">えも？？</div></div>
+     <div class="sec"><div class="hd">大きさ</div>
+      <div class="row"><span>表示倍率</span><div class="ctl"><div class="sl" style="width:128px"><b style="width:94px"></b><u style="left:94px"></u></div><span class="combo" style="width:88px">300%</span></div></div>
+      <div class="note">拡大率 150% の画面では 267% で描いています</div>
+      <div class="row"><span>バルーンも連携する</span><div class="ctl"><span class="sw"><i></i>切</span></div></div>
+     </div></div></div>
+    <div class="cap" style="max-width:400px">候補に無い値（300% など）は、選択欄の並びに足して出す。注は 12 の字で行のすぐ下。</div>
+   </div>
+  </div>
+ </div>
+</div>
+</section>
+
+<!-- ============ 2 詳しい設定 ============ -->
+<section id="s2">
+<h2>2　設定の窓「詳しい設定」　今と案</h2>
+<div class="pair">
+ <div class="col">
+  <span class="tag">今（実機の写しと同じ並び 720×560）</span>
+  <div class="win old" style="width:720px;height:560px">
+   <div class="tb">設定<div class="btns"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div></div>
+   <div class="body">
+    <div class="pane" style="width:320px"><div class="ni">このゴースト</div><div class="ni sel">詳しい設定</div></div>
+    <div class="cont">
+     <div class="h">動く絵の上限</div><div class="gap6"></div>
+     <div>変えた値は、次に絵を読み込むときから効きます。</div><div class="gap6"></div>
+     <span class="lab">動く絵のコマ数の上限</span><div class="beside"><span class="num" style="width:320px">1024</span><span>枚</span></div><div class="gap3"></div><div>1〜9999999999 の整数</div><div class="gap6"></div>
+     <span class="lab">動く絵 1 枚の大きさの上限</span><div class="beside"><span class="num" style="width:320px">67108864</span><span>画素</span></div><div class="gap3"></div><div>1〜9999999999 の整数</div><div class="gap6"></div>
+     <span class="lab">動く絵全体の大きさの上限</span><div class="beside"><span class="num" style="width:320px">268435456</span><span>画素</span></div><div class="gap3"></div><div>1〜9999999999 の整数</div>
+     <div class="gap24"></div>
+     <div class="h">記録</div><div class="gap6"></div>
+     <div>日数を減らすと、次の起動か翌日に古いログが消えます。</div><div class="gap6"></div>
+     <span class="lab">記録を残す日数</span><div class="beside"><span class="num" style="width:320px">7</span><span>日</span></div><div class="gap3"></div><div>1〜9999999999 の整数</div>
+    </div>
+   </div>
+  </div>
+  <div class="cap">中身の高さは<b>約 490</b>で、窓の高さ 560 をほぼ使い切る。項目があと 1 つ増えるとスクロールになる。<br>題名・欄・注が 3 段。注と次の題名が同じ字で続き、どの項目の注かが見分けにくい。同じ注が 4 回。単位は欄の中心より下がる。10 桁の数に幅 320 の欄。</div>
+ </div>
+ <div class="col">
+  <span class="tag new">案（636×284）</span>
+  <div class="win new c" style="width:636px;height:284px">
+   <div class="tb">設定<div class="btns"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div></div>
+   <div class="body">
+    <div class="pane" style="width:128px"><div class="ni">このゴースト</div><div class="ni sel">詳しい設定</div></div>
+    <div class="cont">
+     <div class="hd">動く絵の上限</div>
+     <div class="note">変えた値は、次に絵を読み込むときから効きます。</div>
+     <div class="row"><span>動く絵のコマ数の上限</span><div class="ctl"><span class="num" style="width:112px">1024</span>枚</div></div>
+     <div class="row"><span>動く絵 1 枚の大きさの上限</span><div class="ctl"><span class="num" style="width:112px">67108864</span>画素</div></div>
+     <div class="row"><span>動く絵全体の大きさの上限</span><div class="ctl"><span class="num" style="width:112px">268435456</span>画素</div></div>
+     <div class="sec"><div class="hd">記録</div>
+      <div class="note">日数を減らすと、次の起動か翌日に古いログが消えます。</div>
+      <div class="row"><span>記録を残す日数</span><div class="ctl"><span class="num" style="width:112px">7</span>日</div></div>
+     </div>
+    </div>
+   </div>
+  </div>
+  <div class="cap">中身の高さは <b>252（今の約 51%）</b>。1 項目 1 行で、題名が左、欄と単位が右（log-file-retention の要件 6.2 の形）。<br>「1〜9999999999 の整数」は行から外し、欄に乗せたときのツールチップと読み上げの説明に出す。<br>欄は 10 桁が入る幅 112。4 つの欄の左右の端がそろい、単位は欄と同じ高さに並ぶ。</div>
+
+  <div style="margin-top:22px">
+   <span class="tag new">案：読み取りだけの知らせ・環境変数で決まっている項目</span>
+   <div class="win new c" style="width:636px;height:352px">
+    <div class="tb">設定<div class="btns"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div></div>
+    <div class="info"><b>読み取りだけ</b><span>値は変えられません。</span></div>
+    <div class="body">
+     <div class="pane" style="width:128px"><div class="ni">このゴースト</div><div class="ni sel">詳しい設定</div></div>
+     <div class="cont" style="color:#1b1b1b">
+      <div class="hd">動く絵の上限</div>
+      <div class="note">変えた値は、次に絵を読み込むときから効きます。</div>
+      <div class="row"><span>動く絵のコマ数の上限</span><div class="ctl"><span class="num" style="width:112px;color:#9d9d9d;background:#f6f6f6;border-color:#e5e5e5">2048</span><span style="color:#9d9d9d">枚</span></div></div>
+      <div class="note">環境変数 AREKA_ANIMATED_IMAGE_MAX_FRAMES で決まっています</div>
+      <div class="row"><span>動く絵 1 枚の大きさの上限</span><div class="ctl"><span class="num" style="width:112px;color:#9d9d9d;background:#f6f6f6;border-color:#e5e5e5">67108864</span><span style="color:#9d9d9d">画素</span></div></div>
+      <div class="row"><span>動く絵全体の大きさの上限</span><div class="ctl"><span class="num" style="width:112px;color:#9d9d9d;background:#f6f6f6;border-color:#e5e5e5">268435456</span><span style="color:#9d9d9d">画素</span></div></div>
+      <div class="sec"><div class="hd">記録</div>
+       <div class="note">日数を減らすと、次の起動か翌日に古いログが消えます。</div>
+       <div class="row"><span>記録を残す日数</span><div class="ctl"><span class="num" style="width:112px;color:#9d9d9d;background:#f6f6f6;border-color:#e5e5e5">7</span><span style="color:#9d9d9d">日</span></div></div>
+      </div>
+     </div>
+    </div>
+   </div>
+   <div class="cap">知らせは題の帯のすぐ下に窓の幅いっぱいで出し、その分（48）と注の行（20）だけ窓を高く開く（636×352）。中身はスクロールしない。</div>
+  </div>
+ </div>
+</div>
+</section>
+
+<!-- ============ 3 文章の窓 ============ -->
+<section id="s3">
+<h2>3　文章の窓（バージョン情報・説明書）　今と案（どちらも 720×640 のまま）</h2>
+<div class="pair">
+ <div class="col">
+  <span class="tag">今：バージョン情報</span>
+  <div class="win" style="width:720px;height:640px">
+   <div class="tb">areka のバージョン情報<div class="btns"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div></div>
+   <div class="tabs"><div class="tab sel">バージョン情報</div><div class="tab">第三者のライセンス</div></div>
+   <div class="tbody" style="padding:12px">
+    <div style="display:flex;gap:12px;align-items:center;margin-bottom:12px"><span class="btn">報告の情報を写す</span><span>写しました</span></div>
+<pre>areka 0.3.0 (x64)
+https://github.com/ekicyou/areka
+
+MIT License
+
+Copyright (c) 2025 ekicyou
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+   </div>
+  </div>
+  <div class="cap">ボタンの行が文章の上に 44（ボタン 32＋間 12）。文章に使える高さは <b>500</b>。</div>
+ </div>
+ <div class="col">
+  <span class="tag new">案：バージョン情報</span>
+  <div class="win c" style="width:720px;height:640px">
+   <div class="tb">areka のバージョン情報<div class="btns"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div></div>
+   <div class="tabs"><div class="tab sel">バージョン情報</div><div class="tab">第三者のライセンス</div></div>
+   <div class="tbody" style="padding:12px 16px">
+<pre>areka 0.3.0 (x64)
+https://github.com/ekicyou/areka
+
+MIT License
+
+Copyright (c) 2025 ekicyou
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+   </div>
+   <div class="foot" style="height:33px;padding:0 16px;gap:8px;border-top:1px solid #e3e3e3"><span class="btn">報告の情報を写す</span><span>写しました</span></div>
+  </div>
+  <div class="cap">ボタンは下の端の行（高さ 32・上に線 1）へ移す。文章は窓の上から始まり、使える高さは <b>511</b>。文章の左右の余白は 16 で、設定の窓の題名の線と同じ。</div>
+ </div>
+</div>
+<div class="pair">
+ <div class="col">
+  <span class="tag">今：説明書</span>
+  <div class="win" style="width:720px;height:420px">
+   <div class="tb">えも？？ の説明書<div class="btns"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div></div>
+   <div class="tabs"><div class="tab sel">ゴースト</div><div class="tab">シェル</div><div class="tab">バルーン</div></div>
+   <div class="tbody md" style="padding:12px"><div class="sb"></div>
+    <h3>えも？？</h3>
+    <p>areka に最初から入っているゴーストです。右クリックのメニューから、ほかのゴーストに替えられます。</p>
+    <h4>できること</h4>
+    <ul><li>なでる・つつくと、表情を変えて話します。</li><li>1 時間ごとに、時刻を知らせます。</li><li>メニューの「設定…」で、表示倍率を変えられます。</li></ul>
+    <h4>シェルの作者</h4>
+    <p>TH 様。配布物への同梱は、作者の許しを得ています。</p>
+   </div>
+   <div class="foot" style="height:56px;padding:12px;gap:12px"><span class="combo" style="width:86px">100%</span><span>readme.md　UTF-8</span></div>
+  </div>
+  <div class="cap">（窓は 720×640。絵は高さ 420 に切ってある）下の端の行は <b>56</b>（余白 12＋選択欄 32＋余白 12）。</div>
+ </div>
+ <div class="col">
+  <span class="tag new">案：説明書</span>
+  <div class="win c" style="width:720px;height:420px">
+   <div class="tb">えも？？ の説明書<div class="btns"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div></div>
+   <div class="tabs"><div class="tab sel">ゴースト</div><div class="tab">シェル</div><div class="tab">バルーン</div></div>
+   <div class="tbody md" style="padding:12px 16px"><div class="sb"></div>
+    <h3>えも？？</h3>
+    <p>areka に最初から入っているゴーストです。右クリックのメニューから、ほかのゴーストに替えられます。</p>
+    <h4>できること</h4>
+    <ul><li>なでる・つつくと、表情を変えて話します。</li><li>1 時間ごとに、時刻を知らせます。</li><li>メニューの「設定…」で、表示倍率を変えられます。</li></ul>
+    <h4>シェルの作者</h4>
+    <p>TH 様。配布物への同梱は、作者の許しを得ています。</p>
+   </div>
+   <div class="foot" style="height:33px;padding:0 16px;gap:8px;border-top:1px solid #e3e3e3"><span class="combo" style="width:80px">100%</span><span>readme.md　UTF-8</span></div>
+  </div>
+  <div class="cap">下の端の行は <b>33</b>（線 1＋行 32・選択欄 24）。文章に使える高さが 23 増える。文章の字の大きさと行の間は変えない。タブの見出しの高さ 32 も変えない。</div>
+ </div>
+</div>
+</section>
+
+<!-- ============ 4 後の段 ============ -->
+<section id="s4">
+<h2>4　項目が増えた後（settings-map の段 3）と、暗いテーマ</h2>
+<div class="pair">
+ <div class="col">
+  <span class="tag new">案：段 3「会話」（7 ページ・680×420）</span>
+  <div class="win new c" style="width:680px;height:420px">
+   <div class="tb">設定<div class="btns"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div></div>
+   <div class="body">
+    <div class="pane" style="width:172px"><div class="ni">このゴースト</div><div class="ni">見た目</div><div class="ni sel">会話</div><div class="ni">起動と常駐</div><div class="ni">更新</div><div class="ni">通信とプライバシー</div><div class="ni">詳しい設定</div></div>
+    <div class="cont">
+     <div class="hd">話の進み方</div>
+     <div class="row"><span>文字の出る速さ</span><div class="ctl"><div class="sl" style="width:128px"><b style="width:52px"></b><u style="left:52px"></u></div><span>50 ミリ秒</span></div></div>
+     <div class="row"><span>話し終えてから閉じるまでの時間</span><div class="ctl"><span class="num" style="width:112px">30</span>秒</div></div>
+     <div class="row"><span>選択肢を閉じるまでの時間</span><div class="ctl"><span class="num" style="width:112px">30</span>秒</div></div>
+     <div class="row"><span>クリックを待つ時間</span><div class="ctl"><span class="num" style="width:112px">60</span>秒</div></div>
+     <div class="sec"><div class="hd">あなたのこと</div>
+      <div class="row"><span>名前</span><div class="ctl"><span class="txt wide">まゆら</span></div></div>
+      <div class="row"><span>呼ばれ方</span><div class="ctl"><span class="txt wide">マスター</span></div></div>
+      <div class="row"><span>誕生日</span><div class="ctl"><span class="combo" style="width:144px">2000/04/01</span></div></div>
+      <div class="row"><span>性別</span><div class="ctl"><span class="combo" style="width:112px">答えない</span></div></div>
+     </div>
+    </div>
+   </div>
+  </div>
+  <div class="cap">見出し 2・行 8 のページ。中身の高さは 340。左の欄は、いちばん長い名前「通信とプライバシー」が入る <b>172</b>。<br>部品の種類はこの絵の仮の当てはめ。項目を足す spec が決める。</div>
+ </div>
+ <div class="col">
+  <span class="tag new">案：段 3「起動と常駐」</span>
+  <div class="win new c" style="width:680px;height:420px">
+   <div class="tb">設定<div class="btns"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div></div>
+   <div class="body">
+    <div class="pane" style="width:172px"><div class="ni">このゴースト</div><div class="ni">見た目</div><div class="ni">会話</div><div class="ni sel">起動と常駐</div><div class="ni">更新</div><div class="ni">通信とプライバシー</div><div class="ni">詳しい設定</div></div>
+    <div class="cont">
+     <div class="hd">起動するとき</div>
+     <div class="row"><span>起動するゴースト</span><div class="ctl"><span class="combo" style="width:128px">前回と同じ</span></div></div>
+     <div class="row"><span>起動したときはほかの窓の後ろに出す</span><div class="ctl"><span class="sw"><i></i>切</span></div></div>
+     <div class="sec"><div class="hd">ゴーストの出し方</div>
+      <div class="row"><span>交代モード</span><div class="ctl"><span class="sw on"><i></i>入</span></div></div>
+     </div>
+     <div class="sec"><div class="hd">ほかのアプリを使う間</div>
+      <div class="row"><span>全画面のアプリを使う間は隠す</span><div class="ctl"><span class="sw on"><i></i>入</span></div></div>
+      <div class="row"><span>すべての仮想デスクトップに出す</span><div class="ctl"><span class="sw"><i></i>切</span></div></div>
+     </div>
+    </div>
+   </div>
+  </div>
+  <div class="cap">種類の違う部品（選択欄・スイッチ）が混ざっても、右の列の左の線がそろう。17 文字の題名も 1 行に収まる。</div>
+ </div>
+</div>
+<div class="pair">
+ <div class="col">
+  <span class="tag new">案：段 3「このゴースト」（見出し 3）</span>
+  <div class="win new c" style="width:680px;height:420px">
+   <div class="tb">設定<div class="btns"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div></div>
+   <div class="body">
+    <div class="pane" style="width:172px"><div class="ni sel">このゴースト</div><div class="ni">見た目</div><div class="ni">会話</div><div class="ni">起動と常駐</div><div class="ni">更新</div><div class="ni">通信とプライバシー</div><div class="ni">詳しい設定</div></div>
+    <div class="cont">
+     <div class="row"><span>表示中のゴースト</span><div class="ctl"><span class="combo wide">窓際のぱすたさん</span></div></div>
+     <div class="sec"><div class="hd">大きさ</div>
+      <div class="row"><span>表示倍率</span><div class="ctl"><div class="sl" style="width:128px"><b style="width:26px"></b><u style="left:26px"></u></div><span class="combo" style="width:88px">100%</span></div></div>
+      <div class="row"><span>バルーンも連携する</span><div class="ctl"><span class="sw on"><i></i>入</span></div></div>
+     </div>
+     <div class="sec"><div class="hd">置き方</div>
+      <div class="row"><span>いつも手前に出す</span><div class="ctl"><span class="sw"><i></i>切</span></div></div>
+      <div class="row"><span>話すときに手前に出る</span><div class="ctl"><span class="sw on"><i></i>入</span></div></div>
+      <div class="row"><span>好きな高さに置けるようにする</span><div class="ctl"><span class="sw"><i></i>切</span></div></div>
+     </div>
+     <div class="sec"><div class="hd">音</div>
+      <div class="row"><span>音を鳴らす</span><div class="ctl"><span class="sw on"><i></i>入</span></div></div>
+      <div class="row"><span>音の大きさ</span><div class="ctl"><div class="sl" style="width:128px"><b style="width:90px"></b><u style="left:90px"></u></div><span>70%</span></div></div>
+     </div>
+    </div>
+   </div>
+  </div>
+  <div class="cap">段 3 でいちばん長いページ（見出し 3・行 8）。中身の高さは 388 で、窓はこれに合わせて <b>680×420</b> で開く。7 ページのどれもスクロールしない。</div>
+ </div>
+ <div class="col">
+  <span class="tag new">案：暗いテーマ（今の 2 ページ）</span>
+  <div class="win new c dark" style="width:636px;height:284px">
+   <div class="tb">設定<div class="btns"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div></div>
+   <div class="body">
+    <div class="pane" style="width:128px"><div class="ni">このゴースト</div><div class="ni sel">詳しい設定</div></div>
+    <div class="cont">
+     <div class="hd">動く絵の上限</div>
+     <div class="note">変えた値は、次に絵を読み込むときから効きます。</div>
+     <div class="row"><span>動く絵のコマ数の上限</span><div class="ctl"><span class="num" style="width:112px">1024</span>枚</div></div>
+     <div class="row"><span>動く絵 1 枚の大きさの上限</span><div class="ctl"><span class="num" style="width:112px">67108864</span>画素</div></div>
+     <div class="row"><span>動く絵全体の大きさの上限</span><div class="ctl"><span class="num" style="width:112px">268435456</span>画素</div></div>
+     <div class="sec"><div class="hd">記録</div>
+      <div class="note">日数を減らすと、次の起動か翌日に古いログが消えます。</div>
+      <div class="row"><span>記録を残す日数</span><div class="ctl"><span class="num" style="width:112px">7</span>日</div></div>
+     </div>
+    </div>
+   </div>
+  </div>
+  <div class="cap">色は WinUI のテーマの色だけを使う。自分で決めた色と透かしは使わないので、暗いテーマとハイコントラストでも標準の部品と同じ見え方になる。</div>
+ </div>
+</div>
+</section>
+
+<!-- ============ 5 後の画面 ============ -->
+<section id="s5">
+<h2>5　これから作る画面に同じ決まりを当てた例（形と文言は、それぞれの spec が決める）</h2>
+<div class="pair" style="gap:48px">
+ <div class="col" style="width:420px">
+  <span class="tag new">入力の吹き出し（balloon-communicatebox）</span>
+  <div class="fly c" style="width:320px;padding:8px;display:flex;gap:8px;align-items:center"><span class="txt" style="flex:1;color:#767676">話しかける…</span><span class="btn">送る</span></div>
+  <div class="cap">欄とボタンを 1 行。外側の余白 8・間 8・部品の高さ 24。ぱすたのバルーンが決めている欄の高さ 24 と同じ。</div>
+  <div style="height:20px"></div>
+  <span class="tag new">入力の箱（inputbox-user-input・案内の文つき）</span>
+  <div class="fly c" style="width:320px;padding:8px">
+   <div style="padding:2px 0 6px">合言葉を入れてください</div>
+   <div style="display:flex;gap:8px;align-items:center"><span class="txt" style="flex:1">ひらけごま</span><span class="btn acc">OK</span><span class="btn">閉じる</span></div>
+  </div>
+  <div class="cap">案内の文が要るときだけ、上に 1 行。日付・時刻・つまみの種類も、同じ行に部品を入れ替えるだけ。</div>
+  <div style="height:20px"></div>
+  <span class="tag new">ツールチップ（shell-tooltip・balloon-link-hover）</span><br>
+  <span class="tip">頭をなでる</span>　<span class="tip">https://example.com/</span>
+  <div class="cap">WinUI の標準のツールチップのまま。余白を足さない。</div>
+ </div>
+ <div class="col" style="width:440px">
+  <span class="tag new">同意の窓（script-impact-tiers）</span>
+  <div class="win c" style="width:400px">
+   <div class="tb">areka<div class="btns"><span>&#xE8BB;</span></div></div>
+   <div style="background:#fbfbfb;padding:12px 16px">
+    <div>「えも？？」が、次のファイルを書き換えようとしています。</div>
+    <div style="padding:4px 0 12px">C:\Users\user\Documents\memo.txt</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end"><span class="btn acc" style="min-width:80px;justify-content:center">許可する</span><span class="btn" style="min-width:80px;justify-content:center">許可しない</span></div>
+   </div>
+  </div>
+  <div class="cap">文とボタンだけ。外側の余白は 16 と 12、ボタンは高さ 24・幅 80 以上・間 8・右寄せ。</div>
+  <div style="height:20px"></div>
+  <span class="tag new">寸法の表（抜き書き）</span>
+  <table class="dim">
+   <tr><th>名前</th><th>値</th></tr>
+   <tr><td>行の高さの下限</td><td>32</td></tr>
+   <tr><td>部品の高さ（選択欄・入力欄・ボタン）</td><td>24</td></tr>
+   <tr><td>部品の列の幅</td><td>224</td></tr>
+   <tr><td>題名と部品の間 / 部品どうしの間</td><td>12 / 8</td></tr>
+   <tr><td>外側の余白（左右 / 上下）</td><td>16 / 12</td></tr>
+   <tr><td>見出しの間 / 見出しの高さ</td><td>12 / 24</td></tr>
+   <tr><td>字（本文・見出し / 注）</td><td>14 / 12</td></tr>
+   <tr><td>メニューの行の送り（popup-menu-redesign）</td><td>約 32</td></tr>
+  </table>
+ </div>
+ <div class="col" style="width:520px">
+  <span class="tag new">バックログの窓（backlog-viewer）</span>
+  <div class="win c" style="width:520px;height:330px">
+   <div class="tb">えも？？ のバックログ<div class="btns"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div></div>
+   <div class="tbody" style="padding:4px 0"><div class="sb" style="height:90px"></div>
+    <div class="lrow"><div class="face"></div><div class="who">えも</div><div class="say">おはよう。今日はいい天気だね。</div></div>
+    <div class="lrow"><div class="face k"></div><div class="who">ことね</div><div class="say">洗濯物を干すなら、午前のうちがいいですよ。</div></div>
+    <div class="lrow sel"><div class="face"></div><div class="who">えも</div><div class="say">そういえば、設定の窓が小さくなったんだって。<br>行が詰まって、目が動かなくて済むらしいよ。</div></div>
+    <div class="lrow"><div class="face k"></div><div class="who">ことね</div><div class="say">それは助かりますね。</div></div>
+    <div class="lrow"><div class="face"></div><div class="who">えも</div><div class="say">3 時になったよ。おやつにしよう。</div></div>
+    <div class="lrow"><div class="face k"></div><div class="who">ことね</div><div class="say">お茶を入れてきます。</div></div>
+   </div>
+   <div class="foot" style="height:33px;padding:0 16px;gap:8px;border-top:1px solid #e3e3e3"><span class="combo" style="width:104px">新しい順</span><span>6 件</span></div>
+  </div>
+  <div class="cap">1 行＝顔 32＋話者＋台詞。行の上下の余白 4（行の高さの下限 40）、左右 16、顔と文の間 8。台詞の行の間は詰めない。操作する物は文章の窓と同じ下の端の行に置く。</div>
+ </div>
+</div>
+</section>
+
+<script>
+// 絵を 1 節ずつ撮るための切り替え（#s1〜#s5）。印が無ければ全部を出す。
+var h = location.hash.slice(1);
+if (h) {
+  document.querySelectorAll('section').forEach(function (s) { if (s.id !== h) s.style.display = 'none'; });
+  var w = { s1: 1450, s2: 1450, s3: 1540, s4: 1450, s5: 1560 }[h];
+  if (w) document.body.style.width = w + 'px';
+  document.getElementById('lead').style.display = 'none';
+  document.getElementById('top').style.display = 'none';
+}
+</script>
+</body>
+</html>

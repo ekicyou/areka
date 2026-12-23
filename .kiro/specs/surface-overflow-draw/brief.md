@@ -74,3 +74,12 @@ areka は、止まっている絵が収まる大きさ（外形）で窓と描�
 - 後から当てた値（位置・倍率・回転など）で外形の外へ出た分は、今は描かない。外形・窓の大きさ・書き出しの絵の大きさも、値では変わらない（`completed/element-transform-draw/requirements.md` の 10.8・13.4）。当たりの絵も外形の大きさのまま。
 - `--scaling` を書いた element定義は、拡大縮小した後の大きさで外形に数える。
 - `reduce` の絵が画面の外へ出きると、下の絵を消さなくなる（静的な位置で置いたときと同じ）。論点: 余白を足して外側も描くようになったとき、どこまで出たら「描いていない」とするか。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+
+- 前提の変化: Upstream の `window-snap`・`shell-balloon-scale-setting` はどちらも着地した。働きの上で待つものは無い。
+- 立つ大きさを読む所が増えた: 画面の矩形やほかのアプリの窓に座る計算（`crates/areka-placement/src/follow/{osuwari_seat, osuwari_geometry}.rs`・`crates/areka-runtime/src/frame/osuwari_follow.rs`）と、時間つきの窓の指令（同じフォルダの `timed_move.rs`）。どれも「立つ矩形」の側で読む。Desired Outcome の「余白が在っても無くても同じ」に、座る位置を足す。
+- 触るファイル: 上のほかは Current State のとおり。`mount.rs` は 373 行・`plan_extent.rs` は 264 行・`window_move.rs` は 933 行（足す分は別のファイルへ）。
+- 先に要るもの: 無し。ただし決めること 1 の「シェルの定義から動きの幅を見積もる」は `keyframe-definition` の型を読む。余白の値を外から受ける口だけをこの spec で作り、見積もりを `element-keyframe-motion` に置けば、2 本は同時に設計できる。どちらに置くかを要件の段で決める。
+- 規模: 18〜24 タスク。優先度の区分: A。要件定義のモデル: Opus。
+- 古くなった記述: Upstream の「どちらも着地してから始める」と、Current State の行の番号・「約 40」。
