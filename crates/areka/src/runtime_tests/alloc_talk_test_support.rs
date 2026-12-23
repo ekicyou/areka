@@ -648,7 +648,7 @@ impl TalkRig {
             }
         };
         if !direct {
-            self.pace("SHIORI の呼び出し", true, |rig| {
+            self.pace("SHIORI の呼び出し", !self.piled_shiori_talks, |rig| {
                 rig.shiori_calls() > calls
             });
             // 呼び出しの数は応答より先に進む。kanade がその捌き（続く往復とトークの頼みまで）を
