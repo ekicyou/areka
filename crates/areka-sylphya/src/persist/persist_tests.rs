@@ -36,6 +36,7 @@ fn all_families() -> Vec<PersistKey> {
         PersistKey::DisplayZoom,
         PersistKey::BalloonSync,
         PersistKey::BalloonOffsetZoom { scope: 1 },
+        PersistKey::LogKeepDays,
     ]
 }
 
@@ -85,6 +86,7 @@ fn canonical_key_exact_strings() {
         "areka.scaling.shell",
         "areka.scaling.balloonsync",
         "areka.balloon.offset.scope(1).scaling",
+        "areka.log.keepdays",
     ];
     let names: Vec<String> = all_families()
         .into_iter()
@@ -449,4 +451,159 @@ fn removing_from_a_layer_without_a_file_creates_nothing() {
         PersistOutcome::Saved
     );
     assert!(!tmp.child("areka").exists());
+}
+
+/// 同じ場面で、`load_scope` が `loaded` を返し、`try_load_scope` が `readable` のときだけ同じ中身を返す。
+fn check_try_load(
+    backend: &Arc<dyn StoreBackend>,
+    roots: &ScopeRoots,
+    before_each: impl Fn(),
+    loaded: &[(PersistKey, String)],
+    readable: bool,
+) {
+    before_each();
+    assert_eq!(load_scope(PersistScope::Ghost, roots, backend), loaded);
+    before_each();
+    assert_eq!(
+        try_load_scope(PersistScope::Ghost, roots, backend),
+        readable.then(|| loaded.to_vec())
+    );
+}
+
+const LEGACY_BOOT: &str = "format-version = 1\n[boot]\ncount = \"7\"\n";
+
+fn boot(count: &str) -> Vec<(PersistKey, String)> {
+    vec![(PersistKey::BootCount, count.to_owned())]
+}
+
+#[test]
+fn try_load_reads_a_missing_an_empty_and_a_filled_memory() {
+    let (mem, backend) = mem();
+    let roots = ghost_roots("try-readable");
+    let root = roots.ghost.clone().unwrap();
+    check_try_load(&backend, &roots, || {}, &[], true);
+    drop(mem.hold_writer(&root));
+    check_try_load(&backend, &roots, || {}, &[], true);
+    save_scope(PersistScope::Ghost, &roots, &backend, boot("4"));
+    check_try_load(&backend, &roots, || {}, &boot("4"), true);
+    save_scope(
+        PersistScope::Ghost,
+        &roots,
+        &backend,
+        vec![(PersistKey::LastRunning, String::new())],
+    );
+    check_try_load(&backend, &roots, || {}, &boot("4"), true);
+}
+
+#[test]
+fn try_load_tells_a_memory_without_a_root_from_an_empty_one() {
+    let (_mem, backend) = mem();
+    check_try_load(&backend, &ScopeRoots::default(), || {}, &[], false);
+}
+
+#[test]
+fn try_load_tells_an_unusable_or_broken_memory_file() {
+    let (mem, backend) = mem();
+    let roots = ghost_roots("try-unusable");
+    mem.mark_unusable(roots.ghost.as_ref().unwrap());
+    check_try_load(&backend, &roots, || {}, &[], false);
+
+    let tmp = TempPath::under_target("sylphya-persist-try-broken");
+    let roots = ScopeRoots {
+        ghost: Some(tmp.path().to_path_buf()),
+        ..ScopeRoots::default()
+    };
+    std::fs::create_dir_all(tmp.path()).unwrap();
+    std::fs::write(
+        tmp.child("sylphya.sqlite"),
+        "SQLite でない中身。".repeat(100),
+    )
+    .unwrap();
+    let backend: Arc<dyn StoreBackend> = crate::store::FsBackend::with_manual_clock();
+    check_try_load(&backend, &roots, || {}, &[], false);
+}
+
+#[test]
+fn try_load_tells_a_memory_whose_lock_is_never_released() {
+    let (mem, backend) = mem();
+    let roots = ghost_roots("try-busy");
+    save_scope(PersistScope::Ghost, &roots, &backend, boot("4"));
+    let crate::store::Located::Uri(uri) = mem
+        .locate(
+            roots.ghost.as_ref().unwrap(),
+            crate::store::Access::ReadWrite,
+        )
+        .unwrap()
+    else {
+        panic!("書いた後の層は在るはず");
+    };
+    let locker = rusqlite::Connection::open(uri).unwrap();
+    locker.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    check_try_load(&backend, &roots, || {}, &[], false);
+    locker.execute_batch("COMMIT").unwrap();
+    check_try_load(&backend, &roots, || {}, &boot("4"), true);
+}
+
+#[test]
+fn try_load_tells_a_postponed_legacy_import() {
+    let (mem, backend) = mem();
+    let roots = ghost_roots("try-postponed");
+    let root = roots.ghost.clone().unwrap();
+    mem.plant_legacy(&root, LEGACY_BOOT);
+    let hooked: Arc<dyn StoreBackend> = Arc::new(crate::guardian::wait_tests::Hooked {
+        inner: mem.clone(),
+        volatile_uri: None,
+        panic_on_write: false,
+        fail_ensure_dir: true,
+    });
+    check_try_load(&hooked, &roots, || {}, &boot("7"), false);
+    assert_eq!(
+        mem.locate(&root, crate::store::Access::ReadWrite).unwrap(),
+        crate::store::Located::Missing,
+        "後回しの後も記憶のファイルは無い"
+    );
+
+    check_try_load(
+        &backend,
+        &roots,
+        || mem.fail_next_write(),
+        &boot("7"),
+        false,
+    );
+    check_try_load(&backend, &roots, || {}, &boot("7"), true);
+}
+
+#[test]
+fn try_load_tells_a_legacy_import_postponed_by_another_writer() {
+    let tmp = TempPath::under_target("sylphya-persist-try-import-busy");
+    let roots = ScopeRoots {
+        ghost: Some(tmp.path().to_path_buf()),
+        ..ScopeRoots::default()
+    };
+    let backend: Arc<dyn StoreBackend> = crate::store::FsBackend::with_manual_clock();
+    let shell = (PersistKey::LastShell, "master".to_owned());
+    save_scope(PersistScope::Ghost, &roots, &backend, vec![shell.clone()]);
+    std::fs::write(tmp.child("sylphya.toml"), LEGACY_BOOT).unwrap();
+    let loaded = sorted([boot("7"), vec![shell]].concat());
+
+    let writer = rusqlite::Connection::open(tmp.child("sylphya.sqlite")).unwrap();
+    writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+    check_try_load(&backend, &roots, || {}, &loaded, false);
+    drop(writer);
+    check_try_load(&backend, &roots, || {}, &loaded, true);
+}
+
+#[test]
+fn try_load_with_an_unusable_legacy_file_depends_on_the_new_file() {
+    let (mem, backend) = mem();
+    let roots = ghost_roots("try-legacy-unusable");
+    let root = roots.ghost.clone().unwrap();
+    mem.plant_legacy(&root, "format-version = [");
+    check_try_load(&backend, &roots, || {}, &[], false);
+
+    let roots = ghost_roots("try-legacy-unusable-beside-new");
+    let root = roots.ghost.clone().unwrap();
+    save_scope(PersistScope::Ghost, &roots, &backend, boot("4"));
+    mem.plant_legacy(&root, "format-version = [");
+    check_try_load(&backend, &roots, || {}, &boot("4"), true);
 }

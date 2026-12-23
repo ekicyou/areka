@@ -117,7 +117,7 @@ fn main() -> Result<()> {
     use areka_session::{
         alert,
         boot_config::{self, default_app_profile_dir, default_helper_dir},
-        boot_request, boot_resolve, exit_wait, ghost_session, log_history, readonly,
+        boot_request, boot_resolve, exit_wait, ghost_session, log_file, log_history, readonly,
         session_mark::{Teardown, settle_session_mark},
         write_failure,
     };
@@ -134,12 +134,14 @@ fn main() -> Result<()> {
     }
     // `--offline-dump` は書き出しだけ走らせ、その終了コードで終える（役目の登録・起動の解決・MCP・窓より前）。
     if let Some(req) = &opts.offline {
+        log_file::discard();
         std::process::exit(offline_dump::run(req));
     }
     // 起動の依頼の持ち物（`--install` と exe の隣の initial_install.nar）は早い戻りの後に作る。
     let mut startup_install = install::startup::StartupInstall::new(opts.install);
     // 読み取りだけかを 1 度だけ立てる（置き場の形と受け口が決まる前）。
     readonly::engage(opts.readonly);
+    log_file::start();
     if opts.modules == boot_request::ModulePolicy::Skip {
         tracing::info!(
             event = "shiori_skipped",

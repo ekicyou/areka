@@ -69,11 +69,11 @@ pub enum SylphyaMsg {
         /// 書込値。
         value: String,
     },
-    /// 永続 put（typed 4 key 族・write-through・fire-and-forget。失敗は受け口へ届く）。
+    /// 永続 put（typed 永続 key 族・write-through・fire-and-forget。失敗は受け口へ届く）。
     PersistPut {
         /// 永続スコープ（層別）。
         scope: PersistScope,
-        /// typed 4 key 族 `(key, 値)`。
+        /// typed 永続 key 族 `(key, 値)`。
         entries: Vec<(PersistKey, String)>,
     },
     /// 永続の鍵を消す（記憶から・fire-and-forget。失敗は受け口へ届く）。
@@ -208,7 +208,7 @@ pub enum Effect {
     PersistSave {
         /// スコープ。
         scope: PersistScope,
-        /// typed 4 key 族 `(key, 値)`。
+        /// typed 永続 key 族 `(key, 値)`。
         entries: Vec<(PersistKey, String)>,
     },
     /// 永続の鍵を消す（記憶の側）。番人が型つきの鍵を正規名にして列へ入れる。

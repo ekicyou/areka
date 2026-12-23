@@ -117,6 +117,7 @@ fn remembered_text_covers_every_key() {
         (PersistKey::AnimatedImageMaxTotalPixels, "動く絵の上限"),
         (PersistKey::BootCount, "ゴーストのプロパティ"),
         (PersistKey::VanishCount, "ゴーストのプロパティ"),
+        (PersistKey::LogKeepDays, "記録を残す日数"),
     ];
     for (key, word) in cases {
         let f = failure(vec![key], PersistFailureCause::NoRoot);

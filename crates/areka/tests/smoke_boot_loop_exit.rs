@@ -9,7 +9,7 @@
 //!   構成（2 スコープ×キャラ窓＋バルーン窓）で完走し **exit 0**（argv 起動の見え方）。
 //! - **② 根方向**（argv なし・`AREKA_ROOT` に検体の根）: 根の下の 1 体を `route=Only` で、
 //!   同梱バルーンを `route=Companion` で決め、本物のゴースト窓で完走し **exit 0**。
-//! - **③ 0 体方向**（argv なし・空の一時の根）: 「ゴーストが見つかりません」の告知（`error!`）を
+//! - **③ 0 体方向**（ゴーストの指定なし・空の一時の根）: 「ゴーストが見つかりません」の告知（`error!`）を
 //!   残し、本物の窓を開かずに **非 0** で終わる（窓 0 で居座らない）。
 //! - **④ 失敗方向**（SHIORI を `loadu` が偽を返す検証用 DLL にした emo2 の複製）: 告知の記録を
 //!   1 件残して **非 0** で終わる。
@@ -36,6 +36,7 @@
 //!   `route=Memory` へ変わりうる）。複製は取得のたびに新品なので、何度重ねても ② は `route=Companion`。
 
 use real_run_kit::{Ended, EndedBy, Launch, RealRun};
+use std::path::Path;
 use std::process::ExitStatus;
 use std::time::Duration;
 use temp_path_kit::TempPath;
@@ -135,6 +136,19 @@ fn run_to_exit(spec: RealRun) -> (Ended, String) {
     (ended, run.output())
 }
 
+/// ログのフォルダの全部のファイルの中身を、名前の順につなぐ（走りが日付をまたぐと 2 つになる）。
+fn log_file_text(logs: &Path) -> String {
+    let mut files: Vec<_> = std::fs::read_dir(logs)
+        .unwrap_or_else(|e| panic!("ログのフォルダ {}: {e}", logs.display()))
+        .map(|entry| entry.expect("一覧の 1 件").path())
+        .collect();
+    files.sort();
+    files
+        .iter()
+        .map(|file| std::fs::read_to_string(file).expect("ログのファイルは UTF-8"))
+        .collect()
+}
+
 fn emo2_sample() -> Launch {
     Launch::Sample {
         name: "emo2".into(),
@@ -193,12 +207,18 @@ fn root_direction_resolves_only_ghost_and_companion_balloon() {
     assert_real_windows_and_exit_zero(status, &all);
 }
 
-/// ③ 0 体方向: argv なし・空の一時の根。「ゴーストが見つかりません」の告知を残し、
+/// ③ 0 体方向: ゴーストの指定なし・空の一時の根。「ゴーストが見つかりません」の告知を残し、
 /// 本物の窓を開かずに **非 0** で終わる（モニタの有無によらない＝窓を開く前に止まる）。
+/// ログのファイルには、起動オプションを読んだ時の行から告知の行までが残る。
 #[test]
 fn empty_root_direction_alerts_ghost_missing_and_exits_nonzero() {
-    let (ended, all) = run_to_exit(smoke().launch(Launch::Empty));
-    let status = ended.status;
+    // 知らない起動オプションの記録は、書き先が決まるより前に出る。
+    let mut run = smoke()
+        .launch(Launch::Empty)
+        .arg("--no-such-option")
+        .spawn();
+    let status = run.wait_exit().status;
+    let all = run.output();
 
     assert!(
         !status.success(),
@@ -212,6 +232,14 @@ fn empty_root_direction_alerts_ghost_missing_and_exits_nonzero() {
     assert!(
         !all.contains(REAL_WINDOWS),
         "ゴースト 0 体で本物のゴースト窓が開くのは契約外。\n--- child output ---\n{all}"
+    );
+    let log = log_file_text(&run.run_dir().join("profile").join("logs"));
+    let first = log.find("startup_option_unknown");
+    let failure = log.find("ゴーストが見つかりません");
+    assert!(
+        first.is_some() && failure.is_some() && first < failure,
+        "ログのファイルに、起動のはじめの行と失敗の行がこの順で残るべき。\
+         \n--- log file ---\n{log}\n--- child output ---\n{all}"
     );
 }
 

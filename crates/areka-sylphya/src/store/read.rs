@@ -39,6 +39,19 @@ pub(super) fn alias(layer: PersistScope) -> &'static str {
 /// 錠に当たった（巻き戻して外した）。
 struct Busy;
 
+/// 読むために付けた層。
+struct Attachment {
+    /// 表の在る層。
+    with_table: Vec<PersistScope>,
+    /// 付けた全部の層。
+    attached: Vec<PersistScope>,
+    /// どの層も、付けられたか、記憶のファイルがまだ無いだけか。
+    complete: bool,
+}
+
+/// 控えの DB を付けられなかった（記録した）。
+struct HeldUnavailable;
+
 fn sql_error(e: rusqlite::Error, what: &str) -> Result<(), Busy> {
     if let rusqlite::Error::SqliteFailure(failure, _) = &e
         && matches!(
@@ -91,7 +104,14 @@ impl Store {
     /// 1 つの層のファイルの全部の（鍵, 値）（鍵の順）。
     pub(crate) fn read_layer(&mut self, layer: PersistScope) -> Vec<(String, String)> {
         self.retry(alias(layer), |s| s.read_whole(layer))
+            .map(|(whole, _)| whole)
             .unwrap_or_default()
+    }
+
+    /// [`Store::read_layer`] と同じ中身。全部を読めなければ `None`。
+    pub(crate) fn try_read_layer(&mut self, layer: PersistScope) -> Option<Vec<(String, String)>> {
+        self.retry(alias(layer), |s| s.read_whole(layer))
+            .and_then(|(whole, complete)| complete.then_some(whole))
     }
 
     /// 錠に当たったら置き場の口の時計で取り直し、期限を越えたら error を残して `None`。
@@ -118,15 +138,14 @@ impl Store {
         }
     }
 
-    /// `layers` のうち置き場とファイルの在る層を付ける。返すのは（表の在る層, 付けた全部）。
-    fn attach(
-        &mut self,
-        layers: &[PersistScope],
-    ) -> Result<(Vec<PersistScope>, Vec<PersistScope>), Busy> {
+    /// `layers` のうち置き場とファイルの在る層を付ける。
+    fn attach(&mut self, layers: &[PersistScope]) -> Result<Attachment, Busy> {
         let mut with_table = Vec::new();
         let mut attached = Vec::new();
+        let mut complete = true;
         for &layer in layers {
             let Some(root) = self.roots.root_of(layer).cloned() else {
+                complete = false;
                 continue;
             };
             match self.open_imported(layer, &root, false) {
@@ -140,10 +159,21 @@ impl Store {
                     self.detach(&attached);
                     return Err(Busy);
                 }
-                _ => {}
+                Opened::Missing => {}
+                Opened::NeedsUpgrade
+                | Opened::NeedsRecovery
+                | Opened::Unusable(_)
+                | Opened::LegacyUnusable { .. }
+                | Opened::Io(_) => complete = false,
             }
+            // 取り込みを後回しにした層は、付いたか無いかのどちらかに見える。
+            complete &= self.pending_layer(layer).is_none();
         }
-        Ok((with_table, attached))
+        Ok(Attachment {
+            with_table,
+            attached,
+            complete,
+        })
     }
 
     fn detach(&self, layers: &[PersistScope]) {
@@ -152,30 +182,36 @@ impl Store {
         }
     }
 
-    /// 控える範囲の中の層の置き場（控えの DB を付けた後）。付けられなければ記録して `None`。
-    fn held_root_of(&mut self, layer: PersistScope) -> Option<String> {
-        let root = self.roots.root_of(layer)?.clone();
+    /// 控える範囲の中の層の置き場（控えの DB を付けた後）。範囲の外なら `None`。
+    fn held_root_of(&mut self, layer: PersistScope) -> Result<Option<String>, HeldUnavailable> {
+        let Some(root) = self.roots.root_of(layer).cloned() else {
+            return Ok(None);
+        };
         if !self.backend.withholds(&root) {
-            return None;
+            return Ok(None);
         }
         match self.ensure_held() {
-            Ok(()) => Some(held_root(&root)),
+            Ok(()) => Ok(Some(held_root(&root))),
             Err(e) => {
                 tracing::error!(target: LOG_TARGET, error = %e, "held db could not be attached; reading the files only");
-                None
+                Err(HeldUnavailable)
             }
         }
     }
 
     fn read_file(&mut self, key: &str, layers: &[PersistScope]) -> Result<Option<String>, Busy> {
-        let (with_table, attached) = self.attach(layers)?;
+        let Attachment {
+            with_table,
+            attached,
+            ..
+        } = self.attach(layers)?;
         let mut params = vec![key.to_owned()];
         let mut parts = Vec::new();
         let mut held_roots = Vec::new();
         for &l in layers {
             let (o, a) = (layer_order(l), alias(l));
             let file = with_table.contains(&l);
-            let held = self.held_root_of(l);
+            let held = self.held_root_of(l).unwrap_or(None);
             if let Some(root) = &held {
                 params.push(root.clone());
                 let n = params.len();
@@ -274,8 +310,13 @@ impl Store {
         }
     }
 
-    fn read_whole(&mut self, layer: PersistScope) -> Result<Vec<(String, String)>, Busy> {
-        let (with_table, attached) = self.attach(std::slice::from_ref(&layer))?;
+    /// 1 つの層の全部の（鍵, 値）と、全部を読めたか。
+    fn read_whole(&mut self, layer: PersistScope) -> Result<(Vec<(String, String)>, bool), Busy> {
+        let Attachment {
+            with_table,
+            attached,
+            mut complete,
+        } = self.attach(std::slice::from_ref(&layer))?;
         let found = if with_table.is_empty() {
             Ok(Vec::new())
         } else {
@@ -285,13 +326,20 @@ impl Store {
                     .collect::<rusqlite::Result<Vec<_>>>()
             }) {
                 Ok(pairs) => Ok(pairs),
-                Err(e) => sql_error(e, alias(layer)).map(|()| Vec::new()),
+                Err(e) => {
+                    complete = false;
+                    sql_error(e, alias(layer)).map(|()| Vec::new())
+                }
             }
         };
         self.detach(&attached);
         let mut whole: std::collections::BTreeMap<String, String> = found?.into_iter().collect();
         let mut held_keys = std::collections::BTreeSet::new();
-        if let Some(root) = self.held_root_of(layer) {
+        let held_root = self.held_root_of(layer).unwrap_or_else(|HeldUnavailable| {
+            complete = false;
+            None
+        });
+        if let Some(root) = held_root {
             let held = self
                 .conn
                 .prepare_cached("SELECT key, value FROM held.held WHERE root = ?1 AND key <> ''")
@@ -303,6 +351,7 @@ impl Store {
                 Ok(rows) => rows,
                 Err(e) => {
                     sql_error(e, alias(layer))?;
+                    complete = false;
                     Vec::new()
                 }
             };
@@ -320,7 +369,7 @@ impl Store {
             }
             whole.entry(key.clone()).or_insert_with(|| value.clone());
         }
-        Ok(whole.into_iter().collect())
+        Ok((whole.into_iter().collect(), complete))
     }
 }
 

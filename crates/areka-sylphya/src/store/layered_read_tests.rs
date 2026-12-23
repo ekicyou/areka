@@ -452,3 +452,37 @@ fn read_layer_returns_every_pair_of_that_layer_only() {
     assert!(store.read_layer(PersistScope::Shell).is_empty());
     assert!(attached_layers(&store).is_empty());
 }
+
+#[test]
+fn a_layer_whose_table_cannot_be_read_is_told_from_an_empty_one() {
+    let mem = MemBackend::new();
+    let roots = fake_roots("no-table");
+    plant_file(mem.as_ref(), root_of(&roots, PersistScope::App), "k", "v");
+    layer_conn(mem.as_ref(), root_of(&roots, PersistScope::App))
+        .execute_batch("DROP TABLE kv")
+        .unwrap();
+    let mut store = Store::open(roots, mem).unwrap();
+    assert_eq!(store.read_layer(PersistScope::App), vec![]);
+    assert_eq!(store.try_read_layer(PersistScope::App), None);
+    assert_eq!(store.try_read_layer(PersistScope::Ghost), Some(vec![]));
+    assert!(attached_layers(&store).is_empty());
+}
+
+#[test]
+fn a_layer_whose_held_values_cannot_be_read_is_told_from_a_readable_one() {
+    let mem = MemBackend::new();
+    let roots = fake_roots("held-unreadable");
+    let app = root_of(&roots, PersistScope::App).to_path_buf();
+    plant_file(mem.as_ref(), &app, "k", "v");
+    let _withhold = crate::persist::withhold::WithholdGuard::under(&app);
+    let pairs = vec![("k".to_owned(), "v".to_owned())];
+    let mut store = Store::open(roots, mem.clone()).unwrap();
+    assert_eq!(store.try_read_layer(PersistScope::App), Some(pairs.clone()));
+
+    Connection::open(mem.held_uri())
+        .unwrap()
+        .execute_batch("DROP TABLE held")
+        .unwrap();
+    assert_eq!(store.read_layer(PersistScope::App), pairs);
+    assert_eq!(store.try_read_layer(PersistScope::App), None);
+}

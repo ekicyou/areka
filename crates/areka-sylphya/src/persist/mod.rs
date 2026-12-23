@@ -83,7 +83,7 @@ impl Axis {
     }
 }
 
-/// 4 key 族（typed。値ドメインは文字列）。
+/// 永続 key 族（typed。値ドメインは文字列）。
 ///
 /// 各 variant は正準 key 文字列（[`PersistKey::to_canonical_key`]）と 1 対 1 に対応する
 /// （戻すのは [`PersistKey::from_canonical_key`]）。
@@ -147,6 +147,8 @@ pub enum PersistKey {
     AnimatedImageMaxPixels,
     /// 動く絵の全コマの画素数の合計の上限 → 正準 key `areka.animated_image.max_total_pixels`。書式は [`PersistKey::AnimatedImageMaxFrames`] と同じ。
     AnimatedImageMaxTotalPixels,
+    /// 記録を残す日数 → 正準 key `areka.log.keepdays`。値は 1〜9999999999 の整数の文字（既定 7）。載せるスコープは呼び手の契約（本番は App）。
+    LogKeepDays,
 }
 
 impl PersistKey {
@@ -181,6 +183,7 @@ impl PersistKey {
             PersistKey::AnimatedImageMaxTotalPixels => {
                 "areka.animated_image.max_total_pixels".to_string()
             }
+            PersistKey::LogKeepDays => "areka.log.keepdays".to_string(),
         }
     }
 
@@ -220,6 +223,7 @@ impl PersistKey {
                 PersistKey::AnimatedImageMaxFrames,
                 PersistKey::AnimatedImageMaxPixels,
                 PersistKey::AnimatedImageMaxTotalPixels,
+                PersistKey::LogKeepDays,
             ]
             .into_iter()
             .find(|k| k.to_canonical_key() == key)
@@ -282,11 +286,27 @@ pub fn load_scope(
         );
         return Vec::new();
     }
-    load_scope_raw(scope, roots, backend)
-        .into_iter()
+    typed_entries(load_scope_raw(scope, roots, backend))
+}
+
+fn typed_entries(raw: Vec<(String, String)>) -> Vec<(PersistKey, String)> {
+    raw.into_iter()
         .filter_map(|(name, value)| Some((PersistKey::from_canonical_key(&name)?, value)))
         .filter(|(key, value)| !(*key == PersistKey::LastRunning && value.is_empty()))
         .collect()
+}
+
+/// [`load_scope`] と同じ中身を返す。層を読めなかったときは `None`。
+///
+/// 記憶のファイルがまだ無いのは「読めた・値なし」。root 不在・開けない・壊れている・錠を待ち切れない・
+/// 読みの途中の失敗・`sylphya.toml` の取り込みの後回しは「読めなかった」。
+pub fn try_load_scope(
+    scope: PersistScope,
+    roots: &ScopeRoots,
+    backend: &Arc<dyn StoreBackend>,
+) -> Option<Vec<(PersistKey, String)>> {
+    let mut store = Store::open(roots.clone(), backend.clone()).ok()?;
+    store.try_read_layer(scope).map(typed_entries)
 }
 
 /// 当該スコープの記憶の名前と値の全部を型を付けずに読む（起動の前・名前は書いたときの綴り）。
