@@ -116,18 +116,18 @@ graph TB
 | 1 | `\x` の後の消去の合図 | dola に `CueCommand::ClearPage`（台詞の途中の全スコープの消去）を足す | `ClearAll` は字の出方・`\b[名前]` の箱・警告の控えまで戻す（2.3 に反する）。「印の次の `ClearAll` を読み替える」形は、2 つの合図の組を 4 つの受け手が覚える。足し忘れをコンパイルが止めるのは 4 か所だけなので、黙って通る所は「PageClear」に並べる。`range-choice-tag` も同じ型に 2 つ足す設計で、公開の型を変える前例が在る |
 | 2 | kanade が待ちを知る道 | 印の合図を受ける受け口 `TalkWaitNoticeSink` が伝言を送る。受け口の列の**先頭**に置く | 先頭なので、UI が待ちを知るより先に kanade の受信箱へ入る。箱のクリックが待ちの知らせを追い越さない |
 | 3 | 待ちの打ち切り | kanade の毎 `step` の出口に 1 か所置く。待ちの帳簿か、まだ始まっていない続きの 1 本が在り、終了・切り替え・切れ目待ち・交代モードの譲りのどれかが在れば取り消す | 入力ごとに見るので、終了が先でも待ちが先でも同じ所で決まる。`steady.rs`・`change.rs`・`talk_gap.rs` は変えない |
-| 4 | 終了などの手順が自分で出した台詞（別れの台詞・切り替えの台詞・`OnShellChanging` の台詞）の中の待ち | 打ち切らない。別れと切り替えの台詞は、今の期限（既定 30 秒）で終わる | 要件 8.4 は「待ちの間に操作を始めた」とき、8.5 は 8.4 の操作を対象にする。手順の台詞は「いつもの手順」の中身である（未解決の問い 1）。手順の台詞に書かれた続きの命令は、待ちが解けてもイベントを送らずに終わる |
+| 4 | 終了などの手順が自分で出した台詞（別れの台詞・切り替えの台詞・`OnShellChanging` の台詞）の中の待ち | 打ち切らない。別れと切り替えの台詞は、今の期限（既定 30 秒）で終わる | 要件 8.4 は「待ちの間に操作を始めた」とき、8.5 は 8.4 の操作を対象にする。手順の台詞は「いつもの手順」の中身である（討議の決め 1）。手順の台詞に書かれた続きの命令は、待ちが解けてもイベントを送らずに終わる |
 | 5 | 空のバルーンを残す所 | 文字の層の `EmptyPages`。可視性の判断は「残すか」を読むだけ | 字の数と同じ借用で読むので、フレームの切れ目で結果が変わらない |
 | 6 | 待った後の時間切れの起点 | 待ちに 1 度でも入ったトークは、止まった時刻を起点にする | 7.5・11.6 を文のとおりに満たす。長さ 0 の合図を足す形は、待ちの途中で打ち切られたトークを直せない |
 | 7 | 続きの命令の時間切れの持ち場 | 組み立ての結果 `CompiledTalk::waits` に持たせ、トークのスレッドが `Tick` で見る | dola の `BarrierKind` を変えない。`WaitForInput` の説明「時間切れは持たない」がそのまま正しい |
-| 8 | 古いクリックの守り | 待ちに、トークの番号とトークの中の通し番号を付ける。押した時の番号と離した時の番号が同じときだけ解く | 時刻を比べずに済む。`\x` の直前に押したクリックも、2 打目の「離した」も次の待ちを解かない |
-| 9 | ダブルクリック | 2 打目の「離した」では解かない。2 打目の「押した」は今の中断の規則へ流す | 3.8 のとおり。`nouserbreakmode` の区間で素早く連打すると、2 打に 1 回だけ進む |
+| 8 | 古いクリックの守り | 待ちに、トークの番号とトークの中の通し番号を付ける。押した時の番号と離した時の番号が同じときだけ解く | 時刻を比べずに済む。`\x` の直前に押したクリックは、着いた後に離しても待ちを解かない |
+| 9 | ダブルクリック | 2 打目の「押した」は今の中断の規則へ流す。中断として受理されたか、選択の確定の続きとして捨てられた 2 打目は「使った押下」とし、離しても解かない。`nouserbreakmode` の区間で中断を断られた 2 打目は、ふつうの 1 回のクリックに数える | 3.8・3.9 のとおり。中断にならない区間の素早い連打は、押した分だけ進む（2026-12-23 の設計の討議・議題 3）。箱の 2 打目は今のまま `OnMouseDoubleClick` の側へ流し、待ちを解かない |
 | 10 | 見えるバルーンが無い `\x`（Q6） | UI が決める。印より前の表示の指令を当て終えた後で見える物を調べ、無ければ区切りの時刻で解く | 台本の側では `あ\b[-1]\x` を見分けられない。順は「[見えるバルーンが無いとき](#見えるバルーンが無いとき)」に固定する |
 | 11 | 返事待ちの間の中断（Q11） | 続きの 1 本 `to` と元のトーク `from` を控え、`from` のバルーンで起きた中断は `to` を止める | 利用者が見ていたのは `from` である。UI の側も、中断の後に始まった続きを出さない |
 | 12 | 印を描く面（Q3） | 今の `MarkerSurface` をもう 1 枚使い、当たりを持たせない。文字の提示の後の別の段で描く | 矢印と同じ面に描くと、絵の透けた所に印が当たりを作る（`marker_surface.rs:181-184` は面の α で当てる）。別の面なら `present_frame` の門にも触れない |
 | 13 | 値が空の 200（8.6） | 待ちの帳簿が在る間だけ、`step` の入口で 204 に読み替える | 置き換えの決まりの腕を 1 つも変えずに、出どころを問わず効く |
 | 14 | 箱のクリック（3.5） | 箱の上の「離した」だけ、待ちの番号を添えた別の伝言で送る。段の列が台本なしで終わったら、出口で解く | `MouseInput` に欄を足すと、組み立てる 61 か所が動く。`\t` の区間で送らなかったときも、同じ出口で解ける |
-| 15 | `\x` だけの台本 | 特別に扱わない。中身のある台本として前の台詞を消し、見えるバルーンが無いので続ける | 決まりを増やさない（未解決の問い 2） |
+| 15 | `\x` だけの台本 | 特別に扱わない。中身のある台本として前の台詞を消し、見えるバルーンが無いので続ける | 決まりを増やさない（討議の決め 2） |
 | 16 | 動かせないバルーン（`\![lock,balloonmove]`）を引いたとき | 引いたとみなし、解かない | `last_release_was_drag` は窓が動いたかでなく、閾値を越えたかを答える（`wintf/src/ecs/drag/state/mod.rs:127-134`）。キャラクターの窓と同じ |
 | 17 | 右クリックのメニューが開いている間 | 今の門 `hold::is_held()`（`areka-input/src/hold.rs:40`）を「押した」と「離した」の両方の頭で見て、閉じていれば控えを消し、解かない | キャラクターの窓が同じ門を使っている（`lib.rs:333`） |
 | 18 | 表示の指令を当て終えたことの知り方 | seriko が指令の列へ仕切りを 1 件並べ、表示の層が当てた最後の仕切りを覚える | 列の中の順がそのまま答えになる。「印を見た」を共有の置き場に書く形は、1 フレームに取り出す指令の上限（1,024 件・`drain_resnap.rs`）を越えたときに、まだ列に残る指令を当て終えたと読み違える |
@@ -196,7 +196,7 @@ graph TB
 - `areka-runtime/src/{shell_box_assets.rs, scope_cue.rs, consumer_ledger.rs（462）, frame.rs（608）}`・`frame/{balloon_face.rs, scope_add.rs, scale_text.rs（373）, wiring.rs（451）}`: 絵の受け渡し・`ScopeGate` の `bind_wait_line` の中継・`(play, next)` の行・描く段と判定の相の呼び出し。
 - `areka-session/src/runtime_boot.rs`（238）: `TalkWaitCueSink` を文字の受け口の後へ足す。受け口の数を固定するテスト（`runtime_boot_tests.rs`・`areka/src/runtime_tests/zorder_wiring_tests.rs`）も直す。
 - `areka-session/src/ghost_swap/{board.rs（613）, director.rs（249）}`: 譲らせるトークの読み口 `yielding` と、替わり目での送り出し。
-- `areka-input/src/{balloon.rs（461）, balloon_pressed.rs（193）, click.rs（207）, lib.rs（675）, seat_route.rs}`: 受け手の装着・押下の控え・箱のクリックの送り分け。
+- `areka-input/src/{balloon.rs（461）, balloon_pressed.rs（193）, user_break.rs（459）, click.rs（207）, lib.rs（675）, seat_route.rs}`: 受け手の装着・押下の控え・箱のクリックの送り分け。
 - `areka/src/mcp/{check_script_judge.rs, dump_balloon.rs（249）}`: 検出点と、待ちの印の層。
 
 **既定のバルーンと文書**
@@ -408,7 +408,7 @@ UI は、中断を受けた時点でバルーンを隠し、出し直さない�
 | 3.5 | 台本が無ければ解く | BoxClick・WaitLedger | `settle` の 4 | K6・K7 |
 | 3.6 | 続き待ちは解かない | BoxClick | 種類を見て番号を添えない | I4・K6 |
 | 3.7 | 絵のクリックでは解かない | BoxClick | 箱の外では番号を添えない | I4 |
-| 3.8 | ダブルクリック | BalloonRelease | 控えの `double` | I1・I5 |
+| 3.8 | ダブルクリック | BalloonRelease | 控えの `consumed` | I1・I5 |
 | 3.9 | `nouserbreakmode` でも解く | BalloonRelease | 中断の旗を見ない | I5 |
 | 3.10 | 右・中では解かない | BalloonRelease | 左だけを見る | I1 |
 | 3.11 | 矢印の上も同じ・ホイールは読み返し | BalloonRelease | 変更なし（`finished_talking`・`balloon_wheel.rs`） | I3 |
@@ -492,7 +492,7 @@ UI は、中断を受けた時点でバルーンを隠し、出し直さない�
 | TalkWaitDesk・VisibleJudge | `areka-runtime/src/talk_wait.rs`・`frame.rs`・`runtime_boot.rs`・`scope_cue.rs` | UI の控えと見える物の判定 | 1.6, 3.12, 6.8, 7.2 | WaitTypes (P0) | State |
 | DisplayFence | `areka-seriko/src/{actor.rs, output.rs}`・`adapter.rs`・`areka-emo-present` の `command.rs`・`presenter/hub.rs` | 印より前の表示の指令を当て終えたことを知らせる | 1.6 | WaitCompile (P0) | Event |
 | DisplayYield | `ghost_swap/{board.rs, director.rs}`・`schedule/talk_wait.rs` | 交代モードの予約で待ちを譲らせる | 8.4, 8.5 | WaitLedger (P0) | Event |
-| BalloonRelease | `balloon_released.rs`・`balloon_pressed.rs`・`balloon.rs`・`seat_route.rs` | 普通のバルーンのクリック | 3.1〜3.3, 3.8〜3.11 | TalkWaitDesk (P0) | Service |
+| BalloonRelease | `balloon_released.rs`・`balloon_pressed.rs`・`user_break.rs`・`balloon.rs`・`seat_route.rs` | 普通のバルーンのクリック | 3.1〜3.3, 3.8〜3.11 | TalkWaitDesk (P0) | Service |
 | BoxClick | `click.rs`・`lib.rs`（areka-input） | 箱のクリック | 3.4〜3.7 | TalkWaitDesk・WaitLedger (P0) | Service |
 | ClickWaitKeys | `balloon/marker.rs`・`model.rs`・`parse.rs` | 鍵の読み | 4.1 | — | Service |
 | WaitImages | `balloon_marker_wait.rs`・`balloon_marker.rs`・`balloon_definitions.rs`・`shell_box_assets.rs`・`frame/{balloon_face,scope_add}.rs` | 絵の選びと受け渡し | 4.3〜4.6 | ClickWaitKeys (P0) | Service |
@@ -871,15 +871,15 @@ pub fn judge_visible(kind: TalkWaitKind, facts: VisibleFacts) -> VisibleVerdict;
 
 ```rust
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct WaitPress { pub wait: TalkWaitRef, pub double: bool, pub consumed: bool }
+pub(crate) struct WaitPress { pub wait: TalkWaitRef, pub consumed: bool }
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum ReleaseReject { MenuHeld, NotLeft, NoPress, SecondOfDouble, Consumed, Drag, Outside, WaitChanged }
+pub(crate) enum ReleaseReject { MenuHeld, NotLeft, NoPress, Consumed, Drag, Outside, WaitChanged }
 pub(crate) fn judge_balloon_release(
     held: bool, press: Option<WaitPress>, left: LeftDrag, inside: bool, current: Option<TalkWaitRef>,
 ) -> Result<TalkWaitRef, ReleaseReject>;
 ```
 
-- 控えは左押下の終わりに書く。`consumed` は、その押下を選択肢・アンカーの確定か中断の受理に使ったかである。待ちの無い時と、メニューの門が閉じている時の押下では、控えを消す。
+- 控えは左押下の終わりに書く。`consumed` は、その押下を選択肢・アンカーの確定か、中断の規則が使ったかである。中断の規則の答え `PressVerdict` のうち、`Break` と `ConsumedBySelection` を「使った」、`NotDoubleClick`・`Disabled`・`BalloonHidden` を「使っていない」とする。`user_break.rs` に答えを返す `pub(crate)` の関数を出し、公開の `on_left_press`（受理したかの真偽）はそれを包む形で残す。待ちの無い時と、メニューの門が閉じている時の押下では、控えを消す。
 - 離した時の判定は、上の列挙の順に見る。解くと決めたら `TalkWaitDesk::take` で取っ手を取り、`WaitCause::Click` で解く。席に 1 つの控えなので、どのスコープのバルーンでも同じになる。
 - 受け手は `Bubble` だけを見て、常に `false` を返す（伝播と窓の移動を妨げない）。選択肢とアンカーの行の上では、行の外で離しても解かない（押した時に決まる）。
 - キャラクターの窓では、`PressNote` に待ちの番号を足す。左の解放が `Click` と決まり、2 打目でなく、離した点が `wait_box_at` に当たり、待ちが `Page` か `Keep` で、押した時と同じ番号のときだけ、`TalkWaitMsg::BoxClick` で送る。それ以外は今の `KanadeMsg::Mouse` のまま送る。
@@ -911,7 +911,7 @@ impl Board {
 | 測る点（要件 11.1） | 仮の答え | 外れたら直す所 |
 |---|---|---|
 | ⑴ `\x` の後に字が消えるスコープ | 全部のスコープ | `compile.rs` の `ClearPage` を置く 1 か所。待ちに入ったスコープだけなら `Clear` に替え、装飾の戻しは全スコープの戻し（`reset_decoration(None)`）を印「出る・消す」で呼ぶ。`EmptyPages::page_cleared` に渡すスコープも減らす |
-| ⑵ ダブルクリックの 1 打目 | 1 打目の「離した」で解け、2 打目は中断 | `judge_balloon_release` の `SecondOfDouble` と、押下の控え |
+| ⑵ ダブルクリックの 1 打目 | 1 打目の「離した」で解け、2 打目は中断 | `judge_balloon_release` の `Consumed` と、押下の控え |
 | ⑶ 字の無い台本の `\x` | 待たずに続ける | `judge_visible` の `Skip` の行。`\x` だけの台本が前の台詞を消さないなら、`compile.rs` の先頭の全消去の条件も直す |
 | ⑷ 印のスコープと、絵が無いとき | 待ちに入ったスコープ・出さない | `WaitMarks::choose_place`。SSP が内蔵の絵を出すなら、`resolve_wait_image` の `None` の所に既定の絵を足すかを諮る |
 | ⑸ `clickwait.png` と `clickwait0.png`・動く絵 | 番号なしが先・動かない | `select_wait_name` の 2 つの順。動くなら要件 4.5 を諮り、コマ送りは `balloon-markers` の `Reel` に乗せる |
@@ -1021,7 +1021,7 @@ SSP でなく areka の Windows の実行で確かめる物は次のとおりで
 | J5 | `あ\b[-1]\x`・`\b[0]\x` で、表示の指令を文字の印より前に当てる順と後に当てる順の 2 通り。どちらも、前者は待たず、後者は待つ。仕切りを送らない代役では、見える物が無ければ 1 秒で進む | 1.6 |
 | Y2 | `ghost_swap` の足場で、待っている間に切り替えと「呼ぶ」を予約すると譲りが 1 回送られ、トークの終わりで表示が替わる。予約が先の順も見る。待ち行列だけでは送られない | 8.4, 8.5 |
 | E6 | 待ちの間の中断で続きのイベントが 0 件。返事が先に始まった場合も続きが止まる | 7.7, 8.7 |
-| I2〜I5 | 窓の代役へ押下と解放を送る。I2 はどのスコープのバルーンでも 1 回だけ解けること、I3 は選択肢・アンカーの行と矢印の上、I4 は箱の内外と続き待ち、I5 は `nouserbreakmode` とダブルクリック | 3.1, 3.3, 3.4, 3.6〜3.9, 3.11 |
+| I2〜I5 | 窓の代役へ押下と解放を送る。I2 はどのスコープのバルーンでも 1 回だけ解けること、I3 は選択肢・アンカーの行と矢印の上、I4 は箱の内外と続き待ち、I5 は `nouserbreakmode` とダブルクリック（ふつうの区間では 2 打目が中断になって待ちを解かず、禁じた区間では待ち 2 つが 2 打で 2 つ進む。選択の確定の続きの 2 打目は解かない） | 3.1, 3.3, 3.4, 3.6〜3.9, 3.11 |
 
 ### GPU と画素のテスト
 
@@ -1108,14 +1108,13 @@ SSP でなく areka の Windows の実行で確かめる物は次のとおりで
 
 上限の 30 に収まるので分けない。2〜4 の後は、kanade（5・6）・文字の層（7）・絵（9 の前半）を並べて進められる。測りの後で 28 を超えそうなら、続きの命令（6 と、4・7 の続きの分）を後半として開発者に諮る。
 
-## 未解決の問い
+## 討議の決め
 
-どれも仮の決めで設計を閉じてある。
+2026-12-23 の設計の討議で、全部を推奨案で確定した（議題の承認を親セッションに任せる開発者の指示による）。未解決の問いは無い。
 
-1. **手順の台詞の中の待ち**: 別れの台詞・切り替えの台詞・`OnShellChanging` の台詞に書かれた `\x` は打ち切らずに待つ、と仮定した。別れと切り替えの台詞は今の期限（30 秒）で終わる。`OnShellChanging` の台詞には期限が無いので、クリックするまでシェルが替わらない。要件 8.5 を「手順の台詞も含む」と読むなら、`settle` の 2 の「印の台詞のときは除く」を外し、`stop_reason` の相の条件に別れと切り替えの相を足す。
-2. **`\x` だけの台本**: 中身のある台本として前の台詞を消す、と仮定した。`\t` だけ・`\__v` だけの台本は前の台詞を消さない設計なので、そろえるなら `compile.rs` の先頭の全消去の条件に足す。
-3. **`nouserbreakmode` の区間の連打**: ダブルクリックと判定された 2 打目は待ちを解かない、と仮定した。中断も起きないので、素早い連打は 2 打に 1 回だけ進む。
-4. **続きの命令をダブルクリックしたとき**: 1 打目で続きのイベントを送り、2 打目は中断として続きの 1 本を止める、と仮定した（Q2 と Q11 をそのまま当てた結果）。演劇の途中でダブルクリックすると話が終わる。
-5. **消えた選択肢の数え方**: `\c`・`\x` で消えた選択肢は、要件 6.6 の「選択肢の在る 1 本」に数えない、と仮定した。
-6. **字を 1 度も出していないバルーン**: `\b[0]` で開いただけのバルーンには印を出さない、と仮定した。待ちは働く。
-7. **既定のバルーンの絵**: 12×10 px の下向きの三角を、右下の矢印の左に置く、と仮定した。絵柄は開発者が実機で見て決める。
+1. **手順の台詞の中の待ち**: 別れの台詞・切り替えの台詞・`OnShellChanging` の台詞に書かれた `\x` は打ち切らずに待つ。別れと切り替えの台詞は今の期限（30 秒）で終わる。`OnShellChanging` の台詞には期限が無く、クリックするまでシェルが替わらない。その間に終了を選べば打ち切る。`OnShellChanging` の台詞に書かれた続きの命令は、待ちが解けた後、イベントを送らずに終わる。
+2. **`\x` だけの台本**: 中身のある台本として前の台詞を消す。
+3. **`nouserbreakmode` の区間の連打**: 2 打目も 1 回のクリックに数える（設計の決定 9）。
+4. **続きの命令をダブルクリックしたとき**: 1 打目で続きのイベントを送り、2 打目は中断として続きの 1 本を止める。止められたくない台本は `nouserbreakmode` を書ける。
+5. **消えた選択肢の数え方**: `\c`・`\x` で消えた選択肢は、要件 6.6 の「選択肢の在る 1 本」に数えない。
+6. **印の見た目と、出さない場合**: `\b[0]` で開いただけで字を 1 度も出していないバルーンには印を出さず、待ちだけ働かせる。既定のバルーンの絵は 12×10 px の下向きの三角を右下の矢印の左に置き、絵柄は開発者が実装のときに実機で見て決める。
