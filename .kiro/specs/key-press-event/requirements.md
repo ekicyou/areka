@@ -66,14 +66,15 @@
 | M5 | 繰り返しを全部送るか・間引くか・返事を待つ間の繰り返しをどうするか・修飾キーだけを押し続けたときも繰り返すか | 送る。前の `OnKeyPress` の返事を待っている間の繰り返しだけ送らない | 正典（繰り返しが混ざること）。返事を待つ間の扱いは areka の案 |
 | M6 | ベースウェアの近道（Ctrl＋Shift＋F12 など）のキーでも届くか | 届かない | `brief.md` の決め（近道に当たらない押下を送る）。ninix-kagari は近道を働かせたうえで送る |
 | M7 | 日本語入力がオンのときの文字キーで届くか | 届く。Reference0・Reference1 とも `229` | 正典 |
-| M8 | Alt+F4・Alt+Space で届くか。Alt+Enter で警告音が鳴るか（areka の窓でも見る） | 届かない | areka の案（Alt+F4 は窓を閉じる OS の操作のため）。areka のゴーストの窓は窓のメニューを持たないので、Alt+Space は今も何も起こさない見込みである（未確認） |
+| M8 | Alt+F4・Alt+Space で届くか。Alt+Enter で警告音が鳴るか（areka の窓でも見る） | Alt+F4 は届かない。Alt+Space は届く | areka の案。Alt+F4 は窓を閉じる OS の操作で、終了のイベント `OnClose` と重なる。areka のゴーストの窓は窓のメニューを持たないので、Alt+Space は今も何も起こさない見込みである（未確認） |
+| M9 | タスクバーのボタンを押した直後のキーが、どのゴーストに届くか | areka では届かない（範囲外。測って記録するだけにする） | コードの読み（未確認） |
 
 ## Boundary Context
 
 - **In scope**:
   - ゴーストの窓が受けた押下を `OnKeyPress` として GET で送ること（Reference0〜4）と、返った台本の再生。
   - 送らない場面と、areka が使うキーの境。
-  - SSP での測り（M1〜M8）と、仮の答えの直し。
+  - SSP での測り（M1〜M9）と、仮の答えの直し。
   - 決定論のテスト・網羅台帳の `OnKeyPress` の行・`doc/COMPAT_ARCHITECTURE.md` §8 の行。
 - **Out of scope**:
   - 舞台の窓（`shell-multi-compose`）でのキーの入口。舞台ができたときに同じ道へつなぐ。
@@ -81,6 +82,7 @@
   - キーを離したことの知らせ。正典にこのイベントは無い。
   - 日本語入力の途中の字を読み取ること。
   - キーを押している間だけ速く進める働き・キーでの選択肢の操作・SSP の近道（Ctrl＋W など）を areka に足すこと・コントローラー。
+  - タスクバーのボタンを押した直後のキー。ボタンの窓はゴーストの窓でないので、ゴーストの窓をクリックするまで届かない見込みである（未確認）。SSP の動きは M9 で測り、直すかは結果を見て別に決める。
   - 右クリックのメニューの差し替え。今のメニューのままにする。
 - **Adjacent expectations**:
   - `inputbox-user-input`（文字を打つ所）: 入力欄は、自分が打たれている間のキーをゴーストの窓へ渡さない。本書は入力欄とメニューのキーの扱いを変えない。
@@ -97,11 +99,12 @@
 #### Acceptance Criteria
 
 1. When ゴーストの窓がアクティブなときに最初の押下を受けた, the areka shall その窓を持つゴーストの SHIORI へ `OnKeyPress` を GET で 1 回送る
-2. When 繰り返しを受けた, the areka shall 繰り返しのたびに `OnKeyPress` を送る【仮 M5】
+2. When 最初の押下を送ったキーの繰り返しを受けた, the areka shall 繰り返しのたびに `OnKeyPress` を送る。ただし 3.4 の間を除く【仮 M5】
 3. When 修飾キーだけが押された, the areka shall その押下も `OnKeyPress` として送る
 4. When Alt+Enter が押された, the areka shall 窓の形を変えずに `OnKeyPress` を送る
 5. While ゴーストが複数居る, the areka shall 押下を受けた窓を持つゴーストにだけ送る
-6. The areka shall ゴーストの窓に届いた押下だけを使い、ほかのアプリや areka のほかの窓に届いたキーを読み取らない
+6. If 繰り返しを受けたキーの最初の押下を `OnKeyPress` として送っていない, then the areka shall その繰り返しを送らない（例: メニューを閉じた Esc・areka の近道の F12・起動中から押していたキー・別の窓から押したまま移ってきたキー）
+7. The areka shall ゴーストの窓に届いた押下だけを使い、ほかのアプリや areka のほかの窓に届いたキーを読み取らない
 
 ### Requirement 2: Reference の並び
 
@@ -139,9 +142,9 @@
 #### Acceptance Criteria
 
 1. When areka が使うキー（今は Ctrl＋Shift＋F12 と Ctrl＋Shift＋F10）の最初の押下を受けた, the areka shall 今と同じ働きをし、`OnKeyPress` を送らない【仮 M6】
-2. When areka が使うキーの繰り返しを受けた, the areka shall 近道を働かせず、`OnKeyPress` も送らない【仮 M6】
+2. When areka が使うキーの繰り返しを受けた, the areka shall 近道を働かせず、`OnKeyPress` も送らない。F12 か F10 を押したまま修飾キーを先に離した後の繰り返しも同じとする【仮 M6】
 3. The areka shall areka が使うキーを 4.1 と 4.7 のキーに限り、それ以外の押下をキーの種類で選り分けない。ただし 4.4 の OS の操作を除く
-4. When Alt+F4 か Alt+Space が押された, the areka shall `OnKeyPress` を送らず、今と同じく OS の操作に任せる【仮 M8】
+4. When Alt+F4 が押された, the areka shall `OnKeyPress` を送らず、今と同じく OS の操作に任せる【仮 M8】
 5. When ドラッグ中に Esc が押された, the areka shall 今と同じくドラッグを取り消し、`OnKeyPress` も送る
 6. The areka shall `OnKeyPress` を送るキーについても、OS の既定の動きを今と変えない
 7. Where 全画面から窓へ戻るキーを areka が持つ, the areka shall そのキーを areka が使うキーとして扱い、`OnKeyPress` を送らない
@@ -156,8 +159,9 @@
 2. While 右クリックのメニューが開いている, the areka shall `OnKeyPress` を送らない
 3. While ゴーストの起動・終了・切り替えの途中（終了や切り替えの前に、今の台詞の終わりを待っている間を含む）である, the areka shall `OnKeyPress` を送らず、後から送り直しもしない
 4. When 日本語入力がオンのときに仮想キーコード 229 の押下を受けた, the areka shall Reference0 と Reference1 を `229` として送り、打たれた字を読み取らない【仮 M7】
-5. If 5.3 の途中か areka の内部の失敗で押下を送れなかった, then the areka shall 送れなかったことと理由を記録に残し、メッセージボックスを出さない
-6. If `OnKeyPress` を 1 回送れなかった, then the areka shall 次の押下から、ふだんどおり送る
+5. If 5.3 の途中・窓の入口で内部が処理中・送り口が無いなどの理由で押下を送れなかった, then the areka shall 送れなかったことと理由を記録に残し、メッセージボックスを出さない
+6. If `OnKeyPress` を 1 回送れなかった, then the areka shall 次の最初の押下から、ふだんどおり送る
+7. The areka shall 送れた押下のキーを、詳しい記録（debug）にだけ残し、ふだんの記録には残さない
 
 ### Requirement 6: SSP での測りと仮の答えの直し
 
@@ -165,7 +169,7 @@
 
 #### Acceptance Criteria
 
-1. When 実装を始める, the 実装の担当者 shall 送る値と送る場面を作る前に M1〜M8 を SSP で測り、SSP の版・手順・結果を spec のフォルダに記録する
+1. When 実装を始める, the 実装の担当者 shall 送る値と送る場面を作る前に M1〜M9 を SSP で測り、SSP の版・手順・結果を spec のフォルダに記録する
 2. If 測った値が仮の答えと違う, then the 実装の担当者 shall 本書の該当する要件と仮の答えの表を、測った値に直す
 3. If 測った値が正典の記述と違う, then the 実装の担当者 shall 値を決める前に開発者へ報告する
 4. If 測れない項目が残った, then the 実装の担当者 shall その項目を「未確認」と書き、確かめた値として扱わない
