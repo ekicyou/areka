@@ -506,6 +506,7 @@
 - **Sources Consulted**: `schedule/mod.rs` の `step_with`、`schedule/wait_queue.rs` の `start_next`、`schedule/post_settle.rs`。
 - **Findings**: 1 歩の中の順は「遷移 → post の出口の規則（列の先頭を始める）→ 切れ目の見極め」である。翻訳（`OnTranslate`）へ預けた台詞も、預けた時点で今のトークとして数えられる。
 - **Implications**: 台詞が終わって列の次が始まる間に、切れ目と判定される瞬間は無い見込み。実装の時にテストで固定する。
+- **設計の検証での直し（2026-12-23）**: 上の見込みは逆だった。post の出口の規則 `start_queued`（`schedule/post_settle.rs`）は、切れ目の見張りが在る間、列の先頭を始めない。更新が待っている間に列へ積まれた外からの台本は、切れ目が `Reached` になった後で始まり、更新の次のイベントの台詞に置き換わりうる。要件 2.4 には反しない。design.md の「持ち越し項目への答え」を直し、`doc/COMPAT_ARCHITECTURE.md` §8 に制限として記す。
 
 #### エンジンを止める口と門（10 節の 4・9 節の 5 つ目・7 つ目）
 - **Sources Consulted**: `crates/areka-update/src/lib.rs` の `run`・`walk`・`log_failure`、`work.rs` の `WorkArea::create`（棚の残りの掃除）、`crates/areka-session/src/exit_wait.rs`、`.kiro/specs/update-check-options/brief.md`。

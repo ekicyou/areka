@@ -196,7 +196,7 @@ crates/areka/src/main.rs                                 # 変更: BODY_SYSTEMS 
 doc/COMPAT_ARCHITECTURE.md・doc/settings-map.md・doc/ukadoc-coverage/ledger/shiori.toml・dist/README.txt  # 変更
 ```
 
-テストのファイルは「Testing Strategy」に挙げる。行数の見込みは、`desk.rs` 600 行前後（解決 160 行と読み直し 200 行を出し、段と番号を足す）、`target_run.rs` 450 行前後、`worker_ports.rs` 400 行前後、`reload.rs` 890 行前後である。
+テストのファイルは「Testing Strategy」に挙げる。1,000 行の目安はテストのファイルにも当たる。`update/worker_tests.rs`（今 974 行）と `settings/apply_tests.rs`（今 934 行）には書き足さず、新しい判定は兄弟のファイル（`update/worker_gate_tests.rs`・`settings/apply_auto_update_tests.rs`）に置く。既存の判定の書き換えで行が増えるときも、同じ兄弟のファイルへ出す。行数の見込みは、`desk.rs` 600 行前後（解決 160 行と読み直し 200 行を出し、段と番号を足す）、`target_run.rs` 450 行前後、`worker_ports.rs` 400 行前後、`reload.rs` 890 行前後である。
 
 ### Modified Files
 
@@ -207,20 +207,20 @@ doc/COMPAT_ARCHITECTURE.md・doc/settings-map.md・doc/ukadoc-coverage/ledger/sh
 
 ### 組み立ての順（タスクの段）
 
-どの段も、終えた時点で組み立てと既存のテストが通る形にする。段 1・2・3 は触るファイルが重ならないので、並べて進められる。段 4 は振る舞いを変えない移動だけで、後の段が大きなファイルを触らずに済むようにする。
+どの段も、終えた時点で組み立てと既存のテストが通る形にする。並べて進められるのは、段 1 と段 2、段 1 と段 3 である。段 2 と段 3 はどちらも `crates/areka/src/main.rs` を触るので、順に進める（段 2 → 段 3）。段 4 は、段 1 が型を合わせたファイル（`worker.rs`・`procedure.rs`・`refs.rs`）を動かすので、段 1 の後に置く。段 4 は振る舞いを変えない移動だけで、後の段が大きなファイルを触らずに済むようにする。
 
 | 段 | 中身 | 触る境界 | 前提 | 見込み |
 |---|---|---|---|---|
-| 1 | エンジン: 取り直し・止める口・`CommitBegin`・`Stopped`・記録の水準・偽の取得口。呼び手 `worker.rs` は型に合わせるだけにする | `crates/areka-update/` | なし | 4〜5 |
+| 1 | エンジン: 取り直し・止める口・`CommitBegin`・`Stopped`・記録の水準・偽の取得口。呼び手は型に合わせるだけにする（`worker.rs` の呼び出し、`refs.rs` の `progress_events`・`complete_refs` と `procedure.rs` の `run_target` の網羅の `match`、`areka-update/src/lib.rs` の文書の例） | `crates/areka-update/`・`update/{worker, refs, procedure}.rs` | なし | 4〜5 |
 | 2 | 記憶の鍵 3 つ・設定の値の持ち主・ページ「更新」 | `areka-sylphya`・`areka-session/alert.rs`・`areka/src/settings/` | なし | 3〜4 |
-| 3 | session: 更新の読み直しの入口・終わりの知らせ・`BodySystems` の新しい口 3 つ（足すだけ。本体の側は段 7・9 まで何もしない関数を結ぶ。`on_switch_end` は段 7 で消す）・起動の区分・紐づくバルーンの関数・操作の問い | `crates/areka-session/`・`main.rs` の口の束 | なし | 5〜6 |
-| 4 | 置き場の整理（振る舞いを変えない）: 口の型を `ports.rs` へ、本物の口を `worker_ports.rs` へ、対象の解決を `resolve.rs`・`target_spec.rs` へ移す | `update/{ports, procedure, worker, worker_ports, desk, resolve, target_spec}.rs` | なし | 2〜3 |
+| 3 | session: 更新の読み直しの入口・終わりの知らせ・`BodySystems` の新しい口（足すだけ。終わりの知らせと起動の台詞の終わりの口は、本体の側で段 7・9 まで何もしない関数に結ぶ。切替の入口が聞く口は、足した時点で今の問い `update::desk::is_busy` と同じ答えを返す関数に結び、段 9 まで振る舞いを変えない。`on_switch_end` は段 7 で消す）・起動の区分・紐づくバルーンの関数・操作の問い。`body_systems_tests.rs` の口を数える判定は、この段で合わせる | `crates/areka-session/`・`main.rs` の口の束 | 2（`main.rs`） | 5〜6 |
+| 4 | 置き場の整理（振る舞いを変えない）: 口の型を `ports.rs` へ、本物の口を `worker_ports.rs` へ、対象の解決を `resolve.rs`・`target_spec.rs` へ移す | `update/{ports, procedure, worker, worker_ports, desk, resolve, target_spec}.rs` | 1 | 2〜3 |
 | 5 | 待つ所: 口 `wait_gap`・`OnUpdateReady` の後と照合の結果の後の待ち・その場で送る締めの後の待ち・門の書く段を置き換えの直前へ・終了とゴーストが居なくなる場合（読み直しをまたぐ締めの後の待ちは段 7） | `update/{ports, target_run, procedure, worker_ports}.rs` | 1・4 | 4〜5 |
 | 6 | 対象の順（ゴースト → シェル → バルーン）・読み取りだけの断りの 2 段 | `update/{target_spec, resolve, mod, readonly_refusal, desk}.rs` | 4 | 2〜3 |
-| 7 | 対象ごとの締めと読み直し・総括の 2 段: 返信端つきの頼み・依頼の番号・`desk_reload.rs`・後送りの列と `on_switch_end` を消す | `update/{target_run, procedure, refs, worker, worker_ports, desk, desk_reload, seat_gone}.rs`・`areka-session/src/body_systems.rs` | 3・5 | 6〜7 |
+| 7 | 対象ごとの締めと読み直し・総括の 2 段: 返信端つきの頼み・依頼の番号・`desk_reload.rs`・後送りの列と `on_switch_end` を消す | `update/{mod, target_run, procedure, refs, worker, worker_ports, desk, desk_reload, seat_gone}.rs`・`areka-session/src/body_systems.rs` | 3・5 | 6〜7 |
 | 8 | 紐づくバルーン（4 つ目の対象） | `update/{procedure, worker_ports, target_spec, resolve}.rs` | 3・7 | 2〜3 |
-| 9 | 自動更新: `ProbeLatch`・判定・候補の列・段 `AutoProbing`・手続きの枝・日時の書き | `update/{probe, auto_due, auto, desk, mod, target_run, procedure, worker_ports}.rs` | 2・3・7 | 6〜8 |
-| 10 | 文書・台帳・説明・設定の地図 | `doc/`・`dist/` | 5〜9 | 2 |
+| 9 | 自動更新: `ProbeLatch`・判定・候補の列・段 `AutoProbing`・手続きの枝・日時の書き | `update/{probe, auto_due, auto, desk, mod, target_run, procedure, worker_ports}.rs` | 2・3・7・8 | 6〜8 |
+| 10 | 文書・台帳・説明・設定の地図（部品 Docs の節のとおり） | `doc/`・`dist/` | 5〜9 | 2 |
 | 11 | 実機の 1 周（要件 8.10 の 7 項目） | 記録だけ | 10 | 1 |
 
 合わせて 37〜47 タスクになる。research.md の見込み（29〜40）より多いのは、`desk.rs` と `worker.rs` を分ける段 4 と、段ごとに組み立てを通すための手直しを数えたためである。
@@ -405,6 +405,7 @@ flowchart TD
 | LinkedBalloon | `areka-session` | 紐づくバルーンを解く | 10.1・10.10・6.4 | `boot_resolve`（P0） | Service |
 | AutoUpdateSettings | 設定 | 2 項目の値の持ち主 | 9.1〜9.3 | `Kvs`（P0） | State |
 | SettingsModel | 設定 | ページ「更新」の記述 | 9.1・9.3 | `areka-reactor`（P1） | — |
+| Docs | 文書 | 対応表・台帳・説明・設定の地図を新しい流れに合わせる | 7.4〜7.10 | — | — |
 
 ### エンジン（`crates/areka-update/`）
 
@@ -594,6 +595,7 @@ pub(crate) enum OrderStop {
 
 - 途中で「閉じた」になった対象は、今のとおりイベントを落としてエンジンを最後まで回し、読み直さずに `Abandoned` で終える。
 - エイリアス由来の対象は、手で行う更新では今のとおり始まり → `readonly` の失敗を送り、その後で待つ。
+- 初回の起動の記録が無いゴーストを読み直すと、`reload_ghost` は `Done` を返すが、届くのは `OnFirstBoot` である（要件 5.4・3.13）。手続きの記録は「締めを起動の知らせとして頼んだ」と残し、「`OnUpdateComplete` を送った」とは残さない。
 
 **Contracts**: Service [x]
 
@@ -665,6 +667,7 @@ pub(crate) enum DeskReload {
     Lost,
 }
 ```
+- `DeskAsk` は今 `Clone`・`PartialEq`・`Eq` を持ち、窓口とテストが値で比べている。返信端を載せるとこの 3 つは持てないので、段 7 で外し、比べている所を `matches!` と欄の取り出しに書き換える。
 - Invariants: 背景スレッドは `World` に触れない。窓口は、受けた返信端に必ず答えるか、落とす（落ちれば背景スレッドは `Lost` か `Closing` として進む）。窓口は背景スレッドの答えを待たない。
 
 ### 窓口（`crates/areka/src/update/`）
@@ -891,6 +894,23 @@ pub struct LinkedBalloon { pub dir: PathBuf, pub folder: String }
 - 間隔の検査は 1 以上・上限は整数の欄の上限（9,999,999,999）である。台本の ID からこのページを開く行は足さない（`doc/settings-map.md` の 6 節に行が無い）。
 - 設定を切にした・間隔を変えたときの扱い: 待っている候補は、始める時に今の値で判定し直す。走っている自動更新は止めない。
 
+### 文書（`doc/`・`dist/`）
+
+#### Docs
+
+| Field | Detail |
+|-------|--------|
+| Intent | 対応表・網羅台帳・利用者向けの説明・設定の地図を、新しい流れに合わせる |
+| Requirements | 7.4, 7.5, 7.6, 7.7, 7.9, 7.10 |
+
+- **`doc/COMPAT_ARCHITECTURE.md` §8 で書き換える行（4 行）**: ⑴「更新の後に読み直す時機と、読み直した後の起動の知らせ…」 ⑵「MD5 の照合の始まりと結果の知らせ」 ⑶「`--option readonly` で断ったインストールと更新でゴーストへ送る物」 ⑷「更新の進捗の知らせの返事どうしの台詞の置き換え」。⑷ は今「再生の終わりを待ってから次を送ることはしない」と書いており、新しい流れと逆である。
+- **同じ節に足す areka の決め**: 取り直しの上限、待ちの終わり方、対象の間と総括の前の待ち、待ちに上限が無いこと、見張りを取られた後は待たないこと、待ちの間に列へ積まれた外からの台本の扱い、読み直しの後の姿、早送りキーを持たないこと、自動更新を始める時機と確かめた日時の数え方、自動更新の総括に載せる対象、紐づくバルーンの決め方。
+- **網羅台帳 `doc/ukadoc-coverage/ledger/shiori.toml`**: 流れが変わるイベント（`OnUpdateBegin`・`OnUpdateReady`・`OnUpdateComplete`・`OnUpdateFailure`・`OnUpdate.OnDownloadBegin`・`OnUpdate.OnMD5Compare*`・`OnUpdateOther*`・`OnUpdateResult`・`OnUpdateResultEx`・`OnUpdateProcessExec`）の備考を合わせる。`OnUpdateCheck*` の 4 行の備考「エンジンに途中で止める口が無い」は、段 1 で古くなるので直す。行の状態は動かさない。報告書は生成器で作り直す。
+- **`dist/README.txt`**: 「■ 更新のしかた」と、読み取りだけの起動で更新を断ったときの説明を合わせる。自動更新の 2 つの設定と、紐づくバルーンも更新されることを足す。
+- **`doc/settings-map.md`**: P21・P22 の扱いを「持つ」に直し、3 節の段・4 節の行・7.2 の行・7.6 の数を合わせる。
+- **申し送り**: `update-check-options` の brief へ、止める口の使い方（`checkonly` は `DiffDecided`、`testonly` は `CommitBegin` で止める）と、同じ待ちと 2 段の総括に乗せること。`roadmap.md` の覚え書きへ、`recommended.balloon`・`recommended.balloon.path` を読む仕様が紐づくバルーンの決め方の先頭に段を足すこと。
+- 完了した spec の文書は書き換えない。
+
 ## Data Models
 
 ### 記憶の鍵（3 つ足す）
@@ -969,7 +989,7 @@ pub struct LinkedBalloon { pub dir: PathBuf, pub folder: String }
 
 ### 窓口と本物の口（`World`・偽の SHIORI・`crates/areka/src/update/`）
 - `worker_path_tests.rs`・`desk_reload_tests.rs`（書き換え）: 切替の土台 `SwitchRig` の上で、読み直しの前後のゴーストのどちらへ届いたかを判定する。読み直しで `OnBoot`・`OnGhostChanged`・`OnGhostChanging`・`OnClose`・`OnShellChanging`・`OnShellChanged`・`OnBalloonChange` が 0 件で、読み直した後に面が出ている。ゴーストを起こせない場合に、既定のゴーストへ更新のイベントが 0 件である（要件 8.4・5.1〜5.5）。
-- `worker_tests.rs`（書き換え）: 門の書く段に入るのが `CommitBegin` の時だけである。待ちの間に門を閉じると、対象のフォルダに書かない。
+- `worker_tests.rs`（型に合わせる）と `worker_gate_tests.rs`（新）: 門の書く段に入るのが `CommitBegin` の時だけである。待ちの間に門を閉じると、対象のフォルダに書かない。
 - `desk_tests.rs`・`desk_seat_pair_tests.rs`（書き換え）: 段 `AutoProbing` と掛け金、依頼の番号、席が 2 つのときに別の席の切替の終わりで控えが動かない。
 - `readonly_refusal_tests.rs`（書き換え）: 2 段の判定（台本が返る／返らない）。
 - `auto_tests.rs`・`auto_due_tests.rs`・`probe_tests.rs`（新）: 設定が切なら 0 回。間隔の内は始めず、経っていれば 1 回始める（時計を差し替える）。ほかの更新が走っている間は待ち、終わったら 1 体ずつ始める。読み取りだけ・更新先なしでは始めない。掛け金は `engage` と `cancel` の片方だけが勝つ（要件 8.12 の ⑴・⑵・⑺・⑻・⑼）。
@@ -982,7 +1002,7 @@ pub struct LinkedBalloon { pub dir: PathBuf, pub folder: String }
 - 既存の `kanade`・`mcp-reload`・`ghost-shell-balloon-switch` のテストは変えずに通す（要件 8.8）。`ghost_switch_notice_tests.rs`・`body_systems_tests.rs` は口の入れ替えに合わせる。
 
 ### 設定（`crates/areka/src/settings/`）
-- `auto_update_tests.rs`（新）・`model_tests.rs`・`apply_tests.rs`（足す）: 既定の値、書いた値が次の読みで出る、切の間は間隔が入力できない記述になる、0 を断る。
+- `auto_update_tests.rs`（新）・`apply_auto_update_tests.rs`（新）・`model_tests.rs`（足す）: 既定の値、書いた値が次の読みで出る、切の間は間隔が入力できない記述になる、0 を断る。
 
 ### 実機（要件 8.10・実装の後・Windows）
 - emo2 の配布サイトに差分を置いて 1 周し、要件 8.10 の ⑴〜⑺ を見て、spec の `real-machine.md` に記録する。⑸ はローカルの http でよい。
@@ -1011,7 +1031,7 @@ research.md の 10 節「討議での振り分け」・9 節・12.9 節が設計
 | 10 節: 全体の組み立てとファイルの分け方 | 案 C。「File Structure Plan」のとおり |
 | 9 節: 印つきの待ちの特例 | 採らないので当たらない |
 | 9 節: 追い出しと kanade の停止の見分け | 見分けない。どちらも「先へ進み、待たない」で、kanade が止まっていれば次の送信で分かる |
-| 9 節: 再生の待ちの列 | 列の先頭は、運行表の同じ 1 歩の中で、切れ目の見極めより前に始まる（`step_with` の順）。切れ目と誤って判定される瞬間は無い見込み |
+| 9 節: 再生の待ちの列 | kanade は、切れ目の見張りが在る間、列の先頭を始めない（`crates/areka-kanade/src/schedule/post_settle.rs` の `start_queued`）。更新が待っている間に列へ積まれた外からの台本（SSTP・SHIORI の post）は、切れ目が `Reached` になった後で始まり、更新の次のイベントの台詞に置き換わりうる。要件 2.4 は「再生中の台詞」を待つ約束なので反しないが、`doc/COMPAT_ARCHITECTURE.md` §8 に制限として記す（設計の検証で、下書きの見込みが逆だったと分かった） |
 | 9 節: 待ちの間の門 | 書く段に入るのを置き換えの直前だけにする（Open Questions 3） |
 | 9 節: 読み直しの後送りの状態の型 | 後送りの列をやめる。窓口が持つのは `pending_reload`（返信端 1 つ）だけ |
 | 9 節: 止める口の共用 | `checkonly` は `DiffDecided` で、`testonly` は `CommitBegin` で `Stop` を返せば済む形にした。この spec は使わない |
