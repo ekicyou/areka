@@ -114,7 +114,7 @@
 
 `/kiro-discovery` で、サウンドのサブシステム `flele`（新しいクレート・XAudio2）を起票した。この spec はその上に積む。
 
-- **再生の土台**: Approach の「再生の土台は OS の Media Foundation」は `flele` に置き換わる。デコードは `flele` が持つ（symphonia を主に使い、WMA だけ Media Foundation で読む）。この spec は、正典のタグとプロパティを `flele` の口へつなぐ。
+- **再生の土台**: Approach の「再生の土台は OS の Media Foundation」は `flele` に置き換わる。デコードは `flele` が持つ（wav・Ogg Vorbis・FLAC・MP3 は symphonia で読む。WMA は `flele-wma-decode` が足すので、この spec より先に取る）。この spec は、正典のタグとプロパティを `flele` の口へつなぐ。
 - **系統**: `flele` は BGM・ボイス・効果音・環境音の 4 系統とマスターを持つ。正典のタグをどの系統に入れるか（たとえば `loop` は BGM、`play` は効果音）と、系統を指す書き方は、この spec の要件の段で決める。依頼 04 の「区分ごとの音量は SHIORI が掛け合わせるので、areka は区分を持たない」と食い違うので、取り決めの版の扱いを要件の段の最初に pasta のセッションへ相談する。系統の音量が 100 のままなら、SHIORI が掛け合わせた `--volume` は今と同じに聞こえる。
 - **オプション**: `--balance`・`--rate`・`--seektime`・一時停止・再開は `flele` の口で受ける。`--eq` は `flele-spatial-effects` が器を作る。`--spectrum` と `OnSoundSpectrum` は範囲の外（ロードマップの覚え書き「音」）。
 - **待ち**: `\_V`・`\![sound,wait]` の待ちは、`flele` が出す声の終わりの時刻（dola の時刻）で解く。外の完了を待つ区切りは dola に在る（`crates/dola/src/cue/command.rs` の `BarrierKind::WaitForRelease`・`CuePlayer::resolve_release` で解く・先例は `--event=` つきの同期の `\![move]`）。これを使うかは設計の段で決める。`talk-linked-voice` も同じ継ぎ目を使う。
