@@ -39,13 +39,12 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use bindings::{
     GetClassNameW, GetMenuItemCount, GetMenuStringW, GetSubMenu, GetWindowThreadProcessId, HMENU,
-    HWND, MF_BYPOSITION, MN_GETHMENU, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP, SendMessageW,
-    VK_ESCAPE, VK_RIGHT,
+    HWND, MF_BYPOSITION, MN_GETHMENU, SendMessageW, VK_ESCAPE, VK_RIGHT,
 };
 use common::{handle_from_raw, lines_with, mouse, wait_new};
 use desktop::{
-    DESK, HOST_CLASS, NOTIFY_ICON_TITLE, Records, Win, click, foreground, gate_closed, hit_point,
-    hwnds, park_cursor, press, submenu_bands, tap, thread_of, trial_point, wait_line, windows_of,
+    Child, DESK, MENU_CLASS, Records, Win, click, foreground, gate_closed, hit_point, hwnds,
+    park_cursor, press, submenu_bands, tap, thread_of, trial_point, wait_line, windows_of,
 };
 use real_run_kit::{Launch, RealRun, Run};
 use windows_core::PWSTR;
@@ -56,8 +55,6 @@ const SAFETY_EXIT: Duration = Duration::from_secs(240);
 const DEADLINE: Duration = Duration::from_secs(120);
 const OUT_DIR: &str = "reactor-menu";
 
-const READY: &str = "event=\"reactor_ready\"";
-const STEADY: &str = "event=\"steady_talk_done\"";
 const SHOWN: &str = "event=\"menu_shown\"";
 const SELECTED: &str = "event=\"menu_selected\"";
 const DISMISSED: &str = "event=\"menu_dismissed\"";
@@ -77,15 +74,12 @@ const PICKED_LABEL: &str = "シェル位置初期化";
 const PICKED_FRAME: &str = "frame=ResetPosition";
 const PICKED_ACTION: &str = "event=\"reset_pos_menu_outcome\"";
 const GUIDE_LABEL: &str = "Windows App Runtime のご案内...";
-/// Win32 のメニューの窓のクラス。
-const MENU_CLASS: &str = "#32768";
 
 const VK_TAB: i32 = 0x09;
 const VK_RETURN: i32 = 0x0D;
 const VK_MENU: i32 = 0x12;
 const VK_DOWN: i32 = 0x28;
 
-const CHARS_SECS: u64 = 30;
 const ANSWER_SECS: u64 = 5;
 const SETTLE: Duration = Duration::from_millis(600);
 const MENU_GAP: Duration = Duration::from_millis(500);
@@ -96,108 +90,26 @@ const SCAN_DIVISIONS: i32 = 80;
 /// サブメニューが乗せただけで開く・離れて閉じるまでの間（OS の既定の 400ms より長く）。
 const HOVER_GAP: Duration = Duration::from_millis(700);
 
-/// 子 1 回（土台のスレッドが在れば、その id）。
-struct Child {
-    run: Run,
-    reactor_tid: Option<u32>,
+fn start(present: bool) -> Child {
+    let mut spec = RealRun::new(env!("CARGO_BIN_EXE_areka"))
+        .launch(Launch::Sample {
+            name: "emo2".into(),
+            balloon: Some("emo2-kakukaku".into()),
+        })
+        .rust_log(RUST_LOG)
+        .safety_exit(SAFETY_EXIT)
+        .deadline(DEADLINE);
+    if present {
+        spec = spec.real_reactor_runtime();
+    }
+    Child::ready(spec.spawn(), present)
 }
 
-impl Child {
-    fn start(present: bool) -> Child {
-        let mut spec = RealRun::new(env!("CARGO_BIN_EXE_areka"))
-            .launch(Launch::Sample {
-                name: "emo2".into(),
-                balloon: Some("emo2-kakukaku".into()),
-            })
-            .rust_log(RUST_LOG)
-            .safety_exit(SAFETY_EXIT)
-            .deadline(DEADLINE);
-        if present {
-            spec = spec.real_reactor_runtime();
-        }
-        let run = spec.spawn();
-        let reactor_tid = present.then(|| {
-            wait_line(&run, READY, 0);
-            windows_of(run.pid())
-                .into_iter()
-                .find(|w| w.class == HOST_CLASS)
-                .unwrap_or_else(|| panic!("土台の窓（{HOST_CLASS}）が無い。\n{}", run.output()))
-                .tid
-        });
-        let _ = wait_new(&run, STEADY, 0, CHARS_SECS);
-        Child { run, reactor_tid }
-    }
-
-    /// 見えている土台の外の窓（キャラクターとバルーン）を重なりの順に。
-    fn others(&self) -> Vec<Win> {
-        windows_of(self.run.pid())
-            .into_iter()
-            .filter(|w| {
-                w.visible
-                    && Some(w.tid) != self.reactor_tid
-                    && w.title != NOTIFY_ICON_TITLE
-                    && w.class != MENU_CLASS
-            })
-            .collect()
-    }
-
-    /// 見えている土台のスレッドの窓のうち、土台の窓でないもの（WinUI3 のメニューの窓）。
-    fn menus(&self) -> Vec<Win> {
-        windows_of(self.run.pid())
-            .into_iter()
-            .filter(|w| w.visible && Some(w.tid) == self.reactor_tid && w.class != HOST_CLASS)
-            .collect()
-    }
-
-    /// いちばん大きいキャラクターの窓（持ち主の無い外の窓）が出るまで待つ。
-    fn character(&self) -> Win {
-        let until = Instant::now() + Duration::from_secs(CHARS_SECS);
-        loop {
-            let area =
-                |w: &Win| i64::from(w.rect[2] - w.rect[0]) * i64::from(w.rect[3] - w.rect[1]);
-            if let Some(c) = self
-                .others()
-                .into_iter()
-                .filter(|w| !w.owned)
-                .max_by_key(area)
-            {
-                return c;
-            }
-            assert!(
-                Instant::now() < until,
-                "キャラクターの窓が {CHARS_SECS} 秒の内に出ません。\n{}",
-                self.run.output()
-            );
-            sleep(Duration::from_millis(200));
-        }
-    }
-
-    /// キャラクターの窓を右クリックし、その窓と押した点を返す。
-    fn right_click_character(&self) -> (Win, (i32, i32)) {
-        let c = self.character();
-        let (x, y) = hit_point(c.h, c.rect).unwrap_or_else(|| {
-            panic!(
-                "キャラクターの窓の上に押せる点が無い: {:?}\n{}",
-                c.rect,
-                self.run.output()
-            )
-        });
-        mouse(MOUSEEVENTF_RIGHTDOWN, x, y);
-        mouse(MOUSEEVENTF_RIGHTUP, x, y);
-        (c, (x, y))
-    }
-
-    fn mouse_presses(&self) -> usize {
-        lines_with(&self.run, SHIORI_REQUEST)
-            .iter()
-            .filter(|l| MOUSE_PRESSES.iter().any(|m| l.contains(m)))
-            .count()
-    }
-
-    fn end(mut self, rec: &mut Records) {
-        let ended = self.run.close();
-        rec.add(format!("# end exit={:?}", ended.status.code()));
-    }
+fn mouse_presses(run: &Run) -> usize {
+    lines_with(run, SHIORI_REQUEST)
+        .iter()
+        .filter(|l| MOUSE_PRESSES.iter().any(|m| l.contains(m)))
+        .count()
 }
 
 /// 前面の窓の移り変わりを 5ms ごとに控える見張り（メニューが閉じた時に前面がどこへ移ったかの証）。
@@ -364,7 +276,7 @@ fn winui3_menu_opens_on_right_click_and_a_clicked_item_acts_once() {
     let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
     let mut rec = Records::new(OUT_DIR, "pick");
     park_cursor(trial_point().1);
-    let c = Child::start(true);
+    let c = start(true);
     c.right_click_character();
     let shown = wait_line(&c.run, SHOWN, 0);
     assert!(
@@ -463,7 +375,7 @@ fn winui3_menu_closes_on_a_character_click_escape_and_alt_tab_without_choosing()
     let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
     let mut rec = Records::new(OUT_DIR, "dismiss");
     park_cursor(trial_point().1);
-    let c = Child::start(true);
+    let c = start(true);
     let reactor_tid = c.reactor_tid.expect("在る道");
     for (i, way) in ["character", "escape", "alt_tab"].into_iter().enumerate() {
         let fg_pre = foreground();
@@ -477,7 +389,7 @@ fn winui3_menu_closes_on_a_character_click_escape_and_alt_tab_without_choosing()
         wait_line(&c.run, OPENED, i);
         sleep(SETTLE);
         let order_open = hwnds(&c.others());
-        let (presses, held) = (c.mouse_presses(), lines_with(&c.run, HELD).len());
+        let (presses, held) = (mouse_presses(&c.run), lines_with(&c.run, HELD).len());
         match way {
             "character" => {
                 // 乗せて当たりを探すので、メニューに覆われた点は選ばれない。
@@ -510,7 +422,7 @@ fn winui3_menu_closes_on_a_character_click_escape_and_alt_tab_without_choosing()
         if way == "character" {
             sleep(Duration::from_millis(1500));
             assert_eq!(
-                c.mouse_presses(),
+                mouse_presses(&c.run),
                 presses,
                 "開いている間のキャラクターへの押しが SHIORI へ届いた。\n{}",
                 c.run.output()
@@ -555,13 +467,13 @@ fn winui3_menu_closes_on_a_character_click_escape_and_alt_tab_without_choosing()
     let ch = c.character();
     let (x, y) = hit_point(ch.h, ch.rect)
         .unwrap_or_else(|| panic!("キャラクターの窓の上に押せる点が無い: {:?}", ch.rect));
-    let before = c.mouse_presses();
+    let before = mouse_presses(&c.run);
     click(x, y);
     let until = Instant::now() + Duration::from_secs(ANSWER_SECS);
-    while c.mouse_presses() <= before && Instant::now() < until {
+    while mouse_presses(&c.run) <= before && Instant::now() < until {
         sleep(Duration::from_millis(100));
     }
-    let after = c.mouse_presses();
+    let after = mouse_presses(&c.run);
     assert!(
         after > before,
         "メニューの無いときのキャラクターへの押しも SHIORI へ届かない（{before} → {after}）。\n{}",
@@ -581,7 +493,7 @@ fn win32_fallback_puts_the_guide_first_and_a_chosen_item_acts_once() {
     let _desk = DESK.lock().unwrap_or_else(|e| e.into_inner());
     let mut rec = Records::new(OUT_DIR, "win32");
     park_cursor(trial_point().1);
-    let c = Child::start(false);
+    let c = start(false);
     rec.add(format!("child pid={} click_at={}", c.run.pid(), utc_now()));
     let watch = ForegroundWatch::start();
     c.right_click_character();
