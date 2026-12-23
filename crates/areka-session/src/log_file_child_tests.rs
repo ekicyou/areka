@@ -14,10 +14,56 @@ const MODE_START: &str = "start";
 const MODE_ABORT: &str = "abort";
 const MODE_READONLY: &str = "readonly";
 const MODE_DISCARD: &str = "discard";
+const MODE_PANIC_IN_START: &str = "panic-in-start";
+const MODE_PANIC_IN_LAYER: &str = "panic-in-layer";
 
 const TARGET: &str = module_path!();
 const CHILD_TIMEOUT: Duration = Duration::from_secs(120);
+/// ファイルへ書くところで panic させる記録の文。
+const TRIGGER: &str = "引き金の記録";
+const PANIC_WRITING: &str = "書いている最中の panic";
+const PANIC_OUTSIDE: &str = "層の外の panic";
+const HOOK_RECORD: &str = "受け手の記録";
+const PANIC_REPORT: &str = "panic-report.txt";
 const OLD_LOGS: [&str; 2] = ["areka-2000-01-01.log", "areka-2000-01-02.log"];
+
+/// [`TRIGGER`] の記録なら、書く直前で panic する。
+pub(super) fn panic_on_trigger(record: &[u8]) {
+    if String::from_utf8_lossy(record).contains(TRIGGER) {
+        panic!("{PANIC_WRITING}");
+    }
+}
+
+/// `areka` の本物の受け手と同じ決まりの受け手を据える。知らせのファイルを書き、記録の層の中で
+/// なければ error の記録も出す。
+fn install_panic_hook() {
+    let path = default_app_profile_dir().with_file_name(PANIC_REPORT);
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let text = info.payload().downcast_ref::<String>();
+        // 受け手の中の panic は abort になるので、書けない失敗は親がファイルの中身で見つける。
+        let _ = OpenOptions::new()
+            .append(true)
+            .create(true)
+            .open(&path)
+            .and_then(|mut file| writeln!(file, "{}", text.map_or("?", String::as_str)));
+        if !log_history::inside_layers() {
+            tracing::error!("{HOOK_RECORD}");
+        }
+        previous(info);
+    }));
+}
+
+/// `write` が書いている最中に panic し、その後の別のスレッドの panic は受け手が記録できる。
+fn survive_panic(write: fn()) {
+    assert!(
+        std::panic::catch_unwind(write).is_err(),
+        "書いている最中に panic していない"
+    );
+    assert!(!log_history::inside_layers(), "層の中の印が残っている");
+    let outside = std::thread::spawn(|| panic!("{PANIC_OUTSIDE}")).join();
+    assert!(outside.is_err());
+}
 
 #[test]
 #[ignore = "親の試験が子のプロセスとして起こす"]
@@ -40,6 +86,16 @@ fn child_scene() {
             discard();
             // 捨てた後なら書き始めない。捨て損ねていれば、溜めた記録がここで書かれる。
             start();
+        }
+        MODE_PANIC_IN_START => {
+            install_panic_hook();
+            tracing::error!("{TRIGGER}");
+            survive_panic(start);
+        }
+        MODE_PANIC_IN_LAYER => {
+            install_panic_hook();
+            start();
+            survive_panic(|| tracing::error!("{TRIGGER}"));
         }
         other => panic!("{MODE_ENV} の値が知らないモード: {other}"),
     }
@@ -314,4 +370,28 @@ fn an_abort_right_after_a_record_keeps_that_record() {
         own(bodies(file_records(&root, run.pid))),
         expected_records()
     );
+}
+
+fn assert_survives_panic(mode: &str) {
+    let root = TempPath::under_target("log-child-panic");
+    let run = run_child(&root, mode, None);
+    run.assert_passed();
+
+    assert_eq!(
+        fs::read_to_string(root.child(PANIC_REPORT)).expect("panic の知らせのファイル"),
+        format!("{PANIC_WRITING}\n{PANIC_OUTSIDE}\n")
+    );
+    let mut expected = expected_records();
+    expected.insert(2, format!("ERROR {TARGET}: {HOOK_RECORD}"));
+    assert_eq!(own(bodies(file_records(&root, run.pid))), expected);
+}
+
+#[test]
+fn a_panic_while_start_writes_the_pending_records_does_not_hang() {
+    assert_survives_panic(MODE_PANIC_IN_START);
+}
+
+#[test]
+fn a_panic_while_the_layer_writes_a_record_does_not_hang() {
+    assert_survives_panic(MODE_PANIC_IN_LAYER);
 }

@@ -298,7 +298,11 @@ impl DayFile {
 
     /// 1 件を書く。今日と今の時点は呼び手が渡す。
     fn append(&mut self, record: &[u8], today: Day, now: Instant) {
-        self.append_with(record, today, now, |file, bytes| file.write_all(bytes));
+        self.append_with(record, today, now, |file, bytes| {
+            #[cfg(test)]
+            child_tests::panic_on_trigger(bytes);
+            file.write_all(bytes)
+        });
     }
 
     fn append_with(
