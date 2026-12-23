@@ -3,7 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use areka_emo_atlas::{DecodedImage, ElementDecoder, WicDecoderArm};
-use areka_reactor::IconPixels;
+use areka_reactor::{IconPixels, UnusablePicture};
 use areka_sakura::contract::GhostPlace;
 use areka_sakura::talk_path::{self, SearchOrder, Unresolved};
 
@@ -13,6 +13,18 @@ pub(crate) enum IconUnusable {
     NotFound { last_tried: PathBuf },
     OutsideGhost { path: PathBuf },
     Unreadable { path: PathBuf, error: String },
+}
+
+/// 記録に載せる、場所と理由の文。通知領域と一覧で使う。
+impl From<IconUnusable> for UnusablePicture {
+    fn from(unusable: IconUnusable) -> Self {
+        let (file, reason) = match unusable {
+            IconUnusable::NotFound { last_tried } => (last_tried, "not_found".to_owned()),
+            IconUnusable::OutsideGhost { path } => (path, "outside_ghost".to_owned()),
+            IconUnusable::Unreadable { path, error } => (path, format!("unreadable: {error}")),
+        };
+        Self { file, reason }
+    }
 }
 
 /// descript の `icon` を、ゴーストのフォルダの中の在るファイルに解く。
@@ -54,7 +66,7 @@ pub(crate) fn resolve(ghost_dir: &Path, written: &str) -> Result<PathBuf, IconUn
     Ok(path)
 }
 
-/// `TraySource.decode` に渡す読み手（呼ぶスレッドの COM は初期化済み）。
+/// 通知領域と一覧の絵の読み手（呼ぶスレッドの COM は初期化済み）。
 pub(crate) fn decode(path: &Path) -> Result<IconPixels, String> {
     let arm = WicDecoderArm::new().map_err(|e| e.to_string())?;
     let image = match arm.probe_animation(path) {

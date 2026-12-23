@@ -8,6 +8,8 @@ use areka_placement::seat::{GhostSeatId, SeatMapForTest};
 use areka_runtime::hit_region::HitRegion;
 use bevy_ecs::world::World;
 
+use super::super::captions::CaptionMap;
+use super::super::plan::{PlanEntry, build};
 use super::super::{Frame, ItemBody, MenuContext, MenuItem, staged_menu, wire_menu};
 
 fn no_region(scope: u32, x: i64, y: i64) -> HitRegion {
@@ -59,9 +61,9 @@ fn choose(world: &mut World, frame: Frame, scope: u32) {
     );
 }
 
-/// 「すべて終了」は決まった名前で、差し替えのリソース名を持たず、常に選べる葉。
+/// 「すべて終了」は既定名と `quitbutton.caption` を持つ、常に選べる葉。
 #[test]
-fn the_close_all_item_is_a_fixed_label_always_enabled_leaf() {
+fn the_close_all_item_carries_its_caption_resource_and_is_always_enabled() {
     let (world, _rx) = one_seat_world();
 
     let item = item_of(&world, Frame::CloseAll);
@@ -73,9 +75,35 @@ fn the_close_all_item_is_a_fixed_label_always_enabled_leaf() {
             item.enabled,
             item.checked
         ),
-        ("すべて終了", None, true, None)
+        ("すべて終了", Some("quitbutton.caption"), true, None)
     );
     assert!(matches!(item.body, ItemBody::Action(_)));
+}
+
+/// 項目名は、返らないとき・空のときは「すべて終了」、返ればそのまま（`&` も素通し）。
+#[test]
+fn the_close_all_label_follows_the_resource_and_falls_back_when_absent_or_empty() {
+    let (world, _rx) = one_seat_world();
+
+    for (answer, shown) in [
+        (None, "すべて終了"),
+        (Some(""), "すべて終了"),
+        (Some("みんな帰る(&Q)"), "みんな帰る(&Q)"),
+    ] {
+        let mut captions = CaptionMap::default();
+        if let Some(answer) = answer {
+            captions.insert("quitbutton.caption", answer.to_string());
+        }
+        let item = item_of(&world, Frame::CloseAll);
+
+        let plan = build(vec![(Frame::CloseAll, item)], &captions);
+
+        assert!(
+            matches!(&plan.entries[..], [PlanEntry::Item { label, .. }] if label == shown),
+            "{answer:?}: {:?}",
+            plan.entries
+        );
+    }
 }
 
 /// 1 体のとき「終了」と「すべて終了」のどちらも、窓のスコープを載せた `UserAll` をちょうど 1 件送る。
