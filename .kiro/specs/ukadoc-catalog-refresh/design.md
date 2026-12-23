@@ -81,7 +81,8 @@ graph TB
     Cmds --> Check[check and cargo test]
 ```
 
-- **作り直せること**が要点である。`main` が途中で進んでも、人が書いた 3 つの入力（`hand-map.toml`・`hand-edits.toml`・`judgement/*.toml`）を残し、スクリプトをもう一度流せば済む。
+- **作り直せること**が要点である。`main` が途中で進んでも、人が書いた 3 つの入力（`hand-map.toml`・`hand-edits.toml`・`judgement/*.toml`）を残し、スクリプトをもう一度流せば済む。そのため、`rekey` が読むファイルへの人の直しは、必ずこの 3 つのどれかに書く。台帳・3 文書・ソースを直に編集しない。例外は `doc/ukadoc-coverage/README.md` だけで、`rekey` の相手から外し、手で書き直して枝の側を残す。
+- **入口は 1 つ**にする。`tools/rebuild.py` が `rekey` → `apply_judgement` → `recount` → `priority-apply` → `report` → `report-summary` を順に流す。C3 より後の作業ツリーは、いつ `rebuild` を流しても変わらない（`git status` が空）ことを保つ。
 - `verify` は `rekey` のコードも `build_map` の関数も使わない。同じ間違いを両方がするのを避ける。
 
 ### 設計の判断
@@ -119,6 +120,7 @@ tools/rekey.py            # 台帳・文書・ソースの付け替えと畳み�
 tools/hand-edits.toml     # 機械で置換できない書き換え（ファイル・前の文・後の文）
 tools/apply_judgement.py  # 判定の下書きを台帳と束へ入れる
 tools/recount.py          # 3 文書の束・順位・数の数え直し
+tools/rebuild.py          # 上の 3 つと道具の副手続きを決まった順に流す入口
 tools/verify.py           # 移す前後の突き合わせ（独立）
 tools/verify_source.py    # ソースの変更がコメントと許した行だけかの確認（独立）
 judgement/*.toml          # 判定の下書き 7 本（下の B1〜B7）
@@ -163,7 +165,8 @@ judgement/*.toml          # 判定の下書き 7 本（下の B1〜B7）
 - 機械の置換: 59 ファイル・578 行。すべてコメント行である（試作で、コメントでない変更は 0 行）。
 - 手の置換: 8 行。`crates/areka-runtime/src/script_restriction.rs`（`source` 5 行）・同 `script_restriction_tests.rs`・`crates/areka-sylphya/src/vocab/dotted_set_ledger_tests.rs`・`crates/areka/src/menu/captions.rs`。
 - 重複の削除: `crates/areka-placement/src/default_pos.rs` の 12 行と `config.rs` の 4 行。ゴースト側とシェル側の URL が同じ新 URL になるため。
-- `crates/areka-kanade/src/schedule/events.rs` の `OnMoveComplete` の印を `正典:` から `ukadoc:` に替える。
+- `crates/areka-kanade/src/schedule/events.rs` の `OnMoveComplete` の印を `正典:` から `ukadoc:` に替える（`hand-edits.toml` に書く。`OnMoveComplete` が仮の `not-applicable` のままでも検査は通る）。
+- 増えた項目のうち `implemented` の行の証拠のコメント。`judgement/*.toml` に差し込む場所を書き、`apply_judgement` が入れる。
 
 ## System Flows
 
@@ -183,7 +186,7 @@ graph LR
 | C2 | スクリプト・`hand-map.toml`・`id-map.tsv`・`changed-items.tsv` | 対応表の自己検査。`check` は C1 と同じ |
 | C3 | 写し・割り当て・台帳・文書・ソース・報告・固定値。増えた項目は `【未判定】` | `verify` と `verify_source` が 0 件、`check` 0 件、テストは C1 と同じ |
 | C4 | 判定を束（B1〜B7）ごとに反映。1 束 1 コミット | 毎回 `check` 0 件とテスト |
-| C5 | `README.md`・下限の戻し・申し送り・完了の記録・Windows での確認 | `【未判定】` が 0 件。Windows で全部のテスト |
+| C5 | `README.md`・下限の戻し・`【未判定】` を見張るテスト・申し送り・完了の記録・Windows での確認 | `verify --final` が 0 件。`rebuild` の後の `git status` が空。Windows で全部のテスト |
 
 C3 の時点では、増えた項目が束に入っていないため `linkage.md` の引用 id が 1,500 件に減り、下限の 1,550 を割る（試作で落ちたのは、前からの 6 本とこの 1 本だけだった）。下限は `[tally].target` に合わせる決まりなので、C3 で 1,492 に下げ、C5 で最後の `[tally].target` と同じ数に上げる。
 
@@ -193,8 +196,8 @@ C3 の時点では、増えた項目が束に入っていないため `linkage.m
 
 1. 枝に `main` を取り込む。衝突した台帳・文書・写し・報告・ソースは、`main` の側を採る。
 2. 道具とスクリプトと人の入力 3 つは枝の側を残す。
-3. `rekey` → `apply_judgement`（反映済みの下書きを全部）→ `recount` → `priority-apply` → `report` → `report-summary` を流す。
-4. `verify` の比べる元を、取り込んだ `main` のコミットにして流す。
+3. `--base` を取り込んだ `main` のコミットにして `rebuild` を流す（反映済みの下書きは全部入る）。
+4. 同じ `--base` で `verify` と `verify_source` を流す。C5 の後なら `verify --final` も流す。
 5. その変更が自分の `brief.md` に申し送りを足していれば、判定の下書きに足す（要件 11.4）。
 
 `hand-edits.toml` の「前の文」が見つからないと `rekey` が止まるので、相手が同じ文を直していても黙って上書きしない。
@@ -223,7 +226,7 @@ C3 の時点では、増えた項目が束に入っていないため `linkage.m
 | 4.6 | 引数が増えた 5 行 | Rekey（`hand-edits`） | Verify の許した差 |
 | 4.7 | 変わった項目の一覧 | BuildMap, Handoff | `changed-items.tsv` |
 | 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8 | 畳み込み | Rekey | Verify |
-| 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7 | 増えた項目の判定 | Judgement, ApplyJudgement | C4・`check` |
+| 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7 | 増えた項目の判定 | Judgement, ApplyJudgement | C4・`check`・`verify --final` |
 | 7.1, 7.2, 7.3, 7.4 | 説明だけの項目 | Judgement | C4 |
 | 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7 | 束・順位・数 | Recount | 整合テスト |
 | 8.8 | SAORI・Direct SSTP の記述 | DocumentEdits | C3 |
@@ -235,7 +238,7 @@ C3 の時点では、増えた項目が束に入っていないため `linkage.m
 | 10.4 | 証拠が残る | Verify | `evidence` の前後の比較 |
 | 10.6 | 文書の旧 URL | Rekey | `git grep` |
 | 10.7 | 対応表の場所を書く | ReadmeRewrite | C5 |
-| 11.1, 11.2, 11.3, 11.4, 11.5 | 申し送り | Judgement, DocumentEdits | C4 |
+| 11.1, 11.2, 11.3, 11.4, 11.5 | 申し送り | Judgement, DocumentEdits | C4・`verify --final` |
 | 12.1, 12.2, 12.3, 12.4, 12.5 | 報告と検査 | Testing Strategy | C1〜C5・W2 |
 | 12.6, 12.7 | 製品と依存を変えない | VerifySource | C3・C5 |
 | 12.8 | 完了の記録 | Handoff | C5 |
@@ -338,7 +341,7 @@ impl EntryId {
 - **増えた行**: 新 id の文字順の位置に、`not-applicable`・ほかの欄は空・備考 `【未判定】` で入れる。
 - **文書とソース**: 対応表の旧 id と旧 URL を、長いものから順に置換する。URL の終わりは ASCII の URL に使える文字が切れる所とする（全角の括弧などを URL に含めない。試作の広い切り方では `COMPAT_ARCHITECTURE.md` の 2 行を取りこぼした）。ページだけの URL は、ページ名が同じなので頭だけを替える。
 - **重複のまとめ**: 同じ連続したコメントの塊に同じ `ukadoc: <URL>` の行が 2 本できたら 1 本にする。
-- **除く所**: `crates/ukadoc-survey` の見本・`get_property.rs`・`doc/ssp-mcp/`・`doc/ideas/`・`.mcp.json`・`.kiro/`（付録 A.1 の 1 か所を除く）。
+- **除く所**: `crates/ukadoc-survey` の見本・`doc/ukadoc-coverage/README.md`（C3 では検査が見る記入例の id だけを手で直し、残りは C5 で書き直す）・`get_property.rs`・`doc/ssp-mcp/`・`doc/ideas/`・`.mcp.json`・`.kiro/`（付録 A.1 の 1 か所を除く）。
 
 **機械で置換できない旧 URL は 8 種・8 行**ある。`hand-edits.toml` に書く。新 URL の頭は `https://ukatech.shillest.net/ukadoc-spec/`。
 
@@ -360,14 +363,16 @@ impl EntryId {
 | `doc/COMPAT_ARCHITECTURE.md` の連番の無い `#base`（2）・`#asis`・`#always` | 対応表の `…:1` の行の新 URL |
 | `README.md`・`crates/areka/README.md` の `…/ukadoc/manual/` | `https://ukatech.shillest.net/ukadoc-spec/`（2026-12-23 に 200 を返すことを確かめた） |
 | `.claude/skills/comment-cleanup/SKILL.md` の `…/ukadoc/...` | 書き方の型なので、頭だけを新しいサイトに替える |
-| `briefing-property.md` の見出しだけの綴り（約 125 行）・`briefing-shiori.md`（約 7 行） | ページが文脈で決まるので `rekey` がファイルごとのページを補って置換し、省き方の説明の文を D9 に替える。型の綴り（`…:<名前>:1`、`...` で略した id）は手で直す |
+| `briefing-property.md` の見出しだけの綴り（約 125 行）・`briefing-shiori.md`（連番の付く約 7 行と、連番も省いた符号つきの綴りの 8 行） | ページが文脈で決まるので `rekey` がファイルごとのページを補って置換し、省き方の説明の文を D9 に替える。名前だけを並べた一覧に付く「id は `ukadoc:<ページ>:<名前>:1` の形」という説明（7 か所）は、新 id では名前から組み立てられない（間に節の区切りが入る）ので、「名前は id の最後の区切り。`*` は `-star-` と綴る。節は `catalog.toml` で引く」に直す。型の綴り（`…:<名前>:1`、`...` で略した id）は手で直す |
 | `shiori.toml` の備考の `Charset:1`・`:2`・`Sender:1`・`:2`（4 行） | 「リクエスト側（`spec/shiori3/request`）」「レスポンス側（`spec/shiori3/response`）」 |
+| `briefing-assets.md` の「`…/ukadoc/manual/<ページ名>.html` を見た」という記録 | 旧いサイトを見た事実なので、新しいサイトには替えない。URL を使わずに「当時の ukadoc のページ」と書き直す |
+| `doc/COMPAT_ARCHITECTURE.md` の `…/ukadoc-spec/descript/balloon/`（着手前からある、存在しないページの URL） | 同じ行が指す項目の新 URL |
 | `briefing-assets.md` の表の同じ id の行（5 組） | 1 行にまとめる |
 | 引数が増えた 5 行の備考 | 増えた引数を 1 文で足す（`--interval=`・アニメーション ID・種別の `ical` ほか・出力先ファイル〔2 行〕） |
 | `linkage.md` の「SAORI」の節 | 「写しに 0 件」を、`spec_saori_ex` の 57 項目がある（ベースウェアの内蔵機能を Direct SSTP で呼ぶ規格で、DLL の SAORI とは別物）に直す。DLL の成立条件 3 つはそのまま。「別軸」の節の「SAORI と違って…」も合わせる |
 | `roadmap-draft.md` の `[[reserved]]` | `DirectSSTP` は `none`・`reason` をやめて `bundle = "SSTP"`。`SAORI は実装しない` は `none` のまま、`reason` を「DLL の SAORI の項目は写しに無い。`spec_saori_ex` は別の規格」に直す |
 
-`hand-edits.toml` の 1 件は `file`・`before`・`after`・`why` の 4 欄を持つ。`before` がちょうど 1 か所に当たらなければ `rekey` が止まる。
+`hand-edits.toml` の 1 件は `file`・`before`・`after`・`why` の 4 欄を持つ。`before` は、`--base` の文に機械の置換を当てた**後**の文と照らす（新しい id と URL で書く）。ちょうど 1 か所に当たらなければ `rekey` が止まる。`recount` が「該当なし」の束で止まったときの壊れ方の直しも、ここに書いて `rebuild` を流し直す。
 
 #### Verify（独立の突き合わせ）
 
@@ -379,8 +384,18 @@ impl EntryId {
 | 1 対 1 の行 | 状態・`introduced`・持ち主・`values`・`alias_of`・`supersedes`・束が同じ。備考は id と URL を替えると一致 |
 | `links` | 旧い行の和を付け替え、重複と自分への関連を除いたものと、並びまで一致 |
 | 畳み込んだ行 | 要件 5.1〜5.8 を自分で計算した値と一致。旧い見出し・状態・持ち主・備考が全部残る |
-| 並びと残り | id が文字順。台帳・3 文書・`briefing-*.md`・`values.md` に旧 id と旧 URL が 0 件（頭を省いた綴り `<ページ>:<見出し>:<連番>` と `<見出し>:<連番>` も探す） |
+| 並びと残り | id が文字順。台帳・3 文書・`briefing-*.md`・`values.md` に旧 id と旧 URL が 0 件（頭を省いた綴り `<ページ>:<見出し>:<連番>`・`<見出し>:<連番>`、連番も省いた符号つきの見出し〔`char_2a.popupmenu.type` など `_` と 16 進の符号を含むもの〕も探す） |
 | 証拠 | `--base` と今の `evidence` の出力を比べ、旧い行のファイルの集合が新 id に全部ある |
+
+**`verify.py --final`**（C5 と、その後の作り直しのたびに流す）は、増えた行も見る。
+
+| 見るもの | 合格 |
+|---|---|
+| 判定の漏れ | 増えた id の集合と、下書き 7 本の id の集合が過不足なく一致する。`【未判定】` が 0 件 |
+| 反映 | 台帳の値・束・証拠の行が下書きと一致する |
+| 説明だけの項目 | `not-applicable` の備考に「説明の節」とあり、説明している相手の項目を挙げている |
+| 持ち主 | 要件 11.5 が名前を挙げた項目の持ち主が、その表のとおり（先に完了した spec の行は申し送りのとおり） |
+| `spec_saori_ex` | 57 行が `absent` か `not-applicable` だけ |
 
 許した差は `hand-edits.toml` の備考の行だけで、`verify` が 1 件ずつ印字する。C4 の後にも流し、判定の作業で既存の行を動かしていないことを見る。申し送り（要件 11.1・11.3）で直す備考も `hand-edits.toml` に載せる。
 
@@ -388,7 +403,7 @@ impl EntryId {
 
 #### VerifySource
 
-`--base` と作業ツリーの `crates/**/*.rs`（`ukadoc-survey` を除く）を比べ、変わった行が ⑴ コメントだけの行、⑵ 許した 7 行（`script_restriction.rs` の 5 行とテストの 2 行）のどちらかであることを確かめる。あわせて `git grep` で旧 URL が `get_property.rs` の 1 行だけになったことを見る。
+`--base` と作業ツリーの `crates/**/*.rs`（`ukadoc-survey` を除く）を比べ、変わった行が ⑴ コメントだけの行、⑵ 許した 7 行（`script_restriction.rs` の 5 行とテストの 2 行）のどちらかであることを確かめる。変わった行の新 URL は、すべて新しい写しの項目 URL かページ URL であることも確かめる。あわせて `git grep` で旧 URL が `get_property.rs` の 1 行だけになったことを見る。
 
 ### 判定
 
@@ -424,12 +439,13 @@ bundle = "窓の配置と重なり"
 values = []
 links = []
 evidence = "crates/areka-kanade/src/schedule/events.rs"
+evidence_before = "<証拠の行を差し込む直後の行の全文>"
 note = """
 壊れ方: 該当なし。…
 """
 ```
 
-値は形を見せる例で、判定ではない。`evidence` は `implemented` のときだけ書く。`not-applicable` は `bundle` を書かず、備考に「説明の節」と、何の項目を説明しているかを書く。
+値は形を見せる例で、判定ではない。`evidence` と `evidence_before` は `implemented` のときだけ書く。証拠の行がもうあるとき（`OnMoveComplete` など）は `evidence_before` を省く。`not-applicable` は `bundle` を書かず、備考に「説明の節」と、何の項目を説明しているかを書く。
 
 #### 申し送りの行（B1・B5・B6・B7 に含む）
 
@@ -449,10 +465,11 @@ note = """
 
 #### ApplyJudgement
 
+- `evidence_before` があれば、その行の直前に同じ字下げで `// ukadoc: <新 URL>` を入れる。既に入っていれば何もしない。その行が 1 か所に当たらなければ止まる。
 - 下書きの id が、台帳の `【未判定】` の行か、前に自分が反映した行のときだけ書く。ほかの行に当たれば止まる。
 - 塊を下書きの値で作り直し、`bundle` の束の `members` に足す。束の名前が `linkage.md` に無ければ止まる。
 - `bundle = "単独"` のときは、`linkage.md` の「単独項目」の節に囲みを作る。`reason`・`breakage` を下書きに書く。順位は段階 E の行に入れる。
-- `--status` で `【未判定】` の残りの件数と id を出す。
+- `--status` で `【未判定】` の残りの件数と id を出す。途中の見通しに使う。着地の関門は `verify --final` と下のテストである。
 
 #### Recount
 
@@ -518,6 +535,7 @@ note = """
 ### Integration Tests（実データ）
 - `non_vacuity`・`checks`・`examples`・`values_md`: 固定値と見本を新しい写しに合わせる。語彙表の 159 件が全部対応する（10.2・12.4）。
 - 所見の種類・3 文書の判定・摂動のテストは 1 つも消さない。
+- C5 で、備考に `【未判定】` を含む行があると id を挙げて失敗するテストを `non_vacuity.rs` に足し、常設にする。仮の行は `check` でも今のテストでも赤にならない（検証で確かめた）ので、これが無いと人の見落としで `main` に入る。
 
 ### 移し替えの確認
 - `verify` と `verify_source`（C3 と C5。取り込みの後は毎回）。壊した写しで赤になることを先に見る。
@@ -530,15 +548,15 @@ note = """
 | W1 | Linux と Windows の写しが 1 バイトも違わない（1.6） | 同じ `.tgz` から Windows で `catalog` を流し、`git diff --exit-code -- doc/ukadoc-coverage/catalog.toml` | `src/tomlout.rs` と `src/io/files.rs` の書き出し |
 | W2 | `cargo test -p ukadoc-survey` が全部通る（12.2） | Linux で落ちる 6 本を含めて流す | 落ちたテストの見本。6 本はパスの区切りが理由で、本 spec の変更ではない |
 | W3 | 触ったクレートが組み立てられ、テストが通る（12.6） | 触った 15 クレートのテスト。全体のテストは `/kiro-complete` の 1 回 | `hand-edits.toml` の該当の行 |
-| W4 | スクリプトが Windows でも同じ出力になる | `rekey` を流して `git status` が空 | 書き出しの改行と文字コードの指定 |
+| W4 | スクリプトが Windows でも同じ出力になる | C5 の後に `rebuild` を流して `git status` が空 | 書き出しの改行と文字コードの指定 |
 
-W1〜W4 が済むまで、完了の記録に「確かめた」と書かない。
+W1〜W4 は 1 つのタスクにまとめ、「Windows の作業木で行う」と書く。PR で走る自動のテストは無いので、クラウド（Linux）のセッションでは C5 を終えられない。W1〜W4 が済むまで、完了の記録に「確かめた」と書かない。
 
 ## 並走の約束
 
 - 台帳の行を変える spec と、`ukadoc:` の印の行を足す spec は、C3 から着地までの間に着地させない。`/kiro-next` は、本 spec をそれらと同じウェーブに置かない。
 - 文書だけのウェーブの spec は、台帳とソースを触らないので一緒に進めてよい。
-- 完了していない spec のうち 13 本（`key-press-event`・`sstp-receive`・`makoto-dll-host` など）の文書は旧 URL を引いている。文書は直さない。実装のときに `id-map.tsv` を引いて新 URL を書く。旧 URL のまま着地させると `SourceUrlNotInCatalog` で止まるので、見落としは残らない。
+- 完了していない spec のうち 13 本（`key-press-event`・`sstp-receive`・`makoto-dll-host` など）の文書は旧 URL を引いている。文書は直さない。実装のときに `id-map.tsv` を引いて新 URL を書く。印 `ukadoc:` の行を旧 URL のまま着地させると `SourceUrlNotInCatalog` で止まる。印の無い行は止まらないので、着地の前に `git grep "ssp.shillest.net/ukadoc/manual"` で新しい行が増えていないことを見る（手引きにも書く）。
 - 本 spec の後に実装する spec は、自分の行の状態を自分で直す。
 
 ## タスクの見立て
@@ -548,7 +566,7 @@ W1〜W4 が済むまで、完了の記録に「確かめた」と書かない。
 | C1 道具と単体テスト | 1 | — |
 | C2 `build_map` と人が決める 59 行・一覧 | 1 | — |
 | C2 `rekey`・`verify`・`verify_source` | 2 | `verify` は別の担当に書かせる |
-| C2 `recount`・`apply_judgement` | 1 | 上と並べられる |
+| C2 `recount`・`apply_judgement`・`rebuild` | 1 | 上と並べられる |
 | C3 文書の手の直しと入れ替え | 2 | 並べられない |
 | C4 判定 B1〜B7（B5 は 2 つに分けてよい） | 7 | 下書きは並べられる。反映は 1 つずつ |
 | C5 手引き・申し送り・Windows の確認 | 2 | — |
@@ -557,6 +575,7 @@ W1〜W4 が済むまで、完了の記録に「確かめた」と書かない。
 ## Risks
 
 - **判定の誤り**: 機械では確かめられない。`implemented` の行はソースの場所を下書きに書かせ、レビューの人が開いて見る。`not-applicable` は、説明している相手の項目を備考に書かせる。
+- **人が決めた対応の誤り**: `verify` は対応表を正しいとみなすので、59 行の誤りは捕まえられない。レビューの人が、新旧の本文を並べて 59 行を読む。設計の検証では、読み比べた 14 行に誤りは無かった。
 - **差分が読めない**: C3 は数万行動く。レビューは `verify`・`verify_source`・`hand-edits.toml`・`hand-map.toml` を見る。
 - **着地までの長さ**: 判定が終わるまで台帳を触る spec を止める。長引いて先に着地する変更が出ても、作り直しの手順で取り込める。
 - **順位の動き**: テーマを書くと順位が動く。決まりどおりの結果なので、動いた束を完了の記録に並べるだけにする。
