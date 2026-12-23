@@ -49,24 +49,31 @@ fn look(h: &SpineHarness, at: i64) -> String {
 }
 
 /// 時刻を与えて表示の状態を読む舞台。回した全部のフレームの状態を、変わるたびに 1 つ残す。
-struct Stage {
-    rig: ScriptRig,
-    seen: Vec<String>,
+pub(super) struct Stage {
+    pub(super) rig: ScriptRig,
+    pub(super) seen: Vec<String>,
+    /// 表示の状態の読み方。
+    look: fn(&SpineHarness, i64) -> String,
 }
 
 impl Stage {
     fn boot(rig: ScriptRig) -> Self {
+        Self::reading(rig, look)
+    }
+
+    pub(super) fn reading(rig: ScriptRig, look: fn(&SpineHarness, i64) -> String) -> Self {
         Self {
             rig,
             seen: Vec::new(),
+            look,
         }
     }
 
     /// 今の時刻のまま、状態が変わらなくなるまで回して、その状態を返す。
-    fn settle(&mut self) -> String {
+    pub(super) fn settle(&mut self) -> String {
         settle_bounded(|| {
             self.rig.step();
-            let now = look(self.rig.harness(), self.rig.now());
+            let now = (self.look)(self.rig.harness(), self.rig.now());
             let changed = self.seen.last() != Some(&now);
             if changed {
                 self.seen.push(now);
@@ -78,9 +85,10 @@ impl Stage {
 
     /// 時刻 `at` で状態が `want` になり、そのまま動かない。
     #[track_caller]
-    fn expect(&mut self, at: i64, want: &str) {
+    pub(super) fn expect(&mut self, at: i64, want: &str) {
         self.rig.step_at(at);
         let seen = RefCell::new(std::mem::take(&mut self.seen));
+        let look = self.look;
         self.rig.until(&format!("{at}: {want}"), |h| {
             let now = look(h, at);
             let done = now == want;
@@ -97,14 +105,14 @@ impl Stage {
 
     /// 時刻 `at` へ進めてから台本を流す。
     #[track_caller]
-    fn send(&mut self, at: i64, script: &str) {
+    pub(super) fn send(&mut self, at: i64, script: &str) {
         self.rig.step_at(at);
         self.rig.send_script(script);
     }
 
     /// 今までに回した全部のフレームの状態が `held` を満たす。
     #[track_caller]
-    fn assert_always(&self, what: &str, held: impl Fn(&str) -> bool) {
+    pub(super) fn assert_always(&self, what: &str, held: impl Fn(&str) -> bool) {
         let broken: Vec<_> = self.seen.iter().filter(|state| !held(state)).collect();
         assert!(broken.is_empty(), "{what}: {broken:?}");
     }

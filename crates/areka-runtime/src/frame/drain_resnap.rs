@@ -410,7 +410,7 @@ fn release_and_apply<S: ShownRatioSource + ?Sized, O: SeatShownSource + ?Sized>(
                 continue;
             }
             // 預かりの判定が先に取り出している。
-            PositionCue::ParallelEnded(_) => continue,
+            PositionCue::InFlow(..) | PositionCue::ParallelEnded(_) => continue,
         };
         // 台本のオフセットは**作者基準 px**ゆえ、対象スコープのシェルへ実適用中の k で物理 px へ
         // 換算する（`move_cue_geometry.rs` の `compute_move_target`・`windowposition.x/y` と同じ写像）。

@@ -108,7 +108,7 @@ fn a_dropped_flow_copy_sends_its_end_once_after_its_cues() {
         seen(&rx),
         [
             cue_of(FlowId::Parallel(SECTION)),
-            "cue None".to_owned(),
+            cue_of(FlowId::Parallel(SECTION)),
             end_of(SECTION)
         ]
     );

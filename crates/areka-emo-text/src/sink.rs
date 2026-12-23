@@ -44,7 +44,7 @@ pub enum TextMsg {
     ChoiceWaitDropped,
     /// 置き直しの知らせ（[`dola::cue::CueSink::origin_set`] の、前の起点が在る物だけ）。
     Origin(OriginNotice),
-    /// パラレルの流れの `\s` の合図（`Cue` と同じ列に並ぶ）。字の行き先の決め直しだけを行う。
+    /// パラレルの流れの `\s` の合図（`Cue` と同じ列に並ぶ）。字の行き先を決め直し、まだ現れていない字を移す。
     ParallelSurface(TalkCue),
 }
 

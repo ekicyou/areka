@@ -200,8 +200,8 @@ fn the_end_of_a_flow_frees_the_talk_lane() {
 }
 
 /// 流れの `\s[0]` は字の行き先を箱 `fuda` から普通のバルーンへ替える: 「あい」（1000・1050）の後の
-/// 「うえお」は塊の頭から 1000・1050・1100。1000 の切り替えで数えた「あ」の次から 3 字目は 1050。行き先が
-/// 替わらなければ「うえお」は「い」に続いて 1100 から並び、口は 1150 まで動かない。
+/// 「うえお」は塊の頭から 1060・1110・1160。1060 の切り替えで数えた「い」の次から 3 字目は 1160。行き先が
+/// 替わらなければ「うえお」は「い」に続いて 1100 から並び、口は 1200 まで動かない。
 #[test]
 fn a_flow_surface_moves_the_text_destination_as_a_talk_surface_does() {
     let run = |wrap: Wrap, back: CueCommand| {
@@ -210,10 +210,12 @@ fn a_flow_surface_moves_the_text_destination_as_a_talk_surface_does() {
         rig.hear_fired(at_ms(1000), surface("10"));
         rig.hear_fired(at_ms(1000), clear_all());
         rig.hear_fired(at_ms(1000), text(ms(0), "0", "あい"));
-        rig.send(wrap(fired(at_ms(1000), cue(ms(0), "0", back, ms(0)))));
-        rig.hear_fired(at_ms(1000), text(ms(0), "0", "うえお"));
-        assert_eq!(frames(&rig.tick(at_ms(1060)), MOUTH), [("0", Some(601))]);
-        (1070..1400)
+        rig.tick(at_ms(1050));
+        rig.send(wrap(fired(at_ms(1060), cue(ms(0), "0", back, ms(0)))));
+        rig.hear_fired(at_ms(1060), text(ms(0), "0", "うえお"));
+        assert_eq!(frames(&rig.tick(at_ms(1150)), MOUTH), []);
+        assert_eq!(frames(&rig.tick(at_ms(1160)), MOUTH), [("0", Some(601))]);
+        (1170..1500)
             .step_by(10)
             .map(|now| (now, rig.tick(at_ms(now))))
             .collect::<Timed>()
@@ -229,22 +231,39 @@ fn a_flow_surface_moves_the_text_destination_as_a_talk_surface_does() {
     }
 }
 
-/// 主のトークが先に送った字の途中（1120）に着いた流れの `\s` は、出た指令の全部が主のトークの `\s` と
-/// 同じになる。続く主のトークの字の途中で流れが終わっても変わらない。
+/// 主のトークが先に送った字の途中（1150）に着いた流れの `\s` は、出た指令の全部が、同じ所に `\s` を書いた主の
+/// トークと同じになる: まだ現れていない「えおかきくけ」は箱へ移るので、1250 の `\c` は「きくけ」を捨てる。
+/// 流れが先に終わっても変わらない。
 #[test]
-fn a_flow_surface_amid_the_talk_text_acts_as_a_talk_surface_at_the_same_time() {
-    let run = |wrap: Wrap, end: bool| {
+fn a_flow_surface_amid_the_talk_text_acts_as_a_talk_surface_written_there() {
+    let run = |flow: bool, end: bool| {
         let mut rig = rig();
         rig.tick(at_ms(990));
         rig.hear_fired(at_ms(1000), surface("0"));
         rig.hear_fired(at_ms(1000), clear_all());
-        rig.hear_fired(at_ms(1000), text(ms(0), "0", "あいうえおかきくけ"));
+        let (head, rest) = ("あいう", "えおかきくけ");
+        let first = if flow {
+            format!("{head}{rest}")
+        } else {
+            head.to_owned()
+        };
+        rig.hear_fired(at_ms(1000), text(ms(0), "0", &first));
         let mut timed = Timed::new();
         for now in (1010..2200).step_by(10) {
             let mut out = match now {
-                1120 => rig.send(wrap(fired(at_ms(1120), surface("10")))),
-                1420 => rig.hear_fired(at_ms(1420), text(ms(0), "0", "さしすせそた")),
-                1500 if end => rig.send(SerikoMsg::TalkEnded),
+                1150 if flow => rig.send(SerikoMsg::ParallelCue(fired(at_ms(1150), surface("10")))),
+                1150 => {
+                    let mut out = rig.hear_fired(at_ms(1150), surface("10"));
+                    out.extend(rig.hear_fired(at_ms(1150), text(ms(0), "0", rest)));
+                    out
+                }
+                1200 if end => rig.send(SerikoMsg::TalkEnded),
+                1250 => {
+                    let mut out =
+                        rig.hear_fired(at_ms(1250), cue(ms(0), "0", CueCommand::Clear, ms(0)));
+                    out.extend(rig.hear_fired(at_ms(1370), text(ms(0), "0", "さしすせそた")));
+                    out
+                }
                 _ => Vec::new(),
             };
             out.extend(rig.tick(at_ms(now)));
@@ -252,7 +271,7 @@ fn a_flow_surface_amid_the_talk_text_acts_as_a_talk_surface_at_the_same_time() {
         }
         timed
     };
-    let talk = run(SerikoMsg::Cue, false);
+    let talk = run(false, false);
     let starts: Vec<i64> = talk
         .iter()
         .filter(|(_, out)| frames(out, MOUTH).contains(&("0", Some(601))))
@@ -260,11 +279,11 @@ fn a_flow_surface_amid_the_talk_text_acts_as_a_talk_surface_at_the_same_time() {
         .collect();
     assert_eq!(
         starts,
-        [1100, 1250, 1400, 1520, 1670],
-        "1420 の字は箱の頭から並ぶ（行き先が替わらなければ 1450 から）"
+        [1100, 1250, 1470, 1620],
+        "「きくけ」を捨てなければ 1400 でも動く"
     );
-    assert_eq!(run(SerikoMsg::ParallelCue, false), talk);
-    assert_eq!(run(SerikoMsg::ParallelCue, true), talk);
+    assert_eq!(run(true, false), talk);
+    assert_eq!(run(true, true), talk);
 }
 
 /// 主のトークなら字の列を動かす合図も、流れから届いたときは字の時刻と行き先を動かさない。

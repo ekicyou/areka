@@ -3,11 +3,13 @@
 use std::collections::{BTreeSet, HashSet, VecDeque};
 
 use areka_emo_present::NeverShown;
+use areka_ghost::sink::BootCueSink as _;
 use areka_kanade::talk::{FlowId, ParallelId, ReleaseLine};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::seat_windows;
 use areka_placement::spawn::{GhostWindows, ScopeWindows};
-use areka_sakura::{EasingChoice, TalkId};
+use areka_sakura::contract::{CueCommand, TalkCue};
+use areka_sakura::{EasingChoice, ScriptOrigin, TalkId, TalkMeta};
 use dola::time::testing::{at_ms, ms};
 use dola::{TimePoint, TimeSpan};
 
@@ -17,9 +19,9 @@ use super::super::run_move_drain_with;
 use super::super::shared_test_support::{steady_harness, wiring};
 use super::super::test_support::{capture_logs, pos_of, zero_clock};
 use super::super::timed_window::run_timed_window_phase;
-use super::{BaseAt, HeldCue, PositionCue, forget_scope_cues, release_ready};
+use super::{BaseAt, HeldCue, PositionCue, RuntimeWiring, forget_scope_cues, release_ready};
 use crate::move_cue::{
-    CueStamp, MotionSpec, MoveBase, MoveMode, ReleaseToken, parse_move_directive,
+    CueStamp, MotionSpec, MoveBase, MoveCueSink, MoveMode, ReleaseToken, parse_move_directive,
 };
 use wintf::ecs::FrameTime;
 
@@ -61,12 +63,15 @@ fn reset(flow: FlowId) -> PositionCue {
 
 /// 時刻 0 に書かれ、`end` ミリ秒に終わる、区切りを解く札つきの同期の移動。
 fn sync_move(flow: FlowId, scope: u32, end: u32) -> PositionCue {
+    sync_move_on(ReleaseLine::new(|_, _| true), flow, scope, end)
+}
+
+fn sync_move_on(line: ReleaseLine, flow: FlowId, scope: u32, end: u32) -> PositionCue {
     let mut cue = move_by(flow, scope, ms(end));
     if let PositionCue::Move { mode, release, .. } = &mut cue {
         *mode = MoveMode::Sync {
             event: Some("OnX".to_owned()),
         };
-        let line = ReleaseLine::new(|_, _| true);
         *release = Some(ReleaseToken::for_test(flow, line, zero_clock()));
     }
     cue
@@ -491,4 +496,228 @@ fn a_user_break_skips_the_talk_move_and_leaves_the_flow_move_running() {
         x(1) > 10 && wiring.timed.borrow().moving(1),
         "流れの移動は続く"
     );
+}
+
+/// 実行系だけを降ろして窓が残ると、止まった流れの指令は、預かった物も線に残る物も当たらない。主のトークの指令と、
+/// 降ろす前に最後まで進んだ流れの指令は、元の順のまま当たる。
+#[test]
+fn stopped_flows_leave_no_move_behind_when_the_windows_stay() {
+    let mut harness = steady_harness();
+    harness.run_resnap(&super::super::test_support::PerTargetSizes::new([
+        (0, Some((100, 100))),
+        (1, Some((100, 100))),
+    ]));
+    let (tx, mut wiring) = wiring();
+    let stopped = FlowId::Parallel(SCRIPT);
+    let unshown = SettledSource::new()
+        .shown(0, (100, 100))
+        .unshown(1, NeverShown::NotRequested);
+    let done = section(1);
+    let mut round = |wiring: &RuntimeWiring, shown: &SettledSource| {
+        run_move_drain_with(wiring, shown, SEAT, &mut harness.world);
+    };
+    let names = |wiring: &RuntimeWiring| -> Vec<String> {
+        let held = wiring.move_held.borrow();
+        held.iter()
+            .map(|h| format!("{:?}", h.cue.carrier()))
+            .collect()
+    };
+    let parallel = |id| format!("{:?}", Some(FlowId::Parallel(id)));
+    let main = format!("{:?}", Some(MAIN));
+    // 主のトークの後ろに、待つ相手の無い流れの指令を並べて預からせる。
+    for cue in [
+        reset(MAIN),
+        reset(FlowId::Parallel(done)),
+        PositionCue::ParallelEnded(done),
+        reset(stopped),
+    ] {
+        tx.send(cue).expect("送れる");
+    }
+    round(&wiring, &unshown);
+    let before = [main.clone(), parallel(done), parallel(SCRIPT)];
+    assert_eq!(names(&wiring), before, "前提: 預かる");
+    for cue in [
+        held_move(SCRIPT),
+        reset(MAIN),
+        PositionCue::ParallelEnded(SCRIPT),
+    ] {
+        tx.send(cue).expect("送れる");
+    }
+
+    let logs = capture_logs(|| wiring.drop_stopped_flow_moves(&tx));
+
+    assert_eq!(names(&wiring), before[..2]);
+    let left: Vec<_> = wiring.move_rx.try_iter().collect();
+    assert_eq!(
+        left.iter().map(name_of).collect::<Vec<_>>(),
+        ["reset"],
+        "線には主のトークの指令だけが残る"
+    );
+    assert_eq!(left[0].carrier(), Some(MAIN));
+    let dropped: Vec<_> = logs
+        .iter()
+        .filter(|l| l.contains("stopped_flow_moves_dropped"))
+        .collect();
+    assert_eq!(dropped.len(), 1, "{logs:?}");
+    assert!(dropped[0].contains("dropped=2"), "{dropped:?}");
+    wiring.talk_ends += 1;
+    round(&wiring, &unshown);
+    assert_eq!(names(&wiring), NONE, "残った指令は今までどおり当たる");
+}
+
+/// 流れの印を持たない 7 種の指令も、止まった流れが運んだ物は、預かった物も線に残る物も捨てる。主のトークの同じ指令と、
+/// 最後まで進んだ流れの指令は、元の順のまま残る。
+#[test]
+fn stopped_flows_leave_no_unstamped_command_either() {
+    let kinds: [(&str, &[&str]); 7] = [
+        ("execute", &["resetballoonpos"]),
+        ("set", &["sticky-window", "0", "1"]),
+        ("reset", &["sticky-window"]),
+        ("set", &["alignmenttodesktop", "free"]),
+        ("lock", &["balloonmove"]),
+        ("set", &["balloonoffset", "1", "2"]),
+        ("set", &["balloonalign", "left"]),
+    ];
+    for (name, tokens) in kinds {
+        let mut harness = steady_harness();
+        harness.run_resnap(&super::super::test_support::PerTargetSizes::new([
+            (0, Some((100, 100))),
+            (1, Some((100, 100))),
+        ]));
+        let (tx, wiring) = wiring();
+        let unshown = SettledSource::new()
+            .shown(0, (100, 100))
+            .unshown(1, NeverShown::NotRequested);
+        let sink = MoveCueSink::new(tx.clone(), zero_clock());
+        let command = || {
+            let tokens = tokens.iter().map(|t| t.to_string()).collect();
+            TalkCue::scheduled(
+                TimePoint::ZERO,
+                TimeSpan::ZERO,
+                "1".into(),
+                CueCommand::command_carrier(name, tokens),
+                TimeSpan::ZERO,
+            )
+        };
+        let mut main = sink.clone_box();
+        main.begin_talk(TalkId(7), ScriptOrigin::GHOST, &TalkMeta::default());
+        let flow_of = |id| {
+            let mut copy = sink.clone_box();
+            copy.begin_flow(id, ScriptOrigin::GHOST, &TalkMeta::default());
+            copy
+        };
+        let held = || -> Vec<String> {
+            let held = wiring.move_held.borrow();
+            held.iter().map(|h| format!("{:?}", h.cue)).collect()
+        };
+
+        main.emit(command());
+        let plain = format!("{:?}", wiring.move_rx.try_recv().expect("1 件送る"));
+        tx.send(reset(MAIN)).expect("送れる");
+        let first = format!("{:?}", reset(MAIN));
+        let mut done = flow_of(section(1));
+        done.emit(command());
+        drop(done);
+        let mut stopped = flow_of(SCRIPT);
+        stopped.emit(command());
+        main.emit(command());
+        run_move_drain_with(&wiring, &unshown, SEAT, &mut harness.world);
+        let kept = [first, plain.clone(), plain.clone()];
+        assert_eq!(held().len(), 4, "前提: 預かる {name} {tokens:?}");
+        assert_eq!(
+            held()[1..],
+            vec![plain.clone(); 3],
+            "預かりには包みが残らない"
+        );
+        stopped.emit(command());
+        main.emit(command());
+        drop(stopped);
+
+        wiring.drop_stopped_flow_moves(&tx);
+
+        assert_eq!(held(), kept, "{name} {tokens:?}");
+        let left: Vec<_> = wiring.move_rx.try_iter().collect();
+        let left: Vec<_> = left.iter().map(|cue| format!("{cue:?}")).collect();
+        assert_eq!(left, [plain], "{name} {tokens:?}");
+    }
+}
+
+/// 止まった流れが残した同期の移動は、待つ流れがもう無いので、区切りを解く指示を送らず、警告にもしない。
+#[test]
+fn a_sync_move_of_a_stopped_flow_is_dropped_quietly() {
+    let (tx, wiring) = wiring();
+    let flow = FlowId::Parallel(SCRIPT);
+    let (released, releases) = std::sync::mpsc::channel();
+    let line = ReleaseLine::new(move |flow, _| released.send(flow).is_ok());
+    let cue = sync_move_on(line, flow, 1, 100);
+    tx.send(cue).expect("送れる");
+    let (_, events) = log_capture_kit::capture(|| wiring.drop_stopped_flow_moves(&tx));
+    let line = |e: &log_capture_kit::CapturedEvent| {
+        let event = e.field_str("event").unwrap_or_default();
+        format!("{} {event}", e.level)
+    };
+    assert_eq!(
+        events.iter().map(line).collect::<Vec<_>>(),
+        [
+            "INFO stopped_flow_moves_dropped",
+            "DEBUG move_release_dropped"
+        ]
+    );
+    assert_eq!(events[1].field_str("reason"), Some("flow_stopped"));
+    assert_eq!(releases.try_iter().count(), 0);
+}
+
+/// 組み直した後のトークの番号は 1 から始まり直す。残した指令の流れと同じ番号の新しい流れは、終わったと読まれず、
+/// 並べ直しは預かられ、次の組み直しで捨てられる。残した指令は次の組み直しでも残る。
+#[test]
+fn a_new_flow_with_the_number_of_a_kept_command_is_not_taken_for_ended() {
+    let mut harness = steady_harness();
+    harness.run_resnap(&super::super::test_support::PerTargetSizes::new([
+        (0, Some((100, 100))),
+        (1, Some((100, 100))),
+    ]));
+    let (tx, mut wiring) = wiring();
+    let unshown = SettledSource::new()
+        .shown(0, (100, 100))
+        .unshown(1, NeverShown::NotRequested);
+    let mut round = |wiring: &RuntimeWiring| {
+        run_move_drain_with(wiring, &unshown, SEAT, &mut harness.world);
+        wiring.move_held.borrow().len()
+    };
+    let flow = FlowId::Parallel(SCRIPT);
+    for cue in [reset(MAIN), reset(flow), PositionCue::ParallelEnded(SCRIPT)] {
+        tx.send(cue).expect("送れる");
+    }
+    assert_eq!(round(&wiring), 2, "前提: 預かる");
+    wiring.drop_stopped_flow_moves(&tx);
+    assert_eq!(
+        wiring.move_held.borrow().len(),
+        2,
+        "終わった流れの指令は残る"
+    );
+
+    tx.send(reset(flow)).expect("送れる");
+    assert_eq!(round(&wiring), 3);
+    wiring.drop_stopped_flow_moves(&tx);
+    assert_eq!(
+        wiring.move_held.borrow().len(),
+        2,
+        "新しい流れの分だけ捨てる"
+    );
+
+    tx.send(reset(flow)).expect("送れる");
+    wiring.talk_ends += 1;
+    assert_eq!(round(&wiring), 1, "新しい流れの並べ直しだけが待つ");
+    tx.send(PositionCue::ParallelEnded(SCRIPT)).expect("送れる");
+    assert_eq!(round(&wiring), 0);
+}
+
+/// 残した指令が無ければ、何も記録しない。
+#[test]
+fn nothing_is_recorded_when_no_flow_left_a_move() {
+    let (tx, wiring) = wiring();
+    tx.send(reset(MAIN)).expect("送れる");
+    let logs = capture_logs(|| wiring.drop_stopped_flow_moves(&tx));
+    assert_eq!(logs, NONE);
+    assert_eq!(wiring.move_rx.try_iter().count(), 1);
 }

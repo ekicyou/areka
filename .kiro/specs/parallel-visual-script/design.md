@@ -40,7 +40,7 @@
 ### Out of Boundary
 
 - 受け手の中身（seriko のサーフェスと着せ替えの当て方・窓の位置と重ね順の当て方）。流れから届いた合図は、主のトークから届いた合図と同じ腕で当たる。
-- バルーンの寿命・文字の層・利用者の中断の無効化・ほかのゴーストへの知らせの受け手（`BalloonLifecycleSink`・`EmoTextSink`・`NoUserBreakCueSink`・`OtherGhostCueSink`）の、トークの始まりと終わりを数える働き。本設計は `BalloonLifecycleSink`・`NoUserBreakCueSink`・`OtherGhostCueSink` のファイルを変えず、流れに複製しない。`EmoTextSink` には、字の行き先の引き直しだけを運ぶ流れ用の口を足す（下の TextFlow）。
+- バルーンの寿命・文字の層・利用者の中断の無効化・ほかのゴーストへの知らせの受け手（`BalloonLifecycleSink`・`EmoTextSink`・`NoUserBreakCueSink`・`OtherGhostCueSink`）の、トークの始まりと終わりを数える働き。本設計は `BalloonLifecycleSink`・`NoUserBreakCueSink`・`OtherGhostCueSink` のファイルを変えず、流れに複製しない。`EmoTextSink` には、流れの `\s` だけを運ぶ流れ用の口を足す（下の TextFlow）。
 - kanade の相（`Phase`）・`Status` の作り方・台詞の切れ目の見極め・待ちの列・交代モードの順番の決まり。
 - 頭の全消しを置く条件と `\C` の働き（`balloon-append-tags`）。
 - ゴーストの ticker を止める仕組み。今は無い。足す spec が、パラレルの流れが残る間は止めない条件を持つ。
@@ -235,8 +235,9 @@ doc/
 - `crates/areka-ghost/src/sink.rs`（288）— `BootCueSink::begin_flow`。
 - `crates/areka-ghost/src/runtime.rs`（880）— `GhostBootOptions::parallel_sinks` を dispatcher へ渡す。
 - `crates/areka-session/src/runtime_boot.rs`（237）— `parallel_sinks` を組む。
-- `crates/areka-seriko/src/{actor.rs(791), actor_sink.rs(212)}` — `SerikoMsg::ParallelCue`、`SerikoSink::for_parallel`。`looper.rs` は触らない。
-- `crates/areka-emo-text/src/{sink.rs(569), actor.rs(888)}` — `EmoTextSink::for_parallel`、`TextMsg::ParallelSurface` と、その受け取り（字の行き先の引き直しだけ）。`actor.rs` に足すのは受け取りの腕 1 つで、中身は今の `\s` の引き直しの関数（`state_route.rs` の `route_surface`）を呼ぶ。
+- `crates/areka-session/src/ghost_session_runtime.rs` — 窓を残した作り直しの途中で、止まった流れの位置の指令を捨てる。
+- `crates/areka-seriko/src/{actor.rs(791), actor_sink.rs(212)}` — `SerikoMsg::ParallelCue`、`SerikoSink::for_parallel`。`looper.rs` に足すのは `observe_flow_cue` の口だけ。`talk.rs` に、まだ現れていない字の移しと、ちょうどの時刻の字の数え方を足す（`looper_trigger.rs`・`looper_refresh.rs` はその受け渡し）。
+- `crates/areka-emo-text/src/{sink.rs(569), actor.rs(888)}` — `EmoTextSink::for_parallel`、`TextMsg::ParallelSurface` と、その受け取り（字の行き先の引き直しと、まだ現れていない字の移し）。`actor.rs` に足すのは受け取りの腕 1 つで、中身は今の `\s` の引き直しの関数（`state_route.rs` の `route_surface`）と、新しいファイル `state_reroute.rs` の字の移しを呼ぶ。
 - `crates/areka-runtime/src/{move_cue.rs(724), scope_cue.rs(198)}` — `begin_flow`、`CueStamp::flow`、流れの終わりの知らせ。
 - `crates/areka-runtime/src/frame/{move_hold.rs(544), move_complete.rs, timed_window.rs, timed_core.rs}` — 流れが運んだ指令の預かり、番号の型。`drain_resnap.rs`（973）に足すのは引数 1 つの受け渡しだけである。
 - `crates/areka-runtime/src/{consumer_ledger.rs(462), consumer_ledger_test_support.rs}` — `parallel` の行。
@@ -244,7 +245,7 @@ doc/
 - `crates/areka/src/runtime_tests/{consumer_ledger_parallel_tests.rs, strict_judges_tests.rs}` — 当てるタグの表と `parallel_sinks` の突き合わせ、診断の表の行。
 - `doc/COMPAT_ARCHITECTURE.md` §8、`doc/ssp-mcp/areka-tools.md` ⑶、`doc/README.md`（案内の表に `parallel-script.md` の行。`log-capture-kit` の `doc_tree_guard_test.rs` が照合する）。
 
-触らないファイル: kanade の `schedule/events.rs`・`translate.rs`・`talk_spoken.rs`・`balloon_events.rs`・`talk_gap.rs`・`wait_queue.rs`、seriko の `looper.rs`、`areka-runtime` の `talk_lifecycle.rs`・`user_break_cue.rs`・`other_ghost_cue.rs`、kanade の `choice_carry.rs`、`areka-session` の `ghost_swap/` の全部（例外は Dispatcher の節の「画面に出ていない席」）。
+触らないファイル: kanade の `schedule/events.rs`・`translate.rs`・`talk_spoken.rs`・`balloon_events.rs`・`talk_gap.rs`・`wait_queue.rs`、`areka-runtime` の `talk_lifecycle.rs`・`user_break_cue.rs`・`other_ghost_cue.rs`、kanade の `choice_carry.rs`、`areka-session` の `ghost_swap/` の全部（例外は Dispatcher の節の「画面に出ていない席」）。
 
 ## System Flows
 
@@ -881,15 +882,15 @@ impl SerikoSink {
 // crates/areka-seriko/src/actor.rs
 pub enum SerikoMsg {
     // …
-    /// パラレルの流れの合図。届いた順に当てる。字の列（`observe_cue`）へ渡すのは `\s` の合図だけ。
+    /// パラレルの流れの合図。届いた順に当てる。字の列（`observe_flow_cue`）へ渡すのは `\s` の合図だけ。
     ParallelCue(TalkCue),
 }
 ```
 
 - 流れ用の複製は、合図を `ParallelCue` で送り、起点の置き直しの知らせ（`OriginSet`）を送らない。`OriginSet` は全部のスコープの字の時刻を動かすので、流れの区切りの解きが主のトークの口パクの時刻をずらさないようにする。
 - `ParallelCue` は、`Cue` と同じ腕（サーフェス・着せ替え・名指し）で、同じ出力の道へ当てる。
-- **流れの `\s` は、字の行き先（普通のバルーンか箱か）を、主のトークに書いた `\s` と同じ決まりで引き直す**（要件 3.2・3.10）。字の行き先を読むのは文字の層と seriko の字の列の 2 つである。seriko は、`ParallelCue` のうち `\s` の合図だけを今の `observe_cue` へ渡し、字の列の行き先を引き直す。文字の層は下の TextFlow で同じ引き直しを行う。2 つの読みは、主のトークの `\s` と同じ関数を通るのでそろう。
-- `\s` のほかの流れの合図（着せ替え・名指し・待ち）は `observe_cue` へ渡さない。字の時刻は、流れのどの合図でも動かさない（試験で固定する）。`looper.rs` は変えない。
+- **流れの `\s` は、字の行き先（普通のバルーンか箱か）を、主のトークに書いた `\s` と同じ決まりで引き直す**（要件 3.2・3.10）。字の行き先を読むのは文字の層と seriko の字の列の 2 つである。seriko は、`ParallelCue` のうち `\s` の合図だけを `observe_flow_cue` へ渡し、字の列の行き先を引き直して、発火時刻にまだ現れていない字を新しい行き先へ移す。ちょうどの時刻に現れる字は、合図の時刻から 1 字ずつ現れる塊の字なら移し、一度に現れる字（選択肢・印）と、前の字に押されて遅れた塊の字と、`\C` の追記が残した字なら残す（追記の字が同じ時刻に続くときも、移すのは追記の側の字だけ）。文字の層も同じ決まりで分ける。文字の層は下の TextFlow で同じ引き直しを行う。2 つの読みは、主のトークの `\s` と同じ関数で行き先を決め、字の分かれ目も同じ決まりで決めるので、そろう。
+- `\s` のほかの流れの合図（着せ替え・名指し・待ち）は字の列へ渡さない。字の時刻は、流れのどの合図でも動かさない（試験で固定する）。
 - **容量の返し**: 流れ用の複製も、今のまま、落ちる時に `SerikoMsg::TalkEnded` を送る。受け箱は、積み残しが無い時にだけ確保分を返すので、主のトークの合図が流れている最中に届いても何も失わない。流れだけが走り続けるゴーストでも、確保分が返る。seriko の状態は `TalkEnded` で変わらない。
 
 #### TextFlow
@@ -902,15 +903,15 @@ impl EmoTextSink {
 }
 pub enum TextMsg {
     // …
-    /// パラレルの流れの `\s` の合図。字の行き先の引き直しだけを行う。
+    /// パラレルの流れの `\s` の合図。字の行き先を引き直し、まだ現れていない字を移す。
     ParallelSurface(TalkCue),
 }
 ```
 
 - 流れ用の複製が送るのは、`\s` の合図を写した `ParallelSurface` だけである。ほかの合図・先渡し（`Upcoming`）・選択肢の待ちの始まり・起点の置き直しは送らない。落ちる時にトークの終わり（`TalkEnded`）を送らない。
-- 文字の層は `ParallelSurface` を、今の合図と同じ列へ足し、フレームの頭で発火時刻の来た物を届いた順に当てる。当て方は、主のトークの `\s` が通る字の行き先の引き直し（`TextLayerState::route_surface`）で、字の出る時刻・合図の長さの数え・選択肢の待ちには触らない。
-- **折り返しの組み直し**: 主のトークの先渡しは流れの `\s` を知らない。そこで、流れの `\s` で箱の並びが替わり、主のトークにまだ届いていない合図が残っているときだけ、残りの台本の折り返しを組み直す。続きの行き先が別の場所へ移った字の後ろには、`\C` の追記と同じ境目（`TextItem::Seam`）を置き、もう見えている字を動かさない。届いていない合図が無いとき（トークが終わった・中断した）は組み直さない。
-- **見え方**: 主のトークに同じ時刻で `\s` を書いたときと同じになる。箱の無い絵から箱の在る絵へ流れが替えると、後から出る字は箱へ出る。もう普通のバルーンに出ていた字は、箱の在る絵が出ている間は隠れ、箱の無い絵へ戻ると出る。pasta の `\p[0]\![parallel,1]\s[3]\![parallel,0]わっ` では、「わっ」は絵 3 の箱へ出る。
+- 文字の層は `ParallelSurface` を、今の合図と同じ列へ足し、フレームの頭で発火時刻の来た物を届いた順に当てる。当て方は、主のトークの `\s` が通る字の行き先の引き直し（`TextLayerState::route_surface`）と、行き先が替わったときに、発火時刻にまだ現れていない字を新しい行き先へ移すこと（`move_rest`）で、字の出る時刻・合図の長さの数え・選択肢の待ちには触らない。
+- **折り返しの組み直し**: 主のトークの先渡しは流れの `\s` を知らない。そこで、流れの `\s` で箱の並びが替わり、主のトークにまだ届いていない合図が残っているときだけ、残りの台本の折り返しを組み直す。続きの行き先が別の場所へ移った字の後ろには、`\C` の追記と同じ境目（`TextItem::Seam`）を置き、もう見えている字を動かさない。まだ現れていない字を移したときは、届いていない合図が無くても組み直し、移した先でもう見えている字の後ろにも境目を置く。どちらでもないとき（トークが終わった・中断した）は組み直さない。
+- **見え方**: 主のトークに同じ時刻で `\s` を書いたときと同じになる。箱の無い絵から箱の在る絵へ流れが替えると、後から出る字は、もう届いているひと続きの途中の字も含めて、箱へ出る。もう普通のバルーンに出ていた字は、箱の在る絵が出ている間は隠れ、箱の無い絵へ戻ると出る。pasta の `\p[0]\![parallel,1]\s[3]\![parallel,0]わっ` では、「わっ」は絵 3 の箱へ出る。
 - 絵の番号を覚える所（文字の層の字の行き先・seriko の字の列・窓がいま出している絵）が、流れの `\s` の後も 1 つの値にそろう。
 
 #### MoveFlow
@@ -920,9 +921,10 @@ pub enum TextMsg {
 - `ReleaseToken`・`MoveFinished`・`ReleaseHandle` は `FlowId` を運ぶ。
 - **位置の指令の預かり**: 「指令を運んだトークが終わったか」は、主のトークが運んだ指令では今のまま通し番号 `talk_ends` で読む。流れが運んだ指令（`\![move]` と並べ直し）は、流れの終わりの知らせで読む。
   - `MoveCueSink` の流れの複製は、指令を 1 つでも送っていれば、落ちる時に同じ線へ `PositionCue::ParallelEnded(ParallelId)` を送る。同じ線なので、その流れの指令の後に必ず届く。
-  - 預かりは、終わった流れの集まりを持ち、`PositionCue::carrier()`（時刻の印を持つ指令と並べ直しの指令が、運んだ流れを答える）がパラレルの流れなら、集まりに在るかで判定する。集まりは、預かっている指令が指していない番号を毎巡捨てる（疎な集まり・増え続けない）。
+  - 預かりは、終わった流れの集まりを持ち、`PositionCue::carrier()`（時刻の印を持つ指令・並べ直しの指令・`InFlow` の包みが、運んだ流れを答える）がパラレルの流れなら、集まりに在るかで判定する。集まりは、預かっている指令が指していない番号を毎巡捨てる（疎な集まり・増え続けない）。
   - 区切りを解く札を持つ指令は、今のまま合図の終わりの時刻で読む。
   - 流れの同期の `\![move]` が終わりの時刻に着いたのに、前の預かりに塞がれているときは、塞いでいる預かり（ほかの預かりを介して塞ぐ物を含む）のうち、区切りで待っている流れが運んだ物を、流れが終わったと読んで先に当てる。その流れは区切りが解けるまで終わらないので、終わりを待つと互いに待ち続ける。塞いでいない預かりは、流れの終わりまで待つ。塞いでいるのが主のトークの運んだ指令なら、主のトークの終わりを待つ。
+- 窓を残して実行系だけを組み直すとき（SHIORI の読み直し）は、位置の指令の線と預かりが残る。降ろした直後に、止まった流れの預かりと、線に残る指令を、当てずに捨てる（`drop_stopped_flow_moves`・要件 6.4）。主のトークの指令は順のまま残す。流れの印を持たない種類の指令は、流れの複製だけが `PositionCue::InFlow` で包んで送り、預かりの判定が受け取った時に取り出して、運んだ流れを預かり（`HeldCue.flow`）に残す。終わり済みの流れが残した預かりは、作り直しの後は流れの番号と結び付けない（番号は 1 から振り直されるため・`HeldCue.flow_done`）。
 - 流れは `BalloonLifecycleSink` を複製しないので、流れの終わりで `talk_ends` は進まない。主のトークが運んだ指令の判定は、流れが在っても変わらない。
 
 #### Ledger

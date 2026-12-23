@@ -14,6 +14,7 @@ use dola::cue::{CueProbe, OriginNotice};
 use wintf::ecs::world::TickWaker;
 
 use crate::lookahead::{is_append_talk, route_cue};
+use crate::place::PlaceKey;
 use crate::sink::{TextMsg, handle_text_msg_with};
 
 use super::TextLayerRuntime;
@@ -86,34 +87,54 @@ impl TextLayerRuntime {
         }
     }
 
-    /// パラレルの流れの `\s` で字の行き先だけを決め直す。
+    /// パラレルの流れの `\s` で字の行き先を決め直し、まだ現れていない字を新しい行き先へ移す。
     ///
     /// 主のトークの先渡しはこの `\s` を知らないので、箱の列が替わり、まだ届いていない合図が残っていれば、
     /// 残りを空回しし直す（しないと、替わった先の字が届いた分だけで折り返され、見えている字が後から動く）。
     /// 残りが無ければ全文を替えない（中断したトークの字は、届かなかった続きも含めて折り返してある）。
     /// 続きが別の場所へ移った字も、前の続きを持つ境目を置いて、前の折り返しのまま動かさない。
     fn apply_parallel_surface(&mut self, cue: &TalkCue) {
-        let before = self.state.current_surface(&cue.actor);
+        let actor = &cue.actor;
+        let place = |place| PlaceKey {
+            actor: actor.clone(),
+            place,
+        };
+        let before = self.state.current_surface(actor);
+        let from = place(self.state.destination(actor));
         route_cue(&mut self.state, self.surface_resolver.as_deref(), cue);
-        let after = self.state.current_surface(&cue.actor);
-        if !self.lookahead.talk.has_rest()
-            || self.state.boxes_on(before) == self.state.boxes_on(after)
+        let after = self.state.current_surface(actor);
+        let to = place(self.state.destination(actor));
+        let moves = from != to && self.state.has_rest_after(&from, cue.fire_time);
+        if !moves
+            && (!self.lookahead.talk.has_rest()
+                || self.state.boxes_on(before) == self.state.boxes_on(after))
         {
             return;
         }
-        let old: BTreeMap<_, _> = self
+        let mut old: BTreeMap<_, _> = self
             .state
             .places()
             .filter_map(|(key, arrived)| {
-                Some((key.clone(), self.lookahead.full_text(key, arrived)?.clone()))
+                let full = self.lookahead.full_text(key, arrived);
+                // 全文の無い場所の字は、届いた字の全部で折り返してある。
+                let full = full.or((moves && *key == from).then_some(arrived))?;
+                Some((key.clone(), full.clone()))
             })
             .collect();
+        if moves {
+            let full = old.remove(&to);
+            self.state
+                .move_rest(actor, &from.place, cue.fire_time, full.as_ref());
+            self.note_added_glyphs(&to);
+        }
         self.rehearse_again();
         let lookahead = &self.lookahead;
-        if self
-            .state
-            .pin_arrived_runs(&old, |key, arrived| lookahead.full_text(key, arrived))
-        {
+        // 移した先の境目は、移した字の前に置いてある。
+        if self.state.pin_arrived_runs(&old, |key, arrived| {
+            lookahead
+                .full_text(key, arrived)
+                .filter(|_| !moves || *key != to)
+        }) {
             self.rehearse_again();
         }
     }
@@ -205,3 +226,7 @@ mod tests;
 #[cfg(test)]
 #[path = "actor_parallel_tests.rs"]
 mod parallel_tests;
+
+#[cfg(test)]
+#[path = "actor_parallel_split_tests.rs"]
+mod parallel_split_tests;

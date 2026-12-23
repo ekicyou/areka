@@ -3,7 +3,7 @@
 //! 前の台詞のうち、追記が始まる時刻までに現れた字だけを残し、続きの字をその直後から足せるように
 //! する。切るのは字と、字にそろえた並び（時刻・現れ方・装飾の番号・範囲の列）だけで、装飾の状態と
 //! 表・行き先・現れ方の指示・送りの位置・消した回数には触れない。
-//! 境目を置く手は、パラレルの流れが続きの行き先を移したときにも使う（[`TextLayerState::pin_arrived_runs`]）。
+//! 境目を置く手は、パラレルの流れが続きの行き先を移したときにも使う（[`TextLayerState::pin_arrived_runs`]・`state_reroute.rs`）。
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -95,13 +95,14 @@ impl ActorTextState {
             self.trim_spans(keep);
         }
         self.reveal.restart_at = keep;
+        self.reveal.on_time = false;
         self.anchor_end();
         self.push_seam(full, tail);
         cut
     }
 
     /// 最後の項目が字なら、全文 `full` の続き `tail` を持つ境目を置く。置いたら真。
-    fn push_seam(
+    pub(super) fn push_seam(
         &mut self,
         full: Option<&ActorTextState>,
         mut tail: Vec<(Arc<str>, StyleId)>,
@@ -120,7 +121,7 @@ impl ActorTextState {
     }
 
     /// 字を `keep` 個残すときの項目の数（`keep` 番目の字の位置。無ければ全部）。
-    fn end_of_glyphs(&self, keep: usize) -> usize {
+    pub(super) fn end_of_glyphs(&self, keep: usize) -> usize {
         self.items
             .iter()
             .enumerate()
@@ -130,7 +131,7 @@ impl ActorTextState {
     }
 
     /// 項目 `item`（字なら通し番号 `glyph`）から、ひと続きが終わるまでの字。
-    fn rest_of_run(&self, item: usize, glyph: usize) -> Vec<(Arc<str>, StyleId)> {
+    pub(super) fn rest_of_run(&self, item: usize, glyph: usize) -> Vec<(Arc<str>, StyleId)> {
         let mut styles = self.glyph_styles.iter().skip(glyph);
         let mut rest = Vec::new();
         for item in self.items.iter().skip(item) {

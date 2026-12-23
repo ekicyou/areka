@@ -207,3 +207,34 @@ fn rebuilt_runtime_keeps_the_shell_alias_folder() {
     assert!(matches!(answer, RuntimeRebuild::Rebuilt), "{answer:?}");
     assert_eq!(mounted, Some(alias));
 }
+
+/// 窓を残す組み直しは、降ろした実行系の流れが残した位置の指令を捨てる（結線は組み直しをまたいで残るので、
+/// 捨てなければ次のフレームで当たる）。
+#[test]
+fn a_rebuild_drops_the_moves_left_by_the_stopped_flows() {
+    use areka_kanade::talk::{FlowId, ParallelId, TalkId};
+    use areka_runtime::move_cue::PositionCue;
+
+    let mut rig = running_a();
+    let line = session_for_test(&rig.world)
+        .and_then(|s| s.sink_sources().map(|sources| sources.move_tx.clone()))
+        .expect("位置の指令の線");
+    let flow = |flow| PositionCue::ResetWindowPos { flow: Some(flow) };
+    line.send(flow(FlowId::Parallel(ParallelId::Script(TalkId(900)))))
+        .expect("結線が受ける");
+    line.send(flow(FlowId::Main(TalkId(901))))
+        .expect("結線が受ける");
+
+    let (answer, events) = log_capture_kit::capture(|| {
+        rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A")
+    });
+    assert!(rig.shutdown(), "組み直した単位を降ろせる");
+
+    assert!(matches!(answer, RuntimeRebuild::Rebuilt), "{answer:?}");
+    let dropped: Vec<_> = events
+        .iter()
+        .filter(|e| e.field_str("event") == Some("stopped_flow_moves_dropped"))
+        .collect();
+    assert_eq!(dropped.len(), 1, "{events:?}");
+    assert_eq!(dropped[0].field("dropped"), Some("1"), "{dropped:?}");
+}

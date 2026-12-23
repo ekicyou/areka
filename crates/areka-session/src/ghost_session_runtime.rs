@@ -146,6 +146,10 @@ pub fn rebuild_runtime_in_place(
             "実行系を降ろした"
         );
     }
+    // 結線は組み直しをまたいで残る。配送が止まった後・新しい実行系が送り始める前に捨てる。
+    if let Some(wiring) = in_seat_map::<RuntimeWiring>(world, seat) {
+        wiring.drop_stopped_flow_moves(&sources.move_tx);
+    }
     // `switch_to` の降ろした直後の名簿の書き換えと同じ意味で書く。
     let folder = crate::boot_resolve::running_folder(&ghost);
     let writes_app = crate::ghost_session::ghost_seats::writes_app_scope(world, Some(seat));

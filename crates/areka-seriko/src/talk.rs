@@ -35,12 +35,48 @@ pub(crate) struct TalkFeed {
     /// 変わらない。
     places: Vec<(TextPlace, Option<TimePoint>)>,
     route: TextRoute,
+    /// 最後の塊が、合図の発火時刻から 1 字ずつ現れるか（一度に現れる塊と、前の字に押されて遅れた塊は偽）。
+    on_time: bool,
+    /// ちょうどの時刻に現れる字より前に当たった、流れの `\s` の時刻（[`TalkFeed::revealed_at_event`]）。
+    flow_before_glyph: Option<TimePoint>,
 }
 
 impl TalkFeed {
     /// `\s` の答えで字の行き先を動かす。
     pub(crate) fn follow_surface(&mut self, routing: &TextRouting, outcome: SurfaceKeyOutcome) {
         self.route.follow_surface(&routing.boxes, outcome);
+    }
+
+    /// パラレルの流れの `\s`（発火時刻 `at`）の答えで字の行き先を動かし、まだ現れていない字を新しい行き先へ移す
+    /// （時刻と序数は変えない）。分かれ目は文字の層と同じ: ちょうど `at` に現れる字は、最後の塊が時刻どおりに
+    /// 1 字ずつ現れるなら最後の 1 つだけが移り、ほかは残る。
+    pub(crate) fn follow_flow_surface(
+        &mut self,
+        at: TimePoint,
+        routing: &TextRouting,
+        outcome: SurfaceKeyOutcome,
+    ) {
+        let from = self.dest_index();
+        self.follow_surface(routing, outcome);
+        let to = self.dest_index();
+        let on_time = self.on_time;
+        let after = |t: TimePoint| t > at || (t == at && on_time);
+        self.flow_before_glyph =
+            (on_time && self.glyphs.iter().any(|&(t, _)| t == at)).then_some(at);
+        if from == to || !self.places[from].1.is_some_and(after) {
+            return;
+        }
+        // 残った場所の次の塊は、移った字が全部現れた後に届くので、塊の頭から並ぶ。
+        self.places[to].1 = self.places[from].1.take();
+        let mut tie = on_time;
+        for (t, place) in self.glyphs.iter_mut().rev() {
+            if *t < at || (*t == at && !std::mem::take(&mut tie)) {
+                break;
+            }
+            if *place == from {
+                *place = to;
+            }
+        }
     }
 
     /// 名前の形の `\b[名前]` で行き先を今の面の箱へ切り替える（無い名前では変えない）。
@@ -59,6 +95,7 @@ impl TalkFeed {
     pub(crate) fn push_mark(&mut self, fire_time: TimePoint, duration: TimeSpan) {
         let place = self.dest_index();
         let prev = self.places[place].1.map(|last| last - fire_time);
+        self.on_time = false;
         if let Some(offset) = chunk_reveal_offsets(prev, duration, 1).last() {
             self.places[place].1 = Some(fire_time + offset);
         }
@@ -112,8 +149,11 @@ impl TalkFeed {
     pub(crate) fn push_chunk(&mut self, fire_time: TimePoint, duration: TimeSpan, count: usize) {
         let place = self.dest_index();
         let prev = self.places[place].1.map(|last| last - fire_time);
-        for offset in chunk_reveal_offsets(prev, duration, count) {
+        for (i, offset) in chunk_reveal_offsets(prev, duration, count).enumerate() {
             let r = fire_time + offset;
+            if i == 0 {
+                self.on_time = duration > TimeSpan::ZERO && r == fire_time;
+            }
             let index = self.glyphs.partition_point(|&(t, _)| t <= r);
             self.glyphs.insert(index, (r, place));
             self.places[place].1 = Some(r);
@@ -152,6 +192,17 @@ impl TalkFeed {
     /// 時刻 `t` までに現れた文字の数（序数で数える・ちょうどの時刻の文字は現れている）。
     pub(crate) fn revealed_until(&self, t: TimePoint) -> u64 {
         self.base + self.glyphs.partition_point(|&(r, _)| r <= t) as u64
+    }
+
+    /// 時刻 `at` の出来事（面の切り替えなど）より前に現れた文字の数。流れの `\s` がちょうどの時刻の字より前に
+    /// 当たっていれば、その字（同じ時刻の字の最後の 1 つ）を数えない。
+    pub(crate) fn revealed_at_event(&self, at: TimePoint) -> u64 {
+        let revealed = self.revealed_until(at);
+        if self.flow_before_glyph == Some(at) {
+            revealed.saturating_sub(1).max(self.base)
+        } else {
+            revealed
+        }
     }
 
     /// 序数 `g` の文字が現れる時刻（刈り込み済み・まだ無い序数は `None`）。
@@ -196,6 +247,7 @@ impl TalkFeed {
         for ((_, last), _) in self.places.iter_mut().zip(&hits).filter(|(_, hit)| **hit) {
             *last = None;
         }
+        self.on_time = false;
         dropped
     }
 }
@@ -211,3 +263,7 @@ mod tests;
 #[cfg(test)]
 #[path = "talk_place_tests.rs"]
 mod place_tests;
+
+#[cfg(test)]
+#[path = "talk_flow_tests.rs"]
+mod flow_tests;

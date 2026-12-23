@@ -280,6 +280,8 @@ pub struct RevealSchedule {
     fades: fades::GlyphFades,
     /// 追記が始まったときの字の数。次に足す字がこの序数なら、前の字との間隔を取らず塊の頭から現れる。
     restart_at: usize,
+    /// 最後の塊が、合図の発火時刻から 1 字ずつ現れるか（一度に現れる塊と、前の字に押されて遅れた塊は偽）。
+    on_time: bool,
 }
 
 impl RevealSchedule {
@@ -326,10 +328,14 @@ impl RevealSchedule {
             .last()
             .filter(|_| self.times.len() != self.restart_at)
             .map(|&last| last - chunk_start);
+        let head = self.times.len();
         self.times.reserve(glyph_count);
         self.times.extend(
             chunk_reveal_offsets(prev, duration, glyph_count).map(|offset| chunk_start + offset),
         );
+        if let Some(&first) = self.times.get(head) {
+            self.on_time = duration > TimeSpan::ZERO && first == chunk_start;
+        }
     }
 }
 
@@ -447,7 +453,7 @@ pub struct TextLayerState {
     /// `balloon_visibility`）が単調増加を前提に `clear_count` の変化を見るので、消すと 0 へ戻って
     /// 変化を取り違える。箱の場所の回数は `set_box_index` が箱の場所と一緒に捨てる。
     clears: BTreeMap<PlaceKey, u64>,
-    /// 追記の始まりで字を切った回数（全部の場所で 1 つ・切る字の無い追記でも進む・単調増加）。
+    /// 追記の始まりと流れの `\s` で字を切った回数（全部の場所で 1 つ・切る字の無い追記でも進む・単調増加）。
     /// `clears` に足さないのは、追記を「消した」と読ませないため。
     cuts: u64,
     /// スコープごとの今のサーフェス番号と文字の行き先（操作は [`route`]）。
@@ -699,7 +705,7 @@ impl TextLayerState {
         self.clears.get(place).copied().unwrap_or(0)
     }
 
-    /// 追記の始まりで字を切った回数（配置の覚えの鍵）。
+    /// 字を切った回数（配置の覚えの鍵）。
     pub(crate) fn cuts(&self) -> u64 {
         self.cuts
     }
@@ -747,6 +753,9 @@ mod anchor;
 
 #[path = "state_append.rs"]
 mod append;
+
+#[path = "state_reroute.rs"]
+mod reroute;
 
 #[cfg(test)]
 #[path = "state_test_support.rs"]

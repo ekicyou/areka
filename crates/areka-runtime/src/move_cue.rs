@@ -99,12 +99,14 @@ pub enum PositionCue {
     SetBalloonOffset { scope: u32, offset: ScriptOffset },
     /// `\![set,balloonalign,ID]`——実行者のスコープのバルーンの向きを台本の値にする。
     SetBalloonAlign { scope: u32, align: ScriptAlign },
+    /// 運んだ流れの印を持たない種類の指令を、パラレルの流れが運んだ形。預かりの判定が受け取った時に中身を取り出す。
+    InFlow(ParallelId, Box<PositionCue>),
     /// パラレルの流れの終わり。指令を送った流れの複製が落ちる時に、その流れの指令の後へ 1 件だけ送る。
     ParallelEnded(ParallelId),
 }
 
 impl PositionCue {
-    /// 指令を運んだ流れ。時刻の印を持つ指令と並べ直しだけが答える。
+    /// 指令を運んだ流れ。時刻の印を持つ指令・並べ直し・[`PositionCue::InFlow`] だけが答える。
     pub(crate) fn carrier(&self) -> Option<FlowId> {
         match self {
             PositionCue::Move { stamp, .. }
@@ -112,6 +114,7 @@ impl PositionCue {
             | PositionCue::SetScaling { stamp, .. }
             | PositionCue::SetAlpha { stamp, .. } => stamp.flow,
             PositionCue::ResetWindowPos { flow } => *flow,
+            PositionCue::InFlow(id, _) => Some(FlowId::Parallel(*id)),
             _ => None,
         }
     }
@@ -207,6 +210,7 @@ pub enum MoveMode {
 ///
 /// [`hand_over`](Self::hand_over) で kanade へ渡せば落ちても何もしない。使わずに捨てる・落ちれば、その時の
 /// 時計の時刻で区切りを解く指示を 1 回送り、`move_release_dropped` を理由つきで 1 行残す（知らせは送らない）。
+/// 運んだ流れがもう止まっていれば、送らずに捨てる（`discard_stopped`）。
 pub struct ReleaseToken {
     flow: FlowId,
     line: ReleaseLine,
@@ -224,6 +228,17 @@ impl ReleaseToken {
     /// 使わずに捨てる。今の時刻で区切りを解き、`reason` を記録に残す。
     pub fn discard(mut self, reason: &'static str) {
         self.release_now(reason);
+    }
+
+    /// 運んだ流れが止まり、区切りを待つ物が無いので、解く指示を送らずに捨てる。
+    pub(crate) fn discard_stopped(mut self) {
+        self.used = true;
+        debug!(
+            event = "move_release_dropped",
+            reason = "flow_stopped",
+            flow = ?self.flow,
+            "止まった流れの区切りの札を、解く指示を送らずに捨てる"
+        );
     }
 
     fn release_now(&mut self, reason: &'static str) {
@@ -740,6 +755,12 @@ impl MoveCueSink {
 
     /// 線へ 1 件送り、次の画面更新を起こす。
     fn send(&mut self, cue: PositionCue) {
+        let cue = match self.flow {
+            Some(FlowId::Parallel(id)) if cue.carrier().is_none() => {
+                PositionCue::InFlow(id, Box::new(cue))
+            }
+            _ => cue,
+        };
         if let Err(SendError(cue)) = self.tx.send(cue) {
             // 受信端（RuntimeWiring）切断は talk を殺さない（log-first・非 panic）。
             warn!(

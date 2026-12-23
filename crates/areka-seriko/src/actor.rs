@@ -69,7 +69,7 @@ pub const BIND_NOEVENT_COMMAND: &str = "bind-noevent";
 pub enum SerikoMsg {
     /// broadcast された 1 発火（`SerikoSink::emit` が橋渡しする・到着順に適用）。
     Cue(TalkCue),
-    /// パラレルの流れの合図。届いた順に当てる。字の列（`observe_cue`）へ渡すのは `\s` の合図だけ。
+    /// パラレルの流れの合図。届いた順に当てる。字の列へ効くのは `\s` の合図だけ（`observe_flow_cue`）。
     ParallelCue(TalkCue),
     /// 時間駆動ループの 1 tick（絶対の時刻）。
     ///
@@ -478,14 +478,8 @@ fn dispatch_message<O: SurfaceOutput>(
             loop_runtime.observe_cue(&cue, resolver);
             cue
         }
-        // ほかの合図を渡すと、流れが主のトークの字の時刻を動かす。
         SerikoMsg::ParallelCue(cue) => {
-            if matches!(
-                cue.command,
-                CueCommand::Emote { .. } | CueCommand::ShowSurface { .. }
-            ) {
-                loop_runtime.observe_cue(&cue, resolver);
-            }
+            loop_runtime.observe_flow_cue(&cue, resolver);
             cue
         }
     };

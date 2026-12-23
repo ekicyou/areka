@@ -54,22 +54,22 @@ static INDEX: LazyLock<BTreeMap<u32, Vec<BoxName>>> =
 /// 合図を伝言にする包み（主のトークの [`TextMsg::Cue`]・流れの [`TextMsg::ParallelSurface`]）。
 type Wrap = fn(TalkCue) -> TextMsg;
 
-fn boxed(name: &str) -> TextPlace {
+pub(super) fn boxed(name: &str) -> TextPlace {
     TextPlace::Box(box_in(&INDEX, name))
 }
 
-fn put_boxes(rt: &mut TextLayerRuntime) {
+pub(super) fn put_boxes(rt: &mut TextLayerRuntime) {
     rt.state.set_box_index(INDEX.clone());
     rt.set_surface_resolver(fake_resolver());
 }
 
-fn runtime() -> RefCell<TextLayerRuntime> {
+pub(super) fn runtime() -> RefCell<TextLayerRuntime> {
     let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
     put_boxes(&mut rt);
     RefCell::new(rt)
 }
 
-fn cue(actor: &str, at: i64, command: CueCommand) -> TalkCue {
+pub(super) fn cue(actor: &str, at: i64, command: CueCommand) -> TalkCue {
     let duration = match &command {
         CueCommand::Text(t) => reveal_duration(t),
         _ => TimeSpan::ZERO,
@@ -77,25 +77,25 @@ fn cue(actor: &str, at: i64, command: CueCommand) -> TalkCue {
     TalkCue::scheduled(at_ms(at), ms(0), ActorKey::from(actor), command, duration)
 }
 
-fn surface(at: i64, key: &str) -> TalkCue {
+pub(super) fn surface(at: i64, key: &str) -> TalkCue {
     cue("0", at, CueCommand::Emote { key: key.into() })
 }
 
-fn text(at: i64, t: &str) -> TalkCue {
+pub(super) fn text(at: i64, t: &str) -> TalkCue {
     cue("0", at, CueCommand::Text(t.into()))
 }
 
-fn send(rt: &RefCell<TextLayerRuntime>, msg: TextMsg) {
+pub(super) fn send(rt: &RefCell<TextLayerRuntime>, msg: TextMsg) {
     assert_eq!(receive_msg(rt, msg), Ok(ControlFlow::Continue(())));
 }
 
-fn send_cues(rt: &RefCell<TextLayerRuntime>, cues: &[TalkCue]) {
+pub(super) fn send_cues(rt: &RefCell<TextLayerRuntime>, cues: &[TalkCue]) {
     for c in cues {
         send(rt, TextMsg::Cue(c.clone()));
     }
 }
 
-fn glyphs(rt: &TextLayerRuntime, place: TextPlace) -> String {
+pub(super) fn glyphs(rt: &TextLayerRuntime, place: TextPlace) -> String {
     items_at(rt, "0", place)
         .iter()
         .filter_map(|item| match item {
@@ -105,7 +105,7 @@ fn glyphs(rt: &TextLayerRuntime, place: TextPlace) -> String {
         .collect()
 }
 
-fn dest(rt: &RefCell<TextLayerRuntime>) -> TextPlace {
+pub(super) fn dest(rt: &RefCell<TextLayerRuntime>) -> TextPlace {
     rt.borrow().state().destination(&ActorKey::from("0"))
 }
 
@@ -155,22 +155,17 @@ fn a_flow_surface_waits_for_its_own_fire_time_between_talk_cues() {
     assert_eq!(glyphs(&rt, boxed("a")), "い");
 }
 
-/// 後の時刻の字より後に届いた `\s` は、届いた順のまま、その字の後に当たる（seriko も届いた順に当てるので、
-/// 2 つの行き先がそろう）。
+/// 後の時刻の字より後に届いた `\s` も、発火時刻で分ける: その字はまだ現れていないので、新しい行き先へ移る。
 #[test]
-fn a_flow_surface_that_arrives_after_a_later_glyph_keeps_the_arrival_order() {
-    let run = |wrap: Wrap| {
-        let rt = runtime();
-        send_cues(&rt, &[surface(1000, "2"), text(1100, "あ")]);
-        send(&rt, wrap(surface(1050, "0")));
-        send_cues(&rt, &[text(1100, "い")]);
-        rt.borrow_mut().advance(at_ms(1100));
-        rt.into_inner()
-    };
-    let flow = run(TextMsg::ParallelSurface);
-    assert_eq!(glyphs(&flow, TextPlace::Balloon), "あ");
-    assert_eq!(glyphs(&flow, boxed("a")), "い");
-    assert_eq!(flow.state(), run(TextMsg::Cue).state());
+fn a_flow_surface_that_arrives_after_a_later_glyph_takes_it_along() {
+    let rt = runtime();
+    send_cues(&rt, &[surface(1000, "2"), text(1100, "あ")]);
+    send(&rt, TextMsg::ParallelSurface(surface(1050, "0")));
+    send_cues(&rt, &[text(1150, "い")]);
+    rt.borrow_mut().advance(at_ms(1150));
+    let rt = rt.borrow();
+    assert_eq!(glyphs(&rt, TextPlace::Balloon), "");
+    assert_eq!(glyphs(&rt, boxed("a")), "あい");
 }
 
 /// 替わるのはその合図のスコープだけ。
@@ -197,7 +192,7 @@ fn a_flow_outside_a_talk_shows_nothing_and_keeps_the_shown_glyphs() {
 
     send_cues(&rt, &[text(1100, "あい")]);
     send(&rt, TextMsg::TalkEnded);
-    send(&rt, TextMsg::ParallelSurface(surface(1120, "2")));
+    send(&rt, TextMsg::ParallelSurface(surface(1160, "2")));
     rt.borrow_mut().advance(at_ms(1200));
     assert_eq!(dest(&rt), TextPlace::Balloon);
     let rt = rt.borrow();
@@ -262,7 +257,7 @@ const HELD_BACK: &str = r"イイジャン！\_w[450]‥\_w[150]‥\_w[150]ええ
 const HELD_BACK_SHOWN: [&str; 2] = ["イイジャン！", "‥"];
 
 /// スコープ 0・1 を 9 字の幅で装着し、スコープ 0 を箱の無い絵 2 にした土台。
-fn wrapping_rig() -> Rig {
+pub(super) fn wrapping_rig() -> Rig {
     let mut rig = Rig::new();
     for scope in ["0", "1"] {
         rig.attach(scope, &budoux_model(), NINE_WIDE);

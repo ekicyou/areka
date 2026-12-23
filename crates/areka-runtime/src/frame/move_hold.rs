@@ -17,6 +17,7 @@
 //! トークの終わりの通し番号と、終わったパラレルの流れの集まりだけである。
 
 use std::collections::{BTreeSet, HashSet, VecDeque};
+use std::sync::mpsc::Sender;
 
 use areka_emo_compose::ScaleRatio;
 use areka_emo_present::presenter::ShownOsuwariPoint;
@@ -34,9 +35,9 @@ use areka_placement::sticky_group_ledger::{
 
 use super::super::move_cue::{MoveBase, MoveDirective};
 use super::super::target_map::shell_target;
-use super::PositionCue;
 use super::default_pos_query::ResetGate;
 use super::move_base_wait::BaseAt;
+use super::{PositionCue, RuntimeWiring};
 
 /// 移動の基準を窓の居場所へ解く口（呼び手が World と他の席の表示から組む）。
 pub(super) type BaseResolver<'a> = &'a dyn Fn(&MoveBase) -> BaseAt;
@@ -124,12 +125,24 @@ impl Groups<'_> {
 /// 預かった位置の指令と、届いたときのトークの終わりの通し番号。
 pub(super) struct HeldCue {
     pub(super) cue: PositionCue,
+    /// 指令が流れの印を持たない種類のときの、運んだパラレルの流れ（[`PositionCue::InFlow`] から取り出す）。
+    flow: Option<ParallelId>,
     talk_ends: u64,
     /// 並べ直しの `reset_window_pos_held` を残したか（待つ間に 1 度だけ残す）。
     held_logged: bool,
     query_wait_logged: bool,
     /// 運んだ流れが区切りで止まり、この指令がその区切りを塞いでいるか（巡ごとに決め直す）。
     carrier_stalled: bool,
+    /// 運んだ流れが、実行系を組み直す前に最後まで進んだか。流れの番号は組み直しで振り直されるので、後は番号で照らさない。
+    flow_done: bool,
+}
+
+impl HeldCue {
+    /// 運んだパラレルの流れ（組み直しの前に終わった流れは答えない）。印を持たない種類の分は、当てる時の判定には使わない（終わりを待つ指令ではない）。
+    fn parallel_flow(&self) -> Option<ParallelId> {
+        let flow = self.flow.or(self.cue.carrier().and_then(FlowId::parallel));
+        flow.filter(|_| !self.flow_done)
+    }
 }
 
 /// 外したスコープの窓を動かす・置き直す指令を預かりの列から捨て、捨てた件数を返す（ほかの指令の順は保つ）。
@@ -153,6 +166,53 @@ pub(super) fn forget_scope_cues(held: &mut VecDeque<HeldCue>, scope: u32) -> usi
         h.cue.discard_release("scope_forgotten");
     }
     dropped
+}
+
+impl RuntimeWiring {
+    /// 実行系だけを降ろした直後に呼び、止まったパラレルの流れが残した位置の指令を当てずに捨てる。
+    ///
+    /// 捨てるのは、流れの終わりをまだ読んでいない預かりと、線に残る流れの指令。ほかの指令は `line`（この結線の
+    /// 線）へ順のまま送り直す。
+    pub fn drop_stopped_flow_moves(&self, line: &Sender<PositionCue>) {
+        let ended = self.move_ended_flows.take();
+        let (mut kept, gone): (VecDeque<HeldCue>, VecDeque<HeldCue>) = self
+            .move_held
+            .take()
+            .into_iter()
+            .partition(|h| h.parallel_flow().is_none_or(|id| ended.contains(&id)));
+        for h in &mut kept {
+            h.flow_done |= h.parallel_flow().is_some();
+        }
+        self.move_held.replace(kept);
+        let mut stopped: Vec<_> = gone.into_iter().map(|h| h.cue).collect();
+        for cue in self.move_rx.try_iter().collect::<Vec<_>>() {
+            if cue.carrier().and_then(FlowId::parallel).is_some() {
+                stopped.push(cue);
+            } else if !matches!(cue, PositionCue::ParallelEnded(_)) && line.send(cue).is_err() {
+                tracing::error!(
+                    event = "stopped_flow_moves_resend_failed",
+                    "位置の指令の線が切れていて、残す指令を送り直せない"
+                );
+            }
+        }
+        if stopped.is_empty() {
+            return;
+        }
+        info!(
+            event = "stopped_flow_moves_dropped",
+            dropped = stopped.len(),
+            "実行系を降ろしたので、止まった流れが残した位置の指令を当てずに捨てる"
+        );
+        for cue in stopped {
+            if let PositionCue::Move {
+                release: Some(token),
+                ..
+            } = cue
+            {
+                token.discard_stopped();
+            }
+        }
+    }
 }
 
 /// 指令が待つ作成待ちのスコープ（動かす窓・自分の席の基準の窓・スコープ宛ての指令の対象のうち最初の 1 つ）。
@@ -244,7 +304,7 @@ fn touched_scopes(
         ),
         // 並べ直しは全部の窓を動かす。
         PositionCue::ResetWindowPos { .. } => None,
-        PositionCue::ParallelEnded(_) => Some(Vec::new()),
+        PositionCue::InFlow(..) | PositionCue::ParallelEnded(_) => Some(Vec::new()),
     }
 }
 
@@ -446,12 +506,18 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
             (h, false)
         })
         .chain(arrived.into_iter().map(|cue| {
+            let (flow, cue) = match cue {
+                PositionCue::InFlow(id, cue) => (Some(id), *cue),
+                cue => (None, cue),
+            };
             let h = HeldCue {
                 cue,
+                flow,
                 talk_ends: arrived_talk_ends,
                 held_logged: false,
                 query_wait_logged: false,
                 carrier_stalled: false,
+                flow_done: false,
             };
             (h, true)
         }))
@@ -479,7 +545,7 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
                 ended
             }
             None => match h.cue.carrier().and_then(FlowId::parallel) {
-                Some(id) => h.carrier_stalled || ended_flows.contains(&id),
+                Some(id) => h.flow_done || h.carrier_stalled || ended_flows.contains(&id),
                 None => talk_ends > h.talk_ends,
             },
         };
@@ -635,7 +701,7 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
     }
     *ended_flows = held
         .iter()
-        .filter_map(|h| h.cue.carrier().and_then(FlowId::parallel))
+        .filter_map(HeldCue::parallel_flow)
         .filter(|id| ended_flows.contains(id))
         .collect();
     ready
