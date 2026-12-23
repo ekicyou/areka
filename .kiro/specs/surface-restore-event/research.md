@@ -585,3 +585,47 @@ M2 の測りで「届く」と分かったら 2.2 を送る側へ変えるので
 - M12（話し終えたバルーンを閉じられるか）・M15（選べなくする項目と終了）・M16（クリックと撫で）は、SSP の測りと違えば、要件と設計を SSP に合わせて直す。最初の測りのタスクに明記する。
 - 交代モードはゴーストを替えないので、オートチェンジに当たらない（確定）。
 - `minute-hour-events` と `sakura-time-critical` の `design.md` に「話せるかどうかの値は 1 つの関数から読む。後に実装する側がつなぐ」を 1 か所ずつ書き足した。16.7 の「相手の文書は、この段では直せない」は、この 2 つと `currentghost-property-others` の 1 行には当たらない。
+
+## 17. 制限モードを足した設計の調べと決め（2026-12-23）
+
+- 種類: 既存の作りへの拡張（light discovery）。`design.md` に要件 7〜12 と、書き直した 2.8 を足した。`OnSurfaceRestore` の分の決めは変えていない。
+- 使ったスキル: `kiro-spec-design`（`design-discovery-light`・`design-synthesis`・`design-review-gate`）、`japanese-writing`。
+- コードと文書を読んだだけで、ビルド・テスト・SSP の測りは実行していない。
+
+### 17.1 16.9 の答え
+
+| 番号 | 決め | 根拠 |
+| --- | --- | --- |
+| 1 | 案 B。置き場は `KanadeConfig` の既定値が作り、`areka-ghost` が受け口と `GhostRuntime` へ、`areka-session` が `RuntimeWiring` へ渡す | `GhostBootOptions` は全部の欄を書いて組まれる。`ghost_session.rs` の `boot_wired` は `GhostRuntime` と `RuntimeWiring` の両方を持つ |
+| 2 | `on_tick` が毎秒呼ぶ `discard_in_mode`。15 秒と次の `Tick` の間に抜けた場合は、抜けた時刻で見分ける | 定常の NOTIFY の返事は `on_shiori_reply`（`schedule/mod.rs:707`）で終わり、204 の腕を通らない |
+| 3 | `ExecutionSnapshot::talk_playable`。`time_events::begin` もこれを読む | `events.rs` は 1,000 行なので、1 行の置き換えで済む形にした |
+| 4 | 数え直しは、選択肢は抜けた時刻から、バルーンは抑止が解けたフレームから。1 フレームで出入りする台本のための仕組みは作らない | 計測も選択肢の待ちも、台本が `enter`・`leave` を出せる間は立っていない。立っている間に抜けさせるのは、強制解除と SHIORI だけの読み直しだけ |
+| 5 | 「終了」は `request_close` の先頭。「すべて終了」は印を立てる前に席を分ける | メニューと Alt+F4 が `request_close` を通る。印を立てたままにすると、`refusal_all` が以後の頼みを捨てる |
+| 6 | 「終了」のすぐ上。`register_optional` を足す | 今の `Supplier` は必ず `MenuItem` を返す |
+| 7 | 後の方が勝つ | 台本を止めない（11.2） |
+| 8 | 土台の後は並べて進める。抜け出す道のテストを、終了の制限より先に置く | 16.8 |
+
+### 17.2 新しく分かったこと
+
+- **引き継いだ選択肢の帳簿には期限が無い**（`choice_carry.rs` の `settle`・`reached: false`）。数え直しは、区切りに着いた帳簿だけに当てる。当てないと、着く前に期限が立つ。
+- **数え直しは `step` の先頭に要る**。出口に置くと、抜けた直後の `Tick` が古い期限で `OnChoiceTimeout` を送る。
+- **画面の更新は眠る**（`visibility_wake` は、抑止の間で期限を過ぎていれば起床を預けない）。強制解除は、自分で起床を立てる必要がある。台本の `leave` では、計測が立っていないので要らない。
+- **話しているかどうかは `UserBreakWiring::talking` が持つ**。選択肢の待ちの間も真なので、9.1 と 9.2 をこの 1 つで分けられる。
+- **`OnCloseAll` は、正典では「SSP自体が終了する際に発生」**（[OnCloseAll](https://ukatech.shillest.net/ukadoc-spec/list_shiori_event.html#OnCloseAll)）。残す席が在るときの「すべて終了」では送らない。`CloseScope::One` を使うと、周りへの `OnOtherGhostClosed` と名簿の書き方も「1 体の終了」に揃う。
+- **`popupmenu.visible` が `0` のゴースト**では、右クリックで強制解除へ届かない。通知領域のアイコンのメニューは表示可否を問わない（`menu/trigger.rs:95`）ので、そこから解除できる。
+- **`actor.rs` の行数の見積もりを直す**: 16.6 の 995 行には `timer-raise-directives` の 5 行と `makoto-dll-host` の数行が入っていない。全部を足すと 1,000 行を超えるので、超える側が先に行を外へ移す。
+- `user_break_tests.rs` は 972 行なので、中断のテストは新しいファイルに置く。
+- `minute-hour-events`・`sakura-time-critical` の `design.md` と、`currentghost-property-others` の相手の表には、つなぎ方がもう書いてある。`tasktray-minimize` と `double-boot-guard` は `brief.md` だけで、まだ書いていない。
+
+### 17.3 設計の統合
+
+- **一般化**: 17 個の制限のうち相手の在る 10 個は、どれも「今どのモードか」だけで決まる。1 つの写し `RestrictionState` と、問いの関数にまとめた。
+- **作るか、使うか**: 受け口は `ScriptRaiseCueSink`、置き場は `sakura-time-critical` の `TalkProgressCell`、バルーンの見送りはドラッグの抑止と同じ形を使う。新しい仕組みは、「出さない」を返せるメニューの登記の口だけである。
+- **減らしたもの**: 画面から kanade への知らせ、バルーンの側の「抜けた回数」、強制解除の後に kanade を起こす頼み、`\t` の区間と共通の抑えの仕組み。
+
+### 17.4 残る危険
+
+- M9〜M17 は未確認である。
+- 「すべて終了」の途中で残す処理は、席の止まりの判定の中でいちばん込み入った所に入る。残す席が無いときの道を変えないことを、今の `seat_closing_*` のテストで守る。
+- WinUI3 のメニューで、灰色にした見出しの子が開かないことは、実機でしか確かめられない。
+- タスクの数は約 29 本の見込みで、分け方によっては 30 本を超える。
