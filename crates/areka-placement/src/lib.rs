@@ -64,6 +64,8 @@ pub mod dpi_sync;
 pub mod face_windowposition;
 pub mod first_show;
 pub mod follow;
+/// 標準の位置を解く拡大率と大きさの控えと読み口。
+pub mod layout_basis;
 pub mod measure;
 /// お座りのオプションの読み。
 pub mod osuwari_args;

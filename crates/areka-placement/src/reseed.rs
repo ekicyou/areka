@@ -33,6 +33,7 @@ use super::follow::{
     attach_osuwari_unseated, begin_osuwari, end_osuwari, follow_balloon, is_sticky_child, rect_at,
     resize_window_to, sync_drag_writer, work_area_for_window,
 };
+use super::layout_basis::{layout_dpi, layout_size};
 use super::measure::{MeasureScaling, scale_scope_input};
 use super::osuwari_args::{OsuwariSpec, parse_descript_osuwari};
 use super::persist::apply_restored_placements;
@@ -318,7 +319,7 @@ pub(crate) struct StandardScope {
 
 /// 台本の値を重ねて標準の位置を解く。
 ///
-/// 走っているスコープごとに、その窓の DPI で作者の空間のずらしを換算し、バルーンの
+/// 走っているスコープごとに、その窓の反映ずみの拡大率で作者の空間のずらしを換算し、バルーンの
 /// `windowposition` を合流し、全スコープを昇順で 1 度に解いて自分の要素を取る（記憶は重ねない）。
 ///
 /// - 新しい設定に在って走っている窓に無いスコープは `debug!` で読み飛ばす（窓を作らない）。
@@ -366,9 +367,9 @@ pub(crate) enum Layer {
 /// 標準の位置を解くときの窓の大きさの出どころ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SizeSource {
-    /// 窓の今の大きさ。
+    /// 窓の今の大きさ（後から届く大きさの控えがあれば、その大きさ）。
     Window,
-    /// 窓の今の大きさで、1 つのスコープのバルーンだけ与えた大きさにする。
+    /// `Window` と同じ大きさで、1 つのスコープのバルーンだけ与えた大きさにする。
     Balloon(usize, SizeI),
     /// 標準の位置を解いたときの元の大きさ（`StandardSizes`）× 今の描く倍率。
     Standard,
@@ -557,6 +558,9 @@ pub fn reanchor_char_windows(world: &mut World, windows: &GhostWindows) {
 }
 
 /// 走っている 1 スコープの窓から読んだ解決の入力。
+///
+/// `dpi` と `input` は反映ずみの拡大率と後から届く大きさ、`char_rect` は窓の今の矩形
+/// （窓が今どの作業領域に居るかを引くため）。
 pub(crate) struct RunningScope {
     pub char_window: Entity,
     pub balloon_window: Entity,
@@ -601,21 +605,21 @@ fn running_scope(
         .ok_or("char_window_gone")?;
     let char_pos = char_wp.position.ok_or("char_position_unknown")?;
     let char_size = char_wp.size.ok_or("char_size_unknown")?;
-    let balloon_size = world
+    world
         .get::<WindowPos>(balloon_window)
-        .ok_or("balloon_window_gone")?
-        .size
-        .ok_or("balloon_size_unknown")?;
-    let dpi = *world.get::<DPI>(char_window).ok_or("char_dpi_unknown")?;
+        .ok_or("balloon_window_gone")?;
+    let balloon_size = layout_size(world, balloon_window).ok_or("balloon_size_unknown")?;
+    let dpi = layout_dpi(world, char_window).ok_or("char_dpi_unknown")?;
     if dpi.dpi_x == 0 {
         return Err("char_dpi_zero");
     }
     world
         .get::<BalloonFollow>(char_window)
         .ok_or("no_balloon_follow")?;
-    let char_size = SizePx {
-        w: char_size.width,
-        h: char_size.height,
+    let layout_char_size = layout_size(world, char_window).ok_or("char_size_unknown")?;
+    let px = |size: SizeI| SizePx {
+        w: size.width,
+        h: size.height,
     };
     Ok(RunningScope {
         char_window,
@@ -626,15 +630,12 @@ fn running_scope(
                 x: char_pos.x,
                 y: char_pos.y,
             },
-            char_size,
+            px(char_size),
         ),
         input: ScopeInput {
             scope,
-            char_size,
-            balloon_size: SizePx {
-                w: balloon_size.width,
-                h: balloon_size.height,
-            },
+            char_size: px(layout_char_size),
+            balloon_size: px(balloon_size),
         },
         dpi,
         zooms: char_window_zooms(world, char_window),
