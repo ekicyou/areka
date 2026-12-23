@@ -8,7 +8,7 @@
 
 **Users**: 台本を書くゴーストの作者、`surfaces.txt` を書くシェルの作者、`check_script` で台本を調べる人。
 
-**Impact**: 今は `\i` が知らないタグとして捨てられ、`yen-e` は再生の表に載らない。この設計の後は、どちらも今の再生の表に入り、呼び出しの `start` や `talk` と同じ決まりで進む。時計は増やさず、1 フレーム遅らせる所も作らない。`\i` も `yen-e` も使わないゴーストの絵・時刻・記録は、要件 7.6 の 1 点のほかは変わらない。
+**Impact**: 今は `\i` が知らないタグとして捨てられ、`yen-e` は再生の表に載らない。この設計の後は、どちらも今の再生の表に入り、呼び出しの `start` や `talk` と同じ決まりで進む。時計は増やさず、1 フレーム遅らせる所も作らない。`\i` も `yen-e` も使わないゴーストの絵・時刻・記録は、要件 7.6 と、面の切り替えの引き継ぎ（要件 8.5 の例外）のほかは変わらない。
 
 ### Goals
 
@@ -183,7 +183,7 @@ crates/areka-seriko/tests/fixtures/script-triggers/
 
 `compile.rs` は、`main` に設計の在る spec が全部入ると 960 行前後になる（`talk-flow-tags` の設計の見積もり）。着手した時に測り、この spec の 13 行で 1,000 行を超えるなら、同 spec の設計が決めた分け方を先に行う。
 
-文書（実装のときに直す）: `doc/ssp-mcp/areka-tools.md`・`doc/COMPAT_ARCHITECTURE.md` §8・`doc/ukadoc-coverage/ledger/{assets,sakura-script}.toml`・`doc/ukadoc-coverage/roadmap-draft.md` の担当の数・`.kiro/specs/parallel-visual-script/brief.md` と `.kiro/specs/anim-script-control/brief.md` の申し送り。
+文書（実装のときに直す）: `doc/ssp-mcp/areka-tools.md`・`doc/COMPAT_ARCHITECTURE.md` §8・`doc/ukadoc-coverage/ledger/{assets,sakura-script}.toml`・`doc/ukadoc-coverage/roadmap-draft.md` の担当の数・`.kiro/specs/parallel-visual-script/brief.md` と `.kiro/specs/anim-script-control/brief.md` の申し送り（まだ写されていなければ）。
 
 名前の読み取りが `main` に無いときは、「名前の読み取りが無い場合」の表のファイルが加わる。
 
@@ -288,6 +288,7 @@ sequenceDiagram
 | 7.3 | 書いた順 | `holder_at`・終わった区間の控え | `EndedExclusive` |
 | 7.4 | 1 つの `\e` で同時 | `start_top_at`（今の順） | — |
 | 7.6 | 長さ 0 も再生中 | `playing_at` | — |
+| 7.7 | 止めた `always` を消さない | 排他の数え方の始め直し | — |
 | 8.1 | 知らないと報告しない | 読み手の腕・受け手の表の 1 行 | — |
 | 8.2, 8.5 | 知らせを報告しない・変えない | 受け口の口（合図でない） | — |
 | 8.3 | 始めた記録 | `log_fired`・`start_from_script` | — |
@@ -494,11 +495,12 @@ impl LoopRuntime {
 | 所 | 変えること |
 |---|---|
 | 頭 | `seen_through` を `at` まで進める |
-| `is_continuous` の門（`:85`） | `ScriptStart::Animation` なら通す |
+| `is_continuous` の門（`:85`） | `ScriptStart::Animation` か、面の切り替えで引き継ぐ再生が在る（`carried` が真・`:70` で求まる）なら通す |
 | 引き金の判定（`:139`） | `StartBasis::yen_e` に、`YenE` のときだけ `Some(at)` を渡す。部品には `TopOrigin::yen_e` で渡す |
 | その直後 | `Animation(id)` なら `start_from_script` を呼び、`id` を `heads` に足す |
 
 - `start_from_script` は、`TopPlays` を組んで `start` を 1 回呼ぶ自由関数で、`looper_calls.rs` に置く。排他の門・前の時計の控え・止めた `always` の印を消すこと・相手を止めることは、呼び出しの `start` と同じ道を通る。
+- 引き継ぎで門を通すのは、始まり方を問わない。`never` や抽選だけのシェルでも `shared-index` の再生が新しい面で続く（今は消える）。抽選だけの今のシェルの見え方も変わるので、要件 8.5 の例外にする。
 - `heads` に在る番号は、続く段が頭のコマを同じ指令に載せる。待ちの在る頭は次の刻みが置く（今の決まり）。
 - 始めた時刻の働きのコマは、続く `run_top_calls` が当てる。
 - 記録は `TopPlays` に、きっかけ（呼び出し・`\i`）の欄を足して分ける。`\i` の文面は「台本の \i で再生を始めた（頭から）」「排他のアニメーションの再生中ゆえ始めない（\i）」の `debug!` で、スコープ・番号・時刻を持つ。呼び出しの文面は変えない（要件 8.3・8.5）。
@@ -514,6 +516,7 @@ impl LoopRuntime {
 |---|---|---|
 | `always` | 始まっていれば再生中 | 同じ |
 | 先頭に待ちが在る（`Pending`） | 再生中 | 同じ |
+| 長さ 0 の排他の相手が `always` | 止まらない | 止まって、同じ評価の中で同じ時刻に頭から始め直す。消えた絵は指令に載せない |
 | 長さ 0（待ち 0 のコマ 1 つ）の抽選・3 語・呼び出し・`\i`・`yen-e` | 1 度も再生中にならず、相手を止めない | 始めた時刻に相手を止め、残った絵も消し、同じ時刻の相手を始めさせない |
 | 待ち 0 の `-1` だけのコマ | 相手の絵が残る | 相手の絵が消え、自分は何も出さない |
 | `shared-index` の引き継ぎ | 頭のコマから続くときだけ、切り替えの時刻に始まる | その場合だけ、切り替えの時刻に再生中と数える |
@@ -531,7 +534,9 @@ pub(crate) struct EndedExclusive { animation: u32, started_at: TimePoint, ended_
 - 置き場は `CellHistory` の 2 つ目の欄。`holder_at` の呼び手は全部 `history` を持っているので、引数の並びを広げずに渡せる。評価の頭の `clear` では消さず、面を離れた時・表の差し替え・スコープを忘れた時に消す。
 - 書くのは `put_top_play` の 2 か所（末尾に着いた・負の番号で止まった）だけ。`settle`・`stop`・門が閉じて終わったものは控えない。
 - `holder_at` は、再生中のものに加えて、控えの `started_at <= at` かつ（`at == started_at` か `at < ended_at`）のものも数える。`settle` は控えを見ない。控えを読むときも、`holds` と同じく着せ替えが外れた排他（`undressed`）は数えない。
-- 長さ 0 の排他の再生は、始めた時刻と同じ時刻の評価では表から外さない（`put_top_play` の条件に足す）。次の評価が外す。こうすると、止められていた `always` の始め直しが、今と同じ `reopened_at` の道で、排他が終わった時刻ちょうどになる。
+- 長さ 0 の排他の再生は、始めた時刻と同じ時刻の評価では表から外さない（`put_top_play` の条件に足す）。次の評価が外す。
+- 長さ 0 の排他が止めた `always` は、止めた時刻と排他の終わりが同じなので、その評価の終わりに同じ時刻で始め直し、頭のコマを同じ指令に載せる。次の刻みまで待つと、欄が最大 16 ミリ秒ほど消える（検証で動かして確かめた）。この始め直しは `settle` が止めた `always` だけに当て、同じ時刻に後から来るほかの相手を止める決まりは変えない。後から来た長さ 0 の排他にも、同じ形で当たる。長さの在る排他が止めた `always` は、今と同じ `reopened_at` の道で、排他が終わった時刻から始め直す。
+- この始め直しは試作で動かしていない。実装では、`always` の欄が 1 度も消えないことを確かめるテストを先に書く。
 
 SSP の測りとの照らし（検体と同じ形の面で、試作で確かめた）:
 
@@ -625,6 +630,7 @@ pub fn animation_missing(facts: &dyn SkinLookup, surface_id: u32, text: &str) ->
 | `\s` が解けない・シェルに無い番号 | 決まっていない。`missing_surface` が既に出るうえ、代わりの面を出す `seriko-missing-surface-default` の前後で答えが変わる |
 | スコープの切り替え（`\0`・`\1`・`\p[n]`） | 見るスコープだけが替わり、表は残る。初めて名指しされたスコープの既定の面は、字面で決まらないとして扱う |
 | `\![change,ghost…]`・`\![change,shell…]`・`\+`・`\_+` | 以後の `\i` は診ない（今の `shell_switched`） |
+| `\![reload,shell]` | 以後の `\i` も診る。同じ名のシェルを読み直すだけなので、今の `\s` と同じ扱いにする |
 
 `\i[ID]` は、面が決まっているときだけ `animation_missing` を引く。`\e` の後ろも、ほかの種類と同じく診る。名前の重なりは診断にしない。
 
@@ -651,6 +657,7 @@ pub fn animation_missing(facts: &dyn SkinLookup, surface_id: u32, text: &str) ->
 | テスト: `areka-parsers/src/shell/keyframe_lines_tests.rs`・`areka-emo-compose/src/keyframe/{applied_tests,fold_tests}.rs`（新） | 要件 4.1〜4.5 を 1 つずつ（名前が付く・最後の行・空の名前と pattern の無い番号・後の定義・記録 0 件で絵が同じ） | キーフレームの行のテスト |
 
 - 型の名前・欄の名前・鍵の意味は、同 spec の設計と同じにする。足りない欄は同 spec が後から足す。seriko が読むのは `world.keyframes().surface(面).animations[番号].name` だけなので、その時に seriko は直さない。
+- 先に実装を始めた方が作り、後の方は続きを足す。どちらが先でも読む所は 1 つになる。
 - `keyframe-definition` は、この表の「今は作らない物」を足し、名前の規則とそのテストを引き取る。同じ行を読む所は 1 つのままになる（要件 4.6）。
 - 同 spec の実装が先に始まっていたら、この節は行わず、着地を待って写しから始める。
 
@@ -697,8 +704,8 @@ pub fn animation_missing(facts: &dyn SkinLookup, surface_id: u32, text: &str) ->
 
 ### 部品をまたぐもの
 
-- `looper_script_tests.rs`: `never` だけのシェルで `\i` の絵がその指令に載る・刻みより前の時刻の `\i`・再生中のやり直し・`always` と着せ替えの無効なもの。
-- `looper_script_exclusive_tests.rs`: 上の照らしの表の 5 行を、「刻みが先に進んだ／間に割り込んだ／どちらでもない」の 3 通りで。`\i[60]\e` で 60 の相手の `yen-e` が始まらない。止めた `always` が、排他の終わりの時刻から始め直す。
+- `looper_script_tests.rs`: `never` だけのシェルで `\i` の絵がその指令に載る・`shared-index` の再生が `\s` の後も続く（`never` だけ・抽選だけ・無関係な面に `runonce` を足した 3 つのシェルで同じ結果）・刻みより前の時刻の `\i`・再生中のやり直し・`always` と着せ替えの無効なもの。
+- `looper_script_exclusive_tests.rs`: 上の照らしの表の 5 行を、「刻みが先に進んだ／間に割り込んだ／どちらでもない」の 3 通りで。`\i[60]\e` で 60 の相手の `yen-e` が始まらない。止めた `always` が、排他の終わりの時刻から始め直す。長さ 0 の排他が `\i`・抽選・`talk` で始まったとき、`always` の欄がどの指令でも消えない（直前の刻みより前と後の時刻の両方で）。
 - `looper_yen_e_tests.rs`・`parts_yen_e_tests.rs`: 1 フレームの途中の `\e`・再生中は続ける・後で出した面で始まらない・`bind+yen-e` の有効と無効・1 つの `\e` で排他が先・`yen-e` だけの面で刻みが面の作業を作らない・部品の再生が最後まで進む。
 - `actor_script_tests.rs`: `\s[20]\i[61]`・`\i[61]\s[5]`・2 つのスコープの `\e`・隠したスコープ・面の無い `\i`・空の台本の時刻・`yen-e` の無い表で記録も指令も 0・始めた記録の欄（スコープ・番号・時刻・きっかけ）が `\i` と `\e` で正しいこと（要件 8.3）。`CueProbe` に届く知らせの中身。
 - `check_script_judge_tests.rs`: 18 行目の「出る」「出ない」。面が決まらない 4 つの場合とスコープの往復。
@@ -713,7 +720,7 @@ pub fn animation_missing(facts: &dyn SkinLookup, surface_id: u32, text: &str) ->
 
 1. `emily4` で `\s[20]\i[61]` を流し、看板が出ること。`\i[64]` の後の `\i[63]` で 63 だけになること。
 2. emo2 の写しに `script-triggers/surfaces.txt` を書き足し、`never`・名前・`yen-e`・`bind+yen-e`・部品の面で要件 1・2・5 を確かめる。手順は README に書く。
-3. `\s[20]\i[61]` の 2 件の指令の間に、看板の無い絵が見えるかを見る。`\s` の後の着せ替えと同じ形で、合図の順の作りから来る。見えたら記録に残し、開発者に示す。
+3. `\s[20]\i[61]` の 2 件の指令の間に、看板の無い絵が見えるかを見る。`\s` の後の着せ替えと同じ形で、合図の順の作りから来る。見えたら記録に残し、開発者に示す。2 件を 1 件にまとめる直しは、`\s` と着せ替えを含む表示の道全体に関わるので、見えたときに開発者が決める。
 
 ## 測る事
 
@@ -728,14 +735,16 @@ pub fn animation_missing(facts: &dyn SkinLookup, surface_id: u32, text: &str) ->
 | A9: `\e` だけの台本 | 動く。バルーンは消えない | 台詞を出したまま `\e` を送る | `on_start` の空の枝の知らせを外す |
 | A10: `\e` の無い台本・`\-` | 動かない | 同じ面で `あ` と `あ\e` を比べる | `scan` が末尾でも `script_end` を控える |
 
-どれが外れても、知らせの口・引き金の語・選び方の表という骨組みは変わらない。測れなければ仮の答えのまま実装し、`doc/COMPAT_ARCHITECTURE.md` §8 に「測っていない」と書く。
+どれが外れても、知らせの口・引き金の語・選び方の表という骨組みは変わらない。元のゴーストとシェルには触らず、写しで測る。測れなければ仮の答えのまま実装し、測れなかった項目を `doc/COMPAT_ARCHITECTURE.md` §8 に「測っていない」と書き、実装の最後の報告でも 1 つずつ挙げる。
 
 ## 文書
 
 - `doc/COMPAT_ARCHITECTURE.md` §8: 「台本から始めるアニメーション」の節を足し、A1〜A14・SSP の測りの結果・定義の場所を書く。「interval の組み合わせ」の組める範囲に `yen-e` を足す。「animation の option」の `exclusive` に、長さ 0 の数え方と終わった区間の控えを書く。
 - `doc/ssp-mcp/areka-tools.md`: ⑶ の種類を 8 つにして `missing_animation` の行を足す。表の 2 行目の例から `\i[5]` を外し、`\m[umsg,0,0]` に替える。18 行目（出る台本 `\s[0]\i[99999]`・出ない台本 `\s[0]\i[1]`）を足す。「名前だけ予約した種類」から `missing_animation` を外す。⑷ に、面が字面で決まらない `\i` と切り替えの後の `\i` を足す。⑸ の「診断の基準」の例からも `\i[…]` を外す。⑺ は次を直す。検出点の表に `AnimationAbsent` を足し、種類の数と予約の数を直す。「`check_script` と同じ集まりになる」の条件に「面が台本の字面で決まらない `\i` に、始められない物を持たない」を足す。「記録の順」の例外に、seriko が当てる時に決める `AnimationAbsent` を足す。
 - 網羅台帳: `yen-e`・`animation*.name`・`\i[ID番号]` を `implemented`・担当 `seriko-script-triggers` にし、備考を書き直す。`never` は、台本から呼ぶ口が無いと書いた 1 文だけを直す。担当の数を `roadmap-draft.md` に写す。
-- 申し送り: `parallel-visual-script`（区間の `\e` では知らせない）と `anim-script-control`（`AnimationPicks::pick`・`\i` の腕の条件・`refresh_for` を使う）の `brief.md` に書く。
+- 申し送り: 次の文を 2 本の `brief.md` の末尾へ書く。文書だけのウェーブは自分の spec の中しか変えられないので、文面だけをここに置く。`parallel-visual-script` は開発が進んでいるので、実装を待たずに、棚卸かその spec のセッションが写す。
+  - `parallel-visual-script`: 「`seriko-script-triggers` が、書かれた `\e` に着いた知らせ（`CueSink::script_end_reached`）を足す。`compile` の `scan` が控える `CompiledTalk::script_end` は、並べて流れる区間にも付く。知らせてよいのは主の流れの `TalkDriver` だけで、区間の側は `script_end` を読まない。読むと、区間が終わるたびに `yen-e` が動く。」
+  - `anim-script-control`: 「番号と名前から相手を選ぶときは `AnimationPicks::pick` を使う。`\i[ID,wait]` は、読み手の `\i` の腕の条件を 2 つの欄まで広げて受ける。始めるときは `LoopRuntime::refresh_for` に `ScriptStart` で渡す。」
 
 ## Performance & Scalability
 

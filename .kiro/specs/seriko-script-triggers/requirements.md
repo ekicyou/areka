@@ -59,7 +59,7 @@
 #### Acceptance Criteria
 1. When 台本が `\i[ID番号]` に着いたとき, the areka shall 今のスコープの今の面にあるその番号のアニメーションを、着いた時刻に最初の pattern から 1 回始める。
 2. When `\s[面]` のすぐ後に `\i[ID番号]` が書かれているとき, the areka shall 切り替えた後の面でその番号のアニメーションを探す。
-3. When `\i[ID番号]` のすぐ後に `\s[面]` が書かれているとき, the areka shall 切り替える前の面で始め、面の切り替えには今までの決まりを当てる。
+3. When `\i[ID番号]` のすぐ後に `\s[面]` が書かれているとき, the areka shall 切り替える前の面で始め、面の切り替えには今までの決まりを当てる。`shared-index` の引き継ぎは、シェルのほかの面の interval によらず効かせる。
 4. When interval が `never` のアニメーションが `\i` で指されたとき, the areka shall それを再生する。
 5. When interval が `never` 以外の、再生できるアニメーションが `\i` で指されたとき, the areka shall それも 1 回始め、そのアニメーションが自動で始まる決まりは変えない。（決め A1）
 6. When 再生中のアニメーションが `\i` でもう一度指されたとき, the areka shall 最初の pattern からやり直す。（決め A2）
@@ -138,6 +138,7 @@
 4. When 1 つの `\e` で排他のアニメーションとその対象が同時に始まる時機を迎えたとき, the areka shall 排他のアニメーションを先に決める。
 5. When 再生中の排他のアニメーション自身が `\i` で指されたとき, the areka shall 最初の pattern からやり直す。
 6. The areka shall 排他のアニメーションを、再生の長さが 0（待ち 0 のコマ 1 つだけなど）でも、始めた時刻ちょうどには再生中と数える。台本からに限らず、どの始まり方にも同じに当てる。（決め A14）
+7. When 長さ 0 の排他のアニメーションが `always` の相手を止めたとき, the areka shall その `always` を同じ時刻に頭から始め直し、絵を一度も消さない。
 
 ### Requirement 8: 記録と台本を調べる道具
 **Objective:** As a ゴーストの作者, I want 正しく書いたタグが間違いとして報告されないこと, so that 道具の答えを信じて台本を直せる
@@ -147,7 +148,7 @@
 2. The areka shall `\e` で `yen-e` を起こすための内部の知らせを、`check_script` の答えにも厳しい検査の記録にも出さない。
 3. When `\i` か `\e` でアニメーションを始めたとき, the areka shall スコープ・アニメーションの番号・始めた時刻・きっかけの種類を、調べるときの水準の記録に残す。
 4. The areka shall `yen-e` を採ったことを、`talk`・`runonce`・`periodic` と同じ形で、シェルを読み込むときにアニメーション 1 本につき 1 件記録する。
-5. The areka shall `\i` も `yen-e` も使わないゴーストとシェルで、7.6 が変えるもののほかは、絵・再生の時刻・記録を変えない。
+5. The areka shall `\i` も `yen-e` も使わないゴーストとシェルで、7.6・7.7 が変えるものと、次の例外のほかは、絵・再生の時刻・記録を変えない。例外: `never` か `random` などだけのシェルで今は切れている、`shared-index` の引き継ぎを効くようにする。
 6. When `check_script` で調べる台本の `\i[ID]` が、台本の中で面が決まっているスコープに向いていて、その面に指した番号か名前の再生できるアニメーションが無いとき, the areka shall `missing_animation` として、タグの位置と文面を添えて知らせる。（決め A12）
 7. If 台本の中でそのスコープの面が決まらないか、途中でシェルかゴーストが替わるとき, then the areka shall その `\i` に `missing_animation` を出さない。
 8. When 厳しい検査を付けた再生で、`\i[ID]` が 3.1 で始められなかったとき, the areka shall `check_script` と同じ種類と文面で検査の記録に残す。
