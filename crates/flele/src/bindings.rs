@@ -9,6 +9,8 @@ pub type BYTE = u8;
 pub type COINIT = i32;
 pub const COINIT_MULTITHREADED: COINIT = 0;
 pub type DWORD = u32;
+pub const E_INVALIDARG: windows_core::HRESULT = windows_core::HRESULT(0x80070057_u32 as _);
+pub const E_POINTER: windows_core::HRESULT = windows_core::HRESULT(0x80004003_u32 as _);
 #[cfg(target_arch = "x86")]
 pub type FARPROC = Option<unsafe extern "system" fn() -> i32>;
 #[cfg(any(
@@ -577,6 +579,7 @@ impl Default for XAUDIO2_BUFFER_WMA {
         unsafe { core::mem::zeroed() }
     }
 }
+pub const XAUDIO2_COMMIT_NOW: i32 = 0;
 #[repr(C, packed(1))]
 #[derive(Clone, Copy)]
 pub struct XAUDIO2_EFFECT_CHAIN {

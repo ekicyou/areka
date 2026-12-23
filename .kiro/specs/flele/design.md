@@ -748,7 +748,7 @@ pub(crate) struct VoiceSpec { pub bus: Bus, pub sample_rate: u32, pub channels: 
 - **壊す順は型で決める**: `XaOutput` の欄を「voice の表 → サブミックス 4 つ → マスター → `IXAudio2` → エンジンのコールバックの構造体 → DLL」の順に並べ、それぞれの包みの `Drop` が `DestroyVoice`・解放を呼ぶ。Rust は欄を並べた順に壊すので、順を書き換えない限り、元の voice → サブミックス → マスターの順になる。束縛の voice の型は `Clone` できるので、包みの外へ出さない。voice のコールバックの構造体は、その voice の `DestroyVoice` の後に壊す。決定論のテストが確かめるのは、エンジンが出力へ頼む順（全部の voice を壊してから出力を捨てる）である。XAudio2 の中の順は、この欄の並びと、`real_output_test.rs` が落ちずに閉じることで守る。
 - **元の voice**: `CreateSourceVoice` を呼ぶのは `voice.rs` の 1 か所で、いつも `XAUDIO2_VOICE_USEFILTER` を付け、`MaxFrequencyRatio` に 4.0 を渡す。形式は、ファイルの周波数とチャンネル数の `f32`（`WAVE_FORMAT_IEEE_FLOAT`）。フィルタの値は既定のまま（公式の文書は「素通しと同じ」と書く〔読〕・フィルタつきで作った voice の定数の信号は 1.0 のまま鳴った〔測〕）。
 - **ブロックを生かしておく**: XAudio2 は、入れたブロックのメモリを写さずに読む。包みは、入れたブロックの `Arc` を列で持ち、エンジンが `block_done` で知らせた分と、`DestroyVoice` が戻った後にだけ手放す（壊すときに終わりの合図は来ない〔測〕）。ループする音のブロックが溜まらない（2.5）。
-- **コールバック**（`callback.rs`）: `IXAudio2VoiceCallback` と `IXAudio2EngineCallback` は COM でないので、関数の表を `static` で手書きし、先頭に表へのポインターを持つ `#[repr(C)]` の構造体を、voice の包みと `XaOutput` が `Box` で持つ。構造体は、`VoiceId`・時計の関数（`fn() -> i64`）・受け口の送り口を持つ。
+- **コールバック**（`callback.rs`）: `IXAudio2VoiceCallback` と `IXAudio2EngineCallback` は COM でないので、関数の表を `static` で手書きし、先頭に表へのポインターを持つ `#[repr(C)]` の構造体を、voice の包みと `XaOutput` が `Arc` で持つ（`Box` は、動かすだけで中身を独り占めしている扱いになり、XAudio2 のスレッドが読んでいる間は使えない）。構造体は、`VoiceId`・時計の関数（`fn() -> i64`）・受け口の送り口を持つ。
   - `OnBufferEnd`: 時計を読み、`BlockEnded { voice, seq, time }` を送る。`seq` は `pContext` に入れたブロックの通し番号で、ポインターとしては使わない。
   - `OnVoiceError`: `VoiceError` を送る。
   - `OnProcessingPassStart`: 合図を頼まれている間（`AtomicBool`）だけ、時計を読んで `Tick` を送る。
