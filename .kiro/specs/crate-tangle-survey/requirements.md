@@ -37,7 +37,7 @@ brief が「要件の段で決めること」に挙げた 4 点と、起草で�
 | 依存の段の数（0 段を含む） | 9 | 9（`areka` が 8 段で最も高い） |
 | 通常の内部依存 / うち重複 | 122 / 72 | 124 / 73 |
 | `areka` の直接の内部依存 / うち重複 | 21 / 16 | 21 / 16 |
-| 口 | 27 | `SessionHooks` 12・`BodySystems` 16・`InputHooks` 1 で 29。ほかに `CursorQuery`（wintf）1 と `GhostSeatForgetters`（areka-placement）1 |
+| 口 | 27 | `SessionHooks` 12・`BodySystems` 16・`InputHooks` 1 で 29。ほかに `CursorQuery`（wintf）・`GhostSeatForgetters`（areka-placement）・`OutputProbe`（wintf）・`ScopeMonitorReadSeam` と `ScopeRectReadSeam`（areka-session・テスト用の差し替え口）が 1 つずつで、全部で 34 |
 | 別のクレートの項目を出す `pub use` の文 | 数なし | 本番のファイルに 21、テストのファイルに 4 |
 | `TalkId` を引く道 | 3 通り | 5 通り（`areka_talk`・`areka_kanade`・`areka_kanade::talk`・`areka_sakura`・`areka_sakura::contract`） |
 | 本体の中のテストの木 | 約 29,000 行 | `runtime_tests` 20,535 行・`session_tests` 8,686 行・`placement_tests` 1,491 行 |
@@ -79,11 +79,11 @@ brief が「要件の段で決めること」に挙げた 4 点と、起草で�
 **Objective:** areka の開発者として、構成の数を 1 本のコマンドで測り直したい。整理の spec の前後を同じ基準で比べるためである。
 
 #### Acceptance Criteria
-1. When 開発者がワークスペースの中で道具の計測を実行する, the crate-survey shall ワークスペースの全クレートについて Requirement 2 から 6 の数を 1 回の実行で全部数える。
-2. When 開発者がビルド済みの道具を実行する, the crate-survey shall 開発者の机で 1 分以内に計測を終える。
+1. When 開発者がワークスペースの中で道具の計測を実行する, the crate-survey shall ワークスペースの全クレート（道具自身を含む）について Requirement 2 から 6 の数を 1 回の実行で全部数える。クレートのフォルダの中に入れ子で置かれた別のワークスペース（例: `crates/pilot/examples/pilot-windows-rs-next/`）は数えない。
+2. When 開発者がビルド済みの道具を実行する, the crate-survey shall 開発者の机で 1 分以内に計測を終える。時間は実装のときに手で測って記録し、全体テストの合否には使わない。
 3. The crate-survey shall 測る対象のクレートをコンパイルせず、ネットワークを使わずに計測する。
 4. The crate-survey shall 細部のファイルのほかに、ワークスペースのファイルを作成・変更・削除しない。
-5. When 同じソースを 2 回測る, the crate-survey shall 同じ内容の細部のファイルを出す。改行コードとパスの区切り文字の違いは結果に影響させない。
+5. When 同じソースを、前の値の指定も同じにして 2 回測る, the crate-survey shall 同じ内容の細部のファイルを出す。時刻と絶対パスは書かない。改行コードとパスの区切り文字の違いは結果に影響させない。
 6. If ワークスペースの情報またはソースのファイルを読めない, then the crate-survey shall 読めなかった対象と理由を標準エラーに出し、計測の失敗として終わり、途中までの数を結果として出さない。
 7. The crate-survey shall コメントと文字列の中に書かれた字面を、`use`・再公開・口として数えない。
 
@@ -94,8 +94,8 @@ brief が「要件の段で決めること」に挙げた 4 点と、起草で�
 1. The crate-survey shall クレートごとに、依存の段・通常の内部依存の数と相手・重複した依存の数と相手を出す。
 2. The crate-survey shall ワークスペース全体について、クレートの数・依存の段の数・通常の内部依存の合計・重複した依存の合計を出す。
 3. When 内部依存がテスト用・ビルド用・任意のどれかである, the crate-survey shall それを依存の段と重複の計算に入れず、クレートごとに種類を分けて数と相手を出す。
-4. The crate-survey shall 内部依存ごとに、依存する側のクレートで相手のクレートの名前を書いているファイルの数を、本番のファイルとテストのファイルに分けて出す。（仮 5）
-5. The crate-survey shall クレートの feature のうち、任意の内部依存を有効にするものと別のクレートの feature を有効にするものについて、feature の名前と有効にする相手を出す。（仮 5）
+4. The crate-survey shall 内部依存ごとに、依存する側のクレートで相手のクレートの名前を書いているファイルの数を、本番のファイルとテストのファイルに分けて出す。コメントと文字列の中の名前は数えない。（仮 5）
+5. The crate-survey shall クレートの feature のうち、任意の内部依存を有効にするものと別のクレートの feature を有効にするものについて、feature の名前と有効にする相手を出す。内部依存の行が相手の feature を有効にするとき（例: 開発用の依存の `features = ["test-support"]`）も、その名前と相手を出す。（仮 5）
 
 ### Requirement 3: 型の入口
 **Objective:** areka の開発者として、別のクレートの型を再公開している所と、同じ型を引く道の数を知りたい。型を持ち主から引く形に揃えるためである。
@@ -103,12 +103,12 @@ brief が「要件の段で決めること」に挙げた 4 点と、起草で�
 #### Acceptance Criteria
 1. The crate-survey shall 再公開ごとに、再公開しているクレート・ファイルと行・項目の名前・持ち主を出す。
 2. When 再公開が `*` で書かれている, the crate-survey shall 1 件の再公開として数え、`*` で書かれていることを細部のファイルに示す。
-3. The crate-survey shall 再公開されている項目ごとに、ほかのクレートの `use` がその項目を引く道と、道ごとのファイルの数を出す。
+3. The crate-survey shall 再公開されている項目ごとに、別のパッケージの `use` がその項目を引く道と、道ごとのファイルの数を出す。同じパッケージの `tests/` や `examples/` が自分のライブラリを引く `use` は数えない。
 4. The crate-survey shall 道の数を、持ち主のクレートから始まる道と、持ち主でないクレートから始まる道に分けて出す。
 5. When 1 つの `use` の文が波かっこで複数の項目を引く, the crate-survey shall 項目ごとに 1 つの道として数える。
 6. When 項目が `as` で別の名前を付けて引かれるか再公開される, the crate-survey shall 元の名前の項目として数える。
 7. If 名前が同じで持ち主の違う項目がある, then the crate-survey shall 別の項目として数える。
-8. If 字面の走査で項目の持ち主を決められない, then the crate-survey shall その `use` を「決められない」として件数を要約に、場所を細部のファイルに出す。
+8. If 別のクレートからの `use` が `*` で書かれているか、再公開されている項目を引くかどうかを字面の走査で決められない, then the crate-survey shall その `use` を「決められない」として件数を要約に、場所を細部のファイルに出す。
 9. The crate-survey shall 再公開と道を、本番のファイルとテストのファイルに分けて数える。
 10. The crate-survey shall `use` を使わずに式や型の中へ直接書いた道を数えず、数えないことを使い方の文書に書く。（仮 4）
 
@@ -139,7 +139,7 @@ brief が「要件の段で決めること」に挙げた 4 点と、起草で�
 
 #### Acceptance Criteria
 1. The crate-survey shall クレートごとに、`src/` の直下にある `.rs` のファイルの数を、合計・本番のファイル・テストのファイルに分けて出す。下のフォルダの中のファイルは数えない。
-2. When 1 つのクレートの `src/` の直下で、2 つ以上のファイルが同じ接頭辞（ファイル名を `_` で区切った先頭からの並び）を共有する, the crate-survey shall その接頭辞とファイルの数を細部のファイルに出す。例: `balloon` と `balloon_visibility` は別々の集まりとして出す。（仮 7）
+2. When 1 つのクレートの `src/` の直下で、2 つ以上のファイルが同じ接頭辞（ファイル名を `_` で区切った先頭からの並び）を共有する, the crate-survey shall その接頭辞とファイルの数を細部のファイルに出す。ファイル名の全体も接頭辞の 1 つとし、`balloon.rs` は `balloon` に数える。例: `balloon` と `balloon_visibility` は別々の集まりとして出す。（仮 7）
 3. The crate-survey shall フォルダに分けるべき集まりかどうかを判定しない。
 
 ### Requirement 7: 要約と細部のファイル
@@ -157,7 +157,7 @@ brief が「要件の段で決めること」に挙げた 4 点と、起草で�
 **Objective:** 整理の spec を進める開発者として、着地の前と後の数の差を出したい。何がどれだけほどけたかを報告するためである。
 
 #### Acceptance Criteria
-1. When 開発者が前に出した細部のファイルを指定して計測を実行する, the crate-survey shall 要約の数ごとに、前の値・今の値・差を出す。（仮 8）
+1. When 開発者が前に出した細部のファイルを指定して計測を実行する, the crate-survey shall 要約の数ごとに、前の値・今の値・差を出す。前のファイルと出力先が同じ場所でも、前の値を読んでから書く。（仮 8）
 2. When 前の値が指定されている, the crate-survey shall クレートごとの依存・再公開・道・口の束・テストの木・`src/` の直下のファイルの数について、値が変わったものを一覧にして細部のファイルに出す。
 3. When クレート・依存・再公開・口の束・テストの木が、前と今の片方だけにある, the crate-survey shall 増えたものか無くなったものとして名前を出す。
 4. When 前の値が指定されていない, the crate-survey shall 差を出さずに計測を終える。
@@ -168,7 +168,7 @@ brief が「要件の段で決めること」に挙げた 4 点と、起草で�
 **Objective:** areka の開発者として、ほどいた所がまた絡まったら失敗として知りたい。後の spec が気付かずに元へ戻すのを止めるためである。
 
 #### Acceptance Criteria
-1. When 開発者が門の判定を実行する, the crate-survey shall 今のソースを測り直し、許す値の表の各行について今の値と上限を比べる。
+1. When 開発者が門の判定を実行する, the crate-survey shall 今のソースを測り直し、許す値の表の各行について今の値と上限を比べる。このとき細部のファイルは書かない。
 2. When 今の値がどの行でも上限以下である, the crate-survey shall 成功として終わる。
 3. If 今の値が上限より大きい行がある, then the crate-survey shall その行の全部について、数の名前・対象・上限・今の値を出し、門の失敗として終わる。
 4. When 今の値が上限より小さい行がある, the crate-survey shall 上限を下げられることを知らせ、成功と失敗の判定は変えない。
@@ -205,7 +205,7 @@ brief が「要件の段で決めること」に挙げた 4 点と、起草で�
 |---|---|---|---|
 | 仮 1 | 道具のクレートの名前 | `crate-survey` | 「調べる対象 + `survey`」の形が `ukadoc-survey` と揃う。整理が終わった後も構成を測り続けるので、`tangle` を入れない。代案は `crate-tangle-survey` で、`crate-tangle` の 1 語で spec と一緒に引ける |
 | 仮 2 | 門を `test-all.ps1` の段にするか | しない。整理の spec が手で回す | 段にすると、並んで走る spec が `src/` にファイルを足しただけで失敗しうる（brief の再測定の節） |
-| 仮 3 | 口の見分け方 | 全クレートの `Resource` を数える。クロージャの箱も口に入れる | 背骨に限ると `CursorQuery` と `GhostSeatForgetters` が漏れる。全部数えても束は 5 つ・口は 31 で、門は束ごとに掛けられる。クロージャの箱を持つ `Resource` は今は 0 件で、関数ポインタを箱に替えるだけで数が減るのを防ぐために入れる |
+| 仮 3 | 口の見分け方 | 全クレートの `Resource` を数える。クロージャの箱も口に入れる | 背骨に限ると `CursorQuery` と `GhostSeatForgetters` が漏れる。全部数えても束は 8 つ・口は 34 で、門は束ごとに掛けられる。クロージャの箱を持つ `Resource` は今 3 つある（`OutputProbe`・`ScopeMonitorReadSeam`・`ScopeRectReadSeam`。どれも型の別名を通す）。関数ポインタを箱に替えるだけで数が減るのを防ぐためにも入れる |
 | 仮 4 | 道を字面の `use` だけで数えるか | 字面だけで数える | コンパイルしないことと 1 分以内を守るため。`rustdoc` の JSON はコンパイルと nightly が要る。式の中に直接書いた道と、`use` の `*`（26 件・うち本番 2 件）が引く項目は数えられない |
 | 仮 5 | brief の 5 種類に無い、依存を使っているファイルの数と feature の連鎖も出すか | 出す。門の対象にはしない | `crate-tangle-owners` は areka-emo-text から areka-sakura への使い方を、`crate-tangle-tests-home` は `test-support` の連鎖を比べる |
 | 仮 6 | テストの持ち主の決め方 | フォルダの名前で決める | 今の対象の 4 つの木をちょうど拾う。`tests_ex` や `tests` という名前の wintf のフォルダは拾わない。フォルダの名前を変えるだけでも数が減るので、ファイルごとの名指すクレートの一覧（5.3）で確かめられるようにした |
