@@ -6,10 +6,10 @@ areka の開発者にとって、どのクレートが本当にどのクレー�
 この spec は、型と関数を持ち主のクレートから直接引く形にそろえる。`profile_areka_root` を areka-ghost の外へ移して配置から areka-ghost への依存を消し、areka-sakura・areka-kanade・areka-ghost の再公開を消し、使わなくなった依存の行を消す。振る舞いは変えない。詳細は `brief.md`。
 
 ## Introduction
-実装は、同じウェーブのほかの spec が `main` に入った後に、別のセッションが行う。触るファイルはそれまでに増減するので、この文書は**ファイルの一覧でなく、どれを移し、どれを残すかの決まり**を書く。下の数は 2026-12-23 の main `42f78cf` の参考で、完了の条件には使わない。優先度の区分は A。
+この文書は、要件・設計・タスク分解だけを先に `main` へ入れるウェーブで書く。実装は後で別のセッションが行う。それまでにほかの spec の実装が着地して、触るファイルが増減するので、この文書は**ファイルの一覧でなく、どれを移し、どれを残すかの決まり**を書く。下の数は 2026-12-23 の main `42f78cf` の参考で、完了の条件には使わない。優先度の区分は A。
 
 この文書で使う語:
-- **持ち主**: 型・関数・定数・モジュールを定義しているクレート。この spec の対象の持ち主は dola・areka-talk・areka-sakura・areka-shiori-client の 4 つ。
+- **持ち主**: 型・関数・定数・モジュールを定義しているクレート。今の `main` で対象になる持ち主は dola・areka-talk・areka-sakura・areka-shiori-client の 4 つ。
 - **再公開**: 別のクレートが定義した物を `pub use` で自分の名前の下に出し、クレートの外から引けるようにすること。同じクレートの中で道を短くする `pub use` は含まない。
 - **対象の 3 クレート**: 再公開を消す areka-sakura・areka-kanade・areka-ghost。
 - **引く側**: 対象の 3 クレートの再公開を通して物を引いている全部のソース。対象の 3 クレート自身の中も含む。
@@ -32,7 +32,8 @@ areka の開発者にとって、どのクレートが本当にどのクレー�
 | areka-kanade の `ABSENT_REFERENCE` | areka-shiori-client の定数の再公開。引いているのは areka-kanade の中だけ |
 | 独立したワークスペースの先進坑 | `crates/pilot/examples/pilot-windows-rs-next/q7-vertical` が、道の依存で areka-sakura の再公開を引く。根のワークスペースのビルドとテストには現れない |
 | 直接の依存の数 | 今まで再公開で済ませていたクレートに areka-talk などの行が要るので、直接の依存の行は増えうる。`crate-tangle-survey` の「重複した依存」の数も増えうる |
-| 着地した spec の文書 | `balloon-markers` の設計は、`SstpShow` を areka-sakura の再公開へ足し、areka-emo-text がそれを引く形で書かれている |
+| 着地した spec の文書（再公開） | 再公開を新しく足す設計が 3 本ある。`balloon-markers` は areka-sakura に areka-talk の `SstpShow` を、`ghost-uuid` は areka-ghost に areka-sylphya の `is_uuid_shape` を、`mcp-shiori-query` は areka-kanade に通す見出しの頭の文字列と `has_prefix` を足す |
+| 着地した spec の文書（配置 → areka-ghost） | 配置の本番のソースから areka-ghost を新しく使う設計が 2 本ある。`composite-shell` は `shell_locator.rs`（`BasewareRoots`・`find_lender`）、`ghost-material-metadata` は `shell_facts.rs`（`ShellFacts`・`ShellFactsSource`）を配置に置く。どちらも v0.5.0 の spec |
 
 ## Boundary Context
 - **In scope**:
@@ -73,7 +74,7 @@ areka の開発者にとって、どのクレートが本当にどのクレー�
 2. The areka-kanade shall areka-talk の物を、`areka_kanade::talk` の下にもクレートの根にも再公開しない。
 3. The areka-ghost shall areka-talk の物と、areka-sakura の `talk_path` を再公開しない。
 4. The areka-kanade shall areka-shiori-client の `ABSENT_REFERENCE` をクレートの外へ出さない。areka-kanade の中で境界の内側の名前として使うことは変えない。
-5. The 対象の 3 クレート shall 自分で定義した型・関数・定数・モジュールを、今と同じ道で公開し続ける。
+5. The 対象の 3 クレート shall 自分で定義した型・関数・定数・モジュールを、今と同じ道で公開し続ける。再公開を消して中身が空になったモジュール（今は `areka_kanade::talk`）は消してよい。
 6. If 実装を始める時点の対象の 3 クレートに、上に名前の無い別のクレートの物の再公開が増えている, the 実装 shall それも同じ決まりで消す。
 
 ### Requirement 3: 引く側を持ち主へ向ける
@@ -92,13 +93,13 @@ areka の開発者にとって、どのクレートが本当にどのクレー�
 
 #### Acceptance Criteria
 1. When クレートのソースが持ち主の物を直接引く, the そのクレートの `Cargo.toml` shall その持ち主の行を持つ。
-2. The 依存の行 shall 本番のソースが使うなら本番の依存に、テストと例だけが使うならテストの依存に置く。
+2. The 依存の行 shall 本番のソースが使うなら本番の依存に、テストと例だけが使うならテストの依存に置く。`test-support` の機能で開くソースだけが使うなら、その機能が有効にする任意の依存（`optional = true`）に置く。
 3. When この作業の結果、あるクレートのどのソースも依存先の物を使わなくなった, the そのクレートの `Cargo.toml` shall その依存の行を持たない。本番のソースだけが使わなくなったときは、テストの依存へ移す。
 4. While areka-emo-text が areka-sakura に固有の物を 1 つでも使っている, the areka-emo-text shall areka-sakura の依存の行を残し、固有の物を使う所だけが areka-sakura を引く。
 5. The 依存の変更 shall ワークスペースの外のクレートを足さず、版を変えない。
 6. The 依存の変更 shall 依存の輪を作らず、areka-user-data・areka-talk・dola に、今より上の層への依存を足さない。
 
-参考（main `42f78cf`・着手のときに 4.1〜4.3 の決まりで決め直す）: 本番の areka-talk の行が新しく要るのは areka-runtime・areka-session・areka-input・areka、テストの行は areka-seriko。areka-input の dola はテストの依存から本番へ移り、areka-sakura の行は消える。areka-session の areka-sakura は `talk_path` のためにテストの依存から本番へ移る。areka-user-data の行が新しく要るのは areka-placement と areka-ghost（本番）、areka-runtime（テスト）。
+参考（main `42f78cf`・着手のときに 4.1〜4.3 の決まりで決め直す）: 本番の areka-talk の行が新しく要るのは areka-runtime・areka-session・areka-input・areka、テストの行は areka-seriko。areka-input の dola はテストの依存から本番へ移り、areka-sakura の行は消える。areka-session の areka-sakura は `talk_path` のためにテストの依存から本番へ移る。areka-user-data の行が新しく要るのは areka-placement と areka-ghost（本番）、areka-runtime（`test-support` が有効にする任意の依存。テストの依存だけでは本体のテストが組めないことを写しで確かめた）。`balloon-markers` が先に着地していれば、areka-emo-text にも areka-talk の本番の行が要る。
 
 ### Requirement 5: 着手のときに対象を数え直す
 **Objective:** As a 後で実装する担当者, I want 対象を決まりから求められること, so that この文書の後に着地した spec の分も漏らさない
@@ -133,7 +134,7 @@ areka の開発者にとって、どのクレートが本当にどのクレー�
 **Objective:** As a areka の開発者, I want 説明が新しい道と合っていること, so that 消えた入口を探さずに済む
 
 #### Acceptance Criteria
-1. The ソースのコメント shall 消えた道を、正しい参照の道として書かない。文書コメントのリンクは、新しい道で解ける。
+1. The ソースのコメント shall 消えた道を、正しい参照の道として書かない。文書コメントの解けないリンクの数は、この変更で増えない（main `42f78cf` で 239 件。全体テストに確かめる段が無いので、前後を手で比べる）。
 2. The areka-user-data の説明 shall 記憶の根の関数を持つことを書く。
 3. The steering（`structure.md`・`tech.md`） shall 依存の一覧、記憶の根の関数の置き場、dola を引くクレートの説明を、着地した形に合わせる。`tech.md` の「areka-input は areka-sakura の再輸出で dola の型を名指す」の文も直す。
 4. The steering shall 「別のクレートの型は持ち主から引き、対象の 3 クレートで再公開しない」という決まりを 1 か所に書く。

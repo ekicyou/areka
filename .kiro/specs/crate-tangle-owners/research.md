@@ -269,3 +269,10 @@ dola の時刻の型は `dola::TimePoint` と `dola::time::TimePoint` のどち�
 - **リスク: 中**。型の間違いはコンパイラが見つける。残るのは、ほかの spec との差分のぶつかりと、配置から areka-ghost への新しい線である。
 
 **設計へ渡す見立て**: 進め方は B、置き場は areka-user-data が、この調べで分かった制約といちばん少なくぶつかる。どちらも決めるのは討議と設計である。
+
+## 14. 追記: 要件の話し合いの前に確かめたこと（2026-12-23・main `ffbd579`）
+
+- **3.1 のイは成り立つ見込み。** `composite-shell` の `ShellSource` は `&dyn ShellLocator` を、`ghost-material-metadata` の判定は `&dyn ShellFactsSource` を引数で受ける。実装の構造体だけを areka-runtime に置き、配置へは口で渡せる。`composite-shell` の「起動の測り」（配置の `prepare_ghost_windows_for_shell`）は、根の並びでなく `&dyn ShellLocator` を受ける形にする。`swap_default_surfaces` は areka-ghost を使わないので、配置に残せる。
+- **実装の順。** 2 本は v0.5.0 の spec で、この spec は v0.4.0 の割り込みの予定なので、ふつうはこの spec が先になる。
+- **`crate-tangle-survey` の要件**（ブランチの上で確定・`main` には未着地）: 道具の名前は `crate-survey`。許す値の表は、クレートごとの再公開の数（項目で数える・制限の付かない `pub use` だけ）と、クレート A から B への依存の有無（通常の依存とテストの依存を分ける）を門にできる。`tools/test-all.ps1` の段にはしない。式の中に直接書いた道は数えない。
+- **`mcp-shiori-query`**: `areka-kanade/src/shiori/real.rs` に、頭の文字列と `has_prefix` の再公開を足す（`design.md:186・414`）。頭の文字列は `areka_kanade::pass_thru::MCP_PASS_THRU` としても外へ出す。要件 2.6 に当たる。
