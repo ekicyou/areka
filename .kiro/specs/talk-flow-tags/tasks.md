@@ -39,6 +39,7 @@
   - `design.md` の綴りの表のとおりに、命令と印（働かない・一部を読まない）を返す。`\__w[animation,…]` は今の「知らないタグ」のまま残す
   - 読む腕の上に、正典の URL の行（`// ukadoc: …`）を置く。素通しの 2 つは区間の字の腕の上に置く
   - 組み立てと台本の検査には、何も出さない仮の腕を置く（働きは 3 と 2.3）。足した 2 つの印は、2.3 まで、今の「既定の値を使う」点へ仮に写す
+  - `script-impact-tiers` が着地済みなら、足した命令 2 種の影響の段を引く腕を足す
   - 「知らないタグ」を前提にする今のテストと説明の例を直す。アンカーのテストの `\_n` は、持ち主の無い別の綴りへ替える
   - テスト: 綴りの表の全部の行、重なった番号、`""` で括った引数、`u64` に収まらない数
   - ワークスペースがビルドでき、areka-parsers と areka-sakura のテストが緑になる
@@ -183,7 +184,7 @@
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.10, 10.1_
 
 - [ ] 7.2 着いている時間つきの移動を先に着かせる口と、「今、画面に出ているか」を答える口を足す
-  - 1 つ目は、渡した時刻までの指令を始め、その時刻に着いている 1 つのスコープの移動だけを着かせる。まだ動いている移動は変えない
+  - 1 つ目は、渡した時刻までの指令を始め、その時刻に着いている 1 つのスコープの移動だけを着かせる。まだ動いている移動は変えない。終わりの知らせは今と同じ道で送る（`overlap-offscreen-events` が着地済みなら、その道に載せる）
   - 2 つ目は、隠れた窓と、絵をまだ出していない窓に「出ていない」と答える
   - テスト: 終わりの時刻ちょうど・前・後、動いていないスコープ、隠れた窓
   - areka-runtime のテストが緑になり、今の移動の動きは変わらない
@@ -204,8 +205,8 @@
 
 - [ ] 7.4 バックログを着地の順に応じて合わせ、まだ着地していない相手へ合わせ方を引き渡す
   - `backlog-canon-store` が着地済みなら、行に複数の話し手を持たせ、同時発話の発言を 1 行で 1 回だけ貯める。テスト: `\_sあ\w5い\_s` が 1 行になる、区間の中の `\q`、`\s` の後、組の替え、区間の外の行が今と同じ
-  - `backlog-canon-store`・`click-wait-tag`・`balloon-break-position`・`range-choice-tag`・`sakura-time-critical`・`check-script-arg-checks`・`balloon-inline-image`・`text-typesetting` のうち、まだ着地していない相手には、`design.md`「ほかの spec との合わせ方」の「相手がすること」を、相手の `tasks.md`（無ければ `brief.md`）に相手のタスクとして書き足す
-  - 8 本のどれも、合わせたコードとテストか、相手のタスクの行のどちらかになっていて、どちらを選んだかが `research.md` に残っている
+  - `backlog-canon-store`・`click-wait-tag`・`balloon-break-position`・`range-choice-tag`・`sakura-time-critical`・`check-script-arg-checks`・`balloon-inline-image`・`text-typesetting`・`script-impact-tiers`・`overlap-offscreen-events` のうち、まだ着地していない相手には、`design.md`「ほかの spec との合わせ方」の「相手がすること」を、相手の `tasks.md`（無ければ `brief.md`）に相手のタスクとして書き足す
+  - 10 本のどれも、合わせたコードとテストか、相手のタスクの行のどちらかになっていて、どちらを選んだかが `research.md` に残っている
   - _Boundary: 合図 `\_s` の読み手（バックログ）, Documents and Ledger（引き渡し）_
   - _Depends: 3.4, 5.3_
   - _Dispatch: standard — 相手の着地の順で中身が変わるつなぎの仕事_

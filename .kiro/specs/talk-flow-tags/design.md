@@ -672,7 +672,7 @@ pub(super) fn apply_partner_step<S: ShownRatioSource + ?Sized>(
 | `doc/ukadoc-coverage/ledger/sakura-script.toml` | 9 行を `implemented`・持ち主 `talk-flow-tags`、注記を今の動きに。`\_s` は別名のまま。数の表と報告は同じフォルダの `README.md` の手順で作り直す | 9.1, 9.3 |
 | `.kiro/specs/backlog-canon-store/` の `design.md`・`tasks.md` | 相手がまだ実装されていないときだけ。下の「1 行の形」と、`\_s`・`\_n` を `voice_marks` に数えることを、相手のタスクとして書き足す（申し送りの漏れを防ぐ） | 2.10 |
 | `.kiro/specs/balloon-break-position/` の `design.md`・`tasks.md` | 相手がまだ実装されていないときだけ。下の「中断位置の控え」を相手のタスクとして書き足す | 2.3 |
-| `.kiro/specs/` の `range-choice-tag`・`sakura-time-critical`・`check-script-arg-checks`・`balloon-inline-image`・`text-typesetting` の `tasks.md` | 相手がまだ実装されていないときだけ。下の表の「相手がすること」を相手のタスクとして書き足す | 10.3 |
+| `.kiro/specs/` の `range-choice-tag`・`sakura-time-critical`・`check-script-arg-checks`・`balloon-inline-image`・`text-typesetting`・`script-impact-tiers`・`overlap-offscreen-events` の `tasks.md` | 相手がまだ実装されていないときだけ。下の表の「相手がすること」を相手のタスクとして書き足す | 10.3 |
 | `.kiro/specs/click-wait-tag/` の `tasks.md`（無ければ `brief.md`） | 相手がまだ実装されていないときだけ。`\x` の腕の 1 行とテストを書き足す | 4.7 |
 | `doc/COMPAT_ARCHITECTURE.md` §8 | 決定 1〜16 のうち正典が黙る点を、根拠と「SSP で測ったか」を付けて表にする。263 行目の「所有先未定」から `\_n`・`\_s`・`\_?`・`\_!` を外す | 9.2 |
 
@@ -680,7 +680,7 @@ pub(super) fn apply_partner_step<S: ShownRatioSource + ?Sized>(
 
 ## ほかの spec との合わせ方
 
-2026-12-23 の `origin/main`（`b73473d`）で、`click-wait-tag`・`anim-script-control`・`seriko-script-triggers` は `brief.md` だけ、`parallel-visual-script`・`sakura-time-directives`・`talk-fast-forward` は暫定の設計だけである。
+2026-12-23 の `origin/main`（`8c6bf97`）で、`click-wait-tag`・`anim-script-control`・`seriko-script-triggers` は `brief.md` だけ、`parallel-visual-script`・`sakura-time-directives`・`talk-fast-forward` は暫定の設計だけである。
 
 | 相手（状態） | 相手が先に着地していたら | この spec が先なら、相手がすること |
 |---|---|---|
@@ -693,6 +693,8 @@ pub(super) fn apply_partner_step<S: ShownRatioSource + ?Sized>(
 | `balloon-canon-residue`・`balloon-markers`・`balloon-directional-offset-keys`（設計済み） | `drain_resnap.rs` の行数を測り直す。`ShownRatioSource` と `actor_scroll.rs` は別の所を触るので、並べて足す | 同じ |
 | `balloon-font-file`（設計済み） | 重なる所は無い（字の項目と配置の決まりを変えない） | 同じ |
 | `balloon-break-position`（設計済み） | 中断位置の控えを下の「中断位置の控え」のとおりに直す。空の台本では `marks` も空にする | 同じ形で控えと `text_char_ends` を書く |
+| `script-impact-tiers`（設計済み） | 段を引く `impact_of` の `match` に、`SyncSpeech`（鍵 `_s`）と `WaitFromBase`（鍵 `__w`）を足す。`\_n`・`\4`・`\5` は運搬名の頭の `\` を除いた鍵に当たるので、何も足さない。閉じの無い素通しの区間は、同設計の「閉じていない」と同じに段なしとする | 同じ腕を足す（コンパイルが止める）。段は同 spec の表に在る |
+| `overlap-offscreen-events`（設計済み） | `settle_until` が着かせた移動の終わりも、今と同じ置き場に積み、`EndedMoves` の道で送る。`\4`・`\5` は瞬時なので `in_motion` に数えない | `settle_until` の後の終わりも同じ道に載せる |
 | `timer-raise-directives`（設計済み） | `consumer_ledger.rs` と見本に行を並べて足す | 同じ |
 | `click-wait-tag`（brief） | `\x` の腕に `WaitBase::reset(offset)` を 1 行足し、4.7 のテストを書く。続いた後に `Speakers` をスコープ 0 へ切り替える所も合わせる | 左の 1 行とテストを相手が書く |
 | `parallel-visual-script`（暫定） | `Speakers` と `WaitBase` を主の流れの物として持つ。区間の中の `\_s`・`\_n`・`\4`・`\5`・`\__w` は、向こうの「区間に書けない物」に足す | 同じ |
