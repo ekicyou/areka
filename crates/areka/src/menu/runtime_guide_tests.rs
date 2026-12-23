@@ -199,6 +199,7 @@ fn guide_is_not_wanted_for_other_reasons() {
 
 fn leaf(label: &str) -> MenuItem {
     MenuItem {
+        icon: None,
         label: label.to_string(),
         caption_resource: None,
         enabled: true,
@@ -245,6 +246,7 @@ fn add_guide_puts_the_guide_item_then_a_separator_first() {
     assert_eq!(
         plan.entries[0],
         PlanEntry::Item {
+            icon: None,
             id: guide_id,
             label: "Windows App Runtime のご案内...".to_owned(),
             enabled: true,

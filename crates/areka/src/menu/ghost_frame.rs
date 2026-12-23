@@ -39,6 +39,7 @@ pub(super) fn ghost_entries(ctx: &BootContext) -> Vec<(String, String)> {
 /// `sakura.name` は読まない。0 体なら子 0 の選べない見出し、起動の文脈が無ければ選べない見出しだけ。
 fn ghost_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
     let frame = |enabled, children| MenuItem {
+        icon: None,
         label: captions::default_label(Frame::Ghost).to_string(),
         caption_resource: captions::resource_for(Frame::Ghost),
         enabled,
@@ -58,6 +59,7 @@ fn ghost_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
     let children: Vec<MenuItem> = ghost_entries(ctx)
         .into_iter()
         .map(|(folder, label)| MenuItem {
+            icon: None,
             label,
             caption_resource: None,
             enabled: true,

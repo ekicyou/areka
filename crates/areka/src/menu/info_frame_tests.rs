@@ -221,16 +221,19 @@ fn captions_come_from_value_empty_or_failure_with_ampersand_passed_through() {
     assert_eq!(
         plan.entries,
         [PlanEntry::Submenu {
+            icon: None,
             label: "情報(&I)".to_string(),
             enabled: true,
             children: vec![
                 PlanEntry::Item {
+                    icon: None,
                     id: 1,
                     label: "説明書".to_string(),
                     enabled: false,
                     checked: false,
                 },
                 PlanEntry::Item {
+                    icon: None,
                     id: 2,
                     label: "バージョン情報".to_string(),
                     enabled: true,

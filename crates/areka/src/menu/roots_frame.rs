@@ -43,6 +43,7 @@ fn editable(world: &World) -> bool {
 /// 「置き場を追加…」: 葉 1 つ。選ぶとフォルダを選ぶ画面を出す。
 fn add_item(world: &World, _ctx: &MenuContext) -> MenuItem {
     MenuItem {
+        icon: None,
         label: captions::default_label(Frame::RootAdd).to_string(),
         caption_resource: captions::resource_for(Frame::RootAdd),
         enabled: editable(world) && desk::can_pick(world),
@@ -66,6 +67,7 @@ fn remove_item(world: &World, _ctx: &MenuContext) -> MenuItem {
         .map(|root| {
             let dir = root.dir().to_path_buf();
             MenuItem {
+                icon: None,
                 label: dir.display().to_string(),
                 caption_resource: None,
                 enabled: removable
@@ -79,6 +81,7 @@ fn remove_item(world: &World, _ctx: &MenuContext) -> MenuItem {
         })
         .collect();
     MenuItem {
+        icon: None,
         label: captions::default_label(Frame::RootRemove).to_string(),
         caption_resource: captions::resource_for(Frame::RootRemove),
         enabled: editable(world),
@@ -110,6 +113,7 @@ fn front_item(world: &World, _ctx: &MenuContext) -> MenuItem {
             let dir = root.dir().to_path_buf();
             let exe_side = marked && exe_dir.as_deref().is_some_and(|exe| same_root(exe, &dir));
             MenuItem {
+                icon: None,
                 label: dir.display().to_string(),
                 caption_resource: None,
                 enabled: Some(i) != head && !root.is_temporary() && !exe_side,
@@ -121,6 +125,7 @@ fn front_item(world: &World, _ctx: &MenuContext) -> MenuItem {
         })
         .collect();
     MenuItem {
+        icon: None,
         label: captions::default_label(Frame::RootFront).to_string(),
         caption_resource: captions::resource_for(Frame::RootFront),
         enabled,

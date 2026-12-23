@@ -56,6 +56,7 @@ use std::sync::mpsc::Sender;
 use crate::bindings::HWND;
 use crate::reactor::ReactorPumped;
 use areka_kanade::KanadeMsg;
+use areka_reactor::MenuIcon;
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::Schedules;
 use wintf::ecs::Input;
@@ -154,6 +155,8 @@ pub(crate) struct MenuItem {
     pub enabled: bool,
     /// `Some(true)` でチェックを付ける。
     pub checked: Option<bool>,
+    /// 行の左に出す絵（Win32 のメニューは読まない）。
+    pub icon: Option<MenuIcon>,
     /// 選ばれたときの動作か、子項目の列のどちらか一方。
     pub body: ItemBody,
 }
@@ -466,6 +469,7 @@ pub(crate) fn register(world: &mut World, frame: Frame, supplier: Supplier) {
 /// 「終了」の供給関数。常に選べる。
 fn close_item(_world: &World, _ctx: &MenuContext) -> MenuItem {
     MenuItem {
+        icon: None,
         label: captions::default_label(Frame::Close).to_string(),
         caption_resource: captions::resource_for(Frame::Close),
         enabled: true,

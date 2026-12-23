@@ -36,6 +36,7 @@ pub(crate) fn reset_position_enabled(world: &World, seat: GhostSeatId) -> bool {
 /// 「シェル位置初期化」の葉。
 fn reset_pos_item(world: &World, menu: &MenuContext) -> MenuItem {
     MenuItem {
+        icon: None,
         label: captions::default_label(Frame::ResetPosition).to_string(),
         caption_resource: captions::resource_for(Frame::ResetPosition),
         enabled: reset_position_enabled(world, menu.seat),

@@ -20,6 +20,7 @@ use crate::menu::plan;
 
 fn item(id: u32, label: &str, enabled: bool, checked: bool) -> PlanEntry {
     PlanEntry::Item {
+        icon: None,
         id,
         label: label.to_owned(),
         enabled,
@@ -71,11 +72,13 @@ fn build_copies_order_ids_flags_and_labels_into_the_hmenu() {
         item(3, "現在", true, true),
         PlanEntry::Separator,
         PlanEntry::Submenu {
+            icon: None,
             label: "ゴースト".to_owned(),
             enabled: true,
             children: vec![item(4, "子一", true, true), item(5, "子二", false, false)],
         },
         PlanEntry::Submenu {
+            icon: None,
             label: "シェル".to_owned(),
             enabled: false,
             children: vec![],
@@ -146,6 +149,22 @@ fn outline(menu: HMENU, indent: &str, out: &mut Vec<String>) {
 #[test]
 fn the_full_menu_reads_back_in_the_same_layout() {
     let plan = plan::build(full_snapshot(), &CaptionMap::default());
+
+    let menu = build(&plan.entries).expect("the menu builds");
+
+    let mut shown = Vec::new();
+    outline(*menu, "", &mut shown);
+    assert_eq!(shown, FULL_OUTLINE);
+}
+
+/// 絵の欄は読まないので、1 段目の全部の項目に絵を付けても同じメニューになる。
+#[test]
+fn icons_do_not_change_the_menu() {
+    let mut snapshot = full_snapshot();
+    for (_, item) in &mut snapshot {
+        item.icon = Some(areka_reactor::MenuIcon::Glyph("M0 0h16v16z"));
+    }
+    let plan = plan::build(snapshot, &CaptionMap::default());
 
     let menu = build(&plan.entries).expect("the menu builds");
 

@@ -6,6 +6,8 @@
 
 use std::collections::HashMap;
 
+use areka_reactor::MenuIcon;
+
 use super::captions::CaptionMap;
 use super::layout::{self, Row};
 use super::{Frame, ItemBody, MenuAction, MenuItem};
@@ -19,12 +21,14 @@ pub(crate) enum PlanEntry {
         label: String,
         enabled: bool,
         checked: bool,
+        icon: Option<MenuIcon>,
     },
     /// 子項目を持つ見出し。見出し自体は選べないので識別子を持たない。
     Submenu {
         label: String,
         enabled: bool,
         children: Vec<PlanEntry>,
+        icon: Option<MenuIcon>,
     },
     /// まとまりの間の区切り線。
     Separator,
@@ -65,6 +69,7 @@ impl MenuPlan {
         self.entries.insert(
             0,
             PlanEntry::Item {
+                icon: None,
                 id,
                 label,
                 enabled: true,
@@ -112,6 +117,7 @@ fn group_entry(label: &str, children: Vec<PlanEntry>) -> Option<PlanEntry> {
         PlanEntry::Separator => false,
     });
     (!children.is_empty()).then(|| PlanEntry::Submenu {
+        icon: None,
         label: label.to_owned(),
         enabled,
         children,
@@ -138,11 +144,13 @@ fn convert(
                 label,
                 enabled: item.enabled,
                 checked: item.checked == Some(true),
+                icon: item.icon,
             }
         }
         ItemBody::Submenu(children) => PlanEntry::Submenu {
             label,
             enabled: item.enabled,
+            icon: item.icon,
             children: children
                 .into_iter()
                 .map(|child| convert(frame, child, captions, next_id, actions))

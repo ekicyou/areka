@@ -18,12 +18,14 @@ use crate::reactor::ReactorDesk;
 pub(crate) fn info_item(world: &World, ctx: &MenuContext) -> MenuItem {
     let [(readme_id, readme_label), (version_id, version_label)] = INFO_CHILD_CAPTIONS;
     MenuItem {
+        icon: None,
         label: captions::default_label(Frame::Info).to_string(),
         caption_resource: captions::resource_for(Frame::Info),
         enabled: true,
         checked: None,
         body: ItemBody::Submenu(vec![
             MenuItem {
+                icon: None,
                 label: readme_label.to_string(),
                 caption_resource: Some(readme_id),
                 enabled: readme::is_available(world, ctx.seat),
@@ -31,6 +33,7 @@ pub(crate) fn info_item(world: &World, ctx: &MenuContext) -> MenuItem {
                 body: ItemBody::Action(Rc::new(open_readme)),
             },
             MenuItem {
+                icon: None,
                 label: version_label.to_string(),
                 caption_resource: Some(version_id),
                 enabled: true,

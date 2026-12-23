@@ -23,12 +23,12 @@ mod runtime_check;
 pub use api::{
     Block, BlockBody, BlockImage, CellAlign, CopyButton, EditSerial, FoundationConfig,
     FoundationState, HiddenWindow, IconId, IconPixels, IntegerEntry, ItemId, MAX_INTEGER_ENTRY,
-    MenuDescription, MenuEntry, MenuItemDescription, MenuLabel, Notice, NotifyIconSource, Outcome,
-    PageRequest, PartDescription, PopupBounds, REQUIRED_RUNTIME, RuntimeCheck, RuntimeVersion,
-    ScreenPoint, SettingControl, SettingId, SettingValue, SettingsBanner, SettingsItem,
-    SettingsNotice, SettingsPage, SettingsPageId, SettingsSection, SettingsSubject,
-    SettingsWindowDescription, StartFailure, SubmenuDescription, TabBody, TextRun, TextTab,
-    TextWindowDescription, TextWindowId, TrayIcon, TraySource, UnavailableReason,
+    MenuDescription, MenuEntry, MenuIcon, MenuItemDescription, MenuLabel, MenuPicture, Notice,
+    NotifyIconSource, Outcome, PageRequest, PartDescription, PopupBounds, REQUIRED_RUNTIME,
+    RuntimeCheck, RuntimeVersion, ScreenPoint, SettingControl, SettingId, SettingValue,
+    SettingsBanner, SettingsItem, SettingsNotice, SettingsPage, SettingsPageId, SettingsSection,
+    SettingsSubject, SettingsWindowDescription, StartFailure, SubmenuDescription, TabBody, TextRun,
+    TextTab, TextWindowDescription, TextWindowId, TrayIcon, TraySource, UnavailableReason,
 };
 pub use foundation::{Foundation, PendingOutcome, StopReport};
 

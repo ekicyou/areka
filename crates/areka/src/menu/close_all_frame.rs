@@ -13,6 +13,7 @@ pub(crate) fn register(world: &mut World) {
 
 fn close_all_item(_world: &World, _ctx: &MenuContext) -> MenuItem {
     MenuItem {
+        icon: None,
         label: captions::default_label(Frame::CloseAll).to_string(),
         caption_resource: captions::resource_for(Frame::CloseAll),
         enabled: true,

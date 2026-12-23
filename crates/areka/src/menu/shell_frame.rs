@@ -81,6 +81,7 @@ pub(super) fn skin_frame(
         .map(|identity| {
             let folder = identity.folder;
             MenuItem {
+                icon: None,
                 label: identity.name.unwrap_or_else(|| folder.clone()),
                 caption_resource: None,
                 enabled: true,
@@ -109,6 +110,7 @@ pub(super) fn skin_frame(
         })
         .collect();
     MenuItem {
+        icon: None,
         label: captions::default_label(frame).to_string(),
         caption_resource: captions::resource_for(frame),
         enabled: !children.is_empty(),

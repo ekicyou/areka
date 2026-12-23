@@ -20,6 +20,7 @@ struct Trace(Vec<&'static str>);
 
 fn item(label: &str, resource: Option<&'static str>, body: ItemBody) -> MenuItem {
     MenuItem {
+        icon: None,
         label: label.to_string(),
         caption_resource: resource,
         enabled: true,
@@ -126,6 +127,7 @@ fn outline(entries: &[PlanEntry]) -> Vec<String> {
                     label,
                     enabled,
                     children,
+                    ..
                 } => {
                     out.push(format!("{indent}{label} ▸{}", grey(*enabled)));
                     walk(children, &format!("{indent}  "), out);

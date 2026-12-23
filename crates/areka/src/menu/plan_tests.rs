@@ -20,6 +20,7 @@ struct Trace(Vec<&'static str>);
 /// 動作を持つ葉。選ばれると `tag` を [`Trace`] へ積む。
 fn leaf(label: &str, tag: &'static str) -> MenuItem {
     MenuItem {
+        icon: None,
         label: label.to_string(),
         caption_resource: None,
         enabled: true,
@@ -33,6 +34,7 @@ fn leaf(label: &str, tag: &'static str) -> MenuItem {
 /// 子項目を持つ見出し。
 fn submenu(label: &str, children: Vec<MenuItem>) -> MenuItem {
     MenuItem {
+        icon: None,
         label: label.to_string(),
         caption_resource: None,
         enabled: true,
@@ -44,6 +46,7 @@ fn submenu(label: &str, children: Vec<MenuItem>) -> MenuItem {
 /// 期待値側の「有効でチェックの無い項目」。
 fn plain(id: u32, label: &str) -> PlanEntry {
     PlanEntry::Item {
+        icon: None,
         id,
         label: label.to_string(),
         enabled: true,
@@ -150,11 +153,13 @@ fn submenu_keeps_child_order_and_marks_only_the_checked_child() {
     assert_eq!(
         plan.entries,
         vec![PlanEntry::Submenu {
+            icon: None,
             label: "ゴースト".to_string(),
             enabled: true,
             children: vec![
                 plain(1, "先"),
                 PlanEntry::Item {
+                    icon: None,
                     id: 2,
                     label: "さくら".to_string(),
                     enabled: true,
@@ -184,9 +189,11 @@ fn disabled_is_copied_for_leaf_header_and_child() {
         plan.entries,
         vec![
             PlanEntry::Submenu {
+                icon: None,
                 label: "ゴースト".to_string(),
                 enabled: false,
                 children: vec![PlanEntry::Item {
+                    icon: None,
                     id: 1,
                     label: "配布元".to_string(),
                     enabled: false,
@@ -195,6 +202,7 @@ fn disabled_is_copied_for_leaf_header_and_child() {
             },
             PlanEntry::Separator,
             PlanEntry::Item {
+                icon: None,
                 id: 2,
                 label: "説明書".to_string(),
                 enabled: false,
@@ -281,6 +289,7 @@ fn caption_rule_applies_to_children_too() {
     assert_eq!(
         plan.entries,
         vec![PlanEntry::Submenu {
+            icon: None,
             label: "ゴースト".to_string(),
             enabled: true,
             children: vec![plain(1, "現在の私(&G)"), plain(2, "A&&B")],

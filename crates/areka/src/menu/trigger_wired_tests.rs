@@ -133,22 +133,26 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
         ready.plan.entries,
         [
             PlanEntry::Item {
+                icon: None,
                 id: 1,
                 label: "設定…".to_string(),
                 enabled: true,
                 checked: false,
             },
             PlanEntry::Submenu {
+                icon: None,
                 label: "情報(&I)".to_string(),
                 enabled: true,
                 children: vec![
                     PlanEntry::Item {
+                        icon: None,
                         id: 2,
                         label: "取扱説明書(&R)".to_string(),
                         enabled: false,
                         checked: false,
                     },
                     PlanEntry::Item {
+                        icon: None,
                         id: 3,
                         label: "バージョン情報".to_string(),
                         enabled: true,
@@ -158,6 +162,7 @@ fn a_right_click_on_the_wired_menu_ends_in_one_close_request() {
             },
             PlanEntry::Separator,
             PlanEntry::Item {
+                icon: None,
                 id: 4,
                 label: "終了".to_string(),
                 enabled: true,

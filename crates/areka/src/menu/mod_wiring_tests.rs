@@ -433,6 +433,7 @@ fn the_registered_system_polls_the_pending_query() {
 /// サブメニューの見出しを返す供給関数。
 fn shell_supplier() -> Supplier {
     Rc::new(|_, _| MenuItem {
+        icon: None,
         label: "シェル".to_string(),
         caption_resource: None,
         enabled: true,

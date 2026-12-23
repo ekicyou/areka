@@ -22,6 +22,7 @@ use crate::menu::{ItemBody, MenuItem};
 /// 文言にリソースを使う葉の項目。
 fn leaf(label: &str, resource: Option<&'static str>) -> MenuItem {
     MenuItem {
+        icon: None,
         label: label.to_string(),
         caption_resource: resource,
         enabled: true,
@@ -33,6 +34,7 @@ fn leaf(label: &str, resource: Option<&'static str>) -> MenuItem {
 /// 子項目を持つ見出し。
 fn submenu(label: &str, resource: Option<&'static str>, children: Vec<MenuItem>) -> MenuItem {
     MenuItem {
+        icon: None,
         label: label.to_string(),
         caption_resource: resource,
         enabled: true,

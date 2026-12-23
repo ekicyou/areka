@@ -255,6 +255,7 @@ fn rewiring_gives_a_fresh_registration_with_the_ghost_frame() {
         &mut world,
         Frame::Shell,
         Rc::new(|_: &World, _: &MenuContext| MenuItem {
+            icon: None,
             label: "1 周目の余分な登記".to_owned(),
             caption_resource: None,
             enabled: true,

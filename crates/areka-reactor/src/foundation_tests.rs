@@ -21,6 +21,7 @@ const AT: ScreenPoint = ScreenPoint { x: 10, y: 20 };
 fn menu(id: u32) -> PartDescription {
     PartDescription::Menu(MenuDescription {
         entries: vec![MenuEntry::Item(MenuItemDescription {
+            icon: None,
             id: ItemId(id),
             label: MenuLabel {
                 text: format!("item {id}"),

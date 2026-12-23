@@ -10,6 +10,7 @@ use crate::settings;
 /// 「設定…」の供給関数。スコープを見ない。
 pub(crate) fn settings_item(_world: &World, _ctx: &MenuContext) -> MenuItem {
     MenuItem {
+        icon: None,
         label: captions::default_label(Frame::Settings).to_string(),
         caption_resource: captions::resource_for(Frame::Settings),
         enabled: true,

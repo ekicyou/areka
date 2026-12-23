@@ -26,6 +26,7 @@ pub(crate) fn register(world: &mut World) {
 /// 0 体なら子 0 の選べない見出し、起動の文脈が無ければ選べない見出しだけ。
 fn call_ghost_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
     let frame = |enabled, children| MenuItem {
+        icon: None,
         label: captions::default_label(Frame::CallGhost).to_string(),
         caption_resource: captions::resource_for(Frame::CallGhost),
         enabled,
@@ -46,6 +47,7 @@ fn call_ghost_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
         .map(|(folder, label)| {
             let running = seat_running(world, &folder, None).is_some();
             MenuItem {
+                icon: None,
                 label,
                 caption_resource: None,
                 enabled: ghost_swap::name_candidate(world, &folder, menu.seat, false),

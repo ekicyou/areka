@@ -12,6 +12,7 @@ use super::*;
 /// 何もしない動作を持つ、有効な葉の項目。
 fn leaf(label: impl Into<String>) -> MenuItem {
     MenuItem {
+        icon: None,
         label: label.into(),
         caption_resource: None,
         enabled: true,

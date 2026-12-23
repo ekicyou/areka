@@ -90,6 +90,24 @@ pub enum MenuEntry {
     Separator,
 }
 
+/// 行の左に出す絵。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum MenuIcon {
+    /// 16×16 の座標の図形。文字と同じ色で塗る。
+    Glyph(&'static str),
+    /// ファイルの絵。元の色で出す。
+    Picture(MenuPicture),
+}
+
+/// ファイルの絵の指定。
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct MenuPicture {
+    /// ファイルを探す元のフォルダ。
+    pub dir: PathBuf,
+    /// 書かれたままのファイルの指定。
+    pub file: String,
+}
+
 /// メニューの項目の記述。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MenuItemDescription {
@@ -97,6 +115,7 @@ pub struct MenuItemDescription {
     pub label: MenuLabel,
     pub enabled: bool,
     pub checked: bool,
+    pub icon: Option<MenuIcon>,
 }
 
 /// サブメニューの記述。
@@ -105,6 +124,7 @@ pub struct SubmenuDescription {
     pub label: MenuLabel,
     pub enabled: bool,
     pub entries: Vec<MenuEntry>,
+    pub icon: Option<MenuIcon>,
 }
 
 /// 表示の文字（`&` の綴りを含まない）とアクセスキーの 1 文字。

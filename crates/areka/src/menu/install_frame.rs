@@ -20,6 +20,7 @@ pub(crate) fn register(world: &mut World) {
 /// 「インストール」枠の項目。選べるかはメニューを出すたびに窓口へ尋ねる。
 fn install_item(world: &World, _ctx: &MenuContext) -> MenuItem {
     MenuItem {
+        icon: None,
         label: captions::default_label(Frame::Install).to_string(),
         caption_resource: captions::resource_for(Frame::Install),
         // 読み取りだけの走りでは書庫選びを開かない。

@@ -118,6 +118,7 @@ pub(super) fn test_world() -> World {
 fn item(name: &str, called: &Rc<Cell<bool>>) -> MenuItem {
     let called = Rc::clone(called);
     MenuItem {
+        icon: None,
         label: name.to_string(),
         caption_resource: None,
         enabled: true,
@@ -169,6 +170,7 @@ pub(super) fn take_spawned(world: &mut World) -> Spawned {
 
 pub(super) fn guide_label() -> PlanEntry {
     PlanEntry::Item {
+        icon: None,
         id: 3,
         label: "Windows App Runtime のご案内...".to_string(),
         enabled: true,

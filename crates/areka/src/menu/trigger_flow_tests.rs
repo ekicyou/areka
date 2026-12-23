@@ -47,6 +47,7 @@ fn failing_to_screen(_hwnd: HWND, _x: i32, _y: i32) -> Option<(i32, i32)> {
 /// 動作を持つ葉の項目を返す供給関数。
 fn supplier(label: &'static str, resource: &'static str) -> crate::menu::Supplier {
     Rc::new(move |_, _| MenuItem {
+        icon: None,
         label: label.to_string(),
         caption_resource: Some(resource),
         enabled: true,
@@ -194,6 +195,7 @@ fn value(id: &'static str, body: &str) -> (ResourceId, ResourceOutcome) {
 fn default_entries() -> Vec<PlanEntry> {
     vec![
         PlanEntry::Item {
+            icon: None,
             id: 1,
             label: "説明書".to_string(),
             enabled: true,
@@ -201,6 +203,7 @@ fn default_entries() -> Vec<PlanEntry> {
         },
         PlanEntry::Separator,
         PlanEntry::Item {
+            icon: None,
             id: 2,
             label: "終了".to_string(),
             enabled: true,
@@ -609,6 +612,7 @@ fn the_tick_that_sees_the_reply_builds_the_plan_with_the_captions() {
         ready.plan.entries,
         [
             PlanEntry::Item {
+                icon: None,
                 id: 1,
                 label: "よんでね(&R)".to_string(),
                 enabled: true,
@@ -616,6 +620,7 @@ fn the_tick_that_sees_the_reply_builds_the_plan_with_the_captions() {
             },
             PlanEntry::Separator,
             PlanEntry::Item {
+                icon: None,
                 id: 2,
                 label: "おわる".to_string(),
                 enabled: true,

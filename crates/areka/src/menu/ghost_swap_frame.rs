@@ -17,6 +17,7 @@ pub(crate) fn register(world: &mut World) {
 /// 「交代モード」の葉。
 fn ghost_swap_item(world: &World, _menu: &MenuContext) -> MenuItem {
     MenuItem {
+        icon: None,
         label: captions::default_label(Frame::GhostSwap).to_string(),
         caption_resource: captions::resource_for(Frame::GhostSwap),
         enabled: true,

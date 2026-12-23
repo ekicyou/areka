@@ -31,6 +31,7 @@ pub(crate) fn reset_balloon_enabled(world: &World, seat: GhostSeatId) -> bool {
 /// 「バルーン位置初期化」の葉。
 fn reset_balloon_item(world: &World, menu: &MenuContext) -> MenuItem {
     MenuItem {
+        icon: None,
         label: captions::default_label(Frame::ResetBalloonPosition).to_string(),
         caption_resource: captions::resource_for(Frame::ResetBalloonPosition),
         enabled: reset_balloon_enabled(world, menu.seat),
