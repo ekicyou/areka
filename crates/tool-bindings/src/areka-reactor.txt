@@ -140,6 +140,8 @@
   Microsoft.UI.Xaml.Controls.ImageIcon::CreateInstance
   Microsoft.UI.Xaml.Controls.IImageIcon::put_Source
   Microsoft.UI.Xaml.IUIElement::put_Opacity
+  Microsoft.UI.Xaml.IUIElement::put_HighContrastAdjustment
+  Microsoft.UI.Xaml.ElementHighContrastAdjustment::None
   Microsoft.UI.Xaml.Automation.AutomationProperties::SetItemStatus
   Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap::CreateInstanceWithDimensions
   Microsoft.UI.Xaml.Media.Imaging.IWriteableBitmap::get_PixelBuffer

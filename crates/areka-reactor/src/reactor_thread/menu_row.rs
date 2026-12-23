@@ -5,9 +5,9 @@ use windows_core::{EventRevoker, Interface};
 use super::menu_picture::{WaitingRow, call, warn_failed};
 use crate::api::{MenuIcon, MenuItemDescription, MenuLabel, MenuPicture, SubmenuDescription};
 use crate::bindings::{
-    AutomationProperties, IControl, IMenuFlyoutItem, IUIElement, IconElement, ImageIcon,
-    MenuFlyoutItem, MenuFlyoutItemBase, MenuFlyoutSeparator, MenuFlyoutSubItem, Thickness,
-    ToggleMenuFlyoutItem, XamlReader,
+    AutomationProperties, ElementHighContrastAdjustment, IControl, IMenuFlyoutItem, IUIElement,
+    IconElement, ImageIcon, MenuFlyoutItem, MenuFlyoutItemBase, MenuFlyoutSeparator,
+    MenuFlyoutSubItem, Thickness, ToggleMenuFlyoutItem, XamlReader,
 };
 
 // WinUI overwrites the row padding with these same values after mouse or keyboard input, so any
@@ -163,6 +163,12 @@ fn dress(element: &impl Interface, padding: Thickness) -> Result<MenuFlyoutItemB
         .cast::<IControl>()
         .and_then(|control| control.SetPadding(padding))
         .map_err(call("SetPadding"))?;
+    // In high contrast WinUI recolors text but not icons and ignores Opacity, so an opened row would
+    // show two colors and the picture of a disabled row would not fade.
+    element
+        .cast::<IUIElement>()
+        .and_then(|element| element.SetHighContrastAdjustment(ElementHighContrastAdjustment::None))
+        .map_err(call("SetHighContrastAdjustment"))?;
     element
         .cast::<MenuFlyoutItemBase>()
         .map_err(call("cast MenuFlyoutItemBase"))

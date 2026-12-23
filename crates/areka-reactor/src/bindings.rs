@@ -510,6 +510,56 @@ pub const ERROR_FILE_NOT_FOUND: i32 = 2;
 pub const ERROR_TIMEOUT: i32 = 1460;
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct ElementHighContrastAdjustment(pub u32);
+impl ElementHighContrastAdjustment {
+    pub const None: Self = Self(0);
+}
+impl windows_core::imp::TypeKind for ElementHighContrastAdjustment {
+    type TypeKind = windows_core::imp::CopyType;
+}
+impl windows_core::RuntimeType for ElementHighContrastAdjustment {
+    const SIGNATURE: windows_core::imp::ConstBuffer = windows_core::imp::ConstBuffer::from_slice(
+        b"enum(Microsoft.UI.Xaml.ElementHighContrastAdjustment;u4)",
+    );
+    const NAME: windows_core::imp::ConstBuffer = windows_core::imp::ConstBuffer::from_slice(
+        b"Microsoft.UI.Xaml.ElementHighContrastAdjustment",
+    );
+}
+impl ElementHighContrastAdjustment {
+    pub const fn contains(&self, other: Self) -> bool {
+        self.0 & other.0 == other.0
+    }
+}
+impl core::ops::BitOr for ElementHighContrastAdjustment {
+    type Output = Self;
+    fn bitor(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+}
+impl core::ops::BitAnd for ElementHighContrastAdjustment {
+    type Output = Self;
+    fn bitand(self, other: Self) -> Self {
+        Self(self.0 & other.0)
+    }
+}
+impl core::ops::BitOrAssign for ElementHighContrastAdjustment {
+    fn bitor_assign(&mut self, other: Self) {
+        self.0.bitor_assign(other.0);
+    }
+}
+impl core::ops::BitAndAssign for ElementHighContrastAdjustment {
+    fn bitand_assign(&mut self, other: Self) {
+        self.0.bitand_assign(other.0);
+    }
+}
+impl core::ops::Not for ElementHighContrastAdjustment {
+    type Output = Self;
+    fn not(self) -> Self {
+        Self(self.0.not())
+    }
+}
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ElementTheme(pub i32);
 impl ElementTheme {
     pub const Default: Self = Self(0);
@@ -1919,6 +1969,18 @@ impl IUIElement {
             .ok()
         }
     }
+    pub(crate) fn SetHighContrastAdjustment(
+        &self,
+        value: ElementHighContrastAdjustment,
+    ) -> windows_core::Result<()> {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetHighContrastAdjustment)(
+                windows_core::Interface::as_raw(self),
+                value,
+            )
+            .ok()
+        }
+    }
     pub(crate) fn XamlRoot(&self) -> windows_core::Result<XamlRoot> {
         unsafe {
             let mut result__ = core::mem::zeroed();
@@ -2014,7 +2076,10 @@ pub struct IUIElement_Vtbl {
     KeyboardAcceleratorPlacementMode: usize,
     SetKeyboardAcceleratorPlacementMode: usize,
     HighContrastAdjustment: usize,
-    SetHighContrastAdjustment: usize,
+    pub SetHighContrastAdjustment: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        ElementHighContrastAdjustment,
+    ) -> windows_core::HRESULT,
     TabFocusNavigation: usize,
     SetTabFocusNavigation: usize,
     OpacityTransition: usize,
