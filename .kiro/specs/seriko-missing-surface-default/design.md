@@ -47,9 +47,9 @@
 
 ### Revalidation Triggers
 
-- `ShellSurfaceFallback` に欄 `others` が増え、`NamingDefaults` と `SerikoLoopConfig::naming_defaults` が無くなる。`SerikoLoopConfig` を欄ごとに組む spec（`seriko-script-triggers` など）は、欄を 1 行消す。
+- `ShellSurfaceFallback` に欄 `others` が増える。`NamingDefaults` と `SerikoLoopConfig` は変えない。
 - `ShellBoxAssets` に欄 `other_candidates` が増える。
-- `shell-descript-default-surface` は、`ShellBoxAssets` を組む所で並びの元を替えれば、`\s`・名指し・切り替えの戻り先の全部に効く。
+- `shell-descript-default-surface` は、`ShellBoxAssets` を組む所で並びの元を替えれば、`\s` と切り替えの戻り先に効く。名指しの既定の面は `lib.rs` の `naming_defaults` が別に組むので、そちらも替える。
 - `composite-shell` がスコープごとに違う面の集合を作るなら、`ShellSurfaceFallback::surface_ids` をスコープ単位にする。
 - `currentghost-property-others` は、`surface.num` に代わりの面の番号を返す。書き込みは `CueCommand::ShowSurface` を送れば `\s` と同じ扱いになる。
 
@@ -60,7 +60,7 @@
 - seriko（専用のスレッド）と文字の層（UI のスレッド）は、同じ合図を別々に受け、それぞれ `SurfaceResolver` で番号を解く。
 - 面の番号の集合と戻り先の並びは、`ShellBoxAssets` が起動でもシェルの切り替えでも 1 つに持つ。文字の層へは両方が届くが、seriko へは、起動のときに並びが届かない。
 - 選び方 `decide`（在れば `Keep`、無ければ候補の最初、どれも無ければ `Hide`）は `shell_fallback.rs` に在る。
-- 名指しの既定の面は、別の材料 `NamingDefaults` を使う。これはスコープ 0 が書かれていないとき `others`（10）を返すので、`\s` にそのまま使うと本体側に 10 が出る。
+- `\p[n]` の名指しの既定の面は、別の材料 `NamingDefaults` を使う。これはスコープ 0 が書かれていないとき `others`（10）を返すので、`\s` にそのまま使うと本体側に 10 が出る。名指しは要件の範囲の外なので、この材料と腕はそのまま残す。
 
 ### Architecture Pattern & Boundary Map
 
@@ -99,11 +99,11 @@ research.md 8 章の 10 件に、番号の順で答える。
 
 | # | 決めた事 | 理由 |
 |---|---|---|
-| 1 選ぶ所 | 案 B。`SurfaceResolver::substitute` の 1 つ | 引数も設定の欄も増えず、材料が解決器と一緒に入れ替わる。案 A は選ぶ所が 4 つに分かれ、案 C は 40 ファイルを越えて直す |
+| 1 選ぶ所 | 案 B。`SurfaceResolver::substitute` の 1 つ | 引数も設定の欄も増えず、材料が解決器と一緒に入れ替わる。案 A は選ぶ所が 4 つに分かれ、案 C は `SurfaceResolver` を渡している所を全部替える |
 | 2 別名 | 代わりの面に通さない。`substitute` は並びの番号をそのまま返す | 要件の裁定 7。読み直し・切り替え・名指しの既定の面と同じ絵になる |
 | 3 空の集合 | 「材料なし」と読み、今と同じに番号をそのまま出す | `fall_back_shell_surfaces`・`fallback_outcome` と同じ読み方。空を「どの面も無い」と読むと、材料を渡さない既存のテストが一斉に壊れる。面を 1 つも持たないシェルもここに入るが、出せる面が無いので表示は変わらない（記録は今と同じ合成の失敗になる） |
-| 4 並びの渡し方 | スコープごとの並びと、載っていないスコープの並びを `ShellSurfaceFallback` 1 つにまとめ、`NamingDefaults` をなくす | 同じ値を 2 つの型で持つと食い違う。スコープ 0 と 1 は、組む側（`candidates_by_scope`）が必ず載せる。だから本体側に `others` の 10 は出ない |
-| 5 判定の集合 | 解決器が持つ集合。`Replace` で替わる。名指しの既定の面も同じ物を使う | 今の `text_routing()` の集合は `TextRoutingApplied` まで古い。その間は新しい別名と古い集合を混ぜて使うことになる |
+| 4 並びの渡し方 | スコープごとの並びと、載っていないスコープの並びを `ShellSurfaceFallback` 1 つに載せる。`NamingDefaults` は残し、`\s` には使わない（2026-12-23 の設計の話し合いで承認） | スコープ 0 と 1 は、組む側（`candidates_by_scope`）が必ず載せる。だから本体側に `others` の 10 は出ない。`NamingDefaults` をなくすと、テスト 24 ファイルを含む広い直しになり、要件の範囲の外の名指しの動きも変わる。どちらも同じ `DefaultSurfaces` から作り、ゴーストが動く間は変わらないので、食い違わない |
+| 5 判定の集合 | 解決器が持つ集合。`Replace` で替わる。名指しの既定の面は今の `text_routing()` の集合のまま | 今の `text_routing()` の集合は `TextRoutingApplied` まで古い。その間は新しい別名と古い集合を混ぜて使うことになる |
 | 6 切り替えの途中の字 | 直さない。字の側は今と同じく `text_routing().surface_ids` で絞る | 「切り替えの途中」に書く |
 | 7 `ShowSurface{id}` | `\s` と同じく `substitute` を通す | 今の送り手（読み直しの出し直し）は在る面しか送らないので動きは変わらない。`surface.num` の書き込みが同じ扱いを要る |
 | 8 警告の形 | 事象 `surface_missing_fell_back`（`scope`・`missing`・`to`）と `surface_missing_kept`（`scope`・`missing`・`tried`）。書かれた鍵は載せない | 欄の名前は `shell_switch_surface_fell_back`・`shell_switch_surface_hidden` と同じにし、事象の名前で切り替えと見分ける。鍵の綴りは strict の記録が持ち、`ShowSurface` には鍵が無い |
@@ -139,16 +139,14 @@ crates/areka-seriko/src/
 
 かっこの数は今の行数。どのファイルも 1,000 行を越えない。
 
-- `crates/areka-seriko/src/shell_fallback.rs`（63）: `ShellSurfaceFallback` に欄 `others` とメソッド `candidates_of` を足す。モジュールの説明に `\s` と名指しの使い道を足す。
+- `crates/areka-seriko/src/shell_fallback.rs`（63）: `ShellSurfaceFallback` に欄 `others` とメソッド `candidates_of` を足す。モジュールの説明に `\s` の使い道を足す。
 - `crates/areka-seriko/src/resolve.rs`（433）: `SurfaceAnswer`・`with_fallback`・`fallback`・`substitute` を足す。モジュールの説明に、面の有無で代わりを選ぶことを足す。
-- `crates/areka-seriko/src/actor.rs`（791）: 面の腕に `substitute` を入れる。名指しの腕へ `resolver` を渡す。`NamingDefaults` の再公開を消す。新しいテストのモジュールを足す。
+- `crates/areka-seriko/src/actor.rs`（791）: 面の腕に `substitute` を入れる。新しいテストのモジュールを足す。
 - `crates/areka-seriko/src/actor_shell_arm.rs`（156）: 警告 2 種の関数を足す。
-- `crates/areka-seriko/src/actor_scope.rs`（177）: `NamingDefaults` を消し、`on_scope_named` が解決器の材料を読む。
 - `crates/areka-seriko/src/looper_trigger.rs`（387）: `observe_talk_cue` の `Emote`・`ShowSurface` の腕に `substitute` を挟む。
-- `crates/areka-seriko/src/looper.rs`（933）・`looper_stage.rs`（243）・`settle.rs`・`lib.rs`: `naming_defaults` の欄・読み口・再公開を消す。`lib.rs` は `SurfaceAnswer` を公開する。`looper.rs` は行が減る。
+- `crates/areka-seriko/src/lib.rs`: `SurfaceAnswer` を公開する。
 - `crates/areka-runtime/src/shell_box_assets.rs`（149）: 欄 `other_candidates`、`surface_fallback`、`surface_resolver`、`candidates_by_scope` を足す。`hand_to` と `resolve_for_text` を直す。
 - `crates/areka-runtime/src/assets.rs`（702）: `ShellBoxAssets` を新しい関数で組み、解決器を `boxes.surface_resolver()` から作る。
-- `crates/areka-runtime/src/lib.rs`（787）: 関数 `naming_defaults` と欄の代入、import を消す。
 - `crates/areka-runtime/src/frame/switch.rs`（937）: `fallback` を `assets.boxes.surface_fallback()` で作る。行は減る。
 - `crates/areka-emo-text/src/actor.rs`（888）: `SurfaceKeyResolver` の doc コメントだけを直す（無い番号は、代わりの面が在ればその番号を返す）。
 - `crates/areka-sakura/src/strict.rs`（250）: 定数 `MSG_SURFACE_ABSENT` を足し、`message()` の腕を分ける。
@@ -159,7 +157,7 @@ crates/areka-seriko/src/
 
 ### 触らないファイル
 
-- `crates/areka-seriko/src/state.rs`・`actor_sink.rs`・`skin_facts.rs`、`crates/areka-emo-text/src/lookahead.rs`・`state_route.rs`、`crates/areka/src/mcp/check_script_judge.rs`。
+- `crates/areka-seriko/src/state.rs`・`actor_scope.rs`・`looper.rs`・`actor_sink.rs`・`skin_facts.rs`、`crates/areka-emo-text/src/lookahead.rs`・`state_route.rs`、`crates/areka/src/mcp/check_script_judge.rs`。
 
 ## System Flows
 
@@ -217,7 +215,6 @@ flowchart TD
 | `ShellSurfaceFallback` | seriko | 面の集合とスコープごとの並び | 1.2, 1.3 | — | State |
 | `SurfaceResolver::substitute` | seriko | 代わりの面を選ぶ唯一の関数 | 1.1–1.4, 2.1–2.3, 3.1–3.4 | `decide` (P0) | Service |
 | 面の腕と字の列 | seriko | 答えを状態・表示・字・記録へ当てる | 1.1, 1.4–1.7, 2, 4.1–4.4 | `substitute` (P0) | — |
-| 名指しの腕 | seriko | 名指しの既定の面の材料を寄せる | 1.2 | `ShellSurfaceFallback` (P0) | — |
 | `ShellBoxAssets` | runtime | 材料を組んで 3 か所へ配る | 1.2, 1.4, 1.7 | `DefaultSurfaces` (P0) | Service |
 | `DetectionPoint::message` | sakura | 文面 | 4.5, 4.6 | — | — |
 
@@ -230,7 +227,7 @@ flowchart TD
 pub struct ShellSurfaceFallback {
     pub surface_ids: BTreeSet<u32>,
     pub candidates: BTreeMap<ActorKey, Vec<u32>>,
-    /// `candidates` に載っていないスコープの並び（`\s` と名指しだけが使う）。
+    /// `candidates` に載っていないスコープの並び（`\s` だけが使う）。
     pub others: Vec<u32>,
 }
 
@@ -315,21 +312,6 @@ pub(super) fn log_surface_absent(scope: &ActorKey, missing: u32, tried: &[u32]);
 | `log_surface_fell_back` | `warn!` | `surface_missing_fell_back` | `scope`・`missing`・`to` | `` 今のシェルに無い面を `\s` で頼まれた——既定の面を代わりに出す `` |
 | `log_surface_absent` | `warn!` | `surface_missing_kept` | `scope`・`missing`・`tried` | `` 今のシェルに無い面を `\s` で頼まれ、既定の面も無い——今の面のままにする `` |
 
-#### 名指しの腕（`actor_scope.rs`）
-
-```rust
-pub(super) fn on_scope_named<O: SurfaceOutput>(
-    resolver: &SurfaceResolver, // 足す
-    states: &mut ScopeStates,
-    loop_runtime: &mut LoopRuntime,
-    out: &mut O,
-    cue: &TalkCue,
-    tokens: &[&str],
-);
-```
-
-並びは `resolver.fallback().candidates_of(scope)`、集合は `resolver.fallback().surface_ids` から読む。出す面と記録は変わらない。変わるのは「切り替えの途中」だけで、そこでは古いシェルではなく新しいシェルの集合で選ぶ。呼び出し元は `dispatch_message` の 1 か所である。
-
 ### 結線（`areka-runtime`）
 
 #### ShellBoxAssets（`shell_box_assets.rs`）
@@ -342,7 +324,7 @@ pub struct ShellBoxAssets {
 }
 
 impl ShellBoxAssets {
-    /// `\s`・名指し・シェルの切り替えで使う既定の面の材料。
+    /// `\s` とシェルの切り替えで使う既定の面の材料。
     pub fn surface_fallback(&self) -> ShellSurfaceFallback;
     /// 別名の写しと既定の面の材料から解決器を組む。
     pub fn surface_resolver(&self) -> SurfaceResolver;
@@ -362,7 +344,7 @@ pub(crate) fn resolve_for_text(
 ```
 
 - `candidates_by_scope` は、どのスコープも `DefaultSurfaces::candidates` を呼ぶ。`other_candidates` は `DefaultSurfaces::unwritten_candidates(2)` を入れる。
-- 今の `fallback_candidates` は組み立てたスコープだけを載せる。descript に書かれたスコープを足すのは、名指しが `NamingDefaults::written` から読んでいた値を失わないためである。切り替えの戻り先は、残すスコープでは変わらない。
+- 今の `fallback_candidates` は組み立てたスコープだけを載せる。descript に書かれたスコープを足すのは、まだ組み立てていないスコープ 2 以降の `\s` にも、書かれた値を使うためである。切り替えの戻り先は、残すスコープでは変わらない。
 - `resolve_for_text` は引数 `surface_ids` をなくし、解決器の集合を使う。中身は `substitute(...).target().for_text(&resolver.fallback().surface_ids)`。
 - `hand_to` は、欄へ分ける前に `self.surface_resolver()` を呼ぶ。`SurfaceFallback`（文字の層の戻り先）の組み方は変えない。
 
@@ -371,7 +353,6 @@ pub(crate) fn resolve_for_text(
 | 場所 | 今 | この後 |
 |---|---|---|
 | `assets.rs` の `build_shell_assets_with_limits` | `SurfaceResolver::from_keys(aliases)`・`fallback_candidates` をその場で組む | `boxes.surface_resolver()`・`candidates_by_scope(default_surfaces, scopes)`・`other_candidates` |
-| `lib.rs` の `wire_runtime` | `naming_defaults: naming_defaults(default_surfaces)` | 消す（`BootAssets::resolver` が材料を持つ） |
 | `frame/switch.rs` の `split` | `ShellSurfaceFallback { .. }` をその場で組む | `assets.boxes.surface_fallback()`。`assets.resolver` は今のまま渡す。`Replace` は同じ材料を `resolver` と `fallback` の 2 つに載せるが、どちらも同じ `boxes` から作るので食い違わない |
 | `shell_box_assets.rs` の `hand_to` | `from_keys(aliases)` と集合を閉包へ渡す | `surface_resolver()` だけを閉包へ渡す |
 
@@ -442,8 +423,8 @@ strict で送った台本では、これに strict の記録が 1 件加わる�
 - 別名 `10,[2110]` を持つ相方の代わりの面は 10（1.4）。別名が無い番号に決まれば `FellBack`（3.3）。
 
 `crates/areka-runtime/src/shell_box_assets_tests.rs`（足す）:
-- 何も書かれていない `DefaultSurfaces` とスコープ `[]` で組んでも、スコープ 0 の並びは `[0]`、1 は `[10]`、名指しの 2 は `[10]`（1.2）。
-- `char2.seriko.defaultsurface,30` で、組み立てていないスコープ 2 も `[30, 10]`（`wire_tests.rs` の今のテストをここへ移す）。
+- 何も書かれていない `DefaultSurfaces` とスコープ `[]` で組んでも、スコープ 0 の並びは `[0]`、1 は `[10]`、載っていない 2 は `[10]`（1.2）。
+- `char2.seriko.defaultsurface,30` で、組み立てていないスコープ 2 も `[30, 10]`（名指しの材料と同じ値。`wire_tests.rs` のテストは今のまま残す）。
 - `resolve_for_text` が、鍵でも `SurfaceRef::Id` でも代わりの面を返す。どれも無ければ `Unresolved`（1.4, 2.3）。
 
 ### 腕のテスト
@@ -472,8 +453,6 @@ strict で送った台本では、これに strict の記録が 1 件加わる�
 |---|---|
 | `areka-runtime/src/assets_alias_tests.rs` | `Answer::Absent` に代わりの番号を持たせる。`resolve_for_text` の引数が 1 つ減る |
 | `areka-runtime/src/shell_box_assets_tests.rs` | `resolver_and_ids` が材料つきの解決器を返す。9999 と別名 `nai` の期待は変わらない（シェルに 10 が無い）。`SurfaceRef::Id(30)` は、相方の並びを渡すと 10 になる |
-| `areka-runtime/src/wire_tests.rs` | 名指しの材料のテストを `shell_box_assets_tests.rs` へ移す |
-| `areka-seriko/src/actor_scope_tests.rs` | 材料を `NamingDefaults` から `with_resolver` へ移す。期待は変わらない |
 | `areka-seriko/src/{actor_replace,shell_fallback,state_stage_view,state_text_surface}_tests.rs` | `ShellSurfaceFallback` を欄ごとに組む 5 か所に `others` を足す。期待は変わらない |
 | `areka-seriko/src/looper_talk_route_tests.rs` | 面 7 のテストは材料なしの解決器なので期待は変わらない |
 | `areka-sakura/src/strict_tests.rs` | 80〜85 行目の定数、文面の一覧に 1 行、その説明の「文面の定数 11 個」を 12 個へ、222 行目の本文 |
@@ -482,12 +461,6 @@ strict で送った台本では、これに strict の記録が 1 件加わる�
 | `areka/src/mcp/check_script_tests.rs` | 267・294 行目の定数 |
 | `areka/src/runtime_tests/strict_judges_tests.rs` | 種類の表の行数を 11 から 12 へ。`case_of` に 6・7 行目を足す。17 行は変わらない |
 | `areka/src/runtime_tests/` の `frame/switch_finish_box_tests.rs`・`frame_shell_box_integration_tests.rs`・`spine_text_scale_tests.rs` | `ShellBoxAssets` を欄ごとに組むので `other_candidates` を足す |
-
-`naming_defaults` の 1 行を消すだけのテストは次のとおり。期待は変わらない。
-- `areka-seriko/src/`: `actor_calls`・`actor_event_time`・`actor_stage_close`・`actor_stage`・`actor_stop_log`・`looper_always`・`looper_balloon`・`looper_calls`・`looper_order`・`looper_replace`・`looper_stage`・`looper_talk_part`・`looper_talk`・`looper`・`looper_trigger`・`table_calls_check` の各 `_tests.rs`
-- `areka-seriko/tests/`: `alloc_count.rs`・`loop_integration.rs`・`sleep.rs`
-- `areka-runtime/`: `src/film_playback_e2e_tests.rs`・`src/receivers_follow_place_tests.rs`・`src/same_script_test_support.rs`・`tests/alloc_count.rs`
-- `areka/src/runtime_tests/spine.rs`
 
 `areka-seriko/src/actor_strict_tests.rs` の「無い 99999 の `Show` も届く」は、材料なしの解決器なので変わらない。
 
