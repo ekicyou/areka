@@ -32,7 +32,7 @@
 
 ### 公開の頁
 
-- https://claude.ai/artifact/6SEKXjNJijp8SbxhVwTHgy （slug `2c037ef7-f637-4d97-ad37-8d00341e5dbe`・公開）。SSP の側との議論の土台なので、**areka の作りや spec の話は載せない**。頭に「第 N 版」と出し、公開し直すたびに 1 つ増やす（2026-12-13 に第 21 版）。
+- https://claude.ai/artifact/6SEKXjNJijp8SbxhVwTHgy （slug `2c037ef7-f637-4d97-ad37-8d00341e5dbe`・公開）。SSP の側との議論の土台なので、**areka の作りや spec の話は載せない**。頭に「第 N 版」と出し、公開し直すたびに 1 つ増やす（2026-12-23 に第 22 版）。
 - 直すときは、今の版の HTML を `read_artifact` で取り（作業場の `target/easing-page/index.html` が残っていれば同じ物）、直してから `publish_files` で出す。公開中なので `shared_live` に `public`、`artifact_title` に題名が要る。共有のときに出る絵は同じ頁の `thumb.png`（1200×630。頁のキャラクターの絵から作った）で、例の書き方を変えたら描き直す。
 - 頁の中に文法の読み手と動かす仕組みが入っている（`read`・`Stage`）。書き方を変えたら読み手も直し、15 個の例と 15 個の見本が「記録なし」で動くこと、間違えた書き方で記録が出ることを確かめてから出す。
 
@@ -607,4 +607,4 @@ keyframe.swing { target,rotate ／ time,300 ／ easing,ease-in-out ／ 0%,0deg �
 
 ### 公開の頁
 
-第 20 版で 87 を映した（`fill-mode` の行と読み手・「動いていない間」の決まり・`both` の例）。`clipping`・`image`・道筋がいつも置き換えであることも、頁に無かったので足した。第 21 版で 88 を映した（「細かい決まり」と `draw` の行列の順）。
+第 20 版で 87 を映した（`fill-mode` の行と読み手・「動いていない間」の決まり・`both` の例）。`clipping`・`image`・道筋がいつも置き換えであることも、頁に無かったので足した。第 21 版で 88 を映した（「細かい決まり」と `draw` の行列の順）。第 22 版で 86 の新しい順（サーフェスが先）を映した。
