@@ -364,7 +364,7 @@ sequenceDiagram
 | 5.7 | 刻みの間隔で順が変わらない | Playback, NextDue | `next_due` で 1 件ずつ選ぶ | — |
 | 6.1 | 流れは末尾まで再生 | ParallelFlow | `is_completed` | — |
 | 6.2 | 主の終わり・置き換え・中断で止めない | Playback, Dispatcher | `close_main` は主だけ | — |
-| 6.3 | 主が止まっていても流れは進む | Playback | 再生機ごとの区切り | — |
+| 6.3 | 主が止まっていても流れは進む（主のトークの窓の指令にふさがれた同期の `\![move]` は、主のトークの終わりまで待つ） | Playback | 再生機ごとの区切り | — |
 | 6.4 | 降ろす時に全部止める | Dispatcher, Playback | `on_close` → `stop_parallel` | — |
 | 6.5 | 止めても結果を取り消さない | Playback | 再生機を落とすだけ | — |
 | 6.6 | シェル・バルーンの切り替えで止めない | Dispatcher | dispatcher を作り直さない道では何もしない | — |
@@ -1048,7 +1048,7 @@ pub enum TextMsg {
 | 長い台本の読みと compile | dispatcher のスレッドで行う。50 ミリ秒以上なら記録する。約 40 万字を超える台本が現れた時の作り替えの形は「Performance & Scalability」に書いた（今は作らない） |
 | 流れの `\s` と字の行き先 | 主のトークに書いた `\s` と同じ決まりで引き直す（SerikoFlow・TextFlow・要件 3.10） |
 | タスクの生成の時期 | `balloon-append-tags` の着地と main の取り込みの後 |
-| `Tag` つきのパラレルの 1 本が終わる前に止められた時 | `interrupted` で `OnHostComplete` を送る。ゴーストを降ろす時に残っていた札も同じ |
+| `Tag` つきのパラレルの 1 本が終わる前に止められた時 | `interrupted` で `OnHostComplete` を送る。終了か切り替えが始まった時に残っていた札も、その時に `interrupted` で決め、送り直さない |
 | 位置の指令の預かり | 主のトークが運んだ指令は今の通し番号のまま読む。流れが運んだ指令だけを、流れの終わりの知らせで読む |
 | `check_script` の種類の綴り | 新しい綴りを足さず、`ignored`・`unpaired_tag`・`unreadable_argument` に乗せ、検出点を 5 つ足す |
 | pasta との着地の順 | areka のパラレルが入る版より前に、`parallel-mark-close` を入れた pasta を出す |
