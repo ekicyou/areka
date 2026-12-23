@@ -290,3 +290,9 @@ brief は、`areka-runtime` の `lib.rs` が `windows` クレートを使うこ�
 - **R3**: 正典の全項目が段の表に在ることを、網羅台帳から機械で確かめるか。台帳は TOML なので、読むなら `crates/ukadoc-survey` の側に置く方が依存を増やさずに済む見込み。
 - **R4**: 着地の順が決まった時点での、`check-script-arg-checks` との受け手の表の数・`areka-tools.md` の行の数。
 - **R5**: `parallel-visual-script` の受け口の並びに、開く系・インストール・更新の受け口が入るか。入るなら、`begin_talk` が同じ出どころで呼ばれるか。
+
+## 9. 要件の話し合いの結果（2026-12-23）
+
+- 5 章の 1: 案 ア（`\![set,property]` は全部を低。前提をテストで固定する）。5 章の 2: 今の記録を伏せない。5 章の 3: 「渡す」は OS へ渡すこと。渡す前の失敗には、今の失敗の記録に段と出どころを足す。5 章の 5: 残さない。
+- 範囲に MCP の道具（要件 9）を足した。`set_property` の成功は `crates/areka/src/mcp/set_property.rs` の答えを作る所（`answer`・`alias_answer`）に集まる。残る名前かどうかは `rule_of(KEY_TABLE, 名前).home == Some(Home::File)` で引ける見込み（設計で確かめる）。エイリアスの成功には今も `info` の `mcp_set_property_alias_written` が在るので、1 回に 2 件残さない形を選ぶ。
+- 同意の窓は `script-consent-window` に分けた。

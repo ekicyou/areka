@@ -38,20 +38,22 @@
 
 ### 決定と仮定
 
-「確定」は開発者が決めたこと。「仮定」は brief と実測から置いた暫定の答えで、要件の話し合いで確かめる。
+すべて開発者が確定した。Q1〜Q10 は 2026-12-23 の要件の話し合いの答え（`/kiro-wave` の親のセッションで返事の案を見て承認し、このセッションへ届けた。このセッションで親の記録を確かめた）。
 
 | # | 議題 | 答え | 理由 | 関わる要件 |
 |---|---|---|---|---|
 | D1 | 低の扱い | **確定**: 制約なし。ゴースト切替は低 | 開発者（2026-10-05） | 1・3 |
 | D2 | 同意の窓だけ windows-reactor 待ち | **確定**: 表・判定・記録は待たない | 開発者（2026-11-01） | 範囲 |
-| Q1 | 同意の窓の置き場所 | **仮定**: 別の spec に分ける | 窓は未実装の `reactor-compact-settings` を待つ。同じ spec に置くと、待たない部分まで完了できない | 範囲 |
-| Q2 | 中・高の扱い | **仮定**: どちらも、どの出どころでも止めない。段と出どころを記録する | 止めても守りにならない（開発者）。いま動いているゴーストと MCP の使い方を壊さない | 3・4 |
-| Q3 | ゴースト自身の台本の中・高も記録するか | **仮定**: する | 開く系は「開くたびに必ず記録」と決まっている。出どころで変えると、記録が無いときに「実行していない」と言い切れない | 4 |
-| Q4 | 記録の種別と水準 | **仮定**: `info` で、`get_log` の `status` か、今その機能の記録が入る種別 | 正しく動いた結果なので、`error` の種別に混ぜない。種別を増やすと SSP と同じ形の `get_log` が変わる | 4 |
-| Q5 | `check_script` に段をどう載せるか | **仮定**: 診断とは別の行にする。件数にも診断の種類にも入れない | 診断は「効かない箇所」で、段は誤りではない。診断にすると strict の記録と同じ集まりにする約束（`mcp-strict-errors`）が崩れる | 5 |
-| Q6 | 内部の運び名 | **仮定**: どの出どころの台本からも書けなくする。台本を読む段で落とし、知らない命令と同じに知らせる | 正典に無い書き方で、使う作者は居ないと見る。読む段で一度に落とせば、これから足す運び名も塞げる | 6 |
-| Q7 | `\![raise]` などが起こしたイベントの応答の台本の出どころ | **仮定**: 今運ばれている値をそのまま記録する。元の台本まではさかのぼらない | `sakura-raise-directive` が決めた値を変えない。元の台本は `get_log` の `script` に残る | 4 |
-| Q8 | 段の境目で迷うタグ | **仮定**: 付録の「境目のタグ」 | 付録に 1 件ずつ書く | 2 |
+| Q1 | 同意の窓の置き場所 | **確定**: 別の spec `script-consent-window` に分ける。brief は本 spec の文書の PR に入れる | 窓は未実装の `reactor-compact-settings` を待つ。同じ spec に置くと、待たない部分まで完了できない | 範囲 |
+| Q2 | 中・高の扱い | **確定**: どちらも、どの出どころでも止めない。段と出どころを記録する | 止めても守りにならない（開発者）。いま動いているゴーストと MCP の使い方を壊さない | 3・4 |
+| Q3 | ゴースト自身の台本の中・高も記録するか | **確定**: する | 開く系は「開くたびに必ず記録」と決まっている。出どころで変えると、記録が無いときに「実行していない」と言い切れない | 4 |
+| Q4 | 記録の種別と水準 | **確定**: `info` で、`get_log` の `status` か、今その機能の記録が入る種別 | 正しく動いた結果なので、`error` の種別に混ぜない。種別を増やすと SSP と同じ形の `get_log` が変わる | 4 |
+| Q5 | `check_script` に段をどう載せるか | **確定**: 診断とは別の行にする。件数にも診断の種類にも入れない | 診断は「効かない箇所」で、段は誤りではない。診断にすると strict の記録と同じ集まりにする約束（`mcp-strict-errors`）が崩れる | 5 |
+| Q6 | 内部の運び名 | **確定**: どの出どころの台本からも書けなくする。台本を読む段で落とし、知らない命令と同じに知らせる | 正典に無い書き方で、使う作者は居ないと見る。読む段で一度に落とせば、これから足す運び名も塞げる | 6 |
+| Q7 | `\![raise]` などが起こしたイベントの応答の台本の出どころ | **確定**: 今運ばれている値をそのまま記録する。元の台本まではさかのぼらない | `sakura-raise-directive` が決めた値を変えない。元の台本は `get_log` の `script` に残る | 4 |
+| Q9 | 記録の中の秘密を伏せるか | **確定**: 今の「開いた」記録の欄は変えず、新しい記録にも綴りと対象をそのまま載せる。未実装の `http-post` などは、実装する spec が決める | 再生した台本の全文が、もともと `get_log` の `script` に残る。ここだけ伏せても隠せない | 4 |
+| Q10 | MCP の `reload`・`set_property` など、台本を通らない道具 | **確定**: 範囲に含める。道具ごとに段を決め、中と高は記録する | brief の範囲に `reload` が在る。台本と道具のどちらでも同じ影響は同じに残す | 9 |
+| Q8 | 段の境目で迷うタグ | **確定**: 付録の「境目のタグ」。`\![set,property]` は全部を低とする | 付録に 1 件ずつ書く | 2 |
 
 ## Boundary Context
 
@@ -60,15 +62,16 @@
   - 段の表と実装・文書がずれたら検査で落とすこと。
   - 中・高のタグを実行したときの、段と出どころの記録。
   - `check_script` の答えに中・高のタグを載せること。
+  - MCP の道具の段と、中・高に当たる道具の実行の記録。
   - 内部の運び名を台本から書けなくすること。
   - `doc/` の表・`areka-tools.md`・互換の記録（`doc/COMPAT_ARCHITECTURE.md` §8）の更新。
 - **Out of scope**:
-  - **同意を尋ねる窓**。別の spec に分ける（仮定 Q1）。引き継ぐ決まりは下の「同意の窓へ引き継ぐこと」。
+  - **同意を尋ねる窓**。別の spec `script-consent-window` に分ける（Q1）。引き継ぐ決まりは下の「同意の窓へ引き継ぐこと」。
   - 段によってタグを止めること・遅らせること・利用者に尋ねること。
   - 正典の `SecurityLevel` による制限と、その判定の表（`script-security-level`）。
   - 出どころの運び方と決め方を変えること。
   - 未実装のタグの実装。段の表には載せるが、実行されないので記録も出ない。
-  - 台本を通らない操作の段（メニュー・説明書の窓のリンクのクリック・MCP の `set_property`・`reload` など）。
+  - 利用者が自分の手で行う操作の段（メニュー・説明書の窓のリンクのクリック・設定の窓）。誰がしたかは利用者自身が知っている。
   - 設定画面の項目。利用者が覚えさせる値は 0 個（`doc/settings-map.md`）。
   - エージェントの側の権限の設定。
 - **Adjacent expectations**:
@@ -80,12 +83,12 @@
   - `sakura-time-critical`（`\t`）・`balloon-inline-image`（`\_b`）（設計済み）: 内部の運び名を足す。どちらも `\` で始まるので、要件 6 の決まりがそのまま掛かる。タグとしての段は付録のとおり低。
   - `tasktray-ghost-icon`（設計済み）: 影響の大きさで断る仕組みを本 spec に任せている。`\![set,tasktrayicon]` は低なので、何も足さなくてよい。
   - `master-folder-resolve`（設計済み）: 開く処理の、フォルダの決め方だけを変える。本 spec と同じファイルだが、違う所を直す。
-  - `zorder-property`（設計済み）: 名前で書ける値を増やす。`\![set,property]` の段は、値を次の起動まで覚えるかどうかで決まる（付録）。
+  - `zorder-property`（設計済み）: 名前で書ける値を増やす。足す名前は次の起動まで覚えないので、`\![set,property]` は低のまま（付録）。
   - ここに挙げた spec とは同じファイルを触るので、実装は同じウェーブに置かない。後から着地する spec は、新しく受け手を付けたタグが段の表に在ることを確かめる（要件 2.4）。
 
 ### 同意の窓へ引き継ぐこと
 
-分けた先の spec が要件に入れる。本 spec では作らない。
+`script-consent-window` が要件に入れる。本 spec では作らない。
 
 - 同意を尋ねる候補は、出どころが MCP（将来は SSTP も）の「高」。尋ねるかどうかは、その spec の要件で開発者が決める。
 - 開く系では、OS へ渡す 1 か所の処理の手前に差し込む。
@@ -109,7 +112,7 @@
 3. When 1 つのタグが 2 つ以上の段に当てはまる, the areka shall 高い方の段をとる。
 4. If ネットワークを使う目的が、areka の中の素材を入れるか更新することだけである, then the areka shall そのタグを中とする。
 5. Where 引数の綴りだけで影響の範囲が分かれるタグである, the areka shall 引数の形ごとに段を決める。
-6. The areka shall 台本を通さない areka の振る舞いを、影響の段によって変えない。
+6. The areka shall MCP の道具の段も同じ 3 つの決まりで決める（要件 9）。
 
 ### Requirement 2: 段の表とその検査
 
@@ -124,6 +127,7 @@
 5. If `doc/` の段の表と、areka が判定に使う段の表に、行の過不足か段の違いがある, then the areka のテスト shall 失敗し、違う行を示す。
 6. If 段の表の同じ綴りに 2 つの段が当たる, then the areka のテスト shall 失敗する。
 7. The areka shall `\!` の名前と第 1 引数を、再生のときに受け手が選ぶのと同じ読み方で段の表と突き合わせる。
+8. If 台本から名前で書けて、値が次の起動まで残る名前が鍵の表に 1 つでも在る, then the areka のテスト shall 失敗し、その名前を示す（`\![set,property]` を低とした前提が崩れたことを知らせる）。
 
 ### Requirement 3: 段ごとの扱い
 
@@ -142,7 +146,7 @@
 
 #### Acceptance Criteria
 
-1. When 台本の中のタグか高のタグを、それを行う機能へ渡す, the areka shall 1 回につき 1 件、次の 4 つを読み取れる影響の記録を残す。
+1. When 台本の中のタグか高のタグが受け付けられ、それを行う機能へ渡る（開く系では OS へ渡す）, the areka shall 1 回につき 1 件、次の 4 つを読み取れる影響の記録を残す。
    - 影響の段。
    - 出どころ（要件 4.2）。
    - 実行したゴーストの名前。
@@ -153,8 +157,10 @@
 5. While 開く系のタグに今の「開いた」記録が残る, the areka shall その記録に段と出どころを足し、同じ 1 回の実行に 2 件目の「開いた」記録を残さない。
 6. If 中か高のタグの引数が受け付けられず、何も行われない, then the areka shall 今と同じ警告だけを残し、影響の記録を残さない。
 7. If 中か高のタグを渡した後で、その処理が失敗する, then the areka shall 今と同じ失敗の記録を残し、影響の記録を取り消さない。
+   - 開く系で、OS へ渡す前に行き先を決められずに失敗したときは、「開いた」記録も影響の記録も残さず、今の失敗の記録に段と出どころを足す。
 8. Where 中か高のタグがまだ areka に実装されていない, the areka shall そのタグの今の扱いを変えない。
-9. The areka shall 影響の記録に、パスワード・認証の値・送る本文の中身を載せない。そのような引数を持つタグでは、名前と宛先までにとどめる。
+9. The areka shall 今の「開いた」記録の欄（行き先とタグの綴り）を削らず、伏せない。
+10. While areka が読み取りだけで走っている, when 中か高のタグの実行を断る, the areka shall 今と同じ断りの記録だけを残し、影響の記録を残さない。
 
 ### Requirement 5: `check_script` の答えに段を載せる
 
@@ -210,6 +216,21 @@
 4. The areka のテスト shall そのときに在る内部の運び名のそれぞれについて、`\![…]` で書いたときに実行されないことと、正典の綴りが今と同じに働くことを確かめる。
 5. The areka のテスト shall 実際のアプリの起動・ネットワークへの送信・利用者のファイルの変更を 1 件も起こさない。
 
+### Requirement 9: MCP の道具の段
+
+**Objective:** As a デスクトップの利用者と運用者, I want エージェントが台本を使わずに道具で行ったことも同じ決まりで残ること, so that 道具と台本のどちらを使われても、演技を超えた変更を `get_log` で追える
+
+#### Acceptance Criteria
+
+1. The areka shall MCP の道具の全部に、付録「MCP の道具と段の表」のとおりに段を 1 つ決める。
+2. When MCP の `set_property` が、値が次の起動まで残る名前へ書けた, the areka shall 段（中）・出どころ（MCP の `set_property`）・宛先のゴースト・名前と値を読み取れる影響の記録を 1 件残す。
+3. If MCP の `set_property` が断られた・失敗した・読み取りだけの走りで書かなかった, then the areka shall 今と同じ記録だけを残し、影響の記録を残さない。
+4. When MCP の `reload` か、低に当たるほかの道具が実行される, the areka shall この spec の前と同じに実行し、記録を増やさない。
+5. When MCP の `sakurascript` か `raise_event` が台本を再生させる, the areka shall 道具そのものには影響の記録を残さず、台本の中のタグごとに要件 3 と 4 を当てる。
+6. The areka shall 段を理由に MCP の道具を断らず・待たせず、答えの本文を変えない。ただし `check_script` の段の行（要件 5）を除く。
+7. If areka が持つ MCP の道具のどれかが、`doc/` の道具の段の表に無いか、表にだけ在る, then the areka のテスト shall 失敗し、違う名前を示す。
+8. The areka のテスト shall 次の起動まで残る名前と残らない名前のそれぞれへの `set_property` で、影響の記録が 1 件と 0 件になることを確かめる。
+
 ## 付録: タグと段の表
 
 2026-12-23 の正典の全項目（引数の形の違いは 1 つにまとめた）。**太字**は、いま areka に受け手があるもの。ほかは未実装か、文字として読むだけのもの。`…` は後ろの引数を問わないことを示す。
@@ -235,7 +256,7 @@
 | 更新する | **`\![updatebymyself]`**・**`\![update]`**（`platform` を含む）・**`\![updateother]`** |
 | 管理するフォルダへ書く | `\![execute,extractarchive]`・`\![execute,compressarchive]`・`\![execute,dumpsurface]`・`\![execute,dumpballoon]`・`\![execute,createnar]`・`\![execute,createupdatedata]`（出力先を書かない形） |
 | 共有の予定表 | `\![execute,schedule-add]`・`\![execute,schedule-delete]` |
-| 本体の設定と状態 | **`\![set,property,名前,値]`**（値を次の起動まで覚える名前）・`\![set,shioridebugmode]`・`\![timemachine,…]` |
+| 本体の設定と状態 | `\![set,shioridebugmode]`・`\![timemachine,…]` |
 
 ### 低（演技の範疇・制約なし）
 
@@ -255,21 +276,21 @@
 | areka 自身の窓 | **`\![open,readme]`**・**`\![open,configurationdialog]`**・`\![open,…]` の `terms`・`calendar`・`messenger`・`ghostexplorer`・`shellexplorer`・`balloonexplorer`・`headlinesensorexplorer`・`pluginexplorer`・`calendarskinexplorer`・`calendarpluginexplorer`・`dressupexplorer`・`rateofusegraph`・`rateofusegraphballoon`・`rateofusegraphtotal`・`surfacetest`・`aigraph`・`developer`・`shiorirequest`・`errorlog`・`pictureviewer`・`archiveviewer`・`backlogviewer`、`\![execute,dropdefault,file]` |
 | タスクトレイ | `\![set,tasktrayicon]`・`\![set,trayballoon]` |
 | モードと入力 | **`\![enter,nouserbreakmode]`**・**`\![leave,nouserbreakmode]`**・`\![enter,…]`／`\![leave,…]` の `onlinemode`・`passivemode`・`inductionmode`・`selectmode`・`collisionmode`、`\![gamepad,…]`（`keyassign`・`keyunassign`・`keyclear`） |
-| 値を読む・覚えない値を書く | `%` で始まる変数の全部（`%*`・`%property[…]` を含む）・**`\![get,property]`**・**`\![set,property,名前,値]`**（次の起動まで覚えない名前）・`\![execute,schedule-get]`・`\![save,wallpaper]` |
+| 値を読む・覚えない値を書く | `%` で始まる変数の全部（`%*`・`%property[…]` を含む）・**`\![get,property]`**・**`\![set,property]`**・`\![execute,schedule-get]`・`\![save,wallpaper]` |
 | 始めたことをやめる | `\![cancel,…]`（`http`・`websocket`・`ical`・`whois-get`・`rdap-get`・`filewatch`） |
 
-### 境目のタグ（仮定 Q8 の中身）
+### 境目のタグ（Q8 の中身）
 
-段の決まりだけでは迷うものと、推す答え。1 と 2 は brief が要件で決めるとしたもの、3 は brief の候補を変えたもの。
+段の決まりだけでは迷うものと、答え。1 と 2 は brief が要件で決めるとしたもの、3 は brief の候補を変えたもの。
 
-| # | タグ | 推す段 | 理由 |
+| # | タグ | 段 | 理由 |
 |---|---|---|---|
 | 1 | `\-`（終了） | 低 | 終わりの挨拶に必ず付く演技の終わりで、もう一度起動すれば戻る。終了の節目は今も `status` に残る |
 | 2 | `\![reload,…]`・`\![load,…]`・`\![unload,…]` | 低 | 同じ素材を読み直すだけで、ファイルも設定も変わらない |
 | 3 | `extractarchive`・`compressarchive`・`dumpsurface`・`dumpballoon` | 中（brief の候補は高） | 正典が、書く先を「SSP管理下のフォルダ」の中に制限している。areka が実装するときにこの制限を守らないなら、高に直す |
 | 4 | `createnar`・`createupdatedata` | 出力先を書けば高・書かなければ中 | 正典の 2.8.98 から出力先に絶対パスを書け、同じ名前のファイルを確認せずに上書きする |
 | 5 | `\![execute,install,url]`・更新の 3 つ | 中 | ネットワークを使うが、目的は areka の中の素材を替えること（要件 1.4）。brief の候補どおり |
-| 6 | `\![set,property]` | 覚える名前は中・ほかは低 | 覚えない値はゴーストが頻繁に書く。全部を中にすると、記録がそれで埋まる |
+| 6 | `\![set,property]` | 低 | 台本から書ける名前のうち、値が次の起動まで残るものは 0 個（2026-12-23 に鍵の表で確かめた）。増えたら要件 2.8 のテストが落ちるので、その spec が段を決め直す |
 | 7 | `\![execute,filewatch]` | 高 | 読むだけだが、ベースウェアの外のファイルを見続ける。brief の候補どおり |
 | 8 | `\![set,tasktrayicon]`・`\![set,trayballoon]` | 低 | 出る場所は OS の通知領域だが、areka 自身のアイコンと通知で、ゴーストが喋る場所の 1 つと見る |
 | 9 | `\![raiseplugin]` などプラグインへのイベント | 低 | ゴースト同士のやり取りと同じ。プラグインが行うことは、プラグインを入れた利用者の選択と見る |
@@ -277,3 +298,13 @@
 | 11 | `\![close,websocket]` は高・`\![cancel,…]` は低 | 左のとおり | `close` は相手へ切断の知らせを送る。`cancel` は自分の処理をやめるだけ |
 | 12 | `\_b` の URL の形 | 低 | 正典は画像の URL を許すが、`balloon-inline-image` は URL を扱わないと決めている。扱う spec ができたら、その形だけ高にする |
 | 13 | `\![set,shioridebugmode]`・`\![timemachine,…]` | 中 | 1 体のゴーストでなく、本体の状態を変える |
+
+### MCP の道具と段の表
+
+| 段 | 道具 | 理由 |
+|---|---|---|
+| 中 | `set_property`（値が次の起動まで残る名前。2026-12-23 の時点では表示倍率の 2 つ・`areka.log.keepdays`・エイリアスの 3 つ） | 次の起動まで残る設定を変える |
+| 低 | `set_property`（残らない名前） | メモリーの値だけを書く |
+| 低 | `reload` | `\![reload,…]` と同じ。同じ素材を読み直すだけ |
+| 台本による | `sakurascript`・`raise_event` | 段は台本の中のタグで決まる |
+| 低 | `get_active_ghost_list`・`get_status`・`get_property`・`get_expression_table`・`get_log`・`dump_surface`・`dump_balloon`・`check_script`・`wait_user_response` | 読むだけ。`dump_surface`・`dump_balloon` は絵を答えで返し、ファイルを書かない |
