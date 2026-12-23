@@ -136,6 +136,7 @@ crates/areka/src/reactor/
 ├── icon_override_tests.rs    # 値の移り変わり・重ね合わせ・捨てる時点
 ├── tray_script.rs            # 届いた合図を汲み、解いて・確かめて・当てる系と記録
 └── tray_script_tests.rs      # 代役の通知領域と代役の確かめで、差し替えの場面
+crates/areka/src/reactor/probe_timing_tests.rs   # W1 の計測（環境変数が無ければすぐ戻る）
 crates/areka/tests/reactor_real_run/
 └── tray_script_run.rs        # 実機の確かめ（tray.rs から #[path] でつなぐ）
 ```
@@ -145,6 +146,7 @@ crates/areka/tests/reactor_real_run/
 - `crates/areka-runtime/src/consumer_ledger.rs`（462） — 担当 `TrayIconSink`（正典の URL つき）と行 `("set", Some("tasktrayicon"), TrayIconSink)`。
 - `crates/areka-runtime/src/consumer_ledger_test_support.rs`（192） — 見本 1 行。
 - `crates/areka-runtime/src/strict_judges_tests.rs`（243） — `set,tasktrayicon` に担当が在り、`set,trayicon` に無いこと。
+- `crates/areka-runtime/src/script_restriction_tests.rs` — 担当の種類を全部並べる分岐に、新しい担当を 1 行。
 - `crates/areka-session/src/body_systems.rs`（110） — `cue_sinks` の長さを 3 に。`NO_BODY` の捨てる受け口も 3 つに。
 - `crates/areka-session/src/runtime_boot.rs`（238） — 3 つ目を並びの末尾（番号 17）に置く。並びの説明を直す。
 - `crates/areka-session/src/runtime_boot_tests.rs`（457） — 受け口の数 17 → 18 と、テストの名前。
@@ -155,7 +157,7 @@ crates/areka/tests/reactor_real_run/
 - `crates/areka/src/reactor/icon_image.rs`（90）・`icon_image_tests.rs`（205） — `resolve_script` と断る理由 2 つ。
 - `crates/areka-reactor/src/reactor_thread/tray_picture.rs`（240）・`tray_picture_tests.rs`（319）・`reactor_thread/mod.rs`（595）・`lib.rs`（32） — `probe_icon` とその公開。
 - `crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`（284） — 受け口 13 → 14。
-- `crates/areka/tests/reactor_real_run/tray.rs`（802） — `tray_script_run.rs` をつなぐ 2 行だけ。
+- `crates/areka/tests/reactor_real_run/tray.rs`（802） — `tray_script_run.rs` をつなぐ 2 行だけ。`tray_restart.rs` は、立ち上げ直しと拡大率の道具の見える範囲だけを広げてよい。
 - `README.md`・`dist/README.txt`・`doc/COMPAT_ARCHITECTURE.md`・`doc/ukadoc-coverage/ledger/sakura-script.toml` — 要件 9。`doc/ukadoc-coverage/report/` は道具（`ukadoc-survey` の `report`・`report-summary`）で作り直す。
 
 `crates/areka/src/main.rs` は直さない（`seat_cues::cue_sinks` と `reactor::register` の名前が変わらないため）。`seat_icons_tests.rs` も直さず、今の動きが変わっていないことの確かめに使う（7.1）。どのファイルも 1,000 行を超えない。
@@ -609,7 +611,7 @@ pub fn probe_icon(
 - 名前だけの入れ直しで差し替えが残り、差し替えていない側だけが新しくなること（5.4・4.6）。受信端だけの結び直しで残ること（SHIORI だけの読み直し）。
 - セッションの居ない席に届いた合図が `ghost_gone` で捨てられ、アイコンが変わらないこと（3.5・5.3）。
 - 窓を持たない席で当たること（1.7）。合図の無い刻みで仕事が 0 であること（7.6）。
-- 直しの要る今のテストは、受け口の数（17 → 18・13 → 14）と配列の長さだけである（8.6）。
+- 直しの要る今のテストは、受け口の数（17 → 18・13 → 14）・配列の長さ・担当を並べる分岐の 1 行だけである（8.6）。
 
 ### E2E（Windows 11 の実機・`tray_script_run.rs`）
 1. `.ico` と PNG で差し替え、文言を見る。空のファイル名と `--reset` で戻す。
@@ -644,7 +646,7 @@ W1 の 2 つの上限は、測る前に置いた目安で、根拠になる計�
 
 - `README.md`・`dist/README.txt`: 絵と文言の説明に「ゴーストの台本で替わることがある」を足し、「重ねると areka/ゴーストの名前 と出る」を「ふだんは」と分かる書き方に直す（9.1）。
 - `doc/COMPAT_ARCHITECTURE.md`: 通知領域のアイコンの文言の行の近くに、差し替えの行を足す。書くのは、テキストの省略・断ったときに何も替えないこと・効いている期間・再生の指定・`--` で始まる字の扱い（9.2）。
-- 網羅台帳: 行の `status` は `degraded` にする（動くが、絵が動かない分だけ正典と違うため）。`owner` の登記は、この文書だけのウェーブでは行わず、実装のときに行う（9.3）。
+- 網羅台帳: 行の `status` は `degraded` にする（動くが、絵が動かない分だけ正典と違うため）。`owner` の登記は、この文書だけのウェーブでは行わず、実装のときに行う。値は、descript の `icon` の行と同じく、残りを持つ `tasktray-icon-animation` にする（9.3）。
 
 ## 話し合いで決めたことと、残る危険
 
