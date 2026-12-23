@@ -44,7 +44,7 @@ ukadoc に書かれていないこと: 2 回目からの起動とゴーストの
 2. 着替えはバルーンに触れない（`crates/areka-runtime/src/frame/switch.rs` の `finish_shell`）。
 3. シェルの書庫の同梱の入れ先は 2 つに分かれる。`accept` でゴーストを名指す書庫の同梱はそのゴーストの中の `balloon/` に、フリーシェルの同梱は根の `balloon/` に入る（`doc/COMPAT_ARCHITECTURE.md` 441 行の②）。`brief.md` は、どちらも根に入ると書いている。
 4. シェルごとの記憶の置き場は在る。フリーシェルの記憶はゴーストの側に分けて置かれるので、2 体が同じシェルを使っても混ざらない（`crates/areka-ghost/src/shell_id.rs` の `shell_memory_root`、`doc/freeshell.md` 4 章）。
-5. 検体の `claudia` と `emily4` は、シェルの `descript.txt` に `balloon` を書いている（`claudia` は `default.balloon.path` も）。areka はこの 2 つの鍵を読まない。
+5. areka は、シェルの `descript.txt` の `balloon`・`default.balloon.path` を読まない。検体 10 本（`vendors/sample_ghost/*.nar`）でこの 2 つを書いているのは `claudia` と `emily4` で、どちらもゴーストの `descript.txt` である。シェルの側に書いた検体は無いので、テストの材料は自作する。
 6. `recommended.balloon`・`recommended.balloon.path` を読む所は無い。台帳では未対応で、持ち主が居ない。
 7. 切り替えの途中に来た別の切り替えは、重ねずに捨てて警告を残す（`crates/areka-session/src/shell_balloon_switch.rs` の `skin_switch_busy`）。再生中に届いたイベントの応答は、再生中の台詞を置き換える（`crates/areka-kanade/src/schedule/events.rs` の `value_replaces_active_talk`）。
 8. 設定をまとめて初めに戻す機能は無い。
@@ -86,7 +86,7 @@ ukadoc に書かれていないこと: 2 回目からの起動とゴーストの
 #### Acceptance Criteria
 1. When シェルの標準バルーンを決めるとき, the areka shall シェルの `descript.txt` の `default.balloon.path`、`balloon`、シェルの `install.txt` の同梱の最初の 1 個の順に見て、見つかった最初のバルーンを使う。【仮定 1】
 2. The areka shall シェルの `default.balloon.path`・`balloon`・同梱の値を、ゴーストの同じ項目と同じ読み方と突き合わせ方で扱う。
-3. The areka shall シェルの標準バルーンを、今のゴーストが使えるバルーン（ゴーストの中の `balloon/` が先、根の `balloon/` が後）から探す。ゴーストの中と根に同じフォルダ名があれば、ゴーストの中のものを使う。【仮定 6】
+3. The areka shall シェルの標準バルーンを、今のゴーストが使えるバルーン（エイリアス、ゴーストの中の `balloon/`、根の `balloon/` の順）から探す。ゴーストの中と根に同じフォルダ名があれば、ゴーストの中のものを使う。【仮定 6】
 4. When フリーシェルに標準バルーンがあるとき, the areka shall そのシェルを着るどのゴーストでも、同じ指定を使う。
 5. The areka shall この版より前に入れたシェルにも、入れ直しなしで 1〜4 を当てる。
 6. Where `ghost-uuid` の照合が使える, the areka shall シェルの `balloon` と推奨バルーンの `recommended.balloon` の値を、ゴーストの `balloon` と同じく UUID でも引く。
@@ -102,7 +102,7 @@ ukadoc に書かれていないこと: 2 回目からの起動とゴーストの
 4. If 1 のどの段にも指定が無いか、指定されたバルーンが 1 つも見つからないとき, then the areka shall 使用中のバルーンを変えない（唯一・既定・無作為の段は、着替えでは使わない）。
 5. When 標準バルーンを持たないシェルへ着替えたとき, the areka shall 前のシェルのために替えたバルーンを特別に戻すことはせず、1〜4 だけで決める。
 6. The areka shall メニューからの着替えと `\![change,shell]`（`random`・`lastinstalled`・隠しシェル・フリーシェルを含む）に、同じ決め方を当てる。
-7. While 起動の引数で渡されたバルーンを使っている間, when 着替えが行われたとき, the areka shall 引数の無い起動と同じ決め方を当てる。
+7. While 起動の引数で渡されたバルーンを使っている間, when 着替えが行われたとき, the areka shall 引数の無いときの着替えと同じ決め方（1〜4）を当てる。
 
 ### Requirement 3: シェルの履歴
 **Objective:** As a 利用者, I want 自分で選んだバルーンだけがシェルごとに覚えられること, so that 自動で替わったバルーンが、自分の選択として残らない
@@ -127,13 +127,13 @@ ukadoc に書かれていないこと: 2 回目からの起動とゴーストの
 3. The areka shall 1 の「起こすシェル」を、実際に立つシェルと同じものにする（前回のシェルが見つからずに既定のシェルで立つときは、既定のシェル）。
 4. When 着替えでバルーンが替わった後に終了し、次に起動したとき, the areka shall 前回のシェルと、替わった後のバルーンで立つ。
 5. When 起動かゴーストの切り替えで 1 によりバルーンが決まったとき, the areka shall 今と同じく `OnBalloonChange` を送らない。
-6. If 1 のどの段でも決まらないとき, then the areka shall 今の最後の手段（切り替えは直前のバルーン、起動は既定のゴーストのバルーン）を変えずに使う。
+6. If 1 のどの段でも決まらないとき, then the areka shall 今の最後の手段（切り替えは直前のバルーン、起動は既定のゴーストのバルーン）を使う。最後の手段に入る条件と、そのときに記憶を書かないことは変えない。
 
 ### Requirement 5: シェルとバルーンを一度に替える
 **Objective:** As a ゴーストの作者, I want 着替えの知らせに返した台詞が、新しいシェルと新しいバルーンで表示されること, so that 着替えの直後の台詞が古いバルーンで出ない
 
 #### Acceptance Criteria
-1. When 着替えでバルーンも替わるとき, the areka shall シェルとバルーンを、同じ台詞の切れ目で続けて替え、その間に新しい台詞を始めない。【仮定 5】
+1. When 着替えでバルーンも替わるとき, the areka shall シェルとバルーンを、同じ台詞の切れ目で続けて替え、バルーンのために次の切れ目を待たない。【仮定 5】
 2. When 着替えでバルーンも替わったとき, the areka shall 両方が替わった後に `OnBalloonChange` と `OnShellChanged` を 1 回ずつ送り、返された台詞を新しいシェルと新しいバルーンで表示する。
 3. The areka shall 2 の 2 つのイベントの Reference を、今の切り替えと同じにする。
 4. The areka shall 2 の 2 つを `OnBalloonChange`、`OnShellChanged` の順に送り、両方が台詞を返したときは `OnShellChanged` の台詞を残す。【仮定 5】
@@ -146,9 +146,9 @@ ukadoc に書かれていないこと: 2 回目からの起動とゴーストの
 **Objective:** As a シェルの作者と areka の開発者, I want 読み直しでバルーンが勝手に替わらず、指定が当たらなかった理由が分かること, so that 作りかけのシェルを確かめられる
 
 #### Acceptance Criteria
-1. When 今着ているシェル自身への切り替えが頼まれたとき, the areka shall 今と同じくシェルを作り直し、バルーンは決め直さない。【仮定 7】
+1. When 今着ているシェル自身への切り替えが頼まれたとき（`\![change,shell,random]` などの結果が今のシェルだったときを含む）, the areka shall 今と同じくシェルを作り直し、バルーンは決め直さない。【仮定 7】
 2. When `\![reload,shell]`・`\![reload,descript]` かネットワーク更新の後の読み直しが行われたとき, the areka shall バルーンを決め直さない。変わった指定は、次の着替えから使う。
-3. If ある段の指定のバルーンが見つからないとき, then the areka shall 警告を指定ごとに 1 件残し（シェルかゴーストか・項目名・書かれた値を含む）、次の段へ進む。
+3. If ある段の指定のバルーンが見つからないとき, then the areka shall 警告を指定ごとに 1 件残し（段の名前か項目名と、書かれた値を含む。履歴と前回のバルーンの段も同じ）、次の段へ進む。
 4. When 着替えのバルーンが決まったとき, the areka shall シェル、決まった段、バルーンのフォルダ、替えたかどうかをログに 1 件残す。
 5. If 指定が書かれていないか値が空のとき, then the areka shall 見つからなかったという警告を残さない。
 
@@ -178,7 +178,7 @@ ukadoc に書かれていないこと: 2 回目からの起動とゴーストの
 
 | # | 決めること | 仮の答え（要件） | 理由と他の案 |
 |---|---|---|---|
-| 1 | シェルの `descript.txt` の `balloon`・`default.balloon.path` も読むか。同梱との順 | 読む。`default.balloon.path` → `balloon` → 同梱（1.1） | ukadoc では、どちらもシェルの標準バルーンの指定。検体の `claudia` と `emily4` が実際に書いている。同梱との順は ukadoc に無いので、ゴーストの側の今の順に揃えた。他の案は、`brief.md` のとおり同梱だけにすること |
+| 1 | シェルの `descript.txt` の `balloon`・`default.balloon.path` も読むか。同梱との順 | 読む。`default.balloon.path` → `balloon` → 同梱（1.1） | ukadoc では、どちらもシェルの標準バルーンの指定。同梱との順は ukadoc に無いので、ゴーストの側の今の順に揃えた。他の案は、`brief.md` のとおり同梱だけにすること |
 | 2 | 推奨バルーンを順に入れるか | 入れる。警告は出さない（2.1・4.1） | `brief.md` は範囲の外としている。しかし入れないと、推奨を持つゴーストで、推奨より下のはずのシェルの標準バルーンが勝つ。読み方は標準と同じで、足すのは 1 段。他の案は、範囲の外のままにし、この食い違いを対応表に書くこと |
 | 3 | 今ある前回のバルーンの記憶を、シェルの履歴へ写すか | 写さない（3.7） | 今の記憶は起動のたびに書かれ、利用者が選んだものか見分けられない。写さないと、前の版で選んだバルーンは、次の起動では使われるが、一度着替えて戻ると標準バルーンに替わりうる。他の案は、最初の起動で前回のシェルの履歴として 1 度だけ写すこと（自動で決まったバルーンも、利用者の選択として残る） |
 | 4 | 起動とゴーストの切り替えの順 | 前回のバルーンを一番上に残し、シェルの指定はその下に足す（4.1） | ukadoc は標準を「初回起動時」のものとし、2 回目からの起動には触れない。今の利用者のバルーンが、版を上げただけで替わることも無い。ただし、記憶のあるゴーストでは、紐づくシェルを着ていても次に着替えるまで替わらない。他の案は、起動でも着替えと同じ順を使い、前回のバルーンをその下に置くこと |
