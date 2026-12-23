@@ -34,7 +34,7 @@
 | Reference0〜2 | OS の連続起動時間（hour）・見切れ・重なり。3 つのイベントで同じ | 同上 |
 | Reference3 | トークを再生できるときに 1、それ以外は 0。`OnHourTimeSignal` は「常に1」 | 同上 |
 | Reference4 | 「※SSPのみ　(OSレベルで)何も操作せず放置されている時間。秒単位。」 | 同上 |
-| 分の境目の時機 | pasta は「毎分・毎時の決まった時機に届く」ことを前提にする。`OnMinuteChange` が壁時計の 0 秒から 2 秒より外れて届くか、`OnHourTimeSignal` が正時から 60 秒より遅れて届くと、ベースウェアの仮想の時刻が動いたとみなし、時刻を読み直す台本を返す | [pasta の OnPastaClock](https://ekicyou.github.io/pasta/lua/shiori-events.html#主要イベント)・[pasta の内部設計](https://ekicyou.github.io/pasta/internals/shiori.html#処理とデータの流れ) |
+| 分の境目の時機 | pasta は「毎分・毎時の決まった時機に届く」ことを前提にする。`OnMinuteChange` が壁時計の 0 秒から 2 秒より外れて届くか、`OnHourTimeSignal` が正時の 5 秒前から 60 秒後までを外れて届くと、ベースウェアの仮想の時刻が動いたとみなし、後の `OnSecondChange` の返事で、時刻を読み直す台本を返す | [pasta の OnPastaClock](https://ekicyou.github.io/pasta/lua/shiori-events.html#主要イベント)・[pasta の内部設計](https://ekicyou.github.io/pasta/internals/shiori.html#処理とデータの流れ) |
 | あやりりすの時報 | `OnMinuteChange` で分が 0 のときに、時報と日付変更の台詞を返す。`OnHourTimeSignal` は使わない | [YAYA-shiori/yaya-dic](https://github.com/YAYA-shiori/yaya-dic) の `aya_lilith/aya_lilith.dic`（`AYL_OnMinuteChange`） |
 | pasta の時報 | `OnSecondChange` の中で自分で作る（`OnHour`）。`OnHourTimeSignal` に既定の返事は無い | [pasta の仮想ディスパッチャ](https://ekicyou.github.io/pasta/lua/shiori-events.html#仮想ディスパッチャ) |
 | 湊のランダムトーク | `OnMinuteChange` を受けるたびに、Reference3 が 1 のときだけ判定する | [湊のランダムトーク](https://mizuki-yura.github.io/minato/talk/random.html) |
@@ -43,10 +43,12 @@ pasta のゴーストが、時報のシーンに加えて `OnHourTimeSignal` の
 
 ### 用語
 
-- **刻み**: areka がゴーストごとに 1 秒に 1 回行う、時刻のイベントの判定。
-- **時計**: 利用者の PC の現地時刻。
+- **刻み**: areka がゴーストごとに 1 秒に 1 回行う、時刻のイベントの判定。判定に使うのは、刻みを処理した時の時計である。起動や SHIORI の返事を待つ間に刻みが溜まっても、飛び越した分は 4.1 の決まりで 1 回にまとまる。
+- **時計**: 利用者の PC の現地時刻。分と「時」は日付を含めて比べる（今日の 10 時と明日の 10 時は別の「時」である）。
+- **扱い済みの時刻**: それまでの刻みで判定に使った時計のうち、最も進んだ時刻。4.5 で起点を置き直したら、そこから数え直す。
 - **トークを再生できる**: 今の `OnSecondChange` が Reference3 を 1 にする状態。台詞の再生中と、選択肢の答えを待つ間は「できない」。
 - **正時の待ち**: 正時を迎えたがトークを再生できないので、`OnHourTimeSignal` をまだ送っていない状態。
+- **切り替え**: `OnSecondChange` を今止めている、ゴーストの切り替えと読み直し。シェルやバルーンの切り替えでは、2 つのイベントも `OnSecondChange` と同じに扱う。
 - **3 つのイベント**: `OnSecondChange`・`OnMinuteChange`・`OnHourTimeSignal`。
 
 ### 仮の答え（SSP で測って確かめる）
@@ -59,7 +61,7 @@ pasta のゴーストが、時報のシーンに加えて `OnHourTimeSignal` の
 | M2 | 分の境目が時計の 0 秒か、起動から 60 秒ごとか | 時計の分が変わったとき | pasta の許容幅（±2 秒） |
 | M3 | スリープや時計の変更で分・正時を飛び越したとき | 分は 1 回だけ送る。正時は、着いた時刻の分が 0 のときだけ送る | 正典の「?時0分0秒近く」 |
 | M4 | 正時の待ちが長引いて次の正時や 1 時間後を迎えたとき | その正時と同じ「時」の間だけ待つ。次の正時を迎えたら新しい方の 1 回だけを送る | areka の案。古い時報を後から鳴らさない |
-| M5 | Reference4 の書き方と、スリープの間を数えるか | 1 秒未満を切り捨てた 10 進の整数。OS が答えた値をそのまま使う | SSP の実際の要求の写しに `Reference4: 64` がある（`crates/areka-shiori-client/src/shiori2_tests.rs:87`） |
+| M5 | Reference4 の書き方と、スリープの間を数えるか | 1 秒未満を切り捨てた 10 進の整数。OS が答えた最後の入力の時刻と今の時刻の差をそのまま使い、スリープの分を足し引きしない | SSP の実際の要求の写しに `Reference4: 64` がある（`crates/areka-shiori-client/src/shiori2_tests.rs:87`） |
 
 ## Boundary Context
 
@@ -91,7 +93,7 @@ pasta のゴーストが、時報のシーンに加えて `OnHourTimeSignal` の
 
 #### Acceptance Criteria
 
-1. When 刻みで時計の分が前の刻みから変わっていた, the areka shall そのゴーストの SHIORI へ `OnMinuteChange` を 1 回送る。ただし 4.4 の場合を除く【仮 M2】
+1. When 刻みで時計の分が、扱い済みの時刻の分より進んでいた, the areka shall そのゴーストの SHIORI へ `OnMinuteChange` を 1 回送る【仮 M2】
 2. While トークを再生できる, the areka shall `OnMinuteChange` を GET で送り、Reference3 を `1` にする
 3. While トークを再生できない, the areka shall `OnMinuteChange` を NOTIFY で送り、Reference3 を `0` にし、返事の台本を使わない
 4. The areka shall ゴーストの起動の後、時刻のイベントを送れるようになった最初の刻みでは `OnMinuteChange` も `OnHourTimeSignal` も送らず、次に分が変わるのを待つ
@@ -102,13 +104,13 @@ pasta のゴーストが、時報のシーンに加えて `OnHourTimeSignal` の
 
 #### Acceptance Criteria
 
-1. When 刻みで時計の分が変わり、新しい分が 0 である, while トークを再生できる, the areka shall `OnHourTimeSignal` を GET で 1 回送る
-2. When 刻みで時計の分が変わり、新しい分が 0 である, while トークを再生できない, the areka shall `OnHourTimeSignal` を送らずに正時の待ちに入る
-3. When 正時の待ちの間に、トークを再生できる刻みが来た, the areka shall `OnHourTimeSignal` を GET で 1 回送り、待ちを終える
+1. While トークを再生できる, when 1.1 か 4.5 で `OnMinuteChange` を送る刻みの時計の分が 0 である, the areka shall `OnHourTimeSignal` を GET で 1 回送る
+2. While トークを再生できない, when 1.1 か 4.5 で `OnMinuteChange` を送る刻みの時計の分が 0 である, the areka shall `OnHourTimeSignal` を送らずに正時の待ちに入る
+3. When 正時の待ちの間に、トークを再生できる刻みが来て、時計が待ち始めた正時より前でない, the areka shall `OnHourTimeSignal` を GET で 1 回送り、待ちを終える
 4. The areka shall `OnHourTimeSignal` の Reference3 を常に `1` にする
 5. When 待った後に送る, the areka shall Reference0 と Reference4 に、正時の値でなく送る時の値を入れる
 6. If 正時の待ちの間に次の正時を迎えた, then the areka shall 古い待ちを捨て、新しい正時の分だけを 1 回送る【仮 M4】
-7. If 正時の待ちの間に、時計の「時」が待ち始めた正時と違う値になり、新しい正時も迎えていない（例: 10 時の待ちのままスリープし、12 時 20 分に復帰した）, then the areka shall 待ちを捨てる【仮 M4】
+7. If 正時の待ちの間に、時計の「時」が待ち始めた正時と違う値になり、新しい正時も迎えておらず、4.4 の場合でもない（例: 10 時の待ちのままスリープし、12 時 20 分に復帰した）, then the areka shall 待ちを捨てる【仮 M4】
 
 ### Requirement 3: 重なったときの順と、返事の扱い
 
@@ -118,7 +120,7 @@ pasta のゴーストが、時報のシーンに加えて `OnHourTimeSignal` の
 
 1. When 1 つの刻みで 2 つ以上のイベントを送る, the areka shall `OnHourTimeSignal`・`OnMinuteChange`・`OnSecondChange` の順に送る【仮 M1】
 2. When 1 つの刻みで 2 つ以上のイベントを送る, the areka shall 前のイベントの返事を受けてから次のイベントを送る
-3. If 先のイベントの返事の台本が再生を始めた, then the areka shall 同じ刻みの後のイベントを、トークを再生できないときの形（NOTIFY・Reference3＝0）で送る【仮 M1】
+3. If 先のイベントの GET に SHIORI が台本を返した（隠れているゴーストで再生の順番を待つ場合を含む）, then the areka shall 同じ刻みの後のイベントを、トークを再生できないときの形（NOTIFY・Reference3＝0）で送る【仮 M1】
 4. When SHIORI が `OnMinuteChange` か `OnHourTimeSignal` の GET に台本を返した, the areka shall `OnSecondChange` の返事と同じ決まりで再生する
 5. If SHIORI が台本を返さなかった, then the areka shall 今の表情・窓の位置・バルーンを変えない
 6. The areka shall `OnMinuteChange` と `OnHourTimeSignal` の返事で、再生中の台詞を止めず、置き換えない
@@ -130,11 +132,11 @@ pasta のゴーストが、時報のシーンに加えて `OnHourTimeSignal` の
 
 #### Acceptance Criteria
 
-1. If 時計が 2 分以上進んでいた（スリープからの復帰・時計の変更など）, then the areka shall 飛び越した分の数によらず `OnMinuteChange` を 1 回だけ送る【仮 M3】
+1. If 時計の分が、扱い済みの時刻の分より 2 分以上進んでいた（スリープからの復帰・時計の変更など）, then the areka shall 飛び越した分の数によらず `OnMinuteChange` を 1 回だけ送る【仮 M3】
 2. If 時計が正時を飛び越し、着いた時刻の分が 0 でない, then the areka shall 飛び越した正時の `OnHourTimeSignal` を送らない【仮 M3】
 3. If 時計が正時を飛び越し、着いた時刻の分が 0 である, then the areka shall 着いた正時の `OnHourTimeSignal` を 1 回だけ、要件 2 の決まりで送る【仮 M3】
-4. If 時計が 1 分未満だけ戻った（自動の時計合わせなど）, then the areka shall 戻る前に扱った分と正時を送り直さず、正時の待ちも捨てない
-5. If 時計が 1 分以上戻った, then the areka shall 戻った先の時刻を新しい起点にし、その刻みを含めて 1.1 と 2.1 の決まりで判定する
+4. If 時計が、扱い済みの時刻より 1 分未満だけ前に戻った（自動の時計合わせなど）, then the areka shall 戻る前に扱った分と正時を送り直さず、正時の待ちも捨てない
+5. If 時計が、扱い済みの時刻より 1 分以上前に戻った, then the areka shall 正時の待ちを捨て、戻った先の時刻を扱い済みの時刻に置き直し、その刻みで `OnMinuteChange` を 1 回送る（分が 0 なら要件 2 の決まりで `OnHourTimeSignal` も送る）
 
 ### Requirement 5: Reference4 とほかの Reference
 
@@ -142,9 +144,9 @@ pasta のゴーストが、時報のシーンに加えて `OnHourTimeSignal` の
 
 #### Acceptance Criteria
 
-1. The areka shall 3 つのイベントの Reference4 に、OS の全体で最後に入力があってからの秒数を、1 秒未満を切り捨てた 10 進の整数で入れる【仮 M5】
+1. The areka shall 3 つのイベントの Reference4 に、利用者がログオンしているセッションで最後に入力があってからの秒数を、1 秒未満を切り捨てた 10 進の整数で入れる【仮 M5】
 2. The areka shall GET でも NOTIFY でも Reference4 を載せる
-3. The areka shall 3 つのイベントの Reference0〜2 に、同じ決まりで作った値を入れる
+3. The areka shall 3 つのイベントの Reference0〜2 に、同じ決まりで作った値を入れる。1 つの刻みでは放置の時間を 1 回だけ読み、その刻みで送るイベントの Reference4 を同じ値にする
 4. If 放置の時間を OS から読めない, then the areka shall その回の Reference4 を載せず（`0` で代えない）、Reference0〜3 を載せてイベントを送る
 5. The areka shall 最後の入力からの時間だけを読み、どのキーやボタンが使われたかを読み取らない
 
@@ -160,7 +162,7 @@ pasta のゴーストが、時報のシーンに加えて `OnHourTimeSignal` の
 4. While 起動・終了・切り替えの途中で `OnSecondChange` を送らない, the areka shall 2 つのイベントも送らず、その間に変わった分を後から送らない
 5. While 終了か切り替えが台詞の終わりを待っている, the areka shall `OnHourTimeSignal` を送らず、台詞が終わったら終了か切り替えを先に進める
 6. When ゴーストが終了するか、別のゴーストに切り替わった, the areka shall 正時の待ちを捨て、次のゴーストへ引き継がない
-7. If 切り替えが取りやめになり、時計の「時」がまだ待ち始めた正時と同じである, then the areka shall 正時の待ちを続ける
+7. If 切り替えが取りやめになり、2.6・2.7・4.5 で待ちを捨てる場合に当たらない, then the areka shall 正時の待ちを続ける
 8. If 選択肢の時間切れを扱ったために、ある刻みで `OnSecondChange` を送らなかった, then the areka shall その刻みで変わった分と迎えた正時を、次の刻みで扱う
 
 ### Requirement 7: 記録
@@ -169,9 +171,9 @@ pasta のゴーストが、時報のシーンに加えて `OnHourTimeSignal` の
 
 #### Acceptance Criteria
 
-1. When 正時の待ちに入った・待った後に送った・待ちを捨てた, the areka shall 正時の時刻と、捨てたときは理由を、詳しい記録（debug）に残す
+1. When 正時の待ちに入った・待った後に送った・待ちを捨てた（終了・切り替えで捨てた場合を含む）, the areka shall 正時の時刻と、捨てたときは理由を、詳しい記録（debug）に残す
 2. If 正時を飛び越して `OnHourTimeSignal` を送らなかった, then the areka shall 前の刻みと今の刻みの時刻を、詳しい記録（debug）に残す
-3. When 放置の時間を読めなくなった, the areka shall 警告（warn）を 1 回だけ残し、読めるようになるまで刻みごとにくり返さない
+3. When 放置の時間を読めなくなった, the areka shall 警告（warn）をゴーストごとに 1 回だけ残し、読めるようになるまでくり返さない。読めるようになった後にまた読めなくなったら、もう 1 回残す
 4. The areka shall 台本が返らない `OnMinuteChange` と `OnHourTimeSignal` のために、ふだんの記録（info 以上）を増やさない
 
 ### Requirement 8: 測り・テスト・台帳
@@ -194,11 +196,10 @@ pasta のゴーストが、時報のシーンに加えて `OnHourTimeSignal` の
 
 | 番号 | 論点 | 仮の決め | 要件 |
 | --- | --- | --- | --- |
-| 1 | 重なったときの順 | 時報 → 分 → 秒 | 3.1・3.3 |
+| 1 | 重なったときの順 | 時報 → 分 → 秒。先のイベントに台本が返ったら、後のイベントは NOTIFY にする | 3.1・3.3 |
 | 2 | 「1 分ごと」の数え方 | 時計の分が変わったとき | 1.1 |
-| 3 | 飛び越した正時 | 着いた時刻の分が 0 のときだけ送る | 4.1〜4.3 |
+| 3 | 時計が飛んだとき | 進んだときは、着いた時刻の分が 0 のときだけ時報を送る。戻ったときは、1 分未満なら送り直さず、1 分以上なら新しい時刻から数え直す | 4.1〜4.5 |
 | 4 | 正時の待ちの期限 | 同じ「時」の間（長いと 1 時間近く遅れて鳴る） | 2.6・2.7 |
-| 5 | 隠れているゴーストへの時報 | 送る。複数のゴーストが時報を返すと、順番待ちで遅れて次々に鳴る。表示中のゴーストだけに絞る案もある | 6.2・6.3 |
-| 6 | 放置の秒数を読めないとき | Reference4 を載せない。空の文字列や `0` にする案もある | 5.4 |
-| 7 | 時計が戻ったとき | 1 分を境に、送り直さないか、新しい起点にするかを分ける | 4.4・4.5 |
-| 8 | pasta で時報が 2 回鳴る書き方 | 防がない | （Introduction） |
+| 5 | 隠れているゴーストへの時報 | 送る | 6.2・6.3 |
+| 6 | 放置の秒数を読めないとき | Reference4 を載せず、警告を 1 回残す | 5.4・7.3 |
+| 7 | pasta で時報が 2 回鳴る書き方 | 防がない | （Introduction） |
