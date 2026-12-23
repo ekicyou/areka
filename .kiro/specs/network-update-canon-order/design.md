@@ -2,7 +2,7 @@
 
 > 2026-12-23・ブランチ `claude/festive-babbage-yo7thv`（`main` `23fc674` の上）で、requirements.md（10 要件・議題 20 件は確定）と research.md（1〜12 節）を入力に書いた。コードは定義の名前（関数・型＋ファイル）で指す。
 > クラウド（Linux）でコードを読んで書いた。組み立てとテストは走らせていない（Windows でしか動かない・要件 8.11）。「足りる」「通る」は、読んだ上での見込みである。確かめていない点は末尾の「確かめていないこと」に挙げた。
-> research.md が設計へ持ち越した件の答えは「持ち越し項目への答え」に、設計の討議で決める件は「Open Questions」にまとめた。
+> research.md が設計へ持ち越した件の答えは「持ち越し項目への答え」に、設計の討議（2026-12-23）で決めた件は「討議で確定した決め」にまとめた。
 
 ## Overview
 
@@ -26,7 +26,7 @@
 
 - 更新のオプション（`checkonly` ほか）と `OnUpdateCheck*`、`other_homeurl_override`（`update-check-options`）。
 - `recommended.balloon`・`recommended.balloon.path` を読むこと、早送りキー、利用者が更新を途中でやめる操作（要件 6.4・6.5・6.7）。
-- kanade の運行の変更。台詞の切れ目の口（`KanadeMsg::AwaitTalkGap`）を今の形のまま使う。見張りが 1 つだけである制限は残る（Open Questions 2）。
+- kanade の運行の変更。台詞の切れ目の口（`KanadeMsg::AwaitTalkGap`）を今の形のまま使う。見張りが 1 つだけである制限は残る（討議 6）。
 - 取得の途中で通信を打ち切る口。エンジンは、取得 1 件が戻った後でだけ止まる。
 - 台本の `\![reload,…]` と MCP の `reload` の振る舞いの変更、同じシェル・バルーンを使うほかのゴーストの読み直し。
 
@@ -35,7 +35,7 @@
 ### This Spec Owns
 
 - 更新の手続きの順: 対象の順、待つ所、対象ごとの締め、読み直しを頼む時機、総括の 2 段、自動更新の枝、4 つ目の対象（`crates/areka/src/update/`）。
-- エンジンの 2 つの口: MD5 の取り直しと、観測者の答えで止まる口（`crates/areka-update/`）。確かめる前の失敗の記録の水準を呼び手が選ぶ欄も足す（要件 9.10 のため。Open Questions 4）。
+- エンジンの 2 つの口: MD5 の取り直しと、観測者の答えで止まる口（`crates/areka-update/`）。確かめる前の失敗の記録の水準を呼び手が選ぶ欄も足す（要件 9.10 のため。討議 7）。
 - 更新が頼む読み直しの入口と、その終わりを更新の窓口へ知らせる口（`crates/areka-session/src/reload/update_entry.rs`・`body_systems.rs`）。
 - 自動更新の設定 2 項目、始める判断、待ちの列、確かめた日時の記憶（鍵 3 つ）。
 - 紐づくバルーンを解く関数（起動の鎖の段 3・4 を切り出して共有する）。
@@ -60,7 +60,7 @@
 ### Revalidation Triggers
 
 - `areka_update::run` の観測者の型、`Progress`・`UpdateOutcome` の変種が変わるとき: `update-check-options` が `checkonly`（差分で止める）・`testonly`（置き換えの前で止める）に同じ口を使う。
-- `BodySystems` の口（`on_update_reload_end`・`on_boot_talk_ended`・`update_blocks`）と、`reload::ReloadOrigin`・`ReloadStage` が変わるとき: `shell-companion-balloon`・`mcp-reload` の後続。
+- `BodySystems` の口（`on_update_reload_end`・`on_boot_talk_ended`・`update_refuses_switch`・`update_yield`）と、`reload::ReloadOrigin`・`ReloadStage` が変わるとき: `shell-companion-balloon`・`mcp-reload` の後続。
 - kanade の台詞の切れ目の口の約束（見張りは 1 つ・印なしの依頼は切れ目で `Reached`）が変わるとき: 待ちの終わり方の写し（`GapEnd`）を見直す。
 - 起動の鎖 `resolve_balloon` の段 3・4 が変わるとき: 紐づくバルーンの決め方が一緒に変わる（`recommended.*` を読む仕様は、切り出した関数の先頭に段を足す）。
 - 記憶の鍵 `areka.update.*` の名前と値の形が変わるとき。
@@ -115,7 +115,7 @@ graph TB
 - 選んだ形: 口（ports）で外を切った直列の手続き。待ちも読み直しも「口を呼んで答えを待つ」1 行として手続きに現れる。
 - 境界: 手続き（順を決める・純粋に近い）／本物の口（kanade・窓口・エンジン・記憶に触れる）／窓口（UI スレッドの状態）／session の読み直し（窓と実行系を組み直す）の 4 つに分ける。
 - 保つ形: 窓口は `World` の NonSend に 1 つ、背景スレッドは 1 本、終了は門 `WorkGate` が待つ、記録は構造化の欄（`event = …`）で残す。
-- 新しい部品の理由: 待ちと読み直しの往復は背景スレッドが UI の完了を待つ初めての形なので、返信端つきの頼み（`DeskAsk::ReloadGhost`・`ReloadSkin`）を足す。自動更新は、UI と背景スレッドが同じ瞬間に「取りやめる」「始める」を決めうるので、1 つの原子的な掛け金 `ProbeLatch` で決める。
+- 新しい部品の理由: 待ちと読み直しの往復は背景スレッドが UI の完了を待つ初めての形なので、返信端つきの頼み（`DeskAsk::ReloadGhost`・`ReloadSkin`）を足す。自動更新は、UI と背景スレッドが同じ瞬間に「取りやめる」「始める」を決めうるので、1 つの原子的な掛け金 `ProbeLatch` で決める。起動の台詞の終わりは UI 側の候補の列が待ち、背景スレッドを塞がない（討議 3）。
 - steering との整合: 1 ファイル 1,000 行の目安、`areka-session` は本体を引かない約束、`unsafe` を足さない、記録の水準は `logging.md` の表に従う。
 
 **依存の向き**（`crates/areka/src/update/` の中。番号の小さい層は、大きい層を引かない）:
@@ -165,7 +165,7 @@ crates/areka/src/update/
 ├── resolve.rs              # 新規: 対象の解決（desk.rs から移す・World を読む）
 ├── probe.rs                # 新規: ProbeLatch（確かめている／始めた／取りやめた）
 ├── auto_due.rs             # 新規: 純粋。間隔の判定・始めるかの判定・日時の読み書きの形・時計の型
-├── auto.rs                 # 新規: 自動更新の候補の列・始める条件・起動の台詞の終わりの受け口
+├── auto.rs                 # 新規: 自動更新の候補の列・始める条件・起動の台詞の終わりの受け口・台詞の切れ目の待ち
 ├── readonly_refusal.rs     # 変更: 総括の 2 段（返事を覗いて続きを送る）
 ├── seat_gone.rs            # 変更: 候補の列・読み直しの返信待ち・断りの続きも捨てる
 └── update_cue.rs           # 変更なし（並べ替えは target_spec.rs の 1 か所）
@@ -184,9 +184,10 @@ crates/areka-session/src/
 ├── ghost_switch_notice.rs  # 変更: on_switch_end の呼び出しをやめる・BootTalkEnded を本体へ知らせる
 ├── ghost_session.rs        # 変更: GhostSession に起動の区分 BootClass
 ├── ghost_session_runtime.rs# 変更: shiori の読み直しで区分を Reread にする
-├── shell_balloon_switch.rs # 変更: 入口の問いを update_blocks へ（1 行）
-├── ghost_switch_entry.rs   # 変更: 入口の問いを update_blocks へ（1 行）
+├── shell_balloon_switch.rs # 変更: 今の位置の問いを update_refuses_switch へ・受理を決めた所で update_yield
+├── ghost_switch_entry.rs   # 変更: 同上（台本からの切替は、受理を決めた所で update_yield だけを呼ぶ）
 ├── ghost_swap/mod.rs       # 変更: 席で進んでいる操作の問いを公開する
+├── ghost_swap/director.rs  # 変更: 番の交代の問いを update_refuses_switch へ・交代を決めた所で update_yield
 ├── boot_resolve.rs         # 変更: 鎖の段 3・4 を関数 declared_balloon へ切り出す
 └── boot_linked_balloon.rs  # 新規: 紐づくバルーンを解く公開の関数
 
@@ -203,7 +204,7 @@ doc/COMPAT_ARCHITECTURE.md・doc/settings-map.md・doc/ukadoc-coverage/ledger/sh
 - `crates/areka/src/update/procedure.rs` — 後送りの列（`UpdateTail` を積む所）と、読み直しを最後に 1 回頼む枝を消す。口の型は `ports.rs` へ移す。
 - `crates/areka/src/update/desk.rs` — `reload`・`send_tail`・`drop_tail`・`on_switch_end`・`abandon_reload`・`reload_folder` と欄 `after_switch` を消す（`desk_reload.rs` が置き換える）。`Here`・`resolve_targets`・`resolve` は `resolve.rs` へ、`target`・`skip` は `target_spec.rs` へ移す。
 - `crates/areka/src/update/mod.rs` — `SummaryKind` を `UpdateOrder` から外す（総括は常に 2 形）。`UpdateOrder::ghost_folder` を消す（切替先は読み直しの窓口が席から組む）。`UpdateTail` は `refs::progress_events` の戻り値の型として残す。
-- `crates/areka-session/src/body_systems.rs` — `on_switch_end: fn(&mut World, bool)` を消し、`on_update_reload_end`・`on_boot_talk_ended`・`update_blocks` を足す（`NO_BODY` と `main.rs` の `BODY_SYSTEMS` も合わせる）。
+- `crates/areka-session/src/body_systems.rs` — `on_switch_end: fn(&mut World, bool)` を消し、`on_update_reload_end`・`on_boot_talk_ended`・`update_refuses_switch`・`update_yield` を足す（`NO_BODY` と `main.rs` の `BODY_SYSTEMS` も合わせる）。
 
 ### 組み立ての順（タスクの段）
 
@@ -213,17 +214,17 @@ doc/COMPAT_ARCHITECTURE.md・doc/settings-map.md・doc/ukadoc-coverage/ledger/sh
 |---|---|---|---|---|
 | 1 | エンジン: 取り直し・止める口・`CommitBegin`・`Stopped`・記録の水準・偽の取得口。呼び手は型に合わせるだけにする（`worker.rs` の呼び出し、`refs.rs` の `progress_events`・`complete_refs` と `procedure.rs` の `run_target` の網羅の `match`、`areka-update/src/lib.rs` の文書の例） | `crates/areka-update/`・`update/{worker, refs, procedure}.rs` | なし | 4〜5 |
 | 2 | 記憶の鍵 3 つ・設定の値の持ち主・ページ「更新」 | `areka-sylphya`・`areka-session/alert.rs`・`areka/src/settings/` | なし | 3〜4 |
-| 3 | session: 更新の読み直しの入口・終わりの知らせ・`BodySystems` の新しい口（足すだけ。終わりの知らせと起動の台詞の終わりの口は、本体の側で段 7・9 まで何もしない関数に結ぶ。切替の入口が聞く口は、足した時点で今の問い `update::desk::is_busy` と同じ答えを返す関数に結び、段 9 まで振る舞いを変えない。`on_switch_end` は段 7 で消す）・起動の区分・紐づくバルーンの関数・操作の問い。`body_systems_tests.rs` の口を数える判定は、この段で合わせる | `crates/areka-session/`・`main.rs` の口の束 | 2（`main.rs`） | 5〜6 |
+| 3 | session: 更新の読み直しの入口・終わりの知らせ・`BodySystems` の新しい口（足すだけ。終わりの知らせと起動の台詞の終わりの口は、本体の側で段 7・9 まで何もしない関数に結ぶ。切替の入口が今の位置で聞く口 `update_refuses_switch` は、足した時点で今の問い `update::desk::is_busy` と同じ答えを返す関数に結ぶ。受理を決めた所で聞く口 `update_yield` は、いつも「通してよい」を返す関数に結ぶ。どちらも段 9 まで振る舞いを変えない。`on_switch_end` は段 7 で消す）・起動の区分・紐づくバルーンの関数・操作の問い。`body_systems_tests.rs` の口を数える判定は、この段で合わせる | `crates/areka-session/`・`main.rs` の口の束 | 2（`main.rs`） | 5〜6 |
 | 4 | 置き場の整理（振る舞いを変えない）: 口の型を `ports.rs` へ、本物の口を `worker_ports.rs` へ、対象の解決を `resolve.rs`・`target_spec.rs` へ移す | `update/{ports, procedure, worker, worker_ports, desk, resolve, target_spec}.rs` | 1 | 2〜3 |
 | 5 | 待つ所: 口 `wait_gap`・`OnUpdateReady` の後と照合の結果の後の待ち・その場で送る締めの後の待ち・門の書く段を置き換えの直前へ・終了とゴーストが居なくなる場合（読み直しをまたぐ締めの後の待ちは段 7） | `update/{ports, target_run, procedure, worker_ports}.rs` | 1・4 | 4〜5 |
 | 6 | 対象の順（ゴースト → シェル → バルーン）・読み取りだけの断りの 2 段 | `update/{target_spec, resolve, mod, readonly_refusal, desk}.rs` | 4 | 2〜3 |
 | 7 | 対象ごとの締めと読み直し・総括の 2 段: 返信端つきの頼み・依頼の番号・`desk_reload.rs`・後送りの列と `on_switch_end` を消す | `update/{mod, target_run, procedure, refs, worker, worker_ports, desk, desk_reload, seat_gone}.rs`・`areka-session/src/body_systems.rs` | 3・5 | 6〜7 |
 | 8 | 紐づくバルーン（4 つ目の対象） | `update/{procedure, worker_ports, target_spec, resolve}.rs` | 3・7 | 2〜3 |
-| 9 | 自動更新: `ProbeLatch`・判定・候補の列・段 `AutoProbing`・手続きの枝・日時の書き | `update/{probe, auto_due, auto, desk, mod, target_run, procedure, worker_ports}.rs` | 2・3・7・8 | 6〜8 |
+| 9 | 自動更新: `ProbeLatch`・判定・候補の列（台詞の切れ目の待ち）・段 `AutoProbing`・手続きの枝・確かめの走行と写しの時機・日時の書き・切替の入口と交代モードの口の結び替え | `update/{probe, auto_due, auto, desk, mod, target_run, procedure, worker_ports}.rs`・`main.rs` の口の束 | 2・3・7・8 | 7〜10 |
 | 10 | 文書・台帳・説明・設定の地図（部品 Docs の節のとおり） | `doc/`・`dist/` | 5〜9 | 2 |
 | 11 | 実機の 1 周（要件 8.10 の 7 項目） | 記録だけ | 10 | 1 |
 
-合わせて 37〜47 タスクになる。research.md の見込み（29〜40）より多いのは、`desk.rs` と `worker.rs` を分ける段 4 と、段ごとに組み立てを通すための手直しを数えたためである。
+合わせて 38〜49 タスクになる。research.md の見込み（29〜40）より多いのは、`desk.rs` と `worker.rs` を分ける段 4、段ごとに組み立てを通すための手直し、討議 4 の「確かめの走行」を数えたためである。
 
 ## System Flows
 
@@ -266,7 +267,7 @@ sequenceDiagram
 
 - **待つ所は 3 種だけ**である: ⑴ `OnUpdateReady` の後 ⑵ 照合の結果の後（最後のファイルでは、これが置き換えの前の待ちを兼ねる） ⑶ 締めの後。ほかの所では待たない（要件 2.8）。
 - **待ちは毎回 kanade に尋ねる**。直前のイベントに台本が返ったかは見ない。`OnUpdateBegin` の台詞が再生中のまま `OnUpdateReady` に返事が無い場合も、正典どおり待つためである。再生中の台詞が無ければ、kanade はすぐ `Reached` を返す（決まった長さの待ちは足さない・要件 2.3）。
-- **門の「書く段」に入るのは `CommitBegin` の時だけ**である。取得と待ちの間は書く段の外に居るので、終了は待たされない。
+- **門の「書く段」に入るのは `CommitBegin` の時だけ**である。取得と待ちの間は書く段の外に居るので、終了は待たされない（討議 1）。
 - **読み直した後のゴーストへは、定常に入ってから送る**。読み直しの窓口は、切替先が定常に入った時に終わりを知らせる。kanade は定常でないとイベントを捨てるので、これより前には送らない（要件 3.11）。
 
 ### Flow 2: 待ちの終わり方と、その後の進み方
@@ -275,8 +276,11 @@ sequenceDiagram
 |---|---|---|
 | `TalkGap::Reached` | `Reached` | 先へ進む。置き換わった台詞の終わり・利用者の中断・台詞なしは、どれもこの答えになる（要件 2.3〜2.5） |
 | 返信端の脱落で、門は閉じていない | `Unwatched` | 見張りを別の依頼に取られたか、kanade が止まった。先へ進み、この要求の残りでは待たない。kanade が止まっていれば、次に送る時に「閉じた」が返る |
-| `TalkGap::Left`（切替・終了の保留・定常でない）で、門は閉じていない。または送出端が切れている | `GhostGone` | 以後のイベントを送らない。その対象はファイルの上で最後まで進め、残りの対象・総括・読み直しをしない（要件 2.12） |
-| 門が閉じている（アプリか Windows の終了） | `Closing` | 観測者が `Proceed::Stop` を返す。エンジンは作業場所を片付けて `Stopped` で戻る。イベントを送らない（要件 2.11） |
+| `TalkGap::Left` の理由が切替（`GapLeft::GhostChange`）か定常でない（`NotSteady`）で、門は閉じていない。または送出端が切れている | `GhostGone` | 以後のイベントを送らない。その対象はファイルの上で最後まで進め、残りの対象・総括・読み直しをしない（要件 2.12） |
+| 門が閉じている（アプリか Windows の終了）。または `TalkGap::Left` の理由が終了（`GapLeft::Closing`。メニューの「終了」・席を閉じる操作で、kanade が終了の保留に入った） | `Closing` | 観測者が `Proceed::Stop` を返す。エンジンは作業場所を片付けて `Stopped` で戻る。イベントを送らない（要件 2.11） |
+
+- メニューの「終了」では、門が閉じるより先に kanade が終了の保留に入る（門が閉じるのは、OS のセッションの終了と、メッセージループを抜けた後だけである）。そこで、kanade の答えが終了なら門と同じに扱う。口は「終了を見た」を覚え、以後の観測者の答えを `Stop` にする（討議 1）。
+- イベントの送信が「閉じた」で返った場合は、終了か切替かを見分けられない。この場合は今のとおり `GhostGone` の道に入り、次の待つ所か門で終了が分かれば止まる。
 
 ### Flow 3: 窓口の段
 
@@ -290,13 +294,14 @@ stateDiagram-v2
     AwaitingExec --> Idle: OrderDone
     AutoProbing --> Running: Engaged
     AutoProbing --> Idle: OrderDone
-    AutoProbing --> Idle: cancelled by a manual request
+    AutoProbing --> Idle: cancelled by an accepted switch or manual order
     Running --> Idle: OrderDone
 ```
 
-- `AutoProbing` は、自動更新が起動の台詞の終わりを待ち、`OnUpdateProcessExec` を送り、差分を確かめている間である。この間に切替か手の更新が求められたら、窓口は `ProbeLatch::cancel` を試み、成功すれば求めを受ける（要件 9.20）。背景スレッドが先に `ProbeLatch::engage` に成功していれば `Running` と同じに断る（要件 9.21）。
-- 切替の入口は `World` を書き換えられないので、入口が取りやめた場合、段は `OrderDone` が届くまで `AutoProbing` のまま残る。掛け金が取りやめ済みの間、`is_busy` は偽を返す。
-- 取りやめた依頼の背景スレッドは、取得 1 件が戻った時に掛け金を見て、何も送らずに終わる。その後に届く `OrderDone` は、依頼の番号が今の依頼と違うので窓口が読み捨てる。
+- `AutoProbing` は、自動更新が `OnUpdateProcessExec` を送り、差分を確かめている間である。起動の台詞の終わりは、依頼を背景スレッドへ渡す前に候補の列が待つので、この段に入っていない（討議 3）。
+- この間に切替・番の交代・手の更新が受け付けられたら、窓口は `ProbeLatch::cancel` を試みる。成功すれば、その場で段を `Idle` に戻し、依頼の番号を進めて、求めを通す（要件 9.20）。背景スレッドが先に `ProbeLatch::engage` に成功していれば、`Running` と同じに断る（要件 9.21）。
+- 取りやめるのは、受け付けると決まった求めだけである。ほかの理由で断られる切替では取りやめない。どの席の切替でも取りやめる（今の「更新中は断る」が全席に掛かるため）。台本からのゴースト切替は、`Running` の間は今のとおり止めないが、`AutoProbing` の間は取りやめる（討議 2）。
+- 取りやめた依頼の背景スレッドは、取得 1 件が戻った時に掛け金を見て、何も送らずに終わる。その後に届く `OrderDone` は、依頼の番号が今の依頼と違うので窓口が読み捨てる。取りやめた直後に受けた手の更新は、この取得 1 件が戻るまで始まらない（最長で取得の時間切れ。取得を打ち切る口は足さない）。
 - `Idle` へ戻るたびに、預かった手の要求（`held`）→ 自動更新の候補の列、の順に次を始める。
 
 ### Flow 4: 自動更新を始めるまで
@@ -314,11 +319,15 @@ flowchart TD
     H -- no --> X2[drop with a record]
     H -- yes --> U{interval elapsed}
     U -- no --> X2
-    U -- yes --> S[start the auto order]
+    U -- yes --> G[ask the talk gap and poll the reply]
+    G -- reached --> S[start the auto order]
+    G -- watcher taken --> Q
+    G -- ghost left --> X2
 ```
 
 - 「seat free」は、その席で台詞の終わりを待つ操作（ゴースト切替・読み直し・シェルとバルーンの切替・呼び出し）が進んでいないことである。台詞の切れ目の見張りを、ほかの操作から奪わないために見る。交代モードが入のときは、表示中の席の候補だけを始める。
-- 始めた依頼は、背景スレッドが最初に台詞の切れ目を待つ（要件 9.4 の「再生中の台詞を持たなくなった時」）。その後に `OnUpdateProcessExec`（`auto`）を送る。
+- 条件がそろった候補は、候補の列が印なしの `KanadeMsg::AwaitTalkGap` を席の kanade へ頼み、返信の受け手を毎 tick 覗く（先例は `homeurl` の照会の `peek_homeurl`）。`Reached`（要件 9.4 の「再生中の台詞を持たなくなった時」）で依頼を背景スレッドへ渡し、背景スレッドはすぐ `OnUpdateProcessExec`（`auto`）を送る。見張りを取られたら候補を列に残し、条件がそろった時にもう一度頼む。切替・終了で答えが `Left` なら捨てる。
+- 台詞を待つ間、窓口の段は `Idle` のままである。手の更新も切替も、取りやめ無しでそのまま受けられる（討議 3）。
 
 ## Requirements Traceability
 
@@ -333,8 +342,8 @@ flowchart TD
 | 2.7 | 締めの後も待つ | TargetRun | 待つ所 ⑶ | 1 |
 | 2.8 | ほかの所では待たない | TargetRun | 待つ所の表 | 1 |
 | 2.9 | 待ちの間も UI を止めない | WorkerPorts | 背景スレッドで待つ | — |
-| 2.10 | 更新中の今の扱いを保つ | UpdateDesk | `is_busy`・`blocks_switch` | 3 |
-| 2.11 | 待ちの途中の終了 | EngineRetryStop・WorkerPorts | `Proceed::Stop`・`UpdateOutcome::Stopped`・門 | 2 |
+| 2.10 | 更新中の今の扱いを保つ | UpdateDesk | `is_busy`・`refuses_switch` | 3 |
+| 2.11 | 待ちの途中の終了（門・kanade の終了の答え） | EngineRetryStop・WorkerPorts | `Proceed::Stop`・`UpdateOutcome::Stopped`・門・`GapLeft::Closing` | 2 |
 | 2.12 | 待ちの途中でゴーストが居なくなる | TargetRun | `GapEnd::GhostGone` | 2 |
 | 3.1, 3.9, 3.13 | 対象ごとに締める・`none` と失敗はその場で・締めは 1 件 | TargetRun | 締めの表 | 1 |
 | 3.2, 3.3 | ゴースト → シェル → バルーン・`updateother` は書かれた順 | TargetResolve | `canonical_kinds` | — |
@@ -377,7 +386,8 @@ flowchart TD
 | 9.14 | 確かめた日時 | WorkerPorts・AutoDue | `note_checked`・`write_checked` | — |
 | 9.15, 9.18 | 重なったら待つ・途中で居なくなる | AutoQueue・UpdateDesk | 候補の列 | 3・4 |
 | 9.16, 9.17, 9.19 | 読み取りだけ・画面を出さない・更新先が無い | AutoQueue | 始める条件 | 4 |
-| 9.20, 9.21 | 確かめている間は取りやめる・始めた後は断る | ProbeLatch・UpdateDesk | `engage`・`cancel` | 3 |
+| 9.20, 9.21 | 確かめている間は取りやめる・始めた後は断る | ProbeLatch・UpdateDesk・BodyPorts | `engage`・`cancel`・`update_yield` | 3 |
+| 9.22 | 差分が在ると分かるまで写さない | TargetRun・EngineRetryStop | 確かめの走行・`UpdatePorts::needs_copy` | — |
 | 10.1, 10.10 | 紐づくバルーンの決め方・起動の決め方は変えない | LinkedBalloon | `linked_balloon_for_ghost` | — |
 | 10.2, 10.3 | 3 つを全部対象にする要求だけ | TargetResolve | `UpdateOrder::linked` | — |
 | 10.4, 10.5, 10.6 | 今のバルーンと同じなら足さない・当たらなければ飛ばす・ゴーストの後で解く | OrderProcedure・WorkerPorts | `UpdatePorts::linked_balloon` | — |
@@ -400,7 +410,7 @@ flowchart TD
 | AutoDue | 純粋 | 間隔の判定と日時の形 | 9.4・9.14 | — | Service |
 | AutoQueue | UI | 候補の列と始める条件 | 9.2・9.4〜9.6・9.15〜9.19・7.11 | UpdateDesk（P0）・AutoUpdateSettings（P0） | State |
 | ReloadUpdateEntry | `areka-session` | 更新が頼む読み直しの入口と終わりの知らせ | 3.5・3.6・3.7・3.20・5.1〜5.5 | `reload.rs`（P0） | Service |
-| BodyPorts | `areka-session` | 本体へ向かう口 3 つ | 3.11・9.4・9.20 | — | Service |
+| BodyPorts | `areka-session` | 本体へ向かう口 4 つ | 3.11・9.4・9.20・9.21 | — | Service |
 | BootClass | `areka-session` | 起動の区分（起こした／読み直した） | 9.5 | `BootOrigin`（P0） | State |
 | LinkedBalloon | `areka-session` | 紐づくバルーンを解く | 10.1・10.10・6.4 | `boot_resolve`（P0） | Service |
 | AutoUpdateSettings | 設定 | 2 項目の値の持ち主 | 9.1〜9.3 | `Kvs`（P0） | State |
@@ -421,6 +431,7 @@ flowchart TD
 - 取り直すたびに `warn!` を 1 件残す（更新先・ファイル名・何回目か・定義の MD5・落とした MD5）。
 - 観測者の答えが `Proceed::Stop` なら、作業場所を片付け、`info!` を 1 件残して `UpdateOutcome::Stopped` で戻る。`error!` は出さない。止まれるのは、置き換えを始める前の進捗（`ManifestFetched`・`DiffDecided`・`DownloadBegin`・`Md5Compared`・`CommitBegin`）だけである。`Committed`・`Deleted` の答えは読まない。
 - 置き換えの直前に `Progress::CommitBegin` を 1 回渡す。呼び手は、ここで門の書く段へ入る。
+- `DiffDecided` を渡すまで、対象のフォルダにも作業場所にも何も書かない（今の作りのまま。作業場所を作るのは `DiffDecided` の後である）。自動更新の「確かめの走行」がこれに依るので、テストで固定する（討議 4）。
 - `UpdateRequest::early_failure` が `Warn` のとき、差分が決まる前の段（入口・定義ファイル・差分）の失敗を `error!` でなく `warn!` で残す。既定は `Error`（今のまま）。
 
 **Contracts**: Service [x]
@@ -467,7 +478,7 @@ pub enum UpdateOutcome {
 **Implementation Notes**
 - Integration: 呼び手は `worker_ports.rs` の 1 か所とエンジンのテストである。テストの呼び出しは、観測者が `Proceed::Continue` を返す形と、`UpdateRequest` の新しい欄に合わせて書き換える（消さない）。
 - Validation: `testkit.rs` の `FakeFetch` に `serve_seq(url, answers)` を足す。同じ URL が呼ばれるたびに次の答えを返し、最後の答えをくり返す。
-- Risks: 公開面の変更は、完了 `areka-P0-update-engine` の持ち場に及ぶ。要件の Boundary Context は「取り直しと、待つ所で止まれるようにすることだけ」と書いており、記録の水準の欄はこれを 1 つ超える（Open Questions 4）。
+- Risks: 公開面の変更は、完了 `areka-P0-update-engine` の持ち場に及ぶ。要件の Boundary Context は「取り直しと、待つ所で止まれるようにすることだけ」と書いており、記録の水準の欄はこれを 1 つ超えるので、討議 7 で要件の文に足した。
 
 ### 手続き（`crates/areka/src/update/`）
 
@@ -504,6 +515,8 @@ pub(crate) trait UpdatePorts {
     fn reload_skin(&self, kind: TargetKind, dir: &Path) -> ReloadAnswer;
     fn standard_started(&self);
     fn prepare_target(&self, _target: &mut TargetSpec) {}
+    /// 書ける置き場へ写す必要が在る対象か（自動更新が、確かめの走行を先に回すかを決める）。
+    fn needs_copy(&self, _target: &TargetSpec) -> bool { false }
     fn shell_changed(&self, _dir: &Path) {}
     /// ゴーストに紐づくバルーンを、今のファイルから解く（当たらなければ None）。
     fn linked_balloon(&self, _ghost_dir: &Path) -> Option<TargetSpec> { None }
@@ -541,11 +554,11 @@ pub(crate) enum ReloadAnswer {
 | Requirements | 3.10, 3.19, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 6.8, 7.3, 9.7, 9.12, 9.13, 9.14, 10.4, 10.5, 10.6 |
 
 **Responsibilities & Constraints**
-1. 自動更新だけ: 最初に `wait_gap` で起動の台詞の終わりを待つ。`Reached` でなければ、何も送らずに終わる。
-2. 理由が `Script` でなければ `OnUpdateProcessExec`（Reference0＝理由）を送る。台本が返れば標準の手続きへ進まない。自動更新では、このとき確かめた時刻を控えて書く。
-3. `standard_started` → リソースの照会 1 回（今のまま）。
-4. 対象の列を順に扱う。対象ごとに `prepare_target` → TargetRun。`prepare_target` は、前の対象で依頼をやめた後は呼ばない（今の順を保つ）。
-5. `order.linked` が真なら、列を回し終えた後に `linked_balloon` で 4 つ目の対象を解く。解いた物を `prepare_target` に通し、フォルダが今のバルーンの対象（`prepare_target` を通した後）と同じなら足さない。エイリアス由来なら飛ばす（イベント 0 件）。更新先が無ければ、ほかの対象と同じに飛ばす。
+1. 理由が `Script` でなければ `OnUpdateProcessExec`（Reference0＝理由）を送る。台本が返れば標準の手続きへ進まない。自動更新では、このとき確かめた時刻を控えて書く。自動更新の依頼は、候補の列が起動の台詞の終わりを待ってから渡すので、手続きは最初に待たない。
+2. `standard_started` → リソースの照会 1 回（今のまま）。
+3. 対象の列を順に扱う。手で行う更新は、対象ごとに `prepare_target` → TargetRun。`prepare_target` は、前の対象で依頼をやめた後は呼ばない（今の順を保つ）。
+4. 自動更新は、`prepare_target` を TargetRun に任せる。TargetRun は、差分が在ると分かった対象だけを写す（要件 9.22・下の「確かめの走行」）。
+5. `order.linked` が真なら、列を回し終えた後に `linked_balloon` で 4 つ目の対象を解く。解いた物を `prepare_target` に通し、フォルダが今のバルーンの対象（`prepare_target` を通した後）と同じなら足さない。自動更新では写さずに比べる（写しの計画が答える写し先のフォルダどうしで比べる）。エイリアス由来なら飛ばす（イベント 0 件）。更新先が無ければ、ほかの対象と同じに飛ばす。
 6. 総括: `summary_refs`（`ResultEx` の形）が空なら送らない。空でなければ `OnUpdateResultEx` を送り、応えが「返事なし」のときだけ `OnUpdateResult` を送る。総括の前の待ちは、最後の締めの後の待ち（TargetRun）が兼ねる。
 7. 自動更新で、どの対象も始まりを送らず、取りやめられてもいなければ、控えた時刻を最後に書く。
 
@@ -564,7 +577,7 @@ pub(crate) struct OrderEnd {
 }
 pub(crate) enum SummarySent { ExAnswered, ExThenResult }
 pub(crate) enum OrderStop {
-    ExecAnswered, NoResources, GhostGone, GhostLost, Closing, ProbeCancelled, BootTalkNotReached,
+    ExecAnswered, NoResources, GhostGone, GhostLost, Closing, ProbeCancelled,
 }
 ```
 - Postconditions: `stop` が `Some` なら、総括は送っていない（要件 4.6）。`ends` の `Skipped`・`Silent`・`Abandoned` は総括に載らない。
@@ -578,8 +591,9 @@ pub(crate) enum OrderStop {
 
 **Responsibilities & Constraints**
 - **始まり**: 手で行う更新は、今のとおりエンジンの前に始まりを送る。自動更新は始まりを送らずにエンジンを回し、観測者が `DiffDecided`（1 件以上）を受けた時に `engage` → `write_checked` → 始まり → `OnUpdateReady` の順に送る。`engage` が偽なら `Stop` を返す。始まりを送れなかった（「閉じた」が返った）ときも `Stop` を返す。
+- **確かめの走行（自動更新で、写す必要が在る対象だけ）**: `needs_copy` が真の対象は、まず元のフォルダでエンジンを回し、`DiffDecided` で必ず `Stop` を返す（エンジンはここまで何も書かない）。差分が 0 件・失敗・取りやめなら、写さずに `Silent` で終える。差分が 1 件以上なら `engage` → `write_checked` → `prepare_target`（写す）の順に進み、写した先でエンジンを最初から回す。始まりと `OnUpdateReady` は、この 2 回目の走行の `DiffDecided` で送る（2 件の間にネットワークの取得を挟まない・要件 9.8）。2 回目の走行で差分が 0 件に変わっていたら、何も送らず `Silent` で終える。定義ファイルの取得は 1 回増える。
 - **観測者**: 進捗をイベントへ写して送り（`refs::progress_events`・今のまま）、`OnUpdateReady` の後と照合の結果の後で `wait_gap` を呼ぶ。自動更新は、`TargetCtx::stamps` が真の対象の `ManifestFetched` で `note_checked` を呼ぶ。真にするのは、ゴーストの対象と、ゴーストの対象が定義ファイルを取りに行かない要求（更新先が無い・エイリアス由来・対象に無い）の残りの対象である（要件 9.14）。始まりを送る前の進捗では、`cancelled` が真なら `Stop` を返す。
-- **待ちの答え**: Flow 2 の表のとおりに進む。`Unwatched` を受けたら、要求の残りでは `wait_gap` を呼ばない（旗は要求 1 件の間だけ持つ）。
+- **待ちの答え**: Flow 2 の表のとおりに進む。`Unwatched` を受けたら、要求の残りでは `wait_gap` を呼ばない（旗は要求 1 件の間だけ持つ）。`Closing` を受けたら、口が「終了を見た」を覚え、以後の観測者の答えは `Stop` になる。
 - **締め**: 下の表で 1 件だけ決める。締めを送ったら `wait_gap` を呼ぶ（要件 2.7）。
 
 | エンジンの結果 | 対象 | すること | `TargetEnd` |
@@ -628,9 +642,10 @@ pub(crate) struct TargetOutcome { pub end: TargetEnd, pub stop: Option<OrderStop
 | Requirements | 2.2, 2.9, 2.11, 3.10, 3.11, 9.14, 10.6, 10.9 |
 
 **Responsibilities & Constraints**
-- `wait_gap`: 門が閉じていれば `Closing`。印なしの `KanadeMsg::AwaitTalkGap` を送り、時間切れなしで答えを待つ。答えの写しは Flow 2 の表のとおりである。待つ所ごとに `info!(update_wait)` を 1 件残す。
-- `run_engine`: 門に名前を置き（`WorkGate::begin`）、取得口を作り、エンジンを回す。観測者を包み、⑴ 門が閉じていれば `Stop` を返す ⑵ `CommitBegin` で `WorkGate::enter_write` を呼び、入れなければ `Stop` を返す。エンジンが戻ったら `leave_write`・`end` を呼ぶ。待ちと取得の間は書く段の外に居る。
+- `wait_gap`: 門が閉じていれば `Closing`。印なしの `KanadeMsg::AwaitTalkGap` を送り、時間切れなしで答えを待つ。答えの写しは Flow 2 の表のとおりである。kanade の答えが終了（`GapLeft::Closing`）なら `Closing` を返し、「終了を見た」を口に覚える。待つ所ごとに記録 `update_wait` を 1 件残す（水準は Monitoring の表）。
+- `run_engine`: 門に名前を置き（`WorkGate::begin`）、取得口を作り、エンジンを回す。観測者を包み、⑴ 門が閉じているか、口が「終了を見た」を覚えていれば `Stop` を返す ⑵ `CommitBegin` で `WorkGate::enter_write` を呼び、入れなければ `Stop` を返す。エンジンが戻ったら `leave_write`・`end` を呼ぶ。待ちと取得の間は書く段の外に居る。
 - `reload_ghost`・`reload_skin`: 返信端つきの頼みを窓口へ送り、答えを待つ。`DeskReload::Done` に新しい送出端が付いていれば、口の送出端を入れ替える。返信端が落ちたら、門が閉じていれば `Closing`、そうでなければ `Lost`。
+- `needs_copy`: 写しの計画（`plan_copy`）が「写す」かを答える（何も書かない）。
 - `linked_balloon`: `areka_session::boot_linked_balloon::linked_balloon_for_ghost` と `target_spec::target` で `TargetSpec` を組む（ファイルを読むだけ）。
 - `note_checked`・`write_checked`: 仕事に渡された時計で時刻を控え、仕事に渡された `Kvs` で Ghost の層へ書く。書くのは、ゴーストを読み直す前だけである（`engage` の直後か、始まりを 1 件も送らなかった要求の最後）。
 
@@ -682,10 +697,11 @@ pub(crate) enum DeskReload {
 **State Management**
 - 段 `Stage { Idle, AwaitingExec, AutoProbing, Running }`（Flow 3）。欄 `order: Option<OrderId>`（今の依頼）・`probe: Option<Arc<ProbeLatch>>`・`clock: Clock`（本番は `SystemTime::now`・テストは差し替える）を足す。欄 `after_switch` は消す。
 - 頼みは番号を見て捌く。今の依頼と違う番号の `Started`・`Engaged`・`OrderDone`・読み直しの頼みは読み捨てる（読み直しの頼みは返信端を落とす）。`WorkerPanicked` だけは番号によらず、送出端を捨てて `Idle` へ戻す。
-- `is_busy(&World) -> bool`: 段が `Idle` でなく、かつ「`AutoProbing` で掛け金が取りやめ済み」でない。MCP の読み直しと交代モードの進行役が使う（今の口 `update_busy`）。
-- `blocks_switch(&World) -> bool`: 段が `AutoProbing` なら `ProbeLatch::cancel` を試み、取りやめられたら偽を返して `info!(auto_update_cancelled)` を残す。ほかは `is_busy` と同じ。シェル・バルーンの切替の入口と、メニューからのゴースト切替の入口が使う（新しい口 `update_blocks`）。
+- `is_busy(&World) -> bool`: 段が `Idle` でない。MCP の読み直しが使う（今の口 `update_busy`。`AutoProbing` の間も、今のとおり断る）。
+- `refuses_switch(&World) -> bool`: 段が `AwaitingExec` か `Running` なら真。`AutoProbing` は偽（確かめている間は断らない）。シェル・バルーンの切替の入口、メニューからのゴースト切替の入口、交代モードの進行役が、今の位置（今の断りの順）で聞く（口 `update_refuses_switch`）。
+- `yield_to(&mut World, GhostSeatId) -> bool`: 入口が受理を決めた所（ほかの断りの判定の後）で呼ぶ（口 `update_yield`）。段が `AutoProbing` なら `ProbeLatch::cancel` を試みる。取りやめられたら、段を `Idle` に戻し、依頼の番号を進め、`info!(auto_update_cancelled)` を残して真（通してよい）を返す。背景スレッドが先に始めていたら偽を返し、入口は `Updating` で断る。段が `Idle` なら真。席は記録に残すだけで、どの席でも取りやめる。台本からのゴースト切替の入口は、答えによらず通す（`Running` の間も今のとおり止めない）。
 - 受付 `judge`: 段が `AutoProbing` なら同じく取りやめを試みる。成功したら段を `Idle` に戻し、番号を進めてから手の要求を受ける。失敗したら（始めた後）`executing` で断る。
-- `can_update`（メニューの灰色）: 段が `Idle` か、`AutoProbing` で掛け金がまだ「確かめている」のときに選べる。確かめている間に選ばれたら、受付が自動更新を取りやめて受ける。ほかの条件（終了の途中でない・更新先が在る）は今のままである。
+- `can_update`（メニューの灰色）: 段が `Idle` か `AutoProbing` のときに選べる。確かめている間に選ばれたら、受付が自動更新を取りやめて受ける。ほかの条件（終了の途中でない・更新先が在る）は今のままである。
 
 ##### Service Interface
 ```rust
@@ -789,12 +805,12 @@ pub(crate) fn poll(world: &mut World);
 
 /// 純粋: 集めた事実から、待つ・捨てる・始めるを決める（`auto_due.rs`）。
 pub(crate) fn decide(facts: &AutoFacts) -> AutoStep;
-pub(crate) enum AutoStep { Wait(&'static str), Drop(&'static str), Start }
+pub(crate) enum AutoStep { Wait(&'static str), Drop(&'static str), AskGap, Start }
 ```
 - 候補の列 `AutoQueue` は `World` の NonSend に 1 つ置き、`auto.rs` が持つ。候補（席とゴーストのフォルダ）は、設定が入で、読み取りだけの起動でないときだけ列に積む。同じ席は 1 つだけ持つ。
 - `poll` は `World` から事実 `AutoFacts`（段・席の様子・設定・前回の日時・今の時刻）を集め、`decide` の答えに従う。判定の分かれ目は `decide` に集め、時計と記憶を差し替えたテストは `World` を使わずに書ける。
 - 先頭を始める条件: 窓口の段が `Idle`／預かった手の要求が無い／席が在り、席のゴーストが候補と同じ／設定が今も入／席で台詞の終わりを待つ操作が進んでいない（`ghost_swap::seat_operation` が `None`）／交代モードが入なら表示中の席である（`ghost_swap::displayed_seat`）／席の `homeurl` の照会の返事が届いている。条件がそろうまで候補は列に残り、再確認の起床を頼む（先例は交代モードの進行役の `BLOCKED_RECHECK`）。
-- そろった後の判定: 席の 3 つのどれにも更新先が無ければ捨てる（要件 9.19）。席の記憶から前回の日時を読み、`is_due` が偽なら捨てる。真なら、メニューと同じ対象・理由 `Auto` の依頼を作って背景スレッドへ渡す。手の要求の受付（`judge`）は通さないので、読み取りだけの断りの総括と `executing` の `OnUpdateFailure` は送られない。
+- そろった後の判定: 席の 3 つのどれにも更新先が無ければ捨てる（要件 9.19）。席の記憶から前回の日時を読み、`is_due` が偽なら捨てる。真なら、席の kanade へ台詞の切れ目を頼み、`Reached` を受けてから、メニューと同じ対象・理由 `Auto` の依頼を作って背景スレッドへ渡す（Flow 4）。切れ目を待つ候補は 1 つだけで、返信の受け手は候補の列が持つ。手の要求の受付（`judge`）は通さないので、読み取りだけの断りの総括と `executing` の `OnUpdateFailure` は送られない。
 - 捨てる・待つ・始めるのどれでも記録を残す（Monitoring の表）。席が降りた・終了が始まったら、列から外す。
 
 ### session（`crates/areka-session/`）
@@ -848,11 +864,15 @@ pub struct BodySystems {
     pub on_update_reload_end: fn(&mut World, GhostSeatId, ReloadEnd),
     /// 起こした（読み直しでない）ゴーストが起動の台詞を終えた。
     pub on_boot_talk_ended: fn(&mut World, GhostSeatId),
-    /// 切替の入口が聞く: 更新が切替を止めるか（自動更新が確かめている間なら、取りやめて偽）。
-    pub update_blocks: fn(&World) -> bool,
-    // update_busy はそのまま（MCP の読み直し・交代モードの進行役）。
+    /// 切替と番の交代の入口が、今の位置で聞く: 更新が切替を断るか（自動更新が確かめている間は偽）。
+    pub update_refuses_switch: fn(&World) -> bool,
+    /// 切替と番の交代の入口が、受理を決めた所で聞く: 通してよいか。
+    /// 自動更新が確かめている間なら取りやめて真。始めた後なら偽（入口は `Updating` で断る）。
+    pub update_yield: fn(&mut World, GhostSeatId) -> bool,
+    // update_busy はそのまま（MCP の読み直し）。
 }
 ```
+- 今の断りの順（更新中の断りは、文脈・候補の判定より前）を保つために、問いを 2 つに分ける。`Running` の間の断りは今の位置のままで、取りやめは受理が決まった求めにだけ掛かる。
 - 席を運ばない口 `on_switch_end` をやめるので、別の席の切替の終わりで更新の窓口が動くことは無くなる。
 
 #### BootClass（`ghost_session.rs`・`ghost_session_runtime.rs`・`ghost_switch_notice.rs`）
@@ -915,7 +935,7 @@ pub struct LinkedBalloon { pub dir: PathBuf, pub folder: String }
 
 ### 記憶の鍵（3 つ足す）
 
-| 鍵（案） | 層 | 値 | 既定 | 書き手 |
+| 鍵 | 層 | 値 | 既定 | 書き手 |
 |---|---|---|---|---|
 | `areka.update.auto` | App | `true`／`false` | `false` | 設定の窓 |
 | `areka.update.intervaldays` | App | 1〜9999999999 の整数の字 | `7` | 設定の窓 |
@@ -947,26 +967,26 @@ pub struct LinkedBalloon { pub dir: PathBuf, pub folder: String }
 | 起きること | 応え |
 |---|---|
 | MD5 が合わない（上限まで） | `OnUpdate.OnMD5CompareFailure` を 3 回 → `OnUpdateFailure`（`md5 miss`・ファイル名）。対象のフォルダは元のまま |
-| 待ちの途中で終了 | エンジンを止め、何も送らない。書く段に入っていないので、終了は待たされない |
-| 待ちの途中でゴーストが居なくなる | イベントを落とし、その対象をファイルの上で最後まで進め、残りをやめる |
+| 待ちの途中で終了（アプリ・Windows の終了、メニューの「終了」、席を閉じる） | エンジンを止め、何も送らない。書く段に入っていないので、終了は待たされない |
+| 待ちの途中で、別のゴーストへ切り替わる | イベントを落とし、その対象をファイルの上で最後まで進め、残りをやめる |
 | 見張りを取られる | `warn!` を 1 件残し、要求の残りでは待たない |
 | ゴーストの読み直しを始められない | 今のゴーストへ `OnUpdateComplete`（`changed`）を送って続ける。`warn!` を 1 件 |
 | ゴーストを起こせない（既定へ戻した） | 残りと総括をやめる。`warn!` を 1 件。既定のゴーストへは何も送らない |
 | シェル・バルーンを組めない | 今の表示を保ち、`OnUpdateOtherComplete`（`changed`）を送る。`error!` は読み直しの窓口が 1 件残す |
-| 自動更新の途中で切替・手の更新を求められる | 始まりを送る前なら取りやめる。送った後なら断る |
+| 自動更新の途中で切替・番の交代・手の更新が受け付けられる | 始まりを送る前なら取りやめる。送った後なら断る（台本からのゴースト切替は、送った後も今のとおり通す） |
 | 背景スレッドが倒れる | 今のとおり窓口が `Idle` へ戻し、次の依頼で起こし直す。背景スレッドの受け箱に残った依頼は失われる |
 
 ### Monitoring
 
 | 記録（`event`） | 水準 | いつ | 主な欄 |
 |---|---|---|---|
-| `update_wait` | info | 待つ所ごと | `after`（直前のイベント名）・`end`（`reached`／`unwatched`／`ghost_gone`／`closing`）・`scripted`（前の待ちの後に台本が返ったか） |
+| `update_wait` | info（台詞を待った所と、答えが `reached` でない所）／debug（台詞が無く、すぐ進んだ所） | 待つ所ごと | `after`（直前のイベント名）・`end`（`reached`／`unwatched`／`ghost_gone`／`closing`）・`scripted`（前の待ちの後に台本が返ったか） |
 | `[areka_update] md5 retry` | warn | 取り直すたび | `homeurl`・`file`・`retry`（何回目）・`expected`・`actual` |
 | `update_reload_requested`／`update_reload_end` | info（`Kept`・`Lost` は warn） | 対象ごとの読み直しの始まりと結果 | `seat`・`kind`・`dir`・`end`・`reason` |
 | `update_summary` | info | 総括 | `sent`・`stage`（`ex_answered`／`ex_then_result`） |
 | `auto_update_started`／`auto_update_skipped`／`auto_update_waiting`／`auto_update_cancelled`／`auto_update_silent`／`auto_update_checked` | info | 自動更新の始め・始めなかった理由・待ち・取りやめ・何も送らなかった・日時を書いた | `seat`・`ghost`・`reason`・`for`・`at` |
 
-- 置き換わった・利用者が中断した・最後まで流れた、の区別は、kanade の今の記録（`talk_done_*`・`talk_gap_reached` ほか）に残る。更新の側の記録は、上の 4 つの終わり方までを残す（Open Questions 1）。
+- 置き換わった・利用者が中断した・最後まで流れた、の区別は、kanade の今の記録（`talk_done_*`・`talk_gap_reached` ほか）に残る。更新の側の記録は、上の 4 つの終わり方までを残す（討議 5・要件 7.1）。台詞が無くすぐ進んだ待ちを `debug!` にするのは、ファイルの多い更新で `info!` が記録の履歴を押し出さないためである。
 - 記録の無い分かれ目を作らない: 締めの表の行、Flow 2 の表の行、自動更新の条件のそれぞれに、記録が 1 つ対応する。
 
 ## Testing Strategy
@@ -975,24 +995,24 @@ pub struct LinkedBalloon { pub dir: PathBuf, pub folder: String }
 
 ### エンジン（`crates/areka-update/src/`）
 - `retry_tests.rs`（新）: 1 回目が不一致・2 回目が一致で `Updated` になり、進捗に同じ `DownloadBegin`（同じ `index`・`total`）が 2 回並ぶ。3 回とも不一致で `Md5Mismatch` になり、残りのファイルの取得が 0 件で、対象のフォルダが元のままである。回数が次のファイルへ持ち越されない。取得の失敗は取り直さない（要件 8.5・1.1〜1.8）。
-- `stop_tests.rs`（新）: 5 つの進捗のそれぞれで `Stop` を返すと `Stopped` が返り、対象のフォルダが元のままで、作業場所が残らない。`Committed` で `Stop` を返しても最後まで進む。`early_failure` が `Warn` のとき、定義ファイルの取得の失敗が `error!` を 0 件にする。
+- `stop_tests.rs`（新）: 5 つの進捗のそれぞれで `Stop` を返すと `Stopped` が返り、対象のフォルダが元のままで、作業場所が残らない。`DiffDecided` で止めた走行は、対象のフォルダの中に何も作らない。`Committed` で `Stop` を返しても最後まで進む。`early_failure` が `Warn` のとき、定義ファイルの取得の失敗が `error!` を 0 件にする。
 - `run_tests.rs`・`run_fail_tests.rs`・`lib_tests.rs`（書き換え）: 観測者の型と `UpdateRequest` の欄に合わせる。
 
 ### 手続き（偽の口・`crates/areka/src/update/`）
 - `procedure_tests.rs`（書き換え）: 対象 1 つの 4 経路と、取り直しで合う場合の、イベントの名前・順・Reference。3 つをまとめた更新で成功・失敗・`none` が混ざる場合に、対象ごとの一連が混ざらない。`\![update,balloon+ghost]` がゴースト → バルーンの順になる（要件 8.1・3.1・3.2）。
-- `procedure_wait_tests.rs`（新）: 台本を返したイベントの後は、待ちの答えが返るまで次のイベントと置き換えが 0 件である。待つ所が 3 種だけである。`Unwatched` の後は待たない。`GhostGone` はエンジンを最後まで回し、残りをやめる。`Closing` は `Stop` を返し、以後のイベントが 0 件である（要件 8.2）。
+- `procedure_wait_tests.rs`（新）: 台本を返したイベントの後は、待ちの答えが返るまで次のイベントと置き換えが 0 件である。待つ所が 3 種だけである。`Unwatched` の後は待たない。`GhostGone` はエンジンを最後まで回し、残りをやめる。`Closing` は `Stop` を返し、以後のイベントが 0 件である（要件 8.2）。`Closing` は、門が閉じた場合と、kanade が終了を答えた場合の両方で判定する。
 - `procedure_reload_tests.rs`（書き換え）: ゴーストは読み直しの後に締めが届き、続きの宛先が新しいゴーストになる。シェル・バルーンは読み直しの後に締めを送る。使っていない物は読み直さない。`Kept`・`Lost` の進み方。写しの時機（やめた後は `prepare_target` が 0 回）（要件 8.4・8.6）。
 - `procedure_summary_tests.rs`（新）: `OnUpdateResultEx` に台本が返れば `OnUpdateResult` は 0 件、返らなければ 1 件。入口 4 つの理由と要求の形で判定する（要件 8.3）。
-- `procedure_auto_tests.rs`（新）: 差分 0 件と確かめる前の失敗でイベントが 0 件。差分が在れば始まりが `OnUpdateReady` の直前に届き、理由が `auto` である。総括に載る対象。取りやめた場合に以後が 0 件で、日時を書かない（要件 8.12 の ⑶〜⑹・⑼）。
+- `procedure_auto_tests.rs`（新）: 写す必要が在る対象は、差分 0 件・確かめる前の失敗・取りやめで `prepare_target` が 0 回で、差分が在れば確かめの走行の後に 1 回呼ばれる。差分 0 件と確かめる前の失敗でイベントが 0 件。差分が在れば始まりが `OnUpdateReady` の直前に届き、理由が `auto` である。総括に載る対象。取りやめた場合に以後が 0 件で、日時を書かない（要件 8.12 の ⑶〜⑹・⑼）。
 - `procedure_linked_tests.rs`（新）: 4 つ目として最後に更新される。今のバルーンと同じなら足さない。当たらない・更新先が無い・エイリアスなら飛ばす。3 つを全部対象にしない要求では足さない（要件 8.13）。
 - `procedure_alias_tests.rs`（書き換え）: 締めの後の待ちを足す。
 
 ### 窓口と本物の口（`World`・偽の SHIORI・`crates/areka/src/update/`）
-- `worker_path_tests.rs`・`desk_reload_tests.rs`（書き換え）: 切替の土台 `SwitchRig` の上で、読み直しの前後のゴーストのどちらへ届いたかを判定する。読み直しで `OnBoot`・`OnGhostChanged`・`OnGhostChanging`・`OnClose`・`OnShellChanging`・`OnShellChanged`・`OnBalloonChange` が 0 件で、読み直した後に面が出ている。ゴーストを起こせない場合に、既定のゴーストへ更新のイベントが 0 件である（要件 8.4・5.1〜5.5）。
+- `worker_path_tests.rs`・`desk_reload_tests.rs`（書き換え）: 切替の土台 `SwitchRig` の上で、読み直しの前後のゴーストのどちらへ届いたかを判定する。読み直しで `OnBoot`・`OnGhostChanged`・`OnGhostChanging`・`OnClose`・`OnShellChanging`・`OnShellChanged`・`OnBalloonChange` が 0 件で、読み直した後に面が出ている。ゴーストを起こせない場合に、既定のゴーストへ更新のイベントが 0 件である（要件 8.4・5.1〜5.5）。待ちの間に席へ終了の指示を送ると、対象のフォルダに書かず、以後のイベントが 0 件である（要件 2.11）。
 - `worker_tests.rs`（型に合わせる）と `worker_gate_tests.rs`（新）: 門の書く段に入るのが `CommitBegin` の時だけである。待ちの間に門を閉じると、対象のフォルダに書かない。
 - `desk_tests.rs`・`desk_seat_pair_tests.rs`（書き換え）: 段 `AutoProbing` と掛け金、依頼の番号、席が 2 つのときに別の席の切替の終わりで控えが動かない。
 - `readonly_refusal_tests.rs`（書き換え）: 2 段の判定（台本が返る／返らない）。
-- `auto_tests.rs`・`auto_due_tests.rs`・`probe_tests.rs`（新）: 設定が切なら 0 回。間隔の内は始めず、経っていれば 1 回始める（時計を差し替える）。ほかの更新が走っている間は待ち、終わったら 1 体ずつ始める。読み取りだけ・更新先なしでは始めない。掛け金は `engage` と `cancel` の片方だけが勝つ（要件 8.12 の ⑴・⑵・⑺・⑻・⑼）。
+- `auto_tests.rs`・`auto_due_tests.rs`・`probe_tests.rs`（新）: 設定が切なら 0 回。間隔の内は始めず、経っていれば 1 回始める（時計を差し替える）。ほかの更新が走っている間は待ち、終わったら 1 体ずつ始める。読み取りだけ・更新先なしでは始めない。掛け金は `engage` と `cancel` の片方だけが勝つ（要件 8.12 の ⑴・⑵・⑺・⑻・⑼）。起動の台詞が終わるまで依頼を渡さず、その間は窓口の段が `Idle` である。取りやめは、台本からのゴースト切替・別の席の切替・番の交代でも起き、ほかの理由で断られた切替では起きない。
 - `desk_resolve_tests.rs`（`resolve.rs`・`target_spec.rs` と一緒に移す）: 正典の順・`in_use` の判定・`wants_linked`。
 
 ### session（`crates/areka-session/src/`）
@@ -1010,8 +1030,8 @@ pub struct LinkedBalloon { pub dir: PathBuf, pub folder: String }
 ## Risks
 
 - **3 者の順の約束が増える**。背景スレッドが UI の読み直しを待つ形は初めてである。答えの来ない道を作らないよう、窓口が返信端を持つ所を `pending_reload` の 1 欄に絞り、席が降りた・終了・番号違いの 3 つで必ず落とす。
-- **見張りは kanade に 1 つしか無い**。更新の待ちが、呼び出し（`OnGhostCalling`）や台本の `\![reload,shiori]` の見張りを奪う場合と、奪われる場合が残る（Open Questions 2）。
-- **取りやめた自動更新の取得は打ち切れない**。取りやめた直後に受けた手の更新は、進行中の取得 1 件が戻るまで始まらない（最長で取得の時間切れ。名前の解決 10 秒・接続 15 秒・送信 30 秒・受信 60 秒）。
+- **見張りは kanade に 1 つしか無い**。更新の待ちが、呼び出し（`OnGhostCalling`）や台本の `\![reload,shiori]` の見張りを奪う場合と、奪われる場合が残る（討議 6）。奪われた `\![reload,shiori]` は、今の作りでは `reload_failed`（理由 `kanade_gone`）の `error!` を残す。理由の語が実際と合わないことを、`doc/COMPAT_ARCHITECTURE.md` §8 の制限に書く。
+- **取りやめた自動更新の取得は打ち切れない**。起動の台詞の待ちは候補の列が持つので、背景スレッドを塞ぐのは取得だけである。取りやめた直後に受けた手の更新は、進行中の取得 1 件が戻るまで始まらない（最長で取得の時間切れ。名前の解決 10 秒・接続 15 秒・送信 30 秒・受信 60 秒）。
 - **ゴーストの中の紐づくバルーン**を、ゴーストとバルーンの両方の定義ファイルが載せていると、まとめた更新のたびに交互に置き換わる（research.md 12.4 I）。実例は調べていない。手当ては足さない。
 - **areka を 2 つ起こす**と、起動の直後に同じフォルダへの自動更新が重なりうる（research.md 12.4 J）。手で行う更新でも起こりうる今の制限で、この設計は手当てを足さない。
 - **文書だけのウェーブ**なので、この設計の見込みは実装の最初の段で確かめる。外れた見込みは、タスクの Implementation Notes に書いて設計を直す。
@@ -1023,7 +1043,7 @@ research.md の 10 節「討議での振り分け」・9 節・12.9 節が設計
 | 件 | 答え |
 |---|---|
 | 10 節 4: エンジンを止める口の形 | 観測者が `Proceed` を返す（止め a）。止めたときは `UpdateOutcome::Stopped`（失敗の変種にしない）。置き換えの直前に `Progress::CommitBegin` を足す |
-| 10 節 5: 待ち方 | 待ち b（`RaiseEvent` ＋印なしの `AwaitTalkGap`）。印つきの待ちは、印の台詞の中断を終了へ結ばない kanade の特例が付き、台本の `\-` の効き方が変わるので採らない。要件 7.1 の文は Open Questions 1 |
+| 10 節 5: 待ち方 | 待ち b（`RaiseEvent` ＋印なしの `AwaitTalkGap`）。印つきの待ちは、印の台詞の中断を終了へ結ばない kanade の特例が付き、台本の `\-` の効き方が変わるので採らない。要件 7.1 の文は討議 5 で直した |
 | 10 節 6: 見張りの追い出し | 待ち直さず、要求の残りでは待たない。自動更新は、席でほかの操作が進んでいる間は始めない |
 | 10 節 9: 切替の終わりの口と席 | 席を運ばない `on_switch_end` をやめ、席と結果を運ぶ `on_update_reload_end` に替える |
 | 10 節 10: 写した直後のバルーン | 更新が書いたフォルダを読み直しへ渡し、済んだら席の決めのフォルダを替える |
@@ -1032,35 +1052,36 @@ research.md の 10 節「討議での振り分け」・9 節・12.9 節が設計
 | 9 節: 印つきの待ちの特例 | 採らないので当たらない |
 | 9 節: 追い出しと kanade の停止の見分け | 見分けない。どちらも「先へ進み、待たない」で、kanade が止まっていれば次の送信で分かる |
 | 9 節: 再生の待ちの列 | kanade は、切れ目の見張りが在る間、列の先頭を始めない（`crates/areka-kanade/src/schedule/post_settle.rs` の `start_queued`）。更新が待っている間に列へ積まれた外からの台本（SSTP・SHIORI の post）は、切れ目が `Reached` になった後で始まり、更新の次のイベントの台詞に置き換わりうる。要件 2.4 は「再生中の台詞」を待つ約束なので反しないが、`doc/COMPAT_ARCHITECTURE.md` §8 に制限として記す（設計の検証で、下書きの見込みが逆だったと分かった） |
-| 9 節: 待ちの間の門 | 書く段に入るのを置き換えの直前だけにする（Open Questions 3） |
+| 9 節: 待ちの間の門 | 書く段に入るのを置き換えの直前だけにする（討議 1） |
 | 9 節: 読み直しの後送りの状態の型 | 後送りの列をやめる。窓口が持つのは `pending_reload`（返信端 1 つ）だけ |
 | 9 節: 止める口の共用 | `checkonly` は `DiffDecided` で、`testonly` は `CommitBegin` で `Stop` を返せば済む形にした。この spec は使わない |
 | 9 節: 書き換えるテストの洗い出し | 「Testing Strategy」に挙げた |
-| 12.9: 由来を届ける道と始める時機 | 由 a の変形（`GhostSession` の区分 `BootClass`）と、`BootTalkEnded` の後に背景スレッドが切れ目を待つ形（時 b）。`BootTalkEnded` が届かない起動では始めない |
+| 12.9: 由来を届ける道と始める時機 | 由 a の変形（`GhostSession` の区分 `BootClass`）と、`BootTalkEnded` の後に候補の列が切れ目を待つ形（討議 3）。`BootTalkEnded` が届かない起動では始めない |
 | 12.9: 日時の置き場・書く道・値の形・時計 | Ghost の層の鍵（記 a）・背景スレッドが `Kvs` で書く・UNIX 秒・24 時間 × 日数・窓口の欄 `clock` で差し替える |
 | 12.9: 待ちの列 | 自動更新だけの列（列 a）。手の要求が先。捨てる条件は AutoQueue に挙げた |
 | 12.9: 始まりを持つ形 | 手続きで持つ（始 a）。止める口と同じ観測者の答えを使う |
-| 12.9: 確かめる前の失敗の記録 | エンジンに記録の水準の欄を足す（Open Questions 4） |
+| 12.9: 確かめる前の失敗の記録 | エンジンに記録の水準の欄を足す（討議 7） |
 | 12.9: 更新先が無いゴースト | 始める前に、メニューと同じ見極めで捨てる。`homeurl` の照会の返事を待ってから見る |
 | 12.9: 紐づくバルーンの解き方と場所 | 鎖の段 3・4 を切り出す（紐 b）。背景スレッドで解く |
 | 12.9: エイリアスに当たったとき | 紐づくバルーンは飛ばす。自動更新は、どの対象も何も送らない |
 | 12.9: 設定を変えたとき | 待っている候補は始める時に判定し直す。走っている自動更新は止めない |
 | 12.9 の調べ物（交代モード・2 つの areka・ゴーストの中のバルーン） | 交代モードは表示中の席だけ始める形にした（確かめていないこと 3）。残りの 2 つは Risks に挙げ、手当てを足さない |
 
-## Open Questions
+## 討議で確定した決め（2026-12-23）
 
-設計の討議で決める件である。それぞれに、この下書きが置いた仮の決めを添える。
+設計の討議で、開発者が 9 件を推奨案のとおりに承認した。下書きの Open Questions 10 件と、設計の検証（`design-validation.md`）の重大な指摘 3 件は、すべてこの表に入っている。未決の件は無い。
 
-1. **待ちの終わり方の記録（要件 7.1）**。仮の決め: 更新の側の記録は `reached`・`unwatched`・`ghost_gone`・`closing` の 4 つと、台本が返ったかを残す。「最後まで・置き換わった・利用者が中断した」の区別は kanade の記録に任せる。要件 7.1 は 6 つの終わり方を挙げるので、文を直すか、印つきの待ち（台本の `\-` の効き方が変わる）へ替えるかを決める。
-2. **見張りが 1 つである制限**。仮の決め: kanade を変えない。更新の待ちが見張りを取られたら、その要求の残りでは待たない。手で行う更新を始めた時に、その席で呼び出しや `\![reload,shiori]` が見張りを持っていると、更新がそれを奪う（今のシェルの切替と同じ制限）。印なしの見張りを何本も持てるように kanade を直す仕様を、別に起こすかを決める。
-3. **門の書く段を置き換えの直前だけにする**。仮の決め: 取得と待ちの間は書く段の外に居る。今は取得の間に終了すると最大 3 秒待つが、待たずに終わるようになる（作業場所の残りは次の走行が消す）。置き換えの間の 3 秒は今のままである。
-4. **エンジンの記録の水準の欄**。仮の決め: `UpdateRequest::early_failure` を足し、自動更新の確かめる前の失敗を `warn!` にする。要件の Boundary Context は、エンジンで変えるのを「取り直しと、待つ所で止まれるようにすることだけ」と書いている。この 1 文に記録の水準を足すかを決める。
-5. **自動更新の取りやめの細部（要件 9.20・9.14）**。仮の決め: ⑴ 取りやめより前に送った `OnUpdateProcessExec`（`auto`）は取り消せないので、「0 件」は取りやめた後のイベントを指すと読む。⑵ 確かめた日時は、定義ファイルを取得した時に控え、取りやめられなくなった時（最初の始まりの直前）か、取りやめずに終えた時に書く。取りやめた要求は日時を書かないので、次に起こしたときにもう一度確かめる。
-6. **取りやめた後の手の更新の遅れ**。仮の決め: 進行中の取得 1 件が戻るまで待つ（最長で取得の時間切れ）。取得を打ち切る口は足さない。
-7. **交代モード**。仮の決め: 自動更新は表示中の席の候補だけを始める。番でない席の候補は、番が来るまで列で待つ。
-8. **`BootTalkEnded` が届かない起動**。仮の決め: 起動の台詞の途中で切替に入り、切替が中止された起動では、自動更新を始めない（kanade がこの知らせを送らない）。次に起こしたときに確かめる。
-9. **重なった語と鍵の名前**。仮の決め: `\![update,ghost+ghost]` のように重なった語は、今のとおり重ねて扱う（並べ替えるだけ）。記憶の鍵は `areka.update.auto`・`areka.update.intervaldays`・`areka.update.checkedat` とする。
-10. **規模と着地の単位**。見込みは 37〜47 タスクである。自動更新（段 2・9）と紐づくバルーン（段 8）は、ほかの段から切り離せる。仮の決め: 1 本の spec・1 本の PR のまま、「組み立ての順」の段で進める。段 1〜3 を先に並べて進める。
+| 討議 | 決めたこと | 出どころ | 書いた所 |
+|---|---|---|---|
+| 1 終了するときの扱い | kanade が「終了に入った」と答えたら、門が閉じた場合と同じにエンジンを止める。切替で居なくなった場合だけ、今のとおり最後まで進める。門の書く段は置き換えの直前だけにする（取得の間の終了は、最大 3 秒を待たずに終わる） | 検証の指摘 1・Open Questions 3 | Flow 2・WorkerPorts・Error Handling・要件 2.11・2.12 |
+| 2 自動更新の取りやめのつなぎ方 | 切替を受けると決めた所で取りやめる。問いを 2 つの口（`update_refuses_switch`・`update_yield`）に分ける。台本からのゴースト切替と交代モードの番の交代でも取りやめる。どの席の切替でも取りやめる。断られた切替では取りやめない | 検証の指摘 2・Open Questions 7 | Flow 3・UpdateDesk・BodyPorts・要件 9.20 |
+| 3 起動の台詞の終わりを誰が待つか | UI 側の候補の列が待ち、台詞が終わってから背景スレッドへ渡す。待つ間、窓口の段は `Idle` である | Open Questions 6 | Flow 4・AutoQueue・OrderProcedure |
+| 4 自動更新の写しの時機 | 差分が在ると分かった対象だけを写す。写す必要が在る対象は、元のフォルダで確かめの走行を先に回す | 検証の論点 5 | TargetRun・EngineRetryStop・要件 9.22・6.8 |
+| 5 待ちの記録 | 終わり方は 4 つ（進んだ・見張りを取られた・居なくなった・終了）と、台本が返ったかを残す。台詞を待った所は `info!`、すぐ進んだ所は `debug!` | Open Questions 1・検証の論点 9 | Monitoring・要件 7.1 |
+| 6 見張りが 1 つである制限 | kanade を変えない。制限として `doc/COMPAT_ARCHITECTURE.md` §8 に記し、見張りを複数持てるようにする件を `roadmap.md` の覚え書きへ申し送る。自動更新は、席でほかの操作が進んでいる間は始めない | Open Questions 2 | Risks・Docs・要件 7.9 |
+| 7 エンジンの記録の水準の欄 | `UpdateRequest::early_failure` を足す。要件の Boundary Context の文に足した | Open Questions 4 | EngineRetryStop・要件の Boundary Context |
+| 8 小さな決め | ⑴ 取りやめた自動更新は確かめた日時を書かない（日時は、取りやめられなくなった時か、取りやめずに終えた時に書く）。⑵ 起動の台詞の途中で切替が中止された起動では、自動更新を始めない。⑶ 鍵は `areka.update.auto`・`areka.update.intervaldays`・`areka.update.checkedat`。重なった語（`\![update,ghost+ghost]`）は今のとおり重ねて扱う | Open Questions 5・8・9 | WorkerPorts・BootClass・Data Models |
+| 9 規模と着地の単位 | 1 本の spec・1 本の PR のまま、「組み立ての順」の 11 段で進める。見込みは 38〜49 タスク。自動更新（段 2・9）と紐づくバルーン（段 8）は、段の境目で切り離せる | Open Questions 10 | 組み立ての順 |
 
 ## 確かめていないこと
 
@@ -1070,4 +1091,6 @@ research.md の 10 節「討議での振り分け」・9 節・12.9 節が設計
 4. `GhostSession` を組む所が、起動の由来を必ず受け取れるかは、`boot_wired`・倒れ先の起動・`rebuild_runtime_in_place` の 3 か所を読んだだけである。
 5. 記憶の口 `Kvs` を背景スレッド `update` から呼べるかは、設定の書く仕事（`write_queue`）の先例を読んだだけである。
 6. 設定の窓の土台がページ 3 つを変更なしで描けるかは、実機で見ていない（research.md 12.10）。
+8. 交代モードの進行役が、番の交代を決めた所で `update_yield` を呼べる作りかは、`ghost_swap/director.rs` の `blocked` を読んだだけである。
+9. 写しの計画（`plan_copy`）を背景スレッドから何も書かずに聞けるかは、`prepare_target` の今の呼び方を読んだだけである。
 7. SSP の動きは測っていない。意味は ukadoc と SSP ヘルプの文から取った。
