@@ -21,13 +21,15 @@
 
 ### 数え直した結果（`main` `e501787`）
 
-**件 1 の対象**（11 ファイル・63 行）
+**件 1 の対象**（13 ファイル・67 行）
 
 | ファイル | 行数 | 行 |
 |---|---|---|
 | `crates/areka-placement/src/placement_prepare_tests.rs` | 4 | 87・287（「2.11 違反」）・332・438 |
 | `crates/areka/src/runtime_tests/frame_shell_box_align_tests.rs` | 23 | 219〜502 |
 | `crates/areka/src/runtime_tests/frame_shell_box_integration_tests.rs` | 3 | 250・256・272 |
+| `crates/areka/src/runtime_tests/frame_visibility_integration_tests.rs` | 3 | 157・379・444（「Requirement N.N」） |
+| `crates/areka-runtime/src/frame/drain_resnap_defer.rs`（記録の文） | 1 | 40 |
 | `crates/areka-runtime/src/frame/drain_resnap.rs`（記録の文） | 6 | 464・584・594（「Req3.4」）・760・775・795 |
 | `crates/log-capture-kit/src/probe_tests.rs` | 1 | 73 |
 | `crates/log-capture-kit/tests/capture_calibration_test.rs` | 1 | 181 |
@@ -39,7 +41,8 @@
 
 - `brief.md` が挙げた `resolver_resolve*_tests.rs` と `captions_tests.rs` には残っていない（0 行）。
 - 棚卸60 の数に無かったのは、「要件」の語が付かない 4 行（287・637・141・151）と「Req3.4」の 3 行である。
-- 63 行のうち 8 行は、番号を消すと文が成り立たない（`frame_shell_box_align_tests.rs` 502、`file_length_guard_test.rs` 65、`temp_path_guard_test.rs` 512・571、`with_default_guard_test.rs` 141・198・374、`workspace_scan_test.rs` 259）。
+- `brief.md` の場所に無い 4 行も含める。`frame_visibility_integration_tests.rs` は件 4 で開き、`drain_resnap_defer.rs` は対象の記録のすぐ隣に在るからである。
+- 67 行のうち 8 行は、番号を消すと文が成り立たない（`frame_shell_box_align_tests.rs` 502、`file_length_guard_test.rs` 65、`temp_path_guard_test.rs` 512・571、`with_default_guard_test.rs` 141・198・374、`workspace_scan_test.rs` 259）。
 - 記録の文を字面で読むテストは、「実表示寸で連鎖を再解決」（`frame_chain_finalize_tests.rs`・`frame_reset_hold_tests.rs`・`frame_chain_finalize_restart_tests.rs`）、「初期配置を確定」（`frame_chain_finalize_tests.rs`）、「記憶から戻した組の判断」（`frame_shared_test_support.rs` の `PAIR_LINE`）の 3 つの字面を引く。`tools/` で `chain_finalize:` か `resnap:` を引く所は 0 件だった。
 
 **件 2〜件 5 の対象**
@@ -66,7 +69,7 @@
 
 - **In scope**: 上の表の場所。件 1〜件 5 と、確かめていない 3 件のうち直しが要る 2 件。
 - **Out of scope**:
-  - 上の表に無い場所の作業文書の番号。コメントを除いた `crates/` の `.rs` に、粗く数えて約 700 行ある（件 1 の対象を含む）。隣の `drain_resnap_defer.rs` 40 行目と `crates/log-capture-kit/Cargo.toml` の `description` も含む。
+  - 上の表に無い場所の作業文書の番号。コメントを除いた `crates/` の `.rs` に、粗く数えて約 700 行ある（件 1 の対象を含む）。`crates/log-capture-kit/Cargo.toml` の `description` と、`sample_path_guard_test.rs` 394 行目の「予定タスク」（番号でなく表の値を出す）も含む。
   - wintf と emo-present の `code_only` の写し。
   - `areka-session` のテストの `event` の絞り込み（`brief.md` が挙げていない）。
   - 本番の振る舞いの変更、テストの置き場とファイル名の変更。
@@ -83,7 +86,7 @@
 
 #### Acceptance Criteria
 
-1. The 件 1 の対象の 11 ファイル shall 失敗の文と記録の文に作業文書の番号を 1 つも含まない。
+1. The 件 1 の対象の 13 ファイル shall 失敗の文と記録の文に作業文書の番号を 1 つも含まない。
 2. Where 番号を消しても文が成り立つ, the 直した文 shall 番号とその区切り（括弧・中黒・「の」「＝」など、番号が無いと余る字）だけを消し、残りの字を変えない。
 3. Where 番号を消すと文が成り立たない, the 直した文 shall 番号が指していた内容を言葉で書き、元の文が伝えていた理由を保つ。
 4. The `drain_resnap.rs` の記録の文 shall テストが字面で引く「chain_finalize: 実表示寸で連鎖を再解決」「chain_finalize: 初期配置を確定」「記憶から戻した組の判断」を含み続ける。
@@ -118,11 +121,11 @@
 #### Acceptance Criteria
 
 1. The ゴーストと実行系を降ろす 2 か所 shall 所要時間の測りと記録に同じ 1 つの部品を使う。
-2. When ゴーストか実行系を降ろした, the areka shall 直す前と同じ記録（名・段・欄・文・件数）を残す。失敗したときに 2 か所で違う記録の件数も、今のまま保つ。
+2. When ゴーストか実行系を降ろした, the areka shall 直す前と同じ記録（名・段・欄・文・件数）を残す。失敗したときに 2 か所で違う記録の件数も、今のまま保つ。記録の出所（モジュールの名）は 2 か所の片方で変わってよいが、ログの履歴に「状態」の種別で残ることは保つ。
 3. The `frame_visibility_integration_tests.rs` の試験台 shall どの判定も読まない `BalloonWiring` を置かず、それを置く理由を書いた説明も持たない。
 4. The 本体のテストと `areka-runtime` のテスト shall 可視性の記録の行を取り出す関数を 1 つだけ持ち、両方がそれを使う。
-5. The 件 4 の表の 42 か所のうち共有の `events_named` で書ける所 shall `events_named` を使う。
-6. Where 共有の `events_named` で書けない（記録の型が違う・記録の順番を求める）, the その所 shall 今の書き方のまま残る。
+5. The 件 4 の表の 42 か所のうち共有の関数で書ける 39 か所 shall `events_named` か、件数だけを見る所では共有の `count` を使う。
+6. Where 共有の関数で書けない（記録の型が違う・記録の順番を求める）, the その所 shall 今の書き方のまま残る。
 7. The `zorder_branch_coverage_test_support.rs` shall コメントを落とす処理を自分で持たず、共有の `code_only` を使い続ける。
 8. The 写しをまとめたテスト shall 直す前と同じ事柄を判定する。
 
@@ -150,19 +153,17 @@
 
 #### Acceptance Criteria
 
-1. The areka shall 要件 1 の対象にした `drain_resnap.rs` の記録の文を除き、直す前と同じ動作をし、同じ記録を残す。
+1. The areka shall 要件 1 の対象にした `drain_resnap.rs` と `drain_resnap_defer.rs` の記録の文を除き、直す前と同じ動作をし、同じ記録を残す。
 2. When 全体テストを走らせた, the テスト一式 shall すべて成功する。
 3. The 本 spec の変更 shall 既存のテストを消さず、判定をゆるめない。
 
-## 未決の項目（要件ディスカッションで決める）
+## 決めたこと（2026-12-23 の要件ディスカッション）
 
-本文は、それぞれの「仮の答え」で書いてある。
+1. 番号は消すだけを基本にし、消すと成り立たない 8 行だけ言い直す。
+2. 件 1 の範囲を 4 行広げ、67 行・13 ファイルにする。
+3. 降ろす所の記録の違いはそろえない。件数・文・履歴に残ることを保ち、出所のモジュールの名だけは片方が変わってよい。
+4. `event` の絞り込みは、`brief.md` が挙げた場所の 42 か所のうち、共有の関数で書ける 39 か所だけを替える。
+5. フォールバックの起動の記録は、入力に依らない欄（席の欄が無い・ゴーストの欄が空）も固定する。
+6. 説明の文を 2 か所直す（要件 6）。消えた「なぜ」のコメントは戻さない。`code_only` は既に共有の関数を呼ぶだけなので直さない（要件 4.7 は今の状態を保つ）。
 
-1. **番号を消すだけか、文を言い直すか**。仮の答え: 消すだけを基本にし、消すと成り立たない 8 行だけ言い直す（要件 1.2・1.3）。
-2. **`brief.md` が行で挙げていない 6 行を含めるか**（「Req3.4」3 行と、「要件」の語の無い 3 行）。仮の答え: 対象のファイルの中なので含める。隣の `drain_resnap_defer.rs` 40 行目は、ファイルが挙がっていないので含めない。
-3. **降ろす所の記録の違いをそろえるか**。仮の答え: そろえない。「本番の振る舞いは変えない」に従い、違いを保ったまま測りと記録の部品だけをまとめる（要件 4.2）。
-4. **`code_only` の件を閉じるか**。仮の答え: 既に共有の関数を呼ぶだけなので直さない（要件 4.7 は今の状態を保つだけ）。
-5. **`event` の絞り込みをどこまで寄せるか**。仮の答え: `brief.md` が挙げた場所の 42 か所のうち、共有の関数で書ける所だけ。`areka-session` の側は含めない。
-6. **「確かめていない 3 件」の直し**。仮の答え: 説明の文を 2 か所直し（要件 6）、消えた「なぜ」のコメントは戻さない。
-
-降ろす所の部品の置き場は、設計で決める。
+降ろす所の部品の形と置き場、可視性の関数の置き場、`rebuild_runtime_in_place` の失敗の記録を固定するテストを足すかは、設計で決める。
