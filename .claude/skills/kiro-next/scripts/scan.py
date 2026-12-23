@@ -45,6 +45,7 @@ def spec_states(ref, dirs):
     path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "kiro-wave", "scripts", "spec-state.py")
     if not os.path.exists(path):
         return {}
+    sys.dont_write_bytecode = True  # leave no __pycache__ in the kiro-wave skill
     spec = importlib.util.spec_from_file_location("spec_state", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
