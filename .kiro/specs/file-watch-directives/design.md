@@ -193,6 +193,7 @@ crates/areka-ghost/tests/ghost/file_watch_e2e_test.rs   # 本番の結線での�
 | `crates/areka/src/install/destination.rs`・`worker.rs`・`desk.rs` | 349・540・795 → +20・+10・+4 | 閉じる口を背景のスレッドへ渡し、入れ替えの間だけ閉じておく |
 | `crates/tool-bindings/src/main.rs` | 190 → 191 | `INSTRUCTIONS` に `"areka-file-watch"` |
 | テストの表 | — | `script_restriction_tests.rs`（`probe_for`・期待の旗）、`consumer_ledger_test_support.rs`（見本 2 つ）、`areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`（受け口 13 → 14）、`runtime_boot_tests.rs`（17 → 18）、`tick_gate_config_producers_tests.rs`（起こす側の一覧）、`request_origin_tests.rs` |
+| `crates/areka-update/src/delete.rs`（**W4 が外れたときだけ**） | 167 → 約 175 | `remove_dir_all` の直前に `before_replace` と同じ口を足す |
 | 文書 | — | `doc/COMPAT_ARCHITECTURE.md` §8、`doc/ssp-mcp/areka-tools.md`、`.kiro/steering/structure.md`（crate の節）、`THIRD-PARTY-NOTICES.md`（作り直す） |
 
 `script_restriction_tests.rs` の `signal_came_out` は、引数を `[選別子]` から `[選別子, "probe"]` に変える。`NoUserBreakCueSink` は第 1 引数しか見ないので結果は変わらない。`FileWatchSink` の合図は「`FileWatchCue::Start` が出たか」とする。外部扱いのときに出る `Refused` は合図に数えない。
@@ -262,7 +263,7 @@ sequenceDiagram
 
 **時間切れのとき**: 警告 `file_watch_close_timeout`（席・ゴースト・待った時間）を残し、降ろすこと・入れ替えることを続ける。古い持ち主の知らせは UI の側で捨てるので、起こし直したゴーストには届かない。取っ手が自分のフォルダの中に残っていると、上書きインストールは今と同じ失敗として手続きへ返る。見張りのスレッドが 2 秒止まるのは、ネットワークの場所を調べている最中だけと見ている。
 
-**入れ替えの間に始まる見張り**: `BeginReplace` から `EndReplace` までの間、そのフォルダの下を開き終えた見張りは取っ手を捨て、`notfound` で終える。これが無いと、閉じた直後にほかのゴーストが開き直せる。
+**入れ替えの間に始まる見張り**: `BeginReplace` から `EndReplace` までの間、そのフォルダの下を開き終えた見張りは取っ手を捨て、`notfound` で終える。これが無いと、閉じた直後にほかのゴーストが開き直せる。限りが 1 つある。アプリで最初の見張りが入れ替えの最中に始まると、`FileWatchCloser` がまだ見張りのスレッドを知らないので止められない。入れ替えは `rename_patiently` が 2 秒まで試し直し、それでも駄目なら今と同じ失敗として返る。
 
 ## Requirements Traceability
 
@@ -344,6 +345,7 @@ pub struct WatchId(u64);
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct WatchSpec {
     pub owner: WatchOwner,
+    pub order: u64,             // UI が Start ごとに振る番号（古い知らせを捨てるため）
     pub ghost: Arc<str>,        // 記録に出すゴーストの名前
     pub written: String,        // 台本のパスの文字列（Reference1）
     pub async_id: String,       // --async の文字列（無ければ空）
@@ -364,7 +366,7 @@ pub enum ReleaseReason { End, Switch, NetworkUpdate, ReloadGhost, ReloadShiori, 
 #[derive(Clone)]
 pub struct WatchHandle { /* 送信端と、起こす合図 */ }
 impl WatchHandle {
-    pub fn start_thread(notify: Box<dyn Fn(WatchNotice) + Send>) -> io::Result<WatchHandle>;
+    pub fn start_thread(notify: Box<dyn Fn(WatchNotice) + Send>) -> WatchHandle;
     pub fn start(&self, spec: WatchSpec);
     pub fn cancel(&self, owner: WatchOwner, target: &WatchTarget);
     pub fn acked(&self, watch: WatchId);
@@ -375,7 +377,7 @@ impl WatchHandle {
 }
 ```
 
-- 1 つの頼みは、送信端へ入れてから起こす合図を立てる。見張りのスレッドが倒れていれば送れないので、警告 `file_watch_thread_gone` を残す。
+- 1 つの頼みは、送信端へ入れてから起こす合図を立てる。見張りのスレッドが倒れていれば送れないので、`error!` `file_watch_thread_gone` を残す。
 - 機能 `test-support` は、スレッドの代わりに受信端を返す `WatchHandle` を作る。`areka-session` のテストが使う。
 
 #### PathKey
@@ -391,7 +393,7 @@ impl WatchTarget {
 
 - `base.join(written)` を `std::path::absolute` に通し、根のほかは末尾の区切りを落とす。大文字と小文字は台本の綴りのまま残す。
 - 鍵は、`\\?\` と `\\?\UNC\` の前置きを外し、1 字を 1 字の大文字へ畳んだ綴りである。規則は `areka_ghost::catalog_roots::fold_key` と同じにする。
-- `UnusablePath` になるのは、制御文字・`<>"|?*`・ドライブの後ろでない `:` を含むときと、`absolute` が失敗したとき。理由は `notfound` にする。
+- 文字の検査は、`\\?\` の前置きを外した後の文字列にかける。`UnusablePath` になるのは、制御文字・`<>"|?*`・ドライブの後ろでない `:` を含むときと、`absolute` が失敗したとき。理由は `notfound` にする。
 - 短い名前（8.3）・ジャンクション・`subst` のドライブは、同じ場所とみなさない。
 
 #### Batch
@@ -518,7 +520,7 @@ pub enum RefusedReason { NotAuthorized, Invalid }
 
 - 形は `OtherGhostCueSink`（`other_ghost_cue.rs`）と同じで、拾うのは `("execute", "filewatch")` と `("cancel", "filewatch")` だけである。
 - **順**: 引数を読む → 制限の表を引く。断るなら `script_tag_refused` の警告を残し、`NotAuthorized` を送る。通ったら `Invalid` を見る。
-- **パス**: 第 2 引数。無い・空・`--async=` か `--debounce=` で始まるときは `Invalid` にする。
+- **パス**: 第 2 引数。無い・空・`--async=` か `--debounce=` で始まるときは `Invalid` にする。オプションは第 3 引数から読むので、`\![execute,filewatch,--async=OnX]` の失敗は `OnExecuteFileWatchFailure` で届き、Reference0 は空、Reference1 は `--async=OnX` になる。
 - **オプション**: 第 3 引数から読む。`--async=` と `--debounce=` の綴りは小文字だけを受け、同じ物が 2 つあれば後を使う。ほかは警告 `file_watch_option_unknown` を残して読み飛ばす。
 - **待ち時間**: 数字として読めなければ 500 にし、警告 `file_watch_debounce_unreadable` を残す。大きすぎる数は、いちばん大きい長さにする。
 - `Cancel` のパスが無ければ、何も送らない。
@@ -527,11 +529,12 @@ pub enum RefusedReason { NotAuthorized, Invalid }
 
 #### FileWatchLine
 
-席の項目 `FileWatchSeat` は、線の受信端・`WatchOwner`・返事の待ち（`Vec<(WatchId, ReplyReceiver<()>)>`）を持つ。`hold`・`bind`・`forget`・`register` は `other_ghost_line.rs` と同じ形で、`Input` の段の系 1 つが次を順に行う。
+席の項目 `FileWatchSeat` は、線の受信端・`WatchOwner`・返事の待ち（`Vec<(WatchId, ReplyReceiver<()>)>`）・**今の見張りの表**（`PathKey` → 今の `Arc<WatchSpec>`）を持つ。`hold`・`bind`・`forget`・`register` は `other_ghost_line.rs` と同じ形で、`Input` の段の系 1 つが次を順に行う。
 
-1. 席を起きた順に回って線を汲む。`Start` は席の今のゴーストの master を基準に `WatchTarget::resolve` へ通し、`FileWatchDesk` へ渡す。使えないパスは `NotFound` の失敗にする。
-2. 見張りのスレッドの知らせを汲む。持ち主の番号に当たる席が無ければ、`debug!` を残して捨てる。
-3. 返事の待ちを覗き、値が届いたか返信端が落ちていれば `acked` を呼ぶ。
+1. 席を起きた順に回って線を汲む。`Start` は席の今のゴーストの master を基準に `WatchTarget::resolve` へ通し、`FileWatchDesk` へ渡す。このとき新しい番号 `order` を振り、今の見張りの表を書き換える。`Cancel` は表から消してから頼む。使えないパスは `NotFound` の失敗にする。
+2. 見張りのスレッドの知らせを汲む。持ち主の番号に当たる席が無いか、`order` が今の見張りの表と違えば、`debug!` を残して捨て、`ack` が在れば `acked` を呼ぶ。解いた・置き換えた見張りの知らせが UI の線に残っていても届かない（要件 7.1・7.3）。`Failed` を送ったら表から消す。
+3. 見張りのスレッドが倒れて知らせの線が切れていれば、表に在る見張りを全部 `NotFound` の失敗として送り、表を空にする（要件 5.1）。
+4. 返事の待ちを覗き、値が届いたか返信端が落ちていれば `acked` を呼ぶ。
 
 **名前と Reference**
 
@@ -610,7 +613,7 @@ pub(super) fn on_empty_reply(state: State) -> (State, Vec<Action>);
 pub(super) fn on_failure_reply(state: State, script: String, level: SecurityLevel) -> (State, Vec<Action>);
 ```
 
-- **送る判断**: `drop_reason` → 名前の検査（`validate_notify` に空の Reference の列を渡す）の順に見る。`drop_reason` に当たれば警告 `file_watch_event_not_steady` を残して捨てる。Reference の改行は、`other_ghost.rs` と同じく送出の口に任せる。トークの番号は見ない。
+- **送る判断**: `drop_reason` → 名前の検査（`validate_notify` に空の Reference の列を渡す）の順に見る。`drop_reason` に当たれば警告 `file_watch_event_not_steady` を残して捨てる。Reference の改行は、`other_ghost.rs` と同じく送出の口に任せる。送出の檻（`actor_egress.rs`）の `FileWatch` の腕も、名前だけを空の Reference の列で検査する。`ScriptRaise` の腕と同じに書くと、改行を含む Reference0 でゴーストが故障の終了へ進む。トークの番号は見ない。
 - **名札**は `FileWatchChange` と `FileWatchFailure` の 2 つにする。
   - 変化で値が空（`has_script` が偽）なら `on_empty_reply`。空でなければ今の `on_shiori_reply` へ進み、`value_replaces_active_talk` の一覧に無い名札なので今の台詞を置き換える。
   - 失敗で値が空なら `on_empty_reply`。空でなければ `on_failure_reply` が列へ入れる。話していなければ、同じ `step` の出口で `post_settle` がその場で始める。
@@ -666,7 +669,8 @@ SSP は要らない。OS の部品のタスクの初めに、本物のフォル�
 | 起きること | 扱い |
 |---|---|
 | パスが無い・使えない・開けない・63 を超えた・無くなった | 失敗のイベントを 1 回送り、`warn!` を残す。台本の残りとほかの見張りは続く |
-| 見張りのスレッドを起こせない・倒れた | `error!` を残し、その見張りを `NotFound` にする。倒れた後は、次の `Start` で起こし直さない |
+| 見張りのスレッドを起こせない | `spawn_actor` の今の決まり（`error!` を残して panic）に従う |
+| 見張りのスレッドが倒れた | `error!` `file_watch_thread_gone` を残し、今の見張りを全部 `NotFound` にする。その後の `Start` も `NotFound` にし、起こし直さない |
 | 閉じ終わりが間に合わない | 「降ろすときと、フォルダを入れ替えるとき」の時間切れのとおり |
 | SHIORI がエラーを返した | 今の決まりのまま（エラー応答は返事なし、輸送の失敗は故障の終了） |
 
@@ -695,13 +699,14 @@ SSP は要らない。OS の部品のタスクの初めに、本物のフォル�
 3. **`book_tests.rs`**: 置き換えで前の変化が消える（1.5・7.3）、2 つの持ち主（1.7・7.8）、63 か所と 64 か所・同じ置き場は 1 か所（5.6・5.7）、`notfound` の後に前の指定が残らない（5.10）、解いた後に知らせが出ない（7.1・7.4）、入れ替え中に開いた見張りが `notfound` になる（7.12）。
 4. **`book_events_tests.rs`**: 記録の読み方の表の全部の升（2.1〜2.3・2.6・2.7）、あふれ（2.9）、返事まで溜めて 1 回（3.6）、見張りごとの待ち（3.7）、無くなったときの列と順・無かったファイルの場合・返事待ちとの重なり（5.8）。
 5. **`file_watch_cue_tests.rs`**: 引数の読み（1.10・1.11・3.4・5.4）、外部扱いで `Refused` だけが出て台本が続く（6.1・6.3）、MCP は通る（6.5）、外部扱いの解除は通る（6.6）。
-6. **`schedule/file_watch_tests.rs`**: 出どころの欄（4.8・6.4）、空の返事（4.10）、台詞の置き換え（4.9）、失敗の台本が今の台詞の後に始まる・話していなければすぐ（5.11）、`notauthorized` の返事が列を通っても外部扱いのまま（6.4）、終了と切り替えの保留中は送らない（4.12）、選択肢とクリック待ちの間は送る（4.11）。
+6. **置き場の決まっていなかった要件**: 読むだけでは知らせない（2.8・`service_tests.rs`）。断っても前の見張りが続く（6.2・`line_tests.rs`）。シェルとバルーンの切り替えと読み直しの後も続く（7.6・`desk_tests.rs`）。見張りが無ければスレッドが起きない（8.1・`desk_tests.rs`）。始めた・置き換えた・解いた・失敗したの記録（9.1・9.2・`book_tests.rs` と `line_tests.rs`）。
+7. **`schedule/file_watch_tests.rs`**: 出どころの欄（4.8・6.4）、空の返事（4.10）、台詞の置き換え（4.9）、失敗の台本が今の台詞の後に始まる・話していなければすぐ（5.11）、`notauthorized` の返事が列を通っても外部扱いのまま（6.4）、終了と切り替えの保留中は送らない（4.12）、選択肢とクリック待ちの間は送る（4.11）。
 
 ### Integration Tests
 
 1. **`dir_io_tests.rs`・`service_tests.rs`**（10.3）: `target\test-roots\` の本物のフォルダで、作成・更新・削除・名前の変更・直下の変化が届く。W1〜W8 を 1 つずつ確かめる。待ちは今の決まりどおり上限を長く取る。
 2. **寿命**: 読みの途中で閉じる・フォルダを消してから閉じる・何度も始めて閉じることを、`Pending` のまま落とす経路も含めて回す。閉じた後に `rename` が通ることを見る。
-3. **`line_tests.rs`・`desk_tests.rs`**: 偽の `WatchHandle` で、名前と Reference（4.2〜4.7・5.2・5.3）、改行を含む `--async`、古い持ち主の知らせを捨てる、交代モードで変化だけを止める（7.13）、4 本の降ろす道のそれぞれで `Release` か終わりの頼みが 1 回出る（7.4・7.5）、返事が来ないとき 2 秒の上限で戻ることを確かめる。
+3. **`line_tests.rs`・`desk_tests.rs`**: 偽の `WatchHandle` で、名前と Reference（4.2〜4.7・5.2・5.3）、改行を含む `--async`、古い持ち主の知らせを捨てる、知らせが UI の線に在るまま解く・置き換えると届かない（7.1・7.3）、スレッドが倒れると全部が `NotFound` になる（5.1）、交代モードで変化だけを止める（7.13）、4 本の降ろす道のそれぞれで `Release` か終わりの頼みが 1 回出る（7.4・7.5）、返事が来ないとき 2 秒の上限で戻ることを確かめる。
 4. **インストール**: 偽の `FileWatchCloser` で、入れ替えの前に 1 回呼ばれ、新しい物では呼ばれない。見張っているゴーストの隣で上書きが成功し、`deleted` と `notfound` が届く（7.10・7.12）。
 5. **`file_watch_e2e_test.rs`**: 起動の挨拶の間に届いた知らせが送られる（4.13）。変化の返事の台本が再生される（4.9）。
 6. **今あるテスト**: 担当の表・制限の表・受け口の数のテストを新しい期待に直す。ほかの 4 つの制限の期待は変えない（8.3・8.4・9.4）。`actor.rs` から移した檻のテストは変えずに通る。
