@@ -336,3 +336,9 @@ parse_all(input) = 1 ファイルだけ流す
 
 - 仮の答え 3。面ごとの `animation-sort` を最後のタスクに置き、測りより先に作らない。
 - 触るファイルは、テストを除いて 15（parsers 4・compose 8・present 3〔新しい 1 つを含む〕）。9 節の spec と実装の時期が重なると、`model.rs`・`parse.rs`・`shell_target.rs` でぶつかる。
+
+## 13. 設計の検証の後に直した事（2026-12-23）
+
+- 切れ目は `NextFile` を数える形をやめ、`DefRef::File { file, animation_order }` が番号を持つ形にした。測り 4 が「効く」だったときに追記を並べ直しても、番号がずれないため。12 節の `NextFile` はこの形に読み替える。
+- 測りの検体に、`surfacesa.txt`・`surfaces.txt` に宣言の無い組・6 つの升の絵・片方だけの番号の行を足した。元の検体では見分けられない結果があったため（`design-validation.md`）。
+- `Surfaces.txt` という綴りは、今と同じ `surfaces.txt` の名前で開いて記録する。

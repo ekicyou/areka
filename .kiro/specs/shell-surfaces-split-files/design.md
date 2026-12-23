@@ -27,7 +27,7 @@
 ### This Spec Owns
 - `surfaces***.txt` の名前の判定・読む順・開けないときの扱い（`shell_target_surfaces_files.rs`）。
 - 複数の文面を 1 つの `Shell` にする入口 `parse_files` と、崩れと文面の番号の組 `FileIssue`。
-- 定義の列の中のファイルの切れ目 `DefRef::NextFile` と、面ごとの並べ方 `SurfaceMaster.animation_order`。
+- 定義の列の中のファイルの切れ目 `DefRef::File` と、面ごとの並べ方 `SurfaceMaster.animation_order`。
 - 知らない `animation-sort` と、効かなかった `animation-sort` の記録。
 
 ### Out of Boundary
@@ -41,7 +41,7 @@
 - `areka-emo-compose` は記録を `ShapeIssue` で返し、読み込みの記録を自分では出さない（今の約束）。
 
 ### Revalidation Triggers
-- `DefRef::NextFile` の意味（番号の数え方・値の意味）か、`FileIssue` の形を変えるとき → `composite-shell`・`config-parse-diagnostics`。
+- `DefRef::File` の意味（番号・値）か、`FileIssue` の形を変えるとき → `composite-shell`・`config-parse-diagnostics`。
 - 読む順を変えるとき → `keyframe-definition`。
 - `SurfaceMaster` の欄か `Shell.animation_sort` の意味を変えるとき → 合成の計画（`plan*.rs`）と seriko。
 
@@ -93,7 +93,7 @@ flowchart TB
 | まとめ方 | 1 回の読みに文面を順に流す（案 C） | 位置のずらしも上限の受け渡しも要らない。文面をつなぐ案は 3.3・3.5・4.4・4.5 を満たせない |
 | 入口の形 | 関数 `parse_files` 1 つ。読み手の構造体は公開しない | 状態は関数の中の変数で足りる |
 | 崩れとファイル | `FileIssue { file, issue }` | `ShellIssue` の 14 種に欄を足さずに済む |
-| `animation-sort` の運び方 | 定義の列に切れ目 `DefRef::NextFile` を置く（案 S2） | `Shell` に欄を足すと、直に書くテスト 15 か所前後が壊れる。文面が 1 つなら切れ目を置かないので、`Shell` は今と等しい |
+| `animation-sort` の運び方 | 定義の列に切れ目 `DefRef::File` を置く（案 S2） | `Shell` に欄を足すと、直に書くテスト 15 か所前後が壊れる。文面が 1 つなら切れ目を置かないので、`Shell` は今と等しい |
 | 面ごとの値の置き場所 | `SurfaceMaster` の欄 | 合成の段は `master` を既に借りている。表を引かず、確保もせず、部品の面は自分の値を読む。直に書く所は本番の 4 か所だけで、テストには無い |
 | `surfaces.txt` の開き方 | 一覧に無くても直に開く | フォルダは今と同じ失敗になり（4.3）、シンボリックリンクは今と同じに読める |
 
@@ -125,16 +125,16 @@ crates/areka-emo-present/src/
 | ファイル（`crates/` の下・かっこは今の行数） | 変える所 |
 |---|---|
 | `areka-parsers/src/shell/parse.rs`（88） | `ShellText<I>`・`FileIssue`・`parse_files` を足し、`parse_all` を「文面 1 つの `parse_files`」にする |
-| `areka-parsers/src/shell/model.rs`（860） | `AnimationOrder`・`SortOrder::animation_order`・`DefRef::NextFile`・`ShellIssue::UnknownAnimationSort`。`Shell.animation_sort` の説明を「最初のファイルの値」に直す |
+| `areka-parsers/src/shell/model.rs`（860） | `AnimationOrder`・`SortOrder::animation_order`・`DefRef::File`・`ShellIssue::UnknownAnimationSort`。`Shell.animation_sort` の説明を「最初のファイルの値」に直す |
 | `areka-parsers/src/shell/decode.rs`（885） | `Reading::finish` を、締めた後に `formats` が既定へ戻る形にする（ファイルごとに 1 回呼ぶ） |
 | `areka-parsers/src/shell/mod.rs`（131） | 公開する名前とテストの接続 |
 | `areka-emo-compose/src/normalized.rs`（127） | `SurfaceMaster.animation_order` |
 | `areka-emo-compose/src/fold.rs`（659） | 今のファイルの設定を持って列をたどり、面を作る所で値を入れ、行を足す所で違いを控える |
 | `areka-emo-compose/src/base_image.rs` | 画像だけの面に既定の値を入れる（1 行） |
-| `areka-emo-compose/src/world.rs`（581） | `ShellSettings.animation_sort` と `EmoWorld::animation_sort` を消し、効かなかったファイルの番号のリソースを足す |
+| `areka-emo-compose/src/world.rs`（581） | `ShellSettings.animation_sort` と `EmoWorld::animation_sort` を消し（この関数を指す説明が `world.rs` 53 行・`normalized.rs` 5 行・`plan.rs` 306 行に在るので、一緒に直す）、効かなかったファイルの番号のリソースを足す |
 | `areka-emo-compose/src/plan.rs`・`plan_base.rs`・`plan_order.rs` | `Walk.sort`・`Level.sort` を消し、`level.master.animation_order` を読む |
-| `areka-emo-compose/src/plan_issues.rs`（93） | `UnknownAnimationSort` を外し、`IgnoredAnimationSort` を足す |
-| `areka-emo-present/src/shell_target.rs`（992） | 374〜397 行を呼び出しに替え、記録 3 か所を直す。`SURFACES_TXT` も移すので、行数は今より減る |
+| `areka-emo-compose/src/plan_issues.rs`（93） | `UnknownAnimationSort` を外し、`IgnoredAnimationSort` を足す（冒頭の説明も直す） |
+| `areka-emo-present/src/shell_target.rs`（992） | 374〜397 行を呼び出しに替え、記録 3 か所を直す。`SURFACES_TXT` も移すので、行数は今より減る。冒頭と `load_shell_target` の説明の「`surfaces.txt` 1 つ」も直す |
 | `areka-emo-present/src/shell_target_digit_image.rs`（146） | `issues` の型と、`retain_mut` の中の分解 |
 | 今あるテスト | `plan_issues_tests.rs`・`shell_target_shape_issues_tests.rs`（知らない値の記録の出どころと文言）、`world.rs` の中のテスト（消した口の分） |
 
@@ -160,7 +160,7 @@ flowchart TB
     I --> J
 ```
 
-- `surfaces.txt` かどうかは、英字の大小を区別せずに比べる。一覧に `Surfaces.txt` とあれば、その綴りで開く（同じファイルを 2 度読まない）。
+- `surfaces.txt` かどうかは、英字の大小を区別せずに比べる。一覧に `Surfaces.txt` とあれば、候補の名前を `surfaces.txt` に置き換え、今と同じ名前で開いて記録する（同じファイルを 2 度読まず、分けたファイルの無いシェルの記録も変わらない）。`surfaces.txt` も一覧に在るとき（大小を分けるフォルダ）は、置き換えずに分けたファイルとして読む。
 - 記録は `records.emits()` のときだけ出す。読み込みを `Err` で終える `error!` は今と同じく常に出す。
 
 ## Requirements Traceability
@@ -177,7 +177,7 @@ flowchart TB
 | 2.8 | どの道でも同じ | entry | 入口が 1 つ |
 | 2.9 | 分けたファイルが無い | parse_files・surfaces_files | 切れ目を置かない・記録の分かれ |
 | 3.1, 3.2 | `charset` | surfaces_files | ファイルごとに `charset::decode` |
-| 3.3 | `animation-sort` と部品の面 | parse_files・fold・plan | `DefRef::NextFile`・`animation_order` |
+| 3.3 | `animation-sort` と部品の面 | parse_files・fold・plan | `DefRef::File`・`animation_order` |
 | 3.4 | 画像だけの面への追記 | fold | `fold_append` の新設の枝 |
 | 3.5 | `version` | parse_files | ファイルごとの `Reading::finish` |
 | 3.6 | 知らない値 | parse_files・entry | `ShellIssue::UnknownAnimationSort` |
@@ -211,6 +211,7 @@ flowchart TB
 pub struct ShellText<I = ShellIssue> { /* 今の 5 つの欄 */ pub issues: Vec<I> }
 
 /// 崩れと、それが在った文面の番号（渡した順・0 始まり）。
+#[derive(Clone, Debug, PartialEq)]
 pub struct FileIssue { pub file: usize, pub issue: ShellIssue }
 
 /// デコード済みの文面を渡した順に読み、1 つのシェルにまとめる（失敗しない・決定論）。
@@ -230,8 +231,8 @@ pub enum AnimationOrder { Ascend, #[default] Descend }
 impl SortOrder { pub fn animation_order(&self) -> AnimationOrder; }
 
 pub enum DefRef { /* 今の 4 種 */
-    /// ここから次のファイルの定義。値はそのファイルが書いた `animation-sort`（書いていなければ `None`）。
-    NextFile { animation_order: Option<AnimationOrder> },
+    /// ここから `file` 番目のファイルの定義。値はそのファイルが書いた `animation-sort`（書いていなければ `None`）。
+    File { file: usize, animation_order: Option<AnimationOrder> },
 }
 
 pub enum ShellIssue { /* 今の 14 種 */
@@ -250,7 +251,7 @@ pub enum ShellIssue { /* 今の 14 種 */
 - `Shell` の列・箱・描けない行・カーソルの列と、範囲の幅の合計（画像の側と箱の側の両方）。
 
 **約束**
-- `NextFile` は 2 つ目以降のファイルの頭に必ず 1 つ在る。定義の列をたどって数えると、ファイルの番号になる。
+- `DefRef::File` は 2 つ目以降のファイルの頭に必ず 1 つ在る。読む側は切れ目を数えず、`file` の値を使う（測り 4 の直しで列を並べ直しても、番号がずれない）。
 - 最初のファイルの値は、今と同じく `Shell.animation_sort`（原文つき）が持つ。後のファイルは書き換えない。
 - `Shell.collision_sort` は最後に書いた行の値になる。使う所は無い。
 - 値の欄が空の `animation-sort,` は、今と同じく書いていないものとして扱う。
@@ -271,7 +272,7 @@ pub enum ShapeIssue { /* UnknownAnimationSort を外す */
 }
 ```
 
-**畳み込みが持つ今のファイル**: 番号と、書いた `animation-sort`（`Option<AnimationOrder>`）。最初は 0 と `Shell.animation_sort`、`NextFile` に当たるたびに次へ進む。
+**畳み込みが持つ今のファイル**: 番号と、書いた `animation-sort`（`Option<AnimationOrder>`）。最初は 0 と `Shell.animation_sort`、`DefRef::File` に当たるたびにその 2 つの値へ替える。
 
 | 所 | すること |
 |---|---|
@@ -291,7 +292,7 @@ pub enum ShapeIssue { /* UnknownAnimationSort を外す */
 
 ```rust
 /// 名前の一覧から読む候補を選び、読む順に並べる（fs に触らない）。
-/// `surfaces.txt` に当たる名前が無ければ `surfaces.txt` を足す。
+/// `surfaces.txt` に当たる名前が無ければ `surfaces.txt` を足し、大小だけ違えば `surfaces.txt` に置き換える。
 pub(super) fn select_surfaces_files(names: &[String]) -> Vec<&str>;
 
 /// 読んだファイルの名前（読んだ順）と、面が無いときの記録に要る事実。
@@ -344,7 +345,7 @@ pub(super) fn read_surfaces_files(
 
 `ssp.exe --option bootunlock,standalone,readonly --offline-dump "<検体>" --dump-output-dir "<出力>" --dump-error-log "<出力>\log.csv"`。検体と出力はワークツリーの `target\` の下に置き、起動中の SSP には触れない。絵は 1 色塗りにして、書き出した PNG の画素で読む。SSP の版を結果と一緒に控える。
 
-**検体の並びの見せ方**: アニメーションの絵を横に半分ずつずらして重ねる。どの 2 枚の上下も画素で読めるので、一番上の 1 枚だけでなく全体の並びが分かる。
+**検体の並びの見せ方**: 画面を 6 つの升に分け、4 枚の絵から取れる 6 組を 1 升に 1 組ずつ割り当てる。どの絵も、自分が入る組の升だけを塗り、ほかの升は透明にする。どの 2 枚の上下も画素で読めるので、一番上の 1 枚だけでなく全体の並びが分かる。
 
 ### 5 点の測りと、結果ごとの直し
 
@@ -352,20 +353,20 @@ pub(super) fn read_surfaces_files(
 
 | # | 測り方 | SSP の結果 | 直す所 |
 |---|---|---|---|
-| 1 順 | `surfaces.txt`・`surfaces2.txt`・`surfaces10.txt`・`surfaces-a.txt`・`surfaces_a.txt`・`surfacesB.txt` が、同じ面の同じ animation 番号（`always`）を違う色で書く。先勝ちで残った色のファイルを除いて繰り返し、全部の順を出す。先勝ちかどうかは二重定義の記録（先に定義された位置が載る）でも確かめる | 仮の答えのとおり | なし |
+| 1 順 | `surfaces.txt`・`surfaces2.txt`・`surfaces10.txt`・`surfaces-a.txt`・`surfaces_a.txt`・`surfacesa.txt`・`surfacesB.txt` が、同じ面の同じ animation 番号（`always`）を違う色で書く。先勝ちで残った色のファイルを除いて繰り返し、全部の順を出す。先勝ちかどうかは二重定義の記録（先に定義された位置が載る）でも確かめる。英字の大小をそろえるなら `surfacesa` が `surfacesB` より先、そろえないなら後になる | 仮の答えのとおり | なし |
 | | | 数字を数として比べる・別の文字の順 | `select_surfaces_files` の鍵だけ。要件 1.4・1.5 |
 | | | `surfaces.txt` がいつも最初 | 同じ関数の鍵の先頭に「`surfaces.txt` か」を足す。要件 1.5 |
-| 2 重なり | 同じ面の element・animation を 2 つのファイルに書く。collision は二重定義の記録の有無だけを見る（PNG には出ない） | 仮の答えのとおり | なし |
-| | | 後のファイルのブレスが、前のファイルの定義を置き換える・後のファイルの animation が勝つ | `fold.rs` の `fold_plain_surface`（置き換え）か `add_lines`（後勝ち）。面を最後に書いたファイルの番号を畳み込みの中の表に持ち、違うファイルのときだけ分ける。要件 2.2・2.3 |
+| 2 重なり | 同じ面の element・animation を 2 つのファイルに書く。どちらのファイルにも、共通の番号の行（位置をずらす）と、片方だけの番号の行を 1 つずつ書く（両方残るのか、置き換わるのかを見分ける）。collision は二重定義の記録の有無だけを見る（PNG には出ない） | 仮の答えのとおり | なし |
+| | | 後のファイルのブレスが、前のファイルの定義を置き換える・後のファイルの animation が勝つ | `fold.rs` の `fold_plain_surface`（置き換え）か `add_lines`（後勝ち）。面を最後に書いたファイルの番号を畳み込みの中の表に持ち、違うファイルのときだけ分ける。シェル内バルーンの箱は別の列で足すので、`BoxDefinition` にファイルの番号を足し、`boxes.rs` の `distribute` も同じ決めにする。要件 2.2・2.3 |
 | 3 `animation-sort` | 下の「3 の検体」 | 下の表 | 下の表 |
 | 4 後のファイルの面への追記 | `surfaces.txt` の `surface.append200` が、`surfaces2.txt` で初めて定義される面 200 を指す | 効かない | なし |
-| | | 効く | `parse_files` の最後で、追記とそのお座り位置を面の定義の後ろへ並べ直す。箱の追記（`boxes.rs`）も同じ順にする。同じファイルの中の前後には今の決めが在るので、並べ直すのはファイルをまたぐ分だけにする。要件 2.4 |
+| | | 効く | `parse_files` の最後で、追記とそのお座り位置を面の定義の後ろへ並べ直す。箱の追記（`boxes.rs`）も同じ順にする。同じファイルの中の前後には今の決めが在るので、並べ直すのはファイルをまたぐ分だけにする。移した追記の前後には、元のファイルの番号と値を持つ `DefRef::File` を置く。要件 2.4 |
 | 5 開けない | PowerShell の `[IO.File]::Open(path, 'Open', 'Read', 'None')` で `surfaces2.txt` を掴んだまま回す | 読めた分で続ける（記録の有無は問わない） | なし |
 | | | シェルの読み込みに失敗する | areka も失敗にするかを開発者に聞く。するなら `read_surfaces_files` の分けたファイルの枝を `ShellLoadError::Read` にする。要件 4.2 |
 
 1 の測りは「先に読んだ animation が勝つ」ことに頼る。2 の結果が違ったら、1 の色の読み方も直す。
 
-**3 の検体**: 番号の小さい順に赤 1・緑 2・青 3・黄 4 の `always` を重ねる。`descend` なら 1→2→3→4 の順に上へ、`ascend` なら逆になる。`surfaces.txt` は `descend`、`surfaces2.txt` は `ascend` を書く。宣言を入れ替えた組と、`surfaces2.txt` に宣言が無く `surfaces.txt` が `ascend` の組も作る。
+**3 の検体**: 番号の小さい順に赤 1・緑 2・青 3・黄 4 の `always` を重ねる。`descend` なら 1→2→3→4 の順に上へ、`ascend` なら逆になる。`surfaces.txt` は `descend`、`surfaces2.txt` は `ascend` を書く。宣言を入れ替えた組と、`surfaces2.txt` に宣言が無く `surfaces.txt` が `ascend` の組、`surfaces.txt` に宣言が無く `surfaces2.txt` が `ascend` の組も作る（全部で 4 組）。
 
 | 面 | 中身 |
 |---|---|
@@ -378,7 +379,7 @@ pub(super) fn read_surfaces_files(
 | SSP の結果 | 見分け方 | 直す所 |
 |---|---|---|
 | 最初に定義したファイル（仮の答え） | A・C は `descend`、B・D・E は `ascend` | なし |
-| その面に最後に触れたファイル | C が `ascend` | `fold.rs` の、行を足す所で控える代わりに `animation_order` を書き換える（1〜2 行）。3.7 は「前のファイルの設定が効かない」記録に変わる。要件 3.3・3.4・3.7 |
+| その面に最後に触れたファイル | C が `ascend` | `fold.rs` の、行を足す所で控える代わりに `animation_order` を書き換える（1〜2 行）。宣言の無いファイルが触れたときに既定へ戻すかは、`surfaces2.txt` に宣言の無い組の C で決める。3.7 は「前のファイルの設定が効かない」記録に変わる。要件 3.3・3.4・3.7 |
 | 部品は表示中の面に従う | D だけが `descend` | `plan.rs` の `Walk` に根の面の値を持たせ、`Level` へ渡す。要件 3.3 の最後の文 |
 | 画像だけの面は既定のまま | E だけが `descend` | `fold_append` の新設の枝で `Descend` を入れる。要件 3.4 |
 | 宣言の無いファイルが前の設定を引き継ぐ | 宣言の無い組の B が `ascend` | `parse_files` が切れ目に入れる値。要件 3.3 |
@@ -389,7 +390,9 @@ pub(super) fn read_surfaces_files(
 
 ### `animation-sort` がシェルに 1 つと分かったときの小さい形
 
-`parse_files`・`FileIssue`・`surfaces_files`・3.6 の記録は、この文書のまま作る。次は**作らない**: `DefRef::NextFile`・`AnimationOrder`・`SurfaceMaster.animation_order`・`IgnoredAnimationSort`。`areka-emo-compose` の変更は `ShapeIssue::UnknownAnimationSort` を外すことだけになる（知らない値の扱いは `plan_order.rs` に今のまま在る）。
+`parse_files`・`FileIssue`・`surfaces_files`・3.6 の記録は、この文書のまま作る。次は**作らない**: `DefRef::File`・`AnimationOrder`・`SurfaceMaster.animation_order`・`IgnoredAnimationSort`。`areka-emo-compose` の変更は `ShapeIssue::UnknownAnimationSort` を外すことだけになる（知らない値の扱いは `plan_order.rs` に今のまま在る）。
+
+勝つファイルは 4 組の絵で見分ける。最初のファイルと最初に書いたファイルの違いは、`surfaces.txt` に宣言の無い組に出る（前者は全部 `descend`、後者は全部 `ascend`）。
 
 | 勝つファイル | `Shell.animation_sort` の作り方 |
 |---|---|
@@ -412,8 +415,8 @@ pub(super) fn read_surfaces_files(
 **どこで動くか**: 2026-12-23 にクラウドの Linux で確かめた。`cargo check -p areka-parsers` は通る。テストは `areka-parsers` も含めてどれも組めない（`areka-parsers` は開発用の依存 `sample-ghost-kit` → `areka-nar` が Windows の口を使う。`areka-emo-compose`・`areka-emo-present` は `areka-emo-atlas` が Linux で組めない）。下のテストは全部 Windows の PC で回す。Linux で見られるのは、`areka-parsers` の型の確かめと行数だけである。
 
 **単体: `parse_files_tests.rs`**
-1. `parse_all(s)` と `parse_files([s])` の `Shell` が等しく、`NextFile` が無い（2.9）。
-2. 2 つの文面の面・追記・別名・箱・お座り位置が、続けて書いた文面と同じ結果になる。比べる前に `NextFile` を除く（2.1・2.2・2.5）。
+1. `parse_all(s)` と `parse_files([s])` の `Shell` が等しく、`DefRef::File` が無い（2.9）。
+2. 2 つの文面の面・追記・別名・箱・お座り位置が、続けて書いた文面と同じ結果になる。比べる前に `DefRef::File` を除く（2.1・2.2・2.5）。
 3. 前の文面が閉じていないブレスで終わっても、後の文面の面が読める。崩れの番号と行がその文面のものになる（4.4・4.5）。
 4. 幅の合計の上限を 2 つの文面で越えると、越えた側の番号で崩れが 1 件出る。箱の側も同じ上限で止まる（4.7）。
 5. 旧書式の文面と新しい書式の文面が 1 つずつなら `MixedFormats` が出ない。`version` の食い違いは文面ごとに 1 件出る（3.5）。
@@ -427,7 +430,7 @@ pub(super) fn read_surfaces_files(
 5. 後のファイルで初めて定義される面への追記は効かず、今の記録が 1 行出る（2.4）。同じ面の 2 つの定義は、同じ番号の element と collision が両方残り、animation は前の方が残る（2.3）。
 
 **結合: `shell_target_surfaces_files_tests.rs`**
-1. `select_surfaces_files`: 1.4・1.5 の例の名前、大小だけ違う名前、当てはまらない名前（1.3 の例）、控えの名前。入力の並びを全部入れ替えても同じ結果（1.1〜1.6）。
+1. `select_surfaces_files`: 1.4・1.5 の例の名前、大小だけ違う名前（`Surfaces.txt` だけなら `surfaces.txt` になる）、当てはまらない名前（1.3 の例）、控えの名前。入力の並びを全部入れ替えても同じ結果（1.1〜1.6）。
 2. 分けたファイルだけのシェルが組める（1.7）。分けたファイルの当たり判定と面が、`load_shell_target` と `load_shell_target_quiet` の両方で同じに返る（2.1・2.8）。
 3. Shift_JIS の `surfaces.txt` と `charset,UTF-8` の `surfaces2.txt` の日本語の当たり判定の名前が、どちらも読める（3.1・3.2）。
 4. 開けない分けたファイル: `OpenOptions::share_mode(0)` で掴んだまま読む。warn 1 行と `path`、残りの面が読めることを見る（4.2）。開く関数を差し替える口は作らない。
@@ -443,7 +446,7 @@ pub(super) fn read_surfaces_files(
 
 ## 着地のときの文書
 
-- 網羅台帳: `ukadoc:manual_shell` の注記から「分割された追加ファイルを読む経路が無い」を外し、残りの 3 つは残す。状態は変えない（6.1）。`charset,文字コード`・`version,*`・`animation-sort,ソート順序` の注記をファイルごとの扱いに直す（6.2）。
+- 網羅台帳: `ukadoc:manual_shell` の注記から「分割された追加ファイルを読む経路が無い」を外し、残りの 3 つは残す。同じ注記の「`shell_target::SURFACES_TXT` が指す 1 つの surfaces.txt」も、読むファイルが増え、定数が移るので直す。状態は変えない（6.1）。`charset,文字コード`・`version,*`・`animation-sort,ソート順序` の注記をファイルごとの扱いに直す（6.2）。
 - `doc/COMPAT_ARCHITECTURE.md` §8: 仮の答え 1〜5 の 5 点に、決めと SSP の版・測りの結果を書く（6.3）。測れなかった点は理由を書く。
 - ほかの行は直さない（6.4）。網羅台帳の `owner` の登記も、実装を始めるときに行う。
 
@@ -454,7 +457,7 @@ pub(super) fn read_surfaces_files(
 | spec | 継ぎ目 |
 |---|---|
 | `config-parse-diagnostics` | 新しい崩れは `ShellIssue` の種類として積む。ファイルの番号は `parse_files` が付けるので、読み手の中で気にしなくてよい。`collision-sort` の知らない値を知らせるなら、3.6 と同じ所（ファイルを締める所）に置く |
-| `composite-shell` | フォルダ 1 つの読みは `read_surfaces_files` を呼ぶ。2 つのシェルの定義の列をつなぐときは、借りる側の先頭にも `NextFile` を置く（最初のファイルの設定は列の外の `Shell.animation_sort` に在るため）。その後の番号は、2 つの名前の列をつないだ位置になる |
+| `composite-shell` | フォルダ 1 つの読みは `read_surfaces_files` を呼ぶ。2 つのシェルの定義の列をつなぐときは、借りる側の先頭にも `DefRef::File` を置く（最初のファイルの設定は列の外の `Shell.animation_sort` に在るため）。借りる側の `file` には、先の名前の列の長さを足す |
 | `keyframe-definition` | 同じ名前の後勝ちは、`parse_files` が流す順に従う。新しい転記の列は `ShellText` に足す |
 
 ## Performance & Scalability
