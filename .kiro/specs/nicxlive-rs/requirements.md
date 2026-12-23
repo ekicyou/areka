@@ -143,10 +143,10 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 5. If パペットを読めない（ファイルが無い・中身が壊れている・対応しない形式）, then the 安全な API shall 誤りを返し、panic せず、その読み込みの途中でホストに作らせたテクスチャをすべて解放させる。
 6. When 利用者が Puppet か Renderer を手放すとき, the 安全な API shall 利用者が後始末の関数を呼ばなくても、nicxlive の側を後始末する。
 7. The 安全な API shall Puppet → Renderer → 実行時の終了の順で後始末し、利用者がどの順で値を手放してもこの順を保つ（順を破るコードがコンパイルできない形でもよい）。
-8. The 安全な API shall Renderer とそれに属する Puppet を 2 つのスレッドから同時に使うコードを、コンパイルできなくする。
+8. The 安全な API shall プロセスの中で nicxlive を 2 つのスレッドから同時に呼ばせない（コンパイルできない形でも、実行時に順に並べる形でもよい）。守る範囲はプロセスの全体で、`unsafe` を書かない利用者のコードではこの決まりを破れない。
 9. When Renderer の後始末が終わったとき, the 安全な API shall その Renderer がホストに作らせたテクスチャをすべて解放させ終えている。
-10. Where nicxlive が 2 つ以上の Renderer を同時に持てる作りである, the 安全な API shall Renderer どうしの命令・共有バッファ・テクスチャを混ぜない。
-11. If nicxlive の作りで 2 つの Renderer が共有のバッファを取り合うと分かった, then the 安全な API shall 2 つ目の Renderer の生成を誤りで断り、その制限をクレートの文書に書く。
+10. The 安全な API shall 2 つ以上の Renderer を同時に持てるようにし、Renderer どうしの命令・テクスチャ・パラメータを混ぜない。
+11. If 利用者が、Puppet を 1 つ持っている Renderer に 2 つ目の Puppet を読もうとした, then the 安全な API shall nicxlive を呼ばずに誤りを返す。この制限と、2 体以上を扱うときは Puppet ごとに Renderer を作ることを、クレートの文書に書く。
 12. If Renderer の生成で渡された viewport の幅か高さが 1 より小さい, then the 安全な API shall 誤りを返し、Renderer を作らない。
 
 ### Requirement 7: パラメータの表と更新
@@ -176,7 +176,7 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 4. If Tick に渡された経過秒が負か、有限でない, then the 安全な API shall 誤りを返し、パペットを進めない。
 5. When 利用者が命令の窓を開くとき, the 安全な API shall 利用者が渡した関数を呼び、描画の命令の列と共有バッファを借用で渡して、その関数から戻ったら Flush する。
 6. The 安全な API shall 命令の列と共有バッファの借用を命令の窓の外へ持ち出すコードを、コンパイルできなくする。
-7. While 命令の窓が開いている間, the 安全な API shall その Renderer と Puppet へのパラメータの更新・Tick・読み込み・後始末を受け付けない（コンパイルできない形でもよい）。
+7. While 命令の窓が開いている間, the 安全な API shall プロセスの中のどの Renderer と Puppet へも、パラメータの更新・Tick・読み込み・後始末と、別の命令の窓を受け付けない（コンパイルできない形でもよい）。
 8. If 命令の窓の中で利用者のコードが panic した, then the 安全な API shall Flush を済ませてから panic を呼び手へ伝える。
 9. Where 利用者が命令の窓の外でも命令と共有バッファを使いたい, the 安全な API shall 窓の中で写しを作る口を出す。
 10. When 利用者がパペットの拡大率か平行移動を設定するとき, the 安全な API shall その値を次の Tick から後の描画の命令に反映する。
@@ -243,7 +243,7 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 1. The この spec shall 次の 7 つを、固定したコミットの nicxlive のコードを読むかテストを書いて確かめ、結果を `nicxlive` のクレートの文書に書く: ⑴ 共有バッファと命令の列のポインタが有効な期間 ⑵ テクスチャの作成で渡る format の値の範囲と、作成の失敗を nicxlive がどう扱うか ⑶ 共有バッファの中の位置と間隔の単位（浮動小数点数の数かバイトか） ⑷ パラメータの範囲の外の値の扱い ⑸ パラメータの `latestInternal` が変わる時点 ⑹ 2 つ以上の Renderer を同時に持ったときに共有のバッファがぶつかるか ⑺ 1 つの Renderer に 2 つ以上の Puppet を読んだときの命令の並び。
 2. The この spec shall 確かめた項目ごとに、確かめ方（読んだファイルと行、または書いたテストの名前）を spec の記録に残す。
 3. If 確かめた結果が、この要件の安全な API の約束（命令の窓・誤りの扱い・Renderer の数）と合わない, then the この spec の実装 shall 安全な API を結果に合わせ、要件と食い違う点を開発者へ報告する。
-4. If ⑺ で 1 つの Renderer に 2 つ以上の Puppet を読めないと分かった, then the 安全な API shall 2 つ目の読み込みを誤りで断り、その制限をクレートの文書に書く。
+4. If ⑹ で、2 つの Renderer にそれぞれ Puppet を読んで順に進めたときに、どちらかの命令・頂点・deform が 1 体だけで進めたときと違うと分かった, then the この spec の実装 shall 先へ進まずに開発者へ報告する（伺かは 2 体を同時に表示するので、パペットのシェルの一揃いが成り立たなくなる）。
 
 ### Requirement 14: テスト用のモデルでの照合
 **Objective:** As a areka の開発者, I want 開発者が測った数がこのクレートでも再現すること, so that 包みが nicxlive の出す物を欠かさず渡していると分かる
@@ -273,6 +273,9 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 13. When 開発者が全体テスト（`tools/test-all.ps1 -Format -License`）を回すとき, the areka のワークスペース shall 2 クレートのテストを含めて緑で終わる。
 14. The この spec の設計 shall Arch-chan・`empty08`・`ada-static` の出どころ（URL）とライセンスを確かめて書く。Aka と Midori は `Inochi2D/example-models` から取り寄せる。
 15. If 出どころかライセンスを確かめられないモデルが残った, then the この spec shall そのモデルをリポジトリにも取り寄せの一覧にも入れず、開発者へ報告する。
+16. When テストが 2 つの Renderer にそれぞれモデルを読み、Renderer を 1 つずつ順に 1 フレーム進めるとき, the 安全な API shall どちらの Renderer にも、1 体だけで進めたときと同じ数の命令と、同じ頂点と deform の値を返す。
+17. When テストが 2 つの Renderer の片方の Puppet のパラメータを動かして両方を進めるとき, the 安全な API shall 動かしていない方の Puppet に、動かす前の進め方と同じ deform を返す。
+18. When テストが 3 つの Renderer にそれぞれモデルを読んで順に進めるとき, the 安全な API shall どの Renderer にも、1 体だけで進めたときと同じ数の命令を返す。
 
 ### Requirement 15: 3 つの的のビルドの CI
 **Objective:** As a areka の開発者, I want 3 つの的のビルドが CI で確かめられること, so that 手元に ARM64 の道具が無いセッションの変更でも、通らない的にすぐ気づける
@@ -366,7 +369,12 @@ areka が C++ をビルドするのも、crates.io に C++ を含むクレート
 - **理由**: 全体テストは Rust の既定（動的な CRT）でビルドする。配布物のビルド（`tools/package.ps1`）は `crt-static` を付け、できた exe が VC++ の実行時の DLL を読むと失敗にする。
 
 ### 6. スレッド・Renderer・Puppet の数の約束
-- **討議中**。Requirement 6 の 8・10・11、Requirement 8 の 7、Requirement 13 の 4 は草案のままである。2 体のパペットを同時に扱えることは Linux で測って確かめた（`research.md` の 9.3）。
+- **決めたこと**: ⑴ nicxlive を同時に呼べるスレッドは、プロセスで 1 つ。⑵ Renderer は何個でも作れ、命令の窓はプロセスで同時に 1 つ。⑶ 1 つの Renderer に読める Puppet は 1 つで、2 つ目は誤りで断る（Requirement 6 の 8・10・11、Requirement 8 の 7）。
+- **開発者の条件**: 伺かは通常でも 2 体を表示する。2 体以上を同時に扱えないなら、パペットのシェルの一揃いを取り下げる。
+- **確かめたこと**: Linux で、`5308152` と `b406be4` の両方について、2 つの Renderer にそれぞれ 1 体を読んで順に進めた。2 体とも、1 体だけで進めたときと同じ命令の数・同じ頂点と deform の値を出した。1 つの Renderer に 2 体を読むと、後から読んだ 1 体の命令しか出なかった（`research.md` の 9.3・9.4）。
+- **理由**: 共有バッファ・今の描き先・viewport・時計はプロセスに 1 組で、Renderer ごとの排他では競合を防げない。窓ごとに大きさが違うので、Renderer は窓ごとに分かれる。⑶ の制限は、後で緩めても利用者のコードを壊さない。
+- **確かめていないこと**: MSVC での動きと、3 体以上。実装のテストで確かめ、2 体が混ざると分かったら止めて報告する（Requirement 13 の 4、Requirement 14 の 16〜18）。
+- **設計で決めること**: ⑴ の作り方（実行時を表す値を 1 つのスレッドに縛るか、プロセスに 1 つの錠を持つか）。
 
 ### 7. 命令と共有バッファの借り方
 - **決めたこと**: 利用者が渡した関数を呼んで借用を渡し、戻ったら Flush する。窓の外で使う利用者には、窓の中で写しを作る口を出す（Requirement 8 の 5・9）。
