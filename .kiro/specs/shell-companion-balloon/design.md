@@ -814,7 +814,7 @@ sequenceDiagram
 | `balloon-directional-offset-keys` | `finish_shell` と「後始末の前か」の答え | 「切り替えの型」の節に書いた見方で答える |
 | `seriko-missing-surface-default` | `split` のシェルの腕 | あちらは `fallback` の欄、こちらは `next_balloon` の欄だけを触る |
 | `balloon-canon-residue` | `SerikoReplace::Balloon` の `policies`・`finish_shell` の後の向きの相・遅れて届いた面の扱い | この spec の 2 段目は `finish_shell` の後、同じフレームで頼む。向きの相は、切り替えが `Committed` の間はスコープの印を残すだけにし、材料を送らない。送ると、古いバルーンの語で作った材料が、バルーンの依頼の後に seriko へ届く。遅れて届いた面を捨てない判定は、2 段目も `kind=Shell` のままなので、`kind` でなく `Committed` を見る。2 段目の荷物の `policies` は、**新しいシェルの既定の面と側**（左右と台本の向き）に、新しいバルーンの語を合わせて組む。前のシェルの材料は使わない（あちらの設計の「Revalidation Triggers」の約束）。2 段目は `finish_shell` の後に頼むので、新しいシェルの値がそろっている。後に着地した側が合わせる |
-| `network-update-canon-order` | `resolve_balloon` の段 3・4 を抜き出す `declared_balloon`・入口の `update_yield` | `declared_balloon` は `pick_named(ghost_steps)` で作る。履歴・推奨・シェルの指定は、更新の対象を選ぶ所へ入れない。入口の順は、切り替え先を決める → `update_yield` → `decide_dress_up` → `accept_skin_with`。後に着地した側が合わせる |
+| `network-update-canon-order` | `resolve_balloon` の段 3・4 を抜き出す `declared_balloon`・入口の `update_yield` | `declared_balloon` は `pick_named(ghost_steps)` で作り、先頭の段に推奨の指定を置く。履歴とシェルの指定は、更新の対象を選ぶ所へ入れない。入口の順は、切り替え先を決める → `update_yield` → `decide_dress_up` → `accept_skin_with`。後に着地した側が合わせる |
 | `network-update-canon-order` | `update_refuses_switch`・`reload.rs`（追加の範囲） | リセットを始める判定は `update_busy` を見る。あちらが判定を分けた後は、「更新が動いているか」を答える方を使う。`ReloadInFlight::reset` は、更新の読み直しの終わりの知らせとは独立。`areka.update.*` の鍵は areka 全体の値なので、`reset_class` では残す |
 | `ghost-material-metadata` | `PersistKey::ActorSwap`（追加の範囲） | ゴーストの記憶に入る利用者の選択なので、`reset_class` では消す。後に着地した側が腕を足す |
 | `ghost-uuid` | 推奨の判定（追加の範囲） | `recommended.ghost` は `resolve_switch_target`、`recommended.balloon` は `find_balloon_by_name` で引くので、UUID もそのまま当たる。テストは後に着地した側が足す |

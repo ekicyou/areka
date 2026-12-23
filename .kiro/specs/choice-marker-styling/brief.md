@@ -134,3 +134,8 @@
 
 - 行の TextLayout に下線を焼くのをやめた。`viewbox_draw_decoration.rs` の `apply_font_ranges` はもう `SetUnderline` を渡さず、下線の区間（`LineStyles::underlines`）を DirectWrite に聞いて、areka が字の後にベースラインの直下へ塗る（`viewbox_draw_render.rs` の `render_styled`・`viewbox_draw_underline.rs` の `collect_underlines`・純粋層 `underline.rs`）。打ち消し線は今も焼いている。選択肢の印の見た目で下線を扱うときは、この塗る道に乗せる。
 - 済んだ選択肢（押した場所・トークの終わり）は当たり行の写しに入らず、強調も装飾へ渡されない（見た目は変えない）。
+
+## 申し送り（`text-combine-upright` より・2026-12-24）
+
+- 後に着地する側が、選択肢の強調の色が縦中横の塊にも付くことを確かめる。重ねは、`SetDrawingEffect` で差した筆を読む。
+- 出どころ: `text-combine-upright/design.md`「着地の順と重なり」。

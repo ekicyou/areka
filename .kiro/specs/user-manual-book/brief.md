@@ -75,7 +75,7 @@
 
 ## Existing Spec Touchpoints
 - **Extends**: なし。
-- **Adjacent**: `dist/README.txt` を触る予定の未着手の brief＝`double-boot-guard`・`elevated-drop-filter`・`install-live-target-hazards`・`log-file-retention`・`readme-viewer`・`release-code-signing`・`resident-ghost-rotation`・`start-menu-entry`・`update-check-options`・`version-info-menu`。`start-menu-entry` は winget の案内文と `README.md` の起動の文も触る。
+- **Adjacent**: `dist/README.txt` を触る予定の未着手の brief＝`double-boot-guard`・`install-live-target-hazards`・`release-code-signing`・`start-menu-entry`・`update-check-options`。`start-menu-entry` は winget の案内文と `README.md` の起動の文も触る。
 
 ## Constraints
 - **v0.4.0 を遅らせない【決まり】**。ほかの spec の着地やリリースの条件にしない。
@@ -165,3 +165,19 @@
 
 - `dist/README.txt` の「説明書」の項を書き直して着地した。探すファイルの名前の順・Markdown の形・画像・リンク・拡大率・長すぎるときの途中切り・Windows App Runtime が無いときの動きを書いてある。引っ越しのときに、この項も落とさない。
 - 作者向けに書ける事実: 画像は説明書と同じフォルダの下の相対パスだけ、押せるリンクは `http`・`https`・`mailto` だけ、日本語の斜体は傾いて見えないことがある、文字コードは BOM か 1 行目の `charset,` で決められる。
+
+## 2026-12-24 棚卸61の再測定（main 00a33be94）
+
+- 着手できる。先に要るものは無い。GitHub Pages はまだ無効なので、討議の最初に Constraints の作業指示を開発者へ出す。
+- `dist/README.txt` は 570 → 666 行、見出しは 18 → 21。増えたのは「■ 通知領域のアイコン」「■ 大きさの変え方（表示倍率）」「■ 記録のファイル（ログ）」。「■ 入手のしかた」は 480 行目。
+- 右クリックメニューは `popup-menu-redesign` で並びが変わった。「位置を戻す」と「置き場」が下の段を持ち、項目にアイコンが付く。上の申し送りの「枠は 15」は古いので、並びは今の説明書の項から写す。
+- 触る予定の brief のうち `log-file-retention`・`readme-viewer`・`resident-ghost-rotation`・`version-info-menu` は着地した。説明はもう `dist/README.txt` に在る。
+- 設計が `main` に在って `dist/README.txt` を触る spec: `balloon-delete`・`double-boot-guard`・`dressup-state-save`・`ghost-fmo`・`ghost-material-metadata`・`ghost-uuid`・`install-package-type`・`master-folder-resolve`・`msix-app-identity`・`network-update-canon-order`・`shell-companion-balloon`・`tasktray-balloon`・`tasktray-ghost-icon`。引っ越しの後は、説明をマニュアルの章に書く。
+- `README.md` は `tasktray-ghost-icon`、`crates/areka-session/src/alert.rs` は `master-folder-resolve` も直す。
+- パラレルの台本（作者向け）の正本は `doc/parallel-script.md`。作者の章からはリンクで送る。
+- 推敲のスキル `yomiyasu` は、今のセッションの一覧に出る。
+- 規模: 12〜16 タスク。優先度の区分: A。要件定義のモデル: Opus。
+
+## 申し送り: 設定の窓の写し
+
+- 設定の窓は `reactor-compact-settings` が並べ方から作り直す（同じウェーブ C46）。この窓の写しは、同 spec の着地の後に撮る。先に公開するなら、写しを置かずに文章だけで書く。

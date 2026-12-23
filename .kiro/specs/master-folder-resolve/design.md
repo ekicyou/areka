@@ -154,7 +154,7 @@ doc/ghost-master-folder.md     # 作者向けの文書
 - `install/desk.rs`・`install/worker.rs` — `DeskAsk::Facts` の返事を `(GhostFacts, GhostHome)` にし、`accept` の照合に席の `home` を使う。
 
 文書と見張りの土台
-- `doc/README.md`（表に 1 行）・`doc/COMPAT_ARCHITECTURE.md`（8 章に 2 行）・`doc/freeshell.md`（131 行）・`dist/README.txt`（41・115・146・218・314・414 行）。
+- `doc/README.md`（表に 1 行）・`doc/COMPAT_ARCHITECTURE.md`（8 章に 2 行）・`doc/freeshell.md`（131 行）・`dist/README.txt`（41・115・146・221・317・417 行）。
 - `crates/log-capture-kit/tests/workspace_scan/mod.rs` — `sync_send_guard_test.rs` にある `is_production_source` と `inline_test_mod_lines` を移し、2 つの見張りで使う。832 行なので上限には届かない。
 
 1000 行の上限に近いファイル（`runtime.rs` 891・`reload.rs` 847・`update/desk.rs` 839・`boot_config.rs` 811）は、どれも引数の置き換えが主で、足す行は 20 行以内に収める。新しいテストは上の新しいファイルへ書く。

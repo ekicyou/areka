@@ -107,3 +107,15 @@
 - 規模: ① は 16〜20 タスク（`IfGhost`・`Event`＋`Script`・keep-alive の分だけ増えた）。② `sstp-receive-methods` は 10〜13。分け方は Scope の In と Out に書いてあるので、① の要件の段で決めて ② を起票すれば足りる。
 - 先に要るもの: `mcp-shiori-query`（`X-…-PassThru-*` を SHIORI へ運び、応答から取り出す入れ物。頭の文字列だけを経路で替える約束）。`balloon-markers` は後でもよい（先に着地した側が口を置く）。
 - 優先度の区分: C。要件定義のモデル: Opus（待ちの列が在るので Fable の条件は消えた）。
+
+## 申し送り（`crate-tangle-owners` より・2026-12-24）
+
+- SSTP の頭で組を作るときは、`PassThru::mcp` と同じ形の関数を `areka-kanade` に 1 つ足す。頭の文字列は外へ再公開しない。
+- 出どころ: `crate-tangle-owners/design.md`「再公開を足す 5 本」の後の説明。
+
+## 申し送り（`ghost-communicate` より・2026-12-24）
+
+- 送り主の表示の値 `TalkMeta::sstp` は、ゴースト同士の会話でも使う。値が在ることは「SSTP で届いた」という意味ではなくなる。`OnSSTPBreak` を送るかは、この欄でなく台本の出どころで決める。
+- SSTP の台詞の値はこの spec が書く。`NOTIFY` への応答に `Marker` が在るときの順も、この spec が決める。`sstp.allowcommunicate` は、向こうが読んだ値を使える。
+- SSTP の `COMMUNICATE` を受ける持ち主はまだ居ない。`direct-sstp` の会話の分が待っているので、この spec で受けるか、別に起こすかを要件で決める。
+- 出どころ: `ghost-communicate/design.md`「ほかの spec との順」、`direct-sstp/brief.md`「Upstream / Downstream」。

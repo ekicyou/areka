@@ -103,3 +103,9 @@
 - **同じファイルを触る相手**: `master-folder-resolve`（`boot_config.rs`・`boot_resolve.rs`・`catalog.rs`）・`balloon-font-file`（`frame/switch.rs`）。
 - **優先度の区分**: C。**要件定義のモデル**: Opus（決めは開発者に聞く 4 つで、部品はどれも前例がある）。
 - **議題**: 上の Approach の 4 つ。足す 1 つ＝シェルに紐づくバルーンが、ゴーストの中の `balloon/` の同じ名前を指せるか。
+
+## 申し送り（`network-update-canon-order` より・2026-12-24）
+
+- `recommended.balloon`・`recommended.balloon.path` を読むのは、この spec である。`network-update-canon-order` は、更新するバルーンの決め方の先頭に、推奨の指定を足すことを求めている（同 spec の要件 7.9）。
+- **決め（開発者）**: 推奨の指定を、更新の対象選びに入れる。`declared_balloon` の先頭の段に置く。履歴とシェルの指定は入れない。2 本のうち後に着地した側が、この段と、推奨が在れば推奨のバルーンが更新の対象になる試験を足す。`design.md` の「`network-update-canon-order`」の行は直してある。
+- 出どころ: `network-update-canon-order/requirements.md` の要件 7.9、同 `design.md`「Docs」。

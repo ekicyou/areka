@@ -75,3 +75,21 @@
 - **変わった事実**: パラレルの流れの設計と実装が入った。流れの中の `\x` は読み捨てて記録する（要件 4.1）。議題⑷はこれを前提にできる。
 - **見直しが要る論点**: 主のトークの起点が置き直された後は、文字の層の先渡しが捨てられる（`note_cue` が `fire_time` まで比べるため）。その後に流れの `\s` で字の行き先が替わると、もう見えている字の折り返しが動くことがある。`\x` は起点の置き直しを増やすので、置き直しの後も先渡しを使い続ける形にするかを決める。直すと、印の無い台本の道と記録も変わる。
 - **参照先**: `.kiro/specs/completed/parallel-visual-script/` の `design.md` の TextFlow・`tasks.md` の Implementation Notes の 6.2。
+
+## 申し送り（`text-combine-upright` より・2026-12-24）
+
+- 後に着地する側が、`TextLayerState::apply_cue`（`state.rs`）に「入る」の印（`WaitMark::Enter`）を読む腕を足す。そこから `mark_user_wait` を呼び、その関数の `#[cfg(test)]` を外す。`WaitMarks` からは呼ばない。空回しに印が付かず、全文を使えなくなるためである。
+- 空回しと届いた側で控えが一致するテストも足す。呼ばないと、縦書きの `digits` で `1\x[noclear]2` の `1` が、押されるまで見えない。
+- この腕は、この spec の設計に無い。`text-combine-upright` が先に着地していれば、実装を始めるときの /kiro-validate-design で足す。
+- 出どころ: `text-combine-upright/design.md`「次の棚卸へ渡すこと」と「着地の順と重なり」。
+
+## 申し送り（`talk-flow-tags` より・2026-12-24）
+
+- `talk-flow-tags` が先に着地していたら、`\x` の腕に `WaitBase::reset(offset)` を 1 行足し、待った後の `\__w[時間]` の数え始めが正しいことのテストを書く。続いた後に話し手をスコープ 0 へ戻す所も合わせる。
+- 出どころ: `talk-flow-tags/design.md`「ほかの spec との合わせ方」。
+
+## 申し送り（`crate-tangle-owners` より・2026-12-24）
+
+- `areka-sakura` の `contract.rs` に再公開を足さない。待ちの型は、使う所が `areka_talk` から直接引く。
+- 設計の「`SakuraMsg::ResolveWait` と再公開」と合わない。実装を始めるときの /kiro-validate-design で直す。
+- 出どころ: `crate-tangle-owners/design.md`「再公開を足す 5 本」。`crate-tangle-owners` が先に着地していれば、設計の文は向こうが直している。

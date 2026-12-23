@@ -100,3 +100,20 @@
 - **先に要るもの**: `reactor-compact-settings`（寸法の表・密度の辞書）。
 - **触るファイル**: `crates/areka-reactor/`・`crates/areka-parsers/src/balloon/`（新しいファイル）・`crates/areka-runtime/src/consumer_ledger.rs`（462・2 行）・kanade の `schedule/events.rs`（1,000 行ちょうど＝新しいファイルへ）・状態の語 `opening(communicate)` を立てるなら `crates/areka-kanade/src/status.rs`・網羅台帳（`communicatebox.placeholder.color.*` は行が無い）。
 - **規模**: 14〜19。**優先度の区分**: A。**要件定義のモデル**: Opus（試しで 3 つの候補から 1 つに決まってから設計する）。
+
+## 申し送り（`config-parse-diagnostics` より・2026-12-24）
+
+- `balloonc*s.txt` を読むのはこの spec なので、読めない行と知らないキーの記録も、この spec がこのファイルへ広げる。`config-parse-diagnostics` は、このファイルを調べない。
+- 決めることは、設定の種類を足すか、今の `Face` を使うかである。ukadoc は、`communicatebox.*` を `descript.txt` から引き継がないと決めている。読むキーを登録し、読み込みの所で `findings()` を `log_records` に渡す。
+- 出どころ: `config-parse-diagnostics/design.md`「ほかの spec との順」。
+
+## 申し送り（`ghost-communicate` より・2026-12-24）
+
+- `OnTranslate` に渡す種類の語は、`translate_kind` の 1 か所で決める。利用者の入力の種類は、この spec がその関数に足す。先に着地した側が語を足す。
+- 出どころ: `ghost-communicate/design.md`「ほかの spec との順」。
+
+## 決め: 文字の入力の部品は `inputbox-user-input` が作る（開発者）
+
+- この spec は、`inputbox-user-input` が `areka-reactor` に作る部品を使う。同 spec の後に置く。上の本文に「本 spec が先に作る」とある所は、この決めで読み替える。
+- この spec に残るのは、バルーンの中の決まった位置に欄を置く面（再測定の 3 つの候補から実機で選ぶ）・`communicatebox.*` の鍵・開け閉めの命令・2 つのイベント。
+- 並べ方と寸法は、開発者が承認した `.kiro/specs/reactor-compact-settings/layout.md` の 3 節と 8 節（入力の吹き出し）に従う。

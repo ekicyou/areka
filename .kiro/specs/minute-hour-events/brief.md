@@ -78,3 +78,23 @@
 2. 「1 分ごと」を、壁時計の分が変わったときにするか、起動から 60 秒ごとにするか。
 3. スリープや時計の変更で正時を飛び越したときに、時報を送るか捨てるか。
 4. 交代モードで隠れているゴーストに送るか。
+
+## 2026-12-24 棚卸61の再測定（main 00a33be94）
+
+- **前提の変化（`parallel-visual-script` の着地）**: イベントの返事に、パラレルの台本（`\![parallel]` で始まる物）が加わった。kanade の `on_reply` は、これを今のトークと並べて再生し、トーク中の状態にはしない。
+  - 設計の「返事ごとの動き」の表に、この返事の行が無い。時報や 1 分ごとのイベントにパラレルの台本が返った後も、次のイベントは GET・Reference3＝1 のままになる。表に行を足し、テストを 1 本足す。
+- **行数**: `schedule/events.rs` は 1,000 のままなので、許す名前の表を `events_allowed.rs` へ先に移す。`actor.rs` 978・`schedule/steady.rs` 954・`areka-ghost` の `runtime.rs` 903。
+- **規模**: 13 タスク。**先に要るもの**: 無い。`Cargo.lock`・`dist/README.txt` には触れない。
+- **同じウェーブに置かない相手**: `key-press-event`・`tasktray-balloon`（`events.rs`・`events_allowed.rs`）・`shell-tooltip`（`actor.rs`・`msg.rs`）・`master-folder-resolve`・`ghost-material-metadata`（`boot_config.rs`）・`backlog-canon-store`・`composite-shell`（`ghost_session.rs`）。
+- **優先度の区分**: C。
+
+## 申し送り（`surface-restore-event` より・2026-12-24）
+
+- 話せるかどうかの値は、1 つの関数から読む。`surface-restore-event` が足すパッシブモードとインダクションモードでは、話していなくても話せない。後に実装する側がつなぐ。
+- 設計の「話しているかは `State::snapshot().talk_active` で見る」（`begin` の手順 3）と合わない。`surface-restore-event` が先に着地していれば、実装を始めるときの /kiro-validate-design で、同 spec の `talk_playable` を読む形に直す。
+- 出どころ: `surface-restore-event/design.md`「ほかの spec との順」の表「相手の設計へ書き足す文」。
+
+## 申し送り（`overlap-offscreen-events` より・2026-12-24）
+
+- `OnMinuteChange` と `OnHourTimeSignal` の Reference1・2 にも、`overlap-offscreen-events` のタスク 5.2 が用意する値の読み口をつなぐ。向こうが先に着地していたら、この spec がつなぐ。3 つのイベントを 1 つの関数から作れば、そのまま入る。
+- 出どころ: `overlap-offscreen-events/tasks.md`「この spec の外へ渡すこと」。

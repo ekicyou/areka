@@ -55,7 +55,7 @@
 ## Scope
 
 - **In**: 件 1 の原因の特定と直し。件 2 の決めと、変えるならその直し。
-- **Out**: ほかの揺れるテスト（`areka-test-wait-wording` の待ちの文言・`real-run-kit` の `fake_mcp_test` の一度だけの赤など）。実機のテスト全体の並べ方の方針を変えること。
+- **Out**: ほかの揺れるテスト（`areka-test-wait-wording` の待ちの文言など）。実機のテスト全体の並べ方の方針を変えること。
 
 ## Boundary Candidates
 
@@ -65,7 +65,7 @@
 ## Out of Boundary
 
 - 読み取りだけの守り（`WithholdGuard`）の決まりそのものを変えること（件 1 の原因がそこだと分かったときだけ、直す範囲を要件で決める）。
-- `real-run-kit` の作り。
+- `real-run-kit` の作り（件 3 の直しに要る所を除く）。
 
 ## Upstream / Downstream
 
@@ -100,3 +100,9 @@
 - **件 12**: `crates/areka/src/markdown/builder_tests.rs` の `hostile_texts_of_full_size_are_converted_in_linear_time`（1 本 3 秒まで）と `crates/areka/src/markdown/images_tests.rs` の `jpeg_headers_are_read_in_one_pass`（10 秒まで）が、混んだ機械で赤になることがある。単独の回し直しでは緑。どちらも実時間の上限で「入力の長さに比例する」ことを確かめている。
 - **見直しが要る論点**: 機械の混み具合に左右されずに、比例することを確かめる形（読んだ量を数える・長さを倍にして比べる など）。
 - **参照先**: `.kiro/specs/completed/parallel-visual-script/` の `tasks.md` の Implementation Notes の 6.4。
+
+## 件 3: `fake_mcp_test` の `dropped_listener_is_unreachable` がまれに赤くなる（開発者の決めで範囲に入れた）
+
+- **中身**: 上の「申し送り（reactor-popup-menu より）」のとおり。偽の子が受け口を閉じた後の呼び出しが、`McpError::Unreachable` でなく空の答えの成功になる。
+- **見込み（確かめていない）**: 閉じた番号を、並走するほかのテストの待ち受けが拾う。
+- **範囲**: 原因の特定と直し。期待を緩める・再試行で通す、は取らない。

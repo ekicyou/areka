@@ -108,3 +108,21 @@ SSP 2.9.35 から、ゴースト・シェル・バルーンを名前の代わり
 - **触るファイル**: 起票の一覧に `other_ghost_target.rs` を足し、`readme/opener.rs` を外す。**規模**: M（14〜18）。**先に要るもの**: 無し。
 - **同じファイルを作り直す相手**: `ghost-material-metadata`（`catalog.rs` の `Identity`）・`master-folder-resolve`（`catalog.rs`）。
 - **優先度の区分**: C。**要件定義のモデル**: Opus。
+
+## 申し送り（`ghost-material-metadata` より・2026-12-24）
+
+- 素材 ID の id の所には、UUID の形も書ける。そのときの照合は、この spec の計算と照合を使う（`ghost-material-metadata` の要件 3.12）。
+- 後に着地した側がつなぐ。
+- 出どころ: `ghost-material-metadata/requirements.md`「次の棚卸へ渡すこと」。
+
+## 申し送り（`master-folder-resolve` より・2026-12-24）
+
+- `master-folder-resolve` は、master の場所を `&GhostHome` という型で渡す。後に着地した側が、`ghost_uuid_keys` と `master_descript_keys` の引数をこの形に合わせる。
+- 設計の `ghost_uuid_keys(ghost_dir: &Path)` と引数の型が合わない。`master-folder-resolve` が先に着地していれば、実装を始めるときの /kiro-validate-design で直す。
+- 出どころ: `master-folder-resolve/design.md`「討議で決めたことと残る危険」と「Non-Goals」。
+
+## 申し送り（`crate-tangle-owners` より・2026-12-24）
+
+- `areka-ghost` で `is_uuid_shape` を再公開しない。使う所が `areka_sylphya::key` から直接引く。
+- 設計の D10「`areka-ghost::uuid` が再公開する」と合わない。実装を始めるときの /kiro-validate-design で直す。
+- 出どころ: `crate-tangle-owners/design.md`「再公開を足す 5 本」。`crate-tangle-owners` が先に着地していれば、設計の文は向こうが直している。

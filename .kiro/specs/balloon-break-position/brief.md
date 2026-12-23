@@ -67,3 +67,15 @@
 - 要件定義のモデル: Opus（前の節の Fable は取り消し。残る未知は 2 つの小さい決めで、数え方は `check_script` と strict の記録が Unicode の文字で数える先例を持つ）。
 - 議題: Constraints の未知 1（文字の数え方）と 3（待ちの途中で止めたときは待ちのタグの前か後か）。どちらも ukadoc は黙っている。SSP で 1 回測れば決まる値で、骨組みは変わらない。`TalkDone` に欄を足すか、欄を足さずに運ぶかは設計で決める。
 - 古くなった記述: Current State の「台本の中の位置を持ち運ぶ仕組みはどこにも無い」「27 ファイル・60 か所」、Adjacent の `open-external-tags`・`anchor-tag-canon`（着地済み）。
+
+## 申し送り（`text-combine-upright` より・2026-12-24）
+
+- 後に着地する側が、`glyphs_of` で縦中横のタグの字数を数える。読み手が返す `text` を `clusters` で数え、このタグの後は `text` の字の数だけ進める。
+- 出どころ: `text-combine-upright/design.md`「着地の順と重なり」。
+
+## 申し送り（`talk-flow-tags` より・2026-12-24）
+
+- `\_s` で組の全員に置いた字は、同じ時刻の合図が 2 つ以上になる。`ReachMark::items` は、この字だけ「作った合図の全部まで」にする。控えの話し手は組の全員にする。
+- `glyphs_of` は `SyncSpeech`・`WaitFromBase` を 0 とする。`text_char_ends` は `Token::Verbatim` を 1 字ずつ進む。空の台本では `marks` も空にする。
+- 設計には、この場面が無い。`talk-flow-tags` が先に着地していれば、実装を始めるときの /kiro-validate-design で足す。この spec が先なら、向こうが直す。
+- 出どころ: `talk-flow-tags/design.md`「ほかの spec との合わせ方」の「中断位置の控え」。

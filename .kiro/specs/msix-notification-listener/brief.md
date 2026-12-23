@@ -59,3 +59,8 @@ OS の口（WinRT の `Windows.UI.Notifications.Management.UserNotificationListe
 - 設定画面の地図は `doc/settings-map.md`。この spec の設定画面の項目は今は 0 件（地図の 7.4 ⑷）。
 - 通知を読む同意は Windows の許可で決まる。同意の入口（メニューに置くか）は、この spec の要件の議題。
 - 通知を受けるかの値を足すときは、地図の 5 節の手順 4 で「通信とプライバシー」の P の行として足し、地図の 4 節・7.2 節にも行を足す。
+
+## 申し送り（`msix-app-identity` より・2026-12-24）
+
+- MSIX 版かどうかは `areka_session::package::is_msix()` で見分ける。別のアプリの identity を持つ起動は zip 版の扱いにし、ポーリングで拾う。
+- 出どころ: `msix-app-identity/design.md`「申し送り」。

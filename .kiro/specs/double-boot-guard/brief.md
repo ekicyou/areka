@@ -100,3 +100,10 @@ areka を 2 回起こすと、何も言わずに 2 つ立つ。利用者は、�
 - **先に要るもの**: 無し。
 - **規模**: 12〜17。**優先度の区分**: A。**要件定義のモデル**: Opus（プロセスの間の受け渡しは、SHIORI の補助プロセスの `WM_COPYDATA` が先例）。
 - **古くなった記述**: Current State の「起動の順」（`log_file::start()` が抜けている）。
+
+## 申し送り（`surface-restore-event` より・2026-12-24）
+
+- 注文の席が `surface-restore-event` の制限モードの間は、引き渡された NAR を入れるが、イベントは送らない。`install/desk.rs` の `send_held` が、`Handoff` の依頼に `RaiseOutcome::NoReply` を返す。
+- `sync_door` は、`request_close` から切り出される `close_one` の末尾で呼ぶ。後に着地した側がつなぐ。
+- 設計の `HandoffDesk` の「NAR」の箇条には、この場面が無い。`surface-restore-event` が先に着地していれば、実装を始めるときの /kiro-validate-design で足す。
+- 出どころ: `surface-restore-event/design.md`「ほかの spec との順」の表「相手の設計へ書き足す文」。

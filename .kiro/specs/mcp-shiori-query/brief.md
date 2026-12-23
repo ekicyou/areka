@@ -132,3 +132,9 @@ areka 独自のツール 1 本（仮名 `query_shiori`）。**SSTP NOTIFY と同
 - 優先度の区分: A。要件定義のモデル: Opus。
 - 要件で確かめるもの（文書だけで足りる）: YAYA・里々・蒼空・湊・華和梨・pasta が、任意の名前の要求ヘッダを読み、応答ヘッダを返せるか。実機の確かめには、答える検体のゴーストを作る。
 - 古くなった記述: 本文 Approach の「in-proc の経路の両方」と、Adjacent の `mcp-kanade-tools`・`script-security-level`・`property-query-channels`（どれも着地済み）。
+
+## 申し送り（`crate-tangle-owners` より・2026-12-24）
+
+- `areka-kanade` の `real.rs` に、頭の文字列と `has_prefix` の再公開を足さない。使うファイルが `areka_shiori_client` から直接引く。外へは文字列を出さず、組を作る関数 `PassThru::mcp(pairs)` を公開する。
+- 設計の「頭の文字列は `real.rs` から再び公開する」とタスク 3.1 に合わない。実装を始めるときの /kiro-validate-design で直す。
+- 出どころ: `crate-tangle-owners/design.md`「再公開を足す 5 本」。`crate-tangle-owners` が先に着地していれば、設計の文は向こうが直している。

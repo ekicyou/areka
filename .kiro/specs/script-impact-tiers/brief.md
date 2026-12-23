@@ -150,3 +150,13 @@ MCP のエージェントは `sakurascript` と `raise_event` で、正典のタ
 - 同意の窓は、何をしようとしているかの文とボタンだけの大きさにする。スクロールせずに全部読める。
 - 押せる所の高さは 24（拡大率 100% の画素）を下回らない。Windows の「テキストのサイズ」を大きくしても、文字が切れない。
 - **先に要るもの**に、同意の窓の分だけ `reactor-compact-settings` を足す。
+
+## 申し送り（`text-combine-upright` より・2026-12-24）
+
+- 後に着地する側が、段の表 `IMPACT_ROWS` に `text,combine-upright` の行を「低」で足す。
+- 出どころ: `text-combine-upright/design.md`「着地の順と重なり」。
+
+## 申し送り（`talk-flow-tags` より・2026-12-24）
+
+- `talk-flow-tags` が先に着地していたら、段を引く `impact_of` に `SyncSpeech`（鍵 `_s`）と `WaitFromBase`（鍵 `__w`）の腕を足す。足さないとコンパイルが止まる。
+- 出どころ: `talk-flow-tags/design.md`「ほかの spec との合わせ方」。

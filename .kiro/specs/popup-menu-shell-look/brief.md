@@ -157,3 +157,22 @@
 - 固定の項目のアイコンは `menu/icons.rs` が持つ。枠を足すとアイコンの行も要る。
 - 詳細は `completed/popup-menu-redesign/design.md` の「Revalidation Triggers」。
 - WinUI は、ハイコントラストのとき、文字の色を差し替え、`Opacity` を無視する。メニューの行は `HighContrastAdjustment` を `None` にして止めてある（`crates/areka-reactor/src/reactor_thread/menu_row.rs`）。行の見た目を変えるときは、この設定との組み合わせを見直す。
+
+## 申し送り（`dressup-change-events` より・2026-12-24）
+
+- 着せ替えの項目が選ばれたら、`dressup-change-events` が作る受け口 `change_by_user` を呼ぶ。
+- 台本が流れている間でもすぐ送るか、台本の変化と重なったときにどうするかは、この spec が SSP で測って決める（測りの番号は M9）。台本の途中で送るなら、`settle` の引き取る条件を替える。
+- 出どころ: `dressup-change-events/requirements.md`「Boundary Context」、`dressup-change-events/design.md`「決めたことと未決」。
+
+## 申し送り（`dressup-state-save` より・2026-12-24）
+
+- 着せ替えの保存と「最初の姿に戻す」は `dressup-state-save` が作り、この spec の後に着地する。着せ替えのメニューを作らないと決まったら、同 spec も始められない。
+- 項目を選んだら、`change_by_user` をカテゴリ名とパーツ名で呼ぶ。`\![bind,…]` の合図を自分で組まない。組むと利用者の操作と見分けられず、保存されない。`on` は今の印を見て「着る」「脱ぐ」を渡し、`mustselect` のカテゴリはいつも `Some(true)` を渡す。
+- サブメニューの子の並びに区切り線を置けるようにする。`dressup-state-save` が、末尾に区切り線と「最初の姿に戻す」を足す。着せ替えの枠の子を組む所は 1 か所にし、右クリックしたキャラクターの分だけを出す。`menu,hidden` のときは枠を出さない。
+- 出どころ: `dressup-state-save/design.md`「次の棚卸へ渡すこと」。
+
+## 決め: 着せ替えのメニューを作る（開発者）
+
+- 着せ替えのメニューは予約から外れた（ロードマップの「生きている決まり」6）。範囲は、上の再測定の「残る範囲」のとおり。
+- `menu.*` の色・絵・字を自前で描くこと（オーナードロー）は、予約のまま範囲に入れない。
+- 先に要る `popup-menu-redesign` は着地した。`/kiro-start` で始められる。

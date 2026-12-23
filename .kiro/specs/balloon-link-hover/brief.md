@@ -102,3 +102,14 @@
 - **先に要るもの**: `link-context-copy` の設計（行き先を決める関数の 1・2 段目と、下の層から上の層への知らせの形）。`range-choice-tag` は範囲も同じ `ChoiceHitRow` で届くので、直には待たない。`shell-tooltip` と `areka-reactor` のツールチップの口を分け合う＝先に設計した方が口を決め、後の方が使う。
 - **要件定義のモデル**: Opus に改める（番の印・止まった時計・SHIORI への照会の 3 つとも先例が在る）。
 - **古くなった記述**: 本文の「`wintf-tooltip` の「動的な表示」の口を使う」・Upstream の `wintf-tooltip`・`crates/areka/src/input_events/`（今は `crates/areka-input/src/`）。
+
+## 申し送り（`shell-tooltip` より・2026-12-24）
+
+- ツールチップの部品は `shell-tooltip` が作る。この spec は、同じ口（`TooltipPort`・`TooltipRequest`・`TooltipProgress`）を使い、別の部品を作らない。待ち時間と文字の決め方は、この spec が決める。
+- 避ける範囲には、語の矩形とカーソルを合わせた矩形を渡せる。
+- 出どころ: `shell-tooltip/requirements.md`「Boundary Context」、同 `design.md`「TooltipPort」。
+
+## 申し送り（`sakura-time-critical` より・2026-12-24）
+
+- `OnChoiceEnter`・`OnChoiceHover`・`OnAnchorEnter`・`OnAnchorHover` は、`\t` の区間の間は送らない。イベントを足すこの spec が当てはめる。
+- 出どころ: `sakura-time-critical/requirements.md`「Boundary Context」。

@@ -93,3 +93,9 @@
 - **先に要るもの**: `master-folder-resolve`（master を解く関数）・`ghost-material-metadata`（識別子から置き場を引く表）・`shell-multi-compose`（ウィンドウモードの窓と出入り）。3 本の設計が済むまで、この spec の設計は書けない。
 - **規模**: 16〜22 タスク（見立て。要件の段で測り直す）。
 - **優先度の区分**: A。**要件定義のモデル**: Opus（種別・目録・閉じ方・何体もの数え方は、どれも着地した先例に従う）。
+
+## 申し送り（`master-folder-resolve` より・2026-12-24）
+
+- 劇の配下のゴーストのフォルダを `master` という名前にすると、起動のたびに `master_both_places` の警告が出る。使う master は正しい。劇でこの警告を止めるかは、この spec が決める。
+- 劇に `type` が `ghost` でない別の種別を認めるかも、この spec が決める。認めるなら、`ghost_home.rs` の判定を変える。
+- 出どころ: `master-folder-resolve/design.md`「討議で決めたことと残る危険」と「Non-Goals」。

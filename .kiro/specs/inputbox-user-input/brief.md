@@ -95,7 +95,7 @@
 
 ## 2026-10-23 `pasta-in-windows-verification` からの申し送り（タスク 5.3・開発者 「0.1.0までに解決しない場合、独立して起票せよ」「原則として、すべての申し送りが0.1.0に解決するのであれば承認する。申し送り漏れはダメですよ。」）
 
-- `communicatebox`（`\![open,communicatebox]`・`\![close,communicatebox]`・`OnCommunicate`・`OnCommunicateInputCancel`・バルーンの `communicatebox.*`）は v0.1.0 の新しい spec `balloon-communicatebox` が持つ（ぱすたの縦書きのバルーンが鍵を持つ・`verification.md` 10 節）。areka で初めての文字の入力欄の部品は同 spec が先に作る＝本 spec は同 spec の後に置き、その部品を使う。
+- `communicatebox`（`\![open,communicatebox]`・`\![close,communicatebox]`・`OnCommunicate`・`OnCommunicateInputCancel`・バルーンの `communicatebox.*`）は v0.1.0 の新しい spec `balloon-communicatebox` が持つ（ぱすたの縦書きのバルーンが鍵を持つ・`verification.md` 10 節）。文字の入力欄の部品は本 spec が作り、同 spec が使う（下の「決め」の節）。
 
 ## 2026-11-01 棚卸㉝の後の開発者の決め
 
@@ -103,7 +103,7 @@
 
 ## 2026-12-09 棚卸54の再測定（main 57d06c26）
 - **前提の変化**: 入力欄は windows-reactor で描く決め（棚卸54）＝フライアウトは `areka-reactor` に集める。棚卸㉓の議題 1（OS 標準の部品か、バルーンに合わせた箱か）は「`areka-reactor` の WinUI3 の入力の部品」の向きに答えが寄った（決めは要件の段）。部品は先に `balloon-communicatebox` が作り、本 spec はそれを使う（2026-10-23 の申し送りのまま）。
-- **先に要るもの**: `reactor-foundation`・`balloon-communicatebox`。
+- **先に要るもの**: `reactor-compact-settings`（✅ `reactor-foundation` は着地済み）。
 - **前の再測定から引き継ぐこと**: `On` で始まる ID は選択肢・アンカーと同じ道（`is_allowed_choice_event`・`msg.rs` の `EventId`）に乗せられる。入力の種類は新しいファイルに置き、kanade の `msg.rs`（675）・`schedule/mod.rs`（758）・`lib.rs` に数行ずつ・`schedule/events.rs`（986・上限の近く）に数行。受け手の表は `crates/areka-runtime/src/consumer_ledger.rs`（419）へ移っている（棚卸㉓の `emo2_boot/consumer_ledger.rs` は古い）。
 - **規模**: 12〜16 のまま（入力の部品を `balloon-communicatebox` が作るので下振れの見込み）。**優先度の区分**: C のまま。**要件定義のモデル**: Fable のまま。
 
@@ -119,3 +119,15 @@
 - 入力の箱は、入力欄とボタンだけの大きさを基本にする。日付・時刻・スライダーなどの種類も、同じ行の高さと余白にそろえる。
 - 押せる所の高さは 24（拡大率 100% の画素）を下回らない。Windows の「テキストのサイズ」を大きくしても、文字が切れない。
 - **先に要るもの**に `reactor-compact-settings` を足す。
+
+## 申し送り（`backlog-canon-store` より・2026-12-24）
+
+- 入力欄で確定した文字をバックログに貯めるなら、置き場へ足す口をこの spec が作る。貯めるかどうかは要件で決める。
+- 出どころ: `backlog-canon-store/design.md`「引き継ぎの約束」。
+
+## 決め: 文字の入力の部品はこの spec が作る（開発者）
+
+- `areka-reactor` に、文字を打つ欄の部品をこの spec が作る。`balloon-communicatebox` は後から同じ部品を使う。上の本文に「`balloon-communicatebox` が先に作る」とある所は、この決めで読み替える。
+- この spec の入力欄は独立した窓なので、題の帯の無い小さい面の試し（`balloon-communicatebox` の再測定）を待たない。部品は、置く面に依らずに使える形にする。
+- 並べ方と寸法は、開発者が承認した `.kiro/specs/reactor-compact-settings/layout.md` の 3 節と 8 節（入力の吹き出し）に従う。
+- 要件定義のモデルは Opus。

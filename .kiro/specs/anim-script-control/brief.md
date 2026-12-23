@@ -82,3 +82,14 @@
 3. `clear` の後に絵を残すか、始まる前の絵へ戻すか。
 4. 自動で動くアニメーション（まばたきなど）を `clear` した後、次の抽選で再び動くか。
 5. `\![anim,offset,…]` の座標に、利用者の表示倍率を掛けるか。
+
+## 申し送り（`seriko-script-triggers` より・2026-12-24）
+
+- 番号と名前から相手を選ぶときは、`seriko-script-triggers` の `AnimationPicks::pick` を使う。始めるときは、`LoopRuntime::refresh_for` に `ScriptStart` で渡す。
+- `\i[ID,wait]` は、読み手の `\i` の腕の条件を 2 つの欄まで広げて受ける。
+- 出どころ: `seriko-script-triggers/design.md`「文書」の申し送り。
+
+## 申し送り（`talk-flow-tags` より・2026-12-24）
+
+- `\__w[animation,…]` は、この spec の命令が読む。`talk-flow-tags` の腕は、1 つ目の引数が `animation` でないときだけを受け持つ。先に着地していたら、`decode_tag` の `\__w` の腕の `animation` の枝を埋める。
+- 出どころ: `talk-flow-tags/design.md`「ほかの spec との合わせ方」。

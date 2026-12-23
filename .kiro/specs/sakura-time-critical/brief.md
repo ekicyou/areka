@@ -76,3 +76,19 @@
 - 要件定義のモデル: Opus（前の節の Fable は取り消し。残るのは止める範囲の決めだけで、作りは中断を禁じる区間の写し）。
 - 議題: 止める「マウス系など」の範囲。出入りの語も止めるなら、区間の間に外れたポインターの扱い（後から `OnMouseLeave` を送るか）も決める。アンカーの選択は「スクリプトブレーク」の側とも読める。
 - 古くなった記述: 本文の `crates/areka/src/emo2_boot/` のパスと、`status-execution-states` を未着地のように書く所。
+
+## 申し送り（`surface-restore-event` より・2026-12-24）
+
+- パッシブモードは `surface-restore-event` が作る。話せるかどうかの値は 1 つの関数から読む。後に実装する側がつなぐ。
+- 設計の「後から来るパッシブモードの抑えは」の箇条に、この約束を足す。`TalkProgressCell` を写す 1 行は `actor_sync.rs` の `sync_external` に書く。実装を始めるときの /kiro-validate-design で直す。
+- 出どころ: `surface-restore-event/design.md`「ほかの spec との順」の表「相手の設計へ書き足す文」。
+
+## 申し送り（`talk-flow-tags` より・2026-12-24）
+
+- `talk-flow-tags` が先に着地していたら、空の台本の条件に `\t` を数える。この spec が先なら、向こうが、頭の判定と空の台本の条件に自分のタグを足す。
+- 出どころ: `talk-flow-tags/design.md`「ほかの spec との合わせ方」。
+
+## 申し送り（`script-impact-tiers` より・2026-12-24）
+
+- 後に着地するなら、`model.rs` に足す運び名の説明を「読む段が落とす」にそろえる。
+- 出どころ: `script-impact-tiers/design.md`「設計済みの spec との着地の順」。

@@ -148,3 +148,13 @@ zsp は「所有の鎖」でスコープ窓の重なりを構造保証して着�
 - `wire_zorder_pair`（`crates/areka-placement/src/spawn.rs`）が `FrameFinalize` に載せる順は、`establish_owner_links` → `apply_window_band` → `apply_window_beside` → `apply_zorder_pair_maintenance` → `apply_zorder_chain` → `recheck_window_beside` の 6 本。
 - `crates/wintf/src/ecs/window/window_beside.rs` は `window_band.rs` の OS の口（`os_top`・`os_next`・`os_in_band`・`os_is_other_app`・`os_write`）と `write_band` を共有する。テストの偽の画面は `window_band_test_support.rs` に在る。
 - ゴーストがほかの窓に座っている間は、そのゴーストの窓の一式を相手の直上か直下に保つ。相手の事実を読み直したとき、帯の指令や鎖の計画の変化があるとき、重なりの変化が知らされたときに確かめて、違えば直す。書いても望みの順にならなかった項目は、重なりの変化の知らせだけでは書き直さない。
+
+## 申し送り（`zorder-front-back` より・2026-12-24）
+
+- `zorder-front-back` は、分岐の対応表（`zorder_group_branch_coverage_tests.rs`・`zorder_inversion_branch_coverage_tests.rs`）に触らず、表が名指すテストの名前も変えない。前後の形の分岐は、別のテストで見る。
+- 表の作りを直すのはこの spec である。そのとき、前後の形の分岐を表に足すかを決める。
+- 出どころ: `zorder-front-back/design.md`「次の棚卸へ渡すこと」の「ほかに分かったこと」。
+
+## 申し送り: `tick-gate-adoption` は閉じた
+
+- 刻みを省く門は既定で働いているので、この spec は無い。上の本文で同 spec を相手に挙げた所は、重なりとしては数えない。測る側の直しは `roadmap.md` の覚え書きに在る。

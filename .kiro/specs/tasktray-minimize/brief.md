@@ -113,3 +113,9 @@ areka にはアイコン化（最小化）が無い。キャラクターを一�
 - 並び・まとめの見出し・区切り線は `crates/areka/src/menu/layout.rs` の `SECTIONS` だけが決める。`Frame::ORDER` は無くなり、枠の一覧は `Frame::ALL` になった。枠を足すときは `Frame::ALL` と、`layout.rs` のちょうど 1 か所に書く。
 - 固定の項目のアイコンは `menu/icons.rs` が持つ。枠を足すとアイコンの行も要る。
 - 詳細は `completed/popup-menu-redesign/design.md` の「Revalidation Triggers」。
+
+## 申し送り（`surface-restore-event` より・2026-12-24）
+
+- 利用者の最小化は、`surface-restore-event` のパッシブモードの間だけ断る。台本の `\![set,windowstate,minimize]` は止めない。
+- 後に着地した側がつなぐ。つなぐときは `UserOperation` に「最小化」を足し、利用者の最小化の入口で `refuse` を呼ぶ。
+- 出どころ: `surface-restore-event/design.md`「ほかの spec との順」の表「相手の設計へ書き足す文」。

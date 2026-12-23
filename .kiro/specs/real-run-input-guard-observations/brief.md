@@ -95,7 +95,7 @@
 - **Extends**: なし。
 - **Adjacent**（読んで、境界を確かめた）:
   - `dpi-realign-remembered-chain`・`dpi-transition-two-tick-bounce`・`window-snap`・`extra-character-windows`: 配置の追従（`placement/`）を触る。件 2 で直すと決めたら、これらと同じウェーブに置かない。
-  - `elevated-drop-filter`・`tasktray-icon`・`zorder-chain-residue`: wintf の窓の手続きを触る・読む。件 1 で直すと決めたら照合する。
+  - `tasktray-icon`・`zorder-chain-residue`: wintf の窓の手続きを触る・読む。件 1 で直すと決めたら照合する。
   - `emo2-real-run-stability`: emo2 の実機の走行の別の赤（待ちの時間切れ・SHIORI の LOAD の失敗）。原因が違う。実機の窓が出るので、同じ時間に回さない。
   - `areka-test-binary-stability`・`present-emit-tail-latency`: 刻みの詰まりと負荷の下の揺れを測る spec。件 2 の「刻みが詰まった印」が効いていたら、そちらの測りと照らす。
 

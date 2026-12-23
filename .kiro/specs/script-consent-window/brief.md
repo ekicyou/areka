@@ -48,3 +48,14 @@ areka 自身の窓（WinUI3・`areka-reactor`）で尋ねる。バルーンは�
   - 押せる所の高さは 24（拡大率 100% の画素）を下回らない。Windows の「テキストのサイズ」を大きくしても、文字が切れない。
 - 2026-11-01 の開発者の決め: 同意の窓は windows-reactor 待ち。
 - 規模の見立て: S〜M（窓と、台本を待たせる仕組みの有無で変わる）。
+
+## 申し送り（`shell-companion-balloon` より・2026-12-24）
+
+- 同意の窓は、`shell-companion-balloon` が作る尋ねる机（`AskDesk`）を使う約束をしていない。使うかは、この spec が決める。
+- `\![change,balloon]` で、同意の窓と推奨の警告が続けて出ないようにする。後に着地した側が順を決める。
+- 出どころ: `shell-companion-balloon/design.md`「重なりの約束」。
+
+## 申し送り: 窓の並べ方と寸法
+
+- 開発者が承認したレイアウトがある。正本は `.kiro/specs/reactor-compact-settings/layout.md`、見本の絵は同じフォルダの `layout-mock.html`。
+- この spec の窓の形は同文書の 8 節、寸法は 3 節の表に従う。足りない寸法は、表に名前を足す。

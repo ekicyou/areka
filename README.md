@@ -18,8 +18,8 @@
 
 - 描画は Windows.UI.Composition（WUC）＋ Direct2D ＋ DirectWrite で、透過窓と、透明な所のクリックを下のアプリへ通す動きを GPU 合成のまま実現しています。
 - 32 ビットの SHIORI（`shiori.dll` など）は、32 ビットの補助 exe（`areka-shiori-host.x86.exe`）の中で動かします。補助 exe は `areka.exe` の隣に x86・x64・arm64 の 3 つが接尾辞つきで並びます。本体は 64 ビット（x64・arm64）です。
-- 同梱のゴーストは **えも？？**（`emo2`・SHIORI は pasta の 32 ビット版）です。
-- 将来は、areka ならではの表現（縦書きのタイプライター・シェルの中のバルーンなど）を使う旗艦ゴースト **ぱすたさん** も入れる予定です（まだ作れていません。構想は [doc/pasta-profile.md](doc/pasta-profile.md)）。
+- 同梱のゴーストは **えも？？**（`emo2`・SHIORI は pasta の 32 ビット版）と **窓際のぱすたさん**（`pasta-in-windows`）です。最初に出るのは えも？？ です。
+- 将来は、areka ならではの表現（縦書きのタイプライター・シェルの中のバルーンなど）を使う、専用の作りのゴーストも入れる予定です（まだ作れていません。構想は [doc/pasta-profile.md](doc/pasta-profile.md)）。
 
 ---
 
@@ -47,7 +47,7 @@
 
 既定のバルーンは、areka のために作った CC0 の「areka バルーン」（`areka-balloon`）です。以前の既定だった CC0 の [StayseeBalloon](https://github.com/ponapalt/StayseeBalloon) も、選べるバルーンとして配布物に入っています。
 
-表現力は「えも？？ が普通に動く」水準までで、ゴーストによっては表情や演出の一部が欠けます。複数体の同時表示・SSTP などはまだありません。制限の一覧は [dist/README.txt](dist/README.txt) の「既知の制限」にあります。
+表現力は「えも？？ が普通に動く」水準までで、ゴーストによっては表情や演出の一部が欠けます。SSTP などはまだありません。制限の一覧は [dist/README.txt](dist/README.txt) の「既知の制限」にあります。
 
 ---
 

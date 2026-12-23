@@ -99,3 +99,8 @@
 - 論点: `\_n`（折り返さない）と `autoscroll` の指定を、追記の台本へ引き継ぐか。字の装飾・行き先・現れ方は引き継ぐ決まりにした（`doc/COMPAT_ARCHITECTURE.md` §8）。
 - 論点: `\__w[時間]` の基準を、追記の台本の始まりで置き直すか。
 - 参照: `.kiro/specs/completed/balloon-append-tags/design.md`。
+
+## 申し送り（`balloon-image-layer` より・2026-12-24）
+
+- `balloon-image-layer` が先に着地していたら、座標の画像（`\_b[…,x,y]`）も `\_s` の組の全員のバルーンに置く腕とテストを、この spec が足す。この spec が先なら、向こうが足す。
+- 出どころ: `balloon-image-layer/requirements.md` の要件 7.12、同 `tasks.md` の 7.5。

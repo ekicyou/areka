@@ -125,3 +125,19 @@ MCP のツール `check_script` は、台本を再生せずに「areka で効く
 - 要件定義のモデル: Opus。
 - 議題（10-10 の節の 1〜3 に足す）: strict の再生でも引数の誤りを記録するか。
 - 古くなった記述: 本文の表の `crates/areka/src/emo2_boot/` のパス・診断の種類「6 つ」（今は 7 つ）・Downstream の `mcp-strict-errors`（着地済み）・Out of Boundary の「既にある関数は変えない」（公開の範囲か置き場は変わりうる）。
+
+## 申し送り（`zorder-front-back` より・2026-12-24）
+
+- `zorder-front-back` が先に着地していたら、`\![set,zorder,…]` の断る例に `front`・`front,s0`・`1,0,front,2` を、受ける例に `front,1` を足す。前後の形が働いたかは `setting()` を見る。
+- `parse_zorder_tokens` の名前と、`Err` が断りである意味は変わらない。この spec が先なら、向こうが例を足す。2 本は同じウェーブで実装しない。
+- 出どころ: `zorder-front-back/design.md`「次の棚卸へ渡すこと」。
+
+## 申し送り（`text-combine-upright` より・2026-12-24）
+
+- `text-combine-upright` が先に着地していたら、同 spec が `strict.rs` に足した `ArgumentsRefused`・`ArgumentsPartlyIgnored` と、読み手の答えから点を作る所を、この spec の `command_args` に移す。この spec が先なら、向こうが `command_faults` に腕を 1 つと、文書の表に 2 行を足す。
+- 出どころ: `text-combine-upright/design.md`「着地の順と重なり」。
+
+## 申し送り（`talk-flow-tags` より・2026-12-24）
+
+- `talk-flow-tags` が先に着地していたら、足す検出点は残りの 2 つだけにする。「引数を診ない `\!`」の表に `set`・`autoscroll` を、内部用の名前に `\_s` を、引数を取らないタグに `\_n`・`\4`・`\5` を入れる。
+- 出どころ: `talk-flow-tags/design.md`「ほかの spec との合わせ方」。

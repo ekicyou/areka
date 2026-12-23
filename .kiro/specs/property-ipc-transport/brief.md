@@ -108,3 +108,8 @@
 
 - `crates/shiori-abi/`（COM の `IShiori`／`IShioriHost`、`interface.rs` の `GetProperty`／`SetProperty`）と `areka-ghost` の `InProcHost`（`shiori_inproc.rs`）は消えた。本文の「変わらない前提」「触るファイル」に挙がる `crates/shiori-abi/src/interface.rs` は無い。SHIORI4 のプロパティの読み書きは shiori4 の `host.request`（helper 越し）で、受け側は `GhostHostSink`。
 - 見直しが要る論点: 輸送を作るときの編集集合と、プロパティの実装の数（今は `ShioriHostSink` と v4 の受け側）。参照先は `.kiro/specs/completed/shiori4-com-retire/design.md` の Boundary Commitments。
+
+## 申し送り（`ghost-fmo` より・2026-12-24）
+
+- `ghost-fmo` の後は、SHIORI に窓の番号の知らせ（`hwnd`）が届く。SHIORI が自分の窓へ送って同期で値を読む場面が起きうるので、この spec の調べの材料にする。
+- 出どころ: `ghost-fmo/design.md`「ほかの spec との順」。

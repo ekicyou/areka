@@ -88,3 +88,8 @@
 - **変わった事実**: 流れの `\s` で字の行き先が替わると、残りの台本の折り返しを組み直し、続きが移った字の後ろに境目（`TextItem::Seam`）を置く。
 - **見直しが要る論点**: 改行の無い 1,000 字ほどの字の列で、箱の違う絵を 50 往復すると、折り返しの計算が最大 43 ms かかる（release での測り）。境目の続きを文節の終わりで切れば軽くなる見込み（確かめていない）。折り返しの単位を作り直すとき、境目の続きの読む範囲も合わせて決める。
 - **参照先**: `.kiro/specs/completed/parallel-visual-script/` の `design.md` の TextFlow・`tasks.md` の Implementation Notes の 6.2。
+
+## 申し送り（`talk-flow-tags` より・2026-12-24）
+
+- `talk-flow-tags` が先に着地していたら、`\_n` の区間の折り返さない字は、`collect_run` でひと続きを閉じ、禁則の計画に入れない。同じ決まりを `typeset_placement` にも入れる。この spec が先なら、向こうが足す。
+- 出どころ: `talk-flow-tags/design.md`「ほかの spec との合わせ方」。

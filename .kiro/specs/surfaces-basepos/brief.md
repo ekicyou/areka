@@ -123,3 +123,13 @@ surfaces.txt の `point.basepos.x/y` 宣言が parse で転記され、move 解�
 
 - タグの倍率（`\![set,scaling]`）は、シェル原点（`point.basepos`）を画面の同じ点に留めて窓の大きさを変える。呼ぶ所は `crates/areka-placement/src/follow/window_move.rs` の `resize_window_by` で、`top_left_keeping_origin(&CanonDefaultBasepos, …)` を使う。宣言の `point.basepos` を読むようになったら、ここも `\![move]` と一緒に替える。
 - `BaseposResolver` と `CanonDefaultBasepos` は今は `crates/areka-placement/src/basepos.rs` にある（上の各節の `move_cue.rs` は古い場所）。
+
+## 申し送り（`config-parse-diagnostics` より・2026-12-24）
+
+- `config-parse-diagnostics` が先に着地すると、`point.basepos.*` は「未対応のキー」として記録される。読むようにしたら、この spec が `SurfaceKey` に登録する。
+- 出どころ: `config-parse-diagnostics/design.md`「ほかの spec との順」。
+
+## 申し送り（`currentghost-property-others` より・2026-12-24）
+
+- `currentghost-property-others` は、窓の矩形と基準点のプロパティを、今の下端中央の決まりで答える。基準点が変わるこの spec が、`RectPart::BaseX`・`BaseY` と `project_resize` の付け替えを直す。面ごとの基準点は `SurfaceFact` に足せる。
+- 出どころ: `currentghost-property-others/design.md`「並行する spec との調整」。

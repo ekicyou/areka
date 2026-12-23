@@ -126,3 +126,10 @@
 - 字が跳ねる・揺れるようになった。字に付くもの（下線・打ち消し線・印）は字と同じ絵に焼かれて一緒に動く。論点: ルビを親文字と一緒に動かすか、ルビを途中の字として数えるか。
 - 動いている字の枠は「送りの幅と測ったインクの和 × 行の範囲の全部」で作る（`viewbox_draw_pose.rs` の `glyph_cell`）。ルビを行の範囲の中に描くなら、親文字の枠に入るかを確かめる。傾きの中心は、横書きでは行の下端から字の大きさの半分だけ上なので、行の高さがルビで変わっても軸は動かない。
 - 根拠は `.kiro/specs/completed/text-reveal-dance/design.md` の Revalidation Triggers と `tasks.md` の Implementation Notes。
+
+## 申し送り（`text-combine-upright` より・2026-12-24）
+
+- 縦中横は `text-combine-upright` が作り、設計は `main` に在る。親文字とルビの中で縦中横を使えるかは、この spec が決める。
+- 字間は、`form_width`（`layout_form.rs`）が返す送り幅に、塊を 1 字として 1 回だけ足す。塊の 2 字目からは送り幅が 0 なので、足さない。
+- 親文字の途中でつなぎ目が切れるときの印は、`Seam.tail` の型を広げずに、`FormMarks` と同じ形の列で持てる。
+- 出どころ: `text-combine-upright/design.md`「次の棚卸へ渡すこと」と「着地の順と重なり」。

@@ -74,3 +74,21 @@
 - 論点: 2 枚以上の絵を持つまとまりの中の 1 枚を切り抜き、親を拡大すると、切り口が補間でぼける（同 9.9 の例外）。
 - 実 GPU で 1 度だけ試したとき、斜めに回した切り抜きの縁の近くで 1 画素だけ α が 247（期待 255）だった。WARP では出ない。原因は調べていない。回した絵を実機で確かめるときに見る。
 - `blend-dither` の絵を動かすと点の並びも一緒に動くずれは、`dissolve-dots-fixed-to-target` が持つ。
+
+## 申し送り（`overlap-offscreen-events` より・2026-12-24）
+
+- 絵へ後から当てる値（位置・倍率・回転）を、見切れと重なりの判定に入れるかは、この spec の設計で決める。`overlap-offscreen-events` の判定は、値を当てる前の絵だけを見る。
+- 入れるなら、`OutlinePx` を求める段で値を矩形に掛け、値の変化を次の判定から反映する。
+- 出どころ: `overlap-offscreen-events/design.md`「設計の議論で決めたこと」の 5。
+
+## 申し送り（`keyframe-definition` より・2026-12-24）
+
+- 次の 2 つの記録は、動かす側であるこの spec が残す。相手が受けられない `target` と、1 回が 100 ミリ秒より短い `infinite` である。`keyframe-definition` は、`time` の書き忘れだけを記録する。
+- 定義は `EmoWorld::keyframes().surface(id)` で引く。部品として置かれたサーフェスも、その番号で同じ値を引く。
+- 出どころ: `keyframe-definition/requirements.md` の仮定 10、`keyframe-definition/design.md`「動かす側への渡し方」。
+
+## 申し送り（`surface-overflow-draw` より・2026-12-24）
+
+- はみ出しに要る余白の見積もりは、この spec が行い、`surface-overflow-draw` の口（`set_target_overflow`）へ渡す。余白をいつ広げ、いつ戻すかもこの spec が決める。
+- 余白は、なるべく対象が見える前に決め、見えている間は変えない。変えると、絵が一瞬ずれて見えうる。実機で測った結果は、向こうの完了のときに届く。
+- 出どころ: `surface-overflow-draw/requirements.md`「Boundary Context」。

@@ -87,13 +87,12 @@
 - ツールチップは、文字の周りの余白を WinUI の標準より広げない。長い文は折り返し、空の行や飾りの余白を足さない。
 - 余白を変える必要が出たら、数は `reactor-compact-settings` の寸法の表に置く。ツールチップは操作する部品ではないので、`reactor-compact-settings` の着地は待たなくてよい。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
-- **前提の変化**: ツールチップは windows-reactor で描く（棚卸54の決め）。土台の `reactor-foundation` と `reactor-popup-menu` は着地した。部品の種類（`Flyout`・`ToolTip`・`Popup`）は `reactor-popup-menu` では確かめていない（同 spec の要件が、この spec と `balloon-link-hover` で確かめると決めた）。
-- **種類の決め方**: 先に着手する側が部品を作り、もう一方は使う。口は「文字と場所を渡して出す・消す」だけにし、種類は `areka-reactor` の中に閉じる。候補は `ShowMode=Transient` の `Flyout`（`completed/reactor-foundation/brief.md` の試しで、前面の窓を変えずに 20 回とも出た）。最初のタスクで、マウスを乗せたまま出し入れしても出入りの知らせが乱れないかを実機で見て、だめなら `ToolTip` に替える。
-- **Windows App Runtime が無い機械**: 完了 `wintf-tooltip`（まだ使う所が無い）で出すか、出さずに記録だけ残すかを要件で決める。
-- **触るファイル**: `crates/areka-parsers/src/shell/`（tooltip の塊の読み手を新しいファイルに）・`crates/areka-input/src/hover_region.rs`（読むだけ）・`crates/areka-kanade/src/schedule/resources.rs`（`tooltip` を 1 名）・`crates/areka-emo-present/src/shell_target.rs`（992 行・上限 1,000 の近く＝足す前に中身を兄弟のファイルへ出す）・`crates/areka-reactor/`（`api.rs`・`bridge.rs`・新しい部品のファイル）・網羅台帳。
-- **プロパティ**: `currentghost.seriko.tooltip.*` の 5 行は、台帳の担当が `currentghost-property-others`（読み手ができるまで値なしで登記する側）。値を返す所と SET をどちらが作るかを要件で決める。
-- **先に要るもの**: 働きの上では無し。
-- **規模**: 8〜12。**優先度の区分**: A。**要件定義のモデル**: Opus。
-- **人の手**: 主画面より上に置いた画面で位置が合うかを実機で見る。
-- **古くなった記述**: Approach の「`wintf-tooltip` の口を使う」と Upstream の `wintf-tooltip`。
+## 2026-12-24 棚卸61の再測定（main 00a33be94）
+
+- 要件・設計・タスク（22）が `main` に在る。触るファイルと手順は `design.md`・`tasks.md` が正本。先に要るものは無い。
+- ほかの設計との食い違い: この設計は `Token::Brace` に原文 `raw` を足す。`keyframe-definition` の設計は `Token` の形を変えず、`lex_with_lines` が行の番号と原文を別の並びで返す。先に着地した側の持ち方に、後の側が合わせる。同じ読み取りを 2 つ作らない。
+- どちらも `shell_target.rs`（992 行）を先に分ける。移す物は別（この spec は画像の選び方、相手は記録の関数）なので、後の側は行数を測り直す。
+- 行数の変化: `areka-kanade/src/actor.rs` は 988 → 978、`areka-reactor` の `api.rs` は 473 → 511、`reactor_thread/mod.rs` は 595 → 610、`menu.rs` は 596 → 575。どれも上限の内。
+- `popup-menu-redesign` で、`MenuPart::new` は絵の読み手を受け取り、行の組み立ては `menu_row.rs` へ移った。この spec が使う窓の数え方と前面の取り方は `menu.rs` に残っている。
+- 同じウェーブに置かない相手: `keyframe-definition`・`surface-overflow-draw`・`tasktray-ghost-icon`・`tasktray-balloon`・`master-folder-resolve`・`backlog-canon-store`・`minute-hour-events`。
+- 人の手: 拡大率の違う 2 枚の画面で測る（M1〜M4）。主画面より上に置いた画面でも位置を見る。3 種類の部品がどれも不合格なら、止めて開発者に報告する。
