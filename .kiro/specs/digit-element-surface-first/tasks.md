@@ -36,7 +36,7 @@
   - _Requirements: 1.6, 1.8, 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 3.2, 3.5, 4.4, 6.2, 6.3_
 
 - [ ] 2. 古い順を書いたコメントと文書の直し
-- [ ] 2.1 (P) 合成の側と検体のコメントを新しい順に直す
+- [x] 2.1 (P) 合成の側と検体のコメントを新しい順に直す
   - `element_kind` の説明、入れ子の検体の 4 行目のコメント、入れ子のテストの冒頭の「番号として残った欄」の説明を直す。動きと、検体の行の数は変えない
   - 差分がコメントの行だけで、`cargo test -p areka-emo-compose` と `cargo test -p areka-emo-present` が緑になる
   - _Boundary: areka-emo-compose のコメント, shell_target_nesting_tests_
