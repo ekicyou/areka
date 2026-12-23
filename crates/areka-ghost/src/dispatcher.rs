@@ -5,6 +5,7 @@
 //! UI の押下の選択（選択肢・アンカー）は判断せずに kanade へ取り次ぐ。選択待ちの始まりの知らせと
 //! 同じ inbox に並べるので、押下の選択がそれを追い越さない。選択肢の待ちを引き継ぐ開始では、古いトークに待ちを残させて、
 //! 残っている選択肢を次のトークへ渡す。
+//! 再生の中の panic はここで閉じ込め、再生していた物を終わらせて [`Playback`] を作り直す。
 //!
 //! # self-sender ハンドオフ
 //!
@@ -14,7 +15,9 @@
 //! 前でブロックしている `self_tx_recv.recv` へ [`reply_channel`] で `tx.clone()` を一度だけ送る。
 //! この self-sender を持つので inbox は全 `Sender` drop で切断されず、唯一の停止経路は `Close`。
 
+use std::collections::BTreeSet;
 use std::ops::ControlFlow;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::mpsc::Sender;
 
 use areka_actor::{ActorHandle, reply_channel, run_inbox, spawn_actor};
@@ -24,7 +27,9 @@ use areka_sakura::contract::{
 };
 use areka_sakura::strict::StrictHooks;
 use areka_sakura::{MainStart, ParallelStart, Playback};
-use areka_talk::{FlowId, ParallelDone, ParallelId, ReleaseLine, ScriptOrigin, TalkMeta};
+use areka_talk::{
+    FlowId, ParallelDone, ParallelEndReason, ParallelId, ReleaseLine, ScriptOrigin, TalkMeta,
+};
 use dola::TimePoint;
 
 use crate::dispatcher_hold::{HeldOrder, TalkHold};
@@ -117,6 +122,10 @@ struct DispatcherState {
     /// 稼働中の talk（stale 通知の棄却判定）。自分で終わった talk も、完了を捌くまで残る。
     active: Option<TalkId>,
     playback: Playback<DispatcherMsg>,
+    /// 終わりをまだ kanade へ送っていないパラレルの 1 本。数に上限は無い。
+    running: BTreeSet<TalkId>,
+    /// 自分の受け箱（置き場の知らせの口）。
+    inbox: Sender<DispatcherMsg>,
     /// 開始の門と、門が持たせた開始。
     hold: TalkHold,
     /// 受け口へ選択肢の待ちを残すと知らせ、まだ終わりを知らせていない間の、残っている選択肢。
@@ -139,7 +148,7 @@ impl DispatcherState {
             DispatcherMsg::Start(start) => self.on_start(start),
             DispatcherMsg::StartParallel(start) => self.on_start_parallel(start),
             DispatcherMsg::StopParallel => {
-                self.playback.stop_parallel();
+                self.playing(Playback::stop_parallel);
                 ControlFlow::Continue(())
             }
             DispatcherMsg::Done(done) => self.on_done(done),
@@ -206,7 +215,7 @@ impl DispatcherState {
             return ControlFlow::Continue(());
         }
         if self.active == Some(talk_id) {
-            self.playback.resolve_choice(id);
+            self.playing(|playback| playback.resolve_choice(id));
         } else {
             tracing::info!(
                 event = "resolve_choice_stale",
@@ -226,7 +235,7 @@ impl DispatcherState {
                 talk_id = talk_id.0,
                 "stale ReleaseWait discarded (no active talk)"
             ),
-            _ => self.playback.release(flow, at),
+            _ => self.playing(|playback| playback.release(flow, at)),
         }
         ControlFlow::Continue(())
     }
@@ -248,7 +257,7 @@ impl DispatcherState {
             return ControlFlow::Continue(());
         }
         if self.active == Some(talk_id) {
-            self.playback.close_main();
+            self.playing(Playback::close_main);
         } else {
             tracing::info!(
                 event = "cancel_choice_stale",
@@ -319,7 +328,7 @@ impl DispatcherState {
     /// 待ちを残す知らせは、今のトークが自分の受け口から出す（原本の受け口からは出さない）。
     fn keep_choice_wait(&mut self, next: TalkId) -> Vec<PendingChoice> {
         let answered = if self.active.take().is_some() {
-            let choices = self.playback.close_main_keeping_choices();
+            let choices = self.playing(Playback::close_main_keeping_choices);
             let answered = choices.is_some();
             self.wait_kept = Some(choices.unwrap_or_default());
             answered
@@ -356,8 +365,10 @@ impl DispatcherState {
             self.play(start);
             for order in orders {
                 match order {
-                    HeldOrder::ResolveChoice(id) => self.playback.resolve_choice(&id),
-                    HeldOrder::Cancel => self.playback.close_main(),
+                    HeldOrder::ResolveChoice(id) => {
+                        self.playing(|playback| playback.resolve_choice(&id));
+                    }
+                    HeldOrder::Cancel => self.playing(Playback::close_main),
                 }
             }
         }
@@ -409,14 +420,15 @@ impl DispatcherState {
         let section_sinks = Box::new(move |id| flow_sinks(&originals, id, origin, &meta));
 
         let strict = strict_hooks_for(&start, self.strict.as_ref());
-        self.playback.start_main(MainStart {
+        let main = MainStart {
             start,
             sinks,
             section_sinks,
             system_vars,
             strict,
-        });
+        };
         self.active = Some(talk_id);
+        self.playing(|playback| playback.start_main(main));
     }
 
     /// 完了を kanade へ送る（停止後の送出失敗は debug で記録して続ける）。
@@ -450,7 +462,7 @@ impl DispatcherState {
     /// `Tick{now}` 受領: `now` を変えずに再生へ渡す。slot が空でも渡す（パラレルの流れは主のトークが
     /// 居なくても進む）。
     fn on_tick(&mut self, now: TimePoint) -> ControlFlow<()> {
-        self.playback.tick(now);
+        self.playing(|playback| playback.tick(now));
         ControlFlow::Continue(())
     }
 
@@ -460,16 +472,28 @@ impl DispatcherState {
         let id = ParallelId::Script(start.talk_id);
         let sinks = flow_sinks(&self.parallel_sinks, id, start.origin, &start.meta);
         let strict = strict_hooks_for(&start, self.strict.as_ref());
-        self.playback.start_parallel(ParallelStart {
+        self.running.insert(start.talk_id);
+        let parallel = ParallelStart {
             start,
             sinks,
             strict,
-        });
+        };
+        self.playing(|playback| playback.start_parallel(parallel));
         ControlFlow::Continue(())
     }
 
-    /// `ParallelDone` 受領: そのまま kanade へ送る（停止後の送出失敗は debug で記録して続ける）。
+    /// `ParallelDone` 受領: 終わりをまだ送っていない 1 本なら kanade へ送る（停止後の送出失敗は debug で
+    /// 記録して続ける）。もう送った 1 本の 2 回目の知らせは捨てる。
     fn on_parallel_done(&mut self, done: ParallelDone) -> ControlFlow<()> {
+        if !self.running.remove(&done.talk_id) {
+            tracing::debug!(
+                event = "parallel_done_stale",
+                talk_id = done.talk_id.0,
+                reason = ?done.reason,
+                "stale ParallelDone discarded (its end was already forwarded)"
+            );
+            return ControlFlow::Continue(());
+        }
         if self.kanade.send(KanadeMsg::ParallelDone(done)).is_err() {
             tracing::debug!(
                 event = "parallel_done_forward_failed",
@@ -481,12 +505,70 @@ impl DispatcherState {
         ControlFlow::Continue(())
     }
 
+    /// 置き場を呼ぶただ 1 つの道。中の panic を閉じ込め、その時は既定の値を返す。
+    fn playing<T: Default>(&mut self, call: impl FnOnce(&mut Playback<DispatcherMsg>) -> T) -> T {
+        // 途中で切れた置き場は、作り直して二度と呼ばない。
+        match catch_unwind(AssertUnwindSafe(|| call(&mut self.playback))) {
+            Ok(answer) => answer,
+            Err(payload) => {
+                let text = payload
+                    .downcast_ref::<&str>()
+                    .copied()
+                    .or_else(|| payload.downcast_ref::<String>().map(String::as_str));
+                self.rebuild_playback(text.unwrap_or("<non-string panic payload>"));
+                T::default()
+            }
+        }
+    }
+
+    /// panic した置き場を捨てて空の置き場に替え、再生していた物の終わりを知らせる。
+    ///
+    /// 知らせは自分の受け箱の後ろに並べる。古い置き場が panic の前に入れた本当の終わりが先に着けば
+    /// そちらを使い、ここで足した分は古い知らせとして捨てられる。
+    fn rebuild_playback(&mut self, panic: &str) {
+        tracing::error!(
+            event = "playback_panicked",
+            talk_id = self.active.map(|talk| talk.0),
+            parallel = self.running.len(),
+            panic,
+            "playback panicked; ending everything it was playing and rebuilding it"
+        );
+        let old = std::mem::replace(&mut self.playback, new_playback(&self.inbox));
+        // 終わりの知らせより先に落とす。受け手の片づけも panic しうる。
+        if catch_unwind(AssertUnwindSafe(|| drop(old))).is_err() {
+            tracing::error!(
+                event = "playback_drop_panicked",
+                "a sink panicked again while the broken playback was dropped"
+            );
+        }
+        if let Some(talk_id) = self.active {
+            let done = TalkDone {
+                talk_id,
+                reason: TalkEndReason::Interrupted,
+                quit_reserved: false,
+            };
+            if self.inbox.send(DispatcherMsg::Done(done)).is_err() {
+                tracing::debug!(
+                    talk_id = talk_id.0,
+                    "dispatcher inbox already closed; dropping TalkDone"
+                );
+            }
+        }
+        let mut stopped = parallel_done_port(self.inbox.clone());
+        for &talk_id in &self.running {
+            stopped(ParallelDone {
+                talk_id,
+                reason: ParallelEndReason::Stopped,
+            });
+        }
+    }
+
     /// `Close` 受領: 稼働中の active と流れがあれば終了させ、持っている開始を手放してから、
     /// dispatcher 自身を停止する。
     fn on_close(&mut self) -> ControlFlow<()> {
         self.close_active_if_any();
         self.drop_kept_wait();
-        self.playback.stop_parallel();
+        self.playing(Playback::stop_parallel);
         self.hold.close();
         ControlFlow::Break(())
     }
@@ -494,7 +576,7 @@ impl DispatcherState {
     /// 稼働中 active があれば再生を閉じて slot を解放する（Close funnel の共通実装）。
     fn close_active_if_any(&mut self) {
         if self.active.take().is_some() {
-            self.playback.close_main();
+            self.playing(Playback::close_main);
         }
     }
 }
@@ -570,7 +652,9 @@ pub fn spawn_dispatcher_with_gate(
 
         let mut state = DispatcherState {
             active: None,
-            playback: Playback::new(self_sender.clone(), parallel_done_port(self_sender)),
+            playback: new_playback(&self_sender),
+            running: BTreeSet::new(),
+            inbox: self_sender,
             hold: TalkHold::new(gate),
             wait_kept: None,
             kanade,
@@ -587,6 +671,11 @@ pub fn spawn_dispatcher_with_gate(
     let _ = self_tx_reply.send(tx.clone());
 
     (tx, handle)
+}
+
+/// 完了と終わりの知らせを `inbox` へ入れる、空の置き場を作る。
+fn new_playback(inbox: &Sender<DispatcherMsg>) -> Playback<DispatcherMsg> {
+    Playback::new(inbox.clone(), parallel_done_port(inbox.clone()))
 }
 
 /// パラレルの 1 本の終わりを dispatcher 自身の受け箱へ入れる口。
@@ -627,6 +716,9 @@ mod choice_waiting_tests;
 #[cfg(test)]
 #[path = "dispatcher_hold_tests.rs"]
 mod hold_tests;
+#[cfg(test)]
+#[path = "dispatcher_panic_tests.rs"]
+mod panic_tests;
 #[cfg(test)]
 #[path = "dispatcher_parallel_tests.rs"]
 mod parallel_tests;

@@ -30,7 +30,9 @@ pub(super) fn state_fixture() -> StateFixture {
     StateFixture {
         state: DispatcherState {
             active: None,
-            playback: Playback::new(self_tx.clone(), parallel_done_port(self_tx)),
+            playback: new_playback(&self_tx),
+            running: BTreeSet::new(),
+            inbox: self_tx,
             hold: TalkHold::new(None),
             wait_kept: None,
             kanade: kanade_tx,

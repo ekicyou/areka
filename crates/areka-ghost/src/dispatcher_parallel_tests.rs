@@ -280,6 +280,7 @@ fn parallel_done_is_forwarded_to_kanade() {
         talk_id: TalkId(5),
         reason: ParallelEndReason::Stopped,
     };
+    fx.state.running.insert(TalkId(5));
     fx.feed(DispatcherMsg::ParallelDone(done));
     assert!(matches!(
         fx.kanade_rx.try_recv(),
@@ -289,6 +290,7 @@ fn parallel_done_is_forwarded_to_kanade() {
 
     let (_tx, closed) = std::sync::mpsc::channel();
     fx.kanade_rx = closed;
+    fx.state.running.insert(TalkId(5));
     let events = capture(|| fx.feed(DispatcherMsg::ParallelDone(done)));
     assert_logged_event(
         &events,
