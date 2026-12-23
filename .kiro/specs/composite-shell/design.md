@@ -106,7 +106,7 @@ graph TB
 | D1 | 取り込みは `areka-emo-present` の新しいファイルに置き、合成シェルのときだけ通る | 合成でないシェルの道を変えない |
 | D2 | 探す口は関数を渡す形（6.2 の案 1）。読み込みは名前だけを渡し、フォルダを受け取る | 依存の向きを保ち、テストで差し替えられる |
 | D3 | 絵の組は `ElementPath` と `region` のファイル名に借り口を持たせて見分ける（6.3 の案 1）。`import` の絵は、そのアニメーションの借り口で引く | 並べ替えや入れ子の持ち込みの後も、絵の持ち主が一緒に動く |
-| D4 | 着せ替えは鍵の空間を 1 つにし、受けた時に全部の借り口へ当てる（6.4 の案 3 を 1 つの集合で持つ形）。加えて、操作の結果を名前でも覚える | 合成でないシェルは今と同じ計算になる。名前の控えは 8.1・8.10・8.16 に要る |
+| D4 | 着せ替えは鍵の空間を 1 つにし、受けた時に全部の借り口へ当てる（6.4 の案 3 を 1 つの集合で持つ形）。加えて、操作の結果を名前でも覚える | 合成でないシェルは今と同じ計算になる。名前の控えは 8.1・8.10 に要る |
 | D5 | 相手の相手（5.11）は「借り口の表」と「鍵の表」を番号で指し合うグラフで持つ | 輪があっても有限の大きさで止まり、戻る参照だけを断れる（7.7） |
 | D6 | 色空間は、葉を合成の色空間へ直すときに絵ごとに選ぶ | 今も重ねる前に直している。混ぜた後の計算は 1 つの色空間で済む |
 | D7 | 番号は借り口ごとに 1,000,000 の幅を取る | 相手の番号が増えても、ほかの番号がずれない |
@@ -168,10 +168,11 @@ graph TB
 | `areka-seriko/src/{looper_bind,looper_start,looper_play,parts_drop,parts_walk,trigger}.rs` | `BindSet` と `BindsOn` を引く所だけ、`anim.id` を `anim.gate` へ | 1 |
 | `areka-seriko/src/{bind,actor_bind}.rs`（594・123） | 借り口が在るときだけ `bind_lent.rs` へ分かれる | 1 |
 | `areka-seriko/src/{state,state_hover}.rs`（919・138） | 欄 `dress` を 1 つ足す。写し `WornBinds` に名前の控えを含める | 1 |
-| `areka-seriko/src/{resolve,shell_fallback,actor_sink,lib}.rs` | 鍵の解決を `SurfaceKeys` へ。番号の引き継ぎ。控えを読む口 | 1 |
+| `areka-seriko/src/{resolve,shell_fallback,actor_sink,lib}.rs` | 鍵の解決を `SurfaceKeys` へ。番号の引き継ぎ。控えを読む口と、着せ替えを借り口ごとに戻す口 | 1 |
+| `areka-seriko/src/{actor,actor_scope,looper,looper_stage}.rs`（791・177・933・−） | `SerikoReplace` に名指しの既定の候補を足し、差し替えで入れ替える。着せ替えを戻す合図を受ける | 1 |
 | `areka-emo-text/src/state_route.rs` | `SurfaceFallback` に番号の引き継ぎを持つ | 1 |
 | `areka-placement/src/{measure,descript_window_keys,lib}.rs`（637・281・662） | 最初に出すサーフェス・欠けたときの大きさ・`ShellLocator` の受け渡し | 1 |
-| `areka-runtime/src/{assets,switch_assets,scope_build,shell_box_assets,shell_carry,lib}.rs` | 探す口の受け渡し・失敗に数えない絵・番号と名前の引き継ぎ | 1 |
+| `areka-runtime/src/{assets,switch_assets,scope_build,shell_box_assets,shell_carry,lib}.rs` | 探す口の受け渡し・失敗に数えない絵・番号と着せ替えの引き継ぎ・`naming_defaults` を `candidates_in` から作る | 1 |
 | `areka-runtime/src/frame/{switch,attach}.rs`（937・577） | 引き継ぎの材料を渡す。`switch.rs` に足すのは呼び出しだけ | 1 |
 | `areka-session/src/{ghost_session,shell_balloon_switch}.rs`（763・483） | 根の並びを渡す | 1 |
 | `areka/src/offline_dump/{mod,bind_spec}.rs`（312・107） | 探す口と、借り口を含む着せ替えの表 | 1 |
@@ -305,7 +306,9 @@ pub fn load_shell_target_from(source: &ShellSource<'_>, decoder: &impl ElementDe
 | 起動の測り | `BootContext.roots` | `prepare_ghost_windows_for_shell` に引数を足す |
 | 起動の表示 | 同上 | `RuntimeInputs` に欄を足す |
 | 切り替え・`\![reload,shell]` | `SwitchContext.roots` | `SwitchBuildRequest::Shell` に欄を足す |
-| `--offline-dump` | 起動の設定が解いた根 | `load_shell` に引数を足す |
+| `--offline-dump` | 書き出しが自分で `areka_session::roots::resolve_roots` を呼ぶ（合成シェルのときだけ） | `load_shell` の中で口を作る |
+
+`--offline-dump` は起動の解決より前に終わるので、受け取れる根が無い。`resolve_roots` は根の並びとエイリアスを利用者の記憶から読むが、書き込みはしない。書き出しの「利用者の記憶は読まない」という決まりの例外を、この 2 つだけに限る。根が決まらなければ `warn!` を 1 行残し、書き出すゴーストのフォルダの 2 つ上を根として続ける。普通のシェルでは呼ばない。`RootsShellLocator` は、最初に探すときに根を解く形にする。
 
 後から足すスコープは、読み込み済みの `ShellTarget` から組むので、探し直さない。
 
@@ -353,6 +356,7 @@ impl EmoWorld {
 不変条件:
 - 空の `Lenders` では、`gate(s, a) == a`・`animation_of(s, g) == Some(g)`・どの借り口も 0 になる。
 - 鍵は、自前の着せ替えの番号とも、ほかの借り口の鍵とも重ならない。
+- `animation_lender` が 0 と答えるのは、足した自前のアニメーションのうち、相手のそのサーフェスに同じ番号が無いものだけ。番号が重なれば相手のアニメーションが残るので、相手の借り口を答える。
 - 1 つのサーフェスの中で、同じ番号のアニメーションは 1 つだけ（今の畳み込みの「先に書いた方を残す」）。
 
 使う側の変更:
@@ -360,7 +364,7 @@ impl EmoWorld {
 | 所 | 今 | 変更後 |
 |---|---|---|
 | `atlas_bind`・`import`・`hit_mask` | シェルに 1 つの組 | `ElementPath::lender`（`import` は `animation_lender`）の組 |
-| `plan_order`・`bind_steps`・`nesting`・`nesting_step` | `binds.contains(id)` | `binds.contains(gate(surface, id))`。`NestTable` は組むときに鍵を引いておく |
+| `plan_order`・`bind_steps`・`nesting`・`nesting_step` | `binds.contains(id)` | `binds.contains(gate(surface, id))`。`NestTable` は組むときに鍵を引き、行に番号と鍵の両方を持つ。着せ替えは鍵で、コマは番号で引く（`visible_imports`・`edges_from`） |
 | `plan`・`plan_base` の `sort` | シェルに 1 つ | 段に入る面の借り口の値（無ければ `Descend`） |
 
 `animation-sort` は、自前のアニメーションを足したサーフェスでも相手の値を使う。
@@ -416,7 +420,7 @@ impl SurfaceRenumber {
 - 同じなら、`LenderKey` と相手の番号が等しいものを `To`、無いものを `Gone` とする（6.5）。
 - 差し替えの前の自前の番号が、新しいシェルの割り当てた番号と重なれば `Gone` とする。
 - 両方が空なら、いつも `Same`。
-- `ShellSurfaceFallback`（seriko）・`SurfaceFallback`（emo-text）・`shell_carry::decide` の 3 か所が、今の判定の前に当てる。
+- 当てるのは、`fall_back_shell_surfaces`・`fall_back_text_surfaces`（どちらも seriko の `state.rs`）・`SurfaceFallback`（emo-text）・`shell_carry::decide` の 4 か所で、今の判定の前に当てる。隠れているスコープの控えにも当てる。
 - 番号の集合が空でも、新しいシェルが合成シェルなら「材料なし」と読まず、表示を隠す（7.4）。
 
 ### areka-emo-present
@@ -460,7 +464,7 @@ sequenceDiagram
 1. **読む**: 相手のフォルダは 1 度だけ読み、借り口の間で共有する。相手の数字だけの `element` は、相手の番号と画像だけを見て先に解く（既存の `resolve_digit_images`・5.3）。
 2. **使うサーフェスをたどる**: 起点は、別名の行き先・自前の `element` が指す相手（段 2）・まとめ書きの相手の全部。そこから `element` と `pattern` が指すサーフェスを足す（5.2・5.5）。節は（借り口, 番号）なので、輪があっても有限で終わる。
 3. **番号と鍵を割り当てる**: 下の式のとおり。
-4. **写す**: 使うサーフェス 1 つごとに、それを含む相手のブレスを `targets` が 1 つのブレスへ写す。`element`・`pattern`・別名の番号は割り当てた番号へ直し、画像と `region` のパスには借り口を付ける。`element0` が無く `surface*.png` が在れば、`element0` として足す。段 2 の上書きを当てた後に決めるので、今の「`element0` が在れば画像を使わない」と揃う。
+4. **写す**: 使うサーフェス 1 つごとに、それを含む相手のブレスを `targets` が 1 つのブレスへ写す。`element`・`pattern`・別名の番号は割り当てた番号へ直し、画像と `region` のパスには借り口を付ける。`element0` が無く `surface*.png` が在れば、`element0` だけのブレスを、その番号の相手のブレスの先頭に置く。後ろに置くと、画像だけのサーフェスへの `surface.append` が捨てられる。段 2 の上書きを当てた後に決めるので、今の「`element0` が在れば画像を使わない」と揃う。
 5. **自前の別名を埋める**: 候補から見つからないものを除く（1.7）。空になった行は、今の「空の別名は次へ進む」に乗る。合成シェルの自前だけの行にも同じ決まりを当てる。
 6. **引き継がないものは写さない**: cursor・tooltips・`balloon.名前` のブレスと、箱の `element`（5.7）。
 7. **焼く**: 絵の組ごとに `SurfaceSet` を作る。組は合成シェル、相手の現れた順に並ぶ。`asis` の判定が参照をたどれるように、どの組にも全部のサーフェスの骨組みを入れ、`element` と `import` の行だけを持ち主で絞る。
@@ -469,7 +473,7 @@ sequenceDiagram
 
 **番号の式（6.2〜6.4）**
 
-- 借り口に、`surfaces.txt` の登場順・見つけた順で `k = 0, 1, 2, …` を振る。
+- 借り口に、`surfaces.txt` の登場順・見つけた順で `k = 0, 1, 2, …` を振る。`surfaces.txt` に書かれた借り口には、相手が見つからなくても `k` を振る。相手を 1 つ消しても、直に借りたほかの相手の番号は変わらない。
 - 相手の `n` 番は `1_000_000_000 + k × 1_000_000 + n` とする。例: 3 つ目の借り口の 11 番は `1002000011`。
 - 使えないのは、自前の番号・別名の数字の鍵・数字の `name`・鍵が `*` だけのまとめ書きで呼べる番号と数字の鍵。
 - `n ≥ 1_000_000`・`k ≥ 1_000`・使えない番号と重なる分は、`2_000_000_000` から上の空きへ（`k`, `n`）の順に詰める。
@@ -515,8 +519,8 @@ pub struct ScopeDress { pub worn: Option<BindSet>, pub notes: Vec<DressNote> }
 
 - `with_lenders` に空の表を渡すと、今の `from_groups` と等しい値になる。`apply_named_bind` と `apply_bind_directive` は、借り口が在るときだけ `bind_lent.rs` へ分かれる。
 - `static_binds` は、スコープごとに「自前の側の `default,1`」と「全部の借り口の `default,1` の鍵」の和とする。直に借りた借り口には、先に `overlay_binds(借り口の表, 自前のそのスコープの表)` を当てる（8.9）。自前の表に無いスコープにも、借り口の既定が効く。
-- `hover` も同じ形で、当たり判定の名前 → 鍵の表に借り口の分を足す（8.14）。
-- 借り口の引き継ぎに要る `Lenders` は `DefaultBinds` が運ぶので、`SerikoReplace`・`RuntimeWiring`・`ShellCarry` の形は変わらない。
+- `hover` も同じ形で、当たり判定の名前 → 鍵の表に借り口の分を足す（8.14）。`check_hover_keys` の照合は、使っていない相手のサーフェスで警告が並ばないように、借り口の鍵を対象から外す。
+- 借り口の引き継ぎに要る `Lenders` は `DefaultBinds` が運ぶので、`Lenders` のための欄を `SerikoReplace`・`RuntimeWiring`・`ShellCarry` に足さない。
 
 **1 つの操作の当て方**。対象は、自前（そのスコープの側）と全部の借り口とする。
 
@@ -535,14 +539,28 @@ E は、その名前を持ち `multiple` でない所の、同じカテゴリの
 
 - 1 つの操作の後に、外れた名前を `on: false`、操作した名前をその着脱で控える。同じ名前の古い控えは消して末尾へ足すので、量は名前の数で止まる。
 - `mustselect` でどこも変わらなかった操作は控えない。
-- 使うのは次の 2 つだけ。絵には使わない。
+- 使うのは、着脱を書かない形だけ。絵と、読み直しでの着せ替えの復元には使わない。
   - 着脱を書かない形: 今の借り口 → 自前の表の順に名前を探し、在ればその着脱の反対。無ければ控えの反対、控えも無ければ着ける（8.10）。決まった着脱を、上の表で全部の所へ当てる。パーツ名も無い形は、今の借り口の順、残りは借り口の順に 1 つずつ行う（8.17）。
-  - ゴーストの読み直し: 控えを名前のまま `\![bind,…]` で出し直す（8.16）。着ける方を先に、外す方を後に送る。着ける名前と同じカテゴリの外す方は、複数可でなければ送らない（今の `decide_binds` と同じ）。
-- 合成シェルでないシェルでは控えを作らず、読み直しは今の `decide_binds` を通る。
+- 合成シェルでないシェルでは控えを作らない。
 
-**今の借り口**: 最後に出したシェルのサーフェスから `Lenders::lent` で引く。隠れている間も最後の値を使い、まだ何も出していなければ 0 とする（8.12）。
+**ゴーストの読み直し（8.16）**
 
-**外れたパーツの保持コマ**: `drop_residual_frames` は、外れた鍵を `animation_of(今の面, 鍵)` でアニメーションの番号へ直してから外す。
+同じ操作でも、カテゴリの設定が違えば結果は借り口ごとに違う。例: 服の X と Z を順に着けると、`multiple` の A では両方、そうでない B では Z だけが残る。名前の控えでは表せないので、借り口ごとの差を運ぶ。
+
+```rust
+/// 前の既定との差 1 件。`lender` が `None` なら自前。
+pub struct DressCarry { pub lender: Option<LenderKey>, pub category: String, pub part: String, pub on: bool }
+/// 新しいシェルの表で、書かれた借り口だけに当てる。控えも一緒に戻す。
+impl SerikoSink { pub fn send_dress_restore(&self, scope: ActorKey, carried: Vec<DressCarry>, notes: Vec<DressNote>); }
+```
+
+- 降ろす前に、`worn` と前の既定の差を `DressCarry` へ直す。読み直した後に、同じ `LenderKey` の借り口の新しい既定の上へ当てる。無くなった借り口と名前は落とす。
+- `\![bind,…]` の合図は全部の借り口に当たるので使わない。着ける方と外す方の決まりは、今の `decide_binds` を借り口 1 つごとに当てる。
+- 合成シェルでなければ、今の `decide_binds` と `\![bind,…]` の道をそのまま通る。
+
+**今の借り口**: 最後に出したシェルのサーフェスから `Lenders::lent` で引く。隠れている間も最後の値を使い、まだ何も出していなければ 0 とする（8.12）。シェルの差し替えと読み直しでは、最後の値にも `SurfaceRenumber` を当て、`Gone` なら 0 に戻す。戻り先のサーフェスへ替えたときも、ここを更新する。
+
+**外れたパーツの保持コマ**: `drop_residual_frames` は、外れた鍵を `animation_of(今の面, 鍵)` でアニメーションの番号へ直してから外す。`parts_drop.rs` の、着いた番号からアニメーションを始める所も同じに直す。
 
 **差し替え**: `rebase_shell` は控えも消す（今の「着せ替えは持ち越さない」と同じ・8.13）。
 
@@ -550,7 +568,7 @@ E は、その名前を持ち `multiple` でない所の、同じカテゴリの
 
 **既存の `BindSet` の使い手**: `LoopAnimation.gate` は表を組むときに `Lenders::gate` で決める。`BindSet`・`BindsOn`・`lent` を引く所は `gate` を、コマと時計を引く所は今のまま `id` を使う。
 
-`actor-enter` は `ScopeDress` を丸ごと出し入れすればよい。今の借り口に無い名前も `worn` と `notes` の両方に残っている。取り出しと差し込みの口は、使い手である `actor-enter` が足す。
+`actor-enter` は `ScopeDress` を丸ごと出し入れすればよい。今の借り口に無い名前も `worn` と `notes` の両方に残っている。取り出しと差し込みの口は、使い手である `actor-enter` が足す。`worn` の鍵は、同じ `Lenders` の間だけ意味を持つ。シェルの切り替えや読み直しをまたいでしまうなら、`DressCarry` と同じ借り口ごとの名前へ直す。
 
 #### 着せ替えの一覧（`bind_list.rs`）
 
@@ -573,7 +591,9 @@ impl DefaultSurfaces {
 }
 ```
 
-`candidates_in` の答えを、測り・`ScopeAssets.initial_surface_id`・差し替えの戻り先・読み直しの戻り先の全部が使う（3.8）。`ShellBoxAssets.fallback_candidates` もここから作る。
+`candidates_in` の答えを、測り・`ScopeAssets.initial_surface_id`・差し替えの戻り先・読み直しの戻り先・`\p[2]` 以降の名指しで出す既定の全部が使う（3.8）。`ShellBoxAssets.fallback_candidates` もここから作る。
+
+名指しの既定（`NamingDefaults`）は、今は起動のときに 1 度だけ作られる。これを、起動とシェルの差し替えの両方で `candidates_in` から作り直して渡す。まだ窓の無いスコープも名指しされるので、`written` には、`descript.txt` に既定が書かれたスコープと `char*.surface.alias` が書かれたスコープの全部を入れる。頭の無い表は数字の鍵を断るので、これで漏れない。合成シェルでなければ、今と同じ値になる。
 
 欠けたとき（7.4）の窓の大きさは、次の順で決める。合成シェルのときだけ当てはまる。
 
@@ -634,7 +654,7 @@ impl DefaultSurfaces {
 | 着せ替えの名前がどこにも無い | 操作を捨てる | `error!`（今の行のまま） | 今と同じ |
 | 名前が今の借り口にだけ無い | 覚える | `debug!` `bind_not_in_shown_surface` | スコープ・カテゴリ・パーツ |
 
-相手の `surfaces.txt` の中の崩れは、相手の作者の問題なので `debug!` で残す。
+相手の `surfaces.txt` の中の崩れは、相手の作者の問題なので `debug!` で残す。取り込んだ後の表を調べる今の検査（無い面・循環・描けないメソッド・焼けない絵）も、サーフェスの借り口で分け、相手の分は `debug!` にする。相手の絵の失敗は `shell_lender_picture_unreadable` の 1 行だけにする。
 
 ## Windows でしか測れない値
 
@@ -663,7 +683,7 @@ impl DefaultSurfaces {
 | 2.8, 2.9 | `LenderName` の作り方・`weave`（フォルダの比べ） | T1, T3 |
 | 3.1, 3.2, 3.3, 3.5, 3.6, 3.7 | `SurfaceKeys::resolve`・`AliasOwner::Shared` | T4 |
 | 3.4 | `lender.rs` | T1 |
-| 3.8 | `DefaultSurfaces::candidates_in` | T7 |
+| 3.8 | `DefaultSurfaces::candidates_in`・`NamingDefaults` の作り直し | T7 |
 | 3.9 | `SurfaceResolver` への 1 本化 | T4 |
 | 3.10 | `alias_file.rs` を変えない | T1 |
 | 4.1, 4.2, 4.3, 4.5, 4.7 | `LentKeys`・`KeyTable` | T4 |
@@ -674,7 +694,7 @@ impl DefaultSurfaces {
 | 5.6 | 相手の `descript.txt` からは透過・色空間・DPI・着せ替えだけを読む | T3 |
 | 5.7 | `weave` 手順 6 | T3 |
 | 5.8 | `shell_weave_read.rs`・`shell_weave_log.rs` | T3 |
-| 5.9 | 入口 1 本・`ShellSource` | T7 |
+| 5.9 | 入口 1 本・`ShellSource`・書き出しの根 | T7 |
 | 5.10 | 番号の式・組の並び | T3 |
 | 5.11 | `ShellHome`・`LenderKey` | T3 |
 | 6.1, 6.2, 6.3, 6.4 | 番号の式・`LentKeys.known` | T3, T4 |
@@ -692,7 +712,7 @@ impl DefaultSurfaces {
 | 8.12, 8.13 | 今の借り口・`rebase_shell` | T6 |
 | 8.14 | `hover` の表 | T6 |
 | 8.15 | 記録の表 | T6 |
-| 8.16 | `DressNote` の出し直し | T7 |
+| 8.16 | `DressCarry`・`send_dress_restore` | T7 |
 | 9.1, 9.2, 9.3, 9.4 | `dress_list` | T6 |
 | 10.1, 10.2, 10.4, 10.5, 10.6, 10.7, 10.8 | `shell_weave_override.rs` | T8 |
 | 10.3 | `lender.rs` の見出しの読み | T8 |
@@ -717,10 +737,10 @@ impl DefaultSurfaces {
 | T2 | 1 | ghost `catalog_lender_tests.rs` | 3 つの表の行ごとの順。ほかのゴーストの中だけに在る名前は見つからない。最上位の合成シェルはゴーストの中を探さない。エイリアス・大文字小文字・`menu,hidden`・`descript.txt` の無いフォルダ |
 | T3 | 1 | present `shell_weave_*tests.rs`（メモリ上の復号器と、テスト用の `ShellLocator`） | 使うサーフェスだけを読む。相手を足しても先の番号と絵が変わらない。2 回読んで同じ番号。両側から借りると別の番号。相手の相手・輪・欠け。読みの前後で相手のフォルダの一覧と中身が同じ（16.3）。記録の行数。測りの読みで記録 0 行 |
 | T4 | 1 | compose `lent_keys_tests.rs`・seriko | 3.2 の 6 段それぞれの勝ち負け。割り当てた番号がどのスコープでも同じ絵へ戻る（6.1）。まとめ書きの先勝ち・頭の無い表が先・`-1`・輪。`\s`・文字の置き場所・台本の検査の答えが一致する |
-| T5 | 1 | compose・present | 単体で組んだ計画と、借りて組んだ計画が、番号の写しを除いて等しい（`animation-sort`・`region`・`import`・`asis`・入れ子を含む）。`LeafTones` が組ごとの値を返す |
-| T6 | 1 | seriko `bind_lent_*tests.rs` | 当て方の表の全部の升。E の決まり。`\![bind]` と `\s` の順を入れ替えて同じ集合。同じ番号の自前と相手が互いを点けない。隠れている間の反転。`hover`。一覧の値。読み直しの前後で集合が等しい |
-| T7 | 1 | placement・runtime | 最初に出すサーフェス。欠けたときの大きさの 4 段。起動・切り替え・読み直しが通り、前の番号が残らない。測りと表示の大きさの一致。別の合成シェルへ替えると番号を引き継がない。相手の絵が 1 枚欠けても切り替わる。自前の絵が欠けたら今と同じに失敗する |
-| T8 | 2 | parsers・present・seriko | 置き換え・追記・範囲・除外。ほかのサーフェスの `pattern` から見ても上書きが効く。`シェル:画像` と数字だけの欄。フォルダの外を断る。自前と相手の着せ替えが同じ名前で両方動く。番号の重なりは相手が残り `warn!` 1 行 |
+| T5 | 1 | compose・present | 単体で組んだ計画と、借りて組んだ計画が、番号の写しを除いて等しい（`animation-sort`・`region`・`import`・`asis`・入れ子・画像だけの面への `surface.append` を含む）。`LeafTones` が組ごとの値を返す |
+| T6 | 1 | seriko `bind_lent_*tests.rs` | 当て方の表の全部の升。E の決まり。`\![bind]` と `\s` の順を入れ替えて同じ集合。同じ番号の自前と相手が互いを点けない。隠れている間の反転。`hover`。一覧の値 |
+| T7 | 1 | placement・runtime・seriko・areka | 最初に出すサーフェス（3 人目の名指し・シェルを替えた後の名指しを含む）。読み直しの前後で着せ替えの集合が等しい（カテゴリの設定が違う借り口を含む）。隠れているスコープの番号の引き継ぎ。書き出しと表示が同じ面になる。欠けたときの大きさの 4 段。起動・切り替え・読み直しが通り、前の番号が残らない。測りと表示の大きさの一致。別の合成シェルへ替えると番号を引き継がない。相手の絵が 1 枚欠けても切り替わる。自前の絵が欠けたら今と同じに失敗する |
+| T8 | 2 | parsers・present・seriko | 置き換え・追記・範囲・除外。ほかのサーフェスの `pattern` から見ても上書きが効く。`シェル:画像` と数字だけの欄。フォルダの外を断る。自前と相手の着せ替えが同じ名前で両方動く。番号の重なりは相手が残り `warn!` 1 行で、残った相手のアニメーションは自前の着せ替えで点かない |
 
 実機の確かめ（段 1 の終わりと段 2 の終わり）:
 1. sakura と kero に別のシェルを使う合成シェルで、表情・アニメーション・当たり判定・着せ替え。
@@ -747,3 +767,5 @@ impl DefaultSurfaces {
 6. **候補の欠けの扱い**: 合成シェルでは、自前の番号だけを並べた別名の行でも、無い番号を候補から除く。
 7. **起動の時間とメモリの合格線**: 増える時間 2 秒以内・メモリ 1.1 倍以内。
 8. **相手の `surfaces.txt` の崩れの記録**: `debug!` に下げ、合成シェルの作者の記録を埋めない。
+9. **着脱を書かない形（要件 8.10）**: 今のサーフェスに名前が無ければ、控えの前に合成シェル自身の表を見る。要件の字には無い段。
+10. **書き出しでの根の読み**: 合成シェルのときだけ、根の並びとエイリアスを利用者の記憶から読む。
