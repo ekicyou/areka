@@ -51,13 +51,13 @@ SSP のヘルプで `surfaces`・`二重定義`・`ファイル名順` を引い
 
 - **In scope**:
   - シェルのフォルダ直下の `surfaces***.txt` の探し方・読む順・まとめ方。
-  - ファイルごとの `charset` と descript ブレス（`version`・`animation-sort`・`collision-sort`）の扱い。
+  - ファイルごとの `charset` と descript ブレス（`version`・`animation-sort`）の扱い。
   - 分けたファイルの読みの記録（どのファイルを読んだか・開けなかったか・どのファイルの崩れか）。
   - 決定論のテスト、`2024_12_iyago` での実機の確かめ、網羅台帳と `doc/COMPAT_ARCHITECTURE.md` §8 の本 spec の行。
 - **Out of scope**:
   - `surfacetable.txt`・`makoto.dll`・メニュー用の画像（網羅台帳の同じ注記の残り）。
   - 1 つのファイルの中の書き方の意味を変えること（同じ番号の足し方・描画メソッド・当たり判定の重なり）。
-  - `collision-sort` を当たり判定の順に使うこと（今の areka は値を運ぶだけ。`doc/COMPAT_ARCHITECTURE.md` 319 行目の決めを変えない）。
+  - `collision-sort` を当たり判定の順に使うことと、その値のファイルごとの扱い（今の areka は値を運ぶだけで、使う所が無い。`doc/COMPAT_ARCHITECTURE.md` 319 行目の決めを変えない）。
   - 読めない行・知らないキーの新しい記録を足すこと（`config-parse-diagnostics` の持ち場）。
   - フォルダの中のフォルダや、ゴースト・バルーンのフォルダの同じ名前のファイルを読むこと。
 - **Adjacent expectations**:
@@ -77,8 +77,8 @@ SSP のヘルプで `surfaces`・`二重定義`・`ファイル名順` を引い
 
 1. When シェルを読み込む, the areka shall そのシェルのフォルダ直下にある、名前が `surfaces` で始まり `.txt` で終わる全部のファイルを読む（`surfaces.txt` も、間の文字列が空のものとして含む）。
 2. The areka shall 1.1 の名前の判定で英字の大文字と小文字を区別しない。
-3. The areka shall 名前が `surfaces` で始まらないファイル（`surfacetable.txt`・`surface0.txt` など）、`.txt` で終わらないファイル（`surfaces2.txt.bak` など）、名前が当てはまるフォルダを、分けたファイルとして読まない。
-4. When 読むファイルが 2 つ以上ある, the areka shall 拡張子を含むファイル名の英字を大文字にそろえて比べ、文字コードの小さい順に読む（仮の答え 1。例: `surfaces.txt` → `surfaces10.txt` → `surfaces2.txt` → `surfaces_ssp.txt`。数字を数として比べない）。
+3. The areka shall 名前が `surfaces` で始まらないファイル（`surfacetable.txt`・`surface0.txt` など）、`.txt` で終わらないファイル（`surfaces2.txt.bak` など）、名前が当てはまるフォルダを、分けたファイルとして読まない。名前がちょうど `surfaces.txt` のフォルダは、今と同じく「在るのに開けない」ものとして 4.3 に従う。
+4. When 読むファイルが 2 つ以上ある, the areka shall 拡張子を含むファイル名の英字（ASCII の a〜z）を大文字にそろえて比べ、文字コードの小さい順に読む。そろえた名前が等しいときは、元の綴りの文字コードの小さい順にする（仮の答え 1。例: `surfaces.txt` → `surfaces10.txt` → `surfaces2.txt` → `surfaces_ssp.txt`。数字を数として比べない）。
 5. The areka shall `surfaces.txt` の位置も 1.4 の順だけで決める（`surfaces-ssp.txt` は `-` が `.` より前なので `surfaces.txt` より先に読む。仮の答え 1）。
 6. The areka shall フォルダの一覧が返る並びに関わらず、同じファイルの組に対して毎回同じ順で読む。
 7. When シェルのフォルダに `surfaces.txt` が無く、分けたファイルだけがある, the areka shall 分けたファイルの定義でシェルを組む。
@@ -90,14 +90,14 @@ SSP のヘルプで `surfaces`・`二重定義`・`ファイル名順` を引い
 #### Acceptance Criteria
 
 1. When 分けたファイルだけに面の定義がある, the areka shall その面を `surfaces.txt` に書いた面と同じに表示できる。
-2. When 2 つ以上のファイルが面・別名・カーソル・箱（`balloon.*` ブレス）・お座り位置を定義する, the areka shall 読む順に 1 つのファイルへ続けて書いたときと同じ結果にする（仮の答え 2。ファイルごとに分けて扱う設定は Requirement 3 で定める）。
+2. When 2 つ以上のファイルが面・別名・カーソル・箱（`balloon.*` ブレス）・お座り位置を定義する, the areka shall 読む順に 1 つのファイルへ続けて書いたときと同じ結果にする（仮の答え 2。ファイルごとに分けて扱う設定は Requirement 3 で、崩れの記録と閉じていないブレスの扱いは 4.4・4.5 で定める）。
 3. When 同じ番号の面の `surface` ブレスが 2 つのファイルにある, the areka shall 前のファイルの定義へ後のファイルの行を足す。同じ element 番号と collision 番号の行は両方残し、同じ animation 番号は前のファイルの定義を使う（仮の答え 2・1 つのファイルの中の今の決めと同じ）。
 4. When `surface.append` が、それより前に読んだファイルの面（同じ番号の画像だけで在る面を含む）を指す, the areka shall その面へ追記する。If その番号の面がまだ無い, then the areka shall 追記せずに今と同じ記録を残し、後のファイルがその面を定義しても追記し直さない（仮の答え 4）。
 5. When 同じキャラクターの同じ別名の名前が 2 つのファイルにある, the areka shall 後に読んだファイルの定義を使う。
 6. When 同じ名前の別名が `alias.txt` と分けたファイルの両方にある, the areka shall 分けたファイルの定義を使う（`surfaces.txt` と同じ扱い）。
 7. The areka shall 数字だけの element の欄がサーフェスと画像のどちらを指すかを、全部のファイルの面の定義を合わせて決める。
 8. The areka shall 起動・シェルの切り替え・読み直し・配置の採寸・オフラインの書き出しで、同じシェルのフォルダから同じ面の定義を得る。
-9. Where シェルのフォルダに分けたファイルが無い, the areka shall 面・当たり判定・別名・記録を今と同じにする。
+9. Where シェルのフォルダに分けたファイルが無い, the areka shall 面・当たり判定・別名・記録を今と同じにする。ただし 3.6 の記録にはファイルの名前が加わる。
 
 ### Requirement 3: `charset` と descript ブレスをファイルごとに扱う
 
@@ -126,6 +126,7 @@ SSP のヘルプで `surfaces`・`二重定義`・`ファイル名順` を引い
 6. If どのファイルも面を定義せず、面の画像も無い, then the areka shall 今と同じく「面が 1 つも無い」失敗にする。
 7. The areka shall 見出しの番号の範囲の幅の合計の上限を、ファイルごとではなくシェル全体で今と同じ 1 つにする。
 8. While 採寸のために記録を出さない読み込みをしている, the areka shall 4.1・4.2・4.4 の記録を出さない。
+9. When 分けたファイルがあるシェルで、面を画像だけで組む、または 4.6 の失敗にする, the areka shall 「`surfaces.txt` が無い」「`surfaces.txt` が面を定義しない」だけを理由に挙げず、読んだファイルのどれも面を定義していないことが分かる記録にする。
 
 ### Requirement 5: 決定論のテストと実機の確かめ
 
@@ -136,7 +137,7 @@ SSP のヘルプで `surfaces`・`二重定義`・`ファイル名順` を引い
 1. The areka shall 次の場合を決定論のテストで固定する: 分けたファイルだけにある面・別のファイルの面への `surface.append`・後のファイルで初めて定義される面への `surface.append`・同じ面の定義が 2 つのファイルにある・読む順（1.4 と 1.5 の例の名前・一覧の並びを変えても同じ結果）・ファイルごとの `charset`・ファイルごとの `animation-sort`・`surfaces.txt` が無い・分けたファイルが開けない・崩れの記録のファイル名・`alias.txt` との重なり。
 2. The areka shall 各テストを、分けたファイルを読まなかったら落ちる形にする。
 3. When 実装を始める, the 開発者 shall 仮の答え 1〜5 を、名前と重なりを選んで作った測り用のシェルを SSP のオフラインの書き出し（`--offline-dump`・`--dump-error-log`）で読ませて測り、外れた点は表の「外れたら直す要件」とテストの期待を直してから実装する。
-4. When `2024_12_iyago` のシェル `master` を areka で読み込む, the areka shall `surfaces2.txt` の `頭` の当たり判定が、`surface.append` の指す面で返ることを示す証跡（areka の MCP の答えかログ）を残す。
+4. When `2024_12_iyago` のシェル `master` を areka で読み込む, the areka shall `surfaces2.txt` の `頭` の当たり判定が、`surface.append` の指す面で返ることを示す証跡（areka の MCP の答えかログ）を、`surfaces.txt` の当たり判定と重ならない点で残す（重なる所で返る名前は SSP と逆になる。`doc/COMPAT_ARCHITECTURE.md` 319 行目）。
 5. The 測りと実機の確かめ shall 検体の写し・実機の根・一時フォルダをワークツリーの `target\` の下だけに置き、`2024_12_iyago` をリポジトリに入れない。
 
 ### Requirement 6: 正典の網羅の記録
@@ -146,6 +147,6 @@ SSP のヘルプで `surfaces`・`二重定義`・`ファイル名順` を引い
 #### Acceptance Criteria
 
 1. When 本 spec の実装が着地する, the 網羅台帳 shall シェルのページの行（`ukadoc:manual_shell`）の注記から「分割された追加ファイルを読む経路が無い」を外し、`surfacetable.txt`・`makoto.dll`・メニュー用の画像の分は残す（ページ全体を指す行なので状態は変えない）。
-2. When 本 spec の実装が着地する, the 網羅台帳 shall `charset,文字コード`・`version,*`・`animation-sort,ソート順序`・`collision-sort,ソート順序` の行の注記を、ファイルごとの扱いに合わせて直す。
+2. When 本 spec の実装が着地する, the 網羅台帳 shall `charset,文字コード`・`version,*`・`animation-sort,ソート順序` の行の注記を、ファイルごとの扱いに合わせて直す。
 3. When 本 spec の実装が着地する, the 互換の方針の文書（`doc/COMPAT_ARCHITECTURE.md` §8） shall 仮の答え 1〜5 の点の決めを、SSP で測った結果か、測れなかった理由とともに記す。
 4. The 網羅台帳と §8 の直し shall 本 spec の行だけに留める。
