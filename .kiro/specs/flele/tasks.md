@@ -226,7 +226,7 @@
   - _Dispatch: mechanical — 場面と期待を設計が与える_
   - _Requirements: 10.5, 16.6_
 
-- [ ] 5.3 (P) 4 段を順に鳴らすサンプルを作る
+- [x] 5.3 (P) 4 段を順に鳴らすサンプルを作る
   - BGM とボイスを正弦波で合成し、「BGM → ボイスで下がる → 終わると戻る → フェードアウト」を順に行い、段ごとに 1 行を出して終わる。外の素材を使わない
   - 実機の確かめのために、引数を 3 つ持つ: BGM を鳴らし続けて Enter で終わる `--hold`、鳴らし終えて閉じずに 30 秒待つ `--idle`、BGM を鳴らしながら一時停止・再開・シーク・音量の変更・ミュートの入り切り・停止を順に行い、1 つごとに 1 行を出す `--switch`
   - `cargo run -p flele --example novel_scene` が 4 段の行を出して終わり、`--idle` と `--switch` の走りも終わる
@@ -345,3 +345,5 @@
 - 5.1（5.6 へ）: デバイスが無い機械で `Mixer` から鳴らすことは、まだ試していない。
 - 5.2（5.6 へ）: `tests/real_output_test.rs` は、出力が無音の続行に落ちても通る（16.6）。デバイスが在るのに XAudio2 が使えないことは `output/xaudio/mod_tests.rs` の `has_device` が落ちて分かる。
 - 範囲の外（起票の候補）: `log-capture-kit` の見張り（`with_default_guard_test.rs`）は、`install_global_capture_all` を呼ばずに関数の値として渡す形（`get_or_init(install_global_capture_all)`）を見つけない。
+- 5.3（5.5 へ）: サンプルのために `tracing-subscriber` をテストの依存に足した（ワークスペースの版つき）。`cargo package` と `cargo deny` が通ることを 5.5 で確かめる。サンプルのテスト 2 本は `cargo test -p flele --examples` で走る（`cargo test -p flele` では走らない）。
+- 5.3（5.6 へ）: サンプルは、行の頭に起動からの秒を付け、クレートの記録（`warn!` と `info!`）も同じ標準出力へ出す。`--hold` は Enter で終える（Ctrl+C だと `target\debug\examples\novel_scene-<pid>\` が残る）。`--idle` の「出力が止まっているはず」の行は、時間で出すだけで、測ってはいない。`--switch` は音の音量と BGM の系統のミュートを動かし、系統とマスターの音量は動かさない（同じ計算を通る）。起動から BGM の行まで 0.6〜2.5 秒（音のファイルを作る時間を含む）。

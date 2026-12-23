@@ -26,3 +26,8 @@ symphonia = { version = "0.6", default-features = false, optional = true }
 [dev-dependencies]
 log-capture-kit = { path = "../log-capture-kit" }
 temp-path-kit = { path = "../temp-path-kit" }
+tracing-subscriber = { workspace = true }
+
+[[example]]
+name = "novel_scene"
+required-features = ["wav"]

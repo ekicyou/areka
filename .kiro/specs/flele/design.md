@@ -59,7 +59,7 @@
 ### Allowed Dependencies
 
 - 本番の依存: `dola`（`dola::now()` だけを使う）・`thiserror`・`tracing`・`windows-core`・`symphonia` 0.6（`default-features = false`・任意の依存）。
-- テストだけの依存（`path` だけで書く・`wintf` の先例）: `log-capture-kit`・`temp-path-kit`。
+- テストだけの依存（`path` だけで書く・`wintf` の先例）: `log-capture-kit`・`temp-path-kit`。サンプルが記録を画面に出すために、`tracing-subscriber`（ワークスペースの版）も入れる。
 - 使わないもの: `publish = false` のクレート（`areka-actor` を含む）を本番の依存に入れない。`windows` クレート・XAudio2 の包みのクレート・crossbeam・有界の queue・`tracing-log` を足さない。外のクレートはフォークも `[patch]` もしない。
 - 時計を読むのは `dola::now()` だけ。`QueryUnbiasedInterruptTimePrecise` を flele から直に呼ばない（`tech.md` の「時計の入口の決まり」）。
 - クレートの中の依存の向き: `types` → `reader` → `stream` → `output` → `engine` → `api`。左のモジュールは右のモジュールを使わない。束縛の型を使うのは `output/xaudio/` と `dynlib.rs` だけである。

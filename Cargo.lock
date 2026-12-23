@@ -1160,6 +1160,7 @@ dependencies = [
  "temp-path-kit",
  "thiserror",
  "tracing",
+ "tracing-subscriber",
  "windows-core",
 ]
 
