@@ -359,22 +359,22 @@ brief は `areka-session` も候補に挙げているが、中継は `areka-sess
 | 9.2 の番号 | 決めたこと |
 |---|---|
 | 1 | `areka-user-data` の `package.rs`。areka へは `areka-session` の `package.rs` を通して配る |
-| 2 | ファミリー名から組む。フォルダが無ければ「取れない」 |
-| 3 | `GetCurrentPackagePath` と比べる。両方を `canonicalize` してから部品ごとに比べる |
+| 2 | ファミリー名から組む。親の `Packages\<ファミリー名>` が無ければ「取れない」。親が在って `LocalState` だけが無ければ作る（検証で直した） |
+| 3 | `GetCurrentPackagePath` と比べる。比べ方は `within.rs` の `is_same_or_below`（在るいちばん深い親を `canonicalize` し、部品ごとに比べる）で、入れ先の守りと分け合う |
 | 4 | `readonly::engage` の後、`log_file::start()` の前（`write_failure::check_user_root`） |
-| 5 | `LocalState` の直下。1 段置くとパスが長くなり、フォルダの在否で「取れない」を見分けられなくなる |
+| 5 | `LocalState` の直下。1 段置くとパスが長くなる |
 | 6 | 使える環境変数 → `LocalState` → 使えない。MSIX 版では winget の控えと書けるかを見ない |
 | 7 | `RuntimeCheck::SkipPackaged` と `RuntimeReport::Skipped`。「無いふり」を先に見る |
-| 8 | `BridgeCommand`（隣・別名・分からない）。別名の在否はページを開くたびに見る |
+| 8 | `Option<BridgeCommand>`（隣・別名。分からないときは今と同じ `None`）。別名の在否はページを開くたびに見る |
 | 9 | 分ける。判定は `package_run`、置き場は今の `user_data_layout` |
 | 10 | 値を渡す。環境変数の口は作らない |
 
 ### 11.2 コードを読んで足した発見
 
 - **切替の写しの失敗は、今の順番では「今のゴーストを続ける」にできない**。`accept_switch`（`ghost_switch_entry.rs`）は kanade へ切替を送ってから `switch_copy::start` を呼ぶ。失敗が分かるころには前のゴーストが止まっている。落ちた切替先が既定のゴーストなら致命になる（`ghost_switch_boot.rs`）。→ MSIX 版では送る前に写す。
-- **2 体目以降は `boot_extra_seat_with` を必ず通る**（`ghost_seat_extra.rs`）。呼び出し・復元・引数の 3 つとも、起こす直前の 1 か所で断れる。`switch_copy.rs` と `ghost_call.rs` は変えなくてよい。
+- **2 体目以降は `boot_extra_seat_with` を必ず通る**（`ghost_seat_extra.rs`）。呼び出し・復元・引数の 3 つとも、起こす直前の 1 か所で断れる。`switch_copy.rs`（冒頭の説明を除く）と `ghost_call.rs` は変えなくてよい。
 - **入れる先は、先頭の根が消えていると次の根になる**（`CatalogDestinations` の `head_skipped`）。写しの失敗とは別に、入れ先へ書く道がもう 1 つある。→ 答えの出口で断る。空のパスを返せば `areka-nar` が「根が実在しない」で断る（`areka-nar/src/install.rs` の `create_at`）。シェルに同じ前例がある。
-- **更新には「対象を断る」道が既にある**（`refuse_alias`・語は `readonly`）。写しに失敗した対象にも同じ印を付ける。
+- **更新には「対象を断る」道が既にある**（`refuse_alias`・語は `readonly`）。写しに失敗した対象も同じ道で断る。印は分け、記録の理由を事実に合わせる。
 - **位置の引数と `--ghost` の絶対パスは写さない**（`boot_config.rs` の `resolve_boot_with`）。入れ先の中を直に指されると入れ先で動くので、起動の口で断る。
 - **並びに利用者ごとの置き場の印が無いのは `AREKA_ROOT` を設定したときだけ**（`listed_from`）。要件 3.1 の対象外を、環境変数を読み直さずに見分けられる。
 - **`main.rs` の本文を見る試験の前例**がある（`readonly_body_tests.rs`・`main_winapp_log_tests.rs`）。起動の順をこの形で固定する。
@@ -393,10 +393,17 @@ brief は `areka-session` も候補に挙げているが、中継は `areka-sess
 
 ### 11.4 まとめ直し
 
-- **同じ問題としてまとめた物**: 写しの失敗・並びの順・根の消失・直の指定は、どれも「書く先が入れ先になる」という 1 つの問題なので、`refuse_inside` 1 つで見る。
+- **同じ問題としてまとめた物**: 写しの失敗・並びの順・根の消失・直の指定は、どれも「書く先が入れ先になる」という 1 つの問題なので、`refuses_install_folder` 1 つで見る。環境変数で決めた置き場が入れ先の中のときだけは、ここでは防げない（design.md の Open Questions の 1）。
 - **既にある物を使った所**: 告知（`AlertScene::MemoryWrite`）・控えなしの道・更新の断り・`exe_dir` が `None` なら `initial_install.nar` を見ない決まり。
 - **作らなかった物**: 新しいクレート・identity を読む trait・新しい告知の文面・WinRT の束縛・判定を替える環境変数。
 
 ### 11.5 残るリスク
 
 外れると骨組みが変わる前提は、design.md の「実機の測り」の表の M1・M2・M5・M6・M17。M17 のほかは最初のタスクで測る。
+
+### 11.6 検証の指摘を受けて直したこと（2026-12-23・design-validation.md）
+
+- 重大 1 のうち比べ方: `is_same_or_below` を足した。`copy.rs` の `is_within` は綴りだけを比べるので、土台として使い、前段でパスを揃える。写しの検査は今のまま。
+- 重大 1 のうち環境変数: 要件の追記になるので決めず、開発者の判断に回した。
+- 重大 2: `LocalState` を作る条件を、親の在否にした。
+- 小さな誤り 10 件: すべて反映した。6 は、エイリアスの印を使い回すと記録で区別できないので、`TargetSpec` に印を 1 つ足し、エイリアスの記録はそのままにした。
