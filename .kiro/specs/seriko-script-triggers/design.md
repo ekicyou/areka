@@ -195,7 +195,6 @@ crates/areka-seriko/tests/fixtures/script-triggers/
 | `crates/areka-parsers/src/shell/interval_combination_tests.rs`（`refused_combinations_carry_full_spelling_and_fault`） | `yen-e` の組み合わせを、動く側と `StartWordsTwice` などへ移す |
 | `crates/areka-seriko/src/table_always_tests.rs`・`table_combination_tests.rs`・`table_interval_words_tests.rs`・`table_parts_tests.rs`・`table_tests.rs`・`table_trigger_tests.rs`・`table_calls_tests.rs`（1 つずつ） | 「採らない語」の例を `yen-e` から `endtalk` に替える |
 | `crates/areka/src/mcp/check_script_judge_tests.rs`・`crates/areka/src/runtime_tests/strict_judges_tests.rs`・`crates/areka-sakura/src/strict_tests.rs` | 種類・表・検出点の数を、着手した時の数に 1 ずつ足す（今の木では 12 行・18 行・17 個。`check-script-arg-checks` が先なら表は 39 行目・検出点は 21 個） |
-
 | `crates/areka-runtime/src/frame/scope_delta_tests.rs`・`crates/areka/src/runtime_tests/frame/{switch_finish_tests,switch_finish_box_tests,switch_finish_face_tests,switch_cursor_tests}.rs` | `SwapFinish::Shell` に足した欄を組み立てに書く |
 | `crates/areka/src/mcp/check_script_judge_tests.rs` の手書きの表 `Table` | `SkinLookup::pick_animation` の実装 |
 | `script-impact-tiers` が先に入っていて、`\i` を未実装のタグの例に使うテストが在れば、それ | 別の知らないタグに替える |
