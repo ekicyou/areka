@@ -18,7 +18,6 @@ mod dynlib;
 mod engine;
 #[expect(dead_code, reason = "出力を使うエンジンと、口の実装がまだ無い")]
 mod output;
-#[expect(dead_code, reason = "読み手の口を使う読み手のスレッドがまだ無い")]
 mod reader;
 mod status;
 #[expect(dead_code, reason = "読み手のスレッドとエンジンがまだ無い")]
