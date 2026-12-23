@@ -286,4 +286,4 @@
 - 3.4: `SakuraMsg::KeepChoiceWait` は、閉じない半分の `keep_choices` を呼ぶ（待ちを残した後も続くことを今の試験が求める）。4.2 で伝言ごと消し、`close_main_keeping_choices` を直に呼ぶ。1 本だけの包みは、区間の流れが残っていても主のトークの終わりで終わる。`playback_tests.rs` は 912 行なので、足す試験は別のファイルへ。相手の無い主のトークの `release_wait_stale` は、4.2 で本番の道になる時に、今の記録と欄をそろえる。
 - 4.1: `parallel_sinks` は、`areka-session` の `runtime_boot_options` が今は空で入れている。7.1 がここを埋める。
 - 4.2: 主のトークの再生は配送（dispatcher）のスレッドで動く。トークごとのスレッドは本番の道に無い。`Playback::tick` はその刻みの時刻まで、選択と区切りの解きはこれまでの最大の刻みまで進める。4.3 では `Close` が `stop_parallel()` に届くことを配送のテストで見る。`.kiro/steering/structure.md` の areka-sakura の行（per-talk transient）は完了のときに直す。areka crate 全体はレビュー前の同じコードで 2200 件緑（その後の変更はコメントだけ）。
-- 4.3: 走っているパラレルの 1 本の番号の控えは 4.4 で足す（開始で入れ、`ParallelDone` で外す。作り直した置き場には `parallel_done_port` を使い回す）。strict の `StartParallel` の配送のテストも 4.4 で足す。`Close` で止めた流れの終わりは kanade へ届かないので、残った札は 6 番台の停止の締めで片づける。kanade の `actor.rs` は 990 行なので、5.1 は先に命令へ写す所を出す。
+- 4.3: 走っているパラレルの 1 本の番号の控えは 4.4 で足す（開始で入れ、`ParallelDone` で外す。作り直した置き場には `parallel_done_port` を使い回す）。strict の `StartParallel` の配送のテストも 4.4 で足す。`Close` で止めた流れの終わりは kanade へ届かないので、残った札は 5.5 が降ろす時に決める。kanade の `actor.rs` は 990 行なので、5.1 は先に命令へ写す所を出す。
