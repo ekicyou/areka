@@ -1,14 +1,14 @@
 # Requirements Document
 
 > コードの事実は 2026-12-23 に作業ブランチ（`02bfd15`）で読んで確かめた。この版は Linux 上で書いたので、Windows でのビルド・テスト・実機の動きと、SSP の動きは確かめていない。
-> 正典は同じ日に ukadoc の MCP で全文を引いた。正典も brief も決めていない点は仮の決めで書き、末尾の「未決の問い」に理由と一緒に並べた。
+> 正典は同じ日に ukadoc の MCP で全文を引いた。正典も brief も決めていない点は、2026-12-23 の要件ディスカッションで決めた。末尾の「決めたこと」に理由と一緒に並べた。SSP で測る前の決めには「仮の決め」と書いた。
 > 本 spec は `zorder-property` の後に実装する。`zorder-property` の要件・設計・タスクは `main` に在るが、まだ実装されていない。以下の「今の areka」は、同 spec を実装する前のコードを指す。
 
 ## Project Description (Input)
 
 - **誰が困っているか**: キャラクターが多いゴーストの作者と、重なり順をゴーストの側の descript.txt に書いた作者。
 - **今どうなっているか**: SSP 2.9.35 で増えた `front`・`back` の書き方を、areka はタグ・descript・プロパティのどれでも受けず、指定の全体を断る。シェルに `seriko.zorder` が無いときにゴーストの descript.txt の値を使う、という正典の定めにも従っていない。
-- **何を変えるか**: 3 つの入口で `front`・`back` を正典のとおりに書けるようにし、プロパティは同じ書式で返す。シェルに `seriko.zorder` が無ければ、ゴーストの側の値を使う。詳細は `brief.md`。
+- **何を変えるか**: 3 つの入口で `front`・`back` を正典のとおりに書けるようにし、プロパティは同じ書式で返す。シェルに `seriko.zorder`・`seriko.sticky-window` が無ければ、ゴーストの側の値を使う（後者は要件ディスカッションで足した）。詳細は `brief.md`。
 
 ## Introduction
 
@@ -58,14 +58,18 @@ descript の `seriko.zorder`（id `ukadoc:descript/shell/descript-txt/seriko.zor
 >
 > 要素が2つ未満のグループは無視される(front・backは1つでもよい)。また明示指定モードと従来モードは排他のため、s0,b0;2,3 のように両モードを混在させることはできない。front・back も他のモードと混在できず、混在させた場合は後に書いたほうの指定になる。
 
-ゴーストの descript の項目の一覧（ukadoc の Ghost設定）には `seriko.zorder` の項が無い。ゴーストの側にも書けるという定めは、上のシェルの項の文だけにある。
+descript の `seriko.sticky-window`（id `ukadoc:descript/shell/descript-txt/seriko.sticky-window`）:
+
+> ゴースト側のdescript.txtにも書ける。シェル側に書かれていればシェル側が優先され、書かれていなければゴースト側の値が使われる。
+
+ゴーストの descript の項目の一覧（ukadoc の Ghost設定）には `seriko.zorder` の項が無い。ゴーストの側にも書けるという定めは、上のシェルの項の文だけにある。`seriko.sticky-window` も同じである。
 
 ### 今の areka で確かめた点
 
 1. **前後の形は断る。** `crates/areka-placement/src/zorder_group_ledger.rs` の `parse_zorder_tokens` が、`front`・`back` を読めない語として指定の全体を断る。タグと descript は同じ関数を通る。
 2. **指定の無いスコープはいつも最後に並ぶ。** `crates/areka-placement/src/zorder_chain_compose.rs` の `compose_chain` は、全部の組の後ろに、指定の無いスコープを ID の小さい順に並べる。その後ろに置く手段が無い。
-3. **数字の形はスコープごとに並べる。** `1,0` は手前から `b1,s1,b0,s0` になる（同じ `parse_zorder_tokens`）。正典の「いちばん手前のキャラクターより手前に並ぶ」を、全部のバルーンがどのキャラクターよりも手前、と読むなら、今の並べ方は正典と違う（問い 1）。
-4. **descript はシェルだけを読む。** `crates/areka-placement/src/config.rs` の `build_placement_config_layered` が `shell_kv` だけから `seriko.zorder` を取り、同じファイルのテスト `seam_fields_absent_and_shell_only` がそれを固定している。起動とシェルの切り替え（`crates/areka-runtime/src/frame/switch.rs`）は、どちらもこの値を使う。
+3. **数字の形はスコープごとに並べる。** `1,0` は手前から `b1,s1,b0,s0` になる（同じ `parse_zorder_tokens`）。正典の「いちばん手前のキャラクターより手前に並ぶ」を、全部のバルーンがどのキャラクターよりも手前、と読むなら、今の並べ方は正典と違う（決めたこと 1・8）。
+4. **descript はシェルだけを読む。** `crates/areka-placement/src/config.rs` の `build_placement_config_layered` が `shell_kv` だけから `seriko.zorder` と `seriko.sticky-window` を取り、同じファイルのテスト `seam_fields_absent_and_shell_only` がそれを固定している。起動とシェルの切り替え（`crates/areka-runtime/src/frame/switch.rs`）は、どちらもこの値を使う。
 5. **手元の検体は影響を受けない。** `vendors/sample_ghost/` の `.nar` 10 個の文書と辞書に、`zorder` の字は 1 つも無い。
 
 ### 前の spec の決めで、本 spec が変える所
@@ -80,6 +84,7 @@ descript の `seriko.zorder`（id `ukadoc:descript/shell/descript-txt/seriko.zor
 | `zorder-property` 要件 4.2 | 書いた後のタグは、書かれた組を残して足す | 組と前後の形が替わるときは、前の指定を捨てる（要件 2.4・2.5） |
 | `zorder-property` 要件 4.5、`stay-on-top-directives` 要件 5.1・5.2 | シェルの切り替えで、スコープが重なる descript の組は作らずに覚えておく | 組と前後の形が食い違うときも同じに扱う。両方が前後の形なら合わせる（要件 4.5・4.6） |
 | `zorder-property` 決めたこと 8 | ゴーストの descript.txt は `zorder-front-back` で扱う | 本 spec が読む（要件 7） |
+| `areka-P0-scope-zorder-pinning` 要件 1.2・15.1、`areka-P0-zorder-scope-inversion` 要件 4.2、`zorder-property` 要件 1.6 | 数字の形はスコープごとに `bN,sN` と並べる | 変えない。SSP と違うと分かり、開発者が直すと決めたときだけ変える（要件 9.3） |
 | `areka-P0-scope-zorder-pinning` 要件 3.2・5.5 | 使用済みのスコープ（descript の組の分を含む）を含むタグは断る | 組どうしでは変えない。前後の形が関わるときは断らず、移すか切り替える（要件 2） |
 | `areka-P0-scope-zorder-pinning` 要件 15.1 | 指定の無いスコープは全部の組より後ろに並ぶ | 組では変えない。前後の指定では最前面側と最背面側の間に並ぶ（要件 1.3） |
 | `areka-P0-ghost-window-zorder` 要件 1・`areka-P0-scope-zorder-pinning` 要件 6.3（バルーンは自分のキャラクターのすぐ手前） | 指定が無いときと数字の形で保つ | 前後の指定が効いている間だけ、要件 1.5 の並びを優先する |
@@ -91,16 +96,17 @@ descript の `seriko.zorder`（id `ukadoc:descript/shell/descript-txt/seriko.zor
   - 前後の指定の持ち方（末尾への追加・位置の移動・ほかの形との切り替え）と、窓の並べ方。
   - 前後の指定の、`\![reset,zorder]` とシェルの切り替えでの扱い。
   - プロパティ `currentghost.seriko.zorder` の読み書きへの前後の形の追加。
-  - ゴーストの descript.txt の `seriko.zorder`。
+  - ゴーストの descript.txt の `seriko.zorder` と `seriko.sticky-window`。
   - 互換の記録・調査台帳・テスト。
 - **Out of scope**:
-  - 数字の形と明示の形の、読み方・断り方・補い方・並べ方。SSP の数字の形が areka と違うと測って分かった場合は、違いの記録までを本 spec が持つ（要件 9.3・問い 8）。
+  - 数字の形と明示の形の、読み方・断り方・補い方・並べ方。例外は、SSP の数字の形が areka と違うと測って分かり、開発者が直すと決めた場合の、数字の形の並べ方だけである（要件 9.3・決めたこと 8）。
   - 窓を並べて保つ仕組みそのもの。
-  - ゴーストの descript.txt の `seriko.sticky-window`（問い 9）。
+  - ゴーストの descript.txt の、上の 2 つ以外のキー。
 - **Adjacent expectations**:
   - `zorder-property` が、書かれた形を覚える台帳、設定の共有、プロパティの読む道・書く道、値を断ったときの答えと記録を先に入れる。本 spec はそれを使い、答えの種類を増やさない。
   - `check-script-arg-checks` は、MCP の `check_script` で `\![set,zorder,…]` の引数を、タグと同じ読み方で診る予定である。後に着地した側が要件 3.7 を満たす。
   - `config-parse-diagnostics` は、descript の読むキーの表に `seriko.zorder` をシェルの分だけ登録する予定である。後に着地した側が、ゴーストの分を足す（要件 7.7）。
+  - `currentghost-property-others` は、プロパティ `currentghost.seriko.sticky-window` の読みを持つ。本 spec の後は、ゴーストの descript の値で作った組も、シェルの descript の組と同じ帳簿に入る。同 spec はその帳簿を読めばよく、出所を見分けない（要件 7.10）。
 
 ## Requirements
 
@@ -114,7 +120,7 @@ descript の `seriko.zorder`（id `ukadoc:descript/shell/descript-txt/seriko.zor
 2. When タグ `\![set,zorder,…]` に `back` とスコープ ID が 1 つ以上書かれたとき, the areka shall そのスコープのキャラクターの窓を、書かれた順に手前から、ほかの全部のキャラクターの窓より奥に並べる（例 `back,3,2` は \2 がいちばん奥）。
 3. While 前後の指定が効いているとき, the areka shall それ以外のスコープを、最前面側と最背面側の間に、スコープ ID の小さいものほど手前に並べる。
 4. When `front` と `back` が 1 つのタグに続けて書かれたとき, the areka shall 書かれた順がどちらでも両方を採る（例: スコープ 0〜4 が在るとき、`front,1,0,back,3,2` のキャラクターは手前から \1・\0・\4・\3・\2）。
-5. While 前後の指定が効いているとき, the areka shall 全部のバルーンの窓をどのキャラクターの窓よりも手前に置き、バルーンどうしは自分のキャラクターと同じ順に並べる（仮の決め・問い 1。例: スコープ 0〜2 で `front,1` なら、手前から `b1,b0,b2,s1,s0,s2`）。
+5. While 前後の指定が効いているとき, the areka shall 全部のバルーンの窓をどのキャラクターの窓よりも手前に置き、バルーンどうしは自分のキャラクターと同じ順に並べる（仮の決め・決めたこと 1。例: スコープ 0〜2 で `front,1` なら、手前から `b1,b0,b2,s1,s0,s2`）。
 6. The areka shall `front`・`back` の大小文字を区別せず、前後の空白を落として読む。
 7. The areka shall 指定できるスコープ ID の数に上限を置かず、タグを実行したスコープによって結果を変えない。
 8. When 前後の指定に在るスコープの窓がまだ無いとき, the areka shall 指定を残し、その窓が出た時に指定の位置へ並べる。
@@ -134,7 +140,7 @@ descript の `seriko.zorder`（id `ukadoc:descript/shell/descript-txt/seriko.zor
 6. When 4 または 5 で外した指定に在ったスコープが後のタグで指定されたとき, the areka shall そのスコープを空いているものとして扱う。
 7. The areka shall 4 と 5 で外した指定を、形が元へ戻っても復活させない。descript の指定が戻るのは、`\![reset,zorder]` とシェルの切り替え（要件 4 の 3・5〜7）の場合だけである。
 8. When 4 または 5 で前の指定を外したとき, the areka shall 何を外したかが分かる記録を残す。
-9. The areka shall 1 つの前後の形のタグを左から順に当てる。同じ語がもう一度出ればその側の末尾へ足し、同じスコープがもう一度出れば後の位置へ移す（仮の決め・問い 5。例 `front,0,back,0` は \0 を最背面側だけに入れる）。
+9. The areka shall 1 つの前後の形のタグを左から順に当てる。同じ語がもう一度出ればその側の末尾へ足し、同じスコープがもう一度出れば後の位置へ移す（仮の決め・決めたこと 5。例 `front,0,back,0` は \0 を最背面側だけに入れる）。
 10. The areka shall 台本で決めた前後の指定をゴーストが終わるまで効かせ、次の起動へ持ち越さない。
 
 ### Requirement 3: 採れない書き方
@@ -145,7 +151,7 @@ descript の `seriko.zorder`（id `ukadoc:descript/shell/descript-txt/seriko.zor
 
 1. If `front` または `back` の直後にスコープ ID が 1 つも無いとき（例 `front`・`front,back,3`）, then the areka shall タグの全体を断る。
 2. If `front`・`back` の後に、`s0`・`balloon1` のような窓 1 枚の要素が書かれたとき, then the areka shall タグの全体を断る。
-3. If 1 つのタグで、最初の `front`・`back` より前にスコープ ID や窓の要素が書かれたとき（例 `1,0,front,2`）, then the areka shall 形の混在としてタグの全体を断る（仮の決め・問い 4）。
+3. If 1 つのタグで、最初の `front`・`back` より前にスコープ ID や窓の要素が書かれたとき（例 `1,0,front,2`）, then the areka shall 形の混在としてタグの全体を断る（仮の決め・決めたこと 4）。
 4. If 前後の形のタグに読めない要素があるとき, then the areka shall タグの全体を断る。
 5. When タグの全体が断られたとき, the areka shall 今の設定と窓の重なりを変えず、形の切り替えも行わない。
 6. When タグの全体が断られたとき, the areka shall 受け取った字と理由を、今のタグの指定を断ったときと同じ水準で記録に残し、台本の残りの再生を続け、利用者への知らせを出さない。
@@ -158,11 +164,11 @@ descript の `seriko.zorder`（id `ukadoc:descript/shell/descript-txt/seriko.zor
 #### Acceptance Criteria
 
 1. When descript の `seriko.zorder` に前後の形が書かれたゴーストが起動したとき, the areka shall タグの実行を待たずに、要件 1〜3 と同じ決まりで読んで効かせる（例 `back,0,front,2,1`）。
-2. While descript の前後の指定が効いているとき, when 前後の形のタグが実行されたとき, the areka shall descript の分を先に実行されたタグと同じに扱い、要件 2 の 1〜3 のとおりに足すか移す（仮の決め・問い 2。例: descript が `front,0`、タグが `front,1` なら \0・\1 の順）。
+2. While descript の前後の指定が効いているとき, when 前後の形のタグが実行されたとき, the areka shall descript の分を先に実行されたタグと同じに扱い、要件 2 の 1〜3 のとおりに足すか移す（仮の決め・決めたこと 2。例: descript が `front,0`、タグが `front,1` なら \0・\1 の順）。
 3. When `\![reset,zorder]` が実行されたとき, the areka shall 台本の分と台本の組を全部外し、今の descript の指定を、台本で移される前の書かれたとおりの並びで効かせる。
 4. When `\![reset,zorder]` が実行され、descript に採れる指定が無いとき, the areka shall 全部の指定を外し、指定が無いときの重なりへ戻す。
-5. When シェルが切り替えられ（シェルの読み直しを含む）、台本の分と新しい descript の指定がどちらも前後の形であるとき, the areka shall 新しい descript の指定の上に、台本の分を指定された順に当て直した並びにする（仮の決め・問い 2。例: 台本が `front,1`、新しい descript が `front,2` なら \2・\1 の順）。
-6. When シェルが切り替えられ、台本で決めた設定と新しい descript の指定で、組と前後の形が食い違うとき, the areka shall 台本で決めた設定を残し、新しい descript の指定は効かせずに覚えておき、`\![reset,zorder]` で効かせる（仮の決め・問い 2）。
+5. When シェルが切り替えられ（シェルの読み直しを含む）、台本の分と新しい descript の指定がどちらも前後の形であるとき, the areka shall 新しい descript の指定の上に、台本の分を指定された順に当て直した並びにする（仮の決め・決めたこと 2。例: 台本が `front,1`、新しい descript が `front,2` なら \2・\1 の順）。
+6. When シェルが切り替えられ、台本で決めた設定と新しい descript の指定で、組と前後の形が食い違うとき, the areka shall 台本で決めた設定を残し、新しい descript の指定は効かせずに覚えておき、`\![reset,zorder]` で効かせる（仮の決め・決めたこと 2）。
 7. When シェルが切り替えられ、台本で決めた設定が無いとき, the areka shall 前の descript の指定を外し、新しい descript の指定だけを効かせる。
 8. When 6 で descript の指定を効かせなかったとき, the areka shall スコープの重なりで descript の組を作らなかったときと同じ水準で、理由を記録に残す。
 9. When SHIORI だけが読み直されたとき, the areka shall 台本の分を保つ。ゴーストの切り替えと読み直しでは捨てる。
@@ -190,8 +196,8 @@ descript の `seriko.zorder`（id `ukadoc:descript/shell/descript-txt/seriko.zor
 
 1. When 前後の形の値（例 `front,0,1;back,3`）が書かれたとき, the areka shall 組と前後の指定を descript の分も含めて全部外し、書かれた前後の指定だけを効かせる。
 2. The areka shall 前後の形ではスコープ ID が 1 つの値も採る。If スコープ ID の無い `front`・`back` を含む組が値に在るとき, then the areka shall その組だけを無視し、残りを採る（例 `front,0,back` は、`front` に ID が在っても組の全体を無視する）。
-3. The areka shall 値の中の前後の形の組を、要件 2.9 と同じく先頭から順に当てる（例 `front,0;front,1` は `front,0,1`、`front,0;back,0` は `back,0` と同じ）。`front,0,back,3` のようにカンマで続けて書かれた値も、タグと同じに読んで採る（仮の決め・問い 6）。
-4. When 前後の形の組とほかの形の組が 1 つの値に在るとき, the areka shall 値を先頭から順に当て、形が替わる所でそれまでの分を捨てる（仮の決め・問い 6。例 `0,1;front,2` は `front,2`、`front,2;0,1` は `0,1` を採る）。
+3. The areka shall 値の中の前後の形の組を、要件 2.9 と同じく先頭から順に当てる（例 `front,0;front,1` は `front,0,1`、`front,0;back,0` は `back,0` と同じ）。`front,0,back,3` のようにカンマで続けて書かれた値も、タグと同じに読んで採る（仮の決め・決めたこと 6）。
+4. When 前後の形の組とほかの形の組が 1 つの値に在るとき, the areka shall 値を先頭から順に当て、形が替わる所でそれまでの分を捨てる（仮の決め・決めたこと 6。例 `0,1;front,2` は `front,2`、`front,2;0,1` は `0,1` を採る）。
 5. The areka shall 無視する組を形の切り替えに数えず、捨てた分のスコープ ID を使用済みに数えない（例 `0,1;front` は `0,1` を採る）。
 6. If 数字の形の組と明示の形の組が 1 つの値に在るとき, then the areka shall 間に前後の形が在っても値の全体を断る。前後の形のスコープ ID は、数字の形に数えない。
 7. If 値の組のどれかが要件 3 の 2〜4 の書き方のとき, then the areka shall 値の全体を断る。
@@ -209,12 +215,16 @@ descript の `seriko.zorder`（id `ukadoc:descript/shell/descript-txt/seriko.zor
 
 1. When シェルの descript.txt に `seriko.zorder` が無く、ゴーストの descript.txt に在るゴーストが起動したとき, the areka shall ゴーストの側の値を descript の指定として効かせる。
 2. When シェルの descript.txt に `seriko.zorder` が在るとき, the areka shall シェルの側の値だけを使い、ゴーストの側の値と合わせない。
-3. If シェルの側の値が空か、採れない書き方のとき, then the areka shall ゴーストの側の値を使わず、descript の指定を無いものとし、理由を記録に残す（仮の決め・問い 7）。
+3. If シェルの側の値が空か、採れない書き方のとき, then the areka shall ゴーストの側の値を使わず、descript の指定を無いものとし、理由を記録に残す（仮の決め・決めたこと 7）。
 4. When シェルが切り替えられたとき, the areka shall 新しいシェルの側の値の有無で 1〜3 を判定し直す（例: 値の在るシェルから無いシェルへ替えたら、ゴーストの側の値を効かせる）。ゴーストの側の値は、その時の descript.txt から読む。If そのファイルを読めないとき, then the areka shall ゴーストの側の指定を無いものとする。
 5. The areka shall ゴーストの側の値にも、シェルの側と同じ 3 つの形・同じ読み方・同じ断り方を使い、`\![reset,zorder]` で戻る先とプロパティで読める値にも、シェルの側と同じに含める。
 6. When descript の値を断ったとき, the areka shall ゴーストとシェルのどちらの値だったかが分かる記録を残す。
 7. Where areka が descript の知らないキーや未対応のキーを報告するとき, the areka shall ゴーストの descript.txt の `seriko.zorder` を、読むキーとして扱う。
-8. The areka shall ほかの descript のキーの読み方を変えない。
+8. The areka shall ゴーストの descript.txt の `seriko.sticky-window` を、1〜4 と同じ決まりで使う（決めたこと 9）。その値で作った窓の組は、シェルの側の値で作った組と同じに連れ動かし、`\![reset,sticky-window]` で戻る先にも含める。
+9. When `seriko.sticky-window` の値を断ったとき, the areka shall ゴーストとシェルのどちらの値だったかが分かる記録を残す。
+10. The areka shall ゴーストの側の値で作った窓の組を、シェルの側の値で作った組と同じ所に持ち、窓の組を読む機能が出所を見分けずに読めるようにする。
+11. The areka shall 7 の扱いを、ゴーストの descript.txt の `seriko.sticky-window` にも当てる。
+12. The areka shall `seriko.zorder` と `seriko.sticky-window` のほかの descript のキーの読み方を変えない。
 
 ### Requirement 8: ほかの動きを変えない
 
@@ -222,7 +232,7 @@ descript の `seriko.zorder`（id `ukadoc:descript/shell/descript-txt/seriko.zor
 
 #### Acceptance Criteria
 
-1. While 前後の形がどこにも書かれていないとき, the areka shall タグと descript とプロパティの結果を、`zorder-property` の着地の後と同じに保つ。例外は要件 7 でゴーストの側の値が効くゴーストだけである。
+1. While 前後の形がどこにも書かれていないとき, the areka shall タグと descript とプロパティの結果を、`zorder-property` の着地の後と同じに保つ。例外は、要件 7 でゴーストの側の値が効くゴーストと、要件 9.3 で数字の形を直した場合だけである。
 2. When 前後の指定が外れたとき, the areka shall 各スコープのバルーンの窓を、次に効く指定の並びへ、指定が無ければ自分のキャラクターの窓のすぐ手前へ戻す。指定が無くなった後のスコープどうしの前後は、組を解除したときと同じに扱う。
 3. While 前後の指定が効いているとき, when 利用者がゴーストの窓を押すか動かすか、ほかのアプリの窓を選んだとき, the areka shall ゴーストの窓どうしの並びを崩さない。
 4. While 常に手前の状態（`\![set,windowstate,stayontop]`）がオンのとき, the areka shall 前後の指定の並びを保つ。
@@ -237,12 +247,12 @@ descript の `seriko.zorder`（id `ukadoc:descript/shell/descript-txt/seriko.zor
 
 1. When 本機能の実装が始まるとき, the 測り shall 最初に、SSP 2.9.35 以降で「先に測ること」の 4 つを測り、版・台本・結果を `research.md` に書く（この版では未実施）。
 2. If 測った結果が仮の決めと違うとき, then the 実装 shall 開発者の決めを得て、関わる要件を直してから進む。
-3. If SSP の数字の形のバルーンの並びが areka と違うと分かったとき, then the 互換の記録 shall 測った違いと、本 spec では areka の数字の形を変えないことを載せる。
-4. When 本機能の実装が着地するとき, the 互換の記録（`doc/COMPAT_ARCHITECTURE.md` 8 節）shall 前後の形を受けること、正典が黙っている点の決めと理由、ゴーストの側の値を使うこと、それで並びが変わりうるゴーストの条件を載せる。前後の形とゴーストの側の値を受けないと読める今の行は改める。
-5. When 本機能の実装が着地するとき, the 調査台帳 shall `currentghost.seriko.zorder`（`property.toml`）を実装済みに替え、`\![set,zorder,…]`（`sakura-script.toml`）と descript の `seriko.zorder`（`assets.toml`）の注記を、前後の形とゴーストの側の値を含む内容へ直し、台帳から作る報告も作り直す。
-6. When 本機能の実装が着地するとき, the テスト shall `front`・`back` を断ること（`zorder-property` が足す検査）と、ゴーストの側の `seriko.zorder` を使わないことを固定する検査をやめ、本 spec の結果を固定する検査に替える。
+3. If SSP の数字の形のバルーンの並びが areka と違うと分かり、開発者が直すと決めたとき, then the areka shall 数字の形の並べ方を SSP に合わせる。開発者が決めるまでは数字の形を変えない。違いと決めの結果は、互換の記録に載せる。
+4. When 本機能の実装が着地するとき, the 互換の記録（`doc/COMPAT_ARCHITECTURE.md` 8 節）shall 前後の形を受けること、正典が黙っている点の決めと理由、ゴーストの側の `seriko.zorder`・`seriko.sticky-window` を使うこと、それで並び方と動き方が変わるゴーストの条件（ゴーストの側にだけ書き、シェルの側に無い）、完了した spec の決めのうち本 spec が覆した所を載せる。前後の形とゴーストの側の値を受けないと読める今の行は改める。
+5. When 本機能の実装が着地するとき, the 調査台帳 shall `currentghost.seriko.zorder`（`property.toml`）を実装済みに替え、`\![set,zorder,…]`（`sakura-script.toml`）と descript の `seriko.zorder`・`seriko.sticky-window`（`assets.toml`）の注記を、前後の形とゴーストの側の値を含む内容へ直し、台帳から作る報告も作り直す。
+6. When 本機能の実装が着地するとき, the テスト shall `front`・`back` を断ること（`zorder-property` が足す検査）と、ゴーストの側の `seriko.zorder`・`seriko.sticky-window` を使わないことを固定する検査をやめ、本 spec の結果を固定する検査に替える。
 7. The テスト shall 追加・移動・切り替え・解除・シェルの切り替え・書き戻し・ゴーストの側の値のそれぞれを、実際の画面を使わずに確かめる。
-8. The 実機での確かめ shall Windows で、キャラクターが 3 人以上のゴーストを使い、前後の形のタグの後に窓が要件 1 の順に並ぶこと、`\![reset,zorder]` で descript の並びへ戻ること、ゴーストの側だけに書いた値が起動の直後から効くことを見る（この版では未実施）。
+8. The 実機での確かめ shall Windows で、キャラクターが 3 人以上のゴーストを使い、前後の形のタグの後に窓が要件 1 の順に並ぶこと、`\![reset,zorder]` で descript の並びへ戻ること、ゴーストの側だけに書いた `seriko.zorder` と `seriko.sticky-window` が起動の直後から効くことを見る（この版では未実施）。
 
 ## 先に測ること
 
@@ -250,52 +260,21 @@ SSP 2.9.35 以降で、キャラクターが 3 人以上のゴーストを使っ
 
 | # | 測ること | 仮の答え | 外れたら直す要件 |
 |---|---|---|---|
-| 1 | `front,1` と `1,0` のそれぞれで、バルーンがどこに並ぶか | `front,1` では全部のバルーンがどのキャラクターよりも手前。`1,0` は分からない | 1.5（`1,0` は 9.3） |
+| 1 | `front,1` と `1,0` のそれぞれで、バルーンがどこに並ぶか | `front,1` では全部のバルーンがどのキャラクターよりも手前。`1,0` は分からない | 1.5（`1,0` は 9.3 の直しを始めるかを開発者に聞く） |
 | 2 | descript が `front,0` のとき、`front,1` を実行した後・続けて `\![reset,zorder]` を実行した後・もう一度 `front,1` を実行してから `front,2` を書いたシェルへ替えた後に、プロパティが返す値 | 順に `front,0,1`・`front,0`・`front,2,1` | 4.2・4.3・4.5・4.6 |
 | 3 | ゴーストの側に `front,0` を書き、シェルの側の値を無し・空・読めない値にしたとき、プロパティが返す値 | 順に `front,0`・値なし・値なし | 7.1・7.3 |
 | 4 | `1,0,front,2` のタグ、`front,0,0` のタグ、`0,1;front,2;3,4` の書き込みの後に、プロパティが返す値 | 順に「変わらない」・`front,0`・`3,4` | 3.3・2.9・6.4 |
 
-## 未決の問い（OPEN QUESTIONS）
+## 決めたこと
 
-どれも、要件は「仮の決め」で書いてある。要件ディスカッションで開発者が決める。1〜3 は brief の「要件で決めること」の 3 件である。
+2026-12-23 の要件ディスカッションで、9 件を推奨案のとおり確定した（承認は、開発者の指示に基づいて親セッションが行った）。1・2・7 と、4〜6 の一部は「先に測ること」で確かめる。
 
-1. **前後の形で、バルーンをどこに並べるか**（要件 1.5）
-   - 仮の決め: 全部のバルーンを、どのキャラクターよりも手前に置く。バルーンどうしはキャラクターと同じ順にする。数字の形は変えない。
-   - 根拠: 正典の「いちばん手前のキャラクターより手前に並ぶ」の字のとおりの読み。前後の形は areka に無かったので、守るべき今の並びも無い。
-   - 分からない点: 正典は「スコープIDだけを並べる記法と同じく」とも書くが、areka の数字の形はスコープごとに並べる。手元の SSP の記録（`areka-P0-scope-zorder-pinning` の `research.md` 10.2）はスコープごとの並びだが、どの指定が効いていたかが書かれておらず、決め手にならない。バルーンどうしの順は、正典が黙っている。
-   - 別の案: 前後の形も `b1,s1,b0,s0` のようにスコープごとに並べる。areka の中ではそろうが、正典の字と合わない。
-   - 推奨: 仮の決めのとおり。測ること 1 で確かめ、違えば要件 1.5 だけを直す。
-2. **descript の指定に台本の指定を足した結果と、戻り方**（要件 2.4・2.5・4.2〜4.6）
-   - 仮の決め: 両方が前後の形なら、descript を先に実行されたタグとみなして合わせる。`\![reset,zorder]` は descript の書かれたとおりへ戻す。シェルの切り替えでは、新しい descript の上に台本の分を当て直す。組と前後の形が食い違うなら台本を残し、descript は `\![reset,zorder]` まで待たせる。
-   - 根拠: 正典は descript を「タグを実行しなくてもあらかじめ設定できる」もの、解除を「descriptであらかじめ指定された分にリセット」と書く。シェルの切り替えの後の扱いには黙っている。台本の分を残して descript の分だけ替えるのは、組での今の決めと同じである。
-   - 別の案: シェルの切り替えで、合わせた後の並びをそのまま残す。決まりは短いが、前のシェルの指定が新しいシェルに残る。
-   - 推奨: 仮の決めのとおり。
-3. **ゴーストの descript を読むと、既存のゴーストの並びが変わってよいか**（要件 7）
-   - 仮の決め: 変えてよい。互換の記録に条件を書く。
-   - 根拠: 正典が「書かれていなければゴースト側の値が使われる」と明記している。変わるのは、ゴーストの側に `seriko.zorder` が在り、シェルの側に無いゴーストだけで、作者が書いた並びになる。手元の検体 10 個に該当は無い。配布中のゴーストでの数は調べていない。
-   - 推奨: 仮の決めのとおり。切り替えの設定は作らない。
-4. **1 つのタグで `1,0,front,2` のように形が混ざったとき**（要件 3.3）
-   - 仮の決め: 全体を断る。
-   - 根拠: 正典の「後から実行したほう」はタグどうしの話で、1 つのタグの中には黙っている。数字の形と明示の形の混在は、今も全体を断る。
-   - 別の案: 後に書いた `front,2` だけを採る。プロパティの決まりには近いが、作者が書いた `1,0` が捨てられたことに気づきにくい。
-   - 推奨: 仮の決めのとおり。
-5. **1 つのタグの中で、同じスコープや同じ語が 2 回出たとき**（要件 2.9）
-   - 仮の決め: 左から順に当て、後の位置を採る。断らない。
-   - 根拠: 正典は、分けて実行したときに「その位置へ移る」「後から指定したほうになる」と定める。続けて書いたときも同じ結果にすれば、決まりが 1 つで済む。
-   - 推奨: 仮の決めのとおり。数字の形と明示の形で重複を断る今の決めは変えない。
-6. **プロパティの値に形が混ざったときの細部**（要件 6.3〜6.6）
-   - 仮の決め: 値を先頭から順に当て、形が替わる所でそれまでを捨てる。`0,1;front,2;3,4` は `3,4` になる。無視する組は切り替えに数えない。数字の形と明示の形の混在は、今の決めのとおり全体を断る。`front,0,back,3` とカンマで続けた値も採る。
-   - 根拠: 正典の「混在させた場合は後に書いたほうの指定になる」。3 つ以上が交互に出る場合と、カンマで続けた値には黙っている。タグを順に実行した結果とそろえた。
-   - 推奨: 仮の決めのとおり。
-7. **シェルの側の値が空か読めないとき、ゴーストの側の値を使うか**（要件 7.3）
-   - 仮の決め: 使わない。
-   - 根拠: 正典の条件は「書かれていれば」で、値の正しさには触れていない。シェルの作者がゴーストの指定を止める手段にもなる。
-   - 推奨: 仮の決めのとおり。
-8. **SSP の数字の形も、全部のバルーンを手前に並べると分かったらどうするか**（要件 9.3）
-   - 仮の決め: 本 spec では違いを記録するだけにし、数字の形は変えない。
-   - 根拠: brief が「今の 2 つの書き方の決まり」を範囲の外にしている。変えると、今 `1,0` と書いて動いているゴーストの見え方が変わり、完了 spec `areka-P0-scope-zorder-pinning` の要件 1.2 を覆すことになる。引き受ける spec は今は無い。
-   - 推奨: 仮の決めのとおり。違いが分かった時点で、直すかを開発者が決め、直すなら新しい spec を起票する。
-9. **ゴーストの descript.txt の `seriko.sticky-window` も一緒に読むか**（要件には入れていない）
-   - 仮の決め: brief に無いので入れない。
-   - 根拠: 正典は `seriko.sticky-window` にも `seriko.zorder` と同じ文でゴーストの側の値を使うと定め、areka は同じ関数の隣の行でシェルだけを読む。`seriko.zorder` と同じテストがそれを固定している。引き受ける spec は見つからなかった。
-   - 推奨: 開発者が認めるなら本 spec に足す。直す所とテストが同じで、別の spec にすると同じファイルを 2 回直すことになる。認めないなら次の棚卸で起票する。
+1. **前後の形では、全部のバルーンをどのキャラクターよりも手前に置く**（要件 1.5）。バルーンどうしはキャラクターと同じ順にする。理由: 正典の「いちばん手前のキャラクターより手前に並ぶ」を字のとおりに読んだ。areka に前後の形は無かったので、守るべき今の並びも無い。バルーンどうしの順には正典が黙っている。手元の SSP の記録（`areka-P0-scope-zorder-pinning` の `research.md` 10.2）はスコープごとの並びだが、どの指定が効いていたかが書かれておらず、決め手にならない。
+2. **descript の前後の指定は、先に実行されたタグとみなして合わせる**（要件 2.4・2.5・4.2〜4.6）。`\![reset,zorder]` は descript に書かれたとおりへ戻す。シェルの切り替えでは、新しい descript の上に台本の分を当て直す。組と前後の形が食い違うなら台本を残し、descript は `\![reset,zorder]` まで待たせる。理由: 正典は descript を「タグを実行しなくてもあらかじめ設定できる」もの、解除を「descriptであらかじめ指定された分にリセットする」と書く。シェルの切り替えには黙っているので、組での今の決めにそろえた。
+3. **ゴーストの descript を読むことで、既存のゴーストの並びが変わってよい**（要件 7）。理由: 正典が明記している。変わるのは、ゴーストの側にだけ書いたゴーストだけで、作者が書いた並びになる。手元の検体 10 個に該当は無い。配布中のゴーストの数は調べていない。
+4. **1 つのタグの中で形が混ざったら、全体を断る**（要件 3.3）。理由: 正典の「後から実行したほう」はタグどうしの話である。数字の形と明示の形の混在も全体を断る。
+5. **1 つのタグの中で同じスコープが 2 回出たら、左から当てて後の位置を採る**（要件 2.9）。理由: 分けて実行したときの正典の決まりと同じ結果になり、決まりが 1 つで済む。
+6. **プロパティの値で形が混ざったら、先頭から当て、形が替わる所でそれまでを捨てる**（要件 6.3〜6.6）。無視した組は切り替えに数えない。数字の形と明示の形の混在は全体を断る。理由: 正典の「混在させた場合は後に書いたほうの指定になる」に合わせ、タグを順に実行した結果とそろえた。
+7. **シェルの側の値が空か読めないときも、ゴーストの側の値を使わない**（要件 7.3）。理由: 正典の条件は「書かれていれば」で、値の正しさには触れていない。
+8. **SSP の数字の形も areka と違うと分かったら、本 spec が数字の形も直す**（要件 9.3）。始めるのは、測った結果が違い、開発者が直すと決めたときだけである。理由: 引き受ける spec がほかに無い。一方で、今 `1,0` と書いて動いているゴーストの見え方が変わり、完了した spec の決めを覆すので、開発者の決めを先に得る。完了した spec の文書は直さず、覆した所を本 spec の文書と互換の記録に書く。
+9. **ゴーストの descript.txt の `seriko.sticky-window` も読む**（要件 7.8〜7.11）。理由: 正典の文が `seriko.zorder` と同じで、直す関数もテストも同じである。引き受ける spec がほかに無い。ゴーストの側にだけ書いたゴーストは、窓を動かすと相手の窓も一緒に動くようになる。
