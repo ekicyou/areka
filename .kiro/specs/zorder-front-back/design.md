@@ -153,8 +153,10 @@ crates/
 │   └── zorder_property_value_front_back_tests.rs # 値の読み・書式・往復のテスト
 ├── areka-runtime/src/
 │   ├── zorder_apply_front_back_tests.rs        # タグと値を当てたときの記録、同じ値で公開しないことのテスト
+│   ├── zorder_share_front_back_tests.rs         # 同じ指定のくり返しと、後から出た窓のテスト（毎フレームの相）
 │   └── frame/zorder_descript_front_back_tests.rs # descript の前後の形・切り替え・出所の記録のテスト
 └── areka/src/
+    ├── session_tests/zorder_front_back_property_boot_tests.rs # プロパティ・タグ・解除・SHIORI の読み直しの結合テスト
     └── session_tests/zorder_ghost_descript_boot_tests.rs # ゴーストの側の 2 つのキーを通す、起動とシェルの切り替えの結合テスト
 ```
 
@@ -812,7 +814,7 @@ match ledger.setting() {
 
 - `zorder-chain-residue` は、分岐の対応表の 2 つのテストを触る。本 spec は表を触らず、表が名指すテストの名前も変えない。変えると表が赤になるためである。
 - `balloon-canon-residue`・`overlap-offscreen-events` も `StartupDescriptValues` か `SeatWindowsSeed` に欄を足す。互いに欄と行を足し合うだけだが、同じファイルを触る。
-- 調査台帳の `owner` と `roadmap-draft.md` の `owner_count` は、実装を始めるときに直す。
+- 調査台帳の `owner` と `doc/ukadoc-coverage/roadmap-draft.md` の `owner_count` は、実装を始めるとき（最初のタスク）に直す。
 
 ## 実装の順序
 
