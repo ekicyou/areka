@@ -418,16 +418,26 @@ fn dpi_phase_handled<S: ScaleReportSource>(
     }
 
     // 第 2 巡（処理）: 通過した窓だけを従来どおり再導出・反映する。
+    settle_proceeding_windows(source, seat, world, &proceed);
+    proceed
+}
+
+/// 関門を通った窓を、渡された並びの順に再導出・反映する。
+pub(super) fn settle_proceeding_windows<S: ScaleReportSource>(
+    source: &mut S,
+    seat: GhostSeatId,
+    world: &mut World,
+    proceed: &[RescaleWindow],
+) {
     rescale_windows(
         source,
         seat,
         world,
-        &proceed,
+        proceed,
         PlacementRoute::DpiReproject,
         true,
     );
-    resolve_after_dpi(world, seat, &proceed);
-    proceed
+    resolve_after_dpi(world, seat, proceed);
 }
 
 /// 画面を移って合計の上限で下げ方が変わり、シェルとバルーンの描く倍率の変わり方が違ったスコープの標準の位置を解き直す。
@@ -605,3 +615,11 @@ mod resolve_tests;
 #[cfg(all(test, target_pointer_width = "64"))]
 #[path = "dpi_shrink_follow_tests.rs"]
 mod shrink_follow_tests;
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "dpi_balloon_rescale_test_support.rs"]
+mod balloon_rescale_test_support;
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "dpi_balloon_rescale_tests.rs"]
+mod balloon_rescale_tests;

@@ -1,0 +1,264 @@
+//! バルーンの拡大率の檻の足場（窓を処理する順と、2 つの窓が進むフレームを選んで、関門を通った窓の処理へ渡す）。
+
+use std::collections::BTreeMap;
+use std::time::Instant;
+
+use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
+use areka_placement::dpi_sync::{self, DpiSyncHold};
+use areka_placement::follow::{MonitorDpiEntry, MonitorDpiTable, ResizeRule, on_balloon_drag};
+use areka_placement::reset_balloon_pos::{BalloonResetTrigger, reset_balloon_positions};
+use areka_placement::resolver::RectPx;
+use areka_placement::script_balloon::{ScriptAlign, apply_script_balloon_align};
+use areka_placement::seat::GhostSeatId;
+use areka_placement::seat_windows::SeatStateForTest as _;
+use bevy_ecs::entity::Entity;
+use wintf::ecs::drag::DragEvent;
+use wintf::ecs::pointer::Phase;
+use wintf::ecs::{DPI, Point, SizeI, WindowPos};
+
+use super::super::display_scaling_test_support::FakeZoomPresenter;
+use super::super::rescale::RescaleWindow;
+use super::super::shared_test_support::steady_harness;
+use super::super::test_support::{FrameHarness, placement_basis};
+use super::super::transition_test_support::{offset_of, set_position, window_pos_of};
+use super::{GhostWindowKind, settle_proceeding_windows};
+
+const SEAT: GhostSeatId = GhostSeatId::FIRST;
+
+/// 動かす窓のスコープ（もう 1 つのスコープは拡大率を変えない）。
+const SCOPE: usize = 0;
+
+/// 100% でのキャラクターとバルーンの大きさ。
+const CHAR_SIZE: (i32, i32) = (400, 400);
+const BALLOON_SIZE: (i32, i32) = (300, 200);
+
+/// 檻のモニタの作業領域の下端（拡大率 100%）。
+const GROUND: i32 = 1444;
+
+/// バルーンを置くのが台本の命令か、descript か。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::frame) enum PlacedBy {
+    Script,
+    Descript,
+}
+
+/// 2 つの窓の拡大率の変わりが、どのフレームで処理されるか。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(in crate::frame) enum Split {
+    /// 同じフレームで両方。
+    SameFrame,
+    /// 拡大率は同じフレームで変わり、後の窓は整合待ちの札で次のフレームまで待つ。
+    SecondHeld,
+    /// 後の窓は拡大率そのものが次のフレームで変わる。
+    SecondLater,
+}
+
+/// 拡大率 100% に落ち着いた席と、その偽の表示層。
+pub(in crate::frame) struct RescaleSeat {
+    pub harness: FrameHarness,
+    pub fake: FakeZoomPresenter,
+}
+
+impl RescaleSeat {
+    /// バルーンを `align` の標準の位置に据え、相を 1 度回して全部の窓を通した席。
+    pub(in crate::frame) fn new(align: ScriptAlign, by: PlacedBy) -> Self {
+        let mut harness = steady_harness();
+        harness.set_work_area_source_for_dpi(96);
+        let (c, b) = (harness.char_window(SCOPE), harness.balloon_window(SCOPE));
+        for (window, (w, h)) in [(c, CHAR_SIZE), (b, BALLOON_SIZE)] {
+            harness.world.get_mut::<WindowPos>(window).expect("窓").size = Some(SizeI::new(w, h));
+        }
+        let x = window_pos_of(&harness, c).x;
+        set_position(&mut harness, c, Point::new(x, GROUND - CHAR_SIZE.1));
+
+        let mut shell_kv = BTreeMap::new();
+        let mut keyword = None;
+        if by == PlacedBy::Descript {
+            match &align {
+                ScriptAlign::Left => {}
+                ScriptAlign::Right => {
+                    shell_kv.insert("sakura.balloon.alignment".to_string(), "right".to_string());
+                }
+                ScriptAlign::Center => keyword = Some("center"),
+                ScriptAlign::Bottom => keyword = Some("bottom"),
+                ScriptAlign::Top | ScriptAlign::None | ScriptAlign::Unknown(_) => {
+                    panic!("この足場が descript で組まない向き: {align:?}")
+                }
+            }
+        }
+        let mut basis = placement_basis(shell_kv, harness.scopes().len());
+        // 画面の内へ押し戻さない指定にする。押し戻された窓をずらすと、ずらした量が位置の差に出ない。
+        basis.balloon.windowpositions.insert(
+            SCOPE,
+            (
+                WindowPosition::new(None, None),
+                WindowPositionRaw::new(keyword.map(str::to_string), Some("0".to_string())),
+            ),
+        );
+        harness.world.put_first_seat_state(basis);
+        assert!(reset_balloon_positions(
+            &mut harness.world,
+            SEAT,
+            BalloonResetTrigger::Script
+        ));
+        if by == PlacedBy::Script {
+            assert!(apply_script_balloon_align(
+                &mut harness.world,
+                SEAT,
+                SCOPE as u32,
+                align,
+                true
+            ));
+        }
+
+        let mut fake = FakeZoomPresenter::of(&harness);
+        harness.run_dpi_phase(&mut fake);
+        let _ = harness.drain_writes();
+        RescaleSeat { harness, fake }
+    }
+
+    /// 利用者がバルーンを今の位置から `shift` だけずらす。
+    pub(in crate::frame) fn drag(&mut self, shift: (i32, i32)) {
+        drag_balloon(&mut self.harness, SCOPE, shift);
+    }
+
+    pub(in crate::frame) fn window(&self, kind: GhostWindowKind) -> Entity {
+        match kind {
+            GhostWindowKind::Char => self.harness.char_window(SCOPE),
+            GhostWindowKind::Balloon => self.harness.balloon_window(SCOPE),
+        }
+    }
+
+    /// 窓の位置で見た、キャラクターの左上からバルーンの左上まで。
+    pub(in crate::frame) fn shown_offset(&self) -> (i32, i32) {
+        let [c, b] = [GhostWindowKind::Char, GhostWindowKind::Balloon]
+            .map(|kind| window_pos_of(&self.harness, self.window(kind)));
+        (b.x - c.x, b.y - c.y)
+    }
+
+    /// 追従の値が持つ、キャラクターから見たバルーンの位置。
+    pub(in crate::frame) fn offset(&self) -> (i32, i32) {
+        let offset = offset_of(&self.harness, SCOPE);
+        (offset.x, offset.y)
+    }
+
+    /// 2 つの窓を拡大率 `to` へ移す。`first` を先に処理し、処理したフレームごとの位置を返す。
+    pub(in crate::frame) fn move_both(
+        &mut self,
+        to: u16,
+        first: GhostWindowKind,
+        split: Split,
+    ) -> Vec<(i32, i32)> {
+        let second = match first {
+            GhostWindowKind::Char => GhostWindowKind::Balloon,
+            GhostWindowKind::Balloon => GhostWindowKind::Char,
+        };
+        match split {
+            Split::SameFrame => {
+                self.set_dpi(&[first, second], to);
+                vec![self.run_frame(&[first, second], &[])]
+            }
+            Split::SecondHeld => {
+                self.set_dpi(&[first, second], to);
+                vec![
+                    self.run_frame(&[first, second], &[second]),
+                    self.run_frame(&[second], &[]),
+                ]
+            }
+            Split::SecondLater => vec![self.move_one(to, first), self.move_one(to, second)],
+        }
+    }
+
+    /// `kind` の窓だけを拡大率 `to` へ移す。
+    pub(in crate::frame) fn move_one(&mut self, to: u16, kind: GhostWindowKind) -> (i32, i32) {
+        self.set_dpi(&[kind], to);
+        self.run_frame(&[kind], &[])
+    }
+
+    pub(in crate::frame) fn set_dpi(&mut self, kinds: &[GhostWindowKind], dpi: u16) {
+        for &kind in kinds {
+            let window = self.window(kind);
+            self.harness
+                .world
+                .entity_mut(window)
+                .insert(DPI::from_dpi(dpi, dpi));
+        }
+    }
+
+    /// フレームを 1 つ進め、`order` の窓を関門に掛けて、通った窓をその順で処理する。
+    /// `waiting` の窓は、モニタの表が追いついていないので札で待つ。
+    pub(in crate::frame) fn run_frame(
+        &mut self,
+        order: &[GhostWindowKind],
+        waiting: &[GhostWindowKind],
+    ) -> (i32, i32) {
+        self.lag_monitor_table(waiting);
+        let now = self.harness.advance_frame();
+        let mut proceed = Vec::new();
+        for &kind in order {
+            let window = self.window(kind);
+            if dpi_sync::apply_dpi_phase_gate(&mut self.harness.world, window, now) {
+                proceed.push(RescaleWindow {
+                    window,
+                    scope: SCOPE,
+                    kind,
+                    rule: ResizeRule::Anchor,
+                });
+            }
+        }
+        for &kind in order {
+            assert_eq!(
+                self.harness
+                    .world
+                    .get::<DpiSyncHold>(self.window(kind))
+                    .is_some(),
+                waiting.contains(&kind),
+                "前提: 待つ窓だけに札がある: {kind:?}"
+            );
+        }
+        settle_proceeding_windows(&mut self.fake, SEAT, &mut self.harness.world, &proceed);
+        self.offset()
+    }
+
+    /// `waiting` の窓の中心にだけ、窓と違う拡大率のモニタを置いた表にする（空なら空の表＝どの窓も待たない）。
+    fn lag_monitor_table(&mut self, waiting: &[GhostWindowKind]) {
+        let entries = waiting
+            .iter()
+            .map(|&kind| {
+                let window = self.window(kind);
+                let world = &self.harness.world;
+                let dpi = world.get::<DPI>(window).expect("DPI").dpi_x;
+                let pos = world.get::<WindowPos>(window).expect("窓");
+                let (at, size) = (pos.position.expect("位置"), pos.size.expect("大きさ"));
+                let (cx, cy) = (at.x + size.width / 2, at.y + size.height / 2);
+                MonitorDpiEntry {
+                    bounds: RectPx {
+                        left: cx - 1,
+                        top: cy - 1,
+                        right: cx + 2,
+                        bottom: cy + 2,
+                    },
+                    dpi: u32::from(dpi) * 2,
+                    handle: 1,
+                    is_primary: true,
+                }
+            })
+            .collect();
+        self.harness
+            .set_monitor_dpi_table(MonitorDpiTable { entries });
+    }
+}
+
+/// 利用者がバルーンを今の位置から `shift` だけずらした形にする（単独ドラッグのハンドラを本番の引数で呼ぶ）。
+pub(in crate::frame) fn drag_balloon(harness: &mut FrameHarness, scope: usize, shift: (i32, i32)) {
+    let balloon = harness.balloon_window(scope);
+    let at = window_pos_of(harness, balloon);
+    set_position(harness, balloon, Point::new(at.x + shift.0, at.y + shift.1));
+    let ev = Phase::Bubble(DragEvent {
+        target: balloon,
+        start_position: Point::new(0, 0),
+        position: Point::new(0, 0),
+        timestamp: Instant::now(),
+    });
+    assert!(!on_balloon_drag(&mut harness.world, balloon, balloon, &ev));
+}
