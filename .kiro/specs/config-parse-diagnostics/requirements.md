@@ -33,14 +33,15 @@
 |---|---|---|
 | ゴースト | `areka-parsers` `package/resolve_shell.rs:163` | `name`・`shiori`・`readme` |
 | ゴースト | `areka-ghost` `catalog.rs:379・397・424・448・570` | `balloon`・`icon`・`install.accept`・`homeurl`・`id` |
-| ゴースト | `areka-placement` `source.rs:150` | `sakura.defaultx`・`char2.name`・`seriko.alignmenttodesktop` |
+| ゴースト | `areka-placement` `source.rs:150`・`display_scaling.rs:114` | `sakura.defaultx`・`char2.name`・`seriko.alignmenttodesktop` |
 | ゴースト | `areka-runtime` `assets.rs:450`（カーソル）・`:485`（合成の色空間） | `mousecursor`・`areka.compose` |
 | シェル | `areka-parsers` `package/resolve_bind.rs:82` | `sakura.bindgroup0.name` |
-| シェル | `areka-placement` `source.rs:154`、`areka-emo-present` `shell_target.rs`（`self_alpha`・`asset_space`）、`areka-ghost` `catalog.rs` | `seriko.dpi`・`seriko.use_self_alpha`・`craftmanw` |
+| シェル | `areka-placement` `source.rs:154`、`areka-emo-present` `shell_target.rs`（`self_alpha`・`asset_space`）、`areka-ghost` `catalog.rs`・`config.rs:99`・`shell_id.rs` | `seriko.dpi`・`seriko.use_self_alpha`・`craftmanw` |
 | バルーン | `areka-parsers` `balloon/parse.rs`・`marker.rs`、`areka-placement` `source.rs:208`、`areka-emo-present` `balloon.rs:659`・`balloon_definitions.rs:96`、`areka-ghost` `catalog.rs:351` | `origin.x`・`arrow0.x`・`dpi`・`use_self_alpha`・`homeurl` |
+| 3 種の `descript.txt` | `areka` `menu/readme_load.rs` | `readme.charset` |
 
 - キーによって読む時機が違う。`readme.charset` は説明書を開くとき、`homeurl` は更新のとき、`install.accept` はインストールのときに読む。起動の間に引かれたキーを数えるだけでは、これらが「読まなかったキー」に入ってしまう。
-- キーの大文字と小文字の扱いも読み手で違う。`areka-ghost` と `resolve_shell.rs` は区別しないが、`areka-placement`・`resolve_bind.rs`・`balloon/parse.rs` は区別する。
+- キーの大文字と小文字の扱いも読み手で違う。`areka-ghost` と `resolve_shell.rs` は区別しない。`areka-placement`・`resolve_bind.rs`・`balloon/parse.rs`・`areka-emo-present`（`self_alpha`・`asset_space`・`compose_mode`）・`areka-runtime` のカーソルの読み手は区別する。
 - 同じファイルは 1 回の起動で何度も読まれる。採寸の読みは記録を出さない（`load_records.rs` の `Quiet`）。バルーンの面の定義はスコープごとに読む（`areka-runtime/src/assets.rs:617`）。目録は、起動しないゴーストやバルーンの `descript.txt` も全部読む。
 
 ### 記録の水準と `get_log`
@@ -71,7 +72,7 @@
 - 未対応のキーが多いファイルは、`claudia` のバルーンの `descript.txt`（74 個）と `emily4` の `surfaces.txt`（126 行・綴りの形は 4 つ）である。
 - 誰も定めていないキーは、多いファイルでも 8 個（`dot_sakura` のゴースト）だった。中身は `windowpos.x`・`updateurl`・`shiori.logo.filename`・`mode` などの古い綴りである。
 - `dot_sakura` のシェル `sakura50` の `surfaces.txt` には、`animation0.patturn0` のような書き間違いが 12 行ある。この spec が知らせたい相手の実例である。
-- 網羅台帳の `doc/ukadoc-coverage/catalog.toml` は、今の ukadoc にある `metainfo` と `offsetxc` を載せていない。この写しだけで分けると、正しいキーを書き間違いと知らせてしまう。上の表は、今の ukadoc を引いて直した数である。
+- 網羅台帳の `doc/ukadoc-coverage/catalog.toml` は、今の ukadoc にあるキーのうち、`metainfo`・`offsetxc`・`githubrepo`・`uuid_base`・`icon.interval`、シェルの `char*.balloon.offsetx` などを載せていない。`shiori.logo.*` と `mousecursor*` は、写しではゴーストにだけ在り、今の ukadoc ではシェルに在る。`offsetxc` は今の ukadoc でも項目でなく説明文の中に在るので、写しを新しくしても入らない（`research.md` 4.2 節）。この写しだけで分けると、正しいキーを書き間違いと知らせてしまう。上の表は、今の ukadoc を引いて直した数である。
 
 ## Boundary Context
 
@@ -162,7 +163,7 @@
 #### Acceptance Criteria
 1. The areka shall 対象のファイルから読み取る値を、この spec の前と同じに保つ。上書きは今と同じく後の行が勝つ。
 2. The areka shall 崩れた対象のファイルでも、この spec の前と同じ所まで読み込みを続け、記録のために読み込みを失敗にしない。
-3. The areka shall 記録の判定に、読み込みで実際に使う読み取りの結果を使う。確かめのためだけの別の読み取りを持たない。
+3. The areka shall 記録の判定を、読み込みで使うのと同じ読み取りの処理で行う。確かめのためだけの別の読み取りの処理を持たない。
 4. If 対象のファイルが、読めない行・上書きされた行・誰も定めていないキー・`collision-sort` の知らない値をどれも持たない, then the areka shall info 以上の記録を、この spec の前より 1 行も増やさない。
 5. The areka shall 上の 4 の結果として、そのようなファイルだけを読む `--offline-dump` の終了コードを変えない。
 
@@ -173,7 +174,7 @@
 1. The areka のテスト shall 要件 1〜3 の種類ごとに、記録が出るファイルと、1 か所だけを直して記録が出ないファイルの対を持つ。
 2. The areka のテスト shall ファイルの種類ごとに、areka が読むキーを 1 つずつ書いた内容で、読まなかったキーの記録が 0 件になることを確かめる。
 3. If 読み手が読むキーを足したのに、読むキーの判定に反映されていない, then the areka のテスト shall 失敗する。
-4. The areka のテスト shall 検体の全部の `key,value` のファイルで読めない行と上書きされた行が 0 件であること、検体の `emo2` のシェルとバルーンでこの spec の warn が 0 件であることを確かめる。
+4. The areka のテスト shall 検体の全部の `key,value` のファイル（areka がまだ読み込まない `balloonc5s.txt` の 2 個を含む。読み取りの処理に直に渡して確かめる）で読めない行と上書きされた行が 0 件であること、検体の `emo2` のシェルとバルーンでこの spec の warn が 0 件であることを確かめる。
 5. The areka のテスト shall `dot_sakura` のシェル `sakura50` で、`patturn` の行が 1 件にまとまって記録されることを確かめる。
 6. When 実装が着地する, the 開発者 shall 実機で、書き間違いを入れる → `reload` → `get_log` で見える → 直す → `reload` → 新しい記録が出ない、の順に確かめた結果を残す。
 
@@ -182,8 +183,8 @@
 | # | 問い | この文書の仮の決め | 理由と代案 | 変わる要件 |
 |---|---|---|---|---|
 | 1 | 未対応のキーを見せるか | debug だけに残す。既定のログと `get_log` には出ない | brief の「読まなかったキーが記録に残り `get_log` で確かめられる」と「正しいファイルでは 1 行も増えない」は両立しない。検体では未対応が 718 個、誰も定めていないものが 25 個だった。代案は、ファイルごとに info を 1 行（`get_log` には出ない）か、warn を 1 行（ほぼすべてのゴーストで出る）。 | 2.2・3.3・6.4・6.5 |
-| 2 | 読むキーの数え方 | 読むキーを、ファイルの種類ごとに全部の読み手を合わせて判定する。引かれたキーを数える入れ物は使わない | 読み手が 4 つのクレートに分かれ、使う時機も違うので、起動の間に数えると嘘の記録が出る。一覧を 1 か所に置く形では、読み手とのずれをテスト（7.3）で防ぐ必要がある。代案は、読み手ごとに読むキーの形を申告して合わせる形。置き場は設計で決める | 2.3〜2.5・7.2・7.3 |
-| 3 | 未対応のキーの元になる表 | 今の ukadoc の項目を写した表を持つ | 網羅台帳の `catalog.toml` は `metainfo`・`offsetxc` が無く、そのまま使うと嘘の warn が出る。代案は、`ukadoc-catalog-refresh` を先に済ませて台帳から作ること | 2.7・3.1〜3.3 |
+| 2 | 読むキーの数え方 | 読むキーを、ファイルの種類ごとに全部の読み手を合わせて判定する。引かれたキーを数える入れ物は使わない | 読み手が 6 つのクレートに分かれ、使う時機も違うので、起動の間に数えると嘘の記録が出る。一覧を 1 か所に置く形では、読み手とのずれをテスト（7.3）で防ぐ必要がある。代案は、読み手ごとに読むキーの形を申告して合わせる形。置き場は設計で決める | 2.3〜2.5・7.2・7.3 |
+| 3 | 未対応のキーの元になる表 | 今の ukadoc の項目を写した表を持つ | 網羅台帳の `catalog.toml` は足りないキーが多く、そのまま使うと嘘の warn が出る。`ukadoc-catalog-refresh` で新しくしても、説明文の中にだけ在るキーとブレスの見出しは入らないので、手で足す分が残る | 2.7・3.1〜3.3 |
 | 4 | `descript.txt` のコメント行 | `//` で始まる行をコメントと認める | ukadoc は `descript.txt` のコメントに触れていないが、検体の 5 ファイルが `//` を使っている。SSP の扱いは測っていない | 1.4 |
 | 5 | `surfaces.txt` の知らない行を warn にするか | ブレスの中のカンマを含む行だけを warn にする | ukadoc は知らない行をすべてコメントと定めるので、厳密には正しいファイルでも記録が出うる。検体で当たったのは本物の書き間違い 12 行だけだった。代案は `//` 以外のブレスの外の行も知らせること（`surface1 {` の間違いは、今も `}` の側が記録される） | 3.1・3.2・3.4 |
 | 6 | 古い綴り（`windowpos.x`・`updateurl` など）の水準 | 書き間違いと同じ warn | 書き間違いと見分ける資料が無い。`dot_sakura` では、面の設定ファイル 6 つから 1 件ずつ出る。代案は、古い綴りの表を足して debug にすること | 2.1 |
