@@ -296,3 +296,50 @@ brief は、`areka-runtime` の `lib.rs` が `windows` クレートを使うこ�
 - 5 章の 1: 案 ア（`\![set,property]` は全部を低。前提をテストで固定する）。5 章の 2: 今の記録を伏せない。5 章の 3: 「渡す」は OS へ渡すこと。渡す前の失敗には、今の失敗の記録に段と出どころを足す。5 章の 5: 残さない。
 - 範囲に MCP の道具（要件 9）を足した。`set_property` の成功は `crates/areka/src/mcp/set_property.rs` の答えを作る所（`answer`・`alias_answer`）に集まる。残る名前かどうかは `rule_of(KEY_TABLE, 名前).home == Some(Home::File)` で引ける見込み（設計で確かめる）。エイリアスの成功には今も `info` の `mcp_set_property_alias_written` が在るので、1 回に 2 件残さない形を選ぶ。
 - 同意の窓は `script-consent-window` に分けた。
+
+## 10. 設計の調べと決定（2026-12-23）
+
+- **調べの種類**: 今の作りへの追加なので light（つなぎ目・重なり・危険だけを見る）。外の部品は足さない。
+- **使ったスキル**: `kiro-spec-design`（手順と見直しの関門）・`japanese-writing`（文の決まり）。
+
+### 新しく分かったこと
+
+- **`set_property` の答えの側は、書けたことを落とす場合がある**（読み）。待つ側が居なくなった組は覗かずに捨て（`mcp/mod.rs` の `poll_later`）、宛先のゴーストが替わっていれば結果を読む前に断り（`set_property.rs` の `peek_with`）、`mcp::close` は置き場ごと落とす。9 章の「答えを作る所（`answer`・`alias_answer`）に集まる」は、記録を置く所としては足りない。書きの列の仕事の中へ変えた。列のスレッドは `CarriedLog` で記録の受け手を運ぶので、履歴にもテストの捕捉にも届く。
+- **`mcp_set_property_alias_written` は `get_log` に残らない**（読み）。出所は `areka::mcp::set_property` で、`RULES` の `areka` は完全一致なので当たらない。読むのは `set_property_alias_tests.rs` の 1 本だけ。
+- **残る名前の判定**: `rule_of(KEY_TABLE, 名前).home == Some(Home::File)` で引ける（読み）。
+- **第 2 引数の値で段が変わる行がもう 1 つ在る**: `\![execute,dropdefault,url]`（中）と `file`（低）。2.6 の「有無」だけでは足りない。
+- **`createnar`・`createupdatedata` の出力先**は第 2 引数で、省略できる。ghost/master からの相対パスか絶対パスを書ける（ukadoc の 2 項目を引いた）。
+- **表の試作**（実行）: 付録を写した 257 行（高 41・中 16・低 200）で、全行の見本が自分の段だけに当たり、受け手の表の `\!` の行（運び名を除く）が全部載った。`\6`・`\7`・`\m[…]`・`\_!`・`\_?` などは全部 `Raw`＋`UnknownTag` で届くので、`\` と `[` の間の綴りで引ける。
+- **R2 の答え**（読み）: `open_external` の記録のテストは欄を名前で引くので、欄を足しても赤にならない見込み。直すのは、型の欄が増えたことによる組み立ての所だけ。
+- **読み取りだけの走り**（読み）: 更新の断りは窓口の `update/mod.rs:188` で、受け口は知らない。`UpdateCueSink` にも `InstallCueSink` と同じ旗が要る。開く系は読み取りだけでも開く。
+
+### まとめ直し（synthesis）
+
+- **一般化**: 「`\!` のタグ・`\!` でないタグ・変数」を 1 つの行の形 `TagForm` で持つ。運び名の `GenericCommand` は頭の `\` を取って `Tag` で引くので、後から足す運び名も表の行だけで済む。
+- **作るか借りるか**: 表・記録とも、今の形（`script_restriction.rs` の表・文書の印の表の突き合わせ・`log_history` の規則）を写す。借りる外の部品は無い。制限の表 `RESTRICTIONS` へ段の欄を足す形は、行が 5 本だけで比べ方も違う（大小を区別しない）ので採らない。
+- **単純にしたこと**: 道具の段の表はコードに持たない（段で動きが変わる道具が無く、`set_property` の残る名前は鍵の表が決める）。`SenderType` の生の値を記録に足さない。残る名前の一覧を持たない。検出点を増やさない。
+
+### 8 章の「決めること」への答え
+
+| # | 答え | design.md |
+|---|---|---|
+| 1 | 3 つの受け口が共通の関数を呼ぶ。開く系は `opener::execute` | D1 |
+| 2・3・5 | 9 章のとおり | — |
+| 4 | `ghost`・`mcp:名`・`other_ghost:名`・`event_reply` | script_impact |
+| 6 | `areka-runtime`・`TagForm`（第 2 引数の条件つき） | D2・D3 |
+| 7 | `Raw`＋`ReadNote::ReservedCommand`（4.3 の a）・`PropSetCueSink` は残す | D4・D7 |
+| 8 | 新しい宛先 `areka::impact`（`status`） | D5 |
+| 9 | 欄 `impact`・`start`・`end`・`text`。`diagnose` と別の関数 | check_script の段の行 |
+| 10 | `doc/impact-tiers.md`・1 タグ 1 行 | 文書 |
+
+### 調べ残しの行き先
+
+- R1・R2: 最初のタスクで測る（design.md の W1・W2）。
+- R3: 網羅台帳との突き合わせは作らない（design.md の O4）。
+- R4: 着地の順の表に書いた。
+- R5: `parallel-visual-script` の設計が、専用の受け口の並びでも `begin_talk` を同じ出どころで呼ぶことを確かめる。呼ばなければ `by="unknown"` の記録になるので、気付ける。
+
+### 見直しの関門
+
+- 1 回目: 要件の番号 62 個はすべて対応表に在る。直した所は 3 つ（例の位置の数え違い・依存の向きに `areka-ghost` が無い・通しのテストだけは窓口まで届くこと）。
+- 2 回目: 残った問題なし。要件の側の食い違いは見つからなかった。
