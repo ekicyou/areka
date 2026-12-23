@@ -179,7 +179,7 @@ crates/areka/src/session_tests/
 | `areka/install/desk.rs`・`install/overwrite.rs` | 795・340 → 803・341 | `hand_next_order` が待つ・答えの腕 1 つ |
 | `areka/update/mod.rs` | 267 → 276 | `judge` の断りと `SubmitVerdict::BalloonDeleting` |
 | `areka/menu/{mod,captions,icons,layout}.rs` | 500・361・77・56 → 540・375・82・60 | 枠 `DeleteBalloon` |
-| `areka/main.rs` | 726 → 742 | `mod balloon_delete`・`register`・口・枠の登記（最後のタスク） |
+| `areka/main.rs` | 726 → 742 | `mod balloon_delete`・`register`・口・枠の登記（登記だけは最後） |
 | `tool-bindings/src/areka.txt`・`areka/bindings.rs` | 110 → 135・生成物 | 束縛（生成物は行数の見張りの外） |
 
 直すテスト: 枠の数を固定するもの（`menu/layout_tests.rs`・`captions_tests.rs`・`mod_registry_tests.rs`）、口の束を全部の欄で組む `body_systems_tests.rs` の `RECORDING`、鎖の引数を渡すもの（`boot_config_balloon_tests.rs`・`boot_config_roots_tests.rs`・`boot_config_last_resort_tests.rs`・`ghost_switch_balloon_tests.rs`・`areka/session_tests/boot_config_input_tests.rs`・先の spec の `boot_config_shell_balloon_tests.rs`）。期待する値は、枠の数のほかは変えない。
@@ -615,7 +615,7 @@ pub(crate) fn resolve_balloon_or_last_resort(roots, ghost_dir, chain: ChainConte
 
 答えは仮のもので、確かめていない。1〜3 は Windows、4 は SSP で測り、結果を `research.md` に書く。
 
-**測り方（1〜3）**: `recycle_measure_tests.rs` の `#[ignore]` のテストに、環境変数 `AREKA_RECYCLE_MEASURE_DIR` で測るドライブのフォルダを渡す。テストはその下に毎回違う名前の小さいフォルダを作り、`move_to_recycle_bin` の中身（パスと旗を受ける非公開の関数）を呼ぶ。届いた旗の値・呼ばれた回数と項目・`hr`・`aborted`・掛かった時間・残ったファイルを出す。`FOF_WANTNUKEWARNING` の有無は引数で替える。
+**測り方（1〜3）**: `recycle_measure_tests.rs` の `#[ignore]` のテストに、環境変数 `AREKA_RECYCLE_MEASURE_DIR` で測るドライブのフォルダを渡す。テストはその下に毎回違う名前の小さいフォルダを作り、`move_to_recycle_bin` の中身（パス・旗・`recheck` を受ける非公開の関数）を呼ぶ。`recycle_tests` の本物を動かす 2 件も同じ関数を呼ぶ。届いた旗の値・呼ばれた回数と項目・`hr`・`aborted`・掛かった時間・残ったファイルを出す。`FOF_WANTNUKEWARNING` の有無は引数で替える。
 
 | # | 測ること | 仮の答え | 外れたら直す所 | 骨組み |
 |---|---|---|---|---|
@@ -682,21 +682,21 @@ pub(crate) fn resolve_balloon_or_last_resort(roots, ghost_dir, chain: ChainConte
 
 ## 作る順
 
-1. 束縛と `recycle.rs`、測定のテスト。`RealPath` と `Deletable` の型もここで置く。
-2. 測定 1〜3（Windows）と 4（SSP）。1' に当たれば、ここで止めて報告する。
-3. `judge.rs`。
-4. `survey.rs` と `wording.rs`。
-5. `ChainContext`・候補から外すこと・`DuringDelete`。
-6. 口 `balloon_being_deleted` と、`session` の入口の断り。`BODY_SYSTEMS` には、いつも `None` を返す関数を結んでおき、7 で `desk::being_deleted` に差し替える。
-7. 窓口 `desk.rs`（1・3・4・6 の後）。
-8. インストールと更新の断り（7 の後）。
-9. `UserOperation::DeleteBalloon` とメニューの枠。まだ登記しない（3・7 の後）。
-10. **枠の登記**と実機の確かめ。2 の結果で要る直しが済んでいることが条件（要件 6.1）。
-11. 文書、ほかの spec へ渡す文。
+正しい順と並べ方は `tasks.md` に在る。ここには理由だけを書く。
 
-3・4・5・6 は別々のファイルなので並べられる。`main.rs` を触るのは 6・7・10 で、`main.rs` を触るほかの spec とは時期を重ねない（`roadmap.md` の直列の決まり）。10 までは、まだ呼ばれない関数の警告が出る。警告は `balloon_delete/mod.rs` の 1 か所で `expect` し、10 で外す。
+1. 束縛・`RealPath`・`recycle.rs` と、測定のテスト。`Deletable` と `KeepReason` の型もここで置く。`main.rs` の `mod balloon_delete` もここで足す。無いとテストが組み立てられない。
+2. 測定 1〜3（Windows）と 4（SSP）。1' に当たれば、ここで止めて報告する。旗の直しもここで済ませる。
+3. `judge.rs`・`survey.rs`・`wording.rs`。
+4. 口 `balloon_being_deleted` と、`session` の入口の断り。`BODY_SYSTEMS` には、いつも `None` を返す関数を結んでおき、6 で `desk::being_deleted` に差し替える。その後に `ChainContext`・候補から外すこと・`DuringDelete`（口の答えを渡すため）。
+5. `UserOperation::DeleteBalloon`（窓口が呼ぶので、窓口より前）。
+6. 窓口 `desk.rs`。選ぶ〜尋ねる → `claim` → 背景の削除の順に足す。
+7. インストールと更新の断りと、メニューの枠。枠はまだ登記しない。
+8. **枠の登記**と実機の確かめ。2 の結果で要る直しが済んでいることが条件（要件 6.1）。
+9. 文書、ほかの spec へ渡す文。
 
-**タスクの見積もり: 11〜12**。
+`main.rs` を触るのは 1・4・6・8 で、`main.rs` を触るほかの spec とは時期を重ねない（`roadmap.md` の直列の決まり）。8 までは、まだ呼ばれない関数の警告が出る。`cfg_attr(not(test), expect(dead_code))` を、`balloon_delete` の宣言と `menu/delete_balloon_frame` の宣言の 2 か所に置き、8 で両方外す（形の前例は `areka-emo-text/src/viewbox.rs`）。
+
+**タスクの数: 19**（要件の段の見立ては 10〜11。1〜3 時間の大きさに分けた数で、範囲は増えていない）。
 
 ## Performance
 
