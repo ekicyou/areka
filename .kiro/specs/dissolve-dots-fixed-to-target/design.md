@@ -14,7 +14,7 @@
 
 - 等倍・拡大縮小・反転・`--alpha`・入れ子のどの絵も、同じ 1 つの描き方で点を打つ。
 - 点を数え始める所を、描く列の再生が既に持っている根の変換から求める。
-- 最初の試しの答えがどちらでも、触るファイル・関数の名前・テストが変わらない。
+- 最初の試しの答えがどちらでも、触るファイルと関数の名前が変わらない（テストは案 B' のときだけ 1 本増える）。
 
 ### Non-Goals
 
@@ -52,7 +52,7 @@
 
 ### Existing Architecture Analysis
 
-- `DISSOLVE` を描く所は `draw_image`（`draw/emit.rs:439-445`）の `BlendImage` だけである。呼ぶのは、絵 1 件（`play`・`:320`）と、1 枚に描いたまとめを閉じる所（`draw_group`・`:537`）の 2 か所である。
+- `DISSOLVE` を描く所は `draw_image`（`draw/emit.rs:439-445`）の `BlendImage` だけである。呼ぶのは、絵 1 件（`play`・`:320`）と、1 枚に描いたまとめを閉じる所（`draw_group`・`:538`）の 2 か所である。
 - 変換が平行移動だけなら点は絵に付き、拡大縮小が在れば描き先に固定される（測定済み・`completed/element-transform-draw/tasks.md:316`）。
 - 拡大した絵の点も、描いている 1 枚の左上から数えられると読める。1 枚の左上は、見えている絵の出入りで動く（調査 §3.2）。等倍の絵だけを直しても 1.5 は満たせない。
 - 描いている途中の DC は層と切り抜きを積んでいるので、描き先を替えられない。`group_image` は同じ装置の別の DC で描き、`wrapped_image` はその DC で命令の列を記録している（`:554-620`）。同じやり方を使う。
@@ -76,6 +76,7 @@ O は、世界の (0, 0)（描画面の持ち主の左上＝外形の左上）�
 | 描き先を読む層の中身 | `root` − 写す範囲の左上（`emit_read.rs:371`）。範囲は整数 | 写した絵の中での外形の左上 |
 | 1 px に満たないずれ・`--scaling` | `root` は変わらない。ずれは絵の行列（`world_mat`）だけに入る | 変わらない（1.2・1.3） |
 | 余白つきの描画面・100%（後の仕様） | 余白の（左, 上）。整数 | 外形の左上 |
+| 反転して表示する描画面（倍率が負の軸） | 根の変換に幅か高さが足される（`systems/render.rs:44-51`）。`DISSOLVE` の絵は 1 枚を通すまとめの中に在り、1 枚は原寸で描いてから反転する | 1 枚の中での外形の左上。点の並びは絵ごと反転して見える |
 | 自動で上げた描画面（`Segment`） | 恒等だが、世界の (0, 0) は描画面の左上に替わる | **外形の左上にならない**。ただし `SOURCE_OVER` でない件を含む部分木も、まとめの中の節も上げない決まりなので（`draw/README.md` の「見送りと戻し」）、`DISSOLVE` の絵は通らない |
 
 DC はどれも 96 DPI で、1 DIP が 1 画素である（`composite.rs` の `SetDpi`・控えの絵の `dpiX`）。DIP と画素の読み替えは要らない。
@@ -108,10 +109,10 @@ DC はどれも 96 DPI で、1 DIP が 1 画素である（`composite.rs` の `S
 |---|---|---|---|
 | P1 | 今の描き方で、整数・小数だけ動かしたときの点 | 絵に付く | 直す所は無い。1.1 のテストが赤にならない場面を検体から外す |
 | P2 | 案 B の点の原点は、列の (0, 0) か、中身の左上か（同じ絵を列の中の違う位置に置く） | (0, 0) | `draw_dissolve` の中身を案 B' にする |
-| P3 | 絵が O の左や上へ出たとき・小数の位置・2 倍・反転・回転でも、点が残るか | 残る | 同上 |
+| P3 | 絵が O の左や上へ出たとき・小数の位置・2 倍・反転・回転でも、点が残るか。O を (0, 0)・(5, 3)・(−4, −2) に変え、⑴ 絵と O を一緒に動かすと点が O の差だけ動くか、⑵ O だけを変えても点が O の差だけ動くか | 残る・O の差だけ動く | 同上 |
 | P4 | 層・矩形と図形の切り抜き・不透明度の層の中と、範囲だけの描き直しで、画素が同じか | 同じ | 同上 |
 | P5 | 整数の位置で不透明な画素が抜けず、色が元の値のままか。2 倍の不透明な絵の縁も抜けないか | 抜けない・同じ | 同上 |
-| P6 | 案 B' で P2〜P5 を満たすか | 満たす | 設計へ戻る |
+| P6 | 案 B' で P2〜P5 を満たすか（O を変える組も含む） | 満たす | 設計へ戻る |
 | P7 | `u8` と `f16` の両方で P2〜P5 が同じ答えか | 同じ | 記録用の DC の準備（`prepare_dc`）。それで直らなければ案 B' |
 
 | 案 B（P2〜P5・P7） | 案 B'（P6） | 採る形 | `draw_dissolve` のほかに変わる所 |
@@ -120,7 +121,9 @@ DC はどれも 96 DPI で、1 DIP が 1 画素である（`composite.rs` の `S
 | 1 つでも外れる | 満たす | 案 B' | `recorder` の代わりに `WorkUse::Dots(i32, i32)`（格子の番号）。引数に `exact`（描き先での外接矩形）を足す |
 | 外れる | 外れる | 止めて開発者に報告する | 骨組みが変わるので、この設計では続けない |
 
-どちらを採っても、`dot_origin`・呼び手・触るファイル・テストの一覧は同じである。
+O を変えずに測ると、描き先の (0, 0) から数える描き方でも「残る」と読めてしまい、1.5 を満たさない形を採りかねない。
+
+どちらを採っても、`dot_origin`・呼び手・触るファイルは同じである。テストは、案 B' のときだけ T14 が増える。
 
 ### 主な決め
 
@@ -211,7 +214,7 @@ impl GroupWork {
 
 | Requirement | Summary | Components | Tests |
 |---|---|---|---|
-| 1.1 | 等倍の絵が動いても点が残る | DissolveDraw | T2, T8 |
+| 1.1 | 等倍の絵が動いても点が残る | DissolveDraw | T2, T8（案 B' なら T14 も） |
 | 1.2 | X・Y、コマ、位置のずれ（小数） | DissolveDraw | T3, T8 |
 | 1.3 | 画像ファイルと `--scaling` で同じ | DissolveDraw | T9 |
 | 1.4 | `--alpha`・入れ子の面 | DissolveDraw（`draw_group` から） | T8, T9 |
@@ -234,7 +237,7 @@ impl GroupWork {
 
 | 起きる事 | 動き |
 |---|---|
-| 記録用の DC か列を作れない、列を閉じられない | DC の変換を戻し、今の `BlendImage` で描く。`error!` に実体・`HRESULT` を残す（プロセスで 1 度・`report_once`） |
+| 記録用の DC か列を作れない、列を閉じられない | DC の変換を戻し、今の `BlendImage` で描く。`error!` に実体・`HRESULT` を残す（プロセスで 1 度・`report_once`）。記録用の DC の控えは捨て、次の回に作り直す |
 | `BlendImage` を持たない Windows | 今のまま `SOURCE_OVER` に落ちる。新しい描き方へは来ない |
 | O を決められない（有限でない・絶対値 65,536 以上） | O を (0, 0) とする。点は描いている 1 枚の左上から数えられる |
 
@@ -245,19 +248,21 @@ impl GroupWork {
 | # | ファイル | テストの名前 | 比べる物 |
 |---|---|---|---|
 | T1 | `emit_dissolve_tests.rs` | `the_dot_origin_moves_with_the_corner_of_the_sheet` | 画面なし。恒等は (0, 0)。平行移動 t（0.5・−0.5・整数・整数に 1e-4 足りない値を含む）と整数 n で `O(t − n) = O(t) − n`。有限でない値と 65,536 は (0, 0) |
-| T2 | 同 | `dots_stay_when_a_plain_picture_moves` | **本仕様の前は赤**（3.2）。色が画素ごとに違う α 128 の絵を (1, 0)・(3, 2)・外形の左上の外へ動かし、重なる所の「載ったか」が同じ。載った画素の色は元の色そのもの（2.2） |
+| T2 | 同 | `dots_stay_when_a_plain_picture_moves` | **本仕様の前は赤**（3.2）。色が画素ごとに違う α 128 の絵を (1, 0)・(3, 2)・外形の左上の外へ動かし、重なる所の「載ったか」が同じ。載った画素の色は、合成の前の色と 1 チャネル 1 以内で同じ（2.2。8 ビットの乗算済みの値を戻すときの丸めの分） |
 | T3 | 同 | `dots_stay_when_a_picture_moves_by_a_fraction` | 一様な絵を 0.25・0.5・0.75 ずらし、縁を除いた重なる所がバイトで同じ |
-| T4 | 同 | `dots_do_not_depend_on_the_root_scale` | まとめごと描く。根の拡大 1.25・1.5・2 の答えと、100% の答えを同じ倍率・線形で広げた絵が、縁を除いて ±1 で同じ |
-| T5 | 同 | `dots_stay_when_another_picture_changes_the_corner_of_the_sheet` | 左端と上端に掛かる別の絵を、出す・消す・動かす。離れた `DISSOLVE` の絵の画素がバイトで同じ。根の拡大 1 で `BlendAtop` の絵が同居する場合と、1.25 の場合。絵は等倍と 2 倍の両方（等倍だけだと本仕様の前でも緑になりうる） |
+| T4 | 同 | `dots_do_not_depend_on_the_root_scale` | まとめごと描く。根の拡大 1.25・1.5・2 の答えと、100% の答えを同じ倍率・線形で広げた絵が、縁を除いて ±1 で同じ。検体は、1 枚の左上が (0, 0) でない配置と、2 倍の絵を含む |
+| T5 | 同 | `dots_stay_when_another_picture_changes_the_corner_of_the_sheet` | 左端と上端に掛かる別の絵を、出す・消す・動かす。離れた `DISSOLVE` の絵の画素が、根の拡大 1 で `BlendAtop` の絵が同居する場合はバイトで、1.25 の場合は ±1 で同じ。絵は等倍と 2 倍の両方（等倍だけだと本仕様の前でも緑になりうる） |
 | T6 | 同 | `dots_inside_a_plain_nested_group_stay_when_it_moves` | 等倍の入れ子を整数で動かす。近道の層、`MULTIPLY` で重ねるまとめ（1 枚を通す道）、`BlendAtop` の絵を中に持つまとめの 3 つ。最初の 1 つは、入れ子なしで同じ場所に置いた絵ともバイトで同じ |
-| T7 | 同 | `dots_inside_a_scaled_nested_group_stay_while_it_rests` | 2 倍・反転・回転した入れ子は動かさず、中の `DISSOLVE` の絵と、左上の端の別の絵を動かす。重なる所が同じ。入れ子の位置は、O の元の値が −0.5 になる (1, 1) を含む |
+| T7 | 同 | `dots_inside_a_scaled_nested_group_stay_while_it_rests` | 2 倍・反転・回転した入れ子は動かさず、中の `DISSOLVE` の絵と、左上の端の別の絵を動かす。重なる所が同じ（2 倍・反転はバイトで、回転は ±1）。入れ子の位置は、O の元の値が −0.5 になる (1, 1) を含む |
 | T8 | `dissolve_dots_warp_tests.rs` | `a_dithered_picture_keeps_its_dots_when_it_moves` | element の X・Y、コマの位置、`Look.translate`（整数と 0.5）で動かす。それぞれ、画像だけ・`--alpha,102`・入れ子の面の 3 種。重なる所が同じ |
 | T9 | `element_fit_warp_tests.rs`・`element_alpha_warp_tests.rs`・`look_warp_tests.rs` | 今の名前のまま | 4 か所を `words()` に戻す。許しは 1 のまま広げない。丸めの差だけで点が違う組が出たら、その組の `d2d-dissolve` だけを外し、不透明度の一様な絵を使うテストを T8 のファイルに足す（3.4） |
 | T10 | `element_fit_warp_tests.rs` | `dissolve_keeps_the_share_of_dots` | 等倍と等倍 ＋ `--alpha,102` を足す。24×20 の絵を足して、数える画素を今の組と同じ数にする。差 0.08 まで |
 | T11 | 今のテスト | `draw_methods_dissolve_is_deterministic_and_keeps_opaque_and_clear_on_warp`・`dissolve_items_match_full_bytes`・`integer_move_of_a_dissolve_subtree_is_redrawn_without_copy`・`diff_tests.rs`・`emit_blend_tests.rs`・`emit_group_work_tests.rs` | 変えずに緑 |
 | T12 | `composite_read_damage_tests.rs` | `dissolve_in_a_group_whose_corner_moves_matches_full_bytes` | まとめの中の左端の絵を動かす・隠す回に、範囲だけの描き直しと全部の描き直しがバイトで同じ。`check_frames` で拡大 1・1.25 と `u8`・`f16` |
 | T13 | `emit_dissolve_tests.rs` | `a_tree_without_dissolve_makes_no_recorder` | `DISSOLVE` の無い列では記録用の DC を作らない。在る列では 2 回目も同じ DC を使う |
+| T14 | 同 | `dots_continue_across_the_tiles` | **案 B' を採ったときだけ**。O から 1,024 画素の線と 0 の線をまたぐ絵で、不透明な画素が抜けず、動かしても重なる所の点が同じ |
 
+- T5 の 1.25 と T7 の回転に ±1 を許すのは、1 枚の左上が動くと最後の線形の描画の行列と元の座標が変わり、点が同じでも丸めが違いうるためである【未測定】。±1 を超えたら、許しを広げる前に差を `probe.md` に記録し、点が動いたのかを見分ける。
 - 画面の外の描き手（`present/offscreen.rs`）は原寸のまとめを通さない。このため、倍率と 1 枚の左上のテスト（T4〜T7・T12）は wintf の側に置く。
 - 記録用の DC を作れない場面は WARP で起こせないので、テストを書かず、コードを読んで確かめる。
 - `surface-overflow-draw` と本仕様のうち、後に着地した側が、余白つきのテストを 1 本足す。「`DISSOLVE` の絵を含む面を、余白 0 と、4 辺の違う余白で描き、外形の内側がバイトで同じ」という形で、倍率は 100% と 125% とする。端数の倍率で縁の 1 画素を除くのは、向こうの設計の T2 と同じである。本仕様が後なら `present/presenter/overflow_warp_tests.rs`、先なら向こうの T2 の検体に `blend-dither` の絵を足す。
