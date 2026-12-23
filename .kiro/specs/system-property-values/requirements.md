@@ -34,7 +34,7 @@
 | `system.monitor.index(ID).bpp`・`.dpi` | 色深度（bits per pixel）・DPI | 2.8.16 | 在 | 値を返す |
 | `system.theme.os.mode` | 「OSのテーマモード。」`dark`／`light` | 2.8.17 | 在 | 値を返す |
 | `system.theme.app.mode` | 「SSPのアプリUIのテーマモード。」`dark`／`light` | 2.8.17 | 在 | 値を返す |
-| `system.dnd.mode` | 「システムのDo Not Disturb（邪魔しない）モードの状態。」`quiet`（有効）／`normal`（無効） | 2.8.17 | 在 | OS に聞く手段が在れば値を返す |
+| `system.dnd.mode` | 「システムのDo Not Disturb（邪魔しない）モードの状態。」`quiet`（有効）／`normal`（無効） | 2.8.17 | 在 | 公開の API で読めれば値を返す（Windows で確かめる） |
 | `system.network.(キー)` | ネットワーク接続の状態。10 のキー（下の表） | 2.8.17 | 在 | 6 つは値・4 つ（`rx`・`tx`・`rx.rate`・`tx.rate`）は値なし |
 | `system.platform` | 「ベースウェアの実行形態を表す識別子。SSPでは常にssp.exe。」 | 記載なし | 無 | 値を返す |
 | `system.monitor.power` | モニタの電源。`on`（減光中を含む）／`off`。起動の後に検知した変化を映し、「起動した時点では常にon」 | 記載なし | 無 | 値なし（登記） |
@@ -157,7 +157,7 @@
 
 #### Acceptance Criteria
 
-1. When `system.monitor.count` が読まれたとき, the areka shall 読まれた時点で OS がデスクトップの表示に使っているモニターの数を返す。
+1. When `system.monitor.count` が読まれたとき, the areka shall 読まれた時点で OS がデスクトップの表示に使っているモニターの数を返す（OS が列挙する、画面に出ない擬似モニターは数えず、番号も付けない）。
 2. When `system.monitor.index(ID).rect`・`.work` が読まれたとき, the areka shall ID 番目（0 始まり）のモニターの矩形・作業領域を `左,上,右,下` で、`currentghost.scope(ID).currentmonitor.rect`・`.work` と同じ座標の系・同じ形で返す。
 3. When `system.monitor.index(ID).primary` が読まれたとき, the areka shall 主の画面なら `1`、それ以外なら `0` を返す。
 4. When `system.monitor.index(ID).bpp` が読まれたとき, the areka shall そのモニターの今の表示の 1 画素のビット数を、`currentghost.scope(ID).currentmonitor.bpp` と同じ意味で返す。
@@ -291,7 +291,7 @@
 
 #### Acceptance Criteria
 
-1. The areka shall `system.*` の読みに、窓を持つスレッドやほかのスレッドの処理の終わりを待たずに答える。
+1. The areka shall `system.*` の値を作る所で、窓を持つスレッドやほかのスレッドの処理の終わりを待たない。名前によらず今の読む道が持つ待ち（値の置き場への問い合わせと、`\![get,property,…]` が先に出した書き込みの済むのを待つ所）を変えることは求めない。
 2. If OS への問い合わせが終わらない、または遅れている, then the areka shall 台本の再生・窓の描画・マウスとキーの応答を止めない。
 3. The areka shall 測っておいた値から答える項目（負荷・ネットワーク）の値を、Requirement 8 と 11 が決めた古さの中に収める。それより古い値しか無ければ、値なしで答える。
 4. The areka shall `system.*` の値を保存のファイルに書かない。
@@ -340,6 +340,6 @@
 | 11 | `ipaddress` はバイト値 1 区切り・つながっていなければ空 | `OnNetworkStatusChange` の Reference1 と `system.network.adapter` の `ipaddress` の決まりを当てた | 11.5 |
 | 12 | `rx`・`tx`・`rx.rate`・`tx.rate` は値なし | 2.9.51 で増えたキー。それより前の SSP は空の文字列を返し、areka の台本の道も値なしなら空になるので、古い版に備えた台本は同じに動く | 11.7 |
 | 13 | `theme.os` は「システム」の設定、`theme.app` は「アプリ」の設定 | `OnDarkTheme` の Reference0（アプリ設定）と 1（システム設定）の分け方を当てた | 12.1・12.2 |
-| 14 | `dnd.mode` は、公開の方法で取れるときだけ値を返す | 公開の方法が在るかを確かめていない。Windows で確かめる | 12.4・12.5 |
+| 14 | `dnd.mode` は、公開の方法で取れるときだけ値を返す | 公開の API は在る（WinRT の `ToastNotificationManagerForUser.NotificationMode`・Microsoft の文書で確認）。パッケージに入っていない areka から読めるかは Windows で確かめる | 12.4・12.5 |
 | 15 | `platform` は固定の `areka.exe` | 正典は「SSPでは常にssp.exe」としか書かない。`ssp.exe` と比べる台本は、areka を SSP とみなさなくなる | 12.6 |
 | 16 | 増えた 10 項目のうち、値を返すのは `platform` だけ | brief の議題。全部を持つと規模が 20 タスクを超える見込み | 13 |
