@@ -20,6 +20,10 @@ use log_capture_kit::{LineFormat, capture_lines};
 use wintf::ecs::WindowHandle;
 
 use super::*;
+use crate::menu::captions::CaptionMap;
+use crate::menu::describe::describe;
+use crate::menu::layout::layout_tests::full_snapshot;
+use crate::menu::plan;
 use crate::menu::reactor_show::{FakeFoundation, poll_menu_outcome};
 use crate::menu::trigger::poll_menu_query;
 use crate::menu::{Frame, ItemBody, MenuItem};
@@ -43,6 +47,7 @@ fn menu_wiring(label: &str) -> (MenuWiring, Receiver<KanadeMsg>) {
     wiring.registry.register(
         Frame::Info,
         Rc::new(move |_, _| MenuItem {
+            icon: None,
             label: label.clone(),
             caption_resource: Some("readmebutton.caption"),
             enabled: true,
@@ -346,4 +351,55 @@ fn stays_open_and_acts_when_only_the_windows_visibility_changes() {
     poll_menu_outcome(&mut world);
 
     assert_eq!(world.resource::<Acted>().0, [b.id]);
+}
+
+/// 全部の枠が在る席を、アイコンとキャラクターの窓のどちらから開いても、同じ並びのメニューが出る。
+#[test]
+fn opens_the_same_full_menu_from_the_icon_and_from_the_character() {
+    let entries_from = |from_icon: bool| {
+        let (mut world, _a, b, fake) = two_seats();
+        let (tx, _kanade) = mpsc::channel();
+        let mut wiring = MenuWiring::new(tx);
+        for (frame, _) in full_snapshot() {
+            wiring.registry.register(
+                frame,
+                Rc::new(move |_, _| {
+                    let item = full_snapshot().into_iter().find(|(f, _)| *f == frame);
+                    item.expect("全部の枠が在る").1
+                }),
+            );
+        }
+        put_in_seat_map(&mut world, b.id, wiring);
+        // 返事を待たずに期限切れの既定名で開かせる。
+        let asked = Instant::now() - crate::menu::captions::QUERY_TIMEOUT;
+        if from_icon {
+            assert!(open_from_tray(&mut world, b.id, AT, asked));
+        } else {
+            let hwnd = crate::handle_from_raw(0x1234 as *mut std::ffi::c_void);
+            let entity = world
+                .spawn(WindowHandle::from_raw(0x1234 as *mut std::ffi::c_void))
+                .id();
+            let request = MenuRequest {
+                scope: 1,
+                seat: b.id,
+                origin: MenuOrigin::Window { entity, hwnd },
+                screen_pos: (30, 40),
+            };
+            assert!(trigger::ask(&mut world, request, asked));
+        }
+        poll_menu_query(&mut world);
+        let fake = fake.borrow();
+        let [(_, PartDescription::Menu(menu))] = &fake.opened[..] else {
+            panic!("メニューが 1 つ開く: {:?}", fake.opened);
+        };
+        menu.entries.clone()
+    };
+    let expected = describe(
+        &plan::build(full_snapshot(), &CaptionMap::default()).entries,
+        PopupBounds::WorkArea,
+    )
+    .entries;
+
+    assert_eq!(entries_from(true), expected);
+    assert_eq!(entries_from(false), expected);
 }

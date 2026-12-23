@@ -16,7 +16,7 @@
 - **areka**:
   - 右クリックメニューは OS 標準（`crates/areka/src/menu/win32.rs`・137 行・`CreatePopupMenu`＋`TrackPopupMenuEx`。持ち主はキャラクターの窓そのもので、メニューのための窓は作らない＝完了 `popup-menu-minimal` の要件 7.5）。
   - steering `tech.md` に「自前の窓もオーナードローも持たない（描画・キーボード操作・外側クリックで閉じる作法は OS 任せ＝α の表現力据え置き方針）」と書いてある。roadmap は owner-draw と着せ替えのメニューを予約に置いている。
-  - メニューの組み立ては枠 11 種の登記（`crates/areka/src/menu/mod.rs` の `Frame::ORDER`）と計画（`menu/plan.rs` の `MenuPlan`）。着せ替えの枠は無い。
+  - メニューの組み立ては枠の登記（`crates/areka/src/menu/mod.rs` の `Frame`）・並びの表（`menu/layout.rs` の `SECTIONS`）と計画（`menu/plan.rs` の `MenuPlan`）。着せ替えの枠は無い。
   - オーナードローの描画の知らせ（`WM_MEASUREITEM`・`WM_DRAWITEM`）は、キャラクターの窓の手続き（`crates/wintf/src/ecs/window_proc/mod.rs` の `dispatch_window_message`）に腕が無い。
   - 着せ替えの状態は seriko の部品が持つ（`crates/areka-seriko/src/state.rs` の `apply_bind`・`apply_bind_exclusive`）。`bindgroup` の名前と既定は読み込みで拾われている（`crates/areka-parsers/src/package/resolve_shell.rs` ほか）。
   - 網羅台帳 `assets.toml`: `menu.*` の行・`sakura.menu`・`sakura.menuitem*`・`sakura.menuitemex*` は absent・持ち主なし。
@@ -150,3 +150,10 @@
 - **触るファイル**: `crates/areka/src/menu/`（枠を 1 つ登記・新しい `dressup_frame.rs`）・着衣の読み先 `crates/areka-seriko/src/{actor_bind.rs, bind.rs, state.rs}`・シェルの descript の読み取り・網羅台帳 `assets.toml`。wintf は触らない。
 - **引き継ぐこと**: `sakura.recommendsites` の判定は、`popup-menu-extra-resources` の ⑵ と一緒に持つ。SSP の着せ替えのメニューの並びは `completed/areka-P0-pasta-in-windows-verification/ssp-measurement.md` に在り、残りの並び（カテゴリの順・仕切り）は実機で 1 回見る。サブキャラクターのメニューにも着せ替えが出る（SSP ヘルプ「右クリックメニュー」）。
 - **規模**: 6〜9。**優先度の区分**: A。**要件定義のモデル**: Opus。
+
+## 申し送り（popup-menu-redesign より・2026-12-23 着地）
+
+- 並び・まとめの見出し・区切り線は `crates/areka/src/menu/layout.rs` の `SECTIONS` だけが決める。`Frame::ORDER` は無くなり、枠の一覧は `Frame::ALL` になった。枠を足すときは `Frame::ALL` と、`layout.rs` のちょうど 1 か所に書く。
+- 固定の項目のアイコンは `menu/icons.rs` が持つ。枠を足すとアイコンの行も要る。
+- 詳細は `completed/popup-menu-redesign/design.md` の「Revalidation Triggers」。
+- WinUI は、ハイコントラストのとき、文字の色を差し替え、`Opacity` を無視する。メニューの行は `HighContrastAdjustment` を `None` にして止めてある（`crates/areka-reactor/src/reactor_thread/menu_row.rs`）。行の見た目を変えるときは、この設定との組み合わせを見直す。

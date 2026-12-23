@@ -92,3 +92,7 @@
 - 拡大率が替わっても `TaskbarCreated` は届かない（実機の測り）。届くのは `WM_SETTINGCHANGE` と `WM_DISPLAYCHANGE` で、受ける窓が寸法を測り直し、変わったときだけ全部の絵を読み直して書き直す（`tray_icon_updated why="setting_change"`・同じなら `tray_rescale_skipped`）。寸法はタスクバーの載るモニターの DPI から読む（窓の DPI は知らせの時点でまだ古い）。こまを持つなら、この読み直しで全部のこまを新しい寸法で作り直す必要がある。
 - 網羅台帳の descript `icon` の行は `degraded`・担当 `tasktray-icon-animation`。`icon.interval` は今は読んで `tray_icon_interval_ignored`（info）を残すだけ。
 - 参照先: `.kiro/specs/completed/tasktray-icon/design.md` の「エクスプローラーの立ち上げ直しと拡大率の変化」・`measurements.md` の 7.3 と 10 節。
+
+## 申し送り（popup-menu-redesign より・2026-12-23 着地）
+
+- 絵のファイルを読む `tray_picture::read_file` は、通知領域のアイコンとメニューのゴーストの一覧の両方が使う。変えるときは両方を確かめる。
