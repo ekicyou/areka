@@ -118,7 +118,7 @@
 3. If 数字の形の要素と明示の形の要素が 1 つの値に混ざっているとき, then the areka shall 値の全体を断る。
 4. If 読めない要素、または 1 つの組の中に同じ窓を指す要素が 2 つあるとき, then the areka shall 値の全体を断る。
 5. If `front` または `back` が値に含まれるとき, then the areka shall 読めない要素と同じく値の全体を断る。
-6. If 空文字列でない値から採れる組が 1 つも残らないとき（空白だけの値と `;` だけの値を含む）, then the areka shall 値の全体を断る。
+6. If 空文字列でない値から採れる組が 1 つも残らないとき（空白だけの値と `;` だけの値を含む）, then the areka shall 値の全体を断る。SHIORI の `SetProperty` では値の先頭の空白が届く前に落ちるので、空白だけの値は空文字列として扱う。
 7. When 値の全体が断られたとき, the areka shall 今の設定と窓の重なりを変えない。
 8. When 組が無視された、または値の全体が断られたとき, the areka shall 書かれた値と理由を、タグの指定を断ったときと同じ水準で記録に残す。
 9. When 値の全体が断られたとき, the areka shall 答えを返す道（SHIORI の `SetProperty`・MCP の `set_property`）へ、書けなかったことが分かる答えを返す。
@@ -148,7 +148,7 @@
 2. The areka shall `\![set,property,…]`・SHIORI の `SetProperty`・MCP の `set_property`（層を省いたときと `ghost` の層を指定したとき）のどれで書かれても、同じ値を同じに扱う。
 3. The areka shall プロパティ名の半角英字の大小を区別しない。
 4. When 同じ台本でプロパティの書き込みの後に `\![get,property,…]` が再生されたとき, the areka shall 書いた後の値を返す（断られたなら書く前の値を返す）。
-5. When タグ・`\![reset,zorder]`・シェルの切り替えで設定が変わったとき, the areka shall その指定を受け付けた時点より後の読みに、変わった後の設定を返す。
+5. When タグ・`\![reset,zorder]`・シェルの切り替えで設定が変わったとき, the areka shall その指定を受け付けた時点より後の読みに、変わった後の設定を返す。シェルの切り替えは、新しいシェルの descript の組に取り替えた時点を、受け付けた時点とする。
 6. While 読み取りだけの走り（`readonly-mode`）のとき, the areka shall 書き込みを効かせる。この値はファイルに残らないためである。
 7. The areka shall 読み書きの返事を待つ間も、窓の描画と入力への応答を止めない。
 8. The areka shall ほかのプロパティの読み書きの答えを変えない。
