@@ -341,3 +341,44 @@ DWRITE_FONT_FILE_TYPE・DWRITE_FONT_FACE_TYPE
 - [IDWriteFactory3](https://learn.microsoft.com/en-us/windows/win32/api/dwrite_3/nn-dwrite_3-idwritefactory3)
 - [IDWriteFactory6](https://learn.microsoft.com/en-us/windows/win32/api/dwrite_3/nn-dwrite_3-idwritefactory6)
 - [IDWriteFontFallback::MapCharacters](https://learn.microsoft.com/en-us/windows/win32/api/dwrite_2/nf-dwrite_2-idwritefontfallback-mapcharacters)
+
+## 13. 設計の段の調べと決定（2026-12-23）
+
+決めた内容は `design.md` にある。ここには、調べた事と、選ばなかった案の理由を残す。要件の番号は承認後の物を使う。
+
+### 調べ方
+
+- 種類: 今ある仕組みへの追加なので、つなぎ目を中心に調べた（light discovery）。DirectWrite の寿命の決まりだけ、Microsoft の文書を追加で読んだ。
+- 使ったスキル: `kiro-spec-design`（手順と確認の決まり）・`japanese-writing`（文体）。
+- `origin/main` は `a083c2d`。`emo-text-color-glyph-reuse` の設計が入っていた。`text-typesetting`・`text-ruby`・`balloon-markers`・`balloon-inline-image` は `brief.md` だけだった。
+
+### 新しく分かった事
+
+- **読み込み器の寿命**（11 章の持ち越しの一部）: メモリのフォントの参照は、作った読み込み器に結び付き、読み込み器が工場に登録されている間だけ有効である。アプリは、フォントを使っている間は登録を保ち、使い終わったら工場がなくなる前に外す。持ち主の後始末で外してよい。`ownerObject` に null を渡すと、DirectWrite が中身を複製する。読めるのは素の OpenType だけで、WOFF は読めない。出典は `MicrosoftDocs` の GitHub にある原文を、要約の道具を通して読んだ物: [CreateInMemoryFontFileReference](https://raw.githubusercontent.com/MicrosoftDocs/sdk-api/docs/sdk-api-src/content/dwrite_3/nf-dwrite_3-idwriteinmemoryfontfileloader-createinmemoryfontfilereference.md)・[Custom Font Sets](https://raw.githubusercontent.com/MicrosoftDocs/win32/docs/desktop-src/DirectWrite/custom-font-sets-win10.md)・[UnregisterFontFileLoader](https://raw.githubusercontent.com/MicrosoftDocs/sdk-api/docs/sdk-api-src/content/dwrite/nf-dwrite-idwritefactory-unregisterfontfileloader.md)。登録を外した後に、作り終えた書体を使えるかは書かれていない。
+- **束縛の生成は Linux で動く**（3.6 と 11 章の持ち越しの答え）: `windows-bindgen` 0.103.1 で今の指示書から作ると、今の `bindings.rs` と 1 バイトも違わない。関数を足した指示書でも生成が通った（3,926 行 → 4,522 行）。ファイルを受け取るのは `CreateFontFaceReference`（末尾に数字の無い方）、性質の列を渡さないのは `AddFontFaceReference2` だった。Windows 向けの型の検査はしていない。
+- `char_width` の計測は、装着と切り替えの中で普通のバルーンの `font.name` を引く。置き場を共有すると、普通のバルーンのファイルは台詞の前に読まれる。
+- 普通のバルーンのフォルダは、ゴーストに 1 つである（`ScopeSources::balloon_root`・`swap_balloon_sources`）。スコープごとに探す場所を持つ必要は無い。
+- `retired_renders` の数は、提示を省く門の鍵に入っている（`actor_frame_whole.rs:103`）。描き手を引退させれば、次の提示は省かれない。
+
+### まとめて考えた結果
+
+- **一般化**: 要件 2・3・4・6・8 は「候補の列と探す場所の列から、書体を 1 つ決める」という 1 つの問題である。探す場所を持つ置き場 1 種類で、普通のバルーン・箱・後の 3 つの欄を扱う。
+- **作るか使うか**: 読み込みは DirectWrite のメモリの読み込み器を使い、自作しない。パスの確かめはカーソルの関数を移して使う。試験用のフォントは、壊れた物・同じ名前の物・`.ttc` が要るので、組み立てる部品を作る。
+- **減らした物**: 読み込みの世代の番号を配る仕組み（置き場ごと替えれば要らない）、ファイルの警告の覚え（候補の答えの覚えで足りる）、フォント集を渡す引数（書体が持つ）、装置の作り直しでの組み直し、先に読む仕組み。
+
+### 選ばなかった案
+
+| 所 | 選ばなかった案 | 理由 |
+|---|---|---|
+| 書体の欄 | 番号だけを持ち、使う所が置き場から引く | 公開の `create_text_format` ほかの引数が増え、渡し忘れが見た目の違いでしか出ない |
+| 普通のバルーンの探す場所 | `ResolvedBalloonText` に載せる | 毎フレームの比較に欄が増える。同じフォルダの読み直しでは値が同じなので、違いに気付けない |
+| 同上 | 起動の `wire_runtime` で渡す | 装着だけを通すテストに届かない。箱の束と入口が分かれる |
+| 置き場の中身 | 1 つの置き場を空にして使い回す | 片付け前の描き手が、新しい探す場所を引いてしまう |
+| 読み込み器 | プロセスに 1 つ | 複製した中身がいつ放されるかが文書に無い。置き場ごとなら、置き場と一緒に終わる |
+| 装置の作り直し | 工場ごとに組み直す（6 章の 8 の安全側） | ファイルの中身をもう 1 部持つことになる。測って要ると分かれば足す（`design.md` の M4） |
+| 太さの読み方 | フォント集の 0 番の家族の 0 番の書体から読む（3.2） | DirectWrite が作る太字や斜体が、家族の列に混ざりうる |
+
+### 設計の確認の結果
+
+- 要件の番号 49 個が、すべて対応の表にある。
+- 骨組みを変える未確認の事は無い。読む時間（10 章の 7）は、長くても読む段を別のスレッドへ移すだけで済む形にした。
