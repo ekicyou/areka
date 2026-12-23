@@ -167,8 +167,8 @@ crates/areka-ghost/tests/ghost/
 └── sstp_query_test.rs         # 本番と同じつなぎで 1 往復
 doc/ssp-mcp/query-shiori-probe/
 ├── main.lua                   # pasta の台本（自作・約 30 行）
-├── mcp_probe.dic              # YAYA の辞書（自作）
-├── dic_mcp_probe.txt          # 里々の辞書（自作）
+├── mcp-probe.dic              # YAYA の辞書（自作）
+├── dic-mcp-probe.txt          # 里々の辞書（自作）
 └── mcp-probe.txt              # 華和梨の辞書（自作・文字コードは Shift_JIS）
 ```
 
@@ -649,8 +649,8 @@ pub fn render(status: i32, headers: &[(String, String)], is_error: bool, script:
 | SHIORI | 元の書庫（`vendors/sample_ghost/`） | 話し方 | 自作の台本を置く所（写しの `ghost\master\` の下） |
 |---|---|---|---|
 | pasta | `emo2.nar` | SHIORI/3.0 | `scripts\main.lua`（emo2 は持たないので上書きにならない） |
-| YAYA | `claudia.nar`（全体が Unlicense） | SHIORI/3.0 | `dic\normal\mcp_probe.dic`（`yaya.txt` の `dicdir, dic/normal` が読む） |
-| 里々 | `R_POST_and_KOMAINU.nar` | SHIORI/3.0 | `dic_mcp_probe.txt` |
+| YAYA | `claudia.nar`（全体が Unlicense） | SHIORI/3.0 | `dic\normal\mcp-probe.dic`（`yaya.txt` の `dicdir, dic/normal` が読む） |
+| 里々 | `R_POST_and_KOMAINU.nar` | SHIORI/3.0 | `dic-mcp-probe.txt` |
 | 華和梨 7.4 | `dot_sakura.nar` | SHIORI/2.x | `mcp-probe.txt`。写しの `kawari.ini` に `dict : mcp-probe.txt` を 1 行足す |
 
 - pasta は、要求の見出しを読む `act.req.dic`（`pasta:lua/shiori-events:reg`）と、204 と 200 の両方に見出しを足す `RES.no_content(dic)`・`RES.ok(value, dic)`（`pasta:lua/shiori-events:res`）が文書に在るので、期待どおりに動く見込みが最も高い。**要件 7.4 の 2 つは pasta で必ず満たす。**
@@ -659,7 +659,7 @@ pub fn render(status: i32, headers: &[(String, String)], is_error: bool, script:
 - 華和梨は、文書（`kawari:shiori/system-entries`）が書くのが Phase 8 で、検体は 7.4 である。7.4 が任意の見出しを読めるか・返せるかは**分かっていない**。SHIORI/2.x の実機での往復（要件 2.5）を見られる検体はこれだけなので、必ず試す。
 - 里々・YAYA・華和梨が答えられなくても、areka の送った要求と受けた応答に誤りが無ければ、この spec の不合格にはしない。「この SHIORI は返せない」という結果を表に書く。areka の側の誤りなら直す。
 
-**置き方**: 書庫を `target\` の下へ展開した写しに、自作のファイルを足す。リポジトリに置くのは自作のファイルだけで、権利はリポジトリと同じ MIT とする。改変したゴーストはコミットせず、配らない。
+**置き方**: 書庫を `target\` の下へ展開した写しに、自作のファイルを足す。`doc/` の下の名前は小文字・数字・`-`・`.` だけにする（`log-capture-kit` の `doc_tree_guard_test` が見張る）。SHIORI がその名前で読まないときは、写しに置くときだけ名前を変える。リポジトリに置くのは自作のファイルだけで、権利はリポジトリと同じ MIT とする。改変したゴーストはコミットせず、配らない。
 
 pasta の台本（ほかの 3 つも、同じ 3 つのイベントに同じ見出しで答える。エラー応答を作る手段が無い SHIORI では `OnMcpProbeError` を省き、省いたと記録する）:
 
