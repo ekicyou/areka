@@ -686,7 +686,8 @@ IDWriteTextLayout::{…今の一覧…, SetFontCollection, GetFontCollection}
 
 - `emo-text-color-glyph-reuse` は、設計が先に `main` へ入った。その決めに従い、場所の絵を捨てる時機（装置の替わり・actor を忘れる・箱の定義の入れ替え）は増やさない。鍵は書体の COM の物そのものなので、同じ名前の別のフォントと取り違えない。ただし、色つきの字形を持つ同梱フォントを使った後にバルーンを切り替えると、その絵の覚えが上限で追い出されるまで、前のフォントのメモリが残る。
 - その spec と重なるファイルは `actor.rs`・`actor_decoration.rs`・`actor_present.rs`・`lib.rs` である。`build_actor_render` の引数は両方が触るので、後に入る方が合わせる。
-- `text-typesetting`・`text-ruby`・`balloon-markers`・`balloon-inline-image` は、2026-12-23 の時点で設計が無い。この設計が先に `main` へ入れば、「書体が自分のフォント集を持つ（`FontFace::file`）」と「`try_create_format` の引数は増やさない」に従ってもらう。
+- `balloon-inline-image` も、設計が先に `main` へ入った（2026-12-23）。画像を探す場所は `talk_path::resolve_in` と台本の付帯情報で決め、フォントの探し方とは交わらない。`FontFace`・`FontCatalog`・`try_create_format` にも触らないので、従って直す所は無い。同じファイルは `areka-emo-text.txt`・`bindings.rs`・`lib.rs`・`actor_present.rs` など（足す行が別）で、後に実装する方が合わせる。
+- `text-typesetting`・`text-ruby`・`balloon-markers` は、2026-12-23 の時点で設計が無い。この設計が先に `main` へ入れば、「書体が自分のフォント集を持つ（`FontFace::file`）」と「`try_create_format` の引数は増やさない」に従ってもらう。
 
 ## 設計の話し合いで決めたこと
 
