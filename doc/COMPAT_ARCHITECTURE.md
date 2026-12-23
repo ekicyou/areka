@@ -1014,6 +1014,19 @@ ukadoc は SHIORI/3.0 の要求と応答だけを書き、SHIORI/2.x の要求�
 - 根拠の場所: `crates/areka-shiori-client/src/shiori2.rs`（`version_probe_request`・`decide_version`・組み替えの表の 1 か所 `route`・`build_request`・`parse_response`）。判定は兄弟の `shiori2_tests.rs`。
 - 出典 spec: `shiori2-protocol`（要件 1.4・2.1・3.7・4.7・6.4・8.1）。
 
+### パラレルの印 `\![parallel]`・`\![parallel,1]`・`\![parallel,0]`（areka 独自・ukadoc に無い）
+
+ukadoc に、今のトークを止めずに台本を再生する書き方は無い（surfaces.txt の描画メソッド `parallelstart`・`parallelstop` は、アニメーションを同時に始める・止める物で、台本の書き方ではない）。areka は次の独自の印を持つ。印を書かない台本の再生・イベント・記録は変わらない。作者向けの説明と例は [parallel-script.md](parallel-script.md)。
+
+| 項目 | 決め | 根拠の場所 |
+|---|---|---|
+| 印の綴りと位置 | 台本の最初の文字からの `\![parallel]` で全部が、`\![parallel,1]` から `\![parallel,0]` までで区間が、主のトークと並んで進むパラレルの流れになる。閉じる印の無い区間は台本の終わりまで。先頭でない `\![parallel]`・入れ子の開く印・区間の外の閉じる印・`1` でも `0` でもない引数・`\![parallel]` の台本の中の区間の印は、その印だけを読み捨てて `warn!`（`parallel_mark_discarded`）を残す。名前に大文字や空白の入った綴り（`\![Parallel]`・`\![ parallel]`）は印でない | `crates/areka-talk/src/parallel.rs` の `is_parallel_script`・`crates/areka-sakura/src/parallel.rs` の `read_all` |
+| 書ける物と読み捨てる物 | スコープ・サーフェス・着せ替え・アニメーション・位置・重ね順・大きさ・透明度・切り抜き・音・待ち・`\e` だけを当てる。字・バルーン・選択肢・アンカー・`\-`・イベントを起こすタグ・切り替えなど、ほかは読み捨てて、1 つにつき 1 件の `warn!`（`parallel_tag_discarded`・字は 1 続きで 1 件）を残す。当てると決めたタグのうち働きがまだ無い物（`\i`・`\![anim,…]`・音・`\![play,…]` など）は、主のトークに書いたときと同じで何も起きない。areka がまだ読まないタグ（`\x` など）も何も起きず、`warn!` は主のトークと同じ `raw_ignored` になる | `crates/areka-sakura/src/parallel.rs` の `APPLIED_COMMANDS`・`read_in_flow` |
+| 当てる順 | 時刻の早い順。同じ時刻は主のトークが先、流れどうしは先に始まった流れが先。区間の頭のタグは、開く印より前のタグの後、閉じる印より後ろのタグの前に当てる。同じサーフェスや着せ替えを複数の流れが書いても、どちらも当て、後から当てた方が残る | `crates/areka-sakura/src/playback.rs` の `advance`・`pick`・`start_section` |
+| 終わり方と止まる時 | 流れは末尾か `\e` で終わる。主のトークの終わり・置き換え・利用者の中断・選択肢の待ち、シェルとバルーンの切り替えと読み直しでは止まらない。ゴーストの終了・切り替え・読み直しと SHIORI の読み直しで、ゴーストを降ろす時に全部止まり、残りのタグは当てない。別れの挨拶の間は続く。もう当てた結果は戻さない | `crates/areka-sakura/src/playback.rs` の `stop_parallel`・`crates/areka-ghost/src/dispatcher.rs` の `on_close` |
+| SHIORI へ知らせないこと | 流れの始まりと終わりでイベントを送らず、`Status` に `talking` を立てず、`OnTranslate`・`OnOtherGhostTalk` も送らない。返事が `\![parallel]` の台本なら、台本が返ったと数えて続きの段のイベントを送らず、主のトークは台本が返らなかったときと同じに進める。`Tag` つきで頼まれた台本だけは、流れの終わりに `OnHostComplete` を送る | `crates/areka-kanade/src/schedule/parallel.rs` の `split_reply`・`start_and_unload`・`crates/areka-kanade/src/schedule/host_complete.rs` |
+| SSP での読まれ方 | 3 つの印を知らない命令として読み飛ばし、残りを普通のトークとして再生する。区間の中の字も出て、字の無い `\![parallel]` の台本でも前の台詞が消える | SSP の測り（2026-12-22・`sakurascript` で 3 本）。測った台本と見え方は [parallel-script.md](parallel-script.md) の 10 章 |
+
 ### areka 裁量の性能目標（正典は負荷に沈黙）
 
 ukadoc はベースウェアが消費してよい計算資源について何も定めていない。areka は次を裁量で定め、性能に関する判断の唯一の拠り所とする。

@@ -343,3 +343,42 @@ fn reported_points_are_what_the_compile_step_drops() {
         }
     }
 }
+
+// ---- 作者向けの説明 ----
+
+/// 作者向けの説明の例の表（1 列目が「台本」・2 列目が「読み捨てる所」）の台本では、書いてある所だけが
+/// 診断になる。サーフェスの番号は例なので、シェルに在るかは診ない。
+#[test]
+fn guide_examples_drop_only_what_the_guide_says() {
+    const GUIDE: &str = include_str!("../../../../doc/parallel-script.md");
+    let quoted = |cell: &str| -> Vec<String> {
+        let spans = cell.split('`').skip(1).step_by(2);
+        spans.map(str::to_string).collect()
+    };
+    let mut in_table = false;
+    let mut tables = 0;
+    for line in GUIDE.lines() {
+        let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+        match cells[..] {
+            ["", "台本", "読み捨てる所", ..] => {
+                in_table = true;
+                tables += 1;
+            }
+            ["", script, dropped, ..] if in_table && !script.starts_with("---") => {
+                let [script] = quoted(script).try_into().expect("例の台本は 1 つ");
+                let want = quoted(dropped);
+                assert_eq!(want.is_empty(), dropped == "なし", "{line}");
+                let got = check_with(&script, None);
+                let texts: Vec<_> = got.iter().map(|d| d.text.clone()).collect();
+                assert_eq!(texts, want, "{script}");
+                assert!(
+                    got.iter().all(|d| d.message.contains("parallel")),
+                    "{got:?}"
+                );
+            }
+            [_, _, ..] => {}
+            _ => in_table = false,
+        }
+    }
+    assert_eq!(tables, 5, "見出しの綴りが違う表は確かめられない");
+}
