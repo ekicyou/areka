@@ -321,3 +321,57 @@ Windows が要るもの:
 3. タブレットモードを Windows 10 と 11 で決める公開の方法。
 4. `(名前)` が数字だけのとき、今の解読は番号（`ByIndex`）にする（`crates/areka-sylphya/src/key.rs` の `parse_seg`）。前ゼロの付いた名前（`007`）は元の綴りが失われる。
 5. 日本の祝日の計算（移動する祝日・春分と秋分・振替休日・国民の休日）と、照合に使う公表の一覧の置き方。
+
+## 10. 設計の段の調べ（2026-12-23）
+
+実物は本ブランチ `48173bb`、隣の spec は `origin/main` の `e563434` で見た（`os-state-events`・`desktop-change-events`・`minute-hour-events` は `brief.md` だけ）。種別は「今の仕組みへの拡張＋外の API が多い」なので、外の API は全部の項目を調べ、今のコードは結線の所を読んだ。読んで使ったスキルは `kiro-spec-design`・`japanese-writing`・`kiro-wave` の `docs-only.md`。
+
+### 10.1 今のコードで分かったこと
+
+| 分かったこと | 根拠 | 設計への効き目 |
+|---|---|---|
+| 本番の実行系は、通常・簡易・切替・読み直し・2 体目以降の全部が `boot_with_gate` で起きる。呼び手は 2 か所だけ | `runtime_boot.rs` の `boot_runtime`・`ghost_session.rs` の `boot_ghost` | 起動の入口に関数を 1 つ渡せば、1.9 と 1.10 が同じ仕組みで満たせる |
+| `boot_wired` は、読み口を作ってから SHIORI のスレッド・kanade の順に起こす。引数は 7 つ | `crates/areka-ghost/src/runtime.rs` | 読み口を作った直後が登録の場所。引数は束にする |
+| `spawn_actor` はスレッドを起こせないと panic する | `crates/areka-actor/src/spawn.rs` の `spawn_named` | 動いている途中に起こす列には使わない |
+| `wintf::executor` が見えない最上位の窓とメッセージループを出している | `crates/wintf-winmsg-executor/src/util/window.rs` の `WindowType::TopLevel` | 依存を足さずに知らせの窓を作れる |
+| 値なしの `debug!` は、聞かれた名前をそのまま書く。読めない名前は `warn!` で書く | `crates/areka-sylphya/src/reader.rs` の `resolve_dotted`・`resolve_dotted_str` | アダプタ名が記録に残るので、括弧の中を伏せる（11.9） |
+| SHIORI へ送る中身を丸ごと書く記録は trace だけ | `crates/areka-kanade/src/actor.rs` の `shiori_request` | 変えない。設計の問い 6 |
+
+### 10.2 API
+
+- 使う名前の262 個を `windows-bindgen` 0.103.1・`windows-default` 0.102.1 で 1 つずつ作り、在るかを確かめた。結果は設計の「API の名前の確かめ」。
+- **知らせの窓**: message-only の窓は一斉の知らせを受けない（`winmsg/window-features`）。`WM_WTSSESSION_CHANGE` は登録した窓にだけ届く（`WTSRegisterSessionNotification`）。モニターの電源は、対話の画面のアプリなら `GUID_SESSION_DISPLAY_STATUS` を使うよう文書が勧める（`Power/power-setting-guids`）。値は 0＝消灯・1＝点灯・2＝減光。
+- **ごみ箱**: `SHQueryRecycleBinW` は道に `NULL` を渡すと全ドライブの合計を返す。`SHChangeNotifyRegister` は、短い間の知らせを 1 つにまとめることがある。
+- **壁紙**: `GetWallpaper` は、単色なら空の文字列。モニターごとに違う・スライドショーのときに `NULL` を渡すと空になるので、モニターを名指しして読む。`GetMonitorRECT` は画面の座標を返し、外れているモニターには `S_FALSE` を返す。
+- **タブレットモード**: Windows 11 では無くなった（`UIViewSettings.UserInteractionMode` の文書）。文書は変換できる PC の状態を見るよう案内する。`SM_CONVERTIBLESLATEMODE` は 0 がタブレットの形で、「据え置きの PC には当たらない」とも書くので、`GetAutoRotationState` で確かめる条件を足した。
+- **IP Helper の知らせ**: 呼び戻しの中から `CancelMibChangeNotify2` を呼ぶと止まる（文書で確認）。外すのは知らせのスレッドでする。
+- **RAS**: `RasConnectionNotificationW` は合図の取っ手を要る。待つ仕事が 1 つ増えるので使わず、IP の口の変化で気づく形にした。
+
+### 10.3 祝日の計算の確かめ
+
+春分・秋分の式、振替休日、国民の休日を Python で書き、公開の `holiday-jp/holiday_jp` の `holidays.yml`（GitHub）と 2022〜2050 年を比べた。29 年の全部で日付が同じだった。名前の違いは振替休日の書き方だけ（あちらは「元日 振替休日」のように書く）。「休日」になるのは 2026・2032・2037・2043・2049 年の 9 月の 1 日ずつ。
+
+内閣府の `www8.cao.go.jp`・国立天文台の `eco.mtk.nao.ac.jp` は、この環境のプロキシが 403 で断った。要件 15.7 の照合に使う一覧は、実装の段に Windows の机で取る。`holidays.yml` は内閣府の一覧の代わりにしない。
+
+### 10.4 比べた案
+
+| 論点 | 採った案 | 採らなかった案と理由 |
+|---|---|---|
+| OS の口 | すぐ終わるもの・遅れうるものの 2 つの trait | 1 つの trait は、読み手から遅れうる問い合わせを呼べてしまう。関数の束は、30 近い欄を並べることになる |
+| 遅い問い合わせ | 種類ごとの列を 1 つの部品で作る | 1 本のスレッドで順に測る案は、返らないドライブがほかのドライブまで止める（10.5 に合わない）。毎回スレッドを起こす案は、5 秒ごとに WinRT の支度をやり直す |
+| 知らせを受ける所 | 専用のスレッドの見えない最上位の窓 | ゴーストの窓の手続き（`os-state-events` の brief の案）は、窓の無い間に届かず、窓の数だけ重なり、World の借用と競う |
+| 登録の時点 | 起動の入口へ関数を渡す | `rewire_runtime_consumers` での登録は、最初のやりとりに間に合う保証が無い |
+| 番人を通すか | 通す（変えない） | 要件 14.1 が求めていない。鍵の表は隣の spec も触る |
+| 外へ出る回線の決め方 | 経路表 | WinRT のプロファイルのアダプタは、VPN のときに何を返すかを文書で決められない |
+| 数字だけのアダプタ名 | `key.rs` を、この道だけ名前として読むよう直す | 限りとして登記する案は、20.3 の「数字だけのときも引ける」に合わない |
+
+### 10.5 まとめて見て決めたこと
+
+- **ひとつにした所**: 応答しないドライブ・ごみ箱の頼みのまとめ・壁紙・ネットワークは、どれも「重ねずに 1 本ずつ・頼みはまとめる・返らなくても外を止めない」という同じ問題なので、`QueryLane` 1 つで持つ。古さの決まりも `Slot` 1 つで持つ。
+- **今ある物を使う所**: 命令の判定は標準の `is_x86_feature_detected!`、窓は `wintf::executor`、CPU の記録は `thread_registry`、モニターの芯は `os_monitor_of_rect` の中身。祝日の外部クレートは入れない（1 つの関数で済み、依存の席を使わない）。
+- **作らないもの**: 後の spec のための知らせの配り先・汎用の「定期の仕事」の仕組み・祝日表の読み込み。
+
+### 10.6 危ない所
+
+- 測る前の設計なので、M1〜M20 の仮の答えが外れうる。どれも `os/` か `value/` の中の直しで済むように分けた。要件の文に戻るのは M7（ドライブの種類の読みが遅れる）と M8（眠っているディスクを起こす）だけ。
+- 約 36 タスクで、`roadmap.md` の上限「1 spec 30 タスク」を超える。
