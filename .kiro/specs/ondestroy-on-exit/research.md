@@ -277,3 +277,59 @@ b1 の値を session で運ぶ道は 2 つある。
 - **固まった SHIORI を待つ実際の長さ**（5 章の `SMTO_ABORTIFHUNG`）。
 - **本物のゴースト**（emo2・里々・YAYA・華和梨）が `OnDestroy` の後に unload できるか、2 体で 3 秒に収まるか。
 - 外の依存を足す必要は無いので、ライブラリの調査はしていない。
+
+## 11. 設計の段で確かめたことと決めたこと（2026-12-23）
+
+- 探索の種類: 既存の仕組みへの拡張（light）。1〜10 章の調べを `0f1b43b` のコードで読み直し、足りない所だけを調べた。
+- 使ったスキル: `kiro-spec-design`（設計の手順と点検）、`japanese-writing`（文の書き方）。
+
+### 11.1 読み直して分かったこと
+
+- **`execute_batch` が受け取る `state` は `step` を終えた後の状態**である（`kanade/actor.rs` の `drive_translating`）。降ろす一括なら相は `Unloading` なので、終了の `OnDestroy` と読み直しの `OnDestroy(reload)`（相は `Steady`）を相で見分けられる。
+- **`State::change` は受理した切り替えだけを持つ**。保留の間と、断った・取りやめた後は空である。`\![reload,shiori]` は `raise_event` が偽なので、受理と降ろす一括が同じ `step` で決まる。`State::change` に「送ってある」が残ったまま、別の理由で降ろす道は無い。
+- **`State::helper_gone` が立ったまま会話が続く道が 1 つある**。選択肢のイベントが手伝いの死で失敗すると、殻が旗を立てるが、`step` は返事なしとして会話を続ける。死の知らせ `ShioriDown` を読む前に終了が来ると、4.1 の A2 だけでは `OnDestroy` を送る。旗も見れば要件 6.5 を満たす。
+- **更新の後の読み直しと上書きインストールは `request_ghost_switch` を通る**（`crates/areka/src/update/desk.rs`・`crates/areka/src/install/overwrite.rs`）。`accept_switch` の本番の呼び手は 2 つのままで、どちらの道も値を渡す所は 1 か所で済む。
+- **読めない返事の警告 `other_ghost_notify_unreadable`** を読むのは `areka-shiori-client` のテスト 2 か所だけで、`doc/` と steering には出てこない。
+- **`OnOtherGhostClosed` が先になる席がある**。kanade の通知と結線していない席を閉じるときは、`take_down_seat` が周りへ知らせた後に強制の終了を送る（`session/seat_closing.rs` の `close_unwired`）。この spec の前から同じ順なので変えず、§8 に書く。
+
+### 11.2 網羅台帳の直しを写しで試した結果
+
+リポジトリの写しで `OnDestroy` の状態を `implemented` に変え、Linux で `ukadoc-survey` を走らせた。リポジトリのファイルは変えていない。
+
+| 段 | 整合のテスト（105 本） |
+|---|---|
+| 状態だけを変えた | 17 本が失敗（報告が古い・`briefing.md` の数が違う） |
+| `report` と `report-summary` で報告を作り直した | 3 本が失敗（`briefing.md` の `[[barrier]]`） |
+| `briefing.md` の `list_shiori_event` を `implemented` 76・`absent` 210 にした | 全部成功 |
+
+- ソースの URL は今の `events.rs` の 1 件で足りた。
+- 単体テストの 6 本（`io::snapshot`）は、Windows のパスの区切りを前提にしているので Linux では落ちる。この変更とは関係が無い。
+- 6.3 節に書いていなかった直す所が 3 つ分かった（`report/shiori.md`・`report/summary.md`・`briefing.md`）。
+
+### 11.3 統合の見直し（design-synthesis）
+
+- **まとめたこと**: 降ろす 8 か所を「原因を渡して降ろす相へ移る」1 つの働きと見て、入口を 1 つにした。`OnDestroy` を送るかは、その中の判断になる。
+- **作らずに使うもの**: NOTIFY の組み立ては `events::raise`、状態の読みは `notify_reading_status_with_headers`、エラー応答の警告は `round_trip_folding` を使う。新しい口と外の依存は無い。
+- **削ったもの**: 返事を待つ相、`OnDestroy` だけの期限、`SwitchRequest` の欄、行動の型の印、`Action::ShioriUnload` をソースの文字列で探す検査。どれも要件に要らない。
+
+### 11.4 決めたこと（9 章への答え）
+
+| 9 章 | 決め | 理由 |
+|---|---|---|
+| 1 | A2。`unloading::enter` と全部の道のテスト | 原因の値が増えたときコンパイルで気づく |
+| 2 | b1。`ChangeRequest::on_destroy: DestroyNotice` を `accept_switch` の引数で運ぶ。読むのは `enter`（`State::change` から） | 読む所を降ろす入口に集めると、8 か所の呼び方が揃う |
+| 3 | c1。`EventId::Static("OnDestroy")` で状態を読む。読み直しの `OnDestroy(reload)` も同じ腕を通す | Reference で分けると分かれ目が増える。Reference と時点は変わらない |
+| 3 の付け足し | 警告の名前を `notify_reply_unreadable` に変える | 今の名前は他のゴーストだけを指す |
+| 4 | d1。`on_destroy_failed`（`warn!`）を、`Unloading` の一括の中だけで出す | 読み直しの失敗は `shiori_failed` が残るので、重ねない |
+| 5 | e1。`on_destroy_notify` | 席の記録 `seat_shiori_cut` は段の語しか持たない |
+| 6・7・9 | 要件の「決めたこと」の 1・5・9 のとおり受け入れる | 開発者の承認済み |
+| 8 | 要件 6.5 は条件つきになった。加えて `helper_gone` を見る | 11.1 の 3 つ目 |
+| 10 | 足場に既定の答えを足し、回数はテストで見る | `OnTranslate` の既定と同じ形 |
+| 11 | `events_destroy.rs` | `events.rs` は 1,000 行ちょうど |
+| 12 | §8 の 342・345・551 に加え、569・330・355・368 も直す | 569 は席ごとに送る NOTIFY を並べている。330・355・368 は「何も送らず降ろす」と読める |
+
+### 11.5 残るリスク
+
+- 他のクレートの期待値の一覧（6.2 節）は読んで見つけたものである。Windows で走らせるまで確定しない。
+- SSP の並びが「unload の直前」でなければ、入口の形から変わる。測ることを先頭のタスクに置き、違えば止めて報告する。
+- 新しく降ろす道を足す人が `Action::ShioriUnload` を直に書くと、`OnDestroy` を送り忘れる。設計の再確認の条件に書いた。
