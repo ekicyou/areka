@@ -238,3 +238,19 @@ S3 の O は、世界の (0, 0)（根の持ち主の左上＝外形の左上）�
 - [Blend effect](https://learn.microsoft.com/en-us/windows/win32/direct2d/blend)（検索の抜粋だけ）
 - [D2DGetScenePosition](https://learn.microsoft.com/en-us/windows/win32/direct2d/d2dgetsceneposition)（検索の抜粋だけ。変換との関係は抜粋に無い）
 - `completed/draw-methods-blend/`・`completed/element-transform-draw/`・`surface-overflow-draw/`・`composite-shell/`（どれも `.kiro/specs/` の下）
+
+## 13. 設計の段で決めたこと（2026-12-23）
+
+調べ方は、今の作りへの継ぎ足しとしての軽い調べ（コードの読みと公開文書の検索）である。使ったスキルは `kiro-spec-design` と `japanese-writing`。WARP は動かしていない。
+
+- **描き方**: 案 B ＋ S3 を推しとし、外れたときは案 B' にする。両方を最初の試しで一度に測る。どちらでも、触るファイル・関数の名前・テストは同じである。
+- **§6 の S3 の直し 1（丸め）**: 四捨五入をやめ、`floor(平行移動 + 1/256)` にする。0.5 ちょうどの値は、四捨五入だと 1 枚の左上が整数だけ動いたときに原点が同じだけ動かないことがある。
+- **§6 の S3 の直し 2（例外）**: 自動で上げた描画面（`TreeFrame::Segment`）では、根の変換が恒等でも世界の (0, 0) が外形の左上にならない。`SOURCE_OVER` でない件を含む部分木は上げない決まり（`promotion_shape.rs` の `NonSourceOver`）なので、今は当たらない。
+- **§5 の案 B' の直し**: 「描き先の (0, 0) から始まる作業用の絵を恒等で描く」形は、1 枚の左上が動くと点も動くので 1.5 を満たさない。原点から 1,024 画素ごとの格子に分け、格子の左上から始まる絵を整数の平行移動で置く形に替えた。O より左や上に在る絵も扱える。
+- **まとめを閉じる所**: `draw_group` が親の `root` を `draw_image` へ渡す。中の点は中の `root`、閉じる点は親の `root` で数える。
+- **`BlendAtop(DISSOLVE)`**: 触らない（§11 の 8）。
+- **列を作れないとき**: 今の描き方で描き、1 度だけ `error!` を残す（§11 の 9）。
+- **テストの検体**: 1 枚の左上が動くテストには、2 倍の絵も入れる。等倍の絵だけだと、今の描き方でも緑になりうる。
+- **余白つきの点のテスト**: 後に着地した側が足す（§11 の 10）。
+- **公開文書**: 命令の列が `DrawImage` と効果の入力に使えることと、列が絵を参照で持つことは、[ID2D1CommandList](https://learn.microsoft.com/windows/win32/api/d2d1_1/nn-d2d1_1-id2d1commandlist) の検索の抜粋で読めた。`BlendImage` に渡した列の座標の扱いは見つからなかった。
+- **部品の見直し**: 新しい型は足さない。関数 2 つと、`GroupWork` の控え 1 つで足りる。
