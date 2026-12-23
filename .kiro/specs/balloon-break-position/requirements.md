@@ -1,0 +1,135 @@
+# Requirements Document
+
+## Project Description (Input)
+**誰が困っているか**: 利用者に話を止められた後で、続きを話す・言い直す台詞を書きたいゴーストの作者。
+
+**今の状況**: 利用者がバルーンを左ダブルクリックして話を止めると、areka は `OnBalloonBreak` を SHIORI へ送る。ukadoc は Reference2 を「中断位置」（スクリプト先頭からの文字数）と定めるが、areka は空で送る（完了 `areka-P0-balloon-lifecycle-events` の縮退）。そのため、作者は話がどこで止まったかを知れない。
+
+例: `\s[2]あいうえお` の「あ」まで出たところで止めると、正典では Reference2 が `6` になる。areka では空になる。
+
+**何を変えるか**: `OnBalloonBreak` の Reference2 に、正典の数え方の中断位置を入れる。`OnBalloonBreak` を送る場面と、ほかの Reference は変えない。
+
+## Introduction
+
+本 spec は、`OnBalloonBreak` の Reference2 の縮退をなくす。話が止まったときに、台本のどこまで再生が進んでいたかを、台本の先頭からの文字数で SHIORI へ渡す。
+
+### 正典の文と、そこから決めたこと
+
+[`OnBalloonBreak`](https://ukatech.shillest.net/ukadoc-spec/list_shiori_event.html#OnBalloonBreak) の Reference2（原文のまま）:
+
+> 中断位置。スクリプト先頭からの文字数で表現。文字数はさくらスクリプトのタグも含めたもの。
+> 例）\s[2]あいうえお の「あ」までで中断された場合、6
+
+`\s[2]` の 5 文字と「あ」の 1 文字で 6 になる。ここから次の 2 つが決まる。
+
+- 位置は、最後に出た字を含む文字数である。ひと続きの台詞の途中でも、字ごとに変わる。
+- バイト数では数えない（UTF-8 のバイト数なら 8 になる）。
+
+ukadoc に書いていないことは areka の決めで補い、【areka の決め】と印を付ける。印の付いた決めは仮で、要件の議論で確かめる（末尾の「確かめたいこと」）。SSP での動きは測っていない。
+
+### この文書で使う語
+
+- **中断位置**: Reference2 に入れる数。数え方は要件 1〜3 で決める。
+- **止めた台本**: 利用者が止めた話の台本。`OnBalloonBreak` の Reference0 に入る文字列と同じで、環境変数の置き換えと `OnTranslate` を済ませている。
+- **達した**: 字は、その字が出始める時刻になったこと。タグは、そのタグが働く時刻になったこと。どちらも、中断の前に再生が最後に進んだ時点（再生は 50 ミリ秒ごとに進む）で判断する。
+
+### 中断位置の例
+
+| 止めた台本 | 止めたとき | 中断位置 | 要件 |
+|---|---|---|---|
+| `\s[2]あいうえお` | 「あ」まで出た | 6 | 1.2 |
+| `𠮷野` | 「𠮷」まで出た | 1 | 1.3 |
+| `あ\w9い` | `\w9` で待っている | 4 | 2.2 |
+| `\q[はい,OnYes]\e` | 選択肢を待っている | 12 | 2.3 |
+| `%usernameさん` | 利用者の名前の 1 字目が出た | 9 | 3.1 |
+| `\_u[0x3042]い` | `\_u` の字（あ）まで出た | 11 | 3.2 |
+| `\s[2]あいうえお` | 再生が 1 度も進んでいない | 0 | 2.4 |
+
+## Boundary Context
+
+- **In scope**:
+  - 中断位置の数え方と、`OnBalloonBreak` の Reference2 に入れること。
+  - 中断位置の記録（ログ）と、位置が分からないときの扱い。
+  - 縮退の記録を外すこと（網羅の台帳・`doc/COMPAT_ARCHITECTURE.md` §8）。
+- **Out of scope**:
+  - `OnBalloonBreak` を送る場面と、Reference0・Reference1。
+  - `OnBalloonClose`・`OnBalloonTimeout`。
+  - 中断の操作と受理の決まり（完了 `areka-P0-balloon-break`）。
+  - 中断位置をほかのイベントや MCP の返事で使うこと。
+  - 止めた位置から話を再開する機能。続きを話すかどうかはゴーストの辞書が決める。
+- **Adjacent expectations**:
+  - `areka-P0-balloon-lifecycle-events`（完了）: `OnBalloonBreak` を送る場面と Reference0 の決まりをそのまま使う。
+  - `balloon-append-tags`（完了）: 追記の台本（`\C`）の後の Reference0 は、最後に始まった台本である。中断位置も同じ台本の中で数える。
+  - `mcp-strict-errors`（完了）: 誤りの位置を Unicode の文字の数で示す。中断位置も同じ単位で数える。
+  - `parallel-visual-script`（開発中）: 中断位置は主の台本だけで数え、パラレルの台本の進み具合を含めない。
+  - 台本のタグを足す spec（`range-choice-tag`・`sakura-time-directives` など）: 足したタグにも要件 1〜3 の数え方を当てはめる。
+
+## Requirements
+
+### Requirement 1: 中断位置を渡す
+**Objective:** As a ゴーストの作者, I want 話が止まった位置を `OnBalloonBreak` で受け取れること, so that 止められた箇所に合わせて、続きや言い直しの台詞を書ける
+
+#### Acceptance Criteria
+1. When 利用者の中断で `OnBalloonBreak` を送るとき, the areka shall Reference2 に中断位置を 10 進の整数で入れる。
+2. When 台詞の途中で話が止まったとき, the areka shall 止めた台本の先頭から、最後に達した字の終わりまでの文字数を中断位置とする。タグの綴り（`\`・名前・角括弧・引数）も数える。
+3. The areka shall 文字数を Unicode の文字（スカラー値）の数で数える。【areka の決め】
+4. When 2 つ以上の Unicode の文字を組み合わせた 1 字（結合文字や絵文字の組み合わせ）に達したとき, the areka shall その字を作る文字を全部数える。【areka の決め】
+5. The areka shall 中断位置を、同じ `OnBalloonBreak` の Reference0 の文字列の中で数える。
+6. When 追記の台本（`\C` で始まる台本）の再生を利用者が止めたとき, the areka shall 追記の台本の先頭から数え、前の台本の文字数を足さない。【areka の決め】
+
+### Requirement 2: タグと待ちの数え方
+**Objective:** As a ゴーストの作者, I want 待ちや選択肢の間に止められたときも位置の決まりがはっきりしていること, so that 位置から残りの台本を切り出しても、済んだタグをくり返さない
+
+#### Acceptance Criteria
+1. When 再生がタグに達した後で話が止まったとき, the areka shall そのタグの終わりまでを中断位置に含める。文字を出さないタグ（表情・改行・話者など）も同じに扱う。【areka の決め】
+2. While 待ちのタグ（`\w`・`\_w` など）か、終わりを待つ命令の途中にある間, when 利用者が話を止めたとき, the areka shall そのタグの終わりまでを中断位置に含める。【areka の決め】
+3. While 選択肢の待ちの間, when 利用者が話を止めたとき, the areka shall 最後に達した字かタグの終わりを中断位置とし、台本の終わりの `\e`・`\-` を含めない。【areka の決め】
+4. If 再生が 1 度も進まないうちに話が止まったとき, then the areka shall 中断位置を `0` とする。
+5. When 再生で何も起きないタグ（知らないタグ・読めない文字の番号・`\*` など）が台本にあるとき, the areka shall それより後ろの字かタグに達したときに初めて、そのタグの綴りを中断位置に含める。【areka の決め】
+
+### Requirement 3: 台本の綴りと出る字が違うところの数え方
+**Objective:** As a ゴーストの作者, I want 利用者の名前などに置き換わる語を使っても、Reference0 と Reference2 が食い違わないこと, so that 名前の長さによらず同じ辞書で位置を扱える
+
+#### Acceptance Criteria
+1. When 止めた台本に残っている `%username` などの語が置き換わった字のうち、1 字目に達したとき, the areka shall その語の綴りの全部を中断位置に含め、置き換わった字の数は数えない。【areka の決め】
+2. When 文字の番号のタグ（`\_u[…]`・`\_m[…]`）の字に達したとき, the areka shall そのタグの綴りの全部を中断位置に含める。
+3. When `\\`・`\%` のように 2 文字の綴りで 1 字を出すところに達したとき, the areka shall 綴りの 2 文字を数える。
+4. When `%username` などの語が空の文字列に置き換わったとき, the areka shall その語を、文字を出さないタグ（要件 2.1）と同じに数える。【areka の決め】
+
+### Requirement 4: 記録と、位置が分からないとき
+**Objective:** As a 開発者, I want 渡した位置と渡せなかったことが記録に残ること, so that ゴーストの作者から「位置がおかしい」と言われたときに調べられる
+
+#### Acceptance Criteria
+1. When `OnBalloonBreak` を送ったとき, the areka shall 送ったことの記録に中断位置を含める。
+2. If 中断位置が分からないとき, then the areka shall Reference2 を空にして `OnBalloonBreak` を送り、位置が分からなかったことを警告として記録に残す。
+
+### Requirement 5: 変えない動き
+**Objective:** As a 利用者, I want 話の見え方と止め方が今までと同じであること, so that 位置を渡す変更で、今動いているゴーストの動きが変わらない
+
+#### Acceptance Criteria
+1. The areka shall 台本の再生（字・タグの順番と時刻）を、本 spec の前と同じにする。
+2. The areka shall `OnBalloonBreak` を送る場面・Reference0・Reference1 と、`OnBalloonClose`・`OnBalloonTimeout` を変えない。
+3. When 同じ台本を同じ時点で止めたとき, the areka shall 誤りを厳しく調べる台本（MCP の strict）でも普通の台本でも、同じ中断位置を渡す。
+4. The areka shall strict の台本の誤りの記録（内容・順番・位置）を変えない。
+
+### Requirement 6: テストと文書
+**Objective:** As a 開発者, I want 中断位置の決まりがテストと文書で確かめられること, so that 後からタグを足しても位置がずれたことに気付ける
+
+#### Acceptance Criteria
+1. The テスト shall 正典の例（`\s[2]あいうえお` の「あ」で `6`）と「中断位置の例」の表の全部の行を、実際の時間・画面・SHIORI に左右されない決定論テストで確かめる。
+2. The テスト shall 利用者の中断から `OnBalloonBreak` の Reference2 までの通しと、要件 4.2 の位置が分からないときの扱いを確かめる。
+3. When 実装が終わったとき, the 網羅の台帳 shall `OnBalloonBreak` の状態を `implemented` とし、Reference2 の縮退の説明を残さない。
+4. When 実装が終わったとき, the `doc/COMPAT_ARCHITECTURE.md` §8 shall `OnBalloonBreak` の行から縮退を外し、【areka の決め】の印の付いた決めと、SSP で測っていないことを載せる。
+
+## 確かめたいこと（OPEN QUESTIONS）
+
+どれも ukadoc に書いていない。本文は「仮の決め」で書いてある。
+
+| 番号 | 問い | 仮の決め | 要件 |
+|---|---|---|---|
+| 1 | 文字の単位は Unicode の文字か、UTF-16 の単位か（`𠮷` は前者で 1、後者で 2） | Unicode の文字。areka の台本の検査と strict の記録に合わせる | 1.3・1.4 |
+| 2 | 待ちのタグの途中で止めたとき、位置はタグの前か後か | 後。待ちはもう始まっている | 2.2 |
+| 3 | 字を出さないタグが働いた直後や、選択肢の待ちの間に止めたとき、そのタグを含めるか | 含める。`\e`・`\-` は含めない | 2.1・2.3 |
+| 4 | `%username` の置き換わった字の途中で止めたとき、語の前か後か | 1 字目が出たら語の全部を含める | 3.1・3.4 |
+| 5 | 再生で何も起きないタグを、いつ数えに入れるか | 後ろの字かタグに達したとき | 2.5 |
+| 6 | 追記の台本を止めたとき、前の台本の分も数えるか | 追記の台本だけで数える。Reference0 と揃える | 1.6 |
