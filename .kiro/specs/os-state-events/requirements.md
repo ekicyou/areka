@@ -112,7 +112,7 @@ SSP ヘルプ・里々・YAYA・pasta の文書を引いたが、`OnBatteryNotif
   - スリープ・ロック・消灯の間に台本の再生や時刻のイベントを止めること。
   - Windows の終了のときの扱い。今のまま変えない。
 - **Adjacent expectations**:
-  - `system-property-values`（設計済み・未実装）: OS の知らせを受ける所と、電池・モニター・セッション・スクリーンセーバーの値を読む所を持つ。本 spec はそれを使い、自分では作らない。このため**向こうの実装が先に要る**。`brief.md` の「窓の手続きで受ける」（ゴーストの窓で受ける案）は、向こうの設計「後の spec の使い方」に置き換わった。向こうが答える `system.power.*`・`system.monitor.power`・`system.session.state`・`system.screensaver.state` と、本 spec のイベントは食い違わない。
+  - `system-property-values`（設計済み・未実装）: OS の知らせを受ける所と、電池・モニター・セッション・スクリーンセーバーの値を読む所を持つ。本 spec はそれを使い、自分では作らない。このため**向こうの実装が先に要る**。`brief.md` の「窓の手続きで受ける」（ゴーストの窓で受ける案）は、向こうの設計「後の spec の使い方」に置き換わった。向こうが答える `system.power.*`・`system.monitor.power`・`system.session.state`・`system.screensaver.state` と、本 spec のイベントは食い違わない。スクリーンセーバーは、向こうの 5 秒ごとの測りと同じ時に調べる（5.1・5.2 の 6 秒と 8.5 の根拠）。
   - `key-press-event`（設計済み・未実装）: 送ってよいイベント名の表を、上限の 1,000 行に達している `events.rs` から別のファイルへ移す。本 spec は移った後の表に 14 の名前を足す。本 spec を先に実装するなら、同じ形で表を移す。どちらの場合も `events.rs` の行を増やさない。
   - `minute-hour-events`（`brief.md` だけ）: `brief.md` は先に要るとしていたが、理由は `events.rs` の行数だけだった。上の決めにより、働きのうえでは待たない。
   - `shiori-capability-notify`（設計済み・未実装）: 起動の `capability` を `OnInitialize` の直後に送る。本 spec の起動の `OnBatteryNotify` はその後に置き、ほかのイベントどうしの順を変えない。
@@ -133,10 +133,10 @@ SSP ヘルプ・里々・YAYA・pasta の文書を引いたが、`OnBatteryNotif
 3. When NOTIFY のイベントに SHIORI が台本を返した, the areka shall その台本を再生しない
 4. While 交代モードの間, the areka shall 隠れているゴーストへも同じイベントを送り、返った台本を交代モードの待ち行列の決まりで再生する
 5. While 隠れているゴーストの台本が順番待ちの間, the areka shall そのゴーストへ本書のイベントを送らず、送らなかったことを記録し、後から送り直さない
-6. While ゴーストが起動・終了・切り替えの途中（終了と切り替えの前に今の台詞の終わりを待つ間を含む）である, the areka shall そのゴーストへ本書のイベント（3.1 の起動の知らせを除く）を送らず、送らなかったことを記録し、後から送り直さない
+6. While ゴーストが起動・終了・切り替えの途中（終了と切り替えの前に今の台詞の終わりを待つ間を含む）である, the areka shall そのゴーストへ本書のイベント（3.1 の起動の知らせを除く）を送らず、送らなかったことを記録し、後から送り直さない。起動の途中に変わった電池の値も同じ扱いとする
 7. If 1 体のゴーストへ送れなかった, then the areka shall 残りのゴーストへの送りを続ける
 8. When OS が同じ状態を続けて知らせた, the areka shall 状態が変わった最初の 1 回だけイベントを送る
-9. When 本書のイベントを受けたゴーストが、対応する `system.*` の値を読んだ, the areka shall その変化を映した後の値を返す
+9. When 本書のイベントを受けたゴーストが、対応する `system.*` の値を読んだ, the areka shall その変化より前の値を返さない
 10. The areka shall 起動した時点の PC の様子を初めの状態とし、起動の後に変化が無ければ本書のイベントを送らない（3.1 の起動の知らせを除く）
 
 ### Requirement 2: スリープと復帰
@@ -146,14 +146,15 @@ SSP ヘルプ・里々・YAYA・pasta の文書を引いたが、`OnBatteryNotif
 #### Acceptance Criteria
 
 1. When PC がスリープか休止に入ることを OS が知らせた, the areka shall `OnSysSuspend` を NOTIFY・Reference なしで送る
-2. When `OnSysSuspend` を送った, the areka shall SHIORI が受け取り終えるまで OS への返事を遅らせる。遅らせる時間は、ゴーストの数によらず合わせて 1 秒までとする【仮 M6】
-3. If 1 秒を過ぎても受け取り終えないゴーストが居る, then the areka shall 待つのをやめて記録を残し、スリープを妨げない
+2. When `OnSysSuspend` を送った, the areka shall どのゴーストの SHIORI も知らせを処理し終える（NOTIFY の応答が戻る）まで、OS への返事を遅らせる。遅らせる時間は、ゴーストの数によらず合わせて 1 秒までとする【仮 M6】
+3. If 1 秒を過ぎても処理し終えないゴーストが居る, then the areka shall 待つのをやめて記録を残し、スリープを妨げない。送りかけの `OnSysSuspend` は取り消さず、復帰の後に届くことを許す
 4. When PC がスリープか休止から戻り、利用者の操作による復帰だと 2 秒以内に OS が知らせた, the areka shall `OnSysResume` を GET・Reference0＝`normal` で 1 回送る【仮 M5】
 5. If 復帰から 2 秒が過ぎても利用者の操作の知らせが無い, then the areka shall `OnSysResume` を GET・Reference0＝`auto` で 1 回送る【仮 M5】
 6. If `normal` か `auto` かを待つ間に画面のロックが解除された, then the areka shall 利用者の操作による復帰とみなし、`OnSysResume`（`normal`）を送ってから `OnSessionUnlock` を送る【仮 M5】
 7. When `auto` を送った後、次にスリープへ入る前に、利用者の操作があったことを OS が知らせた, the areka shall `OnSysResume` を Reference0＝`normal` でもう 1 回だけ送る【仮 M5】
 8. While `normal` か `auto` かを待っている, the areka shall その間に起きた本書のほかのイベントを、`OnSysResume` の後に、起きた順で送る
 9. The areka shall Reference0 に `critical` を入れない（正典が「Windows Vista以降廃止」とする値）
+10. When スリープの知らせを受けないまま復帰の知らせだけが来た（電池切れによる緊急のスリープなど）, the areka shall `OnSysSuspend` を後から送らず、`OnSysResume` だけを 2.4〜2.8 の決まりで送る
 
 ### Requirement 3: 電池の残りの知らせ
 
@@ -161,12 +162,12 @@ SSP ヘルプ・里々・YAYA・pasta の文書を引いたが、`OnBatteryNotif
 
 #### Acceptance Criteria
 
-1. When ゴーストの SHIORI が読み込まれた（ふつうの起動・切り替え・呼び出し・ネットワーク更新の後の起動・ゴーストと SHIORI の読み直し）, the areka shall 起動の台詞を求めるイベントより前、`capability` より後に、`OnBatteryNotify` を NOTIFY でそのゴーストへ 1 回送る
+1. When ゴーストの SHIORI が読み込まれた（ふつうの起動・切り替え・呼び出し・ネットワーク更新の後の起動・ゴーストと SHIORI の読み直し）, the areka shall 起動の台詞を求めるイベントより前、`capability` より後に、`OnBatteryNotify` を NOTIFY でそのゴーストへ 1 回送る。SHIORI/2.x のゴーストへも送る
 2. When 起動の後に残量の％・電源の種類・状態の語のどれかが変わった, the areka shall `OnBatteryNotify` を GET で送る【仮 M1】
 3. When 残り時間だけが変わった, the areka shall `OnBatteryNotify` を送らない【仮 M1】
 4. The areka shall Reference0 に残量の％を整数で、Reference1 に残り時間を秒で入れ、分からないものには `-1` を入れる
 5. The areka shall Reference2 に、電池で動いていれば `offline`、電源につながっていれば `online` を入れ、OS から分からなければ空の文字列を入れる。UPS は見分けず、`backup` を使わない
-6. The areka shall Reference3 に、当たる状態の語を `high`・`low`・`critical`・`charging`・`no_battery`・`power_saving` の順に空白なしのカンマ区切りで入れ、同じ時点の `system.power.battery.flag` と同じ値にする
+6. The areka shall Reference3 に、当たる状態の語を `high`・`low`・`critical`・`charging`・`no_battery`・`power_saving` の順に空白なしのカンマ区切りで入れ、同じ時点の `system.power.battery.flag` と同じ値にする。`high`・`low`・`critical` は OS の判定に従い、残量の％から計算し直さない（OS の文書では `low` は 33% 未満、`critical` は 5% 未満なので、ちょうど 33% と 5% は正典の「1/3 以下」「5％以下」とずれうる）
 7. While PC に電池が無い, the areka shall 起動の `OnBatteryNotify` を Reference0＝`-1`・1＝`-1`・3＝`no_battery` で送る。その後は、電池が付くか電源の種類が変わるまで、電池のイベントを 1 つも送らない【仮 M4】
 8. If 電池の値を OS から 1 つも取れない, then the areka shall 電池のイベントを送らず、最初の 1 回だけ警告の記録を残し、ゴーストの起動を続ける
 9. When PC がスリープから戻った後に、眠る前と電池の値が違っていた, the areka shall 今の値の `OnBatteryNotify` を 1 回だけ送り、眠っていた間の変化を 1 つずつ送らない
@@ -222,7 +223,7 @@ SSP ヘルプ・里々・YAYA・pasta の文書を引いたが、`OnBatteryNotif
 4. When スリープからの復帰とロックの解除が続けて起きた, the areka shall `OnSysResume` と `OnSessionUnlock` を、OS が知らせた順に、どちらも省かずに送る（2.6 の場合は 2.6 の順とする）
 5. When 利用者の切り替え、またはリモートの接続の切断で、areka の動いている画面が切り離された, the areka shall `OnSessionDisconnect` を GET・Reference なしで送る
 6. When 切り離された画面に利用者が戻った, the areka shall `OnSessionReconnect` を GET・Reference なしで送る
-7. When 切り離しとロック、または戻りとロックの解除が組で起きた, the areka shall 両方のイベントを、OS が知らせた順に送る【仮 M9】
+7. When 切り離しとロック、または戻りとロックの解除が組で起きた, the areka shall 両方のイベントを、OS が知らせた順に送る【仮 M9】。切り離しの直後に戻りが来たときも、どちらも省かない
 8. The areka shall areka を動かしている利用者の画面に起きた変化だけを送り、同じ PC のほかの利用者のロックや切り替えを送らない
 
 ### Requirement 8: 失敗したときと、負担
@@ -235,9 +236,9 @@ SSP ヘルプ・里々・YAYA・pasta の文書を引いたが、`OnBatteryNotif
 2. When 失敗した種類の知らせを後から受けられるようになった, the areka shall その時点の PC の様子を初めの状態とし、以後の変化から送る
 3. The areka shall 本書のイベントを送ることと返事を待つことを理由に、窓の描画・マウスとキーの応答・ほかのゴーストの台本の再生を止めない
 4. The areka shall 電池・モニター・ロックの変化を、OS の知らせをきっかけに見つけ、決まった間隔で調べない
-5. The areka shall スクリーンセーバーを調べるために、ほかの目的で起きる回数より多く PC を起こさない（`system-property-values` の 5 秒ごとの測りと同じ時に調べる）
+5. The areka shall スクリーンセーバーを調べるために、ほかの目的で起きる回数より多く PC を起こさない
 6. When areka が終わるとき, the areka shall OS に頼んだ知らせを全部取り消す。取り消しの途中であることを理由に終了を遅らせない
-7. While Windows の終了・再起動・ログオフの途中である, the areka shall 本書のイベントを送らず、終了のイベントの順と中身を今と変えない
+7. While Windows の終了・再起動・ログオフが決まった後である（終了してよいかの問い合わせの間は含まない）, the areka shall 本書のイベントを送らず、終了のイベントの順と中身を今と変えない
 8. When 本書のイベントを送った, the areka shall 送ったことを詳しい記録（debug）にだけ残す
 
 ### Requirement 9: 仮の答えの測りと直し
@@ -258,7 +259,7 @@ SSP ヘルプ・里々・YAYA・pasta の文書を引いたが、`OnBatteryNotif
 #### Acceptance Criteria
 
 1. The areka のテスト shall 本物の電源・画面・時計に頼らず、偽の知らせと偽の値と偽の時計で、Requirement 1〜8 の送る場面・送らない場面・順・Reference の値を確かめる
-2. The areka のテスト shall 電池の値について、34%→33%→32%・6%→5%・34%→4%・充電の開始と停止・電池の無い PC・値を取れない PC・スリープをまたぐ変化を確かめる
+2. The areka のテスト shall 電池の値について、`low` と `critical` の判定がそれぞれ付いた回と付いたまま減った回・どちらも無い状態から一度に `critical` へ移った回・充電の開始と停止・電池の無い PC・値を取れない PC・スリープをまたぐ変化を確かめる
 3. The areka のテスト shall ゴーストが 2 体以上居るとき・隠れているとき・順番待ちのとき・起動と終了の途中のそれぞれについて、届くイベントと届かないイベントを確かめる
 4. The areka のテスト shall 起動の `OnBatteryNotify` を足した後も、ほかの起動のイベントどうしの順と中身が変わらないことを確かめる
 5. When 実機の確かめを行う, the 開発者 shall スリープと復帰・電源の抜き差し・スクリーンセーバー・消灯・ロック・利用者の切り替えを行い、検体の台詞と記録で届いたイベントを見る
