@@ -1,6 +1,6 @@
-//! 一覧の絵の読み手のスレッドと画素作り。
+//! 一覧の絵の控えと、読み手のスレッドと、画素作り。
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::ptr::null_mut;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -9,18 +9,224 @@ use std::sync::{Arc, OnceLock};
 use std::thread::{self, JoinHandle};
 use std::time::SystemTime;
 
-use tracing::error;
+use tracing::{debug, error, warn};
 use windows_core::{GUID, Interface};
 
 use crate::api::{IconPixels, MenuPicture, PictureSource, UnusablePicture};
 use crate::bindings::{
     CLSCTX_INPROC_SERVER, CLSID_WICImagingFactory, COINIT_MULTITHREADED, CoCreateInstance,
     CoInitializeEx, CoUninitialize, GUID_WICPixelFormat32bppBGRA, GUID_WICPixelFormat32bppPBGRA,
-    IWICImagingFactory,
+    IBufferByteAccess, IWICImagingFactory, ImageIcon, ImageSource, WriteableBitmap,
 };
 use crate::reactor_thread::Waker;
-use crate::reactor_thread::menu_row::call;
+use crate::reactor_thread::menu_row::{call, warn_failed};
 use crate::reactor_thread::tray_picture::{FilePicture, OwnedIcon, read_file};
+
+/// 絵を待つメニューの行。
+#[cfg_attr(not(test), expect(dead_code, reason = "メニューがまだ使わない"))]
+pub(super) struct WaitingRow<E = ImageIcon> {
+    pub(super) picture: MenuPicture,
+    pub(super) label: String,
+    pub(super) element: E,
+}
+
+/// 見たファイルの様子と、その結果。使えない絵は `bitmap` が無い。
+struct Known<B> {
+    seen: Seen,
+    bitmap: Option<B>,
+}
+
+/// 一覧の絵の控えと、読み手のスレッド。落とすと読み手を止めて待つ。
+///
+/// 絵の部品の型は、XAML の動かない試験で差し替える。
+#[cfg_attr(not(test), expect(dead_code, reason = "メニューがまだ使わない"))]
+pub(super) struct MenuPictures<E = ImageIcon, B = WriteableBitmap> {
+    source: PictureSource,
+    waker: Arc<OnceLock<Waker>>,
+    make: fn(&[u8], u32) -> Result<B, String>,
+    put: fn(&E, Option<&B>) -> Result<(), String>,
+    reader: Option<Reader>,
+    /// 開いたメニューの番号。
+    menu: u64,
+    rows: Vec<WaitingRow<E>>,
+    known: HashMap<Key, Known<B>>,
+}
+
+#[cfg_attr(not(test), expect(dead_code, reason = "メニューがまだ使わない"))]
+impl MenuPictures {
+    pub(super) fn new(source: PictureSource, waker: Arc<OnceLock<Waker>>) -> Self {
+        Self::with_parts(source, waker, bitmap_of, put_bitmap)
+    }
+}
+
+#[cfg_attr(not(test), expect(dead_code, reason = "メニューがまだ使わない"))]
+impl<E, B> MenuPictures<E, B> {
+    fn with_parts(
+        source: PictureSource,
+        waker: Arc<OnceLock<Waker>>,
+        make: fn(&[u8], u32) -> Result<B, String>,
+        put: fn(&E, Option<&B>) -> Result<(), String>,
+    ) -> Self {
+        Self {
+            source,
+            waker,
+            make,
+            put,
+            reader: None,
+            menu: 0,
+            rows: Vec::new(),
+            known: HashMap::new(),
+        }
+    }
+
+    /// 前のメニューの行を手放し、控えの絵を入れ、全部の鍵を読み手に頼む。ファイルには触らない。
+    ///
+    /// 絵の行が無いメニューでも、開くたびに呼ぶ。
+    pub(super) fn begin(&mut self, rows: Vec<WaitingRow<E>>, side: u32) {
+        self.menu += 1;
+        let mut wanted = HashSet::new();
+        let mut requests = Vec::new();
+        let mut cached = 0;
+        for row in &rows {
+            let key = Key {
+                picture: row.picture.clone(),
+                side,
+            };
+            let known = self.known.get(&key);
+            if let Some(bitmap) = known.and_then(|known| known.bitmap.as_ref())
+                && put_on(self.put, row, Some(bitmap))
+            {
+                cached += 1;
+            }
+            if wanted.insert(key.clone()) {
+                requests.push(Request {
+                    menu: self.menu,
+                    known: known.map(|known| known.seen.clone()),
+                    key,
+                });
+            }
+        }
+        self.known.retain(|key, _| wanted.contains(key));
+        self.rows = rows;
+        let requested = self.ask(requests);
+        debug!(
+            event = "menu_pictures_begun",
+            rows = self.rows.len(),
+            cached,
+            requested,
+            "[MenuPictures::begin] menu opens with the pictures read so far"
+        );
+    }
+
+    /// 届いた結果を控えに入れ、開いているメニューの行へ入れる。
+    pub(super) fn deliver(&mut self) {
+        let Some(reader) = &self.reader else {
+            return;
+        };
+        for reply in reader.replies.try_iter() {
+            if reply.menu != self.menu {
+                continue;
+            }
+            let Reply {
+                key, seen, pixels, ..
+            } = reply;
+            let rows: Vec<_> = self
+                .rows
+                .iter()
+                .filter(|row| row.picture == key.picture)
+                .collect();
+            let label = rows.first().map_or("", |row| row.label.as_str());
+            let made = match pixels {
+                Ok(pixels) => (self.make)(&pixels, key.side).map(Some),
+                Err(reason) => {
+                    let (Seen::File { path: file, .. } | Seen::Unusable { file, .. }) = &seen;
+                    warn!(
+                        event = "menu_picture_unusable",
+                        label,
+                        file = %file.display(),
+                        reason = %reason,
+                        "[MenuPictures::deliver] menu row shown without its picture"
+                    );
+                    Ok(None)
+                }
+            };
+            let bitmap = made.as_ref().ok().and_then(Option::as_ref);
+            for row in &rows {
+                put_on(self.put, row, bitmap);
+            }
+            match made {
+                Ok(bitmap) => {
+                    self.known.insert(key, Known { seen, bitmap });
+                }
+                Err(detail) => {
+                    warn_failed("menu_icon_failed", label, Err(detail));
+                    self.known.remove(&key);
+                }
+            }
+        }
+    }
+
+    /// 頼みを送り、送れた数を返す。読み手は、最初の頼みで起こし、落ちていれば起こし直す。
+    fn ask(&mut self, requests: Vec<Request>) -> usize {
+        let Some(first) = requests.first() else {
+            return 0;
+        };
+        let first_sent = self
+            .reader
+            .as_ref()
+            .is_some_and(|reader| reader.request(first.clone()));
+        if !first_sent {
+            // Dropping the dead reader records why it died.
+            self.reader = None;
+            self.reader = Reader::start(self.source, Arc::clone(&self.waker));
+        }
+        let Some(reader) = &self.reader else {
+            return 0;
+        };
+        let left = requests.into_iter().skip(usize::from(first_sent));
+        usize::from(first_sent) + left.filter(|r| reader.request(r.clone())).count()
+    }
+}
+
+fn put_on<E, B>(
+    put: fn(&E, Option<&B>) -> Result<(), String>,
+    row: &WaitingRow<E>,
+    bitmap: Option<&B>,
+) -> bool {
+    let done = put(&row.element, bitmap);
+    let shown = done.is_ok();
+    warn_failed("menu_icon_failed", &row.label, done);
+    shown
+}
+
+fn bitmap_of(pixels: &[u8], side: u32) -> Result<WriteableBitmap, String> {
+    if pixels.len() != side as usize * side as usize * 4 {
+        return Err(format!("{} bytes for a side of {side}", pixels.len()));
+    }
+    let bitmap = WriteableBitmap::CreateInstanceWithDimensions(side as i32, side as i32)
+        .map_err(call("WriteableBitmap::CreateInstanceWithDimensions"))?;
+    let access = bitmap
+        .PixelBuffer()
+        .and_then(|buffer| buffer.cast::<IBufferByteAccess>())
+        .map_err(call("PixelBuffer"))?;
+    let mut to = null_mut();
+    // SAFETY: the argument is a writable local.
+    unsafe { access.Buffer(&mut to) }
+        .ok()
+        .map_err(call("Buffer"))?;
+    // SAFETY: a `side`x`side` WriteableBitmap owns `side * side * 4` bytes at `to`, the length just
+    // checked on `pixels`; `bitmap` keeps them alive and nobody else has seen it yet.
+    unsafe { to.copy_from_nonoverlapping(pixels.as_ptr(), pixels.len()) };
+    Ok(bitmap)
+}
+
+fn put_bitmap(icon: &ImageIcon, bitmap: Option<&WriteableBitmap>) -> Result<(), String> {
+    let source = bitmap
+        .map(WriteableBitmap::cast::<ImageSource>)
+        .transpose()
+        .map_err(call("cast ImageSource"))?;
+    icon.SetSource(source.as_ref()).map_err(call("SetSource"))
+}
 
 /// 絵の鍵。同じ絵でも拡大率が違えば別に持つ。
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -52,7 +258,6 @@ struct Request {
 
 /// 読み手からの返事。様子が `known` と同じなら送らない。
 #[derive(Debug)]
-#[cfg_attr(not(test), expect(dead_code, reason = "一覧の絵の控えがまだ無い"))]
 struct Reply {
     menu: u64,
     key: Key,
@@ -63,7 +268,6 @@ struct Reply {
 /// 読み手のスレッドの持ち手。落とすと、残りの頼みを読ませずに終わりを待つ。
 struct Reader {
     requests: Option<Sender<Request>>,
-    #[cfg_attr(not(test), expect(dead_code, reason = "一覧の絵の控えがまだ無い"))]
     replies: Receiver<Reply>,
     stop: Arc<AtomicBool>,
     thread: Option<JoinHandle<()>>,
@@ -71,7 +275,6 @@ struct Reader {
 
 impl Reader {
     /// 読み手を起こす。起こせなければ記録して `None`。
-    #[cfg_attr(not(test), expect(dead_code, reason = "一覧の絵の控えがまだ無い"))]
     fn start(source: PictureSource, waker: Arc<OnceLock<Waker>>) -> Option<Self> {
         Self::start_on(thread::Builder::new(), source, waker)
     }
@@ -103,7 +306,6 @@ impl Reader {
     }
 
     /// 頼みを送る。読み手が落ちていれば `false`。
-    #[cfg_attr(not(test), expect(dead_code, reason = "一覧の絵の控えがまだ無い"))]
     fn request(&self, request: Request) -> bool {
         self.requests
             .as_ref()

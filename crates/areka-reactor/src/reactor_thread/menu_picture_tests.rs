@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::fs::File;
+use std::rc::Rc;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicUsize;
 use std::time::Duration;
@@ -532,4 +533,389 @@ fn com_that_cannot_start_ends_the_reader_and_leaves_the_apartment_alone() {
         };
         assert!(reason.contains("0x80010106"), "{reason}");
     }
+}
+
+/// 行の絵の部品の代わり。入っている絵の画素を持つ。
+type Slot = Rc<RefCell<Option<Vec<u8>>>>;
+
+/// `make` がこの画素を絵の部品にできない。
+const UNMAKEABLE: [u8; 4] = [1, 1, 1, 1];
+/// `put` がこの絵を行に付けられない。
+const UNPUTTABLE: [u8; 4] = [2, 2, 2, 2];
+
+fn fake_pictures(source: PictureSource, waker: Waker) -> MenuPictures<Slot, Vec<u8>> {
+    let cell: Arc<OnceLock<Waker>> = Arc::default();
+    let _ = cell.set(waker);
+    MenuPictures::with_parts(
+        source,
+        cell,
+        |pixels, side| {
+            assert_eq!(pixels.len() as u32, side * side * 4);
+            if pixels == UNMAKEABLE {
+                return Err("no bitmap".to_owned());
+            }
+            Ok(pixels.to_vec())
+        },
+        |slot, bitmap| {
+            if bitmap.is_some_and(|b| *b == UNPUTTABLE) {
+                return Err("no source".to_owned());
+            }
+            *slot.borrow_mut() = bitmap.cloned();
+            Ok(())
+        },
+    )
+}
+
+/// 読み手の代わりに、頼みを受け取って返事を書く側。
+struct Desk {
+    pictures: MenuPictures<Slot, Vec<u8>>,
+    asked: Receiver<Request>,
+    replies: Sender<Reply>,
+}
+
+impl Desk {
+    fn new() -> Self {
+        let mut pictures = fake_pictures(COUNTING, Box::new(|| {}));
+        let (requests, asked) = mpsc::channel();
+        let (replies, inbox) = mpsc::channel();
+        pictures.reader = Some(Reader {
+            requests: Some(requests),
+            replies: inbox,
+            stop: Arc::default(),
+            thread: None,
+        });
+        Self {
+            pictures,
+            asked,
+            replies,
+        }
+    }
+
+    /// メニューを開き、行の絵の部品と、読み手への頼みを返す。
+    fn open(&mut self, files: &[&str]) -> (Vec<Slot>, Vec<Request>) {
+        self.open_at(files, 1)
+    }
+
+    fn open_at(&mut self, files: &[&str], side: u32) -> (Vec<Slot>, Vec<Request>) {
+        let (slots, rows) = rows_of(files);
+        self.pictures.begin(rows, side);
+        (slots, self.asked.try_iter().collect())
+    }
+
+    fn reply(&mut self, to: &Request, seen: Seen, pixels: Result<[u8; 4], &str>) {
+        self.replies
+            .send(Reply {
+                menu: to.menu,
+                key: to.key.clone(),
+                seen,
+                pixels: pixels.map(Vec::from).map_err(str::to_owned),
+            })
+            .unwrap();
+        self.pictures.deliver();
+    }
+}
+
+/// 同じ指定の行も別々の部品を持つ。項目名は並びの番号と指定。
+fn rows_of(files: &[&str]) -> (Vec<Slot>, Vec<WaitingRow<Slot>>) {
+    let slots: Vec<Slot> = files.iter().map(|_| Slot::default()).collect();
+    let rows = files
+        .iter()
+        .zip(&slots)
+        .enumerate()
+        .map(|(i, (file, slot))| WaitingRow {
+            picture: ask(0, Path::new("ghost"), file, None).key.picture,
+            label: format!("{i} {file}"),
+            element: Rc::clone(slot),
+        })
+        .collect();
+    (slots, rows)
+}
+
+fn file_seen(seconds: u64) -> Seen {
+    Seen::File {
+        path: "ghost/seen.png".into(),
+        modified: SystemTime::UNIX_EPOCH + Duration::from_secs(seconds),
+        len: 4,
+    }
+}
+
+fn shown(slots: &[Slot]) -> Vec<Option<Vec<u8>>> {
+    slots.iter().map(|slot| slot.borrow().clone()).collect()
+}
+
+fn asked_files(requests: &[Request]) -> Vec<(&str, Option<&Seen>)> {
+    requests
+        .iter()
+        .map(|r| (r.key.picture.file.as_str(), r.known.as_ref()))
+        .collect()
+}
+
+/// 警告の `event`・`label`・理由。
+fn warnings(events: &[CapturedEvent]) -> Vec<(&str, &str, &str)> {
+    events
+        .iter()
+        .filter(|e| e.level == tracing::Level::WARN)
+        .map(|e| {
+            (
+                e.field_str("event").unwrap(),
+                e.field_str("label").unwrap(),
+                e.field("detail")
+                    .or_else(|| e.field("reason"))
+                    .expect("the warning says why"),
+            )
+        })
+        .collect()
+}
+
+fn begun(events: &[CapturedEvent]) -> Vec<[&str; 3]> {
+    events
+        .iter()
+        .filter(|e| e.field_str("event") == Some("menu_pictures_begun"))
+        .inspect(|e| assert_eq!(e.level, tracing::Level::DEBUG))
+        .map(|e| ["rows", "cached", "requested"].map(|name| e.field(name).unwrap()))
+        .collect()
+}
+
+#[test]
+fn a_read_picture_is_reused_and_still_asked_about() {
+    let mut desk = Desk::new();
+    let (slots, asked) = desk.open(&["a.png", "b.png"]);
+    assert_eq!(asked_files(&asked), [("a.png", None), ("b.png", None)]);
+    assert_eq!(shown(&slots), [None, None]);
+    desk.reply(&asked[0], file_seen(1), Ok(RED));
+    assert_eq!(shown(&slots), [Some(RED.to_vec()), None]);
+
+    let ((again, asked), events) = capture(|| desk.open(&["a.png", "b.png"]));
+    assert_eq!(shown(&again), [Some(RED.to_vec()), None]);
+    assert_eq!(
+        asked_files(&asked),
+        [("a.png", Some(&file_seen(1))), ("b.png", None)]
+    );
+    assert_eq!(begun(&events), [["2", "1", "2"]]);
+    assert!(
+        slots.iter().all(|slot| Rc::strong_count(slot) == 1),
+        "the rows of the menu before are let go"
+    );
+}
+
+#[test]
+fn a_changed_picture_stays_until_the_new_one_arrives() {
+    let mut desk = Desk::new();
+    let (_, asked) = desk.open(&["a.png"]);
+    desk.reply(&asked[0], file_seen(1), Ok(RED));
+    let (slots, asked) = desk.open(&["a.png"]);
+    assert_eq!(shown(&slots), [Some(RED.to_vec())]);
+    desk.reply(&asked[0], file_seen(2), Ok(BLUE));
+    assert_eq!(shown(&slots), [Some(BLUE.to_vec())]);
+    let (slots, asked) = desk.open(&["a.png"]);
+    assert_eq!(shown(&slots), [Some(BLUE.to_vec())]);
+    assert_eq!(asked_files(&asked), [("a.png", Some(&file_seen(2)))]);
+}
+
+#[test]
+fn another_side_is_another_picture() {
+    let mut desk = Desk::new();
+    let (_, asked) = desk.open(&["a.png"]);
+    desk.reply(&asked[0], file_seen(1), Ok(RED));
+    let (slots, asked) = desk.open_at(&["a.png"], 2);
+    assert_eq!(shown(&slots), [None]);
+    assert_eq!(asked_files(&asked), [("a.png", None)]);
+    assert_eq!(asked[0].key.side, 2);
+}
+
+#[test]
+fn a_menu_without_picture_rows_lets_go_of_rows_and_pictures() {
+    let mut desk = Desk::new();
+    let (slots, first) = desk.open(&["a.png"]);
+    desk.reply(&first[0], file_seen(1), Ok(RED));
+
+    let ((_, asked), events) = capture(|| desk.open(&[]));
+    assert!(asked.is_empty());
+    assert_eq!(begun(&events), [["0", "0", "0"]]);
+    assert_eq!(Rc::strong_count(&slots[0]), 1);
+    assert!(desk.pictures.known.is_empty());
+    desk.reply(&first[0], file_seen(1), Ok(RED));
+    assert!(desk.pictures.known.is_empty(), "the menu number moved on");
+
+    let (slots, asked) = desk.open(&["a.png"]);
+    assert_eq!(asked_files(&asked), [("a.png", None)]);
+    desk.reply(&asked[0], file_seen(1), Ok(RED));
+    assert_eq!(shown(&slots), [Some(RED.to_vec())]);
+}
+
+#[test]
+fn only_the_pictures_of_the_menu_are_kept() {
+    let mut desk = Desk::new();
+    let (_, asked) = desk.open(&["a.png", "b.png"]);
+    desk.reply(&asked[0], file_seen(1), Ok(RED));
+    desk.reply(&asked[1], file_seen(1), Ok(BLUE));
+    desk.open(&["b.png"]);
+    let (slots, asked) = desk.open(&["a.png", "b.png"]);
+    assert_eq!(shown(&slots), [None, Some(BLUE.to_vec())]);
+    assert_eq!(
+        asked_files(&asked),
+        [("a.png", None), ("b.png", Some(&file_seen(1)))]
+    );
+}
+
+#[test]
+fn a_reply_to_the_menu_before_is_thrown_away() {
+    let mut desk = Desk::new();
+    let (_, old) = desk.open(&["a.png"]);
+    let (slots, new) = desk.open(&["a.png"]);
+    let ((), events) = capture(|| {
+        desk.reply(&old[0], file_seen(1), Ok(RED));
+        desk.reply(&old[0], file_seen(1), Err("broken"));
+    });
+    assert_eq!(shown(&slots), [None]);
+    assert!(desk.pictures.known.is_empty());
+    assert!(warnings(&events).is_empty());
+    desk.reply(&new[0], file_seen(2), Ok(BLUE));
+    assert_eq!(shown(&slots), [Some(BLUE.to_vec())]);
+}
+
+#[test]
+fn two_rows_with_one_picture_ask_once_and_both_get_it() {
+    let mut desk = Desk::new();
+    let files = ["a.png", "b.png", "a.png"];
+    let (slots, asked) = desk.open(&files);
+    assert_eq!(asked_files(&asked), [("a.png", None), ("b.png", None)]);
+    desk.reply(&asked[0], file_seen(1), Ok(RED));
+    let red_ends = [Some(RED.to_vec()), None, Some(RED.to_vec())];
+    assert_eq!(shown(&slots), red_ends);
+
+    let ((slots, asked), events) = capture(|| desk.open(&files));
+    assert_eq!(shown(&slots), red_ends);
+    assert_eq!(begun(&events), [["3", "2", "2"]]);
+    let ((), events) = capture(|| desk.reply(&asked[0], file_seen(2), Err("broken")));
+    assert_eq!(shown(&slots), [None, None, None]);
+    assert_eq!(
+        warnings(&events),
+        [("menu_picture_unusable", "0 a.png", "broken")]
+    );
+}
+
+#[test]
+fn an_unusable_picture_is_recorded_once_and_comes_back_when_it_changes() {
+    let mut desk = Desk::new();
+    let (_, asked) = desk.open(&["a.png"]);
+    let ((), events) = capture(|| desk.reply(&asked[0], file_seen(1), Err("broken")));
+    assert_eq!(
+        warnings(&events),
+        [("menu_picture_unusable", "0 a.png", "broken")]
+    );
+    let file = |events: &[CapturedEvent]| {
+        let unusable = events.iter().find(|e| e.level == tracing::Level::WARN);
+        unusable.and_then(|e| e.field("file").map(str::to_owned))
+    };
+    assert_eq!(file(&events).as_deref(), Some("ghost/seen.png"));
+
+    // The reader stays silent while it sees the same file.
+    let ((_, asked), events) = capture(|| {
+        let opened = desk.open(&["a.png"]);
+        desk.pictures.deliver();
+        opened
+    });
+    assert_eq!(asked_files(&asked), [("a.png", Some(&file_seen(1)))]);
+    assert_eq!(begun(&events), [["1", "0", "1"]]);
+    assert!(warnings(&events).is_empty());
+
+    let gone = Seen::Unusable {
+        file: "ghost/gone.png".into(),
+        reason: "missing".to_owned(),
+    };
+    let ((), events) = capture(|| desk.reply(&asked[0], gone.clone(), Err("missing")));
+    assert_eq!(
+        warnings(&events),
+        [("menu_picture_unusable", "0 a.png", "missing")]
+    );
+    assert_eq!(file(&events).as_deref(), Some("ghost/gone.png"));
+
+    let (slots, asked) = desk.open(&["a.png"]);
+    assert_eq!(asked_files(&asked), [("a.png", Some(&gone))]);
+    desk.reply(&asked[0], file_seen(2), Ok(RED));
+    assert_eq!(shown(&slots), [Some(RED.to_vec())]);
+}
+
+#[test]
+fn a_picture_that_cannot_be_made_is_recorded_and_read_again_next_time() {
+    let mut desk = Desk::new();
+    let (_, asked) = desk.open(&["a.png"]);
+    desk.reply(&asked[0], file_seen(1), Ok(RED));
+    let (slots, asked) = desk.open(&["a.png"]);
+    let ((), events) = capture(|| desk.reply(&asked[0], file_seen(2), Ok(UNMAKEABLE)));
+    assert_eq!(
+        warnings(&events),
+        [("menu_icon_failed", "0 a.png", "no bitmap")]
+    );
+    assert_eq!(shown(&slots), [None]);
+
+    let (slots, asked) = desk.open(&["a.png"]);
+    assert_eq!(asked_files(&asked), [("a.png", None)]);
+    desk.reply(&asked[0], file_seen(2), Ok(BLUE));
+    assert_eq!(shown(&slots), [Some(BLUE.to_vec())]);
+}
+
+#[test]
+fn a_row_that_refuses_its_picture_is_recorded_and_not_counted() {
+    let mut desk = Desk::new();
+    let (_, asked) = desk.open(&["a.png"]);
+    let refused = [("menu_icon_failed", "0 a.png", "no source")];
+    let ((), events) = capture(|| desk.reply(&asked[0], file_seen(1), Ok(UNPUTTABLE)));
+    assert_eq!(warnings(&events), refused);
+    let (_, events) = capture(|| desk.open(&["a.png"]));
+    assert_eq!(warnings(&events), refused);
+    assert_eq!(begun(&events), [["1", "0", "1"]]);
+}
+
+#[test]
+fn pixels_of_another_size_never_reach_a_bitmap() {
+    let err = bitmap_of(&[0; 12], 2).unwrap_err();
+    assert!(err.contains("12 bytes"), "{err}");
+}
+
+#[test]
+fn the_reader_waits_for_the_first_picture_row() {
+    let mut pictures = MenuPictures::new(COUNTING, Arc::default());
+    pictures.begin(Vec::new(), 1);
+    pictures.deliver();
+    assert!(pictures.reader.is_none());
+}
+
+#[test]
+fn a_dead_reader_is_recorded_and_replaced_at_the_next_open() {
+    const FRAGILE: PictureSource = PictureSource {
+        resolve: |dir, file| match file {
+            "bad" => panic!("resolver broke"),
+            _ => Err(UnusablePicture {
+                file: dir.join(file),
+                reason: "alive".to_owned(),
+            }),
+        },
+        decode: refuses,
+    };
+    let (wake, woken) = mpsc::channel();
+    let mut pictures = fake_pictures(FRAGILE, Box::new(move || wake.send(()).unwrap()));
+    let ((), events) = capture(|| pictures.begin(rows_of(&["bad"]).1, 1));
+    assert!(failures(&events).is_empty());
+    let first = pictures.reader.as_ref().expect("a picture row starts it");
+    assert!(first.replies.recv().is_err(), "the reader died");
+
+    let ((), events) = capture(|| {
+        pictures.begin(rows_of(&["a.png", "b.png"]).1, 1);
+        for _ in 0..2 {
+            woken.recv().unwrap();
+        }
+        pictures.deliver();
+        drop(pictures);
+    });
+    assert_eq!(failures(&events), [("run", "resolver broke")]);
+    assert_eq!(begun(&events), [["2", "0", "2"]]);
+    assert_eq!(
+        warnings(&events),
+        [
+            ("menu_picture_unusable", "0 a.png", "alive"),
+            ("menu_picture_unusable", "1 b.png", "alive"),
+        ]
+    );
 }

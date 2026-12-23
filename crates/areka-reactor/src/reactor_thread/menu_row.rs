@@ -162,7 +162,7 @@ fn put_glyph(label: &str, path: &str, set: impl FnOnce(&IconElement) -> windows_
     warn_failed("menu_icon_failed", label, put);
 }
 
-fn warn_failed(event: &'static str, label: &str, done: Result<(), String>) {
+pub(super) fn warn_failed(event: &'static str, label: &str, done: Result<(), String>) {
     if let Err(detail) = done {
         warn!(event, label, detail = %detail, "[menu_row::warn_failed] menu row shown without this part");
     }
