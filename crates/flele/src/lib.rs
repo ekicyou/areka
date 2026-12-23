@@ -10,7 +10,7 @@ mod api;
     clippy::too_many_arguments
 )]
 mod bindings;
-#[allow(non_snake_case, non_camel_case_types, clippy::upper_case_acronyms)]
+#[allow(non_snake_case)]
 #[allow(
     dead_code,
     reason = "windows-bindgen は、関数の表だけを使うコールバックにも呼ぶ側のメソッドを出す"
