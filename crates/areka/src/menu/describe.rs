@@ -27,20 +27,24 @@ fn describe_entries(entries: &[PlanEntry]) -> Vec<MenuEntry> {
                 label,
                 enabled,
                 checked,
+                icon,
             } => MenuEntry::Item(MenuItemDescription {
                 id: ItemId(*id),
                 label: parse_label(label),
                 enabled: *enabled,
                 checked: *checked,
+                icon: icon.clone(),
             }),
             PlanEntry::Submenu {
                 label,
                 enabled,
                 children,
+                icon,
             } => MenuEntry::Submenu(SubmenuDescription {
                 label: parse_label(label),
                 enabled: *enabled,
                 entries: describe_entries(children),
+                icon: icon.clone(),
             }),
             PlanEntry::Separator => MenuEntry::Separator,
         })
