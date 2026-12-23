@@ -168,7 +168,7 @@
   - _Dispatch: standard — 新しい実機の試験と検体を組む_
   - _Requirements: 4.1, 4.2, 4.6, 4.7, 4.8, 4.9, 4.10, 4.13, 8.5_
 
-- [ ] 5.2 実機の試験を走らせ、新しい見た目と、行の高さが変わった影響を確かめる
+- [x] 5.2 実機の試験を走らせ、新しい見た目と、行の高さが変わった影響を確かめる
   - 机を取り、5.1 の試験を走らせる。続けて、`reactor_menu_real_run` の実機の 3 本と、`reactor_real_run` のうち行の位置に頼る `present_pick_click_inside_the_shown_rect_selects_the_item_and_returns_foreground`・`probe_keys_stacking_and_submenu_choice`・`probe_empty_heading_does_not_open_when_hovered` を 1 本ずつ走らせる
   - 赤になったら、見た目の誤りか、試験の行の数え方が新しい高さに合わないのかを分けて直す。判定を緩めない
   - 完了の姿: 走らせた試験が全部緑で `skip:` の行が無く、絵の出る行と文字だけの行の写しと結果の行が `measurements.md` に在る
@@ -229,3 +229,5 @@
 - 5.1: 走らせる台本は `target\reactor-menu-run\run-look.ps1`（`-Check` で前提だけ、`-Only look,pick` で一部）。exe の古さは、cargo の `.d` に在るソースの時刻と比べる。
 - 5.1: `menu_look.rs` の `PAD`（11）は、UI オートメーションの行の矩形が WinUI の余白 4 を含まない前提である。違えば全部の行が「絵と項目名の間」で赤になる。そのときは `look.txt` の `rows=` から値を直し、判定は緩めない。
 - 5.1: 「置き場」の子は、検体の根では全部選べず、一覧を開かない。3 つの図形は `menu_icon_failed` が 0 件であることだけで確かめている。
+- 5.2: この PC で areka が使った Windows App Runtime は 2.7.2.0 だった（2.6.4.0 も入っている）。要件 8.5 は「2.6.4 の入った PC」と書いてある。5.3 の記録にも版を書く。
+- 5.2: 開いているメニューに後から絵が届くところ（4.12）は、本物のメニューではまだ見ていない。成功した返事は記録に残らない。5.3 の用意で、読むのに時間のかかる絵を使って確かめる。

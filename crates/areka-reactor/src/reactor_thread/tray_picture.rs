@@ -255,7 +255,13 @@ fn load_image(module: HINSTANCE, name: PCWSTR, size: u32, flags: u32) -> Result<
     // integer resource id in `module`; without LR_SHARED the returned icon is owned by the caller.
     let icon = unsafe { LoadImageW(module, name, IMAGE_ICON as u32, side, side, flags) };
     if icon.is_null() {
-        return Err(windows_core::Error::from_thread().to_string());
+        let e = windows_core::Error::from_thread();
+        // LoadImageW leaves the last error at 0 when it refuses a readable file that is no icon.
+        return Err(if e.code().is_ok() {
+            "no error code".into()
+        } else {
+            e.to_string()
+        });
     }
     Ok(OwnedIcon(icon.cast()))
 }
