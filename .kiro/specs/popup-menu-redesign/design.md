@@ -128,6 +128,7 @@ graph TB
 - `Microsoft.UI.Xaml.Markup.XamlReader::Load`
 - `Microsoft.UI.Xaml.Controls.ImageIcon::CreateInstance`・`IImageIcon::put_Source`
 - `Microsoft.UI.Xaml.IUIElement::put_Opacity`
+- `Microsoft.UI.Xaml.IUIElement::put_HighContrastAdjustment`・`Microsoft.UI.Xaml.ElementHighContrastAdjustment::None`
 - 試作に無い行: `Microsoft.UI.Xaml.Automation.AutomationProperties::SetItemStatus`
 - `Microsoft.UI.Xaml.Media.Imaging.WriteableBitmap::CreateInstanceWithDimensions`・`IWriteableBitmap::get_PixelBuffer`・`IBufferByteAccess`
 - 試作に無い行: `CoInitializeEx`・`CoUninitialize`・`CoCreateInstance`・`COINIT_MULTITHREADED`・`CLSCTX_INPROC_SERVER`・`CLSID_WICImagingFactory`・`IWICImagingFactory::CreateBitmapFromHICON`・`IWICBitmapSource::{GetSize, GetPixelFormat, CopyPixels}`・`GUID_WICPixelFormat32bppBGRA`・`GUID_WICPixelFormat32bppPBGRA`
@@ -500,6 +501,7 @@ fn picture_side(dpi: u32) -> u32;
 - 空の `ImageIcon` を行に置く。控えに絵が在ればその場で入れ、無ければ後で入れる。置き場所は最初から空くので、後から入れても項目名は動かない。
 - 絵が使えないと分かっている行にも、空の `ImageIcon` を置く。絵が使えるようになったときも項目名が動かない。
 - `ImageIcon` は文字の色に従わない。選べない行では `DISABLED_PICTURE_OPACITY` を自分で当てる。値は、WinUI の選べない文字の濃さ（明るいテーマ `#5C`・暗いテーマ `#5D`）に合わせた。
+- 行には `HighContrastAdjustment` の `None` を当てる。既定のままだと、ハイコントラストのとき、WinUI が文字の色だけを差し替え、絵の `Opacity` を無視する。開いている行の図形と文字の色が食い違い、選べない行の絵が薄くならない。
 - 空の `ImageIcon` に後から絵を入れても、50 行の項目名の左端は動かなかった（試作・4 種の絵の入れ方）。
 
 **チェックと左端**
@@ -674,7 +676,7 @@ pub(crate) fn read_file(
 - 一覧の絵の同じ失敗は、メニューを開くたびには記録しない。控えの `Seen` が変わったときだけ記録する。
 - 図形の失敗は、開くたびに記録する。図形の文字列は組み込みなので、失敗は作りの誤りか WinUI の異常であり、ふだんは起きない。
 - 読み手が落ちたときは、次にメニューを開いたときに起こし直す。
-- 余白を当てられないときは、今の部品の失敗と同じ道で Win32 のメニューに替わる。
+- 余白か `HighContrastAdjustment` を当てられないときは、今の部品の失敗と同じ道で Win32 のメニューに替わる。
 
 ### Monitoring
 - 今の `reactor_part_opened` の `open_ms` で、開くまでの時間を見られる。
