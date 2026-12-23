@@ -3,6 +3,8 @@
 mod app;
 mod host;
 mod menu;
+mod menu_picture;
+mod menu_row;
 mod notify_icon;
 mod receiver;
 mod tray;
@@ -18,14 +20,15 @@ use std::time::{Duration, Instant};
 use tracing::{error, info, warn};
 
 use crate::api::{
-    FoundationConfig, HiddenWindow, Notice, NotifyIconSource, PartDescription, REQUIRED_RUNTIME,
-    RuntimeCheck, StartFailure, TraySource, UnavailableReason,
+    FoundationConfig, HiddenWindow, Notice, NotifyIconSource, PartDescription, PictureSource,
+    REQUIRED_RUNTIME, RuntimeCheck, StartFailure, TraySource, UnavailableReason,
 };
 use crate::bindings::HWND;
 use crate::bridge::{EndCause, Event, Job, PartEnd, Ticket};
 use crate::runtime_check::{self, RuntimeReport};
 use host::XamlHost;
 use menu::MenuPart;
+use menu_picture::MenuPictures;
 use tray::{OsShell, TrayIcons, TrayInput};
 
 /// 主スレッドから reactor のスレッドを起こす口（どのスレッドから呼んでもよい）。
@@ -128,6 +131,7 @@ pub(crate) fn run(config: FoundationConfig, link: BodyLink) -> EndCause {
         waker: Arc::clone(&link.waker),
         icon: config.notify_icon.clone(),
         tray: config.tray.clone(),
+        menu_pictures: config.menu_pictures,
         startup: None,
         ready: false,
         exiting: false,
@@ -292,6 +296,7 @@ struct Body {
     waker: Arc<OnceLock<Waker>>,
     icon: NotifyIconSource,
     tray: TraySource,
+    menu_pictures: PictureSource,
     startup: Option<Startup>,
     ready: bool,
     exiting: bool,
@@ -299,7 +304,7 @@ struct Body {
     failure: Option<String>,
 }
 
-/// 土台の窓と部品。`menu` が先に落ちる。
+/// 土台の窓と部品。`menu` が先に落ち、一覧の絵の読み手もそこで終わる。
 struct Stage {
     menu: MenuPart,
     host: XamlHost,
@@ -426,9 +431,12 @@ impl StageSteps for OsStage {
     }
 
     fn create_host(&mut self) -> Result<(), String> {
+        let pictures =
+            with_body(|body| MenuPictures::new(body.menu_pictures, Arc::clone(&body.waker)))
+                .ok_or("the thread body is gone")?;
         let host = XamlHost::create(on_ready).map_err(|e| format!("XamlHost::create: {e}"))?;
         STAGE.set(Some(Stage {
-            menu: MenuPart::new(report_part),
+            menu: MenuPart::new(report_part, pictures),
             host,
         }));
         Ok(())
@@ -489,7 +497,14 @@ fn drain() {
         });
         match step {
             Step::Run(job) => run_job(job),
-            Step::Wait => break,
+            Step::Wait => {
+                STAGE.with_borrow(|stage| {
+                    if let Some(stage) = stage {
+                        stage.menu.deliver_pictures();
+                    }
+                });
+                break;
+            }
             Step::Stop => {
                 shut_down();
                 break;

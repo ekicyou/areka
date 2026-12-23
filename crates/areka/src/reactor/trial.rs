@@ -473,6 +473,7 @@ fn label(text: &str, access_key: Option<char>) -> MenuLabel {
 
 fn item(id: u32, text: &str, access_key: Option<char>, enabled: bool, checked: bool) -> MenuEntry {
     MenuEntry::Item(MenuItemDescription {
+        icon: None,
         id: ItemId(id),
         label: label(text, access_key),
         enabled,
@@ -488,11 +489,13 @@ fn description(scenario: TrialScenario) -> PartDescription {
             item(3, "Disabled", None, false, false),
             MenuEntry::Separator,
             MenuEntry::Submenu(SubmenuDescription {
+                icon: None,
                 label: label("Empty heading", None),
                 enabled: false,
                 entries: Vec::new(),
             }),
             MenuEntry::Submenu(SubmenuDescription {
+                icon: None,
                 label: label("Submenu", Some('S')),
                 enabled: true,
                 entries: vec![
