@@ -10,7 +10,7 @@ use std::rc::Rc;
 use areka_ghost::{BasewareRoot, RootMark, same_root};
 use bevy_ecs::world::World;
 
-use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
+use super::{Frame, ItemBody, MenuContext, MenuItem, captions, icons};
 use crate::roots::{self, desk, pick};
 use areka_session::boot_config::BootContext;
 use areka_session::roots::RootsOrigin;
@@ -47,6 +47,7 @@ fn add_item(world: &World, _ctx: &MenuContext) -> MenuItem {
         caption_resource: captions::resource_for(Frame::RootAdd),
         enabled: editable(world) && desk::can_pick(world),
         checked: None,
+        icon: Some(icons::of_frame(Frame::RootAdd)),
         body: ItemBody::Action(Rc::new(|world: &mut World, _: &MenuContext| {
             let _ = desk::start_pick(world, areka_session::alert::suppressed(), pick::pick_folder);
         })),
@@ -66,6 +67,7 @@ fn remove_item(world: &World, _ctx: &MenuContext) -> MenuItem {
         .map(|root| {
             let dir = root.dir().to_path_buf();
             MenuItem {
+                icon: None,
                 label: dir.display().to_string(),
                 caption_resource: None,
                 enabled: removable
@@ -83,6 +85,7 @@ fn remove_item(world: &World, _ctx: &MenuContext) -> MenuItem {
         caption_resource: captions::resource_for(Frame::RootRemove),
         enabled: editable(world),
         checked: None,
+        icon: Some(icons::of_frame(Frame::RootRemove)),
         body: ItemBody::Submenu(children),
     }
 }
@@ -110,6 +113,7 @@ fn front_item(world: &World, _ctx: &MenuContext) -> MenuItem {
             let dir = root.dir().to_path_buf();
             let exe_side = marked && exe_dir.as_deref().is_some_and(|exe| same_root(exe, &dir));
             MenuItem {
+                icon: None,
                 label: dir.display().to_string(),
                 caption_resource: None,
                 enabled: Some(i) != head && !root.is_temporary() && !exe_side,
@@ -125,6 +129,7 @@ fn front_item(world: &World, _ctx: &MenuContext) -> MenuItem {
         caption_resource: captions::resource_for(Frame::RootFront),
         enabled,
         checked: None,
+        icon: Some(icons::of_frame(Frame::RootFront)),
         body: ItemBody::Submenu(children),
     }
 }
