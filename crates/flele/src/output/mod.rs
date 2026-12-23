@@ -1,9 +1,10 @@
 //! 出力の口と、出力が返す合図。
 
-mod silent;
+pub(crate) mod silent;
 mod xaudio;
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::reader::ChannelLayout;
 use crate::stream::Block;
@@ -65,9 +66,17 @@ pub(crate) struct OutputFormat {
     pub quantum: i64,
 }
 
-/// 出力の中の voice の番号。
+/// voice の番号。出力を作り直しても使い回さない。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) struct VoiceId(pub u64);
+
+impl VoiceId {
+    /// まだ使っていない番号。どの出力も、voice の番号をここから取る。
+    pub(crate) fn next() -> Self {
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        Self(NEXT.fetch_add(1, Ordering::Relaxed))
+    }
+}
 
 /// voice を作るときの値。
 #[derive(Clone, Debug, PartialEq)]
