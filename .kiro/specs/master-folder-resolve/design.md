@@ -23,7 +23,7 @@
 ### This Spec Owns
 - 2 つの置き場から master を選ぶ決まりと、それを表す型 `GhostHome`（`crates/areka-parsers/src/package/ghost_home.rs`）。
 - 起動 1 回につき `GhostHome` を 1 回だけ作り、選んだ理由を記録する入口（`crates/areka-session/src/boot_home.rs`）。
-- 渡されたフォルダが、入れ物の中の `ghost\`・`shell\` そのものかの見分け。
+- 名前が `ghost`・`shell` のフォルダでは新しい置き場を見ない決まり（入れ物の中の `ghost\`・`shell\` を断るため）。
 - 作者向けの文書 `doc/ghost-master-folder.md` と、対応表の 2 行。
 - 上の決まりを通らない箇所を見つける見張り（`crates/log-capture-kit/tests/master_dir_guard_test.rs`）。
 
@@ -36,7 +36,7 @@
 ### Allowed Dependencies
 - 依存の向きは今のまま: `areka-parsers` → `areka-ghost` → `areka-placement` → `areka-runtime` → `areka-session` → `areka`。左の crate は右の crate を使わない。
 - `Cargo.toml` と `Cargo.lock` は変えない。
-- `GhostHome` を作れるのは、`GhostHome::locate`・`GhostHome::locate_in_store` と、それを呼ぶ `catalog_roots::ghost_home`・`boot_home` だけ。呼んでよいファイルは見張りの表で数える。
+- `GhostHome` を作れるのは、`GhostHome::locate` と、それを呼ぶ `boot_home` だけ。呼んでよいファイルは見張りの表で数える。
 
 ### Revalidation Triggers
 - 新しい置き場の条件（`type` が `ghost`）が変わるとき。`play-package` が劇の種別を足すなら `ghost_home.rs` の判定を変える。
@@ -57,7 +57,7 @@
 ```mermaid
 graph TB
     Locate[GhostHome locate in areka-parsers]
-    Catalog[catalog and ghost_home in areka-ghost]
+    Catalog[catalog in areka-ghost]
     BootHome[boot_home in areka-session]
     Cfg[ConfigInputs home]
     PreBoot[memory read and write check and placement]
@@ -66,7 +66,7 @@ graph TB
     SeatUse[menu and icon and update and reload and shell switch]
     Offline[offline dump]
     Locate --> Catalog
-    Catalog --> BootHome
+    Locate --> BootHome
     BootHome --> Cfg
     Cfg --> PreBoot
     Cfg --> Runtime
@@ -89,7 +89,7 @@ graph TB
 | D2 | 「無い」と「読めない」 | `NotFound` と `NotADirectory` は「無い」。ほかのエラーはすべて「あるのに読めない」とし、新しい置き場のまま進めて失敗させる | 権限のエラーを「無い」に数えると、黙って今までの置き場へ移る |
 | D3 | 文字コード | 今の読み手と同じ `decode(…, Ansi)` と `parse_kv_lowercased`。`type` は前後の空白を落とし、ASCII の大小を無視して `ghost` と比べる | `decode` は失敗を返さない。化けて `type` が読めなければ「`type` が無い」になり、今までの置き場へ移って 5.2 の記録が残る |
 | D4 | 目録での 2 度読み | 今までのゴーストでは読みが増えない（失敗する open が 1 回と、フォルダの有無の確かめが 1 回）。新しい置き場のゴーストだけ、選ぶときと素性を読むときの 2 回読む | 避けるには読んだ表を型に持たせることになり、起動の間じゅう古い中身を持ち回る。1 体につき小さいファイル 1 つなので割に合わない |
-| D5 | 入れ物の中の `ghost\`・`shell\` | 渡されたフォルダの名前で見分け、当たれば新しい置き場を見ない。置き場の直下にあるフォルダには当てない（下の「内側のフォルダの見分け」） | 失敗のしかたも、エラーに出るパスも今と同じになる。`--offline-dump` にも同じ関数で効く |
+| D5 | 入れ物の中の `ghost\`・`shell\` | フォルダの名前が `ghost` か `shell` なら、どの入口でも新しい置き場を見ない（下の「名前で除くフォルダ」） | 失敗のしかたも、エラーに出るパスも今と同じになる。`--offline-dump` にも同じ関数で効く。置き場の直下だけを例外にする案は、書庫を `<根>\ghost\` へ直に展開したときに、壊れたゴーストを目録に載せるので採らない |
 | D6 | 値を持つ所 | 起動の材料は `ConfigInputs.home`、席は `GhostSession.home` | 実行系の無い席にも値がある。`mount()` を見て、無ければ選び直す、という分岐が要らない |
 | D7 | 記録の所 | `boot_home`。`ConfigInputs` を組む 3 か所が 1 回ずつ呼ぶ | 倒れ先の再試行は `ConfigInputs` を組み直さないので 1 件で済む。窓やバルーンの準備で失敗しても残る |
 | D8 | 入れ物へ上がる 2 か所 | `ShioriMount` に入れ物のパス `ghost_root` を足す | `config.rs` は `mount.shiori` を、`real_connect` は `ShioriMount` を受け取るので、欄 1 つで両方が済む。`real_connect` の引数は変わらない |
@@ -103,8 +103,8 @@ graph TB
 ### 新しいファイル
 ```
 crates/areka-parsers/src/package/
-├── ghost_home.rs              # 選ぶ型 GhostHome と、状態の判定・内側のフォルダの見分け
-└── ghost_home_tests.rs        # 12 通りの表・読めないとき・内側のフォルダ
+├── ghost_home.rs              # 選ぶ型 GhostHome と、状態の判定・名前で除くフォルダ
+└── ghost_home_tests.rs        # 12 通りの表・読めないとき・名前で除くフォルダ
 crates/areka-session/src/
 ├── boot_home.rs               # 起動 1 回につき 1 回選び、記録を 1 件まで残す
 ├── boot_home_tests.rs         # 記録の種類・件数・ダイアログを出さないこと
@@ -125,7 +125,6 @@ doc/ghost-master-folder.md     # 作者向けの文書
 
 `areka-ghost`
 - `catalog.rs` — `scan_ghosts`・`ghost_at`・`is_ghost_dir` を `GhostHome` に通す。`sakura_name`・`standard_balloon_keys`・`tray_icon_keys`・`master_install_keys` は `&GhostHome` を受ける。`master_descript` を消す。
-- `catalog_roots.rs` — `ghost_home(roots, dir)` を足す。
 - `shell_id.rs` — `shell_memory_root` は `&GhostHome` を受ける。
 - `config.rs` — `ghost_root()` を消し、`mount.shiori.ghost_root` を使う。
 - `shiori_wiring.rs` — `ghost_label` は `ShioriMount.ghost_root` の末尾の名前を返す。名前が取れないときに master のパスを出す今の倒し方は残す。
@@ -144,7 +143,7 @@ doc/ghost-master-folder.md     # 作者向けの文書
 - `boot_resolve.rs` — `read_last_balloon`・`read_last_shell`・`ghost_roots`・`decide_boot_shell` は `&GhostHome`、`running_name` は `&CurrentGhost` を受ける。
 - `ghost_session.rs`・`ghost_session_handle.rs`・`ghost_session_runtime.rs` — `GhostSession.ghost_dir` を `home` に替える。`ghost_dir()` は残し、`home()` を足す。
 - `runtime_boot.rs`・`boot_seam.rs`・`shell_memory.rs`・`hooks.rs`・`write_failure.rs`・`reload.rs`・`shell_balloon_switch.rs`・`readme/opener.rs`・`same_folder_pin.rs` — 席か起動の `home` を渡す。`reload.rs` の `start_switch` は `CurrentGhost` から `ghost` だけを写しているので、`running_name` を呼べるように全体を借りる。
-- `ghost_switch_boot.rs`・`ghost_seat_extra.rs` — `boot_home` を呼ぶ。`ghost_switch_entry.rs`・`ghost_call.rs` — 相手の `sakura.name` を読むときに `ghost_home` を呼ぶ。
+- `ghost_switch_boot.rs`・`ghost_seat_extra.rs` — `boot_home` を呼ぶ。`ghost_switch_entry.rs`・`ghost_call.rs` — 相手の `sakura.name` を読むときに `GhostHome::locate` を呼ぶ。
 - `alert.rs` — 置くフォルダの条件の文。
 - `lib.rs` — `boot_home` の宣言。
 
@@ -169,7 +168,7 @@ doc/ghost-master-folder.md     # 作者向けの文書
 ```mermaid
 graph TB
     Start[container folder]
-    Inner{is it ghost or shell inside a container}
+    Inner{is the folder name ghost or shell}
     Read{read master descript}
     Folder{does master folder exist}
     Type{is type ghost}
@@ -192,26 +191,13 @@ graph TB
 - 今までの置き場を選ぶときは、そこに `descript.txt` があるかを見ない。無ければ、この後の読みが今と同じ `StartPointMissing` を返す。
 - 新しい置き場を使えるときだけ、今までの置き場の `descript.txt` の有無を見て「両方ある」を決める。
 
-### 内側のフォルダの見分け
+### 名前で除くフォルダ
 
-渡されたフォルダ `D` の絶対パスの末尾の名前で決める（ASCII の大小は無視する）。
+渡されたフォルダの末尾の名前が `ghost` か `shell`（ASCII の大小は無視する）なら、新しい置き場を見ずに `Old` を返す。親のフォルダも、根の並びも調べない。目録の走査・起動の引数・`--ghost`・2 体目・切り替え・エイリアス・`--offline-dump` のどれにも、同じ `locate` で効く。
 
-| `D` の名前 | 内側とみなす条件 |
-|---|---|
-| `ghost` | いつも。`D\master\descript.txt` があれば、`D` の親は必ず今までの置き場を持つ入れ物の形になる |
-| `shell` | `D` の親に、選び方で決まる master の `descript.txt` があるとき |
-| ほか | みなさない |
-
-置き場の直下のフォルダ（`<根>\ghost\<名>\`）には、この見分けを当てない。`<根>\ghost\ghost\` という名前の、新しい置き場のゴーストは、フォルダの形だけでは入れ物の中の `ghost\` と区別できない。親が登録された置き場かどうかで分ける。
-
-| 入口 | 置き場の直下かを知る方法 |
-|---|---|
-| 目録の走査 | 根の `ghost\` を走査しているので分かる（`locate_in_store`）。`--ghost` の一時の置き場は、置き場と確かめられないので見分けを当てる |
-| 起動の引数・`--ghost`・2 体目・切り替え | `catalog_roots::ghost_home` が、親を根の並びの置き場と `same_root` で比べる |
-| エイリアス | 見分けを当てる |
-| `--offline-dump` | 根の並びを読まないので、見分けを当てる |
-
-`play-package` は、`play\` の直下と `play\<名>\ghost\` の直下を走査するときに `locate_in_store` を使えばよい。名前が `ghost`・`shell` でない配下のゴーストは、見分けを当てても断られない。
+- 新しい置き場だけを持つゴーストには、この 2 つの名前を付けられない。作者向けの文書に書く。
+- 今までの置き場を持つゴーストは、この名前でも今までどおり動く。
+- `play-package` が `play\` の直下と `play\<名>\ghost\` の直下を走査するときも、同じ関数を使う。
 
 ### 起動 1 回の流れ
 
@@ -222,7 +208,7 @@ sequenceDiagram
     participant Pre as Pre boot steps
     participant Run as Runtime
     participant Seat as Seat
-    Entry->>Home: roots and ghost folder
+    Entry->>Home: ghost folder
     Home->>Home: choose once and record once
     Home-->>Entry: GhostHome
     Entry->>Pre: balloon memory and write check and placement
@@ -233,7 +219,7 @@ sequenceDiagram
 
 - 起動の入口では、書ける場所への写し（`prepare_ghost`）が済んだフォルダで選ぶ。
 - `\![reload,shiori]` は席の `cfg` をそのまま使うので、選び直さず、記録も残さない。
-- 起動するゴーストでない「既定のゴースト」のバルーンの記憶を読むとき（`resolve_balloon_or_last_resort`）は、記録を残さない `ghost_home` を使う。
+- 起動するゴーストでない「既定のゴースト」のバルーンの記憶を読むとき（`resolve_balloon_or_last_resort`）は、記録を残さない `GhostHome::locate` を使う。
 
 ## Requirements Traceability
 
@@ -243,13 +229,14 @@ sequenceDiagram
 | 1.2 | `descript.txt` か `type` が合わなければ今までの置き場 | GhostHome | `locate`・`SkipReason` | 選び方 |
 | 1.3 | どちらも無ければ今と同じ失敗 | GhostHome・マウント | `MountError::StartPointMissing` | 選び方 |
 | 1.4 | あるのに読めなければ移らない | GhostHome・マウント | `MountError::StartPointUnreadable` | 選び方 |
-| 1.5 | ゴーストと劇に同じ選び方 | GhostHome | `locate`・`locate_in_store` | 選び方 |
+| 1.5 | ゴーストと劇に同じ選び方 | GhostHome | `locate` | 選び方 |
 | 1.6 | 1 つの master を丸ごと使う | GhostHome | `master()` だけを渡す | — |
-| 2.1 | 目録に載せる | 目録 | `scan_ghosts` | 内側の見分け |
-| 2.2 | どの入口でも受け取る | 目録・boot_home・オフライン | `ghost_home`・`has_descript` | 内側の見分け |
+| 2.1 | 目録に載せる | 目録 | `scan_ghosts` | 名前で除くフォルダ |
+| 2.2 | どの入口でも受け取る | 目録・boot_home・オフライン | `locate`・`has_descript` | 名前で除くフォルダ |
 | 2.3 | 根がゴースト自身のとき | 目録 | `is_ghost_dir`（`holds_shared_shells` が使う） | — |
-| 2.4 | 中の `ghost\`・`shell\` を断る | GhostHome | `locate` | 内側の見分け |
+| 2.4 | 中の `ghost\`・`shell\` を断る | GhostHome | `locate` | 名前で除くフォルダ |
 | 2.5 | シェルやバルーンだけのフォルダを載せない | GhostHome | `SkipReason::NotGhost`・`NoType` | 選び方 |
+| 2.6 | 名前が `ghost`・`shell` なら新しい置き場を見ない | GhostHome | `locate` | 名前で除くフォルダ |
 | 3.1 | SHIORI の読み込みと渡すフォルダ | マウント | `ShioriMount.dir` | 起動 1 回 |
 | 3.2 | ファイルの探し方と `readme`・`readme.charset` | 席の利用者 | `GhostSession::home` | — |
 | 3.3 | 「ゴーストのフォルダ」は入れ物 | マウント・席の利用者 | `ShioriMount.ghost_root`・`root()` | — |
@@ -292,10 +279,10 @@ sequenceDiagram
 
 | Component | Layer | Intent | Req Coverage | Key Dependencies | Contracts |
 |---|---|---|---|---|---|
-| GhostHome | areka-parsers | 入れ物・master・選んだ理由を 1 つの値にする | 1.1〜1.6, 2.4, 2.5, 6.1, 6.3 | `charset`・`kv` (P0) | Service |
+| GhostHome | areka-parsers | 入れ物・master・選んだ理由を 1 つの値にする | 1.1〜1.6, 2.4〜2.6, 6.1, 6.3 | `charset`・`kv` (P0) | Service |
 | マウント | areka-parsers・areka-ghost | 選んだ master でゴーストを開き、入れ物のパスも渡す | 1.3, 1.4, 3.1, 3.3, 3.4, 7.4 | GhostHome (P0) | Service |
 | 目録 | areka-ghost | 走査と、渡されたフォルダの見分け | 2.1〜2.3 | GhostHome (P0) | Service |
-| boot_home | areka-session | 起動 1 回に 1 回選んで記録する | 5.1〜5.4 | 目録 (P0) | Service |
+| boot_home | areka-session | 起動 1 回に 1 回選んで記録する | 5.1〜5.4 | GhostHome (P0) | Service |
 | ConfigInputs・GhostSession | areka-session | 選んだ値を起動の始めから席まで運ぶ | 3.8, 4.3 | boot_home (P0) | State |
 | 記憶の根 | areka-ghost・areka-session・areka-placement | 記憶の場所を master から作る | 4.1, 4.2, 4.4, 6.2 | GhostHome (P0) | Service |
 | 席の利用者 | areka-session・areka | 説明書・アイコン・更新・読み直し・照合 | 3.2, 3.5〜3.7 | GhostSession (P0) | — |
@@ -309,7 +296,7 @@ sequenceDiagram
 | Field | Detail |
 |---|---|
 | Intent | 入れ物 1 つにつき、使う master を 1 つに決めた結果を表す |
-| Requirements | 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 2.4, 2.5, 6.1, 6.3 |
+| Requirements | 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 2.4, 2.5, 2.6, 6.1, 6.3 |
 
 **Responsibilities & Constraints**
 - 置き場の綴り `master`・`ghost\master` を書く本番の箇所は、このファイルだけにする。
@@ -324,10 +311,8 @@ sequenceDiagram
 pub struct GhostHome { /* root, master, choice */ }
 
 impl GhostHome {
-    /// 渡されたフォルダを入れ物として選ぶ。入れ物の中の `ghost`・`shell` なら新しい置き場を見ない。
+    /// 入れ物のフォルダから master を選ぶ。名前が `ghost`・`shell` のフォルダでは新しい置き場を見ない。
     pub fn locate(root: &Path) -> Self;
-    /// 置き場の直下にあると分かっているフォルダを選ぶ（内側の見分けを当てない）。
-    pub fn locate_in_store(root: &Path) -> Self;
 
     pub fn root(&self) -> &Path;
     pub fn master(&self) -> &Path;
@@ -384,11 +369,6 @@ fn judge_new_place(read: std::io::Result<Vec<u8>>, folder_exists: impl FnOnce() 
 #### 目録
 
 ```rust
-// catalog_roots.rs
-/// 根の並びを知っている呼び手の選び方。親が登録された置き場（一時の置き場を除く）なら
-/// `locate_in_store`、ほかは `locate`。
-pub fn ghost_home(roots: &BasewareRoots, dir: &Path) -> GhostHome;
-
 // catalog.rs（引数の型だけを替える）
 pub fn is_ghost_dir(dir: &Path) -> bool;            // GhostHome::locate(dir).has_descript()
 pub fn sakura_name(home: &GhostHome) -> Option<String>;
@@ -396,7 +376,7 @@ pub fn standard_balloon_keys(home: &GhostHome) -> StandardBalloonKeys;
 pub fn tray_icon_keys(home: &GhostHome) -> TrayIconKeys;
 pub fn master_install_keys(home: &GhostHome) -> MasterInstallKeys;
 ```
-- `is_ghost_dir` を使い続けるのは `holds_shared_shells` だけにする。起動の引数・`--ghost`・2 体目は `ghost_home(…).has_descript()` で見る。2 体目の入口に起動の文脈が無いときは、空の並びで見る（断る順は今と同じ）。
+- `is_ghost_dir` の呼び手は今のまま 4 か所で、名前もシグネチャも変えない。
 - `GhostEntry` に欄は足さない。目録の項目から起動するときは、起動の入口で選ぶ。
 
 #### 起動への受け渡し
@@ -422,7 +402,7 @@ pub struct BootShell<'a> {
 
 ```rust
 /// 起こすゴーストの入れ物と master を決め、記録が要れば 1 件残す。呼び手は `ConfigInputs` を組む 3 か所だけ。
-pub(crate) fn boot_home(roots: &BasewareRoots, ghost_dir: &Path) -> GhostHome;
+pub(crate) fn boot_home(ghost_dir: &Path) -> GhostHome;
 ```
 
 記録（`logging.md` の書式。欄にパスを分けて載せ、文に補間しない）:
@@ -484,7 +464,7 @@ impl GhostSession {
 `doc/ghost-master-folder.md` の章立て:
 1. 2 つの置き場と探す順（条件の `type,ghost`、両方あるときに使われるほう、記録の見方）
 2. master に置くもの（SHIORI の DLL・`descript.txt`・辞書・`profile\`）と記憶の場所
-3. SSP でも動かすゴーストは `ghost\master` を使う
+3. SSP でも動かすゴーストは `ghost\master` を使う・フォルダ名に `ghost`・`shell` を使わない
 4. 公開した後に置き場を移すとき（古い置き場が残ること・`delete.txt`・引き継がれないもの・1 段ずれる相対パス）
 5. 追加ファイルの書庫の作り方
 6. 作者の道具（pasta の VS Code 拡張・`pasta_check`）が挙げている置き場
@@ -499,7 +479,7 @@ impl GhostSession {
 |---|---|---|
 | 置き場を直に組む | `join("ghost")`・`join("ghost/`・`join("master")` | `ghost_home.rs`、`catalog.rs` の 1 か所（根の `ghost\`） |
 | 段数を数えて上がる | `.nth(2)`・`and_then(Path::parent)`・`parent()?.parent()` | `user_root.rs`・`cli/help.rs`（実行ファイルのフォルダ）、`install/destination.rs` の 3 か所・`install/procedure.rs`（入れ物から根へ） |
-| 選び直す | `GhostHome::locate`・`ghost_home(`・`boot_home(` | `boot_home(` は `ConfigInputs` を組む 3 か所。ほかは `ghost_home.rs`・`catalog.rs`・`catalog_roots.rs`・`runtime.rs`・`offline_dump/mod.rs`・`boot_home.rs`・起動の引数を確かめる所・相手の `sakura.name` を読む 2 か所・既定のゴーストの記憶を読む所・テスト用の入口 |
+| 選び直す | `GhostHome::locate`・`boot_home(` | `boot_home(` は `ConfigInputs` を組む 3 か所。ほかは `ghost_home.rs`・`catalog.rs`・`runtime.rs`・`offline_dump/mod.rs`・`boot_home.rs`・相手の `sakura.name` を読む 2 か所・既定のゴーストの記憶を読む所・テスト用の入口 |
 
 - 今の `is_production_source` は `test_support.rs` と `session_tests/mod.rs` を本番と数える（`areka-ghost/src/test_support.rs:113`・`areka-placement/src/test_support.rs:219`・`areka/src/session_tests/mod.rs:43`）。`sync_send_guard_test.rs` の数え方を変えないように、この 3 行は許可表に「テストの足場」として載せる。
 - 行をまたぐ連鎖でも当たるように、`ghost` と `master` を別々の語にする。
@@ -523,11 +503,11 @@ impl GhostSession {
 ### Unit Tests
 - `ghost_home_tests.rs`: 新しい置き場 4 状態 × 今までの置き場 3 状態の 12 通りを表で回し、`master()` と `choice()` を固定する（9.1）。`type` の値の大小・前後の空白・空の値も見る。
 - `ghost_home_tests.rs`: `judge_new_place` に `PermissionDenied` を渡して `Unreadable` を確かめる。`master\descript.txt` をフォルダとして作り、今までの置き場に正しい `descript.txt` があっても `resolve_with_shell` が `StartPointUnreadable`（新しい置き場のパス）を返すことを確かめる（9.7。今の `resolve_tests.rs` と同じ手）。
-- `ghost_home_tests.rs`: 両方の置き場の入れ物について、中の `ghost\` と `shell\` で `has_descript()` が偽、`locate_in_store` では真になること（9.4・要件 2.4）。
+- `ghost_home_tests.rs`: 両方の置き場の入れ物について、中の `ghost\` と `shell\` で `has_descript()` が偽になること。名前が `ghost`・`shell` でも、今までの置き場を持つゴーストは `Old` で使えること（9.4・要件 2.4・6.1）。
 - `resolve_shell_tests.rs`: `ShioriMount.ghost_root` が両方の置き場で入れ物を指すこと。`config.rs` と `shiori_wiring.rs` のテストで、名前の無いゴーストの記録の名前と SHIORI の記録の `ghost` 欄が入れ物から決まること（要件 3.3・3.4）。
 
 ### Integration Tests
-- `catalog_master_tests.rs`: 新しい置き場だけのゴーストが目録に載る。そのフォルダ自身を根にしても `shell\` を最上位の置き場にしない。`emo2-shell\master\` の形のフォルダを `--ghost` の隣に置いても載らない。`<根>\ghost\ghost\` は載る（9.4・要件 2.1・2.3・2.5）。
+- `catalog_master_tests.rs`: 新しい置き場だけのゴーストが目録に載る。そのフォルダ自身を根にしても `shell\` を最上位の置き場にしない。`emo2-shell\master\` の形のフォルダを `--ghost` の隣に置いても載らない。書庫を `<根>\ghost\` へ直に展開した形の `<根>\ghost\ghost\` は載らない（9.4・要件 2.1・2.3・2.5）。
 - `boot_home_memory_tests.rs`: 新しい置き場だけのゴーストで、`read_last_balloon`・`check_boot_dirs`・`load_restored_state`・実行系の Ghost の範囲・最上位のシェルの記憶のパスが、すべて同じ `master()` の下にある（9.3）。
 - `boot_home_tests.rs`: `log-capture-kit` で記録を捕らえ、`NewOverOld` は warn 1 件、`OldSkippedNew` は warn 0 件・info 1 件を確かめる。倒れ先へ進む起動とバルーンで失敗する起動でも 1 件、目録を 2 回読んでも 0 件（要件 5.1〜5.3）。
 - 席の動き: 新しい置き場だけのゴーストで、読み直しの名前・更新の `homeurl`・説明書の `charset`・アイコン・`accept` の照合が master から、説明書のファイルと書き先が入れ物から決まること。もう 1 つ、今までの置き場で起こした後に、値の違う `master\descript.txt`（`type,ghost`）を書き足し、どれも起動のときの値のままであること。後のほうは、席から選び直すと必ず赤になる。テストは今ある `reload_test_support.rs`・`update/desk_resolve_tests.rs`・`reactor/icon_image_tests.rs`・`menu/readme_window_tests.rs`・`install/worker_tests.rs` に足す（9.2・要件 3.8）。
@@ -553,9 +533,11 @@ impl GhostSession {
 
 目録の走査で、`master` を持たないゴースト 1 体につき、失敗する open が 1 回とフォルダの有無の確かめが 1 回増える。今も 1 体ごとに `descript.txt` の読みと説明書・サムネイルの確かめをしているので、目標の値は置かない。メニューを開くたびに読む箇所（更新を選べるか）は、席の値を使うので増えない。
 
-## Open Questions / Risks
+## 討議で決めたことと残る危険
 
-1. **テストの書き換えの量**: 薄い入口を残さないので、およそ 230 行を機械的に直す。残せば 100 行ほどに減る見込みだが、席から呼んだ誤りをコンパイルで止められない。型で止めるほうを採った。
-2. **`ghost` という名前の、新しい置き場のゴースト**: 登録した根の `ghost\` の直下なら使える。`--ghost` で根の外のフォルダを渡したときと `--offline-dump` では断られる。フォルダの形が入れ物の中の `ghost\` と同じで見分けられないので、要件 2.4 を優先した。文書に「`ghost`・`shell` という名前を避ける」と書く。
-3. **`NewOverOld` と劇**: 新しい置き場を持つ劇が、配下のゴーストを `master` という名前で置くと、起動のたびに警告が 1 件出る。今は配下のゴーストが無いので直さず、`play-package` へ申し送る。
-4. **読めないファイルの扱い**: 有無を調べられないとき（権限のエラー）も「あるのに読めない」に数えた。`master` フォルダに読む権限の無い、今までの置き場のゴーストがあれば、起動に失敗する。黙って移るより原因が分かると見た。
+2026-12-23 の設計の討議で、開発者が 4 件とも推奨案で承認した。
+
+1. **`ghost`・`shell` という名前**: 例外を設けず、どの入口でも新しい置き場を見ない。要件 2.1〜2.3 に除く条件を足した。
+2. **引数の型**: 薄い入口を残さず `&GhostHome` に替える。テストのおよそ 230 行（見積もり）を機械的に直す。残せば 100 行ほどで済む見込みだが、動いている席から選び直す誤りをコンパイルで止められない。
+3. **劇の配下の `master`（`play-package` への申し送り）**: 新しい置き場を持つ劇が、配下のゴーストを `master` という名前で置くと、起動のたびに `master_both_places` の警告が出る。使う master は正しい。`play-package` が、劇で警告を止めるかを決める。
+4. **調べる権限が無いとき**: 「あるのに読めない」に数え、起動を失敗させる。最上位に読めない `master` フォルダを持つ今までのゴーストは起動しなくなるが、読もうとしたパスが記録に出る。
