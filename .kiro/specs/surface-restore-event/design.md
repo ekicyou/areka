@@ -526,7 +526,7 @@ pub seat_hidden: fn(&World, GhostSeatId) -> bool,
 | `key-press-event`（`events_allowed.rs`） | 末尾に URL と `"OnSurfaceRestore"` の 2 行を足す | `key-press-event/design.md` の「許す名前の表」のとおりに表を移してから 2 行を足す。後に着地する側は、移す作業を省く |
 | `shiori-capability-notify` | 許す名前の表が `events.rs` に残っているので、上の「無いとき」を行う。足された `capability` の行も一緒に移す | 後に着地する側は、`events_allowed.rs` の末尾に足す。表を移した後は `baseware_version` を外す必要が無いが、外しても困らない |
 | `currentghost-property-others`（`ShownSurfaces`） | `SessionHooks::seriko_sink` で席の `SerikoSink` を引き、`shown_surfaces().surface(0・1)` を読む | `current_surface_id` を読む。向こうが着地するときに、`frame/stage_facts.rs` の読み元を差し替える。この spec の実装の PR で、向こうの `design.md` の「`surface-restore-event`」の行にそう書き足す |
-| `minute-hour-events` | 同じ秒のイベントの連なりの最後に `after_idle_second` を呼ぶ。どれも台本を返さなかったときだけ送る | `NoContent` の腕から呼ぶ。向こうが着地するときに、連なりの最後へ移す。この spec の実装の PR で、向こうの `brief.md` の議題 1 に書き足す |
+| `minute-hour-events` | 向こうの設計（2026-12-23 の時点で `main` へ入る前の下書き）では、時報 → 分 → 秒の順に、前の返事を受けてから次を送る。`OnSecondChange` は必ず最後なので、その 204 の腕から呼ぶこの設計のままで「どれも台本を返さなかったときだけ、最後に送る」になる。時報か分が台本を返した刻みの `OnSecondChange` は NOTIFY で届くので、この腕は通らない | 同じ腕から呼ぶ。向こうが後に着地しても、呼ぶ所は動かさない。**申し送りは要らない** |
 | `sakura-time-critical`・`ondestroy-on-exit` | ぶつからない。出口の処理は `balloon_events::settle` の次に置き、`StartTalk` を読むだけである。終了の `OnDestroy` は降ろす相で出るので `unloading` が先に当たる | 同左 |
 
 URL は、網羅台帳の検査が証拠として拾う形（`// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnSurfaceRestore:1`）で書く。
@@ -605,6 +605,6 @@ URL は、網羅台帳の検査が証拠として拾う形（`// ukadoc: https:/
 2. **待ちの間にバルーンがまた出たら数え直す**。要件の用語「初めてなった時点」を、「最後に出た後で初めて」と読んだ。文字どおり最初の時点を保つと、出ているバルーンの上で送りうる。
 3. **中止した切り替えの送り出しの台詞は、ふつうのトークとして数える**。数えないと、中止した後に別れの表情のまま残る。
 4. **描けない面の番号は `surface.num` に合わせる**。`ShownSurfaces` が着地するまでは `-1` になる。差し替えは `currentghost-property-others` が受け持つ。
-5. **`minute-hour-events` が後に着地したら、連なりの最後へ移す作業は向こうが受け持つ**。
+5. **同じ秒では最後に送る**。`minute-hour-events` は `OnSecondChange` を最後に送る設計なので、どちらが先に着地しても直す所は無い。SSP の測りで向こうの順が変わり、`OnSecondChange` が最後でなくなったら、後に着地した側が「連なりの最後の 204」から呼ぶように直す。
 6. **パッシブモードは目印だけを置く**。受け取る spec はまだ無い。目印と §8 の行に残す。
 7. **M5 で「届いて、バルーンが残る」と測れたら、実装を止めて開発者へ報告する**。ほかの測りの外れは、この設計の表の行で直せる。
