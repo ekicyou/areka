@@ -147,7 +147,7 @@ crates/areka-kanade/src/schedule/
 | `areka-reactor/src/reactor_thread/mod.rs` | 610 → 625 | `run_job` の腕・アイコンの表が無いときの答え・`install_tray` での `take_lost` |
 | `areka-reactor/src/reactor_thread/tray.rs` | 793 → 845 | `TrayInput` の腕 2 つ・`Slot::balloon`・`IconShell::balloon` とその本物・立ち上げ直しの後始末・`tip_units` を共有の切り詰めに乗せる |
 | `areka-reactor/src/reactor_thread/receiver.rs` | 231 → 250 | `read_balloon` と仕分けの腕 |
-| `areka-reactor/src/reactor_thread/tray_tests.rs` | 918 → 935 | 代役 `FakeShell` に `balloon` を足すだけ。新しいテストは足さない |
+| `areka-reactor/src/reactor_thread/tray_tests.rs` | 918 → 935 | 代役 `FakeShell` に `balloon` を足し、新しいテストのファイルが使う型・欄・補助関数を `pub(super)` にする。新しいテストは足さない |
 | `areka-reactor/src/reactor_thread/tray_shell_tests.rs` | 128 → 175 | `balloon_data` の中身 |
 | `areka-reactor/src/reactor_thread/receiver_tests.rs` | 459 → 490 | 4 つの知らせの読み取り |
 | `areka-reactor/src/foundation_tests.rs` | 667 → 690 | 起動中・使えないときの `show_balloon` |
@@ -164,6 +164,8 @@ crates/areka-kanade/src/schedule/
 | `areka-runtime/src/consumer_ledger.rs` | 462 → 471 | 変種 `TrayBalloonSink` と行 1 つ |
 | `areka-runtime/src/consumer_ledger_test_support.rs` | 192 → 198 | 見本 1 行 |
 | `areka/src/runtime_tests/consumer_ledger_agreement_tests.rs` | 284 → 295 | 受け口 13 → 14 |
+| `areka/src/tick_gate_config_producers_tests.rs` | — | `WakingSender` を使うファイルの一覧 `AREKA_PRODUCERS` に `reactor/tray_balloon_cue.rs` を足す（64 → 65） |
+| `areka-runtime/src/script_restriction_tests.rs` | — | `probe_for` の網羅の `match` に `TrayBalloonSink` を足す（制限の無い組へ） |
 | `areka-kanade/src/schedule/events.rs` | 1,000 → 約 808 | 許可表を出し、再公開の 1 行を置く。ほかは変えない |
 | `areka-kanade/src/schedule/mod.rs` | 823 → 825 | モジュールの宣言 |
 | `areka-kanade/src/schedule/events_tests.rs` | 762 → 764 | 期待の集合に 2 語 |
@@ -199,7 +201,7 @@ sequenceDiagram
 
 ### 通知の状態（reactor のスレッド・アイコンごと）
 
-段階は 6 つある。「前の通知」は、同じアイコンで 1 つ前に渡した通知を指す。
+段階は 7 つある。「前の通知」は、同じアイコンで 1 つ前に渡した通知を指す。
 
 | 段階 | 意味 |
 | --- | --- |
@@ -209,23 +211,27 @@ sequenceDiagram
 | `Unseen` | 渡した。前の通知は「出た」を見ないまま置き換えた |
 | `Unsure` | `Unseen` の後に「出た」が 1 回来た。どちらが出たのか分からない |
 | `Shown` | 今の通知が画面に出た |
+| `Stray` | 今の通知は無いが、終わりを見ていない通知が画面に在るかもしれない |
 
 **渡したとき**（`on_handed`）: 番号を新しい通知に替え、段階を次のように移す。
 
-| 前の段階 | `Idle` | `Handed` | `AwaitShow` | `Unseen` | `Unsure` | `Shown` |
-| --- | --- | --- | --- | --- | --- | --- |
-| 次の段階 | `Handed` | `Unseen` | `Unseen` | `Unseen` | `Unseen` | `AwaitShow` |
+| 前の段階 | `Idle` | `Handed` | `AwaitShow` | `Unseen` | `Unsure` | `Shown` | `Stray` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 次の段階 | `Handed` | `Unseen` | `Unseen` | `Unseen` | `Unseen` | `AwaitShow` | `Unseen` |
+
+**渡せなかったとき**（`on_failed`・断られたか、アイコンが出ていない）: 渡す前の段階が `Idle` で、Windows に届いていないことが確かなら `Idle` のままにする。それ以外（前の通知が残っているかもしれない・時間切れで断られたので後から出るかもしれない）は `Stray` へ移す。`Stray` の次に渡した通知は `Unseen` から始まるので、残っていた通知のクリックを新しい通知のものと取り違えない。
 
 **知らせが来たとき**（`on_raw`）: 各マスは「主スレッドへ送るもの → 次の段階」。「無視」は記録だけを残す。
 
 | 段階 | 出た `SHOW` | 押した `USERCLICK` | 時間切れ `TIMEOUT` | 隠れた `HIDE` |
 | --- | --- | --- | --- | --- |
-| `Idle` | 無視（終わった後） → `Idle` | 無視（終わった後） → `Idle` | 無視（終わった後） → `Idle` | 無視（終わった後） → `Idle` |
+| `Idle` | 記録 → `Stray` | 無視（終わった後） → `Idle` | 無視（終わった後） → `Idle` | 無視（終わった後） → `Idle` |
 | `Handed` | 記録 → `Shown` | **`Clicked`** → `Idle` | **`TimedOut`** → `Idle` ※1 | 無視（出る前） → `Handed` ※1 |
 | `AwaitShow` | 記録 → `Shown` | 無視（前の通知） → `AwaitShow` | 無視（前の通知） → `AwaitShow` | 無視（前の通知） → `AwaitShow` |
 | `Unseen` | 記録 → `Unsure` ※2 | 無視（前の通知） → `Unseen` | 無視（前の通知） → `Unseen` | 無視（前の通知） → `Unseen` |
 | `Unsure` | 記録 → `Shown` | `Silent(Ambiguous)` → `Idle` | `Silent(Ambiguous)` → `Idle` | `Silent(Ambiguous)` → `Idle` |
 | `Shown` | 無視（2 回目） → `Shown` | **`Clicked`** → `Idle` | **`TimedOut`** → `Idle` | **`TimedOut`** → `Idle` ※3 |
+| `Stray` | 無視 → `Stray` | 無視（前の通知） → `Stray` | 無視（前の通知） → `Stray` | 無視（前の通知） → `Stray` |
 
 - ※1 「出た」が必ず届くと測れたら、`Handed` の `TIMEOUT` と `HIDE` を `Silent(NotShown)` → `Idle` に替える（決定 3・要件 5.3）。
 - ※2 出る前に置き換えた通知は出ないと測れたら、`Unseen` の `SHOW` を `Shown` に替える。
@@ -235,23 +241,26 @@ sequenceDiagram
 
 | 出来事 | reactor の側 | 主スレッドの側 |
 | --- | --- | --- |
-| Windows が断った | `Silent(Refused)` を送り `Idle` へ。試し直しの時計に乗せない | 控えを捨てて記録 |
-| アイコンが表に無いか、出ていない | Windows を呼ばず `Silent(NoIcon)`。段階は `Idle` へ | 控えを捨てて記録 |
+| Windows が断った | `Silent(Refused)` を送り、上の「渡せなかったとき」に従う。試し直しの時計に乗せない | 控えを捨てて記録 |
+| アイコンが表に無いか、出ていない | Windows を呼ばず `Silent(NoIcon)`。段階は「渡せなかったとき」に従う | 控えを捨てて記録 |
 | アイコンの表そのものが無い（受ける窓を得られなかった） | `run_job` が `Silent(NoIcon)` を返す | 控えを捨てて記録 |
 | エクスプローラーの立ち上げ直し | 番号が生きているアイコンごとに `Silent(ShellRestarted)` を送り `Idle` へ。通知は渡し直さない | 控えを捨てて記録 |
 | アイコンの消去（席の終わり・全部の消去） | 表から外れ、状態も消える。遅れた知らせは表に無い番号なので `tray_balloon_ignored`（`not_registered`） | 席を忘れるとき・終了が決まったときに、控えを捨てて記録 |
 | アイコンの書き直し（文言・絵・拡大率） | 状態に触らない。書き直しに `NIF_INFO` は無い | — |
 | 土台が使えなくなった・止まった | スレッドごと消える | 次の刻みに、全部の席の控えと預かりを捨てて記録 |
 
-**確かめた性質**（`BalloonTrack` を写したモデルで、`渡す`・4 つの知らせの並びを長さ 7 まで全部＝97,656 通り試した。同じ検査を決定論テストに入れる）:
+**確かめた性質**（段階の表を写したモデルで、「渡す・断られる・時間切れで断られる・4 つの知らせ」の並びを長さ 7 まで全部試した。同じ検査を決定論テストに入れる）:
 
 1. 1 つの番号について、終わりは多くても 1 回しか出ない。
-2. どの段階からでも、「渡す → 出た → 押した」を 2 回続ければ、2 回目は必ず `Clicked` になる。「出た」が欠けても、イベントを落とすのは終わりを見た通知 1 つまでで、後の通知へ続かない。
+2. どの段階からでも、「渡す → 出た → 押した」を 2 回続ければ、2 回目は必ず `Clicked` になる。「出た」が欠けても、断られても、イベントを落とすのは次の 1 つまでで、後の通知へ続かない。
+3. Windows が前の通知を置き換え、知らせが遅れて届かないなら、断られた通知が混じっても、前の通知の知らせを新しい通知のものと取り違える並びは無い（通知の出方を加えたモデルで 14 手まで試した）。
 
-置き換えの起き方ごとの正しさも、同じモデルで長さ 9 まで試した。
+**取り違えが残る場面**（要件 3.3 を満たすかは測り 6・7 で決まる）:
 
-- Windows が前の通知を置き換えるなら（消えた知らせが来ても来なくても）、前の通知の知らせを新しい通知のものと取り違える並びは無い。
-- Windows が全部を順番に出すなら、取り違える並びが残る。最も短いものは「2 つ続けて渡す → 1 つ目が出て押される → 2 つ目が出る前に 3 つ目を渡す → 2 つ目が押される」である。測り 7 で順番に出すと分かったら、`Unseen`・`Unsure` に残りの数を持たせて直す（純関数の中で済む）。
+- Windows が通知を置き換えず、全部を順番に出すとき。最も短い並びは「2 つ続けて渡す → 1 つ目が出て押される → 2 つ目が出る前に 3 つ目を渡す → 2 つ目が押される」である。
+- 知らせが列で待っている間に、3 つを続けて渡したとき。例: 1 を渡す → 1 が出る → 2 を渡す → 遅れて「1 が出た」「1 が消えた」を読む → 3 を渡す → 遅れて「2 が出た」「2 が消えた」を読む。
+
+どちらも、通知ごとに知らせの番号を替える形（下の「置き換えの渡し方」）が働けば無くなる。働かず、順番に出すと分かったら、`Unseen`・`Unsure` に残りの数を持たせる（純関数の中で済む）。知らせの遅れだけが残ったら、互換の記録に載せる。
 
 **控えが残り続けないか**: 主スレッドの控えは席ごとに「渡した 1 つ」と「預かった 1 つ」だけで、次の通知・席の終わり・土台の終わり・areka の終わりのどれかで消える。知らせが永遠に来なくても、残るのは 1 席に 1 つで、後の通知の判断には使われない。知らせを待つ時計は置かない。
 
@@ -263,6 +272,7 @@ stateDiagram-v2
     Empty --> Held: request while starting
     Held --> Held: newer request replaces
     Held --> Live: foundation usable and same ghost
+    Held --> Live: newer request while usable
     Held --> Empty: foundation unusable or ghost changed or seat ended
     Empty --> Live: request while usable
     Live --> Live: newer request replaces
@@ -270,8 +280,8 @@ stateDiagram-v2
     Live --> Empty: seat ended or foundation ended or exiting
 ```
 
-- **頼みを受けたとき**: 終了が決まっていれば（`FirstExit`）渡さずに記録する。土台が `Starting` なら預かり、前の預かりは捨てて記録する。`Usable` なら渡す。`Unavailable`・`Stopped` か、土台の資源が無ければ、理由を記録して捨てる。
-- **預かりの放出**: 刻みごとに状態を見る。`Usable` になった刻みに、今のゴーストが頼んだときと同じなら渡す。アイコンを出す仕事は先に列へ入っているので、通知は必ずその後に行われる。起動の上限は 10 秒（`desk.rs:17`）で、過ぎれば `Unavailable` になり、預かりは捨てられる。
+- **頼みを受けたとき**: 預かりが在れば、土台の状態に関わらず先に捨てて記録する（`starting_superseded`）。土台が使えるようになった刻みに新しい頼みが来ても、古い預かりが新しい通知を置き換えない。その後、終了が決まっていれば（`FirstExit`）渡さずに記録する。土台が `Starting` なら預かる。`Usable` なら渡す。`Unavailable`・`Stopped` か、土台の資源が無ければ、理由を記録して捨てる。
+- **預かりの放出**: 刻みごとに、今のゴーストが頼んだときと同じかと、土台の状態を見る。ゴーストが違えばその刻みに捨てる（A → B → A と戻っても、預かりは残らない）。同じで `Usable` になっていれば渡す。アイコンを出す仕事は先に列へ入っているので、通知は必ずその後に行われる。起動の上限は 10 秒（`desk.rs:17`）で、過ぎれば `Unavailable` になり、預かりは捨てられる。
 - **渡すとき**: 前に渡した控えが在れば「置き換えた」と記録して捨てる。その後に前の番号の終わりが届いても、番号が違うので送らない。
 
 **`BalloonEnded` を受けたときの判定**（上から順に見て、当たった所で終わる）
@@ -408,13 +418,13 @@ pub(crate) struct BalloonContent {
 /// `set,trayballoon` の後ろの引数を読む（純関数）。
 pub(crate) fn parse_tray_balloon(options: &[&str]) -> ParsedBalloon;
 
-pub(crate) struct TrayBalloonCueSink { /* tx, talk_id, sender */ }
+pub(crate) struct TrayBalloonCueSink { /* tx, talk_id, ghost, sender */ }
 impl TrayBalloonCueSink {
     pub(crate) fn new(tx: WakingSender<BalloonRequest>) -> Self;
 }
 ```
 
-- `BootCueSink` を自分で実装し、`begin_talk` で `TalkId` と `meta.sender` を控える。手本は `other_ghost_cue.rs:122-142`。`Clone` は実装しない（一括の実装とぶつかるため）。
+- `BootCueSink` を自分で実装し、`begin_talk` で `TalkId`・`meta.sender`・記録に使うゴーストの名前（`meta.runner.name`）を控える。手本は `other_ghost_cue.rs:122-142`。`Clone` は実装しない（一括の実装とぶつかるため）。
 - 拾うのは `as_command_carrier()` が `("set", ["trayballoon", …])` を返す合図だけである。
 - 読み方: `--text=`・`--title=`・`--icon=`・`--timeout=` の頭で見分け、残りを値とする。大小は区別する。`=` の無い `--text` は知らないオプションとして扱う。
 - 改行（CR・LF）と NUL を取り除いてから、空かどうかを見る。空の行は、ほかに空でない行が在ればそのまま 1 行として残す。
@@ -521,7 +531,7 @@ impl Foundation {
 pub(crate) enum RawBalloon { Shown, Clicked, TimedOut, Hidden }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-enum Phase { #[default] Idle, Handed, AwaitShow, Unseen, Unsure, Shown }
+enum Phase { #[default] Idle, Handed, AwaitShow, Unseen, Unsure, Shown, Stray }
 
 /// アイコン 1 つの今の通知。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -531,6 +541,8 @@ enum Reading { Ignored(&'static str), Seen, Ended(BalloonEnd) }
 
 /// 渡したときの段階の移り（純関数）。
 fn on_handed(phase: Phase) -> Phase;
+/// 渡せなかったときの移り（純関数）。`before` は渡す前の段階、`maybe_queued` は時間切れで断られた印。
+fn on_failed(before: Phase, maybe_queued: bool) -> Phase;
 /// 知らせの読み方（純関数）。実機の測りで変えてよいのはここだけ。
 fn on_raw(phase: Phase, raw: RawBalloon) -> (Phase, Reading);
 
@@ -538,7 +550,11 @@ fn on_raw(phase: Phase, raw: RawBalloon) -> (Phase, Reading);
 pub(super) fn cut_units(units: Vec<u16>, max: usize) -> (Vec<u16>, bool);
 
 /// 通知領域へ渡す形。
-pub(crate) struct BalloonData { title: [u16; 64], text: [u16; 256], icon: BalloonIcon }
+pub(crate) struct BalloonData {
+    pub(super) title: [u16; 64],
+    pub(super) text: [u16; 256],
+    pub(super) icon: BalloonIcon,
+}
 
 impl<S: IconShell> TrayIcons<S> {
     pub(super) fn show_balloon(&mut self, id: IconId, balloon: TrayBalloon) -> Option<Notice>;
@@ -552,9 +568,9 @@ impl<S: IconShell> TrayIcons<S> {
 
 - **長さ**: 終端の NUL を除き、題は 63 単位、本文は 255 単位。越えたら 1 単位を「…」に使う。文字の途中で切らない処理は、今の `tip_units`（`tray.rs:608-622`）から `cut_units` へ出して共有する。
 - **行の区切り**: `\r\n` でつなぐ。Reference の区切り（バイト値 1）とは別に組む。Tab などの制御文字はそのまま渡す。
-- **「アイコンが出ている」の判定**: `slot.registered && !slot.pending`。`registered` だけでは、時間切れで断られた登録も真になる（`tray.rs:336-341`）。
-- **渡す順**: 判定 → 文字の整え → `on_handed` で段階を移す → `IconShell::balloon`。断られたら `Idle` へ戻す。呼び出しの最中に届いた知らせは列に積まれ（`tray::drain` の入れ子の守り）、段階を移した後に読まれる。
-- **断られたとき**: 1 回だけ渡し、試し直さない。前の通知の控えも戻さない。断られるのはアイコンが通知領域に無いときか、エクスプローラーが答えないときで、前の通知も残っていない見込みである。
+- **「アイコンが出ている」の判定**: `slot.registered && !slot.pending`。`registered` で `pending` のとき（出ているアイコンの書き直しが断られ、試し直しを待っている）は、記録の理由を `icon_pending` とする。`registered` だけでは、時間切れで断られた登録も真になる（`tray.rs:336-341`）。
+- **渡す順**: 判定 → 文字の整え → `on_handed` で段階を移す → `IconShell::balloon`。断られたら、渡す前の段階を `on_failed` に渡して移す。呼び出しの最中に届いた知らせは列に積まれ（`tray::drain` の入れ子の守り）、段階を移した後に読まれる。
+- **断られたとき**: 1 回だけ渡し、試し直さない。前の通知の控えも戻さない。前の通知が画面に残っていて押されても、イベントは送らない（渡そうとした時点で「出ている通知」ではなくなる）。
 - **立ち上げ直し**: `TrayIcons::handle` の戻りは `Option<Notice>` で 1 つしか返せないが、立ち上げ直しでは終わりが 2 つ以上になりうる。戻りの形は変えず、終わりを `TrayIcons` の中に溜め、`install_tray` の閉包が `handle` の後に `take_lost` で取り出して順に送る。今の `tray_tests.rs` は書き換えずに済む。
 
 `IconShell`（`tray.rs:108`）に足す口:
@@ -568,6 +584,8 @@ fn balloon(&mut self, uid: u32, data: &BalloonData) -> Result<(), ShellRefusal>;
 
 **置き換えの渡し方**: 中身を入れた `NIM_MODIFY` を 1 回渡す。空の本文で消してから渡す形は採らない。出した直後に消すと新しい通知まで出ないという報告が在り、余分な `HIDE` も届く。測り 6 で前の通知が順番待ちになると分かったときだけ、この渡し方を替える。
 
+**通知ごとに知らせの番号を替える形**（測り 6 で働くと分かったときに採る）: `NIF_INFO | NIF_MESSAGE` で、通知を渡すたびに `uCallbackMessage` を新しい値にする。前の通知の知らせが古い番号で届くなら、番号だけで通知を見分けられ、上の 2 つの取り違えが無くなる。古い番号で届いたアイコンのクリックは、今までどおりアイコンの操作として受ける。エクスプローラーが通知の番号を覚えず、アイコンの今の番号を使うなら働かない。どちらかは文書に見つからず、測るまで採らない。採るときに変わるのは、`balloon_data`・番号の表（`tray.rs`）・`on_raw` の前の仕分けだけで、公開の口と主スレッドは変わらない。
+
 #### receiver（直す）
 
 ```rust
@@ -577,13 +595,13 @@ pub(crate) fn read_balloon(lparam: LPARAM) -> Option<RawBalloon>;
 
 `receiver_proc` は `read_click` → `read_balloon` の順に見る。通知なら `TrayInput::BalloonRaw { message, raw }` を積む。どちらでもないものは、今のとおり `tray_callback_dropped` を残す。
 
-`run_job` は、アイコンの表が据わっていないとき（`receiver::adopt` の失敗）に、`Job::ShowBalloon` を列へ積まず `Silent(NoIcon)` を返す。積むと `tray_input_dropped`（debug）だけを残して消え、主スレッドが理由を記録できない。
+`tray.rs` に `pub(crate) fn installed() -> bool`（新規・表の置き場 `tray::RUN` は非公開のため）を足す。`run_job` は、アイコンの表が据わっていないとき（`receiver::adopt` の失敗）に、`Job::ShowBalloon` を列へ積まず `Silent(NoIcon)` を返す。積むと `tray_input_dropped`（debug）だけを残して消え、主スレッドが理由を記録できない。
 
 ### kanade の許可表
 
 `events.rs` は 1,000 行ちょうどで、1 行も足せない。`main` にある 4 つの設計（`emo-text-color-glyph-reuse`・`font-size-keywords`・`ghost-uuid`・`seriko-missing-surface-default`）に、許可表の置き場を決めたものは無い。そこで次のように決める。
 
-- `events.rs:115-308` の説明つきの `ALLOWED_EVENT_IDS` を、まるごと `schedule/events_allowed.rs` へ移す。中身は変えない。表は `pub const` のまま 1 つに保つ。
+- `events.rs:115-308` の説明つきの `ALLOWED_EVENT_IDS` を、まるごと `schedule/events_allowed.rs` へ移す。中身は変えない。表は `pub const` のまま 1 つに保つ。説明の中のリンク `is_allowed_choice_event` だけは `super::events::is_allowed_choice_event` に直す。
 - `events.rs` には `pub use super::events_allowed::ALLOWED_EVENT_IDS;` の 1 行を置く。`lib.rs:94` の再公開・`allowed_static`・`is_allowed_event_id`・テストの参照は書き換えない。
 - `events_allowed.rs` の表の末尾に次を足す。
 
@@ -615,13 +633,13 @@ pub(crate) fn read_balloon(lparam: LPARAM) -> Option<RawBalloon>;
 | 3 | 閉じるボタン | `HIDE` が 1 回 | `TIMEOUT` でも表のまま働く | 何も届かない（4.2） |
 | 4 | 時間切れ | `TIMEOUT` が 1 回 | `HIDE` でも表のまま働く | 何も届かない（4.2） |
 | 5 | 通知センターから押す・消す | 何も届かないか、`Idle` で無視できる | — | 別の通知が出ている間に、古い通知のクリックが `USERCLICK` で届く（3.3・4.4） |
-| 6 | 出ている間に次を渡す | 前の通知の終わりは、次の `SHOW` より前に届くか、届かない | 次の `SHOW` の後に届くなら、`on_raw` に段階を 1 つ足し、最初の終わりを曖昧とする。順番待ちになるなら、置き換えの渡し方を替える | どちらの渡し方でも、前の通知と新しい通知の知らせを分けられない（3.1・3.3） |
+| 6 | 出ている間に次を渡す（番号を替えない形と、通知ごとに替える形の両方） | 前の通知の終わりは、次の `SHOW` より前に届くか、届かない。番号を替えたときに古い番号で届くかは決めない | 古い番号で届くなら、番号を替える形を採る。次の `SHOW` の後に届くなら、`on_raw` に段階を 1 つ足し、最初の終わりを曖昧とする。順番待ちになるなら、置き換えの渡し方を替える | どちらの渡し方でも、前の通知と新しい通知の知らせを分けられない（3.1・3.3） |
 | 7 | 出る前に 2 つ・3 つ続けて渡す | 決めない。表は「1 つ目が出るかもしれない」とする | `SHOW` が 1 回なら ※2 に替える。渡した数だけ届くなら、`Unseen`・`Unsure` に残りの数を持たせる | — |
 | 8 | 集中モード | `NIM_MODIFY` は成功し、`SHOW` は届かない | 測り 1 で `SHOW` が必ず届き、ここで届かないなら ※1 に替える | `SHOW` も `TIMEOUT` も届く（出なかったと分からない。5.3 は「分かるとき」なので反しないが、見ていない通知の `OnTrayBalloonTimeout` が届くことを報告する） |
 | 9 | areka の通知の設定が切 | 8 と同じ | 断られるなら `Silent(Refused)` で済む | 8 と同じ |
 | 10 | 2 体が続けて出す | 知らせはアイコンごとに届き、互いに影響しない | — | 1 体の通知が、もう 1 体の通知で消える（1.3） |
 | 11 | 出ている間に文言か絵を書き直す | 通知は残る | — | 書き直しで消える（1.5・1.6） |
-| 12 | 出ている間にアイコンを消す・エクスプローラーを立ち上げ直す | 表に無い番号の `HIDE` が届くか、何も届かない | — | — |
+| 12 | 出ている間にアイコンを消す・エクスプローラーを立ち上げ直す・画面の拡大率を変える | 表に無い番号の `HIDE` が届くか、何も届かない。`TaskbarCreated` は立ち上げ直しのときだけ届く | 拡大率の変更でも `TaskbarCreated` が届くなら、続く `NIM_MODIFY` が通ったアイコンの通知は終わらせない | — |
 
 「止めて報告する」に当たったら、実装を進めず、要件 8.2 に従って開発者に諮る。
 
@@ -647,7 +665,7 @@ pub(crate) fn read_balloon(lparam: LPARAM) -> Option<RawBalloon>;
 | `tray_balloon_replaced` | info | 本体 | 前の `serial` |
 | `tray_balloon_handed` | info | reactor | `uid`・題と本文の単位数 |
 | `tray_balloon_text_shortened` | info | reactor | `part`・元の単位数 |
-| `tray_balloon_refused` | warn | reactor | `reason`（`no_icon`・`shell`）・`error` |
+| `tray_balloon_refused` | warn | reactor | `reason`（`no_icon`・`icon_pending`・`shell`）・`error` |
 | `tray_balloon_shown` | info | reactor | 段階 |
 | `tray_balloon_ignored` | `Idle` と `not_registered` は debug、ほかは info | reactor | `raw`・`reason` |
 | `tray_balloon_ended` | info | 本体 | `end` |
@@ -669,7 +687,7 @@ pub(crate) fn read_balloon(lparam: LPARAM) -> Option<RawBalloon>;
 | --- | --- | --- |
 | `reactor/tray_balloon_cue_tests.rs` | 3 つの `--text` が順に並ぶ・題なし・`--icon` の 4 語と省略と一覧に無い語・`--timeout` の記録・本文なしと全部空で送らない・知らないオプションを飛ばして残りで組む・最後の値を採る・オプションの順を入れ替えても同じ・改行と NUL を除いて記録する・改行だけの `--text` は空 | 2.1〜2.6, 2.8〜2.12 |
 | 同上 | `references` が題とバイト値 1 区切りを返す・題なしは空・`begin_talk` の送り手が頼みに載る | 4.5, 4.6, 6.2 |
-| `reactor_thread/tray_balloon_tests.rs` | 状態の 2 つの表を 1 マスずつ固定する・長さ 7 までの全列挙で上の性質 1・2 が成り立つ・置き換えのモデル 2 種で取り違えが 0 件 | 3.3, 3.4, 4.1, 4.2, 4.4 |
+| `reactor_thread/tray_balloon_tests.rs` | 状態の 2 つの表を 1 マスずつ固定する・長さ 7 までの全列挙で上の性質 1・2 が成り立つ・置き換えるモデルに断られる場面を加えて取り違えが 0 件・知らせが遅れるモデルでは、残る並びを「取り違えが残る場面」のとおりに固定する | 3.3, 3.4, 4.1, 4.2, 4.4 |
 | 同上 | 63・64・255・256 単位の境・サロゲートの組と CRLF を割らない・省いた記録 | 2.7 |
 | 同上 | 代役の通知領域で、未登録・保留中のアイコンは Windows を呼ばず `NoIcon`・断られたら `Refused` で時計を置かない・別のアイコンに触らない・立ち上げ直しで `ShellRestarted` が 1 回届き通知を渡し直さない・消したアイコンの遅れた知らせを捨てる | 1.3, 1.6, 5.1, 5.2, 5.5 |
 | `reactor_thread/tray_shell_tests.rs` | `balloon_data` の `uFlags` が `NIF_INFO` だけ・3 種と無しの `dwInfoFlags`・終端の NUL | 1.5, 1.7, 2.3 |
@@ -677,11 +695,11 @@ pub(crate) fn read_balloon(lparam: LPARAM) -> Option<RawBalloon>;
 | `foundation_tests.rs` | 使えない・止まったときに送らない・知らせが届いた順に出る | 5.1 |
 | `reactor/tray_balloon_tests.rs` | 押した・消えたで正しいイベントと Reference が、出した席の kanade にだけ 1 回届く・同じ番号の 2 回目は送らない | 1.1〜1.4, 4.1〜4.6, 6.1, 6.3 |
 | 同上 | 置き換えた後に前の番号の終わりが届いても送らない・新しい番号なら新しい題と本文 | 3.1〜3.3 |
-| 同上 | 起動中は預かり、最後の 1 つだけを使えるようになった刻みに渡す・使えないと決まったら捨てる・預かりの間に替わったか終わったら捨てる | 5.8, 5.9 |
+| 同上 | 起動中は預かり、最後の 1 つだけを使えるようになった刻みに渡す・使えるようになった刻みに新しい頼みが来たら、預かりを捨てて新しい方だけを渡す・使えないと決まったら捨てる・預かりの間に替わったか終わったら捨てる（A → B → A と戻った場合も） | 5.8, 5.9 |
 | 同上 | 別のゴーストへ替わったら送らない・フォルダの場所だけが変わった同じゴーストには送る・切り替え中・止まりかけ・kanade なし・交代モードの順番待ち・`NotSteady` の答え、それぞれの記録・順番待ちの台本が無い隠れた席には送る | 4.7〜4.9, 4.11, 5.7 |
 | 同上 | 土台が途中で終わったら全部の控えを捨てる・終了が決まったら渡さず待たない | 5.1, 5.6 |
 | `schedule/events_tests.rs`・`raise_event_tests.rs` | 許可表の集合・2 語が定常で GET になり、返事が今の話を置き換え、定常以外と保留中は送られない | 4.1, 4.2, 4.9 |
-| `consumer_ledger_agreement_tests.rs`（2 か所）・`runtime_boot_tests.rs`・`seat_cues_tests.rs`・`zorder_wiring_tests.rs` | 台帳の行と受け口が一致し、受け口が 18 本で、席ごとの受け端へ届く | 1.3, 6.4 |
+| `consumer_ledger_agreement_tests.rs`（2 か所）・`script_restriction_tests.rs`・`tick_gate_config_producers_tests.rs`・`runtime_boot_tests.rs`・`seat_cues_tests.rs`・`zorder_wiring_tests.rs` | 台帳の行と受け口が一致し、受け口が 18 本で、席ごとの受け端へ届く | 1.3, 6.4 |
 | `crates/areka/src/mcp/check_script_tests.rs` に 1 件 | 通知のタグが「担当なし」に出ない | 6.4 |
 
 ### 実機の手順（要件 8.1・8.4）
@@ -705,7 +723,7 @@ pub(crate) fn read_balloon(lparam: LPARAM) -> Option<RawBalloon>;
 
 - **`dist/README.txt`**（「■ 通知領域のアイコン」の節に追記）: ゴーストが通知を出すことがある・アイコンの出ているパソコンでだけ出る・Windows の通知の設定か集中モードで出なくなる・設定の見方（「設定」→「システム」→「通知」）。説明書がマニュアルへ引っ越した後なら、その章に書く。
 - **`doc/COMPAT_ARCHITECTURE.md` 8 章**: 「議題と決定」の 12 行と理由。加えて、時間切れの台詞が通知の消えるより早く始まることがある・話の最中の時間切れの返事が今の話を置き換える・カンマを含む本文の書き方・続けて出したときに区別できない知らせは送らないこと。
-- **網羅台帳**: 3 行の `owner` を `tasktray-balloon` にする。タグは `degraded`（SSP 2.9.14 のトースト通知で出さないため）、2 つのイベントは `implemented` とし、`note` の壊れ方の文を実物に合わせる。測りの結果で正典と違う所が残ったら、イベントも `degraded` にする。報告は道具で作り直す。
+- **網羅台帳**: 3 行の `owner` を `tasktray-balloon` にする。タグは `degraded`（SSP 2.9.14 のトースト通知で出さないため）、2 つのイベントは `implemented` とし、`note` の壊れ方の文を実物に合わせる。測りの結果で正典と違う所が残ったら、イベントも `degraded` にする。台帳と `briefing-shiori.md` に在る「許可表は `schedule/events.rs`」の記述は `events_allowed.rs` に直す。報告は道具で作り直す。
 
 ## ほかの spec との分け合い
 
@@ -727,6 +745,7 @@ pub(crate) fn read_balloon(lparam: LPARAM) -> Option<RawBalloon>;
 3. **切り替えのときに、前のゴーストの通知を消さない**。*仮定*: 残し、押されても何もしない。消すには空の本文を渡す道が要る。
 4. **題と本文を記録に載せない**。*仮定*: 単位数だけを残す。作者が調べるときは SHIORI の要求の記録で見られる。
 5. **網羅台帳のタグの状態**。*仮定*: `degraded`。
+6. **通知ごとに知らせの番号を替える形を測るか**。*仮定*: 測り 6 に含め、働くときだけ採る。働かなければ「取り違えが残る場面」を受け入れるかを開発者に諮る（要件 8.2）。
 
 リスク:
 - 時間切れで断られた通知（エクスプローラーが答えないとき）が後から画面に出ると、押してもイベントは届かない。断られた通知のイベントは送らない決まり（要件 5.2）どおりである。
