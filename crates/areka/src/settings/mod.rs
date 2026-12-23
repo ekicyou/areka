@@ -2,6 +2,7 @@
 
 mod apply;
 mod limits_memory;
+mod log_keep;
 mod model;
 
 pub(crate) use apply::{seat_kvs, written_outside};
