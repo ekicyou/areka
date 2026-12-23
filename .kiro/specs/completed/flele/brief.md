@@ -91,7 +91,7 @@
 ## Upstream / Downstream
 
 - **Upstream**: なし（dola の時刻・`areka-actor`・`tool-bindings` は着地済み）。
-- **Downstream**: `flele-spatial-effects`・`sound-canon-tags`・`sound-fade-directive`・`talk-linked-voice`・`voice-lip-sync`・`flele-music-formats`（芯の 5 形式の後に、AAC・Apple Lossless などの形式を足す）。正典の音のタグを待つ `parallel-visual-script` と `sakura-time-directives` も、`sound-canon-tags` を通してこの spec を待つ。
+- **Downstream**: `flele-wma-decode`（WMA の読み手・タスクの段で切り出した）・`flele-spatial-effects`・`sound-canon-tags`・`sound-fade-directive`・`talk-linked-voice`・`voice-lip-sync`・`flele-music-formats`（芯の形式の後に、AAC・Apple Lossless などの形式を足す）。正典の音のタグを待つ `parallel-visual-script` と `sakura-time-directives` も、`sound-canon-tags` を通してこの spec を待つ。
 
 ## Existing Spec Touchpoints
 

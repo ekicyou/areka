@@ -80,8 +80,8 @@ const TOKEN_WITH_DEFAULT_ALIAS: &str = concat!("with_", "default as");
 const TOKEN_SET_DEFAULT_ALIAS: &str = concat!("set_", "default as");
 /// 同上。
 const TOKEN_SET_GLOBAL_DEFAULT_ALIAS: &str = concat!("set_global_", "default as");
-/// 共有 crate の全スレッド捕捉の窓口。
-const TOKEN_INSTALL_GLOBAL_CAPTURE: &str = concat!("install_global_capture_", "all(");
+/// 共有 crate の全スレッド捕捉の窓口。`(` を付けないので、取り込み（`use`）と、呼ばずに渡す形にも当たる。
+const TOKEN_INSTALL_GLOBAL_CAPTURE: &str = concat!("install_global_capture_", "all");
 
 /// ⑴ の走査語。
 // shortcut: 波括弧の中で別名を付けずに取り込み（`use …::{…}`）、呼ばずに渡す形は当たらない
@@ -657,7 +657,7 @@ fn scanning_finds_the_token_only_when_it_is_real_code() {
         "コメントの中の走査語は違反ではない"
     );
 
-    let global = format!("    let sink = {TOKEN_INSTALL_GLOBAL_CAPTURE});");
+    let global = format!("    let sink = {TOKEN_INSTALL_GLOBAL_CAPTURE}();");
     assert_eq!(
         scan_tokens(&global, &global_capture_tokens()),
         vec![(1usize, TOKEN_INSTALL_GLOBAL_CAPTURE.to_string())],
@@ -667,6 +667,16 @@ fn scanning_finds_the_token_only_when_it_is_real_code() {
         scan_tokens(&global, &direct_call_tokens()),
         Vec::new(),
         "⑴ の語集合は全スレッド捕捉の窓口に当たってはいけない（表を取り違える）"
+    );
+}
+
+#[test]
+fn an_uncalled_all_thread_capture_is_detected() {
+    let uncalled = format!("    let sink = SINK.get_or_init({TOKEN_INSTALL_GLOBAL_CAPTURE});");
+    assert_eq!(
+        scan_tokens(&uncalled, &global_capture_tokens()).len(),
+        1,
+        "呼ばずに関数の値として渡す形を検知できていない"
     );
 }
 

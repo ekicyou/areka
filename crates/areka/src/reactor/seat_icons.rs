@@ -3,14 +3,14 @@
 
 use areka_ghost::catalog::tray_icon_keys;
 use areka_placement::seat::{GhostSeat, GhostSeatIndex, GhostSeatNames};
-use areka_reactor::{IconId, TrayIcon};
+use areka_reactor::{IconId, TrayIcon, UnusablePicture};
 use areka_session::app_exit::FirstExit;
 use areka_session::ghost_session::GhostSeatCurrent;
 use bevy_ecs::prelude::*;
 use tracing::{info, warn};
 
 use super::desk::ReactorDesk;
-use super::icon_image::{self, IconUnusable};
+use super::icon_image;
 
 /// 席の変化と終了の決まりの observer を登録する（observer は仕事を積むだけ）。
 pub(crate) fn register(world: &mut World) {
@@ -88,13 +88,7 @@ pub(crate) fn sync_seat(world: &mut World, seat: Entity) {
         .and_then(|written| match icon_image::resolve(&dir, &written) {
             Ok(path) => Some(path),
             Err(unusable) => {
-                let (file, reason) = match &unusable {
-                    IconUnusable::NotFound { last_tried } => (last_tried, "not_found".to_owned()),
-                    IconUnusable::OutsideGhost { path } => (path, "outside_ghost".to_owned()),
-                    IconUnusable::Unreadable { path, error } => {
-                        (path, format!("unreadable: {error}"))
-                    }
-                };
+                let UnusablePicture { file, reason } = unusable.into();
                 warn!(
                     event = "tray_icon_image_unusable",
                     seat = id,
