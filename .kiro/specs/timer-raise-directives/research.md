@@ -2,7 +2,7 @@
 
 - 日付: 2026-12-23
 - 対象のコード: ブランチ `claude/kiro-start-timer-raise-directives`（`872f3b6`）
-- 入力: `requirements.md`（未承認）・`brief.md`・`product.md`・`tech.md`・`structure.md`・`roadmap.md` の「文書だけのウェーブの約束」と「分け合う所」
+- 入力: `requirements.md`（分析のときは未承認。2026-12-23 に承認された）・`brief.md`・`product.md`・`tech.md`・`structure.md`・`roadmap.md` の「文書だけのウェーブの約束」と「分け合う所」
 - 方法: コードと、`main` に入っている設計の読み取り、ukadoc の引き直し。Windows でのビルドとテスト、SSP での測りはしていない。実行して確かめる必要がある点には【未確認】と書く。
 
 パスの省略: `kanade/`＝`crates/areka-kanade/src/`、`ghost/`＝`crates/areka-ghost/src/`、`runtime/`＝`crates/areka-runtime/src/`、`session/`＝`crates/areka-session/src/`、`areka/`＝`crates/areka/src/`。
@@ -67,7 +67,7 @@
 | kanade の毎秒の Tick | `kanade/msg.rs:225` | 粗すぎる。選択肢の時間切れでは、起こしの線が無いときの代わりに使われている |
 | UI の `TickWaker::wake_at` | `crates/wintf/src/ecs/world/tick_waker.rs:46-48` | `dola::now()` の時刻で預ける。その時刻の後の最初の画面更新で UI を回す。60 Hz なら遅れは約 17 ミリ秒 |
 
-- `wake_at` が預かるのはプロセス全体で最も早い 1 つだけである（`crates/wintf/src/ecs/world/tick_wake.rs:209-236`）。別の用の早い締め切りが来ると、後の締め切りは消える。使う側は、起きるたびに自分の次の時刻を預け直す（先例: `session/ghost_swap/director.rs:76-79`）。
+- `wake_at` が預かるのはプロセス全体で最も早い 1 つだけである（`crates/wintf/src/ecs/world/tick_wake.rs:209-236`）。別の用の早い締め切りが預けられると、後の締め切りは残らない。早い方で UI が 1 度回るので、使う側は、起きるたびに自分の次の時刻を預け直す（先例: `session/ghost_swap/director.rs:76-79`）。
 - 時計は `dola::now()` の 1 つで、スリープと休止の間は進まない（`crates/dola/src/time/clock.rs:8-14`）。要件 4.7 は、この時計で数えればそのまま満たせる。
 
 ### 2.5 終了・切り替え・読み直しで残るもの
@@ -300,3 +300,70 @@
 - areka（Windows）: 案 C のとき、メニューの表示中・ドラッグ中・画面の消灯中に、`wake_at` の後で実際に何ミリ秒遅れるか。
 - areka（Windows）: 50 ミリ秒の繰り返しが 1 本在るときの CPU。
 - areka（Windows）: 更新の読み直しに掛かる時間と、その間に時刻が来た予約が起動の後に 1 回だけ起きること。
+
+## 8. 設計の段の調べ（2026-12-23）
+
+- **種類**: 今の仕組みを広げる機能なので、統合の所に絞った調べ（light）を行った。新しい外部の依存は無く、ウェブの調べはしていない。
+- **使ったスキル**: `kiro-spec-design`（統合の調べ・まとめの 3 つの見方・設計の関門）、`japanese-writing`（文の書き方）。
+- **確かめ方**: コード（`6245dc6`）と、`main` に在る設計の読み取りだけである。Windows と SSP では何も動かしていない。
+
+### 8.1 調べてわかったこと
+
+| 点 | わかったこと | 根拠 |
+|---|---|---|
+| 席の実行系を降ろす道 | `take_down`（呼び手は `switch_to` と `switch_to_default` の 2 つ）・`rebuild_runtime_in_place`・`unseat`・`take_seats_for_exit` の 4 つ。アプリの終わりは席の消し方を呼ばないので、数の記録を別に入れる必要がある | `session/ghost_switch_boot.rs:73`・`:204`・`session/ghost_seats_shutdown.rs:63-90` |
+| 線に残る頼み | `shutdown` は dispatcher の終わりを待つので、戻った後に汲めば全部拾える。降ろす前に汲むと、降ろす間に着いた頼みを失う | `ghost/runtime.rs:377` |
+| 降ろしてから起こすまでの間 | 上書きの口が待たせると、降ろした後に UI が何度か回る。他のゴーストとの線をこの間に汲み尽くすと、残った喋りの知らせの扱いが変わる。予約の線は分ける方がよい | `session/ghost_switch_between.rs` の `boot_or_hold` |
+| 更新の見分け | `SwitchRequest::boot_event` の説明が「ネットワーク更新の読み直しだけが `Some`」と書いている。`ondestroy-on-exit` は、`SwitchRequest` に欄を足すと約 30 か所が変わるとして避けた | `session/ghost_switch.rs:57-59`・同 spec の設計 |
+| 予約の立つ時点 | `accept_switch` は kanade へ要求を送った後、同じ処理の中で `SwitchInFlight` を立てる。UI の系はこの間に割り込めない | `session/ghost_switch_entry.rs` の `accept_switch` |
+| 既定へ戻す途中の段 | 切り替え先を起こせなかった直後は、段がまだ「送り出し」で `boot_event` も残っている。予約の中身だけを見ると更新と取り違える | `session/ghost_switch_between.rs` の `boot_target` |
+| 済んだ時点 | `ScriptRaise` の中身は、運行表が往復の前に使い終える。札を入力の中だけに置くと、往復の前に落ちる | `kanade/schedule/script_raise.rs:17-58`・`kanade/actor.rs:242-265` |
+| 失敗のイベントの返事 | `RaiseEvent` の `reply` は運行の判断を変えず、処理の後に 1 回返る。落ちれば受け手にわかる | `kanade/actor.rs:263-274`・`crates/areka-actor/src/reply.rs:36-54` |
+| 消灯・メニュー・ドラッグ | 消灯では約 16 ミリ秒の眠りで補う。メニューの表示中も UI が回るとコードの説明にある。ドラッグ中は画面更新ごとに回る。実際の遅れは【未確認】 | `crates/wintf/src/runtime/tick_bridge.rs:8-12`・`areka/menu/trigger.rs:603`・`crates/wintf/src/ecs/drag/systems.rs:8-19` |
+| 起こす側の一覧 | `wake()`・`wake_at(` を使う本番ファイルは、テストの一覧に載せないと赤になる | `areka/tick_gate_config_producers_tests.rs:19`・`:476-499` |
+
+`ondestroy-on-exit` の設計は、`accept_switch` の引数・`ChangeRequest` の欄・`kanade/actor.rs` の 2 行を変える。`take_down` と `SwitchInFlight` は変えないので、この設計の継ぎ目とぶつからない。`backlog-canon-store` は `GhostSession` に欄を足し、`rebuild_runtime_in_place` に置き場を渡し直す行を足す。同じ関数に触るが、行は別である。`property-catalog-lists` は `take_down` の終わりに 1 行を足す。どちらも順に依存しない。
+
+### 8.2 案の選び直し
+
+| 観点 | C1（席の表の項目）**採用** | C2（`GhostSession` の欄） |
+|---|---|---|
+| 更新の引き継ぎ | 動かさない | 降ろす前に取り出し、起きるまで別の所に持ち、新しい `GhostSession` へ入れる。起こせなければ捨てる |
+| `\![reload,shiori]` | 動かさない | 動かさない |
+| 消し忘れ | `take_down` の引数で防ぐ | 起きない |
+| 仮定 4 が外れたとき | 表の 1 行 | 引き継ぐ道を理由ごとに足すか外す |
+| 起動の前の受信端 | 席の項目に置ける | `GhostSession` ができた後に入れる |
+
+`backlog-canon-store` が C2 の形を選んだのは、全体の読み直しで必ず捨てるためである。予約は更新で引き継ぐので、同じ理由は当てはまらない。
+
+### 8.3 まとめの 3 つの見方
+
+- **一般化**: 4 つのタグは「送り方」だけが違う 1 つの予約とみなせる。更新・`\![reload,shiori]`・全体の読み直しは「降ろす理由」と「残すか」の表 1 つにまとめた。控えるかも同じ表から決まる。
+- **作るか使うか**: 起こしは `TickWaker::wake_at`、送りは `on_send` と `ScriptRaise`、時計は `dola::now()` を使う。新しく作るのは、表・受け口・札の 3 つだけである。`StatusQuery` を後ろに続けて送り、その返事で済んだと知る案は、kanade を変えずに済むが、名前と違う使い方になるので採らなかった。
+- **減らしたもの**: 刻み役の枠、kanade の新しいメッセージ、`SwitchRequest` の欄、`OtherGhostSend` の欄、控えの旗。控えは `SwitchInFlight` の有無から毎回求める。
+
+### 8.4 7 節の「決めること」への答え
+
+| # | 決め |
+|---|---|
+| 1 | 案 C1。UI スレッドの席の表 |
+| 2 | 合図の `fire_time` |
+| 3 | `talk_id` を `source: RaiseSource`（`Talk`／`Timer`）に替える。`Option` 2 つより、ありえない組を作れない |
+| 4 | 落ちたら済んだとわかる札。他ゴースト宛ては、失敗のイベントの返事を待ってから落とす |
+| 5 | `boot_event` で見分ける。保留は `SwitchInFlight` が下りたときに解ける |
+| 6 | 新しい受け口を 1 つ足す（13→14・17→18） |
+| 7 | 実行系の `shutdown` の後に汲む。同じ回では頼みを先に扱う |
+| 9 | 前後の空白を落とし、`+5000` も読む |
+| 10 | 知らせない |
+
+### 8.5 危険と備え
+
+- UI スレッドが止まると送れない。遅れを `raise_timer_fired` に載せ、測った値が悪ければ自分宛てだけを刻み役へ移せるように、表を時計と World から切り離した。
+- `network-update-canon-order` が `boot_event` の意味を変えると、更新で予約が消える。`Restart::of` の見分けを表のテストで固定し、Revalidation Triggers に書いた。
+- `kanade/actor.rs` は 4 つの spec が行を足す。この設計が足すのは 1 行である。
+
+### 8.6 設計の関門
+
+- 機械の確かめ: 要件の 66 個の基準が全部、対応の表に在る。境界の 4 つの節と、ファイルの表は埋まっている。部品はどれもファイルを持つ。
+- 1 回目で直した所: `ghost_seats.rs` の場所の誤り、札のテストのファイルが表に無かったこと、`\![reload,shiori]` の待ちが要件 2.8・2.9 と 6.7 のどちらに従うかが書かれていなかったこと。
+- 要件に戻す必要のある矛盾は見つからなかった。読み方を決めた所は、設計の「Open Questions」に 7 件書いた。
