@@ -51,7 +51,7 @@
 
 - `balloon-directional-offset-keys`: `BalloonDirection` と `placed_direction` を使う。2026-12-23 の時点でこの spec に design.md は無いので、型はここで決める。値の意味を変えたら、そちらの設計を見直す。
 - `shell-companion-balloon`: シェルとバルーンを一度に替えるなら、`SerikoReplace::Balloon` の `policies` を新しいシェルの既定の面と側で組む。
-- `seriko-missing-surface-default`（設計済み）: `areka-seriko` の `actor.rs`・`actor_shell_arm.rs`・`resolve.rs` を直す。触る腕は違うが、後から入る方が行番号を取り直す。バルーンはこの設計の後 `shell_fallback::decide` を使わない。
+- `seriko-missing-surface-default`（設計済み）: `areka-seriko` の `actor.rs`・`actor_shell_arm.rs`・`lib.rs`、`areka-runtime` の `frame/switch.rs`、`doc/COMPAT_ARCHITECTURE.md`、網羅台帳の `assets.toml` を、この設計と同じく直す。触る腕は違うが、実装が後に入る方が行番号と、`switch.rs`（937 行）が 1,000 行を超えないかを確かめ直す。バルーンはこの設計の後 `shell_fallback::decide` を使わない。
 - `SerikoReplace::Balloon`・`StartupDescriptValues`・`SeatWindowsSeed`・`ScopeWindowPositions` の形が変わる。
 
 ## Architecture
@@ -188,7 +188,7 @@ crates/areka/src/session_tests/
 - `face_windowposition.rs`（112）: 引数の型を替え、側を書く。
 - `reseed.rs`（653）: `StandardScope` に側を足し、`install_balloon`・`reinstall_balloon` の引数にする。
 - `script_balloon.rs`（707）: 解いた直後とドラッグ中に側を書く。
-- `reseed_scaling.rs`（118）・`reset_balloon_pos.rs`（116）: 側を渡す。
+- `reseed_scaling.rs`（118）・`reset_balloon_pos.rs`（116）: 側を渡す。前者は反映し終えた大きさも進める。
 - `scope_add.rs`（294）: 足した窓に側と着地した原寸を付ける。
 - `display_scaling.rs`（249）: 起動の窓に着地した原寸を付ける。
 - `seat_windows.rs`（261）: `SeatWindowsSeed` に側の表を足す。
@@ -255,7 +255,7 @@ sequenceDiagram
 
 ### バルーンの切り替え
 
-側の決まり（左右と台本の向き）は、バルーンが替わっても変わらない。変わるのは組ごとの語だけなので、`commit` で新しい定義から材料を組み、`SerikoReplace::Balloon` の `policies` に載せる。seriko は合図 `Rebased` の前に新しい材料で選ぶので、反対の向きの面を挟まない（1.6、4.3）。表は `finish_balloon` で同じ材料に替える。
+側の決まり（左右と台本の向き）は、バルーンが替わっても変わらない。変わるのは組ごとの語だけなので、`commit` で新しい定義から材料を組み、`SerikoReplace::Balloon` の `policies` に載せる。seriko は合図 `Rebased` の前に新しい材料で選ぶので、反対の向きの面を挟まない（1.6、4.3）。表は `finish_balloon` で同じ材料に替える。`commit` から `finish_balloon` までの巡に側が変わると、相が古い語で組んだ材料を seriko へ送ることがある。そこで `finish_balloon` は、語の表を作り直した後に全スコープを `dirty` にし、同じ巡の相に新しい語の材料を送り直させる。
 
 ### シェルの切り替え
 
@@ -418,11 +418,12 @@ impl ScopeBalloonDefinitions {
 #### 原寸を窓の大きさに直す読み口（`presenter/read.rs`）
 
 ```rust
-/// target の今の描く倍率とタグの倍率で、原寸 `native` を窓の大きさ（物理 px）に直す。
-pub fn window_extent_of(&self, target: TargetId, native: NativeExtent) -> Option<(u32, u32)>;
+/// target の窓の DPI・表示倍率・タグの倍率と、渡した作者の DPI で、原寸 `native` を窓の大きさ（物理 px）に直す。
+pub fn window_extent_of(&self, target: TargetId, native: NativeExtent, author_dpi: u16)
+    -> Option<(u32, u32)>;
 ```
 
-`target_physical_size` と同じ `TagScale::extent` を使うので、窓の実際の大きさと 1 px も食い違わない。
+`target_physical_size` と同じ倍率の式（`derive_scale`）と `TagScale::extent` を使うので、窓の実際の大きさと 1 px も食い違わない。
 
 ### 配置の層（`areka-placement`）
 
@@ -509,16 +510,21 @@ pub fn read_balloon_default_faces(
 #### BalloonExtent（`balloon_extent.rs`）
 
 ```rust
-/// バルーンの窓に付く、位置に反映し終えた面の原寸。
-#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-pub struct LandedBalloonExtent(pub NativeExtent);
+/// 面の原寸と、その絵の作者の DPI。窓の大きさはこの 2 つと窓の側の倍率で決まる。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AuthoredExtent { pub native: NativeExtent, pub author_dpi: u16 }
 
-/// 今の面の原寸が、反映し終えた原寸と違えば、台本の値の無いバルーンの位置を直す。直したら true。
+/// バルーンの窓に付く、位置に反映し終えた面の大きさ。
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LandedBalloonExtent(pub AuthoredExtent);
+
+/// 今の面の原寸か作者の DPI が、反映し終えた値と違えば、台本の値の無いバルーンの位置を直す。直したら true。
 pub fn settle_balloon_extent(
     world: &mut World,
     seat: GhostSeatId,
     scope: u32,
-    window_px: &dyn Fn(NativeExtent) -> Option<(u32, u32)>,
+    now: AuthoredExtent,
+    window_px: &dyn Fn(AuthoredExtent) -> Option<(u32, u32)>,
 ) -> bool;
 
 fn base_offset(direction: BalloonDirection, char_size: SizePx, balloon: SizePx) -> PointPx;
@@ -526,10 +532,10 @@ fn base_offset(direction: BalloonDirection, char_size: SizePx, balloon: SizePx) 
 
 今の `reanchor_after_balloon_resize` は、台本の値が無いスコープでは何もしない。標準の位置を窓の今の大きさから解き直す方法は採らない。起動はキャラクターの既定の面で測った大きさで位置を決めており、今の面の大きさで解き直すと、バルーンの面を替えただけでキャラクターの幅の分まで動くからである。代わりに、バルーンの大きさの差の分だけを今のずれに足す。
 
-- 足す量は `base_offset(側, 今のキャラクターの大きさ, 新しい大きさ) − base_offset(側, 同じ, 前の大きさ)`。左なら幅の差、右なら 0、頭上なら幅の差の半分と高さの差、足元なら幅の差の半分になる。頭上と足元は `keyword_balloon_pos` を呼び、式を書き写さない。
-- 前後の大きさは、どちらも原寸を今の倍率で直した値にする。DPI や表示倍率だけが変わったときは原寸が同じなので何もしない。倍率の分は今の `rescale_follow_offset` が直しており、二重に足さない。往復（面 0 → 2 → 0）すると差が打ち消し合い、元の位置に戻る。
+- 足す量は `base_offset(側, 今のキャラクターの大きさ, 新しい大きさ) − base_offset(側, 同じ, 前の大きさ)`。新しい大きさから前の大きさを引いた差を Δ とすると、左なら横に −Δ幅、右なら 0、頭上なら横に −Δ幅の半分と縦に −Δ高さ、足元なら横に −Δ幅の半分になる。頭上と足元は `keyword_balloon_pos` を呼び、式を書き写さない。
+- 前後の大きさは、窓の DPI・表示倍率・タグの倍率には今の値を使い、作者の DPI には前後それぞれの値を使って求める。作者の DPI が違うバルーンへ切り替えると倍率も替わるので、前の原寸に今の作者の DPI を使うと誤る。96 DPI の画面で、幅 300（作者 96）から幅 600（作者 192）へ替えると窓の幅は同じなので動かさない。幅 300（作者 96）から幅 300（作者 192）へ替えると窓が 150 px に縮むので、左では 150 px 右へ寄せる。画面の DPI や表示倍率だけが変わったときは、原寸も作者の DPI も同じなので何もしない。倍率の分は今の `rescale_follow_offset` が直しており、二重に足さない。キャラクターの大きさが同じなら、往復（面 0 → 2 → 0）すると差が打ち消し合い、元の位置に戻る。頭上と足元は半分の割り算を使うので、間にキャラクターの幅が変わると 1 px ずれうる。
 - 側は、窓の `BalloonSideRule` と、材料に入っている今の組の語から求める。
-- ずれは `BalloonFollow::reestablish` で書き、`StandardSizes` のバルーンの欄を今の原寸にする。後で表示倍率が変わったときの解き直しも、新しい大きさで解ける。まだ使われていない `BalloonKeywordBase` は残す。
+- ずれは `BalloonFollow::reestablish` で書き、`StandardSizes` のバルーンの欄を今の原寸にする。後で表示倍率が変わったときの解き直しも、新しい大きさで解ける。`StandardSizes` の大きさで据える `reseed_for_scaling` は、据えた後に `LandedBalloonExtent` もその大きさへ進める。進めないと、整合待ちの間に面が替わったときに、同じ差を後でもう 1 度足す。まだ使われていない `BalloonKeywordBase` は残す。
 - 次のときは位置を変えず、反映し終えた原寸だけを進める: 台本の値がある（今の `reanchor_after_balloon_resize` が直す）・利用者が動かした（6.3）・バルーンをドラッグ中。
 - 窓に `LandedBalloonExtent` が無ければ（窓を手で組むテスト）、今の原寸を入れるだけで動かさない。
 - 追従の基準の DPI が窓の DPI と違う間は、何も書かずに次の巡へ回す。
@@ -579,7 +585,7 @@ impl ScopeStates {
 struct FaceReselect { scope: ActorKey, from: Option<u32>, to: u32, hidden: bool }
 ```
 
-- **`\b[ID]`**: 組が 2 枚とも無ければ今の `refuse_missing_balloon` と同じに断る。在れば選んだ面で `show_chosen_balloon` を呼ぶ。`apply_balloon` の署名は変えず、`Show(id)` は「頼んだ番号も選んだ面も `id`」として同じ関数へ渡す。比べるのは選んだ面なので、同じ組の番号ではアニメーションをやり直さない（2.3）。
+- **`\b[ID]`**: 組が 2 枚とも無ければ `refuse_missing_balloon` が断る。このとき新しく作る控えの `selected` は、今の 0 ではなく、その時点で `chosen_balloon_face` が答えた面にする（面が決まらなければ 0）。表の「前の面」と同じ値になり、後で側が変わっても 2 か所の答えが分かれない。在れば選んだ面で `show_chosen_balloon` を呼ぶ。`apply_balloon` の署名は変えず、`Show(id)` は「頼んだ番号も選んだ面も `id`」として同じ関数へ渡す。比べるのは選んだ面なので、同じ組の番号ではアニメーションをやり直さない（2.3）。
 - **頼んでいないスコープ**: `BalloonAsk` は `\b` を受けたスコープだけに作る今の決まりを保つ。頼んでいないスコープの面は、その都度 `chosen_balloon_face` で求める。`selected_balloon_face`（合図 `Rebased` に載せる面）もこれを使う。
 - **材料が届いたとき**: 在る面をまだ知らないスコープでは覚えるだけにする。知っているスコープでは、前に seriko が出した面、無ければ前の材料で選んだ面と、新しく選んだ面を比べる。違えば、`\b` の腕と同じ順（`catch_up` → 状態を替える → `on_surface_changed` → `refresh`）で `ShowBalloon` を 1 件出す。最初の材料が届いただけで、seriko がまだ何も出していないスコープでは指令を出さない。その面は装着が出す。
 - 選び直しで出した面は `balloon` の写像に `Shown` として入れる。入れないと、古い窓の知らせの面でアニメーションが進み、前の面の絵を出し直してしまう。この写像に在ることは「seriko 自身の面が在る」を表すだけで、「頼んだ」印は `BalloonAsk` が持つ。バルーンの切り替えは、控えの無いスコープでもこの写像を選んだ面に替える。
@@ -668,7 +674,7 @@ pub(super) fn run_face_policy_phase(wiring: &mut RuntimeWiring, seat: GhostSeatI
 
 - 相の契機は毎フレーム。スコープごとに窓の `BalloonSideRule` を読み、`sent` と同じで `dirty` でもなければ戻る。何も変わらない巡に確保は無い。
 - 変わったスコープは、表の `set_policy` を先に呼び、変わった分をまとめて seriko へ 1 通で送る。seriko の送り手がまだ無い巡は `dirty` のまま残し、次の巡に送る。
-- `replace_defaults` は既定の面を替えて全スコープを `dirty` にする。
+- `replace_defaults`（シェルの切り替え）と `replace_words`（バルーンの切り替え）は、それぞれ既定の面と語の表を替えて全スコープを `dirty` にする。
 - `wire_runtime` は引数 `balloon_faces: &BalloonFaceSeeds` を取る。`boot_policies` の結果を表と seriko の両方へ入れ、`FacePolicyBook` にも同じ値を控える。
 
 #### AttachFace（`frame/attach.rs`・`frame/scope_add.rs`）
@@ -723,12 +729,12 @@ pub(super) fn run_face_policy_phase(wiring: &mut RuntimeWiring, seat: GhostSeatI
   - 設定 3 つ × 語 3 つ × 台本の向き 6 つで、`side_rule` の答えと P5 が置いた位置が同じ側を指すこと。
   - 「側を書く所」の表の行ごとに、側が新しい値になること。ドラッグ中と、利用者が動かしたスコープを含める（3.1、3.3、3.5）。
   - 組の 2 枚で語が違う 4 通りで、何度当てても側が 1 つに落ち着くこと（3.7、8.4）。
-- `balloon_extent_tests.rs`: 4 つの側で端が決まりどおりの位置に付くこと、面 0 → 2 → 0 で元に戻ること、DPI だけが変わったときに動かないこと、動かしたバルーンを保つこと、キャラクターの今の幅が起動の測りと違っても幅の分が混ざらないこと（6.2、6.3、8.4）。
+- `balloon_extent_tests.rs`: 4 つの側で端が決まりどおりの位置に付くこと、面 0 → 2 → 0 で元に戻ること、作者の DPI が違うバルーンへ替えた 2 例（300/96 → 600/192 は動かない・300/96 → 300/192 は 150 px 寄る）、整合待ちの間に面が替わっても 2 度足さないこと、DPI だけが変わったときに動かないこと、動かしたバルーンを保つこと、キャラクターの今の幅が起動の測りと違っても幅の分が混ざらないこと（6.2、6.3、8.4）。
 - `state_face_policy_tests.rs`・`actor_face_policy_tests.rs`: 材料 1 通に指令 1 件、同じ組の `\b` で指令 0 件（2.3）、`\b[-1]` の後の材料で隠れたまま（3.6）、頼んでいないスコープの切り替え（4.3）、古い窓の知らせが遅れて届いても前の面へ戻らないこと、記録の件数と欄（7.1〜7.4）、`\b[-1]` と `\b[名前]` が今のままであること（2.4、2.5）。
 
 ### 結び付きのテスト
 
-- `balloon_face_agreement_tests.rs` に、奇数の面を含む集まり、4 つの側、途中の材料の入れ替えを足す。seriko の出した面と `num` が、同じ順の入力でいつも同じになることを確かめる（6.4）。
+- `balloon_face_agreement_tests.rs` に、奇数の面を含む集まり、4 つの側、途中の材料の入れ替えを足す。既定の面が 2 のまま `\b[99]` が断られた後に側が変わる列と、バルーンの切り替えの途中で側が変わる列も入れる。seriko の出した面と `num` が、同じ順の入力でいつも同じになることを確かめる（6.4）。
 - `balloon_face_policy_tests.rs`: 何も変わらない巡は 0 通、側が変わった巡は 1 通、送り手が無い巡の次に送ること（1.4、7.4）。
 - `ghost_session_balloon_side_boot_tests.rs`: 本物の起動を通し、全スコープの窓に側が在ること、`balloon_face_side_unknown` が 0 件であること、SHIORI だけの読み直しの後も側と頼んだ番号が残ることを確かめる。渡し忘れをここで見つける（1.5、1.6）。
 
@@ -753,8 +759,9 @@ pub(super) fn run_face_policy_phase(wiring: &mut RuntimeWiring, seat: GhostSeatI
 | `crates/areka-seriko/src/skin_facts_tests.rs` 53 行 | 面 1 だけのスコープの `\b[0]` を「知らせない」に変える（4.5） |
 | `crates/areka-emo-present/src/balloon_definitions_tests.rs` 97〜115 行 | 設定ファイルの無い面は面 0 と同じ、という期待を「descript.txt だけ」に変え、テストの名前も替える（6.1） |
 | `SerikoReplace::Balloon` を組む所: `actor_balloon_face_tests.rs` 49・201 行、`actor_replace_tests.rs` 178・241・288・588 行、`actor_strict_tests.rs` 202 行、`balloon_face_agreement_tests.rs` 166 行 | `policies` に空の表を足す |
-| `windowpositions` に値を入れる所: `areka-placement` の `face_windowposition_tests.rs` 35〜60 行・`reseed_scaling_tests.rs` 50 行・`scope_add_scaling_tests.rs` 71 行、`areka-runtime` の `display_scaling_reseed_tests.rs` 73 行・`switch_assets_tests.rs` 124 行、`areka` の `switch_finish_face_tests.rs` 178 行からのテスト | `.into()` を足すか、欄の名前を替える |
+| `windowpositions` に値を入れる所: `areka-placement` の `face_windowposition_tests.rs` 35〜60 行・`reseed_tests.rs` 515 行・`script_balloon_overlay_tests.rs` 43 行と 134 行の前後・`balloon_offset_supply_tests.rs` 146 行・`script_balloon_lifetime_tests.rs` 342 行・`scope_add_tests.rs` 130 行（`AddedScope` の欄の型も替えるとき）・`reseed_scaling_tests.rs` 50 行・`scope_add_scaling_tests.rs` 71 行、`areka-runtime` の `display_scaling_reseed_tests.rs` 73 行・`switch_assets_tests.rs` 124 行、`areka` の `switch_finish_face_tests.rs` 178 行からのテスト | `.into()` を足すか、欄の名前を替える |
 | `StartupDescriptValues` を組む所: `areka-session` の `app_exit_seat_tests.rs` 108 行・`ghost_switch_test_support.rs` 567 行、`areka` の `ghost_session_restart_tests.rs` 385・413 行・`write_failure_sites_tests.rs` 322 行・`ghost_session_strict_tests.rs` 41 行・`readonly_sites_tests.rs` 406 行・`main_session_mark_write_tests.rs` 108 行・`main_session_mark_tests.rs` 163 行 | `balloon_faces` に既定の値を足す |
+| `crates/areka-runtime/src/frame/display_scaling_reseed_tests.rs` 399 行 `the_side_not_swapped_returns_to_its_material_from_before_the_swap` | バルーンの欄の期待を、採寸の値から出している面の原寸へ替える。コンパイルでは見つからない |
 | `SeatWindowsSeed` を組む所: `frame_display_scaling_boot_test_support.rs` 346 行・`placement_prepare_scaling_tests.rs` 163 行・`persist_osuwari_tests.rs` 577 行 | 側の表を足す |
 | `crates/areka-runtime/src/wire_tests.rs` 72・139 行 | `wire_runtime` の引数を足す |
 
