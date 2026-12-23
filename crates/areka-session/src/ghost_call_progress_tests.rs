@@ -454,6 +454,7 @@ fn b_entry(rig: &SwitchRig) -> GhostEntry {
             folder: "B".into(),
             ..areka_ghost::Identity::default()
         },
+        icon: None,
     }
 }
 
