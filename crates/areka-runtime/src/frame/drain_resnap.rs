@@ -299,6 +299,7 @@ fn release_and_apply<S: ShownRatioSource + ?Sized, O: SeatShownSource + ?Sized>(
     let ready = release_ready(
         &mut wiring.move_held.borrow_mut(),
         arrived,
+        &mut wiring.move_ended_flows.borrow_mut(),
         wiring.move_talk_ends_seen.replace(wiring.talk_ends),
         wiring.talk_ends,
         super::resolve_frame_now(None, world),
@@ -372,7 +373,7 @@ fn release_and_apply<S: ShownRatioSource + ?Sized, O: SeatShownSource + ?Sized>(
                 continue;
             }
             // 並べ直しは拡大率の値を読まない（今の窓の大きさがすでに今の拡大率で描いた大きさ）。
-            PositionCue::ResetWindowPos => {
+            PositionCue::ResetWindowPos { .. } => {
                 reset_window_positions(world, seat);
                 continue;
             }
@@ -408,6 +409,8 @@ fn release_and_apply<S: ShownRatioSource + ?Sized, O: SeatShownSource + ?Sized>(
                 apply_script_balloon_align(world, seat, scope, align, landed);
                 continue;
             }
+            // 預かりの判定が先に取り出している。
+            PositionCue::ParallelEnded(_) => continue,
         };
         // 台本のオフセットは**作者基準 px**ゆえ、対象スコープのシェルへ実適用中の k で物理 px へ
         // 換算する（`move_cue_geometry.rs` の `compute_move_target`・`windowposition.x/y` と同じ写像）。

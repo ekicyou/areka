@@ -36,6 +36,7 @@ fn hold_moves(rig: &Rig, cues: Vec<PositionCue>) {
     let ready = release_ready(
         &mut rig.wiring.move_held.borrow_mut(),
         cues,
+        &mut Default::default(),
         0,
         0,
         None,

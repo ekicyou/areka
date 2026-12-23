@@ -13,7 +13,7 @@
 
 use std::sync::mpsc::{SendError, Sender};
 
-use areka_ghost::sink::{BootCueSink, TalkMeta};
+use areka_ghost::sink::{BootCueSink, ParallelId, TalkMeta};
 use areka_kanade::talk::{FlowId, ReleaseHandle, ReleaseLine};
 use areka_sakura::contract::ScriptOrigin;
 use areka_sakura::{EasingChoice, TalkId};
@@ -80,7 +80,8 @@ pub enum PositionCue {
     },
     /// `\![execute,resetwindowpos]`——すべての窓を既定の位置へ並べ直す
     /// （`areka_placement::reset_pos::reset_window_positions`・`OnResetWindowPos` は送らない）。
-    ResetWindowPos,
+    /// `flow` は運んだ流れ。
+    ResetWindowPos { flow: Option<FlowId> },
     /// `\![set,alignmenttodesktop,方向]`／`\![set,alignmentondesktop,方向]`——実行者のスコープの
     /// キャラクターの窓の吸着の向きを変える（`areka_placement::script_alignment`）。
     SetAlignment { scope: u32, word: AlignmentWord },
@@ -98,9 +99,23 @@ pub enum PositionCue {
     SetBalloonOffset { scope: u32, offset: ScriptOffset },
     /// `\![set,balloonalign,ID]`——実行者のスコープのバルーンの向きを台本の値にする。
     SetBalloonAlign { scope: u32, align: ScriptAlign },
+    /// パラレルの流れの終わり。指令を送った流れの複製が落ちる時に、その流れの指令の後へ 1 件だけ送る。
+    ParallelEnded(ParallelId),
 }
 
 impl PositionCue {
+    /// 指令を運んだ流れ。時刻の印を持つ指令と並べ直しだけが答える。
+    pub(crate) fn carrier(&self) -> Option<FlowId> {
+        match self {
+            PositionCue::Move { stamp, .. }
+            | PositionCue::MoveCancel { stamp, .. }
+            | PositionCue::SetScaling { stamp, .. }
+            | PositionCue::SetAlpha { stamp, .. } => stamp.flow,
+            PositionCue::ResetWindowPos { flow } => *flow,
+            _ => None,
+        }
+    }
+
     /// 区切りを解く札を持つ移動なら、札を `reason` で使わずに捨てる（区切りが解ける）。ほかは落とすだけ。
     pub(crate) fn discard_release(self, reason: &'static str) {
         if let PositionCue::Move {
@@ -155,10 +170,23 @@ pub struct MoveDirective {
 }
 
 /// 合図の発火時刻と運んだ流れの印。
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct CueStamp {
     pub fire_time: TimePoint,
     pub flow: Option<FlowId>,
+}
+
+/// 主のトークの記録の綴りを保つため、流れは主のトークなら `talk`、パラレルなら `flow` の欄で出す。
+impl std::fmt::Debug for CueStamp {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut s = f.debug_struct("CueStamp");
+        s.field("fire_time", &self.fire_time);
+        match self.flow {
+            Some(FlowId::Parallel(id)) => s.field("flow", &id),
+            flow => s.field("talk", &flow.and_then(FlowId::main_talk)),
+        };
+        s.finish()
+    }
 }
 
 /// 動き方（長さと速さの形）。長さ 0 は瞬時。
@@ -229,10 +257,12 @@ impl ReleaseToken {
 
 impl std::fmt::Debug for ReleaseToken {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ReleaseToken")
-            .field("flow", &self.flow)
-            .field("used", &self.used)
-            .finish_non_exhaustive()
+        let mut s = f.debug_struct("ReleaseToken");
+        match self.flow {
+            FlowId::Main(talk) => s.field("talk", &talk),
+            FlowId::Parallel(id) => s.field("flow", &id),
+        };
+        s.field("used", &self.used).finish_non_exhaustive()
     }
 }
 
@@ -380,7 +410,8 @@ pub enum Axis {
 /// # 複製と流れの識別
 ///
 /// `Clone` を持たず [`BootCueSink`] を自分で実装する。dispatcher が talk ごとに作る複製は送り口だけを写し、
-/// 流れを空にして、`begin_talk` でそのトークの流れを持つ（`BalloonLifecycleSink` と同じ形）。区切りを解く
+/// 流れを空にして、`begin_talk` でそのトークの流れを、`begin_flow` でパラレルの流れを持つ。パラレルの流れの
+/// 複製は、指令を送っていれば、落ちる時に [`PositionCue::ParallelEnded`] を同じ線へ送る。区切りを解く
 /// 指示の送り口は dispatcher が `bind_release_line` で渡し、区切りを解く札がそれと時計を持つ。
 pub struct MoveCueSink {
     /// UI スレッド（frame 相 drain）への送出端（全複製は単一受信端へ配送）。
@@ -388,6 +419,8 @@ pub struct MoveCueSink {
     clock: TalkClock,
     release_line: Option<ReleaseLine>,
     flow: Option<FlowId>,
+    /// この複製が指令を 1 つでも送ったか。
+    sent: bool,
 }
 
 impl MoveCueSink {
@@ -398,6 +431,7 @@ impl MoveCueSink {
             clock,
             release_line: None,
             flow: None,
+            sent: false,
         }
     }
 }
@@ -409,6 +443,7 @@ impl BootCueSink for MoveCueSink {
             clock: self.clock.clone(),
             release_line: self.release_line.clone(),
             flow: None,
+            sent: false,
         })
     }
 
@@ -416,8 +451,30 @@ impl BootCueSink for MoveCueSink {
         self.flow = Some(FlowId::Main(talk_id));
     }
 
+    fn begin_flow(&mut self, flow: ParallelId, _origin: ScriptOrigin, _meta: &TalkMeta) {
+        self.flow = Some(FlowId::Parallel(flow));
+    }
+
     fn bind_release_line(&mut self, line: &ReleaseLine) {
         self.release_line = Some(line.clone());
+    }
+}
+
+impl Drop for MoveCueSink {
+    fn drop(&mut self) {
+        if self.sent
+            && let Some(id) = self.flow.and_then(FlowId::parallel)
+        {
+            // ゴーストを降ろす時は受信端が先に落ちる決まりなので、送れなくても `warn!` にしない。
+            match self.tx.send(PositionCue::ParallelEnded(id)) {
+                Ok(()) => TickWaker::new().wake(),
+                Err(_) => debug!(
+                    event = "move_cue_flow_end_unsent",
+                    flow = ?id,
+                    "MoveCueSink: 受信端が先に落ちたので流れの終わりを送らない"
+                ),
+            }
+        }
     }
 }
 
@@ -461,7 +518,7 @@ impl dola::cue::CueSink for MoveCueSink {
         // （`move` と同じ読み）。
         match (name, tokens.first().copied()) {
             ("execute", Some("resetwindowpos")) => {
-                self.send(PositionCue::ResetWindowPos);
+                self.send(PositionCue::ResetWindowPos { flow: self.flow });
                 return;
             }
             ("execute", Some("resetballoonpos")) => {
@@ -682,7 +739,7 @@ impl MoveCueSink {
     }
 
     /// 線へ 1 件送り、次の画面更新を起こす。
-    fn send(&self, cue: PositionCue) {
+    fn send(&mut self, cue: PositionCue) {
         if let Err(SendError(cue)) = self.tx.send(cue) {
             // 受信端（RuntimeWiring）切断は talk を殺さない（log-first・非 panic）。
             warn!(
@@ -690,6 +747,8 @@ impl MoveCueSink {
                 "MoveCueSink: PositionCue の送出に失敗（受信端切断）"
             );
             cue.discard_release("send_failed");
+        } else {
+            self.sent = true;
         }
         // 窓を動かす指令が UI へ届いた＝次の画面更新に仕事がある。送出の後に立てる理由は
         // `PresentBridge::deliver` と同じ。
@@ -724,3 +783,7 @@ mod balloon_script_tests;
 #[cfg(test)]
 #[path = "move_cue_timed_sink_tests.rs"]
 mod timed_sink_tests;
+
+#[cfg(test)]
+#[path = "move_cue_parallel_tests.rs"]
+mod parallel_tests;

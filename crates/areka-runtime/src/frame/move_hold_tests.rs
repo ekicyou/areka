@@ -76,6 +76,7 @@ fn round(
     release_ready(
         held,
         arrived,
+        &mut Default::default(),
         0,
         0,
         Some(now),
@@ -179,7 +180,7 @@ fn reset_window_pos_releases_the_held_token_with_superseded() {
     let logs = capture_logs(|| {
         round(
             &mut held,
-            vec![PositionCue::ResetWindowPos],
+            vec![PositionCue::ResetWindowPos { flow: None }],
             TimePoint::ZERO,
             &SettledSource::new(),
         );
