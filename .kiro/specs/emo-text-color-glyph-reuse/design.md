@@ -53,7 +53,7 @@
 
 - 依存の向き: `region` → `viewbox_draw_pictures`（絵の置き場） → `viewbox_draw_glyphs` と子の `reuse` → `viewbox_draw_{record,fade,pose}` → `viewbox_draw_nodes` → `actor_*`。右の物だけが左の物を使う。
 - 絵の置き場は D2D の型と `bevy_ecs` だけを使い、行・台詞・トークを知らない。
-- クレートは足さない。束縛は、M2 の答えしだいで `ID2D1DeviceContext::GetImageWorldBounds` の 1 つだけを足す。
+- クレートは足さない。束縛は、M2 の答えしだいで `ID2D1DeviceContext::GetImageWorldBounds`、M5 が外れたときに `IDWriteFontFace5::Equals` を足す。ほかは足さない。
 - wintf に頼るのは次の順番だけである: 1 回の tick の中で、`Update`（`present_frame`）→ `PreRenderSurface`（`update_draw_trees`）→ `RenderSurface` と進む。
 
 ### Revalidation Triggers
@@ -126,7 +126,7 @@ graph TB
 
 | Layer | Choice / Version | Role in Feature | Notes |
 |-------|------------------|-----------------|-------|
-| 描画 | Direct2D・DirectWrite（今の束縛） | 字の絵を焼いて置く | 足しうる束縛は `GetImageWorldBounds` だけ（M2） |
+| 描画 | Direct2D・DirectWrite（今の束縛） | 字の絵を焼いて置く | 足しうる束縛は `GetImageWorldBounds`（M2）と `IDWriteFontFace5::Equals`（M5 が外れたとき）だけ |
 | 実行の土台 | `bevy_ecs`（今の版） | 置き場を NonSend の資源、札を節の部品にする | 使い方の先例は wintf の `insert_non_send` |
 | 測り | `tools/perf/talk-rig.ps1 -WithStack` | メモリの確かめ | 変更なし |
 
@@ -150,21 +150,22 @@ graph TB
 
 | ファイル（今の行数） | 変えること | 増えの見込み |
 |---|---|---|
-| `viewbox_draw_glyphs.rs`（941） | `Painter` に使い回しの欄、`glyph_run` に使い回しの呼び出し、`to_art` を控えからの借りへ、`close` に置く範囲。本番の呼び手が無くなる `draw_layout` は `#[cfg(test)]` にする | +35 以内（980 以下） |
+| `viewbox_draw_glyphs.rs`（941） | `Painter` に使い回しの欄、`glyph_run` に使い回しの呼び出し、`to_art` を控えからの借りへ、`close` に置く範囲。本番の呼び手が無くなる `draw_layout` は `#[cfg(test)]` にする | +35〜45（1,000 以下。越えそうなら子のファイルへ移す） |
 | `viewbox_draw_underline.rs`（738） | 走査の答えを `RowFaces` にし、字形ごとに色つきかを見る | +30 |
 | `viewbox_draw_record.rs`（496） | `bake_tile` の振り分けと、控えからの借り。丸の印の上限 | +30 |
 | `viewbox_draw_fade.rs`（749） | `bake_fade_tile` の借り。`FadeRow` の絵を `Picture` にする | +15 |
 | `viewbox_draw_pose.rs`（356） | `GlyphBitmaps` の絵を `Picture` にし、`place` が札を返す | +12 |
 | `viewbox_draw_nodes.rs`（310） | `RecordedLine` に札の欄。`draw_content` が部品 2 つを返す | +15 |
 | `viewbox_draw_render.rs`（756） | `render_styled_in` でフレームの始まり・終わり・失敗を置き場へ知らせる | +10 |
-| `viewbox_draw.rs`（430） | `LayerPictures` の欄、`new_shared` の引数、`request_clear` で丸の印を空にしない | +15 |
+| `viewbox_draw.rs`（430） | `LayerPictures` の欄、`new_shared` の引数（置き場の型に合わせて `pub(crate)` へ狭める）、`request_clear` で丸の印を空にしない | +15 |
 | `actor_decoration.rs`（360）・`actor_present.rs`（962） | 描き手を作るとき、World の置き場を渡す | +4・+3 |
 | `marker_surface.rs`（428） | 上と下の矢印の絵を覚える | +25 |
 | `lib.rs`（702） | 一覧に 7 行 | +7 |
 | `region.rs`（468）と `ScaleContract::new` の呼び手（33 ファイル・91 か所） | 件 2 | 減る |
 | `crates/tool-bindings/src/areka-emo-text.txt`・`bindings.rs` | M2 の答えが `GetImageWorldBounds` のときだけ | +1・生成 |
+| `crates/tool-bindings/src/areka-emo-text.font_face4.txt` と、その生成物 | M5 が外れたときだけ | +1・生成 |
 
-`RecordedLine` を組む既存のテスト（`viewbox_draw_rig_tests.rs`・`viewbox_draw_nodes_tests.rs`・`viewbox_draw_nodes_scroll_fade_tests.rs`・`surface_tests.rs`）は、空の札の列を足すだけで、期待する値は変えない。`viewbox_draw_underline_tests.rs` は 999 行なので、足さない。
+`RecordedLine` を組む既存のテスト（`viewbox_draw_rig_tests.rs`・`viewbox_draw_nodes_tests.rs`・`viewbox_draw_nodes_scroll_fade_tests.rs`・`surface_tests.rs`）は、空の札の列を足すだけで、期待する値は変えない。`bitmap_faces` を読む `viewbox_draw_glyphs_split_tests.rs`・`viewbox_draw_pose_tests.rs` の呼び出しも、新しい型に合わせる。`viewbox_draw_underline_tests.rs`（999 行）は `UnderlineRecorder` を欄ごとに組むので、欄を 1 つ足すと 1,000 行ちょうどになる。ほかは足さない。
 
 ## 実機で最初に測ること
 
@@ -177,7 +178,7 @@ graph TB
 | M3 | 走りを字形ごとに分けて描いても、インクが重ならなければ一致するか | 一致する | 字形ごとの試しをやめ、走り 1 本の単位だけにする（`place_run` の最初の試しを外す） | 変わらない |
 | M4 | 帯の上・重なりで、直に描くのと置くのとが違うか | `U8` の縁で違う | 違わなければ、その場面の判定を外す。要件は満たすので、外さなくてもよい | 変わらない |
 | M5 | 台詞をまたいで同じ顔が同じ COM の物で届くか | 届く | 顔の並びを覚えに持ち、`IDWriteFontFace5::Equals` で番号へ直す。束縛 1 つを `areka-emo-text.font_face4.txt` の側に足す | 変わらない |
-| M6 | 大きい絵の一部を使っても画素が同じか。閉じた続きの絵を同じ描きの中で消して使い直しても同じか | 同じ | 前者: 寸の完全一致だけを貸し、上限を広げる。後者: 続きの絵を `EndDraw` まで使い直さない | 変わらない |
+| M6 | 大きい絵の一部を使っても画素が同じか。閉じた続きの絵を同じ描きの中で消して使い直しても同じか。傾いて動く字（`LINEAR` で置く）の縁でも同じか | 同じ | 前者: 寸の完全一致だけを貸し、上限を広げる。続きの絵: `EndDraw` まで使い直さない。傾いた字: 動いている字の絵だけ寸の完全一致で貸す | 変わらない |
 | M7 | 当たった回の内訳（問い合わせ・的の切り替え・置く手間） | 描き直しより小さい | 色つきかの答えを行の覚えに持つ | 変わらない |
 | M8 | COLR の層（塗りの木の口を使わない形）でも M1・M3 が成り立つか。SVG・絵の形は書体が無ければ測らない | COLR は成り立つ | 成り立たない形式を `REUSABLE_FORMATS` から外す | 変わらない |
 | M9 | `GetGlyphImageFormats` の答えと、`TranslateColorGlyphRun` が色つきと答える字形が同じか | 同じ | 走査の中で `TranslateColorGlyphRun` を呼んで見分ける | 変わらない |
@@ -405,6 +406,7 @@ pub(crate) struct GlyphKey {
 
 ```rust
 /// 使い回しの入力。`under` は字より先に塗った所（帯）の、的の物理ピクセルの矩形。
+/// 帯があるのは行の絵と残りの絵だけで、字の絵と動いている字の絵では空にする。
 pub(super) struct Reuse { pub pictures: Rc<LayerPictures>, pub under: Vec<PxRect> }
 
 /// 一致を確かめた形式だけ（M8）。
@@ -544,7 +546,7 @@ impl ScaleContract { pub fn new(scale: f32) -> Self; }
 | 字形の形を聞けない | 色つきと見て受け手へ回す（画素は同じ） | 記録しない（今の `note_face` と同じ） |
 | 置き場をもう借りている（作りの誤り） | その回は使い回さずに描く。`Drop` の中では何もしない | `error!` |
 
-残る危険が 1 つある。`update_draw_trees` は、単位の矩形の図形を作れないと木を組み直さず、`error!` を残して次の回に試す。その間に別の理由で古い木が描き直されると、古い命令の列が、もう書き換わった絵を参照しうる。装置の資源が尽きた場面だけで起き、次の組み直しで正しくなるので、受け入れる。
+`update_draw_trees` は、もう在る木では前の `unit_rect` を使うので、図形を作れずに古い列が残ることは無い（`crates/wintf/src/ecs/graphics/visual/systems.rs`）。
 
 ## Testing Strategy
 
