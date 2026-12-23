@@ -74,6 +74,8 @@ SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞�
 | `currentghost.status`（何もしていないとき） | 空の文字列（値なしではない） | 同上 |
 | `currentghost.scope(5).surface.num`（無いスコープ） | `-1` | 同上 |
 | `currentghost.scope(0).surface.num`（`\s[-1]` の後） | `-1` | `completed/areka-P0-mcp-dump-images/research.md` |
+| `currentghost.scope(0).surface.num`（無いサーフェスを指す `\s[9998]` の後） | `-1` | `completed/descript-window-keys/research.md` |
+| `currentghost.icon`（descript に無い名前） | 値なし | `doc/ssp-mcp/survey.md` 7.1 |
 | `currentghost.seriko.surfacelist.all` | `0,10,1000,…,2210` | `doc/ssp-mcp/survey.md` 7.1 |
 | `currentghost.scope.count`（`\p[8]` で名指した後） | `9`（名指した最大の番号＋1） | `completed/extra-character-windows/research.md` |
 | `currentghost.scope(0).x`・`.y`（矩形 726,610,1490,1704） | `1108`・`1704`（幅の半分・下端・物理の画素） | `completed/areka-P0-move-canon/research.md` 8.1 |
@@ -139,9 +141,9 @@ SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞�
 2. If スコープは在るが descript に名前が書かれていないとき, the areka shall 空の文字列を返し、窓の題の既定の文字（`areka`）を返さない【仮定 6】。
 3. When `scope(ID).surface.num` が読まれたとき, the areka shall そのスコープに今出ているサーフェスの ID を返す。別名で選んだサーフェスでは、別名でなく実際に出たサーフェスの ID を返す。
 4. The areka shall `surface.num` で返した値を同じスコープの `\s[…]` に渡したとき、同じ絵が出る値を返す【仮定 7】。
-5. While スコープのサーフェスが隠れているとき（`\s[-1]` の後）, the areka shall `surface.num` に `-1` を返す。
+5. While スコープのサーフェスが隠れているとき（`\s[-1]` の後）と、そのスコープがまだ一度もサーフェスを出していないとき, the areka shall `surface.num` に `-1` を返す。
 6. When 同じ台本の中で `\s[…]` の直後に `\![get,property,…]` が `surface.num` を読んだとき, the areka shall 表示のフレームを待たずに新しいサーフェスの ID を返す。
-7. If `\s[…]` が無いサーフェスを指して表示が変わらなかったとき, the areka shall `surface.num` に前の値を返す。
+7. If `\s[…]` が今のシェルに無いサーフェスを指したとき, the areka shall `surface.num` に、その後に画面へ出ているサーフェスの ID を返す（今の areka は表示を変えないので前の値になる）。無いサーフェスの扱いは `seriko-missing-surface-default` が決め、本項目はその結果に従う。
 8. When `scope(ID).seriko.defaultsurface` が読まれたとき, the areka shall そのスコープに areka が使っている既定のサーフェスの ID を返す（descript に書かれた値。無ければ組み込みの既定＝本体は 0、ほかは 10）。
 9. When `scope(ID).animation.num` が読まれたとき, the areka shall 読んだ瞬間にそのスコープのシェルで再生中のアニメーションの ID を、小さい順にカンマ区切り（空白なし）で返す【仮定 8】。
 10. The areka shall 着ているだけで動いていない着せ替えと、バルーンのアニメーションを `animation.num` に入れない【仮定 8】。
@@ -162,7 +164,7 @@ SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞�
 7. The areka shall `surface(ID2).rect` の読みで、表示・窓の位置・`surface.num` を変えない。
 8. If ID2 のサーフェスが今のシェルに無いか、ID2 が数でないとき, the areka shall `surface(ID2).rect` に値なしで答える【仮定 5】。
 9. While サーフェスが隠れているとき, the areka shall 位置の 5 項目を、隠れる前と同じ窓の位置から答える（`rect` の今の答え方と同じ）。
-10. If OS から窓の位置を読めなかったとき, the areka shall 位置の 5 項目に値なしで答える。
+10. If 窓がまだ作られていないか、OS から窓の位置を読めなかったとき, the areka shall 位置の 5 項目に値なしで答える。
 
 ### Requirement 5: サーフェスの一覧
 
@@ -198,8 +200,8 @@ SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞�
 2. When `….count` が読まれたとき, the areka shall そのスコープのその場面で areka が使っている定義の数を返す。定義が無ければ `0` を返す。
 3. The areka shall 一覧の位置 `index(ID2)` を 0 から数え、定義が `surfaces.txt` に書かれた順に並べる。同じ当たり判定名の行が複数あるときは、areka が使う後の行だけを、その行の位置に並べる【仮定 11】。
 4. When `….index(ID2).name`・`….index(ID2).path` が読まれたとき, the areka shall その位置の定義の当たり判定名と、書かれた綴りのままのカーソルの値（相対のファイル名または `system:名前`）を返す。
-5. When `…list(当たり判定名).name`・`…list(当たり判定名).path` が読まれたとき, the areka shall 半角の英字の大小を区別せずに定義を探し、`name` には `surfaces.txt` に書かれた綴りの当たり判定名を、`path` には 4 と同じ値を返す。
-6. When 括弧の中が数字だけのとき（例 `mouseuplist(0)`）, the areka shall 番号でなく当たり判定名として読む（SSP の `ghostlist(0)` の読み方と同じ）。
+5. When `…list(当たり判定名).name`・`…list(当たり判定名).path` が読まれたとき, the areka shall 半角の英字の大小を区別せずに定義を探し、`name` には `surfaces.txt` に書かれた綴りの当たり判定名を、`path` には 4 と同じ値を返す。大小だけが違う行が複数当たるときは、先に並ぶ行を選ぶ。
+6. When 括弧の中が数字だけのとき（例 `mouseuplist(0)`）, the areka shall 番号でなく当たり判定名として読む（SSP の `ghostlist(0)` の読み方と同じ）。前ゼロの有無は区別しない。
 7. If 位置が範囲の外か、名前に当たる定義が無いとき, the areka shall 値なしで答える。
 8. If スコープ ID が今のゴーストに無いとき, the areka shall 5 項目に値なしで答える【仮定 5】。
 9. If 正典に無い一覧の名前（`mouserightdownlist` ほか）が読まれたとき, the areka shall 値なしで答える。
@@ -225,14 +227,14 @@ SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞�
 3. The areka shall 同じフォルダ名で隠れて選べないシェルと、`descript.txt` の無いフォルダを一覧に入れない。
 4. When `shelllist.count` が読まれたとき, the areka shall 一覧のシェルの数を返す。
 5. When `shelllist.index(ID).名前` が読まれたとき, the areka shall 0 から数えて ID 番目のシェルの値を返す。範囲の外なら値なしで答える。
-6. When `shelllist(シェル名/パス).名前` が読まれたとき, the areka shall フォルダの絶対パス・フォルダ名・descript の `name` の順に、半角の英字の大小を区別せずに一覧を探し、最初に当たったシェルの値を返す（正典の例 `shelllist(master)`・`shelllist(ULTIMATE FORM)` のどちらも引ける）。当たらなければ値なしで答える【仮定 12】。
-7. When 括弧の中が数字だけのとき, the areka shall 番号でなくシェル名として探す。
+6. When `shelllist(シェル名/パス).名前` が読まれたとき, the areka shall フォルダの絶対パス・フォルダ名・descript の `name` の順に、半角の英字の大小を区別せずに一覧を探し、最初に当たったシェルの値を返す（正典の例 `shelllist(master)`・`shelllist(ULTIMATE FORM)` のどちらも引ける）。パスは末尾の `\` の有無を問わない。当たらなければ値なしで答える【仮定 12】。
+7. When 括弧の中が数字だけのとき, the areka shall 番号でなくシェル名として探す。前ゼロの有無は区別しない（`shelllist(007)` は `7` という名前のシェルにも当たる）。
 8. When `shelllist.current.名前` が読まれたとき, the areka shall 今着ているシェルの値を返す。メニューに出さないシェルを着ているときも同じにする。
 9. The areka shall シェルに付く汎用プロパティ名のうち、`name`・`craftman`・`craftmanw`・`craftmanurl`・`homeurl`・`path`・`index`・`menu` に値を返す。`craftman` は正典の汎用プロパティ名に無いが、着地済みの `currentghost.balloon.craftman` に揃えて足す。
 10. The areka shall `path` をシェルのフォルダの絶対パスの末尾に `\` を付けた形で、`index` を一覧の位置（0 から）で、`menu` をメニューに出さないシェルなら `hidden`・それ以外なら空の文字列で返す。
 11. If `name`・`craftman`・`craftmanw`・`craftmanurl`・`homeurl` がシェルの descript に書かれていないとき, the areka shall 空の文字列を返す（`currentghost.balloon.` の着地済みの決めと同じ）。
 12. If 9 に無い名前が読まれたとき, the areka shall 値なしで答える。
-13. When シェルのインストール・ゴーストの切り替え・読み直しのどれかが終わったとき, the areka shall その後の読みに新しい一覧を返す。利用者がフォルダを直に足し引きした分は、次の読み直しまで反映されなくてよい【仮定 13】。
+13. When シェルのインストール・シェルのエイリアスの変更・ゴーストを探す場所の変更・ゴーストの切り替え・読み直しのどれかが終わったとき, the areka shall 動いているどのゴーストの読みにも、その後は新しい一覧を返す。利用者がフォルダを直に足し引きした分は、次の読み直しまで反映されなくてよい【仮定 13】。
 
 ### Requirement 10: ゴースト自身の情報（`currentghost.汎用プロパティ名`）
 
@@ -258,7 +260,7 @@ SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞�
 1. When `currentghost.status` が読まれたとき, the areka shall その時点で SHIORI へ要求を送るなら付ける `Status` ヘッダの値と同じ語・同じ並びの文字列を返す。
 2. While どの状態にも当たらないとき（`Status` ヘッダを付けないとき）, the areka shall 空の文字列を返す（SSP の答えと同じ）。
 3. The areka shall MCP の `get_status` だけが使う語 `scriptbusy` を `currentghost.status` に入れない。台本の再生中と読み直しの間も同じにする。
-4. When トークの始まりと終わり・選択待ち・中断の禁止・通信・見えているバルーンのどれかが変わったとき, the areka shall その後の読みに新しい状態を返す。
+4. When トークの始まりと終わり・選択待ち・中断の禁止・通信・見えているバルーンのどれかが変わったとき, the areka shall その後の読みに新しい状態を返す。トークの台本が最初に読んだときから `talking` を含める。
 5. While SHIORI が応答に時間をかけているとき, the areka shall 応答を待たずに、最後に決まった状態を返す。
 
 ### Requirement 12: 値の新しさと読みの速さ
@@ -270,7 +272,7 @@ SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞�
 1. When シェルの切り替えが終わったとき, the areka shall `shelllist.current.*`・`surfacelist.*`・`seriko.cursor.*`・`*.bind.menu`・`surface(ID).rect` を新しいシェルの値で返す。
 2. When バルーンの切り替えが終わったとき, the areka shall `balloon.mousecursor` の 4 項目を新しいバルーンの値で返す。
 3. When ゴーストの切り替えか読み直しが終わったとき, the areka shall 対象の項目を全部新しい値で返し、前のゴーストの値を残さない。
-4. When 起動の最初の台本（`OnBoot` の応答ほか）が対象の項目を読んだとき, the areka shall 起動のときから在るスコープについて値を返し、窓の準備を待って値なしにしない。
+4. When 起動の最初の台本（`OnBoot` の応答ほか）が対象の項目を読んだとき, the areka shall 起動のときから在るスコープについて、位置の項目を除いて値を返し、窓の準備を待って値なしにしない。位置の項目は、窓が作られるまで値なしで答える（要件 4 の 10）。
 5. The areka shall 対象の項目の読みを、描画・SHIORI・運行のどのスレッドの返事も待たずに答える。
 6. While 時間つきの `\![move]` か `\![set,scaling]` の途中のとき, the areka shall 位置の項目を、読んだ時点の位置と大きさから答える。
 7. The areka shall `%property[…]` の値を台本を組む時点で決める今の決まりを変えない（同じ台本の前の方の `\s[…]` は `%property[…]` に映らない）。
