@@ -156,7 +156,7 @@ crates/areka-seriko/tests/fixtures/script-triggers/
 | `crates/areka-sakura/src/strict_tap.rs` | 229 → 240 | 転送 |
 | `crates/areka-sakura/src/strict.rs` | 250 → 260 | `AnimationAbsent`・文面 |
 | `crates/areka-runtime/src/scope_cue.rs` | 198 → 202 | 転送 |
-| `crates/areka-runtime/src/consumer_ledger.rs` | 462 → 463 | 行 1 つ |
+| `crates/areka-runtime/src/consumer_ledger.rs`・`consumer_ledger_test_support.rs` | 462 → 463・— | 行 1 つと、その見本の行 |
 | `crates/areka-runtime/src/frame/wiring.rs` | 451 → 470 | 選び方の表の写しと読み書きの口 |
 | `crates/areka-runtime/src/frame/switch.rs` | 937 → 945 | 差し替えで写しを替える |
 | `crates/areka-runtime/src/skin_switch.rs` | — | `SwapFinish::Shell` に欄 1 つ |
@@ -181,6 +181,8 @@ crates/areka-seriko/tests/fixtures/script-triggers/
 | `crates/areka/src/mcp/check_script_judge.rs` | 155 → 195 | スコープごとの面・`missing_animation` |
 | `crates/areka/src/mcp/check_script.rs` | 81 → 84 | 選び方の表を事実へ足す |
 
+`compile.rs` は、`main` に設計の在る spec が全部入ると 960 行前後になる（`talk-flow-tags` の設計の見積もり）。着手した時に測り、この spec の 13 行で 1,000 行を超えるなら、同 spec の設計が決めた分け方を先に行う。
+
 文書（実装のときに直す）: `doc/ssp-mcp/areka-tools.md`・`doc/COMPAT_ARCHITECTURE.md` §8・`doc/ukadoc-coverage/ledger/{assets,sakura-script}.toml`・`doc/ukadoc-coverage/roadmap-draft.md` の担当の数・`.kiro/specs/parallel-visual-script/brief.md` と `.kiro/specs/anim-script-control/brief.md` の申し送り。
 
 名前の読み取りが `main` に無いときは、「名前の読み取りが無い場合」の表のファイルが加わる。
@@ -192,7 +194,11 @@ crates/areka-seriko/tests/fixtures/script-triggers/
 | `crates/areka-parsers/src/sakura/{decode_tests,decode_font_tests,parse_noted_tests}.rs` の `\i[…]` を知らないタグの例に使う所 | 別の知らないタグ（`\m[umsg,0,0]`）に替える。`\i[a,b]` の例は変わらない |
 | `crates/areka-parsers/src/shell/interval_combination_tests.rs`（`refused_combinations_carry_full_spelling_and_fault`） | `yen-e` の組み合わせを、動く側と `StartWordsTwice` などへ移す |
 | `crates/areka-seriko/src/table_always_tests.rs`・`table_combination_tests.rs`・`table_interval_words_tests.rs`・`table_parts_tests.rs`・`table_tests.rs`・`table_trigger_tests.rs`・`table_calls_tests.rs`（1 つずつ） | 「採らない語」の例を `yen-e` から `endtalk` に替える |
-| `crates/areka/src/mcp/check_script_judge_tests.rs`・`crates/areka/src/runtime_tests/strict_judges_tests.rs`・`crates/areka-sakura/src/strict_tests.rs` | 種類 12 行・表 18 行・検出点 17 個 |
+| `crates/areka/src/mcp/check_script_judge_tests.rs`・`crates/areka/src/runtime_tests/strict_judges_tests.rs`・`crates/areka-sakura/src/strict_tests.rs` | 種類・表・検出点の数を、着手した時の数に 1 ずつ足す（今の木では 12 行・18 行・17 個。`check-script-arg-checks` が先なら表は 39 行目・検出点は 21 個） |
+
+| `crates/areka-runtime/src/frame/scope_delta_tests.rs`・`crates/areka/src/runtime_tests/frame/{switch_finish_tests,switch_finish_box_tests,switch_finish_face_tests,switch_cursor_tests}.rs` | `SwapFinish::Shell` に足した欄を組み立てに書く |
+| `crates/areka/src/mcp/check_script_judge_tests.rs` の手書きの表 `Table` | `SkinLookup::pick_animation` の実装 |
+| `script-impact-tiers` が先に入っていて、`\i` を未実装のタグの例に使うテストが在れば、それ | 別の知らないタグに替える |
 
 seriko の 7 つは、試作で赤になったテストの全部である（`research.md` 11.3）。
 
@@ -386,7 +392,7 @@ impl CuePlayer {
 
 #### seriko での受け方
 
-`SerikoSink::script_end_reached` は `SerikoMsg::ScriptEnd { at: Option<TimePoint> }` を、`send`（定常の列）で受信箱へ積む。トークの列に積まないのは、合図の無い台本では `started` が偽のままで、列の容量を返す `TalkEnded` が来ないためである。届く順は列をまたいで送った順になる。送れなければ `origin_set` と同じく `error!` を 1 行残す。
+`SerikoSink::script_end_reached` は `SerikoMsg::ScriptEnd { at: Option<TimePoint> }` を、`send`（定常の列）で受信箱へ積む。トークの列に積まないのは、合図の無い台本では `started` が偽のままで、列の容量を返す `TalkEnded` が来ないためである。届く順は列をまたいで送った順になる。`spawn_seriko` の出口も、`TalkLane` を通さず今の `out` のまま使う。送れなければ `origin_set` と同じく `error!` を 1 行残す。
 
 受けた側の決まり:
 
@@ -525,7 +531,7 @@ pub(crate) struct EndedExclusive { animation: u32, started_at: TimePoint, ended_
 
 - 置き場は `CellHistory` の 2 つ目の欄。`holder_at` の呼び手は全部 `history` を持っているので、引数の並びを広げずに渡せる。評価の頭の `clear` では消さず、面を離れた時・表の差し替え・スコープを忘れた時に消す。
 - 書くのは `put_top_play` の 2 か所（末尾に着いた・負の番号で止まった）だけ。`settle`・`stop`・門が閉じて終わったものは控えない。
-- `holder_at` は、再生中のものに加えて、控えの `started_at <= at` かつ（`at == started_at` か `at < ended_at`）のものも数える。`settle` は控えを見ない。
+- `holder_at` は、再生中のものに加えて、控えの `started_at <= at` かつ（`at == started_at` か `at < ended_at`）のものも数える。`settle` は控えを見ない。控えを読むときも、`holds` と同じく着せ替えが外れた排他（`undressed`）は数えない。
 - 長さ 0 の排他の再生は、始めた時刻と同じ時刻の評価では表から外さない（`put_top_play` の条件に足す）。次の評価が外す。こうすると、止められていた `always` の始め直しが、今と同じ `reopened_at` の道で、排他が終わった時刻ちょうどになる。
 
 SSP の測りとの照らし（検体と同じ形の面で、試作で確かめた）:
@@ -553,7 +559,7 @@ SSP の測りとの照らし（検体と同じ形の面で、試作で確かめ�
 
 **表**: `LoopTrigger::YenE` を足す。採録の記録は 3 語と同じ「引き金の語を採録」の `debug!`（`vocab = "yen-e"`・`value` は無し）で、アニメーション 1 本につき 1 件になる。大文字を含む綴りは今の `debug!` に残る。
 
-バルーンの表のための分岐は作らない。バルーンの面の `surfaces.txt` は element の行だけを合成して読むので（`areka-emo-present/src/balloon.rs:576` の `synthetic_surfaces_txt`）、animation の行はバルーンの表に届かない。`\e` もシェルの面にしか回さない。
+バルーンの表のための分岐は作らない。バルーンの面の `surfaces.txt` は element の行だけを合成して読むので（`areka-emo-present/src/balloon.rs:581` の `synthetic_surfaces_txt`）、animation の行はバルーンの表に届かない。`\e` もシェルの面にしか回さない。
 
 **判定**:
 
@@ -579,11 +585,11 @@ pub(crate) struct StartBasis<'a> {
 
 **刻みの費用**: 3 つの問いを分ける。
 
-| 問い | 関数 | `yen-e` だけの animation |
-|---|---|---|
-| 判定を通るか | `has_word`（今の名前） | 真 |
-| 毎刻み判定するか（一番上） | `judged_each_tick`（新設・`top_kinds` が使う） | 偽 |
-| 見えている部品を毎刻み評価するか | `moves_each_tick`（新設・`moving_visible` が使う） | 偽 |
+| 問い | 関数 | `yen-e`・`bind+yen-e` | `runonce+yen-e`・`bind+runonce+yen-e` |
+|---|---|---|---|
+| 判定を通るか | `has_word`（今の名前） | 真 | 真 |
+| 毎刻み判定するか（一番上） | `judged_each_tick`（新設・`top_kinds` が使う） | 偽 | 真（先の 1 回を刻みで判定するため） |
+| 見えている部品を毎刻み評価するか | `moves_each_tick`（新設・`moving_visible` が使う） | 偽 | 真 |
 
 `moving_visible` は、入れ物の中に見えている部品の再生中の時計が 1 つでも在れば真を返すように直す（スコープと面の種類を引数に足す）。`yen-e` で始まった部品が途中で止まらないためである。`yen-e` が無い表では、答えは今と変わらない。`has_animated_parts`・`has_triggers`・`is_continuous` には `yen-e` を数える。面に入った時の作り直しと、部品の引き金の構えが要るためで、刻みごとの費用は増えない。
 
@@ -643,6 +649,7 @@ pub fn animation_missing(facts: &dyn SkinLookup, surface_id: u32, text: &str) ->
 | `areka-emo-compose/src/world.rs`（581 行） | `build_with_keyframes`・`set_keyframes`・`keyframes` | 記録の列 |
 | `areka-emo-present/src/shell_target_issue_log.rs`（新） | `shell_target.rs`（992 行）から `log_nest_issue`・`log_shape_issues`・`log_box_issue` を移す | `log_keyframe_issues` |
 | `areka-emo-present/src/shell_target.rs` | `ShellTarget::keyframes`・`build_world` で載せる所 | — |
+| テスト: `areka-parsers/src/shell/keyframe_lines_tests.rs`・`areka-emo-compose/src/keyframe/{applied_tests,fold_tests}.rs`（新） | 要件 4.1〜4.5 を 1 つずつ（名前が付く・最後の行・空の名前と pattern の無い番号・後の定義・記録 0 件で絵が同じ） | キーフレームの行のテスト |
 
 - 型の名前・欄の名前・鍵の意味は、同 spec の設計と同じにする。足りない欄は同 spec が後から足す。seriko が読むのは `world.keyframes().surface(面).animations[番号].name` だけなので、その時に seriko は直さない。
 - `keyframe-definition` は、この表の「今は作らない物」を足し、名前の規則とそのテストを引き取る。同じ行を読む所は 1 つのままになる（要件 4.6）。
@@ -686,15 +693,17 @@ pub fn animation_missing(facts: &dyn SkinLookup, surface_id: u32, text: &str) ->
 - `animation_pick_tests.rs`: 数字だけの名前・`007`・`+5`・桁あふれ・大小の違い・重なり（一方が採られない場合を含む）・element と同じ名前。
 - `trigger_tests.rs`: `yen_e` と起点の前後（前・同じ・後）、`runonce+yen-e` の重なり。
 - `interval_combination_tests.rs`: 組み合わせの表の全行。
+- `compile_script_end_tests.rs` に、`あ\i[5]い` と `あい` で後ろの文字の時刻が同じこと（要件 1.9）と、`\i[5]\e` に `ClearAll` が付くこと（要件 1.10）。
+- `table_trigger_tests.rs`: `Yen-e` が今の `debug!` に残って採られないこと（要件 5.11）と、`yen-e` の採録の記録がアニメーション 1 本につき 1 件であること（要件 8.4）。
 
 ### 部品をまたぐもの
 
 - `looper_script_tests.rs`: `never` だけのシェルで `\i` の絵がその指令に載る・刻みより前の時刻の `\i`・再生中のやり直し・`always` と着せ替えの無効なもの。
 - `looper_script_exclusive_tests.rs`: 上の照らしの表の 5 行を、「刻みが先に進んだ／間に割り込んだ／どちらでもない」の 3 通りで。`\i[60]\e` で 60 の相手の `yen-e` が始まらない。止めた `always` が、排他の終わりの時刻から始め直す。
 - `looper_yen_e_tests.rs`・`parts_yen_e_tests.rs`: 1 フレームの途中の `\e`・再生中は続ける・後で出した面で始まらない・`bind+yen-e` の有効と無効・1 つの `\e` で排他が先・`yen-e` だけの面で刻みが面の作業を作らない・部品の再生が最後まで進む。
-- `actor_script_tests.rs`: `\s[20]\i[61]`・`\i[61]\s[5]`・2 つのスコープの `\e`・隠したスコープ・面の無い `\i`・空の台本の時刻・`yen-e` の無い表で記録も指令も 0。`CueProbe` に届く知らせの中身。
+- `actor_script_tests.rs`: `\s[20]\i[61]`・`\i[61]\s[5]`・2 つのスコープの `\e`・隠したスコープ・面の無い `\i`・空の台本の時刻・`yen-e` の無い表で記録も指令も 0・始めた記録の欄（スコープ・番号・時刻・きっかけ）が `\i` と `\e` で正しいこと（要件 8.3）。`CueProbe` に届く知らせの中身。
 - `check_script_judge_tests.rs`: 18 行目の「出る」「出ない」。面が決まらない 4 つの場合とスコープの往復。
-- `strict_judges_tests.rs`: 18 行目と `AnimationAbsent` の行も再生で確かめる。知らせは seriko のスレッドから来て、記録の捕まえ方（スレッドごと）に入らない。テストの側で、受け取った `CueProbe` を「知らせを線へ送る口」に替えて渡す受け口を `SerikoSink` に被せ、seriko の終わりを待ってから、元の口へテストのスレッドで知らせ直す。シェルの表は、面 0 に `never` の `animation1` を持つ本物を渡す。
+- `strict_judges_tests.rs`: 18 行目と `AnimationAbsent` の行も再生で確かめる。`\s[0]\i[99999]\x` の記録が、順を問わずに `check_script` の診断と同じ集まりになることも確かめる。知らせは seriko のスレッドから来て、記録の捕まえ方（スレッドごと）に入らない。テストの側で、受け取った `CueProbe` を「知らせを線へ送る口」に替えて渡す受け口を `SerikoSink` に被せ、seriko の終わりを待ってから、元の口へテストのスレッドで知らせ直す。シェルの表は、面 0 に `never` の `animation1` を持つ本物を渡す。
 
 ### 変えないことの確かめ（要件 8.5）
 
@@ -725,7 +734,7 @@ pub fn animation_missing(facts: &dyn SkinLookup, surface_id: u32, text: &str) ->
 ## 文書
 
 - `doc/COMPAT_ARCHITECTURE.md` §8: 「台本から始めるアニメーション」の節を足し、A1〜A14・SSP の測りの結果・定義の場所を書く。「interval の組み合わせ」の組める範囲に `yen-e` を足す。「animation の option」の `exclusive` に、長さ 0 の数え方と終わった区間の控えを書く。
-- `doc/ssp-mcp/areka-tools.md`: ⑶ の種類を 8 つにして `missing_animation` の行を足す。表の 2 行目の例から `\i[5]` を外し、`\m[umsg,0,0]` に替える。18 行目（出る台本 `\s[0]\i[99999]`・出ない台本 `\s[0]\i[1]`）を足す。「名前だけ予約した種類」から `missing_animation` を外す。⑷ に、面が字面で決まらない `\i` と切り替えの後の `\i` を足す。⑺ の検出点の表に `AnimationAbsent` を足し、予約の数を直す。
+- `doc/ssp-mcp/areka-tools.md`: ⑶ の種類を 8 つにして `missing_animation` の行を足す。表の 2 行目の例から `\i[5]` を外し、`\m[umsg,0,0]` に替える。18 行目（出る台本 `\s[0]\i[99999]`・出ない台本 `\s[0]\i[1]`）を足す。「名前だけ予約した種類」から `missing_animation` を外す。⑷ に、面が字面で決まらない `\i` と切り替えの後の `\i` を足す。⑸ の「診断の基準」の例からも `\i[…]` を外す。⑺ は次を直す。検出点の表に `AnimationAbsent` を足し、種類の数と予約の数を直す。「`check_script` と同じ集まりになる」の条件に「面が台本の字面で決まらない `\i` に、始められない物を持たない」を足す。「記録の順」の例外に、seriko が当てる時に決める `AnimationAbsent` を足す。
 - 網羅台帳: `yen-e`・`animation*.name`・`\i[ID番号]` を `implemented`・担当 `seriko-script-triggers` にし、備考を書き直す。`never` は、台本から呼ぶ口が無いと書いた 1 文だけを直す。担当の数を `roadmap-draft.md` に写す。
 - 申し送り: `parallel-visual-script`（区間の `\e` では知らせない）と `anim-script-control`（`AnimationPicks::pick`・`\i` の腕の条件・`refresh_for` を使う）の `brief.md` に書く。
 
