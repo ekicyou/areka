@@ -105,3 +105,9 @@
 - 2026-12-23 の完了の全体テスト（コミット `7c8fef032`・`x64 workspace tests`）で、この brief の 10 本に無い試験が 1 本だけ赤になった: `crates/wintf/src/ecs/graphics/readback_tests.rs` の `read_all_follows_the_same_rules`（111 行・`at(3, 3)` が期待 `[0, 255, 0, 255]` に対して `[0, 0, 0, 0]`）。
 - 描いた中身がまるごと読み戻せない形で、「揺れ方」の 2 つ目と同じ。使うのは WARP の装置（`warp_device()`）。
 - `readme-viewer` の枝は `wintf` を 1 行も変えていない。単独の回し直しの結果は、完了 `readme-viewer` の `tasks.md` の Implementation Notes に書いた。
+
+## 申し送り（flele より・2026-12-23）
+
+- 完了の全体テスト（コミット `eb6d08868`・`x64 workspace tests`）で、`wintf` の lib の試験が 13 本赤になった。族は `emit_layer_tests`・`emit_read_layer_tests`・`emit_promotion_tests`・`emit_group_sampling_tests`・`emit_read_tests`・`emit_precision_tests`・`promotion_round_tests`・`promotion_round_log_tests`。
+- 失敗の文に `0x8899000C`（`D2DERR_RECREATE_TARGET`）と `0x887A0005`（`DXGI_ERROR_DEVICE_REMOVED`）が出た。`text-reveal-dance` の申し送りと同じ形。System のイベントログに、同じ時間帯のドライバーの記録は見つからなかった。
+- 直後の `cargo test -p wintf --lib` は 2,039 本全部が緑。`flele` の枝は `crates/wintf` を 1 行も変えていない。
