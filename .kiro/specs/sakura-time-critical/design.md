@@ -167,10 +167,11 @@ graph TB
 | `crates/areka-runtime/src/consumer_ledger_test_support.rs`・`crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs` | 各 +1〜3 | 見本の行と `match` の腕 |
 | `crates/areka-session/src/other_ghost_failure.rs` | 56 → 59 | `FailureReason::TimeCritical` |
 | `crates/areka-session/src/other_ghost_raise.rs` | 299 → 299 | 名前に本体側名を使う腕へ理由を足す |
+| `crates/areka-runtime/src/script_restriction_tests.rs` | +1 | `CommandConsumer` を既定の腕なしで見る `match`（`:152-185`）に `TimeCritical` を足す。期待値は変えない |
 | 既存のテスト | — | `status_derive_tests.rs`（欄を足す・新しいテスト 1 つ）、`status_query_tests.rs`、`check_script_judge_tests.rs`、`other_ghost_failure_tests.rs`、`other_ghost_raise_tests.rs` に足す |
 | 文書 | — | 「記録の更新」の表 |
 
-`ExecutionSnapshot` の全部の欄を書いている `status_derive_tests.rs:99-105` には `time_critical: false` を足す。期待値は変えない（8.2）。
+`ExecutionSnapshot` の全部の欄を書いている `status_derive_tests.rs:99-105` には `time_critical: false` を足し、同じファイルの 95 行目の説明「出どころの無い 5 状態」を 4 状態に直す。期待値は変えない（8.2）。
 
 ## System Flows
 
@@ -316,7 +317,7 @@ sequenceDiagram
 pub const TIME_CRITICAL_TAG_CARRIER: &str = "\\t";
 ```
 
-- `decode_bare` に `"t"` の腕を足し、`GenericCommand { name: TIME_CRITICAL_TAG_CARRIER, raw_args: [] }` を返す。字句の表（`lexer.rs:99-102`）は変えない。`\t[注]` の `[注]` は今までどおり文字になる。
+- `decode_bare` に `"t"` の腕を足し、`GenericCommand { name: TIME_CRITICAL_TAG_CARRIER, raw_args: [] }` を返す。腕には、網羅の台帳の実装済みの行が求める根拠の注釈 `// ukadoc: …#_5ct:1` を付ける（書き方は `doc/ukadoc-coverage/README.md` 3 章）。字句の表（`lexer.rs:99-102`）は変えない。`\t[注]` の `[注]` は今までどおり文字になる。
 - `compile` の `GenericCommand` の腕は変えない。長さ 0 の合図になり、時刻の列は変わらない。担当の無い受け口は、`\v` と同じく読み飛ばす。
 - 今まで `\t` で出ていた `raw_ignored` の `warn!` は出なくなる。
 
@@ -341,7 +342,7 @@ pub(crate) fn only_time_critical(cues: &[Cue]) -> bool;
 | `End`・`Quit`・列の終わり | 偽を返す |
 | ほか（`\s`・`\0`・`\n`・`\q`・`\C`・`\_w[0]`・`\![raise]` など） | 次を見る。どれも時間を使わないので、`\t` は起点と同じ時刻に来る |
 
-同じ台本を `compile` した表で `\t` の合図の時刻が 0 になることと、この関数の答えが一致することを、H1 で突き合わせる。例外は 2 つある。展開すると空になる `%` の変数と、知らせの処理まで止まる長さ 0 の `\![move]` では、合図の時刻が 0 でも偽を答える。
+同じ台本を `compile` した表で `\t` の合図の時刻が 0 になることと、この関数の答えが一致することを、H1 で突き合わせる。例外は 3 つある。`\t` だけの台本は、真を答えるが表が空なので合図が無い（トークがすぐに終わるので害は無い）。残りの 2 つは次のとおり。展開すると空になる `%` の変数と、知らせの処理まで止まる長さ 0 の `\![move]` では、合図の時刻が 0 でも偽を答える。
 
 #### EmptyTalkRule
 
@@ -526,7 +527,7 @@ pub enum OtherGhostOutcome {
 | P1 | `bare_t_becomes_the_time_critical_carrier` | `\t` が運搬名になり、印が付かない。`\t[注]` の `[注]` は文字になる | 1.1, 1.6 |
 | C1 | `time_critical_cue_takes_no_time_and_keeps_other_cues` | `\t` を抜いた台本と、ほかの合図の並び・時刻・話者が同じ | 1.1, 1.6 |
 | C2 | `a_script_of_only_time_critical_compiles_to_an_empty_sheet` | `\t\e`・`\t\t`・`\t\-`・`\t\*\e` が空の表になり、strict でも同じ。`\C\t\e` は空にならない | 1.6 |
-| H1 | `head_reader_agrees_with_the_compiled_start_time` | HeadReader の表の各行で、答えと「`\t` の合図の時刻が 0 か」が一致する。`%` の変数の行と、知らせを待つ長さ 0 の `\![move]` の行は、偽と答えることだけを見る | 1.3 |
+| H1 | `head_reader_agrees_with_the_compiled_start_time` | HeadReader の表の各行で、答えと「`\t` の合図の時刻が 0 か」が一致する。`%` の変数の行と、知らせを待つ長さ 0 の `\![move]` の行は、偽と答えることだけを見る。`\t` だけの台本の行は、真と答えて表が空になることを見る | 1.3 |
 | G1 | `sink_writes_begun_then_time_critical_for_its_own_talk` | 書く値と順。2 つ目の `\t` で変わらない。出どころが違っても同じ。複製は番号を引き継がない | 1.1, 1.5, 1.7 |
 | D1 | `held_start_is_told_to_the_sinks_and_begins_after_release` | 門が待たせると `start_held` だけが 1 回、放すと `begin_talk` が来る | 1.4 |
 | D2 | `next_talk_begins_after_the_old_talk_thread_has_ended` | 前のトークの受け口が落ちた後に、次の `begin_talk` が来る | 2.10 |
@@ -565,7 +566,7 @@ M5（3.7）は新しいテストを作らない。変更が kanade の中に閉�
 | E1 | `tests/ghost/time_critical_e2e_test.rs` | `\0話す\w9\t続き\![raise,OnX]\e` を、刻みを手で送って再生する。`\t` の前のマウスは送られ、後は送られない。`OnX` の台本で置き換わった後は送られる | 1.1, 1.2, 2.8 |
 | E2 | 同じ | 先頭が `\t` の台本で、刻みを 1 回も送らない間の `OnSecondChange` の `Status` に `timecritical` が載る | 1.3, 7.1 |
 
-E1・E2 は `script_raise_e2e_test.rs` と同じ組み立て（`ShioriWiring::Custom`・`TickerMode::Disabled`）を使う。E2 では、dispatcher が開始を扱い終えたことを `begin_talk` を記録する受け口で待ってから、要求を起こす。
+E1・E2 は `script_raise_e2e_test.rs` と同じ組み立て（`ShioriWiring::Custom`・`TickerMode::Disabled`）を使う。E2 では、`KanadeMsg::StatusQuery` の答えに `timecritical` が載るまで問い直してから、`OnSecondChange` を起こす。刻みを送らないので、1 度載った後は消えない。`begin_talk` を記録するテスト用の受け口で待つ形は使わない。その受け口は `TimeCriticalCueSink` より先に呼ばれるので（`runtime.rs:795-804`・`dispatcher.rs:436-451`）、`Begun` が書かれる前に先へ進むことがある。
 
 ### 実装のときに Windows で確かめること
 

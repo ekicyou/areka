@@ -35,7 +35,6 @@
 | テスト | 理由 | 期待値 |
 |---|---|---|
 | `crates/areka-kanade/src/status_derive_tests.rs:99` | `ExecutionSnapshot` の全部の欄を書いているので、欄を足すとコンパイルできない | 変わらない（新しい欄に `false` を入れる） |
-| `crates/areka/src/mcp/get_status_tests.rs:69` | 同じ | 変わらない |
 | `crates/areka-kanade/src/schedule/external_state_tests.rs:96`・`:133`・`:163` | `ExternalStates` の全部の欄を書いている。**旗をこの型に足す案だけ**で要る | 変わらない |
 | `crates/areka/src/runtime_tests/zorder_wiring_tests.rs:49-51` | `runtime_sinks` の受け口の並びを逐語で比べている。**受け口をそこへ足す案だけ**で要る | **変わる** |
 | `consumer_ledger_test_support.rs` の見本・本体の `consumer_ledger_agreement_tests.rs` の `match` | 台帳の行と担当の種類が増える | 見本と腕を足すだけ |
