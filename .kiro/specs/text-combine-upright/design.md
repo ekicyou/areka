@@ -170,6 +170,7 @@ crates/areka-sakura/src/
 | `actor_append.rs`・`actor_fade.rs` | 136・150 → 約 160・175 | 残す数を渡す、塊のフェード |
 | `draw_metrics.rs` | 735 → 約 800 | 横組みの計測器、縦の送り幅、詰めてよいかの答え |
 | `draw_line_store.rs` | 274 → 約 295（先約 360） | 鍵に組み方の列 |
+| `viewbox_draw.rs` | 430 → 約 440 | 重ねの覚えの欄と、書式の変更・台詞の終わりでの片付け |
 | `viewbox_draw_render.rs` | 756 → 約 785（先約 840） | `LineDraw::overlays`、短い道の条件 |
 | `viewbox_draw_record.rs`・`viewbox_draw_fade.rs`・`viewbox_draw_pose.rs` | 496・749・356 → 各 +10〜20 | 重ねの呼び出しとインクの数え入れ |
 | `writing.rs` | 476 → 約 462 | 予約の定数 2 つと「予約だけ」の説明を消す |
@@ -177,7 +178,7 @@ crates/areka-sakura/src/
 
 触らない: `look.rs`（983）・`viewbox_draw_glyphs.rs`（941）・`choice.rs`（791）・`segment.rs`（748）・`draw.rs`（518）。
 
-ほかのクレート: `areka-parsers/src/balloon/model.rs`（828 → 約 846・先約 920）・`parse.rs`（259 → 約 263）・`mod.rs`、`areka-sakura/src/compile.rs`（667 → 約 700・先約 885）・`strict.rs`（250 → 約 285）・`lib.rs`、`areka-runtime/src/consumer_ledger.rs`（462 → 約 467）・`consumer_ledger_test_support.rs`（192）、`areka/src/mcp/check_script_judge.rs`（155 → 約 160）、`crates/tool-bindings/src/areka-emo-text.txt` と作り直す `bindings.rs`、`doc/COMPAT_ARCHITECTURE.md` §8、`doc/ssp-mcp/areka-tools.md`。実機の記録は `.kiro/specs/text-combine-upright/verification/real-machine.md` に置く。
+ほかのクレート: `areka-parsers/src/balloon/model.rs`（828 → 約 846・先約 920）・`parse.rs`（259 → 約 263）・`mod.rs`、`areka-sakura/src/compile.rs`（667 → 約 700・先約 885）・`strict.rs`（250 → 約 285）・`lib.rs`、`areka-runtime/src/consumer_ledger.rs`（462 → 約 467）・`consumer_ledger_test_support.rs`（192）、`areka/src/mcp/check_script_judge.rs`（155 → 約 160）、`crates/tool-bindings/src/areka-emo-text.txt` と作り直す `bindings.rs`、テストだけを足す `areka/src/mcp/dump_balloon_gpu_tests.rs`、`doc/COMPAT_ARCHITECTURE.md` §8、`doc/ssp-mcp/areka-tools.md`。実機の記録は `.kiro/specs/text-combine-upright/verification/real-machine.md` に置く。
 
 コードのコメントとテストの名前には、この spec と要件の番号を書かない（`CLAUDE.md` の決まり）。
 
@@ -211,7 +212,7 @@ pub fn read_combine_upright<'a, S: AsRef<str>>(name: &str, raw_args: &'a [S]) ->
 
 ## 塊と待ちの控え（`state_form_marks.rs`）
 
-**役目**: タグの塊の範囲・利用者の待ちの位置・切った字の印を、字の番号で控える。**要件**: 1.9, 2.11, 3.7, 3.8, 3.9, 4.10, 4.12, 6.1
+**役目**: タグの塊の範囲・利用者の待ちの位置・切った字の印を、字の番号で控える。**要件**: 1.9, 2.11, 3.7, 3.8, 3.9, 4.10, 4.11, 4.12, 6.1
 
 ```rust
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -238,7 +239,7 @@ impl TextLayerState { pub(crate) fn mark_user_wait(&mut self); }
 
 ## 組み方の計画（`form_plan.rs`・`orientation_table.rs`）
 
-**役目**: 字ごとに、塊・向き・詰めを決める。見える字の数を塊の頭まで戻す。**要件**: 2.1, 2.2, 2.6, 2.7, 2.8, 2.10, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 3.9, 3.10, 3.11, 4.1, 4.2, 4.6, 4.7, 4.8, 4.9, 4.10, 4.11, 4.12, 7.2, 7.3, 7.5, 7.6, 7.7, 7.8, 7.9, 7.11, 8.3, 8.5, 8.6, 8.9, 8.10, 9.6
+**役目**: 字ごとに、塊・向き・詰めを決める。見える字の数を塊の頭まで戻す。**要件**: 2.1, 2.2, 2.6, 2.7, 2.8, 2.10, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 3.9, 3.10, 3.11, 4.1, 4.2, 4.6, 4.7, 4.8, 4.9, 4.10, 4.11, 4.12, 4.13, 7.2, 7.3, 7.5, 7.6, 7.7, 7.8, 7.9, 7.11, 8.3, 8.5, 8.6, 8.9, 8.10, 9.6
 
 ```rust
 // glyph_form.rs
@@ -686,7 +687,7 @@ pub(super) struct OverlayDraw { layout: IDWriteTextLayout, place: Matrix3x2, pos
 
 ## タスクの見積もり
 
-合計 **28**。内訳: 測りと束縛 2、キーの読み取り 2、タグと検査 2、状態の控え 2、計画 4（向きの表・数字の塊・括弧の組・単位と文節への反映）、配置 3（送り幅と塊・詰めの判定・つなぎ目の全数検査）、測る側 1、描画 4（字間と行の鍵・重ねの部品・記録への結線・途中の字への結線）、結線 3（経路と全文・見える数の 6 か所・フェードと動き）、仕上げ 5（統合テスト・画素のテスト 2・§8 と予約の片付け・実機）。
+合計 **29**。内訳: 測りと束縛 2、キーの読み取り 2、タグと検査 2、状態の控え 2、計画 4（向きの表・数字の塊・括弧の組・単位と文節への反映）、配置 3（送り幅と塊・詰めの判定・つなぎ目の全数検査）、測る側 1、描画 4（字間と行の鍵・重ねの部品・記録への結線・途中の字への結線）、結線 4（経路と全文・見える数の読み手・`\C` で残す数・フェードと動き）、仕上げ 5（統合テスト・画素のテスト 2・§8 と予約の片付け・実機）。
 
 上限の 30 に収まるので、分けない。タスクを書く段で 30 を超えたら、要件 8・9（括弧の詰め）を切り出す。境は `form_plan` の `TrimPlan`・`end_trimmed`・字間で、約 9 タスクになる。
 
