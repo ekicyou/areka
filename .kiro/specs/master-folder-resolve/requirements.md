@@ -1,0 +1,163 @@
+# Requirements Document
+
+## Project Description (Input)
+劇（play）は、設計の上でゴーストと同じ入れ物で、自分の master を `play/<名>/master/` に置く。いまの areka は master を `<入れ物>/ghost/master` に決め打ちして探すので、劇を読めない。areka を作る人にとっては、master の場所を書いた箇所が本番のコードに散らばっていて、置き場の決まりを 1 か所で変えられない。
+
+この spec は、master フォルダを `<入れ物>/master` → `<入れ物>/ghost/master` の順に探す決まりを 1 つ作り、ゴーストにも劇にも同じに当てる。master の中身全部（SHIORI の DLL・`descript.txt`・辞書・`profile/`）と記憶の置き場は、この決まりで決まった master に従う。`<入れ物>/master` を持たない今までのゴーストは、今と同じに動く。詳細は `brief.md`（特に末尾の「2026-12-23 棚卸60の再測定」）と `doc/ideas/play-layer-folders-2026-11-28.md` の 2.4・2.7。
+
+## Introduction
+この spec は、master フォルダの探し方だけを変える。劇を入れる・並べる・始める機能は `play-package` が作り、ここで決めた探し方を使う。優先度の区分は A。
+
+`<入れ物>/master` は ukadoc にも SSP にも無い、areka の拡張である。ukadoc の「全体の構成」は、ゴーストの中に `ghost/master` と `shell/master` を置く形だけを示す。
+
+brief で決まっていない点は、仮の決めで要件を書いた。該当する要件に「（仮定 n）」を付け、末尾の「未決の論点」にまとめた。
+
+この文書で使う語:
+- **入れ物**: ゴースト 1 体分のフォルダ（`<根>/ghost/<名>/`）、または劇 1 本分のフォルダ（`play/<名>/`）。
+- **新しい置き場**: `<入れ物>/master/`。
+- **今までの置き場**: `<入れ物>/ghost/master/`。
+- **master**: 2 つの置き場のうち、その入れ物で使うと決まったほうのフォルダ。
+- **根**: areka がゴースト・バルーン・シェルを探すフォルダ。並びで何本でも登録できる。
+- **最上位のシェル**: `<根>/shell/<名>/` のシェル。どのゴーストにも属さない（完了 `freeshell-install`）。
+
+## 調べて分かったこと
+
+2026-12-23 に、手元のコードと文書を読んで確かめた。
+
+| 事柄 | 分かったこと | 根拠 |
+|---|---|---|
+| master の場所を組む箇所 | 本番のコードで 13 か所・11 ファイル。brief の再測定と一致する | `ghost` と `master` をつなぐ箇所を検索した |
+| master から入れ物を求める箇所 | 本番のコードに 2 か所あり、どちらも「master の 2 つ上」を入れ物とみなす。新しい置き場では 1 つ上が入れ物なので、2 つ上を見ると `<根>/ghost` を指す。brief には無い | `crates/areka-ghost/src/config.rs:53`・`crates/areka-ghost/src/shiori_wiring.rs:353` |
+| ゴーストかどうかの見分け | 今までの置き場に `descript.txt` があるかで決まる。目録・起動の引数・2 体目の呼び出し・最上位のシェルの置き場の判定が、同じ見分けを使う | `crates/areka-ghost/src/catalog.rs:183`・`:465`、`catalog_shells.rs:24` |
+| `master/descript.txt` を持つ、入れ物でないフォルダ | 今までのゴーストの中の `ghost/` と `shell/` は、どちらも直下に `master/descript.txt` を持つ。新しい置き場の有無だけで見分けると、この 2 つがゴーストに見える。brief には無い | ukadoc「全体の構成」、手元の検体 6 体 |
+| インストールと更新 | 書き先は入れ物のフォルダで、master の場所を組まない。更新は `homeurl` と名前を読むときだけ master を見る | `crates/areka-nar/src/install.rs`、`crates/areka/src/update/desk.rs:536`・`:780` |
+| 上書きのときの古いファイル | `refresh` の無い上書きは、前からあるファイルを残す。更新も、`delete.txt` に書かれたものしか消さない。作者が置き場を移すと、利用者の手元に両方の置き場が残りうる | `crates/areka-nar/src/install.rs` の `stage_placement`、ukadoc「delete.txt」 |
+| 検体の最上位 | リポジトリのゴーストの書庫 6 本（`emo2`・`R_POST_and_KOMAINU`・`konnoyayame`・`claudia`・`emily4`・`dot_sakura`）の最上位に `master` は無い。取り寄せる検体 `pasta-in-windows` は開いていない | `vendors/sample_ghost/*.nar` の中の一覧を読んだ |
+| 世の中のゴースト全体 | 最上位に `master` を偶然持つゴーストが無いとは**確かめていない**。6 本では全体を代表できない | — |
+| 利用者が読む文言 | 起動できないときの告知と `--ghost` の記録のほか、`dist/README.txt` の 41・115・146 行がゴーストのフォルダの条件を、218・314・414 行などがアイコンの探す順と記憶の場所を `ghost\master` で説明する。`doc/freeshell.md` の 131 行も記憶の場所を書く。文書の行は brief に無い | `crates/areka-session/src/alert.rs:95`、`boot_config.rs:447` |
+
+## Boundary Context
+- **In scope**:
+  - master を 2 つの置き場から選ぶ決まりと、その適用（目録・起動・切り替え・読み直し・2 体目の呼び出し・インストール・更新・面の書き出し・説明書・アイコン・記憶）。
+  - 新しい置き場だけを持つ入れ物を、ゴーストとして見分けること。
+  - 両方の置き場があるときの選び方と記録。
+  - 利用者向けの文言・作者向けの文書・対応表（`doc/COMPAT_ARCHITECTURE.md` の 8 章）・決定論のテスト。
+- **Out of scope**:
+  - 劇の置き場 `play/`・`type,play` の書庫・劇の目録と起動（`play-package`）。
+  - 入れ物の中の `ghost/` を配下のゴーストとして読むこと（`play-package`）。
+  - 素材の探す順と識別子（`ghost-material-metadata`）、ゴーストの UUID（`ghost-uuid`）。
+  - 新しい置き場を使うゴーストを SSP で動かすこと。
+  - シェルの `master`（`shell/master`）の扱い。
+  - 開発用の道具（`tools/` の下）と、リポジトリの外の `pasta_check` を新しい置き場に対応させること。
+- **Adjacent expectations**:
+  - `play-package` は劇のフォルダを入れ物として渡し、この決まりで決まった master を使う。
+  - `freeshell-install`（完了）の、最上位のシェルの記憶をゴーストの master の下に置く決まりは変えない。master が新しい置き場なら、その記憶も新しい置き場の下になる。
+  - `multi-ghost-runtime`（完了）で何体も動いているとき、master はゴーストごとに決まる。
+  - `ghost-material-metadata`・`ghost-uuid` は同じファイルを触るので、同時に実装しない。
+
+## Requirements
+
+### Requirement 1: master の選び方
+**Objective:** As a 劇とゴーストの作者, I want master を入れ物の直下に置けること, so that 劇の `ghost/` を配下のゴーストのために空けられる
+
+#### Acceptance Criteria
+1. When 入れ物の新しい置き場に `descript.txt` がある, the areka shall 新しい置き場を master とする。（仮定 1）
+2. When 新しい置き場に `descript.txt` が無く、今までの置き場に `descript.txt` がある, the areka shall 今までの置き場を master とする。新しい置き場のフォルダだけがあるときも同じとする。（仮定 1）
+3. If どちらの置き場にも `descript.txt` が無い, the areka shall 今までの置き場に `descript.txt` が無いときと同じに扱う（目録に出さない・起動できない）。
+4. If 新しい置き場の `descript.txt` があるのに読めない, the areka shall 今までの置き場へ移らず、今までの置き場の `descript.txt` が読めないときと同じ失敗として扱う。
+5. The areka shall ゴーストのフォルダにも劇のフォルダにも、同じ選び方を当てる。
+6. The areka shall 1 つの master を丸ごと使い、2 つの置き場のファイルを混ぜない。master に無いファイルを、もう一方の置き場から補わない。
+
+### Requirement 2: ゴーストの見分け
+**Objective:** As a ゴーストの作者, I want 新しい置き場だけを持つゴーストも今までのゴーストと同じ入口で使えること, so that 置き場の違いで使えない機能が出ない
+
+#### Acceptance Criteria
+1. When 根の `ghost/` の直下に、新しい置き場だけを持つゴーストのフォルダがある, the areka shall そのゴーストを今までのゴーストと同じに目録へ載せ、名前などの素性を master の `descript.txt` から読む。
+2. When 新しい置き場だけを持つゴーストのフォルダが、起動の引数・`--ghost`・`--offline-dump`・エイリアス・2 体目の呼び出しのどれかで渡された, the areka shall 今までのゴーストのフォルダと同じに受け取る。
+3. When 新しい置き場だけを持つゴーストのフォルダそのものが根として登録された, the areka shall その中の `shell/` をゴーストのシェルとして扱い、最上位のシェルの置き場にしない。
+4. If 渡されたフォルダが、今までのゴーストの中の `ghost/` か `shell/` そのものである, the areka shall 直下に `master/descript.txt` があってもゴーストのフォルダとみなさず、今と同じに断る。（仮定 2）
+
+### Requirement 3: master に従う範囲
+**Objective:** As a 新しい置き場を使う作者, I want master の中身が全部同じ場所から読まれること, so that SHIORI・辞書・設定が食い違わない
+
+#### Acceptance Criteria
+1. When ゴーストが起動する, the areka shall SHIORI の DLL を master から読み込み、SHIORI へ渡すフォルダを master にする。
+2. The areka shall 今までの置き場を基準にしていたファイルの探し方（台本の相対パス・説明書・アイコン・マウスカーソルなど）を、master を基準にして行う。探す順は変えない。
+3. When 探す順に「ゴーストのフォルダ」が含まれる, the areka shall master がどちらの置き場でも、入れ物のフォルダをゴーストのフォルダとして使う。
+4. The areka shall 記録と画面に出すゴーストの名前とフォルダを、master がどちらの置き場でも、入れ物のフォルダをもとに決める。
+5. When ゴーストの `descript.txt` を読み直す, the areka shall master の `descript.txt` を読む。
+6. When ゴーストのネットワーク更新の対象を調べる, the areka shall `homeurl` と名前を master の `descript.txt` から読む。書き先は今と同じく入れ物のフォルダとする。
+7. When ゴースト・シェル・追加ファイルの書庫をインストールする, the areka shall 書庫の中の場所のまま入れ、master に合わせて置き場を移さない。`accept` の照合に使う名前は、宛先のゴーストの master の `descript.txt` から読む。
+8. While ゴーストが動いている, the areka shall 起動のときに決めた master を使い続ける。動いている間に置き場のファイルが増減したときは、そのゴーストを次に起動したときに選び直す。（仮定 3）
+
+### Requirement 4: 記憶の置き場
+**Objective:** As a areka の利用者, I want ゴーストの記憶が読む場所と書く場所で食い違わないこと, so that 覚えさせたことが次の起動で戻る
+
+#### Acceptance Criteria
+1. The areka shall ゴーストの記憶を `<master>/profile/areka/` に置く。
+2. When ゴーストが最上位のシェルを使う, the areka shall そのシェルの記憶を、同じ `<master>/profile/areka/` の下に、今と同じフォルダ名の決め方で置く。
+3. The areka shall 起動の前に記憶を読む場所・書けるかを確かめる場所・起動の後に読み書きする場所を、同じ master の下にそろえる。
+4. When master が前回の起動と違う置き場に変わった, the areka shall 前の置き場の記憶を移さず、消さず、新しい master の記憶だけを使う。（仮定 4）
+
+### Requirement 5: 両方の置き場があるとき
+**Objective:** As a ゴーストの作者, I want どちらの置き場が使われたかを記録で知ること, so that 直したファイルが効かない原因を調べられる
+
+#### Acceptance Criteria
+1. While 両方の置き場に `descript.txt` がある, when そのゴーストが起動する, the areka shall 新しい置き場を使い、使った置き場と使わなかった置き場のパスを警告として 1 件記録する。（仮定 5）
+2. While 新しい置き場のフォルダに `descript.txt` が無い, when そのゴーストが今までの置き場で起動する, the areka shall 新しい置き場のフォルダを使わなかったことと、その理由を 1 件記録する。警告にはしない。（仮定 5）
+3. The areka shall 要件 5.1・5.2 の記録を起動 1 回につき 1 件までとし、目録を読むたびには残さない。
+4. The areka shall 要件 5.1・5.2 のときに、利用者へのダイアログを出さない。
+
+### Requirement 6: 今までのゴーストを変えない
+**Objective:** As a areka の利用者, I want 今あるゴーストがそのまま動くこと, so that areka を新しくしても何も直さずに済む
+
+#### Acceptance Criteria
+1. While 入れ物の直下に `master` フォルダが無い, the areka shall 目録・起動・切り替え・読み直し・更新・記憶の場所を、この spec の前と同じにする。
+2. The areka shall 今までの置き場にある記憶を、この spec の前と同じ場所で読み書きし、移し替えを求めない。
+3. The areka shall 最上位に `descript.txt` の無い `master` フォルダを偶然持つゴーストを、今までの置き場で動かす。（仮定 1）
+
+### Requirement 7: 利用者向けの文言
+**Objective:** As a areka の利用者, I want 起動できないときの案内が、受け取れるフォルダの形と合っていること, so that 正しいフォルダを置ける
+
+#### Acceptance Criteria
+1. When ゴーストが無くて起動できないことを知らせる, the areka shall 置くフォルダの条件として、今までの置き場と新しい置き場の両方を示し、今までの置き場を先に書く。（仮定 6）
+2. When `--ghost` のフォルダがゴーストでないことを記録する, the areka shall 両方の置き場に `descript.txt` が無いことが分かる文にする。（仮定 6）
+3. When 特定の `descript.txt` を読めないことを記録する, the areka shall 実際に読もうとしたファイルのパスを示す。
+
+### Requirement 8: 文書
+**Objective:** As a ゴーストと劇の作者, I want 新しい置き場の決まりと SSP との違いを文書で読めること, so that 配る相手に合わせて置き場を選べる
+
+#### Acceptance Criteria
+1. The 作者向けの文書 shall 次を書く: 2 つの置き場を探す順、master とみなす条件、master に置くもの、両方あるときに使われるほう、記憶の場所。
+2. The 作者向けの文書 shall 新しい置き場を使うゴーストは SSP では動かないことと、SSP でも動かすゴーストは今までの置き場を使うことを書く。
+3. The 作者向けの文書 shall 公開した後に置き場を移すと、利用者の手元に古い置き場が残りうること、`delete.txt` で消せること、ゴーストの記憶と SHIORI が保存したデータが引き継がれないことを書く。（仮定 4）
+4. The 作者向けの文書 shall 追加ファイルの書庫は、宛先のゴーストの置き場に合わせて作ることを書く。
+5. The 対応表 shall 新しい置き場が areka の拡張であることと、選び方・記録の決まりを載せる。
+6. The 利用者向けの説明（`dist/README.txt`）と `doc/freeshell.md` shall ゴーストのフォルダの条件・アイコンを探す場所・記憶の場所を書いた今の行を、新しい置き場でも正しい説明に改める。（仮定 7）
+
+### Requirement 9: 確かめ
+**Objective:** As a areka の開発者, I want 選び方と今までどおりの動きを決定論のテストで確かめること, so that 劇を載せる前に、今あるゴーストを壊していないと示せる
+
+#### Acceptance Criteria
+1. The 確かめ shall 2 つの置き場それぞれについて「フォルダが無い・フォルダだけある・`descript.txt` がある」の 9 通りで、決まる master と記録の有無を固定する。
+2. The 確かめ shall 新しい置き場だけを持つゴーストについて、目録・起動の解決・切り替え・`descript.txt` の読み直し・更新の対象・説明書・アイコンが、master と入れ物のフォルダを正しく使うことを固定する。
+3. The 確かめ shall 新しい置き場だけを持つゴーストについて、起動の前に読む記憶・書けるかの確かめ・起動の後の記憶・最上位のシェルの記憶が、すべて同じ master の下にあることを固定する。
+4. The 確かめ shall 要件 2.3・2.4 の見分けを固定する。
+5. The 確かめ shall 今までの置き場だけを持つゴーストの今あるテストが、期待する値を変えずに通ることを示す。
+6. The 確かめ shall 本番のコードに、master の選び方を通らずに置き場を決める箇所と、master から決まった段数を上がって入れ物を求める箇所が残っていないことを示す。
+
+## 未決の論点
+
+要件の討議で決める。どれも仮の決めで要件を書いてある。
+
+| 仮定 | 論点 | 仮の決めと理由 | ほかの案 | 要件 |
+|---|---|---|---|---|
+| 1 | 新しい置き場が「在る」とみなす条件 | **`descript.txt` があること**。今のゴーストの見分けと同じ条件で、素材置き場などの `master` フォルダを偶然持つゴーストを壊さない。追加ファイルが `master/` に物を足しただけで置き場が切り替わることもない | フォルダがあること。決まりは短いが、`descript.txt` を入れ忘れた作者のゴーストも、偶然 `master` を持つゴーストも起動しなくなる。なお、どちらの案でも、`descript.txt` 入りの `master` を偶然持つゴーストは今と違う動きになる（在るかは確かめていない） | 1.1・1.2・6.3 |
+| 2 | 今までのゴーストの中の `ghost/`・`shell/` を渡されたとき | **今と同じに断る**。受け取ると、`--ghost` でフォルダを 1 段間違えたときに、いつもの選び方で起動する今の動きが失われる | 気にせず受け取り、後の段の失敗に任せる | 2.4 |
+| 3 | 動いている間に置き場が増減したとき | **次の起動まで替えない**。途中で替えると、動いている SHIORI と、記憶や `descript.txt` の場所が食い違う | 読むたびに選び直す | 3.8 |
+| 4 | 置き場が移ったときの記憶 | **移さず、消さず、作者向けの文書に書く**。areka の記憶だけ移しても、SHIORI が保存したデータは残るため | 初めて新しい置き場で起動したときに、areka の記憶だけを写す | 4.4・8.3 |
+| 5 | 記録の強さ | **両方に `descript.txt` があれば警告、`master` フォルダだけなら警告でない記録**。brief は「両方あるときは記録に残す」とだけ決めている | フォルダだけの場合は記録しない | 5.1・5.2 |
+| 6 | 告知と記録の文言に新しい置き場を書くか | **両方書く**。片方だけでは、受け取れるフォルダを「違う」と案内することになる | `ghost\master` だけのままにする（告知を読む人の多くは SSP のゴーストを使う） | 7.1・7.2 |
+| 7 | `dist/README.txt` と `doc/freeshell.md` を直すか | **今ある行だけを直し、節は足さない**。brief の対象は「作者向けの文書の 1 節」だけなので、範囲が広がる | 直さずに `user-manual-book` へ渡す（`freeshell-install` は README に行を足さなかった） | 8.6 |
+| 8 | 作者向けの文書の置き場 | **場所を決めずに書いた**。作者向けに今あるのはフリーシェルの `doc/freeshell.md` で、ゴーストのフォルダの形を説明する文書は無い | `doc/` に 1 枚足す・`doc/freeshell.md` に節を足す | 8.1〜8.4 |
+| 9 | 世の中のゴーストの確かめ | **公開されているゴーストの調査を要件に入れていない**。手元の 6 本では見つからなかった | 実装の前に、配布中のゴーストを何本か開いて数える | 6.3 |
