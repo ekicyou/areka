@@ -1,0 +1,22 @@
+{
+  "feature_name": "backlog-canon-store",
+  "created_at": "2026-12-23T10:37:46Z",
+  "updated_at": "2026-12-23T12:40:01Z",
+  "language": "ja",
+  "phase": "tasks-generated",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": false
+}
