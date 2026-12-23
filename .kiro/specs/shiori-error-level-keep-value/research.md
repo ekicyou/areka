@@ -278,7 +278,7 @@ ukadoc は「通知されるレベルはユーザーが設定変更可能。通�
 
 - **使ったスキル**: `kiro-spec-design`（手順とレビューの関門）と `japanese-writing`（文章）。
 - **まとめた所**: GET・NOTIFY・記録の 3 か所の条件は同じなので、`keeps_value` 1 つにした。
-- **在る物を使った所**: 記録は `tracing`、捕捉は `log-capture-kit`。在るときだけ欄を出す書き方は `areka-seriko` の `trigger.rs` に先例がある。新しい依存は無い。
+- **在る物を使った所**: 記録は `tracing`、捕捉は `log-capture-kit`。在るときだけ欄を出す書き方は `crates/areka/src/menu/trigger.rs` に先例がある。新しい依存は無い。
 - **作らなかった物**: `ValueReply` の新しい欄、長さの上限、kanade の新しいテスト。
 - **台帳の状態を変えたときの影響**: `main` の写しで `ErrorLevel` だけを `degraded` にして道具を走らせた（Linux）。変わるのは `report/shiori.md` と `report/summary.md` だけで、`check` と `--test consistency`（105 件）は通った。`briefing.md` の件数の囲みに `spec_shiori3` のページは無い。
 - **Linux での注意**: `cargo test -p ukadoc-survey` の `io::snapshot::tests` の 6 件は、台帳を変える前から Linux で失敗する（Windows のパスを前提にしたテスト）。
