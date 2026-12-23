@@ -94,11 +94,11 @@ graph LR
 | D-4 | テストの条件の評価 | `test` と `feature = "test-support"` を偽、ほかの条件を「不明」と置く 3 値の計算。結果が偽なら、その部分はテスト | 条件の書き方（`any`・`all`・`not`）を 1 つの決まりで扱える |
 | D-5 | 両方の道で届くファイル | 1 つでも本番の道があれば本番 | 用語の「…のときだけ組み込まれる」に合わせる |
 | D-6 | 口の別名 | 別名も包みも、書いた場所のモジュールから道で引く。名前の一致では決めない | 名前だけで突き合わせると、別名 `Receiver` が無関係の `mpsc::Receiver` に当たる |
-| D-7 | 差を取る鍵 | 行番号とファイル名を入れず、クレート・モジュールの道・名前で作る | 行がずれただけで差にならない |
+| D-7 | 差を取る鍵 | 行番号とファイル名を入れず、クレート・モジュールの道・名前で作る。片方だけに残った物は、モジュールの道を外した鍵で 1 対 1 に組み、`moved` に出す | 行がずれただけでも、ファイルを移しただけでも、増減に見えない |
 | D-8 | 許す値の表の置き場 | `crates/crate-survey/limits.toml` | 道具と一緒に見つかり、`doc/` の見張りにも触れない |
 | D-9 | 列挙・字句の読み手・書き込みの重複 | 受け入れる。必要な分だけ同じ形で書く | 共通のクレートへ出すと、今あるクレートのソースを変える（Out of scope）。今の 2 つは「文字列の中身を残す」「自分のクレートを除く」など約束が違い、そのままでは使えない |
-| D-10 | 理由の欄 | 表の行の `reason` を必須にし、空は表の誤りとする（仮の決め。Open Questions 1） | `file_length_guard_test.rs` の例外の表と同じ扱い |
-| D-11 | 再公開と道の門の区分 | 行に `class` を書ける。省くと本番だけを数える（仮の決め。Open Questions 2） | 3.9 が本番とテストを分けて数えるため |
+| D-10 | 理由の欄 | 表の行の `reason` を必須にし、空は表の誤りとする | `file_length_guard_test.rs` の例外の表と同じ扱い |
+| D-11 | 再公開と道の門の区分 | 行に `class` を必ず書く。省くと表の誤り | 本番だけを見張るのか、テストも見張るのかの思い違いを防ぐ |
 
 ### 試作で確かめたこと
 Linux のクラウド（4 コア・1 スレッド・ファイルはキャッシュ済み）で、枝の今のソース（3,846 ファイル。入れ子の別のワークスペースの 61 を除く）に当てた。目安であり、テストの期待値にはしない（10.2）。
@@ -270,7 +270,7 @@ sequenceDiagram
 | 7.6 | 書けないときは失敗 | io, error | `SurveyError::Write` | 計測 |
 | 8.1 | 要約の数の差 | diff, summary, cli | `--baseline` | 計測 |
 | 8.2 | 変わった値の一覧 | diff | `Diff.changed` | — |
-| 8.3 | 片方だけに在る物 | diff | `Diff.added`, `Diff.removed` | — |
+| 8.3 | 片方だけに在る物・移った物 | diff | `Diff.added`, `Diff.removed`, `Diff.moved` | — |
 | 8.4 | 指定が無ければ差なし | cli, report | `Report.diff` は無し | 計測 |
 | 8.5 | 前のファイルの誤り | cli, error | `SurveyError::Baseline` | 計測 |
 | 8.6 | 差で合否を変えない | cli | 終了コード | — |
@@ -520,10 +520,13 @@ JSON・UTF-8・LF・2 字の字下げ・最後に改行 1 つ。時刻・絶対�
   "totals": [{ "name": "hooks", "before": 34, "after": 33, "change": -1 }],
   "changed": [{ "section": "crate", "key": ["areka"], "field": "redundant_deps", "before": 16, "after": 12 }],
   "added":   [{ "section": "dependency", "key": ["areka", "areka-talk", "normal"] }],
-  "removed": []
+  "removed": [],
+  "moved":   [{ "section": "hook_bundle", "key": ["areka-session", "ScopeRectReadSeam"],
+                "from": "ghost_session_scope_rect", "to": "scope::rect" }]
 }
 ```
-- `totals` は変わらなかった数も全部出す。`changed` は変わった物だけ。`added`・`removed` は区分、鍵の順。
+- `totals` は変わらなかった数も全部出す。`changed` は変わった物だけ。`added`・`removed`・`moved` は区分、鍵の順。
+- **移った物**: 比べた後で片方だけに残った物を、モジュールの道を外した鍵（`reexport` は `crate`,`exported_as`,`class`、`item` は持ち主と名前、`hook_bundle` は `crate`,`name`）で組む。残った物の中で前と今が 1 つずつのときだけ組にし、`added`・`removed` から外して `moved` に出す。組の中で数が変わっていれば `changed` にも出す（鍵は今の物）。`route` は、組になった `item` の下で道どうしを比べる。前か今に同じ鍵の物が 2 つ以上残れば組にせず、`added` と `removed` のままにする。クレートをまたぐ移動は組にしない。
 - 前のファイルは、まず `format_version` だけを読む。1 でなければ理由を出して失敗にし、残りは読まない（8.5）。前のファイルの `diff` は使わない。
 
 #### summary・ascii
@@ -547,7 +550,7 @@ test_trees                    4        4        0
 test_tree_lines           41480    41480        0
 src_root_files_prod         900      900        0
 src_root_files_test        1200     1200        0
-diff entries: 12 changed, 3 added, 5 removed
+diff entries: 12 changed, 3 added, 5 removed, 2 moved
 detail: target/crate-survey/survey.json
 ```
 - 前の値が無いとき、`diff entries` の行は `diff entries: no baseline` にする。
@@ -564,6 +567,7 @@ version = 1
 metric = "non_owner_routes"
 crate = "areka-talk"
 item = "TalkId"
+class = "all"
 max = 0
 reason = "crate-tangle-owners で持ち主から引く形に揃えた"
 ```
@@ -580,7 +584,7 @@ reason = "crate-tangle-owners で持ち主から引く形に揃えた"
 | `test_tree_lines` | `crate`・`tree`（両方省くと全体） | 行数 |
 | `src_root_files` | `crate` | `src/` の直下の `.rs` の数 |
 
-- `class` は `prod`・`test`・`all` で、省くと `prod`。`all` は、`reexports` では本番とテストの和、`non_owner_routes` では違う道の数。
+- `class` は `prod`・`test`・`all` で、`reexports` と `non_owner_routes` では必ず書く。`all` は、`reexports` では本番とテストの和、`non_owner_routes` では違う道の数。
 - `item` と `bundle` は名前だけを書く。同じクレートに同名の物が何個かあれば足す。モジュールの間で動かしても行が外れないためである。`tree` はクレートのフォルダからの相対パス（例: `src/runtime_tests`）で、`crate` は置いてあるクレート。
 - 表の誤りにする物: 読めない・TOML でない・`version` が 1 でない・知らない欄・知らない `metric`・要る鍵が無い・その数に使えない鍵がある・`reason` が空・同じ数と鍵の行が 2 つ・ワークスペースに無いクレート。誤りは行の番号（1 から）と `metric` を付けて全部出す。
 - 持ち主がワークスペースの外の項目（`shiori4_host` など）は、`crate` に書けないので門の対象にならない。`reexports` の行で見張れる。
@@ -591,17 +595,17 @@ pub struct RowResult<'a> { pub row: &'a LimitRow, pub now: u64, pub verdict: Ver
 pub fn judge<'a>(report: &Report, names: &NameIndex, table: &'a LimitTable) -> Result<Vec<RowResult<'a>>, SurveyError>;
 ```
 - `NameIndex` は、クレートごとの宣言とマクロの中の名前の集まりで、`modules` が作る。`lib.rs` の `measure` は `Report` と `NameIndex` の組を返す。
-- `in_source` は、`item` と `bundle` ではその名前が `crate` に在るか、`tree` ではそのフォルダが在るか、`dep_edge` ではその依存が在るかで決める。再公開をやめただけの項目や、口が 0 になった構造体は、値は 0 でも `ABSENT` にしない。
+- `in_source` は、`item` と `bundle` ではその名前が `crate` に在るか、`tree` ではそのフォルダが在るかで決める。`dep_edge` は、依存が無いのが守れている状態なので、いつも在るものとする（クレートの名前の誤りは表の誤りになる）。再公開をやめただけの項目や、口が 0 になった構造体は、値は 0 でも `ABSENT` にしない。
 
 出力（標準出力）:
 ```
 OVER   hooks crate=areka-runtime bundle=SessionHooks max=12 now=13
 LOWER  redundant_deps crate=areka max=16 now=12
-ABSENT dep_edge crate=areka-placement to=areka-ghost kind=normal max=0 now=0
+ABSENT non_owner_routes crate=areka-talk item=TalkID class=all max=0 now=0
 gate: 5 limits, 1 over, 1 can be lowered, 1 not in source
 ```
 - `OVER` を先に、次に `LOWER`、`ABSENT` の順に、中は表の順で出す。1 つの行が `LOWER` と `ABSENT` の両方に当たれば両方出す。
-- 全体とクレートごとの数の行は、`ABSENT` にならない。
+- 全体とクレートごとの数の行と `dep_edge` の行は、`ABSENT` にならない。
 - `reason` は日本語になりうるので端末に出さず、行を示すだけにする。
 
 ### 入口
@@ -657,7 +661,7 @@ pub enum SourceReason { Unreadable(String), NotUtf8, Unbalanced, UnclosedLiteral
 - `cond`: 上の条件の表の全部の行と、`not` の入れ子（3.9）。
 - `items`: 波かっこの入れ子・`self`・`as`・`*`（3.5・3.6）、ブロックの中の `use`、`1 << 20` の後の宣言を落とさないこと、名前の無いフィールド（4.3）。
 - `limits`: 表の誤りの 1 種類ずつ、行なしの表（9.7〜9.9・9.11）。
-- `diff`: 増えた・無くなった・変わった、行番号だけが違うときに差が 0（8.1〜8.3）。
+- `diff`: 増えた・無くなった・変わった、行番号だけが違うときに差が 0、置き場だけを変えた再公開・項目・口の束が `moved` に 1 件ずつ出ること、移って数も変わった物、同名が複数残って 1 対 1 に組めない物が `added` と `removed` に出ること、クレートをまたぐ移動が `moved` にならないこと（8.1〜8.3）。
 - `summary`: 差の有無と、9 桁の数で 20 行以内、ASCII だけ（7.1・7.2）。
 
 ### 見本のワークスペースのテスト
@@ -669,7 +673,7 @@ pub enum SourceReason { Unreadable(String), NotUtf8, Unbalanced, UnclosedLiteral
 - 入れ子の別のワークスペースを数えないこと（1.1）。
 - 出力: 2 回測って同じバイト、CRLF のソースで同じ結果、前の値と出力先が同じ場所（1.5・8.1）、壊れた前のファイルと版の違い（8.5）、読めないソースで細部のファイルを書かないこと（1.6）。
 - 書き込みの範囲: 測る前と後で、見本のファイルの一覧と中身が細部のファイルのほかは同じ。門では何も増えない（1.4・9.1）。
-- 門: 数の名前ごとに、上限と同じ・超え・下回り・名前が無い（9.1〜9.6）。再公開をやめただけの項目が `ABSENT` にならないこと。
+- 門: 数の名前ごとに、上限と同じ・超え・下回り・名前が無い（9.1〜9.6）。再公開をやめただけの項目と、守れている `dep_edge` の行が `ABSENT` にならないこと。
 
 ### 実行ファイルのテスト（`tests/cli_run.rs`）
 - 4 つの終了コードを 1 つずつ（9.12）。
@@ -717,7 +721,6 @@ pub enum SourceReason { Unreadable(String), NotUtf8, Unbalanced, UnclosedLiteral
 8. 文書・`structure.md`・`THIRD-PARTY-NOTICES.md`・机での時間の記録・全体テスト。
 
 ## Open Questions / Risks
-1. `reason` を必須にするか。仮の決めは必須で、空は表の誤り。要件 9.9 は「書けるようにする」だけを求める。任意にするなら `limits` の確かめ 1 つを外す。
-2. 再公開と道の門で、`class` を省いたときに本番だけを数えるか。仮の決めは本番だけ。変えるなら `limits` の既定の値 1 つを直す。
-3. 上限 0 の `dep_edge` の行は、守れている間ずっと `ABSENT` を出す。要件 9.6 の文どおりの動きとして受け入れる。
-4. 危険: 数え方を後で変えると、前の値と比べられなくなる。形か定義を変えたら版を上げ、古い前の値を断る。
+設計の議題 4 件は 2026-12-23 に決まり、未決の点は無い（根拠は `research.md` の「設計の話し合いの決定」）。
+
+- 危険: 数え方を後で変えると、前の値と比べられなくなる。形か定義を変えたら版を上げ、古い前の値を断る。
