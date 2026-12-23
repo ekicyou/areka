@@ -133,7 +133,7 @@ brief.md が決めていない点を、開発者が推奨案どおりに承認�
 #### Acceptance Criteria
 
 1. When strict の台本の再生が、引数に誤りのある対象のタグに届いた, the areka shall `check_script` の診断と同じ種類・位置・綴り・文面・件数の strict の記録を残す。
-2. When 台本が ⑺ の 5 つの条件（切替が無い・`\e` の後ろに誤りが無い ほか）を満たす, the areka shall 引数の誤りを含めて、strict の記録と `check_script` の診断を同じ集まり・同じ順にする。
+2. When 台本が ⑺ の 5 つの条件（切替が無い・`\e` の後ろに誤りが無い ほか。名前が無くて断られる切替も切替に数える）を満たす, the areka shall 引数の誤りを含めて、strict の記録と `check_script` の診断を同じ集まり・同じ順にする。
 3. While `strict` が偽か省略, the areka shall 引数の誤りの strict の記録を残さない。
 4. The areka shall strict の再生でも、要件 3 の誤りを引数の誤りとして記録しない。
 5. While 宛先のゴーストが窓を持たない, the areka shall `check_script` と strict の再生のどちらでも、引数の誤りを同じように返し、記録する。
@@ -155,9 +155,9 @@ brief.md が決めていない点を、開発者が推奨案どおりに承認�
 #### Acceptance Criteria
 
 1. The `doc/ssp-mcp/areka-tools.md` shall ⑶ の文面の表に要件 1.2・1.4 の文面を足し、診ることの表に、要件 2 の表の誤りを「出る台本」「出ない台本」付きの行で足す。13 行目の「値の誤りは診ない」と、「出ない台本」の `\f[bold,abc]` を除く。
-2. The `doc/ssp-mcp/areka-tools.md` shall ⑷ から、本 spec で診るようになった引数を除き、要件 3 の「診ない」場合を書く。
+2. The `doc/ssp-mcp/areka-tools.md` shall ⑷ から、本 spec で診るようになった引数を除き、要件 3 の「診ない」場合と、名前が無くて断られる切替の後ろの `\s`・`\b` も診ないことを書く。
 3. The `doc/ssp-mcp/areka-tools.md` shall ⑷ に、受け手はあるが引数を診ない `\!` を、受け手の表と過不足なく並べる。台本に `\!` で書けない内部用の名前と、引数を取らないタグは除く（例: `\![call,ghost]`・`\![set,scaling]`・`\![set,alpha]`・`\![reset,zorder]` など）。
-4. The `doc/ssp-mcp/areka-tools.md` shall ⑺ の検出点の表に引数の誤りの行を足し、「strict の記録は書かない所」の表から `\f` の値の誤りの行を除く。`ignored` の説明は、引数の「未対応」にも当てはまる文にする。
+4. The `doc/ssp-mcp/areka-tools.md` shall ⑺ の検出点の表に引数の誤りの行を足し、「strict の記録は書かない所」の表から `\f` の値の誤りの行を除く。5 つの条件には、名前が無くて断られる切替も切替に数えることを書く。`ignored` の説明は、引数の「未対応」にも当てはまる文にする。
 
 ### Requirement 7: 決定論テスト
 
