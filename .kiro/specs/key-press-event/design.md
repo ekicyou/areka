@@ -329,7 +329,7 @@ pub fn mark_booting_for_test(world: &mut World, seat: GhostSeatId);
 ```
 
 - 今ある `Board::is_booting`（`ghost_swap/board.rs:276`）を席から引くだけで、状態は足さない。`GhostSession` は変えない。
-- `Board` の印は、中身のある最初の台本を渡したとき（`admit`）か、`KanadeNotice::Steady` を捌いたとき（`boot_ended`・`ghost_switch_notice.rs`）に下りる。読み直しでは新しい鍵になり、起動の途中へ戻る。
+- `Board` の印は、中身のある最初の台本を渡したとき（`admit`）か、`boot_ended`（`ghost_switch_notice.rs`）で下りる。`boot_ended` を呼ぶのは、`KanadeNotice::BootTalkEnded`（台本の無い起動と読み直しでは、定常に入ると同時に届く）と、切り替えの中止（`ChangeCancelled`・断られたときを除く）である。`Steady` の知らせでは呼ばれない。読み直しでは新しい鍵になり、起動の途中へ戻る。
 - したがって「起動の途中」は、起動の挨拶が始まるまでである。挨拶が始まってから kanade が定常に入るまでのごく短い間（`basewareversion` の往復 1 回）に押したキーは、受信箱に残り、定常に入ってから送られる。挨拶の最中のキーはもともと送る（要件 3.3）ので、許す。
 - `GhostSession` に新しい印を足す案は、欄・組み立て 2 か所・`attach_runtime`・`on_notice` を直すことになり、上の短い間を止める働きしか増えないので採らない。
 
@@ -337,7 +337,7 @@ pub fn mark_booting_for_test(world: &mut World, seat: GhostSeatId);
 
 2026-12-23 の `origin/main`（`e563434`）に、この表を触る spec の `design.md` は無い（`minute-hour-events`・`os-state-events`・`surface-restore-event` は `brief.md` だけ）。そのため、ここで決める。
 
-- `ALLOWED_EVENT_IDS` と説明・各行の URL を `schedule/events_allowed.rs` へ丸ごと移し、末尾に `"OnKeyPress"` を足す。
+- `ALLOWED_EVENT_IDS` と説明・各行の URL を `schedule/events_allowed.rs` へ丸ごと移し、末尾に `"OnKeyPress"` を足す。足す行の URL は、網羅台帳の検査が証拠として拾うカタログの形（`// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnKeyPress:1`）で書く。今の末尾の `OnMoveComplete` の書き方では証拠にならない。
 - `events.rs` に `#[path = "events_allowed.rs"] mod allowed;` と `pub use allowed::ALLOWED_EVENT_IDS;` を置く。`schedule/mod.rs` と `lib.rs` は変えない。公開の道 `areka_kanade::events::ALLOWED_EVENT_IDS` も変わらない。説明の中の `is_allowed_choice_event` へのリンクは `super::` を付ける。
 - 2 つの判定（`is_allowed_event_id`・`allowed_static`）は `events.rs` に残す。
 - 後の spec は `events_allowed.rs` の末尾に行を足す。別の spec の設計が先に `main` へ入れば、その決めに従い、この節を直す。
