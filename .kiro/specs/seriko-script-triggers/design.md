@@ -183,7 +183,7 @@ crates/areka-seriko/tests/fixtures/script-triggers/
 
 `compile.rs` は、`main` に設計の在る spec が全部入ると 960 行前後になる（`talk-flow-tags` の設計の見積もり）。着手した時に測り、この spec の 13 行で 1,000 行を超えるなら、同 spec の設計が決めた分け方を先に行う。
 
-文書（実装のときに直す）: `doc/ssp-mcp/areka-tools.md`・`doc/COMPAT_ARCHITECTURE.md` §8・`doc/ukadoc-coverage/ledger/{assets,sakura-script}.toml`・`doc/ukadoc-coverage/roadmap-draft.md` の担当の数・`.kiro/specs/parallel-visual-script/brief.md` と `.kiro/specs/anim-script-control/brief.md` の申し送り（まだ写されていなければ）。
+文書（実装のときに直す）: `doc/ssp-mcp/areka-tools.md`・`doc/COMPAT_ARCHITECTURE.md` §8・`doc/ukadoc-coverage/ledger/{assets,sakura-script}.toml`・`doc/ukadoc-coverage/roadmap-draft.md` の担当の数・`.kiro/specs/completed/parallel-visual-script/brief.md` と `.kiro/specs/anim-script-control/brief.md` の申し送り（まだ写されていなければ）。
 
 名前の読み取りが `main` に無いときは、「名前の読み取りが無い場合」の表のファイルが加わる。
 

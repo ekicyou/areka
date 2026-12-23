@@ -9,7 +9,7 @@
 - 実行して確かめた物は 0 件。コードは読んだだけである（14 章）。
 - 読んだ物:
   - 骨組み `doc/ideas/novel-redesign-2026-11-20/00-architecture.md`（全文）・決め `doc/ideas/novel-decisions-2026-11-20.md`（全文）
-  - 前の暫定の設計と検証 `.kiro/specs/parallel-visual-script/provisional-design.md`・`provisional-design-validation.md`・同 `brief.md`（全文）
+  - 前の暫定の設計と検証 `.kiro/specs/completed/parallel-visual-script/provisional-design.md`・`provisional-design-validation.md`・同 `brief.md`（全文）
   - pasta の骨子 `final-model-2026-11-19.md`（全文。8 章と追記が正）・取り決めの brief の「決定（最終形）」の節（命令の表・並走・舞台の窓と箱・areka の側の決定）
   - areka の brief: `talk-anchor-interrupt-ticks`・`dola-interrupt-ticks`（頭）・`talk-thread-count-growth`（頭）
   - コード: 4 章に `path:行` で挙げた物
