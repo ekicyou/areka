@@ -144,7 +144,7 @@ pub struct ChainContext<'a> {
 }
 ```
 
-`exclude` は `balloons_for` の直後に一覧から外すので、どの段も選ばない。動いている間の `boot_into`・`boot_extra_seat_with` が `balloon_being_deleted` の値を渡し、最初の起動は無しを渡す。最後の手段で既定のゴーストを解くときも同じ値を使う。外した結果が空なら、今の `NoBalloon` と同じに最後の手段へ進む。
+`exclude` は `balloons_for` の直後に一覧から外すので、どの段も選ばない。2 つの根が同じ場所を指すことがあるので、比べるのは実体のパスにする。動いている間の `boot_into`・`boot_extra_seat_with` が `balloon_being_deleted` の値を渡し、最初の起動は無しを渡す。最後の手段で既定のゴーストを解くときも同じ値を使う。外した結果が空なら、今の `NoBalloon` と同じに最後の手段へ進む。
 
 ### 消してよい場所の判定（`judge`）
 

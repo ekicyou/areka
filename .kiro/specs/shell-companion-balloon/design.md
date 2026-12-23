@@ -627,7 +627,7 @@ pub fn is_asking(world: &World) -> bool;
 - `then` は UI のスレッドだけが持ち、スレッドへは渡さない（`Send` を求めない）。
 - 抑止は `alert::alerts_suppressed` で見る（`AREKA_NO_ALERT` と、有界の自動終了の両方）。抑止のときは画面を出さず、同じ道で `NotShown` を返す。
 - 画面を出す口は `AskDesk` の欄 `show: fn(&Question) -> Answer` に持ち、テストは偽の口に差し替える。既定の口は、`cfg!(any(test, feature = "test-support"))` の組み立てでは画面を出さずに `NotShown` を返す。入口のテストが推奨の指定に当たっても、本物の画面で止まらない（前例は `runtime_guide.rs` の `dialog_suppressed`）。
-- 行えなかった知らせ `tell_not_done` も、抑止を同じ口で見て、背景のスレッドで出す。
+- 行えなかった知らせ `tell_not_done` も、抑止を同じ口で見て、背景のスレッドで出す。画面を出す口は `AskDesk` の欄 `tell: fn(&str, &str)` に持ち、テストは偽の口に差し替える。既定の口は、`show` と同じ条件の組み立てでは画面を出さずに記録だけを残す。
 
 ### 推奨の警告
 
@@ -708,7 +708,7 @@ sequenceDiagram
     Boot->>Boot: decide shell balloon position zoom
 ```
 
-- **始める**: 今の読み直しの判定（切り替え・読み直しが無い）に、更新・インストールが忙しくないことを足す。断ったら `tell_not_done` で知らせる。`ReloadInFlight` に `reset: true` を付け、今の `start_switch` の道で頼む（`reload.rs` の私有なので、crate の中へ開く）。台詞の切れ目は kanade が待つ。
+- **始める**: 今の読み直しの判定（切り替え・読み直しが無い）に、更新・インストールが忙しくないことを足す。断ったら `tell_not_done` で知らせる。別の問いが出ていて尋ねられないときは、`warn!(ghost_reset_refused, reason=asking)` を残し、`tell_not_done` で知らせる。`ReloadInFlight` に `reset: true` を付け、今の `start_switch` の道で頼む（`reload.rs` の私有なので、crate の中へ開く）。台詞の切れ目は kanade が待つ。
 - **印の見方**: `erase_if_requested` と、`reset` で分かれる 3 か所（由来・シェルの引き継ぎ・面の控え）は、どれも `own_switch` を通して見る。印だけを見ると、ほかの切り替えに追い越されたときに、頼まれていない切り替えで記憶を消しうる。
 - **消す**: `take_down` は実行系の番人が書きを片づけて止まるまで待つので、消した後に古い値が書かれることは無い。`try_load_scope` で今在る鍵を全部読み、`Clear` のものだけを `remove_scope_keys` へ 1 回で渡す。シェルごとの履歴も、今在る行がそのまま出てくるので、シェルの一覧から鍵を作り直さない。消えたシェルの行も消える。
 - **失敗**: 消せなければ、名簿を書けないときと同じく予約を下ろして `write_failure::fatal` へ渡す。読めなければ（`None`）`error!(ghost_reset_memory_unreadable)` を残し、何も消さずに起こす。
@@ -821,7 +821,8 @@ sequenceDiagram
 | `balloon-delete` | `AskDesk`・読み手・鎖の引数・切り替えの入口・`request_ghost_reset` | この spec が先に着地する。削除の間の断りは、あちらが入口（シェルとバルーンの切り替え・ゴーストの切り替え・読み直し・呼び出し・インストール・更新）とリセットの判定に後から足す。鎖の引数 `running` も、あちらが「候補から外すフォルダ」と合わせて 1 つの型にまとめる。この spec は、そのための口や欄を先に作らない |
 | `script-impact-tiers` | なし | あちらは段の表と記録だけで、タグを止めない。推奨の警告は段を見ない |
 | `script-consent-window` | 尋ねる画面 | 同意の窓は WinUI を待つ形で、この spec は `AskDesk` を使う約束をしない。`\![change,balloon]` で同意と推奨の警告が続けて出ないように、後に着地した側が順を決める |
-| `audit-app-leftovers`・`timer-raise-directives` | `ghost_switch_boot.rs` の `take_down`（引数と中身） | この spec が触るのは、`switch_to` の中の窓を閉じた後の 1 行と、`boot_into` のバルーンを決める 1 行だけ。どちらが先でもよい。予約の片付け（`settle_for_restart`）は `take_down` の中なので、記憶を消すより前に済む |
+| `config-parse-diagnostics` | `catalog.rs` のキーの読み手・読むキーの表 | この spec が読み始めるのは、シェルの `balloon`・`default.balloon.path`、ゴーストの `recommended.balloon`・`recommended.balloon.path`、バルーンの `recommended.ghost`・`recommended.ghost.path` の 6 つ。後に着地した側が、読み手を `Descript` の形にそろえ、6 つを「読む」にする |
+| `audit-app-leftovers`・`timer-raise-directives`・`file-watch-directives` | `ghost_switch_boot.rs` の `take_down`（引数と中身） | この spec が触るのは、`switch_to` の中の窓を閉じた後の 1 行と、`boot_into` のバルーンを決める 1 行だけ。どちらが先でもよい。予約の片付け（`settle_for_restart`）は `take_down` の中なので、記憶を消すより前に済む |
 | `reactor-compact-settings` | 設定の窓 | 触らない（リセットの入口はメニュー） |
 | `audit-app-leftovers` | `areka/src/menu/`・`install/` のテストの記録の濾し方 | 新しいテストは初めから共有の `events_named`・`count_event` を使う |
 | `double-boot-guard` | `alert.rs` | あちらは場面 `AlertScene` を、こちらは種類 `Dialog` と口を足す |
@@ -856,6 +857,7 @@ sequenceDiagram
 1. `doc/ukadoc-coverage/catalog.toml` を、シェルの `balloon`・`default.balloon.path` で引く。
 2. 在れば、台帳に 2 行（`implemented`・持ち主はこの spec）を足し、`正典:` を写しの URL の `ukadoc:` に替え、`report/` を作り直す。
 3. 無ければ、足す 2 行・状態・持ち主と、`catalog.rs` の `正典:` を `ukadoc:` に替えることを `.kiro/specs/ukadoc-catalog-refresh/brief.md` へ書く。書くのは実装のときで、この文書だけの段では触らない。
+4. `roadmap.md` に `balloon-delete` の行（この spec の後・9〜10 タスク）が在るかを確かめ、無ければ足す。
 
 ## 作る順
 
