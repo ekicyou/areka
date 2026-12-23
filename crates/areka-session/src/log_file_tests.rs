@@ -160,6 +160,16 @@ fn the_first_record_after_a_torn_one_starts_on_a_new_line() {
 }
 
 #[test]
+fn a_new_day_after_a_torn_record_starts_without_a_blank_line() {
+    let tmp = profile("log_file_torn_day_change");
+    let now = Instant::now();
+    let mut file = DayFile::new(tmp.path().to_path_buf(), TODAY);
+    file.append_with(b"broken\n", TODAY, now, write_half);
+    file.append(b"first\n", day(23), now);
+    assert_eq!(log_text(&tmp, day(23)), "first\n");
+}
+
+#[test]
 fn two_writers_keep_every_line_whole() {
     const RECORDS: usize = 2_000;
     let tmp = profile("log_file_two_writers");

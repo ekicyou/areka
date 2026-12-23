@@ -315,6 +315,7 @@ impl DayFile {
         if today != self.day {
             self.file = None;
             self.day = today;
+            self.torn = false;
             self.retry_at = None;
             self.due.prune = true;
         }

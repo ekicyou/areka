@@ -106,7 +106,7 @@ WinUI3 で作った設定の窓は隙間が多い。項目は 2 ページで 5 �
 - **Upstream**: ✅ `reactor-settings-window`・✅ `settings-screen-map`。`popup-menu-redesign` の着地（`areka-reactor.txt` と `bindings.rs` を分け合う）。
 - **Downstream**:
   - `reactor-compact-text`（土台を使う）
-  - 設定の窓に項目を足す `areka-usage-stats`・`log-file-retention`・`menu-thumbnail-preview`
+  - 設定の窓に項目を足す `areka-usage-stats`・`log-file-retention`・`menu-thumbnail-preview`。`log-file-retention` の要件 6.2（「記録を残す日数」の題名を左、欄と「日」を右に置いた 1 行）は、今の整数の欄の部品では題名が上に出るので、この spec で満たす
   - WinUI3 の窓やフライアウトを作る `backlog-viewer`・`balloon-communicatebox`・`inputbox-user-input`・`script-impact-tiers`・`shell-tooltip`・`balloon-link-hover`
   - `user-manual-book` の設定画面の写し（この spec の後に撮り直す）
 

@@ -126,6 +126,8 @@ crates/areka/src/
 | `crates/areka-sylphya/src/keytable.rs`・`keytable_tests.rs` | `file_default("areka.log.keepdays", "7")`、行の数 22 → 23 |
 | `crates/areka-sylphya/src/persist/mod.rs`・`persist/persist_tests.rs` | `PersistKey::LogKeepDays`、`try_load_scope` |
 | `crates/areka-sylphya/src/store/read.rs`・`store/layered_read_tests.rs` | 全部を読めたかどうかを返す |
+| `crates/areka-sylphya/src/kvs_tests.rs`・`store/table_rows_tests.rs` | 既定の 7 が答えに出ること、行の数 22 → 23 |
+| `crates/areka/tests/smoke_boot_loop_exit.rs` | ゴーストが無い起動で、起動のはじめの行と失敗の行がログのファイルに残ることを見る |
 | `crates/areka-sylphya/src/lib.rs` | `try_load_scope` を公開する |
 | `crates/areka/src/settings/model.rs`・`apply.rs`・`mod.rs` と、それぞれのテスト | 項目 1 つ、`Write::KeepDays`、`SettingsView` の欄 1 つ |
 | `crates/areka/src/settings/limits_memory.rs` | `load_at_boot` から `log_keep::load_at_boot` を呼ぶ |
@@ -276,7 +278,7 @@ sequenceDiagram
 | 5.8 | 読めなければ消さない | sylphya、retention | `try_load_scope` | 日付が変わったとき |
 | 5.9 | 読み取りだけの断り | set_property_log_keep | 今ある `Withheld` の答え | — |
 | 6.1 | 見出しと項目 | settings model | `build_description` | — |
-| 6.2 | 1 行に収まる | settings model | `SettingControl::Integer` | — |
+| 6.2 | 1 行に収まる | settings model | `SettingControl::Integer`（今の部品は題名を欄の上に出す。題名を左に置く形は `reactor-compact-settings` が全部の項目でそろえる） | — |
 | 6.3 | 見出しの下の注 | settings model | `SettingsSection::notes` | — |
 | 6.4 | 今ある部品 | settings model | `SettingControl::Integer` | — |
 | 6.5 | 窓で確定 | settings apply、log_keep | `Write::KeepDays`、`write_job` | — |
