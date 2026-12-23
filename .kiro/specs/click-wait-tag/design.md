@@ -195,6 +195,7 @@ graph TB
 - `areka-runtime/src/{talk_lifecycle.rs（389）, balloon_visibility.rs（580）, balloon_visibility_decision.rs（311）, balloon_visibility_wait.rs（320）}`: 待ったトークの起点・空のバルーン・続きの 1 本の中断。`balloon_visibility_phase.rs`（973）: 観測に 1 行。
 - `areka-runtime/src/{shell_box_assets.rs, scope_cue.rs, consumer_ledger.rs（462）, frame.rs（608）}`・`frame/{balloon_face.rs, scope_add.rs, scale_text.rs（373）, wiring.rs（451）}`: 絵の受け渡し・`ScopeGate` の `bind_wait_line` の中継・`(play, next)` の行・描く段と判定の相の呼び出し。
 - `areka-session/src/runtime_boot.rs`（238）: `TalkWaitCueSink` を文字の受け口の後へ足す。受け口の数を固定するテスト（`runtime_boot_tests.rs`・`areka/src/runtime_tests/zorder_wiring_tests.rs`）も直す。
+- 数や種類を固定するほかのテスト: `areka-runtime/src/script_restriction_tests.rs`（`CommandConsumer` の網羅の `match`）・`areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`（同じ網羅の `match`。見本は `areka-runtime/src/consumer_ledger_test_support.rs`）・`areka/src/runtime_tests/strict_judges_tests.rs`（`areka-tools.md` の表の行数）・`areka/src/tick_gate_config_producers_tests.rs`（`TickWaker` を呼ぶファイルの一覧。今は 64 行。`talk_wait.rs` を足す）。
 - `areka-session/src/ghost_swap/{board.rs（613）, director.rs（249）}`: 譲らせるトークの読み口 `yielding` と、替わり目での送り出し。
 - `areka-input/src/{balloon.rs（461）, balloon_pressed.rs（193）, user_break.rs（459）, click.rs（207）, lib.rs（675）, seat_route.rs}`: 受け手の装着・押下の控え・箱のクリックの送り分け。
 - `areka/src/mcp/{check_script_judge.rs, dump_balloon.rs（249）}`: 検出点と、待ちの印の層。
@@ -602,13 +603,15 @@ pub fn judge_play_next<'a>(
 - **後ろに書かれた物**（6.7）は、続きの命令の次の命令が `\e` か末尾でなければ在るとし、最初の 1 つの位置に診断を 1 件だけ付ける。`\-` も後ろの物に数える。
 - 検出点は次の 5 つ。`compile`（strict の控え）と `check_script` は、上の同じ関数の答えから点を作る。
 
-| 点 | 種類 | 出る条件 | 要件 |
-|---|---|---|---|
-| `ClickWaitArgument` | `unreadable_argument` | `\x[…]` の引数が `noclear` でない | 1.8 |
-| `PlayNextTimeUnreadable` | `unreadable_argument` | ミリ秒が整数でない | 6.4 |
-| `PlayNextWithChoice` | `ignored` | 選択肢の在る 1 本 | 6.6 |
-| `PlayNextNotLast` | `ignored` | 後ろに字かタグが在る | 6.7 |
-| `PlayNextBadEvent` | `unreadable_argument` | イベント名が無いか送れない | 6.9 |
+| 点 | 種類 | 文面 | 出る条件 | 要件 |
+|---|---|---|---|---|
+| `ClickWaitArgument` | `unreadable_argument` | 今の `MSG_DEFAULTED` | `\x[…]` の引数が `noclear` でない | 1.8 |
+| `PlayNextTimeUnreadable` | `unreadable_argument` | 同上 | ミリ秒が整数でない | 6.4 |
+| `PlayNextWithChoice` | `ignored` | `the script has a choice; playback ignores this command` | 選択肢の在る 1 本 | 6.6 |
+| `PlayNextNotLast` | `ignored` | `this comes after a command that ends the script; playback drops it and everything after it` | 後ろに字かタグが在る | 6.7 |
+| `PlayNextBadEvent` | `unreadable_argument` | `the event name is missing or cannot be sent; playback ends the script here` | イベント名が無いか送れない | 6.9 |
+
+文面の決まりは今と同じ（英文 1 文・`:` を含まない）。今の `MSG_IGNORED` は「まだ対応していない」の意味なので使わない。`PlayNextNotLast` は後ろの最初の 1 つに付くので、文面の `this` はその物を指す。
 
 `check_script` は引き継いだ選択肢を知らないので、引き継ぎだけが理由の `PlayNextWithChoice` は出ない。`doc/ssp-mcp/areka-tools.md` の「診ない物」に書く。
 
@@ -1005,7 +1008,7 @@ SSP でなく areka の Windows の実行で確かめる物は次のとおりで
 | B2 | `waited_talk_counts_the_timeout_from_its_end` | 10 分待ってから終わり、30 秒後に閉じる | 7.5, 8.2, 11.6 |
 | B3 | `break_latch_survives_into_the_follow_up` | 掛け金・`\C` の続きの字が始まりの知らせより先に見えた場合・窓と箱の 2 度目の隠し | 7.7 |
 | Y1 | `board_names_the_talk_to_yield` | 予約なし・起動の途中・起動済み・待ち行列だけ・再生していない・モードの外の表 | 8.4 |
-| S1 | `mouth_follows_the_text_after_a_long_wait` | 字の現れる時刻と口の開く時刻が一致する | 2.6, 11.6 |
+| S1 | `mouth_follows_the_text_after_a_long_wait` | 文字の層と seriko のそれぞれで、長く待った後の時刻が `chunk_reveal_offsets` の値と同じになる（2 つの crate は互いに依存しないので別々に見る。並べた照合は E4） | 2.6, 11.6 |
 | T1 | `check_script` の表の行と `samples_cover_exactly_the_ledger_rows` | 正しい 4 つの台本で診断 0 件・5 つの点の行 | 10.1, 10.2 |
 | A1 | 既定のバルーンの中身のテストと `stored_archive_matches_the_tool_output` | 24 ファイル・印の矩形と字の範囲が交わらない | 10.5 |
 
@@ -1042,14 +1045,15 @@ SSP でなく areka の Windows の実行で確かめる物は次のとおりで
 
 ## 記録の更新
 
-実装の最後に行う。この文書だけのウェーブでは触らない。
+この文書だけのウェーブでは触らない。`doc/ssp-mcp/areka-tools.md` の表は、テストが `include_str!` で読んで列挙と突き合わせるので、検出点を足すコードと同じタスクで直す。ほかは実装の最後に行う。
 
 | 文書 | 直す所 |
 |---|---|
 | `doc/ukadoc-coverage/ledger/sakura-script.toml:5585-5603` | `\x`・`\x[noclear]` の状態・持ち主・注記 |
 | `doc/ukadoc-coverage/ledger/assets.toml:816-848` と `:713` の注記 | `clickwaitmarker.*` の 3 行。「印を出すのは talk-fast-forward」の語 |
 | `doc/COMPAT_ARCHITECTURE.md` §8（196 行目） | `\x` の行を実装後の姿にし、Q1〜Q19 と「設計の決定」4・9・15・20 を、測った SSP の版と答えを添えて書く |
-| `doc/ssp-mcp/areka-tools.md` | 検出点の表の行・数と、引き継いだ選択肢を診ないこと |
+| `doc/ssp-mcp/areka-tools.md`（検出点と同時） | 検出点の表（16 → 21 行）・⑶ の表（17 → 22 行）・種類と文面の表（11 → 14 行）。知らないタグの見本の `\x` を `\y` に替える |
+| 同（最後） | 引き継いだ選択肢を診ないこと |
 | `vendors/sample_ghost/README.md`・既定のバルーンの `readme.txt` | 絵の数と印の説明 |
 
 ## ほかの spec との合わせ方
@@ -1071,6 +1075,8 @@ SSP でなく areka の Windows の実行で確かめる物は次のとおりで
 | `text-typesetting`（設計済み） | `balloon/{model,parse,mod}.rs` を両方が触る。欄は重ならない | 同左 |
 | `shell-tooltip`（設計済み） | 型は重ならない。`actor.rs`（相手は +4）は、この spec が返信の関数を先に出すので余裕ができる。`areka-input/src/lib.rs`・`frame/wiring.rs` は別の行 | `actor.rs` は 992 行から始まる。返信の関数を移してから腕を足す順は変えない |
 | `tasktray-balloon`（設計済み） | 受け口の列の末尾へ足すのは相手、文字の受け口の後へ足すのがこの spec。受け口の数を固定する 2 つのテストを両方が直す。担当の表と `script_restriction_tests.rs` の網羅の `match` も同じ | 同左。相手は `events.rs` から許可の表を出すが、この spec は `events.rs` を使わない |
+| `balloon-element-order`（設計済み） | 相手は `actor_box.rs`（`box_child_index`・`sync_boxes`）と `marker_surface.rs` で、箱の面と矢印の面を窓の子の並びの中で動かす。待ちの印の面も同じ所で一緒に動かす | `box_child_index` は相手の「すぐ奥の層」基準の式に、待ちの印の面の数えを足す。箱の置き場が変わったら、矢印と同じ口で待ちの印の面も動かす |
+| 同（箱のクリック） | 相手は、箱の上の点を決める所を `box_receiving_point` に替える。`wait_box_at` で箱と決める前にも同じ判定を通す | 箱より手前の絵が当たる点は箱のクリックにしない（3.7）。`box_receiving_point` を通した後で `wait_box_at` を見る |
 
 ### 台本と再生
 
@@ -1082,6 +1088,10 @@ SSP でなく areka の Windows の実行で確かめる物は次のとおりで
 | `backlog-canon-store`（設計済み） | 貯める側は `ClearPage` で何もしない（`ClearAll` と同じ）。待ちの印の合図は「`\__v` だけの台本」の数えで中身に数える。`\x` の在る台本は空にならない |
 | `balloon-inline-image`（設計済み） | 画像の字が足される所で `EmptyPages::text_added` を通す。`Armed` の `is_ready` の待ちは最初の刻みより前なので、`WaitTracker` とは重ならない。`surface_follows` の一覧は両方の命令を持つ。画像だけの台詞も「字を出したスコープ」に数える |
 | `check-script-arg-checks`（設計済み） | 相手が `Tracer::command` を `command_points` に替えても、この spec の 5 つの点は `click_wait.rs` の別の関数から出るので動かない。`DetectionPoint::ALL` の数は後の側が足し合わせる |
+| `balloon-break-position`（設計済み） | `\x` と続きの命令は、区切りより前に印の合図を作るので、相手の式 `before + 1` のままで、待ちの間の中断位置に命令の綴りが入る（相手の「`items` を `before` にする」は、区切りだけを作る場合の形なので使わない）。前の字の時刻は、待ちの命令で全部の話者の分を消す。続きの 1 本は、頭へ差し込む印の分だけ全部の `items` に 1 を足す。`glyphs_of` では `ClickWait` を 0 字とする。トークの完了は `TalkDone::new` で組み立てる。どれも後の側が入れる |
+| `timer-raise-directives`（設計済み） | `script_raise.rs`・`script_raise_sink.rs`・`msg.rs`・`actor.rs`・`consumer_ledger.rs`・`runtime_boot.rs` を両方が触る。続きの頼みは `KanadeMsg::PlayNext` のままにし、`RaiseSource` に種類を足さない。相手は `actor.rs` に 5 行足すので、返信の関数を先に移す順を守る。受け口の数・担当の網羅の `match`・`TickWaker` を呼ぶファイルの一覧の数は、後の側が足し合わせる |
+| `network-update-canon-order`（設計済み） | 相手は、更新のイベントの台詞が終わるまで待つためと、自動更新を始める前に、印なしの `KanadeMsg::AwaitTalkGap` を送る。ネットワーク更新は要件 8.4 の操作に入っていないので、この依頼で待ちを打ち切ってはいけない（`更新したで！\x` が読む前に切れる）。後の側が `AwaitTalkGap` に「待ちを打ち切るか」の欄を足し、今の 4 か所の送り手（シェルとバルーンの切り替えと、その送り直し・読み直し・呼び出し）は真、更新の 2 つは偽とする。`stop_reason` の `talk_gap` と続きの頼みの断りは、欄が真の見張りだけを見る。`ghost_swap/director.rs` は別の行 |
+| `audit-app-leftovers`（設計済み） | `runtime_boot.rs` の取り込みの行と、記録の文だけが重なる。後の側が取り込み直す |
 | `parallel-visual-script`（仮の設計だけ） | 範囲に書けない物の表に、`Instruction::ClickWait` と `read_play_next` が `Some` の命令を足し、合図を作らずに記録する（9.5）。パラレルの受け口の並びに、`TalkWaitNoticeSink`・`TalkWaitCueSink`・`PlayNextCueSink` を入れない（9.6）。パラレルの中の選択肢と `\x` は、主の `waits`・`choice_alive` に数えない |
 | `talk-flow-tags`（brief だけ） | `\__w[時間]` の数え始めは、印「出る」の発火時刻にする。組み立てでは、区切りの台本の時刻が起点になる（2.8） |
 | `talk-fast-forward`（仮の設計だけ） | 「進める」は、`TalkWaitDesk::take` で取った取っ手を使えば、クリックと同じ結果になる。仮の設計の知らせ `time_synced` は要らない |
@@ -1091,22 +1101,24 @@ SSP でなく areka の Windows の実行で確かめる物は次のとおりで
 
 ## 実装の順とタスクの見積もり
 
+タスクの分けは `tasks.md` に在る。設計のときの見積もりは 25 で、分解のときに 29 になった。1 番目を 3 つに分け（+2）、印の状態と読み口を描く段から出し（+1）、文書と実機を分けた（+1）。
+
 | 順 | まとまり | 数 |
 |---|---|---|
-| 1 | SSP の測りと、着手のときの照合・台帳の登記 | 1 |
+| 1 | 着手のときの照合／台帳の登記／SSP の測り（見積もりでは 1 つに数えた） | 3 |
 | 2 | `dola` の `ClearPage` と時刻つきの解き／`areka-talk` の型 | 2 |
-| 3 | 読み手／`click_wait.rs` と組み立て／検出点と `check_script` | 3 |
+| 3 | 読み手／`click_wait.rs` と組み立て／続きの命令の検出点・担当の行と `check_script`（`\x` の検出点は読み手と一緒） | 3 |
 | 4 | トークのスレッドと dispatcher | 1 |
 | 5 | `actor.rs` の分けと、待ちの知らせ・帳簿・打ち切り／箱のクリックと空の返事 | 2 |
-| 6 | 続きの受け口と担当の行／続きの判断と往復の後始末／続きの 1 本の印・中断・打ち切り／交代モードの譲り | 4 |
-| 7 | 文字の層と seriko の `ClearPage`／空のバルーン・時間切れの起点・掛け金 | 2 |
+| 6 | 続きの判断と往復の後始末／続きの受け口／続きの 1 本の印・中断・打ち切り／交代モードの譲り | 4 |
+| 7 | 文字の層と seriko の `ClearPage`／空のバルーン・時間切れの起点・掛け金／印の状態と読み口（8 の判定と箱のクリックが先に要る） | 3 |
 | 8 | 表示の指令の仕切り（seriko と表示の層）／UI の控えと見える物の判定／バルーンの「離した」／箱の送り分け | 4 |
-| 9 | 鍵・絵の選び・束／置き場・印の状態・描く段／`dump_balloon` | 3 |
+| 9 | 鍵・絵の選び・束／置き場・描く段／`dump_balloon` | 3 |
 | 10 | 既定のバルーンの絵 | 1 |
-| 11 | 層をまたぐテスト／文書と実機 | 2 |
-| 計 | | **25** |
+| 11 | 層をまたぐテスト／文書／実機 | 3 |
+| 計 | | **29** |
 
-上限の 30 に収まるので分けない。2〜4 の後は、kanade（5・6）・文字の層（7）・絵（9 の前半）を並べて進められる。測りの後で 28 を超えそうなら、続きの命令（6 と、4・7 の続きの分）を後半として開発者に諮る。
+上限の 30 に収まるので分けない。文字の層（7）は、kanade（5・6）と並べて進められる。測りの後で 30 を超えそうなら、続きの命令（6 の初めの 3 つと、3・4・7 の続きの分）を後半として開発者に諮る。
 
 ## 討議の決め
 
