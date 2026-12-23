@@ -21,7 +21,7 @@
 
 ### 数え直した結果（`main` `e501787`）
 
-**件 1 の対象**（11 ファイル・62 行）
+**件 1 の対象**（11 ファイル・63 行）
 
 | ファイル | 行数 | 行 |
 |---|---|---|
@@ -34,12 +34,12 @@
 | `crates/log-capture-kit/tests/file_length_guard_test.rs` | 3 | 65・111・117 |
 | `crates/log-capture-kit/tests/sample_path_guard_test.rs` | 3 | 637（「1.3 の正規の使い方」）・708・817 |
 | `crates/log-capture-kit/tests/temp_path_guard_test.rs` | 7 | 142・203・219・225・260・512・571 |
-| `crates/log-capture-kit/tests/with_default_guard_test.rs` | 10 | 140・141（「本仕様」）・147・198・347・352・374・423・443・497 |
+| `crates/log-capture-kit/tests/with_default_guard_test.rs` | 11 | 140・141（「本仕様」）・147・151（「audit-sylphya-actor #2」）・198・347・352・374・423・443・497 |
 | `crates/log-capture-kit/tests/workspace_scan_test.rs` | 1 | 259 |
 
 - `brief.md` が挙げた `resolver_resolve*_tests.rs` と `captions_tests.rs` には残っていない（0 行）。
-- 棚卸60 の数に無かったのは、「要件」の語が付かない 3 行（287・637・141）と「Req3.4」の 3 行である。
-- 62 行のうち 8 行は、番号を消すと文が成り立たない（`frame_shell_box_align_tests.rs` 502、`file_length_guard_test.rs` 65、`temp_path_guard_test.rs` 512・571、`with_default_guard_test.rs` 141・198・374、`workspace_scan_test.rs` 259）。
+- 棚卸60 の数に無かったのは、「要件」の語が付かない 4 行（287・637・141・151）と「Req3.4」の 3 行である。
+- 63 行のうち 8 行は、番号を消すと文が成り立たない（`frame_shell_box_align_tests.rs` 502、`file_length_guard_test.rs` 65、`temp_path_guard_test.rs` 512・571、`with_default_guard_test.rs` 141・198・374、`workspace_scan_test.rs` 259）。
 - 記録の文を字面で読むテストは、「実表示寸で連鎖を再解決」（`frame_chain_finalize_tests.rs`・`frame_reset_hold_tests.rs`・`frame_chain_finalize_restart_tests.rs`）、「初期配置を確定」（`frame_chain_finalize_tests.rs`）、「記憶から戻した組の判断」（`frame_shared_test_support.rs` の `PAIR_LINE`）の 3 つの字面を引く。`tools/` で `chain_finalize:` か `resnap:` を引く所は 0 件だった。
 
 **件 2〜件 5 の対象**
@@ -48,9 +48,9 @@
 |---|---|
 | 2 | `fallback_boot_wired_off`・`fallback_boot_failed`（`crates/areka-session/src/ghost_session.rs` 529・550 行目）は、`ghost_session_strict_tests.rs` が名で引くだけ。`log_history::snapshot` の並び順を確かめるテストは無い |
 | 3 | `let _ = seed_session_mark(…)` が 7 か所: `session_end_deadline_tests.rs` 83・`session_mark_tests.rs` 130・`main_session_mark_fallback_tests.rs` 219・`main_session_mark_tests.rs` 584・`ghost_session_switch_memory_tests.rs` 125・270・307。ほかの呼び手は `.expect(…)` で確かめている |
-| 4 降ろす所 | `ghost_switch_boot.rs` の `take_down`（318〜338 行目）と `ghost_session_runtime.rs`（129〜148 行目）。**失敗したときの記録が違う**: 前者は `ghost_switch_down_failed` だけ、後者は続けて `ghost_switch_down_ms` も残す。文も「ゴーストを降ろした」「実行系を降ろした」と違う |
+| 4 降ろす所 | `ghost_switch_boot.rs` の `take_down`（318〜338 行目）と `ghost_session_runtime.rs`（129〜148 行目）。**失敗したときの記録が違う**: 前者は `ghost_switch_down_failed` だけ、後者は続けて `ghost_switch_down_ms` も残す。文も「ゴーストを降ろした」「実行系を降ろした」と違う。`ghost_session_runtime.rs` 205 行目の 3 つ目の `ghost_switch_down_failed` は所要時間を測らないので、写しに数えない |
 | 4 `code_only` | `zorder_branch_coverage_test_support.rs` 16 行目は、共有の `code_only` を呼んで前後に改行を足すだけの関数で、コメントを落とす処理の写しではない |
-| 4 可視性 | `frame_visibility_integration_tests.rs` 61 行目の `BalloonWiring::new` と 100 行目の `visibility_lines`。同じ中身の `visibility_lines` が `areka-runtime` の `balloon_visibility_phase_test_support.rs` に在る（そのクレートのテストだけが使える） |
+| 4 可視性 | `frame_visibility_integration_tests.rs` 61 行目の `BalloonWiring::new` と 100 行目の `visibility_lines`。同じ中身の関数がほかに 2 つ在る: `areka-runtime` の `balloon_visibility_phase_test_support.rs` の `visibility_lines`（そのクレートのテストだけが使える）と、本体の `runtime_tests/balloon_visibility_phase_notice_tests.rs` 89 行目の `notice_lines` |
 | 4 `event` の絞り込み | 1 つの名と等しいかを手書きで見る所が 42 か所・30 ファイル（`main_session_mark_fallback_tests.rs` 3・`install/` 2・`mcp/` 4・`roots/` 2・`menu/` 22・`runtime_tests/` 7・`session_tests/shell_balloon_switch*` 2・`update/` 0）。このうち `roots/edit_tests.rs` の 2 か所は記録の型が違い、`install/desk_overwrite_tests.rs` の 1 か所は記録の順番を求めるので、共有の `events_named` では書けない |
 | 5 | `runtime_boot.rs` 22 行目は `ChangeRequestRaw` を `ghost_switch.rs` 48 行目の `pub(crate) use` 越しに取り、34 行目は `SkinRequestRaw` を `areka-runtime` から直に取る |
 
@@ -84,7 +84,7 @@
 #### Acceptance Criteria
 
 1. The 件 1 の対象の 11 ファイル shall 失敗の文と記録の文に作業文書の番号を 1 つも含まない。
-2. Where 番号を消しても文が成り立つ, the 直した文 shall 番号とその区切り（括弧・中黒）だけを消し、残りの字を変えない。
+2. Where 番号を消しても文が成り立つ, the 直した文 shall 番号とその区切り（括弧・中黒・「の」「＝」など、番号が無いと余る字）だけを消し、残りの字を変えない。
 3. Where 番号を消すと文が成り立たない, the 直した文 shall 番号が指していた内容を言葉で書き、元の文が伝えていた理由を保つ。
 4. The `drain_resnap.rs` の記録の文 shall テストが字面で引く「chain_finalize: 実表示寸で連鎖を再解決」「chain_finalize: 初期配置を確定」「記憶から戻した組の判断」を含み続ける。
 5. If 直す文を字面で読むテストか `tools/` の道具が見つかった, then the 直した文 shall 読まれる字面を保つ。
@@ -95,8 +95,8 @@
 
 #### Acceptance Criteria
 
-1. When 結線が成立せずフォールバックの起動が成功した, the テスト shall `fallback_boot_wired_off` が情報の段で 1 件残り、席とゴーストの欄が入力から決まる値と一致することを確かめる。
-2. When フォールバックの起動が、起動の起点が無いこと以外の理由で失敗した, the テスト shall `fallback_boot_failed` がエラーの段で 1 件残り、席・ゴースト・失敗の理由の欄が入力から決まる値と一致することを確かめる。
+1. When 結線が成立せずフォールバックの起動が成功した, the テスト shall `fallback_boot_wired_off` が情報の段で 1 件残り、席の欄が無く、ゴーストの欄が空であることを確かめる（起動の入口は席を据える前に走るので、この 2 つの値は入力に依らない）。
+2. When フォールバックの起動が、起動の起点が無いこと以外の理由で失敗した, the テスト shall `fallback_boot_failed` がエラーの段で 1 件残り、席の欄が無く、ゴーストの欄が空で、失敗の理由の欄が入力から決まる値と一致することを確かめる。
 3. When 同じ種別の記録を 2 件以上積んでから `log_history::snapshot` を呼んだ, the テスト shall 積んだ記録が古い順に返ることを確かめる。
 4. While ほかのテストが同じ置き場へ並行して記録を積んでいる, the 並び順のテスト shall 自分が積んだ記録だけで判定する。
 5. If `snapshot` が新しい順に返すように変わった, then the 並び順のテスト shall 失敗する。
