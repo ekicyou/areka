@@ -160,15 +160,15 @@ SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞�
 2. The areka shall 本要件の座標を、`currentghost.scope(ID).rect` と同じ系（物理の画素・主の画面の左上が原点の仮想画面の座標）で返す。主の画面の左や上に居るときは負の数になる。
 3. The areka shall 同じ時点に読んだ `rect` と `x`・`y` を食い違わせない（矩形 726,610,1490,1704 なら `x` は `1108`・`y` は `1704`）。
 4. When `scope(ID).surface.x`・`.surface.y` が読まれたとき, the areka shall 同じ時点の `rect` の左・上と同じ数を返す。
-5. When `scope(ID).surface(ID2).rect` が読まれたとき, the areka shall そのスコープでサーフェス ID2 を今出したときの窓の矩形を、今の位置と倍率から求めて `左,上,右,下` で返す。
-6. When `surface(ID2).rect` を読んだ直後に、ほかの動きを挟まず `\s[ID2]` を出し、窓がお座りの位置合わせを使っておらず、画面の外からの引き戻しも起きないとき, the areka shall 読んだ値と同じ矩形にキャラクターの窓を置く。
+5. When `scope(ID).surface(ID2).rect` が読まれたとき, the areka shall そのスコープで `\s[ID2]` を今出したときの窓の矩形を、今の位置と倍率から求めて `左,上,右,下` で返す。ID2 が別名の鍵でもあるときは、`\s[ID2]` が実際に出すサーフェスの大きさで求める。起動の並べ直しが済む前と、後から足したスコープの初めての表示では、値は返すが実際の窓との一致は約束しない。
+6. When `surface(ID2).rect` を読んだ直後に、ほかの動きを挟まず `\s[ID2]` を出し、窓がお座りの位置合わせを使っておらず、画面の外からの引き戻しも作業領域の中への寄せ（自由な揃え方で既定の位置に居る窓が大きくなったときに起きる）も起きず、起動の並べ直しと、後から足したスコープの初めての表示が済んでいるとき, the areka shall 読んだ値と同じ矩形にキャラクターの窓を置く。
 7. The areka shall `surface(ID2).rect` の読みで、表示・窓の位置・`surface.num` を変えない。
 8. If ID2 のサーフェスが今のシェルに無いか、ID2 が数でないとき, the areka shall `surface(ID2).rect` に値なしで答える。
 9. While サーフェスが隠れているとき, the areka shall 位置の 5 項目を、隠れる前と同じ窓の位置から答える（`rect` の今の答え方と同じ）。
 10. If 窓がまだ作られていないか、OS から窓の位置を読めなかったとき, the areka shall 位置の 5 項目に値なしで答える。
 11. When `seriko.sticky-window` が読まれたとき, the areka shall 今くっついている窓の組（台本の `\![set,sticky-window,…]` とシェルの descript のどちらで作られた組も）を、組の中はスコープ ID の小さい順にカンマ区切り、組どうしは作られた順にセミコロン区切りで返す（例 `0,1;2,3`）。
 12. If くっついている窓の組が 1 つも無いとき, the areka shall `seriko.sticky-window` に値なしで答える（正典のとおり）。
-13. If ID2 のサーフェスを出すと画面の外からの引き戻しが起きるとき, the areka shall `surface(ID2).rect` に引き戻す前の矩形を返す（台本が画面からはみ出すかを調べられるようにする）。
+13. If ID2 のサーフェスを出すと画面の外からの引き戻しか作業領域の中への寄せが起きるとき, the areka shall `surface(ID2).rect` に、引き戻しと寄せをする前の矩形を返す（台本が画面からはみ出すかを調べられるようにする）。
 14. While スコープの窓がお座りの位置合わせを使っているとき, the areka shall `surface(ID2).rect` に値なしで答える（位置が相手の窓の動きで決まり、先に求められないため）。
 
 ### Requirement 5: サーフェスの一覧
@@ -299,7 +299,7 @@ SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞�
 #### Acceptance Criteria
 
 1. When 本 spec の実装が終わったとき, the areka ワークスペース shall 網羅台帳の 39 行を実際の状態（値を出す行と値なしの行）に書き直し、値を出す行には証拠を付ける。
-2. When 本 spec の実装が終わったとき, the areka ワークスペース shall `doc/COMPAT_ARCHITECTURE.md` 8 節に、正典が黙っている点への決めを書く。少なくとも、無いスコープの答え・`scope.count` の数え方・`surface.x`／`.y` の意味・`animation.num` に入れるもの・カーソル一覧の並び・シェルの一覧の範囲と引き方・書かれていない値の空の文字列・値なしと決めた汎用プロパティ名・SET を断ること・`surface(ID).rect` の引き戻しとお座りの扱い・`surface.num` の別名の例外・無いサーフェスを指した後の `surface.num`（SSP は `-1`）・前ゼロを区別しないこと・descript に無い `icon` への SSP の答えが値なしだったことを含める。
+2. When 本 spec の実装が終わったとき, the areka ワークスペース shall `doc/COMPAT_ARCHITECTURE.md` 8 節に、正典が黙っている点への決めを書く。少なくとも、無いスコープの答え・`scope.count` の数え方・`surface.x`／`.y` の意味・`animation.num` に入れるもの・カーソル一覧の並び・シェルの一覧の範囲と引き方・書かれていない値の空の文字列・値なしと決めた汎用プロパティ名・SET を断ること・`surface(ID).rect` の引き戻し・寄せ・お座りの扱い・`surface.num` の別名の例外・無いサーフェスを指した後の `surface.num`（SSP は `-1`）・前ゼロを区別しないこと・descript に無い `icon` への SSP の答えが値なしだったことを含める。
 3. While 本 spec が文書だけのウェーブに在る間, the areka ワークスペース shall 台帳・`doc/`・ソースを書き換えず、台帳の登記を実装の始まりに行う。
 4. The areka ワークスペース shall 「値を出すのは `baseware` と `currentghost` の一部だけ」という語彙の表の説明を、実装の後の状態に合わせる。
 
@@ -312,7 +312,7 @@ SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞�
 1. The areka ワークスペース shall 39 項目のそれぞれについて、値を返す場面と値なし（または空の文字列・`-1`）の場面を決定論のテストで確かめる。
 2. The areka ワークスペース shall スコープ 2 つのゴーストと、番号の飛んだスコープ（0・1・5）を持つゴーストで、スコープごとの値と `scope.count` を確かめる。
 3. The areka ワークスペース shall 同じ台本の `\s[…]` の直後の `surface.num` と、`surface.num` の値を `\s[…]` に渡すと同じサーフェスになることを確かめる。
-4. The areka ワークスペース shall `surface(ID).rect` の答えと、その後にそのサーフェスを出したときの窓の矩形が、要件 4 の 6 の場面で一致することと、引き戻しとお座りの場面の答え（要件 4 の 13・14）を確かめる。
+4. The areka ワークスペース shall `surface(ID).rect` の答えと、その後にそのサーフェスを出したときの窓の矩形が、要件 4 の 6 の場面で一致することと、引き戻し・寄せ・お座りの場面の答え（要件 4 の 13・14）を確かめる。
 5. The areka ワークスペース shall シェル・バルーン・ゴーストの切り替えと読み直しの後に、前の値が残らないことを確かめる。
 6. The areka ワークスペース shall MCP の `get_property` と台本の読む道が同じ値を返すことを確かめる。
 7. The areka ワークスペース shall `currentghost.name` と `currentghost.status` が値なしになると書いた今のテスト 3 本（`crates/areka/src/mcp/get_property_tests.rs` の 2 本・`crates/areka/src/mcp/get_status_reload_tests.rs` の 1 本）を、値を返す期待へ書き直す。`status` の 2 本は `scriptbusy` が入らないことを引き続き確かめる。
