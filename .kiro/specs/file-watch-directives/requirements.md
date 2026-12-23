@@ -169,9 +169,9 @@ SSP で測るだけの項目がもう 1 つある。
 #### Acceptance Criteria
 
 1. When 変化を知らせる, the areka shall 見張りを始めたゴーストの SHIORI へ、変化のイベントを GET で 1 回送る。
-2. When `--async` の文字列が `On` で始まる, the areka shall その文字列を変化のイベントの名前にする。
+2. When `--async` の文字列が `On` で始まる, the areka shall その文字列を変化のイベントの名前にする（4.14 の場合を除く）。
 3. When `--async` が無い、または `On` で始まらない, the areka shall 変化のイベントの名前を `OnExecuteFileWatchChange` にする。
-4. The areka shall Reference0 に `--async` の文字列をそのまま入れ、無ければ空にする。
+4. The areka shall Reference0 に `--async` の文字列をそのまま入れ（4.14 の場合を除く）、無ければ空にする。
 5. The areka shall Reference1 に、台本でパスとして渡された文字列を、相対パスや区切りを書き換えずに入れる。
 6. The areka shall Reference2 に要件 2 の種類を入れる。
 7. The areka shall Reference3 に、見張っているファイルかフォルダのフルパスを入れる。区切りは `\` とし、`.` と `..` を残さない。【A13】
@@ -181,6 +181,7 @@ SSP で測るだけの項目がもう 1 つある。
 11. While タイムクリティカルセクションの間・クリック待ち・選択肢の表示中である, the areka shall 変化のイベントを止めずに送る。
 12. While ゴーストの終了か切り替えが進んでいる（今の台詞の終わりを待っている間を含む）, the areka shall 変化のイベントと失敗のイベントを送らず、後から送り直さず、送らなかったことを記録する。【A14】
 13. While 起動の挨拶の台本を再生している, the areka shall 変化のイベントと失敗のイベントを断らずに送る。
+14. If `--async` の文字列が改行か NUL を含む, then the areka shall 見張りを始め、イベントの名前に `OnExecuteFileWatchChange` と `OnExecuteFileWatchFailure` を使い、警告を記録する。改行や NUL を含む名前は SHIORI の要求の形を壊すので、名前として送れない。Reference0 には、改行と NUL を取り除いた文字列を入れる。
 
 ### Requirement 5: 失敗のイベント
 
@@ -189,7 +190,7 @@ SSP で測るだけの項目がもう 1 つある。
 #### Acceptance Criteria
 
 1. When 見張りを始められない、または続けられなくなった, the areka shall 失敗のイベントを、そのタグを実行したゴーストの SHIORI へ GET で 1 回送る。
-2. When `--async` の文字列が `On` で始まる, the areka shall その文字列の後ろに `Failure` を付けた名前で送る。それ以外は `OnExecuteFileWatchFailure` とする。
+2. When `--async` の文字列が `On` で始まる, the areka shall その文字列の後ろに `Failure` を付けた名前で送る（4.14 の場合を除く）。それ以外は `OnExecuteFileWatchFailure` とする。
 3. The areka shall 失敗のイベントの Reference0 と Reference1 を変化のイベントと同じ決まりで入れ、Reference2 に理由を入れる。
 4. If パスが無いか空である、またはパスの位置に `--async=` か `--debounce=` が書かれている, then the areka shall 見張りを始めず、理由を `invalid` とする。
 5. If 置き場が無い、または見張りを始められない（権限が無い・パスとして使えない文字列・OS が断った場合を含む）, then the areka shall 理由を `notfound` とする。

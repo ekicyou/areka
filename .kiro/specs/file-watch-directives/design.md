@@ -84,15 +84,15 @@ graph LR
     Desk[Session desk]
     Watch[Watch thread]
     Book[Watch book]
-    Opener[Open thread]
+    Opener[Helper threads]
     Kanade[kanade]
     Install[Install thread]
     Script -->|cue| Line
     Line -->|start cancel acked| Desk
     Desk -->|command| Watch
     Watch --> Book
-    Watch -->|open request| Opener
-    Opener -->|directory handle| Watch
+    Watch -->|open and inspect jobs| Opener
+    Opener -->|directory handle and findings| Watch
     Watch -->|notice| Line
     Line -->|event with done| Kanade
     Install -->|begin replace| Watch
@@ -102,10 +102,10 @@ graph LR
 
 | # | 決めること | 決め | 採らなかった案と理由 |
 |---|---|---|---|
-| D1 | OS の部品 | `ReadDirectoryChangesW` を自前の束縛で呼ぶ | `notify` クレート: 63 の数え方・失敗の理由・閉じ終わりを待つ所を外の部品に預けることになり、依存とライセンスの行が増える。`FindFirstChangeNotificationW`: 変わった物の名前が分からず、要件 2.7 を満たせない |
+| D1 | OS の部品 | `ReadDirectoryChangesExW` を自前の束縛で呼ぶ。記録に属性が付くので、名前がフォルダかを後から調べずに済む。使えない置き場でだけ `ReadDirectoryChangesW` に替える | `notify` クレート: 63 の数え方・失敗の理由・閉じ終わりを待つ所を外の部品に預けることになり、依存とライセンスの行が増える。`FindFirstChangeNotificationW`: 変わった物の名前が分からず、要件 2.7 を満たせない |
 | D2 | 置き場 | 新しい crate `areka-file-watch` | `areka-session` の中: テストの組み立てが重く（GPU の足場を引く）、`unsafe` が席の管理に混ざる |
-| D3 | スレッド | プロセスに 2 本。見張りのスレッド `file-watch` が取っ手・合図・表を持ち、開くスレッド `file-watch-open` が種類の判定と開くことをする | 1 本だけ: 届かないネットワークの場所を開く数十秒の間、ほかの見張りの知らせと取っ手を閉じることが止まる。置き場ごとに 1 本: 最大 63 本になる |
-| D4 | スレッドの寿命 | 最初の見張りで起こし、アプリの終わりまで残す。見張りが無い間は時間切れの無い待ちで眠る | 最後の見張りで止める: 止まりかけと新しい見張りの順を守る仕掛けが要るのに、減るのは眠っているスレッドだけである |
+| D3 | スレッド | 見張りのスレッド `file-watch` が 1 本。取っ手・合図・表を持ち、止まりうる調べをしない。開くこと・在るかの調べ・ネットワークの場所の調べは、手伝いのスレッド `file-watch-helper` がする。1 本が 1 つの仕事をして終わり、同時に 8 本まで | 見張りのスレッドだけ: 届かないネットワークの場所が 1 つあると、全部の見張りの知らせと取っ手を閉じることが止まる。手伝いを 1 本に固定: その 1 本が詰まると、ほかの見張りの始まりと調べが止まる。置き場ごとに 1 本: 最大 63 本が残る |
+| D4 | スレッドの寿命 | 見張りのスレッドは、最初の見張りで起こし、アプリの終わりまで残す。手伝いのスレッドは仕事が済めば終わる。見張りが無い間は時間切れの無い待ちで眠る | 最後の見張りで止める: 止まりかけと新しい見張りの順を守る仕掛けが要るのに、減るのは眠っているスレッドだけである |
 | D5 | 見張りの持ち主 | 実行系を据えるたびに振る番号 `WatchOwner` | 席の番号: 降ろす前に線へ入った知らせが、起こし直したゴーストに届きうる |
 | D6 | 知らせの道 | 見張りのスレッド → UI のスレッド → kanade | 直に kanade へ送る: 交代モードの判定と席の付け替えが UI の側にある。遅れは 1 刻みで済む |
 | D7 | 待ち方 | `WaitForMultipleObjects`（起こす合図 1 個 ＋ 置き場 63 個 ＝ 上限の 64 個） | 完了ポート: 63 か所までなら要らない |
@@ -128,9 +128,9 @@ graph LR
 
 | Layer | Choice / Version | Role in Feature | Notes |
 |---|---|---|---|
-| OS の知らせ | `ReadDirectoryChangesW`・`CancelIoEx`・`GetOverlappedResult`・`WaitForMultipleObjects` | 変化を受ける | 指示書 `crates/tool-bindings/src/areka-file-watch.txt` から束縛を作る |
+| OS の知らせ | `ReadDirectoryChangesExW`（使えない置き場は `ReadDirectoryChangesW`）・`CancelIoEx`・`GetOverlappedResult`・`WaitForMultipleObjects` | 変化を受ける | 指示書 `crates/tool-bindings/src/areka-file-watch.txt` から束縛を作る |
 | 時刻 | `dola::now()`・`TimePoint`・`TimeSpan` | 待ち時間の判定 | `tech.md` の時計の決まりに従う |
-| スレッドと返信 | `areka_actor::{spawn_actor, reply_channel}` | 2 本のスレッド・閉じ終わりの返事 | 役割名は `areka/src/thread_roles.rs` が名前から付ける |
+| スレッドと返信 | `areka_actor::{spawn_actor, reply_channel}` | 見張りと手伝いのスレッド・閉じ終わりの返事 | 役割名は `areka/src/thread_roles.rs` が名前から付ける |
 | UI を起こす線 | `wintf::ecs::world::waking_channel` | 知らせを UI へ渡す | `areka-session` が閉包にして crate へ渡す |
 
 ## File Structure Plan
@@ -146,14 +146,14 @@ crates/areka-file-watch/
     ├── batch.rs                # まとめの時刻と種類の判定（純粋）
     ├── book.rs                 # 見張りの表: 入力 → 行動の列（純粋・63 の数え・置き換え・解除）
     ├── book_events.rs          # 表のうち、変化・消失・返事の済みを受ける腕（純粋）
-    ├── records.rs              # FILE_NOTIFY_INFORMATION の列の読み（範囲を確かめる・安全な関数）
+    ├── records.rs              # 記録の列（属性つきの形と、属性なしの形）の読み（範囲を確かめる・安全な関数）
     ├── dir_io.rs               # 1 か所の取っ手とバッファの寿命（unsafe）
     ├── wait.rs                 # 起こす合図と、合図をまとめて待つこと（unsafe はここと dir_io.rs だけ）
-    ├── opener.rs               # 開くスレッド: 種類の判定と、フォルダを開くこと
+    ├── helper.rs               # 手伝いのスレッド: 種類の判定・開くこと・在るかの調べ・遠い置き場の調べ
     ├── service.rs              # 見張りのスレッドの殻: 待つ → 表へ入れる → 行動を実行する
     ├── handle.rs               # 外から頼む口 WatchHandle・ReplaceGuard
     ├── bindings.rs             # 生成物
-    └── *_tests.rs              # path_key・batch・book・book_events・records・dir_io・service の兄弟テスト
+    └── *_tests.rs              # path_key・batch・book・book_events・records・dir_io・helper・service の兄弟テスト
 crates/tool-bindings/src/areka-file-watch.txt        # 束縛の指示書
 crates/areka-runtime/src/file_watch_cue.rs           # 台本の受け口（引数の読み・外部扱いを断る）
 crates/areka-runtime/src/file_watch_cue_tests.rs
@@ -207,13 +207,15 @@ sequenceDiagram
     participant Sink as Cue sink
     participant UI as UI thread
     participant W as Watch thread
-    participant O as Open thread
+    participant O as Helper thread
     participant K as kanade
     Sink->>UI: Start with written path
     UI->>W: Start with owner and full path
     W->>O: Open
     O->>W: folder or file and directory handle
-    W->>W: arm read then probe existence
+    W->>W: arm read
+    W->>O: Probe existence
+    O->>W: Baseline
     Note over W: change records arrive
     W->>UI: Changed after debounce
     UI->>K: FileWatch event with done sender
@@ -221,7 +223,7 @@ sequenceDiagram
     UI->>W: Acked
 ```
 
-- 読みを始めてから、ファイルが在るかを調べる。順を逆にすると、間の変化を取りこぼす。
+- 読みを始めてから、ファイルが在るかを調べる。順を逆にすると、間の変化を取りこぼす。`Baseline` が届くまでの記録は表に溜め、届いた後に古い順に数える。
 - 送った後は `Acked` が届くまで、その見張りの次の知らせを出さない（要件 3.6）。交代モードで止めたとき・kanade が居ないときも、UI はその場で `Acked` を返す。
 - 記録を受けたら、写しを取ってすぐ次の読みを始め、それから判定する。
 
@@ -259,9 +261,9 @@ sequenceDiagram
 - UI のスレッドとインストールのスレッドは、見張りのスレッドの返事を待つ。見張りのスレッドは、どちらの返事も待たない。知らせの線は上限が無く、送っても止まらない。3 本が共有する錠も無い。
 - 見張りのスレッドは、全部の取っ手に取り消しを頼んでから、合わせて 1 秒（`CLOSE_LIMIT`）まで完了を待つ。過ぎた分は下の「手放し」で閉じて返事をする。
 - 呼び手の待ちは 2 秒（`REPLY_LIMIT`）で終わる。
-- 開くスレッドは待たない。開いている途中の見張りには取り消しの印を立て、開き終えた側が印を見て自分で閉じる。閉じるまでの一瞬に入れ替えが重なっても、`rename_patiently` が 2 秒まで試し直す（`areka-nar/src/install.rs:739`）。
+- 手伝いのスレッドの終わりは待たない。開いている途中の見張りには取り消しの印を立て、開き終えた側が印を見て自分で閉じる。閉じるまでの一瞬に入れ替えが重なっても、`rename_patiently` が 2 秒まで試し直す（`areka-nar/src/install.rs:739`）。
 
-**時間切れのとき**: 警告 `file_watch_close_timeout`（席・ゴースト・待った時間）を残し、降ろすこと・入れ替えることを続ける。古い持ち主の知らせは UI の側で捨てるので、起こし直したゴーストには届かない。取っ手が自分のフォルダの中に残っていると、上書きインストールは今と同じ失敗として手続きへ返る。見張りのスレッドが 2 秒止まるのは、ネットワークの場所を調べている最中だけと見ている。
+**時間切れのとき**: 警告 `file_watch_close_timeout`（席・ゴースト・待った時間）を残し、降ろすこと・入れ替えることを続ける。古い持ち主の知らせは UI の側で捨てるので、起こし直したゴーストには届かない。取っ手が自分のフォルダの中に残っていると、上書きインストールは今と同じ失敗として手続きへ返る。見張りのスレッドは止まりうる調べをしないので、ふつうは起きない。残るのは、遠い置き場で読みを始める所と取り消す所を OS が止めた場合である（W11）。
 
 **入れ替えの間に始まる見張り**: `BeginReplace` から `EndReplace` までの間、そのフォルダの下を開き終えた見張りは取っ手を捨て、`notfound` で終える。これが無いと、閉じた直後にほかのゴーストが開き直せる。限りが 1 つある。アプリで最初の見張りが入れ替えの最中に始まると、`FileWatchCloser` がまだ見張りのスレッドを知らないので止められない。入れ替えは `rename_patiently` が 2 秒まで試し直し、それでも駄目なら今と同じ失敗として返る。
 
@@ -269,9 +271,9 @@ sequenceDiagram
 
 | Requirement | Summary | Components | Interfaces | Flows |
 |---|---|---|---|---|
-| 1.1, 1.2 | フォルダかファイルかの見分け | Opener・WatchBook | `Found::{Folder, File}` | 始めて知らせる |
+| 1.1, 1.2 | フォルダかファイルかの見分け | HelperThreads・WatchBook | `Found::{Folder, File}` | 始めて知らせる |
 | 1.3 | master からの相対パス | FileWatchLine | `WatchTarget::resolve` の `base` | — |
-| 1.4, 1.6 | 場所を絞らない・同じ場所の見分け | PathKey・Opener | `PathKey`（ドライブの種類は見ない） | — |
+| 1.4, 1.6 | 場所を絞らない・同じ場所の見分け | PathKey・HelperThreads | `PathKey`（ドライブの種類は見ない） | — |
 | 1.5, 1.7 | 置き換え・ゴーストごと | WatchBook | 鍵は `(WatchOwner, PathKey)` | — |
 | 1.8 | 台本を止めない | FileWatchCueSink | 線へ送って戻る | 始めて知らせる |
 | 1.9 | 始めた時点を知らせない | WatchBook | `BookInput::Baseline` | 始めて知らせる |
@@ -283,12 +285,12 @@ sequenceDiagram
 | 3.1, 3.2, 3.3, 3.5, 3.7 | 待ち時間の数え方・見張りごと | Batch・WatchBook | `Batch::due` | — |
 | 3.6 | 返事まで溜める | WatchBook・FileWatchLine | `Acked`・`FileWatchEvent::done` | 始めて知らせる |
 | 4.1, 4.11 | GET で 1 回・止めずに送る | KanadeFileWatch | `on_event` | 始めて知らせる |
-| 4.2, 4.3, 4.4, 4.5, 4.6, 4.7 | 変化のイベントの名前と Reference | FileWatchLine | 「名前と Reference」 | — |
+| 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.14 | 変化のイベントの名前と Reference・名前に使えない文字 | FileWatchLine | 「名前と Reference」 | — |
 | 4.8 | `internal` と `local` | KanadeFileWatch | `RequestOrigin::of_event` | — |
 | 4.9, 4.10 | 返った台本・空の返事 | KanadeFileWatch | 今の `on_shiori_reply`・`on_empty_reply` | — |
 | 4.12, 4.13 | 終了と切り替えの間・起動の挨拶の間 | KanadeFileWatch・FileWatchLine | `drop_reason`・今の受信箱の順 | — |
 | 5.1, 5.2, 5.3 | 失敗のイベントの名前と中身 | FileWatchLine | 「名前と Reference」 | — |
-| 5.4, 5.5 | `invalid`・`notfound` | FileWatchCueSink・PathKey・Opener | `RefusedReason::Invalid`・`OpenFailure` | — |
+| 5.4, 5.5 | `invalid`・`notfound` | FileWatchCueSink・PathKey・HelperThreads | `RefusedReason::Invalid`・`OpenFailure` | — |
 | 5.6, 5.7 | 63 か所・置き場の数え | WatchBook | 「数え」 | — |
 | 5.8, 5.9 | 無くなった・作り直されても始めない | DirIo・WatchBook | `BookInput::Gone` | 無くなったとき |
 | 5.10 | 新しい指定が失敗したら前も終わる | WatchBook | 「置き換え」 | — |
@@ -301,7 +303,7 @@ sequenceDiagram
 | 7.4 | 終了・切り替え・異常で全部解く | FileWatchLine・FileWatchDesk | `release`・`forget` | 降ろすとき |
 | 7.5, 7.11 | 起こし直しで解く・測って替える | Fate | `fate_of` | 「更新の後の扱い」 |
 | 7.6, 7.7 | 切り替え・台本の後・隠れていても続ける | WatchBook | 実行系を降ろさない限り何も受けない（足すコードは無い） | — |
-| 7.9 | 書き換え・削除・名前の変更を妨げない | Opener | 共有の指定を全部付ける | — |
+| 7.9 | 書き換え・削除・名前の変更を妨げない | HelperThreads | 共有の指定を全部付ける | — |
 | 7.10, 7.12 | 更新と上書きを失敗させない | FileWatchDesk・FileWatchCloser・InstallHook | `release`・`close_under`・`before_replace` | 降ろすとき |
 | 7.13 | 交代モードの順番待ち | FileWatchLine | `withhold_event` | — |
 | 8.1, 8.2 | 使わなければ何もしない・調べに行かない | FileWatchDesk・WatchService | 最初の見張りで起こす・時間切れの無い待ち | — |
@@ -320,12 +322,12 @@ sequenceDiagram
 | WatchBook | areka-file-watch | `book.rs`・`book_events.rs` | 見張りの表 | 1.5〜1.9, 2.x, 3.6, 3.7, 5.6〜5.10, 7.1〜7.3, 7.8 | Batch・PathKey (P0) |
 | DirRecords | areka-file-watch | `records.rs` | 記録の列の読み | 2.1〜2.3 | — |
 | DirIo | areka-file-watch | `dir_io.rs` | 取っ手とバッファの寿命 | 2.8, 2.9, 5.8, 5.12 | bindings (P0) |
-| Opener | areka-file-watch | `opener.rs` | 種類の判定と、開くこと | 1.1, 1.2, 5.5, 7.9 | std (P0) |
+| HelperThreads | areka-file-watch | `helper.rs` | 種類の判定・開くこと・止まりうる調べ | 1.1, 1.2, 2.4, 2.7, 2.9, 5.5, 5.12, 7.9 | std・bindings (P0) |
 | WatchService | areka-file-watch | `service.rs`・`handle.rs`・`wait.rs` | スレッドの殻と、頼む口 | 2.6, 2.7, 8.2 | WatchBook・DirIo (P0) |
 | FileWatchCueSink | areka-runtime | `file_watch_cue.rs` | タグを拾い、断る | 1.8, 1.10, 1.11, 3.4, 5.4, 6.x, 9.3 | script_restriction (P0) |
 | Ledger・Restriction | areka-runtime | `consumer_ledger.rs`・`script_restriction.rs` | 担当の行と旗 | 8.3, 8.4, 9.4 | — |
 | FileWatchDesk・FileWatchCloser | areka-session | `file_watch/desk.rs` | スレッドの持ち主と、閉じる頼み | 7.4, 7.10, 7.12, 8.1 | WatchService (P0) |
-| FileWatchLine | areka-session | `file_watch/line.rs` | 席の線・イベントの組み立て・返事の待ち | 1.3, 4.2〜4.7, 5.1〜5.3, 7.4, 7.13 | FileWatchDesk・kanade (P0) |
+| FileWatchLine | areka-session | `file_watch/line.rs` | 席の線・イベントの組み立て・返事の待ち | 1.3, 4.2〜4.7, 4.14, 5.1〜5.3, 7.4, 7.13 | FileWatchDesk・kanade (P0) |
 | Fate | areka-session | `file_watch/fate.rs` | 解くか引き継ぐか | 7.5, 7.11 | — |
 | KanadeFileWatch | areka-kanade | `file_watch.rs`・`schedule/file_watch.rs` | 送る判断と、返事の扱い | 4.1, 4.8〜4.13, 5.11, 6.4 | `drop_reason`・`WaitQueue` (P0) |
 | InstallHook | areka-nar・areka | `install.rs`・`destination.rs` | 入れ替えの直前の口 | 7.12 | FileWatchCloser (P0) |
@@ -426,7 +428,8 @@ pub enum BookInput {
     BeginReplace(PathKey), EndReplace(PathKey),
     Opened { watch: WatchId, found: Result<Found, OpenFailure> },
     Baseline { watch: WatchId, exists: bool },
-    Records { place: PathKey, records: Vec<DirRecord> },
+    /// `at` は見張りのスレッドが記録を受けた時刻（手伝いを通っても変えない）。
+    Records { place: PathKey, records: Vec<DirRecord>, at: TimePoint },
     Rescanned { place: PathKey, present: Vec<(WatchId, bool)> },
     Gone { place: PathKey, os_error: Option<i32> },
     Acked(WatchId), Tick,
@@ -434,7 +437,8 @@ pub enum BookInput {
 pub enum BookAction {
     Open { watch: WatchId, target: WatchTarget },
     Adopt { watch: WatchId, place: PathKey },   // 開いた取っ手を置き場として使う
-    Probe { watch: WatchId, target: WatchTarget },
+    Probe { watch: WatchId, target: WatchTarget },              // 手伝いへ頼む
+    Rescan { place: PathKey, watches: Vec<(WatchId, WatchTarget)> }, // 手伝いへ頼む
     Close { place: PathKey },
     Notify(WatchNotice),
 }
@@ -452,7 +456,7 @@ pub enum BookAction {
 |---|---|---|
 | 作成・名前の変更の後 | 今は在る | 数える |
 | 削除・名前の変更の前 | 今は無い | 数える |
-| 更新 | 今は在る | その名前がフォルダなら捨てる。調べて無ければ捨てる（続けて削除の記録が来る）。ほかは数える |
+| 更新 | 今は在る | 記録の属性がフォルダなら捨てる。ほかは数える。属性の無い記録は、手伝いが調べて属性を埋める（無ければ捨てる。続けて削除の記録が来る） |
 | あふれ | 在るかを調べ直して 1 回数える | 1 回数える |
 
 - 頼む種類は、ファイル名・フォルダ名・最終更新・大きさの 4 つにする。最終アクセスと属性は頼まない。属性だけの変化は知らせない。
@@ -465,9 +469,11 @@ pub enum BookAction {
 pub(crate) struct DirIo {
     dir: File,                 // 共有の指定を全部付けて、重ね合わせで開いた取っ手
     event: OwnedHandle,        // 手動で戻す合図
-    block: NonNull<IoBlock>,   // OVERLAPPED と DWORD 境界の 16 KiB（Box から取り出した生の番地）
+    block: NonNull<IoBlock>,   // OVERLAPPED と 8 バイト境界の 16 KiB（Box から取り出した生の番地）
     state: IoState,            // Idle | Pending
     opened_as: Option<PathBuf>,
+    far: bool,                 // 遠い置き場（下の「手伝いのスレッド」）
+    extended: bool,            // 属性つきの記録を使えるか
 }
 pub(crate) enum ReadOutcome { NotYet, Records(Vec<RawRecord>), Overflow, Failed(i32) }
 impl DirIo {
@@ -488,21 +494,41 @@ impl DirIo {
 
 1. `Pending` の間、`IoBlock` を動かさない・読まない・書かない・解放しない。`Box` は番地の貸し借りの仮定が付くので、`Box::into_raw` で取り出した番地で持つ。
 2. `Pending` を抜けるのは、`GetOverlappedResult` が「まだ」（`ERROR_IO_INCOMPLETE`）以外を返したときだけである。`CancelIoEx` が戻っただけでは抜けない。`ERROR_NOT_FOUND` は、完了が先だったことを示すので、同じように完了を見る。
-3. 読みを始めるのも取り消すのも、見張りのスレッドだけが行う。読みを始めたスレッドが終わると OS が入出力を取り消すので、開くスレッドでは始めない。
+3. 読みを始めるのも取り消すのも、見張りのスレッドだけが行う。読みを始めたスレッドが終わると OS が入出力を取り消すので、手伝いのスレッドでは始めない。
 4. 閉じる順は、取り消し → 完了を見る → バッファを解放 → 取っ手と合図を閉じる、とする。`Drop` も、上限 0 の `close_by` を通る。
 5. **手放し**: 期限までに完了しなければ、バッファと合図を解放せずに残し、フォルダの取っ手だけを閉じる。閉じると OS が残りの読みを終わらせる。後から OS が書いても、残したバッファなので壊れない。1 回に約 16 KiB が残り、警告 `file_watch_io_abandoned` を出す。
 
 - 完了が 0 バイトか `ERROR_NOTIFY_ENUM_DIR` なら `Overflow` にする。ほかの失敗は `Failed` にする。
 - `records.rs` は、OS が返したバイト数の中だけを読む。次の位置・名前の長さが範囲を出たら、読むのをやめて `Overflow` と同じに扱う。
 - 開き方は `std::fs::OpenOptions` に、権利 `FILE_LIST_DIRECTORY`、共有 読み・書き・削除、旗 `FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OVERLAPPED` を付ける。`CreateFileW` の束縛は要らない。
-- 束縛の名前は `ReadDirectoryChangesW`・`CancelIoEx`・`GetOverlappedResult`・`WaitForMultipleObjects`・`WaitForSingleObject`・`CreateEventW`・`SetEvent`・`ResetEvent`・`GetFinalPathNameByHandleW`・`OVERLAPPED`・`FILE_NOTIFY_INFORMATION` と定数である。名前がメタデータ `windows-default` に在るかは、束縛を作るときに確かめる。無い定数は、`tech.md` の決まりどおり crate の中の定数で持つ。
+- 束縛の名前は `ReadDirectoryChangesExW`・`ReadDirectoryChangesW`・`GetFileInformationByHandleEx`・`CancelIoEx`・`GetOverlappedResult`・`WaitForMultipleObjects`・`WaitForSingleObject`・`CreateEventW`・`SetEvent`・`ResetEvent`・`GetFinalPathNameByHandleW`・`OVERLAPPED`・`FILE_NOTIFY_EXTENDED_INFORMATION`・`FILE_NOTIFY_INFORMATION`・`FILE_REMOTE_PROTOCOL_INFO` と定数である。名前がメタデータ `windows-default` に在るかは、束縛を作るときに確かめる。無い定数は、`tech.md` の決まりどおり crate の中の定数で持つ。
 
-#### WatchService と Opener
+#### WatchService と手伝いのスレッド
 
 - **1 周**: `WaitForMultipleObjects`（起こす合図と、全部の置き場の合図）を、`next_due` までの長さで待つ。起きたら、頼みを全部読む → 全部の置き場を `poll` する → `Tick` を入れる。起きるたびに全部を見るので、忙しい置き場がほかの置き場を遅らせない。
-- 読みが済んだ置き場は、`moved` を見る → 真なら `Gone`、偽なら次の読みを始めてから記録を表へ入れる。
-- フォルダの見張りがある置き場だけ、更新の記録の名前がフォルダかを調べる。変化が届いた直後にだけ調べるので、要件 8.2 に反しない。
-- **Opener**: `metadata` でフォルダなら自身、ほかは親を置き場として開く。1 件ずつ順に処理するので、届かないネットワークの場所があると、後の見張りの始まりがその分遅れる。1 秒を超えたら `file_watch_open_slow` を残す。始まっている見張りの知らせは遅れない。
+- **遠い置き場**: 次のどちらかに当たる置き場を、開いた手伝いが `far` と印を付ける。
+  - `GetFileInformationByHandleEx` の `FileRemoteProtocolInfo` が成功する（ネットワークの場所）。
+  - `ReadDirectoryChangesExW` が使えない（`extended` が偽）。
+- **手元の置き場**: 読みが済んだら、見張りのスレッドが `moved` を見る → 真なら `Gone`、偽なら次の読みを始めてから記録を表へ入れる。
+- **遠い置き場の記録**: 見張りのスレッドは写しを取って次の読みを始め、取っ手の複製と記録を手伝いに渡す。手伝いは `moved` を見て、属性の無い更新の記録に属性を埋め、`Gone` か `Records` として返す。1 つの置き場で同時に頼むのは 1 つだけで、返るまでは次の完了を読み取らない。記録の順は変わらず、その間の変化は OS が溜める（あふれは 2.9 のとおり扱う）。
+- **遠い置き場を閉じる所**: 読みの完了を見た後、取っ手を閉じることは手伝いに任せ、閉じ終わりを待たない。入れ替えとの重なりは `rename_patiently` の試し直しに任せる。
+- どの調べも変化が届いた直後にだけするので、要件 8.2 に反しない。
+
+```rust
+/// 手伝いの 1 つの仕事。結果は見張りのスレッドの線へ `BookInput` か取っ手として返る。
+pub(crate) enum HelperJob {
+    Open { watch: WatchId, target: WatchTarget },
+    Probe { watch: WatchId, target: WatchTarget },
+    Rescan { place: PathKey, watches: Vec<(WatchId, WatchTarget)> },
+    Inspect { place: PathKey, dir: File, records: Vec<RawRecord>, at: TimePoint },
+    Close(File),
+}
+```
+
+- **本数**: 仕事ごとに `spawn_actor` で 1 本起こし、済めば終わる。8 本が全部動いていれば列で待ち、1 本が終わるたびに古い順に始める。1 つの仕事が 1 秒を超えたら `warn!` `file_watch_helper_slow`（仕事の種類・パス・時間）を残す。
+- **開く仕事**: `metadata` でフォルダなら自身、ほかは親を置き場として開く。先に在る置き場と同じなら、`Adopt` は先の取っ手を使い、後の取っ手を捨てる（遠い置き場なら `Close` に渡す）。
+- **解いた後に終わった仕事**: 見張りか置き場が表に無ければ、結果を捨てて取っ手を閉じる。アプリの終わりには待たない。
+- 届かない場所が 8 か所を超えて同時に詰まった場合だけ、新しい見張りの始まりが遅れる。始まっている手元の見張りの知らせは遅れない。
 
 ### areka-runtime
 
@@ -539,7 +565,7 @@ pub enum RefusedReason { NotAuthorized, Invalid }
 **名前と Reference**
 
 - `async_id` が `On` で始まればその名前、ほかは決まった名前にする。失敗では、名前の後ろに `Failure` を付ける。`On` だけの 2 字も名前として使う。
-- **改行・NUL を含む `async_id`**: 名前に使えないので、決まった名前で送り、警告 `file_watch_async_unusable` を残す。見張りは始める。Reference0 は、kanade の送出の口が改行と NUL を取り除いて送る。この名前を kanade へそのまま渡すと、送出の檻が内部の失敗を返し、ゴーストが故障の終了へ進む（`actor.rs:769-825`）。
+- **改行・NUL を含む `async_id`**（要件 4.14）: 名前に使えないので、決まった名前で送り、警告 `file_watch_async_unusable` を残す。見張りは始める。Reference0 は、kanade の送出の口が改行と NUL を取り除いて送る。この名前を kanade へそのまま渡すと、送出の檻が内部の失敗を返し、ゴーストが故障の終了へ進む（`actor.rs:769-825`）。
 - 変化のイベントの前に `withhold_event(world, seat, 名前)` を見る。真なら送らず、その場で `acked` を呼ぶ。失敗のイベントでは見ない（要件 7.13）。
 - `switch_in_flight` は見ない。切り替えで来たゴーストの挨拶の間も送るためである（要件 4.13）。切り替えの途中かは kanade の `drop_reason` が決める。
 - kanade が居ない・送れないときは `file_watch_not_sent` を残し、その場で `acked` を呼ぶ。
@@ -642,9 +668,9 @@ SSP で測ることを、実装の最初のタスクにする。結果は `ssp-m
 | A8 | 返事の後に 1 回にまとめる | 待たずに送るなら、`Changed` の `ack` を常に `None` にする。イベントが溜まり続ける害は開発者に報告する | 変わらない |
 | A9 | 500 を使う・読み飛ばす | `file_watch_cue.rs` の `FileWatchArgs::parse` | 変わらない |
 | A11 | `internal` と `local`（`notauthorized` は `external`） | `request_origin.rs` の `FileWatch` の腕と、`line.rs` が渡すレベル | 変わらない |
-| A13 | `\` 区切り・`.` と `..` なし・綴りは台本のまま | `path_key.rs` の `full_path`。OS の綴りに直すなら、開いた後に取っ手から引く 1 行を `Opener` に足す | 変わらない |
+| A13 | `\` 区切り・`.` と `..` なし・綴りは台本のまま | `path_key.rs` の `full_path`。OS の綴りに直すなら、開いた後に取っ手から引く 1 行を `helper.rs` に足す | 変わらない |
 | A15 | 失敗の台本は今の台詞の後 | `mod.rs` の失敗の名札の腕を外し、変化と同じ道にする | 変わらない |
-| B1 | 下のフォルダの中だけの変化は知らせない | 知らせるなら要件 2.7 を直し、更新の記録がフォルダでも数える（調べる処理は消える） | 変わらない |
+| B1 | 下のフォルダの中だけの変化は知らせない | 知らせるなら要件 2.7 を直し、更新の記録がフォルダでも数える | 変わらない |
 
 ### Windows で確かめる値
 
@@ -660,6 +686,8 @@ SSP は要らない。OS の部品のタスクの初めに、本物のフォル�
 | W6 | 記録の名前は長い名前で届く | 短い名前でも届くなら、`~` を含む名前だけ `GetLongPathNameW` で直して比べる | 変わらない |
 | W7 | `std::path::absolute` が `/`・`.`・`..`・末尾の空白と点を直す | `path_key.rs` の中で直す | 変わらない |
 | W8 | `GetFinalPathNameByHandleW` は、名前を変えた後のパスを返す。ネットワークでは失敗することがある | 失敗する場所では `moved` が偽のままになり、要件 5.12 が効かない場所として §8 に書く | 変わらない |
+| W10 | `ReadDirectoryChangesExW` は手元の NTFS で使え、フォルダの更新の記録に、フォルダの属性が付く | 付かないなら、手元の置き場も `far` と同じに手伝いを通す | 変わらない |
+| W11 | 遠い置き場でも、読みを始める所と取り消す所は止まらずに戻る | 止まるなら、その置き場の読みだけを専用のスレッドへ移すかを開発者に報告する。確かめるには、切り離せるネットワークの場所が要る。無ければ「未確認」と書く | 変わりうる（遠い置き場だけ） |
 | W9 | 上のフォルダの名前の変更は断られることがある | 直さない（要件の範囲外）。§8 に書く | 変わらない |
 
 ## Error Handling
@@ -686,7 +714,7 @@ SSP は要らない。OS の部品のタスクの初めに、本物のフォル�
 
 ### Documents
 
-- `doc/COMPAT_ARCHITECTURE.md` §8: A1〜A17 と B1 の決めと根拠、W6・W8・W9 の限界、改行を含む `--async` の扱い、属性だけの変化を知らせないこと。
+- `doc/COMPAT_ARCHITECTURE.md` §8: A1〜A17 と B1 の決めと根拠、W6・W8・W9 の限界、改行を含む `--async` の扱い（要件 4.14）、属性だけの変化を知らせないこと。
 - 網羅台帳: 目録に 4 項目が在れば、状態・担当・根拠の URL を書く。無ければ `ukadoc-catalog-refresh` が行を足すときに書く。
 - 担当の列挙の説明に、2 つのタグの ukadoc の URL を書く。
 
@@ -704,9 +732,10 @@ SSP は要らない。OS の部品のタスクの初めに、本物のフォル�
 
 ### Integration Tests
 
-1. **`dir_io_tests.rs`・`service_tests.rs`**（10.3）: `target\test-roots\` の本物のフォルダで、作成・更新・削除・名前の変更・直下の変化が届く。W1〜W8 を 1 つずつ確かめる。待ちは今の決まりどおり上限を長く取る。
+1. **`dir_io_tests.rs`・`service_tests.rs`**（10.3）: `target\test-roots\` の本物のフォルダで、作成・更新・削除・名前の変更・直下の変化が届く。W1〜W8 を 1 つずつ確かめる。待ちは今の決まりどおり上限を長く取る。W10 も確かめる。
+   - **止まった手伝い**（`helper_tests.rs`・`service_tests.rs`）: 仕事を止めておけるテスト用の差し込み口で、手伝いが 1 本詰まっても、ほかの置き場の知らせが届き、`release` が上限より前に戻ることを確かめる。8 本を超える仕事が列で待つこと、`far` の置き場で記録の順が変わらないこと、`Baseline` の前の記録が落ちないことも確かめる。
 2. **寿命**: 読みの途中で閉じる・フォルダを消してから閉じる・何度も始めて閉じることを、`Pending` のまま落とす経路も含めて回す。閉じた後に `rename` が通ることを見る。
-3. **`line_tests.rs`・`desk_tests.rs`**: 偽の `WatchHandle` で、名前と Reference（4.2〜4.7・5.2・5.3）、改行を含む `--async`、古い持ち主の知らせを捨てる、知らせが UI の線に在るまま解く・置き換えると届かない（7.1・7.3）、スレッドが倒れると全部が `NotFound` になる（5.1）、交代モードで変化だけを止める（7.13）、4 本の降ろす道のそれぞれで `Release` か終わりの頼みが 1 回出る（7.4・7.5）、返事が来ないとき 2 秒の上限で戻ることを確かめる。
+3. **`line_tests.rs`・`desk_tests.rs`**: 偽の `WatchHandle` で、名前と Reference（4.2〜4.7・5.2・5.3）、改行と NUL を含む `--async`（4.14）、古い持ち主の知らせを捨てる、知らせが UI の線に在るまま解く・置き換えると届かない（7.1・7.3）、スレッドが倒れると全部が `NotFound` になる（5.1）、交代モードで変化だけを止める（7.13）、4 本の降ろす道のそれぞれで `Release` か終わりの頼みが 1 回出る（7.4・7.5）、返事が来ないとき 2 秒の上限で戻ることを確かめる。
 4. **インストール**: 偽の `FileWatchCloser` で、入れ替えの前に 1 回呼ばれ、新しい物では呼ばれない。見張っているゴーストの隣で上書きが成功し、`deleted` と `notfound` が届く（7.10・7.12）。
 5. **`file_watch_e2e_test.rs`**: 起動の挨拶の間に届いた知らせが送られる（4.13）。変化の返事の台本が再生される（4.9）。
 6. **今あるテスト**: 担当の表・制限の表・受け口の数のテストを新しい期待に直す。ほかの 4 つの制限の期待は変えない（8.3・8.4・9.4）。`actor.rs` から移した檻のテストは変えずに通る。
