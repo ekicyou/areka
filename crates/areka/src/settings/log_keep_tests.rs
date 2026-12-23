@@ -137,6 +137,17 @@ fn days_fields(sent: &[SettingsWindowDescription]) -> Vec<(u64, bool, EditSerial
         .collect()
 }
 
+/// 設定の窓を `shown` の席で開いている形にし、送り直した日数の欄を読む関数を返す。
+pub(crate) fn watch_days_field(
+    world: &mut World,
+    shown: GhostSeatId,
+) -> impl Fn() -> Vec<(u64, bool, EditSerial)> + use<> {
+    let (_, fake) = fake_world(FoundationState::Usable);
+    world.insert_non_send(std::rc::Rc::clone(&fake));
+    world.insert_non_send(open_desk(shown));
+    move || days_fields(&refreshed(&fake))
+}
+
 fn open_desk(shown: GhostSeatId) -> SettingsDesk {
     SettingsDesk {
         open: true,

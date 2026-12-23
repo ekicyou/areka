@@ -18,6 +18,7 @@ mod raise_event;
 mod reload;
 mod sakurascript;
 mod set_property;
+mod set_property_log_keep;
 mod set_property_scaling;
 mod wait_user_response;
 
