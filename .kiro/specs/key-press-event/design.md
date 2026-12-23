@@ -28,7 +28,7 @@ SSP で測る値（M1〜M9）は、どれもまだ確かめていない。この
 - キー名の表（正典の「キー名一覧」の写し）。
 - 許す名前の表の新しい置き場 `crates/areka-kanade/src/schedule/events_allowed.rs`（下の「許す名前の表」）。
 - wintf が知らせる「押しっぱなしの続きが切れたか」の値（`KeyRun`）。
-- セッションが起動を終えたかの印（`GhostSession::is_boot_done`）。
+- 席が起動の途中かを引く読み口（`ghost_swap::is_booting`）。状態そのものは今の `Board` が持つ。
 
 ### Out of Boundary
 
@@ -39,7 +39,7 @@ SSP で測る値（M1〜M9）は、どれもまだ確かめていない。この
 
 ### Allowed Dependencies
 
-- `areka` → `wintf`・`areka-placement`（`seat_scope`）・`areka-session`（`GhostSeats`・`ghost_swap::withhold_event`）・`areka-kanade`・`areka-actor`・`areka-input`（`hold`）。どれも今ある依存で、`Cargo.toml` は変えない。
+- `areka` → `wintf`・`areka-placement`（`seat_scope`）・`areka-session`（`GhostSeats`・`ghost_swap::{is_booting, withhold_event}`）・`areka-kanade`・`areka-actor`・`areka-input`（`hold`）。どれも今ある依存で、`Cargo.toml` は変えない。
 - `areka-input` → `wintf`（今ある依存）。
 - 新しい OS の API と束縛は使わない。
 
@@ -120,9 +120,7 @@ crates/wintf/src/ecs/window/key_run.rs               # KeyRun（テストは同�
 | `crates/areka-input/src/hold.rs`・`hold_tests.rs` | `engage` で `break_key_run` を呼ぶ |
 | `crates/wintf/src/ecs/window/mod.rs` | `key_run` の宣言と再公開 |
 | `crates/wintf/src/runtime/wndproc_bridge.rs` | 非活性化で `KeyRun` を切る。World の借用中に失った最初の押下を記録する |
-| `crates/areka-session/src/ghost_session.rs`（763 行） | 欄 `boot_done` と、組み立て 2 か所の初めの値（偽） |
-| `crates/areka-session/src/ghost_session_handle.rs`（299 行） | `is_boot_done`・`mark_boot_done`、`attach_runtime` で偽に戻す、`for_test` は真 |
-| `crates/areka-session/src/ghost_switch_notice.rs`（289 行）と兄弟のテスト | `KanadeNotice::Steady` で席のセッションに印を付ける |
+| `crates/areka-session/src/ghost_swap/mod.rs`（424 行）と兄弟のテスト | 読み口 `is_booting` と、テスト用の口 `mark_booting_for_test` を足す |
 | `crates/areka-kanade/src/schedule/events.rs` | 表を移して再公開する。頭の表に `OnKeyPress` の行を足す。1,000 行から減る |
 | `crates/areka-kanade/src/schedule/events_tests.rs`・`raise_event_tests.rs` | 等値の一覧に 1 語。`OnKeyPress` の返事の再生 |
 | `doc/ukadoc-coverage/ledger/shiori.toml`・`doc/COMPAT_ARCHITECTURE.md` §8 | 実装のときに書く |
@@ -132,12 +130,12 @@ crates/wintf/src/ecs/window/key_run.rs               # KeyRun（テストは同�
 | Component | 層 | 役割 | 要件 |
 | --- | --- | --- | --- |
 | `on_ghost_key_down` | areka | 近道と送る道の振り分け | 4.1, 4.2, 4.5, 4.6, 4.7 |
-| `key_press`（`mod.rs`） | areka | 送る条件・値・送信・記録 | 1.1〜1.7, 2.4, 2.7〜2.9, 3.6, 4.3, 4.4, 5.2〜5.7 |
-| `key_press::run` | areka・純粋 | 繰り返しの判断と回数 | 1.2, 1.6, 2.5, 2.6, 3.4, 3.5, 4.2 |
+| `key_press`（`mod.rs`） | areka | 送る条件・値・送信・記録 | 1.1〜1.8, 2.4, 2.7〜2.9, 3.6, 4.3, 4.4, 5.2〜5.7 |
+| `key_press::run` | areka・純粋 | 繰り返しの判断と回数 | 1.2, 1.6, 1.8, 2.5, 2.6, 3.4, 3.5, 4.2 |
 | `key_press::names` | areka・純粋 | Reference0・左右の区別を消す | 2.1〜2.3, 5.4, 7.2 |
-| `KeyRun` | wintf | 押しっぱなしの続きが切れたか | 1.6 |
+| `KeyRun` | wintf | 押しっぱなしの続きが切れたか | 1.6, 1.8 |
 | 窓の入口の記録 | wintf | 失った押下を残す | 5.5, 5.6 |
-| 起動を終えた印 | areka-session | 起動の途中を見分ける | 5.3 |
+| 起動の途中の読み口 | areka-session | 起動の途中を見分ける | 5.3 |
 | 許す名前の表 | areka-kanade | `OnKeyPress` を許す | 1.1 |
 
 ### on_ghost_key_down（`menu/shortcut.rs`）
@@ -175,7 +173,7 @@ fn modifiers(key: KeyDown) -> String;            // shift, ctrl, alt の順・�
 | --- | --- | --- |
 | `seat_scope(world, window)` が在る | 送らない | `warn!`・`no_seat` |
 | `GhostSeats::get(seat)` が在る | 送らない（切り替えの間） | `info!`・`switching` |
-| `is_boot_done()` が真 | 送らない | `info!`・`booting` |
+| `ghost_swap::is_booting(world, seat)` が偽 | 送らない | `info!`・`booting` |
 | `ghost_swap::withhold_event(world, seat, "OnKeyPress")` が偽 | 送らない（交代モードで隠れ、台本が順番待ちの席。隠れた窓も前面に残ればキーを受ける） | 今ある `info!(ghost_swap_event_withheld)` が 1 行。重ねて出さない |
 | `kanade()` が在る | 送らない | `warn!`・`no_kanade` |
 | `Sender::send` が通る | 送らない | `warn!`・`send_failed` |
@@ -247,8 +245,8 @@ pub(super) fn repeat_step(
 | 最初の押下が kanade に断られた | 返事が届いた後の最初の繰り返しで 1 続きが終わる。届く前の繰り返しは数えるだけなので、1 つも送られない |
 | 最初の押下は送れ、途中で終了や切り替えの待ちに入った | 次に送った繰り返しが断られて終わる。切り替えが取りやめになっても、次の最初の押下まで送らない |
 | キーを押したまま、別のゴーストの窓・別のアプリの窓から移ってきた | 窓か `KeyRun` が違うので送らない |
-| 同じゴーストのキャラクターの窓とバルーンの窓の間で移った | 同じく送らない（要件 1.6 の「別の窓から押したまま移ってきたキー」に含める） |
-| キーを押したまま、マウスでメニューを開いて閉じた | 最初の押下を送っていても、`engage` で続きが切れるので、次の最初の押下まで送らない |
+| 同じゴーストのキャラクターの窓とバルーンの窓の間で移った | 同じく送らない（要件 1.8） |
+| キーを押したまま、マウスでメニューを開いて閉じた | 要件 1.8 のとおり、最初の押下を送っていても、`engage` で続きが切れるので、次の最初の押下まで送らない |
 | 2 つのキーを交互に押す | 押すたびに最初の押下が来るので、1 から数え直す |
 | 2 つのキーを押したままにする | OS が繰り返すのは最後に押したキーだけと見込む（未確認）。後のキーの 1 続きだけが残り、先のキーの繰り返しが来ても送らない |
 | 日本語入力がオンの 229 | `vk` が 229 の 1 続きとして同じに扱う。別の字のキーを押せば、最初の押下なので 1 から数える |
@@ -319,23 +317,21 @@ World の借用中に `WM_KEYDOWN` か `WM_SYSKEYDOWN` を受け、`lParam` の 
 
 今の `keyboard.rs` の `key_down_dropped` は `vk` を載せるが、入口で先に戻るので本番の道ではまず出ない。送れなかった押下の記録なので 5.7 にも反しない。変えずに残す。
 
-### 起動を終えた印（`areka-session`）
+### 起動の途中の読み口（`areka-session` の `ghost_swap/mod.rs`）
 
 ```rust
-impl GhostSession {
-    /// 起動の系列を終えたか（起動の挨拶の再生中は真）。
-    pub fn is_boot_done(&self) -> bool;
-    pub(crate) fn mark_boot_done(&mut self);
-    /// テスト用。
-    #[cfg(any(test, feature = "test-support"))]
-    pub fn with_boot_done(self, done: bool) -> Self;
-}
+/// 席のゴーストが起動の途中か（台本をまだ渡していない）。交代モードの入り切りによらない。
+/// 席に門が無い（SHIORI へ結べずに起きた）ときと、置き場が無いときは偽。
+pub fn is_booting(world: &World, seat: GhostSeatId) -> bool;
+/// テスト用。席に、起動の途中の実行系を結ぶ。
+#[cfg(any(test, feature = "test-support"))]
+pub fn mark_booting_for_test(world: &mut World, seat: GhostSeatId);
 ```
 
-- `ghost_switch::on_notice` が `KanadeNotice::Steady` を捌くとき（切り替えの段を問わない）、その席のセッションに印を付ける。
-- `attach_runtime`（読み直しで実行系を付け直す）は印を下ろす。切り替えは新しいセッションになるので、偽から始まる。
-- kanade が切り替えを受けるのは定常のときだけで、起動は `Steady` の知らせで必ず終わる（`crates/areka-kanade/src/schedule/boot.rs:116-121`）。印が立たないまま残るのは、起動に失敗したときだけである。
-- 知らせは毎フレームの相で汲むので、定常に入ってから印が立つまでの短い間の押下は送らない。
+- 今ある `Board::is_booting`（`ghost_swap/board.rs:276`）を席から引くだけで、状態は足さない。`GhostSession` は変えない。
+- `Board` の印は、中身のある最初の台本を渡したとき（`admit`）か、`KanadeNotice::Steady` を捌いたとき（`boot_ended`・`ghost_switch_notice.rs`）に下りる。読み直しでは新しい鍵になり、起動の途中へ戻る。
+- したがって「起動の途中」は、起動の挨拶が始まるまでである。挨拶が始まってから kanade が定常に入るまでのごく短い間（`basewareversion` の往復 1 回）に押したキーは、受信箱に残り、定常に入ってから送られる。挨拶の最中のキーはもともと送る（要件 3.3）ので、許す。
+- `GhostSession` に新しい印を足す案は、欄・組み立て 2 か所・`attach_runtime`・`on_notice` を直すことになり、上の短い間を止める働きしか増えないので採らない。
 
 ### 許す名前の表（`areka-kanade`）
 
@@ -379,7 +375,7 @@ impl GhostSession {
 | 要件 | 実現する所 |
 | --- | --- |
 | 1.1, 1.3, 1.4 | `on_key_down` の最初の押下。修飾キーと Alt+Enter を選り分けず、窓の形に触らない |
-| 1.2, 1.6 | `repeat_step`・`HoldKey`・`KeyRun` |
+| 1.2, 1.6, 1.8 | `repeat_step`・`HoldKey`・`KeyRun` |
 | 1.5, 1.7 | `seat_scope` で引いた席だけに送る。窓へのメッセージだけを使う |
 | 2.1, 2.2, 2.3, 2.4 | `names::reference0`・`normalize_vk`・`references` |
 | 2.5, 2.6 | `Hold::count` と状態の移り方 |
@@ -394,7 +390,7 @@ impl GhostSession {
 | 4.7 | 今は当たるキーがない。`on_ghost_key_down` の近道の判定の隣に足す |
 | 5.1 | 入力欄は別の窓なので、受け手にキーが来ない |
 | 5.2 | `hold::is_held` と、`engage` での `break_key_run` |
-| 5.3 | `is_boot_done`（起動）・セッションの有無（切り替えの間）・kanade の `drop_reason`（終了と切り替えの待ち） |
+| 5.3 | `ghost_swap::is_booting`（起動）・セッションの有無（切り替えの間）・kanade の `drop_reason`（終了と切り替えの待ち） |
 | 5.4 | 229 は名前の無いキーとして数で入る |
 | 5.5, 5.6 | `key_press_not_sent`・`key_down_world_busy`・kanade の `warn!`。失敗で 1 続きを終え、次の最初の押下はふだんどおり |
 | 5.7 | `key_press_sent` は `debug!` |
@@ -422,7 +418,7 @@ impl GhostSession {
   - 229 で Reference0 と 1 が `229`（5.4）。送れた記録は `DEBUG`（5.7）。
 - **`shortcut_tests.rs`**: 今のテストは `other_keys_are_not_consumed` のほか変えずに通る（7.3）。近道の繰り返しと、修飾キーを先に離した F12・F10 の繰り返しで、何も送らない（4.2）。先に F12 だけを押して送った後の近道でも同じ。
 - **wintf**: 借用中の最初の押下で `key_down_world_busy` が 1 行出て、番号が進む。繰り返しでは出ない。非活性化で番号が進み、活性化では進まない（借用中も同じ）。今の `keyboard_tests.rs` は変えない。
-- **areka-session**: `Steady` で印が付き、`attach_runtime` で下りる。
+- **areka-session**: `is_booting` が、門を結んだ直後は真、最初の台本か起動の終わりの後は偽、門の無い席では偽、起こし直した後は真になる。
 - **areka-kanade**: 許す名前の等値の一覧。`OnKeyPress` の返事が今の台詞を置き換え、204 では置き換えない（3.1, 3.2）。今のマウスのテストは変えずに通る（7.3）。
 - **実機**: M1〜M9 の測りの後、「紺野ややめ」で `f1` の台詞が出ること・押し続けたとき・メニューを Esc で閉じたときを見る。
 

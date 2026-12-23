@@ -99,12 +99,13 @@
 #### Acceptance Criteria
 
 1. When ゴーストの窓がアクティブなときに最初の押下を受けた, the areka shall その窓を持つゴーストの SHIORI へ `OnKeyPress` を GET で 1 回送る
-2. When 最初の押下を送ったキーの繰り返しを受けた, the areka shall 繰り返しのたびに `OnKeyPress` を送る。ただし 3.4 の間を除く【仮 M5】
+2. When 最初の押下を送ったキーの繰り返しを受けた, the areka shall 繰り返しのたびに `OnKeyPress` を送る。ただし 1.8 と 3.4 の場合を除く【仮 M5】
 3. When 修飾キーだけが押された, the areka shall その押下も `OnKeyPress` として送る
 4. When Alt+Enter が押された, the areka shall 窓の形を変えずに `OnKeyPress` を送る
 5. While ゴーストが複数居る, the areka shall 押下を受けた窓を持つゴーストにだけ送る
 6. If 繰り返しを受けたキーの最初の押下を `OnKeyPress` として送っていない, then the areka shall その繰り返しを送らない（例: メニューを閉じた Esc・areka の近道の F12・起動中から押していたキー・別の窓から押したまま移ってきたキー）
 7. The areka shall ゴーストの窓に届いた押下だけを使い、ほかのアプリや areka のほかの窓に届いたキーを読み取らない
+8. If 押しっぱなしの途中で、キーの入力先が別の窓へ移る・メニューが開く・送った繰り返しが終了や切り替えの待ちで断られる、のどれかが起きた, then the areka shall 最初の押下を送っていても、そのキーが次に押し直されるまで繰り返しを送らない
 
 ### Requirement 2: Reference の並び
 
@@ -157,7 +158,7 @@
 
 1. While 入力欄などの文字を打つ所がキーの入力先である, the areka shall `OnKeyPress` を送らない
 2. While 右クリックのメニューが開いている, the areka shall `OnKeyPress` を送らない
-3. While ゴーストの起動・終了・切り替えの途中（終了や切り替えの前に、今の台詞の終わりを待っている間を含む）である, the areka shall `OnKeyPress` を送らず、後から送り直しもしない
+3. While ゴーストの起動・終了・切り替えの途中（起動は、起動の挨拶が始まるまでとする。終了と切り替えは、その前に今の台詞の終わりを待っている間を含む）である, the areka shall `OnKeyPress` を送らず、後から送り直しもしない
 4. When 日本語入力がオンのときに仮想キーコード 229 の押下を受けた, the areka shall Reference0 と Reference1 を `229` として送り、打たれた字を読み取らない【仮 M7】
 5. If 5.3 の途中・窓の入口で内部が処理中・送り口が無いなどの理由で押下を送れなかった, then the areka shall 送れなかったことと理由を記録に残し、メッセージボックスを出さない
 6. If `OnKeyPress` を 1 回送れなかった, then the areka shall 次の最初の押下から、ふだんどおり送る
