@@ -164,7 +164,8 @@ crates/areka/tests/boot_handoff_real_run.rs    # 本物の areka を 2 つ起こ
 | `crates/areka/src/reactor/icon_actions.rs`（179） | 窓を集める部分を `seat_raise.rs` から使う。`raise_where` は名前も動きも残す | 150 |
 | `crates/areka-session/src/alert.rs`（546） | `AlertScene::BootUnanswered` と文 | 585 |
 | `crates/areka-session/src/exit_wait.rs`（200） | `ClosingWaits::wait` が、全部書き終えたかを `bool` で返す | 205 |
-| `crates/areka-session/src/seat_closing.rs`（637） | `whole_app_ending` と、受け付けの 3 か所から `boot_handoff::sync_door` を呼ぶ行 | 665 |
+| `crates/areka-session/src/seat_closing.rs`（637） | `whole_app_ending`・`sync_door` を呼ぶ 4 行・`wait_reaping` の答えに打ち切った席の有無を足す（`session_end.rs` の呼び手は使わない） | 670 |
+| `crates/areka-session/src/ghost_switch_notice.rs` | `SteadySeat` を付ける 1 行（外すのは席でゴーストを起こし直す所） | +5 |
 | `crates/areka-session/src/app_exit.rs`（398） | `quit_app` が `FirstExit` を置いた後に `sync_door` を呼ぶ 1 行 | 400 |
 | `crates/areka-session/src/ghost_seats.rs` | `front_seat`（終わりかけを除いた先頭の席） | +20 |
 | `crates/areka-session/src/lib.rs` | `pub mod boot_guard;`・`pub mod boot_handoff;` | +2 |
@@ -219,7 +220,7 @@ hold.open_door();
 
 - 今の `StartupInstall::new(opts.install)` は欄を移すので、後で `&opts` を渡せない。`opts.install.clone()` を渡す形に替える。`enter` は NAR を `startup_install` から読み、`opts.install` は読まない。
 - `check_user_root` が起動を止めるときは、見張りをまだ取っていないので、放す物は無い。
-- 受け口は `thread_roles::install()` の直後に開ける。ミューテックスを取ってからの数ミリ秒は受け口が無いが、2 つ目は「答えなし」として 200 ミリ秒後にもう 1 度送る。
+- 受け口は `thread_roles::install()` の直後に開ける。前の areka が落ちた直後は、OS がパイプを片付け終えていないことがあるので、受け口のスレッドの中で 2 秒まで作り直しを試し、だめなら 7.2 の error を残す。ミューテックスを取ってからの数ミリ秒は受け口が無いが、2 つ目は「答えなし」として 200 ミリ秒後にもう 1 度送る。
 - 待っている間の記録はメモリに溜まり、最後にログのファイルへ入る。待つ間に強制終了された 2 つ目の記録は残らない。
 
 ### 起動オプションと見張りの扱い（純粋な表）
@@ -288,13 +289,14 @@ sequenceDiagram
 
 ### 終わりかけの切り替えと、頼みを失わない順
 
-「終わる途中」に切り替えるのは UI のスレッドだけで、次の 4 か所から `boot_handoff::sync_door(world)` を呼ぶ。
+「終わる途中」に切り替えるのは UI のスレッドだけで、次の 5 か所から `boot_handoff::sync_door(world)` を呼ぶ。
 
 | 所 | 時点 |
 |---|---|
 | `seat_closing::request_close` の末尾 | 最後のゴーストの「終了」を受け付けた＝別れの台詞の始まり（6.2） |
 | `seat_closing::request_close_all` で `all` を立てた直後 | 「すべて終了」 |
 | `seat_closing::begin_app_ending` の末尾 | OS のセッションの終了 |
+| `seat_closing::take_down_seat` で席を外した後 | 台本の `\-` などで 1 体が止まり、残りが別れの途中のゴーストだけになった |
 | `app_exit::quit_app` で `FirstExit` を置いた直後 | 台本の `\-`・強制退避・自動終了・失敗など、上を通らない終わり |
 
 `sync_door` は `whole_app_ending(world)` を読んで箱へ書く。進め役の系も刻みの頭で 1 回呼ぶ。別れの間に別の席が増えて終了が続かなくなったときに「受ける」へ戻すためで、今のコードでは起きない見込みである。`exit_wait::begin_close` に登記した片付けが動いた後は、二度と戻さない。
@@ -321,22 +323,22 @@ flowchart TB
     Wait -->|Waiting| Later
     Wait -->|Finished or Lost| CallGhost[callghost or ghost point]
     Head -->|no archives| CallGhost
-    CallGhost --> Steady{caller steady once}
+    CallGhost --> Steady{caller seat steady}
     Steady -->|no| Later
     Steady -->|yes| Serve[serve then next work]
 ```
 
 - 窓を手前に出すのは、頼みを取り出した刻みにすぐ行う。前の頼みの NAR が利用条件の画面で止まっていても、もう 1 度起こした利用者にはすぐゴーストが見える。
 - NAR とゴーストは、届いた順に 1 件ずつ扱う（6.1）。1 件の中では、NAR を全部扱い終えてからゴーストへ進む（4.6）。
-- 「定常を待つ」のは、`OnGhostCalling` を送るゴーストの指定だけ。プロセスで最初の定常到達（`BODY_SYSTEMS` の `on_steady`）を 1 回見たら、以後は待たない。先頭の席に kanade への送出端が無い（SHIORI なしの倒れ）ときも待たない。このときは断りの記録になる。
+- 「定常を待つ」のは、`OnGhostCalling` を送るゴーストの指定だけ。呼び手に選んだ席の印 `SteadySeat` を見る。前回の並びの 2 体目が先に定常に入っても、先頭の席の印が付くまで待つ。先頭の席に kanade への送出端が無い（SHIORI なしの倒れ）ときも待たない。このときは断りの記録になる。
 - 窓口が空くのを待ってから出すので、出した依頼が列に残っている間に席が降りて捨てられることは無い。
 
 ### 終了と、見張りを放す順
 
 `finish_after_run` へ渡す閉包の中で、今の並びに 1 段を挟む。
 
-1. 席を降ろす → 起動中の印の始末 → `closing.wait`（今のまま）
-2. 書き終えていれば `hold.let_go()`、待ちきれなければ `hold.keep_until_exit()`
+1. 降ろし中の席を待つ（`wait_reaping`）→ 残りの席を降ろす → 起動中の印の始末 → `closing.wait`（今のまま）
+2. `wait_reaping` が打ち切った席が無く、`closing.wait` も書き終えていれば `hold.let_go()`、どちらかが待ちきれなければ `hold.keep_until_exit()`。打ち切られた席は SHIORI を降ろした後に記憶を書くので、放すと次の areka の書き込みと重なる
 3. `ReactorDesk::stop` → `tell_at_close`（告知の画面）→ 今のまま
 
 `let_go` は次の順で行う。
@@ -537,10 +539,13 @@ impl Inbox {
     pub fn set_closing(&self, closing: bool);
     pub fn shut(&self);
     pub fn take_all(&self) -> Vec<BootAsk>;
+    /// 扱わずに捨てた頼みの番号を忘れる。
+    pub fn forget(&self, id: RequestId);
 }
 ```
 
-- `offer` は 1 回の錠の中で、番号が覚えの中に在るか → 閉じているか → 列へ足す、の順に見る。覚えた番号は、閉じた後でも「受け取った」と答える。覚えるのは新しい方から 64 件。
+- `Shut` のときも `Closing` と答える。`is_closing` は `Closing` と `Shut` の両方で真。
+- `offer` は 1 回の錠の中で、番号が覚えの中に在るか → 閉じているか → 列へ足す、の順に見る。覚えた番号は、閉じた後でも「受け取った」と答える。覚えるのは新しい方から 64 件。扱わずに捨てた頼みの番号は覚えから外す（`forget`）ので、送り直しには「終わる途中」と答え、2 つ目は空くのを待って自分で起動する。
 - 足したら錠を放してから `TickWaker::new().wake()` を呼ぶ。`WinApp` を作る前に呼んでも害が無いことは、同じ形の MCP の口が示している。
 - 錠を持ったまま倒れたスレッドが居ても、欄は代入だけなので読み続ける。
 
@@ -613,7 +618,7 @@ pub(crate) fn run(plan: Plan, ask: &BootAsk, ports: &mut impl EntryPorts) -> Ver
 ```rust
 pub struct BootGuard { /* ミューテックス・箱・受け口のスレッドの取っ手 */ }
 impl BootGuard {
-    /// 受け口を開ける。失敗は error `boot_door_unavailable` を残し、見張りは持ち続ける。
+    /// 受け口のスレッドを起こす。2 秒まで作り直しても開けなければ error `boot_door_unavailable` を残し、見張りは持ち続ける。
     pub fn open_door(&mut self);
     pub fn inbox(&self) -> &Arc<Inbox>;
     /// 箱を閉じ切る → 受け口を止める → ミューテックスを放す。残っていた頼みを返す。
@@ -646,7 +651,8 @@ pub fn serve_ghost_point(world: &mut World, point: &GhostPoint) -> GhostServed;
 ```
 
 - `seat_closing::whole_app_ending(world)` は、`refusal_all` が在るか、席が 1 つ以上あって全部が止まりかけのとき真。起動の途中（席が 0）は偽。
-- `ghost_seats::front_seat(world)` は、交代モードの表示中の席、無ければ最も先に起きた席。どちらも止まりかけを除く。今の `orderless_target_seat` は変えない。
+- `SteadySeat` は席の entity に付ける印。`ghost_switch_notice::on_notice` の `Steady` の腕で付け、その席でゴーストを起こし直すとき（切り替え・再読み込み）に外す。`BodySystems` の形は変えない。付けたときに `TickWaker` で次の刻みを起こす。
+- `ghost_seats::front_seat(world)` は、交代モードが入なら表示中の席だけ、切なら最も先に起きた席。どちらも止まりかけを除く。交代モードで表示中の席が止まりかけなら `None` を返し、進め役は次のゴーストが表示されるまで待つ。今の `orderless_target_seat` は変えない。
 - `serve_ghost_point` の順:
   1. `Path`: `settle` した値を、動いている席の `ghost_dir` と比べる（大文字と小文字を区別しない）。同じならその席。置き場の外から位置の引数で起こしたゴーストも、ここで見つかる。違えば、親が `ghost_stores()` のどれかと同じときだけ、フォルダ名で並びから探す。利用者ごとの置き場へ写したゴーストも、元の置き場のパスで見つかる。
   2. `Name`: 起動の `--ghost` と同じく `resolve_switch_target(並び, GhostSpec::Name)` で探す。特別な名前は読まない（3.4）。`ghost-uuid` が着地すれば、同じ関数の中で UUID も読まれる。
@@ -729,7 +735,6 @@ impl ProcessHold {
 pub(crate) struct HandoffDesk {
     works: VecDeque<Work>,
     raises: Vec<RaiseWait>,
-    steady_seen: bool,
     next_ticket: u32,
 }
 struct Work { ask: BootAsk, stage: Stage }
@@ -737,7 +742,7 @@ enum Stage { Fresh, Installing { ticket: u32 }, Ghost { call: Option<String> } }
 enum RaiseWait { All { until: Instant }, Folder { folder: String, until: Instant } }
 ```
 
-- 系 `run` は `Input` の段で `dispatch_pointer_events` の後に走る。順は、`sync_door` → 終わりが始まっていれば残りを全部記録して捨てる → 新しい頼みを取り出す → 頼みごとに `raise_all` → 先頭の `Work` を進める → `raises` を見る。1 刻みに進めるのは、待ちに当たるまで。
+- 系 `run` は `Input` の段で `dispatch_pointer_events` と `install::desk::drain` の後に走る（同じ刻みで届いた `OrderEnds` を見るため）。順は、`sync_door` → 終わりが始まっていれば残りを全部記録して捨てる → 新しい頼みを取り出す → 頼みごとに `raise_all` → 先頭の `Work` を進める → `raises` を見る。1 刻みに進めるのは、待ちに当たるまで。
 - **NAR**: 窓口が空いていれば（`install::desk::is_busy` が偽）、全部の NAR を 1 つの `InstallOrder` で出す。`seat` は `front_seat`、`origin` は `Handoff { ticket, delete_source }`。受付に断られたら warn を残してゴーストの段へ進む。
 - **NAR の後**: ゴーストの指定が在ればそれを扱い、`callghost` は使わない。指定が無く `callghost` が在れば、`judge_call_ghost` で最後に入ったゴーストを選び、`startup_call::call_installed(world, front_seat, folder)` で呼ぶ（`OnGhostCalling` なし・もう動いていれば呼ばない）。`boot_target` に渡すのはゴーストの指定の有無だけで、`--random` は数えない。
 - **`Called` の後**: 起こしたゴーストの窓は、裏のプロセスが開くので、ほかのアプリの後ろに出る見込みである（W7）。`RaiseWait::Folder` を積み、その席に見えている窓ができた刻みに 1 回手前へ出す。上限は 60 秒。`Running` は、その場でその席を手前に出す。
@@ -762,7 +767,7 @@ pub(crate) fn ticket_state(world: &mut World, ticket: u32) -> TicketState;
 
 - `worker.rs` は `run_order` の後、出どころが `Handoff` のときだけ、`delete_source` なら `delete_sources(origin, &sources_to_delete(…))` を呼び、`OrderEnds` を送る。ほかの出どころでは何も増えない。`OrderDone` の形も変えない。
 - `ticket_state` は、預かった結果が在る → `Finished`、列か扱っている最中に同じ札が在る → `Waiting`、どちらでもない → `Lost`。スレッドが倒れたとき・席が降りて捨てられたときの両方が、捨てる側に手を入れずに `Lost` になる。
-- `install-package-type` が先に着地していれば、`sources_to_delete` の出どころごとの条件で、`Handoff` を `StartupArgs` と同じ側（全部入ったときだけ消す）に入れる（4.4 の「起動の途中と同じ決まり」）。`ends` を読むのは `judge_call_ghost` と `sources_to_delete` だけなので、`ArchiveEnd::Package` が増えても進め役は変わらない。この spec が先なら、相手の `match` が `Handoff` の腕を求める。
+- `install-package-type` が先に着地していれば、`sources_to_delete` の出どころごとの条件で、`Handoff` を `StartupArgs` と同じ側（全部入ったときだけ消す）に入れる（4.4 の「起動の途中と同じ決まり」）。`ends` を読むのは `judge_call_ghost`・`sources_to_delete` と、記録の語を作る今の `end_word`（`install/startup.rs`・記録 `boot_request_install_done` で使う）だけなので、`ArchiveEnd::Package` が増えても進め役は変わらない。この spec が先なら、相手の `match` が `Handoff` の腕を求める。
 - `decide_call_ghost` は、純粋な `judge_call_ghost(&CallGhostFacts) -> CallGhost` と記録に分ける。起動の途中の道は今の名前と記録のまま。
 
 #### SeatRaise（`seat_raise.rs`）
@@ -847,7 +852,7 @@ pub(crate) fn raise_seat(world: &mut World, seat: GhostSeatId) -> usize;
 
 | 番号 | 測ること | いつ | 仮の答え | 外れたら直す所 | 骨組み |
 |---|---|---|---|---|---|
-| W1 | `crash` の後、次が見張りを取れる | 先 | 取れる（`WAIT_ABANDONED`） | `win32.rs` のミューテックス。置き場の中の鍵ファイルを他者に開かせない形へ替える。`EntryPorts` の裏で済むが、1.7・8.4 の「何も書かない」に例外が要る | 変わらない |
+| W1 | `crash` の後、次が見張りを取れる。その直後にパイプも 2 秒以内に作れる | 先 | 取れる（`WAIT_ABANDONED`） | `win32.rs` のミューテックス。置き場の中の鍵ファイルを他者に開かせない形へ替える。`EntryPorts` の裏で済むが、1.7・8.4 の「何も書かない」に例外が要る | 変わらない |
 | W2 | 短い名前・ジャンクション・`subst`・大文字小文字が同じ名前になる | 先 | なる | `name.rs` の `settle`。在る親のボリュームの番号とファイルの番号で比べる | 変わらない |
 | W3 | 自分の SID だけのパイプに、同じ利用者のプロセスがつながる | 先 | つながる | 記述子の文字列 | 変わらない |
 | W4 | 管理者とふつうの間。管理者が 1 つ目なら、どちらも `ERROR_ACCESS_DENIED`。ふつうが 1 つ目なら通る。`ML` の行を足した記述子で作れる | 先 | そのとおり | `ML` の行と、`Denied` の文。作れなければ `ML` を外し、受け口で相手の権限を見る | 変わらない |
@@ -873,7 +878,7 @@ W10 が外れたときは、実装を止めて開発者に報告する。替え�
 - `policy_tests`: 語 4 通り × 頼みの有無 × `readonly` の全部の組。期限: 答えなしで 10 秒、0〜39 秒の間「終わる途中」が続けば 40 秒、5 秒に最後の答えで 15 秒、35 秒に最後の答えで 40 秒（5.1〜5.7・6.3）。
 - `wire_tests`: 書いて読み戻す（空・名前・パス・NAR 複数・対にならないサロゲート）。頭のバイト列を値で固定する。途中で切れた本文を全部の長さで読み、落ちずに断る。知らない旗・余り・大きすぎる数・上限ちょうどと 1 バイト超え（7.4・7.6）。
 - `inbox_tests`: 同じ番号は 1 件だけ列に入り、どちらも受け取ったと答える。閉じた後は入らない。閉じる前に入った物は `take_all` で出る。`Shut` の後は開かない。2 本のスレッドから足す・閉じるを競わせ、「受け取った」と答えた数と取り出した数が一致する（6.1・6.2・6.8）。
-- `door_tests`（偽の接続）: 5 つの答え。閉じている間は版が違っても `Closing`。長すぎる頼みの本文を読まない。途中で切れる・止まる相手の後に、次の接続を扱う。送り終えて閉じた相手の頼みは列に入らない（6.2・7.4・7.5・7.6）。
+- `door_tests`（偽の接続）: 5 つの答え。閉じている間（`Shut` も）は版が違っても `Closing`。捨てた頼みの送り直しは `Closing`。長すぎる頼みの本文を読まない。途中で切れる・止まる相手の後に、次の接続を扱う。送り終えて閉じた相手の頼みは列に入らない（6.2・7.4・7.5・7.6）。
 - `enter_tests`（偽の口と時計）: 取れた・使えない・開けない・受け取った・終わる途中から空く・答えなしの期限・40 秒の期限・断り・答えを読めず 2 回目で受け取った、の筋書き。`bootunlock` だけの引き渡せない道は自分で起動し、`maybe_accepted` が正しく立つ・下りる。どの筋書きも合計が 40 秒を超えない（1.1・1.6・5.4・6.3・6.4・6.5・7.1）。
 - `ask_tests`: `--ghost` が位置の引数に勝つ・2 つ目の値を使わない・相対パス・UUID の形と `/` で始まる値が `Name` になる・使わない指定の名前（3.1・3.6・3.8・4.1・4.2）。
 - `alert`: 6 つの理由の文と、抑えたときに画面を出さないこと。新しい `alert_boot_unanswered_tests.rs` に置く（6.5）。
@@ -881,11 +886,11 @@ W10 が外れたときは、実装を止めて開発者に報告する。替え�
 
 ### Integration Tests
 - `win32_tests`: 1 つのプロセスの中の 2 本のスレッドで、`target\` の下の置き場の名前を使い、取る・取れない・放すと取れる・受け口との 1 往復・受け口を止めると 1 秒以内に終わる・放した直後に作り直せる（1.1・7.2・7.5）。
-- `areka-session` の `boot_handoff_tests`: 並びのゴースト・動いているゴースト・置き場の外の動いているゴースト・写したゴーストの元のパス・交代モードで隠れた席・止まりかけの席・見つからない名前・`random` という名前（3.2〜3.7）。`request_close` が最後の席を受け付けた呼び出しから戻った時点で、箱が閉じている。2 体のうち 1 体の終了では閉じない。`request_close_all`・`quit_app`・`begin_app_ending` も同じ（6.2）。
-- `desk_tests`: 起動の前に届いた 2 件が届いた順に進む。定常の前は呼ばない。頼みの無い引き渡しで kanade へ何も届かない（2.5・6.1）。終わりが始まると残りを中身つきで記録する。片付けの登記から、OS のセッションの終了でも同じ記録が出る（6.8）。
+- `areka-session` の `boot_handoff_tests`: 並びのゴースト・動いているゴースト・置き場の外の動いているゴースト・写したゴーストの元のパス・交代モードで隠れた席・表示中の席が止まりかけのときは隠れた席を選ばない・止まりかけの席・見つからない名前・`random` という名前（3.2〜3.7）。`request_close` が最後の席を受け付けた呼び出しから戻った時点で、箱が閉じている。2 体のうち 1 体の終了では閉じない。1 体が別れの間にもう 1 体が `\-` で止まると閉じる。`request_close_all`・`quit_app`・`begin_app_ending` も同じ（6.2）。
+- `desk_tests`: 起動の前に届いた 2 件が届いた順に進む。定常の前は呼ばない。2 体目だけが先に定常に入っても呼ばず、先頭の席が入ってから呼ぶ。頼みの無い引き渡しで kanade へ何も届かない（2.5・6.1）。終わりが始まると残りを中身つきで記録する。片付けの登記から、OS のセッションの終了でも同じ記録が出る（6.8）。
 - `desk_install_tests`: NAR の後にゴースト。`callghost` とゴーストの指定が一緒なら使わない。`deletesource` で入った物だけが消える。スレッドが倒れても次の頼みへ進む。前の頼みの NAR が終わらなくても、次の頼みで窓が手前に出る（2.1・4.3〜4.7）。`bootghost` つきの書庫のテストは、`install-package-type` の後に着地したときだけ足す（4.9）。
 - `seat_raise_tests`: 2 体の窓を互い違いに重ね、`raise_all` が指令を 1 つだけ積む。名指しは 2 つ目の指令になる。`WindowHidden` の窓を含まない（2.1〜2.3・3.3）。
-- `hold_tests`: 放す順（MCP → 受け口 → ミューテックス）・2 回目は何もしない・残った頼みの記録（6.6〜6.8）。`keep_until_exit` の後は、同じ名前を取れない。
+- `hold_tests`: 放す順（MCP → 受け口 → ミューテックス）・2 回目は何もしない・残った頼みの記録（6.6〜6.8）。`keep_until_exit` の後は、同じ名前を取れない。降ろし中の席を打ち切ったときも `keep_until_exit` へ進む。
 - `StartupInstall`: `handed_over` の後に落としても warn が 0 件。引き渡せなかったときは今の warn が 1 件（4.1・8.2）。
 - `boot_guard_body_tests`: `main.rs` の本文で、早い戻り → `engage` → （在れば `check_user_root`）→ `boot_handoff::enter` → `log_file::start` → `resolve_boot` の順と、それぞれ 1 回だけの呼び出し。告知を出す 4 か所と `ReactorDesk` を止める所の前に `let_go` が在ること（1.7・1.8・6.7）。
 - `exit_wait_tests` に、書き終えたら真・待ちきれなければ偽を足す（6.6）。
