@@ -105,7 +105,7 @@ brief と正典だけでは決まらない所である。右の列の仮の決�
   - `OnNotifySelfInfo`・`OnNotifyShellInfo` など、areka がまだ送っていないほかの情報の通知。
   - 着せ替えの状態を読むプロパティ。
 - **Adjacent expectations**:
-  - `composite-shell`: 合成シェルで一覧に載せる範囲と、同じ名前のまとめ方は、向こうの要件 9 が決める。本書はそれに従う。向こうの設計が先に `main` へ入っているので、一覧の並びも向こうの決め（シェルに書かれた順）に合わせる。
+  - `composite-shell`: 合成シェルで一覧に載せる範囲と、同じ名前のまとめ方は、向こうの要件 9 が決める。本書はそれに従う。向こうの設計が先に `main` へ入っているので、一覧の並びも向こうの決め（シェルに書かれた順）に合わせる。向こうの一覧の型にはサムネイルが無く、`mustselect` と `multiple` を両方書いたカテゴリも表せないので、後から実装する側が欄を足す。
   - `popup-menu-shell-look`: メニューで着せ替えを選んだときに、要件 7 の受け口を使う。
   - `actor-enter`: 登場と退場による着せ替えの入れ替えでは、2 つのイベントを送らない（向こうの決まり 8）。
   - `shiori-capability-notify`: 起動の `capability` の位置は変えない。
@@ -137,7 +137,7 @@ brief と正典だけでは決まらない所である。右の列の仮の決�
 4. The areka shall 変わった項目を、今の状態に最後に変わった順に並べる。1 つの命令で脱いだ項目と着た項目があれば、脱いだ項目を先にする。【仮 M2】
 5. While スコープのサーフェスが隠れているか、まだ一度も出ていない, when そのスコープの着せ替えの状態が変わった, the areka shall 出ているときと同じに数える。
 6. When `\![bind,…]` と `\![bind-noevent,…]` が同じ項目を変えた, the areka shall `\![bind-noevent,…]` を当てた後の状態を、その項目のもう知らせた状態として扱う。【仮 M3】
-7. The areka shall 変わった項目を、着せ替えの一覧（要件 4）に載る項目に限る。
+7. The areka shall 変わった項目を、送る時点の着せ替えの一覧（要件 4）に載る項目に限る。
 
 ### Requirement 3: まとめ方と送る時機
 **Objective:** As a ゴーストの作者, I want 台本が終わってからまとめて届くこと, so that 流れている台詞が、着せ替えへの返事で途切れない
@@ -158,7 +158,7 @@ brief と正典だけでは決まらない所である。右の列の仮の決�
 2. The areka shall 1 つの Reference に、スコープの番号・カテゴリ名・パーツ名・オプション・着ているか（`1` か `0`）・サムネイルの道を、この順にバイト値 1 で区切って入れる。値の無い欄も空のまま残し、区切りを省かない。【仮 M7】
 3. The areka shall 項目を、スコープの番号の小さい順、同じスコープではシェルの `descript.txt` に書かれた順に並べる。【仮 M7】
 4. The areka shall オプションに、そのカテゴリに書かれた `mustselect`・`multiple` を入れ、両方あれば `mustselect,multiple` とし、どちらも無ければ空にする。【仮 M7】
-5. The areka shall サムネイルの道に、シェルのフォルダの中のそのファイルのフルパスを入れ、シェルがサムネイルを書いていなければ空にする。ファイルが在るかは確かめない。【仮 M7】
+5. The areka shall サムネイルの道に、その着せ替えを定義したシェルのフォルダの中のそのファイルのフルパスを入れ、シェルがサムネイルを書いていなければ空にする。ファイルが在るかは確かめない。【仮 M7】
 6. The areka shall カテゴリ名とパーツ名の付いていない定義を載せない。同じスコープに同じカテゴリ名とパーツ名の定義が複数あれば、`\![bind,…]` が操作する 1 つだけを載せる。【仮 M7】
 7. If 今のシェルに着せ替えの項目が 1 つも無い, the areka shall 要件 5 の時に、Reference の無い `OnNotifyDressupInfo` を送る。【仮 M7】
 8. The areka shall 着ているかの値に、送る時点の状態を入れる。`\![bind-noevent,…]` による変化も含める。
@@ -174,8 +174,9 @@ brief と正典だけでは決まらない所である。右の列の仮の決�
 4. When ゴーストか SHIORI の読み直しで SHIORI が読み込み直された, the areka shall `OnNotifyDressupInfo` を [NOTIFY] で 1 回送る。着ているかの値は、持ち越した着せ替えを戻した後の状態とする。【仮 M8】
 5. When シェルの切り替えかシェルの読み直しが成功した, the areka shall 新しい一覧を `OnNotifyDressupInfo` の [NOTIFY] で 1 回送る。切り替えでは `OnShellChanged` より前に送る。【仮 M8】
 6. When 要件 5.3〜5.5 で送る, the areka shall `OnDressupChanged` を送らない。
-7. If シェルの切り替えかシェルの読み直しが失敗し、元のシェルのままである, the areka shall `OnNotifyDressupInfo` を送らない。
+7. If シェルの切り替えかシェルの読み直しが失敗した, the areka shall `OnNotifyDressupInfo` を送らない。
 8. When 起動の `OnNotifyDressupInfo` を足した, the areka shall 起動のほかのイベントの互いの順と中身を変えない。
+9. If 起動のときにシェルの定義を読めていない, the areka shall `OnNotifyDressupInfo` を送らず、理由を記録に残す（着せ替えが 1 つも無いシェルの要件 4.7 とは分ける）。
 
 ### Requirement 6: 知らせない着せ替え
 **Objective:** As a ゴーストの作者, I want 静かに着替えさせる書き方が本当に静かであること, so that 自分の辞書が起こした着替えに、辞書が反応しないで済む
@@ -205,7 +206,7 @@ brief と正典だけでは決まらない所である。右の列の仮の決�
 3. If SHIORI が台本を返さなかった, the areka shall 台詞・表情・着せ替えを変えない。
 4. If [NOTIFY] で送ったものに台本が返った, the areka shall その台本を再生しない。
 5. When 返事の台本の `\![bind,…]` で着せ替えがまた変わった, the areka shall ふだんの台本と同じに、その台本の後で次の知らせの組を送る。【仮 M10】
-6. If 知らせの組の途中で `OnDressupChanged` がエラーか期限切れになり、SHIORI へまだ送れる, the areka shall 失敗を記録に残し、残りの `OnDressupChanged` と `OnNotifyDressupInfo` を送る。
+6. If 知らせの組の途中の `OnDressupChanged` に SHIORI がエラーの応答を返した, the areka shall 記録に残し、残りの `OnDressupChanged` と `OnNotifyDressupInfo` を送る。期限切れと通信の失敗は、ほかのイベントと同じ決まりで扱う。
 7. If 終了の途中・送り口が無いなどの理由で 2 つのイベントを送れなかった, the areka shall イベントの名前と理由を記録に残し、メッセージボックスを出さない。
 8. When 要件 1.5 で `OnDressupChanged` を省いた, the areka shall 変わった項目の数と、省いたことを記録に残す。
 9. When 2 つのイベントを送る, the areka shall ほかのイベントと同じ送出の記録を残す。
