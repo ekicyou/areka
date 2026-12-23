@@ -277,3 +277,40 @@ R4 なら、`EventId` の 2 つの `match` は今の `Sstp` の腕に `|` でつ
 - **Research Needed**: YAYA の検体 `konnoyayame` の辞書はこの環境に無く、要件の行の番号（`shiori3.dic` 453〜471・1180〜1187 行）は確かめていない。
 - **Research Needed**: `shiori-capability-notify` と本 spec のどちらを先に実装するか。後の方が、頭だけで比べる行の仕組みを作る。
 - **Windows で確かめること**: 7.1 の「直さずに済む見込み」と、確保を数えるテスト（`alloc_talk_*`）が E1 で変わらないこと。
+
+## 12. 設計の段の調べと決め（2026-12-23）
+
+### 12.1 したこと
+
+- 種類: 今ある仕組みへの追加（軽い調べ）。コードを読み直し、`actor.rs` の写しに変更を入れて `rustfmt` で行数だけを測った。ビルドとテストは走らせていない。
+- 使ったスキルと使い方: `japanese-writing`（文書の文体）・`pasta-lua-coding`（検体の台本のモジュール名・起動の順）。
+- 読んだ外の資料（MCP `ukadoc`・同日）: `pasta:lua/shiori-events:res`・`:reg`・`pasta:internals/shiori:処理とデータの流れ`・`yaya:system/yaya-shiori3-dic`。
+
+### 12.2 前の章の直し
+
+- **4.3 の推し（R4）は採らない**。前の章が挙げていない案が 1 つ在った。`ShioriProbe` は、SHIORI の回り役が返事より先に書き、kanade の殻が返事の後に読む置き場として、もう使われている（手伝いの死の旗）。本番のつなぎも済んでいる（`crates/areka-ghost/src/runtime.rs` 747・783 行）。ここに事実の置き場を足せば、`EventId` は純粋な値のままで、`ShioriOutcome` と `ShioriMsg` も変わらない。これを R8 とする。
+- R8 も含めて、要件 7.3 を守れる案は 3 つある（R4・R5・R8）。R5（`ShioriOutcome` に種類を足す）は `raise_event` のテストには当たらないが、本番の 4 つの `match` と `real_tests.rs` に、来ないはずの腕が要る。
+- 6 章の「減らし方 1」（2 つの腕を移す）は採らない。腕の分け方を保って移すと、行はほとんど減らない。代わりに、`round_trip_folding` の中のエラー応答の写しを、印の型 `Folded` が在る `actor_sstp.rs` へ移す。新しい腕を足した後で 988 → 972 行になる（写しで測った）。
+- 7.1 の「`ParsedResponse` を値で組む 12 か所」は正しい（`client_tests.rs` 10・`shiori3_tests.rs` 1・`shiori4_tests.rs` 1）。
+- `handle_call` を直に呼ぶテストは無いので、引数を足せる。
+- `areka` のクレートは `serde_json` に依存していない。JSON の行は `areka-mcp` の側で組む（先例は `check_script::render`）。
+
+### 12.3 まとめ方（設計の 3 つの見方）
+
+- **一般化**: 「頭・組・分け方」を 1 つの型 `PassThru` に持たせた。`X-SSTP-PassThru-*` は頭を替えるだけで通る。実装は MCP の経路だけにし、SSTP の頭はテストで確かめる。
+- **作るか使うか**: 新しい依存は要らない。受け付け・再生・翻訳・待ち・宛先の解き方は、今の `raise_event` の部品を使う。
+- **簡単にする**: 負の状態・ふつうのエラー・成功を、`Answered { status, headers, is_error }` の 1 つにまとめた。答えの文も同じ式で出る。`passthru` の型の検査は `check.rs` の一般の規則に足し、ツールごとの検査を作らない。
+
+### 12.4 検体の選び方
+
+| 候補 | 要求の見出しを読む | 204 に見出しを足す | 判断 |
+|---|---|---|---|
+| pasta（emo2） | 文書に在る（`act.req.dic`） | 文書に在る（`RES.no_content(dic)`） | **採る**。書庫 `vendors/sample_ghost/emo2.nar` がリポジトリに在り、作者は開発者。`scripts/main.lua` を持たないので足しても上書きにならない（書庫を開いて確かめた） |
+| YAYA（紺野ややめ） | システム辞書にだけ在る | 文書は任意の見出しを足せると書くが、204 のときは書いていない | 予備 |
+| 里々 | 文書に在る | 不明 | 採らない |
+| 華和梨 | 文書に在る | 不明 | 採らない |
+
+### 12.5 残る危なさ
+
+- 置き場のつなぎ忘れはコンパイルで分からない。`areka-ghost` のつなぎのテストで見つける。
+- Windows で確かめていない事は、設計の「測る値と仮の答え」に書いた。
