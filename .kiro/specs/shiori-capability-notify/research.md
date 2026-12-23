@@ -281,3 +281,43 @@ GET だけを比べるもの（`actor_resources_boot_tests`・`translate_test`�
 - 11 章の 2: `OnInitialize` の直後に送る。`basewareversion` は動かさない。
 - 11 章の 3: SHIORI4 の相手へも同じ中身を送る。
 - 11 章の 4: 正典が「SSP拡張」と記す見出しだけを載せる。SSP の中身は実装の最初に測る。
+
+## 15. 設計の記録（2026-12-23・作業木 `a0364bf`）
+
+### 15.1 調べ方
+
+- 種類: 今の仕組みの拡張なので、軽い調査で足りる。外の技術の調べは無い。
+- 使ったスキル: `kiro-spec-design`（境界を先に決める・設計の関門）、`japanese-writing`（文の書き方）。
+- 2〜6 章のうち、設計が頼る事実をコードで読み直した。areka も SSP も動かしていない。
+
+### 15.2 読み直して分かったこと
+
+- 2.2・2.3・2.4・2.5 章の記述は今のコードと合う。`events.rs` は 1,000 行のままである。
+- 応答の見出しの名前を `eq_ignore_ascii_case("…")` で書く所は、`shiori3.rs` の 4 か所だけ。`shiori4.rs` は `read_header_fields` を呼ぶ。`Value` だけは引数 `value_header` で渡る。R2 の検査はこの形に合わせ、名前でない引数が 1 か所だけであることも数える。
+- `OnHostComplete` の追加の見出しは `schedule/host_complete.rs` の `complete_call` だけが作り、`host_complete_tests.rs` が既に中身を取り出している。X1 のテストはここに足す。
+- `with_boot_default_positions` を `["GET username"]` だけで呼ぶ所が `ghost_switch_reload_tests.rs` に 2 か所在る。`GET username` の直前に差し込む形なら、どちらも壊れない（GET だけを調べているため）。
+- `translate_tests.rs` の `reply_whose_batch_sends_the_next_get_notes_that_get` は、`OnInitialize` の応答がすぐ GET を出すことを前提にしている。応答を 1 つ足すだけでなく、間の NOTIFY では控えが無いことも書き直す。
+- 今の areka は台本の `\![notify,ID,…]` を NOTIFY で送る（`schedule/script_raise.rs`）。里々の動きは、この spec のコードを書く前に確かめられる。
+- SSP の記録は、SHIORI/3.0 のゴースト `emily4` の `ssp_shiori_log.txt` で取れる（`completed/ghost-call/research.md` 9 章の測り方）。
+
+### 15.3 まとめ直し（synthesis）
+
+- **一般化**: 「載せる見出し」「載せない見出し」「突き合わせの基準」は、1 つの表の見方の違いである。表 1 つに `announced` の印を付けて済ませる。
+- **作るか、在るものを使うか**: 起動の相・`awaits_reply`・`pending_close`・`shiori_request`・`shiori2_event_not_sent` は在るものを使う。新しく作るのは表と組み立ての関数 1 つだけ。
+- **減らしたもの**: 前方一致の行（今は使う見出しが無い）、版ごとの中身の分岐（3.0 と SHIORI4 で差が無い）、`capability` 専用のログ（送出の記録が在る）。
+
+### 15.4 決め
+
+| 決め | 選んだもの | 理由 |
+|---|---|---|
+| 送出の作り | 案 C | 5.1 章のとおり |
+| `baseware_version` の移し方 | `events_baseware.rs` へ移し、`events.rs` から再び公開する | 呼び手と既存のテストの `events::baseware_version` を直さずに済む。`events_close_all.rs` は `lib.rs` から直に公開しているので、その点だけ手本と違う |
+| 読む側の突き合わせ | R2＋R3 | 本番の読み手に触らない。欄も足さず比べ方も変えた読み方は見つけられない |
+| `extra` の突き合わせ | X1 に、`EventId` の全種類の `match` を足す | `extra_headers` は `_ => &[]` で受けるので、別の種類が見出しを運び始めても `OnHostComplete` だけのテストでは気づけない |
+| 表の対象 | 3.0 と SHIORI4 | 2.x の相手へは `capability` を送らない（仮定） |
+
+### 15.5 リスク
+
+- SSP の中身が仮の答えと違う → 直す所を、表と期待値のテスト 1 つに限った。
+- `awaits_reply` の足し忘れ → `failure_test.rs` の期限切れのテストで見つける。
+- 直すテストの見落とし → Windows で動かしていないので残る。実装のときに、触ったクレートのテストで見つかる。
