@@ -28,6 +28,8 @@ areka_fmo_head_00004468_000f0dea.ghostpath␁D:\areka\ghost\claudia\
 - **窓の番号**: ウインドウハンドル（HWND）の値。
 - **起きているゴースト**・**隠れているゴースト**・**本体側名**・**ゴースト名**: `.kiro/specs/ghost-communicate/requirements.md` の「この文書で使う語」と同じ。
 - **相方側**: スコープ 1（`\1`）。
+- **消えている**: 台本の `\s[-1]` などで、そのスコープのサーフェスが出ていないこと。交代モードで隠れているゴーストは、サーフェスを持ったまま窓だけが隠れているので、ここには入らない。
+- **`hwnd` を伝え終える**: 今読み込んでいる SHIORI が、通知 `hwnd` を受け取って答えを返すこと。
 
 ### 正典（2026-12-23 に ukadoc と SSP ヘルプを引いた）
 
@@ -75,11 +77,13 @@ areka_fmo_head_00004468_000f0dea.ghostpath␁D:\areka\ghost\claudia\
 | 案 5 | 正典 7 の `ssp` と `sakura` は作らない | どちらも別のベースウェアの名前で、持つと SSP だと名乗ることになる。SSP の二重起動の確かめに当たるおそれもある。N63 で「見せかけを持たない」と決めた | Out of scope |
 | 案 6 | `path` と `ghostpath` に、SSP と同じくフルパスを載せる | 読めるのは同じ PC の同じログオンの画面のアプリである。検体の辞書と外のアプリが読む値でもある | 2.2 |
 | 案 7 | `hwnd` は、SHIORI を読み込むたびに窓ができた後で 1 度と、窓の番号の組が変わるたびに送る。無い窓は 0 にする | SSP の記録と、検体の辞書の読み方に合う | 5 |
-| 案 8 | 正典 5 の 11 のキーを全部書く。相方側の無いゴースト・隠れている側・本体側名の無いゴーストの値は、要件 2 の表のとおりにする | 外のアプリがどのキーを読むか分からない | 2 |
-| 案 9 | 組は、本体側の窓ができてから、ゴーストが終わるまで載せる。隠れているゴーストと、起動の台詞の途中のゴーストも載せる | `otherghostname` の顔ぶれと食い違わせない | 1.2〜1.6 |
+| 案 8 | 正典 5 の 11 のキーを全部書く。相方側の無いゴーストと消えている側の値は、要件 2 の表のとおりにする | 外のアプリがどのキーを読むか分からない | 2 |
+| 案 9 | 組は、本体側の窓ができて `hwnd` を伝え終えてから、ゴーストが終わるまで載せる。隠れているゴーストと、起動の台詞の途中のゴーストも載せる。本体側名の無いゴーストは、`otherghostname` と同じく載せない | 先に載せると、検体の辞書が自分入りの一覧を覚える。名前の空いた組を載せると、辞書が空の名前を相手に選びうる | 1.2〜1.6・5.4 |
 | 案 10 | 入りきらないゴーストは、組を丸ごと書かない。2 つの FMO は別々に数える | 正典 3 | 4.1・4.2 |
 | 案 11 | 今の中身が正典の形として読めないときは、書かずに記録する | 相手の一覧を消すおそれがある | 3.6 |
 | 案 12 | 「FMOの整理／更新」のメニュー項目は作らない。残った組の片付けは自動で行う。`updatefmobutton.caption` の台帳には、項目が無い理由を書く | この項目で利用者がすることを、areka が自分で済ませる | 3.5・Out of scope |
+| 案 13 | 自分の組をよそに消されたときは、書き戻す。いつ気づくか（次に書く時か、数秒おきの読み直しか）は、測りの 2 で決める | FMO が消されても OS は知らせない。SSP がよその組を残すなら、読み直しは要らない | 3.7 |
+| 案 14 | `hwnd` は、起動の台本を求めるイベントの後に届く | 窓は起動の途中か後にできる。SSP は起動の通知の並びの中で送るので、この差を `doc/COMPAT_ARCHITECTURE.md` に書く | 5.1・5.5 |
 
 ### 確かめていない事
 
@@ -92,8 +96,11 @@ areka_fmo_head_00004468_000f0dea.ghostpath␁D:\areka\ghost\claudia\
 5. SSP がサーフェスの番号を書き直す時点。
 6. YAYA の `READFMO` が、areka の書いた FMO を helper（32bit）のプロセスから読めるか。
 7. SSP を管理者として動かしたとき、ふつうの権限の areka が FMO を開けるか。
+8. SSP が FMO の有無を二重起動の判定に使い、areka が動いている間に起動できなくならないか。
+9. 後から起きた SSP が、在る FMO の中身を空に戻すか。
+10. YAYA が自分の窓へ Direct SSTP を送ったときの待つ長さと、答えない窓だったときの値。
 
-2 で SSP がよその組を消すと分かったときは、分け合う方法が変わるので、開発者に報告してから進める。
+2・8・9 で、SSP と areka が同じ FMO を分け合えないと分かったときは、方法が変わるので、開発者に報告してから進める。
 
 ## Boundary Context
 
@@ -131,12 +138,13 @@ areka_fmo_head_00004468_000f0dea.ghostpath␁D:\areka\ghost\claudia\
 
 #### Acceptance Criteria
 1. While areka がゴーストを出して動いている, the areka shall 正典の形の FMO を `Sakura` と `SakuraUnicode` の 2 つの名前で持つ。
-2. When ゴーストの本体側の窓ができる, the areka shall そのゴーストの組を 2 つの FMO に足す。
-3. While ゴーストが起きていて本体側の窓が在る, the areka shall 起動の台詞の途中でも、交代モードや台本で隠れていても、そのゴーストの組を載せておく。
+2. When ゴーストの本体側の窓ができ、`hwnd` を伝え終える, the areka shall そのゴーストの組を 2 つの FMO に足す。
+3. While ゴーストが起きていて、`hwnd` を伝え終えている, the areka shall 起動の台詞の途中でも、交代モードや台本で隠れていても、そのゴーストの組を載せておく。
 4. When ゴーストが 1 体だけ終わる, the areka shall そのゴーストの組を 2 つの FMO から消し、ほかのゴーストの組を残す。
 5. When ゴーストが別のゴーストに切り替わる, the areka shall 前のゴーストの組を消し、新しいゴーストの組を足す。
-6. The areka shall FMO に載せるゴーストを、`otherghostname` で知らせる顔ぶれと食い違わせない。ただし、本体側の窓ができる前のゴーストと、本体側名の無いゴーストは除く。
-7. When areka がふつうに終わるか、「すべて終了」か、OS のセッションの終了で終わる, the areka shall 自分の組をすべて消す。
+6. The areka shall FMO に載せるゴーストを、`otherghostname` で知らせる顔ぶれと食い違わせない。本体側名の無いゴーストは、どちらにも載せない。ただし、`hwnd` を伝え終える前のゴーストは、FMO には載せない。
+7. When areka がふつうに終わるか、「すべて終了」か、OS のセッションの終了で終わる, the areka shall 自分の組をすべて消す。決めた時間のうちに消せなければ、記録して終わる。
+8. When `--option readonly` で起動する, the areka shall ふつうの起動と同じに FMO を書く。`--help` と `--offline-dump` では FMO を作らない。
 
 ### Requirement 2: 1 組の中身
 **Objective:** As a FMO を読むアプリや辞書の作者, I want SSP と同じキーと書き方で読みたい, so that SSP のために書いた読み方がそのまま使える
@@ -150,7 +158,7 @@ areka_fmo_head_00004468_000f0dea.ghostpath␁D:\areka\ghost\claudia\
    | `path` | areka の実行ファイルが在るフォルダのフルパス（末尾は `\`） | — |
    | `hwnd`・`kerohwnd` | 本体側・相方側のキャラクターの窓の番号（10 進） | `kerohwnd` は 0 |
    | `name`・`keroname` | descript の `sakura.name`・`kero.name` | 空 |
-   | `sakura.surface`・`kero.surface` | 今出ているサーフェスの番号（10 進） | -1（隠れている・まだ出していない・スコープが無い） |
+   | `sakura.surface`・`kero.surface` | 今出ているサーフェスの番号（10 進） | -1（消えている・まだ出していない・スコープが無い）。交代モードで隠れているゴーストは、持っている番号を書く |
    | `hwndlist` | 今ある全スコープのキャラクターとバルーンの窓の番号（`,` 区切り） | — |
    | `ghostpath` | ゴーストのフォルダのフルパス（末尾は `\`） | — |
    | `fullname` | descript の `name` | 空 |
@@ -167,11 +175,11 @@ areka_fmo_head_00004468_000f0dea.ghostpath␁D:\areka\ghost\claudia\
 #### Acceptance Criteria
 1. When areka が FMO を書く, the areka shall 書く前に排他の鍵（FMO の名前に `FMO` を付けた名前）の所有権を取り、書き終えたら放す。
 2. When 同じ名前の FMO によその組が在る, the areka shall その組の内容と並びを変えずに残し、自分の組だけを入れ替える。
-3. If 排他の鍵を決めた時間のうちに取れない, then the areka shall その回は書かず、記録を残し、後でもう一度書く。
+3. If 排他の鍵を決めた時間のうちに取れない, then the areka shall その回は書かず、記録を残し、後でもう一度書く。持ち主が放さずに終わった鍵は、取れたとみなす。
 4. While FMO の書き込みか、排他の鍵の待ちが続いている, the areka shall ゴーストの描画・入力・台詞を止めない。
 5. When areka が FMO を書く時に、もう動いていない areka が残した組が在る, the areka shall その組を消す。
-6. If 今の中身が正典の形として読めない（大きさの欄が違う・終端が無い）, then the areka shall 中身を変えず、記録を残す（案 11）。
-7. When SSP を先に、または後に起こし、どちらかを先に終える, the areka shall 残った側のゴーストの組が FMO に在る状態を保つ。
+6. If 今の中身が正典の形として読めない（大きさの欄が違う・終端が無い）, then the areka shall 中身を変えず、記録を残し、次に書く時にもう一度確かめる（案 11）。まだ何も書かれていない（全部 0 の）FMO は、空の一覧とみなして書く。
+7. When SSP を先に、または後に起こし、どちらかを先に終える, the areka shall SSP の組を消さず、自分の組が消えていれば書き戻す（案 13）。
 
 ### Requirement 4: 入りきらないとき・使えないとき
 **Objective:** As a areka の利用者, I want FMO の都合でゴーストが止まらないでほしい, so that FMO を使わないゴーストの動きが今と変わらない
@@ -187,9 +195,9 @@ areka_fmo_head_00004468_000f0dea.ghostpath␁D:\areka\ghost\claudia\
 
 #### Acceptance Criteria
 1. When SHIORI が読み込まれ、ゴーストの窓ができている, the areka shall [NOTIFY] `hwnd` を 1 度送る。SHIORI だけを読み直したときも、同じ番号をもう一度送る。
-2. When スコープの増減・シェルの切り替えなどで、窓の番号の組が変わる, the areka shall 新しい組で `hwnd` を送る。
+2. When スコープの増減（シェルの切り替えで増減する場合を含む）などで、窓の番号の組が変わる, the areka shall 新しい組で `hwnd` を送る。
 3. The areka shall Reference0 にキャラクターの窓、Reference1 にバルーンの窓の番号を、スコープ 0 から順に 10 進で、バイト値 1 で区切って書き、窓の無いスコープを 0 とする。
-4. When 窓の番号が新しくできるか変わる, the areka shall その番号の組を FMO に書く前に、そのゴーストへの `hwnd` を出す。
+4. When 窓の番号が新しくできるか変わるか、SHIORI が読み直される, the areka shall そのゴーストの組を、`hwnd` を伝え終えてから、前と違う中身で FMO に書く。SHIORI を読み直す間は組を外しておく。
 5. While ゴーストが通知を受けられない（起動・切り替え・終了の途中）, the areka shall 最新の番号だけを覚え、受けられるようになったときに 1 度送る。受けられないまま終わるときは送らない。
 6. The areka shall `hwnd` への応答の台本を再生しない。
 7. The areka shall `hwnd` を、隠れているゴーストと SHIORI/2.x のゴーストにも送る。
@@ -201,7 +209,7 @@ areka_fmo_head_00004468_000f0dea.ghostpath␁D:\areka\ghost\claudia\
 #### Acceptance Criteria
 1. When `--fmo-name <名前>` か短い形 `/f <名前>` を付けて起動する, the areka shall `Sakura` の代わりに指定の名前、`SakuraUnicode` の代わりに指定の名前へ `Unicode` を付けた名前で FMO を持ち、もとの 2 つの名前の FMO には書かない（UTF-8 の側の名前は確かめていない事 4）。
 2. When `--fmo-name` が使われる, the areka shall 排他の鍵の名前も指定の名前から作る。
-3. If 値が空か、FMO の名前として使えない, then the areka shall 指定を無視して記録し、もとの名前で動く。
+3. If 値が空か、`\` を含むか、長すぎて名前にできない, then the areka shall 指定を無視して記録し、もとの名前で動く。形は正しいが OS が断った名前のときは、もとの名前へ戻さず、要件 4.3 のとおりにする。
 4. The areka shall `--fmo-name` を、対応しない起動オプションの記録から外す。
 
 ### Requirement 7: 記録
@@ -217,10 +225,10 @@ areka_fmo_head_00004468_000f0dea.ghostpath␁D:\areka\ghost\claudia\
 **Objective:** As a areka の開発者, I want 測った結果と決定論のテストで動きを確かめたい, so that SSP が無くても壊れたことに気づける
 
 #### Acceptance Criteria
-1. The areka shall 組の書き方・よその組を残す入れ替え・大きさの上限・読めない中身・識別 ID・置き換える文字を、共有メモリを使わない決定論のテストで確かめる。
-2. The areka shall `hwnd` を送る時点と順（要件 5.1〜5.5）を、偽の SHIORI の決定論のテストで確かめる。
-3. When 実装を始める, the 開発者 shall 「確かめていない事」の 1〜7 を実機で測って `research.md` に書き、仮の答えと違えば要件と設計を先に直す。
+1. The areka shall 組の書き方・よその組を残す入れ替え・大きさの上限・読めない中身・識別 ID・置き換える文字を、共有メモリを使わない決定論のテストで確かめる。排他の鍵が取れない・片方の FMO だけが使えない・残った組を片付ける場合は、OS の代わりの部品を使って確かめる。
+2. The areka shall `hwnd` を送る時点と順（要件 5.1〜5.5。SHIORI だけの読み直しで、`hwnd` の答えの前に組が載らないことを含む）を、偽の SHIORI の決定論のテストで確かめる。
+3. When 実装を始める, the 開発者 shall 「確かめていない事」の 1〜10 を実機で測って `research.md` に書き、仮の答えと違えば要件と設計を先に直す。
 4. When 実装が済む, the 開発者 shall クローディアともう 1 体を areka に出し、クローディアのメニューの「他のゴーストと話す」から会話が往復することを実機で確かめる。
 5. When 実装が済む, the 開発者 shall SSP と areka を両方の順で起こし、両方の順で終え、どの時点でも残った側の組が在ることを実機で確かめる。
-6. Where 本物の areka を起こす自動テストを足す, the テスト shall `--fmo-name` で別の名前を使い、利用者の FMO に書かない。
+6. When 本物の areka を起こす自動テストか計測の道具（今在るものを含む）が走る, the テスト shall `--fmo-name` で別の名前を使い、利用者の FMO に書かない。
 7. When 実装が済む, the 開発者 shall 網羅台帳の `spec_fmo_mutex` の 6 行・`hwnd`・`updatefmobutton.caption` と、`doc/COMPAT_ARCHITECTURE.md`・`dist/README.txt`・`doc/settings-map.md` を直す。
