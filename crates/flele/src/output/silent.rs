@@ -253,6 +253,10 @@ impl Output for SilentOutput {
     }
 
     fn resume(&mut self) -> Result<(), OutputError> {
+        #[cfg(test)]
+        if self.probe.lock().unwrap().resume_fails {
+            return Err(OutputError::new(E_INVALIDARG, "could not resume"));
+        }
         self.suspended = false;
         #[cfg(test)]
         self.record(Op::Resume);
@@ -306,6 +310,8 @@ pub(crate) struct Probe {
     pub samples: BTreeMap<VoiceId, Vec<f32>>,
     /// ブロックの終わりの合図を、voice ごとに 1 つ遅らせて返す。戻すと、次の `advance` が残りを返す。
     pub delay_ends: bool,
+    /// `resume` を失敗させる。
+    pub resume_fails: bool,
     held: Vec<OutputEvent>,
 }
 

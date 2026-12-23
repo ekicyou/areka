@@ -69,7 +69,7 @@ fn stopping_reaches_silence_in_three_steps_before_the_voice_is_destroyed() {
     let acts = follow(&mut rig, voice, seen, 500);
     let expected = [(5, Gain(67)), (10, Gain(33)), (20, Gain(0)), (40, Destroy)];
     assert_eq!(acts, expected);
-    assert_eq!(rig.core.next_deadline(), None);
+    assert_eq!(rig.core.next_deadline(), suspension(at(5)));
     assert_eq!(rig.notices(), []);
 }
 
@@ -100,7 +100,7 @@ fn a_voice_is_released_after_60_ms_when_no_tick_comes() {
         let last = if pause { Stop } else { Destroy };
         let acts = follow(&mut rig, voice, seen, 100);
         assert_eq!(acts, [(5, Gain(67)), (65, last)]);
-        assert_eq!(rig.core.next_deadline(), None);
+        assert_eq!(rig.core.next_deadline(), suspension(at(5)));
 
         // 絞り切れずに止めた voice も、再開は 0 から上げる。
         if pause {
@@ -165,7 +165,7 @@ fn pausing_tapers_and_resuming_goes_on_from_there() {
     let acts = follow(&mut rig, voice, seen, 1_000);
     let expected = [(5, Gain(67)), (10, Gain(33)), (20, Gain(0)), (40, Stop)];
     assert_eq!(acts, expected);
-    assert_eq!(rig.core.next_deadline(), None);
+    assert_eq!(rig.core.next_deadline(), suspension(at(5)));
     let played = |rig: &Rig| rig.core.output.as_ref().unwrap().frames_played(voice);
     assert_eq!(played(&rig), 400);
 
@@ -205,7 +205,7 @@ fn an_inaudible_voice_is_destroyed_at_once() {
         assert_eq!(rig.stop(id), Ok(()));
         assert_eq!(rig.ops()[seen..], [Op::DestroyVoice(voice)]);
         assert_eq!(rig.notices(), [ended(id, at(100), EndReason::Stopped)]);
-        assert_eq!(rig.core.next_deadline(), None);
+        assert_eq!(rig.core.next_deadline(), suspension(T0));
     }
 }
 
@@ -482,7 +482,7 @@ fn a_fade_out_ends_a_paused_sound_on_time() {
         let acts = follow(&mut rig, voice, 0, 500);
         assert_eq!(acts.last(), Some(&(destroyed, Destroy)));
         assert_eq!(rig.notices(), [ended(id, at(end), EndReason::Stopped)]);
-        assert_eq!(rig.core.next_deadline(), None);
+        assert_eq!(rig.core.next_deadline(), suspension(T0));
     }
 }
 
@@ -504,7 +504,7 @@ fn a_fade_that_stops_above_silence_is_tapered_from_there() {
         let seen = rig.ops().len();
         assert_eq!(follow(&mut rig, voice, seen, 500), expected);
         assert_eq!(rig.notices(), [ended(id, at(100), EndReason::Stopped)]);
-        assert_eq!(rig.core.next_deadline(), None);
+        assert_eq!(rig.core.next_deadline(), suspension(at(100)));
     }
 }
 

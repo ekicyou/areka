@@ -362,6 +362,7 @@ impl Core {
             start: request.start,
             looping: request.looping,
         };
+        let paused = request.paused;
         match self
             .readers
             .spawn(id, open, Arc::clone(&self.reader_events))
@@ -371,6 +372,9 @@ impl Core {
                 self.sounds
                     .insert(id, SoundEntry::new(request, link, self.now));
                 self.ensure_output();
+                if !paused {
+                    self.wake_output(id);
+                }
             }
             Err(error) => {
                 let message = format!("could not start the reader thread: {error}");
@@ -397,6 +401,7 @@ impl Core {
             );
             return Err(error);
         }
+        self.wake_output(id);
         // voice を始めるとすぐに鳴るので、系統とマスターの大きさは、その前に効かせておく。
         self.write_idle_levels(self.now);
         let (Some(sound), Some(output)) = (self.sounds.get_mut(&id), &mut self.output) else {

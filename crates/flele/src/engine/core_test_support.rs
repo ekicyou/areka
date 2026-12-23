@@ -340,6 +340,10 @@ impl Rig {
         id
     }
 
+    pub(super) fn prepare_output(&mut self) {
+        self.send(Msg::Command(Command::PrepareOutput));
+    }
+
     fn ask(&mut self, command: impl FnOnce(ReplySender<()>) -> Command) -> Result<(), Error> {
         let (sender, answer) = channel();
         self.send(Msg::Command(command(ReplySender(sender))));
@@ -442,6 +446,8 @@ impl Rig {
         self.now = time;
         self.core.on_deadline(time);
         self.pump();
+        let next = self.core.next_deadline();
+        assert!(next.is_none_or(|next| next > time), "woken for nothing");
     }
 
     /// 前に呼んだ後に出た知らせ。
@@ -530,6 +536,11 @@ pub(super) fn trace(rig: &mut Rig, mut seen: usize, until: i64) -> Vec<(i64, Voi
 /// 道具が始まってから `ms` ミリ秒の時刻。
 pub(super) fn at(ms: i64) -> i64 {
     T0 + ms * MS
+}
+
+/// 時刻 `time` に鳴らす音が無くなった出力を止める締め切り。
+pub(super) fn suspension(time: i64) -> Option<i64> {
+    Some(time + 5_000 * MS)
 }
 
 pub(super) fn voice(rig: &Rig, id: SoundId) -> VoiceId {

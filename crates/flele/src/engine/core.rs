@@ -13,6 +13,9 @@ mod finish_tests;
 #[path = "core_limit_tests.rs"]
 mod limit_tests;
 #[cfg(test)]
+#[path = "core_output_tests.rs"]
+mod output_tests;
+#[cfg(test)]
 #[path = "core_play_tests.rs"]
 mod play_tests;
 #[cfg(test)]
@@ -52,6 +55,10 @@ pub(crate) struct Core {
     pub(super) reader_events: ReaderEventSender,
     /// 音が一覧に在る間は、必ず在る。
     pub(super) output: Option<Box<dyn Output>>,
+    /// 出力を止めている。
+    pub(super) suspended: bool,
+    /// 組み立てた出力に、鳴らす音が無くなった時刻。
+    pub(super) quiet_since: Option<i64>,
     pub(super) sounds: BTreeMap<SoundId, SoundEntry>,
     /// どの音の今の voice でもない、絞り終えたら壊す voice。
     pub(super) tapering: Vec<Tapering>,
@@ -85,6 +92,8 @@ impl Core {
             output_events: Arc::new(move |event| drop(inbox.send(Msg::Output(event)))),
             reader_events: Arc::new(move |event| drop(reader_inbox.send(Msg::Reader(event)))),
             output: None,
+            suspended: false,
+            quiet_since: None,
             sounds: BTreeMap::new(),
             tapering: Vec::new(),
             buses: [Bus::Bgm, Bus::Voice, Bus::Effect, Bus::Ambient]
@@ -145,6 +154,7 @@ impl Core {
             .chain(self.next_fade_stop().map(|(end, _)| end))
             .chain(self.next_fade_start(output.format().quantum))
             .chain(self.next_taper_timeout())
+            .chain(self.next_suspend())
             .min()
     }
 
@@ -184,6 +194,7 @@ impl Core {
             Command::SetMasterVolume(volume) => self.master.status.volume = volume,
             Command::SetMasterMuted(muted) => self.master.status.muted = muted,
             Command::SetDucking(ducking) => self.duck.settings = ducking,
+            Command::PrepareOutput => self.ensure_output(),
             Command::Status { reply } => reply.send(Ok(self.snapshot())),
         }
     }

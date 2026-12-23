@@ -118,7 +118,7 @@ fn a_playing_sound_tapers_moves_and_rises_again() {
         rig.run_until(at(3_000));
         let completed = ended(id, at(140 + 1_400), EndReason::Completed);
         assert_eq!(rig.notices(), [completed]);
-        assert_eq!(rig.core.next_deadline(), None);
+        assert_eq!(rig.core.next_deadline(), suspension(at(1_540)));
     }
 }
 
@@ -323,7 +323,7 @@ fn a_paused_sound_only_moves() {
     let acts = trace(&mut rig, seen, 500);
     assert_eq!(acts, [(200, old, Destroy), (200, new, Create(0))]);
     assert_eq!(rig.position(id), 6_000);
-    assert_eq!(rig.core.next_deadline(), None);
+    assert_eq!(rig.core.next_deadline(), suspension(at(100)));
 
     let seen = rig.ops().len();
     assert_eq!(rig.resume(id), Ok(()));
@@ -529,7 +529,7 @@ fn a_sound_that_ends_answers_every_waiting_seek() {
             assert_eq!(missing.count(), 2);
             rig.run_until(at(500));
             assert_eq!(rig.notices(), [ended(id, at(time), reason)]);
-            assert_eq!(rig.core.next_deadline(), None);
+            assert_eq!(rig.core.next_deadline(), suspension(at(time)));
         }
     }
 }

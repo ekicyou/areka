@@ -216,6 +216,7 @@ impl Core {
             self.ticking = moving;
         }
         self.commit();
+        self.suspend_if_quiet(now);
     }
 
     /// 鳴っている音が無い系統とマスターは、雑音の心配が無いので、上限を掛けずに書く。

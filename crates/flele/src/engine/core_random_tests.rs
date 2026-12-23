@@ -21,6 +21,7 @@ struct Ear {
     started: BTreeSet<SoundId>,
     ended: BTreeSet<SoundId>,
     destroyed: BTreeSet<VoiceId>,
+    suspended: bool,
 }
 
 impl Ear {
@@ -54,7 +55,14 @@ impl Ear {
                     self.buses.insert(*voice, spec.bus);
                 }
                 Op::SetVoiceGain { voice, gain } => self.voices.get_mut(voice).unwrap().0 = *gain,
+                Op::Suspend | Op::Resume => {
+                    let suspend = *op == Op::Suspend;
+                    assert_ne!(self.suspended, suspend, "switched twice");
+                    self.suspended = suspend;
+                    assert!(self.voices.values().all(|voice| !voice.2), "cut");
+                }
                 Op::Start(voice) => {
+                    assert!(!self.suspended, "started on a suspended output");
                     let state = self.voices.get_mut(voice).unwrap();
                     assert!(!state.2, "started twice");
                     // 音の 2 回目からは、voice が替わっていても、無音から上がる。
@@ -129,6 +137,16 @@ fn drive(rig: &mut Rig, ear: &mut Ear, until: i64, late: bool) {
     }
 }
 
+/// 5 秒のあいだ何も鳴らさずに置くと、出力が止まり、起きる用が無くなる。
+#[track_caller]
+fn rest(rig: &mut Rig, ear: &mut Ear, late: bool) {
+    drive(rig, ear, rig.now + 5_000 * MS, late);
+    // 遅れて起きると、絞りの残りを済ませてから止まる。
+    drive(rig, ear, rig.now + 100 * MS, false);
+    assert!(ear.suspended && !rig.core.ticking);
+    assert_eq!(rig.core.next_deadline(), None);
+}
+
 struct Random(u64);
 
 impl Random {
@@ -145,6 +163,7 @@ impl Random {
 fn random_operations_never_jump_and_end_every_sound_once() {
     const BUSES: [Bus; 4] = [Bus::Bgm, Bus::Voice, Bus::Effect, Bus::Ambient];
     let mut lowered = 0;
+    let mut rests = 0;
     for seed in 1..=40 {
         let mut random = Random(seed * 0x9E37_79B9);
         let mut rig = Rig::new();
@@ -163,7 +182,7 @@ fn random_operations_never_jump_and_end_every_sound_once() {
             let id = ids[(count - 1 - random.below(count.min(4))) as usize];
             let percent = random.below(101) as f32;
             let bus = BUSES[random.below(4) as usize];
-            let answer = match random.below(20) {
+            let answer = match random.below(21) {
                 0 | 1 => {
                     let mut request = PlayRequest::new("a.wav", bus);
                     request.volume = percent;
@@ -226,7 +245,11 @@ fn random_operations_never_jump_and_end_every_sound_once() {
                     rig.send(Msg::Command(Command::SetDucking(ducking)));
                     Ok(())
                 }
-                17 | 18 => {
+                17 => {
+                    rig.prepare_output();
+                    Ok(())
+                }
+                18 | 19 => {
                     rig.answer_all(id);
                     Ok(())
                 }
@@ -243,6 +266,15 @@ fn random_operations_never_jump_and_end_every_sound_once() {
             let until = rig.now + random.below(40) as i64 * MS / 2;
             drive(&mut rig, &mut ear, until, random.below(3) == 0);
             depth = depth.filter(|_| voiced(&rig, &ear));
+            if random.below(40) == 0 {
+                for id in rig.core.sounds.keys().copied().collect::<Vec<_>>() {
+                    assert_eq!(rig.pause(id), Ok(()));
+                    ear.listen(&mut rig);
+                }
+                rest(&mut rig, &mut ear, random.below(2) == 0);
+                depth = None;
+                rests += 1;
+            }
         }
 
         for &id in &ids {
@@ -280,9 +312,10 @@ fn random_operations_never_jump_and_end_every_sound_once() {
             assert_eq!(rig.stop(id), Ok(()));
             ear.listen(&mut rig);
         }
-        let until = rig.now + 100 * MS;
-        drive(&mut rig, &mut ear, until, false);
-        assert_eq!(rig.core.next_deadline(), None, "seed {seed}");
+        let stopped = rig.now;
+        drive(&mut rig, &mut ear, stopped + 100 * MS, false);
+        assert_eq!(rig.core.next_deadline(), suspension(stopped), "seed {seed}");
+        rest(&mut rig, &mut ear, false);
         assert_eq!(ear.ended.len(), ids.len(), "seed {seed}");
         assert!(ear.voices.is_empty(), "seed {seed}");
         for answer in seeks {
@@ -290,5 +323,5 @@ fn random_operations_never_jump_and_end_every_sound_once() {
             assert_eq!(answer.try_recv(), Err(TryRecvError::Disconnected));
         }
     }
-    assert!(lowered > 0);
+    assert!(lowered > 0 && rests > 0);
 }

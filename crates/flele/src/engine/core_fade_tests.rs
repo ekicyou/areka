@@ -259,11 +259,15 @@ fn a_fade_out_stops_the_sound_at_the_end_of_the_fade() {
                     rig.run_until((T0 + end * MS).max(rig.now));
                 }
                 let stopped = ended(id, T0 + end * MS, EndReason::Stopped);
+                let quiet = match state {
+                    State::Paused => T0,
+                    _ => rig.now,
+                };
                 let case = format!("{state:?} at {at} for {duration} late {late}");
                 assert_eq!(rig.notices(), [stopped], "{case}");
                 assert_eq!(rig.core.sounds.len(), 0, "{case}");
                 rig.run_until(rig.now + 50 * MS);
-                assert_eq!(rig.core.next_deadline(), None, "{case}");
+                assert_eq!(rig.core.next_deadline(), suspension(quiet), "{case}");
                 rig.run_until(T0 + 3_000 * MS);
                 assert_eq!(rig.notices(), [], "{case}");
             }
@@ -591,7 +595,7 @@ fn a_paused_sound_needs_no_wake_up_for_its_fade() {
     let id = rig.play(request, long());
     for at in [T0, T0 + 500 * MS] {
         assert_eq!(rig.fade(id, fade(0.0, at, 100 * MS)), Ok(()));
-        assert_eq!(rig.core.next_deadline(), None);
+        assert_eq!(rig.core.next_deadline(), suspension(T0));
     }
     assert_eq!(rig.fade(id, fade_out(T0, 100 * MS)), Ok(()));
     assert_eq!(rig.core.next_deadline(), Some(T0 + 100 * MS));
