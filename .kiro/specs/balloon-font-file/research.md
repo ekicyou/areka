@@ -382,3 +382,8 @@ DWRITE_FONT_FILE_TYPE・DWRITE_FONT_FACE_TYPE
 
 - 要件の番号 49 個が、すべて対応の表にある。
 - 骨組みを変える未確認の事は無い。読む時間（10 章の 7）は、長くても読む段を別のスレッドへ移すだけで済む形にした。
+
+### タスク分解のときに見つけた事（2026-12-23）
+
+- 3.6 の「1 枚の指示書へ足す」形は、`tech.md` の束縛の決まりに合わない。同じ名前の関数が 2 つ生成されるので、使わない方の警告が `bindings.rs` に残る。フォントを読む関数を `areka-emo-text.font_files.txt` へ分ける形に、設計を直した。
+- Linux に Windows 向けの標準ライブラリ（`rustup target add x86_64-pc-windows-msvc`）を入れると、`cargo check -p areka-emo-text --lib --target x86_64-pc-windows-msvc` が通る。テストの実行はできないが、型の誤りはここで見つけられる。

@@ -8,7 +8,7 @@
 
 **Impact**: 今の areka は `.ttf`・`.otf`・`.ttc` の候補を読み飛ばす。読み飛ばす所（`draw_catalog.rs` の `face_for`）を「探して読む」に替え、選んだ書体に「どのフォント集の書体か」を持たせる。名前の候補の引き方は変えない。
 
-この文書は文書だけのウェーブで書いた。Windows での組み立て・テスト・測定はしていない。確かめたのは、コードの読み取り、Microsoft の文書、束縛の生成（Linux で実行）の 3 つである。Windows でしか分からない事は「最初に測ること」に、仮の答えと「外れたら直す所」を書いた。
+この文書は文書だけのウェーブで書いた。Windows での組み立て・テスト・測定はしていない。確かめたのは、コードの読み取り、Microsoft の文書、束縛の生成、「読む段と組む段」の呼び出しの型検査（後の 2 つは Linux で実行）の 4 つである。Windows でしか分からない事は「最初に測ること」に、仮の答えと「外れたら直す所」を書いた。
 
 コードの行番号は `e563434` のもの。2026-12-23 の `origin/main`（`a083c2d`）で、この spec が触る crate の差分は `areka-runtime/src/special_name.rs` の 1 行だけだった。実装の時は名前で探し直す。
 
@@ -117,7 +117,7 @@ graph TB
 | 層 | 使う物 | 役割 |
 |---|---|---|
 | 文字の描画 | DirectWrite（`IDWriteFactory5` まで・Windows 11 には必ず在る） | メモリのフォントからフォント集を作る |
-| 束縛 | `crates/tool-bindings/src/areka-emo-text.txt` | 使う関数を足して `bindings.rs` を作り直す |
+| 束縛 | `crates/tool-bindings/src/areka-emo-text.txt` と、新しい `areka-emo-text.font_files.txt` | 行の書式の関数は前者へ、フォントを読む関数は後者へ分けて生成する |
 | テスト | 新しい `test-font-kit`（標準ライブラリだけ） | フォントの中身をバイト列で組み立てる |
 
 ## File Structure Plan
@@ -157,8 +157,8 @@ emo-text の新しい 5 つは `draw`・`actor` の子として `#[path]` でつ
 | `emo-text/src/actor.rs`（888） | 欄 `balloon_fonts` を足し、`box_font_dirs` を `box_fonts` に替える（+4 行ほど） |
 | `emo-text/src/actor_box.rs`（582） | `set_box_layout` が箱の置き場を新しくする。`box_font_dirs()` は置き場の探す場所を返す。TODO の注記を消す |
 | `emo-text/src/actor_decoration.rs`（360）・`actor_present.rs`（962） | `build_actor_render` の `probes` の引数を `SharedFonts` に替える |
-| `emo-text/src/bindings.rs`・`lib.rs`・`Cargo.toml` | 作り直した束縛・一覧・テストの依存 |
-| `tool-bindings/src/areka-emo-text.txt` | 「束縛の指示書に足す名前」 |
+| `emo-text/src/bindings.rs`・新しい `bindings_font_files.rs`・`lib.rs`・`Cargo.toml` | 作り直した束縛・非公開の `mod bindings_font_files;` と一覧・テストの依存 |
+| `tool-bindings/src/areka-emo-text.txt`・新しい `areka-emo-text.font_files.txt`・`main.rs`（指示書の一覧に 1 行） | 「束縛の指示書」 |
 | `areka-sakura/src/lib.rs`（54） | `pub mod folder_path;` |
 | `areka-runtime/src/shell_cursor_table.rs`（354）・`shell_cursor_assets.rs`・`shell_cursor_table_tests.rs` | `candidate_paths` を消し、`areka_sakura::folder_path` の物を呼ぶ |
 | `areka-runtime/src/assets.rs`（702） | `ShellAssets` に `ghost_master`、`BootAssets` に `balloon_fonts` の欄 |
@@ -485,28 +485,42 @@ pub fn truncated(bytes: &[u8], keep: usize) -> Vec<u8>;    // 途中で切れた
 - 書く表は `cmap`・`glyf`・`head`・`hhea`・`hmtx`・`loca`・`maxp`・`name`・`OS/2`・`post`。縦書き用の字形があるときは `GSUB` の `vert`、可変フォントのときは `fvar` と `gvar` を足す。
 - `temp-path-kit` と同じく `publish = false`・依存なしで、`[dev-dependencies]` からだけ引く。フォントのファイルはリポジトリに置かないので、ライセンスの表記は要らない（9.3 の条件に当たらない）。配布の zip は決まったファイルだけを入れるので、試験用の物は入らない（9.4）。
 
-### 束縛の指示書に足す名前
+### 束縛の指示書
 
-`crates/tool-bindings/src/areka-emo-text.txt` に足す。この一覧で生成が通ることを Linux で確かめた（足す前の指示書から作った物は、今の `bindings.rs` と 1 バイトも違わなかった）。
+`CreateFontFaceReference` と `AddFontFaceReference` は、同じ名前の関数が 2 つずつ生成され、名前では片方に絞れない。`tech.md` の「`--filter` で外せない生成物」の決まりに従い、フォントを読む関数は別の指示書と非公開のモジュールへ分ける（`areka-emo-text.font_face4.txt` と同じ形）。
+
+`crates/tool-bindings/src/areka-emo-text.txt` に足す名前:
 
 ```
-IDWriteFactory::{…今の一覧…, RegisterFontFileLoader, UnregisterFontFileLoader}
 IDWriteTextLayout::{…今の一覧…, SetFontCollection, GetFontCollection}
-IDWriteFactory3::{CreateFontFaceReference, CreateFontSetBuilder, CreateFontCollectionFromFontSet}
-IDWriteFactory5::{CreateInMemoryFontFileLoader}
-IDWriteInMemoryFontFileLoader::{CreateInMemoryFontFileReference}
-IDWriteFontFile::{Analyze}
-IDWriteFontFaceReference::{CreateFontFace}
-IDWriteFontFace3::{GetWeight, GetStretch, GetStyle}
-IDWriteFontSetBuilder::{AddFontFaceReference, CreateFontSet}
-IDWriteFontSet::{GetFontCount}
-IDWriteFontCollection1::{}
-DWRITE_FONT_SIMULATIONS::{DWRITE_FONT_SIMULATIONS_NONE}
-DWRITE_FONT_FILE_TYPE
-DWRITE_FONT_FACE_TYPE
 ```
 
-同じ名前の関数が 2 つずつ生成される。使うのは、ファイルを受け取る `CreateFontFaceReference`（末尾に数字の無い方）と、性質の列を渡さない `AddFontFaceReference2` である。`GetFontCollection` はテストだけが使う。
+新しい `crates/tool-bindings/src/areka-emo-text.font_files.txt`（出力先は `bindings_font_files.rs`・約 820 行。`mod bindings_font_files;` だけに理由つきの `dead_code` の allow を付ける）:
+
+```
+--out crates/areka-emo-text/src/bindings_font_files.rs
+--dead-code
+--filter
+  DWRITE_FONT_FACE_TYPE
+  DWRITE_FONT_FILE_TYPE
+  DWRITE_FONT_SIMULATIONS::{DWRITE_FONT_SIMULATIONS_NONE}
+  IDWriteFactory::{RegisterFontFileLoader, UnregisterFontFileLoader}
+  IDWriteFactory3::{CreateFontCollectionFromFontSet, CreateFontFaceReference, CreateFontSetBuilder}
+  IDWriteFactory5::{CreateInMemoryFontFileLoader}
+  IDWriteFontCollection::{GetFontFamily}
+  IDWriteFontCollection1::{}
+  IDWriteFontFace3::{GetStretch, GetStyle, GetWeight}
+  IDWriteFontFaceReference::{CreateFontFace}
+  IDWriteFontFile::{Analyze}
+  IDWriteFontSet::{GetFontCount}
+  IDWriteFontSetBuilder::{AddFontFaceReference, CreateFontSet}
+  IDWriteInMemoryFontFileLoader::{CreateInMemoryFontFileReference}
+```
+
+- この 2 枚の生成と、`build_font` の 2〜7 の呼び出し（家族名の読み取りを除く）と `SetFontCollection` の型検査が、Linux で Windows 向けに通ることを確かめた。動かしてはいない。
+- 使うのは、ファイルを受け取る `CreateFontFaceReference`（末尾に数字の無い方）と、性質の列を渡さない `AddFontFaceReference2` である。
+- 2 つのモジュールの型は別の型になる。境目は 2 か所で、`IDWriteFactory2` → `IDWriteFactory5` と、できたフォント集 → 今の `bindings` の `IDWriteFontCollection` を `cast` で渡す。`LoadedFont::collection` は今の `bindings` の型にする。家族名も今の `bindings` の型で読む。
+- `GetFontCollection`（区間の物）はテストだけが使う。`tech.md` のとおり、`src` の単体テストが使う名前は lib の束縛に残し、lib だけの組み立てに出る警告は数と名を記録する。
 
 ## 読む時期
 
