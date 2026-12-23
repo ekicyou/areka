@@ -135,7 +135,7 @@ flowchart TD
 | `kanade/status.rs` | `ExecutionSnapshot::idle_secs` と `INACTIVE`・説明 | 387 → 392 |
 | `kanade/schedule/mod.rs` | 3 つの宣言・出口の 1 行・`Tick` の腕の呼び出し | 823 → 832 |
 | `kanade/schedule/types.rs` | `State::time` と、スナップショットへの写し | 481 → 489 |
-| `kanade/schedule/steady.rs` | `on_tick` の終わりを `time_events::begin` に替え、説明を直す | 935 → 932 |
+| `kanade/schedule/steady.rs` | `on_tick` の終わりの `match state.phase` は残し、`Steady` の腕だけを `time_events::begin` に替える。ほかの相で警告を残す腕と、それを見るテスト（`schedule_log_firing_tests.rs` の `warn_steady_phase_unexpected_logs`）は変えない。説明を直す | 935 → 932 |
 | `kanade/schedule/post_settle.rs` | `is_round_trip` を `pub(super)` にする | 199（変わらない） |
 | `kanade/schedule/events.rs` | 表と `on_second_change` と定数 3 つを移して再公開する。頭の表に 2 行、`value_replaces_active_talk` に 2 語 | 1000 → 770 |
 | `ghost/ticker.rs` | `TickerConfig::read_clock`（既定 `None`） | 336 → 342 |
@@ -148,7 +148,8 @@ flowchart TD
 
 - `ghost/ticker_tests.rs`: `TickerConfig` を全部の欄で組む 5 か所に `read_clock: None` を足す。
 - `kanade/status_derive_tests.rs`: 全部の欄を書いている 1 か所に `idle_secs: None` を足す。
-- `kanade/schedule/events_tests.rs`: 許す名前の等値の一覧に 2 語。`events_change_tests.rs`・`start_kind_tests.rs`: 置き換えない語に 2 語。
+- `kanade/schedule/events_tests.rs`: 許す名前の等値の一覧に 2 語を足す（足さないと落ちる）。
+- `kanade/schedule/events_change_tests.rs`・`start_kind_tests.rs`: 置き換えない語に 2 語を足す（足さなくても通るが、2 語の決まりを確かめるために足す）。
 - `crates/areka/src/runtime_tests/spine_conformance_script.rs`: 定数の出所を書いた説明 2 行のファイル名。
 
 期待値を緩めたり、テストを消したりする所は無い。
@@ -187,11 +188,11 @@ impl WallTime {
 impl std::fmt::Display for WallTime;        // 2026-12-23 10:00:05.120
 
 /// 1 つの刻みで読む値。
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct ClockReading {
     pub wall: WallTime,
-    /// 最後の入力からのミリ秒。読めなければ OS のエラー番号。
-    pub idle_ms: Result<u32, i32>,
+    /// 最後の入力からのミリ秒。読めなければ、記録に残す理由。
+    pub idle_ms: Result<u32, String>,
 }
 pub type ClockReader = Box<dyn Fn() -> ClockReading + Send>;
 ```
@@ -246,8 +247,8 @@ fn idle_between(last: u32, now: u32) -> u32;
 - 現地時刻は、今ある `log_history::local_time()`（`GetLocalTime`）から写す。
 - 放置の時間は `GetLastInputInfo`、続けて `GetTickCount` の順に読み、差を取る。差は 32 ビットで一周させて計算し、負（一周した値の上から 60,000 以内）なら 0 にする。約 49.7 日を超える放置では、数が一周する。
 - `GetLastInputInfo` が返すのは最後の入力の時刻だけで、どのキーやボタンかは分からない（5.5）。呼んだセッションの入力だけを見る（`system-property-values` の `research.md` が文書で確認したと記す）。
-- 失敗したら、OS のエラー番号を `Err` に入れて返す。記録は kanade が残す。
-- **`system-property-values` との分け合い**: 先に着地した側の読み方を、後の側が使う。本書が先なら、その spec が `system_env/os/clock.rs` を作る時に `read` の中身を引き取り、`read` は `InstantPort` の `local_time`・`idle_ms` を呼ぶ形に変わる。その spec のタスクは、始める前に本書の設計を見ると書いている。どちらの順でも、kanade と `areka-ghost` は変わらない。
+- 失敗したら、OS のエラー番号を含む理由の文字列を `Err` に入れて返す。`system-property-values` の `EnvError` には番号の無い失敗もあるので、番号でなく文字列にする。記録は kanade が残す。
+- **`system-property-values` との分け合い**: 先に着地した側の読み方を、後の側が使う。本書が先なら、その spec が `system_env/os/clock.rs` を作る時に `read` の中身を引き取り、`read` は `InstantPort` の `local_time`・`idle_ms` を呼ぶ形に変わる。そのとき、使わなくなった束縛（`GetLastInputInfo`・`GetTickCount`）を `areka-session.txt` から消す。その spec のタスクは、始める前に本書の設計を見ると書いている。どちらの順でも、kanade と `areka-ghost` は変わらない。
 
 ### judge（`kanade/schedule/time_judge.rs`・純粋）
 
@@ -416,10 +417,12 @@ pub(super) fn settle(state: &mut State, actions: Vec<Action>) -> Vec<Action>;
 
 | 相 | 残り（`rest`） | 正時の待ち |
 | --- | --- | --- |
+| 起動の前と起動の各段（`shiori-capability-notify` が足す段を含む） | 無い | 無い。何もしない |
 | 定常 | 続ける | 続ける |
 | 切り替えの 4 相 | 捨てる | 続ける（取りやめで戻れば生きる・6.7） |
 | 終了の握手・`Unloading`・`Stopped` | 捨てる | 捨てて記録する |
 
+- 相は `_` を使わずに全部を書いて分ける。後の spec が相を足したら、コンパイラが扱いを決めさせる。
 - 残りを捨てたら `debug!(time_events_dropped)` を 1 行残す。残りが在る間に相が変わるのは、往復が失敗したときだけである。
 - 待ちを捨てる理由は、原因が故障なら `fault`、`State::change` が在れば `switched`、それ以外は `closing` とする。`State` は次のゴーストへ渡らないので、引き継ぎは起きない（6.6）。
 - `ondestroy-on-exit` が降ろす相の入口を 1 つにしても、`settle` は相だけを見るので影響を受けない。
@@ -448,7 +451,7 @@ pub(super) fn settle(state: &mut State, actions: Vec<Action>) -> Vec<Action>;
 | `hour_skipped` | `debug` | `from`・`to`・`reason`（`jumped`・`switching`） | 7.2 |
 | `wall_clock_back` | `debug` | `from`・`to` | 7.1 の補い |
 | `time_events_dropped` | `debug` | `count`・`phase` | 6.4 |
-| `idle_time_unreadable` | `warn` | `code` | 5.4, 7.3 |
+| `idle_time_unreadable` | `warn` | `error` | 5.4, 7.3 |
 
 - 台本が返らない刻みで増えるのは、今ある `trace!(shiori_request)` だけである（7.4）。
 - 放置の時間を調べるのは、時刻のイベントを送る刻みだけにする。切り替えの間と、時間切れを扱った刻みでは使わないので、読めなくても警告しない。
@@ -566,7 +569,7 @@ script 種別の記録は、台本が返ったときに元のイベントの名�
 
 どのテストも、時刻と放置の時間を値で渡す。本物の時計と入力を読むのは、`#[ignore]` を付けた 1 本だけである。
 
-- **J・`time_judge_tests.rs`**: 「例」の表の 21 行を、場面を替えて 1 行ずつ確かめる。戻りが 59,999 ミリ秒と 60,000 ミリ秒の境目、記録の材料（`notes`）も等値で比べる。
+- **J・`time_judge_tests.rs`**: 「例」の表の 21 行を、場面を替えて 1 行ずつ確かめる。戻りが 59,999 ミリ秒と 60,000 ミリ秒の境目、記録の材料（`notes`）も等値で比べる。加えて、種を固定した乱数で刻みの列を作り、「1 つの正時に時報は 1 回まで（時計が 1 分以上戻ったときを除く）」「待っている正時より前に時報を送らない」「1 つの刻みで分は 1 回まで」が破れないことを確かめる。
 - **`wall_clock.rs` の中**: 通しの分が、月末・年末・2 月 28 日と 29 日（うるう年とそうでない年・2100 年）をまたいで 1 ずつ増える。
 - **R・`events_time_tests.rs`**: 3 つの名前で、GET と NOTIFY・Reference の 5 要素・放置の秒数が無いときの 4 要素を確かめる。`on_second_change` の Reference0〜3 は、値を直に書いた期待で今と同じことを確かめる。
 - **S・`time_events_tests.rs`**（`step` に刻みと返事を順に入れる）:
