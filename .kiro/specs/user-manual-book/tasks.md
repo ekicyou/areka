@@ -151,7 +151,7 @@
   - _Dispatch: standard — 今の動きを確かめて要点を書き直す_
   - _Requirements: 11.1, 11.2_
 
-- [ ] 5.2 (P) winget の案内文にマニュアルの URL を足す
+- [x] 5.2 (P) winget の案内文にマニュアルの URL を足す
   - 日本語と英語の案内文の最後に、design.md の文をそのまま足す。値の中に「: 」を書かない
   - 雛形に仮の値を入れた写しを `target/` の下に作り、`winget validate` が終了コード 0 で終わる。`node book/tools/build.mjs` も通る
   - _Boundary: 入口と決まり（winget）_
