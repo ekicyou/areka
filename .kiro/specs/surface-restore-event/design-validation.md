@@ -1,71 +1,109 @@
-# 設計検証レポート: surface-restore-event
+# 設計検証レポート: surface-restore-event（第 2 回・制限モードを含む）
 
 - 検証日: 2026-12-23
-- 対象: `design.md`・`requirements.md`・`research.md`・`spec.json`
-- 方法: 設計の状態の移り方を、今のソースと 1 件ずつ突き合わせた。Linux の環境なので、ビルドもテストも実行していない。以下はすべてコードの読み取りによる。
+- 対象: `design.md`（999 行）・`requirements.md`（要件 1〜12）・`research.md`・`spec.json`
+- 方法: 設計の記述を今のソースと突き合わせた。Linux の環境なので、ビルド・テスト・SSP の測りは実行していない。以下はすべてコードの読み取りによる。
+- 重点: 要件 7〜12 と、`OnSurfaceRestore` の側との継ぎ目（要件 2.8）
 
 ## 要約
 
-知らせを「今の状態」1 件にまとめ、送るかどうかを kanade の 1 か所で決める作りは、今のクレートの分け方と往復の決まりに合う。下の「たどった順」の範囲では、間違って送る場面も、送るべき分を落とす場面も見つからなかった。直すべき点は 1 件で、`OnBalloonTimeout` に台本を返すゴーストでは、取り消しの記録が必ず抜ける。
+モードを実行系ごとの置き場 1 つに持ち、読む側が問いの関数だけを使う作りは、今のクレートの分け方・スレッドの分け方・読み直しの決まりに合う。`request_close` は利用者の終了だけが通る口で、断っても切り替え・読み直し・更新・OS の終了を壊さない。直すべき点は 3 件で、どれも交代モードか「すべて終了」か、メニューの出ないゴーストで起きる。骨組みは変わらない。
 
 ## 重大な指摘
 
-### 🔴 1. 時間切れや閉じた直後の返事で待ちが取り消されると、記録が残らない
+### 🔴 1. 交代モードで隠れた制限モードのゴーストが、自分では画面へ戻れない
 
-- **問題**: 帳簿を閉じるときの記録は、`wait_start` が時刻を返すときだけ理由を書く。`OnBalloonTimeout`・`OnBalloonClose`・`OnBalloonBreak` に台本を返すゴーストでは、その返事のトークが始まる時点で、kanade の事実はまだ `Showing` か `ended_at` なしになる（時間切れでは毎回、閉じた後と中断の後ではほとんどの場合）。このため `next_talk_started` が書かれない。
-- **順序の根拠**: 時間切れの知らせはバルーンの可視性の相で送られ（`crates/areka-runtime/src/balloon_visibility_phase.rs:906`）、`StageFacts` は同じフレームの最後の届けの相で送られる（`crates/areka-runtime/src/frame.rs:286`・`:345`）。kanade は 1 件のメッセージから始まる往復を、台本の再生の開始まで続けて処理する（`crates/areka-kanade/src/actor.rs:340-408` の `drive_translating`）。その間に届いた事実は受信箱に残る。時間切れでは、知らせが先に受信箱へ入るので、毎回こうなる。
-- **影響**: 画面ではバルーンが消えて待ちが始まっているのに、取り消した理由が残らない。要件 4.4 を満たさず、「表情が戻らない原因を記録で調べる」という要件 4 の目的も果たせない。送る・送らないの答えは正しい。
-- **提案**: 「閉じるときの記録」の条件を次に替える。`over` で、事実のトークが帳簿と同じで、バルーンが `NotShown` でなければ（`Showing` でも `ended_at` なしでも）、渡された理由を書く。`NotShown` か事実のトークが違えば `no_balloon`、`over` でなければ書かない。`surface_restore_cancel_tests.rs` に「`N` が `Showing` のまま `BalloonTimeout` → 台本の返事 → `next_talk_started` が 1 回」と、`OnBalloonBreak` の返事の同じ場面を足す。「知らせの順と答え」の表の最後の行にも、記録の答えを書く。
-- **関係する要件**: 2.1、4.4
-- **設計の場所**: 「surface_restore」の「閉じるときの記録」、「知らせの順と答え」
+- **問題**: 話の切れ目で表示が替わると、制限モードのゴーストも隠れる。隠れたゴーストが画面へ戻るのは、台本を始めて待ち行列に並んだとき・名指しで呼ばれたとき・表示中の席が空いたときである（`crates/areka-session/src/ghost_swap/board.rs` の `admit`・`turn_due`・`fill_vacancy`）。ところがモードの間は `OnSecondChange` が NOTIFY になり、返事の台本が無い。窓が無いのでクリックも届かない。
+- **影響**: 「あやりりす」のように、クリックを待つ間もモードを続ける辞書では、場面の途中で隠れたまま戻らない。利用者には、ゴーストが消えたように見える。逃げ道は、通知領域のアイコンからの強制解除・交代モードを切ること・表示中のゴーストの「ゴースト」から選ぶことの 3 つだけで、設計の「制限モードの出入り」の表にもテストにも無い。
+- **提案**: 表示中の席が制限モードの間、待ち行列による交代だけを待たせる。`ghost_swap/director.rs` の `advance` で、`Turn::Switch { cause: SwitchCause::Queue, .. }` のときだけ、表示中の席の `refuses_break()` を `blocked` の理由（`"restricted"`）に足す。自分の台本を放す `PlayOwn` と、名指しの切り替えは止めない。強制解除は `TickWaker` で起こすので、解除の後に続きが動く。表示中の席の「話していないときだけ」の台本は、待ち行列が空でなければ後ろに並ぶ（`admit` の `contended`）。そのまま交代を止めると、この台本も出られず、列から始まる台本（`wait_queue.rs:74`）に `leave` が在っても抜けられない（7.8 に反する）。交代を待たせている間は、表示中の席の台本を、列の前の台本を飛ばして放す。採らないなら、3 つの逃げ道を出入りの表・§8・実機の確かめに書く。
+- **関係する要件**: 7.3、11（目的）、Boundary Context の「交代モード」
+- **設計の場所**: 「制限モードの出入り」・「寿命」
+
+### 🔴 2. 通知領域のアイコンが無い環境で、強制解除へ届かないゴーストがある
+
+- **問題**: 作者が `popupmenu.visible` に `0` を返すと、右クリックのメニューは出ない（`crates/areka/src/menu/captions.rs` の `interpret`）。設計は「通知領域のアイコンから解除できる」とするが、アイコンは WinUI3 の土台が使えるときだけ出る（`crates/areka/src/reactor/seat_icons.rs` の `send`、`crates/areka-reactor/src/api.rs` の `FoundationState::Unavailable`。Windows App Runtime が無い・版が古いなど）。
+- **影響**: このとき、パッシブモードから抜ける操作は Ctrl+Shift+左ダブルクリックだけで、ほかのゴーストも全部終わる。`\s[-1]` で窓が 1 枚も無ければ、それもできない。タスクバーの「閉じる」も断るので、残るのはタスク マネージャーである。Goals の「利用者が必ず終了できる」が成り立たない。
+- **提案**: 2 つを足す。⑴ `crates/areka/src/menu/trigger.rs:335` の `ask` で、写しに `Frame::LeaveRestriction` が在り、土台が `Usable` でなければ、表示可否を問い合わせない。返事に名前が無ければ `interpret` は「出す」と答えるので、ほかの所は変わらない。⑵ 窓が 1 枚も見えず土台も使えない席は、「すべて終了」とタスクバーの分け方で「終える」側に入れる。⑵ を採らないなら、Goals の文を「メニューかキャラクターの窓が在れば」と狭め、§8 に書く。
+- **関係する要件**: 11.1、11.2、10.5
+- **設計の場所**: 「Error Handling」の `popupmenu.visible` の行・「抜け出す道」・Goals
+
+### 🔴 3. 一部を残す「すべて終了」で、隠れた席に `OnCloseAll` が届き、残りの終了も遅れうる
+
+- **問題**: 設計は、`close_hidden` の終わり方を `CloseScope::One` にすれば「理由は `OnClose` になる」と書く。実際は、`close_hidden` が理由 `CloseReason::UserAll` を別の引数で渡している（`crates/areka-session/src/seat_closing.rs:401-409`）。kanade は理由の方を見て `OnCloseAll` を NOTIFY で送る（`crates/areka-kanade/src/schedule/close_all.rs` の `force_quit_calls`）。
+- **もう 1 つの問題**: 終わり方を `One` にすると、`take_down_seat` が周りへ `OnOtherGhostClosed` を送る。受け手から外れるのは止まりかけの席だけなので（`other_ghost_notice.rs:15-32`）、起きた順に 1 席ずつ処理すると、次に終わらせる席へ先に GET が届く。台本が返ればその再生が始まり、直後の終了の指示は台詞の終わりまで待つ。
+- **影響**: 「`OnCloseAll` は送らない」という決めが、隠れた席で守られない。終わる席が、終わる直前に別れの感想を話し始める。
+- **提案**: `close_hidden` の引数を `CloseScope` にし、`One` なら理由を `CloseReason::User { scope }` にする。一部を残す道では、結線の在る席へ `request_close` を全部送ってから、隠れている席と結線の無い席を降ろす。`seat_closing_restricted_tests.rs` に「隠れた席への通知が `OnClose` だけ」と「終わる席に `OnOtherGhostClosed` が届かない」を足す。
+- **関係する要件**: 10.5
+- **設計の場所**: 「『すべて終了』とタスクバー」
 
 ## たどった順
 
 | 場面 | 結果 | 確かめた所 |
 | --- | --- | --- |
-| 前のバルーンが出ている間に、表情だけのトークが始まる | 送らない。全消しはフレームの頭の相で当たり、可視性の相が同じフレームで隠す。始まりの知らせだけが先に効いたフレームは、全消しの時刻との比べで見分けられる | `areka-emo-text/src/actor_held.rs` の `advance`、`frame.rs:232`・`:286`、`balloon_visibility_decision.rs` の `decide_content` |
-| 全消しの時刻と始まりの時刻が一致するか | 一致する。追記でない台本では、全消しが先頭の合図になる | `areka-sakura/src/compile.rs:490-499`、`areka-runtime/src/talk_lifecycle.rs` の `emit` |
-| 話の途中のダブルクリック | 止まった時刻から数えて送る。`OnBalloonBreak` に台本が返れば取り消す（記録は指摘 1） | `schedule/user_break.rs`、`schedule/balloon_events.rs` の `after_talk_done` |
-| `\b[-1]` で隠した台詞 | トークの終わりから数えて送る | `track` の行 5・7 |
-| 台詞を含む `OnSurfaceRestore` の返事 | 繰り返さない。翻訳を通っても `ActiveTalk.origin` は変わらない | `schedule/mod.rs:165-188`、`schedule/translate.rs` の `on_done` |
-| 名指しの `OnSurfaceRestore`（`\![raise]`・SSTP・ほかのゴースト） | ふつうのトークとして扱う。出どころが別の固定の語になる | `actor.rs:544-560` |
-| 交代モードの畳み | 畳んだ時点で消えたことになる。箱の字も隠れる | `areka-input/src/user_break.rs:392`、`ghost_swap/windows.rs:50` |
-| 往復の途中のクリックと、新しいトーク | 受信箱で待つので、`OnSurfaceRestore` の返事が後から割り込まない | `actor.rs` の `drive_translating` |
-| 台本の待ち行列・post の完了と同じ秒に重なる | GET が在る一括では、列の開始も完了の通知も次へ回る。GET は 2 本にならない | `schedule/post_settle.rs` の `settle` |
-| SHIORI だけの読み直し | `OnDestroy` の NOTIFY で取り消す。`ondestroy-on-exit` の後も、終了では `unloading` が先に当たる | `areka-session/src/reload.rs:448-480`、`schedule/talk_gap.rs` |
-| 送り出しの台詞の中断 | `State::change` が空になって定常へ戻るので、帳簿が残り、15 秒後に送る | `schedule/change.rs:349-357` |
+| `request_close` の呼び手 | メニューの「終了」と Alt+F4 だけ。切り替え・読み直し・更新・インストール・MCP・OS の終了は通らない | `menu/mod.rs:485`・`app_exit.rs:343`（ほかはテスト） |
+| 1 つのメッセージの処理の途中でモードが変わる | 途中では変わらない。殻は最初に 1 度だけ写し、照会の答えもその後 | `actor.rs` の `sync_online`・`StatusQuery` の腕 |
+| 入った直後の `Tick` | NOTIFY になる。合図は完了の知らせより先に受け口へ届く | `areka-sakura/src/drive.rs` |
+| 先読みと中断 | 先渡しは `preview` で届き、既定は何もしない。中断では残りの合図を捨てるので、`enter`・`leave` は早く効かない | `dola/src/cue/sink.rs:46`・`drive.rs` の `on_close` |
+| SHIORI だけの読み直し | 古い置き場は終わり、起動の後に差し替わる。`RuntimeWiring` は残る | `ghost_session_runtime.rs` の `rebuild_runtime_in_place` |
+| 降ろした後の書き込み | 台本のスレッドは dispatcher の停止で join され、残っても `end()` が捨てる | `dispatcher.rs:527-540`・`areka-ghost/src/runtime.rs` の `shutdown` |
+| 強制解除の直後の選択肢 | `step` の先頭で数え直すので、古い期限で切れない。引き継いだ帳簿には当たらない | `steady.rs:551`・`choice_carry.rs:49` |
+| 強制解除の直後のバルーン | 抑止が解けた縁で数え直す。箱の字だけが出ている場合も同じ判定を通る | `balloon_visibility_wait.rs` の `decide_visible_timeout` |
+| 既に隠れているバルーン | 見えている物が無ければ計測を捨てる。抑止が残っても固着しない | 同上（`NoVisibleScope`） |
+| 終了・切り替えの控えと選択肢の待ち | 控えが在れば待ちを解く。時間切れが無くても、受け付けた手続きは進む | `choice_carry.rs` の `release_for_pending` |
+| モードの中で 15 秒たった待ち（2.8） | 毎秒の `discard_in_mode` が捨てる。15 秒と次の `Tick` の間に抜けても、抜けた時刻で見分ける | `on_tick`・設計の `judge` |
+| 残した席を後で終わらせる | 全員の終了の印を立てないので、解除の後に「終了」でき、最後の席ならアプリが終わる | `refusal_all`・`on_seat_stopped` |
 
-ビルドとテストへの影響も確かめた。
-
-- `KanadeMsg`・`Input` を全部の腕で分けるのは `actor.rs` と `schedule/mod.rs` で、設計に入っている。
-- `SessionHooks` を全欄で組むのは `NO_BODY` と `HOOKS` の 2 か所で、テストは `..NO_BODY` を使う。
-- 毎フレームの相の知らせで赤になりうるテストは、設計の 3 本で足りる。`frame_shell_box_integration_tests.rs` は、その 1 本の `balloon_reports` を使っている。
-- 行数は合う。`actor.rs` は、`research.md` の見積もりのほかの設計の分を足しても 994 行で収まる。
+ビルドへの影響: `ExecutionSnapshot`・`VisibilityObservations` を全部の欄で組む所は、本番のほかは `status_derive_tests.rs` だけで、設計に入っている。`areka-kanade` の外で `KanadeConfig` を組む所は `..KanadeConfig::new` を使う。
 
 ## 軽い指摘
 
 | 番号 | 内容 | 直し方 |
 | --- | --- | --- |
-| m1 | 毎秒 200 で空の台本を返すゴースト（M8）では、`no_balloon` の `info!` が毎秒 1 行出る。要件 4.5 には反しないが、ログが増える | 空の台本のトークは記録しないか `debug!` に下げると決め、要件 4.4 に例外を書く |
-| m2 | M8 が外れたときの直し方が、そのままでは動かない。`after_idle_second` は `origin` が `OnSecondChange` でなければ何もしない。トークの完了では `after_talk_done` も GET を足しうるので、一括に GET が 2 本並ぶおそれがある | 判断だけを別の関数に分け、完了の側は `after_talk_done` の後、一括に往復が無いときだけ呼ぶと書く |
-| m3 | `restart_stage_facts` は「今のトークの始まり」を `skip_until` に入れる。受信端に残った古いトークの始まりは、それより後なので新しい kanade へ渡る。番号が偶然同じときだけ、取り違える | `skip_until` に、古い実行系を降ろした後の `dola::now()` を入れる |
-| m4 | GET を `surface_restore.rs` の中で組むので、`events_tests.rs` の `every_construction_function_returns_an_allowed_static_id` の一覧に入らない。許す名前の表との食い違いを見つけるテストが無い | `surface_restore_tests.rs` で、送った ID が `is_allowed_event_id` を満たすことを確かめる |
-| m5 | 「文書」の節に、`roadmap-draft.md` の `owner_count` の登記が無い。`roadmap.md` の決まりでは、`owner` と一緒に実装の始まりで行う | 「文書」とタスクの 1 番目に足す |
+| m1 | 「制限モード強制解除」の登記を、どこで呼ぶかが書かれていない | `crates/areka/src/main.rs` の `wire_body_after_runtime` で `leave_restriction_frame::register` を呼ぶと書き、`main.rs`（726 → 727 行）を「変えるファイル」に足す |
+| m2 | 登記された枠を全部書き下すテストが、「数を固定するテスト」の一覧に無い | `areka/src/session_tests/ghost_session_restart_tests.rs`（2 か所）と `ghost_session_switch_tests.rs` を足す。`wire_menu` の中で登記すると、`menu/` のテスト 5 本も変わる |
+| m3 | 交代モードで隠れてもモードが続くこと（7.3）のテストが無い | `ghost_swap` の隠れた席で、置き場が変わらず、窓が出た後も続くことを確かめる 1 本を足す |
+| m4 | ドラッグの途中の出入り（8.4・M16）のテストが無い | `schedule/restriction_tests.rs` に「開始の後に入ると終了だけ出ない」「開始を抑えた後に抜けると終了だけ出る」を足す |
+| m5 | 10.6 のテストに、インストールの場面が無い | 「選ぶ画面を開いた後に入っても、選んだ書庫が入る」を足す |
+| m6 | 11.6 の「応えなくなった」のテストが無い。抜け出す道のテストは失敗だけを見る | 手伝いのプロセスが死んだ場面（`ShioriDown`）を ⑷ に足す |
+| m7 | 12.4 を、担当の表の一致だけで確かめている | 4 つの綴りを含む台本を `check_script` へ渡し、担当の無い命令が 0 件になる 1 本を足す |
+| m8 | `status.rs` の導出表の注釈（184〜185・251 行）が「出どころ未着地」のまま残る | 2 行を実導出の行に、`SEAM` の並びから `induction`・`passive` を外す |
+| m9 | パッシブモードの選択肢は時間切れにならない。その間にシェルやバルーンを選んでも、切り替えは台詞の切れ目を待つので、答えるまで替わらないことがある | 動きは変えない。§8 に 1 行書く |
+
+## 要件の網羅と規模
+
+- **網羅**: 要件 7〜12 の全項目に実現する所がある。テストが足りないのは m3〜m7 の 5 件である。8.2 は `minute-hour-events` の後に確かめる条件つきの項目で、つなぎのタスクが受け持つ。
+- **ほかの設計との境目**: `minute-hour-events`・`sakura-time-critical` の `design.md` と、つなぎ方が合う。`tasktray-minimize`・`double-boot-guard` は `brief.md` だけで、設計どおり 1 行の申し送りで足りる。
+- **行数**: 1,000 行を超えるファイルは無い。`actor.rs` は 990 行、`balloon_visibility_phase.rs` は 982 行になる。
+- **規模**: 約 29 本は少なめの見積もりである。タスク 8 は、実フレーム・`areka-ghost` の通し・モードなしの比べという場所の違う 3 つを 1 本に数えている。タスク 5 の「ドラッグとほかのゴースト」も、kanade と `areka-session` にまたがる。この 2 つを分けて 3 本、指摘 1・2 で 2 本を足し、34 本前後を見込む。測りも M1〜M8 と M9〜M17 に分けると、1 本増える。`roadmap.md` の決まり（728 行目）は 1 spec 30 タスクまでなので、超える見込みである。
+
+## 決めが要ること
+
+1. **指摘 1**: 交代を待たせるか、隠れたままにして逃げ道を書くか。推すのは前者。要件の「交代モードは制限モードでも止めない」を直すことになる。
+2. **指摘 2 の ⑵**: 窓もアイコンも無い席を、「すべて終了」とタスクバーで終わらせてよいか。推すのは「よい」。要件 10.5 に例外を 1 つ書く。
+3. **ほかの知らせの返事**: 制限モードの間も、`OnOtherGhostClosed`・`OnOtherGhostBooted` のように areka が自分から送る GET は届き、返った台本が場面の台詞を置き換える（`events.rs:333` の `value_replaces_active_talk`）。正典が NOTIFY にすると書くのは `OnSecondChange` と `OnMinuteChange` だけである。推すのは「今のまま」。M16 の測りで一緒に見て、§8 に書く。
+4. **規模**: 30 タスクを超える見込みのまま 1 本で進めるか。推すのは「1 本で進める」。開発者は分けないと決めている（設計の「議論で決まったこと」の 6）。タスク分解で 30 本を超えたら、数を開発者へ伝える。
 
 ## 設計の強み
 
-- **順序に頼らない**: 知らせが増分でなく今の状態を運び、帳簿は最後の 1 件から毎回答えを出す。`TalkDone` と画面の知らせのどちらが先でも、送る時刻が変わらない。
-- **測りが外れたときの直し方が具体的である**: M1〜M8 のそれぞれに、直す行と欄が書いてある。骨組みに関わる M5 の 1 つの場合だけは、止めて報告すると決めている。
+- **寿命が作りで守られる**: 置き場は実行系ごとに新しく、前の置き場は `end()` で書き込みを捨てる。SHIORI だけの読み直しのように画面の側が残る場面でも、モードが残らない。
+- **終了を断る所が狭い**: 判定は `request_close` と「すべて終了」の分け方だけにある。抜け出す道のテストを、終了を断る変更より先に通す順も決めてある。
 
 ## 判定
 
 **GO（条件つき）**
 
-- **理由**: 構造の食い違いは無く、要件ごとに実現する所がある。指摘 1 は記録の条件 1 つとテスト 2 件の直しで済み、送る・送らないの判断には影響しない。
-- **条件**: タスク分解の前に、指摘 1 を `design.md` に反映する。
-- **残る危険**: M1〜M8 は未確認である。設計のとおり、測ることを最初のタスクに置く。
+- **理由**: 骨組みに食い違いは無く、要件ごとに実現する所がある。3 件の指摘は、交代の条件と列の飛ばし方・メニューの問い合わせ 1 行と分け方の条件 1 つ・終了の理由と順の直しで済む。
+- **条件**: タスク分解の前に、指摘 1〜3 を `design.md` に反映し、「決めが要ること」の 1 と 2 を決める。
+- **残る危険**: M1〜M17 は未確認である。WinUI3 のメニューで灰色の見出しが開かないことも、実機でしか確かめられない。
 
 ## 次の手順
 
-1. 設計の議論で指摘 1 を反映し、m1〜m5 を採るかを決める。設計が挙げた「未決と仮定」の 7 件も、ここで確かめる。
-2. `/kiro-spec-tasks surface-restore-event` でタスクへ分ける。
+1. 設計の議論で、「決めが要ること」の 4 件と、設計の「未決と仮定（制限モード）」の 7 件を確かめる。
+2. 指摘 1〜3 と m1〜m9 を `design.md` に反映する。要件の交代モードの行と 10.5 も、決めに合わせて直す。
+3. `/kiro-spec-tasks surface-restore-event` でタスクへ分ける。
+
+## 第 1 回の要約（`OnSurfaceRestore` の側・2026-12-23）
+
+- 判定は GO（条件つき）。送る・送らないの判断に間違いは見つからなかった。
+- 重大な指摘は 1 件。時間切れや閉じた直後の返事で待ちが取り消されると、理由の記録が残らなかった。
+- 指摘は `design.md` の「閉じるときの記録」とテストに反映済み。軽い指摘 m1〜m5 も反映済みである。
