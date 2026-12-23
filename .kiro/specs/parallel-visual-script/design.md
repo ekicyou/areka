@@ -40,7 +40,7 @@
 ### Out of Boundary
 
 - 受け手の中身（seriko のサーフェスと着せ替えの当て方・窓の位置と重ね順の当て方）。流れから届いた合図は、主のトークから届いた合図と同じ腕で当たる。
-- バルーンの寿命・文字の層・利用者の中断の無効化・ほかのゴーストへの知らせの受け手（`BalloonLifecycleSink`・`EmoTextSink`・`NoUserBreakCueSink`・`OtherGhostCueSink`）の、トークの始まりと終わりを数える働き。本設計は `BalloonLifecycleSink`・`NoUserBreakCueSink`・`OtherGhostCueSink` のファイルを変えず、流れに複製しない。`EmoTextSink` には、流れの `\s` だけを運ぶ流れ用の口を足す（下の TextFlow）。
+- バルーンの寿命・文字の層・利用者の中断の無効化・ほかのゴーストへの知らせの受け手（`BalloonLifecycleSink`・`EmoTextSink`・`NoUserBreakCueSink`・`OtherGhostCueSink`）の、トークの始まりと終わりを数える働き。本設計は `BalloonLifecycleSink`・`NoUserBreakCueSink`・`OtherGhostCueSink` の動きを変えず、流れに複製しない。`EmoTextSink` には、流れの `\s` だけを運ぶ流れ用の口を足す（下の TextFlow）。
 - kanade の相（`Phase`）・`Status` の作り方・台詞の切れ目の見極め・待ちの列・交代モードの順番の決まり。
 - 頭の全消しを置く条件と `\C` の働き（`balloon-append-tags`）。
 - ゴーストの ticker を止める仕組み。今は無い。足す spec が、パラレルの流れが残る間は止めない条件を持つ。
@@ -192,8 +192,7 @@ crates/areka-kanade/src/schedule/
 ├── parallel.rs                      # 入口の分け・開始の組み立て・完了の受け
 └── parallel_tests.rs                # 入口の表の 1 行ずつ
 crates/areka-ghost/src/
-├── dispatcher_parallel.rs           # 流れの開始・全部止める・完了の中継（DispatcherState の impl の続き）
-└── dispatcher_parallel_tests.rs
+└── dispatcher_parallel_tests.rs     # 流れの開始・全部止める・完了の中継
 crates/areka-seriko/src/
 └── actor_parallel_tests.rs          # 流れの \s が字の列の行き先を引き直す・字の時刻を動かさない・起点の置き直しを送らない
 crates/areka-emo-text/src/
@@ -237,15 +236,15 @@ doc/
 - `crates/areka-session/src/runtime_boot.rs`（237）— `parallel_sinks` を組む。
 - `crates/areka-session/src/ghost_session_runtime.rs` — 窓を残した作り直しの途中で、止まった流れの位置の指令を捨てる。
 - `crates/areka-seriko/src/{actor.rs(791), actor_sink.rs(212)}` — `SerikoMsg::ParallelCue`、`SerikoSink::for_parallel`。`looper.rs` に足すのは `observe_flow_cue` の口だけ。`talk.rs` に、まだ現れていない字の移しと、ちょうどの時刻の字の数え方を足す（`looper_trigger.rs`・`looper_refresh.rs` はその受け渡し）。
-- `crates/areka-emo-text/src/{sink.rs(569), actor.rs(888)}` — `EmoTextSink::for_parallel`、`TextMsg::ParallelSurface` と、その受け取り（字の行き先の引き直しと、まだ現れていない字の移し）。`actor.rs` に足すのは受け取りの腕 1 つで、中身は今の `\s` の引き直しの関数（`state_route.rs` の `route_surface`）と、新しいファイル `state_reroute.rs` の字の移しを呼ぶ。
+- `crates/areka-emo-text/src/{sink.rs(569), actor.rs(888)}` — `EmoTextSink::for_parallel`、`TextMsg::ParallelSurface` と、その受け取り（字の行き先の引き直しと、まだ現れていない字の移し）。受け取りは `actor_held.rs` に足し、中身は今の `\s` の引き直しの関数（`state_route.rs` の `route_surface`）と、新しいファイル `state_reroute.rs` の字の移しを呼ぶ。
 - `crates/areka-runtime/src/{move_cue.rs(724), scope_cue.rs(198)}` — `begin_flow`、`CueStamp::flow`、流れの終わりの知らせ。
-- `crates/areka-runtime/src/frame/{move_hold.rs(544), move_complete.rs, timed_window.rs, timed_core.rs}` — 流れが運んだ指令の預かり、番号の型。`drain_resnap.rs`（973）に足すのは引数 1 つの受け渡しだけである。
+- `crates/areka-runtime/src/frame/{move_hold.rs(544), move_complete.rs, timed_window.rs, timed_move.rs, wiring.rs}` — 流れが運んだ指令の預かり、番号の型。`drain_resnap.rs`（973）に足すのは引数 1 つの受け渡しだけである。
 - `crates/areka-runtime/src/{consumer_ledger.rs(462), consumer_ledger_test_support.rs}` — `parallel` の行。
 - `crates/areka/src/mcp/check_script_judge.rs`（155）— 読み分けの表を使う。
 - `crates/areka/src/runtime_tests/{consumer_ledger_parallel_tests.rs, strict_judges_tests.rs}` — 当てるタグの表と `parallel_sinks` の突き合わせ、診断の表の行。
 - `doc/COMPAT_ARCHITECTURE.md` §8、`doc/ssp-mcp/areka-tools.md` ⑶、`doc/README.md`（案内の表に `parallel-script.md` の行。`log-capture-kit` の `doc_tree_guard_test.rs` が照合する）。
 
-触らないファイル: kanade の `schedule/events.rs`・`translate.rs`・`talk_spoken.rs`・`balloon_events.rs`・`talk_gap.rs`・`wait_queue.rs`、`areka-runtime` の `talk_lifecycle.rs`・`user_break_cue.rs`・`other_ghost_cue.rs`、kanade の `choice_carry.rs`、`areka-session` の `ghost_swap/` の全部（例外は Dispatcher の節の「画面に出ていない席」）。
+触らないファイル: kanade の `schedule/events.rs`・`translate.rs`・`talk_spoken.rs`・`balloon_events.rs`・`talk_gap.rs`・`wait_queue.rs`、`areka-runtime` の `talk_lifecycle.rs`・`user_break_cue.rs`・`other_ghost_cue.rs`（前の 2 つは説明のコメントだけ直す）、kanade の `choice_carry.rs`、`areka-session` の `ghost_swap/` の全部（例外は Dispatcher の節の「画面に出ていない席」）。
 
 ## System Flows
 
