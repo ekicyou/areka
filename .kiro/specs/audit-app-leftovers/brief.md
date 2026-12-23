@@ -73,13 +73,13 @@
 - **要件定義のモデル**: Opus。
 - **議題**: 件 1 の失敗の文から番号を消すだけにするか、文そのものを言い直すか。件 4 の降ろす所の関数の置き場。
 
-## 2026-11-29 棚卸㊻の再測定（main 23083eb1）
-- **前提の変化**: 待つ相手のうち `ghost-switch-balloon-fallback`・`balloon-text-visual-tree`・`sylphya-sqlite-kvs`・`balloon-script-offset-align` は着地した。残るのは `instant-to-interrupt-ticks`（`crates/areka-session/src/ghost_switch.rs`・`ghost_session_runtime.rs`＝件 4 の降ろす所の 2 か所）だけ。
-- **行の番号の動き**（中身は同じ）: `drain_resnap.rs` の記録の文は 575 行目（文の頭は同じ）・`ghost_session.rs` の 2 つの記録は 491・509 行目・`ghost_switch.rs` の `pub(crate) use` は 45 行目・降ろす所の時間の測りは `ghost_switch.rs` 800 行目と `ghost_session_runtime.rs` 110 行目・`boot_resolve_last_used_tests.rs` の `let _ = write_session_mark` は 327 行目（8 か所の数は同じ）。`ghost_switch.rs` は 970 行のまま。
-- **触るファイル**: 棚卸㊹の測りのとおり。件 2 のテストは兄弟のファイルに置けば `ghost_session.rs`（`shiori4-api` が触る）に触らずに済む。
-- **規模**: 6〜10 のまま。
-- **先に要るもの**: 働きの依存は無い。ファイルの上で `instant-to-interrupt-ticks` の着地の後。`areka-test-wait-wording` と同じウェーブに置かない。依存の追加・emo-text の新しいファイルは無い。
-- **優先度の区分**: A のまま。
-- **要件定義のモデル**: Opus のまま。
-- **分割の案**: なし。
-- **議題**: 棚卸㊹の測りのまま（件 1 は番号を消すだけか言い直すか・件 4 の降ろす所の関数の置き場）。
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+- **前提の変化**: 待つ相手だった `instant-to-interrupt-ticks` は着地した。`ghost_switch.rs` は 260 行に分かれ、行数の心配は消えた。5 つの件はどれも一部が今も残る。
+- **件 1**: `resolver_resolve*_tests.rs` と `captions_tests.rs` からは消えた。残るのは `frame_shell_box_align_tests.rs`（23 行）・`frame_shell_box_integration_tests.rs`（3）・`placement_prepare_tests.rs`（3）・`log-capture-kit` のテスト（約 20 行・4 ファイルのほか `with_default_guard_test.rs` と `workspace_scan_test.rs`）・`drain_resnap.rs`（760・775・795 行目）。同じ形は `crates/` の全体で約 590 行ある（文字列の中の「要件 N.N」と `areka-P0-` を粗く数えた）＝Desired Outcome の「`crates/` で 0」は、上の場所だけに限ると要件で書く。
+- **件 3**: 関数の名は `seed_session_mark` に変わり、`let _ = seed_session_mark(…)` が 7 か所残る（`session_end_deadline_tests.rs`・`session_mark_tests.rs`・`main_session_mark_fallback_tests.rs`・`main_session_mark_tests.rs` に各 1、`ghost_session_switch_memory_tests.rs` に 3）。
+- **件 4 の降ろす所**: `ghost_switch_boot.rs`（318〜340 行目）と `ghost_session_runtime.rs`（129 行目から）。`code_only` の写しは wintf と emo-present にも在る（範囲は本体の 1 本のまま）。
+- **件 5**: `runtime_boot.rs` の 22 行目と 34 行目に残る。
+- **触るファイル・規模**: 上の場所。6〜10 タスクのまま。最初のタスクで数え直す。
+- **先に要るもの**: 無し。`areka-test-wait-wording` と同じ時に実装しない。
+- **優先度の区分・要件定義のモデル**: A・Opus のまま。
+- **議題**: 件 1 は番号を消すだけか、文を言い直すか。件 4 の関数の置き場。

@@ -72,3 +72,13 @@ areka を管理者として起動すると、ふつうの権限で動いてい�
   2. ⑵ のとき、通す組を 3 つ（`WM_DROPFILES`・`WM_COPYDATA`・`0x0049`）にするか、`WM_COPYDATA` を外した 2 つで足りるか。実機で 2 つから試し、届かなければ 3 つにする。
   3. ⑵ のとき、いつも通すか、管理者として動いているときだけ通すか。ふつうの起動では通しても通さなくても同じなので、いつも通す方がコードは短い。
 - **ukadoc の照合**: 不要（Windows の仕組みの話で、正典の主張を含まない）。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+- **前提の変化**: 配置の crate が分かれ、`window_style` と `register_ghost_windows_click_through` は `crates/areka-placement/src/spawn.rs`（846 行）へ移った。同じ手当ての先例ができた: 通知領域の受ける窓が `ChangeWindowMessageFilterEx` を呼び、失敗を `warn!` に残す（`crates/areka-reactor/src/reactor_thread/tray.rs` の `allow`）。`dist/README.txt` の既知の制限の行は今も在る（532 行目）。
+- **触るファイル**: `crates/areka-placement/src/spawn.rs`・同 crate の `bindings.rs`・兄弟のテスト・`dist/README.txt` の 1 行。手当てをしないなら 0。
+- **規模**: S（2〜4）のまま。手当てをしないなら 0。
+- **先に要るもの**: 無し（`dpi-realign-remembered-chain`・`extra-character-windows` は着地した）。
+- **優先度の区分**: C のまま。
+- **要件定義のモデル**: Opus に改める（決めるのは「手当てをするか」の 1 点で、新しい境目や並行の約束は作らない）。
+- **進め方**: 議題 1（手当てをするか）を最初に聞く。「しない」なら設計とタスクは作らずに閉じる。「する」なら、通すメッセージを 2 つにするか 3 つにするかは、実装の最初のタスクで管理者の端末から試して決める。
+- **古くなった記述**: Current State・Boundary Candidates の `crates/areka/src/placement/spawn.rs`、棚卸㉓の「要件定義のモデル: Fable」。

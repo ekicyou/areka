@@ -58,56 +58,21 @@ ukadoc プロパティ **`currentghost.seriko.zorder`**（SSP 2.8.78・[SET有�
 
 > **📌 2026-09-17 `areka-P0-sylphya-set-ledger` が **完了**（PR#151・`.kiro/specs/completed/areka-P0-sylphya-set-ledger/`）**——上の 09-11 の注記の「SET 台帳行（`SET_EFFECTIVE` の `seriko.zorder`）＝`sylphya-set-ledger`」は**開発者裁定 2026-09-13 で覆った**。`currentghost.seriko.zorder` は**語彙台帳の行も値の導出もともに本 spec が持つ**（先送り維持＝sylphya の語彙表へ名前だけの先行登記もしない・`SET_EFFECTIVE` は 21→**25** で `seriko.zorder` を含まない）。`seriko.sticky-window` の行だけが `sylphya-set-ledger` に登記された。本文 brief:22 の「21 項」は現在 25 項。調査台帳 `property.toml` の本項目の担当欄は本 spec 名で記入済み。記録の正本は `doc/COMPAT_ARCHITECTURE.md` §8 の【所有の相互参照】行。⚠ 先送りの見張り `crates/areka/src/placement/zorder_property_deferral_tests.rs` の the_property_system_sources_never_mention_the_name は `crates/areka-sylphya/src` 全ソースを `zorder` の小文字部分一致で走査する＝本 spec が語彙表へ登記するときはこのテストを同じ変更で改める。
 
-
----
-
-## 2026-10-02 棚卸⑳の再測定（main `03e8d7d6`・α 完成宣言の後）
-
-- 優先度 低。規模 S。読み書きの解析と台帳は `crates/areka/src/placement/zorder_group_ledger.rs` に在り、文字列へ戻す関数はまだ無い。
-- **brief に無い問い 2 つ**: 台帳に「全部置き換える」口が無い（在るのは `try_add_tag_group`・`set_descript_base`・`reset_to_descript`）／空の文字列を書いたとき descript の基本の組も消すか。
-- 書く側は `property-query-channels` の受け口を通る。読む側は単独で出して試験できる。`zorder-chain-residue` の B-4（`doc/COMPAT_ARCHITECTURE.md` の行）を引き取ってよい。
-
-
----
-
-## 2026-10-04 棚卸㉑の再測定（main `634032f6`・C2 の着地の後）
-
-- 規模: S（5〜8 タスク）。ただし書き込みを届ける先を本 spec が作るなら S〜M（8〜11）。切る: なし。
-- 前提の状態: `scope-zorder-pinning` は着地済み。読む道（`property-query-channels`・`mcp-get-property`）はまだ。
-- 崩れた前提／古くなった位置:
-  - 台帳 `crates/areka/src/placement/zorder_group_ledger.rs`（633 行）の公開の操作は今も `parse_zorder_tokens`・`try_add_tag_group`・`set_descript_base`・`reset_to_descript`・`groups`・`version`。文字列へ戻す関数と「全部置き換える」口は無い（前回どおり）。
-  - **読む値は動く**: タグ `\![set,zorder]`・`\![reset,zorder]` で台帳は実行中に変わる。sylphya に動く値を出す口が無い（`SylphyaPublisher` は静的・SHIORI 照会・永続だけ）＝`currentghost-property-tree` が作る口に乗るか、本 spec が先に作るか。
-  - **書く値の届け先が無い**: sylphya の SET で運行の値に分類されたものは `RuntimeCommandSink`（`crates/areka-sylphya/src/actor.rs`）へ渡す決まりだが、届け先は未登録（受けても警告を残して捨てる）。`currentghost.seriko.zorder` の書き込みを台帳まで届けるには、この届け先を登録する（UI のスレッドの台帳へ渡す）仕事が要る。届け先の登録は他の運行の値（`mousecursor.*` など）と共通の口になる。
-  - 先送りの見張り `crates/areka/src/placement/zorder_property_deferral_tests.rs` の `the_property_system_sources_never_mention_the_name` は `crates/areka-sylphya/src` の全ソースを `zorder` で走査する＝語彙表へ載せるときはこのテストを同じ変更で改める（前回どおり）。
-- 触るファイル（並走の照合用）:
-  - `crates/areka/src/placement/zorder_group_ledger.rs`（文字列へ戻す・全部置き換える）と兄弟のテスト・`placement/zorder_property_deferral_tests.rs`
-  - `crates/areka-sylphya/src/{actor.rs, vocab/dotted.rs}`（`SET_EFFECTIVE` に `seriko.zorder`・届け先の登録）
-  - 届け先を UI へつなぐ所（`crates/areka-ghost/src/sylphya_wiring.rs`・`crates/areka/src/emo2_boot/mod.rs` の見込み）
-  - `doc/COMPAT_ARCHITECTURE.md` §8・`doc/ukadoc-coverage/ledger/property.toml`（1 行）
-- 議題（答えで作業が変わるものだけ）: 前回の 2 つ（「全部置き換える」口・空文字で descript の基本の組も消すか）に加えて、`RuntimeCommandSink` の届け先の登録を本 spec が作るか、`property-query-channels`（書く道）か `currentghost-property-tree` が作るか（最初に要る spec が作る、が素直）。
-- 見つけた穴: なし。並走の照合: `currentghost-property-tree`・`property-catalog-lists` と sylphya の `actor.rs`・`dotted.rs` を分け合う＝直列。
-
-## 2026-10-05 棚卸㉒の再測定（main `f26aa1c1`・C3 の着地の後）
-
-- 規模: S（5〜8）・書き込みの届け先を作るなら S〜M（8〜11）のまま。切る: なし。
-- 前提の状態: `currentghost-property-tree`（動く値の口）はまだ＝着手は待ち。読む道は `mcp-get-property`（✅ 10-04）でできた。書く道（`\![set,property]`）の `property-query-channels` はまだ。
-- 崩れた前提／古くなった位置: なし。`crates/areka/src/placement/zorder_group_ledger.rs`（633）は C3 で変わっていない（文字列へ戻す関数と「全部置き換える」口は無いまま）。先回りの見張り `placement/zorder_property_deferral_tests.rs` の `the_property_system_sources_never_mention_the_name` は在る。sylphya の `actor.rs` の `RuntimeCommandSink` は説明文の言い換えだけで、届け先は未登録のまま。
-- 触るファイル: `crates/areka/src/placement/{zorder_group_ledger.rs, zorder_property_deferral_tests.rs}` と兄弟のテスト・`crates/areka-sylphya/src/{actor.rs, vocab/dotted.rs}`・届け先を UI へつなぐ所（`crates/areka-ghost/src/sylphya_wiring.rs`・`crates/areka/src/emo2_boot/mod.rs` の見込み）・`doc/COMPAT_ARCHITECTURE.md` §8・`doc/ukadoc-coverage/ledger/property.toml`（1 行）。
-- 議題（答えで作業が変わるものだけ）: 前回の 3 つのまま（全部置き換える口・空文字で descript の基本の組も消すか・`RuntimeCommandSink` の届け先の登録をどの spec が作るか）。
-- 見つけた穴: `property-name-case-fold` の調べで、SET の仕分け `classify_set` は `SET_EFFECTIVE` と大小まで一致する名前だけを運行の値に回す。本 spec が `seriko.zorder` を `SET_EFFECTIVE` に載せた後も、`CURRENTGHOST.SERIKO.ZORDER` は自由な名前として保存へ落ちる（向こうが着地すれば解ける）。
-
-## 2026-10-10 棚卸㉓の再測定（main `ee3af616`・C4 の着地の後）
-
-- **前提の変化**: 無し。`crates/areka/src/placement/zorder_group_ledger.rs`（633）と先送りの見張りのテスト `placement/zorder_property_deferral_tests.rs`（611）は `f26aa1c1` からの変更 0。台帳の公開の操作は今も `parse_zorder_tokens`・`try_add_tag_group`・`set_descript_base`・`reset_to_descript`・`groups`・`version` だけで、文字列へ戻す関数と「全部置き換える」口は無いまま。sylphya も変更 0（運行の値の届け先は未登録のまま）。`mcp-author-tools`（✅ 10-08）が仕上げた受け取り手の表（`crates/areka/src/emo2_boot/consumer_ledger.rs`）の `set,zorder`・`reset,zorder` の行は、タグの入口の話で本 spec は変えない。
-- **触るファイル**: 前回のまま＝`crates/areka/src/placement/{zorder_group_ledger.rs, zorder_property_deferral_tests.rs}` と兄弟のテスト・`crates/areka-sylphya/src/{actor.rs, vocab/dotted.rs}`（754・407）・届け先を UI へつなぐ所（`crates/areka-ghost/src/sylphya_wiring.rs`・`crates/areka/src/emo2_boot/mod.rs` **912** の見込み）・`doc/COMPAT_ARCHITECTURE.md` §8・台帳 `property.toml`（1 行）。
-- **規模**: S（5〜8）・書き込みの届け先を本 spec が作るなら S〜M（8〜11）のまま。**分割の案**: なし。
-- **先に要るもの**: `currentghost-property-tree`（動く値の口）・その前に `property-name-case-fold`（大文字で書いた `CURRENTGHOST.SERIKO.ZORDER` が保存へ落ちる穴をふさぐ）。書く側は `property-query-channels`（読む側だけなら待たない）。
-- **ファイルの重なり**: `currentghost-property-tree`・`property-catalog-lists`（`actor.rs`・`dotted.rs`）・`currentghost-property-others`・`system-property-values`（`dotted.rs`・`emo2_boot/mod.rs`）・`property-name-case-fold`（`actor.rs`）。配置の `dpi-realign-remembered-chain` とは `placement/` の別のファイルで重ならない。`extra-character-windows` は本 spec を下流に挙げる（3 人目以降の窓を重なり順の対象に含める）＝後から着地する側が合わせる。
-- **優先度の区分**: C（完了 `scope-zorder-pinning` が先送りした正典 `currentghost.seriko.zorder` の受け皿）。**要件定義のモデル**: Opus。
-- **見つけた穴・古くなった記述**: 無し。議題は前回の 3 つのまま（全部置き換える口・空の文字列で descript の基本の組も消すか・運行の値の届け先をどの spec が登録するか）。
-
 ## 前提（window-snap-other-windows の実装から）
 
 - `wire_zorder_pair`（`crates/areka-placement/src/spawn.rs`）が `FrameFinalize` に載せる順は、`establish_owner_links` → `apply_window_band` → `apply_window_beside` → `apply_zorder_pair_maintenance` → `apply_zorder_chain` → `recheck_window_beside` の 6 本。
 - `crates/wintf/src/ecs/window/window_beside.rs` は `window_band.rs` の OS の口（`os_top`・`os_next`・`os_in_band`・`os_is_other_app`・`os_write`）と `write_band` を共有する。テストの偽の画面は `window_band_test_support.rs` に在る。
 - ゴーストがほかの窓に座っている間は、そのゴーストの窓の一式を相手の直上か直下に保つ。相手の事実を読み直したとき、帯の指令や鎖の計画の変化があるとき、重なりの変化が知らされたときに確かめて、違えば直す。書いても望みの順にならなかった項目は、重なりの変化の知らせだけでは書き直さない。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+
+- **前提の変化**: 先に要るもの（`currentghost-property-tree`・`property-query-channels`・`property-name-case-fold`）は全部着地した。働きの上の待ちは無い。
+- **正典が増えた（ukadoc の MCP・12-23）**: SSP 2.9.35 で `front`・`back` の形（`front,0,1;back,3`）が加わった。この形は 1 要素でもよく、ほかの形と混ぜると後に書いた方になる。設定が 1 つも無ければ値なし。空の文字列を書くと「すべてのZオーダー設定が解除される」。読んだ値を書き戻せば元に戻る。上の「完全語彙」は 2.8.78 の分だけ。
+- **穴**: areka のタグ `\![set,zorder]` と descript の `seriko.zorder` は `front`・`back` を受けない。持ち主の spec も無い。本 spec が足すか、別に起票して本 spec は今の 2 つの形だけにするかを要件で決める（足すなら規模が増える）。
+- **読む側**: `SylphyaReader::register_pull`。台帳は UI の側に在るので、読み手は写しから答える。
+- **書く側**: `RuntimeCommandSink` は消えた。`SET_EFFECTIVE` に載せた名前は、鍵の表（`crates/areka-sylphya/src/keytable.rs`）が運行の命令として断る＝載せるだけでは書けない。鍵の表に専用の行を足す形になる。書いた後に席へ知らせる手本は `crates/areka-runtime/src/scaling_write.rs`。
+- **台帳**: `crates/areka-placement/src/zorder_group_ledger.rs`（729）へ移った。`rebase_descript`（descript の組の取り替え）が増えた。文字列へ戻す関数と、全部置き換える口は今も無い。
+- **触るファイル**: 上の 3 本・`zorder_property_deferral_tests.rs`（`areka-sylphya` の全ソースを `zorder` で走査する見張り＝同じ変更で改める）・`crates/areka-runtime/src/frame/zorder_drain.rs`（372）・`ghost_session.rs` の登録・`doc/COMPAT_ARCHITECTURE.md` §8・台帳 `property.toml`（1 行）。`crates/areka/src/emo2_boot/` は無くなった。
+- **規模**: S〜M（8〜11。`front`・`back` のタグまで持つなら 12〜15）。**先に要るもの**: 無し。`zorder-chain-residue` の B-4（文書の行）は引き取ってよい。
+- **優先度の区分**: C。**要件定義のモデル**: Opus。
+- **議題**: `front`・`back` を持つか。空の文字列で descript の基本の組も消すか（正典は「すべて」）。

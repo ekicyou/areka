@@ -107,72 +107,22 @@ x64 in-proc（SHIORI4。2026-10-23 に COM の `IShiori` から C ABI の `ekicy
 - `mcp-reload` は **makoto だけ `NG:` で返してログを出す縮退の口**を置く。本 spec が `\![reload,makoto]` を作るときは、その口（MCP の `reload` の `target: "makoto"`）も同じ操作へつなぐこと。どちらが先に着地しても、後着がつなぐ。
 
 
----
-
-## 2026-10-02 棚卸⑳の再測定（main `03e8d7d6`・α 完成宣言の後）
-
-- 優先度 低〜中（MAKOTO を同梱する今どきのゴーストは少ない）。**そのままでは 20 タスクを超える**＝要件の段で ⒜ ホスト・文字コード・鎖 と ⒝ `\![load/unload/reload,makoto]` に切る（⒝ は `mcp-reload` と口を共有）。
-- **崩れた前提**: 「`\!` の消費者は 4 つだけ」は誤り（切替・インストール・更新・説明書・割り込み禁止が増えた）／「読み直しは無い」は誤り（`crates/areka/src/update/procedure.rs` がゴーストを読み直す）／「シェルの切替は将来」は誤り（`shell-balloon-switch` が着地）＝**シェルの側の MAKOTO を切替と更新の後に付け直すことが範囲に入る**。
-- 前提は `translate-pipeline`（掛ける場所）。`property-ipc-transport` とは同じクレートを触るので同時に走らせない。
-
-
----
-
-## 2026-10-04 棚卸㉑の再測定（main `634032f6`・C2 の着地の後）
-
-- 規模: 22〜27 タスク＝**切る**。案: ⒜ 本体＝descript の `makoto,`（ゴースト・シェル）・MAKOTO/2.0 の組み立てと読み・DLL 1 本につき helper 1 つ・起動時の鎖（ゴースト側→シェル側）を `TranslateSeams.makoto` へ差す・テスト DLL・e2e＝L（15〜18）／⒝ `\![load|unload|reload,makoto]`・シェルの切替と更新の読み直しの後の付け直し・`mcp-reload` の `target: "makoto"` の口＝M（7〜10）。順は ⒜→⒝。**brief は今分けてよい**: ⒝ だけが `mcp-reload`（未着手）と口を分け合い、前提が違う。⒜ は待つものが無い。
-- 前提の状態: `translate-pipeline`（PR#226）・`charset-canon`・`shiori-loadu` は着地済み。⒝ の相手 `mcp-reload` はまだ（どちらが先でも後着がつなぐ、の約束のまま）。
-- 崩れた前提／古くなった位置:
-  - 差し込む口は `crates/areka-kanade/src/translate.rs` の `MakotoChain`（`Box<dyn Fn(&str, &str) -> String + Send>`）。kanade の起動時に 1 回渡され、本番の結線は `crates/areka-ghost/src/runtime.rs` の `TranslateSeams { … makoto: TranslateSeams::passthrough().makoto }` の 1 か所。**`Fn` で中身を変えられず、起動後に差し替える口も無い**＝⒝ の付け外しとシェルの切替（kanade を作り直さない）での付け直しには、閉包の中に共有の状態（鎖の入れ物）を持たせるのが要る。kanade の型を変えずに済む（変えるなら kanade の列に入る）。
-  - kanade の運行表（`schedule/*`）には触らない＝roadmap の「kanade の進行」の列の最後に置く理由は薄い。触る kanade のファイルは無いか、`translate.rs` だけ。
-  - 文字コードは `crates/areka-shiori-client/src/charset.rs` の `Charset`（`encoding_rs::Encoding` の包み）と `CharsetNegotiator` が在る＝brief の「⒝ 案の型を本 spec が先に置く」の分岐は不要。
-  - `loadu` は `shiori-loadu` で着地済み（helper の `shiori_proxy.rs` は編集集合から外れたまま）。
-  - 「`\!` の消費者は 4 つ」は古い: 台帳 `consumer_ledger.rs` の登記は今 move・bind・set/reset zorder・open readme・change ghost・切替の選び手・execute install など。`("load", Some("makoto"))` などの 3 行を足す。
-  - 読み直しは在る（`crates/areka/src/update/procedure.rs`）・シェルの切替も在る（`crates/areka/src/emo2_boot/shell_balloon_switch.rs`）＝シェル側の鎖は切替と更新の後に付け直す（前回どおり・⒝ に入れる）。
-  - `crates/areka-parsers/src/package/resolve.rs` は 866 行（上限まで 134）・`model.rs` 457 行。
-- 触るファイル（並走の照合用）:
-  - ⒜: `crates/areka-parsers/src/package/{model,resolve}.rs`・新規 `crates/areka-shiori-client/src/makoto.rs`（組み立てと読み・`charset.rs` を呼ぶ）・`crates/areka-shiori-client/src/lib.rs`・新規 `crates/areka-shiori-makoto-testdll/`・`crates/areka-ghost/src/runtime.rs`（783）＋新規 `crates/areka-ghost/src/makoto_wiring.rs`・`crates/areka/src/boot_config.rs`・`Cargo.toml`（workspace の members）・`Cargo.lock`・`doc/COMPAT_ARCHITECTURE.md` §5／§8
-  - ⒝: `crates/areka/src/emo2_boot/consumer_ledger.rs`＋新規の受け口・`emo2_boot/mod.rs`・`emo2_boot/shell_balloon_switch.rs`・`crates/areka/src/update/procedure.rs`・`crates/areka/src/mcp/reload.rs`
-  - `doc/ukadoc-coverage/ledger/{sakura-script,assets}.toml`（4 行）
-- 議題（答えで作業が変わるものだけ）: 今 brief を ⒜⒝ に分けるか（上の案）。
-- 見つけた穴: なし。並走の照合: `areka-shiori-client` を `property-query-channels`（`SenderType` のため `shiori3.rs`・`client.rs`）と `property-ipc-transport` が触る＝同時に走らせない（⒜ の新しいファイルは別でも `lib.rs`・`Cargo.lock` を分け合う）。`areka-ghost/src/runtime.rs` を `mcp-get-property`・`property-query-channels` と分け合う。
-
 ## 2026-10-04 棚卸㉑で切った後の範囲
 
 - 残した範囲: ⒜ descript の `makoto,`（ゴースト・シェル）・MAKOTO/2.0 の組み立てと読み・DLL 1 本につき helper 1 つ・起動時の鎖（ゴースト側→シェル側）を `TranslateSeams.makoto` へ差すこと・テスト DLL と e2e・実機の確認（付け外しの往復を除く）。鎖は後続が中身を差し替えられる入れ物の形で作っておく。
 - 規模: L（15〜18 タスク）。
 - 移した先: `\![load|unload|reload,makoto]`・シェルの切替と更新の読み直しの後の付け直し・`mcp-reload` の `target: "makoto"` の口は新しい spec `makoto-reload-directives` へ（本 spec が前提）。網羅台帳の命令 3 行の持ち主は向こうが着地するときに直す。
 
-## 2026-10-05 棚卸㉒の再測定（main `f26aa1c1`・C3 の着地の後）
-
-- 規模: L（15〜18）のまま。切る: なし（一度切り出した spec）。
-- 前提の状態: 中身の前提（`translate-pipeline`・`charset-canon`・`shiori-loadu`）は全部着地済み。待つのは areka-shiori-client の列の順だけで、触るファイルが重なるのは `crates/areka-ghost/src/runtime.rs`（受け口の登録の並びと `TranslateSeams` の結線）と `Cargo.lock`・workspace の members。`shiori3.rs`・`client.rs` には触れない。
-- 崩れた前提／古くなった位置:
-  - 差し込む口は今も `crates/areka-kanade/src/translate.rs` の `MakotoChain` の定義行（44 行のファイル）・本番の結線は `runtime.rs` の `TranslateSeams` を組む所の `makoto: TranslateSeams::passthrough().makoto` の 1 行。`runtime.rs` は 788 行（`mcp-get-property` が `sylphya_reader()` を足して +5）。
-  - areka-shiori-client の列の相手が増えた: 10-05 起票の `script-security-level`・`mcp-shiori-query`（どちらも優先）が `shiori3.rs` の `build_request` を触る。本 spec はそこに触れないので、文字の衝突は `runtime.rs` だけ。
-  - `host32-testdll-marker-race`（✅ 10-04）が偽の DLL `crates/areka-shiori-testdll/src/lib.rs` の印の書き方を直した（自分の置き場の印だけを書く）。新設の `areka-shiori-makoto-testdll` も同じ作り（置き場ごとの印・テストの揺れ）を最初から写す。
-  - `resolve.rs` 866・`model.rs` 457・`charset.rs` 286 は前回と同じ。
-- 触るファイル: `crates/areka-parsers/src/package/{model,resolve}.rs`・新規 `crates/areka-shiori-client/src/makoto.rs`・`crates/areka-shiori-client/src/lib.rs`・新規 `crates/areka-shiori-makoto-testdll/`・`crates/areka-ghost/src/runtime.rs`＋新規 `crates/areka-ghost/src/makoto_wiring.rs`・`crates/areka/src/boot_config.rs`・`Cargo.toml`（members）・`Cargo.lock`・`doc/COMPAT_ARCHITECTURE.md` §5／§8・`doc/ukadoc-coverage/ledger/assets.toml`。
-- 議題（答えで作業が変わるものだけ）: なし。
-- 見つけた穴: なし。並走の照合: `runtime.rs` を触る spec（`property-query-channels`・`mcp-*` で実行系に口を足すもの）と同時に走らせない。新しいクレートで `Cargo.lock` が動く＝「依存を足す spec は 1 ウェーブに 1 本」の席を使う。
-
-## 2026-10-10 棚卸㉓の再測定（main `ee3af616`・C4 の着地の後）
-
-- 前提の変化: C4 の 16 本は本 spec の触るファイルを変えていない。差し込む口（`crates/areka-kanade/src/translate.rs` の `MakotoChain`）と本番の結線（`crates/areka-ghost/src/runtime.rs` の、翻訳の継ぎ目を組む所の `makoto` の 1 行）は棚卸㉒のまま。`runtime.rs` 788 行・`crates/areka-parsers/src/package/resolve.rs` 866 行・`model.rs` 457 行・`crates/areka-shiori-client/src/charset.rs` 286 行も同じ。中身の前提（`translate-pipeline`・`charset-canon`・`shiori-loadu`）は着地済み。
-- 触るファイル: 棚卸㉒の一覧のまま。直す所が 2 つある。
-  - 根の `Cargo.toml` は触らない（`members` は `crates/*` なので新しいクレートは自動で入る）。
-  - 全体テストの道具 `tools/test-all.ps1` の「i686 の成果物を建てる」段に、新しい偽の DLL を足す（一覧に無かった）。
-- 規模: L（15〜18 タスク）のまま。
-- 先に要るもの: 働きの前提なし。席の縛りだけがある。
-  - 新しいクレートで `Cargo.lock` が動く（`mcp-stdio-bridge`・版上げと同じウェーブに置かない）。
-  - `runtime.rs`（`mcp-reload` が `\![reload,shiori]` を含めるとき・`property-query-channels`・`currentghost-property-tree`）。
-  - `tools/test-all.ps1`（`dev-helper-x64-clobber`・`areka-test-binary-stability` の件 1・2 などが挙げている）。
-  - `script-security-level`・`mcp-shiori-query` とは、`shiori3.rs`・`client.rs` に触れないので重ならない見込み（`crates/areka-shiori-client/src/lib.rs` の公開の行だけ照合する）。
-- 優先度の区分: C（ukadoc のトランスレータの拾い残し・台帳の段は「その他」・MAKOTO を同梱する今どきのゴーストは少ない）。
-- 要件定義のモデル: Fable（MAKOTO/2.0 の一次資料が ukadoc に無く原典から決める・別プロセスとの受け渡し）。
-- 分割の案: なし（一度切り出した spec）。
-- 見つけた穴・古くなった記述: 上の 2 点。roadmap の台帳の本 spec の行の前提の欄「`property-query-channels`（areka-shiori-client の列）」は古い（同 spec は棚卸㉒で列から外れた）。網羅台帳 `doc/ukadoc-coverage/ledger/sakura-script.toml` の `\![load/unload/reload,makoto]` の 3 行の持ち主が本 spec のまま（`makoto-reload-directives` が着地するときに直す約束）。
-
 ## 申し送り（shiori4-com-retire より）
 
 - 同じプロセスで SHIORI を動かす道（`ShioriWiring::InProc`）は消え、SHIORI の実体はどの版でも別プロセスの helper になった。本文の「x64 in-proc（SHIORI4…）」は「x64 の SHIORI4（C ABI・helper の道）」と読み替える。MAKOTO の DLL も helper の道に並ぶ。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+
+- 前提の変化: 中身の前提（`translate-pipeline`・`charset-canon`・`shiori-loadu`）は全部着地済み。差し込む口は `crates/areka-kanade/src/translate.rs` の `MakotoChain`（kanade のスレッドで同期に呼ばれ、期限つきで返す責任を持つ）、本番の結線は `crates/areka-ghost/src/runtime.rs` の `makoto: TranslateSeams::passthrough().makoto` の 1 行のまま。ゴーストは 2 体以上が同時に動くので、鎖と helper はゴーストごとに持つ。
+- 触るファイル: descript の読みは `crates/areka-parsers/src/package/{model.rs（145）, resolve_shell.rs（231・ゴースト）, resolve_bind.rs（シェル）}`・新規 `crates/areka-shiori-client/src/makoto.rs`（`charset.rs` を呼ぶ）と `lib.rs`・新規 `crates/areka-shiori-makoto-testdll/`（置き場ごとの印は `areka-shiori-testdll` に倣う）・`crates/areka-ghost/src/runtime.rs`（891）と新規 `makoto_wiring.rs`・`crates/areka-session/src/boot_config.rs`（811）・`tools/test-all.ps1` の「build i686 artifacts」の段・`Cargo.lock`・COMPAT §5／§8・台帳 `assets.toml`。`shiori3.rs`・`client.rs` と根の `Cargo.toml` には触らない。
+- 気を付けること: SHIORI の道は load の後に版を問い合わせる（`shiori_wiring.rs` の `probe_version`）。MAKOTO の helper ではこの問い合わせを通さない。
+- 規模: L（15〜18 タスク）。
+- 先に要るもの: なし。新しいクレートで `Cargo.lock` が動く＝依存を足す spec は 1 ウェーブに 1 本。
+- 優先度の区分: C。要件定義のモデル: Opus（helper の起こし方・期限・降ろし方は SHIORI、見出しの読みは SHIORI/2.x の先例に乗る。原典の書式は「原典の追記」に写してある）。
+- 古くなった記述: `package/resolve.rs`・`crates/areka/src/boot_config.rs`・`crates/areka/src/emo2_boot/` は無くなった。Desired Outcome の 6（付け外しの命令）は `makoto-reload-directives` の範囲。Current State の行番号と「helper は DLL 1 本の `main.rs`」の記述は古い（今は `crates/areka-shiori-host/src/{window.rs, engine.rs, shiori_proxy.rs}`）。

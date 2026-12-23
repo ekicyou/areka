@@ -75,14 +75,12 @@
 - **なぜこの spec へ**: 触る場所が同じ＝選択肢の読み（`crates/areka-parsers/src/sakura/lexer.rs` の `legacy_q_title_end`・`legacy_q_star` と `decode.rs` の旧形の見分け）と、選択待ちの区切り（`crates/areka-sakura/src/compile.rs` の `\q` の合図を数える条件・`drive.rs` の選択肢の ID の一覧）。旧形を `\q[タイトル,ID]` と同じ合図へ写せば、下流は区別しなくてよい見込み。
 - **規模**: +2〜3 タスク（読みの写し・旧形の通し番号の扱い・テスト）。旧形の通し番号（`\q0`・`\q1`）が並びや ID の扱いに効くかは、要件の段で ukadoc を引き、読めない点は SSP の MCP で測る（打つ前に許し）。
 
-## 2026-12-08 棚卸52の再測定（main 899249f7）
-- **前提の変化**: 重なっていた v0.2.0 の spec（`multi-ghost-runtime`・`bottom-row-text-clip`・`instant-to-interrupt-ticks`）は着地した。`\__q` は今も素通し（`crates/areka-parsers/src/sakura/decode.rs` 469 行目）・台帳 `sakura-script.toml` 4011 行目は absent・持ち主なし。選択の送り口の記録が 2 行出る件は済んでいる（`crates/areka-input/src/balloon.rs` 233 行目の `send_selection` は記録せず、呼び手の 128 行目の `error!` 1 行だけ）＝上の 10-10 の申し送りの「ついでに直す 1 件」は要らない。`wait_user_response` の答えは kanade が受け付けた答え（`AcceptedAnswer`）から取るので、範囲の選択肢が今の選択の送り口を通れば自動で載る。
-- **触るファイル**: 台本の読み手 `crates/areka-parsers/src/sakura/{decode.rs 490, model.rs 185, lexer.rs 509}`／変換 `crates/areka-sakura/src/{compile.rs 589, anchor_pair.rs 68, drive.rs 638}`／dola `crates/dola/src/cue/{command.rs 361, sink.rs 159, runtime.rs 353}`／`crates/areka-ghost/src/sink.rs`（282）／emo-text `state.rs`（725）・`state_anchor.rs`（117）・`actor.rs`（883）・`lookahead.rs`（339）／`crates/areka-runtime/src/{talk_lifecycle.rs 355, balloon_visibility_wait.rs 310}`／`crates/areka/src/mcp/check_script_judge.rs`（153）と `doc/ssp-mcp/areka-tools.md`／`crates/areka-input/src/{balloon.rs 461, balloon_pressed.rs 193, shell_box_handler.rs 402}`／台帳の行・`doc/COMPAT_ARCHITECTURE.md` §8。`windows` クレートを使うファイルは無く、依存も増えない。
-- **規模**: 12〜17 のまま（上限 30 の内）。
-- **先に要るもの**: 働きの上では無し（先頭）。**`idle-talk-growth` と触るファイルが重なる**＝トークの道の直しの候補の emo-text `state.rs`・`lookahead.rs`・`actor.rs`、`areka-sakura` の `drive.rs`、`areka-runtime` の `balloon_visibility_*`。v0.2.0 の間の割り込みには入れず、`windows-rs-migration` の後に回す。ほかに同じウェーブに置けない相手: `talk-fast-forward`（`decode.rs`・`compile.rs`・dola の `runtime.rs`）・`balloon-font-file`（`actor.rs`）・`font-size-keywords`・`check-script-arg-checks`・`script-impact-tiers`（`check_script_judge.rs`）・`mcp-shiori-query`（`areka-tools.md`）。実機で範囲の選択肢を押して確かめる項目が要る見込み。静かな机は要らない。
-- **優先度の区分**: A のまま（開発者の問いから起票し、開発者が別の spec にすると決めた）。
-- **要件定義のモデル**: Opus のまま（範囲の仕組みは `anchor-tag-canon` が先に作った・選択肢の種類を足すだけ）。
-- **分割の案**: 切らない。
-- **見つけた穴・古くなった記述**:
-  - dola は crates.io に公開している。合図の種類（`CueCommand`）を足すと公開 API の追加になり、「種類が増えうる」の印も無い＝次のリリースへの申し送りに 1 項目足す（`anchor-tag-canon` と同じ扱い）。
-  - 本文 Current State の `crates/areka/src/input_events/balloon.rs` と、申し送りの `emo2_boot/` のパスは古い（今は `crates/areka-input/src/balloon.rs`・`crates/areka-runtime/src/{talk_lifecycle.rs, balloon_visibility_wait.rs}`）。
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+- **前提の変化**: `balloon-append-tags`（`\C`・`\*`）が着地し、選択肢の待ちを次のトークへ引き継ぐようになった。範囲の選択肢の開きは次の 3 か所で選択肢として数える必要がある。どれも今は `\q` の形だけを見る: ⑴ `areka-sakura` の `append.rs` の `read_append`（引き継ぐ ID を集める） ⑵ dola の `cue/runtime.rs` の `pending_choices`（ここに無いと区切りで止まらない・`\c` で消えた選択肢もここから外す） ⑶ `compile.rs` の `has_choice`。
+- **前提の変化 2**: 追記の始まりは、まだ現れていない字を切り、開いているアンカーを閉じる（emo-text の `state_append.rs` の `start_append`・`trim_spans`）。開いたままの範囲の選択肢を同じ所でどう閉じ、題をどう作り直すかを要件で決める。`\q` は題が先に決まるので、ここで作り直すのはアンカーだけ。
+- **触るファイル**: `crates/areka-parsers/src/sakura/{decode.rs 494, model.rs 189, lexer.rs 509}`／`crates/areka-sakura/src/{compile.rs 667, anchor_pair.rs 68, append.rs 35, drive.rs 794}`／`crates/dola/src/cue/{command.rs 366, sink.rs 165, runtime.rs 433}`／`crates/areka-ghost/src/sink.rs`／emo-text の `state.rs`（797）・`state_anchor.rs`・`state_append.rs`・`actor.rs`（888）・`lookahead.rs`（394）／`crates/areka-input/src/{balloon.rs, balloon_pressed.rs, shell_box_handler.rs}`／`crates/areka/src/mcp/check_script_judge.rs` と `doc/ssp-mcp/areka-tools.md`／台帳 `sakura-script.toml` の `\__q` の行（absent・持ち主なし）・`doc/COMPAT_ARCHITECTURE.md` §8。
+- **規模**: 13〜18（引き継ぎの分で 1 増えた）。切らない。
+- **先に要るもの**: 働きの上では無し。`parallel-visual-script`・`talk-fast-forward`・`talk-flow-tags` とは `compile.rs`・`decode.rs`・dola の `cue/` が重なる。画像の範囲（`\_b[…,inline]`）は `balloon-inline-image` が作るので、無くても進められる。
+- **優先度の区分**: A。**要件定義のモデル**: Opus（範囲の仕組みはアンカー、引き継ぎは `balloon-append-tags` が先例）。
+- **古くなった記述**: 10-16 の申し送りの「`BalloonLifecycleSink` が範囲の選択肢の cue でも `ChoiceShown` を送ればよい」は要らない見込み。待ちの始まり（`choice_wait_began`）でも `ChoiceShown` を送るようになった（`crates/areka-runtime/src/talk_lifecycle.rs`）。10-10 の「ついでに直す 1 件」（記録が 2 行出る）は済んでいる。本文の `crates/areka/src/input_events/balloon.rs` は `crates/areka-input/src/balloon.rs`、`emo2_boot/` の 2 本は `crates/areka-runtime/src/`。
+- **引き継ぐ申し送り**: dola は crates.io に公開している。`CueCommand` に種類を足すなら、公開 API の追加として次のリリースへ 1 項目申し送る。

@@ -74,13 +74,6 @@
 
 2026-11-01 開発者の承認（棚卸㉝の後・ツールチップは「境界領域です。リアクター描画にした方が良い可能性がある。WinUIで描画できる要素ですからね」）＝版に縛らない列から windows-reactor 待ちの段へ移した。中身の大半はツールチップを出すことで、読み取り（surfaces.txt の tooltipブレス・SHIORI の `tooltip`）は小さいので、描き方が決まってから一緒に作る。
 
-## 2026-12-09 棚卸54の再測定（main 57d06c26）
-- **前提の変化**: ツールチップは windows-reactor で描く決め（棚卸54）＝wintf のツールチップの口（`crates/wintf/src/ecs/tooltip/`）でなく、`areka-reactor` に集めるフライアウトで出す。Approach の「`wintf-tooltip` の口を使う」と Upstream の `wintf-tooltip` は、`reactor-foundation` に置き換わる。ツールチップの種類（`Flyout`・`ToolTip`・`Popup`）は `reactor-popup-menu` の議題 6 の答えを受ける。
-- **先に要るもの**: `reactor-foundation`（と、種類の答えのために `reactor-popup-menu` の実機の確かめ）。
-- **前の再測定から引き継ぐこと**（場所は測り直した）: 当たり判定の上に居るかの追跡は `crates/areka-input/src/hover_region.rs`（120・`HoverState`）に在り、この spec は読むだけ。SHIORI のリソースの許可の表は `crates/areka-kanade/src/schedule/resources.rs`（299）＝`tooltip` を 1 名足す。`crates/areka-emo-present/src/shell_target.rs` は 986 行で上限の近く＝足す前に中身を兄弟へ出す。プロパティ `currentghost.seriko.tooltip.*` は `currentghost-property-tree` の持ち物。
-- **人の手・机**: 人の手の実機の確かめが要る（主画面より上に置いた画面での位置＝棚卸㉓の申し送り。reactor で描けば wintf の座標の詰め方の件は外れるが、位置の確かめは残す）。
-- **規模**: 8〜12 のまま（wintf の口の代わりに `areka-reactor` のフライアウトの口を使う）。**優先度の区分**: A のまま。**要件定義のモデル**: Opus のまま。
-
 ## 申し送り（mouse-hover-event より）
 
 - 変わった事実: `crates/areka-input/src/hover_region.rs` の `HoverState` に欄 `rest: RestClock`（滞在ごとの止まりの時計）が増えた。`plan_hover` は当たり判定の名前が同じ間は前の時計を写し、名前が替わると既定へ戻す。見張り（`char_watch.rs` の `watch_rest`）が毎刻みに時計を進め、止まったと見なす時間（`SPI_GETMOUSEHOVERTIME`・読めなければ 400 ms）が経つと `OnMouseHover` を 1 回送り、カーソルの形に `CursorTrigger::Hover` を押す。
@@ -93,3 +86,14 @@
 
 - ツールチップは、文字の周りの余白を WinUI の標準より広げない。長い文は折り返し、空の行や飾りの余白を足さない。
 - 余白を変える必要が出たら、数は `reactor-compact-settings` の寸法の表に置く。ツールチップは操作する部品ではないので、`reactor-compact-settings` の着地は待たなくてよい。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+- **前提の変化**: ツールチップは windows-reactor で描く（棚卸54の決め）。土台の `reactor-foundation` と `reactor-popup-menu` は着地した。部品の種類（`Flyout`・`ToolTip`・`Popup`）は `reactor-popup-menu` では確かめていない（同 spec の要件が、この spec と `balloon-link-hover` で確かめると決めた）。
+- **種類の決め方**: 先に着手する側が部品を作り、もう一方は使う。口は「文字と場所を渡して出す・消す」だけにし、種類は `areka-reactor` の中に閉じる。候補は `ShowMode=Transient` の `Flyout`（`completed/reactor-foundation/brief.md` の試しで、前面の窓を変えずに 20 回とも出た）。最初のタスクで、マウスを乗せたまま出し入れしても出入りの知らせが乱れないかを実機で見て、だめなら `ToolTip` に替える。
+- **Windows App Runtime が無い機械**: 完了 `wintf-tooltip`（まだ使う所が無い）で出すか、出さずに記録だけ残すかを要件で決める。
+- **触るファイル**: `crates/areka-parsers/src/shell/`（tooltip の塊の読み手を新しいファイルに）・`crates/areka-input/src/hover_region.rs`（読むだけ）・`crates/areka-kanade/src/schedule/resources.rs`（`tooltip` を 1 名）・`crates/areka-emo-present/src/shell_target.rs`（992 行・上限 1,000 の近く＝足す前に中身を兄弟のファイルへ出す）・`crates/areka-reactor/`（`api.rs`・`bridge.rs`・新しい部品のファイル）・網羅台帳。
+- **プロパティ**: `currentghost.seriko.tooltip.*` の 5 行は、台帳の担当が `currentghost-property-others`（読み手ができるまで値なしで登記する側）。値を返す所と SET をどちらが作るかを要件で決める。
+- **先に要るもの**: 働きの上では無し。
+- **規模**: 8〜12。**優先度の区分**: A。**要件定義のモデル**: Opus。
+- **人の手**: 主画面より上に置いた画面で位置が合うかを実機で見る。
+- **古くなった記述**: Approach の「`wintf-tooltip` の口を使う」と Upstream の `wintf-tooltip`。

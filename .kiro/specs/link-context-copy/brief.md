@@ -79,12 +79,12 @@
 
 - 上の `crates/areka/src/readme/destination.rs` は、今は `crates/areka-session/src/readme/destination.rs`（`link_destinations` の印は同じファイルの 223 行）。設計・タスクでは今のパスで読む。
 
-## 2026-12-07 棚卸51の再測定（main 92e740f6）
-
-- **前提の変化**: 入力の受け口は別のクレートへ移った＝`crates/areka-input/src/{balloon_pressed.rs 193, shell_box_handler.rs 402}`（今も左の押下だけを受ける・`balloon_pressed.rs` 52 行目）。`areka-input` は `areka-session`・本体より下の層（`areka-session` が `areka-input` に依存する）＝右クリックの受け口から `areka-session` の `link_destinations`（`readme/destination.rs` 224 行・今も「テストだけが呼ぶ」印つきの `pub(crate)`）や本体のメニュー（`crates/areka/src/menu/win32.rs` 150 行）を直には呼べない。受け口は上の層へ知らせを渡す形になる（キャラクター窓の右ボタンからメニューを開く `crates/areka/src/menu/trigger.rs` が手本）。`script_body` は今も kanade の中だけ（`schedule/choice.rs` 44 行）。右の押下を選択にしない検査は `crates/areka-input/src/shell_box_handler_tests.rs` 511 行に在る。クリップボードのコードは今も 0 件。`popup-menu-residue`・`extra-character-windows` は着地した。
-- **触るファイル**: `crates/areka-input/src/{balloon_pressed.rs, shell_box_handler.rs}`／`crates/areka-session/src/readme/destination.rs`（印を外す・公開の幅）／`crates/areka/src/menu/win32.rs` か `menu/` の新しいファイル（メニューとクリップボード）／コピーする文字列の決め方の新しいファイル／`script_body` を外から使うなら `crates/areka-kanade/src/{schedule/choice.rs, lib.rs}`／`doc/COMPAT_ARCHITECTURE.md` §8。emo-text には触らない（当たりの行 `ChoiceHitRow` が種類・ID・文字・引数を持つ）＝emo-text にファイルを足さない。
-- **規模**: 8〜11 タスク（下の層から上の層へ知らせを渡す分が 1 つ増えた）。
-- **先に要るもの**: `range-choice-tag`（未完了・文字とバルーンの列の頭・`balloon_pressed.rs`・`shell_box_handler.rs` も重なる）。ぶら下がるもの: 働きでは `balloon-link-hover` の 1 本、列の順では `balloon-font-file` ほか 5 本ほど。`menu/win32.rs` を触る `popup-menu-shell-look`・`menu-thumbnail-preview` と同じウェーブに置かない。
-- **優先度の区分**: A（開発者の 10-05 の問い「リンクを右クリックしたら URL をコピペできるか」）。**要件定義のモデル**: Opus（下の層から上の層へ渡す形は `menu/trigger.rs` が先例）。**分割の案**: 切らない。
-- **見つけた穴・古くなった記述**: Current State の `crates/areka/src/input_events/` は古い（今は `crates/areka-input/src/`・当たりの `hit_choice_row` も `crates/areka-input/src/balloon.rs` 294 行）。`script:` の綴りを UI の側でもう一度書くと「1 か所」の約束が崩れる（kanade の関数を公開するなら `lib.rs` に触る）。
-- **v0.2.0 の間の割り込み**: 不可（先頭でない＝`range-choice-tag` 待ち。メニューの `menu/win32.rs` は移行の一覧に在り、クリップボードへの書き込みは `windows` の新しい呼び出し〔`OpenClipboard`・`SetClipboardData`〕になる）。
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+- **前提の変化**: 右クリックメニューは WinUI3 で出すようになった（`crates/areka/src/menu/reactor_show.rs` が `areka-reactor` の `PartDescription::Menu` を開き、使えない PC だけ `menu/win32.rs` へ落ちる）。クリップボードへ書くコードも `crates/areka-reactor/src/reactor_thread/window/text.rs` の `copy_to_clipboard` に在る（説明書の窓の「写す」ボタン用で非公開・Unicode の文字を書いて `Flush` する）。
+- **前提の変化 2**: 入力の受け口は `crates/areka-input/src/{balloon_pressed.rs 193, shell_box_handler.rs 402}` で、今も左だけを受ける。`areka-input` は `areka-session` と本体より下の層なので、受け口は上の層へ知らせを渡す形にする（手本は `crates/areka/src/menu/trigger.rs`）。`link_destinations` は `crates/areka-session/src/readme/destination.rs` の 234 行（`pub(crate)`・今もテストだけが呼ぶ）、`script_body` は kanade の中だけ（`schedule/choice.rs` 44 行）。
+- **触るファイル**: 上の受け口 2 本・`destination.rs`・`crates/areka/src/menu/` の新しいファイル（`reactor_show.rs` 333・`trigger.rs` 746 の道を借りる）・コピーする文字列の決め方の新しいファイル・クリップボードの口・`script_body` を使うなら kanade の `lib.rs`・`doc/COMPAT_ARCHITECTURE.md` §8。emo-text には触らない。
+- **規模**: 8〜11。切らない。
+- **先に要るもの**: 設計に要る約束はもう在る。当たりの行 `ChoiceHitRow`（`crates/areka-emo-text/src/actor.rs`）が種類・ID・題・引数を持ち、`range-choice-tag` の範囲も同じ行で届く見込み。`range-choice-tag` を待つのは同じ受け口 2 本を触る順の都合だけ。`popup-menu-redesign`（実装済み・着地間近）が `menu/` を書き替えるので、設計はその着地の後の形で書く。
+- **優先度の区分**: A。**要件定義のモデル**: Opus。
+- **議題**: ⑴ このメニューを WinUI3 で出し、使えない PC だけ Win32 にするか（右クリックメニューと同じ形を推す） ⑵ 題の無い範囲（画像だけの選択肢）で 3 段目に何を出すか（項目を出さない、を推す）。
+- **古くなった記述**: 本文の「メニューの仕組みは `menu/win32.rs`」「クリップボードを扱うコードは 0 件」「`crates/areka/src/input_events/`」。`script:` の綴りを UI の側でもう一度書かない（kanade の関数を使う）、は今も守る。

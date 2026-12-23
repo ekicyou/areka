@@ -67,3 +67,11 @@ frame,100%,0.8,ease-out
 - 時刻は正確に扱う。待ちを丸めない。
 - 文法の書き方は CSS の知識で読めるものにする。独自の考えを先に作らない。
 - 公開の頁（`doc/keyframe-grammar.md`）に areka の内輪の話を書かない。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+
+- 前提の変化: `dola-keyframe-playback` は着地した（`completed/`・実装は `crates/dola/src/runtime/` の `facade_keyframe*` と `timeline_manager/keyframe.rs`）。Current State の「実装はまだ無い」が当たるのは、読み取りの `keyframe-definition` と、動かす側の `element-keyframe-motion` だけ。
+- 先に要るもの: `puppet-shell`・`nicxlive-rs`・`keyframe-definition` に加えて `element-keyframe-motion`。動きの台帳（始まり・引き継ぎ・頭からのやり直し）と重ね方（`add`・`replace`・当てた順）はこの spec が決める。パラメータの動きも同じ台帳に載せないと、同じ決まりを 2 か所に持つことになる。Upstream にこの名前が抜けていた。
+- 触るファイル: `keyframe-definition` が作る `target` の読み手・`element-keyframe-motion` が作る台帳・`puppet-shell` が作る Tick の前の口。どれもまだ無い。
+- 規模: 8〜14 タスク。分割の案: なし。
+- 優先度の区分: D。要件定義のモデル: Opus。

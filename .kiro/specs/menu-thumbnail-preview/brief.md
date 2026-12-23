@@ -75,12 +75,6 @@
 
 2026-11-01 開発者の承認（棚卸㉝の後・ツールチップは「境界領域です。リアクター描画にした方が良い可能性がある。WinUIで描画できる要素ですからね」）＝v0.4.0 から windows-reactor 待ちの段へ移した。メニューに凝ったことをする仕事で、リアクターが来ればメニューは作り直す（2026-10-31 開発者「メニュー関係はreactor解放されたら大改造する」）。
 
-## 2026-12-09 棚卸54の再測定（main 57d06c26）
-- **前提の変化**: 右クリックメニューは `reactor-popup-menu` が windows-reactor の `MenuFlyout` で出し直す（棚卸54）。サムネイルはその上に `areka-reactor` で描く＝本文の Constraints「メニューは Win32 標準のまま」と、触るファイルの `menu/win32.rs`・wintf の `window_proc/mod.rs` は、作り直しの後に測り直す。
-- **先に要るもの**: `reactor-popup-menu`（その前に `reactor-foundation`）を足す。
-- **ファイルの重なり**: `reactor-popup-menu`・`reactor-settings-window`・`popup-menu-shell-look`・`tasktray-icon`（`menu/`）と同じウェーブに置かない。
-- **優先度の区分**: A のまま。
-
 ## `settings-screen-map` の決まり（申し送り）
 
 正本は `doc/settings-map.md`。
@@ -98,3 +92,14 @@
 - 設定の窓に項目を足すと要件で決めたときは、次の 2 つも守る。
 - 設定の窓に足す項目は、題名が左・部品が右の 1 行に収める。注は、無いと困るものだけを 1 行で付ける。
 - `reactor-compact-settings` より先に着手するときは、今の部品で作ってよい。設定の窓の項目は記述（`crates/areka/src/settings/model.rs`）だけを足し、寸法を持たせない。詰める作業は `reactor-compact-settings` が後から全部の項目にまとめて行う。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+- **前提の変化**: 右クリックメニューは WinUI3 の `MenuFlyout` になった。本文の `WM_MENUSELECT`・`dispatch_window_message`・`menu/win32.rs` を使う作りと、Constraints の「メニューは Win32 標準のまま」は使えない。
+- **乗った知らせ**: 項目の `PointerEntered`・`PointerExited`（キーボードで選んだときは `GotFocus`）を受け、項目の ID を `Notice` で主スレッドへ返す。`PlanEntry` に絵の場所を足せば、ID から引ける。
+- **開発者の決めが要る**: 絵を出す窓を描く側。承認済みの `reactor-compact-settings/layout.md` は `areka-reactor` と書く。ただし WinUI の `Image` が自分で動かせるのは GIF だけで、APNG と WebP はこまを毎回渡すことになる。wintf の窓なら、α・動く絵・活性にしない窓の先例がそろう。推し＝wintf の窓。
+- **最初のタスクの測り**: 出した窓がメニューを閉じさせないか、メニューの横に重ならずに出るか。メニューの窓の矩形は、開いた知らせの時点では WinUI が置き直す前の値なので、出す時に読み直す。
+- **サムネイルの場所**: ukadoc の「ゴースト」のファイルの一覧は `ghost/master/` に `thumbnail.png` を置く。areka の `catalog.rs` は最上位だけを見る。両方を見る順を要件で決める。
+- **Win32 のメニューへ逃げたとき**（Windows App Runtime が無い機械）: 推し＝サムネイルを出さない。
+- **先に要るもの**: `popup-menu-redesign`（項目の記述にアイコンの欄が入る）。dola と wintf の整備は着地済み。
+- **ファイルの重なり**: `popup-menu-shell-look`・`start-menu-entry`・`tasktray-minimize`（`menu/`）・`reactor-compact-settings`（設定の項目を足すなら）。
+- **規模**: 10〜14。**優先度の区分**: A。**要件定義のモデル**: Opus。

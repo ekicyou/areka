@@ -59,12 +59,15 @@
 - 確かめていない: 第三者のゴーストで、根に `master` という名前のフォルダを偶然持つもの。要件の段で検体を開いて確かめる。
 - 区分 A。
 
-## 2026-12-20 棚卸59の再測定（main 7cbe977fa）
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
 
-- **前提の変化**: `ghost/master` を道として組む本番のコードは 12 か所・10 ファイル＝`crates/areka-ghost/src/catalog.rs:460`・`crates/areka-parsers/src/package/resolve_shell.rs:34`（`shiori_dir`）・`crates/areka-session/src/{boot_config.rs:279, boot_resolve.rs:408・592, readme/opener.rs:202, reload.rs:725, write_failure.rs:164}`・`crates/areka/src/{menu/readme_window.rs:139, reactor/icon_image.rs:21, update/desk.rs:532・776}`。`readme_window.rs` と `icon_image.rs` は、説明書の窓とタスクトレイのアイコンの着地で増えた。在る／無いを見て選ぶ関数は今も無い。
-- **触るファイル**: 上の 10 本（`catalog.rs` 620・`resolve_shell.rs` 231・`boot_config.rs` 806・`boot_resolve.rs` 715・`reload.rs` 842・`write_failure.rs` 247・`update/desk.rs` 831）とそのテスト・作者向けの文書・`doc/COMPAT_ARCHITECTURE.md` §8。`shiori_dir` を解く関数に育てれば、それを使う `crates/areka-placement/src/persist.rs`・`crates/areka-runtime/src/assets.rs` は触らずに済む。決めしだいで、`ghost\master\descript.txt` と書いた利用者向けの文言（`crates/areka-session/src/alert.rs:95`・`boot_config.rs:442`）。依存の足し外しは無い。
-- **規模**: 8〜12 タスク。**分割の案**: なし。
-- **先に要るもの**: 無い（`play-package` の前の先頭）。v0.4.0 の残り 4 本とは重なり 0。
-- **同じウェーブに置かない相手**: `freeshell-install`・`ghost-material-metadata`（`catalog.rs`）・`readme-viewer`（`menu/readme_window.rs`）。`log-file-retention` とは `alert.rs` の文言を触らなければ 0。
+- **前提の変化**: `freeshell-install` と `readme-viewer` が着地した。`ghost/master` を道として組む本番のコードは 13 か所・11 ファイル＝`crates/areka-ghost/src/{catalog.rs:476, shell_id.rs:68}`・`crates/areka-parsers/src/package/resolve_shell.rs:34`（`shiori_dir`）・`crates/areka-session/src/{boot_config.rs:284, boot_resolve.rs:411・606, readme/opener.rs:196, reload.rs:730, write_failure.rs:164}`・`crates/areka/src/{menu/readme_window.rs:154, reactor/icon_image.rs:21, update/desk.rs:536・780}`。在る／無いを見て選ぶ関数は今も無い。
+- **増えた 1 か所**: `shell_id.rs:68`（`shell_memory_root`）は、最上位のシェルの記憶の根を `ghost/master` の下に作る。master の解き方を替えると、この記憶の場所も一緒に動く。寄せる呼び手に入れる。
+- **最上位の `shell/` との関係**: 根の `shell/` を最上位のシェルの置き場と見るかは `catalog.rs` の `is_ghost_dir` で決まる（`catalog_shells.rs` の `holds_shared_shells`）。`/master` だけを持つゴーストのフォルダを根に足したときも、ゴーストと見分けられる形にする。
+- **触るファイル**: 上の 11 本とそのテスト・作者向けの文書・`doc/COMPAT_ARCHITECTURE.md` §8。`shiori_dir` を解く関数に育てれば、それを使う `crates/areka-placement/src/persist.rs`・`crates/areka-runtime/src/assets.rs` は触らずに済む。決めしだいで、`ghost\master\descript.txt` と書いた利用者向けの文言（`crates/areka-session/src/alert.rs:95`・`boot_config.rs:447`）。依存の足し外しは無い。
+- **規模**: 8〜12 タスク。分割の案はなし。
+- **先に要るもの**: 無い（`play-package` の前の先頭）。
+- **同じウェーブに置かない相手**: `ghost-material-metadata`・`ghost-uuid`（`catalog.rs`）。
 - **優先度の区分**: A（開発者の play 層の discovery で起票）。**要件定義のモデル**: Opus。
-- **見つけた穴・古くなった記述**: ⑴ Current State の「約 50 本」「master を解く関数は 1 つにまとまっていない」と行の番号は上で読む。⑵ 第三者のゴーストの根に `master` フォルダが在るかは未確認のまま。「在る」をフォルダの有無でなく `descript.txt` の有無で見る形も要件で比べる。
+- **古くなった記述**: Current State の「約 50 本」と行の番号は上で読む。
+- **要件で比べること**: 第三者のゴーストの根に `master` フォルダが在るかは未確認のまま。「在る」をフォルダの有無でなく `descript.txt` の有無で見る形も比べる。

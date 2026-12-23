@@ -79,12 +79,13 @@
 - 黙って壊れる経路を残さない（`--text` が無い・断られた・読み捨てたを記録する）。
 - 実機の確かめは、OS の通知の設定を入れた机で行う。手順に設定の見方を書く。
 
-
-## 2026-10-11 棚卸㉔の再測定（main `7c5469f3`）
-- 前提の変化: `anchor-tag-canon` が着地した（10-10）。本文が直列の相手に挙げていた 1 本が済み、kanade のイベントの表 `crates/areka-kanade/src/schedule/events.rs` は 845 行になった。
-- 触るファイル（測った分）: `\!` の受け口を足すと、コマンドの名前と担当の表（`crates/areka/src/emo2_boot/consumer_ledger.rs`・943 行・上限 1,000＝テストは兄弟のファイルへ）に 1 行入る。ほかは kanade の `schedule/events.rs`（845）と、`tasktray-icon` が作る wintf の通知領域の部品。
-- 規模: 6〜10 タスク（roadmap の見立てのまま）。
-- 先に要るもの: `tasktray-icon`。
-- ファイルの重なり: `tasktray-ghost-icon`・`tasktray-minimize`（上の表）・`tasktray-minimize` と kanade の列の spec（`mcp-kanade-tools` ほか＝`schedule/events.rs`）。＝`tasktray-icon` の後の 3 本は 1 度に 1 本。
-- 優先度の区分: A。要件定義のモデル: Fable を勧める（知らせの遅れ・時間切れが先に届く順など、時機の議題）。
-- 見つけた穴・古くなった記述: 本文に規模と要件定義のモデルが書かれていない（roadmap の行には規模が在る）。
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+- **前提の変化**: 冒頭の「windows-reactor 待ち・着手しない」は終わった。`tasktray-icon` が着地し、通知領域は wintf でなく `areka-reactor` が持つ。アイコンはゴーストの席ごとに 1 つ在るので、通知は台本を実行したゴーストのアイコンから出し、イベントも同じゴーストへ送る。
+- **作り**: `Shell_NotifyIcon` の `NIF_INFO` で出し、`NIN_BALLOONUSERCLICK`・`NIN_BALLOONTIMEOUT`・`NIN_BALLOONHIDE` を受ける。知らせは `receiver.rs` → `Notice` → 主スレッドの今の道に乗る。
+- **最初のタスクの測り**: Windows 11 で、押した・閉じた・時間切れ・集中モード・通知の設定が切のときに、どの知らせがどの順で来るか。答えで変わるのは、知らせをイベントへ写す表だけ。
+- **触るファイル**: `crates/areka-reactor/src/{api.rs, bridge.rs, foundation.rs}`・`reactor_thread/{tray.rs（793）, receiver.rs（231）}`・`crates/tool-bindings/src/areka-reactor.txt`・`crates/areka/src/reactor/`（新しいファイル）・`crates/areka-runtime/src/consumer_ledger.rs`（462・`emo2_boot/` から移った）と新しい受け口・kanade の `schedule/events.rs`（1,000 行ちょうど＝組み立ては新しいファイルへ）・網羅台帳の 3 行。
+- **先に要るもの**: 無し。
+- **ファイルの重なり**: `tasktray-ghost-icon`・`tasktray-minimize`・`tasktray-icon-animation`（アイコンと受け手の表）。設計は並べて進められ、実装は 1 本ずつ。
+- **規模**: 6〜10。**優先度の区分**: A。
+- **要件定義のモデル**: Opus（前は Fable。知らせを主スレッドへ渡して順に送る先例が `tasktray-icon` に在り、時機の新しい約束は要らない）。
+- **古くなった記述**: Boundary Candidates の「wintf の通知領域の部品」。
