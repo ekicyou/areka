@@ -284,3 +284,9 @@ ukadoc は「通知されるレベルはユーザーが設定変更可能。通�
 - **Linux での注意**: `cargo test -p ukadoc-survey` の `io::snapshot::tests` の 6 件は、台帳を変える前から Linux で失敗する（Windows のパスを前提にしたテスト）。
 - **`briefing-shiori.md` の冒頭の件数**: `implemented` 21 は調査時点の数で、台帳は今 122 である。後の spec は群ごとの行だけを直し、冒頭は変えていない。7 章の「briefing を読む検査は無い」は `briefing-shiori.md` の話で、`briefing.md` には検査が在る。
 - **7 章への補い**: `kanade/shiori/real.rs:119` の説明は、決め 6 で NOTIFY の判定も変わるので直す。`client/error.rs` の 2 か所も直す。台帳の「`parse_response` の腕」は、今は `read_header_fields` に在る。
+
+## 14. 設計の議論の結果（2026-12-23）
+
+- 議題 1〜4 を推奨どおりに決めた。ふつうの NOTIFY の `ErrorLevel` も記録に残す（要件の決め 10）。`briefing-shiori.md` の冒頭の件数は変えずに断りを足す。SSP の測定が一部だけ外れたときの進め方と、古い説明は後から着地する側が直すことは、設計に書いた。
+- 毎秒の `OnSecondChange` で記録があふれないかを調べた。ログのファイルに大きさの上限は無く、`get_log` の履歴は 1 種別 1,000 件なので、同じ中身は 2 度目から DEBUG に下げる（要件の決め 11）。先例は `charset.rs` の `warn_then_debug!` と `first_time`。ただし `first_time` は上限（64）の後の新しい鍵も DEBUG に下げるので、本 spec では上限の後を WARN にする。
+- 6 章の「量」の「今も同じ数だけ出ているので増えない」は GET だけの話で、NOTIFY の記録を足すと増える。上の決めで抑える。
