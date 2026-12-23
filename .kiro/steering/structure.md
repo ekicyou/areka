@@ -280,6 +280,14 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 
 **Dependencies**: `serde` ＋任意の機能 `toml`（`toml`） ＋ `thiserror`, `interpolation`, `rand`（`windows-core` と非公開の束縛は Windows ターゲットだけ・`time/clock.rs`）
 
+### Audio Crate（flele）
+**Location**: `/crates/flele/`  
+**Purpose**: XAudio2 で音を鳴らす汎用のライブラリ。BGM・ボイス・効果音・環境音の 4 系統とマスターを持ち、ループ・フェード・ダッキングを行う。さくらスクリプトのタグの解釈と areka への接続は持たない  
+**機能（feature）**: `wav`・`vorbis`・`flac`・`mp3`。読める形式を 1 つずつ入り切りする（既定は 4 つ全部）  
+**名前**: `flele` を使うのは、クレート名・フォルダ名・束縛の指示書の名前・README だけ。型・関数・記録の文・設定のキーには入れない  
+**公開**: areka の外でも使える形で作る。開発者が最初の版を手で crates.io へ出すまでは `publish = false`。本番の依存に `publish = false` のクレートを入れない  
+**Dependencies**: `dola`（時刻は `dola::now()` から読む）＋ `thiserror`・`tracing`・`windows-core` ＋任意の `symphonia`（MPL-2.0・`tech.md` の symphonia の項）
+
 ### Application Binary Crate
 **Location**: `/crates/areka/`  
 **Purpose**: デスクトップマスコット・プラットフォーム本体  
