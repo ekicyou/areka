@@ -9,9 +9,9 @@
 
 ## Current State
 
-- `flele` は未実装で、spec は要件の段にある（起票のときの main は `0f505d8a1`）。音を鳴らすコードとクレートは 0。
-- `flele` の芯は wav・Ogg Vorbis・FLAC・MP3・WMA の 5 形式で着地する。読み手は symphonia（wav・Ogg Vorbis・FLAC・MP3）と Media Foundation の `IMFSourceReader`（WMA だけ）。
-- `flele` の要件の下書き（未着地・`flele` の spec のブランチ）は、形式ごとの読み手を公開の API から切り離し、形式を足しても呼び手の口を変えないと決めている。読めない形式は、終わりの知らせを「失敗（形式を読めない）」で出す。この spec はその上に読み手を足す。着手の前に、着地した `flele` の要件で 2 つの決まりを確かめ直す。
+- 音を鳴らすクレートは `flele`（`crates/flele`・2026-12-23 着地・✅ `.kiro/specs/completed/flele/`）。areka からはまだ呼んでいない（つなぐのは `sound-canon-tags`）。
+- `flele` の芯は wav・Ogg Vorbis・FLAC・MP3 の 4 形式で着地済み。WMA は `flele-wma-decode` が足す。読み手は symphonia（wav・Ogg Vorbis・FLAC・MP3）と Media Foundation の `IMFSourceReader`（WMA だけ）。
+- `flele` は、形式ごとの読み手を公開の API から切り離し、形式を足しても呼び手の口を変えないと決めている。読めない形式は、終わりの知らせを「失敗（形式を読めない）」で出す。この spec はその上に読み手を足す。着手の前に、着地した `flele` の要件で 2 つの決まりを確かめ直す。
 - 調べた事実（2026-12-23）:
   - symphonia 0.6.1 の機能の一覧（`cargo info symphonia@0.6.1`）に `aac`・`alac`・`isomp4`・`aiff`・`caf`・`mkv` が在る。Opus は無い。
   - symphonia のライセンスは MPL-2.0。`flele` は `deny.toml` と `about.toml` に、クレートごとの例外を足す。symphonia の一族のクレートが増えると、例外の行も増える。

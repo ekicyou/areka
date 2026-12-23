@@ -1,0 +1,109 @@
+# Implementation Plan
+
+> 実装を始める前に `/kiro-validate-design shiori-capability-notify` を行い、今のコードとのずれを直す（文書だけのウェーブの約束）。
+> `minute-hour-events`・`ondestroy-on-exit` とは同時に実装しない。
+> 実装・テスト・測りは Windows で行う。この計画を書いた環境では、どれも動かしていない。
+
+- [ ] 1. 仮の答えを Windows で測る
+- [ ] 1.1 SSP が `capability` に並べる中身を記録する
+  - SSP で SHIORI/3.0 のゴーストを起こし、SHIORI のログから `capability` の Reference を順のまま全部写す。測り方は design.md の「測る値と仮の答え」に従う
+  - 仮の答え（要件 2.1 の 6 つとその順）と比べる。違えば、SSP に合わせた並びに要件 2.1・2.4 と設計の表を直す。areka が扱わない見出しは載せない
+  - 完了の形: `research.md` に、SSP の版・Reference の全部・仮の答えとの違いが書いてある
+  - _Dispatch: standard — 測り方は設計に在るが、結果の読み取りと文書の直しが要る_
+  - _Requirements: 2.5_
+- [ ] 1.2 里々が `capability` を受けた後の動きを記録する
+  - 並びは 1.1 の結果を使う。今の areka で、里々の検体の写しに `capability` を送る台本を書いて流す。`response.errorlevel` を含む並びと含まない並びの両方で、エラーの出る辞書の応答とダイアログの有無を比べる
+  - 載せてもダイアログが出る、または応答が返らないときは、ここで止めて開発者に報告する。2 以降へ進まない
+  - 完了の形: `research.md` に、2 つの並びの結果と、先へ進めるかどうかの判定が書いてある
+  - _Dispatch: standard — 測り方は設計に在るが、検体の準備と結果の判定が要る_
+  - _Requirements: 2.1, 2.5_
+
+- [ ] 2. 見出しの表と 2.x の扱いを、線の層に作る
+- [ ] 2.1 (P) 扱う見出しの表と、実物との突き合わせのテストを作る
+  - 向き・名前・知らせるかどうかを持つ表を 1 つ置き、知らせる見出しの文字列を表の順で作れるようにする。中身は 1.1 の結果に合わせる
+  - 要件 2.1 の文字列（1.1 で直したときはその並び）とその順、表に重なりが無いことをテストで固定する
+  - 書く見出し・読む見出しと表を、設計の「突き合わせのテスト」のとおり両方の向きで比べる。ソースの検査が空振りしないための数の確かめも入れる
+  - 見出しを読み書きする本番のコードは変えない
+  - 完了の形: `areka-shiori-client` のテストが通る。書く側か読む側の見出しを 1 つ試しに増減すると、突き合わせのテストが失敗する（試した変更は戻す）
+  - _Boundary: HeaderTable, MatchingTests_
+  - _Depends: 1.1, 1.2_
+  - _Dispatch: standard — ソースの検査と型の分解を組み合わせるテストを書き起こす_
+  - _Requirements: 2.1, 2.2, 2.3, 2.4, 4.1, 4.2, 4.3, 4.4, 4.5_
+- [ ] 2.2 (P) SHIORI/2.x の相手へ `capability` を送らないようにする
+  - `basewareversion` を送らない決まりに `capability` を加え、同じ形の記録を 1 行残す
+  - 今の `basewareversion` のテストを、2 つの通知の表に広げる
+  - 完了の形: `areka-shiori-client` のテストで、2.x の相手へのバイト列が作られず、記録が 1 行出て、呼び出しが成功で返る
+  - _Boundary: Shiori2Route_
+  - _Depends: 1.2_
+  - _Dispatch: mechanical — `basewareversion` の行とテストに倣う_
+  - _Requirements: 3.1, 3.2_
+
+- [ ] 3. 通知の組み立てを、進行の層に作る
+- [ ] 3.1 `capability` の通知を表から組み立てる
+  - `basewareversion` の組み立てを新しいファイルへ移し、今の名前で使えるままにする。中身は変えない
+  - `capability` の組み立てを同じファイルに足す。相手の版では分けない
+  - 送ってよい名前の表に `capability` を足す。1,000 行の上限を越えない
+  - 完了の形: `areka-kanade` のテストで、`capability` が片道の通知になり、Reference が 2.1 の表から作った並びと等しく、許可の検査を通る
+  - _Depends: 2.1_
+  - _Dispatch: mechanical — 形は `basewareversion` と設計のシグネチャが決めている_
+  - _Requirements: 2.1, 2.2, 3.3, 4.4, 5.5_
+- [ ] 3.2 イベントごとの追加の見出しを、表と突き合わせる
+  - イベントの全種類の値を 1 つずつ作り、どれも追加の見出しの名前が表に在ることを確かめる。ネットワーク更新などの完了の知らせの値は、本番の組み立てから取る
+  - 種類や欄が増えたときにコンパイルが止まる形で、全種類を挙げる
+  - 完了の形: `areka-kanade` のテストが通る。どれかの種類に表に無い見出しを試しに足すと失敗する（試した変更は戻す）
+  - _Boundary: MatchingTests_
+  - _Depends: 2.1_
+  - _Dispatch: standard — 全種類の値を組み立てるテストを書き起こす_
+  - _Requirements: 4.1, 4.5_
+
+- [ ] 4. 起動の並びに `capability` を入れる
+- [ ] 4.1 偽の SHIORI が `capability` を受けられるようにする
+  - 2 つの偽の SHIORI が、台本に `capability` の無いときに成功の応答を 1 件補うようにする。まだ送らないので、起動の並びは変わらない
+  - 完了の形: `areka-runtime` と `areka-ghost` のテストが、今の起動の並びのまま通る
+  - _Boundary: 偽の SHIORI（areka-runtime・areka-ghost）_
+  - _Dispatch: mechanical — `username` の応答を補う今の処理に倣う_
+  - _Requirements: 5.5_
+- [ ] 4.2 `OnInitialize` と `username` の間で `capability` を送り、起動のテストを合わせる（統合）
+  - 新しい段を足し、応答を待つ段・動いている段・段の名前の一覧の全部に加える
+  - 期待の並びを作る共有の関数と、設計の一覧に在る `areka-kanade`・`areka-ghost`・`areka-session`・`areka` のテストを、同じコミットで直す。分けると途中でテストが赤になる
+  - どの起動のしかた（ふつう・切り替え・呼び出し・更新の後・ゴーストと SHIORI の読み直し）でも、`capability` が 1 度だけ、同じ中身で `OnInitialize` の次に出ることを確かめる
+  - 待っている間の終了の指示が控えられ、段が変わらないことを確かめる
+  - 文字コードを採用する前の要求の数を書いた注記と、呼び出しの数を書いたテストの注記を直す
+  - 完了の形: `areka-kanade`・`areka-runtime`・`areka-ghost`・`areka-session`・`areka` のテストが通る。起動の並びの違いは `capability` の 1 件だけである
+  - _Boundary: BootCapability, 起動の並びのテスト（areka-kanade・areka-ghost・areka-session・areka）, shiori_wiring の注記_
+  - _Depends: 3.1, 4.1_
+  - _Dispatch: standard — 段の追加と、4 つのクレートのテストの直しをまたぐ_
+  - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 5.1, 5.4, 5.5, 5.6_
+- [ ] 4.3 `capability` での失敗とエラー応答を確かめる
+  - 期限切れと通信の断で、`OnInitialize` が同じ理由で失敗したときと同じ停止の知らせが 1 つ出ることを確かめる
+  - エラー応答では、起動の台詞の問い合わせまで進むことを確かめる
+  - 完了の形: `areka-kanade` の結合テストが通る。応答を待つ段の一覧から新しい段を試しに外すと、期限切れのテストが失敗する（試した変更は戻す）
+  - _Depends: 4.2_
+  - _Dispatch: mechanical — `OnInitialize` の失敗のテストに倣い、期待は設計に在る_
+  - _Requirements: 5.2, 5.3_
+
+- [ ] 5. 文書を合わせ、実機で確かめる
+- [ ] 5.1 網羅台帳と件数の文書を直す
+  - `capability` の行を実装済みにし、送る時点・中身・2.x の相手へ送らないこと・実装とテストの場所を書く。`basewareversion` の組み立ての場所も直す
+  - 台帳の群 4 の注記と、件数を書いた 2 つの文書を数え直す。群の件数の間違いはテストが見つけないので、目で確かめる
+  - 台帳の道具で生成物を作り直し、検査と整合のテストを設計の順で走らせる
+  - 完了の形: 台帳の検査が食い違い 0 件で終わり、`ukadoc-survey` の整合のテストが通る
+  - _Depends: 4.2_
+  - _Dispatch: standard — 件数の数え直しと生成物の作り直しがある_
+  - _Requirements: 6.1_
+- [ ] 5.2 (P) 互換の文書を直す
+  - SHIORI/2.x の節を、3.0 と SHIORI4 の相手へ送り 2.x の相手へは送らないという記述に改める
+  - 載せる見出しの線引きと、`basewareversion` との前後が SSP と逆になることを、根拠と、SSP で測ったかどうかを添えて書く
+  - 文字コードを採用する前の要求の数と並びを直す。今の「実測」が `capability` に及ばないことも書く
+  - 完了の形: `doc/COMPAT_ARCHITECTURE.md` に「`capability` は送っていない」という記述が残っていない
+  - _Boundary: Documents_
+  - _Depends: 1.1, 4.2_
+  - _Dispatch: standard — 測りの結果を根拠として書き分ける_
+  - _Requirements: 6.2, 6.3_
+- [ ] 5.3 本番の通知で、実機の起動を確かめる
+  - 里々・YAYA・SHIORI/2.x の検体を起こし、起動の台詞が今までどおり出ること、2.x では `capability` を送らずに起動が続くことを見る
+  - 里々は、エラーの出る辞書でもう一度 1.2 と同じことを確かめる。1.2 と違えば開発者に報告する
+  - 完了の形: `research.md` に、検体ごとの結果と、送出の記録の `capability` の行が書いてある
+  - _Depends: 4.3_
+  - _Dispatch: standard — 実機の記録を読んで判定する_
+  - _Requirements: 3.2, 5.1, 5.5, 5.6_

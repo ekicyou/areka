@@ -12,7 +12,7 @@ use std::sync::mpsc;
 use bevy_ecs::world::World;
 
 use super::{reset_balloon_enabled, reset_balloon_item};
-use crate::menu::{Frame, ItemBody, MenuContext, MenuItem};
+use crate::menu::{ItemBody, MenuContext, MenuItem};
 use areka_placement::reseed::BalloonPlacementInputs;
 use areka_placement::reset_pos::DefaultPlacementBasis;
 use areka_placement::source::{DescriptSource, GhostTitles};
@@ -120,9 +120,4 @@ fn select_resets_with_menu_trigger_and_sends_nothing_to_ghost() {
         .collect();
     assert_eq!(triggers, vec![Some("menu".to_owned())], "{events:?}");
     assert!(rx.try_recv().is_err(), "ゴーストへ何も送らない");
-}
-
-#[test]
-fn frame_is_reset_balloon_position() {
-    assert_eq!(Frame::ORDER[6], Frame::ResetBalloonPosition);
 }

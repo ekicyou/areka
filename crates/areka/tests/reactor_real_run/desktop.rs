@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Mutex;
 use std::thread::sleep;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use real_run_kit::Run;
 use windows_core::{BOOL, PWSTR};
@@ -18,8 +18,8 @@ use crate::bindings::{
     EnumWindows, GW_OWNER, GetClassNameW, GetForegroundWindow, GetMonitorInfoW, GetWindow,
     GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, HWND, INPUT, INPUT_0, INPUT_KEYBOARD,
     IsWindowVisible, KEYBDINPUT, KEYEVENTF_KEYUP, LPARAM, MONITOR_DEFAULTTONULL, MONITORINFO,
-    MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MonitorFromPoint, POINT, RECT, SendInput,
-    WindowFromPoint,
+    MOUSEEVENTF_LEFTDOWN, MOUSEEVENTF_LEFTUP, MOUSEEVENTF_RIGHTDOWN, MOUSEEVENTF_RIGHTUP,
+    MonitorFromPoint, POINT, RECT, SendInput, WindowFromPoint,
 };
 use crate::common::{mouse, per_monitor, wait_new};
 
@@ -29,6 +29,11 @@ pub const WAIT_SECS: u64 = 90;
 pub const NOTIFY_ICON_TITLE: &str = "windows-notifyicon";
 /// XAML の土台の窓のクラス（`areka-reactor` の `CLASS_NAME`）。
 pub const HOST_CLASS: &str = "areka-reactor-host";
+/// Win32 のメニューの窓のクラス。
+pub const MENU_CLASS: &str = "#32768";
+const READY: &str = "event=\"reactor_ready\"";
+const STEADY: &str = "event=\"steady_talk_done\"";
+const CHARS_SECS: u64 = 30;
 pub const KEY_GAP: Duration = Duration::from_millis(150);
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -321,4 +326,90 @@ pub fn submenu_bands(samples: &[(i32, Option<[i32; 4]>)]) -> Vec<(i32, i32, [i32
         prev = sub;
     }
     bands
+}
+
+/// 子 1 回（土台のスレッドが在れば、その id）。
+pub struct Child {
+    pub run: Run,
+    pub reactor_tid: Option<u32>,
+}
+
+impl Child {
+    /// 起こした子の土台とキャラクターの話が落ち着くまで待つ。`present` は、本物の土台で起こしたか。
+    pub fn ready(run: Run, present: bool) -> Child {
+        let reactor_tid = present.then(|| {
+            wait_line(&run, READY, 0);
+            windows_of(run.pid())
+                .into_iter()
+                .find(|w| w.class == HOST_CLASS)
+                .unwrap_or_else(|| panic!("土台の窓（{HOST_CLASS}）が無い。\n{}", run.output()))
+                .tid
+        });
+        let _ = wait_new(&run, STEADY, 0, CHARS_SECS);
+        Child { run, reactor_tid }
+    }
+
+    /// 見えている土台の外の窓（キャラクターとバルーン）を重なりの順に。
+    pub fn others(&self) -> Vec<Win> {
+        windows_of(self.run.pid())
+            .into_iter()
+            .filter(|w| {
+                w.visible
+                    && Some(w.tid) != self.reactor_tid
+                    && w.title != NOTIFY_ICON_TITLE
+                    && w.class != MENU_CLASS
+            })
+            .collect()
+    }
+
+    /// 見えている土台のスレッドの窓のうち、土台の窓でないもの（WinUI3 のメニューの窓）。
+    pub fn menus(&self) -> Vec<Win> {
+        windows_of(self.run.pid())
+            .into_iter()
+            .filter(|w| w.visible && Some(w.tid) == self.reactor_tid && w.class != HOST_CLASS)
+            .collect()
+    }
+
+    /// いちばん大きいキャラクターの窓（持ち主の無い外の窓）が出るまで待つ。
+    pub fn character(&self) -> Win {
+        let until = Instant::now() + Duration::from_secs(CHARS_SECS);
+        loop {
+            let area =
+                |w: &Win| i64::from(w.rect[2] - w.rect[0]) * i64::from(w.rect[3] - w.rect[1]);
+            if let Some(c) = self
+                .others()
+                .into_iter()
+                .filter(|w| !w.owned)
+                .max_by_key(area)
+            {
+                return c;
+            }
+            assert!(
+                Instant::now() < until,
+                "キャラクターの窓が {CHARS_SECS} 秒の内に出ません。\n{}",
+                self.run.output()
+            );
+            sleep(Duration::from_millis(200));
+        }
+    }
+
+    /// キャラクターの窓を右クリックし、その窓と押した点を返す。
+    pub fn right_click_character(&self) -> (Win, (i32, i32)) {
+        let c = self.character();
+        let (x, y) = hit_point(c.h, c.rect).unwrap_or_else(|| {
+            panic!(
+                "キャラクターの窓の上に押せる点が無い: {:?}\n{}",
+                c.rect,
+                self.run.output()
+            )
+        });
+        mouse(MOUSEEVENTF_RIGHTDOWN, x, y);
+        mouse(MOUSEEVENTF_RIGHTUP, x, y);
+        (c, (x, y))
+    }
+
+    pub fn end(mut self, rec: &mut Records) {
+        let ended = self.run.close();
+        rec.add(format!("# end exit={:?}", ended.status.code()));
+    }
 }

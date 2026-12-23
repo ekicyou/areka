@@ -23,9 +23,9 @@ use super::{Frame, ItemBody, MenuItem};
 
 /// 枠と SHIORI リソース名と既定名の対応。
 ///
-/// 並びは [`Frame::ORDER`] と同じで、判別値がそのまま添字になる（[`resource_for`]・
+/// 並びは [`Frame::ALL`] と同じで、判別値がそのまま添字になる（[`resource_for`]・
 /// [`default_label`] はその前提で引く。並びが崩れたら兄弟テストが赤になる）。
-/// 既定名は正典が定めていないので areka の裁定である。置き場の 3 枠と「すべて終了」は
+/// 既定名は正典が定めていないので areka の裁定である。置き場の 3 枠と「交代モード」は
 /// SSP に当たる SHIORI のリソース名が無いので `None` で、いつも既定名で出る。
 ///
 /// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_resource.html
@@ -73,7 +73,7 @@ pub(crate) const FRAME_CAPTIONS: &[(Option<&str>, Frame, &str)] = &[
     ),
     (Some("inforootbutton.caption"), Frame::Info, "情報"),
     (Some("closebutton.caption"), Frame::Close, "終了"),
-    (None, Frame::CloseAll, "すべて終了"),
+    (Some("quitbutton.caption"), Frame::CloseAll, "すべて終了"),
 ];
 
 /// 「情報」の子の項目名（リソース名, 既定名）。並びは子の並びと同じ。
@@ -122,7 +122,7 @@ pub(crate) fn default_label(frame: Frame) -> &'static str {
 /// 枠の行を [`FRAME_CAPTIONS`] から取る。
 fn row(frame: Frame) -> &'static (Option<&'static str>, Frame, &'static str) {
     let row = &FRAME_CAPTIONS[frame as usize];
-    debug_assert_eq!(row.1, frame, "対応表の並びが枠の並び順と食い違っている");
+    debug_assert_eq!(row.1, frame, "対応表の並びが枠の判別値の順と食い違っている");
     row
 }
 
