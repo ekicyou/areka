@@ -154,7 +154,7 @@ impl Core {
                 self.on_deadline(now);
                 self.on_reader(event);
             }
-            Msg::Close => {
+            Msg::Close(_) => {
                 self.on_deadline(now);
                 self.close();
             }

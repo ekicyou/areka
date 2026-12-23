@@ -16,19 +16,14 @@ mod bindings;
 )]
 mod bindings_uncalled;
 mod dynlib;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "エンジンを動かすスレッドがまだ無い")
-)]
 mod engine;
-#[expect(dead_code, reason = "出力を使うエンジンと、口の実装がまだ無い")]
 mod output;
 mod reader;
 mod status;
-#[expect(dead_code, reason = "読み手のスレッドとエンジンがまだ無い")]
 mod stream;
 mod types;
 
+pub use api::{Mixer, Reply};
 pub use status::{BusStatus, FadeStatus, Snapshot, SoundStatus};
 pub use types::{
     Bus, Ducking, EndReason, Error, Fade, FadeIn, FailureKind, Looping, Notice, PlayRequest,

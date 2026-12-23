@@ -558,7 +558,7 @@ fn close_randomly(
     if way == 0 {
         // 出力を組み立てている間に、閉じる伝言が届く。
         let mut outputs = rig.outputs.lock().unwrap();
-        outputs.during.push(Msg::Close);
+        outputs.during.push(Msg::Close(None));
         outputs.takes = random.below(1_001) as i64 * MS;
         drop(outputs);
         rig.lose();

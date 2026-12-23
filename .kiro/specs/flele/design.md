@@ -404,11 +404,11 @@ XAudio2 は、音量の切り替えを次の区切りの頭の約 1 ミリ秒で
 **Responsibilities & Constraints**
 
 - 音量・速度・バランスが NaN なら、伝言を送らずに `Error::InvalidValue` を返す（1.8）。範囲の外なら端の値に収め、`warn!` を 1 行出す（1.7・5.10）。
-- 番号は `AtomicU64` を 1 ずつ進めて発行し、使い回さない（2.2）。
+- 番号は、プロセスに 1 つの `AtomicU64` を 1 ずつ進めて発行し、使い回さない（2.2）。
 - 送り口は `Arc<Shared>` の中の `Mutex<Option<Sender<Msg>>>` で持つ。`Mixer` は `Clone`・`Send`・`Sync` である。ロックの中でするのは、番号の発行と `send` だけである（上限なしの queue なので待たない）。
 - `close` は、ロックの中で Close を送り、送り口を外す。`Shared` の `Drop`（最後の `Mixer` が無くなったとき）も同じことをする（12.5）。閉じた後は、`play` が `Error::Closed` を返し、ほかの命令は `Error::Closed` の入った返事の口を返す（12.6）。
-- `Mixer` 1 つが、エンジンのスレッド 1 本と XAudio2 の実体 1 つを持つ。2 つ開けば、互いに何も共有しない（12.8）。
-- 名前に `flele` を入れない。スレッドの名前は `mixer`・`mixer-reader` にする（14.6）。
+- `Mixer` 1 つが、エンジンのスレッド 1 本と XAudio2 の実体 1 つを持つ。2 つ開けば、番号を発行する数のほかは、互いに何も共有しない（12.8）。
+- 名前に `flele` を入れない。スレッドの名前は `mixer`・`audio-reader-<番号>` にする（14.6）。
 
 **Contracts**: Service [x] / API [ ] / Event [ ] / Batch [ ] / State [ ]
 
@@ -484,7 +484,7 @@ pub enum Error { Closed, InvalidValue, NoSuchSound, OutOfRange, NotSeekable, Lim
 
 - Integration: `sound-canon-tags` は、`sink` の中で自分の受け口（`mpsc`）へ送り、World の側で毎フレーム `try_iter` で受ける。`sink` を待たせるとエンジンが止まるので、README に「すぐ戻ること」を書く。
 - Validation: `api_tests.rs` が、NaN・範囲の外・閉じた後・番号の重なりの無さを確かめる。
-- Risks: `sink` が panic すると、エンジンのスレッドが終わる。flele は捕まえない（呼び手のコードの誤りとして扱う）。
+- Risks: `sink` が panic すると、エンジンのスレッドが終わる。呼び手のコードの誤りとして扱い、`error!` を 1 行出してスレッドを終える。開いている音の知らせは出ず、待っている返事と後の命令は `Error::Closed` になる。
 
 ##### State（`Snapshot`）
 
@@ -545,10 +545,10 @@ impl Core {
 }
 ```
 
-- エンジンのスレッドのループ（`engine/mod.rs`）は、`next_deadline` までの `recv_timeout` で待ち、届いた伝言を全部 `handle` に渡してから `flush` を 1 回呼び、`drain_notices` の知らせを `sink` へ渡す。締め切りが無ければ、期限なしの `recv` で待つ。Close の後も、`is_closed` が真になるまで合図と締め切りを処理し続け、それから `close` の返事を出して終わる。
+- エンジンのスレッドのループ（`engine/mod.rs`）は、`next_deadline` までの `recv_timeout` で待ち、届いた伝言を `handle` に渡し、受け口が空になったら `on_deadline` を呼んでから、`flush` を 1 回呼び、`drain_notices` の知らせを `sink` へ渡す。伝言が続けて届くときは、5 ミリ秒ごとに区切って `flush` を呼ぶ（区切らないと、知らせと音量の書き込みがいつまでも待たされる）。締め切りが無ければ、期限なしの `recv` で待つ。Close の後も、`is_closed` が真になるまで合図と締め切りを処理し続け、それから `close` の返事を出して終わる。
 - `handle` と `on_deadline` は、初めに `Output::advance(now)` を呼び、時計で進む出力が返した合図を、受け口から届いた合図と同じ道で処理する。
 - 出力の組み立てと作り直しは、`handle` の中で長くて 0.7 秒掛かる。`OutputFactory::attach` が終えた時刻を返すので、`Core` は、それ以後の計算（voice を始める時刻・フェードの値・締め切り）にその時刻を使う。
-- 時計を読む関数は `engine/mod.rs` に 1 つだけ置く（`dola::now().as_ticks()`）。エンジンのループと XAudio2 のコールバックは、同じ関数を使う（13.2）。
+- 時計を読む関数は `lib.rs` に 1 つだけ置く（`crate::now`。中身は `dola::now().as_ticks()`）。エンジンのループと XAudio2 のコールバックは、同じ関数を使う（13.2）。
 - 締め切りになるのは、未来の命令の時刻、「終わったら止める」つきのフェードの終わり、出力を止めるまでの 5 秒、絞りを待つ voice の 60 ミリ秒、喪失の見張りの 1 秒、作り直しの 2 秒、組み立てた出力を据えるのを待つ 0.5 秒、時計で進む出力の次の合図である。
 
 ##### State Management
@@ -897,7 +897,7 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 ### サンプルと README
 
 - **サンプル**（`examples/novel_scene.rs`・`cargo run -p flele --example novel_scene`）: 正弦波で作った BGM とボイスの wav を実行ファイルの隣（`target\` の下）に書き、「BGM を鳴らす → ボイスを鳴らす（BGM が下がる）→ ボイスが終わる（BGM が戻る）→ BGM をフェードアウトする」を順に行い、段ごとに 1 行を出して終わる（14.1・14.2）。実機の確かめのために、引数を 3 つ持つ: `--hold`（BGM をループで鳴らし続け、Enter で終わる）、`--idle`（鳴らし終えた後、閉じずに 30 秒待つ）、`--switch`（BGM を鳴らしながら、一時停止・再開・シーク・音量の変更・ミュートの入り切り・停止を順に行い、1 つごとに 1 行を出す）。
-- **README**（英語が主）: 使い方、4 系統、読める形式（読まない形式・形式ごとの Cargo の機能）、時刻の決まり、デバイスが無いときの動き、音が無い間に出力を止めること、プロセスで最初の音の遅れと `prepare_output`、`sink` の決まり（すぐ戻る・中で `Reply::wait` を呼ばない・`sink` が `Mixer` の写しを持つなら `close` を呼ぶ）、MP3 の位置の数え方、arm64 の実機で確かめていないこと、名前の由来（`requirements.md` の「README の文案」のとおり・14.4）。「ふるる」の読みは由来の節にだけ書き、`Cargo.toml` の `description` には書かない（14.7）。
+- **README**（英語が主）: 使い方、4 系統、読める形式（読まない形式・形式ごとの Cargo の機能）、時刻の決まり、デバイスが無いときの動き、音が無い間に出力を止めること、プロセスで最初の音の遅れと `prepare_output`、`sink` の決まり（すぐ戻る・中で `Reply::wait` を呼ばない（呼んでも待たずに `Error::Closed` になる）・`sink` が `Mixer` の写しを持つなら `close` を呼ぶ）、MP3 の位置の数え方、arm64 の実機で確かめていないこと、名前の由来（`requirements.md` の「README の文案」のとおり・14.4）。「ふるる」の読みは由来の節にだけ書き、`Cargo.toml` の `description` には書かない（14.7）。
 
 ## Data Models
 
@@ -907,7 +907,7 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 - **値**: `Ramp`（音量の動き）・`Block`（デコードした音声）・`SourceInfo`・`OutputFormat`。
 - **起きたこと**: `Notice::Ended`・`Notice::Looped`。
 - **守る決まり**:
-  - `SoundId` は、1 つの `Mixer` の中で使い回さない。
+  - `SoundId` は、プロセスの中で使い回さない（別の `Mixer` に渡しても、ほかの音に当たらない）。
   - 音は、一覧に在る間だけ「開いている」。一覧から取り出すことと、終わりの知らせを出すことは、同じ関数の中で起きる。
   - voice を持つ音は、出力が Closed でない。出力へ渡したブロックの列は、鳴り終わっていないブロックだけを、入れた順に持つ。
   - 位置と区間は、ファイルの周波数のサンプルの番号（チャンネルをまとめて 1）で表す。

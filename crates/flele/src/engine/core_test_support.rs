@@ -366,7 +366,7 @@ impl Rig {
     }
 
     pub(super) fn close(&mut self) {
-        self.send(Msg::Close);
+        self.send(Msg::Close(None));
     }
 
     fn ask(&mut self, command: impl FnOnce(ReplySender<()>) -> Command) -> Result<(), Error> {

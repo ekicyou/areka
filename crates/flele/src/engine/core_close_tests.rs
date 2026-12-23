@@ -293,7 +293,7 @@ fn a_loss_right_behind_the_closing_message_is_not_an_error() {
     let mut outputs = rig.outputs.lock().unwrap();
     outputs.fails = false;
     outputs.takes = 300 * MS;
-    outputs.during.push(Msg::Close);
+    outputs.during.push(Msg::Close(None));
     outputs.during.push(Msg::Output {
         from: rig.core.output_serial,
         event: OutputEvent::Lost { code: -1 },

@@ -19,22 +19,9 @@ fn time_to_frame_rounds_half_away_from_zero() {
 }
 
 #[test]
-fn frame_to_time_rounds_half_away_from_zero() {
-    assert_eq!(frame_to_time(44_100, 44_100), 10_000_000);
-    assert_eq!(frame_to_time(1, 3), 3_333_333);
-    assert_eq!(frame_to_time(2, 3), 6_666_667);
-    // 20_000_000 Hz では 1 フレームが 0.5 tick。
-    assert_eq!(frame_to_time(1, 20_000_000), 1);
-    assert_eq!(frame_to_time(-1, 20_000_000), -1);
-    assert_eq!(frame_to_time(1, 0), 10_000_000);
-}
-
-#[test]
 fn conversions_stop_at_the_i64_edges() {
     assert_eq!(time_to_frame(i64::MAX, u32::MAX), i64::MAX);
     assert_eq!(time_to_frame(i64::MIN, u32::MAX), i64::MIN);
-    assert_eq!(frame_to_time(i64::MAX, 1), i64::MAX);
-    assert_eq!(frame_to_time(i64::MIN, 1), i64::MIN);
 }
 
 #[test]

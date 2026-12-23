@@ -6,17 +6,13 @@ use std::path::PathBuf;
 const TICKS_PER_SEC: i128 = 10_000_000;
 
 /// 音量・ダッキングの深さの範囲（百分率）。
-#[cfg_attr(not(test), expect(dead_code, reason = "使う呼び手の口がまだ無い"))]
 pub(crate) const VOLUME: RangeInclusive<f32> = 0.0..=100.0;
 /// 再生速度の範囲（百分率）。
-#[cfg_attr(not(test), expect(dead_code, reason = "使う呼び手の口がまだ無い"))]
 pub(crate) const RATE: RangeInclusive<f32> = 1.0..=400.0;
 /// バランスの範囲（百分率）。
-#[cfg_attr(not(test), expect(dead_code, reason = "使う呼び手の口がまだ無い"))]
 pub(crate) const BALANCE: RangeInclusive<f32> = -100.0..=100.0;
 
 /// 範囲の外の値を端に収める。NaN は [`Error::InvalidValue`]。
-#[cfg_attr(not(test), expect(dead_code, reason = "使う呼び手の口がまだ無い"))]
 pub(crate) fn clamp_value(value: f32, range: RangeInclusive<f32>) -> Result<f32, Error> {
     if value.is_nan() {
         return Err(Error::InvalidValue);
@@ -25,18 +21,8 @@ pub(crate) fn clamp_value(value: f32, range: RangeInclusive<f32>) -> Result<f32,
 }
 
 /// 時間（100ns）をサンプルの番号へ。
-#[cfg_attr(not(test), expect(dead_code, reason = "使うエンジンがまだ無い"))]
 pub(crate) fn time_to_frame(time: i64, sample_rate: u32) -> i64 {
     div_round(i128::from(time) * i128::from(sample_rate), TICKS_PER_SEC)
-}
-
-/// サンプルの番号を時間（100ns）へ。周波数 0 は 1 とみなす。
-#[cfg_attr(not(test), expect(dead_code, reason = "使うエンジンがまだ無い"))]
-pub(crate) fn frame_to_time(frame: i64, sample_rate: u32) -> i64 {
-    div_round(
-        i128::from(frame) * TICKS_PER_SEC,
-        i128::from(sample_rate.max(1)),
-    )
 }
 
 /// 最も近い整数（中間は 0 から遠い側）。`i64` の外は端に収める。`den` は正。
