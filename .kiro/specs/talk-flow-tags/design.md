@@ -83,7 +83,7 @@ graph TB
     Partner --> Land[existing instant move]
 ```
 
-**採った形**: 腕は今のファイルに足し、計算と状態は新しいファイルに置く（`research.md` 10 節の案 C）。`compile.rs` を触る設計済みの spec が 5 本あり、`scan` の変更を小さくするため。
+**採った形**: 腕は今のファイルに足し、計算と状態は新しいファイルに置く（`research.md` 10 節の案 C）。`compile.rs` を触る設計済みの spec が 6 本あり、`scan` の変更を小さくするため。
 
 | # | 判断 | 理由 | 採らなかった案 |
 |---|---|---|---|
@@ -158,7 +158,7 @@ crates/areka/src/runtime_tests/talk_flow_tests.rs        # 台本から字・窓
 | `areka/src/mcp/check_script_judge.rs` | 155 → 178 | 新しい命令の腕、`\e` より後ろの閉じ忘れを出さない |
 | `areka/src/runtime_tests/spine.rs` | 779 → 781 | テストの登録 |
 
-- `compile.rs` は、設計済みの `range-choice-tag`（+93）・`backlog-canon-store`（+38）・`balloon-inline-image`・`check-script-arg-checks`・`sakura-time-critical`（各 13〜20）が全部先に入ると 925 行前後になる。着手時に 950 行を超える見込みなら、選択待ちの時間の読み（`choice_timeout_of`〜`parse_choice_timeout`・約 70 行）を新しい `choice_timeout.rs` へ移してから始める。
+- `compile.rs` は、設計済みの `range-choice-tag`（+93）・`backlog-canon-store`（+38）・`balloon-break-position`（+37）・`balloon-inline-image`・`check-script-arg-checks`・`sakura-time-critical`（各 13〜20）が全部先に入ると 960 行前後になる。着手時に 950 行を超える見込みなら、選択待ちの時間の読み（`choice_timeout_of`〜`parse_choice_timeout`・約 70 行）を新しい `choice_timeout.rs` へ移してから始める。
 - `drain_resnap.rs` は `balloon-canon-residue` も触る。6 行より多くは足さない。
 - `TextItem::Glyph { text }` と書くテストは 13 か所（emo-text 9・ほかのクレート 4）ある。`..` を足す。
 
@@ -342,7 +342,7 @@ Token::Verbatim { tag: VerbatimTag, text: String, closed: bool }
 
 - `NO_ARG_TAGS` から `_?`・`_!` を外す（`scan` が先に読むので届かない）。
 - `scan` は `\_?`（`\_!`）を見たら、同じ 3 文字が次に現れる所までを原文のまま `text` にする。範囲は始めの `\` から閉じの終わりまで。閉じが無ければ入力の末尾までで `closed` は偽。
-- 探すときは `\\` と `\%` を 2 文字の組として飛ばす。`\\_?` の中の `\_?` は閉じにならない（**仮定**。測り M8）。
+- 探すときは `\\` と `\%` を 2 文字の組として飛ばす。`\\_?` の中の `\_?` は閉じにならない（決定 1。測り M8）。
 - 閉じた区間が空なら、トークンを出さない。閉じの無い区間は、空でも出す（印を運ぶため）。
 - `decode_noted` は `Verbatim` を `Text` にする。閉じた区間は隣の字とつなぐ。閉じの無い区間は**前の字とつながず**、1 つの `Read` にして印を付ける。後ろには何も続かないので、直す所は「印があればつながない」の 1 か所で済む。
 - 旧形の選択肢の見分け `is_legacy_q_head` は `Token::Text` だけを見るので、素通しの区間は題にならない。
@@ -671,6 +671,7 @@ pub(super) fn apply_partner_step<S: ShownRatioSource + ?Sized>(
 | 同 ⑷ | `\![set,autoscroll,…]` の第 2 引数と、`\e`・`\-` より後ろの閉じ忘れを診ないこと | 8.3, 8.7 |
 | `doc/ukadoc-coverage/ledger/sakura-script.toml` | 9 行を `implemented`・持ち主 `talk-flow-tags`、注記を今の動きに。`\_s` は別名のまま。数の表と報告は同じフォルダの `README.md` の手順で作り直す | 9.1, 9.3 |
 | `.kiro/specs/backlog-canon-store/` の `design.md`・`tasks.md` | 相手がまだ実装されていないときだけ。下の「1 行の形」と、`\_s`・`\_n` を `voice_marks` に数えることを、相手のタスクとして書き足す（申し送りの漏れを防ぐ） | 2.10 |
+| `.kiro/specs/balloon-break-position/` の `design.md`・`tasks.md` | 相手がまだ実装されていないときだけ。下の「中断位置の控え」を相手のタスクとして書き足す | 2.3 |
 | `.kiro/specs/click-wait-tag/` の `tasks.md`（無ければ `brief.md`） | 相手がまだ実装されていないときだけ。`\x` の腕の 1 行とテストを書き足す | 4.7 |
 | `doc/COMPAT_ARCHITECTURE.md` §8 | 決定 1〜16 のうち正典が黙る点を、根拠と「SSP で測ったか」を付けて表にする。263 行目の「所有先未定」から `\_n`・`\_s`・`\_?`・`\_!` を外す | 9.2 |
 
@@ -678,7 +679,7 @@ pub(super) fn apply_partner_step<S: ShownRatioSource + ?Sized>(
 
 ## ほかの spec との合わせ方
 
-2026-12-23 の `origin/main`（`42f78cf`）で、`click-wait-tag`・`anim-script-control`・`seriko-script-triggers`・`balloon-break-position` は `brief.md` だけ、`parallel-visual-script`・`sakura-time-directives`・`talk-fast-forward` は暫定の設計だけである。
+2026-12-23 の `origin/main`（`b73473d`）で、`click-wait-tag`・`anim-script-control`・`seriko-script-triggers` は `brief.md` だけ、`parallel-visual-script`・`sakura-time-directives`・`talk-fast-forward` は暫定の設計だけである。
 
 | 相手（状態） | 相手が先に着地していたら | この spec が先なら、相手がすること |
 |---|---|---|
@@ -690,10 +691,19 @@ pub(super) fn apply_partner_step<S: ShownRatioSource + ?Sized>(
 | `backlog-canon-store`（設計済み） | この spec が受け口と行の型を下の「1 行の形」に広げ、`voice_marks` に `\_s`・`\_n` を数える | 同じ形で始める。`\__v` を、この spec の空の台本の条件に数える |
 | `balloon-canon-residue`・`balloon-markers`・`balloon-directional-offset-keys`（設計済み） | `drain_resnap.rs` の行数を測り直す。`ShownRatioSource` と `actor_scroll.rs` は別の所を触るので、並べて足す | 同じ |
 | `balloon-font-file`（設計済み） | 重なる所は無い（字の項目と配置の決まりを変えない） | 同じ |
+| `balloon-break-position`（設計済み） | 中断位置の控えを下の「中断位置の控え」のとおりに直す。空の台本では `marks` も空にする | 同じ形で控えと `text_char_ends` を書く |
+| `timer-raise-directives`（設計済み） | `consumer_ledger.rs` と見本に行を並べて足す | 同じ |
 | `click-wait-tag`（brief） | `\x` の腕に `WaitBase::reset(offset)` を 1 行足し、4.7 のテストを書く。続いた後に `Speakers` をスコープ 0 へ切り替える所も合わせる | 左の 1 行とテストを相手が書く |
 | `parallel-visual-script`（暫定） | `Speakers` と `WaitBase` を主の流れの物として持つ。区間の中の `\_s`・`\_n`・`\4`・`\5`・`\__w` は、向こうの「区間に書けない物」に足す | 同じ |
 | `sakura-time-directives`（暫定） | `\__w` の残りを `Pace::wait_ms` に、組の字の長さを `Pace::text_ms` に通す。同設計の問い「`\__w` を入れるか」は、この spec が持つことで閉じる | `Pace` を入れるときに 2 か所を通す |
 | `anim-script-control`（brief） | `\__w[animation,…]` は向こうの命令が読む。`WaitFromBase` の腕は、第 1 引数が `animation` でないときだけを受け持つ | `decode_tag` の `\__w` の腕の `animation` の枝を埋める |
+
+**中断位置の控え**（`balloon-break-position`）: 2 本のうち後から実装する側が、次のとおりに合わせる。
+
+- 組の全員へ置いた字（そろえ直しの `\_s` が先に付くこともある）は、同じ時刻の合図が 2 つ以上になる。`ReachMark::items` を「最初の合図まで」にすると、出そろう前に全部出たことになるので、この命令だけは「作った合図の全部まで」にする。
+- 控えの話者は組の全員とし、前の字の時刻を全員の分だけ更新する。`\_s` の開きとそろえ直しは、組の全員の前の字の時刻を消す。
+- `glyphs_of` は `SyncSpeech`・`WaitFromBase` を 0 とする。待たなかった `\__w` と、警告だけの `\_s`・`\__w` は合図を作らないので控えない。
+- `text_char_ends` は `Token::Verbatim` を 1 字ずつ進み、最後の字の終わりを閉じの綴りの終わりとする。
 
 **1 行の形**（バックログ・要件 2.10）: 2 本のうち後から実装する側が、次のとおりに広げる。
 
@@ -704,7 +714,7 @@ pub(super) fn apply_partner_step<S: ShownRatioSource + ?Sized>(
 ## 着手のときの確かめ
 
 1. `/kiro-validate-design talk-flow-tags` で、今のコードとのずれと、上の表の相手の着地を確かめる。
-2. 台帳の `owner` と `owner_count` を登記する。
+2. 台帳の `owner` と、`doc/ukadoc-coverage/roadmap-draft.md` の `owner_count` を登記する。
 3. SSP の測り（M1〜M8）を行う。M4 で骨組みが変わるなら止めて報告する。
 4. 組み立ての順と、タスクの見込み（計 23・上限 30）:
 
@@ -720,7 +730,7 @@ pub(super) fn apply_partner_step<S: ShownRatioSource + ?Sized>(
 | 8 | 検査の文書、バックログの行（相手が先に着地していたら広げ、まだなら相手のタスクへ書き足す） | 2 | 3 の後 |
 | 9 | 層をまたぐテスト、台帳と互換の記録、実機 | 3 | 最後 |
 
-## 仮定（設計の討議で確かめる点）
+## 設計で決めたこと（2026-12-23 に承認）
 
 1. `\\_?` は素通しの区間を閉じない。`\\` を 2 文字の組として読むため。
 2. 区間の頭の字は、直前に一度に出た字と同じ時刻に現れる（1 字分待たせない）。
