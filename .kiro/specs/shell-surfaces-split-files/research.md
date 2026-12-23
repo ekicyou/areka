@@ -162,7 +162,7 @@ parse_all(input) = 1 ファイルだけ流す
 | B: 兄弟のファイルを新設 | `shell_target_surfaces_files.rs`（名前を選ぶ・並べる・開く・読む・読みの記録）。名前と並びは `&[String]` を受ける純関数にする | 上限に余裕ができる。一覧の並びを変えるテスト（要件 5.1）が fs なしで書ける | 呼び出しの引数と戻り値の型が 1 つ増える |
 | C: 混ぜた形 | B に加え、`list_file_names`（850〜907 行）も兄弟へ移す | `shell_target.rs` が 80 行ほど減り、後の spec（`shell-tooltip`・`element-keyframe-image` ほか）も助かる | 本 spec の範囲より広い。移すだけの差分が増える |
 
-`emo-present` は `windows` クレートを使うので、この層のテストは Windows でしか動かない。Linux でも動く見込みの `areka-parsers` に寄せる物（ファイルをまたぐ読み・上限・版・`animation-sort` の印）と、`emo-present` に置く物（名前・並び・開く・記録）を分けておくと、実装のときに確かめやすい。
+`emo-present` は `windows` クレートを使うので、この層のテストは Windows でしか動かない。`areka-parsers` に寄せる物（ファイルをまたぐ読み・上限・版・`animation-sort` の印）と、`emo-present` に置く物（名前・並び・開く・記録）を分けておくと、実装のときに確かめやすい。
 
 ## 5. `animation-sort` をどこまで分けるか
 
@@ -293,3 +293,46 @@ parse_all(input) = 1 ファイルだけ流す
 - 仮の答え 1〜5 の SSP の測り（7 節・PC）。
 - `2024_12_iyago` の `surfaces3.txt` の中身と、3 つのファイルの `charset`・descript の有無（PC）。
 - 表を引く回数が増えることによる合成の時間と確保の数（実装のとき、今ある確保の数のテストで見る）。
+
+## 12. 設計の段の記録（2026-12-23）
+
+- 種類: 今ある仕組みの拡張（軽い調べ）。外の調べは無し。正典は要件の段で引いた字面を使い、引き直していない。
+- 使ったスキル: `kiro-spec-design`（設計の手順と関門）・`japanese-writing`（文章）・`kiro-wave` の `docs-only.md`（書いてよい範囲と、測れない値の扱い）。
+
+### 12.1 コードを開いて確かめた事
+
+- **Linux では、どのクレートのテストも組めない**。`cargo check -p areka-parsers` は通るが、`cargo test -p areka-parsers --lib` は開発用の依存 `sample-ghost-kit` → `areka-nar`（`share_mode`）で止まる。`areka-emo-compose`・`areka-emo-present` は `cargo check` も `areka-emo-atlas` で止まる。4.4 節の「Linux でも動く見込み」は外れたので消した。`areka-parsers` に寄せる理由は、Linux で動くことではなく、文面だけでテストが書けることに変わる。
+- `SurfaceMaster {` を直に書く所は、`fold.rs` の 3 か所と `base_image.rs` の 1 か所だけで、テストには無い。合成の段 `Level` は `master` を既に借りている。
+- `Level` の `sort` を読むのは `plan_order.rs` の 1 か所。`root_base`（`plan_base.rs`）も `master` を持つ `Level` を組む。
+- `list_file_names` は `file_type().is_file()` で選ぶので、シンボリックリンクのファイルも一覧に載らない。
+- `surfaces_txt` の欄を読むテストは `shell_target_image_only_tests.rs` と `shell_target_load_tests.rs` に在る。分けたファイルが無いときの記録を変えなければ通る。
+
+### 12.2 まとめて考えた事（synthesis）
+
+- **一般化**: `charset`・`version`・`animation-sort`・崩れの名前・閉じていないブレスは、どれも「ファイルの切れ目で何を締め、何を続けるか」の同じ問題になる。切れ目を `parse_files` の 1 か所に置き、下流へは `DefRef::NextFile` と `FileIssue` の番号だけを渡す。3.6 と 3.7 の名前も同じ番号から引く。
+- **作るか使うか**: 名前の一覧・文字コードの判定・畳み込み・`message_in`・`LoadRecords`・`shape_issues` は今の物を使う。自然な順の比べ方（Windows の `StrCmpLogicalW`）は、仮の答え 1 が外れたときだけ考える。
+- **減らした物**:
+  - 読み手の構造体 `ShellReader`（4.2 節）は公開しない。関数 1 つで足りる。
+  - `animation-sort` の表（5.2 節の 2）は作らず、`SurfaceMaster` の欄にする。合成のたびの表の引きが無くなり、部品の面は何もしなくても自分の値を読む。
+  - 切れ目は「値が違うときだけ」ではなく、2 つ目以降の全部の頭に置く。3.7 がファイルの番号と「書いたかどうか」を要るため。
+  - 「開けない」のテストに、開く関数の差し替え口を作らない。`areka-emo-present` のテストは Windows でしか動かないので、`share_mode(0)` をそのまま使える。
+  - `list_file_names` は移さない（4.4 節の案 C を採らない）。374〜397 行を移すだけで行数は足りる。
+
+### 12.3 11 節の「設計で決める事」への答え
+
+| # | 答え |
+|---|---|
+| 1 | 案 C。戻り値は `ShellText<FileIssue>`（既定の型引数で今の `ShellText` を壊さない） |
+| 2 | S2 と `SurfaceMaster` の欄。測りの結果ごとの分かれと小さい形は `design.md` の「測りと、外れたら直す所」。部品の面は自分の値 |
+| 3 | `FileIssue { file, issue }`。`resolve_digit_images` は `&mut Vec<FileIssue>` を受ける |
+| 4 | `ShellIssue`。`NextFile` が原文を持てない（`DefRef` は `Copy`）ことと、ファイル名が崩れと同じ道で付くことが理由 |
+| 5 | 一覧から選び、`surfaces.txt` は一覧に無くても直に開く |
+| 6 | 最後に書いた行の値（続けて書いたときと同じ） |
+| 7 | 374〜397 行と `SURFACES_TXT` だけ |
+| 8 | Windows の `share_mode(0)` |
+| 9 | 分けたファイルが在るときだけ、文言を替えて欄 `files` を出す |
+
+### 12.4 残る危うさ
+
+- 仮の答え 3。面ごとの `animation-sort` を最後のタスクに置き、測りより先に作らない。
+- 触るファイルは、テストを除いて 15（parsers 4・compose 8・present 3〔新しい 1 つを含む〕）。9 節の spec と実装の時期が重なると、`model.rs`・`parse.rs`・`shell_target.rs` でぶつかる。
