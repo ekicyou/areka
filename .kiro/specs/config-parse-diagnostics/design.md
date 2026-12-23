@@ -60,7 +60,7 @@
 | 見張りだけ | ソースを走査して `get("…")` と表を比べる | `format!`・`ends_with`・`starts_with` の引き方を拾えない | 小 | 保証できない |
 | 覚える入れ物 | 引かれたキーを覚える表で全部の読み手を回す | 呼ばれなかった枝と、回す表に足し忘れた読み手を拾えない | 中 | 保証できない |
 | 登録で絞る | 登録に無いキーを表から落とし、`BTreeMap` のまま渡す | 読み手に値が届かないので嘘の判定は出ない。ただし、読み手のテストが無ければ**何も落ちない** | 最小 | 7.3 の「テストが失敗する」に届かない |
-| **T4 登録したキーの型**（採用） | `Descript` は登録済みのキーの型しか受けない。登録と判定の表は同じ 1 行から作る | **組み立てが失敗する**ので、テストも失敗する | 読み手 24 ファイル・テスト 61 ファイル | 保証できる |
+| **T4 登録したキーの型**（採用） | `Descript` は登録済みのキーの型しか受けない。登録と判定の表は同じ 1 行から作る | **組み立てが失敗する**ので、テストも失敗する | 読み手 25 ファイル・テスト 61 ファイル | 保証できる |
 
 「保証できる」の範囲は、`Descript` を通る読みである。`Descript` を通さない読み（バイトから自分で文字にして分ける）は型では止まらないので、見張りのテストを 1 本足して閉じる。この 2 つを合わせて 7.3 とする。
 
@@ -137,7 +137,7 @@ crates/areka-parsers/src/descript/
 ├── kinds.rs                  # ファイルの種類の型・種類の組・FileKind（90）
 ├── scope_word.rs             # sakura.・kero.・char<n>. の綴り（110）
 ├── keys.rs                   # キーの型と、読むキーの登録（350）
-├── table.rs                  # Descript<F> と引き方（280）・compile_fail の見本 5 つ
+├── table.rs                  # Descript<F> と引き方（290）・compile_fail の見本 7 つ
 ├── ukadoc.rs                 # 形の照合（60）
 ├── ukadoc_ghost_shell.rs     # ゴーストとシェルのキーの表（190）
 ├── ukadoc_balloon.rs         # バルーンと面のキーの表（210）
@@ -161,7 +161,7 @@ crates/log-capture-kit/tests/
 
 `shell_target_issue_log.rs` は `keyframe-definition` と `composite-shell` の設計が同じ名前で作るファイルである。先に在れば移す作業は要らない。
 
-### 変えるファイル: 読み手（本番 24 ファイル・`crates/` の下・かっこは今の行数）
+### 変えるファイル: 読み手（本番 25 ファイル・`crates/` の下・かっこは今の行数）
 
 | ファイル | 変える所 |
 |---|---|
@@ -181,7 +181,7 @@ crates/log-capture-kit/tests/
 これとは別に、`areka-emo-compose/src/boxes.rs`（464）は `balloon::parse` へ渡す表を `Descript<Balloon>` に集め直す（1 行）。`areka-runtime/src/scope_build.rs`（202）は記録を出さない入口を呼ぶ。
 
 ### 変えるファイル: `surfaces.txt` の読み
-`areka-parsers/src/shell/` の `lexer.rs`（210・`lex_with_lines` と、見出しの判定を `brace.rs` に任せる）、`parse.rs`（88・輪と `unread`）、`decode.rs`（885）・`boxes.rs`（127）・`undrawn.rs`（69）・`cursor.rs`（34）・`legacy.rs`（141）・`osuwari_point.rs`（24）・`alias_file.rs`（63）（`fields.first()` の 11 か所を行のキーに替える）、`model.rs`（860・`ShellIssue::UnknownCollisionSort` で約 12 行）、`mod.rs`（131）。
+`areka-parsers/src/shell/` の `lexer.rs`（210・`lex_with_lines` と、`is_brace_name` を `brace.rs` へ移す）、`parse.rs`（88・輪と `unread`）、`decode.rs`（885）・`boxes.rs`（127）・`undrawn.rs`（69）・`cursor.rs`（34）・`legacy.rs`（141）・`osuwari_point.rs`（24）・`alias_file.rs`（63）（`fields.first()` の 11 か所を行のキーに替える）、`model.rs`（860・`ShellIssue::UnknownCollisionSort` で約 12 行）、`mod.rs`（131）。
 
 ### 直すテスト
 `grep -rlE "BTreeMap<String, String>|parse_kv|ghost_kv|shell_kv|read_(use_self_alpha|asset_space|compose_mode)|read_ghost_cursor_keys|char_key_scope"` でテストと見本を拾うと **61 ファイル**（parsers 5・emo-present 3・emo-text 4・placement 26・runtime 17・areka 6）である。どれも表を作る所か型の名前だけを直し、期待する値は変えない。
@@ -263,14 +263,17 @@ flowchart TB
 | `parse_kv(text).remove("new.key")` | 組み立ては通る | 見張り G1（`parse_kv` の数が増える） |
 | シェルのキーをゴーストの表から引く | `ReadIn<Ghost>` を満たさない（E0277） | そのクレートの組み立て |
 | 大小を区別するキーを、区別しない引き方で引く | `Folded` のキーでない（E0308） | 同上 |
+| 目録の読み（`AnyDescript`）で、1 種だけに登録したキーを引く | `ReadIn<AnyDescript>` を満たすのは、ゴースト・シェル・バルーンの 3 種を全部含む組だけ（E0277） | 同上 |
+| ゴーストのファイルを `read_descript::<Shell>` で開く | 組み立ては通る | 見張り G8（ファイルと種類の組） |
+| 別のクレートで種類を作り、`ReadIn` を自分で実装する | `ReadIn` と `FileKind` は非公開の親 trait を持つ（E0277） | そのクレートの組み立て |
 | `Key { .. }` を自分で作る | 欄が非公開（E0451） | 同上 |
 | `charset` の先読みに別のキーを足す | `prescan` は登録のキーの `matches` で比べる。文字列で比べると見張り G4 の数が増える | 見張り G4 |
 | `decode(&bytes)` で文字にして自分で分ける | 組み立ては通る | 見張り G2（`decode` を呼ぶファイルの数） |
-| 今 `decode` を使うファイル（`surfaces.txt` など）の中で行に分ける | 組み立ては通る | 見張り G3（行とカンマの分け方の数） |
+| 今 `decode` を使うファイル（`surfaces.txt` など）の中で行に分ける | 組み立ては通る | 見張り G3（分けるか探す呼び出しの数） |
 | `from_utf8`・`read_to_string` で文字にする | 組み立ては通る | 見張り G5 |
 | `fs::read` でもう 1 度開き、バイトのまま探す | 組み立ては通る | 見張り G6 |
 
-型の側は、`compile_fail` の見本 5 つを `Descript` の説明に置いて固定する。後の人が `iter` を足すなどして型を緩めると、見本が組めてしまい、`cargo test -p areka-parsers` が赤になる。
+型の側は、`compile_fail` の見本 7 つ（文字列で引く・別の種類のキー・`Exact` のキーを区別せずに引く・表を回す・キーを自分で作る・`AnyDescript` から 1 種だけのキーを引く・`ReadIn` を外で実装する）を `Descript` の説明に置いて固定する。後の人が `iter` を足すなどして型を緩めると、見本が組めてしまい、`cargo test -p areka-parsers` が赤になる。
 
 ### `surfaces.txt` の証明
 
@@ -284,9 +287,9 @@ flowchart TB
 | `boxes`・`undrawn` | `element` で始まるキー | `SurfaceKey::Element` | 組めない |
 | `balloon.名前` の本体（`areka-emo-compose`） | 渡された全部の行 | 全部の行を「読む」とする。当てはまらないキーは今の `BraceKeyIgnored` が知らせる | 読み手が何を足しても、この spec の記録は出ない |
 | `*.cursor` の本体（`areka-runtime`） | 渡された全部の行 | 同上。読めない行は今の `RowUnreadable` が知らせる | 同上 |
-| 新しい見出しのブレス | `is_brace_name` と各読み手 | `brace_kinds(head)` の 1 か所 | 見出しが読むものにならず、本体が読み手に届かない |
+| 新しい見出しのブレス | 各読み手の見出しの判定 | `brace_kinds(head)` の 1 か所 | 見出しが読むものにならず、本体が読み手に届かない |
 
-登録に無い行は、読み手へ渡す `ReadBrace::lines` に入らない。それでも `fields[0]` を直に見る読み手を足せば、見張り G4 が落とす。
+`Token::Brace` を開いて本体を手にするのは `parse.rs` だけにする。読み手は登録を通した `ReadLine` の列（`ReadBrace::lines`）だけを受け、元の本体は受け取らない。登録に無い行は列に入らない。`parse.rs` の外で本体を開くか、欄の頭を直に見る読み手を足せば、見張り G4 が落とす。
 
 ### 見張りのテスト（`config_read_guard_test.rs`）
 
@@ -294,17 +297,23 @@ flowchart TB
 
 | 番号 | 見る語 | 許すファイル（着地のとき） |
 |---|---|---|
-| G1 | `parse_kv(`・`parse_kv_lowercased(` | `install.txt` の読み 3 つ（`areka-nar/src/manifest.rs`・`areka-ghost/src/catalog.rs`・`shell_id.rs`）と `kv/parse.rs` |
-| G2 | `charset` を引き込むファイルの `decode(` | `descript/table.rs`、`surfaces.txt`＝`shell_target.rs`、`alias.txt`＝`shell_target_alias_file.rs`、`install.txt`＝`manifest.rs`・`catalog.rs`、`areka/src/install/terms.rs`、`surfacetable.txt`＝`areka/src/mcp/get_expression_table.rs` |
-| G3 | `.lines()`・`split_once(',')`・`split(',')`・`b'\n'` | G2 のファイル、`Descript` を使うファイル、`areka-parsers/src/`（`sakura/` を除く）だけを見て、今の数で止める |
-| G4 | `shell/` の `Token::Brace`・`fields.first()`・`fields[0]`・`fields.get(0)` と、`prescan.rs` の `eq_ignore_ascii_case(` | `lexer.rs`・`brace.rs`・`parse.rs`・`alias_file.rs` |
+| G1 | `parse_kv`・`parse_kv_lowercased`（開き括弧を付けずに語で数える。`.flat_map(parse_kv)` の形も当たる） | `install.txt` の読み 3 つ（`areka-nar/src/manifest.rs`・`areka-ghost/src/catalog.rs`・`shell_id.rs`）と `kv/parse.rs` |
+| G2 | `areka_parsers::charset` を引き込むファイルと `areka-parsers` の中の、`decode`・`decode_readme`（語で数える） | `descript/table.rs`、`surfaces.txt`＝`shell_target.rs`、`alias.txt`＝`shell_target_alias_file.rs`、`install.txt`＝`manifest.rs`・`catalog.rs`、`areka/src/install/terms.rs`、`surfacetable.txt`＝`areka/src/mcp/get_expression_table.rs` |
+| G3 | 文面を分けるか探す呼び出し: `.lines(`・`split(`・`split_once(`・`rsplit(`・`rsplit_once(`・`splitn(`・`split_terminator(`・`split_inclusive(`・`.find(`・`.rfind(`・`.contains("`・`.matches(`・`match_indices(`・`strip_prefix(`・`.bytes()`・`.chars()`・`.as_bytes()`・`b'\n'`（引数を問わない） | G2 のファイル、`Descript` を使うファイル、`areka-parsers/src/`（`sakura/` を除く）だけを見て、今の数で止める |
+| G4 | `shell/` の `Token::Brace`・`fields.first()`・`fields[0]`・`fields.get(0)`・`.as_slice()`・`split_first(`・`.iter().next()` と、`prescan.rs` の `eq_ignore_ascii_case(` | `lexer.rs`・`brace.rs`・`parse.rs`・`alias_file.rs` |
 | G5 | `from_utf8`・`read_to_string`・`encoding_rs` | 全部のクレートの今の数（ゴーストを読むクレートでは `areka/src/markdown/images.rs` の 1 つだけ） |
 | G6 | `descript` か `surfaces.txt` の語（大小を問わない）を含むファイルの `fs::read(`・`File::open(` | 今の数から、`read_descript` に替えた分を引いた数。`surfaces.txt`・`alias.txt`・カーソルの絵の読みなどが残る |
+| G8 | `read_descript::<種類>` と、種類が推論で決まる `read_descript(` | ファイルと種類の組を許可表に書く。種類を書かない呼び出しは 0 件とする。ゴーストのファイルをシェルの種類で開く足し方を、ここで止める |
 | G7 | `keys.rs` の定数の名前 | 逆向きの検査。どの定数も、`keys.rs` の外の本番のソースで 1 回以上使われる。読み手が無くなったキーを「読む」と数え続けない |
 
 「違反 0 件なら緑」の空振りを防ぐために、許可表の全部の行に今も実体が在ることと、表から 1 行を外すと赤になることを確かめる。
 
-**残る穴**: 次の 3 つを全部満たす読み手だけは、この守りを通り抜ける。⑴ パスを引数で受け、`descript` の語をファイルのどこにも書かない。⑵ 文字に直さず、バイトのまま持つ。⑶ `b"key"` のような並びをバイトの中から探す。要件 7.3 の言う「読み手がキーを足す」の 4 通りの引き方と、`charset` の先読みと、`surfaces.txt` の 5 つの読み手は、どれもこの形ではなく、今のコードにも 1 つも無い。わざと避けて書いた場合だけなので、要件は満たすと判断した。見張りの説明に書き残す。
+**残る穴**: 型は `Descript` を通る読みを全部止める。通らない読みは、文面かバイトを手に持つファイルでしか書けない。そのファイルは G2・G5・G6 が名前と数で止め、中での分け方と探し方は G3・G4 が数で止める。それでも、次の 2 つは止まらない。
+
+- `descript` の語をファイルのどこにも書かず、パスを引数で受けて `fs::read` し、バイトの並びのまま比べる読み手。
+- 既に許可表に在る呼び出し 1 つの中身だけを、数を変えずに別のキーへ書き替えること（`surfaces.txt` の文面を持つ `shell_target.rs` など）。
+
+どちらも今のコードに 1 つも無く、要件 7.3 の言う「読み手がキーを足す」どの引き方とも違う。見張りの説明に書き残し、許可表の数を増やす変更では、増やした理由を行に書く決まりにする。
 
 ## Requirements Traceability
 
@@ -341,7 +350,7 @@ flowchart TB
 | 6.3 | 同じ読み取り | DescriptTable, Brace | 値と結果を 1 つの `Descript` から出す | − |
 | 6.4, 6.5 | 0 件なら何も出さない | Report | `records` が空を返す | − |
 | 7.1, 7.2, 7.4, 7.5, 7.6 | 確かめ | Testing Strategy | − | − |
-| 7.3 | 足し忘れでテストが失敗 | Keys, DescriptTable, Brace, ReadGuard | `Key`・`ReadIn`・G1〜G7 | 7.3 の守り |
+| 7.3 | 足し忘れでテストが失敗 | Keys, DescriptTable, Brace, ReadGuard | `Key`・`ReadIn`・G1〜G8 | 7.3 の守り |
 
 ## Components and Interfaces
 
@@ -370,9 +379,10 @@ pub enum Ghost {}  pub enum Shell {}  pub enum Balloon {}  pub enum Face {}
 pub enum AnyDescript {}
 
 /// 記録の対象になる種類（`Ghost`・`Shell`・`Balloon`・`Face`）。
-pub trait FileKind { /* 種類の印 */ }
+pub trait FileKind: sealed::Sealed { /* 種類の印 */ }
 /// 種類の組 `S` のキーを、種類 `F` のファイルから読んでよい。実装は `kinds.rs` のマクロだけが作る。
-pub trait ReadIn<F> {}
+/// `AnyDescript` を満たすのは、`Ghost`・`Shell`・`Balloon` を全部含む組だけ。
+pub trait ReadIn<F>: sealed::Sealed {}
 
 /// 大小を区別する・しない読み手のキー。
 pub enum Exact {}  pub enum Folded {}
@@ -456,10 +466,12 @@ pub struct BindRow<'a> {
     pub parsed: Result<(u32, BindKey), BindKeyFault>,
 }
 pub enum BindKey { Default(u32), Name(u32), Hover(u32), OptionGroup(u32) }
+/// `Scope` は今の warn と同じ条件にする: 頭が `char` で始まってスコープとして読めず、`.bindgroup` か `.bindoption` を含む。
 pub enum BindKeyFault { Scope, Number }
 ```
 
 - **`read_descript` を口にする理由**: 今は 6 つのファイルがそれぞれ `fs::read` し、バイトを手に持つ。開く所を 1 つにすると、読み手はバイトも文面も手にしない。開けないときの記録は、今と同じく呼び手が `io::Error` を見て出す。
+- **`balloon.syncscale` の重ね方**: 今は綴りごとに「シェル、無ければゴースト」と重ね、その後で正典の綴りを別名より先に選ぶ。この順を守る。シェルの中で先に選ぶと、ゴーストの `sakura.` とシェルの `char0.` が在るときに値が変わる。
 - **`declared_scopes` の扱い**: 今は `char2.` で始まるキーが 1 つでもあれば、残りが何でもスコープ 2 を作る。この働きは変えない。`mentioned_scopes` は番号だけを返すので、値を読む抜け道にならない。`char2.foo` は値を読まれないので、誰も定めていないキーとして記録する。
 - **行の分け方**は今の `parse_kv_with_line` のままで、最初のカンマで分け、前後の空白を取る。`//` で始まる行も表に残すが、登録に `//` で始まるキーは無いので引けない（値は変わらない）。
 - **バルーンの 2 層**: `balloon::parse(descript: &Descript<Balloon>, image: Option<&Descript<Face>>)` にする。中で使う `BalloonLayers` は、面 → `descript.txt` の順に引き、`(Balloon, Face)` の両方で読めるキーだけを受ける。表の複製が要らなくなる。
@@ -470,16 +482,16 @@ pub enum BindKeyFault { Scope, Number }
 /// 1 つのファイルを調べた結果（書いた順）。
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FileFindings {
-    pub unreadable: Vec<UnreadableLine>,
-    pub shadowed: Vec<ShadowedKey>,
-    pub unknown: Vec<KeyShape>,
-    pub unsupported: Vec<KeyShape>,
+    pub(crate) unreadable: Vec<UnreadableLine>,
+    pub(crate) shadowed: Vec<ShadowedKey>,
+    pub(crate) unknown: Vec<KeyShape>,
+    pub(crate) unsupported: Vec<KeyShape>,
 }
-pub struct UnreadableLine { pub line: usize, pub text: String, pub reason: UnreadableReason }
-pub enum UnreadableReason { NoComma, EmptyKey }
-pub struct ShadowedKey { pub key: String, pub unused: Vec<usize>, pub used: usize }
+pub(crate) struct UnreadableLine { pub line: usize, pub text: String, pub reason: UnreadableReason }
+pub(crate) enum UnreadableReason { NoComma, EmptyKey }
+pub(crate) struct ShadowedKey { pub key: String, pub unused: Vec<usize>, pub used: usize }
 /// 綴りの形 1 つ。`sample` は最初の行の原文（`surfaces.txt` だけ見出しも持つ）。
-pub struct KeyShape {
+pub(crate) struct KeyShape {
     pub shape: String, pub lines: usize, pub first_line: usize,
     pub heading: Option<String>, pub sample: Option<String>,
     /// 大小だけが違う、登録のキーの綴り。
@@ -498,6 +510,7 @@ impl FileFindings {
 }
 ```
 
+- 欄はクレートの外に見せない。外の読み手が、調べた結果から未登録のキーの値を拾う道を塞ぐ。外へ見せるのは `records()` と `is_empty()` だけにする。
 - `ShadowedKey` は、登録が `Folded` のキーだけ大小をそろえて組にする。ほかのキーは綴りが等しいときだけ組にする。`used` は区別しない読み手が使う行である。
 - **`charset` だけは最初の行を `used` にする**。`prescan_charset` は最初の宣言を採るためである。
 - 種類の判定に使う小文字化は ASCII だけにする（今の読み手と同じ）。
@@ -516,14 +529,14 @@ WARN event="config_unknown_keys" path=…\balloon\descript.txt lines=1
 WARN event="config_unknown_keys" path=…\shell\sakura50\surfaces.txt lines=12
   config: areka も ukadoc も定めていない行が 12 行ある: animation*.patturn*（12 行・最初は 125 行目・ブレス surface12・「animation0.patturn0,base,11,」）
 WARN（今の ShellIssue の道）
-  shell: surfaces.txt の collision-sort の値 `asend` は ascend・descend・none のどれでもない
+  shell: surfaces.txt の collision-sort の値 `asend` は ascend・descend・none のどれでもない   （欄 path=…\shell\master\surfaces.txt）
 INFO event="config_unsupported_keys" path=…\emily4\shell\master\surfaces.txt lines=126
   config: ukadoc に在るが areka が未対応のキーが 126 行ある（4 種類）: point.centerx（31 行・最初は 164 行目・ブレス surface20）・point.centery（31 行・最初は 165 行目・ブレス surface20）・point.kinoko.centerx（32 行・最初は 166 行目・ブレス surface20）・point.kinoko.centery（32 行・最初は 167 行目・ブレス surface20）
 ```
 
 `sakura50`・`emily4`・`bottle` の例の行と数は検体の値である。未対応の行に `「原文」` は付けない。同じ形が 1 行だけのときは「（4 行目）」と短く書く。
 
-- `collision-sort` の 1 件は今の `ShellIssue` の道で出すので、ファイルは名前だけを名指し、パスの欄は持たない。今の崩れの記録とそろえる。
+- `collision-sort` の 1 件は今の `ShellIssue` の道で出し、この種類のときだけ `path` の欄を足す。今の 14 種の記録は欄も文言も変えない（3.6）。
 - 名指すのは種類ごとに 10 個まで（読めない行は行、上書きはキー、ほかは形）。超えた分は「ほか 3 種類」のように残りの数を書く。`lines` は、超えた分も含む行の総数にする。
 - 原文は 64 字で切り、`…` を付ける。見出しは今の `heading_text`（64 字）を使う。
 - `key,value` のファイルの warn は多くて 3 件、`surfaces.txt` は多くて 2 件（知らない行と `collision-sort`）になる（4.6）。
@@ -582,18 +595,26 @@ pub(crate) enum SurfaceKey<'a> {
     CollisionEx { number: &'a str },
     Interval { id: &'a str },
     Option { id: &'a str },
+    /// `animation*.` の番号が今の `parse::<u32>` で読めない行。`.` の後ろを問わず、今の `UnreadableNumber` へ渡す。
+    UnreadableAnimation { id: &'a str },
     Pattern { id: &'a str, index: &'a str },
     Legacy(Result<LegacyKey, ()>),
     OsuwariX, OsuwariY, Name,
 }
 pub(crate) struct ReadLine<'a, K> { pub key: K, pub fields: &'a [String] }
-/// 登録に在る行だけを、書いた順に渡す。
-pub(crate) fn surface_lines(body: &[Vec<String>]) -> Vec<ReadLine<'_, SurfaceKey<'_>>>;
+/// 読み手が受け取る、登録を通したブレス 1 つ。元の本体は持たない。
+pub(crate) struct ReadBrace<'a, K> { pub head: &'a [String], pub lines: Vec<ReadLine<'a, K>> }
+/// 登録に在る行だけを、書いた順に渡す。`name` は `Surface` のブレスだけで読む行になる。
+pub(crate) fn surface_lines<'a>(brace: &ImageBrace, body: &'a [Vec<String>]) -> Vec<ReadLine<'a, SurfaceKey<'a>>>;
 pub(crate) fn descript_lines(body: &[Vec<String>]) -> Vec<ReadLine<'_, DescriptKey>>;
+/// 見出しの候補か（`{` の前の行から見出しを選ぶ段が使う）。今の条件をそのまま移す。
+pub(crate) fn is_brace_name(head: &str) -> bool;
 ```
 
 - `lex_with_lines` と `BraceLines` は `keyframe-definition` の設計の形をそのまま使う。
-- 番号は文字のまま渡す。`animationA.interval` のように番号が読めない行は「読む」に数え、今の `UnreadableNumber` に任せる（3.6）。`animation0`（`.` が無い）・`animation0.patturn0`・`collisionexA` は今も黙って飛ばされる行なので、登録に当たらず、知らない行として知らせる。
+- 番号は文字のまま渡す。番号が読めない行は「読む」に数え、今の `UnreadableNumber` に任せる（3.6）。今の `decode_animations` は番号を先に確かめるので、`animationA.interval` だけでなく `animationA.patturn0`・`animation.name` にも今の記録が出る。これらは `UnreadableAnimation` で読み手へ渡す。`animation0`（`.` が無い）・`animation0.patturn0`・`collisionexA` は今も黙って飛ばされる行なので、登録に当たらず、知らない行として知らせる。
+- **見出しの候補（`is_brace_name`）と、誰が読むか（`brace_kinds`）は別の関数にする。** `surface.alias` と `char0.surface.alias` は、候補だが誰も読まない。1 つにすると、`surface0` と `surface.alias` の 2 行の後に `{` が来る文面で、今は 0 個の面が 1 個できてしまう（6.1 に反する）。
+- 移し替えの前に、`animationA.patturn0`・`animation.name`・上の 2 行の見出しの、今の答えをテストに固定する。
 - 今の振り分けの順と重なりを変えない。`surface.alias` は、画像・箱・描けない行のどれでもない。
 
 #### Unread
@@ -609,16 +630,17 @@ pub enum ShellIssue { /* 今の 14 種 */ UnknownCollisionSort { value: String }
 
 閉じたブレスごとに、次の順で決める。
 
-| 見出し | 見出しの数え方 | 本体の行（欄が 2 つ以上の行だけ） |
+| 見出し | 見出しの数え方 | 本体の行（原文にカンマが在る行だけ） |
 |---|---|---|
-| 読む（`surface*`・`surface.append*`・`descript`） | 数えない | 登録に在れば数えない。無ければ、そのブレスの ukadoc の表で未対応か知らない行に分ける |
+| 読む（`surface*`・`surface.append*`・`descript`） | 数えない | 登録に在れば数えない。無ければ、そのブレスの ukadoc の表で未対応か知らない行に分ける。`surface.append*` の `name` は今の読み手が読まないので未対応 |
 | 読む（`%.surface.alias`・`balloon.*`・`*.cursor`） | 数えない | 数えない（別名はキーが自由・ほかの 2 つは今の記録が在る） |
 | ukadoc に在って読まない `%.tooltips` | 未対応 1 | 名前が自由なので、全部を未対応に数える |
+| ukadoc に在って読まない `char0.`・`char1.` の `surface.alias` | 未対応 1 | 名前が自由なので数えない |
 | ukadoc に在って読まない `%.collisionoption` | 未対応 1 | `nodrag*`・`nocontextmenu*` は未対応、ほかは知らない行 |
 | どちらでもない | 知らない行 1 | 数えない（3.2） |
 
 - `surface` で始まり、番号が 1 つも読めない見出しは「読む」に数える。見出しは今の `UnreadableNumber` が知らせている。
-- 欄が 1 つの行はカンマの無い行として扱う。角括弧の中だけにカンマが在る行も、字句の段の数え方に合わせて 1 つの欄になる。
+- カンマの有無は `BraceLines` の原文で見る。角括弧の中だけにカンマが在る行（`foo[1,2]`）も、要件 3.1 のとおり数える。検体にこの形の行は 0 行だった。
 - `collision-sort` は、ファイルを読み終えた後の値を見る。空でなく、`ascend`・`descend`・`none` と綴りどおりに等しくなければ積む。descript ブレスの外に書いた行も、今の読み手が読むので対象になる。
 - `Shell.collision_sort` の値は変えない（`none` は今のまま `Other("none")`）。
 
@@ -684,19 +706,20 @@ pub(crate) fn build_added_scope_balloon(/* build_balloon_assets と同じ引数 
 |---|---|---|
 | `shell-surfaces-split-files` | `parse_files` の輪の中で文面ごとに調べ、`SurfacesUnread::file` に文面の番号を入れる。`UnknownCollisionSort` は `UnknownAnimationSort` と同じ、ファイルを締める所で積む。ファイルごとの値は `Reading` に控える（`Shell.collision_sort` は最後のファイルの値だけを持つため）。`log_records` の `path` は読んだ名前から組む | `file` はいつも 0 で、名前は `surfaces.txt`。相手は `parse_all` の調べる輪を文面ごとに回し、番号を入れ、`collision-sort` の知らせを `animation-sort` の隣へ移す |
 | `keyframe-definition` | `lex_with_lines`・`BraceLines`・`shell_target_issue_log.rs` を使う。`BraceKinds` に `keyframe` を、`SurfaceKey` に頭の `keyframe` と `animation*.keyframe` を足す。`keyframe.*` の本体は、同 spec の `KeyframeIssue` が知らせるので数えない | 同じ形の部品が在るので作らない。上の登録を自分で足す。足すまで `keyframe.*` は知らない見出しになる |
-| `balloon-directional-offset-keys` | 40 の綴りと `offset.x`・`offset.y` を `SurfaceKey` に、`%.balloon.offset{x,y}{l,r,c,b}` をスコープつきの登録に足す。`offset.xl` などは `UnusedOffsetSpelling` が知らせるので「読む」に数える | 着地まで未対応（info）に入る。`warn_unreadable_offsets` は GhostEmit と同じ関数に置かれ、互いに触れない。`is_brace_name` を直す所は `brace_kinds` になる |
+| `balloon-directional-offset-keys` | 40 の綴りと `offset.x`・`offset.y` を `SurfaceKey` に、`%.balloon.offset{x,y}{l,r,c,b}` をスコープつきの登録に足す。`offset.xl` などは `UnusedOffsetSpelling` が知らせるので「読む」に数える | 着地まで未対応（info）に入る。`warn_unreadable_offsets` は GhostEmit と同じ関数に置かれ、互いに触れない。`is_brace_name` は `brace.rs` に移っている。見出しの候補から外す直しはそこで行い、箱として読む決めは `brace_kinds` に残す |
 | `composite-shell` | 相手のシェルの分は `debug!` に下げる。`log_records` に水準を下げる引数を足す。頭の無い `surface.alias` を `BraceKinds` に足す | 相手がその引数を足す。頭の無い `surface.alias` は、それまで知らない見出しになる |
 | `shell-tooltip` | `%.tooltips` を「読む」に替え、本体は数えない。`Token::Brace` に足された `raw` はそのまま使う | 着地まで未対応に入る。相手が `BraceKinds` に欄を足し、ukadoc の表の行は残す |
 | `balloon-markers` | `onlinemarker.*`・`number.*`・`sstpmarker.*`・`sstpmessage.*` を `(Balloon, Face)` に登録する。別名の勝ち負け（`drop_overridden_aliases`）は、`BalloonLayers` が面の層で両方の名前を先に見る形に直す | 同じ登録を相手が足す |
 | `balloon-canon-residue` | 頭の無い `balloon.defaultsurface` と、スコープつきの同じキーを `(Ghost, Shell)` に登録する。設定ファイルの無い面の定義は、調べるファイルを増やさない | 同じ登録を相手が足す |
 | `choice-marker-styling` | `cursor.notselect.*` の 10 個を `(Balloon, Face)` に登録する | 同左を相手が足す |
 | `ghost-uuid` | `metainfo`・`githubrepo`・`uuid_base` を 3 種の `Folded` に登録し、`UuidKeys::from_descript` は `Descript` を受ける | 同左を相手が足す |
-| `ghost-material-metadata` | `supporturl`・`borrowable`・`depend<N>`・`actor<N>.{name,swappable,require.surface}` を登録する。番号だけが付く登録の形を足す。ukadoc に無いキーなので、登録しないと warn になる。`borrower_keys` は本文でなく `Descript` を受ける | 登録の形とキーを相手が足す |
+| `ghost-material-metadata` | `supporturl`・`borrowable`・`depend<N>`・`actor<N>.{name,swappable,require.surface}` を登録する。番号だけが付く登録の形を足す。ukadoc に無いキーなので、登録しないと warn になる。`borrower_keys` は本文でなく `Descript` を受ける。`%.seriko.defaultsurface` の組を `(Ghost, Shell)` に広げ、`SurfaceInventory::descript`・`material_flags`・`swap_default_surfaces` も `Descript` で受ける。`config:` の記録は `load_shell_target_with` に残し、`read_shell_front` は調べた結果を返すだけにする | 登録の形とキーを相手が足す |
 | `makoto-dll-host` | `makoto` を `(Ghost, Shell)` の `Folded` に登録する | 同左を相手が足す |
 | `currentghost-property-others` | `%.menu` を `(Shell)` に、バルーンのカーソルの 4 つ（`mousecursor` と `cursor`、`.arrow`・`.text`・`.wait`）を `(Balloon)` に登録する | 同左を相手が足す |
 | `property-catalog-lists` | `craftmanurl` の種類の組にゴーストを足す | 同左を相手が足す |
 | `master-folder-resolve` | パスは `GhostHome` から取る。`source.rs` は組んだパスをそのまま記録に渡す | 相手がパスの組み方を替えれば、記録のパスも替わる |
-| `tasktray-balloon` | 触れ合わない（設定のキーを足さない） | 同左 |
+| `tasktray-balloon`・`balloon-break-position`・`balloon-element-order` | 触れ合わない（設定のキーを足さない） | 同左 |
+| `ukadoc-catalog-refresh` | 新しい写しで突き合わせのテストを流し、表に無いキーと、古くなった例外の行を直す | 写しを新しくすると突き合わせのテストが赤になりうる。同じ変更の中で `ukadoc_*.rs` の表と例外を直す |
 | `seriko-script-triggers`・`surfaces-basepos`（brief だけ） | 読むキーを `SurfaceKey` に足す | 着地まで `animation*.name`・`point.basepos.*` は未対応に入る |
 
 **`balloon-communicatebox` への申し送り**（宛先は `.kiro/specs/balloon-communicatebox/`）: `balloonc*s.txt` を読むようにするとき、⑴ 種類の型を足すか `Face` を使うかを決める（`communicatebox.*` を `descript.txt` から引き継がない決まりが ukadoc に在る）、⑵ 読むキーを登録する、⑶ 読み込みの所で `findings()` を `log_records` に渡す。この spec は検体の `balloonc5s.txt` 2 個を `Descript<Face>` に直に通し、読めない行と上書きが 0 件であることだけを確かめる（7.4）。
@@ -716,7 +739,7 @@ Windows か SSP でしか分からない値は、仮の答えで設計した。�
 
 | # | 測ること | 仮の答え | 外れたときに直す所 |
 |---|---|---|---|
-| M1 | SSP が `descript.txt` の `//` の行をどう扱うか | コメントとして捨てる。要件 1.4 は扱いによらず記録しない | 記録は変わらない。読み方の直しは別の spec の話として開発者に渡す |
+| M1 | SSP が `descript.txt` の `//` の行をどう扱うか | コメントとして捨てる。要件 1.4 は扱いによらず記録しない | 記録も読み方も変えない（6.1）。SSP との違いを、この spec のタスク 18 で `doc/COMPAT_ARCHITECTURE.md` §8 の行に書く |
 | M2 | `--offline-dump` の、検体のシェルごとの今の終了コード | `dot_sakura` の 3 つと `R_POST_and_KOMAINU` は、今 0 なら 1 に変わる（知らないキーを持つため） | 期待どおりなので直さない（議題 7）。前後の表を実装の報告に載せる |
 | M3 | Rust のテストの中に書いた `descript.txt`・`surfaces.txt` の文面で、warn や info の数が変わるもの | ファイルになっている固定物では知らないキーは 0。文面の中のものは数えていない | テストの文面に実在しないキーが在れば、期待でなく文面を直すかを 1 件ずつ決める。登録の漏れなら `keys.rs` |
 | M4 | 開発者の PC の大きなゴーストで、知らないキーが 1 ファイルに何種類在るか | 10 種類以内 | 上限は要件 4.4 の値なので、超えるファイルが多ければ開発者に聞く |
@@ -727,9 +750,9 @@ Windows か SSP でしか分からない値は、仮の答えで設計した。�
 
 ### Unit Tests（`areka-parsers`・純粋）
 1. **表**（`table_tests.rs`・6.1）: 今の `kv/parse_tests.rs` と同じ入力で、`get` は `parse_kv` と、`get_folded` は `parse_kv_lowercased` と同じ値を返す。後の行の空の値・大小違いの重なり・CRLF・BOM・`//` の行を含む。
-2. **型の守り**（`table.rs` の説明・7.3）: `compile_fail` の見本 5 つ。文字列で引く・別の種類のキー・`Exact` のキーを区別せずに引く・表を回す・キーを自分で作る。理由の番号（E0308 など）も書き、別の理由で組めない見本を通さない。
+2. **型の守り**（`table.rs` の説明・7.3）: `compile_fail` の見本 7 つ（「引き方ごとの証明」の後に並べたもの）。理由の番号（E0308 など）も書き、別の理由で組めない見本を通さない。
 3. **登録の全部で 0 件**（`keys_tests.rs`・7.2・2.4・2.8）: 登録の表から種類ごとに綴りを作り（スコープは `sakura.`・`kero.`・`char0.`・`char1.`・`char2.`・`char12.`、番号は 0・12）、1 つのファイルに並べて、知らないキーと未対応が 0 件になること。
-4. **判定の対**（`findings_tests.rs`・7.1・1.1〜1.6・2.1〜2.7）: 種類ごとに、記録が出る文面と 1 か所だけ直した文面の対。`char02.defaultx`・`arrow5.x`（番号の形）、`Origin.x`（大小）、`Name` と `name`（区別しない重なり）、`Origin.x` と `origin.x`（重なりに数えない）、`charset` の重なり（最初の行を使う）、ゴーストに書いた `shiori.logo.x`（未対応）、面に書いた `dpi`（未対応）と `type`（知らない）、`bindgroup01.name`（数えない）。
+4. **判定の対**（`findings_tests.rs`・7.1・1.1〜1.6・2.1〜2.7）: 種類ごとに、記録が出る文面と 1 か所だけ直した文面の対。`char02.defaultx`・`arrow5.x`（番号の形）、`Origin.x`（大小）、`Name` と `name`（区別しない重なり）、`Origin.x` と `origin.x`（重なりに数えない）、`charset` の重なり（最初の行を使う）、ゴーストに書いた `shiori.logo.x`（未対応）、面に書いた `dpi`（未対応）と `type`（知らない）、`bindgroup01.name` と `char0.bindgroup3.addid`（今の warn が在るので数えない）。
 5. **まとめ**（`report_tests.rs`・4.1〜4.6・6.4）: 11 種類で「ほか 1 種類」・64 字の切り詰め・0 件で空・水準と `event`・文言が上の見本と 1 字違わないこと。
 6. **ukadoc の表**（`ukadoc_tests.rs`・2.7）: 字の順に並び、重なりが無いこと。写しとの突き合わせ。例外の表に古い行が無いこと。
 7. **`surfaces.txt`**（`brace_tests.rs`・`unread_tests.rs`・3.1〜3.6）: 見出しの表の 5 行と、行のキーごとの対。`surface5.cursor` が今と同じに 2 つの読み手へ渡ること。`animationA.interval` と `5foo` が今の崩れ 1 件だけになること。`collision-sort` の `none`・空・`asend`・ブレスの外。今の `shell/` のテストが、期待を変えずに通ること。
@@ -740,7 +763,7 @@ Windows か SSP でしか分からない値は、仮の答えで設計した。�
 2. **ゴースト**（`source_tests.rs`・5.1・5.5・5.9）: `load_descript_source_for_shell` 1 回で記録が 1 組。`list_ghosts`・`read_ghost_names`・`load_balloon_author_dpi` では 0 件。
 3. **バルーン**（`assets_config_findings_tests.rs`・5.4・5.8）: スコープ 0〜3 の起動で、`descript.txt` と `balloons0s.txt` が 1 回ずつ。`build_added_scope_balloon` で 0 件。`build_balloon_assets` をもう 1 度呼ぶと 1 回ずつ。
 4. **`--offline-dump`**（`offline_dump_tests.rs`・5.10・6.5）: 正しいシェルで終了コードが今と同じ。知らないキーを 1 つ足すと 1。ゴーストの `descript.txt` にだけ知らないキーが在るときは変わらない。
-5. **見張り**（`config_read_guard_test.rs`・7.3）: G1〜G7。許可表の行を 1 つ外すと赤になること。
+5. **見張り**（`config_read_guard_test.rs`・7.3）: G1〜G8。許可表の行を 1 つ外すと赤になること。検証で見つけた足し方（`.map(parse_kv)`・`split_once(",")`・`match fields.as_slice()`・`read_descript::<Shell>(ゴーストのパス)`）を文字列の見本で走査に掛け、どれも赤になること。
 6. **`get_log`**（5.6）: この spec の warn を 1 件出し、種別を省いた `get_log` の答えに入ること。今の `areka` の MCP のテストの形を使う。
 
 ### 実機（7.6）
@@ -758,7 +781,7 @@ Windows か SSP でしか分からない値は、仮の答えで設計した。�
 
 ## タスクの見込み
 
-18 タスク。brief の 7〜11 より多いのは、7.3 を弱めない決め（議題 5）によって読み手 24 ファイルとテスト 61 ファイルを移すためである。
+18 タスク。brief の 7〜11 より多いのは、7.3 を弱めない決め（議題 5）によって読み手 25 ファイルとテスト 61 ファイルを移すためである。
 
 | # | タスク | 並べられるか |
 |---|---|---|
@@ -772,8 +795,8 @@ Windows か SSP でしか分からない値は、仮の答えで設計した。�
 | 8 | 移し替え: `areka-placement` の本番 6 ファイル | 6 の後 |
 | 9 | 移し替え: placement・runtime・`areka` のテスト | 8 と同じ変更で組む |
 | 10 | 移し替え: `areka-emo-present`・`areka-runtime`・`areka-emo-compose` | 6 の後 |
-| 11 | 見張りのテスト（G1〜G7） | 6〜10 の後 |
-| 12 | `surfaces.txt` の登録（`brace.rs`）と 7 つの読み手 | 2 と並べられる |
+| 11 | 見張りのテスト（G1〜G8） | 6〜10 の後 |
+| 12 | 今の答えを固定するテスト、`surfaces.txt` の登録（`brace.rs`）と 7 つの読み手 | 2 と並べられる |
 | 13 | `lex_with_lines`・`unread`・`UnknownCollisionSort` | 3・4・12 の後 |
 | 14 | `shell_target_issue_log.rs` への移しと、シェルの記録 | 5・10・13 の後 |
 | 15 | ゴーストの記録 | 5・8 の後 |
