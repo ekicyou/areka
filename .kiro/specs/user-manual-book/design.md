@@ -142,7 +142,8 @@ book/
 | `dist/winget/Areka.Areka.Portable.locale.{ja-JP,en-US}.yaml` | `InstallationNotes` の最後にマニュアルの URL を足す |
 | `.kiro/steering/structure.md` | 「文書の置き場」に `book/` の例外と、利用者向けの説明の決まりを足す |
 | `.kiro/steering/roadmap.md` | 「説明を書く場所」（110 行）を `structure.md` への案内 1 行にする。「許す重なり」に `book/src/` の別々の節を足す |
-| `doc/README.md` | 「決まり」に `book/` の例外を足す。`pasta-profile.md` の行を、注記つきの古い文書だと分かる文にする |
+| `doc/README.md` | 「決まり」に `book/` の例外を足す。「`doc/archive/` の外は今も効く文書」という決まりに、`pasta-profile.md` だけの例外を足し、その行を注記つきの古い文書だと分かる文にする |
+| `.kiro/steering/product.md` | `doc/pasta-profile.md` を案内する 1 か所に、古い文書だと添える |
 | `doc/pasta-profile.md` | 先頭に古い文書だという注記を足す |
 | `doc/COMPAT_ARCHITECTURE.md` | SSP と同時に起動しない注意の場所を示す 1 か所を、`dist/README.txt` から `book/src/usage-folders.md` へ替える |
 | `.claude/skills/kiro-next/SKILL.md` | 古い記述を探す対象と、許す重なりに `book/src/` を足す（103・120 行） |
@@ -312,7 +313,7 @@ mdBook は 1 枚の絵を拡大用と合わせて 2 回書くので、同じ違�
 
 - 見出しに版の印や記号を入れない。見出しの文字が番地になり、後で変えるとリンクが切れるため。
 - 外の文書からは頁までを指し、見出しは指さない。日本語の番地は、文字だけの説明書では長く読みにくいため。
-- 「まだ扱わない」に載せる名前: `--fmo-name`・`--ukagaka-link`・`--ssf`・`--offline-tool`・`--target-dir`・`--output`・`--guifont`・`--windowmode`・`--password`・`--dump-surface-option`・`--dump-animation`・`--option kiosk`。「受け取るだけ」は `bootunlock`・`standalone`・`layered`・`region`・`dpiaware`。原稿を書くときに `parse.rs` の `TABLE` と照らす。
+- 「まだ扱わない」に載せる名前: `--fmo-name`・`--ukagaka-link`・`--ssf`・`--offline-tool`・`--target-dir`・`--output`・`--guifont`・`--windowmode`・`--password`・`--dump-surface-option`・`--dump-animation`・`--option kiosk`。「受け取るだけ」は `bootunlock`・`standalone`・`layered`・`region`・`dpiaware`。短い形の `-f`・`-m`・`-s`（順に `--fmo-name`・`--ukagaka-link`・`--ssf`）も載せる。原稿を書くときに `parse.rs` の `TABLE` と照らす。
 
 ## 引っ越しの表
 
@@ -398,7 +399,10 @@ mdBook は 1 枚の絵を拡大用と合わせて 2 回書くので、同じ違�
 
 「上の／下の「…」を参照」は、行き先の章へのリンクに替える。落とすのは「時点」の行・設定の窓の部品の並び・「前の版から」という言い方の 3 つだけ。
 
-マージの前に `main` を取り込み、`git diff a85c32afe -- dist/README.txt` で増えた説明をこの表に足してから、行き先に書く。
+**`main` で増えた説明の追いかけ方**
+- この表に反映し終えた `main` のコミットを、この節に「反映済み: `<SHA>`」と書いておく。今は **反映済み: `a85c32afe`**。
+- `main` を取り込むたび（`/kiro-complete` の中の取り込みも含む）に、先に `git diff <反映済み> origin/main -- dist/README.txt` を見る。差が在れば、表に足し、行き先の章か zip に残す文へ書いてから、SHA を進める。
+- `dist/README.txt` を短くした後の取り込みで衝突したら、短くした側を採る。ただし、上の差分の説明を行き先へ書き終えてからにする。衝突しなくても、差分は毎回見る。
 
 ## 短くした zip の説明書
 
@@ -478,7 +482,7 @@ BOM つき UTF-8・LF・`■` の見出しを保つ。文は今までどおり�
 - 「構成」: MCP のツールの「7 本が動き…これから」を、10 本が動き、独自のツール `check_script`・`set_property`・`wait_user_response` も在るという文に直す。
 - ライセンスの節の `dist/README.txt` へのリンクは残す。
 
-**winget の案内文**: 起動のしかた・後から入れた物の置き場・0.0.2 の注意は今の文のまま、最後に「詳しい説明: https://ekicyou.github.io/areka/」（英語は「Manual (Japanese): …」）を足す。利用者に届くのは、次に winget へ出す版から。
+**winget の案内文**: 起動のしかた・後から入れた物の置き場・0.0.2 の注意は今の文のまま、最後に「詳しい説明は https://ekicyou.github.io/areka/ にあります。」（英語は「The full manual (in Japanese) is available at https://ekicyou.github.io/areka/ .」）を足す。値は引用符の無い 1 行の YAML なので、「: 」（コロンと空白）を書かない。書くとマニフェストが読めなくなり、`/release` が Release を公開した後の winget の段で初めて止まる。利用者に届くのは、次に winget へ出す版から。
 
 **`structure.md` に足す決まり**（基準はここ 1 か所）
 - 利用者向けの説明は `book/src/` のマニュアルの章に書く。文書の置き場は `doc/` だけという決まりの例外。
@@ -504,6 +508,7 @@ BOM つき UTF-8・LF・`■` の見出しを保つ。文は今までどおり�
 - **ワークフロー**: `pwsh -NoProfile -File tools/encoding-check.ps1`。PR で `check` が緑になり、`deploy` が飛ばされることを見る（8.2, 8.7）。
 - **引っ越し**: 表の行ごとに、行き先の頁に説明が在ることを、書いた人と別のサブエージェントが古い全文と読み比べる（10.1, 10.2, 10.6）。
 - **zip の説明書**: 上の「短くした後の確かめ」（9.1〜9.9）。
+- **winget の案内文**: 雛形に仮の値を入れた写しを `target/` の下に作り、`winget validate` が終了コード 0 で終わること（11.3）。
 - **全体テスト**: `/kiro-complete` の 1 回だけ。
 
 ## Migration Strategy
@@ -528,7 +533,7 @@ graph TD
 4. **先に書く章**: 入れ方・使い方・困ったとき。章ごとに 3 段の仕上げまで済ませる。
 5. **残りの章**: はじめに・Claude Desktop・起動オプション・作者の方へ。頁が別なので並べて書ける。
 6. **入口と決まり**: `README.md`・winget の案内文・steering・スキル・`doc/`。
-7. **引っ越しの締め**: `main` を取り込み、表に増えた分を足し、全部の行き先が書けたことを確かめてから `dist/README.txt` を短くする。
+7. **引っ越しの締め**: `main` を取り込み、「`main` で増えた説明の追いかけ方」のとおりに表へ足し、全部の行き先が書けたことを確かめてから `dist/README.txt` を短くする。
 8. **下読み**: 全部の原稿の声・人物・台詞を「ぱすた開発」に見てもらい、直す。
 9. **承認と公開**: 開発者の承認の後に `/kiro-complete`。
 
@@ -538,18 +543,22 @@ graph TD
 
 | 確かめること | 端末 | 主なコマンド |
 | --- | --- | --- |
-| 使える版と今の状態 | ふつう | `winget show Areka.Areka.Portable --versions`・`winget list Areka.Areka.Portable` |
-| 利用者ごとの物を外す | 管理者 | `winget uninstall Areka.Areka.Portable` |
-| 利用者ごとから全員向けへの入れ替え | ふつう → 管理者 | 外してから `winget install Areka.Areka.Portable --version <winget に在る 2 番目に新しい版> --scope machine` |
-| 全員向けのままの上げ直し | 管理者 | `winget upgrade Areka.Areka.Portable`（付けない形で止まるなら `--scope machine`） |
-| 全員向けの物をふつうの端末から上げる・外す | ふつう | `winget upgrade` と `winget uninstall` |
+| 1. 使える版と今の状態 | ふつう | `winget show Areka.Areka.Portable --versions`・`winget list Areka.Areka.Portable` |
+| 2. 利用者ごとの物を外す | 管理者 | `winget uninstall Areka.Areka.Portable` |
+| 3. 利用者ごとから全員向けへの入れ替え | ふつう → 管理者 | 外してから `winget install Areka.Areka.Portable --version <winget に在る 2 番目に新しい版> --scope machine` |
+| 4. 全員向けのままの上げ直し | 管理者 | `winget upgrade Areka.Areka.Portable`（付けない形で止まるなら `--scope machine`） |
+| 5. 全員向けの物をふつうの端末から上げる・外す | ふつう | `winget upgrade` と `winget uninstall` |
 
-`winget upgrade --all` は、ほかのアプリも上げてしまうので頼まない。返事が無い動きは頁に載せずに進める。
+`winget upgrade --all` は、ほかのアプリも上げてしまうので頼まない。返事が無い動きは頁に載せずに進める。古い版が残っていないと上げ直しは試せないので、4 と 5 の前に毎回、版を指定して古い版を入れておく。最後に、頼む前と同じ入れ方と版へ戻す。
 
 ### マージの前と後
 
-- `/kiro-complete` が PR を作った後、squash マージの前に `gh pr checks <番号> --watch` で `check` が緑になるのを待つ。この spec だけの段で、共通の手順は変えない。`main` は失敗していてもマージできてしまうため。
-- マージの後、`manual.yml` の `deploy` が成功し、`https://ekicyou.github.io/areka/` が開いて検索できることを見る。
+`/kiro-complete` は PR を作るとそのまま squash マージし、spec ごとの指示を探す段を持たない。そこで、次の 4 つをコマンドのまま、完了の承認を開発者に頼む文と、PR の本文の下書きに書いておく。下書きを用意するのは、最後のタスクの仕事にする。この spec だけの段で、共通の手順は変えない。
+
+1. `main` を取り込む前に、「`main` で増えた説明の追いかけ方」の差分を見る。
+2. PR を作った後、`gh pr checks <番号>` に `check` が出るまで待つ。作った直後は、検査がまだ登録されていないことがあり、`no checks reported` を出して終了コード 1 で終わる。
+3. `gh pr checks <番号> --watch` を実行し、終了コード 0 のときだけ squash マージする。`main` は、検査が失敗していてもマージできてしまうため。
+4. マージの後、`manual.yml` の `deploy` が成功し、`https://ekicyou.github.io/areka/` が開いて検索できることを見る。
 
 ## Requirements Traceability
 
@@ -596,5 +605,5 @@ graph TD
 ## Open Questions / Risks
 
 - **OPEN QUESTION 1: 版の印に書いた版と、実際に出た版が違ったとき**。0.4.5 の予定で印を付けた機能が、先に 0.4.1 で出ることがある。仮の決め: `/release` の手順は変えず、版の列を動かした spec か棚卸で印を直す。`/release` で毎回直すと決めるなら、版上げの手順に「出す版より大きい印を探して直す」段と、変わってよいファイルの一覧への追加が要る。
-- **RISK: 相談や下読みの返事が遅れる**。3 は後の章の全部が待つので、器と並べて早く送る。
+- **RISK: 相談や下読みの返事が遅れる**。3 は後の章の全部が待つので、器と並べて早く送る。待つ間に、章ごとの事実の突き合わせ・絵を撮ること・6 の入口と決まりを進める。
 - **RISK: mdBook の版を上げると検索が壊れる**。版を固定し、上げたときは検査が見つける。読み込みの順が原因の壊れ方は、頁のスクリプトの順の検査が見つける。
