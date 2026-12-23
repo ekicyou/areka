@@ -95,3 +95,45 @@
 1. `/kiro-design-discussion key-press-event` で、指摘 1〜4 を決める。
 2. 指摘 5〜7 を `design.md` に反映する。
 3. 承認の後、`/kiro-spec-tasks key-press-event` へ進む。M1〜M9 の測りを最初のタスクに置く。
+
+---
+
+# 実装前の突き合わせ（2026-12-24）
+
+- 対象: `main` `a85c32afe`（取り込み済み・差分 0）。前の検証の基準は `e563434`。
+- 調べ方: 設計が名指すファイル・型・関数を今のコードで引き、`e563434` からの差分を読んだ。ビルドとテストは実行していない。
+
+## 要約
+
+判定は **GO** である。骨組みを変えるずれは無い。直すのは文書だけで、4 件ある。開発者の承認の後に `requirements.md`・`design.md`・`tasks.md` を直す。
+
+## 変わっていないもの
+
+`e563434` から差分が無い: `crates/wintf`・`crates/areka-input`・`crates/areka-actor`・`areka-session` の `ghost_swap/`・`areka-placement` の `seat.rs`・`crates/areka` の `main.rs` と `menu/shortcut.rs`・kanade の `schedule/events.rs`（1,000 行ちょうど）・`events_tests.rs`・`raise_event_tests.rs`。
+
+設計が使う `seat_scope`・`GhostSeats::get`・`kanade()`・`withhold_event`・`Board::is_booting`・`hold::{engage, is_held}`・`ReplyReceiver::try_recv`・`RaiseOutcome` の 5 つの値・`KanadeMsg::RaiseEvent` の 4 つの欄は、どれも設計のとおりに在る。`events_allowed.rs` はまだ無いので、この spec が作る。
+
+## 着地した spec との突き合わせ
+
+| 着地した spec | 結果 |
+| --- | --- |
+| `popup-menu-redesign`（PR#691） | `engage`・`is_held` と、門を閉じる 3 か所（`reactor_show.rs` の 2 か所・`trigger.rs`）は変わっていない。5.2 の実現もそのままでよい |
+| `parallel-visual-script`（PR#762） | `RaiseEvent` の返信端が返る時機は変わっていない。返った台本の扱いに例外が 1 つ増えた（ずれ 1） |
+
+許す名前の表を触る設計は、この spec の後に `main` へ入り、`shiori-capability-notify` を除いて `events_allowed.rs` の形に合わせている。`shiori-capability-notify` は表を `events.rs` に残す設計だが、未着地なので、先に着地するこの spec の形が決まりになる。`os-state-events` は `is_booting` と `mark_booting_for_test` を、この設計の署名のまま使う。
+
+同じウェーブの 5 本とは、触るソースファイルが重ならない（`roadmap.md` の編成根拠で確かめた）。
+
+## ずれと推奨案
+
+1. **返事が `\![parallel]` で始まる台本のとき、今の台詞を置き換えない**（要件 3.1・設計の追跡表の 3.1）。マウスのイベントの返事も同じ動きなので、「マウスのイベントの返事と同じ決まり」は守られる。食い違うのは、括弧の中の「今の台詞を置き換える」だけである。
+   - 推奨: コードは変えず、要件 3.1 に「`\![parallel]` の台本は、置き換えずに並べて再生する」を足す。動きは `steady_parallel_tests.rs` が確かめているので、テストは足さない。
+2. **表を移すと、置き場を書いた文書が古くなる**（設計「許す名前の表」・タスク 4.2）。「`events.rs` の `ALLOWED_EVENT_IDS`」と書く所は、`ledger/shiori.toml` に 75・`briefing-shiori.md` に 6・`COMPAT_ARCHITECTURE.md` に 1 ある。`minute-hour-events` の設計は「移す側が直す」と決めているが、この spec には書かれていない。
+   - 推奨: タスク 4.2 に、82 か所を `events_allowed.rs` へ直すことを足す。判定の関数と構築関数の場所は `events.rs` のまま残す。
+3. **台帳の持ち主の登記に、表の行の追加が要る**（タスク 1）。`roadmap-draft.md` に `key-press-event` の `[[spec]]` の行が無いので、`owner_count` だけは書けない。
+   - 推奨: タスク 1 に、行を足すこと（`owner_count = 1`）と `[briefs].count` を合わせることを書く。
+4. **説明の古い所**（設計）。
+   - 行番号: `actor.rs:265-274` → `268-275`、`actor.rs:735` → `740`、`steady.rs:811-823` → `808-839`。
+   - 起動の途中の印: 起動の挨拶が `\![parallel]` の台本なら、門を通らないので `admit` では下りず、定常に入ったときの `BootTalkEnded` で下りる。止める間が `basewareversion` の往復 1 回ぶん延びるだけで、要件 5.3 の「挨拶が始まるまで」との差は小さい。直さず、説明に 1 行足す。
+   - 見直しの条件: `popup-menu-redesign`・`parallel-visual-script` は着地して確かめ済みと書く。
+   - 推奨: 3 つとも設計の文だけを直す。
