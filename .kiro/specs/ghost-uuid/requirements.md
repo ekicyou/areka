@@ -17,7 +17,7 @@ UUID は `descript.txt` の値から計算する 24 文字の文字列で、名�
 - **対象**: UUID を計算するゴースト・シェル・バルーン。
 - **UUID の照合**: UUID の形の値を、対象の UUID と、大文字と小文字を区別して比べること。
 - **値なし**: プロパティの「その名前は無い」という今の答え。空の文字列とは別。
-- **【仮定 n】**: `brief.md` と ukadoc だけでは決まらず、仮に決めた所。番号は末尾の「要件討議で決めること」に対応する。
+- **【議題 n】**: ukadoc だけでは決まらず、開発者が決めた所。番号は末尾の「要件の話し合いで決めたこと」に対応する。
 
 ## 正典（2026-12-23 に ukadoc の MCP で読んだ）
 
@@ -53,7 +53,7 @@ UUID は `descript.txt` の値から計算する 24 文字の文字列で、名�
   - プロパティの括弧の中の UUID を、書かれた綴りのまま扱うこと。
   - 網羅の台帳・`doc/COMPAT_ARCHITECTURE.md`・利用者向けの説明の更新、決定論のテスト。
 - **Out of scope**:
-  - `recommended.balloon`・`recommended.ghost` での照合（今の areka はこの 2 つを読まない）。【仮定 1】
+  - `recommended.balloon`・`recommended.ghost` での照合（今の areka はこの 2 つを読まない）。【議題 1】
   - 一覧の根そのもの（`ghostlist`・`activeghostlist`・`balloonlist`）と `currentghost.shelllist`。
   - `history.*`・`rateofuselist`・`pluginlist` と、プラグイン宛てのタグ（areka に元になるものが無い）。
   - `\![timerraiseother]`・`\![timernotifyother]`（タグがまだ無い）。
@@ -67,6 +67,10 @@ UUID は `descript.txt` の値から計算する 24 文字の文字列で、名�
   - `recommended.*` を読む働きを作る spec は、この spec の照合を使って UUID を受ける。
   - `ukadoc-catalog-refresh` が正典の写しを更新するまで、台帳に新しい行は足せない（要件 8.2）。
   - `ghost-material-metadata`・`master-folder-resolve` は同じファイル（`crates/areka-ghost/src/catalog.rs`）を変えるので、実装の時期を重ねない。
+
+## Constraints
+- MD5 は OS の機能（CNG の `BCryptHash`）で計算し、`md-5` などの外部クレートを足さない（`tech.md` の決めに合わせる）。【議題 10】
+- 一覧の素性（`crates/areka-ghost/src/catalog.rs` の `Identity`）に、UUID のための欄を 1 つだけ足す。完了した `areka-P0-baseware-root-layout` の要件 2.9「7 項目だけ」は、この 1 欄に限って改める。【議題 11】
 
 ## SSP で測ること（実装の最初のタスク）
 ukadoc に書かれていない次の 4 点は、このウェーブでは測れない（文書だけを Linux で作るため）。設計には要件の答えと「外れたら直す所」を書き、実装の最初のタスクで SSP（2.9.35 以降）を測って `research.md` に書く。測った結果が要件と違えば、SSP に合わせて要件とコードを直す。どれも選び方の数行で、骨組みは変わらない。
@@ -85,11 +89,11 @@ ukadoc に書かれていない次の 4 点は、このウェーブでは測れ�
 1. The areka shall ゴースト・シェル・バルーンの UUID を、UUID の元に `uuid_base` を足した文字列の、UTF-8（末尾に改行を足さない）の MD5 の 16 バイトを base64 にした 24 文字とする。
 2. When UUID の元が `https://raw.githubusercontent.com/Taromati2/Taromati2/master/.ukagaka/` で `uuid_base` が無いとき, the areka shall UUID を `R5dVNluBvKjtQqjP0dAuoA==` とする。
 3. When 対象の `descript.txt` に `metainfo` があるとき, the areka shall その値を UUID の元とし、`githubrepo`・`homeurl`・`name` を使わない。
-4. When `metainfo` が無く、`githubrepo` が `https://github.com/<owner>/<repo>` の形（末尾の `/` はあってもよい）のとき, the areka shall `https://raw.githubusercontent.com/<owner>/<repo>/master/.ukagaka/` を UUID の元とする。【仮定 2】
-5. If `metainfo` が無く、`githubrepo` が 4 の形でないとき, then the areka shall `githubrepo` が書かれていないものとして UUID の元を決め、読めなかった値をログに残す（一覧を読み直すたびに同じ警告を繰り返さない）。【仮定 2】
+4. When `metainfo` が無く、`githubrepo` が `https://github.com/<owner>/<repo>` の形（末尾の `/` はあってもよい）のとき, the areka shall `https://raw.githubusercontent.com/<owner>/<repo>/master/.ukagaka/` を UUID の元とする。【議題 2】
+5. If `metainfo` が無く、`githubrepo` が 4 の形でないとき, then the areka shall `githubrepo` が書かれていないものとして UUID の元を決め、読めなかった値をログに残す（一覧を読み直すたびに同じ警告を繰り返さない）。【議題 2】
 6. When `metainfo` も UUID の元に使える `githubrepo` も無いとき, the areka shall `descript.txt` の `homeurl` の値を UUID の元とし、`homeurl` も無ければ `name` の値を UUID の元とする。
 7. When `descript.txt` に `uuid_base` があるとき, the areka shall その値を、間に何も挟まずに UUID の元の後ろへ足す。
-8. If `metainfo`・UUID の元に使える `githubrepo`・`homeurl`・`name` のどれも無いとき, then the areka shall `uuid_base` の有無にかかわらず、その対象を UUID を持たないものとする。【仮定 3】
+8. If `metainfo`・UUID の元に使える `githubrepo`・`homeurl`・`name` のどれも無いとき, then the areka shall `uuid_base` の有無にかかわらず、その対象を UUID を持たないものとする。【議題 3】
 9. The areka shall `descript.txt` の値を、名前などの今の項目と同じ読み方（文字コードの判定・項目名の大文字と小文字を区別しない・値の前後の空白を落とす・空の値は書かれていないものとする）で読み、読んだ値の途中の文字と末尾の `/` を変えない。
 10. The areka shall UUID の計算に、対象の `descript.txt` に書かれた値だけを使い、ネットワーク・SHIORI の答え・ネットワーク更新で変わった更新先・ゴーストの中の `.ukagaka` フォルダを使わない。
 
@@ -100,7 +104,7 @@ ukadoc に書かれていない次の 4 点は、このウェーブでは測れ�
 1. When 要件 3〜5 の指定の値が、特別な名前でもなく、名前とフォルダ名（その指定が今受けるもの）のどれにも一致せず、UUID の形であるとき, the areka shall その値を UUID の照合で引く。
 2. When 要件 3〜5 の指定の値が UUID の形で、名前かフォルダ名にも一致するとき, the areka shall UUID の照合をせず、今と同じものを選ぶ。
 3. If 値が UUID の形でないとき, then the areka shall UUID の照合をしない（長さの違う値、`==` で終わらない値、ハイフン区切りの GUID を含む）。
-4. When インストール済みのものに同じ UUID の候補が 2 つ以上あるとき, the areka shall 候補の並びの先頭を選ぶ（並びは、今の名前の照合が使うものと同じ）。【仮定 4】
+4. When インストール済みのものに同じ UUID の候補が 2 つ以上あるとき, the areka shall 候補の並びの先頭を選ぶ（並びは、今の名前の照合が使うものと同じ）。【議題 4】
 5. If UUID の照合でも一致するものが無いとき, then the areka shall 名前が見つからないときと同じ結果にし、同じログを残す。
 6. When UUID の照合で相手が決まったとき, the areka shall 書かれた値と、決まったゴースト・シェル・バルーンのフォルダ名をログに 1 件残す。
 7. When UUID の照合で相手が決まったとき, the areka shall その後の働き（イベントとその Reference、断る条件、覚える値）を、同じ相手を名前で指したときと同じにする。
@@ -112,7 +116,7 @@ ukadoc に書かれていない次の 4 点は、このウェーブでは測れ�
 1. When `\![change,ghost,値]` の値が要件 2.1 に当たるとき, the areka shall UUID が一致するインストール済みのゴーストへ切り替える。
 2. When `\![call,ghost,値]` の値が要件 2.1 に当たるとき, the areka shall UUID が一致するインストール済みのゴーストを呼び出す。
 3. When 起動オプション `--ghost` の値が要件 2.1 に当たるとき, the areka shall UUID が一致するインストール済みのゴーストで起動する。
-4. When `--ghost` か `--dump-shell` の値を書く位置（空白で区切った次の引数）に `/` で始まる UUID の形の引数があるとき, the areka shall それを別の起動オプションの名前とせず、そのオプションの値として読む。【仮定 5】
+4. When `--ghost` か `--dump-shell` の値を書く位置（空白で区切った次の引数）に `/` で始まる UUID の形の引数があるとき, the areka shall それを別の起動オプションの名前とせず、そのオプションの値として読む。【議題 5】
 5. When `--ghost` の値が UUID の形のとき, the areka shall それをフォルダの絶対パスとして扱わない（`//` で始まる値を含む）。
 
 ### Requirement 4: シェルとバルーンを UUID で指す
@@ -124,7 +128,7 @@ ukadoc に書かれていない次の 4 点は、このウェーブでは測れ�
 3. When `\![change,balloon,値]` の値が要件 2.1 に当たるとき, the areka shall 今のゴーストが使えるバルーンのうち、UUID が一致するものへ切り替える。
 4. When ゴーストの `descript.txt` の `balloon` の値が要件 2.1 に当たるとき, the areka shall 起動とゴーストの切り替えで、UUID が一致するバルーンをその指定のバルーンとする（`default.balloon.path` や前回のバルーンの記憶との優先の順は変えない）。
 5. The areka shall ゴーストの `descript.txt` の `default.balloon.path` を UUID で照合しない。
-6. When `\![open,explorer,種類,名前]` の名前か `--dump-shell` の値が要件 2.1 に当たるとき, the areka shall 切り替えのタグと同じく UUID の照合で引く。【仮定 6】
+6. When `\![open,explorer,種類,名前]` の名前か `--dump-shell` の値が要件 2.1 に当たるとき, the areka shall 切り替えのタグと同じく UUID の照合で引く。【議題 6】
 
 ### Requirement 5: 起きているほかのゴーストへ UUID でイベントを送る
 **Objective:** As a ゴーストの作者, I want `\![raiseother]`・`\![notifyother]` の宛先に UUID を書けること, so that 同じ名前の別のゴーストへ間違えて話しかけずに済む
@@ -133,7 +137,7 @@ ukadoc に書かれていない次の 4 点は、このウェーブでは測れ�
 1. When `\![raiseother]`・`\![notifyother]` の名前の欄の 1 つの名前が、起きているどのゴーストの名前とも一致せず、UUID の形であるとき, the areka shall UUID が一致する起きているほかのゴーストへイベントを送る。
 2. When 値が送り手自身の UUID と一致せず（一致するときは 4）、同じ UUID のゴーストが 2 体以上起きているとき, the areka shall 交代モードなら表示中のゴースト、表示中のゴーストがその中に無いか交代モードでなければ、起きた順の先頭の 1 体だけへ送る。
 3. When 名前の欄がバイト値 1 で区切られた複数の名前のとき, the areka shall UUID と名前を混ぜて書けるようにし、書かれた順に送る。
-4. When 値が UUID の照合で送り手自身の UUID と一致したとき, the areka shall 同じ UUID のゴーストがほかに起きていても、その値の分は送らず、失敗のイベントにも含めず、送らなかったことをログに残す（送り手自身の名前を書いたときと同じ）。【仮定 7】
+4. When 値が UUID の照合で送り手自身の UUID と一致したとき, the areka shall 同じ UUID のゴーストがほかに起きていても、その値の分は送らず、失敗のイベントにも含めず、送らなかったことをログに残す（送り手自身の名前を書いたときと同じ）。【議題 7】
 5. If UUID が一致するゴーストが起きていないとき, then the areka shall 名前が見つからないときと同じ失敗のイベントを送り手へ返し、インストール済みで起きていないゴーストを起こさない。
 6. While ゴーストが起きている間, the areka shall そのゴーストの UUID として、そのゴーストを起こしたとき（`\![reload,…]` で `descript.txt` を読み直したときはそのとき）の `descript.txt` から計算した値を使う。
 
@@ -141,7 +145,7 @@ ukadoc に書かれていない次の 4 点は、このウェーブでは測れ�
 **Objective:** As a 辞書を書く作者, I want 今のゴーストとバルーンの UUID とその元の値をプロパティで読めること, so that 自分の UUID を相手に伝えたり、宛先に使ったりできる
 
 #### Acceptance Criteria
-1. When `currentghost.uuid`・`currentghost.uuid_base`・`currentghost.metainfo`・`currentghost.githubrepo` が読まれたとき, the areka shall 今のゴーストの UUID と、`descript.txt` に書かれた 3 つの値を返す。【仮定 8】
+1. When `currentghost.uuid`・`currentghost.uuid_base`・`currentghost.metainfo`・`currentghost.githubrepo` が読まれたとき, the areka shall 今のゴーストの UUID と、`descript.txt` に書かれた 3 つの値を返す。【議題 8】
 2. When `currentghost.balloon.uuid`・`currentghost.balloon.uuid_base`・`currentghost.balloon.metainfo`・`currentghost.balloon.githubrepo` が読まれたとき, the areka shall 今のゴーストが使っているバルーンについて、1 と同じ 4 つの値を返す。
 3. If `uuid_base`・`metainfo`・`githubrepo` が対象の `descript.txt` に書かれていないとき, then the areka shall その名前に値なしで答える（空の文字列を返さない）。
 4. If 対象が UUID を持たないとき（要件 1.8）, then the areka shall `uuid` に値なしで答える。
@@ -164,7 +168,7 @@ ukadoc に書かれていない次の 4 点は、このウェーブでは測れ�
 #### Acceptance Criteria
 1. The areka の網羅の台帳 shall 今ある `\![raiseother]`・`\![notifyother]` の行から「UUID の宛先は未対応」を消し、この 2 行と `\![change,ghost]`・`\![call,ghost]`・`\![change,shell]`・`\![change,balloon]`・ゴーストの `descript.txt` の `balloon` の行の備考に、UUID を受けることを書く（この 7 行の持ち主は変えない）。`currentghost.` と `currentghost.balloon.` の汎用の名前の 2 行の備考には、要件 6 の 4 つの名前の答えを書き、`doc/ukadoc-coverage/briefing-sakura-script.md` の `\![raiseother]`・`\![notifyother]` の 2 行からも「UUID の宛先は未対応」を消す。
 2. Where 正典の写し（`doc/ukadoc-coverage/catalog.toml`）に `uuid`・`uuid_base`・`metainfo`・`githubrepo` の項目がある, the areka の網羅の台帳 shall プロパティの 4 行と、ゴースト・シェル・バルーンの `descript.txt` の `metainfo`・`githubrepo`・`uuid_base` の 9 行を、持ち主を本 spec、状態を実装の範囲に合わせて書く。
-3. If この spec の完了のときに正典の写しに 2 の項目が無いとき, then the 本 spec の完了の手順 shall 台帳に行を足さず、足す 13 行・状態・持ち主を `ukadoc-catalog-refresh` の brief へ申し送る。【仮定 9】
+3. If この spec の完了のときに正典の写しに 2 の項目が無いとき, then the 本 spec の完了の手順 shall 台帳に行を足さず、足す 13 行・状態・持ち主を `ukadoc-catalog-refresh` の brief へ申し送る。【議題 9】
 4. The areka の互換の記録（`doc/COMPAT_ARCHITECTURE.md` §8） shall 「UUID を受けない」と書いた今の 2 行（`\![call,ghost,…]` の `sequential` と UUID での指定・UUID の宛先）を今の働きに直し、ukadoc に書かれていない所を areka がどう決めたか（要件 1.4・1.5・1.8・2.4・3.4・4.6・5.4 の結果と、6.3 の値なしの答えが `currentghost.balloon.craftman` などの空の文字列と違うこと）を記録する。
 5. The areka の利用者向けの説明 shall `--ghost` の値に UUID を書けることと、名前・フォルダ名・UUID の順で探すことを書く（`dist/README.txt`。着地するときに起動オプションの説明がマニュアルへ移っていれば、そちら）。
 6. When 外部のライブラリを足したとき, the areka の `THIRD-PARTY-NOTICES.md` shall その表記を含み、ライセンスの検査に通る。
@@ -179,10 +183,10 @@ ukadoc に書かれていない次の 4 点は、このウェーブでは測れ�
 4. The areka のテスト shall `/` で始まる UUID を `--ghost` が受けることと、4 つのプロパティの値と値なしの答えを確かめる。
 5. The areka のテスト shall ネットワーク・SSP・画面を使わず、何度回しても同じ結果になる。
 
-## 要件討議で決めること
-どの項目も、右の列の仮定で上の要件を書いてある。
+## 要件の話し合いで決めたこと
+2026-12-23 に開発者が 11 件とも推奨案で承認した。2・3・4・7 は、実装の最初に SSP で測り、違えば SSP に合わせる。
 
-| # | 決めること | 仮定（要件） | 理由と他の案 |
+| # | 議題 | 決定（要件） | 理由と採らなかった案 |
 |---|---|---|---|
 | 1 | `recommended.balloon`・`recommended.ghost` を範囲に入れるか | 外す（Boundary Context） | `brief.md` の Scope は範囲に入れているが、areka はこの 2 つを読まず、薦めと違うバルーンを選んだときの警告も無いので、照合しても見える変化が無い。入れるなら警告の働きから作ることになり、別の spec の大きさになる |
 | 2 | `githubrepo` が決まった形でないときの扱い | 末尾の `/` だけ許し、ほかは書かれていないものとする（1.4・1.5） | ukadoc は `https://github.com/<owner>/<repo>` の形しか書いていない。SSP で測って合わせる |
@@ -193,5 +197,5 @@ ukadoc に書かれていない次の 4 点は、このウェーブでは測れ�
 | 7 | 送り手自身の UUID を宛先に書いたとき | 同じ UUID のゴーストがほかに起きていても送らず、失敗にもしない（5.4） | 送り手自身の名前を書いたときと同じ（今も、同じ名前のゴーストがほかに起きていても送らない）。同じ UUID のゴーストが別に起きているときにそちらへ送る案もある。SSP で測って合わせる |
 | 8 | `currentghost.uuid` など 4 つを、この spec で出すか | 出す（6.1） | `brief.md` の Desired Outcome に従う。`currentghost.` 直下の汎用の名前は `currentghost-property-others` の持ち物なので、この 4 つだけ先に出すことになる。他の案は、`currentghost.balloon.` の 4 つだけを出し、残りをあちらへ申し送ること |
 | 9 | 台帳の新しい行を、`ukadoc-catalog-refresh` の着地まで待つか | 待たずに完了し、足す行を申し送る（8.3） | 写しに無い id を台帳に書くと検査が失敗し、写しは手で直せない。今の道具は新しい写しを読めず、id の綴りも変わる見込みなので、先に書いておくこともできない |
-| 10 | MD5 を何で計算するか | OS の機能（CNG）を使い、`md-5` を足さない（まだ要件に無い） | `tech.md` は、ネットワーク更新の MD5 を OS の機能で賄い「`md-5` も足さない」と決めている。CNG なら外部のパッケージは増えないが、同じ呼び出しが 2 か所になる。他の案は `md-5` を足して `tech.md` を直すこと |
-| 11 | 一覧の素性（`Identity`）に欄を足してよいか | 1 欄だけ足す（まだ要件に無い） | 完了した `areka-P0-baseware-root-layout` の要件 2.9 は、素性を 7 項目に限っている。足さない案では、名前で当たらないたびに候補の `descript.txt` を全部読み直す |
+| 10 | MD5 を何で計算するか | OS の機能（CNG）を使い、`md-5` を足さない（Constraints） | `tech.md` は、ネットワーク更新の MD5 を OS の機能で賄い「`md-5` も足さない」と決めている。CNG なら外部のパッケージは増えないが、同じ呼び出しが 2 か所になる。他の案は `md-5` を足して `tech.md` を直すこと |
+| 11 | 一覧の素性（`Identity`）に欄を足してよいか | 1 欄だけ足す（Constraints） | 完了した `areka-P0-baseware-root-layout` の要件 2.9 は、素性を 7 項目に限っている。足さない案では、名前で当たらないたびに候補の `descript.txt` を全部読み直す |
