@@ -211,7 +211,7 @@
 
 #### Acceptance Criteria
 
-1. When ネットワーク更新がファイルのダウンロードを始めた, the areka shall 更新を起こしたゴーストの本体側のバルーンに、そのファイル名・何番目か（1 から数える）・更新するファイルの総数を、要件 6.3 の並べ方と `number.*` の位置・書体で出す。箱との出し分けは要件 6.10 と同じとする。
+1. When ネットワーク更新がファイルのダウンロードを始めた, the areka shall 更新を起こしたゴーストの本体側のバルーンに、そのファイル名（更新の一覧に書かれた相対パス）・何番目か（1 から数える）・更新するファイルの総数を、要件 6.3 の並べ方と `number.*` の位置・書体で出す。箱との出し分けは要件 6.10 と同じとする。
 2. When 次のファイルのダウンロードが始まった, the areka shall 字をそのファイルの物に置き換える。
 3. When 更新が進み具合の字を使い始めた, the areka shall そのゴーストの台本が `\![set,balloonnum,…]` で出した字を全スコープで捨て、更新の後も戻さない（C14）。
 4. When 1 回の更新で取り直す対象が全部終わった（成功・失敗・中断のどれでも）, the areka shall 進み具合の字を消す。対象と対象の間では消さない。
@@ -229,9 +229,9 @@
 2. While SSTP で届いた台詞がバルーンに出ていて、SSTP の表示を出す指定である, the areka shall 本体と、その台本が切り替えたスコープの、表示中のバルーン（台詞が箱に出ていればその箱）に、SSTP の印の絵を `sstpmarker.x`・`.y` の位置に出す。印を出すためだけにバルーンを表示しない【仮定・Q14】。
 3. While 要件 8.2 の条件が成り立つ, the areka shall `sstpmessage.*` の位置・書体・色で字を 1 行出す。マーカーの文字列が渡されていればその文字列、無ければ `from 送り主の名前` とする（C15）。
 4. While バルーンが横書きである, the areka shall 送り主の字を `sstpmessage.x` から右へ書き、`sstpmessage.xr`（無ければバルーンの絵の右端【仮定】）を越える分を切る。`sstpmessage.yb` は使わない。
-5. While バルーンが縦書きである, the areka shall 送り主の字を縦書きで `sstpmessage.y` から下へ書き、`sstpmessage.yb`（無ければバルーンの絵の下端【仮定】）を越える分を切る。`sstpmessage.xr` は使わない。
+5. While バルーンが縦書きである, the areka shall 送り主の字を縦書きで、字の列の左端を `sstpmessage.x` に合わせ【仮定】、`sstpmessage.y` から下へ書き、`sstpmessage.yb`（無ければバルーンの絵の下端【仮定】）を越える分を切る。`sstpmessage.xr` は使わない。
 6. If 送り主の名前かマーカーの文字列に改行が含まれる, then the areka shall 改行を空白 1 つに替えて 1 行で出す【仮定】。
-7. When SSTP でない次の台詞が始まった、またはそのバルーンの表示が終わった, the areka shall SSTP の印と送り主の字を消す。
+7. When SSTP でない次の台詞が始まった、またはそのバルーンの表示が終わった, the areka shall SSTP の印と送り主の字を消す。`\C` で前の台詞に続ける台本も「次の台詞」と数える。
 8. When MCP の `sakurascript` で台本が届いた, the areka shall その台本を「SSTP で届いた」、送り主の名前を `MCP (local)` として口へ渡す。While SSTP の受信が areka に無い, the areka shall それ以外の台本（SHIORI が自分で送った台本を含む）をすべて「SSTP でない」として扱う【決め・Q11】。
 9. The areka shall 口へ値を直接渡す決定論のテストで、要件 8.2〜8.7 を示す。
 
@@ -244,7 +244,7 @@
 1. When 台本の `\![set,balloonmarker,マーカー表示文字列]` が再生された, the areka shall その文字列を、今のスコープのバルーンに `sstpmessage.*` の位置・書体・色で出す（切り方は要件 8.4〜8.6、箱との出し分けは要件 6.10 と同じ）。
 2. While 要件 9.1 の文字列が出ている, the areka shall SSTP の印の絵も出す【仮定・Q9】。
 3. When 引数が省かれた、または空の `\![set,balloonmarker]` が再生された, the areka shall このタグで指定した文字列を取り消す。SSTP で届いた台詞の途中なら `from 送り主の名前` の表示へ戻す（C15）。
-4. While SSTP で届いた台詞にマーカーの文字列が渡されている, the areka shall 渡された文字列を出し、このタグの文字列を出さない（C15）。
+4. While SSTP で届いた台詞にマーカーの文字列が渡されている, the areka shall 渡された文字列を出し、このタグの文字列を出さない（C15）。SSTP の表示を出さない指定なら、どちらの文字列も出さない。
 5. When SSTP で届いた台詞が始まった, the areka shall それまでにこのタグで指定した文字列を捨てる（C15）。
 6. The areka shall このタグの文字列を、台詞の消去・次の台詞の始まり・バルーンの表示と非表示をまたいで保ち、ゴーストの終了（読み直しと切り替えを含む）で捨てる。
 7. The areka shall このタグでバルーンを表示させず、スコープごとに別々の文字列を持つ。
