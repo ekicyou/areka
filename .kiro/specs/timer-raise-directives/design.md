@@ -158,6 +158,7 @@ graph TB
 
 - `kanade/schedule/script_raise_tests.rs`・`ghost/script_raise_sink_tests.rs`: 欄の名前を直す。期待する動きは変えない。前者に、照合しない頼みのテストを足す。
 - `runtime/consumer_ledger_test_support.rs`: 見本を 4 行足す。
+- `runtime/script_restriction_tests.rs`: `CommandConsumer` の `match` に `TimerRaiseSink` の腕を足す（`_` の腕が無いので、足さないとコンパイルが通らない）。
 - `areka/runtime_tests/consumer_ledger_agreement_tests.rs`: 受け口を 1 つ足し、数を 13 から 14 にする。
 - `session/runtime_boot_tests.rs`: 数を 17 から 18 にする。
 - `areka/runtime_tests/zorder_wiring_tests.rs`: 受け口の並びの字を直す。
@@ -197,12 +198,13 @@ sequenceDiagram
     K-->>B: 札が落ちて 前の回が済む
 ```
 
-系 `fire_due_timers` は `Input` の段で `dispatch_pointer_events` の後、`drain_other_ghost_lines` の前に走る。後ろに置いた見回り（`other_ghost_raise::poll`）が、送れない宛先の失敗を同じ回に片付ける。1 回の仕事は次の順である。
+系 `fire_due_timers` は `Input` の段で `dispatch_pointer_events` の後、`drain_other_ghost_lines` の前に走る。後ろに在る今の見回り（`drain_other_ghost_lines` の中の `other_ghost_raise::poll`）が、送れない宛先の失敗を同じ回に片付ける。1 回の仕事は次の順である。
 
-1. 席を起きた順に回り、線の頼みを届いた順に全部受け付ける。
-2. 控える席（次の節）を除き、時刻の来た予約を全部の席から集める。
-3. 予定の時刻の早い順、同じなら受け付けた順に送る。飛ばす回は記録だけ残す。
-4. 予約が残っていれば、次に見る時刻を `wake_at` に預ける。予約が無ければ何も預けない。
+1. `other_ghost_raise::poll` を 1 度呼び、届いている返事を片付けて札を落とす。UI が止まっている間に返事と次の時刻の両方が来たとき、済んだ回を「まだ済んでいない」と見て余分に飛ばさないためである。
+2. 席を起きた順に回り、線の頼みを届いた順に全部受け付ける。
+3. 控える席（次の節）を除き、時刻の来た予約を全部の席から集める。
+4. 予定の時刻の早い順、同じなら受け付けた順に送る。飛ばす回は記録だけ残す。
+5. 予約が残っていれば、次に見る時刻を `wake_at` に預ける。予約が無ければ何も預けない。
 
 **頼みを先に扱う**: 取り消しと時刻の到来が同じ回に見つかったときは、取り消しが勝つ。上書きも同じである。受け付けた後にイベントを起こさないことを要件 3.1・3.2 が求めており、要件 2.6 は「最初に調べたときに送る」としか決めていないので、どちらにも反しない。
 
@@ -239,6 +241,7 @@ sequenceDiagram
 
 - **降ろすとき**: `take_down(world, seat, restart)` と `rebuild_runtime_in_place` は、古い実行系の `shutdown` が戻った後に `settle_for_restart(world, seat, restart)` を呼ぶ。この関数は、線に残った頼みを全部受け付け、線を外し、`keeps_timers` が偽なら表を空にして数を記録する。`shutdown` の後は線に新しい頼みが来ないので、受信端を取り替えても頼みを失わない。席が空で `take_down` がすぐ戻る道でも呼ぶ。
 - **控えるとき**: 席に `SwitchInFlight` が在り、その区分が `keeps_timers` なら、その席の予約を取り出さない。更新の読み直しは、話している間に頼まれると台詞の終わりまで kanade が切り替えの保留に入る。保留の間に送ると `drop_reason` が捨てるので、頼んだ時点から控える。
+- **コピーを待つ間も控える**: 切り替え先のコピーを待つ段（`CopyWait`）では、前の kanade はもう止まっているのに、席と予約の表はまだ在る。`keeps_timers` の答えに依らず控え、止まったゴーストから他ゴースト宛てのイベントを送らない。残すか消すかは、待ちの後の `take_down` が決める。
 - **控えを解くとき**: 新しいゴーストが定常に入ると `end_switch` が `SwitchInFlight` を下ろす。切り替えが中止されたときも下りる。次に見たとき、過ぎた 1 回だけの予約は 1 回、繰り返しは過ぎた回をまとめて 1 回送る（要件 6.4・4.4）。
 - **他ゴースト宛ても控える**: 控えている席では、自分宛てと他ゴースト宛てのどちらも送らない。`\![reload,shiori]` も kanade から見ると切り替えの待ちだが、要件 2.8・2.9 の「切り替え」には数えず、要件 6.7 に従う。
 - **`\![reload,shiori]` の `OnDestroy` を待つ間**: `SwitchInFlight` がまだ無く、kanade も定常なので、ふだんどおり送る。
@@ -491,7 +494,8 @@ pub(crate) fn clear_for_exit(world: &mut World);
 - 受け付けの番号 `serial` は World の 1 つの数え上げから取る。席をまたいで受け付けた順に並べられる。
 - 自分宛ては `other_ghost_raise::send_kanade` で `KanadeMsg::ScriptRaise` を送る。送れなければ `warn!` を残す。札も一緒に落ちる。
 - 他ゴースト宛ては、`arm` から `OtherGhostSend` を組み、札を添えて `on_send_tracked` へ渡す。
-- 席の消し方 `forget` を `GhostSeatForgetters` に登録する。線に残った頼みも受け付けてから数え、記録して捨てる。
+- 控えの判定 `is_held` は、席の段が `CopyWait` か、席の `SwitchInFlight` の区分が `keeps_timers` のときに真になる。
+- 席の消し方 `forget` を `GhostSeatForgetters` に登録する。このときには `seat_ghost_name` が空なので、記録のゴースト名は `unseating_ghost_name` から取る。線に残った頼みも受け付けてから数え、記録して捨てる。
 - 系は `dola::now()` を 1 度読んで `fire_due_with` を呼び、答えが在れば `TickWaker::new().wake_at(..)` を呼ぶ。
 
 ### 運行
@@ -554,6 +558,7 @@ pub(crate) fn on_send_tracked(
 - `on_send` は `round: None` で `on_send_tracked` を呼ぶ。時間なしのタグの動きは変わらない。
 - `PendingTag` に `round` を足す。`finish` が失敗のイベントを送るとき、`round` が在れば `KanadeMsg::RaiseEvent` の `reply` に返信端を付け、受信端と札を `OtherGhostLink::failing` に置く。`round` が無ければ今と同じく `reply: None` で送る。
 - `reply` の有無で kanade の運行は変わらない。返事を 1 回返すことだけが増える（`kanade/actor.rs:263-274`）。
+- `finish` は `failing` に足すため、`&World` でなく `&mut World` を受ける。
 - `poll` は `failing` も覗き、返事が来たか返信端が落ちていれば、札ごと捨てる。
 
 ### 担当の表
@@ -653,10 +658,13 @@ pub(crate) fn on_send_tracked(
 | 同上 | 2 体の予約を、時刻の順、同じなら受け付けた順に送る。片方の席の上書きと取り消しが、もう片方に効かない | 2.7, 3.9, 6.2 |
 | 同上 | 同じ回に来た取り消しが時刻の到来に勝つ | 3.2 |
 | 同上 | 宛先が居ない繰り返しが失敗のイベントを返し、その返事が来るまで次を飛ばす。後から起きた相手には届く | 4.6, 5.1, 5.3〜5.5 |
+| 同上 | 返事と次の時刻が同じ回に届いていたとき、返事を先に片付けて次の回を飛ばさない | 4.4, 4.6 |
 | 同上 | kanade の受信端を落とすと札が済み、次の時刻にまた送ろうとする | 4.6 |
 | 同上 | 予約が無いときと、最後の予約が済んだ後は `fire_due_with` が `None` を返す | 9.2 |
 | `raise_timer_restart_tests.rs` | `keeps_timers` の 6 つの値の表と、`Restart::of` の見分け | 6.1, 6.3, 6.5〜6.7 |
 | 同上 | 更新: 受理の後に来た時刻は送らず、定常の後に 1 回だけ送る。降ろす直前に着いた頼みも残る。中止でも控えが解ける | 6.3, 6.4 |
+| 同上 | コピーを待つ段では、自分宛ても他ゴースト宛ても送らない | 2.9, 6.1 |
+| 同上 | 定常の間に SHIORI が失敗し、同じ席で既定のゴーストが起きると消える | 6.1 |
 | 同上 | 更新に失敗して既定へ戻ると消え、数の記録が 1 件出る | 6.5, 8.7 |
 | 同上 | `\![reload,ghost]`・上書き・切り替え・席の終了・アプリの終わりで消え、数の記録が 1 件ずつ出る | 6.1, 6.6, 8.7 |
 | 同上 | `\![reload,shiori]` とシェルの読み直しで残る。交代モードで表示を替えても残る | 6.1, 6.7 |
@@ -679,6 +687,7 @@ pub(crate) fn on_send_tracked(
 
 - 予約が無い間に増える仕事は、UI がほかの理由で回ったときに、席ごとの空の線と空の表を 1 回見ることだけである。UI を起こす回数は増えない。
 - 1 回に見る量は予約の数に比例する。上限は置かず、受け付けるたびに数を記録する。
+- 控えている席に時刻の過ぎた予約が在る間は、控えが解けるまで UI が毎秒 20 回起きる。更新の読み直しが `\x` の待ちで延びると、その間続く。
 - 50 ミリ秒の繰り返しが 1 本在ると、UI と kanade が毎秒 20 回起きる。
 
 ## Open Questions
