@@ -11,7 +11,7 @@
 
 ### Goals
 - areka と中継が同じ基準で判定する（1.5）。
-- MSIX 版の起動では、どの失敗の道でも `%LOCALAPPDATA%\areka` と入れ先へ書かない（2.3・2.5・3.1・3.4）。環境変数が入れ先の中を指すときの扱いだけは、開発者の判断を待つ（Open Questions の 1）。
+- MSIX 版の起動では、どの失敗の道でも `%LOCALAPPDATA%\areka` と入れ先へ書かない（2.3・2.5・3.1・3.4）。
 - 判定の結果を値で差し込み、本物のパッケージなしで違いを確かめられる（7.3）。
 
 ### Non-Goals
@@ -138,7 +138,7 @@ crates/areka/src/main_package_order_tests.rs          # main.rs の並びの試�
 | `crates/tool-bindings/src/main.rs` | `INSTRUCTIONS` に `areka-user-data` を足す |
 | `crates/areka-user-data/Cargo.toml` | `windows-core` を足す |
 | `crates/areka-user-data/src/lib.rs` | `Signals` に `package`、`Reason`・`UserRootOrigin`・`Unlocatable`・`Decision`・`AppProfile` に値、`Layout` に `unusable` を足す。`decide` に MSIX 版の腕を足す |
-| `crates/areka-user-data/src/establish.rs` | `probe` が判定を受け取る。`create`・`decide_logged`・`locate_app_profile`・記録に MSIX 版の腕を足す |
+| `crates/areka-user-data/src/establish.rs` | `probe` が判定を受け取る。`create`・`decide_logged`・`locate_app_profile`・記録に MSIX 版の腕を足し、`env_inside_install` を新しく置く |
 | `crates/areka-user-data/src/copy.rs` | 非公開の `is_within` を `within.rs` から使う（動きは変えない） |
 | `crates/areka-user-data/src/{lib_tests,establish_locate_tests,test_support}.rs`・`crates/areka-mcp-bridge/src/config_prepare_tests.rs`・`crates/areka/src/session_tests/readonly_run_tests.rs`・`crates/areka-session/src/{boot_config_readonly_tests,roots/user_root_tests}.rs` | 増えた欄を埋め、`Decision` を全部の腕で分けている所（`establish_locate_tests.rs`）に `Unusable` の腕を足す（期待する値は変えない） |
 | `crates/areka-session/src/lib.rs` | `pub mod package;` |
@@ -205,7 +205,9 @@ sequenceDiagram
 flowchart TB
     Start[Signals] --> Pkg{package is Msix}
     Pkg -->|no| Zip[existing decide body unchanged]
-    Pkg -->|yes| Env{AREKA_USER_ROOT is absolute}
+    Pkg -->|yes| Inside{either env var points inside install folder}
+    Inside -->|yes| Bad
+    Inside -->|no| Env{AREKA_USER_ROOT is absolute}
     Env -->|yes| EnvRoot[env folder]
     Env -->|no| Lad{LOCALAPPDATA is absolute}
     Lad -->|no| Bad[Unusable]
@@ -224,7 +226,9 @@ flowchart TB
 
 - MSIX 版の腕は winget の控えと「書けるか」を見ない。`-Register` のフォルダは書けるのがふつうなので、その答えで exe の隣へ倒れないため。
 - 親の `Packages\<ファミリー名>` は OS が作る物なので、areka は作らない。親が無ければ、組んだ場所が違うと見て止める。親が在って `LocalState` だけが無ければ作る。
-- 中継は、どの場合も作らない。`LocalState` が無ければ控えなしで動く。
+- 図の `Inside` は、`AREKA_USER_ROOT` と `AREKA_PROFILE_DIR` のどちらかが絶対パスで、入れ先か、その下を指すとき。何も作らないうちに見る。ログのファイルもまだ無い。
+- 読み取りだけの起動は `Inside` を見ず、`Unusable` でも止まらない。
+- 中継は、どの場合も作らない。`LocalState` が無いときと、`Inside` に当たるときは、控えなしで動く。
 
 ### ゴーストの切替（MSIX 版で、写しの要る切替先のとき）
 今の切替は、受け付けた時点で今のゴーストへ別れを頼み、並行して写す。写しに失敗したと分かるころには今のゴーストが止まっていて、「今のゴーストを続ける」（3.4）を満たせない。そこで MSIX 版では、今のゴーストへ何も送る前に `accept_switch` の中で写す。
@@ -246,13 +250,13 @@ flowchart TB
 | 1.5 | 中継も同じ基準 | PackageDetect, BridgeConfig | `detect_package_run` | — |
 | 2.1, 2.2 | 専用のフォルダをいつも使う | UserRootDecision | `decide` | 置き場の決まり方 |
 | 2.3 | `%LOCALAPPDATA%\areka` に触らない | UserRootDecision, BridgeConfig | `Decision::Unusable`, `AppProfile::NoIdentity` | 置き場の決まり方 |
-| 2.4 | 使える環境変数だけ効く | UserRootDecision | `decide` | 置き場の決まり方 |
-| 2.5 | 使えないときは告知して終わる | UserRootDecision, BootGate | `check_user_root` | 起動の順 |
+| 2.4 | 使える環境変数だけ効く。入れ先の中は使わない | UserRootDecision | `decide`, `env_inside_install` | 置き場の決まり方 |
+| 2.5 | 使えないときと、環境変数が入れ先の中を指すときは、告知して終わる | UserRootDecision, BootGate | `check_user_root`, `UnusableRoot::InsideInstall` | 起動の順・置き場の決まり方 |
 | 2.6 | 更新の後も続きから | UserRootDecision | ファミリー名には版が入らない | — |
-| 2.7 | 中継も同じ置き場 | BridgeConfig | `locate_app_profile` | — |
+| 2.7 | 中継も同じ置き場。環境変数が入れ先の中を指すときは控えなし | BridgeConfig, UserRootDecision | `locate_app_profile`, `env_inside_install` | 置き場の決まり方 |
 | 2.8 | 置き場と理由を記録 | UserRootDecision | 記録 `user_data_layout` | — |
 | 2.9 | identity の無い中継は控えなし | BridgeConfig | `AppProfile::NoIdentity` | — |
-| 3.1 | 入れ先に書かない（環境変数の置き場は Open Questions の 1） | InstallGuard | `refuses_install_folder`, `copy_or_refuse`, `is_same_or_below` | 切替 |
+| 3.1 | 入れ先に書かない | InstallGuard, UserRootDecision | `refuses_install_folder`, `copy_or_refuse`, `is_same_or_below`, `env_inside_install` | 切替・置き場の決まり方 |
 | 3.2 | 同梱のゴーストは写しで動かす | InstallGuard | 今の `copy_for_write` | — |
 | 3.3 | `initial_install.nar` を見ない | StartupInstallGate | `initial_install_dir` | — |
 | 3.4 | 写せなければ起こさない・切替は続ける | InstallGuard, BootGate | `CopyRefused`, `SwitchVerdict::CopyRefused` | 切替 |
@@ -276,7 +280,7 @@ flowchart TB
 | Component | Layer | Intent | Req | Key Dependencies | Contracts |
 |---|---|---|---|---|---|
 | PackageDetect | `areka-user-data` | identity を読み、判定し、記録する | 1.1–1.5 | kernel32 (P0) | Service |
-| UserRootDecision | `areka-user-data` | MSIX 版の置き場を決める | 2.1–2.8 | PackageDetect (P0) | Service |
+| UserRootDecision | `areka-user-data` | MSIX 版の置き場を決め、入れ先の中を指す環境変数を断る | 2.1–2.8, 3.1 | PackageDetect (P0) | Service |
 | SessionPackage | `areka-session` | プロセスに 1 つの判定と守りの側を配る | 1.1, 6.1 | PackageDetect (P0) | Service, State |
 | BootGate | `areka-session` | 使えない置き場で起動を止める | 2.5, 3.4 | UserRootDecision (P0) | Service |
 | InstallGuard | `areka-session`・`areka` | 入れ先への書き込みを断る | 3.1, 3.2, 3.4 | SessionPackage (P0) | Service |
@@ -348,7 +352,7 @@ pub(crate) fn is_within(inner: &Path, outer: &Path) -> bool;
 
 - 両方のパスを同じ手順で揃える: 絶対にする → 在るいちばん深い親を `canonicalize` し、残りの部品をつなぐ → 頭の `\\?\`（`\\?\UNC\` は `\\`）を外す。その後 `is_within` で比べる。
 - `canonicalize` に失敗した親は飛ばして 1 つ上を試す。どれも失敗したら、絶対にした綴りで比べる。
-- 使う所は `judge` と、`areka-session` の `refuses_install_folder`。`copy_tree_atomic` の「写す元の中へは写さない」検査は綴りだけの今のまま（zip 版の動きを変えない）。
+- 使う所は `judge`・`env_inside_install`・`areka-session` の `refuses_install_folder`。`copy_tree_atomic` の「写す元の中へは写さない」検査は綴りだけの今のまま（zip 版の動きを変えない）。
 
 #### UserRootDecision（`lib.rs`・`establish.rs`）
 
@@ -370,6 +374,8 @@ pub enum Decision {
 pub enum UnusableRoot {
     Unlocatable(Unlocatable),
     CreateFailed { dir: PathBuf, error: String },
+    /// 環境変数 `var` の値が入れ先か、その下を指す。
+    InsideInstall { var: &'static str, dir: PathBuf },
 }
 
 pub struct Layout {
@@ -384,6 +390,12 @@ pub enum AppProfile { /* 今の 4 つ */
     NoIdentity,
 }
 
+/// MSIX 版で、絶対パスの AREKA_USER_ROOT・AREKA_PROFILE_DIR の順に見て、入れ先か、その下を指す最初の物。
+/// zip 版と、exe のフォルダが分からないときは None。
+pub(crate) fn env_inside_install(
+    signals: &Signals, exe_dir: Option<&Path>, profile_env: Option<&OsStr>,
+) -> Option<UnusableRoot>;
+
 pub fn probe(exe_dir: Option<&Path>, package: &PackageRun) -> Signals;
 pub fn establish(exe_dir: Option<&Path>, profile_env: Option<&OsStr>, package: &PackageRun) -> Layout;
 pub fn establish_readonly(exe_dir: Option<&Path>, profile_env: Option<&OsStr>, package: &PackageRun) -> Layout;
@@ -393,9 +405,10 @@ pub fn establish_readonly(exe_dir: Option<&Path>, profile_env: Option<&OsStr>, p
 - 空か相対の `AREKA_USER_ROOT` は、MSIX 版では error `user_root_env_unusable` を 1 件残して無いものとして扱う（`usable_profile_env` と同じ形）。
 - `probe` は `Msix` のとき、winget の控えと「書けるか」を調べない（控えが在るときに調べない今の形と同じ）。
 - `create`: 場所が `Package` のフォルダは、在ればそのまま使う。無ければ、親が在るときだけ 1 段（`create_dir`）作り、作れなければ `CreateFailed`。親も無ければ `UnusableRoot::Unlocatable(PackageFolderMissing)` で、`dir` は `LocalState` のパス。`AREKA_USER_ROOT` のフォルダは今と同じく作り、作れなければ MSIX 版では `CreateFailed`、zip 版では今の「隣で続ける」。
-- `establish_readonly`: `Unusable` は error を残し、`user_root: None`・`unusable: None` を返す。何も書かない走りなので止めない。
-- `locate_app_profile`: 頭で `in_package_folder` が真の zip を見て、環境変数より先に `NoIdentity` を返す。`Decision::Unusable` は `Unlocatable`。`LocalState` が無ければ、親の有無によらず今の `RootMissing`。
-- 記録 `user_data_layout` は、MSIX 版で `reason="package"`・`origin="package"`（`AREKA_USER_ROOT` なら `env_var`）になる。`Unusable` の error は今の `user_root_unavailable` を使い、文を「隣で続ける」でない物に分ける。並びの記録（`roots/report.rs`）の印は環境変数かどうかだけを見るので、MSIX 版でも `default` と出る。置き場の理由は `user_data_layout` で見る。
+- `establish_from` は、`decide` の後・`create` と `migrate` の前に `env_inside_install` を呼ぶ。`Some` なら error を残し、`user_root: None` と `unusable` を返して、何も作らない。`AREKA_USER_ROOT` が使える値でも、`AREKA_PROFILE_DIR` が入れ先の中なら止める（逆も同じ）。`decide` は綴りだけで決める純粋な関数のままにする。
+- `establish_readonly`: `env_inside_install` は呼ばない。`Unusable` は error を残し、`user_root: None`・`unusable: None` を返す。何も書かない走りなので止めない。
+- `locate_app_profile`: 頭で `in_package_folder` が真の zip を見て、環境変数より先に `NoIdentity` を返す。次に `env_inside_install` を見て、当たれば error を残して `Unlocatable` を返す（`AREKA_PROFILE_DIR` の値を使う段より前）。`Decision::Unusable` も `Unlocatable`。`LocalState` が無ければ、親の有無によらず今の `RootMissing`。
+- 記録 `user_data_layout` は、MSIX 版で `reason="package"`・`origin="package"`（`AREKA_USER_ROOT` なら `env_var`）になる。`Unusable` の error は今の `user_root_unavailable` を使い、文を「隣で続ける」でない物に分ける。`InsideInstall` も同じ event で、`error="env_inside_install"` と環境変数の名前・値を載せる。並びの記録（`roots/report.rs`）の印は環境変数かどうかだけを見るので、MSIX 版でも `default` と出る。置き場の理由は `user_data_layout` で見る。
 - `app_profile_dir` は `unusable` が `Some` の `Layout` に `None` を返す。
 
 **Risks**: `Layout` と `Signals` を直に組む試験が組み立てに失敗する。直すのは欄と腕を足すことだけで、期待する値は変えない。
@@ -438,7 +451,8 @@ pub fn check_user_root() -> Result<(), PersistFailure>;
 pub(crate) fn check_user_root_of(layout: &Layout) -> Result<(), PersistFailure>;
 ```
 
-- `unusable` を `PersistFailure { scope: App, dir, keys: vec![], cause }` に直す。場所の分かる物（`PackageFolderMissing`・`CreateFailed`）は `dir: Some` と `cause: Io(理由の文)`、分からない物は `dir: None` と `NoRoot`。
+- `unusable` を `PersistFailure { scope: App, dir, keys: vec![], cause }` に直す。場所の分かる物（`PackageFolderMissing`・`CreateFailed`・`InsideInstall`）は `dir: Some` と `cause: Io(理由の文)`、分からない物は `dir: None` と `NoRoot`。
+- `InsideInstall` の理由の文は「環境変数 <名前> が areka の入れ先の中を指しています。入れ先の中は使えません。」。告知の「置き場」にはその値が出る。続く「直し方」の行は今の文のままで、置き場の変え方は説明書の「■ 記憶の置き場」へ案内する。
 - 告知の題と直し方の行は今の `AlertScene::MemoryWrite`（`moment: Boot`）のまま。新しい文面を作らない。
 - `AREKA_PROFILE_DIR` が使えても、利用者ごとの置き場を使えなければ止める。ゴーストの写しを置く所が無いため。
 
@@ -472,7 +486,7 @@ pub fn writable_ghost(roots: &BasewareRoots, dir: &Path) -> Result<PathBuf, Copy
 - 並びに印が無いのは `AREKA_ROOT` を設定したときだけ（MSIX 版で置き場が使えなければ、もう止まっている）。要件 3.1 の対象外が、この 1 つの条件で表せる。
 - `copy_or_refuse` は `Open` でも写すので、読み取りだけの起動では呼ばない。`writable_ghost` と `switch_to_default` は、先に読み取りだけかを見て今の `copy_unless_readonly` へ分ける。`accept_switch` は `Sealed` のときだけ先に写すので、zip 版と読み取りだけの起動では今の順のまま。
 - 写しに失敗した理由は、`install_folder_refused` の前に `copy_for_write` が残す `user_data_copy_failed` にある。
-- 環境変数で決めた置き場そのものが入れ先の中のときは、この守りでは防げない（Open Questions の 1）。
+- 環境変数で決めた置き場そのものが入れ先の中のときは、この守りより前に、UserRootDecision と BootGate が起動を止める。
 
 守りを通す所:
 
@@ -543,6 +557,7 @@ pub(crate) fn bridge_command(msix: bool, exe: Option<&Path>, local_app_data: Opt
 - `from_env` は exe のフォルダで `detect_package_run` を 1 回呼び、`probe(areka_dir, &run)` で `Signals` に入れる。`areka_dir` を隣の `areka.exe` で絞る今の形は変えない。
 - `locate_app_profile` が `NoIdentity` を返したら、今の「隣の答えが `Ready` でなければ控えなし」の道で `cache_dir` が `None` になる。`AREKA_PROFILE_DIR` が在っても読み書きしない。
 - 記録は `log_without_cache` に腕を 1 つ足す: warn `"[bridge] this copy sits in a package folder but runs without its package identity; running without the cache"`（`reason="no_package_identity"`）。ASCII だけ。
+- 中継の環境変数が入れ先の中を指すときは、`Unlocatable` の今の道で控えなしになる。理由は `user_root_unavailable` の error に出て、続けて今の warn が控えなしで動くことを残す。見るのは中継のプロセスの環境変数で、areka のものとは別。
 - identity を持つ中継は `LocalState\profile\areka\mcp-bridge` に控えを置く。areka がまだ 1 度も起きていなければ、今の `RootMissing` などの道で控えなしになる。
 - Store 版の Claude Desktop が起こした中継が Claude の identity を受け継いでいても、`Foreign` かつ `in_package_folder` なので同じく控えなしになる。
 
@@ -552,7 +567,7 @@ pub(crate) fn bridge_command(msix: bool, exe: Option<&Path>, local_app_data: Opt
 |---|---|---|
 | 「記憶の置き場」 | 「Microsoft Store から入れたとき」の段: areka の記憶・ゴーストの写し・中継の控えの場所（`%LOCALAPPDATA%\Packages\<areka のパッケージの名前>\LocalState\` の下）、zip 版・winget 版と分けて持ち、引き継がないこと | 8.1, 8.3 |
 | 同じ段 | アンインストールで記憶と入れたゴースト・バルーンが消えること。残すには、先に areka を終了して `LocalState` のフォルダを別の場所へ写す。「リセット」は実機の結果で足す | 8.2 |
-| 同じ段 | 置き場を変えるには、環境変数 `AREKA_USER_ROOT` に書けるフォルダの絶対パスを設定すること。`AREKA_PROFILE_DIR` だけでは、専用のフォルダが使えないときに起動しないこと | 2.4, 2.5, 8.1 |
+| 同じ段 | 置き場を変えるには、環境変数 `AREKA_USER_ROOT` に書けるフォルダの絶対パスを設定すること。`AREKA_PROFILE_DIR` だけでは、専用のフォルダが使えないときに起動しないこと。2 つとも areka の入れ先の中は指せず、指すと起動しないこと | 2.4, 2.5, 8.1 |
 | 「記録のファイル（ログ）」 | MSIX 版の `logs` の場所 | 8.1 |
 | 「--install と initial_install.nar」 | `initial_install.nar` は zip 版と winget 版だけで働くこと | 8.4 |
 | 「Claude Desktop からつなぐ」 | MSIX 版では更新しても設定を書き直さなくてよいこと。別名が切れているときは help のページに直し方が出ること | 8.5 |
@@ -565,13 +580,14 @@ pub(crate) fn bridge_command(msix: bool, exe: Option<&Path>, local_app_data: Opt
 |---|---|---|
 | identity を読めない | warn・zip 版の起動 | 無し |
 | パッケージのフォルダ（`LocalState` の親）が無い・`LocalState` か `AREKA_USER_ROOT` を作れない・`LOCALAPPDATA` が使えない | error・起動を止める・終了コード 1 | 今の「記憶を書けないので…」の告知 |
+| `AREKA_USER_ROOT` か `AREKA_PROFILE_DIR` が入れ先か、その下を指す | error・何も作らずに起動を止める・終了コード 1。読み取りだけなら続ける。中継は控えなし | 同上。理由に環境変数の名前が出る |
 | 記憶の置き場に書けない（置き場は在る） | 今の `check_boot` | 同上 |
 | 同梱のゴーストを写せない（起動） | error・起動を止める | 同上 |
 | 同（切替） | warn・切替をやめる | 今のゴーストが続く |
 | 同（入れる・更新） | error・その 1 件の失敗 | 今の失敗のイベント |
 | WinUI が起きない | error | 簡易表示のメニュー |
 | 別名が無い | warn | help のページに有効にする方法 |
-| `areka.exe` が入れ先に居るのに identity が無い | warn・zip 版の起動 | 無し（下の Open Questions の 2） |
+| `areka.exe` が入れ先に居るのに identity が無い | warn・zip 版の起動 | 無し（決めたことの 2） |
 
 個人の情報は増えない。`package_run` に出るのはパッケージの名前だけ。
 
@@ -630,7 +646,8 @@ M4 の LocalFolder は、測りの道具に WinRT の束縛を足さず、PowerS
 
 ### Integration Tests
 - `establish_from`（MSIX）: 偽の `LOCALAPPDATA` に `areka\` を置いた木と置かない木で、答えが同じで、`areka\` の木が前後で変わらない（2.2, 2.3）。親は在るが `LocalState` が無いときは、作って使う（2.1）。親も無い・`LocalState` の名前のファイルが在る・`AREKA_USER_ROOT` の親がファイル、の 3 つは `unusable` になり、フォルダが 1 つもできない（2.5）。
-- `check_user_root_of`: 使えない 4 種が、題と理由の入った告知の文になる。zip 版の `Layout` は必ず通る（2.5）。
+- 環境変数が入れ先の中（MSIX）: `AREKA_USER_ROOT` と `AREKA_PROFILE_DIR` のそれぞれで、入れ先そのもの・その下のまだ無いフォルダ・ジャンクション経由を指すと `InsideInstall` になり、入れ先の木も偽の `LOCALAPPDATA` の木も変わらない。片方が正しい値でも止まる。名前の頭だけ同じ隣のフォルダは使える。`establish_readonly_from` は `unusable` が `None` で、木が変わらない。`locate_app_profile` は `Unlocatable` で、中継の `cache_dir` が `None`。zip 版の `Signals` では今と同じ答え（2.4, 2.5, 2.7, 3.1, 7.1）。
+- `check_user_root_of`: `LOCALAPPDATA` が使えない・パッケージのフォルダが無い・作れない・環境変数が入れ先の中、の 4 種が、題と理由の入った告知の文になる。最後の物は環境変数の名前を含む。zip 版の `Layout` は必ず通る（2.5）。
 - `locate_app_profile`: MSIX 版で areka の `establish_from` と同じ記憶の置き場になる（2.7）。`LocalState` が無いときは、親が在っても `RootMissing` で、何も作らない。identity の無い中継は、`AREKA_PROFILE_DIR` が在っても `cache_dir` が `None` で、控えを使わない理由の記録（`reason="no_package_identity"`）が 1 件（2.9）。判定の側の `package_folder_without_identity` は別に出る。
 - 守りの 1 段: 写しを失敗させた木（行き先の親をファイルにする）で `Sealed` は `Err`・`Open` は元のフォルダ。並びに印が無ければ `Ok`。位置の引数で入れ先のゴーストを相対パス・`\\?\` 付き・ジャンクション経由で指しても断る（3.1, 3.4）。
 - `resolve_boot_with_env` に断る `prepare_ghost` を渡し、`AlertScene::MemoryWrite` になる。復元の 2 体目だけが断られたら 1 体目は起きる（3.4）。
@@ -665,23 +682,13 @@ M4 の LocalFolder は、測りの道具に WinRT の束縛を足さず、PowerS
 - **`double-boot-guard`**: 見張りの単位の `default_app_profile_dir()` は、MSIX 版では `LocalState\profile\areka` になる。見張りは `check_user_root` より後に置く（前だと、使えない置き場で名前を作る）。MSIX 版のプロセスが作る名前つきの物が、zip 版から見えるかは調べていない。置き場が違うので、この spec の範囲では見えなくても困らない。
 
 ## Open Questions / Risks
-1. **開発者の判断が要る: `AREKA_USER_ROOT` か `AREKA_PROFILE_DIR` が、MSIX 版の入れ先の中を指すとき**。
-   - 今の設計のまま: 絶対パスなので使える値として扱う（要件 2.4 の言葉どおり）。`WindowsApps` では OS が断って起動が止まる見込み。書ける `-Register` のフォルダでは、入れ先の中に置き場・記憶・ログができ、要件 3.1 に反する。`AREKA_USER_ROOT` のときは、写しも入れ先の中になるので同梱のゴーストを断り、理由の分かりにくい告知で止まる。
-   - **推奨**: MSIX 版の起動では、何かを作る前に、2.5 と同じ形で起動を止める（告知・終了コード 1）。読み取りだけの起動は止めない。
-   - 承認されたときに変わる所:
+未決の項目は無い。
 
-   | 文書 | 場所 | 変えること |
-   |---|---|---|
-   | 要件 | 2.4 | 「使える値」に、MSIX 版では入れ先の中を除くと足す |
-   | 要件 | 2.5 | 止める条件に「2 つの環境変数のどちらかが入れ先の中を指すとき」を足す |
-   | 要件 | 2.3 か 2.7 | 中継も、そのときは控えを読み書きしないと足す |
-   | 設計 | UserRootDecision | `UnusableRoot` に `InsideInstall { var, dir }` を足す。`establish_from` が `create` と `migrate` の前に `is_same_or_below` で見る。`locate_app_profile` は `Unlocatable` を返す |
-   | 設計 | BootGate | 理由の行に、環境変数の名前と「入れ先の中は使えません」を書く |
-   | 設計 | 置き場の決まり方の図・Error Handling | 止まる道を 1 本ずつ足す |
-   | 設計 | Requirements Traceability・InstallGuard | 3.1 と守りの説明から「Open Questions の 1」の但し書きを消す |
-   | 設計 | UserGuide | MSIX 版の置き場の段に「入れ先の中は指せない」と足す |
-   | 設計 | Testing Strategy | 2 つの環境変数それぞれで、止まり、フォルダが 1 つもできないこと。読み取りだけなら止まらないこと。中継が控えなしになること |
-2. **入れ先のパスから直に起こした `areka.exe` が identity を持たないとき**: 要件の言葉どおり zip 版の起動として動かし、warn `package_folder_without_identity` を残す。このとき `%LOCALAPPDATA%\areka` を使い、`-Register` のフォルダなら入れ先に書く。要件 3.1 は「MSIX 版の起動」に限っているので違反ではない。告知して止める案もあり、その場合は要件 1.3・1.4 も直す。
-3. **切替の前の写しを同期で行う**: M18 で 1 秒を超えたら背景に出す。
-4. M1・M2・M5・M6・M17 が外れると、骨組みから見直しになる。最初のタスクで M17 のほかを測るので、手戻りは小さい。
-5. 同梱のゴーストの写しは、MSIX 版が更新されても新しくならない（winget 版と同じ）。
+### 設計の議論で決めたこと（2026-12-23・開発者が推奨案で承認）
+1. `AREKA_USER_ROOT` か `AREKA_PROFILE_DIR` が MSIX 版の入れ先の中を指すときは、何かを作る前に起動を止める。読み取りだけの起動は止めず、中継は控えなしで動く（2.4・2.5・2.7）。
+2. 入れ先から直に起こした `areka.exe` が identity を持たないときは、zip 版の起動として動かし、warn `package_folder_without_identity` を残す。このとき `%LOCALAPPDATA%\areka` を使い、書ける `-Register` のフォルダでは入れ先にも書きうる。要件 3.1 は「MSIX 版の起動」に限っているので、違反ではない。
+3. MSIX 版の切替の前の写しは同期で行う。M18 で 1 秒を超えたら背景に出す。
+
+### 残るリスク
+- M1・M2・M5・M6・M17 が外れると、骨組みから見直しになる。最初のタスクで M17 のほかを測るので、手戻りは小さい。
+- 同梱のゴーストの写しは、MSIX 版が更新されても新しくならない（winget 版と同じ）。
