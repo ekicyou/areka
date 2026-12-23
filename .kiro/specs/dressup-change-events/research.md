@@ -292,3 +292,84 @@
 - D9: 型の名前とファイルの分け方、記録の `event` の名前
 
 **要件の討議の結果（2026-12-23）**: 11 件とも決まった。決めは `requirements.md` の「決めたこと」の表に在る。この文書の 5 章・6 章・11 章の番号は討議の前の要件を指す。
+
+## 12. 設計の段の調べと決め（2026-12-23）
+
+### 12.1 要約
+
+- **種類**: 今ある仕組みの広げ（Extension）。`design-discovery-light.md` の手順で、つなぐ所と似た作りだけを調べた。外の部品は足さないので、ウェブの調べは行っていない。
+- **使ったスキル**: `kiro-spec-design`（手順と 5 つの決まり）、`japanese-writing`（文の書き方）。
+- **分かったこと**
+  - 4 章で推した「甲（`TalkEnded` ごとに UI を通して渡す）」は、組が 2 つに割れる場面を残す。設計は「切れ目で kanade が引き取る」形に替えた。
+  - 切れ目の見張り（`State::talk_gap`）は結果が出るとすぐ消えるので、シェルの切り替えを待つ間の印には使えない。
+  - 一括の途中の失敗は状態機械へ戻らない。組は 1 件ずつ、起動の一覧は「失敗したら一括を打ち切る」で扱う。
+
+### 12.2 調べたこと
+
+**受信箱の順**
+
+- 見た所: `areka-actor/src/retained.rs`（`push`・`pop`・`next_seq`）、`areka-sakura/src/drive.rs` の `settle_after_tick`・`on_close`、`seriko/actor_sink.rs`、`areka-ghost/src/dispatcher.rs`・`dispatcher_hold.rs`。
+- 分かったこと: トークの列と定常の列は分かれていても、受ける順は送った順である。受け口を落とした後に `TalkDone` を送るので、`TalkDone` を受けた後に積む依頼は、そのトークの合図より必ず後ろに並ぶ。
+- 効くこと: 「引き取りの依頼」だけで、最後の `\![bind]` まで入る（要件 3.3）。数や番号の突き合わせは要らない。
+
+**kanade を seriko の返事まで止めてよいか**
+
+- 見た所: `runtime/adapter.rs` の `PresentBridge`（送るだけで待たない）、`runtime/lib.rs` の `wire_runtime`（seriko を先に起こす）、`session/seat_reaper.rs`（kanade を止めてから seriko を join）、`session/ghost_session_runtime.rs` の `rebuild_runtime_in_place`（受け口の束と seriko は残る）。
+- 分かったこと: seriko はほかのスレッドを待たない。kanade の設定が持つ `SerikoSink` は kanade のスレッドと共に落ちるので、seriko の停止を妨げない。
+- 効くこと: 翻訳（`Action::Translate`）と同じ「殻が同期に呼び、結果を入力で戻す」形を使える。
+
+**シェルの切り替えの段取り**
+
+- 見た所: `runtime/frame/switch.rs` の `step_waiting`・`await_gap_again`・`run_switch_phase`、`session/shell_balloon_switch.rs` の `accept_skin_with`・`discard_for_exit`、`kanade/schedule/talk_gap.rs` の `take_outcome`。
+- 分かったこと: 台詞の切れ目が資産より先に来ると、資産ができるまで見張りの無い時間が続く。相の終わりは `run_switch_phase` の 1 か所を通り、終了のときだけ `discard_for_exit` を通る。
+- 効くこと: 始まり 1 か所・終わり 2 か所の合図で、要件 3.7 を満たせる。
+
+**隠れた席**
+
+- 見た所: `session/ghost_swap/mod.rs` の `withholds_events`、`areka-ghost/src/dispatcher_hold.rs`。
+- 分かったこと: 門が台本を持っている間も、kanade の相には台本が居る。捨てるときは中断の完了が kanade へ届く。
+- 効くこと: 引き取る条件だけで足り、`events_withheld` を通さなくてよい（D7）。
+
+### 12.3 案の比べ
+
+| 案 | 良い所 | 困る所 |
+|---|---|---|
+| 甲: 台本ごとに UI を通して渡す | まとめ方が kanade の純粋な関数になる | `TalkDone` が先に着くと、届いていない分が在るかを知らない。2 本続いた後に 1 本目の分だけで送ってしまう。`bind-noevent` の結果が遅れて一覧に入る。kanade に重ねる表が要る |
+| 甲＋数の突き合わせ | 割れない | 合図を 1 つも送らないトークは `TalkEnded` を送らないので、数が合わない。直すには再生の側に手が入る |
+| 乙: UI を通して引き取る | 割れない | 返る前に次の台本が始まりうる。受けた分を戻す手順が要る |
+| **乙＋直に引き取る（採用）** | 割れない・遅れない・戻す手順が要らない。重ねる表も UI の線も要らない | kanade が seriko の 1 件分だけ止まる |
+
+4.2 で乙を退けた理由（戻す手順）は、kanade が返事を待つ間に次の知らせを処理しないことで消える。
+
+### 12.4 まとめと削り
+
+- **1 つにまとめた**: 起動・読み直し・シェルの切り替え・知らせの組の全部が、同じ `DressSource` から値を取る。一覧の綴りも 1 つの関数になる。
+- **今ある物を使った**: 要求の組み立ては `events::raise`、断る条件は `change::drop_reason`、道の綴りは `skin_ref_path`、起動の挟み方は `BootDefaultPositions`、口の形は `BootRecordSink`。
+- **削った**: UI のフレームの新しい線、項目ごとの表を kanade に持つこと、起動の新しい相、`OnTranslate` の Reference3 の特別扱い、`events_withheld` の門。
+- **残した受け口は要件 7 の分だけ**: `change_by_user`・`DressCause::User`・`ChangedByUser`。
+
+### 12.5 主な決めと、引き換えにしたもの
+
+| 決め | 理由 | 引き換え |
+|---|---|---|
+| 控えは「最後に知らせた組」の写し 1 つ | 前後だけを比べる要件 2.3 が、引き算 1 回で済む | M3 が外れると、控えの形を列に替える |
+| 組は 1 件ずつ往復する | 途中の期限切れで止まる。`Status` も送る時点の値になる | `step` の呼び出しが変化の数だけ増える |
+| 起動の一覧は一括の中で失敗を見て打ち切る | 相を足さずに、`OnInitialize` と同じ終わり方になる | `execute_batch` に、途中で戻る腕が 1 つ増える |
+| 一覧は組を作る時点の値 | 2 つのイベントの中身が揃う | 最後の返事の台本による変化は、次の組まで載らない |
+| `DressSource` は `BootShell` の欄で渡す | `GhostBootOptions` の欄にすると、作る所 40 か所を直すことになる | `BootShell` を直に作る 4 か所を直す |
+
+### 12.6 危うい所
+
+- **互いに待ち合う**: 将来 seriko が kanade か UI を待つようになると止まる。設計の Revalidation Triggers に書いた。
+- **`parallel-visual-script`**: 仮の設計は、枠を取らず終わりも知らせない再生を足す。その区間の `\![bind]` は、次のふつうの台本の終わりまで知らされない。向こうの設計が決まったら合わせる。
+- **テストの直し**: 起動の並びを書くテストを、`shiori-capability-notify` と両方が直す。後から実装する側が数え直す。
+- **測っていないもの**: M1〜M8・M10、引き取りの待ち時間、数百個の一覧の要求の時間。
+
+### 12.7 設計の見直しの門
+
+1 回目で次の 2 つを直し、2 回目で通った。
+
+- 切れ目の見張りだけで要件 3.7 を満たせるとしていた。資産を作っている間が抜けるので、合図を足した。
+- 組を 1 つの一括に並べていた。途中の期限切れで残りも送られるので、1 件ずつにした。
+
+要件の番号は 66 件とも、設計の対応表に在る。要件の矛盾は見つからなかった。
