@@ -56,3 +56,12 @@
 1. 画面の端で、動きがはみ出すとき（推し: 途中のずれには端の寄せを当てない。跳ね返って見えるため）。
 2. シェル内のバルーン（窓を持たない）を `balloon` で指したとき（推し: その箱を動かす。できなければ記録して無視）。
 3. ドラッグの最中に動いていたとき（推し: 今の `move` と同じく見送る）。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+
+- 前提の変化: 窓の不透明度を書く口ができた（`crates/areka-emo-present/src/presenter/hub.rs` の `EmoPresenter::set_target_opacity`。窓の `Visual.opacity` へ書き、0 に近いときは当たりも切る）。今はキャラクターの窓だけが使い、正典の `\![set,alpha]` はバルーンに掛けない決まり（`completed/window-timed-directives/requirements.md` の 118 行目）。キーフレームの `alpha` はこの口に乗せられる見込み。枠・文字・矢印が一緒に薄くなるかは、設計で節の親子を読んで確かめる。
+- 倍率: 横・縦・符号を持つ倍率 `TagScale` もできた（`crates/areka-emo-present/src/tag_scale.rs`）。ただし、窓の大きさと配置も一緒に変わる。窓の大きさを変えないこの spec の決めとは合わないので、「窓の直下に全体をまとめる節を置く」案は残る。
+- 触るファイル: `crates/areka-placement/src/follow/move_shift.rs`・`crates/areka-runtime/src/frame/move_shift.rs`・`crates/areka-emo-present/src/{mount.rs 373, presenter/hub.rs}`・`crates/areka-emo-text/src/{marker_surface.rs, surface_window_child.rs 195}`。
+- 先に要るもの: `keyframe-script-control`・`surface-overflow-draw`・`element-keyframe-motion` の設計（相手の探し方と台帳・余白の口・重ねる計算）。
+- 規模: 10〜14 タスク。優先度の区分: A。要件定義のモデル: Opus。
+- 古くなった記述: Current State の「書く側が areka に無い」と行の番号。

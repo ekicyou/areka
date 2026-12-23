@@ -6480,3 +6480,102 @@ Wave C47（見込み）リリース（v0.4.0 の spec は 0 本）
 ### 旧・focus.md の基準実数の行
 
 - 棚卸しの基準実数（2026-12-19 更新 70・棚卸58・`main` `f4274d0dd` 基準・その前は 2026-12-18 更新 69＝棚卸57・`94a0b0fa3`）: 完了 **452**（`completed/` 直下の実測エントリ数・C43 の 6 本が完了） / **spec.json 有りの active = 0** / **brief-only = 134**（`.kiro/specs/` 直下の実測。`roadmap.md` の spec 台帳の 134 本と一致）。open PR 0 本。M1 は 2026-09-11、M2 は 2026-10-02 に完成宣言済み（PR#210）。**公開済みは `v0.0.2`（10-06）・`v0.0.3`（10-18）・`v0.1.0`（11-04・PR#421）・`v0.2.0`（12-09）・`v0.2.1`（12-10）・`v0.3.0`（12-12）**。**着手の大枠は「版の段」**（今の版は v0.4.0＝最低限のアニメーション・windows-reactor を前提にする・残り 7 本＝C44・C45 の 2 ウェーブと C46 の `/release 0.4.0` の見込み）。**1 ウェーブは最大 6 本。今の版の先頭を先に取り、開発者が解くまで 1 席を windows-reactor の列〔版の行に入れずいつも割り込み〕に充て（メモリリークの調べは、在るなら原則として `/release` の直前のウェーブに 1 本だけ）、残りの席には今の版の着地とリリースを遅らせない spec を、次の版 → その次の版 → … → 版に縛らない列 → 「いつか」の順に割り込みとして入れ、1 ウェーブをなるべく 6 本にする**（2026-12-07 開発者・2026-12-09 改め・判定の正本は `/kiro-next` のスキルの「Version gate」）。**同じ版の中の並びは 4 区分＝A 開発者が起票を頼んだもの ＞ B バグ ＞ C ukadoc の拾い残し・バグでない持ち越し ＞ D 夢・据え置き・保留**（2026-10-07 開発者指示・並べ方の手順の正本は `/kiro-next` のスキル）。棚卸58のウェーブ C44＝`window-timed-directives`・`seriko-animation-options`・`mouse-hover-event`・`end-task-helper-tree`＋windows-reactor の `reactor-settings-window`＋v0.4.5 の割り込み `dola-keyframe-playback`（6 本・全部 Opus）。
+
+## 2026-12-23 棚卸60退避（`roadmap.md` から逐語で移した・main `4a5ba9dd`）
+
+### 旧・ウェーブ編成（着手順の正本・2026-12-20 棚卸59）
+
+> 各ウェーブは**フルライフサイクル**（要件 → 設計 → タスク → 実装 → `/kiro-complete`＝PR の squash マージ）を完走してから次へ。1 spec ＝ 1 worktree ＝ 1 PR。**同じウェーブに入れるのは、棚卸㉞までの実測で触るソースファイルの重なりが 0 の組だけ**。許す重なりは 5 つだけ＝表の末尾への追記（`doc/COMPAT_ARCHITECTURE.md` §8）・生成物（`THIRD-PARTY-NOTICES.md`・`doc/ukadoc-coverage/report/`＝手で直さず作り直す）・steering・網羅台帳 `doc/ukadoc-coverage/ledger/*.toml` の**別々の行**・説明書 `dist/README.txt` の**別々の行**。文書だけの段は置かない。
+> **並び順の決まり（2026-10-07 開発者・10-05 の 3 段を改めた）**: 依存の木（働きの依存＋同じソースファイルを触る spec＋直列の列の順）の**先頭**だけを候補にし、**① ぶら下がる未完了の spec が多い ② 区分が高い（A ＞ B ＞ C ＞ D）③ 起票が古い**の順に並べ、上から互いに触るファイルが重ならないものを**最大 6 本**取る（2026-12-09 開発者「１ウェーブ最大は６スペック」）。据え置き・保留・取り下げ予定は木に入れない。**測ることが本体の spec はウェーブに並べない**（ほかの仕事を汚し、汚される）。区分 A でぶら下がる数が同じものは、開発者が「高」「早めに」と言ったものを先にした（棚卸㉓の読み＝違えば直す）。
+> **版の段が最上位の物差し（2026-10-15 開発者・2026-12-07 と 2026-12-09 に改めた）**: 今の版（まだ公開していない最も若い版）の先頭を先に全部取る。空いた席には、今の版の着地（ウェーブ数）とリリースを遅らせない spec を**割り込み**として入れてよい（2026-12-07 開発者「0.2.0のゴールを妨げない範囲で、0.3.0、0.4.0以降から順番に、並行可能スペックを降ろしていってよい。仕事をさせたい」＝10-16 の「後の版の spec はウェーブに入れない」を解いた）。取る順は、次の版 → その次の版 → … → 版に縛らない列 → 「いつか」（どの版の中も上の並び順の決まり・同じ並びなら触る範囲の小さいものを先に）。**1 ウェーブはなるべく 6 本**にする＝条件を満たす候補があるかぎり席を空けない（2026-12-09 開発者「割り込みは次の版「以降全て」です。例えば影響範囲が限定的でウェーブのピースにハマるスペックがあるなら、全版から候補としてよい。大事なのはリリースまでのウェーブ数に影響させずに、１ウエーブをなるべく６本にすること」）。割り込みの条件＝先頭で、今の版の残りの spec（このウェーブと後のウェーブの全部）と触るファイルが重ならず、今の版が作り直す物（例: 移行で入れ替えるクレート）を新しく使わず（新しいファイルでも）、今の版が使う 1 本だけの席を取らず、静かな机も、前後の全体テストの比べも、長い負荷の走りも要らないもの。割り込み同士も重なり 0。据え置き・保留・取り下げ予定は入れない（「windows-reactor」の列は下の reactor の席と割り込みで取る）。後の版の割り込みは版の段の行を動かさない（早く着地して、その版の残りが減る）。並走の約束のために設計を遠回りの形へ曲げる割り込みは取らない。判定の正本は `/kiro-next` のスキルの「Version gate」。迷ったら席は空けておく。
+> **メモリリークの調べは `/release` の直前のウェーブ（2026-12-12 開発者）**: メモリの増え・溜まりの原因を突き止めて直し、メモリだけの観測の走りで確かめる spec は、在るなら原則として今の版の `/release` の直前のウェーブに 1 本だけ組む。ほかのウェーブには、今の版の先頭としても割り込みとしても入れない。今の版の spec がその中身を持つときも同じ＝最後のウェーブへ回し、ファイルを分け合うだけの相手を先に通す。例外＝致命的な漏れはすぐ取る・働きの上で待つ spec があればその前に置く・今の版の着地のウェーブ数が増えるなら動かさない。どの列から取ってもよい（「windows-reactor」の列・据え置き・保留・取り下げ予定は除く）。今の版の外から取るときの条件は割り込みと同じ。メモリだけの観測の走りは机も伝言も帯も要らないので、「測ることが本体」とは扱わない。在るものが無ければ席は割り込みへ回す（起票は諮らない）。
+> **windows-reactor の席（2026-12-09 開発者「reacotr関係は常に割り込みで入れていき、無理に班に含めないのも良いかなあと思ってる。なんていうか、ウェーブの１本はしばらくreactor関係がよいかなあと。勿論並走できるようになってきたらガンガン入れていいけどね」）**: 開発者が解くまで、各ウェーブの 1 席を「windows-reactor」の列の spec に充てる。今の版の先頭（直前のウェーブではメモリリークの調べも）の後、ほかの割り込みの前に取り、6 本に数える。条件は割り込みと同じ（今の版の残りと触るファイルが重ならない・1 本だけの席を守る）。並べられるなら、この列からもっと入れてよい。reactor への依存を足すことは、割り込みから外す理由にしない（既定の道）。**2 つの席と今の版**: 今の版の先頭だけで席が埋まるときは、並び順のいちばん下の先頭を次のウェーブへ回してよい＝ただし今の版の着地のウェーブ数が増えないときだけ（増えるなら今の版が席を持つ）。
+> **1 ウェーブに 1 本だけの席**: ⑴ 依存を足す・外す spec と版上げ（`Cargo.lock`・`THIRD-PARTY-NOTICES.md`・`tech.md`）＝C45 で使うのは ✅ `readme-viewer`（`pulldown-cmark`）だけ。ほかの 5 本は依存を変えない。⑵ emo-text に新しいソースファイルを足す spec（`lib.rs` の一覧の数の行）＝C45 で使う spec は無い（`balloon-append-tags` が試験のファイルを足すなら一覧に載せる。`emo-text-color-glyph-reuse` が C46 で使う）。
+> **日付つきの spec**: `user-manual-book`（v0.4.5）は台帳の行のとおり 2026-12-24 から＝その日に開発者が `/kiro-start user-manual-book` で始める。C45 の 6 本はどれも `user-manual-book` とソースのファイルを分け合わない。利用者向けの説明を書く spec は、着地の日によらず、説明をその spec の中で書き上げる。書く場所は着地するときの `main` にある説明の正本＝引っ越しの前は `dist/README.txt`、後はマニュアルの章（`dist/README.txt` に残る関わる行も直す）。引っ越しの最中は、その着地を待って取り込んでから書く。
+
+| Wave | ユニット（並べた順） | 開始コマンド | 編成根拠（触るファイルと、同じウェーブの間の約束） |
+|---|---|---|---|
+| **C45**（6 本・v0.4.0 2 本＋windows-reactor 2 本＋割り込み 2 本・Fable 0・Opus 6） | ① ✅ `balloon-append-tags`（v0.4.0・B・14〜19・ぱすたの不具合＝最優先・12-23 着地）② ✅ `window-snap-other-windows`（v0.4.0・A・16〜20・12-23 着地）③ ✅ `readme-viewer`（windows-reactor の席・A・10〜14・12-23 着地）④ ✅ `reactor-cycle-first-open`（windows-reactor・B・3〜6・12-22 着地）⑤ ✅ `element-transform-draw`（割り込み・v0.4.5・A・20〜26・12-23 着地）⑥ ✅ `freeshell-install`（割り込み・v0.5.0・A・12〜18・12-23 着地） | 下の塊 | 触るファイル＝① `crates/areka-parsers/src/sakura/{decode,model}.rs`・`crates/areka-sakura/src/compile.rs`・`crates/areka/src/mcp/check_script_judge.rs`・`crates/areka-seriko/src/bind.rs`・`crates/areka-emo-atlas/src/lib.rs`・`crates/areka-shiori-host/src/engine.rs`（決めしだい `crates/areka-emo-text/src/{state,actor,lookahead}.rs`・`crates/areka-seriko/src/{actor_bind,looper_trigger}.rs`） ② `crates/wintf/src/ecs/window/mod.rs` と新しいファイル・`crates/tool-bindings/src/wintf.txt`・`crates/wintf/src/bindings.rs`・`crates/areka-placement/src/{follow.rs, basepos.rs, follow/osuwari_seat.rs, follow/osuwari_geometry.rs}`・`crates/areka-runtime/src/frame/work_area_sync.rs`（か `frame.rs`）・`crates/areka-parsers/src/shell/{decode,model}.rs` ③ `crates/areka-parsers/src/package/readme_names.rs`・`crates/areka/src/menu/{readme_window,readme_load}.rs`・`crates/areka/src/reactor/icon_actions.rs`・`crates/areka-reactor/src/{api,lib}.rs`・`reactor_thread/window/{mod,text}.rs` と新しいファイル・`Cargo.toml`・`Cargo.lock`・試験（`readme_names_tests`・areka-ghost の `catalog_tests`・areka-session の `readme_tests`・`readme_script_e2e_tests`） ④ `crates/areka/src/reactor/{trial,trial_tests}.rs`・`crates/areka/tests/reactor_real_run.rs`・`crates/areka-reactor/src/{bridge,foundation,ledger}.rs`・`reactor_thread/{menu,mod}.rs` ⑤ `crates/areka-emo-compose/src/`（`plan*.rs`・`normalized.rs`・`hit_import.rs`・`draw_plan.rs`）・`crates/areka-emo-present/src/draw_nodes.rs`・`crates/areka-parsers/src/shell/element_options.rs` ⑥ `crates/areka-nar/src/{manifest,plan,install}.rs`・`crates/areka/src/install/`・`crates/areka/src/update/{desk,worker}.rs`・`crates/areka-ghost/src/{catalog,catalog_roots,runtime}.rs`・`crates/areka-session/src/{boot_resolve.rs, shell_balloon_switch.rs, roots/user_root.rs}`。**約束**＝③ は `foundation.rs`・`bridge.rs`・`reactor_thread/{mod,menu}.rs`・`trial.rs`・`reactor_real_run.rs` に触らず、実機の試験は新しいファイルに置く。⑤ は `shell/{decode,model,mod}.rs` に触らない（新しい種類の警告は ② の着地の後）。⑥ は `catalog_tests.rs` に触らず、試験を新しいファイルに置く |
+| **次の候補**（C46 以降） | 下の「その先のウェーブ」。windows-reactor の席の次は `tasktray-ghost-icon`（次の棚卸で測り直す）。割り込みは `master-folder-resolve`（✅ `readme-viewer`・✅ `freeshell-install` の後）。`flele` と `crate-tangle-survey` は `Cargo.lock` の席が空いたとき（`/release` の版上げの前後を避ける）。`keyframe-definition` は ✅ `window-snap-other-windows`・✅ `element-transform-draw` の後 | — | — |
+| **ウェーブの外** | 測ることが本体（静かな机で 1 本ずつ）＝`present-emit-tail-latency`・`install-live-target-hazards`・`real-run-input-guard-observations`・`helper-first-load-refusal`・`tick-gate-adoption`（保留） | — | 机の空きを開発者が決めたときに 1 本ずつ挟む。重い走行は赤が出たテストに絞り、全体の負荷の走行は最後の 1 回だけ（1 回 約 50 分） |
+| **保留** | `tick-gate-adoption`（版に縛らない） | — | 刻みを省く門は `idle-cpu-load` が既定で入れた。残りは測る側の直し（副指標の数の決まり＝`tools/perf/perf-compare.py` の `count` の規則・段③〔関数別〕の実採取・`draw-load-parity` の未計測の項目）＝範囲として残すか閉じるかは開発者の決め（「棚卸52の裁定」の 9）。計測を汚すので他と並べない |
+
+**C45 の開始コマンド**（`/kiro-next` の報告と同じ形・俯瞰の HTML がこの塊をコピーのボタンつきで出す・`/kiro-wave` はこの塊と spec 台帳の Fable の列を読む＝6 本とも Opus）:
+
+```
+Wave C45 6本（v0.4.0 2本＋割り込み 4本）
+【本来の次の版 v0.4.0】
+Opus
+/kiro-start balloon-append-tags
+/kiro-start window-snap-other-windows
+
+【windows-reactor（割り込み・v0.4.0 の着地を遅らせない）】
+Opus
+/kiro-start readme-viewer
+/kiro-start reactor-cycle-first-open
+
+【割り込み（後の版 v0.4.5・v0.4.0 の着地を遅らせない）】
+Opus
+/kiro-start element-transform-draw
+
+【割り込み（後の版 v0.5.0・v0.4.0 の着地を遅らせない）】
+Opus
+/kiro-start freeshell-install
+```
+
+#### その先のウェーブ（2026-12-20 の見込み）
+
+今の版 v0.4.0 の spec だけで組んだ見込み（windows-reactor の席とほかの割り込みは棚卸ごとに選ぶ）。次の棚卸で測り直す。C46 の後は `/release 0.4.0` だけが残る。
+
+| ウェーブ | spec | 入る条件 | 要件定義 |
+|---|---|---|---|
+| C46 | `popup-menu-redesign`（最優先）・`parallel-visual-script`・`emo-text-color-glyph-reuse`（メモリリークの調べ） | `popup-menu-redesign` は、要件と設計を C45 の着地を待たずに始め、実装を ✅ `reactor-cycle-first-open`・✅ `readme-viewer` の着地の後に始める。ほかの 2 本は ✅ `balloon-append-tags`（`compile.rs`・`sakura/decode.rs`・`areka-emo-text`）の着地。`emo-text-color-glyph-reuse` の確かめの記録の前に、開発者がヒープの記録の仲介役を入れ直す | Fable＝`parallel-visual-script`・Opus＝`popup-menu-redesign`・`emo-text-color-glyph-reuse` |
+| C47 | `/release 0.4.0` | v0.4.0 の spec が 0 本 | — |
+
+```
+Wave C46（見込み）3本（v0.4.0 3本）
+【本来の次の版 v0.4.0】
+Opus
+/kiro-start popup-menu-redesign
+
+Fable
+/kiro-start parallel-visual-script
+
+【メモリリークの調べ（v0.4.0）】
+Opus
+/kiro-start emo-text-color-glyph-reuse
+```
+
+```
+Wave C47（見込み）リリース（v0.4.0 の spec は 0 本）
+【本来の次の版 v0.4.0】
+/release 0.4.0
+```
+
+### 旧・直接修正候補（spec なし）
+
+> **2026-12-20 棚卸59で直したもの**: この文書から消えていた 3 節（「生きている決まり」「着手手順」「制約」）を `f4274d0dd` の版から逐語で戻した・`sound-canon-tags` の brief の「外の完了を待つ区切りが無い」という古い記述・棚卸の道具 2 つ（`scan.py` がハイフンの無い spec 名 `flele` を読まない・`finish.py` に節が消えたら止まる検査を足した）。
+>
+> **直さずに各 spec へ渡したもの**: ぱすたの起動で出る要らない警告 2 種（`balloon-append-tags` の件 4）・MCP の返事の遅れの確かめ（同 brief の「実機の確かめのついでに測ること」）。
+>
+> **2026-12-19 棚卸58で直したもの・渡したもの**の全文は history「2026-12-20 棚卸59退避」の旧「直接修正候補」の頭書き。それより前は、そこから辿る。
+
+### 旧・棚卸59の裁定（2026-12-20・main `7cbe977fa`）
+
+> C44 の 6 本（`window-timed-directives`・`seriko-animation-options`・`mouse-hover-event`・`end-task-helper-tree`・`reactor-settings-window`・`dola-keyframe-playback`）と、ウェーブの外の `impl-watch-stop-timing` が 12-19〜12-20 に全部着地した。今の版は v0.4.0（残り 4 本）。動いている spec は 0 本。この回は、開発者の指示「ぱすた開発からの不具合報告は優先度上げて」に従い、「ぱすた開発」のセッションに聞き取った。
+
+1. **測り直した範囲**: 15 本＝v0.4.0 の 4 本・windows-reactor の 2 本（`readme-viewer`・`reactor-cycle-first-open`）・割り込みの候補 8 本（`element-transform-draw`・`flele`・`master-folder-resolve`・`freeshell-install`・`key-press-event`・`crate-tangle-survey`・`digit-element-surface-first`・`log-file-retention`）・`present-emit-tail-latency` の件 1 だけ。変わらなかったのは `emo-text-color-glyph-reuse` の 1 本。
+2. **ぱすたの不具合**: `\C` で台詞が消える件・字の無い台本の全消し・着せ替えの警告の 3 件は `balloon-append-tags` が持つ。聞き取りで出た残りは次のとおり分けた。⑴ 起動で出る要らない警告 2 種（全透明の絵・SHIORI4 の試し読み）は、同 spec の件 4 に足した。⑵ まばたきが閉じたまま止まる件は `animated-surface-log-flood`（PR#400）で直っている。⑶ バルーンの `currentmonitor.dpi` は値を返す。⑷ 初回起動で `OnSecondChange` の応答が無い件は、ぱすたの辞書の作りなので覚え書きを閉じた。⑸ 動く WebP の再生中に MCP の返事が遅れる件は、描く側の原因が release 版では無くなった見込み。返事の時間は測っていないので、`balloon-append-tags` の実機の確かめで測る。⑹ `readme.md` を開かない件は、ぱすたと emo2 の両方に効くので `readme-viewer` を C45 に取った。
+3. **残り物の仕分け**: 道具（`leftovers.py`）が 239 行を抜き出し、進め役が読んだ。7 本とも完了時の棚卸で、直すか渡すかが済んでいる。新しく渡すものは 0。
+4. **直したもの**: 「直接修正候補」の頭書き。
+5. **分割・まとめ・起票**: なし。`balloon-append-tags` に件 4 を足した（14〜19 タスク）。
+6. **前提の変わったもの**: ⑴ `\*` は今ある「期限なしの選択肢」の命令へ写せば済み、kanade に触らない。⑵ `window-timed-directives` の着地で、時間をかけて動いている窓は配置の書き込みを断る。`window-snap-other-windows` の座り直しも同じ判定を通す。⑶ `crates/areka-kanade/src/schedule/events.rs` は 1,000 行ちょうど、`crates/areka-kanade/src/actor.rs` は 984 行。`parallel-visual-script` と `key-press-event` は、足す分を別のファイルへ置く。⑷ 設定の窓が土台に知らせの道を足したので、`readme-viewer` は土台のファイルを触らずに作れる。
+7. **ウェーブ C45**（6 本・Opus 6）: v0.4.0 の残り 4 本は最短 2 ウェーブと `/release`。`balloon-append-tags` と `parallel-visual-script` が `compile.rs` の同じ条件（頭の `ClearAll` を置くか）を変えるため、縮まらない。先頭の `balloon-append-tags`・`window-snap-other-windows` は互いに重ならない。windows-reactor は `readme-viewer` と `reactor-cycle-first-open` の 2 本。割り込みは v0.4.5 の `element-transform-draw` と v0.5.0 の `freeshell-install`。
+8. **取らなかった先頭**: `flele`（`Cargo.lock` の席を `readme-viewer` と取り合う。`publish = true` のまま `/release` の前に着地すると crates.io の段が赤になるので、公開の時期を要件で決める）・`master-folder-resolve`（`readme-viewer` と `menu/readme_window.rs`、`freeshell-install` と `catalog.rs` ほかを分け合う）・`key-press-event`（約束が 3 つ要る）・`digit-element-surface-first`・`log-file-retention`（席が埋まった。次の割り込みの候補）・`crate-tangle-survey`（`Cargo.lock` の席）・`keyframe-definition`（`window-snap-other-windows` と `shell/{decode,model}.rs`）。v0.4.1 の `msix-*` はタグ `v0.4.0` の後。`emo-text-color-glyph-reuse` は決まりどおり `/release` の直前の C46。
+9. **Fable/Opus**: C45 に Fable は無い。いちばん近いのは `flele`（声の終わりの時刻を dola の時計へ写す所）だが、先例があるので Opus とし、席も取っていない。C46 の `parallel-visual-script` は Fable（トークのスレッドと dispatcher のスレッドが、何本もの流れを進める役を渡し合い、どの流れも時刻の順に届ける約束を新しく作る）。
+10. **見つけた穴**: ⑴ 時間切れで隠れたバルーンの字は状態に残るので、字のある `\C` が来ると古い台詞ごと出直す（`balloon-append-tags`・SSP で測る） ⑵ パラレルの流れの中に `--event=` つきの同期の `\![move]` があると、今の作りでは終わらない（`parallel-visual-script`） ⑶ `reactor-cycle-first-open` の直しは、開いた知らせが本体のスレッドに届いていないため `trial.rs` の中だけでは済まない ⑷ 棚卸58の書き換えで、この文書の 3 節が消えていた。
+11. **開発者の決め（どれも C45 を止めない）**: ⑴ 12-25 のぱすたの告知までに `/release 0.4.0` を打つか。C43 と C44 はどちらも棚卸から約 1 日で全部着地した。同じ速さなら 12-23 前後に準備が整うが（ぱすたを同梱するので、タグは発表の 12-25 まで待つ）、C46 の `parallel-visual-script`（21〜28 タスク）がいちばん遅れやすい。間に合わせるのを優先するなら、C45 の着地を見てから `parallel-visual-script` を v0.4.5 へ移す ⑵ C46 の `emo-text-color-glyph-reuse` の確かめの記録の前に、管理者の端末でヒープの記録の仲介役を入れ直すこと（`tools/perf/heap-trace-broker-install.ps1`） ⑶ `user-manual-book` は 2026-12-24 に開発者が `/kiro-start user-manual-book` で始める。
+
+### 旧・focus.md の基準実数の行
+
+- 棚卸しの基準実数（2026-12-20 更新 71・棚卸59・`main` `7cbe977fa` 基準・その前は 2026-12-19 更新 70＝棚卸58・`f4274d0dd`）: 完了 **468**（`completed/` 直下の実測エントリ数） / **spec.json 有りの active = 0** / **brief-only = 140**（`.kiro/specs/` 直下の実測。`roadmap.md` の spec 台帳の 140 本と一致）。open PR 0 本。M1 は 2026-09-11、M2 は 2026-10-02 に完成宣言済み（PR#210）。**公開済みは `v0.0.2`（10-06）・`v0.0.3`（10-18）・`v0.1.0`（11-04・PR#421）・`v0.2.0`（12-09）・`v0.2.1`（12-10）・`v0.3.0`（12-12）**。**着手の大枠は「版の段」**（今の版は v0.4.0＝最低限のアニメーション・windows-reactor を前提にする・残り 3 本＝C45・C46 の 2 ウェーブと C47 の `/release 0.4.0` の見込み）。**1 ウェーブは最大 6 本。今の版の先頭を先に取り、開発者が解くまで 1 席を windows-reactor の列〔版の行に入れずいつも割り込み〕に充て（メモリリークの調べは、在るなら原則として `/release` の直前のウェーブに 1 本だけ）、残りの席には今の版の着地とリリースを遅らせない spec を、次の版 → その次の版 → … → 版に縛らない列 → 「いつか」の順に割り込みとして入れ、1 ウェーブをなるべく 6 本にする**（2026-12-07 開発者・2026-12-09 改め・判定の正本は `/kiro-next` のスキルの「Version gate」）。**同じ版の中の並びは 4 区分＝A 開発者が起票を頼んだもの ＞ B バグ ＞ C ukadoc の拾い残し・バグでない持ち越し ＞ D 夢・据え置き・保留**（2026-10-07 開発者指示・並べ方の手順の正本は `/kiro-next` のスキル）。棚卸59のウェーブ C45＝✅ `balloon-append-tags`・✅ `window-snap-other-windows`＋windows-reactor の `readme-viewer`・`reactor-cycle-first-open`＋割り込みの `element-transform-draw`（v0.4.5）・`freeshell-install`（v0.5.0）（6 本・全部 Opus）。

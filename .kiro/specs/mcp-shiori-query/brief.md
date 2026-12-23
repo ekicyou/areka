@@ -121,10 +121,14 @@ areka 独自のツール 1 本（仮名 `query_shiori`）。**SSTP NOTIFY と同
 
 - 同じプロセスの SHIORI の道（`areka-ghost` の `shiori_inproc`）は消えた。要求への付加と応答からの取り出しの経路は `areka-shiori-client` の `request_of`／`build_request` と応答の読み（`map_get_reply`）の 1 つだけ。本文の「in-proc の経路の両方」は当たらない。
 
-## 2026-12-08 棚卸52の再測定（main 899249f7）
-- **前提の変化**: `mcp-user-response` が 3 本目の独自のツールを足し、手順の表（`doc/ssp-mcp/areka-tools.md` 490 行の ⑹・183 行目〜）がこの spec を名指しで載せている＝その重なりは消えた。SHIORI の道は分けられ、`shiori3.rs` 386 行・`client.rs` 411 行になった（`client.rs` を先に分けるタスクは要らない）。`shiori4.rs` は `shiori3::push_header_lines` を使うので、要求への付加は 1 か所で 2 つの版に効く。応答の側は今もヘッダを運ばない（`shiori3.rs` 183 行目の `ParsedResponse`）。外から GET で送る口は `KanadeMsg::SstpNotify`（`msg.rs` 336 行目）→ `schedule/sstp.rs`（332）→ `schedule/events.rs` の `sstp_notify`（864 行目）。
-- **触るファイル**: 新規＝`crates/areka-mcp/src/tools/<ツール>.rs`・`crates/areka/src/mcp/<ツール>.rs` と兄弟のテスト／手順の表のとおり `crates/areka-mcp/src/tools/mod.rs`（261）・`handler.rs`（180）・`tools_own_tests.rs`（49）・`tools_own_socket_tests.rs`（441）・`crates/areka/src/mcp/mod.rs`（180）・`areka-tools.md`／運ぶ道＝`crates/areka-shiori-client/src/{request_headers.rs 73, shiori3.rs 386, client.rs 411}`・kanade の `msg.rs`（675）・`actor.rs`（888）・`shiori/real.rs`（572）・`sstp.rs`（56）・`schedule/sstp.rs`（332）・`schedule/types.rs`（431）・`sstp_notify` に欄を足すなら `schedule/events.rs`（986＝上限の近く・`schedule/sstp.rs` の中で組む形を推す）／台帳 `shiori.toml` の `X-SSTP-PassThru` の行。`windows` クレートを使うファイルは無い。
-- **規模**: 9〜13 タスク（`client.rs` の分けが要らなくなった分を引いた）。
-- **先に要るもの**: 働きの上では無い（先頭）。**`idle-talk-growth` と触るファイルが重なる**＝SHIORI のトークの道の直しの候補の `areka-shiori-client` と kanade の `shiori/real.rs`・`actor.rs`。v0.2.0 の間の割り込みには入れず、`windows-rs-migration` の後に回す。ほかに同じウェーブに置けない相手: `areka-tools.md` を触る `script-impact-tiers`・`range-choice-tag`、kanade の `msg.rs` を触る spec（`shell-tooltip` ほか）、`schedule/events.rs` を触る spec（`balloon-communicatebox`・`inputbox-user-input`・`dressup-change-events` ほか）。実機の確かめは `X-MCP-PassThru-*` に答える検体のゴーストが要る（emo2 の写しで作れる見込み）。静かな机は要らない。
-- **優先度の区分**: A のまま（開発者の「SHIORI への情報要求が無い」の問いから起票・ヘッダの名前も開発者の裁定）。**要件定義のモデル**: Opus のまま（要求の側は `request_headers.rs` の入れ物に欄を足すだけ、応答の側も同じ形を写す・返事は `later` の今の道）。**分割の案**: 無し。
-- **見つけた穴・古くなった記述**: 本文 Approach の「in-proc の経路の両方」は当たらない（上の申し送り）。本文の Adjacent の「`script-security-level` と同じウェーブに置かない」は古い（着地済み）。
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+
+- 前提の変化: `idle-talk-growth`・`windows-rs-migration` は着地した＝前の節の「`windows-rs-migration` の後に回す」は済んでいる。今すぐ着手できる。
+- 前提の変化: Constraints の「SSTP NOTIFY が SHIORI へ `GET` で届くことは推定・SSP の実測か原文で確かめる」は、`mcp-kanade-tools` が同じ扱い（`KanadeMsg::SstpNotify` → `schedule/sstp.rs` → `events.rs` の `sstp_notify` が GET 1 回）で決めて作った。この spec は同じ道に乗るので、**SSP で測り残した物は無い**（`X-MCP-PassThru-*` は areka が決める名前で、SSP に比べる相手が無い）。
+- 触るファイル: 新規＝`crates/areka-mcp/src/tools/<ツール>.rs`・`crates/areka/src/mcp/<ツール>.rs` と兄弟のテスト／登録＝`crates/areka-mcp/src/tools/mod.rs`（261）・`handler.rs`（180）・`tools_own_tests.rs`・`tools_own_socket_tests.rs`・`crates/areka/src/mcp/mod.rs`（203）・`doc/ssp-mcp/areka-tools.md`（507・⑹ が手順の表）／運ぶ道＝`crates/areka-shiori-client/src/{request_headers.rs 73, shiori3.rs 386, client.rs 491}`・kanade の `msg.rs`（740）・`shiori/real.rs`（670）・`sstp.rs`（56）・`schedule/{sstp.rs 333, types.rs 481}`／台帳 `shiori.toml` の `X-SSTP-PassThru` の行。kanade の `actor.rs`（988）と `schedule/events.rs`（1,000 行ちょうど）には足せない＝要求は `schedule/sstp.rs` の中で組む。
+- 引き継ぎ: 要求への付加は 1 か所で SHIORI/3.0 と 4 の両方に効く。応答の側は今もヘッダを運ばない（`shiori3.rs` の `ParsedResponse`）。SHIORI/2.x のゴーストへ付けるかは要件で決める。
+- 規模: 9〜13 タスク。分割なし。
+- 先に要るもの: 無し。`parallel-visual-script` とは kanade の `msg.rs`・`schedule/{sstp,types}.rs` を分け合うだけ。`areka-tools.md` を触る `script-impact-tiers`・`check-script-arg-checks`・`range-choice-tag` とは同じウェーブに置かない。
+- 優先度の区分: A。要件定義のモデル: Opus。
+- 要件で確かめるもの（文書だけで足りる）: YAYA・里々・蒼空・湊・華和梨・pasta が、任意の名前の要求ヘッダを読み、応答ヘッダを返せるか。実機の確かめには、答える検体のゴーストを作る。
+- 古くなった記述: 本文 Approach の「in-proc の経路の両方」と、Adjacent の `mcp-kanade-tools`・`script-security-level`・`property-query-channels`（どれも着地済み）。

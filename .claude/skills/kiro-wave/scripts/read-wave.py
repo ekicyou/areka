@@ -10,12 +10,14 @@ Prints "date <YYYY-MM-DD>" for the wave, then one line per spec: "<model> <name>
 (model is Fable or Opus, name as the block writes it).
 When the block is the release form ("/release <X.Y.Z>" and no /kiro-start), prints
 "release <X.Y.Z>" instead of the spec lines.
+A "scope docs" line follows the date when the wave's caption says 文書だけ (documents only).
 Warnings go to stderr as "WARN ...". Exit 1 when no wave can be found.
 The wave is the first fenced block of the "## ウェーブ編成（…）" section.
 A spec is Fable when the block lists it under Fable OR the spec ledger's
 "Fable" column says ○ — the stricter of the two wins.
 With --models, prints "<Fable|Opus|unknown> <name>" per named spec, looked up in
-the spec ledger (header "spec…" … "Fable").
+the spec ledger (header "spec…" … "Fable"), with " docs" after the name when a
+documents-only block of the wave section (outlined waves included) lists it.
 Names are compared without the old areka-P0- prefix (unstarted specs dropped it on
 2026-10-23; completed and in-flight ones keep it, and the ledger omits it).
 """
@@ -25,6 +27,7 @@ import sys
 WAVES = "## ウェーブ編成（"
 FENCE = "```"
 PREFIX = "areka-P0-"
+DOCS = "文書だけ"
 
 
 def key(name):
@@ -51,6 +54,26 @@ def read_models(text):
         if m and kind and models.get(key(m.group(1))) != "Fable":
             models[key(m.group(1))] = kind
     return models
+
+
+def docs_only(text):
+    """Specs listed in a start-command block of the wave section whose caption (the
+    block's first line) says 文書だけ, the outlined waves included."""
+    lines = text.splitlines()
+    start = next((i for i, l in enumerate(lines) if l.startswith(WAVES)), len(lines))
+    names, caption, inside = set(), None, False
+    for l in lines[start + 1:]:
+        s = l.strip()
+        if s.startswith(FENCE):
+            inside, caption = not inside, None
+        elif not inside:
+            if l.startswith("## "):
+                break
+        elif caption is None:
+            caption = s
+        elif DOCS in caption and s.startswith("/kiro-start "):
+            names.add(key(s.split()[1]))
+    return names
 
 
 def read_wave(text):
@@ -154,6 +177,9 @@ def self_test():
     assert len(warns) == 2 and warns[0].startswith("/kiro-design e-spec") and warns[1].startswith("c-spec"), warns
     rel = SAMPLE_RELEASE
     assert read_wave(rel)[1:] == ([], [], "0.1.0"), read_wave(rel)
+    assert docs_only(SAMPLE) == set(), docs_only(SAMPLE)
+    outlined = SAMPLE.replace("Wave C2（見込み）1本（v0.1.0 1本）", "Wave 仕様2（見込み）1本（文書だけ）")
+    assert docs_only(outlined) == {"z-spec"}, docs_only(outlined)
     models = read_models(SAMPLE)
     assert models == {"a-spec": "Opus", "b-spec": "Fable", "c-spec": "Fable"}, models
     for bad in ("# none\n", "## ウェーブ編成（2026-01-02）\nno block\n", "## ウェーブ編成（x）\n```\n/kiro-start a\n```\n",
@@ -173,18 +199,22 @@ def main():
         self_test()
         return 0
     if "--models" in sys.argv:
-        models = read_models(sys.stdin.buffer.read().decode("utf-8"))
+        text = sys.stdin.buffer.read().decode("utf-8")
+        models, docs = read_models(text), docs_only(text)
         for name in sys.argv[sys.argv.index("--models") + 1:]:
-            print(f"{models.get(key(name), 'unknown')} {name}")
+            print(f"{models.get(key(name), 'unknown')} {name}{' docs' if key(name) in docs else ''}")
         return 0
     try:
-        date, specs, warns, release = read_wave(sys.stdin.buffer.read().decode("utf-8"))
+        text = sys.stdin.buffer.read().decode("utf-8")
+        date, specs, warns, release = read_wave(text)
     except ValueError as e:
         print(f"FAIL {e}", file=sys.stderr)
         return 1
     for w in warns:
         print(f"WARN {w}", file=sys.stderr)
     print(f"date {date}")
+    if specs and all(key(n) in docs_only(text) for _, n in specs):
+        print("scope docs")
     if release:
         print(f"release {release}")
     for model, name in specs:

@@ -156,6 +156,7 @@ pub static KEY_TABLE: &[KeyRow] = &[
     file("areka.animated_image.max_frames"),
     file("areka.animated_image.max_pixels"),
     file("areka.animated_image.max_total_pixels"),
+    file_default("areka.log.keepdays", "7"),
     fast("currentghost.scope(*).scaling"),
     fast("currentghost.balloon.scope(*).scaling"),
     fast("currentghost.scope(*).currentmonitor.dpi"),

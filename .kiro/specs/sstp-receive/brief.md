@@ -97,3 +97,13 @@
 ## 申し送り（other-ghost-talk より）
 
 - 外から SSTP で届いた台本を喋ったとき、`OnOtherGhostTalk` の Reference2 に `remote`（と送り手の印）を付ける。`other-ghost-talk` は印の入れ物 `SpokenKinds`（`crates/areka-talk/src/spoken.rs`）を作り、今は `sstp-send,owned`（MCP の `sakurascript`）だけを立てている。印を足す場所と書き方は `.kiro/specs/completed/other-ghost-talk/design.md` の「Revalidation Triggers」と要件 6.6 を見る。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+
+- 前提の変化（正典）: メソッドごとの節（SEND・NOTIFY・COMMUNICATE・EXECUTE・GIVE・INSTALL）・keep-alive・SSTP over HTTP・Direct SSTP は、今は ukadoc の MCP で引ける（`SSTP/1.x` で検索）。Current State の「引けるのは 2 節だけ」は古い。
+- 正典で足りなかった分: SEND と NOTIFY は同じ処理で、どちらも `Event`＋`Script`（SHIORI が台本を返さなければ `Script` を流す）を受ける。`IfGhost` の振り分け・`Entry`・`Option: notify`・`Ghost`・`Sender: First`・`Sender` と `User-Agent` が両方無ければ 400・応答に流した `Script` と SHIORI のヘッダを載せる・`Connection: keep-alive`（SSP 2.9.03）。どこまでを ① に入れるかを要件で決める。
+- 前提の変化（areka）: 2 体以上を同時に動かせる（`multi-ghost-runtime` は着地）。Scope の「今は 1 体なので」と議題 ⑶ の「今は 1 体＝そのゴースト」は古い。宛先は MCP の `ghost_name` の解き方（`crates/areka/src/mcp/resolve.rs`）が手本になる。待ちの列は在る（上の申し送りのとおり）。
+- 触るファイル: `crates/areka-mcp/src/server.rs`・新しい SSTP の読み手・`crates/areka-kanade/src/{sstp.rs, schedule/sstp.rs（333）, request_origin.rs, msg.rs（740）, actor_sstp.rs}`・`schedule/events.rs`（ちょうど 1,000 行。`OnSSTPBreak` の行を足す前に減らす）・台帳 2 冊。
+- 規模: ① は 16〜20 タスク（`IfGhost`・`Event`＋`Script`・keep-alive の分だけ増えた）。② `sstp-receive-methods` は 10〜13。分け方は Scope の In と Out に書いてあるので、① の要件の段で決めて ② を起票すれば足りる。
+- 先に要るもの: `mcp-shiori-query`（`X-…-PassThru-*` を SHIORI へ運び、応答から取り出す入れ物。頭の文字列だけを経路で替える約束）。`balloon-markers` は後でもよい（先に着地した側が口を置く）。
+- 優先度の区分: C。要件定義のモデル: Opus（待ちの列が在るので Fable の条件は消えた）。

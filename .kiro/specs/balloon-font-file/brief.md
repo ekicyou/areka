@@ -69,13 +69,13 @@
 - 台本の付帯情報は `areka_talk::TalkMeta`（`runner: TalkRunner { name, place: Option<GhostPlace { master, root }> }`・`sender: TalkSender`）。受け手は `BootCueSink::begin_talk(talk_id, origin, &TalkMeta)` でトークごとに受け取り、そのトークの最初の合図より前に届く。`GhostSlot` を引かずにこれを覚えて使う（作りの例は `crates/areka-session/src/readme/readme_cue.rs` の `ReadmeCueSink`）。
 - 相対パスは `areka_sakura::talk_path::resolve(place, written, SearchOrder)`（在る無しを差し替えてテストするなら `resolve_in`）（`areka_ghost::sink` からも再公開）で解く。`SearchOrder::MasterOnly` は ghost/master だけ、`MasterThenRoot` は ghost/master の次にゴーストの最上位を探す。解けないときは `Unresolved::{Empty, NoPlace, NotFound { last_tried }}`（`reason()` が `empty_path`・`no_place`・`not_found`）で、ログに残してから断る。どちらの探し方を使うかはこの spec の要件の段で決める。
 
-## 2026-12-03 棚卸㊼の再測定（main `75c968c7`）
-- **前提の変化**: ✅ `compose-f16-precision`（#532）が `actor.rs`・`actor_box.rs`・`actor_present.rs`・`viewbox_draw_render.rs`・`lib.rs` と `areka-runtime` の `assets.rs`・`shell_box_assets.rs` を触った（ゴーストごとの合成の色空間）。この spec が使う所の中身は変わらず、行だけ動いた: 読み飛ばし `draw_catalog.rs` 49 行目の `FONT_FILE_EXTENSIONS`・箱の探し場所の欄 `actor.rs` 277 行目の `box_font_dirs`（読み口 `actor_box.rs` 141 行目・本番の読み手は今も 0）・書式を作る所 `draw.rs` の `create_text_format` 342・`try_create_format` 370・`draw_metrics.rs` の `bound_face`・`viewbox_draw_render.rs` の `ensure_format` 463 行目・探し場所の順 `shell_box_assets.rs` 124 行目の `box_font_search_dirs`（呼び手 `assets.rs` 412 行目）。
-- **触るファイル**: `crates/areka-emo-text/src/` の `draw_catalog.rs`（370）・`draw.rs`（481）・`draw_metrics.rs`（577）・`viewbox_draw_render.rs`（627）・`viewbox_draw_decoration.rs`・`actor_decoration.rs`（319）・`actor.rs`（840）・`actor_box.rs`（536）、読み込みの新しいファイルと `lib.rs` の一覧（emo-text の 1 本だけの席）、`crates/areka-runtime/src/{shell_box_assets.rs 149, assets.rs 613}`、試験用フォントの検体とライセンス文、台帳 `ledger/{assets,sakura-script}.toml`、`doc/COMPAT_ARCHITECTURE.md` §8。依存の追加は無い見込み（`windows` crate の機能の範囲）。
-- **規模**: 9〜12 のまま。
-- **先に要るもの**: 働きの依存は無い。同じウェーブに置けない相手は `instant-to-interrupt-ticks`（`actor.rs`）・`range-choice-tag`・`text-typesetting`・`talk-fast-forward`（`actor.rs`・`lib.rs` の席）・`text-ruby`（`draw_catalog.rs`・`draw_metrics.rs`）・`windows-rs-migration`（DirectWrite の呼び出し）。読み込みの本体は DirectWrite のフォントセットの呼び出しで、v0.2.0 の最後の `emo-text-windows-text`（未起票）が emo-text の DirectWrite の使い方を替える＝v0.2.0 の間は挟まない（棚卸㊻のまま）。
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+- **前提の変化**: `windows-rs-migration` が着地し、emo-text は `windows` クレートを使わない。Windows の名前は `crates/areka-emo-text/src/bindings.rs`（生成物）から使う。フォントセットの名前（`IDWriteFactory3` 以降・`IDWriteFontSetBuilder` など）は束縛の指示書 `crates/tool-bindings/src/areka-emo-text.txt` に無いので、指示書へ足して作り直す。クレートの依存は足さない見込み。
+- **古くなった待ち**: 「v0.2.0 の間は挟まない」「`emo-text-windows-text` が DirectWrite の使い方を替える」は終わった話で、もう待たない。
+- **使う所**: 読み飛ばし `draw_catalog.rs` の `FONT_FILE_EXTENSIONS`・書式を作る `draw.rs` の `create_text_format`（350）と `try_create_format`（387）・`draw_metrics.rs` の `bound_face`・`viewbox_draw_render.rs` の `ensure_format`（547）。箱の探し場所の欄 `box_font_dirs`（読み口 `actor_box.rs` 142 行・本番の読み手は 0）と、その順 `shell_box_assets.rs` の `box_font_search_dirs`（呼び手 `assets.rs` 428 行）は在る。
+- **触るファイル**: emo-text の `draw_catalog.rs`（382）・`draw.rs`（518）・`draw_metrics.rs`（735）・`viewbox_draw_render.rs`（756）・`viewbox_draw_decoration.rs`（397）・`actor_decoration.rs`（360）・`actor.rs`（888）・`actor_box.rs`（582）、読み込みの新しいファイルと `lib.rs` の一覧、束縛の指示書と `bindings.rs`、`crates/areka-runtime/src/{shell_box_assets.rs, assets.rs 702}`、試験用フォントとライセンス文、台帳 `ledger/{assets,sakura-script}.toml`、`doc/COMPAT_ARCHITECTURE.md` §8。
+- **規模**: 9〜12。切らない。
+- **先に要るもの**: 働きの上では無し。`text-typesetting`・`text-ruby` とは `draw.rs`・`draw_metrics.rs`・`viewbox_draw_render.rs` が重なる。
+- **優先度の区分**: A。**要件定義のモデル**: Opus。
 - **議題**（持ち越し）: ⑴ ファイルのフォント集を毎回組むか、ランタイムに 1 つ持って共有するか ⑵ 試験用フォントのライセンスの置き場所 ⑶ 探し場所を `build_actor_render` の引数で渡すか、`ResolvedBalloonText` に載せるか。基準のフォルダは上の申し送りの `TalkMeta` と `talk_path::resolve` に乗る。
-- **優先度の区分**: A のまま。
-- **要件定義のモデル**: Opus のまま（正典の文言ははっきりしていて、分かれ目は作りの話だけ）。
-- **分割の案**: 切らない。
-- **見つけた穴・古くなった記述**: 本文 Constraints の「`draw.rs` 761 行」は今 481 行。
+- **古くなった記述**: 本文 Approach の「`windows` crate の機能フラグの範囲」、Constraints の「`draw.rs` 761 行」（今は 518）。

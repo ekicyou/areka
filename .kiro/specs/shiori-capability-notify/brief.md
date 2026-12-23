@@ -65,3 +65,12 @@ main `436b5074` で確かめた。
 1. 起動のどの時点で送るか。正典は「SHIORI実行の初期」。SSP で、起動の知らせ（`OnBoot` など）と `basewareversion` との前後を測る。
 2. 一覧に、拡張でない見出し（`ID`・`Reference` など）を含めるか。SSP が実際に並べる中身を測って合わせる。
 3. ゴーストの切り替えと読み直しのときにも送るか。SSP に合わせる。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+
+- 前提の変化（SSP の記録が既に在る）: 「要件の段で決めること」の 1 と 3 は、完了 spec の測りで読める。SSP の並びは `OnInitialize` → `ownerghostname` → `basewareversion` → `capability` → `otherghostname` → … → `OnBoot`（`completed/ghost-call/research.md` の「起動の順」）。`\![reload,ghost]`・`\![reload,shiori]` でも同じ並びで送る（`completed/areka-P0-mcp-reload/research.md` の 10.2）。
+- areka との差: areka は `basewareversion` を `OnBoot` の返事の後に送る（`crates/areka-kanade/src/schedule/boot.rs`）。`capability` を SSP と同じく起動の台詞の前に置くか、`basewareversion` の隣に置くかを要件で決める。
+- まだ測っていないもの: 議題 2（一覧に `ID`・`Reference` など拡張でない見出しを含めるか）。一覧の中身だけの違いなので、実装の最初のタスクで SSP の要求を見て決めてよい。
+- 触るファイル: `crates/areka-shiori-client/src/shiori3.rs` のそばの一覧・`schedule/boot.rs`（364）と新しいファイル・`schedule/events.rs`。
+- 古くなった記述: `schedule/events.rs` は 986 行でなく、ちょうど 1,000 行。許す名前の 1 行も足せないので、先に減らす（`minute-hour-events` が先ならその後）。
+- 規模: 3〜5 タスク。先に要るもの: なし（ファイルの順だけ）。優先度の区分: C。要件定義のモデル: Opus。

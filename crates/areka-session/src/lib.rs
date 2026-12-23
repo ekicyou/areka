@@ -58,6 +58,9 @@ pub mod readonly;
 /// ログの履歴。
 pub mod log_history;
 
+/// ログのファイル。
+pub mod log_file;
+
 /// ゴーストの説明書。
 pub mod readme;
 

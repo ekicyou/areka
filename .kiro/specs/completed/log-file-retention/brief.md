@@ -92,7 +92,7 @@ areka のログはどこにも残らない。リリース版は画面なし（`w
 - 触るファイル: `crates/areka-session/src/log_history.rs`（765）と書く層・消す関数の新しいファイル・`lib.rs`・`alert.rs`（覚える鍵の語の表に 1 行）・`crates/areka/src/main.rs`（716）・`crates/areka-sylphya/src/{keytable.rs 271, persist/mod.rs 375}`・`crates/areka/src/mcp/set_property.rs`（330）・画面も足すなら `crates/areka/src/settings/{mod.rs 518, model.rs 225}` と新しいファイル・兄弟のテスト・`doc/ssp-mcp/areka-tools.md`・`doc/settings-map.md`・`dist/README.txt`・`.kiro/steering/logging.md`。依存の足し外しは無い。
 - 規模: 6〜10 タスク。画面の項目を足すと 8〜12。分割の案: なし。先に要るもの: 無し。v0.4.0 の残り 4 本とは重なり 0。
 - 同じウェーブに置かない相手: `double-boot-guard`・`msix-app-identity`（`main.rs`）・`audit-app-leftovers`（`log_history.rs`）。`freeshell-install` とは、あちらが記憶の鍵を足すと `keytable.rs`・`persist/mod.rs`・`alert.rs` で重なる。`master-folder-resolve` とは、あちらが `alert.rs` の文言を触らなければ 0。
-- `dist/README.txt` の行は 2026-12-24 より前に着地させる。間に合わなければ行を書かず、中身を `user-manual-book` へ渡す。
+- 利用者向けの説明は、着地の日によらずこの spec の中で書き上げる。書く場所は、着地するときの `main` にある説明の正本に合わせる（要件 9.5・9.6）。
 - 優先度の区分: A（開発者の頼み）。要件定義のモデル: Opus（層の積みと App の層の鍵のどちらも先例が在る）。
 - 見つけた穴: 起動の順は、ログを据える → 起動の引数を読む → 読み取りだけかを決める → 置き場を決める、のまま。途中で早く戻る道（起動の失敗の告知など）でも、控えた行を捨てずにファイルへ出すかを要件で決める。
 

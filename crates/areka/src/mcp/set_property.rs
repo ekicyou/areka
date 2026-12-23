@@ -17,10 +17,12 @@ use bevy_ecs::world::World;
 
 use areka_runtime::scaling_write::{seat_scaling_sender, write_scaling};
 
+use crate::settings::log_keep;
 use crate::write_queue::{Job, push};
 
 use super::get_property::UNAVAILABLE;
 use super::resolve::{self, ActiveGhost, listed_value};
+use super::set_property_log_keep::{check as check_days, is_log_keep};
 use super::set_property_scaling::{check_and_log, scaling_key};
 
 const FAILED: &str = "failed to write the property";
@@ -210,21 +212,43 @@ fn handle_with_env(
         let seat = ghost.seat;
         let seat_tx = seat_scaling_sender(world, seat);
         let window = crate::settings::change_sender(world);
-        let (tx, rx) = mpsc::channel();
-        let job: Job = Box::new(move || {
+        push_write(world, ghost, reply, layer, property_name, move || {
             let outcome = write_scaling(&kvs, &seat_tx, change);
             if let (WriteOutcome::Written, Some(window)) = (&outcome, &window) {
                 let _ = window.send(crate::settings::written_outside(seat, change));
             }
-            let _ = tx.send(outcome);
+            outcome
         });
-        if push(world, job).is_err() {
+        return;
+    }
+    if is_log_keep(&property_name) {
+        let label = listed_value(ghost);
+        let days = match check_days(layer, &value, &label, &property_name) {
+            Ok(days) => days,
+            Err(refused) => {
+                reply.send(refused);
+                return;
+            }
+        };
+        let Some(memory) = log_keep::writer_kvs(world) else {
+            tracing::warn!(
+                event = "mcp_set_property_log_keep_unavailable",
+                ghost = label.as_str(),
+                property_name,
+                value = days,
+                "[mcp] set_property: App の範囲の記憶の書き手の席が無いので書かなかった"
+            );
             reply.send(outcome::ng(FAILED));
             return;
-        }
-        let ghost = ghost.clone();
-        super::later(world, reply, move |w| {
-            peek(w, &ghost, &rx, layer, &property_name)
+        };
+        let seat = ghost.seat;
+        let window = crate::settings::change_sender(world);
+        push_write(world, ghost, reply, layer, property_name, move || {
+            let outcome = log_keep::write(&memory, days);
+            if let (WriteOutcome::Written, Some(window)) = (&outcome, &window) {
+                let _ = window.send(log_keep::written_outside(seat, days));
+            }
+            outcome
         });
         return;
     }
@@ -258,10 +282,24 @@ fn handle_with_env(
         });
         return;
     }
-    let (tx, rx) = mpsc::channel();
     let name = property_name.clone();
+    push_write(world, ghost, reply, layer, property_name, move || {
+        kvs.set(scope, &name, &value)
+    });
+}
+
+/// 書きを列へ積み、結果を後から 1 回答える。
+fn push_write(
+    world: &mut World,
+    ghost: &ActiveGhost,
+    reply: ReplyTo,
+    layer: Layer,
+    property_name: String,
+    write: impl FnOnce() -> WriteOutcome + Send + 'static,
+) {
+    let (tx, rx) = mpsc::channel();
     let job: Job = Box::new(move || {
-        let _ = tx.send(kvs.set(scope, &name, &value));
+        let _ = tx.send(write());
     });
     if push(world, job).is_err() {
         reply.send(outcome::ng(FAILED));
@@ -324,6 +362,10 @@ mod set_property_tests;
 #[cfg(test)]
 #[path = "set_property_alias_tests.rs"]
 mod set_property_alias_tests;
+
+#[cfg(test)]
+#[path = "set_property_log_keep_tests.rs"]
+mod set_property_log_keep_tests;
 
 #[cfg(test)]
 #[path = "set_property_scaling_tests.rs"]

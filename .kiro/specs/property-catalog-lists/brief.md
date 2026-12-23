@@ -75,66 +75,26 @@ SSP プロパティ木の過半は `currentghost` の外にある——`system.*
 
 > **📌 2026-09-17 `areka-P0-sylphya-set-ledger` が **完了**（PR#151・`.kiro/specs/completed/areka-P0-sylphya-set-ledger/`）**——サウンドプロパティ名 18 葉（2.8.72 の 10 葉＋2.8.73 の `meta.` 8 葉）は `dotted.rs` の記録用の表 `SOUND_PROP_NAMES`（書き込みの仕分けは読まない・各要素に正典 URL）として登記済みで、その表の持ち主は `sylphya-set-ledger`（`doc/COMPAT_ARCHITECTURE.md` §8 の【所有の相互参照】行）。SET 有効の 3 葉 `pause`／`playing`／`position` は `SET_EFFECTIVE` へ末尾形で登記済み。本 spec に残るのは `currentghost.sound.*` の**値の導出**（音再生基盤の解禁ゲート下）で、In の「サウンド語彙族の登記」は済み。調査台帳のサウンド 18 行の宛先は本 spec のまま。アンカーのずれ: `dotted.rs:106-109` → `pub const EXT_EVENT_GET`／`EXT_EVENT_SET` の定義行（`.ext.*` の運搬は `property-ipc-transport`）。
 
-
----
-
-## 2026-10-02 棚卸⑳の再測定（main `03e8d7d6`・α 完成宣言の後）
-
-- 優先度 低〜中。**そのままでは 20 タスクを超える**＝要件の段で ⒜ `system.*`（時計・モニタ・OS の値）と ⒝ 一覧（`ghostlist`・`balloonlist`）に切る。
-- **崩れた前提**: 「一覧の列挙は M2 の基盤でまだ無い」は誤りになった＝`areka_ghost::catalog::{list_ghosts, list_balloons, list_shells}` が在る。`ghostlist`・`balloonlist` は今日出せる。`activeghostlist` は 1 体だけなので今のゴーストそのもの。音・履歴・利用率・プラグインは登記だけのまま。網羅台帳で本 spec が持つ行は 120（最多）。
-
-
----
-
-## 2026-10-04 棚卸㉑の再測定（main `634032f6`・C2 の着地の後）
-
-- 規模: 網羅台帳 `property.toml` で本 spec が持ち主の行は 120（最多）。全部では 25 を大きく超える＝**切る**。案: ⒜ `system.*`（時計・モニタ・カーソル・OS／メモリ／CPU／電源／ディスク・テーマ・ドラッグの様子）と Win32 の採り口（偽の値を差せる形）＝M〜L（14〜18）／⒝ 一覧（`ghostlist`・`balloonlist`・`activeghostlist`＝今出せる）と、基盤待ちの枝（`headlinelist`・`pluginlist`・`history`・`rateofuselist`・`currentghost.sound.*`・`.ext.*`）の語彙と縮退の登記＝M（10〜14）。順はどちらからでもよいが、⒜ の時計が「動く値の口」を要するので、`currentghost-property-tree` の ⒜ の後に置くのが素直。**brief は今分けてよい**（20 を大きく超え、⒜ と ⒝ は値の源が別）。
-- 前提の状態: 読む道（`property-query-channels`・`mcp-get-property`）はまだ。出すことと決定論のテストは単独でできる。
-- 崩れた前提／古くなった位置:
-  - 一覧の源は在る: `crates/areka-ghost/src/catalog.rs` の `list_ghosts`・`list_balloons`・`list_shells`（前回どおり）。`activeghostlist` は 1 体だけ＝今のゴースト。
-  - モニタの値は `crates/wintf/src/ecs/window/monitor.rs` の `Monitor`（`bounds`・`work_area`・`dpi`・`is_primary`）。`bpp` だけ源が無い（前回どおり）。
-  - **動く値を出す口が sylphya に無い**（`SylphyaPublisher` は静的・SHIORI 照会・永続の 3 つだけ・`BackingLayer::SystemEnv` は縮退のまま）。時計（毎秒変わる）・カーソルの位置・メモリは「読む時に問い合わせる」口でないと出し直しが追いつかない＝`currentghost-property-tree` の議題と同じ口。
-  - サウンドの 18 葉は `dotted.rs` の `SOUND_PROP_NAMES` に登記済み（`sylphya-set-ledger`）。本 spec に残るのは値の導出だけ（前回どおり）。
-- 触るファイル（並走の照合用）:
-  - `crates/areka-sylphya/src/{actor.rs, vocab/dotted.rs, key.rs}`
-  - 新規 Win32 の採り口（例 `crates/areka/src/property/system_env.rs`）・`crates/wintf/src/ecs/window/monitor.rs`（読むだけ）
-  - `crates/areka-ghost/src/catalog.rs`（読むだけ）・`crates/areka-ghost/src/sylphya_wiring.rs`
-  - `crates/areka/src/emo2_boot/mod.rs`（883）
-  - `doc/ukadoc-coverage/ledger/property.toml`・`doc/COMPAT_ARCHITECTURE.md` §8
-- 議題（答えで作業が変わるものだけ）: 動く値の出し方（`currentghost-property-tree` と一度で決める）。brief を今分けるか（上の案）。
-- 見つけた穴: なし。並走の照合: `currentghost-property-tree` とは sylphya の口・`dotted.rs`・`emo2_boot/mod.rs` を分け合う＝直列（前回どおり）。`.ext.*` の運搬は `property-ipc-transport` と発火条件を分け合う。
-
 ## 2026-10-04 棚卸㉑で切った後の範囲
 
 - 残した範囲: ⒝ 一覧の枝＝`ghostlist`・`balloonlist`・`activeghostlist` の値の導出（`areka_ghost::catalog` から）と、基盤待ちの枝（`headlinelist`・`pluginlist`・`history`・`rateofuselist`・`currentghost.sound.*`・`.ext.*` の発火条件）の完全な語彙と縮退の登記。
 - 規模: M（10〜14 タスク）。
 - 移した先: `system.*` と Win32 の採り口は新しい spec `system-property-values` へ（前提は `currentghost-property-tree` の動く値の口）。網羅台帳の `system.*` の行の持ち主は向こうが着地するときに直す。
 
-## 2026-10-05 棚卸㉒の再測定（main `f26aa1c1`・C3 の着地の後）
-
-- 規模: M（10〜14）のまま。切る: なし（一度切り出した spec）。
-- 前提の状態: roadmap の並びでは `currentghost-property-tree` の後（同じ sylphya の口と `emo2_boot/mod.rs`）。読む道は `mcp-get-property`（✅ 10-04）でできた。
-- 崩れた前提／古くなった位置: なし。一覧の源 `crates/areka-ghost/src/catalog.rs`（377）の `list_ghosts`・`list_shells`・`list_all_shells`・`list_balloons` は同じ名前で在る。網羅台帳 `property.toml` で本 spec が持ち主の行は今も 120（うち `system.*` の行は `system-property-values` が着地するときに移す）。`dotted.rs` の `EXT_EVENT_GET`／`EXT_EVENT_SET` の定義行は説明文の「M2」→「α 後」の言い換えだけ。
-- 触るファイル: `crates/areka-sylphya/src/{actor.rs, vocab/dotted.rs, key.rs}`・`crates/areka-ghost/src/{catalog.rs（読むだけ）, sylphya_wiring.rs}`・`crates/areka/src/emo2_boot/mod.rs`（883）・`doc/ukadoc-coverage/ledger/property.toml`・`doc/COMPAT_ARCHITECTURE.md` §8。
-- 議題（答えで作業が変わるものだけ）: なし（動く値の出し方は `currentghost-property-tree` が決める）。
-- 見つけた穴: なし。並走の照合: `property-name-case-fold` が括弧の中の名前（`ghostlist(名前)`）を畳む範囲を決めると、本 spec の名前での引き当てに効く＝向こうが先なら、その裁定に従う。
-
-## 2026-10-10 棚卸㉓の再測定（main `ee3af616`・C4 の着地の後）
-
-- **前提の変化**:
-  - 順は前回のまま（`currentghost-property-tree` の後）。sylphya は C4 で変更 0。
-  - 一覧の源 `crates/areka-ghost/src/catalog.rs` は `ghost-standard-balloon`（✅ 10-07）で 377 → 414 行になった（ゴーストの descript のバルーンの指定を読む `standard_balloon_keys` が増えた）。`list_ghosts`・`list_shells`・`list_all_shells`・`list_balloons` は同じ名前・同じ形で在る。
-  - **源の側に未完了の spec ができた**: `baseware-root-list`（10-05 起票・その他）は、ゴーストとバルーンを複数の根から数える形に変え、「その列挙が `ghostlist`・`balloonlist` の源になる」と書く。どちらが先でも作れる。後から着地する側が合わせる。
-  - 名前で選ぶ形（`ghostlist(名前)`）の英字の大小は `property-name-case-fold` が決める。手本は `mcp-ghost-name-match`（✅ 10-06）の「半角の英字の大小だけ同じとみなす」。`ghostlist(0)` を番号と読むか名前と読むか（SSP は名前と読む＝`doc/ssp-mcp/survey.md` 7.3 節の 5）は本 spec の議題として残る。
-- **触るファイル**: 前回のまま＝`crates/areka-sylphya/src/{actor.rs, vocab/dotted.rs, key.rs}`（754・407・411）・`crates/areka-ghost/src/{catalog.rs（読むだけ）, sylphya_wiring.rs}`・`crates/areka/src/emo2_boot/mod.rs`（**912**）・台帳 `property.toml`（本 spec が持ち主の 120 行のうち `system.*` の 25 行を除く 95 行）・`doc/COMPAT_ARCHITECTURE.md` §8。一覧はゴーストの切替とインストールの後に変わる＝出し直しの点（`crates/areka/src/emo2_boot/ghost_switch.rs` **902**・`crates/areka/src/install/`）にも呼び出しの数行が要る見込み（前回の一覧に無い・口が「読む時に問い合わせる」形なら要らない）。
-- **規模**: M（10〜14）のまま。**分割の案**: なし（一度切り出した spec）。
-- **先に要るもの**: `currentghost-property-tree`（その前に `property-name-case-fold`）。
-- **ファイルの重なり**: `currentghost-property-others`・`system-property-values`・`zorder-property`（`dotted.rs`・`actor.rs`・`emo2_boot/mod.rs`）・`property-name-case-fold`（`actor.rs`・`key.rs`）・`emo2_boot` の結線の列の全員・`baseware-root-list`（向こうが `catalog.rs` を書き換える）。
-- **優先度の区分**: C（ukadoc の一覧のプロパティの拾い残し）。**要件定義のモデル**: Opus。
-- **見つけた穴・古くなった記述**: 上の「出し直しの点」と `baseware-root-list` との順。ほかは無し。
-
 > **2026-10-28 `/kiro-discovery`（ノベルゲーム基盤）の申し送り**: 音のプロパティ（`currentghost.sound(…)` の 18 葉・値は「音再生基盤」待ち）の値は、新しい `sound-canon-tags`（ノベルゲーム基盤の段の先頭）が出す。登記と口はこの spec のまま。`rateofuselist.*` は、新しい `areka-usage-stats`（利用統計の段）が「手元の使用率」の軽い代わりとして候補に挙げた（`doc/ideas/usage-stats.md`）。
 
 ## 申し送り（ghost-uuid の起票より・2026-12-18）
 
 - `ghostlist`・`balloonlist`・`activeghostlist` の括弧の中の UUID は、`ghost-uuid` の照合で引く。括弧の中を小文字にする今の `key.rs` の扱いは `ghost-uuid` が直す（base64 は大小を区別する）。後に着地した方が、一覧の根に UUID の照合をつなぐ。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+
+- **前提の変化**: 先に要るものは全部着地した（`currentghost-property-tree`・`property-query-channels`・`property-name-case-fold`・`baseware-root-list`）。働きの上の待ちは無い。
+- **動く値の口は在る**: `SylphyaReader::register_pull`（読まれた時に読み手が答える・`crates/areka-sylphya/src/pull.rs`）。読み手はほかのスレッドの返事を待ってはいけない約束なので、起動中の席の表などは写しを持って答える。出し直しの点は、読むたびに数えるか写しを持つかで変わる（設計で決める）。
+- **古くなった記述**: 「動く値を出す口が無い」「`activeghostlist` は 1 体だけ」は誤り。複数のゴーストが同時に動き、起動順は `GhostSeatIndex::in_boot_order` で引ける。`list_ghosts`・`list_balloons` は `crates/areka-ghost/src/catalog_roots.rs` に在り、根の並び（`BasewareRoots`）を受ける。`crates/areka/src/emo2_boot/` は無くなった（結線は `crates/areka-session/src/ghost_session*.rs`）。
+- **正典（ukadoc の MCP・12-23）**: 名前で引く形は「ゴースト名・本体側名・パス」。2.9.35 から UUID も受け、ほかのどれにも一致しないときに照合する。項目が増えた分の行は台帳に無い。
+- **触るファイル**: `crates/areka-sylphya/src/vocab/dotted.rs`（459）・新しい読み手（`areka-session`。手本は `ghost_session_balloon_props.rs`）・`ghost_session.rs`（763）の登録・台帳 `property.toml`（持ち主の 120 行のうち `system.*` の 25 行を除く 95 行）・`doc/COMPAT_ARCHITECTURE.md` §8。
+- **規模**: M（10〜14）。**先に要るもの**: 無し。`ghost-uuid` とは後に着地した方が UUID の照合をつなぐ。`currentghost.sound.*` の値は `sound-canon-tags`。
+- **同じファイルを作り直す相手**: `ghost-material-metadata`（`catalog.rs` の素性）。
+- **優先度の区分**: C。**要件定義のモデル**: Opus。
+- **議題**: `ghostlist(0)` を番号と読むか名前と読むか（SSP は名前と読む＝`doc/ssp-mcp/survey.md` 7.3 節の 5）。areka に基盤の無い枝（`headlinelist`・`pluginlist`・`history`・`rateofuselist`・`.ext.*`）は語彙と値なしの登記まで。

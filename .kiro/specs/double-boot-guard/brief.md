@@ -92,3 +92,11 @@ areka を 2 回起こすと、何も言わずに 2 つ立つ。利用者は、�
 - 起動中の印は、最後の席が止まってきれいな終わりが決まった時点で消える（`session_mark::end_seat_at_exit`）。印が無くても、前の areka がまだ降ろす途中で動いていることがある（普通に閉じたときで約 35 ms）。
 - 論点: 見張りを放す時点を、印を消す時点とそろえるか、プロセスの終わりまで持つか。
 - 参照: `.kiro/specs/completed/end-task-helper-tree/design.md` の「SessionMarkAtExit」。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+- **前提の変化**: `log-file-retention` の着地で、`main` は `readonly::engage` の直後、`resolve_boot` より前に `log_file::start()` で記憶の置き場の `logs\` へ書き始める。見張りを `resolve_boot` の直前に置くと、Constraints の「置き場へ何か書く前に済ませる」を守れない。
+- **決めること**: 見張りを `log_file::start()` より前に置くか、ログだけは例外にするか。同じ置き場の 2 つの areka が同じ日のログに書き足しても行は混ざらない（`log-file-retention` の要件 8）ので、2 つ目が終わった理由をログに残すには例外にする方がよい。
+- **触るファイル**: `crates/areka/src/main.rs` は 726 行・`crates/areka-session/src/boot_resolve.rs` は 729 行になった。ほかは起票の見積もりのまま。
+- **先に要るもの**: 無し。
+- **規模**: 12〜17。**優先度の区分**: A。**要件定義のモデル**: Opus（プロセスの間の受け渡しは、SHIORI の補助プロセスの `WM_COPYDATA` が先例）。
+- **古くなった記述**: Current State の「起動の順」（`log_file::start()` が抜けている）。

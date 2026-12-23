@@ -66,3 +66,11 @@
 ## 申し送り（shiori4-com-retire より）
 
 - `areka-ghost` の `shiori_inproc_adapter_tests.rs`・`shiori_inproc_tests.rs`・`tests/ghost/inproc_e2e_test.rs`・`inproc_fixture.rs` は消えた。⒜ の 16 件は数え直す。共有ゴーストの根は `target\test-roots\areka_emo2_greeting_ghost_shared`（`tests/ghost/emo2_greeting_fixture.rs`）に替わった。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+- **前提の変化**: この spec の仕事は、ほかの spec の着地でもう済んでいる。例外表 `ALLOWED_ENTRY_POINT_USES` は 19 行から 3 行になり、残る 3 行はどれも本番の置き場である（`crates/areka/src/install/fetch_url.rs` のダウンロード先・`crates/areka/src/panic_report.rs` の知らせの書き先・`crates/areka/src/reactor/desk.rs` の通知領域のアイコン）。`crates/` で `std::env::temp_dir()` を呼ぶ行もこの 3 つだけで、OS の一時フォルダに根を作るテストは無い。
+- **Desired Outcome との照合**: ⑴ テストの一時の根は全部 `target\test-roots` の下＝満たす。⑵ 表と件数の主張は 3 で揃い、残す訳も表に書いてある＝満たす。
+- **触るファイル・規模**: 0。要件を起こさず、取り下げて片付ける。
+- **先に要るもの**: 開発者の承認（取り下げ）だけ。
+- **優先度の区分**: C。**要件定義のモデル**: 要らない。
+- **古くなった記述**: Problem・Current State・Approach・Scope の全部と、「着手の目安: `clippy-199-lints` の着地の後」。

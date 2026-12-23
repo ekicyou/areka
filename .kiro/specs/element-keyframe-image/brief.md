@@ -9,7 +9,7 @@
 ## Current State
 
 - 焼く画像の一覧は、面の element と `import` の欄から作る（`crates/areka-emo-present/src/shell_target.rs:606-634`・`crates/areka-emo-atlas/src/manifest.rs:44-79`）。キーフレームにだけ書いた画像は入らない。
-- 子エレメントにあたる物は在る: element の行のファイル名の欄が数字だけで、同じ名前の画像が無ければ、サーフェスを部品として置く。在ればその画像（`crates/areka-emo-present/src/shell_target_digit_image.rs` が読み込みの初めに欄をファイル名へ直す）（`crates/areka-emo-compose/src/nesting.rs:119-129` の `element_kind`・`doc/COMPAT_ARCHITECTURE.md` §8・完了 spec `areka-P0-surface-element-nesting`）。入れ子の表は element の行からだけ数える（`nesting.rs:181-188`）。
+- 子エレメントにあたる物は在る: element の行のファイル名の欄が数字だけなら、その番号のサーフェスが在れば部品として置き、無くて同じ名前の画像が在ればその画像。ただし、見出しの番号が 1 つだけのブレス（`surface200`）の中にその番号を書いた欄は、画像が在れば画像（`crates/areka-emo-present/src/shell_target_digit_image.rs` が読み込みの初めに、画像として読む欄をファイル名へ直す）（`crates/areka-emo-compose/src/nesting.rs:119-129` の `element_kind`・`doc/COMPAT_ARCHITECTURE.md` §8・完了 spec `areka-P0-surface-element-nesting`）。入れ子の表は element の行からだけ数える（`nesting.rs:181-188`）。
 - 外形は束縛のときに静的に求める（`plan_extent.rs`）。キーフレームに書いた画像と番号の面は数えない。
 - 全透明の絵は `placement: None` になり、命令にも計画の項にもならない（`crates/areka-emo-atlas/src/table.rs:69-75`・`plan.rs:328-342`・`plan_mix.rs:311-313`）。全透明の絵の警告はもう出ない: `balloon-append-tags` が、絵のパスを含む DEBUG の記録 1 つに変えた（`crates/areka-emo-atlas/src/lib.rs` の焼く処理）。この形を変えずに使う。
 
@@ -70,7 +70,7 @@ frame,100%,default
 - 差し替えでちらつかない・1 フレーム遅れない。
 - 間の待ち（2〜6 秒）のあいだ、毎フレームの起床を続けない。
 - 全透明の element には、`--clipping` で切り抜いた所が全部透明な element も含める。元の画像に見える所が在れば、キーフレームの切り抜きを別の場所へ当てたときに、その場所を見せる。`element-transform-draw` はこの element を「描いていない絵」として扱い、値を当てても何も描かない。
-- `image` の値の数字だけの欄も、element の行と同じに読む（同じ番号のサーフェスが在ればサーフェス、無くて同じ名前の画像が在れば画像。順は `digit-element-surface-first` が決める）。`resolve_digit_images` に、キーフレームに書いた値も通す。番号の書き方は SSP の側との議論で変わることがあるので、読み分けを別に持たない。
+- `image` の値の数字だけの欄も、element の行と同じに読む（同じ番号のサーフェスが在ればサーフェス、無くて同じ名前の画像が在れば画像。順は `digit-element-surface-first` が決める）。`resolve_digit_images` に、キーフレームに書いた値も通す。番号の書き方は SSP の側との議論で変わることがあるので、読み分けを別に持たない。ただし、自分だけを指す欄（見出しの番号が 1 つだけのブレスの中にその番号を書いた欄）を画像として読む例外は element の行だけのもので、`image` の値には無い（キーフレームのブレスは見出しにサーフェスの番号を持たない）。
 - 規模の見立て: 10〜14 タスク。
 
 ## 要件の段で決めること

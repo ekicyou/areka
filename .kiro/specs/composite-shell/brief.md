@@ -182,3 +182,13 @@ animation900.pattern0,add,500,0,40,12
 7. 相手の取り込みを、1 つの相手ずつ後から足せる形に分けておくか。劇の `\![play,cast,set,…]` は、動いている途中で役者のシェルを替える。
 8. `\s[-1]`（隠している間）の出どころ。候補: 直前の出どころのまま。
 9. `OnNotifyDressupInfo` とメニューに載せる着せ替えの範囲。候補: 今の絵の出どころに在る名前と、合成シェル自前の名前。
+
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+
+- 前提の変化: `freeshell-install` が着地したので、「後に着地する方が受け持つ」とした最上位の `shell/` から借りる分は、この spec の持ち物に決まった。Scope の In に足して読む。
+- 使う口: 最上位のシェルを名前で探す `find_shared_shell`、ゴーストから見えるシェルを段の順に探す `find_shell`・`shells_for`（`crates/areka-ghost/src/catalog_shells.rs`）。探す順は「エイリアス → ゴーストの中 → 最上位」の 3 段で、「借り方の決まり」8 の順にエイリアスは無い。エイリアスを借りる相手の名前に使うかを、要件の段で決める。
+- element の行の数字だけの欄は、`crates/areka-emo-present/src/shell_target_digit_image.rs` が読み込みの初めに、画像かサーフェスの番号かを決める（同じシェルの番号と画像を見る）。借りた相手の行は、相手のフォルダでこれを済ませてから、内部の番号を振る。
+- 触るファイル: 今の行数は `decode.rs` 885・`model.rs` 860・`shell_target.rs` 992・`bind.rs` 594・`state.rs` 919・`actor.rs` 791。ほかは Constraints のとおり。シェルの別のファイルを読んで混ぜる前例は `shell_target_alias_file.rs`。
+- 先に要るもの: 無し（「借りないで」の印と素材の識別子だけは `ghost-material-metadata` の後に効く）。同じ読み込みの道を変える `puppet-shell`・`shell-surfaces-split-files` とは同時に進めない。
+- 規模: 20〜28 タスク。優先度の区分: A。要件定義のモデル: Opus。
+- 要件の段で決めること 1 の「SSP の読み飛ばし方を測る」は、記法の区切りの字を選ぶための確かめ。ukadoc で先に決め、測りは実装の最初のタスクに置いてよい。

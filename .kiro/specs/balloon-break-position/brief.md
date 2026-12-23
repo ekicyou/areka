@@ -56,22 +56,14 @@
 - 規模の見込み: M〜L（12〜18 タスク）。`TalkDone` の 60 か所は、欄を `Option` にして既定値の組み立てを足すなどで機械的な手直しを減らせるかを設計で詰める。
 - 1 ファイル 1,000 行未満・決定論のテスト必達・時刻ではなく位置なので丸めの問題は無い。
 
+## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
 
----
-
-## 2026-10-10 棚卸㉓の再測定（main `ee3af616`・C4 の着地の後）
-
-- 前提の変化:
-  - `balloon-lifecycle-events`（10-08 着地）: `OnBalloonBreak` は Reference 3 個で送られ、Reference2 は空（`crates/areka-kanade/src/schedule/events.rs` の `on_balloon_break`・注記に本 spec の名）。送るかどうかの判断と「止めたトークの台本の控え」は新しい `schedule/balloon_events.rs` が持つ。網羅台帳 `shiori.toml` の `OnBalloonBreak` は `degraded`・持ち主は `balloon-lifecycle-events`＝本 spec が `implemented` に直す。
-  - **位置の源は `mcp-author-tools`（10-08 着地）が作った**: 台本を読む入口 `areka_parsers::sakura::parse_noted`（`crates/areka-parsers/src/sakura/parse.rs`）が、命令ごとに台本の中のバイト範囲（`Read` の `span`）を返す。Current State の「`lex` が捨てている」は古い。残るのは運ぶ道だけ。
-  - 運び方の見立て: 台本のコンパイル（`crates/areka-sakura/src/compile.rs`）が「合図の時刻 → 台本の位置」の表を作り、再生（`drive.rs`）が止めた時刻でその表を引けば、dola の合図の型に欄を足さずに済む（合図を組む多数の箇所に触れない）。
-  - Constraints の未知 2（どの台本の中の位置か）は実物で答えが出ている: 環境変数の置き換えと `OnTranslate` は再生へ渡す前に済む（`crates/areka-ghost/src/translate_wiring.rs`）。再生が読む台本と、kanade が Reference0 に入れる控えは同じ文字列＝位置はその文字列の中で数える。
-  - 完了の知らせ `TalkDone` を組んでいる所は 28 ファイル・62 か所（kanade 20・sakura 3・ghost 2・talk 2・areka 1 ファイル）。
-- 触るファイル: `crates/areka-sakura/src/{compile.rs, drive.rs}`・`crates/areka-talk/src/lib.rs`・kanade の `schedule/{events.rs, balloon_events.rs}`・`TalkDone` を組む 28 ファイル（欄を足すなら）・台帳 `shiori.toml` の 1 行・`doc/COMPAT_ARCHITECTURE.md` §8。台本を読む段（`sakura/lexer.rs`・`decode.rs`）と emo-text には触らない。
-- 規模: 9〜13 タスク（brief の 12〜18 から、位置の源の分が減った）。
-- 分割の案: 切らない。
-- 先に要るもの: 満たした（`balloon-lifecycle-events`）。ファイルの重なり: `compile.rs`・`drive.rs` は台本のコンパイルの列（`anchor-tag-canon`・`range-choice-tag`・`talk-fast-forward`・`sakura-time-directives`・`seriko-trigger-intervals`）、kanade の `events.rs` と `TalkDone` を組む検査のファイルは kanade の進行の列のほぼ全部と当たる。
-- 優先度の区分: C（正典の Reference の持ち越し。起票は開発者の裁定「中断位置は今は作らない。起票を行え」）。
-- 要件定義のモデル: Fable（数え方の単位・待機の途中で止めたときの位置＝正典のあいまいさが残る）。
-- 議題: Constraints の未知 1・3 と、`TalkDone` の 62 か所の手直しの減らし方。未知 2 は上のとおり。
-- 見つけた穴・古くなった記述: Current State の「27 ファイル・60 か所」「`lex` が捨てている」。Adjacent の `open-external-tags` は着地済み。
+- 前提の変化: 位置を運ぶ道の半分は `mcp-strict-errors` が作った。`crates/areka-sakura/src/compile.rs` の `compile_strict` は、合図ごとの台本の範囲（`StrictTrace` の `cue_spans`）を残し、`strict_tap.rs` が配った合図の順番から範囲を引き、`strict.rs` の `CharCursor` がバイトを Unicode の文字の数へ直す。ただし strict の台本でだけ動く。本 spec は、同じ控えをふつうの台本でも取り、止まった所の位置を完了の知らせへ載せる。
+- 引き継ぎ: `balloon-lifecycle-events` は着地済み（`OnBalloonBreak` は Reference 3 個で Reference2 が空）。再生が読む台本と Reference0 の控えは、環境変数の置き換えと `OnTranslate` を済ませた同じ文字列＝位置はその中で数える（Constraints の未知 2 は解けている）。
+- 触るファイル: `crates/areka-sakura/src/{compile.rs 667, drive.rs 794, strict_tap.rs}`・`crates/areka-talk/src/lib.rs`（201）・kanade の `schedule/{events.rs, balloon_events.rs 350}`（`events.rs` は 1,000 行ちょうど＝引数を足すなら先に行を減らすか移す）・`TalkDone {` の字面の在る 47 ファイル・76 か所（型の定義などを含む）・台帳 `shiori.toml` の `OnBalloonBreak` を `implemented` へ・`doc/COMPAT_ARCHITECTURE.md` §8。
+- 規模: 8〜12 タスク。分割なし。
+- 先に要るもの: 無し。`parallel-visual-script` とは `compile.rs`・`drive.rs`・`TalkDone` を分け合うだけ（中断は主のトークの出来事）。`range-choice-tag` ほか台本のコンパイルの列とも同じ。
+- 優先度の区分: C。
+- 要件定義のモデル: Opus（前の節の Fable は取り消し。残る未知は 2 つの小さい決めで、数え方は `check_script` と strict の記録が Unicode の文字で数える先例を持つ）。
+- 議題: Constraints の未知 1（文字の数え方）と 3（待ちの途中で止めたときは待ちのタグの前か後か）。どちらも ukadoc は黙っている。SSP で 1 回測れば決まる値で、骨組みは変わらない。`TalkDone` に欄を足すか、欄を足さずに運ぶかは設計で決める。
+- 古くなった記述: Current State の「台本の中の位置を持ち運ぶ仕組みはどこにも無い」「27 ファイル・60 か所」、Adjacent の `open-external-tags`・`anchor-tag-canon`（着地済み）。
