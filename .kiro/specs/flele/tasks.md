@@ -344,12 +344,16 @@
 - 5.1（5.4 へ）: `sink` の決まりと `try_take`・`wait` の動きは、`Mixer::open` と `Reply` の文書のコメントに在る。
 - 5.1（5.6 へ）: デバイスが無い機械で `Mixer` から鳴らすことは、まだ試していない。
 - 5.2（5.6 へ）: `tests/real_output_test.rs` は、出力が無音の続行に落ちても通る（16.6）。デバイスが在るのに XAudio2 が使えないことは `output/xaudio/mod_tests.rs` の `has_device` が落ちて分かる。
-- 範囲の外（起票の候補）: `log-capture-kit` の見張り（`with_default_guard_test.rs`）は、`install_global_capture_all` を呼ばずに関数の値として渡す形（`get_or_init(install_global_capture_all)`）を見つけない。
+- 範囲の外（完了時にその場で解決）: `log-capture-kit` の見張り（`with_default_guard_test.rs`）は、`install_global_capture_all` を呼ばずに関数の値として渡す形（`get_or_init(install_global_capture_all)`）を見つけない。
 - 5.3（5.5 へ）: サンプルのために `tracing-subscriber` をテストの依存に足した（ワークスペースの版つき）。`cargo package` と `cargo deny` が通ることを 5.5 で確かめる。サンプルのテスト 2 本は `cargo test -p flele --examples` で走る（`cargo test -p flele` では走らない）。
 - 5.3（5.6 へ）: サンプルは、行の頭に起動からの秒を付け、クレートの記録（`warn!` と `info!`）も同じ標準出力へ出す。`--hold` は Enter で終える（Ctrl+C だと `target\debug\examples\novel_scene-<pid>\` が残る）。`--idle` の「出力が止まっているはず」の行は、時間で出すだけで、測ってはいない。`--switch` は音の音量と BGM の系統のミュートを動かし、系統とマスターの音量は動かさない（同じ計算を通る）。起動から BGM の行まで 0.6〜2.5 秒（音のファイルを作る時間を含む）。
 - 5.4: README は crate の根の文書でもあり、`cargo test -p flele --doc` が見本の組み立てを確かめる（鳴らさない）。XAudio2 を開く関数は Windows 10 1809 より前には無いので、README は「Windows 11 向け・10 では試していない」と書く。最初の音の遅れは、プロセスごとでなく `Mixer` ごとに起きる。
 - 5.4（5.6 へ）: 既定のデバイスを追うことと、抜き差しから戻ることは、README の「Without an audio device」に書いてある。実機の結果が違ったら、そこを直す。crates.io に出したら、冒頭の導入の行を版の指定に替える。
 - 5.5: 包みから `tests/specimens` を外した。包みの中の lib のテストは、`path` だけの依存（`log-capture-kit`・`temp-path-kit`）が消えるので組めない（`exclude` とは関係が無い。包みからの組み立ては通る）。MIT の本文は包みに入らない（dola・wintf と同じ）。
 - 5.5: 形式を 1 つだけ入れた形では、切った形式の読み手のテストが、何も確かめずに `ok` と出る。入れた形式の読み手が本当に試されていることは、4 通りとも変異で確かめた。1.1・1.3・1.4・3.4・5.3 の申し送りは片付いた。
-- 5.6: 実機の確かめは全部そろい、コードの直しは無かった。`powercfg /requests` はこの機械では音声を映さないので、18.5 はセッションの状態で代えた。要件 18.5 の文は `powercfg` だけを挙げたままで、代わりの道は設計とタスクに在る（文を足すかは開発者が決める）。
+- 5.6: 実機の確かめは全部そろい、コードの直しは無かった。`powercfg /requests` はこの機械では音声を映さないので、18.5 はセッションの状態で代えた。代わりの道は要件 18.5 にも書いた。
 - 最終検証（2026-12-23・GO）: 受け入れ基準 149 のうち 148 に証跡がある。18.5 は代わりの道（5.6 のノート）。サンプルのテストは `test = true` を足したので `cargo test -p flele` でも走る（5.3 のノートより後の形）。full suite: left to /kiro-complete。
+- 完了時の棚卸: その場で解決 3 件・申し送り 0 件（`flele-spatial-effects`・`flele-wma-decode` へは最終検証で申し送り済み）・起票 0 件。
+- 完了時にその場で解決: 全スレッド捕捉の見張りが、窓口を呼ばずに渡す形も見つけるようにした（赤になるテストを先に足した）。
+- 完了時にその場で解決: 要件 18.5 に、`powercfg` が使えない機械での代わりの確かめ方を足した（開発者の承認あり）。
+- 完了時にその場で解決: crates.io に出すときに README の導入の行を替えることを、`tech.md` の「crates.io への公開」に書いた。
