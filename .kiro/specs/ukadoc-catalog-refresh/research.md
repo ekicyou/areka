@@ -279,3 +279,111 @@ S2 で「判定が済んだ」と「仮」を区別するには、備考の目�
 ## 12. 要件の話し合いの結果（2026-12-23）
 
 7 章の 3 は案 B（ソースを全部書き換える）、6 は S1（1 本のまま）に決まった。このため `resolve` の読み替え・対応表の常設の検査・後続の spec は作らない。対応表は道具が読まない記録として本 spec のフォルダに置く（3.2 の M1・M2 はどちらも採らない）。7 章のほかの項目は設計で決める。
+
+## 13. 設計の段で見つかったこと（2026-12-23）
+
+設計の審査の途中で、要件どうしの食い違いが 1 つ見つかった。`design.md` は書いていない。13.1 を要件で決めてから設計に戻る。13.2 以降は、そのまま設計に使える材料である。
+
+### 13.1 要件 10.1 と 12.6 は両立しない
+
+要件 10.1 は「`crates/ukadoc-survey` を除くソースは旧 URL を 1 つも含まない」、要件 12.6 は「製品の動きを変えず、ソースで変えるのはコメントだけ」と求める。ソースの旧 URL のうち 8 行は、コメントではなく文字列である。
+
+| 場所 | 中身 | 書き換えたとき |
+|---|---|---|
+| `crates/areka-mcp/src/tools/get_property.rs` の `DEFINITION`（1 行） | MCP の `tools/list` が返す説明文。SSP 2.9.42 の定義（`doc/ssp-mcp/tools-list-ssp-2.9.42.json`）の逐語の写し | **製品の応答が変わり、テストが落ちる** |
+| `crates/areka-runtime/src/script_restriction.rs` の `source` 欄（5 行） | 判定の表に添えた出典。crate の中で値を読むのはテストだけ | 動きは変わらない。コメントではない |
+| `script_restriction_tests.rs`・`crates/areka-sylphya/src/vocab/dotted_set_ledger_tests.rs`（1 行ずつ） | 旧 URL の頭と照らすテスト | 上の行や `dotted.rs` のコメントと一緒に替えないと落ちる |
+
+1 行目は写しの上で確かめた。機械の置換を当てると `tools::tools_tests::definitions_are_verbatim_copies_of_saved_list` が落ち、`get_property.rs` だけを元に戻すと通る（Linux では `port_tests.rs` が Windows の API を使っていて組み立てられないので、写しではこのファイルを空にした）。照らす相手の JSON は実測の記録なので、要件 10.6 の除外に当たり、書き換えられない。4 章の案 B の「要件 12.6 には反しない」は、この行を見落としていた。
+
+直しの案:
+
+- 10.1 の除く所に「ほかの製品の出力を逐語で写した文字列（`areka-mcp` の `get_property` の説明文 1 行）」を足す。
+- 12.6 の「コメントだけ」を「コメントと、出典の URL だけを書いた文字列と、それを照らすテストだけ」に直す。
+
+### 13.2 人が決める 59 行の行き先（本文を読んで確定）
+
+試作の仮の割り当てから 1 行を直した。`spec_update_file` の「行種別」（`charset,`・`file,` の行頭の説明）は `updates.txt` の節にあるので、`updates2dau` ではなく `updatestxt` に当てる。
+
+組み直された 44 行（新 id は頭の `ukadoc:spec/` を省く）:
+
+| 旧い見出し | 新 id |
+|---|---|
+| `spec_shiori3` の要求側 11: メソッド・Charset（:1）・Sender（:1）・SenderType・SecurityLevel（:1）・SecurityOrigin・Status・ID・BaseID・Reference*・X-SSTP-PassThru-（2.5.05） | `shiori3/request` |
+| `spec_shiori3` の応答側 15: ステータスコード・Charset（:2）・Sender（:2）・Value・ValueNotify・SecurityLevel [SSP拡張]・Marker・ErrorLevel・ErrorDescription・BalloonOffset・Reference0・Reference1～・Age・MarkerSend・X-SSTP-PassThru-（2.5.03） | `shiori3/response` |
+| `spec_fmo_mutex` の 6: FMO の名前と文字コード・FMO のサイズ・データ本体・データ終端・32 バイトの識別 ID・キー名・値 | `fmo-mutex/fmo` |
+| `spec_web` の 3: `type=event`・`type=install`・`type=homeurl` | `web/x-ukagaka-link` |
+| `spec_update_file`: 文字コード・行フォーマット | `update-file/updates2dau` |
+| `spec_update_file`: 行種別 | `update-file/updatestxt` |
+| `spec_update_file`: 必須フィールド・拡張フィールド | `update-file/fields` |
+| `spec_update_file`: URL エンコード・セキュリティチェック | `update-file/path-handling` |
+| `spec_update_file`: ファイル走査・`ghost\master` へのコピー | `update-file/generation` |
+
+ほかの 15 行:
+
+| 旧 id（`ukadoc:` を省く） | 新 id（`ukadoc:` を省く） |
+|---|---|
+| `descript_shell_surfaces:bind:1`（インターバル） | `descript/shell-surfaces/surface-brace/h-animationinterval/bind` |
+| `descript_shell_surfaces:bind:2`（描画メソッド） | `descript/shell-surfaces/surface-brace/h-drowmethod/bind` |
+| `list_propertysystem:name:1`・`path:1`（汎用） | `list/propertysystem/property-system/general-property/name`・`path` |
+| `list_propertysystem:name:2`・`path:2`（サウンド） | `list/propertysystem/property-system/sound-property/sound.name`・`sound.path` |
+| `dev_bind`・`manual_update` | `dev/bind`・`manual/update` |
+| `list_sakura_script` の `\![set,tasktrayicon,…]` | `list/sakura-script/event/bang-set-tasktrayicon-.ico-duration-eq-runcount-eq` |
+| 同 `\![execute,dumpsurface,…]` | `list/sakura-script/misc/bang-execute-dumpsurface-ID-prefix-ID-ID` |
+| 同 `\![execute,install,url,…]` | `list/sakura-script/misc/bang-execute-install-url-URL` |
+| 同 `\![execute,createnar]` | `list/sakura-script/misc/bang-execute-createnar` |
+| 同 `\![execute,createupdatedata]` | `list/sakura-script/misc/bang-execute-createupdatedata` |
+| `spec_sstp:request:1`・`response:1` | `spec/sstp/req_res`（2 行が 1 行に畳まれる） |
+
+### 13.3 直った数
+
+| 測ったもの | 前 | 今 |
+|---|---:|---:|
+| 移し替えた後の旧い行 | 1,690 | 1,691 |
+| 増えた項目 | 325 | 324 |
+| 畳み込みで減る行 | 59 | 58 |
+| 畳み込み先 | 31 | 31 |
+
+`requirements.md` の「測った事実」の 1,690・325 と、`spec_sstp` の 2 件を畳み込みに数えていない所が、この数と合わない。人が決める 59 行のうち 1 対 1 は 14 行である。
+
+直した表で、写しの作り直しから報告までを案 B で通した（増えた項目は、綴りで分けた仮の `absent` 186・`not-applicable` 138）。`check` は食い違い 0 件・証拠 618 件、`diff` は 4 種とも 0 件、台帳は 822・593・389・211 行だった。
+
+増えた 324 件のページごとの件数と本文の文字数（合計 234,446 字）:
+
+| ページ | 件数 | 字数 | ページ | 件数 | 字数 |
+|---|---:|---:|---|---:|---:|
+| `spec_saori_ex` | 57 | 54,052 | `descript_install` | 7 | 5,102 |
+| `list_shiori_event` | 55 | 31,981 | `list_shiori_resource` | 4 | 924 |
+| `list_sakura_script` | 47 | 65,160 | `spec_fmo_mutex` | 3 | 2,429 |
+| `list_shiori_event_ex` | 43 | 7,923 | `spec_shiori3` | 2 | 138 |
+| `descript_shell_surfaces` | 23 | 19,484 | `spec_web` | 2 | 143 |
+| `list_propertysystem` | 23 | 12,157 | `descript_headline` | 2 | 360 |
+| `descript_shell` | 21 | 9,047 | `descript_plugin` | 2 | 326 |
+| `descript_balloon` | 13 | 4,199 | `descript_shell_surfacetable` | 1 | 390 |
+| `spec_sstp` | 10 | 15,915 | `list_plugin_event` | 1 | 246 |
+| `descript_ghost` | 7 | 4,163 | `spec_update_file` | 1 | 307 |
+
+### 13.4 機械で置換できない旧 URL（8 種・8 行）
+
+どれも行き先は 0.12.9 にある。新 URL の頭は `https://ukatech.shillest.net/ukadoc-spec/`。
+
+| 場所 | 今の綴りの末尾 | 新 URL の末尾 |
+|---|---|---|
+| `script_restriction.rs` | `#_!_execute%2Cfilewatch…` | `list_sakura_script.html#bang-execute-filewatch` |
+| 同 | `#_!_execute%2Cschedule-add…` | `list_sakura_script.html#bang-execute-schedule-add` |
+| 同 | `#_!_execute%2Cschedule-delete…` | `list_sakura_script.html#bang-execute-schedule-delete-UID` |
+| 同 | `#_!_enter%2Cnouserbreakmode_` | `list_sakura_script.html#bang-enter-nouserbreakmode` |
+| 同 | `#_m_umsg%2Cwparam%2Clparam_` | `list_sakura_script.html#m-umsg-wparam-lparam` |
+| `script_restriction_tests.rs` | `list_sakura_script.html#`（頭の照合） | `list_sakura_script.html#` |
+| `dotted_set_ledger_tests.rs` | `list_propertysystem.html#`（頭の照合） | `list_propertysystem.html#` |
+| `crates/areka/src/menu/captions.rs`（コメント） | `list_shiori_resource.html#updatebuttoncaption`（連番なし） | `list_shiori_resource.html#updatebuttoncaption` |
+
+`doc/COMPAT_ARCHITECTURE.md` にも、連番の無い綴り（`descript_shell_surfaces.html#base`・`#asis`・`#always`）がある。`list_shiori_event.html` などのページだけの URL は、ページ名が同じなので機械で替わる。
+
+### 13.5 案 P3（id のページと URL のファイル名を照らす）の影響
+
+`catalog/build.rs` に 9 行足して 0.12.9 を読めた。ただし `build_tests.rs` の見本は URL を `…/manual/{id}.html` と組んでいて、照合を足すと 15 本が落ちる。P3 を選ぶなら、見本の URL をページ名から組むように直す。
+
+### 13.6 見本と文書で気付いたこと
+
+`linkage.md` の「ページ単位の id が機能の繋がりでないこと」の ⑴ は「id を `:` で切ると 4 節」と綴りの形で説明していて、新 id では成り立たない。要件 9.2 は id のほかの文の書き換えを認めないので、日付付きの注を 1 行足すかどうかを設計で決める。
