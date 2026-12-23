@@ -31,7 +31,7 @@
 - 劇の置き場・種別・起動（`play-package`）。
 - 記憶のファイルの書式と保存の仕組み（`areka-sylphya`）、書庫の入れ方（`areka-nar`）、更新のエンジン（`areka-update`）、SHIORI の helper。どれも置き場を決めないので触らない。
 - シェルの `shell\master` の扱いと、シェルを探す順。
-- 開発の道具（`tools/`・`crates/pilot/examples/`）。今までの置き場の検体を指すので、そのまま動く。
+- 開発の道具（`tools/`・`crates/pilot/examples/`）。今までの置き場の検体を指すので、そのまま動く。`areka-placement` と `areka-runtime` の `examples/` は、引数の型が変わる所だけを直す（下の「変えるファイル」）。
 
 ### Allowed Dependencies
 - 依存の向きは今のまま: `areka-parsers` → `areka-ghost` → `areka-placement` → `areka-runtime` → `areka-session` → `areka`。左の crate は右の crate を使わない。
@@ -128,23 +128,28 @@ doc/ghost-master-folder.md     # 作者向けの文書
 - `catalog_roots.rs` — `ghost_home(roots, dir)` を足す。
 - `shell_id.rs` — `shell_memory_root` は `&GhostHome` を受ける。
 - `config.rs` — `ghost_root()` を消し、`mount.shiori.ghost_root` を使う。
-- `shiori_wiring.rs` — `ghost_label` は `ShioriMount.ghost_root` の末尾の名前を返す。
-- `runtime_gate.rs`・`runtime.rs` — `BootShell` に `home`。`boot_wired` がそれでマウントする。
+- `shiori_wiring.rs` — `ghost_label` は `ShioriMount.ghost_root` の末尾の名前を返す。名前が取れないときに master のパスを出す今の倒し方は残す。
+- `runtime_gate.rs`・`runtime.rs` — `BootShell` に `home`。`boot_wired` がそれでマウントする。`home` があるときは、その入れ物が `GhostBootOptions.ghost_root` と同じフォルダであることを `debug_assert!` で確かめる。
 
 `areka-placement`・`areka-runtime`（引数を `&GhostHome` に替えるだけ）
-- `areka-placement/src/persist.rs`（`load_restored_state`）、`source.rs`（`load_descript_source_for_shell`）、`display_scaling.rs`（`load_display_scaling`）、`lib.rs`（`prepare_ghost_windows_for_shell`・`prepare_stages_for_shell`）。
-- `areka-runtime/src/assets.rs`（`build_boot_assets_with_shell`・`build_shell_assets`・`build_shell_assets_with_limits`・`read_ghost_compose_mode`）、`lib.rs`（`RuntimeInputs`・`build_boot_assets_for`）、`switch_assets.rs`（`SwitchBuildRequest::Shell`）、`scope_build.rs`（`ScopeBuildRequest`）、`frame/scope_add.rs`（`ScopeSources`）。
+- `areka-placement/src/persist.rs`（`load_restored_state`）、`source.rs`（`load_descript_source_for_shell`）、`display_scaling.rs`（`load_display_scaling`）、`lib.rs`（`prepare_ghost_windows_for_shell`・`prepare_stages_for_shell`）。シェル名なしの入口 `prepare_ghost_windows`・`prepare_ghost_windows_with_work_area`・`load_descript_source` も同じ型にそろえる（本番の呼び手は無い）。
+- `areka-runtime/src/assets.rs`（`build_boot_assets`・`build_boot_assets_with_shell`・`build_shell_assets`・`build_shell_assets_with_limits`・`read_ghost_compose_mode`）、`lib.rs`（`RuntimeInputs`・`build_boot_assets_for`）、`switch_assets.rs`（`SwitchBuildRequest::Shell`）、`scope_build.rs`（`ScopeBuildRequest`）、`frame/scope_add.rs`（`ScopeSources`）。
+- 呼び手の例 `areka-placement/examples/window-placement.rs`・`areka-runtime/examples/collision-probe/setup.rs` — `GhostHome::locate` で作って渡す。
+
+`areka-seriko`（テストだけ）
+- `tests/common/mod.rs`・`src/bind_tests.rs` — `resolve_with_shell` へ渡す引数を替える。
 
 `areka-session`
 - `boot_config.rs` — `ConfigInputs`・`resolve_boot_with`・`resolve_balloon_for_ghost`・`resolve_balloon_or_last_resort`・`point_ghost`。前回きれいに終わらなかったゴーストの名前は、目録の項目が持つ `identity.name` を使う（読み直さない）。
 - `boot_resolve.rs` — `read_last_balloon`・`read_last_shell`・`ghost_roots`・`decide_boot_shell` は `&GhostHome`、`running_name` は `&CurrentGhost` を受ける。
 - `ghost_session.rs`・`ghost_session_handle.rs`・`ghost_session_runtime.rs` — `GhostSession.ghost_dir` を `home` に替える。`ghost_dir()` は残し、`home()` を足す。
-- `runtime_boot.rs`・`boot_seam.rs`・`shell_memory.rs`・`hooks.rs`・`write_failure.rs`・`reload.rs`・`shell_balloon_switch.rs`・`readme/opener.rs`・`same_folder_pin.rs` — 席か起動の `home` を渡す。
+- `runtime_boot.rs`・`boot_seam.rs`・`shell_memory.rs`・`hooks.rs`・`write_failure.rs`・`reload.rs`・`shell_balloon_switch.rs`・`readme/opener.rs`・`same_folder_pin.rs` — 席か起動の `home` を渡す。`reload.rs` の `start_switch` は `CurrentGhost` から `ghost` だけを写しているので、`running_name` を呼べるように全体を借りる。
 - `ghost_switch_boot.rs`・`ghost_seat_extra.rs` — `boot_home` を呼ぶ。`ghost_switch_entry.rs`・`ghost_call.rs` — 相手の `sakura.name` を読むときに `ghost_home` を呼ぶ。
 - `alert.rs` — 置くフォルダの条件の文。
 - `lib.rs` — `boot_home` の宣言。
 
 `areka`
+- `main.rs` — SHIORI の失敗の告知に載せるフォルダを `cfg.home.root()` から取る。
 - `offline_dump/mod.rs` — 入口で `GhostHome::locate` を 1 回呼び、後ろへ渡す。
 - `menu/readme_window.rs`・`reactor/seat_icons.rs`・`reactor/icon_image.rs`・`update/desk.rs` — 席の `home` を使う。
 - `install/desk.rs`・`install/worker.rs` — `DeskAsk::Facts` の返事を `(GhostFacts, GhostHome)` にし、`accept` の照合に席の `home` を使う。
@@ -308,6 +313,7 @@ sequenceDiagram
 
 **Responsibilities & Constraints**
 - 置き場の綴り `master`・`ghost\master` を書く本番の箇所は、このファイルだけにする。
+- `root()` は、渡されたパスの末尾の区切り（`C:\emo2\`）を落として持つ。今の `config.rs` も上がるときに落とすので、`GhostPlace.root` のつづりが変わらない。
 - 作った後は変わらない。欄は非公開で、中身を変える口は無い。
 - 記録を出さない（目録からも呼ばれるため）。ただし `decode` は、化けた字の警告を今までどおり出す。
 
@@ -493,8 +499,9 @@ impl GhostSession {
 |---|---|---|
 | 置き場を直に組む | `join("ghost")`・`join("ghost/`・`join("master")` | `ghost_home.rs`、`catalog.rs` の 1 か所（根の `ghost\`） |
 | 段数を数えて上がる | `.nth(2)`・`and_then(Path::parent)`・`parent()?.parent()` | `user_root.rs`・`cli/help.rs`（実行ファイルのフォルダ）、`install/destination.rs` の 3 か所・`install/procedure.rs`（入れ物から根へ） |
-| 選び直す | `GhostHome::locate`・`ghost_home(` | `ghost_home.rs`・`catalog.rs`・`catalog_roots.rs`・`runtime.rs`・`offline_dump/mod.rs`・`boot_home.rs`・起動の引数を確かめる所・相手の `sakura.name` を読む 2 か所・既定のゴーストの記憶を読む所・テスト用の入口 |
+| 選び直す | `GhostHome::locate`・`ghost_home(`・`boot_home(` | `boot_home(` は `ConfigInputs` を組む 3 か所。ほかは `ghost_home.rs`・`catalog.rs`・`catalog_roots.rs`・`runtime.rs`・`offline_dump/mod.rs`・`boot_home.rs`・起動の引数を確かめる所・相手の `sakura.name` を読む 2 か所・既定のゴーストの記憶を読む所・テスト用の入口 |
 
+- 今の `is_production_source` は `test_support.rs` と `session_tests/mod.rs` を本番と数える（`areka-ghost/src/test_support.rs:113`・`areka-placement/src/test_support.rs:219`・`areka/src/session_tests/mod.rs:43`）。`sync_send_guard_test.rs` の数え方を変えないように、この 3 行は許可表に「テストの足場」として載せる。
 - 行をまたぐ連鎖でも当たるように、`ghost` と `master` を別々の語にする。
 - 走査語は `concat!` で割って書き、見張りのファイル自身に逐語で現れないようにする（今の見張りの決まり）。
 - 「0 件だから緑」を避けるため、見本の文字列で当たりを確かめるテストと、許可表の各行に今も当たりがあることの確かめを置く。
@@ -528,7 +535,7 @@ impl GhostSession {
 - オフライン: `offline_dump_tests.rs` に、新しい置き場のゴーストを書き出せることと、中の `ghost\` を断ることを足す（要件 2.2・2.4）。
 
 ### 今までの動きの確かめ
-- 触った 7 crate の今あるテストを、期待する値を変えずに通す（9.5）。
+- 触った 8 crate（`areka-parsers`・`areka-ghost`・`areka-placement`・`areka-runtime`・`areka-seriko`・`areka-session`・`areka`・`log-capture-kit`）の今あるテストを、期待する値を変えずに通す（9.5）。2 つの例は `cargo check --examples` で組めることを見る。
 - `cargo test -p log-capture-kit` で見張りと文書の照合を通す（9.6・要件 8.1）。
 
 ## Windows で確かめること
