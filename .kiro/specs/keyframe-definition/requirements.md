@@ -63,7 +63,7 @@
 6. When 割合が `%` の付いた数か、1 を全部とする小数で書かれているとき, the areka shall どちらも 1 を全部とする同じ数にして渡す。`0.5` と `50%` は同じ値になる。
 7. The areka shall 時間と数の端数を、整数のミリ秒や整数の画素へ丸めずに渡す。
 8. The areka shall 数の書き方として、CSS の数（符号・小数・`.5`・指数）を受ける。【仮定 7】
-9. If 数が全角の数字を含むか、有限でないとき, then the areka shall その値を読めない値として扱う。
+9. If 数が全角の数字を含むか、有限でないか、時間や回数として扱える大きさを越えるとき, then the areka shall その値を読めない値として扱う。
 10. The areka shall キーフレームのブレスの中の行の名前・オプションの名前・決まった語・単位について、英字の大文字と小文字を区別しない。ブレスの見出しと、サーフェスブレスの `keyframe`・`animation*.keyframe`・`animation*.name` の行の頭は、今の行の頭の読み方に合わせて小文字だけを受ける。【仮定 7】
 11. The areka shall 時間・割合・数・値・形・再生のオプションの同じ文字列を、`surfaces.txt` の定義・参照・台本のどこから読むときも同じ値にする。
 
@@ -110,7 +110,7 @@
 #### Acceptance Criteria
 1. When `iteration-count,infinite` の定義に `option,shared` が書かれているとき, the areka shall その定義に「分け合う」の印を付けて渡す。
 2. If `infinite` でない定義に `option,shared` が書かれているとき, then the areka shall その行だけを無視して記録し、定義の残りは使う。
-3. If `option` の行に知らない語が在るとき, then the areka shall その語だけを無視して記録する。
+3. If `option` の行の値が `shared` でないとき, then the areka shall その行だけを無視して記録する。
 4. If 「分け合う」の印の付いた定義への参照に再生のオプションが効いているとき, then the areka shall その定義については再生のオプションを無視して記録し、同じ組のほかの名前には効かせる。
 5. The areka shall 「分け合う」の印の付いた定義への参照でも、相手に書かれた `--transform-origin` をそのまま渡す。
 
@@ -160,6 +160,8 @@
 15. The areka shall この要件で読むオプションを「描画に映さない」の記録に含めない。
 16. The areka shall 固有名の無い element を、element の番号と、同じ番号の行の中の何行目かで見分けられるようにする。何行目かの数え方は、絵を描く側が今使っている数え方と同じにする。【仮定 1】
 17. If 画像でもサーフェスでもなくバルーンを置く element の行に `--name`・`--keyframe`・`--transform-origin` が在るとき, then the areka shall それらを使わずに記録し、バルーンは今までどおりに置く。【仮定 13】
+18. If サーフェスブレスの `keyframe` か `animation*.keyframe` の行に、要件 8 で決めていないオプション（正典の `--clipping` などを含む）が在るとき, then the areka shall そのオプションだけを無視して記録する。element の行の知らないオプションは、今の「描画に映さない」の記録に残す。
+19. When 描けない描画メソッドのために element の行が丸ごと使われないとき, the areka shall 今の「描けない」の記録だけを残し、その行の参照と固有名の記録を重ねない。
 
 ### Requirement 9: サーフェス自身への参照
 **Objective:** As a シェルの作者, I want サーフェスブレスに `keyframe,名前` と書けること, so that 表情全体に呼吸のような動きを付けられる
@@ -167,7 +169,7 @@
 #### Acceptance Criteria
 1. When `surface*` か `surface.append*` のブレスに `keyframe,名前…` の行が在るとき, the areka shall 見出しが指すそれぞれのサーフェス自身を相手とする参照として渡す。
 2. The areka shall この行の頭の `keyframe` を最初の組の始まりとし、2 組目からの `--keyframe`・再生のオプション・`--transform-origin` を、要件 8 と同じ決まりで読む。
-3. When 同じサーフェスに `keyframe` の行が 2 つ以上当たるとき（同じ番号の後のブレスと追記を含む）, the areka shall 読んだ順に全部を並べて当てたものとし、`--transform-origin` は後の物を使う。【仮定 6】
+3. When 同じサーフェスに `keyframe` の行が 2 つ以上当たるとき（同じ番号の後のブレスと追記を含む）, the areka shall 読んだ順に全部を並べて当てたものとし、`--transform-origin` は後の物を使い、使わなかった物を記録する。【仮定 6】
 4. The areka shall `surface.append*` に書いた `keyframe` の行を、同じブレスの element の行と同じ条件でサーフェスへ足す。
 5. When 子エレメントとして置かれたサーフェスに `keyframe` の行が在るとき, the areka shall そのサーフェスを単独で出すときと同じ値を渡す。
 
@@ -176,7 +178,7 @@
 
 #### Acceptance Criteria
 1. When `animation*.keyframe,名前…` の行が在るとき, the areka shall そのアニメーションのまとまりを相手とする参照として渡し、組・再生のオプション・`--transform-origin` を要件 9 の 2 と同じ決まりで読む。
-2. When 同じアニメーションに `animation*.keyframe` の行が 2 つ以上在るとき, the areka shall 書いた順に全部を並べて当てたものとし、`--transform-origin` は後の物を使う。【仮定 6】
+2. When 同じアニメーションに `animation*.keyframe` の行が 2 つ以上在るとき, the areka shall 書いた順に全部を並べて当てたものとし、`--transform-origin` は後の物を使い、使わなかった物を記録する。【仮定 6】
 3. When `animation*.name,名前` の行が在るとき, the areka shall そのアニメーションに名前を付けて渡す。【仮定 4】
 4. If `animation*.keyframe` を書いた番号に、同じブレスの中で pattern が 1 つも無いとき, then the areka shall 参照を無視して記録し、その行のために新しいアニメーションを作らない。【仮定 2】
 5. When 同じサーフェスの同じ番号のアニメーションが後のブレスや追記で定義されたとき, the areka shall 今の先勝ちの決まりに従い、後の定義の `animation*.name` と `animation*.keyframe` も pattern と一緒に捨てる。【仮定 2】
@@ -199,7 +201,7 @@
 
 #### Acceptance Criteria
 1. When この文書で「記録する」と定めた事が起きたとき, the areka shall 書かれていたブレスの見出し・行の原文・無視した理由を持つ警告を残す。
-2. If 書かれたキーフレームの定義・行・オプション・名前のどれかを使わないとき, then the areka shall 必ず記録を残す。この文書が記録しないと定めた場合だけを例外とする。
+2. If 書かれたキーフレームの定義・行・オプション・名前のどれかを使わないとき, then the areka shall 必ず記録を残す。この文書が記録しないと定めた場合だけを例外とする。先勝ちで捨てたアニメーションの定義と、無い番号への追記は、今の警告を記録とみなし、その文面と件数を変えない。
 3. The areka shall 読めない所を無視した後も、同じ行・同じ定義・ほかの定義の読める所を使い、シェルの読み込みを続ける。
 4. The areka shall 1 つの行の同じ間違いを、その行の見出しが指すサーフェスの数に関わらず 1 件だけ記録する。
 5. When 相手が受けられない `target` の定義（アニメーションやサーフェス自身に当てた `image`、サーフェス自身に当てた `rotate` など）が参照されているとき, the areka shall 参照をそのまま渡す。無視と記録は、相手が何を受けられるかを知っている動かす側が行う。【仮定 15】
@@ -230,8 +232,9 @@
 #### Acceptance Criteria
 1. When この spec の実装が着地したとき, the areka shall `doc/COMPAT_ARCHITECTURE.md` §8 に、文法の置き場所・`surfaces.txt` で読む書き方・この spec で決めた細部・まだ動かないことを載せている。
 2. If 要件の話し合いで決めた細部が文法の文書に無いとき, then the areka shall 実装の着地までに `doc/keyframe-grammar.md` にもその細部を載せている。
-3. The areka shall 文法の 2 章・3 章・5 章に書かれた `surfaces.txt` の例（道筋の例を除く）を、例が参照していて例の中に無い名前の定義を補ったうえで、記録なしで読めることをテストで確かめる。
+3. The areka shall 文法の 2 章・3 章・5 章に書かれた `surfaces.txt` の例（道筋の例を除く）を、例が参照していて例の中に無い名前の定義・アニメーションの pattern・行を囲むブレスを補ったうえで、記録なしで読めることをテストで確かめる。
 4. The areka shall 文法の 7 章の表のうち `surfaces.txt` を読むだけで起きる間違いの全部と、要件 14 の「変えない」ことを、時刻・乱数・画面に頼らないテストで確かめる。
+5. When この spec の実装が着地したとき, the areka shall 正典の網羅台帳の `animation*.name` の行を、実装した読み方に合わせている。
 
 ## 未決事項（要件の話し合いで決める）
 
