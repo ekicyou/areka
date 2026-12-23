@@ -181,7 +181,7 @@ crates/areka/src/runtime_tests/
 | `areka-runtime/src/frame.rs` | 608 → 609 | モジュールの宣言 |
 | `areka-runtime/src/session_hooks.rs` | 82 → 85 | 口 `seat_hidden` と `NO_BODY` の値 |
 | `areka-session/src/hooks.rs` | 147 → 148 | `seat_hidden: crate::ghost_swap::is_hidden` |
-| `areka-session/src/ghost_session_runtime.rs` | 218 → 222 | SHIORI だけの読み直しで、新しい kanade を結ぶ前に `restart_stage_facts` を呼ぶ |
+| `areka-session/src/ghost_session_runtime.rs` | 218 → 222 | SHIORI だけの読み直しで、古い実行系を降ろした後・`boot_runtime` の前に `restart_stage_facts` を呼ぶ（後に呼ぶと、新しい kanade の最初のトークまで見送ってしまう） |
 | `areka-runtime/src/spine.rs` | 362 → 363 | 偽の SHIORI が、台本に無い `OnSurfaceRestore` へ `OnBalloonTimeout` と同じに 204 で答える |
 | `areka/src/runtime_tests/spine_conformance_judge.rs` | — | 照合の例外の説明に `OnSurfaceRestore` を足す |
 | `areka/src/runtime_tests/` の 3 本（`frame/status_report_tests.rs`・`frame_visibility_integration_tests.rs`・`frame_balloon_timeout_notice_e2e_tests.rs`） | — | ほかの知らせで失敗にする `match` に、`KanadeMsg::Stage` を読み捨てる腕を足す。主張は変えない |
