@@ -66,8 +66,8 @@ SSP 専用の「複数インストール用パッケージ」（`install.txt` �
 2. The areka shall パッケージの `install.txt` に `directory` が無くても断らない。
 3. If パッケージの `install.txt` に `name` が無いか空である, the areka shall 何も書かずに書庫ごと断り、理由 `invalid type` の失敗として扱う。
 4. The areka shall 最上位の直下のフォルダのうち、直下に `install.txt` を持つものだけを中身として扱う。
-5. If 中身が 1 つも無い, the areka shall 何も書かずに書庫ごと断り、理由 `invalid type` の失敗として扱う。
-6. If 書庫が壊れている、または安全でないパスや重なる名前を含むなど、単体の書庫なら書庫ごと断る不備がある, the areka shall どの中身も書かずに、単体の書庫と同じ理由で書庫ごと断る。
+5. If 中身が 1 つも無い, the areka shall 何も書かずに書庫ごと断り、理由 `invalid type` の失敗として扱い、直下に `install.txt` を持たないフォルダの名前を記録に残す。
+6. If 書庫が壊れている、または安全でないパスや重なる名前を含むなど、単体の書庫なら書庫ごと断る不備がある, the areka shall どの中身も書かずに、単体の書庫と同じ理由で書庫ごと断る。大きさ・パスの長さ・名前の重なりの検査は、束ねた書庫全体に当てる。
 7. When パッケージの `install.txt` に、`charset`・`type`・`name`・`bootghost` 以外のキーが書かれている, the areka shall そのキーを使わず、読み飛ばしたことを記録に残して続ける。
 8. When 最上位に、`install.txt` と利用条件のほかのファイルが置かれている, the areka shall そのファイルをどこにも書かずに続ける。
 
@@ -80,9 +80,11 @@ SSP 専用の「複数インストール用パッケージ」（`install.txt` �
 3. When 中身のフォルダの直下に利用条件がある, the areka shall その中身を入れる前に利用条件の画面を出し、拒まれたらその中身だけを入れない。**【仮】**
 4. When パッケージの最上位に利用条件がある, the areka shall 最初の中身を扱う前に 1 回だけ利用条件の画面を出し、拒まれたら中身を 1 つも入れない。**【仮】**
 5. When 中身が起動中のゴーストのフォルダへ入る, the areka shall 単体の書庫と同じくゴーストを降ろしてから入れて起こし直し、その後で残りの中身を続ける。
-6. The areka shall `accept` を持つ中身を、同じパッケージで入ったゴーストではなく、起動中のゴーストの名前と照合する。
+6. The areka shall `accept` を持つ中身を、同じパッケージで入ったゴーストではなく、起動中のゴーストの名前と照合する。**【仮】**
 7. When 中身がフリーシェルである, the areka shall その中身を最上位の `shell/` へ入れる。
 8. The areka shall 入った中身ごとに「最後に入れた物」と置換語 `%lastghostname`・`%lastobjectname` を書き換え、最後に入った中身の値を残す。
+9. When 中身がバルーンである, the areka shall 単体の書庫と同じく、起動中のゴーストの「最後に使ったバルーン」もそのバルーンに替える。
+10. When 2 つ以上の中身が同じ置き場を指す, the areka shall 書庫が 2 本以上の依頼と同じく、後の中身で上書きし、どちらも入った物に数える。**【仮】**
 
 ### Requirement 3: 入らない中身があっても残りを続ける
 **Objective:** As a 利用者, I want 1 つの不備で全部を失いたくない, so that 入れられる物は 1 回の操作で入る
@@ -91,10 +93,11 @@ SSP 専用の「複数インストール用パッケージ」（`install.txt` �
 1. If 中身の 1 つが断られた・失敗した・利用条件を拒まれた, the areka shall その中身だけを入れずに、残りの中身を続ける。**【仮】**
 2. If 中身の 1 つが入らなかった, the areka shall 先に入った中身を元へ戻さない。**【仮】**
 3. If 中身の途中で書き込みに失敗した, the areka shall 単体の書庫と同じく、その中身の入れ先だけを入れる前の状態へ戻す。
-4. If 最上位の直下に、直下に `install.txt` を持たないフォルダがある, the areka shall そのフォルダを入れずに残りの中身を続け、飛ばしたことを警告の画面と記録で伝え、入らなかった中身には数えない。**【仮】**
+4. If 最上位の直下に、直下に `install.txt` を持たないフォルダがある, the areka shall そのフォルダを入れずに残りの中身を続け、飛ばしたことを記録に残し（4.10 の画面が出るときはそこにも並べ）、入らなかった中身には数えない。**【仮】**
 5. If 中身の `install.txt` に `type,package` と書かれている, the areka shall その中身を理由 `unsupported` で断り、入れ子の中を探さない。**【仮】**
 6. If 中身の種別が areka の扱わない種別である, the areka shall その中身を理由 `unsupported` で断り、残りの中身を続ける。
-7. If 中身を入れている途中で終了が始まった, the areka shall まだ始めていない中身を扱わず、入った中身を残し、扱わなかった中身を記録に残す。
+7. If 中身を入れている途中で、終了が始まったか、イベントを受け取るゴーストが居なくなった（単体の書庫の手続きが途中でやめるのと同じ条件）, the areka shall まだ始めていない中身を扱わず、入った中身を残し、扱わなかった中身を記録に残し、以後のイベントを送らない。
+8. If 3.7 で途中でやめ、areka が動き続け、入った中身がある, the areka shall 4.10 の警告の画面に、扱わなかった中身も並べる。
 
 ### Requirement 4: 結果をゴーストと利用者へ伝える
 **Objective:** As a ゴーストの作者, I want 束ねた物が 1 回のインストールとして届いてほしい, so that 今あるインストールのイベントの台本で受けられる
@@ -105,14 +108,15 @@ SSP 専用の「複数インストール用パッケージ」（`install.txt` �
 3. The areka shall Reference に載せる識別子を入った物の種別（`ghost`・`shell`・`balloon`・`supplement`）とし、`package` という識別子とパッケージの `name` を入った物として載せない。**【仮】**
 4. When `OnInstallCompleteEx` に返事が無い, the areka shall `OnInstallComplete` を 1 回送り、入った物のうち先頭の 2 件（1 件目の識別子と名前、2 件目の名前）を載せる。
 5. If 中身が断られた・失敗した・利用条件を拒まれた, the areka shall その中身を扱った時点で、単体の書庫と同じイベント（`OnInstallRefuse`・`OnInstallFailure`・`OnGhostTermsDecline`）を同じ Reference で送る。**【仮】**
-6. If パッケージが中身を扱う前に終わった, the areka shall 要件 1 の理由で断ったときは `OnInstallFailure` を、最上位の利用条件を拒まれたときは `OnGhostTermsDecline` を、どちらか 1 回だけ送る。
+6. If パッケージが中身を扱う前に終わった, the areka shall `OnInstallBegin` の後に、要件 1 の理由で断ったときは `OnInstallFailure` を、最上位の利用条件を拒まれたときは `OnGhostTermsDecline` を、どちらか 1 回だけ送る。
 7. When 1 回の依頼に、パッケージを含む書庫が 2 本以上あり、全部の書庫の全部の中身が入った, the areka shall 最後に `OnInstallCompleteAll` を 1 回送り、全部の入った物を載せる。
 8. If 1 回の依頼の中に、一部だけ入ったか 1 つも入らなかったパッケージがある, the areka shall `OnInstallCompleteAll` を送らない。
 9. The areka shall パッケージの書庫 1 本だけの依頼では `OnInstallCompleteAll` を送らない。
 10. When 一部だけ入ったか、入った物があって飛ばしたフォルダか飛ばした同梱がある, the areka shall 全部の中身を扱い終えた後に警告の画面を 1 回だけ出し、入った物と、入らなかった物とその理由を並べる。**【仮】**
-11. If 中身が 1 つも入らなかった, the areka shall 警告の画面を出さず、4.5 と 4.6 のイベントで伝える。
+11. If 中身が 1 つも入らなかった, the areka shall 警告の画面を出さず、4.5 と 4.6 のイベントで伝える。起動の途中のインストールでは、単体の書庫と同じく記録だけに残す。
 12. While 起動の途中のインストールである, the areka shall ゴーストへイベントを送らず、警告の画面と利用条件の画面は出す。
 13. The areka shall パッケージごとに、入った中身・入らなかった中身とその理由・終わり方（全部入った／一部だけ入った／入らなかった）を記録に残す。
+14. When 最上位か中身の利用条件が受諾された, the areka shall 受諾のたびに `OnGhostTermsAccept` を、単体の書庫と同じく送る。**【仮】**
 
 ### Requirement 5: `bootghost` で起こすゴーストを決める
 **Objective:** As a ゴーストを束ねて areka と一緒に配る人, I want 最初に起こすゴーストを指定したい, so that 利用者の最初の起動で、意図したゴーストが出る
@@ -120,8 +124,8 @@ SSP 専用の「複数インストール用パッケージ」（`install.txt` �
 #### Acceptance Criteria
 1. When 起動の途中のインストールで、`bootghost` のあるパッケージの中身が 1 つ以上入り、起動するゴーストの指定（位置の引数・`--ghost`・`--random`）が無い, the areka shall `bootghost` のフォルダ名のゴーストを、前回のゴーストの記憶より先に、起動のゴーストに選ぶ。
 2. The areka shall 5.1 を `initial_install.nar` と `--install` の両方に当て、`--option callghost` の有無で変えない。**【仮】**
-3. If 起動するゴーストの指定がある, the areka shall 指定のほうを使い、`bootghost` を使わなかったことを記録に残す。
-4. The areka shall `bootghost` のゴーストを、入れた後の置き場から、ゴーストをフォルダ名で探す今の決まりで探す。
+3. If 起動するゴーストの指定がある, the areka shall 指定したゴーストが見つからないときも含めて今の指定の決まりに従い、`bootghost` を使わなかったことを記録に残す。
+4. The areka shall `bootghost` のゴーストを、入れた後の置き場からフォルダ名だけで探す（大文字と小文字を区別しない）。`descript.txt` の `name` とは突き合わせず、置き場の外のパスは受け付けない。
 5. If `bootghost` のゴーストが見つからないか、値がフォルダ名として使えない, the areka shall いつもの選び方で起動を続け、使えなかった値と理由を記録に残す。
 6. When 1 回の起動で `bootghost` のあるパッケージが 2 本以上入った, the areka shall 最後に扱ったパッケージの `bootghost` を使う（`initial_install.nar` が先、`--install` が後）。**【仮】**
 7. When `bootghost` で起動のゴーストを選んだ, the areka shall 前回のゴーストの並びを復元せず、選んだゴーストを次の起動のために今と同じく記憶する。**【仮】**
@@ -137,7 +141,8 @@ SSP 専用の「複数インストール用パッケージ」（`install.txt` �
 2. If `initial_install.nar` の中身が 1 つも入らなかった, the areka shall `initial_install.nar` を残す。
 3. While `--option deletesource` が渡されている, when `--install` のパッケージの全部の中身が入った, the areka shall その書庫を消す。
 4. While `--option deletesource` が渡されている, if `--install` のパッケージが一部だけ入ったか 1 つも入らなかった, the areka shall その書庫を残す。
-5. While 読み取りだけで動いている, the areka shall パッケージを単体の書庫と同じく断り、何も入れず、書庫を消さず、`bootghost` を使わない。
+5. When 6.1 で一部だけ入った `initial_install.nar` を消した, the areka shall 入らなかった中身と、書庫を消したことを、警告の画面と記録で伝える。
+6. While 読み取りだけで動いている, the areka shall パッケージを単体の書庫と同じく断り、何も入れず、書庫を消さず、`bootghost` を使わない。
 
 ### Requirement 7: 単体の書庫の動きを変えない
 **Objective:** As a 今の利用者, I want 今の書庫が今までどおり入ってほしい, so that この機能で困ることが増えない
@@ -151,7 +156,7 @@ SSP 専用の「複数インストール用パッケージ」（`install.txt` �
 **Objective:** As a 開発者, I want 仮の答えを SSP と比べ、決めた動きをテストと文書に残したい, so that 後から見ても、正典に合わせた所と areka が決めた所を見分けられる
 
 #### Acceptance Criteria
-1. When 実装を始める, the 開発者 shall 最初に Windows の PC の SSP で、この文書の【仮】の項目のうち SSP で見える動き（入れる順・残りの扱い・イベントの回数と Reference・識別子 `package`・入れ子・`install.txt` の無いフォルダ・利用条件・`bootghost` の効く入口・`initial_install.nar` の消去）を測り、結果を記録する。
+1. When 実装を始める, the 開発者 shall 最初に Windows の PC の SSP で、この文書の【仮】の項目のうち SSP で見える動き（入れる順・残りの扱い・イベントの回数と Reference・識別子 `package`・入れ子・`install.txt` の無いフォルダ・利用条件と `OnGhostTermsAccept` の回数・同じパッケージのゴーストを指す `accept`・同じ置き場を指す 2 つの中身・`bootghost` の効く入口と引く名前・`initial_install.nar` の消去）を測り、結果を記録する。
 2. If 測った結果が仮の答えと違う, the 開発者 shall 要件を直すか、違うまま残す理由を対応表に書くかを決めてから、その所を実装する。
 3. The areka shall 「ゴースト 2 体」「ゴーストとバルーン」「`install.txt` の無いフォルダを含む」「中身の 1 つが断られる」「入れ子」「中身が 0」のパッケージについて、入る物・イベント・終わり方を判定する決定論のテストを持つ。
 4. The areka shall `bootghost` を使う／使わない（指定あり・見つからない・起動した後・読み取りだけ・2 本以上）と、一部だけ入ったときに書庫を消す／残すことを判定する決定論のテストを持つ。
@@ -173,3 +178,6 @@ SSP 専用の「複数インストール用パッケージ」（`install.txt` �
 | 7 | `bootghost` の効く入口 | `initial_install.nar` と `--install`。areka に関連付けは無く、`--install` をそれに当たる入口と読む | `initial_install.nar` だけ。または `--install` では `callghost` があるときだけ | 5.2・5.7 |
 | 8 | 一部だけ入った `initial_install.nar` | 消す。残すと、起動のたびに入れ直され、`refresh,1` の中身ではセーブデータが起動のたびに消えうる | 残す（全部入ったときだけ消す） | 6.1 |
 | 9 | 一部だけ入ったときの警告の画面 | 出す。後から届く完了の台詞が、失敗の台詞を置き換えることがあるため | 出さず、イベントと記録だけにする | 4.10 |
+| 10 | 束ねたゴースト宛ての `accept` | 起動中のゴーストとだけ照合する。新しいゴーストにシェルを足して配るなら、ゴーストの `shell/` に入れれば済む | 同じパッケージで入ったゴーストとも照合する | 2.6 |
+| 11 | 中身のバルーンと、今のゴーストのバルーン | 単体の書庫と同じく替える | パッケージにゴーストがあるときは替えない | 2.9 |
+| 12 | 2 つの中身が同じ置き場を指すとき | 後の中身で上書きする | 2 つ目を断る | 2.10 |
