@@ -151,7 +151,7 @@ pub struct FadeIn {
 /// ダッキングの設定。
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Ducking {
-    /// 下げる深さ（0〜100）。
+    /// 下げた先の割合（0〜100。100 なら下げず、0 なら聞こえなくなる）。
     pub depth: f32,
     /// 下げる時間（100ns）。
     pub attack: i64,

@@ -235,7 +235,7 @@
   - _Dispatch: standard — 公開の API だけで段の進みを組む_
   - _Requirements: 14.1, 14.2, 14.5_
 
-- [ ] 5.4 (P) README を書く
+- [x] 5.4 (P) README を書く
   - 英語を主にし、設計の「サンプルと README」の節に挙げた項目を全部書く。名前の由来は要件の「README の文案」のとおりに写し、「ふるる」の読みはその節だけに書く
   - 使い方のコードは doc テストとして組み立てが通る形にする。README を doc テストに入れる行を crate の根に足すのは、このタスクだけである
   - 挙げた項目が全部あり、`cargo test -p flele --doc` が通り、FLELE の画像・文章・コードを含まない
@@ -347,3 +347,5 @@
 - 範囲の外（起票の候補）: `log-capture-kit` の見張り（`with_default_guard_test.rs`）は、`install_global_capture_all` を呼ばずに関数の値として渡す形（`get_or_init(install_global_capture_all)`）を見つけない。
 - 5.3（5.5 へ）: サンプルのために `tracing-subscriber` をテストの依存に足した（ワークスペースの版つき）。`cargo package` と `cargo deny` が通ることを 5.5 で確かめる。サンプルのテスト 2 本は `cargo test -p flele --examples` で走る（`cargo test -p flele` では走らない）。
 - 5.3（5.6 へ）: サンプルは、行の頭に起動からの秒を付け、クレートの記録（`warn!` と `info!`）も同じ標準出力へ出す。`--hold` は Enter で終える（Ctrl+C だと `target\debug\examples\novel_scene-<pid>\` が残る）。`--idle` の「出力が止まっているはず」の行は、時間で出すだけで、測ってはいない。`--switch` は音の音量と BGM の系統のミュートを動かし、系統とマスターの音量は動かさない（同じ計算を通る）。起動から BGM の行まで 0.6〜2.5 秒（音のファイルを作る時間を含む）。
+- 5.4: README は crate の根の文書でもあり、`cargo test -p flele --doc` が見本の組み立てを確かめる（鳴らさない）。XAudio2 を開く関数は Windows 10 1809 より前には無いので、README は「Windows 11 向け・10 では試していない」と書く。最初の音の遅れは、プロセスごとでなく `Mixer` ごとに起きる。
+- 5.4（5.6 へ）: 既定のデバイスを追うことと、抜き差しから戻ることは、README の「Without an audio device」に書いてある。実機の結果が違ったら、そこを直す。crates.io に出したら、冒頭の導入の行を版の指定に替える。

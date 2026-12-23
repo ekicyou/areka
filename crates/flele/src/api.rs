@@ -172,7 +172,7 @@ impl Mixer {
         self.ask(Ok(()), |(), reply| Command::Status { reply })
     }
 
-    /// 前もって音声のデバイスを開く。プロセスで最初の音が、開く時間の分だけ遅れるのを避ける。
+    /// 前もって音声のデバイスを開く。最初の音が、開く時間の分だけ遅れるのを避ける。
     pub fn prepare_output(&self) -> Result<(), Error> {
         self.send(Command::PrepareOutput)
     }

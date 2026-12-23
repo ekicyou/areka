@@ -1,4 +1,5 @@
 //! BGM・ボイス・効果音・環境音の 4 系統とマスターを持つ音の再生（XAudio2）。
+#![doc = include_str!("../README.md")]
 
 mod api;
 #[allow(
