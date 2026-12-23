@@ -157,7 +157,7 @@ crates/areka/src/main_package_order_tests.rs          # main.rs の並びの試�
 | `crates/areka/src/install/destination.rs`・`destination_tests.rs` | 入れる先が入れ先になるときの断り |
 | `crates/areka/src/install/overwrite.rs` | `SwitchVerdict::CopyRefused` の腕 |
 | `crates/areka/src/update/worker.rs`・`mod.rs`・`desk.rs`・`procedure.rs` | 更新の対象が入れ先のときの断りと、その記録（`TargetSpec` に印を 1 つ足す） |
-| `crates/areka/src/update/{worker_tests,worker_panic_tests,desk_resolve_tests,procedure_alias_tests,procedure_test_support,refs_tests}.rs` | 増えた印を埋める。断りの試験を足す |
+| `crates/areka/src/update/{worker_tests,worker_panic_tests,desk_resolve_tests,procedure_alias_tests,procedure_reload_tests,worker_alias_tests,procedure_test_support,refs_tests}.rs` | 増えた印を埋める。断りの試験を足す |
 | `crates/areka/src/cli/listen.rs`・`listen_tests.rs` | `start_mcp` の引数の型と、`BridgeCommand` を決める純粋な関数 |
 | `crates/areka-mcp/src/{help,dispatch,server,lib}.rs`・`help_tests.rs`・`server_gate_help_tests.rs` | `BridgeCommand` を受け、ページを開くたびに別名を見る |
 | `crates/areka-mcp-bridge/src/config.rs`・`config_tests.rs`・`config_prepare_tests.rs` | 判定を渡す。identity の無い中継の記録 |
