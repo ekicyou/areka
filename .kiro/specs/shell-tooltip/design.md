@@ -204,7 +204,7 @@ graph TB
 | `crates/areka-reactor/src/{foundation_tests.rs,reactor_thread/reactor_thread_tests.rs}` | 661・542 | 2 種類になる `PartDescription` の照合 |
 | `crates/tool-bindings/src/areka-reactor.txt`・`crates/areka-reactor/src/bindings.rs` | — | 選んだ種類の束縛（生成物） |
 | `crates/areka/src/reactor/{mod,env,trial}.rs` とその `_tests.rs` | 26・134・555 | 口の据え付け・筋書き `tooltip:x,y` |
-| `crates/areka/src/menu/tray_open_tests.rs` | — | `PartDescription` の照合が 1 種類で済まなくなる所 |
+| `crates/areka/src/menu/tray_open_tests.rs`・`crates/areka/src/reactor/trial_tests.rs` | — | `PartDescription` の照合が 1 種類で済まなくなる所 |
 | `BootAssets`・`ShellAssets`・`SwapFinish::Shell` を組むテストの支え | — | 欄を 1 つ足す: `areka-runtime` の `frame_test_support.rs`・`skin_facts_copy_tests.rs`・`assets_alias_tests.rs`・`frame/scope_delta_tests.rs`、`areka-input` の `balloon_test_support.rs`、`areka` の `runtime_tests/spine.rs`・`runtime_tests/frame/switch*_tests.rs` |
 | `doc/ssp-mcp/areka-tools.md` | — | `set_property` の答えの表に断りの行を足す（テストがこの表と突き合わせる） |
 | `doc/COMPAT_ARCHITECTURE.md` §8・網羅台帳 7 行（`property.toml` 5・`assets.toml` 1・`shiori.toml` 1）・`roadmap-draft.md` の `owner_count` | — | 実装のときだけ変える |
@@ -807,7 +807,7 @@ pub(super) fn place(at: ScreenPoint, avoid: ScreenRect, size: (i32, i32), work: 
 
 ## 実機の測り
 
-**M1〜M5 を実装の最初のタスクにする**。M1〜M4 の合否が出るまで、ほかの実装へ進まない。測るのに要るのは、`TooltipPart`・`TooltipPlace`・束縛と、筋書き `AREKA_REACTOR_TRIAL=tooltip:x,y` だけで、ほかの部品を待たない。筋書きは、短い文・3 行の文・切れ目の無い長い文を順に、30 秒ずつ出す。
+**M1〜M5 を実装の最初のタスクにする**。M1〜M4 の合否が出るまで、ほかの実装へ進まない。測るのに要るのは、`TooltipPart`・`TooltipPlace`・束縛と、筋書き `AREKA_REACTOR_TRIAL=tooltip:x,y` だけで、ほかの部品を待たない。筋書きの出し方は 2 つ: 短い文・3 行の文・切れ目の無い長い文・作業域の高さを越える文を順に 70 秒ずつ置く形と、短い文を 20 回出し入れする形（`tooltip-cycle:x,y`・M2・M9 用）。実機の走りは自分の時間の上限を持ち、`areka_kanade` の詳しい記録を開く。M1〜M4 に測れない項目が在れば、合格とみなさず、止めて開発者に頼む。
 
 | # | 調べること（研究の番号） | 仮の答え | 合格の線 | 外れたら直す所 |
 | --- | --- | --- | --- | --- |
