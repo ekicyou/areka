@@ -107,7 +107,8 @@ graph TB
 **今と変わる点**（どちらも作者の台本の約束には触れない）:
 
 1. タグの受理・拒否の記録が、窓が出る前でも届いた時点で出る。字面・水準・出力先は同じである。
-2. シェルが切り替わるのと同じフレームに届いたタグは、今は必ず切り替えの後に当たる。変えた後は届いた順に当たる。
+   台本のスレッドと番人から出る行には、そのスレッドの区間の名前（`actor`）が付く見込みである（未確認）。
+2. シェルの切り替えが当たるフレームより前に届いて、まだ当たっていないタグ（前のフレームの相の後に届いた物と、窓が無い間にためた物）は、今は必ず切り替えの後に当たる。変えた後は届いた順に当たる。
 
 ### 錠の決まり
 
@@ -120,6 +121,7 @@ graph TB
 
 | スレッド | 待つ相手 |
 |---|---|
+| kanade・dispatcher | 台本のスレッドの終わり、書きの列（`%property[…]` の読み）、台帳の錠。同時には持たない |
 | 台本 | 書きの列（`settle`）、台帳の錠。2 つを同時には持たない |
 | 書きの列・MCP の書きの列・SHIORI | 番人 |
 | 番人 | 台帳の錠、ファイル |
@@ -179,7 +181,9 @@ crates/
 | `areka-placement/src/zorder_group_ledger.rs`（729） | `WrittenForm`・`ZOrderGroupSpec` を足す。組を足す・据える・取り替える操作が `ZOrderGroupSpec` を受ける。`replace_all` を足す。`ZOrderReject::NoGroupLeft` を足す。`interpret_token`・`ParsedElement` を crate の中へ見せる（+80 行の見込み） |
 | `areka-placement/src/lib.rs` | `zorder_property_value` の宣言 |
 | `areka-runtime/src/frame/zorder_drain.rs`（372） | 当てる関数と記録の本文を `zorder_apply.rs` へ移す。残るのは、組む・不在を記録する・公開する |
-| `areka-runtime/src/frame/zorder_descript.rs`（126） | `ZOrderGroupSpec` を渡す |
+| `areka-placement/src/config.rs` | 説明文だけ。消す `seed_zorder_descript_base` の名指しを直す（112 行目） |
+| `areka-sylphya/src/vocab/dotted.rs` | 説明文だけ。「先送り中の 1 行」を、鍵の表の専用の行に在ると直す（77〜80 行目） |
+| `areka-runtime/src/frame/zorder_descript.rs`（126） | `ZOrderGroupSpec` を渡す。`apply_descript_base` を `pub(crate)` にし、`frame` から出し直す（`lib.rs` が起動の前に呼ぶため） |
 | `areka-runtime/src/frame/wiring.rs`（451） | `zorder_rx`・`zorder_ledger` の 2 欄を `zorder: ZOrderShare` の 1 欄にする。`seed_zorder_descript_base` を消し、`reseed_zorder_descript_base` は残す。`test_support` の口を直す |
 | `areka-runtime/src/frame.rs`（608） | 相の呼び出しの引数 |
 | `areka-runtime/src/zorder_cue.rs`（157） | 送り先を `ZOrderShare` にする。`ZOrderDirective` は `zorder_apply.rs` へ移し、ここから出し直す |
@@ -203,14 +207,17 @@ crates/
 - `areka/src/tick_gate_config_producers_tests.rs:206`: 次のフレームを起こす所として `zorder_property.rs` を足す。
 - 相を呼ぶテスト（`areka-runtime` の `frame/zorder_*_tests.rs`・`zorder_wiring_tests.rs`・`zorder_cue_tests.rs`・`balloon_visibility_phase_zorder_chain_tests.rs`・`frame/osuwari_follow_beside_tests.rs`、本体の `runtime_tests/`、`areka-input/src/balloon_test_support.rs`、`areka-session/src/runtime_boot_tests.rs`）: 線の代わりに `ZOrderShare` を使う。`zorder_drain_test_support.rs` に「指令を当ててから相を回す」関数を 1 つ置く。
 - 「窓が無い間は取り出さない」を見る 2 本（`zorder_drain_tests.rs` の `holds_directives_while_the_window_registry_is_absent`・`applies_held_directives_in_arrival_order_once_windows_exist`）は、「窓が無い間も台帳には入り、公開はしない」「窓が出たら届いた順の並びで公開する」に替える。
+- 記録の出口を見張る `this_phase_emits_no_records_of_its_own`（`zorder_drain_tests.rs`）の対象に `zorder_apply.rs` を足す。足さないと、移した関数が見張りから外れる。
+- `zorder_cue_tests.rs` の `disconnected_receiver_is_recorded_and_does_not_panic` は、線が無くなって起こらない場合になるので消す。起こす順を見るテストが探す字面 `self.tx.send(` は `share.with(` に替える。
 - `zorder_wiring_tests.rs:296` は、descript の組を据えるのが `boot_runtime` の呼び出しより前に在ることを見る形へ替える。
 
 ### 変える文書
 
 | ファイル | 変えること |
 |---|---|
-| `doc/COMPAT_ARCHITECTURE.md` 8 節（256・257 行目） | 「提供しない」の行を、読み書きを提供する内容へ。所有の相互参照の行からこの名前の先送りを外す。requirements.md の「決めたこと」1〜8 を理由と一緒に載せる。SHIORI の値の先頭の空白（下の「書き込みの入口ごとの違い」）も書く |
-| `doc/ukadoc-coverage/ledger/property.toml:1137` | 状態を `implemented` へ、注記を実際の動きへ。前後の形は `zorder-front-back` が持つと書く |
+| `doc/COMPAT_ARCHITECTURE.md` 8 節（256・257 行目） | 「提供しない」の行を、読み書きを提供する内容へ。所有の相互参照の行からこの名前の先送りを外す。requirements.md の「決めたこと」1〜8 を理由と一緒に載せる。SHIORI の値の先頭の空白（下の「書き込みの入口ごとの違い」）と、空文字列を書いた後でもシェルの切り替え・シェルの読み直し・descript の読み直しで descript の組が戻ることも書く |
+| `doc/ukadoc-coverage/ledger/property.toml:1137` | 状態は `degraded`（動くが正典どおりではない）のままにする。正典の項は前後の形を含み、本機能はそれを断るためである。注記を実際の動きへ書き直し、`owner` を `zorder-front-back` へ替える。`implemented` にするのは `zorder-front-back` である |
+| `doc/ukadoc-coverage/report/property.md`・`summary.md` | 台帳を直した後に `cargo run -p ukadoc-survey` の `report` と `report-summary` で作り直す（作り直さないと整合の検査が赤になる） |
 | `doc/ssp-mcp/areka-tools.md`（353〜412 行目） | 答えの表に 2 行、名前で書ける値の一覧、層ごとの寿命の文 |
 
 ## System Flows
@@ -370,7 +377,7 @@ pub fn format_zorder_value(groups: &[ZOrderGroup]) -> Option<String>;
 **読みの判定の順**
 
 1. 長さ 0 の文字列なら、組なしで受ける（全部の解除）。
-2. `;` で組に分け、組を `,` で要素に分ける。空白を落として空になる組は「空の組」で、要素を持たない。空でない組の中の空の要素（`0,,1` など）は読めない要素である。
+2. `;` で組に分け、組を `,` で要素に分ける。空白を落として空になる組は「空の組」で、要素を持たない。空の組は `TooFewElements { count: 0 }` として無視した組に入れる（例 `0,1;` は 2 番目の組を無視した warn が 1 件）。空でない組の中の空の要素（`0,,1` など）は読めない要素である。
 3. 全部の要素を `interpret_token` で読む。読めない要素があれば `UnparsableToken`、数字の形と明示の形が両方あれば `ModeMixed` で全体を断る。`front`・`back` は読めない要素になる。
 4. 空でない組を順に `parse_zorder_tokens` へ通す。`DuplicateElement` なら全体を断る。`TooFewElements` ならその組だけを無視する。
 5. 4 の全部が済んでから、残った組を使い捨ての台帳へ `try_add_tag_group` で順に足す。`CrossGroupRedesignation` になった組だけを無視する。無視した組は台帳に載らないので、使用済みに数えない。
@@ -429,7 +436,7 @@ pub fn run_zorder_drain_phase(share: &ZOrderShare, seat: GhostSeatId, world: &mu
 ```rust
 pub struct ZOrderPropertyHome { /* ZOrderShare */ }
 impl FastHome for ZOrderPropertyHome { /* read_text・write_text・clear */ }
-/// `currentghost.seriko.zorder` をゴーストの層に登録する 1 件。
+/// `currentghost.seriko.zorder` をゴーストの層に登録する 1 件。定義の中の名前の形の行に `// ukadoc: <URL>` を添える。
 pub fn fast_home_entry(share: ZOrderShare) -> FastHomeEntry;
 ```
 
