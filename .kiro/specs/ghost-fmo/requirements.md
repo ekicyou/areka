@@ -66,15 +66,17 @@ areka_fmo_head_00004468_000f0dea.ghostpath␁D:\areka\ghost\claudia\
 - 最後の行にも CR+LF が在る前提で行を数える。
 - `hwnd` の Reference は、バイト値 1 か `,` で割って整数に直す。0 は「窓が無い」と読む。
 
-### 決めの案（要件の話し合いで確かめる）
+### 決めたこと（2026-12-23 の要件の話し合い）
+
+開発者の指示（子の議題は、3 つの条件に当たらなければ普通に承認する）に基づき、親セッションが推奨どおりに承認した。**案 2 だけは保留**で、開発者の答えを待っている。
 
 | 番号 | 案 | 理由 | 使う要件 |
 |---|---|---|---|
 | 案 1 | SSP やほかの areka と同じ名前の FMO を分け合う。書くときは今の中身を読み、自分の組だけを入れ替え、よその組はそのまま残す | 識別 ID の決まり（正典 4）は、複数の書き手を前提にしている。丸ごと書くと相手の一覧を消す | 3.1〜3.5 |
 | 案 2 | areka が Direct SSTP を受けられなくても、FMO に載せる。areka の窓は届いたメッセージに答えずすぐ戻るので、送り手は「返事が無い」と扱う。**Direct SSTP の受け口と、SSP のゴーストへの送信を持つ spec は今は無い**（`sstp-receive` は「分けて起票する候補」に置くだけ）。`direct-sstp` の brief を新しく起票して渡す | 載せないとこの spec の目的が果たせない。SSTP の読み書きは `sstp-receive` が作るので、その後でないと書けない | 1.1・Out of scope |
-| 案 3 | `--fmo-name` に対応する。完了 spec `areka-P0-startup-options-core` の要件 1.6（受けて記録だけ）を、この 1 つについて改める。設定の画面の項目（`doc/settings-map.md` の N63）は足さない | 対応しなかったのは FMO が無かったためである。別の名前で動かせると、試しの areka が利用者の一覧に混ざらない | 6 |
+| 案 3 | `--fmo-name` に対応する。完了 spec `areka-P0-startup-options-core` の要件 1.6（受けて記録だけ）を、この 1 つについて改める。設定の画面の項目（`doc/settings-map.md` の N63）は足さない。完了 spec の文書は直さず、改めたことを本書と `doc/COMPAT_ARCHITECTURE.md` に書く | 対応しなかったのは FMO が無かったためである。別の名前で動かせると、試しの areka が利用者の一覧に混ざらない | 6 |
 | 案 4 | サーフェスの番号は変わるたびに書く。続けて変わったら最新だけを書く | 正典 5 の「現在表示している」に合う。FMO の中身が変わるので、YAYA の辞書の古い一覧も作り直される | 2.4 |
-| 案 5 | 正典 7 の `ssp` と `sakura` は作らない | どちらも別のベースウェアの名前で、持つと SSP だと名乗ることになる。SSP の二重起動の確かめに当たるおそれもある。N63 で「見せかけを持たない」と決めた | Out of scope |
+| 案 5 | 正典 7 の `ssp` と `sakura` は作らない | どちらも別のベースウェアの名前で、持つと SSP だと名乗ることになる。SSP の二重起動の確かめに当たるおそれもある。N63 で「見せかけを持たない」と決めた。作らない理由を `doc/COMPAT_ARCHITECTURE.md` に書く | Out of scope |
 | 案 6 | `path` と `ghostpath` に、SSP と同じくフルパスを載せる | 読めるのは同じ PC の同じログオンの画面のアプリである。検体の辞書と外のアプリが読む値でもある | 2.2 |
 | 案 7 | `hwnd` は、SHIORI を読み込むたびに窓ができた後で 1 度と、窓の番号の組が変わるたびに送る。無い窓は 0 にする | SSP の記録と、検体の辞書の読み方に合う | 5 |
 | 案 8 | 正典 5 の 11 のキーを全部書く。相方側の無いゴーストと消えている側の値は、要件 2 の表のとおりにする | 外のアプリがどのキーを読むか分からない | 2 |
@@ -231,4 +233,4 @@ areka_fmo_head_00004468_000f0dea.ghostpath␁D:\areka\ghost\claudia\
 4. When 実装が済む, the 開発者 shall クローディアともう 1 体を areka に出し、クローディアのメニューの「他のゴーストと話す」から会話が往復することを実機で確かめる。
 5. When 実装が済む, the 開発者 shall SSP と areka を両方の順で起こし、両方の順で終え、どの時点でも残った側の組が在ることを実機で確かめる。
 6. When 本物の areka を起こす自動テストか計測の道具（今在るものを含む）が走る, the テスト shall `--fmo-name` で別の名前を使い、利用者の FMO に書かない。
-7. When 実装が済む, the 開発者 shall 網羅台帳の `spec_fmo_mutex` の 6 行・`hwnd`・`updatefmobutton.caption` と、`doc/COMPAT_ARCHITECTURE.md`・`dist/README.txt`・`doc/settings-map.md` を直す。
+7. When 実装が済む, the 開発者 shall 網羅台帳の `spec_fmo_mutex` の 6 行・`hwnd`・`updatefmobutton.caption` と、`dist/README.txt`・`doc/settings-map.md` を直し、`doc/COMPAT_ARCHITECTURE.md` に、`ssp`・`sakura` の Mutex を作らない理由・`--fmo-name` に対応すると改めたこと・`hwnd` が届く時点の SSP との差を書く。
