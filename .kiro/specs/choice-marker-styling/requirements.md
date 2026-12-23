@@ -50,9 +50,9 @@
 
 | 項目 | 台本のキー | 選択中（書かれていないとき） | 非選択中（書かれていないとき） |
 |---|---|---|---|
-| 形状 | `cursorstyle`／`cursornotselectstyle` | `square` | **`none`**（今と同じく印を出さない・仮定 2） |
+| 形状 | `cursorstyle`／`cursornotselectstyle` | `square` | **`none`**（今と同じく印を出さない・決め 2） |
 | 塗りの色 | `cursorcolor`・`cursorbrushcolor`／`cursornotselectcolor`・`cursornotselectbrushcolor` | 0,0,0 | 0,0,0 |
-| 文字の色 | `cursorfontcolor`／`cursornotselectfontcolor` | 0,0,0（**形状が `none` なら、その文字の元の色のまま**） | **その文字の元の色のまま**（今と同じ・仮定 2） |
+| 文字の色 | `cursorfontcolor`／`cursornotselectfontcolor` | 0,0,0（**形状が `none` なら、その文字の元の色のまま**） | **その文字の元の色のまま**（今と同じ・決め 2） |
 | 線の色 | `cursorpencolor`／`cursornotselectpencolor` | 選択中の文字の色 | 非選択中の文字の色 |
 | 描画方法 | `cursormethod`／`cursornotselectmethod` | `none` | `none` |
 
@@ -63,14 +63,14 @@
 - `cursor.style` が矩形の形で、線の色が塗りの色と違うバルーンでは、選択中の印に枠が出る。検体の `emo2`・`StayseeBalloon`・`claudia`・`bottle` と、同梱の `areka-balloon` が当てはまる。
 - `cursor.style` に下線の形を書いたバルーンでは、下線が出る。
 - `cursor.notselect.*` を書いたバルーンでは、非選択中の選択肢の見た目が変わる。検体の `claudia` は、非選択中の文字の色が定義の色になる。
-- `cursor.style,none` と `cursor.font.color.*` を並べて書いたバルーンでは、選択中の文字の色が変わる（仮定 6）。
-- `cursor.blendmethod` に `black`・`white`・`notcopypen`・`nop` を書いたバルーンでは、塗りが変わる（仮定 1）。
+- `cursor.style,none` と `cursor.font.color.*` を並べて書いたバルーンでは、選択中の文字の色が変わる（決め 6）。
+- `cursor.blendmethod` に `black`・`white`・`notcopypen`・`nop` を書いたバルーンでは、塗りが変わる（決め 1）。
 - 台本の `\f[color,default.cursornotselect]` は、今は選択中の文字の色になるが、非選択中の文字の色になる。
 - `cursor.style,none` と `cursor.font.color.*` を並べて書いたバルーンでは、台本の `\f[color,default.cursor]` が、普通の文字の色でなく定義の色になる。
 
-### 仮定（要件ディスカッションで確かめる）
+### areka の決め（2026-12-23 開発者の承認）
 
-`brief.md` と正典だけでは決まらず、仮に置いた決め。
+`brief.md` と正典だけでは決まらず、要件の話し合いで決めたこと。
 
 1. **描画方法の再現の範囲**: 描く先の色に依らない 5 つ（`black`・`white`・`copypen`・`notcopypen`・`nop`）だけを正典どおりに描き、残りの 11 は `none` と同じ描き方へ縮退して記録する。`anchor-style-canon` も同じ決めを使う。同梱の `areka-balloon` と検体の `bottle` は `cursor.blendmethod,mergepennot` を書いているので、縮退の側に入り、塗りと文字の色は今と変わらない。`mergepennot` は、白い地の上では計算の結果が塗りの色と同じになる。正典は `cursor.font.color.*` を「ラスタオペレーションコマンドが無い場合使用」と書くが、描画方法が在っても文字の色の指定を使う。（要件 4）
 2. **非選択中の指定が無いとき**: 形状は `none`、文字は元の色のままにする。正典は形状の既定を「不明」、文字の色の既定を 0（黒）と書く。黒にすると、文字の色だけを決めた暗い色のバルーンで選択肢が読めなくなる。（要件 2）
@@ -102,7 +102,7 @@
   - `anchor-style-canon`: 本 spec が先に設計を `main` に入れるので、「定義の値と実行時の値の 2 段で印を決める形」と「描画方法の名前の扱い」は本 spec の決めを使う。
   - `text-decoration-canon`（完了）: `\f` の色の読み方、戻す操作、記録の出し方をそのまま使う。
   - `areka-P0-balloon-text-bugs`（完了）: 下線の位置と太さは、文字の下線と同じ決め方を使う。
-  - `text-align-shadow-canon`: 影の 8 行を引き取るかどうかは未定（仮定 3）。同 spec の `brief.md` が挙げる影は `font.shadow*` と `disable.font.shadow*` だけで、この 8 行を挙げていない。
+  - `text-align-shadow-canon`: 影の 8 行を引き取るかどうかは未定（決め 3。次の棚卸へ報告する）。同 spec の `brief.md` が挙げる影は `font.shadow*` と `disable.font.shadow*` だけで、この 8 行を挙げていない。
 
 ## Requirements
 
@@ -147,7 +147,7 @@
 2. While 印の形状が `underline` か `square+underline` である間, the areka の文字の層 shall 選択肢の文字に、線の色の下線を引く。
 3. While 印の形状が `underline` である間, the areka の文字の層 shall 塗りの矩形も枠も描かない。
 4. While 印の形状が `none` である間, the areka の文字の層 shall 塗りの矩形も枠も下線も描かない。
-5. The areka の文字の層 shall 印の下線を、`\f[underline,1]` の下線と同じ位置と太さで引く（横書きは文字の下、縦書きは今と同じ列の左側・仮定 9）。
+5. The areka の文字の層 shall 印の下線を、`\f[underline,1]` の下線と同じ位置と太さで引く（横書きは文字の下、縦書きは今と同じ列の左側・決め 9）。
 6. If 選択肢の文字に作者の `\f[underline,1]` の下線と印の下線の両方があるとき, then the areka の文字の層 shall 下線を 1 本だけ、線の色で引く。
 7. When 印の文字の色が「その文字の元の色のまま」以外に決まるとき, the areka の文字の層 shall 形状に関わらず、選択肢の文字をその色で描き、台本の `\f[color,…]` の色より優先する。
 8. The areka の文字の層 shall 枠を、選択肢の矩形の内側に、バルーンの画像の 1 画素の太さで描く。線の色が矩形の中を塗った色と同じときは、枠を描かない。
@@ -214,5 +214,5 @@
 3. The 決定論テスト shall 描画方法の 17 個の名前すべてについて、描く色と、縮退の警告の有無を確かめる。
 4. The 決定論テスト shall 要件 2.8 の条件で、描画結果が、変更の前に記録した描画結果と一致することを確かめる。
 5. When 実装が終わったとき, the 網羅台帳 shall `\f[cursor*]` の 10 行と、descript の `cursor.*`・`cursor.notselect.*` の影を除く 21 行の状態と備考を、実際の動きに合わせて示す。
-6. When 実装が終わったとき, the 互換の記録 shall 正典に無い areka の決め（「仮定」のうち確定したもの）を示す。
+6. When 実装が終わったとき, the 互換の記録 shall 正典に無い areka の決め（「areka の決め」の各項）を示す。
 7. The areka の文字の層 shall 下線の形を塗りへ置き換えたことの警告を出さず、残る縮退の警告に「M1 未対応」の語を使わない。
