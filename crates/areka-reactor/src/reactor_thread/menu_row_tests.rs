@@ -16,11 +16,11 @@ fn no_access_key_sets_nothing() {
 
 const GLYPH: MenuIcon = MenuIcon::Glyph("M2,2L14,2L14,14Z");
 
-fn picture() -> MenuIcon {
-    MenuIcon::Picture(MenuPicture {
+fn picture() -> MenuPicture {
+    MenuPicture {
         dir: "ghost/master".into(),
         file: "icon.png".to_string(),
-    })
+    }
 }
 
 #[test]
@@ -45,6 +45,7 @@ fn a_checked_glyph_row_shows_the_check_glyph_and_a_status_instead_of_the_toggle_
         Look {
             toggle: false,
             glyph: Some(CHECK_GLYPH),
+            picture: None,
             status: Some("オン"),
         }
     );
@@ -57,26 +58,52 @@ fn an_unchecked_glyph_row_shows_its_own_glyph() {
         Look {
             toggle: false,
             glyph: Some("M2,2L14,2L14,14Z"),
+            picture: None,
             status: None,
         }
     );
 }
 
 #[test]
-fn picture_and_plain_rows_use_the_toggle_mark_only_when_checked() {
-    for icon in [Some(picture()), None] {
+fn picture_and_plain_rows_use_the_toggle_mark_only_when_checked_and_keep_their_picture() {
+    for picture in [Some(picture()), None] {
+        let icon = picture.clone().map(MenuIcon::Picture);
         for checked in [false, true] {
             assert_eq!(
                 look(icon.as_ref(), checked),
                 Look {
                     toggle: checked,
                     glyph: None,
+                    picture: picture.as_ref(),
                     status: None,
                 },
                 "{icon:?} checked={checked}"
             );
         }
     }
+}
+
+#[test]
+fn only_a_disabled_row_fades_its_picture() {
+    assert_eq!(picture_opacity(true), None);
+    assert_eq!(picture_opacity(false), Some(0.36));
+}
+
+#[test]
+fn a_picture_element_that_cannot_be_created_is_recorded_and_waits_for_nothing() {
+    let mut waiting = Vec::new();
+    // The test thread runs no XAML, so ImageIcon::new always fails here.
+    let ((), events) = capture(|| {
+        put_picture(
+            "設定…",
+            &picture(),
+            true,
+            |_| panic!("no element exists to attach"),
+            &mut waiting,
+        )
+    });
+    assert_warned(&events, "menu_icon_failed", "ImageIcon::new: ");
+    assert!(waiting.is_empty());
 }
 
 #[test]

@@ -12,8 +12,9 @@ use tracing::warn;
 use crate::api::IconPixels;
 use crate::bindings::{
     CreateIconFromResourceEx, DestroyIcon, FindWindowW, GetDpiForMonitor, GetModuleHandleW,
-    GetSystemMetrics, GetSystemMetricsForDpi, HICON, HINSTANCE, IMAGE_ICON, LR_LOADFROMFILE,
-    LoadImageW, MDT_EFFECTIVE_DPI, MONITOR_DEFAULTTOPRIMARY, MonitorFromWindow, SM_CXSMICON,
+    GetSystemMetrics, GetSystemMetricsForDpi, HICON, HINSTANCE, HMONITOR, IMAGE_ICON,
+    LR_LOADFROMFILE, LoadImageW, MDT_EFFECTIVE_DPI, MONITOR_DEFAULTTOPRIMARY, MonitorFromWindow,
+    SM_CXSMICON,
 };
 
 const ICON_RESOURCE_VERSION: u32 = 0x0003_0000;
@@ -174,10 +175,15 @@ pub(crate) fn tray_icon_side() -> u32 {
     // The monitor's DPI changes on a scale change before Explorer updates its taskbar window.
     // SAFETY: MonitorFromWindow only reads the window; a null or gone window gives the primary monitor.
     let monitor = unsafe { MonitorFromWindow(tray, MONITOR_DEFAULTTOPRIMARY as u32) };
+    icon_side_at(monitor_dpi(monitor).unwrap_or(0))
+}
+
+/// モニターの拡大率に合わせた DPI。取れなければ `None`。
+pub(crate) fn monitor_dpi(monitor: HMONITOR) -> Option<u32> {
     let (mut x, mut y) = (0, 0);
     // SAFETY: x and y are locals written by the call; a bad monitor handle only fails.
     let known = unsafe { GetDpiForMonitor(monitor, MDT_EFFECTIVE_DPI, &mut x, &mut y) }.is_ok();
-    icon_side_at(if known { x } else { 0 })
+    known.then_some(x)
 }
 
 fn icon_side_at(dpi: u32) -> u32 {

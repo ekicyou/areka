@@ -161,6 +161,8 @@ pub enum Outcome {
 pub struct FoundationConfig {
     pub notify_icon: NotifyIconSource,
     pub tray: TraySource,
+    /// メニューの一覧の絵の読み手。
+    pub menu_pictures: PictureSource,
     pub runtime_check: RuntimeCheck,
     pub start_limit: Duration,
 }

@@ -9,9 +9,10 @@ use tracing::Level;
 use super::*;
 use crate::api::{
     CopyButton, HiddenWindow, IconId, IconPixels, ItemId, MenuDescription, MenuEntry,
-    MenuItemDescription, MenuLabel, Notice, NotifyIconSource, PageRequest, PopupBounds,
-    RuntimeCheck, SettingsNotice, SettingsPageId, SettingsWindowDescription, StartFailure, TabBody,
-    TextTab, TextWindowDescription, TextWindowId, TrayIcon, TraySource, UnavailableReason,
+    MenuItemDescription, MenuLabel, Notice, NotifyIconSource, PageRequest, PictureSource,
+    PopupBounds, RuntimeCheck, SettingsNotice, SettingsPageId, SettingsWindowDescription,
+    StartFailure, TabBody, TextTab, TextWindowDescription, TextWindowId, TrayIcon, TraySource,
+    UnavailableReason,
 };
 use crate::bridge::{Event, Job, PartEnd};
 
@@ -80,6 +81,10 @@ fn absent_config() -> FoundationConfig {
         },
         tray: TraySource {
             standard_icon: 2,
+            decode: refuse,
+        },
+        menu_pictures: PictureSource {
+            resolve: |dir, file| Ok(dir.join(file)),
             decode: refuse,
         },
         runtime_check: RuntimeCheck::PretendAbsent,

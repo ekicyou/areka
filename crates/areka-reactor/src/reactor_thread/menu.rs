@@ -9,14 +9,17 @@ use tracing::{debug, error, warn};
 use windows_core::{EventRevoker, Interface};
 
 use super::host::XamlHost;
+use super::menu_picture::{MenuPictures, WaitingRow};
 use super::menu_row::{self, call};
+use super::tray_picture::monitor_dpi;
 use super::window;
 use crate::api::{ItemId, MenuDescription, MenuEntry, ScreenPoint};
 use crate::bindings::{
     EnumThreadWindows, FlyoutPlacementMode, FrameworkElement, GetCurrentThreadId,
     GetForegroundWindow, GetWindowRect, GetWindowThreadProcessId, HWND, HWND_TOPMOST, IFlyoutBase,
-    IUIElement, IsWindow, IsWindowVisible, LPARAM, MenuFlyout, MenuFlyoutItemBase, RECT,
-    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetForegroundWindow, SetWindowPos,
+    IUIElement, IsWindow, IsWindowVisible, LPARAM, MONITOR_DEFAULTTONEAREST, MenuFlyout,
+    MenuFlyoutItemBase, MonitorFromPoint, POINT, RECT, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+    SetForegroundWindow, SetWindowPos,
 };
 use crate::bridge::{PartEnd, Ticket};
 
@@ -141,13 +144,15 @@ impl Verdict {
 
 /// メニューの形の部品。reactor のスレッドに 1 つだけ置き、土台の窓より先に落とす。
 pub(super) struct MenuPart {
+    pictures: RefCell<MenuPictures>,
     _thread: PhantomData<*const ()>,
 }
 
 impl MenuPart {
-    pub(super) fn new(report: Report) -> Self {
+    pub(super) fn new(report: Report, pictures: MenuPictures) -> Self {
         PARTS.with_borrow_mut(|parts| parts.report = Some(report));
         Self {
+            pictures: RefCell::new(pictures),
             _thread: PhantomData,
         }
     }
@@ -168,7 +173,8 @@ impl MenuPart {
         retire_shown();
 
         let started = Instant::now();
-        let (flyout, revokers) = match build(host, ticket, at, menu) {
+        let mut waiting = Vec::new();
+        let (flyout, revokers) = match build(host, ticket, at, menu, &mut waiting) {
             Ok(built) => built,
             Err(detail) => {
                 release_foreground();
@@ -176,6 +182,9 @@ impl MenuPart {
                 return;
             }
         };
+        self.pictures
+            .borrow_mut()
+            .begin(waiting, side_for(dpi_at(at), at));
         let foreground = PARTS.with_borrow_mut(|parts| parts.held.take_for_open(foreground_now()));
         take_foreground(host.hwnd(), Some(ticket));
         PARTS.with_borrow_mut(|parts| {
@@ -201,6 +210,11 @@ impl MenuPart {
             restore_foreground(foreground);
             fail(ticket, "open", format!("ShowAt: {e}"));
         }
+    }
+
+    /// 届いた一覧の絵を、開いているメニューの行へ入れる。
+    pub(super) fn deliver_pictures(&self) {
+        self.pictures.borrow_mut().deliver();
     }
 
     /// 開いている部品を隠す。結果は閉じたときの道で決まる。
@@ -237,6 +251,26 @@ impl Drop for MenuPart {
     }
 }
 
+fn dpi_at(at: ScreenPoint) -> Option<u32> {
+    // SAFETY: MonitorFromPoint takes the point by value and always gives the nearest monitor.
+    let monitor =
+        unsafe { MonitorFromPoint(POINT { x: at.x, y: at.y }, MONITOR_DEFAULTTONEAREST as u32) };
+    monitor_dpi(monitor)
+}
+
+/// 一覧の絵の一辺。拡大率を取れなければ、記録して 100% の大きさにする。
+fn side_for(dpi: Option<u32>, at: ScreenPoint) -> u32 {
+    menu_row::picture_side(dpi.unwrap_or_else(|| {
+        warn!(
+            event = "menu_picture_dpi_unknown",
+            x = at.x,
+            y = at.y,
+            "[menu::side_for] list pictures are read at the 100% size"
+        );
+        96
+    }))
+}
+
 fn has_no_entries(menu: &MenuDescription) -> bool {
     menu.entries.is_empty()
 }
@@ -260,6 +294,7 @@ fn build(
     ticket: Ticket,
     at: ScreenPoint,
     menu: &MenuDescription,
+    waiting: &mut Vec<WaitingRow>,
 ) -> Result<(IFlyoutBase, Vec<EventRevoker>), String> {
     host.move_to(at).map_err(call("SetWindowPos"))?;
     host.set_popup_bounds(menu.bounds)
@@ -282,7 +317,7 @@ fn build(
 
     let items = flyout.Items().map_err(call("Items"))?;
     let mut revokers = Vec::new();
-    append_entries(&items, &menu.entries, ticket, &mut revokers)?;
+    append_entries(&items, &menu.entries, ticket, &mut revokers, waiting)?;
     revokers.push(
         base.Opened(move |_, _| on_opened(ticket))
             .map_err(call("add Opened"))?,
@@ -299,18 +334,19 @@ fn append_entries(
     entries: &[MenuEntry],
     ticket: Ticket,
     revokers: &mut Vec<EventRevoker>,
+    waiting: &mut Vec<WaitingRow>,
 ) -> Result<(), String> {
     for entry in entries {
         let row = match entry {
             MenuEntry::Item(item) => {
                 let id = item.id;
-                let (row, click) = menu_row::item(item, move || on_click(ticket, id))?;
+                let (row, click) = menu_row::item(item, move || on_click(ticket, id), waiting)?;
                 revokers.push(click);
                 row
             }
             MenuEntry::Submenu(submenu) => {
-                let (row, children) = menu_row::submenu(submenu)?;
-                append_entries(&children, &submenu.entries, ticket, revokers)?;
+                let (row, children) = menu_row::submenu(submenu, waiting)?;
+                append_entries(&children, &submenu.entries, ticket, revokers, waiting)?;
                 row
             }
             MenuEntry::Separator => menu_row::separator()?,

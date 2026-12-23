@@ -3,6 +3,7 @@ use std::fs::File;
 use std::rc::Rc;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicUsize;
+use std::sync::mpsc::RecvTimeoutError;
 use std::time::Duration;
 
 use log_capture_kit::{CapturedEvent, capture};
@@ -11,6 +12,7 @@ use temp_path_kit::TempPath;
 use super::*;
 use crate::reactor_thread::tray_picture::tests::{ani_file, ico_of, write};
 
+const WAIT: Duration = Duration::from_secs(5);
 const SIDE: u32 = 16;
 const CLEAR: [u8; 4] = [0, 0, 0, 0];
 const RED: [u8; 4] = [0, 0, 255, 255];
@@ -472,10 +474,10 @@ fn the_reader_thread_answers_wakes_and_ends_when_dropped() {
     let mut icon = ask(1, dir.path(), "ghost.ico", None);
     icon.key.side = SIDE;
     assert!(reader.request(icon));
-    let who = reader.replies.recv().unwrap();
+    let who = reader.replies.recv_timeout(WAIT).unwrap();
     assert_eq!(who.pixels, Err("areka-menu-picture".to_owned()));
     // Turning the icon into pixels needs COM on the reader's thread.
-    let icon = reader.replies.recv().unwrap();
+    let icon = reader.replies.recv_timeout(WAIT).unwrap();
     expect_quarters(&icon.pixels.unwrap(), RED, BLUE, "on the thread");
 
     let stop = Arc::clone(&reader.stop);
@@ -495,7 +497,8 @@ fn a_reader_that_dies_is_noticed_and_recorded_when_dropped() {
     let ((), events) = capture(|| {
         let reader = Reader::start(DYING, Arc::default()).unwrap();
         assert!(reader.request(ask(1, Path::new("x"), "a.png", None)));
-        assert!(reader.replies.recv().is_err());
+        let ended = reader.replies.recv_timeout(WAIT).unwrap_err();
+        assert_eq!(ended, mpsc::RecvTimeoutError::Disconnected);
         // `serve` drops its request line before its reply line, so this one cannot slip in.
         assert!(!reader.request(ask(2, Path::new("x"), "a.png", None)));
     });
@@ -899,12 +902,13 @@ fn a_dead_reader_is_recorded_and_replaced_at_the_next_open() {
     let ((), events) = capture(|| pictures.begin(rows_of(&["bad"]).1, 1));
     assert!(failures(&events).is_empty());
     let first = pictures.reader.as_ref().expect("a picture row starts it");
-    assert!(first.replies.recv().is_err(), "the reader died");
+    let ended = first.replies.recv_timeout(WAIT).unwrap_err();
+    assert_eq!(ended, RecvTimeoutError::Disconnected, "the reader died");
 
     let ((), events) = capture(|| {
         pictures.begin(rows_of(&["a.png", "b.png"]).1, 1);
         for _ in 0..2 {
-            woken.recv().unwrap();
+            woken.recv_timeout(WAIT).unwrap();
         }
         pictures.deliver();
         drop(pictures);

@@ -23,7 +23,6 @@ use crate::reactor_thread::menu_row::{call, warn_failed};
 use crate::reactor_thread::tray_picture::{FilePicture, OwnedIcon, read_file};
 
 /// 絵を待つメニューの行。
-#[cfg_attr(not(test), expect(dead_code, reason = "メニューがまだ使わない"))]
 pub(super) struct WaitingRow<E = ImageIcon> {
     pub(super) picture: MenuPicture,
     pub(super) label: String,
@@ -39,7 +38,6 @@ struct Known<B> {
 /// 一覧の絵の控えと、読み手のスレッド。落とすと読み手を止めて待つ。
 ///
 /// 絵の部品の型は、XAML の動かない試験で差し替える。
-#[cfg_attr(not(test), expect(dead_code, reason = "メニューがまだ使わない"))]
 pub(super) struct MenuPictures<E = ImageIcon, B = WriteableBitmap> {
     source: PictureSource,
     waker: Arc<OnceLock<Waker>>,
@@ -52,14 +50,12 @@ pub(super) struct MenuPictures<E = ImageIcon, B = WriteableBitmap> {
     known: HashMap<Key, Known<B>>,
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "メニューがまだ使わない"))]
 impl MenuPictures {
     pub(super) fn new(source: PictureSource, waker: Arc<OnceLock<Waker>>) -> Self {
         Self::with_parts(source, waker, bitmap_of, put_bitmap)
     }
 }
 
-#[cfg_attr(not(test), expect(dead_code, reason = "メニューがまだ使わない"))]
 impl<E, B> MenuPictures<E, B> {
     fn with_parts(
         source: PictureSource,
