@@ -5,7 +5,7 @@
 
 **今の状況**: コミュニケートは、SHIORI が応答の `Reference0` に相手の名前を書くと、台本を再生し終えた後で相手に `OnCommunicate` が届く仕組みである。areka は応答の `Reference0` 以降を読み捨て、`OnCommunicate` も、話しかける相手を辞書が知るための `otherghostname` も送らない。このため、辞書に掛け合いを書いたゴーストを並べても会話が始まらない。
 
-**何を変えるか**: 応答に宛先のある台本を再生し終えたら、起きている相手へ `OnCommunicate` を送り、相手の返事を再生する。返事にも宛先があれば会話を続ける。起きているゴーストの顔ぶれを `otherghostname` で知らせる。宛先が居ないときは、記録を残して何も送らない。
+**何を変えるか**: 応答に宛先のある台本を再生し終えたら、起きている相手へ `OnCommunicate` を送り、相手の返事を再生する。返事にも宛先があれば会話を続ける。起きているゴーストの顔ぶれを `otherghostname` で知らせる。宛先が居ないときは、記録を残して何も送らない。応答の `Marker` と `MarkerSend` の文字列をバルーンのマーカーに出す。SHIORI/2.x のゴーストとの会話は、SSP で書き方を測ってから足す。
 
 ## Introduction
 
@@ -27,13 +27,14 @@
 | 正典 1 | [SHIORI/3.0 の応答](https://ukatech.shillest.net/ukadoc-spec/spec_shiori3.html#response) の `Reference0` | 「コミュニケートを送りたい場合、ゴーストの\0側の名前。」 |
 | 正典 2 | 同じ頁の `Reference1～` | 「コミュニケートの追加情報。」「レスポンスのReference1＝SSTP CommunicateのReference0＝受け手のOnCommunicateのReference2」 |
 | 正典 3 | 同じ頁の `Age` | 「コミュニケートの世代数。初回はゼロ。やりとりを重ねるたびに+1。」「SSP拡張だが、実質はSHIORI/2.x互換処理。」 |
-| 正典 4 | 同じ頁の `MarkerSend` | 「コミュニケート中に「相手側に」表示したいバルーンマーカー文字列。」 |
+| 正典 4 | 同じ頁の `Marker` と `MarkerSend` | `Marker`＝「バルーンマーカー(バルーン下側の追加情報)に表示したい文字列。」、`MarkerSend`＝「コミュニケート中に「相手側に」表示したいバルーンマーカー文字列。」「SSTPのMarkerヘッダとして送信される。」 |
 | 正典 5 | [`OnCommunicate`](https://ukatech.shillest.net/ukadoc-spec/list_shiori_event.html#OnCommunicate) | 「CommunicateBox、または他ゴーストからスクリプトを渡された際に発生。」Reference0＝「Boxからはuser、ゴーストからはゴーストの本体側名。」、Reference1＝「スクリプトの内容。」、Reference*＝「拡張情報。」 |
 | 正典 6 | [SSTP の `COMMUNICATE`](https://ukatech.shillest.net/ukadoc-spec/spec_sstp.html#method_communicate) | 「SHIORI/3.0のレスポンスReference0での送信の場合は、SSTP送信タイミングはSakuraScriptを再生し終わった時となります。」 |
 | 正典 7 | 同じ頁の `Surface` | 「送信元ゴーストのコミュニケート送信時点（≒スクリプト実行終了時点）での\0と\1のサーフィス番号。OnCommunicateイベントでSurfaceヘッダとして渡される。」例は `Surface: 5,11` |
 | 正典 8 | [`otherghostname`](https://ukatech.shillest.net/ukadoc-spec/list_shiori_event.html#otherghostname) | 「他に起動しているゴーストの本体側名を通知。[NOTIFY]」Reference*＝「バイト値1区切りにされた、他に起動しているゴーストの本体側名、本体側サーフェス番号、相方側サーフェス番号。」 |
 | 正典 9 | [SHIORI/3.0 の要求](https://ukatech.shillest.net/ukadoc-spec/spec_shiori3.html#request) の `SenderType` | 「communicate: コミュニケート仕様によって起こされたイベント。」 |
 | 正典 10 | [`OnTranslate`](https://ukatech.shillest.net/ukadoc-spec/list_shiori_event.html#OnTranslate) の Reference1 と [`OnOtherGhostTalk`](https://ukatech.shillest.net/ukadoc-spec/list_shiori_event.html#OnOtherGhostTalk) の Reference2 | 「コミュニケートの場合、communicate。」 |
+| 正典 12 | [`\![set,balloonmarker]`](https://ukatech.shillest.net/ukadoc-spec/list_sakura_script.html#bang-set-balloonmarker) | 「SSTPで受信したスクリプトの再生中に消去すると、既定の送信元表示（from 送信元）に戻る。」「SSTPやSHIORIのMarkerヘッダでマーカー文字列が指定されている場合はそちらが優先され、このタグの指定は表示されない。」 |
 | 正典 11 | [`sstp.allowcommunicate`](https://ukatech.shillest.net/ukadoc-spec/descript_ghost.html#sstp.allowcommunicate) | 「0でCOMMUNICATEを受けない。デフォルトは1。」 |
 
 正典は、途中で止まった台本の扱い・受け手が話している間の扱い・同じ本体側名が 2 体居るときの選び方・宛先が居ないときの知らせ・`otherghostname` を送る時点を書いていない。要求の側の `Age` の見出しは、正典の要求の一覧に無い。`\![raiseother]` の宛先は「ゴースト名」で、コミュニケートの宛先（本体側名）とは違う。
@@ -47,6 +48,14 @@
 
 **SSP がコミュニケートを送るときの要求の中身と時点は、リポジトリのどこにも記録が無い。**この環境は Linux なので、SSP も areka も動かして確かめていない。
 
+### SHIORI/2.x のコミュニケートについて分かっていること
+
+正典（ukadoc）に 2.x の書き方の項目は無い。どれも読んだだけで、動かして確かめていない。
+
+- [華和梨の文書](https://ukatech.shillest.net/kawari-docs/shiori/system-entries/): 応答の `To` は「SHIORI/2.3b 話しかけたいゴースト名。"stop"で打ち切り。」。
+- [同じ文書の別の頁](https://ukatech.shillest.net/kawari-docs/shiori/callbacks/): コミュニケートは `GET Sentence` の SHIORI/2.3b で呼ばれ、イベントの応答（SHIORI/2.2）とは別の入口になる。
+- SSP の記録: 顔ぶれの通知は `NOTIFY OtherGhostName SHIORI/2.3` で送られた（要件の上の節「SSP の記録」）。中身の見出しは写していない。
+
 ### 検体の辞書を読んで分かったこと
 
 `vendors/sample_ghost/` の `.nar` を展開して辞書を読んだ。動かしてはいない。
@@ -58,6 +67,8 @@
 - 里々は、同じ話の繰り返しを自分で見つけて打ち切る（里々の文書「コミュニケート」の「ループの打ち切り」）。
 
 ### 決めたこと
+
+**範囲の追加（2026-12-23 開発者「両方とも引き受ける」）**: `Marker`・`MarkerSend` と、SHIORI/2.x の相手とのコミュニケートも、本 spec が持つ。
 
 正典と brief で決まらない所を、2026-12-23 の要件の話し合いで次のとおり決めた（開発者が承認）。
 
@@ -71,12 +82,17 @@
 | 決め 6 | 同じ本体側名が 2 体以上なら 1 体だけに送る。交代モードなら表示中のゴースト、ほかは起きた順の先頭 | `\![raiseother]` の同じ名前の決まりと同じ | 1.5 |
 | 決め 7 | Reference1 は、窓に出した台本（`OnTranslate` の後）にする | `OnOtherGhostTalk` の Reference4 と同じ決め（`doc/COMPAT_ARCHITECTURE.md` §8） | 3.1 |
 | 決め 8 | 届かなかったことは記録だけに残し、送り手へイベントで知らせない | 正典にコミュニケートの失敗のイベントが無い。`OnRaiseOtherFailure` は `\![raiseother]` のもの | 6.1 |
-| 決め 9 | SHIORI/2.x の相手は外す。応答の宛先を読まず、areka からは `OnCommunicate` も `otherghostname` も送らない。台本や MCP が名前を書いて頼んだ分は、今のまま通す | 2.x は宛先の見出し（`To`）も通知の書き方も 3.0 と違い、全体の記録が無い | 7.1・7.4 |
+| 決め 9 | SHIORI/2.x の相手とのコミュニケートは本 spec が持ち、SSP で測ってから要件・設計・タスクを足す（要件 10）。それまでは、応答の宛先を読まず、areka からは `OnCommunicate` も `otherghostname` も送らない。台本や MCP が名前を書いて頼んだ分は、今のまま通す | 2.x は宛先の見出し（`To`）も通知の書き方も 3.0 と違い、全体の記録が無い | 7.1・7.4・10 |
 | 決め 10 | 受け手が `sstp.allowcommunicate,0` を書いていれば、送らずに記録する | 正典 6 は応答の `Reference0` での送信も `COMMUNICATE` の頁で扱う。無視すると作者の意思に反する | 4.6 |
 | 決め 11 | `SenderType` は `internal,communicate`、`Sender` は送り手の本体側名、`Surface` の表示していない側の番号は `-1` にする | `\![raiseother]` の `internal,raise` と、測った `Sender` に倣う。`-1` は要件 5.3 にそろえる | 3.3・3.4 |
 | 決め 12 | 台本の無い応答（204・空の台本）に宛先が在っても送らない。204 の宛先は記録もしない | 再生し終える台本が無い。204 の宛先は、kanade に届く前に応答ごと捨てられる | 2.5・6.3 |
+| 仮 13 | `MarkerSend` が無ければ、受け手の返事の台詞に `from 送り手の本体側名` を出す | 正典 6 は応答の `Reference0` での送信も SSTP の `COMMUNICATE` として扱い、正典 12 は SSTP の台詞の既定の表示を「from 送信元」とする | 9.3 |
+| 仮 14 | 受け手の返事に `Marker` が在れば、送り手の `MarkerSend` より優先する | 正典に順の決まりが無い。`Marker` は、その台詞のために受け手の作者が書いた字である | 9.4 |
+| 仮 15 | マーカーは、次の台詞が始まるまで出す。`\C` で続ける台詞も「次の台詞」と数える | 正典は消える時を書いていない。`balloon-markers` の決めと同じ | 9.6 |
 
-SSP で測れば決まるのは、決め 3・4・5・6・7・11・12 である。測ることを実装の最初のタスクに置き、違えば該当の要件だけを直す。決め 3 と 4 が違ったときは設計の骨組みも変わるので、開発者に報告してから直す。
+仮 13〜15 は、2026-12-23 に範囲を広げた後の仮の決めで、設計の話し合いで確かめる。
+
+SSP で測れば決まるのは、決め 3・4・5・6・7・11・12 と仮 13〜15 である。測ることを実装の最初のタスクに置き、違えば該当の要件だけを直す。決め 3 と 4 が違ったときは設計の骨組みも変わるので、開発者に報告してから直す。
 
 ### brief の記述のうち、今の `main`（`e501787`）で違うもの
 
@@ -95,21 +111,22 @@ SSP で測れば決まるのは、決め 3・4・5・6・7・11・12 である�
   - `otherghostname`。
   - `OnTranslate` の Reference1 と `OnOtherGhostTalk` の Reference2 の `communicate`（ゴーストからの分）。
   - 受け手の descript の `sstp.allowcommunicate`（ゴースト同士のコミュニケートの分だけ）。
+  - 応答の `Marker` と `MarkerSend` の読み取りと、マーカーへ出す文字列の受け渡し。描くのは `balloon-markers`。
+  - SHIORI/2.x の相手とのコミュニケートと顔ぶれの通知。**持ち主は本 spec。SSP で測ってから要件・設計・タスクを足す。**
   - 届かなかったときの記録・決定論のテスト・実機の確かめ・網羅台帳と `doc/COMPAT_ARCHITECTURE.md` の該当の行。
 - **Out of scope**:
   - 利用者の入力欄からの `OnCommunicate`（`balloon-communicatebox`）。
   - areka の外のアプリや SSP のゴーストとの SSTP の `COMMUNICATE`（`sstp-receive` が分けて起票する候補に置いている。`sstp.allowcommunicate` の読み取りは、そのとき本 spec のものを使える）。
-  - `MarkerSend` と `Marker`。`balloon-markers` も応答の見出しの読みを範囲外にしているので、持ち主の spec が無い。起票するかは次の棚卸（`/kiro-next`）で決める。
   - `Age`（決め 2）。
   - FMO と `hwnd` の通知、クローディアから話しかける実機の確かめ（`ghost-fmo`。決め 1）。
-  - SHIORI/2.x の相手とのコミュニケート（決め 9）。SSP の測りが先に要る。起票するかは次の棚卸（`/kiro-next`）で決める。
   - UUID での宛先（`ghost-uuid`）。
   - `ownerghostname` など、areka がまだ送っていないほかの通知。
 - **Adjacent expectations**:
   - `other-ghost-talk`（完了）: `\![raiseother]`・`\![notifyother]`・`OnOtherGhostTalk` の動きは、Reference2 に語が増えるほかは変えない。
-  - `shiori-capability-notify`: 応答の `Reference*` は、同 spec の要件 2.3 では「読み飛ばしている見出し」に在る。本 spec が読むようにするので、対応の表へ「載せない見出し」として移す。正典は `Reference0` を拡張と記していないため、`capability` では知らせない。`Surface` も正典の SHIORI の頁に無い見出しなので、同じく載せない見出しに加える。どちらも、忘れると同 spec の突き合わせのテストが失敗する。
+  - `shiori-capability-notify`: 応答の `Reference*` は、同 spec の要件 2.3 では「読み飛ばしている見出し」に在る。本 spec が読むようにするので、対応の表へ「載せない見出し」として移す。正典は `Reference0` を拡張と記していないため、`capability` では知らせない。`Surface` も正典の SHIORI の頁に無い見出しなので、同じく載せない見出しに加える。応答の `Marker` と `MarkerSend` は正典が SSP 拡張と記すので、「知らせる見出し」（`response.marker`・`response.markersend`）として足す。並びの中の位置は、同 spec の SSP の測りに合わせる。どれも、忘れると同 spec の突き合わせのテストが失敗する。後に着地する側が合わせる。
   - `sakura-time-critical`: `\t` の区間は同 spec が作る。先に着地していれば、要件 4.4 が働く。後に着地するときは、同 spec の要件 5 の断りがコミュニケートにも当てはまることを同 spec の実装で確かめる。
   - `currentghost-property-others`: 台本の順で決まる今のサーフェスの表を作る。要件 3.3 の番号はこれを読むので、**先に実装する**。`minute-hour-events` も先に実装する。
+  - `balloon-markers`: マーカーの絵と字を描き、台詞ごとの表示の値を受ける口を作る。本 spec はその口に値を渡すだけで、描く側は作り直さない。**先に実装する**。
   - `surface-restore-event`: パッシブモードとインダクションモードを作る。受け手がモードの間のコミュニケートは、`\![raiseother]` の断りと同じに扱う見込みで、SSP で測って確かめる（要件 8.3）。後に着地した側がつなぐ。
   - `property-catalog-lists`: `activeghostlist` の顔ぶれは MCP の `get_active_ghost_list` に合わせる。`otherghostname` の顔ぶれは、終わったゴーストを `OnOtherGhostClosed` の直前に外す同 spec の設計と食い違わないようにする。
   - `ondestroy-on-exit`・`key-press-event`: 起動と終了の並びや、送ってよいイベントの表に触る。同時に実装しない。新しいイベントは `schedule/events.rs` に足さず、新しいファイルに置く。
@@ -197,7 +214,7 @@ SSP で測れば決まるのは、決め 3・4・5・6・7・11・12 である�
 **Objective:** As a 利用者, I want 掛け合いを使わないゴーストがこれまでどおり動いてほしい, so that 更新の後も安心して使える
 
 #### Acceptance Criteria
-1. If 相手が SHIORI/2.x である, the areka shall 応答の宛先を読まず、コミュニケートの `OnCommunicate` と顔ぶれの `otherghostname` を送らず、送らなかったことを記録する（決め 9）。
+1. If 相手が SHIORI/2.x である, the areka shall 応答の宛先を読まず、コミュニケートの `OnCommunicate` と顔ぶれの `otherghostname` を送らず、送らなかったことを記録する。この決まりは、要件 10 で 2.x の分を足すまでとする（決め 9）。
 2. Where 相手が SHIORI4 である, the areka shall SHIORI/3.0 の相手と同じに宛先を読み、同じ中身の `OnCommunicate` と `otherghostname` を送る。
 3. When 応答に `Reference0` が無い, the areka shall その台本を今と同じに再生し、再生し終えた後に何も送らない。
 4. The areka shall `\![raiseother]`・`\![notifyother]` の宛先の引き方・`SenderType`・失敗のイベントと、台本や MCP が `OnCommunicate`・`otherghostname` の名前を書いて頼んだイベントの扱いを、SHIORI/2.x の相手でも変えない。
@@ -211,6 +228,28 @@ SSP で測れば決まるのは、決め 3・4・5・6・7・11・12 である�
 2. The 決定論のテスト shall 中断・置き換え・選択肢のある台本・`\-` で終わる台本・宛先が居ない・`sstp.allowcommunicate,0`・SHIORI/2.x の相手・受け付けられない席・同じ本体側名の 2 体・隠れているゴーストの各場合と、`otherghostname` の起動・呼び出し・切り替え・終了・「すべて終了」・本体側名の変更・遅らせた通知の各場合を確かめる。
 3. When 実装を始める, the 開発者 shall 「決めたこと」のうち SSP で測れるものと、受け手がパッシブモード・インダクションモードの間の扱いを測り、違った要件を実装の前に直す。
 4. When 実装が済む, the 開発者 shall ポストとクローディアを areka に並べ、ポストのメニューから始めた会話が往復し、クローディアの返事で終わることを実機で確かめる（決め 1）。
-5. When 実装が済む, the 網羅台帳 shall `OnCommunicate`・`otherghostname` と応答の `Reference0`・`Reference1～` と `sstp.allowcommunicate` の行の状態を実際の対応に合わせ、`OnCommunicate` の行には利用者の入力欄からの分が未対応かどうかも書く。
+5. When 実装が済む, the 網羅台帳 shall `OnCommunicate`・`otherghostname` と応答の `Reference0`・`Reference1～`・`Marker`・`MarkerSend` と `sstp.allowcommunicate` の行の状態を実際の対応に合わせ、`OnCommunicate` の行には利用者の入力欄からの分が未対応かどうかも書く。
 6. When 実装が済む, the 網羅台帳 shall `OnOtherGhostTalk` の行の「`communicate` は出どころが無く入らない」という記述を、ゴーストからのコミュニケートで入るという記述に改める。
 7. When 実装が済む, the `doc/COMPAT_ARCHITECTURE.md` shall 正典に無く areka が決めた所（「決めたこと」の表）を、根拠と、SSP で測ったかどうかを添えて書く。
+
+### Requirement 9: バルーンのマーカーに文字列を出す
+**Objective:** As a ゴーストの作者, I want 応答に書いた短い文字列をバルーンのマーカーに出したい, so that 誰からの話しかけか、何の話かを、台詞の本文と分けて見せられる
+
+#### Acceptance Criteria
+1. When SHIORI が台本と一緒に空でない `Marker` を返す, the areka shall その台本を再生し始めるときに、その文字列をそのゴーストのバルーンのマーカーに出す。
+2. When 宛先のある台本の応答に空でない `MarkerSend` が在り、受け手が `OnCommunicate` に台本を返す, the areka shall その返事を再生し始めるときに、`MarkerSend` の文字列を受け手のバルーンのマーカーに出す。
+3. When `MarkerSend` の無い `OnCommunicate` に受け手が台本を返す, the areka shall その返事を再生し始めるときに、`from ` に送り手の本体側名を続けた文字列を受け手のバルーンのマーカーに出す（仮 13）。
+4. When 受け手の返事の応答に空でない `Marker` が在る, the areka shall `MarkerSend` と送り手の名前の代わりに、`Marker` の文字列を出す（仮 14）。
+5. If 応答に宛先が無い、または要件 2・4・6 で `OnCommunicate` を送らない, the areka shall `MarkerSend` を使わない。
+6. The areka shall マーカーの文字列を次の台詞が始まるまで出し、`\![set,balloonmarker]` の字より優先する（仮 15・正典 12）。
+7. The areka shall 資源の問い合わせ・[NOTIFY]・`OnTranslate` への応答の `Marker` と `MarkerSend` を使わない。
+8. The areka shall `Marker` も `MarkerSend` も無い、コミュニケートでない台詞のマーカーを、`balloon-markers` の動きから変えない。
+
+### Requirement 10: SHIORI/2.x の相手とのコミュニケートを、測ってから足す
+**Objective:** As a SHIORI/2.x のゴーストの利用者, I want 古い規格のゴーストも会話に加わってほしい, so that 手元のゴーストの組み合わせを選ばずに掛け合いを楽しめる
+
+#### Acceptance Criteria
+1. When 実装を始める, the 開発者 shall SSP と SHIORI/2.x のゴーストで、応答の宛先の見出し（`To` など）・`OnCommunicate` に当たる要求・`OtherGhostName` の通知・返事の続き方と打ち切り方を測り、要求と応答の全文を `research.md` に残す。
+2. When 測りが終わる, the 開発者 shall 2.x の分の要件・設計・タスクを本 spec に足し、開発者の承認を得てから、2.x の分の実装を始める。
+3. If 測っても書き方が決まらない, the 開発者 shall 2.x の分の実装を始めずに止め、分かった事と分からない事を開発者に報告する。
+4. The 本 spec shall 2.x の分を足して実装し終えるか、開発者が扱いを決めるまで、完了としない。
