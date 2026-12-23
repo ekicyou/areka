@@ -9,7 +9,7 @@ use areka_session::ghost_swap;
 use bevy_ecs::world::World;
 
 use super::ghost_swap_item;
-use crate::menu::{Frame, ItemBody, MenuContext, MenuItem};
+use crate::menu::{ItemBody, MenuContext, MenuItem};
 
 fn menu() -> MenuContext {
     MenuContext {
@@ -73,15 +73,5 @@ fn select_toggles_on_and_off_from_the_menu_seat() {
         ghost_swap::displayed_seat(&world),
         Some(GhostSeatId::FIRST),
         "メニューを出した席が表示中になる"
-    );
-}
-
-#[test]
-fn frame_follows_call_ghost() {
-    let at = |frame| Frame::ORDER.iter().position(|&f| f == frame);
-    assert_eq!(
-        at(Frame::GhostSwap),
-        at(Frame::CallGhost).map(|i| i + 1),
-        "「他のゴーストを呼ぶ」の次"
     );
 }

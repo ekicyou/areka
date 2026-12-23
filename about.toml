@@ -3,7 +3,8 @@
 # 実行: cargo about generate about.hbs -o THIRD-PARTY-NOTICES.md
 #
 # accepted に列挙したライセンスのみ受理。deny.toml の allow と一致させ、
-# 「ゲートを通る＝謝辞も生成できる」を保つ。
+# 「ゲートを通る＝謝辞も生成できる」を保つ。クレートごとの accepted は、
+# deny.toml の exceptions と一致させる。
 
 # 依存収集の範囲は CLI で指定する:
 #   cargo about generate --workspace about.hbs -o THIRD-PARTY-NOTICES.md
@@ -24,3 +25,36 @@ accepted = [
     "Unicode-3.0",
     "ISC",
 ]
+
+[symphonia]
+accepted = ["MPL-2.0"]
+
+[symphonia-bundle-flac]
+accepted = ["MPL-2.0"]
+
+[symphonia-bundle-mp3]
+accepted = ["MPL-2.0"]
+
+[symphonia-codec-adpcm]
+accepted = ["MPL-2.0"]
+
+[symphonia-codec-pcm]
+accepted = ["MPL-2.0"]
+
+[symphonia-codec-vorbis]
+accepted = ["MPL-2.0"]
+
+[symphonia-common]
+accepted = ["MPL-2.0"]
+
+[symphonia-core]
+accepted = ["MPL-2.0"]
+
+[symphonia-format-ogg]
+accepted = ["MPL-2.0"]
+
+[symphonia-format-riff]
+accepted = ["MPL-2.0"]
+
+[symphonia-metadata]
+accepted = ["MPL-2.0"]
