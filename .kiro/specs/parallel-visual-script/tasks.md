@@ -304,3 +304,4 @@
 - 7.4: 作者向けの説明は `doc/parallel-script.md`。例の表は `check_script` のテスト（`guide_examples_drop_only_what_the_guide_says`）が読むので、表を足す・消すときはテストの表の数（5）も直す。SSP で、トークの最中に `\![parallel]` の台本が届いたときに今の台詞がいつ止まるかは測っていない。
 - 全体テスト: `/kiro-complete` に任せる。
 - 仕上げの検証: 触った crate のテスト・ワークスペースのコンパイル・整形・本物の areka（emo2 の起動の試験と、`sakurascript` で流れを当てる一時の試験 1 回）が緑。次の 2 つは、今の動きを残して要件の文を合わせると開発者が決めた。(1) 要件 7.11: 終了・切り替えの始まりで札を `interrupted` に決める（5.5）。(2) 要件 6.3: 主のトークの窓の指令に塞がれた流れの同期の移動は、選択肢の待ちの間も主のトークの終わりまで待つ（6.3）。`StopParallel` を送る spec（`talk-fast-forward`）は、止めた流れの預かりの移動が捨てられずに当たることを見て決める。`.kiro/steering/structure.md` の areka-sakura の「per-talk transient」は、main を取り込んだ後に `/kiro-complete` で直す。
+- 完了時にその場で解決: 6.3 の (2)。印の無い台本でも、面の指令の来ていない窓が在る時に `\![execute,resetwindowpos]` の後へ `--event=` つきの同期の `\![move]` を書くと、中断か次のトークまで止まっていた。主のトーク自身の預かりを先に当てて解く（要件 8.1 の「前と同じ」から外れるのは、この止まりが無くなる所だけ）。

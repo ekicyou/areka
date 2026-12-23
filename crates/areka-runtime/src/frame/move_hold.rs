@@ -424,12 +424,13 @@ fn barrier_end(cue: &PositionCue) -> Option<TimePoint> {
     }
 }
 
-/// `touched` の窓に関わる指令を塞ぐ預かり（ほかの預かりを介して塞ぐ物を含む）のうち、`stalled` の流れが
-/// 運んだ物に印を付ける。新しく付けたら真。
+/// `touched` の窓に関わる指令を塞ぐ預かり（ほかの預かりを介して塞ぐ物を含む）のうち、`stalled` の流れか、
+/// 塞がれた指令と同じトーク `own` が運んだ物に印を付ける。新しく付けたら真。
 fn mark_stalled_blockers(
     held: &mut VecDeque<HeldCue>,
     touched: &Option<Vec<u32>>,
     stalled: &HashSet<ParallelId>,
+    own: Option<FlowId>,
     groups: &Groups,
     base_at: BaseResolver,
 ) -> bool {
@@ -443,8 +444,11 @@ fn mark_stalled_blockers(
         }
         chain.add(blocker);
         let h = &mut held[i];
-        let carrier = h.cue.carrier().and_then(FlowId::parallel);
-        if !h.carrier_stalled && carrier.is_some_and(|id| stalled.contains(&id)) {
+        let carrier = h.cue.carrier();
+        let waiting = |flow: FlowId| {
+            own == Some(flow) || flow.parallel().is_some_and(|id| stalled.contains(&id))
+        };
+        if !h.carrier_stalled && carrier.is_some_and(waiting) {
             h.carrier_stalled = true;
             marked = true;
         }
@@ -472,7 +476,8 @@ fn mark_stalled_blockers(
 /// 届いた知らせは判定の前に `ended_flows` へ移し、預かっている指令が指さない流れは巡の終わりに捨てる。
 /// ただし、終わりの時刻に着いた札つきの移動を塞ぐ預かりは、運んだ流れも区切りで待っているなら終わったと
 /// 読む。その流れは区切りが解けるまで面の指令を出せず、流れには利用者の中断も置き換えも無いので、終わりを
-/// 待つと互いに待ち続ける。
+/// 待つと互いに待ち続ける。主のトークの札つきの移動を塞ぐ、同じトークの預かりも同じに読む（主のトークの預かりが
+/// 流れの移動を塞ぐときは、主のトークの終わりを待つ）。
 ///
 /// 並べ直し（`\![execute,resetwindowpos]`）は、それより前に預かった移動を当てずに捨てる。並べ直しは
 /// 全部の窓を既定の位置へ置くので、順のまま当てても移動の結果は残らない（結果は順のまま当てたのと同じ）。
@@ -547,7 +552,7 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
             }
             None => match h.cue.carrier().and_then(FlowId::parallel) {
                 Some(id) => h.flow_done || h.carrier_stalled || ended_flows.contains(&id),
-                None => talk_ends > h.talk_ends,
+                None => h.carrier_stalled || talk_ends > h.talk_ends,
             },
         };
         if matches!(h.cue, PositionCue::ResetWindowPos { .. })
@@ -582,11 +587,10 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
             continue;
         }
         let touched = touched_scopes(&h.cue, &groups, held, base_at);
-        if !stalled.is_empty()
-            && barrier.is_some()
+        if barrier.is_some()
             && talk_ended
             && blocked.overlaps(&touched)
-            && mark_stalled_blockers(held, &touched, &stalled, &groups, base_at)
+            && mark_stalled_blockers(held, &touched, &stalled, h.cue.carrier(), &groups, base_at)
         {
             queue.push_front((h, just_arrived));
             for earlier in std::mem::take(held).into_iter().rev() {

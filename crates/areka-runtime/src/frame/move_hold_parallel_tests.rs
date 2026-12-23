@@ -410,17 +410,23 @@ fn a_held_cue_waits_for_the_flow_end_again_when_the_sync_move_is_dropped() {
 
 /// 主のトークの預かりは、流れの同期の移動を塞いでいても、主のトークの終わりまで待つ。
 #[test]
+fn a_main_talk_waiting_at_its_sync_move_gets_its_own_held_reset_applied_first() {
+    let mut hold = Hold::new();
+    let cues = vec![reset(MAIN), sync_move(MAIN, 0, 20)];
+    assert_eq!(hold.round_when(cues, 19), NONE);
+    assert_eq!(hold.round_when(Vec::new(), 20), ["reset", "sync0"]);
+}
+
+#[test]
 fn a_main_talk_cue_in_front_of_a_flow_sync_move_waits_for_the_talk_end() {
     let flow = FlowId::Parallel(SCRIPT);
-    for blocked in [flow, MAIN] {
-        let mut hold = Hold::new();
-        let arrived = vec![reset(MAIN), sync_move(blocked, 1, 100)];
-        assert_eq!(hold.round_when(arrived, 200), NONE);
-        assert_eq!(
-            hold.judge(Vec::new(), 1, Some(at_ms(300))),
-            ["reset", "sync1"]
-        );
-    }
+    let mut hold = Hold::new();
+    let arrived = vec![reset(MAIN), sync_move(flow, 1, 100)];
+    assert_eq!(hold.round_when(arrived, 200), NONE);
+    assert_eq!(
+        hold.judge(Vec::new(), 1, Some(at_ms(300))),
+        ["reset", "sync1"]
+    );
 }
 
 /// 流れと主のトークが互いの同期の移動を塞いだら、流れの預かりを当てて主のトークを進める。
