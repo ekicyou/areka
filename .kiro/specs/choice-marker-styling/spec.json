@@ -1,16 +1,16 @@
 {
   "feature_name": "choice-marker-styling",
   "created_at": "2026-12-23T10:39:33Z",
-  "updated_at": "2026-12-23T10:39:55Z",
+  "updated_at": "2026-12-23T12:04:43Z",
   "language": "ja",
-  "phase": "requirements-generated",
+  "phase": "design-generated",
   "approvals": {
     "requirements": {
       "generated": true,
-      "approved": false
+      "approved": true
     },
     "design": {
-      "generated": false,
+      "generated": true,
       "approved": false
     },
     "tasks": {
