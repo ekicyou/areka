@@ -5,6 +5,7 @@
 //! 出し、帳簿は `on_choice` が取り出し済みである。SHIORI への往復も翻訳の依頼も作らない。
 
 use super::super::choice::script_body;
+use super::super::parallel::{start_if, start_of_mut};
 use super::super::talk_origin::of_shown;
 use super::super::{Action, State, start_talk};
 use crate::msg::ChoiceInput;
@@ -16,6 +17,7 @@ use crate::talk::TalkId;
 /// （状態を変えず）`None` を返す。どちらの結末でも記録を 1 件以上出す。
 ///
 /// - 第 3 引数以降（`input.references`）は台本に含めず、どこへも渡さない（記録も出さない）。
+/// - 台本がパラレルの 1 本なら、枠も控えも変えずに [`Action::StartParallel`] を返す。
 /// - 新しいトークを始めたら、元のトークの番号が `prev_talk` に 1 世代だけ控えられる（`start_talk` が入れる）
 ///   （元のトークの遅れた完了の知らせをエラーにしないため。選択肢のイベントが台本を返した
 ///   ときと同じ）。
@@ -37,8 +39,9 @@ pub(in crate::schedule) fn begin(
         return None;
     }
     let (origin, sender) = of_shown(state, prev_talk_id);
-    let (talk_id, mut action) = start_talk(state, "choice_script", script.to_string(), origin);
-    if let Action::StartTalk(start) = &mut action {
+    let (talk_id, mut action) = start_if(state, script.to_string(), origin)
+        .unwrap_or_else(|script| start_talk(state, "choice_script", script, origin));
+    if let Some(start) = start_of_mut(&mut action) {
         start.meta.sender = sender;
     }
     tracing::info!(
@@ -47,6 +50,7 @@ pub(in crate::schedule) fn begin(
         choice_id = %input.id,
         talk_id = talk_id.0,
         prev_talk_id = prev_talk_id.0,
+        parallel = matches!(action, Action::StartParallel(_)).then_some(true),
         "script: の後ろを新しいトークとして始める"
     );
     Some(action)

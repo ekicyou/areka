@@ -1,13 +1,10 @@
 //! 運行表のパラレルの 1 本（入口の分け・相と帳簿に触らない開始・開始の中身の取り出し）。
 
 use super::{Action, State, take_talk_id};
+use crate::msg::ShioriOutcome;
 use crate::talk::{ScriptOrigin, StartTalk, TalkId, is_parallel_script};
 
 /// 台本がパラレルの 1 本なら [`start`] の結果、そうでなければ台本をそのまま返す。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "台本の入口がこの分けを呼ぶまでは試験だけが使う")
-)]
 pub(super) fn start_if(
     state: &mut State,
     script: String,
@@ -17,6 +14,22 @@ pub(super) fn start_if(
         Ok(start(state, script, origin))
     } else {
         Err(script)
+    }
+}
+
+/// 返事の台本がパラレルの 1 本なら「台本の無い返事」とその開始に分け、ほかの返事はそのまま返す。
+///
+/// 呼び手は主のトークの側を台本の無い返事のまま進め、続きの段のイベントだけは自分で止める。
+pub(super) fn split_reply(
+    state: &mut State,
+    outcome: ShioriOutcome,
+) -> (ShioriOutcome, Option<Action>) {
+    match outcome {
+        ShioriOutcome::Value(script, level) => match start_if(state, script, ScriptOrigin::GHOST) {
+            Ok((_, start)) => (ShioriOutcome::NoContent, Some(start)),
+            Err(script) => (ShioriOutcome::Value(script, level), None),
+        },
+        other => (other, None),
     }
 }
 
