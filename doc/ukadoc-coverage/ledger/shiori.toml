@@ -3503,7 +3503,7 @@ absent のまま変わらない。
 [entry."ukadoc:list_shiori_event:OnKeyPress:1"]
 status = "absent"
 introduced = ""
-owner = ""
+owner = "key-press-event"
 priority = "A9"
 values = ["触れ合い"]
 links = []
