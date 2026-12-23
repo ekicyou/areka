@@ -270,6 +270,11 @@ impl SoundEntry {
         })
     }
 
+    /// 割り振りの行列。voice を作るときと、後から書くときの両方が使う。
+    fn matrix(&self, source: &SourceInfo, format: &OutputFormat) -> Vec<f32> {
+        output_matrix(&source.channels, format, self.balance)
+    }
+
     /// 今の値で voice を作るときの値。
     fn voice_spec(&self, source: &SourceInfo, format: &OutputFormat, now: i64) -> VoiceSpec {
         VoiceSpec {
@@ -277,7 +282,7 @@ impl SoundEntry {
             sample_rate: source.sample_rate,
             channels: source.channels.count,
             gain: self.first_gain(format, now),
-            matrix: output_matrix(&source.channels, format, self.balance),
+            matrix: self.matrix(source, format),
             ratio: self.rate / 100.0,
         }
     }
@@ -333,8 +338,7 @@ impl SoundEntry {
     /// 割り振りの行列を出力へ書く。効かせるのは呼び手。
     fn apply_routing(&self, voice: VoiceId, output: &mut dyn Output) {
         if let Source::Opened(source) = &self.source {
-            let matrix = output_matrix(&source.channels, &output.format(), self.balance);
-            output.set_voice_matrix(voice, &matrix);
+            output.set_voice_matrix(voice, &self.matrix(source, &output.format()));
         }
     }
 

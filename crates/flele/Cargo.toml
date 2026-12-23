@@ -32,3 +32,4 @@ tracing-subscriber = { workspace = true }
 [[example]]
 name = "novel_scene"
 required-features = ["wav"]
+test = true

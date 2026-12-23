@@ -72,7 +72,7 @@
 - `Notice` の種類と、終わった時刻の決め方（最後のブロックの終わりの合図の中で読む時刻）。
 - 知らせの渡し方（`Mixer::open` に渡す関数を、エンジンのスレッドが呼ぶ）。
 - 出力の組み立て（サブミックスのチャンネル数は出力のデバイスと同じ・元の voice はフィルタつき）と、組み立て直しの後に必ず通る関数（`reapply_all`）。
-- 出力の割り振りの行列を書く所（`engine/routing.rs` と、それを書く 1 つの関数）。
+- 出力の割り振りの行列を作る所（`engine/routing.rs` と、それを呼ぶ `SoundEntry::matrix`）。
 - 読める形式と Cargo の機能の名前。
 
 ## Architecture
@@ -191,7 +191,8 @@ crates/flele/
 │   │   ├── mod.rs              # trait Reader・SourceInfo・ReadError・形式の見分けと機能の入り切り
 │   │   └── symphonia.rs        # wav・Ogg Vorbis・FLAC・MP3（機能 wav・vorbis・flac・mp3 のどれかが入のとき）
 │   ├── dynlib.rs               # System32 だけを探す DLL の読み込み（XAudio2）
-│   └── bindings.rs             # 生成物（XAudio2・COM の初期化・DLL の読み込み）
+│   ├── bindings.rs             # 生成物（XAudio2・COM の初期化・DLL の読み込み）
+│   └── bindings_uncalled.rs    # 生成物（コールバックの表。呼ぶ側のメソッドは使わない）
 └── tests/
     ├── real_output_test.rs     # 本物の XAudio2 を通す 1 本（マスター 0%）
     └── specimens/              # 検体（合成した短い音を変換したファイル）と README.md（作り方）
@@ -203,7 +204,9 @@ crates/flele/
 ### Modified Files
 
 - `crates/tool-bindings/src/flele.txt`（新）— XAudio2 ほかの束縛の指示書。出力先は `crates/flele/src/bindings.rs`。
-- `crates/tool-bindings/src/main.rs` — `INSTRUCTIONS` に `"flele"` を足す。
+- `crates/tool-bindings/src/flele.uncalled.txt`（新）— コールバックの束縛の指示書。出力先は `crates/flele/src/bindings_uncalled.rs`。
+- `crates/tool-bindings/src/main.rs` — `INSTRUCTIONS` に `"flele"` と `"flele.uncalled"` を足す。
+- `crates/log-capture-kit/tests/workspace_scan/mod.rs` — 記録を横取りするテストの数を 31 から 33 に直す（見張りの決まり）。
 - `deny.toml` — symphonia の一族 11 個に限った MPL-2.0 の例外を足し、頭の説明を直す（15.6）。
 - `about.toml` — 同じ 11 個に `accepted = ["MPL-2.0"]` を足す。
 - `about.hbs` — MPL-2.0 のクレートのソースの在りかを出す枝を足す。
@@ -365,7 +368,7 @@ XAudio2 は、音量の切り替えを次の区切りの頭の約 1 ミリ秒で
 | 15.11 | x64 と arm64 | 全部 | `cargo check --target` | — |
 | 15.12, 15.13, 15.14 | 形式ごとの機能 | reader・Cargo.toml | 機能の表 | — |
 | 16.1, 16.2, 16.3 | 決定論のテスト | SilentOutput・Core | Testing Strategy | — |
-| 16.4, 16.5 | 検体・WMA を断ること | reader | `reader/symphonia_tests.rs`・`reader/mod_tests.rs` | — |
+| 16.4, 16.5 | 検体・WMA を断ること | reader | `reader/symphonia_specimen_tests.rs`・`reader/mod_tests.rs` | — |
 | 16.6 | 本物の XAudio2 を通す 1 本 | XaOutput | `real_output_test.rs` | — |
 | 17.1, 17.2, 17.3, 17.4, 17.5 | 切り替えで雑音を出さない | gain・finish・sound | 絞りの印 | 絞り |
 | 18.1, 18.2, 18.3, 18.4, 18.6 | 音が無い間は出力を止める・前もって開く | output_state・XaOutput・api | `Output::suspend`・`resume`・`Mixer::prepare_output` | 出力の状態 |
@@ -531,16 +534,15 @@ pub struct SoundStatus {
 ##### Service Interface
 
 ```rust
-pub(crate) enum Msg { Command(Command), Output(OutputEvent), Reader(ReaderEvent), Close(Option<ReplySender<()>>) }  // Drop から閉じるときは None
+pub(crate) enum Msg { Command(Command), Output { from: u64, event: OutputEvent }, Reader(ReaderEvent), Close(Option<ReplySender<()>>) }  // Drop から閉じるときは None
 
 impl Core {
-    pub(crate) fn new(outputs: Box<dyn OutputFactory>, readers: Box<dyn ReaderSpawner>) -> Core;
+    pub(crate) fn new(outputs: Box<dyn OutputFactory>, readers: Box<dyn ReaderSpawner>, inbox: Sender<Msg>) -> Core;   // inbox は、出力と読み手が合図を入れる受け口
     pub(crate) fn handle(&mut self, msg: Msg, now: i64);
     pub(crate) fn on_deadline(&mut self, now: i64);
     pub(crate) fn next_deadline(&self) -> Option<i64>;
     pub(crate) fn flush(&mut self, now: i64);                 // 音量をまとめて書く
     pub(crate) fn drain_notices(&mut self) -> std::vec::Drain<'_, Notice>;
-    pub(crate) fn close(&mut self, now: i64);
     pub(crate) fn is_closed(&self) -> bool;                   // 閉じた後の片付けが終わったか
 }
 ```
@@ -654,7 +656,7 @@ pub(crate) fn output_matrix(source: &ChannelLayout, output: &OutputFormat, balan
   1. 音声を左右 2 本に畳む。1 チャンネルは左右へ 1.0 ずつ。2 チャンネルはそのまま。3〜8 チャンネルは、チャンネルの位置で畳む（前左 → 左 1.0・前右 → 右 1.0・中央 → 左右 0.707・低音は捨てる・後ろと横の左 → 左 0.707・後ろと横の右 → 右 0.707）。位置が分からないときは、WAV の決まりの並び（3: 前左・前右・中央、4: 前左・前右・後左・後右、6: 5.1、8: 7.1 ほか）として扱う。9 チャンネル以上は「形式を読めない」にする。
   2. バランスを掛ける。`b`（-100〜100）に対し、左 = `b > 0` なら `1 − b/100`、右 = `b < 0` なら `1 + b/100`、ほかは 1（反対側だけを直線で下げる）。
   3. 出力のチャンネルへ置く。出力が 2 チャンネル以上なら、左右を前左・前右に置き、ほかは 0。1 チャンネルなら、左右の平均。
-- 行列を出力へ書くのは `sound.rs` の 1 つの関数（`apply_routing`）だけである。`flele-spatial-effects` は、この関数に定位の値を重ねる。
+- 行列は、`sound.rs` の `SoundEntry::matrix` だけが作る。出力へ入る道は 2 つで、voice を作るとき（`build_voice` の `VoiceSpec`）と、バランスを変えたとき（`apply_routing`）である。voice は、鳴り始め・シーク・出力の入れ替えのたびに作り直す。`flele-spatial-effects` は、行列の値を `SoundEntry::matrix` に、voice ごとのほかの値（フィルタなど）を `build_voice` に、出力ごとの値（エフェクト）を `reapply_all` に重ねる。
 
 #### output_state
 
@@ -989,7 +991,7 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 ### 本物を通すテストと、検体のテスト
 
 - `real_output_test.rs`（16.6）: 短い wav を `temp-path-kit` の置き場に合成し、`Mixer` を開き、マスターを 0% にして鳴らし、`Ended { Completed }` が届くのを待つ（上限 10 秒）。デバイスが在れば XAudio2 で、無ければ無音の続行で、同じ結果になる。画面を使わないので、排他テストの机は要らない。もう 1 本は、短い wav をループで鳴らしながら状態を 50 回読み、位置がいつも区間の中に在ることを確かめてから止める（本物の出力では、鳴らし終えたフレームの数が合図より先へ進む）。
-- `src/reader/symphonia_tests.rs`（16.4）: 読み手の口は公開しないので、`tests/` でなく読み手の隣に置く。`tests/specimens/` の検体を `CARGO_MANIFEST_DIR` から引いて形式ごとに読み、周波数・チャンネル数・長さ・中身（損失の無い形式は値の一致、有る形式は合成した正弦波の大きさ）・正確なシーク・タグの区間を確かめる。機能が切られている形式は `#[cfg]` で外す。
+- `src/reader/symphonia_specimen_tests.rs`（16.4）: 読み手の口は公開しないので、`tests/` でなく読み手の隣に置く。`tests/specimens/` の検体を `CARGO_MANIFEST_DIR` から引いて形式ごとに読み、周波数・チャンネル数・長さ・中身（損失の無い形式は値の一致、有る形式は合成した正弦波の大きさ）・正確なシーク・タグの区間を確かめる。機能が切られている形式は `#[cfg]` で外す。
 - 検体は、合成した 1 秒ほどの音を変換した小さなファイル（wav の PCM と ADPCM・Ogg Vorbis・FLAC・MP3。Ogg Vorbis と FLAC の 1 つずつに `LOOPSTART`・`LOOPLENGTH` を付ける。MP3 は ID3v2 のタグつきと無しの 2 つを置く）で、作り方を `tests/specimens/README.md` に書く。
 
 ### 組み立てと包み
@@ -1064,9 +1066,9 @@ pub(crate) fn open(path: &Path) -> Result<Box<dyn Reader>, OpenError>;   // Open
 | 12 | `AudioCategory_GameEffects`（XAudio2 の既定と同じ値を明示する） | 「XaOutput」 |
 | 13 | `std::fs::File::open`（読み・書き・削除の共有が既定） | 「Reader」 |
 | 14 | `format.metadata()` の改訂の `media.tags` の `raw.key` | 「SymphoniaReader」 |
-| 15 | 行列は `routing.rs` の 1 つの関数が作り、`sound.rs` の `apply_routing` だけが出力へ書く | 「routing」 |
+| 15 | 行列は `routing.rs` の 1 つの関数が計算し、`sound.rs` の `SoundEntry::matrix` だけがそれを呼ぶ（voice を作るときと `apply_routing` の両方が使う） | 「routing」 |
 | 16 | いつも `XAUDIO2_VOICE_USEFILTER` 付きで作る。値は既定（素通し）のまま | 「XaOutput」 |
-| 17 | 出力を組み立てた後・作り直した後に必ず `reapply_all(OutputFormat)` を通る。出力を止めて始め直すとき（`StopEngine`・`StartEngine`）は voice もサブミックスも残るので、戻すものは無い | 「output_state」 |
+| 17 | 出力を組み立てた後・作り直した後に必ず `reapply_all` を通る。voice ごとの値は `build_voice` が入れ直す。出力を止めて始め直すとき（`StopEngine`・`StartEngine`）は voice もサブミックスも残るので、戻すものは無い | 「output_state」 |
 
 ## 規模と WMA の切り出し
 

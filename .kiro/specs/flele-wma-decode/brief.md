@@ -33,6 +33,9 @@
 - **動的に引く関数**: `mfplat.dll` の `MFStartup`・`MFShutdown`・`MFCreateFile`・`MFCreateMediaType`、`mfreadwrite.dll` の `MFCreateSourceReaderFromByteStream`。関数の型は手で書く。インターフェースの型（`IMFSourceReader`・`IMFMediaType`・`IMFSample`・`IMFMediaBuffer`・`IMFByteStream`）と定数は束縛から使う（型だけなので、DLL を結ばない）。
 - **読み方**: 出力の形式を `MFAudioFormat_Float` に決め、`ReadSample` で取る。シークは `SetCurrentPosition` で移り、サンプルの時刻との差を読み捨てる。
 - **COM**: 読み手を作るときに、そのスレッドで `CoInitializeEx`（MTA）と `MFStartup` を呼び、捨てるときに `MFShutdown` と `CoUninitialize` を呼ぶ。読み手は、作ったスレッドで捨てる。
+- **読み手の約束**（`flele` の読み手の口が当てにしている）:
+  - 長さが分からなくても、終わりより後ろへのシークは断る。断らないと、呼び手には「最後まで鳴った」と伝わる。
+  - 長さの分かる音が、長さより前に終わったら誤りを返す。
 - **確かめていない前提**:
   - 長さは「分からない」で返す。ASF のヘッダーが持つのは 100ns 単位の時間で、サンプルの数ではないためである。
   - `MFCreateFile`（読むだけ・書き込みの共有を許す）で開くので、鳴らしている間はファイルの名前の付け替えと削除ができない。
