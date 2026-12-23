@@ -937,6 +937,10 @@ mod talk_gap_tests;
 mod sstp_tests;
 
 #[cfg(test)]
+#[path = "actor_sstp_parallel_tests.rs"]
+mod sstp_parallel_tests;
+
+#[cfg(test)]
 #[path = "actor_other_ghost_tests.rs"]
 mod other_ghost_tests;
 

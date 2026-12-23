@@ -9,7 +9,7 @@ use crate::host_post::{
 };
 use crate::msg::{EventId, KanadeConfig, ShioriCall, ShioriFault, ShioriOutcome};
 use crate::status::{ExecutionSnapshot, ExecutionStatus};
-use crate::talk::{ParallelDone, ScriptOrigin, TalkId, TalkSender};
+use crate::talk::{ParallelDone, ScriptOrigin, TalkId, TalkSender, is_parallel_script};
 use std::collections::VecDeque;
 
 /// `Tag` 付きの post の結果。
@@ -93,7 +93,8 @@ pub(super) fn on_parallel_done(state: State, done: ParallelDone) -> (State, Vec<
     (state, Vec::new())
 }
 
-/// `OnHostComplete` の応答の腕。応答待ちの控えを必ず取り出す。台本は今のトークを切らずに列の最後へ。
+/// `OnHostComplete` の応答の腕。応答待ちの控えを必ず取り出す。台本は今のトークを切らずに列の最後へ
+/// （パラレルの 1 本なら列へ入れずに始める）。
 pub(super) fn on_complete_reply(
     mut state: State,
     outcome: ShioriOutcome,
@@ -104,6 +105,12 @@ pub(super) fn on_complete_reply(
         return super::on_shiori_reply(state, outcome, origin, config);
     };
     match outcome {
+        ShioriOutcome::Value(script, _)
+            if super::is_live_phase(&state.phase) && is_parallel_script(&script) =>
+        {
+            let (_, start) = super::parallel::start(&mut state, script, ScriptOrigin::GHOST);
+            (state, vec![start])
+        }
         ShioriOutcome::Value(script, level) if super::has_script(&script) => {
             if super::is_live_phase(&state.phase) {
                 state.waits.push(Waiting {
