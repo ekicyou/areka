@@ -11,7 +11,7 @@
 **何を変えるか**: package identity の有無を 1 か所で判定し、有るときだけ、記憶の置き場・入れ先への書き込み・Windows App Runtime の確認・中継のパス・メニューの項目を、MSIX の決まりに合わせる。無いとき（zip 版・winget 版）の動きは変えない。同じ exe で両方を動かす。
 
 ## Introduction
-この spec は、MSIX 版とストア公開の 4 本のうち、アプリ側の土台を作る。基にした資料は `brief.md` で、そこの「決めたこと」はここで決め直さない。資料で決まらなかった点は、仮の答えで要件を書き、末尾の「未決事項」に番号を付けて並べた。
+この spec は、MSIX 版とストア公開の 4 本のうち、アプリ側の土台を作る。基にした資料は `brief.md` で、そこの「決めたこと」はここで決め直さない。資料で決まらなかった点は要件の議論で決め、末尾の「議論で決めたこと」に残した。
 
 この文書で使う語:
 
@@ -48,7 +48,7 @@
   - `start-menu-entry` はまだ着地していない。先に着地していれば、この spec が条件を足す。後なら `start-menu-entry` が要件 6 を満たす。
   - `double-boot-guard` は記憶の置き場ごとに二重起動を見張る。MSIX 版と zip 版は置き場が違うので、同時に起動できる。
   - `log-file-retention` のログは、この spec が決めた記憶の置き場に従う。
-  - 読み取りだけの起動（`--option readonly`）は、MSIX 版でも今の決まりのまま、置き場を作らず、ゴーストを写さず、何も入れず、書けるかの確かめで止まらない。要件 2.5・3.2〜3.6 は、読み取りだけの起動には当てない。
+  - 読み取りだけの起動（`--option readonly`）は、MSIX 版でも今の決まりのまま、置き場を作らず、ゴーストを写さず、何も入れず、書けるかの確かめで止まらない。要件 2.5・3.2・3.4 は、読み取りだけの起動には当てない。
 
 ## 実装を始める条件
 - 実装はタグ `v0.4.0` の後に始める。要件と設計は先に進めてよい。
@@ -63,7 +63,7 @@
 1. When areka が起動する, the areka shall MSIX 版の起動か zip 版の起動かを判定し、その結果を起動から終了まで変えない。
 2. When areka が判定を終える, the areka shall 結果と、package identity があればパッケージの名前を、ログに 1 件だけ残す。
 3. If areka が package identity の有無を OS から読めない, then the areka shall 理由を warn で 1 件残し、zip 版の起動として続ける。
-4. If areka のプロセスが別のアプリのパッケージの package identity を持っている, then the areka shall zip 版の起動として扱う。（未決事項 1）
+4. If areka のプロセスが別のアプリのパッケージの package identity を持っている, then the areka shall zip 版の起動として扱う。
 5. When 中継が起動する, the 中継 shall areka と同じ基準で判定する。
 
 ### Requirement 2: MSIX 版の置き場
@@ -72,23 +72,22 @@
 #### Acceptance Criteria
 1. While MSIX 版の起動で、環境変数 `AREKA_USER_ROOT` に使える値（絶対パス）が無い, the areka shall パッケージ専用のフォルダの下を利用者ごとの置き場にし、`AREKA_PROFILE_DIR` にも使える値が無ければ、記憶の置き場をその中に置く。
 2. While 2.1 の条件に当たる, the areka shall `%LOCALAPPDATA%\areka` が有っても無くても、同じ場所を利用者ごとの置き場にする。
-3. While 2.1 の条件に当たる, the areka shall `%LOCALAPPDATA%\areka` にある zip 版の記憶とゴーストを、読まず、写さず、書き換えない。
-4. Where 環境変数 `AREKA_USER_ROOT` か `AREKA_PROFILE_DIR` が使える値で設定されている, the areka shall MSIX 版の起動でも、zip 版と同じ優先順でその値を使う。（未決事項 2）
-5. If 2.1 の条件に当たり、パッケージ専用のフォルダの場所を取れないか、そこに利用者ごとの置き場を作れない, then the areka shall 理由を error で残し、`%LOCALAPPDATA%\areka` へ切り替えず、記憶を書けないときの今の告知を出して終了コード 1 で終わる。（未決事項 3）
+3. While 2.1 の条件に当たる, the areka shall `%LOCALAPPDATA%\areka` にある zip 版の記憶とゴーストを、読まず、写さず、書き換えない。中継も、入れ先にある物が動いているときは、package identity の有無によらず同じ場所に控えを書かない。
+4. Where 環境変数 `AREKA_USER_ROOT` か `AREKA_PROFILE_DIR` が使える値で設定されている, the areka shall MSIX 版の起動でも、zip 版と同じ優先順でその値を使う。空か相対パスの値は、設定が無いものとして扱う。
+5. If MSIX 版の起動で、パッケージ専用のフォルダの場所を取れないか、決めた利用者ごとの置き場（`AREKA_USER_ROOT` で決めた物を含む）を作れない, then the areka shall 理由を error で残し、`%LOCALAPPDATA%\areka` へも入れ先へも切り替えず、記憶を書けないときの今の告知を出して終了コード 1 で終わる。
 6. When パッケージが新しい版へ更新された後に areka が起動する, the areka shall 更新の前の記憶とゴーストを続きから使う。
 7. While MSIX 版の起動である, the 中継 shall areka と同じ記憶の置き場の下に控えを置く。
 8. When 置き場が決まる, the areka shall 置き場の場所と、MSIX 版であるためにそこを選んだことを、ログに残す。
+9. If MSIX 版の入れ先にある中継が package identity を持たずに起動した, then the 中継 shall 控えを読み書きせず、組み込みの一覧で答えて動き、控えを使わない理由をログに残す。
 
 ### Requirement 3: 読み取り専用の入れ先
-**Objective:** As a MSIX 版の利用者, I want 入れ先が読み取り専用でも、zip 版と同じようにゴーストを使いたい, so that 起動のたびの失敗や入れ直しに遭わない
+**Objective:** As a MSIX 版の利用者, I want 入れ先が読み取り専用でも、zip 版と同じようにゴーストを使いたい, so that 起動のたびの失敗に遭わない
 
 #### Acceptance Criteria
-1. While MSIX 版の起動である, the areka shall 入れ先のファイルとフォルダを、作らず、書き換えず、消さない。
+1. While MSIX 版の起動である, the areka shall 入れ先のファイルとフォルダを、作らず、書き換えず、消さない。利用者が環境変数 `AREKA_ROOT` で入れ先を直に指した場合は対象外とする。
 2. When MSIX 版の起動で同梱のゴーストを初めて使う, the areka shall そのゴーストを利用者ごとの置き場へ写し、写しで動かす。
-3. When MSIX 版の起動で入れ先に `initial_install.nar` があり、同じ内容の物をまだ入れていない, the areka shall それを入れ、入れたことを利用者ごとの置き場に覚え、元のファイルを残す。（未決事項 4）
-4. While 入れ先の `initial_install.nar` と同じ内容の物を入れたことを覚えている, the areka shall 起動しても更新しても、それを入れ直さない。
-5. If MSIX 版の起動で `initial_install.nar` を入れるのに失敗した, then the areka shall 入れたことを覚えず、次の起動でもう一度入れる。
-6. If MSIX 版の起動で入れたことを覚えられない, then the areka shall error をログに残して起動を続ける。
+3. While MSIX 版の起動である, the areka shall 入れ先の `initial_install.nar` を入れず、消さない。
+4. If MSIX 版の起動で同梱のゴーストを利用者ごとの置き場へ写せない, then the areka shall 入れ先のゴーストを起こさず、起動のときは記憶を書けないときの今の告知を出して終了コード 1 で終わり、ゴーストの切替のときは切替の失敗として扱って今のゴーストを続ける。
 
 ### Requirement 4: Windows App Runtime の確認
 **Objective:** As a MSIX 版の利用者, I want Windows App Runtime を自分で入れずに WinUI のメニューと設定の窓を使いたい, so that 入れた直後からふつうに使える
@@ -105,7 +104,7 @@
 #### Acceptance Criteria
 1. While MSIX 版の起動である, when 利用者が help のページを開く, the areka shall Claude Desktop の設定例の `command` に、中継の別名の絶対パスを載せる。
 2. The areka shall MSIX 版の起動で利用者に見せる中継のパスに、版の番号の入る入れ先のパスを使わない。
-3. If MSIX 版の起動で help のページを開いたときに中継の別名が見つからない, then the areka shall warn をログに残し、設定例には別名のパスを載せ、Windows の設定で中継の別名を有効にするように help のページに書く。（未決事項 5）
+3. If MSIX 版の起動で help のページを開いたときに中継の別名が見つからない, then the areka shall warn をログに残し、設定例には別名のパスを載せ、Windows の設定で中継の別名を有効にするように help のページに書く。
 4. When 利用者がターミナルで別名の `areka` に起動オプションを付けて起動する, the areka shall MSIX 版の起動として立ち、zip 版と同じ起動オプションを受ける。
 
 ### Requirement 6: スタートメニューの項目
@@ -132,7 +131,8 @@
    - 版を上げた後も、記憶と Claude Desktop の設定がそのまま使えること。
    - アンインストールで、パッケージ専用のフォルダが消えること。Windows の「設定」のアプリの「リセット」でも消えるか。
    - panic の知らせのファイルが、エクスプローラーで開いた一時フォルダ（`%TEMP%`）に見えること。
-5. If 実機の結果が要件の前提と違う, then the 開発者 shall 設計を直してから、その結果に関わる実装を進める。
+5. When 実装を始める, the 開発者 shall 中継の package identity・専用のフォルダの場所・別名のパスを、ほかの実装より先に実機で測る。
+6. If 実機の結果が要件の前提と違う, then the 開発者 shall 設計を直してから、その結果に関わる実装を進める。
 
 ### Requirement 8: 利用者向けの説明
 **Objective:** As a MSIX 版の利用者, I want 記憶とゴーストの場所と、消える条件を知りたい, so that アンインストールで大事な物を失わない
@@ -141,21 +141,24 @@
 1. The `dist/README.txt` shall MSIX 版の記憶・ゴーストの写し・中継の控え・ログの場所を、zip 版・winget 版と分けて書く。
 2. The `dist/README.txt` shall MSIX 版をアンインストールすると記憶と入れたゴースト・バルーンが消えることと、残したい物を先に写す方法を書く。要件 7.4 の確かめで「リセット」でも消えると分かったら、それも書く。
 3. The `dist/README.txt` shall MSIX 版と zip 版が記憶を共有せず、引き継がないことを書く。
-4. The `dist/README.txt` shall MSIX 版では `initial_install.nar` を入れた後も元のファイルを消さないことを書く。
+4. The `dist/README.txt` shall `initial_install.nar` が zip 版と winget 版だけで働くことを書く。
 5. The `dist/README.txt` shall MSIX 版では更新しても Claude Desktop の設定を書き直さなくてよいことを書く。
 6. Where 着地するときに説明が `dist/README.txt` からマニュアルへ移っている, the 説明 shall マニュアルの同じ内容の章に書かれる。
 
-## 未決事項
-どれも仮の答えで要件を書いた。要件の議論で決める。
+## 議論で決めたこと
+2026-12-23 に開発者が、9 件とも推奨案で承認した。
 
-| 番号 | 決めること | 仮の答え | ほかの案 |
+| 番号 | 決めたこと | 採らなかった案 | 要件 |
 |---|---|---|---|
-| 1 | package identity が別のアプリの物だったとき（別のパッケージのアプリが zip 版を起こした場合など） | zip 版として扱う。区別しないと、zip 版が別のアプリの専用のフォルダに記憶を書く | 区別せず、有れば MSIX 版として扱う |
-| 2 | MSIX 版でも `AREKA_USER_ROOT`・`AREKA_PROFILE_DIR` を効かせるか | 効かせる。利用者が自分で指した場所なので、zip 版との共有も本人の選択と見る | MSIX 版では無視する |
-| 3 | パッケージ専用のフォルダを使えないとき | `%LOCALAPPDATA%\areka` へ切り替えず、告知して終わる。切り替えると、置き場が人によって変わる | `%LOCALAPPDATA%\areka` で続ける |
-| 4 | MSIX 版での `initial_install.nar` の扱い | brief のとおり、1 つの内容につき 1 回だけ入れて印を持つ | MSIX 版では見ない。入れ先は読み取り専用で利用者は置けず、パッケージの中身にも入れない予定なので、働く場面が無い。こちらなら要件 3.3〜3.6 が 1 行になる |
-| 5 | 中継の別名が無い・切られているときの help のページ | 別名のパスを載せ、有効にする方法を書く | 入れ先の本当のパスを載せる（更新で切れる） |
-| 6 | winget 版と MSIX 版を両方入れた PC で、`areka` と打ったときにどちらが立つか | areka は順を変えない（`PATH` の順で決まる）。要件には書かず、両者の違いを説明する `msix-store-release` に任せる | この spec の説明に書く |
+| 1 | MSIX 版では `initial_install.nar` を見ない。利用者は入れ先に置けず、パッケージの中身にも入れない | 1 つの内容につき 1 回だけ入れて印を持つ（brief の書き方） | 3.3・8.4 |
+| 2 | 置き場を使えないときは、告知して終了コード 1 で終わる。`AREKA_USER_ROOT` の場所を作れないときも同じ | `%LOCALAPPDATA%\areka` で続ける | 2.5 |
+| 3 | MSIX 版でも `AREKA_USER_ROOT`・`AREKA_PROFILE_DIR` を効かせる | 無視する | 2.4 |
+| 4 | package identity が別のアプリの物なら、zip 版として扱う | 区別しない | 1.4 |
+| 5 | 中継の別名が無いときは、別名のパスと有効にする方法を help のページに載せる | 入れ先の本当のパスを載せる | 5.3 |
+| 6 | 入れ先にある中継が package identity を持たないときは、控えなしで動かす | フォルダの名前から専用の置き場を割り出す | 2.3・2.9 |
+| 7 | 同梱のゴーストを写せないときは、入れ先のゴーストを起こさない | 今のまま入れ先のゴーストで続ける | 3.4 |
+| 8 | 設計は仮の答えで進め、実機の測りを実装の最初のタスクに置く | 設計の前に測る | 7.5 |
+| 9 | winget 版と MSIX 版を両方入れた PC で `areka` がどちらを起こすかは、`PATH` の順に任せる。違いの説明は `msix-store-release` が書く | この spec の説明に書く | 無し |
 
 ## 確かめていない Windows の動き
 この文書は Linux で書いた。次は brief と以前の調べに基づく前提で、実機では確かめていない。実機の結果で変わりうる。
