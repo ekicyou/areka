@@ -400,3 +400,75 @@ brief の「引き金が来たら 1 回流す」の形に載せる方針には�
 - 8 章の 10: `missing_animation` は**この spec で出す**（要件 8.6〜8.8）。後の spec へ回す案は開発者が退けた。
 - 要件 8.5 は `debug!` を含めて記録を変えないと定めるので、3.2 の N1 はそのままでは合わない。
 - 残りの 8 章の項目は設計で決める。
+
+## 11. 設計の段の調べと決め（2026-12-23・`/kiro-design`）
+
+### 11.1 要約
+
+- **調べの種類**: 軽い調べ（今の仕組みの拡張）。外部の依存は足さないので、外の資料は引いていない。
+- **参照したスキル**: `kiro-spec-design`（調べ・まとめ・関門の手順）、`japanese-writing`（文書の書き方）、`kiro-wave` の `docs-only.md`（変えてよい範囲・Windows でしか測れない値の書き方）。
+- **分かったこと**:
+  1. X1 を入れても、今のテストは 1 本も変わらない。ただし X1 だけでは要件 7.3 を満たさず、終わった排他の区間の控えが要る（11.3）。
+  2. 合図の無い台本の `\e` は、seriko が自分の刻みの時刻を使えばよい。dispatcher と `StartTalk` は変えなくて済む。
+  3. 引き金の材料を 1 つの型にまとめると、`yen-e` の時刻を引数を増やさずに一番上と部品へ渡せる。
+
+### 11.2 8 章の決め
+
+| 番号 | 決め | 根拠 |
+|---|---|---|
+| 1 | N2。印は `CompiledTalk::script_end: Option<TimeSpan>` | 要件 8.5 が `debug!` を含めて変えないと定める。隔たりで持つと、占有の終わりに頼らずに時刻を求められる |
+| 2 | E2。時刻は seriko の `seen_through`（刻みと作り直しの時刻の最大） | dispatcher の刻みは 50 ミリ秒ごと（`areka-ghost/src/ticker.rs`）、seriko の刻みは 16 ミリ秒ごと（`areka-runtime/src/lib.rs` の `spawn_loop_ticker`）。seriko の方が新しく、起こす口の引数も増えない。画面の刻みを省く門（`tick_gate.rs`）は、どちらの刻みにも効かない |
+| 3 | X1 と、終わった区間の控え | 11.3 |
+| 4 | Y1。「判定を通る」「毎刻み判定する」「見えている部品を毎刻み評価する」を分ける | 11.3 |
+| 5 | `refresh_for(…, ScriptStart)`。`Animation` のときだけ `is_continuous` の門を通さない | 11.3 |
+| 6 | K2（同 spec の実装が無いときだけ）。`AnimationTable` は、番号と名前の表 `AnimationPicks` を `Arc` で持つ | `check_script` と同じ表を分け合うため |
+| 7 | R1。`\i[""]` は `\i[]` と同じ | 空の名前は要件 4.3 で捨てられ、指せる相手が無い |
+| 8 | `Other("yen-e")` のまま | `model.rs` の 3 つの見分けと外形を変えない |
+| 9 | 分岐を作らない | バルーンの面の本文は element の行だけを合成する（`areka-emo-present/src/balloon.rs:576`）ので、animation の行が表に届かない。`\e` もシェルの面にしか回さない |
+| 10 | `check_script` は字面で決まった面だけを診る。厳しい検査は seriko の本体が `CueProbe` で知らせる | 今の面は本体しか知らない。先例は `BalloonBoxMissing` |
+| 11 | `log_fired` に `yen-e` の腕。`\i` は `TopPlays` の開始の記録の文面を分ける | 呼び出しの今の文面を変えない |
+| 12 | フォルダを分ける（`script-triggers/`・面は 9110 から） | 今の README の件数とテストの期待を変えない |
+
+### 11.3 試作で確かめた事
+
+リポジトリの外の写しで、`areka-seriko` のテストを Linux で動かした。写しは、組むために Windows だけの読み手とファイルの開き方を数行替えてある。リポジトリのソースは変えていない。
+
+- **土台**: 単体 1,108 本のうち 1,104 本が緑。赤の 4 本は、検体の書庫を開けない・CPU の時計を読めないという写しの事情による。
+- **X1 だけを入れた**: 単体は同じ 4 本だけが赤。結合 30 本は全部緑。
+- **`\i` の当て方**: 待ち 0 の排他を 4 本持つ `never` だけの面で、直に呼んだ。
+
+| 場面 | X1 なし | X1 だけ | X1 と控え |
+|---|---|---|---|
+| 同じ時刻に続けて 2 つ | 両方の絵が残る | 先の 1 つ | 先の 1 つ |
+| 同じ時刻に続けて 3 つ以上（刻みが先に進んだ後に届いた） | — | 3 つ目が始まり、先の絵が消える | 先の 1 つ |
+| 間に刻みが割り込む | — | 後の `\i` が始まりうる | 先の 1 つ |
+| 別の時刻に出し替え（大きい番号から小さい番号へを含む） | 前の絵が残る | 後の 1 つ | 後の 1 つ |
+| 待ち 0 の `-1` だけの排他 | 前の絵が残る | 前の絵が消える | 前の絵が消える |
+
+- **長さ 0 の排他の片付けを次の評価まで待つ**: 止められていた `always` の始め直しが、排他の終わりの時刻ちょうどになった（合図 20 ms・次の刻み 70 ms で、始まりは 20 ms）。
+- **`catch_up` は要らない**: `\i` の前に `catch_up` を呼んでも呼ばなくても、同じ答えになった。
+- **`yen-e`**: 一番上（待ちと停止の時刻）・`runonce+yen-e`・再生中の見送り・後で出した面・部品・同じ時刻の `\i` との重なりを通した。`yen-e` だけの面では、刻みが面の作業を作らなかった。
+- **`yen-e` を採って赤になったテスト**: seriko の 7 本（`other_words_keep_the_debug_arm`・`refused_combinations_warn_once_with_spelling_and_reason`・`other_interval_words_are_not_recorded_and_keep_their_original_vocab`・`each_part_path_decides_has_animated_parts`・`random_and_bindrandom_draw_bind_is_call_only_others_debug_logged`・`out_of_scope_words_keep_the_debug_arm`・`never_and_pure_bind_are_call_only_unknown_stays_out`）と、parsers の 1 本（`refused_combinations_carry_full_spelling_and_fault`）。どれも「`yen-e` は採らない」を固定するもので、6 章の一覧と同じ。
+
+試作は、台本の側（`compile`・`drive`）・`check_script`・名前の読み取り・Windows の実機を通していない。
+
+### 11.4 まとめの 3 つの目
+
+- **一般化**: `\i` と `yen-e` は「台本の時刻に、作り直しの中で始める」という 1 つの問題なので、入り口を `refresh_for` の 1 つにした。相手を選ぶ関数は、使う所が 3 つ（腕・`check_script`・後の `anim-script-control`）なので分けた。
+- **作るか使うか**: 開始・排他・着せ替え・部品・先の 1 回は、全部今の関数を使う。新しく作るのは、選び方の表・`\e` の知らせの口・終わった区間の控えだけ。
+- **減らした物**: `StartTalk` と dispatcher へ刻みの時刻を足す案、`Interval` の新しい種類、バルーンの表のための分岐、`\i` の前の `catch_up` を外した。
+
+### 11.5 採らなかった形
+
+| 案 | 採らなかった理由 |
+|---|---|
+| `yen-e` の始まりを `max(起点, \e の時刻)` にする（`talk` と同じ形） | `\e` の後に見えた部品でも始まり、要件 5.9 に反する |
+| 終わった排他の再生を、表に長く残す | 抽選・`always` の判定が「再生中」と見て変わる |
+| 厳しい検査を `SerikoSink` の事実で判定する | 受け口は今の面を知らない。`\s` の合図より前の状態も持たない |
+| `check_script` のために表をもう 1 度作る | 読み込みの記録が 2 度出る（要件 8.5） |
+
+### 11.6 危うさと手当て
+
+- **`script_end_reached` の渡し忘れ**: 包む受け口を足した人が忘れると、記録なしで消える。`StrictTap` と `ScopeGate` のテストで固定し、設計の Revalidation Triggers に書いた。
+- **`shell_target.rs`（992 行）**: K2 を行うときは、先に記録の関数を移す（`keyframe-definition` の設計と同じ手順）。
+- **`switch.rs`（937 行）と `looper.rs`（933 行）**: 足すのはどちらも 12 行以内。テストは兄弟のファイルに置く。

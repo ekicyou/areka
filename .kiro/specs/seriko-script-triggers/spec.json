@@ -1,16 +1,16 @@
 {
   "feature_name": "seriko-script-triggers",
   "created_at": "2026-12-23T12:53:52Z",
-  "updated_at": "2026-12-23T12:55:17Z",
+  "updated_at": "2026-12-23T13:40:46Z",
   "language": "ja",
-  "phase": "requirements-generated",
+  "phase": "design-generated",
   "approvals": {
     "requirements": {
       "generated": true,
-      "approved": false
+      "approved": true
     },
     "design": {
-      "generated": false,
+      "generated": true,
       "approved": false
     },
     "tasks": {
