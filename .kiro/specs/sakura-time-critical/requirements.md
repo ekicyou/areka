@@ -64,6 +64,7 @@ ukadoc に書いていないこと:
   - `other-ghost-talk`（完了）: 要件 3.10 が、失敗の理由 `timecritical` を「その状態を作る spec」へ任せている。本 spec がそれに当たる。Reference の組み方は変えない。
   - `shiori4-host-requests`・`areka-P0-mcp-kanade-tools`（完了）: SHIORI の post と MCP の台本は Owned として扱い、区間の間も割り込める。この申し送りに従う。
   - 後からマウスのイベントを足す spec は、足した語も要件 3.1 に従わせる。
+  - `click-wait-tag`（未着手）: areka にはクリック待ちの `\x` がまだ無い。`\x` を足す spec が、クリック待ちの間も区間を続けることを要件に入れる。
   - `balloon-link-hover`・`key-press-event`: `OnChoiceEnter`・`OnChoiceHover`・`OnAnchorEnter`・`OnAnchorHover` は区間の間に止め、`OnKeyPress` は止めない【仮】。それぞれのイベントを足す spec が当てはめる。
 
 ## Requirements
@@ -84,7 +85,7 @@ ukadoc に書いていないこと:
 
 #### Acceptance Criteria
 1. When 区間を持つ台本の再生が `\e` か台本の末尾まで終わったとき, the areka shall 区間を終える。
-2. While 区間を持つ台本が選択肢の待ちかクリック待ちの間, the areka shall 区間を続ける。
+2. While 区間を持つ台本が選択肢の待ちの間, the areka shall 区間を続ける。
 3. When 利用者が選択肢を選び、その選択が受理されたとき, the areka shall 区間を終えてから、選択のイベントを送るか `script:` の台本を始める。
 4. When 利用者がバルーンのダブルクリックで台本を中断したとき, the areka shall 区間を終え、中断の後のイベント（`OnBalloonBreak` など）を今までどおり送る。
 5. While 中断の無効化モード（`\![enter,nouserbreakmode]`）でもある間, when 利用者がバルーンをダブルクリックしたとき, the areka shall 中断を断り、区間も続ける。
@@ -122,9 +123,10 @@ ukadoc に書いていないこと:
 
 #### Acceptance Criteria
 1. While 受け手のゴーストが区間の間, when ほかのゴーストの `\![raiseother]` か `\![notifyother]` が届いたとき, the areka shall そのイベントを受け手の SHIORI へ送らず、受け手の台本を続ける。【仮】
-2. When 1 の理由でイベントを送らなかったとき, the areka shall 送り手への `OnRaiseOtherFailure`・`OnNotifyOtherFailure` の Reference0 で、その受け手の理由を `timecritical` とする。
+2. When 1 の理由でイベントを送らなかったとき, the areka shall 送り手への `OnRaiseOtherFailure`・`OnNotifyOtherFailure` の Reference0 で、その受け手の理由を `timecritical` とし、Reference1 の名前を受け手の本体側名とする（完了 `other-ghost-talk` 要件 3.3 の、受け手が見つかって失敗した宛先の決まり）。
 3. When 宛先が複数で、そのうち一部の受け手だけが区間の間のとき, the areka shall 区間の外の受け手へは送り、区間の間の受け手だけを `timecritical` の失敗に数える。
-4. The areka shall 区間をゴーストごとに持ち、あるゴーストの区間でほかのゴーストのマウスのイベントを止めない。
+4. While 受け手のゴーストが区間の間で、かつ終了か切り替えを待っている間, when ほかのゴーストの `\![raiseother]` か `\![notifyother]` が届いたとき, the areka shall 失敗の理由を、終了か切り替えを待つゴーストへ送ったときの今の理由のままとする。
+5. The areka shall 区間をゴーストごとに持ち、あるゴーストの区間でほかのゴーストのマウスのイベントを止めない。
 
 ### Requirement 6: パラレルの台本に書かれた `\t`
 **Objective:** As a ゴーストの作者, I want 見た目だけを横で動かすパラレルの台本が、主の台本の割り込みの可否を変えないこと, so that 区間の始まりと終わりを主の台本だけで判断できる
