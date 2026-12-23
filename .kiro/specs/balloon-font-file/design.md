@@ -109,7 +109,7 @@ graph TB
 | D5 | 置き場は `TextLayerRuntime` が普通のバルーン用と箱用に 1 つずつ持つ | 警告を「それぞれで 1 度」にする要件 6.4 と、片方だけを捨てる要件 7.1・7.2 に合う |
 | D6 | 読めた結果も読めなかった結果も、置き場が候補ごとに覚える | 警告が自動的に 1 度になる。読み直すまで前の中身で描く（7.6） |
 | D7 | 全滅の警告の覚えも、台帳から置き場へ移す | 台帳に残すと、描き手の作り直しと複数のキャラクターで同じ警告が増える（6.4） |
-| D8 | ファイルは最初に使うときに UI スレッドで読む。読む段と組む段を別の関数にする | 使われないファイルを読まない。遅かったときに、読む段だけを別のスレッドへ移せる（「読む時期」） |
+| D8 | ファイルは最初に使うときに UI スレッドで読む。読む段と組む段を別の関数にする | 台本が使わない `\f[name,…]` と箱のファイルを読まない（普通のバルーンの `font.name` は、`char_width` の計測が全部の面の分を先に読む）。遅かったときに、読む段だけを別のスレッドへ移せる（「読む時期」） |
 | D9 | 装置の作り直しでは置き場を捨てない | DirectWrite の物は描画の装置に属さない。読み直すと、要件 7.6 の「読み直すまで前の中身」が崩れる |
 
 ### Technology Stack
@@ -151,7 +151,7 @@ emo-text の新しい 5 つは `draw`・`actor` の子として `#[path]` でつ
 |---|---|
 | `emo-text/src/draw_catalog.rs`（382） | `FontFace` に `file` の欄。`face_for` のファイルの枝。`with_files` の口。全滅の警告の覚えを置き場へ移す。モジュールの説明の「読み込まず」を直す |
 | `emo-text/src/draw.rs`（518） | 子モジュールの宣言と再輸出。`try_create_format` が書体のフォント集を渡す |
-| `emo-text/src/draw_metrics.rs`（735） | `DWriteMetrics::with_font_files` を足す。`new` は空の置き場で呼ぶ |
+| `emo-text/src/draw_metrics.rs`（735） | `DWriteMetrics::with_font_files` を足す。`new` は空の置き場で呼ぶ。`probe_formats` の宣言を `fonts` より前へ移す |
 | `emo-text/src/draw_probe_cache.rs`（533） | `ProbeCond` に読み込みの番号。重みの定数 144 を欄の分だけ増やす |
 | `emo-text/src/viewbox_draw_decoration.rs`（397） | `apply_font_ranges` がフォント集も焼く |
 | `emo-text/src/actor.rs`（888） | 欄 `balloon_fonts` を足し、`box_font_dirs` を `box_fonts` に替える（+4 行ほど） |
@@ -171,7 +171,7 @@ emo-text の新しい 5 つは `draw`・`actor` の子として `#[path]` でつ
 
 `actor_present.rs` は、`emo-text-color-glyph-reuse` が 8 行ほど足す予定である。この spec は行数を増やさない。
 
-欄が増えて書き足すテストの支え: `BootAssets { … }` は `areka-input/src/balloon_test_support.rs:94`・`areka-runtime/src/frame_test_support.rs:61`・`areka/src/runtime_tests/spine.rs:502`、`ShellAssets { … }` は `skin_facts_copy_tests.rs:56`・`switch_tests.rs:152`、`FontFace { … }` は `draw_catalog_tests.rs`・`draw_metrics_styled_tests.rs:561`（996 行。足せるのは 4 行まで）・`viewbox_draw_decoration_face_tests.rs`。
+欄が増えて書き足すテストの支え: `BootAssets { … }` は `areka-input/src/balloon_test_support.rs:94`・`areka-runtime/src/frame_test_support.rs:61`・`areka/src/runtime_tests/spine.rs:502`、`ShellAssets { … }` は `skin_facts_copy_tests.rs:56`・`switch_tests.rs:152`、`FontFace { … }` は `draw_catalog_tests.rs`・`draw_metrics_styled_tests.rs:561`（996 行。足せるのは 4 行まで）・`viewbox_draw_decoration_face_tests.rs`。ほかに、`build_actor_render` を直に呼ぶ `actor_decoration_tests.rs:369` と、`BootAssets` をほどく `areka/src/runtime_tests/spine.rs:448` も直す。
 
 ## System Flows
 
@@ -310,7 +310,9 @@ enum FontFileError { Read(std::io::Error), Unsupported, TooLarge, DirectWrite { 
 
 - 読み込みの番号 `id` は、プロセスで 1 つの増える数から取り、使い回さない。番地を鍵にすると、捨てた後に同じ番地が使われて取り違える。
 - `FontFile` の `PartialEq` は `id` で比べる。`Debug` は番号とパスだけを出す。
-- 読み込み器は置き場に 1 つで、最初のファイルを読むときに作って登録する。Microsoft の文書は「使っている間は登録を保ち、使い終わったら外す」と定める。書体も `Rc` で読み込み器を持つので、置き場が先に落ちても、書体が残る間は登録が外れない。
+- 読み込み器は置き場に 1 つで、最初のファイルを読むときに作って登録する。Microsoft の文書は「使っている間は登録を保ち、使い終わったら外す」と定める。`FontFile` も `Rc` で読み込み器を持つので、置き場が先に落ちても、`FontFile` が残る間は登録が外れない。
+- ただし、書式・行の TextLayout・`IDWriteFontFace` は `Rc` を持たない。登録を外した後も、次の 2 つが前のフォントの物を持ち続ける。⑴ `DWriteMetrics` の `probe_formats`（`fonts`・`bound_face` より後に宣言されているので、後から片付く）。`probe_formats` の宣言を前へ移して、先に片付ける。⑵ `emo-text-color-glyph-reuse` の字の絵の覚えが持つ `IDWriteFontFace`。登録を外した後の使用・比較・解放がどうなるかは文書に無いので、M8 で測る。
+- 登録を外せなかったときは、`warn!`（`reason = "unregister_failed"`・`hresult`）を残して続ける。
 - 同じファイルを `a.ttf` と `A.TTF` のように違う綴りで書くと、2 回読む。綴りをそろえる処理は足さない。
 - フォントファイルが見つかったかは `Path::is_file` で決める。同じ名前のフォルダは「無い」とする。
 
@@ -415,6 +417,7 @@ impl TextLayerRuntime {
 
 - 引退させた描き手は、今ある列 `retired_renders` に入れる。次の `present_frame` の頭が、差し込み口から外して片付ける。再追従（`actor_attach.rs:407`）と同じ道である。
 - `replace_balloon_fonts` が自分で描き手を引退させるのは、再追従が違いに気付くことに頼らないためである。今は差し込み口の entity が必ず新しくなるので気付くが、その前提が崩れると、前のフォントのまま描き続ける。
+- 置き場を替えた後に新しいバルーンの表示が失敗すると、次の提示が無くなった差し込み口へ描き手を付けようとして `error!` が 1 件増える。同じ失敗は今ある `surface_failed` の印が抑え、描画は止まらない。
 - 箱の描き手は、`set_box_layout` が今も全部捨てている。
 - 両方の置き場から同じゴーストのフォルダのファイルを使うと、2 つの置き場がそれぞれ読む。バルーンだけの読み直しでは、普通のバルーンが使うゴーストのフォルダのフォントも読み直される（7.4 が許す動き）。
 - 装置の作り直しの後は、新しい工場で作る書式に、前の工場で作ったフォント集を渡す。`RegisteredLoader` が前の工場を持ち続ける（M4）。
@@ -452,7 +455,7 @@ pub fn with_font_files<T: Interface>(factory: &T, font: &ResolvedFont, mode: Wri
 
 - 描くのと同じ置き場なので、同じ書体で測り、ファイルも警告も 1 度で済む（4.4・6.4）。
 - `DWriteMetrics::new` は、テストと example のために残す。「本番の呼び手は 0」という注記は、この変更で正しくなる。
-- 結果として、普通のバルーンの `font.name` のファイルは、台詞の前（装着か切り替えの中）に読まれる。台詞の途中で読むのは、箱の `font.name` と `\f[name,…]` の分だけになる。
+- `char_width` は、今も全部のスコープの全部の面について測る（`balloon_props_install.rs:109` の `install_derived`）。そのため、普通のバルーンの `font.name` のファイルは、まだ表示していない面の分も、台詞の前（装着か切り替えの中）に UI スレッドで読まれる。同じ候補は置き場が覚えるので、読むのは違うファイルの数だけである。台詞の途中で読むのは、箱の `font.name` と `\f[name,…]` の分だけになる。
 
 ### 後の機能が使う口（8.1・8.2）
 
@@ -507,11 +510,11 @@ DWRITE_FONT_FACE_TYPE
 
 ## 読む時期
 
-最初に使うときに、UI スレッドで読む（D8）。日本語のフォントは数 MB から十数 MB あり、掛かる時間は測っていない。台詞の途中で 1 フレームを越える可能性がある。
+最初に使うときに、UI スレッドで読む（D8）。普通のバルーンの `font.name` は、全部の面の分を起動か切り替えのときに読む。箱と `\f[name,…]` の分は台詞の途中で読む。日本語のフォントは数 MB から十数 MB あり、掛かる時間は測っていない。どちらも 1 フレームを越える可能性がある。
 
 **この時間が長くても、骨組みは変わらない。** 長かったときは次を足す。
 
-1. 資産を作る別のスレッド（`build_boot_assets_with_shell`・`switch_assets.rs`）が、`font.name` のファイルの候補を `read_font` で読み、中身の列を資産に載せる。
+1. 資産を作る別のスレッド（`build_boot_assets_with_shell`・`switch_assets.rs`）が、全部の面の `font.name` のファイルの候補を `read_font` で読み、中身の列を資産に載せる。
 2. `FontFiles::new` の隣に、その列を受け取る口を 1 つ足す。`face` は、先に読んだ中身があればそれを組み、無ければ今どおり読む。
 
 置き場の持ち主・寿命・台帳・書体の欄・警告は、どれもそのままである。`\f[name,…]` のファイルは台本が来るまで分からないので、この場合も最初の 1 回は UI スレッドで読む。
@@ -520,7 +523,7 @@ DWRITE_FONT_FACE_TYPE
 
 ## 最初に測ること
 
-どれも Windows でしか分からない。束縛・`draw_font_files.rs`・`test-font-kit` を作った直後に、ほかの変更より先に測る。M1・M3・M7 を最初に行う。
+どれも Windows でしか分からない。束縛・`draw_font_files.rs`・`test-font-kit` を作った直後に、ほかの変更より先に測る。M1・M3・M7・M8 を最初に行う。
 
 | # | 測ること | 仮の答え | 外れたら直す所 | 骨組み |
 |---|---|---|---|---|
@@ -530,8 +533,8 @@ DWRITE_FONT_FACE_TYPE
 | M4 | 前の工場で作ったフォント集を、新しい工場の書式に渡せるか | 渡せる | 置き場がファイルの中身も持ち、工場が替わったら組み直す。ファイルは読み直さない | 変わらない |
 | M5 | 太字と斜体を重ねた字が、インストール済みの 1 書体のフォントと同じ描かれ方か（可変フォントも） | DirectWrite が作る字になる | 4.2 と食い違えば、開発者に見本を示す | 変わらない |
 | M6 | 可変フォントが既定の太さと幅で描かれるか。`test-font-kit` の `fvar`・`gvar` を DirectWrite が受け取るか | どちらも成り立つ | 前の方は `build_font` の 4、後の方は `test-font-kit` | 変わらない |
-| M7 | `msgothic.ttc`・`YuGothM.ttc` の写しで、読む・組む・最初の行の計測の時間 | 50 ミリ秒以内 | 「読む時期」の 2 つを足す | 変わらない |
-| M8 | 切り替えを 20 回繰り返して、前のフォントのメモリが放されるか | 放される | `RegisteredLoader` を置き場ごとからファイルごとにする、または外す時期を次の提示の後にする | 変わらない |
+| M7 | `msgothic.ttc`・`YuGothM.ttc` の写しで、読む・組む・最初の行の計測の時間。面ごとに違うフォント 4 つを使うバルーンの、切り替え 1 回の時間も測る | 1 ファイル 50 ミリ秒以内 | 「読む時期」の 2 つを足す | 変わらない |
+| M8 | ⒜ 読み込み器の登録を外した後に、前の書式・TextLayout・`IDWriteFontFace` を使う・比べる・放しても、落ちず結果も変わらないか ⒝ 切り替えを 20 回繰り返して、前のフォントのメモリが放されるか | ⒜ 落ちない ⒝ 放される | ⒜ 登録を areka の終了まで外さない（読み直すたびにフォントの大きさだけメモリが増える） ⒝ `RegisteredLoader` を置き場ごとからファイルごとにする | 変わらない |
 | M9 | `GetFamilyNames` の先頭の名前で `CreateTextFormat` と `SetFontFamilyName` がフォントを見つけるか（日本語の名前を持つフォント） | 見つける | `build_font` の 7 で、`FindFamilyName` が当たる名前を選ぶ | 変わらない |
 
 ## Requirements Traceability
@@ -648,7 +651,7 @@ DWRITE_FONT_FACE_TYPE
 
 - R1（`frame_attach_tests.rs` に足す）: 装着の後の普通のバルーンの探す場所が、バルーンのフォルダ → `ghost/master` の順になる。
 - R2（`balloon_font_dirs_tests.rs`）: 空のパスは入らない。ゴーストを替えて組んだ資産は、新しい `ghost/master` だけを持つ。
-- R3（`balloon_props_install_tests.rs` に足す）: `char_width` がファイルのフォントの送り幅になる。2 つのスコープと描画を合わせても、同じ候補の警告は 1 件。
+- R3（`balloon_props_install_tests.rs` に足す）: `char_width` が、ファイルのフォントの `A`〜`Z` の送り幅の平均を四捨五入した値になる。試験用のフォントは `A`〜`Z` の送り幅をそろえない（全部同じだと等幅とみなされ、字の高さの半分になって見分けられない）。2 つのスコープと描画を合わせても、同じ候補の警告は 1 件。
 
 **S: `switch_font_tests.rs`**
 
