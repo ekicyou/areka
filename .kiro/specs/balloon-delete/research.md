@@ -305,3 +305,56 @@ OPEN QUESTIONS へ足せる材料:
 - OS のセッションの終了の間に、`IFileOperation` が途中で止められたときの残り方。
 - `E_ABORT` が生成器のメタデータに在るか。`IFileOperationProgressSink` の `--implement` が警告 0 で通るか。
 - `learn.microsoft.com` の今の版が、上の GitHub の版と同じか。
+
+## 11. 設計で決めたこと（2026-12-23）
+
+設計の段で、`main` を取り込んだ `f5fc1ae` のコードと、先に着地する 2 つの spec の `design.md` を読み直した。ビルド・テスト・測定はしていない。
+
+### 11.1 調べ方と使ったスキル
+- 種類は「今の仕組みへの拡張」で、つなぐ所を読む調べ方にした。OS の API の調べは 5 章で済んでいるので、やり直していない。
+- 使ったスキル: `kiro-spec-design`（手順・境界・まとめ・確認の関門）、`japanese-writing`（文の書き方）。
+
+### 11.2 新しく分かったこと
+
+| 調べたこと | 分かったこと | 設計への影響 |
+|---|---|---|
+| 戻しで起きたゴーストの記憶 | 前回のバルーンは、起動が返った直後（`boot_seam::on_boot_ok`。`GhostRoute::Default` は書く側）と、定常に入ったとき（`record_steady_memory`）の 2 回書かれる。その後の `\![reload,shiori]` も `on_boot_ok` を通る。3 つとも `LastUsed::record` の `route.writes_memory()` で決まる | 書く時に「削除の間か」を見る形では、削除が先に終わると書いてしまう。決めた時の経路 `BalloonRoute::DuringDelete` を席の決めに載せて運ぶ |
+| `AskDesk` の答えの捨て方 | 席が降りたときなどは `then` を呼ばずに捨てる | 窓口に「尋ねている」段を置くと戻らなくなる。段は 3 つにし、尋ねていることは `is_asking` で見る |
+| `WorkGate` を下ろす順 | `end` は門の欄を無条件に消す | 答えを送る前に門を下ろす。逆だと、次の削除の印を消しうる |
+| `plan_copy` | 綴りで比べ、並びで利用者ごとの置き場が下に在ると「写さない」と答える | 要件 2.6 には使わない。根の実体が `areka.exe` のフォルダと同じかで見る（2.1 の表の見立てを替えた） |
+| `SwitchVerdict` を全部並べる `match` | `areka/install/overwrite.rs` の 1 か所だけ | 新しい腕を足しても直しは小さい |
+| `areka` の形 | 実行ファイルだけの crate | `examples` からは非公開の口を呼べない。測定は `#[ignore]` のテスト |
+| `find_balloon`・`find_balloon_by_name`（`boot_resolve.rs`）・`scan_balloons` | 前の 2 つは非公開、後の 1 つは crate の中だけ | 公開にする |
+| `E_ABORT` | `windows-default` 0.102.1 の文字の表では、ほかの名前の末尾に重なっていて、在るかを決められない | 無ければ同じ値の定数を持つ |
+
+### 11.3 9 章の 15 件の答え
+
+理由と採らなかった案は `design.md` の「設計の判断」の同じ番号に書いた。
+
+| # | 選んだもの |
+|---|---|
+| 1 | `BodySystems::balloon_being_deleted`。印は持たず、窓口の段から計算する |
+| 2 | 受信端が「まだ」以外なら必ず `Idle` へ戻す。背景は `catch_unwind` で包む。起こせたときだけ `Deleting` にする |
+| 3 | `FOF_WANTNUKEWARNING`・`FOFX_ADDUNDORECORD` は付けない。前者は測定で両方試す |
+| 4 | `update_yield` を、ほかの断りの後に呼ぶ。口が無ければ `update_busy` で断る |
+| 5 | 動いている席どうしの入れ替えは通す |
+| 6 | 4 つの答えの型に `BalloonDeleting` を足す |
+| 7 | `Question` に欄を足さない。題と本文で分ける |
+| 8 | 使用中のバルーンとは上下も見る。ゴースト・置き場・`areka.exe` は中に含むときだけ断る。`overlaps_alias` をエイリアスの判定に使う |
+| 9 | `resolve_balloon_for_ghost` の中で `listed` から外す |
+| 10 | `director.rs` の `operation` を `ghost_swap::seat_operation` として開き、全部の席に当てる |
+| 11 | 尋ねる前にも席とゴーストを確かめる。2 回目の選択は断って知らせる |
+| 12 | 実体は 1 回の判定で 1 度だけ引く。UI のスレッドで行い、時間を記録する |
+| 13 | `claim` の中で `enter_write`。下ろすのは背景が持つ札の `Drop` |
+| 14 | `#[ignore]` のテスト |
+| 15 | 先に在れば削除のスレッドで `rescan`。後なら相手の文書へ文を渡す |
+
+### 11.4 まとめと取捨
+- **まとめたもの**: 判定・調べ・候補から外す所・印の 4 か所が「実体のパスで比べる」を使うので、型 `RealPath` 1 つにした。3 回目の確かめ直しは、専用の関数を作らず、同じ `judge` をもう 1 度通す（`brief.md` の `still_same` は作らない）。
+- **使うもの**: `IFileOperation`・`AskDesk`・`WorkGate`・`waking_channel`・`restriction`。
+- **作らなかったもの**: `Question` の種類の欄、印の資源、`balloons_for` の引数、メニューの背景での判定、ドライブごとの確かめ（測定で要ると分かったときだけ足す）。
+
+### 11.5 残った危うさ
+- 10 章の持ち越しは、どれもそのまま残る。測定 1 で、どのドライブでも `PreDeleteItem` が頼れないと分かれば、ごみ箱の口から選び直す。ほかの測定の結果では、部品の分け方は変わらない。
+- 先に着地する 2 つの spec のコードがまだ無い。着手するときに、着地した形と設計を突き合わせる。
+- 確かめ直しから OS が動くまでの一瞬の隙間は残る。その間に替わったものも、ごみ箱へ入る項目だけを通すので戻せる見込みだが、確かめていない。
