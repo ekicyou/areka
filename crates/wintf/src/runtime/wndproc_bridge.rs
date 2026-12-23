@@ -23,16 +23,24 @@
 //! `LRESULT(0)` を返すので、窓は壊れずに要求だけが消える）。
 //! 同じく `WM_DWMSENDICONICTHUMBNAIL` は縮小図の要求に答えられなかったことを
 //! `warn!(iconic_thumbnail_world_busy)` に残す。
+//! 最初の押下（`WM_KEYDOWN`・`WM_SYSKEYDOWN`）は、受け手へ渡せなかったことをキーを載せずに
+//! `warn!(key_down_world_busy)` に残し、押しっぱなしの続き（`crate::ecs::window::key_run`）を切る。
+//!
+//! 続きは非活性化の `WM_ACTIVATE` でも切る。World を借りる前に行うので、再入のときも漏れない。
 
 use std::cell::RefCell;
 use std::pin::Pin;
 use std::rc::Weak;
 
-use crate::bindings::{WM_CLOSE, WM_DWMSENDICONICTHUMBNAIL, WM_ENDSESSION};
+use crate::bindings::{
+    WA_INACTIVE, WM_ACTIVATE, WM_CLOSE, WM_DWMSENDICONICTHUMBNAIL, WM_ENDSESSION, WM_KEYDOWN,
+    WM_SYSKEYDOWN,
+};
 use bevy_ecs::prelude::Entity;
 use tracing::warn;
 
 use crate::ecs::drag::handle_message_while_world_busy;
+use crate::ecs::window::break_key_run;
 use crate::ecs::world::EcsWorld;
 use crate::ecs::{WindowMessage, dispatch_window_message};
 
@@ -57,6 +65,10 @@ pub(crate) fn make_wndproc()
     move |state: Pin<&WndState>, raw: crate::executor::util::WindowMessage| -> Option<isize> {
         let msg = WindowMessage::from_executor(&raw);
         let entity = state.entity;
+
+        if msg.msg == WM_ACTIVATE as u32 && (msg.wparam & 0xFFFF) as i32 == WA_INACTIVE {
+            break_key_run();
+        }
 
         let world = state.world.upgrade()?;
 
@@ -87,6 +99,15 @@ pub(crate) fn make_wndproc()
                     "[WM_DWMSENDICONICTHUMBNAIL] World が借用中で縮小図の受け手を呼べない → 既定の絵のまま"
                 );
             }
+            let first_press = (msg.lparam >> 30) & 1 == 0;
+            if matches!(msg.msg as i32, WM_KEYDOWN | WM_SYSKEYDOWN) && first_press {
+                warn!(
+                    event = "key_down_world_busy",
+                    entity = ?entity,
+                    "[WM_KEYDOWN] World が借用中でキーの受け手を呼べない → 最初の押下を捨てた（押し直せば届く）"
+                );
+                break_key_run();
+            }
             // 戻り値（扱ったか）は使わず、どの場合も既定の手続きへ委ねる。
             handle_message_while_world_busy(entity, &msg);
             return None;
@@ -111,7 +132,8 @@ mod wndproc_bridge_drag_release_tests;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::bindings::{WM_ERASEBKGND, WM_USER};
+    use crate::bindings::{WA_ACTIVE, WM_ERASEBKGND, WM_USER};
+    use crate::ecs::window::key_run;
     use crate::executor::util::WindowMessage;
     use std::rc::Rc;
 
@@ -253,6 +275,88 @@ mod tests {
             })
             .count();
         assert_eq!((ret, n), (None, 1));
+    }
+
+    /// World の借用中に失った最初の押下は、キーを載せない `warn!(key_down_world_busy)` を 1 件残して
+    /// 続きの番号を進める。繰り返しと、借用中でない押下は、記録も番号も変えない。
+    #[test]
+    fn closure_records_lost_first_press_and_breaks_key_run() {
+        const REPEAT: isize = 1 << 30;
+        let world = Rc::new(RefCell::new(EcsWorld::new()));
+        let state = make_state(&world);
+        let wndproc = make_wndproc();
+        let boxed = Box::pin(state);
+        let send = |message: i32, lparam: isize| {
+            let before = key_run();
+            let press = WindowMessage {
+                wparam: 0x41,
+                lparam,
+                ..msg(message)
+            };
+            let (ret, events) = log_capture_kit::capture(|| wndproc(boxed.as_ref(), press));
+            let warns: Vec<_> = events
+                .into_iter()
+                .filter(|e| e.field_str("event") == Some("key_down_world_busy"))
+                .collect();
+            (ret, warns, key_run() != before)
+        };
+
+        for message in [WM_KEYDOWN, WM_SYSKEYDOWN] {
+            let (_, warns, broken) = send(message, 1);
+            assert!(warns.is_empty() && !broken, "借用中でない押下で切れた");
+
+            let _held = world.borrow_mut();
+            let (ret, warns, broken) = send(message, 1);
+            assert_eq!((ret, warns.len(), broken), (None, 1, true));
+            assert_eq!(warns[0].level, tracing::Level::WARN);
+            assert_eq!(
+                warns[0].field_names_sorted(),
+                ["entity", "event", "message"],
+                "キーを記録に載せた"
+            );
+
+            let (ret, warns, broken) = send(message, 1 | REPEAT);
+            assert_eq!((ret, warns.len(), broken), (None, 0, false));
+        }
+
+        let _held = world.borrow_mut();
+        let (_, warns, broken) = send(WM_ERASEBKGND, 1);
+        assert!(warns.is_empty() && !broken, "他のメッセージで切れた");
+    }
+
+    /// 非活性化は、World の借用中でも続きの番号を進める。活性化は進めない。
+    #[test]
+    fn closure_breaks_key_run_on_deactivation_only() {
+        // 上位 16 ビットは最小化の印。判断は下位だけで行う。
+        const MINIMIZED: usize = 1 << 16;
+        const WA_CLICKACTIVE: usize = 2;
+        let world = Rc::new(RefCell::new(EcsWorld::new()));
+        let state = make_state(&world);
+        let wndproc = make_wndproc();
+        let boxed = Box::pin(state);
+        let breaks = |wparam: usize| {
+            let before = key_run();
+            let activate = WindowMessage {
+                wparam,
+                ..msg(WM_ACTIVATE)
+            };
+            assert_eq!(wndproc(boxed.as_ref(), activate), None);
+            key_run() != before
+        };
+        let check = |when: &str| {
+            for (wparam, expected) in [
+                (WA_INACTIVE as usize, true),
+                (WA_INACTIVE as usize | MINIMIZED, true),
+                (WA_ACTIVE as usize, false),
+                (WA_CLICKACTIVE, false),
+            ] {
+                assert_eq!(breaks(wparam), expected, "{when}: wparam={wparam:#x}");
+            }
+        };
+
+        check("借用中でない");
+        let _held = world.borrow_mut();
+        check("借用中");
     }
 
     /// 生存・未借用 World で代表メッセージは `Some(LRESULT)`、非対応メッセージは `None`。
