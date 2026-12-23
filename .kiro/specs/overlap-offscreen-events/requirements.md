@@ -58,7 +58,7 @@ SSP とは別のベースウェア ninix-kagari（`lib/ninix/surface.rb` の `ch
 | 絵の透明でない外形 | 「今の配置の測りが持つ物」を使う | **そのままでは持っていない**。配置の測りが返すのは絵全体の大きさだけ（`crates/areka-placement/src/measure.rs:67-73`）。透明な所を除いた矩形は、画像 1 枚ごとの切り詰めにしか無い（`crates/areka-emo-atlas/src/trim.rs`）。画像ごとの矩形と今描いている絵の並びは読めるので、重ね合わせた絵の矩形はそこから新しく求める |
 | 利用者の設定 | 値の置き場が無ければ「止めない」を既定にする | **持たないと決まった**。起票の後にできた `doc/settings-map.md:565`（N55・2026-12-22）が、2 つの設定を「持たない」とし、理由を「見切れと重なりをどう扱うかは、ゴーストの側で選ぶ」と書く |
 | `OnSecondChange` の Reference1・2 | 記述なし（末尾の申し送りだけ） | どちらも固定値 `0`（`crates/areka-kanade/src/schedule/events.rs:98-103`） |
-| `minute-hour-events` | 先に着地していたら一緒に入れるか決める | main に在るのは `brief.md` だけ。Reference1・2 の値は、この spec の担当と書いてある |
+| `minute-hour-events` | 先に着地していたら一緒に入れるか決める | 要件・設計・タスク分解が main に入った（実装はまだ）。3 つの時刻のイベントを 1 か所で組み立て、Reference1・2 の値はこの spec が入れる、と書いてある |
 | 応答の台本の再生 | 記述なし | `OnSecondChange` などを除き、GET の応答は再生中の台本を置き換える（同 `events.rs:329-342`）。新しいイベントは今の決まりのまま正典と合う |
 | 送れない時期 | 記述なし | 起動と終了の途中、終了と切り替えの待ちの間は、イベントを捨てる決まりがある（`crates/areka-kanade/src/schedule/change.rs:108-118`） |
 | 複数のゴースト | `multi-ghost-runtime` が完了 | 他のゴーストへの知らせの受け手を絞る決まりと、交代モードで隠れていて台本が順番待ちのゴーストへイベントを送らない決まりがある（`crates/areka-session/src/other_ghost_notice.rs:15-34`・`ghost_swap/mod.rs:78-88`） |
@@ -117,7 +117,7 @@ SSP とは別のベースウェア ninix-kagari（`lib/ninix/surface.rb` の `ch
   - お座りの見切れ（`--margin=`・`--noclip`）。
   - `Status` ヘッダへの追加。正典の `Status` に、見切れと重なりの語は無い。
 - **Adjacent expectations**:
-  - `minute-hour-events`（未着手）: `OnMinuteChange`・`OnHourTimeSignal` を作る。先に着地した方の決まりに、後の方が合わせる。後から着地した方が、この 2 つのイベントの Reference1・2 に判定の結果をつなぐ。
+  - `minute-hour-events`（実装はまだ）: `OnMinuteChange`・`OnHourTimeSignal` を作る。先に着地した方の決まりに、後の方が合わせる。後から着地した方が、この 2 つのイベントの Reference1・2 に判定の結果をつなぐ。
   - `surface-overflow-draw`（未着手）: 絵を見せるための余白は、判定の矩形に入れない。
   - `ukadoc-catalog-refresh`（未着手）: `seriko.overlap.ratio` の行を、台帳が引く ukadoc の写しに足す。
   - `reactor-settings-window`: `doc/settings-map.md` の N55 が変わらない限り、足す項目は無い。

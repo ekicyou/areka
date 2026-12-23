@@ -232,7 +232,7 @@ L3 で見直しを `Tick` に置くと、遅れて送る知らせの Reference2�
 | `currentghost-property-others`（設計あり） | `frame.rs` の席の相の終わりに `resize_facts_publish` を足し、`switch.rs`・`wiring.rs`・`actor.rs`（+2 行）に足す | 判定の段は席の繰り返しの後なので、順はぶつからない。`actor.rs` は 988 行で、足せる行は合わせて 12 行 |
 | `system-property-values`（設計あり） | 画面の値を OS から読む新しいモジュール | 作業領域は今の `MonitorSnapshot` を読むので、重ならない |
 | `check-script-arg-checks`（設計あり） | `check_script` が、知らない `--option=` を「一部を読まない」と答える | 読み手は `parse_move_command` を共有する見込み。`force-overlap-events` を足せば両方に効く。先に着地していたら、例に使われていないかを確かめる |
-| `minute-hour-events`（設計なし） | 時間のイベントの組み立てを新しいファイルへ移す予定 | 値の置き場を `ExecutionSnapshot` にすれば、後から着地した方が 2 つの欄を読むだけで済む |
+| `minute-hour-events`（この表の後に設計が入った） | `on_second_change` を `events_time.rs` へ移し、3 つの時刻のイベントを 1 つの関数から作る | 値の置き場を `ExecutionSnapshot` にすれば、後から着地した方が 2 つの欄を読むだけで済む |
 | `os-state-events`・`surface-restore-event`・`dressup-change-events`（設計なし） | 許可表に語を足す予定 | 許可表の置き場の決めに一緒に従う |
 
 行数の上限（1,000 行）に近いファイル: `events.rs` 1,000・`actor.rs` 988・`drain_resnap.rs` 973・`switch.rs` 937・`steady.rs` 935。足すのは呼び出しだけにする。

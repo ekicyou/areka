@@ -130,7 +130,7 @@
 - [ ] 5.2 判定の伝言を受け、時間のイベントに見切れと重なりの値を入れる
   - 判定の答えを運ぶ伝言の型と受け口を足し、今の見切れと重なりを状態の写しに書く。隠れた席の伝言では、どちらも無いとする
   - `OnSecondChange` の Reference1・2 の固定値を、写しの値に替える。間隔・GET と NOTIFY の分け方・ほかの Reference は変えない
-  - `minute-hour-events` が先に着地していれば、`OnMinuteChange` と `OnHourTimeSignal` も同じ値の読み口に替える。まだなら読み口だけを用意し、後から着地する `minute-hour-events` が呼ぶ
+  - `minute-hour-events` が先に着地していれば、3 つの時刻のイベントを作る 1 つの関数で値を替え、`OnMinuteChange` と `OnHourTimeSignal` にも同じ値が入ることをテストに足す。まだなら `OnSecondChange` だけを直し、値の読み口を残す
   - 消す固定値の名前を引いている `areka` のテストの説明を直し（値は変えない）、状態の写しの欄を全部書く今のテストに 2 欄を足す。この 2 欄を予告するコメントは消す
   - 伝言の腕を足すと `actor.rs` が 1,000 行を越えるなら、設計の「`actor.rs` の行数」のとおり、先に行を空ける
   - 完了の形: TK6 が通り、`areka-kanade` の今のテストが期待を変えずに通る
@@ -231,4 +231,4 @@
 ## この spec の外へ渡すこと
 
 - **`element-keyframe-motion`**: 絵へ後から当てる値（位置・倍率・回転）を、見切れと重なりの判定に入れるかを決める。渡す中身は、設計の「設計の議論で決めたこと」の 5 に在る。
-- **`minute-hour-events`**: この spec が先に着地したら、`OnMinuteChange` と `OnHourTimeSignal` の Reference1・2 に、5.2 で用意した値の読み口をつなぐ。
+- **`minute-hour-events`**: この spec が先に着地したら、`OnMinuteChange` と `OnHourTimeSignal` の Reference1・2 にも、5.2 で用意した値の読み口をつなぐ。3 つを 1 つの関数から作る向こうの設計のとおりに移せば、そのまま入る。先に向こうが着地したら、この spec の 5.2 がつなぐ。

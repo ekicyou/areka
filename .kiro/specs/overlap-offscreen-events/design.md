@@ -173,7 +173,7 @@ crates/areka/src/runtime_tests/
 | `areka-kanade/src/schedule/post_settle.rs`（199） | `settle` の最後で、残りの知らせを 1 つ足す |
 | `areka-kanade/src/schedule/move_complete.rs`（85） | 判定の返事が置き換えたトークの知らせを通す |
 | `areka-kanade/src/schedule/sstp.rs`（333） | `accepts` から `is_greeting` を取り出す |
-| `areka-kanade/src/schedule/events.rs`（1,000） | 固定値 2 つを消し、`on_second_change` が写しの値を書く。行は減る。許す名前の表を移す（先に移っていれば触らない） |
+| `areka-kanade/src/schedule/events.rs`（1,000） | 固定値 2 つを消し、`on_second_change` が写しの値を書く（`minute-hour-events` が先なら、直す所は `schedule/events_time.rs`）。行は減る。許す名前の表を移す（先に移っていれば触らない） |
 | `doc/ukadoc-coverage/ledger/shiori.toml`・`sakura-script.toml`、`doc/COMPAT_ARCHITECTURE.md` §8 | 実装のときに書く |
 
 テストの直しは 4 種類ある。
@@ -187,9 +187,9 @@ crates/areka/src/runtime_tests/
 
 ### `actor.rs` の行数
 
-2026-12-23 に `main` に在る設計が足す行は、`shell-tooltip` 4・`ondestroy-on-exit` 2・`currentghost-property-others` 2・`sakura-time-critical` 1・`makoto-dll-host` 数行（数は書かれていない）で、この spec の 1 行を足すと 998 行と数行になる。上限の 1,000 行に収まるかは、実装の順で決まる。
+2026-12-23 に `main` に在る設計が足す行は、`shell-tooltip` 4・`ondestroy-on-exit` 2・`currentghost-property-others` 2・`sakura-time-critical` 1・`timer-raise-directives` 5・`makoto-dll-host` 数行（数は書かれていない）で、この spec の 1 行を足すと 1,003 行と数行になる。一方で `mcp-shiori-query` は、エラー応答の写しを `actor_sstp.rs` へ移して 16 行減らすので、全部入れば 990 行ほどに収まる見込みである。上限の 1,000 行を越えるかは、実装の順で決まる。
 
-足すと 1,000 行を越えるなら、越えさせる実装の担当者が、先に行を空ける。返信端も控えも持たない伝言（`Tick`・`TalkDone`・`ExecutionState`・`PropertyEvent`・`Overlap` など）を入力へ写す腕を、新しいファイル `areka-kanade/src/actor_input.rs` の関数 `plain_input(KanadeMsg) -> Result<Input, KanadeMsg>` へ移し、`actor.rs` には、戻ってきた伝言だけを見る腕を残す。この spec の腕も、その場合は `actor_input.rs` に入る。動きは変わらない。
+足すと 1,000 行を越えるなら、先に `mcp-shiori-query` の設計にある移しを行う。それでも越えるときだけ、次の形で空ける。返信端も控えも持たない伝言（`Tick`・`TalkDone`・`ExecutionState`・`PropertyEvent`・`Overlap` など）を入力へ写す腕を、新しいファイル `areka-kanade/src/actor_input.rs` の関数 `plain_input(KanadeMsg) -> Result<Input, KanadeMsg>` へ移し、`actor.rs` には、戻ってきた伝言だけを見る腕を残す。この spec の腕も、その形にした場合は `actor_input.rs` に入る。動きは変わらない。
 
 ## System Flows
 
@@ -749,7 +749,7 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 
 **続けて置き換えたトークの控え**: 今の `State::prev_talk` は 1 世代だけで、`start_talk` のたびに書き換わる。4 つの返事がどれも台本なら、1 通の伝言で最大 4 回置き換わり、初めの方のトークの遅い完了通知が `error!(unknown_talk_done)` になる。そこで、`start_talk` が `prev_talk` を書く直前に `note_replaced(state, 今のトーク)` を呼び、`chaining` の間だけ控える。`on_talk_done` の、今のトークと違う番号の腕は、`prev_talk` と同じか `is_replaced` が真なら、今ある `info!(talk_done_stale)` を残して棄却する。控えを空にするのは、`prev_talk` を消すのと同じ「今のトークの完了」と、次の判定の伝言の 2 か所である。伝言の後の `OnMoveComplete` の返事がもう 1 度置き換えても、控えは残る。知らない番号はこれまでどおり `error!` になる。
 
-**`OnSecondChange`**: `events.rs` の固定値 `REF1_OFFSCREEN_M1`・`REF2_OVERLAP_M1` を消し、`geometry_refs` の値を書く。間隔・GET と NOTIFY の分け方・ほかの Reference は変えない。`minute-hour-events` が先に着地していれば、その 2 つのイベントの組み立ても、この作業で `geometry_refs` に替える。後から着地するなら、そちらが同じ関数を呼ぶ。どちらの場合も `Status` ヘッダには載せない。
+**`OnSecondChange`**: `events.rs` の固定値 `REF1_OFFSCREEN_M1`・`REF2_OVERLAP_M1` を消し、`geometry_refs` の値を書く。間隔・GET と NOTIFY の分け方・ほかの Reference は変えない。`minute-hour-events` の設計は、`on_second_change` を新しいファイル `schedule/events_time.rs` へ移し、3 つの時刻のイベントを 1 つの関数から作ると決めている。先に着地していれば、その関数の、固定値 `0` を入れる 1 か所を `geometry_refs` に替えると、3 つに同じ値が入る。固定値の定数 2 つも、移った先で消す。この spec が先なら `events.rs` の中で直し、`minute-hour-events` は `geometry_refs` を呼ぶ形のまま移すので、2 つの新しいイベントにも値が入る。`ExecutionSnapshot` には、向こうの `idle_secs` とこの spec の 2 欄が並ぶ。どちらの場合も `Status` ヘッダには載せない。
 
 **記録**: 送るたびに `debug!(event = "overlap_event_sent", id, reference0, reference1, reference2, reference3)` を 1 行残す。変わらなかった判定と、送らない時期の判定は `trace!` だけにする。
 
@@ -885,16 +885,19 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 
 ## ほかの設計との分け合い
 
-2026-12-23 の `origin/main` を見直した。research.md の 7 節の後に入った設計のうち、同じ所を触るのは次の 3 つである。
+2026-12-23 の `origin/main` を見直した。research.md の 7 節の後に入った設計のうち、同じ所を触るのは次の 7 つである。
 
 | spec | 分け合う所 | 従い方 |
 | --- | --- | --- |
 | `tasktray-balloon` | `events_allowed.rs` | 同じ形。末尾に行を足す |
 | `balloon-canon-residue` | `SeatWindowsSeed`・`switch.rs`・`frame.rs` | 欄と行を足し合うだけ。同時に実装しない |
 | `shell-tooltip` | `switch.rs`・`session_hooks.rs` | `session_hooks.rs` は触らない |
+| `minute-hour-events` | `events_time.rs`・`events_allowed.rs`・`ExecutionSnapshot` | 3 つの時刻のイベントを作る 1 つの関数で値を入れる（「`OnSecondChange`」の段） |
+| `os-state-events` | `events_allowed.rs` | 同じ形。末尾に行を足す |
+| `mcp-shiori-query`・`timer-raise-directives` | `actor.rs` | 行数を分け合う（「`actor.rs` の行数」） |
 
 - `balloon-directional-offset-keys` は `load_descript_source_for_shell` で警告を 1 回呼ぶ。この spec の読みと並べて置く。
-- `actor.rs` の余り 12 行は、6 つの spec で分け合う。数え方と、上限に当たったときの逃がし方は「`actor.rs` の行数」に書いた。
+- `actor.rs` の余り 12 行は、`mcp-shiori-query` が空ける分も含めて、ほかの spec と分け合う。数え方と、上限に当たったときの逃がし方は「`actor.rs` の行数」に書いた。
 - `currentghost-property-others` は `ExecutionSnapshot` を丸ごと写す。2 欄が増えても、写しの作りは変わらない。
 - `surface-overflow-draw` の余白は `WindowPos` に入らない。この spec は OS から窓の矩形を読まない。
 
