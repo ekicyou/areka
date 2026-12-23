@@ -35,7 +35,7 @@
 - `ChangeRequest` に足す欄 `on_destroy`（読み直しの `OnDestroy` を送ってあるか）と、その値を渡す `accept_switch` の引数。
 - 終了の `OnDestroy` の失敗の記録 `on_destroy_failed` と、3 秒の打ち切りの段の語 `on_destroy_notify`。
 - `OnDestroy` の返事の状態を読むこと（`\![reload,shiori]` の `OnDestroy` を含む）。
-- 網羅台帳の `OnDestroy`・`OnClose` の行、それに合わせる報告と概況の数、§8 の該当の行。
+- 網羅台帳の `OnDestroy`・`OnClose`・`OnCloseAll` の行、それに合わせる報告と概況の数、§8 の該当の行。
 
 ### Out of Boundary
 
@@ -94,7 +94,7 @@ flowchart TD
 
 - 入口を 1 つにする（調査の案 A2）。原因は `match` で全部の値を書き、`_` を置かない。値が増えたら、送るかを決めるまでコンパイルが通らない。
 - 「送ってある」は `State::change` の要求から読む。`State::change` は受理した切り替えだけを持ち、中止・取りやめで消える。このため要件 4.3・4.4 の「読み直しが成立しなかった」場合に、消し忘れが起きない。
-- 手伝いの死の旗 `State::helper_gone` も見る。選択肢のイベントが手伝いの死で失敗したときは会話が続くので、死の知らせ（`ShioriDown`）を読む前に終了へ進みうる。旗を見ないと、areka が気づいた後にも送り、要件 6.5 に反する。
+- 手伝いの死の旗 `State::helper_gone` も見る。選択肢のイベントが手伝いの死で失敗したときは会話が続くので、死の知らせ（`ShioriDown`）を読む前に終了へ進みうる。旗を見ないと、areka が気づいた後にも送り、要件 6.5 に反する。ここで「気づいた」とは、kanade が旗を立てたか死の知らせを読んだことを指す。知らせがまだ kanade の受信箱に在る間に終了へ進んだときは `OnDestroy` を送り、すぐ失敗して `on_destroy_failed` を 1 件残す。続きの動きは変わらない。
 
 ### Technology Stack
 
@@ -143,7 +143,7 @@ flowchart TD
 
 ### 直すファイル（文書）
 
-- `doc/ukadoc-coverage/ledger/shiori.toml`（`OnDestroy`・`OnClose` の行）
+- `doc/ukadoc-coverage/ledger/shiori.toml`（`OnDestroy`・`OnClose`・`OnCloseAll` の行）
 - `doc/ukadoc-coverage/report/shiori.md`・`doc/ukadoc-coverage/report/summary.md`（道具で作り直す）
 - `doc/ukadoc-coverage/briefing.md`（`[[barrier]]` の数）
 - `doc/COMPAT_ARCHITECTURE.md` §8
@@ -350,7 +350,7 @@ pub(crate) fn accept_switch(
 
 - `handle_call` の NOTIFY の腕で、`EventId::OtherGhost(_)` に加えて `EventId::Static("OnDestroy")` のとき `notify_reading_status_with_headers` を呼ぶ。台本が書いた `\![notify,OnDestroy]` は `EventId::ScriptRaise` なので、今のまま状態を読まない。
 - 400・500 番台と `ErrorLevel` つきの返事は、今の `round_trip_folding` が `shiori_error_response`（`warn!`）を 1 件残して `Notified` に写す。降ろす一括の中でも、読み直しの切れ目の待ちでも、続く動きは変わらない。
-- **読み直しの `OnDestroy(reload)`**: 同じ腕を通るので、エラー応答のときに `shiori_error_response` が 1 件増える。Reference0 と送る時点、`Notified` を受けた後の進み方は変わらない（要件 4.2）。名前で Reference を見分ける分かれ目は足さない。
+- **読み直しの `OnDestroy(reload)`**: 同じ腕を通るので、エラー応答のときに `shiori_error_response`、読めない返事のときに `notify_reply_unreadable` が 1 件増える。Reference0 と送る時点、`Notified` を受けた後の進み方は変わらない（要件 4.2）。名前で Reference を見分ける分かれ目は足さない。
 - **読めない返事**: 成功として扱い、警告を 1 件残す。今の名前 `other_ghost_notify_unreadable` は他のゴーストへの NOTIFY だけを指すので、`notify_reply_unreadable` に変え、文も「NOTIFY の応答が読めない」にする。どのイベントかは `id` の欄で分かる。この名前を読むのは `client_tests.rs` と `client_shiori2_tests.rs` の 2 か所だけである。
 - 返事の `Charset` は、今の状態を読む口と同じく採らない。2.x の相手にも同じ口が `GET Sentence` の形で送る。
 
@@ -384,10 +384,12 @@ pub(crate) fn note_failure(state: &State, origin: &str, outcome: &ShioriOutcome)
 | 起きたこと | 残る記録（各 1 件） | 続き |
 |---|---|---|
 | エラー応答（400・500・`ErrorLevel`） | `shiori_error_response`（`warn!`） | unload へ |
+| SHIORI/4 の負の状態 | `shiori_error_response`（`warn!`） | unload へ |
 | 読めない返事 | `notify_reply_unreadable`（`warn!`） | 成功として unload へ |
 | 期限切れ・送れない | `on_destroy_failed`（`warn!`） | unload へ |
 | 往復の途中で手伝いが終わった | `helper_exited`（`error!`・手伝いの側）、`on_destroy_failed`（`warn!`・運行の側） | unload は待たずに戻る（今と同じ `unload_non_clean` が残る） |
 | 3 秒の打ち切り | `shiori_wait_cut`（段は `on_destroy_notify`）、`helper_exited`、`on_destroy_failed`、席の `seat_shiori_cut` | 同上。席は印に残る |
+| `OnClose`・`OnCloseAll` の返事を待つ間に 3 秒の打ち切り（`OnDestroy` はその後） | `shiori_wait_cut`（段は `on_close_notify`）、`helper_exited`、席の `seat_shiori_cut`、続く `OnDestroy` がすぐ失敗して `on_destroy_failed` | 同上 |
 | shiori のアクターとの線が切れた | `shiori_send_failed` か `shiori_reply_dropped`、`on_destroy_failed` | unload も失敗し `unload_failed`。今と同じに止まる |
 
 - エラー応答は `round_trip_folding` が `Notified` に写した後で `note_failure` に渡るので、`shiori_error_response` と `on_destroy_failed` は同時に出ない。
@@ -396,7 +398,7 @@ pub(crate) fn note_failure(state: &State, origin: &str, outcome: &ShioriOutcome)
 
 ## 最初に測ること
 
-要件の「実装の最初に確かめること」の 1〜4 は SSP だけで測れるので、最初のタスクにする。5・6 は areka が `OnDestroy` を送れないと測れない。送る処理が入った直後に測り、既存のテストの直しと文書へ広げる前に結果を出す。
+要件の「実装の最初に確かめること」の 1〜4 は SSP だけで測れるので、最初のタスクにする。5・6 は areka が `OnDestroy` を送れないと測れない。送る処理と失敗の記録が入った直後に測り、session・areka の経路のテストと文書へ広げる前に結果を出す。
 
 | # | 測ること | 仮の答え | 外れたら直す所 |
 |---|---|---|---|
@@ -424,7 +426,7 @@ kanade の `unload_paths_tests.rs` は `step` を直に呼び、返った行動�
 | 2 | `\-` の到達、`\-` を予約した中断 | `session/seat_closing_stop_tests.rs` の `a_script_end_takes_down_only_that_seat` に、終わる側 1 回・残る側 0 回を足す |
 | 3 | （ゴーストごとの kanade なので 1 と同じ） | `session/seat_closing_stop_tests.rs`（620 → 640 行）の `a_handshake_takes_down_only_that_seat_and_the_app_keeps_running` に、終わる側 1 回・残る側 0 回を足す。`OnOtherGhostClosed` の時点・回数・Reference は `session/seat_closing_notice_tests.rs` を変えずに通して確かめる（2.7） |
 | 4 | 強制の終了（`UserAll`・握手の前と後） | `session/ghost_swap/close_all_tests.rs`: 隠れた席に `OnCloseAll` → `OnClose` → `OnDestroy` → unload |
-| 5 | 強制の終了（`User`）を、起動の前を含む全部の相から | `session/seat_closing_whole_end_tests.rs`: 2 体に 1 回ずつ。先に降りた席は増えない |
+| 5 | 強制の終了（`User`）を、起動の前を含む、降ろす前の全部の相から | `session/seat_closing_whole_end_tests.rs`: 2 体に 1 回ずつ。先に降りた席は増えない |
 | 6 | 送り出しの終わり・切り替えの `OnClose` の 204・上限超過・イベントなし | `crates/areka/src/session_tests/ghost_session_switch_tests.rs` と `session/ghost_call_flow_tests.rs` の列 |
 | 7 | イベントなしの切り替え（`Send`） | `session/ghost_switch_reload_tests.rs`（`\![reload,ghost]` で 1 回・Reference なし）、`crates/areka/src/update/worker_path_tests.rs`（更新の後）、`session/ghost_switch_tests.rs`（切り替えの入口が `Send` を渡す＝上書きインストールの道） |
 | 8 | イベントなしの切り替え（`AlreadySent`）は `[unload]` だけ | `session/ghost_switch_reload_tests.rs`: `OnDestroy` は `reload` つきの 1 回だけ |
@@ -451,7 +453,7 @@ kanade の `unload_paths_tests.rs` は `step` を直に呼び、返った行動�
 1 本も削らない。変えるのは次の 3 種類だけにする。
 
 1. **期待値に `OnDestroy` を 1 つ足す**。areka-kanade の 47 本（`research.md` 6.1 の表）と、並びを丸ごと比べる他のクレートのテスト（同 6.2）。後者は読んで見つけた一覧なので、Windows で 1 回走らせて確定する。
-2. **足場の既定の答え**。`areka-runtime` の `ScriptedShioriBackend::notify` と、`areka-ghost` のテストの同名の偽物は、台本に無い `OnDestroy` を記録してから `Ok(())` を返す。`OnTranslate` の既定と同じ書き方にする。2 回送る誤りは足場では止まらないので、回数は上の表のテストが見る。
+2. **足場の既定の答え**。`areka-runtime` の `ScriptedShioriBackend::notify` と、`areka-ghost` のテストの同名の偽物は、台本に無い `OnDestroy` を記録してから `Ok(())` を返す。`OnTranslate` の既定と同じ書き方にする。2 回送る誤りは足場では止まらないので、回数は上の表のテストが見る。`areka-ghost` のテストの `Recorder`・`BoxedBackend` は状態を読む口を中継しないので、`OnDestroy` のエラー応答はそこでは見えない。エラー応答は `actor_on_destroy_tests.rs` で確かめる。
 3. **型と名前の変更に伴う直し**。`ChangeRequest` を直に組む 12 か所に `on_destroy: DestroyNotice::Send` を足す。`accept_switch` を呼ぶテスト 2 か所に引数を足す。`other_ghost_notify_unreadable` を読むテスト 2 か所の名前を変える。`append_choice_tests.rs` は NOTIFY が来たら panic する補助を、名前を列へ入れる形に変え、期待の列に `OnDestroy` を足す。
 
 ### 走らせ方
@@ -465,6 +467,7 @@ kanade の `unload_paths_tests.rs` は `step` を直に呼び、返った行動�
 
 - `kanade/schedule/events.rs` の冒頭の表の行を、「NOTIFY・終了と切り替えとゴーストの読み直しでは References なし（`events_destroy.rs`）、SHIORI だけの読み直しでは Ref0＝`reload`（台詞の切れ目の口の印）」に直す。許可の表のコメントも同じ 2 つの場面に直す。どちらも 1 行のまま置き換える。
 - `force_quit`・`to_unloading_quit`・`ShioriCut`・`session_end.rs`・`ghost_seats_shutdown.rs` の説明で、降ろす前に送るものに `OnDestroy` を足す。
+- `close.rs` の説明と 204 の記録の文にある「追加イベントなし」と、降ろす並びを `ShioriUnload` だけと書いた説明を、`OnDestroy` を送ってから降ろす形に直す。`crates/areka-kanade/tests/kanade/close_test.rs` の冒頭の説明も同じに直す。
 
 ### 網羅台帳（7.1・7.2）
 
@@ -475,7 +478,7 @@ kanade の `unload_paths_tests.rs` は `step` を直に呼び、返った行動�
   - 送らない場面: SHIORI の呼び出しの失敗・補助プロセスの異常終了・読み込みの失敗。
   - ログ: 送出は `shiori_request`、エラー応答は `shiori_error_response`、往復の失敗は `on_destroy_failed`、3 秒の打ち切りは `shiori_wait_cut`（段は `on_destroy_notify`）。
   - 根拠の場所: `unloading.rs`・`events_destroy.rs`・`session/reload.rs`。決めた点は §8 の新しい行。
-- `OnClose` の行: OS のセッションの終了の文を「`OnClose` を送り、続けて `OnDestroy` を送ってから SHIORI を降ろす」に直す。
+- `OnClose` と `OnCloseAll` の行: OS のセッションの終了の文を「`OnClose`（`OnCloseAll` の行では `OnCloseAll` と `OnClose`）を送り、続けて `OnDestroy` を送ってから SHIORI を降ろす」に直す。
 - 状態を変えると、`report/shiori.md`・`report/summary.md` と、`briefing.md` の `[[barrier]]`（`list_shiori_event` の `implemented` を 1 増やし `absent` を 1 減らす。今の値なら 76 と 210）も直さないと `ukadoc-survey` のテストが落ちる。`briefing.md` の経緯の並びにも 1 行足す。写しの上で状態と数を変え、報告を `cargo run -p ukadoc-survey -- report` と `-- report-summary` で作り直して、整合のテスト 105 本が通ることを確かめた。
 - 台帳の `owner` の登記は、実装を始めるときに行う。この文書のウェーブではしない。
 
@@ -510,8 +513,8 @@ kanade の `unload_paths_tests.rs` は `step` を直に呼び、返った行動�
 利用者のデータの形は変わらない。実装は次の順に進める。
 
 1. SSP で 1〜4 を測る。並びが違えば止めて報告する。
-2. kanade の核（`DestroyNotice`・`on_destroy`・`enter`・8 か所の置き換え）と、`accept_switch` の引数を入れる。`ChangeRequest` の欄が増えるので、kanade・session・areka の組み立てる所は同じ変更で直す。足場の既定の答えもここで足す。
+2. kanade の核（`DestroyNotice`・`on_destroy`・`enter`・8 か所の置き換え）と、`accept_switch` の引数を入れる。`ChangeRequest` の欄が増えるので、kanade・session・areka の組み立てる所は同じ変更で直す。足場の既定の答えと、`OnDestroy` が 1 回増えることで変わる既存のテストの期待値も、同じ変更で直す。ここで既存のテストを全部通してから先へ進む。
 3. 状態を読む NOTIFY、失敗の記録、打ち切りの段を足す。3 つは別のファイルなので並べて進められる。
 4. 5・6 を測る。
-5. 既存のテストの期待値を直し、経路のテストを足す。
+5. session と areka の経路のテストを足す（kanade の経路のテストは 2 と 3 で一緒に足す）。
 6. 文書を直す。
