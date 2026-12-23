@@ -255,6 +255,7 @@ fn prepare_with_shell(
     let balloon_dontmove = prepared.balloon_dontmove.clone();
     // 標準の位置の材料（descript の値＋バルーンの配置の値）も同じ読取から取り出し、窓の組と一緒に置く。
     let default_basis = prepared.default_basis;
+    let balloon_settled = prepared.balloon_settled;
     let scaling = prepared.scaling;
     // 復元は**起動時の作業領域源を 1 度だけ**読む。以後の同期段はこの判定へ効かせない——拡大率を
     // またぐ保存位置の追従は行わない。
@@ -288,6 +289,7 @@ fn prepare_with_shell(
                 balloon_dontmove: &balloon_dontmove,
                 restored_scopes: &restored_scopes,
                 scaling,
+                balloon_settled: &balloon_settled,
             },
         );
         // spawn 直後の同一クロージャ内で同期実行するので、窓は既に在り async race はない。

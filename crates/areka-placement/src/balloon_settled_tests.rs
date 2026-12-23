@@ -9,20 +9,25 @@ use wintf::ecs::{SizeI, WindowPos};
 use super::*;
 use crate::display_scaling::StandardSizes;
 use crate::face_windowposition::{apply_face_windowposition, mark_user_moved};
+use crate::follow::MonitorSnapshot;
 use crate::follow::{BalloonFollow, OffsetBase};
+use crate::persist::{balloon_offset_entries, char_pos_entries, restore_and_judge};
 use crate::reseed::test_support::{booted_world, new_shell};
 use crate::reseed::{BalloonPlacementInputs, apply_shell_descript};
 use crate::reseed_scaling::reseed_for_scaling;
 use crate::reset_balloon_pos::{BalloonResetTrigger, reset_balloon_positions};
 use crate::reset_pos::DefaultPlacementBasis;
 use crate::resolver::PointPx;
+use crate::sample_test_support::{balloon_root, emo2_root};
 use crate::script_balloon::{
     ScriptAlign, apply_script_balloon_align, reanchor_after_balloon_resize,
 };
-use crate::seat::GhostSeatId;
-use crate::seat_windows::SeatStateForTest as _;
+use crate::seat::{GhostSeatId, GhostSeatIndex, GhostSeatNames};
+use crate::seat_windows::{SeatStateForTest as _, SeatWindowsSeed, seed_seat_windows_state};
 use crate::source::DescriptSource;
-use crate::spawn::GhostWindows;
+use crate::source::tests::unique_temp_dir;
+use crate::spawn::{GhostWindows, spawn_ghost_windows};
+use crate::test_support::{WA, synth_declared_dpi_ghost, with_com_initialized};
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
 /// 相方のバルーンの大きさ（拡大率が変わる前と後）。
@@ -302,6 +307,69 @@ fn face(x: &str) -> (WindowPosition, WindowPositionRaw) {
         WindowPosition::new(x.parse().ok(), None),
         WindowPositionRaw::new(Some(x.to_string()), None),
     )
+}
+
+/// 記憶で別の半分へ戻した起動の窓にも、戻す前の位置の側が控えられる。
+#[test]
+fn boot_window_restored_from_memory_notes_the_side_of_the_standard_position() {
+    with_com_initialized(|| {
+        let temp = unique_temp_dir("balloon-settled-boot");
+        let (root, balloon) =
+            synth_declared_dpi_ghost(temp.path(), &emo2_root(), &balloon_root(), "96", "96", None);
+        let shell = root.join("shell").join("master").join("descript.txt");
+        let mut text = std::fs::read_to_string(&shell).expect("shell descript");
+        text.push_str("sakura.balloon.alignment,right\nkero.balloon.alignment,none\n");
+        std::fs::write(&shell, text).expect("shell descript");
+        let prepared = crate::prepare_ghost_windows_with_work_area(&root, &balloon, WA, Some(96))
+            .expect("準備は通る");
+        let standard = prepared.placements[1];
+        let remembered_x = WA.right - 500;
+        assert!(standard.char_pos.x + standard.char_size.w / 2 < (WA.left + WA.right) / 2);
+        let mut memory = char_pos_entries(
+            1,
+            PointPx {
+                x: remembered_x,
+                y: 30,
+            },
+        );
+        memory.extend(balloon_offset_entries(1, PointPx { x: 7, y: 8 }));
+        let desk = MonitorSnapshot {
+            work_areas: vec![WA],
+        };
+        let (merged, _) = restore_and_judge(prepared.placements, &memory, &desk);
+        assert!(merged[1].char_pos.x > (WA.left + WA.right) / 2);
+        assert_ne!(merged[1].balloon_offset, standard.balloon_offset);
+
+        let mut world = World::new();
+        let names = GhostSeatNames {
+            name: "えも".to_string(),
+            sakura_name: "むらさき".to_string(),
+        };
+        let seat = GhostSeatIndex::allocate(&mut world, names).0;
+        let windows = spawn_ghost_windows(&mut world, seat, &merged, &prepared.titles);
+        seed_seat_windows_state(
+            &mut world,
+            seat,
+            SeatWindowsSeed {
+                clamped: false,
+                default_basis: prepared.default_basis,
+                sticky_window_raw: None,
+                balloon_dontmove: &BTreeSet::new(),
+                restored_scopes: &Default::default(),
+                scaling: prepared.scaling,
+                balloon_settled: &prepared.balloon_settled,
+            },
+        );
+
+        assert_eq!(settled(&world, &windows), Some(RIGHT_BY_AUTO));
+        assert_eq!(
+            world.get::<BalloonSettled>(windows.char_window(0).unwrap()),
+            Some(&BalloonSettled {
+                direction: BalloonDirection::Right,
+                by_auto: false,
+            })
+        );
+    });
 }
 
 #[test]

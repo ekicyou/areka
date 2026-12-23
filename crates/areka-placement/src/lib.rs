@@ -282,6 +282,8 @@ pub struct PreparedPlacement {
     pub balloon_dontmove: BTreeSet<u32>,
     /// 採寸に使った席の表示倍率の設定と元の大きさ（窓を作る閉包が席と窓へ据える）。
     pub scaling: display_scaling::DisplayScalingSeed,
+    /// スコープごとのバルーンを置いた側（記憶を重ねる前の `placements` から答える）。
+    pub balloon_settled: std::collections::BTreeMap<usize, balloon_settled::BalloonSettled>,
 }
 
 /// 準備パイプラインの中間結果（load→config→measure まで・work area 非依存部）。
@@ -331,7 +333,17 @@ impl PreparedStages {
             let zoom = self.display_scaling.zooms(p.scope as u32).shell;
             p.balloon_offset_base = p.balloon_offset_base.with_zoom(zoom);
         }
+        let default_scope = config::ScopeConfig::default();
+        let balloon_settled = placements
+            .iter()
+            .map(|p| {
+                let sc = self.cfg.scopes.get(&p.scope).unwrap_or(&default_scope);
+                let settled = balloon_settled::BalloonSettled::of(sc, p, areas.primary);
+                (p.scope, settled)
+            })
+            .collect();
         PreparedPlacement {
+            balloon_settled,
             scopes: self.sizes.scopes.iter().map(|input| input.scope).collect(),
             placements,
             titles: self.titles,
