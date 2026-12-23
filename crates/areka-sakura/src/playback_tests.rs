@@ -8,10 +8,10 @@ use dola::time::testing::at_ms;
 use log_capture_kit::{CapturedEvent, capture};
 
 use super::*;
-use crate::contract::{CueCommand, TalkCue};
+use crate::contract::{ActorKey, ChoiceCarry, CueCommand, PendingChoice, TalkCue};
 use crate::strict::{DetectionPoint, RECORD_TARGET, StrictJudges};
 
-enum Notice {
+pub(super) enum Notice {
     Done(TalkDone),
     Choice(ChoiceWaiting),
 }
@@ -68,6 +68,11 @@ impl CueSink for Tagged {
         let event = format!("{} {label}@{ms}", self.tag);
         self.log.lock().unwrap().push(event);
     }
+
+    fn choice_wait_kept(&mut self) {
+        let event = format!("{} kept", self.tag);
+        self.log.lock().unwrap().push(event);
+    }
 }
 
 impl Drop for Tagged {
@@ -102,13 +107,13 @@ fn hooks() -> Option<StrictHooks> {
     })
 }
 
-struct Rig {
-    playback: Playback<Notice>,
+pub(super) struct Rig {
+    pub(super) playback: Playback<Notice>,
     log: Log,
 }
 
 impl Rig {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let (done, notices) = mpsc::channel();
         let log = Arc::new(Mutex::new(Journal {
             events: Vec::new(),
@@ -126,11 +131,11 @@ impl Rig {
     }
 
     /// 主のトーク `talk{id}` を始める。受け手の名前は `main`、区間の流れは `sec{n}`。
-    fn main(&mut self, id: u64, script: &str) {
+    pub(super) fn main(&mut self, id: u64, script: &str) {
         self.main_with(StartTalk::new(TalkId(id), script), None);
     }
 
-    fn main_with(&mut self, start: StartTalk, strict: Option<StrictHooks>) {
+    pub(super) fn main_with(&mut self, start: StartTalk, strict: Option<StrictHooks>) {
         let log = Arc::clone(&self.log);
         let talk = start.talk_id;
         self.playback.start_main(MainStart {
@@ -148,11 +153,11 @@ impl Rig {
     }
 
     /// パラレルの 1 本 `p{id}` を届ける。
-    fn parallel(&mut self, id: u64, script: &str) {
+    pub(super) fn parallel(&mut self, id: u64, script: &str) {
         self.parallel_with(StartTalk::new(TalkId(id), script), None);
     }
 
-    fn parallel_with(&mut self, start: StartTalk, strict: Option<StrictHooks>) {
+    pub(super) fn parallel_with(&mut self, start: StartTalk, strict: Option<StrictHooks>) {
         let sinks = tagged(format!("p{}", start.talk_id.0), &self.log);
         self.playback.start_parallel(ParallelStart {
             start,
@@ -161,19 +166,19 @@ impl Rig {
         });
     }
 
-    fn tick(&mut self, ms: i64) {
+    pub(super) fn tick(&mut self, ms: i64) {
         self.playback.tick(at_ms(ms));
     }
 
     /// 今までに起きた事を取り出す（次に呼ぶと、その後の分だけが返る）。
-    fn take(&mut self) -> Vec<String> {
+    pub(super) fn take(&mut self) -> Vec<String> {
         let mut journal = self.log.lock().unwrap();
         journal.push(String::new());
         std::mem::take(&mut journal.events)
     }
 }
 
-fn field_events<'a>(events: &'a [CapturedEvent], name: &str) -> Vec<&'a CapturedEvent> {
+pub(super) fn field_events<'a>(events: &'a [CapturedEvent], name: &str) -> Vec<&'a CapturedEvent> {
     events
         .iter()
         .filter(|ev| ev.field_str("event") == Some(name))
@@ -315,6 +320,50 @@ fn same_time_cues_of_flows_go_in_start_order() {
     );
 }
 
+/// 印が同じ時刻に並ぶ 2 つの区間は、書いた順に始まり、それぞれ自分の台本を当てる。
+#[test]
+fn sections_marked_at_the_same_time_start_in_script_order() {
+    let mut rig = Rig::new();
+    rig.main(
+        1,
+        r"\_w[40]\![parallel,1]\s[31]\_w[50]\s[32]\![parallel,0]\![parallel,1]\s[41]\_w[50]\s[42]\![parallel,0]\s[1]\_w[900]",
+    );
+    rig.tick(0);
+    rig.tick(50);
+    assert_eq!(rig.take(), ["sec1 s31@40", "sec2 s41@40", "main s1@40"]);
+    rig.tick(90);
+    assert_eq!(
+        rig.take(),
+        ["sec1 s32@90", "sec1 dropped", "sec2 s42@90", "sec2 dropped"]
+    );
+}
+
+/// 区間が始まってから次の合図の時刻が来るまで、その区間の物は何も当たらない。
+#[test]
+fn section_waits_for_its_own_later_cues() {
+    let mut rig = Rig::new();
+    rig.main(
+        1,
+        r"\_w[40]\![parallel,1]\s[31]\_w[100]\s[32]\![parallel,0]\![parallel,1]\_w[100]\s[41]\![parallel,0]\_w[900]",
+    );
+    rig.tick(0);
+    rig.tick(100);
+    assert_eq!(rig.take(), ["sec1 s31@40"]);
+    assert_eq!(rig.playback.parallel_count(), 2);
+    rig.tick(139);
+    assert_eq!(rig.take(), Vec::<String>::new());
+    rig.tick(140);
+    assert_eq!(
+        rig.take(),
+        [
+            "sec1 s32@140",
+            "sec1 dropped",
+            "sec2 s41@140",
+            "sec2 dropped"
+        ]
+    );
+}
+
 /// 刻みの間隔 `step` ミリ秒で同じ場面を流し、起きた事の列を返す。パラレルの 2 本は、どの間隔にも在る
 /// 400 ミリ秒の刻みの直前に届く。
 fn scene(step: i64) -> Vec<String> {
@@ -406,6 +455,205 @@ fn flows_advance_while_main_waits_at_a_choice() {
     assert_eq!(rig.take(), ["p11 s12@100", "p11 dropped", "p11 done Ended"]);
     rig.tick(900);
     assert_eq!(rig.take(), Vec::<String>::new());
+}
+
+/// 主のトークを閉じると中断の知らせを 1 回だけ送り、始まっていた区間と 1 本は、次の主のトークに
+/// 置き換わった後も末尾まで流れる。
+#[test]
+fn flows_outlive_a_closed_and_replaced_main() {
+    let mut rig = Rig::new();
+    rig.main(
+        1,
+        r"\s[1]\![parallel,1]\s[31]\_w[200]\s[32]\![parallel,0]\_w[100]\s[2]",
+    );
+    rig.parallel(11, r"\![parallel]\s[11]\_w[150]\s[12]");
+    rig.tick(0);
+    assert_eq!(rig.take(), ["main s1@0", "sec1 s31@0", "p11 s11@0"]);
+
+    rig.playback.close_main();
+    assert_eq!(rig.take(), ["main dropped", "talk1 done Interrupted"]);
+    assert_eq!(rig.playback.parallel_count(), 2);
+    rig.playback.close_main();
+    assert_eq!(rig.take(), Vec::<String>::new(), "2 度目は何も送らない");
+
+    rig.main(2, r"\s[5]\_w[100]\s[6]\_w[900]");
+    rig.tick(100);
+    assert_eq!(rig.take(), ["main s5@100"]);
+    rig.tick(200);
+    assert_eq!(
+        rig.take(),
+        [
+            "p11 s12@150",
+            "p11 dropped",
+            "p11 done Ended",
+            "main s6@200",
+            "sec1 s32@200",
+            "sec1 dropped",
+        ]
+    );
+}
+
+/// 開く印に着く前に主のトークが閉じられたら、その区間は始まらない。最初の刻みの前に閉じても同じで、
+/// 中断の知らせは 1 回だけ出る。
+#[test]
+fn section_never_starts_when_main_closes_before_its_mark() {
+    for ticked in [false, true] {
+        let mut rig = Rig::new();
+        rig.main(1, r"\_w[100]\![parallel,1]\s[31]\![parallel,0]\s[1]");
+        if ticked {
+            rig.tick(0);
+            rig.tick(99);
+        }
+        rig.playback.close_main();
+        let mut ended = rig.take();
+        ended.sort();
+        assert_eq!(ended, ["main dropped", "talk1 done Interrupted"]);
+        rig.tick(100);
+        rig.tick(5000);
+        assert_eq!(rig.take(), Vec::<String>::new());
+        assert_eq!(rig.playback.parallel_count(), 0);
+    }
+}
+
+/// 前の主のトークが残ったまま次が来たら、`error!` を残し、前を中断で閉じてから次を始める。
+#[test]
+fn leftover_main_is_closed_before_the_next_starts() {
+    let mut rig = Rig::new();
+    rig.main(1, r"\s[1]\_w[100]\s[2]");
+    rig.tick(0);
+    rig.take();
+    let ((), events) = capture(|| rig.main(2, r"\s[5]\_w[10]"));
+    assert_eq!(rig.take(), ["main dropped", "talk1 done Interrupted"]);
+    let errors = field_events(&events, "main_talk_left_open");
+    assert_eq!(errors.len(), 1, "{events:?}");
+    assert_eq!(errors[0].level, tracing::Level::ERROR);
+    rig.tick(100);
+    rig.tick(110);
+    assert_eq!(
+        rig.take(),
+        ["main s5@100", "main dropped", "talk2 done Ended"]
+    );
+
+    let ((), events) = capture(|| rig.main(3, r"\s[7]"));
+    assert!(field_events(&events, "main_talk_left_open").is_empty());
+}
+
+/// 流れを全部止めると、区間も、走っている 1 本も、最初の刻みを待つ 1 本も終わり、1 本ごとに止まった
+/// 知らせを 1 回送る。その後に流れの合図は出ず、主のトークと、後から始まる流れは続く。
+#[test]
+fn stopping_all_flows_leaves_main_and_later_flows_alone() {
+    let mut rig = Rig::new();
+    rig.main(
+        1,
+        r"\![parallel,1]\s[31]\_w[50]\s[32]\![parallel,0]\_w[100]\s[1]\![parallel,1]\s[41]\![parallel,0]\_w[900]",
+    );
+    rig.parallel(11, r"\![parallel]\s[11]\_w[50]\s[12]");
+    rig.tick(0);
+    rig.parallel(12, r"\![parallel]\s[21]");
+    assert_eq!(rig.take(), ["sec1 s31@0", "p11 s11@0"]);
+    assert_eq!(rig.playback.parallel_count(), 3);
+
+    rig.playback.stop_parallel();
+    let mut stopped = rig.take();
+    stopped.sort();
+    assert_eq!(
+        stopped,
+        [
+            "p11 done Stopped",
+            "p11 dropped",
+            "p12 done Stopped",
+            "p12 dropped",
+            "sec1 dropped",
+        ]
+    );
+    assert_eq!(rig.playback.parallel_count(), 0);
+    rig.playback.stop_parallel();
+    assert_eq!(rig.take(), Vec::<String>::new());
+
+    rig.parallel(13, r"\![parallel]\_w[200]\s[51]");
+    rig.tick(99);
+    assert_eq!(rig.take(), Vec::<String>::new());
+    rig.tick(300);
+    assert_eq!(
+        rig.take(),
+        [
+            "main s1@100",
+            "sec2 s41@100",
+            "sec2 dropped",
+            "p13 s51@299",
+            "p13 dropped",
+            "p13 done Ended",
+        ]
+    );
+}
+
+fn choice(id: &str) -> PendingChoice {
+    PendingChoice {
+        id: id.to_string(),
+        scope: ActorKey::new("0"),
+    }
+}
+
+/// 待ちを残して閉じる口は、受け手へ待ちを残すと知らせてから閉じ、残っている選択肢を返す。流れは残る。
+/// 主のトークがもう終わっていれば `None`。
+#[test]
+fn closing_with_the_choice_wait_kept_returns_the_choices() {
+    let mut rig = Rig::new();
+    rig.main(1, r"\s[1]\q[はい,yes]\q[いいえ,no]");
+    rig.parallel(11, r"\![parallel]\s[11]\_w[100]\s[12]");
+    rig.tick(0);
+    rig.take();
+    assert_eq!(
+        rig.playback.close_main_keeping_choices(),
+        Some(vec![choice("yes"), choice("no")])
+    );
+    assert_eq!(
+        rig.take(),
+        ["main kept", "main dropped", "talk1 done Interrupted"]
+    );
+    assert_eq!(rig.playback.close_main_keeping_choices(), None);
+    rig.tick(100);
+    assert_eq!(rig.take(), ["p11 s12@100", "p11 dropped", "p11 done Ended"]);
+}
+
+/// 最初の刻みの前に待ちを残して閉じると、引き継いだ選択肢をそのまま返す。
+#[test]
+fn closing_with_the_choice_wait_kept_before_the_first_tick_returns_the_carried() {
+    let mut rig = Rig::new();
+    let mut start = StartTalk::new(TalkId(1), r"\C\q[own,own]");
+    start.meta.choice_carry = Some(Box::new(ChoiceCarry {
+        choices: vec![choice("yes")],
+        timeout_directive: None,
+    }));
+    rig.main_with(start, None);
+    assert_eq!(
+        rig.playback.close_main_keeping_choices(),
+        Some(vec![choice("yes")])
+    );
+    assert_eq!(
+        rig.take(),
+        ["main kept", "talk1 done Interrupted", "main dropped"]
+    );
+}
+
+/// 選ぶと主のトークだけが、次の刻みを待たずに終わる。主のトークが居なければ記録して捨てる。
+#[test]
+fn resolving_the_choice_ends_main_without_another_tick() {
+    let mut rig = Rig::new();
+    rig.main(1, r"\s[1]\q[はい,yes]");
+    rig.parallel(11, r"\![parallel]\s[11]\_w[100]\s[12]");
+    rig.tick(0);
+    rig.take();
+    rig.parallel(12, r"\![parallel]\s[21]");
+    rig.playback.resolve_choice("yes");
+    assert_eq!(rig.take(), ["main dropped", "talk1 done Ended"]);
+    assert_eq!(rig.playback.parallel_count(), 2);
+
+    let ((), events) = capture(|| rig.playback.resolve_choice("yes"));
+    assert_eq!(rig.take(), Vec::<String>::new());
+    assert_eq!(events.len(), 1, "{events:?}");
+    assert_eq!(events[0].level, tracing::Level::WARN);
+    assert_eq!(events[0].field("choice_id"), Some("yes"));
 }
 
 /// 印の無い台本は今までどおり流れ、完了を 1 回だけ知らせる。流れの記録は 1 件も出ない。

@@ -20,6 +20,7 @@
 //! 演者側が relevance を判定するため、`SurfaceSink`/`TextSink` の 2 分割は持たない。
 //!
 //! 依存方向（左が上流・右向き import のみ許可）: `contract` → `compile` → `drive`。
+//! 例外は `drive` の `talk_handler` だけで、[`Playback`] に主のトーク 1 本を渡して回す。
 //!
 //! ## 写像の正本
 //!

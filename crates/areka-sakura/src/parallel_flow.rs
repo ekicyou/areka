@@ -131,7 +131,6 @@ impl ParallelFlow {
     }
 
     /// 知らせの処理を待つ区切りを `at` に解く。区切りの後ろは進めない（呼び手が進める）。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(crate) fn release(&mut self, at: TimePoint) {
         match &mut self.phase {
             FlowPhase::Driving(player) => {

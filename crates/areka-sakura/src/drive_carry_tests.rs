@@ -47,7 +47,7 @@ impl Drop for LogSink {
 }
 
 struct Rig {
-    driver: TalkDriver<TalkNotice>,
+    driver: SoleTalk<TalkNotice>,
     rx: Receiver<TalkNotice>,
     log: Log,
 }
@@ -93,6 +93,10 @@ impl Rig {
                 .is_continue()
         );
         choices.try_recv().expect("残っている選択肢が返る")
+    }
+
+    fn main(&mut self) -> &mut TalkDriver<TalkNotice> {
+        self.driver.playback.main_driver()
     }
 
     fn notices(&self) -> Vec<TalkNotice> {
@@ -332,37 +336,37 @@ fn strict_findings_are_recorded_when_an_early_pick_ends_the_talk() {
 fn settling_an_early_pick_leaves_the_rest_to_the_caller() {
     let mut rig = Rig::started(r"\CXX", Some(&["a"]), false);
     assert!(rig.pick("a").is_continue());
-    assert_eq!(rig.driver.next_due(), None);
+    assert_eq!(rig.main().next_due(), None);
 
-    assert!(rig.driver.begin(at_ms(0)).is_continue());
-    assert_eq!(rig.driver.next_due(), Some(at_ms(0)));
+    assert!(rig.main().begin(at_ms(0)).is_continue());
+    assert_eq!(rig.main().next_due(), Some(at_ms(0)));
     assert_eq!(rig.log(), [""; 0]);
 
     let late = at_ms(LATE);
-    while rig.driver.step(late) == StepOutcome::Delivered {}
+    while rig.main().step(late) == StepOutcome::Delivered {}
     assert_eq!(rig.log(), ["XX"]);
-    assert_eq!(rig.driver.next_due(), None);
+    assert_eq!(rig.main().next_due(), None);
 
-    assert!(rig.driver.settle().is_continue());
-    assert!(rig.driver.next_due().is_some_and(|due| due <= late));
+    assert!(rig.main().settle().is_continue());
+    assert!(rig.main().next_due().is_some_and(|due| due <= late));
     assert_eq!(rig.notices(), []);
 
-    assert_eq!(rig.driver.step(late), StepOutcome::Completed);
+    assert_eq!(rig.main().step(late), StepOutcome::Completed);
     assert_eq!(rig.notices(), []);
     assert_eq!(rig.log(), ["XX"]);
 
-    assert!(rig.driver.settle().is_break());
+    assert!(rig.main().settle().is_break());
     assert_eq!(rig.notices(), [done(TalkEndReason::Ended)]);
     assert_eq!(rig.log(), ["XX", "ended"]);
-    assert_eq!(rig.driver.next_due(), None);
+    assert_eq!(rig.main().next_due(), None);
 }
 
 /// 待ちを残す関数は、最初の刻みの前は引き継いだ列、始まった後は今残っている列を返す。
 #[test]
 fn keep_choices_returns_the_remaining_choices() {
     let mut rig = Rig::started(r"\C\q[own,own]XX", Some(&["a"]), false);
-    assert_eq!(rig.driver.keep_choices(), [choice("a")]);
+    assert_eq!(rig.main().keep_choices(), [choice("a")]);
     assert!(rig.tick(0).is_continue());
-    assert_eq!(rig.driver.keep_choices(), [choice("a"), choice("own")]);
+    assert_eq!(rig.main().keep_choices(), [choice("a"), choice("own")]);
     assert_eq!(rig.log(), ["kept", "XX", "kept"]);
 }

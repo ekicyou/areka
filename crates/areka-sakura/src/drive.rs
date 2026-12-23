@@ -17,16 +17,17 @@
 //!   [`CuePlayer`] を構築して両演者 sink を **broadcast** 登録する。各 cue の絶対発火時刻は
 //!   `アンカー + 相対 start_time`＝異なる時刻に再生開始した同一台本は異なる絶対発火時刻で
 //!   配送される（配送時導出は desync を招くので禁忌）。
-//! - 以降の `Tick(t)` は、次の時刻が来ている間 [`CuePlayer::step`] を 1 件ずつ呼ぶ（broadcast fan-out は
-//!   CuePlayer が担う）。
+//! - 以降の `Tick(t)` は [`Playback::tick`] が受け、次の時刻が来ている間 [`CuePlayer::step`] を 1 件ずつ
+//!   呼ぶ（broadcast fan-out は CuePlayer が担う）。
 //!   完了は [`CuePlayer::is_completed`]（占有 horizon gated）で検知し [`TalkDone`] を返す
 //!   （entry 枯渇でなく horizon 到達で完了するので早期終了しない）。
 //!
 //! # 高々 1 回の唯一機構
 //!
-//! body は [`TalkPhase`] の所有権スロットを保持し、全終端経路は「phase を [`TalkPhase::Idle`]
-//! へ差し替え → `done.send(D::from(TalkDone))` → 直後に `Break`」で実装する（終端後は phase が
-//! Idle かつ body が `Break` で終わるため二度目の TalkDone は構造的に不能）。
+//! [`TalkDriver`] は [`TalkPhase`] の所有権スロットを保持し、全終端経路は「phase を
+//! [`TalkPhase::Idle`] へ差し替え → `done.send(D::from(TalkDone))` → 直後に `Break`」か、駆動を
+//! 使い切る [`TalkDriver::close`] で実装する。[`Playback`] は終わった駆動を落とすので、二度目の
+//! TalkDone は構造的に不能である。
 //!
 //! # talk のスレッド
 //!
@@ -48,10 +49,11 @@ use crate::contract::{
     TalkDone, TalkEndReason, TalkHandle, TalkId, TimePoint,
 };
 use crate::parallel_flow::FlowStrict;
+use crate::playback::{MainStart, Playback};
 use crate::strict::StrictHooks;
 use crate::strict_tap::{StrictLedger, StrictTap, StrictTrace};
 use areka_actor::{ActorCarriers, run_inbox, spawn_actor_reused};
-use areka_talk::PARALLEL_COMMAND;
+use areka_talk::{FlowId, PARALLEL_COMMAND};
 use dola::cue::{BarrierKind, CuePlayer, CuePlayerState, CueSink, StepOutcome};
 
 /// per-talk transient を起動し、`Tick`/`Close` の投函端と join ハンドルを返す。
@@ -148,8 +150,87 @@ pub fn talk_handler<D>(
 where
     D: From<TalkDone> + From<ChoiceWaiting> + Send + 'static,
 {
-    let mut driver = TalkDriver::new(sinks, system_vars, done, strict);
-    move |msg| driver.handle(msg)
+    let mut talk = SoleTalk::new(sinks, system_vars, done, strict);
+    move |msg| talk.handle(msg)
+}
+
+/// 主のトークを 1 本だけ [`Playback`] で再生する包み。
+///
+/// 台本の区間の流れは受け手なしで進む。主のトークが終われば、残りの区間を待たずに終わる。
+struct SoleTalk<D> {
+    playback: Playback<D>,
+    /// `Start` を受けるまで持つ、主のトークの開始の材料。
+    unstarted: Option<Unstarted>,
+}
+
+struct Unstarted {
+    sinks: Vec<Box<dyn CueSink + Send>>,
+    system_vars: SystemVarSnapshot,
+    strict: Option<StrictHooks>,
+}
+
+impl<D> SoleTalk<D>
+where
+    D: From<TalkDone> + From<ChoiceWaiting>,
+{
+    fn new(
+        sinks: Vec<Box<dyn CueSink + Send>>,
+        system_vars: SystemVarSnapshot,
+        done: Sender<D>,
+        strict: Option<StrictHooks>,
+    ) -> Self {
+        Self {
+            playback: Playback::new(done, Box::new(|_| {})),
+            unstarted: Some(Unstarted {
+                sinks,
+                system_vars,
+                strict,
+            }),
+        }
+    }
+
+    /// inbox メッセージ 1 件を処理し、`run_inbox` 用の `ControlFlow` を返す。
+    fn handle(&mut self, msg: SakuraMsg) -> ControlFlow<()> {
+        match msg {
+            SakuraMsg::Start(start) => match self.unstarted.take() {
+                Some(Unstarted {
+                    sinks,
+                    system_vars,
+                    strict,
+                }) => self.playback.start_main(MainStart {
+                    start,
+                    sinks,
+                    section_sinks: Box::new(|_| Vec::new()),
+                    system_vars,
+                    strict,
+                }),
+                None => tracing::error!("duplicate Start received; ignoring"),
+            },
+            SakuraMsg::Tick(_) if self.unstarted.is_some() => {
+                tracing::error!("Tick received before Start; ignoring");
+            }
+            SakuraMsg::Tick(now) => self.playback.tick(now),
+            SakuraMsg::Close => {
+                self.playback.close_main();
+                return ControlFlow::Break(());
+            }
+            SakuraMsg::ResolveChoice { id } => self.playback.resolve_choice(&id),
+            SakuraMsg::ReleaseWait { talk_id, at } => {
+                self.playback.release(FlowId::Main(talk_id), at);
+            }
+            SakuraMsg::KeepChoiceWait { reply } => {
+                let choices = self.playback.keep_choices().unwrap_or_default();
+                if reply.send(choices).is_err() {
+                    tracing::error!("KeepChoiceWait reply receiver dropped");
+                }
+            }
+        }
+        if self.unstarted.is_some() || self.playback.has_main() {
+            ControlFlow::Continue(())
+        } else {
+            ControlFlow::Break(())
+        }
+    }
 }
 
 /// 1 talk の駆動状態機械（body ローカル・他 talk と共有しない）。
@@ -188,8 +269,6 @@ enum TalkPhase {
 pub(crate) struct TalkDriver<D> {
     /// 駆動状態機械。
     phase: TalkPhase,
-    /// 受けた `Tick` の時刻の最大値（区切りが解けたときに同じ時刻で進め直すのに使う）。
-    last_tick: Option<TimePoint>,
     /// 初回 `Tick` で [`CuePlayer`] へ登録する演者 sink（register 順＝呼び出し側が与える broadcast 順）。
     /// 初回 `Tick` で drain して CuePlayer へ move する（それ以降は空）。
     sinks: Vec<Box<dyn CueSink + Send>>,
@@ -235,7 +314,6 @@ where
     ) -> Self {
         Self {
             phase: TalkPhase::Idle,
-            last_tick: None,
             sinks,
             system_vars,
             done,
@@ -251,39 +329,9 @@ where
         }
     }
 
-    /// inbox メッセージ 1 件を処理し、`run_inbox` 用の `ControlFlow` を返す。
-    fn handle(&mut self, msg: SakuraMsg) -> ControlFlow<()> {
-        match msg {
-            SakuraMsg::Start(start) => self.on_start(start),
-            SakuraMsg::Tick(t) => self.on_tick(t),
-            SakuraMsg::Close => self.on_close(),
-            SakuraMsg::ResolveChoice { id } => {
-                self.resolve_choice(id);
-                self.settle()?;
-                self.advance()
-            }
-            SakuraMsg::ReleaseWait { talk_id, at } => {
-                self.release_wait(talk_id, at);
-                self.advance()
-            }
-            SakuraMsg::KeepChoiceWait { reply } => {
-                if reply.send(self.keep_choices()).is_err() {
-                    tracing::error!("KeepChoiceWait reply receiver dropped");
-                }
-                ControlFlow::Continue(())
-            }
-        }
-    }
-
     /// `Start` 受領: parse → compile。空 sheet なら即 `TalkDone`→`Break`、非空 sheet なら
     /// `Armed`（アンカー刻印待ち）へ遷移して継続（刻印・CuePlayer 構築は初回 `Tick`）。
     pub(crate) fn on_start(&mut self, start: StartTalk) -> ControlFlow<()> {
-        // Start 二重受領は error!＋無視（プロトコル異常・非 panic）。
-        if !matches!(self.phase, TalkPhase::Idle) {
-            tracing::error!("duplicate Start received; ignoring");
-            return ControlFlow::Continue(());
-        }
-
         let StartTalk {
             script,
             talk_id,
@@ -341,34 +389,6 @@ where
             sheet: compiled.sheet,
             end: compiled.end,
         };
-        ControlFlow::Continue(())
-    }
-
-    /// `Tick(t)` 受領: 初回なら始め、時刻の来た項目を全部進める。
-    ///
-    /// 状態未確定（`Idle`＝`Start` 未受領・投函経路上は非到達の防御枝）なら no-op で `Continue`。
-    fn on_tick(&mut self, t: TimePoint) -> ControlFlow<()> {
-        if matches!(self.phase, TalkPhase::Idle) {
-            tracing::error!("Tick received before Start; ignoring");
-            return ControlFlow::Continue(());
-        }
-        self.last_tick = self.last_tick.max(Some(t));
-        self.begin(t)?;
-        self.advance()
-    }
-
-    /// 最後に受けた `Tick` の時刻までに来た項目を、1 件ずつ全部進める。
-    fn advance(&mut self) -> ControlFlow<()> {
-        let Some(now) = self.last_tick else {
-            return ControlFlow::Continue(());
-        };
-        while self.next_due().is_some_and(|due| due <= now) {
-            match self.step(now) {
-                StepOutcome::Delivered | StepOutcome::Passed => {}
-                StepOutcome::Barrier | StepOutcome::Completed => self.settle()?,
-                StepOutcome::Idle => break,
-            }
-        }
         ControlFlow::Continue(())
     }
 
@@ -581,89 +601,62 @@ where
         self.choice_notified = true;
     }
 
-    /// `Close` 受領: 進行中の再生を即時停止し、中断 ACK を返す。
+    /// 進行中の再生を即時停止し、中断 ACK（`TalkDone{Interrupted}`）を 1 回返す。
     ///
-    /// `Driving` なら [`CuePlayer`] を落として残 entry を捨ててから（未発火 cue は sink へ届かない）、
-    /// `Armed`（初回 Tick 前）なら直接、`TalkDone{Interrupted}` を送出し
-    /// `Break` する。phase は取り出しで Idle へ差し替わるため二度目の ACK は不能（通算高々 1 回）。
-    /// `Idle`（`Start` 前の防御枝・自然終端後は既に body が終わっていて Close 未達）は
-    /// 二度目の TalkDone を送らずログのみ。
-    ///
-    /// いずれの場面でも、止めた時点の状態が持ち回っている終わり方（[`TalkEndReason::Quit`]＝
-    /// 台本が `\-` で終了を予約している）を読み、`quit_reserved` として完了通知に載せる。
-    /// 終わり方そのものは `Interrupted` のままで種類は増やさず、予約を終了へ結び付けるかどうかは
-    /// 運行の側（areka-kanade）が判断する。
-    fn on_close(&mut self) -> ControlFlow<()> {
-        match std::mem::replace(&mut self.phase, TalkPhase::Idle) {
+    /// 止めた時点の状態が持ち回っている終わり方（[`TalkEndReason::Quit`]＝台本が `\-` で終了を
+    /// 予約している）を読み、`quit_reserved` として完了通知に載せる。終わり方そのものは
+    /// `Interrupted` のままで種類は増やさず、予約を終了へ結び付けるかどうかは運行の側
+    /// （areka-kanade）が判断する。
+    pub(crate) fn close(mut self) {
+        let (talk_id, end) = match std::mem::replace(&mut self.phase, TalkPhase::Idle) {
             TalkPhase::Driving {
                 talk_id,
                 player,
                 end,
-                ..
             } => {
-                // 落として残 entry を捨てる（以降配送しない）。受け口は中断の知らせの**前**に
-                // 落とす（最後の合図を知らせより前に並べる・自然終端と同じ理由）。
+                // 受け口は中断の知らせの**前**に落とす（最後の合図を知らせより前に並べる・
+                // 自然終端と同じ理由）。
                 drop(player);
-                self.send_done(
-                    talk_id,
-                    TalkEndReason::Interrupted,
-                    end == TalkEndReason::Quit,
-                );
-                ControlFlow::Break(())
+                (talk_id, end)
             }
-            TalkPhase::Armed { talk_id, end, .. } => {
-                // 初回 Tick 前の中断: CuePlayer 未構築。ACK のみ返す。
-                self.send_done(
-                    talk_id,
-                    TalkEndReason::Interrupted,
-                    end == TalkEndReason::Quit,
-                );
-                ControlFlow::Break(())
-            }
-            TalkPhase::Idle => {
-                // 状態未確定での Close（Start 前の防御枝・投函経路上は通常非到達）。
-                // 二度目の TalkDone を送らずログのみ（通算高々 1 回）。
-                tracing::debug!("Close received without active playback state; no ACK sent");
-                ControlFlow::Break(())
-            }
-        }
+            TalkPhase::Armed { talk_id, end, .. } => (talk_id, end),
+            TalkPhase::Idle => return,
+        };
+        self.send_done(
+            talk_id,
+            TalkEndReason::Interrupted,
+            end == TalkEndReason::Quit,
+        );
     }
 
     /// 選択待ち（barrier）で止まった talk へ選択 id を投入する型付き口。解決入力の唯一の到達点であり、
     /// [`CuePlayer::resolve_choice`] を外部から直接呼ぶ経路は存在しない（アクター内に閉じる）。
     ///
     /// 区切りの後ろは進めない。呼び手が最後に受けた時刻のまま進める（時刻はずらさず、次 Tick を
-    /// 待たない）。id の不一致・待っていない時・初回 Tick 前・talk の不在は、`warn!` で記録して
-    /// 状態を変えない。
+    /// 待たない）。id の不一致・待っていない時・初回 Tick 前は、`warn!` で記録して状態を変えない。
     ///
     /// 前の選択待ちを引き継いだトークでは、どの状態で届いても捨てずに覚え、区切りの後始末
     /// （[`settle`](Self::settle)）で使う。kanade は送った時に待ちを終えているので、
     /// 捨てると終わらないトークになる。
-    fn resolve_choice(&mut self, id: String) {
+    pub(crate) fn resolve_choice(&mut self, id: &str) {
         if self.carried.is_some() {
             tracing::debug!(event = "carried_choice_picked", choice_id = %id, "choice picked on a carried wait");
-            self.picked = Some(id);
+            self.picked = Some(id.to_string());
             return;
         }
         match &mut self.phase {
             TalkPhase::Driving { player, .. } => {
-                if player.resolve_choice(&id).is_none() {
+                if player.resolve_choice(id).is_none() {
                     tracing::warn!(
                         choice_id = %id,
                         "ResolveChoice: no matching pending choice (id mismatch or not waiting); continuing"
                     );
                 }
             }
-            TalkPhase::Armed { .. } => {
+            TalkPhase::Armed { .. } | TalkPhase::Idle => {
                 tracing::warn!(
                     choice_id = %id,
                     "ResolveChoice received before playback started (Armed); ignoring"
-                );
-            }
-            TalkPhase::Idle => {
-                tracing::warn!(
-                    choice_id = %id,
-                    "ResolveChoice received with no active talk (Idle); ignoring"
                 );
             }
         }
@@ -692,7 +685,7 @@ where
     ///
     /// 今のトークと番号が違う解き（置き換えられた古いトークへの指示）は捨てて `debug!` を 1 行残す。
     /// 区切りより先に届いた解きは [`CuePlayer::resolve_release`] が覚える。
-    fn release_wait(&mut self, talk_id: TalkId, at: TimePoint) {
+    pub(crate) fn release_wait(&mut self, talk_id: TalkId, at: TimePoint) {
         match &mut self.phase {
             TalkPhase::Driving {
                 talk_id: current,

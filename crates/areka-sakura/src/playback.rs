@@ -3,11 +3,13 @@
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
-use areka_talk::{ParallelDone, ParallelEndReason, ParallelId, TalkId, is_parallel_script};
+use areka_talk::{FlowId, ParallelDone, ParallelEndReason, ParallelId, TalkId, is_parallel_script};
 use dola::cue::StepOutcome;
 
 use crate::compile::{compile_parallel, compile_parallel_strict};
-use crate::contract::{ChoiceWaiting, CueSink, StartTalk, SystemVarSnapshot, TalkDone, TimePoint};
+use crate::contract::{
+    ChoiceWaiting, CueSink, PendingChoice, StartTalk, SystemVarSnapshot, TalkDone, TimePoint,
+};
 use crate::drive::TalkDriver;
 use crate::parallel_flow::{FlowStrict, ParallelFlow};
 use crate::strict::StrictHooks;
@@ -49,6 +51,8 @@ pub struct Playback<D> {
     flows: Vec<Entry>,
     /// 次の流れに付ける通し番号。
     next_seq: u64,
+    /// 受けた刻みの時刻の最大値（区切りを解いた後、次の刻みを待たずに進めるのに使う）。
+    last_tick: Option<TimePoint>,
 }
 
 struct Main<D> {
@@ -87,10 +91,13 @@ where
             main: None,
             flows: Vec::new(),
             next_seq: 0,
+            last_tick: None,
         }
     }
 
     /// 主のトークを始める。台本を読んで組み、次の刻みで起点を押す。
+    ///
+    /// 前の主のトークは呼び手が閉じておく。残っていれば `error!` を残し、閉じてから始める。
     pub fn start_main(&mut self, start: MainStart) {
         let MainStart {
             start,
@@ -100,6 +107,15 @@ where
             strict,
         } = start;
         let talk = start.talk_id;
+        if let Some(left) = &self.main {
+            tracing::error!(
+                event = "main_talk_left_open",
+                talk_id = left.talk.0,
+                next_talk_id = talk.0,
+                "previous main talk was not closed; closing it before the next one starts"
+            );
+            self.close_main();
+        }
         let mut driver = TalkDriver::new(sinks, system_vars, self.done.clone(), strict);
         let began = Instant::now();
         let flow = driver.on_start(start);
@@ -164,13 +180,95 @@ where
 
     /// 刻み。始まっていない物の起点を `now` に押し、`now` までの合図を時刻の順に全部配る。
     pub fn tick(&mut self, now: TimePoint) {
+        self.last_tick = self.last_tick.max(Some(now));
         self.begin(now);
-        self.advance(now);
+        self.advance();
+    }
+
+    /// 主のトークの選択肢の待ちを `id` で解き、続きを最後の刻みの時刻まで配る。次の刻みを待たない。
+    pub fn resolve_choice(&mut self, id: &str) {
+        let Some(main) = &mut self.main else {
+            tracing::warn!(
+                choice_id = %id,
+                "ResolveChoice received with no active talk (Idle); ignoring"
+            );
+            return;
+        };
+        main.driver.resolve_choice(id);
+        self.settle_main();
+        self.advance();
+    }
+
+    /// `flow` が知らせの処理を待つ区切りだけを `at` に解き、続きを最後の刻みの時刻まで配る。
+    /// 次の刻みを待たない。相手が居なければ記録して捨てる。
+    pub fn release(&mut self, flow: FlowId, at: TimePoint) {
+        match (flow, &mut self.main) {
+            (FlowId::Main(talk), Some(main)) => main.driver.release_wait(talk, at),
+            _ => {
+                let entry = flow
+                    .parallel()
+                    .and_then(|id| self.flows.iter_mut().find(|entry| entry.flow.id() == id));
+                let Some(entry) = entry else {
+                    tracing::debug!(
+                        event = "release_wait_stale",
+                        talk_id = flow.main_talk().map(|talk| talk.0),
+                        flow = flow.parallel().map(tracing::field::debug),
+                        "stale ReleaseWait discarded"
+                    );
+                    return;
+                };
+                entry.flow.release(at);
+            }
+        }
+        self.advance();
+    }
+
+    /// 主のトークだけを閉じる（`TalkDone{Interrupted}` を 1 回送る）。流れは残る。
+    pub fn close_main(&mut self) {
+        match self.main.take() {
+            Some(main) => main.driver.close(),
+            None => {
+                tracing::debug!("Close received without active playback state; no ACK sent");
+            }
+        }
+    }
+
+    /// 選択肢の待ちを次のトークへ残して主のトークを閉じ、残っている選択肢を返す。流れは残る。
+    ///
+    /// 主のトークがもう終わっていれば `None`。
+    pub fn close_main_keeping_choices(&mut self) -> Option<Vec<PendingChoice>> {
+        let choices = self.keep_choices()?;
+        self.close_main();
+        Some(choices)
+    }
+
+    /// 走っている流れと、最初の刻みを待つ流れを全部止める。もう配った合図の結果は取り消さない。
+    ///
+    /// パラレルの 1 本ごとに `ParallelDone{Stopped}` を送る。
+    pub fn stop_parallel(&mut self) {
+        while !self.flows.is_empty() {
+            self.end_flow(0, ParallelEndReason::Stopped);
+        }
     }
 
     /// 走っているパラレルの流れと、最初の刻みを待つパラレルの 1 本の数。
     pub fn parallel_count(&self) -> usize {
         self.flows.len()
+    }
+
+    /// 主のトークが在るか。
+    pub(crate) fn has_main(&self) -> bool {
+        self.main.is_some()
+    }
+
+    /// 主のトークの受け手へ選択肢の待ちを残すと知らせ、残っている選択肢を返す。待ちの状態は変えない。
+    pub(crate) fn keep_choices(&mut self) -> Option<Vec<PendingChoice>> {
+        Some(self.main.as_mut()?.driver.keep_choices())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn main_driver(&mut self) -> &mut TalkDriver<D> {
+        &mut self.main.as_mut().expect("主のトークが在る").driver
     }
 
     /// 最初の刻みを待つ主のトークと流れ（届いた順）の起点を `now` に押す。合図はまだ配らない。
@@ -194,9 +292,12 @@ where
         }
     }
 
-    /// `now` までに時刻の来た物を、時刻の早い順に 1 件ずつ進める。同じ時刻は主のトークが先、
+    /// 最後の刻みまでに時刻の来た物を、時刻の早い順に 1 件ずつ進める。同じ時刻は主のトークが先、
     /// 流れどうしは先に始まった方が先。
-    fn advance(&mut self, now: TimePoint) {
+    fn advance(&mut self) {
+        let Some(now) = self.last_tick else {
+            return;
+        };
         let mut main_stuck = false;
         self.flows.iter_mut().for_each(|entry| entry.stuck = false);
         while let Some(pick) = self.pick(now, main_stuck) {
@@ -243,14 +344,19 @@ where
         };
         match main.driver.step(now) {
             StepOutcome::Delivered | StepOutcome::Passed => self.start_section(now),
-            StepOutcome::Barrier | StepOutcome::Completed => {
-                if main.driver.settle().is_break() {
-                    self.main = None;
-                }
-            }
+            StepOutcome::Barrier | StepOutcome::Completed => self.settle_main(),
             StepOutcome::Idle => return true,
         }
         false
+    }
+
+    /// 主のトークの後始末をし、終わっていれば駆動ごと落とす。
+    fn settle_main(&mut self) {
+        if let Some(main) = &mut self.main
+            && main.driver.settle().is_break()
+        {
+            self.main = None;
+        }
     }
 
     /// 主のトークが区間を始める合図を配っていれば、その発火時刻を起点に区間の流れを始め、
@@ -332,6 +438,9 @@ fn note_compile(elapsed: Duration, cues: usize) {
     }
 }
 
+#[cfg(test)]
+#[path = "playback_release_tests.rs"]
+mod release_tests;
 #[cfg(test)]
 #[path = "playback_tests.rs"]
 mod tests;
