@@ -44,7 +44,7 @@ pub(crate) fn choice_input_of(id: &str, label: &str, references: &[&str]) -> Cho
 }
 
 /// 選択待ち帳簿つきの `Steady{Some(talk_id)}` を構築する（帳簿の talk は現行 talk と一致）。
-pub(super) fn steady_with_ledger(
+pub(crate) fn steady_with_ledger(
     talk_id: TalkId,
     next_id: u64,
     candidates: &[&str],

@@ -2,6 +2,7 @@
 
 use super::change::drop_reason;
 use super::events::SourceEvent;
+use super::parallel::start_of_mut;
 use super::translate::ScriptSource;
 use super::wait_queue::Waiting;
 use super::{Action, Input, State, phase_label};
@@ -79,7 +80,7 @@ pub(super) fn stamp_sender(sender: Option<TalkSender>, actions: &mut [Action]) {
         return;
     };
     for action in actions {
-        if let Action::StartTalk(start) = action {
+        if let Some(start) = start_of_mut(action) {
             start.meta.sender = sender.clone();
         }
     }

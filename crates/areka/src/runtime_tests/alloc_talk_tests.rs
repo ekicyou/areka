@@ -1,6 +1,6 @@
 //! トークを続けても前のトークの物が残らないこと（残骸 0）と、長いトークの山が後に残らないこと。
 //!
-//! 足場（区切りの門・温め・数える区間）は `alloc_talk_test_support.rs` にある。
+//! 足場（トークの終わりを数える門・温め・数える区間）は `alloc_talk_test_support.rs` にある。
 
 use alloc_count_kit::AllocTally;
 use areka_kanade::{KanadeMsg, ShioriMethod};

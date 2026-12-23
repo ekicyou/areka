@@ -118,6 +118,7 @@ pub(super) fn command_tags(commands: &[TalkCommand]) -> Vec<String> {
         .iter()
         .map(|c| match c {
             TalkCommand::Start(s) => format!("Start({})", s.talk_id.0),
+            TalkCommand::StartParallel(s) => format!("StartParallel({})", s.talk_id.0),
             TalkCommand::ResolveChoice { talk_id, id } => format!("Resolve({},{})", talk_id.0, id),
             TalkCommand::CancelChoice { talk_id } => format!("Cancel({})", talk_id.0),
         })

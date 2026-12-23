@@ -6,7 +6,7 @@ use crate::schedule::translate_test_support::{
     active, change_request, config as cfg, non_steady_states, steady,
 };
 use crate::schedule::{Action, Input, State, step};
-use crate::talk::TalkId;
+use crate::talk::{FlowId, ParallelId, TalkId};
 use tracing::Level;
 
 fn notice(id: &str) -> MoveCompleteNotice {
@@ -22,7 +22,7 @@ fn notice(id: &str) -> MoveCompleteNotice {
 
 fn input(id: &str, talk: Option<u64>, notify: bool) -> Input {
     Input::MoveComplete {
-        talk: talk.map(TalkId),
+        flow: talk.map(|t| FlowId::Main(TalkId(t))),
         notice: notice(id),
         notify,
     }
@@ -85,7 +85,7 @@ fn a_missing_window_leaves_position_and_remaining_empty_and_complete_is_spelled(
     let (actions, _) = run(
         steady(None),
         Input::MoveComplete {
-            talk: None,
+            flow: None,
             notice: n,
             notify: false,
         },
@@ -100,7 +100,9 @@ fn a_missing_window_leaves_position_and_remaining_empty_and_complete_is_spelled(
 fn a_sync_move_is_a_notify_and_an_async_move_is_a_get() {
     let (actions, ev) = run(playing(), input("OnX", Some(4), true));
     assert!(matches!(sent(&actions), ShioriCall::Notify { .. }));
-    logged_once(&ev, Level::DEBUG, "move_complete_sent");
+    let sent_log = logged_once(&ev, Level::DEBUG, "move_complete_sent");
+    assert_eq!(sent_log.fields["talk_id"], "Some(4)");
+    assert!(!sent_log.fields.contains_key("flow"));
     let (actions, _) = run(playing(), input("OnX", Some(4), false));
     assert!(matches!(sent(&actions), ShioriCall::Get { .. }));
 }
@@ -116,21 +118,61 @@ fn a_sync_move_of_an_old_talk_sends_nothing() {
 }
 
 #[test]
+fn a_sync_move_of_a_parallel_flow_is_sent_whatever_the_current_talk_is() {
+    for parallel in [
+        ParallelId::Script(TalkId(2)),
+        ParallelId::Section {
+            talk: TalkId(3),
+            index: 1,
+        },
+    ] {
+        for state in [playing(), steady(None)] {
+            let mut moved = input("OnX", None, true);
+            if let Input::MoveComplete { flow, .. } = &mut moved {
+                *flow = Some(FlowId::Parallel(parallel));
+            }
+            let (actions, ev) = run(state, moved);
+            assert!(matches!(sent(&actions), ShioriCall::Notify { .. }));
+            assert_not_logged(&ev, "move_complete_replaced");
+        }
+    }
+}
+
+#[test]
 fn an_async_move_is_sent_whichever_talk_started_it() {
     let (actions, _) = run(playing(), input("OnX", Some(3), false));
     assert!(matches!(sent(&actions), ShioriCall::Get { .. }));
 }
 
 #[test]
+fn the_record_of_a_parallel_flow_names_the_flow() {
+    let mut moved = input("OnX", None, false);
+    if let Input::MoveComplete { flow, .. } = &mut moved {
+        *flow = Some(FlowId::Parallel(ParallelId::Script(TalkId(4))));
+    }
+    let (_, ev) = run(playing(), moved);
+    let sent_log = logged_once(&ev, Level::DEBUG, "move_complete_sent");
+    assert_eq!(sent_log.fields["flow"], "Script(TalkId(4))");
+}
+
+#[test]
 fn non_steady_phases_and_pending_close_or_change_send_nothing_with_one_warn() {
-    let mut cases = non_steady_states();
-    let mut change = steady(None);
-    change.pending_change = Some(change_request());
-    cases.push(("change_pending", change));
-    for (label, state) in cases {
-        let (actions, ev) = run(state, input("OnX", None, false));
-        assert!(actions.is_empty(), "{label}");
-        logged_once(&ev, Level::WARN, "move_complete_not_steady");
+    let parallel = FlowId::Parallel(ParallelId::Script(TalkId(2)));
+    for (moved_by, notify) in [(None, false), (Some(parallel), true)] {
+        let mut cases = non_steady_states();
+        let mut change = steady(None);
+        change.pending_change = Some(change_request());
+        cases.push(("change_pending", change));
+        for (label, state) in cases {
+            let moved = Input::MoveComplete {
+                flow: moved_by,
+                notice: notice("OnX"),
+                notify,
+            };
+            let (actions, ev) = run(state, moved);
+            assert!(actions.is_empty(), "{label} {moved_by:?}");
+            logged_once(&ev, Level::WARN, "move_complete_not_steady");
+        }
     }
 }
 

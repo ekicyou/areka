@@ -224,7 +224,7 @@ fn run_move_drain_phase_routes_reset_and_continues_after_its_failure() {
     let (mut world, gw) = resnap_world();
     let target = gw.char_window(1).unwrap();
     let (tx, wiring) = wiring();
-    tx.send(PositionCue::ResetWindowPos)
+    tx.send(PositionCue::ResetWindowPos { flow: None })
         .expect("送出は成功する");
     tx.send(PositionCue::instant_move(fixture_move_directive()))
         .expect("送出は成功する");

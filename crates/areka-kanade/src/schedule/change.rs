@@ -26,7 +26,7 @@ use super::{
 };
 use crate::change::{CancelReason, ChangeRequest, KanadeNotice, ShioriMethod};
 use crate::msg::{CloseReason, KanadeConfig, ShioriOutcome};
-use crate::talk::{StartTalk, TalkDone, TalkEndReason, TalkId};
+use crate::talk::{ScriptOrigin, StartTalk, TalkDone, TalkEndReason, TalkId, is_parallel_script};
 use dola::TimePoint;
 
 /// 受理した切替の帳簿（[`super::State::change`]）。
@@ -241,6 +241,7 @@ pub(super) fn step(state: State, input: Input, config: &KanadeConfig) -> (State,
 
 /// `ChangePending`／`ChangeClosePending`（GET の応答待ち）。
 ///
+/// - パラレルの 1 本 → それを始めて黙って降ろす（続きの `OnClose` は送らず、帳簿へも控えない）。
 /// - 台本 → 採番して再生し、台詞の完了待ちへ（`OnGhostChanging` の台本は帳簿へ控える）。
 /// - 204 → `OnGhostChanging` なら続けて `OnClose`（Ref0＝`system`）を GET、`OnClose` なら黙って降ろす。
 /// - `Tick` → 時刻だけ更新する。
@@ -250,6 +251,10 @@ fn on_reply_wait(mut state: State, input: Input, config: &KanadeConfig) -> (Stat
         return on_yielded_reply(state, input, reason);
     }
     match input {
+        Input::ShioriReply {
+            outcome: ShioriOutcome::Value(script, _),
+            ..
+        } if is_parallel_script(&script) => super::parallel::start_and_unload(state, script),
         Input::ShioriReply {
             outcome: ShioriOutcome::Value(script, _),
             ..
@@ -398,9 +403,19 @@ fn yield_to_close(mut state: State, reason: CloseReason) -> (State, Vec<Action>)
 }
 
 /// 終了要求で取りやめた `ChangePending` の応答: 台本は定常のトークとして流し（完了で保留の終了を
-/// 消化）、204 は保留の終了を終了の握手（`OnClose` GET）で始める。
+/// 消化）、204 は保留の終了を終了の握手（`OnClose` GET）で始める。パラレルの 1 本は、始めてから 204 と同じに進む。
 fn on_yielded_reply(mut state: State, input: Input, reason: CloseReason) -> (State, Vec<Action>) {
     match input {
+        Input::ShioriReply {
+            outcome: ShioriOutcome::Value(script, _),
+            ..
+        } if is_parallel_script(&script) => {
+            let (talk_id, start) = super::parallel::start(&mut state, script, ScriptOrigin::GHOST);
+            tracing::info!(target: "kanade", event = "change_yielded_parallel_start", talk_id = talk_id.0, "取りやめた切替の返事がパラレルの 1 本——流れを始め、終了の握手へ");
+            let (state, mut actions) = begin_yielded_close(state, reason);
+            actions.insert(0, start);
+            (state, actions)
+        }
         Input::ShioriReply {
             outcome: ShioriOutcome::Value(script, _),
             ..
@@ -422,11 +437,7 @@ fn on_yielded_reply(mut state: State, input: Input, reason: CloseReason) -> (Sta
         Input::ShioriReply {
             outcome: ShioriOutcome::NoContent,
             ..
-        } => {
-            state.pending_close = None;
-            state.phase = Phase::Steady { talk: None };
-            steady::step(state, Input::CloseRequest { reason })
-        }
+        } => begin_yielded_close(state, reason),
         Input::Tick { now } => {
             state.last_now = Some(now);
             (state, Vec::new())
@@ -436,6 +447,13 @@ fn on_yielded_reply(mut state: State, input: Input, reason: CloseReason) -> (Sta
             (state, Vec::new())
         }
     }
+}
+
+/// 切替を取りやめさせた終了の要求を、台詞の無い定常から始める。
+fn begin_yielded_close(mut state: State, reason: CloseReason) -> (State, Vec<Action>) {
+    state.pending_close = None;
+    state.phase = Phase::Steady { talk: None };
+    steady::step(state, Input::CloseRequest { reason })
 }
 
 /// 台詞の完了待ちの相（`closing` なら切替の `OnClose` の台詞）。

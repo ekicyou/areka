@@ -175,6 +175,9 @@ pub fn tick(harness: &Harness, now: TimePoint) {
 pub fn command_tag(command: &TalkCommand) -> String {
     match command {
         TalkCommand::Start(s) => format!("Start({},{})", s.talk_id.0, s.script),
+        TalkCommand::StartParallel(s) => {
+            format!("StartParallel({},{})", s.talk_id.0, s.script)
+        }
         TalkCommand::ResolveChoice { talk_id, id } => format!("Resolve({},{id})", talk_id.0),
         TalkCommand::CancelChoice { talk_id } => format!("Cancel({})", talk_id.0),
     }

@@ -446,7 +446,7 @@ fn same_time_tick_reaches_player_after_origin_shift() {
     assert!(driver.handle(SakuraMsg::Tick(at_ms(0))).is_continue());
     assert_eq!(world_count(&records), 0, "world(at=750ms) はまだ来ていない");
 
-    let TalkPhase::Driving { player, .. } = &mut driver.phase else {
+    let TalkPhase::Driving { player, .. } = &mut driver.playback.main_driver().phase else {
         panic!("初回 Tick の後は Driving");
     };
     player.shift_origin(at_ms(0), delta_ms(-750));

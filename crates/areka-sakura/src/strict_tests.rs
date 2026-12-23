@@ -1,15 +1,15 @@
 //! strict の語彙の檻。
 //!
-//! 16 の検出点の名前・種類・文面の組、位置の数え方（前から 1 度だけ数え、戻ったら数え直す）、
+//! 21 の検出点の名前・種類・文面の組、位置の数え方（前から 1 度だけ数え、戻ったら数え直す）、
 //! 記録 1 件の宛先と欄と本文の形を固定する。
 
 use super::*;
 
-/// 16 の点と、その（名前・種類・文面）の組。文面は `check_script` の ⑶ の表と同じ定数。
+/// 21 の点と、その（名前・種類・文面）の組。文面は `check_script` の ⑶ の表と同じ定数。
 #[test]
-fn sixteen_points_name_kind_message() {
+fn every_point_name_kind_message() {
     use DetectionPoint::*;
-    let expected: [(DetectionPoint, &str, &str, &str); 16] = [
+    let expected: [(DetectionPoint, &str, &str, &str); 21] = [
         (
             ReadUnknownTag,
             "ReadUnknownTag",
@@ -101,8 +101,38 @@ fn sixteen_points_name_kind_message() {
             "missing_balloon",
             MSG_MISSING_BALLOON,
         ),
+        (
+            ParallelTagIgnored,
+            "ParallelTagIgnored",
+            "ignored",
+            MSG_PARALLEL_TAG_IGNORED,
+        ),
+        (
+            ParallelMarkMisplaced,
+            "ParallelMarkMisplaced",
+            "ignored",
+            MSG_PARALLEL_MARK_MISPLACED,
+        ),
+        (
+            ParallelNestedOpen,
+            "ParallelNestedOpen",
+            "unpaired_tag",
+            MSG_PARALLEL_NESTED_OPEN,
+        ),
+        (
+            ParallelStrayClose,
+            "ParallelStrayClose",
+            "unpaired_tag",
+            MSG_PARALLEL_STRAY_CLOSE,
+        ),
+        (
+            ParallelMarkUnreadable,
+            "ParallelMarkUnreadable",
+            "unreadable_argument",
+            MSG_PARALLEL_MARK_UNREADABLE,
+        ),
     ];
-    assert_eq!(DetectionPoint::ALL.len(), 16);
+    assert_eq!(DetectionPoint::ALL.len(), 21);
     for (i, (point, name, kind, message)) in expected.into_iter().enumerate() {
         assert_eq!(DetectionPoint::ALL[i], point, "ALL の {i} 番目");
         assert_eq!(point.name(), name);
@@ -120,7 +150,7 @@ fn sixteen_points_name_kind_message() {
     }
 }
 
-/// 文面の定数 11 個の文字列そのもの（`check_script` の答えを 1 バイトも変えない）。文面は `:` を含まない。
+/// 文面の定数 16 個の文字列そのもの（`check_script` の答えを 1 バイトも変えない）。文面は `:` を含まない。
 #[test]
 fn message_constants_verbatim() {
     let all = [
@@ -164,6 +194,26 @@ fn message_constants_verbatim() {
         (
             MSG_CHAR_CODE_DROPPED,
             "areka cannot show this character number; playback drops it",
+        ),
+        (
+            MSG_PARALLEL_TAG_IGNORED,
+            "this tag has no effect in a parallel flow; playback drops it",
+        ),
+        (
+            MSG_PARALLEL_MARK_MISPLACED,
+            "the parallel mark has no effect at this position; playback drops it",
+        ),
+        (
+            MSG_PARALLEL_NESTED_OPEN,
+            "a parallel section is already open; playback ignores this open mark",
+        ),
+        (
+            MSG_PARALLEL_STRAY_CLOSE,
+            "no parallel section is open; playback ignores this close mark",
+        ),
+        (
+            MSG_PARALLEL_MARK_UNREADABLE,
+            "the parallel mark takes 1 or 0; playback drops it",
         ),
     ];
     for (got, want) in all {

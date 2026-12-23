@@ -210,6 +210,7 @@ fn boot_reader_resolves_selfname_family_and_baseware_real_values() {
         shiori: ShioriWiring::Custom(Box::new(|| {
             Ok(Box::new(MapShioriBackend::new()) as Box<dyn ShioriBackend>)
         })),
+        parallel_sinks: Vec::new(),
         sinks: vec![
             Box::new(RecordingSink::new()),
             Box::new(RecordingSink::new()),
@@ -290,6 +291,7 @@ fn boot_then_shutdown_all_stages_including_sylphya_succeed() {
         shiori: ShioriWiring::Custom(Box::new(|| {
             Ok(Box::new(MapShioriBackend::new()) as Box<dyn ShioriBackend>)
         })),
+        parallel_sinks: Vec::new(),
         sinks: vec![
             Box::new(RecordingSink::new()),
             Box::new(RecordingSink::new()),
@@ -336,6 +338,7 @@ fn username_value_is_in_boot_talk_snapshot_via_barrier_fence() {
         shiori: ShioriWiring::Custom(Box::new(move || {
             Ok(Box::new(backend) as Box<dyn ShioriBackend>)
         })),
+        parallel_sinks: Vec::new(),
         sinks: vec![Box::new(probe), Box::new(RecordingSink::new())],
         system_vars: SystemVarWiring::FromSylphya,
         app_profile_dir: None,
@@ -388,6 +391,7 @@ fn username_no_content_is_absent_from_boot_talk_snapshot() {
         shiori: ShioriWiring::Custom(Box::new(move || {
             Ok(Box::new(backend) as Box<dyn ShioriBackend>)
         })),
+        parallel_sinks: Vec::new(),
         sinks: vec![Box::new(probe), Box::new(RecordingSink::new())],
         system_vars: SystemVarWiring::FromSylphya,
         app_profile_dir: None,

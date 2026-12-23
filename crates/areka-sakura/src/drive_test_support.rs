@@ -99,15 +99,15 @@ pub(super) fn one_sink(sink: impl CueSink + Send + 'static) -> Vec<Box<dyn CueSi
     vec![Box::new(sink)]
 }
 
-/// 同期の駆動（`spawn_talk` の本体と同じ `handle`）をテストのスレッドの上に作る。
+/// 同期の駆動（`spawn_talk` の本体と同じ [`SoleTalk::handle`]）をテストのスレッドの上に作る。
 /// strict の檻は判定の束を渡し、ほかは `None`。
 pub(super) fn driver(
     sinks: Vec<Box<dyn CueSink + Send>>,
     hooks: Option<StrictHooks>,
-) -> (TalkDriver<TalkNotice>, mpsc::Receiver<TalkNotice>) {
+) -> (SoleTalk<TalkNotice>, mpsc::Receiver<TalkNotice>) {
     let (tx, rx) = mpsc::channel();
     (
-        TalkDriver::new(sinks, SystemVarSnapshot::default(), tx, hooks),
+        SoleTalk::new(sinks, SystemVarSnapshot::default(), tx, hooks),
         rx,
     )
 }

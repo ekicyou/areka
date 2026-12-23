@@ -9,6 +9,7 @@
 //! [`ChoiceWaiting`] で再生層から返す。変換アダプタによる二重定義は作らない。
 //!
 //! 台本とイベントの出どころの語彙（[`ScriptOrigin`] ほか）もここに置く。
+//! パラレルの流れの識別（[`FlowId`] ほか）と先頭の印の判定（[`is_parallel_script`]）も同じ。
 
 use std::fmt;
 use std::sync::Arc;
@@ -18,14 +19,18 @@ use dola::{TimeDelta, TimePoint};
 
 mod meta;
 mod origin;
+mod parallel;
 mod spoken;
 
 pub use meta::{AppendHead, ChoiceCarry, GhostPlace, TalkMeta, TalkRunner, TalkSender};
 pub use origin::{ScriptOrigin, SecurityLevel, SenderHead, SenderType, SenderWord, SstpKind};
+pub use parallel::{
+    FlowId, PARALLEL_COMMAND, ParallelDone, ParallelEndReason, ParallelId, is_parallel_script,
+};
 pub use spoken::{HeardEvent, SpokenKinds, SpokenTalk};
 
 /// talk の一意識別子（kanade が単調増番で採番・再利用しない）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TalkId(pub u64);
 
 /// 再生の開始の種類（決めるのは kanade・再生の層は運ぶだけで解釈しない）。
@@ -72,7 +77,7 @@ impl StartTalk {
 /// kanade → talk 再生系への指示（**順序保存が契約**）。
 ///
 /// # 順序保存（Ordering / delivery）
-/// 3 形は**単一型**であるため単一チャンネルを流れ、送出側が投函した順序が
+/// どの形も**単一型**であるため単一チャンネルを流れ、送出側が投函した順序が
 /// relay ＋ dispatcher の単一 inbox を経て FIFO で保存される。
 /// この順序保存は本型の**契約**であり、下流はこれに依存してよい。
 /// 具体的には、カスケード完了後に同一バッチで
@@ -83,6 +88,8 @@ impl StartTalk {
 pub enum TalkCommand {
     /// talk 起動。
     Start(StartTalk),
+    /// パラレルの 1 本の起動（今の talk を閉じない）。
+    StartParallel(StartTalk),
     /// 選択待ちバリアの解決指示。
     ///
     /// `talk_id` は stale ガード用（現行 slot と不一致なら棄却される）、
@@ -99,17 +106,17 @@ pub enum TalkCommand {
 /// 中身は受け箱へ 1 件入れる関数で、入れられたかを返す。このクレートは受け箱の型を知らないので、
 /// 受け箱を持つ側が作る。
 #[derive(Clone)]
-pub struct ReleaseLine(Arc<dyn Fn(TalkId, TimePoint) -> bool + Send + Sync>);
+pub struct ReleaseLine(Arc<dyn Fn(FlowId, TimePoint) -> bool + Send + Sync>);
 
 impl ReleaseLine {
     /// 受け箱へ 1 件入れる関数から送り口を作る。関数は入れられたかを返す。
-    pub fn new(send: impl Fn(TalkId, TimePoint) -> bool + Send + Sync + 'static) -> Self {
+    pub fn new(send: impl Fn(FlowId, TimePoint) -> bool + Send + Sync + 'static) -> Self {
         Self(Arc::new(send))
     }
 
-    /// トーク `talk_id` の区切りを `at` に解く指示を受け箱へ入れる。受け箱が止まっていれば `Err`。
-    pub fn send(&self, talk_id: TalkId, at: TimePoint) -> Result<(), SendError<()>> {
-        if (self.0)(talk_id, at) {
+    /// 流れ `flow` の区切りを `at` に解く指示を受け箱へ入れる。受け箱が止まっていれば `Err`。
+    pub fn send(&self, flow: FlowId, at: TimePoint) -> Result<(), SendError<()>> {
+        if (self.0)(flow, at) {
             Ok(())
         } else {
             Err(SendError(()))
@@ -123,32 +130,32 @@ impl fmt::Debug for ReleaseLine {
     }
 }
 
-/// 区切りを解く責めの取っ手（トークの番号と再生の側の受け箱への送り口）。
+/// 区切りを解く責めの取っ手（流れの識別と再生の側の受け箱への送り口）。
 ///
 /// 使い切りで、[`release`](Self::release) が解く指示を 1 つだけ送る。送り口は kanade の線を通らず
-/// 受け箱へ直に入れるので、ほかの命令との順は約束しない。それで困らないのは、取っ手がそのトークの
-/// 開始を受け箱が扱った後にしか生まれず、今のトークでない番号の指示は再生の側が捨てる
+/// 受け箱へ直に入れるので、ほかの命令との順は約束しない。それで困らないのは、取っ手がその流れの
+/// 開始を受け箱が扱った後にしか生まれず、再生していない流れの指示は再生の側が捨てる
 /// （`release_wait_stale`）から。受け箱が止まった後の送りは `Err` を返すだけで、受け箱の停止を妨げない。
 #[derive(Debug)]
 pub struct ReleaseHandle {
-    talk_id: TalkId,
+    flow: FlowId,
     line: ReleaseLine,
 }
 
 impl ReleaseHandle {
-    /// トークの番号と受け箱への送り口から取っ手を作る。
-    pub fn new(talk_id: TalkId, line: ReleaseLine) -> Self {
-        Self { talk_id, line }
+    /// 流れの識別と受け箱への送り口から取っ手を作る。
+    pub fn new(flow: FlowId, line: ReleaseLine) -> Self {
+        Self { flow, line }
     }
 
-    /// 解く区切りのトークの番号。
-    pub fn talk_id(&self) -> TalkId {
-        self.talk_id
+    /// 解く区切りの流れ。
+    pub fn flow(&self) -> FlowId {
+        self.flow
     }
 
     /// 区切りを `at` に解く指示を受け箱へ送る。
     pub fn release(self, at: TimePoint) -> Result<(), SendError<()>> {
-        self.line.send(self.talk_id, at)
+        self.line.send(self.flow, at)
     }
 }
 

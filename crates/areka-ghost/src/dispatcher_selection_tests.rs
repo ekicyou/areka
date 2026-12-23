@@ -1,6 +1,4 @@
-use super::choice_tests::{
-    MENU_SCRIPT, StateFixture, occupy, release, spawn_probe_talk, state_fixture,
-};
+use super::choice_tests::{MENU_SCRIPT, StateFixture, state_fixture};
 use super::*;
 use crate::test_log_capture::capture;
 use areka_kanade::{AnchorInput, ChoiceInput};
@@ -39,9 +37,8 @@ fn dirty_anchor_input() -> AnchorInput {
 #[test]
 fn pressed_selection_queued_after_choice_waiting_reaches_kanade_in_inbox_order() {
     let mut fx = state_fixture();
-    let (probe, _obs_rx) = spawn_probe_talk();
     let talk_id = TalkId(941);
-    occupy(&mut fx.state, talk_id, probe);
+    fx.state.active = Some(talk_id);
 
     fx.feed(DispatcherMsg::Tick { now: at_ms(1_000) });
     fx.feed(DispatcherMsg::ChoiceWaiting(ChoiceWaiting {
@@ -73,8 +70,6 @@ fn pressed_selection_queued_after_choice_waiting_reaches_kanade_in_inbox_order()
         "inbox の順のまま ChoiceWaiting → Choice → Anchor・中身は積んだまま（届いた数 {}）",
         got.len()
     );
-
-    release(&mut fx.state);
 }
 
 /// slot が空でも選択肢とアンカーは stale として捨てず、そのまま kanade へ送る（受けるかどうかは
@@ -82,7 +77,7 @@ fn pressed_selection_queued_after_choice_waiting_reaches_kanade_in_inbox_order()
 #[test]
 fn pressed_selection_with_empty_slot_is_forwarded_without_rejection() {
     let mut fx = state_fixture();
-    assert_eq!(fx.state.current_talk_id(), None, "前提: slot は空");
+    assert_eq!(fx.state.active, None, "前提: slot は空");
 
     let events = capture(|| {
         fx.feed(DispatcherMsg::Choice(dirty_choice_input()));

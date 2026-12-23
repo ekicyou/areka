@@ -112,6 +112,7 @@ fn boot_and_play(
                 seen: seen_tx,
             }) as Box<dyn ShioriBackend>)
         })),
+        parallel_sinks: Vec::new(),
         sinks: vec![Box::new(TextRecorder(Arc::clone(&text)))],
         system_vars: SystemVarWiring::FromSylphya,
         ..fake_options(root.to_path_buf())

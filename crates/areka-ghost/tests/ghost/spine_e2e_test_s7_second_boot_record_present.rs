@@ -82,6 +82,7 @@ fn s7_record_present_skips_onfirstboot_and_logs_skip_first_boot() {
         shiori: ShioriWiring::Custom(Box::new(move || {
             Ok(Box::new(backend) as Box<dyn ShioriBackend>)
         })),
+        parallel_sinks: Vec::new(),
         sinks: vec![Box::new(surface_sink), Box::new(text_sink)],
         system_vars: SystemVarWiring::Custom(crate::common::test_system_vars()),
         app_profile_dir: None,

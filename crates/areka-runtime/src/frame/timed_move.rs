@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use areka_emo_compose::ScaleRatio;
+use areka_kanade::talk::FlowId;
 use areka_placement::chain_finalize::ScriptPlaced;
 use areka_placement::diag::PlacementRoute;
 use areka_placement::dpi_sync::{self, DpiSyncHold, HoldSite};
@@ -86,6 +87,25 @@ impl MoveEnded {
     }
 }
 
+/// 止まったパラレルの流れの同期の移動から、終わりの知らせと区切りの札を外す（動きは続く）。非同期の移動の知らせは、
+/// どの流れから動かしたかを問わないふだんのイベントなので残す。
+pub(super) fn silence_stopped_flow(
+    stamp: &CueStamp,
+    mode: &mut MoveMode,
+    release: &mut Option<ReleaseToken>,
+) {
+    let MoveMode::Sync { event } = mode else {
+        return;
+    };
+    if stamp.flow.and_then(FlowId::parallel).is_none() {
+        return;
+    }
+    *event = None;
+    if let Some(token) = release.take() {
+        token.discard_stopped();
+    }
+}
+
 /// 1 つの窓の移動。`dest.to` は軸ごとの行き先（前の移動から続く軸はその行き先）。
 pub(super) struct MoveFlight {
     dest: MoveDestination,
@@ -99,6 +119,12 @@ pub(super) struct MoveFlight {
     release: Option<ReleaseToken>,
     /// 移動の間に作業領域かお座りの相手が変わり、沿わせ直しを着いた後へ回した。
     resnap_after_arrival: bool,
+}
+
+impl MoveFlight {
+    pub(super) fn silence_stopped_flow(&mut self) {
+        silence_stopped_flow(&self.stamp, &mut self.mode, &mut self.release);
+    }
 }
 
 const AXES: [Channel; 2] = [Channel::MoveX, Channel::MoveY];
@@ -184,7 +210,7 @@ pub(super) fn start_move(
                 to: pick(dest.to, channel).into(),
                 motion: motion.clone(),
                 start: stamp.fire_time,
-                talk: stamp.talk,
+                talk: stamp.flow.and_then(FlowId::main_talk),
             };
             // 断られた軸は走らず、途中も終わりも行き先の値へ置かれる（記録は中心が残した）。
             core.start(transition, pick(dest.from, channel).into())

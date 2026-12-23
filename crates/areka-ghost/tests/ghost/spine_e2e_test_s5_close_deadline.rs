@@ -76,6 +76,7 @@ fn s5_close_deadline_exceeded_forces_termination_via_tick_injection() {
         shiori: ShioriWiring::Custom(Box::new(move || {
             Ok(Box::new(backend) as Box<dyn ShioriBackend>)
         })),
+        parallel_sinks: Vec::new(),
         sinks: vec![Box::new(surface_sink), Box::new(text_sink)],
         system_vars: SystemVarWiring::Custom(crate::common::test_system_vars()),
         app_profile_dir: None,
@@ -216,8 +217,7 @@ fn s5_close_deadline_exceeded_forces_termination_via_tick_injection() {
     // である。ここでの `ForceQuit` が届く道と、送出が失敗する冪等の道のどちらを通るかは
     // 時機次第で、どちらでも全 join が有界時間で完走することを確かめる（S4 と同旨）。close talk（`\_w[49999950]` で止まった
     // まま）は dispatcher の active slot に残っているはずだが、dispatcher への Close
-    // 送出は稼働中 active talk へ `SakuraMsg::Close` を送って即座に中断させてから
-    // join する（`close_active_if_any`・dispatcher.rs）ため、恒久的に止まった close
+    // 送出は稼働中の talk をその場で中断させる（`close_active_if_any`・dispatcher.rs）ため、恒久的に止まった close
     // talk があっても shutdown は有界時間内に完走する。
     crate::common::run_bounded_shutdown(
         "shutdown after S5 close deadline exceeded",

@@ -863,7 +863,10 @@ def _talk_kind(line: str) -> tuple[str, str] | None:
     """
     if f'{J_TALK_EVENT_FIELD}="' not in line:
         return None
-    event = unquote_field(parse_fields(line).get(J_TALK_EVENT_FIELD, ""))
+    fields = parse_fields(line)
+    event = unquote_field(fields.get(J_TALK_EVENT_FIELD, ""))
+    if fields.get("parallel") == "true":
+        return None  # パラレルの開始は発話の区間を開かない（対になる終わりの行が無い）
     if event in J_TALK_START_EVENTS:
         return ("start", event)
     if event in J_TALK_END_EVENTS:

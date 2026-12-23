@@ -1,5 +1,5 @@
 //! 判断の決定論テスト。事実は手書きの表で与え、
-//! 台本は再生と同じ `parse_noted` で読む。種類の表（`doc/ssp-mcp/areka-tools.md` ⑶）の 17 行それぞれに「出る台本」「出ない台本」を置く。
+//! 台本は再生と同じ `parse_noted` で読む。種類の表（`doc/ssp-mcp/areka-tools.md` ⑶）の 1〜17 行目のそれぞれに「出る台本」「出ない台本」を置く。
 
 use std::collections::BTreeMap;
 
@@ -599,7 +599,7 @@ fn timed_directives_have_a_consumer_and_are_known() {
     silent(r"\![set,alpha,50,500,--wait]");
 }
 
-/// strict の 16 の点はどれも、同じ綴りの診断の種類へ写る。
+/// strict の点はどれも、同じ綴りの診断の種類へ写る。
 #[test]
 fn every_detection_point_maps_to_kind_of_same_name() {
     for point in DetectionPoint::ALL {

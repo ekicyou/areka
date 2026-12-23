@@ -31,7 +31,8 @@ fn move_to_x() -> PositionCue {
 }
 
 fn queue_reset_then_move(tx: &Sender<PositionCue>) {
-    tx.send(PositionCue::ResetWindowPos).expect("送れる");
+    tx.send(PositionCue::ResetWindowPos { flow: None })
+        .expect("送れる");
     tx.send(move_to_x()).expect("送れる");
 }
 
@@ -84,7 +85,8 @@ fn a_script_reset_resolves_from_the_answered_values_not_the_ones_on_hand() {
     shiori_defaults::replace(&mut w, SEAT, boot_values("300"));
     let (tx, wiring) = wiring();
     let window = w.first_seat_windows().char_window(0).expect("窓");
-    tx.send(PositionCue::ResetWindowPos).expect("送れる");
+    tx.send(PositionCue::ResetWindowPos { flow: None })
+        .expect("送れる");
 
     drain(&wiring, &mut w);
     answer(&rx, |id| match id {
@@ -103,7 +105,8 @@ fn an_answer_of_only_no_content_resets_with_the_boot_read_ahead_values() {
     shiori_defaults::replace(&mut w, SEAT, boot_values("300"));
     let (tx, wiring) = wiring();
     let window = w.first_seat_windows().char_window(0).expect("窓");
-    tx.send(PositionCue::ResetWindowPos).expect("送れる");
+    tx.send(PositionCue::ResetWindowPos { flow: None })
+        .expect("送れる");
 
     drain(&wiring, &mut w);
     answer(&rx, |_| ResourceOutcome::NoContent);
@@ -136,7 +139,8 @@ fn a_reset_that_cannot_ask_warns_once_and_uses_the_values_on_hand() {
     assert_eq!(left_x(&w, window), MOVE_TO);
     let _ = drain_window_pos_commands();
 
-    tx.send(PositionCue::ResetWindowPos).expect("送れる");
+    tx.send(PositionCue::ResetWindowPos { flow: None })
+        .expect("送れる");
     drain(&wiring, &mut w);
     assert_eq!(center_x(&w, window), 300, "今ある値で並べ直していない");
     let _ = drain_window_pos_commands();

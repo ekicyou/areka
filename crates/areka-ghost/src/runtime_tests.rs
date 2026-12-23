@@ -719,6 +719,7 @@ fn the_write_queue_drains_into_sylphya_once_kanade_and_dispatcher_are_gone() {
         shiori: ShioriWiring::Custom(Box::new(|| {
             Ok(Box::new(SetPropertyShiori) as Box<dyn ShioriBackend>)
         })),
+        parallel_sinks: Vec::new(),
         sinks: vec![Box::new(recording.clone()), Box::new(recording)],
         ..fake_options(root)
     };

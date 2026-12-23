@@ -163,6 +163,7 @@ fn emo2_does_not_start_chatting_while_online() {
         ghost_root,
         default_encoding: DefaultEncoding::Ansi,
         shiori: wiring,
+        parallel_sinks: Vec::new(),
         sinks: vec![Box::new(DiscardSink)],
         system_vars: SystemVarWiring::Custom(common::test_system_vars()),
         app_profile_dir: None,

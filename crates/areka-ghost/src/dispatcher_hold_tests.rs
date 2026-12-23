@@ -150,7 +150,7 @@ fn drop_held(talk_id: u64) -> DispatcherMsg {
 fn held_start_does_not_play() {
     let mut f = fixture(Admission::Hold);
     assert_eq!(f.feed(start(1)), [record("talk_start_held", 1, "gate")]);
-    assert_eq!(f.fx.state.current_talk_id(), None);
+    assert_eq!(f.fx.state.active, None);
     assert_eq!(f.started(), 0, "システム変数の写しは放すまで取らない");
     assert_eq!(f.kanade_done(), None);
 }
@@ -163,7 +163,7 @@ fn released_start_plays_and_its_end_reaches_gate() {
         f.feed(release(1)),
         [record("talk_held_released", 1, "release")]
     );
-    assert_eq!(f.fx.state.current_talk_id(), Some(TalkId(1)));
+    assert_eq!(f.fx.state.active, Some(TalkId(1)));
     assert_eq!(f.started(), 1);
     assert!(f.ended_rx.try_recv().is_err(), "再生中はまだ終わっていない");
 
@@ -223,12 +223,12 @@ fn new_start_supersedes_held_start() {
         f.feed(start(3)),
         [record("talk_held_superseded", 2, "new_start")]
     );
-    assert_eq!(f.fx.state.current_talk_id(), Some(TalkId(3)));
+    assert_eq!(f.fx.state.active, Some(TalkId(3)));
     assert_eq!(
         f.feed(release(2)),
         [record("talk_held_stale", 2, "release")]
     );
-    assert_eq!(f.fx.state.current_talk_id(), Some(TalkId(3)));
+    assert_eq!(f.fx.state.active, Some(TalkId(3)));
     assert_eq!(f.kanade_done(), None);
     f.finish_active();
 }
@@ -249,7 +249,7 @@ fn stale_release_and_drop_leave_held_start_untouched() {
     assert_eq!(f.kanade_done(), None);
 
     f.feed(release(5));
-    assert_eq!(f.fx.state.current_talk_id(), Some(TalkId(5)));
+    assert_eq!(f.fx.state.active, Some(TalkId(5)));
     f.finish_active();
 }
 
@@ -274,11 +274,11 @@ fn close_lets_go_of_held_start_with_record_only() {
 fn start_during_play_closes_current_talk_even_when_held() {
     let mut f = fixture(Admission::Pass);
     assert_eq!(f.feed(start(1)), []);
-    assert_eq!(f.fx.state.current_talk_id(), Some(TalkId(1)));
+    assert_eq!(f.fx.state.active, Some(TalkId(1)));
 
     f.answer(Admission::Hold);
     f.feed(start(2));
-    assert_eq!(f.fx.state.current_talk_id(), None);
+    assert_eq!(f.fx.state.active, None);
     assert_eq!(f.started(), 1);
 
     let late = f.own_done();
@@ -295,6 +295,7 @@ fn spawned_dispatcher_asks_the_given_gate() {
     let (gate, ended_rx) = fake_gate(Admission::Hold);
     let (tx, handle) = spawn_dispatcher_with_gate(
         kanade_tx,
+        Vec::new(),
         Vec::new(),
         test_system_vars(),
         None,

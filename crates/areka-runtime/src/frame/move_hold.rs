@@ -14,13 +14,15 @@
 //! 決まった（隠れたまま）と読む。
 //!
 //! 判定はゴースト・初回起動・特定のイベントを見ない。入力は窓の在庫・表示の拡大率・窓の組の帳簿と、
-//! トークの終わりの通し番号だけである。
+//! トークの終わりの通し番号と、終わったパラレルの流れの集まりだけである。
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{BTreeSet, HashSet, VecDeque};
+use std::sync::mpsc::Sender;
 
 use areka_emo_compose::ScaleRatio;
 use areka_emo_present::presenter::ShownOsuwariPoint;
 use areka_emo_present::{EmoPresenter, NeverShown};
+use areka_kanade::talk::{FlowId, ParallelId};
 use dola::TimePoint;
 use tracing::{debug, info};
 use wintf::ecs::world::TickWaker;
@@ -33,9 +35,9 @@ use areka_placement::sticky_group_ledger::{
 
 use super::super::move_cue::{MoveBase, MoveDirective};
 use super::super::target_map::shell_target;
-use super::PositionCue;
 use super::default_pos_query::ResetGate;
 use super::move_base_wait::BaseAt;
+use super::{PositionCue, RuntimeWiring};
 
 /// 移動の基準を窓の居場所へ解く口（呼び手が World と他の席の表示から組む）。
 pub(super) type BaseResolver<'a> = &'a dyn Fn(&MoveBase) -> BaseAt;
@@ -123,10 +125,24 @@ impl Groups<'_> {
 /// 預かった位置の指令と、届いたときのトークの終わりの通し番号。
 pub(super) struct HeldCue {
     pub(super) cue: PositionCue,
+    /// 指令が流れの印を持たない種類のときの、運んだパラレルの流れ（[`PositionCue::InFlow`] から取り出す）。
+    flow: Option<ParallelId>,
     talk_ends: u64,
     /// 並べ直しの `reset_window_pos_held` を残したか（待つ間に 1 度だけ残す）。
     held_logged: bool,
     query_wait_logged: bool,
+    /// 運んだ流れが区切りで止まり、この指令がその区切りを塞いでいるか（巡ごとに決め直す）。
+    carrier_stalled: bool,
+    /// 運んだ流れが、実行系を組み直す前に最後まで進んだか。流れの番号は組み直しで振り直されるので、後は番号で照らさない。
+    flow_done: bool,
+}
+
+impl HeldCue {
+    /// 運んだパラレルの流れ（組み直しの前に終わった流れは答えない）。印を持たない種類の分は、当てる時の判定には使わない（終わりを待つ指令ではない）。
+    fn parallel_flow(&self) -> Option<ParallelId> {
+        let flow = self.flow.or(self.cue.carrier().and_then(FlowId::parallel));
+        flow.filter(|_| !self.flow_done)
+    }
 }
 
 /// 外したスコープの窓を動かす・置き直す指令を預かりの列から捨て、捨てた件数を返す（ほかの指令の順は保つ）。
@@ -150,6 +166,54 @@ pub(super) fn forget_scope_cues(held: &mut VecDeque<HeldCue>, scope: u32) -> usi
         h.cue.discard_release("scope_forgotten");
     }
     dropped
+}
+
+impl RuntimeWiring {
+    /// 実行系だけを降ろした直後に呼び、止まったパラレルの流れが残した位置の指令を当てずに捨てる。
+    ///
+    /// 捨てるのは、流れの終わりをまだ読んでいない預かりと、線に残る流れの指令。ほかの指令は `line`（この結線の
+    /// 線）へ順のまま送り直す。もう走っている移動は終わりまで動かし、待つ流れの無い同期の移動の知らせだけを外す。
+    pub fn drop_stopped_flow_moves(&self, line: &Sender<PositionCue>) {
+        self.timed.borrow_mut().silence_stopped_flows();
+        let ended = self.move_ended_flows.take();
+        let (mut kept, gone): (VecDeque<HeldCue>, VecDeque<HeldCue>) = self
+            .move_held
+            .take()
+            .into_iter()
+            .partition(|h| h.parallel_flow().is_none_or(|id| ended.contains(&id)));
+        for h in &mut kept {
+            h.flow_done |= h.parallel_flow().is_some();
+        }
+        self.move_held.replace(kept);
+        let mut stopped: Vec<_> = gone.into_iter().map(|h| h.cue).collect();
+        for cue in self.move_rx.try_iter().collect::<Vec<_>>() {
+            if cue.carrier().and_then(FlowId::parallel).is_some() {
+                stopped.push(cue);
+            } else if !matches!(cue, PositionCue::ParallelEnded(_)) && line.send(cue).is_err() {
+                tracing::error!(
+                    event = "stopped_flow_moves_resend_failed",
+                    "位置の指令の線が切れていて、残す指令を送り直せない"
+                );
+            }
+        }
+        if stopped.is_empty() {
+            return;
+        }
+        info!(
+            event = "stopped_flow_moves_dropped",
+            dropped = stopped.len(),
+            "実行系を降ろしたので、止まった流れが残した位置の指令を当てずに捨てる"
+        );
+        for cue in stopped {
+            if let PositionCue::Move {
+                release: Some(token),
+                ..
+            } = cue
+            {
+                token.discard_stopped();
+            }
+        }
+    }
 }
 
 /// 指令が待つ作成待ちのスコープ（動かす窓・自分の席の基準の窓・スコープ宛ての指令の対象のうち最初の 1 つ）。
@@ -240,7 +304,8 @@ fn touched_scopes(
                 .collect(),
         ),
         // 並べ直しは全部の窓を動かす。
-        PositionCue::ResetWindowPos => None,
+        PositionCue::ResetWindowPos { .. } => None,
+        PositionCue::InFlow(..) | PositionCue::ParallelEnded(_) => Some(Vec::new()),
     }
 }
 
@@ -346,6 +411,51 @@ impl Blocked {
     }
 }
 
+/// 区切りを解く札を持つ移動の終わりの時刻（札の無い指令は `None`）。
+fn barrier_end(cue: &PositionCue) -> Option<TimePoint> {
+    match cue {
+        PositionCue::Move {
+            release: Some(_),
+            motion,
+            stamp,
+            ..
+        } => Some(stamp.fire_time + motion.duration),
+        _ => None,
+    }
+}
+
+/// `touched` の窓に関わる指令を塞ぐ預かり（ほかの預かりを介して塞ぐ物を含む）のうち、`stalled` の流れか、
+/// 塞がれた指令と同じトーク `own` が運んだ物に印を付ける。新しく付けたら真。
+fn mark_stalled_blockers(
+    held: &mut VecDeque<HeldCue>,
+    touched: &Option<Vec<u32>>,
+    stalled: &HashSet<ParallelId>,
+    own: Option<FlowId>,
+    groups: &Groups,
+    base_at: BaseResolver,
+) -> bool {
+    let mut chain = Blocked::default();
+    chain.add(touched.clone());
+    let mut marked = false;
+    for i in (0..held.len()).rev() {
+        let blocker = touched_scopes(&held[i].cue, groups, held, base_at);
+        if !chain.overlaps(&blocker) {
+            continue;
+        }
+        chain.add(blocker);
+        let h = &mut held[i];
+        let carrier = h.cue.carrier();
+        let waiting = |flow: FlowId| {
+            own == Some(flow) || flow.parallel().is_some_and(|id| stalled.contains(&id))
+        };
+        if !h.carrier_stalled && carrier.is_some_and(waiting) {
+            h.carrier_stalled = true;
+            marked = true;
+        }
+    }
+    marked
+}
+
 /// 前の巡から預かっている指令（先）と、この巡に届いた指令（後）を順に判定し、今当てる指令を順のまま
 /// 返す。当てない指令は `held` へ順のまま戻す（取りこぼさない）。
 ///
@@ -362,6 +472,13 @@ impl Blocked {
 /// 届いた指令が次のトークの終わりまで待つ。区切りを解く札を持つ指令は、フレームの時刻 `now` が合図の
 /// 終わりの時刻に着いたら終わったと読む。
 ///
+/// パラレルの流れが運んだ指令は、番号でなく、その流れの終わりの知らせ（`ParallelEnded`）で終わったと読む。
+/// 届いた知らせは判定の前に `ended_flows` へ移し、預かっている指令が指さない流れは巡の終わりに捨てる。
+/// ただし、終わりの時刻に着いた札つきの移動を塞ぐ預かりは、運んだ流れも区切りで待っているなら終わったと
+/// 読む。その流れは区切りが解けるまで面の指令を出せず、流れには利用者の中断も置き換えも無いので、終わりを
+/// 待つと互いに待ち続ける。主のトークの札つきの移動を塞ぐ、同じトークの預かりも同じに読む（主のトークの預かりが
+/// 流れの移動を塞ぐときは、主のトークの終わりを待つ）。
+///
 /// 並べ直し（`\![execute,resetwindowpos]`）は、それより前に預かった移動を当てずに捨てる。並べ直しは
 /// 全部の窓を既定の位置へ置くので、順のまま当てても移動の結果は残らない（結果は順のまま当てたのと同じ）。
 /// 捨てないと、最初の面を表示しない窓への移動が並べ直しを預からせ、それに続く全部の指令が預かられ
@@ -369,7 +486,8 @@ impl Blocked {
 #[allow(clippy::too_many_arguments)] // 判定の入力（列・届いた指令・2 つの番号・窓・表示・帳簿・基準）をそのまま受ける口
 pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
     held: &mut VecDeque<HeldCue>,
-    arrived: impl IntoIterator<Item = PositionCue>,
+    mut arrived: Vec<PositionCue>,
+    ended_flows: &mut HashSet<ParallelId>,
     arrived_talk_ends: u64,
     talk_ends: u64,
     now: Option<TimePoint>,
@@ -380,18 +498,40 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
     base_at: BaseResolver,
     gate: &mut ResetGate,
 ) -> Vec<PositionCue> {
+    arrived.retain(|cue| match cue {
+        PositionCue::ParallelEnded(id) => {
+            ended_flows.insert(*id);
+            false
+        }
+        _ => true,
+    });
     let mut queue: VecDeque<(HeldCue, bool)> = std::mem::take(held)
         .into_iter()
-        .map(|h| (h, false))
+        .map(|mut h| {
+            h.carrier_stalled = false;
+            (h, false)
+        })
         .chain(arrived.into_iter().map(|cue| {
+            let (flow, cue) = match cue {
+                PositionCue::InFlow(id, cue) => (Some(id), *cue),
+                cue => (None, cue),
+            };
             let h = HeldCue {
                 cue,
+                flow,
                 talk_ends: arrived_talk_ends,
                 held_logged: false,
                 query_wait_logged: false,
+                carrier_stalled: false,
+                flow_done: false,
             };
             (h, true)
         }))
+        .collect();
+    let stalled: HashSet<ParallelId> = queue
+        .iter()
+        .filter(|(h, _)| barrier_end(&h.cue).is_some_and(|end| now.is_some_and(|now| now >= end)))
+        .filter_map(|(h, _)| h.cue.carrier().and_then(FlowId::parallel))
         .collect();
     let mut groups = Groups {
         ledger,
@@ -401,23 +541,21 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
     let mut ready = Vec::new();
     while let Some((mut h, just_arrived)) = queue.pop_front() {
         // 区切りで待つトークは終わらないので、区切りを解く札を持つ指令は合図の終わりの時刻をトークの終わりと読む。
-        let talk_ended = match &h.cue {
-            PositionCue::Move {
-                release: Some(_),
-                motion,
-                stamp,
-                ..
-            } => {
-                let end = stamp.fire_time + motion.duration;
+        let barrier = barrier_end(&h.cue);
+        let talk_ended = match barrier {
+            Some(end) => {
                 let ended = now.is_some_and(|now| now >= end);
                 if !ended {
                     TickWaker::new().wake_at(end);
                 }
                 ended
             }
-            _ => talk_ends > h.talk_ends,
+            None => match h.cue.carrier().and_then(FlowId::parallel) {
+                Some(id) => h.flow_done || h.carrier_stalled || ended_flows.contains(&id),
+                None => h.carrier_stalled || talk_ends > h.talk_ends,
+            },
         };
-        if matches!(h.cue, PositionCue::ResetWindowPos)
+        if matches!(h.cue, PositionCue::ResetWindowPos { .. })
             && held
                 .iter()
                 .any(|c| matches!(c.cue, PositionCue::Move { .. }))
@@ -449,6 +587,18 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
             continue;
         }
         let touched = touched_scopes(&h.cue, &groups, held, base_at);
+        if barrier.is_some()
+            && talk_ended
+            && blocked.overlaps(&touched)
+            && mark_stalled_blockers(held, &touched, &stalled, h.cue.carrier(), &groups, base_at)
+        {
+            queue.push_front((h, just_arrived));
+            for earlier in std::mem::take(held).into_iter().rev() {
+                queue.push_front((earlier, false));
+            }
+            blocked = Blocked::default();
+            continue;
+        }
         let waits = match &h.cue {
             PositionCue::Move { directive: d, .. } => {
                 move_waits(d, windows, shown, talk_ended, base_at)
@@ -463,14 +613,14 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
             _ => None,
         };
         let reset_waiting = match &h.cue {
-            PositionCue::ResetWindowPos => pending_scopes(windows, shown, talk_ended),
+            PositionCue::ResetWindowPos { .. } => pending_scopes(windows, shown, talk_ended),
             _ => Vec::new(),
         };
         if blocked.overlaps(&touched) {
             if just_arrived {
                 debug!(
                     event = "move_hold_behind",
-                    cue = ?h.cue,
+                    cue = %behind_record(&h.cue),
                     "先に預かった指令と同じ窓に関わるので追い越さずに預かる"
                 );
             }
@@ -507,7 +657,7 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
                     "表示の決まっていない窓があるので並べ直しを預かる（窓のある全部のスコープの表示が決まった巡で当てる）"
                 );
             }
-        } else if matches!(h.cue, PositionCue::ResetWindowPos) && !gate.ready() {
+        } else if matches!(h.cue, PositionCue::ResetWindowPos { .. }) && !gate.ready() {
             if !h.query_wait_logged {
                 h.query_wait_logged = true;
                 debug!(
@@ -516,7 +666,7 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
                 );
             }
         } else {
-            if matches!(h.cue, PositionCue::ResetWindowPos) {
+            if matches!(h.cue, PositionCue::ResetWindowPos { .. }) {
                 for scope in window_scopes(windows) {
                     if let Settle::NeverShown(reason) = settle(scope, shown, talk_ended) {
                         info!(
@@ -554,9 +704,28 @@ pub(super) fn release_ready<S: ShownRatioSource + ?Sized>(
         blocked.add(touched);
         held.push_back(h);
     }
+    *ended_flows = held
+        .iter()
+        .filter_map(HeldCue::parallel_flow)
+        .filter(|id| ended_flows.contains(id))
+        .collect();
     ready
+}
+
+/// `move_hold_behind` に出す指令の綴り。主のトークの並べ直しは流れの欄を出さず、記録の綴りを保つ。
+fn behind_record(cue: &PositionCue) -> String {
+    match cue {
+        PositionCue::ResetWindowPos {
+            flow: None | Some(FlowId::Main(_)),
+        } => "ResetWindowPos".to_owned(),
+        _ => format!("{cue:?}"),
+    }
 }
 
 #[cfg(test)]
 #[path = "move_hold_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "move_hold_parallel_tests.rs"]
+mod parallel_tests;

@@ -283,7 +283,7 @@ fn a_move_to_a_hidden_window_before_a_reset_is_placed_and_holds_nothing() {
     let mut harness = steady_harness();
     let (tx, wiring) = wiring();
     tx.send(to_global(1, 10)).expect("送出は成功する");
-    tx.send(PositionCue::ResetWindowPos)
+    tx.send(PositionCue::ResetWindowPos { flow: None })
         .expect("送出は成功する");
     tx.send(to_global(0, 30)).expect("送出は成功する");
     let partner_hidden = SettledSource::new()

@@ -4,6 +4,7 @@ use std::sync::{Arc, Mutex};
 use super::*;
 use crate::consumer_ledger::test_support::actor_carrier_cue;
 use crate::frame::test_support::{capture_logs, count_level, tick_wake_lock};
+use areka_ghost::sink::ParallelId;
 use areka_sakura::contract::SCOPE_TAG_CARRIER;
 use wintf::ecs::world::tick_waker::testing;
 
@@ -26,6 +27,12 @@ fn talk(sink: &mut dyn BootCueSink, ghost: &str) {
     let mut meta = TalkMeta::default();
     meta.runner.name = ghost.to_owned();
     sink.begin_talk(TalkId(1), ScriptOrigin::GHOST, &meta);
+}
+
+fn flow(sink: &mut dyn BootCueSink, ghost: &str) {
+    let mut meta = TalkMeta::default();
+    meta.runner.name = ghost.to_owned();
+    sink.begin_flow(ParallelId::Script(TalkId(1)), ScriptOrigin::MCP_SEND, &meta);
 }
 
 fn cue(actor: &str) -> TalkCue {
@@ -133,6 +140,7 @@ struct Calls {
     choice_dropped: usize,
     origins: usize,
     talks: Vec<String>,
+    flows: Vec<(ParallelId, ScriptOrigin, String)>,
 }
 
 struct Recorder(Arc<Mutex<Calls>>);
@@ -180,6 +188,35 @@ impl BootCueSink for Recorder {
     fn begin_talk(&mut self, _talk_id: TalkId, _origin: ScriptOrigin, meta: &TalkMeta) {
         self.0.lock().unwrap().talks.push(meta.runner.name.clone());
     }
+    fn begin_flow(&mut self, flow: ParallelId, origin: ScriptOrigin, meta: &TalkMeta) {
+        let name = meta.runner.name.clone();
+        self.0.lock().unwrap().flows.push((flow, origin, name));
+    }
+}
+
+#[test]
+fn the_gate_hands_the_start_of_a_flow_to_the_wrapped_sink() {
+    let calls = Arc::new(Mutex::new(Calls::default()));
+    let mut gate = ScopeGate::new(Recorder(Arc::clone(&calls))).clone_box();
+    flow(gate.as_mut(), "emo2");
+    let calls = calls.lock().unwrap();
+    assert_eq!(
+        calls.flows,
+        vec![(
+            ParallelId::Script(TalkId(1)),
+            ScriptOrigin::MCP_SEND,
+            "emo2".to_owned()
+        )]
+    );
+    assert!(calls.talks.is_empty());
+}
+
+#[test]
+fn a_flow_start_gives_the_scope_sink_the_runner_name() {
+    let (mut sink, _rx) = named_sink();
+    flow(sink.as_mut(), "emo2");
+    let logs = capture_logs(|| sink.emit(cue(OVER)));
+    assert!(logs.iter().any(|l| l.contains("emo2")), "{logs:?}");
 }
 
 #[test]

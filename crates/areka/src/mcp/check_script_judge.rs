@@ -2,21 +2,24 @@
 //!
 //! 窓も World も要らない純粋な関数だけを置く。判定は自分で持たず、再生が実際に使う関数
 //! （`parse_noted` の印・strict の判定 `StrictJudges`・`choice_timeout_of`・strict と同じ見分けの点
-//! （`strict::read_note_point`・`command_point`）・`surface_missing`・`balloon_missing`（`areka_seriko`）・
-//! `pair_anchors`）の答えを strict の点にし、点から診断の種類と文言を引くだけにする。
+//! （`strict::read_note_point`・`command_point`・`parallel_fault_point`）・`surface_missing`・
+//! `balloon_missing`（`areka_seriko`）・`pair_anchors`・パラレルの読み分け `read_all`）の答えを
+//! strict の点にし、点から診断の種類と文言を引くだけにする。
 
 use std::ops::Range;
 
+use areka_kanade::talk::is_parallel_script;
 use areka_mcp::tools::check_script::{Diagnostic, Kind};
 use areka_parsers::sakura::{Instruction, Read};
 use areka_sakura::compile::choice_timeout_of;
 use areka_sakura::strict::{self, CharCursor, DetectionPoint, StrictJudges};
-use areka_sakura::{AnchorIssue, pair_anchors};
+use areka_sakura::{AnchorIssue, ParallelRead, pair_anchors, read_all};
 use areka_seriko::{SkinLookup, balloon_missing, surface_missing};
 
 /// 命令を台本の順に 1 つずつ見て診断の列を作る。`facts` が None＝窓の無いゴースト（surface とバルーンを診ない）。
 /// `\e`・`\-` で打ち切らない（再生はされないが、書いてある誤りは知らせる）。アンカーの対応の崩れだけは、
 /// 再生と同じ判定（`pair_anchors`）がそこで数えるのをやめるので、後ろの開き／閉じには出ない。
+/// パラレルの流れで読み捨てる命令は、読み捨ての 1 件だけにする（続いた字は 1 続きで 1 件）。
 pub(crate) fn diagnose(
     script: &str,
     reads: &[Read],
@@ -29,16 +32,41 @@ pub(crate) fn diagnose(
     };
     // スコープは `compile` と同じく `SpeakerScope` だけが替える（`\0`・`\1`・`\h`・`\u`・`\p[n]` はどれもこれになる）。
     let mut scope: u32 = 0;
+    // 区間を開いた時の主のトークのスコープ。閉じる印で戻す。
+    let mut main_scope = scope;
+    let parallel = read_all(
+        reads.iter().map(|r| &r.instruction),
+        is_parallel_script(script),
+    );
     // 切替の `\!` を見た後は、どの絵・バルーンになるか字面で決まらないので診ない。
     let mut shell_switched = false;
     let mut balloon_switched = false;
     // アンカーの対応の崩れ。命令の添字の昇順で来るので、前から順に取り出す。
-    let mut anchor_findings = pair_anchors(reads.iter().map(|r| &r.instruction))
-        .into_iter()
-        .peekable();
+    let effective = reads.iter().zip(&parallel).map(|(r, p)| match p {
+        // 読み捨てる命令は対応に関わらないので、関わらない命令に見せる。
+        ParallelRead::Discard(_) => &Instruction::Clear,
+        _ => &r.instruction,
+    });
+    let mut anchor_findings = pair_anchors(effective).into_iter().peekable();
 
-    for (index, read) in reads.iter().enumerate() {
+    for (index, (read, parallel)) in reads.iter().zip(&parallel).enumerate() {
         let span = read.span.clone();
+        match *parallel {
+            ParallelRead::Main | ParallelRead::Apply => {}
+            ParallelRead::Head => continue,
+            ParallelRead::Open => {
+                main_scope = scope;
+                continue;
+            }
+            ParallelRead::Close => {
+                scope = main_scope;
+                continue;
+            }
+            ParallelRead::Discard(fault) => {
+                out.push_point(strict::parallel_fault_point(fault), &span);
+                continue;
+            }
+        }
         for note in &read.notes {
             out.push_point(strict::read_note_point(note), &span);
         }
@@ -153,3 +181,7 @@ fn kind_of(point: DetectionPoint) -> Kind {
 #[cfg(test)]
 #[path = "check_script_judge_tests.rs"]
 pub(in crate::mcp) mod tests;
+
+#[cfg(test)]
+#[path = "check_script_parallel_tests.rs"]
+mod parallel_tests;

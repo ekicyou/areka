@@ -69,8 +69,8 @@ pub enum ShioriWiring {
 
 /// per-talk に呼ばれ、システム変数の凍結スナップショットを返す供給シーム。
 ///
-/// dispatcher が talk 起動ごとに一度だけ呼び、返ったスナップショットを per-talk の
-/// `spawn_talk` へ渡す（talk ごとに凍結する）。本番既定は sylphya 読み口由来
+/// dispatcher が talk 起動ごとに一度だけ呼び、返ったスナップショットを再生へ
+/// 渡す（talk ごとに凍結する）。本番既定は sylphya 読み口由来
 /// （[`SystemVarWiring::FromSylphya`]）。テスト・特殊用途は [`SystemVarWiring::Custom`] で
 /// このクロージャを直接注入する。
 pub type SystemVarSource = Box<dyn Fn(&str) -> SystemVarSnapshot + Send>;
@@ -108,8 +108,10 @@ pub struct GhostBootOptions {
     /// SHIORI 結線方式。
     pub shiori: ShioriWiring,
     /// 構築時に注入する sink 列。登録順が broadcast 順。dispatcher が talk 起動ごとに各要素を
-    /// `clone_box` して per-talk の `spawn_talk` へ渡す。診断の既定は `vec![LogSink, DiscardSink]` 相当。
+    /// `clone_box` して再生へ渡す。診断の既定は `vec![LogSink, DiscardSink]` 相当。
     pub sinks: Vec<Box<dyn BootCueSink>>,
+    /// パラレルの流れに複製する受け手の並び（登録の順に配る）。
+    pub parallel_sinks: Vec<Box<dyn BootCueSink>>,
     /// システム変数 provider の結線方式。本番は [`SystemVarWiring::FromSylphya`]、
     /// テストは [`SystemVarWiring::Custom`]。
     pub system_vars: SystemVarWiring,
@@ -718,7 +720,7 @@ pub(crate) fn boot_wired(
         env!("CARGO_PKG_VERSION"),
     );
 
-    // kanade → talk 再生系は [`TalkCommand`] の単一チャンネル。起動・選択解決・選択解除の 3 形が
+    // kanade → talk 再生系は [`TalkCommand`] の単一チャンネル。起動・パラレルの 1 本の起動・選択解決・選択解除が
     // 同じチャンネル・単一 relay・dispatcher の単一 inbox を流れるので、FIFO 順が保たれる。
     let (start_tx, start_rx) = mpsc::channel::<areka_kanade::TalkCommand>();
     let (down_tx, down_rx) = mpsc::channel::<KanadeMsg>();
@@ -803,8 +805,14 @@ pub(crate) fn boot_wired(
     )));
     sinks.push(Box::new(ScriptRaiseCueSink::new(kanade_tx.clone())));
     sinks.push(Box::new(ScriptPropSetCueSink::new(prop_writes)));
-    let (dispatcher_tx, dispatcher_handle) =
-        spawn_dispatcher_with_gate(kanade_tx.clone(), sinks, system_var_source, strict, gate);
+    let (dispatcher_tx, dispatcher_handle) = spawn_dispatcher_with_gate(
+        kanade_tx.clone(),
+        sinks,
+        options.parallel_sinks,
+        system_var_source,
+        strict,
+        gate,
+    );
 
     let start_relay_handle = spawn_relay::<areka_kanade::TalkCommand, DispatcherMsg>(
         "start-relay",
@@ -881,6 +889,10 @@ mod shell_tests;
 #[cfg(test)]
 #[path = "runtime_layer_root_tests.rs"]
 mod layer_root_tests;
+
+#[cfg(test)]
+#[path = "runtime_parallel_tests.rs"]
+mod parallel_tests;
 
 #[cfg(test)]
 #[path = "runtime_names_tests.rs"]

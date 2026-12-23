@@ -1,4 +1,4 @@
-//! 前のトークから引き継いだ選択肢の待ちと、待ちを次へ残す頼みの檻。
+//! 前のトークから引き継いだ選択肢の待ちと、待ちを次へ残す口の檻。
 //!
 //! 駆動の状態機械をテストのスレッドの上で直に回し、時刻は全部注入する。
 
@@ -8,7 +8,7 @@ use super::*;
 use crate::contract::{ActorKey, ChoiceCarry, CueCommand, PendingChoice, TalkCue, TimeDelta};
 use dola::time::testing::at_ms;
 use log_capture_kit::count_levels;
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::Receiver;
 use std::sync::{Arc, Mutex};
 
 const DIRECTIVE: TimeDelta = TimeDelta::from_ticks(1_234_567);
@@ -47,7 +47,7 @@ impl Drop for LogSink {
 }
 
 struct Rig {
-    driver: TalkDriver<TalkNotice>,
+    driver: SoleTalk<TalkNotice>,
     rx: Receiver<TalkNotice>,
     log: Log,
 }
@@ -86,13 +86,11 @@ impl Rig {
     }
 
     fn keep(&mut self) -> Vec<PendingChoice> {
-        let (reply, choices) = mpsc::channel();
-        assert!(
-            self.driver
-                .handle(SakuraMsg::KeepChoiceWait { reply })
-                .is_continue()
-        );
-        choices.try_recv().expect("残っている選択肢が返る")
+        self.driver.playback.keep_choices().unwrap_or_default()
+    }
+
+    fn main(&mut self) -> &mut TalkDriver<TalkNotice> {
+        self.driver.playback.main_driver()
     }
 
     fn notices(&self) -> Vec<TalkNotice> {
@@ -270,7 +268,7 @@ fn early_pick_without_carry_is_still_ignored() {
     assert_eq!(waiting(rig.notices()).0, ["own"]);
 }
 
-/// 待ちを残す頼みには、開始の前は空、最初の刻みの前は引き継いだ列、再生の始まった後は今残っている列を
+/// 待ちを残す口は、開始の前は空、最初の刻みの前は引き継いだ列、再生の始まった後は今残っている列を
 /// 返す。受け口へは、始まっていれば 1 回知らせる。待ちの状態は変えない。
 #[test]
 fn keep_request_is_answered_in_every_phase() {
@@ -299,7 +297,7 @@ fn keep_request_is_answered_in_every_phase() {
     }
 }
 
-/// 頼みに続く打ち切りでは、待ちを残す知らせが、受け口が落ちるより先に着く。
+/// 待ちを残した後の打ち切りでは、待ちを残す知らせが、受け口が落ちるより先に着く。
 /// 引き継ぎの無い、ふつうの選択待ちのトークでも答える。
 #[test]
 fn kept_reaches_the_sink_before_the_talk_ends() {
@@ -324,4 +322,45 @@ fn strict_findings_are_recorded_when_an_early_pick_ends_the_talk() {
     });
     let points: Vec<String> = records(&events).into_iter().map(|(p, _)| p).collect();
     assert_eq!(points, ["CommandUnhandled", "ReadUnknownTag"]);
+}
+
+/// 始める手は何も配らず、進める手は 1 件ずつ配り、完了は後始末をするまで知らせない。
+/// 覚えた選択で区切りを解いた後始末は、続きを自分で進めず呼び手へ戻す。
+#[test]
+fn settling_an_early_pick_leaves_the_rest_to_the_caller() {
+    let mut rig = Rig::started(r"\CXX", Some(&["a"]), false);
+    assert!(rig.pick("a").is_continue());
+    assert_eq!(rig.main().next_due(), None);
+
+    assert!(rig.main().begin(at_ms(0)).is_continue());
+    assert_eq!(rig.main().next_due(), Some(at_ms(0)));
+    assert_eq!(rig.log(), [""; 0]);
+
+    let late = at_ms(LATE);
+    while rig.main().step(late) == StepOutcome::Delivered {}
+    assert_eq!(rig.log(), ["XX"]);
+    assert_eq!(rig.main().next_due(), None);
+
+    assert!(rig.main().settle().is_continue());
+    assert!(rig.main().next_due().is_some_and(|due| due <= late));
+    assert_eq!(rig.notices(), []);
+
+    assert_eq!(rig.main().step(late), StepOutcome::Completed);
+    assert_eq!(rig.notices(), []);
+    assert_eq!(rig.log(), ["XX"]);
+
+    assert!(rig.main().settle().is_break());
+    assert_eq!(rig.notices(), [done(TalkEndReason::Ended)]);
+    assert_eq!(rig.log(), ["XX", "ended"]);
+    assert_eq!(rig.main().next_due(), None);
+}
+
+/// 待ちを残す関数は、最初の刻みの前は引き継いだ列、始まった後は今残っている列を返す。
+#[test]
+fn keep_choices_returns_the_remaining_choices() {
+    let mut rig = Rig::started(r"\C\q[own,own]XX", Some(&["a"]), false);
+    assert_eq!(rig.main().keep_choices(), [choice("a")]);
+    assert!(rig.tick(0).is_continue());
+    assert_eq!(rig.main().keep_choices(), [choice("a"), choice("own")]);
+    assert_eq!(rig.log(), ["kept", "XX", "kept"]);
 }

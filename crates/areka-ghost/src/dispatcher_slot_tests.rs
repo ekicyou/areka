@@ -1,4 +1,4 @@
-use super::choice_tests::{close_and_join, occupy, release, spawn_probe_talk, state_fixture};
+use super::choice_tests::{close_and_join, state_fixture};
 use super::*;
 use crate::test_support::{RecordingSink, test_system_vars};
 use areka_sakura::contract::{CueCommand, TalkCue, TalkEndReason};
@@ -85,7 +85,7 @@ fn choice_waiting_converts_to_dispatcher_msg_without_loss() {
     }
 }
 
-/// `Start(A)` 稼働中に `Start(B)` を送ると、A は Close して join してから B が spawn される。
+/// `Start(A)` 稼働中に `Start(B)` を送ると、A は閉じてから B が始まる。
 /// A の完了通知（`Interrupted`）は B へ差し替わった後に届く stale 通知で、kanade へは転送されない。
 #[test]
 fn start_then_start_replaces_active_talk_and_discards_stale_done_from_replaced_talk() {
@@ -207,11 +207,9 @@ fn explicit_stale_done_after_replacement_is_discarded_without_disturbing_current
     close_and_join(&tx, handle);
 }
 
-/// 稼働中の talk がある状態で `Close` を送ると、dispatcher は active talk へ `SakuraMsg::Close` を
-/// 送って join してから自身も停止する。`close_active_if_any` は `Break` より前に talk actor の join を
-/// 終えるので、dispatcher の join が有界時間内に成功すれば、内側の talk actor が先に正常終了している。
+/// 稼働中の talk がある状態で `Close` を送ると、dispatcher は再生を閉じてから、有界の時間で停止する。
 #[test]
-fn close_while_active_closes_and_joins_active_talk_before_stopping_dispatcher() {
+fn close_while_active_closes_active_talk_before_stopping_dispatcher() {
     let (kanade_tx, _kanade_rx) = mpsc::channel::<KanadeMsg>();
     let surface = RecordingSink::new();
     let text = RecordingSink::new();
@@ -238,7 +236,7 @@ fn close_while_active_closes_and_joins_active_talk_before_stopping_dispatcher() 
 const THREE_TEXTS: &str = r"\s[5]FIRST\_w[200]SECOND\_w[300]THIRD\e";
 
 /// `THREE_TEXTS` を起動して刻み `ticks` を送り、dispatcher を閉じて join してから届いた Text を順に返す。
-/// Close は talk を join してから dispatcher を止めるので、join の後は刻みの発火が出揃っており、
+/// 刻みの合図は dispatcher がその刻みを捌く間に出るので、join の後は刻みの発火が出揃っており、
 /// 「まだ出ない」を `try_recv` の競りに頼らず見られる。
 fn texts_after_ticks(ticks: &[i64]) -> Vec<String> {
     let (kanade_tx, _kanade_rx) = mpsc::channel::<KanadeMsg>();
@@ -282,7 +280,7 @@ fn tick_relay_releases_only_the_cues_due_at_each_elapsed_time() {
     );
 }
 
-/// dispatcher は `Tick{now}` を変えずに active talk へ中継し、talk は最初の刻みを台本の起点に押す。
+/// dispatcher は `Tick{now}` を変えずに再生へ渡し、talk は最初の刻みを台本の起点に押す。
 /// 合図は「起点＋台本の時刻」の絶対の発火時刻で届き、届く刻みと順は相対の刻みの時と同じ。
 #[test]
 fn tick_relay_forwards_absolute_now_and_first_tick_becomes_origin() {
@@ -350,35 +348,59 @@ fn tick_relay_forwards_absolute_now_and_first_tick_becomes_origin() {
     close_and_join(&tx, handle);
 }
 
-/// 中継する時刻は受けた刻みだけで決まり、talk ごとの値（その talk の最初の刻み）に依らない。
-/// slot を別の talk に差し替えた後の最初の刻みも、0 に直さずに運ぶ時刻のまま中継される。
+/// 再生へ渡す時刻は受けた刻みだけで決まり、talk ごとの値（その talk の最初の刻み）に依らない。
+/// slot を別の talk に差し替えた後の最初の刻みも、0 に直さずに運ぶ時刻のまま渡る。
 #[test]
 fn tick_relay_does_not_depend_on_per_talk_first_tick() {
+    const SCRIPT: &str = r"\s[1]\_w[50]\s[2]\_w[9000]\e";
     let mut fx = state_fixture();
-    let relayed = |rx: &mpsc::Receiver<SakuraMsg>| match rx.recv_timeout(Duration::from_secs(5)) {
-        Ok(SakuraMsg::Tick(t)) => t,
-        _ => panic!("talk へ SakuraMsg::Tick が中継されるべき"),
+    let sink = RecordingSink::new();
+    let records = sink.records();
+    fx.state.sinks = vec![Box::new(sink)];
+    let surfaces = || -> Vec<TimePoint> {
+        std::mem::take(&mut *records.lock().expect("records mutex poisoned"))
+            .into_iter()
+            .filter(|cue| matches!(cue.command, CueCommand::Emote { .. }))
+            .map(|cue| cue.fire_time)
+            .collect()
     };
 
-    let (first, first_rx) = spawn_probe_talk();
-    occupy(&mut fx.state, TalkId(41), first);
+    fx.start(TalkId(41), SCRIPT);
     fx.feed(DispatcherMsg::Tick { now: at_ms(3_000) });
+    assert_eq!(surfaces(), [at_ms(3_000)]);
     fx.feed(DispatcherMsg::Tick { now: at_ms(3_050) });
-    assert_eq!(
-        (relayed(&first_rx), relayed(&first_rx)),
-        (at_ms(3_000), at_ms(3_050))
-    );
-    release(&mut fx.state);
+    assert_eq!(surfaces(), [at_ms(3_050)]);
 
-    let (second, second_rx) = spawn_probe_talk();
-    occupy(&mut fx.state, TalkId(42), second);
+    fx.start(TalkId(42), SCRIPT);
     fx.feed(DispatcherMsg::Tick { now: at_ms(3_100) });
     assert_eq!(
-        relayed(&second_rx),
-        at_ms(3_100),
+        surfaces(),
+        [at_ms(3_100)],
         "次の talk の最初の刻みも運ぶ時刻のまま"
     );
-    release(&mut fx.state);
+}
+
+/// 話しているトークが居ない間の刻みも再生へ渡る。その後に着いた解きは、いちばん後の刻みまで続きを進める。
+#[test]
+fn ticks_reach_playback_while_the_slot_is_empty() {
+    let mut fx = state_fixture();
+    let sink = RecordingSink::new();
+    let records = sink.records();
+    fx.state.sinks = vec![Box::new(sink)];
+    fx.feed(DispatcherMsg::Tick { now: at_ms(5_000) });
+    fx.start(TalkId(71), r"\![move,--X=1,--event=OnDone]A\e");
+    fx.feed(DispatcherMsg::Tick { now: at_ms(1_000) });
+    fx.feed(DispatcherMsg::ReleaseWait {
+        flow: FlowId::Main(TalkId(71)),
+        at: at_ms(4_000),
+    });
+    let text = records
+        .lock()
+        .expect("records mutex poisoned")
+        .iter()
+        .find(|cue| matches!(cue.command, CueCommand::Text(_)))
+        .map(|cue| cue.fire_time);
+    assert_eq!(text, Some(at_ms(4_000)));
 }
 
 /// talk が自然完了すると `KanadeMsg::TalkDone` が正しい `talk_id`/`reason` で kanade へ届き、
@@ -466,63 +488,6 @@ fn natural_completion_forwards_talkdone_and_clears_slot_for_next_start() {
     );
 
     close_and_join(&tx, handle);
-}
-
-/// 終わった talk の `Done` を捌き終えた時には、その talk のスレッドが持ち主の表へ戻っている。
-/// 直後に起こす talk は同じスレッドに乗り、スレッドは増えない。
-///
-/// スタンドインは `Close` が来ない限り、試験が放すまで body を終えない（終わりを知らせてから
-/// スレッドを返すまでの間に次の `Start` が着く並びを、待ち時間なしで作る）。
-#[test]
-fn done_returns_talk_thread_to_carriers_before_next_start() {
-    let mut fx = state_fixture();
-    let (thread_tx, thread_rx) = mpsc::channel::<std::thread::ThreadId>();
-    let (linger_tx, linger_rx) = mpsc::channel::<()>();
-
-    let ended_thread = thread_tx.clone();
-    let (inbox, actor) = areka_actor::spawn_actor_reused::<SakuraMsg, _>(
-        &fx.state.talk_carriers,
-        "talk-ended",
-        move |rx| {
-            let _ = ended_thread.send(std::thread::current().id());
-            if !matches!(rx.recv(), Ok(SakuraMsg::Close)) {
-                let _ = linger_rx.recv();
-            }
-        },
-    );
-    let talk_id = TalkId(51);
-    occupy(&mut fx.state, talk_id, TalkHandle { inbox, actor });
-
-    fx.feed(DispatcherMsg::Done(TalkDone {
-        talk_id,
-        reason: TalkEndReason::Ended,
-        quit_reserved: false,
-    }));
-
-    let (_next_inbox, next) = areka_actor::spawn_actor_reused::<SakuraMsg, _>(
-        &fx.state.talk_carriers,
-        "talk-next",
-        move |_rx| {
-            let _ = thread_tx.send(std::thread::current().id());
-        },
-    );
-    next.join().expect("次の talk の body は正常に終わる");
-    drop(linger_tx);
-
-    let threads = || {
-        thread_rx
-            .recv_timeout(Duration::from_secs(5))
-            .expect("talk の body は自分のスレッドを知らせる")
-    };
-    assert_eq!(
-        threads(),
-        threads(),
-        "Done の直後に起こした talk は、終わった talk と同じスレッドに乗る"
-    );
-    assert!(matches!(
-        fx.kanade_rx.try_recv(),
-        Ok(KanadeMsg::TalkDone(done)) if done.talk_id == talk_id
-    ));
 }
 
 /// `system_vars` provider が talk 起動ごとに一度呼ばれ、その時点で凍結されたスナップショットが
