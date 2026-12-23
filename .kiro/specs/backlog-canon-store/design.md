@@ -43,7 +43,7 @@
 - `areka-sakura` は `areka-parsers` の読み方を呼ぶ。置き場を知らない。
 - `areka-ghost` の新しい 2 ファイルは `areka-parsers`・`areka-sakura`・`tracing`・標準ライブラリだけを使う。窓、World、kanade には触れない。
 - `areka-session` は `areka-ghost` の置き場と受け口、`areka-runtime` の `ScopeGate` を使う。
-- 新しい外部クレートは足さない。
+- 新しい外部クレートは足さない。テスト用に、ワークスペース内の `alloc-count-kit` を `areka-ghost` へ足す。
 - `crates/areka-runtime/src/lib.rs` と `crates/areka-ghost/src/runtime.rs` は変えない。
 
 依存の向き: `areka-parsers` → `areka-sakura` → `areka-ghost` → `areka-runtime` → `areka-session` → `areka`。左の層だけを使う。
@@ -124,9 +124,10 @@ graph TB
 | ファイル | 今 → 見込み | 変えること |
 |---|---|---|
 | `crates/areka-parsers/src/sakura/mod.rs` | 55 → 62 | `voice_tag` の宣言と `pub use` |
-| `crates/areka-parsers/src/sakura/decode.rs` | 494 → 520 | `decode_bare` と `decode_tag` に `"__v"` の腕、共通の `decode_voice` |
+| `crates/areka-parsers/src/sakura/decode.rs` | 494 → 520 | `decode_bare` と `decode_tag` に `"__v"` の腕、共通の `decode_voice`。正典の URL の行（`// ukadoc:`）は `decode_tag` の腕だけに付ける |
 | `crates/areka-sakura/src/compile.rs` | 667 → 705 | `\__v` の数え、警告、合図を空にする条件 |
-| `crates/areka-ghost/src/lib.rs` | 85 → 91 | モジュールの宣言と説明 |
+| `crates/areka-ghost/src/lib.rs` | 85 → 95 | モジュールの宣言と説明。確保量を数えるための `#[cfg(test)]` の `#[global_allocator]`（`areka-seriko` などと同じ形） |
+| `crates/areka-ghost/Cargo.toml` | — | テスト用の依存に `alloc-count-kit`（ワークスペース内）を足す |
 | `crates/areka-runtime/src/consumer_ledger.rs` | 462 → 475 | `CommandConsumer::BacklogSink` と行 `(VOICE_TAG_CARRIER, None, BacklogSink)` |
 | `crates/areka-session/src/lib.rs` | 181 → 184 | `backlog_boot` の宣言 |
 | `crates/areka-session/src/runtime_boot.rs` | 238 → 246 | `boot_runtime` が受け口を末尾に足す。`runtime_sinks` は変えない |
@@ -134,7 +135,7 @@ graph TB
 | `crates/areka-session/src/ghost_session_handle.rs` | 299 → 309 | 読む口 `GhostSession::backlog`、`for_test` の欄 |
 | `crates/areka-session/src/ghost_session_runtime.rs` | 218 → 222 | `rebuild_runtime_in_place` が同じ置き場を預ける |
 | `doc/ukadoc-coverage/ledger/sakura-script.toml` | — | `\__v` の行（実装を始める時に登記） |
-| `doc/COMPAT_ARCHITECTURE.md` §8 | — | 角括弧なし `\_` タグの行から `\__v` を外し、持ち主を書く |
+| `doc/COMPAT_ARCHITECTURE.md` §8 | — | 角括弧なし `\_` タグの行から `\__v` を外し、持ち主を書く。バックログの行を足す（「実装の順番」の 6） |
 
 `doc/ukadoc-coverage/report/` は生成物なので、手で直さず作り直す。
 
@@ -145,6 +146,8 @@ graph TB
 | `crates/areka-parsers/src/sakura/parse_bare_tag_tests.rs` | `:32` の表から `__v` を外して 9 綴りにする。`:93-94` と `:134-141` の期待を `GenericCommand` にする |
 | `crates/areka-runtime/src/consumer_ledger_test_support.rs`（192） | 見本 `(VOICE_TAG_CARRIER, None, ["disable"])` を足す |
 | `crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`（284） | `runtime_sink_of` の「外の担当」の腕に `BacklogSink` を足す。13 の受け口の数は変わらない |
+| `crates/areka-runtime/src/script_restriction_tests.rs` | `probe_for` の網羅の `match` の `panic!` の腕に `BacklogSink` を足す（足さないとテストの組み立てが止まる） |
+| `crates/log-capture-kit/tests/alloc_count_guard_test.rs` | `KNOWN_DEV_DEPENDENTS` に `areka-ghost` を足す |
 | `crates/areka/src/mcp/check_script_judge_tests.rs` | `\__v` の正しい形と読めない形の例を足す |
 
 `crates/areka-session/src/runtime_boot_tests.rs` の「受け口は 17」は**変わらない**。バックログの受け口は `runtime_sinks` の外で足すためである。`boot_runtime` を直に呼ぶテスト（`runtime_boot_tests.rs`・`readme_script_e2e_tests.rs`・`script_security_e2e_tests.rs`）は、置き場を預けないので警告 `backlog_not_offered` が 1 行出る。この 3 ファイルに、起動の警告の数を固定する行は見つからなかった。
@@ -314,7 +317,7 @@ pub fn read_voice_tag<S: AsRef<str>>(args: &[S]) -> VoiceTag<'_>;
 
 #### ScriptCompile
 
-- `GenericCommand` の腕で、名前が `VOICE_TAG_CARRIER` なら `voice_marks` を 1 増やす。`read_voice_tag` が `Unreadable` なら、警告 `voice_tag_unreadable` を 1 行出す（綴りは先頭 64 字まで）。
+- `GenericCommand` の腕で、名前が `VOICE_TAG_CARRIER` なら、合図の `actor` を今のスコープでなく**いつも 0** にして出し、`voice_marks` を 1 増やす。区間はスコープに依らない（要件 3.6）。今のスコープを書くと、上限を越えるスコープで書かれた `\__v` を `ScopeGate` が捨て、`\p[3000000000]\__v[disable]\p[0]秘密` の字が貯まってしまう。`read_voice_tag` が `Unreadable` なら、警告 `voice_tag_unreadable` を 1 行出す（綴りは先頭 64 字まで）。
 - **警告を出すのはここだけ**である。組み立ては台本 1 本につき 1 回なので、書かれた読めない `\__v` 1 つにつき 1 行になる。受け口は `Unreadable` を閉じとして扱い、何も記録しない。`\__v[bad]` だけの台本は合図が空になって受け口へ届かないので、受け口で出すと記録が漏れる。
 - 組み立ての時に出すので、着く前に止まった台本でも警告が出る。`choice_timeout_unreadable` と同じ扱いである。
 - strict の台本では、これとは別に strict の記録（`ReadDefaulted`）が 1 行出る。これも `choice_timeout_unreadable` と同じである。
@@ -418,7 +421,7 @@ pub(crate) struct OpenLine {
 
 ##### 捨て方
 
-1. 足す前に、行に残っている余裕（`MAX_BYTES` − 行の字 − 行のサーフェス）を求める。入らない分は文字の境で切り、切った後の終わりの改行も落とす。切ったら `clipped` を立て、その行には以後何も足さない。最初に切った 1 回だけ `Clipped` を返す。
+1. 足す前に、行に残っている余裕（`MAX_BYTES` − 行の字 − 行のサーフェス）を求める。入らない分は文字の境で切り、切った後の終わりの改行も落とす。切ったら `clipped` を立て、その行には以後何も足さない。最初に切った 1 回だけ `Clipped` を返す。新しい行を作る時に、残る部分に空白でない字が無ければ、行を作らずに `Clipped` を返す（警告は出る）。
 2. 足した後、行の数か合計のバイト数が上限を超えている間、最も古い行を捨てる。行の無くなった項目は一緒に無くす。
 3. 今の行は最も新しく、1 行で上限を超えないので、捨てられない。
 
@@ -462,7 +465,7 @@ pub(crate) struct OpenLine {
 | Intent | 合図を順に読み、区間の決まりに通して置き場へ足す |
 | Requirements | 1.1, 1.4〜1.6, 3.1〜3.8, 4.1〜4.5, 7.2 |
 
-`Clone` を持たず、`BootCueSink` を自分で実装する。`clone_box` は置き場だけを写し、ほかの状態を空に戻す。`begin_talk` は記録に載せるゴーストの名前を受け取る。
+作り口は `pub fn new(store: BacklogStore) -> Self`。`Clone` を持たず、`BootCueSink` を自分で実装する。`clone_box` は置き場だけを写し、ほかの状態を空に戻す。`begin_talk` は記録に載せるゴーストの名前を受け取る。
 
 | 合図 | 区間の外 | `disable` | `alternate` |
 |---|---|---|---|
@@ -592,7 +595,7 @@ pub(crate) fn sink_for(store: &BacklogStore) -> Box<dyn BootCueSink>;
 | 受け入れ条件 | テスト | 確かめること |
 |---|---|---|
 | 3.3・3.9・7.4 | `voice_tag_tests.rs` | 引数の表の全部の行。読めない形だけに `ArgumentDefaulted` が付く |
-| 3.9・3.10・7.1 | `compile_voice_tests.rs` | 「`\__v` だけの台本」の表。`\__q` を置いた台本と合図の列、終わりの理由、表示の終わりが一致する。strict の控えの順番。警告は 1 つにつき 1 行 |
+| 3.9・3.10・7.1 | `compile_voice_tests.rs` | 「`\__v` だけの台本」の表。`\__q` を置いた台本と合図の列、終わりの理由、表示の終わりが一致する。strict の控えの順番。警告は 1 つにつき 1 行。どのスコープで書いても `\__v` の合図の `actor` は 0 |
 | 1.1・1.3・1.4・1.6・2.1〜2.9・3.1〜3.8・4.1・4.5 | `backlog_sink_tests.rs` | 「台本 → 項目の表」を `parse` → `compile` → 受け口の複製で流す |
 | 1.5 | `backlog_talk_tests.rs` | 選択肢を選んだ後も項目が増えない |
 | 4.2・4.3・4.5 | `backlog_talk_tests.rs` | dispatcher に本物の受け口を付け、2 つ目のまとまりの前で次の台本に置き換える。1 つ目のまとまりだけが丸ごと残り、次の台本は別の項目になる。最初の刻みの前の置き換えは項目なし |
@@ -600,7 +603,7 @@ pub(crate) fn sink_for(store: &BacklogStore) -> Box<dyn BootCueSink>;
 | 2.3・2.4・2.5 | `backlog_store_tests.rs` | 差し替えた時計の値が、行の最初の字の時の値になる |
 | 6.1〜6.5・7.2 | `backlog_store_tests.rs` | 空の並び。見分けの値の順。`revision` が、足す、捨てるで変わり、読むだけでは変わらない。別の置き場と印が重ならない。書きながら読んでも行の決まりが守られる。鍵を壊した後も貯まる |
 | 1.2・5.6・5.7・5.8・6.2 | `backlog_boot_tests.rs`（`SwitchRig` を使う） | 話した後に SHIORI だけを読み直すと、項目と見分けの値とサーフェスが残り、次の台本の値が大きい。切り替え、ゴーストの読み直し、起動の失敗の後は空。2 体で混ざらない。LogSink の起動でも貯まる |
-| 2.10 | `backlog_boot_tests.rs` | 上限を越えるスコープの字が貯まらない |
+| 2.10 | `backlog_boot_tests.rs` | 上限を越えるスコープの字が貯まらない。そのスコープで始めた `disable` の区間は、次のスコープでも効く |
 | 7.3・7.4 | `check_script_judge_tests.rs`、台帳の 2 つの檻 | 正しい形は知らせなし。読めない形は `unreadable_argument` が 1 件 |
 | 5.8（シェルとバルーン） | `backlog_boot_tests.rs` | 切り替えの前後で同じ置き場を指す |
 | 5.9 | レビュー | 新しいファイルにファイルの読み書きが無い |
@@ -615,7 +618,7 @@ pub(crate) fn sink_for(store: &BacklogStore) -> Box<dyn BootCueSink>;
 3. 読む段（`areka-parsers`）、組み立て（`areka-sakura`）、表の行（`areka-runtime`）。`\__v` が汎用の合図になった時点で表の行が無いと `unknown_command` が出るので、同じ変更に入れる。
 4. 置き場と受け口（`areka-ghost`）。3 の `read_voice_tag` だけを待つ。
 5. 起動の手渡しと寿命（`areka-session`）。4 を待つ。
-6. 網羅台帳の `\__v` の行を `degraded` にし、`note` に「バックログの分は対応、音声合成の分は未対応」と書く。今の `note` の「`debug!` 記録」は誤りなので一緒に直す。`COMPAT_ARCHITECTURE.md` §8 も直す。
+6. 網羅台帳の `\__v` の行を `degraded` にし、`note` に「バックログの分は対応、音声合成の分は未対応」と書く。今の `note` の「`debug!` 記録」は誤りなので一緒に直す。`COMPAT_ARCHITECTURE.md` §8 の既存の行から `\__v` を外し、バックログの行を足す。載せるのは、選択肢の文を貯めて選んだ文字を貯めないこと、入力ボックスの文字を貯めないこと、256 KiB の上限、シンボルフォントの字を元のまま貯めること、途中で止まった台本の扱い、サーフェスを書かれた綴りで持つことである。
 7. 1 時間の走りの判定。
 
 ## Windows でしか測れない値
@@ -628,10 +631,10 @@ pub(crate) fn sink_for(store: &BacklogStore) -> Box<dyn BootCueSink>;
 | 2 | `\C` の 1 本の区切り | 新しい項目 | `A` の後に `\CB` を送る | 「BacklogCueSink」の `\C` の行、`backlog_store.rs` の項目の作り方 | **止める**（1 本 = 1 項目が崩れる） |
 | 3 | 長い吹き出しと 101 個目 | 100 行、行の単位で古い順。1 行の上限は areka だけの決まり | スコープを交互に替えて 101 回話す。10 万字の台本を送る | `backlog_store.rs` の `MAX_LINES` と「捨て方」 | 捨てる単位が項目なら**止める** |
 | 4 | `\c`・`\n`・`\_l` の出方 | 改行。`\n\c` は 1 つ | 台本の表の 5〜10 を送る | 「貯め方の決まり」の 3（`OpenLine`） | 行が分かれるなら**止める** |
-| 5 | `\__v` の重なり、知らない引数、区間の中のスコープの切り替え、`alternate` の中の改行、第 3 引数 | 表の 22〜29 | 同じ台本を送る | `voice_tag.rs` の表、「BacklogCueSink」の合図の表 | 止めない |
-| 6 | 選択肢とアンカーの文、選んだ文字、隣り合う選択肢の区切り | 選択肢の文を貯め、選んだ文字を貯めない（SSP と違うと分かっている） | 表の 11〜13・18 を送って選ぶ | 違いの記録だけ。「決めたこと」の 1 で確定済み | 止めない |
+| 5 | `\__v` の重なり、知らない引数、区間の中のスコープの切り替え、`alternate` の中の改行、第 3 引数 | 表の 22〜29 | 同じ台本を送る | `voice_tag.rs` の表、「BacklogCueSink」の合図の表 | 行や項目の分かれ方が変わるなら**止める** |
+| 6 | 選択肢とアンカーの文、選んだ文字、隣り合う選択肢の区切り | 選択肢の文を貯め、選んだ文字を貯めない（SSP と違うと分かっている） | 表の 11〜13・18 を送って選ぶ | 違いの記録だけ。「決めたこと」の 1 で確定済み | 選択肢とアンカーの扱いでは止めない。ほかの行の分かれ方が変わるなら**止める** |
 | 7 | 別名と番号が同じ絵の時に分かれるか | 綴りが違えば分かれる | 別名を持つシェルで `\s[0]A\s[別名]B` | 「貯め方の決まり」の 6。番号で比べるなら、seriko の解決を受け口へ渡す道が要る | **止める**（依存の向きが変わる） |
-| 8 | 行の頭の空白だけのまとまり | 捨てる | 表の 14・15 を送る | 「貯め方の決まり」の 4 | 止めない |
+| 8 | 行の頭の空白だけのまとまり | 捨てる | 表の 14・15 を送る | 「貯め方の決まり」の 4 | 行や項目の分かれ方が変わるなら**止める** |
 | 9 | 写しを作る時間 | 1 ミリ秒未満 | 上限いっぱいの置き場で `snapshot` を 1,000 回（リリースの組み立て） | 「鍵」。項目を `Arc` で分ける形にする | 止めない |
 | 10 | 1 時間の走りの判定 | `mem verdict=settled` | `tools/perf/README.md` 19 節 | 「メモリの見積もり」。`MAX_BYTES` か入れ物の形 | 止めない |
 | 11 | 確保の檻 | 変わらない | `alloc_talk_tests.rs` を走らせる | 「BacklogBoot」の受け口を足す所 | 止めない |
