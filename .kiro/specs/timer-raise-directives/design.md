@@ -55,7 +55,7 @@
 ### Revalidation Triggers
 
 - `take_down`・`rebuild_runtime_in_place` のほかに、席の実行系を降ろす道が増えたとき。
-- `SwitchInFlight::boot_event` が「ネットワーク更新の読み直しだけ `Some`」でなくなったとき（`network-update-canon-order` が変えうる）。
+- `SwitchInFlight::boot_event` が「ネットワーク更新の読み直しだけ `Some`」でなくなったとき（`network-update-canon-order` の設計は、この約束を保つと決めている）。
 - kanade が、1 つのメッセージの処理の中で SHIORI との往復を待たなくなったとき（札の落ちる時点が変わる）。
 - `OtherGhostLink` の控えの持ち方か、失敗のイベントの送り方が変わったとき。
 - `TickWaker::wake_at` の意味が変わったとき。
@@ -168,7 +168,7 @@ graph TB
 - `session/body_systems_tests.rs`: 席の消し方の登録の数を 13 から 14 にし、文に予約の表を足す。
 - `session/other_ghost_raise_tests.rs`: 札の付いた送りのテストを足す。
 
-受け口の数は `tasktray-ghost-icon` も同じだけ増やす。後から実装する側が数を直す。
+受け口の数は `tasktray-ghost-icon`・`tasktray-balloon` も同じだけ増やす。後から実装する側が数を直す。
 
 ### 直すファイル（文書・実装のときに行う）
 
@@ -233,12 +233,12 @@ sequenceDiagram
 |---|---|---|---|
 | `FallBack` | `switch_to_default` が直に渡す。予約の段が「迎え入れ（既定）」のときも同じ | 消す | 6.5 |
 | `ShioriOnly` | `reload::wants_runtime_only` | 残す | 6.7 |
-| `ReloadGhost` | `reload::carries_shell_state` | 消す | 6.6 |
 | `Update` | `SwitchInFlight::boot_event` が `Some` | 残す | 6.3 |
+| `ReloadGhost` | `reload::carries_shell_state` | 消す | 6.6 |
 | `SameGhost` | 切り替え先のフォルダが前と同じ（上書きインストールなど） | 消す | 6.6 |
 | `Switch` | どれでもない | 消す | 6.1 |
 
-表の上から順に見る。シェル・バルーン・descript の読み直しと切り替えは実行系を降ろさず、予約の表にも触らないので、区分に入れない。
+表の上から順に見る。`Update` は必ず `ReloadGhost` より先に見る。`network-update-canon-order` の設計では、更新の読み直しも読み直しの窓口を通り、`carries_shell_state` が真になる。逆の順に見ると、更新のたびに予約が消える。シェル・バルーン・descript の読み直しと切り替えは実行系を降ろさず、予約の表にも触らないので、区分に入れない。
 
 - **降ろすとき**: `take_down(world, seat, restart)` と `rebuild_runtime_in_place` は、古い実行系の `shutdown` が戻った後に `settle_for_restart(world, seat, restart)` を呼ぶ。この関数は、線に残った頼みを全部受け付け、線を外し、`keeps_timers` が偽なら表を空にして数を記録する。`shutdown` の後は線に新しい頼みが来ないので、受信端を取り替えても頼みを失わない。席が空で `take_down` がすぐ戻る道でも呼ぶ。
 - **控えるとき**: 席に `SwitchInFlight` が在り、その区分が `keeps_timers` なら、その席の予約を取り出さない。更新の読み直しは、話している間に頼まれると台詞の終わりまで kanade が切り替えの保留に入る。保留の間に送ると `drop_reason` が捨てるので、頼んだ時点から控える。
@@ -662,7 +662,7 @@ pub(crate) fn on_send_tracked(
 | 同上 | 返事と次の時刻が同じ回に届いていたとき、返事を先に片付けて次の回を飛ばさない | 4.4, 4.6 |
 | 同上 | kanade の受信端を落とすと札が済み、次の時刻にまた送ろうとする | 4.6 |
 | 同上 | 予約が無いときと、最後の予約が済んだ後は `fire_due_with` が `None` を返す | 9.2 |
-| `raise_timer_restart_tests.rs` | `keeps_timers` の 6 つの値の表と、`Restart::of` の見分け | 6.1, 6.3, 6.5〜6.7 |
+| `raise_timer_restart_tests.rs` | `keeps_timers` の 6 つの値の表と、`Restart::of` の見分け。起動の知らせと、読み直しの窓口の印の両方を持つ予約は `Update` になる | 6.1, 6.3, 6.5〜6.7 |
 | 同上 | 更新: 受理の後に来た時刻は送らず、定常の後に 1 回だけ送る。降ろす直前に着いた頼みも残る。中止でも控えが解ける | 6.3, 6.4 |
 | 同上 | コピーを待つ段では、自分宛ても他ゴースト宛ても送らない | 2.9, 6.1 |
 | 同上 | 定常の間に SHIORI が失敗し、同じ席で既定のゴーストが起きると消える | 6.1 |
@@ -700,7 +700,7 @@ pub(crate) fn on_send_tracked(
 | 1 | 表の置き場。ギャップ分析は `GhostSession` の欄に傾いていた | 席の表の独立した項目にし、`take_down` の引数で消し忘れを防ぐ |
 | 2 | 時刻が来た予約を、50 ミリ秒ごとの見回りで見つけるか | 見回りをせず、次の時刻に UI を起こす。要件 2.6 の文も合わせて直した |
 | 3 | 要件 4.6 の「失敗のイベントの処理が終わるまで」が、待ちの列に入った返事の台本の再生まで含むか | 含まない。kanade が返事を受けて列に入れるまでとする。居ない相手への短い繰り返しで失敗のイベントに毎回台詞を返すゴーストでは、長い台詞の間に列が伸びる |
-| 4 | 更新の読み直しを `boot_event` で見分けてよいか | よい。型の説明が「更新の読み直しだけが `Some`」と約束しており、`SwitchRequest` に欄を足すと約 30 か所が変わる。`network-update-canon-order` が変えたら `Restart::of` の 1 行を直す |
+| 4 | 更新の読み直しを `boot_event` で見分けてよいか | よい。型の説明が「更新の読み直しだけが `Some`」と約束しており、`SwitchRequest` に欄を足すと約 30 か所が変わる。2026-12-23 に `main` へ入った `network-update-canon-order` の設計も、起動の知らせを持つのは更新の読み直しだけと決めている。同じ設計で `carries_shell_state` も真になるので、`Restart::of` は `boot_event` を先に見る |
 | 5 | 同じ回に取り消しと時刻の到来が見つかったとき | 取り消しを先に扱う |
 | 6 | 整数の前後の空白と `+` を認めるか | 認める。areka のほかの時間の引数と同じにする |
 | 7 | `\![reload,shiori]` の切り替えの待ちの間は、要件 2.8・2.9（切り替えの待ち）と 6.7（読み直しの間は後で 1 回）のどちらに従うか | 6.7 に従い、自分宛ても他ゴースト宛ても控える。要件 2.8・2.9 に、この待ちを切り替えの待ちに数えないと書いた |
