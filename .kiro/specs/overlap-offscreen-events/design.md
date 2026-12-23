@@ -26,9 +26,9 @@ SSP で測る値（M1〜M13）は、どれもまだ確かめていない。こ�
 ### This Spec Owns
 
 - 判定の矩形（絵の外形・倍率・縮小率）と、見切れと重なりの判定、判定の周期。
-- `seriko.overlap.ratio` の読み取りと、席（ゴースト 1 体が居る場所）ごとの値の置き場 `OverlapRatios`。
+- `seriko.overlap.ratio` の読み取りと、席（ゴースト 1 体が居る場所）ごとの値の置き場 `SeatOverlapRatios`。
 - 画面側から kanade への伝言 `KanadeMsg::Overlap` と、その中身の型（`areka-kanade/src/overlap.rs`）。
-- 前に知らせた内容、4 つのイベントの Reference と送る条件（`schedule/overlap.rs`）。
+- 前に知らせた内容、4 つのイベントの Reference と送る条件、続けて置き換えたトークの番号の控え（`schedule/overlap.rs`）。
 - `ExecutionSnapshot` の欄 `offscreen`・`overlapping` と、`OnSecondChange` の Reference1・2。
 - 終わった移動の知らせを、判定の後に送る順（`EndedMoves`）。知らせの中身は変えない。
 
@@ -38,7 +38,7 @@ SSP で測る値（M1〜M13）は、どれもまだ確かめていない。こ�
 - 返事の再生と、台詞の置き換えの決まり（`value_replaces_active_talk`）。
 - 交代モードで窓を隠す働き。隠した印 `WindowHidden` を読むだけにする。
 - `OnMinuteChange`・`OnHourTimeSignal` を送ること。値を読む口だけを用意する。
-- 起動の後に台本や演劇が絵へ重ねて当てる値（`EmoPresenter::set_target_looks` の位置・倍率・回転）。判定には入れない。
+- 合成の後で絵へ重ねて当てる値（`EmoPresenter::set_target_looks` の位置・倍率・回転）。判定には入れない【問 5】。
 
 ### Allowed Dependencies
 
@@ -92,14 +92,14 @@ research.md の 8 節の 15 件に、上から順に答える。
 
 | 番号 | 決めること | 決定 | 理由 |
 | --- | --- | --- | --- |
-| 1 | 外形の求め方 | 描く計画 `DrawPlan` の項から CPU だけで求める（P1）。下の絵を消す重ね方では、実際より大きくなることを受け入れ、§8 に書く | 画面の読み戻しが要らず、画面なしでテストできる。大きくなるのは `reduce` などを使うシェルだけである |
+| 1 | 外形の求め方 | 描く計画 `DrawPlan` の項から CPU だけで求める（P1）。下の絵を消す重ね方では、実際より大きくなることを受け入れ、§8 に書く【問 4】 | 画面の読み戻しが要らず、画面なしでテストできる。大きくなるのは `reduce` などを使うシェルだけである |
 | 2 | 再生中のコマ | 入れない。コマを空にした計画を組み直す | 要件 2.1 |
 | 3 | 「アニメーションを含めた外形」 | 今の面の全部のアニメーションの、描くコマ全部を足す。着ていない着せ替えのアニメーションは除く。初めて要るときに求め、面と着せ替えが同じ間は覚える | 抽選で動くまばたきも「アニメーション」に当たる。着ていない服で広げると、見えない所で反応する |
 | 4 | 判定の段と起こし方 | 席の繰り返しの後に置く（J1）。フレームは新しく起こさない（W1） | 全部の席が同じ時刻の位置になる。何も無い間も画面更新 30 回に 1 回は回るので、「約 2 秒」に足りる |
-| 5 | 前に知らせた内容 | kanade に置く（L2）。画面側は判定のたびに、見えている席の全部へ伝言を送る。画面側で間引く案（L3）は採らない | 送れない時期が明けた後の見直しが、次の判定の伝言だけで済む。伝言はふだん 2 秒に 1 通で、毎秒の `Tick` より少ない |
+| 5 | 前に知らせた内容 | kanade に置く（L2）。画面側は判定のたびに、見えている席の全部へ伝言を送る。画面側で間引く案（L3）は採らない | 送れない時期が明けた後の見直しが、次の判定の伝言だけで済む。伝言はふだん 2 秒に 1 通で、毎秒の `Tick` より少ない。答えが前と同じなら同じ `Arc` を送り直すので、比べも番地の比べ 1 回で終わる |
 | 6 | 起動の挨拶の見分け | `sstp.rs` の `accepts` から `is_greeting` を取り出して共有する | 同じ見分けを 2 か所に書かない |
 | 7 | `OnSecondChange` の値 | 判定の伝言から、kanade の写し `ExternalStates` へ書く。`ExecutionStateUpdate` には足さない | 知らせと値が、必ず同じ判定から来る |
-| 8 | 縮小率の読み手 | 書かれた順に全部の行を返す `kv_lines` を足す（K1）。`kero.` と `char1.` のような別名は同じスコープとみなし、後の行を使う | 要件 3.4・3.6 には行の前後が要る。この鍵の決まりは行の順で決まるので、別名も行の順にそろえる【問 1】 |
+| 8 | 縮小率の読み手 | 書かれた順に全部の行を返す `kv_lines` を足す（K1）。`kero.` と `char1.` のような別名は同じスコープとみなし、後の行を使う | 要件 3.4・3.6 には行の前後が要る。この鍵の決まりは行の順で決まるので、別名も行の順にそろえる【問 3】 |
 | 9 | 移動の一覧 | `TimedWindows::in_motion` を足し、終わった移動は `EndedMoves` で渡す。時間を書かない移動は `travel` が `None` になる | 下の「TimedWindows と EndedMoves」 |
 | 10 | `OnMoveComplete` との順 | 終わった移動を集めておき、判定の伝言の後に送る | 下の「移動の終わりの順」 |
 | 11 | 作業領域に収まるか | 判定の矩形から作業領域を 1 枚ずつ引き、残りがあれば見切れとする。1 画素を 200 に割った整数で計算し、丸めない | 縮小率を掛けた端が半画素になっても、辺の接しを正しく見分けられる |
@@ -126,21 +126,21 @@ crates/areka-emo-present/src/presenter/
 ├── overlap_outline.rs           # 見えているかの判断・50 画素の決まり・覚え・倍率を掛けた外形
 └── overlap_outline_tests.rs
 crates/areka-placement/src/
-├── overlap_ratio.rs             # 縮小率の型・4 つの層の決まり・席へ据える口
+├── overlap_ratio.rs             # 縮小率の値の型・鍵の読み・4 つの層の決まり（Bevy を使わない）
 └── overlap_ratio_tests.rs
 crates/areka-kanade/src/
 ├── overlap.rs                   # 伝言の型（OverlapReport・OverlapSnapshot ほか）
 └── schedule/
     ├── overlap.rs               # 前との比べ・Reference の組み立て・送る条件・送る列
     ├── overlap_tests.rs         # 送る条件と Reference
-    ├── overlap_order_tests.rs   # 続けて送る順・OnMoveComplete との順・OnSecondChange
+    ├── overlap_order_tests.rs   # 続けて送る順・OnMoveComplete との順・置き換えたトークの控え・OnSecondChange
     └── events_allowed.rs        # 許す名前の表（key-press-event の設計と同じ物。先に在れば足すだけ）
 crates/areka-runtime/src/frame/
 ├── overlap_judge.rs             # 判定の矩形・重なり・見切れ・読めないときの保ち（純関数）
 ├── overlap_judge_tests.rs
 ├── overlap_movers.rs            # 動いているキャラクターと、その移動の ID（純関数）
 ├── overlap_movers_tests.rs
-├── overlap_watch.rs             # 席の繰り返しの後の段。周期・材料集め・伝言
+├── overlap_watch.rs             # 席の繰り返しの後の段。周期・材料集め・伝言・使い回す入れ物
 └── overlap_watch_tests.rs
 crates/areka/src/runtime_tests/
 └── overlap_integration_tests.rs # 台本から停止までの通し
@@ -153,12 +153,12 @@ crates/areka/src/runtime_tests/
 | ファイル | 変えること |
 | --- | --- |
 | `areka-parsers/src/kv/parse.rs`（58）・`mod.rs`（16） | `parse_kv_with_line` を `kv_lines` の上に組み直す（答えは変えない）。`kv_lines`・`KvLine` を公開する |
-| `areka-emo-compose/src/plan_cap.rs`（212） | 矩形 `Area` と写し `Placed` を crate の中で使えるようにする。計算は変えない |
+| `areka-emo-compose/src/plan_cap.rs`（212） | 矩形 `Area` だけを crate の中で使えるようにする。入れ子の写し `Placed` は使わない（座標の約束が違う） |
 | `areka-emo-compose/src/lib.rs`・`areka-emo-present/src/presenter.rs`（249） | 宣言と公開 |
 | `areka-emo-present/src/presenter/target.rs`・`hub.rs` | 覚えの欄 `outline_memo` と、その始めの値 |
 | `areka-emo-present/src/tag_scale.rs` | 原寸の矩形を物理の画素へ写す `place_rect` |
-| `areka-placement/src/source.rs`（288） | 読んだ文面から縮小率を求め、`DescriptSource::overlap_ratios` に持つ |
-| `areka-placement/src/lib.rs`（662）・`seat_windows.rs`（261） | `PreparedPlacement` と `SeatWindowsSeed` に `overlap_ratios` を足し、窓を作った直後に席へ据える |
+| `areka-placement/src/source.rs`（288） | 読んだ文面から縮小率を求め、`DescriptSource::overlap_ratios`（素の値 `OverlapRatios`）に持つ。頭の依存の説明に `overlap_ratio` を足す |
+| `areka-placement/src/lib.rs`（662）・`seat_windows.rs`（261） | `PreparedPlacement` と `SeatWindowsSeed` に `overlap_ratios` を足す。席に付く Component `SeatOverlapRatios` は `seat_windows.rs` に置き、窓を作った直後に据える |
 | `areka-session/src/ghost_session.rs` | `SeatWindowsSeed` へ渡す 2 行 |
 | `areka-runtime/src/frame/switch.rs`（937） | `finish_shell` で新しいシェルの値を据える 1 行 |
 | `areka-runtime/src/frame.rs`（608） | `EndedMoves` を渡す引数と、席の繰り返しの後の 2 行、頭の説明 |
@@ -167,16 +167,29 @@ crates/areka/src/runtime_tests/
 | `areka-runtime/src/frame/move_complete.rs`（94） | `EndedMoves` と `send_all` |
 | `areka-runtime/src/move_cue_args.rs`（287） | `force-overlap-events` の 1 語 |
 | `areka-kanade/src/msg.rs`（740）・`lib.rs`（127） | 伝言の腕と公開 |
-| `areka-kanade/src/actor.rs`（988） | 腕 1 行だけ |
+| `areka-kanade/src/actor.rs`（988） | 腕 1 行だけ。上限に当たったときは下の「`actor.rs` の行数」 |
 | `areka-kanade/src/status.rs`（387） | `ExecutionSnapshot` と `ExternalStates` に 2 欄。`offscreen`・`overlapping` を予告する SEAM のコメントを消す |
-| `areka-kanade/src/schedule/types.rs`（481）・`mod.rs`（823） | 入力 `Input::Overlap`・欄 `State::overlap`・スナップショットの 2 欄・宣言と腕 |
+| `areka-kanade/src/schedule/types.rs`（481）・`mod.rs`（823） | 入力 `Input::Overlap`・欄 `State::overlap`・スナップショットの 2 欄・宣言と腕。`start_talk` で置き換えたトークを控え、`on_talk_done` で控えを見る |
 | `areka-kanade/src/schedule/post_settle.rs`（199） | `settle` の最後で、残りの知らせを 1 つ足す |
 | `areka-kanade/src/schedule/move_complete.rs`（85） | 判定の返事が置き換えたトークの知らせを通す |
 | `areka-kanade/src/schedule/sstp.rs`（333） | `accepts` から `is_greeting` を取り出す |
 | `areka-kanade/src/schedule/events.rs`（1,000） | 固定値 2 つを消し、`on_second_change` が写しの値を書く。行は減る。許す名前の表を移す（先に移っていれば触らない） |
 | `doc/ukadoc-coverage/ledger/shiori.toml`・`sakura-script.toml`、`doc/COMPAT_ARCHITECTURE.md` §8 | 実装のときに書く |
 
-テストの直しは 3 種類ある。⑴ `move_cue_args_tests.rs` の `unknown_options_including_force_overlap_events_are_recorded` は、`force-overlap-events` を記録しないことと、別の知らないオプションを記録することに直す。⑵ `DescriptSource` を直に組むテスト（12 か所ほど）と `SeatWindowsSeed` を組むテスト（2 か所）に欄を足す。⑶ `run_timed_window_phase` を直に呼ぶテストは、続けて `EndedMoves::send_all` を呼ぶ補助を通す。今のテストの期待は変えない。
+テストの直しは 4 種類ある。
+
+1. `move_cue_args_tests.rs` の `unknown_options_including_force_overlap_events_are_recorded` は、`force-overlap-events` を記録しないことと、別の知らないオプションを記録することに直す。
+2. `DescriptSource` を直に組むテスト（25 か所・24 ファイル。`areka-placement`・`areka-runtime`・`areka`）と、`SeatWindowsSeed` を組むテスト（3 か所＝`frame_display_scaling_boot_test_support.rs`・`placement_prepare_scaling_tests.rs`・`persist_osuwari_tests.rs`）に欄を足す。どちらも `Default` の値でよい。`status_derive_tests.rs` の、`ExecutionSnapshot` の欄を全部書く所にも 2 欄を足す。
+3. `run_timed_window_phase` を直に呼ぶテストは、続けて `EndedMoves::send_all` を呼ぶ補助を通す。
+4. `spine_conformance_script.rs` の説明は、消す定数 2 つの名前を引いているので、`geometry_refs` に直す。値の `"0"` は変えない。
+
+ほかの今のテストの期待は変えない。`alloc_idle_tests.rs` も、直さずに通ることを約束する（下の「OverlapWatch」の確保の約束）。
+
+### `actor.rs` の行数
+
+2026-12-23 に `main` に在る設計が足す行は、`shell-tooltip` 4・`ondestroy-on-exit` 2・`currentghost-property-others` 2・`sakura-time-critical` 1・`makoto-dll-host` 数行（数は書かれていない）で、この spec の 1 行を足すと 998 行と数行になる。上限の 1,000 行に収まるかは、実装の順で決まる。
+
+足すと 1,000 行を越えるなら、越えさせる実装の担当者が、先に行を空ける。返信端も控えも持たない伝言（`Tick`・`TalkDone`・`ExecutionState`・`PropertyEvent`・`Overlap` など）を入力へ写す腕を、新しいファイル `areka-kanade/src/actor_input.rs` の関数 `plain_input(KanadeMsg) -> Result<Input, KanadeMsg>` へ移し、`actor.rs` には、戻ってきた伝言だけを見る腕を残す。この spec の腕も、その場合は `actor_input.rs` に入る。動きは変わらない。
 
 ## System Flows
 
@@ -220,7 +233,7 @@ ended.send_all(world);
 
 同じ席の `Overlap` と `MoveFinished` は、同じ送り手を同じスレッドから使うので、この順で kanade に届く。kanade は 1 通の `Overlap` の中で、最後のイベントの返事を再生するまでを終えてから次の `MoveFinished` を読む。
 
-**同期の移動の知らせを失わない工夫。** `--event=` つきの同期の `\![move]` の知らせは、待っているトークが今のトークでなければ送られない（`move_complete.rs` の `move_complete_replaced`）。判定の返事が先にそのトークを置き換えると、同じ移動の知らせまで消える。そこで、判定の伝言に「この終わりを待っているトークの番号」を添える。kanade は、伝言を受けた時点の今のトークがその中に在れば控え、続く `MoveFinished` のトークが控えと同じなら送る。知らせは NOTIFY なので、返事の台本を置き換えない。
+**同期の移動の知らせを失わない工夫。** `--event=` つきの同期の `\![move]` の知らせは、待っているトークが今のトークでなければ送られない（`move_complete.rs` の `move_complete_replaced`）。判定の返事が先にそのトークを置き換えると、同じ移動の知らせまで消える。そこで、判定の伝言に「この終わりを待っているトークの番号」を添える。kanade は、伝言を受けた時点の今のトークがその中に在れば控え、続く `MoveFinished` のトークが控えと同じなら送る。控えは、次の `MoveFinished` を受けると必ず空になる。知らせは NOTIFY なので、返事の台本を置き換えない。
 
 **知らせが消えない場面の一覧。**
 
@@ -247,7 +260,7 @@ flowchart TD
     H -- no --> W[write flags]
     W --> D{steady and nothing pending}
     D -- no --> Keep[keep last notified]
-    D -- yes --> G{greeting without motion}
+    D -- yes --> G{greeting without own motion}
     G -- yes --> Keep
     G -- no --> Q[queue changed events in order]
     Q --> N{still sendable}
@@ -261,6 +274,7 @@ flowchart TD
 
 - 「送った」とするのは、GET の行動を一括へ足した時である。途中で送れなくなった残りは、前に知らせた内容を変えずに捨てる。次の判定でまだ違えば送る。
 - 控えの順は `OnOverlap`・`OnOffscreen`・`OnOtherOverlap`・`OnOtherOffscreen` で、4 つの往復は 1 通の処理の中で終わる。
+- 2 つの返事が続けて台本を返すと、後の台本が先の台本を置き換える。先の台本の `\![moveasync,cancel]` は、次の刻み（50 ミリ秒ごと）より前に置き換わると出ない【問 1】。
 
 ## Requirements Traceability
 
@@ -270,7 +284,7 @@ flowchart TD
 | 1.3, 1.4 | `OverlapSnapshot` の並びと `elements_of` | TK1, TJ2 |
 | 1.5, 1.6, 1.7 | `references_of`・`OverlapState::notified` | TK1 |
 | 1.8, 1.9 | 今の返事の腕（`steady.rs`・変えない） | TK4 |
-| 1.10 | 送る列と `post_settle` の足し込み | TK4 |
+| 1.10 | 送る列と `post_settle` の足し込み・置き換えたトークの控え | TK4, TK8 |
 | 1.11 | `EndedMoves`・`ended_waits`・`move_complete.rs` | TK5, TW5, TE3 |
 | 2.1 | `plan_opaque_bounds`・`overlap_outline`・`JudgeRect` | TC1, TP1, TJ1 |
 | 2.2 | `animated_opaque_bounds` と 50 画素の決まり | TC2, TP1 |
@@ -282,8 +296,8 @@ flowchart TD
 | 2.9 | 段は `&World` だけを受け、窓と絵へ書かない | TW1 |
 | 3.1, 3.2, 3.3, 3.4, 3.5 | `OverlapRatios::resolve` | TD1 |
 | 3.6 | `kv_lines` と `overlap_ratio_invalid` の記録 | TD1, TD2 |
-| 3.7 | `SeatWindowsSeed`（起動・読み直し）と `finish_shell`（シェルの切り替え） | TD3 |
-| 4.1, 4.2, 4.4 | `OverlapWatch::due` | TW3 |
+| 3.7 | `SeatOverlapRatios`・`SeatWindowsSeed`（起動・読み直し）と `finish_shell`（シェルの切り替え） | TD3 |
+| 4.1, 4.2, 4.4 | `OverlapWatch::due` と、確保の約束 | TW3, TW6 |
 | 4.3 | `MoveEnded::travel` と `EndedMoves::any_travel` | TW3 |
 | 4.5 | ドラッグは `in_motion` に数えない | TW3 |
 | 5.1, 5.4 | `movers` と kanade の `references_of` | TM1, TK2 |
@@ -301,12 +315,12 @@ flowchart TD
 | 8.4 | `geometry_refs`（後から着地した方が呼ぶ） | TK6 |
 | 8.5 | `on_second_change` のほかの行を変えない | TK6 |
 | 9.1 | `change::drop_reason` | TK7 |
-| 9.2 | `sstp::is_greeting` と `in_motion` | TK7 |
+| 9.2 | `sstp::is_greeting` と、席ごとの `in_motion`【問 2】 | TK7, TW3 |
 | 9.3 | 送った時だけ `notified` を書く | TK7 |
 | 9.4, 9.5 | `State` と一緒に空から始まる | TK7, TE4 |
 | 9.6 | `judge` の保ちと `overlap_unreadable` の記録 | TJ3, TW4 |
 | 9.7 | 今の往復の失敗の扱いと、`overlap_report_send_failed` | TK7, TW4 |
-| 9.8 | 変わらない判定は `trace!` だけ | TK7 |
+| 9.8 | 変わらない判定は `trace!` だけ | TK7, TK9 |
 | 9.9 | どの道も `tracing` だけを使う | TW4 |
 | 10.1, 10.2, 10.3, 10.4 | 「仮の答えと直す所」・最初の作業 | — |
 | 11.1, 11.2, 11.3 | Testing Strategy | 全部 |
@@ -319,7 +333,7 @@ flowchart TD
 | KvLines（`kv/lines.rs`） | areka-parsers | 行を書かれた順に返す | 3.4, 3.6 | Service |
 | OpaqueBounds（`opaque_bounds.rs`） | areka-emo-compose | 透明でない所を囲む矩形 | 2.1, 2.2 | Service |
 | OverlapOutline（`overlap_outline.rs`） | areka-emo-present | 画面に出ている外形 | 2.1, 2.2, 2.6, 2.7 | Service |
-| OverlapRatios（`overlap_ratio.rs`） | areka-placement | 縮小率 | 3.1〜3.7 | State |
+| OverlapRatios（`overlap_ratio.rs`）と SeatOverlapRatios（`seat_windows.rs`） | areka-placement | 縮小率の値と、席への据え付け | 3.1〜3.7 | Service, State |
 | TimedWindows と EndedMoves | areka-runtime | 動いている移動と終わった移動 | 1.11, 4.3, 5.1〜5.5 | State |
 | OverlapJudge・OverlapMovers | areka-runtime・純粋 | 判定と、動いているキャラクター | 2.3〜2.5, 5.1〜5.5, 9.6 | Service |
 | OverlapWatch（`overlap_watch.rs`） | areka-runtime | 周期・材料集め・伝言 | 2.8, 2.9, 4.1〜4.5, 6.3, 6.9〜6.11 | State |
@@ -356,7 +370,11 @@ pub fn animated_opaque_bounds(
 ) -> Option<OpaqueBounds>;
 ```
 
-**`plan_opaque_bounds`**: 項を順に読み、まとめ（`GroupBegin`〜`GroupEnd`）ごとに矩形を 1 つ持つ。絵の矩形は、画像ごとの `trim_offset` と `uv_rect`（α が 1 以上の画素を囲む矩形）を `fit` と置き場で写した物である。不透明度 0 の項と、置き場の無い絵は数えない。重ね方ごとの足し方は次のとおりで、どれも実際の外形を含む矩形になる。
+**`plan_opaque_bounds`**: 項を順に読み、まとめ（`GroupBegin`〜`GroupEnd`）ごとに矩形を 1 つ持つ。矩形の型は `plan_cap.rs` の `Area` を使う。絵の矩形は、画像ごとの `trim_offset` と `uv_rect`（α が 1 以上の画素を囲む矩形）を `fit.map_rect` で広げ、`transform.offset()` を足した物である。
+
+まとめの中の座標は、まとめの左上からの値で、置き場は足されていない（`plan_mix.rs` の `push_items`）。したがって、まとめを閉じるときに、中の矩形を `fit.map_rect` で広げ（`fit` が無ければそのまま）、まとめの `transform.offset()` を足して、1 つ外の座標へ移す。それから、まとめの重ね方で外の矩形に足す。2 段の入れ子でも、内から順に同じことをするだけである。`plan_cap.rs` の `Placed` は、置き場がもう足してある命令の列のための写しなので、使わない。
+
+不透明度 0 の項と、置き場の無い絵は数えない。重ね方ごとの足し方は次のとおりで、どれも実際の外形を含む矩形になる。
 
 | 重ね方 | 矩形 |
 | --- | --- |
@@ -367,7 +385,7 @@ pub fn animated_opaque_bounds(
 
 切り抜き `crop` と変形 `turn` は、合成の計画の段では必ず `None` である（`draw_plan.rs`・`normalized.rs` の説明）。在れば `debug_assert!` で止め、本番では無い物として数える。
 
-**`animated_opaque_bounds`**: 2 つの外形の走査が共有する `outline_walk::walk` に、面ごとの寄与を渡す。element の画像は透明でない矩形、動く絵の子は全部のコマの矩形、取り込んだ絵のコマは原寸で数える。たどる pattern は `is_implemented_name` が真の物だけである。広がりの予算と循環の扱いは `walk` のままで、覚え（`Memo`）は使わない。
+**`animated_opaque_bounds`**: 2 つの外形の走査が共有する `outline_walk::walk` に、面ごとの寄与を渡す。`walk` へ渡す `fit` は、`plan_bounds.rs` と同じく `world.element_fit(親, 行)` を引く。子の答えから大きさを求めると、透明な縁を除いた大きさを元の大きさと取り違えるためである。element の画像と動く絵の子も、`element_fit(面, 行)` で広げる。element の画像は透明でない矩形、動く絵の子は全部のコマの矩形、取り込んだ絵のコマは原寸で数える。たどる pattern は `is_implemented_name` が真の物だけである。広がりの予算と循環の扱いは `walk` のままで、覚え（`Memo`）は使わない。
 
 ### OverlapOutline（`areka-emo-present/src/presenter/overlap_outline.rs`）
 
@@ -414,8 +432,8 @@ impl TagScale {
 pub struct OverlapRatio(u32);
 impl OverlapRatio { pub const DEFAULT: Self = Self(80); pub fn percent(self) -> u32; }
 
-/// 席の縮小率（席の entity に付く）。
-#[derive(Component, Debug, Clone, Default, PartialEq, Eq)]
+/// 縮小率の表（素の値）。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct OverlapRatios { all: Option<OverlapRatio>, scoped: BTreeMap<u32, OverlapRatio> }
 
 impl OverlapRatios {
@@ -424,10 +442,20 @@ impl OverlapRatios {
     /// スコープごと → 全体 → 80 の順に引く。
     pub fn of(&self, scope: u32) -> OverlapRatio;
 }
+
+/// 鍵の読み。縮小率の鍵でなければ `None`。
+enum RatioKey { All, Scope(u32) }
+fn ratio_key(key: &str) -> Option<RatioKey>;
+
+// seat_windows.rs
+/// 席の縮小率（席の entity に付く）。無い席は既定の表とみなす。
+#[derive(Component, Debug, Clone, Default, PartialEq, Eq)]
+pub struct SeatOverlapRatios(pub OverlapRatios);
 ```
 
+- `source.rs` は Bevy に依存しない決まりなので、値の型と Component を分ける。`DescriptSource`・`PreparedPlacement`・`SeatWindowsSeed` は値を運び、`seed_seat_windows_state` と `finish_shell` が Component に包んで据える。
 - ゴーストの文面を先に、シェルの文面を後に、行の順で読む。ゴースト側とシェル側のスコープの行は、その番号の値を置き換える。ゴースト側の全体の行は全体の値だけを替える。シェル側の全体の行は、全体の値を替え、それまでのスコープの値を全部消す。これで要件 3.3 の強さの順と 3.4 が 1 つの規則になる。
-- 鍵は `seriko.overlap.ratio` と、その前に `sakura.`・`kero.`・`char<数>.` を付けた物。`char0.` は 0、`char1.` は 1 と同じスコープとする。大文字と小文字は、ほかの descript の鍵と同じく区別する。
+- 鍵は `seriko.overlap.ratio` と、その前に `sakura.`（0）・`kero.`（1）・`char<数>.`（その番号）を付けた物。`char0.` は 0、`char1.` は 1 と同じスコープとする。今ある `scope_set::char_key_scope` は 0 と 1 を読まないので使わず、`ratio_key` が読む。数は 10 進で、0 のほかは先頭に 0 を付けない。`char02.` は、ほかの descript の鍵と同じく鍵とみなさず、記録も残さない。`MAX_WINDOW_SCOPE` を越える番号も読まない。その番号の記録は、`declared_scopes` の `scope_over_cap` が出している。大文字と小文字は区別する。
 - 値は `u32` に読め、10〜200 に入る物だけが有効である。
 - 記録の欄は `file`（`ghost`／`shell`）・`line`・`key`・`value`。要件 3.6 の「1 行」は、書かれた 1 行につき 1 行とする。
 - `load_descript_source_for_shell` が、復号した文面から `parse_kv` と一緒に求める。この関数は起動の準備・読み直し・シェルの切り替えで 1 回ずつ呼ばれるので、記録もその回数だけ出る。ゴースト側が読めないときは空の文面とする。
@@ -462,8 +490,12 @@ pub struct EndedMoves(Vec<(GhostSeatId, MoveEnded, TimePoint)>);
 impl EndedMoves {
     /// 時間つきの移動が 1 つでも終わったか。
     pub(crate) fn any_travel(&self) -> bool;
+    /// 席の、時間つきの移動の終わりを集めた順に返す（スコープ・移動の ID・範囲）。
+    pub(crate) fn travels_of(
+        &self, seat: GhostSeatId,
+    ) -> impl Iterator<Item = (u32, Option<&str>, Travel)>;
     /// 席の、区切りの札を持つ終わりを待っているトークの番号。
-    pub(crate) fn waits_of(&self, seat: GhostSeatId) -> Vec<TalkId>;
+    pub(crate) fn waits_of(&self, seat: GhostSeatId) -> impl Iterator<Item = TalkId>;
     /// 集めた順に `send_move_finished` へ渡す。
     pub fn send_all(self, world: &World);
 }
@@ -477,21 +509,22 @@ impl EndedMoves {
 
 ```rust
 /// 動いているキャラクター → 動かしている移動の ID（無ければ空の文字列）。
-pub(super) fn movers(
-    running: &[(u32, Option<&str>, Travel)],
-    ended: &[(u32, Option<&str>, Travel)],
+/// 動いている移動も終わった移動も無い席では呼ばない。
+pub(super) fn movers<'a>(
+    running: impl Iterator<Item = (u32, Option<&'a str>, Travel)> + Clone,
+    ended: impl Iterator<Item = (u32, Option<&'a str>, Travel)> + Clone,
     partners_of: impl Fn(u32) -> Vec<u32>,
-) -> BTreeMap<u32, String>;
+) -> BTreeMap<u32, &'a str>;
 ```
 
 次の順に、まだ載っていないスコープだけを足す。前の行が勝つ。
 
-1. 自分の移動が動いている。置き換えで終わった移動があっても、新しい移動の ID になる。
-2. 自分の移動がこのフレームで終わった。同じスコープに 2 つ以上あれば、後の物の ID を使う。瞬時の移動に置き換わって終わったときは、終わった移動の ID を使う。
+1. 自分の移動が動いている。その移動の ID を使う。時間をかけた次の移動へ置き換わったときは、新しい移動の ID になる。瞬時の移動が片方の軸だけを置き換えたときは、残りの軸が ID の無い移動として動き続けるので、空になる。
+2. 自分の移動がこのフレームで終わり、動き続ける軸が 1 つも無い。終わった移動の ID を使う。同じスコープに 2 つ以上あれば、後の物を使う。瞬時の移動が動いていた軸を全部置き換えたときも、ここに当たる。
 3. 組で、動いている移動に連れられている。`ignore_sticky_window` が真の移動からは足さない。2 つの移動が同じ相方を動かすときは、小さいスコープの移動の ID を使う。
 4. 組で、このフレームで終わった移動に連れられていた。
 
-組の相手は `StickyGroupLedger::partners_of` を、判定の時点の帳簿で引く。
+要件 5.5 の「次の移動へ置き換わって終わったとき」の「移動」は、用語のとおり時間をかけた移動だけを指す。瞬時の移動の `--event=` の ID は、Reference3 に載せない。組の相手は `StickyGroupLedger::partners_of` を、判定の時点の帳簿で引く。
 
 ### OverlapJudge（`frame/overlap_judge.rs`）
 
@@ -504,19 +537,23 @@ impl JudgeRect {
     pub(super) fn new(outline: [i64; 4], ratio: OverlapRatio) -> Self;
     /// 面積を持って交わるか。
     pub(super) fn overlaps(&self, other: &Self) -> bool;
-    /// 作業領域を全部引いても残りがあるか。
-    pub(super) fn outside(&self, work_areas: &[RectPx]) -> bool;
+    /// 作業領域を全部引いても残りがあるか。`rest` は作業の入れ物（中身は入口で空にする）。
+    pub(super) fn outside(&self, work_areas: &[RectPx], rest: &mut Vec<JudgeRect>) -> bool;
 }
 
 /// 判定に入れるキャラクター 1 人。`rect` の `None` は、見えているが読めない。
-pub(super) struct Candidate { pub window: Entity, pub rect: Option<JudgeRect> }
+pub(super) struct Candidate { pub window: Entity, pub scope: u32, pub rect: Option<JudgeRect> }
 
 /// 判定の答え。窓の entity で持つ（ゴーストが替われば窓も替わるので、前の答えが移らない）。
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Judged { offscreen: HashSet<Entity>, pairs: HashSet<(Entity, Entity)> }
 
-/// `chars` の並びのまま判定する。組の左は並びの前の方。`work_areas` が無ければ見切れは前の答えのまま。
-pub(super) fn judge(chars: &[Candidate], work_areas: Option<&[RectPx]>, previous: &Judged) -> Judged;
+/// `chars` の並びのまま判定し、答えを `out` に書く（中身は入口で空にし、入れ物は使い回す）。
+/// 組の左は並びの前の方。`work_areas` が無ければ見切れは前の答えのまま。
+pub(super) fn judge(
+    chars: &[Candidate], work_areas: Option<&[RectPx]>, previous: &Judged,
+    rest: &mut Vec<JudgeRect>, out: &mut Judged,
+);
 ```
 
 - `new` は、左右なら `100 × (左 + 右) ∓ 率 × (右 − 左)` で求める。割り算が無いので丸めない。
@@ -529,45 +566,71 @@ pub(super) fn judge(chars: &[Candidate], work_areas: Option<&[RectPx]>, previous
 #[derive(Resource, Default)]
 pub struct OverlapWatch {
     last_at: Option<TimePoint>,
+    /// 前の答え。
     judged: Judged,
+    /// 前に送った答え。今の答えと同じなら、そのまま送り直す。
+    snapshot: Option<Arc<OverlapSnapshot>>,
     unreadable: HashSet<Entity>,
     work_areas_missing: bool,
     send_failed: BTreeSet<GhostSeatId>,
+    /// 使い回す入れ物（中身は判定の頭で空にする）。
+    next: Judged,
+    chars: Vec<Candidate>,
+    seats: Vec<SeatSpan>,
+    rest: Vec<JudgeRect>,
 }
+/// 結線の在る席 1 つと、`chars` の中のその席の範囲（隠れた席は `None`）。
+struct SeatSpan { seat: GhostSeatId, chars: Option<Range<usize>>, in_motion: bool }
+
 const IDLE_INTERVAL_MS: i64 = 2_000;
 const MOVING_INTERVAL_MS: i64 = 100;
 
 impl OverlapWatch {
     /// 初めて・移動が終わった・前の判定から間隔が経った、のどれかなら真。
-    fn due(&self, now: TimePoint, in_motion: bool, travel_ended: bool) -> bool;
+    fn due(&self, now: TimePoint, any_motion: bool, travel_ended: bool) -> bool;
 }
 
-/// 絵の外形の読み口。本番は `EmoPresenter`、テストは決めた値を返す。
-pub trait OutlineSource {
-    fn overlap_outline(&self, seat: GhostSeatId, scope: u32) -> OverlapOutline;
+/// 段が読む席。本番は席の表と `EmoPresenter`、テストは手元の結線と決めた外形を返す。
+pub trait OverlapSeats {
+    /// 結線の在る席を、起動した順に渡す。
+    fn for_each(&self, visit: &mut dyn FnMut(GhostSeatId, &RuntimeWiring));
+    fn outline(&self, seat: GhostSeatId, wiring: &RuntimeWiring, scope: u32) -> OverlapOutline;
 }
 
 /// 全体のイベントに書くゴーストの名前。
-fn ghost_label(world: &World, seat: GhostSeatId) -> String;
+fn ghost_label(world: &World, seat: GhostSeatId) -> &str;
+/// 今の答えが、前に送った答えと同じか。作らずに、並びをたどって 1 つずつ比べる。
+fn same_as_sent(
+    sent: &OverlapSnapshot, world: &World, seats: &[SeatSpan], chars: &[Candidate], now: &Judged,
+) -> bool;
 /// `frame_system` が席の繰り返しの後に呼ぶ。
 pub(super) fn run_overlap_step(world: &mut World, ended: &EndedMoves);
-/// 席の結線と外形の読み口を渡す形（席の表に結線を置かないテストも使う）。
+/// 席の読み口を渡す形（席の表に結線を置かないテストも使う）。
 pub fn run_overlap_step_with(
-    watch: &mut OverlapWatch, world: &World,
-    seats: &[(GhostSeatId, &RuntimeWiring)], outlines: &dyn OutlineSource, ended: &EndedMoves,
+    watch: &mut OverlapWatch, world: &World, seats: &dyn OverlapSeats, ended: &EndedMoves,
 );
 ```
 
-`run_overlap_step` は、World から `OverlapWatch` を取り出して `&World` だけで段を回し、戻す。窓と絵へは書けない（2.9）。段の順は次のとおり。
+`run_overlap_step` は、World に `OverlapWatch` が無ければ既定の値で入れ、`resource_scope` で借りて段を回す（`work_area_sync.rs` の `MonitorWatch` と同じ形）。段が受けるのは `&World` だけなので、窓と絵へは書けない（2.9）。段の順は次のとおり。
 
 1. `resolve_frame_now` が `None` なら戻る。
-2. 全部の席の `in_motion` を見て、`due` が偽なら戻る。毎フレーム行うのはここまでで、判定はしない。
+2. 席を借りたまま回し、どれかの席の `in_motion` に移動が在るかを見る。`due` が偽なら戻る。毎フレーム行うのはここまでで、判定はしない。
 3. 結線の在る席を起動した順に見る。キャラクターの窓のどれか 1 つにでも `WindowHidden` が付いていれば、隠れた席として候補に入れない。
-4. ほかの席は、窓の在るスコープを小さい順に見る。外形が `NotShown` なら外す。`Shown` なら、`WindowPos.position` を足して画面の座標にし、席の `OverlapRatios` を掛ける。外形か位置が読めなければ、`rect` を `None` にして残す。
+4. ほかの席は、窓の在るスコープを小さい順に見る。外形が `NotShown` なら外す。`Shown` なら、`WindowPos.position` を足して画面の座標にし、席の `SeatOverlapRatios` を掛ける。外形か位置が読めなければ、`rect` を `None` にして残す。席の `in_motion` は、その席に動いている移動が在るか、このフレームで時間つきの移動が終わったときに真にする。
 5. `MonitorSnapshot` が無いか空なら、作業領域を `None` として判定する。
 6. 読めない状態に変わった窓と作業領域だけ、`warn!(event = "overlap_unreadable", seat, ghost, scope, reason)` を残す。
-7. 判定し、`OverlapSnapshot` を 1 つ作る。
+7. 判定し、`judged` と `next` を入れ替える。どの席の `in_motion` も偽で、`same_as_sent` が真なら、前の `snapshot` を使う。違えば新しい `OverlapSnapshot` を作って置き換える。
 8. 席ごとに `SessionHooks::kanade` を引いて送る。隠れた席へは `Hidden` を送る。送り手が無ければ（切り替えの間）何もしない。`send` が失敗したら、続く間に 1 回だけ `warn!(event = "overlap_report_send_failed", seat, ghost)` を残す。
+
+**確保の約束。** 移動が無く、答えと名前が前と同じ判定は、段の中でヒープを確保しない。判定しないフレームも同じである。守り方は次のとおり。
+
+- 席の一覧は `seats_in_map` で回す。8 席までは確保しない。
+- 候補・答え・矩形の残りは `OverlapWatch` の入れ物を使い回す。初めの判定で広がった後は広がらない。
+- 名前は `&str` のまま比べ、`moving` は前の答えのどのゴーストでも空であることを確かめる。`String` を作るのは、新しい `OverlapSnapshot` を作るときだけである。
+- `ended_waits` は空の `Vec` で、確保しない。`EndedMoves` も、終わった移動が無ければ確保しない。
+- 記録の欄には、作らずに渡せる値だけを使う。
+
+約束の外が 2 つある。1 つは移動の間で、`movers` と新しい答えのために確保する。移動の間は、今も組の相方を動かす道が毎フレーム確保する。もう 1 つは kanade への送りで、標準の `mpsc` が、送り手の側で 31 通ごとに 1 回、箱をまとめて確保する。これは今の `Tick` などと同じ費用である。`alloc_idle_tests.rs` の席には kanade の送り手が無いので、送りは数に入らない。
 
 `ghost_label` は、`GhostSeatNames::sakura_name`、空なら `name` を返す。
 
@@ -585,14 +648,14 @@ pub enum OverlapReport {
         snapshot: Arc<OverlapSnapshot>,
         /// 受け取るゴーストの、`snapshot.ghosts` での位置。
         me: usize,
-        /// どれかの移動が動いているか、このフレームで終わった。
+        /// 受け取るゴーストのキャラクターの移動が動いているか、このフレームで終わった。
         in_motion: bool,
         /// このフレームで終わった移動の区切りを待っているトーク（このゴーストの分）。
         ended_waits: Vec<TalkId>,
     },
 }
 
-/// 1 回の判定の答え。全部のゴーストへ同じ物を渡す。
+/// 1 回の判定の答え。全部のゴーストへ同じ物を渡す。答えが変わらない間は、次の判定でも同じ `Arc` を渡す。
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct OverlapSnapshot {
     /// 見えているゴースト。起動した順。
@@ -631,6 +694,12 @@ pub(crate) struct OverlapState {
     queue: VecDeque<Pending>,
     /// 判定の知らせの直前に、終わった移動の区切りを待っていた今のトーク。
     waited: Option<TalkId>,
+    /// 違いが無いと確かめた最後の答え。同じ `Arc` が届けば比べずに終わる。
+    settled: Option<Arc<OverlapSnapshot>>,
+    /// 1 通の伝言の知らせを続けて送っている間か。
+    chaining: bool,
+    /// 最後の伝言の知らせの返事が置き換えたトーク（多くて 4 つ）。
+    replaced: Vec<TalkId>,
 }
 struct Pending { kind: Kind, now: Vec<Element>, references: Vec<String> }
 
@@ -643,8 +712,14 @@ fn references_of(
 ) -> Vec<String>;
 /// 往復の無い一括の末尾へ、次の知らせを 1 つ足す。送れない時期なら列を空にする。
 pub(super) fn send_next(state: &mut State, actions: &mut Vec<Action>);
-/// `talk` が、判定の知らせの直前まで区切りを待っていたトークか（1 回だけ答える）。
+/// `talk` が、判定の知らせの直前まで区切りを待っていたトークか。答えによらず控えを空にする。
 pub(super) fn take_waited(state: &mut State, talk: Option<TalkId>) -> bool;
+/// `start_talk` が今のトークを置き換える直前に呼ぶ。続けて送っている間だけ `old` を控える。
+pub(super) fn note_replaced(state: &mut State, old: Option<TalkId>);
+/// 遅れて届いた完了通知が、判定の返事に置き換えられたトークの物か。
+pub(super) fn is_replaced(state: &State, talk: TalkId) -> bool;
+/// 今のトークの完了を受けたとき、`prev_talk` と一緒に控えを空にする。
+pub(super) fn forget_replaced(state: &mut State);
 /// 時間のイベントの Reference1・2（見切れ・重なり）。
 pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 ```
@@ -652,11 +727,12 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 **`on_overlap`**
 
 1. `Hidden` なら、写しの `offscreen`・`overlapping` を偽にして終わる。`notified` は変えない。
-2. `Judged` なら、どの相でも写しの 2 欄を書く。`offscreen` は自分の見切れが空でないか、`overlapping` は自分の中の組があるか。`Hidden` でも `Judged` でも、`waited` は毎回書き直す。
+2. `Judged` なら、どの相でも写しの 2 欄を書く。`offscreen` は自分の見切れが空でないか、`overlapping` は自分の中の組があるか。`Hidden` でも `Judged` でも、`waited` を毎回書き直し、`replaced` を空にする。
 3. `drop_reason` が理由を返すか、`is_greeting` が真で `in_motion` が偽なら、`trace!` を残して終わる。
-4. 4 つの `Kind` ごとに今の要素を作り、`notified` と違う物を順に `queue` へ入れる。行動は返さない。最初の 1 つも `send_next` が足す。
+4. `settled` と同じ `Arc` なら終わる。ふだんの判定はここまでで、要素の並びを作らない。
+5. 4 つの `Kind` ごとに今の要素を作り、`notified` と違う物を順に `queue` へ入れる。違いが無ければ `settled` に置く。在れば `settled` を空にし、`chaining` を真にする。行動は返さない。最初の 1 つも `send_next` が足す。
 
-**`send_next`** は `post_settle::settle` の最後に呼ばれる。一括に往復が無く、`queue` が空でなければ、`drop_reason` をもう 1 度見る。送れるなら 1 つ取り出し、`notified` を書き、`EventId::Static` の GET を足す。`Status` はその時点のスナップショットから作る。送れなければ `queue` を空にする。翻訳の往復（`OnTranslate`）が挟まる間は一括に往復が在るので、次の知らせはその台詞の再生が始まった後になる。
+**`send_next`** は `post_settle::settle` の最後に呼ばれる。一括に往復が無く、`queue` が空でなければ、`drop_reason` をもう 1 度見る。送れるなら 1 つ取り出し、`notified` を書き、`EventId::Static` の GET を足す。`Status` はその時点のスナップショットから作る。送れなければ `queue` を空にする。一括に往復が無く `queue` も空なら、`chaining` を偽にする。翻訳の往復（`OnTranslate`）が挟まる間は一括に往復が在るので、次の知らせはその台詞の再生が始まった後になる。
 
 **Reference**
 
@@ -669,7 +745,9 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 
 番号 2 と 3 の要素の数は必ず同じである。動いている人が 1 人で ID が無ければ、番号 3 は空の文字列になる。
 
-**移動の終わりの知らせ**: `on_move_complete` の「今のトークか」の条件を、`talk == current_talk_id || take_waited(state, talk)` にする。`waited` を書くのは、伝言の `ended_waits` に今のトークが在るときだけである。
+**移動の終わりの知らせ**: `on_move_complete` の「今のトークか」の条件を、「今のトークか、控えていたトークか」にする。`take_waited` は、条件より先に、どの `MoveComplete` でも 1 回呼ぶ。今のトークのままのときに控えが残ると、後の瞬時の移動の知らせを、置き換わった後に送ってしまうためである。`waited` を書くのは、伝言の `ended_waits` に今のトークが在るときだけである。
+
+**続けて置き換えたトークの控え**: 今の `State::prev_talk` は 1 世代だけで、`start_talk` のたびに書き換わる。4 つの返事がどれも台本なら、1 通の伝言で最大 4 回置き換わり、初めの方のトークの遅い完了通知が `error!(unknown_talk_done)` になる。そこで、`start_talk` が `prev_talk` を書く直前に `note_replaced(state, 今のトーク)` を呼び、`chaining` の間だけ控える。`on_talk_done` の、今のトークと違う番号の腕は、`prev_talk` と同じか `is_replaced` が真なら、今ある `info!(talk_done_stale)` を残して棄却する。控えを空にするのは、`prev_talk` を消すのと同じ「今のトークの完了」と、次の判定の伝言の 2 か所である。伝言の後の `OnMoveComplete` の返事がもう 1 度置き換えても、控えは残る。知らない番号はこれまでどおり `error!` になる。
 
 **`OnSecondChange`**: `events.rs` の固定値 `REF1_OFFSCREEN_M1`・`REF2_OVERLAP_M1` を消し、`geometry_refs` の値を書く。間隔・GET と NOTIFY の分け方・ほかの Reference は変えない。`minute-hour-events` が先に着地していれば、その 2 つのイベントの組み立ても、この作業で `geometry_refs` に替える。後から着地するなら、そちらが同じ関数を呼ぶ。どちらの場合も `Status` ヘッダには載せない。
 
@@ -694,7 +772,7 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 実装のときに書く。
 
 - `shiori.toml` の 4 行: 状態・持ち主・根拠・`note`。`OnSecondChange` の行の、Reference1・2 が固定値だという記述も実際の値に直す。`sakura-script.toml` の `\![move]`・`\![moveasync]` の `note` から、この spec を待つという文を消す。`seriko.overlap.ratio` の行は、`ukadoc-catalog-refresh` が足していれば直す。
-- `COMPAT_ARCHITECTURE.md` §8: 正典が黙る点の決め（この設計の「決めたこと」の 1・3・8・14、仮の答えの残り）、止める設定を持たないこと、`OnMoveComplete` より先に送ること。146 行目の「`force-overlap-events` と移動中の判定は…」を実際の動きに直す。
+- `COMPAT_ARCHITECTURE.md` §8: 正典が黙る点の決め（この設計の「決めたこと」の 1・3・8・14、仮の答えの残り）、両方のイベントが台本を返すと先の `\![moveasync,cancel]` が失われうること、止める設定を持たないこと、`OnMoveComplete` より先に送ること。146 行目の「`force-overlap-events` と移動中の判定は…」を実際の動きに直す。
 - 受け手の表（`consumer_ledger.rs`）と `check_script` は、2026-12-23 の `main` ではオプションの単位で見ない。判定は足さない。`check-script-arg-checks` が先に着地していれば、同じ読み手 `parse_move_directive` を通ることをテストで確かめる。
 
 ## 仮の答えと直す所
@@ -711,11 +789,11 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 | M6 | ID の小さい順・4 つのイベントの順 | `OverlapSnapshot` の並びと、`Kind` の順 |
 | M7 | 起動から重なっていれば、挨拶の後に届く | `on_overlap` の 3 の段の条件。届かないなら、最初の判定を送らずに `notified` へ写す 1 行を足す |
 | M8 | 辺が接しただけでは重なりにも見切れにもしない | `overlaps` と `outside` の比べの等号 |
-| M9 | 1 体でも全体のイベントが届く | `on_overlap` の 4 の段で、`ghosts` が 1 つなら全体の 2 つを飛ばす |
+| M9 | 1 体でも全体のイベントが届く | `on_overlap` の 5 の段で、`ghosts` が 1 つなら全体の 2 つを飛ばす |
 | M10 | 見えないキャラクターを入れない | `overlap_outline` の 1 の段の条件 |
 | M11 | 自分のゴーストの誰か 1 人でも当たれば 1 | `on_overlap` の 2 の段の 2 つの式 |
 | M12 | 返事が `cancel` を書かなければ、移動は続く | 下の「範囲の外へ出る 2 つ」 |
-| M13 | 後に届いた返事が残る。見切れと重なりが先、`OnMoveComplete` が後 | 順だけなら `frame_system` の 2 行を入れ替え、`ended_waits` と `take_waited` を外す。残る返事が違うなら、下の「範囲の外へ出る 2 つ」 |
+| M13 | 後に届いた返事が残る。見切れと重なりが先、`OnMoveComplete` が後。続けて届いた 2 つの返事がどちらも台本なら、先の返事の `\![moveasync,cancel]` は効かないことがある（測りに「先の返事の `cancel` が効くか」を足す） | 順だけなら `frame_system` の 2 行を入れ替え、`ended_waits` と `take_waited` を外す。残る返事か、先の `cancel` の効き方が違うなら、下の「範囲の外へ出る 2 つ」 |
 
 **骨組みに触れうる 3 つ（M1・M5・M9）も、直しは 1 つの部品に収まる。**
 
@@ -728,7 +806,7 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 **範囲の外へ出る 2 つ。** どちらも、実装の担当者は直す前に開発者へ報告する。
 
 - M12 で移動が止まると分かったとき: 台本の置き換えで移動を止める決まりは、このイベントだけでなく、全部の置き換えに効く。直す所は、トークの始まりの知らせ（`TalkLifecycleSignal::TalkStarted`）を受ける可視性の相から、`TimedWindows` のそのトークの移動を止める口を呼ぶことで、`window-timed-directives` が決めた動きが変わる。
-- M13 で先の返事が残る、または後の返事が待つと分かったとき: `value_replaces_active_talk` が決める、全部のイベントに共通の動きである。
+- M13 で先の返事が残る、後の返事が待つ、または先の返事の `cancel` が必ず効くと分かったとき: `value_replaces_active_talk` が決める、全部のイベントに共通の動きである。
 
 外形を数える α の境（areka は 1 以上）も M1 と一緒に測る。違えば、画像を読み込むときに判定用の矩形を別に求めることになる。画像の読み込みはこの spec の範囲の外なので、開発者へ報告してから決める。
 
@@ -751,14 +829,14 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 
 **純粋な計算**
 
-- **TC1**（`opaque_bounds_tests.rs`）: 透明な縁を持つ 2 枚の絵、拡大と裏返しのある element、入れ子のまとめ、`reduce`・`replace`・`overlay-fast`・黒い塗り、外形の左上へはみ出す絵、全部が透明な絵で、矩形を等値で比べる（2.1）。
-- **TC2**（同）: まばたき（抽選）・着ている着せ替え・着ていない着せ替え・動く絵の子を持つ面で、着ていない分だけが入らない（2.2）。
-- **TD1**（`overlap_ratio_tests.rs`）: 4 つの層の有る無し 16 通り。シェルの全体の行の前と後のスコープの行。9・10・200・201・`80.5`・`80%`・空の値。有効な行の後に無効な行があると前の値が残る。`char1.` と `kero.` は後の行が勝つ。`char2.` は 2 に効く（3.1〜3.6・11.2）。
+- **TC1**（`opaque_bounds_tests.rs`）: 透明な縁を持つ 2 枚の絵、拡大と裏返しのある element、入れ子のまとめ、`reduce`・`replace`・`overlay-fast`・黒い塗り、外形の左上へはみ出す絵、全部が透明な絵で、矩形を等値で比べる。入れ子のまとめは、置き場が 0 でない物を、大きさつき・大きさなし・2 段の 3 通りで確かめる（2.1）。
+- **TC2**（同）: まばたき（抽選）・着ている着せ替え・着ていない着せ替え・動く絵の子を持つ面で、着ていない分だけが入らない。透明な縁を持つ子の面を `--scaling` つきで置くと、子の元の大きさから求めた倍率で広がる（2.2）。
+- **TD1**（`overlap_ratio_tests.rs`）: 4 つの層の有る無し 16 通り。シェルの全体の行の前と後のスコープの行。9・10・200・201・`80.5`・`80%`・空の値。有効な行の後に無効な行があると前の値が残る。`char1.` と `kero.` は後の行が勝つ。`char2.` は 2 に効き、`char02.` と上限を越える番号は効かない（3.1〜3.6・11.2）。
 - **TD2**（`kv/parse_tests.rs`）: `kv_lines` が同じ鍵の行を全部返し、`parse_kv` の答えが変わらない（3.6）。
-- **TD3**（`source_tests.rs`・`frame/switch` のテスト）: 起動とシェルの切り替えの後、席の `OverlapRatios` が新しい descript の値になる（3.7）。
+- **TD3**（`source_tests.rs`・`frame/switch` のテスト）: 起動とシェルの切り替えの後、席の `SeatOverlapRatios` が新しい descript の値になる（3.7）。
 - **TJ1**（`overlap_judge_tests.rs`）: 縮小率 80・100・200 の矩形、奇数の幅、辺の接し、1/200 画素の重なり、2 枚のモニタにまたがる矩形、モニタの間の帯、段違いのモニタの角、全部が外に出た矩形（2.1・2.3〜2.5）。
 - **TJ2・TJ3**（同）: 答えの並び（1.3・1.4）。読めないキャラクターが前の見切れと組を保つ・初めから読めない・読めないまま窓が消える・作業領域が無い（9.6）。
-- **TM1**（`overlap_movers_tests.rs`）: 決まりの 4 つの行を 1 行ずつ。`ignore-sticky-window`・相方自身の移動・時間つきの置き換え・瞬時の移動による置き換え・ID の無い移動（5.1〜5.5）。
+- **TM1**（`overlap_movers_tests.rs`）: 決まりの 4 つの行を 1 行ずつ。`ignore-sticky-window`・相方自身の移動・時間つきの置き換え・ID の無い移動。瞬時の移動が両方の軸を置き換えると終わった移動の ID、片方の軸だけなら空になる（5.1〜5.5）。
 - **TA1**（`move_cue_args_tests.rs`）: `force-overlap-events` が記録を残さず、`ignore-sticky-window` と並べて両方効き、ほかの知らないオプションは記録され、位置の形は変わらない（7.2・7.4〜7.6）。
 
 **kanade（`step` を直接呼ぶ）**
@@ -767,17 +845,20 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 - **TK2**（同）: 動いている人が Reference0 だけ・1 だけ・どちらにも無い場合の Reference2・3 と、ID の無い移動の空の要素（5.1・5.3・5.4）。
 - **TK3**（同）: 2 体のゴーストで、綴り・自分の分・ほかのゴーストの移動の空の要素・1 体だけの場合・名前が同じ 2 体（6.1〜6.8）。
 - **TK4**（`overlap_order_tests.rs`）: 4 つが同時に変わると、返事を入れるたびに次の GET が 1 つ出て、順が決まりどおり。返事が台本なら今のトークが置き換わり、204 なら変わらない。翻訳が挟まっても順が変わらない（1.8〜1.10）。
-- **TK5**（同）: 同期の移動を待つトークを判定の返事が置き換えた直後の `MoveComplete` が、NOTIFY を 1 つ出す。`ended_waits` が空なら今と同じく出ない。2 度目は出ない（1.11）。
+- **TK5**（同）: 同期の移動を待つトークを判定の返事が置き換えた直後の `MoveComplete` が、NOTIFY を 1 つ出す。`ended_waits` が空なら今と同じく出ない。2 度目は出ない。今のトークのままで 1 度受けた後に台本が置き換わっても、控えが残らず、次の知らせは出ない（1.11）。
 - **TK6**（同）: 判定の前・見切れ・重なり・`Hidden` の後の `OnSecondChange` の Reference1・2 と、変わらない Reference0・3・GET と NOTIFY（8.1〜8.5・6.11）。
-- **TK7**（`overlap_tests.rs`）: 起動の各相・終了と切り替えの待ち・挨拶の間で送らず、`notified` が変わらず、明けた後の伝言で送る。挨拶の間でも `in_motion` なら送る。列の途中で終了の待ちに入ると残りを送らない。新しい `State` は空から始まる。変わらない伝言は `debug!` 以上の記録を残さない（9.1〜9.5・9.7・9.8）。
+- **TK7**（`overlap_tests.rs`）: 起動の各相・終了と切り替えの待ち・挨拶の間で送らず、`notified` が変わらず、明けた後の伝言で送る。挨拶の間でも `in_motion` なら送り、偽ならほかのゴーストの `moving` が在っても送らない。列の途中で終了の待ちに入ると残りを送らない。新しい `State` は空から始まる。変わらない伝言は `debug!` 以上の記録を残さない（9.1〜9.5・9.7・9.8）。
+- **TK8**（`overlap_order_tests.rs`）: 4 つの返事がどれも台本のとき、置き換わった 4 つのトークの遅い `TalkDone` が、どれも `talk_done_stale` の `info!` になる。続く `OnMoveComplete` の返事でもう 1 度置き換わっても同じである。今のトークの完了の後と、次の伝言の後は、同じ番号が `unknown_talk_done` になる。知らない番号は初めから `unknown_talk_done` になる（1.10）。
+- **TK9**（`overlap_tests.rs`）: 同じ `Arc` の伝言を 2 度渡しても、送らず、写しの 2 欄は変わらない。送れない時期に届いた答えは `settled` にならず、明けた後に同じ `Arc` を渡すと送る（9.3・9.8）。
 
-**画面側（`FrameHarness` と、決めた外形を返す `OutlineSource`）**
+**画面側（`FrameHarness` と、決めた外形を返す `OverlapSeats`）**
 
 - **TW1**（`overlap_watch_tests.rs`）: 2 つの席の伝言が同じ `OverlapSnapshot` を持ち、起動した順に並ぶ。席が増減すると次の判定に出る。段の前後で窓の位置が変わらない（2.8・2.9・6.3・6.9・6.10）。
 - **TW2**（同）: 見えないキャラクターと隠れた席が入らず、隠れた席に `Hidden` が届く。作業領域を差し替えると、次の判定で見切れが消える（2.6・2.7・6.11）。
-- **TW3**（同）: 時刻を差し込み、ふだんは 1,999 ミリ秒で判定せず 2,000 で判定する。移動の間は 99 と 100。着く・`cancel`・ドラッグ・置き換えの 4 つは、間隔によらず 1 回。瞬時の移動・シェルの切り替え・ドラッグの最中では増えない（4.1〜4.5）。
+- **TW3**（同）: 時刻を差し込み、ふだんは 1,999 ミリ秒で判定せず 2,000 で判定する。移動の間は 99 と 100。着く・`cancel`・ドラッグ・置き換えの 4 つは、間隔によらず 1 回。瞬時の移動・シェルの切り替え・ドラッグの最中では増えない。片方の席だけで移動が動くと、判定は両方の席に届き、`in_motion` は動いている席だけ真になる（4.1〜4.5・9.2）。
 - **TW4**（同）: 読めない状態が続いても記録は 1 行で、読めた後にまた読めなくなると 2 行目が出る。送り手が落ちた席の記録も 1 行（9.6・9.7・9.9）。
 - **TW5**（同）: 終わった移動のあるフレームで、受信端に `Overlap`・`MoveFinished` の順に届く。フレームの時刻が無い・席の結線が差し替わった・`events_withheld`・送り手が無い、の 4 つで、`MoveFinished` が届くか区切りが解かれる（1.11）。
+- **TW6**（同・`alloc_idle_tests.rs`）: 答えが同じ 2 回の判定で、同じ `Arc` が届く（`Arc::ptr_eq`）。名前か答えが変わると別の `Arc` になる。`alloc_idle_tests.rs` の 5 本（確保 0 回の 3 本と、足した 1 回を見つける 2 本）が、期待を変えずに通る。後の 5 本は Windows で回す（4.1・4.4）。
 
 **表示の層（Windows の画面なしの描画で動く今のテストと同じ土台）**
 
@@ -797,8 +878,9 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 ## Performance
 
 - ふだんに増えるのは、回ったフレームごとの時刻の比べと、2 秒に 1 回の判定である。フレームは新しく起こさない。ふだんの間隔は、60 Hz で 2.0〜2.5 秒に揺れる見込みである（未確認）。
+- 移動が無く、答えが前と同じ判定は、段の中でヒープを確保しない（「OverlapWatch」の確保の約束）。kanade の側も、同じ `Arc` なら要素の並びを作らない。
 - 判定 1 回は、キャラクターの数の 2 乗の矩形の比べと、作業領域の枚数の引き算である。絵の計画を組むのは、面か着せ替えが変わった後の 1 回だけである。
-- 移動の間は、席ごとに毎秒 10 通の伝言が増える。中身の答えは `Arc` で分け合う。
+- 移動の間は、席ごとに毎秒 10 通の伝言が増える。中身の答えは `Arc` で分け合う。この間は、判定ごとに答えを作り直す。
 - SHIORI の返事が遅いと、移動の間の伝言が kanade の受信箱に溜まる。溜まった伝言は順に比べられ、変わった物だけが送られる。古い判定で知らせることはありうるが、最後の伝言で今の状態にそろう。
 
 ## ほかの設計との分け合い
@@ -812,16 +894,25 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 | `shell-tooltip` | `switch.rs`・`session_hooks.rs` | `session_hooks.rs` は触らない |
 
 - `balloon-directional-offset-keys` は `load_descript_source_for_shell` で警告を 1 回呼ぶ。この spec の読みと並べて置く。
-- `actor.rs` の余りは 12 行で、`sakura-time-critical`（1）・`ondestroy-on-exit`（2）・`currentghost-property-others`（2）が使う。この spec は 1 行だけ使う。
+- `actor.rs` の余り 12 行は、6 つの spec で分け合う。数え方と、上限に当たったときの逃がし方は「`actor.rs` の行数」に書いた。
 - `currentghost-property-others` は `ExecutionSnapshot` を丸ごと写す。2 欄が増えても、写しの作りは変わらない。
 - `surface-overflow-draw` の余白は `WindowPos` に入らない。この spec は OS から窓の矩形を読まない。
 
 ## Open Questions
 
-どれも、下に書いた仮の決めで設計は完成している。
+どれも、下の「仮の決め」で設計は完成している。仮の決めが、この設計の勧めである。
 
-1. `kero.` と `char1.` のような別名を両方書いたときは、後の行を使う。ほかの鍵（`alignmenttodesktop` など）では、行の順によらず `kero.` が勝つ。正典は黙る。
-2. 要件 9.2 の「移動が動いている間」を、要件 4.2 と同じくどのゴーストの移動でもと読んだ。このため、隣のゴーストが歩いていると、起動したばかりのゴーストの挨拶が `OnOtherOverlap` の返事で切れうる。自分のゴーストの移動だけに狭めるなら、伝言の `in_motion` を席ごとの値にする。
-3. 絵へ後から当てる値（`Looks`）は判定に入れない。演劇が絵を大きく動かしても、判定は元の位置のままである。
-4. SHIORI だけを読み直した直後は、次の判定が届くまでの最長 2.5 秒ほど、`OnSecondChange` の Reference1・2 が `0` になる。新しい kanade はまだ 1 度も判定を受けていない、と読んだ（要件 8.3）。
-5. 判定の返事が 2 回続けて今のトークを置き換えると、最初のトークの遅い完了通知が `error!(unknown_talk_done)` を 1 行残しうる。控える前のトークが 1 つだけのためで、動きは変わらない。控えを増やすのは kanade 全体の決まりなので、この spec では変えない。
+1. **両方のイベントが台本を返すと、先の返事の `\![moveasync,cancel]` が失われうる。** 台本の命令は再生の始まりの後の刻み（50 ミリ秒ごと）で出るので、先の返事はその前に置き換わりうる（コードを読んだ見込みで、動かしていない）。`OnOffscreen` で止める台本を書いた作者が `OnOtherOffscreen` にも台詞を書くと、移動が止まらないことがある。
+   仮の決め: 送る順は決 7 のままにする。M13 の測りに「先の返事の `cancel` が効くか」を足し、§8 に書く。
+2. **起動の挨拶の間の例外を、どのゴーストの移動まで広げるか（要件 9.2）。** どのゴーストの移動でも例外にすると、隣のゴーストが歩いているだけで、起動したゴーストの挨拶が切れうる。
+   仮の決め: 自分のゴーストの移動だけに限る。この設計はその形で書いた（`OverlapReport` の `in_motion`）。承認されたら、要件 9.2 の「移動が動いている間と移動の終わりの判定」を「そのゴーストのキャラクターの移動が動いている間と、その終わりの判定」に直す。
+3. **`kero.` と `char1.` のような別名を両方書いたとき。** ほかの鍵（`alignmenttodesktop` など）では、行の順によらず `kero.` が勝つ。正典は黙る。
+   仮の決め: 後の行が勝つ。
+4. **下の絵を消す重ね方で、外形が実際より大きめに出る。** 少し早く反応する。
+   仮の決め: 受け入れる。Windows で画素を数えた外形との差を測り、目立てば、その計画に限って画素を数える形（research.md の P3）に替える。
+5. **絵へ後から当てる値（`Looks`）を判定に入れるか。** 2026-12-23 の `main` では、`EmoPresenter::set_target_looks` を呼ぶ本番のコードは無い。使うと書いているのは `element-keyframe-motion`（`brief.md` だけ）である。使い始めた後は、絵を大きく動かしても、判定は元の位置のままになる。
+   仮の決め: 入れない。
+6. **SHIORI だけを読み直した直後の `OnSecondChange`。** 新しい kanade はまだ判定を受けていないので、次の判定が届くまでの最長 2.5 秒ほど、Reference1・2 が `0` になる（要件 8.3 の「まだ 1 度も判定していない」と読む）。
+   仮の決め: そのままにする。
+7. **判定の返事が続けて台本を置き換えたとき、古いトークの遅い完了通知が余計な `error!(unknown_talk_done)` を残す。** 動きは変わらない。
+   仮の決め: この spec で防ぐ。1 通の伝言の中で置き換えたトークの番号を多くて 4 つ控え、`info!(talk_done_stale)` として扱う（「続けて置き換えたトークの控え」）。
