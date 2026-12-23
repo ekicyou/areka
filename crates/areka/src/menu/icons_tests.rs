@@ -7,6 +7,7 @@ use areka_placement::seat::GhostSeatId;
 use areka_reactor::MenuIcon;
 use areka_session::ghost_seats_test_support::seat_for_test;
 use areka_session::ghost_session::GhostSession;
+use areka_session::ghost_swap;
 use areka_session::reload::test_support::boot_context_named;
 use bevy_ecs::world::World;
 use temp_path_kit::TempPath;
@@ -43,8 +44,8 @@ const FIXED: [&str; 20] = [
     "すべて終了",
 ];
 
-/// ゴースト 1 体を置いた根で、本番と同じ枠を全部登記して作った計画の全部の行（名前と絵）。
-fn rows() -> Vec<(String, Option<MenuIcon>)> {
+/// ゴースト 1 体を置いた根で、本番と同じ枠を全部登記して作った計画の 1 段目。
+fn entries(swap_on: bool) -> Vec<PlanEntry> {
     let tmp = TempPath::new("menu-icons");
     let master = tmp.child("ghost").join("A").join("ghost").join("master");
     std::fs::create_dir_all(&master).expect("フォルダを組む");
@@ -71,6 +72,10 @@ fn rows() -> Vec<(String, Option<MenuIcon>)> {
     reset_pos_frame::register(&mut world);
     reset_balloon_pos_frame::register(&mut world);
     close_all_frame::register(&mut world);
+    if swap_on {
+        ghost_swap::install(&mut world);
+        ghost_swap::enter_for_test(&mut world, GhostSeatId::FIRST);
+    }
 
     let snapshot = staged_menu(&world).registry.snapshot(
         &world,
@@ -79,8 +84,13 @@ fn rows() -> Vec<(String, Option<MenuIcon>)> {
             scope: 0,
         },
     );
+    build(snapshot, &CaptionMap::default()).entries
+}
+
+/// 計画の全部の行（名前と絵）。
+fn rows() -> Vec<(String, Option<MenuIcon>)> {
     let mut rows = Vec::new();
-    walk(&build(snapshot, &CaptionMap::default()).entries, &mut rows);
+    walk(&entries(false), &mut rows);
     rows
 }
 
@@ -153,4 +163,30 @@ fn glyphs_use_only_move_line_curve_close_within_16() {
         checked += 1;
     }
     assert_eq!(checked, 20);
+}
+
+/// 図形の行には、描く側がチェックの印の型を使わない。1 段目の全部が図形の行なら、左端がずれない。
+#[test]
+fn every_first_level_row_keeps_its_glyph_while_the_swap_mode_is_checked() {
+    let mut checked_rows = Vec::new();
+    let mut count = 0;
+    for entry in entries(true) {
+        let (label, icon, checked) = match entry {
+            PlanEntry::Item {
+                label,
+                icon,
+                checked,
+                ..
+            } => (label, icon, checked),
+            PlanEntry::Submenu { label, icon, .. } => (label, icon, false),
+            PlanEntry::Separator => continue,
+        };
+        glyph(&label, &icon);
+        count += 1;
+        if checked {
+            checked_rows.push(label);
+        }
+    }
+    assert_eq!(count, 13);
+    assert_eq!(checked_rows, ["交代モード"]);
 }
