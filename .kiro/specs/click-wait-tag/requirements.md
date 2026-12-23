@@ -163,7 +163,7 @@ pasta の取り決めとこの文書が食い違うときは、取り決め（pa
 #### Acceptance Criteria
 
 1. When バルーンの descript.txt か面ごとの設定ファイル、またはシェルの箱の定義に `clickwaitmarker.x`・`clickwaitmarker.y`・`clickwaitmarker.filename` が書かれている, the areka shall 矢印の鍵と同じ読み方と上書きの決まりで読む。
-2. If `clickwaitmarker.x` か `clickwaitmarker.y` が書かれていないか、数として読めない, then the areka shall 足りない軸に `arrow1` の同じ軸の値を使う（C4）。`arrow1` も書かれていなければ、`arrow1` の今の既定の置き場を使う。読めない値は、鍵の名前と値を警告として記録に残す。
+2. If `clickwaitmarker.x` か `clickwaitmarker.y` が書かれていないか、数として読めない, then the areka shall 足りない軸に、`arrow1` を実際に置く位置の同じ軸の値を使う（C4）。`arrow1` が既定の置き場に出るときは、その既定の置き場の値になる。読めない値は、鍵の名前と値を警告として記録に残す。
 3. While `clickwaitmarker.filename` が書かれていない, the areka shall 印の絵の名前を次の順で探す。本体は `clickwaitp0def`→`clickwaits`→`clickwait`、相方は `clickwaitp1def`→`clickwaitk`→`clickwaitp0def`→`clickwaits`→`clickwait`、三人目以降は `clickwaitp{n}def`→`clickwaitk`→`clickwaitp0def`→`clickwaits`→`clickwait` とする。それぞれの名前で、番号の無い絵を先に、無ければ `0` 番の絵を使う【仮定・Q10】。
 4. Where `clickwaitmarker.filename` が書かれている, the areka shall その名前を順の先頭に置く。If その名前の絵が無い, then the areka shall 残りの順で探し直し、警告を記録に残す。
 5. The areka shall 印の絵の拡張子・大文字と小文字・箱の絵を探すフォルダの順を矢印の絵と同じに扱い、動く絵では 1 枚目のコマだけを使う【仮定・Q10】。
@@ -197,7 +197,7 @@ pasta の取り決めとこの文書が食い違うときは、取り決め（pa
 4. If ミリ秒が 0 以下か、省かれているか、整数として読めない, then the areka shall 時間では進めず、クリックを待つ（P1）。整数として読めない値は警告を記録に残す。
 5. The areka shall イベント名を書かれた綴りのまま使い、r0 以降を Reference0 から順に載せ、送れる名前の範囲・空の引数の数え方・`SenderType` と `SecurityLevel` の付け方を `\![raise,…]` と同じにする（P4）。
 6. If 選択肢の在る 1 本（前の 1 本から引き継いだ選択肢を含む）に続きの命令が書かれている, then the areka shall 続きの命令では止まらずに選択を待ち、続きの命令を使わなかったことを警告として記録に残す【仮定・Q12】。
-7. If 続きの命令より後ろに、`\e` のほかの字かタグが書かれている, then the areka shall それらを実行せず、警告を記録に残す【仮定・Q12】。
+7. If 続きの命令より後ろに、`\e` のほかの字かタグが書かれている, then the areka shall それらを実行せず（`\-` による終了の予約も含む）、警告を記録に残す【仮定・Q12】。
 8. When 字の無い 1 本が続きの命令に着いた, the areka shall バルーンが出ていなくても続き待ちに入る（P2）。
 9. If イベント名が省かれているか、`\![raise,…]` で送れない綴りである, then the areka shall 止まらずに 1 本を終え、警告を記録に残す【仮定・Q12】。
 
@@ -212,7 +212,7 @@ pasta の取り決めとこの文書が食い違うときは、取り決め（pa
 3. When 続きのイベントに SHIORI が台本を返した, the areka shall 前の字を消し、出ているバルーンを閉じずに、届いた 1 本を再生する（P1）。返った台本が `\C` で始まるときは、前の字を消さず、今の追記の決まりに従う【仮定・Q13】。
 4. When 続きのイベントに SHIORI が台本を返さなかった（204 か、値が空の 200）, the areka shall そこで話を終え、台本が末尾まで終わったときと同じに扱う（P1）。
 5. When 要件 7.4 で話が終わった, the areka shall バルーンの時間切れを、話が終わった時から数える。
-6. If 続きのイベントを SHIORI へ送れない, then the areka shall 理由を記録に残し、要件 7.4 と同じに話を終える。
+6. If 続きのイベントを SHIORI へ送る前に断った（終了の手順が始まっていたなど）, then the areka shall 理由を記録に残し、要件 7.4 と同じに話を終える。送った後の SHIORI の呼び出しの失敗は、`\![raise,…]` の今の扱いと同じにする（P4）。
 7. If 返事待ちの間に利用者の中断か別の 1 本の再生で話が替わり、その後に続きの返事が届いた, then the areka shall 届いた台本を再生せず、記録に残す【仮定・Q11】。
 
 ### Requirement 8: 待ちの間の話の扱い
