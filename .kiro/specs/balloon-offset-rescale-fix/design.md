@@ -124,8 +124,8 @@ sequenceDiagram
 
 | 入口 | 場所 | 待ちの間の扱い |
 |---|---|---|
-| `\![set,balloonoffset]`・`\![set,balloonalign]` | `placement/script_balloon.rs:343`・`:429`（呼び手 `runtime/frame/drain_resnap.rs:401-409`） | 預ける。バルーンをドラッグ中なら今と同じく値だけ替える |
-| バルーン位置の初期化（台本・メニュー・近道） | `placement/reset_balloon_pos.rs:68`（`drain_resnap.rs:393`・`crates/areka/src/menu/reset_balloon_pos_frame.rs:40`・`shortcut.rs:93`） | スコープごとに預ける。待っていないスコープはその場で戻す |
+| `\![set,balloonoffset]`・`\![set,balloonalign]` | `placement/script_balloon.rs:343`・`:429`（呼び手 `runtime/frame/drain_resnap.rs:402-411`） | 預ける。バルーンをドラッグ中なら今と同じく値だけ替える |
+| バルーン位置の初期化（台本・メニュー・近道） | `placement/reset_balloon_pos.rs:68`（`drain_resnap.rs:394`・`crates/areka/src/menu/reset_balloon_pos_frame.rs:40`・`shortcut.rs:93`） | スコープごとに預ける。待っていないスコープはその場で戻す |
 | バルーンの面・バルーンの切り替え | `placement/face_windowposition.rs:80`（`runtime/frame/balloon_face.rs:66`。切り替えは `switch.rs:855` から同じ口） | 預ける |
 | シェルの切り替え | `placement/reseed.rs:77`・`:82` | バルーンを据える所だけ預ける。揃え方の入れ替えは今のまま |
 | 台本の値の着地 | `script_balloon.rs:542` | 預けない。反映ずみの拡大率で解き、続く組み直しが新しい大きさへ合わせる |
@@ -133,7 +133,7 @@ sequenceDiagram
 | ドラッグ中・離したときの基準 | `placement/follow/balloon_drag.rs:115`・記憶の分は `:286` | 反映ずみの拡大率で書く。今は新しい `DPI` を書くので、次の比が掛からない |
 | キーワードの位置の出し直し | `placement/follow/keyword_base.rs:143` | 待つのがキャラクターなら大きさが変わらないので起きない。バルーンだけが待つときは今と同じに出し直す。台本のバルーンは、続く組み直しが標準で据える |
 | 表示倍率の変化 | `placement/reseed_scaling.rs:92`・`runtime/frame/display_scaling.rs:106` | 今も待ちが終わるまで始まらない |
-| シェルの切り替えの後の連動の読み直し | `runtime/frame/display_scaling.rs:218` | 待ちの間も `rescale_windows` を呼ぶが、書くのはバルーンの大きさだけである。続くシェルの操作（預けた分）が据え直すので、最後の位置は合う |
+| シェルの切り替えの後の連動の読み直し | `runtime/frame/display_scaling.rs:239` | 待ちの間も `rescale_windows` を呼ぶが、書くのはバルーンの大きさだけである。続くシェルの操作（預けた分）が据え直すので、最後の位置は合う |
 | 上限による解き直し | `runtime/frame/dpi.rs:436` | 今も札のある窓を外す |
 | スコープの追加 | `placement/scope_add.rs:163-184` | 足す窓だけを主モニタの拡大率で解く。待っている窓の値は読み書きしない |
 | 面の値の差（隣の spec） | `settle_surface_offset`（未実装） | 向こうの設計がキャラクターの札で見送る。拡大率の相の後に当たる |
@@ -152,6 +152,8 @@ crates/areka-placement/src/
 ├── script_balloon_rescale_tests.rs
 ├── balloon_settled.rs               # 置いた側の控え（隣の spec が先に入っていれば作らない）
 └── balloon_settled_tests.rs
+crates/areka-parsers/src/balloon/
+└── face_pair.rs                    # 側の型 BalloonDirection だけ（隣の spec が先に入っていれば作らない）
 crates/areka-runtime/src/frame/
 ├── dpi_balloon_rescale_tests.rs     # 左右の例の表・center・順とフレーム・往復・書き込みの回数
 ├── dpi_balloon_hidden_tests.rs      # 大きさが後から届く・初めて表示する前
@@ -174,8 +176,10 @@ crates/areka-runtime/src/frame/
 | `runtime/frame/scale_text.rs`（373） | 前の大きさに控えの値を使う。控えを外す |
 | `runtime/frame/display_scaling.rs`（470）・`timed_look.rs`（159） | `rescale_windows` の引数を減らす。`VisibleOrHidden` に照会の受け渡し |
 | `present/presenter/read.rs`（332） | 今の `DPI` で描くときの窓の大きさの照会 |
+| `present/presenter/refresh.rs` | `resize_hidden` の大きさの計算を、照会と共有する関数に出す。動きは変えない |
+| `crates/areka-parsers/src/balloon/mod.rs` | `face_pair` を公開する（隣の spec が先なら不要） |
 
-`switch.rs`（937）は、材料の入れ替えを `swap_balloon_author_dpi` の呼び出しに替えるだけで、行は増やさない。`drain_resnap.rs`（973）・`script_balloon_apply_tests.rs`（925）・`frame_test_support.rs`（964）には足さない。テストの本体は兄弟のファイルに置く。コードのコメントとテスト名に `.kiro` の文書や番号を書かない。
+`switch.rs`（937）は、材料の入れ替えを `swap_balloon_author_dpi` の呼び出しに替えるだけで、行は増やさない。`drain_resnap.rs`（976）・`script_balloon_apply_tests.rs`（925）・`frame_test_support.rs`（964）には足さない。テストの本体は兄弟のファイルに置く。コードのコメントとテスト名に `.kiro` の文書や番号を書かない。
 
 ## Requirements Traceability
 
@@ -387,7 +391,7 @@ pub(super) fn settle_proceeding_windows<S: ScaleReportSource>(
 
 | | この spec の実装が先 | 向こうの実装が先 |
 |---|---|---|
-| `balloon-directional-offset-keys` | `BalloonSettled` を `direction` と `by_auto` だけで作り、`SideRule` と、側を保つ解き方を入れる（1.5 はこれで満たす）。`BalloonDirection` は `areka-parsers` に置き、placement から再公開する（`balloon-canon-residue` が決めた置き場）。向こうは `chosen` の欄と `ScopePlacement` の欄を足し、`Layer` を `Full`・`DescriptOnly` に替える | `balloon_settled.rs`・`SeatWindowsSeed`・`scope_add.rs` の変更は要らない。`resolve_scopes` に引数を足さず、`running_scope` の読み替えだけで済む |
+| `balloon-directional-offset-keys` | `BalloonSettled` を `direction` と `by_auto` だけで作り、`SideRule` と、側を保つ解き方を入れる（1.5 はこれで満たす）。`BalloonDirection` は `areka-parsers` の `balloon/face_pair.rs` に型だけを置き、placement から再公開する（`balloon-canon-residue` が決めた置き場）。向こうは `chosen` の欄と `ScopePlacement` の欄を足し、`Layer` を `Full`・`DescriptOnly` に替える | `balloon_settled.rs`・`SeatWindowsSeed`・`scope_add.rs` の変更は要らない。`resolve_scopes` に引数を足さず、`running_scope` の読み替えだけで済む |
 | 同・シェルの切り替え | 向こうの順 3〜5（標準を解く・据える・記憶の書き直し）は、出した関数の中に入れる。待つスコープでは順 2（表示中の面の値の入れ替え）だけをその場で行う | 向こうの順 3〜5 を関数に出し、列から呼ぶ |
 | 同・`settle_surface_offset` | `O` と `S` に同じ差が入り、`U` は変わらない。向こうは、キャラクターの札のほかに「列が残っているスコープ」も見送る（`balloon-directional-offset-keys` の実装で足す）。バルーンだけが待つ間にシェルの切り替えを預けると、古い控えから差を取るためである | 左と同じ条件を、この spec の実装で足す |
 | `balloon-canon-residue` | 向こうは `install_balloon` の側の引数に `BalloonSideRule` を足し、`placed_direction` を `balloon_side.rs` へ移す。側を書く所は「預けた後に当てる関数の中」になり、位置と面の番号が同じフレームで替わる | `placed_direction` をそのまま使う。`apply_script_balloon` が側を書く所より前で預ける |
@@ -451,6 +455,17 @@ pub(super) fn settle_proceeding_windows<S: ScaleReportSource>(
 ### 実機で見ること（5.4）
 拡大率の違う 2 枚のモニタで、例の配置を左右の両方の向きへ移し、バルーンの位置を記録する。移した直後に台本の命令を出す場面も見る。
 
+手元の 2 枚は 200% と 150% である（2026-12-24 に確認）。例と同じ寸法（100% でキャラクターの幅 400・バルーンの幅 300・ずらし 10）なら、両方の窓が変わり終えた後の x は次の値になる。
+
+| 向き | 150% | 200% |
+|---|---|---|
+| 左・ずらしあり | −435 | −580 |
+| 左・動かしていない | −450 | −600 |
+| 右・ずらしあり | 615 | 820 |
+| 右・動かしていない | 600 | 800 |
+
+寸法が違うときは、標準の位置を実際の幅で計算し直す。往復の端数は 1 px まで許す（1.6）。
+
 ## 実機で分かること（最初のタスク）
 
 | 点 | 仮の答え | 外れたら直す所 |
@@ -468,7 +483,7 @@ pub(super) fn settle_proceeding_windows<S: ScaleReportSource>(
 |---|---|---|
 | `balloon-directional-offset-keys` | `design.md` の「先に着いた方の決め（`balloon-offset-rescale-fix`）」と、`settle_surface_offset` の見送りの条件（SurfaceOffsetSettle） | キャラクターの札のほかに、`WaitingBalloonOps`（処理の待ちの間に預けた操作の列）が残っているスコープも見送る。バルーンだけが待つ間にシェルの切り替えを預けると、古い控えから差を取るためである |
 
-このウェーブでは自分の spec のフォルダの外を変えないので、相手の文書には書いていない。先にこの spec を実装したときは、相手の実装がこの条件を足す。相手が先なら、この spec の 4.5 のタスクが足す。
+相手の `brief.md` の「申し送り（`balloon-offset-rescale-fix` より・2026-12-24）」に記載ずみである。先にこの spec を実装したときは、相手の実装がこの条件を足す。相手が先なら、この spec の 4.5 のタスクが足す。
 
 ## 残る危うさ
 
