@@ -179,5 +179,6 @@
 - areka-session のプロセスに 1 つの書き先（`DEST`）に触るテストは `the_process_wide_dest_goes_from_off_to_pending_and_back` だけにする。ほかに `log_history::init`・`init_with_layer` を同じプロセスで呼ぶテストを足すと、結果が揺れうる。子のプロセスで確かめる。
 - 日付の変わり目に `FileOut` から `spawn_upkeep` へ渡る道は、前半と後半を別々に確かめてあり、通しのテストは無い。
 - 窓に出す残す日数（`log_keep` の値）に触るテストは、`log_keep::tests::take_turn()` を持って順に回す。放すと 7 へ戻る。
-- 設定の窓の「記録を残す日数」と見出しの下の注が 1 行に収まるかは、文字の上でしか確かめていない。6 の実機の走りで画面を見る。
+- 設定の窓の「記録を残す日数」と見出しの下の注が 1 行に収まることは、実機の画面で確かめた。要件 6.2 の「題名を左」だけは画面で満たしていない（今の整数の欄の部品は題名を上に出す）。`reactor-compact-settings` の brief へ申し送った。
 - 利用者向けの説明は `dist/README.txt` に書いた（2026-12-23 の `main` に `book/` は無い）。着地の前に `user-manual-book` の引っ越しが `main` に入っていたら、要件 9.6 のとおり書く場所を合わせ直す。
+- 全体テストは回していない（`/kiro-complete` で 1 回だけ回す）。
