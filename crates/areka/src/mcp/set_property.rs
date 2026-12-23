@@ -212,21 +212,12 @@ fn handle_with_env(
         let seat = ghost.seat;
         let seat_tx = seat_scaling_sender(world, seat);
         let window = crate::settings::change_sender(world);
-        let (tx, rx) = mpsc::channel();
-        let job: Job = Box::new(move || {
+        push_write(world, ghost, reply, layer, property_name, move || {
             let outcome = write_scaling(&kvs, &seat_tx, change);
             if let (WriteOutcome::Written, Some(window)) = (&outcome, &window) {
                 let _ = window.send(crate::settings::written_outside(seat, change));
             }
-            let _ = tx.send(outcome);
-        });
-        if push(world, job).is_err() {
-            reply.send(outcome::ng(FAILED));
-            return;
-        }
-        let ghost = ghost.clone();
-        super::later(world, reply, move |w| {
-            peek(w, &ghost, &rx, layer, &property_name)
+            outcome
         });
         return;
     }
@@ -252,21 +243,12 @@ fn handle_with_env(
         };
         let seat = ghost.seat;
         let window = crate::settings::change_sender(world);
-        let (tx, rx) = mpsc::channel();
-        let job: Job = Box::new(move || {
+        push_write(world, ghost, reply, layer, property_name, move || {
             let outcome = log_keep::write(&memory, days);
             if let (WriteOutcome::Written, Some(window)) = (&outcome, &window) {
                 let _ = window.send(log_keep::written_outside(seat, days));
             }
-            let _ = tx.send(outcome);
-        });
-        if push(world, job).is_err() {
-            reply.send(outcome::ng(FAILED));
-            return;
-        }
-        let ghost = ghost.clone();
-        super::later(world, reply, move |w| {
-            peek(w, &ghost, &rx, layer, &property_name)
+            outcome
         });
         return;
     }
@@ -300,10 +282,24 @@ fn handle_with_env(
         });
         return;
     }
-    let (tx, rx) = mpsc::channel();
     let name = property_name.clone();
+    push_write(world, ghost, reply, layer, property_name, move || {
+        kvs.set(scope, &name, &value)
+    });
+}
+
+/// 書きを列へ積み、結果を後から 1 回答える。
+fn push_write(
+    world: &mut World,
+    ghost: &ActiveGhost,
+    reply: ReplyTo,
+    layer: Layer,
+    property_name: String,
+    write: impl FnOnce() -> WriteOutcome + Send + 'static,
+) {
+    let (tx, rx) = mpsc::channel();
     let job: Job = Box::new(move || {
-        let _ = tx.send(kvs.set(scope, &name, &value));
+        let _ = tx.send(write());
     });
     if push(world, job).is_err() {
         reply.send(outcome::ng(FAILED));
