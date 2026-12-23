@@ -129,7 +129,7 @@
 
 #### Acceptance Criteria
 
-1. When SHIORI が `OnKeyPress` に台本を返した, the areka shall マウスのイベントの返事と同じ決まりで再生する（台詞の最中なら今の台詞を置き換える）
+1. When SHIORI が `OnKeyPress` に台本を返した, the areka shall マウスのイベントの返事と同じ決まりで再生する（台詞の最中なら今の台詞を置き換える。`\![parallel]` で始まる台本は、置き換えずに今の台詞と並べて再生する）
 2. If SHIORI が台本を返さなかった, then the areka shall 今の台詞・表情・窓の位置を変えない
 3. While 台詞の再生中・クリック待ち・選択肢の表示中である, the areka shall 押下を受けたら `OnKeyPress` を送る
 4. While 前に送った `OnKeyPress` の返事を待っている, the areka shall 繰り返しを送らず、後から送り直しもしない【仮 M5】

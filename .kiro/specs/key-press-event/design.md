@@ -45,8 +45,7 @@ SSP で測る値（M1〜M9）は、どれもまだ確かめていない。この
 
 ### Revalidation Triggers
 
-- `popup-menu-redesign` が `hold::engage`・`is_held` を変えたとき。
-- `parallel-visual-script` が、`RaiseEvent` の返信端が返る時機か、返った台本の置き換えを変えたとき。
+- 着地済みの `popup-menu-redesign`（`hold::engage`・`is_held` は変わらない）と `parallel-visual-script`（返信端が返る時機は変わらず、`\![parallel]` で始まる台本だけ今の台詞を置き換えない）は、2026-12-24 に確かめた。
 - `fullscreen-consent` が戻るキーを決めたとき（`on_ghost_key_down` の先頭に足す）。
 - `inputbox-user-input` が、入力欄をゴーストの窓の中に作ると決めたとき（要件 5.1 は、別の窓であることを前提に、足すコードなしで満たす）。
 - 許す名前の表を触るほかの spec の設計が、実装の前に `main` へ入ったとき。
@@ -56,7 +55,7 @@ SSP で測る値（M1〜M9）は、どれもまだ確かめていない。この
 ### 今の作りで守ること
 
 - `OnKeyDown` の受け手は窓 1 つに 1 つで、今は `on_ghost_key_down`（`crates/areka/src/menu/shortcut.rs:52`）が全部のゴーストの窓に付いている（同 101 行）。受け手は `&mut World` を借りた状態で呼ばれる。
-- kanade は受信箱を届いた順に 1 通ずつ処理し、`reply` は処理が済んだ後に 1 回だけ返る（`crates/areka-kanade/src/actor.rs:265-274`）。
+- kanade は受信箱を届いた順に 1 通ずつ処理し、`reply` は処理が済んだ後に 1 回だけ返る（`crates/areka-kanade/src/actor.rs:268-275`）。
 - 起動の SHIORI の往復は、`Boot` の 1 通の処理の中で続けて行われる。その間に届いた `RaiseEvent` は断られず、起動が終わってから定常の依頼として送られる。要件 5.3 は「後から送り直しもしない」なので、起動の途中は UI の側で止める必要がある。
 
 ### 流れ
@@ -123,7 +122,8 @@ crates/wintf/src/ecs/window/key_run.rs               # KeyRun（テストは同�
 | `crates/areka-session/src/ghost_swap/mod.rs`（424 行）と兄弟のテスト | 読み口 `is_booting` と、テスト用の口 `mark_booting_for_test` を足す |
 | `crates/areka-kanade/src/schedule/events.rs` | 表を移して再公開する。頭の表に `OnKeyPress` の行を足す。1,000 行から減る |
 | `crates/areka-kanade/src/schedule/events_tests.rs`・`raise_event_tests.rs` | 等値の一覧に 1 語。`OnKeyPress` の返事の再生 |
-| `doc/ukadoc-coverage/ledger/shiori.toml`・`doc/COMPAT_ARCHITECTURE.md` §8 | 実装のときに書く |
+| `doc/ukadoc-coverage/ledger/shiori.toml`・`doc/COMPAT_ARCHITECTURE.md` §8 | 実装のときに書く。表の置き場の記述も直す（「許す名前の表」） |
+| `doc/ukadoc-coverage/roadmap-draft.md`・`briefing-shiori.md` | 持ち主の行を足す・表の置き場の記述を直す |
 
 ## Components and Interfaces
 
@@ -192,7 +192,7 @@ fn modifiers(key: KeyDown) -> String;            // shift, ctrl, alt の順・�
 
 **記録**
 
-- 送れたら `debug!(event = "key_press_sent", seat, scope, vk, count)` を出す。キーを残すのはここだけである。SHIORI の要求の全文は、今も `trace!` にだけ出る（`crates/areka-kanade/src/actor.rs:735`）。
+- 送れたら `debug!(event = "key_press_sent", seat, scope, vk, count)` を出す。キーを残すのはここだけである。SHIORI の要求の全文は、今も `trace!` にだけ出る（`crates/areka-kanade/src/actor.rs:740`）。
 - 送れなかった記録は 1 行ずつで、`vk` を載せない。要件 5.7 は送れた押下の決まりだが、打ったキーの列がふだんの記録に残らないよう、送れなかった側も同じにする。
 - 繰り返しは 1 続きが無ければ黙って捨てる。したがって、押し続けても行は増えない。
 - メニュー中と Alt+F4 は失敗ではないので、最初の押下だけを `debug!` に残す。
@@ -330,6 +330,7 @@ pub fn mark_booting_for_test(world: &mut World, seat: GhostSeatId);
 
 - 今ある `Board::is_booting`（`ghost_swap/board.rs:276`）を席から引くだけで、状態は足さない。`GhostSession` は変えない。
 - `Board` の印は、中身のある最初の台本を渡したとき（`admit`）か、`boot_ended`（`ghost_switch_notice.rs`）で下りる。`boot_ended` を呼ぶのは、`KanadeNotice::BootTalkEnded`（台本の無い起動と読み直しでは、定常に入ると同時に届く）と、切り替えの中止（`ChangeCancelled`・断られたときを除く）である。`Steady` の知らせでは呼ばれない。読み直しでは新しい鍵になり、起動の途中へ戻る。
+- 起動の挨拶が `\![parallel]` で始まる台本なら、門を通らないので `admit` では下りず、定常に入ったときの `BootTalkEnded` で下りる。キーを止める間が `basewareversion` の往復 1 回ぶん延びるだけなので、許す。
 - したがって「起動の途中」は、起動の挨拶が始まるまでである。挨拶が始まってから kanade が定常に入るまでのごく短い間（`basewareversion` の往復 1 回）に押したキーは、受信箱に残り、定常に入ってから送られる。挨拶の最中のキーはもともと送る（要件 3.3）ので、許す。
 - `GhostSession` に新しい印を足す案は、欄・組み立て 2 か所・`attach_runtime`・`on_notice` を直すことになり、上の短い間を止める働きしか増えないので採らない。
 
@@ -340,6 +341,7 @@ pub fn mark_booting_for_test(world: &mut World, seat: GhostSeatId);
 - `ALLOWED_EVENT_IDS` と説明・各行の URL を `schedule/events_allowed.rs` へ丸ごと移し、末尾に `"OnKeyPress"` を足す。足す行の URL は、網羅台帳の検査が証拠として拾うカタログの形（`// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnKeyPress:1`）で書く。今の末尾の `OnMoveComplete` の書き方では証拠にならない。
 - `events.rs` に `#[path = "events_allowed.rs"] mod allowed;` と `pub use allowed::ALLOWED_EVENT_IDS;` を置く。`schedule/mod.rs` と `lib.rs` は変えない。公開の道 `areka_kanade::events::ALLOWED_EVENT_IDS` も変わらない。説明の中の `is_allowed_choice_event` へのリンクは `super::` を付ける。
 - 2 つの判定（`is_allowed_event_id`・`allowed_static`）は `events.rs` に残す。
+- 表の置き場を `events.rs` と書いた文書（2026-12-24 の時点で `ledger/shiori.toml` に 75・`briefing-shiori.md` に 6・`COMPAT_ARCHITECTURE.md` に 1）を、`events_allowed.rs` に直す。判定と構築関数の場所を指す記述は変えない。
 - 後の spec は `events_allowed.rs` の末尾に行を足す。別の spec の設計が先に `main` へ入れば、その決めに従い、この節を直す。
 
 2 本目の表を足す案は、表を直に読む 3 か所のテスト（`events_tests.rs`・`schedule/resources.rs`・`tests/kanade/steady_test.rs`）が新しい名前を見落とすので採らない。
@@ -380,7 +382,7 @@ pub fn mark_booting_for_test(world: &mut World, seat: GhostSeatId);
 | 2.1, 2.2, 2.3, 2.4 | `names::reference0`・`normalize_vk`・`references` |
 | 2.5, 2.6 | `Hold::count` と状態の移り方 |
 | 2.7, 2.8, 2.9 | `seat_scope`・`modifiers` |
-| 3.1, 3.2, 3.3 | `RaiseEvent` の今の動き（`steady.rs:811-823`・`events.rs:333`）。変えず、`OnKeyPress` の名前でテストを足す |
+| 3.1, 3.2, 3.3 | `RaiseEvent` の今の動き（`steady.rs:808-839`・`events.rs:333`）。変えず、`OnKeyPress` の名前でテストを足す。`\![parallel]` で始まる台本を並べて再生する動きは、今の `steady_parallel_tests.rs` が確かめているので、テストを足さない |
 | 3.4, 3.5 | `Waiting` のとき `CountOnly` |
 | 3.6 | 最初の押下は返事を待たずに送り、受信箱の順で処理される |
 | 4.1, 4.2 | `shortcut_of`（変えない）と `end_hold` |

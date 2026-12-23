@@ -9,7 +9,7 @@
   - areka の窓でも見る項目（警告音・Alt と F10 の後のキー・タスクバーのボタンの後のキー）は、`OnKeyDown` の受け手に一時の記録を足して見て、済んだら消す
   - 値が正典と違うときと、`KeyDown` に欄を足す必要が出たときは、作り始める前に開発者へ報告する
   - 測れない項目は「未確認」と書く
-  - 測りの前に、網羅台帳の `OnKeyPress` の行の持ち主（`owner`）と、`roadmap-draft.md` の `owner_count` を登記する
+  - 測りの前に、網羅台帳の `OnKeyPress` の行の持ち主（`owner`）を登記する。`roadmap-draft.md` にはこの spec の `[[spec]]` の行が無いので、`owner_count = 1` で足し、`[briefs].count` を行数に合わせる
   - 完了の形: SSP の版・手順・結果の表が spec のフォルダの `measurements.md` に在り、`requirements.md` と `design.md` の仮の答えが、測った値か「未確認」に直っている。台帳の検査が、登記の後も通る
   - _Boundary: spec の文書, 網羅台帳の持ち主_
   - _Dispatch: standard — 実機を操作して結果を読み取り、要件に当てはめる判断が要る_
@@ -99,7 +99,8 @@
 - [ ] 4.2 網羅台帳と互換の表に、決めと根拠を残す
   - 網羅台帳の `OnKeyPress` の行を実装済みにし、根拠を書く。報告は生成し直し、手で直さない
   - `doc/COMPAT_ARCHITECTURE.md` §8 に、正典が黙る点（M2〜M8）の決め・根拠・SSP との違いを書く
-  - 完了の形: 台帳の検査が通り、`OnKeyPress` の行に実装済みの状態と根拠が、§8 に M2〜M8 の決めが在る
+  - 2.3 で表を移したら、表の置き場を `events.rs` と書いた記述（`ledger/shiori.toml`・`briefing-shiori.md`・`doc/COMPAT_ARCHITECTURE.md` の計 82 か所。改行をまたぐ記述もある）を `events_allowed.rs` に直す。判定と構築関数の場所を指す記述は変えない
+  - 完了の形: 許す名前の表の置き場を `events.rs` と書いた記述が 3 つの文書に残っていない。台帳の検査が通り、`OnKeyPress` の行に実装済みの状態と根拠が、§8 に M2〜M8 の決めが在る
   - _Boundary: 網羅台帳, COMPAT_ARCHITECTURE_
   - _Dispatch: mechanical — 今ある行の形に倣い、書く値は測りの結果で決まっている_
   - _Requirements: 7.4, 7.5_
