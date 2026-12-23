@@ -131,7 +131,7 @@
 6. When 項目 `index` が読まれたとき, the areka shall 引くのに使った一覧の中の位置を 0 から数えて返す（`ghostlist(名前).index` の答えで `ghostlist.index(ID)` を読めば同じゴーストになる）。
 7. When 項目 `thumbnail` が読まれ、目録が見る場所にサムネイルの画像が在るとき, the areka shall その画像の絶対パスを返す。
 8. When `ghostlist` の項目 `icon` が、名前・`index(ID)`・`current` のどの引き方で読まれ、descript.txt にアイコンが書かれているとき, the areka shall そのファイルの絶対パスを返す。
-9. If サムネイルの画像が無い、またはアイコンが descript.txt に書かれていないかそのファイルが無い, then the areka shall 値なしで答える。
+9. If サムネイルの画像が無い、またはアイコンが descript.txt に書かれていない・そのファイルが無い・ゴーストのフォルダの外を指す, then the areka shall 値なしで答える。
 10. When `ghostlist`・`activeghostlist` の項目 `username` が読まれたとき, the areka shall 値なしで答え、SHIORI へ聞かない（値はそのゴーストの中にだけあり、ほかのゴーストへ渡す道が無い）。
 11. If 当てはまらないか値の元が無い項目（`menu`・`sakura.bind.menu`・`kero.bind.menu`・`char*.bind.menu`・`shiori.変数名`・`update_result`・`update_time`、`balloonlist` の `sakuraname`・`keroname`・`username`）が読まれた, then the areka shall 値なしで答える。
 12. While 使用中のバルーンの descript.txt が読み込んだ後に変わっていないあいだ, the areka shall `balloonlist` の項目の値を、そのバルーンを使っているゴーストの `currentghost.balloon` の同じ名前の値と一致させる。
@@ -155,12 +155,13 @@
 #### Acceptance Criteria
 
 1. When ゴーストの起動・終了・切り替え・読み直しが終わったとき, the areka shall その後に始まる台本の `activeghostlist` の読みへ、新しい顔ぶれと順を返す。
-2. When areka がゴーストまたはバルーンを入れた・更新した・書ける置き場へ写した、または根の並びかエイリアスの変更が効いたとき, the areka shall その後に始まる台本の `ghostlist`・`balloonlist` の読みへ、変わった後の一覧を返す。
+2. When areka がゴーストまたはバルーンを入れた・更新した・書ける置き場へ写した、または根の並びかエイリアスの変更が効いたとき, the areka shall その後に始まる台本の `ghostlist`・`balloonlist` の読みへ、変わった後の一覧を返す。根の並びの変更は、変更の後の走査が終わった時に効いたとみなす。
 3. While areka の外でフォルダが足された・消されたことが一覧にまだ映っていないあいだ, the areka shall 前の一覧の値で答えてよい。遅くとも次にゴーストが起動するか切り替わるときには映す。
 4. When 起動の最初の台本、または読み込みの途中の SHIORI が本 spec の名前を読んだとき, the areka shall 値を返し、`activeghostlist` にそのゴースト自身を含める。
 5. The areka shall 本 spec の名前の読みを、描画の処理・ほかのゴースト・SHIORI の返事を待たずに答える。
 6. The areka shall 1 回の読みを 1 つの時点の一覧から答える（作り直しの途中の一覧を見せない）。
-7. If 一覧の中のある項目の descript.txt が読めない, then the areka shall 今の目録と同じくその項目を一覧から除いて記録に警告を残し、ほかの項目の答えを変えない。
+7. While 起きているゴーストの descript.txt が更新され、まだ読み直されていないあいだ, the areka shall `activeghostlist` の項目を、起動した時または最後に読み直した時の値で答える（`get_active_ghost_list` の名前と同じ時点）。
+8. If 一覧の中のある項目の descript.txt が読めない, then the areka shall 今の目録と同じくその項目を一覧から除いて記録に警告を残し、ほかの項目の答えを変えない。
 
 ### Requirement 6: 値の元が無い枝の登記
 

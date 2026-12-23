@@ -260,7 +260,8 @@ sequenceDiagram
 | 5.2, 5.3 | 一覧の新しさ | GhostLists と各出来事 | `rescan`, `set_roots` | 新しくする点 |
 | 5.4 | 最初の台本と読み込み中の SHIORI | BootHooks, ghost_lists/boot | `on_reader`, `begin_boot` | 起動・切り替え |
 | 5.5, 5.6 | 待たない・1 つの時点 | GhostLists, reader | `snapshot` | − |
-| 5.7 | 読めない descript | catalog_listed | 今の `read_descript` の扱い | − |
+| 5.7 | 起きているゴーストの値の時点 | ghost_lists/boot | `settle`, `refresh_ghost` | 新しくする点 |
+| 5.8 | 読めない descript | catalog_listed | 今の `read_descript` の扱い | − |
 | 6.1, 6.2, 6.5, 6.7 | 49 の名前の登記 | pending | `PENDING_PROPS`, `Awaits` | − |
 | 6.3, 6.6 | 登記した名前は値なし・`.ext` は送らない | 変えない（登録が無ければ値なし） | − | − |
 | 6.4 | サウンドの 18 葉 | 変えない（`SOUND_PROP_NAMES`） | − | − |
@@ -273,13 +274,13 @@ sequenceDiagram
 |---|---|---|---|---|---|
 | key | areka-sylphya | 3 つの根の数字だけの括弧を名前と読む | 2.6, 2.7, 2.8 | − | Service |
 | pending | areka-sylphya | 値の元を待つ名前の表 | 6.1, 6.2, 6.5, 6.7 | dotted (P2) | State |
-| catalog_listed | areka-ghost | フォルダ 1 つを一覧の項目として読む | 1.1, 1.2, 1.5, 3.1–3.4, 3.7–3.9, 5.7 | catalog_roots (P0), ghost_icon (P1) | Service |
+| catalog_listed | areka-ghost | フォルダ 1 つを一覧の項目として読む | 1.1, 1.2, 1.5, 3.1–3.4, 3.7–3.9, 5.8 | catalog_roots (P0), ghost_icon (P1) | Service |
 | ghost_icon | areka-ghost | `icon` をファイルに解く | 3.8, 3.9 | areka-sakura (P0) | Service |
 | BootHooks | areka-ghost | 起こす前に読み口を渡す | 5.4 | runtime (P0) | Service |
 | GhostLists | areka-session | 写しと、新しくする口 | 4.1, 4.3, 5.2, 5.3, 5.5, 5.6 | catalog_listed (P0) | State |
 | find | areka-session | 照合と値の文字 | 1.4, 1.7–1.10, 2.1–2.5, 2.9–2.11, 3.1–3.9 | GhostLists の型 (P0) | Service |
 | reader | areka-session | 形の表と読み手 | 1.3, 1.11, 1.12, 3.10, 3.11, 4.1 | find (P0), areka-sylphya (P0) | Service |
-| ghost_lists/boot | areka-session | World との結線 | 1.6, 5.1, 5.4 | ghost_seats (P0), BootHooks (P0) | Service |
+| ghost_lists/boot | areka-session | World との結線 | 1.6, 5.1, 5.4, 5.7 | ghost_seats (P0), BootHooks (P0) | Service |
 
 ### areka-sylphya
 
@@ -492,10 +493,10 @@ pub(crate) fn on_reader(world: &mut World, ghost_dir: &Path) -> Box<dyn FnOnce(&
 ### Unit Tests
 
 - `key_list_digits_tests.rs`: `ghostlist(0)`・`ghostlist(007)`・`balloonlist(99999999999999)` が綴りのままの `ByName` になり、正準の文字を読み直しても変わらない。`scope(0)`・`ghostlist.index(0)`・`headlinelist(0)` は `ByIndex` のまま。`scope(99999999999999)` は `BadIndex` のまま（8.3）。
-- `catalog_listed_tests.rs`: 2 つの根とエイリアスと隠れを持つ置き場で、フォルダの並びが `list_ghosts`・`list_balloons` と一致する。descript の 7 つの値、サムネイルと `icon` の在る無し、読めない descript が 1 件だけ除かれる（1.1・1.2・1.5・3.1〜3.3・3.7〜3.9・5.7）。
+- `catalog_listed_tests.rs`: 2 つの根とエイリアスと隠れを持つ置き場で、フォルダの並びが `list_ghosts`・`list_balloons` と一致する。descript の 7 つの値、サムネイルと `icon` の在る無し、読めない descript が 1 件だけ除かれる。フォルダの外を指す `icon` は値なし（1.1・1.2・1.5・3.1〜3.3・3.7〜3.9・5.8）。
 - `find_tests.rs`: パス → 名前 → 本体側名の順、同じ名前の 2 体は先頭、別のゴーストの本体側名と同じ名前（8.2）。大小・区切り・末尾の違い、全角英字の違い、空・`kero.name`・フォルダ名だけ・`id` が当たらないこと（2.1〜2.5・2.9・2.10）。
 - `pending_tests.rs`: 49 の名前が、テストに書いた一覧と過不足なく一致し、待っている機能を持つ。形ごとに具体の名前へ直して読み、全部が値なしになる。`.ext` への書き込みは断られ、値が変わらない（8.6・6.3・6.6）。
-- `ghost_lists_tests.rs`: 走査の途中に読んだ写しが前の一覧のままで、件数と項目が食い違わない（5.6）。`refresh_ghost` が 2 つの一覧の値を替える。途中で止めた `rescan` に `settle`・`refresh_balloon`・新しい `rescan` を割り込ませ、どの結果も失われず、割り込んだ側が待たない（5.1・5.2・3.12）。
+- `ghost_lists_tests.rs`: 走査の途中に読んだ写しが前の一覧のままで、件数と項目が食い違わない（5.6）。`refresh_ghost` が 2 つの一覧の値を替え、`rescan` だけでは `active` の値が変わらない（5.7）。途中で止めた `rescan` に `settle`・`refresh_balloon`・新しい `rescan` を割り込ませ、どの結果も失われず、割り込んだ側が待たない（5.1・5.2・3.12）。
 
 ### Integration Tests
 
@@ -554,8 +555,10 @@ Windows か SSP でしか測れない値。**どれが外れても、設計の�
 
 `key.rs`・`catalog.rs` を触る `ghost-uuid`・`ghost-material-metadata`・`master-folder-resolve` とは同時に実装しない。
 
-## Open Questions（仮の答えで進めた点）
+## 設計ディスカッションの決め（2026-12-23・開発者が一括で承認）
 
-1. **根の並びを変えた直後の新しさ（5.2）**: 走査を `roots-log` で行うので、変更の直後から走査が終わるまでは前の一覧を返す。「変更が効いた」時点を、新しい一覧が入った時点と読んだ。UI のスレッドで走査すれば直後から新しくなるが、落ちた NAS を足したときに窓が止まり、今の作り（`queue_change_log`）の約束を破る。
-2. **`activeghostlist` の値の時点**: 起こした時の値とした。更新したゴーストは、読み直すまで `ghostlist` と違う名前を返しうる。要件はこの場面を書いていない。
-3. **引き受け手の無い 46 行の持ち主**: 完了の後も本 spec の名前を残す。空にする案もあるが、`property.toml` に持ち主の空の行は 1 つも無い。
+1. **根の並びを変えた直後**: 走査は `roots-log` で行い、終わるまで前の一覧を返す。UI のスレッドで走査すると、応答しない NAS を足したときに窓が止まる。要件 5.2 に条件を足した。
+2. **`activeghostlist` の値の時点**: 起こした時か descript を読み直した時の値。動いている中身と、MCP の `get_active_ghost_list` の名前に揃う。要件 5.7 に足した。
+3. **引き受け手の無い 46 行の持ち主**: 完了の後も本 spec の名前を残す。`property.toml` に持ち主の空の行は無い。機能の spec ができたらそちらへ移す。
+4. **起動の走査**: UI のスレッドで `Boot` の前に行い、所要は最初のタスクで測る。遅ければ「測ること」の 1 の順に直し、背景へ移すときは開発者に確かめる。
+5. **フォルダの外を指す `icon`**: 値なし。タスクトレイの扱いと揃う。要件 3.9 に足し、`COMPAT_ARCHITECTURE.md` 8 節の `icon` の行に書く。
