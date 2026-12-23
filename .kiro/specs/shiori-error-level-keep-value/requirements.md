@@ -21,6 +21,8 @@ ErrorDescription: （辞書のエラーの説明）
 | 200・`Value` あり・`ErrorLevel` あり | 返事なしと同じ。WARN が 1 行 | **再生する**。WARN が 1 行 |
 | 200・`Value` なし・`ErrorLevel` あり | 返事なしと同じ。WARN が 1 行 | 変えない |
 | 204・`ErrorLevel` あり | 返事なしと同じ。WARN が 1 行 | 変えない |
+| 204 のほかの 200 番台・`Value` あり・`ErrorLevel` あり | 返事なしと同じ。WARN が 1 行 | 200 と同じに**再生する**。WARN が 1 行 |
+| 200 番台でない番号（311・403・501 など。400・500 は次の行）・`ErrorLevel` あり | 返事なしと同じ。WARN が 1 行 | 変えない |
 | 400・500（見出しは問わない） | 返事なしと同じ。WARN が 1 行 | 変えない |
 
 ### 正典と SHIORI の動き
@@ -32,32 +34,36 @@ ErrorDescription: （辞書のエラーの説明）
   - `error`:「通常のエラー。記述ミスなどで何か処理が停止して再開できない。」
   - `critical`:「致命的エラー。errorより酷く、すぐに何かしら対処をしたほうが良いもの。」
 - 同じ項は「このヘッダがある場合は、ユーザーになにかしらのエラーが起きたことが通知される。通知されるレベルはユーザーが設定変更可能。通常はerror以上。」と続ける。台詞を捨てるとは書いていない。
-- 同じ response の項は、状態 200 を「成功、返り値(Value)あり。」と定める。
+- 同じ response の項は、状態の番号を「200番台が成功、ほかはなにかしらの失敗（エラー）を示す。」とし、200 を「成功、返り値(Value)あり。」と定める。
 - YAYA（検体 `claudia`・`konnoyayame`・`emily4` のシステム辞書）は、実行中に出たエラーを `info`・`warning`・`critical` のどれかで返す。
 - 里々のソース（`ukatech/satoriya-shiori` の `master`）は、値をいつも `critical` で返し、`Value` は消さない。
 
 **SSP が 200 で `Value` と `ErrorLevel` の両方が在る応答の台詞を再生するかは、まだ測っていない。** areka の今の動きもコードを読んだ結論で、実機では確かめていない。
 
-### 仮の決めと、実装で確かめること
+### 決めと、実装で確かめること
 
-brief が「要件の段で決めること」とした 3 つと、要件を書く途中で見つかった 4 つに、仮の決めを置いた。**どれも開発者の承認の前である。**
+要件の話し合い（2026-12-23）で、次の 8 つを決めた。開発者が親セッションへ預けた扱いの決まりに従い、親セッションが推奨案を承認した。
 
-| 番号 | 仮の決め | 理由 | 使う要件 | 実装で確かめること |
+| 番号 | 決め | 理由 | 使う要件 | 実装で確かめること |
 |---|---|---|---|---|
-| 仮 1 | SSP も台詞を再生すると見て要件を書く | 正典の 200 の定めと、`Value` と一緒に返す YAYA・里々の作りに合う | 1.1 | Windows の SSP で測る（実装の最初のタスク）。SSP が再生しないと分かったら、実装へ進まず開発者に報告する |
-| 仮 2 | レベルを問わず再生する。`error`・`critical`・知らない値も含む | 里々はいつも `critical` を返すので、レベルで分けると里々の台詞が消えたままになる | 1.2 | 仮 1 の測定で、`info`・`warning`・`critical` を比べる |
-| 仮 3 | 記録はレベルを問わず WARN にする。`info` も含む | 今の段と同じ。1 つの応答に複数のレベルが並びうるので、段を分けると規則が増える | 3.1・3.2 | なし |
-| 仮 4 | 200 に限らず、`ErrorLevel` が無ければ areka が値を使う状態（311・312 など）でも、値を使う | brief の Approach の条件（「400・500」か「`ErrorLevel` が在って `Value` が無い」）のとおり。状態ごとに `ErrorLevel` の意味を変えないで済む | 1.3 | なし |
-| 仮 5 | `Value` の見出しが在って中身が空（0 文字）のときは、`Value` が在るとして扱う | `ErrorLevel` の無い応答と同じ規則になる。今と違い、空の台本が再生中の台詞を置き換えたり、`OnTranslate` の空の訳が採られたりする。YAYA の検体の GET は空の返事に `Value` を書いた 200 を返さず、里々の文書も「中身のない応答は 204 になる」と書く | 1.4 | なし |
-| 仮 6 | 他のゴーストから届いたイベントを片道（NOTIFY）で渡したときの判定は変えない。200 でも `ErrorLevel` が付けば、送り手へ「断られた」と返す | NOTIFY は台詞を捨てるので、本 spec の不具合は起きない。GET と別の判定で、brief の Scope にも無い | 4.5 | なし |
-| 仮 7 | 網羅台帳は、brief が挙げた 2 行のほかに `Value` とステータスコードの行も直す | 4 行に「`ErrorLevel` を伴うときは SHIORI のエラーとして返る」という同じ文が在り、2 行だけ直すと食い違う | 6.2 | なし |
+| 決め 1 | SSP も台詞を再生すると見て要件を書く。**測っていない仮の答え**である | 正典の 200 の定めと、`Value` と一緒に返す YAYA・里々の作りに合う | 1.1 | Windows の SSP で測る（実装の最初のタスク）。`warning` か `critical` の台詞を SSP が再生しなければ、実装へ進まず開発者に報告する |
+| 決め 2 | レベルを問わず再生する。`error`・`critical`・正典に無い値も含む | 里々はいつも `critical` を返すので、レベルで分けると里々の台詞が消えたままになる | 1.2 | 決め 1 の測定で、正典の 5 つのレベルを比べる |
+| 決め 3 | 記録はレベルを問わず WARN にする。`info` も含む | 今の段と同じ。1 つの応答に複数のレベルが並びうるので、段を分けると規則が増える | 3.1・3.2 | なし |
+| 決め 4 | `ErrorLevel` の付いた応答の値を使うのは、状態が 204 を除く 200 番台のときだけにする。311・403・501 などは今のまま返事なしにする | 正典の成功と失敗の分け方に合う。範囲を広げると、失敗と名乗る応答の台詞を新しく再生し始める | 1.3・4.3 | 決め 1 の測定で 403・501 も見る。SSP が違えば、判定の式とテストの表だけを直す |
+| 決め 5 | `Value` の見出しが在って中身が空（0 文字）のときは、`Value` が在るとして扱う | `ErrorLevel` の無い応答と同じ規則になる。今と違い、空の台本が再生中の台詞を置き換えたり、`OnTranslate` の空の訳が採られたりする。YAYA の検体の GET は空の返事に `Value` を書いた 200 を返さず、里々の文書も「中身のない応答は 204 になる」と書く | 1.4 | 決め 1 の測定で空の `Value` も見る。SSP が違えば、判定の式とテストの表だけを直す |
+| 決め 6 | 他のゴーストから届いた片道のイベント（NOTIFY）の成否も、GET と同じ条件で決める | 今は 200 で `Value` と `ErrorLevel` が在ると、送り手に `OnNotifyOtherFailure`（Reference0 が `200`）が届く。GET だけ直すと、同じ応答が GET では「届いた」、NOTIFY では「断られた」に分かれる。`other-ghost-talk` の決め「`ErrorLevel` の扱いは GET と同じ」も守れる | 4.5・4.6 | なし |
+| 決め 7 | 同じ古い文を持つ文書を全部直す | 台帳の 4 行・台帳の頭の注記（群 12）・`briefing-shiori.md` に同じ文が在り、一部だけ直すと食い違う | 6.2・6.3 | なし |
+| 決め 8 | SSP の測定では、`username` と `OnTranslate` の応答も見る | 値を使う相手ごとに SSP の扱いが違いうる | 1.7・2.1 | 決め 1 と同じ |
+
+エラーを利用者へ画面で知らせることの扱い（要件 6.4 と Out of scope の 1 行目）は、**開発者の答えを待っている**。
 
 ## Boundary Context
 
 - **In scope**:
-  - 応答を求めるイベントと問い合わせ（GET）で、`Value` と `ErrorLevel` の両方が在る応答の値を使うこと。
+  - 応答を求めるイベントと問い合わせ（GET）で、`Value` と `ErrorLevel` の両方が在る 200 番台（204 を除く）の応答の値を使うこと。
+  - 他のゴーストから届いた片道のイベント（NOTIFY）の成否を、同じ条件で決めること。
   - そのときの記録と、決定論テスト（今の形を固定している 1 件を逆にし、2〜3 件を足す）。
-  - `doc/COMPAT_ARCHITECTURE.md` の「SHIORI のエラー応答」の行と、網羅台帳 `doc/ukadoc-coverage/ledger/shiori.toml` の該当の行。
+  - `doc/COMPAT_ARCHITECTURE.md` の「SHIORI のエラー応答」と `OnTranslate` の行、網羅台帳 `doc/ukadoc-coverage/ledger/shiori.toml` の該当の 4 行と頭の注記、その写しの `doc/ukadoc-coverage/briefing-shiori.md`。
 - **Out of scope**:
   - エラーを利用者へ画面で知らせること（正典の「ユーザーに…通知される」に当たる表示と、その設定）。
   - 400・500 の扱い。
@@ -66,7 +72,9 @@ brief が「要件の段で決めること」とした 3 つと、要件を書�
 - **Adjacent expectations**:
   - `areka-P0-shiori-fault-notice`（完了）の裁定「エラー応答をアプリの致命の失敗にしない」は守る。改めるのは「`ErrorLevel` 付きは返事なしと同じ」の部分だけである。
   - `shiori-capability-notify` は `response.errorlevel` を「読める」と知らせる。どちらが先に着地してもよい。
-  - `mcp-shiori-query` は、エラー応答かどうかを areka の判定に合わせる。本 spec が着地すると、200 で `Value` と `ErrorLevel` が在る応答は、同 spec のツールでも成功になる。
+  - `mcp-shiori-query` は、エラー応答かどうかを areka の判定に合わせる。本 spec が着地すると、200 で `Value` と `ErrorLevel` が在る応答は、同 spec のツールでも成功になる。同 spec の「エラー応答」の定義と設計の表は、説明が古くなる。
+  - `ghost-communicate` の設計の「`ErrorLevel` の付いた応答では値ごと `Err` になるので、宛先も届かない」は、値を使う応答では当たらなくなる。
+  - `ondestroy-on-exit` は、`OnDestroy` の応答を他のゴーストからの NOTIFY と同じ読み手で読む。値を使う応答でも警告は 1 行残るので、同 spec の要件は変わらない。
   - このウェーブは文書だけを変える。`doc/` と台帳の更新は実装のときに行う。
 
 ## Requirements
@@ -75,10 +83,10 @@ brief が「要件の段で決めること」とした 3 つと、要件を書�
 **Objective:** As a ゴーストの利用者, I want 辞書に小さなエラーが在ってもゴーストが返した台詞を見たい, so that ゴーストが理由も分からず黙ることがない
 
 #### Acceptance Criteria
-1. When SHIORI が GET のイベントに、状態が 200 で `Value` と `ErrorLevel` の両方が在る応答を返す, the areka shall `Value` の台詞を、`ErrorLevel` の無い同じ応答と同じに再生する（仮 1）。
-2. The areka shall 要件 1.1 を、`ErrorLevel` の値が正典の 5 つのどれでも、バイト値 1 で区切った複数の値でも、空でも、正典に無い値でも同じにする（仮 2）。
-3. When `Value` と `ErrorLevel` の両方が在る応答の状態が 200・204・400・500 のどれでもない, the areka shall その値を、`ErrorLevel` の無い同じ状態の応答と同じに扱う（仮 4）。
-4. When `ErrorLevel` の付いた 200 の応答に、中身が空の `Value` が在る, the areka shall その応答を、`ErrorLevel` の無い空の `Value` の応答と同じに扱う（仮 5）。
+1. When SHIORI が GET のイベントに、状態が 200 で `Value` と `ErrorLevel` の両方が在る応答を返す, the areka shall `Value` の台詞を、`ErrorLevel` の無い同じ応答と同じに再生する（決め 1）。
+2. The areka shall 要件 1.1 を、`ErrorLevel` の値が正典の 5 つのどれでも、バイト値 1 で区切った複数の値でも、空でも、正典に無い値でも同じにする（決め 2）。
+3. When `Value` と `ErrorLevel` の両方が在る応答の状態が、200 と 204 のほかの 200 番台である, the areka shall 200 の応答と同じに扱う（決め 4）。
+4. When `ErrorLevel` の付いた 200 の応答に、中身が空の `Value` が在る, the areka shall その応答を、`ErrorLevel` の無い空の `Value` の応答と同じに扱う（決め 5）。
 5. When `Value` と `ErrorLevel` の両方が在る 200 の応答に `SecurityLevel` も在る, the areka shall `ErrorLevel` の無い応答と同じ規則で、台詞の権限を `SecurityLevel` に従って決める。
 6. When 返事の有無で次の動きが決まるイベント（`OnFirstBoot`・`OnClose` など）に、`Value` と `ErrorLevel` の両方が在る 200 の応答が返る, the areka shall 台詞が返ったときの動きに進む。例えば `OnFirstBoot` の後に `OnBoot` を送らず、`OnClose` では別れの台詞を再生し終えてから終わる。
 7. When `OnTranslate` に `Value` と `ErrorLevel` の両方が在る 200 の応答が返る, the areka shall 元の台詞へ戻さず、返った台詞を採る。
@@ -96,8 +104,8 @@ brief が「要件の段で決めること」とした 3 つと、要件を書�
 **Objective:** As a ゴーストの作者, I want 台詞が再生されてもエラーが起きたことを知りたい, so that 辞書の誤りを見つけて直せる
 
 #### Acceptance Criteria
-1. When `ErrorLevel` の付いた応答の値を areka が使う, the areka shall WARN の記録を応答 1 つにつき 1 行だけ残す（仮 3）。`OnTranslate` とリソースの問い合わせの応答も同じにする。
-2. The areka shall 要件 3.1 の記録を、`ErrorLevel` の値と、応答に並ぶエラーの数によらず、WARN の 1 行にする（仮 3）。
+1. When `ErrorLevel` の付いた応答の値を areka が使う, the areka shall WARN の記録を応答 1 つにつき 1 行だけ残す（決め 3）。`OnTranslate`・リソースの問い合わせと、要件 4.5 で成功とした NOTIFY の応答も同じにする。
+2. The areka shall 要件 3.1 の記録を、`ErrorLevel` の値と、応答に並ぶエラーの数によらず、WARN の 1 行にする（決め 3）。
 3. The areka shall 要件 3.1 の記録に、イベントまたは問い合わせの ID・応答の状態・`ErrorLevel` の値と、在れば `ErrorDescription` の値を載せる。
 4. The areka shall 要件 3.1 の記録を、応答を返事なしとして扱ったときの記録と見分けられる形にし、「返事なしと同じ扱い」とは書かない。
 5. When `ErrorLevel` の無い応答の値を areka が使う, the areka shall 要件 3.1 の記録を残さない。
@@ -108,17 +116,18 @@ brief が「要件の段で決めること」とした 3 つと、要件を書�
 #### Acceptance Criteria
 1. If 応答の状態が 400 または 500 である, the areka shall `Value` と `ErrorLevel` の有無によらず、今と同じく返事なしとして扱い、今と同じ記録を 1 行残す。
 2. If GET の応答に `ErrorLevel` が在って `Value` が無い, the areka shall 今と同じく返事なしとして扱い、今と同じ記録を 1 行残す。
-3. If 状態が 204 の GET の応答に `ErrorLevel` が在る, the areka shall `Value` の有無によらず、今と同じく返事なしとして扱い、今と同じ記録を 1 行残す。
+3. If 状態が 204 か、200 番台でない GET の応答に `ErrorLevel` が在る, the areka shall `Value` の有無によらず、今と同じく返事なしとして扱い、今と同じ記録を 1 行残す（決め 4）。
 4. If `ErrorLevel` の付いた応答が続く, the areka shall 回数やレベルを理由にゴーストまたはアプリを終わらせない。
-5. When 片道のイベント（NOTIFY）に `ErrorLevel` の付いた応答が返る, the areka shall 今と同じに扱う。他のゴーストから届いた片道のイベントで、送り手へ返す結果も変えない（仮 6）。
-6. While 相手が SHIORI/2.x である, the areka shall 今と同じく `ErrorLevel` を読まずに応答を扱う。
+5. When 他のゴーストから届いた片道のイベント（NOTIFY）に、GET なら値を使う応答（`Value` と `ErrorLevel` の両方が在る、204 を除く 200 番台）が返る, the areka shall 送り手へ「届いた」と返し、台詞は今と同じく捨てる（決め 6）。
+6. When 要件 4.5 に当たらない応答が片道のイベントに返る, the areka shall 今と同じに扱う。他のゴーストから届いたイベントでは、`ErrorLevel` の付いた応答と 400・500 番台の応答を、今と同じく「断られた」と返す。応答を読まない片道のイベントは、読まないままにする（決め 6）。
+7. While 相手が SHIORI/2.x である, the areka shall 今と同じく `ErrorLevel` を読まずに応答を扱う。
 
 ### Requirement 5: 決定論テストで固定する
 **Objective:** As a areka の開発者, I want 新しい扱いと変えない扱いの両方をテストで守りたい, so that 後の変更で台詞がまた消えたときに気付ける
 
 #### Acceptance Criteria
 1. If `Value` と `ErrorLevel` の両方が在る 200 の応答の値を areka が捨てる, the 決定論テスト shall 失敗する。`info`・`warning`・`critical` のそれぞれで確かめる。
-2. If 要件 4.1〜4.3 の応答のどれかを、areka が返事なしとして扱わない, the 決定論テスト shall 失敗する。
+2. If 要件 4.1〜4.3 の応答のどれかを areka が返事なしとして扱わない、または要件 4.5・4.6 の応答の成否を取り違える, the 決定論テスト shall 失敗する。
 3. If 要件 3.1 の記録が出ない、または 2 行以上出る, the 決定論テスト shall 失敗する。
 4. The 決定論テスト shall 実物の SHIORI と窓を使わずに実行できる。
 
@@ -126,6 +135,7 @@ brief が「要件の段で決めること」とした 3 つと、要件を書�
 **Objective:** As a areka の開発者, I want 文書が実装と同じことを書いていてほしい, so that 次にエラー応答を触る人が今の決まりを読める
 
 #### Acceptance Criteria
-1. When 実装が済む, the `doc/COMPAT_ARCHITECTURE.md` shall 「SHIORI のエラー応答」の行を、`Value` の在る応答は `ErrorLevel` が付いていても値を使い、記録を 1 行残すという決めに改め、根拠と、SSP で測った結果を添える。エラー応答を致命の失敗にしない決めは残す。
-2. When 実装が済む, the 網羅台帳 shall `ErrorLevel`・`ErrorDescription`・`Value`・ステータスコードの 4 行の説明を、値を使う条件と記録の段（WARN）が実装と合うように改める（仮 7）。
-3. When 実装が済む, the 網羅台帳 shall `ErrorLevel` の行に、エラーを利用者へ画面で知らせる表示はまだ無いことを書く。
+1. When 実装が済む, the `doc/COMPAT_ARCHITECTURE.md` shall 「SHIORI のエラー応答」の行を、`Value` の在る 200 番台（204 を除く）の応答は `ErrorLevel` が付いていても値を使い、記録を 1 行残すという決めに改め、根拠と、SSP で測った結果を添える。エラー応答を致命の失敗にしない決めは残す。`OnTranslate` のエラー応答の行も、同じ条件で訳を採ることに合わせる。
+2. When 実装が済む, the 網羅台帳 shall `ErrorLevel`・`ErrorDescription`・`Value`・ステータスコードの 4 行の説明を、値を使う条件と記録の段（WARN）が実装と合うように改める（決め 7）。
+3. When 実装が済む, the 網羅台帳の頭の注記（群 12）と `doc/ukadoc-coverage/briefing-shiori.md` の写し shall 要件 6.2 と同じ内容になる（決め 7）。
+4. When 実装が済む, the 網羅台帳 shall `ErrorLevel` の行に、エラーを利用者へ画面で知らせる表示はまだ無いことを書く（行の状態と、作る spec の決めは開発者の答えを待つ）。
