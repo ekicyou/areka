@@ -44,6 +44,8 @@ pub enum TextMsg {
     ChoiceWaitDropped,
     /// 置き直しの知らせ（[`dola::cue::CueSink::origin_set`] の、前の起点が在る物だけ）。
     Origin(OriginNotice),
+    /// パラレルの流れの `\s` の合図（`Cue` と同じ列に並ぶ）。字の行き先の決め直しだけを行う。
+    ParallelSurface(TalkCue),
 }
 
 /// **単一の出力契約** [`dola::cue::CueSink`] の実装——broadcast された全 cue を UI ドレインへ
@@ -62,13 +64,19 @@ pub struct EmoTextSink {
     tx: UiSender<TextMsg>,
     /// この複製が cue を 1 つ以上送った（＝落ちるときに [`TextMsg::TalkEnded`] を送る）。
     started: bool,
+    /// パラレルの流れ用（`\s` の合図だけを [`TextMsg::ParallelSurface`] で送り、ほかは何も送らない）。
+    parallel: bool,
 }
 
 /// 複製＝トークの境界: 複製は「cue を送った」の印を偽から始める（`NoUserBreakCueSink` と同じ手口）。
 /// 前のトークの印を持ち越すと、cue を送らずに落ちた複製まで終わりを送ってしまう。
 impl Clone for EmoTextSink {
     fn clone(&self) -> Self {
-        Self::new(self.tx.clone())
+        Self {
+            tx: self.tx.clone(),
+            started: false,
+            parallel: self.parallel,
+        }
     }
 }
 
@@ -76,7 +84,7 @@ impl Clone for EmoTextSink {
 ///
 /// 複製はトークの再生が所有し、最後まで・中断・置き換えのどの終わり方でも落ちる。同じ口の FIFO で
 /// そのトークの cue の後に並び、置き換えでは配送が古いトークを閉じてから新しいトークを
-/// 始めるので、次のトークの合図より前に届く。登録の原本・cue を送らなかった複製は送らない。
+/// 始めるので、次のトークの合図より前に届く。登録の原本・cue を送らなかった複製・流れ用の複製は送らない。
 /// 送れないとき（UI ドレイン停止後）は `warn!` 1 行・panic しない。
 impl Drop for EmoTextSink {
     fn drop(&mut self) {
@@ -91,7 +99,18 @@ impl EmoTextSink {
     ///
     /// 正規の構築点は結線 API `spawn_emo_text`（actor.rs・drain 起動と対で取得する）。
     pub fn new(tx: UiSender<TextMsg>) -> Self {
-        Self { tx, started: false }
+        Self {
+            tx,
+            started: false,
+            parallel: false,
+        }
+    }
+
+    /// パラレルの流れ用の受け口（複製しても流れ用のまま）。`\s` の合図だけを送る。
+    pub fn for_parallel(&self) -> Self {
+        let mut sink = self.clone();
+        sink.parallel = true;
+        sink
     }
 
     /// 終了指示（`emit` と同じ口・FIFO で cue の後に並ぶ）。
@@ -113,9 +132,10 @@ impl EmoTextSink {
     /// panic せず infallible 契約に従い戻り値なし。後続の `emit` も
     /// 引き続き受理される（受信口は失敗で壊れない）。
     fn deliver(&mut self, msg: TextMsg) {
-        self.started = true;
-        if let Err(UiSendError(TextMsg::Cue(lost) | TextMsg::ProbedCue(lost, _))) =
-            self.tx.send(msg)
+        self.started = !self.parallel;
+        if let Err(UiSendError(
+            TextMsg::Cue(lost) | TextMsg::ProbedCue(lost, _) | TextMsg::ParallelSurface(lost),
+        )) = self.tx.send(msg)
         {
             tracing::error!(
                 at = %lost.at,
@@ -136,14 +156,23 @@ impl EmoTextSink {
 /// （担当外 cue も本 sink 経由で純粋状態機械へ届き、reveal を汚さない）。
 impl dola::cue::CueSink for EmoTextSink {
     fn emit(&mut self, cue: TalkCue) {
-        self.deliver(TextMsg::Cue(cue));
+        if !self.parallel {
+            self.deliver(TextMsg::Cue(cue));
+        } else if matches!(
+            cue.command,
+            CueCommand::Emote { .. } | CueCommand::ShowSurface { .. }
+        ) {
+            self.deliver(TextMsg::ParallelSurface(cue));
+        }
     }
 
     /// 名前の形の `\b[名前]`（鍵が整数として読めない＝`resolve_balloon_key` の名前の形）だけ口付きで積む。
     /// 箱を探すのは UI の取り出しなので、知らせもそこで決まる。ほかは `emit` と同じ。
     fn emit_with(&mut self, cue: TalkCue, probe: &CueProbe) {
         match &cue.command {
-            CueCommand::BalloonSurface { key } if areka_emo_compose::TextRoute::is_box_key(key) => {
+            CueCommand::BalloonSurface { key }
+                if !self.parallel && areka_emo_compose::TextRoute::is_box_key(key) =>
+            {
                 self.deliver(TextMsg::ProbedCue(cue, probe.clone()));
             }
             _ => self.emit(cue),
@@ -153,6 +182,9 @@ impl dola::cue::CueSink for EmoTextSink {
     /// 先渡しを写して [`TextMsg::Upcoming`] として合図と同じ口へ積む。
     /// 積めなかったとき（UI ドレイン停止後）は `emit`・`close` と同じく `error!` 1 行のみ・panic しない。
     fn preview(&mut self, upcoming: &[TalkCue]) {
+        if self.parallel {
+            return;
+        }
         if self.tx.send(TextMsg::Upcoming(upcoming.to_vec())).is_err() {
             tracing::error!(
                 cues = upcoming.len(),
@@ -164,7 +196,7 @@ impl dola::cue::CueSink for EmoTextSink {
     /// 選択待ちの始まりを [`TextMsg::ChoiceWaitBegan`] として合図と同じ口へ積む。
     /// 積めなかったとき（UI ドレイン停止後）は `preview` と同じく `error!` 1 行のみ・panic しない。
     fn choice_wait_began(&mut self) {
-        if self.tx.send(TextMsg::ChoiceWaitBegan).is_err() {
+        if !self.parallel && self.tx.send(TextMsg::ChoiceWaitBegan).is_err() {
             tracing::error!(
                 "EmoTextSink::choice_wait_began: UI text drain already stopped; choice wait start dropped"
             );
@@ -173,7 +205,7 @@ impl dola::cue::CueSink for EmoTextSink {
 
     /// 選択待ちの引き継ぎを [`TextMsg::ChoiceWaitKept`] として合図と同じ口へ積む。
     fn choice_wait_kept(&mut self) {
-        if self.tx.send(TextMsg::ChoiceWaitKept).is_err() {
+        if !self.parallel && self.tx.send(TextMsg::ChoiceWaitKept).is_err() {
             tracing::error!(
                 "EmoTextSink::choice_wait_kept: UI text drain already stopped; choice wait carry dropped"
             );
@@ -182,7 +214,7 @@ impl dola::cue::CueSink for EmoTextSink {
 
     /// 引き継いだ選択待ちの終わりを [`TextMsg::ChoiceWaitDropped`] として合図と同じ口へ積む。
     fn choice_wait_dropped(&mut self) {
-        if self.tx.send(TextMsg::ChoiceWaitDropped).is_err() {
+        if !self.parallel && self.tx.send(TextMsg::ChoiceWaitDropped).is_err() {
             tracing::error!(
                 "EmoTextSink::choice_wait_dropped: UI text drain already stopped; choice wait end dropped"
             );
@@ -190,9 +222,13 @@ impl dola::cue::CueSink for EmoTextSink {
     }
 
     /// 置き直しの知らせだけを [`TextMsg::Origin`] として合図と同じ口へ積む。最初の起点の知らせは
-    /// 送らない（文字の層は起点を持たない）。積めなかったときは `preview` と同じく `error!` 1 行のみ。
+    /// 送らない（文字の層は起点を持たない）。流れ用の受け口も送らない（全部のスコープの字の時刻が動くため）。
+    /// 積めなかったときは `preview` と同じく `error!` 1 行のみ。
     fn origin_set(&mut self, notice: OriginNotice) {
-        if notice.previous.is_some() && self.tx.send(TextMsg::Origin(notice)).is_err() {
+        if !self.parallel
+            && notice.previous.is_some()
+            && self.tx.send(TextMsg::Origin(notice)).is_err()
+        {
             tracing::error!(
                 effective_at = %notice.effective_at,
                 "EmoTextSink::origin_set: UI text drain already stopped; origin notice dropped"
@@ -204,8 +240,9 @@ impl dola::cue::CueSink for EmoTextSink {
 /// 終了規律の正準写像。
 ///
 /// cue の処理（状態機械適用等）を `on_cue`、先渡し（[`TextMsg::Upcoming`]）を `on_upcoming`、
-/// トークの印と置き直しの知らせ（[`TextMsg::TalkEnded`]・[`TextMsg::ChoiceWaitBegan`]・
-/// [`TextMsg::ChoiceWaitKept`]・[`TextMsg::ChoiceWaitDropped`]・[`TextMsg::Origin`] のどれかだけが渡る）を `on_talk_mark` で差し込む。`on_cue` の 2 つ目は [`TextMsg::ProbedCue`] の口（`Cue` なら `None`）。
+/// トークの印・置き直しの知らせ・流れの `\s`（[`TextMsg::TalkEnded`]・[`TextMsg::ChoiceWaitBegan`]・
+/// [`TextMsg::ChoiceWaitKept`]・[`TextMsg::ChoiceWaitDropped`]・[`TextMsg::Origin`]・
+/// [`TextMsg::ParallelSurface`] のどれかだけが渡る）を `on_talk_mark` で差し込む。`on_cue` の 2 つ目は [`TextMsg::ProbedCue`] の口（`Cue` なら `None`）。
 /// 終了経路はちょうど 2 つ:
 ///
 /// - [`TextMsg::Close`] 受領 → `Ok(ControlFlow::Break(()))`（受け取りはどれも呼ばれない・
@@ -232,7 +269,8 @@ pub fn handle_text_msg_with<E>(
         | TextMsg::ChoiceWaitBegan
         | TextMsg::ChoiceWaitKept
         | TextMsg::ChoiceWaitDropped
-        | TextMsg::Origin(_)) => on_talk_mark(mark).map(|()| ControlFlow::Continue(())),
+        | TextMsg::Origin(_)
+        | TextMsg::ParallelSurface(_)) => on_talk_mark(mark).map(|()| ControlFlow::Continue(())),
     }
 }
 
@@ -567,3 +605,7 @@ mod tests {
 #[cfg(test)]
 #[path = "sink_talk_end_tests.rs"]
 mod talk_end_tests;
+
+#[cfg(test)]
+#[path = "sink_parallel_tests.rs"]
+mod parallel_tests;

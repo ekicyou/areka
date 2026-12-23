@@ -157,6 +157,13 @@ impl TextLayerState {
             .and_then(|scope| scope.route.surface())
     }
 
+    /// サーフェスの箱の列（非表示・箱の無い絵は空）。
+    pub(crate) fn boxes_on(&self, surface: Option<u32>) -> &[BoxName] {
+        surface
+            .and_then(|id| self.box_index.get(&id))
+            .map_or(&[], Vec::as_slice)
+    }
+
     /// 台詞の頭・シェルの切替: 全スコープの行き先を既定へ戻す（サーフェス番号は変えない）。
     ///
     /// 持ち主を普通のバルーンへ戻してから、普通のバルーンを出発点に既定の行き先へ移す

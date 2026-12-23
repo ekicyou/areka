@@ -5,6 +5,7 @@
 //! 列が空なら受け取った場で当てる。
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::ops::ControlFlow;
 
 use areka_sakura::contract::{TalkCue, TimePoint};
@@ -12,7 +13,7 @@ use areka_sakura::strict::DetectionPoint;
 use dola::cue::{CueProbe, OriginNotice};
 use wintf::ecs::world::TickWaker;
 
-use crate::lookahead::is_append_talk;
+use crate::lookahead::{is_append_talk, route_cue};
 use crate::sink::{TextMsg, handle_text_msg_with};
 
 use super::TextLayerRuntime;
@@ -34,6 +35,8 @@ pub(super) enum Held {
     TalkEnded,
     /// 置き直しの知らせ（前の起点が在る物だけ）。列に入れる時刻は効く時刻。
     Origin(OriginNotice),
+    /// パラレルの流れの `\s`。列に入れる時刻は `cue.fire_time`。
+    ParallelSurface(TalkCue),
 }
 
 impl TextLayerRuntime {
@@ -79,6 +82,39 @@ impl TextLayerRuntime {
                 self.release_talk();
             }
             Held::Origin(notice) => self.state.apply_origin_notice(&notice),
+            Held::ParallelSurface(cue) => self.apply_parallel_surface(&cue),
+        }
+    }
+
+    /// パラレルの流れの `\s` で字の行き先だけを決め直す。
+    ///
+    /// 主のトークの先渡しはこの `\s` を知らないので、箱の列が替わり、まだ届いていない合図が残っていれば、
+    /// 残りを空回しし直す（しないと、替わった先の字が届いた分だけで折り返され、見えている字が後から動く）。
+    /// 残りが無ければ全文を替えない（中断したトークの字は、届かなかった続きも含めて折り返してある）。
+    /// 続きが別の場所へ移った字も、前の続きを持つ境目を置いて、前の折り返しのまま動かさない。
+    fn apply_parallel_surface(&mut self, cue: &TalkCue) {
+        let before = self.state.current_surface(&cue.actor);
+        route_cue(&mut self.state, self.surface_resolver.as_deref(), cue);
+        let after = self.state.current_surface(&cue.actor);
+        if !self.lookahead.talk.has_rest()
+            || self.state.boxes_on(before) == self.state.boxes_on(after)
+        {
+            return;
+        }
+        let old: BTreeMap<_, _> = self
+            .state
+            .places()
+            .filter_map(|(key, arrived)| {
+                Some((key.clone(), self.lookahead.full_text(key, arrived)?.clone()))
+            })
+            .collect();
+        self.rehearse_again();
+        let lookahead = &self.lookahead;
+        if self
+            .state
+            .pin_arrived_runs(&old, |key, arrived| lookahead.full_text(key, arrived))
+        {
+            self.rehearse_again();
         }
     }
 
@@ -120,6 +156,9 @@ pub(super) fn receive_msg(
             TextMsg::Origin(notice) => {
                 hold(runtime, Some(notice.effective_at), Held::Origin(notice))
             }
+            TextMsg::ParallelSurface(cue) => {
+                hold(runtime, Some(cue.fire_time), Held::ParallelSurface(cue))
+            }
             TextMsg::ChoiceWaitKept => hold(runtime, None, Held::ChoiceWaitKept),
             TextMsg::ChoiceWaitDropped => hold(runtime, None, Held::ChoiceWaitDropped),
             TextMsg::TalkEnded => hold(runtime, None, Held::TalkEnded),
@@ -137,7 +176,7 @@ fn hold(
 ) -> Result<(), String> {
     let Ok(mut rt) = runtime.try_borrow_mut() else {
         return Err(match item {
-            Held::Cue(cue, _) => format!(
+            Held::Cue(cue, _) | Held::ParallelSurface(cue) => format!(
                 "TextLayerRuntime が借用中のため cue を受け取れない（actor={}, fire_time={}）——当該 cue は失われる",
                 cue.actor, cue.fire_time
             ),
@@ -162,3 +201,7 @@ fn hold(
 #[cfg(test)]
 #[path = "actor_held_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "actor_parallel_tests.rs"]
+mod parallel_tests;

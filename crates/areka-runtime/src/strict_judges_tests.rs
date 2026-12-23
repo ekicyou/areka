@@ -144,6 +144,7 @@ mod long_script {
                             "Upcoming"
                         }
                         TextMsg::Origin(_) => "Origin",
+                        TextMsg::ParallelSurface(_) => "ParallelSurface",
                         TextMsg::Close => "Close",
                         TextMsg::TalkEnded => "TalkEnded",
                         TextMsg::ChoiceWaitBegan => "ChoiceWaitBegan",

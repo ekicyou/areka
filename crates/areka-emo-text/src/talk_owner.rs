@@ -19,6 +19,13 @@ pub(crate) struct TalkOwner {
 }
 
 impl TalkOwner {
+    /// まだ届いていない先渡しの合図が残っているか（受け取っていない・捨てた・終わったなら偽）。
+    pub(crate) fn has_rest(&self) -> bool {
+        self.upcoming
+            .as_ref()
+            .is_some_and(|cues| cues.len() > self.delivered)
+    }
+
     /// 合図の列の終わり: 欄の物を全部返す。
     ///
     /// 先渡しを受け取っていた印は空の列として残す: 終わった後の空回しのやり直しは、
