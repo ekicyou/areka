@@ -272,3 +272,12 @@ GET だけを比べるもの（`actor_resources_boot_tests`・`translate_test`�
 - `events.rs` の減らし方（11 章の 7）。この spec で `baseware_version` を新しいファイルへ移す案を第一とする。
 
 9 章の 1・2・4 は `requirements.md` に反映した（仮 4 の説明を改め、再現しなかった `satori.dll` の文字列の記述を外し、要件 2.3 に応答の `Sender`・`Reference*` を足した）。
+
+## 14. 要件の話し合いの決め（2026-12-23・開発者が推奨案を一括で承認）
+
+本文の「仮 1〜4」は、`requirements.md` の「決め 1〜4」にあたる。
+
+- 11 章の 1: 2 つのエラーの見出しを載せる。台詞が消える不具合の直し（E2）は、別の spec `shiori-error-level-keep-value` に切り出した。
+- 11 章の 2: `OnInitialize` の直後に送る。`basewareversion` は動かさない。
+- 11 章の 3: SHIORI4 の相手へも同じ中身を送る。
+- 11 章の 4: 正典が「SSP拡張」と記す見出しだけを載せる。SSP の中身は実装の最初に測る。

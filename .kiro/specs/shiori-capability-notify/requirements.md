@@ -17,16 +17,18 @@
 - SSP の読み直し（`.kiro/specs/completed/areka-P0-mcp-reload/research.md` 10.2）: `\![reload,ghost]` と `\![reload,shiori]` のどちらでも `capability` を送る。`username` などの資源の問い合わせは、`\![reload,ghost]` の記録では情報の通知の後に来る。
 - SSP の 2.x の相手（`.kiro/specs/completed/shiori2-protocol/research.md` の測 5）: `basewareversion` と `capability` は送らない。
 
-**SSP が `capability` に並べた Reference の中身は、リポジトリのどこにも記録が無い。**本書の一覧は正典の文から決めた仮の答えで、測っていない。
+**SSP が `capability` に並べた Reference の中身は、リポジトリのどこにも記録が無い。**本書の一覧は正典の文から決めたもので、測っていない。
 
-### 仮の答え（要件の話し合いで確かめる）
+### 決めと、実装で確かめること
 
-| 番号 | 仮の答え | 使う要件 | 確かめ方 |
+要件の話し合い（2026-12-23・開発者が推奨案を一括で承認）で、次の 4 つを決めた。
+
+| 番号 | 決め | 使う要件 | 実装で確かめること |
 |---|---|---|---|
-| 仮 1 | 送る時点は `OnInitialize` の直後で、`username` の問い合わせと起動の台詞より前にする。`basewareversion` は今の場所（起動の台詞の返事の後）から動かさない。このため `basewareversion` との前後だけは SSP と逆になる | 1.1・1.2 | 話し合い |
-| 仮 2 | 一覧には、正典が「SSP拡張」と記す見出しだけを載せる。`Charset`・`Sender`・要求の `SecurityLevel`・`ID`・`Reference*`・`Value` は載せない | 2.1〜2.4 | SSP の記録（Windows が要る。実装の最初のタスク） |
-| 仮 3 | SHIORI4 の相手へも、3.0 の相手と同じ中身で送る。brief は 3.0 の相手だけを書いているが、SHIORI4 が運ぶ見出しは 3.0 と同じで、`basewareversion` も今は両方へ送っている | 1.1・3.3 | 話し合い |
-| 仮 4 | `response.errorlevel` と `response.errordescription` を載せる。areka はこの 2 つを読む。`ErrorLevel` の付いた応答は、状態が 200 でも台詞を捨てて返事なしとして扱う（`doc/COMPAT_ARCHITECTURE.md` の「SHIORI のエラー応答」の行）が、これは `capability` を送らない今も起きている（`research.md` 4 章）。里々のソースでは、載せれば今と同じ動きになり、載せずに送るとエラーをダイアログで出す。実機の動きは確かめていない | 2.1 | 話し合いと、里々の検体での実機の確かめ |
+| 決め 1 | 送る時点は `OnInitialize` の直後で、`username` の問い合わせと起動の台詞より前にする。`basewareversion` は今の場所（起動の台詞の返事の後）から動かさない。このため `basewareversion` との前後だけは SSP と逆になる | 1.1・1.2 | なし |
+| 決め 2 | 一覧には、正典が「SSP拡張」と記す見出しだけを載せる。`Charset`・`Sender`・要求の `SecurityLevel`・`ID`・`Reference*`・`Value` は載せない | 2.1〜2.4 | SSP の記録（Windows が要る。実装の最初のタスク）。違えば要件 2.5 のとおり一覧だけを直す |
+| 決め 3 | SHIORI4 の相手へも、3.0 の相手と同じ中身で送る。brief は 3.0 の相手だけを書いているが、SHIORI4 が運ぶ見出しは 3.0 と同じで、`basewareversion` も今は両方へ送っている | 1.1・3.3 | なし |
+| 決め 4 | `response.errorlevel` と `response.errordescription` を載せる。areka はこの 2 つを読む。`ErrorLevel` の付いた応答は、状態が 200 でも台詞を捨てて返事なしとして扱う（`doc/COMPAT_ARCHITECTURE.md` の「SHIORI のエラー応答」の行）が、これは `capability` を送らない今も起きている（`research.md` 4 章）。里々のソースでは、載せれば今と同じ動きになり、載せずに送るとエラーをダイアログで出す。実機の動きは確かめていない | 2.1 | 里々の検体での実機の確かめ |
 
 ## Boundary Context
 
@@ -36,7 +38,8 @@
   - SHIORI/2.x の相手へ送らないこと。
   - 網羅台帳 `doc/ukadoc-coverage/ledger/shiori.toml` の `capability` の行と、`doc/COMPAT_ARCHITECTURE.md` の該当の記述。
 - **Out of scope**:
-  - 見出しの読み書きそのもの。今読んでいない `Marker`・`ValueNotify`・`BalloonOffset`・`Age` などの対応と、`ErrorLevel` の付いた応答の扱いの変更を含む。
+  - 見出しの読み書きそのもの。今読んでいない `Marker`・`ValueNotify`・`BalloonOffset`・`Age` などの対応を含む。
+  - `ErrorLevel` の付いた 200 の応答で台詞が消える不具合の直し。別の spec `shiori-error-level-keep-value` に切り出した。
   - `basewareversion` を送る時点の変更と、areka がまだ送っていない `ownerghostname`・`otherghostname` などの通知。
   - `ArekaScript:` の見出しの読み取り（`areka-script`）。
   - ゴーストの側の対応状況を調べること。
@@ -61,10 +64,10 @@
 **Objective:** As a SHIORI の作者, I want areka が本当に扱う見出しだけを知りたい, so that 効かない見出しを返したり、来ない見出しを待ったりしないで済む
 
 #### Acceptance Criteria
-1. The areka shall `capability` の Reference に、次の 6 つを 1 つずつ、この順で 0 番から番号を空けずに載せる: `request.securityorigin`・`request.sendertype`・`request.status`・`response.securitylevel`・`response.errorlevel`・`response.errordescription`（仮 2・仮 4）。
+1. The areka shall `capability` の Reference に、次の 6 つを 1 つずつ、この順で 0 番から番号を空けずに載せる: `request.securityorigin`・`request.sendertype`・`request.status`・`response.securitylevel`・`response.errorlevel`・`response.errordescription`（決め 2・決め 4）。
 2. The areka shall 要求で送る見出しを `request.`、応答で読む見出しを `response.` で始め、見出しの名前を小文字で書く。
 3. The areka shall 読み飛ばしている応答の見出し（`Marker`・`MarkerSend`・`ValueNotify`・`BalloonOffset`・`Age`・`Sender`・`Reference*`・`X-SSTP-PassThru-*`）と、送っていない要求の見出し（`BaseID`・`X-SSTP-PassThru-*`）を `capability` に載せない。
-4. The areka shall 正典が拡張と記していない見出し（要求の `Charset`・`Sender`・`SecurityLevel`・`ID`・`Reference*` と、応答の `Charset`・`Value`）と、ukadoc に無い見出し（`OnHostComplete` に付ける `Tag`）を `capability` に載せない（仮 2）。
+4. The areka shall 正典が拡張と記していない見出し（要求の `Charset`・`Sender`・`SecurityLevel`・`ID`・`Reference*` と、応答の `Charset`・`Value`）と、ukadoc に無い見出し（`OnHostComplete` に付ける `Tag`）を `capability` に載せない（決め 2）。
 5. If SSP の要求を測った結果が要件 2.1・2.4 の線引きや並びと違う, the areka shall 載せる見出しの種類と並びを SSP に合わせ、そのときも areka が扱わない見出しは載せない。
 
 ### Requirement 3: 相手の SHIORI の版に合わせる
@@ -73,7 +76,7 @@
 #### Acceptance Criteria
 1. If 相手が SHIORI/2.x である, the areka shall `capability` を送らず、送らなかったことを `basewareversion` と同じ形の記録に 1 行残す。
 2. When SHIORI/2.x の相手へ `capability` を送らずに済ませる, the areka shall 起動の残りの順をそのまま続ける。
-3. Where 相手が SHIORI4 である, the areka shall SHIORI/3.0 の相手と同じ中身の `capability` を同じ順で送る（仮 3）。
+3. Where 相手が SHIORI4 である, the areka shall SHIORI/3.0 の相手と同じ中身の `capability` を同じ順で送る（決め 3）。
 
 ### Requirement 4: 一覧と実物のずれを見つける
 **Objective:** As a areka の開発者, I want 見出しを足したり外したりしたときに一覧の直し忘れを知りたい, so that ゴーストへ嘘の対応状況を知らせない
