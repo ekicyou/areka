@@ -222,7 +222,7 @@ sequenceDiagram
     Note over KA: keep address with talk id
     KA->>KA: play until TalkDone
     KA->>UI: Communicate notice
-    Note over UI: drain sender line, read names and surfaces, pick receiver
+    Note over UI: drain sender line, read sender name, pick receiver
     UI->>KB: OtherGhostEvent OnCommunicate
     KB->>SB: GET OnCommunicate
     SB-->>KB: Value with Reference0
@@ -361,7 +361,7 @@ sequenceDiagram
 | ReferenceCleaner | `kanade/actor_egress.rs` | 値の掃除と、欠番の例外 | 3.2, 6.5 | なし | — |
 | CommunicateDelivery | `session/communicate.rs` | 受け手を引いて渡し、記録する | 1.4〜1.6, 2.6, 2.7, 4.1〜4.6, 6.1, 6.2, 6.4 | AddressBook (P0), recipients (P0) | Service |
 | AllowCommunicate | `areka-parsers/src/package/`・`session/communicate.rs` | descript の可否 | 4.6 | なし | State |
-| GhostLineup | `session/ghost_lineup.rs` | 顔ぶれと、変化の口 | 3.3, 5.2, 5.5〜5.7, 5.10, 5.11 | GhostSeats (P0), ShownSurfaces (P0) | Service |
+| GhostLineup | `session/ghost_lineup.rs` | 顔ぶれと、変化の口 | 5.2, 5.3, 5.5〜5.7, 5.10, 5.11 | GhostSeats (P0), ShownSurfaces (P0) | Service |
 | LineupNotice | `kanade/lineup.rs`・`kanade/schedule/lineup.rs` | `otherghostname` を送る | 5.1〜5.5, 5.8, 5.9, 7.5 | GhostLineup (P0) | State, Event |
 
 ### 線の層
@@ -747,7 +747,7 @@ pub(crate) enum LineupChange {
 | `makoto-dll-host` | `BootParts`・翻訳の後の台本 | 欄を足す。Reference1 は MAKOTO の後の台本になる（封をした台本を読むので、直す所は無い） |
 | `property-catalog-lists`・`system-property-values` | `BootHooks` | `BootParts` の `gate` の欄を `hooks` に替える |
 | `property-catalog-lists` | `put_session`・`unseat` | `put_session` では `settle` を `changed` より前に置く。終わるときは、同 spec が `OnOtherGhostClosed` の前に外し、本 spec は `unseat` の後に配る |
-| `currentghost-property-others` | `ShownSurfaces`・`boot_with_gate` の引数 `props` | **必ず先に着地させる。**本 spec は `BootParts` に `props` の欄を入れ、`seat_surfaces` で `ShownSurfaces` を読む |
+| `currentghost-property-others` | `ShownSurfaces`・`boot_with_gate` の引数 `props` | **必ず先に着地させる。**本 spec は `BootParts` に `props` の欄を入れ、起動の設定の `shown_surfaces` と席の側の `seat_surfaces` で `ShownSurfaces` を読む |
 | `balloon-communicatebox` | `translate_kind`・種類の語 | 自分の種類を足す |
 | `ghost-fmo` | `ghost_lineup::changed` | 1 行足す |
 
