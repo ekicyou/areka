@@ -112,6 +112,38 @@ fn folder_is_unreadable() {
     ));
 }
 
+#[test]
+fn an_unusable_icon_becomes_the_place_and_the_reason_text() {
+    let path = PathBuf::from("ghost/icon.png");
+    for (unusable, reason) in [
+        (
+            IconUnusable::NotFound {
+                last_tried: path.clone(),
+            },
+            "not_found",
+        ),
+        (
+            IconUnusable::OutsideGhost { path: path.clone() },
+            "outside_ghost",
+        ),
+        (
+            IconUnusable::Unreadable {
+                path: path.clone(),
+                error: "denied".to_owned(),
+            },
+            "unreadable: denied",
+        ),
+    ] {
+        assert_eq!(
+            UnusablePicture::from(unusable),
+            UnusablePicture {
+                file: path.clone(),
+                reason: reason.to_owned(),
+            }
+        );
+    }
+}
+
 fn com_init() {
     // SAFETY: テストスレッドごとの COM 初期化。結果は既初期化でも続けてよいので捨てる。
     unsafe {

@@ -88,6 +88,7 @@ impl Fixture {
         let calls = Rc::clone(&self.calls);
         let flag = Rc::clone(&self.flag);
         MenuItem {
+            icon: None,
             label: name.to_string(),
             caption_resource: None,
             enabled: true,
