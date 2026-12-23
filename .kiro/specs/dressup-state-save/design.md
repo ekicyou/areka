@@ -159,7 +159,7 @@ graph LR
 
 差し替えの腕の順は、（上流の `take_told`）→ `forget_unkept` → `rebase_shell` → **記録を選んで戻す** → 面の戻り先 → アニメの表の入れ替え → `Rebased` とする。`Rebased` が最初から戻した姿を運ぶ。記録に在って窓の無いスコープにも戻す。
 
-- **置き場が同じ**: seriko の記録を使い、読んだ物は捨てる。書けるかの判定も前のままにする。seriko の側が「分からない」で、今度は読めていれば、まだ「分からない」スコープだけ、読んだ記録にこの走りの操作を重ねて「記録あり」にする。
+- **置き場が同じ**: seriko の記録を使い、読んだ物は捨てる。書けるかの判定も前のままにする。seriko の側が「分からない」で、今度は読めていれば、まだ「分からない」スコープだけ、`merge_later` で読んだ記録にこの走りの操作を重ねて「記録あり」にする。書く側の `Merge` と同じ関数なので、seriko の記録とファイルが食い違わない。
 - **置き場が違う**: 読んだ物に入れ替える。
 - `commit` より前の失敗・中止・取りやめでは、seriko にも記憶にも何も起きない。
 - `commit` の後に窓の置き換えが失敗したとき（`stage = "attach"`）は、seriko は新しいシェル、記憶の層は前のシェルのままになる。操作の知らせは seriko の置き場の札を持つので、正しい記録に入る。どの記録も書き換えない。着せ替えが新しいシェルの物になるのは今の動きで、`dressup-change-events` と `shell-descript-default-surface`（どちらも設計が `main` に在る）も同じに扱う。対応表のこの失敗の行（383 行目）は、`shell-descript-default-surface` が持ち主である。同 spec は、頼んだ後の失敗では別名・着せ替え・既定の面が新しいシェルの物になると書く。この spec は、その行に「戻した着せ替えの記録も新しいシェルの物を使い、操作はそのシェルの記録に入る」の 1 文を足すだけにする。
@@ -220,7 +220,7 @@ crates/areka/src/
 | `seriko/actor_bind.rs`（123） | 上流が切り出す「当てて記録して出す」部分で、当てた後に `note_dress` を呼ぶ |
 | `seriko/actor_sink.rs`（212）・`lib.rs`（93） | 写しの欄、宣言と再公開 |
 | `runtime/session_hooks.rs`（82） | 口 `boot_dress`。`NO_BODY` は `None` を返す |
-| `runtime/lib.rs`（787） | 口を呼んで seriko へ渡す。`RuntimeOutcome` に線の受け手 |
+| `runtime/lib.rs`（787） | 口を呼んで seriko へ渡す。知らせの線を作り、受け手を `RuntimeOutcome` で返す |
 | `runtime/switch_assets.rs`（354） | `SwitchBuildRequest::Shell` に読む関数、`SwapBuilt::Shell` に結果 |
 | `runtime/frame/switch.rs`（937） | `split` で欄を移す 2 行 |
 | `runtime/shell_carry.rs`（441） | 着せ替えを控えたスコープの番号を返す関数 |
@@ -296,9 +296,9 @@ crates/areka/src/
 |---|---|---|---|---|
 | DressKey（`persist/mod.rs`・`keytable.rs`） | sylphya | 鍵と名前での断り | 7.5 | なし |
 | WriteAt（`actor.rs`・`guardian.rs`） | sylphya | 置き場を名指しする書き | 2.1, 2.4〜2.8 | 番人の列（P0） |
-| DressRecord（`dress_record.rs`） | seriko・純粋 | 記録の型・値の形 | 1.1, 1.8, 5.1, 5.6 | なし |
+| DressRecord（`dress_record.rs`） | seriko・純粋 | 記録の型・値の形・手入れ | 1.1, 1.8, 1.10, 4.3, 4.4, 5.1, 5.6 | なし |
 | RestorePlan（`dress_restore.rs`） | seriko | 1 スコープを戻す | 4.1〜4.8, 8.3 | `BindResolver`・`apply_named_bind`（P0） |
-| LiveRecord（`state_memory.rs`） | seriko | 今の記録・覚える・知らせる | 1.1〜1.9, 2.4, 3.6, 4.3, 5.2, 5.3 | 上の 2 つ・`DressCause`（P0） |
+| LiveRecord（`state_memory.rs`） | seriko | 今の記録・覚える・知らせる | 1.1〜1.10, 2.4, 3.6, 4.3, 4.4, 5.2, 5.3, 8.1 | 上の 2 つ・`DressCause`（P0） |
 | BootRestore・SwapRestore（`actor.rs`） | seriko | 戻す時 | 3.1〜3.12 | LiveRecord（P0） |
 | InitialArm（`actor_initial.rs`・`dress_source.rs`） | seriko・runtime | 最初の姿に戻す | 6.1〜6.4 | ToldDress・`DressTouched`（P0） |
 | MemoryRead（`dress_memory.rs`） | session | 置き場・読み・確かめ | 2.3, 2.6, 2.8〜2.12, 5.1, 5.4 | `try_load_scope`・`shell_tier`・`probe_dir`（P0） |
@@ -329,7 +329,11 @@ pub struct RecordedItem { pub category: String, pub part: String, pub on: bool }
 pub struct DressRecord(Vec<RecordedItem>);
 
 /// スコープ 1 つの、今のシェルに在る名前と、`multiple` のカテゴリ。
-pub struct DressNames { pub parts: BTreeSet<(String, String)>, pub multiple: BTreeSet<String> }
+/// `complete` が偽なら、読めなかった相手が在って名前がそろっていない（合成シェルだけ・7.3）。
+pub struct DressNames { pub parts: BTreeSet<(String, String)>, pub multiple: BTreeSet<String>, pub complete: bool }
+
+/// 使わなかった理由。名前が無い（4.2）・着たパーツが無い（4.4）・後の物に外された（4.5）・記録に無い既定を外した（4.5）・断られた（4.6）
+pub enum RestoreSkip { NameGone, WornPartGone, OnlyLastWorn, DefaultTakenOff, MustSelectKept }
 
 impl DressRecord {
     /// 同じ名前の前の 1 件を消して、末尾へ足す。
@@ -340,6 +344,8 @@ impl DressRecord {
     pub fn drop_unusable(&mut self, known: &DressNames) -> Vec<(RecordedItem, RestoreSkip)>;
     /// `category` の「着た」のうち `worn` に無い物を「脱いだ」に直す。
     pub fn settle_category(&mut self, category: &str, worn: &BTreeSet<String>);
+    /// 読んだ記録に、読めなかった間の操作を重ねる。差し替えの合流と `Merge` が同じ物を使う。
+    pub fn merge_later(&mut self, later: &DressRecord, known: &DressNames);
     pub fn items(&self) -> &[RecordedItem];
     pub fn to_value(&self) -> String;
     pub fn parse(value: &str) -> Result<DressRecord, DressRecordError>;
@@ -351,13 +357,21 @@ impl DressRecord {
 1. 今のシェルに無い名前（`NameGone`）。
 2. 複数を選べないカテゴリに着た記録が在ったのに、1 で 1 つも残らなくなったときの、そのカテゴリの残りの記録（`WornPartGone`）。「脱いだ」だけを残すと、何も着ていない姿になる。
 
+`merge_later` は、次の順で重ねる。
+
+1. 読んだ記録に `drop_unusable` を当てる。
+2. `later` に出るカテゴリのうち複数を選べない物では、読んだ「着た」を「脱いだ」に直す。その間に何を着ていたかは `later` が全部持っている。
+3. `later` を `overlay` する。
+
+例: 読めなかったファイルに「水着を着た」が在り、姿は既定の制服だった。利用者がコートを着て脱いだ。2 が無いと、水着の「着た」が残って次に戻る。
+
+`DressNames::complete` が偽のときは、`drop_unusable` は何も外さない。カテゴリの手入れは、分かっている `multiple` で行う。
+
 値の形と読みの厳しさは Data Models に書いた。`overlay` は同じ物を 2 度重ねても結果が変わらない。読み直しの合流はこれに頼る。
 
 #### RestorePlan（`dress_restore.rs`）
 
 ```rust
-/// `RestoreSkip` は `dress_record.rs` に置く。名前が無い（4.2）・着たパーツが無い（4.4）・後の物に外された（4.5）・記録に無い既定を外した（4.5）・断られた（4.6）
-pub(crate) enum RestoreSkip { NameGone, WornPartGone, OnlyLastWorn, DefaultTakenOff, MustSelectKept }
 pub(crate) struct Restored { pub worn: Vec<RecordedItem>, pub shed: Vec<RecordedItem>,
                              pub skipped: Vec<(RecordedItem, RestoreSkip)> }
 /// 前提: `scope` は生の既定の姿で、シェルの面のコマが無い。
@@ -380,7 +394,7 @@ pub(crate) fn restore_scope(
 
 4 が要るのは `mustselect` のためである。「制服を脱いだ・水着を着た」という普通の記録でも、着た順に当てると、制服の脱衣は 1 度断られ、次の水着の排他で外れる。返り値を見ると、起動のたびに `mustselect_kept` の警告が出てしまう。
 
-2 つ目以降の決まりは、`apply_named_bind` がもともと持つ排他と断りから出る。`mustselect` のカテゴリに既定も記録も無いときに何も着せないのも、今と同じである。
+排他と断り（4.5・4.6）は、`apply_named_bind` がもともと持つ決まりから出る。`mustselect` のカテゴリに既定も記録も無いときに何も着せないのも、今と同じである。
 
 #### LiveRecord（`state_memory.rs`）
 
@@ -406,8 +420,7 @@ pub enum DressChangeKind {
     Put(DressRecord),
     Remove,
     /// 読めなかったファイルへ重ねる。`later` は、読めなかった時からの操作の全部。
-    /// `known` が `None` なら、使えない記録を外さない（7.3）。
-    Merge { later: DressRecord, known: Option<DressNames> },
+    Merge { later: DressRecord, known: DressNames },
 }
 pub type DressReporter = Box<dyn Fn(DressWrite) + Send>;
 
@@ -539,7 +552,7 @@ pub(crate) fn settle_write(write: DressWrite, backend: &Arc<dyn StoreBackend>)
 
 | 読み直しの結果 | すること |
 |---|---|
-| 読めた・記録が在る | 読んだ記録に `drop_unusable` を当て、`later` を重ね、`later` に出るカテゴリのうち複数を選べない物は「着た」を最後の 1 件だけにして書く |
+| 読めた・記録が在る | `merge_later` で `later` を重ねて書く |
 | 読めた・記録が無いか壊れている | `later` を書く |
 | 読めない | 書かずに、理由 `Unusable` の `PersistFailure`（層＝シェル・置き場・鍵）を受け口へ送る。今の告知を出して終わる |
 | 読めない・読み取りだけの走り | `later` だけを控えへ入れる。ファイルは変わらない |
@@ -585,7 +598,7 @@ pub(crate) fn settle_write(write: DressWrite, backend: &Arc<dyn StoreBackend>)
 
 合成シェルでつなぐ 5 点:
 
-1. **名前の有無**（7.3）: `drop_unusable` が引く名前を、自前とすべての借り口の和にする。読めなかった相手（`shell_lender_missing`）が 1 つでも在れば、`known` を `None` にし、`NameGone` の項目を記録に残す。
+1. **名前の有無**（7.3）: `drop_unusable` が引く名前を、自前とすべての借り口の和にする。読めなかった相手（`shell_lender_missing`）が 1 つでも在れば、`complete` を偽にして、無い名前も記録に残す。戻す時だけ、記録の写しから `WornPartGone` に当たるカテゴリも飛ばす。読めない相手の水着を着ていたときに、「制服を脱いだ」だけが効いて何も着ない姿になるのを防ぐためである。記録そのものは変えないので、相手が読めれば水着に戻る。
 2. **複数を選べないか**: `drop_unusable` の 2 と `settle_category` は、その名前のカテゴリを持つ所のどれにも `multiple` が無いときだけ当てる。
 3. **戻し方**: `restore_scope` の `apply_named_bind` は、向こうの設計で借り口が在れば `bind_lent.rs` へ分かれる。着た順に当て直すので、`ScopeDress` の `worn` と `notes` の両方ができる。`multiple` の借り口とそうでない借り口が混ざると、同じ組に戻らないことがある。
 4. **覚える項目**: 前後の差の代わりに、その操作が `notes` に足した分（外れた名前と操作した名前）を入れる。当てた項目を足す決まり（1.9）は同じ。
@@ -655,7 +668,7 @@ pub(crate) fn settle_write(write: DressWrite, backend: &Arc<dyn StoreBackend>)
 
 ### Unit Tests
 
-1. `dress_record_tests.rs`: 値の往復（スコープの字を持たないこと、記号・空白・半角の大小の違う名前を含む）。同じ名前を 2 度入れると末尾の 1 件になる。Data Models の「壊れている」を 1 つずつ。同じ物を 2 度重ねても同じ。`drop_unusable` と `settle_category` の表（1.8、4.3、4.4、5.1、5.6、10.4）。
+1. `dress_record_tests.rs`: 値の往復（スコープの字を持たないこと、記号・空白・半角の大小の違う名前を含む）。同じ名前を 2 度入れると末尾の 1 件になる。Data Models の「壊れている」を 1 つずつ。同じ物を 2 度重ねても同じ。`merge_later` のコートの例と、`complete` が偽の場合。`drop_unusable` と `settle_category` の表（1.8、4.3、4.4、5.1、5.6、10.4）。
 2. `dress_restore_tests.rs`（10.2 の表）: 番号だけの振り直し・削除・追加・`default` の変更・`multiple` から複数を選べないカテゴリへ・`mustselect` へ。RestorePlan の例の 4 行。理由の 5 種類。`mustselect` で「脱いだ制服・着た水着」を戻すと、`shed` に制服が入り、警告は 0 件。既定と同じ組なら `dynamic_binds` に残らない（4.1〜4.7、8.3）。
 3. 同: `addid` の元だけを戻し、連れは今の定義で付く。`addid` の行を消すと付かない（4.8）。
 4. `state_memory_tests.rs`・覚える: 着る・脱ぐ・排他・カテゴリの既定を脱ぐ・選び直し・`mustselect` の断り・`mustselect` を「着る」で選び直す・無い名前・名前の無い定義・同名の定義（1.1、1.2、1.6、1.7、1.9）。手入れの表の 2 つの例を、次の起動で戻した姿まで通す（制服 → 水着 → 更新で水着が消える → 帽子、水着 → 台本が私服 → 制服を着て脱ぐ）（1.1、1.10、4.3、4.4）。
@@ -676,9 +689,9 @@ pub(crate) fn settle_write(write: DressWrite, backend: &Arc<dyn StoreBackend>)
 16. 綴り: 大小の違う字で起動・メニュー・読み直しをしても、`place_of` が同じ字を返す。同じシェルの読み直しを待つ間に選んだ分が残る。読み取りだけの走りで A → B → A と替えると、走りの間に選んだ姿が戻る（2.8）。
 17. `runtime_tests/dress_memory_tests.rs`: Introduction の例（水着と帽子を選んで降ろし、起こす）を通し、起動の `OnNotifyDressupInfo` の値と、`OnDressupChanged` が 0 件であることを見る（3.1、3.6、3.7、3.9）。帽子をかぶせ、台本が脱がせ、ゴーストを読み直すと脱いだまま、起動し直すとかぶった姿になる（3.4、10.3）。姿を出していないスコープ 2 の記録が、読み直しの後にも戻る。控えに在って窓の無いスコープにも記録が戻る。
 18. 同: SHIORI だけの読み直しで着せ替えが変わらず、その後の操作が新しい番人から書かれる（3.5）。
-19. 入れ直し: `refresh,1` で使っているシェルを入れ直し、`\![reload,shell]` で既定の姿になる。`refresh` なしなら記録が残る（2.11）。更新と、最上位のシェルの削除・入れ直しで記録が残る（2.9、2.10）。
+19. 入れ直し: `refresh,1` で使っているシェルを入れ直し、`\![reload,shell]` で既定の姿になる。`refresh` なしなら記録が残る（2.11）。seriko の側では、違う置き場の物を受け取らず、`saving` と今の姿を保つ。更新と、最上位のシェルの削除・入れ直しで記録が残る（2.9、2.10）。
 20. `offline_dump` のテスト: シェルの記憶に記録を置いても、書き出す組が変わらず、ファイルも変わらない（7.1）。
-21. `dress_initial_item_tests.rs`: 末尾で、直前が区切り線。選べる・選べないの 4 通り。`hidden` で出ない（6.5〜6.7）。
+21. `dress_initial_item_tests.rs`: 末尾で、直前が区切り線。選べる・選べないの 4 通り。`hidden` で出ない。選んで降ろし、起こすと既定の姿で、ファイルに鍵が無い（6.5〜6.7）。
 22. 合成シェル（後から着地する側が足す）: 借りたサーフェスの着せ替えが合成シェルの記録に入り、相手のフォルダが変わらない。読めない相手が在る間は名前を消さない（7.2、7.3）。
 23. 役者（`actor-enter` の側が足す）: 登場・退場で記録が変わらず、最初の役者は戻した姿で立つ（7.4）。
 
@@ -694,16 +707,7 @@ pub(crate) fn settle_write(write: DressWrite, backend: &Arc<dyn StoreBackend>)
 
 ## タスクの順
 
-見積もりは 11 タスクで、合成シェルが先に着地していれば 12 になる。
-
-1. SSP の測り・外れた値の直し・上流とメニューが着地した形の確かめ・行数の数え直し
-2. 鍵・`PersistWriteAt`・告知の語　3. 記録の型・値の形・戻す計算
-4. seriko の今の記録と、戻すこと　5. 利用者の操作を覚えて知らせること
-6. 読み・書けるかの確かめ・起動の口・持ち越すスコープ　7. 切り替えと読み直しへの受け渡し・入れ直し
-8. 汲み出し・読み直して重ねる・降ろした後の書き（ここで初めてファイルに書かれる）
-9. 最初の姿に戻す合図と項目　10. 通しのテスト　11. 説明・§8・実機の確かめ
-
-2 と 3 は同時に進められる。6 は 4、8 は 2 と 5、9 は 5 の後に行う。
+順と大きさは `tasks.md` に在る（24 タスク）。合成シェルが先に着地しているか、サブメニューの区切り線が無ければ、着手の時に 1〜3 つ増える。
 
 ## 次の棚卸へ渡すこと
 
@@ -716,4 +720,4 @@ pub(crate) fn settle_write(write: DressWrite, backend: &Arc<dyn StoreBackend>)
 > 4. 着せ替えの枠の子を組む所を 1 か所にし、右クリックしたキャラクターの分だけを出す。`menu,hidden` のときは枠を出さない。
 > 5. 生きている決まり 6 から着せ替えのメニューを外さないと決まったら、`dressup-state-save` も始められない。
 
-あわせて、`dressup-state-save` の brief の見積もり（5〜8）を 11 タスクに改め、版の置き場と台帳への登記を決める。
+あわせて、`dressup-state-save` の brief の見積もり（5〜8）を 24 タスクに改め、版の置き場と台帳への登記を決める。
