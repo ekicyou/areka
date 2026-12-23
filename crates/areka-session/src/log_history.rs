@@ -384,7 +384,7 @@ pub fn snapshot(kind: Kind) -> Vec<Record> {
 }
 
 /// 現地時刻（`GetLocalTime`）。
-fn local_time() -> SYSTEMTIME {
+pub(crate) fn local_time() -> SYSTEMTIME {
     let mut t = SYSTEMTIME::default();
     // SAFETY: `t` はこの関数の局所の値で書き込み先として有効。GetLocalTime に前提も失敗の道も無い。
     unsafe { GetLocalTime(&mut t) };
@@ -607,10 +607,10 @@ pub fn inside_layers() -> bool {
 }
 
 /// 印を立て、落ちるときに立てる前の値へ戻す（入れ子で外側の印を早く下ろさない）。
-struct InsideMark(bool);
+pub(crate) struct InsideMark(bool);
 
 impl InsideMark {
-    fn enter() -> Self {
+    pub(crate) fn enter() -> Self {
         InsideMark(INSIDE.with(|c| c.replace(true)))
     }
 }
