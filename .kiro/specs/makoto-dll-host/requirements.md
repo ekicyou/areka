@@ -10,7 +10,7 @@
 ## Introduction
 この spec は、伺かの翻訳の後半にあたる MAKOTO/2.0 の DLL を areka で動かす。前半の `areka-P0-translate-pipeline`（完了）は「環境変数の展開 → `OnTranslate` → MAKOTO の口 → 再生」の順序と差し込み口を作り、口の中身を素通しのまま残した。この spec がその中身を作る。
 
-基にした資料は `brief.md` で、末尾の 3 つの節（棚卸㉑・`shiori4-com-retire` の申し送り・棚卸60）を前の節より優先した。brief だけでは決められない点は仮に決めて書き、該当する受け入れ基準に「（仮決め N）」と付けた。一覧は「要件討議で決めること」にある。
+基にした資料は `brief.md` で、末尾の 3 つの節（棚卸㉑・`shiori4-com-retire` の申し送り・棚卸60）を前の節より優先した。brief だけでは決められなかった点は、2026-12-23 の要件討議で開発者が決めた。該当する受け入れ基準に「（決定 N）」と付け、一覧を「要件討議で決めたこと」に置いた。
 
 この文書で使う語:
 
@@ -47,18 +47,21 @@
   - 翻訳の差し込み口は、台詞と元のイベントの ID を渡し、返るまで会話の進行を止める。待つ時間に上限を置いて返す責任は、この spec が負う。
   - この spec は新しいクレートを足し、`Cargo.lock` が動く。依存を足す別の spec と同じウェーブに入れない。
 
-## 要件討議で決めること
+## 要件討議で決めたこと
 
-| 番号 | 決めること | この要件での仮決め | 理由 |
-|---|---|---|---|
-| 仮決め 1 | `makoto,` が書かれていないとき | そのフォルダに `makoto.dll` があれば使う。無ければその側は 0 本とする（要件 1.3・1.4） | brief は「未指定なら翻訳なし」と書くが、ukadoc は既定値を `makoto.dll` と定め、配置の説明も `makoto.dll` を置くだけで効く書き方。brief のとおりにすると、`makoto,` を書かないシェルが動かない |
-| 仮決め 2 | 複数の値 `makoto,[a.dll,b.dll]` | 旧い書き方として受け、左から順に鎖へ入れる。補助のプロセスは DLL の数だけ増える（要件 1.6） | brief の中で「受理する」（Desired Outcome 1）と「複数値拒否」（Scope の COMPAT の項）・「最大 2 つ追加」が食い違う。原典にある書き方なので受ける側を採った |
-| 仮決め 3 | `ghost/master/alias.txt` の `makoto,別名.dll` | 読み、あれば descript の `makoto,` に代えて使い、`info` で記録する。シェルの `alias.txt` では読まない（要件 1.7） | brief の推奨のとおり。原典だけにあり、ukadoc には無い |
-| 仮決め 4 | 応答 204 のとき、渡したメモリを誰が解放するか | どの応答でも areka の側では解放しない。原典どおりに解放しない DLL では、204 のたびに要求 1 件分のメモリが補助のプロセスに残る（要件 4.8） | brief の推奨は「204 のときだけ areka が解放」。ukadoc どおりに自分で解放する DLL（YAYA・里々の作り）で二重解放になり、補助のプロセスが壊れうる。残るメモリより害が大きい。原典の文が「受け取ったハンドルをそのまま返す」の意味なら、応答の解放だけで済み、残らない |
-| 仮決め 5 | 今の文字コードで表せない文字がある台詞 | その DLL には渡さず、元の台詞で進む（要件 3.5） | SHIORI の通信は `&#12354;` の形に置き換えて送る。MAKOTO では返った台詞をそのまま表示するので、置き換えた綴りが利用者に見える |
-| 仮決め 6 | 応答を待つ上限と、上限に達した DLL の扱い | SHIORI の要求と同じ上限（既定 60 秒・同じ環境変数で変わる）。上限に達した DLL は、ゴーストを起こし直すまで使わない（要件 6.4・6.5） | 待つ間は会話が止まる。同じ DLL を使い続けると、台詞のたびに上限まで止まりうる。brief は「期限は SHIORI の先例に乗る」とだけ書く |
-| 仮決め 7 | 32 ビット以外の MAKOTO の DLL | SHIORI と同じ選び方（64 ビット用の接尾辞つきの名前を先に探し、DLL の種類に合う補助のプロセスを起こす）を使う（要件 4.2） | brief の本文は「常に 32 ビット」、後の申し送りは「MAKOTO の DLL も helper の道に並ぶ」。選び方は既にあり、32 ビットだけに絞ると別の決まりが要る |
-| 仮決め 8 | MAKOTO/1.0 だけに対応した DLL の記録 | ほかの読み込みの失敗と同じ `error` で、`request` が無いことを理由に書く（要件 6.1） | brief は 1.0 だけ `warn` とするが、読み込みの失敗は `error` とも書く。利用者から見える結果は同じなので 1 つにまとめた |
+2026-12-23 に開発者が 9 件を一括で承認した。
+
+| 番号 | 決めたこと | 理由 |
+|---|---|---|
+| 決定 1 | `makoto,` が書かれていないときは、そのフォルダに `makoto.dll` があれば使う。無ければその側は 0 本（要件 1.3・1.4） | ukadoc が既定値を `makoto.dll` と定め、配置の説明も `makoto.dll` を置くだけで効く書き方。brief の「未指定なら翻訳なし」では、`makoto,` を書かないシェルが動かない |
+| 決定 2 | `makoto,[a.dll,b.dll]` は受け、左から順に鎖へ入れる。`ghost/master/alias.txt` の `makoto,別名.dll` は読まない（要件 1.6・1.7） | どちらも原典だけにある。後者は使う例が見つからず、必要になってから足せる |
+| 決定 3 | 応答の種類によらず、DLL へ渡したメモリを areka の側では解放しない（要件 4.8） | ukadoc の決まりのとおり。YAYA のソースは渡されたメモリをそのまま応答として返すことがあり、204 のときだけ解放する案（brief の推奨）では二重解放になる。原典どおりに解放しない DLL では、204 のたびに要求 1 件分のメモリが補助のプロセスに残りうる |
+| 決定 4 | 今の文字コードで表せない文字がある台詞は、その DLL に渡さず、元の台詞で進む（要件 3.5） | SHIORI の通信と同じ `&#12354;` の形に置き換えると、その綴りが利用者に見える |
+| 決定 5 | 最初の要求の文字コードは `shiori.forceencoding` → `shiori.encoding` → DLL を置いた側の `descript.txt` の `charset` → 既定値の順で決める（要件 3.1） | MAKOTO では最初の要求に台詞が入る。`shiori.encoding` を書かない UTF-8 のゴーストで既定の Shift_JIS を使うと、要求の `Charset` を見ない YAYA では起動の挨拶が化ける見込みが高い |
+| 決定 6 | 従来の口（`load`・`unload`・`request`）を持つ 32 ビットの DLL だけを対象にする。64 ビット用の接尾辞つきの名前は探さない（要件 4.2・6.1） | x64 と arm64 の補助のプロセスは従来の口の DLL を断る。許すと SHIORI の動きが変わる |
+| 決定 7 | 読み込みの失敗の `error` には DLL のパスと失敗した段階を書き、詳しい理由は補助のプロセスの記録に任せる。MAKOTO/1.0 だけの DLL も同じ扱い（要件 6.1） | 補助のプロセスが親へ返す読み込みの返事に理由が無い。足すと通信の書き方が変わる |
+| 決定 8 | 待つ上限は SHIORI の要求と同じ。上限に達した DLL と要求を送れなかった DLL は、補助のプロセスを終わらせ、ゴーストを起こし直すまで使わない（要件 6.4・6.5） | 待つ間は会話が止まる。使い続けると台詞のたびに止まりうる |
+| 決定 9 | 終わりに入った後は、どの終わり方でも、短い猶予（約 1 秒。値は設計で決める）の後に MAKOTO の待ちだけを切る（要件 6.6・7.3・7.5） | 今の見張りは、MAKOTO を待っている間でも SHIORI の補助のプロセスを終わらせる。上限の無い終わり方では窓が最長 60 秒止まる |
 
 ## Requirements
 
@@ -68,11 +71,11 @@
 #### Acceptance Criteria
 1. When ゴーストを起動するとき, the areka shall ゴーストの `descript.txt` の `makoto,ファイル名` を読み、ゴースト側の DLL の名前とする。
 2. When ゴーストを起動するとき, the areka shall 起動するシェルの `descript.txt` の `makoto,ファイル名` を読み、シェル側の DLL の名前とする。
-3. If `makoto,` が無いか値が空で、そのフォルダに `makoto.dll` があるとき, the areka shall `makoto.dll` をその側の DLL とする（仮決め 1）。
-4. If `makoto,` が無いか値が空で、そのフォルダに `makoto.dll` も無いとき, the areka shall その側の DLL を 0 本とし、警告もエラーも記録しない（仮決め 1）。
+3. If `makoto,` が無いか値が空で、そのフォルダに `makoto.dll` があるとき, the areka shall `makoto.dll` をその側の DLL とする（決定 1）。
+4. If `makoto,` が無いか値が空で、そのフォルダに `makoto.dll` も無いとき, the areka shall その側の DLL を 0 本とし、警告もエラーも記録しない（決定 1）。
 5. The areka shall DLL の名前を、その側のフォルダからの相対パスとして扱う。値がフォルダの外を指すときは、`shiori,` と同じく `warn` で記録してそのまま使う。
-6. When `makoto,` の値が `[a.dll,b.dll]` の形のとき, the areka shall 書かれた DLL を左から順にその側の鎖へ入れる（仮決め 2）。
-7. When `ghost/master/alias.txt` に `makoto,ファイル名` があるとき, the areka shall ゴースト側の DLL の名前をその値に代え、代える前と後の名前を `info` で記録する（仮決め 3）。
+6. When `makoto,` の値が `[a.dll,b.dll]` の形のとき, the areka shall 書かれた DLL を左から順にその側の鎖へ入れる（決定 2）。
+7. The areka shall `ghost/master/alias.txt` の `makoto,` を、DLL の名前を決めるために使わない（決定 2）。
 8. If シェルの `descript.txt` が無いか読めないとき, the areka shall シェル側に `makoto,` が書かれていないものとして扱い、ゴーストの起動を続ける。
 9. The areka shall 鍵 `makoto` の大文字と小文字を区別せず、ファイルの文字コードをほかの項目と同じ決まりで読む。
 
@@ -92,11 +95,11 @@
 **Objective:** As a Shift_JIS の MAKOTO の DLL を使う利用者, I want 台詞が文字化けしないこと, so that 古い DLL もそのまま使える
 
 #### Acceptance Criteria
-1. When 鎖の DLL へ最初の要求を送るとき, the areka shall 文字コードを、ゴーストの descript の `shiori.forceencoding`、`shiori.encoding`、既定値の順で決める。既定値と、読めない値の扱いは、SHIORI の通信と同じにする。シェル側の DLL にも同じ値を使う。
+1. When 鎖の DLL へ最初の要求を送るとき, the areka shall 文字コードを、ゴーストの descript の `shiori.forceencoding`、`shiori.encoding`、その DLL を置いた側の `descript.txt` の `charset`、既定値の順で決める。`shiori.` で始まる 2 つはシェル側の DLL にも使う。既定値と、読めない値の扱いは、SHIORI の通信と同じにする（決定 5）。
 2. When 応答に `Charset` があり、その名前を解決できるとき, the areka shall その文字コードで応答を読み、その DLL への次の要求からも使う。
 3. If 応答に `Charset` が無いとき、または名前を解決できないとき, the areka shall 要求に使った文字コードで応答を読む。名前を解決できないときは `warn` で記録する。
 4. While `shiori.forceencoding` が効いている間, the areka shall 応答の `Charset` に従わず、その文字コードで要求を送り応答を読む。
-5. If 台詞に、その DLL へ送る文字コードで表せない文字があるとき, the areka shall その DLL を呼ばずに元の台詞をその DLL の結果とし、`warn` で記録する（仮決め 5）。
+5. If 台詞に、その DLL へ送る文字コードで表せない文字があるとき, the areka shall その DLL を呼ばずに元の台詞をその DLL の結果とし、`warn` で記録する（決定 4）。
 6. If 応答に、その文字コードとして正しくないバイトの並びがあるとき, the areka shall SHIORI の通信と同じく、その箇所を代わりの文字に置き換えて読む。記録は DLL ごとに、初回を `warn`、2 回目からを `debug` とする。
 7. The areka shall 文字コードの状態を DLL ごとに分けて持ち、SHIORI の通信ともほかの DLL とも共有しない。
 8. The areka shall SHIORI の通信で扱える文字コードをすべて MAKOTO の通信でも扱う。
@@ -106,13 +109,13 @@
 
 #### Acceptance Criteria
 1. The areka shall MAKOTO の DLL を、1 本につき 1 つの専用の補助のプロセスで動かし、areka 本体のプロセスにも SHIORI の補助のプロセスにも読み込まない。
-2. When DLL を読み込むとき, the areka shall SHIORI の DLL と同じ決まりで、読むファイルと、それに合う種類の補助のプロセスを選ぶ（仮決め 7）。
+2. When DLL を読み込むとき, the areka shall 決めた名前のファイルをそのまま、32 ビットの補助のプロセスで読む。64 ビット用の接尾辞つきの名前（`makoto.x64.dll` など）は探さない（決定 6）。
 3. When DLL を初期化するとき, the areka shall その側のフォルダ（ゴースト側は `ghost/master/`、シェル側はシェルのフォルダ）のパスを、SHIORI の DLL と同じ形で渡す。
 4. While 鎖の DLL が 0 本の間, the areka shall MAKOTO のための補助のプロセスを 1 つも起こさず、台詞を素通しする。
 5. While 2 体以上のゴーストが動いている間, the areka shall 鎖と補助のプロセスをゴーストごとに分け、1 体の終了や失敗をほかのゴーストの翻訳へ及ぼさない。
 6. When `--option dontloadmodule` を付けて起動したとき, the areka shall MAKOTO の DLL を読み込まず、台詞を素通しする。
 7. When DLL を読み込めたとき, the areka shall DLL の名前・ゴースト側かシェル側か・鎖の中の順番を `info` で 1 件記録する。
-8. The areka shall DLL へ渡したメモリの解放を応答の種類によらず DLL に任せ、DLL から返ったメモリは areka の側で 1 回だけ解放する（仮決め 4）。
+8. The areka shall DLL へ渡したメモリの解放を応答の種類によらず DLL に任せ、DLL から返ったメモリは areka の側で 1 回だけ解放する（決定 3）。
 
 ### Requirement 5: 鎖の順序と、差し込み口へのつなぎ方
 **Objective:** As a シェルの作者, I want ゴースト側の翻訳の後にシェル側の翻訳が働くこと, so that ukadoc の順序を前提に書いた辞書が期待どおりに動く
@@ -130,12 +133,12 @@
 **Objective:** As a ゴーストの利用者, I want MAKOTO の DLL が使えないときも会話が続くこと, so that DLL の不具合でゴーストが起動しなくなったり黙ったりしない
 
 #### Acceptance Criteria
-1. If DLL のファイルが無い、読めない、必要な関数（`request` など）を持たない、初期化に失敗した、または補助のプロセスを起こせないとき, the areka shall その DLL を鎖から外してゴーストの起動を続け、DLL のパスと理由を `error` で 1 件記録する（仮決め 8）。
+1. If DLL のファイルが無い、読めない、32 ビットでない、従来の口（`load`・`unload`・`request`）の DLL として読み込めない、初期化に失敗した、または補助のプロセスを起こせないとき, the areka shall その DLL を鎖から外してゴーストの起動を続け、DLL のパスと失敗した段階を `error` で 1 件記録する。MAKOTO/1.0 だけに対応した DLL と、SHIORI/3 や SHIORI4 の新しい口で応じた DLL も同じ扱いにする（決定 6・決定 7）。
 2. If 1 本の DLL の読み込みに失敗したとき, the areka shall 鎖のほかの DLL を読み込んで使う。
 3. If 会話の途中で補助のプロセスが終わったとき, the areka shall 元の台詞をその DLL の結果とし、`error` で 1 件記録し、ゴーストを起こし直すまでその DLL を呼ばない。
-4. The areka shall 1 本の DLL の応答を待つ時間に、SHIORI の要求と同じ上限を置く（既定は 60 秒。`AREKA_SHIORI_REQUEST_TIMEOUT_MS` の指定にも同じく従う）（仮決め 6）。
-5. If 応答を待つ時間が上限に達したとき, the areka shall 元の台詞をその DLL の結果とし、`error` で 1 件記録し、ゴーストを起こし直すまでその DLL を呼ばない（仮決め 6）。
-6. While DLL の応答を待っている間, the areka shall ゴーストの窓の描画とマウスの操作を止めない。
+4. The areka shall 1 本の DLL の応答を待つ時間に、SHIORI の要求と同じ上限を置く（既定は 60 秒。`AREKA_SHIORI_REQUEST_TIMEOUT_MS` の指定にも同じく従う）（決定 8）。
+5. If 応答を待つ時間が上限に達したとき、または補助のプロセスが動いているのに要求を送れないか応答を受け取れないとき, the areka shall 元の台詞をその DLL の結果とし、`error` で 1 件記録し、その補助のプロセスを `unload` を待たずに終わらせ、ゴーストを起こし直すまでその DLL を呼ばない（決定 8）。
+6. While DLL の応答を待っている間, the areka shall ゴーストの窓の描画とマウスの操作を止めない。ゴーストを片付けている間は除き、その間に止まる時間は要件 7.5 の猶予で抑える（決定 9）。
 7. If MAKOTO の DLL が失敗したとき, the areka shall SHIORI の故障としては扱わず、SHIORI の失敗を知らせる画面を出さず、終了コードも変えない。
 
 ### Requirement 7: 終わるときに降ろす
@@ -144,8 +147,9 @@
 #### Acceptance Criteria
 1. When ゴーストが終わるとき, the areka shall 最後の台詞の翻訳が済んでから、鎖のすべての DLL の `unload` を呼び、補助のプロセスを終わらせる。
 2. If DLL の `unload` か補助のプロセスの終了に失敗したとき, the areka shall `warn` で記録し、残りの DLL の片付けとゴーストの終了を続ける。
-3. While 終了を待つ時間に上限のある終わり方（Windows の終了など）をしている間, the areka shall MAKOTO の応答や片付けを待つ時間をその上限の中に含め、MAKOTO のために上限を延ばさない。上限に達したら、残っている MAKOTO の補助のプロセスを終わらせる。
+3. While 終了を待つ時間に上限のある終わり方（Windows の終了など）をしている間, the areka shall MAKOTO の応答や片付けを待つ時間をその上限の中に含め、MAKOTO のために上限を延ばさない。上限に達したら、残っている MAKOTO の補助のプロセスを終わらせる。MAKOTO を待っていたことを理由に、SHIORI の補助のプロセスを終わらせず、次の起動で前回の異常終了として扱わない（決定 9）。
 4. If areka 本体が異常終了したとき, the areka shall MAKOTO の補助のプロセスを、SHIORI の補助のプロセスと同じ仕組みで残さない。
+5. If ゴーストの片付けに入ってから猶予（約 1 秒。値は設計で決める）が過ぎても DLL の応答を待っているとき, the areka shall 終わり方（アプリの終了・ゴーストの切り替え・読み直し・Windows の終了）によらず、その待ちを切って元の台詞を結果とし、`warn` で記録し、鎖の残りの DLL を呼ばない（決定 9）。
 
 ### Requirement 8: 今の動きを変えない
 **Objective:** As a MAKOTO を使わないゴーストの利用者, I want 今までどおりに動くこと, so that この変更で表示や起動の時間が変わらない
@@ -173,7 +177,7 @@
 1. When 実装が済んだとき, the 開発者 shall Windows の実機で、検体のゴーストの写しに YAYA as MAKOTO の UTF-8 改良版と語尾を変える小さな辞書を置き、⑴ ゴースト側に置いて台詞が変わること、⑵ シェル側に置いて台詞が変わること、⑶ 両方に置いてゴースト側 → シェル側の順に変わることを確かめる。
 2. When 実装が済んだとき, the 開発者 shall Windows の実機で、Shift_JIS で応答する試験用の DLL を使い、台詞が文字化けしないことを確かめる。
 3. The areka のリポジトリ shall YAYA as MAKOTO の配布物を含めず、確認に使った版と置き方だけを記録する。
-4. The `doc/COMPAT_ARCHITECTURE.md` shall §5 に MAKOTO の動かし方を、§8 に ukadoc が定めていない点の areka の決まりを持つ。§8 に書くのは、失敗と 204 の扱い、文字コードの決め方、表せない文字の扱い、`[a.dll,b.dll]` と `alias.txt`、シェルの descript の `makoto,`、待つ上限と外した DLL の扱い、メモリの解放、空の台詞の扱いとする。
+4. The `doc/COMPAT_ARCHITECTURE.md` shall §5 に MAKOTO の動かし方を、§8 に ukadoc が定めていない点の areka の決まりを持つ。§8 に書くのは、失敗と 204 の扱い、文字コードの決め方、表せない文字の扱い、`[a.dll,b.dll]` を受けて `alias.txt` を読まないこと、32 ビットの DLL だけを対象にすること、シェルの descript の `makoto,`、待つ上限と外した DLL の扱い、片付けのときに待ちを切ること、メモリの解放、空の台詞の扱いとする。
 5. When 実装が済んだとき, the 網羅台帳 `doc/ukadoc-coverage/ledger/assets.toml` shall ゴーストの descript の `makoto,` の行と「トランスレータ」のページの行の状態と説明を、実装に合わせて持つ。`makoto.dll` を読めないと書いたほかの行（`assets.toml` の「全体の構成」「ゴースト」「シェル」、`shiori.toml` の「DLL共通仕様」）の説明も合わせる。`\![load|unload|reload,makoto]` の 3 行は `makoto-reload-directives` が直す。
 
 ## Windows でしか確かめられず、まだ確かめていないこと
@@ -181,5 +185,6 @@
 
 - 補助のプロセスを 1 体のゴーストで 3 つ以上動かしたときの、起動の時間とメモリの増え方。
 - YAYA as MAKOTO の UTF-8 改良版が、この要求の並びと文字コードの取り決めで動くこと。辞書の側で呼ばれる関数の名前も未確認で、配布物の説明書を開発者が見る必要がある。
-- 204 を返す本物の DLL が、渡されたメモリを解放するかどうか（仮決め 4）。
+- 204 を返す本物の DLL が、渡されたメモリを解放するかどうか（決定 3）。
+- SSP が最初の要求に使う文字コード（決定 5）。宣言と違う文字コードで動く DLL では、最初の台詞が化けることがある。
 - SSP で、`makoto,` を書かずに `makoto.dll` を置いたとき、シェルの descript に `makoto,` を書いたとき、応答が 200 でも 204 でもないときの動き。
