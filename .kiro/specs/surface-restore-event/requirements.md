@@ -75,7 +75,7 @@
   - 喋りタイムアウトの本体設定を作ること。areka にこの設定は無いので、正典の「設定が 0 のとき」の動きも入れない。
   - パッシブモードを作ること。2026-12-23 の時点で、areka にこのモードへ入る道は無い。
 - **Adjacent expectations**:
-  - `currentghost-property-others`: 今のサーフェスの番号は、向こうの `currentghost.scope(ID).surface.num` と同じ答えにする。
+  - `currentghost-property-others`: 今のサーフェスの番号は、向こうの `currentghost.scope(ID).surface.num` と同じ答えにする。幅か高さが 0 の描けないサーフェスだけは、今使える読み口と向こうの読み口で答えが違うので、設計で決める。
   - `key-press-event`・`shiori-capability-notify`: 送ってよいイベントの名前の一覧に、同じく名前を足す。同時に実装しない。
   - `tasktray-icon-animation`: 毎秒アイコンを差し替える台本で待ちが取り消される点は、台本を使わない動くアイコンとして向こうが解く。
   - 交代モード（`resident-ghost-rotation`・完了）: 表示を替える順番と、隠れたゴーストの台本を待たせる決まりは変えない。
