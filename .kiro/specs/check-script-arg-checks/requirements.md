@@ -20,7 +20,7 @@
 | `\![move,abc,0]` | X を「動かさない」に置き換えて動く | 0 件 | `unreadable_argument` 1 件 |
 | `\![set,windowstate,minimize]` | areka が未対応なので何も起きない | 0 件 | `ignored` 1 件 |
 
-`check_script` と strict の再生は、同じ台本に同じ種類・文面で答える約束である（`mcp-strict-errors` の要件 2.7。テストが `areka-tools.md` の表を読んで両方を確かめている）。そのため、診断を足すと strict の記録も同じだけ増やすかどうかを決める必要がある（下の仮定 A4）。
+`check_script` と strict の再生は、同じ台本に同じ種類・文面で答える約束である（`mcp-strict-errors` の要件 2.7。テストが `areka-tools.md` の表を読んで両方を確かめている）。そのため、診断を足すと strict の記録も同じだけ増やすかどうかを決める必要がある（下の決定 A4）。
 
 用語:
 
@@ -31,19 +31,21 @@
 - **strict の記録**: `strict` 真の台本の再生で、エラーログに残る 1 件。
 - **⑶・⑷・⑺**: `doc/ssp-mcp/areka-tools.md` の同じ番号の節（診断の種類と文面・診ていないもの・strict の記録）。
 
-### 仮定（要件ディスカッションで決める）
+### 決定（2026-12-23 の要件ディスカッション）
 
-brief.md が決めていない点に、仮の答えを置いて要件を書いた。番号は `A<n>`。覆ったときは右の欄の要件を改める。
+brief.md が決めていない点を、開発者が推奨案どおりに承認した。番号は `A<n>`。
 
-| # | 議題 | 仮の答え | 理由 | 関わる要件 |
+| # | 議題 | 決めたこと | 理由 | 関わる要件 |
 |---|---|---|---|---|
 | A1 | spec を分けるか | 分けない。対象のタグを全部この 1 本で扱う | 棚卸60 の「分割なし」に従う。開く系の判定は、`\![open,readme,…]` の引数を除いて既に受け口の外にある（`crates/areka-session/src/readme/destination.rs` の `classify`）。受け口から取り出すのは `\![change,…]` の 2 つ・`\![open,readme,…]` の引数・`\![execute,install,…]` の余りの 4 か所 | 2 |
-| A2 | 受け口の記録を保つ方法と、先にテストで固定するか | 判定を取り出す前に、`\![change,…]` と `\![open,readme,…]` の受け口の今の記録（水準・文・欄）をテストで固定する | 3 つの受け口の今のテストは、事象の名前・件数・水準を固定しているが、記録の文は固定していない | 5.2 |
+| A2 | 受け口の記録を保つ方法と、先にテストで固定するか | 判定を取り出す前に、`\![change,…]`・`\![open,readme,…]` の受け口と、`\![execute,install,…]` の余りの引数の、今の記録（水準・文・欄）をテストで固定する | 4 つの受け口の今のテストは、事象の名前・件数・水準を固定しているが、記録の文は固定していない | 5.2 |
 | A3 | 置き換えて受けた引数・読み飛ばした引数・未対応の引数の種類 | 書き間違いは `unreadable_argument`、正典に在って areka が未対応のものは `ignored`。種類は増やさず、`unreadable_argument` の文面を 2 つ足す | ⑺ は `ignored` を「areka がまだ対応していないもので、台本の誤りではない」と定め、外して読んでよいと案内している。書き間違いを `ignored` にすると見落とされる。今の `unreadable_argument` の文面は「既定の値を使う」なので、何も起きないタグに使うと誤りになる | 1.2〜1.5 |
 | A4 | strict の再生でも記録するか | 記録する。種類・位置・綴り・文面・順を `check_script` と同じにする | 記録しないと、`mcp-strict-errors` の要件 2.7 の約束と、⑶ の表を両方に当てるテストに例外が要る | 4 |
-| A5 | 1 つのタグに誤りが 2 つ以上あるときの件数 | 種類と文面が同じ誤りは 1 件にまとめる | 位置と綴りはタグ全体なので、分けても同じ診断が並ぶだけになる | 1.6 |
+| A5 | 1 つのタグに誤りが 2 つ以上あるときの件数 | 種類と文面が同じ誤りは 1 件にまとめ、並びを固定する | 位置と綴りはタグ全体なので、分けても同じ診断が並ぶだけになる | 1.6 |
 | A6 | brief の表より後に増えた `\!`（`\![call,ghost]`・`\![set,scaling]`・`\![set,alpha]`・`\![set,balloonoffset]` ほか） | 診ない。⑷ に名前を書く。判定を共有する `\![moveasync,…]` と `\![bind-noevent,…]` だけは対象に含める | brief の範囲を広げない。共有する 2 つは、同じ判定の答えをそのまま使える | 2.1・6.3 |
 | A7 | `\![set,windowstate,…]` の第 3 引数以降の余り | 「一部を読まない」として診断する | brief は設計で決めるとしている。受け口の判定が余りを答えとして返しており、ほかのタグの余りと同じに扱える | 2.1 |
+| A8 | 「未対応」と呼ぶ範囲 | ukadoc に在る語だけを「未対応」とし、知らない語は書き間違いとする | 広く未対応にすると、打ち間違いを見落とす | 1.5・2.1・2.4 |
+| A9 | 実機での確かめ | 置かない | 答えは文字だけで画面は変わらず、決定論テストで確かめられる | 7 |
 
 ## Boundary Context
 
@@ -77,7 +79,7 @@ brief.md が決めていない点に、仮の答えを置いて要件を書い�
 3. If 再生が、読めない引数を既定の値に置き換えてタグを働かせる, then the areka shall 種類 `unreadable_argument`・今ある文面 `the argument is missing or unreadable; playback uses the default value` の診断を返す（以下「置き換え」）。
 4. If 再生が、引数の一部を使わずにタグを働かせる, then the areka shall 種類 `unreadable_argument`・文面 `part of the arguments is unknown or unused; playback ignores that part` の診断を返す（以下「一部を読まない」）。
 5. If 引数が正典（ukadoc）に在る書き方で、areka が未対応のためタグの全部か一部が働かない, then the areka shall 1.2・1.4 の代わりに、種類 `ignored`・今ある文面 `areka accepts this but it has no effect yet` の診断を返す（以下「未対応」）。
-6. When 1 つのタグに誤りが 2 つ以上ある, the areka shall 種類と文面の組ごとに診断を 1 件だけ返し、組が 2 つ以上あるときの並びを、同じ台本に対して毎回同じにする。
+6. When 1 つのタグに誤りが 2 つ以上ある, the areka shall 種類と文面の組ごとに診断を 1 件だけ返し、組が 2 つ以上あるときは「断り」「置き換え」「一部を読まない」「未対応」の順に並べる。
 7. When 対象のタグの引数に誤りが無い, the areka shall そのタグに引数の診断を返さない。
 8. If `\!` の名前と第 1 引数の組を誰も拾わない, then the areka shall 今と同じ `unknown_command` だけを返し、引数の診断を足さない。
 9. The areka shall 診断の種類を今の 7 つのまま増やさず、対象のタグの引数の誤りのほかの診断（⑶ の 1〜17 行目。13 行目の `\f` の値の誤りを除く）を変えない。
@@ -98,15 +100,16 @@ brief.md が決めていない点に、仮の答えを置いて要件を書い�
    | 3 | `\![bind,…]`・`\![bind-noevent,…]` | 断り: カテゴリが無い・パーツを書いたのに値が `1`・`0`・空のどれでもない（`\![bind]`・`\![bind,服,帽子,2]`） | `\![bind,服,帽子,1]`・`\![bind,服,帽子]`・`\![bind,服]` |
    | 4 | `\f[…]` | 断り: キーは知っているが値が受け付けられない（`\f[bold,abc]`・`\f[bold]`・`\f[color,notacolor]`・`\f[height,0]`） | `\f[bold,1]`・`\f[color,red]`・`\f[height,-5]` |
    | 5 | `\_l[x,y]` | 置き換え（その軸を省いたのと同じ＝動かさない）: 読めない座標・寄せの語の軸違い（`\_l[abc,0]`・`\_l[centery,0]`） | `\_l[10,20]`・`\_l[,@1em]`・`\_l[centerx,centery]` |
-   | 6 | `\![updatebymyself]`・`\![update,…]`・`\![updateother,…]` | 断り: 知らない対象・対象なし・読めない引数（`\![update,foo]`・`\![update]`・`\![updateother]`）<br>一部を読まない: 知らない `--名前=`（`\![updateother,--shell=A,--foo=B]`）<br>未対応: 更新オプション・`platform`・`--plugin=`・`--headline=`・`--language=`（`\![updatebymyself,checkonly]`・`\![update,platform]`） | `\![updatebymyself]`・`\![update,ghost+shell]`・`\![updateother,--shell=A]` |
+   | 6 | `\![updatebymyself]`・`\![update,…]`・`\![updateother,…]` | 断り: 知らない対象・対象なし・読めない引数・知らない `--option=`（`\![update,foo]`・`\![update]`・`\![updateother]`・`\![update,ghost,--option=zzz]`）<br>一部を読まない: 知らない `--名前=`（`\![updateother,--shell=A,--foo=B]`）<br>未対応: 更新オプション・`platform`・`--plugin=`・`--headline=`・`--language=`（`\![updatebymyself,checkonly]`・`\![update,ghost+platform]`・`\![updateother,--plugin=P]`） | `\![updatebymyself]`・`\![update,ghost+shell]`・`\![updateother,--shell=A]` |
    | 7 | `\![execute,install,…]` | 断り: `path` でも `url` でもない・パスが空か相対・URL が空か `http(s)://` で始まらない・知らない種別（`\![execute,install]`・`\![execute,install,path,a.nar]`）<br>一部を読まない: パスか種別より後ろの引数（`\![execute,install,path,C:/a.nar,x]`）<br>未対応: 種別 `feed`・`homeurl`・`ical`・`ssf` | `\![execute,install,path,C:/a.nar]`・`\![execute,install,url,https://h/a.nar]` |
    | 8 | `\![change,ghost,…]` | 断り: 名前が無い・空（`\![change,ghost]`）<br>一部を読まない: 知らない option（`\![change,ghost,B,--option=foo]`） | `\![change,ghost,B]`・`\![change,ghost,B,--option=raise-event]`・`\+`・`\_+` |
    | 9 | `\![change,shell,…]`・`\![change,balloon,…]` | 断り: 名前が無い・空（`\![change,shell]`）<br>一部を読まない: 知らない option。バルーンでは `--option=raise-event` も含む（`\![change,balloon,Y,--option=raise-event]`） | `\![change,shell,B,--option=raise-event]`・`\![change,balloon,Y]` |
-   | 10 | `\![open,file\|browser\|explorer\|editor\|mailer,…]`・`\![open,readme,…]`・`\j[…]` | 断り: 引数が無い・空、`\j` の知らない形の ID、`explorer` の知らない種類（`\![open,file]`・`\j[nope]`・`\![open,explorer,foo,x]`）<br>未対応: 引数付きの `\![open,readme,…]`、`explorer` の種類 `headline`・`plugin`（`\![open,readme,ghost,X]`） | `\![open,readme]`・`\j[http://a/]`・`\![open,explorer,ghost,X]` |
+   | 10 | `\![open,file\|browser\|explorer\|editor\|mailer,…]`・`\![open,readme,…]`・`\j[…]` | 断り: 引数が無い・空、`\j` の知らない形の ID、`explorer` と `readme` の知らない種類（`\![open,file]`・`\j[nope]`・`\![open,explorer,foo,x]`・`\![open,readme,foo]`）<br>未対応: ukadoc に在る種類を書いた `\![open,readme,種類,名前]`、`explorer` の種類 `headline`・`plugin`（`\![open,readme,ghost,X]`） | `\![open,readme]`・`\j[http://a/]`・`\![open,explorer,ghost,X]` |
    | 11 | `\![set,windowstate,…]` | 断り: 第 2 引数が無い・空・知らない語・大文字の混じった綴り（`\![set,windowstate]`・`\![set,windowstate,StayOnTop]`）<br>一部を読まない: 第 3 引数以降の余り（`\![set,windowstate,stayontop,1]`）<br>未対応: `minimize` | `\![set,windowstate,stayontop]`・`\![set,windowstate,!stayontop]` |
 
 2. The areka shall 引数に誤りがあるかどうかを、再生でそのタグを受け取る受け口が使う引数の判定の答えで決める。検査だけが断る・検査だけが通す、のどちらも 0 件にする。ただし、再生のときの状態によって答えが変わる引数は、要件 3 に従って診断しない。
 3. The areka shall 再生が記録も残さずに受け入れる引数（例: `\![move]` の 7 欄目以降、`\![open,editor]` の表示行、`\![bind,服,,x]` の値）に、診断を返さない。ただし表の 11 行目の余りは、受け口が記録を残すので診断する。
+4. If 受け口の引数の判定がタグの全部を断る, then the areka shall 「断り」と「未対応」のどちらか 1 件だけを返し、判定が断る理由にした語が ukadoc に在って areka が未対応なら「未対応」、それ以外なら「断り」とする。`\![updateother,…]` に使える対象が 1 つも無いときは、引数が 1 つ以上在り、その全部が ukadoc に在る未対応の指定なら「未対応」、それ以外（例: `\![updateother,--plugin=P,--foo=B]`）なら「断り」とする。
 
 ### Requirement 3: 字面で決まらないことを診ない
 
@@ -142,7 +145,7 @@ brief.md が決めていない点に、仮の答えを置いて要件を書い�
 #### Acceptance Criteria
 
 1. The areka shall 対象のタグを再生したときの働き（送る要求・置き換える値・断る条件）と、受け口が残す記録（件数・水準・文・欄）を、本 spec の前と同じにする。
-2. The areka の決定論テスト shall 判定を受け口から取り出す前に、`\![change,ghost,…]`・`\![change,shell|balloon,…]`・`\![open,readme,…]` の受け口が引数の誤りで残す記録の水準・文・欄を固定し、取り出した後も書き換えずに緑のままとする。
+2. The areka の決定論テスト shall 判定を受け口から取り出す前に、`\![change,ghost,…]`・`\![change,shell|balloon,…]`・`\![open,readme,…]` の受け口が引数の誤りで残す記録と、`\![execute,install,…]` の受け口が余りの引数で残す記録の水準・文・欄を固定し、取り出した後も書き換えずに緑のままとする。
 3. The 受け口の記録を固定している今のテスト shall 書き換えずに緑のままとする。
 
 ### Requirement 6: 文書を実物に合わせる
@@ -153,7 +156,7 @@ brief.md が決めていない点に、仮の答えを置いて要件を書い�
 
 1. The `doc/ssp-mcp/areka-tools.md` shall ⑶ の文面の表に要件 1.2・1.4 の文面を足し、診ることの表に、要件 2 の表の誤りを「出る台本」「出ない台本」付きの行で足す。13 行目の「値の誤りは診ない」と、「出ない台本」の `\f[bold,abc]` を除く。
 2. The `doc/ssp-mcp/areka-tools.md` shall ⑷ から、本 spec で診るようになった引数を除き、要件 3 の「診ない」場合を書く。
-3. The `doc/ssp-mcp/areka-tools.md` shall ⑷ に、受け手はあるが引数を診ない `\!` を、受け手の表と過不足なく並べる（`\![call,ghost]`・`\![set,scaling]`・`\![set,alpha]`・`\![reset,zorder]` など）。
+3. The `doc/ssp-mcp/areka-tools.md` shall ⑷ に、受け手はあるが引数を診ない `\!` を、受け手の表と過不足なく並べる。台本に `\!` で書けない内部用の名前と、引数を取らないタグは除く（例: `\![call,ghost]`・`\![set,scaling]`・`\![set,alpha]`・`\![reset,zorder]` など）。
 4. The `doc/ssp-mcp/areka-tools.md` shall ⑺ の検出点の表に引数の誤りの行を足し、「strict の記録は書かない所」の表から `\f` の値の誤りの行を除く。`ignored` の説明は、引数の「未対応」にも当てはまる文にする。
 
 ### Requirement 7: 決定論テスト
