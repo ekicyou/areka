@@ -541,9 +541,9 @@ Opus
 | `install-live-target-hazards` | その他・区分 C | 表示中のシェル・使用中のバルーンへの上書きと、起動中のゴーストへ入れる途中の Windows の終了を**実測してから**扱いを決める | S〜M（8〜14・うち計測 5〜6） | ウェーブの外（測ってから扱いを決める・`balloon-font-file` を待たない） | なし | − |
 | `shell-companion-balloon`（**10-03 起票**・同 3/3） | 優先・区分 C | シェルの書庫の同梱バルーンをそのシェルに紐づけ、着替えと起動で使う（今はシェルごとのバルーンが無い） | M（10〜14） | カタログの鎖の最後（5 本目・棚卸㉔）・`emo2_boot` の列 | `baseware-root-list`・✅ `ghost-inner-balloon`〔10-23 着地＝済み〕（同じ `catalog.rs`・`boot_resolve.rs`・`boot_config.rs`） | − |
 | `balloon-font-file` | 優先・区分 A | `font.name`・`\f[name]` のフォントファイル | M（9〜12） | 文字とバルーンの列（✅ `anchor-tag-canon`〔10-10 着地〕の後＝`actor.rs`・`viewbox_draw_render.rs`・`lib.rs`）・`emo2_boot` の列 | `shell-balloon-frame-align`（✅ 10-05 完了） | − |
-| `text-typesetting` | 優先・区分 A | 禁則・ぶら下げ・縦中横・字の向き（areka 独自） | L（20〜26・超えたら要件の段で「禁則とぶら下げ」と「縦中横と字の向き」に） | 文字とバルーンの列 | `shell-balloon` | − |
+| `text-typesetting` | 優先・区分 A | 禁則・ぶら下げ・縦中横・字の向き（areka 独自）（brief に `parallel-visual-script` の申し送り＝字の行き先が替わる長い字の列の折り返しの重さ） | L（20〜26・超えたら要件の段で「禁則とぶら下げ」と「縦中横と字の向き」に） | 文字とバルーンの列 | `shell-balloon` | − |
 | `talk-fast-forward` | 優先・区分 A | クリックで進める・進める命令 `\![play,fastforward]`・既読スキップ `\![play,fastmode]`・出し直し `\![play,again]` | M〜L（18〜23・後半は `click-wait-tag` へ切り出した） | 文字とバルーンの列・コンパイルの列 | `parallel-visual-script`（✅ `shell-balloon`） | − |
-| `click-wait-tag`（**12-23 起票**・棚卸60で `talk-fast-forward` から切り出し） | 優先・区分 A | クリック待ち `\x`・`\x[noclear]`・待ちの印 `clickwaitmarker.*`・続きの命令 `\![play,next,…]` | M（14〜17） | 文字とバルーンの列・コンパイルの列（`talk-fast-forward` と同じ時に実装しない） | なし | − |
+| `click-wait-tag`（**12-23 起票**・棚卸60で `talk-fast-forward` から切り出し） | 優先・区分 A | クリック待ち `\x`・`\x[noclear]`・待ちの印 `clickwaitmarker.*`・続きの命令 `\![play,next,…]`（brief に `parallel-visual-script` の申し送り＝起点の置き直しの後の先渡し） | M（14〜17） | 文字とバルーンの列・コンパイルの列（`talk-fast-forward` と同じ時に実装しない） | なし | − |
 | `balloon-markers` | 優先・区分 A | `onlinemarker`・`number`・SSTP の印（表示だけ）・装飾の系列 | M（2026-10-23 に前半の矢印と手動スクロールを `balloon-scroll-arrows`〔v0.1.0〕へ切り出した＝残りは状態の印・棚卸㉙でモデルも Opus に） | 文字とバルーンの列 | `balloon-scroll-arrows` | − |
 | `text-ruby` | 優先・区分 A | ルビ `\![text,ruby,親文字,ルビ]`・`line_height`・`letter_spacing` | M〜L（13〜17） | 文字とバルーンの列 | `text-typesetting` | − |
 | `text-align-shadow-canon` | 優先・区分 C | `\f[align]`／`\f[valign]`・影。**20 を超えそうなら「影」と「寄せ」に切る** | L（18〜22・一度切り出した spec＝超えたら要件の段で影 → 寄せ） | 文字とバルーンの列 | `text-typesetting` | − |

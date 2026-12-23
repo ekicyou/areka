@@ -82,3 +82,9 @@
 - **議題**（持ち越し）: ⑴ 禁則の表を手で書くか UAX#14 のクレートか（クレートなら依存の追加・手書きを推す） ⑵ 縦中横を自前で描く方式 ⑶ 1 字ずつの折り返し（`budoux_newline` なし）でも全文で禁則を決めるか・全文が無い・食い違ったときの落とし先 ⑷ 押せる範囲の中に縦中横があるときの当たりと下線（`state.rs` の `ChoiceSpan`・`choice.rs` の `glyph_cells`）。禁則の実例に emo2 の初回起動トークの行頭の「‥‥」（UAX #14 の LB22）が使える。
 - **見つけた穴・古くなった記述**: コードの穴は無い。本文 Current State の「`layout.rs` 977 行＝先に分割が要る」は済んだ。
 - **v0.2.0 の間の割り込み**: 不可（`draw.rs`・`draw_line_store.rs`・`draw_metrics.rs`・`viewbox_draw_render.rs`・`lib.rs` が windows-rs-migration の触る一覧に在り、字の向き・縦中横・括弧の詰めは DirectWrite の新しい呼び出しを要る。名前の表が同じウェーブの `sakura-raise-directive` と重なる。列の先頭でもない）。
+
+## 申し送り（parallel-visual-script より）
+
+- **変わった事実**: 流れの `\s` で字の行き先が替わると、残りの台本の折り返しを組み直し、続きが移った字の後ろに境目（`TextItem::Seam`）を置く。
+- **見直しが要る論点**: 改行の無い 1,000 字ほどの字の列で、箱の違う絵を 50 往復すると、折り返しの計算が最大 43 ms かかる（release での測り）。境目の続きを文節の終わりで切れば軽くなる見込み（確かめていない）。折り返しの単位を作り直すとき、境目の続きの読む範囲も合わせて決める。
+- **参照先**: `.kiro/specs/completed/parallel-visual-script/` の `design.md` の TextFlow・`tasks.md` の Implementation Notes の 6.2。
