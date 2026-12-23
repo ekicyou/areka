@@ -279,8 +279,8 @@ const STYLESHEET_SIZES: [(&str, HeightSpec); 9] = [
 
 - **Windows では組み立てもテストもしていない。** 上の 989 行と大きさの値は、`look.rs` と `color.rs` の写しにこの設計を当て、Linux で動かして得た（兄弟のテスト 102 本も、T2・T8 にあたる直しを入れた形で通った）。`state_decoration.rs`・`check_script`・`strict` の再生を通した確認ではない。
 - **実際の見え方**: `\f[height,数]` で同じ大きさを指定したときと同じになる見込みである。違っていたら、9 語の側ではなく、大きさを読む側（`viewbox_draw_decoration.rs` の `apply_font_ranges`）を調べる。
-- **CSS の倍率は W3C の本文と突き合わせていない**（w3.org をこの環境から開けず、Web 検索の要約と一致しただけ）。実装の時に CSS Fonts Module Level 4 の「absolute-size」の対応表と、CSS2 の `font-size` の 1.2 を確かめる。違っていたら、`STYLESHEET_SIZES`・T2〜T6 と T11 の期待値・§8 の行・`requirements.md` の換算の表の 4 か所を直す（下の OQ1）。
+- **CSS の倍率は W3C の本文と突き合わせていない**（w3.org をこの環境から開けず、Web 検索の要約と一致しただけ）。実装の時に CSS Fonts Module Level 4 の「absolute-size」の対応表と、CSS2 の `font-size` の 1.2 を確かめる。違っていたら、`STYLESHEET_SIZES`・T2〜T6 と T11 の期待値・§8 の行・`requirements.md` の換算の表の 4 か所を直す（次の節）。
 
-## Open Questions
+### 倍率が違っていたときの決まり（2026-12-23 に開発者が承認）
 
-- **OQ1**: CSS の本文の倍率が要件の表と違っていたら、どちらを採るか。**仮定**: CSS の本文を採り、上の 4 か所を直して、完了の報告で開発者に知らせる。要件の決定 1 が「CSS に合わせる」としているためである。
+CSS の本文の倍率が要件の表と違っていたら、CSS の本文を採る。上の 4 か所を直し、完了の報告で開発者に知らせる。要件の決定 1 が「CSS に合わせる」としているためである。
