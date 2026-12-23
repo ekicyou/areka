@@ -27,7 +27,7 @@
   - _Dispatch: mechanical — 型も計算の期待値も設計が決めている_
   - _Requirements: 4.1, 5.1, 8.4_
 - [ ] 2.2 (P) 許すイベント名の表に 2 つの名前を足す
-  - 始める前に、`key-press-event`・`tasktray-balloon`・`shiori-capability-notify` が着地しているかを見る。`events_allowed.rs` が在れば末尾に足すだけにし、無ければ `key-press-event` の設計のとおりに表を移してから足す
+  - 始める前に、`key-press-event`・`tasktray-balloon`・`os-state-events`・`shiori-capability-notify` が着地しているかを見る。`events_allowed.rs` が在れば末尾に足すだけにし、無ければ `key-press-event` の設計のとおりに表を移してから足す
   - 足す行の URL は、網羅台帳の検査が拾うカタログの形で書く。`OnTalk`・`OnHour` を載せない決まりは変えない
   - 完了の形: `events.rs` が 1,000 行を下回り、許す名前の等値の一覧に 2 語を足したテストと、表を直に読む今のテストが通る
   - _Boundary: 許す名前の表_

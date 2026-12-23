@@ -46,7 +46,7 @@ SSP で測る値（M1〜M5）は、どれもまだ確かめていない。この
 ### Revalidation Triggers
 
 - `system-property-values` が先に着地した → `os_clock.rs` を作らず、`InstantPort` の `local_time`・`idle_ms` を読む。
-- `key-press-event`・`tasktray-balloon`・`shiori-capability-notify` のどれかが先に着地した → `events_allowed.rs` が在れば 2 行を足すだけにする。
+- `key-press-event`・`tasktray-balloon`・`os-state-events`・`shiori-capability-notify` のどれかが先に着地した → `events_allowed.rs` が在れば 2 行を足すだけにする。
 - `step_with` の順、`on_tick` の順、`OnSecondChange` の返事の再生の決まりが変わる。
 - 切り替えの相から定常へ戻る道か、終了の手順から定常へ戻る道が増える。
 - `overlap-offscreen-events` が Reference1・2 を入れる → `events_time.rs` の 1 か所を直せば 3 つに入る。
@@ -620,6 +620,7 @@ script 種別の記録は、台本が返ったときに元のイベントの名�
 | 隣の spec | 重なる所 | 決まり |
 | --- | --- | --- |
 | `key-press-event`・`tasktray-balloon` | 許す名前の表 | 先の側が移し、後の側は末尾に足す |
+| `os-state-events` | 許す名前の表・起動の相・`KanadeConfig`・`runtime.rs` | 表は同じ形で移す。相手が足す起動の相 `BootBattery` は、「相を出た時」の表の「何もしない」に入る。値を読む口は別々の欄なので重ならない |
 | `shiori-capability-notify` | `events.rs`・`mod.rs`・`types.rs` | 同時に実装しない。本書が先なら、相手の 2 行は `events_allowed.rs` に入る |
 | `sakura-time-critical` | `step_with`・`steady.rs`・`msg.rs`・`status.rs`・`status_derive_tests.rs` | 相手は `choice_carry::settle` の次、本書は `translate::after` の次に足すので、行は重ならない |
 | `currentghost-property-others` | `actor.rs` に 2 行・`KanadeConfig` | `StatusBoard` の写しに `idle_secs` が入るが、使われない |
