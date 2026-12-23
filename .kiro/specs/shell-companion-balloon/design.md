@@ -130,7 +130,7 @@ crates/areka/src/session_tests/dress_up_memory_tests.rs        # 履歴・前回
 | `session/boot_config.rs`（811） | `resolve_balloon_for_ghost`・`resolve_balloon_or_last_resort` に引き継ぐシェルを足し、指定の集めを `BalloonWishes` に替える |
 | `session/ghost_session.rs`（763） | `prepare_with_shell` の「使っていたシェルが在るか」を `running_shell_dir_if_usable` に替える |
 | `session/ghost_switch_boot.rs`・`ghost_seat_extra.rs` | `boot_into` は引き継ぐシェルを渡し、2 体目は無しを渡す |
-| `session/shell_balloon_switch.rs`（483） | 入口で着替えのバルーンを決め、`accept_skin_with` へ渡す。終了の片付けの記録に段を足す |
+| `session/shell_balloon_switch.rs`（483） | 入口で着替えのバルーンを決め、`accept_skin_with` へ渡す。終了の片付けの記録に段を足す（席を畳むときの `switch_seat.rs` の記録も同じ語にそろえる） |
 | `session/hooks.rs` | `record_last_skin` の中身 |
 | `session/alert.rs` | `remembered_text` に `ShellBalloon` →「シェルごとのバルーン」 |
 | `session/lib.rs` | `balloon_choice` の宣言 |
@@ -140,7 +140,7 @@ crates/areka/src/session_tests/dress_up_memory_tests.rs        # 履歴・前回
 | `runtime/frame.rs`・`frame/switch.rs`（937 → およそ 700） | 後始末を移し、送る部分を `send_swap` に分け、シェルの段の後を `switch_chain` へ渡す |
 | `areka/src/runtime_tests/frame/switch.rs` | テストの宣言 1 つ |
 
-`SkinSwitchInFlight`・`SwapFinish::Shell`・`SwitchBuildRequest::Shell`・`BalloonInputs` を欄ごとに組むテストは、欄を足すだけの直しになる。`next_default_basis` を引くテスト 2 つ（`frame_switch_basis_tests.rs`・`frame_display_scaling_boot_test_support.rs`）は `use` の行を替える。満杯に近い `switch_finish_tests.rs`（956）・`switch_tests.rs`（934）には足さない。
+`SkinSwitchInFlight`・`SwapFinish::Shell`・`SwitchBuildRequest::Shell`・`BalloonInputs` を欄ごとに組むテストは、欄を足すだけの直しになる。`next_default_basis` を引くテスト 2 つ（`frame_switch_basis_tests.rs`・`frame_display_scaling_boot_test_support.rs`）は `use` の行を替える。引数 `running` を足すので、`boot_config_balloon_tests.rs`・`boot_config_roots_tests.rs`・`boot_config_last_resort_tests.rs`・`ghost_switch_balloon_tests.rs`・`crates/areka/src/session_tests/boot_config_input_tests.rs` の呼び出しも直す。満杯に近い `switch_finish_tests.rs`（956）・`switch_tests.rs`（934）には足さない。
 
 ### 変えるファイル（文書）
 「文書と台帳」の節の表にまとめる。
@@ -214,7 +214,7 @@ stateDiagram-v2
 | シェルの段の後に席の結線が別のゴーストのものに替わった | — | — | 前回のシェル | なし（`skin_switch_dropped`・`reason=wiring_replaced`） |
 | シェルの段の後に終了が始まった | 新 | 今のまま | 前回のシェル | なし（`skin_switch_dropped`・`reason=exit`） |
 
-「返信の失敗」は表示の対象が消えていたときにだけ起きる。スコープが 2 つ以上あり、片方だけが失敗したときは、置き換わったスコープに新しい絵が残る。今のバルーンだけの切り替えの失敗と同じである。
+バルーンの置き換えが失敗するのは、表示の対象が登録されていないときだけである。スコープの片方だけが替わるのを防ぐため、`begin_balloon_stage` は頼む前に、荷物の全部のスコープで `presenter.target_visible(balloon_target(scope))` が `Some` かを確かめる。1 つでも `None` なら何も頼まず、`error!` を 1 件残して `balloon=failed` で締めくくる。対象を外す `remove_scope` も UI のスレッドで動くので、確かめてから置き換えるまでに外れる道は見つかっていない。seriko のスレッドが途中で倒れたときは表示の全体が止まるので、この扱いの外とする。
 
 ## Requirements Traceability
 
@@ -390,8 +390,10 @@ pub(crate) struct BalloonWishes {
 impl BalloonWishes {
     /// `shell_dir` が無ければ、履歴とシェルの指定は無しにする。
     pub(crate) fn read(roots: &BasewareRoots, ghost_dir: &Path, shell_dir: Option<&Path>) -> Self;
-    /// 決める順の 3〜6（値の在るものだけ）。
+    /// 決める順の 3〜6（値の在るものだけ）。6 は `ghost_steps` をつなぐ。
     pub(crate) fn steps(&self) -> Vec<NamedChoice<'_>>;
+    /// 決める順の 6（ゴーストの標準バルーン）だけ。
+    pub(crate) fn ghost_steps(&self) -> Vec<NamedChoice<'_>>;
 }
 
 /// 着替えのバルーン。どの段でも決まらなければ `None`。
@@ -423,7 +425,7 @@ pub(crate) fn read_shell_balloon(roots: &BasewareRoots, ghost_dir: &Path, shell_
 
 - **着ているシェル**は `GhostSession::current_shell_dir`。バルーンだけの切り替えの間は、別の着替えが断られるので替わらない。実行系が無ければ前回のバルーンだけを書き、`warn!(shell_history_not_recorded)` を残す。
 - **起動の読み**: 番人はまだ居ないか、前の実行系の番人が書きを片づけて止まった後なので、直に読める。
-- **着替えの読み**: 投函した書きが済んでいないことがある。`SylphyaPublisher::barrier_within(1 秒)` で待ってから読む。超えたら `barrier_within` が `error!` を 1 件残すので、そのまま読む。
+- **着替えの読み**: 投函した書きが済んでいないことがある。入口が `GhostSession::memory_publisher` で送り手を取り、`decide_dress_up` を呼ぶ前に `barrier_within(1 秒)` で待つ。超えたら `barrier_within` が `error!` を 1 件残すので、そのまま読む。
 - **2 つの席**: 同じフォルダのゴーストは 1 つの席でしか動かない（`seat_running`）ので、同じ記憶に 2 つの書き手は無い。
 - **読み取りだけ**: 書きは控えられ、読みは控えを先に見る。足すコードは無い。
 
@@ -498,13 +500,14 @@ pub struct BalloonSwap { pub assets: BalloonAssets, pub natives: SwapNatives }
 // SwapBuilt::Shell・SwapFinish::Shell に next_balloon: Option<Result<BalloonSwap, SwitchBuildError>>
 ```
 
+- 2 段目へ進むかは `SwitchChain::ThenBalloon` だけで決める。`SwapFinish::Shell::next_balloon` は資産の置き場で、`ThenBalloon` なのに無ければ、`Some(Err)` と同じ失敗として扱う。
 - `kind`・`target` を 2 段目の間もシェルのままにするので、`skin_phase_ended` は着替え 1 回につき 1 度だけ、シェルの鍵で呼ばれる。
 - ほかの spec が「シェルの後始末の前か」を問うときは、`Committed` かつ `chain` が `ShellDone` でないことを見る。
 
 #### SwapBuild
 - シェルの資産が先。失敗すれば今と同じ `Err` で、バルーンは作らない。
 - バルーンは、シェルと同じ「新しい集まりかつ依頼のスコープ」で作る。依頼の列のまま作ると、シェルの段で外した窓の分が残る。
-- バルーンの失敗は、今の `error!(switch_assets_failed)` を `kind=balloon` で 1 件残し、`Some(Err)` に入れて返す。スレッドが倒れたときは、どちらの失敗か分からないので、今と同じく着替え全体の失敗にする。
+- バルーンの失敗は、今の `error!(switch_assets_failed)` を `kind=balloon` で 1 件残し、`Some(Err)` に入れて返す。バルーンの側だけを `catch_unwind(AssertUnwindSafe(..))` で包み、パニックも `SwitchBuildError` に足す腕 `Panicked` として `Some(Err)` にする（要件 5.7）。シェルの側は包まず、パニックは今と同じく着替え全体の失敗にする（要件 5.6）。前例は `session/seat_reaper.rs` と `crates/areka/src/menu/readme_load.rs`。パニックの記録は、今の `panic_report.rs` がどちらでも残す。
 
 #### FrameSwitch・SwitchChain
 - `commit` から、置き場へ置いて seriko に頼むまでを `send_swap(kind, target, built, …) -> Option<SentSwap>` に分ける。1 段目も 2 段目も同じ関数を使い、失敗は今の `error!(skin_switch_failed)` に、その段の `kind` と `to` を載せて残す。
@@ -550,14 +553,14 @@ pub struct BalloonSwap { pub assets: BalloonAssets, pub natives: SwapNatives }
 | ファイル | 確かめること | 要件 |
 |---|---|---|
 | `persist_tests`・`keytable_tests`（今のファイル） | `ShellBalloon` の正規名の往復。全部数字の 16 桁。大文字の 16 進と桁違いは戻らない。名前では書けない | 3.9 |
-| `shell_id_tests`（今のファイル） | 3 つの段で `shell_key` が違う。大文字と小文字が同じ値になる。決まった入力の値を字のまま固定する | 3.2, 3.10 |
+| `shell_id_tests`（今のファイル） | 3 つの段で `shell_key` が違う。大文字と小文字が同じ値になる。決まった入力（ASCII・日本語・全角の英字）の値を字のまま固定する | 3.2, 3.10 |
 | `catalog_shell_balloon_tests` | 2 つの鍵・空の値・Shift_JIS・ファイルが無い・読めない。同梱の空の値で次の番号へ進まない。推奨の 2 つの鍵 | 1.1, 1.2, 1.7, 6.5, 8.2 |
 | `balloon_choice_tests` | 着替えの各段が下の段より先に選ばれ、外れたら次へ進む。唯一と既定のバルーンが在っても `None`。外れの警告が指定ごとに 1 件で、空の値では 0 件。`accept` のあるシェルとフリーシェル。ゴーストの中と根の同じフォルダ名。1 つのフリーシェルを着る 2 体で同じ指定を使う。根の外のバルーンを使用中でも同じ答えになる | 1.1, 1.3, 1.4, 2.1, 2.4, 2.5, 2.7, 3.6, 6.3, 6.5, 8.1, 8.2 |
 | `boot_resolve_balloon_tests`（今のファイル） | 前回のバルーンが履歴より先。足した 4 つの段の順と、今の段の警告の名前と欄が変わらないこと | 4.1, 6.3, 8.1 |
 | `boot_config_shell_balloon_tests` | 前回のシェルが無いとき既定のシェルの指定を使い、`boot_shell_missing` は準備までを通して 1 件。引き継ぐシェルの指定を使う。候補が 0 なら最後の手段へ入る。前の版の記憶だけがある起動は、今と同じバルーンに決まり、履歴を書かない | 1.5, 3.7, 4.1–4.3, 4.5, 4.6, 8.3 |
 | `shell_balloon_switch_dress_up_tests` | メニュー・名前・`random`・`lastinstalled`・隠し・フリーシェルで、決めたバルーンが依頼に載る。使用中と同じ・今のシェル自身・読み直しでは載らない。決めの記録が 1 件 | 2.2, 2.3, 2.6, 2.7, 6.1, 6.2, 6.4, 8.4 |
-| `switch_assets_tests`（今のファイル・WIC） | バルーンだけの失敗が `Some(Err)` になる。シェルの失敗ではバルーンを作らない。スコープが新しい集まりで絞られる | 5.6, 5.7 |
-| `switch_dress_up_tests` | 「2 段の状態」の表の 8 行。イベントの数・順・Reference、記憶の投函、`settle_after_switch` が 1 回、`skin_switch_done` が 1 件、`skin_phase_ended` が 1 回、名指しと預かりが 2 段の間に失われないこと | 3.3, 3.4, 5.1–5.7, 8.4 |
+| `switch_assets_tests`（今のファイル・WIC） | バルーンだけの失敗と、バルーンの側のパニックが `Some(Err)` になる。シェルの失敗ではバルーンを作らない。スコープが新しい集まりで絞られる | 5.6, 5.7 |
+| `switch_dress_up_tests` | 「2 段の状態」の表の 8 行。イベントの数・順・Reference、記憶の投函、表示の対象が 1 つでも無ければバルーンを 1 つも替えないこと、`settle_after_switch` が 1 回、`skin_switch_done` が 1 件、`skin_phase_ended` が 1 回、名指しと預かりが 2 段の間に失われないこと | 3.3, 3.4, 5.1–5.7, 8.4 |
 | `dress_up_memory_tests` | 履歴になる切り替えとならない切り替え（インストールを含む）。使用中と同じバルーンの選び直し。同じフリーシェルを使う 2 体。`refresh,1` の入れ直しの後。読み取りだけの起動でファイルが変わらず、その間は使われること。書けないときに致命の道へ 1 件届くこと。着替えた後の再起動で同じ組に決まること | 3.1–3.5, 3.8–3.11, 4.4, 8.3, 8.5 |
 | `shell_balloon_switch_session_dress_up_tests`（実 GPU） | 本物の段を回す。バルーンも替わる着替え（スコープが増える・減る）で、両方のイベントの台詞が新しい組の上に出て、`OnShellChanged` の台詞が残る。窓の数・標準の位置の材料・拡大率が、シェルとバルーンを別々に 2 回切り替えた値と同じ。バルーンの印・説明書の元・更新の対象・プロパティが新しい方 | 5.2, 5.4, 5.8, 8.4 |
 
@@ -589,6 +592,10 @@ pub struct BalloonSwap { pub assets: BalloonAssets, pub natives: SwapNatives }
 | `currentghost-property-others` | `finish_shell`・`set_shell_dir`・`install_scope_props` | 値の入れ替えは今の関数の中に置く。2 つのイベントは両方の後始末の後なので、返事を作る SHIORI は新しい値を読む。2 段の間の数フレームは、新しいシェルと古いバルーンの値になる |
 | `balloon-directional-offset-keys` | `finish_shell` と「後始末の前か」の答え | 「切り替えの型」の節に書いた見方で答える |
 | `seriko-missing-surface-default` | `split` のシェルの腕 | あちらは `fallback` の欄、こちらは `next_balloon` の欄だけを触る |
+| `balloon-canon-residue` | `SerikoReplace::Balloon` の `policies`・`finish_shell` の後の向きの相・遅れて届いた面の扱い | この spec の 2 段目は `finish_shell` の後、同じフレームで頼む。向きの相は、切り替えが `Committed` の間はスコープの印を残すだけにし、材料を送らない。送ると、古いバルーンの語で作った材料が、バルーンの依頼の後に seriko へ届く。遅れて届いた面を捨てない判定は、2 段目も `kind=Shell` のままなので、`kind` でなく `Committed` を見る。2 段目の荷物にも `policies` を載せる。後に着地した側が合わせる |
+| `network-update-canon-order` | `resolve_balloon` の段 3・4 を抜き出す `declared_balloon`・入口の `update_yield` | `declared_balloon` は `pick_named(ghost_steps)` で作る。履歴・推奨・シェルの指定は、更新の対象を選ぶ所へ入れない。入口の順は、切り替え先を決める → `update_yield` → `decide_dress_up` → `accept_skin_with`。後に着地した側が合わせる |
+| `shell-tooltip` | `SwapFinish::Shell`・`accept_skin_with`・`finish_shell` | 欄は互いに独立（`tooltips` と `next_balloon`） |
+| `network-update-canon-order`・`ghost-material-metadata` | `persist/mod.rs`・`keytable.rs`・`alert.rs` | 別々の鍵を足すだけ |
 | `install-package-type`・`property-catalog-lists`・`ghost-material-metadata` | `resolve_boot_with`・`catalog.rs` | 触る関数が違う。`resolve_boot_with` でこちらが変えるのは、最後の手段を呼ぶ 1 行の引数だけ |
 
 `frame/switch.rs` を分けると、上の spec の設計が書いた行番号はずれる。関数の名前は変えない。
@@ -630,6 +637,6 @@ pub struct BalloonSwap { pub assets: BalloonAssets, pub natives: SwapNatives }
 ## Risks
 
 - **見た目の変化**: ゴーストに標準バルーンが在ると、何も指定の無いシェルへの着替えでも、バルーンがそれに替わる。前の版で選んだバルーンは履歴に写さないので、最初の着替えで替わりうる。要件で決めた動きで、利用者向けの説明に書く。
-- **2 段の間**: 新しいシェルと古いバルーンが数フレーム並ぶ。実機で目立てば、1 つの荷物で同時に替える案（research.md の X2）を次の棚卸（`/kiro-next`）に出す。
+- **2 段の間**: 新しいシェルと古いバルーンが数フレーム並ぶ。実機で目立てば、この spec を完了にする前に開発者へ報告し、1 つの荷物で同時に替える案（research.md の X2）をこの spec で作るかを決めてもらう。
 - **片方だけの切り替えにも触れる**: イベントを送る時が `settle_after_switch` の後に動く。今のテストを残して、数と順が変わらないことを確かめる。
 - **未確認**: 組み立てとテストの全部、SSP の 4 点、上の 2 つの時間。
