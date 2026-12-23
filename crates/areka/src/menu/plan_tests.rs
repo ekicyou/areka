@@ -1,11 +1,10 @@
 //! 計画の組み立て（[`build`]）の決定論テスト。
 //!
-//! 確かめること: 16 枠の並び・未登記の枠が出ないこと・区切り線の位置・サブメニューの子の順と
+//! 確かめること: 未登記の枠が出ないこと・区切り線の位置・サブメニューの子の順と
 //! チェック位置・無効の写し・識別子の一意性と逆引き・アクセラレータ記法 `&` の 2 系統。
+//! 16 枠が全部在るときの並びとまとめの見出しは、表のテスト（`layout_tests.rs`）が確かめる。
 //!
-//! 期待値はすべて書き下した値で、[`Frame::ORDER`] や [`build`] 自身から導かない
-//! （群分けや識別子の払い出しを変えたら赤になるように。[`build`] は入力が既に枠の並び順であることを
-//! 前提にするので、[`Frame::ORDER`] そのものの入れ替えを見張るのは登記側のテストである）。
+//! 期待値はすべて書き下した値で、[`build`] 自身から導かない。
 
 use std::rc::Rc;
 
@@ -21,6 +20,7 @@ struct Trace(Vec<&'static str>);
 /// 動作を持つ葉。選ばれると `tag` を [`Trace`] へ積む。
 fn leaf(label: &str, tag: &'static str) -> MenuItem {
     MenuItem {
+        icon: None,
         label: label.to_string(),
         caption_resource: None,
         enabled: true,
@@ -34,6 +34,7 @@ fn leaf(label: &str, tag: &'static str) -> MenuItem {
 /// 子項目を持つ見出し。
 fn submenu(label: &str, children: Vec<MenuItem>) -> MenuItem {
     MenuItem {
+        icon: None,
         label: label.to_string(),
         caption_resource: None,
         enabled: true,
@@ -45,6 +46,7 @@ fn submenu(label: &str, children: Vec<MenuItem>) -> MenuItem {
 /// 期待値側の「有効でチェックの無い項目」。
 fn plain(id: u32, label: &str) -> PlanEntry {
     PlanEntry::Item {
+        icon: None,
         id,
         label: label.to_string(),
         enabled: true,
@@ -75,63 +77,6 @@ fn run(plan: &MenuPlan, id: u32) -> (Frame, Vec<&'static str>) {
     (frame, trace)
 }
 
-/// 16 枠すべてが登記されているとき、並びは ①・①'・①''・②〜⑩・⑩'・⑪〜⑬で、群 {①①'①''②③④⑤}{⑥⑦⑧⑨⑩}{⑩'⑪}{⑫⑬} の間に
-/// 区切り線が 1 本ずつ入る（「他のゴーストを呼ぶ」「交代モード」は「ゴースト」と同じ群・置き場の 3 枠はインストールと同じ群・「シェル位置初期化」は
-/// バルーンと同じ群・「バルーン位置初期化」は「シェル位置初期化」と
-/// 同じ群・「すべて終了」は「終了」と同じ群）。先頭と末尾には入らない。
-#[test]
-fn all_sixteen_frames_follow_the_declared_order_with_three_separators() {
-    let snapshot = vec![
-        (Frame::Ghost, leaf("ゴースト", "ghost")),
-        (Frame::CallGhost, leaf("他のゴーストを呼ぶ", "call_ghost")),
-        (Frame::GhostSwap, leaf("交代モード", "ghost_swap")),
-        (Frame::Shell, leaf("シェル", "shell")),
-        (Frame::Balloon, leaf("バルーン", "balloon")),
-        (Frame::ResetPosition, leaf("シェル位置初期化", "reset_pos")),
-        (
-            Frame::ResetBalloonPosition,
-            leaf("バルーン位置初期化", "reset_balloon_pos"),
-        ),
-        (Frame::Update, leaf("ネットワーク更新", "update")),
-        (Frame::Install, leaf("インストール…", "install")),
-        (Frame::RootAdd, leaf("置き場を追加…", "root_add")),
-        (Frame::RootFront, leaf("置き場を先頭へ", "root_front")),
-        (Frame::RootRemove, leaf("置き場を外す", "root_remove")),
-        (Frame::Settings, leaf("設定…", "settings")),
-        (Frame::Info, leaf("説明書", "readme")),
-        (Frame::Close, leaf("終了", "close")),
-        (Frame::CloseAll, leaf("すべて終了", "close_all")),
-    ];
-
-    let plan = build(snapshot, &CaptionMap::default());
-
-    assert_eq!(
-        plan.entries,
-        vec![
-            plain(1, "ゴースト"),
-            plain(2, "他のゴーストを呼ぶ"),
-            plain(3, "交代モード"),
-            plain(4, "シェル"),
-            plain(5, "バルーン"),
-            plain(6, "シェル位置初期化"),
-            plain(7, "バルーン位置初期化"),
-            PlanEntry::Separator,
-            plain(8, "ネットワーク更新"),
-            plain(9, "インストール…"),
-            plain(10, "置き場を追加…"),
-            plain(11, "置き場を先頭へ"),
-            plain(12, "置き場を外す"),
-            PlanEntry::Separator,
-            plain(13, "設定…"),
-            plain(14, "説明書"),
-            PlanEntry::Separator,
-            plain(15, "終了"),
-            plain(16, "すべて終了"),
-        ]
-    );
-    assert_eq!(plan.item_count(), 16);
-}
-
 /// 説明書・終了の 2 枠だけのとき: 説明書・区切り・終了。
 #[test]
 fn readme_and_close_only_are_separated_by_one_line() {
@@ -148,10 +93,10 @@ fn readme_and_close_only_are_separated_by_one_line() {
     );
 }
 
-/// 間の群が空でも区切り線は重ならない。
-/// ①と⑫の間は群が 2 つ飛ぶが、入る区切りは 1 本。
+/// 間のまとまりが空でも区切り線は重ならない。
+/// 「ゴースト」と「終了」の間はまとまりが 3 つ飛ぶが、入る区切りは 1 本。
 #[test]
-fn empty_groups_in_between_do_not_double_the_separator() {
+fn empty_sections_in_between_do_not_double_the_separator() {
     let snapshot = vec![
         (Frame::Ghost, leaf("ゴースト", "ghost")),
         (Frame::Close, leaf("終了", "close")),
@@ -165,19 +110,19 @@ fn empty_groups_in_between_do_not_double_the_separator() {
     );
 }
 
-/// 同じ群の中には区切り線を入れない。登記の無い枠（ここでは②）は現れない。
+/// 同じまとまりの中には区切り線を入れない。登記の無い枠（ここでは「他のゴーストを呼ぶ」）は現れない。
 #[test]
-fn frames_in_the_same_group_have_no_separator_and_unregistered_frames_are_absent() {
+fn frames_in_the_same_section_have_no_separator_and_unregistered_frames_are_absent() {
     let snapshot = vec![
         (Frame::Ghost, leaf("ゴースト", "ghost")),
-        (Frame::Balloon, leaf("バルーン", "balloon")),
+        (Frame::GhostSwap, leaf("交代モード", "ghost_swap")),
     ];
 
     let plan = build(snapshot, &CaptionMap::default());
 
     assert_eq!(
         plan.entries,
-        vec![plain(1, "ゴースト"), plain(2, "バルーン")]
+        vec![plain(1, "ゴースト"), plain(2, "交代モード")]
     );
 }
 
@@ -208,11 +153,13 @@ fn submenu_keeps_child_order_and_marks_only_the_checked_child() {
     assert_eq!(
         plan.entries,
         vec![PlanEntry::Submenu {
+            icon: None,
             label: "ゴースト".to_string(),
             enabled: true,
             children: vec![
                 plain(1, "先"),
                 PlanEntry::Item {
+                    icon: None,
                     id: 2,
                     label: "さくら".to_string(),
                     enabled: true,
@@ -242,9 +189,11 @@ fn disabled_is_copied_for_leaf_header_and_child() {
         plan.entries,
         vec![
             PlanEntry::Submenu {
+                icon: None,
                 label: "ゴースト".to_string(),
                 enabled: false,
                 children: vec![PlanEntry::Item {
+                    icon: None,
                     id: 1,
                     label: "配布元".to_string(),
                     enabled: false,
@@ -253,6 +202,7 @@ fn disabled_is_copied_for_leaf_header_and_child() {
             },
             PlanEntry::Separator,
             PlanEntry::Item {
+                icon: None,
                 id: 2,
                 label: "説明書".to_string(),
                 enabled: false,
@@ -339,6 +289,7 @@ fn caption_rule_applies_to_children_too() {
     assert_eq!(
         plan.entries,
         vec![PlanEntry::Submenu {
+            icon: None,
             label: "ゴースト".to_string(),
             enabled: true,
             children: vec![plain(1, "現在の私(&G)"), plain(2, "A&&B")],
@@ -401,7 +352,7 @@ fn leading_fixture() -> MenuPlan {
                     vec![leaf("さくら", "sakura"), leaf("うにゅう", "unyu")],
                 ),
             ),
-            (Frame::Shell, leaf("シェル", "shell")),
+            (Frame::GhostSwap, leaf("交代モード", "ghost_swap")),
             (Frame::Close, leaf("終了", "close")),
         ],
         &CaptionMap::default(),
@@ -436,7 +387,7 @@ fn leading_item_id_is_one_past_the_largest_including_submenu_children() {
                     vec![leaf("a", "a"), leaf("b", "b"), leaf("c", "c")],
                 ),
             ),
-            (Frame::Shell, leaf("シェル", "shell")),
+            (Frame::GhostSwap, leaf("交代モード", "ghost_swap")),
             (Frame::Close, leaf("終了", "close")),
         ],
         &CaptionMap::default(),
@@ -465,6 +416,6 @@ fn leading_item_leaves_the_other_entries_untouched() {
     assert_eq!(after.entries[2..], before.entries[..]);
     assert_eq!(run(&after, 1), (Frame::Ghost, vec!["sakura"]));
     assert_eq!(run(&after, 2), (Frame::Ghost, vec!["unyu"]));
-    assert_eq!(run(&after, 3), (Frame::Shell, vec!["shell"]));
+    assert_eq!(run(&after, 3), (Frame::GhostSwap, vec!["ghost_swap"]));
     assert_eq!(run(&after, 4), (Frame::Close, vec!["close"]));
 }
