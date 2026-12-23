@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use bevy_ecs::world::World;
 
-use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
+use super::{Frame, ItemBody, MenuContext, MenuItem, captions, icons};
 use crate::install::desk;
 
 /// 「インストール」枠の供給関数を登記する。呼び手はゴーストを起こすたびの結線（`wire_menu` の後）。
@@ -25,6 +25,7 @@ fn install_item(world: &World, _ctx: &MenuContext) -> MenuItem {
         // 読み取りだけの走りでは書庫選びを開かない。
         enabled: desk::can_pick(world) && !areka_session::readonly::of(world),
         checked: None,
+        icon: Some(icons::of_frame(Frame::Install)),
         body: ItemBody::Action(Rc::new(|world: &mut World, ctx: &MenuContext| {
             desk::pick_and_submit(world, ctx.seat)
         })),

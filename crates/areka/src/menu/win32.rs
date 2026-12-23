@@ -115,6 +115,7 @@ fn build(entries: &[PlanEntry]) -> Result<OwnedMenu> {
                 label,
                 enabled,
                 checked,
+                icon: _,
             } => {
                 let checked = if *checked { MF_CHECKED } else { MF_UNCHECKED };
                 let flags = (MF_STRING | checked) as u32 | grayed(*enabled);
@@ -124,6 +125,7 @@ fn build(entries: &[PlanEntry]) -> Result<OwnedMenu> {
                 label,
                 enabled,
                 children,
+                icon: _,
             } => {
                 let child = build(children)?;
                 // `MF_POPUP` のときは識別子の場所に子メニューのハンドルを渡す。

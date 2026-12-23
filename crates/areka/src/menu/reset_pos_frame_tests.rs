@@ -311,8 +311,12 @@ fn reset_item(world: &World) -> Option<crate::menu::MenuItem> {
 fn planned(world: &World, captions: &crate::menu::captions::CaptionMap) -> (String, bool) {
     let item = reset_item(world).expect("登記されている");
     let plan = crate::menu::plan::build(vec![(crate::menu::Frame::ResetPosition, item)], captions);
-    match &plan.entries[..] {
-        [crate::menu::plan::PlanEntry::Item { label, enabled, .. }] => (label.clone(), *enabled),
+    use crate::menu::plan::PlanEntry;
+    let [PlanEntry::Submenu { children, .. }] = &plan.entries[..] else {
+        panic!("まとめの見出し 1 つでない: {:?}", plan.entries);
+    };
+    match &children[..] {
+        [PlanEntry::Item { label, enabled, .. }] => (label.clone(), *enabled),
         other => panic!("葉 1 つでない: {other:?}"),
     }
 }
