@@ -49,12 +49,13 @@
 
 | バルーン | オンラインの印 | SSTP の印 | 座標（descript.txt） |
 | ---- | ---- | ---- | ---- |
-| `areka-balloon`（既定） | `online0.webp` 1 枚（77×36・3 コマ・1 コマ 300 ミリ秒・終わりなし） | `sstp.png` | `onlinemarker` 4,-39・`sstpmarker` 10,-15・`sstpmessage` 20,-17・`number.xr` -25・`number.y` -18 |
-| `bottle`（`dot_sakura` の同梱） | `online0`〜`online15` の PNG 16 枚と、番号の無い `online.png` | `sstp.png` | `areka-balloon` と同じ |
+| `areka-balloon`（既定） | `online0.webp` 1 枚（77×36・3 コマ・1 コマ 300 ミリ秒・終わりなし） | `sstp.png` | `onlinemarker` 4,-39・`sstpmarker` 10,-15・`sstpmessage` 20,-17・`number.xr` -25・`number.y` -18。面ごとの上書きあり（`onlinemarker.x` は面 0 で 3、面 1 で 12） |
+| `bottle`（`dot_sakura` の同梱） | `online0`〜`online15` の PNG 16 枚と、番号の無い `online.png` | `sstp.png` | `areka-balloon` と同じ（面ごとの上書きも同じ） |
 | `StayseeBalloon` | `online0`〜`online8` の PNG 9 枚 | `sstp.png` | `onlinemarker` 122,-160・`sstpmarker` 16,-35・`sstpmessage` 28,-37・`number.xr` -38・`number.y` -37 |
-| `emo2-kakukaku`（`emo2` の同梱） | `online0`〜`online3` の PNG 4 枚 | `sstp.png` と `sstp_new.png` の両方 | `onlinemarker` 16,6・`sstpmarker` 17,-17・`sstpmessage` 30,-18・`number.xr` -29・`number.y` -18（面ごとの設定ファイルで上書きあり） |
+| `emo2-kakukaku`（`emo2` の同梱） | `online0`〜`online3` の PNG 4 枚 | `sstp.png` と `sstp_new.png` の両方 | `onlinemarker` 16,6・`sstpmarker` 17,-17・`sstpmessage` 30,-18・`number.xr` -29・`number.y` -18。本体の面 0 で上書きあり（`onlinemarker` 236,22 など） |
+| `claudia`・`claudia_vertical`（`claudia` の同梱） | `online0`〜`online3`（本体）と `onlineb0`〜`onlineb3`（相方）の PNG 4 枚ずつと、番号の無い `online.png`・`onlineb.png` | `sstp.png`（本体）と `sstpb.png`（相方） | `claudia` は `onlinemarker` 26,-24・`sstpmarker` 26,-20・`sstpmessage` 38,-22・`number.xr` -28・`number.y` -20。`claudia_vertical` は 17,-33・17,-29・29,-31・-22・-31。どちらも `onlinemarker.interval,400` |
 
-`onlinemarker.interval` と `onlinemarker.filename` を書いた検体は 1 つも無い。縦書きの鍵（`number.yb`・`sstpmessage.yb`）を書いた検体も無い。
+`onlinemarker.interval` と名前の鍵（`onlinemarker.filename`・`sstpmarker.filename`）を書いた検体は `claudia` の 2 つだけで、名前の鍵は相方の面ごとの設定ファイル（`balloonk0s.txt` など）に在る。縦書きの別名の鍵（`number.yb`・`sstpmessage.yb`）を書いた検体は無い。
 
 ### 用語
 
@@ -117,7 +118,7 @@
 #### Acceptance Criteria
 
 1. When バルーンが読み込まれた, the areka shall descript.txt の状態の印の鍵（Boundary Context の In scope の 1 つ目）を読み、書かれていない書体と間隔には正典の既定値（C2・C9・C12）を使う。
-2. When 面ごとの設定ファイル（`balloons*s.txt` など）に状態の印の鍵が書かれている, the areka shall その面を出す間、descript.txt の値をその値で上書きする。
+2. When 面ごとの設定ファイル（`balloons*s.txt` など）に状態の印の鍵が書かれている, the areka shall その面を出す間、descript.txt の値をその値で上書きする。自分の設定ファイルを持たない面には、面 0 の設定（descript.txt に面 0 の設定ファイルを重ねた値）を使う。
 3. When シェル内バルーンの定義に状態の印の鍵が書かれている, the areka shall 同じ読み方で読み、箱の大きさをバルーンの絵の大きさとみなして座標を求める。
 4. The areka shall 座標を脚注 *1（C13）のとおりに読む。0 以上は左上から、マイナスは右端・下端から、`--数値` はマイナスの座標そのものとする。
 5. The areka shall `number.x` と `number.xr`、`number.y` と `number.yb` をそれぞれ同じ鍵の別名として扱う。同じファイルに両方が書かれているときは `number.xr`・`number.y` を使い【仮定】、面ごとの設定ファイルに書かれた方は、どちらの名前でも descript.txt の値に勝つ。
@@ -209,7 +210,7 @@
 1. When ネットワーク更新がファイルのダウンロードを始めた, the areka shall 更新を起こしたゴーストの本体側のバルーンに、そのファイル名・何番目か（1 から数える）・更新するファイルの総数を、要件 6.3 の並べ方と `number.*` の位置・書体で出す。
 2. When 次のファイルのダウンロードが始まった, the areka shall 字をそのファイルの物に置き換える。
 3. When 更新が進み具合の字を使い始めた, the areka shall そのゴーストの台本が `\![set,balloonnum,…]` で出した字を全スコープで捨て、更新の後も戻さない（C14）。
-4. When 更新が成功・失敗・中断のどれかで終わった, the areka shall 進み具合の字を消す。
+4. When 1 回の更新で取り直す対象が全部終わった（成功・失敗・中断のどれでも）, the areka shall 進み具合の字を消す。対象と対象の間では消さない。
 5. While 本体側のバルーンが表示されていない, the areka shall 進み具合を出すためだけにバルーンを表示しない【仮定】。
 6. If 更新するファイルが 0 件である, then the areka shall 進み具合の字を出さない。
 7. While 更新が進み具合の字を使っている, when 台本の `\![set,balloonnum,…]` が再生された, the areka shall 台本の字を出し、次のファイルのダウンロードが始まったら進み具合の字へ置き換える【仮定】。
@@ -273,7 +274,7 @@
 3. The areka shall この spec の台本の命令を「知っている命令」として扱い、台本の検査と記録で未知の命令と答えない。
 4. The この spec shall 正典に無い点で areka が決めたこと（未決の議題の答え）を、測った SSP の版と答えを添えて互換の対応表に載せる。
 5. The この spec shall 網羅台帳の対象の行の持ち主・状態・注記を実装の後の姿に直す。`\![set,balloonmarker]` の注記の「続きがあることを示す印の文字」と、`\![set,balloonnum]` の注記の「何枚目かを示す表示」は、今の正典（C14・C15）と違うので書き直す。
-6. The この spec shall 既定バルーンの説明書の「areka でまだ出ないもの」の節から、出るようになった印と数字を除く【仮定・Q12】。
+6. The この spec shall 既定バルーンの説明書の「areka でまだ出ないもの」の節から、出るようになった印と数字と、今は使われている「面 1 以降の面別の設定」の行を除く【仮定・Q12】。
 7. The この spec shall MCP の `dump_balloon` と SSP との差の文書のうち、「送り主の印と `balloonnum` の文字は描いておらず、写らない」と書く行を、今の姿に直す。
 
 ### Requirement 12: SSP での測りと受け入れの確認
@@ -292,7 +293,8 @@
    - ⑺ `.webp` の名前の印（動く 1 枚を含む）を SSP が読むか
    - ⑻ `sstp.png` と `sstp_new.png` の両方があるときに使われる絵
    - ⑼ `onlinemarker.interval` に 50 未満を書いたときの間隔
+   - ⑽ 字の無い台詞や、相方だけが話す台詞が SSTP で届いたとき、どのスコープのバルーンに SSTP の印が出るか
 2. If 測りの答えが【仮定】と違った, then the この spec shall 要件を SSP に合わせて改訂するか、areka の決めとして残すかを開発者に諮り、結果を要件と互換の対応表に残す。
 3. The この spec shall 次の点を、実機を使わない決定論のテストで固定する。鍵の読み（要件 1）、絵の選び（要件 2）、経過時間から選ぶ絵（要件 4）、台本の命令で変わる状態（要件 5・6・9）、更新の進み具合（要件 7）、`dump_balloon` の `hide`（要件 10.8〜10.11）。
-4. The この spec shall 検体の表の 4 つのバルーンで、絵の選びの答え（`areka-balloon` は 1 枚の動く絵、`bottle` は 16 枚、`StayseeBalloon` は 9 枚、`emo2-kakukaku` は 4 枚と `sstp_new`）をテストで固定する。
+4. The この spec shall 検体の表のバルーンで、絵の選びの答え（`areka-balloon` は 1 枚の動く絵、`bottle` は 16 枚、`StayseeBalloon` は 9 枚、`emo2-kakukaku` は 4 枚と `sstp_new`、`claudia` の相方は `onlineb` の 4 枚と `sstpb`）をテストで固定する。
 5. When 実装が終わった, the この spec shall 実機で、既定のバルーンと `emo2-kakukaku` にオンラインの印・進み具合の字・マーカーの文字列が出ることを、撮った絵で確かめる。

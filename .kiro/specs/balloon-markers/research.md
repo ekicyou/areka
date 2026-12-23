@@ -244,6 +244,8 @@ emo-text に新しいファイルを足すと、`lib.rs` の一覧に席が要�
 | ⑨ | 7.4 | 1 回の更新に対象が複数あるとき、対象ごとに消すのか、全部が終わってから消すのかを書いていない | `crates/areka/src/update/procedure.rs:217` |
 | ⑩ | 11.6 | 説明書の同じ節の「面 1 以降の面別の設定」の行も古い。今は面ごとの定義を使う | `crates/areka-emo-atlas/examples/gen_default_balloon/texts.rs:197-199`・`frame/balloon_face.rs:61-69` |
 
+③・④・⑨・⑩ は、2026-12-23 に要件へ反映した（⑤ は設計で扱う）。同じ日に、`onlinemarker.filename`・`sstpmarker.filename`・`onlinemarker.interval`（400）を書いた検体が `claudia.nar` に在ることも確かめ、検体の表に足した。
+
 作れない要件は無い。要件どうしの矛盾も、①（brief の確定と SSP の動き）のほかには見つからなかった。
 
 ## 8. 規模と分け方
