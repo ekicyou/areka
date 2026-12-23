@@ -348,7 +348,7 @@ pub fn capability(snapshot: &ExecutionSnapshot) -> ShioriCall;
 1. SSP と里々を測る（上の「測る値と仮の答え」）。
 2. 見出しの表・突き合わせのテスト・2.x へ送らない 1 行（`areka-shiori-client`）。
 3. `baseware_version` を移し、`capability` の組み立てと許可の表の行を足す（`areka-kanade`）。
-4. 偽の SHIORI と期待を作る共有の関数を直し、相 `BootCapability` を足して、起動の並びのテストを直す。同じタスクで行わないと、途中でテストが赤になる。
+4. 先に偽の SHIORI を直す（並びは変わらない）。次に、相 `BootCapability`・期待を作る共有の関数・起動の並びのテストを 1 つのタスクで直す。分けると、途中でテストが赤になる。
 5. 文書を直し、実機で確かめる。
 
 `minute-hour-events`・`ondestroy-on-exit` とは同時に実装しない。前者は `events.rs`、後者は `schedule/mod.rs` を分け合う。
