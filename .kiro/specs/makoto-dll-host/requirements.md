@@ -97,7 +97,7 @@
 #### Acceptance Criteria
 1. When 鎖の DLL へ最初の要求を送るとき, the areka shall 文字コードを、ゴーストの descript の `shiori.forceencoding`、`shiori.encoding`、その DLL を置いた側の `descript.txt` の `charset`、既定値の順で決める。`shiori.` で始まる 2 つはシェル側の DLL にも使う。既定値と、読めない値の扱いは、SHIORI の通信と同じにする（決定 5）。
 2. When 応答に `Charset` があり、その名前を解決できるとき, the areka shall その文字コードで応答を読み、その DLL への次の要求からも使う。
-3. If 応答に `Charset` が無いとき、または名前を解決できないとき, the areka shall 要求に使った文字コードで応答を読む。名前を解決できないときは `warn` で記録する。
+3. If 応答に `Charset` が無いとき、または名前を解決できないとき, the areka shall 要求に使った文字コードで応答を読む。名前を解決できないときは、DLL ごとに同じ綴りの初回を `warn`、2 回目からを `debug` で記録する。
 4. While `shiori.forceencoding` が効いている間, the areka shall 応答の `Charset` に従わず、その文字コードで要求を送り応答を読む。
 5. If 台詞に、その DLL へ送る文字コードで表せない文字があるとき, the areka shall その DLL を呼ばずに元の台詞をその DLL の結果とし、`warn` で記録する（決定 4）。
 6. If 応答に、その文字コードとして正しくないバイトの並びがあるとき, the areka shall SHIORI の通信と同じく、その箇所を代わりの文字に置き換えて読む。記録は DLL ごとに、初回を `warn`、2 回目からを `debug` とする。

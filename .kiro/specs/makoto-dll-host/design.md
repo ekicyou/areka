@@ -60,7 +60,7 @@
 - `ShioriProbe` は期限で SHIORI の補助のプロセスだけを終わらせる。kanade が MAKOTO を待っている間、SHIORI は待っていない（`idle`）ように見える。
 - OS の終了では `shutdown_all_seats` が全部の席を順に降ろし、1 つの 3 秒を分け合う。その後に背景で降ろし中の席を待ち（`wait_reaping`）、起動中の印を書く（`session_end.rs`）。
 - 根の `Cargo.toml` の `members` は `crates/*` で、除外の一覧は無い。クレートのフォルダを足すだけでワークスペースに入る。**根の `Cargo.toml` には触らずに済む。**
-- `shiori_wiring.rs` の `real_connect` の並びは、本文を文字列で調べるテスト 3 本（`shiori_wiring_version_tests.rs`）が固定している。握手を切り出すと、この 3 本の見る先を直す必要がある。
+- `shiori_wiring.rs` の `real_connect` の並びは、本文を文字列で調べるテスト 3 本（`shiori_wiring_version_tests.rs`）が固定している。握手を切り出すと、この 3 本の見る先を直す必要がある。4 本目の `shiori_wiring_charset_tests.rs` は `CharsetNegotiator::new` が `shiori_wiring.rs` に 2 か所あることを数える。`decide_charset` は交渉の状態を作らず、MAKOTO の `CharsetNegotiator` は `makoto_wiring.rs` で組むので、このテストは変えない。
 
 ### 採る形
 
@@ -92,7 +92,7 @@ graph TB
 
 主な決定:
 
-- **スレッドは DLL ごとに 1 本**（名前は `makoto-ghost-1` など、`spawn_actor` で起こす）。読み込みと降ろしが並んで進み、1 本が止まってもほかの窓の保守が続く。
+- **スレッドは DLL ごとに 1 本**（名前は `makoto-ghost-1` など、`spawn_actor` で起こす）。スレッドを起こせないときに panic するのは kanade や SHIORI のスレッドと同じで、この場合はゴーストの起動も成り立たないので、要件 6.1 の失敗には数えない。読み込みと降ろしが並んで進み、1 本が止まってもほかの窓の保守が続く。
 - **kanade は DLL への送信を自分では待たず、入れ物の中の条件変数で結果を待つ。** 補助のプロセスを終わらせる前でも、終わらせるのに失敗しても、期限で kanade を放せる。
 - **起動は待たない。** `boot_wired` は `descript.txt` の読みとファイルの有無の確かめ、スレッドを起こすところまでを行い、すぐ戻る。DLL の見出しの確かめ・握手・読み込みは接続のスレッドで行う。最初の台詞が鎖に来たとき、まだ読み込み中の DLL を順に待つ。読み込みは並んで進むので、待つのは最も遅い DLL の分になる。
 - **SHIORI の見張りには手を入れない。** MAKOTO の待ちが見張りの期限より 2 秒早く終わることで、SHIORI の終わりが見張りの時間に収まる。
@@ -160,6 +160,7 @@ crates/
 | `tools/bindings_api_guard.py` | `C_VOID_ALLOWLIST` に試験用の DLL の `load`・`request`（HGLOBAL の値を渡す口） |
 | `tools/test-all.ps1` | 「build i686 artifacts」の段に `-p areka-shiori-makoto-testdll`。冒頭の説明の DLL の数 |
 | `Cargo.lock` | 新しいクレートの 1 項目 |
+| `THIRD-PARTY-NOTICES.md` | 作り直す（試験用の DLL の名前も並ぶ） |
 | `doc/COMPAT_ARCHITECTURE.md`・`doc/ukadoc-coverage/ledger/{assets,shiori}.toml` | 要件 10.4・10.5 |
 
 `boot_config.rs`（811 行）と `model.rs` は変えない。brief はどちらも触る先に挙げていたが、鎖は `ShioriWiring::Helper` の腕で組めばよく、`makoto,` の読みは鎖を組むときに 1 回読めば足りる。`resolve_with_shell` に入れると、1 回の起動で 3 回以上読まれ、警告も重なる。
@@ -241,7 +242,7 @@ stateDiagram-v2
 |---|---|---|---|
 | `shutdown`（アプリの終了・切り替え・読み直し・背景の席） | 今 + 1 秒 | 降ろしを始めた時 + 3 秒 | `shutdown` の最後 |
 | `shutdown_within`（OS の終了） | 予算の開始 + 1 秒（予算の終わりを超えない） | 予算の終わり | `end_session_from` の最後 |
-| 背景で降ろし中の席を、アプリか OS の終了が待つとき | 予算の開始 + 1 秒まで縮める | 同じ | `SeatReaper::wait` が待つ前に縮める |
+| 背景で降ろし中の席を、アプリか OS の終了が待つとき | 予算の開始 + 1 秒まで縮める | 予算の開始 + 2 秒まで縮める | `SeatReaper::wait` が待つ前に縮める |
 
 OS の終了では、猶予を席ごとに数えない。全部の席が「予算の開始 + 1 秒」を分け合う。席ごとに 1 秒を使うと、3 体が待っているだけで後の席の SHIORI の時間が無くなる。
 
@@ -315,7 +316,8 @@ kanade の待ちは、起きるたびに次の順で判断する。
 | 10 | 入れ替えと片付けが重なる | 片付けに入った後の `swap` は断る | 新しいプロセスを残さない |
 | 11 | 入れ替えの間に翻訳が動いている | 翻訳は始めに両側の写しを取る | その台詞は前の鎖のまま。降ろしの頼みは往復の後に処理される |
 | 12 | `begin_teardown`・`hurry` が 2 回来る | 期限は早い方だけを残す | 延びることはない |
-| 13 | `shutdown` を通らずに `GhostRuntime` が落ちる | 入れ物が落ちると仕事の送り端が切れる | スレッドが自分で降ろして終わる |
+| 13 | 入れ替えで外した DLL の降ろしが終わらないうちに片付けに入る | 外した DLL も片付けの対象に含める | `wait_unloaded` が期限で終わらせる |
+| 14 | `shutdown` を通らずに `GhostRuntime` が落ちる | 入れ物が落ちると仕事の送り端が切れる | スレッドが自分で降ろして終わる |
 
 補助のプロセスを終わらせると同期の送信が戻ることは、`terminator_tests.rs` の `terminate_mid_send_releases_synchronous_send` が Windows の実測つきで固定している。戻り方は期限切れと同じ形なので、終わり方の判定は往復の誤りの種類でなくプロセスの状態で行う。
 
@@ -660,7 +662,7 @@ pub struct MakotoLoadFailure { pub stage: LoadStage, pub detail: String }
 | 上限に達した・送れない・受け取れない | 元の台詞 | `Disabled`。プロセスを終わらせる | `error` |
 
 - 「元の台詞」は、CR・LF・NUL を除く前の台詞を指す。
-- 読めた応答では、結果の種類によらず `note_response` を呼ぶ。壊れた並びと解決できない `Charset` の `warn` はこの関数が書く（同じ種類の 2 回目からは `debug`）。スレッドの名前が記録に付くので、どの DLL か分かる。
+- 読めた応答では、結果の種類によらず `note_response` を呼ぶ。壊れた並びと解決できない `Charset` の `warn` はこの関数が書く（同じ種類の 2 回目からは `debug`）。スレッドの名前は 2 体のゴーストで同じになるので、接続のスレッドは全体を `ghost`（ゴーストのフォルダ名）・`side`・`dll` を持つ span で包み、どの行にも付ける。
 - `note_request` は呼ばない。「置換して送る」と書く関数で、ここでは送らないため。
 - 手空きの間に終わりを見つけたら、次の台詞を待たずに `Disabled` にする。
 
@@ -684,8 +686,8 @@ impl MakotoHost {
     pub fn begin_teardown(&self, until: Instant);
     /// 残っている全部の DLL の降ろしを始める。待たずに戻る。
     pub fn start_unload(&self);
-    /// 応答と降ろしの期限を、今より早い方へ縮める。
-    pub fn hurry(&self, until: Instant);
+    /// 応答の期限と降ろしの期限を、それぞれ今より早い方へ縮める。
+    pub fn hurry(&self, reply_until: Instant, unload_until: Instant);
     /// 全部の DLL が終わるのを待ち、期限が来たら残りを終わらせる。
     pub fn wait_unloaded(&self, until: Instant);
 }
@@ -702,6 +704,12 @@ impl RetiredLinks { pub fn wait(self, until: Instant); }
 - DLL の結果が「元の台詞」なら、渡した台詞をそのまま次へ渡す。
 - 片付けの期限を過ぎていれば、DLL を呼ばずに今の台詞を返す。
 - 両側が 0 本なら、渡された台詞をそのまま返す。
+
+持ち方の決まり:
+
+- 接続のスレッドと `KillSlot` は `Arc<MakotoHost>` を持たない。仕事の送り端を含まない状態（鍵と条件変数）だけを `Arc` で持つ。`MakotoHost` を持つと送り端が落ちず、`shutdown` を通らない経路（`into_parts` など）でスレッドと補助のプロセスが残る。
+- 入れ替えで外した DLL も入れ物が覚え、`start_unload`・`hurry`・`wait_unloaded` の対象に含める。`Gone` になったら忘れる。
+- 鍵は、持ったまま panic したスレッドがあっても中身を取り出して使い続ける（`areka-kanade` の `shiori/probe.rs` の `lock` と同じ）。
 
 **`makoto-reload-directives` が使う形**:
 
@@ -723,11 +731,12 @@ impl GhostRuntime {
 }
 
 /// `boot_with_gate` に鎖の作り方が増えるだけの派生（テストが使う）。
-pub fn boot_with_makoto(/* boot_with_gate と同じ引数 */, makoto: MakotoWiring)
+pub fn boot_with_makoto(parts: BootParts<'_>, makoto: MakotoWiring)
     -> Result<GhostRuntime, GhostBootError>;
 ```
 
-- `boot_wired` は引数 `MakotoWiring` を受け、ほかの入口は `Production` を渡す。`Production` は `ShioriWiring::Helper` の腕でだけ鎖を組む。`dontloadmodule` と偽の SHIORI は `Custom` なので 0 本になる。
+- `boot_wired` の引数は今 7 個で、足すと clippy の `too_many_arguments` の上限を超える。`boot_wired` と `boot_with_makoto` は、引数を 1 つの構造体 `BootParts` に束ねて受ける。
+- `boot_wired` は `MakotoWiring` を受け、ほかの入口は `Production` を渡す。`Production` は `ShioriWiring::Helper` の腕でだけ鎖を組む。`dontloadmodule` と偽の SHIORI は `Custom` なので 0 本になる。
 - `TranslateSeams.makoto` は、いつも `MakotoHost::translate` を呼ぶ閉包とする。0 本でも同じ閉包を渡すので、後から載せても差し込み口を作り直さない。
 - 今の `shutdown` の本体は、内側の関数へ名前だけ替えて移し、kanade の join の直後に `start_unload` を足す。`shutdown` は「`begin_teardown` → 本体 → `wait_unloaded`」、`shutdown_within` は「`begin_teardown` → 見張りを張る → 本体 → 見張りを止める」とする。
 - `shutdown_within` は MAKOTO の降ろしを待たずに戻る。呼び手が `makoto()` の写しを先に取り、最後に待つ。待たない呼び手でも、プロセスは入れ物の送り端が落ちて降りるか、areka の終わりに Job Object が終わらせる。
@@ -737,7 +746,7 @@ pub fn boot_with_makoto(/* boot_with_gate と同じ引数 */, makoto: MakotoWiri
 
 - `shutdown_all_seats`: `budget` があるときだけ、降ろす前に `session.runtime()` から `MakotoHost` の写しを取り、`SeatsDown` の新しい欄 `makoto: Vec<Arc<MakotoHost>>` に載せる。
 - `end_session_from`: 印を書き、背景の仕事と土台を待った後、`os_session_end_done` を書く前に、`down.makoto` の全部へ `wait_unloaded(予算の終わり)` を呼ぶ。降ろしは席を降ろした時点で始まっているので、ほとんどの場合すぐ戻る。
-- `SeatReaper::reap`: 残りを背景へ渡す前に `MakotoHost` の写しを取り、席ごとに覚える。`SeatReaper::wait` は待つ前に、まだ終わっていない席へ `hurry(budget.started + MAKOTO_TEARDOWN_GRACE)` を呼ぶ。`reap_with` の形は変えない（既存のテストが 6 か所で呼ぶ）。
+- `SeatReaper::reap`: 残りを背景へ渡す前に `MakotoHost` の写しを取り、席ごとに覚える。`SeatReaper::wait` は待つ前に、まだ終わっていない席へ `hurry(budget.started + MAKOTO_TEARDOWN_GRACE, budget.started + budget.limit * 2 / 3)` を呼ぶ。2 つを同じ時刻にすると、SHIORI が降りるのに 1 秒より長くかかった席で、正常な DLL まで `unload` を受けずに終わらされる。`reap_with` の形は変えない（既存のテストが 6 か所で呼ぶ）。
 
 ### 試験用の DLL（`areka-shiori-makoto-testdll`）
 
@@ -761,7 +770,7 @@ pub fn boot_with_makoto(/* boot_with_gate と同じ引数 */, makoto: MakotoWiri
 
 ### 記録の一覧
 
-宛先は `ghost-makoto`（宣言の読みだけは `areka-parsers` の今の宛先）。どの行も `side` と `dll` を持つ。
+宛先は `ghost-makoto`（宣言の読みだけは `areka-parsers` の今の宛先）。どの行も `ghost`・`side`・`dll` を持つ。
 
 | event | 段 | 書く所 | 1 件に保つ仕組み |
 |---|---|---|---|
@@ -794,6 +803,7 @@ pub fn boot_with_makoto(/* boot_with_gate と同じ引数 */, makoto: MakotoWiri
 | 応答が使えない | その台詞だけ元のまま | 次の台詞でまた呼ぶ |
 | 落ちた・上限に達した | 最長 60 秒会話が止まった後、変換が効かなくなる | ゴーストを起こし直す |
 | 片付けの間に切った | 最後の台詞が元のまま | なし |
+| 応答を待っている間に、利用者が終了を選んだ | 終了の挨拶は、応答が来るか上限（最長 60 秒）に達した後に始まる。SHIORI が応答しないときと同じ | なし（COMPAT §5 に書く） |
 
 ## Testing Strategy
 
@@ -808,7 +818,7 @@ pub fn boot_with_makoto(/* boot_with_gate と同じ引数 */, makoto: MakotoWiri
 | `makoto_tests.rs`（areka-shiori-client） | 要求のバイト列（UTF-8・Shift_JIS・ISO-2022-JP）、改行と NUL、表せない文字。応答の表の全行、空の `String`、先頭の空白 2 つ、見出しの大小と順、壊れた並び、`SHIORI/3.0 500` | 2.1–2.5, 2.7, 3.2, 3.3, 3.5, 3.6, 3.8 |
 | `makoto_link_tests.rs` | 偽の相手で、`Execute` の表の全行の結果・状態・記録の件数。応答の `Charset` を次の要求から使う。2 本の DLL の文字コードが混ざらない。落ちた後と上限の後は `exchange` が呼ばれない。読み込みの失敗が 1 件の `error` | 2.3–2.5, 3.2–3.7, 4.7, 6.1–6.3, 6.5 |
 | `makoto_chain_tests.rs` | ゴースト側が `A`、シェル側が `B` を足すと `…AB` になる（入れ替えると赤）。途中の失敗で次へ進む。空で止まる。入れ替えの後の台詞から新しい中身。翻訳の最中の入れ替え。0 本で同じ文字列 | 5.1–5.4, 5.6, 6.2, 8.1, 9.2 |
-| `makoto_chain_teardown_tests.rs` | 競合の表の 1〜7・9〜13 | 6.6, 7.1–7.3, 7.5 |
+| `makoto_chain_teardown_tests.rs` | 競合の表の 1〜7・9〜14 | 6.6, 7.1–7.3, 7.5 |
 | `runtime_makoto_tests.rs` | 偽の SHIORI と偽の MAKOTO で: 読み込みの遅い MAKOTO でも起動の関数はすぐ戻り、挨拶に変換が効く。止まった MAKOTO の下で `shutdown_within` が `ShioriCut` なし・解く手 0 回・SHIORI に `OnClose` と `unload` が届いて戻る。`shutdown` も同じ。偽の SHIORI と `Production` で 0 本 | 4.5, 4.6, 5.5, 5.7, 6.6, 6.7, 7.1, 7.3, 7.5 |
 | `session_end_makoto_tests.rs` | 1 体目の降ろしが止まっていても、2 体目の SHIORI が切られず、印が消える。止まった DLL は最後に終わらされる。値の大小の約束 | 7.3 |
 | `seat_reaper_makoto_tests.rs` | 背景の席の降ろしが止まっていても、期限の前に降ろし終わり、打ち切った席に数えられない | 7.3 |
@@ -867,5 +877,4 @@ SSP の動き（最初の要求の文字コード、`makoto,` を書かないと
 |---|---|---|
 | 1 | 期限の無い終わり方で、MAKOTO の `unload` を何秒待つか（要件に値が無い。SHIORI は 30 + 10 秒） | 3 秒。猶予と合わせて 5 秒より短くする。保存に 3 秒より長くかかる DLL は記録を失う。要件 6.6 の「止まる時間は猶予で抑える」を降ろしにも当てはめるなら、1 秒へ縮める |
 | 2 | OS の終了の猶予を席ごとに数えるか | 数えない。全部の席で「開始 + 1 秒」を分け合う。後の席は猶予なしで切られることがある |
-| 3 | 応答の `Charset` を解決できないときの `warn` を毎回書くか（要件 3.3 は回数を書いていない） | SHIORI の通信と同じく、同じ綴りの 2 回目からは `debug` |
-| 4 | 補助のプロセスの行にある「SHIORI」の語 | 直さない。exe を変えることになり、要件 8.2 に近い所へ触る |
+| 3 | 補助のプロセスの行にある「SHIORI」の語 | 直さない。exe を変えることになり、要件 8.2 に近い所へ触る |
