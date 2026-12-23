@@ -365,6 +365,10 @@ impl Rig {
         self.send(Msg::Command(Command::PrepareOutput));
     }
 
+    pub(super) fn close(&mut self) {
+        self.send(Msg::Close);
+    }
+
     fn ask(&mut self, command: impl FnOnce(ReplySender<()>) -> Command) -> Result<(), Error> {
         let (sender, answer) = channel();
         self.send(Msg::Command(command(ReplySender(sender))));

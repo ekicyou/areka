@@ -180,7 +180,11 @@ impl Core {
         let new_quantum = std::mem::take(&mut self.ticked);
         self.settle_tapers(new_quantum, self.now.max(now));
         self.watch_progress();
-        self.settle_output(self.wants_sound());
+        if self.closing {
+            self.settle_close();
+        } else {
+            self.settle_output(self.wants_sound());
+        }
         // 出力を組み立てると、`self.now` が進む。
         let now = self.now.max(now);
         self.write_idle_levels(now);

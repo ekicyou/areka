@@ -1,5 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::mpsc::TryRecvError;
+use std::sync::mpsc::{Receiver, TryRecvError};
 
 use log_capture_kit::capture;
 
@@ -33,6 +33,8 @@ struct Ear {
     destroyed: BTreeSet<VoiceId>,
     suspended: bool,
     stalled: bool,
+    /// 出力を失わずに閉じている。
+    closes_cleanly: bool,
     /// 止まった出力の上で進むはずの voice と、そのどれかが居続けている初めの時刻。
     stuck: Option<(i64, BTreeSet<VoiceId>)>,
 }
@@ -78,7 +80,8 @@ impl Ear {
             self.suspended = false;
         }
         let unused = usize::from(rig.core.returning.is_some());
-        assert_eq!(self.output + unused == attached.len(), rig.core.silent);
+        let without_device = rig.core.silent || rig.core.is_closed();
+        assert_eq!(self.output + unused == attached.len(), without_device);
         // 無音の間に始まった音も、本物の出力へ移ったら 0 から上がる。
         let sounds = rig.core.sounds.iter();
         let started = sounds.filter(|(_, sound)| sound.started);
@@ -120,7 +123,7 @@ impl Ear {
     fn hear(&mut self, ops: &[Op], completed: &BTreeSet<SoundId>) {
         // 失った出力では、効かせる前の値も、鳴っている途中の voice も捨てる。止まった出力の絞りは、
         // 合図が来ないので、時間切れで終わる。
-        let lost = ops.last() == Some(&Op::DestroyMaster);
+        let lost = ops.last() == Some(&Op::DestroyMaster) && !self.closes_cleanly;
         if !lost {
             assert_committed(ops);
         }
@@ -275,35 +278,56 @@ struct Seen {
     rests: usize,
     losses: usize,
     returns: usize,
+    closed_cleanly: usize,
+    closed_by_loss: usize,
+    closed_in_assembly: usize,
+    closed_in_silence: usize,
+    closed_while_seeking: usize,
 }
 
 #[test]
 fn random_operations_never_jump_and_end_every_sound_once() {
     let mut seen = Seen::default();
     for seed in 1..=60 {
-        let ((), logs) = capture(|| play_randomly(seed, &mut seen));
-        assert!(logs.iter().all(|log| log.level != tracing::Level::ERROR));
-        let mut silent = false;
-        let shown = logs.iter().filter(|log| log.level <= tracing::Level::INFO);
-        for log in shown.filter(|log| log.message().contains("output")) {
-            let lost = log.message().contains("continuing without sound");
-            assert!(lost || log.message().contains("is back"), "{log:?}");
-            // 失った記録と戻った記録は、1 行ずつ交互に出る。
-            assert_ne!(silent, lost, "seed {seed}");
-            silent = lost;
-            *(if lost {
-                &mut seen.losses
-            } else {
-                &mut seen.returns
-            }) += 1;
-        }
-        assert!(!silent, "seed {seed}");
+        assert!(!play_logged(seed, &mut seen, false), "seed {seed}");
     }
     assert!(seen.lowered > 0 && seen.rests > 0);
     assert!(seen.losses > 60 && seen.returns > 60);
 }
 
-fn play_randomly(seed: u64, seen: &mut Seen) {
+#[test]
+fn closing_at_a_random_moment_ends_every_sound_once_and_cleans_up() {
+    let mut seen = Seen::default();
+    for seed in 1..=1_000 {
+        play_logged(seed, &mut seen, true);
+    }
+    assert!(seen.closed_cleanly > 20 && seen.closed_by_loss > 20);
+    assert!(seen.closed_in_assembly > 20 && seen.closed_in_silence > 20);
+    assert!(seen.closed_while_seeking > 20);
+}
+
+/// 記録も確かめる。失ったと記録したまま終わったら `true`。
+fn play_logged(seed: u64, seen: &mut Seen, closes: bool) -> bool {
+    let ((), logs) = capture(|| play_randomly(seed, seen, closes));
+    assert!(logs.iter().all(|log| log.level != tracing::Level::ERROR));
+    let mut silent = false;
+    let shown = logs.iter().filter(|log| log.level <= tracing::Level::INFO);
+    for log in shown.filter(|log| log.message().contains("output")) {
+        let lost = log.message().contains("continuing without sound");
+        assert!(lost || log.message().contains("is back"), "{log:?}");
+        // 失った記録と戻った記録は、1 行ずつ交互に出る。
+        assert_ne!(silent, lost, "seed {seed}");
+        silent = lost;
+        *(if lost {
+            &mut seen.losses
+        } else {
+            &mut seen.returns
+        }) += 1;
+    }
+    silent
+}
+
+fn play_randomly(seed: u64, seen: &mut Seen, closes: bool) {
     const BUSES: [Bus; 4] = [Bus::Bgm, Bus::Voice, Bus::Effect, Bus::Ambient];
     let mut random = Random(seed * 0x9E37_79B9);
     let mut rig = Rig::new();
@@ -318,7 +342,8 @@ fn play_randomly(seed: u64, seen: &mut Seen) {
     let mut ducking = Ducking::default();
     // 最後に鳴り始めたときの深さ。
     let mut depth = None;
-    for _ in 0..150 {
+    let steps = if closes { random.below(60) } else { 150 };
+    for _ in 0..steps {
         let count = ids.len() as u64;
         let id = ids[(count - 1 - random.below(count.min(4))) as usize];
         let percent = random.below(101) as f32;
@@ -455,6 +480,13 @@ fn play_randomly(seed: u64, seen: &mut Seen) {
         }
     }
 
+    if closes {
+        ids.extend(close_randomly(&mut rig, &mut ear, &mut random, seen));
+        assert_eq!(ear.ended.len(), ids.len(), "seed {seed}");
+        assert_answered(seeks, seed);
+        return;
+    }
+
     let mut outputs = rig.outputs.lock().unwrap();
     (outputs.fails, outputs.fault) = (false, None);
     (outputs.stalled, outputs.takes) = (false, 0);
@@ -503,8 +535,74 @@ fn play_randomly(seed: u64, seen: &mut Seen) {
     rest(&mut rig, &mut ear, false);
     assert_eq!(ear.ended.len(), ids.len(), "seed {seed}");
     assert!(ear.voices.is_empty(), "seed {seed}");
+    assert_answered(seeks, seed);
+}
+
+#[track_caller]
+fn assert_answered(seeks: Vec<Receiver<Result<(), Error>>>, seed: u64) {
     for answer in seeks {
         assert!(answer.try_recv().is_ok(), "no answer, seed {seed}");
         assert_eq!(answer.try_recv(), Err(TryRecvError::Disconnected));
     }
+}
+
+/// 閉じて、片付けが終わることを確かめる。閉じる前に鳴らした音があれば返す。
+fn close_randomly(
+    rig: &mut Rig,
+    ear: &mut Ear,
+    random: &mut Random,
+    seen: &mut Seen,
+) -> Option<SoundId> {
+    let mut added = None;
+    let way = random.below(3);
+    if way == 0 {
+        // 出力を組み立てている間に、閉じる伝言が届く。
+        let mut outputs = rig.outputs.lock().unwrap();
+        outputs.during.push(Msg::Close);
+        outputs.takes = random.below(1_001) as i64 * MS;
+        drop(outputs);
+        rig.lose();
+        ear.listen(rig);
+        // 鳴らす音が無ければ、組み立ては始まらない。
+        if !rig.outputs.lock().unwrap().during.is_empty() {
+            let mut audio = Audio::new(&[50]);
+            audio.loops_to = Some(0);
+            added = Some(rig.play(PlayRequest::new("a.wav", Bus::Bgm), audio));
+            ear.listen(rig);
+        }
+        while !rig.outputs.lock().unwrap().during.is_empty() {
+            drive(rig, ear, rig.now + 10 * MS, false);
+        }
+        seen.closed_in_assembly += 1;
+    } else {
+        let readers = rig.readers.lock().unwrap();
+        let seeking = readers.running.values().any(|r| !r.asked.is_empty());
+        drop(readers);
+        seen.closed_while_seeking += usize::from(seeking);
+        seen.closed_in_silence += usize::from(rig.core.silent);
+        ear.closes_cleanly = way == 1 && !rig.core.silent;
+        rig.close();
+        let tapers = !rig.core.is_closed();
+        ear.listen(rig);
+        if way == 1 {
+            seen.closed_cleanly += usize::from(tapers);
+        } else {
+            let wait = random.below(30) as i64 * MS;
+            drive(rig, ear, rig.now + wait, false);
+            seen.closed_by_loss += usize::from(!rig.core.is_closed());
+            rig.lose();
+            ear.listen(rig);
+            assert!(rig.core.is_closed());
+        }
+    }
+    let attempts = rig.outputs.lock().unwrap().attempts.len();
+    drive(rig, ear, rig.now + 30 * MS, random.below(2) == 0);
+    drive(rig, ear, rig.now + 100 * MS, false);
+    assert!(rig.core.is_closed());
+    assert_eq!(rig.core.next_deadline(), None);
+    assert!(rig.core.sounds.is_empty() && rig.core.tapering.is_empty());
+    assert!(rig.readers.lock().unwrap().running.is_empty());
+    assert!(ear.voices.is_empty());
+    assert_eq!(rig.outputs.lock().unwrap().attempts.len(), attempts);
+    added
 }

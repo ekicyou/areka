@@ -27,6 +27,8 @@ pub(crate) enum Msg {
         event: OutputEvent,
     },
     Reader(ReaderEvent),
+    /// 開いている音を全部止めて、片付ける。後から届く命令には答えない。
+    Close,
 }
 
 /// 呼び手からの命令。

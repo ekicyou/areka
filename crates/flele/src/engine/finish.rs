@@ -41,6 +41,37 @@ pub(super) struct Tapering {
 }
 
 impl Core {
+    /// 開いている音を全部止める。出力は、処理の区切りで `settle_close` が壊す。
+    pub(super) fn close(&mut self) {
+        self.closing = true;
+        while let Some((&id, _)) = self.sounds.first_key_value() {
+            self.finish(id, self.now, EndReason::Stopped);
+        }
+    }
+
+    /// 閉じている途中で、聞こえている voice がもう無ければ、出力を壊す。
+    pub(super) fn settle_close(&mut self) {
+        if let Some(error) = self.failure.take() {
+            tracing::debug!(
+                hresult = ?error.code(),
+                %error,
+                "[mixer] the audio output failed while closing"
+            );
+        } else if !self.silent && !self.tapering.is_empty() {
+            return;
+        }
+        self.tapering.clear();
+        self.returning = None;
+        self.output = None;
+        // 壊した出力から遅れて届く合図を、受けないようにする。
+        self.output_serial += 1;
+    }
+
+    /// 閉じた後の片付けが終わって、もう出力も締め切りも無い。
+    pub(crate) fn is_closed(&self) -> bool {
+        self.closing && self.output.is_none()
+    }
+
     /// 音を一覧から取り出して片付け、終わりの知らせを出す。一覧に無い音には何もしない。
     pub(super) fn finish(&mut self, id: SoundId, time: i64, reason: EndReason) {
         let Some(mut sound) = self.sounds.remove(&id) else {

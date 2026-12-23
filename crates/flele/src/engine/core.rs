@@ -1,6 +1,9 @@
 //! 伝言と時刻を受けて状態を進めるエンジンの本体。
 
 #[cfg(test)]
+#[path = "core_close_tests.rs"]
+mod close_tests;
+#[cfg(test)]
 #[path = "core_duck_tests.rs"]
 mod duck_tests;
 #[cfg(test)]
@@ -94,6 +97,8 @@ pub(crate) struct Core {
     /// 出力に区切りの合図を頼んでいる。
     pub(super) ticking: bool,
     pub(super) notices: Vec<Notice>,
+    /// 閉じる伝言を受けた。
+    pub(super) closing: bool,
     /// 今の処理の時刻。出力の組み立てに掛かった分だけ、渡された時刻より先へ進むことがある。
     pub(super) now: i64,
 }
@@ -132,6 +137,7 @@ impl Core {
             ticked: false,
             ticking: false,
             notices: Vec::new(),
+            closing: false,
             now: i64::MIN,
         }
     }
@@ -140,11 +146,17 @@ impl Core {
         match msg {
             Msg::Command(command) => {
                 self.on_deadline(now);
-                self.on_command(command);
+                if !self.closing {
+                    self.on_command(command);
+                }
             }
             Msg::Reader(event) => {
                 self.on_deadline(now);
                 self.on_reader(event);
+            }
+            Msg::Close => {
+                self.on_deadline(now);
+                self.close();
             }
             // フェードの終わりより先に起きた「最後まで鳴った」が、まだ受け口に残っているかもしれないので、
             // ここではフェードの終わりで止めない。
