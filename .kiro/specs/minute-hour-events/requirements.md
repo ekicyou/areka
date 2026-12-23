@@ -57,7 +57,7 @@ pasta のゴーストが、時報のシーンに加えて `OnHourTimeSignal` の
 
 | 番号 | 測ること | 仮の答え | 根拠 |
 | --- | --- | --- | --- |
-| M1 | 3 つのイベントが重なるときの順と、先のイベントが台本を返したときの後のイベント | 時報 → 分 → 秒。後のイベントは「トークを再生できない」として扱う | areka の案。取り戻すのに長くかかるものを先に送る。秒を先にすると、`OnSecondChange` への雑談の返事が、あやりりすの時報（0 分の `OnMinuteChange`）を消す |
+| M1 | 3 つのイベントが重なるときの順と、先のイベントが台本を返したとき・200 で 0 文字を返したときの後のイベント | 時報 → 分 → 秒。後のイベントは「トークを再生できない」として扱う。0 文字の返事は「返事なし」と数える | areka の案。取り戻すのに長くかかるものを先に送る。秒を先にすると、`OnSecondChange` への雑談の返事が、あやりりすの時報（0 分の `OnMinuteChange`）を消す |
 | M2 | 分の境目が時計の 0 秒か、起動から 60 秒ごとか | 時計の分が変わったとき | pasta の許容幅（±2 秒） |
 | M3 | スリープや時計の変更で分・正時を飛び越したとき | 分は 1 回だけ送る。正時は、着いた時刻の分が 0 のときだけ送る | 正典の「?時0分0秒近く」 |
 | M4 | 正時の待ちが長引いて次の正時や 1 時間後を迎えたとき | その正時と同じ「時」の間だけ待つ。次の正時を迎えたら新しい方の 1 回だけを送る | areka の案。古い時報を後から鳴らさない |
@@ -120,9 +120,9 @@ pasta のゴーストが、時報のシーンに加えて `OnHourTimeSignal` の
 
 1. When 1 つの刻みで 2 つ以上のイベントを送る, the areka shall `OnHourTimeSignal`・`OnMinuteChange`・`OnSecondChange` の順に送る【仮 M1】
 2. When 1 つの刻みで 2 つ以上のイベントを送る, the areka shall 前のイベントの返事を受けてから次のイベントを送る
-3. If 先のイベントの GET に SHIORI が台本を返した（隠れているゴーストで再生の順番を待つ場合を含む）, then the areka shall 同じ刻みの後のイベントを、トークを再生できないときの形（NOTIFY・Reference3＝0）で送る【仮 M1】
-4. When SHIORI が `OnMinuteChange` か `OnHourTimeSignal` の GET に台本を返した, the areka shall `OnSecondChange` の返事と同じ決まりで再生する
-5. If SHIORI が台本を返さなかった, then the areka shall 今の表情・窓の位置・バルーンを変えない
+3. If 先のイベントの GET に SHIORI が 1 文字以上の台本を返した（隠れているゴーストで再生の順番を待つ場合を含む）, then the areka shall 同じ刻みの後のイベントを、トークを再生できないときの形（NOTIFY・Reference3＝0）で送る【仮 M1】
+4. When SHIORI が `OnMinuteChange` か `OnHourTimeSignal` の GET に 1 文字以上の台本を返した, the areka shall `OnSecondChange` の返事と同じ決まりで再生する
+5. If SHIORI が `OnMinuteChange` か `OnHourTimeSignal` に台本を返さなかったか、0 文字の台本を返した, then the areka shall 返事が無かったものとして扱い、今の表情・窓の位置・バルーンを変えず、同じ刻みの後のイベントをトークを再生できるときの形で送る
 6. The areka shall `OnMinuteChange` と `OnHourTimeSignal` の返事で、再生中の台詞を止めず、置き換えない
 7. The areka shall 選択肢の時間切れと、保留中の終了を、3 つのイベントより先に扱う今の順を変えない
 

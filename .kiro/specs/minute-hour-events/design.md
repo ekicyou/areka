@@ -133,7 +133,7 @@ flowchart TD
 | `kanade/lib.rs` | `wall_clock`・`actor_clock` の宣言、型の公開、`events` に 2 つの組み立て | 127 → 134 |
 | `kanade/msg.rs` | `KanadeConfig::read_clock` | 740 → 745 |
 | `kanade/status.rs` | `ExecutionSnapshot::idle_secs` と `INACTIVE`・説明 | 387 → 392 |
-| `kanade/schedule/mod.rs` | 3 つの宣言・出口の 1 行・`Tick` の腕の呼び出し | 823 → 832 |
+| `kanade/schedule/mod.rs` | 3 つの宣言・出口の 1 行・`Tick` の腕の呼び出し・0 文字の返事の腕 | 823 → 837 |
 | `kanade/schedule/types.rs` | `State::time` と、スナップショットへの写し | 481 → 489 |
 | `kanade/schedule/steady.rs` | `on_tick` の終わりの `match state.phase` は残し、`Steady` の腕だけを `time_events::begin` に替える。ほかの相で警告を残す腕と、それを見るテスト（`schedule_log_firing_tests.rs` の `warn_steady_phase_unexpected_logs`）は変えない。説明を直す | 935 → 932 |
 | `kanade/schedule/post_settle.rs` | `is_round_trip` を `pub(super)` にする | 199（変わらない） |
@@ -402,10 +402,11 @@ pub(super) fn settle(state: &mut State, actions: Vec<Action>) -> Vec<Action>;
 | --- | --- | --- |
 | GET が 204・エラー応答（400・500） | 空 → 次の 1 本 | 話していないままなので GET・Reference3＝1 |
 | GET が台本 | 翻訳の依頼 → 返事の後に `[再生の開始, 次の 1 本]` | 相が `Steady{Some}` なので NOTIFY・Reference3＝0 |
-| GET が 0 文字の台本（200） | `[再生の開始, 次の 1 本]`（翻訳を飛ばす） | 同上。今の `OnSecondChange` も 0 文字の台本で再生を始めるので、「台本を返した」と数える |
+| 時報・分の GET が 0 文字の台本（200） | 空 → 次の 1 本 | 204 と同じ。GET・Reference3＝1（3.5） |
 | NOTIFY の返事 | 空 → 次の 1 本 | NOTIFY |
 | 輸送の失敗（翻訳の失敗を含む） | 終了の手順へ | 送らない |
 
+- 0 文字の返事は、`route`（`schedule/mod.rs`）の `SCRIPT_RAISE_ORIGIN` の空の返事の腕の隣に、名前が `OnMinuteChange`・`OnHourTimeSignal` の腕を足し、行動なしで返す。扱わないイベントに 200 と空の値を返す SHIORI で、時報への空の返事が 0 分の `OnMinuteChange` を NOTIFY に変え、そこに書いた時報を消すのを防ぐ。`OnSecondChange` への 0 文字の返事は、今までどおり再生を始める。
 - 時報が 204、分も 204 なら、`OnSecondChange` は今と同じ GET・Reference3＝1 で届く。分だけの刻みでも同じである。
 - 時報を送るのは再生できるときの先頭だけなので、いつも GET・Reference3＝1 になる（2.4）。
 - `Status` は同じスナップショットから作るので、再生が始まった後の NOTIFY には `talking` が載る。
@@ -515,6 +516,7 @@ script 種別の記録は、台本が返ったときに元のイベントの名�
 | --- | --- | --- |
 | M1 順 | 時報 → 分 → 秒 | `SEND_ORDER`。時報が先頭でなくなるなら、送る時に話していれば待ちへ入れる分岐を `settle` に 1 つ足す |
 | M1 台本の後 | 後のイベントは NOTIFY・Reference3＝0 | 送らないなら、`settle` で話し始めていたら `rest` を空にする。GET のまま送るなら、開発者に聞く（返った台本の置き場が要る） |
+| M1 空の返事 | 200 で 0 文字は「返事なし」。後のイベントは GET のまま | `route` の 0 文字の返事の腕を外す |
 | M2 | 時計の分が変わったとき | 起動から 60 秒ごとなら、段 1 の「分が変わったか」を `now`（`TimePoint`）の 60 秒の区切りで見る。正時の判定は時計のまま残す |
 | M3 | 分は 1 回。正時は着いた分が 0 のときだけ | 飛び越した正時も送るなら、段 1 の E で「正時を迎えた」を はい にする。分を数だけ送るなら `Judged::minute` を回数に替える。Windows の夏時間の切り替わりで `GetLocalTime` が例 17・18 のように動くかも、ここで見る |
 | M4 | 同じ「時」の間だけ待つ | 段 1 の E の `HourPassed` の条件。短い期限なら、`now` と `w` の差で比べる |
@@ -536,7 +538,7 @@ script 種別の記録は、台本が返ったときに元のイベントの名�
 | 3.1, 3.2 | `SEND_ORDER`・`settle` | S・A |
 | 3.3 | 送る直前のスナップショット | S |
 | 3.4, 3.6 | `value_replaces_active_talk` の 2 語・`start_kind` | S |
-| 3.5 | 今の 204 の腕（何も返さない） | S |
+| 3.5 | 今の 204 の腕（何も返さない）・0 文字の返事の腕 | S |
 | 3.7 | `on_tick` の順（変えない） | P |
 | 4.1, 4.2, 4.3, 4.4, 4.5 | `judge` の B・C・E・F | J |
 | 5.1 | `os_clock`・`begin` の切り捨て | O・S |
@@ -573,7 +575,8 @@ script 種別の記録は、台本が返ったときに元のイベントの名�
 - **`wall_clock.rs` の中**: 通しの分が、月末・年末・2 月 28 日と 29 日（うるう年とそうでない年・2100 年）をまたいで 1 ずつ増える。
 - **R・`events_time_tests.rs`**: 3 つの名前で、GET と NOTIFY・Reference の 5 要素・放置の秒数が無いときの 4 要素を確かめる。`on_second_change` の Reference0〜3 は、値を直に書いた期待で今と同じことを確かめる。
 - **S・`time_events_tests.rs`**（`step` に刻みと返事を順に入れる）:
-  - 全部 204 なら時報 GET → 分 GET → 秒 GET。時報に台本が返ると、翻訳の後に再生の開始が 1 つ出て、分と秒が NOTIFY・Reference3＝0 になる。分に台本が返ったとき・0 文字の台本・話している最中も同じに確かめる（1.2, 1.3, 3.1〜3.3）。
+  - 全部 204 なら時報 GET → 分 GET → 秒 GET。時報に台本が返ると、翻訳の後に再生の開始が 1 つ出て、分と秒が NOTIFY・Reference3＝0 になる。分に台本が返ったときと、話している最中も同じに確かめる（1.2, 1.3, 3.1〜3.3）。
+  - 時報と分に 0 文字の台本が返ると、再生の開始が 0 件で、次のイベントが GET・Reference3＝1 で届く。時報に 0 文字、分に台本を返すと、分の台本が再生される。`OnSecondChange` への 0 文字の返事は今と同じである（3.5）。
   - 前の返事を入れるまで、次の要求が出ない（3.2）。
   - 台詞の間に正時を迎え、終わった次の刻みで時報が 1 回だけ出る。Reference0・4 は送る時の値になる（2.2, 2.3, 2.5）。列に台本があれば、それが先に始まる。
   - 再生の開始が `WhenIdle` で、204 では行動が 0 件になる（3.4, 3.5, 6.3）。
