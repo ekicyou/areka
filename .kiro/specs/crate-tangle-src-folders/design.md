@@ -159,7 +159,7 @@ crates/<直下が 100 本以上のクレート>/src/
 | `plan` | 追跡中の `crates/*/src/**/*.rs` | `target-table.md`・`moved-files.tsv` |
 | `apply <クレート>` | `moved-files.tsv`・`guards.toml` の `labels` | 移動と書き直しを済ませた作業ツリー。機械で決められなかった字の一覧（`target/src-folders/todo-<クレート>.txt`） |
 | `refs [--write]` | `moved-files.tsv`・要件 5.1 の範囲 | 残っている古い道の一覧。`--write` では、指すファイルが 1 つに決まる物を直す |
-| `snapshot <名> --guards old\|new [--deps <target のフォルダ>] [--tests <一覧のファイル>]` | 今の作業ツリー・`guards.toml` | `target/src-folders/<名>.json` |
+| `snapshot <名> --guards old\|new [--guard-reads <出力のファイル>] [--deps <target のフォルダ>] [--tests <一覧のファイル>]` | 今の作業ツリー・`guards.toml` | `target/src-folders/<名>.json` |
 | `compare <前> <後>` | 2 つの記録・`moved-files.tsv` | 食い違いの一覧。同じファイルは対応表で引き当てる |
 | `diffcheck <前のコミット>` | git の差分・`moved-files.tsv` | 道の字と整形のほかの差分の一覧 |
 
@@ -198,6 +198,7 @@ crates/<直下が 100 本以上のクレート>/src/
 - クレートごとの直下の本数と、4 本以上のかたまりの一覧。
 - モジュールの道の一覧（公開の字を含む）。
 - `guards.toml` の条件で集めた、見張りごとのファイルの集まり。見張りを直すコミットの前は `--guards old`、後は `--guards new` で採る。
+- `--guard-reads`: 書き換える見張りが実際に読んだ道（下の「読んだ道の書き出し」）。`guards.toml` の条件で集めた集まりとも突き合わせ、違えば終了コード 1。
 - `--deps`: `<target>/debug/deps/*.d` に出る `crates/` のファイルの、クレートごとの和。`include_str!` で読む物も入る。
 - `--tests`: `cargo test … -- --list` の出力から取った、クレートごとのテストの名前。
 
@@ -237,7 +238,7 @@ crates/<直下が 100 本以上のクレート>/src/
 | `rewrite` | 列挙か絞り込みを書き換えるか |
 | `roots`・`old`・`new` | 歩く根と、書き換える前と後の条件（下のフォルダへ入るか・入れる道の正規表現・除く道の正規表現） |
 | `keep` | D3 で名前を並べて読み続けるファイル |
-| `violation` | わざとの違反の入れ方 |
+| `violation` | わざとの違反の入れ方。列挙か名簿の突き合わせを書き換える見張りだけに書く |
 | `[[labels]]` の `file`・`style`・`crate` | 名簿と見出しの書き方。`style` は `src`（`draw.rs`）・`crate-src`（`areka-session/alert.rs`）・`manifest`（`src/zorder_cue.rs`） |
 
 **今の値（例）**: 埋め込みは 25 ファイル・166 か所。書き換える見張りは次の 10。中身は `research.md` の 4 章と 14 章。
@@ -268,6 +269,7 @@ crates/<直下が 100 本以上のクレート>/src/
 - 見張りが禁じる語・許す件数・名簿の件数の定数（`PURE_SOURCES` の 122 など）を変えない。
 - テストの関数を足さず、名前も変えない。較正（既知の正例が挙がることの確かめ）は、今ある判定の中で道だけ直す。
 - 直す前と後で、今の配置での `compare` の食い違いが 0 件であること。D2 で外れるファイルが出たら `keep` に書き、見張りの中にも同じ名前を並べる。0 本なら並びを作らない。
+- **読んだ道の書き出し**: `rewrite = true` の見張りの全部で、列挙と絞り込みを通ったファイルごとに `GUARD-READ <id> <道>` を出す行を一時的に足し、`-- --nocapture` で走らせて集める。直す前（`before`）・直した後（`guards`）・移した後（`after`）の 3 回採り、`snapshot --guard-reads` に渡して比べる。`guards.toml` は条件の写しなので、テストのコードの間違いは、これでしか見つからない。行は採るたびに消し、`git status --porcelain` で残っていないことを確かめる。コミットしない。
 - 移した後の `compare` では、欠けたファイルも増えたファイルも食い違いとして直す（要件 4.3 は「同じ」を求める）。
 
 ### RefFixes
@@ -288,7 +290,7 @@ crates/<直下が 100 本以上のクレート>/src/
 
 - **かたまり**: `lib.rs`（無ければ `main.rs`）が宣言するモジュール 1 つと、そこから `mod` でたどって届くファイルのうち、`src/` の直下にある物。本番もテストも支えも数える。接頭辞では数えない（`balloon_limit` と `balloon_lock` は別のかたまり）。`lib.rs` が直に宣言するテストも、1 つのかたまりとして数える。
 - **切る基準**: かたまりが 4 本以上になったら、全部を `src/<モジュール名>/` へ移す。ファイルを足して 4 本以上にした spec が、その spec の中で切る。
-- **形**: 先頭のモジュールは `<モジュール名>/mod.rs`。ほかのファイルの名前は変えない。道を保つための `pub use` も、本番の宣言の `#[path]` も足さない。切ったフォルダの中は、さらに分けない。
+- **形**: 先頭のモジュールは `<モジュール名>/mod.rs`。ほかのファイルの名前は変えない。道を保つための `pub use` も、本番の宣言の `#[path]` も足さない。この基準で切るのは `src/` の直下だけで、フォルダの中の本数には当てない。中のファイルが大きくなったときは「モジュール分割パターン」で分けてよい。
 - **直下に残す物**: `lib.rs`・`main.rs`・`bindings*.rs`・3 本以下のかたまり。
 - **当てはまるクレート**: areka-runtime・areka-emo-text・areka-placement・areka-session・areka-seriko・areka-emo-compose・areka-emo-present と、直下のファイルが 100 本以上になったクレート。
 - テストの名前（`<stem>_<モジュール名>.rs`）と 1 ファイル 1,000 行の目安は、フォルダの中でもそのまま使う。
@@ -348,6 +350,7 @@ max = 88
 reason = "4 本以上のかたまりをフォルダに分けた後の本数（crate-tangle-src-folders）。3 本以下のかたまりが増えて超えるときは、structure.md の「src/ のフォルダの切り方」を確かめて上げる"
 ```
 
+- 表は 0 行で着地するので、行が無ければ足す（要件 6.4）。
 - 同じ `metric` と `crate` の行がすでにあれば、足さずに `max` を下げ、`reason` を書き直す（重なりは表の誤りになる）。
 - `gate` は終了コード 0 で、足した行に `OVER` も `LOWER` も出ない。
 - 折り返しのせいで `crate-tangle-tests-home` の `test_tree_lines` の行が `OVER` になったら、増えた行数の全部が折り返しだと示せたときだけ、その分だけ上げ、`reason` に書き足す。示せなければ上げない。
@@ -360,7 +363,7 @@ reason = "4 本以上のかたまりをフォルダに分けた後の本数（cr
 | 順 | コミット | そのコミットの前に通すもの |
 |---|---|---|
 | 1 | 道具・表・一覧（`.kiro/specs/crate-tangle-src-folders/` だけ） | `plan` が 0・見積もりが 30 以下・`src_root.total` と直下の数が一致 |
-| 2 | 見張りの直し | ⓐ・`compare before guards` が 0 件・直した見張りのクレートのテスト |
+| 2 | 見張りの直し | ⓐ・`compare before guards` が 0 件（読んだ道を含む）・直した見張りのクレートのテスト |
 | 3〜 | クレートごとの移動（1 クレート 1 コミット） | `apply` → `cargo fmt --all` → `todo` の直し → ⓐ・`diffcheck`（1 つ前のコミットから）・今の `snapshot` と `guards` の `compare`・`crate-survey` の差・ⓑ |
 | 次 | 道具と文書の道 | `refs` の残りが報告と一致・`ukadoc-survey` と log-capture-kit のテスト |
 | 最後 | `structure.md`・`limits.toml`・`landing-report.md` | 下の「移し終えた後の 1 回」が全部済んでいる・`gate` が 0・`crate-survey` のテスト |
@@ -373,12 +376,12 @@ reason = "4 本以上のかたまりをフォルダに分けた後の本数（cr
 1. `cargo check --workspace --all-targets --target-dir target\src-folders\before`。別のフォルダにするのは、古い `.d` が混ざらないようにするため。
 2. 対象のクレートと、一覧の見張りがあるクレートで `cargo test -p … -- --list`。
 3. `crate-survey` の `measure --out target/crate-survey/before.json`。
-4. `snapshot before --guards old --deps … --tests …`。見張りを直したら `snapshot guards --guards new` を採る。
+4. `snapshot before --guards old --guard-reads … --deps … --tests …`。見張りを直したら `snapshot guards --guards new --guard-reads …` を採る。
 
 **移し終えた後の 1 回**:
 
-1. 同じ採り方で `snapshot after --guards new` を採り（`--target-dir target\src-folders\after`）、`compare before after` が 0 件。`plan` を回し直し、4 本以上のかたまりが、理由を書いた物のほかに残っていないこと。
-2. **わざとの違反**: `rewrite = true` の見張りの全部に、移した先のフォルダの中で違反を 1 つずつ入れ、まとめて 1 回、`--no-fail-fast` でテストを回す（付けないと、最初の赤で残りが走らない）。入れる語はコンパイルが通る形にし、見張りが読み飛ばすコメントの中には置かない。見張りが全部赤になることを見る。名簿と突き合わせる見張りには、名簿に無い空のファイルを `draw/` などに置く。禁じる語を探す見張りには、移した本番のファイルに語を 1 つ足す。
+1. 同じ採り方で `snapshot after --guards new --guard-reads …` を採り（`--target-dir target\src-folders\after`）、`compare before after` が 0 件。`plan` を回し直し、4 本以上のかたまりが、理由を書いた物のほかに残っていないこと。
+2. **わざとの違反**: `rewrite = true` のうち、列挙の仕方か名簿の突き合わせを書き換えた見張り（今の値なら 4 つ。`guards.toml` に `violation` がある物）に、移した先のフォルダの中で違反を 1 つずつ入れ、まとめて 1 回、`--no-fail-fast` でテストを回す（付けないと、最初の赤で残りが走らない）。入れる語はコンパイルが通る形にし、見張りが読み飛ばすコメントの中には置かない。見張りが全部赤になることを見る。名簿と突き合わせる見張りには、名簿に無い空のファイルを `draw/` などに置く。`zorder_` の名簿では、名簿に無い `zorder_probe/mod.rs` を置く（`zorder_x.rs` は直す前の形でも捕まるので、確かめにならない）。絞り込みだけを直した見張りは、もともと下のフォルダまで歩くので、違反では誤りが見えない。こちらは読んだ道の比べで示す。禁じる語を探す見張りには、移した本番のファイルに語を 1 つ足す。
 3. 違反を全部戻し、`git status --porcelain` が空であることを確かめる。違反はコミットしない。
 4. 違反を戻した状態で、`guards.toml` の見張りの全部（書き換えていない物も。wintf の `format_tests.rs` など）のテストを 1 回回し、緑を確かめる。
 5. `crate-survey` の `measure --baseline …` を回し、差の表のとおりか確かめ、数を報告に書く。
@@ -440,8 +443,8 @@ reason = "4 本以上のかたまりをフォルダに分けた後の本数（cr
 | 3.6 | 差分は道の字と折り返しだけ | MoverScript | `apply` の書き直しの範囲 |
 | 3.7 | 差分が無いことを示す | MoverScript | `diffcheck` |
 | 4.1 | 場所か名前に頼るテストの一覧 | GuardInventory | 洗い出し方・`guards.toml` |
-| 4.2 | 1 本も欠かさず読む | GuardFixes | `compare`・わざとの違反 |
-| 4.3 | 集まりが同じと示す | GuardFixes | 見張りごとの `compare`・`.d` の比べ |
+| 4.2 | 1 本も欠かさず読む | GuardFixes | 読んだ道の `compare`・わざとの違反 |
+| 4.3 | 集まりが同じと示す | GuardFixes | 読んだ道と見張りごとの `compare`・`.d` の比べ |
 | 4.4 | 直下だけの列挙を直す | GuardFixes | D1 |
 | 4.5 | `mod.rs` を見分ける | GuardFixes | D2・D3 |
 | 4.6 | 禁じる物と件数を緩めない | GuardFixes | 守ること |
@@ -455,7 +458,7 @@ reason = "4 本以上のかたまりをフォルダに分けた後の本数（cr
 | 6.1 | 道具で前後を比べる | LandingReport | `crate-survey` の使い方 |
 | 6.2 | 直下を 100 本未満に | LandingReport | `target-table.md`・`src_root.total` |
 | 6.3 | 残ったら報告する | LandingReport | 止める条件 |
-| 6.4 | 許す値を下げる | LandingReport | 許す値の表の行 |
+| 6.4 | 許す値の行を足すか下げる | LandingReport | 許す値の表の行 |
 | 6.5 | クレートごとのコミット・毎回ビルド | MoverScript | コミットと確かめ ⓐ |
 | 6.6 | 全体テストの後に完了を報告 | LandingReport | D8・`/kiro-complete` |
 | 7.1 | 基準を書く | StructureRule | 足す文 |
@@ -473,17 +476,19 @@ reason = "4 本以上のかたまりをフォルダに分けた後の本数（cr
 |---|---|---|
 | 型検査 | `mod`・`#[path]`・`include_str!` が全部届く | 走るときの列挙 |
 | `.d` の比べ | コンパイルのときに読むファイルが、クレートごとに同じ | テストごとの内訳 |
-| 見張りごとの集まりの比べ | 欠けと増えの両方 | `guards.toml` に写した条件の間違い |
-| わざとの違反 | 書き換えた見張りが、移した先を本当に読む | 書き換えていない見張り（道の字を直すだけなので、前の 2 つで足りる） |
+| 見張りごとの集まりの比べ | 欠けと増えの両方 | `guards.toml` に写した条件の間違い（次の行が補う） |
+| 読んだ道の書き出しの比べ | 書き換えた見張りのコードが、前後で本当に同じファイルを読む | 書き換えていない見張り（道の字を直すだけなので、`.d` と集まりの比べで足りる） |
+| わざとの違反 | 列挙か名簿を書き換えた見張りが、移した先の違反で赤になる | 絞り込みだけを直した見張り（読んだ道の比べが示す） |
 | `crate-survey` の差 | モジュールの道・再公開・`use`・依存が動いていない（この spec のスクリプトとは別の読み手で確かめる） | 道具が数えない物（式の中の道など） |
 | テストの名前の比べ | 増減も改名も無い | 中身が同じこと（`diffcheck` が示す） |
 | `/kiro-complete` の全体テスト | Windows での全部のテスト・整形・配布の段 | — |
 
-## Open Questions
+## 設計の話し合いで決めたこと
 
-どれも仮の答えで設計を書いてある。
+2026-12-23 に 5 件とも推奨案で確定した。検証の報告は `design-validation.md`。
 
-1. **D3 の「名前を並べて読み続ける」**: `placement_tests/mod.rs` などの 4 本は、中身がテストの宣言だけなので、見張りから外しても守りは弱くならない。仮の答えは、要件 4.2・4.3 の字のとおり読み続ける。`crate-tangle-tests-home` の着地でフォルダが無くなれば、並びも要らなくなる。
-2. **わざとの違反の範囲**: 仮の答えは、列挙を書き換えた 4 つに、絞り込みだけを直した 6 つを加えた全部。まとめて 1 回で回すので、増える手間は違反を書く分だけである。
-3. **許す値の表に行を足すこと**: 要件 6.4 は「行があれば下げる」と書くが、表は 0 行で着地する。仮の答えは、行が無ければ足す。
-4. **D5 で名前の頭が合わないファイル**: 仮の答えは、改名せず、`target-table.md` に書いて残す。
+1. 見張りが同じファイルを読むことは、読んだ道の書き出しを 3 回比べて示す。わざとの違反は、列挙か名簿の突き合わせを書き換えた見張りに入れる。
+2. `structure.md` の基準は `src/` の直下だけに当て、フォルダの中を後で分けることは妨げない。
+3. D3 のとおり、`placement_tests/mod.rs` などのテストの宣言だけのファイルも読み続ける。フォルダが無くなれば、並びも要らなくなる。
+4. 許す値の表に対象のクレートの行が無ければ足す。
+5. D5 で移したファイルは改名せず、名前の頭が合わないことを `target-table.md` に書く。
