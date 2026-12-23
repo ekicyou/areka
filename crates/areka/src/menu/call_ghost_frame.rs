@@ -10,7 +10,7 @@ use areka_kanade::ChangeOrigin;
 use bevy_ecs::world::World;
 
 use super::ghost_frame::ghost_entries;
-use super::{Frame, ItemBody, MenuContext, MenuItem, captions};
+use super::{Frame, ItemBody, MenuContext, MenuItem, captions, icons};
 use areka_placement::seat::seat_ghost_name;
 use areka_session::boot_config::BootContext;
 use areka_session::ghost_call::{CallRequest, request_ghost_call};
@@ -30,6 +30,7 @@ fn call_ghost_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
         caption_resource: captions::resource_for(Frame::CallGhost),
         enabled,
         checked: None,
+        icon: Some(icons::of_frame(Frame::CallGhost)),
         body: ItemBody::Submenu(children),
     };
     let Some(ctx) = world.get_resource::<BootContext>() else {
@@ -43,9 +44,10 @@ fn call_ghost_frame_item(world: &World, menu: &MenuContext) -> MenuItem {
     };
     let children: Vec<MenuItem> = ghost_entries(ctx)
         .into_iter()
-        .map(|(folder, label)| {
+        .map(|(folder, label, icon)| {
             let running = seat_running(world, &folder, None).is_some();
             MenuItem {
+                icon,
                 label,
                 caption_resource: None,
                 enabled: ghost_swap::name_candidate(world, &folder, menu.seat, false),
