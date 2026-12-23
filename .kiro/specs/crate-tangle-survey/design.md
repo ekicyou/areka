@@ -553,6 +553,7 @@ src_root_files_test        1200     1200        0
 diff entries: 12 changed, 3 added, 5 removed, 2 moved
 detail: target/crate-survey/survey.json
 ```
+- `reexported_items` は `items[]` の数、`non_owner_route_items` は、本番かテストのどちらかに、持ち主でないクレートから始まる道が 1 つ以上ある項目の数、`undecided_uses` は `undecided[]` の数（本番とテストの和）。
 - 前の値が無いとき、`diff entries` の行は `diff entries: no baseline` にする。
 - 端末へ出す文は全部 `to_ascii` を通す。ASCII でない字は `\u{…}` にする。OS の失敗は文を使わず、`ErrorKind` の名前と番号だけを出す（OS の文は日本語になりうる）。`cargo` の標準エラーは、先頭の 5 行を同じ関数に通して出す。
 - `detail` のパスは、ワークスペースの中なら根からの相対、外なら渡されたとおりに出す。
@@ -595,7 +596,7 @@ pub struct RowResult<'a> { pub row: &'a LimitRow, pub now: u64, pub verdict: Ver
 pub fn judge<'a>(report: &Report, names: &NameIndex, table: &'a LimitTable) -> Result<Vec<RowResult<'a>>, SurveyError>;
 ```
 - `NameIndex` は、クレートごとの宣言とマクロの中の名前の集まりで、`modules` が作る。`lib.rs` の `measure` は `Report` と `NameIndex` の組を返す。
-- `in_source` は、`item` と `bundle` ではその名前が `crate` に在るか、`tree` ではそのフォルダが在るかで決める。`dep_edge` は、依存が無いのが守れている状態なので、いつも在るものとする（クレートの名前の誤りは表の誤りになる）。再公開をやめただけの項目や、口が 0 になった構造体は、値は 0 でも `ABSENT` にしない。
+- `in_source` は、`item` と `bundle` ではその名前が `crate` に在るか、`tree` ではその木が `Report.test_trees` に在るかで決める。`dep_edge` は、依存が無いのが守れている状態なので、いつも在るものとする（クレートの名前の誤りは表の誤りになる）。再公開をやめただけの項目や、口が 0 になった構造体は、値は 0 でも `ABSENT` にしない。
 
 出力（標準出力）:
 ```
@@ -654,7 +655,7 @@ pub enum SourceReason { Unreadable(String), NotUtf8, Unbalanced, UnclosedLiteral
 
 ## Testing Strategy
 
-見本は `lib_test_support.rs` の `Fixture` が、`("パス", "中身")` の列から `TempPath` の下に書く。見本の根の `Cargo.toml` は `[workspace]` を持つので、areka のワークスペースとは別に扱われる。期待値は手で書いた数だけを使い、今のワークスペースの数は使わない（10.2）。
+見本は `lib_test_support.rs` の `Fixture`（標準ライブラリと `temp-path-kit` だけを使い、`crate::` を引かない。`tests/cli_run.rs` は `#[path = "../src/lib_test_support.rs"]` で取り込む）が、`("パス", "中身")` の列から `TempPath` の下に書く。見本の根の `Cargo.toml` は `[workspace]` を持つので、areka のワークスペースとは別に扱われる。期待値は手で書いた数だけを使い、今のワークスペースの数は使わない（10.2）。
 
 ### 単体テスト（ファイルを使わない）
 - `lex`: 入れ子のコメント、生の文字列、`'a` と `'a'`、`r#type`、対の合わないかっこ（1.7・1.6）。
@@ -671,9 +672,10 @@ pub enum SourceReason { Unreadable(String), NotUtf8, Unbalanced, UnclosedLiteral
 - 口: 判定の表の全部の行、別のクレートの別名、同名の無関係の別名、列の端、`Resource` でない構造体、テストの構造体（4.1〜4.7）。
 - 置き場と直下: `_tests` の木・入れ子の木・合わないフォルダ、接頭辞の集まり（5.1〜5.5・6.1・6.2）。
 - 入れ子の別のワークスペースを数えないこと（1.1）。
+- 失敗: 依存の輪、ファイルの無い `mod`、`cfg_attr` の中の `path`（1.6）。
 - 出力: 2 回測って同じバイト、CRLF のソースで同じ結果、前の値と出力先が同じ場所（1.5・8.1）、壊れた前のファイルと版の違い（8.5）、読めないソースで細部のファイルを書かないこと（1.6）。
 - 書き込みの範囲: 測る前と後で、見本のファイルの一覧と中身が細部のファイルのほかは同じ。門では何も増えない（1.4・9.1）。
-- 門: 数の名前ごとに、上限と同じ・超え・下回り・名前が無い（9.1〜9.6）。再公開をやめただけの項目と、守れている `dep_edge` の行が `ABSENT` にならないこと。
+- 門: 数の名前ごとに、上限と同じ・超え・下回り。`item`・`bundle`・`tree` を持つ行では、名前が無い場合も（9.1〜9.6）。再公開をやめただけの項目と、守れている `dep_edge` の行が `ABSENT` にならないこと。
 
 ### 実行ファイルのテスト（`tests/cli_run.rs`）
 - 4 つの終了コードを 1 つずつ（9.12）。
