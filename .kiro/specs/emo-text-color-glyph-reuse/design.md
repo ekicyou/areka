@@ -169,8 +169,10 @@ graph TB
 | `viewbox_draw_glyph_bake_tests.rs`・`viewbox_draw_glyph_ink_tests.rs`・`viewbox_draw_glyph_place_tests.rs` | 焼く・先に在るインク・走りの見分けのテスト | 450・560・390 |
 | `viewbox_draw_picture_life_tests.rs` | 寿命の檻（3 つの場面と較正） | 500 |
 | `actor_picture_count_tests.rs` | 回数の檻（同じトークのくり返し・矢印・描き直しの回数 0） | 450 |
+| `actor_repeat_talk_tests.rs`・`actor_talk_boundary_tests.rs` | 同じトークをくり返したときに作る絵の数と、台詞の切れ目と同じフレームにまた出た行を記録し直さないこと | 410・250 |
+| `viewbox_draw_reuse_art_tests.rs`・`viewbox_draw_reuse_limit_tests.rs` | 続きの絵と焼く下敷きの使い直しと、字の絵の覚えを上限で手放した後の画素 | 270・260 |
 
-7 つとも COM を触るか COM の物を持つので、`lib.rs` の `SOURCES_OUTSIDE_THE_PURE_SCAN` に載せる。`PURE_SOURCES` の母数 126 は変えない。
+どれも COM を触るか COM の物を持つので、`lib.rs` の `SOURCES_OUTSIDE_THE_PURE_SCAN` に載せる。`PURE_SOURCES` の母数 126 は変えない。
 
 ### 変えるファイル
 
@@ -190,7 +192,7 @@ graph TB
 | `actor_decoration.rs`（360）・`actor_present.rs`（962） | 描き手と印の面を作るとき、場所の絵を渡す。装置の替わりで表を空にする | +10・+8 |
 | `actor_forget.rs`（75）・`actor_box.rs`（582） | actor を忘れるときと、箱の定義を入れ替えるとき（`set_box_layout`）に、当たる場所を表から外す | +1・+1 |
 | `marker_surface.rs`（428） | `ArrowPictures`（上と下の矢印の絵の覚え）と、それを受け取る口 | +35 |
-| `lib.rs`（716） | 一覧に 7 行 | +7 |
+| `lib.rs`（716） | 一覧に 16 行 | +16 |
 | `region.rs`（468）と `ScaleContract::new` の呼び手（33 ファイル・91 か所） | 件 2 | 減る |
 | `crates/tool-bindings/src/areka-emo-text.txt`・`bindings.rs` | `GetImageWorldBounds` は生成済み。製品のコードのために足す物はもう無い。テストだけが使う名前は、要るときに一覧へ足して道具で作り直す | 0 |
 
