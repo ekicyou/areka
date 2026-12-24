@@ -8,8 +8,8 @@ use std::collections::BTreeSet;
 
 use bevy_ecs::world::World;
 use tracing::warn;
-use wintf::ecs::WindowDragging;
 
+use super::balloon_lock::balloon_dragged;
 use super::diag::PlacementRoute;
 use super::face_windowposition::BalloonUserMoved;
 use super::reseed::{Layer, SideRule, SizeSource, StandardScope, install_balloon, resolve_scopes};
@@ -36,7 +36,7 @@ pub fn scaling_reseed_scopes(
                 .is_some_and(|c| !world.entity(c).contains::<BalloonUserMoved>())
                 && windows
                     .balloon_window(scope)
-                    .is_some_and(|b| !world.entity(b).contains::<WindowDragging>())
+                    .is_some_and(|b| !balloon_dragged(world, b))
         })
         .collect()
 }

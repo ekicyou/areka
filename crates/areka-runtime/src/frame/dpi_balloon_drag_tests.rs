@@ -306,6 +306,38 @@ fn a_face_of_another_size_during_a_drag_moves_only_a_balloon_out_of_the_hand() {
 }
 
 #[test]
+fn a_zoom_during_a_drag_that_cannot_move_still_places_the_balloon_at_the_standard() {
+    for by in PLACED_BY {
+        let mut s = RescaleSeat::new(Left, by);
+        s.harness.advance_frame();
+        s.scale_shell(200);
+        s.grab(false);
+        s.harness.advance_frame();
+        s.scale_shell(100);
+        assert_eq!(s.offset(), (-300, 0), "{by:?}: 掴んだまま");
+        s.release();
+        assert_eq!(s.shown_offset(), (-300, 0), "{by:?}: 離した後");
+    }
+}
+
+#[test]
+fn a_shrunk_balloon_whose_drag_cannot_move_it_leaves_the_place_forced_by_its_old_size() {
+    // 作業領域の右端は 2574。縮む前の幅 450 なら x は 2124 まで、縮んだ幅 300 なら標準の 2200 に収まる。
+    let mut s = RescaleSeat::new(Right, PlacedBy::Descript);
+    let (c, b) = (s.window(Char), s.window(Balloon));
+    s.harness.world.entity_mut(b).insert(BalloonLimit(true));
+    s.move_both(144, Char, Split::SameFrame);
+    let at = window_pos_of(&s.harness, c);
+    assert!(move_window_to(&mut s.harness.world, c, 1700, at.y));
+    s.grab(false);
+
+    s.move_both(96, Char, Split::SameFrame);
+
+    assert_eq!(window_pos_of(&s.harness, c).x, 1800, "前提");
+    assert_eq!(s.shown_offset(), (400, 0));
+}
+
+#[test]
 fn releasing_at_the_same_place_decides_the_shift_again() {
     for (released, at_288) in [(false, (-900 + 3, 0)), (true, (-900 + 4, 0))] {
         let mut s = RescaleSeat::new(Left, PlacedBy::Script);

@@ -5,7 +5,7 @@ use bevy_ecs::world::World;
 use tracing::warn;
 
 use areka_emo_present::TargetId;
-use wintf::ecs::{SizeI, WindowDragging, WindowPos};
+use wintf::ecs::{SizeI, WindowPos};
 
 use areka_placement::chain_finalize::ChainRect;
 use areka_placement::chain_realign;
@@ -104,7 +104,6 @@ pub(super) fn rescale_windows<S: ScaleReportSource>(
                     && before != after
                     && after.width <= before.width
                     && after.height <= before.height
-                    && world.get::<WindowDragging>(window).is_none()
                     && let Some(c) =
                         seat_windows(world, seat).and_then(|w| w.char_window(scope as usize))
                 {
