@@ -9,7 +9,7 @@ use super::OffscreenRenderer;
 use super::draw_methods_warp_tests::Scene;
 use super::element_fit_warp_tests::{
     AT, CANVAS, CLEAR, Picture, Px, SIZE, assert_drawn, at, face, ground, paint, scene, solid,
-    stills, words, words_without_dots,
+    stills, words,
 };
 use crate::gpu_atlas::GpuAtlas;
 use crate::gpu_atlas::tests::warp;
@@ -362,12 +362,7 @@ fn every_word_draws_a_look_like_the_same_picture_written_in_the_shell() {
     let mut pictures = stills();
     pictures.push(part_file);
     for (look, file, (x, y), options) in cases {
-        // 半透明の絵を散らす語は、粒の並びが描き方で変わるので外す。
-        let words = if look.opacity == 0.4 {
-            words_without_dots()
-        } else {
-            words()
-        };
+        let words = words();
         let mut faces = Vec::new();
         for (i, word) in (0..).zip(&words) {
             let moved = format!("{word},solid.png,{},{}", AT.0, AT.1);

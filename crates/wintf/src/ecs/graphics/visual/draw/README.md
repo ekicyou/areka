@@ -54,6 +54,9 @@
 - `opacity` が 0 のまとめは、`mix` が `SOURCE_OVER` のときだけ中身の命令を出さない（範囲は親のまとめに入ったまま）。ほかの `mix` では透明な 1 枚として重なる（`DESTINATION_IN` は下の絵を消す）。
 - `VisualGroup` だけを外した回も描画の木を組み直す（`RemovedComponents` で拾う）。
 
+### `DISSOLVE` の点
+`DISSOLVE` の点は、描き先の中で世界の (0, 0) が在る画素から数える（`emit_dissolve.rs`）。まとめを閉じる 1 枚の点は、まとめの中ではなく親の根の変換から数える。D2D の `DISSOLVE` は、描き先で見えている範囲が変わると点の並びも変わる。このため描き先へ直には描かず、256 画素四方の作業用の絵の全面で点を打ってから描き先へ置く。点の並びは 256 画素ごとに繰り返す。
+
 ## 画面の外の口
 `render_tree_offscreen(device, world, root, size, root_transform)`（`../../offscreen.rs`）は、根の下の木を描く係と同じ順（世界の節を満たす → 組む → 描く）で、透明に塗った `size` の的へ描き、乗算済みの 8 ビット BGRA（`OffscreenImage`）で読み戻す。途中の入れ物は合成の色空間（`u8`／`f16`）の形式、描画面はいつも f16 の scRGB で、読み戻しは `f16` でもガンマをかけた 8 ビットで返す。視野は根の `Arrangement.size`、`root_transform` は DIP → 物理。窓も WUC も要らない（使い捨ての `World` でよい）。失敗は `error!` を残して `Err`。装置は描画面の入れ物と同じ合成（`../../composite.rs`）を通るので、同じ装置なら画面の入れ物と答えがバイトで一致する。`warp_d2d_device()` はプロセスで 1 つの WARP の D2D の装置を返す（テストと窓を出さない書き出し向け）。
 

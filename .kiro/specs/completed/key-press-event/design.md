@@ -6,13 +6,13 @@
 
 送る道はすでに在る（`KanadeMsg::RaiseEvent`）。新しく作るのは、キー名の表・押しっぱなしの 1 続きの判断・送る条件の 3 つである。`msg.rs`・`actor.rs`・`schedule/mod.rs`・`steady.rs` には触らない。
 
-SSP で測る値（M1〜M9）は、どれもまだ確かめていない。この設計は仮の答えで組み、外れたときに直す所を「仮の答えと直す所」に書く。この文書を書いた環境（Linux）では、ビルドもテストも実行していない。
+SSP で測った値（M1〜M9）は `measurements.md` にある。測った値と、SSP と違える所は「仮の答えと直す所」に書く。この文書を書いた環境（Linux）では、ビルドもテストも実行していない。
 
 ### Goals
 
 - 最初の押下と繰り返しを、Reference0〜4 つきで受けた窓のゴーストへ送る。
 - 最初の押下を送っていないキーの繰り返しを、1 つの決まりで送らない。
-- 測った値が仮の答えと違っても、表の行か条件の直しで済ませる。
+- 後の実機の確かめで値が違っても、表の行か条件の直しで済ませる。
 
 ### Non-Goals
 
@@ -45,8 +45,7 @@ SSP で測る値（M1〜M9）は、どれもまだ確かめていない。この
 
 ### Revalidation Triggers
 
-- `popup-menu-redesign` が `hold::engage`・`is_held` を変えたとき。
-- `parallel-visual-script` が、`RaiseEvent` の返信端が返る時機か、返った台本の置き換えを変えたとき。
+- 着地済みの `popup-menu-redesign`（`hold::engage`・`is_held` は変わらない）と `parallel-visual-script`（返信端が返る時機は変わらず、`\![parallel]` で始まる台本だけ今の台詞を置き換えない）は、2026-12-24 に確かめた。
 - `fullscreen-consent` が戻るキーを決めたとき（`on_ghost_key_down` の先頭に足す）。
 - `inputbox-user-input` が、入力欄をゴーストの窓の中に作ると決めたとき（要件 5.1 は、別の窓であることを前提に、足すコードなしで満たす）。
 - 許す名前の表を触るほかの spec の設計が、実装の前に `main` へ入ったとき。
@@ -56,7 +55,7 @@ SSP で測る値（M1〜M9）は、どれもまだ確かめていない。この
 ### 今の作りで守ること
 
 - `OnKeyDown` の受け手は窓 1 つに 1 つで、今は `on_ghost_key_down`（`crates/areka/src/menu/shortcut.rs:52`）が全部のゴーストの窓に付いている（同 101 行）。受け手は `&mut World` を借りた状態で呼ばれる。
-- kanade は受信箱を届いた順に 1 通ずつ処理し、`reply` は処理が済んだ後に 1 回だけ返る（`crates/areka-kanade/src/actor.rs:265-274`）。
+- kanade は受信箱を届いた順に 1 通ずつ処理し、`reply` は処理が済んだ後に 1 回だけ返る（`crates/areka-kanade/src/actor.rs:268-275`）。
 - 起動の SHIORI の往復は、`Boot` の 1 通の処理の中で続けて行われる。その間に届いた `RaiseEvent` は断られず、起動が終わってから定常の依頼として送られる。要件 5.3 は「後から送り直しもしない」なので、起動の途中は UI の側で止める必要がある。
 
 ### 流れ
@@ -74,7 +73,7 @@ flowchart TD
     R -- いいえ --> N[1 続きを始めて Reference2=1 で送る]
     R -- はい --> T{送った 1 続きの繰り返しか}
     T -- いいえ --> X
-    T -- はい・返事待ち --> C[数えるだけ]
+    T -- はい・返事待ち --> X
     T -- はい・返事済み --> M[数えて送る]
 ```
 
@@ -86,7 +85,7 @@ flowchart TD
 | --- | --- | --- |
 | 受け手 | `shortcut.rs` に残し、近道でない押下を `key_press::on_key_down` へ渡す | 近道とそのテストの変更が最も小さい |
 | 状態の持ち方 | 1 続き（`Hold`）を全体で 1 つだけ持ち、返事の受け口もその中に置く | 繰り返しが来るのは最後に押したキーだけと見込む（未確認）。受信箱は順番どおりなので、最後の送信の返事が済んでいれば前の分も済んでいる。research.md の「返事待ちは席ごと」は要らなくなった |
-| 押しっぱなしの回数 | areka が数える。1 通を 1 回とする | `lParam` の下位 16 ビットは累計でない |
+| 押しっぱなしの回数 | areka が、送った回数を数える | `lParam` の下位 16 ビットは累計でない |
 | 続きが切れたかの見分け | wintf の `KeyRun` を比べる | 下の「KeyRun」 |
 | 許す名前の表 | `events_allowed.rs` へ丸ごと移す | 下の「許す名前の表」 |
 
@@ -123,7 +122,8 @@ crates/wintf/src/ecs/window/key_run.rs               # KeyRun（テストは同�
 | `crates/areka-session/src/ghost_swap/mod.rs`（424 行）と兄弟のテスト | 読み口 `is_booting` と、テスト用の口 `mark_booting_for_test` を足す |
 | `crates/areka-kanade/src/schedule/events.rs` | 表を移して再公開する。頭の表に `OnKeyPress` の行を足す。1,000 行から減る |
 | `crates/areka-kanade/src/schedule/events_tests.rs`・`raise_event_tests.rs` | 等値の一覧に 1 語。`OnKeyPress` の返事の再生 |
-| `doc/ukadoc-coverage/ledger/shiori.toml`・`doc/COMPAT_ARCHITECTURE.md` §8 | 実装のときに書く |
+| `doc/ukadoc-coverage/ledger/shiori.toml`・`doc/COMPAT_ARCHITECTURE.md` §8 | 実装のときに書く。表の置き場の記述も直す（「許す名前の表」） |
+| `doc/ukadoc-coverage/roadmap-draft.md`・`briefing-shiori.md` | 持ち主の行を足す・表の置き場の記述を直す |
 
 ## Components and Interfaces
 
@@ -155,7 +155,7 @@ pub(crate) fn end_hold(world: &mut World);
 /// NonSend。`ReplyReceiver` が `Sync` でないため。最初の送信で World に置く。
 struct KeyPressState(Option<Hold>);
 
-/// Alt+F4 か。Ctrl が押されていれば閉じる操作にならないと見込む（未確認）。
+/// Alt+F4 か。Ctrl も押されていれば、OS は窓を閉じない（areka で確かめた）。
 fn is_os_close(key: KeyDown) -> bool;            // vk == 0x73 && alt && !ctrl
 fn references(key: KeyDown, scope: usize, count: u32) -> Vec<String>; // 必ず 5 要素
 fn modifiers(key: KeyDown) -> String;            // shift, ctrl, alt の順・無ければ空
@@ -188,11 +188,11 @@ fn modifiers(key: KeyDown) -> String;            // shift, ctrl, alt の順・�
 | 1 | `normalize_vk(vk)` の 10 進 |
 | 2 | 1 続きの回数の 10 進 |
 | 3 | `seat_scope` のスコープの 10 進。バルーンの窓でも引ける（`crates/areka-placement/src/seat.rs:120`） |
-| 4 | `modifiers(key)`。修飾キーそのものを押したときは、OS が知らせる状態のまま使う（そのキーも含まれる見込み・未確認） |
+| 4 | `modifiers(key)`。修飾キーそのものを押したときは、OS が知らせる状態のまま使う（areka では、Shift・Ctrl・Alt のどれでもそのキーを含む） |
 
 **記録**
 
-- 送れたら `debug!(event = "key_press_sent", seat, scope, vk, count)` を出す。キーを残すのはここだけである。SHIORI の要求の全文は、今も `trace!` にだけ出る（`crates/areka-kanade/src/actor.rs:735`）。
+- 送れたら `debug!(event = "key_press_sent", seat, scope, vk, count)` を出す。キーを残すのはここだけである。SHIORI の要求の全文は、今も `trace!` にだけ出る（`crates/areka-kanade/src/actor.rs:740`）。
 - 送れなかった記録は 1 行ずつで、`vk` を載せない。要件 5.7 は送れた押下の決まりだが、打ったキーの列がふだんの記録に残らないよう、送れなかった側も同じにする。
 - 繰り返しは 1 続きが無ければ黙って捨てる。したがって、押し続けても行は増えない。
 - メニュー中と Alt+F4 は失敗ではないので、最初の押下だけを `debug!` に残す。
@@ -212,7 +212,7 @@ pub(super) struct Hold {
 }
 
 pub(super) enum ReplyState { Waiting, Accepted, Refused, Gone }
-pub(super) enum RepeatStep { Ignore, CountOnly(u32), Send(u32), End { gone: bool } }
+pub(super) enum RepeatStep { Ignore, Send(u32), End { gone: bool } }
 
 pub(super) fn reply_state(got: Result<Option<RaiseOutcome>, ReplyError>) -> ReplyState;
 /// `held` は今の 1 続きと回数。`reply` は同じ 1 続きのときだけ呼ぶ。
@@ -232,7 +232,7 @@ pub(super) fn repeat_step(
 | どれでも | 近道か Alt+F4 の最初の押下 | 送らない | なし |
 | なし | 繰り返し | 送らない | なし |
 | 1 続き | `HoldKey` が違う繰り返し | 送らない | 変えない |
-| 1 続き・返事待ち | 同じ繰り返し | 送らない | 回数だけ 1 増やす |
+| 1 続き・返事待ち | 同じ繰り返し | 送らない | 変えない |
 | 1 続き・返事済み | 同じ繰り返し・送れた | 送る（回数＋1） | 回数＋1・返事待ち |
 | 1 続き・返事済み | 同じ繰り返し・送れなかった | 送らない | なし |
 | 1 続き・断られた | 同じ繰り返し | 送らない | なし |
@@ -242,14 +242,17 @@ pub(super) fn repeat_step(
 
 | 場面 | 結果 |
 | --- | --- |
-| 最初の押下が kanade に断られた | 返事が届いた後の最初の繰り返しで 1 続きが終わる。届く前の繰り返しは数えるだけなので、1 つも送られない |
+| 最初の押下が kanade に断られた | 返事が届いた後の最初の繰り返しで 1 続きが終わる。届く前の繰り返しは捨てるので、1 つも送られない |
 | 最初の押下は送れ、途中で終了や切り替えの待ちに入った | 次に送った繰り返しが断られて終わる。切り替えが取りやめになっても、次の最初の押下まで送らない |
 | キーを押したまま、別のゴーストの窓・別のアプリの窓から移ってきた | 窓か `KeyRun` が違うので送らない |
 | 同じゴーストのキャラクターの窓とバルーンの窓の間で移った | 同じく送らない（要件 1.8） |
 | キーを押したまま、マウスでメニューを開いて閉じた | 要件 1.8 のとおり、最初の押下を送っていても、`engage` で続きが切れるので、次の最初の押下まで送らない |
 | 2 つのキーを交互に押す | 押すたびに最初の押下が来るので、1 から数え直す |
 | 2 つのキーを押したままにする | OS が繰り返すのは最後に押したキーだけと見込む（未確認）。後のキーの 1 続きだけが残り、先のキーの繰り返しが来ても送らない |
-| 日本語入力がオンの 229 | `vk` が 229 の 1 続きとして同じに扱う。別の字のキーを押せば、最初の押下なので 1 から数える |
+| 229 で届くキー（日本語入力がオンの文字キー、オフの半角/全角・かななど） | `vk` が 229 の 1 続きとして同じに扱う。別の字のキーを押せば、最初の押下なので 1 から数える |
+| 日本語入力がオフのときの英数 | 最初の 1 通から繰り返しの印が付いた 229 で届くので、1 続きが無ければ送らない。直前に 229 を送った 1 続きが残っていれば、その繰り返しとして送る |
+| Alt+F4・Shift+Alt+F4 | OS がゴーストを閉じるので送らない |
+| Ctrl+Alt+F4 | OS は閉じないので、Reference0 を `f4`、Reference4 を `ctrl,alt` として送る |
 | 席が降りた・ゴーストを切り替えた・窓を作り直した | 窓の `Entity` が違うので続かない。状態は次の最初の押下で置き換わる。残っても受け口が 1 つなので、席ごとの後始末は作らない |
 
 ### key_press::names（純粋）
@@ -330,6 +333,7 @@ pub fn mark_booting_for_test(world: &mut World, seat: GhostSeatId);
 
 - 今ある `Board::is_booting`（`ghost_swap/board.rs:276`）を席から引くだけで、状態は足さない。`GhostSession` は変えない。
 - `Board` の印は、中身のある最初の台本を渡したとき（`admit`）か、`boot_ended`（`ghost_switch_notice.rs`）で下りる。`boot_ended` を呼ぶのは、`KanadeNotice::BootTalkEnded`（台本の無い起動と読み直しでは、定常に入ると同時に届く）と、切り替えの中止（`ChangeCancelled`・断られたときを除く）である。`Steady` の知らせでは呼ばれない。読み直しでは新しい鍵になり、起動の途中へ戻る。
+- 起動の挨拶が `\![parallel]` で始まる台本なら、門を通らないので `admit` では下りず、定常に入ったときの `BootTalkEnded` で下りる。キーを止める間が `basewareversion` の往復 1 回ぶん延びるだけなので、許す。
 - したがって「起動の途中」は、起動の挨拶が始まるまでである。挨拶が始まってから kanade が定常に入るまでのごく短い間（`basewareversion` の往復 1 回）に押したキーは、受信箱に残り、定常に入ってから送られる。挨拶の最中のキーはもともと送る（要件 3.3）ので、許す。
 - `GhostSession` に新しい印を足す案は、欄・組み立て 2 か所・`attach_runtime`・`on_notice` を直すことになり、上の短い間を止める働きしか増えないので採らない。
 
@@ -340,29 +344,30 @@ pub fn mark_booting_for_test(world: &mut World, seat: GhostSeatId);
 - `ALLOWED_EVENT_IDS` と説明・各行の URL を `schedule/events_allowed.rs` へ丸ごと移し、末尾に `"OnKeyPress"` を足す。足す行の URL は、網羅台帳の検査が証拠として拾うカタログの形（`// ukadoc: https://ssp.shillest.net/ukadoc/manual/list_shiori_event.html#OnKeyPress:1`）で書く。今の末尾の `OnMoveComplete` の書き方では証拠にならない。
 - `events.rs` に `#[path = "events_allowed.rs"] mod allowed;` と `pub use allowed::ALLOWED_EVENT_IDS;` を置く。`schedule/mod.rs` と `lib.rs` は変えない。公開の道 `areka_kanade::events::ALLOWED_EVENT_IDS` も変わらない。説明の中の `is_allowed_choice_event` へのリンクは `super::` を付ける。
 - 2 つの判定（`is_allowed_event_id`・`allowed_static`）は `events.rs` に残す。
+- 表の置き場を `events.rs` と書いた文書（2026-12-24 の時点で `ledger/shiori.toml` に 75・`briefing-shiori.md` に 6・`COMPAT_ARCHITECTURE.md` に 1）を、`events_allowed.rs` に直す。判定と構築関数の場所を指す記述は変えない。
 - 後の spec は `events_allowed.rs` の末尾に行を足す。別の spec の設計が先に `main` へ入れば、その決めに従い、この節を直す。
 
 2 本目の表を足す案は、表を直に読む 3 か所のテスト（`events_tests.rs`・`schedule/resources.rs`・`tests/kanade/steady_test.rs`）が新しい名前を見落とすので採らない。
 
 ## 仮の答えと直す所
 
-**M1〜M9 を測ることが、実装の最初のタスクである。** 送る値と送る場面を作る前に測り、SSP の版・手順・結果をこのフォルダに記録する（要件 6.1〜6.4）。測った値が正典と違えば、直す前に開発者へ報告する。
+測りの手順・回数・結果は `measurements.md` にある（要件 6.1〜6.4）。値が正典と違うときは正典に従う。右の列は、後で値を変えるときに直す所である。
 
-| 番号 | 仮の答え | 外れたら直す所 |
-| --- | --- | --- |
-| M1 | キー名一覧のとおり | `names.rs` の表の行。半角/全角・Caps Lock・かなは 25・20・21 でない番号で届くことがありうる。SSP がその番号でも名前を送るなら行を足し、数を送るなら直さない。Print Screen が押下として届かなければ、台帳に書くだけで直さない |
-| M2 | 最初が 1、繰り返しごとに 1 増える | 始まりの値は `on_key_down` の 1 か所、増え方は `repeat_step`。1 通に複数回分をまとめて数えるなら、`KeyDown` に欄を足すかを開発者に聞く（公開の型が変わる）。窓を移っても数え続けるなら、要件 1.6 を直し、`HoldKey` と `KeyRun` の切る所を直す |
-| M3 | 受けた窓のスコープの番号 | `references` の 1 要素。バルーンの窓だけ違うなら、`BalloonWindowMarker` を見る条件を 1 つ足す |
-| M4 | `shift`・`ctrl`・`alt` の順。無ければ空 | `modifiers` の綴り・順・空のときの値。修飾キーそのものを含まないなら、そこで外す |
-| M5 | 繰り返しを送り、返事待ちの間だけ省く | 下の「M5 が外れたとき」 |
-| M6 | areka の近道のキーは届かない | `on_ghost_key_down` で、近道を働かせた後にも `on_key_down` を呼ぶ |
-| M7 | 229 が届く | 届かないなら、`on_key_down` の 1 の段に 229 を外す条件を足す |
-| M8 | Alt+F4 は届かず、Alt+Space は届く | `is_os_close` の条件。Ctrl・Shift つきの Alt+F4 もここで測る。Alt だけ・F10 だけを押した後に、次のキーが OS のメニュー操作に取られて届かないことが無いかも見る（areka の窓でも見る）。Alt+Enter で警告音が鳴るなら、要件 4.6（既定の動きを変えない）と合わせて開発者に聞く |
-| M9 | 範囲外 | 直さない。結果を記録し、起票するかを開発者に聞く |
+| 番号 | 仮の答え | 測った結果 | 値を変えるときに直す所 |
+| --- | --- | --- | --- |
+| M1 | キー名一覧のとおり | 111 個は一致。SSP は Ctrl だけ・Alt だけ・アプリケーションキーを送らないが、areka は正典に従って送る。日本語入力がオフの半角/全角などは 229 で届き、そのまま送る。Print Screen は未確認 | `names.rs` の表の行。Print Screen が押下として届かなければ、台帳に書くだけで直さない |
+| M2 | 最初が 1、繰り返しごとに 1 増える | 数え方は一致。SSP は最初の押下を見ていない繰り返しも送り、窓ごとに数えるが、areka は送らない（要件 1.6・1.8）。SSP も 1 通を 1 回と数えるので、`KeyDown` の欄は要らない | 始まりの値は `on_key_down` の 1 か所、増え方は `repeat_step` |
+| M3 | 受けた窓のスコープの番号 | 一致 | `references` の 1 要素。バルーンの窓だけ違うなら、`BalloonWindowMarker` を見る条件を 1 つ足す |
+| M4 | `shift`・`ctrl`・`alt` の順。無ければ空 | 一致 | `modifiers` の綴り・順・空のときの値。修飾キーそのものを含まないなら、そこで外す |
+| M5 | 繰り返しを送り、返事待ちの間だけ省く | 間引かないことは一致。SSP は返事を待つ間の分を返事の直後に 1 回送り、1 だけ数える。areka は送らず、数えない | 下の「M5 を変えるとき」 |
+| M6 | areka の近道のキーは届かない | SSP では F12 は届かず、F10 と、離した後の繰り返しは届く。areka はどれも送らない | `on_ghost_key_down` で、近道を働かせた後にも `on_key_down` を呼ぶ |
+| M7 | 229 が届く | 一致 | 届かないなら、`on_key_down` の 1 の段に 229 を外す条件を足す |
+| M8 | Alt+F4 は届かず、Alt+Space は届く | Alt+Space は一致し、Alt+Enter の警告音は鳴らない。SSP は Alt+F4 を送って閉じないが、areka は閉じるので送らない。Ctrl+Alt+F4 では areka も閉じないので送る。Alt だけ・F10 だけの後のキーは、SSP でも areka でも届く | `is_os_close` の条件 |
+| M9 | 範囲外 | 未確認（測れなかった） | 直さない。結果を記録し、起票するかを開発者に聞く |
 
-**M5 が外れたとき**: 骨組みに触れうるのはこの値だけである。どの場合も、直しは `key_press/` の中（最後の 1 つだけ系の登録を足す）で済み、kanade・wintf・表は変わらない。したがって、測る前に設計を止める必要はないと判断した。
+**M5 を変えるとき**: どの場合も、直しは `key_press/` の中（最後の 1 つだけ系の登録を足す）で済み、kanade・wintf・表は変わらない。
 
-| SSP の動き | 直し |
+| 変えた後の動き | 直し |
 | --- | --- |
 | 返事を待たずに全部送る | `repeat_step` の `Waiting` を `Send` にする。受信箱にたまった繰り返しが後から続けて送られるので、要件 3.4・3.5 も直す |
 | 時間で間引く | `Hold` に最後に送った時刻を足し、`repeat_step` に条件を足す |
@@ -380,8 +385,8 @@ pub fn mark_booting_for_test(world: &mut World, seat: GhostSeatId);
 | 2.1, 2.2, 2.3, 2.4 | `names::reference0`・`normalize_vk`・`references` |
 | 2.5, 2.6 | `Hold::count` と状態の移り方 |
 | 2.7, 2.8, 2.9 | `seat_scope`・`modifiers` |
-| 3.1, 3.2, 3.3 | `RaiseEvent` の今の動き（`steady.rs:811-823`・`events.rs:333`）。変えず、`OnKeyPress` の名前でテストを足す |
-| 3.4, 3.5 | `Waiting` のとき `CountOnly` |
+| 3.1, 3.2, 3.3 | `RaiseEvent` の今の動き（`steady.rs:808-839`・`events.rs:333`）。変えず、`OnKeyPress` の名前でテストを足す。`\![parallel]` で始まる台本を並べて再生する動きは、今の `steady_parallel_tests.rs` が確かめているので、テストを足さない |
+| 3.4, 3.5 | `Waiting` のとき `Ignore`。回数は `Send` のときだけ 1 増える |
 | 3.6 | 最初の押下は返事を待たずに送り、受信箱の順で処理される |
 | 4.1, 4.2 | `shortcut_of`（変えない）と `end_hold` |
 | 4.3, 4.4 | `on_key_down` の 1 の段の条件だけで外す・`is_os_close` |
@@ -406,16 +411,17 @@ pub fn mark_booting_for_test(world: &mut World, seat: GhostSeatId);
 
 実物の窓もキーボードも使わない。返事待ちは、受け取った `reply` を返すか持ったままにして作るので、時計と待ちが要らない。
 
-- **`names_tests.rs`**: 名前を持つ 114 個の仮想キーと名前の対を、正典から写した一覧と等値で比べる。28・29・91・92・226・229 は数になる。0〜255 のどれも、左右を区別する 6 つの名前を返さない。160〜165 は `shift`・`control`・`alt` になる。
+- **`names_tests.rs`**: 名前を持つ 114 個の仮想キーと名前の対を、正典から写した一覧と等値で比べる。28・29・91・92・93・226・229 は数になる。0〜255 のどれも、左右を区別する 6 つの名前を返さない。160〜165 は `shift`・`control`・`alt` になる。
 - **`run_tests.rs`**: 状態の移り方の表の、繰り返しの行を 1 行ずつ確かめる。`HoldKey` の 3 つの値が 1 つずつ違う場合と、`reply_state` の全部の写しも確かめる。
 - **`key_press_tests.rs`**（`on_ghost_key_down` を直接呼び、届いた `RaiseEvent` を見る）:
   - A・Alt+Enter・Ctrl だけの押下で、名前・GET・Reference の 5 要素がそろい、受け手は偽を返す（1.1, 1.3, 1.4, 2.x, 4.6）。
-  - 返事を持ったまま繰り返しを 2 回渡しても送らず、返した後の繰り返しの Reference2 が `4` になる（3.4, 3.5）。返事待ちの間の別のキーの最初の押下は、順に送られる（3.6）。
+  - 返事を持ったまま繰り返しを 2 回渡しても送らず、返した後の繰り返しの Reference2 が `2` になる（3.4, 3.5）。返事待ちの間の別のキーの最初の押下は、順に送られる（3.6）。
   - `NotSteady` を返した後の繰り返し・返信端を落とした後の繰り返しは送らず、次の最初の押下は送る（1.6, 5.6）。
   - 2 つの席の窓で、受けた席の受信端にだけ届く。押したまま移った先には届かない（1.5, 1.6）。バルーンの窓の Reference3（2.7）。
   - `break_key_run` の後の繰り返しは送らない。`engage` して離した後の Esc の繰り返しも送らない（1.6, 5.2）。
-  - 門が閉じている間・起動の途中・台本が順番待ちの隠れた席・セッションが無い間・Alt+F4 は送らない。送れない理由の記録が 1 行だけで、`vk` を持たない（4.4, 5.2, 5.3, 5.5）。
-  - 229 で Reference0 と 1 が `229`（5.4）。送れた記録は `DEBUG`（5.7）。
+  - 門が閉じている間・起動の途中・台本が順番待ちの隠れた席・セッションが無い間・Alt+F4・Shift+Alt+F4 は送らない。送れない理由の記録が 1 行だけで、`vk` を持たない（4.4, 5.2, 5.3, 5.5）。
+  - Ctrl+Alt+F4 は、Reference0 が `f4`、Reference4 が `ctrl,alt` で送る（4.4）。
+  - 229 で Reference0 と 1 が `229`（5.4）。1 続きが無いときに繰り返しの印が付いた 229 は送らない（1.6）。送れた記録は `DEBUG`（5.7）。
 - **`shortcut_tests.rs`**: 今のテストは `other_keys_are_not_consumed` のほか変えずに通る（7.3）。近道の繰り返しと、修飾キーを先に離した F12・F10 の繰り返しで、何も送らない（4.2）。先に F12 だけを押して送った後の近道でも同じ。
 - **wintf**: 借用中の最初の押下で `key_down_world_busy` が 1 行出て、番号が進む。繰り返しでは出ない。非活性化で番号が進み、活性化では進まない（借用中も同じ）。今の `keyboard_tests.rs` は変えない。
 - **areka-session**: `is_booting` が、門を結んだ直後は真、最初の台本か起動の終わりの後は偽、門の無い席では偽、起こし直した後は真になる。

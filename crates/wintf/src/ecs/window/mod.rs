@@ -1,6 +1,7 @@
 mod command;
 mod components;
 mod dpi;
+mod key_run;
 pub mod monitor;
 /// ほかの窓の事実の値と、読みと見張りを差し替えられる口。
 mod other_window;
@@ -37,6 +38,7 @@ pub(crate) mod zorder_pair_test_support;
 pub use command::*;
 pub use components::*;
 pub use dpi::*;
+pub use key_run::*;
 pub use other_window::*;
 pub use window_band::*;
 pub use window_beside::*;

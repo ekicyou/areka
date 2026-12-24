@@ -80,3 +80,9 @@ main `436b5074` で確かめた。
 - `areka-kanade` の `real.rs` に `announced_references` の再公開を足さない。`events_baseware.rs` が `areka_shiori_client` から直接引く。
 - 設計の「`areka_shiori_client` の名前を書いてよいのは `shiori/real.rs` だけ」と合わない。実装を始めるときの /kiro-validate-design で直す。
 - 出どころ: `crate-tangle-owners/design.md`「再公開を足す 5 本」。`crate-tangle-owners` が先に着地していれば、設計の文は向こうが直している。
+
+## 申し送り（`key-press-event` より・2026-12-24）
+
+- 許す名前の表 `ALLOWED_EVENT_IDS` は `crates/areka-kanade/src/schedule/events_allowed.rs` へ移った。`events.rs` から同じ名前で再公開しているので、呼ぶ側は変わらない。`capability` の 2 行（URL と名前）は、新しいファイルの表の末尾に足す。
+- `events.rs` は 810 行に減った。設計の「1,000 行で、上限に達している」と、行数を減らすために `baseware_version` を別のファイルへ移す決めは、前提が変わった。移すかどうかを、実装を始めるときの /kiro-validate-design で見直す。
+- 出どころ: `completed/key-press-event/design.md`「許す名前の表」。
