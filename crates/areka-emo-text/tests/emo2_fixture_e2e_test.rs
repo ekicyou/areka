@@ -64,7 +64,8 @@ const IMAGE_SIZE: (u32, u32) = (400, 224);
 /// 実 `descript.txt`（基層）＋`balloons0s.txt`（画像別上書き層）を 2 層マージした BalloonModel。
 /// 実機の balloon-parse と同一機構（`parse_str(descript, Some(image))`）——非退化領域が成立する。
 fn merged_balloon_model() -> BalloonModel {
-    merged_model(&emo2_balloon_root(), Some("balloons0s.txt"))
+    // 画素の期待は余白の無い字の面の座標（見本の字の現れ方には左右されない）。
+    merged_model(&emo2_balloon_root(), Some("balloons0s.txt")).with_text_reveal_raw(None)
 }
 
 /// 実 `menu.pasta` の `＊メインメニュー選択肢` 本文（純さくらスクリプト断片）。

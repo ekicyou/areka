@@ -115,7 +115,17 @@ if ($ChecksOnly) {
     Step 'perf loop selftest' { pwsh -NoProfile -File tools/perf/perf-loop.ps1 selftest }
     if ($License) {
         Step 'cargo deny check' { cargo deny check }
-        Step 'cargo about generate' { cargo about generate --workspace about.hbs -o THIRD-PARTY-NOTICES.md }
+        # cargo about は CRLF で書く。版管理の写しは LF で、areka.exe に埋め込むので、LF に直してから、違うときだけ置く
+        Step 'cargo about generate' {
+            $null = New-Item -ItemType Directory -Force target/test-all
+            cargo about generate --workspace about.hbs -o target/test-all/notices.md
+            if ($LASTEXITCODE -eq 0) {
+                $new = [IO.File]::ReadAllText("$PWD/target/test-all/notices.md").Replace("`r`n", "`n")
+                if ($new -cne [IO.File]::ReadAllText("$PWD/THIRD-PARTY-NOTICES.md")) {
+                    [IO.File]::WriteAllText("$PWD/THIRD-PARTY-NOTICES.md", $new)
+                }
+            }
+        }
     }
     $null = New-Item -ItemType Directory -Force (Split-Path $checksJson)
     $results | ConvertTo-Json | Set-Content -LiteralPath $checksJson -Encoding utf8
