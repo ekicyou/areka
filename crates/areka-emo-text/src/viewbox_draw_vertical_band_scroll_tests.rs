@@ -104,7 +104,7 @@ fn scroll_case(rig: &mut Rig, mode: WritingMode, k: f32) -> Vec<String> {
     let segments = annotate_lines(&lines, &spans);
     let hit_rows = derive_hit_rows(&lines, &segments, mode, &region, &bands);
     let base = ContentCanvas::from_layout(&lines, &region, mode);
-    let contract = ScaleContract::new(k, None);
+    let contract = ScaleContract::new(k);
     let style = ResolvedChoiceStyle::SquareFill {
         fill: (105, 25, 25),
         text: (255, 255, 255),

@@ -232,17 +232,10 @@ fn degenerate_wordwrappoint_y_zero_is_resolved_faithfully() {
 
 // ── DPI/スケール契約（画像座標空間と物理座標空間の 2 空間のみ） ──
 
-/// author_dpi 未指定（fixture 実態: dpi キー無し）は 96 へ既定化する（ukadoc 正典）。
-#[test]
-fn author_dpi_defaults_to_96() {
-    assert_eq!(ScaleContract::new(1.0, None).author_dpi, 96);
-    assert_eq!(ScaleContract::new(1.0, Some(144)).author_dpi, 144);
-}
-
 /// 現行契約 k=1.0（物理 1:1 表示）: 変換は恒等。
 #[test]
 fn scale_one_maps_identically() {
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     assert_eq!(contract.to_physical(ImagePx(36.0)), PhysicalPx(36.0));
     assert_eq!(contract.to_image(PhysicalPx(168.0)), ImagePx(168.0));
     assert_eq!(contract.physical_extent(ImagePx(320.0)), 320);
@@ -255,14 +248,14 @@ fn scale_one_maps_identically() {
 
 #[test]
 fn nonunit_scale_maps_between_image_and_physical() {
-    let contract = ScaleContract::new(1.25, None);
+    let contract = ScaleContract::new(1.25);
     assert_eq!(contract.to_physical(ImagePx(320.0)), PhysicalPx(400.0));
     assert_eq!(contract.to_image(PhysicalPx(400.0)), ImagePx(320.0));
     // 物理寸 = ceil(image 寸 × k)（validrect 幅 320 → 400・端数は切上げ）。
     assert_eq!(contract.physical_extent(ImagePx(320.0)), 400);
     assert_eq!(contract.physical_extent(ImagePx(321.0)), 402); // 401.25 → 402
 
-    let doubled = ScaleContract::new(2.0, None);
+    let doubled = ScaleContract::new(2.0);
     assert_eq!(doubled.to_physical(ImagePx(36.0)), PhysicalPx(72.0));
     assert_eq!(doubled.physical_extent(ImagePx(399.0)), 798);
 }
@@ -271,7 +264,7 @@ fn nonunit_scale_maps_between_image_and_physical() {
 #[test]
 fn image_physical_roundtrip_returns_original() {
     for k in [1.0f32, 1.25, 2.0] {
-        let contract = ScaleContract::new(k, None);
+        let contract = ScaleContract::new(k);
         for v in [0.0f32, 36.0, 168.0, 351.0] {
             let roundtrip = contract.to_image(contract.to_physical(ImagePx(v)));
             assert!(
@@ -287,7 +280,7 @@ fn image_physical_roundtrip_returns_original() {
 #[test]
 fn invalid_scale_falls_back_to_one_with_warn() {
     for bad in [0.0f32, -2.0, f32::NAN, f32::INFINITY] {
-        let (contract, warns) = count_warns(|| ScaleContract::new(bad, None));
+        let (contract, warns) = count_warns(|| ScaleContract::new(bad));
         assert_eq!(contract.scale, 1.0, "scale {bad} は 1.0 へ縮退する");
         assert_eq!(warns, 1, "scale {bad} はちょうど 1 回 warn を記録する");
     }

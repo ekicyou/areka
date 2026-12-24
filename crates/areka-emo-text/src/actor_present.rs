@@ -269,7 +269,7 @@ fn present_actor(
         return Ok(false);
     }
 
-    let contract = ScaleContract::new(binding.scale, None);
+    let contract = ScaleContract::new(binding.scale);
     // 場所の左上の窓の中の位置（image px）: 箱は置き場所の (X,Y)、普通のバルーンは (0,0)。
     let origin = runtime.box_origin(place);
 
@@ -645,7 +645,7 @@ fn present_markers(
     } else {
         &[]
     };
-    let contract = ScaleContract::new(binding.scale, None);
+    let contract = ScaleContract::new(binding.scale);
     let Some(render) = runtime.surfaces.get(place) else {
         return Ok(());
     };

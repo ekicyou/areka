@@ -566,7 +566,7 @@ impl Talk {
             font,
             styles: StyleTable::default(),
             writing,
-            contract: ScaleContract::new(k, None),
+            contract: ScaleContract::new(k),
             compose,
         }
     }

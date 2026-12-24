@@ -675,7 +675,7 @@ pub(super) fn default_and_decorated_strokes(stroke: fn(&mut TextLook)) -> [Vec<u
     let mode = WritingMode::HorizontalTb;
     let plain_font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let (plain, window) = build(&glyph_items("あい"), &region, mode, 10.0);
 
     let mut look = plain_font.looks.default.clone();

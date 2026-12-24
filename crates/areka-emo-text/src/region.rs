@@ -73,16 +73,14 @@ pub struct ScaleContract {
     /// バルーン surface と同一の合成スケール k（`TextSlotView.scale` 由来・窓の DPI から決まる
     /// ので 1.0 とは限らない）。
     pub scale: f32,
-    /// `descript_balloon.dpi`（省略時 96・参考情報として保持。k の算出は上流責務）。
-    pub author_dpi: u32,
 }
 
 impl ScaleContract {
-    /// 合成スケール k と `descript_balloon.dpi`（キー欠落は `None`→96 既定）から構築する。
+    /// 合成スケール k から構築する。
     ///
     /// 不正な k（0 以下・非有限）は `warn!`＋1.0（現行契約の物理 1:1）へ縮退する
     /// （log-first・panic 禁止）。
-    pub fn new(scale: f32, author_dpi: Option<u32>) -> Self {
+    pub fn new(scale: f32) -> Self {
         let scale = if scale.is_finite() && scale > 0.0 {
             scale
         } else {
@@ -92,10 +90,7 @@ impl ScaleContract {
             );
             1.0
         };
-        ScaleContract {
-            scale,
-            author_dpi: author_dpi.unwrap_or(96),
-        }
+        ScaleContract { scale }
     }
 
     /// 画像座標→物理座標（`物理 = 画像 × k`）。

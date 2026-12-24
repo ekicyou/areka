@@ -82,7 +82,7 @@ impl TextSlotBinding {
         surface_size: (u32, u32),
         image_size: (u32, u32),
     ) -> Self {
-        let contract = ScaleContract::new(scale, None);
+        let contract = ScaleContract::new(scale);
         TextSlotBinding {
             slot,
             window,

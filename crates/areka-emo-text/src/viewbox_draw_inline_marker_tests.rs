@@ -28,7 +28,7 @@ fn shoot(look: InlineMarkerLook) -> (Vec<u8>, u32, (u32, u32, u32, u32)) {
     let mut font = ResolvedFont::resolve(&model);
     font.inline_marker = look;
     let region = TextRegion::resolve(&model, image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let default = font.looks.default.clone();
     let mut styles = StyleTable::default();
     // 丸の色はその字の見た目の文字色（`\f[color]` を含む）＝既定と違う色の見た目を印の字へ。
@@ -132,7 +132,7 @@ fn uncreatable_marker_image_is_tried_once_per_image() {
     let model = geo_model(Some(20));
     let mut font = ResolvedFont::resolve(&model);
     let region = TextRegion::resolve(&model, image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let styles = StyleTable::default();
     let (canvas, window) = build(
         &glyph_items(&format!("{MARKER_GLYPH}あ")),

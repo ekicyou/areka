@@ -215,7 +215,7 @@ fn drawn_arrow_shows_in_the_container_and_hits_only_opaque_pixels() {
         height: 3,
         bgra,
     });
-    let scale = ScaleContract::new(1.0, None);
+    let scale = ScaleContract::new(1.0);
     markers
         .draw(
             &mut world,
@@ -280,7 +280,7 @@ fn image_whose_size_and_bytes_disagree_is_err_and_leaves_the_surface_unchanged()
     let (mut world, window, _slot) = com_world();
     let dc = record_dc(&world);
     let mut markers = attach(&mut world, window, 0, (40, 30), (0.0, 0.0));
-    let scale = ScaleContract::new(1.0, None);
+    let scale = ScaleContract::new(1.0);
     let good = [placed(MarkerKind::Up, (2, 5), &solid(4, 3, 255))];
     markers.draw(&mut world, &dc, &good, &scale).expect("描く");
     let nodes = markers.nodes().to_vec();
@@ -312,7 +312,7 @@ fn scale_one_and_a_half_places_and_sizes_the_arrows() {
     let dc = record_dc(&world);
     let mut markers = attach(&mut world, window, 0, (60, 40), (0.0, 0.0));
     let image = solid(4, 4, 255);
-    let scale = ScaleContract::new(1.5, None);
+    let scale = ScaleContract::new(1.5);
     markers
         .draw(
             &mut world,
@@ -395,7 +395,7 @@ fn press_on_the_marker_container_alpha_bubbles_to_the_owning_window() {
                 placed(MarkerKind::Up, (10, 10), &left),
                 placed(MarkerKind::Down, (70, 10), &solid(4, 4, 255)),
             ],
-            &ScaleContract::new(1.0, None),
+            &ScaleContract::new(1.0),
         )
         .expect("描く");
     render_frame(&mut world);
@@ -425,7 +425,7 @@ fn press_on_the_marker_container_alpha_bubbles_to_the_owning_window() {
 #[test]
 fn draw_rect_near_i32_max_matches_the_hit_rect() {
     let k = 1.0;
-    let scale = ScaleContract::new(k, None);
+    let scale = ScaleContract::new(k);
     // f32 の刻みは上限の近くで 128〜256 なので、右端が左端と別の値になる寸にする。
     let image = solid(300, 300, 255);
     let span = |at: i64, len: u32| {
@@ -453,7 +453,7 @@ fn over_limit_arrow_is_not_hit_even_where_it_overlaps_a_drawn_arrow() {
     let mut markers = attach(&mut world, window, 0, (40, 30), (0.0, 0.0));
     let big = solid(super::super::present::MAX_SURFACE_SIDE + 1, 4, 255);
     let small = solid(4, 4, 255);
-    let scale = ScaleContract::new(1.0, None);
+    let scale = ScaleContract::new(1.0);
     let shown = [
         placed(MarkerKind::Up, (0, 0), &big),
         placed(MarkerKind::Down, (2, 0), &small),
@@ -487,7 +487,7 @@ fn arrow_pictures_are_made_once_across_draws_and_rebuilt_surfaces() {
             placed(MarkerKind::Down, (x + 9, 12), &down),
         ]
     };
-    let scale = |k| ScaleContract::new(k, None);
+    let scale = |k| ScaleContract::new(k);
     let surface = |world: &mut World, pictures: &Rc<ArrowPictures>| {
         attach(world, window, 0, (40, 30), (0.0, 0.0)).with_pictures(Rc::clone(pictures))
     };
@@ -524,7 +524,7 @@ fn arrow_pictures_are_made_once_across_draws_and_rebuilt_surfaces() {
 fn a_changed_arrow_image_makes_exactly_one_picture() {
     let (mut world, window, _slot) = com_world();
     let dc = record_dc(&world);
-    let scale = ScaleContract::new(1.0, None);
+    let scale = ScaleContract::new(1.0);
     let mut markers = attach(&mut world, window, 0, (40, 30), (0.0, 0.0));
     let down = solid(4, 4, 255);
     let mut draw = |up: &Arc<MarkerImage>| {

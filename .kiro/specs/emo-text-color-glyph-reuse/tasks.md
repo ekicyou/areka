@@ -254,7 +254,7 @@
   - _Dispatch: standard — 台詞の流しと種類ごとの数えを組む_
   - _Requirements: 1.4, 1.6, 5.3, 5.4, 5.5, 5.6, 8.10, 9.2_
 
-- [ ] 7. 読まれない `author_dpi` を消す
+- [x] 7. 読まれない `author_dpi` を消す
   - 先に呼び手と読み手を数え直し、本番の読み手か emo-text の外の呼び手が在れば、止めて開発者に報告する
   - 拡大率だけから作る形にし、欄と引数を消す。欄を直に組むテストも直す。不正な値の警告と 1.0 への縮退は変えない
   - 消すテストは `author_dpi` の既定値の検査 1 つだけで、ほかの期待する値は変えずに `cargo test -p areka-emo-text` が緑。`ScaleContract` の `author_dpi` の欄・引数と、それを読む所・組む所が残っていない（emo-present の作者の DPI は対象外）
@@ -389,3 +389,4 @@
 - 6.7: 矢印の絵は、違う `arrow.filename` の面を交互に見せると 1 回の台詞に 1 枚作る。丸の印は 70 色で毎回 70 枚焼き、シェル内バルーンでは台詞ごとに焼き直す。どちらも前の手順より増えない。
 - 6.7: 壊し方と赤（`actor_repeat_talk_tests.rs` ほか）: 上限 32 → `a_repeated_talk_makes_no_pictures_after_the_first_time`、上限 128 → `a_long_row_of_exact_pictures_fits_in_the_pool`、矢印か字の絵を覚えない → `a_repeated_talk_*` と `a_talk_in_a_shell_box_reuses_the_pictures_of_the_discarded_painter`、門を閉じない → `an_unchanged_frame_with_pictures_in_store_leaves_by_the_gate`、描き手の無い場所を片付けない → `a_box_without_a_painter_is_cleared_with_its_device_and_its_actor`、同じ名前の箱を分けない → `boxes_of_the_same_name_of_two_actors_have_their_own_pictures`。1 枚だけ余計に作る壊し方は、主なテストの中で毎回確かめる。
 - 6.7: 8.2 では、控えの枚数が落ち着くまで温めてから記録を取る（控えが満ちる途中の絵が、台詞ごとに残る確保に見える）。
+- 7: 数え直しは、本番の読み手 0、emo-text の外の呼び手 0。`ScaleContract::new` の呼び出しは 34 ファイル・95 か所（消したテストの 2 か所を含む）で、`None` でない値を渡すのは消したテストだけだった。emo-text に残る `author_dpi` の語は、emo-present の作者の DPI を指す。

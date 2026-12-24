@@ -107,7 +107,7 @@ fn vertical_band_case(
     let em_left = metrics.vertical_em_box_left(em, mode);
     let segments = annotate_lines(&lines, &spans);
     let base = ContentCanvas::from_layout(&lines, &region, mode);
-    let contract = ScaleContract::new(k, None);
+    let contract = ScaleContract::new(k);
     let style = ResolvedChoiceStyle::SquareFill {
         fill: (105, 25, 25),
         text: (255, 255, 255),

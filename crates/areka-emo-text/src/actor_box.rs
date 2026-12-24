@@ -260,7 +260,7 @@ impl TextLayerRuntime {
                 );
                 continue;
             };
-            let contract = ScaleContract::new(binding.scale, None);
+            let contract = ScaleContract::new(binding.scale);
             let at = |v: i64| contract.to_physical(ImagePx(v as f32)).0;
             shown.entry(key.actor.clone()).or_default().push(ShownBox {
                 name: name.clone(),
@@ -439,7 +439,7 @@ impl TextLayerRuntime {
             .iter()
             .find(|p| p.name == *name)?;
         let size = self.box_layout.def(name)?.size;
-        let contract = ScaleContract::new(shell.scale, None);
+        let contract = ScaleContract::new(shell.scale);
         let physical = (
             contract.physical_extent(ImagePx(size.0 as f32)),
             contract.physical_extent(ImagePx(size.1 as f32)),

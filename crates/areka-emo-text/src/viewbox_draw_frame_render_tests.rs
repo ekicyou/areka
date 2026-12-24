@@ -32,7 +32,7 @@ fn initial_frame_renders_content() {
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
 
     let items = glyph_items("■■");
@@ -78,7 +78,7 @@ fn request_clear_draws_same_frame_glyphs_and_counts_one_clear() {
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     let render = |exec: &mut ViewboxExecutor,
                   rig: &mut Rig,
@@ -169,7 +169,7 @@ fn request_clear_forgets_brushes_and_advances_the_talk() {
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let red = TextLook {
         color: (255, 0, 0),
         ..font.looks.default.clone()
@@ -240,7 +240,7 @@ fn rows_are_recorded_again_when_a_font_name_resolves_to_another_face_after_a_cle
                 &window,
                 &font,
                 mode,
-                &ScaleContract::new(1.0, None),
+                &ScaleContract::new(1.0),
                 &mut surface,
                 rig.tree_world(),
                 &styles,
@@ -282,7 +282,7 @@ fn font_change_forgets_prev_and_redraws_full_domain() {
     let image = (120u32, 120u32);
     let mut surface = rig.attach(image, 1.0);
     let mode = WritingMode::HorizontalTb;
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
 
     let chars = ["あ", "い", "う"];
@@ -373,7 +373,7 @@ fn bold_or_italic_only_change_rebuilds_the_bound_format() {
     let mut surface = rig.attach(image, 1.0);
     let mode = WritingMode::HorizontalTb;
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     let (canvas, window) = build(&glyph_items("■■"), &region, mode, 10.0);
 
@@ -447,7 +447,7 @@ fn typing_frames_reuse_the_default_brush() {
     let model = geo_model(Some(28));
     let font = ResolvedFont::resolve(&model);
     let region = TextRegion::resolve(&model, image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     let mut frame = |exec: &mut ViewboxExecutor, rig: &mut Rig, text: &str| {
         let (canvas, window) = build(&glyph_items(text), &region, mode, font.height);
@@ -504,7 +504,7 @@ fn image_and_surface_seam_residents_draw_nothing_and_do_not_fail() {
     let mut surface = rig.attach(image, 1.0);
     let font = ResolvedFont::resolve(&geo_model(None));
     let mode = WritingMode::HorizontalTb;
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     let canvas = ContentCanvas {
         residents: vec![
