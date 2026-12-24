@@ -92,12 +92,13 @@
 - 文言の `&` はそのまま出る（下線にならない・実機の測り）。
 - 参照先: `.kiro/specs/completed/tasktray-icon/design.md` の `seat_icons`・`icon_image` の節。
 
-## 2026-12-24 棚卸61の再測定（main 00a33be94）
+## 2026-12-25 棚卸62の再測定（main 126e0f177）
 
-- 要件・設計・タスク（12）が `main` に在る。触るファイルと手順は `design.md`・`tasks.md` が正本。冒頭の「windows-reactor 待ち・着手しない」は終わった。先に要るものは無い。
-- 前提の変化（`popup-menu-redesign`）: 断る理由の字は、もう `icon_image.rs` の `From<IconUnusable> for UnusablePicture` に在る。タスク 2.3 の「席の写しの側から移す」は済んでいて、残るのは理由 2 つの腕を足すこと。この変換はメニューの一覧の絵も使う。
-- 同じく、`load_file` は `read_file` を呼ぶ形に分かれた。通知領域の読み方は変わっていないので、`probe_icon` は設計のとおり `load_file` を呼ぶ。
-- 設計の一覧に無い直し先: `crates/areka/src/tick_gate_config_producers_tests.rs` の `AREKA_PRODUCERS`（64 → 65）。`WakingSender` を使う本番ファイルは全部載せる決まりで、`tray_icon_cue.rs` が当たる。
-- 前提の変化（`parallel-visual-script`）: 受け口の列に、パラレルの流れのための `parallel_sinks` が増えた。このタグは流れで当てるタグの表に無いので、流れでは読み捨てられる。`doc/parallel-script.md` 4 章の表に 1 語を足す。受け口の数（17 → 18・13 → 14）は設計のまま。
-- `dist/README.txt` で直すのは「■ 通知領域のアイコン」の今ある行で、最後の文書のタスク（4.2）だけ。`README.md` の同じ説明も直す。`user-manual-book` の着地を待ってから書ける。
-- 同じウェーブに置かない相手: `tasktray-balloon`・`tasktray-minimize`・`shell-tooltip`・`master-folder-resolve`・`backlog-canon-store`。後ろに待つのは `tasktray-icon-animation`・`tasktray-minimize`。
+- 要件・設計・タスク（12）が `main` に在る。触るファイルと手順は `design.md`・`tasks.md` が正本。冒頭の「windows-reactor 待ち・着手しない」は終わった。先に要るものは無い。優先度の区分: A。
+- 前提の変化（`user-manual-book`）: 利用者向けの説明はマニュアルへ移り、`dist/README.txt` と `README.md` に、直す文（「重ねると areka/ゴーストの名前 と出る」）はもう無い。直すのは `book/src/usage.md` の 116 行目の表と、そのまわり。要件 9 の 1 とタスク 4.2 の「`README.md` と `dist/README.txt`」は、この章に読み替える。
+- 受け口の数（17 → 18・13 → 14）、`cue_sinks` の 2 → 3、`AREKA_PRODUCERS`（`crates/areka/src/tick_gate_config_producers_tests.rs`）の 64 → 65 は今も合う。最後の 1 つは設計の一覧に在る。
+- 断る理由の字は、もう `icon_image.rs` の `From<IconUnusable> for UnusablePicture` に在る。タスク 2.3 で残るのは、理由 2 つの腕を足すこと。この変換はメニューの一覧の絵も使う。
+- `probe_icon` は設計のとおり `load_file` を呼ぶ（中で `read_file` を呼ぶ形に分かれた）。`doc/parallel-script.md` 4 章の表に 1 語を足す（このタグは流れでは読み捨てられる）。
+- `msix-app-identity` とは `crates/areka-reactor/src/reactor_thread/mod.rs` と `crates/areka/src/reactor/mod.rs` が重なるので、並べない。`reactor-compact-text` とは重ならない。`raise-on-talk` とは `areka-runtime` の `lib.rs` が重なりうる。
+- `crate-tangle-*` との並び: `survey` とは重ならない。`owners`（`seat_cues.rs`・`icon_image.rs`・`consumer_ledger.rs` の `use`）・`interface`（`body_systems.rs`）・`tests-home`（`runtime_tests/`）・`src-folders`（runtime・session）とは並べない。鎖の後に始めるときは、`body_systems.rs` の口が残っているかを見直す。
+- 同じウェーブに置かない相手: ほかに `tasktray-balloon`・`tasktray-minimize`・`shell-tooltip`・`master-folder-resolve`・`backlog-canon-store`。後ろに待つのは `tasktray-icon-animation`・`tasktray-minimize`。

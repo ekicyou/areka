@@ -140,17 +140,6 @@ lint ごとに clippy の提案どおりの機械的な直しを当てる（`col
 
 - ツールチェーンが rustc 1.100.1（2026-11-25）に上がり、`cargo clippy -p areka --all-targets -- -D warnings` は上流の `areka-parsers/src/shell/decode.rs:245`（`collapsible_if`）で止まる。`-D warnings` を外すと、ほかに `areka-emo-text`・`areka-placement`・`areka-runtime`・`areka-session` と本体の試験に警告が出る。本体の `mcp/get_status_tests.rs`（43・109 行）と `mcp/mcp_tests.rs`（258・274・284・320 行）には `ok().expect()` の指摘が出る。着手のときに 1.100 の lint で数え直す。
 
-## 2026-12-03 棚卸㊼の再測定（main `75c968c7`）
-`cargo clippy` は走らせていない（共通の決まり）。上の記録と git の差分からの数え。ツールチェーンは rustc 1.100.1。
-- **前提の変化**: dola・`areka-shiori-*`・emo-compose のテスト・`areka-sakura/src/drive.rs` の分は各 audit が直した（上の記録）。`areka-parsers/src/shell/decode.rs` の `collapsible_if`（11-28・11-29 の申し送り）は ✅ `animated-image-import`（#530）が畳んだ＝`areka-parsers` で止まる件は消えた見込み。✅ `shiori4-api`（#534）が crate を `areka-shiori-*` へ改名し `areka-shiori-client/src/` を書き換えた（32 ファイル）。`shiori-abi` は今も在り、消すのは `shiori4-com-retire`（`shiori4-api` ではない）。✅ `compose-f16-precision` が wintf の描画と emo-present を大きく触った＝wintf の約 53 件・emo-present のテストの件は数え直し。
-- **触るファイル**: 残り＝`areka-emo-text`（`canvas.rs`・`choice.rs`・`draw_metrics.rs`・`draw_line_store.rs`・`viewbox.rs`・`viewbox_diff.rs`・`sink.rs` と多くのテスト）・`areka-emo-present` のテスト 4 本・`areka-placement`（本番 6・テスト 14）・`areka-runtime`（`frame/wiring.rs`・`lib.rs` ほか 9 ファイル）・`areka-session`（`boot_config.rs`・`ghost_session*.rs` ほか 16 件）・`areka-seriko`（`output.rs`・`state.rs` の `doc_nested_refdefs`）・`areka-kanade`・`areka` 本体（`mcp/get_status_tests.rs`・`mcp/mcp_tests.rs` ほか）・wintf（約 53 件）。新しいファイル・依存の追加・emo-text の席は無い。
-- **規模**: 丸ごと 1 本なら 14〜20（最初のタスクで 1.100 の lint で数え直す）。
-- **先に要るもの**: 働きの上では無し。v0.2.0 の未完了と重なる＝`multi-ghost-runtime`（`areka-session` の `boot_config.rs`・`ghost_session*.rs`・`areka-runtime/src/frame/wiring.rs`・placement の `spawn.rs`・`persist.rs`）・`seriko-trigger-lottery-gaps`（seriko）・`instant-to-interrupt-ticks`（wintf・`areka-runtime`・`areka-session`）・`windows-rs-migration`（全部）。wintf の分は v0.2.0 の改造の後に直す方が二度手間にならない。人や外の待ち・静かな机・長い走行は要らない。
-- **優先度の区分**: C のまま。
-- **要件定義のモデル**: Opus のまま。
-- **分割の案**: 切らない（v0.2.0 の後に丸ごと 1 本で取る）。棚卸㉝の段 1 は audit が済ませたので消えた。
-- **見つけた穴・古くなった記述**: 本文 Current State の dola・`areka-shiori-client`・`shiori-abi`・emo-compose の行は済み（`shiori-abi` は `shiori4-com-retire` が消す）。本文の「`areka` 約 19」は古い（実数は数倍の見込み）。議題（`tools/test-all.ps1` に clippy の段を足すか）は持ち越し。
-
 ## 申し送り（shiori4-com-retire より）
 
 - `crates/shiori-abi/` は消えた。Current State の `shiori-abi`: `ergonomic.rs` の行は対象が無い。
@@ -165,3 +154,15 @@ lint ごとに clippy の提案どおりの機械的な直しを当てる（`col
 
 - ✅ `idle-talk-growth` の実装の記録: `cargo clippy -p areka --all-targets -- -D warnings` が、触っていない束縛のクレート（`crash-report-kit`・`wintf-winmsg-executor`・`areka-shiori-host-ipc`）の既にある使われない定義（dead_code）で赤。
 - ✅ `reactor-foundation` の実装の記録: `cargo clippy -p areka -- -D warnings` が各クレートの `bindings.rs` と既にある試験で赤。`--no-deps` を付けないと `wintf-winmsg-executor` の使われない定数で落ちる。どちらもこの spec の範囲（ワークスペース全体を `-D warnings` で緑にする）で直す。
+
+## 2026-12-25 棚卸62の再測定（main 126e0f177）
+
+`cargo clippy` は走らせていない。数は字面で引いた見込み。
+- 前提の変化: 今の道具は rustc 1.101.0（2026-12-22）。上の記録は 1.99〜1.100 の物なので、最初のタスクで全部数え直す。`dola`・`areka-parsers`・`areka-shiori-*`・emo-compose・sakura も 1.101 で新しい指摘が出うる。
+- 触るファイル（整理の列の外）: wintf（12 月の数えで 64 件・`src/ecs/graphics/`・`src/ecs/window/`・`tests/`・`examples/`）・束縛の使われない定義（`wintf-winmsg-executor`・`crash-report-kit`・`areka-shiori-host-ipc`）・`areka-reactor`。
+- 触るファイル（整理の列の中）: emo-text（本番 7 本と、`viewbox_draw_*_tests.rs`・`tests/support/mod.rs` などのテスト）・placement（`follow/window_move.rs` 933 行・`follow/work_area.rs`・`spawn.rs`・`persist.rs`・`transition_diag.rs` とテスト）・runtime（`lib.rs`・`frame/wiring.rs`・`frame_test_support.rs` 964 行 ほか）・session（`app_exit.rs`・`boot_config.rs`・`log_history.rs` ほか）・seriko（`output.rs`・`state.rs`・`actor.rs`）・emo-present のテスト 3〜4 本・本体（`mcp/get_status_tests.rs`・`mcp/mcp_tests.rs` ほか）。`Cargo.toml`・`Cargo.lock` には触らない。
+- 時期: `crate-tangle-src-folders` の後に丸ごと 1 本で取る案を推す。まだ設計が無いので、後に回しても古くなる物が無い。先に直しても、整理の 4 本が書くコードに同じ指摘がまた出うる。
+- 分割の案: 早く始めたいときだけ、上の「列の外」（5〜8 タスク）と「列の中」（10〜14 タスク）の 2 本に切る。列の外は整理の列のファイルと重ならない見込み。
+- 規模: 丸ごとで 14〜20。先に要るもの: 働きの上では無し。優先度の区分: C。要件定義のモデル: Opus。
+- 議題（持ち越し）: `tools/test-all.ps1` に clippy の段を足すか。道具の版を固定していないので、版が上がるたびに赤になりうる。
+- 古くなった記述: 本文 Current State の dola・`areka-shiori-client`・`shiori-abi`・emo-compose の行と、`emo2_boot/`・`placement/` のパス。

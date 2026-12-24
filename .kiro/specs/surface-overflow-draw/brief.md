@@ -75,11 +75,14 @@ areka は、止まっている絵が収まる大きさ（外形）で窓と描�
 - `--scaling` を書いた element定義は、拡大縮小した後の大きさで外形に数える。
 - `reduce` の絵が画面の外へ出きると、下の絵を消さなくなる（静的な位置で置いたときと同じ）。論点: 余白を足して外側も描くようになったとき、どこまで出たら「描いていない」とするか。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+## 2026-12-25 棚卸62の再測定（main 126e0f177）
 
-- 前提の変化: Upstream の `window-snap`・`shell-balloon-scale-setting` はどちらも着地した。働きの上で待つものは無い。
-- 立つ大きさを読む所が増えた: 画面の矩形やほかのアプリの窓に座る計算（`crates/areka-placement/src/follow/{osuwari_seat, osuwari_geometry}.rs`・`crates/areka-runtime/src/frame/osuwari_follow.rs`）と、時間つきの窓の指令（同じフォルダの `timed_move.rs`）。どれも「立つ矩形」の側で読む。Desired Outcome の「余白が在っても無くても同じ」に、座る位置を足す。
-- 触るファイル: 上のほかは Current State のとおり。`mount.rs` は 373 行・`plan_extent.rs` は 264 行・`window_move.rs` は 933 行（足す分は別のファイルへ）。
-- 先に要るもの: 無し。ただし決めること 1 の「シェルの定義から動きの幅を見積もる」は `keyframe-definition` の型を読む。余白の値を外から受ける口だけをこの spec で作り、見積もりを `element-keyframe-motion` に置けば、2 本は同時に設計できる。どちらに置くかを要件の段で決める。
-- 規模: 18〜24 タスク。優先度の区分: A。要件定義のモデル: Opus。
-- 古くなった記述: Upstream の「どちらも着地してから始める」と、Current State の行の番号・「約 40」。
+- 要件・設計・タスク（27）が `main` に在る。触るファイルと手順は `design.md`・`tasks.md` が正本。先に要るものは無い。優先度の区分: A。
+- 触るクレート: `wintf`・`areka-emo-compose`・`areka-emo-present`・`areka-emo-text`（`actor_box.rs` の記録の文と、その文を引く `actor_box_sync_tests.rs`）・`areka-input`・`areka-session`・`areka`（`menu/win32.rs`）・`areka-runtime`（試験と例）・`tool-bindings` の一覧・`pilot`。`areka-placement` の本番と `Cargo.lock` は触らない。
+- 前提の変化（`balloon-offset-rescale-fix`）: 描くときの大きさを答える `EmoPresenter::drawn_extent`（`presenter/read.rs`）が増え、`areka-runtime` の `frame/dpi.rs`・`frame/display_scaling.rs` が読む。元の大きさ（`NativeExtent`）から計算するので、答えは余白の無い、立つ大きさのままにする。T9 の比べに、拡大率の違う画面へ移したときのバルーンの位置を足す。
+- 前提の変化（`emo-text-color-glyph-reuse`・着地待ち）: `actor_box.rs` の 3 行が変わるが、直す記録の文は同じ。
+- `crate-tangle-*` との並び: `survey` とは重ならない。`owners`（`actor_box.rs` の `use`・`areka-input`・`areka-runtime` の `lib.rs`）・`interface`（`areka-input` の `lib.rs`・session・runtime）・`tests-home`（runtime の試験）・`src-folders`（ほぼ全部）とは並べない。鎖の途中で始めるときは、道と置き場を引き直す。
+- `raise-on-talk`・`msix-app-identity`・`msix-package-build`・`reactor-compact-text` とは、触るソースファイルが重ならない。ただし `raise-on-talk` は `areka-runtime` の `frame.rs` を触る。同じウェーブに置くときは、新しい試験 2 本の `mod` の行を `lib.rs` に書く（設計に、どこへ書くかが無い）。`tasktray-ghost-icon` とは `areka-runtime` の `lib.rs` が重なりうる。
+- 座る位置も「余白が在っても無くても同じ」に含める（`crates/areka-placement/src/follow/{osuwari_seat, osuwari_geometry}.rs`・`crates/areka-runtime/src/frame/osuwari_follow.rs`・`timed_move.rs`）。
+- `window/command.rs` は 970 行のまま。設計どおり、先に試験を移して空ける。
+- 古くなった記述: Upstream の「どちらも着地してから始める」、Current State の行の番号・「約 40」、「18〜24 タスク」。

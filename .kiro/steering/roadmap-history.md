@@ -6962,3 +6962,104 @@ Opus
 ### 旧・focus.md の基準実数の行
 
 - 棚卸しの基準実数（2026-12-23 更新 72・棚卸60・`main` `4a5ba9dd` 基準・その前は 2026-12-20 更新 71＝棚卸59・`7cbe977fa`）: 完了 **471**（`completed/` 直下の実測エントリ数） / **spec.json 有りの active = 0** / **brief-only = 141**（`.kiro/specs/` 直下の実測。`roadmap.md` の spec 台帳の 141 本と一致）。open PR 0 本。M1 は 2026-09-11、M2 は 2026-10-02 に完成宣言済み（PR#210）。**公開済みは `v0.0.2`（10-06）・`v0.0.3`（10-18）・`v0.1.0`（11-04・PR#421）・`v0.2.0`（12-09）・`v0.2.1`（12-10）・`v0.3.0`（12-12）**。**着手の大枠は「版の段」**（今の版は v0.4.0＝最低限のアニメーション・windows-reactor を前提にする・残り 3 本＝PC で実装し、着地したら `/release 0.4.0`）。**1 ウェーブは最大 6 本。今の版の先頭を先に取り、開発者が解くまで 1 席を windows-reactor の列〔版の行に入れずいつも割り込み〕に充て（メモリリークの調べは、在るなら原則として `/release` の直前のウェーブに 1 本だけ）、残りの席には今の版の着地とリリースを遅らせない spec を、次の版 → その次の版 → … → 版に縛らない列 → 「いつか」の順に割り込みとして入れ、1 ウェーブをなるべく 6 本にする**（2026-12-07 開発者・2026-12-09 改め・判定の正本は `/kiro-next` のスキルの「Version gate」）。**同じ版の中の並びは 4 区分＝A 開発者が起票を頼んだもの ＞ B バグ ＞ C ukadoc の拾い残し・バグでない持ち越し ＞ D 夢・据え置き・保留**（2026-10-07 開発者指示・並べ方の手順の正本は `/kiro-next` のスキル）。**棚卸60のウェーブ「仕様1」＝62 本は、クラウドで要件・設計・タスク分解までを進め、文書だけを `main` へ入れる**（2026-12-23 開発者の指示・6 本の上限を当てはめない・続きの仕様2〜仕様6 は 46 本・正本は「ウェーブ編成」）。
+
+## 2026-12-25 棚卸62退避（`roadmap.md` から逐語で移した・main `126e0f177`）
+
+### 旧・版の段の行（公開した v0.4.0）
+
+| 版 | 目標 | spec（並びは依存の順） |
+|---|---|---|
+| **v0.4.0** | 最低限のアニメーション（dola の整備の後）。この版から windows-reactor（WinUI3）を前提にする（2026-12-09 開発者「0.4.0からはもうwindows-reactor前提で考えている」）＝reactor の spec は版の行に入れず、「windows-reactor」の列から割り込みで取る | ✅ `element-animation-easing`（12-11 着地・dola の側だけ＝dola の口 4 つ〔始める・印で終える・止める・値を読む〕と CSS の形 3 つと名前の 5 語・台本の `--easing` は `window-timed-directives` へ移した）・✅ `shell-balloon-scale-setting`（12-17 着地・ゴーストごとの表示倍率を DPI の倍率に掛ける・入口の設定画面は `reactor-settings-window`）・✅ `seriko-interval-combinations`（12-12 着地・`bind+always`・`bind+runonce+random,数値` など `+` でつなぐ interval を、一番上のサーフェスでも部品でも着せ替えに合わせて動かす・動かさない組み合わせは `warn!`）・✅ `shell-hover-animation`（12-19 着地・当たり判定に乗っている間だけ動くアニメをシェルの書き方だけで書く・トークの最中も止まらない）・✅ `resident-ghost-rotation`（12-13 着地・メニューの「交代モード」＝起きているゴーストのうち 1 体だけが窓を出し、ほかは窓を隠して動かしたまま、届いた順に表示を替えて話させる・話し終えて 15 秒で次へ・`areka_session::ghost_swap`）・✅ `parallel-visual-script`（12-24 着地・さくらスクリプトの冒頭に特定のタグがあるとき、再生中の台本を止めずに、見た目と音だけの台本をトークと同時にパラレルの流れで再生する）・✅ `window-timed-directives`（12-20 着地・台本「席替え」が使う＝`\![move]` の時間・`\![moveasync]`・`\![set,scaling]`・`\![set,alpha]` を時間つきで動かす・台本の `--easing` も持つ・`element-animation-easing` の後）・✅ `scope-currentmonitor-property`（12-18 着地・`currentmonitor` の `rect`・`work`・`primary`・`bpp` を出す）・✅ `seriko-animation-options`（`animation*.option` の `exclusive`・`background`・`shared-index` を ukadoc の定めどおりに働かせる・今は読み手が捨てて「働かせていない」警告だけ・区分 C）・✅ `mouse-hover-event`（カーソルを止めても `OnMouseHover` を送らない・`shell-hover-animation` とホバーの判定を分け合う）・✅ `other-ghost-talk`（12-18 着地・ゴースト同士の掛け合い＝`\![set,otherghosttalk]` と `OnOtherGhostTalk`・`\![raiseother]`・`\![notifyother]`・`resident-ghost-rotation` と同じウェーブに置かない）・✅ `text-reveal-dance`（12-13 着地・字が現れるときだけ跳ねる `hop`・揺れる `swing`。バルーンの `text_reveal` と台本の `\![text,reveal,…]` に書け、フェードと組める）・✅ `window-snap`（12-19 着地・正典のお座り `\![set,alignmenttodesktop,osuwari,…]` のうち画面の矩形に座る分）→ ✅ `window-snap-other-windows`（12-23 着地・ほかのアプリの窓に座る・ぶら下がる・陰から覗く）・✅ `taskbar-thumbnail`（12-18 着地・タスクバーのボタンに重ねたときの縮小図にメインキャラの絵を出し、題名をゴースト名にする）・✅ `idle-talk-growth-followup`（12-11 着地・待機のメモリの続き）・✅ `balloon-switch-missing-face`（12-13 着地・バルーンを切り替えて頼んだ面が無くても、頼んだ面 → 前の面 → 面 0 の順で在る面の絵を出し、絵・面の定義・プロパティを揃える。無い面の `\b[ID]` は出ている面を変えず、`\b[-1]` は毎回隠す）・✅ `end-task-helper-tree`（12-20 着地・タスクマネージャーの「タスクの終了」で閉じたとき、SHIORI の手伝いのプロセスが先に終わっても無言の閉鎖として終え、きれいな終わりが決まった時点で起動中の印を消す）・✅ `balloon-append-tags`（12-23 着地・`\C` は前のトークの字を残して書き足す・`\*` は選択肢の待ち時間を止める・ぱすたの起動と着せ替えで出る要らない警告を減らす）・✅ `popup-menu-redesign`（12-23 着地・右クリックメニューの行を詰め、項目を見出しでまとめ、アイコンを付ける）＝**0 本**（✅ の 20 本は着地済みで数えない） |
+
+### 旧・次のリリースへの申し送り（v0.4.0 で済んだ物）
+
+- **`v0.3.0` の後**・窓際のぱすたさんの同梱（2026-12-20）: 配布 zip の `ghost/` に、emo2 に続く 2 体目のゴーストとして窓際のぱすたさんが入る（既定のゴーストは emo2 のまま・`tools/package.ps1` の `BUNDLE_PASTA` が `$true`）。見どころに載せる材料。**発表は 2026-12-25 なので、その日より前にタグを打たない**。先に出すなら、別の PR で `BUNDLE_PASTA` を `$false` に戻し、`dist/README.txt` の 1 行を外す。
+- **`v0.3.0` の後**・winget: winget で入れられるようになった（`winget install Areka.Areka.Portable`・起動は新しく開いたターミナルで `areka`）。見どころに載せる材料。
+- **`v0.3.0` の後**・`popup-menu-redesign`: 右クリックメニューの行を詰め、項目を見出しでまとめ、アイコンを付けた。見どころに載せる材料。
+- **`v0.3.0` の後**・`window-snap`・`window-snap-other-windows`: `\![set,alignmenttodesktop,osuwari,…]` で、画面の縁とほかのアプリの窓に座る・ぶら下がる・陰から覗く。見どころに載せる材料。
+- **`v0.3.0` の後**・`parallel-visual-script`: `\![parallel]` で、話している最中に台詞を止めずに表情や窓を動かせる（areka 独自・作者向けの説明は `doc/parallel-script.md`）。見どころに載せる材料。
+- **`v0.3.0` の後**・`balloon-append-tags`: `\C` は前の台詞を消さずに書き足し、`\*` は選択肢の待ち時間を止める。これまでは警告を残して読み捨てていた。
+- **`v0.3.0` の後**・`digit-element-surface-first`: 作者に見える変化＝数字だけの element の欄は、同じ番号のサーフェスと同じ名前の画像の両方が在ると、サーフェスを先に見る（これまでは画像）。SSP とは違う絵になる。必ず見どころに載せる。
+- **`v0.3.0` の後**・`element-transform-draw`: element の `--scaling` と `--alpha` を描く。
+- **`v0.3.0` の後**・`freeshell-install`: どのゴーストからも使えるフリーシェルを、最上位の `shell/` へ入れて着せ替え・更新できる（書式は `doc/freeshell.md`）。
+- **`v0.3.0` の後**・`readme-viewer`: `readme.md` を Markdown として説明書の窓で読める。`.nar` のインストールで、`NUL .png` のような装置の名前を含む書庫を断るようになった。
+- **`v0.3.0` の後**・`log-file-retention`: 記憶の置き場の `logs` フォルダに、記録を 1 日 1 ファイルで残す。残す日数は既定で 7 日（設定の窓か `areka.log.keepdays` で変える）。
+- **`v0.3.0` の後**・crates.io の `dola`: 壊れる変更＝公開の構造体 `PendingChoice` に `scope` の欄が増えた。足したもの＝キーフレームの再生の口（`start_keyframe` ほか）。
+- **`v0.3.0` の後**・crates.io の `wintf`: 壊れる変更＝公開の構造体 `VisualGroup`・`GroupLayer` に欄が増えた。
+- **`v0.3.0` の後**・`user-manual-book`: 利用者向けのマニュアルを `https://ekicyou.github.io/areka/` で公開し、zip の `README.txt` を短くした。見どころに載せる材料。
+- **`v0.3.0` の後**・winget の確かめ: 次の版が winget に載った後に、`.kiro/specs/completed/user-manual-book/winget-check.md` の手順で、マニュアルに載せていない winget の動きを開発者が確かめる。分かった動きは `book/src/install.md` へ足す。リリースは待たせない。
+
+### 旧・ウェーブ表の行（C46）と開始コマンド
+
+| Wave | ユニット（並べた順） | 開始コマンド | 編成根拠（触るファイルと、同じウェーブの間の約束） |
+|---|---|---|---|
+| **C46**（6 本・v0.4.1 1 本＋windows-reactor 1 本＋割り込み 4 本・Fable 0・Opus 6） | ① `emo-text-color-glyph-reuse`（v0.4.1・A・29・メモリの増えを直す件 1 を持つ） ② `reactor-compact-settings`（windows-reactor・A・10〜14・設定の窓の作り直し） ③ `user-manual-book`（v0.4.5・A・12〜16） ④ `key-press-event`（v0.5.0・A・11） ⑤ `dissolve-dots-fixed-to-target`（版に縛らない・B・9） ⑥ `balloon-offset-rescale-fix`（版に縛らない・B・22） | ② と ③ は `/kiro-start <名>`。ほかの 4 本はタスク分解まで `main` に在るので `/kiro-validate-design <名>` | 触るソースファイルの重なりは 0。① `crates/areka-emo-text/src`・`crates/tool-bindings/src/areka-emo-text*.txt` だけ（`Cargo.lock` と `crates/wintf` に触らない・emo-text の新しいファイルの席を使う）。② `crates/areka-reactor/src/reactor_thread/`（`app.rs`・`mod.rs`・`menu_row.rs`・`window/settings.rs`・新しい `metrics.rs` と `window/rows.rs`）・`bindings.rs`・`crates/tool-bindings/src/areka-reactor.txt`・`crates/areka/src/settings/`・`doc/settings-map.md`。③ `book/`・公開のワークフロー・`dist/README.txt`・`README.md`・`dist/winget/`・`crates/areka-session` の `alert.rs` とその試験・`/release` の手順書・`.gitignore`（設定の窓の写しは ② の着地の後に撮る）。④ `crates/areka` のキーの受け口・`crates/areka-input` の `hold.rs`・wintf の窓の受け口・kanade の `schedule/`（新しい `events_allowed.rs`）・session の `ghost_swap/mod.rs`。⑤ wintf の `draw/emit*.rs` と、`areka-emo-present` の `tests/offscreen.rs` の宣言の 1 行。⑥ `crates/areka-placement/src`・`crates/areka-runtime/src/frame/`・`areka-emo-present` の `presenter/read.rs`。`/release 0.4.0` が待つのは ① だけ＝ほかの 5 本はタグの後に着地してよい |
+
+**C46 の開始コマンド**（`/kiro-next` の報告と同じ形・俯瞰の HTML がこの塊をコピーのボタンつきで出す・`/kiro-wave` はこの塊と spec 台帳の Fable の列を読む）:
+
+```
+Wave C46 6本（v0.4.0 0本＋割り込み 6本）
+【割り込み（後の版 v0.4.1・v0.4.0 の着地を遅らせない）】
+Opus
+/kiro-validate-design emo-text-color-glyph-reuse
+
+【windows-reactor（割り込み・v0.4.0 の着地を遅らせない）】
+Opus
+/kiro-start reactor-compact-settings
+
+【割り込み（後の版 v0.4.5・v0.4.0 の着地を遅らせない）】
+Opus
+/kiro-start user-manual-book
+
+【割り込み（後の版 v0.5.0・v0.4.0 の着地を遅らせない）】
+Opus
+/kiro-validate-design key-press-event
+
+【割り込み（版に縛らない・v0.4.0 の着地を遅らせない）】
+Opus
+/kiro-validate-design dissolve-dots-fixed-to-target
+/kiro-validate-design balloon-offset-rescale-fix
+```
+
+### 旧・その先のウェーブ（C47・C48 の分）
+
+見込みなので、次の棚卸で確かめ直す。v0.4.0 の spec は 0 本なので、実装のウェーブの見込みは C47 まで（次の版はタグの後）。ただし、その次の C48 には `raise-on-talk` の席を取ってある＝次の棚卸は、この 1 本を先頭に置いて残りの席を組む。仕様2〜仕様6 は文書だけのウェーブで、C46・C47 と並べてよい。仕様2 の入る条件は全部そろっている。
+
+| ウェーブ | spec | 入る条件 | 要件定義 |
+|---|---|---|---|
+| C47 | `/release 0.4.0` | 2026-12-25 以後（C46 の残りの着地は待たない。それまでに着地した分は v0.4.0 に入る） | — |
+| **C48**（次の実装のウェーブ） | **`raise-on-talk`**（席は確定・`/kiro-start raise-on-talk`） | なし。残りの席は次の棚卸で組む | Opus |
+
+```
+Wave C47（見込み）リリース（v0.4.0 の spec は 0 本）
+【本来の次の版 v0.4.0】
+/release 0.4.0
+```
+
+### 旧・直接修正候補
+
+> **2026-12-24 棚卸61で直したもの**: `dist/README.txt` の 4 行（シェルの一覧・置き場の `shell`・フリーシェルに同梱のバルーン・シェルの記憶の場所）・`README.md` の同梱ゴーストと旗艦の文・`structure.md` のクレートの数（26）・brief 3 本と設計 3 本の、着地で古くなった行・この台帳に残っていた着地済みの 2 行。
+> **渡したもの**: 仕様1 の 70 本が「次の棚卸へ渡すこと」に残した 87 件を、51 本の brief の「申し送り」の節へ書いた。
+>
+> それより前は history「2026-12-24 棚卸61退避」の旧「直接修正候補」から辿る。
+
+（途中で切れていた候補の行の末尾）
+
+直し方は 2 通りあ> **2026-12-19 棚卸58で直したもの**: この文書の版の段の v0.4.0 の行の数（C43 の着地で ✅ が増えたのに「9 本」のままだった → 7 本・俯瞰の頁が数の食い違いを知らせた）。コードの直しは無い（6 本の完了時の棚卸が、その場で直すものを直していた）。
+
+### 旧・棚卸61の裁定
+
+## 棚卸61の裁定（2026-12-24・main `7328d01f7`）
+
+> 仕様1 の 62 本と、その討議で切り出した 8 本の、要件・設計・タスク分解が `main` に入った。前の棚卸から着地した実装は `flele`・`popup-menu-redesign`・`parallel-visual-script` の 3 本。
+
+1. **測り直した範囲**: 15 本＝v0.4.0 の残り 1 本・windows-reactor の席の候補 3 本・v0.4.5 の 3 本・v0.5.0 の 5 本・版に縛らない列の 3 本。`balloon-offset-rescale-fix` は、設計のファイルの一覧で重なりだけを確かめた。前提の変わった 8 本の brief に再測定の節を書いた。
+2. **分割・まとめ**: なし。`composite-shell`（38）など 30 タスクを超える 8 本は、討議を終えた後のタスクの数なので、切り直さない。
+3. **登記**: 10 本（「棚卸61の分割と起票」の節）。
+4. **ウェーブ C46**（6 本・Opus 6）: `emo-text-color-glyph-reuse` は v0.4.1 に置き、v0.4.0 の残りは 0 本。C47 の `/release 0.4.0` は C46 の残りの着地を待たない。windows-reactor の席は、着地した設定の窓の作り直し `reactor-compact-settings`（後ろに 6 本ほどが待つ）に充てる。
+5. **取らなかった先頭**: `keyframe-definition`（`Cargo.lock` の席を `/release` が使う・タグの後の 1 番手）・`surface-overflow-draw`（`emo-text-color-glyph-reuse` と `actor_box.rs`）・`tasktray-ghost-icon`（`reactor-compact-settings` と `reactor_thread/mod.rs`・windows-reactor の席の次の 1 番手）・`shell-tooltip`（`areka-reactor` を分け合う・2 枚のモニタが要る）・`tasktray-balloon`（`key-press-event`）・`composite-shell`（`dissolve-dots-fixed-to-target` と `offscreen.rs`・始めに開発者の許可が要る）・`ghost-material-metadata`（`key-press-event` と `main.rs`、`user-manual-book` と `alert.rs`）・`backlog-canon-store`（`Cargo.lock`・`consumer_ledger.rs`）・`master-folder-resolve`（触る範囲が広い）・`minute-hour-events`（`key-press-event` と `events.rs`）・`range-choice-tag`（`emo-text-color-glyph-reuse` と `actor.rs`）・`msix-*`（タグの後）。
+6. **Fable/Opus**: C46 に Fable は無い。要件定義が残るのは `reactor-compact-settings`（並べ方は決まっている）と `user-manual-book` で、どちらも前例の無い境界を引かないので Opus。
+7. **いちばん不確かなもの**: `emo-text-color-glyph-reuse` のタスク 8.2（ヒープの記録）。減りが示せなければ開発者の裁定を待つ。`/release 0.4.0` の日は動かない。
+8. **見つけた穴**: COMMUNICATE を受ける持ち主が決まっていない（`sstp-receive` の要件で決める）。
+9. **開発者の決め**: ⑴ 推奨バルーン（`recommended.balloon`）もネットワーク更新の対象に入れる ⑵ 着せ替えのメニューは作り、オーナードローは予約のまま（生きている決まり 6） ⑶ 素材の登記簿は作らない ⑷ `fake_mcp_test` のまれな赤は `areka-test-parallel-flakes` の件 3 で直す ⑸ `temp-path-exceptions-to-target` は取り下げ ⑹ 文字の入力の部品は `inputbox-user-input` が作る ⑺ `elevated-drop-filter` は手当てをせずに閉じる ⑻ `tick-gate-adoption` は閉じ、測る側の直しは覚え書きに置く。
+10. **WinUI3 の画面のレイアウト**: 開発者が承認した案の正本は `.kiro/specs/completed/reactor-compact-settings/layout.md`（見本の絵は同じフォルダの `layout-mock.html`）。今ある窓は `reactor-compact-settings` と `reactor-compact-text` が直し、これから作る窓は各 spec の brief がこの文書を指す。

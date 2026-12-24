@@ -67,3 +67,12 @@ identity の判定を `areka-user-data` か `areka-session` の低い層に 1 �
 - windows-reactor と外部クレートはフォークも `[patch]` もしない。
 - 1 つの exe で zip 版と MSIX 版の両方を動かす（ビルドを分けない）。
 - 管理者権限の要る手元の操作（自己署名の証明書を入れる）は開発者の手。実機の確かめは `msix-package-build` の手元のスクリプトが使えるまでは、ローカルで `Add-AppxPackage -Register` で包まずに identity を持たせる形（loose file の登録）でもよい。
+
+## 2026-12-25 棚卸62の再測定（main 126e0f177）
+
+- 前提の変化: 始める条件のタグ `v0.4.0` は公開済み。設計（`90ee4190f`）の後に変わったファイルのうち、この spec が触るのは `crates/areka/src/main.rs`・`crates/areka-session/src/boot_config.rs`・`crates/areka-reactor/src/{api,reactor_thread/mod}.rs`・`dist/README.txt`。コードの変わりは小さく、設計の口はそのまま使える。
+- 設計とずれた所（`/kiro-validate-design` で直す）: 設計の UserGuide の表が名指す `dist/README.txt` の節のうち、「記録のファイル（ログ）」「--install と initial_install.nar」「Claude Desktop からつなぐ」は無くなった。要件 8.6 のとおりマニュアルへ書く: `book/src/usage-folders.md`（置き場と記憶）・`trouble.md`（記録のファイル）・`options.md`（`initial_install.nar`）・`claude-desktop.md`（中継と控え）・`install.md`（外した後に残る物）。`dist/README.txt` に残すのは「記憶の置き場」と「原因を調べるとき」の行。
+- 触るファイル: 設計の File Structure Plan のとおり。`Cargo.lock` は `areka-user-data` の依存に 1 行足すだけで、新しいクレートは増えない。`tool-bindings` の `main.rs` を触る。
+- 並べられる相手: `msix-package-build`・`raise-on-talk` とはソースの重なり 0。`crate-tangle-survey` ともソースは重ならないが、2 本とも `Cargo.lock` を動かす＝「依存を足す spec は 1 ウェーブに 1 本」の席に当たるので、並べるかは棚卸で決める。`crate-tangle-owners`・`-interface`・`-tests-home`・`-src-folders` と `audit-app-leftovers`（`ghost_switch.rs`・`ghost_switch_boot.rs`）とは並べない。
+- 規模: 20 タスク（そのまま）。先に要るもの: なし。優先度の区分: A。
+- 止まる所: 1.3 は開発者の PC で測り、結果しだいで止まる。早めに回す。

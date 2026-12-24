@@ -69,3 +69,12 @@ main `1c55c5bf` で確かめた。構成の調べの全体は構成図（https:/
 1. 複数のクレートにまたがる結合のテストの置き場の決まり（まとめる最も上のクレートか、`tests/` の結合テストか）。
 2. runtime の中の `placement_tests/` を placement へ移すか、runtime のテストとして名前を改めるか。
 3. テストの数を移す前と後で突き合わせる方法（`cargo test -- --list` の数え直しなど）。
+
+## 2026-12-25 棚卸62の再測定（main 126e0f177）
+
+- 前提の変化: 移す木は起票のときより大きい。本体の `runtime_tests/` 77 ファイル・22,050 行、`session_tests/` 31・8,686 行、`placement_tests/` 6・1,491 行、runtime の `placement_tests/` 20・10,814 行。
+- 触るファイル: 上の 4 つの木と、移す先の `areka-runtime`・`areka-session`・`areka-placement`（`areka-input` もありうる）の `src/`・`mod` の宣言・テストの支え・`test-support` を持つ `Cargo.toml`・`Cargo.lock`（テストの依存が変わる分）・`crate-survey` の `limits.toml`・`structure.md`。
+- 合わせて直す所: `crates/log-capture-kit/tests/` の例外表と、本体のテストがソースを読む道（`include_str!`）が、移すファイルを名指す。`crate-tangle-src-folders` の `research.md` の 4 章に一覧がある。
+- 規模: 12〜20 タスクのまま（行は増えたが、木の数は同じ）。30 を超えそうなら要件の段で諮る。
+- 先に要るもの: `crate-tangle-interface` の着地（状態の型が下へ降りないと、テストを下へ移せない）。要件は先に書けるが、移すテストの一覧と設計は着地の後に書く。
+- 優先度の区分: A。要件定義のモデル: Opus。
