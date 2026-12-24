@@ -380,19 +380,17 @@ fn script_balloon_dragged(world: &World, windows: &GhostWindows, scope: usize) -
         .is_some_and(|b| balloon_dragged(world, b))
 }
 
-/// 台本の値を持たせ、バルーンを据え直す。据え直したら真（値だけを替えたら偽）。
-///
-/// 標準の位置の材料（`StandardSizes`）は書かない。
-pub(crate) fn place_script_balloon(
+/// 命令の値を、そのスコープの台本の値へ入れる（バルーンは据え直さない）。
+pub(crate) fn put_script_value(
     world: &mut World,
     seat: GhostSeatId,
-    windows: &GhostWindows,
     scope: usize,
     char_window: Entity,
     command: Command,
     landed: bool,
-) -> bool {
+) {
     let name = command.name();
+    let user_moved = world.entity(char_window).contains::<BalloonUserMoved>();
     let mut value = world
         .get::<ScriptBalloonPlacement>(char_window)
         .cloned()
@@ -401,16 +399,6 @@ pub(crate) fn place_script_balloon(
             offset: None,
             align: None,
         });
-    let user_moved = world.entity(char_window).contains::<BalloonUserMoved>();
-    let prev_standard = user_moved
-        .then(|| seat_state::<DefaultPlacementBasis>(world, seat))
-        .flatten()
-        .and_then(|basis| {
-            resolve_standard_scopes(world, windows, &basis.source, &basis.balloon)
-                .into_iter()
-                .find(|s| s.placement.scope == scope)
-        })
-        .map(|s| s.placement.balloon_offset);
     match command {
         Command::Offset(offset) => {
             value.offset = Some(offset);
@@ -461,6 +449,32 @@ pub(crate) fn place_script_balloon(
         }
     }
     world.entity_mut(char_window).insert(value);
+}
+
+/// 台本の値を持たせ、バルーンを据え直す。据え直したら真（値だけを替えたら偽）。
+///
+/// 標準の位置の材料（`StandardSizes`）は書かない。
+pub(crate) fn place_script_balloon(
+    world: &mut World,
+    seat: GhostSeatId,
+    windows: &GhostWindows,
+    scope: usize,
+    char_window: Entity,
+    command: Command,
+    landed: bool,
+) -> bool {
+    let name = command.name();
+    let user_moved = world.entity(char_window).contains::<BalloonUserMoved>();
+    let prev_standard = user_moved
+        .then(|| seat_state::<DefaultPlacementBasis>(world, seat))
+        .flatten()
+        .and_then(|basis| {
+            resolve_standard_scopes(world, windows, &basis.source, &basis.balloon)
+                .into_iter()
+                .find(|s| s.placement.scope == scope)
+        })
+        .map(|s| s.placement.balloon_offset);
+    put_script_value(world, seat, scope, char_window, command, landed);
 
     if script_balloon_dragged(world, windows, scope) {
         info!(
@@ -499,16 +513,23 @@ pub(crate) fn place_script_balloon(
     if !reseat_keeping_sizes(world, solved, prev_standard) {
         return deferred("not_resolved");
     }
-    if landed {
-        world
-            .entity_mut(char_window)
-            .remove::<ScriptBalloonUnsettled>();
-    } else {
-        world
-            .entity_mut(char_window)
-            .insert(ScriptBalloonUnsettled { provisional });
-    }
+    note_landing(world, char_window, landed, provisional);
     true
+}
+
+/// 命令を着地の前に受けたなら、仮の標準 `provisional` を控えた印を付け、着地の後なら印を外す。
+pub(crate) fn note_landing(
+    world: &mut World,
+    char_window: Entity,
+    landed: bool,
+    provisional: PointPx,
+) {
+    let mut entity = world.entity_mut(char_window);
+    if landed {
+        entity.remove::<ScriptBalloonUnsettled>();
+    } else {
+        entity.insert(ScriptBalloonUnsettled { provisional });
+    }
 }
 
 fn solve_script_scope(

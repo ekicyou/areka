@@ -15,6 +15,7 @@ use super::super::script_balloon::{ScriptShare, is_script_placed, script_share};
 use super::super::script_balloon_rescale::{forget_shift_origin, note_released_standard};
 use super::super::seat::{GhostSeatId, seat_ghost_name};
 use super::super::spawn::GhostWindowMarker;
+use super::super::waiting_balloon_ops::apply_waiting_values;
 use super::drag_follow::known_position;
 use super::{
     Anchor, Anchored, BALLOON_LIMIT_CLAMP_TAG, BALLOON_LIMIT_RELEASE_CONTEXT,
@@ -111,6 +112,12 @@ fn reestablish_balloon_follow(world: &mut World, balloon: Entity, balloon_pos: P
         })
         .collect();
 
+    if !targets.is_empty()
+        && let Some(seat) = world.get::<GhostWindowMarker>(balloon).map(|m| m.seat)
+        && let Some(scope) = world.get::<BalloonWindowMarker>(balloon).map(|m| m.scope)
+    {
+        apply_waiting_values(world, seat, scope);
+    }
     for (char_window, new_offset) in targets {
         super::super::face_windowposition::mark_user_moved(world, char_window);
         forget_shift_origin(world, char_window);
@@ -190,6 +197,8 @@ fn reestablish_balloon_follow(world: &mut World, balloon: Entity, balloon_pos: P
 /// 本ハンドラの処理順は**固定**である:
 ///
 /// 1. 解放位置の取得（`WindowPos.position`＝wndproc の最終確定位置）
+///    1′. 拡大率の処理を待つ間に預けた操作の、位置に関わらない値だけを当てる（[`apply_waiting_values`]）。
+///    2 の台本の分は、この値で測る
 /// 2. 生 offset（`balloon_pos − char_pos`）の導出と永続 write-through
 ///    2′. 同じ最終確定位置から追従の基準を出し直し（[`reestablish_balloon_follow`]）、
 ///    置いた側と着地の前の仮の標準を控え直す（[`note_released_standard`]）
@@ -285,6 +294,9 @@ pub(crate) fn on_balloon_drag_end(
             };
 
             let seat = world.get::<GhostWindowMarker>(entity).map(|m| m.seat);
+            if let Some(seat) = seat {
+                apply_waiting_values(world, seat, scope);
+            }
             let share = match seat {
                 Some(seat) if is_script_placed(world, char_window) => {
                     script_share(world, seat, scope)

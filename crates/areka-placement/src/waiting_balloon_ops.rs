@@ -8,23 +8,25 @@ use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
 use areka_sylphya::PersistKey;
 use bevy_ecs::prelude::{Component, Entity};
 use bevy_ecs::world::World;
-use tracing::info;
+use tracing::{info, warn};
 use wintf::ecs::SizeI;
 
-use super::balloon_settled::BalloonSettled;
-use super::face_windowposition::place_by_face;
+use super::balloon_lock::balloon_dragged;
+use super::balloon_settled::{BalloonSettled, record_settled};
+use super::face_windowposition::{BalloonUserMoved, mark_user_moved, place_by_face};
 use super::layout_basis::{
     Face, face_without_hold, landed_face, layout_size, scope_waits, solve_with_balloon_size,
 };
-use super::reseed::place_waited_shell_balloon;
+use super::reseed::{place_waited_shell_balloon, resolve_standard_scopes};
 use super::reset_balloon_pos::{BalloonResetTrigger, reset_waited_balloon};
 use super::reset_pos::DefaultPlacementBasis;
 use super::script_balloon::{
-    Command, is_script_placed, place_script_balloon, reanchor_keeping_sizes,
+    Command, is_script_placed, note_landing, place_script_balloon, put_script_value,
+    reanchor_keeping_sizes,
 };
 use super::seat::{GhostSeatId, seat_ghost_name};
 use super::seat_windows::{put_seat_state, seat_state, seat_state_mut, seat_windows};
-use super::spawn::GhostWindows;
+use super::spawn::{BalloonLimit, GhostWindows};
 
 /// 預けた操作の列（キャラクターの窓に付き、届いた順に並ぶ。空の列は付けない）。
 #[derive(Component, Debug, Default)]
@@ -273,6 +275,9 @@ pub(crate) fn forget_basis_before_swap(world: &mut World, char_window: Entity) {
 ///
 /// 拡大率の相の最後に毎回呼ぶ。関門を通って待ちが終われば同じフレームで、待っていた窓が外されて
 /// 終われば次の相で当たる。
+///
+/// 利用者が動かしている最中のバルーンは、待ちが残っていても値だけを当てる（[`apply_waiting_values`]）。
+/// 掴んだまま動かさない間はドラッグの知らせが来ないので、列を残すと、待ちの終わりに手から離れる。
 pub fn apply_waiting_ops(world: &mut World, seat: GhostSeatId) {
     let Some(windows) = seat_windows(world, seat).cloned() else {
         return;
@@ -284,6 +289,13 @@ pub fn apply_waiting_ops(world: &mut World, seat: GhostSeatId) {
         if !has_waiting_ops(world, char_window)
             && world.get::<BasisBeforeSwap>(char_window).is_none()
         {
+            continue;
+        }
+        if windows
+            .balloon_window(scope)
+            .is_some_and(|b| balloon_dragged(world, b))
+        {
+            apply_waiting_values(world, seat, scope);
             continue;
         }
         let makes_side_auto =
@@ -299,6 +311,120 @@ pub fn apply_waiting_ops(world: &mut World, seat: GhostSeatId) {
     }
 }
 
+/// 利用者がバルーンをドラッグしているので、列の操作から位置に関わらない分だけを当てて空にし、材料の写しも外す。
+///
+/// 残すのは、台本の値・面の値・画面の内に保つ指定・着地の前の印と、バルーンを置いた側である。側は、
+/// 操作ごとに届いたときの材料で決める（後から替わった材料で決めると、待たなかったときと違う側になる）。
+///
+/// 追従の基準と記憶を書く前に呼ぶ。記憶から引く台本の分も、離した後のずらしも、待ちの後に効く値で測る。
+pub(crate) fn apply_waiting_values(world: &mut World, seat: GhostSeatId, scope: usize) {
+    let Some(char_window) = seat_windows(world, seat).and_then(|w| w.char_window(scope)) else {
+        return;
+    };
+    forget_basis_before_swap(world, char_window);
+    let Some(WaitingBalloonOps { ops, kept_face }) =
+        world.entity_mut(char_window).take::<WaitingBalloonOps>()
+    else {
+        return;
+    };
+    let latest = latest_basis(world, seat, scope, kept_face);
+    for Waiting { op, basis, .. } in ops {
+        let name = op.name();
+        if let (Some(basis), Some(_)) = (basis, &latest) {
+            put_seat_state(world, seat, basis);
+        }
+        keep_value(world, seat, scope, char_window, op);
+        info!(
+            event = "balloon_op_value_kept",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            scope,
+            op = name,
+            "利用者がバルーンをドラッグしているので、預けた操作は位置に関わらない値だけを当てた"
+        );
+    }
+    if let Some(latest) = latest {
+        put_seat_state(world, seat, latest);
+    }
+    mark_user_moved(world, char_window);
+}
+
+/// 預けた操作 1 つの、位置に関わらない分を席の今の材料で当てる。
+fn keep_value(
+    world: &mut World,
+    seat: GhostSeatId,
+    scope: usize,
+    char_window: Entity,
+    op: WaitingBalloonOp,
+) {
+    let mut script_landed = None;
+    let mut restores = None;
+    match op {
+        WaitingBalloonOp::Script { command, landed } => {
+            put_script_value(world, seat, scope, char_window, command, landed);
+            script_landed = Some(landed);
+        }
+        // 動かした印が無ければ、標準を解くときに左右の側も決め直す。
+        WaitingBalloonOp::Reset { .. } => {
+            world.entity_mut(char_window).remove::<BalloonUserMoved>();
+        }
+        WaitingBalloonOp::Face { .. } => {}
+        WaitingBalloonOp::Shell { restored, .. } => restores = Some(!restored.is_empty()),
+    }
+    let standard = seat_windows(world, seat)
+        .zip(seat_state::<DefaultPlacementBasis>(world, seat))
+        .and_then(|(windows, basis)| {
+            resolve_standard_scopes(world, windows, &basis.source, &basis.balloon)
+                .into_iter()
+                .find(|s| s.running.input.scope == scope)
+        });
+    match standard {
+        Some(standard) => {
+            record_settled(world, char_window, standard.settled);
+            world
+                .entity_mut(standard.running.balloon_window)
+                .insert(BalloonLimit(standard.placement.balloon_limit));
+            if let Some(landed) = script_landed {
+                note_landing(
+                    world,
+                    char_window,
+                    landed,
+                    standard.placement.balloon_offset,
+                );
+            }
+        }
+        None => warn!(
+            event = "balloon_op_side_unnoted",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            scope,
+            reason = "not_resolved",
+            "標準を解けないので、預けた操作の側と画面の内に保つ指定を当てない"
+        ),
+    }
+    match restores {
+        Some(true) => mark_user_moved(world, char_window),
+        Some(false) => {
+            world.entity_mut(char_window).remove::<BalloonUserMoved>();
+        }
+        None => {}
+    }
+}
+
+/// 席の今の材料に、預けた面の値 `kept_face` を入れたもの。
+fn latest_basis(
+    world: &World,
+    seat: GhostSeatId,
+    scope: usize,
+    kept_face: Option<(WindowPosition, WindowPositionRaw)>,
+) -> Option<DefaultPlacementBasis> {
+    let mut latest = seat_state::<DefaultPlacementBasis>(world, seat).cloned()?;
+    if let Some(wp) = kept_face {
+        latest.balloon.windowpositions.insert(scope, wp);
+    }
+    Some(latest)
+}
+
 /// 列を、待ちの後に同じ順で届いたときと同じ席の状態を 1 つずつ作りながら当てる。
 ///
 /// 席の材料は操作ごとの控えに替え、終わったら今の材料へ戻す。操作が届いたときの面の大きさは、今の
@@ -312,15 +438,9 @@ fn replay(
     scope: usize,
     char_window: Entity,
     before: Option<BasisBeforeSwap>,
-    WaitingBalloonOps {
-        ops,
-        kept_face: kept,
-    }: WaitingBalloonOps,
+    WaitingBalloonOps { ops, kept_face }: WaitingBalloonOps,
 ) {
-    let mut latest = seat_state::<DefaultPlacementBasis>(world, seat).cloned();
-    if let (Some(latest), Some(wp)) = (&mut latest, kept) {
-        latest.balloon.windowpositions.insert(scope, wp);
-    }
+    let latest = latest_basis(world, seat, scope, kept_face);
     let balloon = windows.balloon_window(scope);
     let delivered = balloon.and_then(|b| Some((layout_size(world, b)?, landed_face(world, b)?)));
     let size_of = |face: Option<Face>| {

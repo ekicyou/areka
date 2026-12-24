@@ -184,7 +184,13 @@ impl Seat {
     fn shell(&mut self, extra: &[(&str, &str)], saved: Option<(i32, i32)>) {
         let source = new_shell(extra);
         let basis = self.world.first_seat_state::<DefaultPlacementBasis>();
-        let balloon = basis.unwrap().balloon.clone();
+        let mut balloon = basis.unwrap().balloon.clone();
+        // 本番の呼び手は、今出している面の値を渡す。
+        for scope in [0, 1] {
+            if let Some(wp) = super::waiting_face(&self.world, self.char_window(scope)) {
+                balloon.windowpositions.insert(scope, wp.clone());
+            }
+        }
         let mut restored = Vec::new();
         for scope in [0, 1] {
             let Some((x, y)) = saved else { continue };
@@ -194,10 +200,12 @@ impl Seat {
         }
         let windows = self.windows.clone();
         apply_shell_descript(&mut self.world, &windows, &source, &balloon, &restored);
-        self.world
+        let mut basis = self
+            .world
             .first_seat_state_mut::<DefaultPlacementBasis>()
-            .unwrap()
-            .source = source;
+            .unwrap();
+        basis.source = source;
+        basis.balloon = balloon;
     }
 
     fn anchor(&self, scope: usize) -> Anchor {
@@ -478,6 +486,7 @@ fn a_reset_that_decides_the_side_again_waits_for_the_whole_seat() {
                 let b = s.balloon_window(1);
                 s.world.entity_mut(b).insert(WindowDragging);
                 s.align(1, ScriptAlign::None);
+                s.world.entity_mut(b).remove::<WindowDragging>();
             },
         ),
     ];
@@ -911,3 +920,6 @@ fn a_face_after_a_kept_shell_switch_writes_the_standard_sizes_as_if_it_were_plac
 
 #[path = "waiting_balloon_ops_sequence_tests.rs"]
 mod sequence;
+
+#[path = "waiting_balloon_ops_drag_tests.rs"]
+mod drag;

@@ -73,6 +73,150 @@ fn a_scale_change_during_a_drag_leaves_the_balloon_where_the_user_holds_it() {
     }
 }
 
+type Op = (&'static str, fn(&mut RescaleSeat));
+
+/// 待ちの間に届く操作と、その後に位置を初期化したときに 150% で居る所。
+const KEPT_OPS: [(Op, (i32, i32)); 6] = [
+    (("右", |s| s.align(Right, true)), (600, 0)),
+    (("ずらし", |s| s.set_offset((8, -6))), (-438, -9)),
+    (("center", |s| s.align(Center, true)), (75, -300)),
+    (("初期化", |s| s.reset()), (-450, 0)),
+    (
+        ("右のシェル", |s| {
+            s.switch_shell(&[("sakura.balloon.alignment", "right")], Some((-290, 7)));
+        }),
+        (600, 0),
+    ),
+    (
+        ("バルーン", |s| s.switch_balloon(192, Some("center"))),
+        (75, -300),
+    ),
+];
+
+/// 2 つの窓が 150% へ移る途中で待つ形。
+const DRAG_WAITS: [Op; 3] = [
+    ("拡大率だけ", |s| s.set_dpi(&[Char, Balloon], 144)),
+    ("バルーンが札", |s| {
+        s.set_dpi(&[Char, Balloon], 144);
+        s.run_frame(&[Char, Balloon], &[Balloon]);
+    }),
+    ("両方が札", |s| {
+        s.set_dpi(&[Char, Balloon], 144);
+        s.run_frame(&[Char, Balloon], &[Char, Balloon]);
+    }),
+];
+
+#[test]
+fn a_balloon_dragged_after_a_kept_operation_stays_where_it_was_released() {
+    const RELEASED: (i32, i32) = (-290, 0);
+    for by in PLACED_BY {
+        for (wait, begin) in DRAG_WAITS {
+            for ((name, op), _) in KEPT_OPS {
+                let case = format!("{by:?} {wait} {name}");
+                let run = |steps: [fn(&mut RescaleSeat); 2]| {
+                    let mut s = RescaleSeat::new(Left, by);
+                    for step in steps {
+                        step(&mut s);
+                    }
+                    s.grab(true);
+                    let at = s.shown_offset();
+                    s.drag((RELEASED.0 - at.0, RELEASED.1 - at.1));
+                    s.release();
+                    assert_eq!(s.offset(), RELEASED, "{case}: 離した位置");
+                    s.run_frame(&[Char, Balloon], &[]);
+                    s.land();
+                    assert_eq!(s.offset(), s.shown_offset(), "{case}: 窓の位置");
+                    s.offset()
+                };
+                let during = run([begin, op]);
+                assert_eq!(during, run([op, begin]), "{case}: 待つ前の操作と同じ");
+                if wait != "バルーンが札" {
+                    assert_eq!(during, (-435, 0), "{case}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_kept_operation_leaves_its_value_after_a_release_without_moving() {
+    for by in PLACED_BY {
+        for (wait, begin) in DRAG_WAITS {
+            for ((name, op), standard) in KEPT_OPS {
+                let case = format!("{by:?} {wait} {name}");
+                let mut s = RescaleSeat::new(Left, by);
+                begin(&mut s);
+                op(&mut s);
+                s.grab(true);
+                s.release();
+
+                s.run_frame(&[Char, Balloon], &[]);
+                s.land();
+                assert_eq!(s.offset(), s.shown_offset(), "{case}: 窓の位置");
+                if wait != "バルーンが札" {
+                    assert_eq!(s.offset(), (-450, 0), "{case}: 離した位置");
+                }
+
+                s.reset();
+                let standard = standard_after(by, name, standard);
+                assert_eq!(s.offset(), standard, "{case}: 効いている値");
+            }
+        }
+    }
+}
+
+/// 操作 `name` の後に、150% で位置を初期化したバルーンが居る所。シェルと面の向きは、台本の向きに隠れる。
+fn standard_after(by: PlacedBy, name: &str, standard: (i32, i32)) -> (i32, i32) {
+    if by == PlacedBy::Script && matches!(name, "右のシェル" | "バルーン") {
+        (-450, 0)
+    } else {
+        standard
+    }
+}
+
+#[test]
+fn a_wait_that_ends_while_the_balloon_is_held_still_leaves_it_in_the_hand() {
+    let double = |(x, y): (i32, i32)| (x * 2, y * 2);
+    let mut jumped = Vec::new();
+    for by in PLACED_BY {
+        for (wait, begin) in DRAG_WAITS {
+            for ((name, op), standard) in KEPT_OPS {
+                let case = format!("{by:?} {wait} {name}");
+                let mut s = RescaleSeat::new(Left, by);
+                begin(&mut s);
+                op(&mut s);
+                s.grab(true);
+                let at = balloon_at(&s);
+
+                s.run_frame(&[Char, Balloon], &[]);
+                s.land();
+                if balloon_at(&s) != at {
+                    jumped.push(format!("{case}: {at:?} -> {:?}", balloon_at(&s)));
+                    continue;
+                }
+
+                s.release();
+                assert_eq!(balloon_at(&s), at, "{case}: 離した位置");
+                let released = s.offset();
+                assert_eq!(released, s.shown_offset(), "{case}: 追従の値");
+
+                s.move_both(288, Char, Split::SameFrame);
+                assert_eq!(s.offset(), double(released), "{case}: 離した後の比");
+
+                s.reset();
+                let standard = double(standard_after(by, name, standard));
+                assert_eq!(s.offset(), standard, "{case}: 効いている値");
+            }
+        }
+    }
+    assert!(
+        jumped.is_empty(),
+        "{} 件\n{}",
+        jumped.len(),
+        jumped.join("\n")
+    );
+}
+
 /// バルーンの窓が、どれかの画面の作業領域に収まっているか。
 fn is_inside_a_work_area(s: &RescaleSeat) -> bool {
     let (x, y) = balloon_at(s);
