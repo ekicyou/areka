@@ -292,7 +292,7 @@ pub struct WaitingBalloonOps(Vec<WaitingBalloonOp>);
 
 enum WaitingBalloonOp {
     Script { command: Command, landed: bool },
-    Reset(BalloonResetTrigger),
+    Reset { trigger: BalloonResetTrigger, side_auto: bool },
     Face((WindowPosition, WindowPositionRaw)),
     Shell { restored: Arc<[(PersistKey, String)]> },
 }

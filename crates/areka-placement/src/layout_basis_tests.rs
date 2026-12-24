@@ -8,14 +8,10 @@ use crate::dpi_sync::DpiSyncHold;
 use crate::follow::BalloonFollow;
 use crate::reseed::test_support::{BALLOON, CHAR0, booted_world, new_shell};
 use crate::reseed::{
-    BalloonPlacementInputs, Layer, SideRule, SizeSource, StandardScope, resolve_scopes,
-    resolve_standard_scopes,
+    BalloonPlacementInputs, Layer, SideRule, SizeSource, StandardScope, reinstall_balloon,
+    resolve_scopes, resolve_standard_scopes,
 };
-use crate::reset_balloon_pos::{BalloonResetTrigger, reset_balloon_positions};
-use crate::reset_pos::DefaultPlacementBasis;
 use crate::resolver::{PointPx, SizePx};
-use crate::seat::GhostSeatId;
-use crate::seat_windows::SeatStateForTest as _;
 use crate::spawn::GhostWindows;
 
 fn no_balloon() -> BalloonPlacementInputs {
@@ -112,17 +108,9 @@ fn standard_uses_the_settled_dpi_until_the_next_note() {
 #[test]
 fn installed_follow_base_carries_the_settled_dpi() {
     let (mut world, windows) = dpi_ahead_of_layout();
-    world.put_first_seat_state(DefaultPlacementBasis {
-        source: new_shell(&[]),
-        balloon: no_balloon(),
-        shiori_kv: Default::default(),
-    });
+    let [s0, _] = standard(&world, &windows);
 
-    assert!(reset_balloon_positions(
-        &mut world,
-        GhostSeatId::FIRST,
-        BalloonResetTrigger::Script
-    ));
+    reinstall_balloon(&mut world, &s0.running, &s0.placement, s0.settled);
 
     let base = world
         .get::<BalloonFollow>(windows.char_window(0).unwrap())

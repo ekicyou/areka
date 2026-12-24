@@ -261,10 +261,15 @@ impl RescaleSeat {
 
     /// 位置の初期化で、バルーンを今の標準の位置へ戻す。
     pub(in crate::frame) fn reset(&mut self) {
+        self.reset_by(BalloonResetTrigger::Script);
+    }
+
+    /// 入口 `trigger` から選んだ位置の初期化。
+    pub(in crate::frame) fn reset_by(&mut self, trigger: BalloonResetTrigger) {
         assert!(reset_balloon_positions(
             &mut self.harness.world,
             SEAT,
-            BalloonResetTrigger::Script
+            trigger
         ));
     }
 

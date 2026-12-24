@@ -9,6 +9,7 @@ use tracing::info;
 
 use super::balloon_settled::BalloonSettled;
 use super::layout_basis::scope_waits;
+use super::reset_balloon_pos::{BalloonResetTrigger, reset_waited_balloon};
 use super::script_balloon::{Command, place_script_balloon};
 use super::seat::{GhostSeatId, seat_ghost_name};
 use super::seat_windows::seat_windows;
@@ -20,20 +21,30 @@ pub struct WaitingBalloonOps(Vec<WaitingBalloonOp>);
 
 #[derive(Debug)]
 pub(crate) enum WaitingBalloonOp {
-    Script { command: Command, landed: bool },
+    Script {
+        command: Command,
+        landed: bool,
+    },
+    /// `side_auto` は、決め直す側が自動で決まるか（据えたときの控えは、ドラッグ中の命令で古くなりうる）。
+    Reset {
+        trigger: BalloonResetTrigger,
+        side_auto: bool,
+    },
 }
 
 impl WaitingBalloonOp {
     fn name(&self) -> &'static str {
         match self {
             Self::Script { command, .. } => command.name(),
+            Self::Reset { .. } => "balloon_pos_reset",
         }
     }
 
-    /// バルーンの左右を自動にする操作か。
+    /// バルーンの左右を自動で決める操作か。
     fn makes_side_auto(&self) -> bool {
         match self {
             Self::Script { command, .. } => command.makes_side_auto(),
+            Self::Reset { side_auto, .. } => *side_auto,
         }
     }
 }
@@ -43,7 +54,7 @@ pub(crate) fn has_waiting_ops(world: &World, char_window: Entity) -> bool {
     world.get::<WaitingBalloonOps>(char_window).is_some()
 }
 
-/// そのスコープの操作が、拡大率の処理を待つ窓を待つか。`makes_side_auto` は、左右を自動にする操作か。
+/// そのスコープの操作が、拡大率の処理を待つ窓を待つか。`makes_side_auto` は、左右を自動で決める操作か。
 ///
 /// 左右が自動のバルーンの側は、ほかのスコープの幅で替わるので、席の全部の待ちが終わるまで待つ。
 pub(crate) fn op_waits(
@@ -126,6 +137,9 @@ pub fn apply_waiting_ops(world: &mut World, seat: GhostSeatId) {
                         command,
                         landed,
                     );
+                }
+                WaitingBalloonOp::Reset { trigger, .. } => {
+                    reset_waited_balloon(world, seat, &windows, scope, trigger);
                 }
             }
             info!(

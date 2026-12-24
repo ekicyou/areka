@@ -8,10 +8,12 @@ use wintf::ecs::drag::WindowDragging;
 
 use super::{WaitingBalloonOps, apply_waiting_ops};
 use crate::display_scaling::StandardSizes;
+use crate::face_windowposition::{BalloonUserMoved, mark_user_moved};
 use crate::follow::BalloonFollow;
 use crate::layout_basis::note_settled_dpi;
 use crate::reseed::BalloonPlacementInputs;
 use crate::reseed::test_support::{booted_world, new_shell};
+use crate::reset_balloon_pos::{BalloonResetTrigger, reset_balloon_positions};
 use crate::reset_pos::DefaultPlacementBasis;
 use crate::script_balloon::{
     OffsetAxis, ScriptAlign, ScriptBalloonPlacement, ScriptOffset, apply_script_balloon_align,
@@ -100,6 +102,22 @@ impl Seat {
             offset,
             true
         ));
+    }
+
+    fn reset(&mut self) -> bool {
+        reset_balloon_positions(&mut self.world, SEAT, BalloonResetTrigger::Menu)
+    }
+
+    /// 利用者がバルーンを動かした印を付ける（位置の初期化が当たると外れる）。
+    fn mark_moved(&mut self, scope: usize) {
+        let c = self.char_window(scope);
+        mark_user_moved(&mut self.world, c);
+    }
+
+    fn is_moved(&self, scope: usize) -> bool {
+        self.world
+            .get::<BalloonUserMoved>(self.char_window(scope))
+            .is_some()
     }
 
     /// 効いている台本の値。
@@ -279,4 +297,138 @@ fn a_command_while_dragged_does_not_overtake_the_ones_kept_before() {
 
     assert_eq!(s.value(0).0, Some(abs(7, 8)));
     assert_eq!(s.follow(0), before, "ドラッグ中は置き直さない");
+}
+
+fn applied_ops(events: &[log_capture_kit::CapturedEvent]) -> Vec<String> {
+    events_with(events, "balloon_op_applied")
+        .iter()
+        .map(|e| e.field_str("op").unwrap().to_string())
+        .collect()
+}
+
+#[test]
+fn a_reset_is_kept_only_for_the_waiting_scope() {
+    let mut s = Seat::new();
+    s.mark_moved(0);
+    s.mark_moved(1);
+    s.wait(0);
+
+    let (reset, events) = capture(|| s.reset());
+    assert!(reset);
+    assert_eq!((s.queued(0), s.queued(1)), (1, 0));
+    assert_eq!((s.is_moved(0), s.is_moved(1)), (true, false));
+    let deferred = events_with(&events, "balloon_op_deferred");
+    assert_eq!(deferred.len(), 1);
+    assert_eq!(deferred[0].level, tracing::Level::INFO);
+    assert_eq!(deferred[0].field("scope"), Some("0"));
+    let done = events_with(&events, "balloon_pos_reset");
+    assert_eq!(done.len(), 1);
+    assert_eq!(done[0].field("scope"), Some("1"));
+
+    s.settle(0);
+    let ((), events) = capture(|| apply_waiting_ops(&mut s.world, SEAT));
+    assert_eq!(s.queued(0), 0);
+    assert!(!s.is_moved(0));
+    assert_eq!(applied_ops(&events), ["balloon_pos_reset"]);
+    let done = events_with(&events, "balloon_pos_reset");
+    assert_eq!(done.len(), 1);
+    assert_eq!(done[0].field_str("trigger"), Some("menu"));
+}
+
+#[test]
+fn a_reset_of_only_waiting_scopes_answers_that_it_worked() {
+    let mut s = Seat::new();
+    s.wait(0);
+    s.wait(1);
+    assert!(s.reset());
+    assert_eq!((s.queued(0), s.queued(1)), (1, 1));
+}
+
+#[test]
+fn a_reset_without_the_materials_is_not_kept() {
+    let mut s = Seat::new();
+    s.wait(0);
+    s.world.take_first_seat_state::<DefaultPlacementBasis>();
+    let (reset, events) = capture(|| s.reset());
+    assert!(!reset);
+    assert_eq!(s.queued(0), 0);
+    let skipped = events_with(&events, "balloon_pos_reset_skipped");
+    assert_eq!(skipped.len(), 1);
+    assert_eq!(skipped[0].field_str("reason"), Some("no_default_basis"));
+}
+
+#[test]
+fn a_reset_and_a_command_are_applied_in_the_order_they_came() {
+    type Step = fn(&mut Seat);
+    let command: Step = |s| s.offset(0, abs(5, 6));
+    let reset: Step = |s| assert!(s.reset());
+    for (steps, want) in [
+        ([command, reset], ["set,balloonoffset", "balloon_pos_reset"]),
+        ([reset, command], ["balloon_pos_reset", "set,balloonoffset"]),
+    ] {
+        let mut s = Seat::new();
+        s.mark_moved(0);
+        s.wait(0);
+        steps[0](&mut s);
+        // 待ちが終わっても、先の操作が当たるまでは追い越さない。
+        s.settle(0);
+        steps[1](&mut s);
+        assert_eq!(s.queued(0), 2, "{want:?}");
+        assert!(s.is_moved(0), "{want:?}");
+        assert_eq!(s.value(0).0, None, "{want:?}");
+
+        let ((), events) = capture(|| apply_waiting_ops(&mut s.world, SEAT));
+        assert_eq!(applied_ops(&events), want);
+        assert!(!s.is_moved(0), "{want:?}");
+        assert_eq!(s.value(0).0, Some(abs(5, 6)), "{want:?}");
+    }
+}
+
+#[test]
+fn a_reset_that_decides_the_side_again_waits_for_the_whole_seat() {
+    type Prepare = fn(&mut Seat);
+    let cases: [(&str, Prepare); 2] = [
+        ("自動で据えた", |s| s.align(1, ScriptAlign::None)),
+        (
+            "ドラッグ中に自動へ替わり、側の控えがまだ古い",
+            |s| {
+                let b = s.balloon_window(1);
+                s.world.entity_mut(b).insert(WindowDragging);
+                s.align(1, ScriptAlign::None);
+            },
+        ),
+    ];
+    for (case, prepare) in cases {
+        let mut s = Seat::new();
+        prepare(&mut s);
+        s.mark_moved(1);
+        s.wait(0);
+        assert!(s.reset(), "{case}");
+        assert_eq!(s.queued(1), 1, "{case}");
+
+        apply_waiting_ops(&mut s.world, SEAT);
+        assert_eq!(s.queued(1), 1, "{case}: スコープ 0 が待っている");
+        assert!(s.is_moved(1), "{case}");
+
+        s.settle(0);
+        apply_waiting_ops(&mut s.world, SEAT);
+        assert_eq!(s.queued(1), 0, "{case}");
+        assert!(!s.is_moved(1), "{case}");
+    }
+}
+
+#[test]
+fn the_standard_sizes_are_written_when_the_reset_comes() {
+    let mut s = Seat::new();
+    let c = s.char_window(0);
+    s.wait(0);
+    s.world.entity_mut(c).remove::<StandardSizes>();
+    assert!(s.reset());
+    assert_eq!(s.queued(0), 1);
+    assert!(s.world.entity_mut(c).take::<StandardSizes>().is_some());
+
+    s.settle(0);
+    apply_waiting_ops(&mut s.world, SEAT);
+    assert_eq!(s.queued(0), 0);
+    assert!(!s.world.entity(c).contains::<StandardSizes>());
 }

@@ -3,6 +3,7 @@
 //! 100% でキャラクターの幅 400・バルーン 300×200。150% へ移ると幅 600 と 450×300 になる。
 
 use areka_placement::dpi_sync::DpiSyncHold;
+use areka_placement::reset_balloon_pos::BalloonResetTrigger;
 use areka_placement::scope_add::remove_scope_windows;
 use areka_placement::script_balloon::ScriptAlign::{Bottom, Center, Left, None as Auto, Right};
 use areka_placement::seat::GhostSeatId;
@@ -25,6 +26,30 @@ const SCRIPT_OPS: [(&str, Op); 5] = [
     ("右の次に左", |s| {
         s.align(Right, true);
         s.align(Left, true);
+    }),
+];
+
+const RESET_OPS: [(&str, Op); 6] = [
+    ("台本の初期化", |s| {
+        s.reset_by(BalloonResetTrigger::Script)
+    }),
+    ("メニューの初期化", |s| {
+        s.reset_by(BalloonResetTrigger::Menu)
+    }),
+    ("近道の初期化", |s| {
+        s.reset_by(BalloonResetTrigger::Shortcut)
+    }),
+    ("右の次に初期化", |s| {
+        s.align(Right, true);
+        s.reset();
+    }),
+    ("初期化の次に center", |s| {
+        s.reset();
+        s.align(Center, true);
+    }),
+    ("初期化の次にずらし", |s| {
+        s.reset();
+        s.set_offset((8, -6));
     }),
 ];
 
@@ -61,12 +86,11 @@ fn finish(s: &mut RescaleSeat, (first, held): (&[GhostWindowKind], &[GhostWindow
     s.run_frame(&rest, &[]);
 }
 
-#[test]
-fn script_commands_during_the_wait_end_where_they_would_after_it() {
+fn assert_same_as_after_the_wait(ops: &[(&str, Op)]) {
     for by in [PlacedBy::Script, PlacedBy::Descript] {
         for moved in [false, true] {
             for wait in WAITS {
-                for (name, op) in SCRIPT_OPS {
+                for (name, op) in ops {
                     let case = format!("{by:?} 動かした {moved} {wait:?} {name}");
                     let mut after = waiting(by, moved, wait);
                     finish(&mut after, wait);
@@ -82,6 +106,29 @@ fn script_commands_during_the_wait_end_where_they_would_after_it() {
                     assert_eq!(during.shown_offset(), after.shown_offset(), "{case}: 窓");
                 }
             }
+        }
+    }
+}
+
+#[test]
+fn script_commands_during_the_wait_end_where_they_would_after_it() {
+    assert_same_as_after_the_wait(&SCRIPT_OPS);
+}
+
+#[test]
+fn resets_during_the_wait_end_where_they_would_after_it() {
+    assert_same_as_after_the_wait(&RESET_OPS);
+}
+
+#[test]
+fn a_reset_during_the_wait_is_placed_by_the_new_sizes() {
+    for moved in [false, true] {
+        for wait in WAITS {
+            let mut s = waiting(PlacedBy::Descript, moved, wait);
+            s.reset();
+            finish(&mut s, wait);
+            assert_eq!(s.offset(), (-450, 0), "動かした {moved} {wait:?}");
+            assert_eq!(s.shown_offset(), (-450, 0), "動かした {moved} {wait:?}: 窓");
         }
     }
 }

@@ -2,7 +2,7 @@
 //! 標準の位置へ置き直す。
 //!
 //! 標準の位置は、シェルの切り替えの入れ直し（[`super::reseed::apply_shell_descript`]）・
-//! バルーン位置初期化と同じ [`resolve_standard_scopes`] で解き、同じ [`reinstall_balloon`] で
+//! バルーン位置初期化と同じ [`resolve_standard_scopes`] で解き、[`reinstall_balloon`] で
 //! 据え直す。窓の位置の記憶は書かない（面は台本の一時の状態）。
 
 use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
@@ -21,7 +21,7 @@ use super::spawn::BalloonLimit;
 /// 利用者がこのスコープのバルーンを標準の位置から動かした印（キャラ窓の entity に付ける）。
 ///
 /// 付ける: ドラッグで追随の基準を据え直したとき（追随の `reestablish_balloon_follow`）・記憶から
-/// 戻したずらしを使ったとき（[`mark_by_base`]）。外す: 標準の位置へ据え直したとき（[`reinstall_balloon`]）。
+/// 戻したずらしを使ったとき（[`mark_by_base`]）。外す: 標準の位置へ据え直したとき（`install_balloon` に標準を渡したとき）。
 /// 値の比べで決めないのは、追随の換算と解き直しの丸めが食い違うから。
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct BalloonUserMoved;
