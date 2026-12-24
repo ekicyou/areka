@@ -64,6 +64,7 @@ impl Bench {
                 dc,
                 &self.factory,
                 row,
+                page.size,
                 &layout,
                 origin,
                 brush,

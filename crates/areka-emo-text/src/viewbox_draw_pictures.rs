@@ -118,14 +118,14 @@ impl GlyphEntry {
 #[derive(Clone)]
 pub(crate) struct PictureHold(Arc<()>);
 
-/// 控えから借りた絵。`bitmap` は頼んだ寸以上（[`PictureUse::Moving`] は寸ちょうど）で、中身は不定。
+/// 控えから借りた絵。`bitmap` は頼んだ寸以上（寸ちょうどと頼んだときは同じ寸）で、中身は不定。
 #[derive(Clone)]
 pub(crate) struct Picture {
     pub bitmap: ID2D1Bitmap1,
     pub hold: PictureHold,
 }
 
-/// 絵を使う所。
+/// 絵を使う所（貸し方は変えず、数えるときの分け方になる）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[cfg_attr(not(test), expect(dead_code))]
 pub(crate) enum PictureUse {
@@ -135,7 +135,7 @@ pub(crate) enum PictureUse {
     Rest,
     /// 字の絵。
     Group,
-    /// 動いている字の絵（傾けて置くと 1 画素大きいだけでも画素が違うので、寸の完全一致で貸す）。
+    /// 動いている字の絵（傾けて置くと 1 画素大きいだけでも画素が違うので、いつも寸ちょうどで頼む）。
     Moving,
     /// 色つきの字形の続きの絵。
     Art,
@@ -151,8 +151,8 @@ struct RowPicture {
     format: DXGI_FORMAT,
     size: (u32, u32),
     bytes: u64,
-    /// 何のために作ったか。
-    of: PictureUse,
+    /// 寸を切り上げずに作ったか。
+    exact: bool,
     /// 貸せるか。札が落ちても、その場所の次のフレームが始まるまでは偽（描画の木に、
     /// この絵を参照する前の命令の列が残りうる）。
     idle: bool,
@@ -165,11 +165,12 @@ impl RowPicture {
         Arc::strong_count(&self.hold.0) > 1
     }
 
-    fn fits(&self, size: (u32, u32), of: PictureUse) -> bool {
-        if of == PictureUse::Moving {
-            return self.of == of && self.size == size;
+    fn fits(&self, size: (u32, u32), exact: bool) -> bool {
+        if exact {
+            self.size == size
+        } else {
+            self.size.0 >= size.0 && self.size.1 >= size.1
         }
-        self.size.0 >= size.0 && self.size.1 >= size.1
     }
 }
 
@@ -304,25 +305,25 @@ impl PictureStore {
         self.lent[of as usize] += 1;
     }
 
-    /// 控えの貸せる絵のうち、面積が最小の物を貸す（動いている字のために作った絵は後に回す）。
+    /// 控えの貸せる絵のうち、面積が最小の物を貸す（寸ちょうどに作った絵は、寸ちょうどの頼みのほかには後に回す）。
     fn lend(
         &mut self,
         layer: LayerId,
         size: (u32, u32),
         format: DXGI_FORMAT,
-        of: PictureUse,
+        exact: bool,
     ) -> Option<Picture> {
         #[cfg(not(test))]
         let lend_held = false;
         #[cfg(test)]
         let lend_held = self.fault == Fault::LendHeld;
         let free = self.pool.iter_mut().filter(|p| {
-            (lend_held || p.idle) && p.layer == layer && p.format == format && p.fits(size, of)
+            (lend_held || p.idle) && p.layer == layer && p.format == format && p.fits(size, exact)
         });
-        // 動いている字は寸の合う絵しか借りられないので、その絵をほかの所が先に取ると、毎回作り直しになる。
+        // 寸ちょうどの絵をほかの所が先に取ると、寸ちょうどの頼みが、毎回作り直しになる。
         let best = free.min_by_key(|p| {
             let area = u64::from(p.size.0) * u64::from(p.size.1);
-            (p.of == PictureUse::Moving, area)
+            (p.exact != exact, area)
         })?;
         #[cfg(test)]
         if self.fault == Fault::MakeOne {
@@ -421,15 +422,17 @@ impl LayerPictures {
 
     /// 縦横 `size` の描き先を控えから借りる。貸せる絵が無ければ作る。
     ///
+    /// 絵の寸で画素が変わる使い方なら `exact` を真にする（同じ寸の絵だけを貸し、切り上げずに作る）。
     /// 中身は不定なので、呼び手は描く前に全面を消す。失敗の記録は呼び手が残す。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(super) fn take(
         &self,
         dc: &ID2D1DeviceContext,
         size: (u32, u32),
         format: DXGI_FORMAT,
         of: PictureUse,
+        exact: bool,
     ) -> windows_core::Result<Picture> {
+        debug_assert!(exact || of != PictureUse::Moving);
         #[cfg(test)]
         if super::record::REUSE_OFF.get() {
             let picture = new_picture(dc, size, format)?;
@@ -438,7 +441,7 @@ impl LayerPictures {
         }
         let Some(lent) = self
             .open()
-            .map(|mut store| store.lend(self.layer, size, format, of))
+            .map(|mut store| store.lend(self.layer, size, format, exact))
         else {
             return new_picture(dc, size, format);
         };
@@ -447,7 +450,7 @@ impl LayerPictures {
             self.tally(|store| store.count(of, false));
             return Ok(picture);
         }
-        let size = if of == PictureUse::Moving {
+        let size = if exact {
             size
         } else {
             // SAFETY: 生きている DC の値を読むだけ。
@@ -470,7 +473,7 @@ impl LayerPictures {
                 format,
                 size,
                 bytes: u64::from(size.0) * u64::from(size.1) * pixel_bytes(mode) as u64,
-                of,
+                exact,
                 idle: false,
                 used,
             });

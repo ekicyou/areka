@@ -85,21 +85,28 @@ impl LayerPictures {
         assert!(self.remember(key_of(self, &face, 1), entry));
     }
 
-    /// 控えに、使っていない小さな絵を 1 枚置く。控えが手放すと、返した口の持ち手が 0 になる。
+    /// 控えに、使っていない小さな絵（寸 1×1 のままで、行の絵には貸せない）を 1 枚置く。控えが手放すと、返した口の持ち手が 0 になる。
     pub(crate) fn pool_sample(&self, core: &GraphicsCore) -> Weak<()> {
         let dc = context(core);
         let format = intermediate_format(ComposeMode::U8);
-        let picture = self.take(dc.as_interface(), (1, 1), format, PictureUse::Bake);
+        let picture = self.take(dc.as_interface(), (1, 1), format, PictureUse::Moving, true);
         let sample = Arc::downgrade(&picture.expect("絵").hold.0);
         assert_eq!(sample.strong_count(), 1, "前提: 控えだけが持つ");
         sample
+    }
+
+    /// 控えに在る、この場所の絵の寸（作った順とは限らない）。
+    pub(crate) fn pooled_sizes(&self) -> Vec<(u32, u32)> {
+        let store = self.store.borrow();
+        let own = store.pool.iter().filter(|p| p.layer == self.layer);
+        own.map(|p| p.size).collect()
     }
 
     /// 控えから借りた小さな絵の札を、行の節 `row` だけに持たせる。
     pub(crate) fn hold_by_row(&self, world: &mut World, row: Entity) -> Weak<()> {
         let dc = context(world.resource::<GraphicsCore>());
         let format = intermediate_format(ComposeMode::U8);
-        let picture = self.take(dc.as_interface(), (1, 1), format, PictureUse::Row);
+        let picture = self.take(dc.as_interface(), (1, 1), format, PictureUse::Row, false);
         let hold = picture.expect("絵").hold;
         let left = Arc::downgrade(&hold.0);
         world.entity_mut(row).insert(LinePictures(vec![hold]));
@@ -204,12 +211,19 @@ impl Bench {
         of: PictureUse,
     ) -> windows_core::Result<Picture> {
         let dc = self.context.as_interface::<ID2D1DeviceContext>();
-        place.take(dc, size, intermediate_format(mode), of)
+        place.take(dc, size, intermediate_format(mode), of, of == Moving)
     }
 
     fn take(&self, place: &LayerPictures, size: (u32, u32), of: PictureUse) -> Picture {
         let picture = self.try_take(place, size, ComposeMode::U8, of);
         picture.expect("絵")
+    }
+
+    /// 寸ちょうどの行の絵。
+    fn exact(&self, place: &LayerPictures, size: (u32, u32)) -> Picture {
+        let dc = self.context.as_interface::<ID2D1DeviceContext>();
+        let format = intermediate_format(ComposeMode::U8);
+        place.take(dc, size, format, Row, true).expect("絵")
     }
 
     /// 1 回目のフレームを始めた場所。
@@ -567,8 +581,8 @@ fn a_moving_picture_is_lent_only_at_its_exact_size() {
     next_frame(&place);
     assert_eq!(size_of(&b.take(&place, (33, 16), Moving)), (33, 16));
     assert_eq!(size_of(&b.take(&place, (32, 17), Moving)), (32, 17));
-    let same = b.take(&place, (64, 32), Moving);
-    assert!(same.bitmap != still, "動く字のために作った絵だけを貸す");
+    let same = b.take(&place, (64, 32), Moving).bitmap;
+    assert!(same == still, "寸が合えば、何のための絵でも貸す");
     assert!(b.take(&place, (33, 17), Moving).bitmap == moving);
 
     next_frame(&place);
@@ -581,18 +595,43 @@ fn a_moving_picture_is_lent_only_at_its_exact_size() {
 }
 
 #[test]
-fn other_uses_leave_the_moving_pictures_for_the_next_round() {
+fn a_row_picture_asked_at_its_exact_size_is_made_and_lent_at_that_size() {
+    let b = Bench::new();
+    let place = b.place();
+    let roomy = b.take(&place, (33, 17), Row).bitmap;
+    let exact = b.exact(&place, (33, 17)).bitmap;
+    assert_eq!(b.pooled(), [(64, 32), (33, 17)]);
+
+    next_frame(&place);
+    assert_eq!(size_of(&b.exact(&place, (32, 17))), (32, 17));
+    assert!(b.exact(&place, (33, 17)).bitmap == exact);
+    assert!(b.exact(&place, (64, 32)).bitmap == roomy);
+
+    next_frame(&place);
+    let first = b.exact(&place, (64, 32)).bitmap;
+    assert!(first == roomy);
+    let second = b.exact(&place, (64, 32)).bitmap;
+    next_frame(&place);
+    assert!(
+        b.exact(&place, (64, 32)).bitmap == second,
+        "寸ちょうどに作った絵から貸す"
+    );
+}
+
+#[test]
+fn other_uses_leave_the_exact_pictures_for_the_next_round() {
     let b = Bench::new();
     let place = b.place();
     let round = || {
         next_frame(&place);
         let taken = [Row, Rest, Group, Moving, Moving].map(|of| b.take(&place, (30, 20), of));
-        drop(taken);
+        let row = b.exact(&place, (30, 20));
+        drop((taken, row));
         place.end_frame();
         std::mem::take(&mut b.store.borrow_mut().made)
     };
-    assert_eq!(round(), [1, 1, 1, 2, 0, 0]);
-    assert_eq!(round(), [0; 6], "動く字の絵のほうが小さくても取らない");
+    assert_eq!(round(), [2, 1, 1, 2, 0, 0]);
+    assert_eq!(round(), [0; 6], "寸ちょうどの絵のほうが小さくても取らない");
 }
 
 #[test]

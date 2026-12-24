@@ -231,6 +231,7 @@ impl Bench {
                     dc,
                     &self.factory,
                     &row,
+                    size,
                     layout,
                     at,
                     &brush,

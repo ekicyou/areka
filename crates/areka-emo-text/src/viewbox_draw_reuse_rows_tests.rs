@@ -313,3 +313,6 @@ fn an_emoji_across_two_tiles_keeps_its_pixels() {
 
 #[path = "viewbox_draw_reuse_limit_tests.rs"]
 mod limit;
+
+#[path = "viewbox_draw_picture_life_tests.rs"]
+mod life;

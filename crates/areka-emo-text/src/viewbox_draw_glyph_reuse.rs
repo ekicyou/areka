@@ -16,7 +16,7 @@ use super::super::pictures::Fault;
 use super::super::pictures::{
     GlyphClass, GlyphEntry, GlyphKey, GlyphKind, LayerId, LayerPictures, face_address,
 };
-use super::super::underline::{COLOR_FORMATS, glyph_class};
+use super::super::underline::{COLOR_FORMATS, glyph_class, outlined};
 use super::{ColorPath, Painter, each_part};
 use crate::bindings::*;
 use crate::viewbox::PxRect;
@@ -220,11 +220,13 @@ impl Painter {
         let Some(pictures) = self.reuse.as_ref().map(|reuse| &reuse.pictures) else {
             return Ok(false);
         };
+        // 焼く下敷きは行の絵より大きいので、輪郭で塗る字は、焼くと縁の画素が変わる。
+        if outlined(run.fontEmSize, turned.m11.hypot(turned.m12)) {
+            return Ok(false);
+        }
         let Some(colored) = self.color_glyphs(pictures, origin, turned, mode, run, brush)? else {
             return Ok(false);
         };
-        // SAFETY: 生きている絵の寸を読むだけ。
-        let row = unsafe { self.row.GetPixelSize() };
         let all = 0..run.glyphCount as usize;
         let each = colored.into_iter().map(|i| i..i + 1).collect();
         // 右から左の走りは、字形ごとの単位の鍵を作れない。
@@ -240,9 +242,8 @@ impl Painter {
                 let Some(key) = self.unit_key(layer, origin, turned, mode, run, at, brush)? else {
                     return Ok(false);
                 };
-                let tile = (row.width, row.height);
                 let (cut, picture) =
-                    match self.unit_picture(pictures, key, run, part, brush, tile)? {
+                    match self.unit_picture(pictures, key, run, part, brush, self.tile)? {
                         Some(GlyphKind::Blank) => continue,
                         Some(GlyphKind::Color {
                             cut,
@@ -827,6 +828,8 @@ thread_local! {
     /// 集めた走りと、その向き（受け手に届いた順）。
     static RUNS: RefCell<Option<Vec<(DWRITE_GLYPH_ORIENTATION_ANGLE, Unit)>>> =
         const { RefCell::new(None) };
+    /// 受け手が作った絵の寸（作った順）。
+    pub(super) static MADE: RefCell<Vec<(u32, u32)>> = const { RefCell::new(Vec::new()) };
 }
 
 #[cfg(test)]

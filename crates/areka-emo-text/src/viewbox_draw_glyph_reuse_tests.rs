@@ -140,7 +140,12 @@ fn a_digit_row_in_the_emoji_font_has_no_color_and_an_emoji_row_has() {
         ] {
             let (faces, asked) = b.scan(&b.layout(EMOJI_FONT, text), paint);
             let bitmap = false;
-            assert_eq!(faces, RowFaces { bitmap, color }, "{text} {paint:?}");
+            let want_faces = RowFaces {
+                bitmap,
+                color,
+                edged: false,
+            };
+            assert_eq!(faces, want_faces, "{text} {paint:?}");
             assert_eq!(asked, want, "{text} {paint:?}: 色つきが見つかるまで引く");
         }
     }

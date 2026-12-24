@@ -10,9 +10,11 @@ use crate::bindings::{
     ID2D1CommandList, ID2D1DeviceContext,
 };
 use crate::bindings::{
-    DWRITE_GLYPH_IMAGE_FORMATS, DWRITE_GLYPH_IMAGE_FORMATS_COLR,
-    DWRITE_GLYPH_IMAGE_FORMATS_COLR_PAINT_TREE, DWRITE_GLYPH_IMAGE_FORMATS_PNG,
-    DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8, DWRITE_GLYPH_IMAGE_FORMATS_TRUETYPE,
+    DWRITE_GLYPH_IMAGE_FORMATS, DWRITE_GLYPH_IMAGE_FORMATS_CFF, DWRITE_GLYPH_IMAGE_FORMATS_COLR,
+    DWRITE_GLYPH_IMAGE_FORMATS_COLR_PAINT_TREE, DWRITE_GLYPH_IMAGE_FORMATS_JPEG,
+    DWRITE_GLYPH_IMAGE_FORMATS_PNG, DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8,
+    DWRITE_GLYPH_IMAGE_FORMATS_SVG, DWRITE_GLYPH_IMAGE_FORMATS_TIFF,
+    DWRITE_GLYPH_IMAGE_FORMATS_TRUETYPE,
 };
 use crate::bindings::{DXGI_FORMAT, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT};
 use areka_emo_present::balloon_marker::MarkerImage;
@@ -28,7 +30,7 @@ use super::test_support::{
     Rig, choice_canvas_from, draw_offscreen_in, glyph_items, layout_frame, live_diff_model_font,
     same_pixels, table_with,
 };
-use super::underline::has_bitmap_formats;
+use super::underline::{has_bitmap_formats, has_unproven_formats};
 use crate::actor::test_support::physical;
 use crate::canvas::{
     ChoiceLineContent, ChoiceRowSegment, ContentCanvas, HighlightPaint, ResidentContent,
@@ -487,6 +489,29 @@ fn only_bitmap_glyph_formats_block_the_declaration() {
     assert!(has_bitmap_formats(formats(&[
         DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8
     ])));
+}
+
+/// 的の絵の寸で画素が変わらないと確かめた形式は、輪郭と層と塗りの木だけ。
+#[test]
+fn glyph_formats_drawn_as_images_need_a_picture_of_the_exact_size() {
+    for proven in [
+        DWRITE_GLYPH_IMAGE_FORMATS_TRUETYPE,
+        DWRITE_GLYPH_IMAGE_FORMATS_CFF,
+        DWRITE_GLYPH_IMAGE_FORMATS_COLR,
+        DWRITE_GLYPH_IMAGE_FORMATS_COLR_PAINT_TREE,
+    ] {
+        assert!(!has_unproven_formats(proven), "{proven:#x}");
+    }
+    for unproven in [
+        DWRITE_GLYPH_IMAGE_FORMATS_SVG,
+        DWRITE_GLYPH_IMAGE_FORMATS_PNG,
+        DWRITE_GLYPH_IMAGE_FORMATS_JPEG,
+        DWRITE_GLYPH_IMAGE_FORMATS_TIFF,
+        DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8,
+    ] {
+        let formats = unproven | DWRITE_GLYPH_IMAGE_FORMATS_TRUETYPE;
+        assert!(has_unproven_formats(formats), "{unproven:#x}");
+    }
 }
 
 /// 行の範囲の区切りは、どの辺も最大の寸以下で、範囲を重ならず隙間なく覆う。

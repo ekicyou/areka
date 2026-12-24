@@ -96,6 +96,19 @@ pub(crate) struct RowFaces {
     pub bitmap: bool,
     /// どれかの字形が色つき（か読めない）。
     pub color: bool,
+    /// 縁の画素が的の絵の寸で変わりうる描きを含む: 打ち消し線の矩形・輪郭で塗る大きな字（[`OUTLINE_EM`]）・
+    /// 変わらないことを確かめていない形式の字形を持つ（か形が読めない）顔。
+    pub edged: bool,
+}
+
+/// 字の寸（em の物理ピクセル）がこれより大きい走りは、D2D が輪郭で塗ると見なす。
+///
+/// 縁の画素が的の絵の寸で変わるのは 100 から（99.9 では変わらない）。境の丸めを避けて手前に置く。
+const OUTLINE_EM: f32 = 96.0;
+
+/// 大きさ `em` の字を `scale` 倍で描く走りが、[`OUTLINE_EM`] を越えるか。
+pub(crate) fn outlined(em: f32, scale: f32) -> bool {
+    em * scale > OUTLINE_EM
 }
 
 /// 字形の種類の引き方。
@@ -133,6 +146,7 @@ fn faces_of(scan: &Mutex<FaceScan>, class: &mut ClassOf) -> Result<RowFaces, Tex
     let mut glyphs = scan.glyphs.iter();
     Ok(RowFaces {
         bitmap: scan.bitmap,
+        edged: scan.edged,
         color: scan.unread || glyphs.any(|(face, glyph)| class(face, *glyph) != GlyphClass::Plain),
     })
 }
@@ -293,6 +307,11 @@ pub(crate) fn has_bitmap_formats(formats: DWRITE_GLYPH_IMAGE_FORMATS) -> bool {
     formats & BITMAP_FORMATS != 0
 }
 
+/// 画素が的の絵の寸で変わらないことを確かめていない色の形式（[`REUSABLE_FORMATS`] の外）を含む形の組か。
+pub(crate) fn has_unproven_formats(formats: DWRITE_GLYPH_IMAGE_FORMATS) -> bool {
+    formats & COLOR_FORMATS & !REUSABLE_FORMATS != 0
+}
+
 pub(super) const BITMAP_FORMATS: DWRITE_GLYPH_IMAGE_FORMATS = DWRITE_GLYPH_IMAGE_FORMATS_PNG
     | DWRITE_GLYPH_IMAGE_FORMATS_JPEG
     | DWRITE_GLYPH_IMAGE_FORMATS_TIFF
@@ -446,6 +465,8 @@ struct UnderlineRecorder {
 struct FaceScan {
     /// 書体の顔のどれかが絵の形の字形を持つ（か形が読めない）。
     bitmap: bool,
+    /// [`RowFaces::edged`] の答え。
+    edged: bool,
     /// 色つきかを引けない走りが在る。
     unread: bool,
     /// 色の形式を持つ（か形が読めない）顔の走りの、顔と字形の番号。
@@ -620,6 +641,20 @@ impl UnderlineRecorder {
         hresult
     }
 
+    /// 打ち消し線が在ると覚える。
+    fn note_strike(&self) -> HRESULT {
+        match self.faces.try_lock() {
+            Ok(mut faces) => {
+                faces.edged = true;
+                HRESULT(0)
+            }
+            Err(_) => {
+                tracing::error!("打ち消し線を覚える錠を取れない(毒か再入)");
+                self.fail(E_FAIL)
+            }
+        }
+    }
+
     /// 字形の走りの書体の顔が絵の形の字形を持つかと、色つきかを引く字形を覚え、顔が色つきの字形を持つかを返す
     /// （顔の形が読めなければ持つ側に倒す）。
     fn note_face(&self, run: *const DWRITE_GLYPH_RUN) -> Result<bool, HRESULT> {
@@ -636,6 +671,8 @@ impl UnderlineRecorder {
             E_FAIL
         })?;
         faces.bitmap |= formats.is_none_or(has_bitmap_formats);
+        faces.edged |= formats.is_none_or(has_unproven_formats)
+            || run.is_none_or(|run| outlined(run.fontEmSize, self.scale));
         if color {
             match (run, face) {
                 (Some(run), Some(face)) if !run.glyphIndices.is_null() => {
@@ -811,7 +848,7 @@ impl IDWriteTextRenderer_Impl for UnderlineRecorder_Impl {
         _strikethrough: *const DWRITE_STRIKETHROUGH,
         _effect: Ref<IUnknown>,
     ) -> HRESULT {
-        HRESULT(0)
+        self.note_strike()
     }
 
     fn DrawInlineObject(
@@ -880,7 +917,7 @@ impl IDWriteTextRenderer1_Impl for UnderlineRecorder_Impl {
         _strikethrough: *const DWRITE_STRIKETHROUGH,
         _effect: Ref<IUnknown>,
     ) -> HRESULT {
-        HRESULT(0)
+        self.note_strike()
     }
 
     fn DrawInlineObject(

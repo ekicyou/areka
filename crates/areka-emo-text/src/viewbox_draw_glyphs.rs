@@ -134,6 +134,8 @@ struct Painter {
     /// 塗りの木（COLRv1）を描ける口（Windows 11 22H2 から・無ければ COLRv0 の層で描く）。
     paint: Option<(IDWriteFactory8, ID2D1DeviceContext7)>,
     row: ID2D1Bitmap1,
+    /// 行の区切りの寸（行の絵はこれより大きいことがある）。
+    tile: (u32, u32),
     world: Matrix3x2,
     brush: ID2D1SolidColorBrush,
     art: Mutex<Canvas>,
@@ -154,12 +156,13 @@ unsafe impl Sync for Painter {}
 
 /// `row` を的にして描いている最中の `dc` で、行の字を `world` の変換の下に、色つきの字形を `color` で描く。
 ///
-/// `reuse` が在れば、色つきの字形だけの走りを覚えた絵で描く。
+/// `tile` は `row` のうち描く区切りの寸。`reuse` が在れば、色つきの字形だけの走りを覚えた絵で描く。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draw_layout_as(
     dc: &ID2D1DeviceContext,
     factory: &IDWriteFactory2,
     row: &ID2D1Bitmap1,
+    tile: (u32, u32),
     layout: &IDWriteTextLayout,
     origin: Vector2,
     brush: &ID2D1SolidColorBrush,
@@ -168,6 +171,7 @@ pub(super) fn draw_layout_as(
     reuse: Option<Reuse>,
 ) -> Result<()> {
     let painter = Painter {
+        tile,
         reuse,
         art: Mutex::new(Canvas {
             color,
@@ -273,6 +277,8 @@ impl Painter {
         brush: &ID2D1SolidColorBrush,
         world: Matrix3x2,
     ) -> Result<Self> {
+        // SAFETY: 生きている絵の寸を読むだけ。
+        let size = unsafe { row.GetPixelSize() };
         Ok(Painter {
             dc: dc.cast()?,
             factory: factory.cast()?,
@@ -280,6 +286,7 @@ impl Painter {
             analyzer: unsafe { factory.CreateTextAnalyzer()? }.cast()?,
             paint: factory.cast().ok().zip(dc.cast().ok()),
             row: row.clone(),
+            tile: (size.width, size.height),
             world,
             brush: brush.clone(),
             art: Mutex::default(),
@@ -369,8 +376,8 @@ impl Painter {
         if self.canvas()?.art.is_some() {
             return Ok(());
         }
-        // SAFETY: 生きている絵の寸を読むだけ。
-        let art = self.clean_picture(unsafe { self.row.GetPixelSize() })?;
+        let (width, height) = self.tile;
+        let art = self.clean_picture(D2D_SIZE_U { width, height })?;
         let mut canvas = self.canvas()?;
         canvas.art = Some(art);
         canvas.inks.clear();
@@ -379,6 +386,8 @@ impl Painter {
 
     /// 透明な 8 ビットの sRGB の絵を作り、的にする。
     fn clean_picture(&self, size: D2D_SIZE_U) -> Result<ID2D1Bitmap1> {
+        #[cfg(test)]
+        reuse::MADE.with_borrow_mut(|made| made.push((size.width, size.height)));
         let props = D2D1_BITMAP_PROPERTIES1 {
             pixelFormat: D2D1_PIXEL_FORMAT {
                 format: DXGI_FORMAT_B8G8R8A8_UNORM,

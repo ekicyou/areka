@@ -47,7 +47,9 @@ fn draw_layout(
     world: Matrix3x2,
 ) -> Result<()> {
     let color = ColorPath::Art;
-    draw_layout_as(dc, factory, row, layout, origin, brush, world, color, None)
+    draw_layout_as(
+        dc, factory, row, SIZE, layout, origin, brush, world, color, None,
+    )
 }
 
 struct Bench {
@@ -435,6 +437,7 @@ fn run_pixels(
                 .expect("解析器"),
             paint: None,
             row: row.clone(),
+            tile: SIZE,
             world: Matrix3x2::identity(),
             brush: b.brush(TEXT, ComposeMode::F16),
             art: Default::default(),

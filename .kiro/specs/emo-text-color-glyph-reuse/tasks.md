@@ -212,7 +212,7 @@
   - _Dispatch: standard — 節の部品と記録の型に及ぶ_
   - _Requirements: 4.1, 4.2, 4.3_
 
-- [ ] 6.3 今の道の行の絵を控えから借りる
+- [x] 6.3 今の道の行の絵を控えから借りる
   - 借りた絵は描く前に全面を消す。札を行の記録へ渡す。受け手へ区切りの寸を渡し、続きの絵の寸を、借りた絵の寸でなく区切りの寸から決める
   - 借りた絵と新しい絵で、行の画素がバイトで一致するテストと、既存の画素のテストが緑
   - _Boundary: RecordPaths_
@@ -366,3 +366,8 @@
 - 6.2: 描く側は、`Update` の後に作り直した木だけを描く（`wintf` の予定の順を読んで確かめた）。札が落ちた絵へ次の `begin_frame` から描いても、古い命令の列は再生されない。GPU へ渡す順は測っていないので、6.6 が画素で固定する。
 - 6.2: 壊し方と赤（`viewbox_draw_nodes_tests.rs`）: 列と札を別々に挿す・描き直しで札を替えない → `a_row_swaps_its_commands_and_holds_in_one_insert`、切り直しで替えない → `a_pushed_row_that_is_cut_again_swaps_its_holds`、台帳へ移すときに落とす → `a_fading_row_keeps_its_holds_until_it_is_released`、落とさない → `a_removed_row_drops_only_its_own_holds`、片付けで収めない → `a_frame_that_only_discards_a_painter_ends_within_the_pool_limit`（`actor_picture_count_tests.rs`）。
 - 6.2: 6.4 で途中の字の行の覚えが札を持ったら、フェードの途中の行の在る描き手を片付けるテストを足す（`ActorRender::discard` で、描き手を落とす前に収めると赤になること）。
+- 6.3: D2D の、画素の途中に来る縁の濃さは、描き先の絵の寸で変わる（この機械の GPU で測った）。行の絵は、打ち消し線・下線・選択の帯・画像の印・96 画素を越える字・確かめていない形式の字形のどれかを含むなら、寸ちょうどで借りる（`record_line_with` の `exact` に全部を挙げる）。6.4 の残りの絵と字の絵も、同じ条件で借りる。
+- 6.3: 字の大きさ × 拡大率が 100 画素から、焼いて置いた絵文字は直に描いた画素と違う（99.9 までは 0）。96 を越える走りは使い回さない（`outlined`・`place_run` の始め）。4.5 の見本に大きい字が無かったので、ここで足した。
+- 6.3: `draw_layout_split_at` は、まだ絵の寸を使う。6.4 で区切りの寸を渡す。`viewbox_draw_glyphs.rs` は 981 行。
+- 6.3: 壊し方と赤（`viewbox_draw_picture_life_tests.rs`）: 消さない・元の矩形を付けない・画像の印を外す → `a_row_in_a_borrowed_picture_keeps_its_pixels`、大きい字を外す → `a_row_of_large_glyphs_borrows_only_pictures_of_its_own_size`、96 の境を外す → `large_color_glyphs_are_drawn_directly_and_smaller_ones_still_reuse`、続きの絵を借りた絵の寸で作る → `pictures_made_while_drawing_do_not_grow_with_the_borrowed_one`、札を早く落とす → `the_picture_of_a_row_on_display_is_not_lent`。`SVG` などの字形を持つ書体はこの機械に無く、行での確かめは無い（形式の判定だけを固定した）。
+- 6.3: 寸ちょうどで借りる行が 1 字ずつ 33 種類以上の寸へ伸びる台詞は、控えの 32 枚を越えるので、2 回目も作り直す（48 字の下線の行で 48 枚・48 枚。前の手順と同じ枚数）。要件 5.4 の「前より少なく」を、こういう行だけの台詞では満たさない。6.7 で実際の数を出し、開発者に諮る。
