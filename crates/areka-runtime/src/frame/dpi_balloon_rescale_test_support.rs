@@ -9,18 +9,24 @@ use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
 use areka_placement::dpi_sync::{self, DpiSyncHold};
 use areka_placement::follow::{MonitorDpiEntry, MonitorDpiTable, ResizeRule, on_balloon_drag};
 use areka_placement::layout_basis::LateExtent;
+use areka_placement::reseed::apply_shell_descript;
 use areka_placement::reset_balloon_pos::{BalloonResetTrigger, reset_balloon_positions};
+use areka_placement::reset_pos::DefaultPlacementBasis;
 use areka_placement::resolver::RectPx;
-use areka_placement::script_balloon::{ScriptAlign, apply_script_balloon_align};
+use areka_placement::script_balloon::{
+    ScriptAlign, ScriptBalloonUnsettled, apply_script_balloon_align, resettle_script_balloons,
+};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::SeatStateForTest as _;
+use areka_placement::seat_windows::seat_windows;
 use areka_placement::spawn::BalloonKeywordBase;
+use areka_sylphya::{Axis, PersistKey};
 use bevy_ecs::entity::Entity;
 use wintf::ecs::drag::DragEvent;
 use wintf::ecs::pointer::Phase;
 use wintf::ecs::{DPI, Point, SizeI, WindowPos};
 
-use super::super::display_scaling_test_support::FakeZoomPresenter;
+use super::super::display_scaling_test_support::{FakeTarget, FakeZoomPresenter};
 use super::super::rescale::RescaleWindow;
 use super::super::shared_test_support::steady_harness;
 use super::super::test_support::{FrameHarness, placement_basis, size_of};
@@ -62,6 +68,8 @@ pub(in crate::frame) enum Split {
 pub(in crate::frame) struct RescaleSeat {
     pub harness: FrameHarness,
     pub fake: FakeZoomPresenter,
+    /// まだ 1 度も出ていない窓の、出たときの絵。
+    unshown: Vec<(GhostWindowKind, FakeTarget)>,
 }
 
 impl RescaleSeat {
@@ -128,7 +136,86 @@ impl RescaleSeat {
         let mut fake = FakeZoomPresenter::of(&harness);
         harness.run_dpi_phase(&mut fake);
         let _ = harness.drain_writes();
-        RescaleSeat { harness, fake }
+        RescaleSeat {
+            harness,
+            fake,
+            unshown: Vec::new(),
+        }
+    }
+
+    /// 左の標準から `shift` だけずれた位置を記憶から戻し、2 つの窓が初めて出る前に、台本が `align` に置いた席。
+    pub(in crate::frame) fn restored_before_first_show(
+        align: ScriptAlign,
+        shift: (i32, i32),
+    ) -> Self {
+        let mut seat = RescaleSeat::new(ScriptAlign::Left, PlacedBy::Descript);
+        let world = &mut seat.harness.world;
+        let (left, top) = (-BALLOON_SIZE.0 + shift.0, shift.1);
+        let saved = [(Axis::X, left), (Axis::Y, top)].map(|(axis, v)| {
+            let scope = SCOPE as u32;
+            (PersistKey::BalloonOffset { scope, axis }, v.to_string())
+        });
+        let windows = seat_windows(world, SEAT).expect("窓の一式").clone();
+        let basis = world
+            .first_seat_state::<DefaultPlacementBasis>()
+            .expect("材料")
+            .clone();
+        apply_shell_descript(world, &windows, &basis.source, &basis.balloon, &saved);
+        assert_eq!(seat.offset(), (left, top), "前提: 記憶の位置に戻った");
+
+        for kind in [GhostWindowKind::Char, GhostWindowKind::Balloon] {
+            let window = seat.window(kind);
+            // 出たことの無い窓には、元の大きさも、描いたときの大きさの答えも無い。
+            seat.harness
+                .world
+                .entity_mut(window)
+                .remove::<NativeExtent>();
+            let target = seat.fake.targets.remove(&target_of(kind)).expect("target");
+            seat.unshown.push((kind, target));
+        }
+        assert!(apply_script_balloon_align(
+            &mut seat.harness.world,
+            SEAT,
+            SCOPE as u32,
+            align,
+            false
+        ));
+        seat
+    }
+
+    /// 1 フレームで `kinds` の窓を元の大きさ `native` の面で初めて出し、大きさの突合と着地の解き直しを本番の順で行う。
+    pub(in crate::frame) fn first_show(
+        &mut self,
+        kinds: &[(GhostWindowKind, (u32, u32))],
+    ) -> (i32, i32) {
+        self.harness.advance_frame();
+        for &(kind, native) in kinds {
+            let at = self
+                .unshown
+                .iter()
+                .position(|(k, _)| *k == kind)
+                .expect("まだ出ていない窓");
+            let (_, target) = self.unshown.remove(at);
+            self.fake.targets.insert(target_of(kind), target);
+            self.show_face(kind, native);
+        }
+        self.land();
+        let char_shown = self
+            .fake
+            .targets
+            .contains_key(&target_of(GhostWindowKind::Char));
+        resettle_script_balloons(&mut self.harness.world, SEAT, &|scope| {
+            scope == SCOPE as u32 && char_shown
+        });
+        self.offset()
+    }
+
+    /// 着地の前の印が残っているか。
+    pub(in crate::frame) fn is_unsettled(&self) -> bool {
+        self.harness
+            .world
+            .get::<ScriptBalloonUnsettled>(self.window(GhostWindowKind::Char))
+            .is_some()
     }
 
     /// 利用者がバルーンを今の位置から `shift` だけずらす。

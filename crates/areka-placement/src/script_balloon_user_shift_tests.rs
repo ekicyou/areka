@@ -5,8 +5,8 @@ use std::collections::HashMap;
 
 use areka_sylphya::{Axis, PersistKey};
 use log_capture_kit::{CapturedEvent, capture};
-use wintf::ecs::Point;
 use wintf::ecs::pointer::Phase;
+use wintf::ecs::{Point, SizeI, WindowPos};
 
 use super::test_support::{BALLOON_SIZE, ScriptWorld, script_world};
 use super::*;
@@ -174,6 +174,45 @@ fn command_on_restored_offset_adds_the_share_to_the_persisted_value() {
     assert_ne!(share, PointPx { x: 0, y: 0 });
     assert_eq!(follow(&w), add(persisted, share));
     assert!(user_moved(&w));
+}
+
+/// 着地の前に、キャラクターとバルーンの大きさが同じフレームで届く（着地の解き直しはその後に走る）。
+#[test]
+fn both_sizes_landing_together_keep_the_restored_shift() {
+    const CHAR_AFTER: SizeI = SizeI {
+        width: 600,
+        height: 700,
+    };
+    const BALLOON_AFTER: SizeI = SizeI {
+        width: 340,
+        height: 240,
+    };
+    let seat = crate::seat::GhostSeatId::FIRST;
+    let mut w = script_world(&[]);
+    let c = w.windows.char_window(0).unwrap();
+    let b = w.windows.balloon_window(0).unwrap();
+    let restored = add(standard_offset(&w), SHIFT);
+    w.world.entity_mut(c).insert((
+        BalloonFollow::new(b, OffsetBase::unpinned(restored)),
+        BalloonUserMoved,
+    ));
+    apply_script_balloon_align(&mut w.world, seat, 0, ScriptAlign::Center, false);
+    assert_eq!(follow(&w), add(standard_offset(&w), SHIFT));
+
+    let before = w.world.get::<WindowPos>(b).unwrap().size.unwrap();
+    for (window, size) in [(c, CHAR_AFTER), (b, BALLOON_AFTER)] {
+        w.world.get_mut::<WindowPos>(window).unwrap().size = Some(size);
+    }
+    reanchor_after_balloon_resize(&mut w.world, seat, 0, before, BALLOON_AFTER);
+    resettle_script_balloons(&mut w.world, seat, &|_| true);
+
+    assert_eq!(
+        follow(&w),
+        PointPx {
+            x: (600 - 340) / 2 + SHIFT.x,
+            y: -240 + SHIFT.y,
+        }
+    );
 }
 
 #[test]

@@ -656,16 +656,19 @@ pub fn reanchor_after_balloon_resize(
         return skipped("not_resolved");
     };
     let user_moved = world.entity(char_window).contains::<BalloonUserMoved>();
-    let provisional = solved.placement.balloon_offset;
-    if !reseat(
-        world,
-        solved,
-        user_moved.then_some(prev.placement.balloon_offset),
-    ) {
+    let (prev, next) = (
+        prev.placement.balloon_offset,
+        solved.placement.balloon_offset,
+    );
+    if !reseat(world, solved, user_moved.then_some(prev)) {
         return skipped("not_resolved");
     }
     if let Some(mut marker) = world.get_mut::<ScriptBalloonUnsettled>(char_window) {
-        marker.provisional = provisional;
+        // 同じフレームで先に届いたキャラクターの大きさの差は、着地の解き直しが足す。
+        // 新しい標準で置き換えると、その差が失われる。
+        let at = &mut marker.provisional;
+        at.x = at.x.saturating_add(next.x.saturating_sub(prev.x));
+        at.y = at.y.saturating_add(next.y.saturating_sub(prev.y));
     }
     info!(
         event = "script_balloon_reanchored",
