@@ -3,10 +3,12 @@
 //! Ctrl＋Shift＋F12 は「シェル位置初期化」、Ctrl＋Shift＋F10 は「バルーン位置初期化」と同じ働きをする。
 //! 受け手はゴーストの窓に wintf の `OnKeyDown` として差すので、ゴーストの窓がキーの入力先のときだけ
 //! 効き、ほかのアプリでの同じキーは横取りしない。全体の近道（`RegisterHotKey`）は使わない。
+//! 近道に当たらない押下は [`key_press`](crate::key_press) へ渡す。
 
 use bevy_ecs::prelude::*;
 use wintf::ecs::window::{KeyDown, OnKeyDown};
 
+use crate::key_press;
 use crate::menu::reset_balloon_pos_frame::reset_balloon_enabled;
 use crate::menu::reset_pos_frame::{raise_reset_window_pos, reset_position_enabled};
 use areka_placement::reset_balloon_pos::{BalloonResetTrigger, reset_balloon_positions};
@@ -49,10 +51,13 @@ pub(crate) fn shortcut_of(key: KeyDown) -> Option<PositionShortcut> {
 }
 
 /// 窓に差す受け手（`OnKeyDown` の署名）。組み合わせが合えば、選べない場面でも真を返して押下を消費する。
+/// 合わなければ `OnKeyPress` を送る道へ渡し、偽を返して OS の既定の動きに任せる。
 pub(crate) fn on_ghost_key_down(world: &mut World, entity: Entity, key: KeyDown) -> bool {
     let Some(shortcut) = shortcut_of(key) else {
+        key_press::on_key_down(world, entity, key);
         return false;
     };
+    key_press::end_hold(world);
     if areka_input::hold::is_held() {
         tracing::info!(
             event = "position_shortcut_ignored",

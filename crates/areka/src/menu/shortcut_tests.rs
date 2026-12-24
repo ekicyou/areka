@@ -154,18 +154,26 @@ fn only_ctrl_shift_f12_and_f10_without_alt_or_repeat_are_picked() {
     assert_eq!(shortcut_of(ctrl_shift(0x7A)), None, "F11 は拾わない");
 }
 
-/// 組み合わせが合わない押下は消費せず、何もしない。
+/// 組み合わせが合わない押下は消費せず、近道を働かせず、`OnKeyPress` として送る。
 #[test]
 fn other_keys_are_not_consumed() {
     let (mut world, rx) = world_with_ghost();
     world.put_first_seat_state(basis());
-    spawn_one_scope(&mut world);
-    let e = world.spawn_empty().id();
+    let e = spawn_one_scope(&mut world).char_window(0).unwrap();
     let (consumed, events) =
         capture(|| on_ghost_key_down(&mut world, e, key(F12, true, true, true, false)));
     assert!(!consumed);
+    match rx.try_recv() {
+        Ok(KanadeMsg::RaiseEvent { id, references, .. }) => {
+            assert_eq!(id, "OnKeyPress");
+            assert_eq!(references, ["f12", "123", "1", "0", "shift,ctrl,alt"]);
+        }
+        _ => panic!("OnKeyPress が送られる"),
+    }
     assert!(rx.try_recv().is_err());
-    assert!(events.is_empty(), "{events:?}");
+    assert!(!world.contains_non_send::<PendingResetRaise>());
+    assert!(balloon_reset_triggers(&events).is_empty(), "{events:?}");
+    assert!(named(&events, "position_shortcut_ignored").is_empty());
 }
 
 /// F12: メニューと同じ往復 —— `OnResetWindowPos` を送り、答えの受け手を置き、消費する。
