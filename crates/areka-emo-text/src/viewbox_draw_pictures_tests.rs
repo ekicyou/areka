@@ -130,6 +130,18 @@ impl LayerPictures {
         self.store.borrow_mut().limit_pool(0, 0);
     }
 
+    /// 札の残る絵も貸す壊し方を入れるか外す。
+    pub(crate) fn lend_held(&self, on: bool) {
+        self.store.borrow_mut().fault = if on { Fault::LendHeld } else { Fault::None };
+    }
+
+    /// 行の絵・残りの絵・字の絵を（作った数, 貸した数）（全部の場所の合計）。
+    pub(crate) fn row_tally(&self) -> (u32, u32) {
+        let store = self.store.borrow();
+        let sum = |of: &[u32; 6]| of[..=Moving as usize].iter().sum();
+        (sum(&store.made), sum(&store.lent))
+    }
+
     pub(crate) fn shares_store(&self, other: &LayerPictures) -> bool {
         Rc::ptr_eq(&self.store, &other.store)
     }

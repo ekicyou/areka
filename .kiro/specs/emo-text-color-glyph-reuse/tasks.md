@@ -235,7 +235,7 @@
   - _Dispatch: standard — 続きの絵の開け閉めを直す_
   - _Requirements: 2.1, 4.6, 5.1, 5.3_
 
-- [ ] 6.6 表示中の行の絵が書き換わらないことを固定する
+- [x] 6.6 表示中の行の絵が書き換わらないことを固定する
   - 薄れている行が在る間に新しい行を描く・フェードの途中で字が足される・動いている字が落ち着く、の 3 つで、前から見えている行の画素が変わらない
   - 箱の描き手が捨てられた同じ回に新しい描き手が控えから借りる場面でも、画素が崩れない
   - 3 つとも、札の残る絵を貸す壊し方で赤になってから緑
@@ -379,3 +379,6 @@
 - 6.5: 続きの絵は、行が `edged` のとき区切りと同じ寸で借りる。焼く下敷きには大きい字も確かめていない形式も描かないので、寸ちょうどにしない。
 - 6.5: 壊し方と赤（`viewbox_draw_reuse_art_tests.rs`）: 消さない・使い直さない → `a_row_of_many_color_stretches_keeps_its_pixels_in_one_reused_picture`、絵の全体を重ねる → `a_closed_art_picture_covers_only_the_tile`、作ったときの使い道で戻す・札のある絵を戻す・ほかの場所の絵を戻す → `only_pictures_last_lent_as_work_pictures_are_free_in_the_same_frame`、失敗でも戻す → `a_failed_drawing_gives_back_nothing`、戻さない → `the_next_tile_borrows_the_work_pictures_of_the_same_frame`、寸ちょうどにしない → `large_color_glyphs_borrow_only_an_art_picture_of_the_tile_size`、いつも作る → `rows_that_bake_every_time_make_no_work_pictures_after_a_warm_up`。
 - 6.5: 6.7 で数えるとき: `lent[Art]` は使い直しを含む続きの数で、前の手順が作った枚数と等しい。`REUSE_OFF` では `made`・`lent` の `Art` がどちらも 0 なので、前の枚数は `lent[Art]` か `ASKED_SIZES` から取る。切り出した字の絵は、どちらにも載らない。幅 16,384 画素の `U8` の行は、控えの 16 MiB に届き、焼くたびの記録で 2 回に 1 枚の下敷きを作る。
+- 6.6: 表示中の行の画素を、描画の木の道を通して固定した（`viewbox_draw_picture_life_tests.rs` の `rows_on_display_keep_their_pixels_while_*` の 3 本と、`actor_picture_count_tests.rs` の `a_painter_rebuilt_in_the_same_frame_borrows_the_pictures_and_keeps_the_pixels`）。`Fault::LendHeld` は、テストの中で毎回確かめる。節が札を落とす壊し方は 3 本が、最初の区切りの札だけを持つ壊し方は `a_row_in_progress_of_two_tiles_holds_the_pictures_of_both` が赤になる。
+- 6.6: 札の落ちた絵を同じフレームに貸す壊し方では、どの画素のテストも赤にならない（描く前に木を組み直すので、前の列は描かれない）。1 フレームの待ちは `a_held_picture_is_not_lent_and_a_freed_one_waits_for_the_next_frame_of_its_place` が見張る。箱のテストの、入れ替えの前に頼んだ読み戻しは較正していないので、GPU の順の証拠にはしない。
+- 6.6: 太字・斜体の行も、大きい借りた絵で画素は変わらない（`ROWS` に 4 つ足した）。

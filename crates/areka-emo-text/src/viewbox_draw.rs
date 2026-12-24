@@ -65,9 +65,9 @@ mod pose;
 mod record;
 #[path = "viewbox_draw_scroll_fade.rs"]
 mod scroll_fade;
-#[cfg(test)]
-pub(crate) use record::FAIL_ROW;
 pub(crate) use record::RecordScratch;
+#[cfg(test)]
+pub(crate) use record::{FAIL_ROW, REUSE_OFF};
 #[path = "viewbox_draw_render.rs"]
 mod render;
 #[path = "viewbox_draw_underline.rs"]

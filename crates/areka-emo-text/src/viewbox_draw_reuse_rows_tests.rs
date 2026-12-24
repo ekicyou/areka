@@ -1,9 +1,7 @@
 //! 描き手の本番の道の行が、覚えた字の絵の有り無しで 1 バイトも違わない検査（実 GPU）。
 
-use bevy_ecs::hierarchy::Children;
-use wintf::ecs::VisualDrawContent;
-
 use super::*;
+use crate::viewbox_draw::test_support::{replay, shown_rows};
 
 const IMAGE: (u32, u32) = (300, 200);
 const WRITINGS: [WritingMode; 2] = [WritingMode::HorizontalTb, WritingMode::VerticalRl];
@@ -12,34 +10,9 @@ impl Talk {
     /// 行の節の命令の列を、区画の物理ピクセルの `window` だけ透明な的へ再生した画素（8 ビットへ直さない）。
     fn raw(&mut self, window: PxRect) -> Vec<u8> {
         let scroll = self.surface.lines().scroll();
-        let world = self.rig.tree_world();
-        let rows = world.get::<Children>(scroll).expect("行の節");
-        let lists: Vec<_> = rows
-            .iter()
-            .filter_map(|row| world.get::<VisualDrawContent>(*row))
-            .map(|content| content.command_list.clone())
-            .collect();
-        let size = (
-            (window.right - window.left) as u32,
-            (window.bottom - window.top) as u32,
-        );
-        let dc: &ID2D1DeviceContext = self.exec.dc.as_interface();
-        let raw = draw_offscreen_raw(dc, size, self.compose, || {
-            let at = Matrix3x2::translation(-window.left as f32, -window.top as f32);
-            for list in &lists {
-                // SAFETY: 同じ DC で記録して閉じた命令の列を、描いている最中に再生する。
-                unsafe {
-                    dc.SetTransform(&at);
-                    dc.DrawImage(
-                        list.as_interface::<ID2D1CommandList>(),
-                        None,
-                        None,
-                        D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
-                        D2D1_COMPOSITE_MODE_SOURCE_OVER,
-                    );
-                }
-            }
-        });
+        let rows = shown_rows(self.rig.tree_world(), scroll);
+        let dc = self.exec.dc.as_interface();
+        let raw = replay(dc, rows.iter().map(|row| &row.list), window, self.compose);
         assert!(raw.iter().any(|v| *v != 0), "何か描く");
         raw
     }

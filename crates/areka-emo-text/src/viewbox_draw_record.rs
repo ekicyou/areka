@@ -594,7 +594,7 @@ pub(super) fn target_props(mode: ComposeMode) -> D2D1_BITMAP_PROPERTIES1 {
 #[cfg(test)]
 thread_local! {
     /// 真のとき、どの行も色つきの字形の無い行として記録する（覚えた字の絵を使わない前の手順になる）。
-    pub(super) static REUSE_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    pub(crate) static REUSE_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// その番号の行の記録が、行の節の同期の中で失敗する。
     pub(crate) static FAIL_ROW: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
 }

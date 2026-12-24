@@ -8,8 +8,10 @@ use crate::actor::{TextArea, TextSlotBinding};
 use crate::bindings::{
     D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
     D2D1_BITMAP_OPTIONS_CPU_READ, D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1,
-    D2D1_COLOR_F, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_MAP_OPTIONS_READ, D2D1_MAPPED_RECT,
-    D2D1_PIXEL_FORMAT, DXGI_ADAPTER_DESC, ID2D1DeviceContext, ID2D1Image, IDXGIDevice4,
+    D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
+    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_MAP_OPTIONS_READ, D2D1_MAPPED_RECT,
+    D2D1_PIXEL_FORMAT, DXGI_ADAPTER_DESC, ID2D1CommandList, ID2D1DeviceContext, ID2D1Image,
+    IDXGIDevice4,
 };
 use crate::canvas::{ChoiceLineContent, ContentCanvas, GlyphRunContent, Resident, ResidentContent};
 use crate::draw::test_support::PASTA_FONT_NAMES;
@@ -29,11 +31,13 @@ use areka_parsers::balloon::{
 };
 use areka_sakura::cluster::{cluster_count, clusters};
 use areka_sakura::contract::{ActorKey, CueCommand, TalkCue, TimePoint, TimeSpan};
+use bevy_ecs::hierarchy::Children;
 use bevy_ecs::prelude::{Entity, World};
+use windows_numerics::Matrix3x2;
 use wintf::com::shared::{D2D1CommandList, DispatcherQueueController};
-use wintf::ecs::GraphicsCore;
 use wintf::ecs::color::{ComposeMode, intermediate_format, pixel_bytes, rows_to_bgra8};
 use wintf::ecs::world::EcsWorld;
+use wintf::ecs::{GraphicsCore, VisualDrawContent};
 
 /// 描画の検証リグ（dispatcher/compositor/core/World の寿命を束ねる・headless）。
 ///
@@ -397,6 +401,63 @@ pub(crate) fn fresh_pixels(
     let pixels = rig.read(&surface);
     rig.keep(exec);
     pixels
+}
+
+/// 送りの節の子の 1 行（命令の列・描く範囲）。
+#[derive(Clone)]
+pub(crate) struct ShownRow {
+    pub(crate) list: D2D1CommandList,
+    pub(crate) area: PxRect,
+}
+
+/// 送りの節 `scroll` の子の行（並びの順）。
+pub(crate) fn shown_rows(world: &World, scroll: Entity) -> Vec<ShownRow> {
+    let rows = world.get::<Children>(scroll).expect("行の節");
+    rows.iter()
+        .filter_map(|row| world.get::<VisualDrawContent>(*row))
+        .map(|content| {
+            let at = content.local_aabb.0;
+            ShownRow {
+                list: content.command_list.clone(),
+                area: PxRect {
+                    left: at.left as i32,
+                    top: at.top as i32,
+                    right: at.right as i32,
+                    bottom: at.bottom as i32,
+                },
+            }
+        })
+        .collect()
+}
+
+/// 行の命令の列を、物理ピクセルの `window` だけ透明な的へ再生した画素（8 ビットへ直さない）。
+/// `dc` は、列を記録したのと同じ装置のもの。
+pub(crate) fn replay<'a>(
+    dc: &ID2D1DeviceContext,
+    lists: impl IntoIterator<Item = &'a D2D1CommandList>,
+    window: PxRect,
+    compose: ComposeMode,
+) -> Vec<u8> {
+    let size = (
+        (window.right - window.left) as u32,
+        (window.bottom - window.top) as u32,
+    );
+    draw_offscreen_raw(dc, size, compose, || {
+        let at = Matrix3x2::translation(-window.left as f32, -window.top as f32);
+        for list in lists {
+            // SAFETY: 同じ装置で記録して閉じた命令の列を、描いている最中に再生する。
+            unsafe {
+                dc.SetTransform(&at);
+                dc.DrawImage(
+                    list.as_interface::<ID2D1CommandList>(),
+                    None,
+                    None,
+                    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+                    D2D1_COMPOSITE_MODE_SOURCE_OVER,
+                );
+            }
+        }
+    })
 }
 
 /// 物理寸 `size` の D2D の的へ、透明に消してから `draw` で描き、密な BGRA（幅×4 バイトの行）で

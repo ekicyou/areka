@@ -636,12 +636,17 @@ impl Talk {
 
     /// 薄れている字（番号と不透明度）と動いている字を渡して描く。
     fn render_with(&mut self, glyphs: Vec<(usize, f32)>, moving: Vec<PosedGlyph>) {
-        let fades = LineGlyphFade {
-            line: 0,
+        let line = 0;
+        self.render_fades(vec![LineGlyphFade {
+            line,
             glyphs,
             moving,
-        };
-        self.exec.set_line_fades(vec![fades]);
+        }]);
+    }
+
+    /// 行ごとの途中の字を渡して描く。
+    fn render_fades(&mut self, fades: Vec<LineGlyphFade>) {
+        self.exec.set_line_fades(fades);
         let world = self.rig.tree_world();
         self.exec
             .render_styled(

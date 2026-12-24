@@ -3,14 +3,19 @@
 use std::sync::Weak;
 
 use areka_emo_present::balloon_marker::MarkerImage;
+use dola::time::testing::{at_ms, ms};
+use wintf::com::shared::D2D1CommandList;
 use wintf::ecs::color::intermediate_format;
 
 use super::super::super::ASKED_SIZES;
 use super::*;
 use crate::inline_marker::InlineMarkerLook;
+use crate::scroll_fade::{PushPermit, PushStep, ScrollOutFrame};
+use crate::viewbox::ScrollPlanner;
 use crate::viewbox_draw::pictures::PictureUse::{
     self, Group, Moving as Moved, Rest, Row as RowUse,
 };
+use crate::viewbox_draw::test_support::ShownRow;
 
 /// 途中の行の絵の種類（残りの絵・字の絵・動いている字の絵）。
 const SPLIT: [PictureUse; 3] = [Rest, Group, Moved];
@@ -163,10 +168,25 @@ fn image_marker(talk: &mut Talk) {
     }));
 }
 
+fn emphasized(talk: &mut Talk) {
+    talk.dress(0..5, |look| (look.bold, look.italic) = (true, true));
+}
+
 /// 字体・台詞・寸ちょうどの絵が要るか・飾り。
 type Row = (&'static str, &'static str, bool, fn(&mut Talk));
 
-const ROWS: [Row; 11] = [
+/// 太字か斜体（顔の無い書体では DirectWrite が形を作る）の、字と絵文字の並び。
+const EMPHASIZED: &str = "漢g\u{1f600}fj";
+
+const ROWS: [Row; 15] = [
+    ("MS Gothic", EMPHASIZED, false, |t| {
+        t.dress(0..5, |look| look.bold = true)
+    }),
+    ("MS Gothic", EMPHASIZED, false, |t| {
+        t.dress(0..5, |look| look.italic = true)
+    }),
+    ("MS Gothic", EMPHASIZED, false, emphasized),
+    ("Yu Gothic UI", EMPHASIZED, false, emphasized),
     ("MS Gothic", "あgj漢", false, plain),
     ("Yu Gothic UI", "あgj漢", false, plain),
     ("MS Gothic", "あ\u{1f600}漢", false, plain),
@@ -319,8 +339,19 @@ fn decorated_and_plain_rows_stop_making_pictures_after_a_warm_up() {
 
 /// `text` の字が 1 字ずつ増える行の配置。
 fn growing(b: &Bench, talk: &Talk, font: &str, text: &str) -> Vec<(ContentCanvas, VisibleWindow)> {
+    growing_in(b, talk, IMAGE, font, text)
+}
+
+/// 画像の寸 `image` の [`growing`]。
+fn growing_in(
+    b: &Bench,
+    talk: &Talk,
+    image: (u32, u32),
+    font: &str,
+    text: &str,
+) -> Vec<(ContentCanvas, VisibleWindow)> {
     let (writing, model) = (talk.writing, live_diff_model_font(Some(font), Some(16)));
-    let region = TextRegion::resolve(&model, IMAGE, writing);
+    let region = TextRegion::resolve(&model, image, writing);
     let config = TextLayerConfig::default();
     let metrics = DWriteMetrics::new(&b.factory, &talk.font, writing, &config).expect("送り幅");
     let (items, wrap) = (glyph_items(text), WrapPlan::CharByChar);
@@ -581,6 +612,36 @@ fn pictures_of_a_row_in_progress_are_freed_when_the_row_and_its_node_let_go() {
     }
 }
 
+/// 絵の最大の寸を越える途中の行では、節が、どの区切りの絵の札も持つ。
+#[test]
+fn a_row_in_progress_of_two_tiles_holds_the_pictures_of_both() {
+    let b = Bench::new();
+    // SAFETY: 生きている DC の値を読むだけ。
+    let most = unsafe {
+        let dc: &ID2D1DeviceContext = b.context.as_interface();
+        dc.GetMaximumBitmapSize()
+    };
+    let (image, text) = ((most / 2 + 200, 60), "あ".repeat(most as usize / 32 + 2));
+    let (writing, compose) = (WritingMode::HorizontalTb, ComposeMode::U8);
+    let mut talk = Talk::on(
+        Rig::new(),
+        &b,
+        image,
+        "MS Gothic",
+        &text,
+        writing,
+        2.0,
+        compose,
+    );
+    talk.render_with(vec![(1, 0.3)], vec![moving(3, 5.0)]);
+    let shown = talk.watched();
+    let both = |n: usize| [vec![n; 2], vec![n; 2], vec![n; 2]];
+    assert_eq!(holders(&shown), both(3), "控え・行の覚え・節");
+    talk.exec.forget_fade_pictures();
+    assert_eq!(holders(&shown), both(2), "控えと節");
+    talk.end();
+}
+
 /// 字が現れては落ち着く同じ台詞をくり返すと、2 巡目からは、どの種類の絵も作らない。
 #[test]
 fn a_repeated_talk_of_glyphs_in_progress_makes_no_pictures_after_a_warm_up() {
@@ -625,6 +686,251 @@ fn a_repeated_talk_of_glyphs_in_progress_makes_no_pictures_after_a_warm_up() {
             rig = talk.end();
         }
     }
+}
+
+/// 4 字で折り返し、4 行ほどが見える画像の寸。
+const SMALL: (u32, u32) = (66, 66);
+
+/// 何行も使う台詞の見せ方。
+#[derive(Clone, Copy, Debug)]
+enum Scene {
+    /// 字が 1 つずつ増えて行が送られ、押し出された行が 150 ms で薄れる。
+    PushedRows,
+    /// 終わりの 2 字が薄れて現れながら、字が足される。
+    AddedWhileFading,
+    /// 終わりの 2 字が動いて現れ、1 つずつ落ち着く。
+    SettlingMotion,
+}
+use Scene::{AddedWhileFading, PushedRows, SettlingMotion};
+
+/// 場面の 1 フレーム: 行ごとの（命令の列, 描く範囲の寸, 再生した画素）と、描いたなら区画の画素。
+struct Frame {
+    rows: Vec<(D2D1CommandList, (u32, u32), Vec<u8>)>,
+    screen: Option<Vec<u8>>,
+    /// 押し出された行が薄れているか。
+    pushed: bool,
+    /// この回に、行のための絵を（作った数, 貸した数）。
+    pictures: (u32, u32),
+}
+
+impl Talk {
+    /// 終わりの `count` 字の（行の番号, 行の中の番号）。
+    fn last_glyphs(&self, count: usize) -> Vec<(usize, usize)> {
+        let rows = self.canvas.residents.iter().enumerate();
+        let glyphs = rows.flat_map(|(line, row)| match &row.content {
+            ResidentContent::GlyphRun(run) => (0..run.glyphs.len()).map(move |i| (line, i)),
+            other => panic!("字の行のはず: {other:?}"),
+        });
+        let glyphs: Vec<_> = glyphs.collect();
+        glyphs[glyphs.len().saturating_sub(count)..].to_vec()
+    }
+
+    /// 終わりの `count` 字が途中の、行ごとの字。`age` は経った割合。
+    fn arriving(&self, count: usize, moves: bool, age: f32) -> Vec<LineGlyphFade> {
+        let mut lines: Vec<LineGlyphFade> = Vec::new();
+        for (n, (line, glyph)) in self.last_glyphs(count).into_iter().enumerate() {
+            if lines.last().is_none_or(|last| last.line != line) {
+                let (glyphs, moving) = (Vec::new(), Vec::new());
+                lines.push(LineGlyphFade {
+                    line,
+                    glyphs,
+                    moving,
+                });
+            }
+            let last = lines.last_mut().expect("行");
+            let opacity = 0.6 - 0.4 * n as f32 + age;
+            if moves {
+                last.moving.push(moving(glyph as u32, 10.0 * opacity));
+            } else {
+                last.glyphs.push((glyph, opacity));
+            }
+        }
+        lines
+    }
+
+    /// 押し出しの薄れの入力（本番の結線と同じく、前の送りの位置と、今の窓の送りの位置から作る）。
+    fn push_rows(&mut self, now_ms: i64, first: bool, ordinal: usize) {
+        let before = self.exec.scroll_state().committed;
+        let planner = ScrollPlanner::new();
+        let after = planner.resolve_position(self.window.block_offset, &self.contract);
+        let (at, committed) = (at_ms(now_ms), after.committed);
+        let step = PushStep {
+            ordinal,
+            at,
+            committed,
+        };
+        let push = (!first && before != committed).then(|| PushPermit {
+            first_visible_line: self.window.first_visible_line,
+            before,
+            steps: vec![step],
+            length: ms(150),
+        });
+        let size = self.surface.region_size();
+        self.surface.lines_mut().set_scroll_out(ScrollOutFrame {
+            frame_now: at,
+            mode: self.writing,
+            size,
+            drop_all: first,
+            push,
+        });
+    }
+
+    /// 台詞の切れ目から `scene` を流す。`every` フレームに 1 回だけ木を描く。
+    fn play(
+        &mut self,
+        scene: Scene,
+        steps: &[(ContentCanvas, VisibleWindow)],
+        every: usize,
+    ) -> Vec<Frame> {
+        self.exec.request_clear();
+        self.exec.forget_lines = true;
+        let ages: &[f32] = match scene {
+            PushedRows => &[0.0],
+            AddedWhileFading | SettlingMotion => &[0.0, 0.2],
+        };
+        let start = match scene {
+            PushedRows => 14,
+            AddedWhileFading | SettlingMotion => 5,
+        };
+        let mut frames = Vec::new();
+        for (n, step) in steps.iter().enumerate().skip(start) {
+            for age in ages {
+                (self.canvas, self.window) = step.clone();
+                let now = frames.len() as i64 * 40;
+                let fades = match scene {
+                    PushedRows => Vec::new(),
+                    AddedWhileFading => self.arriving(2, false, *age),
+                    // 1 つ前の字は、後の半分で落ち着いている。
+                    SettlingMotion if *age > 0.0 => self.arriving(1, true, *age),
+                    SettlingMotion => self.arriving(2, true, *age),
+                };
+                self.push_rows(now, frames.is_empty(), n);
+                let counts = |talk: &Talk| {
+                    let of = [RowUse, Rest, Group, Moved].map(|of| talk.pictures_of(of));
+                    of.iter()
+                        .fold((0, 0), |sum, of| (sum.0 + of.0, sum.1 + of.1))
+                };
+                let before = counts(self);
+                self.render_fades(fades);
+                let after = counts(self);
+                frames.push(self.frame(
+                    (frames.len() + 1).is_multiple_of(every),
+                    (after.0 - before.0, after.1 - before.1),
+                ));
+            }
+        }
+        frames
+    }
+
+    fn frame(&mut self, drawn: bool, pictures: (u32, u32)) -> Frame {
+        let screen = drawn.then(|| self.rig.read(&self.surface));
+        let scroll = self.surface.lines().scroll();
+        let rows = shown_rows(self.rig.tree_world(), scroll);
+        let dc = self.exec.dc.as_interface();
+        let rows = rows.into_iter().map(|ShownRow { list, area }| {
+            let size = (
+                (area.right - area.left) as u32,
+                (area.bottom - area.top) as u32,
+            );
+            let raw = replay(dc, [&list], area, self.compose);
+            (list, size, raw)
+        });
+        Frame {
+            rows: rows.collect(),
+            screen,
+            pushed: self.surface.lines().is_fading(),
+            pictures,
+        }
+    }
+}
+
+/// 前のフレームから同じ命令の列のまま見えている行の（数, 画素の替わった数）。
+fn left_on_display(frames: &[Frame]) -> (usize, usize) {
+    let (mut kept, mut changed) = (0, 0);
+    for pair in frames.windows(2) {
+        for (list, _, raw) in &pair[1].rows {
+            let same = |row: &&(D2D1CommandList, _, _)| {
+                row.0.as_interface::<ID2D1CommandList>().as_raw()
+                    == list.as_interface::<ID2D1CommandList>().as_raw()
+            };
+            if let Some((_, _, before)) = pair[0].rows.iter().find(same) {
+                kept += 1;
+                changed += usize::from(before != raw);
+            }
+        }
+    }
+    (kept, changed)
+}
+
+/// `scene` のどのフレームのどの行も、使い回さずに新しい絵へ描いた画素のままで、前から見えている行は替わらない。
+/// 札の残る絵を貸すと、前から見えている行が書き換わる。
+fn rows_on_display_stay_as_drawn(scene: Scene) {
+    let (b, mut rig) = (Bench::new(), Rig::new());
+    let text = "あ\u{1f600}い漢うg\u{1f34e}えお字かきく\u{1f308}けこさjしすせ\u{1f600}そたち";
+    for writing in WRITINGS {
+        for (k, compose) in scales_and_composes() {
+            let (font, first) = ("MS Gothic", "あ\u{1f600}い");
+            let mut talk = Talk::on(rig, &b, SMALL, font, first, writing, k, compose);
+            let steps = growing_in(&b, &talk, SMALL, font, text);
+            for every in [1, 2] {
+                let what = format!("{scene:?} {writing:?} {k} {compose:?} {every}");
+                REUSE_OFF.set(true);
+                let want = talk.play(scene, &steps, every);
+                REUSE_OFF.set(false);
+                talk.exec.pictures().fail();
+                let got = talk.play(scene, &steps, every);
+                for (n, (want, got)) in want.iter().zip(&got).enumerate() {
+                    let what = format!("{what} {n}");
+                    assert_eq!(want.rows.len(), got.rows.len(), "{what}: 行の数");
+                    for (i, (want, got)) in want.rows.iter().zip(&got.rows).enumerate() {
+                        assert_eq!(want.1, got.1, "{what}: 行 {i} の範囲");
+                        same_pixels(&format!("{what} 行 {i}"), got.1, compose, &want.2, &got.2);
+                    }
+                    if let (Some(want), Some(got)) = (&want.screen, &got.screen) {
+                        // 読み戻しは、どちらの色空間でも 8 ビット。
+                        same_pixels(&what, talk.surface.size(), ComposeMode::U8, want, got);
+                    }
+                }
+                let (kept, changed) = left_on_display(&got);
+                assert!(kept > got.len(), "{what}: 前から見えている行 {kept}");
+                assert_eq!(changed, 0, "{what}: 前から見えている行の画素");
+                // ほかの行が見えている間に、空いた絵を新しい行へ貸している。
+                let lent = |f: &&Frame| f.rows.len() > 1 && f.pictures.1 > f.pictures.0;
+                assert!(got.iter().filter(lent).count() > 2, "{what}: 空いた絵");
+                let pushed = |f: &&Frame| f.pushed && f.pictures.1 > 0;
+                assert!(got.iter().any(|f| pushed(&f)), "{what}: 薄れる間に描く");
+            }
+            for attempt in 1..=3 {
+                // 字の絵の覚えは残し、焼く下敷きが描いている最中の行の絵になる失敗を避ける。
+                talk.exec
+                    .pictures()
+                    .tally(|store| store.fault = Fault::LendHeld);
+                let broken = talk.play(scene, &steps, 1);
+                talk.exec
+                    .pictures()
+                    .tally(|store| store.fault = Fault::None);
+                let (_, changed) = left_on_display(&broken);
+                let what = format!("{scene:?} {writing:?} {k} {compose:?} {attempt} 回目");
+                assert!(changed > 0, "{what}: 札の残る絵を貸すと書き換わる");
+            }
+            rig = talk.end();
+        }
+    }
+}
+
+#[test]
+fn rows_on_display_keep_their_pixels_while_a_pushed_row_fades() {
+    rows_on_display_stay_as_drawn(PushedRows);
+}
+
+#[test]
+fn rows_on_display_keep_their_pixels_while_glyphs_are_added_to_a_fading_row() {
+    rows_on_display_stay_as_drawn(AddedWhileFading);
+}
+
+#[test]
+fn rows_on_display_keep_their_pixels_while_moving_glyphs_settle() {
+    rows_on_display_stay_as_drawn(SettlingMotion);
 }
 
 #[path = "viewbox_draw_reuse_art_tests.rs"]
