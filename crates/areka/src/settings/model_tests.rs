@@ -167,7 +167,8 @@ fn pages_headings_items_follow_the_map() {
             label: "記録を残す日数".into(),
             control: int(7, "日"),
             enabled: true,
-            notes: vec!["1〜9999999999 の整数".into()],
+            notes: Vec::new(),
+            hint: Some("1〜9999999999 の整数".into()),
             acked: EditSerial(0),
         }]
     );
@@ -229,11 +230,8 @@ fn readonly_disables_every_item_and_shows_the_banner() {
     let desc = build_description(&v);
     assert!(all_items(&desc).iter().all(|i| !i.enabled));
     let banner = desc.banner.unwrap();
-    assert_eq!(
-        banner.message,
-        "読み取りだけで起動しているので、値を変えられません。"
-    );
-    assert!(!banner.title.is_empty());
+    assert_eq!(banner.message, "値は変えられません。");
+    assert_eq!(banner.title, "読み取りだけ");
     // 相手の選び替えは見るための操作なので残る。
     assert_eq!(desc.pages[0].subject.as_ref().unwrap().options.len(), 2);
 }
@@ -248,26 +246,29 @@ fn env_sourced_limit_is_disabled_and_names_the_variable() {
     assert!(!pixels.enabled);
     assert_eq!(
         pixels.notes,
-        [
-            "1〜9999999999 の整数",
-            "環境変数 AREKA_ANIMATED_IMAGE_MAX_PIXELS で決まっています"
-        ]
+        ["環境変数 AREKA_ANIMATED_IMAGE_MAX_PIXELS で決まっています"]
     );
+    assert_eq!(pixels.hint.as_deref(), Some("1〜9999999999 の整数"));
     assert!(matches!(
         pixels.control,
         SettingControl::Integer { value: 5, .. }
     ));
     let frames = find(&desc, MAX_FRAMES);
     assert!(frames.enabled);
-    assert_eq!(frames.notes, ["1〜9999999999 の整数"]);
+    assert!(frames.notes.is_empty());
     assert!(find(&desc, MAX_TOTAL_PIXELS).enabled);
 }
 
 #[test]
-fn every_limit_shows_its_range() {
+fn only_integer_items_carry_the_range_as_a_hint_not_a_note() {
     let desc = build_description(&view(1));
-    for id in [MAX_FRAMES, MAX_PIXELS, MAX_TOTAL_PIXELS] {
-        assert_eq!(find(&desc, id).notes, ["1〜9999999999 の整数"], "{id:?}");
+    for id in [MAX_FRAMES, MAX_PIXELS, MAX_TOTAL_PIXELS, KEEP_DAYS] {
+        let item = find(&desc, id);
+        assert_eq!(item.hint.as_deref(), Some("1〜9999999999 の整数"), "{id:?}");
+        assert!(item.notes.is_empty(), "{id:?}");
+    }
+    for id in [ZOOM, BALLOON_SYNC] {
+        assert_eq!(find(&desc, id).hint, None, "{id:?}");
     }
 }
 

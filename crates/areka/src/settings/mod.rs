@@ -23,6 +23,7 @@ use areka_reactor::{
     EditSerial, PageRequest, SettingId, SettingValue, SettingsNotice, SettingsPageId,
     SettingsWindowDescription,
 };
+use areka_runtime::frame::frame_system;
 use areka_session::app_exit::FirstExit;
 use areka_sylphya::WriteOutcome;
 use bevy_ecs::prelude::{Commands, Insert, On, Query, Remove};
@@ -31,7 +32,7 @@ use bevy_ecs::world::World;
 use tracing::{debug, info, warn};
 use wintf::ecs::pointer::dispatch_pointer_events;
 use wintf::ecs::world::{WakingSender, waking_channel};
-use wintf::ecs::{DPI, Input};
+use wintf::ecs::{DPI, Input, Update};
 
 use crate::menu::info_frame::{ReactorWindowStep, SkipReason, decide};
 use crate::menu::{reactor_show, runtime_guide};
@@ -52,9 +53,11 @@ pub(crate) struct SettingsDesk {
     zoom_settling: bool,
     written_tx: SettingsChangeSender,
     written: Receiver<SettingsWritten>,
-    /// 席の表示倍率が入った（席が起きた・切り替わった・値が届いた）。次の刻みで送り直す。
+    /// この刻みの `Input` までに戻っていた書きの答え（[`answer_written`] が片づける）。
+    arrived: Vec<SettingsWritten>,
+    /// 席の表示倍率が入った（席が起きた・切り替わった・値が届いた）。次の [`answer_written`] で送り直す。
     seats_changed: bool,
-    /// 終わった席とそのゴーストの名前（次の刻みで出している席を移す）。
+    /// 終わった席とそのゴーストの名前（次の [`answer_written`] で出している席を移す）。
     ended: Vec<(GhostSeatId, String)>,
     /// 最後に終わった席の名前（席が消えた後に届く書けたの記録に使う）。
     gone_names: BTreeMap<GhostSeatId, String>,
@@ -83,6 +86,7 @@ impl Default for SettingsDesk {
             zoom_settling: false,
             written_tx,
             written,
+            arrived: Vec::new(),
             seats_changed: false,
             ended: Vec::new(),
             gone_names: BTreeMap::new(),
@@ -275,23 +279,32 @@ pub(crate) fn on_notice(world: &mut World, notice: SettingsNotice) {
     }
 }
 
-/// 書きの列から戻った知らせと observer が積んだ席の移り変わりを片づけ、窓へ送り直す系（毎刻み）。
-pub(crate) fn drain_written(world: &mut World) {
+/// 書きの列から戻った答えを取り出す系（毎刻みの `Input`）。
+///
+/// 書きの仕事は値の知らせを席へ送ってから答えるので、ここで取り出した答えの値は、同じ刻みの `frame_system` が席に入れる。
+fn collect_written(world: &mut World) {
+    note(world, |desk| {
+        let SettingsDesk {
+            written, arrived, ..
+        } = desk;
+        arrived.extend(written.try_iter());
+    });
+}
+
+/// 取り出した答えと observer が積んだ席の移り変わりを片づけ、窓へ送り直す系（毎刻みの `Update`・`frame_system` の後）。
+fn answer_written(world: &mut World) {
     let Some(mut desk) = world.get_non_send_mut::<SettingsDesk>() else {
         return;
     };
-    let written: Vec<SettingsWritten> = desk.written.try_iter().collect();
     let ended = std::mem::take(&mut desk.ended);
     let seats_changed = std::mem::take(&mut desk.seats_changed);
-    if written.is_empty() && ended.is_empty() && !seats_changed {
+    if desk.arrived.is_empty() && ended.is_empty() && !seats_changed {
         return;
     }
     if !ended.is_empty() {
         desk.gone_names = ended.iter().cloned().collect();
     }
-    for written in written {
-        apply::on_written(world, written);
-    }
+    record_arrived(world);
     if exited(world) {
         apply::flush_zoom(world);
     }
@@ -299,6 +312,28 @@ pub(crate) fn drain_written(world: &mut World) {
         follow_ended(world, seat);
     }
     refresh(world);
+}
+
+/// 取り出した答えを記録し、受けた番号を進める（窓へは送らない）。
+fn record_arrived(world: &mut World) {
+    let mut arrived = Vec::new();
+    note(world, |desk| arrived = std::mem::take(&mut desk.arrived));
+    for written in arrived {
+        apply::on_written(world, written);
+    }
+}
+
+/// 表示倍率のバーの操作をここで区切る（取り出し済みの答えの値まで 1 行に入れる）。
+fn cut_zoom(world: &mut World) {
+    record_arrived(world);
+    apply::flush_zoom(world);
+}
+
+/// 1 刻みぶんの取り出しと片づけを続けて行う（段を回さないテストが使う口）。
+#[cfg(test)]
+pub(crate) fn drain_written(world: &mut World) {
+    collect_written(world);
+    answer_written(world);
 }
 
 /// 終わった席を忘れ、出している席なら起きた順で最初の席へ移す。
@@ -346,9 +381,9 @@ fn exited(world: &World) -> bool {
         .is_some_and(|desk| desk.exited)
 }
 
-/// 窓口を据え、席の移り変わりの observer と、書けたの取り出しの系を Input の段（`dispatch_pointer_events` の後）へ登録する（プロセスに 1 回）。
+/// 窓口を据え、席の移り変わりの observer と、書きの答えを取り出す系（`Input`）・窓へ返す系（`Update`）を登録する（プロセスに 1 回）。
 ///
-/// observer は窓口に仕事を積むだけで、送り直しは次の [`drain_written`] で行う。
+/// observer は窓口に仕事を積むだけで、送り直しは次の [`answer_written`] で行う。
 pub(crate) fn register(world: &mut World) {
     world.insert_non_send(SettingsDesk::default());
     // 切り替えの GhostSeatCurrent の入れ替えでは新しいセッションがまだ席に無いので、表示倍率が入った時点に結ぶ。
@@ -369,13 +404,13 @@ pub(crate) fn register(world: &mut World) {
     world.add_observer(|_: On<Insert<FirstExit>>, mut commands: Commands| {
         commands.queue(|world: &mut World| {
             // 閉じた知らせは捨てるので、動かしている途中のバーの値はここで 1 行にする。
-            apply::flush_zoom(world);
+            cut_zoom(world);
             note(world, |desk| desk.exited = true);
         });
     });
-    world
-        .resource_mut::<Schedules>()
-        .add_systems(Input, drain_written.after(dispatch_pointer_events));
+    let mut schedules = world.resource_mut::<Schedules>();
+    schedules.add_systems(Input, collect_written.after(dispatch_pointer_events));
+    schedules.add_systems(Update, answer_written.after(frame_system));
 }
 
 /// 書きの仕事が「書けた」を窓口へ返す送り口（窓口が無ければ `None`）。
@@ -401,7 +436,7 @@ pub(crate) fn on_opened(world: &mut World) {
 
 /// 窓が閉じた知らせ。
 pub(crate) fn on_closed(world: &mut World) {
-    apply::flush_zoom(world);
+    cut_zoom(world);
     desk_mut(world).open = false;
 }
 
@@ -424,7 +459,7 @@ pub(crate) fn on_subject_selected(
     index: usize,
     serial: EditSerial,
 ) {
-    apply::flush_zoom(world);
+    cut_zoom(world);
     let seat = world
         .get_resource::<GhostSeatIndex>()
         .and_then(|seats| seats.in_boot_order().nth(index));
@@ -518,3 +553,7 @@ mod tests;
 #[cfg(test)]
 #[path = "flow_tests.rs"]
 mod flow_tests;
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "answer_order_gpu_tests.rs"]
+mod answer_order_gpu_tests;

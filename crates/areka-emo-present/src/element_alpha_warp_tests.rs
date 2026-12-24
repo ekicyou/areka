@@ -10,7 +10,6 @@ use super::draw_methods_warp_tests::Scene;
 use super::element_fit_warp_tests::{
     CANVAS, CLEAR, Px, SIZE, as_file, assert_drawn, assert_every_word_matches, assert_same, at,
     doubled, face, ground, inside, paint, scene, show, solid, stills, veil, words,
-    words_without_dots,
 };
 use crate::shell_target::load_shell_target;
 use crate::shell_target::test_support::with_com_initialized;
@@ -66,7 +65,7 @@ fn every_word_draws_a_scaled_and_faded_picture_like_a_file_of_that_size() {
         pictures.push(as_file("file.png", target, scaling, &[]));
         let options = format!("{scaling},--alpha,102");
         let pair = [(target, &options[..]), ("file.png", ",--alpha,102")];
-        assert_every_word_matches(target, &words_without_dots(), pair, pictures, &[]);
+        assert_every_word_matches(target, &words(), pair, pictures, &[]);
     }
 }
 
@@ -169,11 +168,7 @@ fn every_word_draws_a_valued_nested_surface_like_a_file() {
             let options = format!("{scaling}{alpha}");
             // `asis` の入れ子は透明な所が黒くなるので、画像ファイルと比べるのは不透明な絵だけにする。
             let see_through = file == "veil.png";
-            let mut words = if see_through || !alpha.is_empty() {
-                words_without_dots()
-            } else {
-                words()
-            };
+            let mut words = words();
             words.retain(|word| !(see_through && word == "asis"));
             let pair = [("30", &options[..]), ("file.png", alpha)];
             assert_every_word_matches(&format!("{file}{options}"), &words, pair, pictures, &parts);

@@ -1,0 +1,26 @@
+{
+  "feature_name": "dissolve-dots-fixed-to-target",
+  "created_at": "2026-12-23T12:56:55Z",
+  "updated_at": "2026-12-24T04:11:31Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2026-12-24T04:11:31Z"
+    }
+  },
+  "ready_for_implementation": true
+}

@@ -17,7 +17,7 @@
 | `tray.ico` | 道具の出力。通知領域用のアイコンのファイル（8 寸法・PNG） |
 | `icons.res` | 道具の出力。`areka.exe` に渡す資源のファイル（アイコンの組 2 つ・絵 16 枚） |
 | `social-preview.svg` | GitHub の Social preview（リポジトリのリンクを貼ったときに出る絵）の焼き方。640×320 の比で、`app.svg` と同じ 2 人の線・縁取り・色を中に持つ（外の画像を読まない） |
-| `social-preview.png` | `social-preview.svg` を 1280×640 で焼いたもの。GitHub に登録する絵。`areka.exe` には入らない |
+| `social-preview.png` | `social-preview.svg` を 1280×640 で焼いたもの。GitHub に登録する絵。マニュアルのサイトの SNS プレビューにも使う（`book/tools/build.mjs` が写す）。`areka.exe` には入らない |
 | `README.md` | この文書 |
 
 - 寸法ごとの PNG 16 枚が正本です。手で整えた小さい寸法も、`-Seed` で縮めて作った寸法も、コミットした PNG がそのまま `areka.exe` に入ります。

@@ -84,3 +84,11 @@
 ## 決め: 素材の登記簿は作らない（開発者）
 
 - 外の U1 が持つのは、利用統計のイベントの仕様だけ。素材 ID が世界で 1 つであることと偽装への手当ては、正典の UUID と metainfo-standard の検証の決まりに任せる。
+
+## 申し送り（reactor-compact-settings より）
+
+`reactor-compact-settings` は着地した。設定の窓の項目を足すときに変わったこと:
+
+- 項目は今までどおり `crates/areka/src/settings/model.rs` の記述に足す。窓を開くときの大きさは、記述の行の数から `metrics.rs` の `settings_client_size` が決めるので、寸法は書かない。
+- 部品の列は幅 224（拡大率 100% の画素）。題名は左の列で折り返す。
+- 項目の形（`SettingsItem`・`SettingControl`）を変えるときは、`.kiro/specs/completed/reactor-compact-settings/design.md` の Revalidation Triggers を見る。

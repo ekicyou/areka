@@ -90,3 +90,22 @@ Current State の「作り替えている最中」は終わり、`readme-viewer`
 - 部品の数は、塊 1 つにつき最大 9（`one_block_never_takes_more_than_nine_parts`）。塊と押せるリンクは合わせて 1,000 個まで。タブや塊に部品を足すと、上限いっぱいの説明書で窓の応えない時間（今は最長 1.35 秒）が延びる。
 - 論点: 余白の数を寸法の表へ移すとき、`blocks.rs` の 4 つも移すか。
 - 参照先: `.kiro/specs/completed/readme-viewer/design.md`（TextWindow・BlockView）と `research.md` 15 章。
+
+## 申し送り（reactor-compact-settings より）
+
+`reactor-compact-settings` は着地した。変わった事実:
+
+- 寸法の表は `crates/areka-reactor/src/reactor_thread/metrics.rs`。小さい部品の寸法（`COMPACT_SIZES`）はアプリの資源へ足すので、文章の窓の選択欄・タブ・ボタンにもすでに効いている。
+- 行・見出し・注の部品は `window/rows.rs`。
+- `text.rs` の `scroller` は、設定の窓も使う共用の部品になった（`pub(super) fn scroller(key, content)`）。鍵が替わると作り直し、先頭から見せる。文章の窓は題、設定の窓はページの番号を鍵に渡す。引数や包み方を変えるときは、設定の窓でページを替えた後の位置と焦点も見る。
+- 開いた窓を作業域に収める計算（`fit_to_work_area`）と、最小の大きさの計算（`minimum_size`）も `metrics.rs` に在る。
+
+**件 1（設定の窓・区分 B）**: 開いた後に拡大率の違う画面へ移すと、窓の最小の大きさが、開いた画面の画素のまま残る。
+- 200% の画面で開いて 100% へ移すと、970×485 画素より小さくできない（100% で開いたときの約 2 倍）。200% から 150% へ移すと、約 643×321 に広がり、それより小さくできない。
+- 上流は同じ値の最小を当て直さない。直すなら、`WM_GETMINMAXINFO` を自分で受ける形になる見込み。
+- 拡大率を替えた実機の確かめを何度も要するため、`reactor-compact-settings` では直していない。
+- 論点: 文章の窓にも最小の大きさを渡すか。渡すなら、同じ直しを 2 つの窓に当てる。
+
+実機の確かめの注意: UI オートメーションの `SetScrollPercent` は、焦点が最初の欄へ移って位置も戻る。スクロールはマウスのホイールで行う。
+
+参照先: `.kiro/specs/completed/reactor-compact-settings/design.md`・`tasks.md` の Implementation Notes・`real-machine-check.md`。

@@ -433,8 +433,10 @@ pub struct SettingsItem {
     pub label: String,
     pub control: SettingControl,
     pub enabled: bool,
-    /// 項目のそばに出す文（範囲・環境変数・下げて描いている値）。
+    /// 項目のそばに出す文（環境変数・下げて描いている値）。
     pub notes: Vec<String>,
+    /// ツールチップで伝える補足の文（注とは別で、行の下には出さない）。
+    pub hint: Option<String>,
     /// この項目について呼び手が受け終えた最後の通し番号。
     pub acked: EditSerial,
 }
@@ -447,7 +449,7 @@ pub enum SettingControl {
         on_label: String,
         off_label: String,
     },
-    /// `min <= value <= max`・`presets` は `min..=max` の中。
+    /// `min <= value <= max`・`presets` は `min..=max` の中で小さい順。
     Slider {
         min: u32,
         max: u32,

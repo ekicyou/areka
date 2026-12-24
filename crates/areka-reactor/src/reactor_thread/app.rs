@@ -7,17 +7,22 @@ use std::rc::Rc;
 use std::sync::{Arc, OnceLock};
 
 use tracing::{debug, error, info, warn};
+use windows_core::Interface;
 use windows_reactor::{
     App, Application, ApplicationContext, ApplicationView, ApplicationViewContext, LocalSender,
     NotifyIcon,
 };
 
 use super::Waker;
+use super::metrics::COMPACT_SIZES;
 use super::window::{
     self, PageCall, SettingsWindow, SettingsWindowInput, ShowLog, TextWindow, TextWindowInput,
 };
 use crate::api::{PageRequest, SettingsWindowDescription, TextWindowDescription, TextWindowId};
-use crate::bindings::{DispatcherQueue, DispatcherQueueHandler};
+use crate::bindings::{
+    Application as XamlApplication, DispatcherQueue, DispatcherQueueHandler, ResourceDictionary,
+    XamlReader,
+};
 
 const ICON_KEY: &str = "areka";
 const SETTINGS_KEY: &str = "settings";
@@ -124,6 +129,13 @@ impl Application for ReactorApp {
     type Message = Message;
 
     fn create(entry: &Entry, context: &ApplicationContext<Self>) -> Self {
+        if let Err(e) = add_compact_sizes() {
+            warn!(
+                event = "reactor_compact_sizes_failed",
+                error = %e,
+                "[app::ReactorApp::create] the windows keep the standard control sizes"
+            );
+        }
         SLOT.with_borrow_mut(|slot| slot.sender = Some(context.sender()));
         if let Err(e) = arm(entry) {
             SLOT.with_borrow_mut(|slot| slot.create_failure = Some(e));
@@ -226,6 +238,15 @@ impl Application for ReactorApp {
             None => view,
         }
     }
+}
+
+/// 小さい部品の寸法をアプリの資源の末尾に足す。後に足した辞書が先に引かれる。
+fn add_compact_sizes() -> windows_core::Result<()> {
+    let sizes = XamlReader::Load(COMPACT_SIZES)?.cast::<ResourceDictionary>()?;
+    XamlApplication::Current()?
+        .Resources()?
+        .MergedDictionaries()?
+        .Append(&sizes)
 }
 
 fn arm(entry: &Entry) -> windows_core::Result<()> {

@@ -121,7 +121,7 @@ areka のリリース 1 回分の手順。段・コマンド・判定・表は�
 ### 2.2 `dist/README.txt` の「時点」の行の日付を直す
 
 - 冒頭の「この説明書は …… 時点の内容です。」の日付を、その日の日付に Edit で直す。
-- ファイルは BOM 付き・CRLF。その 1 行の置き換えだけにして、ほかの行と改行を動かさない。
+- ファイルは BOM 付き・LF。その 1 行の置き換えだけにして、ほかの行と改行を動かさない。
 - 判定: `git diff -U0 -- dist/README.txt` が、足した行 1・消した行 1 の「時点」の行だけを返す（同じ日の 2 回目の版上げなら 0 行）。
 
 ### 2.3 その版の見どころを書く
@@ -406,7 +406,7 @@ else echo "desk: id=$ID repo=$R"; fi
    winget validate --manifest "$(cygpath -w $O)" --disable-interactivity; echo "exit=$?"
    ```
 
-   版・日付・64 桁の SHA256 が 2 つ埋まり、`exit=0` であること。
+   版・日付・64 桁の SHA256 が 2 つ埋まり、`exit=0` であること。`MinimumVersion` は `crates/areka-reactor/src/api.rs` の `REQUIRED_RUNTIME` の頭の 3 つの数字と同じであること。違えば、PR を出さずに止まる。
 3. フォークに枝を作る。先頭は `gh api repos/microsoft/winget-pkgs/git/ref/heads/master --jq .object.sha` の値（`{先頭}`）。枝がもう在れば（`Reference already exists`）、そのまま次へ進む。
 
    ```bash

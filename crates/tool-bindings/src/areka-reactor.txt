@@ -156,3 +156,9 @@
   IWICBitmapSource::{GetSize, GetPixelFormat, CopyPixels}
   GUID_WICPixelFormat32bppBGRA
   GUID_WICPixelFormat32bppPBGRA
+  Microsoft.UI.Xaml.Application::get_Current
+  Microsoft.UI.Xaml.IApplication::get_Resources
+  Microsoft.UI.Xaml.IResourceDictionary::get_MergedDictionaries
+  Windows.UI.ViewManagement.UISettings::CreateInstance
+  Windows.UI.ViewManagement.IUISettings2::get_TextScaleFactor
+  GetClientRect

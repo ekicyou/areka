@@ -5,6 +5,7 @@ mod host;
 mod menu;
 mod menu_picture;
 mod menu_row;
+mod metrics;
 mod notify_icon;
 mod receiver;
 mod tray;

@@ -1,0 +1,20 @@
+[book]
+title = "areka マニュアル"
+description = "デスクトップマスコット areka の入れ方と使い方"
+language = "ja"
+
+[build]
+build-dir = "../target/book"
+create-missing = false
+
+[output.html]
+site-url = "/areka/"
+git-repository-url = "https://github.com/ekicyou/areka"
+additional-js = ["theme/search.js"]
+
+[output.html.print]
+enable = false
+
+[output.html.search]
+limit-results = 200
+use-boolean-and = true

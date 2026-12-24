@@ -151,3 +151,7 @@ mod look_warp_tests;
 #[cfg(test)]
 #[path = "look_group_warp_tests.rs"]
 mod look_group_warp_tests;
+
+#[cfg(test)]
+#[path = "dissolve_dots_warp_tests.rs"]
+mod dissolve_dots_warp_tests;
