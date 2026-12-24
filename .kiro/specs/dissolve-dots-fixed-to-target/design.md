@@ -139,6 +139,7 @@ P1〜P7 の数は `verification/probe.md` に在る。
 |---|---|
 | `draw/emit_dissolve.rs` | 点の原点、`DISSOLVE` の描き方、作業用の絵の控え（`DotWork`）。250 行ほど |
 | `draw/emit_dissolve_tests.rs` | 原点の計算（画面なし）と、点の並び（WARP）。wintf の口で書ける物 |
+| `draw/emit_dissolve_sheet_tests.rs` | 倍率・まとめ・入れ子の中の点の並び（WARP。T4〜T7） |
 | `present/dissolve_dots_warp_tests.rs` | シェルの語・コマ・後から当てる値での点の並び（WARP） |
 | `.kiro/specs/dissolve-dots-fixed-to-target/verification/probe.md` | P1〜P7 の記録と、採った形、実機の GPU を確かめたか |
 
@@ -246,7 +247,7 @@ pub(super) struct DotWork { /* 装置・DC・picture・(節, 用途, 格子の�
 | T1 | `emit_dissolve_tests.rs` | `the_dot_origin_moves_with_the_corner_of_the_sheet` | 画面なし。恒等は (0, 0)。平行移動 t（0.5・−0.5・整数・整数に 1e-4 足りない値を含む）と整数 n で `O(t − n) = O(t) − n`。有限でない値と 65,536 は (0, 0) |
 | T2 | 同 | `dots_stay_when_a_plain_picture_moves` | **本仕様の前は赤**（3.2）。色が画素ごとに違う α 128 の絵を (1, 0)・(3, 2)・外形の左上の外へ動かし、重なる所の「載ったか」が同じ。載った画素の色は、合成の前の色と 1 チャネル 1 以内で同じ（2.2。8 ビットの乗算済みの値を戻すときの丸めの分） |
 | T3 | 同 | `dots_stay_when_a_picture_moves_by_a_fraction` | 一様な絵を 0.25・0.5・0.75 ずらし、縁を除いた重なる所がバイトで同じ |
-| T4 | 同 | `dots_do_not_depend_on_the_root_scale` | まとめごと描く。根の拡大 1.25・1.5・2 の答えと、100% の答えを同じ倍率・線形で広げた絵が、縁を除いて ±1 で同じ。検体は、1 枚の左上が (0, 0) でない配置と、2 倍の絵を含む |
+| T4 | `emit_dissolve_sheet_tests.rs` | `dots_do_not_depend_on_the_root_scale` | まとめごと描く。根の拡大 1.25・1.5・2 の答えと、100% の答えを同じ倍率・線形で広げた絵が、縁を除いて ±1 で同じ。検体は、1 枚の左上が (0, 0) でない配置と、2 倍の絵を含む |
 | T5 | 同 | `dots_stay_when_another_picture_changes_the_corner_of_the_sheet` | 左端と上端に掛かる別の絵を、出す・消す・動かす。離れた `DISSOLVE` の絵の画素が、根の拡大 1 で `BlendAtop` の絵が同居する場合はバイトで、1.25 の場合は ±1 で同じ。絵は等倍と 2 倍の両方（等倍だけだと本仕様の前でも緑になりうる） |
 | T6 | 同 | `dots_inside_a_plain_nested_group_stay_when_it_moves` | 等倍の入れ子を整数で動かす。近道の層、`MULTIPLY` で重ねるまとめ（1 枚を通す道）、`BlendAtop` の絵を中に持つまとめの 3 つ。最初の 1 つは、入れ子なしで同じ場所に置いた絵ともバイトで同じ |
 | T7 | 同 | `dots_inside_a_scaled_nested_group_stay_while_it_rests` | 2 倍・反転・回転した入れ子は動かさず、中の `DISSOLVE` の絵と、左上の端の別の絵を動かす。重なる所が同じ（2 倍・反転はバイトで、回転は ±1）。入れ子の位置は、O の元の値が −0.5 になる (1, 1) を含む |

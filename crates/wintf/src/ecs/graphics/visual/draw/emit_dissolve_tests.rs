@@ -7,18 +7,18 @@ use super::emit_dissolve::{dot_origin, tile_range};
 use super::emit_test_support::*;
 use crate::bindings::{
     D2D1_BITMAP_OPTIONS_NONE, D2D1_BITMAP_OPTIONS_TARGET, D2D1_BLEND_MODE_DISSOLVE,
-    D2D1_BLEND_MODE_MULTIPLY, D2D1_INTERPOLATION_MODE_LINEAR, DXGI_FORMAT_B8G8R8A8_UNORM,
-    ID2D1DeviceContext,
+    D2D1_BLEND_MODE_MULTIPLY, D2D1_ELLIPSE, D2D1_INTERPOLATION_MODE_LINEAR,
+    DXGI_FORMAT_B8G8R8A8_UNORM, ID2D1DeviceContext, ID2D1Geometry,
 };
-use crate::com::shared::D2D1CommandList;
+use crate::com::shared::{D2D1CommandList, D2D1Geometry};
 use crate::ecs::graphics::color::{ComposeMode, intermediate_format};
 use crate::numerics::Aabb;
 use windows_core::Interface;
-use windows_numerics::Matrix3x2;
+use windows_numerics::{Matrix3x2, Vector2};
 
-const DISSOLVE: MixMode = MixMode::Blend(D2D1_BLEND_MODE_DISSOLVE);
+pub(super) const DISSOLVE: MixMode = MixMode::Blend(D2D1_BLEND_MODE_DISSOLVE);
 /// 半分の不透明度の一様な色（BGRA・straight）。
-const HALF: [u8; 4] = [200, 100, 50, 128];
+pub(super) const HALF: [u8; 4] = [200, 100, 50, 128];
 
 fn node(n: u32) -> Entity {
     Entity::from_raw_u32(n).unwrap()
@@ -132,7 +132,7 @@ fn dot(px: &Pixels, x: i32, y: i32) -> bool {
 }
 
 /// 載った割合が半分に近い（全部載る・全部載らない絵の比べは何も確かめない）。
-fn assert_about_half(on: usize, total: usize) {
+pub(super) fn assert_about_half(on: usize, total: usize) {
     let share = on as f32 / total as f32;
     assert!(
         (share - 0.5).abs() < 0.1,
@@ -384,4 +384,100 @@ fn dots_reach_the_blurred_edge_beyond_a_tile() {
     };
     assert_eq!(reach(253.0), reach(200.0));
     assert_eq!(reach(253.0), 3);
+}
+
+#[test]
+fn dots_do_not_change_under_a_clip_or_a_layer() {
+    let picture = solid(rect(0.0, 0.0, 40.0, 30.0), HALF);
+    let reader = solid(rect(0.0, 0.0, 4.0, 4.0), RED);
+    // 世界の (0, 0) は的の (8, 6)。切り抜きと層の範囲は、どの置き方でも絵の一部だけに掛かる。
+    let root = Matrix3x2::translation(8.0, 6.0);
+    let area = Aabb::new(18.0, 12.0, 43.0, 31.0);
+    let inside = |x: u32, y: u32| (26..51).contains(&x) && (18..37).contains(&y);
+    let in_ellipse = |x: u32, y: u32| {
+        let (dx, dy) = ((x as f32 - 38.0) / 12.5, (y as f32 - 27.0) / 9.5);
+        dx * dx + dy * dy < 0.7
+    };
+    // SAFETY: Windows API 境界。生きている工場から図形を作るだけ。
+    let ellipse: ID2D1Geometry = unsafe {
+        warp_factory().CreateEllipseGeometry(&D2D1_ELLIPSE {
+            point: Vector2 { x: 30.5, y: 21.5 },
+            radiusX: 12.5,
+            radiusY: 9.5,
+        })
+    }
+    .unwrap()
+    .into();
+    let (entity, version) = (node(2), 0);
+    let clip_rect = DrawCommand::PushClipRect(ClipRect {
+        entity,
+        version,
+        world_aabb: area,
+    });
+    let clip_ellipse = DrawCommand::PushClipGeometry(ClipGeometry {
+        entity,
+        version,
+        world_mat: Matrix3x2::identity(),
+        geometry: D2D1Geometry::new(ellipse),
+        world_aabb: area,
+    });
+    let layer = DrawCommand::PushOpacity(OpacityLayer {
+        entity,
+        version,
+        opacity: 0.5,
+        world_aabb: area,
+    });
+    for (place, world_mat) in [
+        ("整数", Matrix3x2::translation(10.0, 8.0)),
+        ("小数", Matrix3x2::translation(10.3, 8.6)),
+        (
+            "回転",
+            Matrix3x2::rotation(20.0) * Matrix3x2::translation(20.0, 4.0),
+        ),
+    ] {
+        let draw = item(node(1), &picture, world_mat, DISSOLVE);
+        let bare = replay_to_pixels(std::slice::from_ref(&draw), 80, 64, root);
+        // 描き先を読む件が中に在る層は、層を使わず別の絵に描く道を通る。
+        let read = item(
+            node(3),
+            &reader,
+            Matrix3x2::translation(60.0, 50.0),
+            MixMode::BlendAtop(D2D1_BLEND_MODE_MULTIPLY),
+        );
+        for reads in [false, true] {
+            let under = |push: &DrawCommand, pop: DrawCommand| {
+                let mut commands = vec![push.clone(), draw.clone()];
+                commands.extend(reads.then(|| read.clone()));
+                commands.push(pop);
+                replay_to_pixels(&commands, 80, 64, root)
+            };
+            let clipped = under(&clip_rect, DrawCommand::PopClipRect);
+            let masked = under(&clip_ellipse, DrawCommand::PopClipGeometry);
+            let faded = under(&layer, DrawCommand::PopOpacity);
+            let (mut on, mut total, mut on_mask, mut total_mask) = (0, 0, 0, 0);
+            for y in 0..64 {
+                for x in 0..80 {
+                    let what = format!("{place}・描き先を読む件 {reads}: ({x}, {y})");
+                    if !inside(x, y) {
+                        assert_eq!(clipped.at(x, y), CLEAR, "矩形の外 {what}");
+                        continue;
+                    }
+                    assert_eq!(clipped.at(x, y), bare.at(x, y), "矩形 {what}");
+                    let lit = dot(&bare, x as i32, y as i32);
+                    let alpha = faded.at(x, y)[3];
+                    let expected = if lit { 128 } else { 0 };
+                    assert!(alpha.abs_diff(expected) <= 1, "層 {what}: α {alpha}");
+                    (on, total) = (on + lit as usize, total + 1);
+                    if in_ellipse(x, y) {
+                        assert_eq!(dot(&masked, x as i32, y as i32), lit, "図形 {what}");
+                        (on_mask, total_mask) = (on_mask + lit as usize, total_mask + 1);
+                    }
+                }
+            }
+            assert_eq!(total, 25 * 19);
+            assert_about_half(on, total);
+            assert!(total_mask > 200, "図形の中 {total_mask} 画素");
+            assert_about_half(on_mask, total_mask);
+        }
+    }
 }

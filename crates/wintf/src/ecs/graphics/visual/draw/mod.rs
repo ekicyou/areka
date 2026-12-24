@@ -17,6 +17,8 @@ mod emit;
 mod emit_blend_tests;
 mod emit_dissolve;
 #[cfg(test)]
+mod emit_dissolve_sheet_tests;
+#[cfg(test)]
 mod emit_dissolve_tests;
 #[cfg(test)]
 mod emit_group_sampling_tests;
