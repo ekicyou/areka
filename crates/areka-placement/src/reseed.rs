@@ -173,19 +173,20 @@ pub(crate) fn reinstall_balloon(
     placement: &ScopePlacement,
     settled: BalloonSettled,
 ) {
-    install_balloon(world, running, placement, settled);
+    install_balloon(world, running, placement, settled, PlacementRoute::Restore);
     write_standard_sizes(world, running.char_window, running.balloon_window);
 }
 
 /// [`reinstall_balloon`] から標準の位置の材料の書きを除いた据え直し。
 ///
 /// 追従は基準（`balloon_offset_base`）と今のずれ（`balloon_offset`）の 2 つから作る。
-/// `placement` の元の標準が居た側 `settled` を控える。
+/// `placement` の元の標準が居た側 `settled` を控える。`route` は置き直しに可視性の遷移ガードを掛けるかを決める。
 pub(crate) fn install_balloon(
     world: &mut World,
     running: &RunningScope,
     placement: &ScopePlacement,
     settled: BalloonSettled,
+    route: PlacementRoute,
 ) {
     let c = running.char_window;
     record_settled(world, c, settled);
@@ -213,7 +214,7 @@ pub(crate) fn install_balloon(
         world,
         c,
         running.char_pos,
-        BalloonFollowTrigger::Placement(PlacementRoute::Restore),
+        BalloonFollowTrigger::Placement(route),
     );
 }
 

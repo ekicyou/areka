@@ -88,6 +88,8 @@ mod scope_windowposition;
 pub mod script_alignment;
 /// 台本のバルーン位置の値の型と引数の読み。
 pub mod script_balloon;
+/// 拡大率の変わりで、台本のバルーンを標準の位置と利用者のずらしから組み直す。
+pub mod script_balloon_rescale;
 pub mod seat;
 pub mod seat_windows;
 pub mod shiori_defaults;

@@ -5,13 +5,14 @@ use bevy_ecs::lifecycle::HookContext;
 use bevy_ecs::prelude::*;
 use bevy_ecs::world::DeferredWorld;
 use tracing::{debug, info, warn};
+use wintf::ecs::SizeI;
 use wintf::ecs::drag::WindowDragging;
-use wintf::ecs::{DPI, SizeI};
 
 use crate::config::{BalloonSide, BalloonXMode, ScopeConfig};
 use crate::display_scaling::char_window_zoom;
 use crate::face_windowposition::{BalloonUserMoved, mark_user_moved};
 use crate::follow::{BalloonFollow, OffsetRescale, rescale_follow_offset};
+use crate::layout_basis::layout_dpi;
 use crate::reseed::{
     Layer, SideRule, SizeSource, StandardScope, reinstall_balloon, resolve_descript_scopes,
     resolve_scopes, resolve_standard_scopes,
@@ -159,7 +160,7 @@ pub struct ScriptBalloonPlacement {
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScriptBalloonUnsettled {
     /// 仮の大きさで解いた標準のずらし（利用者のずらしを差の式で残すための前の標準）。
-    provisional: PointPx,
+    pub(crate) provisional: PointPx,
 }
 
 fn log_script_balloon_dropped(world: DeferredWorld, hook: HookContext) {
@@ -570,7 +571,7 @@ pub fn rescale_unsettled_standard(
     let Some(marker) = world.get::<ScriptBalloonUnsettled>(char_window).copied() else {
         return;
     };
-    let Some(dpi) = world.get::<DPI>(char_window).copied() else {
+    let Some(dpi) = layout_dpi(world, char_window) else {
         warn!(
             event = "script_balloon_provisional_unscaled",
             entity = ?char_window,

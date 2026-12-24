@@ -10,6 +10,7 @@ use bevy_ecs::world::World;
 use tracing::warn;
 use wintf::ecs::WindowDragging;
 
+use super::diag::PlacementRoute;
 use super::face_windowposition::BalloonUserMoved;
 use super::reseed::{Layer, SideRule, SizeSource, StandardScope, install_balloon, resolve_scopes};
 use super::reset_pos::DefaultPlacementBasis;
@@ -111,7 +112,13 @@ pub fn reseed_for_scaling(
         if !keyword_pending.contains(&scope) {
             placement.balloon_keyword_base = None;
         }
-        install_balloon(world, &running, &placement, settled);
+        install_balloon(
+            world,
+            &running,
+            &placement,
+            settled,
+            PlacementRoute::Restore,
+        );
     }
 }
 
