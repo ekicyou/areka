@@ -134,3 +134,9 @@
 - **優先度の区分**: 項目 2 は B（実機で見える崩れ）、ほかは C。
 - **要件定義のモデル**: Opus。
 - **古くなった記述**: 本文の Scope・Desired Outcome・Constraints（「M1 では着手しない」）と、`crates/areka/src/emo2_boot/`・`crates/areka/src/placement/` のパス。
+
+## 申し送り（`balloon-offset-rescale-fix` より・2026-12-24）
+
+- `settle_balloon_extent` で直すこと: 台本の値が無い左のバルーンは、初めて表示された面の大きさが違っても、前の大きさの標準に残る。左で幅 300 のつもりで解いた後に幅 340 の面が出ると、−340 ではなく −300 のままになる。
+- `install_balloon` の引数は `(world, running, placement, settled, route)` である。標準を解く拡大率は `layout_dpi`（反映ずみの拡大率）で読む。
+- 窓の大きさを書く口を足すときは `note_late_extent` を呼ぶ。拡大率の処理を待つ間に標準を解く入口を足すときは、`balloon-offset-rescale-fix/design.md` の「待ちの間に標準を解く所」の表へ足し、`WaitingBalloonOps` に預ける。

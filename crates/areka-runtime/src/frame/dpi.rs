@@ -428,7 +428,7 @@ fn dpi_phase_handled<S: ScaleReportSource>(
         });
     }
 
-    // 第 2 巡（処理）: 通過した窓だけを従来どおり再導出・反映する。
+    // 第 2 巡（処理）: 通過した窓を再導出・反映し、台本のバルーンを組み直す。
     settle_proceeding_windows(source, seat, world, &proceed);
     proceed
 }

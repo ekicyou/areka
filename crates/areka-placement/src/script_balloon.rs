@@ -6,7 +6,6 @@ use bevy_ecs::prelude::*;
 use bevy_ecs::world::DeferredWorld;
 use tracing::{debug, info, warn};
 use wintf::ecs::SizeI;
-use wintf::ecs::drag::WindowDragging;
 
 use crate::balloon_lock::balloon_dragged;
 use crate::config::{BalloonSide, BalloonXMode, ScopeConfig};
@@ -760,10 +759,7 @@ pub(crate) fn reanchor_keeping_sizes(
     if !is_script_placed(world, char_window) {
         return None;
     }
-    if windows
-        .balloon_window(index)
-        .is_some_and(|b| world.entity(b).contains::<WindowDragging>())
-    {
+    if script_balloon_dragged(world, &windows, index) {
         info!(
             event = "script_balloon_reanchor_skipped",
             seat = %seat,

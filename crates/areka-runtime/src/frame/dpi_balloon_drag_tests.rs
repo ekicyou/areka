@@ -289,6 +289,23 @@ fn a_script_command_during_a_drag_that_cannot_move_still_places_the_balloon() {
 }
 
 #[test]
+fn a_face_of_another_size_during_a_drag_moves_only_a_balloon_out_of_the_hand() {
+    // 掴んで動かしている間は手の位置に残り、動かせない指定なら幅の差の 40 px だけ動く。
+    for (movable, expected) in [(true, (-290, 7)), (false, (-330, 7))] {
+        let mut s = RescaleSeat::new(Left, PlacedBy::Script);
+        s.user_moves(SHIFT);
+        s.grab(movable);
+
+        s.harness.advance_frame();
+        s.show_face(Balloon, (340, 240));
+
+        assert_eq!(s.land(), expected, "movable={movable}: 掴んだまま");
+        s.release();
+        assert_eq!(s.shown_offset(), expected, "movable={movable}: 離した後");
+    }
+}
+
+#[test]
 fn releasing_at_the_same_place_decides_the_shift_again() {
     for (released, at_288) in [(false, (-900 + 3, 0)), (true, (-900 + 4, 0))] {
         let mut s = RescaleSeat::new(Left, PlacedBy::Script);

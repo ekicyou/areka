@@ -156,4 +156,8 @@ ukadoc は「シェル」「シェル画像」とだけ書き、それが窓の�
 
 - シェルの切り替えの後のずらしの直しは、キャラクターの札が残るスコープのほかに、`WaitingBalloonOps`（処理の待ちの間に預けた操作の列）が残るスコープも見送る。見送らないと、バルーンだけが待つ間の切り替えで、古い控えから差を取る。
 - 設計の `settle_surface_offset` の見送りの条件は、札だけを見ていて合わない。`balloon-offset-rescale-fix` が先に着地していれば、実装を始めるときの /kiro-validate-design で直す。この spec が先なら、向こうのタスク 4.5 が足す。
+- 列が空でも `BasisBeforeSwap`（席の材料が替わる前の写し）だけが残るスコープがある。これも見送る。今の位置を据えた材料は、席の `DefaultPlacementBasis` を直に読まず `placed_basis` で読む。
+- 列は操作ごとに `DefaultPlacementBasis` の写しを持ち、その材料で当て直す。面ごとの値（`SurfaceBalloonOffset`・`BalloonSettled.chosen`）を材料の外の窓の控えに置くと、当て直しでは今の値で解かれる。操作が届いたときの値で当てるなら、面の値を操作と一緒に控える。今の値で解くなら、例外として設計に書く。
+- `install_balloon` の引数は `(world, running, placement, settled, route)` である。標準を解く拡大率は、窓の `DPI` ではなく `layout_dpi`（反映ずみの拡大率）で読む。設計の「順 1」が読む `DPI` もこれに替える。
+- 設計の「先に着いた方の決め」は、上の形に合わせて /kiro-validate-design で直す。
 - 出どころ: `balloon-offset-rescale-fix/design.md`「申し送り（次の棚卸へ渡すこと）」。

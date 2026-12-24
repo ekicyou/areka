@@ -8,7 +8,7 @@
 
 **変わること**: 今は、キャラクターの窓で位置の差の全体に比を掛け、バルーンの窓で標準の差をもう一度足す。これを「窓の大きさを変える前にずらしを求め、変え終えた後に標準の位置から組み直す」形に替える。あわせて、拡大率の処理が後のフレームに回っている間に届いた台本の命令などを、処理が終わったフレームで当てる。
 
-この文書は `main` のコードを読んで書いた。Windows のビルド・テスト・実機では何も確かめていない。「模型」と書いた数は、式を Python に写して計算したもので、コードの写し間違いがあれば外れる。
+この文書は `main` のコードを読んで書いた。直した後の動きは、テストと 2 枚のモニタの実機で確かめた（`research.md`）。「模型」と書いた数は、式を Python に写して計算したもので、コードの写し間違いがあれば外れる。
 
 以下、`placement/`＝`crates/areka-placement/src/`、`runtime/`＝`crates/areka-runtime/src/`、`present/`＝`crates/areka-emo-present/src/` と略す。
 
@@ -29,6 +29,7 @@
 - 窓の「反映ずみの拡大率」と「後から届く大きさ」の控えと、それを読む口。
 - 処理の待ちの間に届いた、バルーンを置き直す操作の列。
 - 比を掛けるときの元のずらし（丸める前）の控え。
+- 利用者がドラッグ中のバルーンを、随伴と画面の内への補正から外す決まり（`balloon_dragged`）。
 
 ### Out of Boundary
 - 標準の位置の式（`placement/resolver.rs` の P5）と、比の掛け方・丸め（`placement/follow/offset_space.rs`）。
@@ -140,6 +141,8 @@ sequenceDiagram
 
 ## File Structure Plan
 
+文書の中の行数と行番号は、着手前の `main` のものである。
+
 ### 新しいファイル
 
 ```
@@ -150,13 +153,18 @@ crates/areka-placement/src/
 ├── waiting_balloon_ops_tests.rs
 ├── waiting_balloon_ops_drag_tests.rs      # 待ちの間のドラッグ
 ├── waiting_balloon_ops_sequence_tests.rs  # 預けた後に材料や面の大きさが替わる場面
+├── follow_keyword_base_late_tests.rs  # 後から届く大きさと、言葉で決めた位置の出し直し
 ├── script_balloon_rescale.rs        # ずらしを求める・組み直す・元のずらしの控え
 ├── script_balloon_rescale_tests.rs
 ├── balloon_settled.rs               # 置いた側の控え（隣の spec が先に入っていれば作らない）
 └── balloon_settled_tests.rs
 crates/areka-parsers/src/balloon/
 └── face_pair.rs                    # 側の型 BalloonDirection だけ（隣の spec が先に入っていれば作らない）
+crates/areka-emo-present/src/
+└── presenter_drawn_extent_tests.rs  # 大きさの照会
 crates/areka-runtime/src/frame/
+├── drawn_extent_tests.rs            # 照会の受け渡し
+├── dpi_balloon_rescale_test_support.rs  # 足場
 ├── dpi_balloon_rescale_tests.rs     # 左右の例の表・center・順とフレーム・往復・書き込みの回数
 ├── dpi_balloon_hidden_tests.rs      # 大きさが後から届く・初めて表示する前
 ├── dpi_balloon_first_show_tests.rs  # 初めて表示する前
@@ -186,6 +194,11 @@ crates/areka-runtime/src/frame/
 | `runtime/frame/display_scaling.rs`（470）・`timed_look.rs`（159） | `rescale_windows` の引数を減らす。`VisibleOrHidden` に照会の受け渡し |
 | `present/presenter/read.rs`（332） | 今の `DPI` で描くときの窓の大きさの照会 |
 | `present/presenter/refresh.rs` | `resize_hidden` の大きさの計算を、照会と共有する関数に出す。動きは変えない |
+| `placement/follow/drag_follow.rs`・`follow/window_move_balloon_limit.rs`・`balloon_lock.rs` | ドラッグ中のバルーンを随伴と画面の内への補正から外す。判定は `balloon_dragged` |
+| `placement/config.rs`・`resolver.rs` | `ScopeConfig.balloon_kept_side`。左右を決める部分を `placed_direction` に出す（式は同じ） |
+| `placement/spawn.rs`・`follow.rs` | `BalloonKeywordBase.late`。`rederive_keyword_on_unwritten_landing` の公開 |
+| `placement/diag.rs`・`present/presenter.rs` | コメント・モジュールの宣言 |
+| `crates/areka-session/src/ghost_session.rs` | `SeatWindowsSeed.balloon_settled` を渡す |
 | `crates/areka-parsers/src/balloon/mod.rs` | `face_pair` を公開する（隣の spec が先なら不要） |
 
 `switch.rs`（937）は、材料の入れ替えを `swap_balloon_author_dpi` の呼び出しに替えるだけで、行は増やさない。`drain_resnap.rs`（976）・`script_balloon_apply_tests.rs`（925）・`frame_test_support.rs`（964）には足さない。テストの本体は兄弟のファイルに置く。コードのコメントとテスト名に `.kiro` の文書や番号を書かない。
@@ -279,11 +292,12 @@ struct UserShiftOrigin {
 
 **組み直し**（対象ごと）:
 
-1. 前後で反映ずみの拡大率と 2 つの大きさが同じなら、何もしない。
+1. 前後で反映ずみの拡大率と 2 つの大きさが同じなら、何もしない。動かしておらず、ほかのスコープの幅で標準が替わったときだけ、新しい標準で据える。
 2. 利用者が動かしていれば、元のずらしを選ぶ。求めた `U` と拡大率・表示倍率が `placed` と同じなら `origin` を使い、違えば `U` を新しい元にする。
 3. 元のずらしに `rescale_follow_offset` で比を掛け、`S(後)` に足す。追従の値と基準を、その値・反映ずみの拡大率・今の表示倍率で入れる。
 4. 動かしていなければ `S(後)` で据える。`BalloonKeywordBase` は、相の前に在ったときだけ付け直す（`reseed_for_scaling` と同じ決まり）。
 5. 着地の前の印（`ScriptBalloonUnsettled`）があれば、仮の標準を `S(後)` にする。
+6. 標準の大きさの控えも書く（`write_standard_sizes`）。次の表示倍率の変化が、今の大きさから解くためである。
 
 守ること:
 
@@ -328,7 +342,7 @@ pub fn apply_waiting_ops(world: &mut World, seat: GhostSeatId);
 pub(crate) fn apply_waiting_values(world: &mut World, seat: GhostSeatId, scope: usize);
 ```
 
-- 預けるのは各入口の先頭で、`scope_waits` が真のときだけ。左右が自動で決まるスコープ（`none`）は、ほかのスコープの幅で側が変わるので、席のどれかのスコープが待っていれば預け、全部の待ちが終わったら当てる。面の `windowposition` は「前と同じ値なら何もしない」の判定より前に預ける。待ちの間に A → B → A と替わったとき、最後の A が落ちないようにするためである。
+- 預けるのは各入口の先頭で、`scope_waits` が真のときと、列に操作が残っているスコープのときだけ。後者は、待ちやドラッグによらず後の操作も列に続ける（追い越しを防ぐ）。列が空でバルーンをドラッグ中なら、台本の命令は預けずに値だけを入れる。左右が自動で決まるスコープ（`none`）は、ほかのスコープの幅で側が変わるので、席のどれかのスコープが待っていれば預け、全部の待ちが終わったら当てる。面の `windowposition` は「前と同じ値なら何もしない」の判定より前に預ける。待ちの間に A → B → A と替わったとき、最後の A が落ちないようにするためである。
 - 当てるときは、入口から出した 1 スコープ分の同じ関数を呼ぶ。呼ぶ前に、席の材料とバルーンの面の大きさを、その操作が届いたときのものにする。面の大きさは、今の大きさを、面どうしの見た目の大きさの比（元の大きさ ÷ 作者の `DPI`）で直して求める。札で待つバルーンの窓に、見送った面（`HeldFace`）があれば、預けるときにそれを控える。同じフレームの中で絵より後に届いた操作は、前の面のまま控える。操作の間で面の大きさが違えば、大きさが着いたときと同じ据え直しを挟む。キャラクターの面も操作ごとに控え、同じ比で直した大きさで解く。操作の間と列の終わりでキャラクターの面が替わる所では、待ちの後に大きさが着いたときと同じく、言葉で決めた位置だけを出し直す（台本のバルーンは据え直さない）。終わったら席の材料を今のものへ戻し、`kept_face` を入れる。
 - **待ちの間に、大きさの違う面へ替わるとき**: 台本が無く、動かしていないバルーン（初期化を預けたものを含む）は、届いた大きさの標準に置く（2.3）。待ちの後に同じことをすると、大きさが着いても据え直されず、前の大きさの標準に残る（この spec の前からの動き・3.3）。このため、この組では 2.6 の比べと位置が違う。左・150%・幅 300 → 340 の面で、待ちの間は −480、待ちの後は −420（60 px 重なる）になる。`center`・`bottom` でも同じ種類の差が出る。この例外は、台本の値が無い間の初期化・面・シェルの、バルーンの大きさだけに当てる。キャラクターの大きさは、どの操作でも、届いたときの面の大きさで解く。descript が右に置くバルーンを待ちの間に初期化し、同じ待ちの中でキャラクターが幅 500 の面へ替わると、150% で (600, 0) になる。キャラクターの今の幅で解くと (750, 0) になり、待ちの後に同じことをした席と 150 px 違う。台本のバルーンへの操作と、台本の値を初めて持たせる命令は、届いたときの面の大きさで当てる（左・150%・幅 300 → 340 で、右揃えの命令は 615、`balloonoffset,8,-6` は −483）。
 - **面の大きさの着地は預けない**: 列が持つのは、操作と、操作が届いたときの 2 つの窓の面だけである。面の大きさが着いた順は持たない。列を当て終えたら、窓ごとに最後の面だけを、キャラクター・バルーンの順で着いたものとして当てる。このため、同じ待ちの中の別々のフレームで面が替わると、待ちの後に同じことをした席と位置が違うことがある（2.6 の例外）。例（台本が左に置いた、動かしていないバルーン・150%）: 右揃えの命令 → 幅 340 のバルーンの面 → 幅 500 のキャラクターの面が 1 フレームずつ届くと、待ちの間は (750, 0)、待ちの後は (600, 0) になる。`center` の命令 → 幅 500 → 幅 300 のキャラクターの面では、待ちの間は (0, −300)、待ちの後は (150, −300) になる。どちらも、待ちの間の値が、最後に出ている大きさの標準である。左右が自動のスコープが 2 つあるときも同じで、スコープ 1 に操作を預けた後にスコープ 0 のキャラクターの幅が替わると、スコープ 1 のバルーンは待ちの間は 750、待ちの後は −450 になる。札の待ちは実機で 1 フレームなので、着地を列に入れる仕組みは足さない。
@@ -393,6 +407,7 @@ pub(super) fn settle_proceeding_windows<S: ScaleReportSource>(
 | 大きさを出せない（`NativeExtent` が無い） | 窓の今の大きさで解く。バルーンは着地で差が足されて合う。動かしていて着地の前なら、キャラクターの差も着地で足される |
 | 待ちの間に `DPI` がもう一度変わる | 反映ずみの拡大率は動かないので、最後の拡大率への 1 回の変化になる |
 | ドラッグ中に拡大率が変わる | 組み直さない。離した位置と、そのときの反映ずみの拡大率で決める |
+| ドラッグ中にキャラクターが動く・面の大きさが変わる | 随伴（据え直しの `Restore` を除く）も画面の内への補正もしない。離したときの補正が内へ戻す。動かせない指定で効かないドラッグには当てない |
 | 待ちの間に離す | 離した px は古い拡大率の値なので、その拡大率で控え、待ちの後に比を掛ける |
 | シェルだけの表示倍率を変えた後（連携なし） | 標準から離れた分は次の `U` に入る |
 
@@ -409,6 +424,11 @@ pub(super) fn settle_proceeding_windows<S: ScaleReportSource>(
 | 操作を預けた・当てた | — | 情報 `balloon_op_deferred`・`balloon_op_applied`（席・ゴースト・スコープ・操作） |
 | 当てるときに材料や窓が無い | 今の入口と同じ | 今の入口の警告 |
 | 見えない窓の大きさを出せない | 窓の今の大きさで解く | `debug!`（窓・target） |
+| ドラッグ中に、預けた操作の値だけを当てた | 位置は動かさない | 情報 `balloon_op_value_kept` |
+| 値だけを当てるとき・離したときに標準を解けない | 側の控えなどを直さない | 警告 `balloon_op_side_unnoted`・`balloon_release_unnoted` |
+| 窓の席が分からない | 待たずに据える | 警告 `reseed_undeferred` |
+| ずらしの換算が `i32` を超えた | 飽和した値を使う | 警告 `script_balloon_shift_saturated` |
+| ドラッグ中の随伴を見送った・届いた大きさで解き終えている・窓か `DPI` が無く控えない | そのまま続ける | `debug!` の `balloon_follow_skipped`・`balloon_keyword_already_solved`・`settled_dpi_unnoted`・`late_extent_unnoted` |
 
 ## 隣の spec との関係
 
@@ -504,9 +524,10 @@ pub(super) fn settle_proceeding_windows<S: ScaleReportSource>(
 
 | 相手の spec | 直す場所 | 直すこと |
 |---|---|---|
-| `balloon-directional-offset-keys` | `design.md` の「先に着いた方の決め（`balloon-offset-rescale-fix`）」と、`settle_surface_offset` の見送りの条件（SurfaceOffsetSettle） | キャラクターの札のほかに、`WaitingBalloonOps`（処理の待ちの間に預けた操作の列）が残っているスコープも見送る。バルーンだけが待つ間にシェルの切り替えを預けると、古い控えから差を取るためである |
+| `balloon-directional-offset-keys` | `design.md` の「先に着いた方の決め（`balloon-offset-rescale-fix`）」と、`settle_surface_offset` の見送りの条件（SurfaceOffsetSettle） | キャラクターの札のほかに、`WaitingBalloonOps`（処理の待ちの間に預けた操作の列）が残っているスコープも見送る。バルーンだけが待つ間にシェルの切り替えを預けると、古い控えから差を取るためである。`BasisBeforeSwap` だけが残るスコープも同じである |
+| `balloon-canon-residue` | `settle_balloon_extent` | 台本の値が無い左のバルーンは、初めて表示された面の大きさが違っても、前の大きさの標準に残る。これを直す |
 
-相手の `brief.md` の「申し送り（`balloon-offset-rescale-fix` より・2026-12-24）」に記載ずみである。先にこの spec を実装したときは、相手の実装がこの条件を足す。相手が先なら、この spec の 4.5 のタスクが足す。
+どちらも、相手の `brief.md` の「申し送り（`balloon-offset-rescale-fix` より・2026-12-24）」に詳しく書いた。`balloon-directional-offset-keys` については、先にこの spec を実装したときは、相手の実装がこの条件を足す。相手が先なら、この spec の 4.5 のタスクが足す。
 
 ## 残る危うさ
 
