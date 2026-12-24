@@ -1,32 +1,15 @@
-//! メニューの 1 行の組み立てと、行の寸法。
+//! メニューの 1 行の組み立て。
 
 use windows_core::{EventRevoker, Interface};
 
 use super::menu_picture::{WaitingRow, call, warn_failed};
+use super::metrics::{ICON_SIDE, ROW_PADDING, SEPARATOR_PADDING};
 use crate::api::{MenuIcon, MenuItemDescription, MenuLabel, MenuPicture, SubmenuDescription};
 use crate::bindings::{
     AutomationProperties, ElementHighContrastAdjustment, IControl, IMenuFlyoutItem, IUIElement,
     IconElement, ImageIcon, MenuFlyoutItem, MenuFlyoutItemBase, MenuFlyoutSeparator,
     MenuFlyoutSubItem, Thickness, ToggleMenuFlyoutItem, XamlReader,
 };
-
-// WinUI overwrites the row padding with these same values after mouse or keyboard input, so any
-// other value would make the row pitch depend on the last input device.
-const ROW_PADDING: Thickness = Thickness {
-    left: 11.0,
-    top: 4.0,
-    right: 11.0,
-    bottom: 5.0,
-};
-const SEPARATOR_PADDING: Thickness = Thickness {
-    left: -4.0,
-    top: 4.0,
-    right: -4.0,
-    bottom: 4.0,
-};
-
-/// 拡大率 100% での絵の一辺。
-const ICON_SIDE: u32 = 16;
 
 /// 選べない行の一覧の絵の濃さ。WinUI の選べない文字の濃さに合わせる。
 const DISABLED_PICTURE_OPACITY: f64 = 0.36;
