@@ -106,3 +106,4 @@
 - 描き直しの計画（`damage.rs`）は、触れた `DISSOLVE` の絵の全体まで矩形を広げる。絵を途中で切る描き直しは、画面では起きない。
 - 作業用の絵を描く費用は測っていない。点の絵が毎フレーム動く `element-keyframe-motion` で測る。
 - full suite: left to /kiro-complete
+- 完了時の棚卸（2026-12-24）: 解決 0 件。申し送り 2 本＝`surface-overflow-draw`（余白の上の点のテスト）・`element-keyframe-motion`（点を描く費用）。起票 0 件。
