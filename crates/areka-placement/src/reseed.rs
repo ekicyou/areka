@@ -51,8 +51,8 @@ use super::seat_windows::seat_state;
 use super::source::DescriptSource;
 use super::spawn::{BalloonKeywordBase, BalloonLimit, GhostWindowMarker, GhostWindows};
 use super::waiting_balloon_ops::{
-    WaitingBalloonOp, defer_op, forget_basis_before_swap, has_waiting_ops, keep_basis_before_swap,
-    op_waits,
+    WaitingBalloonOp, defer_op_with, forget_basis_before_swap, has_waiting_ops,
+    keep_basis_before_swap, op_waits,
 };
 use super::{AuthorDpi, ScopeWindowPositions, scale_then_merge, scope_scaling};
 
@@ -90,7 +90,7 @@ pub fn apply_shell_descript(
     for standard in &standards {
         let scope = standard.running.input.scope;
         let char_window = standard.running.char_window;
-        if !defer_shell_balloon(world, windows, standard, restored) {
+        if !defer_shell_balloon(world, windows, standard, src, balloon, restored) {
             forget_basis_before_swap(world, char_window);
             if !place_shell_balloon(world, standard, &descript, restored) {
                 continue;
@@ -133,6 +133,8 @@ fn defer_shell_balloon(
     world: &mut World,
     windows: &GhostWindows,
     standard: &StandardScope,
+    src: &DescriptSource,
+    balloon: &BalloonPlacementInputs,
     restored: &[(PersistKey, String)],
 ) -> bool {
     let scope = standard.running.input.scope;
@@ -154,6 +156,11 @@ fn defer_shell_balloon(
     };
     // 席の材料は呼び手がこの後すぐ新しいシェルへ替えるが、バルーンは前の材料で据えたまま残る。
     keep_basis_before_swap(world, seat, char_window);
+    let basis = seat_state::<DefaultPlacementBasis>(world, seat).map(|old| DefaultPlacementBasis {
+        source: src.clone(),
+        balloon: balloon.clone(),
+        shiori_kv: old.shiori_kv.clone(),
+    });
     let keys = shift_keys(scope);
     let op = WaitingBalloonOp::Shell {
         restored: restored
@@ -163,11 +170,11 @@ fn defer_shell_balloon(
             .collect(),
         side_auto,
     };
-    defer_op(world, seat, scope, char_window, op);
+    defer_op_with(world, seat, scope, char_window, op, basis);
     true
 }
 
-/// 預けたシェルの切り替えを当てる。席の今の材料と今の窓の状態で標準の位置を解き、`scope` のバルーンを据える。
+/// 預けたシェルの切り替えを当てる。席の材料と今の窓の状態で標準の位置を解き、`scope` のバルーンを据える。
 ///
 /// 標準の位置の材料（`StandardSizes`）には触らない（預けたときに済んでいる）。
 pub(crate) fn place_waited_shell_balloon(

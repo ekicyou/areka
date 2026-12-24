@@ -210,7 +210,6 @@ impl Seat {
     /// 預けてあるシェルの切り替えごとの、記憶のずらしの鍵。
     fn queued_shifts(&self, scope: usize) -> Vec<Vec<PersistKey>> {
         super::waiting_ops(&self.world, self.char_window(scope))
-            .iter()
             .filter_map(|op| match op {
                 WaitingBalloonOp::Shell { restored, .. } => {
                     Some(restored.iter().map(|(key, _)| *key).collect())
@@ -223,7 +222,7 @@ impl Seat {
     fn queued(&self, scope: usize) -> usize {
         self.world
             .get::<WaitingBalloonOps>(self.char_window(scope))
-            .map_or(0, |ops| ops.0.len())
+            .map_or(0, |queue| queue.ops.len())
     }
 }
 
@@ -909,3 +908,6 @@ fn a_face_after_a_kept_shell_switch_writes_the_standard_sizes_as_if_it_were_plac
         assert_eq!(sizes, written, "動かした {moved} {saved:?}");
     }
 }
+
+#[path = "waiting_balloon_ops_sequence_tests.rs"]
+mod sequence;

@@ -329,6 +329,34 @@ impl RescaleSeat {
 
     /// 作者の DPI が `author_dpi` で、面の `windowposition.x` が `x` のバルーンへ切り替える（材料の入れ替えと面の値を本番の順で届ける）。
     pub(in crate::frame) fn switch_balloon(&mut self, author_dpi: u16, x: Option<&str>) {
+        // 本番と同じく、材料を入れ替える前に新しい絵が出ている。新しいバルーンの絵は、見た目の
+        // 大きさが同じで、元の大きさが作者の DPI の比だけ違う。
+        let balloon = target_of(GhostWindowKind::Balloon);
+        let mut unshown = self.unshown.iter_mut();
+        let target = match self.fake.targets.get_mut(&balloon) {
+            Some(target) => target,
+            None => unshown
+                .find_map(|(kind, target)| (*kind == GhostWindowKind::Balloon).then_some(target))
+                .expect("まだ出ていないバルーン"),
+        };
+        let (from, to) = (u32::from(target.author_dpi), u32::from(author_dpi));
+        target.native = (target.native.0 * to / from, target.native.1 * to / from);
+        target.author_dpi = author_dpi;
+        match self
+            .fake
+            .targets
+            .get(&balloon)
+            .map(|t| (t.visible, t.native))
+        {
+            Some((true, _)) => self.show(GhostWindowKind::Balloon),
+            // 置き換えの表示は、見えない窓にも新しい絵の元の大きさを書く。
+            Some((false, (w, h))) => {
+                let window = self.window(GhostWindowKind::Balloon);
+                let native = NativeExtent { w, h };
+                self.harness.world.entity_mut(window).insert(native);
+            }
+            None => {}
+        }
         let swapped = swap_balloon_author_dpi(&mut self.harness.world, SEAT, author_dpi);
         assert!(swapped.is_some(), "前提: 作者の DPI が替わる");
         self.face(x, None);
@@ -461,9 +489,11 @@ impl RescaleSeat {
         }
     }
 
-    /// `kind` の窓を、元の大きさが `native` の面へ替えて出す。大きさは次の突合で届く。
+    /// `kind` の窓を、作者の DPI が 96 なら元の大きさが `native` になる面へ替えて出す。大きさは次の突合で届く。
     pub(in crate::frame) fn show_face(&mut self, kind: GhostWindowKind, native: (u32, u32)) {
-        self.fake.target_mut(target_of(kind)).native = native;
+        let target = self.fake.target_mut(target_of(kind));
+        let author = u32::from(target.author_dpi);
+        target.native = (native.0 * author / 96, native.1 * author / 96);
         self.show(kind);
     }
 

@@ -11,9 +11,9 @@ use areka_placement::seat::GhostSeatId;
 use super::GhostWindowKind::{self, Balloon, Char};
 use super::balloon_rescale_test_support::{PlacedBy, RescaleSeat};
 
-const SHIFT: (i32, i32) = (10, 7);
+pub(super) const SHIFT: (i32, i32) = (10, 7);
 
-type Op = fn(&mut RescaleSeat);
+pub(super) type Op = fn(&mut RescaleSeat);
 
 const SCRIPT_OPS: [(&str, Op); 5] = [
     ("ずらし", |s| s.set_offset((-30, 20))),
@@ -83,18 +83,18 @@ const FACE_OPS: [(&str, Op); 8] = [
     }),
 ];
 
-const RIGHT_SHELL: &[(&str, &str)] = &[
+pub(super) const RIGHT_SHELL: &[(&str, &str)] = &[
     ("sakura.balloon.alignment", "right"),
     ("sakura.balloon.offsetx", "30"),
     ("sakura.balloon.offsety", "40"),
 ];
-const AUTO_SHELL: &[(&str, &str)] = &[("sakura.balloon.alignment", "none")];
+pub(super) const AUTO_SHELL: &[(&str, &str)] = &[("sakura.balloon.alignment", "none")];
 const TOP_SHELL: &[(&str, &str)] = &[
     ("seriko.alignmenttodesktop", "top"),
     ("sakura.balloon.offsety", "12"),
 ];
 /// 資産づくりが読んだ、記憶のずらし。
-const SAVED: Option<(i32, i32)> = Some((-290, 7));
+pub(super) const SAVED: Option<(i32, i32)> = Some((-290, 7));
 
 const SHELL_OPS: [(&str, Op); 14] = [
     ("右のシェル", |s| s.switch_shell(RIGHT_SHELL, None)),
@@ -145,7 +145,7 @@ const SHELL_OPS: [(&str, Op); 14] = [
 ];
 
 /// 待ちの作り方（最初のフレームで先に進む窓と、札で待つ窓。どちらも空なら、相が拡大率の変わりを見る前）。
-const WAITS: [(&[GhostWindowKind], &[GhostWindowKind]); 4] = [
+pub(super) const WAITS: [(&[GhostWindowKind], &[GhostWindowKind]); 4] = [
     (&[], &[]),
     (&[], &[Char, Balloon]),
     (&[Char], &[Balloon]),
@@ -153,7 +153,7 @@ const WAITS: [(&[GhostWindowKind], &[GhostWindowKind]); 4] = [
 ];
 
 /// 150% へ移る途中で待っている席。`finish` で待ちが終わる。
-fn waiting(
+pub(super) fn waiting(
     by: PlacedBy,
     moved: bool,
     (first, held): (&[GhostWindowKind], &[GhostWindowKind]),
@@ -169,7 +169,7 @@ fn waiting(
     s
 }
 
-fn finish(s: &mut RescaleSeat, (first, held): (&[GhostWindowKind], &[GhostWindowKind])) {
+pub(super) fn finish(s: &mut RescaleSeat, (first, held): (&[GhostWindowKind], &[GhostWindowKind])) {
     let rest: Vec<_> = [Char, Balloon]
         .into_iter()
         .filter(|kind| held.contains(kind) || !first.contains(kind))
@@ -359,7 +359,7 @@ fn commands_are_applied_after_the_waiting_windows_of_another_scope_are_removed()
 }
 
 /// 面の値が `x` のバルーンを、台本のずらしだけ（向きは面の値のまま）か descript で置いた席。
-fn placed_by_face(by: PlacedBy, x: Option<&str>, moved: bool) -> RescaleSeat {
+pub(super) fn placed_by_face(by: PlacedBy, x: Option<&str>, moved: bool) -> RescaleSeat {
     let mut s = RescaleSeat::new(Left, PlacedBy::Descript);
     s.face(x, None);
     if by == PlacedBy::Script {
@@ -371,10 +371,10 @@ fn placed_by_face(by: PlacedBy, x: Option<&str>, moved: bool) -> RescaleSeat {
     s
 }
 
-const FACES: [Option<&str>; 4] = [None, Some("40"), Some("center"), Some("bottom")];
+pub(super) const FACES: [Option<&str>; 4] = [None, Some("40"), Some("center"), Some("bottom")];
 
 /// 待ちの作り方と、待ちの終わらせ方。最後の 1 つは、バルーンの窓だけの拡大率が変わる。
-const BALLOON_SWITCH_WAITS: [(&str, Op, Op); 5] = [
+pub(super) const BALLOON_SWITCH_WAITS: [(&str, Op, Op); 5] = [
     (
         "相の前",
         |s| s.set_dpi(&[Char, Balloon], 144),

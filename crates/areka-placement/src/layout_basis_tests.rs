@@ -1,9 +1,13 @@
 //! 標準の位置を解く拡大率と大きさの控えの決定論テスト。
 
+use areka_emo_present::presenter::NativeExtent;
 use bevy_ecs::prelude::*;
 use wintf::ecs::{DPI, SizeI, WindowPos};
 
-use super::{LateExtent, layout_size, note_late_extent, note_settled_dpi, scope_waits};
+use super::{
+    Face, LateExtent, face_without_hold, landed_face, layout_size, note_held_face,
+    note_late_extent, note_settled_dpi, scope_waits, solve_with_balloon_size,
+};
 use crate::diag::PlacementRoute;
 use crate::dpi_sync::DpiSyncHold;
 use crate::follow::BalloonFollow;
@@ -231,4 +235,121 @@ fn scope_waits_on_a_hold_or_on_a_dpi_that_is_not_settled_yet() {
         world.entity_mut(window).insert(DPI::from_dpi(192, 192));
         assert!(scope_waits(&world, &windows, 0), "拡大率の違いだけで待つ");
     }
+}
+
+fn native_of(face: Option<Face>) -> Option<NativeExtent> {
+    face.map(|face| face.native)
+}
+
+#[test]
+fn the_landed_face_follows_the_native_extent_only_when_a_size_is_noted() {
+    let (mut world, windows) = booted_world(96);
+    let balloon = windows.balloon_window(0).expect("窓");
+    let (old, new) = (
+        NativeExtent { w: 300, h: 200 },
+        NativeExtent { w: 340, h: 240 },
+    );
+    assert_eq!(
+        native_of(landed_face(&world, balloon)),
+        None,
+        "元の大きさの無い窓"
+    );
+
+    world.entity_mut(balloon).insert(old);
+    assert_eq!(
+        native_of(landed_face(&world, balloon)),
+        Some(old),
+        "控えの無い窓は今の面"
+    );
+    note_late_extent(&mut world, balloon, None);
+    world.entity_mut(balloon).insert(new);
+    assert_eq!(
+        native_of(landed_face(&world, balloon)),
+        Some(old),
+        "絵が替わっただけ"
+    );
+
+    note_late_extent(&mut world, balloon, None);
+    assert_eq!(
+        native_of(landed_face(&world, balloon)),
+        Some(new),
+        "大きさが着いた"
+    );
+
+    world.entity_mut(balloon).remove::<NativeExtent>();
+    note_late_extent(&mut world, balloon, None);
+    assert_eq!(native_of(landed_face(&world, balloon)), None);
+}
+
+#[test]
+fn the_face_a_held_window_passed_over_is_noted_apart_from_the_landed_face() {
+    let (mut world, windows) = booted_world(96);
+    let balloon = windows.balloon_window(0).expect("窓");
+    let (old, new) = (
+        NativeExtent { w: 300, h: 200 },
+        NativeExtent { w: 340, h: 240 },
+    );
+    world.entity_mut(balloon).insert(old);
+    note_late_extent(&mut world, balloon, None);
+    assert_eq!(
+        native_of(face_without_hold(&world, balloon)),
+        Some(old),
+        "見送った面が無い"
+    );
+
+    world.entity_mut(balloon).insert(new);
+    assert_eq!(
+        native_of(face_without_hold(&world, balloon)),
+        Some(old),
+        "絵が替わっただけ"
+    );
+    note_held_face(&mut world, balloon);
+    assert_eq!(native_of(face_without_hold(&world, balloon)), Some(new));
+    assert_eq!(
+        native_of(landed_face(&world, balloon)),
+        Some(old),
+        "窓の大きさは前の面のまま"
+    );
+
+    world.entity_mut(balloon).insert(old);
+    note_late_extent(&mut world, balloon, None);
+    assert_eq!(
+        native_of(face_without_hold(&world, balloon)),
+        Some(old),
+        "大きさが着くと、見送った面の控えは外れる"
+    );
+
+    world.entity_mut(balloon).insert(new);
+    note_held_face(&mut world, balloon);
+    world.entity_mut(balloon).remove::<NativeExtent>();
+    note_held_face(&mut world, balloon);
+    assert_eq!(
+        native_of(face_without_hold(&world, balloon)),
+        Some(old),
+        "元の大きさの無い窓は控えない"
+    );
+}
+
+#[test]
+fn a_balloon_size_is_assumed_only_while_solving() {
+    let (mut world, windows) = booted_world(96);
+    let balloon = windows.balloon_window(0).expect("窓");
+    let real = layout_size(&world, balloon).expect("大きさ");
+    let assumed = SizeI::new(real.width + 60, real.height + 40);
+
+    let mut seen = None;
+    solve_with_balloon_size(&mut world, Some((assumed, balloon)), |world| {
+        seen = layout_size(world, balloon);
+    });
+    assert_eq!(seen, Some(assumed));
+    assert_eq!(
+        layout_size(&world, balloon),
+        Some(real),
+        "解いた後は窓の大きさ"
+    );
+
+    solve_with_balloon_size(&mut world, None, |world| {
+        seen = layout_size(world, balloon);
+    });
+    assert_eq!(seen, Some(real));
 }

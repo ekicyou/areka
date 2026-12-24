@@ -11,6 +11,7 @@ use super::{
 };
 use crate::layout_basis::{LateExtent, layout_dpi, layout_size};
 use crate::script_balloon::is_script_placed;
+use crate::waiting_balloon_ops::size_before_waiting_ops;
 
 // =============================================================================
 // キーワード基本位置の一度きりの再導出
@@ -66,6 +67,9 @@ const KEYWORD_BASE_UNPINNED_TAG: &str = "[balloon-keyword] BaseUnpinned";
 ///
 /// 台本の値があるか、大きさの控えがある間に素材を付けたスコープは、バルーンの大きさを控えから読む。
 /// 届いたキャラクターの大きさが、位置を解いたときの控えと同じなら、出し直さず素材も残す。
+///
+/// 台本の値の無いスコープに、拡大率の処理を待つ間に預けた操作があれば、バルーンの大きさは、最初の操作が
+/// 届いたときの面の大きさに直して読む（待ちの後に操作が届いたときは、その面の大きさで出し直すため）。
 pub(super) fn rederive_keyword_balloon_offset(
     world: &mut World,
     char_window: Entity,
@@ -134,6 +138,7 @@ pub(super) fn rederive_keyword_balloon_offset(
             .and_then(|wp| wp.size)
     };
     let balloon_size = balloon_size
+        .map(|size| size_before_waiting_ops(world, char_window, follow.balloon, size))
         .filter(|s| s.width > 0 && s.height > 0)
         .map(|s| SizePx {
             w: s.width,

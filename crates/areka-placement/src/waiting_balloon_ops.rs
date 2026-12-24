@@ -1,28 +1,48 @@
 //! 拡大率の処理を待つ間に届いた、バルーンを据え直す操作の列（預けて、待ちの終わりに当てる）。
 //!
 //! 待ちの間は 2 つの窓の大きさと拡大率の時点がそろわないので、その場で据えると、待ちの後に同じ操作を
-//! したときと違う位置になる。
+//! したときと違う位置になる。操作は、届いたときの席の材料と、そのとき窓に着いていたバルーンの面の
+//! 大きさで当てる。後から替わった材料や面の大きさで当てると、利用者のずらしを測る相手が替わる。
 
 use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
 use areka_sylphya::PersistKey;
 use bevy_ecs::prelude::{Component, Entity};
 use bevy_ecs::world::World;
 use tracing::info;
+use wintf::ecs::SizeI;
 
 use super::balloon_settled::BalloonSettled;
-use super::face_windowposition::place_face_windowposition;
-use super::layout_basis::scope_waits;
+use super::face_windowposition::place_by_face;
+use super::layout_basis::{
+    Face, face_without_hold, landed_face, layout_size, scope_waits, solve_with_balloon_size,
+};
 use super::reseed::place_waited_shell_balloon;
 use super::reset_balloon_pos::{BalloonResetTrigger, reset_waited_balloon};
 use super::reset_pos::DefaultPlacementBasis;
-use super::script_balloon::{Command, place_script_balloon};
+use super::script_balloon::{
+    Command, is_script_placed, place_script_balloon, reanchor_keeping_sizes,
+};
 use super::seat::{GhostSeatId, seat_ghost_name};
-use super::seat_windows::{seat_state, seat_state_mut, seat_windows};
+use super::seat_windows::{put_seat_state, seat_state, seat_state_mut, seat_windows};
 use super::spawn::GhostWindows;
 
 /// 預けた操作の列（キャラクターの窓に付き、届いた順に並ぶ。空の列は付けない）。
 #[derive(Component, Debug, Default)]
-pub struct WaitingBalloonOps(Vec<WaitingBalloonOp>);
+pub struct WaitingBalloonOps {
+    ops: Vec<Waiting>,
+    /// 預けた面の値のうち、席の材料にまだ入っていない最後のもの（列を当て終えたら材料へ入れる）。
+    kept_face: Option<(WindowPosition, WindowPositionRaw)>,
+}
+
+/// 預けた操作と、それが届いたときの席の状態。
+#[derive(Debug)]
+struct Waiting {
+    op: WaitingBalloonOp,
+    /// 操作が届いた後の席の材料に、預けた面の値を入れたもの。
+    basis: Option<DefaultPlacementBasis>,
+    /// 操作が届いたときに、待たなければバルーンの窓の大きさが映していた面。
+    landed: Option<Face>,
+}
 
 /// 待ちの間に席の材料が入れ替わる前の写し（待つスコープのキャラクターの窓に付く）。
 ///
@@ -81,10 +101,25 @@ pub(crate) fn has_waiting_ops(world: &World, char_window: Entity) -> bool {
 }
 
 /// 預けてある操作（届いた順）。
-pub(crate) fn waiting_ops(world: &World, char_window: Entity) -> &[WaitingBalloonOp] {
+pub(crate) fn waiting_ops(
+    world: &World,
+    char_window: Entity,
+) -> impl DoubleEndedIterator<Item = &WaitingBalloonOp> {
     world
         .get::<WaitingBalloonOps>(char_window)
-        .map_or(&[], |ops| &ops.0)
+        .into_iter()
+        .flat_map(|queue| queue.ops.iter().map(|waiting| &waiting.op))
+}
+
+/// 預けた面の値のうち、席の材料にまだ入っていない最後のもの。
+pub(crate) fn waiting_face(
+    world: &World,
+    char_window: Entity,
+) -> Option<&(WindowPosition, WindowPositionRaw)> {
+    world
+        .get::<WaitingBalloonOps>(char_window)?
+        .kept_face
+        .as_ref()
 }
 
 /// バルーンを今の位置に据えた材料。待ちの間に席の材料が入れ替わったスコープは、入れ替わる前の写し。
@@ -117,7 +152,7 @@ pub(crate) fn op_waits(
         || (side_auto && windows.scopes().any(|s| scope_waits(world, windows, s)))
 }
 
-/// 操作を列の終わりに預ける。
+/// 操作を列の終わりに預ける。席の今の材料に預けた面の値を入れたものを、その操作を当てる材料として控える。
 ///
 /// 初期化とシェルの切り替えが両方あれば、届いた順によらず、切り替えに記憶のずらしを重ねない。
 /// 資産づくりが初期化の前に読んだ記憶だと、消したずらしが戻る。
@@ -126,8 +161,27 @@ pub(crate) fn defer_op(
     seat: GhostSeatId,
     scope: usize,
     char_window: Entity,
-    mut op: WaitingBalloonOp,
+    op: WaitingBalloonOp,
 ) {
+    let basis = seat_state::<DefaultPlacementBasis>(world, seat).cloned();
+    defer_op_with(world, seat, scope, char_window, op, basis);
+}
+
+/// 操作を、それを当てる材料 `basis` と一緒に列の終わりに預ける。
+///
+/// シェルの切り替えは、呼び手が席の材料を後から替えるので、新しいシェルの材料を渡す。その材料は
+/// 今出している面の値を持つので、預けた面の値は重ねない。
+pub(crate) fn defer_op_with(
+    world: &mut World,
+    seat: GhostSeatId,
+    scope: usize,
+    char_window: Entity,
+    mut op: WaitingBalloonOp,
+    mut basis: Option<DefaultPlacementBasis>,
+) {
+    let landed = seat_windows(world, seat)
+        .and_then(|windows| windows.balloon_window(scope))
+        .and_then(|balloon| face_without_hold(world, balloon));
     info!(
         event = "balloon_op_deferred",
         seat = %seat,
@@ -138,11 +192,22 @@ pub(crate) fn defer_op(
     );
     let mut entity = world.entity_mut(char_window);
     let mut queue = entity.entry::<WaitingBalloonOps>().or_default();
-    let ops = &mut queue.get_mut().0;
+    let WaitingBalloonOps {
+        ops,
+        kept_face: kept,
+    } = &mut *queue.get_mut();
+    match &op {
+        WaitingBalloonOp::Face { wp, .. } => *kept = Some(wp.clone()),
+        WaitingBalloonOp::Shell { .. } => *kept = None,
+        WaitingBalloonOp::Script { .. } | WaitingBalloonOp::Reset { .. } => {}
+    }
+    if let (Some(basis), Some(wp)) = (&mut basis, &*kept) {
+        basis.balloon.windowpositions.insert(scope, wp.clone());
+    }
     match &mut op {
         WaitingBalloonOp::Reset { .. } => {
             for queued in ops.iter_mut() {
-                if let WaitingBalloonOp::Shell { restored, .. } = queued {
+                if let WaitingBalloonOp::Shell { restored, .. } = &mut queued.op {
                     restored.clear();
                 }
             }
@@ -150,14 +215,14 @@ pub(crate) fn defer_op(
         WaitingBalloonOp::Shell { restored, .. } => {
             if ops
                 .iter()
-                .any(|op| matches!(op, WaitingBalloonOp::Reset { .. }))
+                .any(|queued| matches!(queued.op, WaitingBalloonOp::Reset { .. }))
             {
                 restored.clear();
             }
         }
         WaitingBalloonOp::Script { .. } | WaitingBalloonOp::Face { .. } => {}
     }
-    ops.push(op);
+    ops.push(Waiting { op, basis, landed });
 }
 
 /// 席の材料の作者の DPI を `author_dpi` へ入れ替え、面の `windowposition` を空ける。入れ替えたら前の値を返す。
@@ -173,12 +238,15 @@ pub fn swap_balloon_author_dpi(
     if basis.balloon.author_dpi == author_dpi {
         return None;
     }
-    let before = BasisBeforeSwap(basis.clone());
     if let Some(windows) = seat_windows(world, seat).cloned() {
         let seat_waits = windows.scopes().any(|s| scope_waits(world, &windows, s));
         for char_window in windows.scopes().filter_map(|s| windows.char_window(s)) {
             if seat_waits || has_waiting_ops(world, char_window) {
-                world.entity_mut(char_window).insert_if_new(before.clone());
+                keep_basis_before_swap(world, seat, char_window);
+            }
+            // 前のバルーンの面の値は、続く操作の材料に重ねない。
+            if let Some(mut queue) = world.get_mut::<WaitingBalloonOps>(char_window) {
+                queue.kept_face = None;
             }
         }
     }
@@ -189,10 +257,10 @@ pub fn swap_balloon_author_dpi(
 
 /// 席の材料が入れ替わる前に、今の材料の写しを控える（既に在る写しは残す）。
 pub(crate) fn keep_basis_before_swap(world: &mut World, seat: GhostSeatId, char_window: Entity) {
-    if let Some(basis) = seat_state::<DefaultPlacementBasis>(world, seat).cloned() {
-        world
-            .entity_mut(char_window)
-            .insert_if_new(BasisBeforeSwap(basis));
+    if world.get::<BasisBeforeSwap>(char_window).is_none()
+        && let Some(basis) = seat_state::<DefaultPlacementBasis>(world, seat).cloned()
+    {
+        world.entity_mut(char_window).insert(BasisBeforeSwap(basis));
     }
 }
 
@@ -213,54 +281,155 @@ pub fn apply_waiting_ops(world: &mut World, seat: GhostSeatId) {
         let Some(char_window) = windows.char_window(scope) else {
             continue;
         };
-        let ops = waiting_ops(world, char_window);
-        if ops.is_empty() && world.get::<BasisBeforeSwap>(char_window).is_none() {
+        if !has_waiting_ops(world, char_window)
+            && world.get::<BasisBeforeSwap>(char_window).is_none()
+        {
             continue;
         }
-        let makes_side_auto = ops.iter().any(WaitingBalloonOp::makes_side_auto);
+        let makes_side_auto =
+            waiting_ops(world, char_window).any(WaitingBalloonOp::makes_side_auto);
         if op_waits(world, &windows, scope, char_window, makes_side_auto) {
             continue;
         }
-        forget_basis_before_swap(world, char_window);
-        let Some(WaitingBalloonOps(ops)) = world.entity_mut(char_window).take() else {
+        let before = world.entity_mut(char_window).take::<BasisBeforeSwap>();
+        let Some(queue) = world.entity_mut(char_window).take::<WaitingBalloonOps>() else {
             continue;
         };
-        for op in ops {
-            let name = op.name();
-            match op {
-                WaitingBalloonOp::Script { command, landed } => {
-                    // 標準の位置の材料（`StandardSizes`）は預けたときに書いてある。ここで書くと、
-                    // その後にシェルやバルーンの切り替えが採寸の値で書いた分を消す。
-                    place_script_balloon(
-                        world,
-                        seat,
-                        &windows,
-                        scope,
-                        char_window,
-                        command,
-                        landed,
-                    );
-                }
-                WaitingBalloonOp::Reset { trigger, .. } => {
-                    reset_waited_balloon(world, seat, &windows, scope, trigger);
-                }
-                WaitingBalloonOp::Face { wp, .. } => {
-                    place_face_windowposition(world, seat, Some(&windows), scope, wp);
-                }
-                WaitingBalloonOp::Shell { restored, .. } => {
-                    place_waited_shell_balloon(world, seat, &windows, scope, &restored);
+        replay(world, seat, &windows, scope, char_window, before, queue);
+    }
+}
+
+/// 列を、待ちの後に同じ順で届いたときと同じ席の状態を 1 つずつ作りながら当てる。
+///
+/// 席の材料は操作ごとの控えに替え、終わったら今の材料へ戻す。操作が届いたときの面の大きさは、今の
+/// 大きさを面どうしの見た目の大きさの比（元の大きさを作者の DPI で割った比）で直して求め、面が替わる
+/// 所では、待ちの後に大きさが着いたときと同じ据え直しを挟む。待ちの間の位置は今の面の大きさで解いて
+/// あるので、最初の据え直しがそれを戻す。
+fn replay(
+    world: &mut World,
+    seat: GhostSeatId,
+    windows: &GhostWindows,
+    scope: usize,
+    char_window: Entity,
+    before: Option<BasisBeforeSwap>,
+    WaitingBalloonOps {
+        ops,
+        kept_face: kept,
+    }: WaitingBalloonOps,
+) {
+    let mut latest = seat_state::<DefaultPlacementBasis>(world, seat).cloned();
+    if let (Some(latest), Some(wp)) = (&mut latest, kept) {
+        latest.balloon.windowpositions.insert(scope, wp);
+    }
+    let balloon = windows.balloon_window(scope);
+    let delivered = balloon.and_then(|b| Some((layout_size(world, b)?, landed_face(world, b)?)));
+    let size_of = |face: Option<Face>| {
+        let (size, shown) = delivered?;
+        Some(face.map_or(size, |face| carry_size(size, face, shown)))
+    };
+    let resize = |world: &mut World, from: Option<SizeI>, to: Option<SizeI>| {
+        if let (Some(from), Some(to)) = (from, to)
+            && from != to
+        {
+            reanchor_keeping_sizes(world, seat, scope as u32, from, to);
+        }
+        to
+    };
+
+    let mut at = size_of(None);
+    if let (Some(BasisBeforeSwap(before)), Some(_)) = (before, &latest) {
+        put_seat_state(world, seat, before);
+    }
+    for Waiting { op, basis, landed } in ops {
+        let name = op.name();
+        at = resize(world, at, size_of(landed));
+        // 面の値が前と同じなら、待たずに届いたときと同じく何もしない。
+        let same_face = matches!(op, WaitingBalloonOp::Face { .. })
+            && seat_state::<DefaultPlacementBasis>(world, seat) == basis.as_ref();
+        if let (Some(basis), Some(_)) = (basis, &latest) {
+            put_seat_state(world, seat, basis);
+        }
+        // 台本の値が無い間の初期化・面・シェルは、大きさが着いても据え直されないので、今の大きさで据える。
+        let sized =
+            is_script_placed(world, char_window) || matches!(op, WaitingBalloonOp::Script { .. });
+        let size = at.filter(|_| sized).zip(balloon);
+        solve_with_balloon_size(world, size, |world| match op {
+            WaitingBalloonOp::Script { command, landed } => {
+                // 標準の位置の材料（`StandardSizes`）は預けたときに書いてある。ここで書くと、
+                // その後にシェルやバルーンの切り替えが採寸の値で書いた分を消す。
+                place_script_balloon(world, seat, windows, scope, char_window, command, landed);
+            }
+            WaitingBalloonOp::Reset { trigger, .. } => {
+                reset_waited_balloon(world, seat, windows, scope, trigger);
+            }
+            WaitingBalloonOp::Face { .. } => {
+                if !same_face {
+                    place_by_face(world, seat, windows, scope);
                 }
             }
-            info!(
-                event = "balloon_op_applied",
-                seat = %seat,
-                ghost = seat_ghost_name(world, seat),
-                scope,
-                op = name,
-                "預けたバルーンの操作を当てた"
-            );
-        }
+            WaitingBalloonOp::Shell { restored, .. } => {
+                place_waited_shell_balloon(world, seat, windows, scope, &restored);
+            }
+        });
+        info!(
+            event = "balloon_op_applied",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            scope,
+            op = name,
+            "預けたバルーンの操作を当てた"
+        );
     }
+    if let Some(latest) = latest {
+        put_seat_state(world, seat, latest);
+    }
+    resize(world, at, size_of(None));
+}
+
+/// 台本の無いスコープに預けた操作があれば、バルーンの大きさ `size` を、最初の操作が届いたときの面の大きさに直す。
+///
+/// 言葉で決めた位置を待ちの間に出し直すとき、後から替わった面の大きさで解かないために使う。
+/// 台本のバルーンは、列を当てるときに面の大きさの差を足し引きするので直さない。
+pub(crate) fn size_before_waiting_ops(
+    world: &World,
+    char_window: Entity,
+    balloon: Entity,
+    size: SizeI,
+) -> SizeI {
+    let first = world
+        .get::<WaitingBalloonOps>(char_window)
+        .and_then(|queue| queue.ops.first()?.landed);
+    match first.zip(landed_face(world, balloon)) {
+        Some((face, shown)) if !is_script_placed(world, char_window) => {
+            carry_size(size, face, shown)
+        }
+        _ => size,
+    }
+}
+
+/// 面 `shown` の今の大きさ `size` から、同じ拡大率と表示倍率で面 `face` を描いたときの大きさを求める。
+fn carry_size(size: SizeI, face: Face, shown: Face) -> SizeI {
+    let carry = |len, face_len, shown_len| {
+        carry(
+            len,
+            (face_len, face.author_dpi),
+            (shown_len, shown.author_dpi),
+        )
+    };
+    SizeI {
+        width: carry(size.width, face.native.w, shown.native.w),
+        height: carry(size.height, face.native.h, shown.native.h),
+    }
+}
+
+/// 元の長さと作者の DPI の組どうしの比（見た目の長さの比）を `len` に掛ける。
+fn carry(len: i32, (face, face_dpi): (u32, u16), (shown, shown_dpi): (u32, u16)) -> i32 {
+    let num = i64::from(face) * i64::from(shown_dpi);
+    let den = i64::from(shown) * i64::from(face_dpi);
+    if num == den || den == 0 {
+        return len;
+    }
+    i32::try_from((i64::from(len) * num + den / 2) / den).unwrap_or(i32::MAX)
 }
 
 #[cfg(test)]

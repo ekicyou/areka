@@ -22,7 +22,8 @@ use super::seat::{GhostSeatId, seat_ghost_name};
 use super::seat_windows::{put_seat_state, seat_state, seat_windows};
 use super::spawn::{BalloonLimit, GhostWindows};
 use super::waiting_balloon_ops::{
-    WaitingBalloonOp, defer_op, forget_basis_before_swap, has_waiting_ops, op_waits, waiting_ops,
+    WaitingBalloonOp, defer_op, forget_basis_before_swap, has_waiting_ops, op_waits, waiting_face,
+    waiting_ops,
 };
 
 /// 利用者がこのスコープのバルーンを標準の位置から動かした印（キャラ窓の entity に付ける）。
@@ -110,20 +111,13 @@ fn defer_face(
         return false;
     }
 
-    let ops = waiting_ops(world, char_window);
-    let queued_wp = ops.iter().rev().find_map(|op| match op {
-        WaitingBalloonOp::Face { wp, .. } => Some(wp),
-        WaitingBalloonOp::Script { .. }
-        | WaitingBalloonOp::Reset { .. }
-        | WaitingBalloonOp::Shell { .. } => None,
-    });
+    let queued_wp = waiting_face(world, char_window);
     if queued_wp == Some(wp) {
         return true;
     }
     let changed = queued_wp.or(basis.balloon.windowpositions.get(&scope)) != Some(wp);
     // 預けた初期化とシェルの切り替えは、当たると利用者が動かした印を付け外しする。
-    let untouched = ops
-        .iter()
+    let untouched = waiting_ops(world, char_window)
         .rev()
         .find_map(|op| match op {
             WaitingBalloonOp::Reset { .. } => Some(true),
@@ -148,7 +142,7 @@ fn defer_face(
 /// 面の値を材料へ入れ、動かしていないバルーンを据え直す。据え直したら真。
 ///
 /// 標準の位置の材料（`StandardSizes`）は書かない。
-pub(crate) fn place_face_windowposition(
+fn place_face_windowposition(
     world: &mut World,
     seat: GhostSeatId,
     windows: Option<&GhostWindows>,
@@ -175,11 +169,24 @@ pub(crate) fn place_face_windowposition(
     };
     let mut new = basis.clone();
     new.balloon.windowpositions.insert(scope, wp);
-    put_seat_state(world, seat, new.clone());
+    put_seat_state(world, seat, new);
+    place_by_face(world, seat, windows, scope)
+}
 
-    let standard = resolve_standard_scopes(world, windows, &new.source, &new.balloon)
-        .into_iter()
-        .find(|s| s.running.input.scope == scope);
+/// 席の今の材料の面の値で、動かしていないバルーンを据え直す。据え直したら真。
+///
+/// 標準の位置の材料（`StandardSizes`）は書かない。
+pub(crate) fn place_by_face(
+    world: &mut World,
+    seat: GhostSeatId,
+    windows: &GhostWindows,
+    scope: usize,
+) -> bool {
+    let standard = seat_state::<DefaultPlacementBasis>(world, seat).and_then(|basis| {
+        resolve_standard_scopes(world, windows, &basis.source, &basis.balloon)
+            .into_iter()
+            .find(|s| s.running.input.scope == scope)
+    });
     let moved = match standard {
         Some(StandardScope {
             running,

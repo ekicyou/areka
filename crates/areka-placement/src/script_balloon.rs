@@ -702,6 +702,23 @@ pub fn reanchor_after_balloon_resize(
     before: SizeI,
     after: SizeI,
 ) {
+    if let Some((char_window, balloon_window)) =
+        reanchor_keeping_sizes(world, seat, scope, before, after)
+    {
+        write_standard_sizes(world, char_window, balloon_window);
+    }
+}
+
+/// [`reanchor_after_balloon_resize`] の据え直しだけを行い、据え直した 2 つの窓を返す。
+///
+/// 標準の位置の材料（`StandardSizes`）は書かない。
+pub(crate) fn reanchor_keeping_sizes(
+    world: &mut World,
+    seat: GhostSeatId,
+    scope: u32,
+    before: SizeI,
+    after: SizeI,
+) -> Option<(Entity, Entity)> {
     let ghost = seat_ghost_name(world, seat).to_owned();
     let skipped = |reason: &str| {
         warn!(
@@ -710,6 +727,7 @@ pub fn reanchor_after_balloon_resize(
             ghost = ghost.as_str(),
             scope, reason, "バルーン窓の寸の変化で台本のバルーン位置を据え直せない"
         );
+        None
     };
     let Some(windows) = seat_windows(world, seat).cloned() else {
         return skipped("no_ghost_windows");
@@ -719,7 +737,7 @@ pub fn reanchor_after_balloon_resize(
         return skipped("no_char_window");
     };
     if !is_script_placed(world, char_window) {
-        return;
+        return None;
     }
     if windows
         .balloon_window(index)
@@ -733,7 +751,7 @@ pub fn reanchor_after_balloon_resize(
             reason = "balloon_dragging",
             "ドラッグ中のバルーンは寸の変化で置き直さない"
         );
-        return;
+        return None;
     }
     let Some(basis) = placed_basis(world, seat, char_window).cloned() else {
         return skipped("no_default_basis");
@@ -749,7 +767,8 @@ pub fn reanchor_after_balloon_resize(
         prev.placement.balloon_offset,
         solved.placement.balloon_offset,
     );
-    if !reseat(world, solved, user_moved.then_some(prev)) {
+    let reseated = (solved.running.char_window, solved.running.balloon_window);
+    if !reseat_keeping_sizes(world, solved, user_moved.then_some(prev)) {
         return skipped("not_resolved");
     }
     if let Some(mut marker) = world.get_mut::<ScriptBalloonUnsettled>(char_window) {
@@ -771,6 +790,7 @@ pub fn reanchor_after_balloon_resize(
         user_moved,
         "バルーン窓の寸の変化で台本のバルーン位置を据え直した"
     );
+    Some(reseated)
 }
 
 #[cfg(test)]

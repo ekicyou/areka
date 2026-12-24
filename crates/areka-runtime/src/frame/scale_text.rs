@@ -15,7 +15,7 @@ use wintf::ecs::{FrameTime, WindowPos};
 use areka_placement::diag::{DESPAWNED_SKIP_TAG, PlacementRoute};
 use areka_placement::dpi_sync::{self, HoldSite};
 use areka_placement::follow::rederive_keyword_on_unwritten_landing;
-use areka_placement::layout_basis::{LateExtent, layout_size, note_late_extent};
+use areka_placement::layout_basis::{LateExtent, layout_size, note_held_face, note_late_extent};
 use areka_placement::script_balloon::reanchor_after_balloon_resize;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
@@ -271,6 +271,7 @@ pub(super) fn reconcile_reported_sizes<S: ScaleReportSource>(
             if let Some(window) = window
                 && dpi_sync::defers_window_write(world, window, HoldSite::Reconcile)
             {
+                note_held_face(world, window);
                 continue;
             }
             let report = source.take_scale_report(target);
