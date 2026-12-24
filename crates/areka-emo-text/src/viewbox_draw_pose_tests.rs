@@ -365,6 +365,7 @@ impl Bench {
                 dc,
                 &self.factory,
                 &target,
+                SIZE,
                 &row.draw.layout,
                 row.draw.origin,
                 row.draw.text_brush.as_interface(),

@@ -185,13 +185,14 @@ pub(super) fn draw_layout_as(
 /// `rest` を的にして描いている最中の `dc` で行の字を描き、見分けの筆の走り（字形と打ち消し線）を `marked` の描き先へ振り分ける。
 ///
 /// 打ち消し線は塗らずに、届いた順に集めて返す（呼び手が字形の後に、区間の効果の筆で描き先を選んで塗る）。
-/// `marked` の絵は `rest` と同じ寸で、呼ぶ前に透明に消してある。戻ったとき的は `rest`、変換は `world`。
+/// `rest` と `marked` の絵は `tile` 以上の寸で、呼ぶ前に透明に消してある。戻ったとき的は `rest`、変換は `world`。
 #[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draw_layout_split(
     dc: &ID2D1DeviceContext,
     factory: &IDWriteFactory2,
     rest: &ID2D1Bitmap1,
+    tile: (u32, u32),
     layout: &IDWriteTextLayout,
     origin: Vector2,
     brush: &ID2D1SolidColorBrush,
@@ -201,7 +202,7 @@ pub(super) fn draw_layout_split(
 ) -> Result<Vec<StruckLine>> {
     let shift = MarkShift::default();
     draw_layout_split_at(
-        dc, factory, rest, layout, origin, brush, world, color, marked, &shift, None,
+        dc, factory, rest, tile, layout, origin, brush, world, color, marked, &shift, None,
     )
 }
 
@@ -211,6 +212,7 @@ pub(super) fn draw_layout_split_at(
     dc: &ID2D1DeviceContext,
     factory: &IDWriteFactory2,
     rest: &ID2D1Bitmap1,
+    tile: (u32, u32),
     layout: &IDWriteTextLayout,
     origin: Vector2,
     brush: &ID2D1SolidColorBrush,
@@ -231,6 +233,7 @@ pub(super) fn draw_layout_split_at(
         })
         .collect::<Result<_>>()?;
     let painter = Painter {
+        tile,
         reuse,
         art: Mutex::new(Canvas {
             color,
@@ -426,7 +429,7 @@ impl Painter {
             to
         };
         self.to_row()?;
-        // SAFETY: 描いている最中の DC の的を、生きている同じ寸の絵へ替える。
+        // SAFETY: 描いている最中の DC の的を、生きている絵へ替える。
         unsafe { self.dc.SetTarget(to.as_ref().unwrap_or(&self.row)) };
         self.canvas()?.now = to;
         Ok(true)

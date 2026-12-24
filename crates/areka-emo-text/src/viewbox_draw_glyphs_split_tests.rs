@@ -616,6 +616,7 @@ impl Bench {
             &self.dc,
             &self.factory,
             &rest,
+            SIZE,
             &layout,
             AT,
             &text,

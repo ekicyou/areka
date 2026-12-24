@@ -631,6 +631,11 @@ impl Talk {
                 (Vec::new(), posed.collect())
             }
         };
+        self.render_with(glyphs, moving);
+    }
+
+    /// 薄れている字（番号と不透明度）と動いている字を渡して描く。
+    fn render_with(&mut self, glyphs: Vec<(usize, f32)>, moving: Vec<PosedGlyph>) {
         let fades = LineGlyphFade {
             line: 0,
             glyphs,

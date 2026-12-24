@@ -219,7 +219,7 @@
   - _Dispatch: standard — 借りと札の受け渡しを記録の道へ入れる_
   - _Requirements: 4.2, 4.6, 5.1_
 
-- [ ] 6.4 残りの絵・字の絵・動いている字の絵を控えから借りる
+- [x] 6.4 残りの絵・字の絵・動いている字の絵を控えから借りる
   - 3 種類とも札を行の覚えと節の両方が持つ。落ち着くだけの回は、使い続ける字の絵の札を持ち続ける
   - 動いている字の絵は、今は傾いていない字も含めて、寸の完全一致で借りる。前の大きい絵が控えに在っても貸さず、傾けて置いた画素が前と一致するテストを含める
   - 3 種類のそれぞれで、設計の表の時期に札が落ちるテストと、既存のフェード・動きの画素のテストが緑
@@ -371,3 +371,7 @@
 - 6.3: `draw_layout_split_at` は、まだ絵の寸を使う。6.4 で区切りの寸を渡す。`viewbox_draw_glyphs.rs` は 981 行。
 - 6.3: 壊し方と赤（`viewbox_draw_picture_life_tests.rs`）: 消さない・元の矩形を付けない・画像の印を外す → `a_row_in_a_borrowed_picture_keeps_its_pixels`、大きい字を外す → `a_row_of_large_glyphs_borrows_only_pictures_of_its_own_size`、96 の境を外す → `large_color_glyphs_are_drawn_directly_and_smaller_ones_still_reuse`、続きの絵を借りた絵の寸で作る → `pictures_made_while_drawing_do_not_grow_with_the_borrowed_one`、札を早く落とす → `the_picture_of_a_row_on_display_is_not_lent`。`SVG` などの字形を持つ書体はこの機械に無く、行での確かめは無い（形式の判定だけを固定した）。
 - 6.3: 寸ちょうどで借りる行が 1 字ずつ 33 種類以上の寸へ伸びる台詞は、控えの 32 枚を越えるので、2 回目も作り直す（48 字の下線の行で 48 枚・48 枚。前の手順と同じ枚数）。要件 5.4 の「前より少なく」を、こういう行だけの台詞では満たさない。6.7 で実際の数を出し、開発者に諮る。
+- 6.4: 寸ちょうどで借りるかは `LineDraw::needs_exact` の 1 か所で決め、落ち着いた行と途中の行で同じ物を使う。動いている字の絵は、いつも寸ちょうど。
+- 6.4: 17 字を 1 字ずつ動かして現す行は、動いている字の絵を毎回 33 枚作る（1 字ごとに寸が変わり、50 枚ほどを順に使うので、32 枚の控えが次に使う前に手放す）。薄れだけなら 2 回目から 0、8 字なら動きも 0。6.7 で数を出し、控えの枚数の上限を直す（見立て: 16 MiB はそのままで 128 枚。48 字の動く行は約 95 枚）。
+- 6.4: 壊し方と赤（`viewbox_draw_picture_life_tests.rs`）: 節か行の覚えが札を持たない → `pictures_of_a_row_in_progress_are_freed_when_the_row_and_its_node_let_go`、動いている字を寸ちょうどにしない → `a_glyph_that_tilts_later_has_borrowed_a_picture_of_its_own_size`、消さない・元の矩形なし・`needs_exact` のどれかを外す → `a_row_in_a_borrowed_picture_keeps_its_pixels`、片付けで描き手を落とす前に収める → `a_painter_discarded_in_mid_fade_leaves_no_pictures_over_the_pool_limit`（`actor_picture_count_tests.rs`）。
+- 6.4: 6.6 で足す: 2 つの区切りを持つ途中の行で、節が全部の区切りの札を持つこと。太字と斜体の行を、大きい借りた絵に描く見本。

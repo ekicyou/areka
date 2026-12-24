@@ -296,20 +296,10 @@ impl ViewboxExecutor {
                 dots.push(self.dot_bitmap(ellipse, fill, k)?);
             }
         }
-        let has_image = draw
-            .markers
-            .iter()
-            .any(|m| matches!(m, MarkerPaint::Image(..)));
         let paint = paint_level(self.dc.as_interface(), &self.dwrite);
         let class = &mut |face: &_, glyph| self.class_of(face, glyph, paint);
         let faces = row_faces(&draw.layout, k, (draw.origin.x, draw.origin.y), class)?;
-        // 画素の途中に来る縁の濃さは、的の絵の寸で変わる。1:1 で置く絵と小さな字のほかに、
-        // `bake_tile` の描く物を、残らず挙げる。
-        let hover = draw.hover.as_ref();
-        let exact = has_image
-            || faces.edged
-            || !draw.strokes.is_empty()
-            || hover.is_some_and(|hover| !hover.rects.is_empty());
+        let exact = draw.needs_exact(faces);
 
         // SAFETY: 生きている DC の値を読むだけ。
         let max = unsafe {
@@ -344,7 +334,7 @@ impl ViewboxExecutor {
         Ok(RecordedLine {
             list,
             content: settled,
-            range_independent: !has_image && !faces.bitmap,
+            range_independent: !draw.has_image() && !faces.bitmap,
             holds: tiles.iter().map(|(_, p)| p.hold.clone()).collect(),
         })
     }

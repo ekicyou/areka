@@ -6,13 +6,14 @@ use areka_sakura::contract::{ActorKey, CueCommand, FONT_TAG_CARRIER};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::{With, World};
 use dola::TimePoint;
+use dola::time::testing::at_ms;
 use wintf::ecs::GraphicsCore;
 use wintf::ecs::color::ComposeMode;
 
 use super::box_sync_tests::{SHELL_IMAGE, layout};
 use super::test_support::{
-    balloon, com_world, emote, fake_resolver, first_box_key, geo_model, insert_gpu, instant,
-    physical, spawn_reserved_slot, text,
+    balloon, box_layout, com_world, emote, fake_resolver, first_box_key, geo_model, insert_gpu,
+    instant, physical, spawn_reserved_slot, text,
 };
 use super::{TextLayerRuntime, TextSlotBinding, present_frame};
 use crate::place::PlaceKey;
@@ -232,4 +233,28 @@ fn a_frame_that_only_discards_a_painter_ends_within_the_pool_limit() {
     show(&mut rt, &mut world, shell);
     assert!(!rt.surfaces.contains_key(&place), "前提: 描き手を捨てた");
     assert_eq!(shown.strong_count(), 0);
+}
+
+/// 途中の字の絵は描き手の覚えも使うので、描き手を落としてから収める。
+#[test]
+fn a_painter_discarded_in_mid_fade_leaves_no_pictures_over_the_pool_limit() {
+    let (mut world, window, slot) = com_world();
+    let shell = TextSlotBinding::new(slot, window, 1.0, SHELL_IMAGE, SHELL_IMAGE);
+    let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
+    let fading = "balloon.a\n{\nsize,100,50\ntext_reveal,fade,100000\n}\nsurface0\n{\nelement1,balloon,a,10,20\n}\n";
+    rt.set_box_layout(&mut world, box_layout(fading), fake_resolver(), vec![]);
+    rt.apply_cue(&emote("0", "0"));
+    rt.apply_cue(&text("0", "あ"));
+    rt.sync_box_bindings(&mut world, &[(ActorKey::from("0"), Some((shell, 0)))]);
+    present_frame(&mut rt, &mut world, at_ms(200)).expect("提示");
+    let place = first_box_key(&rt);
+    let baked = rt.surfaces[&place].executor.fade_bakes();
+    assert_eq!(baked, (1, 1), "前提: 途中の字の行を描いた");
+    let layer = Rc::clone(&rt.place_pictures[&place].layer);
+    assert_eq!(layer.pooled_sizes().len(), 2, "前提: 残りの絵と字の絵");
+    layer.pool_nothing();
+
+    rt.sync_box_bindings(&mut world, &[(ActorKey::from("0"), None)]);
+    assert!(!rt.surfaces.contains_key(&place), "前提: 描き手を捨てた");
+    assert_eq!(layer.pooled_sizes(), []);
 }

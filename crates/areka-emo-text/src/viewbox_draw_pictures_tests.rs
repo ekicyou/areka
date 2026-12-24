@@ -67,6 +67,11 @@ fn key_of(place: &LayerPictures, face: &IDWriteFontFace, glyph: u16) -> GlyphKey
 }
 
 impl PictureHold {
+    /// 札の持ち手の数を見る口。
+    pub(crate) fn watch(&self) -> Weak<()> {
+        Arc::downgrade(&self.0)
+    }
+
     /// 控えに無い札と、その残りを見る口。
     pub(crate) fn sample() -> (PictureHold, Weak<()>) {
         let hold = PictureHold(Arc::default());
