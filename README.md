@@ -19,20 +19,22 @@
 - 描画は Windows.UI.Composition（WUC）＋ Direct2D ＋ DirectWrite で、透過窓と、透明な所のクリックを下のアプリへ通す動きを GPU 合成のまま実現しています。
 - 32 ビットの SHIORI（`shiori.dll` など）は、32 ビットの補助 exe（`areka-shiori-host.x86.exe`）の中で動かします。補助 exe は `areka.exe` の隣に x86・x64・arm64 の 3 つが接尾辞つきで並びます。本体は 64 ビット（x64・arm64）です。
 - 同梱のゴーストは **えも？？**（`emo2`・SHIORI は pasta の 32 ビット版）と **窓際のぱすたさん**（`pasta-in-windows`）です。最初に出るのは えも？？ です。
-- 将来は、areka ならではの表現（縦書きのタイプライター・シェルの中のバルーンなど）を使う、専用の作りのゴーストも入れる予定です（まだ作れていません。構想は [doc/pasta-profile.md](doc/pasta-profile.md)）。
 
 ---
 
-## いまできること（α 版・2026-10-02 時点）
-
-α 版の目標は「第三者がデスクトップマスコットを管理できる」ことです。
+## いまできること（α 版）
 
 - ゴーストの起動・会話・撫で・右クリックメニュー・終了
 - `.nar` のインストール（メニューから、またはキャラクターへのドラッグ＆ドロップ）
-- ゴースト・シェル・バルーンの切り替え
+- ゴースト・シェル・バルーンの切り替えと、どのゴーストでも使えるシェル（フリーシェル）の利用（[ゴースト・シェル・バルーン](https://ekicyou.github.io/areka/usage-ghosts.html)）
 - ネットワーク更新
+- 複数のゴーストを並べて動かすことと、1 体ずつ交代で画面に出す交代モード（[複数のゴースト](https://ekicyou.github.io/areka/usage-multiple.html)）
+- ゴーストごとの表示倍率（25〜400％）の変更と、ゴースト・シェル・バルーンの説明書を読む窓（[右クリックメニューと窓](https://ekicyou.github.io/areka/usage-menu.html)）
+- Claude Desktop とつなぎ、AI からゴーストに話させること（[Claude Desktop とつなぐ](https://ekicyou.github.io/areka/claude-desktop.html)）
 - 前回使ったゴースト・シェル・バルーンを覚えて、次の起動で戻す
 - 前回きれいに終わらなかったときは、同梱の えも？？ で立ち上がる
+
+詳しい使い方は、[マニュアル](https://ekicyou.github.io/areka/)にあります。
 
 動作を確かめているゴーストは次のとおりです（どれも `vendors/sample_ghost/` に配布形のまま置いています）。
 
@@ -47,21 +49,20 @@
 
 既定のバルーンは、areka のために作った CC0 の「areka バルーン」（`areka-balloon`）です。以前の既定だった CC0 の [StayseeBalloon](https://github.com/ponapalt/StayseeBalloon) も、選べるバルーンとして配布物に入っています。
 
-表現力は「えも？？ が普通に動く」水準までで、ゴーストによっては表情や演出の一部が欠けます。SSTP などはまだありません。制限の一覧は [dist/README.txt](dist/README.txt) の「既知の制限」にあります。
+表現力は「えも？？ が普通に動く」水準までで、ゴーストによっては表情や演出の一部が欠けます。SSTP などはまだありません。今の areka でできないことは、マニュアルの「[困ったとき](https://ekicyou.github.io/areka/trouble.html)」にあります。
 
 ---
 
 ## 入手と起動
 
-- GitHub Releases（https://github.com/ekicyou/areka/releases）から配布物の zip を入手して展開する。手元で組むこともできる（下の「ビルド」）
-- winget でも入る: `winget install Areka.Areka.Portable`。起動は、新しく開いたターミナルで `areka` と打つ（スタートメニューには出ない）。winget に新しい版が載るのは、winget の側の承認の後
-- 対応する OS は Windows 11 以降です。Windows App Runtime 2.6.4 以降が入っているパソコンでは、通知領域（タスクバーの時計の近く）に、動いているゴーストごとのアイコンが出ます。入っていなくても、今ある機能はそのまま使えます
-- 通知領域のアイコンの絵は、ゴーストの descript の `icon` のファイルです（無ければ areka のアイコン。動く画像は動かず 1 コマ目）。重ねると `areka/ゴーストの名前` と出ます。右クリック（キーボードは Shift+F10）でキャラクターと同じメニューが開き、左クリックでそのゴーストの窓が手前に出ます（キャラクターを見失ったときに使えます。窓を隠しているゴーストは出ません）
-- アイコンが出ないのは、Windows App Runtime が入っていないとき、起動のときに通知領域がまだ使えなかったときです。areka が異常で止まると、アイコンがしばらく残ることがあります（Windows が片付けます）
-- Windows App Runtime が入っているパソコンでは、右クリックメニューが WinUI3 の見た目で出ます
-- 入っていないパソコンでも、これまでどおりのメニューが出ます。メニューの先頭の「Windows App Runtime のご案内...」から、Microsoft のダウンロードのページを開けます
+対応する OS は Windows 11 以降（64 ビット版）です。入れ方は次の 2 通りです。
 
-zip を展開して `areka.exe` を開けば、同梱の えも？？ が立ちます。起動・終了・メニュー・`.nar` の入れ方・更新・記憶の置き場は、利用者向けの説明書 [dist/README.txt](dist/README.txt) にまとめてあります。
+- **zip**: [GitHub Releases](https://github.com/ekicyou/areka/releases) から、パソコンの CPU に合う zip（x64 か arm64）を入手し、展開して `areka.exe` を開きます。手元で組むこともできます（下の「ビルド」）。
+- **winget**: `winget install Areka.Areka.Portable` で入れ、新しく開いたターミナルで `areka` と打ちます（スタートメニューには出ません）。新しい版が winget に載るのは、winget の側の承認の後です。
+
+初めての起動では、同梱の えも？？ が立ちます。Windows App Runtime が入っていないパソコンでも動きますが、通知領域のアイコンや設定の窓など、一部の機能は使えません。
+
+詳しい手順と Windows App Runtime の入れ方は「[入れ方](https://ekicyou.github.io/areka/install.html)」、起動・終了・通知領域のアイコンは「[使い方](https://ekicyou.github.io/areka/usage.html)」、メニューと設定の窓は「[右クリックメニューと窓](https://ekicyou.github.io/areka/usage-menu.html)」、ゴーストや記憶の置き場は「[置き場と記憶](https://ekicyou.github.io/areka/usage-folders.html)」にあります。
 
 crates.io に版を出しているのは、汎用のライブラリ `wintf`・`dola`・`wintf-winmsg-executor` だけです。crates.io の `areka` は名前を確保するための 0.0.1 だけで、本体と部品は出していません。`cargo install areka` は areka の入れ方ではありません（32 ビットの補助 exe が付きません）。
 
@@ -112,7 +113,7 @@ pwsh -NoProfile -File tools/package.ps1 -Check     # 組んだ zip を展開し�
 | ⑤ seriko | SERIKO のアニメーション | `areka-seriko` |
 | ⑥ emo | 画像の合成と表示・文字とバルーンの描画 | `areka-emo-*` |
 
-その下に共通の土台として、Windows の UI フレームワーク **`wintf`**（ECS（bevy_ecs）＋ WUC ＋ Direct2D ＋ DirectWrite・縦書き対応）と、時刻つきの台本を再生する **`dola`** があります。アプリ本体は `areka`（bin）で、`.nar` のインストールは `areka-nar`、ネットワーク更新は `areka-update`、MCP サーバ（`127.0.0.1`。SSP と同じツール 10 本のうち 7 本が動き、`sakurascript`・`raise_event`・`reload` はこれから。台本を再生せずに確かめる areka 独自のツール `check_script` もある）は `areka-mcp` が受け持ちます。
+その下に共通の土台として、Windows の UI フレームワーク **`wintf`**（ECS（bevy_ecs）＋ WUC ＋ Direct2D ＋ DirectWrite・縦書き対応）と、時刻つきの台本を再生する **`dola`** があります。アプリ本体は `areka`（bin）で、`.nar` のインストールは `areka-nar`、ネットワーク更新は `areka-update`、MCP サーバ（`127.0.0.1`。SSP と同じツール 10 本が動き、areka 独自のツール `check_script`・`set_property`・`wait_user_response` もある）は `areka-mcp` が受け持ちます。
 
 詳しくは次を参照してください。
 

@@ -1,0 +1,69 @@
+name: manual
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'book/**'
+      - '.github/workflows/manual.yml'
+      - 'dist/README.txt'
+      - 'README.md'
+      - 'dist/winget/*.locale.*.yaml'
+      - 'doc/freeshell.md'
+      - 'doc/parallel-script.md'
+  pull_request:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  # PR の github.ref は番号ごとに違う（refs/pull/番号/merge）
+  group: ${{ github.ref == 'refs/heads/main' && 'pages' || format('manual-{0}', github.ref) }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: 取り出し
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: mdBook 0.5.4 の取り寄せ
+        run: |
+          curl -fsSL --retry 3 -o mdbook.tar.gz https://github.com/rust-lang/mdBook/releases/download/v0.5.4/mdbook-v0.5.4-x86_64-unknown-linux-gnu.tar.gz
+          echo "3f28de05dafca9d0f2eab99c662116b0e37b89b1d96a08f8f430b9eeae958cd7  mdbook.tar.gz" | sha256sum --check
+          sudo tar -xzf mdbook.tar.gz -C /usr/local/bin mdbook
+
+      - name: 道具の試験
+        run: node --test book/tools/build.test.mjs
+
+      - name: 組み立てと検査
+        run: node book/tools/build.mjs
+
+      - name: 公開の段へ渡す
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: target/book
+
+  deploy:
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: 公開
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
