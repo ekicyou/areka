@@ -31,6 +31,7 @@ fn page(id: u32, key: Option<u64>, items: &[(u32, u64)]) -> SettingsPage {
                     },
                     enabled: true,
                     notes: Vec::new(),
+                    hint: None,
                     acked: EditSerial(acked),
                 })
                 .collect(),
@@ -227,6 +228,7 @@ fn item(control: SettingControl, acked: u64) -> SettingsItem {
         control,
         enabled: true,
         notes: Vec::new(),
+        hint: None,
         acked: EditSerial(acked),
     }
 }
