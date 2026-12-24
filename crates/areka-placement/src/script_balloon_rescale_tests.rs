@@ -424,6 +424,26 @@ fn other_scope_is_placed_again_only_when_its_untouched_standard_changed() {
     assert_eq!(seat.offset(1), (-300, 0), "ドラッグの最中");
 }
 
+/// 自分の窓が進んでも拡大率と大きさが変わらなかったスコープ。
+#[test]
+fn proceeding_scope_without_a_change_of_its_own_follows_its_changed_standard() {
+    let widen = |seat: &mut Seat| {
+        seat.around(1, |seat| seat.set_size(0, Char, (1800, 400)));
+    };
+
+    let mut seat = Seat::new(96);
+    seat.align(1, ScriptAlign::None, true);
+    assert_eq!(seat.offset(1), (-300, 0));
+    widen(&mut seat);
+    assert_eq!(seat.offset(1), (400, 0));
+
+    let mut seat = Seat::new(96);
+    seat.align(1, ScriptAlign::None, true);
+    seat.user_moves(1, (10, 0));
+    widen(&mut seat);
+    assert_eq!(seat.offset(1), (-290, 0), "利用者が動かした");
+}
+
 #[test]
 fn unsolvable_standard_warns_and_keeps_the_ratio_only_position() {
     let basis_gone_before = capture(|| {

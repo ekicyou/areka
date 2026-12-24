@@ -141,14 +141,12 @@ pub(super) fn display_scaling_phase_with<S: ZoomSource>(
     let reseed = scaling_reseed_scopes(world, seat, &changed);
     // 材料はキャラクターの最初の大きさの変わりで使い切られるので、窓の大きさを変える前に外す。
     let keyword_pending = take_keyword_bases(world, seat, &reseed);
-    // 台本が置いたバルーンを付け直すと、比を掛けたずれに標準の差が二重に足される。
     rescale_windows(
         &mut VisibleOrHidden(source),
         seat,
         world,
         &windows,
         PlacementRoute::DisplayScaleChange,
-        false,
     );
     rescale_unsettled(world, seat, &changed, &before, &after);
     if !reseed.is_empty() {
@@ -265,7 +263,6 @@ pub(super) fn relink_after_shell_switch<S: ZoomSource>(
         world,
         &windows,
         PlacementRoute::DisplayScaleChange,
-        false,
     );
 }
 

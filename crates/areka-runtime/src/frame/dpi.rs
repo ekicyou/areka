@@ -19,10 +19,12 @@ use areka_placement::dpi_sync::{self, DpiSyncHold};
 use areka_placement::follow::{
     BalloonFollow, ResizeRule, resize_window_by, resize_window_keep_position,
 };
+use areka_placement::layout_basis::note_settled_dpi;
 use areka_placement::reseed_scaling::{
     reseed_for_scaling, scaling_reseed_scopes, take_keyword_bases,
 };
 use areka_placement::resolver::SizePx;
+use areka_placement::script_balloon_rescale::{capture_script_shifts, rebuild_script_balloons};
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
 use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
@@ -430,21 +432,25 @@ fn dpi_phase_handled<S: ScaleReportSource>(
     proceed
 }
 
-/// 関門を通った窓を、渡された並びの順に再導出・反映する。
+/// 関門を通った窓を、渡された並びの順に再導出・反映し、台本のバルーンを標準の位置から組み直す。
+///
+/// ずらしは反映ずみの拡大率と窓の大きさが変わる前の材料でしか求まらないので、控えるより先に求める。
 pub(super) fn settle_proceeding_windows<S: ScaleReportSource>(
     source: &mut S,
     seat: GhostSeatId,
     world: &mut World,
     proceed: &[RescaleWindow],
 ) {
-    rescale_windows(
-        source,
-        seat,
-        world,
-        proceed,
-        PlacementRoute::DpiReproject,
-        true,
-    );
+    if proceed.is_empty() {
+        return;
+    }
+    let scopes: BTreeSet<usize> = proceed.iter().map(|w| w.scope).collect();
+    let shifts = capture_script_shifts(world, seat, &scopes);
+    for w in proceed {
+        note_settled_dpi(world, w.window);
+    }
+    rescale_windows(source, seat, world, proceed, PlacementRoute::DpiReproject);
+    rebuild_script_balloons(world, seat, shifts, PlacementRoute::DpiReproject);
     resolve_after_dpi(world, seat, proceed);
 }
 
@@ -452,9 +458,6 @@ pub(super) fn settle_proceeding_windows<S: ScaleReportSource>(
 ///
 /// 上限はシェルの表示倍率だけを下げるので、キャラクターの窓の比で付け直したずれにはバルーンの大きさの変わりが入らない。
 fn resolve_after_dpi(world: &mut World, seat: GhostSeatId, done: &[RescaleWindow]) {
-    if done.is_empty() {
-        return;
-    }
     let Some(windows) = seat_windows(world, seat) else {
         return;
     };

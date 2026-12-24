@@ -10,7 +10,6 @@ use areka_placement::chain_realign;
 use areka_placement::diag::PlacementRoute;
 use areka_placement::display_scaling::seat_display_scaling;
 use areka_placement::follow::{ResizeRule, refollow_balloon};
-use areka_placement::script_balloon::reanchor_after_balloon_resize;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::seat_windows;
 
@@ -33,15 +32,12 @@ pub(super) struct RescaleWindow {
 }
 
 /// 倍率の変わった窓の、ずれ・絵・大きさ・位置をそろえる。
-///
-/// `reanchor_script` は、台本が置いたバルーンを大きさの変わりで付け直すか（DPI の相は `true`）。
 pub(super) fn rescale_windows<S: ScaleReportSource>(
     source: &mut S,
     seat: GhostSeatId,
     world: &mut World,
     windows: &[RescaleWindow],
     route: PlacementRoute,
-    reanchor_script: bool,
 ) {
     // 変わる直前のキャラ窓の矩形の控え。
     // 最初のキャラ窓を書く直前に 1 度だけ取る。待ちの札で窓ごとにフレームが割れても、まだ
@@ -103,18 +99,13 @@ pub(super) fn rescale_windows<S: ScaleReportSource>(
                 }
                 if let (GhostWindowKind::Balloon, Some(before), Some(after)) = (kind, before, after)
                     && before != after
+                    && after.width <= before.width
+                    && after.height <= before.height
+                    && world.get::<WindowDragging>(window).is_none()
+                    && let Some(c) =
+                        seat_windows(world, seat).and_then(|w| w.char_window(scope as usize))
                 {
-                    if after.width <= before.width
-                        && after.height <= before.height
-                        && world.get::<WindowDragging>(window).is_none()
-                        && let Some(c) =
-                            seat_windows(world, seat).and_then(|w| w.char_window(scope as usize))
-                    {
-                        refollow_balloon(world, c, route);
-                    }
-                    if reanchor_script {
-                        reanchor_after_balloon_resize(world, seat, scope, before, after);
-                    }
+                    refollow_balloon(world, c, route);
                 }
                 wrote
             }

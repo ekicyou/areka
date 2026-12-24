@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
+use areka_emo_present::presenter::NativeExtent;
 use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
 use areka_placement::dpi_sync::{self, DpiSyncHold};
 use areka_placement::follow::{MonitorDpiEntry, MonitorDpiTable, ResizeRule, on_balloon_drag};
@@ -19,7 +20,7 @@ use wintf::ecs::{DPI, Point, SizeI, WindowPos};
 use super::super::display_scaling_test_support::FakeZoomPresenter;
 use super::super::rescale::RescaleWindow;
 use super::super::shared_test_support::steady_harness;
-use super::super::test_support::{FrameHarness, placement_basis};
+use super::super::test_support::{FrameHarness, placement_basis, size_of};
 use super::super::transition_test_support::{offset_of, set_position, window_pos_of};
 use super::{GhostWindowKind, settle_proceeding_windows};
 
@@ -67,6 +68,15 @@ impl RescaleSeat {
         let (c, b) = (harness.char_window(SCOPE), harness.balloon_window(SCOPE));
         for (window, (w, h)) in [(c, CHAR_SIZE), (b, BALLOON_SIZE)] {
             harness.world.get_mut::<WindowPos>(window).expect("窓").size = Some(SizeI::new(w, h));
+        }
+        for scope in harness.scopes().to_vec() {
+            for window in [harness.char_window(scope), harness.balloon_window(scope)] {
+                let size = size_of(&harness.world, window).expect("窓の大きさ");
+                harness.world.entity_mut(window).insert(NativeExtent {
+                    w: size.width as u32,
+                    h: size.height as u32,
+                });
+            }
         }
         let x = window_pos_of(&harness, c).x;
         set_position(&mut harness, c, Point::new(x, GROUND - CHAR_SIZE.1));
