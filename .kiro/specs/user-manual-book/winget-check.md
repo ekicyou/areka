@@ -43,7 +43,7 @@ winget show Areka.Areka.Portable --versions
 写しと記録は次のフォルダにできます。手順 9 が終わるまで、このフォルダと作業フォルダ（ワークツリー）を消さないでください。
 
 ```text
-C:\home\maz\git\areka\.claude\worktrees\kiro-discovery-test-optimization-ec8247\target\winget-check
+C:\home\maz\git\areka\target\winget-check
 ```
 
 ## 止まったとき（どの手順でも同じ）
@@ -82,7 +82,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 $WcId = 'Areka.Areka.Portable'
 $WcOld = '0.3.0'
-$WcDir = 'C:\home\maz\git\areka\.claude\worktrees\kiro-discovery-test-optimization-ec8247\target\winget-check'
+$WcDir = 'C:\home\maz\git\areka\target\winget-check'
 $WcData = 'C:\Users\maz-o\AppData\Local\areka'
 $WcUserPackage = 'C:\Users\maz-o\AppData\Local\Microsoft\WinGet\Packages\Areka.Areka.Portable_Microsoft.Winget.Source_8wekyb3d8bbwe'
 $WcRecord = "$WcDir\before.json"
