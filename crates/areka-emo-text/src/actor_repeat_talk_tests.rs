@@ -22,6 +22,7 @@ use crate::reveal_fade::{REVEAL_ARG, TEXT_COMMAND};
 use crate::state::TextLayerConfig;
 use crate::viewbox_draw::test_support::require_hardware;
 use crate::viewbox_draw::{LayerPictures, REUSE_OFF};
+use crate::writing::WritingMode;
 
 /// 1 フレームの間（字は 50 ms に 1 つ現れる）。
 const FRAME: u32 = 25;
@@ -346,7 +347,8 @@ fn a_long_row_of_exact_pictures_fits_in_the_pool() {
 fn a_growing_vertical_run_of_emoji_is_not_drawn_again() {
     let steps = [Say("\u{1f600}\u{1f34e}\u{1f308}")];
     for compose in COMPOSES {
-        let model = model_of("Segoe UI Emoji", 12, Some("vertical-rl"));
+        let model = model_of("Segoe UI Emoji", 12, Some("vertical_rl"));
+        assert_eq!(WritingMode::resolve(&model), WritingMode::VerticalRl);
         let mut stage = Stage::balloon(&model, (100, 100), 1.0, compose);
         let first = stage.play(&steps);
         let glyphs = stage.pictures().tally_of_store().glyphs;
