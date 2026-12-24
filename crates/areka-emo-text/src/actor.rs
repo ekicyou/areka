@@ -896,6 +896,10 @@ mod picture_count_tests;
 #[path = "actor_talk_boundary_tests.rs"]
 mod talk_boundary_tests;
 
+#[cfg(test)]
+#[path = "actor_repeat_talk_tests.rs"]
+mod repeat_talk_tests;
+
 /// バルーン背景色の受け口。
 #[path = "actor_decoration.rs"]
 mod decoration;

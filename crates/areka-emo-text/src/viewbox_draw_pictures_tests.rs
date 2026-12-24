@@ -80,6 +80,20 @@ impl PictureHold {
     }
 }
 
+/// 置き場の数えの写し。
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct StoreTally {
+    /// 作った絵と貸した絵（[`PictureUse`] の並び）。
+    pub(crate) made: [u32; 6],
+    pub(crate) lent: [u32; 6],
+    pub(crate) glyphs_drawn: u64,
+    pub(crate) glyphs_placed: u64,
+    /// 字の絵の覚えの（量, 件数）。
+    pub(crate) glyphs: (u64, usize),
+    /// 控えの、使っていない絵の（量, 枚数）。
+    pub(crate) unused: (u64, usize),
+}
+
 /// 描かずに覚えを出し入れする、ほかの層のテストの口。
 impl LayerPictures {
     /// 絵の無い 1 件を覚える。
@@ -140,6 +154,25 @@ impl LayerPictures {
         let store = self.store.borrow();
         let sum = |of: &[u32; 6]| of[..=Moving as usize].iter().sum();
         (sum(&store.made), sum(&store.lent))
+    }
+
+    /// 置き場の数え（全部の場所の合計）。
+    pub(crate) fn tally_of_store(&self) -> StoreTally {
+        let store = self.store.borrow();
+        let unused = store.pool.iter().filter(|p| !p.held());
+        StoreTally {
+            made: store.made,
+            lent: store.lent,
+            glyphs_drawn: store.glyphs_drawn,
+            glyphs_placed: store.glyphs_placed,
+            glyphs: store.glyphs_held(),
+            unused: unused.fold((0, 0), |(b, n), p| (b + p.bytes, n + 1)),
+        }
+    }
+
+    /// 次に貸せる絵が在っても、1 回だけ新しく作らせる。
+    pub(crate) fn make_one(&self) {
+        self.store.borrow_mut().fault = Fault::MakeOne;
     }
 
     pub(crate) fn shares_store(&self, other: &LayerPictures) -> bool {
@@ -768,24 +801,25 @@ fn unused_pictures_of_all_places_go_oldest_first_and_used_ones_are_not_counted()
 }
 
 #[test]
-fn the_pool_limits_are_sixteen_mebibytes_and_32_pictures() {
+fn the_pool_keeps_its_limits_of_sixteen_mebibytes_and_many_pictures() {
     let b = Bench::new();
     let place = b.place();
-    let unused = |count, side, mode| {
-        let taken = [(); 40].map(|()| b.try_take(&place, (side, side), mode, Row).expect("絵"));
-        let (kept, _) = taken.split_at(count);
-        let kept = kept.to_vec();
-        drop(taken);
+    // `total` 枚のうち `count` 枚を使用中にして、残った使っていない絵の数。
+    let unused = |total, count, side, mode| {
+        let take = |_| b.try_take(&place, (side, side), mode, Row).expect("絵");
+        let mut taken: Vec<_> = (0..total).map(take).collect();
+        taken.truncate(count);
         place.end_frame();
         let left = b.pooled().len() - count;
-        drop(kept);
+        drop(taken);
         place.fail();
         left
     };
-    assert_eq!(unused(3, 32, ComposeMode::U8), 32);
+    let most = POOL_LIMIT.1;
+    assert_eq!(unused(most + 8, 3, 32, ComposeMode::U8), most);
     // 1024 × 1024 画素は 4 MiB。`F16` はその倍。
-    assert_eq!(unused(0, 1024, ComposeMode::U8), 4);
-    assert_eq!(unused(0, 1024, ComposeMode::F16), 2);
+    assert_eq!(unused(6, 0, 1024, ComposeMode::U8), 4);
+    assert_eq!(unused(6, 0, 1024, ComposeMode::F16), 2);
 
     next_frame(&place);
     let big = [(); 4].map(|()| b.take(&place, (1024, 1024), Row));

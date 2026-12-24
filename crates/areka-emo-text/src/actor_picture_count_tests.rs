@@ -178,6 +178,56 @@ fn new_box_definitions_clear_the_boxes_and_keep_the_balloon() {
     assert_eq!(kept_layer.count(), 1);
 }
 
+/// 描き手がもう無い箱の場所も、装置の替わりと actor を忘れるときに外す。
+#[test]
+fn a_box_without_a_painter_is_cleared_with_its_device_and_its_actor() {
+    for forget in [false, true] {
+        let (mut world, window, slot) = com_world();
+        let shell = TextSlotBinding::new(slot, window, 1.0, SHELL_IMAGE, SHELL_IMAGE);
+        let (mut rt, place) = boxed(&mut world, shell);
+        let layer = filled(&rt, &world, &place);
+        rt.apply_cue(&instant("0", CueCommand::ClearAll));
+        show(&mut rt, &mut world, shell);
+        assert!(!rt.surfaces.contains_key(&place), "前提: 描き手を捨てた");
+        assert_eq!(layer.count(), 1);
+        if forget {
+            rt.forget_actor(&mut world, &place.actor);
+        } else {
+            insert_gpu(&mut world);
+            show(&mut rt, &mut world, shell);
+        }
+        assert_eq!(layer.count(), 0, "忘れる={forget}");
+        assert!(!rt.place_pictures.contains_key(&place));
+    }
+}
+
+#[test]
+fn boxes_of_the_same_name_of_two_actors_have_their_own_pictures() {
+    let (mut world, window, slot) = com_world();
+    let (second, second_slot) = spawn_reserved_slot(&mut world);
+    let boxes = layout();
+    let places = ["0", "1"].map(|actor| PlaceKey {
+        actor: ActorKey::from(actor),
+        place: TextPlace::Box(box_name(&boxes, 0, "a")),
+    });
+    let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
+    rt.set_box_layout(&mut world, boxes, fake_resolver(), vec![]);
+    let shown = [("0", slot, window), ("1", second_slot, second)].map(|(actor, slot, window)| {
+        rt.apply_cue(&emote(actor, "0"));
+        rt.apply_cue(&text(actor, "あ"));
+        let shell = TextSlotBinding::new(slot, window, 1.0, SHELL_IMAGE, SHELL_IMAGE);
+        (ActorKey::from(actor), Some((shell, 0)))
+    });
+    rt.sync_box_bindings(&mut world, &shown);
+    present_frame(&mut rt, &mut world, DONE).expect("提示");
+    let layers = places.each_ref().map(|place| filled(&rt, &world, place));
+    assert!(!Rc::ptr_eq(&layers[0], &layers[1]));
+
+    rt.forget_actor(&mut world, &places[0].actor);
+    assert_eq!(layers.each_ref().map(|layer| layer.count()), [0, 1]);
+    assert!(uses(&rt, &places[1], &layers[1]));
+}
+
 #[test]
 fn a_failed_frame_clears_only_the_place_that_failed() {
     let (mut world, window, slot) = com_world();

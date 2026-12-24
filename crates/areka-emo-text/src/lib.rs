@@ -643,6 +643,7 @@ mod tests {
         "viewbox_draw_reuse_art_tests.rs",
         "actor_picture_count_tests.rs",
         "actor_talk_boundary_tests.rs",
+        "actor_repeat_talk_tests.rs",
     ];
 
     /// [`PURE_SOURCES`] のソースに `windows` 系 crate と `wintf::com` への依存

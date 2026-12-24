@@ -52,6 +52,13 @@ const CANVAS: (u32, u32) = (260, 260);
 /// 区画の外へ出る墨も面に残るように、再生の原点を面の内側へずらす量（物理ピクセル）。
 const PAD: i32 = 16;
 
+impl ViewboxExecutor {
+    /// 丸の印の絵を作った枚数。
+    pub(crate) fn dots_baked(&self) -> usize {
+        self.dots_baked
+    }
+}
+
 /// 1 行目の描きの部品と行の範囲（送りを含まない区画の座標）を、本番と同じ実測の送り幅で組む。
 fn first_line(
     rig: &mut Rig,

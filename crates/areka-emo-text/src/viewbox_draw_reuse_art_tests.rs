@@ -8,6 +8,13 @@ const HORIZONTAL: WritingMode = WritingMode::HorizontalTb;
 /// 間の単色の字のたびに続きの絵が閉じる。
 const APART: &str = "あ\u{1f600}い\u{1f34e}う\u{1f308}え\u{1f600}お\u{1f34e}";
 
+impl LayerPictures {
+    /// 前に聞いてから受け手が頼んだ、続きの絵と焼く下敷きの数（使い回しを切っても数える）。
+    pub(crate) fn take_asked(&self) -> u32 {
+        ASKED_SIZES.take().len() as u32
+    }
+}
+
 impl Talk {
     /// 控えを、区画より縦横 `room` 画素だけ大きい、8 ビットの汚れた絵 `N` 枚だけにする。
     fn dirty_art_pool<const N: usize>(&self, room: u32) {
