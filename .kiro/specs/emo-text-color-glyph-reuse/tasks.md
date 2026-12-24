@@ -75,7 +75,7 @@
   - _Requirements: 1.7, 2.5_
 
 - [ ] 3. 字の絵の覚えと、その持ち主
-- [ ] 3.1 字の絵の覚えを、全部のバルーンの合計の上限つきで作る
+- [x] 3.1 字の絵の覚えを、全部のバルーンの合計の上限つきで作る
   - 鍵の型を置き（鍵を作る関数は 3.2）、鍵で引く・覚える・使った順に手放す、を置き場に置く。1 件で上限を越える絵は持たず、インクだけを覚える。覚えは書体の顔を持ち続ける
   - 字形の種類の表（顔・字形の番号・塗りの木を使うか、で引く）を取っ手に置く。無ければ聞いて覚え、4,096 件に達したら次の 1 件の前に空にする。覚えと一緒に片付く
   - 場所の覚えを全部捨てる口と、取っ手が落ちたときの片付けを置く
@@ -311,3 +311,6 @@
 - 2.2: `switches` は打ち消し線のある行では使えない（線の端がなめらかに変わる）。線を抜いた同じ行で位置を探し、比べは線のある行でする。
 - 2.3: 壊し方と赤: 色の形式で絞らない → `a_row_of_a_font_without_color_asks_nothing`、確かめていない形式も使い回せると見る → `a_glyph_is_reusable_only_when_every_color_part_is_a_proven_format`、聞けない字形を単色と見る → `a_glyph_that_cannot_be_asked_is_unproven_and_colors_the_row`、最初の色つきで止めない → `a_digit_row_in_the_emoji_font_has_no_color_and_an_emoji_row_has`。
 - 2.3: 種類の引き方は `row_faces`・`glyph_inks`・`glyph_pictures`・`plan_pictures` の引数で渡す。4.4 は `record_line_with`（`viewbox_draw_record.rs`）と `bake_split`（`viewbox_draw_fade.rs`）の 2 か所を表へ替える。表の `RefCell` を借りたまま `glyph_class` を呼ばない。それまでは、色つきの書体の走りがある行を記録するたびに直に聞く。
+- 3.1: 壊し方と赤: 当たりで使った順を更新しない・量を見ない → `the_oldest_used_picture_of_all_places_goes_first`、件数を見ない → `entries_without_a_picture_count_toward_the_sum_of_two_places`、片付けで残す → `failing_or_dropping_a_place_clears_only_that_place`、種類の表の上限を 1 つずらす → `a_full_class_table_is_emptied_before_the_next_one`。
+- 3.1: 3.2 は、鍵を `LayerPictures::layer()` と、覚える件と同じ `IDWriteFontFace` の `face_address()` から作る（別のインターフェイスへ `cast` した番地は使わない）。右から左の走りは、字形 1 つでも送りが描く位置を変えるはずなので、鍵に送りも入れる（推定）。
+- 3.1: 3.3 が `pictures_in`（場所の取っ手を引き、無ければ入れる）と、`begin_frame`・`end_frame` の結線を持つ。4.1 は、焼いた絵をその回に置くなら、`remember` へ渡す前に写しを取る。
