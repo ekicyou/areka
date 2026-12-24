@@ -131,7 +131,6 @@ pub(crate) struct PictureStore {
     clock: u64,
     /// 較正のための壊し方。
     #[cfg(test)]
-    #[expect(dead_code)]
     pub(super) fault: Fault,
     /// 色つきの字形を描いた回数（インクを測るための描きは数えない）。
     #[cfg(test)]
@@ -145,6 +144,8 @@ pub(crate) struct PictureStore {
 pub(super) enum Fault {
     #[default]
     None,
+    /// 描く場所（変換の平行移動と原点）を鍵に入れない。
+    DropPlace,
 }
 
 impl Default for PictureStore {
@@ -264,6 +265,16 @@ impl LayerPictures {
     #[cfg_attr(not(test), expect(dead_code))]
     pub(super) fn layer(&self) -> LayerId {
         self.layer
+    }
+
+    /// 較正の壊し方を当てた鍵。
+    #[cfg(test)]
+    pub(super) fn faulted(&self, mut key: GlyphKey) -> GlyphKey {
+        if self.store.borrow().fault == Fault::DropPlace {
+            key.transform[4..].fill(0);
+            key.origin = (0, 0);
+        }
+        key
     }
 
     /// 覚えた字の絵（使った順が新しくなる）。

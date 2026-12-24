@@ -8,7 +8,9 @@ use wintf::ecs::color::{ComposeMode, brush_color};
 use wintf::ecs::types::ColorF;
 
 use super::glyphs::{ColorPath, draw_layout_as};
-use super::test_support::{differs, draw_offscreen, require_hardware, same_pixels, switches};
+use super::test_support::{
+    colored, differs, draw_offscreen, require_hardware, same_pixels, switches,
+};
 use crate::bindings::*;
 use crate::draw::FontCatalog;
 
@@ -230,13 +232,6 @@ impl Bench {
             }
         })
     }
-}
-
-/// 不透明で、青と赤が大きく離れた画素の数（字の色には無い。効果の色は数えてしまう）。
-fn colored(px: &[u8]) -> usize {
-    let px = px.as_chunks::<4>().0.iter();
-    px.filter(|p| p[3] == 255 && p[0].abs_diff(p[2]) > 60)
-        .count()
 }
 
 /// 絵文字と打ち消し線・効果の色のある行を、`DrawTextLayout` と受け手で描いて比べる。

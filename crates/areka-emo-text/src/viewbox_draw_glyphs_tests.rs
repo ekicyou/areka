@@ -456,7 +456,7 @@ fn the_foreground_layer_uses_the_srgb_text_color() {
         };
         let brush = painter.brush.clone().into();
         painter
-            .color_part(&part, &brush, &Matrix3x2::identity())
+            .color_part(&part, &brush, &Matrix3x2::identity(), None)
             .expect("層");
         // SAFETY: 写した走りの顔を 1 度だけ落とす。
         unsafe { ManuallyDrop::drop(&mut part.base.glyphRun.fontFace) };

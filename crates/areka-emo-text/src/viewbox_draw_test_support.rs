@@ -416,6 +416,17 @@ pub(crate) fn draw_offscreen_in(
     mode: ComposeMode,
     draw: impl FnOnce(),
 ) -> Vec<u8> {
+    let raw = draw_offscreen_raw(dc, size, mode, draw);
+    rows_to_bgra8(&raw, size.0 * pixel_bytes(mode) as u32, size, mode)
+}
+
+/// [`draw_offscreen_in`] の、8 ビットへ直さない生の画素（行を詰める）。
+pub(crate) fn draw_offscreen_raw(
+    dc: &ID2D1DeviceContext,
+    size: (u32, u32),
+    mode: ComposeMode,
+    draw: impl FnOnce(),
+) -> Vec<u8> {
     let (w, h) = size;
     let props = |options| D2D1_BITMAP_PROPERTIES1 {
         pixelFormat: D2D1_PIXEL_FORMAT {
@@ -467,10 +478,11 @@ pub(crate) fn draw_offscreen_in(
         cpu.Map(D2D1_MAP_OPTIONS_READ, &mut mapped)
             .ok()
             .expect("Map");
-        let bpp = pixel_bytes(mode);
-        let len = mapped.pitch as usize * (h as usize).saturating_sub(1) + w as usize * bpp;
+        let (pitch, wide) = (mapped.pitch as usize, w as usize * pixel_bytes(mode));
+        let len = pitch * (h as usize).saturating_sub(1) + wide;
         let rows = std::slice::from_raw_parts(mapped.bits, len);
-        let dense = rows_to_bgra8(rows, mapped.pitch, size, mode);
+        let dense = rows.chunks(pitch).map(|row| &row[..wide]);
+        let dense = dense.collect::<Vec<_>>().concat();
         cpu.Unmap().ok().expect("Unmap");
         dense
     }
@@ -695,8 +707,18 @@ fn pixels_apart(size: (u32, u32), mode: ComposeMode, a: &[u8], b: &[u8]) -> usiz
     let bytes = pixel_bytes(mode);
     let whole = size.0 as usize * size.1 as usize * bytes;
     assert_eq!([a.len(), b.len()], [whole; 2], "{mode:?} の生の画素の長さ");
+    if a == b {
+        return 0;
+    }
     let pixels = |raw| <[u8]>::chunks_exact(raw, bytes);
     pixels(a).zip(pixels(b)).filter(|(a, b)| a != b).count()
+}
+
+/// 不透明で、青と赤が大きく離れた画素の数（`U8`。字の色には無い。効果の色は数えてしまう）。
+pub(crate) fn colored(px: &[u8]) -> usize {
+    let px = px.as_chunks::<4>().0.iter();
+    px.filter(|p| p[3] == 255 && p[0].abs_diff(p[2]) > 60)
+        .count()
 }
 
 /// 生の画素がバイトで一致する（1 回でも違えば、描き直さずに失敗する）。

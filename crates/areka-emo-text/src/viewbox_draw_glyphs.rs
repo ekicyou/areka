@@ -375,6 +375,14 @@ impl Painter {
         if self.canvas()?.art.is_some() {
             return Ok(());
         }
+        // SAFETY: 生きている絵の寸を読むだけ。
+        let art = self.clean_picture(unsafe { self.row.GetPixelSize() })?;
+        self.canvas()?.art = Some(art);
+        Ok(())
+    }
+
+    /// 透明な 8 ビットの sRGB の絵を作り、的にする。
+    fn clean_picture(&self, size: D2D_SIZE_U) -> Result<ID2D1Bitmap1> {
         let props = D2D1_BITMAP_PROPERTIES1 {
             pixelFormat: D2D1_PIXEL_FORMAT {
                 format: DXGI_FORMAT_B8G8R8A8_UNORM,
@@ -385,15 +393,13 @@ impl Painter {
             bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
             colorContext: ManuallyDrop::new(None),
         };
-        // SAFETY: 生きている絵と同じ寸の透明な絵を作って的にする。
+        // SAFETY: 中身を渡さずに絵を作り、描いている最中の DC の的にして消す。
         unsafe {
-            let size = self.row.GetPixelSize();
-            let art = self.dc.CreateBitmap(size, None, 0, &props)?;
-            self.dc.SetTarget(&art);
+            let picture = self.dc.CreateBitmap(size, None, 0, &props)?;
+            self.dc.SetTarget(&picture);
             self.dc.Clear(None);
-            self.canvas()?.art = Some(art);
+            Ok(picture)
         }
-        Ok(())
     }
 
     /// 区間の効果から描き先を決め、今の的と違えば開いている続きを閉じてから替える（描かない走りなら偽）。
@@ -536,7 +542,7 @@ impl Painter {
         let shape = unsafe { run.as_ref() }.ok_or(E_INVALIDARG)?;
         let turned = self.turned(origin, angle, shape.isSideways.as_bool())?;
         #[cfg(test)]
-        self.note_keys(origin, &turned, mode, shape, brush)?;
+        self.note_run(origin, angle, &turned, mode, shape, brush)?;
         let description = (!description.is_null()).then_some(description);
         let color = self.canvas()?.color;
         let colors = match color {
@@ -558,24 +564,7 @@ impl Painter {
                     self.dc.DrawGlyphRun(origin, run, description, brush, mode);
                 }
             }
-            Some(runs) => {
-                loop {
-                    let mut more = BOOL(0);
-                    // SAFETY: 列挙を進めるだけ。出の場所は生きている局所の値。
-                    unsafe { runs.MoveNext(&mut more) }.ok()?;
-                    if !more.as_bool() {
-                        break;
-                    }
-                    let mut part = std::ptr::null();
-                    // SAFETY: 出の場所は生きている局所の値。今の走りは次の `MoveNext` まで生きている（null は弾く）。
-                    let part = unsafe {
-                        runs.GetCurrentRun(&mut part).ok()?;
-                        part.as_ref()
-                    }
-                    .ok_or(E_INVALIDARG)?;
-                    self.color_part(part, brush, &turned)?;
-                }
-            }
+            Some(runs) => each_part(&runs, |part| self.color_part(part, brush, &turned, None))?,
         }
         #[cfg(test)]
         if FAIL_RUN.get() {
@@ -587,11 +576,14 @@ impl Painter {
     }
 
     /// 色つきの字形の 1 部分を描く（`Art` の色つきの部分だけを絵へ、ほかは今の的へ直に描く）。
+    ///
+    /// `to` が在れば、続きの絵を開け閉めせずに、それを的にして描く（`Art` の筆の色は、どの部分も絵と同じにする）。
     fn color_part(
         &self,
         part: &DWRITE_COLOR_GLYPH_RUN1,
         brush: &ID2D1Brush,
         turned: &Matrix3x2,
+        to: Option<&ID2D1Image>,
     ) -> Result<()> {
         const FOREGROUND: u16 = 0xFFFF;
         let (format, mode, base) = (part.glyphImageFormat, part.measuringMode, &part.base);
@@ -600,12 +592,16 @@ impl Painter {
             y: base.baselineOriginY,
         };
         let has = |formats: DWRITE_GLYPH_IMAGE_FORMATS| format & formats != 0;
-        let art = has(COLOR_FORMATS) && self.canvas()?.color == ColorPath::Art;
+        let art = self.canvas()?.color == ColorPath::Art && (to.is_some() || has(COLOR_FORMATS));
+        match to {
+            // SAFETY: 描いている最中の DC の的を、生きている絵か命令の列へ替える。
+            Some(to) => unsafe { self.dc.SetTarget(to) },
+            None if art => self.to_art()?,
+            None => self.to_row()?,
+        }
         let brush = if art {
-            self.to_art()?;
             self.srgb_brush(brush)?
         } else {
-            self.to_row()?;
             brush.clone()
         };
         // SAFETY: 描いている最中の DC と、列挙が次へ進むまで生きている走り。
@@ -740,6 +736,29 @@ impl Painter {
             self.dc.SetTransform(&self.world);
         }
         Ok(())
+    }
+}
+
+/// 色の部分を順に `draw` へ渡す。
+fn each_part(
+    parts: &IDWriteColorGlyphRunEnumerator1,
+    mut draw: impl FnMut(&DWRITE_COLOR_GLYPH_RUN1) -> Result<()>,
+) -> Result<()> {
+    loop {
+        let mut more = BOOL(0);
+        // SAFETY: 列挙を進めるだけ。出の場所は生きている局所の値。
+        unsafe { parts.MoveNext(&mut more) }.ok()?;
+        if !more.as_bool() {
+            return Ok(());
+        }
+        let mut part = std::ptr::null();
+        // SAFETY: 出の場所は生きている局所の値。今の走りは次の `MoveNext` まで生きている（null は弾く）。
+        let part = unsafe {
+            parts.GetCurrentRun(&mut part).ok()?;
+            part.as_ref()
+        }
+        .ok_or(E_INVALIDARG)?;
+        draw(part)?;
     }
 }
 

@@ -1,4 +1,4 @@
-//! 字形の絵の使い回しの鍵と判定の検査。
+//! 字形の絵の使い回しの鍵・焼いて置いた絵の画素（実 GPU）・判定の検査。
 
 use std::mem::ManuallyDrop;
 
@@ -6,27 +6,29 @@ use windows_core::{BOOL, HSTRING, Interface};
 use windows_numerics::{Matrix3x2, Vector2};
 use wintf::com::shared::D2D1DeviceContext;
 use wintf::ecs::GraphicsCore;
-use wintf::ecs::color::ComposeMode;
+use wintf::ecs::color::{ComposeMode, brush_color, prepare_dc};
 use wintf::ecs::types::ColorF;
 
 use super::super::super::ViewboxExecutor;
-use super::super::super::pictures::{GlyphClass, GlyphKey, LayerPictures, SharedPictures};
+use super::super::super::pictures::{
+    Fault, GlyphClass, GlyphKey, GlyphKind, LayerPictures, SharedPictures,
+};
 use super::super::super::record::target_props;
 use super::super::super::test_support::{
-    Rig, differs, draw_offscreen, glyph_items, layout_frame, live_diff_model_font,
-    require_hardware, same_pixels,
+    Rig, colored, differs, draw_offscreen, draw_offscreen_raw, glyph_items, layout_frame,
+    live_diff_model_font, require_hardware, same_pixels, switches,
 };
 use super::super::super::underline::{
     FAIL_ASKING, RowFaces, glyph_class, glyph_inks, paint_level, row_faces, with_part,
 };
-use super::super::{ColorPath, MarkShift, Painter};
-use super::KEYS;
+use super::super::{ColorPath, MarkShift, Painter, draw_layout_as};
+use super::{KEYS, RUNS, Unit, ink_rect};
 use crate::bindings::*;
 use crate::draw::{DWriteMetrics, FontCatalog, ResolvedFont, text_format};
 use crate::layout::WrapPlan;
 use crate::region::{ScaleContract, TextRegion};
 use crate::state::TextLayerConfig;
-use crate::viewbox::LineGlyphFade;
+use crate::viewbox::{LineGlyphFade, PxRect};
 use crate::writing::WritingMode;
 
 const EMOJI_FONT: &str = "Segoe UI Emoji";
@@ -62,16 +64,23 @@ impl Bench {
     }
 
     fn layout(&self, font: &str, text: &str) -> IDWriteTextLayout {
+        self.layout_in(font, text, WritingMode::HorizontalTb)
+    }
+
+    fn layout_in(&self, font: &str, text: &str, mode: WritingMode) -> IDWriteTextLayout {
         let found = self.fonts.family_for(&[font.to_owned()]);
         assert!(found.is_some(), "書体 {font} がこの機械に無い");
         let font = ResolvedFont::resolve(&live_diff_model_font(Some(font), Some(24)));
-        let mode = WritingMode::HorizontalTb;
+        let (wide, tall) = match mode {
+            WritingMode::HorizontalTb => (400.0, 40.0),
+            _ => (40.0, 400.0),
+        };
         let format = text_format(&self.factory, &self.fonts.pick(&font), mode).expect("書式");
-        let wide = HSTRING::from(text);
+        let text = HSTRING::from(text);
         // SAFETY: 呼び出しの間だけ借りる文字列と、生きている書式から行を作るだけ。
         unsafe {
             self.factory
-                .CreateTextLayout(wide.as_ptr(), wide.len() as u32, &format, 400.0, 40.0)
+                .CreateTextLayout(text.as_ptr(), text.len() as u32, &format, wide, tall)
         }
         .expect("行")
     }
@@ -562,3 +571,6 @@ fn a_vertical_row_shares_only_the_key_of_the_first_glyph_of_a_run() {
         }
     }
 }
+
+#[path = "viewbox_draw_glyph_bake_tests.rs"]
+mod bake;
