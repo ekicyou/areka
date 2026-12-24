@@ -558,7 +558,10 @@ pub(crate) fn resolve_scopes(
                 }
             }
             SizeSource::Standard => match standard_input(world, &running, &scaling) {
-                Ok(input) => running.input = input,
+                Ok(input) => {
+                    running.input = input;
+                    running.shown_char_size = input.char_size;
+                }
                 Err(reason) => {
                     warn!(
                         event = "reseed_skipped",
@@ -594,13 +597,23 @@ pub(crate) fn resolve_scopes(
     }
     // 解決は起動と同じく全スコープを昇順に並べて 1 度に通す——スコープ 1 以降の仮の X は前の
     // スコープの X に連なり（P2）、`balloon.alignment,none` の側はその仮の X の中心で決まる（P5）。
-    let inputs: Vec<ScopeInput> = running_scopes.iter().map(|r| r.input).collect();
+    let shown: Vec<ScopeInput> = running_scopes
+        .iter()
+        .map(|r| ScopeInput {
+            char_size: r.shown_char_size,
+            ..r.input
+        })
+        .collect();
 
     // 2 周目: スコープごとにその窓の作業領域と DPI で解き、自分の要素だけを取る。同じ作業領域と
-    // DPI の窓は 1 度だけ解く（解き直すと、解決の中の知らない値の警告が窓の数だけ重なる）。
-    let mut solved: Vec<(RectPx, DPI, Vec<ScopePlacement>)> = Vec::new();
+    // DPI と大きさの窓は 1 度だけ解く（解き直すと、解決の中の知らない値の警告が窓の数だけ重なる）。
+    // 預けた操作の分だけ前の面へ直した幅は、そのスコープ自身を解くときだけ使う。ほかのスコープの側は、
+    // 今の幅で決めないと、列を当てた後も前の幅で決めた側に残る。
+    let mut solved: Vec<(RectPx, DPI, Vec<ScopeInput>, Vec<ScopePlacement>)> = Vec::new();
     let mut resolved = Vec::new();
-    for running in running_scopes {
+    for (index, running) in running_scopes.into_iter().enumerate() {
+        let mut inputs = shown.clone();
+        inputs[index] = running.input;
         let scope = running.input.scope;
         // 引けなければ窓の矩形で代える（架空の矩形は作らない）。
         let work_area = work_area_for_window(&snapshot, running.char_rect).unwrap_or_else(|| {
@@ -612,14 +625,16 @@ pub(crate) fn resolve_scopes(
         });
         let at = solved
             .iter()
-            .position(|(wa, dpi, _)| *wa == work_area && *dpi == running.dpi)
+            .position(|(wa, dpi, sizes, _)| {
+                *wa == work_area && *dpi == running.dpi && *sizes == inputs
+            })
             .unwrap_or_else(|| {
                 let out = resolve_placement(&cfg, work_area, &inputs, running.dpi);
-                solved.push((work_area, running.dpi, out));
+                solved.push((work_area, running.dpi, inputs, out));
                 solved.len() - 1
             });
         // 自分の要素はちょうど 1 件（resolver・merge の事後条件）。破れたら黙って進めない。
-        let Some(mut placement) = solved[at].2.iter().rfind(|p| p.scope == scope).copied() else {
+        let Some(mut placement) = solved[at].3.iter().rfind(|p| p.scope == scope).copied() else {
             warn!(
                 event = "reseed_skipped",
                 scope,
@@ -710,6 +725,8 @@ pub(crate) struct RunningScope {
     pub char_pos: Point,
     pub char_rect: RectPx,
     pub input: ScopeInput,
+    /// ほかのスコープを解くときのキャラクターの大きさ（預けた操作があっても、今の面の大きさ）。
+    pub shown_char_size: SizePx,
     pub dpi: DPI,
     pub zooms: ScopeZooms,
 }
@@ -759,8 +776,8 @@ fn running_scope(
     world
         .get::<BalloonFollow>(char_window)
         .ok_or("no_balloon_follow")?;
-    let layout_char_size = layout_size(world, char_window).ok_or("char_size_unknown")?;
-    let layout_char_size = char_size_before_waiting_ops(world, char_window, layout_char_size);
+    let shown_char_size = layout_size(world, char_window).ok_or("char_size_unknown")?;
+    let layout_char_size = char_size_before_waiting_ops(world, char_window, shown_char_size);
     let px = |size: SizeI| SizePx {
         w: size.width,
         h: size.height,
@@ -781,6 +798,7 @@ fn running_scope(
             char_size: px(layout_char_size),
             balloon_size: px(balloon_size),
         },
+        shown_char_size: px(shown_char_size),
         dpi,
         zooms: char_window_zooms(world, char_window),
     })

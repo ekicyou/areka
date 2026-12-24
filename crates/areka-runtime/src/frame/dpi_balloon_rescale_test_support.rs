@@ -11,7 +11,7 @@ use areka_placement::descript_window_keys::read_balloon_syncscale;
 use areka_placement::dpi_sync::{self, DpiSyncHold};
 use areka_placement::face_windowposition::apply_face_windowposition;
 use areka_placement::follow::{MonitorDpiEntry, MonitorDpiTable, ResizeRule, on_balloon_drag};
-use areka_placement::layout_basis::LateExtent;
+use areka_placement::layout_basis::{LateExtent, note_late_extent};
 use areka_placement::reseed::{apply_shell_descript, reanchor_char_windows};
 use areka_placement::reset_balloon_pos::{BalloonResetTrigger, reset_balloon_positions};
 use areka_placement::reset_pos::DefaultPlacementBasis;
@@ -40,7 +40,7 @@ use super::super::display_scaling_test_support::{FakeTarget, FakeZoomPresenter};
 use super::super::rescale::RescaleWindow;
 use super::super::shared_test_support::steady_harness;
 use super::super::switch::next_default_basis;
-use super::super::test_support::{FrameHarness, placement_basis, size_of};
+use super::super::test_support::{FrameHarness, placement_basis, s2_work_area_for_dpi, size_of};
 use super::super::transition_test_support::{offset_of, set_position, window_pos_of};
 use super::super::{balloon_target, shell_target};
 use super::{GhostWindowKind, settle_proceeding_windows};
@@ -152,6 +152,51 @@ impl RescaleSeat {
             face,
             unshown: Vec::new(),
         }
+    }
+
+    /// 台本が左右を自動にした 2 つのスコープの席。キャラクターの幅は `widths` で、作業領域の右端から
+    /// スコープの順に左へ並ぶ。
+    pub(in crate::frame) fn auto_pair(widths: [i32; 2]) -> Self {
+        let mut seat = RescaleSeat::new(ScriptAlign::Left, PlacedBy::Descript);
+        let mut right = s2_work_area_for_dpi(96).right;
+        for (scope, width) in widths.into_iter().enumerate() {
+            right -= width;
+            let at = Point::new(right, GROUND - CHAR_SIZE.1);
+            for (kind, at, (w, h)) in [
+                (GhostWindowKind::Char, at, (width, CHAR_SIZE.1)),
+                (
+                    GhostWindowKind::Balloon,
+                    Point::new(at.x - BALLOON_SIZE.0, at.y),
+                    BALLOON_SIZE,
+                ),
+            ] {
+                let window = seat.window_of(scope, kind);
+                set_position(&mut seat.harness, window, at);
+                let mut window = seat.harness.world.entity_mut(window);
+                window.get_mut::<WindowPos>().expect("窓").size = Some(SizeI::new(w, h));
+                window.insert(NativeExtent {
+                    w: w as u32,
+                    h: h as u32,
+                });
+            }
+        }
+        seat.fake = FakeZoomPresenter::of(&seat.harness);
+        for scope in 0..widths.len() {
+            for kind in [GhostWindowKind::Char, GhostWindowKind::Balloon] {
+                let window = seat.window_of(scope, kind);
+                note_late_extent(&mut seat.harness.world, window, None);
+            }
+        }
+        for scope in 0..widths.len() {
+            assert!(apply_script_balloon_align(
+                &mut seat.harness.world,
+                SEAT,
+                scope as u32,
+                ScriptAlign::None,
+                true
+            ));
+        }
+        seat
     }
 
     /// 左の標準から `shift` だけずれた位置を記憶から戻し、2 つの窓が初めて出る前に、台本が `align` に置いた席。
@@ -395,9 +440,13 @@ impl RescaleSeat {
     }
 
     pub(in crate::frame) fn window(&self, kind: GhostWindowKind) -> Entity {
+        self.window_of(SCOPE, kind)
+    }
+
+    pub(in crate::frame) fn window_of(&self, scope: usize, kind: GhostWindowKind) -> Entity {
         match kind {
-            GhostWindowKind::Char => self.harness.char_window(SCOPE),
-            GhostWindowKind::Balloon => self.harness.balloon_window(SCOPE),
+            GhostWindowKind::Char => self.harness.char_window(scope),
+            GhostWindowKind::Balloon => self.harness.balloon_window(scope),
         }
     }
 
@@ -464,32 +513,44 @@ impl RescaleSeat {
         order: &[GhostWindowKind],
         waiting: &[GhostWindowKind],
     ) -> (i32, i32) {
+        let of_scope = |kinds: &[GhostWindowKind]| -> Vec<_> {
+            kinds.iter().map(|&kind| (SCOPE, kind)).collect()
+        };
+        self.run_frame_of(&of_scope(order), &of_scope(waiting));
+        self.offset()
+    }
+
+    /// [`run_frame`](Self::run_frame) の、スコープと窓の組を選べる版。
+    pub(in crate::frame) fn run_frame_of(
+        &mut self,
+        order: &[(usize, GhostWindowKind)],
+        waiting: &[(usize, GhostWindowKind)],
+    ) {
         self.lag_monitor_table(waiting);
         let now = self.harness.advance_frame();
         let mut proceed = Vec::new();
-        for &kind in order {
-            let window = self.window(kind);
+        for &(scope, kind) in order {
+            let window = self.window_of(scope, kind);
             if dpi_sync::apply_dpi_phase_gate(&mut self.harness.world, window, now) {
                 proceed.push(RescaleWindow {
                     window,
-                    scope: SCOPE,
+                    scope,
                     kind,
                     rule: ResizeRule::Anchor,
                 });
             }
         }
-        for &kind in order {
+        for &(scope, kind) in order {
             assert_eq!(
                 self.harness
                     .world
-                    .get::<DpiSyncHold>(self.window(kind))
+                    .get::<DpiSyncHold>(self.window_of(scope, kind))
                     .is_some(),
-                waiting.contains(&kind),
-                "前提: 待つ窓だけに札がある: {kind:?}"
+                waiting.contains(&(scope, kind)),
+                "前提: 待つ窓だけに札がある: {scope} {kind:?}"
             );
         }
         settle_proceeding_windows(&mut self.fake, SEAT, &mut self.harness.world, &proceed);
-        self.offset()
     }
 
     /// `kinds` の窓を見えなくする（大きさは、次に出たときに届く）。
@@ -532,11 +593,11 @@ impl RescaleSeat {
     }
 
     /// `waiting` の窓の中心にだけ、窓と違う拡大率のモニタを置いた表にする（空なら空の表＝どの窓も待たない）。
-    fn lag_monitor_table(&mut self, waiting: &[GhostWindowKind]) {
+    fn lag_monitor_table(&mut self, waiting: &[(usize, GhostWindowKind)]) {
         let entries = waiting
             .iter()
-            .map(|&kind| {
-                let window = self.window(kind);
+            .map(|&(scope, kind)| {
+                let window = self.window_of(scope, kind);
                 let world = &self.harness.world;
                 let dpi = world.get::<DPI>(window).expect("DPI").dpi_x;
                 let pos = world.get::<WindowPos>(window).expect("窓");

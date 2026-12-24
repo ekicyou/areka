@@ -663,5 +663,13 @@ mod balloon_wait_sequence_tests;
 mod balloon_wait_matrix_tests;
 
 #[cfg(all(test, target_pointer_width = "64"))]
+#[path = "dpi_balloon_two_scope_tests.rs"]
+mod balloon_two_scope_tests;
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "dpi_balloon_zoom_tests.rs"]
+mod balloon_zoom_tests;
+
+#[cfg(all(test, target_pointer_width = "64"))]
 #[path = "drawn_extent_tests.rs"]
 mod drawn_extent_tests;
