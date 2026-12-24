@@ -18,7 +18,7 @@ use areka_sakura::cluster::clusters;
 
 /// 端数を振る向き（`Both` は x の整数の位置を振り、端数は両方に付ける）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum Axis {
+pub(super) enum Axis {
     X,
     Y,
     Both,
@@ -87,7 +87,7 @@ fn fractions() -> Vec<f32> {
 }
 
 /// 位置の列ごとの、違った画素の数と 8 ビットに直した差の最大。
-fn by_position(
+pub(super) fn by_position(
     (a, b): (&[u8], &[u8]),
     mode: ComposeMode,
     size: (u32, u32),
@@ -248,7 +248,7 @@ fn units(b: &Bench, vertical: bool) -> Vec<(&'static str, Unit)> {
     ]
 }
 
-fn mode_name(mode: ComposeMode) -> &'static str {
+pub(super) fn mode_name(mode: ComposeMode) -> &'static str {
     match mode {
         ComposeMode::U8 => "U8 ",
         ComposeMode::F16 => "F16",
@@ -447,7 +447,7 @@ fn pictures_placed_near_the_fraction_steps_against_the_direct_draw() {
     eprintln!("elapsed: {:?}", started.elapsed());
 }
 
-const TALKS: [&str; 3] = [
+pub(super) const TALKS: [&str; 3] = [
     "おはよう\u{1f600}今日もいい天気だね\u{1f600}\nおやつは\u{1f34e}と\u{1f34e}だよ\u{1f600}\nにじが出た\u{1f308}\u{1f308}\u{1f600}",
     "ねえねえ\u{1f600}\u{1f600}\nりんご\u{1f34e}たべる？\u{1f34e}\nあっ、\u{1f308}がきれい\u{1f600}わーい\u{1f600}",
     "Hi\u{1f600} How are you\u{1f600}?\nOne \u{1f34e}, two \u{1f34e}\u{1f34e}!\nあめのち\u{1f308}だって\u{1f600}",

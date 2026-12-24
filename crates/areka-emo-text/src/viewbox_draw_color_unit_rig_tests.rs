@@ -91,6 +91,8 @@ struct Unit {
     bidi: u32,
     angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
     mode: DWRITE_MEASURING_MODE,
+    /// 走りの始まりの、行の文字列の中の位置。
+    position: u32,
 }
 
 // SAFETY: 写しは、受け手の欄の型の上の制約（`Send`）のためだけに要る。作るのも使うのも捨てるのも、
@@ -240,10 +242,10 @@ impl IDWriteTextRenderer1_Impl for RunCopier_Impl {
         angle: DWRITE_GLYPH_ORIENTATION_ANGLE,
         mode: DWRITE_MEASURING_MODE,
         run: *const DWRITE_GLYPH_RUN,
-        _description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
+        description: *const DWRITE_GLYPH_RUN_DESCRIPTION,
         _effect: Ref<IUnknown>,
     ) -> HRESULT {
-        // SAFETY: DirectWrite が呼び出しの間だけ渡す走り。並びの長さは `glyphCount`（ずれの並びは null がある）。
+        // SAFETY: DirectWrite が呼び出しの間だけ渡す走りとその説明。並びの長さは `glyphCount`（ずれの並びは null がある）。
         let unit = unsafe {
             let run = &*run;
             let n = run.glyphCount as usize;
@@ -261,6 +263,7 @@ impl IDWriteTextRenderer1_Impl for RunCopier_Impl {
                 bidi: run.bidiLevel,
                 angle,
                 mode,
+                position: description.as_ref().map_or(0, |d| d.textPosition),
             }
         };
         self.runs.lock().unwrap().push((Vector2 { x, y }, unit));
@@ -400,8 +403,28 @@ impl Bench {
 
     /// `text` を絵文字の書体で組んだ行の、最初の走り。
     fn emoji_run(&self, text: &str, vertical: bool) -> Unit {
+        let mut runs = self.runs(text, (EMOJI_FONT, false, false), vertical);
+        assert_eq!(runs.len(), 1, "絵文字の並びは 1 つの走り");
+        runs.swap_remove(0).1
+    }
+
+    /// `text` を書体（名前・太字・斜体）で組んだ行の走りと、その原点。
+    fn runs(
+        &self,
+        text: &str,
+        (font, bold, italic): (&str, bool, bool),
+        vertical: bool,
+    ) -> Vec<(Vector2, Unit)> {
         let wide: Vec<u16> = text.encode_utf16().collect();
-        let name = HSTRING::from(EMOJI_FONT);
+        let name = HSTRING::from(font);
+        let weight = match bold {
+            true => DWRITE_FONT_WEIGHT_BOLD,
+            false => DWRITE_FONT_WEIGHT_NORMAL,
+        };
+        let style = match italic {
+            true => DWRITE_FONT_STYLE_ITALIC,
+            false => DWRITE_FONT_STYLE_NORMAL,
+        };
         // SAFETY: 呼び出しの間だけ借りる文字列から書式と行を作る。
         let layout = unsafe {
             let format = self
@@ -409,8 +432,8 @@ impl Bench {
                 .CreateTextFormat(
                     name.as_ptr(),
                     None,
-                    DWRITE_FONT_WEIGHT_NORMAL,
-                    DWRITE_FONT_STYLE_NORMAL,
+                    weight,
+                    style,
                     DWRITE_FONT_STRETCH_NORMAL,
                     EM,
                     w!("ja-jp").as_ptr(),
@@ -432,9 +455,7 @@ impl Bench {
                 .CreateTextLayout(wide.as_ptr(), wide.len() as u32, &format, size.0, size.1)
                 .expect("行")
         };
-        let mut runs = runs_of(&layout, Vector2::zero(), scaled(1.0, (0.0, 0.0)));
-        assert_eq!(runs.len(), 1, "絵文字の並びは 1 つの走り");
-        runs.swap_remove(0).1
+        runs_of(&layout, Vector2::zero(), scaled(1.0, (0.0, 0.0)))
     }
 
     fn props(format: DXGI_FORMAT, options: D2D1_BITMAP_OPTIONS) -> D2D1_BITMAP_PROPERTIES1 {
@@ -693,3 +714,9 @@ fn colored(raw: &[u8], size: (u32, u32), mode: ComposeMode) -> usize {
 
 #[path = "viewbox_draw_color_unit_probe_tests.rs"]
 mod probes;
+
+#[path = "viewbox_draw_color_unit_ink_tests.rs"]
+mod ink;
+
+#[path = "viewbox_draw_color_unit_key_tests.rs"]
+mod key;

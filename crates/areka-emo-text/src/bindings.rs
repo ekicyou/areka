@@ -712,6 +712,22 @@ impl ID2D1DeviceContext {
             .and_then(|| windows_core::imp::from_abi(result__))
         }
     }
+    pub(crate) unsafe fn GetImageWorldBounds<P0>(
+        &self,
+        image: P0,
+        worldbounds: *mut D2D1_RECT_F,
+    ) -> windows_core::HRESULT
+    where
+        P0: windows_core::Param<ID2D1Image>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).GetImageWorldBounds)(
+                windows_core::Interface::as_raw(self),
+                image.param().abi(),
+                worldbounds as _,
+            )
+        }
+    }
     pub(crate) unsafe fn GetGlyphRunWorldBounds(
         &self,
         baselineorigin: windows_numerics::Vector2,
@@ -829,7 +845,11 @@ pub struct ID2D1DeviceContext_Vtbl {
     IsDxgiFormatSupported: usize,
     IsBufferPrecisionSupported: usize,
     GetImageLocalBounds: usize,
-    GetImageWorldBounds: usize,
+    pub GetImageWorldBounds: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut D2D1_RECT_F,
+    ) -> windows_core::HRESULT,
     pub GetGlyphRunWorldBounds: unsafe extern "system" fn(
         *mut core::ffi::c_void,
         windows_numerics::Vector2,
