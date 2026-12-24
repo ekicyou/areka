@@ -34,7 +34,7 @@ use super::follow::{
     attach_osuwari_unseated, begin_osuwari, end_osuwari, follow_balloon, is_sticky_child, rect_at,
     resize_window_to, sync_drag_writer, work_area_for_window,
 };
-use super::layout_basis::{layout_dpi, layout_size};
+use super::layout_basis::{LateExtent, layout_dpi, layout_size};
 use super::measure::{MeasureScaling, scale_scope_input};
 use super::osuwari_args::{OsuwariSpec, parse_descript_osuwari};
 use super::persist::apply_restored_placements;
@@ -198,9 +198,12 @@ pub(crate) fn install_balloon(
     ));
     match placement.balloon_keyword_base {
         Some((mode, adjust)) => {
+            let late = [c, running.balloon_window]
+                .into_iter()
+                .any(|window| world.entity(window).contains::<LateExtent>());
             world
                 .entity_mut(c)
-                .insert(BalloonKeywordBase { mode, adjust });
+                .insert(BalloonKeywordBase { mode, adjust, late });
         }
         None => {
             world.entity_mut(c).remove::<BalloonKeywordBase>();

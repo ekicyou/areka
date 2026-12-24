@@ -43,6 +43,7 @@ const BALLOON_HWND: usize = 0x2000;
 const KEYWORD_BASE: BalloonKeywordBase = BalloonKeywordBase {
     mode: BalloonXMode::CenterTop,
     adjust: PointPx { x: 13, y: -7 },
+    late: false,
 };
 
 struct Rig {

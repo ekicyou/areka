@@ -246,6 +246,8 @@ pub struct BalloonKeywordBase {
     pub mode: BalloonXMode,
     /// 作者指定の調整量（`windowposition.y` の数値＋`balloon.offsetx/offsety`）。
     pub adjust: PointPx,
+    /// キャラ窓かバルーン窓に、後から届く大きさの控え（`LateExtent`）がある間に付けたか。
+    pub late: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -582,9 +584,11 @@ pub(crate) fn spawn_scope_windows(
     // 後付けなのは上の `OnDragEnd` と同じ形——条件付きの Component を spawn タプルへ
     // 混ぜられないため。
     if let Some((mode, adjust)) = p.balloon_keyword_base {
-        world
-            .entity_mut(char_window)
-            .insert(BalloonKeywordBase { mode, adjust });
+        world.entity_mut(char_window).insert(BalloonKeywordBase {
+            mode,
+            adjust,
+            late: false,
+        });
     }
 
     // 「このバルーン窓はこのキャラ窓のすぐ手前に居るべき」を永続宣言として

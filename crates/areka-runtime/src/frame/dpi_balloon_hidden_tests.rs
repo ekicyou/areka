@@ -5,7 +5,7 @@
 use std::sync::mpsc::channel;
 
 use areka_emo_present::DisplayZoom;
-use areka_placement::script_balloon::ScriptAlign::{self, Left, Right};
+use areka_placement::script_balloon::ScriptAlign::{self, Bottom, Center, Left, Right};
 
 use super::super::balloon_target;
 use super::super::test_support::FakeReports;
@@ -307,5 +307,134 @@ fn a_face_change_at_the_same_scale_moves_only_by_the_balloon_size() {
         assert_eq!(change(&mut s, Balloon, (340, 240)), by_balloon, "{case}");
         assert_eq!(change(&mut s, Char, (500, 400)), by_char, "{case}");
         assert!(!s.is_late(Balloon) && !s.is_late(Char), "{case}");
+    }
+}
+
+type At = (i32, i32);
+
+/// 言葉で決めた位置（両方が 144 へ移った後と、続けてキャラクターが幅 750 の面へ替わった後）。
+const KEYWORDS: [(ScriptAlign, At, At); 2] = [
+    (Center, (75, -300), (150, -300)),
+    (Bottom, (75, 600), (150, 600)),
+];
+
+/// 144 で幅 750・高さ 600 になる面の元の大きさ。
+const WIDE_FACE: (u32, u32) = (500, 400);
+
+#[test]
+fn a_character_face_changed_under_a_hidden_keyword_balloon_uses_the_size_to_come() {
+    for (align, both, wide) in KEYWORDS {
+        for by in [PlacedBy::Script, PlacedBy::Descript] {
+            for first in [Char, Balloon] {
+                for split in SPLITS {
+                    let case = format!("{align:?} {by:?} {first:?} {split:?}");
+                    let mut s = seat(align.clone(), by, false);
+                    s.hide(&[Balloon]);
+                    s.move_both(144, first, split);
+                    if by == PlacedBy::Descript {
+                        s.reset();
+                    }
+                    assert_eq!(s.offset(), both, "{case}: 移った後");
+
+                    s.show_face(Char, WIDE_FACE);
+                    assert_eq!(s.land(), wide, "{case}: 面が替わった");
+                    s.show(Balloon);
+                    assert_eq!(s.land(), wide, "{case}: バルーンが出た");
+                    assert_eq!(s.shown_offset(), wide, "{case}: 窓の位置");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_hidden_keyword_seat_ends_where_it_would_have_been_if_visible() {
+    for (align, both, wide) in KEYWORDS {
+        for hidden in HIDDEN {
+            for first in [Char, Balloon] {
+                for split in SPLITS {
+                    let case = format!("{align:?} hidden={hidden:?} {first:?} {split:?}");
+                    let mut s = seat(align.clone(), PlacedBy::Script, false);
+                    s.hide(hidden);
+
+                    assert_eq!(s.move_both(144, first, split).last(), Some(&both), "{case}");
+                    show_each_in_place(&mut s, hidden, both, &case);
+                    assert!(s.keyword_pending(), "{case}: 材料は残る");
+
+                    s.show_face(Char, WIDE_FACE);
+                    assert_eq!(s.land(), wide, "{case}: 次の面");
+                    assert!(!s.keyword_pending(), "{case}: 材料は 1 度だけ");
+                }
+            }
+        }
+    }
+}
+
+/// 192 で描いた大きさが 96 の窓の大きさと同じになる面は、表示が大きさの報告を出さない。
+#[test]
+fn a_character_face_landing_at_the_old_window_size_is_solved_like_a_visible_one() {
+    for (align, both, landed) in [
+        (Center, (100, -400), (-100, -400)),
+        (Bottom, (100, 800), (-100, 400)),
+    ] {
+        for hidden in [&[][..], &[Char], &[Char, Balloon]] {
+            let case = format!("{align:?} hidden={hidden:?}");
+            let mut s = seat(align.clone(), PlacedBy::Script, false);
+            s.hide(hidden);
+            assert_eq!(
+                s.move_both(192, Char, Split::SameFrame),
+                [both],
+                "{case}: 移った後"
+            );
+            s.show_face(Char, (200, 200));
+
+            assert_eq!(s.land(), landed, "{case}");
+            assert_eq!(s.shown_offset(), landed, "{case}: 窓の位置");
+            assert_eq!(s.size(Char), (400, 400), "{case}");
+            assert!(!s.keyword_pending(), "{case}: 材料は 1 度だけ");
+        }
+    }
+}
+
+/// 隠れたまま初期化した後にもう一度移ると、控えはその拡大率の大きさに替わるが、位置は前の拡大率のままである。
+#[test]
+fn a_keyword_balloon_reset_while_hidden_is_solved_again_after_the_next_move() {
+    for (align, at_192) in [(Center, (100, -400)), (Bottom, (100, 800))] {
+        let mut s = seat(align.clone(), PlacedBy::Descript, false);
+        s.hide(&[Char, Balloon]);
+        s.move_both(144, Char, Split::SameFrame);
+        s.reset();
+        s.move_both(192, Char, Split::SameFrame);
+        s.show(Char);
+        s.show(Balloon);
+
+        assert_eq!(s.land(), at_192, "{align:?}");
+    }
+}
+
+/// 台本の値も操作も無いスコープは、バルーンの窓の今の大きさで 1 度だけ出し直す。
+#[test]
+fn an_untouched_keyword_balloon_is_solved_from_the_window_size() {
+    for (hidden, after_move, landed) in [
+        (&[Balloon][..], (150, -200), &[(150, -200)][..]),
+        (&[Char], (50, -200), &[(75, -300)]),
+        (&[Char, Balloon], (50, -200), &[(150, -200), (150, -200)]),
+        (&[Balloon, Char], (50, -200), &[(50, -200), (75, -300)]),
+    ] {
+        for split in SPLITS {
+            let case = format!("hidden={hidden:?} {split:?}");
+            let mut s = seat(Center, PlacedBy::Descript, false);
+            s.hide(hidden);
+            assert_eq!(
+                s.move_both(144, Char, split).last(),
+                Some(&after_move),
+                "{case}"
+            );
+            for (&kind, &at) in hidden.iter().zip(landed) {
+                s.show(kind);
+                assert_eq!(s.land(), at, "{case}: {kind:?} が出た");
+            }
+            assert!(!s.keyword_pending(), "{case}");
+        }
     }
 }

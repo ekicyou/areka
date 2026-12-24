@@ -14,6 +14,7 @@ use wintf::ecs::{FrameTime, WindowPos};
 
 use areka_placement::diag::{DESPAWNED_SKIP_TAG, PlacementRoute};
 use areka_placement::dpi_sync::{self, HoldSite};
+use areka_placement::follow::rederive_keyword_on_unwritten_landing;
 use areka_placement::layout_basis::{LateExtent, layout_size, note_late_extent};
 use areka_placement::script_balloon::reanchor_after_balloon_resize;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
@@ -309,6 +310,7 @@ pub(super) fn reconcile_reported_sizes<S: ScaleReportSource>(
             }
             // 控えのある窓の位置は控えの大きさで解き終えているので、足すのは控えとの差だけにする。
             let before = layout_size(world, window);
+            let size_before = world.get::<WindowPos>(window).and_then(|wp| wp.size);
             // DPI 由来と名乗らせないため DpiReproject とは別語を貼る（初回表示の k₀ 補正もこの経路で landing する）。
             if let Some(new_size) = report {
                 reconcile_window_size(
@@ -321,11 +323,22 @@ pub(super) fn reconcile_reported_sizes<S: ScaleReportSource>(
             }
             note_late_extent(world, window, None);
             let after = world.get::<WindowPos>(window).and_then(|wp| wp.size);
-            // 拡大率が変わったときバルーンが出ていなければ DPI の相は寸を書かず、変わった寸はここで着く。
-            if let (GhostWindowKind::Balloon, Some(before), Some(after)) = (kind, before, after)
-                && before != after
-            {
-                reanchor_after_balloon_resize(world, seat, scope32, before, after);
+            let (Some(before), Some(after)) = (before, after) else {
+                continue;
+            };
+            if before == after {
+                continue;
+            }
+            match kind {
+                // 拡大率が変わったときバルーンが出ていなければ DPI の相は寸を書かず、変わった寸はここで着く。
+                GhostWindowKind::Balloon => {
+                    reanchor_after_balloon_resize(world, seat, scope32, before, after);
+                }
+                // 窓の寸が変われば、言葉で決めた位置は寸の書き込みの中で出し直している。
+                GhostWindowKind::Char if size_before == Some(after) => {
+                    rederive_keyword_on_unwritten_landing(world, window, before, after);
+                }
+                GhostWindowKind::Char => {}
             }
         }
     }

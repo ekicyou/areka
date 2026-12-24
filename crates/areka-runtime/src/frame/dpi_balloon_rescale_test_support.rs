@@ -14,6 +14,7 @@ use areka_placement::resolver::RectPx;
 use areka_placement::script_balloon::{ScriptAlign, apply_script_balloon_align};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::SeatStateForTest as _;
+use areka_placement::spawn::BalloonKeywordBase;
 use bevy_ecs::entity::Entity;
 use wintf::ecs::drag::DragEvent;
 use wintf::ecs::pointer::Phase;
@@ -133,6 +134,23 @@ impl RescaleSeat {
     /// 利用者がバルーンを今の位置から `shift` だけずらす。
     pub(in crate::frame) fn drag(&mut self, shift: (i32, i32)) {
         drag_balloon(&mut self.harness, SCOPE, shift);
+    }
+
+    /// 位置の初期化で、バルーンを今の標準の位置へ戻す。
+    pub(in crate::frame) fn reset(&mut self) {
+        assert!(reset_balloon_positions(
+            &mut self.harness.world,
+            SEAT,
+            BalloonResetTrigger::Script
+        ));
+    }
+
+    /// 言葉で決めた位置の材料が残っているか。
+    pub(in crate::frame) fn keyword_pending(&self) -> bool {
+        self.harness
+            .world
+            .get::<BalloonKeywordBase>(self.window(GhostWindowKind::Char))
+            .is_some()
     }
 
     pub(in crate::frame) fn window(&self, kind: GhostWindowKind) -> Entity {
