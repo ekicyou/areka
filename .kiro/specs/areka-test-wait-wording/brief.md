@@ -78,13 +78,13 @@
 - **film の E2E の移動**: `audit-emo2-boot-spine` のタスク 6.5 で、`crates/areka/src/runtime_tests/film_playback_e2e_tests.rs` を `crates/areka-runtime/src/film_playback_e2e_tests.rs` へ移した。この brief の「自前の `recv_timeout` の締切」の数え方は `crates/areka/src` の下だけなので、film の E2E の 1 か所（旧 290 行あたり）は数えの対象が `crates/areka-runtime/src` へ移る。数え直すときは `git grep -n "recv_timeout(" -- crates/areka/src crates/areka-runtime/src` で両方を見る（要件 7.8・出どころ: `.kiro/specs/completed/audit-emo2-boot-spine/research.md` の 13 節）。
 - **spine 系 6 本の `Instant::now() +` の締切は 0 になった**: `audit-emo2-boot-spine` のタスク 7.1（`da72765f9`・2 か所）と 7.2（`036c7ad44`・8 か所）で、`crates/areka/src/runtime_tests/spine_{close_wiring,display,move_cue,seriko_loop,talk_close,third_scope_talk}_tests.rs` の `Instant::now() +` の締切 10 か所を消した（`git grep -c "Instant::now() +"` で `main` 10 → 今 0）。このため、上の 2026-11-16 の節の「数え直し」の `Instant::now() +` 14 と「触るファイル」の spine 系 6 本は今の事実と合わない。数え直すときは `git grep -n "Instant::now() +" -- crates/areka/src crates/areka-runtime/src` で両方を見る（要件 7.8・出どころ: `.kiro/specs/completed/audit-emo2-boot-spine/research.md` の 13 節）。
 
-## 2026-11-29 棚卸㊻の再測定（main 23083eb1）
-- **前提の変化**: 本体のテストは `crates/areka/src`・`crates/areka-runtime/src`・`crates/areka-session/src` の 3 か所に分かれた（`runtime-crate-split`・`session-crate-split` は着地）。数える範囲もこの 3 か所にする。本文の `emo2_boot/` の名は今は無い。`Instant::now() +` の待ちはほかの spec の直しで減った。いっぽうで新しいテストが自前の待ちを足した: `mcp-set-property`（`mcp/set_property_tests.rs`・自前の `recv_timeout` 6）・`property-query-channels`（`runtime_tests/property_set_ports_tests.rs` 43 行目・`Instant::now() +` 1）・`audit-areka-install-update`（`install/fetch_queue_tests.rs`・`install/desk_overwrite_between_tests.rs`・`roots/edit_log_order_tests.rs`）。
-- **数え直し**（`git grep`・3 か所・待ちの芯 `spine_wait.rs`・本番の行・締切の値を作るだけの行を除く）: 自前の `recv_timeout` 32（13 ファイル）・`Instant::now() +` の待ち 2（`thread_roles_tests.rs` 24・`property_set_ports_tests.rs` 43）・`run_bounded(` の呼び手 1（`session_end_sync_send_tests.rs` 180）・`Progress::Unknown` 14（12 ファイル・決まった例外の `mcp/check_script_tests.rs` と檻の `spine_wait_tests.rs` を除く）＝あわせて約 49 か所。「届かないこと」を確かめる `.err()` の行のように待ちでない行も混ざるので、数え方は要件の段で決め直す。
-- **触るファイル**: 約 30 本のテスト（3 つの crate）。本番のファイルは触らない。`areka-ghost`・`areka-kanade` の自前の `run_bounded` は別の部品なので数えの外。
-- **規模**: 8〜12 タスク（数が 30 から約 49 に増えた分）。
-- **先に要るもの**: 働きの依存は無い。確かめに静かな机の全体テスト 1 回が要る（Approach の 5）。同じウェーブに置けない相手は `instant-to-interrupt-ticks`（`runtime_tests/spine_conformance_support.rs`）・`audit-app-leftovers`（本体のテスト）・本体のテストを触るほかの spec。
-- **優先度の区分**: B のまま。
-- **要件定義のモデル**: Opus のまま。
-- **分割の案**: なし。
-- **見つけた穴・古くなった記述**: Problem・Current State・Boundary Candidates・Out of Boundary の `emo2_boot/` のパスと行の番号は古い（上の数え直しが今の形）。
+## 2026-12-25 棚卸62の再測定（main 126e0f177）
+
+- 前提の変化: 数える範囲は `crates/areka/src`・`crates/areka-runtime/src`・`crates/areka-session/src` の 3 か所のまま。テストが増え、待ちも増えた。
+- 数え直し（`git grep`・行の数。待ちの芯と檻・本番の行・待ちでない行も混ざる粗い数え）: `recv_timeout(` 29 ファイル（新しい物は `settings/` 4 本・`write_queue_tests.rs`・`menu/readme_*` 2 本・`ghost_swap/` 2 本・`switch_copy_tests.rs`・`mcp/set_property_*` 3 本）、`Instant::now() +` 15 ファイル、`run_bounded(` の呼び手 1（`session_end_sync_send_tests.rs`）、`Progress::Unknown` は芯と檻を除いて 21 ファイル。待ちの数は 50〜60 の見込み。「届かないこと」を確かめる行は、要件の段で数え方を決めて外す。
+- 触るファイル: 3 つのクレートのテスト 約 40 本。本番・`Cargo.toml` には触らない。`areka-ghost`・`areka-kanade` の自前の `run_bounded` は別の部品なので数えの外。
+- 並べられない相手: `audit-app-leftovers`（同じテスト 5 本ほど）と、`crate-tangle-owners` から後の 4 本（`use` の行・置き場・フォルダを変える）。本体のテストを触るほかの spec とは、着手の前に突き合わせる。
+- 時期: `crate-tangle-src-folders` の後。設計がまだ無く、テストの置き場が決まってから数える方が 1 回で済む。
+- 規模: 8〜12 タスク。先に要るもの: 働きの上では無し。確かめに静かな机の全体テストが 1 回要る。
+- 優先度の区分: B。要件定義のモデル: Opus。分割の案: 無し。
+- 古くなった記述: 本文の `emo2_boot/` のパスと行番号、31 か所という数。

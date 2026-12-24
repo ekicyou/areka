@@ -109,3 +109,15 @@ Current State の「作り替えている最中」は終わり、`readme-viewer`
 実機の確かめの注意: UI オートメーションの `SetScrollPercent` は、焦点が最初の欄へ移って位置も戻る。スクロールはマウスのホイールで行う。
 
 参照先: `.kiro/specs/completed/reactor-compact-settings/design.md`・`tasks.md` の Implementation Notes・`real-machine-check.md`。
+
+## 2026-12-25 棚卸62の再測定（main 126e0f177）
+
+- 前提の変化: 先に要る `readme-viewer`・`reactor-compact-settings` はどちらも着地した。余白・下の端の行・最小の大きさは `completed/reactor-compact-settings/layout.md` の 6 節と 11 節で決まっている＝`text.rs` の `PADDING` を寸法の表の名前に替え、ボタンを下の端の行へ移し、行を 32 にし、最小 480×320 を足す。`blocks.rs` の 4 つの数は移さない。
+- 触るファイル: `crates/areka-reactor/src/reactor_thread/window/text.rs`（514）・`text_tests.rs`（291）・`metrics.rs`（210）・`metrics_tests.rs`。`Cargo.lock`・`reactor_thread/mod.rs`・`app.rs`・本体のファイルは触らない。マニュアルの文（`book/src/usage-menu.md` のバージョン情報の窓）は、ボタンの場所を書いていないので直さずに済む見込み。
+- 件 1 を一緒に直すとき: `window/settings.rs`（911）・`bindings.rs`・`crates/tool-bindings/src/areka-reactor.txt` が加わる。窓の知らせを受ける部品は `window/` の新しいファイルに置き、`reactor_thread/mod.rs` を触らない。
+- `api.rs` の 281 行目の説明「文章の上に出す写すボタン。」が、ボタンを移すと合わなくなる。`api.rs` は `msix-app-identity` も触る。同じウェーブに置くときは、この 1 行を後に着地する側が直す。別のウェーブならこの spec が直す。
+- 規模: 4〜7 タスク。件 1 を入れると 7〜10。
+- 先に要るもの: 無し。
+- 並べられる相手: `crate-tangle-*` の 5 本のどれとも、触るソースファイルが重ならない。`tasktray-ghost-icon` とも重ならない。並べられないのは `reactor-window-reopen-growth`（`text.rs`）。
+- 優先度の区分: A（件 1 は B）。要件定義のモデル: Opus。
+- 古くなった記述: Current State の「作り替えている最中」と、Approach の「未決」。決まった中身は `layout.md` に在る。

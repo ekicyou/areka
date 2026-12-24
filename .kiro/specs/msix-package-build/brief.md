@@ -70,3 +70,11 @@ areka を MSIX に包む道が無い。ストアへ出す `.msixupload` も、�
   - Partner Center で予約した Identity の値を渡す（`msix-store-release` の初回の提出の前まででよい）。
 - 実機の根・一時フォルダ・作った `.msix` はワークツリーの `target\` の下だけ。
 - ストアの決まり: 版の 4 つ目は 0。束の中の各 `.msix` のマニフェストは `ProcessorArchitecture` 以外を揃える。制限付きの capability は `runFullTrust` だけにする。
+
+## 2026-12-25 棚卸62の再測定（main 126e0f177）
+
+- 前提の変化: 始める条件のタグ `v0.4.0` は公開済み。設計の後に `tools/package.ps1`・`package.selftest.ps1`・`tool-common.ps1`・`app-icon.ps1` は変わっていない。`REQUIRED_RUNTIME` は 2.6.4.0 のまま、読む行の形も変わらない。設計とのずれは無い。
+- 上の Current State の古い所: zip には `ghost/pasta-in-windows` も入る。検査は判定済みの zip と突き合わせる形なので、設計は直さなくてよい。
+- 触るファイル: `tools/` の `package.ps1`・`package.selftest.ps1`・`tool-common.ps1`・`app-icon.ps1` と新しい 5 本、`dist/msix/`（新規 2）、`doc/msix-packaging.md`（新規）、`doc/README.md` の表の 1 行。Rust・`Cargo.toml`・ワークフローは触らない。
+- 並べられる相手: `msix-app-identity`・`raise-on-talk`・`crate-tangle-survey`・`-owners`・`-interface`・`-tests-home`。`crate-tangle-survey` とは `doc/README.md` の同じ表に 1 行ずつ足すだけ（後の方が両方の行を残す）。`crate-tangle-src-folders` とは並べない（`package.ps1` のコメントが名指す `areka-session/src/` の道を書き直す）。`doc-compat-architecture-rename` とも並べない（`doc/README.md`）。
+- 規模: 27 タスク（そのまま）。先に要るもの: なし。優先度の区分: A。

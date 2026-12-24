@@ -81,3 +81,13 @@ MSIX 版をストアへ出す道と、ストアに載せるための材料が無
 - 開発者アカウントは 2027-03-23 までにアプリを 1 本公開する必要がある（Microsoft の認定チームの通知）。初回の提出の手順は、この日付に間に合う日取りで開発者に示せる形にする。
 - 秘密の値はリポジトリにもログにも出さない。
 - PR のワークフローは Rust のビルドに時間が掛かる＝並びと手間の見積もりを設計の段で示す。
+
+## 2026-12-25 棚卸62の再測定（main 126e0f177）
+
+- 前提の変化: マニュアルが公開された（`user-manual-book`）。入れ方の説明の正本は `book/src/install.md` になり、`dist/README.txt` にインストールの節は無い。上の「In」の「`README.md` と `dist/README.txt` のインストール方法」は、`README.md` と `book/src/install.md` に読み替える。プライバシーポリシーの公開の URL は、マニュアルのサイトの頁にできる（要件の議題）。
+- 古くなった記述: 「PR では CI が何も走らない」は違う。`.github/workflows/manual.yml` が、`book/`・`README.md`・`dist/README.txt` などを触る PR でマニュアルを検査する。Rust のビルドを確かめるワークフローはまだ無い。
+- 写し漏れに注意: winget の手順 6.4 に、`MinimumVersion` と `REQUIRED_RUNTIME` を突き合わせる判定が足された。CI へ移すときに一緒に移す。
+- 触るファイル: `.github/workflows/release.yml`（383 行）と PR 用の新しいワークフロー、`.claude/skills/release/` の `SKILL.md`・`procedure.md`（523 行）、`dist/winget/`、ストア申請の文（新規）、`README.md`、`book/src/install.md`、`doc/` のリリースの流れ、`roadmap.md` の配布と公開の決め。Rust は触らない。
+- 先に要るもの: `msix-package-build` の着地（CI がスクリプトを呼ぶ）。`msix-app-identity` は着地（README の違いの表）。`msix-notification-listener` は、設計が `main` に在れば書き始められ、並べて走れる（ソースの重なり 0）。認定の手順の文だけは、向こうの着地の後に見直す。
+- 並べられる相手: 整理の列の 5 本とはファイルの重なり 0。
+- 規模: 16〜24 タスク。優先度の区分: A。要件定義のモデル: Opus。

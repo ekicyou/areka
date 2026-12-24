@@ -61,3 +61,12 @@ main `1c55c5bf` で確かめた。構成の調べの全体は構成図（https:/
 1. フォルダを切る基準（同じ接頭辞のファイルが何本以上で切るか）。
 2. 外から見える道を保つ方法（フォルダのモジュールで `pub use` するか、`#[path]` を使うか）。`#[path]` は道が読みにくくなるので、使うなら理由を書く。
 3. 4 クレートを 1 つのウェーブでまとめて分けるか、クレートごとに分けるか。
+
+## 2026-12-25 棚卸62の再測定（main 126e0f177）
+
+- 前提の変化: 要件・設計・タスク（21）が `main` に在る。直下の `.rs` は emo-text 213・runtime 223・placement 210・session 191・seriko 170・emo-present 125・emo-compose 125。100 本以上のクレートは設計の 7 つと同じ。対象の表は、着手のときに 1.2 で作り直す。
+- 触るファイル: 7 つのクレートの `src/`、それを名指す `crates/areka`・`log-capture-kit` の見張り、`doc/`・`tools/` の古い道、`structure.md`、`crate-survey` の `limits.toml`。`Cargo.lock` には触らない。
+- 規模: 21 タスク。先に要るもの: `crate-tangle-survey`・`crate-tangle-interface`・`crate-tangle-tests-home`（1.1 が 3 本の着地を確かめて止まる）。
+- 列を縮める案は推さない: emo-present・seriko・emo-compose は背骨の整理を待つ理由が薄いが、決め 6（全部を 1 つの PR）と 1.1 に反し、見張りの直しと前後の記録を 2 回作ることになる。
+- 並べられない相手: 7 つのクレートを触る spec の全部と `doc-compat-architecture-rename`。
+- 優先度の区分: A。`/kiro-validate-design` から始める。

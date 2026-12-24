@@ -75,3 +75,13 @@
 - 入力先を奪わない。1 フレーム遅らせない。
 - `areka-P0-ghost-window-zorder` は「維持の処理が、沈んだゴーストを勝手に持ち上げない」と決めている。この spec は、利用者の設定で切れる例外として書き残す。
 - 規模の見立て: S〜M（8〜14 タスク）。
+
+## 2026-12-25 棚卸62の再測定（main 126e0f177）
+
+- 前提の変化: 起票の後にコードの変わりは無く、Current State の場所は今も正しい。整理の列（`crate-tangle-*`）が先に走ることになり、同じウェーブに置けるのは `crate-tangle-survey` だけ。
+- 触るファイル: `crates/areka-runtime/src/` の `balloon_visibility*.rs`・`frame/window_state.rs`・`frame.rs`・`scaling_write.rs`（か同じ形の新しいファイル）と、値を席へ届ける `frame/` の受け口。`crates/areka-sylphya/src/` の `persist/mod.rs`・`keytable.rs`。`crates/areka-session/src/alert.rs`（`PersistKey` を全部の腕で分ける所）。`crates/areka/src/settings/` の `model.rs`・`apply.rs`・`mod.rs`。それぞれの隣のテスト。`doc/settings-map.md`・`doc/COMPAT_ARCHITECTURE.md`・`book/src/usage-menu.md`（設定の窓の表）・`book/src/trouble.md`（キャラクターが見つからない）。`main.rs`・`areka-reactor`・`Cargo.toml` は触らない見込み。
+- 行数: `balloon_visibility_phase.rs` は 973 行、`settings/apply_tests.rs` は 934 行。判定は新しいファイルに置く。
+- 見つけた穴 1（提案 4）: メニューの押さえ `areka_input::hold::is_held()` は、areka-runtime から直に呼べない（areka-input が areka-runtime に依存する）。`SessionHooks` に口を 1 つ足すと届く（`crates/areka-runtime/src/session_hooks.rs`・`crates/areka-session/src/hooks.rs`）。`BodySystems` に足すと `main.rs` を `msix-app-identity` と分け合うので使わない。足した口は `crate-tangle-interface` の仕分けの対象になる。
+- 見つけた穴 2（提案 5）: 全画面を見分ける OS の関数の束縛は無い。足すなら今ある指示書（`crates/tool-bindings/src/areka-runtime.txt`）に行を足し、`tool-bindings` の `main.rs` は触らない（`msix-app-identity` が触る）。
+- 同じウェーブの約束: `msix-app-identity`・`msix-package-build`・`crate-tangle-survey` とソースの重なりは 0。`audit-app-leftovers` とは `balloon_visibility_phase_{tests,log_tests,test_support}.rs` を分け合う。C48 で並べるので、こちらのテストは新しい兄弟のファイルに置き、この 3 つを直す必要が出たら相手の着地の後に直す。
+- 規模: 10〜15 タスク（提案 4 と 5 を入れたとき）。先に要るもの: なし。優先度の区分: A。要件定義のモデル: Opus。
