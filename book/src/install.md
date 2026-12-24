@@ -130,7 +130,7 @@ zip を書き込めない場所に展開していたときは、後から入れ�
    winget install Areka.Areka.Portable
    ```
 
-3. 質問が出たら、読んで答えます。
+3. 質問や、管理者の許可を求める画面が出たら、読んで答えます。
 4. 終わったら、ターミナルを閉じます。
 5. ターミナルを新しく開きます。
 6. 次のコマンドを打ちます。
@@ -140,6 +140,8 @@ zip を書き込めない場所に展開していたときは、後から入れ�
    ```
 
 「えも？？」がデスクトップに出たら、起動できています。2 回目からもターミナルで `areka` と打って起動します。スタートメニューには出ません。
+
+winget は、areka が使う Microsoft の部品「[Windows App Runtime](#windows-app-runtime)」も一緒に入れます。管理者の許可を求める画面は、この部品を入れるためのものです。許可を出せないパソコンでは、`winget install Areka.Areka.Portable --skip-dependencies` と打つと、areka だけを入れます。
 
 `areka` が見つからないと出たら、入れる前から開いていたターミナルで打っていないか、確かめてください。
 
@@ -250,7 +252,7 @@ Windows App Runtime は、Windows のアプリが画面を作るのに使う、M
 | [説明書の窓](usage-menu.md#説明書の窓) | areka の窓で開き、ゴースト・シェル・バルーンの説明書を読める | ゴーストの説明書だけが、メモ帳など、いつもそのファイルを開くアプリで開く |
 | [バージョン情報の窓](usage-menu.md#バージョン情報の窓) | 開く | 開かず、案内が出る |
 
-入れる手順は次のとおりです。
+winget で areka を入れるときは、winget が一緒に入れます。zip で入れたときと、一緒に入らなかったときは、次の手順で入れます。
 
 1. [Microsoft のダウンロードのページ](https://learn.microsoft.com/windows/apps/windows-app-sdk/downloads)を開きます。メニューの「Windows App Runtime のご案内...」からも、同じページを開けます。
 2. 安定版（Stable）の表で、一番新しい 2.x の版を探します。
