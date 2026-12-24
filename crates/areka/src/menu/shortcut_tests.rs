@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
-use areka_kanade::KanadeMsg;
+use areka_kanade::{KanadeMsg, RaiseOutcome};
 use bevy_ecs::prelude::*;
 use wintf::ecs::window::{KeyDown, OnKeyDown};
 
@@ -174,6 +174,101 @@ fn other_keys_are_not_consumed() {
     assert!(!world.contains_non_send::<PendingResetRaise>());
     assert!(balloon_reset_triggers(&events).is_empty(), "{events:?}");
     assert!(named(&events, "position_shortcut_ignored").is_empty());
+}
+
+/// kanade に届いたイベントの名前を届いた順に全部取る。返信端には「返事なし」を返し、
+/// 返事待ちが理由で繰り返しが落ちないようにする。
+fn drain(rx: &mpsc::Receiver<KanadeMsg>) -> Vec<String> {
+    rx.try_iter()
+        .map(|message| match message {
+            KanadeMsg::RaiseEvent { id, reply, .. } => {
+                if let Some(reply) = reply {
+                    // F12 の往復の受け口は World が持つ。落ちていてもこの檻の対象でない。
+                    let _ = reply.send(RaiseOutcome::NoReply);
+                }
+                id
+            }
+            _ => "RaiseEvent でないもの".to_owned(),
+        })
+        .collect()
+}
+
+/// 近道の 2 キーと、その最初の押下がゴーストへ送るもの（`OnKeyPress` は含まない）。
+const SHORTCUT_SENDS: [(u16, &[&str]); 2] = [(F12, &["OnResetWindowPos"]), (F10, &[])];
+
+/// 押下を渡し、消費したかと、ゴーストへ届いたイベントの名前を返す。
+fn pressed(
+    world: &mut World,
+    rx: &mpsc::Receiver<KanadeMsg>,
+    window: Entity,
+    key: KeyDown,
+) -> (bool, Vec<String>) {
+    let consumed = on_ghost_key_down(world, window, key);
+    (consumed, drain(rx))
+}
+
+/// ゴーストの窓が 1 組ある World と、その受信端とキャラクターの窓。
+fn shortcut_scene() -> (World, mpsc::Receiver<KanadeMsg>, Entity) {
+    let (mut world, rx) = world_with_ghost();
+    world.put_first_seat_state(basis());
+    let window = spawn_one_scope(&mut world).char_window(0).unwrap();
+    (world, rx, window)
+}
+
+#[test]
+fn the_first_press_of_a_shortcut_sends_no_key_press() {
+    for (vk, sends) in SHORTCUT_SENDS {
+        let (mut world, rx, e) = shortcut_scene();
+        let (consumed, sent) = pressed(&mut world, &rx, e, ctrl_shift(vk));
+        assert!(consumed, "{vk}");
+        assert_eq!(sent, sends, "{vk}");
+    }
+}
+
+#[test]
+fn repeats_of_a_shortcut_send_nothing() {
+    for (vk, sends) in SHORTCUT_SENDS {
+        let (mut world, rx, e) = shortcut_scene();
+        assert_eq!(pressed(&mut world, &rx, e, ctrl_shift(vk)).1, sends);
+        for _ in 0..2 {
+            let (consumed, sent) = pressed(&mut world, &rx, e, key(vk, true, true, false, true));
+            assert!(!consumed, "{vk}");
+            assert!(sent.is_empty(), "{vk}: {sent:?}");
+        }
+    }
+}
+
+#[test]
+fn repeats_after_the_modifiers_are_released_send_nothing() {
+    for (vk, sends) in SHORTCUT_SENDS {
+        let (mut world, rx, e) = shortcut_scene();
+        assert_eq!(pressed(&mut world, &rx, e, ctrl_shift(vk)).1, sends);
+        // Shift を先に離す → Ctrl も離す。
+        for ctrl in [true, false, false] {
+            let (consumed, sent) = pressed(&mut world, &rx, e, key(vk, ctrl, false, false, true));
+            assert!(!consumed, "{vk}");
+            assert!(sent.is_empty(), "{vk}: {sent:?}");
+        }
+    }
+}
+
+/// F12／F10 だけを押して送った 1 続きは、同じキーの近道で終わる。
+#[test]
+fn a_shortcut_ends_the_live_hold() {
+    for (vk, sends) in SHORTCUT_SENDS {
+        let (mut world, rx, e) = shortcut_scene();
+        let alone = key(vk, false, false, false, false);
+        let held = key(vk, false, false, false, true);
+        assert_eq!(pressed(&mut world, &rx, e, alone).1, ["OnKeyPress"]);
+        assert_eq!(
+            pressed(&mut world, &rx, e, held).1,
+            ["OnKeyPress"],
+            "{vk}: 1 続きが生きている"
+        );
+        assert_eq!(pressed(&mut world, &rx, e, ctrl_shift(vk)).1, sends);
+        let (_, sent) = pressed(&mut world, &rx, e, held);
+        assert!(sent.is_empty(), "{vk}: {sent:?}");
+    }
 }
 
 /// F12: メニューと同じ往復 —— `OnResetWindowPos` を送り、答えの受け手を置き、消費する。
