@@ -533,8 +533,10 @@ impl Painter {
         brush: &ID2D1Brush,
     ) -> Result<()> {
         // SAFETY: DirectWrite が `Draw` の間だけ渡す走り（null は弾く）。
-        let sideways = unsafe { run.as_ref() }.ok_or(E_INVALIDARG)?.isSideways;
-        let turned = self.turned(origin, angle, sideways.as_bool())?;
+        let shape = unsafe { run.as_ref() }.ok_or(E_INVALIDARG)?;
+        let turned = self.turned(origin, angle, shape.isSideways.as_bool())?;
+        #[cfg(test)]
+        self.note_keys(origin, &turned, mode, shape, brush)?;
         let description = (!description.is_null()).then_some(description);
         let color = self.canvas()?.color;
         let colors = match color {

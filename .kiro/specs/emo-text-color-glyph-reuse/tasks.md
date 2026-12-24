@@ -85,7 +85,7 @@
   - _Dispatch: standard — 上限と回収の新しい論理_
   - _Requirements: 3.1, 3.2, 3.3, 3.6, 3.7_
 
-- [ ] 3.2 字形の鍵を作る
+- [x] 3.2 字形の鍵を作る
   - 設計の鍵の項目を 1 つの関数で作る。描く場所は、変換の 6 つの値と単位の原点の 2 つの値を、ビットのまま全部入れる。端数や整数の位置へ直さない。焼く下敷きの寸は入れない
   - 変換か原点が 1 ビットでも違う・太字・斜体・縦書き・色空間・筆の色が違えば別の鍵になる
   - 同じ変換と原点で届いた走りなら、今の道と受け手の道で同じ鍵になる。横書きは、フェードの途中と落ち着いた後ですべての字形の鍵が同じ、縦書きは走りの先頭の字形の鍵が同じ、というテストが緑。縦書きの先頭でない字形は、途中と落ち着いた後で変換と原点が違うので別の鍵になる（同じになることを求めない）
@@ -312,5 +312,9 @@
 - 2.3: 壊し方と赤: 色の形式で絞らない → `a_row_of_a_font_without_color_asks_nothing`、確かめていない形式も使い回せると見る → `a_glyph_is_reusable_only_when_every_color_part_is_a_proven_format`、聞けない字形を単色と見る → `a_glyph_that_cannot_be_asked_is_unproven_and_colors_the_row`、最初の色つきで止めない → `a_digit_row_in_the_emoji_font_has_no_color_and_an_emoji_row_has`。
 - 2.3: 種類の引き方は `row_faces`・`glyph_inks`・`glyph_pictures`・`plan_pictures` の引数で渡す。4.4 は `record_line_with`（`viewbox_draw_record.rs`）と `bake_split`（`viewbox_draw_fade.rs`）の 2 か所を表へ替える。表の `RefCell` を借りたまま `glyph_class` を呼ばない。それまでは、色つきの書体の走りがある行を記録するたびに直に聞く。
 - 3.1: 壊し方と赤: 当たりで使った順を更新しない・量を見ない → `the_oldest_used_picture_of_all_places_goes_first`、件数を見ない → `entries_without_a_picture_count_toward_the_sum_of_two_places`、片付けで残す → `failing_or_dropping_a_place_clears_only_that_place`、種類の表の上限を 1 つずらす → `a_full_class_table_is_emptied_before_the_next_one`。
-- 3.1: 3.2 は、鍵を `LayerPictures::layer()` と、覚える件と同じ `IDWriteFontFace` の `face_address()` から作る（別のインターフェイスへ `cast` した番地は使わない）。右から左の走りは、字形 1 つでも送りが描く位置を変えるはずなので、鍵に送りも入れる（推定）。
+- 3.1: 3.2 は、鍵を `LayerPictures::layer()` と、覚える件と同じ `IDWriteFontFace` の `face_address()` から作る（別のインターフェイスへ `cast` した番地は使わない）。字形 1 つの単位では、右から左の走りでも送りを鍵に入れない（3.2 で測り、画素も描く位置も変わらなかった）。
 - 3.1: 3.3 が `pictures_in`（場所の取っ手を引き、無ければ入れる）と、`begin_frame`・`end_frame` の結線を持つ。4.1 は、焼いた絵をその回に置くなら、`remember` へ渡す前に写しを取る。
+- 3.2: 壊し方と赤: 鍵の項目を 1 つずつ抜く → `every_item_that_changes_pixels_makes_another_key`、前の字形の送りの和を抜く → `a_glyph_of_a_run_has_the_key_of_that_glyph_drawn_alone`。
+- 3.2: 単位の原点は「走りの原点 + 前の送りの和」（和を先に取る）。4.1・4.3 は計算し直さず、鍵の `origin` のビットから取る。`unit_key` の `None` は「今の手順で描く」。右から左の走りは、字形 1 つなら鍵が在り、2 つ以上の一部なら `None`。
+- 3.2: 2 つの道の鍵の比べは `F16` だけで行った。`U8` は 4.4 のテストで確かめる。塗りの木の無い道（COLR の層）で送りが効かないことと、単色でない筆の `None` は、残るテストが無いので 4.3 か 4.5 で足す。
+- 3.2: 筆の不透明度は鍵に入れていない（emo-text は設定しない）。設定するコードを足すなら、鍵にも入れる。
