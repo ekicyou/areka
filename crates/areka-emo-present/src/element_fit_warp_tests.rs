@@ -153,13 +153,6 @@ pub(super) fn words() -> Vec<String> {
     all
 }
 
-/// 半透明の絵の画素を 1 つずつ比べられる語。散らす語は、行列の在る無しで D2D が粒の並びの原点を変えるので外す
-/// （不透明な絵では粒が出ないので外さない。割合は `dissolve_keeps_the_share_of_dots` が見る）。
-pub(super) fn words_without_dots() -> Vec<String> {
-    let all = words().into_iter();
-    all.filter(|word| word != "d2d-dissolve").collect()
-}
-
 /// 絵かサーフェス `target` に `options` を書いた絵を、普通に重ねて描いた答えと同じ中身の画像ファイル。
 pub(super) fn as_file(
     name: &'static str,
@@ -342,7 +335,7 @@ fn a_clipped_picture_scales_like_a_file_of_the_clipped_part() {
 fn every_word_draws_a_scaled_picture_like_a_file_of_that_size() {
     for (target, options, words) in [
         ("solid.png", ",--scaling,200%,-200%", words()),
-        ("veil.png", ",--scaling,-16,12", words_without_dots()),
+        ("veil.png", ",--scaling,-16,12", words()),
         ("flat.png", ",--scaling,100%,50%", words()),
         (
             "sheet.png",
@@ -472,22 +465,26 @@ fn a_surface_used_elsewhere_draws_the_same_pixels() {
     }
 }
 
-/// 散らす語は、広げても絵の色と下の色のどちらかだけを、書いた濃さの割合で置く。
+/// 散らす語は、等倍でも広げても絵の色と下の色のどちらかだけを、書いた濃さの割合で置く。
 #[test]
 fn dissolve_keeps_the_share_of_dots() {
     let mut pictures = stills();
     pictures.push(paint("black.png", CANVAS, |_, _| [0, 0, 0, 255]));
     pictures.push(paint("half.png", (12, 10), |_, _| [0, 0, 128, 128]));
     let size = (24, 20);
-    for (options, share) in [
-        ("--scaling,-200%,200%", 128.0 / 255.0),
-        ("--scaling,200%,200%,--alpha,102", 128.0 / 255.0 * 0.4),
+    pictures.push(paint("whole.png", size, |_, _| [0, 0, 128, 128]));
+    let half = 128.0 / 255.0;
+    for (file, options, share) in [
+        ("half.png", ",--scaling,-200%,200%", half),
+        ("half.png", ",--scaling,200%,200%,--alpha,102", half * 0.4),
+        ("whole.png", "", half),
+        ("whole.png", ",--alpha,102", half * 0.4),
     ] {
-        let row = format!("d2d-dissolve,half.png,3,4,{options}");
+        let row = format!("d2d-dissolve,{file},3,4{options}");
         let faces = [face(1, &["overlay,black.png,0,0", &row])];
         let drawn = show(&mut scene(&faces, pictures.clone()), 1);
         let mut dots = 0;
-        assert_drawn(options, &drawn, 1, |x, y| {
+        assert_drawn(&row, &drawn, 1, |x, y| {
             let dot = inside(x, y, size).is_some() && at(&drawn, x, y)[2] > 127;
             [0, 0, if dot { 255 } else { 0 }, 255]
         });
@@ -495,6 +492,6 @@ fn dissolve_keeps_the_share_of_dots() {
             dots += u32::from(at(&drawn, x, y)[2] > 127);
         }
         let got = f64::from(dots) / f64::from(size.0 * size.1);
-        assert!((got - share).abs() < 0.08, "{options}: {got} と {share}");
+        assert!((got - share).abs() < 0.08, "{row}: {got} と {share}");
     }
 }
