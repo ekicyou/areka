@@ -1,6 +1,6 @@
 // マニュアルを組み立て、検索の索引を日本語の切り方で作り直し、リンク・絵・検索を確かめる。
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -131,6 +131,7 @@ function rebuildSearch({ files }) {
 
 function main() {
   execFileSync("mdbook", ["build", join(ROOT, "book")], { stdio: "inherit" });
+  copyFileSync(join(ROOT, "crates/areka/icon/social-preview.png"), join(OUT, "social-preview.png"));
   const book = readBook(OUT);
   const winget = readdirSync(join(ROOT, "dist/winget")).filter((name) => /\.locale\..+\.yaml$/.test(name));
   if (winget.length === 0) throw new Error("dist/winget に案内文が無い");
