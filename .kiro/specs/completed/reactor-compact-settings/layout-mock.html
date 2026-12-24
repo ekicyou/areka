@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- 今の寸法は layout.md に在る。この絵の数は、実機で測る前の案のまま。 -->
 <head>
 <meta charset="utf-8">
 <title>areka の WinUI 3 の画面のレイアウト案（絵）</title>
@@ -157,8 +158,8 @@ table.dim th{background:#eef1f4}
   <div class="cap">窓 720×560＝<b>403,200 画素</b>。左の欄は 2 行のために <b>320</b>（窓の 44%）。<br>このページの中身の高さは<b>約 441</b>。題名「表示倍率」が 2 回出て、選択肢 4 つが縦に並ぶ（この項目だけで約 242）。右の約 250 は空いたまま。</div>
  </div>
  <div class="col">
-  <span class="tag new">案（636×284）</span>
-  <div class="win new c" style="width:636px;height:284px">
+  <span class="tag new">案（638×288）</span>
+  <div class="win new c" style="width:638px;height:288px">
    <div class="tb">設定<div class="btns"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div></div>
    <div class="body">
     <div class="pane" style="width:128px"><div class="ni sel">このゴースト</div><div class="ni">詳しい設定</div></div>
@@ -171,8 +172,8 @@ table.dim th{background:#eef1f4}
     </div>
    </div>
   </div>
-  <div class="ruler" style="width:636px"><span style="width:129px">左の欄 128</span><span style="width:17px">16</span><span style="width:241px">題名の列 240（窓を広げると伸びる）</span><span style="width:13px">12</span><span style="width:225px">部品の列 224</span><span style="width:16px">16</span></div>
-  <div class="cap">窓 636×284＝<b>180,624 画素（今の 45%）</b>。左の欄は <b>128</b>。<br>このページの中身の高さは <b>156（今の 35%）</b>。窓の高さは、いちばん長いページ「詳しい設定」に合わせている。行は 32、見出しは 24、見出しの間は 12。<br>
+  <div class="ruler" style="width:638px"><span style="width:129px">左の欄 128</span><span style="width:17px">16</span><span style="width:241px">題名の列 240（窓を広げると伸びる）</span><span style="width:13px">12</span><span style="width:225px">部品の列 224</span><span style="width:16px">16</span></div>
+  <div class="cap">窓 638×288＝<b>183,744 画素（今の 46%）</b>。左の欄は <b>128</b>。<br>このページの中身の高さは <b>156（今の 35%）</b>。窓の高さは、いちばん長いページ「詳しい設定」に合わせている。行は 32、見出しは 24、見出しの間は 12。<br>
   ・題名は 1 回。右の選択欄が今の値を出し、開くと 100%・125%・150%・200% を選べる（縦に並ぶ 4 つの選択肢の代わり）。<br>
   ・スライダー（25〜400%・ドラッグと矢印キー）、スイッチ、ゴーストの選び替えは今と同じ働き。<br>
   ・題名は左の同じ線、部品は右の列の同じ線から始まる。</div>
@@ -228,20 +229,20 @@ table.dim th{background:#eef1f4}
   <div class="cap">中身の高さは<b>約 490</b>で、窓の高さ 560 をほぼ使い切る。項目があと 1 つ増えるとスクロールになる。<br>題名・欄・注が 3 段。注と次の題名が同じ字で続き、どの項目の注かが見分けにくい。同じ注が 4 回。単位は欄の中心より下がる。10 桁の数に幅 320 の欄。</div>
  </div>
  <div class="col">
-  <span class="tag new">案（636×284）</span>
-  <div class="win new c" style="width:636px;height:284px">
+  <span class="tag new">案（638×288）</span>
+  <div class="win new c" style="width:638px;height:288px">
    <div class="tb">設定<div class="btns"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div></div>
    <div class="body">
     <div class="pane" style="width:128px"><div class="ni">このゴースト</div><div class="ni sel">詳しい設定</div></div>
     <div class="cont">
      <div class="hd">動く絵の上限</div>
      <div class="note">変えた値は、次に絵を読み込むときから効きます。</div>
-     <div class="row"><span>動く絵のコマ数の上限</span><div class="ctl"><span class="num" style="width:112px">1024</span>枚</div></div>
-     <div class="row"><span>動く絵 1 枚の大きさの上限</span><div class="ctl"><span class="num" style="width:112px">67108864</span>画素</div></div>
-     <div class="row"><span>動く絵全体の大きさの上限</span><div class="ctl"><span class="num" style="width:112px">268435456</span>画素</div></div>
+     <div class="row"><span>動く絵のコマ数の上限</span><div class="ctl"><span class="num" style="width:128px">1024</span>枚</div></div>
+     <div class="row"><span>動く絵 1 枚の大きさの上限</span><div class="ctl"><span class="num" style="width:128px">67108864</span>画素</div></div>
+     <div class="row"><span>動く絵全体の大きさの上限</span><div class="ctl"><span class="num" style="width:128px">268435456</span>画素</div></div>
      <div class="sec"><div class="hd">記録</div>
       <div class="note">日数を減らすと、次の起動か翌日に古いログが消えます。</div>
-      <div class="row"><span>記録を残す日数</span><div class="ctl"><span class="num" style="width:112px">7</span>日</div></div>
+      <div class="row"><span>記録を残す日数</span><div class="ctl"><span class="num" style="width:128px">7</span>日</div></div>
      </div>
     </div>
    </div>
@@ -250,7 +251,7 @@ table.dim th{background:#eef1f4}
 
   <div style="margin-top:22px">
    <span class="tag new">案：読み取りだけの知らせ・環境変数で決まっている項目</span>
-   <div class="win new c" style="width:636px;height:352px">
+   <div class="win new c" style="width:638px;height:359px">
     <div class="tb">設定<div class="btns"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div></div>
     <div class="info"><b>読み取りだけ</b><span>値は変えられません。</span></div>
     <div class="body">
@@ -258,18 +259,18 @@ table.dim th{background:#eef1f4}
      <div class="cont" style="color:#1b1b1b">
       <div class="hd">動く絵の上限</div>
       <div class="note">変えた値は、次に絵を読み込むときから効きます。</div>
-      <div class="row"><span>動く絵のコマ数の上限</span><div class="ctl"><span class="num" style="width:112px;color:#9d9d9d;background:#f6f6f6;border-color:#e5e5e5">2048</span><span style="color:#9d9d9d">枚</span></div></div>
+      <div class="row"><span>動く絵のコマ数の上限</span><div class="ctl"><span class="num" style="width:128px;color:#9d9d9d;background:#f6f6f6;border-color:#e5e5e5">2048</span><span style="color:#9d9d9d">枚</span></div></div>
       <div class="note">環境変数 AREKA_ANIMATED_IMAGE_MAX_FRAMES で決まっています</div>
-      <div class="row"><span>動く絵 1 枚の大きさの上限</span><div class="ctl"><span class="num" style="width:112px;color:#9d9d9d;background:#f6f6f6;border-color:#e5e5e5">67108864</span><span style="color:#9d9d9d">画素</span></div></div>
-      <div class="row"><span>動く絵全体の大きさの上限</span><div class="ctl"><span class="num" style="width:112px;color:#9d9d9d;background:#f6f6f6;border-color:#e5e5e5">268435456</span><span style="color:#9d9d9d">画素</span></div></div>
+      <div class="row"><span>動く絵 1 枚の大きさの上限</span><div class="ctl"><span class="num" style="width:128px;color:#9d9d9d;background:#f6f6f6;border-color:#e5e5e5">67108864</span><span style="color:#9d9d9d">画素</span></div></div>
+      <div class="row"><span>動く絵全体の大きさの上限</span><div class="ctl"><span class="num" style="width:128px;color:#9d9d9d;background:#f6f6f6;border-color:#e5e5e5">268435456</span><span style="color:#9d9d9d">画素</span></div></div>
       <div class="sec"><div class="hd">記録</div>
        <div class="note">日数を減らすと、次の起動か翌日に古いログが消えます。</div>
-       <div class="row"><span>記録を残す日数</span><div class="ctl"><span class="num" style="width:112px;color:#9d9d9d;background:#f6f6f6;border-color:#e5e5e5">7</span><span style="color:#9d9d9d">日</span></div></div>
+       <div class="row"><span>記録を残す日数</span><div class="ctl"><span class="num" style="width:128px;color:#9d9d9d;background:#f6f6f6;border-color:#e5e5e5">7</span><span style="color:#9d9d9d">日</span></div></div>
       </div>
      </div>
     </div>
    </div>
-   <div class="cap">知らせは題の帯のすぐ下に窓の幅いっぱいで出し、その分（48）と注の行（20）だけ窓を高く開く（636×352）。中身はスクロールしない。</div>
+   <div class="cap">知らせは題の帯のすぐ下に窓の幅いっぱいで出し、その分（51）と注の行（20）だけ窓を高く開く（638×359）。中身はスクロールしない。</div>
   </div>
  </div>
 </div>
@@ -393,17 +394,17 @@ SOFTWARE.</pre>
 <h2>4　項目が増えた後（settings-map の段 3）と、暗いテーマ</h2>
 <div class="pair">
  <div class="col">
-  <span class="tag new">案：段 3「会話」（7 ページ・680×420）</span>
-  <div class="win new c" style="width:680px;height:420px">
+  <span class="tag new">案：段 3「会話」（7 ページ・682×424）</span>
+  <div class="win new c" style="width:682px;height:424px">
    <div class="tb">設定<div class="btns"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div></div>
    <div class="body">
     <div class="pane" style="width:172px"><div class="ni">このゴースト</div><div class="ni">見た目</div><div class="ni sel">会話</div><div class="ni">起動と常駐</div><div class="ni">更新</div><div class="ni">通信とプライバシー</div><div class="ni">詳しい設定</div></div>
     <div class="cont">
      <div class="hd">話の進み方</div>
      <div class="row"><span>文字の出る速さ</span><div class="ctl"><div class="sl" style="width:128px"><b style="width:52px"></b><u style="left:52px"></u></div><span>50 ミリ秒</span></div></div>
-     <div class="row"><span>話し終えてから閉じるまでの時間</span><div class="ctl"><span class="num" style="width:112px">30</span>秒</div></div>
-     <div class="row"><span>選択肢を閉じるまでの時間</span><div class="ctl"><span class="num" style="width:112px">30</span>秒</div></div>
-     <div class="row"><span>クリックを待つ時間</span><div class="ctl"><span class="num" style="width:112px">60</span>秒</div></div>
+     <div class="row"><span>話し終えてから閉じるまでの時間</span><div class="ctl"><span class="num" style="width:128px">30</span>秒</div></div>
+     <div class="row"><span>選択肢を閉じるまでの時間</span><div class="ctl"><span class="num" style="width:128px">30</span>秒</div></div>
+     <div class="row"><span>クリックを待つ時間</span><div class="ctl"><span class="num" style="width:128px">60</span>秒</div></div>
      <div class="sec"><div class="hd">あなたのこと</div>
       <div class="row"><span>名前</span><div class="ctl"><span class="txt wide">まゆら</span></div></div>
       <div class="row"><span>呼ばれ方</span><div class="ctl"><span class="txt wide">マスター</span></div></div>
@@ -417,7 +418,7 @@ SOFTWARE.</pre>
  </div>
  <div class="col">
   <span class="tag new">案：段 3「起動と常駐」</span>
-  <div class="win new c" style="width:680px;height:420px">
+  <div class="win new c" style="width:682px;height:424px">
    <div class="tb">設定<div class="btns"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div></div>
    <div class="body">
     <div class="pane" style="width:172px"><div class="ni">このゴースト</div><div class="ni">見た目</div><div class="ni">会話</div><div class="ni sel">起動と常駐</div><div class="ni">更新</div><div class="ni">通信とプライバシー</div><div class="ni">詳しい設定</div></div>
@@ -441,7 +442,7 @@ SOFTWARE.</pre>
 <div class="pair">
  <div class="col">
   <span class="tag new">案：段 3「このゴースト」（見出し 3）</span>
-  <div class="win new c" style="width:680px;height:420px">
+  <div class="win new c" style="width:682px;height:424px">
    <div class="tb">設定<div class="btns"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div></div>
    <div class="body">
     <div class="pane" style="width:172px"><div class="ni sel">このゴースト</div><div class="ni">見た目</div><div class="ni">会話</div><div class="ni">起動と常駐</div><div class="ni">更新</div><div class="ni">通信とプライバシー</div><div class="ni">詳しい設定</div></div>
@@ -463,23 +464,23 @@ SOFTWARE.</pre>
     </div>
    </div>
   </div>
-  <div class="cap">段 3 でいちばん長いページ（見出し 3・行 8）。中身の高さは 388 で、窓はこれに合わせて <b>680×420</b> で開く。7 ページのどれもスクロールしない。</div>
+  <div class="cap">段 3 でいちばん長いページ（見出し 3・行 8）。中身の高さは 388 で、窓はこれに合わせて <b>682×424</b> で開く。7 ページのどれもスクロールしない。</div>
  </div>
  <div class="col">
   <span class="tag new">案：暗いテーマ（今の 2 ページ）</span>
-  <div class="win new c dark" style="width:636px;height:284px">
+  <div class="win new c dark" style="width:638px;height:288px">
    <div class="tb">設定<div class="btns"><span>&#xE921;</span><span>&#xE922;</span><span>&#xE8BB;</span></div></div>
    <div class="body">
     <div class="pane" style="width:128px"><div class="ni">このゴースト</div><div class="ni sel">詳しい設定</div></div>
     <div class="cont">
      <div class="hd">動く絵の上限</div>
      <div class="note">変えた値は、次に絵を読み込むときから効きます。</div>
-     <div class="row"><span>動く絵のコマ数の上限</span><div class="ctl"><span class="num" style="width:112px">1024</span>枚</div></div>
-     <div class="row"><span>動く絵 1 枚の大きさの上限</span><div class="ctl"><span class="num" style="width:112px">67108864</span>画素</div></div>
-     <div class="row"><span>動く絵全体の大きさの上限</span><div class="ctl"><span class="num" style="width:112px">268435456</span>画素</div></div>
+     <div class="row"><span>動く絵のコマ数の上限</span><div class="ctl"><span class="num" style="width:128px">1024</span>枚</div></div>
+     <div class="row"><span>動く絵 1 枚の大きさの上限</span><div class="ctl"><span class="num" style="width:128px">67108864</span>画素</div></div>
+     <div class="row"><span>動く絵全体の大きさの上限</span><div class="ctl"><span class="num" style="width:128px">268435456</span>画素</div></div>
      <div class="sec"><div class="hd">記録</div>
       <div class="note">日数を減らすと、次の起動か翌日に古いログが消えます。</div>
-      <div class="row"><span>記録を残す日数</span><div class="ctl"><span class="num" style="width:112px">7</span>日</div></div>
+      <div class="row"><span>記録を残す日数</span><div class="ctl"><span class="num" style="width:128px">7</span>日</div></div>
      </div>
     </div>
    </div>

@@ -41,7 +41,7 @@ const OFF: &str = "切";
 const PERCENT: &str = "%";
 const ZOOM_PRESETS: [u32; 4] = [100, 125, 150, 200];
 const READONLY_TITLE: &str = "読み取りだけ";
-const READONLY_MESSAGE: &str = "読み取りだけで起動しているので、値を変えられません。";
+const READONLY_MESSAGE: &str = "値は変えられません。";
 /// 画面の拡大率 100% に当たる DPI。
 const BASE_DPI: u64 = 96;
 
@@ -105,6 +105,7 @@ pub(crate) fn build_description(view: &SettingsView) -> SettingsWindowDescriptio
                     },
                     enabled,
                     notes: capped_notes(view.zoom, &view.character_dpis),
+                    hint: None,
                     acked: acked(ZOOM),
                 },
                 SettingsItem {
@@ -117,16 +118,17 @@ pub(crate) fn build_description(view: &SettingsView) -> SettingsWindowDescriptio
                     },
                     enabled,
                     notes: Vec::new(),
+                    hint: None,
                     acked: acked(BALLOON_SYNC),
                 },
             ],
         }],
     };
     let limit = |id, label: &str, unit: &str, item: LimitItem| {
-        let mut notes = vec![LIMIT_RANGE.to_string()];
-        if let LimitSource::Env(name) = item.source {
-            notes.push(format!("環境変数 {name} で決まっています"));
-        }
+        let notes = match item.source {
+            LimitSource::Env(name) => vec![format!("環境変数 {name} で決まっています")],
+            _ => Vec::new(),
+        };
         SettingsItem {
             id,
             label: label.into(),
@@ -136,6 +138,7 @@ pub(crate) fn build_description(view: &SettingsView) -> SettingsWindowDescriptio
             },
             enabled: enabled && !matches!(item.source, LimitSource::Env(_)),
             notes,
+            hint: Some(LIMIT_RANGE.into()),
             acked: acked(id),
         }
     };
@@ -179,7 +182,8 @@ pub(crate) fn build_description(view: &SettingsView) -> SettingsWindowDescriptio
                         unit: UNIT_DAYS.into(),
                     },
                     enabled,
-                    notes: vec![LIMIT_RANGE.into()],
+                    notes: Vec::new(),
+                    hint: Some(LIMIT_RANGE.into()),
                     acked: acked(KEEP_DAYS),
                 }],
             },

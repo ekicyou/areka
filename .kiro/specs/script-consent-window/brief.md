@@ -10,7 +10,7 @@
 
 - `script-impact-tiers`（設計から先は同じ PR の文書を見る）が、全タグの段（高・中・低）の表と、段・出どころの記録を作る。段を理由にタグを止めることはしない。
 - 開く系のタグは `crates/areka-session/src/readme/opener.rs` の 1 か所を通って OS へ渡る。窓はその手前に差し込める。
-- 窓の土台の `reactor-compact-settings` は未実装（2026-12-23）。
+- 窓の土台の `reactor-compact-settings` は着地済み。
 - 失敗の知らせに既定のゴーストの台詞を使い、メッセージボックスを使わない裁定がある。
 
 ## Desired Outcome
@@ -57,5 +57,16 @@ areka 自身の窓（WinUI3・`areka-reactor`）で尋ねる。バルーンは�
 
 ## 申し送り: 窓の並べ方と寸法
 
-- 開発者が承認したレイアウトがある。正本は `.kiro/specs/reactor-compact-settings/layout.md`、見本の絵は同じフォルダの `layout-mock.html`。
+- 開発者が承認したレイアウトがある。正本は `.kiro/specs/completed/reactor-compact-settings/layout.md`、見本の絵は同じフォルダの `layout-mock.html`。
 - この spec の窓の形は同文書の 8 節、寸法は 3 節の表に従う。足りない寸法は、表に名前を足す。
+
+## 申し送り（reactor-compact-settings より）
+
+`reactor-compact-settings` は着地した。使える共通の部品（どれも `crates/areka-reactor/src/reactor_thread/`）:
+
+- `metrics.rs`: 寸法の表。小さい部品の寸法（`COMPACT_SIZES`）はアプリ全体に効くので、窓ごとに当て直さない。足りない寸法はここへ足す。
+- `window/rows.rs`: 「題名が左、部品が右」の行・見出し・注。
+- `metrics.rs` の `fit_to_work_area`・`minimum_size`: 開いた窓を作業域に収める計算と、最小の大きさ。
+- 大きさは「テキストのサイズ」の倍率を掛けて決める（`text_width_scale`）。
+
+参照先: `.kiro/specs/completed/reactor-compact-settings/design.md`・`layout.md`・`tasks.md` の Implementation Notes（選択欄の癖と実機の確かめ方）。

@@ -37,7 +37,9 @@ use crate::mcp::resolve;
 use crate::sample_test_support::switch_rig;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::frame::balloon_runtime_test_support::compose_surfaces;
-use areka_runtime::spine::{GpuPermit, Progress, RecordedCall, wait_until};
+use areka_runtime::spine::{
+    GpuPermit, Progress, RecordedCall, ScriptedShioriBackendBuilder, wait_until,
+};
 use areka_session::ghost_session::shell_balloon_switch_session_lap_test_support::{
     pump_messages, spawn_windows,
 };
@@ -49,8 +51,8 @@ const TICK_EVERY: Duration = Duration::from_millis(1);
 pub(in crate::mcp) const FLUSH_EVENT: &str = "OnSecondChange";
 
 /// 窓・GPU つきのゴースト A。
-pub(in crate::mcp) struct GpuRig {
-    pub(in crate::mcp) rig: SwitchRig,
+pub(crate) struct GpuRig {
+    pub(crate) rig: SwitchRig,
     /// 巡ごとに wintf の描画面の段を回すか（既定は回す・まだ合成していない相を作るテストだけが止める）。
     pub(in crate::mcp) draw_surfaces: bool,
     /// GPU の装置の許可（[`GpuPermit`]）。`rig` の World の装置より後に返すので欄の最後。
@@ -62,15 +64,23 @@ impl GpuRig {
     /// 窓の `DPI` を `dpi`（96 で拡大率 1）にして起こす。フレームはまだ回さない（装着の前）。
     pub(in crate::mcp) fn new(on_boot: &str, dpi: u16) -> Self {
         let on_boot = on_boot.to_owned();
-        let mut rig = switch_rig(vec![(
-            "A",
-            FakeShiori::Scripted(Box::new(move || {
+        Self::with_script(
+            move || {
                 // 関所の印の応答（[`GpuRig::flush_to_shiori`] 1 回で 1 件使う・2 回ぶん）。
                 standard_script(&on_boot)
                     .notify(FLUSH_EVENT, Ok(()))
                     .notify(FLUSH_EVENT, Ok(()))
-            })),
-        )]);
+            },
+            dpi,
+        )
+    }
+
+    /// [`GpuRig::new`] と同じ足場を、偽の SHIORI の台本を呼び手が組んで起こす。
+    pub(crate) fn with_script(
+        script: impl Fn() -> ScriptedShioriBackendBuilder + 'static,
+        dpi: u16,
+    ) -> Self {
+        let mut rig = switch_rig(vec![("A", FakeShiori::Scripted(Box::new(script)))]);
         rig.plant_boot_record("A");
         spawn_windows(&mut rig, dpi);
         let gpu = GpuPermit::take();
@@ -104,7 +114,7 @@ impl GpuRig {
     /// `step_ms` 1 で進めると待ちの ms と同じ数の巡が要り、巡が遅い机では届かない。`step_ms` 1（実時間
     /// ほど）で刻むのは字が現れ切るまでに限り、その後の台本の待ちは大きな `step_ms` で進める。
     #[track_caller]
-    pub(in crate::mcp) fn frames_until(
+    pub(crate) fn frames_until(
         &mut self,
         step_ms: u64,
         mut done: impl FnMut(&World) -> bool,
@@ -327,7 +337,7 @@ impl GpuRig {
     }
 
     /// 置き場のゴーストを有界に降ろす（成功で `true`）。
-    pub(in crate::mcp) fn shutdown(&mut self) -> bool {
+    pub(crate) fn shutdown(&mut self) -> bool {
         self.rig.shutdown()
     }
 }

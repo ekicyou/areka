@@ -201,3 +201,6 @@ mod ghost_swap_tests;
 #[cfg(all(test, target_pointer_width = "64"))]
 #[path = "named_scope_gpu_tests.rs"]
 mod named_scope_gpu_tests;
+
+#[cfg(all(test, target_pointer_width = "64"))]
+pub(crate) use dump_surface::gpu_test_support::GpuRig;

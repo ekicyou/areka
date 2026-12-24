@@ -2,27 +2,40 @@
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::ptr::null_mut;
 use std::rc::Rc;
 use std::time::Instant;
 
 use tracing::{error, info, warn};
+use windows_core::Interface;
 use windows_reactor::{
-    AutomationHeadingLevel, Border, ComboBox, Component, ComponentContext, FocusEventInfo, InfoBar,
+    Border, ComboBox, Component, ComponentContext, FocusEventInfo, Grid, GridLength, InfoBar,
     InfoBarSeverity, KeyEventInfo, LocalSender, NavigationView, NavigationViewBackButtonVisible,
     NavigationViewItem, NavigationViewPaneDisplayMode, NumberBox, NumberBoxSpinButtonPlacementMode,
-    Orientation, PointerEventInfo, RadioButtons, RoutedCallback, ScrollViewer, Slider, StackPanel,
-    TextBlock, TextWrapping, ToggleSwitch, VerticalAlignment, View, ViewContext, VirtualKey,
-    WindowVisuals,
+    PointerEventInfo, RoutedCallback, Slider, StackPanel, Thickness, ToggleSwitch, TooltipExt,
+    VerticalAlignment, View, ViewContext, VirtualKey, WindowConstraints, WindowVisuals, keyed,
 };
 
+use super::rows::{heading, note, parts, row, text};
+use super::text::scroller;
 use super::whole_window;
 use crate::api::{
     EditSerial, IntegerEntry, MAX_INTEGER_ENTRY, Notice, PageRequest, SettingControl, SettingId,
     SettingValue, SettingsItem, SettingsNotice, SettingsPage, SettingsPageId, SettingsSection,
     SettingsSubject, SettingsWindowDescription,
 };
-use crate::bindings::HWND;
+use crate::bindings::{
+    GetClientRect, GetWindowRect, HWND, IUISettings2, MONITOR_DEFAULTTONEAREST, MonitorFromWindow,
+    RECT, SWP_NOACTIVATE, SetWindowPos, UISettings,
+};
+use crate::reactor_thread::metrics::{
+    CHOICE_WIDTH, COMBO_MIN_WIDTH, MAX_CONTENT, MIN_CLIENT, NUMBER_WIDTH, OUTER_SIDE, OUTER_TOP,
+    PART_WIDTH, SECTION_GAP, SLIDER_WIDTH, SWITCH_MARGIN, TEXT_DROP, fit_to_work_area,
+    minimum_size, pane_width, settings_client_size, text_width_scale,
+};
+use crate::reactor_thread::receiver::work_area_of;
 use crate::reactor_thread::send_notice;
+use crate::reactor_thread::tray_picture::monitor_dpi;
 
 thread_local! {
     static OPEN_HWND: Cell<Option<HWND>> = const { Cell::new(None) };
@@ -47,11 +60,6 @@ fn forget(own: Option<HWND>) {
         OPEN_HWND.set(None);
     }
 }
-
-const PADDING: f64 = 12.0;
-const CLIENT_WIDTH: f64 = 720.0;
-const CLIENT_HEIGHT: f64 = 560.0;
-const CONTROL_WIDTH: f64 = 320.0;
 
 /// 通し番号つきのページの要求。番号が進んだときだけ窓はページを替える。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,7 +93,10 @@ pub(in crate::reactor_thread) struct SettingsWindowInput {
 
 #[derive(Clone)]
 pub(in crate::reactor_thread) enum Message {
-    Opened(usize),
+    Opened {
+        hwnd: usize,
+        minimum: (f64, f64),
+    },
     PageSelected(SettingsPageId),
     SubjectSelected {
         page: SettingsPageId,
@@ -94,6 +105,12 @@ pub(in crate::reactor_thread) enum Message {
     Changed {
         item: SettingId,
         value: SettingValue,
+    },
+    /// 選択欄で値を選んだ。`extra` は、そのとき一覧に在った候補に無い値。
+    Picked {
+        item: SettingId,
+        value: u32,
+        extra: Option<u32>,
     },
     Settled(SettingId),
     Close,
@@ -104,8 +121,16 @@ pub(in crate::reactor_thread) struct SettingsWindow {
     page: SettingsPageId,
     page_serial: u64,
     subject_drafts: BTreeMap<SettingsPageId, (EditSerial, usize)>,
+    subject_choosers: BTreeMap<SettingsPageId, Chooser<usize>>,
     drafts: BTreeMap<SettingId, (EditSerial, SettingValue)>,
+    item_choosers: BTreeMap<SettingId, Chooser<u32>>,
     described: Rc<SettingsWindowDescription>,
+    /// 「テキストのサイズ」で字が伸びる倍率。幅だけに掛ける。
+    scale: f64,
+    /// 開くときに 1 回だけ求める。同じ値を渡し続ければ、利用者が変えた大きさは戻らない。
+    client_size: (f64, f64),
+    /// 作業域に収めた後に決まる。それまでは窓に渡さない。
+    minimum: Option<(f64, f64)>,
     created: Instant,
     own: Option<HWND>,
 }
@@ -118,11 +143,12 @@ impl SettingsWindow {
         context: &ViewContext<Self>,
     ) -> View {
         let index = subject_shown(subject, self.subject_drafts.get(&page).copied());
-        if subject.options.len() >= 2 {
+        let part = if subject.options.len() >= 2 {
             let sender = context.sender();
-            return ComboBox::new()
-                .header(subject.label.as_str())
+            let chooser = ComboBox::new()
                 .automation_name(&subject.label)
+                .min_width(COMBO_MIN_WIDTH * self.scale)
+                .max_width(PART_WIDTH * self.scale)
                 .items_source(subject.options.iter().map(String::as_str))
                 .selected_index(index)
                 .on_selection_changed(move |index: Option<usize>| {
@@ -136,14 +162,16 @@ impl SettingsWindow {
                             "[window::settings::SettingsWindow::subject_view] a subject change reached a closing window"
                         );
                     }
-                })
-                .into();
-        }
-        let mut rows = vec![heading(&subject.label)];
-        if let Some(name) = subject.options.get(index) {
-            rows.push(TextBlock::new().text(name).into());
-        }
-        StackPanel::new().children(rows).into()
+                });
+            let rebuilds = self.subject_choosers.get(&page).map_or(0, |c| c.rebuilds);
+            Grid::new()
+                .keyed_children([keyed(rebuilds, chooser)])
+                .into()
+        } else {
+            let name = subject.options.get(index).map_or("", String::as_str);
+            text(name, TEXT_DROP)
+        };
+        row(&subject.label, TEXT_DROP, part, self.scale)
     }
 
     fn section_view(&self, section: &SettingsSection, context: &ViewContext<Self>) -> View {
@@ -155,10 +183,7 @@ impl SettingsWindow {
                 .iter()
                 .map(|item| self.item_view(item, context)),
         );
-        StackPanel::new()
-            .spacing(PADDING / 2.0)
-            .children(rows)
-            .into()
+        StackPanel::new().children(rows).into()
     }
 
     fn item_view(&self, item: &SettingsItem, context: &ViewContext<Self>) -> View {
@@ -177,17 +202,22 @@ impl SettingsWindow {
                     _ => *on,
                 };
                 let sender = context.sender();
-                ToggleSwitch::new()
-                    .header(label)
+                let switch = ToggleSwitch::new()
                     .automation_name(label)
+                    .margin(Thickness::new(
+                        SWITCH_MARGIN.left,
+                        SWITCH_MARGIN.top,
+                        SWITCH_MARGIN.right,
+                        SWITCH_MARGIN.bottom,
+                    ))
                     .is_enabled(item.enabled)
                     .is_on(on)
                     .on_content(on_label.as_str())
                     .off_content(off_label.as_str())
                     .on_toggled(move |on: bool| {
                         post(&sender, changed(SettingValue::Toggle(on)), id)
-                    })
-                    .into()
+                    });
+                row(label, 0.0, switch.into(), self.scale)
             }
             SettingControl::Slider {
                 min,
@@ -203,10 +233,9 @@ impl SettingsWindow {
                 let (min, max) = (*min, *max);
                 let slider_sender = context.sender();
                 let slider = Slider::new()
-                    .header(label)
                     .automation_name(label)
                     .is_enabled(item.enabled)
-                    .width(CONTROL_WIDTH)
+                    .width(SLIDER_WIDTH * self.scale)
                     .minimum(f64::from(min))
                     .maximum(f64::from(max))
                     .step_frequency(1.0)
@@ -214,19 +243,6 @@ impl SettingsWindow {
                     .on_value_changed(move |raw: f64| {
                         let value = SettingValue::Slider(slider_value(raw, min, max));
                         post(&slider_sender, changed(value), id)
-                    });
-                let preset_sender = context.sender();
-                let choices = presets.clone();
-                let radios = RadioButtons::new()
-                    .header(label)
-                    .automation_name(label)
-                    .is_enabled(item.enabled)
-                    .items_source(presets.iter().map(|&p| with_suffix(p, suffix)))
-                    .selected_index(preset_index(value, presets))
-                    .on_selection_changed(move |index: Option<usize>| {
-                        if let Some(value) = preset_value(&choices, index) {
-                            post(&preset_sender, changed(SettingValue::Slider(value)), id);
-                        }
                     });
                 let settled = context.sender();
                 let settle = move || post(&settled, Message::Settled(id), id);
@@ -236,8 +252,9 @@ impl SettingsWindow {
                     settle.clone(),
                     settle.clone(),
                 );
+                // The field stays outside: opening its list moves the focus and would report an end.
                 // Slider has no drag-completed event upstream; its wrapper hears the end instead.
-                Border::new()
+                let slider = Border::new()
                     .on_pointer_released(move |_: PointerEventInfo| released())
                     .on_pointer_capture_lost(lost)
                     .on_pointer_canceled(canceled)
@@ -246,11 +263,40 @@ impl SettingsWindow {
                         false
                     }))
                     .on_lost_focus(move |_: FocusEventInfo| focus())
-                    .content(StackPanel::new().spacing(PADDING / 2.0).children(vec![
-                        beside(slider.into(), &with_suffix(value, suffix)),
-                        radios.into(),
-                    ]))
-                    .into()
+                    .content(slider);
+                let chooser = self.item_choosers.get(&id);
+                let (choices, index) = slider_choices(value, presets, chooser.and_then(|c| c.held));
+                let extra = extra_choice(&choices, presets);
+                let field_sender = context.sender();
+                let field = ComboBox::new()
+                    .automation_name(format!("{label}の候補"))
+                    .is_enabled(item.enabled)
+                    .width(CHOICE_WIDTH * self.scale)
+                    .items_source(choices.iter().map(|&choice| with_suffix(choice, suffix)))
+                    .selected_index(index)
+                    .on_selection_changed(move |index: Option<usize>| {
+                        if let Some(value) = preset_value(&choices, index) {
+                            post(
+                                &field_sender,
+                                Message::Picked {
+                                    item: id,
+                                    value,
+                                    extra,
+                                },
+                                id,
+                            );
+                        }
+                    });
+                let rebuilds = chooser.map_or(0, |c| c.rebuilds);
+                let field = Grid::new()
+                    .vertical_alignment(VerticalAlignment::Center)
+                    .keyed_children([keyed(rebuilds, field)]);
+                row(
+                    label,
+                    TEXT_DROP,
+                    parts(vec![slider.into(), field.into()]),
+                    self.scale,
+                )
             }
             SettingControl::Integer { value, unit } => {
                 let value = match shown {
@@ -260,10 +306,9 @@ impl SettingsWindow {
                 let sender = context.sender();
                 // No minimum/maximum: WinUI would clamp out-of-range entries instead of letting them be refused.
                 let field = NumberBox::new()
-                    .header(label)
                     .automation_name(label)
                     .is_enabled(item.enabled)
-                    .width(CONTROL_WIDTH)
+                    .width(NUMBER_WIDTH * self.scale)
                     .spin_button_placement_mode(NumberBoxSpinButtonPlacementMode::Hidden)
                     .value(Some(value as f64))
                     .on_value_changed(move |raw: Option<f64>| {
@@ -273,46 +318,22 @@ impl SettingsWindow {
                             id,
                         )
                     });
-                beside(field.into(), unit)
+                let field = match &item.hint {
+                    Some(hint) => field.tooltip(hint),
+                    None => field.into(),
+                };
+                row(
+                    label,
+                    TEXT_DROP,
+                    parts(vec![field, text(unit, TEXT_DROP)]),
+                    self.scale,
+                )
             }
         };
         let mut rows = vec![control];
         rows.extend(item.notes.iter().map(|text| note(text)));
-        StackPanel::new()
-            .spacing(PADDING / 4.0)
-            .children(rows)
-            .into()
+        StackPanel::new().children(rows).into()
     }
-}
-
-fn heading(text: &str) -> View {
-    TextBlock::new()
-        .text(text)
-        .font_size(20.0)
-        .automation_heading_level(AutomationHeadingLevel::Level2)
-        .text_wrapping(TextWrapping::Wrap)
-        .into()
-}
-
-fn note(text: &str) -> View {
-    TextBlock::new()
-        .text(text)
-        .text_wrapping(TextWrapping::Wrap)
-        .into()
-}
-
-fn beside(control: View, text: &str) -> View {
-    StackPanel::new()
-        .orientation(Orientation::Horizontal)
-        .spacing(PADDING)
-        .children(vec![
-            control,
-            TextBlock::new()
-                .text(text)
-                .vertical_alignment(VerticalAlignment::Bottom)
-                .into(),
-        ])
-        .into()
 }
 
 fn post(sender: &LocalSender<Message>, message: Message, item: SettingId) {
@@ -327,13 +348,90 @@ fn post(sender: &LocalSender<Message>, message: Message, item: SettingId) {
     }
 }
 
+fn read_text_scale() -> f64 {
+    let factor = UISettings::new()
+        .and_then(|settings| settings.cast::<IUISettings2>())
+        .and_then(|settings| settings.TextScaleFactor());
+    match factor {
+        Ok(factor) => text_width_scale(factor),
+        Err(e) => {
+            warn!(
+                event = "reactor_settings_window_failed",
+                step = "text_scale",
+                error = %e,
+                "[window::settings::read_text_scale] the widths do not follow the text size"
+            );
+            1.0
+        }
+    }
+}
+
+/// 開いた窓を、画面の作業域に収まらないときだけ 1 回直し、窓に渡す最小の大きさを答える。
+fn fit_open_window(hwnd: HWND, scale: f64) -> (f64, f64) {
+    try_fit(hwnd, scale).unwrap_or_else(|reason| {
+        warn!(
+            event = "reactor_settings_window_failed",
+            step = "fit",
+            error = reason.as_str(),
+            "[window::settings::fit_open_window] the window may not fit the work area"
+        );
+        (MIN_CLIENT.0 * scale, MIN_CLIENT.1)
+    })
+}
+
+fn try_fit(hwnd: HWND, scale: f64) -> Result<(f64, f64), String> {
+    let refused = |call: &str| format!("{call}: {}", windows_core::Error::from_thread());
+    // SAFETY: MonitorFromWindow only reads the window; a gone window gives some monitor.
+    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST as u32) };
+    let work = work_area_of(monitor).ok_or_else(|| refused("GetMonitorInfoW"))?;
+    let dpi = monitor_dpi(monitor).ok_or("GetDpiForMonitor failed")?;
+    let mut window = RECT::default();
+    // SAFETY: `window` is writable; a gone window only makes the call fail.
+    if !unsafe { GetWindowRect(hwnd, &mut window) }.as_bool() {
+        return Err(refused("GetWindowRect"));
+    }
+    if let Some(fitted) = fit_to_work_area(window, work) {
+        // SAFETY: every argument is a plain value; a gone window only makes the call fail.
+        let moved = unsafe {
+            SetWindowPos(
+                hwnd,
+                null_mut(),
+                fitted.left,
+                fitted.top,
+                fitted.right - fitted.left,
+                fitted.bottom - fitted.top,
+                SWP_NOACTIVATE as u32,
+            )
+        };
+        if !moved.as_bool() {
+            return Err(refused("SetWindowPos"));
+        }
+    }
+    let mut client = RECT::default();
+    // SAFETY: `client` is writable; a gone window only makes the call fail.
+    if !unsafe { GetClientRect(hwnd, &mut client) }.as_bool() {
+        return Err(refused("GetClientRect"));
+    }
+    if client.right <= 0 || client.bottom <= 0 {
+        return Err("the client area is empty".to_string());
+    }
+    Ok(minimum_size(scale, (client.right, client.bottom), dpi))
+}
+
 impl Component for SettingsWindow {
     type Input = SettingsWindowInput;
     type Message = Message;
 
     fn create(input: &Self::Input, context: &ComponentContext<Self>) -> Self {
         let created = Instant::now();
-        if !context.run_window(|handle| Message::Opened(handle.as_raw() as usize)) {
+        let scale = read_text_scale();
+        if !context.run_window(move |handle| {
+            let hwnd: HWND = handle.as_raw().cast();
+            Message::Opened {
+                hwnd: hwnd as usize,
+                minimum: fit_open_window(hwnd, scale),
+            }
+        }) {
             error!(
                 event = "reactor_settings_window_failed",
                 step = "handle",
@@ -345,8 +443,13 @@ impl Component for SettingsWindow {
             page: requested_page(input.page.request, None),
             page_serial: input.page.serial,
             subject_drafts: BTreeMap::new(),
+            subject_choosers: BTreeMap::new(),
             drafts: BTreeMap::new(),
+            item_choosers: BTreeMap::new(),
             described: input.window.clone(),
+            scale,
+            client_size: settings_client_size(&input.window, scale),
+            minimum: None,
             created,
             own: None,
         }
@@ -357,15 +460,26 @@ impl Component for SettingsWindow {
             self.page_serial = input.page.serial;
             self.page = requested_page(input.page.request, Some(self.page));
         }
-        settle_subject_drafts(&mut self.subject_drafts, &input.window);
-        settle_drafts(&mut self.drafts, &self.described, &input.window);
+        settle_subjects(
+            &mut self.subject_drafts,
+            &mut self.subject_choosers,
+            &self.described,
+            &input.window,
+        );
+        settle_items(
+            &mut self.drafts,
+            &mut self.item_choosers,
+            &self.described,
+            &input.window,
+        );
         self.described = input.window.clone();
     }
 
     fn update(&mut self, message: Message, context: &ComponentContext<Self>) {
         match message {
-            Message::Opened(raw) => {
-                self.own = Some(raw as HWND);
+            Message::Opened { hwnd, minimum } => {
+                self.own = Some(hwnd as HWND);
+                self.minimum = Some(minimum);
                 OPEN_HWND.set(self.own);
                 info!(
                     event = "reactor_settings_window_opened",
@@ -397,6 +511,7 @@ impl Component for SettingsWindow {
                 }
                 let serial = next_serial();
                 self.subject_drafts.insert(page, (serial, index));
+                self.subject_choosers.entry(page).or_default().waiting = Some(index);
                 send_notice(Notice::Settings(SettingsNotice::SubjectSelected {
                     page,
                     index,
@@ -413,11 +528,21 @@ impl Component for SettingsWindow {
                 }
                 let serial = next_serial();
                 self.drafts.insert(item, (serial, value.clone()));
+                if let SettingValue::Slider(value) = value {
+                    self.item_choosers.entry(item).or_default().waiting = Some(value);
+                }
                 send_notice(Notice::Settings(SettingsNotice::Changed {
                     item,
                     value,
                     serial,
                 }));
+            }
+            Message::Picked { item, value, extra } => {
+                self.item_choosers.entry(item).or_default().held =
+                    extra.map(|extra| (extra, value));
+                let value = SettingValue::Slider(value);
+                self.update(Message::Changed { item, value }, context);
+                self.update(Message::Settled(item), context);
             }
             Message::Settled(item) => {
                 send_notice(Notice::Settings(SettingsNotice::Settled { item }));
@@ -477,18 +602,23 @@ impl Component for SettingsWindow {
             }
         }
         // Esc pressed inside the content may not reach the root, as in the text window.
-        let content = ScrollViewer::new().content(
-            Border::new()
-                .on_preview_key_down(on_key.clone())
-                .padding(PADDING)
-                .content(StackPanel::new().spacing(PADDING * 2.0).children(rows)),
+        // The cap sits on the column: a capped, left-aligned Border would shrink to its content.
+        let content = scroller(
+            &shown.map_or_else(String::new, |page| page_tag(page.id)),
+            Grid::new()
+                .columns([GridLength::STAR.max(MAX_CONTENT * self.scale)])
+                .children((Border::new()
+                    .on_preview_key_down(on_key.clone())
+                    .padding(Thickness::xy(OUTER_SIDE, OUTER_TOP))
+                    .content(StackPanel::new().spacing(SECTION_GAP).children(rows)),)),
         );
         let tag_sender = context.sender();
-        let mut navigation = NavigationView::new()
+        let navigation = NavigationView::new()
             .pane_display_mode(NavigationViewPaneDisplayMode::Left)
             .is_settings_visible(false)
             .is_pane_toggle_button_visible(false)
             .is_back_button_visible(NavigationViewBackButtonVisible::Collapsed)
+            .open_pane_length(pane_width(&window.pages) * self.scale)
             .menu_items(items)
             .content(content)
             .on_selected_tag_changed(move |tag: Option<Rc<str>>| {
@@ -505,18 +635,32 @@ impl Component for SettingsWindow {
                     );
                 }
             });
-        if let Some(banner) = &window.banner {
-            navigation = navigation.header(
-                InfoBar::new()
-                    .title(&banner.title)
-                    .message(&banner.message)
-                    .severity(InfoBarSeverity::Informational)
-                    .is_open(true)
-                    .is_closable(false),
-            );
+        let body: View = match &window.banner {
+            Some(banner) => Grid::new()
+                .rows([GridLength::Auto, GridLength::STAR])
+                .children((
+                    InfoBar::new()
+                        .title(&banner.title)
+                        .message(&banner.message)
+                        .severity(InfoBarSeverity::Informational)
+                        .is_open(true)
+                        .is_closable(false),
+                    navigation.grid_row(1),
+                ))
+                .into(),
+            None => navigation.into(),
+        };
+        let (width, height) = self.client_size;
+        let mut visuals = WindowVisuals::new().client_size(width, height);
+        if let Some((min_width, min_height)) = self.minimum {
+            visuals = visuals.constraints(WindowConstraints {
+                min_width: Some(min_width),
+                min_height: Some(min_height),
+                ..Default::default()
+            });
         }
-        context.window_visuals(WindowVisuals::new().client_size(CLIENT_WIDTH, CLIENT_HEIGHT));
-        whole_window(context.window_frame(&window.title, navigation), on_key).into()
+        context.window_visuals(visuals);
+        whole_window(context.window_frame(&window.title, body), on_key).into()
     }
 }
 
@@ -543,6 +687,56 @@ fn subject_shown(subject: &SettingsSubject, draft: Option<(EditSerial, usize)>) 
         index
     } else {
         0
+    }
+}
+
+/// 選択欄 1 つの、作り直した回数と、利用者が選んで送った値と、一覧に残す値。
+// A WinUI ComboBox returns to the item it had when its list opened if the list is dismissed, and
+// reports that as a selection. Replacing it on an outside change keeps the old value from being saved.
+#[derive(Debug, Default, PartialEq)]
+struct Chooser<T> {
+    rebuilds: u64,
+    waiting: Option<T>,
+    /// 選ぶ前の一覧に在った候補に無い値と、選んだ値。
+    held: Option<(T, T)>,
+}
+
+impl<T: PartialEq> Chooser<T> {
+    /// 新しい記述で、作り直すかを決める。`old` と `new` は出す値と `acked`、`pending` は応えの来ていない下書きが残るか。
+    fn described(&mut self, pending: bool, old: (T, EditSerial), new: (T, EditSerial)) {
+        if pending {
+            return;
+        }
+        if self.waiting.as_ref() == Some(&new.0) {
+            self.waiting = None;
+        } else if new.1 <= old.1 && new.0 != old.0 {
+            // An advanced `acked` may arrive before the value it answers, so it is no outside change.
+            self.rebuilds += 1;
+            self.waiting = None;
+        }
+    }
+}
+
+fn settle_subjects(
+    drafts: &mut BTreeMap<SettingsPageId, (EditSerial, usize)>,
+    choosers: &mut BTreeMap<SettingsPageId, Chooser<usize>>,
+    old: &SettingsWindowDescription,
+    new: &SettingsWindowDescription,
+) {
+    let before = drafts.clone();
+    settle_subject_drafts(drafts, new);
+    for page in &new.pages {
+        let old = old.pages.iter().find(|old| old.id == page.id);
+        let (Some(old), Some(new)) = (old.and_then(|old| old.subject.as_ref()), &page.subject)
+        else {
+            continue;
+        };
+        let draft = drafts.get(&page.id).copied();
+        choosers.entry(page.id).or_default().described(
+            draft.is_some(),
+            (subject_shown(old, before.get(&page.id).copied()), old.acked),
+            (subject_shown(new, draft), new.acked),
+        );
     }
 }
 
@@ -575,14 +769,43 @@ fn settle_drafts<T>(
         drafts.clear();
         return;
     }
-    let acked: BTreeMap<SettingId, EditSerial> = new
-        .pages
-        .iter()
-        .flat_map(|page| &page.sections)
-        .flat_map(|section| &section.items)
-        .map(|item| (item.id, item.acked))
-        .collect();
+    let acked: BTreeMap<SettingId, EditSerial> =
+        items(new).map(|item| (item.id, item.acked)).collect();
     drafts.retain(|id, (serial, _)| acked.get(id).is_some_and(|acked| *serial > *acked));
+}
+
+fn settle_items(
+    drafts: &mut BTreeMap<SettingId, (EditSerial, SettingValue)>,
+    choosers: &mut BTreeMap<SettingId, Chooser<u32>>,
+    old: &SettingsWindowDescription,
+    new: &SettingsWindowDescription,
+) {
+    let before = drafts.clone();
+    settle_drafts(drafts, old, new);
+    if subject_keys(old) != subject_keys(new) {
+        // Both values belong to the ghost shown before; the next one may have the same zoom.
+        for chooser in choosers.values_mut() {
+            chooser.waiting = None;
+            chooser.held = None;
+        }
+    }
+    for item in items(new) {
+        let Some(old) = find_item(old, item.id) else {
+            continue;
+        };
+        let draft = drafts.get(&item.id);
+        let (SettingValue::Slider(was), SettingValue::Slider(now)) = (
+            item_shown(old, before.get(&item.id)),
+            item_shown(item, draft),
+        ) else {
+            continue;
+        };
+        choosers.entry(item.id).or_default().described(
+            draft.is_some(),
+            (was, old.acked),
+            (now, item.acked),
+        );
+    }
 }
 
 fn subject_keys(window: &SettingsWindowDescription) -> BTreeMap<SettingsPageId, u64> {
@@ -607,25 +830,45 @@ fn integer_entry(value: Option<f64>) -> IntegerEntry {
     }
 }
 
-fn preset_index(value: u32, presets: &[u32]) -> Option<usize> {
-    presets.iter().position(|&p| p == value)
+/// 選択欄に出す値の並びと、今の値の位置。`presets` は小さい順。
+/// `held` は、選ぶ前の一覧に在った候補に無い値と、選んだ値。選んだ値を出している間だけ一覧に残す。
+// WinUI keeps the focus on the picked entry until its closing animation ends; replacing the list
+// before that throws the focus to the first control of the window.
+fn slider_choices(value: u32, presets: &[u32], held: Option<(u32, u32)>) -> (Vec<u32>, usize) {
+    let mut choices = presets.to_vec();
+    let held = held.filter(|&(_, picked)| picked == value);
+    for extra in [value].into_iter().chain(held.map(|(extra, _)| extra)) {
+        if let Err(at) = choices.binary_search(&extra) {
+            choices.insert(at, extra);
+        }
+    }
+    let index = choices.partition_point(|&choice| choice < value);
+    (choices, index)
 }
 
-fn preset_value(presets: &[u32], index: Option<usize>) -> Option<u32> {
-    presets.get(index?).copied()
+/// 一覧に在る、候補に無い値。
+fn extra_choice(choices: &[u32], presets: &[u32]) -> Option<u32> {
+    choices.iter().copied().find(|it| !presets.contains(it))
+}
+
+fn preset_value(choices: &[u32], index: Option<usize>) -> Option<u32> {
+    choices.get(index?).copied()
 }
 
 fn with_suffix(value: u32, suffix: &str) -> String {
     format!("{value}{suffix}")
 }
 
-fn find_item(window: &SettingsWindowDescription, id: SettingId) -> Option<&SettingsItem> {
+fn items(window: &SettingsWindowDescription) -> impl Iterator<Item = &SettingsItem> {
     window
         .pages
         .iter()
         .flat_map(|page| &page.sections)
         .flat_map(|section| &section.items)
-        .find(|item| item.id == id)
+}
+
+fn find_item(window: &SettingsWindowDescription, id: SettingId) -> Option<&SettingsItem> {
+    items(window).find(|item| item.id == id)
 }
 
 fn declared_value(control: &SettingControl) -> SettingValue {
