@@ -9,6 +9,7 @@ on:
       - 'dist/README.txt'
       - 'README.md'
       - 'dist/winget/*.locale.*.yaml'
+      - 'crates/areka/icon/social-preview.png'
       - 'doc/freeshell.md'
       - 'doc/parallel-script.md'
   pull_request:
