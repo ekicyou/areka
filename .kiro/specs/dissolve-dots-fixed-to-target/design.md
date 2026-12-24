@@ -110,7 +110,7 @@ P1〜P7 の数は `verification/probe.md` に在る。
 
 | 描き方 | 答え |
 |---|---|
-| 案 B（命令の列を O に置いて `BlendImage`） | 外れた。小数の位置・回転・層・切り抜き・範囲だけの描き直しで点が変わる |
+| 案 B（命令の列を O に置いて `BlendImage`） | 外れた。小数の位置・回転・層・切り抜きで点が変わる |
 | 案 B'（格子ごとの絵を描き先へ直に `BlendImage`） | 外れた。同じ場面に加えて、絵の位置でも点が変わる |
 | 案 B''（上の描き方） | WARP と実機の GPU、`u8` と `f16` のどれでも、外れた場面が 0 |
 | 案 B'' の格子を 1,024 にする | WARP の `f16` で、整数の位置の色が 7.85／255 ずれる。2.2 に合わない |
@@ -121,7 +121,7 @@ P1〜P7 の数は `verification/probe.md` に在る。
 
 | # | 決め | 理由 | 退けた形 |
 |---|---|---|---|
-| 1 | 等倍も拡大縮小も案 B'' に通す | 今の拡大の道は点の原点を選べず、1.5 を満たせない。描き先へ直に `DISSOLVE` を描くと、切り抜きと描き直しで点が変わる | 等倍だけ直す形、変換をわずかに崩して行列の道に乗せる形（案 A・縁の α が減ると不透明な画素が抜ける） |
+| 1 | 等倍も拡大縮小も案 B'' に通す | 今の拡大の道は点の原点を選べず、1.5 を満たせない。描き先へ直に `DISSOLVE` を描くと、小数の位置・回転・切り抜きで点が変わる | 等倍だけ直す形、変換をわずかに崩して行列の道に乗せる形（案 A・縁の α が減ると不透明な画素が抜ける） |
 | 2 | O は `root` から求め、まとめの 1 枚の範囲は変えない | `builder.rs` と `diff.rs` を触らずに、上の表の全部が 1 つの式で決まる | 1 枚に局所の (0, 0) を必ず含める形（余白が付くと左上がまた動く） |
 | 3 | 新しいファイルに置く | `emit.rs` は 631 行ある。`emit_read.rs` と同じ分け方になる | `emit.rs` に書き足す形 |
 | 4 | 作業用の絵を作れなければ、今の描き方で描き、`error!` をプロセスで 1 度残す | 点の並びがずれるだけで、絵は見える。周りの作りと同じ | その件を描かない形 |
@@ -255,7 +255,7 @@ pub(super) struct DotWork { /* 装置・DC・picture・(節, 用途, 格子の�
 | T9 | `element_fit_warp_tests.rs`・`element_alpha_warp_tests.rs`・`look_warp_tests.rs` | 今の名前のまま | 4 か所を `words()` に戻す。許しは 1 のまま広げない。丸めの差だけで点が違う組が出たら、その組の `d2d-dissolve` だけを外し、不透明度の一様な絵を使うテストを T8 のファイルに足す（3.4） |
 | T10 | `element_fit_warp_tests.rs` | `dissolve_keeps_the_share_of_dots` | 等倍と等倍 ＋ `--alpha,102` を足す。24×20 の絵を足して、数える画素を今の組と同じ数にする。差 0.08 まで |
 | T11 | 今のテスト | `draw_methods_dissolve_is_deterministic_and_keeps_opaque_and_clear_on_warp`・`dissolve_items_match_full_bytes`・`integer_move_of_a_dissolve_subtree_is_redrawn_without_copy`・`diff_tests.rs`・`emit_blend_tests.rs`・`emit_group_work_tests.rs` | 変えずに緑 |
-| T12 | `composite_read_damage_tests.rs` | `dissolve_in_a_group_whose_corner_moves_matches_full_bytes` | まとめの中の左端の絵を動かす・隠す回に、範囲だけの描き直しと全部の描き直しがバイトで同じ。`check_frames` で拡大 1・1.25 と `u8`・`f16`。小数の位置と回転の `DISSOLVE` の絵の一部に、動く別の絵が掛かる場面も同じに比べる（今の描き方では点が変わる場面） |
+| T12 | `composite_read_damage_tests.rs` | `dissolve_in_a_group_whose_corner_moves_matches_full_bytes` | まとめの中の左端の絵を動かす・隠す回に、範囲だけの描き直しと全部の描き直しがバイトで同じ。`check_frames` で拡大 1・1.25 と `u8`・`f16`。小数の位置と回転の `DISSOLVE` の絵の一部に、動く別の絵が掛かる場面も同じに比べる（描き直しの計画が絵の全体まで広げるので、前の描き方でも緑）。絵を途中で切る矩形を手で渡す `redrawing_a_part_of_a_dissolve_picture_matches_full_bytes` は、前の描き方で赤になる |
 | T13 | `emit_dissolve_tests.rs` | `a_tree_without_dissolve_makes_no_dot_work` | `DISSOLVE` の無い列では `DotWork` を作らない。在る列では 2 回目に新しい絵を作らず、画素が同じ。`DISSOLVE` の絵が無くなれば放す |
 | T14 | 同 | `dots_continue_across_the_tiles` | O から 256 画素の線と 0 の線をまたぐ絵で、不透明な画素が抜けず、二重に載らず、動かしても重なる所の点が同じ。1 回の再生に `DISSOLVE` の絵が 2 枚在っても、それぞれを単独で描いた答えと同じ |
 | T15 | 同 | `dots_do_not_change_under_a_clip_or_a_layer` | 小数の位置と回転の絵を含め、矩形の切り抜き・図形の切り抜き・不透明度の層の中で描いた画素が、掛けない答えと点の並びで同じ。矩形の切り抜きはバイトで比べる |
