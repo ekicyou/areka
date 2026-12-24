@@ -83,6 +83,67 @@ const FACE_OPS: [(&str, Op); 8] = [
     }),
 ];
 
+const RIGHT_SHELL: &[(&str, &str)] = &[
+    ("sakura.balloon.alignment", "right"),
+    ("sakura.balloon.offsetx", "30"),
+    ("sakura.balloon.offsety", "40"),
+];
+const AUTO_SHELL: &[(&str, &str)] = &[("sakura.balloon.alignment", "none")];
+const TOP_SHELL: &[(&str, &str)] = &[
+    ("seriko.alignmenttodesktop", "top"),
+    ("sakura.balloon.offsety", "12"),
+];
+/// 資産づくりが読んだ、記憶のずらし。
+const SAVED: Option<(i32, i32)> = Some((-290, 7));
+
+const SHELL_OPS: [(&str, Op); 14] = [
+    ("右のシェル", |s| s.switch_shell(RIGHT_SHELL, None)),
+    ("右のシェルと記憶", |s| {
+        s.switch_shell(RIGHT_SHELL, SAVED)
+    }),
+    ("自動のシェル", |s| s.switch_shell(AUTO_SHELL, None)),
+    ("自動のシェルと記憶", |s| {
+        s.switch_shell(AUTO_SHELL, SAVED)
+    }),
+    ("上に付くシェル", |s| s.switch_shell(TOP_SHELL, None)),
+    ("上に付くシェルと記憶", |s| {
+        s.switch_shell(TOP_SHELL, SAVED)
+    }),
+    ("シェルを 2 回", |s| {
+        s.switch_shell(TOP_SHELL, SAVED);
+        s.switch_shell(RIGHT_SHELL, None);
+    }),
+    ("center の次にシェル", |s| {
+        s.align(Center, true);
+        s.switch_shell(RIGHT_SHELL, SAVED);
+    }),
+    ("シェルの次に右とずらし", |s| {
+        s.switch_shell(TOP_SHELL, SAVED);
+        s.align(Right, true);
+        s.set_offset((8, -6));
+    }),
+    ("面の次にシェル", |s| {
+        s.face(Some("20"), Some(-10));
+        s.switch_shell(RIGHT_SHELL, None);
+    }),
+    ("面の次にシェルと記憶", |s| {
+        s.face(Some("center"), Some(-10));
+        s.switch_shell(RIGHT_SHELL, SAVED);
+    }),
+    ("シェルの次に面", |s| {
+        s.switch_shell(RIGHT_SHELL, None);
+        s.face(Some("20"), Some(-10));
+    }),
+    ("記憶のシェルの次に面", |s| {
+        s.switch_shell(RIGHT_SHELL, SAVED);
+        s.face(Some("center"), Some(-10));
+    }),
+    ("記憶のシェルの次に初期化", |s| {
+        s.switch_shell(RIGHT_SHELL, SAVED);
+        s.reset();
+    }),
+];
+
 /// 待ちの作り方（最初のフレームで先に進む窓と、札で待つ窓。どちらも空なら、相が拡大率の変わりを見る前）。
 const WAITS: [(&[GhostWindowKind], &[GhostWindowKind]); 4] = [
     (&[], &[]),
@@ -451,4 +512,153 @@ fn a_switch_before_the_first_show_keeps_the_shift_when_the_sizes_land_during_the
     s.run_frame(&[Char, Balloon], &[]);
     assert_eq!(s.offset(), (-450 + 60 + 15, 11));
     assert_eq!(s.shown_offset(), s.offset(), "窓");
+}
+
+#[test]
+fn shell_switches_during_the_wait_end_where_they_would_after_it() {
+    assert_same_as_after_the_wait(&SHELL_OPS);
+}
+
+#[test]
+fn a_shell_switch_during_the_wait_is_placed_by_the_new_sizes() {
+    for by in [PlacedBy::Script, PlacedBy::Descript] {
+        for moved in [false, true] {
+            for wait in WAITS {
+                for (saved, want) in [
+                    (None, (-450, 12 * 3 / 2)),
+                    // 記憶の値は、今の描く倍率の px としてそのまま使う。
+                    (SAVED, (-290, 7)),
+                ] {
+                    let case = format!("{by:?} 動かした {moved} {wait:?} {saved:?}");
+                    let mut s = waiting(by, moved, wait);
+                    s.switch_shell(TOP_SHELL, saved);
+                    finish(&mut s, wait);
+                    assert_eq!(s.offset(), want, "{case}");
+                    assert_eq!(s.shown_offset(), want, "{case}: 窓");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_shell_switch_after_a_kept_reset_does_not_bring_the_shift_back() {
+    for wait in WAITS {
+        let mut s = waiting(PlacedBy::Descript, true, wait);
+        s.reset();
+        s.switch_shell(TOP_SHELL, SAVED);
+        finish(&mut s, wait);
+        assert_eq!(s.offset(), (-450, 18), "{wait:?}");
+        assert_eq!(s.shown_offset(), (-450, 18), "{wait:?}: 窓");
+    }
+}
+
+#[test]
+fn a_shell_switch_after_a_balloon_switch_in_one_wait_ends_where_it_would_after_it() {
+    let mut wrong = Vec::new();
+    for by in [PlacedBy::Script, PlacedBy::Descript] {
+        for from in FACES {
+            for moved in [false, true] {
+                for (wait, begin, end) in BALLOON_SWITCH_WAITS {
+                    for x in FACES {
+                        for (shell, saved) in [
+                            (RIGHT_SHELL, None),
+                            (RIGHT_SHELL, SAVED),
+                            (AUTO_SHELL, SAVED),
+                        ] {
+                            let run = |during: bool| {
+                                let mut s = placed_by_face(by, from, moved);
+                                begin(&mut s);
+                                if !during {
+                                    end(&mut s);
+                                }
+                                s.switch_balloon(192, x);
+                                s.switch_shell(shell, saved);
+                                if during {
+                                    end(&mut s);
+                                }
+                                (s.offset(), s.shown_offset())
+                            };
+                            let (during, after) = (run(true), run(false));
+                            if during != after {
+                                wrong.push(format!(
+                                    "{by:?} {from:?} 動かした {moved} {wait} {x:?} {shell:?} {saved:?}: {during:?} / {after:?}"
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} 件\n{}", wrong.len(), wrong.join("\n"));
+}
+
+#[test]
+fn a_kept_shell_switch_does_not_move_the_balloon_while_only_one_window_has_settled() {
+    for by in [PlacedBy::Script, PlacedBy::Descript] {
+        for moved in [false, true] {
+            for (first, second) in [(Char, Balloon), (Balloon, Char)] {
+                let run = |switch: bool| {
+                    let mut s = waiting(by, moved, WAITS[0]);
+                    if switch {
+                        s.switch_shell(RIGHT_SHELL, SAVED);
+                    }
+                    s.run_frame(&[first, second], &[second])
+                };
+                assert_eq!(run(true), run(false), "{by:?} 動かした {moved} {first:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_shell_switch_before_the_first_show_lands_where_it_would_after_the_wait() {
+    for saved in [None, SAVED] {
+        let run = |during: bool| {
+            let mut s = RescaleSeat::restored_before_first_show(Left, SHIFT);
+            s.set_dpi(&[Char, Balloon], 144);
+            if during {
+                s.switch_shell(TOP_SHELL, saved);
+            }
+            s.run_frame(&[Char, Balloon], &[]);
+            if !during {
+                s.switch_shell(TOP_SHELL, saved);
+            }
+            s.first_show(&[(Char, (420, 400)), (Balloon, (340, 200))])
+        };
+        assert_eq!(run(true), run(false), "{saved:?}");
+    }
+}
+
+#[test]
+fn a_shell_that_forces_the_balloon_scale_during_the_wait_ends_where_it_would_after_it() {
+    const SYNCED: &[(&str, &str)] = &[
+        ("sakura.balloon.alignment", "right"),
+        ("balloon.syncscale", "true"),
+    ];
+    for by in [PlacedBy::Script, PlacedBy::Descript] {
+        for moved in [false, true] {
+            for saved in [None, SAVED] {
+                for (wait, begin, end) in BALLOON_SWITCH_WAITS {
+                    let run = |during: bool| {
+                        let mut s = placed_by_face(by, None, moved);
+                        s.scale_shell(150);
+                        begin(&mut s);
+                        if !during {
+                            end(&mut s);
+                        }
+                        s.switch_shell(SYNCED, saved);
+                        if during {
+                            end(&mut s);
+                        }
+                        (s.size(Balloon), s.offset(), s.shown_offset())
+                    };
+                    let after = run(false);
+                    assert_eq!(after.0, (675, 450), "前提: 連動で大きさが替わる");
+                    assert_eq!(run(true), after, "{by:?} 動かした {moved} {saved:?} {wait}");
+                }
+            }
+        }
+    }
 }

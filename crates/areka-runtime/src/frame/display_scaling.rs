@@ -5,7 +5,7 @@ use std::sync::mpsc::Receiver;
 
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
-use tracing::{error, info};
+use tracing::{debug, error, info};
 use wintf::ecs::DPI;
 use wintf::ecs::world::TickWaker;
 
@@ -254,8 +254,22 @@ pub(super) fn relink_after_shell_switch<S: ZoomSource>(
         ..before.clone()
     };
     put_seat_state(world, seat, after.clone());
-    let windows = pass_zooms_and_pick_changed(source, world, seat, &before, &after);
+    let mut windows = pass_zooms_and_pick_changed(source, world, seat, &before, &after);
     note_capped_in_seat(capped, seat, world);
+    // 整合待ちの札のある窓には書かない。渡した倍率は、札が外れたときに拡大率の相が描く。
+    windows.retain(|w| {
+        let held = world.get::<DpiSyncHold>(w.window).is_some();
+        if held {
+            debug!(
+                event = "relink_held",
+                seat = %seat,
+                ghost = seat_ghost_name(world, seat),
+                scope = w.scope,
+                "整合待ちの札のある窓の倍率は、札が外れるフレームに合わせる"
+            );
+        }
+        !held
+    });
     // 台本のバルーンの付け直しは、続く descript の段の解き直しに任せる。
     rescale_windows(
         &mut VisibleOrHidden(source),

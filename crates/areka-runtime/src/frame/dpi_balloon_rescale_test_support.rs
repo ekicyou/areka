@@ -1,16 +1,18 @@
 //! バルーンの拡大率の檻の足場（窓を処理する順と、2 つの窓が進むフレームを選んで、関門を通った窓の処理へ渡す）。
 
 use std::collections::BTreeMap;
+use std::sync::mpsc::channel;
 use std::time::Instant;
 
-use areka_emo_present::TargetId;
 use areka_emo_present::presenter::NativeExtent;
+use areka_emo_present::{DisplayZoom, TargetId};
 use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
+use areka_placement::descript_window_keys::read_balloon_syncscale;
 use areka_placement::dpi_sync::{self, DpiSyncHold};
 use areka_placement::face_windowposition::apply_face_windowposition;
 use areka_placement::follow::{MonitorDpiEntry, MonitorDpiTable, ResizeRule, on_balloon_drag};
 use areka_placement::layout_basis::LateExtent;
-use areka_placement::reseed::apply_shell_descript;
+use areka_placement::reseed::{apply_shell_descript, reanchor_char_windows};
 use areka_placement::reset_balloon_pos::{BalloonResetTrigger, reset_balloon_positions};
 use areka_placement::reset_pos::DefaultPlacementBasis;
 use areka_placement::resolver::RectPx;
@@ -21,6 +23,7 @@ use areka_placement::script_balloon::{
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::SeatStateForTest as _;
 use areka_placement::seat_windows::seat_windows;
+use areka_placement::source::DescriptSource;
 use areka_placement::spawn::BalloonKeywordBase;
 use areka_placement::waiting_balloon_ops::swap_balloon_author_dpi;
 use areka_sylphya::{Axis, PersistKey};
@@ -29,13 +32,20 @@ use wintf::ecs::drag::{DragConfig, DragEndEvent, DragEvent, OnDragEnd, WindowDra
 use wintf::ecs::pointer::Phase;
 use wintf::ecs::{DPI, Point, SizeI, WindowPos};
 
+use super::super::display_scaling::{
+    display_scaling_phase_with, relink_after_shell_switch, standard_sizes_before,
+    write_swapped_standard_sizes,
+};
 use super::super::display_scaling_test_support::{FakeTarget, FakeZoomPresenter};
 use super::super::rescale::RescaleWindow;
 use super::super::shared_test_support::steady_harness;
+use super::super::switch::next_default_basis;
 use super::super::test_support::{FrameHarness, placement_basis, size_of};
 use super::super::transition_test_support::{offset_of, set_position, window_pos_of};
 use super::super::{balloon_target, shell_target};
 use super::{GhostWindowKind, settle_proceeding_windows};
+use crate::scaling_write::ScalingChange;
+use crate::skin_switch::SkinKind;
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
 
@@ -71,6 +81,8 @@ pub(in crate::frame) enum Split {
 pub(in crate::frame) struct RescaleSeat {
     pub harness: FrameHarness,
     pub fake: FakeZoomPresenter,
+    /// バルーンが今出している面の `windowposition`。
+    face: (WindowPosition, WindowPositionRaw),
     /// まだ 1 度も出ていない窓の、出たときの絵。
     unshown: Vec<(GhostWindowKind, FakeTarget)>,
 }
@@ -113,10 +125,8 @@ impl RescaleSeat {
         }
         let mut basis = placement_basis(shell_kv, harness.scopes().len());
         // 画面の内へ押し戻さない指定にする。押し戻された窓をずらすと、ずらした量が位置の差に出ない。
-        basis
-            .balloon
-            .windowpositions
-            .insert(SCOPE, face_value(keyword, None));
+        let face = face_value(keyword, None);
+        basis.balloon.windowpositions.insert(SCOPE, face.clone());
         harness.world.put_first_seat_state(basis);
         assert!(reset_balloon_positions(
             &mut harness.world,
@@ -139,6 +149,7 @@ impl RescaleSeat {
         RescaleSeat {
             harness,
             fake,
+            face,
             unshown: Vec::new(),
         }
     }
@@ -151,10 +162,7 @@ impl RescaleSeat {
         let mut seat = RescaleSeat::new(ScriptAlign::Left, PlacedBy::Descript);
         let world = &mut seat.harness.world;
         let (left, top) = (-BALLOON_SIZE.0 + shift.0, shift.1);
-        let saved = [(Axis::X, left), (Axis::Y, top)].map(|(axis, v)| {
-            let scope = SCOPE as u32;
-            (PersistKey::BalloonOffset { scope, axis }, v.to_string())
-        });
+        let saved = remembered((left, top));
         let windows = seat_windows(world, SEAT).expect("窓の一式").clone();
         let basis = world
             .first_seat_state::<DefaultPlacementBasis>()
@@ -260,7 +268,63 @@ impl RescaleSeat {
 
     /// バルーンの面の `windowposition` が替わる（`x` は数か言葉）。画面の内へ押し戻さない指定は保つ。
     pub(in crate::frame) fn face(&mut self, x: Option<&str>, y: Option<i32>) {
-        apply_face_windowposition(&mut self.harness.world, SEAT, SCOPE, face_value(x, y));
+        self.face = face_value(x, y);
+        apply_face_windowposition(&mut self.harness.world, SEAT, SCOPE, self.face.clone());
+    }
+
+    /// シェルだけの表示倍率を `percent` にする（バルーンは連動させない）。
+    pub(in crate::frame) fn scale_shell(&mut self, percent: u16) {
+        let (tx, rx) = channel();
+        for change in [
+            ScalingChange::BalloonSync(false),
+            ScalingChange::Shell(DisplayZoom::new(percent).expect("表示倍率")),
+        ] {
+            tx.send(change).expect("受け口");
+        }
+        display_scaling_phase_with(
+            &mut self.fake,
+            &rx,
+            &mut self.harness.capped,
+            SEAT,
+            &mut self.harness.world,
+        );
+    }
+
+    /// `shell_kv` のシェルへ切り替える（配置に関わる後始末を本番の順で行う）。`saved` は、資産づくりが読んだ記憶のずらし。
+    pub(in crate::frame) fn switch_shell(
+        &mut self,
+        shell_kv: &[(&str, &str)],
+        saved: Option<(i32, i32)>,
+    ) {
+        let world = &mut self.harness.world;
+        let before = standard_sizes_before(world, SEAT);
+        let old = world
+            .first_seat_state::<DefaultPlacementBasis>()
+            .expect("材料")
+            .clone();
+        let source = DescriptSource {
+            shell_kv: shell_kv
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+            ..old.source
+        };
+        let mut balloon = old.balloon;
+        balloon.windowpositions.insert(SCOPE, self.face.clone());
+        relink_after_shell_switch(
+            &mut self.fake,
+            &mut self.harness.capped,
+            SEAT,
+            world,
+            read_balloon_syncscale(&source.ghost_kv, &source.shell_kv),
+        );
+        let windows = seat_windows(world, SEAT).expect("窓の一式").clone();
+        let restored: Vec<_> = saved.into_iter().flat_map(remembered).collect();
+        apply_shell_descript(world, &windows, &source, &balloon, &restored);
+        reanchor_char_windows(world, &windows);
+        let basis = next_default_basis(world, SEAT, source, balloon);
+        world.put_first_seat_state(basis);
+        write_swapped_standard_sizes(world, SEAT, SkinKind::Shell, &before, &Default::default());
     }
 
     /// 作者の DPI が `author_dpi` で、面の `windowposition.x` が `x` のバルーンへ切り替える（材料の入れ替えと面の値を本番の順で届ける）。
@@ -454,6 +518,14 @@ impl RescaleSeat {
         self.harness
             .set_monitor_dpi_table(MonitorDpiTable { entries });
     }
+}
+
+/// 記憶に残ったバルーンのずらし。
+fn remembered((x, y): (i32, i32)) -> [(PersistKey, String); 2] {
+    [(Axis::X, x), (Axis::Y, y)].map(|(axis, v)| {
+        let scope = SCOPE as u32;
+        (PersistKey::BalloonOffset { scope, axis }, v.to_string())
+    })
 }
 
 fn face_value(x: Option<&str>, y: Option<i32>) -> (WindowPosition, WindowPositionRaw) {

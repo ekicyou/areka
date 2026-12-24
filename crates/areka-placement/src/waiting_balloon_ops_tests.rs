@@ -2,21 +2,26 @@
 
 use areka_emo_present::presenter::NativeExtent;
 use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
+use areka_sylphya::{Axis, PersistKey};
 use bevy_ecs::prelude::{Entity, World};
 use log_capture_kit::capture;
 use wintf::ecs::DPI;
 use wintf::ecs::drag::WindowDragging;
 
-use super::{BasisBeforeSwap, WaitingBalloonOps, apply_waiting_ops, swap_balloon_author_dpi};
+use super::{
+    BasisBeforeSwap, WaitingBalloonOp, WaitingBalloonOps, apply_waiting_ops,
+    swap_balloon_author_dpi,
+};
 use crate::balloon_settled::BalloonSettled;
 use crate::display_scaling::StandardSizes;
 use crate::face_windowposition::{BalloonUserMoved, apply_face_windowposition, mark_user_moved};
-use crate::follow::BalloonFollow;
+use crate::follow::{Anchored, BalloonFollow};
 use crate::layout_basis::note_settled_dpi;
-use crate::reseed::BalloonPlacementInputs;
 use crate::reseed::test_support::{booted_world, new_shell};
+use crate::reseed::{BalloonPlacementInputs, apply_shell_descript};
 use crate::reset_balloon_pos::{BalloonResetTrigger, reset_balloon_positions};
 use crate::reset_pos::DefaultPlacementBasis;
+use crate::resolver::{Anchor, PointPx};
 use crate::script_balloon::{
     OffsetAxis, ScriptAlign, ScriptBalloonPlacement, ScriptOffset, apply_script_balloon_align,
     apply_script_balloon_offset,
@@ -173,6 +178,46 @@ impl Seat {
         let BasisBeforeSwap(before) = self.world.get(self.char_window(scope))?;
         let face = before.balloon.windowpositions.get(&scope).cloned();
         Some((before.balloon.author_dpi, face))
+    }
+
+    /// `extra` を足したシェルへ切り替える。`saved` は、両方のスコープの記憶のずらし。
+    fn shell(&mut self, extra: &[(&str, &str)], saved: Option<(i32, i32)>) {
+        let source = new_shell(extra);
+        let basis = self.world.first_seat_state::<DefaultPlacementBasis>();
+        let balloon = basis.unwrap().balloon.clone();
+        let mut restored = Vec::new();
+        for scope in [0, 1] {
+            let Some((x, y)) = saved else { continue };
+            for (axis, v) in [(Axis::X, x), (Axis::Y, y)] {
+                restored.push((PersistKey::BalloonOffset { scope, axis }, v.to_string()));
+            }
+        }
+        let windows = self.windows.clone();
+        apply_shell_descript(&mut self.world, &windows, &source, &balloon, &restored);
+        self.world
+            .first_seat_state_mut::<DefaultPlacementBasis>()
+            .unwrap()
+            .source = source;
+    }
+
+    fn anchor(&self, scope: usize) -> Anchor {
+        self.world
+            .get::<Anchored>(self.char_window(scope))
+            .unwrap()
+            .0
+    }
+
+    /// 預けてあるシェルの切り替えごとの、記憶のずらしの鍵。
+    fn queued_shifts(&self, scope: usize) -> Vec<Vec<PersistKey>> {
+        super::waiting_ops(&self.world, self.char_window(scope))
+            .iter()
+            .filter_map(|op| match op {
+                WaitingBalloonOp::Shell { restored, .. } => {
+                    Some(restored.iter().map(|(key, _)| *key).collect())
+                }
+                _ => None,
+            })
+            .collect()
     }
 
     fn queued(&self, scope: usize) -> usize {
@@ -716,4 +761,151 @@ fn a_queue_left_after_the_wait_still_keeps_the_old_basis() {
     s.swap(192);
     assert_eq!(s.before_swap(0), Some((96, None)));
     assert_eq!(s.before_swap(1), None);
+}
+
+const TOP: &[(&str, &str)] = &[("seriko.alignmenttodesktop", "top")];
+
+#[test]
+fn a_shell_switch_keeps_only_the_balloon_of_the_waiting_scope() {
+    let mut s = Seat::new();
+    s.wait(0);
+    let before = s.follow(0);
+
+    let ((), events) = capture(|| s.shell(TOP, Some((-50, 60))));
+    assert_eq!((s.queued(0), s.queued(1)), (1, 0));
+    assert_eq!((s.anchor(0), s.anchor(1)), (Anchor::Top, Anchor::Top));
+    assert_eq!(s.follow(0), before);
+    assert!(!s.is_moved(0));
+    assert!(s.is_moved(1), "待っていないスコープはその場で記憶に戻す");
+    assert_eq!(s.follow(1).offset(), PointPx { x: -50, y: 60 });
+    assert_eq!(
+        s.queued_shifts(0),
+        [[Axis::X, Axis::Y].map(|axis| PersistKey::BalloonOffset { scope: 0, axis })],
+        "そのスコープの鍵だけを持つ"
+    );
+    let deferred = events_with(&events, "balloon_op_deferred");
+    assert_eq!(deferred.len(), 1);
+    assert_eq!(deferred[0].field_str("op"), Some("shell_switch"));
+
+    s.settle(0);
+    let ((), events) = capture(|| apply_waiting_ops(&mut s.world, SEAT));
+    assert_eq!(applied_ops(&events), ["shell_switch"]);
+    assert_eq!(s.queued(0), 0);
+    assert!(s.is_moved(0));
+}
+
+#[test]
+fn a_kept_reset_takes_the_remembered_shift_out_of_a_shell_switch() {
+    let shifts = |s: &Seat, scope| {
+        let mut counts = s.queued_shifts(scope).into_iter().map(|keys| keys.len());
+        (counts.next(), counts.next())
+    };
+    let mut s = Seat::new();
+    s.wait(0);
+    s.shell(&[], Some((-50, 60)));
+    assert_eq!(shifts(&s, 0), (Some(2), None));
+    assert!(s.reset());
+    assert_eq!(shifts(&s, 0), (Some(0), None), "先に預けた分から外す");
+    s.shell(&[], Some((-50, 60)));
+    assert_eq!(
+        shifts(&s, 0),
+        (Some(0), Some(0)),
+        "後から届いた分も重ねない"
+    );
+
+    s.settle(0);
+    apply_waiting_ops(&mut s.world, SEAT);
+    assert!(!s.is_moved(0));
+
+    s.shell(&[], Some((-50, 60)));
+    assert!(s.is_moved(0), "初期化の列が空いた後の切り替えは記憶を使う");
+}
+
+#[test]
+fn a_shell_switch_keeps_the_basis_the_balloon_was_placed_by() {
+    let mut s = Seat::new();
+    s.wait(0);
+    s.shell(&[("sakura.balloon.offsetx", "77")], None);
+    let source_of = |s: &Seat, scope| {
+        let BasisBeforeSwap(before) = s.world.get(s.char_window(scope))?;
+        Some(before.source.shell_kv["sakura.balloon.offsetx"].clone())
+    };
+    assert_eq!(source_of(&s, 0).as_deref(), Some("30"));
+    assert_eq!(source_of(&s, 1), None);
+
+    s.settle(0);
+    apply_waiting_ops(&mut s.world, SEAT);
+    assert_eq!(source_of(&s, 0), None);
+}
+
+#[test]
+fn a_shell_switch_without_waiting_drops_the_old_basis() {
+    let mut s = Seat::new();
+    s.wait(0);
+    s.swap(192);
+    assert!(s.before_swap(1).is_some(), "前提");
+    s.shell(&[], None);
+    assert_eq!(s.queued(1), 0);
+    assert_eq!(s.before_swap(1), None);
+    assert!(s.before_swap(0).is_some());
+}
+
+#[test]
+fn a_shell_switch_does_not_overtake_the_ones_kept_after_the_wait_ended() {
+    let mut s = Seat::new();
+    s.wait(0);
+    s.align(0, ScriptAlign::Right);
+    s.settle(0);
+    s.shell(&[], None);
+    assert_eq!(s.queued(0), 2);
+    apply_waiting_ops(&mut s.world, SEAT);
+    assert_eq!(s.queued(0), 0);
+}
+
+#[test]
+fn a_shell_switch_that_makes_the_side_automatic_waits_for_the_whole_seat() {
+    let mut s = Seat::new();
+    let c = s.char_window(1);
+    s.world.entity_mut(c).remove::<ScriptBalloonPlacement>();
+    s.wait(0);
+    s.shell(&[("kero.balloon.alignment", "none")], None);
+    assert_eq!(s.queued(1), 1);
+    apply_waiting_ops(&mut s.world, SEAT);
+    assert_eq!(s.queued(1), 1, "スコープ 0 が待っている");
+    s.settle(0);
+    apply_waiting_ops(&mut s.world, SEAT);
+    assert_eq!(s.queued(1), 0);
+    assert!(s.world.get::<BalloonSettled>(c).unwrap().by_auto);
+}
+
+#[test]
+fn the_standard_sizes_are_written_when_the_shell_switch_comes() {
+    let mut s = Seat::new();
+    let c = s.char_window(0);
+    s.wait(0);
+    s.world.entity_mut(c).remove::<StandardSizes>();
+    s.shell(&[], None);
+    assert!(s.world.entity_mut(c).take::<StandardSizes>().is_some());
+
+    s.settle(0);
+    apply_waiting_ops(&mut s.world, SEAT);
+    assert_eq!(s.queued(0), 0);
+    assert!(!s.world.entity(c).contains::<StandardSizes>());
+}
+
+#[test]
+fn a_face_after_a_kept_shell_switch_writes_the_standard_sizes_as_if_it_were_placed() {
+    for (moved, saved, written) in [(true, None, true), (false, Some((-50, 60)), false)] {
+        let mut s = Seat::new();
+        let c = s.char_window(0);
+        if moved {
+            s.mark_moved(0);
+        }
+        s.wait(0);
+        s.shell(&[], saved);
+        s.world.entity_mut(c).remove::<StandardSizes>();
+        s.face(0, "50");
+        let sizes = s.world.entity(c).contains::<StandardSizes>();
+        assert_eq!(sizes, written, "動かした {moved} {saved:?}");
+    }
 }

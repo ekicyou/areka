@@ -134,7 +134,7 @@ pub struct ScopePlacement {
     /// このスコープの `windowposition.limit` 解決値（正典既定 `true`＝画面内へ維持する）。
     ///
     /// resolver は**判定も補正もしない**——`ScopeConfig.balloon_limit` を転記して
-    /// 下流（起動時関門・バルーン窓の `BalloonLimit` Component＝spawn で付け、`reseed::reinstall_balloon` などの置き直しで入れ直す）へ運ぶだけの欄である。
+    /// 下流（起動時関門・バルーン窓の `BalloonLimit` Component＝spawn で付け、`reseed::install_balloon` の置き直しで入れ直す）へ運ぶだけの欄である。
     pub balloon_limit: bool,
     /// このスコープの解決済みアンカー種別（5 値・単一真実源）。
     ///

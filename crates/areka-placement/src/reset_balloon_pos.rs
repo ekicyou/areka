@@ -94,9 +94,7 @@ pub fn reset_balloon_positions(
             place_standard(world, seat, standard, trigger);
         }
         write_standard_sizes(world, char_window, balloon_window);
-        let scope = scope as u32;
-        forget.extend([Axis::X, Axis::Y].map(|axis| PersistKey::BalloonOffset { scope, axis }));
-        forget.push(PersistKey::BalloonOffsetZoom { scope });
+        forget.extend(shift_keys(scope));
     }
     let reset = !forget.is_empty();
     if reset {
@@ -104,6 +102,17 @@ pub fn reset_balloon_positions(
         forget_entries(world, seat, forget);
     }
     reset
+}
+
+/// 利用者のずらしの記憶の鍵。
+pub(crate) fn shift_keys(scope: usize) -> [PersistKey; 3] {
+    let scope = scope as u32;
+    let offset = |axis| PersistKey::BalloonOffset { scope, axis };
+    [
+        offset(Axis::X),
+        offset(Axis::Y),
+        PersistKey::BalloonOffsetZoom { scope },
+    ]
 }
 
 /// 預けた初期化を当てる。今の窓の状態で標準の位置を解き、`scope` のバルーンを据え直す。

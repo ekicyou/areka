@@ -133,7 +133,7 @@ sequenceDiagram
 | ドラッグ中・離したときの基準 | `placement/follow/balloon_drag.rs:115`・記憶の分は `:286` | 反映ずみの拡大率で書く。今は新しい `DPI` を書くので、次の比が掛からない |
 | キーワードの位置の出し直し | `placement/follow/keyword_base.rs:143` | 待つのがキャラクターなら大きさが変わらないので起きない。バルーンだけが待つときは今と同じに出し直す。台本のバルーンは、続く組み直しが標準で据える |
 | 表示倍率の変化 | `placement/reseed_scaling.rs:92`・`runtime/frame/display_scaling.rs:106` | 今も待ちが終わるまで始まらない |
-| シェルの切り替えの後の連動の読み直し | `runtime/frame/display_scaling.rs:239` | 待ちの間も `rescale_windows` を呼ぶが、書くのはバルーンの大きさだけである。続くシェルの操作（預けた分）が据え直すので、最後の位置は合う |
+| シェルの切り替えの後の連動の読み直し | `runtime/frame/display_scaling.rs:239` | 待ちの間も `rescale_windows` を呼ぶが、書くのはバルーンの大きさだけである。札のある窓は飛ばし、札が外れるフレームに拡大率の相が描く（`relink_held`）。続くシェルの操作（預けた分）が据え直すので、最後の位置は合う |
 | 上限による解き直し | `runtime/frame/dpi.rs:436` | 今も札のある窓を外す |
 | スコープの追加 | `placement/scope_add.rs:163-184` | 足す窓だけを主モニタの拡大率で解く。待っている窓の値は読み書きしない |
 | 面の値の差（隣の spec） | `settle_surface_offset`（未実装） | 向こうの設計がキャラクターの札で見送る。拡大率の相の後に当たる |
@@ -294,7 +294,8 @@ enum WaitingBalloonOp {
     Script { command: Command, landed: bool },
     Reset { trigger: BalloonResetTrigger, side_auto: bool },
     Face { wp: (WindowPosition, WindowPositionRaw), side_auto: bool },
-    Shell { restored: Arc<[(PersistKey, String)]> },
+    /// `restored` はそのスコープのずらしの鍵だけ。
+    Shell { restored: Vec<(PersistKey, String)>, side_auto: bool },
 }
 
 /// 待ちの間に席の材料が入れ替わる前の写し（待つスコープのキャラクターの窓）。

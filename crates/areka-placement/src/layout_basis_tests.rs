@@ -4,11 +4,12 @@ use bevy_ecs::prelude::*;
 use wintf::ecs::{DPI, SizeI, WindowPos};
 
 use super::{LateExtent, layout_size, note_late_extent, note_settled_dpi, scope_waits};
+use crate::diag::PlacementRoute;
 use crate::dpi_sync::DpiSyncHold;
 use crate::follow::BalloonFollow;
 use crate::reseed::test_support::{BALLOON, CHAR0, booted_world, new_shell};
 use crate::reseed::{
-    BalloonPlacementInputs, Layer, SideRule, SizeSource, StandardScope, reinstall_balloon,
+    BalloonPlacementInputs, Layer, SideRule, SizeSource, StandardScope, install_balloon,
     resolve_scopes, resolve_standard_scopes,
 };
 use crate::resolver::{PointPx, SizePx};
@@ -110,7 +111,13 @@ fn installed_follow_base_carries_the_settled_dpi() {
     let (mut world, windows) = dpi_ahead_of_layout();
     let [s0, _] = standard(&world, &windows);
 
-    reinstall_balloon(&mut world, &s0.running, &s0.placement, s0.settled);
+    install_balloon(
+        &mut world,
+        &s0.running,
+        &s0.placement,
+        s0.settled,
+        PlacementRoute::Restore,
+    );
 
     let base = world
         .get::<BalloonFollow>(windows.char_window(0).unwrap())

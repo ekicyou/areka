@@ -113,17 +113,24 @@ fn defer_face(
     let ops = waiting_ops(world, char_window);
     let queued_wp = ops.iter().rev().find_map(|op| match op {
         WaitingBalloonOp::Face { wp, .. } => Some(wp),
-        WaitingBalloonOp::Script { .. } | WaitingBalloonOp::Reset { .. } => None,
+        WaitingBalloonOp::Script { .. }
+        | WaitingBalloonOp::Reset { .. }
+        | WaitingBalloonOp::Shell { .. } => None,
     });
     if queued_wp == Some(wp) {
         return true;
     }
     let changed = queued_wp.or(basis.balloon.windowpositions.get(&scope)) != Some(wp);
-    // 預けた初期化は、当たると利用者が動かした印を外す。
-    let untouched = !world.entity(char_window).contains::<BalloonUserMoved>()
-        || ops
-            .iter()
-            .any(|op| matches!(op, WaitingBalloonOp::Reset { .. }));
+    // 預けた初期化とシェルの切り替えは、当たると利用者が動かした印を付け外しする。
+    let untouched = ops
+        .iter()
+        .rev()
+        .find_map(|op| match op {
+            WaitingBalloonOp::Reset { .. } => Some(true),
+            WaitingBalloonOp::Shell { restored, .. } => Some(restored.is_empty()),
+            WaitingBalloonOp::Script { .. } | WaitingBalloonOp::Face { .. } => None,
+        })
+        .unwrap_or_else(|| !world.entity(char_window).contains::<BalloonUserMoved>());
     let op = WaitingBalloonOp::Face {
         wp: wp.clone(),
         side_auto,
