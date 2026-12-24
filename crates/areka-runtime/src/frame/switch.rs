@@ -55,10 +55,11 @@ use areka_placement::reseed::{
 };
 use areka_placement::reset_pos::DefaultPlacementBasis;
 use areka_placement::seat::{GhostSeatId, put_in_seat_map, seat_ghost_name, take_from_seat_map};
-use areka_placement::seat_windows::{put_seat_state, seat_state, seat_state_mut, seat_windows};
+use areka_placement::seat_windows::{put_seat_state, seat_state, seat_windows};
 use areka_placement::source::DescriptSource;
 use areka_placement::spawn::GhostWindows;
 use areka_placement::sticky_group_ledger::replace_sticky_descript;
+use areka_placement::waiting_balloon_ops::swap_balloon_author_dpi;
 
 /// 差し替えの世代（プロセスで単調に進む＝ゴーストをまたいでも置き場の荷物と合図を取り違えない）。
 static NEXT_EPOCH: AtomicU64 = AtomicU64::new(1);
@@ -816,19 +817,15 @@ fn finish_balloon(
     // 面の書き手は windowposition が前と同じだと解き直さないので、作者の DPI が替わったら材料の
     // windowposition を空けて、下の書き手に全 scope を新しい換算で解き直させる。
     let ghost = seat_ghost_name(world, seat).to_owned();
-    if let Some(mut basis) = seat_state_mut::<DefaultPlacementBasis>(world, seat)
-        && basis.balloon.author_dpi != author_dpi
-    {
+    if let Some(from) = swap_balloon_author_dpi(world, seat, author_dpi) {
         info!(
             event = "balloon_author_dpi_swapped",
             seat = %seat,
             ghost = ghost.as_str(),
-            from = basis.balloon.author_dpi,
+            from,
             to = author_dpi,
             "バルーンの切り替えで、標準の位置の材料の作者の DPI を入れ替え、面の windowposition を解き直す"
         );
-        basis.balloon.author_dpi = author_dpi;
-        basis.balloon.windowpositions.clear();
     }
     let tools = MeasureTools::default();
     for (scope, definitions, background, props) in scopes {

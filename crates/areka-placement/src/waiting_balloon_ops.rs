@@ -12,14 +12,21 @@ use super::balloon_settled::BalloonSettled;
 use super::face_windowposition::place_face_windowposition;
 use super::layout_basis::scope_waits;
 use super::reset_balloon_pos::{BalloonResetTrigger, reset_waited_balloon};
+use super::reset_pos::DefaultPlacementBasis;
 use super::script_balloon::{Command, place_script_balloon};
 use super::seat::{GhostSeatId, seat_ghost_name};
-use super::seat_windows::seat_windows;
+use super::seat_windows::{seat_state, seat_state_mut, seat_windows};
 use super::spawn::GhostWindows;
 
 /// 預けた操作の列（キャラクターの窓に付き、届いた順に並ぶ。空の列は付けない）。
 #[derive(Component, Debug, Default)]
 pub struct WaitingBalloonOps(Vec<WaitingBalloonOp>);
+
+/// 待ちの間に席の材料が入れ替わる前の写し（待つスコープのキャラクターの窓に付く）。
+///
+/// 位置はまだ入れ替える前の材料で据えたままなので、利用者のずらしは写しの標準から測る。
+#[derive(Component, Debug, Clone)]
+pub(crate) struct BasisBeforeSwap(pub(crate) DefaultPlacementBasis);
 
 #[derive(Debug)]
 pub(crate) enum WaitingBalloonOp {
@@ -69,6 +76,18 @@ pub(crate) fn waiting_ops(world: &World, char_window: Entity) -> &[WaitingBalloo
         .map_or(&[], |ops| &ops.0)
 }
 
+/// バルーンを今の位置に据えた材料。待ちの間に席の材料が入れ替わったスコープは、入れ替わる前の写し。
+pub(crate) fn placed_basis(
+    world: &World,
+    seat: GhostSeatId,
+    char_window: Entity,
+) -> Option<&DefaultPlacementBasis> {
+    match world.get::<BasisBeforeSwap>(char_window) {
+        Some(BasisBeforeSwap(before)) => Some(before),
+        None => seat_state(world, seat),
+    }
+}
+
 /// そのスコープの操作が、拡大率の処理を待つ窓を待つか。`makes_side_auto` は、左右を自動で決める操作か。
 ///
 /// 左右が自動のバルーンの側は、ほかのスコープの幅で替わるので、席の全部の待ちが終わるまで待つ。
@@ -112,6 +131,38 @@ pub(crate) fn defer_op(
         .push(op);
 }
 
+/// 席の材料の作者の DPI を `author_dpi` へ入れ替え、面の `windowposition` を空ける。入れ替えたら前の値を返す。
+///
+/// 席に待つ窓があれば、先に材料の写しを控える（既に在る写しは残す）。新しい面で左右が自動になる
+/// スコープも席の全部を待つので、どのスコープにも控え、待たずに据えるときと待ちの終わりに外す。
+pub fn swap_balloon_author_dpi(
+    world: &mut World,
+    seat: GhostSeatId,
+    author_dpi: u16,
+) -> Option<u16> {
+    let basis = seat_state::<DefaultPlacementBasis>(world, seat)?;
+    if basis.balloon.author_dpi == author_dpi {
+        return None;
+    }
+    let before = BasisBeforeSwap(basis.clone());
+    if let Some(windows) = seat_windows(world, seat).cloned() {
+        let seat_waits = windows.scopes().any(|s| scope_waits(world, &windows, s));
+        for char_window in windows.scopes().filter_map(|s| windows.char_window(s)) {
+            if seat_waits || has_waiting_ops(world, char_window) {
+                world.entity_mut(char_window).insert_if_new(before.clone());
+            }
+        }
+    }
+    let mut basis = seat_state_mut::<DefaultPlacementBasis>(world, seat)?;
+    basis.balloon.windowpositions.clear();
+    Some(std::mem::replace(&mut basis.balloon.author_dpi, author_dpi))
+}
+
+/// 位置を席の今の材料で据え直すので、入れ替える前の写しを外す。
+pub(crate) fn forget_basis_before_swap(world: &mut World, char_window: Entity) {
+    world.entity_mut(char_window).remove::<BasisBeforeSwap>();
+}
+
 /// 待ちの終わったスコープの列を、届いた順に当てて空にする。
 ///
 /// 拡大率の相の最後に毎回呼ぶ。関門を通って待ちが終われば同じフレームで、待っていた窓が外されて
@@ -124,16 +175,15 @@ pub fn apply_waiting_ops(world: &mut World, seat: GhostSeatId) {
         let Some(char_window) = windows.char_window(scope) else {
             continue;
         };
-        let ready =
-            world
-                .get::<WaitingBalloonOps>(char_window)
-                .is_some_and(|WaitingBalloonOps(ops)| {
-                    let makes_side_auto = ops.iter().any(WaitingBalloonOp::makes_side_auto);
-                    !op_waits(world, &windows, scope, char_window, makes_side_auto)
-                });
-        if !ready {
+        let ops = waiting_ops(world, char_window);
+        if ops.is_empty() && world.get::<BasisBeforeSwap>(char_window).is_none() {
             continue;
         }
+        let makes_side_auto = ops.iter().any(WaitingBalloonOp::makes_side_auto);
+        if op_waits(world, &windows, scope, char_window, makes_side_auto) {
+            continue;
+        }
+        forget_basis_before_swap(world, char_window);
         let Some(WaitingBalloonOps(ops)) = world.entity_mut(char_window).take() else {
             continue;
         };

@@ -22,7 +22,7 @@ use super::seat::{GhostSeatId, seat_ghost_name};
 use super::seat_windows::{put_seat_state, seat_state, seat_windows};
 use super::spawn::{BalloonLimit, GhostWindows};
 use super::waiting_balloon_ops::{
-    WaitingBalloonOp, defer_op, has_waiting_ops, op_waits, waiting_ops,
+    WaitingBalloonOp, defer_op, forget_basis_before_swap, has_waiting_ops, op_waits, waiting_ops,
 };
 
 /// 利用者がこのスコープのバルーンを標準の位置から動かした印（キャラ窓の entity に付ける）。
@@ -67,10 +67,11 @@ pub fn apply_face_windowposition(
     let Some(windows) = seat_windows(world, seat).cloned() else {
         return place_face_windowposition(world, seat, None, scope, wp);
     };
-    if let Some(char_window) = windows.char_window(scope)
-        && defer_face(world, seat, &windows, scope, char_window, &wp)
-    {
-        return true;
+    if let Some(char_window) = windows.char_window(scope) {
+        if defer_face(world, seat, &windows, scope, char_window, &wp) {
+            return true;
+        }
+        forget_basis_before_swap(world, char_window);
     }
     let moved = place_face_windowposition(world, seat, Some(&windows), scope, wp);
     if moved

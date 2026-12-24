@@ -24,7 +24,9 @@ use crate::resolver::{OffsetBase, PointPx};
 use crate::seat::{GhostSeatId, seat_ghost_name};
 use crate::seat_windows::{seat_state, seat_windows};
 use crate::spawn::GhostWindows;
-use crate::waiting_balloon_ops::{WaitingBalloonOp, defer_op, has_waiting_ops, op_waits};
+use crate::waiting_balloon_ops::{
+    WaitingBalloonOp, defer_op, has_waiting_ops, op_waits, placed_basis,
+};
 
 /// 台本のずらしの 1 軸。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -625,7 +627,7 @@ pub fn resettle_script_balloons(
                 scope, reason, "着地した大きさで台本のバルーン位置を解き直せない"
             );
         };
-        let Some(basis) = seat_state::<DefaultPlacementBasis>(world, seat).cloned() else {
+        let Some(basis) = placed_basis(world, seat, char_window).cloned() else {
             skipped("no_default_basis");
             continue;
         };
@@ -733,7 +735,7 @@ pub fn reanchor_after_balloon_resize(
         );
         return;
     }
-    let Some(basis) = seat_state::<DefaultPlacementBasis>(world, seat).cloned() else {
+    let Some(basis) = placed_basis(world, seat, char_window).cloned() else {
         return skipped("no_default_basis");
     };
     let (Some(prev), Some(solved)) = (

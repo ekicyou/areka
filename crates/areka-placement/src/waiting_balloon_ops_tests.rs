@@ -7,7 +7,7 @@ use log_capture_kit::capture;
 use wintf::ecs::DPI;
 use wintf::ecs::drag::WindowDragging;
 
-use super::{WaitingBalloonOps, apply_waiting_ops};
+use super::{BasisBeforeSwap, WaitingBalloonOps, apply_waiting_ops, swap_balloon_author_dpi};
 use crate::balloon_settled::BalloonSettled;
 use crate::display_scaling::StandardSizes;
 use crate::face_windowposition::{BalloonUserMoved, apply_face_windowposition, mark_user_moved};
@@ -159,6 +159,20 @@ impl Seat {
             .world
             .get::<BalloonFollow>(self.char_window(scope))
             .unwrap()
+    }
+
+    fn swap(&mut self, author_dpi: u16) -> Option<u16> {
+        swap_balloon_author_dpi(&mut self.world, SEAT, author_dpi)
+    }
+
+    /// 入れ替える前の材料の写しの、作者の DPI と、そのスコープの面の値。
+    fn before_swap(
+        &self,
+        scope: usize,
+    ) -> Option<(u16, Option<(WindowPosition, WindowPositionRaw)>)> {
+        let BasisBeforeSwap(before) = self.world.get(self.char_window(scope))?;
+        let face = before.balloon.windowpositions.get(&scope).cloned();
+        Some((before.balloon.author_dpi, face))
     }
 
     fn queued(&self, scope: usize) -> usize {
@@ -628,4 +642,78 @@ fn a_face_that_does_not_wait_writes_the_standard_sizes_only_for_an_unmoved_ballo
         let written = s.world.entity(c).contains::<StandardSizes>();
         assert_eq!(written, !moved, "動かした {moved}");
     }
+}
+
+#[test]
+fn swapping_the_author_dpi_returns_the_old_one_and_clears_the_face_values() {
+    let mut s = Seat::new();
+    s.face(0, "20");
+    assert_eq!(s.swap(96), None);
+    assert_eq!(s.face_in_basis(0), Some(face_value("20")));
+
+    assert_eq!(s.swap(192), Some(96));
+    assert_eq!(s.face_in_basis(0), None);
+    let basis = s.world.first_seat_state::<DefaultPlacementBasis>().unwrap();
+    assert_eq!(basis.balloon.author_dpi, 192);
+    assert_eq!(s.before_swap(0), None, "待つ窓が無ければ写しを控えない");
+}
+
+#[test]
+fn the_oldest_basis_is_kept_until_the_wait_ends_even_without_a_queue() {
+    let mut s = Seat::new();
+    s.face(0, "20");
+    s.wait(0);
+    s.swap(192);
+    s.swap(144);
+    let oldest = Some((96, Some(face_value("20"))));
+    assert_eq!(s.before_swap(0), oldest);
+    apply_waiting_ops(&mut s.world, SEAT);
+    assert_eq!(s.before_swap(0), oldest, "まだ待っている");
+
+    s.settle(0);
+    assert_eq!(s.queued(0), 0, "前提: 列は無い");
+    apply_waiting_ops(&mut s.world, SEAT);
+    assert_eq!(s.before_swap(0), None);
+}
+
+#[test]
+fn a_scope_placed_without_waiting_drops_the_old_basis() {
+    let mut s = Seat::new();
+    s.wait(0);
+    s.swap(192);
+    s.face(0, "20");
+    s.face(1, "20");
+    assert_eq!(s.queued(0), 1);
+    assert!(s.before_swap(0).is_some());
+    assert_eq!(s.queued(1), 0, "前提: 左右を決めたスコープは待たない");
+    assert_eq!(s.before_swap(1), None);
+}
+
+#[test]
+fn a_scope_whose_side_is_automatic_keeps_the_old_basis_until_the_whole_seat_ends() {
+    let mut s = Seat::new();
+    s.align(1, ScriptAlign::None);
+    s.wait(0);
+    s.swap(192);
+    s.face(1, "20");
+    assert_eq!(s.queued(1), 1);
+    apply_waiting_ops(&mut s.world, SEAT);
+    assert!(s.before_swap(1).is_some());
+
+    s.settle(0);
+    apply_waiting_ops(&mut s.world, SEAT);
+    assert_eq!(s.queued(1), 0);
+    assert_eq!(s.before_swap(1), None);
+    assert_eq!(s.face_in_basis(1), Some(face_value("20")));
+}
+
+#[test]
+fn a_queue_left_after_the_wait_still_keeps_the_old_basis() {
+    let mut s = Seat::new();
+    s.wait(0);
+    s.offset(0, abs(5, 6));
+    s.settle(0);
+    s.swap(192);
+    assert_eq!(s.before_swap(0), Some((96, None)));
+    assert_eq!(s.before_swap(1), None);
 }

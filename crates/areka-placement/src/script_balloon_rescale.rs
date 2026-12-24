@@ -23,6 +23,7 @@ use super::script_balloon::{ScriptBalloonUnsettled, is_script_placed};
 use super::seat::{GhostSeatId, seat_ghost_name};
 use super::seat_windows::{seat_state, seat_windows};
 use super::spawn::{BalloonKeywordBase, GhostWindowMarker};
+use super::waiting_balloon_ops::BasisBeforeSwap;
 
 /// 拡大率の相の前に求めた、席の台本のバルーンの標準とずらし。
 #[derive(Debug, Default)]
@@ -293,15 +294,22 @@ fn solve_window(world: &World, char_window: Entity) -> Result<StandardScope, &'s
         .ok_or("not_resolved")
 }
 
+/// 席の材料が待ちの間に入れ替わったスコープは、入れ替わる前の材料で解く。
 fn solve(world: &World, seat: GhostSeatId) -> Result<Vec<StandardScope>, &'static str> {
     let windows = seat_windows(world, seat).ok_or("no_ghost_windows")?;
     let basis = seat_state::<DefaultPlacementBasis>(world, seat).ok_or("no_default_basis")?;
-    Ok(resolve_standard_scopes(
-        world,
-        windows,
-        &basis.source,
-        &basis.balloon,
-    ))
+    let resolve = |basis: &DefaultPlacementBasis| {
+        resolve_standard_scopes(world, windows, &basis.source, &basis.balloon)
+    };
+    let solved = resolve(basis).into_iter().filter_map(|standard| {
+        match world.get::<BasisBeforeSwap>(standard.running.char_window) {
+            Some(BasisBeforeSwap(before)) => resolve(before)
+                .into_iter()
+                .find(|s| s.running.char_window == standard.running.char_window),
+            None => Some(standard),
+        }
+    });
+    Ok(solved.collect())
 }
 
 fn standard_of<'a>(

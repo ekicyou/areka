@@ -22,6 +22,7 @@ use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::SeatStateForTest as _;
 use areka_placement::seat_windows::seat_windows;
 use areka_placement::spawn::BalloonKeywordBase;
+use areka_placement::waiting_balloon_ops::swap_balloon_author_dpi;
 use areka_sylphya::{Axis, PersistKey};
 use bevy_ecs::entity::Entity;
 use wintf::ecs::drag::{DragConfig, DragEndEvent, DragEvent, OnDragEnd, WindowDragging};
@@ -260,6 +261,13 @@ impl RescaleSeat {
     /// バルーンの面の `windowposition` が替わる（`x` は数か言葉）。画面の内へ押し戻さない指定は保つ。
     pub(in crate::frame) fn face(&mut self, x: Option<&str>, y: Option<i32>) {
         apply_face_windowposition(&mut self.harness.world, SEAT, SCOPE, face_value(x, y));
+    }
+
+    /// 作者の DPI が `author_dpi` で、面の `windowposition.x` が `x` のバルーンへ切り替える（材料の入れ替えと面の値を本番の順で届ける）。
+    pub(in crate::frame) fn switch_balloon(&mut self, author_dpi: u16, x: Option<&str>) {
+        let swapped = swap_balloon_author_dpi(&mut self.harness.world, SEAT, author_dpi);
+        assert!(swapped.is_some(), "前提: 作者の DPI が替わる");
+        self.face(x, None);
     }
 
     /// 位置の初期化で、バルーンを今の標準の位置へ戻す。

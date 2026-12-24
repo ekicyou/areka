@@ -296,3 +296,159 @@ fn commands_are_applied_after_the_waiting_windows_of_another_scope_are_removed()
         "続く命令はその場で当たる"
     );
 }
+
+/// 面の値が `x` のバルーンを、台本のずらしだけ（向きは面の値のまま）か descript で置いた席。
+fn placed_by_face(by: PlacedBy, x: Option<&str>, moved: bool) -> RescaleSeat {
+    let mut s = RescaleSeat::new(Left, PlacedBy::Descript);
+    s.face(x, None);
+    if by == PlacedBy::Script {
+        s.set_offset((0, 0));
+    }
+    if moved {
+        s.drag(SHIFT);
+    }
+    s
+}
+
+const FACES: [Option<&str>; 4] = [None, Some("40"), Some("center"), Some("bottom")];
+
+/// 待ちの作り方と、待ちの終わらせ方。最後の 1 つは、バルーンの窓だけの拡大率が変わる。
+const BALLOON_SWITCH_WAITS: [(&str, Op, Op); 5] = [
+    (
+        "相の前",
+        |s| s.set_dpi(&[Char, Balloon], 144),
+        |s| finish(s, WAITS[0]),
+    ),
+    (
+        "両方が札",
+        |s| {
+            s.set_dpi(&[Char, Balloon], 144);
+            s.run_frame(&[Char, Balloon], &[Char, Balloon]);
+        },
+        |s| finish(s, WAITS[1]),
+    ),
+    (
+        "バルーンが札",
+        |s| {
+            s.set_dpi(&[Char, Balloon], 144);
+            s.run_frame(&[Char, Balloon], &[Balloon]);
+        },
+        |s| finish(s, WAITS[2]),
+    ),
+    (
+        "キャラクターが札",
+        |s| {
+            s.set_dpi(&[Char, Balloon], 144);
+            s.run_frame(&[Balloon, Char], &[Char]);
+        },
+        |s| finish(s, WAITS[3]),
+    ),
+    (
+        "バルーンだけ",
+        |s| s.set_dpi(&[Balloon], 144),
+        |s| {
+            s.run_frame(&[Balloon], &[]);
+        },
+    ),
+];
+
+#[test]
+fn balloon_switches_during_the_wait_end_where_they_would_after_it() {
+    type Switch = &'static [(u16, Option<&'static str>)];
+    let switches: [Switch; 5] = [
+        &[(192, None)],
+        &[(192, Some("40"))],
+        &[(192, Some("center"))],
+        &[(192, Some("40")), (144, Some("bottom"))],
+        &[(192, Some("40")), (96, Some("center"))],
+    ];
+    let mut wrong = Vec::new();
+    for by in [PlacedBy::Script, PlacedBy::Descript] {
+        for from in FACES {
+            for moved in [false, true] {
+                for (wait, begin, end) in BALLOON_SWITCH_WAITS {
+                    for switch in switches {
+                        let run = |during: bool| {
+                            let mut s = placed_by_face(by, from, moved);
+                            begin(&mut s);
+                            if !during {
+                                end(&mut s);
+                            }
+                            for &(author_dpi, x) in switch {
+                                s.switch_balloon(author_dpi, x);
+                            }
+                            if during {
+                                end(&mut s);
+                            }
+                            (s.offset(), s.shown_offset())
+                        };
+                        let (during, after) = (run(true), run(false));
+                        if during != after {
+                            wrong.push(format!(
+                                "{by:?} {from:?} 動かした {moved} {wait} {switch:?}: {during:?} / {after:?}"
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{} 件\n{}", wrong.len(), wrong.join("\n"));
+}
+
+#[test]
+fn a_moved_balloon_keeps_its_shift_from_the_old_keyword_through_a_switch_during_the_wait() {
+    for (wait, begin, end) in BALLOON_SWITCH_WAITS {
+        let mut s = placed_by_face(PlacedBy::Script, Some("center"), true);
+        assert_eq!(s.offset(), (50 + 10, -200 + 7), "前提");
+        begin(&mut s);
+        s.switch_balloon(192, Some("40"));
+        end(&mut s);
+        let want = if wait == "バルーンだけ" {
+            (-25 + 10, -300 + 7)
+        } else {
+            (75 + 15, -300 + 11)
+        };
+        assert_eq!(s.offset(), want, "{wait}");
+        assert_eq!(s.shown_offset(), want, "{wait}: 窓");
+    }
+}
+
+#[test]
+fn a_switch_to_a_balloon_of_another_size_during_the_wait_keeps_the_shift() {
+    for by in [Some("40"), Some("center"), Some("bottom")] {
+        for (wait, begin, end) in BALLOON_SWITCH_WAITS {
+            let run = |during: bool| {
+                let mut s = placed_by_face(PlacedBy::Script, by, true);
+                begin(&mut s);
+                if !during {
+                    end(&mut s);
+                }
+                // 本番と同じく、絵を替え、材料と面の値を届け、そのフレームの突合で大きさが着く。
+                s.show_face(Balloon, (340, 240));
+                s.switch_balloon(192, by);
+                s.land();
+                if during {
+                    end(&mut s);
+                    s.land();
+                }
+                assert_eq!(s.size(Balloon), (510, 360), "{by:?} {wait}");
+                (s.offset(), s.shown_offset())
+            };
+            assert_eq!(run(true), run(false), "{by:?} {wait}");
+        }
+    }
+}
+
+#[test]
+fn a_switch_before_the_first_show_keeps_the_shift_when_the_sizes_land_during_the_wait() {
+    let mut s = RescaleSeat::restored_before_first_show(Left, SHIFT);
+    s.face(Some("40"), None);
+    s.set_dpi(&[Char, Balloon], 144);
+    s.switch_balloon(192, None);
+    s.first_show(&[(Char, (400, 400)), (Balloon, (300, 200))]);
+    assert!(!s.is_unsettled(), "前提: 待ちの間に着地した");
+    s.run_frame(&[Char, Balloon], &[]);
+    assert_eq!(s.offset(), (-450 + 60 + 15, 11));
+    assert_eq!(s.shown_offset(), s.offset(), "窓");
+}
