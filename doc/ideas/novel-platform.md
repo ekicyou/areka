@@ -51,7 +51,7 @@
 
 ## 依頼書が届いたときの申し送り
 
-- `ALLOWED_EVENT_IDS`（`crates/areka-kanade/src/schedule/events.rs`）は「ukadoc の固定名だけ・各行に ukadoc の URL」の決まり。ノベル用の独自イベントを足すには、表の決まりを広げる必要がある。
+- `ALLOWED_EVENT_IDS`（`crates/areka-kanade/src/schedule/events_allowed.rs`）は「ukadoc の固定名だけ・各行に ukadoc の URL」の決まり。ノベル用の独自イベントを足すには、表の決まりを広げる必要がある。
 - 演劇の種別（`type,ghost`＋印か、`/play/` の置き場か）は、依頼書の「起動の形」で決める。新しい種別なら `shiori4-api` に「演劇から SHIORI を選ぶ書き方」を足しに戻る。
 - `doc/pasta-profile.md` の訂正は済み、と返す。
 

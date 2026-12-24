@@ -5,6 +5,7 @@ use std::marker::PhantomData;
 use std::time::Duration;
 
 use wintf::ecs::pointer::PointerState;
+use wintf::ecs::window::break_key_run;
 use wintf::ecs::world::TickWaker;
 
 const BUTTONS: usize = 5;
@@ -24,10 +25,11 @@ impl Drop for HoldGuard {
     }
 }
 
-/// 門を閉じる。閉じている門へ重ねて呼ばない（メニューは 1 つ）。
+/// 門を閉じ、押しっぱなしの続きを切る。閉じている門へ重ねて呼ばない（メニューは 1 つ）。
 pub fn engage() -> HoldGuard {
     debug_assert!(!is_held(), "hold engaged twice");
     HELD.with(|h| h.set(true));
+    break_key_run();
     HoldGuard(PhantomData)
 }
 
