@@ -412,8 +412,8 @@ impl LayerPictures {
         }
     }
 
-    /// 描けたフレームの終わり。控えを上限に収める。
-    pub(super) fn end_frame(&self) {
+    /// 描けたフレームの終わりか、描き手の片付け。控えを上限に収める。
+    pub(crate) fn end_frame(&self) {
         if let Some(mut store) = self.open() {
             store.trim_pool();
         }

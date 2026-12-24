@@ -338,6 +338,7 @@ impl ViewboxExecutor {
             list,
             content: settled,
             range_independent: !has_image && !faces.bitmap,
+            holds: Vec::new(),
         })
     }
 

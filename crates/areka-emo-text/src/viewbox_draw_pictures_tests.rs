@@ -4,12 +4,14 @@ use std::cell::Cell;
 use std::sync::Weak;
 
 use alloc_count_kit::AllocSession;
+use bevy_ecs::entity::Entity;
 use windows_core::IUnknown;
 use wintf::com::dwrite::dwrite_create_factory;
 use wintf::com::shared::D2D1DeviceContext;
 use wintf::ecs::GraphicsCore;
 use wintf::ecs::color::ComposeMode;
 
+use super::super::nodes::LinePictures;
 use super::super::record::{REUSE_OFF, target_props};
 use super::super::test_support::require_hardware;
 use super::*;
@@ -64,6 +66,15 @@ fn key_of(place: &LayerPictures, face: &IDWriteFontFace, glyph: u16) -> GlyphKey
     }
 }
 
+impl PictureHold {
+    /// 控えに無い札と、その残りを見る口。
+    pub(crate) fn sample() -> (PictureHold, Weak<()>) {
+        let hold = PictureHold(Arc::default());
+        let left = Arc::downgrade(&hold.0);
+        (hold, left)
+    }
+}
+
 /// 描かずに覚えを出し入れする、ほかの層のテストの口。
 impl LayerPictures {
     /// 絵の無い 1 件を覚える。
@@ -82,6 +93,18 @@ impl LayerPictures {
         let sample = Arc::downgrade(&picture.expect("絵").hold.0);
         assert_eq!(sample.strong_count(), 1, "前提: 控えだけが持つ");
         sample
+    }
+
+    /// 控えから借りた小さな絵の札を、行の節 `row` だけに持たせる。
+    pub(crate) fn hold_by_row(&self, world: &mut World, row: Entity) -> Weak<()> {
+        let dc = context(world.resource::<GraphicsCore>());
+        let format = intermediate_format(ComposeMode::U8);
+        let picture = self.take(dc.as_interface(), (1, 1), format, PictureUse::Row);
+        let hold = picture.expect("絵").hold;
+        let left = Arc::downgrade(&hold.0);
+        world.entity_mut(row).insert(LinePictures(vec![hold]));
+        assert_eq!(left.strong_count(), 2, "前提: 控えと節が持つ");
+        left
     }
 
     /// 控えの上限（全部の場所の合計）を枚数 0 にする。

@@ -1,4 +1,5 @@
 use std::cell::RefCell;
+use std::sync::Weak;
 use wintf::com::shared::D2D1CommandList;
 
 use crate::bindings::{D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, ID2D1DeviceContext};
@@ -9,7 +10,8 @@ use wintf::ecs::{
     Arrangement, DrawRangeIndependent, GraphicsCore, HitTest, MixMode, Visual, VisualDrawContent,
 };
 
-use super::nodes::{LineNodes, RecordedLine, SyncOutcome};
+use super::nodes::{LineNodes, LinePictures, RecordedLine, SyncOutcome};
+use super::pictures::PictureHold;
 use crate::TextLayerError;
 use crate::actor::Margin;
 use crate::canvas::{GlyphRunContent, RegionTransform, Resident, ResidentContent, TextEffects};
@@ -77,6 +79,7 @@ impl Fixture {
                 list: list.clone(),
                 content: line.range,
                 range_independent: independent(line.index),
+                holds: Vec::new(),
             })
         };
         let result = self.nodes.sync(&mut self.world, offset, lines, &mut record);
@@ -271,6 +274,7 @@ fn the_drawn_range_follows_every_record_not_the_line_range() {
                         bottom,
                     },
                     range_independent: true,
+                    holds: Vec::new(),
                 })
             })
             .unwrap();
@@ -512,6 +516,7 @@ fn lines_pushed_at_a_later_step_are_cut_again_once_where_they_stay() {
                 list: list.clone(),
                 content: line.settled_range(),
                 range_independent: true,
+                holds: Vec::new(),
             })
         };
         f.nodes.set_scroll_out(two_steps());
@@ -578,4 +583,160 @@ fn a_pushed_line_stays_in_the_ledger_when_its_recording_fails() {
     assert_eq!(f.children(), nodes[..1], "台帳の行だけが残る");
     let offset = f.world.get::<Arrangement>(nodes[0]).unwrap().offset;
     assert_eq!((offset.x, offset.y), (0.0, 90.0), "押し出しの直前の位置");
+}
+
+impl Fixture {
+    /// 記録ごとに新しい札を 1 つ渡して同期する。答えは、記録した行の札の残りを見る口（記録の順）。
+    fn sync_holding(
+        &mut self,
+        block: i32,
+        lines: &[LineSpec],
+        frame: Option<ScrollOutFrame>,
+    ) -> Vec<Weak<()>> {
+        if let Some(frame) = frame {
+            self.nodes.set_scroll_out(frame);
+        }
+        let list = self.list();
+        let mut left = Vec::new();
+        let mut record = |line: &LineSpec| {
+            let (hold, sample) = PictureHold::sample();
+            left.push(sample);
+            Ok(RecordedLine {
+                list: list.clone(),
+                content: line.range,
+                range_independent: true,
+                holds: vec![hold],
+            })
+        };
+        self.nodes
+            .sync(&mut self.world, (0, block), lines, &mut record)
+            .unwrap();
+        left
+    }
+}
+
+/// どの札が残っているか。
+fn held(holds: &[Weak<()>]) -> Vec<bool> {
+    holds.iter().map(|hold| hold.strong_count() > 0).collect()
+}
+
+/// `now_ms` の、行 `0..first_visible_line` を 1 段で押し出す入力（0 なら押し出しの無い、時刻だけの入力）。
+fn at(now_ms: i64, first_visible_line: usize) -> ScrollOutFrame {
+    let committed = -(first_visible_line as i32) * LINE_PX;
+    let push = PushPermit {
+        first_visible_line,
+        before: 0,
+        steps: vec![PushStep {
+            ordinal: 10,
+            at: at_ms(now_ms),
+            committed,
+        }],
+        length: ms(300),
+    };
+    ScrollOutFrame {
+        frame_now: at_ms(now_ms),
+        push: (first_visible_line > 0).then_some(push),
+        ..two_steps()
+    }
+}
+
+/// 部品が挿されるたびに見た、（描く範囲が新しいか, 前の札が残っているか）。
+#[derive(Resource, Default)]
+struct Inserted(Vec<(bool, bool)>);
+
+#[test]
+fn a_row_swaps_its_commands_and_holds_in_one_insert() {
+    let mut f = Fixture::new();
+    let mut line = spec(0, "あ");
+    let first = f.sync_holding(0, std::slice::from_ref(&line), None);
+
+    // 同じ鍵・失敗した記録・鍵を忘れただけの回は、前の列と一緒に札も残す。
+    assert!(
+        f.sync_holding(0, std::slice::from_ref(&line), None)
+            .is_empty()
+    );
+    line.key = spec(0, "い").key;
+    let failed = f.nodes.sync(
+        &mut f.world,
+        (0, 0),
+        std::slice::from_ref(&line),
+        &mut |_: &LineSpec| {
+            Err(TextLayerError::Device {
+                hresult: -1,
+                context: "test",
+            })
+        },
+    );
+    assert!(failed.is_err());
+    f.nodes.forget();
+    assert_eq!(held(&first), [true]);
+
+    f.world.init_resource::<Inserted>();
+    let old = first[0].clone();
+    f.world.add_observer(
+        move |on: On<Insert<(VisualDrawContent, LinePictures)>>,
+              rows: Query<&VisualDrawContent>,
+              mut seen: ResMut<Inserted>| {
+            let new = rows
+                .get(on.entity)
+                .is_ok_and(|content| content.local_aabb.0.right == 300.0);
+            seen.0.push((new, old.strong_count() > 0));
+        },
+    );
+    line.range.right = 300;
+    let second = f.sync_holding(0, std::slice::from_ref(&line), None);
+    assert_eq!(f.world.resource::<Inserted>().0, [(true, false)]);
+    assert_eq!((held(&first), held(&second)), (vec![false], vec![true]));
+}
+
+#[test]
+fn a_removed_row_drops_only_its_own_holds() {
+    let mut f = Fixture::new();
+    let holds = f.sync_holding(0, &specs(&[0, 1, 2]), None);
+    f.sync_holding(0, &specs(&[0, 2]), None);
+    assert_eq!(held(&holds), [true, false, true]);
+    f.world.despawn(f.scroll);
+    assert_eq!(held(&holds), [false; 3], "描き手の片付けは節ごと消す");
+}
+
+#[test]
+fn a_fading_row_keeps_its_holds_until_it_is_released() {
+    for (name, now, drop_all, lines) in [
+        ("期限", 300, false, vec![1, 2]),
+        ("戻り", 150, false, vec![0, 1, 2]),
+        ("全部の放し", 150, true, vec![1, 2]),
+    ] {
+        let mut f = Fixture::new();
+        let holds = f.sync_holding(0, &specs(&[0, 1]), None);
+        f.sync_holding(-LINE_PX, &specs(&[1, 2]), Some(at(0, 1)));
+        for before in [now / 2, now - 1] {
+            f.sync_holding(-LINE_PX, &specs(&[1, 2]), Some(at(before, 0)));
+            assert_eq!(held(&holds), [true, true], "{name}: {before} ms");
+        }
+        let frame = ScrollOutFrame {
+            drop_all,
+            ..at(now, 0)
+        };
+        let new = f.sync_holding(-LINE_PX, &specs(&lines), Some(frame));
+        assert_eq!(held(&holds), [false, true], "{name}");
+        assert_eq!(held(&new), vec![true; lines.len() - 2], "{name}");
+    }
+}
+
+/// 台帳の位置で切り直した行は、切り直した列の札だけを期限まで持つ。
+#[test]
+fn a_pushed_row_that_is_cut_again_swaps_its_holds() {
+    let (mut f, lines) = drawn_at_home(RIGHT_ONLY);
+    f.nodes.forget();
+    let home = f.sync_holding(0, &lines, None);
+    let cut = f.sync_holding(-100, &[], Some(two_steps()));
+    assert_eq!(
+        held(&home),
+        [false, true, false],
+        "切り直したのは 1・3 行目"
+    );
+    f.sync_holding(-100, &[], Some(at(299, 0)));
+    assert_eq!((held(&home)[1], held(&cut)), (true, vec![true, true]));
+    f.sync_holding(-100, &[], Some(at(300, 0)));
+    assert_eq!((held(&home)[1], held(&cut)), (false, vec![false, false]));
 }

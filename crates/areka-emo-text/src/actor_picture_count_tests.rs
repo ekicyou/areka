@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use areka_sakura::contract::{ActorKey, CueCommand, FONT_TAG_CARRIER};
 use bevy_ecs::entity::Entity;
-use bevy_ecs::prelude::World;
+use bevy_ecs::prelude::{With, World};
 use dola::TimePoint;
 use wintf::ecs::GraphicsCore;
 use wintf::ecs::color::ComposeMode;
@@ -17,6 +17,7 @@ use super::test_support::{
 use super::{TextLayerRuntime, TextSlotBinding, present_frame};
 use crate::place::PlaceKey;
 use crate::state::TextLayerConfig;
+use crate::viewbox_draw::nodes::LinePictures;
 use crate::viewbox_draw::{FAIL_RECORDING, LayerPictures};
 
 const DONE: TimePoint = TimePoint::MAX;
@@ -213,4 +214,22 @@ fn a_drawn_frame_ends_within_the_pool_limit() {
     rt.apply_cue(&instant("0", CueCommand::Text("い".into())));
     present_frame(&mut rt, &mut world, DONE).expect("提示");
     assert_eq!(pooled.strong_count(), 0);
+}
+
+/// 後に描くものが無くても、表示していた分の絵は上限を越えて残らない。
+#[test]
+fn a_frame_that_only_discards_a_painter_ends_within_the_pool_limit() {
+    let (mut world, window, slot) = com_world();
+    let shell = TextSlotBinding::new(slot, window, 1.0, SHELL_IMAGE, SHELL_IMAGE);
+    let (mut rt, place) = boxed(&mut world, shell);
+    let layer = Rc::clone(&rt.place_pictures[&place].layer);
+    let mut rows = world.query_filtered::<Entity, With<LinePictures>>();
+    let row = rows.single(&world).expect("行の節は 1 つ");
+    let shown = layer.hold_by_row(&mut world, row);
+    layer.pool_nothing();
+
+    rt.apply_cue(&instant("0", CueCommand::ClearAll));
+    show(&mut rt, &mut world, shell);
+    assert!(!rt.surfaces.contains_key(&place), "前提: 描き手を捨てた");
+    assert_eq!(shown.strong_count(), 0);
 }

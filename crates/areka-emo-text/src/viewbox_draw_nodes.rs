@@ -17,6 +17,7 @@ use crate::bindings::{D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_INTERPOLATION_MODE_N
 use crate::scroll_fade::{ScrollOutFrame, push_cause};
 use crate::viewbox::{LineKey, LineSpec, PxRect, block_axis_vector};
 
+use super::pictures::PictureHold;
 use super::scroll_fade::{FadingLine, ScrollFades};
 
 /// 1 行を記録した答え（閉じた命令の列・描く範囲・描く範囲に依らない宣言の真偽）。
@@ -25,7 +26,13 @@ pub(crate) struct RecordedLine {
     /// 落ち着いた字の範囲（行の範囲か、文字の領域の縁で切った所）と、動いている字の描かれうる所の和（行の範囲と同じ座標）。
     pub content: PxRect,
     pub range_independent: bool,
+    /// 命令の列が参照する絵の札。
+    pub holds: Vec<PictureHold>,
 }
+
+/// 節の命令の列が参照する絵の札（読まない。列が替わるか節が消えるまで、絵を使用中に保つ）。
+#[derive(Component)]
+pub(crate) struct LinePictures(#[expect(dead_code)] pub(super) Vec<PictureHold>);
 
 /// 1 回の同期で書いた数（どれも 0 で `moved` が偽なら部品を 1 つも書いていない）。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -296,13 +303,15 @@ fn recut(key: LineKey, range: PxRect, region: (u32, u32), line: &FadingLine) -> 
     (spec.settled_range() != drawn).then_some(spec)
 }
 
-fn draw_content(recorded: RecordedLine) -> VisualDrawContent {
-    VisualDrawContent::new_ex(
+/// 命令の列と札（いつも 1 回の挿入で一緒に替える）。
+fn draw_content(recorded: RecordedLine) -> (VisualDrawContent, LinePictures) {
+    let content = VisualDrawContent::new_ex(
         aabb(recorded.content),
         recorded.list,
         D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
         D2D1_COMPOSITE_MODE_SOURCE_OVER,
-    )
+    );
+    (content, LinePictures(recorded.holds))
 }
 
 fn aabb(range: PxRect) -> Aabb {

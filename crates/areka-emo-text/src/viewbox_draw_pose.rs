@@ -359,6 +359,7 @@ pub(super) fn place(
         content,
         range_independent: row.range_independent
             && fade.moving().iter().all(|g| g.pose.tilt == 0.0),
+        holds: Vec::new(),
     })
 }
 

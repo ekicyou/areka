@@ -291,8 +291,7 @@ impl ViewboxExecutor {
         self.planner.scroll_state()
     }
 
-    /// 絵の取っ手（テストだけの読み口）。
-    #[cfg(test)]
+    /// 絵の取っ手。
     pub(crate) fn pictures(&self) -> &Rc<LayerPictures> {
         &self.pictures
     }

@@ -43,6 +43,7 @@ fn one_line_node_is_logged_and_read_back_from_the_container() {
                 list: list.clone(),
                 content: FILL,
                 range_independent: true,
+                holds: Vec::new(),
             })
         })
         .expect("行の節の同期");

@@ -216,12 +216,17 @@ struct ActorRender {
 }
 
 impl ActorRender {
-    /// 印の面を消してから文字の区画を外す。
+    /// 印の面を消してから文字の区画を外し、使い終わった絵を控えの上限に収める
+    /// （後に描くものが無ければ、フレームの終わりの回収は来ない）。
     fn discard(self, world: &mut bevy_ecs::world::World) {
         if let Some(markers) = self.markers {
             markers.despawn(world);
         }
         self.surface.release(world);
+        let pictures = Rc::clone(self.executor.pictures());
+        // 途中の字の絵の札も落としてから収める。
+        drop(self.executor);
+        pictures.end_frame();
     }
 }
 

@@ -82,6 +82,7 @@ impl Fixture {
                 list: list.clone(),
                 content: content(line.index),
                 range_independent: true,
+                holds: Vec::new(),
             })
         };
         let outcome = self
@@ -527,6 +528,7 @@ impl Fixture {
                 list: empty_list(&dc),
                 content: content(line.index),
                 range_independent: true,
+                holds: Vec::new(),
             })
         };
         let outcome = self
