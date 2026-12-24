@@ -11,9 +11,9 @@ fn compact_sizes_hold_only_the_five_keyed_values() {
         entries,
         [
             r#"<x:Double x:Key="ComboBoxMinHeight">24</x:Double>"#,
-            r#"<Thickness x:Key="ComboBoxPadding">12,1,0,3</Thickness>"#,
+            r#"<Thickness x:Key="ComboBoxPadding">8,1,0,3</Thickness>"#,
             r#"<x:Double x:Key="TextControlThemeMinHeight">24</x:Double>"#,
-            r#"<Thickness x:Key="TextControlThemePadding">2,2,6,1</Thickness>"#,
+            r#"<Thickness x:Key="TextControlThemePadding">8,2,6,1</Thickness>"#,
             r#"<x:Double x:Key="NavigationViewItemOnLeftMinHeight">32</x:Double>"#,
         ]
     );
