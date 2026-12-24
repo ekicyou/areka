@@ -56,7 +56,7 @@ fn a_shell_only_zoom_moves_by_the_ratio_and_the_gap_joins_the_shift_of_the_next_
 }
 
 /// シェルを 400% にした席。192 の画面では上限で 200% に下がり、キャラクターは幅 1600 のまま、バルーンだけ 2 倍になる。
-fn capped_after_a_move(align: ScriptAlign, by: PlacedBy, moved: bool) -> RescaleSeat {
+pub(super) fn capped_after_a_move(align: ScriptAlign, by: PlacedBy, moved: bool) -> RescaleSeat {
     let mut s = RescaleSeat::new(align, by);
     s.harness.advance_frame();
     s.scale_shell(400);

@@ -671,5 +671,9 @@ mod balloon_two_scope_tests;
 mod balloon_zoom_tests;
 
 #[cfg(all(test, target_pointer_width = "64"))]
+#[path = "dpi_balloon_writes_tests.rs"]
+mod balloon_writes_tests;
+
+#[cfg(all(test, target_pointer_width = "64"))]
 #[path = "drawn_extent_tests.rs"]
 mod drawn_extent_tests;

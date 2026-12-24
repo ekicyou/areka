@@ -15,7 +15,7 @@ pub(super) const SHIFT: (i32, i32) = (10, 7);
 
 pub(super) type Op = fn(&mut RescaleSeat);
 
-const SCRIPT_OPS: [(&str, Op); 5] = [
+pub(super) const SCRIPT_OPS: [(&str, Op); 5] = [
     ("ずらし", |s| s.set_offset((-30, 20))),
     ("右", |s| s.align(Right, true)),
     ("center", |s| s.align(Center, true)),
@@ -29,7 +29,7 @@ const SCRIPT_OPS: [(&str, Op); 5] = [
     }),
 ];
 
-const RESET_OPS: [(&str, Op); 6] = [
+pub(super) const RESET_OPS: [(&str, Op); 6] = [
     ("台本の初期化", |s| {
         s.reset_by(BalloonResetTrigger::Script)
     }),
@@ -53,7 +53,7 @@ const RESET_OPS: [(&str, Op); 6] = [
     }),
 ];
 
-const FACE_OPS: [(&str, Op); 8] = [
+pub(super) const FACE_OPS: [(&str, Op); 8] = [
     ("数の面", |s| s.face(Some("20"), Some(-10))),
     ("center の面", |s| s.face(Some("center"), Some(-10))),
     ("面を替えて戻す", |s| {
@@ -96,7 +96,7 @@ const TOP_SHELL: &[(&str, &str)] = &[
 /// 資産づくりが読んだ、記憶のずらし。
 pub(super) const SAVED: Option<(i32, i32)> = Some((-290, 7));
 
-const SHELL_OPS: [(&str, Op); 14] = [
+pub(super) const SHELL_OPS: [(&str, Op); 14] = [
     ("右のシェル", |s| s.switch_shell(RIGHT_SHELL, None)),
     ("右のシェルと記憶", |s| {
         s.switch_shell(RIGHT_SHELL, SAVED)

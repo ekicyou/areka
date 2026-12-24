@@ -165,7 +165,8 @@ crates/areka-runtime/src/frame/
 ├── dpi_balloon_wait_sequence_tests.rs  # 預けた後に材料や面の大きさが替わる場面
 ├── dpi_balloon_wait_matrix_tests.rs    # 隠れた窓・拡大率がもう一度変わる・初めて表示する前との組み合わせ
 ├── dpi_balloon_two_scope_tests.rs      # 左右が自動のスコープが 2 つある場面
-└── dpi_balloon_zoom_tests.rs           # 表示倍率と合計の上限
+├── dpi_balloon_zoom_tests.rs           # 表示倍率と合計の上限
+└── dpi_balloon_writes_tests.rs         # 書き込みの回数・材料が無い席・記憶への書き込み
 ```
 
 ### 変えるファイル
