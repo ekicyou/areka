@@ -93,4 +93,4 @@
 - `OnKeyPress` を送る道が出来た。ゴーストの窓（キャラクターの窓とバルーンの窓）が受けた押下は、`crates/areka/src/menu/shortcut.rs` の `on_ghost_key_down` を通る。近道に当たらない押下は `key_press::on_key_down` が送る。
 - 全画面から窓へ戻るキーを `OnKeyPress` の例外にするなら、送る前の `on_ghost_key_down` の先頭で拾う。今ある近道と同じく `key_press::end_hold` を呼ぶと、押しっぱなしの繰り返しも送られない。
 - 今は Esc も Alt+Enter も送る。どのキーを戻るキーにするかは、この spec の要件で決める。
-- 出どころ: `key-press-event/design.md`「Revalidation Triggers」。
+- 出どころ: `completed/key-press-event/design.md`「Revalidation Triggers」。
