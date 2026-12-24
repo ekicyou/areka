@@ -129,7 +129,7 @@
 
 - `areka-reactor` に、文字を打つ欄の部品をこの spec が作る。`balloon-communicatebox` は後から同じ部品を使う。上の本文に「`balloon-communicatebox` が先に作る」とある所は、この決めで読み替える。
 - この spec の入力欄は独立した窓なので、題の帯の無い小さい面の試し（`balloon-communicatebox` の再測定）を待たない。部品は、置く面に依らずに使える形にする。
-- 並べ方と寸法は、開発者が承認した `.kiro/specs/reactor-compact-settings/layout.md` の 3 節と 8 節（入力の吹き出し）に従う。
+- 並べ方と寸法は、開発者が承認した `.kiro/specs/completed/reactor-compact-settings/layout.md` の 3 節と 8 節（入力の吹き出し）に従う。
 - 要件定義のモデルは Opus。
 
 ## 申し送り（reactor-compact-settings より）

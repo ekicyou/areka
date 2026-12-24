@@ -695,7 +695,7 @@ Opus
 7. **いちばん不確かなもの**: `emo-text-color-glyph-reuse` のタスク 8.2（ヒープの記録）。減りが示せなければ開発者の裁定を待つので、`/release` の日が動く。
 8. **見つけた穴**: COMMUNICATE を受ける持ち主が決まっていない（`sstp-receive` の要件で決める）。
 9. **開発者の決め**: ⑴ 推奨バルーン（`recommended.balloon`）もネットワーク更新の対象に入れる ⑵ 着せ替えのメニューは作り、オーナードローは予約のまま（生きている決まり 6） ⑶ 素材の登記簿は作らない ⑷ `fake_mcp_test` のまれな赤は `areka-test-parallel-flakes` の件 3 で直す ⑸ `temp-path-exceptions-to-target` は取り下げ ⑹ 文字の入力の部品は `inputbox-user-input` が作る ⑺ `elevated-drop-filter` は手当てをせずに閉じる ⑻ `tick-gate-adoption` は閉じ、測る側の直しは覚え書きに置く。
-10. **WinUI3 の画面のレイアウト**: 開発者が承認した案の正本は `.kiro/specs/reactor-compact-settings/layout.md`（見本の絵は同じフォルダの `layout-mock.html`）。今ある窓は `reactor-compact-settings` と `reactor-compact-text` が直し、これから作る窓は各 spec の brief がこの文書を指す。
+10. **WinUI3 の画面のレイアウト**: 開発者が承認した案の正本は `.kiro/specs/completed/reactor-compact-settings/layout.md`（見本の絵は同じフォルダの `layout-mock.html`）。今ある窓は `reactor-compact-settings` と `reactor-compact-text` が直し、これから作る窓は各 spec の brief がこの文書を指す。
 
 ## 着手手順
 

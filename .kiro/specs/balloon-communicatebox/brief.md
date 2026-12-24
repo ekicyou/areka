@@ -116,7 +116,7 @@
 
 - この spec は、`inputbox-user-input` が `areka-reactor` に作る部品を使う。同 spec の後に置く。上の本文に「本 spec が先に作る」とある所は、この決めで読み替える。
 - この spec に残るのは、バルーンの中の決まった位置に欄を置く面（再測定の 3 つの候補から実機で選ぶ）・`communicatebox.*` の鍵・開け閉めの命令・2 つのイベント。
-- 並べ方と寸法は、開発者が承認した `.kiro/specs/reactor-compact-settings/layout.md` の 3 節と 8 節（入力の吹き出し）に従う。
+- 並べ方と寸法は、開発者が承認した `.kiro/specs/completed/reactor-compact-settings/layout.md` の 3 節と 8 節（入力の吹き出し）に従う。
 
 ## 申し送り（reactor-compact-settings より）
 

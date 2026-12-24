@@ -75,7 +75,7 @@ windows-reactor の上で一覧の窓を作り、`backlog-canon-store` の読む
 
 ## 申し送り: 窓の並べ方と寸法
 
-- 開発者が承認したレイアウトがある。正本は `.kiro/specs/reactor-compact-settings/layout.md`、見本の絵は同じフォルダの `layout-mock.html`。
+- 開発者が承認したレイアウトがある。正本は `.kiro/specs/completed/reactor-compact-settings/layout.md`、見本の絵は同じフォルダの `layout-mock.html`。
 - この spec の窓の形は同文書の 8 節、寸法は 3 節の表に従う。足りない寸法は、表に名前を足す。
 
 ## 申し送り（reactor-compact-settings より）

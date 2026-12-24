@@ -108,7 +108,7 @@ crates/areka-reactor/src/reactor_thread/
 ├── metrics_tests.rs    # 上の関数の試験
 └── window/
     └── rows.rs         # 行・見出し・注の部品（見た目だけ。値と知らせを知らない）
-.kiro/specs/reactor-compact-settings/
+.kiro/specs/completed/reactor-compact-settings/
 └── real-machine-check.md   # 実機の確かめの記録
 ```
 
