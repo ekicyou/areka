@@ -15,6 +15,7 @@ use wintf::ecs::window::monitor::Monitor;
 
 use super::*;
 use crate::balloon_lock::{apply_script_balloon_lock, hold_reason, seed_balloon_lock};
+use crate::balloon_settled::{BalloonDirection, BalloonSettled};
 use crate::follow::MonitorSnapshot;
 use crate::persist::finalize_save_tests::{Store, window_pos};
 use crate::reseed::BalloonPlacementInputs;
@@ -152,6 +153,29 @@ fn remembered(scope: u32, x: i32, y: i32) -> Vec<(PersistKey, String)> {
             y.to_string(),
         ),
     ]
+}
+
+/// 足した窓には、記憶で右の半分へ戻しても、戻す前の位置（左の半分）の側が控えられる。
+#[test]
+fn added_window_notes_the_side_of_the_standard_position() {
+    let mut rig = Rig::new();
+    rig.world
+        .first_seat_state_mut::<DefaultPlacementBasis>()
+        .unwrap()
+        .source
+        .shell_kv
+        .insert("char5.balloon.alignment".into(), "none".into());
+
+    let made = rig.add(remembered(5, 1500, 30)).expect("足せる");
+
+    assert!(rig.char_pos(5).x > WORK.right / 2);
+    assert_eq!(
+        rig.world.get::<BalloonSettled>(made.char_window),
+        Some(&BalloonSettled {
+            direction: BalloonDirection::Right,
+            by_auto: true,
+        })
+    );
 }
 
 /// 記憶が無ければ、直前に窓のある 3 の左隣に下端で置き、置いた位置を記憶へ書く。

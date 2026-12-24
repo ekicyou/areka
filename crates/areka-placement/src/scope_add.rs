@@ -9,6 +9,7 @@ use wintf::ecs::window::monitor::Monitor;
 
 use crate::balloon_limit::apply_balloon_limit;
 use crate::balloon_lock::{BalloonLockLedger, sync_balloon_drag_writer};
+use crate::balloon_settled::{BalloonSettled, record_settled};
 use crate::default_pos::DesktopAreas;
 use crate::descript_window_keys::read_balloon_dontmove;
 use crate::display_scaling::seat_display_scaling;
@@ -182,6 +183,8 @@ fn add_scope_windows_inner(
     for p in &mut placements {
         p.balloon_offset_base = p.balloon_offset_base.with_zoom(zooms.shell);
     }
+    // 記憶を重ねる前の配置から側を答える。
+    let settled = BalloonSettled::of(&cfg.scopes[&scope], &placements[0], areas.primary);
     // 渡す配置はこのスコープだけなので組の寄せは 1 窓の束になり、ほかの窓の記憶とは組まない。
     let restored = added.restored;
     let (merged, _) = restore_and_judge(placements, &restored, &snapshot);
@@ -205,6 +208,7 @@ fn add_scope_windows_inner(
     world
         .entity_mut(windows.balloon_window)
         .insert(natives.balloon);
+    record_settled(world, windows.char_window, settled);
     if let Some(&mark) = marks.get(&scope) {
         windows.default_char_pos = None;
         windows.remembered_adjacency = mark;

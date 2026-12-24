@@ -658,6 +658,7 @@ fn balloon_size_replacement_resolves_that_scope_at_the_given_size() {
         &basis.balloon,
         Layer::Script,
         crate::reseed::SizeSource::Balloon(0, BALLOON_AFTER),
+        crate::reseed::SideRule::Keep,
     )
     .into_iter()
     .map(|s| s.placement)

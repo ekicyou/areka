@@ -23,6 +23,7 @@ use bevy_ecs::world::World;
 use tracing::{debug, info, warn};
 use wintf::ecs::{DPI, Point, SizeI, WindowPos};
 
+use super::balloon_settled::{BalloonSettled, kept_side, record_settled};
 use super::config::{Alignment, build_placement_config};
 use super::diag::PlacementRoute;
 use super::display_scaling::{ScopeZooms, StandardSizes, char_window_zooms, write_standard_sizes};
@@ -33,17 +34,26 @@ use super::follow::{
     attach_osuwari_unseated, begin_osuwari, end_osuwari, follow_balloon, is_sticky_child, rect_at,
     resize_window_to, sync_drag_writer, work_area_for_window,
 };
+use super::layout_basis::{LateExtent, layout_dpi, layout_size};
 use super::measure::{MeasureScaling, scale_scope_input};
 use super::osuwari_args::{OsuwariSpec, parse_descript_osuwari};
 use super::persist::apply_restored_placements;
+use super::reset_balloon_pos::shift_keys;
+use super::reset_pos::DefaultPlacementBasis;
 use super::resolver::{
     Anchor, OffsetBase, PointPx, RectPx, ScopeInput, ScopePlacement, SizePx, resolve_placement,
 };
 use super::script_balloon::{
     ScriptBalloonPlacement, is_script_placed, overlay_align, overlay_offset,
 };
+use super::seat::GhostSeatId;
+use super::seat_windows::seat_state;
 use super::source::DescriptSource;
 use super::spawn::{BalloonKeywordBase, BalloonLimit, GhostWindowMarker, GhostWindows};
+use super::waiting_balloon_ops::{
+    WaitingBalloonOp, char_size_before_waiting_ops, defer_op_with, forget_basis_before_swap,
+    has_waiting_ops, keep_basis_before_swap, op_waits,
+};
 use super::{AuthorDpi, ScopeWindowPositions, scale_then_merge, scope_scaling};
 
 /// 走っているバルーンの配置の値（背景の資産づくりがバルーンのフォルダから読んでおいたもの）。
@@ -63,6 +73,8 @@ pub struct BalloonPlacementInputs {
 ///
 /// - 標準の位置は [`resolve_standard_scopes`] で解き、利用者のドラッグの記憶を重ねてから入れる。
 /// - 記憶から戻したずらしを使うスコープに台本の値があれば、その分（台本ありの標準 − descript だけの標準）を足す。
+/// - 拡大率の処理を待つスコープは、バルーンを据える部分だけを預け、待ちの終わりに席の材料で当てる
+///   （`waiting_balloon_ops`）。揃え方はその場で入れ替える。
 /// - 窓の部品が揃わないスコープは `warn!`（`event = "reseed_skipped"`）を残して読み飛ばし、
 ///   残りのスコープは続ける（差し替えは済んでいるので、配置の値だけが古いまま残る）。
 pub fn apply_shell_descript(
@@ -72,77 +84,25 @@ pub fn apply_shell_descript(
     balloon: &BalloonPlacementInputs,
     restored: &[(PersistKey, String)],
 ) {
-    let snapshot = monitor_snapshot(world);
     let config = build_placement_config(&src.ghost_kv, &src.shell_kv);
-    let standard = resolve_standard_scopes(world, windows, src, balloon);
-    let descript = if standard
-        .iter()
-        .any(|s| is_script_placed(world, s.running.char_window))
-    {
-        resolve_descript_scopes(world, windows, src, balloon)
-    } else {
-        Vec::new()
-    };
-    for StandardScope { running, placement } in standard {
-        let scope = running.input.scope;
-        // 1 件を入れて 1 件を返す（`apply_restored_placements` の事後条件）。破れたら黙って進めない。
-        let Some(mut p) = apply_restored_placements(vec![placement], restored, &snapshot).pop()
-        else {
-            warn!(
-                event = "reseed_skipped",
-                scope,
-                reason = "restore_empty",
-                "reseed: 記憶の重ね合わせが空を返した（見た目の値を入れ直さない）"
-            );
-            continue;
-        };
-        // 記憶は「descript の標準＋利用者のずらし」なので、台本の値の分を足して新しいシェルの台本の基準点に乗せる。
-        // 台本の分は今の描く倍率の px なので、覚えた％の基準には足さず、足した今のずれを新しい基準にする。
-        let mut reshifted = false;
-        if p.balloon_offset_base.dpi.is_none() && is_script_placed(world, running.char_window) {
-            match descript.iter().find(|d| d.placement.scope == scope) {
-                Some(d) => {
-                    let share = PointPx {
-                        x: placement
-                            .balloon_offset
-                            .x
-                            .saturating_sub(d.placement.balloon_offset.x),
-                        y: placement
-                            .balloon_offset
-                            .y
-                            .saturating_sub(d.placement.balloon_offset.y),
-                    };
-                    let shift = |v: PointPx| PointPx {
-                        x: v.x.saturating_add(share.x),
-                        y: v.y.saturating_add(share.y),
-                    };
-                    p.balloon_offset = shift(p.balloon_offset);
-                    p.balloon_pos = shift(p.balloon_pos);
-                    p.balloon_offset_base = OffsetBase {
-                        offset: p.balloon_offset,
-                        dpi: Some(running.dpi),
-                        zoom: running.zooms.shell,
-                    };
-                    reshifted = true;
-                }
-                None => warn!(
-                    event = "reseed_script_share_unresolved",
-                    scope, "reseed: 台本の値の分を解けないので記憶のずらしをそのまま使う"
-                ),
+    let standards = resolve_standard_scopes(world, windows, src, balloon);
+    let descript = resolve_script_bases(world, windows, src, balloon, &standards);
+    for standard in &standards {
+        let scope = standard.running.input.scope;
+        let char_window = standard.running.char_window;
+        if !defer_shell_balloon(world, windows, standard, src, balloon, restored) {
+            forget_basis_before_swap(world, char_window);
+            if !place_shell_balloon(world, standard, &descript, restored) {
+                continue;
             }
         }
-
-        reinstall_balloon(world, &running, &p);
-        if reshifted {
-            // 基準に DPI が付くと据え直しが印を外すので付け直す。
-            mark_user_moved(world, running.char_window);
-        }
+        write_standard_sizes(world, char_window, standard.running.balloon_window);
         // お座りを始めると窓が座る位置へ動くので、バルーンを据え直した後に当てる。
         replace_anchor(
             world,
-            running.char_window,
+            char_window,
             scope,
-            p.anchor,
+            standard.placement.anchor,
             config.scopes.get(&scope).map(|sc| &sc.alignment),
         );
     }
@@ -150,34 +110,187 @@ pub fn apply_shell_descript(
     sync_drag_writer(world);
 }
 
+/// 標準の位置を解けたスコープに台本が置いたものがあれば、descript の値だけの標準の位置を解く（無ければ空）。
+fn resolve_script_bases(
+    world: &World,
+    windows: &GhostWindows,
+    src: &DescriptSource,
+    balloon: &BalloonPlacementInputs,
+    standards: &[StandardScope],
+) -> Vec<StandardScope> {
+    if standards
+        .iter()
+        .any(|s| is_script_placed(world, s.running.char_window))
+    {
+        resolve_descript_scopes(world, windows, src, balloon)
+    } else {
+        Vec::new()
+    }
+}
+
+/// 拡大率の処理を待つスコープなら、シェルの切り替えのバルーンを据える部分を預けて真を返す。
+fn defer_shell_balloon(
+    world: &mut World,
+    windows: &GhostWindows,
+    standard: &StandardScope,
+    src: &DescriptSource,
+    balloon: &BalloonPlacementInputs,
+    restored: &[(PersistKey, String)],
+) -> bool {
+    let scope = standard.running.input.scope;
+    let char_window = standard.running.char_window;
+    let side_auto = standard.settled.by_auto;
+    if !has_waiting_ops(world, char_window)
+        && !op_waits(world, windows, scope, char_window, side_auto)
+    {
+        return false;
+    }
+    let Some(seat) = world.get::<GhostWindowMarker>(char_window).map(|m| m.seat) else {
+        warn!(
+            event = "reseed_undeferred",
+            scope,
+            reason = "no_seat",
+            "reseed: 窓の席が分からないので、拡大率の処理を待たずにバルーンを据える"
+        );
+        return false;
+    };
+    // 席の材料は呼び手がこの後すぐ新しいシェルへ替えるが、バルーンは前の材料で据えたまま残る。
+    keep_basis_before_swap(world, seat, char_window);
+    let basis = seat_state::<DefaultPlacementBasis>(world, seat).map(|old| DefaultPlacementBasis {
+        source: src.clone(),
+        balloon: balloon.clone(),
+        shiori_kv: old.shiori_kv.clone(),
+    });
+    let keys = shift_keys(scope);
+    let op = WaitingBalloonOp::Shell {
+        restored: restored
+            .iter()
+            .filter(|(key, _)| keys.contains(key))
+            .cloned()
+            .collect(),
+        side_auto,
+    };
+    defer_op_with(world, seat, scope, char_window, op, basis);
+    true
+}
+
+/// 預けたシェルの切り替えを当てる。席の材料と今の窓の状態で標準の位置を解き、`scope` のバルーンを据える。
+///
+/// 標準の位置の材料（`StandardSizes`）には触らない（預けたときに済んでいる）。
+pub(crate) fn place_waited_shell_balloon(
+    world: &mut World,
+    seat: GhostSeatId,
+    windows: &GhostWindows,
+    scope: usize,
+    restored: &[(PersistKey, String)],
+) {
+    let Some(DefaultPlacementBasis {
+        source, balloon, ..
+    }) = seat_state(world, seat).cloned()
+    else {
+        warn!(
+            event = "reseed_skipped",
+            scope,
+            reason = "no_default_basis",
+            "reseed: 標準の位置の材料が無いので、預けたシェルの切り替えでバルーンを据えない"
+        );
+        return;
+    };
+    // 解けなかった理由は resolve_standard_scopes が warn で残している。
+    let standards = resolve_standard_scopes(world, windows, &source, &balloon);
+    if let Some(standard) = standards.iter().find(|s| s.running.input.scope == scope) {
+        let descript = resolve_script_bases(world, windows, &source, &balloon, &standards);
+        place_shell_balloon(world, standard, &descript, restored);
+    }
+}
+
+/// 新しいシェルの標準に記憶のずらしを重ねてバルーンを据える。据えたら真。
+///
+/// 標準の位置の材料（`StandardSizes`）は書かない。
+fn place_shell_balloon(
+    world: &mut World,
+    standard: &StandardScope,
+    descript: &[StandardScope],
+    restored: &[(PersistKey, String)],
+) -> bool {
+    let StandardScope {
+        running,
+        placement,
+        settled,
+    } = standard;
+    let scope = running.input.scope;
+    let snapshot = monitor_snapshot(world);
+    // 1 件を入れて 1 件を返す（`apply_restored_placements` の事後条件）。破れたら黙って進めない。
+    let Some(mut p) = apply_restored_placements(vec![*placement], restored, &snapshot).pop() else {
+        warn!(
+            event = "reseed_skipped",
+            scope,
+            reason = "restore_empty",
+            "reseed: 記憶の重ね合わせが空を返した（見た目の値を入れ直さない）"
+        );
+        return false;
+    };
+    // 記憶は「descript の標準＋利用者のずらし」なので、台本の値の分を足して新しいシェルの台本の基準点に乗せる。
+    // 台本の分は今の描く倍率の px なので、覚えた％の基準には足さず、足した今のずれを新しい基準にする。
+    let mut reshifted = false;
+    if p.balloon_offset_base.dpi.is_none() && is_script_placed(world, running.char_window) {
+        match descript.iter().find(|d| d.placement.scope == scope) {
+            Some(d) => {
+                let share = PointPx {
+                    x: placement
+                        .balloon_offset
+                        .x
+                        .saturating_sub(d.placement.balloon_offset.x),
+                    y: placement
+                        .balloon_offset
+                        .y
+                        .saturating_sub(d.placement.balloon_offset.y),
+                };
+                let shift = |v: PointPx| PointPx {
+                    x: v.x.saturating_add(share.x),
+                    y: v.y.saturating_add(share.y),
+                };
+                p.balloon_offset = shift(p.balloon_offset);
+                p.balloon_pos = shift(p.balloon_pos);
+                p.balloon_offset_base = OffsetBase {
+                    offset: p.balloon_offset,
+                    dpi: Some(running.dpi),
+                    zoom: running.zooms.shell,
+                };
+                reshifted = true;
+            }
+            None => warn!(
+                event = "reseed_script_share_unresolved",
+                scope, "reseed: 台本の値の分を解けないので記憶のずらしをそのまま使う"
+            ),
+        }
+    }
+
+    install_balloon(world, running, &p, *settled, PlacementRoute::Restore);
+    if reshifted {
+        // 基準に DPI が付くと据え直しが印を外すので付け直す。
+        mark_user_moved(world, running.char_window);
+    }
+    true
+}
+
 /// バルーンを標準の部品で据え直す 5 手（`BalloonFollow` を入れる → `BalloonKeywordBase` を
 /// 入れるか外す → 利用者が動かした印を外す（記憶のずらしなら付ける・[`mark_by_base`]） →
 /// バルーン窓の `BalloonLimit` を `placement.balloon_limit` で入れ直す →
 /// [`follow_balloon`] で置き直す）。`BalloonLimit` は置き直しの書き込みの関門が読むので、
-/// 置き直しより先に入れる。シェルの切り替えの入れ直し・面の
-/// `windowposition` の置き直し・バルーン位置初期化の 3 か所が呼ぶ（crate の中でこの手順を書く
-/// 所はここだけ）。
-///
-/// 置き直しは記憶の復元と同じ明示の配置として扱う（可視性の遷移ガードは掛けない）。
-/// 据えた後に、窓の元の大きさを標準の位置の材料（`StandardSizes`）へ書く。
-pub(crate) fn reinstall_balloon(
-    world: &mut World,
-    running: &RunningScope,
-    placement: &ScopePlacement,
-) {
-    install_balloon(world, running, placement);
-    write_standard_sizes(world, running.char_window, running.balloon_window);
-}
-
-/// [`reinstall_balloon`] から標準の位置の材料の書きを除いた据え直し。
+/// 置き直しより先に入れる。標準の位置の材料（`StandardSizes`）は書かない。
 ///
 /// 追従は基準（`balloon_offset_base`）と今のずれ（`balloon_offset`）の 2 つから作る。
+/// `placement` の元の標準が居た側 `settled` を控える。`route` は置き直しに可視性の遷移ガードを掛けるかを決める。
 pub(crate) fn install_balloon(
     world: &mut World,
     running: &RunningScope,
     placement: &ScopePlacement,
+    settled: BalloonSettled,
+    route: PlacementRoute,
 ) {
     let c = running.char_window;
+    record_settled(world, c, settled);
     let base = placement.balloon_offset_base;
     world.entity_mut(c).insert(BalloonFollow::placed(
         running.balloon_window,
@@ -186,9 +299,12 @@ pub(crate) fn install_balloon(
     ));
     match placement.balloon_keyword_base {
         Some((mode, adjust)) => {
+            let late = [c, running.balloon_window]
+                .into_iter()
+                .any(|window| world.entity(window).contains::<LateExtent>());
             world
                 .entity_mut(c)
-                .insert(BalloonKeywordBase { mode, adjust });
+                .insert(BalloonKeywordBase { mode, adjust, late });
         }
         None => {
             world.entity_mut(c).remove::<BalloonKeywordBase>();
@@ -202,7 +318,7 @@ pub(crate) fn install_balloon(
         world,
         c,
         running.char_pos,
-        BalloonFollowTrigger::Placement(PlacementRoute::Restore),
+        BalloonFollowTrigger::Placement(route),
     );
 }
 
@@ -314,11 +430,13 @@ fn restart_descript_osuwari(
 pub(crate) struct StandardScope {
     pub running: RunningScope,
     pub placement: ScopePlacement,
+    /// この標準がバルーンを出す側。
+    pub settled: BalloonSettled,
 }
 
 /// 台本の値を重ねて標準の位置を解く。
 ///
-/// 走っているスコープごとに、その窓の DPI で作者の空間のずらしを換算し、バルーンの
+/// 走っているスコープごとに、その窓の反映ずみの拡大率で作者の空間のずらしを換算し、バルーンの
 /// `windowposition` を合流し、全スコープを昇順で 1 度に解いて自分の要素を取る（記憶は重ねない）。
 ///
 /// - 新しい設定に在って走っている窓に無いスコープは `debug!` で読み飛ばす（窓を作らない）。
@@ -337,6 +455,7 @@ pub(crate) fn resolve_standard_scopes(
         balloon,
         Layer::Script,
         SizeSource::Window,
+        SideRule::Keep,
     )
 }
 
@@ -354,6 +473,7 @@ pub(crate) fn resolve_descript_scopes(
         balloon,
         Layer::DescriptOnly,
         SizeSource::Window,
+        SideRule::Keep,
     )
 }
 
@@ -366,15 +486,24 @@ pub(crate) enum Layer {
 /// 標準の位置を解くときの窓の大きさの出どころ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SizeSource {
-    /// 窓の今の大きさ。
+    /// 窓の今の大きさ（後から届く大きさの控えがあれば、その大きさ）。
     Window,
-    /// 窓の今の大きさで、1 つのスコープのバルーンだけ与えた大きさにする。
+    /// `Window` と同じ大きさで、1 つのスコープのバルーンだけ与えた大きさにする。
     Balloon(usize, SizeI),
     /// 標準の位置を解いたときの元の大きさ（`StandardSizes`）× 今の描く倍率。
     Standard,
 }
 
-/// 標準の位置を `layer` で、大きさを `sizes` から取って解く。
+/// バルーンの左右が自動で決まるときの側の決め方。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum SideRule {
+    /// 利用者が動かしたバルーンは、置いた側の控えを保つ。ほかは決め直す。
+    Keep,
+    /// 控えがあっても決め直す。
+    Decide,
+}
+
+/// 標準の位置を `layer` で、大きさを `sizes` から、側を `side` の決め方で解く。
 pub(crate) fn resolve_scopes(
     world: &World,
     windows: &GhostWindows,
@@ -382,6 +511,7 @@ pub(crate) fn resolve_scopes(
     balloon: &BalloonPlacementInputs,
     layer: Layer,
     sizes: SizeSource,
+    side: SideRule,
 ) -> Vec<StandardScope> {
     let mut cfg = build_placement_config(&src.ghost_kv, &src.shell_kv);
     for &scope in cfg.scopes.keys() {
@@ -428,7 +558,10 @@ pub(crate) fn resolve_scopes(
                 }
             }
             SizeSource::Standard => match standard_input(world, &running, &scaling) {
-                Ok(input) => running.input = input,
+                Ok(input) => {
+                    running.input = input;
+                    running.shown_char_size = input.char_size;
+                }
                 Err(reason) => {
                     warn!(
                         event = "reseed_skipped",
@@ -455,17 +588,32 @@ pub(crate) fn resolve_scopes(
         {
             overlay_align(sc, align);
         }
+        if side == SideRule::Keep
+            && let Some(sc) = cfg.scopes.get_mut(&scope)
+        {
+            sc.balloon_kept_side = kept_side(world, running.char_window);
+        }
         running_scopes.push(running);
     }
     // 解決は起動と同じく全スコープを昇順に並べて 1 度に通す——スコープ 1 以降の仮の X は前の
     // スコープの X に連なり（P2）、`balloon.alignment,none` の側はその仮の X の中心で決まる（P5）。
-    let inputs: Vec<ScopeInput> = running_scopes.iter().map(|r| r.input).collect();
+    let shown: Vec<ScopeInput> = running_scopes
+        .iter()
+        .map(|r| ScopeInput {
+            char_size: r.shown_char_size,
+            ..r.input
+        })
+        .collect();
 
     // 2 周目: スコープごとにその窓の作業領域と DPI で解き、自分の要素だけを取る。同じ作業領域と
-    // DPI の窓は 1 度だけ解く（解き直すと、解決の中の知らない値の警告が窓の数だけ重なる）。
-    let mut solved: Vec<(RectPx, DPI, Vec<ScopePlacement>)> = Vec::new();
+    // DPI と大きさの窓は 1 度だけ解く（解き直すと、解決の中の知らない値の警告が窓の数だけ重なる）。
+    // 預けた操作の分だけ前の面へ直した幅は、そのスコープ自身を解くときだけ使う。ほかのスコープの側は、
+    // 今の幅で決めないと、列を当てた後も前の幅で決めた側に残る。
+    let mut solved: Vec<(RectPx, DPI, Vec<ScopeInput>, Vec<ScopePlacement>)> = Vec::new();
     let mut resolved = Vec::new();
-    for running in running_scopes {
+    for (index, running) in running_scopes.into_iter().enumerate() {
+        let mut inputs = shown.clone();
+        inputs[index] = running.input;
         let scope = running.input.scope;
         // 引けなければ窓の矩形で代える（架空の矩形は作らない）。
         let work_area = work_area_for_window(&snapshot, running.char_rect).unwrap_or_else(|| {
@@ -477,14 +625,16 @@ pub(crate) fn resolve_scopes(
         });
         let at = solved
             .iter()
-            .position(|(wa, dpi, _)| *wa == work_area && *dpi == running.dpi)
+            .position(|(wa, dpi, sizes, _)| {
+                *wa == work_area && *dpi == running.dpi && *sizes == inputs
+            })
             .unwrap_or_else(|| {
                 let out = resolve_placement(&cfg, work_area, &inputs, running.dpi);
-                solved.push((work_area, running.dpi, out));
+                solved.push((work_area, running.dpi, inputs, out));
                 solved.len() - 1
             });
         // 自分の要素はちょうど 1 件（resolver・merge の事後条件）。破れたら黙って進めない。
-        let Some(mut placement) = solved[at].2.iter().rfind(|p| p.scope == scope).copied() else {
+        let Some(mut placement) = solved[at].3.iter().rfind(|p| p.scope == scope).copied() else {
             warn!(
                 event = "reseed_skipped",
                 scope,
@@ -495,7 +645,16 @@ pub(crate) fn resolve_scopes(
         };
         placement.balloon_offset_base =
             placement.balloon_offset_base.with_zoom(running.zooms.shell);
-        resolved.push(StandardScope { running, placement });
+        let settled = cfg
+            .scopes
+            .get(&scope)
+            .map(|sc| BalloonSettled::of(sc, &placement, work_area))
+            .unwrap_or_default();
+        resolved.push(StandardScope {
+            running,
+            placement,
+            settled,
+        });
     }
     resolved
 }
@@ -557,12 +716,17 @@ pub fn reanchor_char_windows(world: &mut World, windows: &GhostWindows) {
 }
 
 /// 走っている 1 スコープの窓から読んだ解決の入力。
+///
+/// `dpi` と `input` は反映ずみの拡大率と後から届く大きさ、`char_rect` は窓の今の矩形
+/// （窓が今どの作業領域に居るかを引くため）。
 pub(crate) struct RunningScope {
     pub char_window: Entity,
     pub balloon_window: Entity,
     pub char_pos: Point,
     pub char_rect: RectPx,
     pub input: ScopeInput,
+    /// ほかのスコープを解くときのキャラクターの大きさ（預けた操作があっても、今の面の大きさ）。
+    pub shown_char_size: SizePx,
     pub dpi: DPI,
     pub zooms: ScopeZooms,
 }
@@ -601,21 +765,22 @@ fn running_scope(
         .ok_or("char_window_gone")?;
     let char_pos = char_wp.position.ok_or("char_position_unknown")?;
     let char_size = char_wp.size.ok_or("char_size_unknown")?;
-    let balloon_size = world
+    world
         .get::<WindowPos>(balloon_window)
-        .ok_or("balloon_window_gone")?
-        .size
-        .ok_or("balloon_size_unknown")?;
-    let dpi = *world.get::<DPI>(char_window).ok_or("char_dpi_unknown")?;
+        .ok_or("balloon_window_gone")?;
+    let balloon_size = layout_size(world, balloon_window).ok_or("balloon_size_unknown")?;
+    let dpi = layout_dpi(world, char_window).ok_or("char_dpi_unknown")?;
     if dpi.dpi_x == 0 {
         return Err("char_dpi_zero");
     }
     world
         .get::<BalloonFollow>(char_window)
         .ok_or("no_balloon_follow")?;
-    let char_size = SizePx {
-        w: char_size.width,
-        h: char_size.height,
+    let shown_char_size = layout_size(world, char_window).ok_or("char_size_unknown")?;
+    let layout_char_size = char_size_before_waiting_ops(world, char_window, shown_char_size);
+    let px = |size: SizeI| SizePx {
+        w: size.width,
+        h: size.height,
     };
     Ok(RunningScope {
         char_window,
@@ -626,16 +791,14 @@ fn running_scope(
                 x: char_pos.x,
                 y: char_pos.y,
             },
-            char_size,
+            px(char_size),
         ),
         input: ScopeInput {
             scope,
-            char_size,
-            balloon_size: SizePx {
-                w: balloon_size.width,
-                h: balloon_size.height,
-            },
+            char_size: px(layout_char_size),
+            balloon_size: px(balloon_size),
         },
+        shown_char_size: px(shown_char_size),
         dpi,
         zooms: char_window_zooms(world, char_window),
     })

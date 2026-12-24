@@ -8,6 +8,7 @@
 
 use std::collections::BTreeMap;
 
+use areka_parsers::balloon::BalloonDirection;
 use tracing::warn;
 
 use crate::default_pos::{Axis, DefaultPos, Layers, cascade};
@@ -82,6 +83,9 @@ pub struct ScopeConfig {
     /// `windowposition.x` のキーワード語彙の解決値（既定 [`BalloonXMode::Side`]＝
     /// 現行の左右分岐と同一挙動）。供給元は `balloon_limit` と同じ取得経路。
     pub balloon_x_mode: BalloonXMode,
+    /// `balloon_alignment` が自動のとき、中央との比べより先に使う側（既定 `None`＝比べて決める）。
+    /// descript からは来ず、利用者が動かしたバルーンの標準を解き直すときだけ入る。
+    pub balloon_kept_side: Option<BalloonDirection>,
 }
 
 impl Default for ScopeConfig {
@@ -97,6 +101,7 @@ impl Default for ScopeConfig {
             // この既定へ落ちる。
             balloon_limit: true,
             balloon_x_mode: BalloonXMode::Side,
+            balloon_kept_side: None,
         }
     }
 }
@@ -287,6 +292,7 @@ fn resolve_scope(scope: usize, layers: &Layers<'_>) -> ScopeConfig {
         balloon_offset_descript_x: offset_x.unwrap_or(0),
         balloon_limit: canonical.balloon_limit,
         balloon_x_mode: canonical.balloon_x_mode,
+        balloon_kept_side: canonical.balloon_kept_side,
     }
 }
 

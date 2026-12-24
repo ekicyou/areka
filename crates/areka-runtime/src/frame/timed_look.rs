@@ -130,7 +130,6 @@ pub(super) fn write_looks<S: LookSink>(
             world,
             &chars,
             PlacementRoute::DisplayScaleChange,
-            false,
         );
     }
     cap_watch.retain(|&scope| {

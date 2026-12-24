@@ -580,6 +580,7 @@ mod boot {
                     sticky_window_raw: sticky,
                     balloon_dontmove: &BTreeSet::new(),
                     restored_scopes: &BTreeMap::new(),
+                    balloon_settled: &BTreeMap::new(),
                     scaling: DisplayScalingSeed {
                         scaling: DisplayScaling::default(),
                         natives: BTreeMap::new(),

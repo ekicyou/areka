@@ -2,11 +2,12 @@ use std::time::Instant;
 
 use bevy_ecs::prelude::*;
 use wintf::ecs::SizeI;
-use wintf::ecs::drag::{DragEndEvent, DragEvent, DraggingState};
+use wintf::ecs::drag::{DragEndEvent, DragEvent, DraggingState, WindowDragging};
 use wintf::ecs::layout::{Arrangement, Offset};
+use wintf::ecs::pointer::Phase;
 use wintf::ecs::{Point, WindowHandle, WindowPos};
 
-use super::{MonitorSnapshot, project_anchor};
+use super::{BalloonFollow, MonitorSnapshot, on_balloon_drag_end, project_anchor};
 use crate::resolver::RectPx;
 pub(super) use crate::shared_test_support::assert_no_event;
 use crate::test_support::CountingBackend;
@@ -128,6 +129,22 @@ pub(crate) fn drag_end_event_at(target: Entity, cursor: (i32, i32)) -> DragEndEv
         cancelled: false,
         timestamp: Instant::now(),
     }
+}
+
+/// 利用者が `char_window` のバルーンを、追従の値の位置から `shift` だけ動かして離す（本番の離したときの口）。
+pub(crate) fn user_moves_balloon(world: &mut World, char_window: Entity, shift: (i32, i32)) {
+    let follow = *world.get::<BalloonFollow>(char_window).expect("追従");
+    let (c, offset, balloon) = (
+        position_of(world, char_window),
+        follow.offset(),
+        follow.balloon,
+    );
+    let at = Point::new(c.x + offset.x + shift.0, c.y + offset.y + shift.1);
+    world.get_mut::<WindowPos>(balloon).expect("窓").position = Some(at);
+    world.entity_mut(balloon).insert(WindowDragging);
+    let ev = Phase::Bubble(drag_end_event_at(balloon, (0, 0)));
+    assert!(!on_balloon_drag_end(world, balloon, balloon, &ev));
+    world.entity_mut(balloon).remove::<WindowDragging>();
 }
 
 /// position＋size 付きの WindowPos（spawn の `window_pos` と同型）。

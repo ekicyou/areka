@@ -8,7 +8,7 @@
 
 **変わること**: 今は、キャラクターの窓で位置の差の全体に比を掛け、バルーンの窓で標準の差をもう一度足す。これを「窓の大きさを変える前にずらしを求め、変え終えた後に標準の位置から組み直す」形に替える。あわせて、拡大率の処理が後のフレームに回っている間に届いた台本の命令などを、処理が終わったフレームで当てる。
 
-この文書は `main` のコードを読んで書いた。Windows のビルド・テスト・実機では何も確かめていない。「模型」と書いた数は、式を Python に写して計算したもので、コードの写し間違いがあれば外れる。
+この文書は `main` のコードを読んで書いた。直した後の動きは、テストと 2 枚のモニタの実機で確かめた（`research.md`）。「模型」と書いた数は、式を Python に写して計算したもので、コードの写し間違いがあれば外れる。
 
 以下、`placement/`＝`crates/areka-placement/src/`、`runtime/`＝`crates/areka-runtime/src/`、`present/`＝`crates/areka-emo-present/src/` と略す。
 
@@ -29,6 +29,7 @@
 - 窓の「反映ずみの拡大率」と「後から届く大きさ」の控えと、それを読む口。
 - 処理の待ちの間に届いた、バルーンを置き直す操作の列。
 - 比を掛けるときの元のずらし（丸める前）の控え。
+- 利用者がドラッグ中のバルーンを、随伴と画面の内への補正から外す決まり（`balloon_dragged`）。
 
 ### Out of Boundary
 - 標準の位置の式（`placement/resolver.rs` の P5）と、比の掛け方・丸め（`placement/follow/offset_space.rs`）。
@@ -124,8 +125,8 @@ sequenceDiagram
 
 | 入口 | 場所 | 待ちの間の扱い |
 |---|---|---|
-| `\![set,balloonoffset]`・`\![set,balloonalign]` | `placement/script_balloon.rs:343`・`:429`（呼び手 `runtime/frame/drain_resnap.rs:401-409`） | 預ける。バルーンをドラッグ中なら今と同じく値だけ替える |
-| バルーン位置の初期化（台本・メニュー・近道） | `placement/reset_balloon_pos.rs:68`（`drain_resnap.rs:393`・`crates/areka/src/menu/reset_balloon_pos_frame.rs:40`・`shortcut.rs:93`） | スコープごとに預ける。待っていないスコープはその場で戻す |
+| `\![set,balloonoffset]`・`\![set,balloonalign]` | `placement/script_balloon.rs:343`・`:429`（呼び手 `runtime/frame/drain_resnap.rs:402-411`） | 預ける。バルーンをドラッグ中なら今と同じく値だけ替える |
+| バルーン位置の初期化（台本・メニュー・近道） | `placement/reset_balloon_pos.rs:68`（`drain_resnap.rs:394`・`crates/areka/src/menu/reset_balloon_pos_frame.rs:40`・`shortcut.rs:93`） | スコープごとに預ける。待っていないスコープはその場で戻す |
 | バルーンの面・バルーンの切り替え | `placement/face_windowposition.rs:80`（`runtime/frame/balloon_face.rs:66`。切り替えは `switch.rs:855` から同じ口） | 預ける |
 | シェルの切り替え | `placement/reseed.rs:77`・`:82` | バルーンを据える所だけ預ける。揃え方の入れ替えは今のまま |
 | 台本の値の着地 | `script_balloon.rs:542` | 預けない。反映ずみの拡大率で解き、続く組み直しが新しい大きさへ合わせる |
@@ -133,12 +134,14 @@ sequenceDiagram
 | ドラッグ中・離したときの基準 | `placement/follow/balloon_drag.rs:115`・記憶の分は `:286` | 反映ずみの拡大率で書く。今は新しい `DPI` を書くので、次の比が掛からない |
 | キーワードの位置の出し直し | `placement/follow/keyword_base.rs:143` | 待つのがキャラクターなら大きさが変わらないので起きない。バルーンだけが待つときは今と同じに出し直す。台本のバルーンは、続く組み直しが標準で据える |
 | 表示倍率の変化 | `placement/reseed_scaling.rs:92`・`runtime/frame/display_scaling.rs:106` | 今も待ちが終わるまで始まらない |
-| シェルの切り替えの後の連動の読み直し | `runtime/frame/display_scaling.rs:218` | 待ちの間も `rescale_windows` を呼ぶが、書くのはバルーンの大きさだけである。続くシェルの操作（預けた分）が据え直すので、最後の位置は合う |
+| シェルの切り替えの後の連動の読み直し | `runtime/frame/display_scaling.rs:239` | 待ちの間も `rescale_windows` を呼ぶが、書くのはバルーンの大きさだけである。札のある窓は飛ばし、札が外れるフレームに拡大率の相が描く（`relink_held`）。続くシェルの操作（預けた分）が据え直すので、最後の位置は合う |
 | 上限による解き直し | `runtime/frame/dpi.rs:436` | 今も札のある窓を外す |
 | スコープの追加 | `placement/scope_add.rs:163-184` | 足す窓だけを主モニタの拡大率で解く。待っている窓の値は読み書きしない |
 | 面の値の差（隣の spec） | `settle_surface_offset`（未実装） | 向こうの設計がキャラクターの札で見送る。拡大率の相の後に当たる |
 
 ## File Structure Plan
+
+文書の中の行数と行番号は、着手前の `main` のものである。
 
 ### 新しいファイル
 
@@ -148,14 +151,30 @@ crates/areka-placement/src/
 ├── layout_basis_tests.rs
 ├── waiting_balloon_ops.rs           # 待ちの間の操作の列（預ける・当てる・値だけ当てる）
 ├── waiting_balloon_ops_tests.rs
+├── waiting_balloon_ops_drag_tests.rs      # 待ちの間のドラッグ
+├── waiting_balloon_ops_sequence_tests.rs  # 預けた後に材料や面の大きさが替わる場面
+├── follow_keyword_base_late_tests.rs  # 後から届く大きさと、言葉で決めた位置の出し直し
 ├── script_balloon_rescale.rs        # ずらしを求める・組み直す・元のずらしの控え
 ├── script_balloon_rescale_tests.rs
 ├── balloon_settled.rs               # 置いた側の控え（隣の spec が先に入っていれば作らない）
 └── balloon_settled_tests.rs
+crates/areka-parsers/src/balloon/
+└── face_pair.rs                    # 側の型 BalloonDirection だけ（隣の spec が先に入っていれば作らない）
+crates/areka-emo-present/src/
+└── presenter_drawn_extent_tests.rs  # 大きさの照会
 crates/areka-runtime/src/frame/
+├── drawn_extent_tests.rs            # 照会の受け渡し
+├── dpi_balloon_rescale_test_support.rs  # 足場
 ├── dpi_balloon_rescale_tests.rs     # 左右の例の表・center・順とフレーム・往復・書き込みの回数
 ├── dpi_balloon_hidden_tests.rs      # 大きさが後から届く・初めて表示する前
-└── dpi_balloon_wait_tests.rs        # 待ちの間の操作
+├── dpi_balloon_first_show_tests.rs  # 初めて表示する前
+├── dpi_balloon_drag_tests.rs        # ドラッグ中と離したとき
+├── dpi_balloon_wait_tests.rs        # 待ちの間の操作
+├── dpi_balloon_wait_sequence_tests.rs  # 預けた後に材料や面の大きさが替わる場面
+├── dpi_balloon_wait_matrix_tests.rs    # 隠れた窓・拡大率がもう一度変わる・初めて表示する前との組み合わせ
+├── dpi_balloon_two_scope_tests.rs      # 左右が自動のスコープが 2 つある場面
+├── dpi_balloon_zoom_tests.rs           # 表示倍率と合計の上限
+└── dpi_balloon_writes_tests.rs         # 書き込みの回数・材料が無い席・記憶への書き込み
 ```
 
 ### 変えるファイル
@@ -174,8 +193,15 @@ crates/areka-runtime/src/frame/
 | `runtime/frame/scale_text.rs`（373） | 前の大きさに控えの値を使う。控えを外す |
 | `runtime/frame/display_scaling.rs`（470）・`timed_look.rs`（159） | `rescale_windows` の引数を減らす。`VisibleOrHidden` に照会の受け渡し |
 | `present/presenter/read.rs`（332） | 今の `DPI` で描くときの窓の大きさの照会 |
+| `present/presenter/refresh.rs` | `resize_hidden` の大きさの計算を、照会と共有する関数に出す。動きは変えない |
+| `placement/follow/drag_follow.rs`・`follow/window_move_balloon_limit.rs`・`balloon_lock.rs` | ドラッグ中のバルーンを随伴と画面の内への補正から外す。判定は `balloon_dragged` |
+| `placement/config.rs`・`resolver.rs` | `ScopeConfig.balloon_kept_side`。左右を決める部分を `placed_direction` に出す（式は同じ） |
+| `placement/spawn.rs`・`follow.rs` | `BalloonKeywordBase.late`。`rederive_keyword_on_unwritten_landing` の公開 |
+| `placement/diag.rs`・`present/presenter.rs` | コメント・モジュールの宣言 |
+| `crates/areka-session/src/ghost_session.rs` | `SeatWindowsSeed.balloon_settled` を渡す |
+| `crates/areka-parsers/src/balloon/mod.rs` | `face_pair` を公開する（隣の spec が先なら不要） |
 
-`switch.rs`（937）は、材料の入れ替えを `swap_balloon_author_dpi` の呼び出しに替えるだけで、行は増やさない。`drain_resnap.rs`（973）・`script_balloon_apply_tests.rs`（925）・`frame_test_support.rs`（964）には足さない。テストの本体は兄弟のファイルに置く。コードのコメントとテスト名に `.kiro` の文書や番号を書かない。
+`switch.rs`（937）は、材料の入れ替えを `swap_balloon_author_dpi` の呼び出しに替えるだけで、行は増やさない。`drain_resnap.rs`（976）・`script_balloon_apply_tests.rs`（925）・`frame_test_support.rs`（964）には足さない。テストの本体は兄弟のファイルに置く。コードのコメントとテスト名に `.kiro` の文書や番号を書かない。
 
 ## Requirements Traceability
 
@@ -228,6 +254,8 @@ pub struct LateExtent {
 
 pub(crate) fn layout_dpi(world: &World, window: Entity) -> Option<DPI>;
 pub fn layout_size(world: &World, window: Entity) -> Option<SizeI>;
+/// 札のある窓を大きさの突合が見送るときに、窓の今の面を控える。
+pub fn note_held_face(world: &mut World, window: Entity);
 pub fn note_settled_dpi(world: &mut World, window: Entity);
 pub fn note_late_extent(world: &mut World, window: Entity, drawn: Option<SizeI>);
 /// スコープのどちらかの窓に札があるか、`DPI` が反映ずみの拡大率と違う。
@@ -237,7 +265,8 @@ pub fn scope_waits(world: &World, windows: &GhostWindows, scope: usize) -> bool;
 - `scope_waits` は札を先に見る。札があれば待っている。札が無く `SettledDpi` も無い窓は、窓の `DPI` を反映ずみとみなし、待っていないとする。拡大率の相を 1 度も通っていない窓（起動の直後・相を回さない単体テスト）は今と同じ動きになる。
 - `SettledDpi` を書くのは拡大率の相だけで、関門を通った窓に、ずらしを求めた後・窓の処理の前に書く。前に書くと、前の材料で解けなくなる。
 - `DPI` は、メッセージの処理がフレームの間に書く（`crates/wintf/src/ecs/window_proc/window_pos.rs:394`）。メニューなどは相の外で走るので、札がまだ付いていない間も `scope_waits` が真になるように、札と拡大率の違いの両方を見る。
-- `running_scope` は、解く拡大率を `layout_dpi`、解く大きさを `layout_size` にする。作業領域を選ぶ矩形（`char_rect`）は今の窓のまま。`SizeSource::Balloon` で渡した大きさは `layout_size` より優先する。
+- `running_scope` は、解く拡大率を `layout_dpi`、解く大きさを `layout_size` にする。作業領域を選ぶ矩形（`char_rect`）は今の窓のまま。`SizeSource::Balloon` で渡した大きさは `layout_size` より優先する。預けた操作のあるスコープでは、キャラクターの大きさを、最初の操作が届いたときの面の大きさに直して読む（`char_size_before_waiting_ops`）。待ちの終わりの組み直しが、後から替わった面の幅で標準を解かないためである。直した大きさは、そのスコープ自身を解くときだけ使う。ほかのスコープを解くときは今の大きさを使う（左右が自動のスコープの側を、もう出ていない面の幅で決めないため）。
+- `LandedFace` は、`layout_size` が映している面（絵の元の大きさと、その絵の作者の `DPI` の組）で、`note_late_extent` が書く。作者の `DPI` は、バルーンの窓だけ席の材料から引く。`HeldFace` は、札のある窓を大きさの突合が見送るたびに `note_held_face` が書く、窓の今の面である（待たなければ、その突合で大きさが着いていた面）。`note_late_extent` が外す。`solve_with_sizes` の間だけ、`layout_size` は与えた窓（バルーンとキャラクター）の大きさを返す（預けた操作を、届いたときの 2 つの窓の面の大きさで解くため）。
 - `note_late_extent` は、`drawn` が窓の今の大きさと違えば `LateExtent` を付け、同じか `None` なら外す。
 
 #### ScriptShiftRebuild
@@ -263,11 +292,12 @@ struct UserShiftOrigin {
 
 **組み直し**（対象ごと）:
 
-1. 前後で反映ずみの拡大率と 2 つの大きさが同じなら、何もしない。
+1. 前後で反映ずみの拡大率と 2 つの大きさが同じなら、何もしない。動かしておらず、ほかのスコープの幅で標準が替わったときだけ、新しい標準で据える。
 2. 利用者が動かしていれば、元のずらしを選ぶ。求めた `U` と拡大率・表示倍率が `placed` と同じなら `origin` を使い、違えば `U` を新しい元にする。
 3. 元のずらしに `rescale_follow_offset` で比を掛け、`S(後)` に足す。追従の値と基準を、その値・反映ずみの拡大率・今の表示倍率で入れる。
 4. 動かしていなければ `S(後)` で据える。`BalloonKeywordBase` は、相の前に在ったときだけ付け直す（`reseed_for_scaling` と同じ決まり）。
 5. 着地の前の印（`ScriptBalloonUnsettled`）があれば、仮の標準を `S(後)` にする。
+6. 標準の大きさの控えも書く（`write_standard_sizes`）。次の表示倍率の変化が、今の大きさから解くためである。
 
 守ること:
 
@@ -284,16 +314,22 @@ struct UserShiftOrigin {
 
 ```rust
 #[derive(Component, Debug, Default)]
-pub struct WaitingBalloonOps(Vec<WaitingBalloonOp>);
+pub struct WaitingBalloonOps {
+    /// 操作・届いたときの席の材料・待たなければそのとき 2 つの窓の大きさが映していた面（元の大きさと作者の DPI）。
+    ops: Vec<Waiting>,
+    /// 預けた面の値のうち、席の材料にまだ入っていない最後のもの。
+    kept_face: Option<(WindowPosition, WindowPositionRaw)>,
+}
 
 enum WaitingBalloonOp {
     Script { command: Command, landed: bool },
-    Reset(BalloonResetTrigger),
-    Face((WindowPosition, WindowPositionRaw)),
-    Shell { restored: Arc<[(PersistKey, String)]> },
+    Reset { trigger: BalloonResetTrigger, side_auto: bool },
+    Face { wp: (WindowPosition, WindowPositionRaw), side_auto: bool },
+    /// `restored` はそのスコープのずらしの鍵だけ。
+    Shell { restored: Vec<(PersistKey, String)>, side_auto: bool },
 }
 
-/// 待ちの間に席の材料が入れ替わる前の写し（待つスコープのキャラクターの窓）。
+/// 席の材料が入れ替わる前の写し（今の位置を据えた材料。待つスコープのキャラクターの窓）。
 #[derive(Component, Debug, Clone)]
 pub(crate) struct BasisBeforeSwap(DefaultPlacementBasis);
 
@@ -306,11 +342,15 @@ pub fn apply_waiting_ops(world: &mut World, seat: GhostSeatId);
 pub(crate) fn apply_waiting_values(world: &mut World, seat: GhostSeatId, scope: usize);
 ```
 
-- 預けるのは各入口の先頭で、`scope_waits` が真のときだけ。左右が自動で決まるスコープ（`none`）は、ほかのスコープの幅で側が変わるので、席のどれかのスコープが待っていれば預け、全部の待ちが終わったら当てる。面の `windowposition` は「前と同じ値なら何もしない」の判定より前に預ける。待ちの間に A → B → A と替わったとき、最後の A が落ちないようにするためである。
-- 当てるときは、入口から出した 1 スコープ分の同じ関数を呼ぶ。新しい計算は書かない。
+- 預けるのは各入口の先頭で、`scope_waits` が真のときと、列に操作が残っているスコープのときだけ。後者は、待ちやドラッグによらず後の操作も列に続ける（追い越しを防ぐ）。列が空でバルーンをドラッグ中なら、台本の命令は預けずに値だけを入れる。左右が自動で決まるスコープ（`none`）は、ほかのスコープの幅で側が変わるので、席のどれかのスコープが待っていれば預け、全部の待ちが終わったら当てる。面の `windowposition` は「前と同じ値なら何もしない」の判定より前に預ける。待ちの間に A → B → A と替わったとき、最後の A が落ちないようにするためである。
+- 当てるときは、入口から出した 1 スコープ分の同じ関数を呼ぶ。呼ぶ前に、席の材料とバルーンの面の大きさを、その操作が届いたときのものにする。面の大きさは、今の大きさを、面どうしの見た目の大きさの比（元の大きさ ÷ 作者の `DPI`）で直して求める。札で待つバルーンの窓に、見送った面（`HeldFace`）があれば、預けるときにそれを控える。同じフレームの中で絵より後に届いた操作は、前の面のまま控える。操作の間で面の大きさが違えば、大きさが着いたときと同じ据え直しを挟む。キャラクターの面も操作ごとに控え、同じ比で直した大きさで解く。操作の間と列の終わりでキャラクターの面が替わる所では、待ちの後に大きさが着いたときと同じく、言葉で決めた位置だけを出し直す（台本のバルーンは据え直さない）。終わったら席の材料を今のものへ戻し、`kept_face` を入れる。
+- **待ちの間に、大きさの違う面へ替わるとき**: 台本が無く、動かしていないバルーン（初期化を預けたものを含む）は、届いた大きさの標準に置く（2.3）。待ちの後に同じことをすると、大きさが着いても据え直されず、前の大きさの標準に残る（この spec の前からの動き・3.3）。このため、この組では 2.6 の比べと位置が違う。左・150%・幅 300 → 340 の面で、待ちの間は −480、待ちの後は −420（60 px 重なる）になる。`center`・`bottom` でも同じ種類の差が出る。この例外は、台本の値が無い間の初期化・面・シェルの、バルーンの大きさだけに当てる。キャラクターの大きさは、どの操作でも、届いたときの面の大きさで解く。descript が右に置くバルーンを待ちの間に初期化し、同じ待ちの中でキャラクターが幅 500 の面へ替わると、150% で (600, 0) になる。キャラクターの今の幅で解くと (750, 0) になり、待ちの後に同じことをした席と 150 px 違う。台本のバルーンへの操作と、台本の値を初めて持たせる命令は、届いたときの面の大きさで当てる（左・150%・幅 300 → 340 で、右揃えの命令は 615、`balloonoffset,8,-6` は −483）。
+- **面の大きさの着地は預けない**: 列が持つのは、操作と、操作が届いたときの 2 つの窓の面だけである。面の大きさが着いた順は持たない。列を当て終えたら、窓ごとに最後の面だけを、キャラクター・バルーンの順で着いたものとして当てる。このため、同じ待ちの中の別々のフレームで面が替わると、待ちの後に同じことをした席と位置が違うことがある（2.6 の例外）。例（台本が左に置いた、動かしていないバルーン・150%）: 右揃えの命令 → 幅 340 のバルーンの面 → 幅 500 のキャラクターの面が 1 フレームずつ届くと、待ちの間は (750, 0)、待ちの後は (600, 0) になる。`center` の命令 → 幅 500 → 幅 300 のキャラクターの面では、待ちの間は (0, −300)、待ちの後は (150, −300) になる。どちらも、待ちの間の値が、最後に出ている大きさの標準である。左右が自動のスコープが 2 つあるときも同じで、スコープ 1 に操作を預けた後にスコープ 0 のキャラクターの幅が替わると、スコープ 1 のバルーンは待ちの間は 750、待ちの後は −450 になる。札の待ちは実機で 1 フレームなので、着地を列に入れる仕組みは足さない。
+- **操作が無く、キャラクターの幅だけが替わるとき**: 拡大率の組み直しは、その時点の大きさの標準に利用者のずらしを足す（1.1）。待ちの後に面だけが替わってもバルーンは据え直されない（3.4）ので、位置は違う（台本の `center`・動かした席で 165 と 90。ずらし 15 はどちらも保たれる）。2.6 が挙げる操作ではないので、そろえない。
+- **まだ着いていないキャラクターの面**: 本番のフレームは、拡大率の相 → 指令の取り出し → 大きさの突合の順に進む。絵の大きさは同じフレームの突合で着き、札で見送った窓は札が外れる相が先に大きさを書く。このため、列を当てるときに絵と大きさは食い違わず、そのための扱いは置かない。
 - **初期化の記憶**: 記憶のずらしの鍵は、預けるときにその場で消し、置き直しだけを預ける。材料と窓が在るかは預ける前に確かめ、無ければ今と同じ警告を出す。列にある同じスコープの `Shell` の `restored` からも、ずらしの鍵を外す。初期化の後に届いた `Shell` は、記憶を重ねずに当てる。後から消すと、その間に離した位置の記憶が消えるか、初期化したずらしが戻る。
-- **作者の `DPI` の入れ替え**: バルーンの切り替えは、席の材料をその場で替える（`runtime/frame/switch.rs:819-832`）。この部分を `swap_balloon_author_dpi` に移し、返した前の値で今と同じ記録を出す。写しが既に在れば上書きしない。`capture_script_shifts` と `rebuild_script_balloons` は、写しの在るスコープを写しの材料で解く。写しは、列を当てる前（`apply_waiting_ops`・`apply_waiting_values` の先頭）に外すので、預けた面の操作は新しい材料で解かれる。写しが無いと、古いバルーンに付けたずらしを新しい作者の `DPI` の標準から求めることになり、数十 px ずれうる。
-- **ドラッグとの順**: 待ちの間に利用者がバルーンを動かすと、それより前の操作の位置は意味を失う。基準を書く前に `apply_waiting_values` を呼び、値だけを残す。離したときは、台本の分（`script_share`・`balloon_drag.rs:286`）を求める前に呼ぶ。
+- **作者の `DPI` の入れ替え**: バルーンの切り替えは、席の材料をその場で替える（`runtime/frame/switch.rs:819-832`）。この部分を `swap_balloon_author_dpi` に移し、返した前の値で今と同じ記録を出す。写しが既に在れば上書きしない。`capture_script_shifts` と `rebuild_script_balloons` は、写しの在るスコープを写しの材料で解く。写しは、列を当てるときと `apply_waiting_values` の先頭で外し、当てるときは最初の据え直しの材料にする。各操作は、届いたときの材料で解く（切り替えの前に預けた操作は、前のバルーン・前のシェルの材料）。写しが無いと、古いバルーンに付けたずらしを新しい作者の `DPI` の標準から求めることになり、数十 px ずれうる。
+- **ドラッグとの順**: 待ちの間に利用者がバルーンを動かすと、それより前の操作の位置は意味を失う。基準を書く前に `apply_waiting_values` を呼び、値だけを残す。離したときは、台本の分（`script_share`・`balloon_drag.rs:286`）を求める前に呼ぶ。掴んだまま動かさない間は知らせが来ないので、`apply_waiting_ops` も、ドラッグ中（`balloon_dragged`）のスコープでは待ちが残っていても列を当て直さず、`apply_waiting_values` を呼ぶ。動かせない指定で効かないドラッグは、列を当て直す。
 - **表示倍率の変化のための材料**（`StandardSizes`）は、預けるときに今の入口と同じ条件で書き、当てるときは書かない。シェルとバルーンの切り替えは、後始末の終わりに採寸の値で書き直す（`runtime/frame/display_scaling.rs:289`）ので、後から書くとそれを消してしまう。
 - 戻り値は、預けたら真（「値を持った」「戻せた」）にする。
 - 列はキャラクターの窓と一緒に消える。待ちは 30 フレームで終わるので、長さの上限は置かない。
@@ -335,13 +375,14 @@ fn drawn_extent(&self, world: &World, target: TargetId) -> Option<(u32, u32)>;
 ```
 
 - 窓の `NativeExtent` に、今の `DPI`・表示倍率・タグの倍率を掛けた大きさを返す。式は `resize_hidden`（`present/presenter/refresh.rs:148`）と同じ `scales` と `TagScale::extent` で、後で届く大きさと 1 px も違わない。`&self` で、描く状態は変えない。
+- `reconcile_reported_sizes` は、札のある窓を見送るときに `note_held_face` を呼ぶ。
 - `rescale_windows` は窓を 1 つ処理するたびに `note_late_extent` を呼ぶ。表示倍率の相とタグの倍率では、見えない窓の大きさもその場で書かれるので、控えは外れる。
 - 見えている窓でも控えは要る。待ちの間に面が替わると、表示は新しい倍率で済んでいて、相の再表示は「変わりなし」を返す。大きさは同じフレームの突合で届く。
-- `reconcile_reported_sizes` は、控えのある窓では**前の大きさに控えの値を使う**。届いた大きさが控えと同じなら差は 0 で、据え直さない。違う面が届いたら、その差だけを足す（2.3・3.4）。報告が無くても、窓の大きさが `drawn_extent` と同じなら着いたものとして控えを外す。
+- `reconcile_reported_sizes` は、控えのある窓では**前の大きさに控えの値を使う**。届いた大きさが控えと同じなら差は 0 で、据え直さない。違う面が届いたら、その差だけを足す（2.3・3.4）。報告が無くても、窓の大きさが `drawn_extent` と同じなら着いたものとして、控えとの差を足してから控えを外す（隠れている間に替わった面の大きさが窓の今の大きさと同じだと、表示は報告を出さないため）。
 - キャラクターの大きさが届いても、台本のバルーンは据え直さない。相の中で新しい幅を使って解き終えているためである。
 - キーワードの位置は、キャラクターの最初の大きさの変わりで出し直される（`rederive_keyword_balloon_offset`・`keyword_base.rs:62`）。`BalloonKeywordBase` に `late: bool` を足し、`install_balloon` が材料を付けるとき、2 つの窓のどちらかに控えがあれば真にする。
-  - **バルーンの大きさの読み先**: 台本の値があるスコープか、`late` が真のときは `layout_size` で読む。それ以外は今と同じく `WindowPos` で読む（3.3）。例: `center`・100% → 150%・バルーンが隠れたまま、キャラクターが幅 750 の面へ替わると、(150, −300) になる。`WindowPos` の古い 300×200 で解くと (225, −200) になり、バルーンの大きさが届いても差が 0 なので直らない。
-  - **出し直さないとき**: `late` が真で、届いたキャラクターの大きさが控えと同じなら、出し直さず材料も残す。
+  - **バルーンの大きさの読み先**: 台本の値があるスコープか、`late` が真のときは `layout_size` で読む。それ以外は今と同じく `WindowPos` で読む（3.3）。例: `center`・100% → 150%・バルーンが隠れたまま、キャラクターが幅 750 の面へ替わると、(150, −300) になる。`WindowPos` の古い 300×200 で解くと (225, −200) になり、バルーンの大きさが届いても差が 0 なので直らない。台本の無いスコープに預けた操作があれば、読んだ大きさを最初の操作の面の大きさに直す。
+  - **出し直さないとき**: `late` が真で、届いたキャラクターの大きさが控えと同じで、追従の基準の拡大率が反映ずみの拡大率と同じなら、出し直さず材料も残す（初期化の後にもう一度移ると、控えだけが新しい拡大率に替わるため、拡大率も比べる）。隠れている間に替わったキャラクターの面の大きさが窓の今の大きさと同じだと窓は書かれないので、そのときは突合から出し直す。
   - 台本も操作も無いスコープでは `late` が立たず、今と同じに動く。
 
 #### DpiPhase
@@ -353,7 +394,7 @@ pub(super) fn settle_proceeding_windows<S: ScaleReportSource>(
     source: &mut S, seat: GhostSeatId, world: &mut World, proceed: &[RescaleWindow]);
 ```
 
-順は `capture_script_shifts` → `note_settled_dpi`（通った窓） → `rescale_windows` → `rebuild_script_balloons` → `resolve_after_dpi` → `apply_waiting_ops`。通った窓が無ければ何もしない。
+順は `capture_script_shifts` → `note_settled_dpi`（通った窓） → `rescale_windows` → `rebuild_script_balloons` → `resolve_after_dpi` → `apply_waiting_ops`。通った窓が無ければ `apply_waiting_ops` だけを呼ぶ（待っていた窓が外されて、窓が通らないまま待ちが終わることがあるため）。
 
 キャラクターの随伴・バルーンの大きさ・組み直し・列の置き直しは、同じ窓への指令として積まれ、`coalesce_geometry`（`crates/wintf/src/ecs/window/command.rs:626`）が 1 本に畳む（4.1）。
 
@@ -366,6 +407,7 @@ pub(super) fn settle_proceeding_windows<S: ScaleReportSource>(
 | 大きさを出せない（`NativeExtent` が無い） | 窓の今の大きさで解く。バルーンは着地で差が足されて合う。動かしていて着地の前なら、キャラクターの差も着地で足される |
 | 待ちの間に `DPI` がもう一度変わる | 反映ずみの拡大率は動かないので、最後の拡大率への 1 回の変化になる |
 | ドラッグ中に拡大率が変わる | 組み直さない。離した位置と、そのときの反映ずみの拡大率で決める |
+| ドラッグ中にキャラクターが動く・面の大きさが変わる | 随伴（据え直しの `Restore` を除く）も画面の内への補正もしない。離したときの補正が内へ戻す。動かせない指定で効かないドラッグには当てない |
 | 待ちの間に離す | 離した px は古い拡大率の値なので、その拡大率で控え、待ちの後に比を掛ける |
 | シェルだけの表示倍率を変えた後（連携なし） | 標準から離れた分は次の `U` に入る |
 
@@ -382,12 +424,17 @@ pub(super) fn settle_proceeding_windows<S: ScaleReportSource>(
 | 操作を預けた・当てた | — | 情報 `balloon_op_deferred`・`balloon_op_applied`（席・ゴースト・スコープ・操作） |
 | 当てるときに材料や窓が無い | 今の入口と同じ | 今の入口の警告 |
 | 見えない窓の大きさを出せない | 窓の今の大きさで解く | `debug!`（窓・target） |
+| ドラッグ中に、預けた操作の値だけを当てた | 位置は動かさない | 情報 `balloon_op_value_kept` |
+| 値だけを当てるとき・離したときに標準を解けない | 側の控えなどを直さない | 警告 `balloon_op_side_unnoted`・`balloon_release_unnoted` |
+| 窓の席が分からない | 待たずに据える | 警告 `reseed_undeferred` |
+| ずらしの換算が `i32` を超えた | 飽和した値を使う | 警告 `script_balloon_shift_saturated` |
+| ドラッグ中の随伴を見送った・届いた大きさで解き終えている・窓か `DPI` が無く控えない | そのまま続ける | `debug!` の `balloon_follow_skipped`・`balloon_keyword_already_solved`・`settled_dpi_unnoted`・`late_extent_unnoted` |
 
 ## 隣の spec との関係
 
 | | この spec の実装が先 | 向こうの実装が先 |
 |---|---|---|
-| `balloon-directional-offset-keys` | `BalloonSettled` を `direction` と `by_auto` だけで作り、`SideRule` と、側を保つ解き方を入れる（1.5 はこれで満たす）。`BalloonDirection` は `areka-parsers` に置き、placement から再公開する（`balloon-canon-residue` が決めた置き場）。向こうは `chosen` の欄と `ScopePlacement` の欄を足し、`Layer` を `Full`・`DescriptOnly` に替える | `balloon_settled.rs`・`SeatWindowsSeed`・`scope_add.rs` の変更は要らない。`resolve_scopes` に引数を足さず、`running_scope` の読み替えだけで済む |
+| `balloon-directional-offset-keys` | `BalloonSettled` を `direction` と `by_auto` だけで作り、`SideRule` と、側を保つ解き方を入れる（1.5 はこれで満たす）。`BalloonDirection` は `areka-parsers` の `balloon/face_pair.rs` に型だけを置き、placement から再公開する（`balloon-canon-residue` が決めた置き場）。向こうは `chosen` の欄と `ScopePlacement` の欄を足し、`Layer` を `Full`・`DescriptOnly` に替える | `balloon_settled.rs`・`SeatWindowsSeed`・`scope_add.rs` の変更は要らない。`resolve_scopes` に引数を足さず、`running_scope` の読み替えだけで済む |
 | 同・シェルの切り替え | 向こうの順 3〜5（標準を解く・据える・記憶の書き直し）は、出した関数の中に入れる。待つスコープでは順 2（表示中の面の値の入れ替え）だけをその場で行う | 向こうの順 3〜5 を関数に出し、列から呼ぶ |
 | 同・`settle_surface_offset` | `O` と `S` に同じ差が入り、`U` は変わらない。向こうは、キャラクターの札のほかに「列が残っているスコープ」も見送る（`balloon-directional-offset-keys` の実装で足す）。バルーンだけが待つ間にシェルの切り替えを預けると、古い控えから差を取るためである | 左と同じ条件を、この spec の実装で足す |
 | `balloon-canon-residue` | 向こうは `install_balloon` の側の引数に `BalloonSideRule` を足し、`placed_direction` を `balloon_side.rs` へ移す。側を書く所は「預けた後に当てる関数の中」になり、位置と面の番号が同じフレームで替わる | `placed_direction` をそのまま使う。`apply_script_balloon` が側を書く所より前で預ける |
@@ -451,6 +498,17 @@ pub(super) fn settle_proceeding_windows<S: ScaleReportSource>(
 ### 実機で見ること（5.4）
 拡大率の違う 2 枚のモニタで、例の配置を左右の両方の向きへ移し、バルーンの位置を記録する。移した直後に台本の命令を出す場面も見る。
 
+手元の 2 枚は 200% と 150% である（2026-12-24 に確認）。例と同じ寸法（100% でキャラクターの幅 400・バルーンの幅 300・ずらし 10）なら、両方の窓が変わり終えた後の x は次の値になる。
+
+| 向き | 150% | 200% |
+|---|---|---|
+| 左・ずらしあり | −435 | −580 |
+| 左・動かしていない | −450 | −600 |
+| 右・ずらしあり | 615 | 820 |
+| 右・動かしていない | 600 | 800 |
+
+寸法が違うときは、標準の位置を実際の幅で計算し直す。往復の端数は 1 px まで許す（1.6）。
+
 ## 実機で分かること（最初のタスク）
 
 | 点 | 仮の答え | 外れたら直す所 |
@@ -466,9 +524,10 @@ pub(super) fn settle_proceeding_windows<S: ScaleReportSource>(
 
 | 相手の spec | 直す場所 | 直すこと |
 |---|---|---|
-| `balloon-directional-offset-keys` | `design.md` の「先に着いた方の決め（`balloon-offset-rescale-fix`）」と、`settle_surface_offset` の見送りの条件（SurfaceOffsetSettle） | キャラクターの札のほかに、`WaitingBalloonOps`（処理の待ちの間に預けた操作の列）が残っているスコープも見送る。バルーンだけが待つ間にシェルの切り替えを預けると、古い控えから差を取るためである |
+| `balloon-directional-offset-keys` | `design.md` の「先に着いた方の決め（`balloon-offset-rescale-fix`）」と、`settle_surface_offset` の見送りの条件（SurfaceOffsetSettle） | キャラクターの札のほかに、`WaitingBalloonOps`（処理の待ちの間に預けた操作の列）が残っているスコープも見送る。バルーンだけが待つ間にシェルの切り替えを預けると、古い控えから差を取るためである。`BasisBeforeSwap` だけが残るスコープも同じである |
+| `balloon-canon-residue` | `settle_balloon_extent` | 台本の値が無い左のバルーンは、初めて表示された面の大きさが違っても、前の大きさの標準に残る。これを直す |
 
-このウェーブでは自分の spec のフォルダの外を変えないので、相手の文書には書いていない。先にこの spec を実装したときは、相手の実装がこの条件を足す。相手が先なら、この spec の 4.5 のタスクが足す。
+どちらも、相手の `brief.md` の「申し送り（`balloon-offset-rescale-fix` より・2026-12-24）」に詳しく書いた。`balloon-directional-offset-keys` については、先にこの spec を実装したときは、相手の実装がこの条件を足す。相手が先なら、この spec の 4.5 のタスクが足す。
 
 ## 残る危うさ
 

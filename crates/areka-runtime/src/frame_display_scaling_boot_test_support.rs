@@ -350,6 +350,7 @@ fn spawn_seat(
             balloon_dontmove: &prepared.balloon_dontmove,
             restored_scopes: &restored_scopes,
             scaling: prepared.scaling,
+            balloon_settled: &prepared.balloon_settled,
         },
     );
 

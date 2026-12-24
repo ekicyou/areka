@@ -51,6 +51,7 @@ const CURSOR: (i32, i32) = (1711, 953);
 const KEYWORD_BASE: BalloonKeywordBase = BalloonKeywordBase {
     mode: BalloonXMode::CenterTop,
     adjust: PointPx { x: 13, y: -7 },
+    late: false,
 };
 
 /// キャラ窓とバルーン窓を入れた World と、偽の記憶の書き手。

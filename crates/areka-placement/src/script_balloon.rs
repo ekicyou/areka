@@ -5,22 +5,27 @@ use bevy_ecs::lifecycle::HookContext;
 use bevy_ecs::prelude::*;
 use bevy_ecs::world::DeferredWorld;
 use tracing::{debug, info, warn};
-use wintf::ecs::drag::WindowDragging;
-use wintf::ecs::{DPI, SizeI};
+use wintf::ecs::SizeI;
 
+use crate::balloon_lock::balloon_dragged;
 use crate::config::{BalloonSide, BalloonXMode, ScopeConfig};
-use crate::display_scaling::char_window_zoom;
+use crate::diag::PlacementRoute;
+use crate::display_scaling::{char_window_zoom, write_standard_sizes};
 use crate::face_windowposition::{BalloonUserMoved, mark_user_moved};
 use crate::follow::{BalloonFollow, OffsetRescale, rescale_follow_offset};
+use crate::layout_basis::layout_dpi;
 use crate::reseed::{
-    Layer, SizeSource, StandardScope, reinstall_balloon, resolve_descript_scopes, resolve_scopes,
-    resolve_standard_scopes,
+    Layer, SideRule, SizeSource, StandardScope, install_balloon, resolve_descript_scopes,
+    resolve_scopes, resolve_standard_scopes,
 };
 use crate::reset_pos::DefaultPlacementBasis;
 use crate::resolver::{OffsetBase, PointPx};
 use crate::seat::{GhostSeatId, seat_ghost_name};
 use crate::seat_windows::{seat_state, seat_windows};
 use crate::spawn::GhostWindows;
+use crate::waiting_balloon_ops::{
+    WaitingBalloonOp, defer_op, forget_basis_before_swap, has_waiting_ops, op_waits, placed_basis,
+};
 
 /// 台本のずらしの 1 軸。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -159,7 +164,7 @@ pub struct ScriptBalloonPlacement {
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScriptBalloonUnsettled {
     /// 仮の大きさで解いた標準のずらし（利用者のずらしを差の式で残すための前の標準）。
-    provisional: PointPx,
+    pub(crate) provisional: PointPx,
 }
 
 fn log_script_balloon_dropped(world: DeferredWorld, hook: HookContext) {
@@ -253,6 +258,8 @@ pub(crate) fn script_share(world: &World, seat: GhostSeatId, scope: usize) -> Sc
 
 /// ずらしの命令を `scope` に当て、出ているバルーンを新しい標準の位置（利用者が動かしていればそのずらしを保った位置）へ据え直す。値を持ったら真。
 ///
+/// 拡大率の処理を待つ窓があれば預け（真を返す）、待ちの終わりに当てる。
+///
 /// `landed` はそのスコープのキャラ窓の表示が実表示寸へ着地したか（runtime の move drain が答える）。
 pub fn apply_script_balloon_offset(
     world: &mut World,
@@ -266,6 +273,8 @@ pub fn apply_script_balloon_offset(
 
 /// 向きの命令を `scope` に当て、出ているバルーンを新しい標準の位置（利用者が動かしていればそのずらしを保った位置）へ据え直す。値を持ったら真。
 ///
+/// 拡大率の処理を待つ窓があれば預け（真を返す）、待ちの終わりに当てる。
+///
 /// `landed` はそのスコープのキャラ窓の表示が実表示寸へ着地したか（runtime の move drain が答える）。
 pub fn apply_script_balloon_align(
     world: &mut World,
@@ -277,13 +286,23 @@ pub fn apply_script_balloon_align(
     apply_script_balloon(world, seat, scope, Command::Align(align), landed)
 }
 
-enum Command {
+/// 台本のバルーン位置の命令。
+#[derive(Debug)]
+pub(crate) enum Command {
     Offset(ScriptOffset),
     Align(ScriptAlign),
 }
 
 impl Command {
-    fn name(&self) -> &'static str {
+    /// バルーンの左右を自動にする命令か。
+    pub(crate) fn makes_side_auto(&self) -> bool {
+        match self {
+            Self::Offset(_) => false,
+            Self::Align(align) => align.side_and_mode().0 == Some(BalloonSide::Auto),
+        }
+    }
+
+    pub(crate) fn name(&self) -> &'static str {
         match self {
             Self::Offset(_) => "set,balloonoffset",
             Self::Align(_) => "set,balloonalign",
@@ -327,24 +346,63 @@ fn apply_script_balloon(
         return skipped("no_char_window");
     };
 
+    // ドラッグ中は値だけを替えるので待たない。先に預けた操作があるときだけ、届いた順を保つために続ける。
+    let dragged = script_balloon_dragged(world, &windows, index);
+    let defers = has_waiting_ops(world, char_window)
+        || (!dragged
+            && op_waits(
+                world,
+                &windows,
+                index,
+                char_window,
+                command.makes_side_auto(),
+            ));
+    let reseats = if defers {
+        let op = WaitingBalloonOp::Script { command, landed };
+        defer_op(world, seat, index, char_window, op);
+        !dragged
+            && seat_state::<DefaultPlacementBasis>(world, seat).is_some_and(|basis| {
+                solve_script_scope(world, &windows, basis, index, None).is_some()
+            })
+    } else {
+        let placed =
+            place_script_balloon(world, seat, &windows, index, char_window, command, landed);
+        if placed {
+            forget_basis_before_swap(world, char_window);
+        }
+        placed
+    };
+    if reseats && let Some(balloon_window) = windows.balloon_window(index) {
+        write_standard_sizes(world, char_window, balloon_window);
+    }
+    true
+}
+
+fn script_balloon_dragged(world: &World, windows: &GhostWindows, scope: usize) -> bool {
+    windows
+        .balloon_window(scope)
+        .is_some_and(|b| balloon_dragged(world, b))
+}
+
+/// 命令の値を、そのスコープの台本の値へ入れる（バルーンは据え直さない）。
+pub(crate) fn put_script_value(
+    world: &mut World,
+    seat: GhostSeatId,
+    scope: usize,
+    char_window: Entity,
+    command: Command,
+    landed: bool,
+) {
+    let name = command.name();
+    let user_moved = world.entity(char_window).contains::<BalloonUserMoved>();
     let mut value = world
         .get::<ScriptBalloonPlacement>(char_window)
         .cloned()
         .unwrap_or(ScriptBalloonPlacement {
-            scope: index,
+            scope,
             offset: None,
             align: None,
         });
-    let user_moved = world.entity(char_window).contains::<BalloonUserMoved>();
-    let prev_standard = user_moved
-        .then(|| seat_state::<DefaultPlacementBasis>(world, seat))
-        .flatten()
-        .and_then(|basis| {
-            resolve_standard_scopes(world, &windows, &basis.source, &basis.balloon)
-                .into_iter()
-                .find(|s| s.placement.scope == index)
-        })
-        .map(|s| s.placement.balloon_offset);
     match command {
         Command::Offset(offset) => {
             value.offset = Some(offset);
@@ -395,11 +453,34 @@ fn apply_script_balloon(
         }
     }
     world.entity_mut(char_window).insert(value);
+}
 
-    if windows
-        .balloon_window(index)
-        .is_some_and(|b| world.entity(b).contains::<WindowDragging>())
-    {
+/// 台本の値を持たせ、バルーンを据え直す。据え直したら真（値だけを替えたら偽）。
+///
+/// 標準の位置の材料（`StandardSizes`）は書かない。
+pub(crate) fn place_script_balloon(
+    world: &mut World,
+    seat: GhostSeatId,
+    windows: &GhostWindows,
+    scope: usize,
+    char_window: Entity,
+    command: Command,
+    landed: bool,
+) -> bool {
+    let name = command.name();
+    let user_moved = world.entity(char_window).contains::<BalloonUserMoved>();
+    let prev_standard = user_moved
+        .then(|| seat_state::<DefaultPlacementBasis>(world, seat))
+        .flatten()
+        .and_then(|basis| {
+            resolve_standard_scopes(world, windows, &basis.source, &basis.balloon)
+                .into_iter()
+                .find(|s| s.placement.scope == scope)
+        })
+        .map(|s| s.placement.balloon_offset);
+    put_script_value(world, seat, scope, char_window, command, landed);
+
+    if script_balloon_dragged(world, windows, scope) {
         info!(
             event = "script_balloon_reanchor_skipped",
             seat = %seat,
@@ -408,7 +489,7 @@ fn apply_script_balloon(
             reason = "balloon_dragging",
             "ドラッグ中のバルーンは値だけを取り替えて置き直さない"
         );
-        return true;
+        return false;
     }
     let ghost = seat_ghost_name(world, seat).to_owned();
     let deferred = |reason: &str| {
@@ -421,31 +502,38 @@ fn apply_script_balloon(
             reason,
             "台本のバルーン位置の値を持ったまま置き直さない"
         );
-        true
+        false
     };
     let Some(basis) = seat_state::<DefaultPlacementBasis>(world, seat).cloned() else {
         return deferred("no_default_basis");
     };
-    let Some(solved) = solve_script_scope(world, &windows, &basis, index, None) else {
+    let Some(solved) = solve_script_scope(world, windows, &basis, scope, None) else {
         return deferred("not_resolved");
     };
     if user_moved && prev_standard.is_none() {
         return deferred("not_resolved");
     }
     let provisional = solved.placement.balloon_offset;
-    if !reseat(world, solved, prev_standard) {
+    if !reseat_keeping_sizes(world, solved, prev_standard) {
         return deferred("not_resolved");
     }
-    if landed {
-        world
-            .entity_mut(char_window)
-            .remove::<ScriptBalloonUnsettled>();
-    } else {
-        world
-            .entity_mut(char_window)
-            .insert(ScriptBalloonUnsettled { provisional });
-    }
+    note_landing(world, char_window, landed, provisional);
     true
+}
+
+/// 命令を着地の前に受けたなら、仮の標準 `provisional` を控えた印を付け、着地の後なら印を外す。
+pub(crate) fn note_landing(
+    world: &mut World,
+    char_window: Entity,
+    landed: bool,
+    provisional: PointPx,
+) {
+    let mut entity = world.entity_mut(char_window);
+    if landed {
+        entity.remove::<ScriptBalloonUnsettled>();
+    } else {
+        entity.insert(ScriptBalloonUnsettled { provisional });
+    }
 }
 
 fn solve_script_scope(
@@ -462,19 +550,37 @@ fn solve_script_scope(
         &basis.balloon,
         Layer::Script,
         balloon_size.map_or(SizeSource::Window, |size| SizeSource::Balloon(scope, size)),
+        SideRule::Keep,
     )
     .into_iter()
     .find(|s| s.placement.scope == scope)
 }
 
-/// `prev` があれば今の追従の値に「`solved` の標準 − `prev`」を足して利用者のずらしを保って据え、無ければ標準で据える。
+/// [`reseat_keeping_sizes`] で据え、窓の元の大きさを標準の位置の材料（`StandardSizes`）へ書く。
 fn reseat(world: &mut World, solved: StandardScope, prev: Option<PointPx>) -> bool {
+    let (char_window, balloon_window) = (solved.running.char_window, solved.running.balloon_window);
+    let seated = reseat_keeping_sizes(world, solved, prev);
+    if seated {
+        write_standard_sizes(world, char_window, balloon_window);
+    }
+    seated
+}
+
+/// `prev` があれば今の追従の値に「`solved` の標準 − `prev`」を足して利用者のずらしを保って据え、無ければ標準で据える。
+fn reseat_keeping_sizes(world: &mut World, solved: StandardScope, prev: Option<PointPx>) -> bool {
     let StandardScope {
         running,
         mut placement,
+        settled,
     } = solved;
     let Some(prev) = prev else {
-        reinstall_balloon(world, &running, &placement);
+        install_balloon(
+            world,
+            &running,
+            &placement,
+            settled,
+            PlacementRoute::Restore,
+        );
         return true;
     };
     let Some(follow) = world.get::<BalloonFollow>(running.char_window) else {
@@ -496,7 +602,13 @@ fn reseat(world: &mut World, solved: StandardScope, prev: Option<PointPx>) -> bo
         zoom: char_window_zoom(world, running.char_window),
     };
     placement.balloon_keyword_base = None;
-    reinstall_balloon(world, &running, &placement);
+    install_balloon(
+        world,
+        &running,
+        &placement,
+        settled,
+        PlacementRoute::Restore,
+    );
     mark_user_moved(world, running.char_window);
     true
 }
@@ -504,6 +616,7 @@ fn reseat(world: &mut World, solved: StandardScope, prev: Option<PointPx>) -> bo
 /// 着地前の印のあるスコープのうち `landed` が真と答えたものの印を外し、着地した大きさで解き直す。
 ///
 /// 利用者が動かしていれば、仮の大きさの標準からの差を追従の値に足してそのずらしを残す。
+/// ドラッグ中のバルーンは、離すまで待つ。
 pub fn resettle_script_balloons(
     world: &mut World,
     seat: GhostSeatId,
@@ -519,7 +632,11 @@ pub fn resettle_script_balloons(
         let Some(marker) = world.get::<ScriptBalloonUnsettled>(char_window).copied() else {
             continue;
         };
-        if !landed(scope as u32) {
+        // ドラッグ中は印を残し、離した後の巡で解き直す。ここで据えると、掴んだバルーンが手から離れる。
+        let dragged = windows
+            .balloon_window(scope)
+            .is_some_and(|b| balloon_dragged(world, b));
+        if dragged || !landed(scope as u32) {
             continue;
         }
         world
@@ -535,7 +652,7 @@ pub fn resettle_script_balloons(
                 scope, reason, "着地した大きさで台本のバルーン位置を解き直せない"
             );
         };
-        let Some(basis) = seat_state::<DefaultPlacementBasis>(world, seat).cloned() else {
+        let Some(basis) = placed_basis(world, seat, char_window).cloned() else {
             skipped("no_default_basis");
             continue;
         };
@@ -568,7 +685,7 @@ pub fn rescale_unsettled_standard(
     let Some(marker) = world.get::<ScriptBalloonUnsettled>(char_window).copied() else {
         return;
     };
-    let Some(dpi) = world.get::<DPI>(char_window).copied() else {
+    let Some(dpi) = layout_dpi(world, char_window) else {
         warn!(
             event = "script_balloon_provisional_unscaled",
             entity = ?char_window,
@@ -610,6 +727,23 @@ pub fn reanchor_after_balloon_resize(
     before: SizeI,
     after: SizeI,
 ) {
+    if let Some((char_window, balloon_window)) =
+        reanchor_keeping_sizes(world, seat, scope, before, after)
+    {
+        write_standard_sizes(world, char_window, balloon_window);
+    }
+}
+
+/// [`reanchor_after_balloon_resize`] の据え直しだけを行い、据え直した 2 つの窓を返す。
+///
+/// 標準の位置の材料（`StandardSizes`）は書かない。
+pub(crate) fn reanchor_keeping_sizes(
+    world: &mut World,
+    seat: GhostSeatId,
+    scope: u32,
+    before: SizeI,
+    after: SizeI,
+) -> Option<(Entity, Entity)> {
     let ghost = seat_ghost_name(world, seat).to_owned();
     let skipped = |reason: &str| {
         warn!(
@@ -618,6 +752,7 @@ pub fn reanchor_after_balloon_resize(
             ghost = ghost.as_str(),
             scope, reason, "バルーン窓の寸の変化で台本のバルーン位置を据え直せない"
         );
+        None
     };
     let Some(windows) = seat_windows(world, seat).cloned() else {
         return skipped("no_ghost_windows");
@@ -627,12 +762,9 @@ pub fn reanchor_after_balloon_resize(
         return skipped("no_char_window");
     };
     if !is_script_placed(world, char_window) {
-        return;
+        return None;
     }
-    if windows
-        .balloon_window(index)
-        .is_some_and(|b| world.entity(b).contains::<WindowDragging>())
-    {
+    if script_balloon_dragged(world, &windows, index) {
         info!(
             event = "script_balloon_reanchor_skipped",
             seat = %seat,
@@ -641,9 +773,9 @@ pub fn reanchor_after_balloon_resize(
             reason = "balloon_dragging",
             "ドラッグ中のバルーンは寸の変化で置き直さない"
         );
-        return;
+        return None;
     }
-    let Some(basis) = seat_state::<DefaultPlacementBasis>(world, seat).cloned() else {
+    let Some(basis) = placed_basis(world, seat, char_window).cloned() else {
         return skipped("no_default_basis");
     };
     let (Some(prev), Some(solved)) = (
@@ -653,16 +785,20 @@ pub fn reanchor_after_balloon_resize(
         return skipped("not_resolved");
     };
     let user_moved = world.entity(char_window).contains::<BalloonUserMoved>();
-    let provisional = solved.placement.balloon_offset;
-    if !reseat(
-        world,
-        solved,
-        user_moved.then_some(prev.placement.balloon_offset),
-    ) {
+    let (prev, next) = (
+        prev.placement.balloon_offset,
+        solved.placement.balloon_offset,
+    );
+    let reseated = (solved.running.char_window, solved.running.balloon_window);
+    if !reseat_keeping_sizes(world, solved, user_moved.then_some(prev)) {
         return skipped("not_resolved");
     }
     if let Some(mut marker) = world.get_mut::<ScriptBalloonUnsettled>(char_window) {
-        marker.provisional = provisional;
+        // 同じフレームで先に届いたキャラクターの大きさの差は、着地の解き直しが足す。
+        // 新しい標準で置き換えると、その差が失われる。
+        let at = &mut marker.provisional;
+        at.x = at.x.saturating_add(next.x.saturating_sub(prev.x));
+        at.y = at.y.saturating_add(next.y.saturating_sub(prev.y));
     }
     info!(
         event = "script_balloon_reanchored",
@@ -676,6 +812,7 @@ pub fn reanchor_after_balloon_resize(
         user_moved,
         "バルーン窓の寸の変化で台本のバルーン位置を据え直した"
     );
+    Some(reseated)
 }
 
 #[cfg(test)]

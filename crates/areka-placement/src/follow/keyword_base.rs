@@ -2,13 +2,16 @@
 
 use crate::display_scaling::{char_window_zoom, write_standard_sizes};
 use bevy_ecs::prelude::*;
-use tracing::{info, warn};
-use wintf::ecs::{DPI, WindowPos};
+use tracing::{debug, info, warn};
+use wintf::ecs::{SizeI, WindowPos};
 
 use super::{
-    BalloonFollow, BalloonKeywordBase, CharWindowMarker, OffsetBase, PointPx, SizePx,
-    keyword_balloon_pos,
+    BalloonFollow, BalloonKeywordBase, CharWindowMarker, OffsetBase, PlacementRoute, PointPx,
+    SizePx, keyword_balloon_pos, refollow_balloon,
 };
+use crate::layout_basis::{LateExtent, layout_dpi, layout_size};
+use crate::script_balloon::is_script_placed;
+use crate::waiting_balloon_ops::size_before_waiting_ops;
 
 // =============================================================================
 // キーワード基本位置の一度きりの再導出
@@ -59,6 +62,14 @@ const KEYWORD_BASE_UNPINNED_TAG: &str = "[balloon-keyword] BaseUnpinned";
 /// [`BalloonFollow`] 不在・バルーン entity 破棄済み・バルーンの現寸が未確定（`None` と
 /// `CW_USEDEFAULT` センチネルの双方）のいずれでも [`KEYWORD_UNRESOLVED_TAG`] の `warn!` を
 /// 残し、**offset にも素材にも触れない**（無ログの縮退経路を作らない・次の機会を潰さない）。
+///
+/// # 後から届く大きさ
+///
+/// 台本の値があるか、大きさの控えがある間に素材を付けたスコープは、バルーンの大きさを控えから読む。
+/// 届いたキャラクターの大きさが、位置を解いたときの控えと同じなら、出し直さず素材も残す。
+///
+/// 台本の値の無いスコープに、拡大率の処理を待つ間に預けた操作があれば、バルーンの大きさは、最初の操作が
+/// 届いたときの面の大きさに直して読む（待ちの後に操作が届いたときは、その面の大きさで出し直すため）。
 pub(super) fn rederive_keyword_balloon_offset(
     world: &mut World,
     char_window: Entity,
@@ -87,6 +98,23 @@ pub(super) fn rederive_keyword_balloon_offset(
         return;
     };
 
+    let current_dpi = layout_dpi(world, char_window);
+    // 控えは次の拡大率の変わりで替わるが、素材がある間は位置が替わらない。基準の拡大率が違えば、
+    // 控えと同じ大きさでも、位置は前の拡大率で解いたままである。
+    if base.late
+        && world.get::<LateExtent>(char_window).is_some()
+        && layout_size(world, char_window) == Some(SizeI::new(new_size.w, new_size.h))
+        && follow.base().dpi == current_dpi
+    {
+        debug!(
+            event = "balloon_keyword_already_solved",
+            entity = ?char_window,
+            ?new_size,
+            "届いたキャラクターの大きさで位置を解き終えているので出し直さない"
+        );
+        return;
+    }
+
     // scope は診断の結合キー（wintf 側ログは scope を持てない層＝この行でしか結べない）。
     // spawn は [`BalloonKeywordBase`] と [`CharWindowMarker`] を必ず一緒に付けるため
     // 欠落は構造的に起きないが、発明せず縮退する（runtime 関門の `BalloonWindowMarker`
@@ -102,9 +130,15 @@ pub(super) fn rederive_keyword_balloon_offset(
     // 未確定表現は `Option::None` **だけではない**——`WindowPos::default()` は
     // `CW_USEDEFAULT`（`i32::MIN` センチネル）を寸に持つ。entity 破棄済みも
     // `world.get` が `None` を返してこの腕へ合流する。
-    let balloon_size = world
-        .get::<WindowPos>(follow.balloon)
-        .and_then(|wp| wp.size)
+    let balloon_size = if reads_late_size(world, char_window, &base) {
+        layout_size(world, follow.balloon)
+    } else {
+        world
+            .get::<WindowPos>(follow.balloon)
+            .and_then(|wp| wp.size)
+    };
+    let balloon_size = balloon_size
+        .map(|size| size_before_waiting_ops(world, char_window, follow.balloon, size))
         .filter(|s| s.width > 0 && s.height > 0)
         .map(|s| SizePx {
             w: s.width,
@@ -139,8 +173,6 @@ pub(super) fn rederive_keyword_balloon_offset(
 
     let old_offset = follow.offset();
     // 再導出した基本位置を新しい基準として焼き直す。
-    // 追従 Component を借りる前に表示 DPI を読む（同時借用を避ける順序）。
-    let current_dpi = world.get::<DPI>(char_window).copied();
     let zoom = char_window_zoom(world, char_window);
     if let Some(mut f) = world.get_mut::<BalloonFollow>(char_window) {
         match current_dpi {
@@ -179,4 +211,47 @@ pub(super) fn rederive_keyword_balloon_offset(
         balloon_size = ?balloon_size,
         "{KEYWORD_REDERIVE_TAG} 実表示寸が確定したのでキーワード由来のバルーン基本位置を一度だけ導出し直した（以後は静的 offset）"
     );
+}
+
+/// 隠れている間に替わった面の大きさが窓の今の大きさと同じで、窓が書かれないまま着いたとき、
+/// 控えの大きさ `solved` で解いた位置を、着いた大きさ `landed` で出し直す。
+///
+/// 台本の値も、控えがある間に付けた素材も無いスコープは何もしない。
+pub fn rederive_keyword_on_unwritten_landing(
+    world: &mut World,
+    char_window: Entity,
+    solved: SizeI,
+    landed: SizeI,
+) {
+    let Some(base) = world.get::<BalloonKeywordBase>(char_window).copied() else {
+        return;
+    };
+    if reads_late_size(world, char_window, &base) {
+        rederive_keyword_on_landing(world, char_window, solved, landed);
+    }
+}
+
+/// キャラクターの窓の大きさが `from` から `to` に替わったときと同じに、言葉で決めた位置を出し直して置き直す。
+pub(crate) fn rederive_keyword_on_landing(
+    world: &mut World,
+    char_window: Entity,
+    from: SizeI,
+    to: SizeI,
+) {
+    if world.get::<BalloonKeywordBase>(char_window).is_none() {
+        return;
+    }
+    let px = |size: SizeI| SizePx {
+        w: size.width,
+        h: size.height,
+    };
+    rederive_keyword_balloon_offset(world, char_window, Some(px(from)), px(to));
+    if world.get::<BalloonKeywordBase>(char_window).is_none() {
+        refollow_balloon(world, char_window, PlacementRoute::ReportedSizeReconcile);
+    }
+}
+
+/// バルーンの大きさを、後から届く大きさの控えから読むスコープか。
+fn reads_late_size(world: &World, char_window: Entity, base: &BalloonKeywordBase) -> bool {
+    base.late || is_script_placed(world, char_window)
 }

@@ -167,6 +167,7 @@ fn check_seat_and_window_parts(dpi: u32) {
                 balloon_dontmove: &BTreeSet::new(),
                 restored_scopes: &BTreeMap::new(),
                 scaling: prepared.scaling,
+                balloon_settled: &prepared.balloon_settled,
             },
         );
 

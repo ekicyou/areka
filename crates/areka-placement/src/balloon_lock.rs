@@ -13,7 +13,7 @@ use std::collections::BTreeSet;
 use bevy_ecs::prelude::*;
 use tracing::{info, warn};
 use wintf::ecs::WindowHandle;
-use wintf::ecs::drag::{DragConfig, WindowDragContextResource};
+use wintf::ecs::drag::{DragConfig, WindowDragContextResource, WindowDragging};
 
 use super::seat::{GhostSeatId, seat_ghost_name};
 use super::seat_windows::{put_seat_state, seat_state, seat_state_or_default};
@@ -169,6 +169,11 @@ pub(crate) fn balloon_drag_held(world: &World, entity: Entity) -> bool {
             .get::<DragConfig>(entity)
             .is_some_and(|d| !d.move_window),
     }
+}
+
+/// 利用者がバルーンの窓を動かしている最中か（動かせない指定で効かないドラッグは含めない）。
+pub(crate) fn balloon_dragged(world: &World, entity: Entity) -> bool {
+    world.get::<WindowDragging>(entity).is_some() && !balloon_drag_held(world, entity)
 }
 
 /// `on_balloon_drag_end` の入口の見張り: [`balloon_drag_held`] と同じ見方で止めたドラッグなら、

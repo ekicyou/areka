@@ -24,6 +24,7 @@ use wintf::ecs::{DPI, Point, WindowPos};
 use crate::sample_test_support::{emo2_balloon_root, emo2_root};
 use crate::switch_assets::{SwapBuilt, SwitchBuildRequest, build_swap};
 use areka_placement::follow::{AnchorSource, Anchored, BalloonFollow, MonitorSnapshot, OffsetBase};
+use areka_placement::layout_basis::note_settled_dpi;
 use areka_placement::persist::{
     PersistWiring, apply_restored_placements, balloon_offset_entries, char_pos_entries,
     persist_entries,
@@ -37,6 +38,7 @@ use areka_placement::sticky_group_ledger::StickyGroupLedger;
 use areka_placement::test_support::{
     CountingBackend, KEYWORD_BALLOON_DESCRIPT, WA, give_fake_handles, synth_declared_dpi_ghost,
 };
+use areka_placement::waiting_balloon_ops::apply_waiting_ops;
 use log_capture_kit::{CapturedEvent, capture};
 use temp_path_kit::TempPath;
 
@@ -586,6 +588,50 @@ fn reset_forgets_the_offset_and_its_zoom_together() {
         store.get(&PersistKey::BalloonOffsetZoom { scope: 0 }),
         None,
         "{store:?}"
+    );
+    rig.finish();
+}
+
+/// 拡大率の処理を待つ間の初期化は、ずらしの鍵だけをその場で 1 回の commit で消す。待ちの間に離した位置の
+/// 記憶は、待ちの終わりに据え直しても残る。
+#[test]
+fn reset_during_the_wait_forgets_at_once_and_keeps_what_is_saved_later() {
+    const RELEASED: PointPx = PointPx { x: -290, y: 12 };
+    let mut rig = Rig::new(&emo2_root(), &emo2_balloon_root(), None);
+    let c = rig.char_window(0);
+    note_settled_dpi(&mut rig.world, c);
+    rig.world.entity_mut(c).insert(DPI::from_dpi(144, 144));
+    rig.drag_balloons();
+    let seat = areka_placement::seat::GhostSeatId::FIRST;
+    for scope in [0, 1] {
+        persist_entries(&rig.world, seat, balloon_offset_entries(scope, DRAGGED));
+    }
+    let before = rig.commit_count();
+    let at = rig.balloon_pos(0);
+
+    assert!(reset_balloon_positions(
+        &mut rig.world,
+        seat,
+        BalloonResetTrigger::Shortcut
+    ));
+    assert_eq!(rig.commit_count() - before, 1);
+    assert_eq!(rig.balloon_pos(0), at, "待ちの間は動かない");
+    let store = rig.load();
+    assert_eq!(
+        (saved_offset(&store, 0), saved_offset(&store, 1)),
+        (None, None)
+    );
+
+    persist_entries(&rig.world, seat, balloon_offset_entries(0, RELEASED));
+    let before = rig.commit_count();
+    note_settled_dpi(&mut rig.world, c);
+    apply_waiting_ops(&mut rig.world, seat);
+
+    assert_ne!(rig.balloon_pos(0), at, "待ちの終わりに据え直す");
+    assert_eq!(rig.commit_count(), before, "当てるときは記憶に触らない");
+    assert_eq!(
+        saved_offset(&rig.load(), 0),
+        Some((RELEASED.x.to_string(), RELEASED.y.to_string()))
     );
     rig.finish();
 }

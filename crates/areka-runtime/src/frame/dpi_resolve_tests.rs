@@ -6,19 +6,18 @@ use std::sync::mpsc::channel;
 use areka_emo_present::DisplayZoom;
 use areka_emo_present::presenter::NativeExtent;
 use areka_placement::display_scaling::{DisplayScaling, seat_display_scaling};
-use areka_placement::follow::{OffsetRescale, on_balloon_drag, rescale_follow_offset};
+use areka_placement::follow::{OffsetRescale, rescale_follow_offset};
 use areka_placement::reseed::apply_shell_descript;
 use areka_placement::reset_pos::DefaultPlacementBasis;
 use areka_placement::resolver::PointPx;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::{SeatStateForTest, seat_windows};
-use wintf::ecs::drag::DragEvent;
-use wintf::ecs::pointer::Phase;
-use wintf::ecs::{DPI, Point, WindowPos};
+use wintf::ecs::{DPI, WindowPos};
 
 use super::super::display_scaling_test_support::FakeZoomPresenter;
-use super::super::test_support::{FakeReports, FrameHarness, placement_basis, pos_of, size_of};
+use super::super::test_support::{FakeReports, FrameHarness, placement_basis, size_of};
 use super::super::transition_test_support::{follow_of, settle_at};
+use super::balloon_rescale_test_support::user_moves_balloon;
 use crate::scaling_write::ScalingChange;
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
@@ -143,31 +142,10 @@ fn at_400_unsynced_an_unmoved_balloon_follows_the_balloon_size_across_screens() 
     assert_eq!(offsets(&harness), at_96_offsets, "96 へ戻ると元のずれ");
 }
 
-/// 利用者がスコープ `scope` のバルーンを右下へずらした形にする（単独ドラッグのハンドラを本番の引数で呼ぶ）。
-fn drag_balloon(harness: &mut FrameHarness, scope: usize) {
-    let balloon = harness.balloon_window(scope);
-    let at = pos_of(&harness.world, balloon).expect("バルーンの位置");
-    harness
-        .world
-        .get_mut::<WindowPos>(balloon)
-        .expect("窓")
-        .position = Some(Point {
-        x: at.x + 30,
-        y: at.y + 20,
-    });
-    let ev = Phase::Bubble(DragEvent {
-        target: balloon,
-        start_position: Point::new(0, 0),
-        position: Point::new(0, 0),
-        timestamp: std::time::Instant::now(),
-    });
-    assert!(!on_balloon_drag(&mut harness.world, balloon, balloon, &ev));
-}
-
 #[test]
 fn at_400_unsynced_a_balloon_the_user_moved_changes_only_by_the_ratio() {
     let (mut harness, mut fake) = at_96(400, false, true);
-    drag_balloon(&mut harness, 0);
+    user_moves_balloon(&mut harness, 0, (30, 20));
     let by_ratio = by_ratio_to(&harness, 192);
 
     move_to(&mut harness, &mut fake, 192);

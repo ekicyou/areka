@@ -6,13 +6,16 @@ use bevy_ecs::prelude::*;
 use tracing::{debug, info, warn};
 use wintf::ecs::drag::{DragEndEvent, DragEvent};
 use wintf::ecs::pointer::Phase;
-use wintf::ecs::{DPI, Point, WindowPos};
+use wintf::ecs::{Point, WindowPos};
 
 use super::super::balloon_lock::{balloon_drag_held, end_balloon_drag};
 use super::super::display_scaling::char_window_zoom;
+use super::super::layout_basis::layout_dpi;
 use super::super::script_balloon::{ScriptShare, is_script_placed, script_share};
+use super::super::script_balloon_rescale::{forget_shift_origin, note_released_standard};
 use super::super::seat::{GhostSeatId, seat_ghost_name};
 use super::super::spawn::GhostWindowMarker;
+use super::super::waiting_balloon_ops::apply_waiting_values;
 use super::drag_follow::known_position;
 use super::{
     Anchor, Anchored, BALLOON_LIMIT_CLAMP_TAG, BALLOON_LIMIT_RELEASE_CONTEXT,
@@ -109,10 +112,17 @@ fn reestablish_balloon_follow(world: &mut World, balloon: Entity, balloon_pos: P
         })
         .collect();
 
+    if !targets.is_empty()
+        && let Some(seat) = world.get::<GhostWindowMarker>(balloon).map(|m| m.seat)
+        && let Some(scope) = world.get::<BalloonWindowMarker>(balloon).map(|m| m.scope)
+    {
+        apply_waiting_values(world, seat, scope);
+    }
     for (char_window, new_offset) in targets {
         super::super::face_windowposition::mark_user_moved(world, char_window);
-        // 同時借用を避けるため表示 DPI を先に読んでから追従 Component を可変で借りる。
-        let current_dpi = world.get::<DPI>(char_window).copied();
+        forget_shift_origin(world, char_window);
+        // 窓の `DPI` を直に読むと、整合待ちの間に離したとき、待ちの終わりの比が掛からない。
+        let current_dpi = layout_dpi(world, char_window);
         let zoom = char_window_zoom(world, char_window);
         let Some(mut follow) = world.get_mut::<BalloonFollow>(char_window) else {
             continue;
@@ -187,8 +197,11 @@ fn reestablish_balloon_follow(world: &mut World, balloon: Entity, balloon_pos: P
 /// 本ハンドラの処理順は**固定**である:
 ///
 /// 1. 解放位置の取得（`WindowPos.position`＝wndproc の最終確定位置）
+///    1′. 拡大率の処理を待つ間に預けた操作の、位置に関わらない値だけを当てる（[`apply_waiting_values`]）。
+///    2 の台本の分は、この値で測る
 /// 2. 生 offset（`balloon_pos − char_pos`）の導出と永続 write-through
-///    2′. 同じ最終確定位置から追従の基準を出し直す（[`reestablish_balloon_follow`]）
+///    2′. 同じ最終確定位置から追従の基準を出し直し（[`reestablish_balloon_follow`]）、
+///    置いた側と着地の前の仮の標準を控え直す（[`note_released_standard`]）
 /// 3. キーワード素材の退役（[`retire_keyword_base_on_save`]）
 /// 4. `BalloonLimit(true)` かつ補正が要るときだけ表示位置を補正
 ///
@@ -281,6 +294,9 @@ pub(crate) fn on_balloon_drag_end(
             };
 
             let seat = world.get::<GhostWindowMarker>(entity).map(|m| m.seat);
+            if let Some(seat) = seat {
+                apply_waiting_values(world, seat, scope);
+            }
             let share = match seat {
                 Some(seat) if is_script_placed(world, char_window) => {
                     script_share(world, seat, scope)
@@ -337,6 +353,7 @@ pub(crate) fn on_balloon_drag_end(
 
             // 2′: 追従の基準を最終確定位置から出し直す（補正の前・最後の OnDrag の値を残さない）。
             reestablish_balloon_follow(world, entity, balloon_pos);
+            note_released_standard(world, char_window);
 
             // 3: キーワード素材の退役。2 と同じ観測点であること自体が要点なので、2 の直後に置く
             // （詳細は [`retire_keyword_base_on_save`]）。
@@ -431,9 +448,8 @@ fn retire_keyword_base_on_save(
 ///
 /// 補正後位置を [`enqueue_window_set_pos`] へ [`PlacementRoute::BalloonLimitRelease`] で
 /// 渡す。この書込はドラッグ随伴でも位置据置きリサイズでもない**独立した新規書込**ゆえ
-/// 専用 route を名乗る（関門内の補正が元書込の route を保つのとは逆の扱い）。単一ライター
-/// 側の runtime 関門は同じ位置をもう一度クランプするが、クランプは**冪等**ゆえ二重適用は
-/// 無害であり、[`limit_correction`] が `None` を返して二重のログも出ない。
+/// 専用 route を名乗る（関門内の補正が元書込の route を保つのとは逆の扱い）。離したときは
+/// まだドラッグの印が残っていて runtime 関門が素通しするので、内へ戻すのは本関数だけである。
 ///
 /// # 何に触れないか
 ///
