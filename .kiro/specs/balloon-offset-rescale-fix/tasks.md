@@ -50,7 +50,7 @@
   - _Requirements: 1.5_
 
 - [ ] 3. ずらしの組み直し
-- [ ] 3.1 見えない窓の、今の拡大率での大きさを答える
+- [x] 3.1 見えない窓の、今の拡大率での大きさを答える
   - 窓の元の大きさに、今の拡大率・表示倍率・タグの倍率を掛けた大きさを返す照会を、表示層と相の報告源に足す。描く状態は変えない
   - 倍率の計算は、後で大きさを届ける今の処理と同じ関数を使う。元の大きさが無ければ「無い」と答え、`debug!` を残す
   - 照会の答えと、後で届いた大きさが一致するテストが緑になる
@@ -213,3 +213,4 @@
 - 2.1: 足場は dpi_balloon_rescale_test_support.rs の RescaleSeat。バルーンは windowposition.limit,0 で組むので、画面の内への押し戻しは見られない。
 - 2.2: 窓の DPI を直に読む所が 3 つ残る。script_balloon.rs の rescale_unsettled_standard は 3.2（rescale_balloon_follow_offset と同じ DPI で比を取ること）、keyword_base.rs の基準は 3.5、balloon_drag.rs の基準は 3.7 で layout_dpi に替える。5.2 に、着地の前の印と合計の上限が重なる場面を 1 つ入れる。
 - 2.3: install_balloon の経路の引数は 3.2 で足す。ドラッグ中に台本が向きを替えると側の控えが古いまま残るので、3.7 で、離したときに今の材料で控え直す（隣の spec の設計と同じ）。
+- 3.1: 隠れた窓のテストは FakeZoomPresenter を使う（照会は偽の native を見るので、隠れている間に面が替わる場面では native を show の直前に替える。元の大きさが無い場面は FakeReports）。窓が既に答えと同じ大きさなら、表示は報告を出さない。

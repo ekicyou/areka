@@ -278,6 +278,10 @@ pub trait ScaleReportSource {
     fn refresh_scale_report(&mut self, world: &mut World, target: TargetId) -> Option<(u32, u32)>;
     /// 表示成立点の状態照合が積んだ未消費の窓寸 reconcile 要求を取り出す（取り出しで消える）。
     fn take_scale_report(&mut self, target: TargetId) -> Option<(u32, u32)>;
+    /// 窓を今の倍率で描いたときの大きさを、描く状態を変えずに答える（出せなければ `None`）。
+    fn drawn_extent(&self, _world: &World, _target: TargetId) -> Option<(u32, u32)> {
+        None
+    }
 }
 
 impl ScaleReportSource for EmoPresenter {
@@ -287,6 +291,10 @@ impl ScaleReportSource for EmoPresenter {
 
     fn take_scale_report(&mut self, target: TargetId) -> Option<(u32, u32)> {
         self.take_pending_resize(target)
+    }
+
+    fn drawn_extent(&self, world: &World, target: TargetId) -> Option<(u32, u32)> {
+        EmoPresenter::drawn_extent(self, world, target)
     }
 }
 
@@ -623,3 +631,7 @@ mod balloon_rescale_test_support;
 #[cfg(all(test, target_pointer_width = "64"))]
 #[path = "dpi_balloon_rescale_tests.rs"]
 mod balloon_rescale_tests;
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "drawn_extent_tests.rs"]
+mod drawn_extent_tests;

@@ -74,6 +74,10 @@ impl<S: ZoomSource> ScaleReportSource for VisibleOrHidden<'_, S> {
     fn take_scale_report(&mut self, target: TargetId) -> Option<(u32, u32)> {
         self.0.take_scale_report(target)
     }
+
+    fn drawn_extent(&self, world: &World, target: TargetId) -> Option<(u32, u32)> {
+        self.0.drawn_extent(world, target)
+    }
 }
 
 /// 表示倍率の相。装着の前は知らせを受け口に残す。

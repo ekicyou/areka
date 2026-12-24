@@ -6,17 +6,34 @@ use bevy_ecs::resource::Resource;
 use wintf::ecs::GraphicsCore;
 use wintf::ecs::window::transition_diag;
 
+use super::target::PresentTarget;
 use super::transition_record::{
     SURFACE_REASON_INVISIBLE, SURFACE_REASON_K_UNCHANGED, SurfaceRecord, SurfaceStage, stamp_of,
     surface_line,
 };
-use super::{DPI, EmoPresenter, NativeExtent, PresentCommand, TargetId, World};
+use super::{
+    DPI, EmoPresenter, NativeExtent, PresentCommand, ScaleRatio, TagScale, TargetId, World,
+};
 
 /// presenter が最後に見た `GraphicsCore` の変化の印（[`EmoPresenter::refresh_after_device_change`] の控え）。
 ///
 /// World ごとに 1 つなので、1 つの World に presenter は 1 つの前提（本番は `crates/areka-runtime/src/lib.rs` の 1 つだけ）。
 #[derive(Resource)]
 struct SeenGraphicsCore(Tick);
+
+impl PresentTarget {
+    /// 元の大きさ `native` の絵を、この窓の今の DPI で描く大きさと、その倍率（[`Self::scales`]）。
+    pub(super) fn window_extent(
+        &self,
+        world: &World,
+        native: &NativeExtent,
+    ) -> ((u32, u32), (ScaleRatio, TagScale, bool)) {
+        let window_dpi = world.get::<DPI>(self.window).map(|d| (d.dpi_x, d.dpi_y));
+        let scales = self.scales(window_dpi);
+        let (scale, tag, _) = scales;
+        (tag.extent(scale, (native.w, native.h)), scales)
+    }
+}
 
 impl EmoPresenter {
     /// 窓 DPI 変化に伴う再スケール。
@@ -157,11 +174,9 @@ impl EmoPresenter {
             );
             return None;
         };
-        let window_dpi = world.get::<DPI>(t.window).map(|d| (d.dpi_x, d.dpi_y));
-        let (scale, tag, capped) = t.scales(window_dpi);
+        let (size, (scale, tag, capped)) = t.window_extent(world, native);
         t.window_scale = Some((scale, tag));
         t.tag_capped = capped.then_some(t.tag);
-        let size = tag.extent(scale, (native.w, native.h));
         tracing::debug!(?target, k_ratio = ?scale, ?tag, ?size, "resize_hidden: 窓の大きさだけを合わせる");
         Some(size)
     }

@@ -148,8 +148,12 @@ impl FakeZoomPresenter {
 }
 
 impl FakeZoomPresenter {
-    /// 窓の今の DPI で描く（k, 上限で下げたタグの倍率）と、上限の記録を書き直す。
-    fn scales(&mut self, world: &World, target: TargetId) -> Option<(ScaleRatio, TagScale)> {
+    /// 窓の今の DPI で描く（k, 上限で下げたタグの倍率, 下げたなら下げる前の値）。
+    fn current_scales(
+        &self,
+        world: &World,
+        target: TargetId,
+    ) -> Option<(ScaleRatio, TagScale, Option<TagScale>)> {
         let t = self.targets.get(&target)?;
         let scale = scale_of(world, t.window, t.author_dpi, t.zoom);
         let dpi = world
@@ -157,8 +161,14 @@ impl FakeZoomPresenter {
             .map_or(96, |d| u32::from(d.dpi_x));
         let tag = self.tags.get(&target).copied().unwrap_or(TagScale::ONE);
         let (drawn, capped) = t.zoom.cap_tag(dpi, tag);
-        if capped {
-            self.capped_tags.insert(target, (tag, drawn));
+        Some((scale, drawn, capped.then_some(tag)))
+    }
+
+    /// [`Self::current_scales`] を引き、上限の記録を書き直す。
+    fn scales(&mut self, world: &World, target: TargetId) -> Option<(ScaleRatio, TagScale)> {
+        let (scale, drawn, capped) = self.current_scales(world, target)?;
+        if let Some(requested) = capped {
+            self.capped_tags.insert(target, (requested, drawn));
         } else {
             self.capped_tags.remove(&target);
         }
@@ -220,6 +230,11 @@ impl ScaleReportSource for FakeZoomPresenter {
 
     fn take_scale_report(&mut self, target: TargetId) -> Option<(u32, u32)> {
         self.pending.remove(&target)
+    }
+
+    fn drawn_extent(&self, world: &World, target: TargetId) -> Option<(u32, u32)> {
+        let (scale, tag, _) = self.current_scales(world, target)?;
+        Some(tag.extent(scale, self.targets.get(&target)?.native))
     }
 }
 
