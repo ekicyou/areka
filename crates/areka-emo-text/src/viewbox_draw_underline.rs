@@ -213,13 +213,13 @@ fn class_of_run(
         Err(e) if e.code() == DWRITE_E_NOCOLOR => return Ok(GlyphClass::Plain),
         parts => parts?,
     };
-    let mut class = GlyphClass::Plain;
+    let mut formats = Vec::new();
     loop {
         let mut more = BOOL(0);
         // SAFETY: 列挙を進めるだけ。出の場所は生きている局所の値。
         unsafe { parts.MoveNext(&mut more) }.ok()?;
         if !more.as_bool() {
-            return Ok(class);
+            return Ok(class_of_parts(&formats));
         }
         let mut part = std::ptr::null();
         // SAFETY: 出の場所は生きている局所の値。今の走りは次の `MoveNext` まで生きている（null は弾く）。
@@ -228,11 +228,23 @@ fn class_of_run(
             part.as_ref()
         }
         .ok_or(E_INVALIDARG)?;
-        class = with_part(class, part.glyphImageFormat);
+        formats.push(part.glyphImageFormat);
     }
 }
 
-/// 種類 `class` の字形に、形式 `format` の部分を足した種類。
+/// 描く部分の形式が `formats` の字形 1 つの種類。
+pub(super) fn class_of_parts(formats: &[DWRITE_GLYPH_IMAGE_FORMATS]) -> GlyphClass {
+    match formats {
+        [one] if one & COLOR_FORMATS == DWRITE_GLYPH_IMAGE_FORMATS_COLR_PAINT_TREE => {
+            GlyphClass::PaintTree
+        }
+        _ => formats
+            .iter()
+            .fold(GlyphClass::Plain, |class, part| with_part(class, *part)),
+    }
+}
+
+/// 種類 `class` の走りに、形式 `format` の部分を足した種類（塗りの木も [`GlyphClass::Color`]）。
 pub(super) fn with_part(class: GlyphClass, format: DWRITE_GLYPH_IMAGE_FORMATS) -> GlyphClass {
     let color = format & COLOR_FORMATS;
     if color == 0 {

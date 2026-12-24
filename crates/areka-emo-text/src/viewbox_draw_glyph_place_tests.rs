@@ -90,22 +90,20 @@ type Row = (&'static str, &'static str, bool, usize, [Counts; 2]);
 #[test]
 fn a_row_places_its_emoji_runs_and_draws_its_mixed_runs_directly() {
     const ONE: [Counts; 2] = [[(1, 1), (0, 1)]; 2];
-    // 縦書きの絵文字は字の枠からはみ出し、すぐ前の単色の字の画素に掛かる（`F16` の単色の字は別の的に在る）。
-    const OVER_TEXT: [Counts; 2] = [[(2, 0), (1, 0)], [(1, 1), (0, 1)]];
     const THREE: [Counts; 2] = [[(3, 3), (0, 3)]; 2];
     // 隣と重なる 2 つ目で字形ごとの試しをやめ、3 つの字形を 1 枚に焼く。
     const AS_ONE_PICTURE: [Counts; 2] = [[(5, 1), (0, 1)]; 2];
     const DIRECT: [Counts; 2] = [[(1, 0); 2]; 2];
     let rows: &[Row] = &[
         ("MS Gothic", ENCLOSED, HORIZONTAL, 3, ONE),
-        ("MS Gothic", ENCLOSED, VERTICAL, 3, OVER_TEXT),
+        ("MS Gothic", ENCLOSED, VERTICAL, 3, ONE),
         ("MS Gothic", ENCLOSED_APART, VERTICAL, 3, ONE),
         ("Yu Gothic UI", ENCLOSED, HORIZONTAL, 3, ONE),
-        ("Yu Gothic UI", ENCLOSED, VERTICAL, 3, OVER_TEXT),
+        ("Yu Gothic UI", ENCLOSED, VERTICAL, 3, ONE),
         (EMOJI_FONT, HEART, HORIZONTAL, 1, ONE),
         (EMOJI_FONT, HEART, VERTICAL, 1, ONE),
         (EMOJI_FONT, ENCLOSED, HORIZONTAL, 1, DIRECT),
-        (EMOJI_FONT, ENCLOSED, VERTICAL, 3, OVER_TEXT),
+        (EMOJI_FONT, ENCLOSED, VERTICAL, 3, ONE),
         (EMOJI_FONT, FLAG_AND_FACE, HORIZONTAL, 1, DIRECT),
         (EMOJI_FONT, FLAG_AND_FACE, VERTICAL, 1, DIRECT),
         (EMOJI_FONT, EMOJI, HORIZONTAL, 1, THREE),

@@ -86,7 +86,7 @@ fn drawn_box(raw: &[u8], size: (u32, u32)) -> PxRect {
 fn rects(painter: &Painter) -> Option<Vec<PxRect>> {
     let canvas = painter.canvas().expect("錠");
     let rects = canvas.inks.iter().map(|(_, ink)| match ink {
-        Ink::Rect(rect) => Some(*rect),
+        Ink::Rect(rect) | Ink::Plain(rect) => Some(*rect),
         _ => None,
     });
     rects.collect()
@@ -112,7 +112,9 @@ impl Bench {
     ) -> Vec<bool> {
         let asked = self.paint_with(page, reuse, |p| {
             draw(p);
-            asks.iter().map(|r| p.clear_of(*r)).collect::<Vec<_>>()
+            asks.iter()
+                .map(|r| p.clear_of(*r, false))
+                .collect::<Vec<_>>()
         });
         let asked = asked.1.into_iter();
         asked.map(|clear| clear.expect("判定")).collect()
@@ -205,6 +207,54 @@ fn a_picture_is_placed_only_apart_from_the_text_already_drawn() {
                 assert_eq!(got, [!kept, true], "{what}");
             }
         }
+    }
+}
+
+/// 重なってよいと頼んでも、重なってよいのは単色の字だけの走りだけ。
+#[test]
+fn only_plain_text_may_lie_under_a_picture() {
+    let b = Bench::new();
+    let page = page(1.0, ComposeMode::U8);
+    let home = page.at((HOME, HOME));
+    let [digits, face, mixed] = [DIGITS, FACE, MIXED].map(|text| b.emoji(text, false));
+    let line = DWRITE_STRIKETHROUGH {
+        width: 60.0,
+        thickness: 2.0,
+        offset: -6.0,
+        ..DWRITE_STRIKETHROUGH::default()
+    };
+    let ask = rect(84, 60, 100, 80);
+    type Draw<'a> = &'a dyn Fn(&Painter);
+    let samples: [(&str, Draw, &[PxRect], bool); 7] = [
+        ("単色の字", &|p| digits.draw(p, home), &[], true),
+        ("帯", &|_| (), &[ask], false),
+        ("帯の上の単色の字", &|p| digits.draw(p, home), &[ask], false),
+        (
+            "打ち消し線",
+            &|p| p.strike(None, home, 0, &line).expect("塗る"),
+            &[],
+            false,
+        ),
+        ("混ざった走り", &|p| mixed.draw(p, home), &[], false),
+        (
+            "測れない走り",
+            &|p| p.note_ink(Ink::All).expect("足す"),
+            &[],
+            false,
+        ),
+        (
+            "単色の字と色つきの字",
+            &|p| [&digits, &face].iter().for_each(|e| e.draw(p, home)),
+            &[],
+            false,
+        ),
+    ];
+    for (what, draw, under, clear) in samples {
+        let (_, got) = b.paint_with(page, Place::new().reuse(under), |p| {
+            draw(p);
+            [false, true].map(|over_text| p.clear_of(ask, over_text).ok())
+        });
+        assert_eq!(got, [Some(false), Some(clear)], "{what}");
     }
 }
 
@@ -310,7 +360,7 @@ fn the_noted_ink_encloses_the_pixels_read_back() {
                 let far = rect(470, 190, 480, 200);
                 let noted = b.paint_with(page, place.reuse(&[]), |p| {
                     e.draw(p, at);
-                    (p.clear_of(far).is_ok(), rects(p))
+                    (p.clear_of(far, false).is_ok(), rects(p))
                 });
                 let (raw, (true, Some(noted))) = noted else {
                     panic!("{what}: 測れる");
@@ -357,7 +407,7 @@ fn a_color_run_drawn_as_before_uses_the_ink_measured_when_baking() {
                 drop(e.picture(p, &place.pictures, home, part, SIZE));
             }
             e.draw(p, home);
-            (p.clear_of(far), rects(p))
+            (p.clear_of(far, false), rects(p))
         });
         assert!(clear.expect("判定"), "{mode:?} {each}");
         assert_eq!(noted.map(|r| r.len()), Some(3 / each), "{mode:?} {each}");
@@ -409,7 +459,7 @@ fn unmeasurable_ink_covers_the_whole_target() {
             left: f32::NAN,
             ..D2D_RECT_F::default()
         };
-        p.note_measured(measured(&bounds)).is_ok()
+        p.note_measured(measured(&bounds), Ink::Rect).is_ok()
     };
     for mode in MODES {
         let page = page(1.0, mode);
@@ -422,8 +472,8 @@ fn unmeasurable_ink_covers_the_whole_target() {
             let place = Place::new();
             let (_, got) = b.paint_with(page, place.reuse(&[]), |p| {
                 face.draw(p, home);
-                let before = p.clear_of(far).ok();
-                (before, noted(p), p.clear_of(far).ok())
+                let before = p.clear_of(far, false).ok();
+                (before, noted(p), p.clear_of(far, false).ok())
             });
             assert_eq!(got, (Some(true), true, Some(false)), "{what} {mode:?}");
         }
@@ -447,7 +497,8 @@ fn each_target_keeps_its_own_ink_and_only_the_row_has_bands() {
         };
         let picture = p.away(|| p.clean_picture(size))?;
         p.canvas()?.marked = vec![(mark.clone(), Some(picture))];
-        let ask = || windows_core::Result::Ok([p.clear_of(band)?, p.clear_of(other)?]);
+        let ask =
+            || windows_core::Result::Ok([p.clear_of(band, false)?, p.clear_of(other, false)?]);
         let row = ask()?;
         p.aim(Some(&mark))?;
         let picture = ask()?;
@@ -542,7 +593,7 @@ fn noting_and_measuring_ink_changes_no_pixel() {
                 for (i, e) in runs.iter().enumerate() {
                     let at = page.at((20.0 + 70.0 * i as f32, HOME));
                     e.draw(p, at);
-                    p.clear_of(far)?;
+                    p.clear_of(far, false)?;
                 }
                 p.strike(None, page.at((20.0, HOME)), 0, &line)?;
                 windows_core::Result::Ok(p.canvas()?.inks.len())

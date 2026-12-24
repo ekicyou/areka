@@ -21,7 +21,7 @@ use super::super::super::test_support::{
     layout_frame, live_diff_model_font, require_hardware, same_pixels, switches,
 };
 use super::super::super::underline::{
-    ASKED, FAIL_ASKING, RowFaces, glyph_class, glyph_inks, paint_level, row_faces, with_part,
+    ASKED, FAIL_ASKING, RowFaces, class_of_parts, glyph_class, glyph_inks, paint_level, row_faces,
 };
 use super::super::{ColorPath, MarkShift, Painter, draw_layout_as};
 use super::{Ink, KEYS, RUNS, Reuse, Unit, ink_rect};
@@ -130,13 +130,15 @@ impl Bench {
 
 #[test]
 fn a_digit_row_in_the_emoji_font_has_no_color_and_an_emoji_row_has() {
-    use GlyphClass::{Color, Plain};
+    use GlyphClass::{Color, PaintTree, Plain};
     let b = Bench::new();
     for paint in b.levels() {
+        // 塗りの木を頼まなければ、同じ字形を COLR の層で描く。
+        let one = if paint.is_some() { PaintTree } else { Color };
         for (text, color, want) in [
             ("123", false, vec![Plain; 3]),
-            ("12\u{1f600}34", true, vec![Plain, Plain, Color]),
-            ("\u{1f600}\u{1f34e}", true, vec![Color]),
+            ("12\u{1f600}34", true, vec![Plain, Plain, one]),
+            ("\u{1f600}\u{1f34e}", true, vec![one]),
         ] {
             let (faces, asked) = b.scan(&b.layout(EMOJI_FONT, text), paint);
             let bitmap = false;
@@ -175,20 +177,25 @@ fn a_glyph_that_cannot_be_asked_is_unproven_and_colors_the_row() {
 
 #[test]
 fn a_glyph_is_reusable_only_when_every_color_part_is_a_proven_format() {
-    use GlyphClass::{Color, Plain, Unproven};
-    let class = |parts: &[DWRITE_GLYPH_IMAGE_FORMATS]| {
-        parts
-            .iter()
-            .fold(Plain, |class, part| with_part(class, *part))
-    };
-    let (outline, layers) = (
+    use GlyphClass::{Color, PaintTree, Plain, Unproven};
+    let class = class_of_parts;
+    let (outline, layers, tree) = (
         DWRITE_GLYPH_IMAGE_FORMATS_TRUETYPE,
         DWRITE_GLYPH_IMAGE_FORMATS_COLR,
+        DWRITE_GLYPH_IMAGE_FORMATS_COLR_PAINT_TREE,
     );
     assert_eq!(class(&[]), Plain);
     assert_eq!(class(&[outline, DWRITE_GLYPH_IMAGE_FORMATS_CFF]), Plain);
     assert_eq!(class(&[outline, layers, outline]), Color);
-    assert_eq!(class(&[DWRITE_GLYPH_IMAGE_FORMATS_COLR_PAINT_TREE]), Color);
+    assert_eq!(class(&[tree]), PaintTree);
+    for parts in [
+        [tree, tree],
+        [tree, outline],
+        [outline, tree],
+        [layers, tree],
+    ] {
+        assert_eq!(class(&parts), Color, "{parts:?}");
+    }
     for unproven in [
         DWRITE_GLYPH_IMAGE_FORMATS_SVG,
         DWRITE_GLYPH_IMAGE_FORMATS_PNG,

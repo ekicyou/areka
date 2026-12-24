@@ -1,6 +1,7 @@
 //! 受け手へ直に渡した行が、覚えた字の絵の有り無しで 1 バイトも違わない検査（重なり・帯・切り替わりの両側・実 GPU）。
 
 use super::*;
+use crate::viewbox_draw::glyphs::{GlyphTarget, draw_layout_split_at};
 use crate::viewbox_draw::test_support::same_colr_pixels;
 
 const HEART_AND_FACE: &str = "\u{2764}\u{fe0f}\u{1f600}";
@@ -142,35 +143,74 @@ fn whole_text() -> DWRITE_TEXT_RANGE {
     }
 }
 
+/// 行の全部を太字か斜体にする。
+fn dress(layout: &IDWriteTextLayout, (bold, italic): (bool, bool)) {
+    // SAFETY: 生きている行の太さと傾きを替えるだけ。
+    unsafe {
+        if bold {
+            let set = layout.SetFontWeight(DWRITE_FONT_WEIGHT_BOLD, whole_text());
+            set.ok().expect("太字");
+        }
+        if italic {
+            let set = layout.SetFontStyle(DWRITE_FONT_STYLE_ITALIC, whole_text());
+            set.ok().expect("斜体");
+        }
+    }
+}
+
+/// 行の `from` から `length` の字を `brush` で描く。
+fn tint(layout: &IDWriteTextLayout, from: u32, length: u32, brush: &ID2D1SolidColorBrush) {
+    let at = DWRITE_TEXT_RANGE {
+        startPosition: from,
+        length,
+    };
+    // SAFETY: 生きている行の区間へ、生きている筆を付けるだけ。
+    let set = unsafe { layout.SetDrawingEffect(brush, at) };
+    set.ok().expect("効果");
+}
+
 /// 覚えた後の（前の手順で描いた色つきの字形, 置いた絵）。`U8` と `F16` の順。
 type Fell = [(u64, u64); 2];
 
 /// 並び 1 つの見本: 書体・文字・字間・帯・横書きと縦書きの数。
 type Laid = (&'static str, &'static str, f32, Under, [Fell; 2]);
 
-fn compare_laid(samples: &[Laid], paint_tree: bool) {
-    let b = Bench::new();
-    for (font, text, spacing, under, counts) in samples {
-        for (vertical, want) in [(HORIZONTAL, counts[0]), (VERTICAL, counts[1])] {
-            let layout = b.spaced(font, text, vertical, *spacing);
-            for (i, (k, mode)) in SCALES
-                .into_iter()
-                .flat_map(|k| MODES.map(|m| (k, m)))
-                .enumerate()
-            {
-                let page = Page::new(size_of(vertical), k, TILES[i / 2 % 2], mode);
+impl Bench {
+    /// 並び 1 つの、拡大率ごとの数。
+    fn laid(
+        &self,
+        (font, text, spacing, under): (&str, &str, f32, Under),
+        vertical: bool,
+        paint_tree: bool,
+    ) -> [Fell; 4] {
+        let layout = self.spaced(font, text, vertical, spacing);
+        let mut nth = 0;
+        SCALES.map(|k| {
+            nth += 1;
+            MODES.map(|mode| {
+                let page = Page::new(size_of(vertical), k, TILES[(nth - 1) % 2], mode);
                 let line = Line {
                     layout: layout.clone(),
                     at: page.at(START),
-                    under: *under,
+                    under,
                     vertical,
                     paint_tree,
                 };
                 let what =
                     format!("{font} {text} {spacing} {under:?} 縦書き={vertical} k={k} {mode:?}");
-                let got = b.counted(&what, page, &line);
-                assert_eq!(got, want[usize::from(mode == ComposeMode::F16)], "{what}");
-            }
+                self.counted(&what, page, &line)
+            })
+        })
+    }
+}
+
+fn compare_laid(samples: &[Laid], paint_tree: bool) {
+    let b = Bench::new();
+    for (font, text, spacing, under, counts) in samples {
+        for (vertical, want) in [(HORIZONTAL, counts[0]), (VERTICAL, counts[1])] {
+            let got = b.laid((font, text, *spacing, *under), vertical, paint_tree);
+            let what = format!("{font} {text} {spacing} {under:?} 縦書き={vertical}");
+            assert_eq!(got, [want; 4], "{what}: 拡大率ごと");
         }
     }
 }
@@ -195,14 +235,7 @@ fn lines_on_bands_and_with_overlapping_ink_keep_their_pixels() {
             (GOTHIC, one, 0.0, bright, ONLY_F16),
             (GOTHIC, one, 0.0, all_over(2), ONLY_F16),
             (GOTHIC, one, 0.0, band(1.6, 99.0), ONLY_F16),
-            // 縦書きの `U8` の絵文字は、前の字にも重なる。
-            (
-                GOTHIC,
-                two,
-                0.0,
-                band(-1.0, 1.5),
-                [[(0, 1); 2], ONLY_F16[1]],
-            ),
+            (GOTHIC, two, 0.0, band(-1.0, 1.5), [[(0, 1); 2]; 2]),
             (
                 EMOJI_FONT,
                 EMOJI,
@@ -212,14 +245,7 @@ fn lines_on_bands_and_with_overlapping_ink_keep_their_pixels() {
             ),
             (EMOJI_FONT, FAMILY, 0.0, dark, WHOLE_IN_F16),
             (EMOJI_FONT, EMOJI, -10.0, bright, WHOLE_IN_F16),
-            (GOTHIC, "■\u{1f600}■", -10.0, Bare, ONLY_F16),
-            (
-                GOTHIC,
-                "\u{1f600}■\u{1f600}",
-                -10.0,
-                Bare,
-                [[(1, 1), (0, 2)]; 2],
-            ),
+            (GOTHIC, "■\u{1f600}■", -10.0, Bare, [[(0, 1); 2]; 2]),
             (GOTHIC, EMOJI, -10.0, Bare, ONLY_FIRST),
             (
                 "Yu Gothic UI",
@@ -246,9 +272,19 @@ fn lines_on_bands_and_with_overlapping_ink_keep_their_pixels() {
         ],
         true,
     );
+    // 縦書きの `U8` の 2 つ目の絵文字は、等倍・125%・150% で 1 つ目の絵文字にも重なる。
+    let (b, both) = (Bench::new(), [(0, 2); 2]);
+    let first = [(1, 1), (0, 2)];
+    for (vertical, want) in [
+        (HORIZONTAL, [both; 4]),
+        (VERTICAL, [first, first, first, both]),
+    ] {
+        let got = b.laid((GOTHIC, "\u{1f600}■\u{1f600}", -10.0, Bare), vertical, true);
+        assert_eq!(got, want, "縦書き={vertical}: 拡大率ごと");
+    }
 }
 
-/// 塗りの木を頼まない COLR の層でも、並び・重なり・帯の画素が変わらない。
+/// 塗りの木を頼まない COLR の層でも、並び・重なり・帯の画素が変わらない。単色の字に重なる絵文字は直に描く。
 #[test]
 fn lines_of_color_layers_keep_their_pixels() {
     compare_laid(
@@ -257,6 +293,14 @@ fn lines_of_color_layers_keep_their_pixels() {
             (EMOJI_FONT, FAMILY, 0.0, Bare, [[(0, 1); 2]; 2]),
             ("MS Gothic", EMOJI, -10.0, Bare, ONLY_FIRST),
             ("MS Gothic", "あ\u{1f600}い", 0.0, all_over(0), ONLY_F16),
+            // 縦書きの `U8` の絵文字は、前の字に重なる。
+            (
+                "MS Gothic",
+                "あ\u{1f600}い",
+                0.0,
+                Bare,
+                [[(0, 1); 2], ONLY_F16[1]],
+            ),
             (EMOJI_FONT, EMOJI, -10.0, all_over(1), WHOLE_IN_F16),
         ],
         false,
@@ -295,6 +339,222 @@ fn a_run_with_overlapping_glyphs_placed_on_a_band_changes_pixels() {
                 let want = lines.each_ref().map(|l| b.line(page, l, None).0);
                 [want.concat(), got.concat()]
             });
+        }
+    }
+}
+
+/// 互いに離れた絵文字の走りは、始めの 1 つが単色の字に重なっても、字形 1 つずつの絵で置く。COLR の層なら直に描く。
+#[test]
+fn a_run_of_emoji_apart_from_each_other_is_placed_over_text() {
+    let b = Bench::new();
+    let layout = b.spaced("MS Gothic", "█\u{1f308}\u{1f308}", HORIZONTAL, 0.0);
+    let wide: IDWriteTextLayout1 = layout.cast().expect("字間を持てる行");
+    let first = DWRITE_TEXT_RANGE {
+        startPosition: 0,
+        length: 1,
+    };
+    // SAFETY: 生きている行の字間を替えるだけ。
+    let set = unsafe { wide.SetCharacterSpacing(0.0, -10.0, 0.0, first) };
+    set.ok().expect("字間");
+    for (k, (paint_tree, want)) in SCALES
+        .into_iter()
+        .flat_map(|k| [(true, (0, 2)), (false, (2, 0))].map(|how| (k, how)))
+    {
+        let page = Page::new(size_of(HORIZONTAL), k, TILES[0], ComposeMode::U8);
+        let line = Line {
+            layout: layout.clone(),
+            at: page.at(START),
+            under: Bare,
+            vertical: HORIZONTAL,
+            paint_tree,
+        };
+        let what = format!("k={k} 塗りの木={paint_tree}");
+        assert_eq!(b.line(page, &line, None).1, 2, "{what}: 走りの数");
+        assert_eq!(b.counted(&what, page, &line), want, "{what}");
+    }
+}
+
+/// 較正: COLR の層の字形 1 つと、中で字形が重なる走りの絵は、単色の字の上に置くと画素が違う。
+#[test]
+fn color_layers_and_overlapping_glyphs_placed_on_text_change_pixels() {
+    let b = Bench::new();
+    for (font, text, paint_tree) in [
+        ("MS Gothic", "█\u{1fae7}", false),
+        (
+            EMOJI_FONT,
+            "█\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}",
+            true,
+        ),
+    ] {
+        let layout = b.spaced(font, text, VERTICAL, -10.0);
+        // 重ねる計算の丸めの違いなので、位置によっては違わない。全部をつなげて比べる。
+        let lines: Vec<_> = SCALES
+            .into_iter()
+            .flat_map(|k| [0.0, 0.25].map(|f| (k, f)))
+            .map(|(k, f)| {
+                let page = Page::new(size_of(VERTICAL), k, TILES[0], ComposeMode::U8);
+                let line = Line {
+                    layout: layout.clone(),
+                    at: page.at((START.0 + f, START.1 + f)),
+                    under: Bare,
+                    vertical: VERTICAL,
+                    paint_tree,
+                };
+                (page, line)
+            })
+            .collect();
+        let (w, h) = size_of(VERTICAL);
+        differs(text, (w, h * lines.len() as u32), ComposeMode::U8, || {
+            let want = lines.iter().map(|(page, l)| b.line(*page, l, None).0);
+            let got = lines.iter().map(|(page, l)| {
+                let place = Place::new();
+                place.store.borrow_mut().fault = Fault::IgnoreInk;
+                let got = b.line(*page, l, Some(&place)).0;
+                assert_eq!(place.counts().1, 1, "{text}: 絵を 1 枚置く");
+                got
+            });
+            [
+                want.collect::<Vec<_>>().concat(),
+                got.collect::<Vec<_>>().concat(),
+            ]
+        });
+    }
+}
+
+/// 単色の字と同じ画素に重なる絵文字 1 つも、覚えた絵で描いて画素が変わらない。
+///
+/// 落ち着いた行と、後ろの字が途中の行の残りの絵で見る。較正: 覚えた絵の、重なる 1 画素の 1 色を 1 段だけ変えると違う。
+#[test]
+fn an_emoji_sharing_pixels_with_text_is_placed_and_keeps_its_pixels() {
+    let b = Bench::new();
+    let (clear, mark) = (b.brush([0.0; 4]), b.brush([0.3, 0.6, 0.9, 1.0]));
+    let colors = [
+        [0.0, 0.0, 0.0, 1.0],
+        [1.0, 1.0, 1.0, 1.0],
+        [0.9, 0.3, 0.1, 1.0],
+        [0.2, 0.7, 0.4, 0.5],
+    ]
+    .map(|c| b.brush(c));
+    let looks = [(false, false), (true, false), (false, true), (true, true)];
+    let texts = ["█\u{1f600}い", "龍\u{1f34e}い", "愛\u{1f308}い"];
+    let sides = [HORIZONTAL, VERTICAL].map(|v| SCALES.map(|k| (v, k)));
+    for (i, (vertical, k)) in sides.into_iter().flatten().enumerate() {
+        for (j, look) in looks.into_iter().enumerate() {
+            let (font, text) = (
+                ["MS Gothic", "Yu Gothic UI"][(i + j) % 2],
+                texts[(i + j) % 3],
+            );
+            let page = Page::new(size_of(vertical), k, TILES[j % 2], ComposeMode::U8);
+            let row = |before| {
+                let spacing = if vertical { 0.0 } else { -10.0 };
+                let layout = b.spaced(font, text, vertical, spacing);
+                dress(&layout, look);
+                tint(&layout, 0, 1, before);
+                tint(&layout, 3, 1, &mark);
+                layout
+            };
+            let home = page.at(START);
+            let shot = |layout: &IDWriteTextLayout, v, fading: bool, place: Option<&Place>| {
+                let at = match vertical {
+                    true => Vector2 { y: v, ..home },
+                    false => Vector2 { x: v, ..home },
+                };
+                let (reuse, color) = (place.and_then(|p| p.reuse(&[])), ColorPath::Direct);
+                let drawn = b.paint(page, |p| {
+                    let (dc, row, size) = (&p.dc, &p.row, page.size);
+                    let (brush, world, dwrite) = (&p.brush, p.world, &b.factory);
+                    if !fading {
+                        return draw_layout_as(
+                            dc, dwrite, row, size, layout, at, brush, world, color, reuse,
+                        );
+                    }
+                    let (marks, shift) = ([(&mark, GlyphTarget::Skip)], MarkShift::default());
+                    draw_layout_split_at(
+                        dc, dwrite, row, size, layout, at, brush, world, color, &marks, &shift,
+                        reuse,
+                    )
+                    .map(drop)
+                });
+                drawn.1.expect("行");
+                drawn.0
+            };
+            let (alone, rows) = (row(&clear), colors.each_ref().map(row));
+            let from = if vertical { home.y } else { home.x };
+            let found = switches(from, 0.25 / k, |v| shot(&alone, v, true, None));
+            for v in found.iter().flat_map(|v| [v.next_down(), *v]) {
+                let emoji = shot(&alone, v, true, None);
+                for ((c, layout), fading) in rows
+                    .iter()
+                    .enumerate()
+                    .flat_map(|row| [false, true].map(|fading| (row, fading)))
+                {
+                    let what = format!(
+                        "{font} {text} {look:?} 縦書き={vertical} k={k} {v:?} 色 {c} 途中={fading}"
+                    );
+                    let (want, place) = (shot(layout, v, fading, None), Place::new());
+                    KEYS.set(Some((place.pictures.layer(), Vec::new())));
+                    let first = shot(layout, v, fading, Some(&place));
+                    let keys = KEYS.take().expect("鍵").1;
+                    assert_eq!(place.counts(), (1, 1), "{what}: 焼いて置く");
+                    let again = shot(layout, v, fading, Some(&place));
+                    assert_eq!(place.counts(), (1, 2), "{what}: 覚えた絵を置く");
+                    for got in [&first, &again] {
+                        same_pixels(&what, page.size, page.mode, &want, got);
+                    }
+                    if !fading {
+                        continue;
+                    }
+                    // 半透明の所で前の字の有り無しが見えれば、同じ画素に両方のインクが在る。
+                    let px = |raw: &[u8], i: usize| {
+                        <[u8; 4]>::try_from(&raw[4 * i..][..4]).expect("4 バイト")
+                    };
+                    let shared = (0..want.len() / 4).find(|i| {
+                        let e = px(&emoji, *i);
+                        (1..255).contains(&e[3]) && e[1] > 0 && e != px(&want, *i)
+                    });
+                    let shared = shared.unwrap_or_else(|| panic!("{what}: 画素が重ならない"));
+                    if v != found[0] {
+                        continue;
+                    }
+                    let mut changed = px(&emoji, shared);
+                    changed[1] -= 1;
+                    b.repaint(&place, &keys, shared as u32, page.size.0, changed);
+                    let got = shot(layout, v, fading, Some(&place));
+                    let apart = want.iter().zip(&got).filter(|(a, b)| a != b).count();
+                    assert_eq!(apart, 1, "{what}: 較正");
+                }
+            }
+        }
+    }
+}
+
+impl Bench {
+    /// 覚えた絵の、幅 `wide` の的の `nth` 番目の画素に当たる所を `px` に替える。
+    fn repaint(&self, place: &Place, keys: &[GlyphKey], nth: u32, wide: u32, px: [u8; 4]) {
+        let kept = keys.iter().find_map(|key| match place.pictures.glyph(key) {
+            Some(GlyphKind::Color { cut, bitmap }) => bitmap.map(|bitmap| (cut, bitmap)),
+            _ => None,
+        });
+        let (cut, bitmap) = kept.expect("覚えた絵");
+        let to = D2D_POINT_2U {
+            x: nth % wide - cut.left as u32,
+            y: nth / wide - cut.top as u32,
+        };
+        let size = D2D_SIZE_U {
+            width: 1,
+            height: 1,
+        };
+        let dc: &ID2D1DeviceContext = self.context.as_interface();
+        // SAFETY: 呼び出しの間生きている 4 バイトから 1 画素の絵を作り、的でない絵へ写す。
+        unsafe {
+            let one = dc.CreateBitmap(
+                size,
+                Some(px.as_ptr().cast()),
+                4,
+                &target_props(ComposeMode::U8),
+            );
+            let copied = bitmap.CopyFromBitmap(Some(&to), &one.expect("1 画素の絵"), None);
+            copied.ok().expect("写す");
         }
     }
 }
@@ -343,7 +603,7 @@ fn lines_on_both_sides_of_a_switch_keep_their_pixels() {
     // 縦書きの `U8` の 😀 は、前の字に重なる。
     let samples = [
         ("MS Gothic", "あ\u{1f600}漢", HORIZONTAL, [(0, 1); 2]),
-        ("MS Gothic", "あ\u{1f600}漢", VERTICAL, ONLY_F16[1]),
+        ("MS Gothic", "あ\u{1f600}漢", VERTICAL, [(0, 1); 2]),
         (EMOJI_FONT, EMOJI, HORIZONTAL, [(0, 3); 2]),
         (EMOJI_FONT, KEYCAPS, VERTICAL, [(0, 2); 2]),
     ];
@@ -502,17 +762,7 @@ fn the_noted_ink_encloses_dressed_text_and_a_vertical_mixed_run() {
     for (font, text, (bold, italic)) in dressed.chain([plain]) {
         for vertical in [HORIZONTAL, VERTICAL] {
             let layout = b.spaced(font, text, vertical, 0.0);
-            // SAFETY: 生きている行の太さと傾きを替えるだけ。
-            unsafe {
-                if bold {
-                    let set = layout.SetFontWeight(DWRITE_FONT_WEIGHT_BOLD, whole_text());
-                    set.ok().expect("太字");
-                }
-                if italic {
-                    let set = layout.SetFontStyle(DWRITE_FONT_STYLE_ITALIC, whole_text());
-                    set.ok().expect("斜体");
-                }
-            }
+            dress(&layout, (bold, italic));
             for (k, i) in SCALES.into_iter().flat_map(|k| (0..8).map(move |i| (k, i))) {
                 let page = Page::new(size_of(vertical), k, TILES[0], ComposeMode::U8);
                 let step = i as f32 / 8.0;
@@ -525,7 +775,7 @@ fn the_noted_ink_encloses_dressed_text_and_a_vertical_mixed_run() {
                     own.canvas().expect("錠").color = ColorPath::Direct;
                     let own = Arc::new(own);
                     draw_with(&layout, Arc::clone(&own), at).expect("行");
-                    (own.clear_of(far(page.size)).ok(), rects(&own))
+                    (own.clear_of(far(page.size), false).ok(), rects(&own))
                 });
                 let what = format!("{font} {text} {bold} {italic} 縦書き={vertical} k={k} {i}");
                 let (Some(true), Some(noted)) = noted else {
@@ -544,7 +794,7 @@ fn the_noted_ink_encloses_dressed_text_and_a_vertical_mixed_run() {
         let place = Place::new();
         let (_, noted) = b.paint_with(page, place.reuse(&[]), |p| {
             e.draw(p, at);
-            (p.clear_of(far(page.size)).ok(), rects(p))
+            (p.clear_of(far(page.size), false).ok(), rects(p))
         });
         let (raw, ()) = b.paint(page, |p| e.run_with(p, at, &clear));
         let (Some(true), Some(noted)) = noted else {

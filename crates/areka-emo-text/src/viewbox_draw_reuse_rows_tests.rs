@@ -99,12 +99,9 @@ fn rows_of_emoji_keep_their_pixels_settled_fading_and_moving() {
         counts,
     };
     compare_rows(&[
-        row(
-            "MS Gothic",
-            "あ\u{1f600}漢",
-            1..2,
-            [[PLACED; 2], [PLACED_WHILE_FADING, PLACED]],
-        ),
+        row("MS Gothic", "あ\u{1f600}漢", 1..2, [[PLACED; 2]; 2]),
+        // 途中の字は後ろの「漢」だけで、絵文字は前の字と同じ残りの絵に在る。
+        row("MS Gothic", "あ\u{1f600}漢", 2..3, [[PLACED; 2]; 2]),
         row(
             "Yu Gothic UI",
             "\u{1f600}\u{1f34e}\u{1f308}",
@@ -115,10 +112,7 @@ fn rows_of_emoji_keep_their_pixels_settled_fading_and_moving() {
             EMOJI_FONT,
             "12\u{1f600}34ああ\u{1f34e}",
             2..4,
-            [
-                [[(1, 1), (0, 2), (0, 2)]; 2],
-                [[(2, 0), (1, 1), (1, 1)], [(0, 2); 3]],
-            ],
+            [[[(1, 1), (0, 2), (0, 2)]; 2], [[(0, 2); 3]; 2]],
         ),
         row(
             EMOJI_FONT,
@@ -157,14 +151,14 @@ fn dressed_rows_of_emoji_keep_their_pixels() {
             text: "漢\u{1f600}f",
             dress: emphasis,
             part: 1..3,
-            counts: [[PLACED_WHILE_FADING, PLACED]; 2],
+            counts: [[PLACED; 2]; 2],
         },
         Row {
             font: "Yu Gothic UI",
             text: "漢\u{1f600}f",
             dress: emphasis,
             part: 1..3,
-            counts: [[PLACED_WHILE_FADING, PLACED]; 2],
+            counts: [[PLACED; 2]; 2],
         },
         Row {
             font: EMOJI_FONT,

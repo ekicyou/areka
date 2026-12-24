@@ -26,7 +26,9 @@ const CLASS_LIMIT: usize = 4096;
 /// 字形の種類（描く場所・拡大率・筆に依らない）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum GlyphClass {
-    /// 色つきで、どの部分も、覚えた絵の画素の一致を確かめた形式。
+    /// 色つきで、塗りの木 1 つだけで描く。
+    PaintTree,
+    /// ほかの色つきで、どの部分も、覚えた絵の画素の一致を確かめた形式。
     Color,
     /// 色つきだが、確かめていない形式を含む（か聞けない）。
     Unproven,

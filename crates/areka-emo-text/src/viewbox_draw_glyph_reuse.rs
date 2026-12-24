@@ -57,6 +57,8 @@ impl Reuse {
 /// 的にもう描いたインク 1 つ。矩形は、描いた画素より小さくならない。
 pub(super) enum Ink {
     Rect(PxRect),
+    /// 単色の字だけの走り。
+    Plain(PxRect),
     /// 前の手順で描いた、まだ測っていない走り。
     Run(Unit),
     /// 測れない（的の全部と見る）。
@@ -65,9 +67,12 @@ pub(super) enum Ink {
 
 impl Ink {
     /// `ink` と画素を分け合うか（まだ測っていない走りは偽。縁が接するだけなら分け合わない）。
-    fn covers(&self, ink: PxRect) -> bool {
+    ///
+    /// `over_text` なら、単色の字だけの走りとは分け合ってよい（偽を答える）。
+    fn covers(&self, ink: PxRect, over_text: bool) -> bool {
         match self {
-            Ink::Rect(rect) => rect.intersect(ink).is_some(),
+            Ink::Plain(_) if over_text => false,
+            Ink::Rect(rect) | Ink::Plain(rect) => rect.intersect(ink).is_some(),
             Ink::Run(_) => false,
             Ink::All => true,
         }
@@ -233,16 +238,21 @@ impl Painter {
             return Ok(false);
         };
         let all = 0..run.glyphCount as usize;
-        let each = colored.into_iter().map(|i| i..i + 1).collect();
+        // 単色の字の上に置いても直の描きと画素が同じなのは、塗りの木の字形 1 つの絵だけ。COLR の層と、中で字形が
+        // 重なる走りは、1 枚にまとめると重ねる計算の丸めが変わる。
+        let each = colored
+            .into_iter()
+            .map(|(i, class)| (i..i + 1, class == GlyphClass::PaintTree))
+            .collect();
         // 右から左の走りは、字形ごとの単位の鍵を作れない。
-        let whole_only = all.len() == 1 || run.bidiLevel % 2 == 1;
-        let splits = match whole_only {
-            true => vec![vec![all]],
-            false => vec![each, vec![all]],
+        let splits = match (all.len(), run.bidiLevel % 2) {
+            (1, _) => vec![each],
+            (_, 1) => vec![vec![(all, false)]],
+            _ => vec![each, vec![(all, false)]],
         };
         'split: for parts in splits {
             let mut found = Vec::new();
-            for part in parts {
+            for (part, over_text) in parts {
                 let (layer, at) = (pictures.layer(), part.clone());
                 let Some(key) = self.unit_key(layer, origin, turned, mode, run, at, brush)? else {
                     return Ok(false);
@@ -257,7 +267,7 @@ impl Painter {
                         _ => return Ok(false),
                     };
                 let meets = |(had, _): &(PxRect, _)| had.intersect(cut).is_some();
-                if found.iter().any(meets) || !self.clear_of(cut)? {
+                if found.iter().any(meets) || !self.clear_of(cut, over_text)? {
                     continue 'split;
                 }
                 found.push((cut, picture));
@@ -271,7 +281,7 @@ impl Painter {
         Ok(false)
     }
 
-    /// 色つきの字形の番号（見えない字形は除く）。見える単色の字形か確かめていない形式の字形が混ざる走りと、
+    /// 色つきの字形の番号と種類（見えない字形は除く）。見える単色の字形か確かめていない形式の字形が混ざる走りと、
     /// 色つきの字形の無い走りは `None`。
     fn color_glyphs(
         &self,
@@ -281,14 +291,14 @@ impl Painter {
         mode: DWRITE_MEASURING_MODE,
         run: &DWRITE_GLYPH_RUN,
         brush: &ID2D1Brush,
-    ) -> Result<Option<Vec<usize>>> {
+    ) -> Result<Option<Vec<(usize, GlyphClass)>>> {
         let Some((face, glyphs, ..)) = columns(run) else {
             return Ok(None);
         };
         let mut colored = Vec::new();
         for (i, glyph) in glyphs.iter().enumerate() {
             match self.class_of(pictures, face, *glyph) {
-                GlyphClass::Color => colored.push(i),
+                class @ (GlyphClass::PaintTree | GlyphClass::Color) => colored.push((i, class)),
                 GlyphClass::Unproven => return Ok(None),
                 GlyphClass::Plain => {
                     let Some(unit) = Unit::of(run, i..i + 1, origin, *turned, mode, brush) else {
@@ -398,7 +408,7 @@ impl Painter {
     ///
     /// `None`（焼く下敷きの右か下からはみ出した。覚えない）と、絵の無い `Color`（大きすぎる）は、前の手順で描く。
     ///
-    /// 呼んでよいのは、見える字形がすべて [`GlyphClass::Color`] の単位だけ（[`Self::color_glyphs`] で確かめる）。
+    /// 呼んでよいのは、見える字形がすべて [`GlyphClass::PaintTree`] か [`GlyphClass::Color`] の単位だけ（[`Self::color_glyphs`] で確かめる）。
     /// ほかの単位は、失敗せずに、直の描きと違う画素の絵になりうる。
     fn unit_picture(
         &self,
@@ -635,11 +645,11 @@ impl Painter {
         Ok(())
     }
 
-    /// 測ったインクを足す。測れなければ、的の全部を足す。
-    fn note_measured(&self, ink: Result<Option<PxRect>>) -> Result<()> {
+    /// 測ったインクを `kind` で足す。測れなければ、的の全部を足す。
+    fn note_measured(&self, ink: Result<Option<PxRect>>, kind: fn(PxRect) -> Ink) -> Result<()> {
         match ink {
             Ok(None) => Ok(()),
-            Ok(Some(rect)) => self.note_ink(Ink::Rect(rect)),
+            Ok(Some(rect)) => self.note_ink(kind(rect)),
             Err(e) => {
                 tracing::debug!(error = %e, "描いた字か線のインクを測れない(的の全部と見る)");
                 self.note_ink(Ink::All)
@@ -658,7 +668,7 @@ impl Painter {
         if !self.inking()? {
             return Ok(());
         }
-        self.note_measured(self.plain_ink(origin, turned, mode, run))
+        self.note_measured(self.plain_ink(origin, turned, mode, run), Ink::Plain)
     }
 
     /// その場で塗った打ち消し線のインクを足す。
@@ -666,7 +676,7 @@ impl Painter {
         if !self.inking()? {
             return Ok(());
         }
-        self.note_measured(measured(&mapped(line, turned)))
+        self.note_measured(measured(&mapped(line, turned)), Ink::Rect)
     }
 
     /// 前の手順で描いた、種類 `class` の色つきの部分を持つ走りのインクを足す。
@@ -695,8 +705,9 @@ impl Painter {
 
     /// 今の的（`Art` では続きの絵）に先に在るインクと、`ink` が画素を分け合わないか。
     ///
+    /// `over_text` なら、単色の字だけの走りとの重なりは数えない。
     /// 前の手順で描いた走りは、ここで初めて測る。
-    fn clear_of(&self, ink: PxRect) -> Result<bool> {
+    fn clear_of(&self, ink: PxRect, over_text: bool) -> Result<bool> {
         let Some(reuse) = &self.reuse else {
             return Ok(false);
         };
@@ -714,7 +725,8 @@ impl Painter {
             (canvas.now.clone(), std::mem::take(&mut canvas.inks), banded)
         };
         let covered = |inks: &[(Option<ID2D1Bitmap1>, Ink)]| {
-            inks.iter().any(|(on, had)| *on == now && had.covers(ink))
+            inks.iter()
+                .any(|(on, had)| *on == now && had.covers(ink, over_text))
         };
         let under = banded && reuse.under.iter().any(|r| r.intersect(ink).is_some());
         let mut meets = under || covered(&inks);
