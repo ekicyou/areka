@@ -102,6 +102,15 @@ pub fn withhold_event(world: &World, seat: GhostSeatId, name: &str) -> bool {
     withheld
 }
 
+/// 席のゴーストが起動の途中か（台本をまだ渡していない）。交代モードの入り切りによらない。
+/// 席に門が無い（SHIORI へ結べずに起きた）ときと、置き場が無いときは偽。
+pub fn is_booting(world: &World, seat: GhostSeatId) -> bool {
+    world.get_resource::<GhostSwap>().is_some_and(|swap| {
+        let board = lock(&swap.board);
+        board.key_at(seat).is_some_and(|key| board.is_booting(key))
+    })
+}
+
 /// 交代モードを入り切りし、入ったら真を返す。入る時は操作した席 `operated` を表示中にする。
 ///
 /// 全員の終了の最中と、門の無い席からの入りは、記録して断る。
@@ -377,11 +386,23 @@ pub fn hold_for_test(world: &mut World, seat: GhostSeatId) {
     assert!(matches!(admitted, board::Admitted::Hold { .. }));
 }
 
+/// 試験用: 席に、起動の途中の実行系を結ぶ。
+#[cfg(any(test, feature = "test-support"))]
+pub fn mark_booting_for_test(world: &mut World, seat: GhostSeatId) {
+    let mut board = lock(&world.resource::<GhostSwap>().board);
+    let key = board.enroll();
+    let _ = board.bind(key, seat);
+}
+
 /// 試験用: 席を止まりかけにする（`mark_closing` の口）。
 #[cfg(any(test, feature = "test-support"))]
 pub fn mark_closing_for_test(world: &World, seat: GhostSeatId) {
     mark_closing(world, seat);
 }
+
+#[cfg(test)]
+#[path = "booting_tests.rs"]
+mod booting_tests;
 
 #[cfg(test)]
 #[path = "close_all_tests.rs"]

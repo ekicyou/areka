@@ -87,3 +87,10 @@
 
 - 設定画面に置く項目は 0 件。全画面は演劇の窓の操作（通常の窓と全画面の切り替え）で、台本の指示はいつも許可する。許すかどうかの値は無い。
 - 食い違い: この brief の 3 つの設定と確認のダイアログは要らない。同じ 3 つの設定を前提にした `doc/ideas/play-layer-folders-2026-11-28.md` の 2.8・2.10 と、pasta の取り決めの依頼 05「舞台」（許可の設定に従って受けるか断る）とも食い違う。どう合わせるかは、この spec の要件で決める。
+
+## 申し送り（`key-press-event` より・2026-12-24）
+
+- `OnKeyPress` を送る道が出来た。ゴーストの窓（キャラクターの窓とバルーンの窓）が受けた押下は、`crates/areka/src/menu/shortcut.rs` の `on_ghost_key_down` を通る。近道に当たらない押下は `key_press::on_key_down` が送る。
+- 全画面から窓へ戻るキーを `OnKeyPress` の例外にするなら、送る前の `on_ghost_key_down` の先頭で拾う。今ある近道と同じく `key_press::end_hold` を呼ぶと、押しっぱなしの繰り返しも送られない。
+- 今は Esc も Alt+Enter も送る。どのキーを戻るキーにするかは、この spec の要件で決める。
+- 出どころ: `completed/key-press-event/design.md`「Revalidation Triggers」。

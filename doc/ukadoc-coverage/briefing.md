@@ -980,14 +980,15 @@ items = 166
 2026-11-01 に `popup-menu-extra-resources` が `updatebuttoncaption` を語彙のみから実装済みへ移し（右クリックメニューの「ネットワーク更新」の項目名を、新しい名前 `updatebutton.caption` が引けないときにこの古い名前の値で出す）、`list_shiori_resource` は実装済み 15・語彙のみ 144 になった。
 2026-12-18 に `other-ghost-talk` が `OnOtherGhostTalk`・`OnRaiseOtherFailure`・`OnNotifyOtherFailure` の 3 件を未対応から実装済みへ移した（`list_shiori_event` は実装済み 74・未対応 212 になった）。
 2026-12-19 に `mouse-hover-event` が `OnMouseHover` を未対応から実装済みへ移した（`list_shiori_event` は実装済み 75・未対応 211 になった）。
+2026-12-24 に `key-press-event` が `OnKeyPress` を未対応から実装済みへ移した（`list_shiori_event` は実装済み 76・未対応 210 になった）。
 
 ```toml
 [[barrier]]
 page = "list_shiori_event"
-implemented = 75
+implemented = 76
 vocabulary_only = 0
 degraded = 1
-absent = 211
+absent = 210
 alias = 3
 not_applicable = 0
 

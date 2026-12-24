@@ -82,8 +82,8 @@
 # - **状態**: `implemented`
 # - **テーマ**: 項目ごと（`values.md` の 8 つから選ぶ）
 # - **優先度**: `""`（作業が残っていない）
-# - **判断の根拠の場所**: `crates/areka-kanade/src/schedule/events.rs` の `ALLOWED_EVENT_IDS` と
-#   同じファイルの各構築関数（`on_initialize`・`on_boot` ほか）。送出は
+# - **判断の根拠の場所**: `crates/areka-kanade/src/schedule/events_allowed.rs` の `ALLOWED_EVENT_IDS` と
+#   `crates/areka-kanade/src/schedule/events.rs` の各構築関数（`on_initialize`・`on_boot` ほか）。送出は
 #   `crates/areka-kanade/src/actor.rs` の `round_trip_request` の 1 か所。
 # - **共通 `note`**:
 #
@@ -92,8 +92,8 @@
 #   ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
 #   残る。送出そのものが失敗したときは error のログ（shiori_send_failed）が出て終了の系列へ倒れる
 #   ので、黙って消えることはない。
-#   根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
-#   おり、同じファイルの構築関数がこの呼び出しを組み立てる。送出は
+#   根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
+#   おり、schedule/events.rs の構築関数がこの呼び出しを組み立てる。送出は
 #   crates/areka-kanade/src/actor.rs の round_trip_request。
 #   ```
 #
@@ -107,8 +107,8 @@
 # - **テーマ**: 項目ごと（8 つから選ぶ。付与規則に答えられないものは空）
 # - **優先度**: 項目のテーマから決まる（`A1`／`A2`／`A3`／`B1`〜`B5`／`C1`／`C2`／`D1`／`D2` の
 #   いずれか・仮置き）
-# - **判断の根拠の場所**: `crates/areka-kanade/src/schedule/events.rs` の `ALLOWED_EVENT_IDS`
-#   （この名前が載っていない）と同じファイルの構築関数（この名前を組み立てるものが無い）、
+# - **判断の根拠の場所**: `crates/areka-kanade/src/schedule/events_allowed.rs` の `ALLOWED_EVENT_IDS`
+#   （この名前が載っていない）と、`crates/areka-kanade/src/schedule/events.rs` の構築関数（この名前を組み立てるものが無い）、
 #   `crates/areka-kanade/src/actor.rs` の `round_trip_request`
 #   （送出の唯一の口と `event_id_not_allowed` の判定）、`crates/areka-kanade/src/msg.rs` の
 #   `EventId::Static`（固定名は構築関数の書いた文字列だけを運ぶ）。選択起源の但し書きの根拠は
@@ -144,7 +144,8 @@
 # - **判断の根拠の場所**: 送る判断は `crates/areka-kanade/src/schedule/balloon_events.rs`
 #   （`after_talk_done`・`on_idle_double_click`・`on_timeout_notice`）。組み立ては
 #   `crates/areka-kanade/src/schedule/events.rs` の `on_balloon_break`・`on_balloon_close`・
-#   `on_balloon_timeout` と、送出許可集合 `ALLOWED_EVENT_IDS` の 3 行（正典 URL の注記＝証拠）。
+#   `on_balloon_timeout` と、`crates/areka-kanade/src/schedule/events_allowed.rs` の
+#   送出許可集合 `ALLOWED_EVENT_IDS` の 3 行（正典 URL の注記＝証拠）。
 #   転記元は `doc/COMPAT_ARCHITECTURE.md` の沈黙ルール対応表の行「`OnBalloonClose` ／
 #   `OnBalloonTimeout` ／ `OnBalloonBreak` の SHIORI 発火」。
 # - **共通 `note`**:
@@ -161,7 +162,7 @@
 #   転記元: doc/COMPAT_ARCHITECTURE.md の沈黙ルール対応表の行「OnBalloonClose ／
 #   OnBalloonTimeout ／ OnBalloonBreak の SHIORI 発火」（送る場面・Reference の入れ方・正典が
 #   沈黙する点の areka 裁量・残る行き違い 2 つ）。
-#   根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS の 3 行と構築関数
+#   根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS の 3 行と、schedule/events.rs の構築関数
 #   on_balloon_break・on_balloon_close・on_balloon_timeout の正典 URL の注記。送る判断は
 #   crates/areka-kanade/src/schedule/balloon_events.rs。
 #   ```
@@ -200,7 +201,7 @@
 # - **状態**: `absent`
 # - **テーマ**: 原則 空（`[]`）
 # - **優先度**: `D2`（仮置き）
-# - **判断の根拠の場所**: 知らせる側は `crates/areka-kanade/src/schedule/events.rs` の
+# - **判断の根拠の場所**: 知らせる側は `crates/areka-kanade/src/schedule/events_allowed.rs` の
 #   `ALLOWED_EVENT_IDS`、引く側は `crates/areka-kanade/src/schedule/resources.rs` の
 #   `ALLOWED_RESOURCE_IDS`（`username` 1 件だけ）。`property.get`／`property.set` の担当は
 #   `property-ipc-transport`。
@@ -607,7 +608,7 @@
 # - **優先度**: `""`
 # - **判断の根拠の場所**: 対応する送出も照会も無い。areka の内部でだけ使う名前（`OnTalk`・`OnHour`・
 #   `OnMenuBack`）の扱いは、正典に対応する項目が無いので行を作らず、
-#   `crates/areka-kanade/src/schedule/events.rs` の `ALLOWED_EVENT_IDS` の説明にある恒久的に含めない
+#   `crates/areka-kanade/src/schedule/events_allowed.rs` の `ALLOWED_EVENT_IDS` の説明にある恒久的に含めない
 #   旨を最も近い項目の `note` に写す。
 # - **共通 `note`**:
 #
@@ -1086,7 +1087,7 @@ absent のまま変わらない。
 areka の内部名: areka が会話の自発発火に使う内部の名前 OnTalk は正典に対応する項目が無いので
 台帳の行を作らず、扱いをここに書く。emo2 が OnSecondChange の内部で会話を自発生成するため、
 ベースウェアの側からも周期発火すると二重駆動になる。そのため OnTalk は
-crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS に恒久的に含めない（同じ表の
+crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS に恒久的に含めない（同じ表の
 説明にその旨が書いてある）。スケジューラ起源で OnTalk を組み立てた呼び出しは送出されず、
 error のログ event_id_not_allowed が残る。この恒久禁止は選択起源には及ばない（受理規則
 is_allowed_choice_event の条件は「On で始まること」ただ 1 つで、作者が選択肢に書いた
@@ -1159,8 +1160,8 @@ note = """
 anchor_shiori_failed_as_204 を残して何も返らなかったときと同じに扱い（終了の系列へは倒さない）、
 定常以外で届いたときは warn のログ anchor_rejected_phase を残して送らないので、黙って消えることはない。
 転記元: doc/anchor-compat.md の §1（Reference の割付と順）と §2（正典が黙る分岐の裁定）。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており
-（正典 URL の注記がある）、同じファイルの構築関数 on_anchor_select が組み立てる。送る判断は
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており
+（正典 URL の注記がある）、schedule/events.rs の構築関数 on_anchor_select が組み立てる。送る判断は
 crates/areka-kanade/src/schedule/anchor.rs の on_anchor_reply。
 Reference 割当（正典）: Ref0＝選択されたジャンパの ID。
 無いと失うもの: 台詞の中のリンクを押しても話が続かず、読み手が話を掘り下げる道が閉じる。
@@ -1185,8 +1186,8 @@ OnAnchorSelect を続ける。定常の運行中だけ受理し、起動の途�
 anchor_shiori_failed_as_204 を残して何も返らなかったときと同じに扱い（終了の系列へは倒さない）、
 定常以外で届いたときは warn のログ anchor_rejected_phase を残して送らないので、黙って消えることはない。
 転記元: doc/anchor-compat.md の §1（Reference の割付と順）と §2（正典が黙る分岐の裁定）。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており
-（正典 URL の注記がある）、同じファイルの構築関数 on_anchor_select_ex が組み立てる。送る判断は
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており
+（正典 URL の注記がある）、schedule/events.rs の構築関数 on_anchor_select_ex が組み立てる。送る判断は
 crates/areka-kanade/src/schedule/anchor.rs の on_anchor。
 Reference 割当（正典）: Ref0＝ジャンパのテキスト・Ref1＝ID・Ref2 以降＝拡張情報（\\_a タグ内の
 2 番目以降の引数）。
@@ -1335,8 +1336,8 @@ balloon-break-position。止めた台本が終了を予約していた・終了�
 ログ shiori_request も出る。
 転記元: doc/COMPAT_ARCHITECTURE.md の沈黙ルール対応表の行「OnBalloonClose ／
 OnBalloonTimeout ／ OnBalloonBreak の SHIORI 発火」（Ref2 の縮退と追跡先もそこに書いてある）。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
-同じファイルの構築関数 on_balloon_break が組み立てる（どちらにも正典 URL の注記がある）。送る判断は
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+schedule/events.rs の構築関数 on_balloon_break が組み立てる（どちらにも正典 URL の注記がある）。送る判断は
 crates/areka-kanade/src/schedule/balloon_events.rs の after_talk_done。
 Reference 割当（正典）: Ref0＝中断の操作が起きたスクリプト・Ref1＝中断が
 起きたバルーンの scope 番号（本体側 0・相方側 1・以降も）・Ref2＝中断位置（スクリプト
@@ -1361,7 +1362,7 @@ note = """
 自身でも作り直して送る。中止・取りやめ・途中の失敗では送らない（元のバルーンのまま続く）。
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出る。kanade が止まっていて送れないときは
 warn のログ（skin_switch_event_not_sent）が出る（差し替えは済んでいる）。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っている。
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っている。
 送出は汎用の入口（crates/areka-kanade/src/schedule/change.rs の on_raise_event）。依頼は
 crates/areka-runtime/src/frame/switch.rs の finish_balloon が出す。
 """
@@ -1386,8 +1387,8 @@ note = """
 shiori_request も出る。
 転記元: doc/COMPAT_ARCHITECTURE.md の沈黙ルール対応表の行「OnBalloonClose ／
 OnBalloonTimeout ／ OnBalloonBreak の SHIORI 発火」（送る場面は areka 裁量・残る行き違い 2 つ）。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
-同じファイルの構築関数 on_balloon_close が組み立てる（どちらにも正典 URL の注記がある）。送る判断は
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+schedule/events.rs の構築関数 on_balloon_close が組み立てる（どちらにも正典 URL の注記がある）。送る判断は
 crates/areka-kanade/src/schedule/balloon_events.rs の on_idle_double_click と after_talk_done。
 Reference 割当（正典）: Ref0＝閉じる際に表示されていたスクリプト。
 テーマの直し: 索引の群 2a はこの群の既定を装いとしているが、装いの定義は「見た目を選び替えられること」
@@ -1408,7 +1409,7 @@ note = """
 壊れ方: 見た目の差。areka はこのイベントを実際に SHIORI へ送っている。窓ごとの最終の描画の倍率の変わりで送る——あるスコープのバルーンの窓にかかる倍率（画面の DPI への追従の倍率 × 利用者の表示倍率）が変わったら、理由（拡大率の違う画面へ移った・表示倍率や「バルーンも連携する」が変わった・シェルの差し替えで連動の強制の有無が変わった）を問わず、そのゴーストへ送る。初めて決まるとき（ゴーストの起動・切り替え・読み直し・シェルとバルーンの差し替え）は、表示倍率が 100% でなくても送らない。同じ DPI の画面の間を移ったとき、百分率の文字が変わる前と同じとき、合計の上限で下げた結果が今と同じ値のときも送らない。「バルーンも連携する」だけが変わったときは、倍率の変わらないキャラクターの窓に OnShellScaling を送らない。見えていないバルーンの OnBalloonScaling は、新しい倍率で表示した時点で送る。
 Reference0〜3 は正典どおり横の後・横の前・縦の後・縦の前の百分率（`currentghost.scope(ID).scaling` と同じ数の形）。Reference4 にシェル番号（本体 0・相方 1・2 以降も・`OnMouseClick` の Reference3 と同じ番号）を足した。SSP は利用者の倍率の設定が変わったときだけゴースト全体で 1 回送るが、areka は窓ごとに倍率が違いうるので窓ごとに送る（doc/COMPAT_ARCHITECTURE.md 8 節）。
 新しい倍率が絵にかかったのと同じフレームで、表を書いてから送るので、応答の台本の \\![get,property] で聞いた scaling には変わった後の値が返る。同じフレームに複数の窓が変われば窓ごとに 1 回、スコープの若い順。話している最中の応答の台本は今の台詞を差し替えず、記録に残して捨てる。
-実装: 許可の表と Reference の表は crates/areka-kanade/src/schedule/events.rs（ALLOWED_EVENT_IDS・value_replaces_active_talk）。送るのは crates/areka-runtime/src/frame/scale_notice.rs（plan_scale_notices・run_scale_notice_phase）。証拠は events.rs の `// ukadoc:` の URL。
+実装: 許可の表は crates/areka-kanade/src/schedule/events_allowed.rs（ALLOWED_EVENT_IDS）、Reference の表は crates/areka-kanade/src/schedule/events.rs（value_replaces_active_talk）。送るのは crates/areka-runtime/src/frame/scale_notice.rs（plan_scale_notices・run_scale_notice_phase）。証拠は events_allowed.rs の `// ukadoc:` の URL。
 テスト: crates/areka-runtime/src/frame/scale_notice_tests.rs・crates/areka/src/runtime_tests/frame_scale_notice_integration_tests.rs・crates/areka-kanade/src/schedule/events_tests.rs・crates/areka-kanade/src/schedule/raise_event_tests.rs。
 無いと失うもの（実装前）: 吹き出しの大きさを変えても、ゴーストがその見え方の変化に応じられない。
 担当 spec は shell-scale-linkage。ぱすたの実機の検証（areka-P0-pasta-in-windows-verification・2026-10-23）で、ぱすたが使うこの項目を v0.1.0 の中で片づけるために起票した spec として書いた。
@@ -1438,8 +1439,8 @@ trace のログ shiori_request も出る。
 転記元: doc/COMPAT_ARCHITECTURE.md の沈黙ルール対応表の行「OnBalloonClose ／
 OnBalloonTimeout ／ OnBalloonBreak の SHIORI 発火」（Ref1＝0 は areka 裁量）と、起点の行「会話が
 中断で終わったときのタイムアウト起点」。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
-同じファイルの構築関数 on_balloon_timeout が組み立てる（どちらにも正典 URL の注記がある）。送る判断は
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+schedule/events.rs の構築関数 on_balloon_timeout が組み立てる（どちらにも正典 URL の注記がある）。送る判断は
 crates/areka-kanade/src/schedule/balloon_events.rs の on_timeout_notice と after_talk_done。知らせの
 送り手は crates/areka-runtime/src/balloon_visibility_phase.rs の notify_timeout。
 Reference 割当（正典）: Ref0＝タイムアウトした際に表示されていた
@@ -1640,8 +1641,8 @@ note = """
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
 残る。送出そのものが失敗したときは error のログ（shiori_send_failed）が出て終了の系列へ倒れる
 ので、黙って消えることはない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
-おり、同じファイルの構築関数がこの呼び出しを組み立てる。送出は
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
+おり、schedule/events.rs の構築関数がこの呼び出しを組み立てる。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の on_boot。
 Ref6/7: Ref6＝halt・Ref7＝落ちたゴーストの名前は、切替先の失敗で既定ゴーストへ戻したときと、前回
@@ -1803,8 +1804,8 @@ note = """
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
 残る。送出そのものが失敗したときは error のログ（shiori_send_failed）が出て終了の系列へ倒れる
 ので、黙って消えることはない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
-おり、同じファイルの構築関数がこの呼び出しを組み立てる。送出は
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
+おり、schedule/events.rs の構築関数がこの呼び出しを組み立てる。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の on_choice_select。
 無いと失うもの: 選択肢を選んでも話が進まず、こちらから話の向きを決められなくなる。
@@ -1822,8 +1823,8 @@ note = """
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
 残る。送出そのものが失敗したときは error のログ（shiori_send_failed）が出て終了の系列へ倒れる
 ので、黙って消えることはない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
-おり、同じファイルの構築関数がこの呼び出しを組み立てる。送出は
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
+おり、schedule/events.rs の構築関数がこの呼び出しを組み立てる。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の on_choice_select_ex。
 無いと失うもの: 選択肢を選んだときに、選んだ場所や種別まで含めた詳しい形で話を継げなくなる。
@@ -1841,8 +1842,8 @@ note = """
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
 残る。送出そのものが失敗したときは error のログ（shiori_send_failed）が出て終了の系列へ倒れる
 ので、黙って消えることはない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
-おり、同じファイルの構築関数がこの呼び出しを組み立てる。送出は
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
+おり、schedule/events.rs の構築関数がこの呼び出しを組み立てる。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の on_choice_timeout。
 無いと失うもの: 選択肢を放っておいたときの間が生まれず、選ばなかったこと自体に話が返らない。
@@ -1860,8 +1861,8 @@ note = """
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
 残る。送出そのものが失敗したときは error のログ（shiori_send_failed）が出て終了の系列へ倒れる
 ので、黙って消えることはない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
-おり、同じファイルの構築関数がこの呼び出しを組み立てる。送出は
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
+おり、schedule/events.rs の構築関数がこの呼び出しを組み立てる。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の on_close（通常の握手・GET）と on_close_notify（強制終了時の通知・NOTIFY）。
 OS のセッションの終了: OS のシャットダウン・再起動・ログオフでは、ゴースト窓の手続きの中で Ref0＝system の
@@ -1883,7 +1884,7 @@ note = """
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
 残る。送出そのものが失敗したときは error のログ（shiori_send_failed）が出て終了の系列へ倒れる
 ので、黙って消えることはない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
 おり、crates/areka-kanade/src/schedule/events_close_all.rs の構築関数がこの呼び出しを組み立てる。
 送出は crates/areka-kanade/src/actor.rs の round_trip_request。
 返事を待つ段と終わりの順: crates/areka-kanade/src/schedule/close_all.rs（OnCloseAll の返事が台本なら
@@ -2143,7 +2144,7 @@ note = """
 （file_drop_received・振り分けた数）と、送るたびに info のログ（file_drop_event_sent・名前と
 Reference0 の要約）を残す。送り口が無いときは warn のログ（file_drop_no_kanade）、kanade が
 止まっていれば warn のログ（file_drop_send_failed）を 1 行残して送らない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent）。名前の定義は
 crates/areka/src/file_drop.rs の定数 ON_DIRECTORY_DROP、Reference の組み立ては同じ
 ファイルの directory_drop_references、振り分けは sort_drops、受け手は on_ghost_files_dropped。
@@ -2724,7 +2725,7 @@ Reference0 の要約）を残す。フォルダかどうかを問えなかった
 （file_drop_archive_unreadable）を残してこちらへ倒す。送り口が無いときは warn のログ
 （file_drop_no_kanade）、kanade が止まっていれば warn のログ（file_drop_send_failed）を 1 行残して
 送らない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent）。名前の定義は
 crates/areka/src/file_drop.rs の定数 ON_FILE_DROP2、Reference の組み立ては同じ
 ファイルの file_drop2_references、MIME の表は MIME_TABLE、振り分けは sort_drops、受け手は
@@ -2876,8 +2877,8 @@ note = """
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
 残る。送出そのものが失敗したときは error のログ（shiori_send_failed）が出て終了の系列へ倒れる
 ので、黙って消えることはない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
-おり、同じファイルの構築関数がこの呼び出しを組み立てる。送出は
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
+おり、schedule/events.rs の構築関数がこの呼び出しを組み立てる。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の on_first_boot。
 無いと失うもの: 初めて呼んだ日であることも、前に消した回数も踏まえない、いつもと同じ挨拶になる。
@@ -3082,7 +3083,7 @@ note = """
 壊れ方: 該当なし。areka はこのイベントを実際に SHIORI へ送っている。
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
 残る。送れなかったときは warn! か error! が出て、黙って消えることはない。
-根拠の場所: crates/areka-session/src/ghost_call.rs が呼ぶ側の席へ GET で送り、返った台本の台詞の切れ目を待ってから呼ばれる側を起こす（Reference の組み立ては crates/areka-session/src/other_ghost_notice.rs の calling_refs）。--option=raise-event を付けたときだけ送る。送れなかったときは ghost_call_progress.rs が呼び出しを取りやめて記録する。ALLOWED_EVENT_IDS（crates/areka-kanade/src/schedule/events.rs）に名前が載っている。
+根拠の場所: crates/areka-session/src/ghost_call.rs が呼ぶ側の席へ GET で送り、返った台本の台詞の切れ目を待ってから呼ばれる側を起こす（Reference の組み立ては crates/areka-session/src/other_ghost_notice.rs の calling_refs）。--option=raise-event を付けたときだけ送る。送れなかったときは ghost_call_progress.rs が呼び出しを取りやめて記録する。ALLOWED_EVENT_IDS（crates/areka-kanade/src/schedule/events_allowed.rs）に名前が載っている。
 テーマの直し: 名前の頭 OnGhost の既定は記憶だが、この項目は他のゴーストを呼ぶ出来事そのものなので交
 わりに直した。
 無いと失うもの: 他のゴーストを呼ぶときに、呼ぶ側からの一言が出ない。
@@ -3102,8 +3103,8 @@ OnBoot の代わりにこのイベントで起きる（Ref0〜3＝直前のゴ�
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
 残る。送出そのものが失敗したときは error のログ（shiori_send_failed）が出て終了の系列へ倒れる
 ので、黙って消えることはない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
-おり、同じファイルの構築関数がこの呼び出しを組み立てる。送出は
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
+おり、schedule/events.rs の構築関数がこの呼び出しを組み立てる。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の on_ghost_changed（起動の根の選択は
 crates/areka-kanade/src/schedule/boot.rs の BootOrigin::ChangedFrom の腕）。
@@ -3125,8 +3126,8 @@ note = """
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
 残る。送出そのものが失敗したときは error のログ（shiori_send_failed）が出て終了の系列へ倒れる
 ので、黙って消えることはない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
-おり、同じファイルの構築関数がこの呼び出しを組み立てる。送出は
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
+おり、schedule/events.rs の構築関数がこの呼び出しを組み立てる。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の on_ghost_changing（切替の相は
 crates/areka-kanade/src/schedule/change.rs の begin_change）。
@@ -3147,7 +3148,7 @@ note = """
 進む。両方あれば terms.txt を出す。利用条件のファイルが無い書庫では画面もこのイベントも出ない。
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出る。手続きは info のログ（install_terms・
 answer=accept）と、送るたびに info のログ（install_event）を残す。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent）。名前の定義は crates/areka/src/install/procedure.rs
 の定数 ON_GHOST_TERMS_ACCEPT。画面は crates/areka-session/src/alert.rs の ask_yes_no、本文は
 crates/areka/src/install/terms.rs の find_terms。
@@ -3173,7 +3174,7 @@ doc/COMPAT_ARCHITECTURE.md §8）。画面に閉じるボタンの道は無い�
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出る。手続きは install_terms を、拒否は
 info・抑止は warn・画面を出せなかったときは error で 1 行残す（欄 answer＝decline・suppressed・
 unavailable）。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent）。名前の定義は crates/areka/src/install/procedure.rs
 の定数 ON_GHOST_TERMS_DECLINE、分かれ道は同じファイルの terms_step。
 テーマの直し: 名前の頭 OnGhost の既定は記憶だが、利用条件のダイアログで拒否が押された出来事は、覚え
@@ -3295,7 +3296,7 @@ absent のまま変わらない。
 areka の内部名: areka が時報に使う内部の名前 OnHour は正典に対応する項目が無いので台帳の行を
 作らず、扱いをここに書く。emo2 が OnSecondChange の内部で自発生成するため、ベースウェアの側からも
 周期発火すると二重駆動になる。そのため OnHour は
-crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS に恒久的に含めない（同じ表の
+crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS に恒久的に含めない（同じ表の
 説明にその旨が書いてある）。スケジューラ起源で OnHour を組み立てた呼び出しは送出されず、
 error のログ event_id_not_allowed が残る。この恒久禁止は選択起源には及ばない。正典で時報に
 当たるのがこの OnHourTimeSignal なので、最も近い正典項目としてここに置いた。
@@ -3314,8 +3315,8 @@ note = """
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
 残る。送出そのものが失敗したときは error のログ（shiori_send_failed）が出て終了の系列へ倒れる
 ので、黙って消えることはない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
-おり、同じファイルの構築関数がこの呼び出しを組み立てる。送出は
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
+おり、schedule/events.rs の構築関数がこの呼び出しを組み立てる。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の on_initialize。
 無いと失うもの: 起動の合図が届かず、前回までに覚えたことを読み直す機会が無い。
@@ -3337,7 +3338,7 @@ doc/COMPAT_ARCHITECTURE.md §8 に登記した）。
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出る。手続きは書庫を始めるときに info の
 ログ（install_begin）を、送るたびに info のログ（install_event・名前と応えの有無）を残す。往復が
 失敗したときは error のログ（install_event_failed）が出て、以後のインストール系のイベントは送らない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent）。名前の定義は crates/areka/src/install/procedure.rs
 の定数 ON_INSTALL_BEGIN で、手続き（同じファイルの run_order）が書庫ごとに送る。
 無いと失うもの: 何かを入れ始めたことをゴーストが知らず、受け取る側の一言が出ない。
@@ -3360,7 +3361,7 @@ install.txt の name・Reference2＝同梱バルーンの名前（無ければ�
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出る。手続きは送るたびに info のログ
 （install_event・名前と応えの有無）を残す。往復が失敗したときは error のログ（install_event_failed）
 が出て、以後のインストール系のイベントは送らない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent）。応えの有無は kanade の殻が RaiseOutcome で送り手へ
 返す（crates/areka-kanade/src/actor.rs の raise_outcome_of）。名前の定義は
 crates/areka/src/install/procedure.rs の定数 ON_INSTALL_COMPLETE、Reference の組み立ては
@@ -3387,7 +3388,7 @@ note = """
 （crates/areka/src/install/procedure_branch_tests.rs）でも確かめる。
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出る。手続きは送るたびに info のログ
 （install_event・名前と応えの有無）を残す。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent）。名前の定義は crates/areka/src/install/procedure.rs
 の定数 ON_INSTALL_COMPLETE_ALL で、送るかどうかは同じファイルの run_order が依頼の単位で決める。
 無いと失うもの: まとめて入れ終わったことをゴーストが知れず、締めくくりの一言が出ない。
@@ -3410,7 +3411,7 @@ OnInstallComplete を送る。入れた後に areka は自分から切り替え�
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出る。手続きは入れ終えたときに info のログ
 （install_done）を、送るたびに info のログ（install_event・名前と応えの有無）を残す。往復が失敗した
 ときは error のログ（install_event_failed）が出て、以後のインストール系のイベントは送らない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent）。名前の定義は crates/areka/src/install/procedure.rs
 の定数 ON_INSTALL_COMPLETE_EX、Reference の組み立ては crates/areka/src/install/judge.rs の
 complete_ex_refs。
@@ -3435,7 +3436,7 @@ doc/COMPAT_ARCHITECTURE.md §8 に登記した。失敗はメッセージボッ�
 書庫のパス・areka-nar の種類の語・段・宛先が元へ戻ったか・送る語）を 1 行残し、確定に失敗して元へ
 戻せなかった宛先があれば宛先ごとに error のログ（install_survivor・元の中身の在りかと 7 日で消える
 こと）を残す。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent）。名前の定義は crates/areka/src/install/procedure.rs
 の定数 ON_INSTALL_FAILURE、語の表は crates/areka/src/install/judge.rs の failure_word（網羅の match・
 種類が増えるとビルドが止まる）。
@@ -3457,7 +3458,7 @@ Reference1＝識別子・Reference2＝install.txt の name。宛先違いは失�
 送らない）。areka は 1 度に 1 体なので、相手が一緒に起動している場合の OnInstallReroute は送らない。
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出る。手続きは warn のログ（install_refused・
 accept の値と起動中のゴーストの名前）を 1 行残す（error ではない）。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent）。名前の定義は crates/areka/src/install/procedure.rs
 の定数 ON_INSTALL_REFUSE、照合は crates/areka/src/install/judge.rs の judge_accept、Reference の
 組み立ては同じファイルの refuse_refs。
@@ -3501,24 +3502,31 @@ absent のまま変わらない。
 """
 
 [entry."ukadoc:list_shiori_event:OnKeyPress:1"]
-status = "absent"
+status = "implemented"
 introduced = ""
-owner = ""
+owner = "key-press-event"
 priority = "A9"
 values = ["触れ合い"]
 links = []
 note = """
-壊れ方: 黙って壊れる。ベースウェアが場面に応じてこのイベントを発火する経路が areka に無いので、
-既存ゴーストの辞書に用意された返事はその場面で 1 度も呼ばれず、「何も喋らない」という形でだけ
-現れる。
-ログ: ベースウェアが場面に応じて発火する系統では 1 行も出ない。ALLOWED_EVENT_IDS にこの名前が
-載っておらず、schedule/events.rs にこれを組み立てる構築関数も無いので、「送ろうとして断られる」
-のではなく、そもそも組み立てる場所が無い。例外も出ない。ただしゴーストが \\q の選択肢 ID にこの
-名前を書いた場合だけは別で、選択起源の経路（schedule/steady.rs の CascadePlan::Named の枝が
-events.rs の on_choice_named を通す。受理規則 is_allowed_choice_event の条件は「On で始まること」
-ただ 1 つ）で名前が逐語のまま送出され、そのときは trace のログ shiori_request がこの名前で
-1 行出る。これはベースウェアが正典の発火条件で発火したものではないので、この行の状態は
-absent のまま変わらない。
+壊れ方: 該当なし。areka はゴーストの窓（キャラクターの窓とバルーンの窓）でキーが押されたとき、この
+イベントを、押下を受けた窓のゴーストの SHIORI へ GET で送っている。押しっぱなしの繰り返しも、最初の
+押下を送ったキーの続きは送る（前の返事を待つ間の分は送らず、数えない）。Reference は 0＝キー名一覧の
+名前（名前の無いキーは仮想キーコード）、1＝仮想キーコード、2＝押しっぱなしの回数（最初が 1）、
+3＝受けた窓のスコープの番号、4＝押されている修飾キー（shift・ctrl・alt の順のカンマ区切り）。
+areka の近道（Ctrl＋Shift＋F12／F10）と、ゴーストを閉じる Alt+F4・Shift+Alt+F4 は送らない。
+メニューが開いている間と、ゴーストの起動・終了・切り替えの途中も送らない。正典が黙る点の決めと
+SSP との違いは doc/COMPAT_ARCHITECTURE.md §8。
+ログ: 送れた押下は debug のログ（key_press_sent）が 1 行、送出の直前に trace のログ（shiori_request）が
+1 行出る。最初の押下がメニュー中か Alt+F4 だったときは debug のログ（key_press_skipped）が出る。
+送れなかったときは key_press_not_sent（info・warn）が理由付きで 1 行出る（台本が順番待ちのゴースト
+なら info の ghost_swap_event_withheld）。kanade が定常でないときは warn のログ（raise_event_not_steady）が出て送らない。
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
+いる（正典 URL の注記がある）。押下を受けて送る所は crates/areka/src/key_press/mod.rs の on_key_down、
+Reference0 の名前の表は同じ階層の names.rs、押しっぱなしの判断は run.rs の repeat_step。近道との分かれ道は
+crates/areka/src/menu/shortcut.rs の on_ghost_key_down。テストは crates/areka/src/key_press/ の
+key_press_tests.rs・names_tests.rs・run_tests.rs と crates/areka/src/menu/shortcut_tests.rs、
+crates/areka-kanade/src/schedule/raise_event_tests.rs。
 無いと失うもの: キーを叩いてもゴーストに届かず、手を出した手応えが返らない。
 """
 
@@ -3657,7 +3665,7 @@ note = """
 は mouse_click_not_sent が理由（other_window・box_choice・drag・outside・second_of_double）付きで
 info に 1 行出る。段の送信そのものが失敗したときは error のログ（shiori_send_failed と
 mouse_click_shiori_failed_as_204）が出て、204 と同じ扱いで次の段へ進む（終了の系列へは倒さない）。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
 おり、段の決め方と受理は crates/areka-kanade/src/schedule/mouse_events.rs（plan_click・on_click_reply）。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の mouse_get。
@@ -3686,7 +3694,7 @@ middle／xbutton1／xbutton2）。ダブルクリックの 2 回目の解放で�
 は mouse_click_not_sent が理由（other_window・box_choice・drag・outside・second_of_double）付きで
 info に 1 行出る。段の送信そのものが失敗したときは error のログ（shiori_send_failed と
 mouse_click_shiori_failed_as_204）が出て、204 と同じ扱いで次の段へ進む（終了の系列へは倒さない）。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
 おり、段の決め方と受理は crates/areka-kanade/src/schedule/mouse_events.rs（plan_click・on_click_reply）。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の mouse_get。
@@ -3708,8 +3716,8 @@ note = """
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
 残る。送出そのものが失敗したときは error のログ（shiori_send_failed）が出て終了の系列へ倒れる
 ので、黙って消えることはない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
-おり、同じファイルの構築関数がこの呼び出しを組み立てる。送出は
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
+おり、schedule/events.rs の構築関数がこの呼び出しを組み立てる。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の on_mouse_double_click。
 無いと失うもの: 二度続けて触られたことが届かず、強く関わろうとしても何も返らない。
@@ -3796,8 +3804,8 @@ note = """
 付きで、終了の握手を待っている間は trace のログ（mouse_close_pending）が出て送らない。areka 側で
 送らないと決めたときは mouse_drag_dropped が理由付きで 1 行出る。送出そのものが失敗したときは
 error のログ（shiori_send_failed）が出て終了の系列へ倒れるので、黙って消えることはない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
-おり、同じファイルの構築関数がこの呼び出しを組み立てる。送出は
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
+おり、schedule/events.rs の構築関数がこの呼び出しを組み立てる。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の on_mouse_drag_end。
 無いと失うもの: 引っ張り終えたことが届かず、置かれた先について何も言えない。
@@ -3821,8 +3829,8 @@ note = """
 付きで、終了の握手を待っている間は trace のログ（mouse_close_pending）が出て送らない。areka 側で
 送らないと決めたときは mouse_drag_dropped が理由付きで 1 行出る。送出そのものが失敗したときは
 error のログ（shiori_send_failed）が出て終了の系列へ倒れるので、黙って消えることはない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
-おり、同じファイルの構築関数がこの呼び出しを組み立てる。送出は
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
+おり、schedule/events.rs の構築関数がこの呼び出しを組み立てる。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の on_mouse_drag_start。
 無いと失うもの: 引っ張り始めたことが届かず、動かされることに応えられない。
@@ -3846,7 +3854,7 @@ SHIORI へ送っている。当たり判定から別の当たり判定へ移っ�
 付きで、終了の握手を待っている間は trace のログ（mouse_close_pending）が出て送らない。
 送出そのものが失敗したときは error のログ（shiori_send_failed）が出て終了の系列へ倒れるので、
 黙って消えることはない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
 おり、受理は crates/areka-kanade/src/schedule/mouse_events.rs の on_mouse_extended。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の mouse_get。
@@ -3871,7 +3879,7 @@ note = """
 付きで、終了の握手を待っている間は trace のログ（mouse_close_pending）が出て送らない。
 送出そのものが失敗したときは error のログ（shiori_send_failed）が出て終了の系列へ倒れるので、
 黙って消えることはない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
 おり、受理は crates/areka-kanade/src/schedule/mouse_events.rs の on_mouse_extended。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の mouse_get。
@@ -3931,7 +3939,7 @@ mousehover の状態にする。
 （mouse_event_sent）が 1 行出る。送る時点に当たり判定が無い・透けた所だったために送らなかった
 ときは debug のログ（mouse_hover_not_sent・reason=no_region または reason=transparent）が出る。
 メニュー・ミュート・窓が隠れている間は時計を止めるだけで、ログは出ない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 受理は crates/areka-kanade/src/schedule/mouse_events.rs の HoverEdge::Rest の腕。
 入力の在りか: 止まりの決め方は crates/areka-input/src/hover_region.rs の plan_rest、送る回は
 crates/areka-input/src/char_watch.rs の watch_rest・send_rest（毎 tick の窓の見張りの中）。
@@ -3956,7 +3964,7 @@ note = """
 付きで、終了の握手を待っている間は trace のログ（mouse_close_pending）が出て送らない。
 送出そのものが失敗したときは error のログ（shiori_send_failed）が出て終了の系列へ倒れるので、
 黙って消えることはない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
 おり、受理は crates/areka-kanade/src/schedule/mouse_events.rs の on_mouse_extended。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の mouse_get。
@@ -3982,7 +3990,7 @@ note = """
 付きで、終了の握手を待っている間は trace のログ（mouse_close_pending）が出て送らない。
 送出そのものが失敗したときは error のログ（shiori_send_failed）が出て終了の系列へ倒れるので、
 黙って消えることはない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
 おり、受理は crates/areka-kanade/src/schedule/mouse_events.rs の on_mouse_extended。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の mouse_get。
@@ -4004,8 +4012,8 @@ note = """
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
 残る。送出そのものが失敗したときは error のログ（shiori_send_failed）が出て終了の系列へ倒れる
 ので、黙って消えることはない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
-おり、同じファイルの構築関数がこの呼び出しを組み立てる。送出は
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
+おり、schedule/events.rs の構築関数がこの呼び出しを組み立てる。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の on_mouse_move。
 無いと失うもの: 撫でている最中の動きが届かず、撫で続けることに応えられない。
@@ -4075,7 +4083,7 @@ OnMouseClickEx に返事が無かったときの 3 段目（Ref5＝2）。ダブ
 は mouse_click_not_sent が理由（other_window・box_choice・drag・outside・second_of_double）付きで
 info に 1 行出る。段の送信そのものが失敗したときは error のログ（shiori_send_failed と
 mouse_click_shiori_failed_as_204）が出て、204 と同じ扱いで次の段へ進む（終了の系列へは倒さない）。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
 おり、段の決め方と受理は crates/areka-kanade/src/schedule/mouse_events.rs（plan_click・on_mouse_extended・on_click_reply）。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の mouse_get。
@@ -4104,7 +4112,7 @@ note = """
 は mouse_click_not_sent が理由（other_window・box_choice・drag・outside・second_of_double）付きで
 info に 1 行出る。段の送信そのものが失敗したときは error のログ（shiori_send_failed と
 mouse_click_shiori_failed_as_204）が出て、204 と同じ扱いで次の段へ進む（終了の系列へは倒さない）。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
 おり、段の決め方と受理は crates/areka-kanade/src/schedule/mouse_events.rs（plan_click・on_mouse_extended・on_click_reply）。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の mouse_get。
@@ -4132,7 +4140,7 @@ SHIORI へ送っている（Ref2＝回転量の和・1 目盛り 120・上が正
 黙って消えることはない。
 足し合わせが 0 になったときは debug、透過の点で回したときは trace のログ（mouse_wheel_not_sent）が
 理由付きで出て送らない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
 おり、受理は crates/areka-kanade/src/schedule/mouse_events.rs の on_mouse_extended。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の mouse_get。
@@ -4509,7 +4517,7 @@ links = [
 note = """
 壊れ方: 該当なし。areka はこのイベントを実際に SHIORI へ送っている。\\![notifyother] の宛先が見つからないなど、知らせられなかったときに、送り手のゴーストへ知らせる。
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が残る。送れなかったときは warn! か error! が出て、黙って消えることはない。
-根拠の場所: crates/areka-session/src/other_ghost_raise.rs が組み立てる。ALLOWED_EVENT_IDS（crates/areka-kanade/src/schedule/events.rs）に名前が載っている。
+根拠の場所: crates/areka-session/src/other_ghost_raise.rs が組み立てる。ALLOWED_EVENT_IDS（crates/areka-kanade/src/schedule/events_allowed.rs）に名前が載っている。
 テーマの直し: 名前の頭 OnNotify の既定は記憶だが、この項目は他のゴーストへの伝達の失敗を知る出来事な
 ので交わりに直した。
 無いと失うもの: 他のゴーストへの知らせが届かなかったことに気づけず、届いたつもりで話が進む。
@@ -5035,7 +5043,7 @@ links = [
 note = """
 壊れ方: 該当なし。areka はこのイベントを実際に SHIORI へ送っている。\\![raiseother] の宛先が見つからないなど、起こせなかったときに、送り手のゴーストへ知らせる。
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が残る。送れなかったときは warn! か error! が出て、黙って消えることはない。
-根拠の場所: crates/areka-session/src/other_ghost_raise.rs が組み立てる。ALLOWED_EVENT_IDS（crates/areka-kanade/src/schedule/events.rs）に名前が載っている。
+根拠の場所: crates/areka-session/src/other_ghost_raise.rs が組み立てる。ALLOWED_EVENT_IDS（crates/areka-kanade/src/schedule/events_allowed.rs）に名前が載っている。
 無いと失うもの: 他のゴーストへの呼びかけが届かなかったことに気づけず、届いたつもりで話が進む。
 """
 
@@ -5205,7 +5213,7 @@ note = """
 壊れ方: 無い。
 ログ: 答えを分けたときに reset_pos_menu_outcome を残す（台本・返事なしは info!、送れなかった・往復の
 失敗・受け手が切れたときは warn!）。送出の直前には trace のログ shiori_request が 1 行出る。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており
 （正典 URL の注記がある）、送るのは crates/areka/src/menu/reset_pos_frame.rs の
 raise_reset_window_pos、並べ直すかの分け方は同じファイルの decide_reset。
 テーマ: 付けない。シェルの位置を初期化する指示が出た出来事で、無いと利用者がゴーストの何を失うかを 1
@@ -5611,8 +5619,8 @@ note = """
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
 残る。送出そのものが失敗したときは error のログ（shiori_send_failed）が出て終了の系列へ倒れる
 ので、黙って消えることはない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
-おり、同じファイルの構築関数がこの呼び出しを組み立てる。送出は
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
+おり、schedule/events.rs の構築関数がこの呼び出しを組み立てる。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の on_second_change。
 無いと失うもの: 1 秒ごとの区切りが届かず、放っておかれている時間の長さも数えられない。
@@ -5851,7 +5859,7 @@ note = """
 シェル自身でも作り直して送る。中止・取りやめ・途中の失敗では送らない（元のシェルのまま続く）。
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出る。kanade が止まっていて送れないときは
 warn のログ（skin_switch_event_not_sent）が出る（差し替えは済んでいる）。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っている。
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っている。
 送出は汎用の入口（crates/areka-kanade/src/schedule/change.rs の on_raise_event）。依頼は
 crates/areka-runtime/src/frame/switch.rs の finish_shell が出す。
 """
@@ -5874,7 +5882,7 @@ note = """
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出る。台詞の切れ目の見極めは kanade の info
 のログ（talk_gap_reached・talk_gap_marked_break・talk_gap_left）に、切替の中止・取りやめは UI の
 info のログ（skin_switch_cancelled・skin_switch_dropped）に残る。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っている。
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っている。
 送出は台詞の切れ目の口（crates/areka-kanade/src/schedule/talk_gap.rs の begin）が汎用の入口と同じ
 照合 allowed_static と構築関数 raise を呼んで組み立てる。依頼は
 crates/areka-session/src/shell_balloon_switch.rs の request_skin_switch_with が出す。
@@ -5891,7 +5899,7 @@ note = """
 壊れ方: 見た目の差。areka はこのイベントを実際に SHIORI へ送っている。窓ごとの最終の描画の倍率の変わりで送る——あるスコープのキャラクターの窓にかかる倍率（画面の DPI への追従の倍率 × 利用者の表示倍率）が変わったら、理由（拡大率の違う画面へ移った・表示倍率や「バルーンも連携する」が変わった・シェルの差し替えで連動の強制の有無が変わった）を問わず、そのゴーストへ送る。初めて決まるとき（ゴーストの起動・切り替え・読み直し・シェルとバルーンの差し替え）は、表示倍率が 100% でなくても送らない。同じ DPI の画面の間を移ったとき、百分率の文字が変わる前と同じとき、合計の上限で下げた結果が今と同じ値のときも送らない。「バルーンも連携する」だけが変わったときは、倍率の変わらないキャラクターの窓に OnShellScaling を送らない。見えていないバルーンの OnBalloonScaling は、新しい倍率で表示した時点で送る。
 Reference0〜3 は正典どおり横の後・横の前・縦の後・縦の前の百分率（`currentghost.scope(ID).scaling` と同じ数の形）。Reference4 にシェル番号（本体 0・相方 1・2 以降も・`OnMouseClick` の Reference3 と同じ番号）を足した。SSP は利用者の倍率の設定が変わったときだけゴースト全体で 1 回送るが、areka は窓ごとに倍率が違いうるので窓ごとに送る（doc/COMPAT_ARCHITECTURE.md 8 節）。
 新しい倍率が絵にかかったのと同じフレームで、表を書いてから送るので、応答の台本の \\![get,property] で聞いた scaling には変わった後の値が返る。同じフレームに複数の窓が変われば窓ごとに 1 回、スコープの若い順。話している最中の応答の台本は今の台詞を差し替えず、記録に残して捨てる。
-実装: 許可の表と Reference の表は crates/areka-kanade/src/schedule/events.rs（ALLOWED_EVENT_IDS・value_replaces_active_talk）。送るのは crates/areka-runtime/src/frame/scale_notice.rs（plan_scale_notices・run_scale_notice_phase）。証拠は events.rs の `// ukadoc:` の URL。
+実装: 許可の表は crates/areka-kanade/src/schedule/events_allowed.rs（ALLOWED_EVENT_IDS）、Reference の表は crates/areka-kanade/src/schedule/events.rs（value_replaces_active_talk）。送るのは crates/areka-runtime/src/frame/scale_notice.rs（plan_scale_notices・run_scale_notice_phase）。証拠は events_allowed.rs の `// ukadoc:` の URL。
 テスト: crates/areka-runtime/src/frame/scale_notice_tests.rs・crates/areka/src/runtime_tests/frame_scale_notice_integration_tests.rs・crates/areka-kanade/src/schedule/events_tests.rs・crates/areka-kanade/src/schedule/raise_event_tests.rs。
 無いと失うもの（実装前）: 絵の大きさを変えても、ゴーストがその変化に応じられない。
 担当 spec は shell-scale-linkage。ぱすたの実機の検証（areka-P0-pasta-in-windows-verification・2026-10-23）で、ぱすたが使うこの項目を v0.1.0 の中で片づけるために起票した spec として書いた。
@@ -6255,8 +6263,8 @@ note = """
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出る。応答を読むと translate_reply
 （元のイベントの ID と応答の種類）が 1 行出る。置換・空・204 は info、エラー応答は warn。
 輸送路の失敗では translate_reply は出ず、error のログ（translate_failed）が 1 行出る。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
-組み立ては同じファイルの on_translate、欠番の印は crates/areka-shiori-client/src/shiori3.rs の
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+組み立てはschedule/events.rs の on_translate、欠番の印は crates/areka-shiori-client/src/shiori3.rs の
 ABSENT_REFERENCE。台詞を出口で捕まえる規則（capture）と応答の読み（read_reply）は
 crates/areka-kanade/src/schedule/translate.rs、展開から MAKOTO の口までの往復の殻
 （run_translate）は crates/areka-kanade/src/actor_translate.rs。
@@ -6465,7 +6473,7 @@ shell／balloon）・Reference4＝理由（メニュー manual・台本 script�
 update_event・名前と応えの有無）を残す。ゴーストが途中で居なくなった・終了が始まったときは以後を送ら
 ず warn のログ（update_event_dropped／update_abandoned）、往復が失敗したときは error のログ（
 update_event_failed）を残す。進捗の知らせは debug のログ（update_progress）にも残す。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent・返事を待つ形）。名前の定義は
 crates/areka/src/update/refs.rs の定数 ON_UPDATE_DOWNLOAD_BEGIN（上の行に正典 URL）で、Reference の
 組み立ては同じファイルの progress_events で、手続きがエンジン（areka-update の run）の進捗の知らせの
@@ -6497,7 +6505,7 @@ manual・台本 script）。
 update_event・名前と応えの有無）を残す。ゴーストが途中で居なくなった・終了が始まったときは以後を送ら
 ず warn のログ（update_event_dropped／update_abandoned）、往復が失敗したときは error のログ（
 update_event_failed）を残す。進捗の知らせは debug のログ（update_progress）にも残す。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent・返事を待つ形）。名前の定義は
 crates/areka/src/update/refs.rs の定数 ON_UPDATE_MD5_BEGIN（上の行に正典 URL）で、Reference の組み立
 ては同じファイルの progress_events で、手続きがエンジン（areka-update の run）の進捗の知らせの中で送
@@ -6528,7 +6536,7 @@ shell／balloon）・Reference4＝理由（メニュー manual・台本 script�
 update_event・名前と応えの有無）を残す。ゴーストが途中で居なくなった・終了が始まったときは以後を送ら
 ず warn のログ（update_event_dropped／update_abandoned）、往復が失敗したときは error のログ（
 update_event_failed）を残す。進捗の知らせは debug のログ（update_progress）にも残す。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent・返事を待つ形）。名前の定義は
 crates/areka/src/update/refs.rs の定数 ON_UPDATE_MD5_COMPLETE（上の行に正典 URL）で、Reference の組
 み立ては同じファイルの progress_events で、手続きがエンジン（areka-update の run）の進捗の知らせの中
@@ -6559,7 +6567,7 @@ OnUpdateFailure（Reference0＝md5 miss）で締まり、ファイルは 1 つ�
 update_event・名前と応えの有無）を残す。ゴーストが途中で居なくなった・終了が始まったときは以後を送ら
 ず warn のログ（update_event_dropped／update_abandoned）、往復が失敗したときは error のログ（
 update_event_failed）を残す。進捗の知らせは debug のログ（update_progress）にも残す。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent・返事を待つ形）。名前の定義は
 crates/areka/src/update/refs.rs の定数 ON_UPDATE_MD5_FAILURE（上の行に正典 URL）で、Reference の組み
 立ては同じファイルの progress_events で、手続きがエンジン（areka-update の run）の進捗の知らせの中で
@@ -6591,7 +6599,7 @@ update_event・名前と応えの有無）を残す。ゴーストが途中で�
 ず warn のログ（update_event_dropped／update_abandoned）、往復が失敗したときは error のログ（
 update_event_failed）を残す。対象の始まりは info のログ（update_target_begin・種別・名前・更新先）、
 更新先が無くて飛ばしたときは warn のログ（update_target_skipped・reason＝no_homeurl）を残す。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent・返事を待つ形）。名前の定義は
 crates/areka/src/update/refs.rs の定数 ON_UPDATE_BEGIN（上の行に正典 URL）で、手続き（procedure.rs
 の run_target）が対象ごとに送る。
@@ -6754,7 +6762,7 @@ update_event_failed）を残す。対象の終わりは info のログ（update_
 けられなかった作業場所が残ったときは warn のログ（update_leftover）を残す。読み直した後の起動の知ら
 せは kanade の info のログ（boot_update_root）、後送りの列を送った・捨てたときは info のログ（
 update_tail_sent）・warn のログ（update_tail_dropped）を残す。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 読み直さないときは汎用の通知の入口（KanadeMsg::RaiseEvent）で送り、読み直したときは起動の由来
 BootOrigin::Updated（crates/areka-kanade/src/change.rs）の根として送る。名前の定義は
 crates/areka/src/update/refs.rs の定数 ON_UPDATE_COMPLETE（上の行に正典 URL）で、Reference の組み立
@@ -6790,7 +6798,7 @@ update_event・名前と応えの有無）を残す。ゴーストが途中で�
 ず warn のログ（update_event_dropped／update_abandoned）、往復が失敗したときは error のログ（
 update_event_failed）を残す。失敗は error のログ（update_failed・段・種類・ファイル・戻せたか・作業
 場所）、取得の部品を用意できないときは error のログ（update_fetch_unavailable）を残す。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent・返事を待つ形）。名前の定義は
 crates/areka/src/update/refs.rs の定数 ON_UPDATE_FAILURE（上の行に正典 URL）で、Reference の組み立て
 は同じファイルの complete_refs／failure_refs で、手続き（procedure.rs の run_target）が対象 1 つにつ
@@ -6820,7 +6828,7 @@ balloon）・Reference4＝理由（メニュー manual・台本 script）。
 update_event・名前と応えの有無）を残す。ゴーストが途中で居なくなった・終了が始まったときは以後を送ら
 ず warn のログ（update_event_dropped／update_abandoned）、往復が失敗したときは error のログ（
 update_event_failed）を残す。進捗の知らせは debug のログ（update_progress）にも残す。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent・返事を待つ形）。名前の定義は
 crates/areka/src/update/refs.rs の定数 ON_UPDATE_OTHER_DOWNLOAD_BEGIN（上の行に正典 URL）で、
 Reference の組み立ては同じファイルの progress_events で、手続きがエンジン（areka-update の run）の進
@@ -6851,7 +6859,7 @@ Reference3＝種別（ghost／shell／balloon）・Reference4＝理由（メニ�
 update_event・名前と応えの有無）を残す。ゴーストが途中で居なくなった・終了が始まったときは以後を送ら
 ず warn のログ（update_event_dropped／update_abandoned）、往復が失敗したときは error のログ（
 update_event_failed）を残す。進捗の知らせは debug のログ（update_progress）にも残す。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent・返事を待つ形）。名前の定義は
 crates/areka/src/update/refs.rs の定数 ON_UPDATE_OTHER_MD5_BEGIN（上の行に正典 URL）で、Reference の
 組み立ては同じファイルの progress_events で、手続きがエンジン（areka-update の run）の進捗の知らせの
@@ -6882,7 +6890,7 @@ Reference4＝理由（メニュー manual・台本 script）。
 update_event・名前と応えの有無）を残す。ゴーストが途中で居なくなった・終了が始まったときは以後を送ら
 ず warn のログ（update_event_dropped／update_abandoned）、往復が失敗したときは error のログ（
 update_event_failed）を残す。進捗の知らせは debug のログ（update_progress）にも残す。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent・返事を待つ形）。名前の定義は
 crates/areka/src/update/refs.rs の定数 ON_UPDATE_OTHER_MD5_COMPLETE（上の行に正典 URL）で、Reference
 の組み立ては同じファイルの progress_events で、手続きがエンジン（areka-update の run）の進捗の知らせ
@@ -6912,7 +6920,7 @@ Reference0＝md5 miss）で締まり、ファイルは 1 つも入れ替わら�
 update_event・名前と応えの有無）を残す。ゴーストが途中で居なくなった・終了が始まったときは以後を送ら
 ず warn のログ（update_event_dropped／update_abandoned）、往復が失敗したときは error のログ（
 update_event_failed）を残す。進捗の知らせは debug のログ（update_progress）にも残す。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent・返事を待つ形）。名前の定義は
 crates/areka/src/update/refs.rs の定数 ON_UPDATE_OTHER_MD5_FAILURE（上の行に正典 URL）で、Reference
 の組み立ては同じファイルの progress_events で、手続きがエンジン（areka-update の run）の進捗の知らせ
@@ -6944,7 +6952,7 @@ update_event・名前と応えの有無）を残す。ゴーストが途中で�
 ず warn のログ（update_event_dropped／update_abandoned）、往復が失敗したときは error のログ（
 update_event_failed）を残す。対象の始まりは info のログ（update_target_begin・種別・名前・更新先）、
 更新先が無くて飛ばしたときは warn のログ（update_target_skipped・reason＝no_homeurl）を残す。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent・返事を待つ形）。名前の定義は
 crates/areka/src/update/refs.rs の定数 ON_UPDATE_OTHER_BEGIN（上の行に正典 URL）で、手続き（
 procedure.rs の run_target）が対象ごとに送る。
@@ -6976,7 +6984,7 @@ update_event・名前と応えの有無）を残す。ゴーストが途中で�
 ず warn のログ（update_event_dropped／update_abandoned）、往復が失敗したときは error のログ（
 update_event_failed）を残す。対象の終わりは info のログ（update_target_done）、消せなかった物や片付
 けられなかった作業場所が残ったときは warn のログ（update_leftover）を残す。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent・返事を待つ形）。名前の定義は
 crates/areka/src/update/refs.rs の定数 ON_UPDATE_OTHER_COMPLETE（上の行に正典 URL）で、Reference の
 組み立ては同じファイルの complete_refs／failure_refs で、手続き（procedure.rs の run_target）が対象
@@ -7010,7 +7018,7 @@ update_event・名前と応えの有無）を残す。ゴーストが途中で�
 ず warn のログ（update_event_dropped／update_abandoned）、往復が失敗したときは error のログ（
 update_event_failed）を残す。失敗は error のログ（update_failed・段・種類・ファイル・戻せたか・作業
 場所）、取得の部品を用意できないときは error のログ（update_fetch_unavailable）を残す。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent・返事を待つ形）。名前の定義は
 crates/areka/src/update/refs.rs の定数 ON_UPDATE_OTHER_FAILURE（上の行に正典 URL）で、Reference の組
 み立ては同じファイルの complete_refs／failure_refs で、手続き（procedure.rs の run_target）が対象 1
@@ -7041,7 +7049,7 @@ script）。差分が 0 のときは送らず、締めを OnUpdateOtherComplete�
 update_event・名前と応えの有無）を残す。ゴーストが途中で居なくなった・終了が始まったときは以後を送ら
 ず warn のログ（update_event_dropped／update_abandoned）、往復が失敗したときは error のログ（
 update_event_failed）を残す。進捗の知らせは debug のログ（update_progress）にも残す。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent・返事を待つ形）。名前の定義は
 crates/areka/src/update/refs.rs の定数 ON_UPDATE_OTHER_READY（上の行に正典 URL）で、Reference の組み
 立ては同じファイルの progress_events で、手続きがエンジン（areka-update の run）の進捗の知らせの中で
@@ -7070,7 +7078,7 @@ OnUpdateFailure（executing）で断る。
 update_event・名前と応えの有無）を残す。ゴーストが途中で居なくなった・終了が始まったときは以後を送ら
 ず warn のログ（update_event_dropped／update_abandoned）、往復が失敗したときは error のログ（
 update_event_failed）を残す。応えの有無は info のログ（update_process_exec・answered）に残す。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent・返事を待つ形）。名前の定義は
 crates/areka/src/update/refs.rs の定数 ON_UPDATE_PROCESS_EXEC（上の行に正典 URL）で、手続き（
 procedure.rs の run_order）が理由 manual の要求でだけ送る。
@@ -7101,7 +7109,7 @@ updates.txt）と手元を比べて差分が 1 件以上と決まったときに
 update_event・名前と応えの有無）を残す。ゴーストが途中で居なくなった・終了が始まったときは以後を送ら
 ず warn のログ（update_event_dropped／update_abandoned）、往復が失敗したときは error のログ（
 update_event_failed）を残す。進捗の知らせは debug のログ（update_progress）にも残す。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent・返事を待つ形）。名前の定義は
 crates/areka/src/update/refs.rs の定数 ON_UPDATE_READY（上の行に正典 URL）で、Reference の組み立ては
 同じファイルの progress_events で、手続きがエンジン（areka-update の run）の進捗の知らせの中で送る。
@@ -7135,7 +7143,7 @@ update_event・名前と応えの有無）を残す。ゴーストが途中で�
 update_event_failed）を残す。総括を列に置いたときは info のログ（update_summary・Reference の列）、
 読み直しを頼んだときは info のログ（update_reload_asked）、列を送った・捨てたときは info のログ
 （update_tail_sent）・warn のログ（update_tail_dropped）を残す。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent）か、起動の知らせのときは起動の由来
 BootOrigin::Updated の根。名前の定義は crates/areka/src/update/refs.rs の定数 ON_UPDATE_RESULT（上
 の行に正典 URL）で、Reference の組み立ては同じファイルの summary_refs で、手続き（procedure.rs の
@@ -7166,7 +7174,7 @@ update_event・名前と応えの有無）を残す。ゴーストが途中で�
 ず warn のログ（update_event_dropped／update_abandoned）、往復が失敗したときは error のログ（
 update_event_failed）を残す。総括を列に置いたときは info のログ（update_summary・Reference の列）、
 列を送った・捨てたときは info のログ（update_tail_sent）・warn のログ（update_tail_dropped）を残す。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載っており、
 送るのは汎用の通知の入口（KanadeMsg::RaiseEvent）か、起動の知らせのときは起動の由来
 BootOrigin::Updated の根。名前の定義は crates/areka/src/update/refs.rs の定数 ON_UPDATE_RESULT_EX（
 上の行に正典 URL）で、Reference の組み立ては同じファイルの summary_refs で、手続き（procedure.rs の
@@ -7632,8 +7640,8 @@ note = """
 ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
 残る。送出そのものが失敗したときは error のログ（shiori_send_failed）が出て終了の系列へ倒れる
 ので、黙って消えることはない。
-根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
-おり、同じファイルの構築関数がこの呼び出しを組み立てる。送出は
+根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
+おり、schedule/events.rs の構築関数がこの呼び出しを組み立てる。送出は
 crates/areka-kanade/src/actor.rs の round_trip_request。
 構築関数: crates/areka-kanade/src/schedule/events.rs の baseware_version。
 向き: ベースウェアから SHIORI へ知らせる側の通知（NOTIFY）である。ベースウェアが自分の版番号と
