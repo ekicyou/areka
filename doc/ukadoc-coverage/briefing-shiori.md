@@ -680,9 +680,9 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
 - SHIORI との往復の口が 1 か所ある: `crates/areka-kanade/src/actor.rs` の `round_trip_request`。
 - 送るイベントの名前を決める固定の表が
   `crates/areka-kanade/src/schedule/events_allowed.rs` に、呼び出しを組み立てる構築関数が
-  `crates/areka-kanade/src/schedule/events.rs` にある（表に載る名前は 11）。
+  `crates/areka-kanade/src/schedule/events.rs` にある（表に載る名前は 78）。
 - 引くリソースの名前を決める固定の表が `crates/areka-kanade/src/schedule/resources.rs` にある
-  （載っている名前は `username` の 1 つ）。
+  （載っている名前は `username` ほか 28）。
 - 正典のリソース 159 件の名前は `crates/areka-sylphya/src/vocab/shiori_resource.rs` に登記済み。
   ただしこの表を読んでいるのはテストだけである。
 - リクエストのヘッダを組み立てる場所と、応答を読む場所が
