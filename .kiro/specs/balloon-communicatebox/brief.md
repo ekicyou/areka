@@ -117,3 +117,14 @@
 - この spec は、`inputbox-user-input` が `areka-reactor` に作る部品を使う。同 spec の後に置く。上の本文に「本 spec が先に作る」とある所は、この決めで読み替える。
 - この spec に残るのは、バルーンの中の決まった位置に欄を置く面（再測定の 3 つの候補から実機で選ぶ）・`communicatebox.*` の鍵・開け閉めの命令・2 つのイベント。
 - 並べ方と寸法は、開発者が承認した `.kiro/specs/reactor-compact-settings/layout.md` の 3 節と 8 節（入力の吹き出し）に従う。
+
+## 申し送り（reactor-compact-settings より）
+
+`reactor-compact-settings` は着地した。使える共通の部品（どれも `crates/areka-reactor/src/reactor_thread/`）:
+
+- `metrics.rs`: 寸法の表。小さい部品の寸法（`COMPACT_SIZES`）はアプリ全体に効くので、窓ごとに当て直さない。足りない寸法はここへ足す。
+- `window/rows.rs`: 「題名が左、部品が右」の行・見出し・注。
+- `metrics.rs` の `fit_to_work_area`・`minimum_size`: 開いた窓を作業域に収める計算と、最小の大きさ。
+- 大きさは「テキストのサイズ」の倍率を掛けて決める（`text_width_scale`）。
+
+参照先: `.kiro/specs/completed/reactor-compact-settings/design.md`・`layout.md`・`tasks.md` の Implementation Notes（選択欄の癖と実機の確かめ方）。
