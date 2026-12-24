@@ -9,9 +9,9 @@ use std::ops::Range;
 use crate::viewbox::PxRect;
 
 /// 書体の名前・太字・斜体。
-type Look = (&'static str, bool, bool);
-const PLAIN: Look = (EMOJI_FONT, false, false);
-const BOLD: Look = (EMOJI_FONT, true, false);
+pub(super) type Look = (&'static str, bool, bool);
+pub(super) const PLAIN: Look = (EMOJI_FONT, false, false);
+pub(super) const BOLD: Look = (EMOJI_FONT, true, false);
 const ITALIC: Look = (EMOJI_FONT, false, true);
 const BOLD_ITALIC: Look = (EMOJI_FONT, true, true);
 
@@ -47,9 +47,9 @@ const LISTED_ONLY: [(&str, &str); 7] = [
 ];
 
 /// 的の物理ピクセルで、走りの原点を置く所（`k`=2 の字形 1 つのはみ出しより内側）。
-const HOME: f32 = 80.0;
+pub(super) const HOME: f32 = 80.0;
 
-fn slice(run: &Unit, range: Range<usize>) -> (Unit, f32) {
+pub(super) fn slice(run: &Unit, range: Range<usize>) -> (Unit, f32) {
     let unit = Unit {
         glyphs: run.glyphs[range.clone()].to_vec(),
         advances: run.advances[range.clone()].to_vec(),
@@ -62,7 +62,7 @@ fn slice(run: &Unit, range: Range<usize>) -> (Unit, f32) {
     (unit, run.advances[..range.start].iter().sum())
 }
 
-fn canvas_size(run: &Unit, k: f32, vertical: bool) -> (u32, u32) {
+pub(super) fn canvas_size(run: &Unit, k: f32, vertical: bool) -> (u32, u32) {
     let along = (HOME * 2.0 + run.length() * k).ceil() as u32;
     let across = (HOME * 2.0) as u32;
     if vertical {
@@ -73,21 +73,21 @@ fn canvas_size(run: &Unit, k: f32, vertical: bool) -> (u32, u32) {
 }
 
 /// 的の物理ピクセルの `(x, y)` に来る原点。
-fn origin_at((x, y): (f32, f32), world: &Matrix3x2) -> Vector2 {
+pub(super) fn origin_at((x, y): (f32, f32), world: &Matrix3x2) -> Vector2 {
     Vector2 {
         x: (x - world.m31) / world.m11,
         y: (y - world.m32) / world.m11,
     }
 }
 
-fn turned_of(painter: &Painter, run: &Unit, at: Vector2) -> Matrix3x2 {
+pub(super) fn turned_of(painter: &Painter, run: &Unit, at: Vector2) -> Matrix3x2 {
     painter
         .turned(at, run.angle, run.sideways.as_bool())
         .expect("向き")
 }
 
 /// 走りの一部を、走り全体の変換 `turned` のまま描く（色つきなら真）。
-fn draw_part(painter: &Painter, unit: &Unit, at: Vector2, turned: &Matrix3x2) -> bool {
+pub(super) fn draw_part(painter: &Painter, unit: &Unit, at: Vector2, turned: &Matrix3x2) -> bool {
     let brush: ID2D1Brush = painter.brush.clone().into();
     if color_unit(painter, unit, at, &brush, turned) {
         return true;
@@ -103,7 +103,7 @@ fn draw_part(painter: &Painter, unit: &Unit, at: Vector2, turned: &Matrix3x2) ->
     false
 }
 
-fn glyph_bounds(b: &Bench, unit: &Unit, at: Vector2, turned: &Matrix3x2) -> D2D_RECT_F {
+pub(super) fn glyph_bounds(b: &Bench, unit: &Unit, at: Vector2, turned: &Matrix3x2) -> D2D_RECT_F {
     let mut out = D2D_RECT_F::default();
     // SAFETY: 生きている DC と走り。書き込み先は生きている局所の値。
     unit.with_run(|run| unsafe {
@@ -116,27 +116,19 @@ fn glyph_bounds(b: &Bench, unit: &Unit, at: Vector2, turned: &Matrix3x2) -> D2D_
 }
 
 /// 描いている最中に、的を命令の列へ替えて単位を記録し、その範囲を測って的を戻す。
-fn list_bounds(
+pub(super) fn list_bounds(
     b: &Bench,
     painter: &Painter,
     unit: &Unit,
     at: Vector2,
     turned: &Matrix3x2,
 ) -> D2D_RECT_F {
-    let direct = Painter {
-        art: Mutex::new(Canvas {
-            color: ColorPath::Direct,
-            ..Canvas::default()
-        }),
-        ..Painter::new(
-            &b.dc,
-            &b.factory,
-            &painter.row,
-            &painter.brush,
-            painter.world,
-        )
-        .expect("描き手")
-    };
+    let direct = b.painter(
+        &painter.row,
+        &painter.brush,
+        painter.world,
+        ColorPath::Direct,
+    );
     let mut out = D2D_RECT_F::default();
     // SAFETY: 描いている最中の DC の的を生きている命令の列へ替え、測った後に元の的へ戻す。
     unsafe {
@@ -154,7 +146,7 @@ fn list_bounds(
     out
 }
 
-fn outward(r: &D2D_RECT_F) -> PxRect {
+pub(super) fn outward(r: &D2D_RECT_F) -> PxRect {
     PxRect {
         left: r.left.floor() as i32,
         top: r.top.floor() as i32,
@@ -164,7 +156,7 @@ fn outward(r: &D2D_RECT_F) -> PxRect {
 }
 
 /// 何か描かれた画素を囲む矩形。
-fn ink_box(raw: &[u8], size: (u32, u32), mode: ComposeMode) -> Option<PxRect> {
+pub(super) fn ink_box(raw: &[u8], size: (u32, u32), mode: ComposeMode) -> Option<PxRect> {
     let row = size.0 as usize * pixel_bytes(mode) as usize;
     let (mut out, blank): (Option<PxRect>, _) = (None, vec![0; row]);
     for (y, line) in (0..).zip(raw.chunks(row)) {
@@ -208,7 +200,7 @@ fn misfit(rect: PxRect, ink: PxRect) -> (i32, i32) {
 }
 
 /// 色つきか・インクが在るか。
-fn kind(b: &Bench, unit: &Unit) -> (bool, bool) {
+pub(super) fn kind(b: &Bench, unit: &Unit) -> (bool, bool) {
     let (mode, size) = (ComposeMode::U8, (160, 160));
     let world = scaled(1.25, (0.0, 0.0));
     let mut color = false;
@@ -242,7 +234,7 @@ fn glyph_list(b: &Bench, run: &Unit) -> String {
 }
 
 /// 走り全体の色の分けの 1 回の答え（部分ごとの `形[字形の番号]`。色つきの字形が無ければ空）。
-fn color_parts(b: &Bench, run: &Unit) -> String {
+pub(super) fn color_parts(b: &Bench, run: &Unit) -> String {
     let mut out = Vec::new();
     b.frame(ComposeMode::U8, (8, 8), scaled(1.0, (0.0, 0.0)), |p| {
         run.with_run(|r| {
@@ -329,7 +321,17 @@ impl Fit {
 #[test]
 #[ignore = "real GPU, long"]
 fn ink_bounds_against_the_pixels_read_back() {
-    let b = Bench::real_gpu();
+    compare_ink(&Bench::real_gpu(), &[PLAIN, BOLD, ITALIC, BOLD_ITALIC]);
+}
+
+/// 塗りの木を使わない COLR の層でも、同じ比べをする。
+#[test]
+#[ignore = "real GPU, long"]
+fn ink_bounds_of_color_layers_against_the_pixels_read_back() {
+    compare_ink(&Bench::real_gpu_with_layers(), &[PLAIN]);
+}
+
+fn compare_ink(b: &Bench, looks: &[Look]) {
     let started = std::time::Instant::now();
     let base = PxRect {
         left: 10,
@@ -349,7 +351,7 @@ fn ink_bounds_against_the_pixels_read_back() {
         }))
         .collect();
     let mut fits: BTreeMap<String, Fit> = BTreeMap::new();
-    for look in [PLAIN, BOLD, ITALIC, BOLD_ITALIC] {
+    for &look in looks {
         for vertical in [false, true] {
             let run = b.emoji_run(EMOJI, vertical);
             let styled = b.runs(EMOJI, look, vertical).swap_remove(0).1;
@@ -366,7 +368,7 @@ fn ink_bounds_against_the_pixels_read_back() {
                 }
             }
             for (name, unit) in &units {
-                let (color, inked) = kind(&b, unit);
+                let (color, inked) = kind(b, unit);
                 for k in SCALES {
                     let world = scaled(k, (-1.0, 1.0));
                     let size = canvas_size(unit, k, vertical);
@@ -382,8 +384,8 @@ fn ink_bounds_against_the_pixels_read_back() {
                             for at in &spots {
                                 let turned = turned_of(p, unit, *at);
                                 rects.push((
-                                    glyph_bounds(&b, unit, *at, &turned),
-                                    list_bounds(&b, p, unit, *at, &turned),
+                                    glyph_bounds(b, unit, *at, &turned),
+                                    list_bounds(b, p, unit, *at, &turned),
                                 ));
                             }
                             draw_now(p, unit, spots[1]);
@@ -428,14 +430,14 @@ fn ink_bounds_against_the_pixels_read_back() {
 }
 
 /// 分けて描く 1 片（字形の並び・走りの原点からの送り・色つきか）。
-struct Piece {
-    unit: Unit,
-    pen: f32,
-    color: bool,
+pub(super) struct Piece {
+    pub unit: Unit,
+    pub pen: f32,
+    pub color: bool,
 }
 
 /// 色つきの字形は 1 つずつ、続く単色の字形はまとめ、見えない字形は飛ばす。
-fn pieces(b: &Bench, run: &Unit) -> Vec<Piece> {
+pub(super) fn pieces(b: &Bench, run: &Unit) -> Vec<Piece> {
     let kinds: Vec<_> = (0..run.glyphs.len())
         .map(|i| kind(b, &run.glyph(i).0))
         .collect();
@@ -609,7 +611,7 @@ impl Apart {
 }
 
 /// 走り全体の絵が切り替わる原点（向き `axis` に 1 画素の間。切り替わった後の最初の `f32`）。
-fn flips(
+pub(super) fn flips(
     b: &Bench,
     (size, world): ((u32, u32), Matrix3x2),
     run: &Unit,
@@ -622,7 +624,15 @@ fn flips(
     };
     let shot = |v: f32| b.frame(ComposeMode::U8, size, world, |p| draw_now(p, run, spot(v)));
     let from = if axis == Axis::Y { home.y } else { home.x };
-    let step = 1.0 / 64.0 / world.m11;
+    switches(from, 1.0 / world.m11, shot)
+        .into_iter()
+        .map(spot)
+        .collect()
+}
+
+/// `from` から `long` の間を 64 に刻み、`shot` の絵が切り替わる値（切り替わった後の最初の `f32`）を集める。
+pub(super) fn switches(from: f32, long: f32, shot: impl Fn(f32) -> Vec<u8>) -> Vec<f32> {
+    let step = long / 64.0;
     let (mut low_shot, mut out) = (shot(from), Vec::new());
     for i in 0..64 {
         let mut start = from + i as f32 * step;
@@ -642,14 +652,14 @@ fn flips(
                     high = middle;
                 }
             }
-            out.push(spot(high));
+            out.push(high);
             (start, low_shot) = (high, shot(high));
         }
     }
     out
 }
 
-fn nudged(at: Vector2, axis: Axis, ulps: i32) -> Vector2 {
+pub(super) fn nudged(at: Vector2, axis: Axis, ulps: i32) -> Vector2 {
     let nudge = |v: f32| f32::from_bits(v.to_bits().wrapping_add_signed(ulps));
     match axis {
         Axis::Y => Vector2 {
@@ -704,22 +714,31 @@ fn a_wrong_split_and_an_overlapping_run_are_detected() {
 #[test]
 #[ignore = "real GPU, long"]
 fn runs_split_by_glyph_against_the_whole_run() {
-    compare_splits(&[("plain", PLAIN)]);
+    compare_splits(&Bench::real_gpu(), &[("plain", PLAIN)]);
+}
+
+/// 塗りの木を使わない COLR の層でも、同じ比べをする。
+#[test]
+#[ignore = "real GPU, long"]
+fn runs_of_color_layers_split_by_glyph_against_the_whole_run() {
+    compare_splits(&Bench::real_gpu_with_layers(), &[("plain", PLAIN)]);
 }
 
 /// 太字・斜体の走りでも同じ比べをする。
 #[test]
 #[ignore = "real GPU, long"]
 fn styled_runs_split_by_glyph_against_the_whole_run() {
-    compare_splits(&[
-        ("bold", BOLD),
-        ("italic", ITALIC),
-        ("bold-italic", BOLD_ITALIC),
-    ]);
+    compare_splits(
+        &Bench::real_gpu(),
+        &[
+            ("bold", BOLD),
+            ("italic", ITALIC),
+            ("bold-italic", BOLD_ITALIC),
+        ],
+    );
 }
 
-fn compare_splits(looks: &[(&str, Look)]) {
-    let b = Bench::real_gpu();
+fn compare_splits(b: &Bench, looks: &[(&str, Look)]) {
     let started = std::time::Instant::now();
     let mut tallies: BTreeMap<String, Apart> = BTreeMap::new();
     for &(style, look) in looks {
@@ -739,7 +758,7 @@ fn compare_splits(looks: &[(&str, Look)]) {
             }
             for vertical in [false, true] {
                 for (n, (_, run)) in b.runs(text, look, vertical).into_iter().enumerate() {
-                    let parts = pieces(&b, &run);
+                    let parts = pieces(b, &run);
                     if !parts.iter().any(|p| p.color) {
                         continue;
                     }
@@ -777,9 +796,9 @@ fn compare_splits(looks: &[(&str, Look)]) {
                             ("baked smaller", Way::Baked(small)),
                             ("baked larger", Way::Baked((size.0 + 200, size.1 + 50))),
                         ];
-                        for flip in flips(&b, (size, world), &run, axis) {
+                        for flip in flips(b, (size, world), &run, axis) {
                             steps += 1;
-                            let bucket = overlap(&b, (size, world), (&run, &parts, flip));
+                            let bucket = overlap(b, (size, world), (&run, &parts, flip));
                             for (ulps, mode) in [-1, 0].iter().flat_map(|u| MODES.map(|m| (*u, m)))
                             {
                                 let at = nudged(flip, axis, ulps);
@@ -792,7 +811,7 @@ fn compare_splits(looks: &[(&str, Look)]) {
                                     if how == "baked smaller" && !fits {
                                         continue;
                                     }
-                                    let got = split_frame(&b, input, (&run, &parts, at), way);
+                                    let got = split_frame(b, input, (&run, &parts, at), way);
                                     let pair = (&whole[..], &got[..]);
                                     let (px, most) =
                                         by_position(pair, mode, size, Axis::X, &[0])[0];

@@ -348,6 +348,8 @@ struct Bench {
     context: D2D1DeviceContext,
     dc: ID2D1DeviceContext,
     factory: IDWriteFactory2,
+    /// 塗りの木を使う（偽なら、塗りの木を頼めない機械と同じ COLR の層で描く）。
+    paint: bool,
 }
 
 impl Bench {
@@ -366,6 +368,7 @@ impl Bench {
                 .expect("dwrite")
                 .as_interface::<IDWriteFactory2>()
                 .clone(),
+            paint: true,
         };
         bench.require_font(EMOJI_FONT);
         bench
@@ -373,6 +376,32 @@ impl Bench {
 
     fn real_gpu() -> Self {
         Self::on(&GraphicsCore::new().expect("実 GPU の装置"))
+    }
+
+    /// 塗りの木を使わず、COLR の層で描く。
+    fn real_gpu_with_layers() -> Self {
+        Bench {
+            paint: false,
+            ..Self::real_gpu()
+        }
+    }
+
+    fn painter(
+        &self,
+        row: &ID2D1Bitmap1,
+        brush: &ID2D1SolidColorBrush,
+        world: Matrix3x2,
+        color: ColorPath,
+    ) -> Painter {
+        let new = Painter::new(&self.dc, &self.factory, row, brush, world).expect("描き手");
+        Painter {
+            art: Mutex::new(Canvas {
+                color,
+                ..Canvas::default()
+            }),
+            paint: new.paint.clone().filter(|_| self.paint),
+            ..new
+        }
     }
 
     fn require_font(&self, font: &str) {
@@ -409,12 +438,18 @@ impl Bench {
     }
 
     /// `text` を書体（名前・太字・斜体）で組んだ行の走りと、その原点。
-    fn runs(
+    fn runs(&self, text: &str, look: (&str, bool, bool), vertical: bool) -> Vec<(Vector2, Unit)> {
+        let layout = self.layout(text, look, vertical);
+        runs_of(&layout, Vector2::zero(), scaled(1.0, (0.0, 0.0)))
+    }
+
+    /// `text` を書体（名前・太字・斜体）で組んだ行。
+    fn layout(
         &self,
         text: &str,
         (font, bold, italic): (&str, bool, bool),
         vertical: bool,
-    ) -> Vec<(Vector2, Unit)> {
+    ) -> IDWriteTextLayout {
         let wide: Vec<u16> = text.encode_utf16().collect();
         let name = HSTRING::from(font);
         let weight = match bold {
@@ -426,7 +461,7 @@ impl Bench {
             false => DWRITE_FONT_STYLE_NORMAL,
         };
         // SAFETY: 呼び出しの間だけ借りる文字列から書式と行を作る。
-        let layout = unsafe {
+        unsafe {
             let format = self
                 .factory
                 .CreateTextFormat(
@@ -454,8 +489,7 @@ impl Bench {
             self.factory
                 .CreateTextLayout(wide.as_ptr(), wide.len() as u32, &format, size.0, size.1)
                 .expect("行")
-        };
-        runs_of(&layout, Vector2::zero(), scaled(1.0, (0.0, 0.0)))
+        }
     }
 
     fn props(format: DXGI_FORMAT, options: D2D1_BITMAP_OPTIONS) -> D2D1_BITMAP_PROPERTIES1 {
@@ -489,23 +523,28 @@ impl Bench {
         world: Matrix3x2,
         draw: impl FnOnce(&Painter),
     ) -> Vec<u8> {
-        prepare_dc(&self.dc, mode);
         let row = self.target(intermediate_format(mode), size);
+        self.paint_on(mode, &row, world, draw);
+        self.read(mode, &row, size)
+    }
+
+    /// 絵 `row` を透明に消してから `draw` で描く。
+    fn paint_on(
+        &self,
+        mode: ComposeMode,
+        row: &ID2D1Bitmap1,
+        world: Matrix3x2,
+        draw: impl FnOnce(&Painter),
+    ) {
+        prepare_dc(&self.dc, mode);
         let color = match mode {
             ComposeMode::U8 => ColorPath::Direct,
             ComposeMode::F16 => ColorPath::Art,
         };
-        let new = Painter::new(&self.dc, &self.factory, &row, &self.brush(mode), world);
-        let painter = Painter {
-            art: Mutex::new(Canvas {
-                color,
-                ..Canvas::default()
-            }),
-            ..new.expect("描き手")
-        };
+        let painter = self.painter(row, &self.brush(mode), world, color);
         // SAFETY: 1 回の BeginDraw/EndDraw の間だけ描き、的を外す。
         unsafe {
-            self.dc.SetTarget(&row);
+            self.dc.SetTarget(row);
             self.dc.BeginDraw();
             self.dc.Clear(None);
             self.dc.SetTransform(&world);
@@ -514,7 +553,6 @@ impl Bench {
             self.dc.EndDraw(None, None).ok().expect("EndDraw");
             self.dc.SetTarget(None::<&ID2D1Image>);
         }
-        self.read(mode, &row, size)
     }
 
     fn read(&self, mode: ComposeMode, bitmap: &ID2D1Bitmap1, size: (u32, u32)) -> Vec<u8> {
@@ -571,20 +609,7 @@ impl Bench {
             m32: turned.m32 - corner.1 as f32,
             ..*turned
         };
-        let direct = Painter {
-            art: Mutex::new(Canvas {
-                color: ColorPath::Direct,
-                ..Canvas::default()
-            }),
-            ..Painter::new(
-                &self.dc,
-                &self.factory,
-                &picture,
-                &painter.brush,
-                painter.world,
-            )
-            .expect("描き手")
-        };
+        let direct = self.painter(&picture, &painter.brush, painter.world, ColorPath::Direct);
         // SAFETY: 描いている最中の DC の的を、生きている絵へ替えて戻す。
         unsafe {
             self.dc.SetTarget(&picture);
@@ -720,3 +745,15 @@ mod ink;
 
 #[path = "viewbox_draw_color_unit_key_tests.rs"]
 mod key;
+
+#[path = "viewbox_draw_color_unit_overlap_tests.rs"]
+mod overlap;
+
+#[path = "viewbox_draw_color_unit_pool_tests.rs"]
+mod pool;
+
+#[path = "viewbox_draw_color_unit_look_tests.rs"]
+mod look;
+
+#[path = "viewbox_draw_color_unit_time_tests.rs"]
+mod time;

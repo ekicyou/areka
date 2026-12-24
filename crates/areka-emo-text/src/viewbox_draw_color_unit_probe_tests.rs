@@ -301,30 +301,39 @@ fn a_picture_baked_at_a_wrong_fraction_differs_from_the_direct_draw() {
 #[test]
 #[ignore = "real GPU, long"]
 fn pictures_placed_at_whole_pixels_against_the_direct_draw() {
-    let b = Bench::real_gpu();
+    place_at_whole_pixels(&Bench::real_gpu(), &[How::Own, How::Shared, How::Same]);
+}
+
+/// 塗りの木を使わない COLR の層でも、同じ場所で焼いた絵を直の描きと比べる。
+#[test]
+#[ignore = "real GPU, long"]
+fn color_layers_placed_at_whole_pixels_against_the_direct_draw() {
+    place_at_whole_pixels(&Bench::real_gpu_with_layers(), &[How::Same]);
+}
+
+fn place_at_whole_pixels(b: &Bench, hows: &[How]) {
     let started = std::time::Instant::now();
-    let hows = [How::Own, How::Shared, How::Same];
     let fractions = fractions();
     let mut wrong: HashMap<String, usize> = HashMap::new();
     for mode in MODES {
         for vertical in [false, true] {
-            let units = units(&b, vertical);
+            let units = units(b, vertical);
             for k in SCALES {
                 let mut tallies = HashMap::new();
                 for (name, unit) in &units {
                     for axis in [Axis::X, Axis::Y, Axis::Both] {
                         sweep(
-                            &b,
+                            b,
                             (mode, scaled(k, NEAR_TILE)),
                             (name, unit),
                             (axis, &fractions),
-                            &hows,
+                            hows,
                             &mut tallies,
                         );
                     }
                 }
                 assert_eq!(tallies[&How::Same].failed, 0, "同じ場所の絵は一致する");
-                for how in hows {
+                for &how in hows {
                     let tally = &tallies[&how];
                     eprintln!(
                         "{} v={vertical} k={k} {how:?}: {}",
