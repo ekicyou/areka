@@ -80,7 +80,7 @@ For each candidate, against `origin/<default>` (use `git ls-tree` / `git show` w
   - `new` → `/kiro-start`; `ready` → `/kiro-validate-design`. In named mode the state alone decides, and a `ready` spec is Opus whatever `--models` said.
   - In wave mode the block's line must agree: a `/kiro-start` line whose spec is already `ready` is skipped ("文書は済んでいる。実装は次の棚卸で組む"), because the inventory did not check its implementation for file overlap; an ` impl` line whose spec is `new` is skipped ("タスク分解がまだ main に無い").
   - `started` or `implementing` → skip ("もう始まっている"; the developer continues it in its own session). `done` and `missing` as above.
-- Not already running: `git worktree list` and `git branch -r` show no worktree or branch whose name contains `<short>`, and `mcp__ccd_session_mgmt__list_sessions` (load with `ToolSearch` if deferred) shows no live session titled for this spec → otherwise skip ("作業中のセッションがある"). For a `ready` spec, a branch `claude/kiro-start-<short>` left over from its landed documents does not count.
+- Not already running: `git worktree list` and `git branch -r` show no worktree or branch whose name contains `<short>` as a whole (`tasktray-icon` is not `tasktray-icon-animation`), and `mcp__ccd_session_mgmt__list_sessions` (load with `ToolSearch` if deferred) shows no live session titled for this spec → otherwise skip ("作業中のセッションがある"). A branch whose PR is already merged does not count (e.g. `claude/kiro-start-<short>` left over from a `ready` spec's landed documents).
 Skipped specs are reported, never started.
 
 ## Step 3 — Start the Opus specs
