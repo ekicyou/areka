@@ -22,7 +22,9 @@ use super::reset_pos::DefaultPlacementBasis;
 use super::seat::{GhostSeatId, seat_ghost_name};
 use super::seat_windows::{seat_state, seat_windows};
 use super::spawn::GhostWindows;
-use super::waiting_balloon_ops::{WaitingBalloonOp, defer_op, has_waiting_ops, op_waits};
+use super::waiting_balloon_ops::{
+    WaitingBalloonOp, defer_op, forget_basis_before_swap, has_waiting_ops, op_waits,
+};
 
 /// 初期化のきっかけ（ログの `trigger` 欄）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,6 +94,7 @@ pub fn reset_balloon_positions(
             defer_op(world, seat, scope, char_window, op);
         } else {
             place_standard(world, seat, standard, trigger);
+            forget_basis_before_swap(world, char_window);
         }
         write_standard_sizes(world, char_window, balloon_window);
         forget.extend(shift_keys(scope));

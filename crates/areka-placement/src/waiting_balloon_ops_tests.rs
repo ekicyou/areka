@@ -744,6 +744,26 @@ fn a_scope_placed_without_waiting_drops_the_old_basis() {
 }
 
 #[test]
+fn a_command_or_a_reset_placed_without_waiting_drops_the_old_basis() {
+    let acts: [(&str, fn(&mut Seat)); 2] = [
+        ("命令", |s| s.align(1, ScriptAlign::Right)),
+        ("初期化", |s| {
+            s.reset();
+        }),
+    ];
+    for (name, act) in acts {
+        let mut s = Seat::new();
+        s.wait(0);
+        s.swap(192);
+        assert!(s.before_swap(1).is_some(), "{name}: 前提");
+        act(&mut s);
+        assert_eq!(s.queued(1), 0, "{name}: 前提: 待たない");
+        assert_eq!(s.before_swap(1), None, "{name}");
+        assert!(s.before_swap(0).is_some(), "{name}: 待つスコープには残る");
+    }
+}
+
+#[test]
 fn a_scope_whose_side_is_automatic_keeps_the_old_basis_until_the_whole_seat_ends() {
     let mut s = Seat::new();
     s.align(1, ScriptAlign::None);

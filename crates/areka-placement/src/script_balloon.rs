@@ -24,7 +24,7 @@ use crate::seat::{GhostSeatId, seat_ghost_name};
 use crate::seat_windows::{seat_state, seat_windows};
 use crate::spawn::GhostWindows;
 use crate::waiting_balloon_ops::{
-    WaitingBalloonOp, defer_op, has_waiting_ops, op_waits, placed_basis,
+    WaitingBalloonOp, defer_op, forget_basis_before_swap, has_waiting_ops, op_waits, placed_basis,
 };
 
 /// 台本のずらしの 1 軸。
@@ -365,7 +365,12 @@ fn apply_script_balloon(
                 solve_script_scope(world, &windows, basis, index, None).is_some()
             })
     } else {
-        place_script_balloon(world, seat, &windows, index, char_window, command, landed)
+        let placed =
+            place_script_balloon(world, seat, &windows, index, char_window, command, landed);
+        if placed {
+            forget_basis_before_swap(world, char_window);
+        }
+        placed
     };
     if reseats && let Some(balloon_window) = windows.balloon_window(index) {
         write_standard_sizes(world, char_window, balloon_window);
