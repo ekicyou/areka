@@ -224,7 +224,7 @@ sequenceDiagram
 | 5.2 | ページの高さの式 | Metrics | `page_height` |
 | 5.3 | 240 以上 480 以下 | Metrics | `settings_client_size` |
 | 5.4 | 638×286・スクロールなし | Metrics | `CONTENT_LINE` の決まり |
-| 5.5 | 知らせ 48・注 20 | Metrics | `page_height` |
+| 5.5 | 知らせ 51・注 20 | Metrics | `page_height` |
 | 5.6 | 開いた後は変えない | SettingsWindow | `create` で 1 回だけ求める |
 | 5.7 | 開き直すと求め直す | SettingsWindow | 閉じると部品が捨てられる |
 | 5.8 | 最小 480×240 | SettingsWindow | `constraints` |
@@ -301,7 +301,7 @@ sequenceDiagram
 | `HEADING_LINE`・`NOTE_LINE`・`LINE_BELOW` | 20・16・4 | 見出しは 24、注は 20 になる |
 | `SECTION_GAP` | 12 | 見出しの間 |
 | `PANE_ROW` | 36 | 左の欄の 1 行（32 と、上下の外側の 2 ずつ） |
-| `TITLE_BAR`・`BANNER` | 32・48 | 題の帯と知らせ |
+| `TITLE_BAR`・`BANNER` | 32・51 | 題の帯と知らせ |
 | `CONTENT_LINE` | 2 | 中身の上と左の縁の線と、窓の枠に取られる分 |
 | `MIN_CLIENT`・`MAX_CONTENT` | (480, 240)・560 | 窓の最小の大きさと、中身の幅の上限 |
 | `ROW_PADDING`・`SEPARATOR_PADDING`・`ICON_SIDE` | 今と同じ | メニューの行 |
@@ -325,7 +325,7 @@ pub(super) fn minimum_size(scale: f64, client: (i32, i32), dpi: u32) -> (f64, f6
 - `pane_width` = `44 + 14 × いちばん長いページの名前の文字数`。4 の倍数に切り上げ、120〜240 に収める。
 - 窓の幅 = `(pane_width + 508 + CONTENT_LINE) × scale`。`508` は `OUTER_SIDE × 2 + TITLE_WIDTH + COLUMN_GAP + PART_WIDTH` で書く。
 - ページの高さ（非公開の `page_height`）= `12 + （選び替えが在れば 32 + 12） + 見出しごとの和 + 12 × (見出しの数 − 1) + 12`。見出しごとは `24 + 20 × 注の数 + 項目ごとの (32 + 20 × 注の数)`。
-- 窓の高さ = `clamp(32 + max(CONTENT_LINE + いちばん長いページの高さ, 36 × ページの数), 240, 480) + （知らせが在れば 48）`。`scale` を掛けない。
+- 窓の高さ = `clamp(32 + max(CONTENT_LINE + いちばん長いページの高さ, 36 × ページの数), 240, 480) + （知らせが在れば 51）`。`scale` を掛けない。
 - `fit_to_work_area` は、幅と高さのどちらかが作業域より大きいときだけ答えを返す。大きさは軸ごとに小さい方、位置は窓の全体が入る一番近い所にする。矩形は `GetWindowRect` の値で、見えない縁も含む。
 - `minimum_size` = `(min(480 × scale, client.0 × 96 ÷ dpi), min(240, client.1 × 96 ÷ dpi))`。作業域に合わせて縮めた窓を、最小の大きさが押し戻さないため。
 
@@ -477,8 +477,8 @@ WinUI の選択欄は、一覧を開いたときの位置を覚え、選ばず�
 
 `metrics_tests.rs`:
 
-1. `settings_client_size`: 今の 2 ページで 638×286。知らせと「詳しい設定」の項目の注 1 つで 638×354。`doc/settings-map.md` の段 3 の 7 ページ・33 行の記述で 682×422（10.1・9.3）。期待値には `CONTENT_LINE` の 2 が入っている。
-2. 高さの上限と下限: 項目の無い 1 ページで 240、長いページで 480、知らせつきで 528。ページの一覧の方が高い記述では、一覧の高さ（5.1・5.3）。
+1. `settings_client_size`: 今の 2 ページで 638×286。知らせと「詳しい設定」の項目の注 1 つで 638×357。`doc/settings-map.md` の段 3 の 7 ページ・33 行の記述で 682×422（10.1・9.3）。期待値には `CONTENT_LINE` の 2 が入っている。
+2. 高さの上限と下限: 項目の無い 1 ページで 240、長いページで 480、知らせつきで 531。ページの一覧の方が高い記述では、一覧の高さ（5.1・5.3）。
 3. `pane_width`: 6 文字で 128、9 文字で 172、1 文字で 120、20 文字で 240（10.1）。
 4. `text_width_scale`: 100% で 1、225% で 1.967（誤差 0.001）。225% の窓の幅は約 1,255 で、高さは 100% と同じ（10.3）。
 5. `fit_to_work_area`: 収まる窓は、一部が作業域の外に在っても `None`。幅だけ・高さだけ・両方が大きい窓は、全体が作業域に入る。左上が負の作業域も見る（10.3）。

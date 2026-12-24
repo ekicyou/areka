@@ -81,7 +81,7 @@ pub(super) const PANE_ROW: f64 = 36.0;
 pub(super) const TITLE_BAR: f64 = 32.0;
 
 /// 窓の上に出す知らせの高さ。
-pub(super) const BANNER: f64 = 48.0;
+pub(super) const BANNER: f64 = 51.0;
 
 /// 中身の縁の線と、窓の枠に取られる分。
 pub(super) const CONTENT_LINE: f64 = 2.0;
@@ -90,7 +90,6 @@ pub(super) const CONTENT_LINE: f64 = 2.0;
 pub(super) const MIN_CLIENT: (f64, f64) = (480.0, 240.0);
 
 /// 中身の幅の上限（外側の余白を含む）。
-#[allow(dead_code)]
 pub(super) const MAX_CONTENT: f64 = 560.0;
 
 /// 開くときの高さの上限（知らせを除く）。

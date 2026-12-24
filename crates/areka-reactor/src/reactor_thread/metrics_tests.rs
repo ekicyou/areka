@@ -95,7 +95,7 @@ fn the_window_opens_as_large_as_its_longest_page() {
     description.pages[1].sections[0].items[0]
         .notes
         .push("環境変数の値".to_string());
-    assert_eq!(settings_client_size(&description, 1.0), (638.0, 354.0));
+    assert_eq!(settings_client_size(&description, 1.0), (638.0, 357.0));
 }
 
 #[test]
@@ -140,7 +140,7 @@ fn the_window_height_stays_between_its_limits() {
     let mut long = window(vec![page("長い", false, vec![section(0, 40)])]);
     assert_eq!(height(&long), 480.0);
     long.banner = banner();
-    assert_eq!(height(&long), 528.0);
+    assert_eq!(height(&long), 531.0);
 
     let many = window(vec![page("短い", false, vec![section(0, 1)]); 8]);
     assert_eq!(height(&many), 32.0 + 36.0 * 8.0);

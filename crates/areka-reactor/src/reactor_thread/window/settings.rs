@@ -8,11 +8,11 @@ use std::time::Instant;
 use tracing::{error, info, warn};
 use windows_core::Interface;
 use windows_reactor::{
-    Border, ComboBox, Component, ComponentContext, FocusEventInfo, Grid, InfoBar, InfoBarSeverity,
-    KeyEventInfo, LocalSender, NavigationView, NavigationViewBackButtonVisible, NavigationViewItem,
-    NavigationViewPaneDisplayMode, NumberBox, NumberBoxSpinButtonPlacementMode, PointerEventInfo,
-    RoutedCallback, ScrollViewer, Slider, StackPanel, Thickness, ToggleSwitch, TooltipExt,
-    VerticalAlignment, View, ViewContext, VirtualKey, WindowVisuals, keyed,
+    Border, ComboBox, Component, ComponentContext, FocusEventInfo, Grid, GridLength, InfoBar,
+    InfoBarSeverity, KeyEventInfo, LocalSender, NavigationView, NavigationViewBackButtonVisible,
+    NavigationViewItem, NavigationViewPaneDisplayMode, NumberBox, NumberBoxSpinButtonPlacementMode,
+    PointerEventInfo, RoutedCallback, ScrollViewer, Slider, StackPanel, Thickness, ToggleSwitch,
+    TooltipExt, VerticalAlignment, View, ViewContext, VirtualKey, WindowVisuals, keyed,
 };
 
 use super::rows::{heading, note, parts, row, text};
@@ -24,8 +24,8 @@ use crate::api::{
 };
 use crate::bindings::{HWND, IUISettings2, UISettings};
 use crate::reactor_thread::metrics::{
-    CHOICE_WIDTH, COMBO_MIN_WIDTH, NUMBER_WIDTH, OUTER_SIDE, OUTER_TOP, PART_WIDTH, SECTION_GAP,
-    SLIDER_WIDTH, SWITCH_MARGIN, TEXT_DROP, text_width_scale,
+    CHOICE_WIDTH, COMBO_MIN_WIDTH, MAX_CONTENT, NUMBER_WIDTH, OUTER_SIDE, OUTER_TOP, PART_WIDTH,
+    SECTION_GAP, SLIDER_WIDTH, SWITCH_MARGIN, TEXT_DROP, pane_width, text_width_scale,
 };
 use crate::reactor_thread::send_notice;
 
@@ -506,18 +506,22 @@ impl Component for SettingsWindow {
             }
         }
         // Esc pressed inside the content may not reach the root, as in the text window.
+        // The cap sits on the column: a capped, left-aligned Border would shrink to its content.
         let content = ScrollViewer::new().content(
-            Border::new()
-                .on_preview_key_down(on_key.clone())
-                .padding(Thickness::xy(OUTER_SIDE, OUTER_TOP))
-                .content(StackPanel::new().spacing(SECTION_GAP).children(rows)),
+            Grid::new()
+                .columns([GridLength::STAR.max(MAX_CONTENT * self.scale)])
+                .children((Border::new()
+                    .on_preview_key_down(on_key.clone())
+                    .padding(Thickness::xy(OUTER_SIDE, OUTER_TOP))
+                    .content(StackPanel::new().spacing(SECTION_GAP).children(rows)),)),
         );
         let tag_sender = context.sender();
-        let mut navigation = NavigationView::new()
+        let navigation = NavigationView::new()
             .pane_display_mode(NavigationViewPaneDisplayMode::Left)
             .is_settings_visible(false)
             .is_pane_toggle_button_visible(false)
             .is_back_button_visible(NavigationViewBackButtonVisible::Collapsed)
+            .open_pane_length(pane_width(&window.pages) * self.scale)
             .menu_items(items)
             .content(content)
             .on_selected_tag_changed(move |tag: Option<Rc<str>>| {
@@ -534,18 +538,23 @@ impl Component for SettingsWindow {
                     );
                 }
             });
-        if let Some(banner) = &window.banner {
-            navigation = navigation.header(
-                InfoBar::new()
-                    .title(&banner.title)
-                    .message(&banner.message)
-                    .severity(InfoBarSeverity::Informational)
-                    .is_open(true)
-                    .is_closable(false),
-            );
-        }
+        let body: View = match &window.banner {
+            Some(banner) => Grid::new()
+                .rows([GridLength::Auto, GridLength::STAR])
+                .children((
+                    InfoBar::new()
+                        .title(&banner.title)
+                        .message(&banner.message)
+                        .severity(InfoBarSeverity::Informational)
+                        .is_open(true)
+                        .is_closable(false),
+                    navigation.grid_row(1),
+                ))
+                .into(),
+            None => navigation.into(),
+        };
         context.window_visuals(WindowVisuals::new().client_size(CLIENT_WIDTH, CLIENT_HEIGHT));
-        whole_window(context.window_frame(&window.title, navigation), on_key).into()
+        whole_window(context.window_frame(&window.title, body), on_key).into()
     }
 }
 
