@@ -117,3 +117,5 @@
 - 3.3: 範囲外の気づき。wintf の `esc_still_cancels_the_drag_before_delivery` は、取り消しと受け手の呼び出しの両方が起きることは確かめるが、名前にある順番は確かめていない（コードの順は正しい）。順番も固定するなら、受け手の中で `snapshot_drag_state()` を記録する。
 - 4.1: 実機の走りは 1 回で、直す所は 0 件。実機で押していない項目は `measurements.md` の「測れなかった項目」に在る。
 - 4.2: 範囲外の気づき。`doc/COMPAT_ARCHITECTURE.md` が挙げる `mouse_drag_get` はコードに無い（今は `mouse_get`）。`briefing-shiori.md` の「表に載る名前は 11」は最初の調べのときの古い数である。どちらもこの spec の前からある。
+- 完了時にその場で解決（4 件）: ⑴ wintf の `esc_still_cancels_the_drag_before_delivery` が、取り消しの後に受け手が呼ばれる順番も確かめるようにした（順番を入れ替えると赤になる）。⑵ `COMPAT_ARCHITECTURE.md` の `mouse_drag_get` を `mouse_get` に直した。⑶ `briefing-shiori.md` の許す名前の数（78）と引くリソースの数（28）を今の値にした。⑷ `doc/ideas/novel-platform.md` の許す名前の表の置き場を直した。
+- 完了時の申し送り（2 件）: `shiori-capability-notify`（許す名前の表の置き場と `events.rs` の行数）・`fullscreen-consent`（戻るキーを拾う場所）。起票は 0 件。
