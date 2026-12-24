@@ -638,6 +638,7 @@ mod tests {
         "viewbox_draw_reuse_pixels_tests.rs",
         "viewbox_draw_reuse_rows_tests.rs",
         "viewbox_draw_reuse_runs_tests.rs",
+        "viewbox_draw_reuse_limit_tests.rs",
         "viewbox_draw_picture_life_tests.rs",
         "actor_picture_count_tests.rs",
     ];

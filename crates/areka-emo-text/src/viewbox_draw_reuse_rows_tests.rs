@@ -159,6 +159,12 @@ fn rows_of_emoji_keep_their_pixels_settled_fading_and_moving() {
             0..1,
             [[[(0, 1), (0, 2), (0, 2)]; 2]; 2],
         ),
+        row(
+            EMOJI_FONT,
+            "\u{1f44d}\u{1f3fd}\u{1f44d}",
+            1..2,
+            [[[(0, 2); 3]; 2], [[(0, 1), (0, 2), (0, 2)]; 2]],
+        ),
     ]);
 }
 
@@ -303,3 +309,6 @@ fn an_emoji_across_two_tiles_keeps_its_pixels() {
         rig = talk.end();
     }
 }
+
+#[path = "viewbox_draw_reuse_limit_tests.rs"]
+mod limit;
