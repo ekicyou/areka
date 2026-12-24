@@ -133,12 +133,22 @@ fn integer_entry_accepts_only_non_negative_integers_of_up_to_ten_digits() {
 }
 
 #[test]
-fn preset_index_finds_the_matching_preset_or_none() {
-    let presets = [50, 100, 150, 200];
-    assert_eq!(preset_index(100, &presets), Some(1));
-    assert_eq!(preset_index(200, &presets), Some(3));
-    assert_eq!(preset_index(125, &presets), None);
-    assert_eq!(preset_index(100, &[]), None);
+fn slider_choices_put_a_missing_value_in_ascending_order() {
+    let presets = [100, 125, 150, 200];
+    assert_eq!(slider_choices(150, &presets), (presets.to_vec(), 2));
+    assert_eq!(
+        slider_choices(137, &presets),
+        (vec![100, 125, 137, 150, 200], 2)
+    );
+    assert_eq!(
+        slider_choices(25, &presets),
+        (vec![25, 100, 125, 150, 200], 0)
+    );
+    assert_eq!(
+        slider_choices(400, &presets),
+        (vec![100, 125, 150, 200, 400], 4)
+    );
+    assert_eq!(slider_choices(100, &[]), (vec![100], 0));
 }
 
 #[test]
@@ -345,11 +355,114 @@ fn item_shown_keeps_the_declared_integer_over_a_rejected_entry() {
 }
 
 #[test]
-fn preset_choice_moves_the_bar_to_that_value() {
-    let presets = [100, 125, 150, 200];
-    assert_eq!(preset_value(&presets, Some(2)), Some(150));
-    assert_eq!(preset_value(&presets, Some(4)), None);
-    assert_eq!(preset_value(&presets, None), None);
+fn a_picked_position_means_the_value_shown_there() {
+    let (choices, _) = slider_choices(137, &[100, 125, 150, 200]);
+    let picked: Vec<_> = (0..5).map(|i| preset_value(&choices, Some(i))).collect();
+    assert_eq!(picked, [100, 125, 137, 150, 200].map(Some));
+    assert_eq!(preset_value(&choices, Some(5)), None);
+    assert_eq!(preset_value(&choices, None), None);
+}
+
+enum Step {
+    /// 利用者がスライダーか選択欄で送った値（番号・値）。
+    Own(u64, u32),
+    /// 届いた記述（ゴーストの鍵・値・受け取った番号）。
+    Described(u64, u32, u64),
+}
+use Step::{Described, Own};
+
+/// 100 を出している窓で、記述が届くたびに読んだ、表示倍率の選択欄を作り直した回数。
+fn zoom_rebuilds(steps: &[Step]) -> Vec<u64> {
+    let id = SettingId(1);
+    let ghost = |key, value, acked| {
+        let mut shown = page(1, Some(key), &[]);
+        shown.sections[0].items = vec![item(zoom(value), acked)];
+        window(vec![shown])
+    };
+    let (mut drafts, mut choosers) = (BTreeMap::new(), BTreeMap::new());
+    let mut old = ghost(7, 100, 0);
+    let mut rebuilds = Vec::new();
+    for step in steps {
+        match *step {
+            Own(serial, value) => {
+                drafts.insert(id, (EditSerial(serial), SettingValue::Slider(value)));
+                let chooser: &mut Chooser<u32> = choosers.entry(id).or_default();
+                chooser.waiting = Some(value);
+            }
+            Described(key, value, acked) => {
+                let new = ghost(key, value, acked);
+                settle_items(&mut drafts, &mut choosers, &old, &new);
+                old = new;
+                rebuilds.push(choosers.get(&id).map_or(0, |c| c.rebuilds));
+            }
+        }
+    }
+    rebuilds
+}
+
+#[test]
+fn the_zoom_chooser_is_kept_while_the_user_drags() {
+    // Answered one behind, received with the old value, then the value itself and a repeat of it.
+    let steps = [
+        Own(1, 110),
+        Own(2, 120),
+        Described(7, 110, 1),
+        Described(7, 110, 2),
+        Described(7, 120, 2),
+        Described(7, 120, 2),
+    ];
+    assert_eq!(zoom_rebuilds(&steps), [0, 0, 0, 0]);
+}
+
+#[test]
+fn the_zoom_chooser_is_kept_when_the_user_picks() {
+    let steps = [
+        Own(1, 150),
+        Described(7, 100, 0),
+        Described(7, 100, 1),
+        Described(7, 150, 1),
+        Described(7, 150, 1),
+    ];
+    assert_eq!(zoom_rebuilds(&steps), [0, 0, 0, 0]);
+}
+
+#[test]
+fn the_zoom_chooser_is_rebuilt_once_per_outside_change() {
+    assert_eq!(
+        zoom_rebuilds(&[Described(7, 137, 0), Described(7, 137, 0)]),
+        [1, 1]
+    );
+    let after_a_pick = [
+        Described(7, 125, 0),
+        Own(1, 100),
+        Described(7, 100, 1),
+        Described(7, 137, 1),
+        Described(7, 100, 1),
+    ];
+    assert_eq!(zoom_rebuilds(&after_a_pick), [1, 1, 2, 3]);
+}
+
+#[test]
+fn the_zoom_chooser_is_kept_when_a_refused_value_goes_back() {
+    let steps = [Own(1, 150), Described(7, 100, 0), Described(7, 100, 1)];
+    assert_eq!(zoom_rebuilds(&steps), [0, 0]);
+}
+
+#[test]
+fn an_outside_change_ends_the_wait_for_a_refused_value() {
+    let steps = [
+        Own(1, 150),
+        Described(7, 100, 1),
+        Described(7, 137, 1),
+        Described(7, 150, 1),
+    ];
+    assert_eq!(zoom_rebuilds(&steps), [0, 1, 2]);
+}
+
+#[test]
+fn another_ghost_at_the_awaited_zoom_rebuilds_the_zoom_chooser() {
+    let steps = [Own(1, 150), Described(7, 100, 1), Described(8, 150, 1)];
+    assert_eq!(zoom_rebuilds(&steps), [0, 1]);
 }
 
 #[test]

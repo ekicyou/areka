@@ -56,12 +56,46 @@ fn flow(on_boot: &'static str) -> Flow {
     }));
     rig.world.insert_non_send(Rc::clone(&fake));
     let seat = first_seat(&rig.world).expect("A の席");
+    rig.world.insert_non_send(SeatTook(Vec::new()));
+    // 足場は `Input` だけを回すので、`Update` の 2 つの系をその後ろに続ける。
+    rig.world.resource_mut::<Schedules>().add_systems(
+        Input,
+        (seat_takes_notices, answer_written)
+            .chain()
+            .after(collect_written),
+    );
     Flow {
         rig,
         seat,
         fake,
         mcp,
     }
+}
+
+/// 席へ届いた表示倍率の知らせの控え。
+struct SeatTook(Vec<ScalingChange>);
+
+/// 席へ届いた表示倍率の知らせを、席の値へ畳む。
+///
+/// 足場には描く層が無く、知らせを畳むフレームの相が回らないので、同じ畳み方でここが代わる。
+fn seat_takes_notices(world: &mut World) {
+    let changes: Vec<ScalingChange> = world
+        .first_seat_map::<RuntimeWiring>()
+        .map(|wiring| wiring.scaling_notices().collect())
+        .unwrap_or_default();
+    if changes.is_empty() {
+        return;
+    }
+    let seat = first_seat(world).expect("A の席");
+    let mut scaling = seat_display_scaling(world, seat);
+    for change in &changes {
+        match *change {
+            ScalingChange::Shell(zoom) => scaling.shell = zoom,
+            ScalingChange::BalloonSync(on) => scaling.balloon_sync = on,
+        }
+    }
+    put_seat_state(world, seat, scaling);
+    world.non_send_mut::<SeatTook>().0.extend(changes);
 }
 
 impl Flow {
@@ -114,7 +148,7 @@ impl Flow {
         }))
     }
 
-    /// Input の段（MCP の汲み出しと書けたの取り出し）を答えが届くまで回す。
+    /// Input の段（MCP の汲み出しと書きの答え）を答えが届くまで回す。
     fn answer(&mut self, pending: &Pending) -> Option<ToolOutcome> {
         let mut got = None;
         self.rig.pump_input_until(|_| {
@@ -147,26 +181,9 @@ impl Flow {
             .pump_input_until(|_| last_zoom(&fake.borrow().refreshed) == Some(want))
     }
 
-    /// 席へ届いた表示倍率の知らせを、席の値へ畳む。
-    ///
-    /// 足場には描く層が無く、知らせを畳むフレームの相が回らないので、同じ畳み方でここが代わる。
-    fn seat_takes_notices(&mut self) -> Vec<ScalingChange> {
-        let changes: Vec<ScalingChange> = self
-            .rig
-            .world
-            .first_seat_map::<RuntimeWiring>()
-            .expect("席の結線がある")
-            .scaling_notices()
-            .collect();
-        let mut scaling = seat_display_scaling(&self.rig.world, self.seat);
-        for change in &changes {
-            match *change {
-                ScalingChange::Shell(zoom) => scaling.shell = zoom,
-                ScalingChange::BalloonSync(on) => scaling.balloon_sync = on,
-            }
-        }
-        put_seat_state(&mut self.rig.world, self.seat, scaling);
-        changes
+    /// 前に呼んでから席へ届いた表示倍率の知らせ。
+    fn seat_took(&mut self) -> Vec<ScalingChange> {
+        std::mem::take(&mut self.rig.world.non_send_mut::<SeatTook>().0)
     }
 
     fn seat_zoom(&self) -> u16 {
@@ -225,10 +242,10 @@ fn the_menu_opens_the_window_and_each_bar_change_comes_back_with_its_serial() {
     let mut rounds = Vec::new();
     for (percent, serial) in [(150, 1), (125, 2)] {
         f.bar(percent, serial);
-        let sent_back = f.window_shows((100, EditSerial(serial)));
+        let sent_back = f.window_shows((percent, EditSerial(serial)));
         rounds.push((sent_back, f.remembered_zoom(), f.mcp_zoom()));
     }
-    let seat = f.seat_takes_notices();
+    let seat = f.seat_took();
     let down = f.rig.shutdown();
 
     assert_eq!(
@@ -259,8 +276,8 @@ fn an_mcp_zoom_write_brings_the_open_window_to_the_same_value() {
 
     let pending = f.ask_set_zoom(175);
     let answered = f.answer(&pending);
-    let seat = f.seat_takes_notices();
     let aligned = f.window_shows((175, EditSerial(0)));
+    let seat = f.seat_took();
     let down = f.rig.shutdown();
 
     assert_eq!(
@@ -278,14 +295,13 @@ fn the_last_of_a_window_and_an_mcp_write_in_a_row_is_remembered_on_the_seat_and_
     f.bar(150, 1);
     let pending = f.ask_set_zoom(175);
     let answered = f.answer(&pending);
-    let acked = f.window_shows((100, EditSerial(1)));
+    let shown = f.window_shows((175, EditSerial(1)));
     let mcp_last = (
         answered,
-        acked,
+        shown,
         f.remembered_zoom(),
-        f.seat_takes_notices(),
+        f.seat_took(),
         f.seat_zoom(),
-        f.window_shows((175, EditSerial(1))),
         f.mcp_zoom(),
     );
 
@@ -293,14 +309,13 @@ fn the_last_of_a_window_and_an_mcp_write_in_a_row_is_remembered_on_the_seat_and_
     f.rig.world.run_schedule(wintf::ecs::Input);
     f.bar(200, 2);
     let answered = f.answer(&pending);
-    let acked = f.window_shows((175, EditSerial(2)));
+    let shown = f.window_shows((200, EditSerial(2)));
     let window_last = (
         answered,
-        acked,
+        shown,
         f.remembered_zoom(),
-        f.seat_takes_notices(),
+        f.seat_took(),
         f.seat_zoom(),
-        f.window_shows((200, EditSerial(2))),
         f.mcp_zoom(),
     );
     let down = f.rig.shutdown();
@@ -314,7 +329,6 @@ fn the_last_of_a_window_and_an_mcp_write_in_a_row_is_remembered_on_the_seat_and_
                 Some("175".to_owned()),
                 vec![shell(150), shell(175)],
                 175,
-                true,
                 value("175"),
             ),
             (
@@ -323,12 +337,11 @@ fn the_last_of_a_window_and_an_mcp_write_in_a_row_is_remembered_on_the_seat_and_
                 Some("200".to_owned()),
                 vec![shell(125), shell(200)],
                 200,
-                true,
                 value("200"),
             ),
             true
         ),
-        "（MCP が後: 答え・受けた番号・覚えた値・席への知らせ・席の値・窓の値・MCP の読み／窓が後: 同じ／降ろせた）"
+        "（MCP が後: 答え・受けた番号つきの窓の値・覚えた値・席への知らせ・席の値・MCP の読み／窓が後: 同じ／降ろせた）"
     );
 }
 

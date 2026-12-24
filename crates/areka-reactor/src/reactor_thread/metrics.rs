@@ -37,11 +37,9 @@ pub(super) const PART_GAP: f64 = 8.0;
 pub(super) const NUMBER_WIDTH: f64 = 140.0;
 
 /// スライダーの幅。
-#[allow(dead_code)]
 pub(super) const SLIDER_WIDTH: f64 = 128.0;
 
 /// スライダーの隣の選択欄の幅。
-#[allow(dead_code)]
 pub(super) const CHOICE_WIDTH: f64 = 88.0;
 
 /// 題名と単位の下の余白。字の下端を欄の中の字にそろえる。

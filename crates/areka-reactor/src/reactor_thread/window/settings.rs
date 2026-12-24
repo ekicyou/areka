@@ -10,10 +10,9 @@ use windows_core::Interface;
 use windows_reactor::{
     Border, ComboBox, Component, ComponentContext, FocusEventInfo, Grid, InfoBar, InfoBarSeverity,
     KeyEventInfo, LocalSender, NavigationView, NavigationViewBackButtonVisible, NavigationViewItem,
-    NavigationViewPaneDisplayMode, NumberBox, NumberBoxSpinButtonPlacementMode, Orientation,
-    PointerEventInfo, RadioButtons, RoutedCallback, ScrollViewer, Slider, StackPanel, TextBlock,
-    Thickness, ToggleSwitch, TooltipExt, VerticalAlignment, View, ViewContext, VirtualKey,
-    WindowVisuals, keyed,
+    NavigationViewPaneDisplayMode, NumberBox, NumberBoxSpinButtonPlacementMode, PointerEventInfo,
+    RoutedCallback, ScrollViewer, Slider, StackPanel, Thickness, ToggleSwitch, TooltipExt,
+    VerticalAlignment, View, ViewContext, VirtualKey, WindowVisuals, keyed,
 };
 
 use super::rows::{heading, note, parts, row, text};
@@ -25,8 +24,8 @@ use crate::api::{
 };
 use crate::bindings::{HWND, IUISettings2, UISettings};
 use crate::reactor_thread::metrics::{
-    COMBO_MIN_WIDTH, NUMBER_WIDTH, OUTER_SIDE, OUTER_TOP, PART_WIDTH, SECTION_GAP, SWITCH_MARGIN,
-    TEXT_DROP, text_width_scale,
+    CHOICE_WIDTH, COMBO_MIN_WIDTH, NUMBER_WIDTH, OUTER_SIDE, OUTER_TOP, PART_WIDTH, SECTION_GAP,
+    SLIDER_WIDTH, SWITCH_MARGIN, TEXT_DROP, text_width_scale,
 };
 use crate::reactor_thread::send_notice;
 
@@ -54,10 +53,8 @@ fn forget(own: Option<HWND>) {
     }
 }
 
-const PADDING: f64 = 12.0;
 const CLIENT_WIDTH: f64 = 720.0;
 const CLIENT_HEIGHT: f64 = 560.0;
-const CONTROL_WIDTH: f64 = 320.0;
 
 /// 通し番号つきのページの要求。番号が進んだときだけ窓はページを替える。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -112,6 +109,7 @@ pub(in crate::reactor_thread) struct SettingsWindow {
     subject_drafts: BTreeMap<SettingsPageId, (EditSerial, usize)>,
     subject_choosers: BTreeMap<SettingsPageId, Chooser<usize>>,
     drafts: BTreeMap<SettingId, (EditSerial, SettingValue)>,
+    item_choosers: BTreeMap<SettingId, Chooser<u32>>,
     described: Rc<SettingsWindowDescription>,
     /// 「テキストのサイズ」で字が伸びる倍率。幅だけに掛ける。
     scale: f64,
@@ -217,10 +215,9 @@ impl SettingsWindow {
                 let (min, max) = (*min, *max);
                 let slider_sender = context.sender();
                 let slider = Slider::new()
-                    .header(label)
                     .automation_name(label)
                     .is_enabled(item.enabled)
-                    .width(CONTROL_WIDTH)
+                    .width(SLIDER_WIDTH * self.scale)
                     .minimum(f64::from(min))
                     .maximum(f64::from(max))
                     .step_frequency(1.0)
@@ -228,19 +225,6 @@ impl SettingsWindow {
                     .on_value_changed(move |raw: f64| {
                         let value = SettingValue::Slider(slider_value(raw, min, max));
                         post(&slider_sender, changed(value), id)
-                    });
-                let preset_sender = context.sender();
-                let choices = presets.clone();
-                let radios = RadioButtons::new()
-                    .header(label)
-                    .automation_name(label)
-                    .is_enabled(item.enabled)
-                    .items_source(presets.iter().map(|&p| with_suffix(p, suffix)))
-                    .selected_index(preset_index(value, presets))
-                    .on_selection_changed(move |index: Option<usize>| {
-                        if let Some(value) = preset_value(&choices, index) {
-                            post(&preset_sender, changed(SettingValue::Slider(value)), id);
-                        }
                     });
                 let settled = context.sender();
                 let settle = move || post(&settled, Message::Settled(id), id);
@@ -250,8 +234,9 @@ impl SettingsWindow {
                     settle.clone(),
                     settle.clone(),
                 );
+                // The field stays outside: opening its list moves the focus and would report an end.
                 // Slider has no drag-completed event upstream; its wrapper hears the end instead.
-                Border::new()
+                let slider = Border::new()
                     .on_pointer_released(move |_: PointerEventInfo| released())
                     .on_pointer_capture_lost(lost)
                     .on_pointer_canceled(canceled)
@@ -260,11 +245,31 @@ impl SettingsWindow {
                         false
                     }))
                     .on_lost_focus(move |_: FocusEventInfo| focus())
-                    .content(StackPanel::new().spacing(PADDING / 2.0).children(vec![
-                        beside(slider.into(), &with_suffix(value, suffix)),
-                        radios.into(),
-                    ]))
-                    .into()
+                    .content(slider);
+                let (choices, index) = slider_choices(value, presets);
+                let field_sender = context.sender();
+                let field = ComboBox::new()
+                    .automation_name(format!("{label}の候補"))
+                    .is_enabled(item.enabled)
+                    .width(CHOICE_WIDTH * self.scale)
+                    .items_source(choices.iter().map(|&choice| with_suffix(choice, suffix)))
+                    .selected_index(index)
+                    .on_selection_changed(move |index: Option<usize>| {
+                        if let Some(value) = preset_value(&choices, index) {
+                            post(&field_sender, changed(SettingValue::Slider(value)), id);
+                            post(&field_sender, Message::Settled(id), id);
+                        }
+                    });
+                let rebuilds = self.item_choosers.get(&id).map_or(0, |c| c.rebuilds);
+                let field = Grid::new()
+                    .vertical_alignment(VerticalAlignment::Center)
+                    .keyed_children([keyed(rebuilds, field)]);
+                row(
+                    label,
+                    TEXT_DROP,
+                    parts(vec![slider.into(), field.into()]),
+                    self.scale,
+                )
             }
             SettingControl::Integer { value, unit } => {
                 let value = match shown {
@@ -302,20 +307,6 @@ impl SettingsWindow {
         rows.extend(item.notes.iter().map(|text| note(text)));
         StackPanel::new().children(rows).into()
     }
-}
-
-fn beside(control: View, text: &str) -> View {
-    StackPanel::new()
-        .orientation(Orientation::Horizontal)
-        .spacing(PADDING)
-        .children(vec![
-            control,
-            TextBlock::new()
-                .text(text)
-                .vertical_alignment(VerticalAlignment::Bottom)
-                .into(),
-        ])
-        .into()
 }
 
 fn post(sender: &LocalSender<Message>, message: Message, item: SettingId) {
@@ -368,6 +359,7 @@ impl Component for SettingsWindow {
             subject_drafts: BTreeMap::new(),
             subject_choosers: BTreeMap::new(),
             drafts: BTreeMap::new(),
+            item_choosers: BTreeMap::new(),
             described: input.window.clone(),
             scale: read_text_scale(),
             created,
@@ -386,7 +378,12 @@ impl Component for SettingsWindow {
             &self.described,
             &input.window,
         );
-        settle_drafts(&mut self.drafts, &self.described, &input.window);
+        settle_items(
+            &mut self.drafts,
+            &mut self.item_choosers,
+            &self.described,
+            &input.window,
+        );
         self.described = input.window.clone();
     }
 
@@ -442,6 +439,9 @@ impl Component for SettingsWindow {
                 }
                 let serial = next_serial();
                 self.drafts.insert(item, (serial, value.clone()));
+                if let SettingValue::Slider(value) = value {
+                    self.item_choosers.entry(item).or_default().waiting = Some(value);
+                }
                 send_notice(Notice::Settings(SettingsNotice::Changed {
                     item,
                     value,
@@ -652,14 +652,42 @@ fn settle_drafts<T>(
         drafts.clear();
         return;
     }
-    let acked: BTreeMap<SettingId, EditSerial> = new
-        .pages
-        .iter()
-        .flat_map(|page| &page.sections)
-        .flat_map(|section| &section.items)
-        .map(|item| (item.id, item.acked))
-        .collect();
+    let acked: BTreeMap<SettingId, EditSerial> =
+        items(new).map(|item| (item.id, item.acked)).collect();
     drafts.retain(|id, (serial, _)| acked.get(id).is_some_and(|acked| *serial > *acked));
+}
+
+fn settle_items(
+    drafts: &mut BTreeMap<SettingId, (EditSerial, SettingValue)>,
+    choosers: &mut BTreeMap<SettingId, Chooser<u32>>,
+    old: &SettingsWindowDescription,
+    new: &SettingsWindowDescription,
+) {
+    let before = drafts.clone();
+    settle_drafts(drafts, old, new);
+    if subject_keys(old) != subject_keys(new) {
+        // The awaited value belongs to the ghost shown before; the next one may have the same zoom.
+        for chooser in choosers.values_mut() {
+            chooser.waiting = None;
+        }
+    }
+    for item in items(new) {
+        let Some(old) = find_item(old, item.id) else {
+            continue;
+        };
+        let draft = drafts.get(&item.id);
+        let (SettingValue::Slider(was), SettingValue::Slider(now)) = (
+            item_shown(old, before.get(&item.id)),
+            item_shown(item, draft),
+        ) else {
+            continue;
+        };
+        choosers.entry(item.id).or_default().described(
+            draft.is_some(),
+            (was, old.acked),
+            (now, item.acked),
+        );
+    }
 }
 
 fn subject_keys(window: &SettingsWindowDescription) -> BTreeMap<SettingsPageId, u64> {
@@ -684,25 +712,34 @@ fn integer_entry(value: Option<f64>) -> IntegerEntry {
     }
 }
 
-fn preset_index(value: u32, presets: &[u32]) -> Option<usize> {
-    presets.iter().position(|&p| p == value)
+/// 選択欄に出す値の並びと、今の値の位置。`presets` は小さい順。
+fn slider_choices(value: u32, presets: &[u32]) -> (Vec<u32>, usize) {
+    let mut choices = presets.to_vec();
+    let index = choices.binary_search(&value).unwrap_or_else(|at| {
+        choices.insert(at, value);
+        at
+    });
+    (choices, index)
 }
 
-fn preset_value(presets: &[u32], index: Option<usize>) -> Option<u32> {
-    presets.get(index?).copied()
+fn preset_value(choices: &[u32], index: Option<usize>) -> Option<u32> {
+    choices.get(index?).copied()
 }
 
 fn with_suffix(value: u32, suffix: &str) -> String {
     format!("{value}{suffix}")
 }
 
-fn find_item(window: &SettingsWindowDescription, id: SettingId) -> Option<&SettingsItem> {
+fn items(window: &SettingsWindowDescription) -> impl Iterator<Item = &SettingsItem> {
     window
         .pages
         .iter()
         .flat_map(|page| &page.sections)
         .flat_map(|section| &section.items)
-        .find(|item| item.id == id)
+}
+
+fn find_item(window: &SettingsWindowDescription, id: SettingId) -> Option<&SettingsItem> {
+    items(window).find(|item| item.id == id)
 }
 
 fn declared_value(control: &SettingControl) -> SettingValue {
