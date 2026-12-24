@@ -93,7 +93,7 @@ areka（x64）が最小 SSP 互換ベースウェアとして、適合対象ゴ�
 > **版の段が最上位の物差し（2026-10-15 開発者・2026-12-07 と 2026-12-09 に改めた）**: 今の版（まだ公開していない最も若い版）の先頭を先に全部取る。空いた席には、今の版の着地（ウェーブ数）とリリースを遅らせない spec を**割り込み**として入れてよい（2026-12-07 開発者「0.2.0のゴールを妨げない範囲で、0.3.0、0.4.0以降から順番に、並行可能スペックを降ろしていってよい。仕事をさせたい」＝10-16 の「後の版の spec はウェーブに入れない」を解いた）。取る順は、次の版 → その次の版 → … → 版に縛らない列 → 「いつか」（どの版の中も上の並び順の決まり・同じ並びなら触る範囲の小さいものを先に）。**1 ウェーブはなるべく 6 本**にする＝条件を満たす候補があるかぎり席を空けない（2026-12-09 開発者「割り込みは次の版「以降全て」です。例えば影響範囲が限定的でウェーブのピースにハマるスペックがあるなら、全版から候補としてよい。大事なのはリリースまでのウェーブ数に影響させずに、１ウエーブをなるべく６本にすること」）。割り込みの条件＝先頭で、今の版の残りの spec（このウェーブと後のウェーブの全部）と触るファイルが重ならず、今の版が作り直す物（例: 移行で入れ替えるクレート）を新しく使わず（新しいファイルでも）、今の版が使う 1 本だけの席を取らず、静かな机も、前後の全体テストの比べも、長い負荷の走りも要らないもの。割り込み同士も重なり 0。据え置き・保留・取り下げ予定は入れない（「windows-reactor」の列は下の reactor の席と割り込みで取る）。後の版の割り込みは版の段の行を動かさない（早く着地して、その版の残りが減る）。並走の約束のために設計を遠回りの形へ曲げる割り込みは取らない。判定の正本は `/kiro-next` のスキルの「Version gate」。迷ったら席は空けておく。
 > **メモリリークの調べは `/release` の直前のウェーブ（2026-12-12 開発者）**: メモリの増え・溜まりの原因を突き止めて直し、メモリだけの観測の走りで確かめる spec は、在るなら原則として今の版の `/release` の直前のウェーブに 1 本だけ組む。ほかのウェーブには、今の版の先頭としても割り込みとしても入れない。今の版の spec がその中身を持つときも同じ＝最後のウェーブへ回し、ファイルを分け合うだけの相手を先に通す。例外＝致命的な漏れはすぐ取る・働きの上で待つ spec があればその前に置く・今の版の着地のウェーブ数が増えるなら動かさない。どの列から取ってもよい（「windows-reactor」の列・据え置き・保留・取り下げ予定は除く）。今の版の外から取るときの条件は割り込みと同じ。メモリだけの観測の走りは机も伝言も帯も要らないので、「測ることが本体」とは扱わない。在るものが無ければ席は割り込みへ回す（起票は諮らない）。
 > **windows-reactor の席（2026-12-09 開発者「reacotr関係は常に割り込みで入れていき、無理に班に含めないのも良いかなあと思ってる。なんていうか、ウェーブの１本はしばらくreactor関係がよいかなあと。勿論並走できるようになってきたらガンガン入れていいけどね」）**: 開発者が解くまで、各ウェーブの 1 席を「windows-reactor」の列の spec に充てる。今の版の先頭（直前のウェーブではメモリリークの調べも）の後、ほかの割り込みの前に取り、6 本に数える。条件は割り込みと同じ（今の版の残りと触るファイルが重ならない・1 本だけの席を守る）。並べられるなら、この列からもっと入れてよい。reactor への依存を足すことは、割り込みから外す理由にしない（既定の道）。**2 つの席と今の版**: 今の版の先頭だけで席が埋まるときは、並び順のいちばん下の先頭を次のウェーブへ回してよい＝ただし今の版の着地のウェーブ数が増えないときだけ（増えるなら今の版が席を持つ）。
-> **構造の整理を先に流す（v0.4.0 の公開の直後の決まり）**: クレートの構成の整理 5 本（`crate-tangle-survey` → `crate-tangle-owners` → `crate-tangle-interface` → `crate-tangle-tests-home` → `crate-tangle-src-folders`）を、今の版の spec と同じ順位の本線として先頭に置く。5 本は 1 ウェーブに 1 本ずつ。`crate-tangle-owners` からの 4 本が走る間は、背骨のクレート（areka・session・input・runtime・placement・kanade・ghost・sakura・seriko・emo-*）を触る spec を並べない。設計が今の行や道を名指している整理（`audit-app-leftovers`・`doc-compat-architecture-rename`）は `crate-tangle-owners` の前に、数え直してから直す整理（`clippy-199-lints`・`areka-test-wait-wording`）は `crate-tangle-src-folders` の後に置く。
+> **構造の整理を先に流す（v0.4.0 の公開の直後の決まり）**: クレートの構成の整理 5 本（`crate-tangle-survey` → `crate-tangle-owners` → `crate-tangle-interface` → `crate-tangle-tests-home` → `crate-tangle-src-folders`）を、今の版の spec と同じ順位の本線として先頭に置く。5 本は 1 ウェーブに 1 本ずつ。`crate-tangle-owners` からの 4 本が走る間は、ほかの spec を並べない（1 本でウェーブ 1 つ）。触るファイルが約 500 に及び、背骨のクレートのほぼ全部に当たるため。設計が今の行や道を名指している整理（`audit-app-leftovers`・`doc-compat-architecture-rename`）は `crate-tangle-owners` の前に、数え直してから直す整理（`clippy-199-lints`・`areka-test-wait-wording`）は `crate-tangle-src-folders` の後に置く。
 > **1 ウェーブに 1 本だけの席**: ⑴ 依存を足す・外す spec と版上げ（`Cargo.lock`・`THIRD-PARTY-NOTICES.md`・`tech.md`）。⑵ emo-text に新しいソースファイルを足す spec（`lib.rs` の一覧の数の行）。どちらも実装のときの決まりで、文書だけのウェーブには掛からない。
 > **説明を書く場所**: 決まりは `.kiro/steering/structure.md` の「利用者向けの説明」の項。
 > **文書だけのウェーブ（2026-12-23 開発者「可能な限り多く、タスク分解まで進めてマージしておきたい」「実装は後回し」「数の制限は無しでよい」）**: 仕様1〜仕様6 は、クラウドのセッション（Linux）で要件・設計・タスク分解までを進め、文書だけを `main` へ入れる。実装は、後で Windows の PC で、直列の列と版の段の順に行う。このウェーブには、1 ウェーブ 6 本の上限・版の段の順・触るソースファイルの重なり 0 を当てはめない。待つのは「先に決まっていないと設計が書けない物」だけにする。
@@ -141,7 +141,7 @@ Opus
 
 ### その先のウェーブ（2026-12-25 の見込み）
 
-見込みなので、次の棚卸で確かめ直す。v0.4.1 は、C48 → C49 → C50 の 3 ウェーブで spec が 0 本になり、C51 で公開する。整理の残り 3 本（C52〜C54）は公開の後に続ける。仕様2〜仕様6 は文書だけのウェーブで、C49 のほかのウェーブと並べてよい。仕様2 の入る条件は全部そろっている。
+見込みなので、次の棚卸で確かめ直す。v0.4.1 は C51 で spec が 0 本になり、C52 で公開する。整理の残り 3 本（C53〜C55）は公開の後に続ける。仕様2〜仕様6 は文書だけのウェーブで、C49 のほかのウェーブと並べてよい。仕様2 の入る条件は全部そろっている。
 
 仕様3 からは「入る条件」の設計が `main` に入った spec から 1 本ずつ始めてよい（ウェーブの全部がそろうのを待たない）。「の設計」と書いていない行も、相手の設計が `main` に在ればよい。「着地」と書いた行だけは、実装が `main` に入るのを待つ。
 
@@ -149,14 +149,14 @@ Opus
 |---|---|---|---|
 | C49 | `msix-app-identity` | C48 の `crate-tangle-survey`（`Cargo.lock` の席）と `audit-app-leftovers`（`ghost_switch.rs`・`ghost_switch_boot.rs`）の着地。最初に開発機の測り（タスク 1.3）を済ませる | 済み（Opus） |
 | C49 | `doc-compat-architecture-rename` | C48 の着地（`surface-overflow-draw` と emo-text ほか・`doc/README.md`）。文書だけのウェーブが走っていないこと。残りの席は次の棚卸で割り込みから組む | Opus |
-| C50 | `crate-tangle-owners` | `crate-tangle-survey` の着地と、C49 までの背骨を触る spec の全部の着地 | 済み（Opus） |
-| C50 | `msix-notification-listener`・`msix-store-release` | `msix-app-identity`・`msix-package-build` の着地。**`crate-tangle-owners` は「この spec だけのウェーブ」と決めてあるので、並べるには開発者の了承が要る**（了承が無ければ C51 で取り、公開は C52）。`msix-notification-listener` は dola と areka-talk の型を持ち主から直接引き、`Cargo.toml` に行を足さない。`msix-store-release` の仕上げの文は、相手の設計が `main` に入ってから書く | Opus |
-| C50 | `reactor-window-reopen-growth` | `reactor-compact-text` の着地（`window/text.rs`）。`/release` の直前のメモリリークの調べの席。`crate-tangle-owners` と並べる了承は上と同じ | Opus |
-| C51 | `/release 0.4.1` | v0.4.1 の spec が 0 本 | — |
-| C52 | `crate-tangle-interface` | `crate-tangle-owners` の着地。要件は C50 の間に文書だけ先に書いてよい。設計は着地の後 | Opus |
-| C53 | `crate-tangle-tests-home` | `crate-tangle-interface` の着地 | Opus |
-| C54 | `crate-tangle-src-folders` | `crate-tangle-tests-home` の着地 | 済み（Opus） |
-| C55 から | `clippy-199-lints`・`areka-test-wait-wording`・`tasktray-ghost-icon`・`keyframe-definition` ほか | `crate-tangle-src-folders` の着地（どれも背骨か `Cargo.lock` を触る） | Opus |
+| C50（この 1 本だけ） | `crate-tangle-owners` | `crate-tangle-survey` の着地と、C49 までの背骨を触る spec の全部の着地。約 500 ファイルを触るので、ほかの spec を並べない | 済み（Opus） |
+| C51 | `msix-notification-listener`・`msix-store-release` | `msix-app-identity`・`msix-package-build`・`crate-tangle-owners` の着地（`msix-notification-listener` は本体と kanade を触る）。`msix-store-release` の仕上げの文は、相手の設計が `main` に入ってから書く。残りの席は次の棚卸で割り込みから組む | Opus |
+| C51 | `reactor-window-reopen-growth` | `reactor-compact-text` の着地（`window/text.rs`）。`/release` の直前のメモリリークの調べの席 | Opus |
+| C52 | `/release 0.4.1` | v0.4.1 の spec が 0 本 | — |
+| C53（この 1 本だけ） | `crate-tangle-interface` | `crate-tangle-owners` の着地。要件は C50 の間に文書だけ先に書いてよい。設計は着地の後 | Opus |
+| C54（この 1 本だけ） | `crate-tangle-tests-home` | `crate-tangle-interface` の着地 | Opus |
+| C55（この 1 本だけ） | `crate-tangle-src-folders` | `crate-tangle-tests-home` の着地 | 済み（Opus） |
+| C56 から | `clippy-199-lints`・`areka-test-wait-wording`・`tasktray-ghost-icon`・`keyframe-definition` ほか | `crate-tangle-src-folders` の着地（どれも背骨か `Cargo.lock` を触る） | Opus |
 | 仕様2 | `text-ruby` | `text-typesetting` | Opus |
 | 仕様2 | `text-align-shadow-canon` | `text-typesetting`（必須ではないが、後の方が書き直しが少ない） | Opus |
 | 仕様2 | `anchor-style-canon` | `choice-marker-styling` | Opus |
@@ -218,11 +218,14 @@ Opus
 ```
 
 ```
-Wave C50（見込み）4本（整理 1本＋v0.4.1 2本＋割り込み 1本）
+Wave C50（見込み）1本（整理 1本・この spec だけ）
 【構造の整理】
 Opus
 /kiro-validate-design crate-tangle-owners
+```
 
+```
+Wave C51（見込み）3本（v0.4.1 2本＋割り込み 1本）
 【本来の次の版 v0.4.1】
 Opus
 /kiro-start msix-notification-listener
@@ -231,12 +234,6 @@ Opus
 【メモリリークの調べ（版に縛らない）】
 Opus
 /kiro-start reactor-window-reopen-growth
-```
-
-```
-Wave C51（見込み）リリース（v0.4.1 の spec は 0 本）
-【本来の次の版 v0.4.1】
-/release 0.4.1
 ```
 
 ```
@@ -605,10 +602,10 @@ Opus
 | `areka-usage-stats`（**10-28 起票**・`/kiro-discovery`・U4「areka の利用統計連携」・議題 9） | その他・区分 A | 同意したとき（既定は無効）だけ、「使った」素材の ID を 1 日 1 回まとめて外の発信器（U2 の CLI）へ渡す。同意の正は発信器の設定・最初の同意は既定のゴーストの台詞と選択肢で尋ねる候補（メッセージボックスを使わない）・設定画面では `doc/settings-map.md` の「通信とプライバシー › 利用統計」（P25・段 2・areka 全体）に置き、画面の項目もこの spec が足す・発信器が無い・失敗でも黙って飛ばす・ローカルパスや個人の名前を出さない・「匿名」と書かない。演劇の信号は演劇のパッケージの後 | M（10〜14） | 利用統計の段（ノベルゲーム基盤と並走してよい） | `ghost-material-metadata`・外の U2（発信器） | − |
 | `doc-compat-architecture-rename`（**11-05 起票**・`doc-tree-tidy` のタスク 5.1・`/kiro-discovery`・同 spec の要件 6.5） | その他・区分 C | `doc/COMPAT_ARCHITECTURE.md` を名前の決まりに合う名前（推す名前は `doc/compat-architecture.md`）へ `git mv` し、`doc/README.md` の例外の表の行を消し、直下の表と動かした名前の対応の表を直し、名指し（クレートのコメント 18 ファイル・steering・スキル・`doc/` の中の文書・ukadoc-coverage の台帳・未完了の spec の文書）を直す。**名指すファイルを受け持つ見直しの spec と本体のクレート分けの 6 本とは同じウェーブに置かない** | S（3〜5） | 版に縛らない。`doc/COMPAT_ARCHITECTURE.md` を名指すファイルを受け持つ見直しの spec（10-28 の数えで 9 本・着手のときに grep で数え直す）と本体のクレート分けの 6 本（`placement-crate-split` から）とは同じウェーブに置かない | `doc-tree-tidy` | − |
 | `crate-tangle-survey`（**12-15 起票**・`/kiro-discovery`） | その他・区分 A | クレートの構成を 1 本のコマンドで数え直す道具（依存の段と重複・型の再公開と引く道の数・上向きの関数ポインタの口・持ち主でないクレートにあるテスト・`src/` の直下のファイルの数）。前の値との差を出し、許す値の表より悪くなったら赤にする。細部は brief | 22 タスク・実装を始められる | 版に縛らない・C48。新しいクレートと `Cargo.lock` だけを触る | なし | − |
-| `crate-tangle-owners`（**12-15 起票**・`/kiro-discovery`） | その他・区分 A | 型と関数を持ち主のクレートから引く。`profile_areka_root` を areka-user-data か areka-sylphya へ移して placement → ghost の依存を消し、areka-sakura・areka-kanade・areka-ghost の再公開をやめて型を dola と areka-talk から直接引く。振る舞いは変えない。細部は brief | 16 タスク・実装を始められる | 版に縛らない。C50 で取る。背骨を触るほかの spec と並べない | `crate-tangle-survey` | − |
-| `crate-tangle-interface`（**12-15 起票**・`/kiro-discovery`） | その他・区分 A | 背骨（areka・session・input・runtime）のやり取りの型（状態・メッセージ）を新しいインターフェースのクレートへ降ろし、`SessionHooks`（12 口）・`BodySystems`（14 口）・`InputHooks`（1 口）の関数ポインタの束をなくすか、据え忘れがコンパイルで捕まる形にする。要らなくなった直接の依存も消す。振る舞いは変えない。細部は brief | L（20〜28） | 版に縛らない。C52。`crate-tangle-owners` の次に、この spec だけのウェーブで取る | `crate-tangle-owners` | − |
-| `crate-tangle-tests-home`（**12-15 起票**・`/kiro-discovery`） | その他・区分 A | 本体の中の `runtime_tests/`（約 19,300 行）・`session_tests/`（約 8,200 行）・`placement_tests/`（約 1,500 行）と runtime の中の `placement_tests/` を持ち主のクレートへ戻し、`test-support` の feature の連鎖を短くする。テストの中身と数は変えない。細部は brief | M〜L（12〜20） | 版に縛らない・C53。背骨のテストを触るほかの spec と並べない | `crate-tangle-interface` | − |
-| `crate-tangle-src-folders`（**12-15 起票**・`/kiro-discovery`） | その他・区分 A | areka-emo-text（200）・areka-runtime（205）・areka-placement（177）・areka-session（168）の `src/` の直下のファイルを接頭辞ごとのフォルダへ分ける。テストの命名の決まりと外から見える道は変えない。細部は brief | 21 タスク・実装を始められる | 版に縛らない・C54。この spec だけのウェーブで取る。`doc-compat-architecture-rename` と同じウェーブに置かない | `crate-tangle-tests-home` | − |
+| `crate-tangle-owners`（**12-15 起票**・`/kiro-discovery`） | その他・区分 A | 型と関数を持ち主のクレートから引く。`profile_areka_root` を areka-user-data か areka-sylphya へ移して placement → ghost の依存を消し、areka-sakura・areka-kanade・areka-ghost の再公開をやめて型を dola と areka-talk から直接引く。振る舞いは変えない。細部は brief | 16 タスク・実装を始められる | 版に縛らない。C50。この spec だけのウェーブで取る | `crate-tangle-survey` | − |
+| `crate-tangle-interface`（**12-15 起票**・`/kiro-discovery`） | その他・区分 A | 背骨（areka・session・input・runtime）のやり取りの型（状態・メッセージ）を新しいインターフェースのクレートへ降ろし、`SessionHooks`（12 口）・`BodySystems`（14 口）・`InputHooks`（1 口）の関数ポインタの束をなくすか、据え忘れがコンパイルで捕まる形にする。要らなくなった直接の依存も消す。振る舞いは変えない。細部は brief | L（20〜28） | 版に縛らない。C53。`crate-tangle-owners` の次に、この spec だけのウェーブで取る | `crate-tangle-owners` | − |
+| `crate-tangle-tests-home`（**12-15 起票**・`/kiro-discovery`） | その他・区分 A | 本体の中の `runtime_tests/`（約 19,300 行）・`session_tests/`（約 8,200 行）・`placement_tests/`（約 1,500 行）と runtime の中の `placement_tests/` を持ち主のクレートへ戻し、`test-support` の feature の連鎖を短くする。テストの中身と数は変えない。細部は brief | M〜L（12〜20） | 版に縛らない・C54。背骨のテストを触るほかの spec と並べない | `crate-tangle-interface` | − |
+| `crate-tangle-src-folders`（**12-15 起票**・`/kiro-discovery`） | その他・区分 A | areka-emo-text（200）・areka-runtime（205）・areka-placement（177）・areka-session（168）の `src/` の直下のファイルを接頭辞ごとのフォルダへ分ける。テストの命名の決まりと外から見える道は変えない。細部は brief | 21 タスク・実装を始められる | 版に縛らない・C55。この spec だけのウェーブで取る。`doc-compat-architecture-rename` と同じウェーブに置かない | `crate-tangle-tests-home` | − |
 | `nicxlive-rs`（**12-15 起票**・`/kiro-discovery`） | その他・区分 D | nicxlive（nijilive の C++ 移植・BSD-2）を Rust から使う独立したクレート `nicxlive-sys`（cmake でのビルド・純粋な C の shim・bindgen）と `nicxlive`（安全な API）を作り、crates.io に出す。x64・ARM64・i686 のクロスコンパイルの試しを CI に入れて門にする。テスト用のモデルで読み込みと命令の数を照合する。細部は brief | 45 タスク・実装を始められる | 版に縛らない。新しいクレートと公開の段だけを触るので、割り込みでいつでも取れる | なし | ○（C++ をつなぐ境目と crates.io に出す型の、先例の無い約束） |
 | `puppet-d3d11-draw`（**12-15 起票**・`/kiro-discovery`） | その他・区分 D | パペットを D3D11 でテクスチャへ描き、今の D2D の描画の木の 1 節として合成する。固定機能で写せるブレンド 4 種・ステンシルのマスク・DynamicComposite・DynamicComposite の中のマスクの行列の補正（上流への issue は下書きまで）。Midori の 3 状態で確かめる。細部は brief | L（20〜28） | 版に縛らない。wintf の描画の木を触るので、`crate-tangle-*` と同じウェーブに置かない | `nicxlive-rs` | − |
 | `puppet-blend-full`（**12-15 起票**・`/kiro-discovery`） | その他・区分 D | ブレンドの残り 15 種・多段のブレンド・emission と bump・Mask の種類と dodge のマスクを描く。自作のテスト用のパペットで種類ごとに確かめる。細部は brief | M（10〜16） | 版に縛らない。`puppet-shell` と並べて走れる | `puppet-d3d11-draw` | − |
@@ -706,11 +703,11 @@ Opus
 1. **先に流す物**: クレートの構成の整理 5 本を本線の先頭に置く（決まりは「ウェーブ編成」の「構造の整理を先に流す」）。5 本の順は働きの依存で、縮められない（`crate-tangle-owners` は `crate-tangle-survey` の道具で前後を測り、`crate-tangle-src-folders` は前の 3 本が着地していないと始めない）。
 2. **測り直した範囲**: 19 本＝整理の 9 本・v0.4.1 の 5 本・windows-reactor の席の候補 3 本・v0.4.5 の 2 本。19 本とも brief に再測定の節を書いた。
 3. **分割・まとめ・起票**: なし。
-4. **ウェーブ C48**（6 本・Opus 6）: 整理 2 本・v0.4.1 2 本・windows-reactor 1 本・v0.4.5 1 本。`surface-overflow-draw` は背骨の 4 クレートを触るので、`crate-tangle-owners` の前に入れないと C55 より後になる。
+4. **ウェーブ C48**（6 本・Opus 6）: 整理 2 本・v0.4.1 2 本・windows-reactor 1 本・v0.4.5 1 本。`surface-overflow-draw` は背骨の 4 クレートを触るので、`crate-tangle-owners` の前に入れないと C56 より後になる。
 5. **取らなかった先頭**: `msix-app-identity`（`crate-tangle-survey` と `Cargo.lock` の席・`audit-app-leftovers` と `ghost_switch.rs`。C49 で取る）・`doc-compat-architecture-rename`（`surface-overflow-draw` と `doc/COMPAT_ARCHITECTURE.md` を名指す emo-text のファイル群・`msix-package-build` と `doc/README.md`。C49 で取る）・`tasktray-ghost-icon`（`audit-app-leftovers` と `runtime_boot.rs`）・`keyframe-definition`（`Cargo.lock` の席・`surface-overflow-draw` と emo-compose の `lib.rs`）・`clippy-199-lints` と `areka-test-wait-wording`（整理の 5 本の後に数え直す）。
-6. **v0.4.1 の公開までの長さ**: あと 3 ウェーブ（C48〜C50）で、C51 が公開。整理を先にしたので 1 ウェーブ延びた（`msix-app-identity` を C48 に置けば 2 ウェーブ）。
+6. **v0.4.1 の公開までの長さ**: あと 4 ウェーブ（C48〜C51）で、C52 が公開。整理を先にしたので延びた。
 7. **Fable/Opus**: C48 に Fable は無い。要件定義が残るのは `raise-on-talk`（手前へ出す働きと設定の書き方に先例がある）と `reactor-compact-text`（並べ方は決まっている）。
-8. **開発者の決めが要る物**（C48 は待たない）: `crate-tangle-owners` の隣に、背骨の型を触らない v0.4.1 の 2 本と `reactor-window-reopen-growth` を並べてよいか。推しは、並べる。
+8. **開発者の決めが要る物**: なし。`crate-tangle-owners` の隣には何も並べない（`msix-notification-listener` と本体・kanade のファイルが重なる）。
 9. **見つけた穴**: `tasktray-ghost-icon` の要件 9.1 とタスク 4.2 が直すと決めた `dist/README.txt` の文は、今は `book/src/usage.md` に在る。`surface-overflow-draw` は、着地した `EmoPresenter::drawn_extent` が余白の無い大きさを答え続けることを確かめるテストが要る。手元の Rust は 1.101.0 で、`clippy-199-lints` の数は全部古い。
 
 ## 着手手順
@@ -2540,7 +2537,7 @@ pasta（SHIORI のエンジン・`C:\home\maz\git\pasta`）の取り決めの正
 - **やり取りはインターフェースのクレートの型で**: 背骨のクレート同士は、関数ポインタの束でなく、下の段に置いた状態とメッセージの型で World を通してやり取りする。振る舞いは今のクレートに残し、降ろすのは語彙だけ。3 つのクレートを 1 つに戻す案と、状態を runtime に持たせる案は採らない。
 - **型は持ち主から引く**: 再公開の入口を残さず、型は dola と areka-talk から直接引く。
 - **測ってからほどく**: 先に構成を数える道具を作り、整理の spec は着地の前後でその数を比べる。ほどいた所は門の表で止め、絡まり直しを赤にする。
-- **順**: `crate-tangle-survey` → `crate-tangle-owners` → `crate-tangle-interface` → `crate-tangle-tests-home` → `crate-tangle-src-folders`。C48・C50・C52・C53・C54 で取る。後の 4 本は、背骨を触るほかの spec と並べない。
+- **順**: `crate-tangle-survey` → `crate-tangle-owners` → `crate-tangle-interface` → `crate-tangle-tests-home` → `crate-tangle-src-folders`。C48・C50・C53・C54・C55 で取る。後の 4 本は 1 本だけのウェーブで取る。
 - **起票しないもの**: クレートごとに生成している Windows の束縛（bindgen へ移したときに選んだ形）・steering の文書の大きさ。
 
 #### Specs (dependency order)
