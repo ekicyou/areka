@@ -1,6 +1,8 @@
 //! 字形の絵の使い回しの鍵・焼いて置いた絵の画素（実 GPU）・判定の検査。
 
 use std::mem::ManuallyDrop;
+use std::ops::Range;
+use std::sync::Arc;
 
 use windows_core::{BOOL, HSTRING, Interface};
 use windows_numerics::{Matrix3x2, Vector2};
@@ -13,22 +15,28 @@ use super::super::super::ViewboxExecutor;
 use super::super::super::pictures::{
     Fault, GlyphClass, GlyphKey, GlyphKind, LayerPictures, SharedPictures,
 };
-use super::super::super::record::target_props;
+use super::super::super::record::{REUSE_OFF, target_props};
 use super::super::super::test_support::{
-    Rig, colored, differs, draw_offscreen, draw_offscreen_raw, glyph_items, layout_frame,
-    live_diff_model_font, require_hardware, same_pixels, switches,
+    Rig, choice_canvas_from, colored, differs, draw_offscreen, draw_offscreen_raw, glyph_items,
+    layout_frame, live_diff_model_font, require_hardware, same_pixels, switches,
 };
 use super::super::super::underline::{
-    FAIL_ASKING, RowFaces, glyph_class, glyph_inks, paint_level, row_faces, with_part,
+    ASKED, FAIL_ASKING, RowFaces, glyph_class, glyph_inks, paint_level, row_faces, with_part,
 };
 use super::super::{ColorPath, MarkShift, Painter, draw_layout_as};
 use super::{Ink, KEYS, RUNS, Reuse, Unit, ink_rect};
 use crate::bindings::*;
+use crate::canvas::{
+    ChoiceLineContent, ChoiceRowSegment, ContentCanvas, GlyphRunContent, HighlightPaint,
+    ResidentContent,
+};
 use crate::draw::{DWriteMetrics, FontCatalog, ResolvedFont, text_format};
-use crate::layout::WrapPlan;
+use crate::layout::{VisibleWindow, WrapPlan};
+use crate::look::{StyleTable, TextLook};
 use crate::region::{ScaleContract, TextRegion};
 use crate::state::TextLayerConfig;
-use crate::viewbox::{LineGlyphFade, PxRect};
+use crate::surface::TextSurface;
+use crate::viewbox::{GlyphPose, LineGlyphFade, PosedGlyph, PxRect};
 use crate::writing::WritingMode;
 
 const EMOJI_FONT: &str = "Segoe UI Emoji";
@@ -477,62 +485,237 @@ fn a_unit_that_cannot_be_reused_has_no_key() {
     assert_eq!(b.key(&place, &base, 1..3, 64), None, "走りの外");
 }
 
+/// 行の字の見せ方（番号の範囲の字が途中）。
+#[derive(Clone, Debug)]
+enum Show {
+    Settled,
+    Fading(Range<usize>),
+    Moving(Range<usize>),
+}
+use Show::{Fading, Moving, Settled};
+
+/// 1 フレームの記録で増えた数。
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Count {
+    drawn: u64,
+    placed: u64,
+    /// 走りの色の部分を DirectWrite に聞いた回数。
+    asked: u64,
+    /// 受け手に届いた走り。
+    runs: u64,
+}
+
+/// 描き手の本番の道で 1 行を描く足場。
+struct Talk {
+    rig: Rig,
+    exec: ViewboxExecutor,
+    surface: TextSurface,
+    canvas: ContentCanvas,
+    window: VisibleWindow,
+    font: ResolvedFont,
+    styles: StyleTable,
+    writing: WritingMode,
+    contract: ScaleContract,
+    compose: ComposeMode,
+}
+
+impl Talk {
+    fn new(font: &str, text: &str, writing: WritingMode, k: f32, compose: ComposeMode) -> Talk {
+        const IMAGE: (u32, u32) = (300, 200);
+        let b = Bench::new();
+        b.layout(font, text);
+        let model = live_diff_model_font(Some(font), Some(16));
+        let font = ResolvedFont::resolve(&model);
+        let region = TextRegion::resolve(&model, IMAGE, writing);
+        let config = TextLayerConfig::default();
+        let metrics = DWriteMetrics::new(&b.factory, &font, writing, &config).expect("送り幅");
+        let items = glyph_items(text);
+        let (count, wrap) = (items.len(), WrapPlan::CharByChar);
+        let (lines, canvas, window) =
+            layout_frame(&items, count, &region, writing, 16.0, &metrics, wrap);
+        assert_eq!(lines.len(), 1, "1 行に収まる");
+        let mut rig = Rig::new();
+        let surface = rig.attach(IMAGE, k);
+        require_hardware(rig.core());
+        let mut exec = ViewboxExecutor::new(rig.core()).expect("描き手");
+        exec.set_compose_mode(compose);
+        Talk {
+            rig,
+            exec,
+            surface,
+            canvas,
+            window,
+            font,
+            styles: StyleTable::default(),
+            writing,
+            contract: ScaleContract::new(k, None),
+            compose,
+        }
+    }
+
+    fn run(&self) -> &GlyphRunContent {
+        match &self.canvas.residents[0].content {
+            ResidentContent::GlyphRun(run) => run,
+            other => panic!("字の行のはず: {other:?}"),
+        }
+    }
+
+    /// `glyph` 番の字だけの選択肢にホバーの帯を敷く。
+    fn hover(&mut self, glyph: usize) {
+        let g = &self.run().glyphs[glyph];
+        let inline_range = (g.inline_pos, g.inline_pos + g.advance);
+        self.canvas = choice_canvas_from(&self.canvas, |run| ChoiceLineContent {
+            run: run.clone(),
+            segments: vec![ChoiceRowSegment {
+                ordinal: 0,
+                inline_range,
+            }]
+            .into(),
+            hovered: Some(0),
+            highlight: Some(HighlightPaint {
+                fill: (105, 25, 25),
+                text: (255, 255, 255),
+            }),
+            band_extent: 16.0,
+            band_offset: 0.0,
+        });
+    }
+
+    /// 番号の範囲 `glyphs` の字に飾りを付ける。
+    fn dress(&mut self, glyphs: Range<usize>, edit: fn(&mut TextLook)) {
+        let default = &self.font.looks.default;
+        let mut look = default.clone();
+        edit(&mut look);
+        let id = self.styles.intern(&look, default);
+        let ResidentContent::GlyphRun(run) = &mut self.canvas.residents[0].content else {
+            panic!("字の行のはず");
+        };
+        for g in &mut Arc::make_mut(&mut run.glyphs)[glyphs] {
+            g.style = id;
+        }
+    }
+
+    fn render(&mut self, show: &Show) {
+        let opacity = |i: usize| 1.0 / (i + 2) as f32;
+        let (glyphs, moving) = match show.clone() {
+            Settled => (Vec::new(), Vec::new()),
+            Fading(at) => (at.map(|i| (i, opacity(i))).collect(), Vec::new()),
+            Moving(at) => {
+                let posed = at.map(|i| PosedGlyph {
+                    glyph: i as u32,
+                    opacity: opacity(i),
+                    pose: GlyphPose {
+                        offset: (3.0, 5.0),
+                        tilt: 10.0,
+                        center: (30.0, 30.0),
+                    },
+                });
+                (Vec::new(), posed.collect())
+            }
+        };
+        let fades = LineGlyphFade {
+            line: 0,
+            glyphs,
+            moving,
+        };
+        self.exec.set_line_fades(vec![fades]);
+        let world = self.rig.tree_world();
+        self.exec
+            .render_styled(
+                &self.canvas,
+                &self.window,
+                &self.font,
+                self.writing,
+                &self.contract,
+                &mut self.surface,
+                world,
+                &self.styles,
+            )
+            .expect("描く");
+    }
+
+    fn show(&mut self, show: &Show) -> Count {
+        let counts = |exec: &ViewboxExecutor| {
+            let mut counts = (0, 0);
+            exec.pictures()
+                .tally(|store| counts = (store.glyphs_drawn, store.glyphs_placed));
+            counts
+        };
+        let (before, records) = (counts(&self.exec), self.exec.stats().line_records);
+        ASKED.set(0);
+        RUNS.set(Some(Vec::new()));
+        self.render(show);
+        let runs = RUNS.take().map_or(0, |runs| runs.len() as u64);
+        let records = self.exec.stats().line_records - records;
+        assert_eq!(records, 1, "{show:?}: 行を記録する");
+        let after = counts(&self.exec);
+        Count {
+            drawn: after.0 - before.0,
+            placed: after.1 - before.1,
+            asked: ASKED.get(),
+            runs,
+        }
+    }
+
+    /// 台詞の切れ目の後に見せる。
+    fn show_again(&mut self, show: &Show) -> Count {
+        self.exec.request_clear();
+        self.show(show)
+    }
+
+    /// 使い回さない前の手順で描いた画素と一致する。
+    fn compare(&mut self, what: &str, show: &Show) {
+        let what = format!("{what} {:?} {show:?}", self.compose);
+        let (first, got) = (self.show_again(show), self.rig.read(&self.surface));
+        let (again, twice) = (self.show_again(show), self.rig.read(&self.surface));
+        REUSE_OFF.set(true);
+        let (off, want) = (self.show_again(show), self.rig.read(&self.surface));
+        REUSE_OFF.set(false);
+        assert!(want.iter().any(|v| *v != 0), "{what}: 何か描く");
+        assert!(first.placed > 0 && again.placed > 0, "{what}: 絵を置く");
+        assert_eq!((off.drawn, off.placed), (0, 0), "{what}: 切った描き");
+        let size = self.surface.size();
+        for got in [got, twice] {
+            // 読み戻しは、どちらの色空間でも 8 ビット。
+            same_pixels(&what, size, ComposeMode::U8, &want, &got);
+        }
+    }
+
+    fn end(self) {
+        let Talk { mut rig, exec, .. } = self;
+        rig.keep(exec);
+    }
+}
+
 /// 描き手の本番の 2 つの道（終わりの `fading` 字が途中の行と、落ち着いた同じ行）で受け手に届いた字形の鍵。
 fn keys_of_both_paths(
     font: &str,
     text: &str,
     writing: WritingMode,
     k: f32,
+    compose: ComposeMode,
     fading: usize,
 ) -> [Vec<GlyphKey>; 2] {
-    const IMAGE: (u32, u32) = (300, 200);
-    let b = Bench::new();
-    b.layout(font, text);
-    let model = live_diff_model_font(Some(font), Some(16));
-    let font = ResolvedFont::resolve(&model);
-    let region = TextRegion::resolve(&model, IMAGE, writing);
-    let config = TextLayerConfig::default();
-    let metrics = DWriteMetrics::new(&b.factory, &font, writing, &config).expect("送り幅");
-    let items = glyph_items(text);
-    let count = items.len();
-    let wrap = WrapPlan::CharByChar;
-    let (lines, canvas, window) =
-        layout_frame(&items, count, &region, writing, 16.0, &metrics, wrap);
-    assert_eq!(lines.len(), 1, "1 行に収まる");
-
-    let mut rig = Rig::new();
-    let mut surface = rig.attach(IMAGE, k);
-    let mut exec = ViewboxExecutor::new(rig.core()).expect("描き手");
-    exec.set_compose_mode(ComposeMode::F16);
-    let contract = ScaleContract::new(k, None);
+    let mut talk = Talk::new(font, text, writing, k, compose);
     let layer = place().layer();
-    let glyphs = (count - fading..count).map(|i| (i, 1.0 / (i + 2) as f32));
-    let fades = LineGlyphFade {
-        line: 0,
-        glyphs: glyphs.collect(),
-        moving: Vec::new(),
-    };
-    let keys = [vec![fades], Vec::new()].map(|fades| {
-        exec.set_line_fades(fades);
+    let count = talk.run().glyphs.len();
+    let keys = [Fading(count - fading..count), Settled].map(|show| {
         KEYS.set(Some((layer, Vec::new())));
-        let world = rig.tree_world();
-        exec.render(
-            &canvas,
-            &window,
-            &font,
-            writing,
-            &contract,
-            &mut surface,
-            world,
-        )
-        .expect("描く");
+        talk.render(&show);
         KEYS.take().expect("集めた鍵").1
     });
-    rig.keep(exec);
+    talk.end();
     keys
 }
 
 const SCALES: [f32; 4] = [1.0, 1.25, 1.5, 2.0];
+const COMPOSES: [ComposeMode; 2] = [ComposeMode::U8, ComposeMode::F16];
+
+fn scales_and_composes() -> impl Iterator<Item = (f32, ComposeMode)> {
+    SCALES
+        .into_iter()
+        .flat_map(|k| COMPOSES.map(|compose| (k, compose)))
+}
 
 #[test]
 fn a_horizontal_row_has_the_same_keys_while_fading_and_after() {
@@ -541,11 +724,11 @@ fn a_horizontal_row_has_the_same_keys_while_fading_and_after() {
         ("Yu Gothic UI", "12\u{1f600}34"),
         (EMOJI_FONT, "12\u{1f600}34\u{1f34e}\u{1f308}"),
     ] {
-        for k in SCALES {
+        for (k, compose) in scales_and_composes() {
             let writing = WritingMode::HorizontalTb;
-            let [during, after] = keys_of_both_paths(font, text, writing, k, 3);
-            assert_eq!(after.len(), text.chars().count(), "{font} {k}");
-            assert_eq!(during, after, "{font} {k}");
+            let [during, after] = keys_of_both_paths(font, text, writing, k, compose, 3);
+            assert_eq!(after.len(), text.chars().count(), "{font} {k} {compose:?}");
+            assert_eq!(during, after, "{font} {k} {compose:?}");
         }
     }
 }
@@ -553,22 +736,219 @@ fn a_horizontal_row_has_the_same_keys_while_fading_and_after() {
 /// 縦書きの変換は走りの原点のまわりに回すので、途中で走りの先頭になる字形は、落ち着いた後と描く所が違う。
 #[test]
 fn a_vertical_row_shares_only_the_key_of_the_first_glyph_of_a_run() {
-    for k in SCALES {
+    for (k, compose) in scales_and_composes() {
+        let what = format!("{k} {compose:?}");
         let text = "\u{1f600}\u{1f34e}\u{1f308}";
-        let [during, after] = keys_of_both_paths(EMOJI_FONT, text, WritingMode::VerticalRl, k, 3);
-        assert_eq!([during.len(), after.len()], [3, 3], "{k}");
+        let writing = WritingMode::VerticalRl;
+        let [during, after] = keys_of_both_paths(EMOJI_FONT, text, writing, k, compose, 3);
+        assert_eq!([during.len(), after.len()], [3, 3], "{what}");
         let one_run = after.iter().all(|key| key.transform == after[0].transform);
-        assert!(one_run, "{k}: 落ち着いた行は 1 本の走り");
-        assert_eq!(during[0], after[0], "{k}: 先頭");
+        assert!(one_run, "{what}: 落ち着いた行は 1 本の走り");
+        assert_eq!(during[0], after[0], "{what}: 先頭");
         for i in [1, 2] {
-            assert_ne!(during[i], after[i], "{k}: {i} つ目");
+            assert_ne!(during[i], after[i], "{what}: {i} つ目");
             let moved = GlyphKey {
                 transform: after[i].transform,
                 origin: after[i].origin,
                 ..during[i].clone()
             };
-            assert_eq!(moved, after[i], "{k}: 違うのは描く所だけ");
+            assert_eq!(moved, after[i], "{what}: 違うのは描く所だけ");
         }
+    }
+}
+
+/// 数えた（描いた色つきの字形, 置いた絵）。
+fn drawn_and_placed(count: Count) -> (u64, u64) {
+    (count.drawn, count.placed)
+}
+
+/// 横書きでは、途中と落ち着いた後のどちらで覚えた絵も、もう片方で当たる。次の台詞でも当たる。
+#[test]
+fn a_horizontal_row_shares_its_pictures_between_the_two_paths() {
+    for (font, text, emoji) in [
+        ("MS Gothic", "あ\u{1f600}\u{1f34e}漢", 1..3),
+        (EMOJI_FONT, "\u{1f600}\u{1f34e}\u{1f308}", 0..3),
+    ] {
+        let n = emoji.len() as u64;
+        for (k, compose) in scales_and_composes() {
+            let last = emoji.end - 1..emoji.end;
+            for order in [
+                [Fading(emoji.clone()), Settled],
+                [Fading(last.clone()), Settled],
+                [Moving(emoji.clone()), Settled],
+                [Settled, Fading(emoji.clone())],
+                [Settled, Moving(last)],
+            ] {
+                let mut talk = Talk::new(font, text, WritingMode::HorizontalTb, k, compose);
+                let what = format!("{font} {k} {compose:?} {order:?}");
+                let first = order
+                    .each_ref()
+                    .map(|show| drawn_and_placed(talk.show(show)));
+                assert_eq!(first, [(n, n), (0, n)], "{what}");
+                let next = order
+                    .each_ref()
+                    .map(|show| drawn_and_placed(talk.show_again(show)));
+                assert_eq!(next, [(0, n); 2], "{what}: 次の台詞");
+                talk.end();
+            }
+        }
+    }
+}
+
+/// 縦書きでは、走りの先頭の字形だけが 2 つの道で当たり、先頭でない字形は道ごとに 1 回ずつ焼く。
+#[test]
+fn a_vertical_row_shares_the_picture_of_the_first_glyph_of_a_run() {
+    // 1 本の走りで、字形どうしのインクが重ならない。
+    let text = "1\u{fe0f}\u{20e3}2\u{fe0f}\u{20e3}";
+    for (k, compose) in scales_and_composes() {
+        for order in [
+            [Fading(0..2), Settled],
+            [Settled, Fading(0..2)],
+            [Fading(1..2), Settled],
+            [Settled, Moving(1..2)],
+        ] {
+            let mut talk = Talk::new(EMOJI_FONT, text, WritingMode::VerticalRl, k, compose);
+            let what = format!("{k} {compose:?} {order:?}");
+            let first = order
+                .each_ref()
+                .map(|show| drawn_and_placed(talk.show(show)));
+            assert_eq!(first, [(2, 2), (1, 2)], "{what}");
+            let next = order
+                .each_ref()
+                .map(|show| drawn_and_placed(talk.show_again(show)));
+            assert_eq!(next, [(0, 2); 2], "{what}: 次の台詞");
+            talk.end();
+        }
+    }
+}
+
+/// 色つきの字形の無い行は、落ち着いた `U8` では受け手を通らず、ほかでも使い回しを受け取らない（走りごとの 1 回しか聞かない）。
+#[test]
+fn a_row_without_color_glyphs_is_drawn_without_reuse() {
+    for (font, text) in [("MS Gothic", "あ12漢"), (EMOJI_FONT, "123")] {
+        for (compose, show) in COMPOSES
+            .into_iter()
+            .flat_map(|c| [Settled, Fading(1..2)].map(|show| (c, show)))
+        {
+            let what = format!("{font} {compose:?} {show:?}");
+            let mut talk = Talk::new(font, text, WritingMode::HorizontalTb, 1.25, compose);
+            let first = talk.show(&show);
+            let digits = if font == EMOJI_FONT { 3 } else { 0 };
+            assert_eq!(first.asked, first.runs + digits, "{what}");
+            let next = talk.show_again(&show);
+            assert_eq!(next.asked, next.runs, "{what}: 次の台詞");
+            let direct = compose == ComposeMode::U8 && matches!(show, Settled);
+            assert_eq!(next.runs == 0, direct, "{what}: 受け手に届く走り");
+            assert_eq!(drawn_and_placed(next), (0, 0), "{what}");
+            talk.end();
+        }
+    }
+}
+
+/// 全部の絵が当たる行は、色つきの字形について DirectWrite に聞かない（聞くのは単色の走りの描きだけ）。
+#[test]
+fn a_row_of_known_pictures_asks_nothing_about_its_color_glyphs() {
+    for (font, text, plain_runs) in [
+        ("MS Gothic", "あ\u{1f600}\u{1f34e}漢", 2),
+        (EMOJI_FONT, "\u{1f600}\u{1f34e}\u{1f308}", 0),
+    ] {
+        for (compose, show) in COMPOSES
+            .into_iter()
+            .flat_map(|c| [Settled, Fading(1..2), Moving(1..2)].map(|show| (c, show)))
+        {
+            let what = format!("{font} {compose:?} {show:?}");
+            let mut talk = Talk::new(font, text, WritingMode::HorizontalTb, 1.5, compose);
+            assert!(talk.show(&show).asked > plain_runs, "{what}: 初めては聞く");
+            let next = talk.show_again(&show);
+            assert_eq!((next.drawn, next.asked), (0, plain_runs), "{what}");
+            talk.end();
+        }
+    }
+}
+
+/// `U8` の帯の上の字は、行の絵でも残りの絵でも直に描く。帯の無い字の絵と `F16` では置く。
+#[test]
+fn a_hovered_emoji_is_not_placed_on_the_band_of_the_row_or_the_rest() {
+    let text = "\u{1f600}\u{3000}\u{1f34e}";
+    for writing in [WritingMode::HorizontalTb, WritingMode::VerticalRl] {
+        for (k, compose) in scales_and_composes() {
+            for (show, banded) in [
+                (Settled, true),
+                (Fading(1..2), true),
+                (Fading(2..3), false),
+                (Moving(2..3), false),
+            ] {
+                let mut talk = Talk::new(EMOJI_FONT, text, writing, k, compose);
+                talk.hover(2);
+                let what = format!("{writing:?} {k} {compose:?} {show:?}");
+                let got = [talk.show(&show), talk.show_again(&show)].map(drawn_and_placed);
+                let want = match banded && compose == ComposeMode::U8 {
+                    true => [(3, 1), (1, 1)],
+                    false => [(2, 2), (0, 2)],
+                };
+                assert_eq!(got, want, "{what}");
+                talk.compare(&what, &show);
+                talk.end();
+            }
+        }
+    }
+}
+
+/// 飾りのある行も、使い回さない前の手順（落ち着いた `U8` は `DrawTextLayout`）と同じ画素になる。
+#[test]
+fn a_decorated_emoji_row_keeps_its_pixels() {
+    type Dress = fn(&mut Talk);
+    let dresses: [(&str, Dress); 5] = [
+        ("飾り無し", |_| {}),
+        ("下線", |t| t.dress(0..5, |look| look.underline = true)),
+        ("打ち消し線", |t| {
+            t.dress(0..2, |look| look.strike = true)
+        }),
+        ("色", |t| t.dress(1..5, |look| look.color = (180, 70, 20))),
+        ("帯", |t| t.hover(0)),
+    ];
+    for (i, writing) in [WritingMode::HorizontalTb, WritingMode::VerticalRl]
+        .into_iter()
+        .enumerate()
+    {
+        for (j, (what, dress)) in dresses.into_iter().enumerate() {
+            for compose in COMPOSES {
+                let k = SCALES[(i + j) % 4];
+                // 間の空白で、縦書きでも絵文字が前の字に重ならない。
+                let text = "あ\u{1f600}\u{3000}\u{1f34e}漢";
+                let mut talk = Talk::new("MS Gothic", text, writing, k, compose);
+                dress(&mut talk);
+                for show in [Settled, Fading(1..4), Moving(3..4)] {
+                    talk.compare(&format!("{what} {writing:?} {k}"), &show);
+                }
+                talk.end();
+            }
+        }
+    }
+}
+
+/// 使い回しを切ると、`U8` の落ち着いた行は受け手を通らず、どの道でも種類を聞かず、何も覚えない。
+#[test]
+fn a_row_with_reuse_off_is_drawn_as_a_row_without_color_glyphs() {
+    for (compose, show) in COMPOSES
+        .into_iter()
+        .flat_map(|c| [Settled, Fading(1..2)].map(|show| (c, show)))
+    {
+        let what = format!("{compose:?} {show:?}");
+        let text = "あ\u{1f600}漢";
+        let mut talk = Talk::new("MS Gothic", text, WritingMode::HorizontalTb, 1.0, compose);
+        REUSE_OFF.set(true);
+        let off = talk.show(&show);
+        REUSE_OFF.set(false);
+        let mut held = None;
+        talk.exec
+            .pictures()
+            .tally(|store| held = Some(store.glyphs_held()));
+        assert_eq!(held, Some((0, 0)), "{what}");
+        assert_eq!(off.asked, off.runs, "{what}");
+        let direct = compose == ComposeMode::U8 && matches!(show, Settled);
+        assert_eq!(off.runs == 0, direct, "{what}: 受け手に届く走り");
+        talk.end();
     }
 }
 

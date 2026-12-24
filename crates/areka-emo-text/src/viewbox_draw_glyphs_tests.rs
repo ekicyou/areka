@@ -36,6 +36,20 @@ enum By {
     D2d,
 }
 
+/// 色つきの字形を [`ColorPath::Art`] で描く [`draw_layout_as`]。
+fn draw_layout(
+    dc: &ID2D1DeviceContext,
+    factory: &IDWriteFactory2,
+    row: &ID2D1Bitmap1,
+    layout: &IDWriteTextLayout,
+    origin: Vector2,
+    brush: &ID2D1SolidColorBrush,
+    world: Matrix3x2,
+) -> Result<()> {
+    let color = ColorPath::Art;
+    draw_layout_as(dc, factory, row, layout, origin, brush, world, color, None)
+}
+
 struct Bench {
     context: D2D1DeviceContext,
     dc: ID2D1DeviceContext,

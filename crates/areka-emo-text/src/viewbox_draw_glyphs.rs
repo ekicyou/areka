@@ -11,8 +11,11 @@ use windows_numerics::{Matrix3x2, Vector2};
 use wintf::ecs::color::linear_to_srgb;
 use wintf::ecs::color_effects::degamma_image;
 
-use self::reuse::{Ink, Reuse};
+use self::reuse::Ink;
+pub(super) use self::reuse::Reuse;
 use super::pictures::GlyphClass;
+#[cfg(test)]
+use super::underline::ASKED;
 use super::underline::{BITMAP_FORMATS, COLOR_FORMATS, DESIRED_FORMATS, with_part};
 use crate::bindings::*;
 
@@ -141,37 +144,17 @@ struct Painter {
 }
 
 // SAFETY: Painter は D2D のコンテキスト・DirectWrite の工場と解析器・絵・筆・字の絵の取っ手（`Rc`）・走りの写しを持つ。
-// 作る: `draw_layout` を呼んだスレッド。使う: 同じスレッドの `IDWriteTextLayout::Draw`（呼んだスレッドの上で
-// 同期に受け手を呼ぶ）と、その後の `draw_layout` の後始末。捨てる: 同じスレッドで、`draw_layout` から戻るとき。
+// 作る: `draw_layout_as` か `draw_layout_split_at` を呼んだスレッド。
+// 使う: 同じスレッドの `IDWriteTextLayout::Draw`（呼んだスレッドの上で同期に受け手を呼ぶ）と、その後の後始末。捨てる: 同じスレッドで、呼ばれた関数から戻るとき。
 // 健全な理由: `Send` が要るのは受け手の欄 `Arc<Painter>` の型の上の制約のためで、描き手は `Draw` の 1 回の間に
 // 作ったスレッドの外へ出ず、D2D のコンテキストが別のスレッドから触られることも、`Rc` の数が別のスレッドで変わることも無い。
 unsafe impl Send for Painter {}
-// SAFETY: 共有の参照 `&Painter` を持つのは `draw_layout` を呼んだスレッドだけ（`Draw` は同期に受け手を呼ぶ）。同時の読みは起きない。
+// SAFETY: 共有の参照 `&Painter` を持つのは、それを作ったスレッドだけ（`Draw` は同期に受け手を呼ぶ）。同時の読みは起きない。
 unsafe impl Sync for Painter {}
 
-/// `row` を的にして描いている最中の `dc` で、行の字を `world` の変換の下に描く（色つきの字形は [`ColorPath::Art`]）。
-pub(super) fn draw_layout(
-    dc: &ID2D1DeviceContext,
-    factory: &IDWriteFactory2,
-    row: &ID2D1Bitmap1,
-    layout: &IDWriteTextLayout,
-    origin: Vector2,
-    brush: &ID2D1SolidColorBrush,
-    world: Matrix3x2,
-) -> Result<()> {
-    draw_layout_as(
-        dc,
-        factory,
-        row,
-        layout,
-        origin,
-        brush,
-        world,
-        ColorPath::Art,
-    )
-}
-
 /// `row` を的にして描いている最中の `dc` で、行の字を `world` の変換の下に、色つきの字形を `color` で描く。
+///
+/// `reuse` が在れば、色つきの字形だけの走りを覚えた絵で描く。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draw_layout_as(
     dc: &ID2D1DeviceContext,
@@ -182,8 +165,10 @@ pub(super) fn draw_layout_as(
     brush: &ID2D1SolidColorBrush,
     world: Matrix3x2,
     color: ColorPath,
+    reuse: Option<Reuse>,
 ) -> Result<()> {
     let painter = Painter {
+        reuse,
         art: Mutex::new(Canvas {
             color,
             ..Canvas::default()
@@ -212,11 +197,11 @@ pub(super) fn draw_layout_split(
 ) -> Result<Vec<StruckLine>> {
     let shift = MarkShift::default();
     draw_layout_split_at(
-        dc, factory, rest, layout, origin, brush, world, color, marked, &shift,
+        dc, factory, rest, layout, origin, brush, world, color, marked, &shift, None,
     )
 }
 
-/// [`draw_layout_split`] に、見分けの筆を差して動いた字を差す前の位置へ戻すずれ `shift` を当てる。
+/// [`draw_layout_split`] に、見分けの筆を差して動いた字を差す前の位置へ戻すずれ `shift` と、覚えた絵の使い回しを渡す。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draw_layout_split_at(
     dc: &ID2D1DeviceContext,
@@ -229,6 +214,7 @@ pub(super) fn draw_layout_split_at(
     color: ColorPath,
     marked: &[(&ID2D1SolidColorBrush, GlyphTarget<'_>)],
     shift: &MarkShift,
+    reuse: Option<Reuse>,
 ) -> Result<Vec<StruckLine>> {
     let marked = marked
         .iter()
@@ -241,6 +227,7 @@ pub(super) fn draw_layout_split_at(
         })
         .collect::<Result<_>>()?;
     let painter = Painter {
+        reuse,
         art: Mutex::new(Canvas {
             color,
             marked,
@@ -508,6 +495,8 @@ impl Painter {
         description: Option<*const DWRITE_GLYPH_RUN_DESCRIPTION>,
         mode: DWRITE_MEASURING_MODE,
     ) -> Result<IDWriteColorGlyphRunEnumerator1> {
+        #[cfg(test)]
+        ASKED.set(ASKED.get() + 1);
         // SAFETY: DirectWrite が `Draw` の間だけ渡す走りを、その間だけ使う。
         unsafe {
             match &self.paint {

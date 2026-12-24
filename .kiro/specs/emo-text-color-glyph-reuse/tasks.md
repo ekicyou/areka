@@ -135,7 +135,7 @@
   - _Dispatch: standard, effort high — 走りの分け方と戻り先の枝が多い_
   - _Requirements: 1.1, 1.2, 2.1, 2.5, 4.8, 5.6_
 
-- [ ] 4.4 今の道と受け手の道へ結線する
+- [x] 4.4 今の道と受け手の道へ結線する
   - `U8` の今の道は、色つきの字形の在る行だけを受け手へ移す。無い行は、`U8` も `F16` も前と同じ手順で描く
   - 受け手の道は、色つきの字形の在る行だけ使い回しを渡す
   - 走査の種類の引き方に、取っ手の種類の表を渡す。全部当たった行では、色つきの字形への問い合わせが 0 回になる
@@ -337,3 +337,9 @@
 - 4.3: 束縛に、テストだけが使う `ID2D1DeviceContext::CreateBitmapBrush` を足した。`place_run` の焼く下敷きは行の絵の寸で作る。6.3 で `to_art` と一緒に区切りの寸へ替える。
 - 4.3: 4.5 で足す見本: `F16` で、色つきの走りの後ろに空白を含む走り（😀 空白 🍎）。続きの絵が閉じた状態から始めて置けなかった走り。区切りの左か上に外れて「見えない」になる色つきの字形を含む走り。
 - 4.3: 4.4 へ: テスト用の `count_drawn` も種類の表を引くので、初めてのフレームの問い合わせの数に入る。全部当たる行では呼ばれない。
+- 8.2: 記録の仲介役は設置済み（2026-12-24）。タスク `areka-heap-trace` は Ready で、置いてあるスクリプトはこの作業木の `tools/perf/heap-trace-broker.ps1` とハッシュが同じ。採取は試していない。8.2 は開発者を待たずに始め、始める前に同じ 2 つを確かめ直す。
+- 完了のとき: この spec の版は v0.4.1（PR #773 で main のロードマップが変わった）。`/kiro-complete` の前に main を取り込み、`.kiro/steering/roadmap.md` は main の側（v0.4.1）に合わせる。
+- 4.4: 壊し方と赤（`viewbox_draw_glyph_reuse_tests.rs`）: `U8` の色つきの行を受け手へ移さない → `a_horizontal_row_shares_its_pictures_between_the_two_paths` と `a_vertical_row_shares_the_picture_of_the_first_glyph_of_a_run`、全部の行を移す・色の無い行へも使い回しを渡す → `a_row_without_color_glyphs_is_drawn_without_reuse`、種類の表を通さない → `a_row_of_known_pictures_asks_nothing_about_its_color_glyphs`、帯を渡さない・区切りのずれか拡大率を掛けない → `a_hovered_emoji_is_not_placed_on_the_band_of_the_row_or_the_rest`、入切の口を見ない → `a_row_with_reuse_off_is_drawn_as_a_row_without_color_glyphs`。
+- 4.4: 使い回しの入切は、スレッドごとの `REUSE_OFF`（テスト専用）。切ると、`U8` の落ち着いた行は `DrawTextLayout` へ戻る。6.1 からは、切ったときに控えも新しい絵を返すようにする。
+- 4.4: 4.5 で足す見本: `FAIL_ASKING` を入れた台詞の行（置いた数が 0・画素は `REUSE_OFF` と同じ）、台詞の切れ目なしにホバーを付けて外す行、2 つの区切りにまたがる色つきの行。シェル内バルーンで置いた数を数えるテストは 6.7 で足す（今は同じ描き手を使うことだけが根拠）。
+- 4.4: 8.3 で `pixel_snapshot_real_gpu` を「前」と「後」で比べる。「前」は、製品のコードを最初に変える前のコミット b9f3ea7b4 を別の作業木で組んで撮る。実 GPU の `#[ignore]` のテストは `cargo test -p areka-emo-text -- --ignored --skip pixel_snapshot` で全部走る（43 本・机は要らない）。

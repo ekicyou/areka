@@ -60,8 +60,18 @@ impl Bench {
             let (dc, row, origin) = (&painter.dc, &painter.row, Vector2::zero());
             let (brush, world) = (&painter.brush, painter.world);
             let color = ColorPath::Direct;
-            draw_layout_as(dc, &self.factory, row, &layout, origin, brush, world, color)
-                .expect("行");
+            draw_layout_as(
+                dc,
+                &self.factory,
+                row,
+                &layout,
+                origin,
+                brush,
+                world,
+                color,
+                None,
+            )
+            .expect("行");
         });
         let mut runs = RUNS.take().expect("集めた走り");
         assert_eq!(runs.len(), 1, "{text}: 1 本の走り");

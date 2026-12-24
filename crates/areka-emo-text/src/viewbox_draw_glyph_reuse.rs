@@ -20,10 +20,31 @@ use crate::bindings::*;
 use crate::viewbox::PxRect;
 
 /// 覚えた字の絵の使い回しの入力。
-pub(super) struct Reuse {
+pub(in super::super) struct Reuse {
     pub pictures: Rc<LayerPictures>,
     /// 字より先に塗った帯の、行の絵か残りの絵の物理ピクセルの矩形（外向きに丸めたもの）。
     pub under: Vec<PxRect>,
+}
+
+impl Reuse {
+    /// `bands`（変換 `world` を掛ける前の矩形）を先に塗った絵へ、`world` の下に字を描くときの入力。
+    pub(in super::super) fn new(
+        pictures: &Rc<LayerPictures>,
+        bands: &[RectF],
+        world: &Matrix3x2,
+    ) -> Reuse {
+        let band = |r: &RectF| D2D_RECT_F {
+            left: r.left,
+            top: r.top,
+            right: r.right,
+            bottom: r.bottom,
+        };
+        let under = bands.iter().map(|r| mapped(&band(r), world));
+        Reuse {
+            pictures: Rc::clone(pictures),
+            under: under.filter_map(|r| ink_rect(&r)).collect(),
+        }
+    }
 }
 
 /// 的にもう描いたインク 1 つ。矩形は、描いた画素より小さくならない。
@@ -148,6 +169,24 @@ fn ink_rect(bounds: &D2D_RECT_F) -> Option<PxRect> {
         right: bounds.right.ceil() as i32,
         bottom: bounds.bottom.ceil() as i32,
     })
+}
+
+/// 変換 `by`（拡大と 90 度ごとの回転と平行移動だけ）を掛けた矩形。
+fn mapped(rect: &D2D_RECT_F, by: &Matrix3x2) -> D2D_RECT_F {
+    let at = |x: f32, y: f32| {
+        (
+            x * by.m11 + y * by.m21 + by.m31,
+            x * by.m12 + y * by.m22 + by.m32,
+        )
+    };
+    // 向かい合う 2 つの角で足りる。
+    let (a, b) = (at(rect.left, rect.top), at(rect.right, rect.bottom));
+    D2D_RECT_F {
+        left: a.0.min(b.0),
+        top: a.1.min(b.1),
+        right: a.0.max(b.0),
+        bottom: a.1.max(b.1),
+    }
 }
 
 /// 測った範囲の [`ink_rect`]。数でない範囲は、測れなかったと見る。
@@ -549,16 +588,7 @@ impl Painter {
         if !self.inking()? {
             return Ok(());
         }
-        let t = turned;
-        let at = |x: f32, y: f32| (x * t.m11 + y * t.m21 + t.m31, x * t.m12 + y * t.m22 + t.m32);
-        // 変換は拡大と 90 度ごとの回転だけなので、向かい合う 2 つの角で足りる。
-        let (a, b) = (at(line.left, line.top), at(line.right, line.bottom));
-        self.note_measured(measured(&D2D_RECT_F {
-            left: a.0.min(b.0),
-            top: a.1.min(b.1),
-            right: a.0.max(b.0),
-            bottom: a.1.max(b.1),
-        }))
+        self.note_measured(measured(&mapped(line, turned)))
     }
 
     /// 前の手順で描いた、種類 `class` の色つきの部分を持つ走りのインクを足す。

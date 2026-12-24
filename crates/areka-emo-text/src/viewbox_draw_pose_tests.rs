@@ -372,6 +372,7 @@ impl Bench {
                 color,
                 &marked,
                 &row.draw.shift,
+                None,
             )
             .expect("字を描く");
         })

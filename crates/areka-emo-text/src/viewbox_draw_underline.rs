@@ -176,6 +176,8 @@ fn class_of_run(
     paint: Option<DWRITE_PAINT_FEATURE_LEVEL>,
 ) -> windows_core::Result<GlyphClass> {
     #[cfg(test)]
+    ASKED.set(ASKED.get() + 1);
+    #[cfg(test)]
     if FAIL_ASKING.get() {
         return Err(E_FAIL.into());
     }
@@ -904,6 +906,8 @@ thread_local! {
     static FAIL_RESTORE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// 真のとき字形の種類の問い合わせが失敗する。
     pub(super) static FAIL_ASKING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// 走りの色の部分を DirectWrite に聞いた回数（種類の問い合わせと、描くときの分け）。
+    pub(super) static ASKED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     /// 真のとき見分けの筆の字のインクの測りが失敗する。
     pub(super) static FAIL_MEASURING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }

@@ -10,8 +10,9 @@ use wintf::com::shared::{D2D1Bitmap1, D2D1CommandList, D2D1SolidColorBrush};
 use wintf::ecs::color::{ComposeMode, intermediate_format, prepare_dc};
 use wintf::numerics::RectF;
 
-use super::glyphs::draw_layout;
+use super::glyphs::{ColorPath, Reuse, draw_layout_as};
 use super::nodes::{LineNodes, RecordedLine, SyncOutcome};
+use super::pictures::GlyphClass;
 use super::pose::put_still;
 use super::render::{LineDraw, MarkerPaint};
 use super::underline::{glyph_class, paint_level, row_faces};
@@ -21,7 +22,8 @@ use crate::bindings::{
     D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1,
     D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_ELLIPSE, D2D1_INTERPOLATION_MODE_LINEAR,
     D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_PIXEL_FORMAT, D2D1_RECT_F, D2D1_SIZE_U,
-    ID2D1Bitmap1, ID2D1DeviceContext, ID2D1Image, ID2D1SolidColorBrush, IDWriteTextFormat,
+    DWRITE_PAINT_FEATURE_LEVEL, ID2D1Bitmap1, ID2D1DeviceContext, ID2D1Image, ID2D1SolidColorBrush,
+    IDWriteFontFace, IDWriteTextFormat,
 };
 use crate::canvas::{ChoiceLineContent, ContentCanvas, ResidentContent};
 use crate::draw::ResolvedFont;
@@ -244,7 +246,7 @@ impl ViewboxExecutor {
             .iter()
             .any(|m| matches!(m, MarkerPaint::Image(..)));
         let paint = paint_level(self.dc.as_interface(), &self.dwrite);
-        let class = &mut |face: &_, glyph| glyph_class(&self.dwrite, face, glyph, paint);
+        let class = &mut |face: &_, glyph| self.class_of(face, glyph, paint);
         let faces = row_faces(&draw.layout, k, (draw.origin.x, draw.origin.y), class)?;
 
         // SAFETY: 生きている DC の値を読むだけ。
@@ -254,7 +256,7 @@ impl ViewboxExecutor {
                 .GetMaximumBitmapSize()
         };
         for tile in row_tiles(range, max) {
-            tiles.push((tile, self.bake_tile(draw, dots, tile, k)?));
+            tiles.push((tile, self.bake_tile(draw, dots, tile, k, faces.color)?));
         }
 
         let dc = self.dc.as_interface::<ID2D1DeviceContext>();
@@ -284,16 +286,40 @@ impl ViewboxExecutor {
         })
     }
 
+    /// 字形の種類（この場所の表に無ければ聞く。`paint` は [`paint_level`] の値）。
+    pub(super) fn class_of(
+        &self,
+        face: &IDWriteFontFace,
+        glyph: u16,
+        paint: Option<DWRITE_PAINT_FEATURE_LEVEL>,
+    ) -> GlyphClass {
+        #[cfg(test)]
+        if REUSE_OFF.get() {
+            return GlyphClass::Plain;
+        }
+        self.pictures.class(face, glyph, paint.is_some(), || {
+            glyph_class(&self.dwrite, face, glyph, paint)
+        })
+    }
+
+    /// 行 `draw` の帯を塗った絵へ、変換 `world` の下に字を描くときの、覚えた字の絵の使い回しの入力。
+    pub(super) fn reuse(&self, draw: &LineDraw, world: &Matrix3x2) -> Reuse {
+        let bands = draw.hover.as_ref().map_or(&[][..], |hover| &hover.rects);
+        Reuse::new(&self.pictures, bands, world)
+    }
+
     /// 行の範囲の区切り `tile` の絵を焼く。
     ///
     /// `scale(k)` に区切りの左上の整数の平行移動を足した変換の下で、ホバーの塗り → 字 → 下線 → 印の順に
     /// 焼く（字の位相は物理ピクセルの端数そのまま）。既定の丸の印は焼いた丸の絵 `dots` を 1:1 に置く。
+    /// 行に色つきの字形が在れば（`color`）、覚えた字の絵を使う受け手で描く。
     fn bake_tile(
         &mut self,
         draw: &LineDraw,
         dots: &[(RectF, ID2D1Bitmap1)],
         tile: PxRect,
         k: f32,
+        color: bool,
     ) -> Result<ID2D1Bitmap1, TextLayerError> {
         let size = D2D1_SIZE_U {
             width: (tile.right - tile.left) as u32,
@@ -327,11 +353,27 @@ impl ViewboxExecutor {
         let options = self.text_draw_options();
         let layout = &draw.layout;
         let brush = draw.text_brush.as_interface::<ID2D1SolidColorBrush>();
-        let text = match self.compose {
-            ComposeMode::F16 if options & D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT != 0 => {
-                draw_layout(dc, &self.dwrite, &row, layout, draw.origin, brush, scale)
+        let path = match self.compose {
+            _ if options & D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT == 0 => None,
+            ComposeMode::F16 => Some(ColorPath::Art),
+            ComposeMode::U8 => color.then_some(ColorPath::Direct),
+        };
+        let text = match path {
+            Some(path) => {
+                let reuse = color.then(|| self.reuse(draw, &scale));
+                draw_layout_as(
+                    dc,
+                    &self.dwrite,
+                    &row,
+                    layout,
+                    draw.origin,
+                    brush,
+                    scale,
+                    path,
+                    reuse,
+                )
             }
-            _ => {
+            None => {
                 // SAFETY: 描いている最中の DC へ、生きている行と筆で字を描く。
                 unsafe { dc.DrawTextLayout(draw.origin, layout, brush, options) };
                 Ok(())
@@ -486,6 +528,12 @@ pub(super) fn target_props(mode: ComposeMode) -> D2D1_BITMAP_PROPERTIES1 {
         bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
         colorContext: ManuallyDrop::new(None),
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// 真のとき、どの行も色つきの字形の無い行として記録する（覚えた字の絵を使わない前の手順になる）。
+    pub(super) static REUSE_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 fn to_d2d_rect(r: &RectF) -> D2D1_RECT_F {

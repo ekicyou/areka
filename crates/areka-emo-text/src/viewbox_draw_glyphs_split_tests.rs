@@ -325,6 +325,7 @@ impl Bench {
                 &brush,
                 world,
                 color,
+                None,
             )
             .expect("描く")
         })
@@ -576,6 +577,7 @@ impl Bench {
                 &text,
                 world,
                 color,
+                None,
             )
             .expect("描く");
             for (rect, brush) in self.underlines(c, &layout, k) {

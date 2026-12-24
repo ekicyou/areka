@@ -14,7 +14,7 @@ use super::nodes::RecordedLine;
 use super::pose::{GlyphBitmaps, PicturePlan, place, plan_pictures};
 use super::record::{LineInput, row_tiles, target_props};
 use super::render::{LineDraw, MarkerPaint, segment_text_range, text_points};
-use super::underline::{glyph_class, paint_level};
+use super::underline::paint_level;
 use super::{ViewboxExecutor, color_f, device_err, none_err};
 use crate::TextLayerError;
 use crate::bindings::{
@@ -362,7 +362,7 @@ impl ViewboxExecutor {
             mode,
             fade,
             kept.is_none(),
-            &mut |face, glyph| glyph_class(&self.dwrite, face, glyph, paint),
+            &mut |face, glyph| self.class_of(face, glyph, paint),
         )?;
         let marker_groups: Vec<Option<usize>> = glyphs
             .iter()
@@ -509,6 +509,7 @@ impl ViewboxExecutor {
             color,
             &marked,
             &draw.shift,
+            input.plan.faces.color.then(|| self.reuse(draw, &scale)),
         )
         .and_then(|struck| {
             let mut pieces = line_pieces(draw, struck, scale, input.hover_text.as_ref())?;

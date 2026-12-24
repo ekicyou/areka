@@ -227,8 +227,18 @@ impl Bench {
                 let mut row = None;
                 dc.GetTarget(&mut row);
                 let row = row.expect("的").cast::<ID2D1Bitmap1>().expect("的の絵");
-                draw_layout_as(dc, &self.factory, &row, layout, at, &brush, world, color)
-                    .expect("描く");
+                draw_layout_as(
+                    dc,
+                    &self.factory,
+                    &row,
+                    layout,
+                    at,
+                    &brush,
+                    world,
+                    color,
+                    None,
+                )
+                .expect("描く");
             }
         })
     }
