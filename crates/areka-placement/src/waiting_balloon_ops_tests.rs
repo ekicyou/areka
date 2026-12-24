@@ -1,14 +1,16 @@
 //! 拡大率の処理を待つ間に預けた操作の列の決定論テスト。
 
 use areka_emo_present::presenter::NativeExtent;
+use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
 use bevy_ecs::prelude::{Entity, World};
 use log_capture_kit::capture;
 use wintf::ecs::DPI;
 use wintf::ecs::drag::WindowDragging;
 
 use super::{WaitingBalloonOps, apply_waiting_ops};
+use crate::balloon_settled::BalloonSettled;
 use crate::display_scaling::StandardSizes;
-use crate::face_windowposition::{BalloonUserMoved, mark_user_moved};
+use crate::face_windowposition::{BalloonUserMoved, apply_face_windowposition, mark_user_moved};
 use crate::follow::BalloonFollow;
 use crate::layout_basis::note_settled_dpi;
 use crate::reseed::BalloonPlacementInputs;
@@ -29,6 +31,14 @@ const SEAT: GhostSeatId = GhostSeatId::FIRST;
 struct Seat {
     world: World,
     windows: GhostWindows,
+}
+
+/// 面の `windowposition.x`（数か言葉）だけを書いた値。
+fn face_value(x: &str) -> (WindowPosition, WindowPositionRaw) {
+    (
+        WindowPosition::new(x.parse().ok(), None),
+        WindowPositionRaw::new(Some(x.to_string()), None),
+    )
 }
 
 fn abs(x: i32, y: i32) -> ScriptOffset {
@@ -106,6 +116,21 @@ impl Seat {
 
     fn reset(&mut self) -> bool {
         reset_balloon_positions(&mut self.world, SEAT, BalloonResetTrigger::Menu)
+    }
+
+    fn face(&mut self, scope: usize, x: &str) -> bool {
+        apply_face_windowposition(&mut self.world, SEAT, scope, face_value(x))
+    }
+
+    /// 席の材料に入っている面の値。
+    fn face_in_basis(&self, scope: usize) -> Option<(WindowPosition, WindowPositionRaw)> {
+        self.world
+            .first_seat_state::<DefaultPlacementBasis>()
+            .unwrap()
+            .balloon
+            .windowpositions
+            .get(&scope)
+            .cloned()
     }
 
     /// 利用者がバルーンを動かした印を付ける（位置の初期化が当たると外れる）。
@@ -431,4 +456,176 @@ fn the_standard_sizes_are_written_when_the_reset_comes() {
     apply_waiting_ops(&mut s.world, SEAT);
     assert_eq!(s.queued(0), 0);
     assert!(!s.world.entity(c).contains::<StandardSizes>());
+}
+
+#[test]
+fn a_face_is_kept_with_its_value_until_the_wait_ends() {
+    let mut s = Seat::new();
+    s.wait(0);
+    let before = s.follow(0);
+
+    let (kept, events) = capture(|| s.face(0, "20"));
+    assert!(kept);
+    assert_eq!((s.queued(0), s.queued(1)), (1, 0));
+    assert_eq!(s.face_in_basis(0), None, "拡大率の相は前の面の値で解く");
+    assert_eq!(s.follow(0), before);
+    let deferred = events_with(&events, "balloon_op_deferred");
+    assert_eq!(deferred.len(), 1);
+    assert_eq!(deferred[0].level, tracing::Level::INFO);
+    assert_eq!(
+        deferred[0].field_str("op"),
+        Some("balloon_face_windowposition")
+    );
+
+    s.settle(0);
+    let ((), events) = capture(|| apply_waiting_ops(&mut s.world, SEAT));
+    assert_eq!(s.queued(0), 0);
+    assert_eq!(s.face_in_basis(0), Some(face_value("20")));
+    assert_ne!(s.follow(0), before);
+    assert_eq!(applied_ops(&events), ["balloon_face_windowposition"]);
+}
+
+#[test]
+fn a_face_changed_and_changed_back_while_waiting_ends_at_the_first_one() {
+    let mut s = Seat::new();
+    s.face(0, "20");
+    let first = s.follow(0);
+    s.wait(0);
+    s.face(0, "50");
+    s.face(0, "20");
+    assert_eq!(s.queued(0), 2);
+
+    let c = s.char_window(0);
+    s.world.entity_mut(c).insert(DPI::from_dpi(96, 96));
+    apply_waiting_ops(&mut s.world, SEAT);
+    assert_eq!(s.face_in_basis(0), Some(face_value("20")));
+    assert_eq!(s.follow(0), first);
+}
+
+#[test]
+fn a_repeated_face_does_not_grow_the_queue() {
+    let mut s = Seat::new();
+    s.face(0, "20");
+    s.wait(0);
+    for _ in 0..3 {
+        assert!(s.face(0, "20"));
+    }
+    assert_eq!(s.queued(0), 1, "今と同じ値");
+    s.offset(0, abs(5, 6));
+    for _ in 0..3 {
+        assert!(s.face(0, "50"));
+    }
+    assert_eq!(s.queued(0), 3, "替わった値");
+}
+
+#[test]
+fn a_face_does_not_overtake_the_command_kept_before() {
+    let mut s = Seat::new();
+    s.wait(0);
+    s.offset(0, abs(5, 6));
+    s.settle(0);
+    assert!(s.face(0, "20"));
+    assert_eq!(s.queued(0), 2);
+    assert_eq!(s.face_in_basis(0), None);
+
+    let ((), events) = capture(|| apply_waiting_ops(&mut s.world, SEAT));
+    assert_eq!(
+        applied_ops(&events),
+        ["set,balloonoffset", "balloon_face_windowposition"]
+    );
+}
+
+#[test]
+fn a_face_without_the_materials_is_not_kept() {
+    let mut s = Seat::new();
+    s.wait(0);
+    s.world.take_first_seat_state::<DefaultPlacementBasis>();
+    let (kept, events) = capture(|| s.face(0, "20"));
+    assert!(!kept);
+    assert_eq!(s.queued(0), 0);
+    let skipped = events_with(&events, "balloon_face_windowposition_skipped");
+    assert_eq!(skipped.len(), 1);
+    assert_eq!(skipped[0].field_str("reason"), Some("no_default_basis"));
+}
+
+#[test]
+fn a_face_that_makes_the_side_automatic_waits_for_the_whole_seat() {
+    for (face, waits) in [("20", true), ("bottom", false)] {
+        let mut s = Seat::new();
+        let c = s.char_window(1);
+        s.world.entity_mut(c).remove::<ScriptBalloonPlacement>();
+        s.world
+            .first_seat_state_mut::<DefaultPlacementBasis>()
+            .unwrap()
+            .source = new_shell(&[("kero.balloon.alignment", "none")]);
+        assert!(s.face(1, "center"));
+        assert!(
+            !s.world.get::<BalloonSettled>(c).unwrap().by_auto,
+            "前提: 言葉の位置の間は、側は自動でない"
+        );
+
+        s.wait(0);
+        s.face(1, face);
+        assert_eq!(s.queued(1), usize::from(waits), "{face}");
+        apply_waiting_ops(&mut s.world, SEAT);
+        assert_eq!(s.queued(1), usize::from(waits), "{face}: 0 が待っている");
+
+        s.settle(0);
+        apply_waiting_ops(&mut s.world, SEAT);
+        assert_eq!(s.queued(1), 0, "{face}");
+        assert_eq!(s.face_in_basis(1), Some(face_value(face)), "{face}");
+    }
+}
+
+#[test]
+fn the_standard_sizes_are_written_when_a_new_face_comes_to_an_unmoved_balloon() {
+    type Prepare = fn(&mut Seat);
+    let cases: [(&str, Prepare, &str, bool); 4] = [
+        ("動かしていない", |_| {}, "50", true),
+        ("前と同じ値", |_| {}, "20", false),
+        ("動かした", |s| s.mark_moved(0), "50", false),
+        (
+            "動かした後に初期化を預けた",
+            |s| {
+                s.mark_moved(0);
+                s.wait(0);
+                assert!(s.reset());
+            },
+            "50",
+            true,
+        ),
+    ];
+    for (case, prepare, face, written) in cases {
+        let mut s = Seat::new();
+        let c = s.char_window(0);
+        s.face(0, "20");
+        prepare(&mut s);
+        s.wait(0);
+        s.world.entity_mut(c).remove::<StandardSizes>();
+        s.face(0, face);
+        let sizes = s.world.entity_mut(c).take::<StandardSizes>();
+        assert_eq!(sizes.is_some(), written, "{case}");
+
+        s.settle(0);
+        apply_waiting_ops(&mut s.world, SEAT);
+        assert_eq!(s.queued(0), 0, "{case}");
+        assert!(!s.world.entity(c).contains::<StandardSizes>(), "{case}");
+    }
+}
+
+#[test]
+fn a_face_that_does_not_wait_writes_the_standard_sizes_only_for_an_unmoved_balloon() {
+    for moved in [false, true] {
+        let mut s = Seat::new();
+        let c = s.char_window(0);
+        s.face(0, "20");
+        if moved {
+            s.mark_moved(0);
+        }
+        s.world.entity_mut(c).remove::<StandardSizes>();
+        s.face(0, "50");
+        assert_eq!(s.queued(0), 0, "待っていない");
+        let written = s.world.entity(c).contains::<StandardSizes>();
+        assert_eq!(written, !moved, "動かした {moved}");
+    }
 }

@@ -53,6 +53,36 @@ const RESET_OPS: [(&str, Op); 6] = [
     }),
 ];
 
+const FACE_OPS: [(&str, Op); 8] = [
+    ("数の面", |s| s.face(Some("20"), Some(-10))),
+    ("center の面", |s| s.face(Some("center"), Some(-10))),
+    ("面を替えて戻す", |s| {
+        s.face(Some("20"), Some(-10));
+        s.face(None, None);
+    }),
+    ("面を 3 つ", |s| {
+        s.face(Some("20"), Some(-10));
+        s.face(Some("bottom"), None);
+        s.face(Some("-8"), Some(4));
+    }),
+    ("右の次に面", |s| {
+        s.align(Right, true);
+        s.face(Some("20"), Some(-10));
+    }),
+    ("面の次にずらし", |s| {
+        s.face(Some("20"), Some(-10));
+        s.set_offset((8, -6));
+    }),
+    ("初期化の次に面", |s| {
+        s.reset();
+        s.face(Some("20"), Some(-10));
+    }),
+    ("面の次に初期化", |s| {
+        s.face(Some("20"), Some(-10));
+        s.reset();
+    }),
+];
+
 /// 待ちの作り方（最初のフレームで先に進む窓と、札で待つ窓。どちらも空なら、相が拡大率の変わりを見る前）。
 const WAITS: [(&[GhostWindowKind], &[GhostWindowKind]); 4] = [
     (&[], &[]),
@@ -118,6 +148,75 @@ fn script_commands_during_the_wait_end_where_they_would_after_it() {
 #[test]
 fn resets_during_the_wait_end_where_they_would_after_it() {
     assert_same_as_after_the_wait(&RESET_OPS);
+}
+
+#[test]
+fn face_changes_during_the_wait_end_where_they_would_after_it() {
+    assert_same_as_after_the_wait(&FACE_OPS);
+}
+
+#[test]
+fn a_face_change_during_the_wait_is_placed_by_the_new_sizes() {
+    for by in [PlacedBy::Script, PlacedBy::Descript] {
+        for (moved, want) in [(false, (-450 + 30, -15)), (true, (-435, 11))] {
+            for wait in WAITS {
+                let mut s = waiting(by, moved, wait);
+                s.face(Some("20"), Some(-10));
+                finish(&mut s, wait);
+                assert_eq!(s.offset(), want, "{by:?} 動かした {moved} {wait:?}");
+                assert_eq!(
+                    s.shown_offset(),
+                    want,
+                    "{by:?} 動かした {moved} {wait:?}: 窓"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_face_of_another_size_during_the_wait_is_placed_by_the_delivered_size() {
+    for by in [PlacedBy::Script, PlacedBy::Descript] {
+        for moved in [false, true] {
+            for wait in WAITS {
+                for hidden in [false, true] {
+                    let case = format!("{by:?} 動かした {moved} {wait:?} 隠れた {hidden}");
+                    let run = |during: bool| {
+                        let mut s = waiting(by, moved, wait);
+                        if hidden {
+                            s.hide(&[Balloon]);
+                        }
+                        if !during {
+                            finish(&mut s, wait);
+                            s.land();
+                        }
+                        // 本番と同じく、絵を出し、面の値を届け、そのフレームの突合で大きさが着く。
+                        s.show_face(Balloon, (340, 240));
+                        s.face(Some("20"), Some(-10));
+                        if during {
+                            if !wait.1.is_empty() {
+                                s.land();
+                            }
+                            finish(&mut s, wait);
+                        }
+                        s.land();
+                        assert_eq!(s.size(Balloon), (510, 360), "{case}");
+                        (s.offset(), s.shown_offset())
+                    };
+                    let after = run(false);
+                    // 動かしていない descript のバルーンは、面の値が大きさより先に届くと、前の大きさで
+                    // 据えたまま動かない（150% で (-420, -15)）。預けた値は、届いた大きさで据える。
+                    let want = if by == PlacedBy::Descript && !moved {
+                        assert_eq!(after, ((-420, -15), (-420, -15)), "{case}");
+                        ((-480, -15), (-480, -15))
+                    } else {
+                        after
+                    };
+                    assert_eq!(run(true), want, "{case}");
+                }
+            }
+        }
+    }
 }
 
 #[test]

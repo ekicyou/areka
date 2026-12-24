@@ -293,7 +293,7 @@ pub struct WaitingBalloonOps(Vec<WaitingBalloonOp>);
 enum WaitingBalloonOp {
     Script { command: Command, landed: bool },
     Reset { trigger: BalloonResetTrigger, side_auto: bool },
-    Face((WindowPosition, WindowPositionRaw)),
+    Face { wp: (WindowPosition, WindowPositionRaw), side_auto: bool },
     Shell { restored: Arc<[(PersistKey, String)]> },
 }
 
@@ -312,6 +312,7 @@ pub(crate) fn apply_waiting_values(world: &mut World, seat: GhostSeatId, scope: 
 
 - 預けるのは各入口の先頭で、`scope_waits` が真のときだけ。左右が自動で決まるスコープ（`none`）は、ほかのスコープの幅で側が変わるので、席のどれかのスコープが待っていれば預け、全部の待ちが終わったら当てる。面の `windowposition` は「前と同じ値なら何もしない」の判定より前に預ける。待ちの間に A → B → A と替わったとき、最後の A が落ちないようにするためである。
 - 当てるときは、入口から出した 1 スコープ分の同じ関数を呼ぶ。新しい計算は書かない。
+- **待ちの間に、大きさの違う面へ替わるとき**: 台本が無く、動かしていないバルーン（初期化を預けたものを含む）は、届いた大きさの標準に置く（2.3）。待ちの後に同じことをすると、大きさが着いても据え直されず、前の大きさの標準に残る（この spec の前からの動き・3.3）。このため、この組では 2.6 の比べと位置が違う。左・150%・幅 300 → 340 の面で、待ちの間は −480、待ちの後は −420（60 px 重なる）になる。`center`・`bottom` でも同じ種類の差が出る。前の大きさを新しい倍率で求め直して重なりまで再現することはしない。
 - **初期化の記憶**: 記憶のずらしの鍵は、預けるときにその場で消し、置き直しだけを預ける。材料と窓が在るかは預ける前に確かめ、無ければ今と同じ警告を出す。列にある同じスコープの `Shell` の `restored` からも、ずらしの鍵を外す。初期化の後に届いた `Shell` は、記憶を重ねずに当てる。後から消すと、その間に離した位置の記憶が消えるか、初期化したずらしが戻る。
 - **作者の `DPI` の入れ替え**: バルーンの切り替えは、席の材料をその場で替える（`runtime/frame/switch.rs:819-832`）。この部分を `swap_balloon_author_dpi` に移し、返した前の値で今と同じ記録を出す。写しが既に在れば上書きしない。`capture_script_shifts` と `rebuild_script_balloons` は、写しの在るスコープを写しの材料で解く。写しは、列を当てる前（`apply_waiting_ops`・`apply_waiting_values` の先頭）に外すので、預けた面の操作は新しい材料で解かれる。写しが無いと、古いバルーンに付けたずらしを新しい作者の `DPI` の標準から求めることになり、数十 px ずれうる。
 - **ドラッグとの順**: 待ちの間に利用者がバルーンを動かすと、それより前の操作の位置は意味を失う。基準を書く前に `apply_waiting_values` を呼び、値だけを残す。離したときは、台本の分（`script_share`・`balloon_drag.rs:286`）を求める前に呼ぶ。

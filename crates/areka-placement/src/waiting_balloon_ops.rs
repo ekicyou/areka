@@ -3,11 +3,13 @@
 //! 待ちの間は 2 つの窓の大きさと拡大率の時点がそろわないので、その場で据えると、待ちの後に同じ操作を
 //! したときと違う位置になる。
 
+use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
 use bevy_ecs::prelude::{Component, Entity};
 use bevy_ecs::world::World;
 use tracing::info;
 
 use super::balloon_settled::BalloonSettled;
+use super::face_windowposition::place_face_windowposition;
 use super::layout_basis::scope_waits;
 use super::reset_balloon_pos::{BalloonResetTrigger, reset_waited_balloon};
 use super::script_balloon::{Command, place_script_balloon};
@@ -30,6 +32,11 @@ pub(crate) enum WaitingBalloonOp {
         trigger: BalloonResetTrigger,
         side_auto: bool,
     },
+    /// `side_auto` は、この面の値で据えると側が自動で決まるか。
+    Face {
+        wp: (WindowPosition, WindowPositionRaw),
+        side_auto: bool,
+    },
 }
 
 impl WaitingBalloonOp {
@@ -37,6 +44,7 @@ impl WaitingBalloonOp {
         match self {
             Self::Script { command, .. } => command.name(),
             Self::Reset { .. } => "balloon_pos_reset",
+            Self::Face { .. } => "balloon_face_windowposition",
         }
     }
 
@@ -44,7 +52,7 @@ impl WaitingBalloonOp {
     fn makes_side_auto(&self) -> bool {
         match self {
             Self::Script { command, .. } => command.makes_side_auto(),
-            Self::Reset { side_auto, .. } => *side_auto,
+            Self::Reset { side_auto, .. } | Self::Face { side_auto, .. } => *side_auto,
         }
     }
 }
@@ -52,6 +60,13 @@ impl WaitingBalloonOp {
 /// 預けた操作が残っているか。
 pub(crate) fn has_waiting_ops(world: &World, char_window: Entity) -> bool {
     world.get::<WaitingBalloonOps>(char_window).is_some()
+}
+
+/// 預けてある操作（届いた順）。
+pub(crate) fn waiting_ops(world: &World, char_window: Entity) -> &[WaitingBalloonOp] {
+    world
+        .get::<WaitingBalloonOps>(char_window)
+        .map_or(&[], |ops| &ops.0)
 }
 
 /// そのスコープの操作が、拡大率の処理を待つ窓を待つか。`makes_side_auto` は、左右を自動で決める操作か。
@@ -140,6 +155,9 @@ pub fn apply_waiting_ops(world: &mut World, seat: GhostSeatId) {
                 }
                 WaitingBalloonOp::Reset { trigger, .. } => {
                     reset_waited_balloon(world, seat, &windows, scope, trigger);
+                }
+                WaitingBalloonOp::Face { wp, .. } => {
+                    place_face_windowposition(world, seat, Some(&windows), scope, wp);
                 }
             }
             info!(

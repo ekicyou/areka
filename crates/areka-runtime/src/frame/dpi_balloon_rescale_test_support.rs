@@ -7,6 +7,7 @@ use areka_emo_present::TargetId;
 use areka_emo_present::presenter::NativeExtent;
 use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
 use areka_placement::dpi_sync::{self, DpiSyncHold};
+use areka_placement::face_windowposition::apply_face_windowposition;
 use areka_placement::follow::{MonitorDpiEntry, MonitorDpiTable, ResizeRule, on_balloon_drag};
 use areka_placement::layout_basis::LateExtent;
 use areka_placement::reseed::apply_shell_descript;
@@ -111,13 +112,10 @@ impl RescaleSeat {
         }
         let mut basis = placement_basis(shell_kv, harness.scopes().len());
         // 画面の内へ押し戻さない指定にする。押し戻された窓をずらすと、ずらした量が位置の差に出ない。
-        basis.balloon.windowpositions.insert(
-            SCOPE,
-            (
-                WindowPosition::new(None, None),
-                WindowPositionRaw::new(keyword.map(str::to_string), Some("0".to_string())),
-            ),
-        );
+        basis
+            .balloon
+            .windowpositions
+            .insert(SCOPE, face_value(keyword, None));
         harness.world.put_first_seat_state(basis);
         assert!(reset_balloon_positions(
             &mut harness.world,
@@ -257,6 +255,11 @@ impl RescaleSeat {
             },
             true
         ));
+    }
+
+    /// バルーンの面の `windowposition` が替わる（`x` は数か言葉）。画面の内へ押し戻さない指定は保つ。
+    pub(in crate::frame) fn face(&mut self, x: Option<&str>, y: Option<i32>) {
+        apply_face_windowposition(&mut self.harness.world, SEAT, SCOPE, face_value(x, y));
     }
 
     /// 位置の初期化で、バルーンを今の標準の位置へ戻す。
@@ -443,6 +446,13 @@ impl RescaleSeat {
         self.harness
             .set_monitor_dpi_table(MonitorDpiTable { entries });
     }
+}
+
+fn face_value(x: Option<&str>, y: Option<i32>) -> (WindowPosition, WindowPositionRaw) {
+    (
+        WindowPosition::new(x.and_then(|x| x.parse().ok()), y),
+        WindowPositionRaw::new(x.map(str::to_string), Some("0".to_string())),
+    )
 }
 
 fn target_of(kind: GhostWindowKind) -> TargetId {
