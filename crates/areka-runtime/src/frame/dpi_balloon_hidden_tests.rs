@@ -18,12 +18,13 @@ const SHIFT: (i32, i32) = (10, 7);
 const SPLITS: [Split; 3] = [Split::SameFrame, Split::SecondHeld, Split::SecondLater];
 
 /// 見えていない窓と、それを出す順。
-const HIDDEN: [&[GhostWindowKind]; 4] = [&[Balloon], &[Char], &[Char, Balloon], &[Balloon, Char]];
+pub(super) const HIDDEN: [&[GhostWindowKind]; 4] =
+    [&[Balloon], &[Char], &[Char, Balloon], &[Balloon, Char]];
 
 fn seat(align: ScriptAlign, by: PlacedBy, moved: bool) -> RescaleSeat {
     let mut seat = RescaleSeat::new(align, by);
     if moved {
-        seat.drag(SHIFT);
+        seat.user_moves(SHIFT);
     }
     seat
 }
@@ -394,6 +395,19 @@ fn a_character_face_landing_at_the_old_window_size_is_solved_like_a_visible_one(
             assert!(!s.keyword_pending(), "{case}: 材料は 1 度だけ");
         }
     }
+}
+
+/// 台本の値も操作も無いスコープは、窓が書かれないまま着いた大きさでは出し直さない。
+#[test]
+fn an_untouched_keyword_balloon_is_not_solved_by_a_landing_that_writes_no_window() {
+    let mut s = seat(Center, PlacedBy::Descript, false);
+    s.hide(&[Char]);
+    let after_move = s.move_both(192, Char, Split::SameFrame);
+    s.show_face(Char, (200, 200));
+
+    assert_eq!([s.land()][..], after_move);
+    assert_eq!(s.size(Char), (400, 400), "窓の大きさは前と同じ");
+    assert!(s.keyword_pending(), "材料は残る");
 }
 
 /// 隠れたまま初期化した後にもう一度移ると、控えはその拡大率の大きさに替わるが、位置は前の拡大率のままである。

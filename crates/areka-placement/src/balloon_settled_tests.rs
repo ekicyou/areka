@@ -9,9 +9,9 @@ use wintf::ecs::{SizeI, WindowDragging, WindowPos};
 
 use super::*;
 use crate::display_scaling::StandardSizes;
-use crate::face_windowposition::{apply_face_windowposition, mark_user_moved};
-use crate::follow::test_support::drag_end_event_at;
-use crate::follow::{BalloonFollow, MonitorSnapshot, OffsetBase, on_balloon_drag_end};
+use crate::face_windowposition::apply_face_windowposition;
+use crate::follow::test_support::{drag_end_event_at, user_moves_balloon};
+use crate::follow::{BalloonFollow, MonitorSnapshot, on_balloon_drag_end};
 use crate::persist::{balloon_offset_entries, char_pos_entries, restore_and_judge};
 use crate::reseed::test_support::{booted_world, new_shell};
 use crate::reseed::{BalloonPlacementInputs, apply_shell_descript};
@@ -106,22 +106,9 @@ fn align(world: &mut World, align: ScriptAlign) {
     assert!(apply_script_balloon_align(world, SEAT, 1, align, true));
 }
 
-/// 利用者が相方のバルーンを今の位置から右へ 10 動かす。
+/// 利用者が相方のバルーンを今の位置から右へ 10 動かして離す。
 fn move_right_by_10(world: &mut World, windows: &GhostWindows) {
-    let c = windows.char_window(1).unwrap();
-    let follow = *world.get::<BalloonFollow>(c).unwrap();
-    let offset = PointPx {
-        x: follow.offset().x + 10,
-        y: follow.offset().y,
-    };
-    let base = OffsetBase {
-        offset,
-        ..follow.base()
-    };
-    world
-        .entity_mut(c)
-        .insert(BalloonFollow::new(windows.balloon_window(1).unwrap(), base));
-    mark_user_moved(world, c);
+    user_moves_balloon(world, windows.char_window(1).unwrap(), (10, 0));
 }
 
 /// 相方のバルーンの大きさを変え、台本のバルーンの据え直しを通す。

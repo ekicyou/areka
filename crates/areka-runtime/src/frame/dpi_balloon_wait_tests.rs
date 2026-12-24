@@ -160,7 +160,7 @@ pub(super) fn waiting(
 ) -> RescaleSeat {
     let mut s = RescaleSeat::new(Left, by);
     if moved {
-        s.drag(SHIFT);
+        s.user_moves(SHIFT);
     }
     s.set_dpi(&[Char, Balloon], 144);
     if !held.is_empty() {
@@ -366,7 +366,7 @@ pub(super) fn placed_by_face(by: PlacedBy, x: Option<&str>, moved: bool) -> Resc
         s.set_offset((0, 0));
     }
     if moved {
-        s.drag(SHIFT);
+        s.user_moves(SHIFT);
     }
     s
 }

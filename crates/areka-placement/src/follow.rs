@@ -165,6 +165,7 @@ pub use self::drag_follow::{BalloonFollowTrigger, follow_balloon, refollow_ballo
 // キーワード由来のバルーン基本位置の一度きりの再導出（`resize_window_to` が使う）。
 use self::keyword_base::rederive_keyword_balloon_offset;
 // 窓が書かれないまま着いたキャラクターの大きさでの出し直し。呼び手は報告寸の突合（`areka_runtime::…`）。
+pub(crate) use self::keyword_base::rederive_keyword_on_landing;
 pub use self::keyword_base::rederive_keyword_on_unwritten_landing;
 // 面の `move` のずれ。当てる口の呼び手は毎フレームのずれの相
 // （`areka_runtime::…` の `move_shift`）。ドラッグの終わりと保存の側は当てた分を 0 にする・引く口、

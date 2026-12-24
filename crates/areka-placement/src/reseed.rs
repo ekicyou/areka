@@ -51,8 +51,8 @@ use super::seat_windows::seat_state;
 use super::source::DescriptSource;
 use super::spawn::{BalloonKeywordBase, BalloonLimit, GhostWindowMarker, GhostWindows};
 use super::waiting_balloon_ops::{
-    WaitingBalloonOp, defer_op_with, forget_basis_before_swap, has_waiting_ops,
-    keep_basis_before_swap, op_waits,
+    WaitingBalloonOp, char_size_before_waiting_ops, defer_op_with, forget_basis_before_swap,
+    has_waiting_ops, keep_basis_before_swap, op_waits,
 };
 use super::{AuthorDpi, ScopeWindowPositions, scale_then_merge, scope_scaling};
 
@@ -760,6 +760,7 @@ fn running_scope(
         .get::<BalloonFollow>(char_window)
         .ok_or("no_balloon_follow")?;
     let layout_char_size = layout_size(world, char_window).ok_or("char_size_unknown")?;
+    let layout_char_size = char_size_before_waiting_ops(world, char_window, layout_char_size);
     let px = |size: SizeI| SizePx {
         w: size.width,
         h: size.height,

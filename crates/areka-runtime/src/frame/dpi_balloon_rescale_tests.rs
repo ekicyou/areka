@@ -23,7 +23,7 @@ const SPLITS: [Split; 3] = [Split::SameFrame, Split::SecondHeld, Split::SecondLa
 fn seat(align: &ScriptAlign, by: PlacedBy, moved: bool) -> RescaleSeat {
     let mut seat = RescaleSeat::new(align.clone(), by);
     if moved {
-        seat.drag(SHIFT);
+        seat.user_moves(SHIFT);
     }
     seat
 }
@@ -39,8 +39,8 @@ struct Followed {
     balloon_first: [(i32, i32); 2],
 }
 
-/// `left`・`right` は比だけで動く。言葉で決めた位置は、キャラクターの大きさが変わったときの
-/// バルーンの窓の大きさで出し直すので、窓の順で変わる。
+/// `left`・`right` と、利用者が動かして離したバルーンは比だけで動く。言葉で決めた位置は、キャラクターの
+/// 大きさが変わったときのバルーンの窓の大きさで出し直すので、窓の順で変わる。
 fn followed() -> Vec<Followed> {
     let row = |align, moved, at_96, char_first, balloon_first| Followed {
         align,
@@ -64,13 +64,7 @@ fn followed() -> Vec<Followed> {
             [(150, -200), (100, -133)],
             [(75, -300), (50, -200)],
         ),
-        row(
-            Center,
-            true,
-            (60, -193),
-            [(150, -200), (100, -133)],
-            [(75, -300), (50, -200)],
-        ),
+        by_ratio(Center, true, (60, -193), (90, -290)),
         row(
             Bottom,
             false,
@@ -78,13 +72,7 @@ fn followed() -> Vec<Followed> {
             [(150, 600), (100, 400)],
             [(75, 600), (50, 400)],
         ),
-        row(
-            Bottom,
-            true,
-            (60, 407),
-            [(150, 600), (100, 400)],
-            [(75, 600), (50, 400)],
-        ),
+        by_ratio(Bottom, true, (60, 407), (90, 611)),
     ]
 }
 

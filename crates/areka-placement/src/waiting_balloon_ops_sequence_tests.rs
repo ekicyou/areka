@@ -2,7 +2,7 @@
 
 use wintf::ecs::SizeI;
 
-use super::super::{Waiting, carry, size_before_waiting_ops};
+use super::super::{Waiting, carry, char_size_before_waiting_ops, size_before_waiting_ops};
 use super::*;
 use crate::layout_basis::{note_held_face, note_late_extent};
 
@@ -137,6 +137,39 @@ fn the_balloon_size_before_the_kept_operations_is_read_only_for_a_balloon_withou
         size_before_waiting_ops(&s.world, c, b, size),
         SizeI::new(150, 50)
     );
+}
+
+#[test]
+fn the_character_size_before_the_kept_operations_is_that_of_the_face_at_the_first_one() {
+    let mut s = Seat::new();
+    let c = s.char_window(0);
+    let (old, wider) = (
+        NativeExtent { w: 400, h: 400 },
+        NativeExtent { w: 500, h: 400 },
+    );
+    let (size, wider_size) = (SizeI::new(600, 600), SizeI::new(750, 600));
+    s.world.entity_mut(c).insert(old);
+    note_late_extent(&mut s.world, c, None);
+    s.world.entity_mut(c).insert(wider);
+    note_late_extent(&mut s.world, c, None);
+    assert_eq!(
+        char_size_before_waiting_ops(&s.world, c, wider_size),
+        wider_size,
+        "列が無い"
+    );
+
+    s.world.entity_mut(c).insert(old);
+    note_late_extent(&mut s.world, c, None);
+    s.wait(0);
+    s.offset(0, abs(5, 6));
+    s.world.entity_mut(c).insert(wider);
+    assert_eq!(
+        char_size_before_waiting_ops(&s.world, c, size),
+        size,
+        "新しい面の大きさは、まだ窓に着いていない"
+    );
+    note_late_extent(&mut s.world, c, None);
+    assert_eq!(char_size_before_waiting_ops(&s.world, c, wider_size), size);
 }
 
 #[test]

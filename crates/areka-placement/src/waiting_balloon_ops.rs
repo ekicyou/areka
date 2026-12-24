@@ -1,7 +1,7 @@
 //! 拡大率の処理を待つ間に届いた、バルーンを据え直す操作の列（預けて、待ちの終わりに当てる）。
 //!
 //! 待ちの間は 2 つの窓の大きさと拡大率の時点がそろわないので、その場で据えると、待ちの後に同じ操作を
-//! したときと違う位置になる。操作は、届いたときの席の材料と、そのとき窓に着いていたバルーンの面の
+//! したときと違う位置になる。操作は、届いたときの席の材料と、そのとき 2 つの窓に着いていた面の
 //! 大きさで当てる。後から替わった材料や面の大きさで当てると、利用者のずらしを測る相手が替わる。
 
 use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
@@ -14,8 +14,9 @@ use wintf::ecs::SizeI;
 use super::balloon_lock::balloon_dragged;
 use super::balloon_settled::{BalloonSettled, record_settled};
 use super::face_windowposition::{BalloonUserMoved, mark_user_moved, place_by_face};
+use super::follow::rederive_keyword_on_landing;
 use super::layout_basis::{
-    Face, face_without_hold, landed_face, layout_size, scope_waits, solve_with_balloon_size,
+    Face, face_without_hold, landed_face, layout_size, scope_waits, solve_with_sizes,
 };
 use super::reseed::{place_waited_shell_balloon, resolve_standard_scopes};
 use super::reset_balloon_pos::{BalloonResetTrigger, reset_waited_balloon};
@@ -44,6 +45,8 @@ struct Waiting {
     basis: Option<DefaultPlacementBasis>,
     /// 操作が届いたときに、待たなければバルーンの窓の大きさが映していた面。
     landed: Option<Face>,
+    /// 同じときの、キャラクターの窓の面。
+    char_landed: Option<Face>,
 }
 
 /// 待ちの間に席の材料が入れ替わる前の写し（待つスコープのキャラクターの窓に付く）。
@@ -184,6 +187,7 @@ pub(crate) fn defer_op_with(
     let landed = seat_windows(world, seat)
         .and_then(|windows| windows.balloon_window(scope))
         .and_then(|balloon| face_without_hold(world, balloon));
+    let char_landed = face_without_hold(world, char_window);
     info!(
         event = "balloon_op_deferred",
         seat = %seat,
@@ -224,7 +228,12 @@ pub(crate) fn defer_op_with(
         }
         WaitingBalloonOp::Script { .. } | WaitingBalloonOp::Face { .. } => {}
     }
-    ops.push(Waiting { op, basis, landed });
+    ops.push(Waiting {
+        op,
+        basis,
+        landed,
+        char_landed,
+    });
 }
 
 /// 席の材料の作者の DPI を `author_dpi` へ入れ替え、面の `windowposition` を空ける。入れ替えたら前の値を返す。
@@ -431,6 +440,10 @@ fn latest_basis(
 /// 大きさを面どうしの見た目の大きさの比（元の大きさを作者の DPI で割った比）で直して求め、面が替わる
 /// 所では、待ちの後に大きさが着いたときと同じ据え直しを挟む。待ちの間の位置は今の面の大きさで解いて
 /// あるので、最初の据え直しがそれを戻す。
+///
+/// キャラクターの面も同じく直し、面が替わる所と列の終わりで、大きさが着いたときと同じに、言葉で決めた
+/// 位置だけを出し直す。待ちの間の位置は、最初の操作が届いたときのキャラクターの面で解いてある
+/// （[`char_size_before_waiting_ops`]）。
 fn replay(
     world: &mut World,
     seat: GhostSeatId,
@@ -442,11 +455,14 @@ fn replay(
 ) {
     let latest = latest_basis(world, seat, scope, kept_face);
     let balloon = windows.balloon_window(scope);
-    let delivered = balloon.and_then(|b| Some((layout_size(world, b)?, landed_face(world, b)?)));
-    let size_of = |face: Option<Face>| {
+    let delivered =
+        |window: Entity| Some((layout_size(world, window)?, landed_face(world, window)?));
+    let (delivered, char_delivered) = (balloon.and_then(delivered), delivered(char_window));
+    let carried = |delivered: Option<(SizeI, Face)>, face: Option<Face>| {
         let (size, shown) = delivered?;
         Some(face.map_or(size, |face| carry_size(size, face, shown)))
     };
+    let size_of = |face| carried(delivered, face);
     let resize = |world: &mut World, from: Option<SizeI>, to: Option<SizeI>| {
         if let (Some(from), Some(to)) = (from, to)
             && from != to
@@ -456,24 +472,54 @@ fn replay(
         to
     };
 
+    let char_size_of = |face| carried(char_delivered, face);
+    // 解いた大きさと同じ大きさが着いたとみなされて見送られないよう、前の大きさを窓の大きさとして渡す。
+    let land_char = |world: &mut World, balloon_at, from: Option<SizeI>, to: Option<SizeI>| {
+        if let (Some(from), Some(to)) = (from, to)
+            && from != to
+        {
+            let assumed = [balloon_at, Some((from, char_window))];
+            solve_with_sizes(world, assumed, |world| {
+                rederive_keyword_on_landing(world, char_window, from, to);
+            });
+        }
+        to
+    };
+
     let mut at = size_of(None);
+    let mut char_at = ops
+        .first()
+        .and_then(|first| char_size_of(first.char_landed));
     if let (Some(BasisBeforeSwap(before)), Some(_)) = (before, &latest) {
         put_seat_state(world, seat, before);
     }
-    for Waiting { op, basis, landed } in ops {
+    for waiting in ops {
+        let Waiting {
+            op,
+            basis,
+            landed,
+            char_landed,
+        } = waiting;
         let name = op.name();
-        at = resize(world, at, size_of(landed));
+        char_at = land_char(world, at.zip(balloon), char_at, char_size_of(char_landed));
+        let char_size = char_at.map(|size| (size, char_window));
+        let mut to = None;
+        solve_with_sizes(world, [None, char_size], |world| {
+            to = resize(world, at, size_of(landed));
+        });
+        at = to;
         // 面の値が前と同じなら、待たずに届いたときと同じく何もしない。
         let same_face = matches!(op, WaitingBalloonOp::Face { .. })
             && seat_state::<DefaultPlacementBasis>(world, seat) == basis.as_ref();
         if let (Some(basis), Some(_)) = (basis, &latest) {
             put_seat_state(world, seat, basis);
         }
-        // 台本の値が無い間の初期化・面・シェルは、大きさが着いても据え直されないので、今の大きさで据える。
+        // 台本の値が無い間の初期化・面・シェルは、バルーンの大きさが着いても据え直されないので、バルーン
+        // だけは今の大きさで据える。キャラクターの大きさは、どの操作でも届いたときの面の大きさで解く。
         let sized =
             is_script_placed(world, char_window) || matches!(op, WaitingBalloonOp::Script { .. });
         let size = at.filter(|_| sized).zip(balloon);
-        solve_with_balloon_size(world, size, |world| match op {
+        solve_with_sizes(world, [size, char_size], |world| match op {
             WaitingBalloonOp::Script { command, landed } => {
                 // 標準の位置の材料（`StandardSizes`）は預けたときに書いてある。ここで書くと、
                 // その後にシェルやバルーンの切り替えが採寸の値で書いた分を消す。
@@ -503,7 +549,25 @@ fn replay(
     if let Some(latest) = latest {
         put_seat_state(world, seat, latest);
     }
+    land_char(world, at.zip(balloon), char_at, char_size_of(None));
     resize(world, at, size_of(None));
+}
+
+/// 預けた操作のあるスコープの、キャラクターの窓の大きさ `size` を、最初の操作が届いたときの面の大きさに直す。
+///
+/// 待ちの間の位置を、最初の操作が届いたときの面で解いたままにする。後から替わった面の分は、列を当てた後に足す。
+pub(crate) fn char_size_before_waiting_ops(
+    world: &World,
+    char_window: Entity,
+    size: SizeI,
+) -> SizeI {
+    let first = world
+        .get::<WaitingBalloonOps>(char_window)
+        .and_then(|queue| queue.ops.first()?.char_landed);
+    match first.zip(landed_face(world, char_window)) {
+        Some((face, shown)) => carry_size(size, face, shown),
+        None => size,
+    }
 }
 
 /// 台本の無いスコープに預けた操作があれば、バルーンの大きさ `size` を、最初の操作が届いたときの面の大きさに直す。

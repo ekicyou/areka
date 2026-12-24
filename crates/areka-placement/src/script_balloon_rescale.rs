@@ -184,7 +184,7 @@ fn rebuild_one(
             ..shift
         };
     }
-    if before.user_moved || !before.keyword_pending {
+    if !before.keyword_pending {
         placement.balloon_keyword_base = None;
     }
     install_balloon(world, running, &placement, *settled, route);

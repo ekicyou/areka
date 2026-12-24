@@ -4,7 +4,7 @@
 
 use areka_placement::script_balloon::ScriptAlign::{Bottom, Center, Left, None as Auto, Right};
 
-use super::GhostWindowKind::Balloon;
+use super::GhostWindowKind::{Balloon, Char};
 use super::balloon_rescale_test_support::{PlacedBy, RescaleSeat};
 use super::balloon_wait_tests::{
     AUTO_SHELL, BALLOON_SWITCH_WAITS, FACES, Op, RIGHT_SHELL, SAVED, SHIFT, placed_by_face,
@@ -23,7 +23,55 @@ const AUTO_AT_1030: &[(&str, &str)] = &[
 ];
 
 /// 幅 340 の面の絵を出す（大きさは、そのフレームの突合で着く）。
-const WIDER: Op = |s| s.show_face(Balloon, (340, 240));
+pub(super) const WIDER: Op = |s| s.show_face(Balloon, (340, 240));
+
+/// キャラクターが別の幅の面へ替わる（100% で幅 400 から 500 か 300 へ。大きさは、そのフレームの突合で着く）。
+pub(super) const CHAR_FACES: [(&str, Op); 2] = [
+    ("広い", |s| s.show_face(Char, (500, 400))),
+    ("狭い", |s| s.show_face(Char, (300, 440))),
+];
+
+pub(super) type Seat = (PlacedBy, Option<&'static str>, bool);
+
+/// 台本の有無・面の値・動かしたかの組。
+pub(super) fn seats() -> impl Iterator<Item = Seat> {
+    [PlacedBy::Script, PlacedBy::Descript]
+        .into_iter()
+        .flat_map(|by| [None, Some("center")].map(|from| (by, from)))
+        .flat_map(|(by, from)| [false, true].map(|moved| (by, from, moved)))
+}
+
+/// 席の名前・バルーンの面の値・席を組む口。
+pub(super) struct Placed {
+    pub(super) name: String,
+    pub(super) face: Option<&'static str>,
+    pub(super) build: Box<dyn Fn() -> RescaleSeat>,
+}
+
+/// `seats()` の席と、descript が右に置く席（動かしていない・動かした）。
+pub(super) fn seats_and_right() -> Vec<Placed> {
+    let mut all: Vec<Placed> = seats()
+        .map(|seat @ (by, face, moved)| Placed {
+            name: format!("{seat:?}"),
+            face,
+            build: Box::new(move || placed_by_face(by, face, moved)),
+        })
+        .collect();
+    for moved in [false, true] {
+        all.push(Placed {
+            name: format!("右の descript 動かした {moved}"),
+            face: None,
+            build: Box::new(move || {
+                let mut s = RescaleSeat::new(Right, PlacedBy::Descript);
+                if moved {
+                    s.user_moves(SHIFT);
+                }
+                s
+            }),
+        });
+    }
+    all
+}
 
 /// 2 つの窓が 150% へ移る待ち方（バルーンの窓だけが移る待ち方を除く）。
 fn waits_of_both_windows() -> impl Iterator<Item = Wait> {
@@ -92,7 +140,7 @@ fn differences_in(
     wrong
 }
 
-fn assert_none(wrong: Vec<String>) {
+pub(super) fn assert_none(wrong: Vec<String>) {
     assert!(wrong.is_empty(), "{} 件\n{}", wrong.len(), wrong.join("\n"));
 }
 
@@ -173,7 +221,7 @@ fn a_moved_balloon_without_a_script_value_keeps_its_shift_through_a_command_and_
     );
 }
 
-const BALLOON_SWITCHES: [(&str, Op); 3] = [
+pub(super) const BALLOON_SWITCHES: [(&str, Op); 3] = [
     ("値なし", |s| s.switch_balloon(192, None)),
     ("40", |s| s.switch_balloon(192, Some("40"))),
     ("center", |s| s.switch_balloon(192, Some("center"))),
@@ -245,7 +293,7 @@ fn placed_in_shell(
         s.set_offset((0, 0));
     }
     if moved {
-        s.drag(SHIFT);
+        s.user_moves(SHIFT);
     }
     s
 }
@@ -491,4 +539,76 @@ fn commands_between_faces_of_different_sizes_end_where_they_would_after_the_wait
         }
     }
     assert_none(wrong);
+}
+
+/// キャラクターの面が替わった次のフレームの操作は、札で見送った面の幅で解く。
+#[test]
+fn an_operation_a_frame_after_a_character_face_of_another_width_ends_where_it_would_after_the_wait()
+{
+    let ops: [(&str, Op); 4] = [
+        ("右", |s| s.align(Right, true)),
+        ("center", |s| s.align(Center, true)),
+        ("初期化", |s| s.reset()),
+        ("右のシェル", |s| s.switch_shell(RIGHT_SHELL, None)),
+    ];
+    let mut wrong = Vec::new();
+    for (seat_at, seat) in seats_and_right().iter().enumerate() {
+        for (op_at, (name, op)) in ops.into_iter().enumerate() {
+            let (width, face) = CHAR_FACES[(seat_at + op_at) % 2];
+            let case = format!("{} {width} → {name}", seat.name);
+            let frames: &[&[Op]] = &[&[face], &[op]];
+            wrong.extend(differences_in(
+                &held_waits(),
+                &case,
+                &seat.build,
+                frames,
+                frames,
+            ));
+        }
+    }
+    assert_none(wrong);
+}
+
+/// 操作の間でキャラクターの面が替わると、後の操作を当てる前に、大きさが着いたときと同じく言葉で決めた位置を出し直す。
+#[test]
+fn a_character_face_between_two_operations_ends_where_it_would_after_the_wait() {
+    let firsts: [(&str, Op); 3] = [
+        ("center", |s| s.align(Center, true)),
+        ("初期化", |s| s.reset()),
+        ("右", |s| s.align(Right, true)),
+    ];
+    let mut wrong = Vec::new();
+    for (seat_at, seat) in seats_and_right().iter().enumerate() {
+        for (first_at, (name, first)) in firsts.into_iter().enumerate() {
+            let (width, face) = CHAR_FACES[(seat_at + first_at) % 2];
+            let case = format!("{} {name} → {width} → 同じ面の値", seat.name);
+            let frames: &[&[Op]] = &[&[first], &[face], &[same_face(seat.face)]];
+            wrong.extend(differences_in(
+                &held_waits(),
+                &case,
+                &seat.build,
+                frames,
+                frames,
+            ));
+        }
+    }
+    assert_none(wrong);
+}
+
+/// 面の大きさの着地は預けない。待ちの終わりには、窓ごとの最後の面だけが、キャラクター・バルーンの順で着く。
+/// 同じ待ちの別々のフレームで面が替わると、待ちの後に同じことをした席（(600, 0) と (150, -300)）とは違う位置になる。
+#[test]
+fn faces_landing_in_separate_frames_of_one_wait_count_only_by_the_last_one_of_each_window() {
+    let seat = || placed_by_face(PlacedBy::Script, None, false);
+    let [(_, wide), (_, narrow)] = CHAR_FACES;
+    assert_ends_at_while_held(
+        &seat,
+        &[&[|s| s.align(Right, true)], &[WIDER], &[wide]],
+        (750, 0),
+    );
+    assert_ends_at_while_held(
+        &seat,
+        &[&[|s| s.align(Center, true)], &[wide], &[narrow]],
+        (0, -300),
+    );
 }

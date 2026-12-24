@@ -14,7 +14,8 @@ use super::{
 };
 use crate::balloon_settled::BalloonSettled;
 use crate::display_scaling::StandardSizes;
-use crate::face_windowposition::{BalloonUserMoved, apply_face_windowposition, mark_user_moved};
+use crate::face_windowposition::{BalloonUserMoved, apply_face_windowposition};
+use crate::follow::test_support::user_moves_balloon;
 use crate::follow::{Anchored, BalloonFollow};
 use crate::layout_basis::note_settled_dpi;
 use crate::reseed::test_support::{booted_world, new_shell};
@@ -138,10 +139,10 @@ impl Seat {
             .cloned()
     }
 
-    /// 利用者がバルーンを動かした印を付ける（位置の初期化が当たると外れる）。
+    /// 利用者がバルーンを掴んで同じ所で離し、動かした印を付ける（位置の初期化が当たると外れる）。
     fn mark_moved(&mut self, scope: usize) {
         let c = self.char_window(scope);
-        mark_user_moved(&mut self.world, c);
+        user_moves_balloon(&mut self.world, c, (0, 0));
     }
 
     fn is_moved(&self, scope: usize) -> bool {

@@ -11,7 +11,8 @@ use wintf::ecs::{DPI, SizeI, WindowPos};
 use super::*;
 use crate::display_scaling::DisplayScaling;
 use crate::display_scaling::char_window_zoom;
-use crate::face_windowposition::{BalloonUserMoved, mark_user_moved};
+use crate::face_windowposition::BalloonUserMoved;
+use crate::follow::test_support::user_moves_balloon;
 use crate::follow::{BalloonFollow, OffsetRescale, rescale_follow_offset};
 use crate::layout_basis::note_settled_dpi;
 use crate::reseed::BalloonPlacementInputs;
@@ -120,18 +121,10 @@ impl Seat {
         (offset.x, offset.y)
     }
 
-    /// 利用者がバルーンを今の位置から `shift` だけ動かす。
+    /// 利用者がバルーンを今の位置から `shift` だけ動かして離す。
     fn user_moves(&mut self, scope: usize, shift: (i32, i32)) {
         let c = self.window(scope, Char);
-        let mut follow = self.follow(scope);
-        let base = follow.base();
-        let offset = PointPx {
-            x: follow.offset().x + shift.0,
-            y: follow.offset().y + shift.1,
-        };
-        follow.reestablish(offset, base.dpi.expect("係留ずみ"), base.zoom);
-        self.world.entity_mut(c).insert(follow);
-        mark_user_moved(&mut self.world, c);
+        user_moves_balloon(&mut self.world, c, shift);
     }
 
     /// 前の材料を控えてから `change` で窓を変え、組み直す。
@@ -302,14 +295,8 @@ fn shift_decided_again_replaces_the_unrounded_one() {
     let b = seat.window(0, Balloon);
     seat.world.entity_mut(b).insert(WindowDragging);
     seat.move_to(192, &BOTH);
-    seat.world.entity_mut(b).remove::<WindowDragging>();
-    let released = PointPx { x: -600 + 1, y: 0 };
-    let c = seat.window(0, Char);
-    seat.world.get_mut::<BalloonFollow>(c).unwrap().reestablish(
-        released,
-        DPI::from_dpi(192, 192),
-        DisplayZoom::FULL,
-    );
+    let (x, y) = seat.offset(0);
+    seat.user_moves(0, (-600 + 1 - x, -y));
     seat.move_to(384, &BOTH);
     assert_eq!(seat.offset(0), (-1200 + 2, 0));
 

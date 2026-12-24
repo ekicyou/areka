@@ -171,16 +171,7 @@ impl RescaleSeat {
         apply_shell_descript(world, &windows, &basis.source, &basis.balloon, &saved);
         assert_eq!(seat.offset(), (left, top), "前提: 記憶の位置に戻った");
 
-        for kind in [GhostWindowKind::Char, GhostWindowKind::Balloon] {
-            let window = seat.window(kind);
-            // 出たことの無い窓には、元の大きさも、描いたときの大きさの答えも無い。
-            seat.harness
-                .world
-                .entity_mut(window)
-                .remove::<NativeExtent>();
-            let target = seat.fake.targets.remove(&target_of(kind)).expect("target");
-            seat.unshown.push((kind, target));
-        }
+        seat.unshow();
         assert!(apply_script_balloon_align(
             &mut seat.harness.world,
             SEAT,
@@ -189,6 +180,20 @@ impl RescaleSeat {
             false
         ));
         seat
+    }
+
+    /// 2 つの窓を、まだ 1 度も出ていない窓にする。
+    pub(in crate::frame) fn unshow(&mut self) {
+        for kind in [GhostWindowKind::Char, GhostWindowKind::Balloon] {
+            let window = self.window(kind);
+            // 出たことの無い窓には、元の大きさも、描いたときの大きさの答えも無い。
+            self.harness
+                .world
+                .entity_mut(window)
+                .remove::<NativeExtent>();
+            let target = self.fake.targets.remove(&target_of(kind)).expect("target");
+            self.unshown.push((kind, target));
+        }
     }
 
     /// 1 フレームで `kinds` の窓を元の大きさ `native` の面で初めて出し、大きさの突合と着地の解き直しを本番の順で行う。
@@ -226,7 +231,12 @@ impl RescaleSeat {
             .is_some()
     }
 
-    /// 利用者がバルーンを今の位置から `shift` だけずらす。
+    /// 利用者がバルーンを今の位置から `shift` だけ動かし終える（掴み、動かし、離す）。
+    pub(in crate::frame) fn user_moves(&mut self, shift: (i32, i32)) {
+        user_moves_balloon(&mut self.harness, SCOPE, shift);
+    }
+
+    /// 掴んでいるバルーンを今の位置から `shift` だけずらす。離すまでは、言葉で決めた位置の材料が残る。
     pub(in crate::frame) fn drag(&mut self, shift: (i32, i32)) {
         drag_balloon(&mut self.harness, SCOPE, shift);
     }
@@ -572,8 +582,19 @@ fn target_of(kind: GhostWindowKind) -> TargetId {
     }
 }
 
-/// 利用者がバルーンを今の位置から `shift` だけずらした形にする（単独ドラッグのハンドラを本番の引数で呼ぶ）。
-pub(in crate::frame) fn drag_balloon(harness: &mut FrameHarness, scope: usize, shift: (i32, i32)) {
+/// 利用者がバルーンを今の位置から `shift` だけ動かし終える（掴み、動かし、離す）。
+pub(in crate::frame) fn user_moves_balloon(
+    harness: &mut FrameHarness,
+    scope: usize,
+    shift: (i32, i32),
+) {
+    grab_balloon(harness, scope, true);
+    drag_balloon(harness, scope, shift);
+    release_balloon(harness, scope);
+}
+
+/// 掴んでいるバルーンを今の位置から `shift` だけずらした形にする（単独ドラッグのハンドラを本番の引数で呼ぶ）。
+fn drag_balloon(harness: &mut FrameHarness, scope: usize, shift: (i32, i32)) {
     let balloon = harness.balloon_window(scope);
     let at = window_pos_of(harness, balloon);
     set_position(harness, balloon, Point::new(at.x + shift.0, at.y + shift.1));

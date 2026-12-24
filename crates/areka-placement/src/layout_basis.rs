@@ -54,7 +54,7 @@ struct LandedFace(Face);
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 struct HeldFace(Face);
 
-/// 預けた操作を当てる間だけ、バルーンの窓の大きさの代わりに標準を解かせる大きさ。
+/// 預けた操作を当てる間だけ、窓の大きさの代わりに標準を解かせる大きさ。
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
 struct AssumedExtent(SizeI);
 
@@ -67,22 +67,24 @@ pub fn layout_size(world: &World, window: Entity) -> Option<SizeI> {
         .or_else(|| window_size(world, window))
 }
 
-/// `solve` の間だけ、バルーンの窓 `balloon` の大きさを `size` として標準の位置を解かせる。
+/// `solve` の間だけ、`sized` の窓の大きさを、組にした大きさとして標準の位置を解かせる。
 ///
-/// `sized` が `None` か、今の大きさと同じなら、そのまま `solve` を呼ぶ。
-pub(crate) fn solve_with_balloon_size(
+/// `None` と、今の大きさと同じ組は、窓の大きさのまま解く。
+pub(crate) fn solve_with_sizes(
     world: &mut World,
-    sized: Option<(SizeI, Entity)>,
+    sized: [Option<(SizeI, Entity)>; 2],
     solve: impl FnOnce(&mut World),
 ) {
-    let assumed = sized.filter(|(size, balloon)| layout_size(world, *balloon) != Some(*size));
-    let Some((size, balloon)) = assumed else {
-        return solve(world);
-    };
-    world.entity_mut(balloon).insert(AssumedExtent(size));
+    let assumed = sized.map(|sized| {
+        let (size, window) = sized.filter(|(size, w)| layout_size(world, *w) != Some(*size))?;
+        world.entity_mut(window).insert(AssumedExtent(size));
+        Some(window)
+    });
     solve(world);
-    if let Ok(mut balloon) = world.get_entity_mut(balloon) {
-        balloon.remove::<AssumedExtent>();
+    for window in assumed.into_iter().flatten() {
+        if let Ok(mut window) = world.get_entity_mut(window) {
+            window.remove::<AssumedExtent>();
+        }
     }
 }
 

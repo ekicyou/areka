@@ -226,14 +226,26 @@ pub fn rederive_keyword_on_unwritten_landing(
     let Some(base) = world.get::<BalloonKeywordBase>(char_window).copied() else {
         return;
     };
-    if !reads_late_size(world, char_window, &base) {
+    if reads_late_size(world, char_window, &base) {
+        rederive_keyword_on_landing(world, char_window, solved, landed);
+    }
+}
+
+/// キャラクターの窓の大きさが `from` から `to` に替わったときと同じに、言葉で決めた位置を出し直して置き直す。
+pub(crate) fn rederive_keyword_on_landing(
+    world: &mut World,
+    char_window: Entity,
+    from: SizeI,
+    to: SizeI,
+) {
+    if world.get::<BalloonKeywordBase>(char_window).is_none() {
         return;
     }
     let px = |size: SizeI| SizePx {
         w: size.width,
         h: size.height,
     };
-    rederive_keyword_balloon_offset(world, char_window, Some(px(solved)), px(landed));
+    rederive_keyword_balloon_offset(world, char_window, Some(px(from)), px(to));
     if world.get::<BalloonKeywordBase>(char_window).is_none() {
         refollow_balloon(world, char_window, PlacementRoute::ReportedSizeReconcile);
     }

@@ -6,7 +6,7 @@ use wintf::ecs::{DPI, SizeI, WindowPos};
 
 use super::{
     Face, LateExtent, face_without_hold, landed_face, layout_size, note_held_face,
-    note_late_extent, note_settled_dpi, scope_waits, solve_with_balloon_size,
+    note_late_extent, note_settled_dpi, scope_waits, solve_with_sizes,
 };
 use crate::diag::PlacementRoute;
 use crate::dpi_sync::DpiSyncHold;
@@ -338,7 +338,7 @@ fn a_balloon_size_is_assumed_only_while_solving() {
     let assumed = SizeI::new(real.width + 60, real.height + 40);
 
     let mut seen = None;
-    solve_with_balloon_size(&mut world, Some((assumed, balloon)), |world| {
+    solve_with_sizes(&mut world, [Some((assumed, balloon)), None], |world| {
         seen = layout_size(world, balloon);
     });
     assert_eq!(seen, Some(assumed));
@@ -348,7 +348,7 @@ fn a_balloon_size_is_assumed_only_while_solving() {
         "解いた後は窓の大きさ"
     );
 
-    solve_with_balloon_size(&mut world, None, |world| {
+    solve_with_sizes(&mut world, [None, None], |world| {
         seen = layout_size(world, balloon);
     });
     assert_eq!(seen, Some(real));

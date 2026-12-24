@@ -13,7 +13,7 @@ use super::super::test_support::{FakeReports, FrameHarness, size_of};
 use super::super::transition_test_support::{offset_of, window_pos_of};
 use super::GhostWindowKind::{Balloon, Char};
 use super::balloon_rescale_test_support::{
-    PlacedBy, RescaleSeat, Split, drag_balloon, grab_balloon, release_balloon,
+    PlacedBy, RescaleSeat, Split, grab_balloon, release_balloon, user_moves_balloon,
 };
 
 const SHIFT: (i32, i32) = (10, 7);
@@ -262,7 +262,7 @@ fn a_scale_change_does_not_pull_a_held_balloon_back_into_the_screen() {
 fn a_drag_that_cannot_move_the_balloon_does_not_stop_the_rebuild() {
     for first in [Char, Balloon] {
         let mut s = RescaleSeat::new(Left, PlacedBy::Script);
-        s.drag(SHIFT);
+        s.user_moves(SHIFT);
         s.grab(false);
 
         s.move_both(144, first, Split::SameFrame);
@@ -277,7 +277,7 @@ fn a_drag_that_cannot_move_the_balloon_does_not_stop_the_rebuild() {
 #[test]
 fn a_script_command_during_a_drag_that_cannot_move_still_places_the_balloon() {
     let mut s = RescaleSeat::new(Left, PlacedBy::Script);
-    s.drag(SHIFT);
+    s.user_moves(SHIFT);
     s.grab(false);
 
     s.align(Right, true);
@@ -292,7 +292,7 @@ fn a_script_command_during_a_drag_that_cannot_move_still_places_the_balloon() {
 fn releasing_at_the_same_place_decides_the_shift_again() {
     for (released, at_288) in [(false, (-900 + 3, 0)), (true, (-900 + 4, 0))] {
         let mut s = RescaleSeat::new(Left, PlacedBy::Script);
-        s.drag((1, 0));
+        s.user_moves((1, 0));
         s.move_both(144, Char, Split::SameFrame);
         assert_eq!(s.offset(), (-450 + 2, 0));
         if released {
@@ -388,7 +388,7 @@ fn pair_with_a_shifted_balloon(scope: usize, limit: bool) -> (FrameHarness, Fake
         .world
         .entity_mut(balloon)
         .insert(BalloonLimit(limit));
-    drag_balloon(&mut harness, scope, SHIFT);
+    user_moves_balloon(&mut harness, scope, SHIFT);
     (harness, source)
 }
 

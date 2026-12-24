@@ -17,7 +17,7 @@ use wintf::ecs::{DPI, WindowPos};
 use super::super::display_scaling_test_support::FakeZoomPresenter;
 use super::super::test_support::{FakeReports, FrameHarness, placement_basis, size_of};
 use super::super::transition_test_support::{follow_of, settle_at};
-use super::balloon_rescale_test_support::drag_balloon;
+use super::balloon_rescale_test_support::user_moves_balloon;
 use crate::scaling_write::ScalingChange;
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
@@ -145,7 +145,7 @@ fn at_400_unsynced_an_unmoved_balloon_follows_the_balloon_size_across_screens() 
 #[test]
 fn at_400_unsynced_a_balloon_the_user_moved_changes_only_by_the_ratio() {
     let (mut harness, mut fake) = at_96(400, false, true);
-    drag_balloon(&mut harness, 0, (30, 20));
+    user_moves_balloon(&mut harness, 0, (30, 20));
     let by_ratio = by_ratio_to(&harness, 192);
 
     move_to(&mut harness, &mut fake, 192);
