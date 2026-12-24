@@ -601,7 +601,7 @@ pub(super) const fn deferral_covers_route(route: Option<PlacementRoute>) -> bool
 /// キャラ窓帰属モニタの作業領域内へ補正される（[`apply_balloon_limit_gate`]）。
 /// それ以外の対象（キャラ窓・[`BalloonLimit`]`(false)`・Component 非保持窓）の挙動は
 /// 従来と **bit 同一**である——分岐は route ではなく**対象窓の Component**＝
-/// データ駆動で、route 語彙は観測のままに保たれる。
+/// データ駆動で、route 語彙は観測のままに保たれる。利用者がドラッグ中のバルーンは補正しない。
 ///
 /// 本関数が ECS 経路の位置書込の**単一ライター**であることが、補正を「経路によらず常時」と
 /// 経路個別の規律ではなく**構造**で成立させる要点である（将来の書込口も自動被覆される）。補正は `x`／`y` を再束縛して以降の全処理

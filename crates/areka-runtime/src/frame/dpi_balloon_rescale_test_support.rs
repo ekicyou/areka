@@ -22,7 +22,7 @@ use areka_placement::seat_windows::seat_windows;
 use areka_placement::spawn::BalloonKeywordBase;
 use areka_sylphya::{Axis, PersistKey};
 use bevy_ecs::entity::Entity;
-use wintf::ecs::drag::DragEvent;
+use wintf::ecs::drag::{DragConfig, DragEndEvent, DragEvent, OnDragEnd, WindowDragging};
 use wintf::ecs::pointer::Phase;
 use wintf::ecs::{DPI, Point, SizeI, WindowPos};
 
@@ -221,6 +221,27 @@ impl RescaleSeat {
     /// 利用者がバルーンを今の位置から `shift` だけずらす。
     pub(in crate::frame) fn drag(&mut self, shift: (i32, i32)) {
         drag_balloon(&mut self.harness, SCOPE, shift);
+    }
+
+    /// 利用者がバルーンを掴む。`movable` が偽なら、動かせない指定で効かないドラッグにする。
+    pub(in crate::frame) fn grab(&mut self, movable: bool) {
+        grab_balloon(&mut self.harness, SCOPE, movable);
+    }
+
+    /// 掴んだバルーンを、窓の今の位置で離す（本番の離したときの口）。
+    pub(in crate::frame) fn release(&mut self) {
+        release_balloon(&mut self.harness, SCOPE);
+    }
+
+    /// 台本がバルーンの向きを変える。
+    pub(in crate::frame) fn align(&mut self, align: ScriptAlign, landed: bool) {
+        assert!(apply_script_balloon_align(
+            &mut self.harness.world,
+            SEAT,
+            SCOPE as u32,
+            align,
+            landed
+        ));
     }
 
     /// 位置の初期化で、バルーンを今の標準の位置へ戻す。
@@ -423,4 +444,30 @@ pub(in crate::frame) fn drag_balloon(harness: &mut FrameHarness, scope: usize, s
         timestamp: Instant::now(),
     });
     assert!(!on_balloon_drag(&mut harness.world, balloon, balloon, &ev));
+}
+
+/// 利用者がバルーンを掴む。`movable` が偽なら、動かせない指定で効かないドラッグにする。
+pub(in crate::frame) fn grab_balloon(harness: &mut FrameHarness, scope: usize, movable: bool) {
+    let balloon = harness.balloon_window(scope);
+    let mut entity = harness.world.entity_mut(balloon);
+    entity.insert(WindowDragging);
+    entity
+        .get_mut::<DragConfig>()
+        .expect("DragConfig")
+        .move_window = movable;
+}
+
+/// 掴んだバルーンを、窓の今の位置で離す（本番の離したときの口）。
+pub(in crate::frame) fn release_balloon(harness: &mut FrameHarness, scope: usize) {
+    let balloon = harness.balloon_window(scope);
+    let world = &mut harness.world;
+    let on_end = world.get::<OnDragEnd>(balloon).expect("OnDragEnd").0;
+    let ev = Phase::Bubble(DragEndEvent {
+        target: balloon,
+        position: Point::new(0, 0),
+        cancelled: false,
+        timestamp: Instant::now(),
+    });
+    assert!(!on_end(world, balloon, balloon, &ev));
+    world.entity_mut(balloon).remove::<WindowDragging>();
 }

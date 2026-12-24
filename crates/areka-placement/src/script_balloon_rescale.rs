@@ -9,9 +9,9 @@ use std::collections::BTreeSet;
 use bevy_ecs::prelude::{Component, Entity};
 use bevy_ecs::world::World;
 use tracing::{debug, info, warn};
-use wintf::ecs::WindowDragging;
 
-use super::balloon_lock::balloon_drag_held;
+use super::balloon_lock::balloon_dragged;
+use super::balloon_settled::record_settled;
 use super::diag::PlacementRoute;
 use super::display_scaling::write_standard_sizes;
 use super::face_windowposition::{BalloonUserMoved, mark_user_moved};
@@ -22,7 +22,7 @@ use super::resolver::{OffsetBase, PointPx, ScopeInput};
 use super::script_balloon::{ScriptBalloonUnsettled, is_script_placed};
 use super::seat::{GhostSeatId, seat_ghost_name};
 use super::seat_windows::{seat_state, seat_windows};
-use super::spawn::BalloonKeywordBase;
+use super::spawn::{BalloonKeywordBase, GhostWindowMarker};
 
 /// 拡大率の相の前に求めた、席の台本のバルーンの標準とずらし。
 #[derive(Debug, Default)]
@@ -77,7 +77,7 @@ pub fn capture_script_shifts(
         .filter(|&scope| {
             let dragged = windows
                 .balloon_window(scope)
-                .is_some_and(|b| is_dragged(world, b));
+                .is_some_and(|b| balloon_dragged(world, b));
             if dragged && proceed.contains(&scope) {
                 info!(
                     event = "script_balloon_reanchor_skipped",
@@ -254,8 +254,43 @@ fn scale_user_shift(
     Ok(placed)
 }
 
-fn is_dragged(world: &World, balloon: Entity) -> bool {
-    world.entity(balloon).contains::<WindowDragging>() && !balloon_drag_held(world, balloon)
+/// 利用者がバルーンを動かして追従の基準が替わったので、丸める前のずらしの控えを外す。
+pub(crate) fn forget_shift_origin(world: &mut World, char_window: Entity) {
+    world.entity_mut(char_window).remove::<UserShiftOrigin>();
+}
+
+/// 離したバルーンの側を今の材料で控え直し、着地の前なら仮の標準も今の標準にする。
+///
+/// ドラッグ中は、台本の値・大きさ・拡大率が替わってもどちらも直さない。仮の標準を古いまま残すと、
+/// 着地の時にその差が離した位置へ足される。
+pub(crate) fn note_released_standard(world: &mut World, char_window: Entity) {
+    match solve_window(world, char_window) {
+        Ok(StandardScope {
+            placement, settled, ..
+        }) => {
+            record_settled(world, char_window, settled);
+            if let Some(mut marker) = world.get_mut::<ScriptBalloonUnsettled>(char_window) {
+                marker.provisional = placement.balloon_offset;
+            }
+        }
+        Err(reason) => warn!(
+            event = "balloon_release_unnoted",
+            entity = ?char_window,
+            reason,
+            "標準を解けないので、離したバルーンの側と着地の前の仮の標準を直さない"
+        ),
+    }
+}
+
+fn solve_window(world: &World, char_window: Entity) -> Result<StandardScope, &'static str> {
+    let seat = world
+        .get::<GhostWindowMarker>(char_window)
+        .ok_or("no_ghost_window_marker")?
+        .seat;
+    solve(world, seat)?
+        .into_iter()
+        .find(|s| s.running.char_window == char_window)
+        .ok_or("not_resolved")
 }
 
 fn solve(world: &World, seat: GhostSeatId) -> Result<Vec<StandardScope>, &'static str> {

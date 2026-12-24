@@ -8,6 +8,7 @@ use tracing::{debug, info, warn};
 use wintf::ecs::SizeI;
 use wintf::ecs::drag::WindowDragging;
 
+use crate::balloon_lock::balloon_dragged;
 use crate::config::{BalloonSide, BalloonXMode, ScopeConfig};
 use crate::display_scaling::char_window_zoom;
 use crate::face_windowposition::{BalloonUserMoved, mark_user_moved};
@@ -507,6 +508,7 @@ fn reseat(world: &mut World, solved: StandardScope, prev: Option<PointPx>) -> bo
 /// 着地前の印のあるスコープのうち `landed` が真と答えたものの印を外し、着地した大きさで解き直す。
 ///
 /// 利用者が動かしていれば、仮の大きさの標準からの差を追従の値に足してそのずらしを残す。
+/// ドラッグ中のバルーンは、離すまで待つ。
 pub fn resettle_script_balloons(
     world: &mut World,
     seat: GhostSeatId,
@@ -522,7 +524,11 @@ pub fn resettle_script_balloons(
         let Some(marker) = world.get::<ScriptBalloonUnsettled>(char_window).copied() else {
             continue;
         };
-        if !landed(scope as u32) {
+        // ドラッグ中は印を残し、離した後の巡で解き直す。ここで据えると、掴んだバルーンが手から離れる。
+        let dragged = windows
+            .balloon_window(scope)
+            .is_some_and(|b| balloon_dragged(world, b));
+        if dragged || !landed(scope as u32) {
             continue;
         }
         world

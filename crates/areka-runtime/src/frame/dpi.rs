@@ -643,6 +643,10 @@ mod balloon_hidden_tests;
 #[path = "dpi_balloon_first_show_tests.rs"]
 mod balloon_first_show_tests;
 
+#[cfg(test)]
+#[path = "dpi_balloon_drag_tests.rs"]
+mod balloon_drag_tests;
+
 #[cfg(all(test, target_pointer_width = "64"))]
 #[path = "drawn_extent_tests.rs"]
 mod drawn_extent_tests;

@@ -4,13 +4,14 @@ use std::collections::BTreeSet;
 
 use areka_emo_present::presenter::NativeExtent;
 use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
-use wintf::ecs::{SizeI, WindowPos};
+use wintf::ecs::pointer::Phase;
+use wintf::ecs::{SizeI, WindowDragging, WindowPos};
 
 use super::*;
 use crate::display_scaling::StandardSizes;
 use crate::face_windowposition::{apply_face_windowposition, mark_user_moved};
-use crate::follow::MonitorSnapshot;
-use crate::follow::{BalloonFollow, OffsetBase};
+use crate::follow::test_support::drag_end_event_at;
+use crate::follow::{BalloonFollow, MonitorSnapshot, OffsetBase, on_balloon_drag_end};
 use crate::persist::{balloon_offset_entries, char_pos_entries, restore_and_judge};
 use crate::reseed::test_support::{booted_world, new_shell};
 use crate::reseed::{BalloonPlacementInputs, apply_shell_descript};
@@ -210,6 +211,36 @@ fn side_fixed_by_script_is_not_kept_after_switching_to_auto() {
 
     assert_eq!(offset_x(&world, &windows), KERO_WIDTH + 10);
     assert_eq!(settled(&world, &windows), Some(RIGHT_BY_AUTO));
+}
+
+#[test]
+fn release_notes_the_side_the_script_chose_during_the_drag() {
+    let (mut world, windows) = seat_with_auto_kero();
+    align(&mut world, ScriptAlign::None);
+    move_right_by_10(&mut world, &windows);
+    let b = windows.balloon_window(1).unwrap();
+
+    for (chosen, note) in [
+        (
+            ScriptAlign::Right,
+            BalloonSettled {
+                direction: BalloonDirection::Right,
+                by_auto: false,
+            },
+        ),
+        (ScriptAlign::None, LEFT_BY_AUTO),
+    ] {
+        let before = settled(&world, &windows);
+        world.entity_mut(b).insert(WindowDragging);
+        align(&mut world, chosen.clone());
+        assert_eq!(settled(&world, &windows), before, "{chosen:?}: ドラッグ中");
+
+        let ev = Phase::Bubble(drag_end_event_at(b, (0, 0)));
+        on_balloon_drag_end(&mut world, b, b, &ev);
+        world.entity_mut(b).remove::<WindowDragging>();
+
+        assert_eq!(settled(&world, &windows), Some(note), "{chosen:?}");
+    }
 }
 
 #[test]
