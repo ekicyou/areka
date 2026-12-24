@@ -149,6 +149,8 @@ pub(super) enum Fault {
     None,
     /// 描く場所（変換の平行移動と原点）を鍵に入れない。
     DropPlace,
+    /// 先に在るインクと重なっても置く（走りの中の字形どうしの重なりは見る）。
+    IgnoreInk,
 }
 
 impl Default for PictureStore {
@@ -278,10 +280,15 @@ impl LayerPictures {
         add(&mut self.store.borrow_mut());
     }
 
+    #[cfg(test)]
+    pub(super) fn fault(&self) -> Fault {
+        self.store.borrow().fault
+    }
+
     /// 較正の壊し方を当てた鍵。
     #[cfg(test)]
     pub(super) fn faulted(&self, mut key: GlyphKey) -> GlyphKey {
-        if self.store.borrow().fault == Fault::DropPlace {
+        if self.fault() == Fault::DropPlace {
             key.transform[4..].fill(0);
             key.origin = (0, 0);
         }

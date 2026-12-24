@@ -11,6 +11,8 @@ use windows_numerics::{Matrix3x2, Vector2};
 use wintf::com::shared::{D2D1Bitmap1, D2D1DeviceContext};
 use wintf::numerics::RectF;
 
+#[cfg(test)]
+use super::super::pictures::Fault;
 use super::super::pictures::{
     GlyphClass, GlyphEntry, GlyphKey, GlyphKind, LayerId, LayerPictures, face_address,
 };
@@ -622,6 +624,10 @@ impl Painter {
         let Some(reuse) = &self.reuse else {
             return Ok(false);
         };
+        #[cfg(test)]
+        if reuse.pictures.fault() == Fault::IgnoreInk {
+            return Ok(true);
+        }
         let (now, mut inks, banded) = {
             let mut canvas = self.canvas()?;
             let art = canvas.color == ColorPath::Art;

@@ -387,3 +387,6 @@ fn a_run_that_is_not_placed_leaves_the_painter_as_it_was() {
         }
     }
 }
+
+#[path = "viewbox_draw_reuse_runs_tests.rs"]
+mod reuse_runs;

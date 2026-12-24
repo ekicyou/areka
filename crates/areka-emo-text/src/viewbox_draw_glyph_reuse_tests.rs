@@ -521,12 +521,26 @@ struct Talk {
 
 impl Talk {
     fn new(font: &str, text: &str, writing: WritingMode, k: f32, compose: ComposeMode) -> Talk {
-        const IMAGE: (u32, u32) = (300, 200);
         let b = Bench::new();
+        Talk::on(Rig::new(), &b, (300, 200), font, text, writing, k, compose)
+    }
+
+    /// 足場 `rig` の上に、画像の寸 `image` の区画を 1 つ足して組む。
+    #[allow(clippy::too_many_arguments)]
+    fn on(
+        mut rig: Rig,
+        b: &Bench,
+        image: (u32, u32),
+        font: &str,
+        text: &str,
+        writing: WritingMode,
+        k: f32,
+        compose: ComposeMode,
+    ) -> Talk {
         b.layout(font, text);
         let model = live_diff_model_font(Some(font), Some(16));
         let font = ResolvedFont::resolve(&model);
-        let region = TextRegion::resolve(&model, IMAGE, writing);
+        let region = TextRegion::resolve(&model, image, writing);
         let config = TextLayerConfig::default();
         let metrics = DWriteMetrics::new(&b.factory, &font, writing, &config).expect("送り幅");
         let items = glyph_items(text);
@@ -534,8 +548,7 @@ impl Talk {
         let (lines, canvas, window) =
             layout_frame(&items, count, &region, writing, 16.0, &metrics, wrap);
         assert_eq!(lines.len(), 1, "1 行に収まる");
-        let mut rig = Rig::new();
-        let surface = rig.attach(IMAGE, k);
+        let surface = rig.attach(image, k);
         require_hardware(rig.core());
         let mut exec = ViewboxExecutor::new(rig.core()).expect("描き手");
         exec.set_compose_mode(compose);
@@ -596,7 +609,7 @@ impl Talk {
     }
 
     fn render(&mut self, show: &Show) {
-        let opacity = |i: usize| 1.0 / (i + 2) as f32;
+        let opacity = |i: usize| 1.0 / (i % 8 + 2) as f32;
         let (glyphs, moving) = match show.clone() {
             Settled => (Vec::new(), Vec::new()),
             Fading(at) => (at.map(|i| (i, opacity(i))).collect(), Vec::new()),
@@ -681,9 +694,10 @@ impl Talk {
         }
     }
 
-    fn end(self) {
+    fn end(self) -> Rig {
         let Talk { mut rig, exec, .. } = self;
         rig.keep(exec);
+        rig
     }
 }
 
@@ -954,3 +968,6 @@ fn a_row_with_reuse_off_is_drawn_as_a_row_without_color_glyphs() {
 
 #[path = "viewbox_draw_glyph_bake_tests.rs"]
 mod bake;
+
+#[path = "viewbox_draw_reuse_rows_tests.rs"]
+mod rows;

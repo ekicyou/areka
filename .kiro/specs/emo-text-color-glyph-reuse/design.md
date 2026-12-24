@@ -164,7 +164,9 @@ graph TB
 | `viewbox_draw_glyph_reuse.rs` | `viewbox_draw_glyphs.rs` の子。鍵を作る・走りを見分ける・インクを測って焼く・置いてよいかを決める・置く | 460 |
 | `viewbox_draw_pictures_tests.rs` | 置き場の檻（貸し出し・返却・上限・使った順・失敗・片付け） | 450 |
 | `viewbox_draw_glyph_reuse_tests.rs` | 鍵・単位・インク・判定・走りの見分けの檻 | 600 |
-| `viewbox_draw_reuse_pixels_tests.rs` | 使い回しの有り無しの画素の檻（実 GPU） | 650 |
+| `viewbox_draw_reuse_pixels_tests.rs` | 絵文字と飾りの行の、受け手と `DrawTextLayout` の画素の比べ（実 GPU） | 370 |
+| `viewbox_draw_reuse_rows_tests.rs`・`viewbox_draw_reuse_runs_tests.rs` | 使い回しの有り無しの画素の檻（実 GPU）。行を本番の描き手で描く比べと、走りを受け手へ直に渡す比べ | 310・560 |
+| `viewbox_draw_glyph_bake_tests.rs`・`viewbox_draw_glyph_ink_tests.rs`・`viewbox_draw_glyph_place_tests.rs` | 焼く・先に在るインク・走りの見分けのテスト | 450・560・390 |
 | `viewbox_draw_picture_life_tests.rs` | 寿命の檻（3 つの場面と較正） | 500 |
 | `actor_picture_count_tests.rs` | 回数の檻（同じトークのくり返し・矢印・描き直しの回数 0） | 450 |
 
@@ -752,7 +754,7 @@ impl ScaleContract { pub fn new(scale: f32) -> Self; }
 - 省ける記録し直し: 切れ目と同じフレームに同じ行が出ると `line_records` が増えず、選択肢の当たり行は残る。違う行・途中の字を持つ行・番号の意味が変わった行は記録し直す。残した回の画素は、新しく付けた区画の 1 フレーム目と一致する（5.7）。
 - 走査: 絵文字の書体の数字だけの行は `color` が偽で、`DrawTextLayout` を通る。単色の書体だけの行は 1 回も種類を聞かない（1.7）。
 
-### Pixel Tests（実 GPU・`viewbox_draw_reuse_pixels_tests.rs`）
+### Pixel Tests（実 GPU・`viewbox_draw_reuse_{pixels,rows,runs}_tests.rs`）
 
 - 組み合わせ: `U8`・`F16` × 横書き・縦書き × 拡大率 1.0・1.25・1.5・2.0。「使い回しなし」「初めて」「覚えた後」の 3 つをバイトで比べる（2.1・2.2・2.6）。
 - 見本と位置は `research.md` §18 をもとに組む。行の描きを受け手へ直に渡すテストでは、切り替わりの両側の位置を必ず含める。描き手を通すテストでは、位置は配置が決めるので、拡大率と行の並びで散らす。
