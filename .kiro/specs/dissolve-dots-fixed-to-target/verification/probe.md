@@ -194,3 +194,19 @@ assertion `left == right` failed: (-30, -20): 外形の左上から (-30, -20)
 | 12 | 5 | **2** |
 
 2 画素の広げ方では、格子の線の向こうへ出た縁の点が描かれない。このため、実装は `2 × 倍率`（1 倍以下なら 2）だけ広げる。描き直しの範囲（`diff.rs` の `item_bounds`）と同じ幅である。テストは `dots_reach_the_blurred_edge_beyond_a_tile`。
+
+## 実装した描き方を実機の GPU で確かめた記録（要件 3.7）
+
+2026-12-24 に、実機の GPU の装置で T2・T5・T7 を 1 回走らせた。窓は出していない。**3 本とも緑だった。**
+
+- GPU: Intel(R) Arc(TM) Graphics（テストが使った装置の DXGI の名前）。ドライバー 32.0.101.8860。
+- 装置の替え方: `emit_test_support.rs` の `warp_device()` と `other_device_dc()` を、一時的に `D3D_DRIVER_TYPE_HARDWARE` で作る形にした。`warp_device()` では、装置の名前が `Microsoft Basic Render Driver` でないことを `assert` し、呼んだテストの名前を出して、3 本がこの装置を使ったことを確かめた。`warp_dc()` と `warp_factory()` は `warp_device()` から作るので、同じ装置になる。走らせた後に元へ戻し、SHA-256 で一致を確かめた。
+- コマンド: `cargo test -p wintf --lib emit_dissolve -- --nocapture`
+
+| テスト | 実機の GPU |
+|---|---|
+| T2 `dots_stay_when_a_plain_picture_moves` | 緑 |
+| T5 `dots_stay_when_another_picture_changes_the_corner_of_the_sheet` | 緑 |
+| T7 `dots_inside_a_scaled_nested_group_stay_while_it_rests` | 緑 |
+
+同じ切り替えで、`emit_dissolve` に一致するほかの 10 本もすべて緑だった。このうち 8 本は実機の GPU で描き、残る 2 本は装置を使わない計算のテストである。装置を戻した後の WARP でも 13 本が緑である。
