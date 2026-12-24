@@ -84,6 +84,7 @@ mod install;
 mod update;
 
 mod file_drop;
+mod key_press;
 mod taskbar_button;
 
 /// 台本のインストール・更新の要求を席ごとに受ける器。
