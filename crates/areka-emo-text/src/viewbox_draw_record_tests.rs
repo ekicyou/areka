@@ -26,7 +26,7 @@ use super::record::row_tiles;
 use super::render::LineDraw;
 use super::test_support::{
     Rig, choice_canvas_from, draw_offscreen_in, glyph_items, layout_frame, live_diff_model_font,
-    table_with,
+    same_pixels, table_with,
 };
 use super::underline::has_bitmap_formats;
 use crate::actor::test_support::physical;
@@ -295,6 +295,80 @@ fn dot_bitmap_is_baked_once_per_key_and_placed_on_whole_pixels() {
         .dot_bitmap(&dot(10.4, 7.7, 5.0), &brush, 2.0)
         .expect("丸の絵");
     assert_eq!(exec.dots_baked, baked + 1, "位相が違えば焼く");
+}
+
+/// 文字の色 `color` の「丸 あ 丸 い」の行を記録し、再生した行の範囲の画素を返す。
+fn two_dot_row(rig: &mut Rig, exec: &mut ViewboxExecutor, color: (u8, u8, u8)) -> Vec<u8> {
+    let (mode, k) = (WritingMode::HorizontalTb, 1.33);
+    let mut font = ResolvedFont::resolve(&line_model());
+    font.inline_marker = InlineMarkerLook::Dot;
+    font.color = color;
+    font.looks.default.color = color;
+    let text = format!("{MARKER_GLYPH}あ{MARKER_GLYPH}い");
+    let canvas = line_canvas(rig, &font, mode, &text);
+    let (draw, range) =
+        lines_of(exec, &canvas, &font, mode, &StyleTable::default(), k).swap_remove(0);
+    let recorded = exec.record_line(&draw, range, k).expect("記録");
+    let size = physical(CANVAS, k);
+    let px = replay(exec, size, &recorded.list, (PAD, PAD));
+    crop(&px, size, range.translate(PAD, PAD))
+}
+
+fn assert_same_row(what: &str, want: &[u8], got: &[u8]) {
+    let size = ((want.len() / 4) as u32, 1);
+    same_pixels(what, size, ComposeMode::U8, want, got);
+}
+
+/// 丸の絵は台詞の切れ目をまたいで残り、見た目の違う台詞は自分の絵を持つ。
+#[test]
+fn dot_pictures_outlive_the_talk_and_a_new_look_gets_its_own() {
+    const RED: (u8, u8, u8) = (200, 0, 0);
+    const BLUE: (u8, u8, u8) = (0, 0, 200);
+    let mut rig = Rig::new();
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+    let first = two_dot_row(&mut rig, &mut exec, RED);
+    let baked = exec.dots_baked;
+    assert!(baked > 0, "1 回目は焼く");
+
+    exec.request_clear();
+    let again = two_dot_row(&mut rig, &mut exec, RED);
+    assert_eq!(exec.dots_baked, baked, "同じ台詞の 2 回目は焼かない");
+    assert_same_row("2 回目の台詞", &first, &again);
+
+    exec.request_clear();
+    let blue = two_dot_row(&mut rig, &mut exec, BLUE);
+    assert_eq!(exec.dots_baked, baked * 2, "色の違う台詞は焼く");
+    let mut fresh = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+    let want = two_dot_row(&mut rig, &mut fresh, BLUE);
+    assert_same_row("色の違う台詞", &want, &blue);
+}
+
+/// 丸の絵の覚えは 64 枚を超えず、行の途中で空になっても先の丸は行に残る。
+#[test]
+fn dot_pictures_are_emptied_before_the_65th() {
+    let mut rig = Rig::new();
+    let mut fresh = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+    let color = (0, 0, 0);
+    let want = two_dot_row(&mut rig, &mut fresh, color);
+    assert_eq!(fresh.dots.len(), 2, "行の丸 2 つは別の絵");
+
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+    let brush = fresh.solid_brushes.values().next().expect("筆").clone();
+    for i in 0..63 {
+        let ellipse = D2D1_ELLIPSE {
+            point: Vector2 { x: 10.0, y: 10.0 },
+            radiusX: 2.0 + i as f32 / 16.0,
+            radiusY: 2.0 + i as f32 / 16.0,
+        };
+        exec.dot_bitmap(&ellipse, &brush, 1.0).expect("丸の絵");
+    }
+    assert_eq!(exec.dots.len(), 63);
+
+    // 行の 1 つ目の丸が 64 枚目、2 つ目が 65 枚目。
+    let got = two_dot_row(&mut rig, &mut exec, color);
+    assert_eq!(exec.dots_baked, 65);
+    assert_eq!(exec.dots.len(), 1, "65 枚目を足す前に空にする");
+    assert_same_row("空にした行", &want, &got);
 }
 
 /// 丸の印の行を送りの位置（整数の物理ピクセル）を変えて再生した画素は、どの位置でもバイトで一致する。

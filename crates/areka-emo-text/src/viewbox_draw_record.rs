@@ -53,6 +53,9 @@ pub(super) struct LineInput<'a> {
 /// 丸の絵の鍵（k・中心の物理ピクセルの端数の位相 x・y・半径・色の 4 成分。どれもビットそのもの）。
 pub(super) type DotKey = (u32, (u32, u32), u32, [u32; 4]);
 
+/// 覚える丸の絵の上限（枚）。
+pub(super) const DOTS_MAX: usize = 64;
+
 /// 行の記録の作業の入れ物（焼いた丸の絵と区切りの絵の列）。記録の後は空にして容量だけ残す。
 #[derive(Default)]
 pub struct RecordScratch {
@@ -483,6 +486,9 @@ impl ViewboxExecutor {
         #[cfg(test)]
         {
             self.dots_baked += 1;
+        }
+        if self.dots.len() >= DOTS_MAX {
+            self.dots.clear();
         }
         self.dots.insert(key, bitmap.clone());
         Ok((rect, bitmap))

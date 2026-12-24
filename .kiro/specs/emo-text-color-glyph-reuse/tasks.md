@@ -176,7 +176,7 @@
   - _Dispatch: standard — 印の面と本体の間で覚えを受け渡す_
   - _Requirements: 5.2, 5.3_
 
-- [ ] 5.2 (P) 丸の印の絵を、台詞の切れ目で捨てない
+- [x] 5.2 (P) 丸の印の絵を、台詞の切れ目で捨てない
   - 台詞の切れ目で空にせず、64 枚に達したら次の 1 枚を足す前に空にする
   - 行の記録のテストのファイルで、普通のバルーンの同じ台詞の 2 回目に作る数が 0 になるテストと、既存の印のテストが緑
   - _Boundary: RecordPaths_
@@ -352,3 +352,6 @@
 - 5.1: 壊し方と赤（`marker_surface_tests.rs`）: 覚えを使わない・面ごとに覚える → `arrow_pictures_are_made_once_across_draws_and_rebuilt_surfaces`、絵の替わりを見ない・新しい絵を作って前の絵を返す → `a_changed_arrow_image_makes_exactly_one_picture`、色空間を見ない → `a_rebuilt_painter_reuses_the_arrow_until_the_color_space_changes`、3 つの場面で外さない → `a_new_device_makes_the_arrow_again`・`a_forgotten_actor_makes_the_arrow_again`・`new_box_definitions_make_the_box_arrow_again`。
 - 5.1: 覚えるのは場所ごとに上下 1 枚ずつなので、`arrow.filename` の違うバルーンの面へ替えるたびに、矢印は作り直す（設計どおり）。6.7 は、この場面を 0 と言わない。
 - 5.1: 矢印の覚えは、取っ手を外すだけで消える（全体の置き場に入っていないので、`fail()` は要らない）。
+- 5.2: 壊し方と赤（`viewbox_draw_record_tests.rs`）: 台詞の切れ目で空にする・色を鍵から外す → `dot_pictures_outlive_the_talk_and_a_new_look_gets_its_own`、上限なし・上限の比べを `>` にする → `dot_pictures_are_emptied_before_the_65th`。
+- 5.2: 1 つの台詞が 65 種類以上の丸を使うと、途中で空になるので、2 回目も 0 にならない。シェルのバルーンの箱は、描き手ごと丸の絵を捨てるので、前と同じ数を作る。6.7 で数を出すときに書く。
+- 5.2: 拡大率を丸の鍵から外しても赤になるテストが無い。5.3 で `dot_bitmap_is_baked_once_per_key_and_placed_on_whole_pixels` に 1 つ足す。

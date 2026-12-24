@@ -126,7 +126,8 @@ pub struct ViewboxExecutor {
     /// 作り直さない）。[`BrushCache`] と別の欄なのは、それを通すと範囲の呼び出しの勘定に
     /// 入り、既定だけの行で 0 件の檻が鳴るため。台詞の切れ目で空になる。
     solid_brushes: HashMap<[u32; 4], D2D1SolidColorBrush>,
-    /// 既定の丸の印の焼いた絵（k・中心の物理ピクセルの端数の位相・半径・色が鍵・台詞の切れ目で空になる）。
+    /// 既定の丸の印の焼いた絵（k・中心の物理ピクセルの端数の位相・半径・色が鍵。
+    /// 台詞をまたいで残り、[`record::DOTS_MAX`] 枚で空にしてから次を足す）。
     dots: HashMap<record::DotKey, ID2D1Bitmap1>,
     /// 文字の区画の行を記録した、行の鍵の外の入力（書体の解決と方向）。違えば覚えた鍵を忘れる。
     line_input: Option<(ResolvedFont, WritingMode)>,
@@ -311,15 +312,15 @@ impl ViewboxExecutor {
     /// （`actor.rs`）がこの口を Clear cue へ写像する。
     ///
     /// ここが台詞の切れ目（`\c` と台詞の頭の `ClearAll`）でもあるので、書体の台帳の台詞を進め
-    /// （[`FontCatalog::forget_talk`]・台帳を共有する計測器も表を空にする）、ブラシと丸の印の絵の記憶を空にする
-    /// （表の寿命を 1 つの台詞のあいだに揃える）。途中の字の絵の覚えも捨てる。
+    /// （[`FontCatalog::forget_talk`]・台帳を共有する計測器も表を空にする）、ブラシの記憶を空にする
+    /// （表の寿命を 1 つの台詞のあいだに揃える）。途中の字の絵の覚えも捨てる。丸の印の絵は鍵が中身だけで
+    /// 決まるので残す。
     pub fn request_clear(&mut self) {
         self.planner.request_clear();
         self.line_store.clear();
         self.fonts.forget_talk();
         self.brushes.clear();
         self.solid_brushes.clear();
-        self.dots.clear();
         self.forget_fade_pictures();
         self.forget_lines = true;
     }
