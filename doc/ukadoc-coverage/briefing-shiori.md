@@ -111,8 +111,8 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
 - **状態**: `implemented`
 - **テーマ**: 項目ごと（`values.md` の 8 つから選ぶ）
 - **優先度**: `""`（作業が残っていない）
-- **判断の根拠の場所**: `crates/areka-kanade/src/schedule/events.rs` の `ALLOWED_EVENT_IDS` と
-  同じファイルの各構築関数（`on_initialize`・`on_boot` ほか）。送出は
+- **判断の根拠の場所**: `crates/areka-kanade/src/schedule/events_allowed.rs` の `ALLOWED_EVENT_IDS` と
+  `crates/areka-kanade/src/schedule/events.rs` の各構築関数（`on_initialize`・`on_boot` ほか）。送出は
   `crates/areka-kanade/src/actor.rs` の `round_trip_request` の 1 か所。
 - **共通 `note`**:
 
@@ -121,8 +121,8 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
   ログ: 送出の直前に trace のログ（shiori_request）が 1 行出て、Method・ID・参照値・実行状態が
   残る。送出そのものが失敗したときは error のログ（shiori_send_failed）が出て終了の系列へ倒れる
   ので、黙って消えることはない。
-  根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS にこの名前が載って
-  おり、同じファイルの構築関数がこの呼び出しを組み立てる。送出は
+  根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS にこの名前が載って
+  おり、schedule/events.rs の構築関数がこの呼び出しを組み立てる。送出は
   crates/areka-kanade/src/actor.rs の round_trip_request。
   ```
 
@@ -136,8 +136,8 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
 - **テーマ**: 項目ごと（8 つから選ぶ。付与規則に答えられないものは空）
 - **優先度**: 項目のテーマから決まる（`A1`／`A2`／`A3`／`B1`〜`B5`／`C1`／`C2`／`D1`／`D2` の
   いずれか・仮置き）
-- **判断の根拠の場所**: `crates/areka-kanade/src/schedule/events.rs` の `ALLOWED_EVENT_IDS`
-  （この名前が載っていない）と同じファイルの構築関数（この名前を組み立てるものが無い）、
+- **判断の根拠の場所**: `crates/areka-kanade/src/schedule/events_allowed.rs` の `ALLOWED_EVENT_IDS`
+  （この名前が載っていない）と、`crates/areka-kanade/src/schedule/events.rs` の構築関数（この名前を組み立てるものが無い）、
   `crates/areka-kanade/src/actor.rs` の `round_trip_request`
   （送出の唯一の口と `event_id_not_allowed` の判定）、`crates/areka-kanade/src/msg.rs` の
   `EventId::Static`（固定名は構築関数の書いた文字列だけを運ぶ）。選択起源の但し書きの根拠は
@@ -179,7 +179,8 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
 - **判断の根拠の場所**: 送る判断は `crates/areka-kanade/src/schedule/balloon_events.rs`
   （`after_talk_done`・`on_idle_double_click`・`on_timeout_notice`）。組み立ては
   `crates/areka-kanade/src/schedule/events.rs` の `on_balloon_break`・`on_balloon_close`・
-  `on_balloon_timeout` と、送出許可集合 `ALLOWED_EVENT_IDS` の 3 行（正典 URL の注記＝証拠）。
+  `on_balloon_timeout` と、`crates/areka-kanade/src/schedule/events_allowed.rs` の
+  送出許可集合 `ALLOWED_EVENT_IDS` の 3 行（正典 URL の注記＝証拠）。
   転記元は `doc/COMPAT_ARCHITECTURE.md` の沈黙ルール対応表の行「`OnBalloonClose` ／
   `OnBalloonTimeout` ／ `OnBalloonBreak` の SHIORI 発火」。
 - **共通 `note`**:
@@ -196,7 +197,7 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
   転記元: doc/COMPAT_ARCHITECTURE.md の沈黙ルール対応表の行「OnBalloonClose ／
   OnBalloonTimeout ／ OnBalloonBreak の SHIORI 発火」（送る場面・Reference の入れ方・正典が
   沈黙する点の areka 裁量・残る行き違い 2 つ）。
-  根拠の場所: crates/areka-kanade/src/schedule/events.rs の ALLOWED_EVENT_IDS の 3 行と構築関数
+  根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS の 3 行と、schedule/events.rs の構築関数
   on_balloon_break・on_balloon_close・on_balloon_timeout の正典 URL の注記。送る判断は
   crates/areka-kanade/src/schedule/balloon_events.rs。
   ```
@@ -235,7 +236,7 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
 - **状態**: `absent`
 - **テーマ**: 原則 空（`[]`）
 - **優先度**: `D2`（仮置き）
-- **判断の根拠の場所**: 知らせる側は `crates/areka-kanade/src/schedule/events.rs` の
+- **判断の根拠の場所**: 知らせる側は `crates/areka-kanade/src/schedule/events_allowed.rs` の
   `ALLOWED_EVENT_IDS`、引く側は `crates/areka-kanade/src/schedule/resources.rs` の
   `ALLOWED_RESOURCE_IDS`（`username` 1 件だけ）。`property.get`／`property.set` の担当は
   `property-query-channels`。
@@ -642,7 +643,7 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
 - **優先度**: `""`
 - **判断の根拠の場所**: 対応する送出も照会も無い。areka の内部でだけ使う名前（`OnTalk`・`OnHour`・
   `OnMenuBack`）の扱いは、正典に対応する項目が無いので行を作らず、
-  `crates/areka-kanade/src/schedule/events.rs` の `ALLOWED_EVENT_IDS` の説明にある恒久的に含めない
+  `crates/areka-kanade/src/schedule/events_allowed.rs` の `ALLOWED_EVENT_IDS` の説明にある恒久的に含めない
   旨を最も近い項目の `note` に写す。
 - **共通 `note`**:
 
@@ -677,7 +678,8 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
 **章に共通する「今ある物」**（章ごとに繰り返さないため、ここに一度だけ置く）
 
 - SHIORI との往復の口が 1 か所ある: `crates/areka-kanade/src/actor.rs` の `round_trip_request`。
-- 送るイベントの名前を決める固定の表と、呼び出しを組み立てる構築関数が
+- 送るイベントの名前を決める固定の表が
+  `crates/areka-kanade/src/schedule/events_allowed.rs` に、呼び出しを組み立てる構築関数が
   `crates/areka-kanade/src/schedule/events.rs` にある（表に載る名前は 11）。
 - 引くリソースの名前を決める固定の表が `crates/areka-kanade/src/schedule/resources.rs` にある
   （載っている名前は `username` の 1 つ）。

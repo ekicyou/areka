@@ -88,7 +88,7 @@
   - _Dispatch: mechanical — 今ある近道のテストに倣い、期待する結果を設計が決めている_
   - _Requirements: 4.1, 4.2, 4.5, 4.7, 5.1, 7.1, 7.3_
 
-- [ ] 4. 実機で確かめ、台帳に残す
+- [x] 4. 実機で確かめ、台帳に残す
 - [x] 4.1 実機の areka で、キーへの返事と今までの操作を確かめる
   - 「紺野ややめ」で F1 の台詞が出ること、A の押しっぱなし、メニューを Esc で閉じたとき、Alt+Enter・Alt+Space・Alt+F4、位置初期化の近道、バルーンの窓でのキー、日本語入力がオンのときを見る
   - 1 で測った SSP の動きと比べ、違いを `measurements.md` に書く。直す所があれば、設計の「値を変えるときに直す所」に従って直す
@@ -96,7 +96,7 @@
   - _Boundary: 実機の確かめ_
   - _Dispatch: standard — 実機の動きを読み取り、違いの扱いを決める_
   - _Requirements: 1.4, 3.1, 4.1, 4.4, 4.6, 6.2_
-- [ ] 4.2 網羅台帳と互換の表に、決めと根拠を残す
+- [x] 4.2 網羅台帳と互換の表に、決めと根拠を残す
   - 網羅台帳の `OnKeyPress` の行を実装済みにし、根拠を書く。報告は生成し直し、手で直さない
   - `doc/COMPAT_ARCHITECTURE.md` §8 に、正典が黙る点（M2〜M8）の決め・根拠・SSP との違いを書く
   - 2.3 で表を移したら、表の置き場を `events.rs` と書いた記述（`ledger/shiori.toml`・`briefing-shiori.md`・`doc/COMPAT_ARCHITECTURE.md` の計 82 か所。改行をまたぐ記述もある）を `events_allowed.rs` に直す。判定と構築関数の場所を指す記述は変えない
@@ -116,3 +116,4 @@
 - 3.1: 記録に仮想キーが無いことを確かめるテストは `field("vk")` を使う。`field_str` は数値の欄に常に `None` を返すので、漏れても赤にならない。
 - 3.3: 範囲外の気づき。wintf の `esc_still_cancels_the_drag_before_delivery` は、取り消しと受け手の呼び出しの両方が起きることは確かめるが、名前にある順番は確かめていない（コードの順は正しい）。順番も固定するなら、受け手の中で `snapshot_drag_state()` を記録する。
 - 4.1: 実機の走りは 1 回で、直す所は 0 件。実機で押していない項目は `measurements.md` の「測れなかった項目」に在る。
+- 4.2: 範囲外の気づき。`doc/COMPAT_ARCHITECTURE.md` が挙げる `mouse_drag_get` はコードに無い（今は `mouse_get`）。`briefing-shiori.md` の「表に載る名前は 11」は最初の調べのときの古い数である。どちらもこの spec の前からある。
