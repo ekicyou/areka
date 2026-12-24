@@ -86,6 +86,11 @@ pub(super) const BANNER: f64 = 51.0;
 /// 中身の縁の線と、窓の枠に取られる分。
 pub(super) const CONTENT_LINE: f64 = 2.0;
 
+/// 開くときの高さにだけ足す余り。
+// Layout rounds to whole pixels, and a window carried to another scale can lose a pixel or two
+// of client height; with no slack the longest page gets a scroll bar at 150%.
+const PIXEL_ROUNDING: f64 = 2.0;
+
 /// 窓の中身の最小の大きさ。
 pub(super) const MIN_CLIENT: (f64, f64) = (480.0, 240.0);
 
@@ -135,13 +140,13 @@ pub(super) fn pane_width(pages: &[SettingsPage]) -> f64 {
 }
 
 /// 設定の窓を開くときの中身の大きさ。題の帯を含み、幅には `scale` を掛け終えている。
-#[allow(dead_code)]
 pub(super) fn settings_client_size(window: &SettingsWindowDescription, scale: f64) -> (f64, f64) {
     let content = OUTER_SIDE * 2.0 + TITLE_WIDTH + COLUMN_GAP + PART_WIDTH;
     let width = (pane_width(&window.pages) + content + CONTENT_LINE) * scale;
     let longest = window.pages.iter().map(page_height).fold(0.0, f64::max);
     let list = PANE_ROW * window.pages.len() as f64;
-    let height = (TITLE_BAR + (CONTENT_LINE + longest).max(list)).clamp(MIN_CLIENT.1, MAX_HEIGHT);
+    let height = (TITLE_BAR + (CONTENT_LINE + longest).max(list) + PIXEL_ROUNDING)
+        .clamp(MIN_CLIENT.1, MAX_HEIGHT);
     let banner = if window.banner.is_some() { BANNER } else { 0.0 };
     (width, height + banner)
 }

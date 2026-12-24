@@ -25,7 +25,8 @@ use crate::api::{
 use crate::bindings::{HWND, IUISettings2, UISettings};
 use crate::reactor_thread::metrics::{
     CHOICE_WIDTH, COMBO_MIN_WIDTH, MAX_CONTENT, NUMBER_WIDTH, OUTER_SIDE, OUTER_TOP, PART_WIDTH,
-    SECTION_GAP, SLIDER_WIDTH, SWITCH_MARGIN, TEXT_DROP, pane_width, text_width_scale,
+    SECTION_GAP, SLIDER_WIDTH, SWITCH_MARGIN, TEXT_DROP, pane_width, settings_client_size,
+    text_width_scale,
 };
 use crate::reactor_thread::send_notice;
 
@@ -52,9 +53,6 @@ fn forget(own: Option<HWND>) {
         OPEN_HWND.set(None);
     }
 }
-
-const CLIENT_WIDTH: f64 = 720.0;
-const CLIENT_HEIGHT: f64 = 560.0;
 
 /// 通し番号つきのページの要求。番号が進んだときだけ窓はページを替える。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -113,6 +111,8 @@ pub(in crate::reactor_thread) struct SettingsWindow {
     described: Rc<SettingsWindowDescription>,
     /// 「テキストのサイズ」で字が伸びる倍率。幅だけに掛ける。
     scale: f64,
+    /// 開くときに 1 回だけ求める。同じ値を渡し続ければ、利用者が変えた大きさは戻らない。
+    client_size: (f64, f64),
     created: Instant,
     own: Option<HWND>,
 }
@@ -353,6 +353,7 @@ impl Component for SettingsWindow {
                 "[window::settings::SettingsWindow::create] the window handle was not granted"
             );
         }
+        let scale = read_text_scale();
         Self {
             page: requested_page(input.page.request, None),
             page_serial: input.page.serial,
@@ -361,7 +362,8 @@ impl Component for SettingsWindow {
             drafts: BTreeMap::new(),
             item_choosers: BTreeMap::new(),
             described: input.window.clone(),
-            scale: read_text_scale(),
+            scale,
+            client_size: settings_client_size(&input.window, scale),
             created,
             own: None,
         }
@@ -553,7 +555,8 @@ impl Component for SettingsWindow {
                 .into(),
             None => navigation.into(),
         };
-        context.window_visuals(WindowVisuals::new().client_size(CLIENT_WIDTH, CLIENT_HEIGHT));
+        let (width, height) = self.client_size;
+        context.window_visuals(WindowVisuals::new().client_size(width, height));
         whole_window(context.window_frame(&window.title, body), on_key).into()
     }
 }

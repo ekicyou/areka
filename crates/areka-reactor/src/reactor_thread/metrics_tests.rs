@@ -89,13 +89,13 @@ fn two_pages() -> SettingsWindowDescription {
 #[test]
 fn the_window_opens_as_large_as_its_longest_page() {
     let mut description = two_pages();
-    assert_eq!(settings_client_size(&description, 1.0), (638.0, 286.0));
+    assert_eq!(settings_client_size(&description, 1.0), (638.0, 288.0));
 
     description.banner = banner();
     description.pages[1].sections[0].items[0]
         .notes
         .push("環境変数の値".to_string());
-    assert_eq!(settings_client_size(&description, 1.0), (638.0, 357.0));
+    assert_eq!(settings_client_size(&description, 1.0), (638.0, 359.0));
 }
 
 #[test]
@@ -128,7 +128,7 @@ fn seven_pages_of_the_settings_map_fit_without_scrolling() {
         .map(|section| section.items.len())
         .sum();
     assert_eq!(rows, 33);
-    assert_eq!(settings_client_size(&description, 1.0), (682.0, 422.0));
+    assert_eq!(settings_client_size(&description, 1.0), (682.0, 424.0));
 }
 
 #[test]
@@ -143,7 +143,7 @@ fn the_window_height_stays_between_its_limits() {
     assert_eq!(height(&long), 531.0);
 
     let many = window(vec![page("短い", false, vec![section(0, 1)]); 8]);
-    assert_eq!(height(&many), 32.0 + 36.0 * 8.0);
+    assert_eq!(height(&many), 32.0 + 36.0 * 8.0 + 2.0);
 }
 
 #[test]
@@ -165,7 +165,7 @@ fn a_larger_text_size_widens_the_window_but_keeps_its_height() {
 
     let (width, height) = settings_client_size(&two_pages(), scale);
     assert!((width - 1255.0).abs() < 1.0, "{width}");
-    assert_eq!(height, 286.0);
+    assert_eq!(height, 288.0);
 }
 
 fn rect(left: i32, top: i32, right: i32, bottom: i32) -> RECT {
