@@ -6,6 +6,7 @@ use windows_core::IUnknown;
 
 use super::super::super::measured;
 use super::*;
+use crate::viewbox_draw::pictures::PictureUse;
 
 const MIXED: &str = "12\u{1f600}";
 const ENCLOSED: &str = "12\u{1f600}34";
@@ -32,6 +33,7 @@ impl Place {
         Some(Reuse {
             pictures: Rc::clone(&self.pictures),
             under: under.to_vec(),
+            edged: false,
         })
     }
 
@@ -554,6 +556,71 @@ fn noting_and_measuring_ink_changes_no_pixel() {
         assert!(place.measured() > 0, "{what}: 測る");
         same_pixels(&what, SIZE, mode, &want, &got);
     }
+}
+
+/// 区切りより大きい続きの絵を借りても、区切りの外へはみ出した字は的へ重ねない。
+#[test]
+fn a_closed_art_picture_covers_only_the_tile() {
+    let b = Bench::new();
+    let e = b.emoji(FACE, false);
+    let page = page(1.0, ComposeMode::F16);
+    let home = page.at((HOME, HOME));
+    let cut = b.cut(&e, page, home);
+    let tile = (
+        ((cut.left + cut.right) / 2 + 3) as u32,
+        ((cut.top + cut.bottom) / 2) as u32,
+    );
+    let layout = b.layout_in(EMOJI_FONT, FACE, WritingMode::HorizontalTb);
+    let place = Place::new();
+    let (raw, ()) = b.paint(page, |p| {
+        let color = ColorPath::Art;
+        let at = Vector2 {
+            y: home.y - 20.0,
+            ..home
+        };
+        draw_layout_as(
+            &p.dc,
+            &b.factory,
+            &p.row,
+            tile,
+            &layout,
+            at,
+            &p.brush,
+            p.world,
+            color,
+            place.reuse(&[]),
+        )
+        .expect("描く");
+    });
+    let roomy = place.pictures.pooled_sizes();
+    let larger = |(w, h): &(u32, u32)| *w > tile.0 && *h > tile.1;
+    assert!(roomy.iter().all(larger), "前提: {roomy:?} {tile:?}");
+    let drawn = drawn_box(&raw, SIZE);
+    assert_eq!((drawn.right, drawn.bottom), (tile.0 as i32, tile.1 as i32));
+}
+
+/// 同じ描きの中では、寸が収まり、使い道の同じ絵だけを使い直す。
+#[test]
+fn a_work_picture_is_reused_only_where_it_fits() {
+    let (b, place) = (Bench::new(), Place::new());
+    let page = page(1.0, ComposeMode::F16);
+    let (_, taken) = b.paint_with(page, place.reuse(&[]), |p| {
+        let take = |width, height, of| {
+            let size = D2D_SIZE_U { width, height };
+            p.away(|| p.work_picture(size, of)).expect("絵")
+        };
+        [
+            take(20, 20, PictureUse::Bake),
+            take(100, 20, PictureUse::Bake),
+            take(20, 100, PictureUse::Bake),
+            take(60, 20, PictureUse::Bake),
+            take(20, 20, PictureUse::Art),
+        ]
+    });
+    let [small, wide, tall, again, art] = taken;
+    assert!(small != wide && small != tall && wide != tall);
+    assert!(again == wide);
+    assert!([small, wide, tall].iter().all(|bake| *bake != art));
 }
 
 #[path = "viewbox_draw_glyph_place_tests.rs"]

@@ -125,9 +125,8 @@ pub(crate) struct Picture {
     pub hold: PictureHold,
 }
 
-/// 絵を使う所（貸し方は変えず、数えるときの分け方になる）。
+/// 絵を使う所（貸し方は変えず、戻す時期と、数えるときの分け方を決める）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(test), expect(dead_code))]
 pub(crate) enum PictureUse {
     /// 行の絵。
     Row,
@@ -151,10 +150,12 @@ struct RowPicture {
     format: DXGI_FORMAT,
     size: (u32, u32),
     bytes: u64,
+    /// 最後に貸した使い道（作ったときの使い道とは限らない）。
+    of: PictureUse,
     /// 寸を切り上げずに作ったか。
     exact: bool,
     /// 貸せるか。札が落ちても、その場所の次のフレームが始まるまでは偽（描画の木に、
-    /// この絵を参照する前の命令の列が残りうる）。
+    /// この絵を参照する前の命令の列が残りうる。[`LayerPictures::finish_art`] の絵は例外）。
     idle: bool,
     used: u64,
 }
@@ -181,7 +182,7 @@ fn roomy(side: u32, most: u32) -> u32 {
 }
 
 /// 的にできる絵を、控えに入れずに作る。
-fn new_picture(
+pub(super) fn new_picture(
     dc: &ID2D1DeviceContext,
     (width, height): (u32, u32),
     format: DXGI_FORMAT,
@@ -235,6 +236,9 @@ pub(crate) struct PictureStore {
     /// 貸した絵の数（作って渡した絵を含む。[`PictureUse`] の並び）。
     #[cfg(test)]
     pub(super) lent: [u32; 6],
+    /// 次のフレームを待たずに控えへ戻した絵の数。
+    #[cfg(test)]
+    pub(super) given_back: u32,
 }
 
 /// 較正のための壊し方の種類。
@@ -273,6 +277,8 @@ impl Default for PictureStore {
             made: [0; 6],
             #[cfg(test)]
             lent: [0; 6],
+            #[cfg(test)]
+            given_back: 0,
         }
     }
 }
@@ -300,7 +306,7 @@ impl PictureStore {
     }
 
     #[cfg(test)]
-    fn count(&mut self, of: PictureUse, made: bool) {
+    pub(super) fn count(&mut self, of: PictureUse, made: bool) {
         self.made[of as usize] += u32::from(made);
         self.lent[of as usize] += 1;
     }
@@ -311,6 +317,7 @@ impl PictureStore {
         layer: LayerId,
         size: (u32, u32),
         format: DXGI_FORMAT,
+        of: PictureUse,
         exact: bool,
     ) -> Option<Picture> {
         #[cfg(not(test))]
@@ -333,6 +340,7 @@ impl PictureStore {
         self.clock += 1;
         best.used = self.clock;
         best.idle = false;
+        best.of = of;
         Some(Picture {
             bitmap: best.bitmap.clone(),
             hold: best.hold.clone(),
@@ -441,7 +449,7 @@ impl LayerPictures {
         }
         let Some(lent) = self
             .open()
-            .map(|mut store| store.lend(self.layer, size, format, exact))
+            .map(|mut store| store.lend(self.layer, size, format, of, exact))
         else {
             return new_picture(dc, size, format);
         };
@@ -473,6 +481,7 @@ impl LayerPictures {
                 format,
                 size,
                 bytes: u64::from(size.0) * u64::from(size.1) * pixel_bytes(mode) as u64,
+                of,
                 exact,
                 idle: false,
                 used,
@@ -481,6 +490,32 @@ impl LayerPictures {
             store.count(of, true);
         }
         Ok(picture)
+    }
+
+    /// 使い終わった続きの絵と焼く下敷きを、すぐに貸せるようにする（どの命令の列もこの 2 つを参照しない）。
+    ///
+    /// 呼んでよいのは、描いた `EndDraw` が通った後だけ。
+    pub(super) fn finish_art(&self) {
+        let Some(mut store) = self.open() else {
+            return;
+        };
+        let work = |p: &&mut RowPicture| {
+            let used = matches!(p.of, PictureUse::Art | PictureUse::Bake) && !p.idle;
+            used && p.layer == self.layer && !p.held()
+        };
+        #[cfg(test)]
+        let mut given_back = 0;
+        for picture in store.pool.iter_mut().filter(work) {
+            picture.idle = true;
+            #[cfg(test)]
+            {
+                given_back += 1;
+            }
+        }
+        #[cfg(test)]
+        {
+            store.given_back += given_back;
+        }
     }
 
     /// 置き場を借りる。もう借りているなら `error!` を残して `None`。

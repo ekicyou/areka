@@ -5,7 +5,7 @@ use std::sync::Weak;
 use areka_emo_present::balloon_marker::MarkerImage;
 use wintf::ecs::color::intermediate_format;
 
-use super::super::super::MADE;
+use super::super::super::ASKED_SIZES;
 use super::*;
 use crate::inline_marker::InlineMarkerLook;
 use crate::viewbox_draw::pictures::PictureUse::{
@@ -39,8 +39,12 @@ impl Talk {
 
     /// 控えから寸 `size`（`exact` なら寸ちょうど）の行の絵を `N` 枚借り、全面を不透明の赤で汚して返す。
     fn dirty<const N: usize>(&self, size: (u32, u32), exact: bool) {
+        self.dirty_as::<N>(intermediate_format(self.compose), size, exact);
+    }
+
+    /// 形式 `format` の絵を借りる [`Self::dirty`]。
+    fn dirty_as<const N: usize>(&self, format: DXGI_FORMAT, size: (u32, u32), exact: bool) {
         let dc: &ID2D1DeviceContext = self.exec.dc.as_interface();
-        let format = intermediate_format(self.compose);
         let red = D2D1_COLOR_F {
             r: 1.0,
             g: 0.0,
@@ -76,10 +80,11 @@ impl Talk {
         self.dirty::<N>(((w + room).min(most), (h + room).min(most)), false);
     }
 
-    /// 行を記録し直し、行の絵を（作った数, 貸した数）。
+    /// 行を記録し直し、行の絵を（作った数, 貸した数）。使い終わった焼く下敷きも行の絵になりうるので、控えに残さない。
     fn redrawn(&mut self) -> (u32, u32) {
         let before = self.row_pictures();
         self.show_again(&Settled);
+        self.exec.pictures().drop_work_pictures();
         let after = self.row_pictures();
         (after.0 - before.0, after.1 - before.1)
     }
@@ -138,6 +143,7 @@ fn keeps_its_pixels_in_progress(talk: &mut Talk, what: &str, exact: bool, room: 
         if !exact && !moves {
             continue;
         }
+        talk.exec.pictures().drop_work_pictures();
         let tile = *talk.exec.pictures().pooled_sizes().last().expect("絵");
         talk.exec.pictures().fail();
         talk.dirty::<2>(tile, true);
@@ -247,11 +253,11 @@ fn large_color_glyphs_are_drawn_directly_and_smaller_ones_still_reuse() {
                     if !reused {
                         // 続きの絵の数と寸も、使い回さない描きと同じ。
                         let made = [true, false].map(|off| {
-                            MADE.take();
+                            ASKED_SIZES.take();
                             REUSE_OFF.set(off);
                             talk.show_again(&show);
                             REUSE_OFF.set(false);
-                            MADE.take()
+                            ASKED_SIZES.take()
                         });
                         assert_eq!(made[0], made[1], "{what}");
                         assert_eq!(made[0].is_empty(), compose == ComposeMode::U8, "{what}");
@@ -413,9 +419,9 @@ fn pictures_made_while_drawing_do_not_grow_with_the_borrowed_one() {
                 let what = format!("{writing:?} {compose:?} {show:?}");
                 let made = [32, 128].map(|room| {
                     talk.dirty_pool::<2>(room);
-                    MADE.take();
+                    ASKED_SIZES.take();
                     talk.show_again(&show);
-                    MADE.take()
+                    ASKED_SIZES.take()
                 });
                 assert!(!made[0].is_empty(), "{what}: 前提");
                 assert_eq!(made[0], made[1], "{what}");
@@ -620,3 +626,6 @@ fn a_repeated_talk_of_glyphs_in_progress_makes_no_pictures_after_a_warm_up() {
         }
     }
 }
+
+#[path = "viewbox_draw_reuse_art_tests.rs"]
+mod art;

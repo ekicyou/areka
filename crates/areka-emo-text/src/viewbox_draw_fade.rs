@@ -504,6 +504,7 @@ impl ViewboxExecutor {
             })
             .collect();
         let text_brush = draw.text_brush.as_interface::<ID2D1SolidColorBrush>();
+        let faces = input.plan.faces;
         let painted = draw_layout_split_at(
             dc,
             &self.dwrite,
@@ -516,7 +517,7 @@ impl ViewboxExecutor {
             color,
             &marked,
             &draw.shift,
-            input.plan.faces.color.then(|| self.reuse(draw, &scale)),
+            faces.color.then(|| self.reuse(draw, &scale, faces)),
         )
         .and_then(|struck| {
             let mut pieces = line_pieces(draw, struck, scale, input.hover_text.as_ref())?;
@@ -585,6 +586,7 @@ impl ViewboxExecutor {
         let painted = painted.map_err(device_err("字形の走りの描き(焼き分け)"));
         let end = end.map_err(device_err("EndDraw(焼き分け)"));
         painted.and(end)?;
+        self.pictures.finish_art();
         Ok((rest, pictures))
     }
 }

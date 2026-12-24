@@ -107,6 +107,12 @@ impl LayerPictures {
         own.map(|p| p.size).collect()
     }
 
+    /// 控えから、続きの絵か焼く下敷きとして貸した絵を外す。
+    pub(crate) fn drop_work_pictures(&self) {
+        let mut store = self.store.borrow_mut();
+        store.pool.retain(|p| !matches!(p.of, Art | Bake));
+    }
+
     /// 控えから借りた小さな絵の札を、行の節 `row` だけに持たせる。
     pub(crate) fn hold_by_row(&self, world: &mut World, row: Entity) -> Weak<()> {
         let dc = context(world.resource::<GraphicsCore>());
@@ -657,6 +663,44 @@ fn a_picture_is_lent_only_to_its_place_and_format() {
         [ComposeMode::U8, ComposeMode::F16].map(intermediate_format)
     );
     assert!(b.take(&place, (30, 20), Row).bitmap == first);
+}
+
+/// すぐに戻すかは、何のために作ったかでなく、最後に何のために貸したかで決まる。
+#[test]
+fn only_pictures_last_lent_as_work_pictures_are_free_in_the_same_frame() {
+    let b = Bench::new();
+    let (place, other) = (b.place(), b.place());
+    for work in [Art, Bake] {
+        place.fail();
+        let first = b.take(&place, (30, 20), work).bitmap;
+        assert!(b.take(&place, (300, 20), Row).bitmap != first);
+        other.finish_art();
+        assert!(b.take(&place, (30, 20), work).bitmap != first, "ほかの場所");
+
+        place.fail();
+        let first = b.take(&place, (30, 20), work);
+        place.finish_art();
+        let second = b.take(&place, (30, 20), work).bitmap;
+        assert!(second != first.bitmap, "使用中の絵は戻さない");
+
+        let bitmap = first.bitmap.clone();
+        drop(first);
+        place.finish_art();
+        // 使い終わった絵 2 枚を、同じ回の行の絵と残りの絵が借りる。
+        let lent = [Row, Rest].map(|of| b.take(&place, (30, 20), of).bitmap);
+        assert!(lent.contains(&bitmap) && lent.contains(&second));
+        place.finish_art();
+        let third = b.take(&place, (30, 20), work).bitmap;
+        assert!(!lent.contains(&third), "行の絵として貸した絵は戻さない");
+
+        next_frame(&place);
+        // 行の絵として作った絵も、続きの絵として貸した後は戻る。
+        let again = [(); 3].map(|()| b.take(&place, (30, 20), work).bitmap);
+        assert!(lent.iter().all(|bitmap| again.contains(bitmap)));
+        place.finish_art();
+        let same = [(); 3].map(|()| b.take(&place, (30, 20), Row).bitmap);
+        assert!(same.iter().all(|bitmap| again.contains(bitmap)), "{work:?}");
+    }
 }
 
 #[test]

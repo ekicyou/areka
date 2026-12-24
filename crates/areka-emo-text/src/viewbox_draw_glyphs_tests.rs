@@ -1,5 +1,7 @@
 //! 色つきの字形を絵として取り込む受け手の画素（WARP・D2D の直描きとの突き合わせ）と、受け手の境界・錠を取れないときの失敗。
 
+use std::mem::ManuallyDrop;
+
 use super::*;
 
 use crate::bindings::D2D_SIZE_U;

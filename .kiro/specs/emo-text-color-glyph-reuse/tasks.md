@@ -227,7 +227,7 @@
   - _Dispatch: standard — 3 種類の絵の持ち主を合わせる_
   - _Requirements: 4.4, 4.5, 4.6, 5.1_
 
-- [ ] 6.5 続きの絵と焼く下敷きを控えから借り、同じ描きの中で使い直す
+- [x] 6.5 続きの絵と焼く下敷きを控えから借り、同じ描きの中で使い直す
   - 閉じた続きの絵を次の続きに使い、使う前に消す。閉じるときは行の寸の範囲だけを重ねる。描きが通ったら控えへ直に戻す
   - 焼く下敷きも控えから借り、同じ描きの中では消して使い直し、描きが通ったら続きの絵と一緒に戻す
   - 色つきの続きが何度も現れる `F16` の行で、画素が前と一致し、温めの後に続きの絵と焼く下敷きを作る数が 0 のテストが緑
@@ -375,3 +375,7 @@
 - 6.4: 17 字を 1 字ずつ動かして現す行は、動いている字の絵を毎回 33 枚作る（1 字ごとに寸が変わり、50 枚ほどを順に使うので、32 枚の控えが次に使う前に手放す）。薄れだけなら 2 回目から 0、8 字なら動きも 0。6.7 で数を出し、控えの枚数の上限を直す（見立て: 16 MiB はそのままで 128 枚。48 字の動く行は約 95 枚）。
 - 6.4: 壊し方と赤（`viewbox_draw_picture_life_tests.rs`）: 節か行の覚えが札を持たない → `pictures_of_a_row_in_progress_are_freed_when_the_row_and_its_node_let_go`、動いている字を寸ちょうどにしない → `a_glyph_that_tilts_later_has_borrowed_a_picture_of_its_own_size`、消さない・元の矩形なし・`needs_exact` のどれかを外す → `a_row_in_a_borrowed_picture_keeps_its_pixels`、片付けで描き手を落とす前に収める → `a_painter_discarded_in_mid_fade_leaves_no_pictures_over_the_pool_limit`（`actor_picture_count_tests.rs`）。
 - 6.4: 6.6 で足す: 2 つの区切りを持つ途中の行で、節が全部の区切りの札を持つこと。太字と斜体の行を、大きい借りた絵に描く見本。
+- 6.5: `finish_art` は、最後に貸した使い道（`RowPicture.of`）が続きの絵か焼く下敷きで、札の落ちた絵だけを戻す。字の描きと `EndDraw` が通った後だけ呼ぶ。同じ `BeginDraw`〜`EndDraw` の中で、源に使った絵を消して使い直しても、D2D は呼んだ順に描く（`Flush` は要らない）。
+- 6.5: 続きの絵は、行が `edged` のとき区切りと同じ寸で借りる。焼く下敷きには大きい字も確かめていない形式も描かないので、寸ちょうどにしない。
+- 6.5: 壊し方と赤（`viewbox_draw_reuse_art_tests.rs`）: 消さない・使い直さない → `a_row_of_many_color_stretches_keeps_its_pixels_in_one_reused_picture`、絵の全体を重ねる → `a_closed_art_picture_covers_only_the_tile`、作ったときの使い道で戻す・札のある絵を戻す・ほかの場所の絵を戻す → `only_pictures_last_lent_as_work_pictures_are_free_in_the_same_frame`、失敗でも戻す → `a_failed_drawing_gives_back_nothing`、戻さない → `the_next_tile_borrows_the_work_pictures_of_the_same_frame`、寸ちょうどにしない → `large_color_glyphs_borrow_only_an_art_picture_of_the_tile_size`、いつも作る → `rows_that_bake_every_time_make_no_work_pictures_after_a_warm_up`。
+- 6.5: 6.7 で数えるとき: `lent[Art]` は使い直しを含む続きの数で、前の手順が作った枚数と等しい。`REUSE_OFF` では `made`・`lent` の `Art` がどちらも 0 なので、前の枚数は `lent[Art]` か `ASKED_SIZES` から取る。切り出した字の絵は、どちらにも載らない。幅 16,384 画素の `U8` の行は、控えの 16 MiB に届き、焼くたびの記録で 2 回に 1 枚の下敷きを作る。

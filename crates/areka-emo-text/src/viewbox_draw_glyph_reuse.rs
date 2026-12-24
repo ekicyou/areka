@@ -14,7 +14,8 @@ use wintf::numerics::RectF;
 #[cfg(test)]
 use super::super::pictures::Fault;
 use super::super::pictures::{
-    GlyphClass, GlyphEntry, GlyphKey, GlyphKind, LayerId, LayerPictures, face_address,
+    GlyphClass, GlyphEntry, GlyphKey, GlyphKind, LayerId, LayerPictures, PictureUse, face_address,
+    new_picture,
 };
 use super::super::underline::{COLOR_FORMATS, glyph_class, outlined};
 use super::{ColorPath, Painter, each_part};
@@ -26,6 +27,8 @@ pub(in super::super) struct Reuse {
     pub pictures: Rc<LayerPictures>,
     /// 字より先に塗った帯の、行の絵か残りの絵の物理ピクセルの矩形（外向きに丸めたもの）。
     pub under: Vec<PxRect>,
+    /// 行が、縁の画素が的の絵の寸で変わりうる描きを含むか（続きの絵を区切りと同じ寸で借りる）。
+    pub edged: bool,
 }
 
 impl Reuse {
@@ -34,6 +37,7 @@ impl Reuse {
         pictures: &Rc<LayerPictures>,
         bands: &[RectF],
         world: &Matrix3x2,
+        edged: bool,
     ) -> Reuse {
         let band = |r: &RectF| D2D_RECT_F {
             left: r.left,
@@ -45,6 +49,7 @@ impl Reuse {
         Reuse {
             pictures: Rc::clone(pictures),
             under: under.filter_map(|r| ink_rect(&r)).collect(),
+            edged,
         }
     }
 }
@@ -437,6 +442,76 @@ impl Painter {
         Ok(Some(kind))
     }
 
+    /// 的を色つきの字形の続きの絵へ替える（開いていればそのまま続ける）。
+    pub(super) fn to_art(&self) -> Result<()> {
+        if self.canvas()?.art.is_some() {
+            return Ok(());
+        }
+        let (width, height) = self.tile;
+        let art = self.work_picture(D2D_SIZE_U { width, height }, PictureUse::Art)?;
+        let mut canvas = self.canvas()?;
+        canvas.art = Some(art);
+        canvas.inks.clear();
+        Ok(())
+    }
+
+    /// 寸 `size` 以上の続きの絵か焼く下敷きを、透明に消して的にする。
+    ///
+    /// 使い回しが在れば、この描きの中で使い終わった絵を使い直すか、控えから借りる。無ければ新しく作る。
+    fn work_picture(&self, size: D2D_SIZE_U, of: PictureUse) -> Result<ID2D1Bitmap1> {
+        let Some(reuse) = &self.reuse else {
+            return self.clean_picture(size);
+        };
+        #[cfg(test)]
+        ASKED_SIZES.with_borrow_mut(|sizes| sizes.push((size.width, size.height)));
+        let fits = |picture: &ID2D1Bitmap1| {
+            // SAFETY: 生きている絵の寸を読むだけ。
+            let had = unsafe { picture.GetPixelSize() };
+            had.width >= size.width && had.height >= size.height
+        };
+        let had = self.canvas()?.work.iter().find_map(|(had, picture)| {
+            (*had == of && fits(&picture.bitmap)).then(|| picture.bitmap.clone())
+        });
+        let bitmap = match had {
+            Some(bitmap) => {
+                #[cfg(test)]
+                reuse.pictures.tally(|store| store.count(of, false));
+                bitmap
+            }
+            None => {
+                let format = DXGI_FORMAT_B8G8R8A8_UNORM;
+                // 焼く下敷きには、輪郭で塗る字と確かめていない形式の字形を描かない。
+                let exact = of == PictureUse::Art && reuse.edged;
+                let size = (size.width, size.height);
+                let picture = reuse.pictures.take(&self.dc, size, format, of, exact)?;
+                let bitmap = picture.bitmap.clone();
+                self.canvas()?.work.push((of, picture));
+                bitmap
+            }
+        };
+        self.clear_onto(&bitmap);
+        Ok(bitmap)
+    }
+
+    /// 透明な 8 ビットの sRGB の絵を作り、的にする。
+    fn clean_picture(&self, size: D2D_SIZE_U) -> Result<ID2D1Bitmap1> {
+        #[cfg(test)]
+        ASKED_SIZES.with_borrow_mut(|sizes| sizes.push((size.width, size.height)));
+        let size = (size.width, size.height);
+        let picture = new_picture(&self.dc, size, DXGI_FORMAT_B8G8R8A8_UNORM)?.bitmap;
+        self.clear_onto(&picture);
+        Ok(picture)
+    }
+
+    /// 描いている最中の DC の的を `picture` へ替え、透明に消す。
+    fn clear_onto(&self, picture: &ID2D1Bitmap1) {
+        // SAFETY: 生きている絵を、描いている最中の DC の的にして消すだけ。
+        unsafe {
+            self.dc.SetTarget(picture);
+            self.dc.Clear(None);
+        }
+    }
+
     /// 単位を焼き、インクの所を切り出す。戻ったとき（失敗でも）的は呼ぶ前のまま、変換は `world`。
     ///
     /// `None` は、焼く下敷きの右か下からはみ出した単位。
@@ -485,7 +560,7 @@ impl Painter {
             width: long(tile.0),
             height: long(tile.1),
         };
-        let work = self.clean_picture(size)?;
+        let work = self.work_picture(size, PictureUse::Bake)?;
         // SAFETY: 生きている DC から命令の列を作るだけ。
         let list = unsafe { self.dc.CreateCommandList()? };
         unit.with_run(|run| {
@@ -828,8 +903,8 @@ thread_local! {
     /// 集めた走りと、その向き（受け手に届いた順）。
     static RUNS: RefCell<Option<Vec<(DWRITE_GLYPH_ORIENTATION_ANGLE, Unit)>>> =
         const { RefCell::new(None) };
-    /// 受け手が作った絵の寸（作った順）。
-    pub(super) static MADE: RefCell<Vec<(u32, u32)>> = const { RefCell::new(Vec::new()) };
+    /// 受け手が頼んだ絵の寸（頼んだ順。作った絵のほかに、借りた絵と使い直した絵も載る）。
+    pub(super) static ASKED_SIZES: RefCell<Vec<(u32, u32)>> = const { RefCell::new(Vec::new()) };
 }
 
 #[cfg(test)]

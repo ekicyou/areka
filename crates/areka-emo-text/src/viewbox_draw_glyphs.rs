@@ -3,7 +3,6 @@
 //! `F16` の的では、色つきの字形（COLR・SVG・絵の形）の色は書体の持つ sRGB の値なので、続きごとに 8 ビットの
 //! 透明な絵へ描き、ガンマを外して的へ重ねる。重ねる順は DirectWrite が字形の走りを渡す順のまま。
 
-use std::mem::ManuallyDrop;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use windows_core::{BOOL, HRESULT, IUnknown, Interface, Ref, Result, implement};
@@ -13,7 +12,7 @@ use wintf::ecs::color_effects::degamma_image;
 
 use self::reuse::Ink;
 pub(super) use self::reuse::Reuse;
-use super::pictures::GlyphClass;
+use super::pictures::{GlyphClass, Picture, PictureUse};
 #[cfg(test)]
 use super::underline::ASKED;
 use super::underline::{BITMAP_FORMATS, COLOR_FORMATS, DESIRED_FORMATS, with_part};
@@ -114,6 +113,8 @@ struct Canvas {
     now: Option<ID2D1Bitmap1>,
     /// 開いている色つきの字形の続きの絵（`None` なら今の的へ直に描いている）。
     art: Option<ID2D1Bitmap1>,
+    /// 控えから借りた続きの絵と焼く下敷き（この描きの中では、消して使い直す）。
+    work: Vec<(PictureUse, Picture)>,
     color: ColorPath,
     /// 的（[`Self::now`]）ごとの、もう描いたインク。`Art` では、開いている続きの絵の分だけ。
     inks: Vec<(Option<ID2D1Bitmap1>, Ink)>,
@@ -357,13 +358,20 @@ impl Painter {
         let dc: &ID2D1DeviceContext = &self.dc;
         let art: &ID2D1Image = &art;
         let image = degamma_image(dc, art);
+        // 借りた絵は、区切りより大きいことがある。
+        let tile = D2D_RECT_F {
+            left: 0.0,
+            top: 0.0,
+            right: self.tile.0 as f32,
+            bottom: self.tile.1 as f32,
+        };
         if let Ok(image) = &image {
             // SAFETY: 描いている最中の DC へ、生きている効果の出力を 1:1 に描く。
             unsafe {
                 self.dc.DrawImage(
                     image.as_interface::<ID2D1Image>(),
                     None,
-                    None,
+                    Some(&tile),
                     D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
                     D2D1_COMPOSITE_MODE_SOURCE_OVER,
                 );
@@ -372,42 +380,6 @@ impl Painter {
         // SAFETY: 描いている最中の DC の変換を戻す。
         unsafe { self.dc.SetTransform(&self.world) };
         image.map(drop)
-    }
-
-    /// 的を色つきの字形の続きの絵へ替える（開いていればそのまま続ける）。
-    fn to_art(&self) -> Result<()> {
-        if self.canvas()?.art.is_some() {
-            return Ok(());
-        }
-        let (width, height) = self.tile;
-        let art = self.clean_picture(D2D_SIZE_U { width, height })?;
-        let mut canvas = self.canvas()?;
-        canvas.art = Some(art);
-        canvas.inks.clear();
-        Ok(())
-    }
-
-    /// 透明な 8 ビットの sRGB の絵を作り、的にする。
-    fn clean_picture(&self, size: D2D_SIZE_U) -> Result<ID2D1Bitmap1> {
-        #[cfg(test)]
-        reuse::MADE.with_borrow_mut(|made| made.push((size.width, size.height)));
-        let props = D2D1_BITMAP_PROPERTIES1 {
-            pixelFormat: D2D1_PIXEL_FORMAT {
-                format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
-            },
-            dpiX: 96.0,
-            dpiY: 96.0,
-            bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
-            colorContext: ManuallyDrop::new(None),
-        };
-        // SAFETY: 中身を渡さずに絵を作り、描いている最中の DC の的にして消す。
-        unsafe {
-            let picture = self.dc.CreateBitmap(size, None, 0, &props)?;
-            self.dc.SetTarget(&picture);
-            self.dc.Clear(None);
-            Ok(picture)
-        }
     }
 
     /// 区間の効果から描き先を決め、今の的と違えば開いている続きを閉じてから替える（描かない走りなら偽）。

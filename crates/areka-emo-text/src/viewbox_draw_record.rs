@@ -356,9 +356,9 @@ impl ViewboxExecutor {
     }
 
     /// 行 `draw` の帯を塗った絵へ、変換 `world` の下に字を描くときの、覚えた字の絵の使い回しの入力。
-    pub(super) fn reuse(&self, draw: &LineDraw, world: &Matrix3x2) -> Reuse {
+    pub(super) fn reuse(&self, draw: &LineDraw, world: &Matrix3x2, faces: RowFaces) -> Reuse {
         let bands = draw.hover.as_ref().map_or(&[][..], |hover| &hover.rects);
-        Reuse::new(&self.pictures, bands, world)
+        Reuse::new(&self.pictures, bands, world, faces.edged)
     }
 
     /// 行の範囲の区切り `tile` の絵を、控えから借りて焼く（借りた絵は、`exact` なら区切りと同じ寸で、偽なら右と下が大きいことがある）。
@@ -416,7 +416,7 @@ impl ViewboxExecutor {
         };
         let text = match path {
             Some(path) => {
-                let reuse = faces.color.then(|| self.reuse(draw, &scale));
+                let reuse = faces.color.then(|| self.reuse(draw, &scale, faces));
                 draw_layout_as(
                     dc,
                     &self.dwrite,
@@ -476,6 +476,7 @@ impl ViewboxExecutor {
         let text = text.map_err(device_err("字形の走りの描き(行の絵)"));
         let end = end.map_err(device_err("EndDraw(行の絵)"));
         text.and(end)?;
+        self.pictures.finish_art();
         Ok(row)
     }
 

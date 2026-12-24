@@ -1,5 +1,7 @@
 //! 行の字の受け手の足し（的へ直に描く色つきの字形・単色の形・描き先の振り分け）の実 GPU の画素のテスト。
 
+use std::mem::ManuallyDrop;
+
 use super::*;
 
 use super::super::fade::{LinePiece, ReplacedEffect, round_seams};

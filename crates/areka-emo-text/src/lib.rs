@@ -640,6 +640,7 @@ mod tests {
         "viewbox_draw_reuse_runs_tests.rs",
         "viewbox_draw_reuse_limit_tests.rs",
         "viewbox_draw_picture_life_tests.rs",
+        "viewbox_draw_reuse_art_tests.rs",
         "actor_picture_count_tests.rs",
         "actor_talk_boundary_tests.rs",
     ];
