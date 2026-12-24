@@ -160,4 +160,4 @@ ukadoc は「シェル」「シェル画像」とだけ書き、それが窓の�
 - 列は操作ごとに `DefaultPlacementBasis` の写しを持ち、その材料で当て直す。面ごとの値（`SurfaceBalloonOffset`・`BalloonSettled.chosen`）を材料の外の窓の控えに置くと、当て直しでは今の値で解かれる。操作が届いたときの値で当てるなら、面の値を操作と一緒に控える。今の値で解くなら、例外として設計に書く。
 - `install_balloon` の引数は `(world, running, placement, settled, route)` である。標準を解く拡大率は、窓の `DPI` ではなく `layout_dpi`（反映ずみの拡大率）で読む。設計の「順 1」が読む `DPI` もこれに替える。
 - 設計の「先に着いた方の決め」は、上の形に合わせて /kiro-validate-design で直す。
-- 出どころ: `balloon-offset-rescale-fix/design.md`「申し送り（次の棚卸へ渡すこと）」。
+- 出どころ: `completed/balloon-offset-rescale-fix/design.md`「申し送り（次の棚卸へ渡すこと）」。
