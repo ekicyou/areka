@@ -106,6 +106,12 @@ pub(in crate::reactor_thread) enum Message {
         item: SettingId,
         value: SettingValue,
     },
+    /// 選択欄で値を選んだ。`extra` は、そのとき一覧に在った候補に無い値。
+    Picked {
+        item: SettingId,
+        value: u32,
+        extra: Option<u32>,
+    },
     Settled(SettingId),
     Close,
 }
@@ -258,7 +264,9 @@ impl SettingsWindow {
                     }))
                     .on_lost_focus(move |_: FocusEventInfo| focus())
                     .content(slider);
-                let (choices, index) = slider_choices(value, presets);
+                let chooser = self.item_choosers.get(&id);
+                let (choices, index) = slider_choices(value, presets, chooser.and_then(|c| c.held));
+                let extra = extra_choice(&choices, presets);
                 let field_sender = context.sender();
                 let field = ComboBox::new()
                     .automation_name(format!("{label}の候補"))
@@ -268,11 +276,18 @@ impl SettingsWindow {
                     .selected_index(index)
                     .on_selection_changed(move |index: Option<usize>| {
                         if let Some(value) = preset_value(&choices, index) {
-                            post(&field_sender, changed(SettingValue::Slider(value)), id);
-                            post(&field_sender, Message::Settled(id), id);
+                            post(
+                                &field_sender,
+                                Message::Picked {
+                                    item: id,
+                                    value,
+                                    extra,
+                                },
+                                id,
+                            );
                         }
                     });
-                let rebuilds = self.item_choosers.get(&id).map_or(0, |c| c.rebuilds);
+                let rebuilds = chooser.map_or(0, |c| c.rebuilds);
                 let field = Grid::new()
                     .vertical_alignment(VerticalAlignment::Center)
                     .keyed_children([keyed(rebuilds, field)]);
@@ -522,6 +537,13 @@ impl Component for SettingsWindow {
                     serial,
                 }));
             }
+            Message::Picked { item, value, extra } => {
+                self.item_choosers.entry(item).or_default().held =
+                    extra.map(|extra| (extra, value));
+                let value = SettingValue::Slider(value);
+                self.update(Message::Changed { item, value }, context);
+                self.update(Message::Settled(item), context);
+            }
             Message::Settled(item) => {
                 send_notice(Notice::Settings(SettingsNotice::Settled { item }));
             }
@@ -667,13 +689,15 @@ fn subject_shown(subject: &SettingsSubject, draft: Option<(EditSerial, usize)>) 
     }
 }
 
-/// 選択欄 1 つの、作り直した回数と、利用者が選んで送った値。
+/// 選択欄 1 つの、作り直した回数と、利用者が選んで送った値と、一覧に残す値。
 // A WinUI ComboBox returns to the item it had when its list opened if the list is dismissed, and
 // reports that as a selection. Replacing it on an outside change keeps the old value from being saved.
 #[derive(Debug, Default, PartialEq)]
 struct Chooser<T> {
     rebuilds: u64,
     waiting: Option<T>,
+    /// 選ぶ前の一覧に在った候補に無い値と、選んだ値。
+    held: Option<(T, T)>,
 }
 
 impl<T: PartialEq> Chooser<T> {
@@ -758,9 +782,10 @@ fn settle_items(
     let before = drafts.clone();
     settle_drafts(drafts, old, new);
     if subject_keys(old) != subject_keys(new) {
-        // The awaited value belongs to the ghost shown before; the next one may have the same zoom.
+        // Both values belong to the ghost shown before; the next one may have the same zoom.
         for chooser in choosers.values_mut() {
             chooser.waiting = None;
+            chooser.held = None;
         }
     }
     for item in items(new) {
@@ -805,13 +830,24 @@ fn integer_entry(value: Option<f64>) -> IntegerEntry {
 }
 
 /// 選択欄に出す値の並びと、今の値の位置。`presets` は小さい順。
-fn slider_choices(value: u32, presets: &[u32]) -> (Vec<u32>, usize) {
+/// `held` は、選ぶ前の一覧に在った候補に無い値と、選んだ値。選んだ値を出している間だけ一覧に残す。
+// WinUI keeps the focus on the picked entry until its closing animation ends; replacing the list
+// before that throws the focus to the first control of the window.
+fn slider_choices(value: u32, presets: &[u32], held: Option<(u32, u32)>) -> (Vec<u32>, usize) {
     let mut choices = presets.to_vec();
-    let index = choices.binary_search(&value).unwrap_or_else(|at| {
-        choices.insert(at, value);
-        at
-    });
+    let held = held.filter(|&(_, picked)| picked == value);
+    for extra in [value].into_iter().chain(held.map(|(extra, _)| extra)) {
+        if let Err(at) = choices.binary_search(&extra) {
+            choices.insert(at, extra);
+        }
+    }
+    let index = choices.partition_point(|&choice| choice < value);
     (choices, index)
+}
+
+/// 一覧に在る、候補に無い値。
+fn extra_choice(choices: &[u32], presets: &[u32]) -> Option<u32> {
+    choices.iter().copied().find(|it| !presets.contains(it))
 }
 
 fn preset_value(choices: &[u32], index: Option<usize>) -> Option<u32> {

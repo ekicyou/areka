@@ -142,20 +142,72 @@ fn integer_entry_accepts_only_non_negative_integers_of_up_to_ten_digits() {
 #[test]
 fn slider_choices_put_a_missing_value_in_ascending_order() {
     let presets = [100, 125, 150, 200];
-    assert_eq!(slider_choices(150, &presets), (presets.to_vec(), 2));
-    assert_eq!(
-        slider_choices(137, &presets),
-        (vec![100, 125, 137, 150, 200], 2)
-    );
-    assert_eq!(
-        slider_choices(25, &presets),
-        (vec![25, 100, 125, 150, 200], 0)
-    );
-    assert_eq!(
-        slider_choices(400, &presets),
-        (vec![100, 125, 150, 200, 400], 4)
-    );
-    assert_eq!(slider_choices(100, &[]), (vec![100], 0));
+    let choices = |value| slider_choices(value, &presets, None);
+    assert_eq!(choices(150), (presets.to_vec(), 2));
+    assert_eq!(choices(137), (vec![100, 125, 137, 150, 200], 2));
+    assert_eq!(choices(25), (vec![25, 100, 125, 150, 200], 0));
+    assert_eq!(choices(400), (vec![100, 125, 150, 200, 400], 4));
+    assert_eq!(slider_choices(100, &[], None), (vec![100], 0));
+}
+
+/// 今の一覧から `picked` を選んだ後に残る値と、選んだ値。
+fn pick(shown: u32, held: Option<(u32, u32)>, picked: u32) -> Option<(u32, u32)> {
+    let (choices, _) = slider_choices(shown, &PRESETS, held);
+    extra_choice(&choices, &PRESETS).map(|extra| (extra, picked))
+}
+
+const PRESETS: [u32; 4] = [100, 125, 150, 200];
+
+#[test]
+fn every_pick_from_the_list_keeps_the_list() {
+    let with_102 = vec![100, 102, 125, 150, 200];
+    let mut held = pick(102, None, 125);
+    assert_eq!(slider_choices(125, &PRESETS, held), (with_102.clone(), 2));
+    held = pick(125, held, 150);
+    assert_eq!(slider_choices(150, &PRESETS, held), (with_102.clone(), 3));
+    held = pick(150, held, 102);
+    assert_eq!(slider_choices(102, &PRESETS, held), (with_102.clone(), 1));
+    held = pick(102, held, 200);
+    assert_eq!(slider_choices(200, &PRESETS, held), (with_102, 4));
+    assert_eq!(pick(100, None, 125), None);
+}
+
+#[test]
+fn any_other_value_drops_the_held_choice() {
+    let held = pick(102, None, 125);
+    let choices = |value| slider_choices(value, &PRESETS, held);
+    assert_eq!(choices(126), (vec![100, 125, 126, 150, 200], 2));
+    assert_eq!(choices(102), (vec![100, 102, 125, 150, 200], 1));
+    assert_eq!(choices(150), (PRESETS.to_vec(), 2));
+    // The list no longer shows 102, so a pick from it must not bring 102 back.
+    assert_eq!(pick(150, held, 125), None);
+}
+
+#[test]
+fn a_position_means_the_value_shown_there_with_a_held_choice() {
+    let (choices, index) = slider_choices(125, &PRESETS, pick(102, None, 125));
+    let values: Vec<_> = (0..5).map(|i| preset_value(&choices, Some(i))).collect();
+    assert_eq!(values, [100, 102, 125, 150, 200].map(Some));
+    assert_eq!(preset_value(&choices, Some(index)), Some(125));
+}
+
+#[test]
+fn only_another_ghost_forgets_the_held_choice() {
+    let id = SettingId(1);
+    let ghost = |key, value| {
+        let mut shown = page(1, Some(key), &[]);
+        shown.sections[0].items = vec![item(zoom(value), 0)];
+        window(vec![shown])
+    };
+    let held = Some((102, 125));
+    let mut choosers = BTreeMap::from([(id, Chooser::default())]);
+    choosers.get_mut(&id).unwrap().held = held;
+    let mut settle = |old, new| {
+        settle_items(&mut BTreeMap::new(), &mut choosers, &old, &new);
+        (choosers[&id].held, choosers[&id].rebuilds)
+    };
+    assert_eq!(settle(ghost(7, 125), ghost(7, 125)), (held, 0));
+    assert_eq!(settle(ghost(7, 125), ghost(8, 125)), (None, 0));
 }
 
 #[test]
@@ -363,7 +415,7 @@ fn item_shown_keeps_the_declared_integer_over_a_rejected_entry() {
 
 #[test]
 fn a_picked_position_means_the_value_shown_there() {
-    let (choices, _) = slider_choices(137, &[100, 125, 150, 200]);
+    let (choices, _) = slider_choices(137, &[100, 125, 150, 200], None);
     let picked: Vec<_> = (0..5).map(|i| preset_value(&choices, Some(i))).collect();
     assert_eq!(picked, [100, 125, 137, 150, 200].map(Some));
     assert_eq!(preset_value(&choices, Some(5)), None);
