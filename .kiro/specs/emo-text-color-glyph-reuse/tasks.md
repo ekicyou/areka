@@ -55,7 +55,7 @@
   - _Dispatch: mechanical — 設計が置き場と一覧の載せ方を決めている_
   - _Requirements: 9.4_
 
-- [ ] 2.2 直す前の見え方を固定するテストを足す
+- [x] 2.2 直す前の見え方を固定するテストを足す
   - 絵文字と、打ち消し線・効果の色・縦書きの組み合わせで、`U8` の今の描き方と受け手の描き方がバイトで一致することを実 GPU で固定する
   - 書体が無ければ、名前を添えて失敗する
   - 見本・飾り・較正は `research.md` §18.3 をもとに選ぶ。打ち消し線を抜く・効果の色を抜く・単色で描く較正が赤になることを確かめる
@@ -305,3 +305,7 @@
 - 1.4: 台詞の切れ目で同じ行を残すと、`present_actor` が「何も描いていない」と読んで当たり行の写しを作り直さず、選択肢が押せなくなる。5.3 は、消去の要求が立つ回の答えを真にする。
 - 1.4: 止める条件は 2 つとも当たらない（インクは 91,200 か所で足りない画素 0、同じ変形と原点で焼いた走りは違う画素 0）。
 - 1.4: 要件 5.4 には、5.3 にある「上限に収まっている場合」の条件が無い。くり返す台詞が上限をあふれると、文のとおりには満たせない。要件の文を直すかは開発者が決める。6.7 の実の件数を添えて知らせる。
+- 2.2: 束縛にテストだけが使う名前（`IDXGIDevice4`・`IDXGIDevice::GetAdapter`・`IDXGIAdapter::GetDesc`・`DXGI_ADAPTER_DESC`）を足した。`cargo check -p areka-emo-text --lib` の警告は 34 件から 35 件（`GetAdapter`・`GetDesc` が増え、`DWORD` が消えた）。
+- 2.2: 壊し方と赤: 打ち消し線を抜く・効果の色を抜く・単色で描く、のどれでも `decorated_emoji_rows_by_the_receiver_match_draw_text_layout` と `decorated_vertical_emoji_rows_by_the_receiver_match_draw_text_layout` が赤。
+- 2.2: `draw_offscreen_in` は `F16` を 8 ビットへ直して返す。`F16` をバイトで比べる最初のタスク（4.1）は、直さずに読み戻す口を分ける（`viewbox_draw_glyphs_tests.rs` の `raw` の形）。実 GPU の比べは `require_hardware` を通す。
+- 2.2: `switches` は打ち消し線のある行では使えない（線の端がなめらかに変わる）。線を抜いた同じ行で位置を探し、比べは線のある行でする。

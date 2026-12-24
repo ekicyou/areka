@@ -61,7 +61,7 @@
 
 - 依存の向き: `region` → `viewbox_draw_pictures`（絵の置き場と `GlyphClass`） → `viewbox_draw_underline`（走査と `glyph_class`） → `viewbox_draw_glyphs` と子の `reuse` → `viewbox_draw_{record,fade,pose}` → `viewbox_draw_nodes` → `marker_surface` → `actor_*`。右の物だけが左の物を使う。今ある `viewbox_draw_render` → `marker_bitmap`（`marker_surface.rs`）の呼び出しは例外で、変えない。
 - 絵の置き場は D2D の型と `bevy_ecs` だけを使い、行・台詞・トークを知らない。
-- クレートは足さない。束縛は `ID2D1DeviceContext::GetImageWorldBounds` だけを足す（生成済み）。`Flush`・`CopyFromBitmap`・`IDWriteFontFace5::Equals` は使わない。
+- クレートは足さない。本番のコードのために足す束縛は `ID2D1DeviceContext::GetImageWorldBounds` だけである（生成済み）。テストだけが使う名前は、同じ指示書に書き、生成器で作って足してよい。`Flush`・`CopyFromBitmap`・`IDWriteFontFace5::Equals` は使わない。
 - wintf に頼るのは次の順番だけである: 1 回の tick の中で、`Update`（`present_frame`）→ `PreRenderSurface`（`update_draw_trees`）→ `RenderSurface` と進む。
 
 ### Revalidation Triggers
@@ -150,7 +150,7 @@ graph TB
 
 | Layer | Choice / Version | Role in Feature | Notes |
 |-------|------------------|-----------------|-------|
-| 描画 | Direct2D・DirectWrite（今の束縛） | 字の絵を焼いて置く | 足す束縛は `GetImageWorldBounds` だけ |
+| 描画 | Direct2D・DirectWrite（今の束縛） | 字の絵を焼いて置く | 本番のために足す束縛は `GetImageWorldBounds` だけ。ほかに足すのは、テストだけが使う名前 |
 | 実行の土台 | `bevy_ecs`（今の版） | 置き場を NonSend の資源、札を節の部品にする | 使い方の先例は wintf の `insert_non_send` |
 | 測り | `tools/perf/talk-rig.ps1 -WithStack` | メモリの確かめ | 変更なし |
 
@@ -190,7 +190,7 @@ graph TB
 | `marker_surface.rs`（428） | `ArrowPictures`（上と下の矢印の絵の覚え）と、それを受け取る口 | +35 |
 | `lib.rs`（716） | 一覧に 7 行 | +7 |
 | `region.rs`（468）と `ScaleContract::new` の呼び手（33 ファイル・91 か所） | 件 2 | 減る |
-| `crates/tool-bindings/src/areka-emo-text.txt`・`bindings.rs` | `GetImageWorldBounds` は生成済み。これ以上は変えない | 0 |
+| `crates/tool-bindings/src/areka-emo-text.txt`・`bindings.rs` | `GetImageWorldBounds` は生成済み。製品のコードのために足す物はもう無い。テストだけが使う名前は、要るときに一覧へ足して道具で作り直す | 0 |
 
 `RecordedLine` を組む既存のテスト（`viewbox_draw_rig_tests.rs`・`viewbox_draw_nodes_tests.rs`・`viewbox_draw_nodes_scroll_fade_tests.rs`・`surface_tests.rs`）は、空の札の列を足すだけで、期待する値は変えない。`bitmap_faces` を読む `viewbox_draw_glyphs_split_tests.rs`・`viewbox_draw_pose_tests.rs` の呼び出しも、新しい型に合わせる。`viewbox_draw_underline_tests.rs`（999 行）は `UnderlineRecorder` を欄ごとに組むので、欄を 1 つ足すと 1,000 行ちょうどになる。ほかは足さない。
 

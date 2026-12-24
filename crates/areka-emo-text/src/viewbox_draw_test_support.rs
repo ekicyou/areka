@@ -9,7 +9,7 @@ use crate::bindings::{
     D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
     D2D1_BITMAP_OPTIONS_CPU_READ, D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1,
     D2D1_COLOR_F, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_MAP_OPTIONS_READ, D2D1_MAPPED_RECT,
-    D2D1_PIXEL_FORMAT, ID2D1DeviceContext, ID2D1Image,
+    D2D1_PIXEL_FORMAT, DXGI_ADAPTER_DESC, ID2D1DeviceContext, ID2D1Image, IDXGIDevice4,
 };
 use crate::canvas::{ChoiceLineContent, ContentCanvas, GlyphRunContent, Resident, ResidentContent};
 use crate::draw::test_support::PASTA_FONT_NAMES;
@@ -673,4 +673,123 @@ pub(crate) fn filled(core: &GraphicsCore, area: PxRect) -> D2D1CommandList {
         list.Close().ok().expect("Close");
         D2D1CommandList::new(list)
     }
+}
+
+/// ソフトウェアの描画装置（WARP・Basic Render Driver）なら失敗する。
+pub(crate) fn require_hardware(core: &GraphicsCore) {
+    let device: &IDXGIDevice4 = core.dxgi().expect("DXGI の装置").as_interface();
+    let mut desc = DXGI_ADAPTER_DESC::default();
+    // SAFETY: 生きている装置から持ち主の GPU を引き、その説明を局所の値へ書かせるだけ。
+    unsafe {
+        let adapter = device.GetAdapter().expect("GetAdapter");
+        adapter.GetDesc(&mut desc).ok().expect("GetDesc");
+    }
+    let software = (desc.VendorId, desc.DeviceId) == (0x1414, 0x8c);
+    assert!(!software, "ソフトウェアの描画装置では比べない");
+}
+
+/// 寸 `size`・形式 `mode` の生の画素 2 枚で、1 バイトでも違う画素の数。
+///
+/// 8 ビットへ直した `F16` の画素（[`draw_offscreen_in`] の戻り）は、違いが隠れるので長さで断る。
+fn pixels_apart(size: (u32, u32), mode: ComposeMode, a: &[u8], b: &[u8]) -> usize {
+    let bytes = pixel_bytes(mode);
+    let whole = size.0 as usize * size.1 as usize * bytes;
+    assert_eq!([a.len(), b.len()], [whole; 2], "{mode:?} の生の画素の長さ");
+    let pixels = |raw| <[u8]>::chunks_exact(raw, bytes);
+    pixels(a).zip(pixels(b)).filter(|(a, b)| a != b).count()
+}
+
+/// 生の画素がバイトで一致する（1 回でも違えば、描き直さずに失敗する）。
+pub(crate) fn same_pixels(
+    what: &str,
+    size: (u32, u32),
+    mode: ComposeMode,
+    want: &[u8],
+    got: &[u8],
+) {
+    let n = pixels_apart(size, mode, want, got);
+    assert_eq!(n, 0, "{what}: 違う画素 {n}");
+}
+
+/// 比べる回数の上限（[`same_colr_pixels`]・[`differs`]）。
+const ATTEMPTS: usize = 3;
+
+/// COLR の層の見本だけに使う [`same_pixels`]。同じ描きでもまれに画素が違うので、違えば `draw` で両方を
+/// 始めから描き直し、3 回とも違ったときだけ失敗する。たまにしか出ない誤りは見逃しうる。
+pub(crate) fn same_colr_pixels(
+    what: &str,
+    size: (u32, u32),
+    mode: ComposeMode,
+    mut draw: impl FnMut() -> [Vec<u8>; 2],
+) {
+    for attempt in 1..=ATTEMPTS {
+        let [want, got] = draw();
+        let n = pixels_apart(size, mode, &want, &got);
+        if n == 0 {
+            return;
+        }
+        eprintln!("{what}: {attempt} 回目に違う画素 {n}");
+    }
+    panic!("{what}: {ATTEMPTS} 回とも画素が違う");
+}
+
+/// 較正: `draw` の 2 枚が 3 回とも違う（まれな違いを合格に数えない）。
+pub(crate) fn differs(
+    what: &str,
+    size: (u32, u32),
+    mode: ComposeMode,
+    mut draw: impl FnMut() -> [Vec<u8>; 2],
+) {
+    for attempt in 1..=ATTEMPTS {
+        let [want, got] = draw();
+        let n = pixels_apart(size, mode, &want, &got);
+        assert!(n > 0, "{what}: {attempt} 回目に画素が違わない");
+    }
+}
+
+/// `from` から `long` の間を 64 に刻み、`shot` の絵が切り替わる値（切り替わった後の最初の `f32`）を集める。
+///
+/// どの位置も 2 回描いて同じ絵になることを確かめる。違う・1 つの刻みに切り替わりが多すぎる・1 つも無い、は失敗。
+pub(crate) fn switches(from: f32, long: f32, mut shot: impl FnMut(f32) -> Vec<u8>) -> Vec<f32> {
+    const STEPS: usize = 64;
+    const MOST_IN_A_STEP: usize = 8;
+    let mut sure = |at: f32| {
+        let picture = shot(at);
+        assert!(picture == shot(at), "位置 {at:?}: 同じ描きの画素が違う");
+        picture
+    };
+    let edge = |i: usize| from + long * i as f32 / STEPS as f32;
+    let (mut low_picture, mut out) = (sure(from), Vec::new());
+    for i in 0..STEPS {
+        let (mut start, end) = (edge(i), edge(i + 1));
+        let last = sure(end);
+        let mut found = 0;
+        // 刻みの終わりに着いたら、絵が `last` と違っても終える（まれな違いを拾った `last` では等しくならない）。
+        while start < end && low_picture != last {
+            assert!(
+                found < MOST_IN_A_STEP,
+                "位置 {start:?}: 1 つの刻みに切り替わりが {MOST_IN_A_STEP} 回より多い"
+            );
+            let (mut low, mut high) = (start, end);
+            loop {
+                let middle = low + (high - low) / 2.0;
+                if middle <= low || middle >= high {
+                    break;
+                }
+                if sure(middle) == low_picture {
+                    low = middle;
+                } else {
+                    high = middle;
+                }
+            }
+            out.push(high);
+            found += 1;
+            (start, low_picture) = (high, sure(high));
+        }
+    }
+    assert!(
+        !out.is_empty(),
+        "位置 {from:?} から {long:?} の間に絵の切り替わりが無い"
+    );
+    out
 }

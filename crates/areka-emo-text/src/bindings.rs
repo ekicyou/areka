@@ -433,6 +433,24 @@ impl Default for DWRITE_UNDERLINE {
         unsafe { core::mem::zeroed() }
     }
 }
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DXGI_ADAPTER_DESC {
+    pub Description: [WCHAR; 128],
+    pub VendorId: UINT,
+    pub DeviceId: UINT,
+    pub SubSysId: UINT,
+    pub Revision: UINT,
+    pub DedicatedVideoMemory: SIZE_T,
+    pub DedicatedSystemMemory: SIZE_T,
+    pub SharedSystemMemory: SIZE_T,
+    pub AdapterLuid: LUID,
+}
+impl Default for DXGI_ADAPTER_DESC {
+    fn default() -> Self {
+        unsafe { core::mem::zeroed() }
+    }
+}
 pub type DXGI_FORMAT = i32;
 pub const DXGI_FORMAT_B8G8R8A8_UNORM: DXGI_FORMAT = 87;
 pub const DXGI_FORMAT_R16G16B16A16_FLOAT: DXGI_FORMAT = 10;
@@ -3915,6 +3933,186 @@ pub struct IDWriteTypography_Vtbl {
         *mut DWRITE_FONT_FEATURE,
     ) -> windows_core::HRESULT,
 }
+windows_core::imp::define_interface!(
+    IDXGIAdapter,
+    IDXGIAdapter_Vtbl,
+    0x2411e7e1_12ac_4ccf_bd14_9798e8534dc0
+);
+impl core::ops::Deref for IDXGIAdapter {
+    type Target = IDXGIObject;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(IDXGIAdapter, windows_core::IUnknown, IDXGIObject);
+impl IDXGIAdapter {
+    pub(crate) unsafe fn GetDesc(&self, pdesc: *mut DXGI_ADAPTER_DESC) -> windows_core::HRESULT {
+        unsafe {
+            (windows_core::Interface::vtable(self).GetDesc)(
+                windows_core::Interface::as_raw(self),
+                pdesc as _,
+            )
+        }
+    }
+}
+#[repr(C)]
+pub struct IDXGIAdapter_Vtbl {
+    pub base__: IDXGIObject_Vtbl,
+    EnumOutputs: usize,
+    pub GetDesc: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut DXGI_ADAPTER_DESC,
+    ) -> windows_core::HRESULT,
+    CheckInterfaceSupport: usize,
+}
+windows_core::imp::define_interface!(
+    IDXGIDevice,
+    IDXGIDevice_Vtbl,
+    0x54ec77fa_1377_44e6_8c32_88fd5f44c84c
+);
+impl core::ops::Deref for IDXGIDevice {
+    type Target = IDXGIObject;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(IDXGIDevice, windows_core::IUnknown, IDXGIObject);
+impl IDXGIDevice {
+    pub(crate) unsafe fn GetAdapter(&self) -> windows_core::Result<IDXGIAdapter> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).GetAdapter)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+}
+#[repr(C)]
+pub struct IDXGIDevice_Vtbl {
+    pub base__: IDXGIObject_Vtbl,
+    pub GetAdapter: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    CreateSurface: usize,
+    QueryResourceResidency: usize,
+    SetGPUThreadPriority: usize,
+    GetGPUThreadPriority: usize,
+}
+windows_core::imp::define_interface!(
+    IDXGIDevice1,
+    IDXGIDevice1_Vtbl,
+    0x77db970f_6276_48ba_ba28_070143b4392c
+);
+impl core::ops::Deref for IDXGIDevice1 {
+    type Target = IDXGIDevice;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(
+    IDXGIDevice1,
+    windows_core::IUnknown,
+    IDXGIObject,
+    IDXGIDevice
+);
+#[repr(C)]
+pub struct IDXGIDevice1_Vtbl {
+    pub base__: IDXGIDevice_Vtbl,
+    SetMaximumFrameLatency: usize,
+    GetMaximumFrameLatency: usize,
+}
+windows_core::imp::define_interface!(
+    IDXGIDevice2,
+    IDXGIDevice2_Vtbl,
+    0x05008617_fbfd_4051_a790_144884b4f6a9
+);
+impl core::ops::Deref for IDXGIDevice2 {
+    type Target = IDXGIDevice1;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(
+    IDXGIDevice2,
+    windows_core::IUnknown,
+    IDXGIObject,
+    IDXGIDevice,
+    IDXGIDevice1
+);
+#[repr(C)]
+pub struct IDXGIDevice2_Vtbl {
+    pub base__: IDXGIDevice1_Vtbl,
+    OfferResources: usize,
+    ReclaimResources: usize,
+    EnqueueSetEvent: usize,
+}
+windows_core::imp::define_interface!(
+    IDXGIDevice3,
+    IDXGIDevice3_Vtbl,
+    0x6007896c_3244_4afd_bf18_a6d3beda5023
+);
+impl core::ops::Deref for IDXGIDevice3 {
+    type Target = IDXGIDevice2;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(
+    IDXGIDevice3,
+    windows_core::IUnknown,
+    IDXGIObject,
+    IDXGIDevice,
+    IDXGIDevice1,
+    IDXGIDevice2
+);
+#[repr(C)]
+pub struct IDXGIDevice3_Vtbl {
+    pub base__: IDXGIDevice2_Vtbl,
+    Trim: usize,
+}
+windows_core::imp::define_interface!(
+    IDXGIDevice4,
+    IDXGIDevice4_Vtbl,
+    0x95b4f95f_d8da_4ca4_9ee6_3b76d5968a10
+);
+impl core::ops::Deref for IDXGIDevice4 {
+    type Target = IDXGIDevice3;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(
+    IDXGIDevice4,
+    windows_core::IUnknown,
+    IDXGIObject,
+    IDXGIDevice,
+    IDXGIDevice1,
+    IDXGIDevice2,
+    IDXGIDevice3
+);
+#[repr(C)]
+pub struct IDXGIDevice4_Vtbl {
+    pub base__: IDXGIDevice3_Vtbl,
+    OfferResources1: usize,
+    ReclaimResources1: usize,
+}
+windows_core::imp::define_interface!(
+    IDXGIObject,
+    IDXGIObject_Vtbl,
+    0xaec22fb8_76f3_4639_9be0_28eb43a67a2e
+);
+windows_core::imp::interface_hierarchy!(IDXGIObject, windows_core::IUnknown);
+#[repr(C)]
+pub struct IDXGIObject_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
+    SetPrivateData: usize,
+    SetPrivateDataInterface: usize,
+    GetPrivateData: usize,
+    GetParent: usize,
+}
 pub type INT16 = i16;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -3941,6 +4139,14 @@ impl Default for LOGFONTW {
 }
 pub type LONG = i32;
 pub type LPVOID = *mut core::ffi::c_void;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct LUID {
+    pub LowPart: DWORD,
+    pub HighPart: LONG,
+}
+pub type SIZE_T = usize;
+pub type UINT = u32;
 pub type UINT16 = u16;
 pub type UINT32 = u32;
 pub type WCHAR = u16;
