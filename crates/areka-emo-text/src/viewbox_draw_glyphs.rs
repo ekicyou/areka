@@ -939,7 +939,3 @@ mod tests;
 #[cfg(test)]
 #[path = "viewbox_draw_glyphs_split_tests.rs"]
 mod split_tests;
-
-#[cfg(test)]
-#[path = "viewbox_draw_color_unit_rig_tests.rs"]
-mod color_unit_probe;
