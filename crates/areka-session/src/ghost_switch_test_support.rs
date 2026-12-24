@@ -311,6 +311,16 @@ impl SwitchRig {
         // 写した直後の木を他のプロセスが握っていると拒まれるので使わない。
         let root = BasewareRoot::new(sample.root.clone());
         copy_tree(&sample.bundled_balloon, &root.balloon_dir(BALLOON), None);
+        // 字の面の寸と画素の期待は余白の無い面のものなので、同梱のバルーンの字の現れ方を持ち込まない。
+        for face in ["balloons0s.txt", "balloonk0s.txt"] {
+            rewrite_lines(&root.balloon_dir(BALLOON).join(face), |line| {
+                if line.starts_with("text_reveal,") {
+                    String::new()
+                } else {
+                    line.to_owned()
+                }
+            });
+        }
         Self::assemble(sample, body, scripts)
     }
 
