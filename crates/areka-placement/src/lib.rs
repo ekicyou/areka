@@ -98,6 +98,8 @@ pub mod spawn;
 /// 窓の組（`\![set,sticky-window,...]`・descript の `seriko.sticky-window`）の帳簿と World の側の関数。
 pub mod sticky_group_ledger;
 pub mod transition_diag;
+/// 拡大率の処理を待つ間に届いた、バルーンを据え直す操作の列。
+pub mod waiting_balloon_ops;
 mod windowposition;
 pub(crate) use self::balloon_offset_scale::scale_then_merge;
 #[cfg(test)]

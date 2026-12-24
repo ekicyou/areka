@@ -357,7 +357,7 @@ pub(super) fn settle_proceeding_windows<S: ScaleReportSource>(
     source: &mut S, seat: GhostSeatId, world: &mut World, proceed: &[RescaleWindow]);
 ```
 
-順は `capture_script_shifts` → `note_settled_dpi`（通った窓） → `rescale_windows` → `rebuild_script_balloons` → `resolve_after_dpi` → `apply_waiting_ops`。通った窓が無ければ何もしない。
+順は `capture_script_shifts` → `note_settled_dpi`（通った窓） → `rescale_windows` → `rebuild_script_balloons` → `resolve_after_dpi` → `apply_waiting_ops`。通った窓が無ければ `apply_waiting_ops` だけを呼ぶ（待っていた窓が外されて、窓が通らないまま待ちが終わることがあるため）。
 
 キャラクターの随伴・バルーンの大きさ・組み直し・列の置き直しは、同じ窓への指令として積まれ、`coalesce_geometry`（`crates/wintf/src/ecs/window/command.rs:626`）が 1 本に畳む（4.1）。
 

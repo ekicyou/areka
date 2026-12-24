@@ -28,6 +28,7 @@ use areka_placement::script_balloon_rescale::{capture_script_shifts, rebuild_scr
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
 use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker, GhostWindowMarker};
+use areka_placement::waiting_balloon_ops::apply_waiting_ops;
 
 use super::display_scaling::note_capped_windows;
 use super::rescale::{RescaleWindow, rescale_windows};
@@ -435,23 +436,25 @@ fn dpi_phase_handled<S: ScaleReportSource>(
 /// 関門を通った窓を、渡された並びの順に再導出・反映し、台本のバルーンを標準の位置から組み直す。
 ///
 /// ずらしは反映ずみの拡大率と窓の大きさが変わる前の材料でしか求まらないので、控えるより先に求める。
+/// 待つ間に預けた操作は、ここまでの位置と大きさの上で解くので最後に当てる。
+/// 待っていた窓が外されて待ちが終わることもあるので、通った窓が無いときも当てる。
 pub(super) fn settle_proceeding_windows<S: ScaleReportSource>(
     source: &mut S,
     seat: GhostSeatId,
     world: &mut World,
     proceed: &[RescaleWindow],
 ) {
-    if proceed.is_empty() {
-        return;
+    if !proceed.is_empty() {
+        let scopes: BTreeSet<usize> = proceed.iter().map(|w| w.scope).collect();
+        let shifts = capture_script_shifts(world, seat, &scopes);
+        for w in proceed {
+            note_settled_dpi(world, w.window);
+        }
+        rescale_windows(source, seat, world, proceed, PlacementRoute::DpiReproject);
+        rebuild_script_balloons(world, seat, shifts, PlacementRoute::DpiReproject);
+        resolve_after_dpi(world, seat, proceed);
     }
-    let scopes: BTreeSet<usize> = proceed.iter().map(|w| w.scope).collect();
-    let shifts = capture_script_shifts(world, seat, &scopes);
-    for w in proceed {
-        note_settled_dpi(world, w.window);
-    }
-    rescale_windows(source, seat, world, proceed, PlacementRoute::DpiReproject);
-    rebuild_script_balloons(world, seat, shifts, PlacementRoute::DpiReproject);
-    resolve_after_dpi(world, seat, proceed);
+    apply_waiting_ops(world, seat);
 }
 
 /// 画面を移って合計の上限で下げ方が変わり、シェルとバルーンの描く倍率の変わり方が違ったスコープの標準の位置を解き直す。
@@ -646,6 +649,10 @@ mod balloon_first_show_tests;
 #[cfg(test)]
 #[path = "dpi_balloon_drag_tests.rs"]
 mod balloon_drag_tests;
+
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "dpi_balloon_wait_tests.rs"]
+mod balloon_wait_tests;
 
 #[cfg(all(test, target_pointer_width = "64"))]
 #[path = "drawn_extent_tests.rs"]

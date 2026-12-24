@@ -14,7 +14,8 @@ use areka_placement::reset_balloon_pos::{BalloonResetTrigger, reset_balloon_posi
 use areka_placement::reset_pos::DefaultPlacementBasis;
 use areka_placement::resolver::RectPx;
 use areka_placement::script_balloon::{
-    ScriptAlign, ScriptBalloonUnsettled, apply_script_balloon_align, resettle_script_balloons,
+    OffsetAxis, ScriptAlign, ScriptBalloonUnsettled, ScriptOffset, apply_script_balloon_align,
+    apply_script_balloon_offset, resettle_script_balloons,
 };
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::SeatStateForTest as _;
@@ -241,6 +242,20 @@ impl RescaleSeat {
             SCOPE as u32,
             align,
             landed
+        ));
+    }
+
+    /// 台本が、着地の後のバルーンのずらしを絶対の値で変える。
+    pub(in crate::frame) fn set_offset(&mut self, (x, y): (i32, i32)) {
+        assert!(apply_script_balloon_offset(
+            &mut self.harness.world,
+            SEAT,
+            SCOPE as u32,
+            ScriptOffset {
+                x: OffsetAxis::Absolute(x),
+                y: OffsetAxis::Absolute(y),
+            },
+            true
         ));
     }
 

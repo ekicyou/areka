@@ -1,0 +1,152 @@
+//! 拡大率の処理を待つ間に届いた操作が、待ちの後に届いたのと同じ位置になることの決定論テスト。
+//!
+//! 100% でキャラクターの幅 400・バルーン 300×200。150% へ移ると幅 600 と 450×300 になる。
+
+use areka_placement::dpi_sync::DpiSyncHold;
+use areka_placement::scope_add::remove_scope_windows;
+use areka_placement::script_balloon::ScriptAlign::{Bottom, Center, Left, None as Auto, Right};
+use areka_placement::seat::GhostSeatId;
+
+use super::GhostWindowKind::{self, Balloon, Char};
+use super::balloon_rescale_test_support::{PlacedBy, RescaleSeat};
+
+const SHIFT: (i32, i32) = (10, 7);
+
+type Op = fn(&mut RescaleSeat);
+
+const SCRIPT_OPS: [(&str, Op); 5] = [
+    ("ずらし", |s| s.set_offset((-30, 20))),
+    ("右", |s| s.align(Right, true)),
+    ("center", |s| s.align(Center, true)),
+    ("向きの次にずらし", |s| {
+        s.align(Bottom, true);
+        s.set_offset((8, -6));
+    }),
+    ("右の次に左", |s| {
+        s.align(Right, true);
+        s.align(Left, true);
+    }),
+];
+
+/// 待ちの作り方（最初のフレームで先に進む窓と、札で待つ窓。どちらも空なら、相が拡大率の変わりを見る前）。
+const WAITS: [(&[GhostWindowKind], &[GhostWindowKind]); 4] = [
+    (&[], &[]),
+    (&[], &[Char, Balloon]),
+    (&[Char], &[Balloon]),
+    (&[Balloon], &[Char]),
+];
+
+/// 150% へ移る途中で待っている席。`finish` で待ちが終わる。
+fn waiting(
+    by: PlacedBy,
+    moved: bool,
+    (first, held): (&[GhostWindowKind], &[GhostWindowKind]),
+) -> RescaleSeat {
+    let mut s = RescaleSeat::new(Left, by);
+    if moved {
+        s.drag(SHIFT);
+    }
+    s.set_dpi(&[Char, Balloon], 144);
+    if !held.is_empty() {
+        s.run_frame(&[first, held].concat(), held);
+    }
+    s
+}
+
+fn finish(s: &mut RescaleSeat, (first, held): (&[GhostWindowKind], &[GhostWindowKind])) {
+    let rest: Vec<_> = [Char, Balloon]
+        .into_iter()
+        .filter(|kind| held.contains(kind) || !first.contains(kind))
+        .collect();
+    s.run_frame(&rest, &[]);
+}
+
+#[test]
+fn script_commands_during_the_wait_end_where_they_would_after_it() {
+    for by in [PlacedBy::Script, PlacedBy::Descript] {
+        for moved in [false, true] {
+            for wait in WAITS {
+                for (name, op) in SCRIPT_OPS {
+                    let case = format!("{by:?} 動かした {moved} {wait:?} {name}");
+                    let mut after = waiting(by, moved, wait);
+                    finish(&mut after, wait);
+                    op(&mut after);
+
+                    let mut during = waiting(by, moved, wait);
+                    let before = during.offset();
+                    op(&mut during);
+                    assert_eq!(during.offset(), before, "{case}: 待ちの間は動かない");
+                    finish(&mut during, wait);
+
+                    assert_eq!(during.offset(), after.offset(), "{case}");
+                    assert_eq!(during.shown_offset(), after.shown_offset(), "{case}: 窓");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_command_during_the_wait_is_placed_by_the_new_sizes() {
+    for by in [PlacedBy::Script, PlacedBy::Descript] {
+        for wait in WAITS {
+            let mut s = waiting(by, true, wait);
+            s.align(Right, true);
+            finish(&mut s, wait);
+            assert_eq!(s.offset(), (600 + 15, 11), "{by:?} {wait:?}");
+        }
+    }
+}
+
+#[test]
+fn a_command_kept_before_the_first_show_still_settles_at_the_landing() {
+    for landing in [vec![(Char, (420, 400)), (Balloon, (340, 200))], vec![]] {
+        let run = |kept: bool| {
+            let mut s = RescaleSeat::restored_before_first_show(Left, SHIFT);
+            s.set_dpi(&[Char, Balloon], 144);
+            if kept {
+                s.align(Right, false);
+            }
+            s.run_frame(&[Char, Balloon], &[]);
+            if !kept {
+                s.align(Right, false);
+            }
+            assert!(s.is_unsettled(), "着地の前");
+            s.first_show(&landing)
+        };
+        assert_eq!(run(true), run(false), "{landing:?}");
+    }
+}
+
+#[test]
+fn commands_are_applied_after_the_waiting_windows_of_another_scope_are_removed() {
+    let mut s = RescaleSeat::new(Auto, PlacedBy::Script);
+    s.harness.set_monitor_sources_for_dpi(96);
+    s.harness.set_scope_dpi(1, 144);
+    s.harness.run_dpi_phase(&mut s.fake);
+    let held = s.harness.char_window(1);
+    assert!(
+        s.harness.world.get::<DpiSyncHold>(held).is_some(),
+        "前提: スコープ 1 が札で待つ"
+    );
+
+    let standard = s.offset();
+    s.set_offset((-30, 20));
+    assert_eq!(s.offset(), standard, "前提: スコープ 1 を待つ");
+
+    let world = &mut s.harness.world;
+    assert!(remove_scope_windows(world, GhostSeatId::FIRST, 1));
+    s.harness.run_dpi_phase(&mut s.fake);
+    assert_eq!(
+        s.offset(),
+        (standard.0 - 30, standard.1 + 20),
+        "次の相で当たる"
+    );
+
+    s.set_offset((8, -6));
+    assert_eq!(
+        s.offset(),
+        (standard.0 + 8, standard.1 - 6),
+        "続く命令はその場で当たる"
+    );
+}

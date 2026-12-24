@@ -131,6 +131,20 @@ fn a_drag_that_cannot_move_the_balloon_does_not_stop_the_rebuild() {
 }
 
 #[test]
+fn a_script_command_during_a_drag_that_cannot_move_still_places_the_balloon() {
+    let mut s = RescaleSeat::new(Left, PlacedBy::Script);
+    s.drag(SHIFT);
+    s.grab(false);
+
+    s.align(Right, true);
+    assert_eq!(s.offset(), (410, 7), "掴んだまま");
+
+    s.release();
+    assert_eq!(s.offset(), (410, 7), "離した後");
+    assert_eq!(s.shown_offset(), (410, 7), "窓の位置");
+}
+
+#[test]
 fn releasing_at_the_same_place_decides_the_shift_again() {
     for (released, at_288) in [(false, (-900 + 3, 0)), (true, (-900 + 4, 0))] {
         let mut s = RescaleSeat::new(Left, PlacedBy::Script);
