@@ -471,7 +471,12 @@ fn a_hold_does_not_move_to_the_balloon_of_the_same_ghost() {
     let balloon = balloon_window(&world, &seat, 0);
     press_unsent(&mut world, &seat, balloon, repeat(VK_A));
     press(&mut world, window, repeat(VK_A));
-    assert_eq!(received(&seat).expect("元の窓では続く").0[2], "2");
+    assert_eq!(
+        received(&seat)
+            .expect("続きが切れていなければ元の窓では続く")
+            .0[2],
+        "2"
+    );
 }
 
 #[test]
