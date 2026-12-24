@@ -24,6 +24,66 @@ const SIDE: u32 = 8;
 /// `DWRITE_FACTORY_TYPE_ISOLATED`。共有の工場の顔は、並んで走るほかのテストも持つので数えられない。
 const ISOLATED_FACTORY: i32 = 1;
 
+/// 既定の書体の一覧の `family` 番目の家族の、標準の顔。
+fn face(factory: &IDWriteFactory2, family: u32) -> IDWriteFontFace {
+    let mut fonts = None;
+    // SAFETY: 生きている工場と一覧への問い合わせ。出の場所は生きている局所の値。
+    unsafe {
+        factory
+            .GetSystemFontCollection(&mut fonts, false)
+            .ok()
+            .expect("書体の一覧");
+        let family = fonts.expect("書体の一覧").GetFontFamily(family);
+        let font = family.expect("家族").GetFirstMatchingFont(
+            DWRITE_FONT_WEIGHT_NORMAL,
+            DWRITE_FONT_STRETCH_NORMAL,
+            DWRITE_FONT_STYLE_NORMAL,
+        );
+        font.expect("書体").CreateFontFace().expect("顔")
+    }
+}
+
+fn key_of(place: &LayerPictures, face: &IDWriteFontFace, glyph: u16) -> GlyphKey {
+    GlyphKey {
+        layer: place.layer(),
+        face: face_address(face),
+        glyphs: [glyph].into(),
+        advances: [].into(),
+        offsets: [].into(),
+        em: 24f32.to_bits(),
+        sideways: false,
+        bidi: 0,
+        measuring: 0,
+        transform: [0; 6],
+        origin: (0, 0),
+        brush: [0; 4],
+        art: false,
+        paint_tree: true,
+    }
+}
+
+/// 描かずに覚えを出し入れする、ほかの層のテストの口。
+impl LayerPictures {
+    /// 絵の無い 1 件を覚える。
+    pub(crate) fn remember_sample(&self, core: &GraphicsCore) {
+        let factory = core.dwrite_factory().expect("dwrite");
+        let face = face(factory.as_interface(), 0);
+        let entry = GlyphEntry::new(&face, GlyphKind::Blank);
+        assert!(self.remember(key_of(self, &face, 1), entry));
+    }
+
+    pub(crate) fn shares_store(&self, other: &LayerPictures) -> bool {
+        Rc::ptr_eq(&self.store, &other.store)
+    }
+
+    /// この場所の覚えの件数。
+    pub(crate) fn count(&self) -> usize {
+        let store = self.store.borrow();
+        let keys = store.glyphs.keys();
+        keys.filter(|key| key.layer == self.layer).count()
+    }
+}
+
 struct Bench {
     context: D2D1DeviceContext,
     /// 別々の家族の顔 2 つ。
@@ -37,30 +97,13 @@ impl Bench {
         require_hardware(&core);
         let factory = dwrite_create_factory(ISOLATED_FACTORY).expect("dwrite");
         let factory = factory.as_interface::<IDWriteFactory2>();
-        let face = |family: u32| {
-            let mut fonts = None;
-            // SAFETY: 生きている工場と一覧への問い合わせ。出の場所は生きている局所の値。
-            unsafe {
-                factory
-                    .GetSystemFontCollection(&mut fonts, false)
-                    .ok()
-                    .expect("書体の一覧");
-                let family = fonts.expect("書体の一覧").GetFontFamily(family);
-                let font = family.expect("家族").GetFirstMatchingFont(
-                    DWRITE_FONT_WEIGHT_NORMAL,
-                    DWRITE_FONT_STRETCH_NORMAL,
-                    DWRITE_FONT_STYLE_NORMAL,
-                );
-                font.expect("書体").CreateFontFace().expect("顔")
-            }
-        };
         Bench {
             context: core
                 .d2d_device()
                 .expect("d2d")
                 .create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
                 .expect("dc"),
-            faces: [face(0), face(1)],
+            faces: [face(factory, 0), face(factory, 1)],
             store: SharedPictures::default(),
         }
     }
@@ -94,22 +137,7 @@ impl Bench {
     }
 
     fn key(&self, place: &LayerPictures, glyph: u16) -> GlyphKey {
-        GlyphKey {
-            layer: place.layer(),
-            face: face_address(&self.faces[0]),
-            glyphs: [glyph].into(),
-            advances: [].into(),
-            offsets: [].into(),
-            em: 24f32.to_bits(),
-            sideways: false,
-            bidi: 0,
-            measuring: 0,
-            transform: [0; 6],
-            origin: (0, 0),
-            brush: [0; 4],
-            art: false,
-            paint_tree: true,
-        }
+        key_of(place, &self.faces[0], glyph)
     }
 
     /// 使った順を変えずに、覚えに在る字形の番号。

@@ -5,7 +5,9 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use bevy_ecs::world::World;
 use windows_core::Interface;
+use wintf::ecs::color::ComposeMode;
 
 use crate::bindings::{ID2D1Bitmap1, IDWriteFontFace};
 use crate::viewbox::PxRect;
@@ -111,6 +113,16 @@ impl GlyphEntry {
 /// 全部の文字の場所が分け合う置き場。
 pub(crate) type SharedPictures = Rc<RefCell<PictureStore>>;
 
+/// World の置き場（無ければ入れる）。
+pub(crate) fn pictures_in(world: &mut World) -> SharedPictures {
+    if let Some(store) = world.get_non_send::<SharedPictures>() {
+        return Rc::clone(store);
+    }
+    let store = SharedPictures::default();
+    world.insert_non_send(Rc::clone(&store));
+    store
+}
+
 /// 字の絵の覚えを持ち、全部の場所の合計の上限を守る。
 pub(crate) struct PictureStore {
     glyphs: HashMap<GlyphKey, GlyphEntry>,
@@ -194,9 +206,11 @@ pub(crate) struct LayerPictures {
     layer: LayerId,
     /// 顔は、鍵の番地を使い回させないために持つ。
     classes: RefCell<HashMap<ClassKey, (IDWriteFontFace, GlyphClass)>>,
+    /// 最後のフレームの、拡大率・合成の色空間・結果（描いている間は `None`・失敗は `Some(false)`）。
+    #[cfg(test)]
+    pub(crate) last_frame: std::cell::Cell<Option<(f32, ComposeMode, Option<bool>)>>,
 }
 
-#[cfg_attr(not(test), expect(dead_code))]
 impl LayerPictures {
     pub(crate) fn new(store: &SharedPictures) -> LayerPictures {
         // 置き場を借りずに番号を振る（借りられない回でも、番号が重ならない）。
@@ -205,7 +219,30 @@ impl LayerPictures {
             store: Rc::clone(store),
             layer: LayerId(NEXT.fetch_add(1, Ordering::Relaxed)),
             classes: RefCell::default(),
+            #[cfg(test)]
+            last_frame: Default::default(),
         }
+    }
+
+    /// フレームの始まり（描く前に、拡大率と合成の色空間を受け取る）。
+    pub(super) fn begin_frame(&self, scale: f32, compose: ComposeMode) {
+        #[cfg(test)]
+        self.last_frame.set(Some((scale, compose, None)));
+        #[cfg(not(test))]
+        let _ = (scale, compose);
+    }
+
+    /// 描けたフレームの終わり。
+    pub(super) fn end_frame(&self) {
+        #[cfg(test)]
+        self.finish_frame(true);
+    }
+
+    #[cfg(test)]
+    fn finish_frame(&self, drawn: bool) {
+        let frame = self.last_frame.get();
+        self.last_frame
+            .set(frame.map(|(scale, compose, _)| (scale, compose, Some(drawn))));
     }
 
     /// 置き場を借りる。もう借りているなら `error!` を残して `None`。
@@ -224,11 +261,13 @@ impl LayerPictures {
     }
 
     /// 鍵に入れる、この場所の番号。
+    #[cfg_attr(not(test), expect(dead_code))]
     pub(super) fn layer(&self) -> LayerId {
         self.layer
     }
 
     /// 覚えた字の絵（使った順が新しくなる）。
+    #[cfg_attr(not(test), expect(dead_code))]
     pub(super) fn glyph(&self, key: &GlyphKey) -> Option<GlyphKind> {
         debug_assert_eq!(key.layer, self.layer);
         let mut store = self.open()?;
@@ -239,6 +278,7 @@ impl LayerPictures {
     }
 
     /// 覚える。1 件で上限を越えるなら絵を捨て、インクだけを覚えて `false`。
+    #[cfg_attr(not(test), expect(dead_code))]
     pub(super) fn remember(&self, key: GlyphKey, mut entry: GlyphEntry) -> bool {
         debug_assert_eq!(key.layer, self.layer);
         debug_assert_eq!(key.face, face_address(&entry.face));
@@ -257,6 +297,7 @@ impl LayerPictures {
     }
 
     /// 表に在る種類。無ければ `ask` で聞いて覚える。
+    #[cfg_attr(not(test), expect(dead_code))]
     pub(super) fn class(
         &self,
         face: &IDWriteFontFace,
@@ -277,8 +318,10 @@ impl LayerPictures {
         })
     }
 
-    /// この場所の覚えと種類の表を全部捨てる。
-    pub(super) fn fail(&self) {
+    /// この場所の覚えと種類の表を全部捨てる（フレームの失敗か、場所の片付け）。
+    pub(crate) fn fail(&self) {
+        #[cfg(test)]
+        self.finish_frame(false);
         self.release();
         self.classes.borrow_mut().clear();
     }

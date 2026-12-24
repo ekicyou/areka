@@ -35,7 +35,7 @@ use crate::state::{
     SpanKind, SurfaceKeyOutcome, TextLayerConfig, TextLayerState, is_append_carrier,
 };
 use crate::surface::TextSurface;
-use crate::viewbox_draw::{DrawStats, ViewboxExecutor};
+use crate::viewbox_draw::{DrawStats, LayerPictures, ViewboxExecutor, pictures_in};
 use crate::wrap::WrapMode;
 use crate::writing::WritingMode;
 
@@ -173,6 +173,20 @@ pub struct ChoiceHitRow {
     pub rect: HitRectPx,
 }
 
+/// 文字の場所 1 つの絵の取っ手（描き手が作り直されても残る）。
+struct PlacePictures {
+    /// 字の絵の覚え。
+    layer: Rc<LayerPictures>,
+}
+
+impl PlacePictures {
+    fn new(world: &mut bevy_ecs::world::World) -> PlacePictures {
+        PlacePictures {
+            layer: Rc::new(LayerPictures::new(&pictures_in(world))),
+        }
+    }
+}
+
 /// actor 1 人分の描画資源（供給面＋描画実行部＋実測 metrics）。font/mode に束縛されるため
 /// actor 別に持つ。
 struct ActorRender {
@@ -249,6 +263,8 @@ pub struct TextLayerRuntime {
     /// actor 別の描画資源（遅延生成）。k 再追従（[`TextLayerRuntime::refresh_actor_scale`]）は
     /// 当該エントリだけを破棄して次フレームの再生成に委ね、純粋状態 `state` には触れない。
     surfaces: HashMap<PlaceKey, ActorRender>,
+    /// 場所 → 絵の取っ手。描き手を捨てても残し、[`forget_pictures`](Self::forget_pictures) だけが外す。
+    place_pictures: HashMap<PlaceKey, PlacePictures>,
     /// 全部の文字の場所で共有する字の幅の控え（場所を作るたびに計測器へ写しを渡す）。
     probe_cache: Rc<ProbeCache>,
     /// 調整値（行間 `line_gap`）。`DWriteMetrics::new` の行送り算出にのみ使う。
@@ -388,6 +404,7 @@ impl TextLayerRuntime {
             layout_input: HashMap::new(),
             resolve_inputs: HashMap::new(),
             surfaces: HashMap::new(),
+            place_pictures: HashMap::new(),
             probe_cache: Rc::new(ProbeCache::new()),
             config: config.normalized(),
             unresolved_warned: BTreeSet::new(),

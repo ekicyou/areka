@@ -7,11 +7,11 @@
 
 use std::rc::Rc;
 
-use super::ViewboxExecutor;
 use super::test_support::{
     FILL_BGRA, R_CHOICES, R_FONTS, R_LATIN, Rig, bgra_x_span, bgra_y_span, block_axis_ink_span,
     glyph_items, live_diff_model_font,
 };
+use super::{LayerPictures, ViewboxExecutor};
 use crate::bindings::{
     DWRITE_LINE_METRICS, DWRITE_TEXT_METRICS, IDWriteFactory2, IDWriteTextFormat,
 };
@@ -115,7 +115,8 @@ fn vertical_band_case(
     let draw = |rig: &mut Rig, canvas: &ContentCanvas| -> (Vec<u8>, u32, u32, i32) {
         let mut surface = rig.attach(image, k);
         let (w, h) = surface.size();
-        let mut exec = ViewboxExecutor::new_shared(rig.core(), Rc::clone(fonts))
+        let pictures = Rc::new(LayerPictures::new(&Default::default()));
+        let mut exec = ViewboxExecutor::new_shared(rig.core(), Rc::clone(fonts), pictures)
             .expect("ViewboxExecutor::new_shared 失敗");
         exec.render(
             canvas,

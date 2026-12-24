@@ -62,6 +62,7 @@ impl TextLayerRuntime {
                 render.discard(world);
             }
         }
+        self.forget_pictures(is_box);
         self.routing.retain(|k, _| !is_box(k));
         self.layout_input.retain(|k, _| !is_box(k));
         self.unresolved_warned.retain(|k| !is_box(k));

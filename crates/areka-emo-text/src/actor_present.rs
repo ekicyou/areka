@@ -28,8 +28,8 @@ use crate::writing::WritingMode;
 use super::decoration;
 use super::scroll;
 use super::{
-    ActorRender, ChoiceHitRow, Margin, MarkerSurface, PlacedMarker, ResolvedBalloonText,
-    TextLayerRuntime, is_settled_ordinal,
+    ActorRender, ChoiceHitRow, Margin, MarkerSurface, PlacePictures, PlacedMarker,
+    ResolvedBalloonText, TextLayerRuntime, is_settled_ordinal,
 };
 
 /// 文字の面の物理寸の一辺の上限（Direct3D 11 の機能水準 11 の 2D テクスチャの一辺の最大）。
@@ -207,6 +207,7 @@ fn drop_renders_after_device_change(runtime: &mut TextLayerRuntime, world: &mut 
         };
         render.discard(world);
     }
+    runtime.forget_pictures(|_| true);
 }
 
 /// `GraphicsCore` を一時取り外して `f` へ貸す。`resource_scope` は戻すときに資源の変化の印を
@@ -372,6 +373,9 @@ fn present_actor(
         // GraphicsCore は一時取り外し——attach の &mut World と資源借用の衝突を構造回避する。
         let config = runtime.config;
         let probes = std::rc::Rc::clone(&runtime.probe_cache);
+        let pictures = runtime.place_pictures.entry(place.clone());
+        let pictures = pictures.or_insert_with(|| PlacePictures::new(world));
+        let pictures = std::rc::Rc::clone(&pictures.layer);
         let mut attach_failed = false;
         let render = with_graphics_core(
             world,
@@ -397,6 +401,7 @@ fn present_actor(
                     resolved.mode,
                     &config,
                     probes,
+                    pictures,
                     actor,
                 )
             },

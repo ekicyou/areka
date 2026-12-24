@@ -95,9 +95,14 @@ impl ViewboxExecutor {
         styles: &StyleTable,
         scratch: &mut RecordScratch,
     ) -> Result<bool, TextLayerError> {
+        self.pictures.begin_frame(contract.scale, self.compose);
         let result = self.render_frame(
             canvas, window, font, mode, contract, surface, world, styles, scratch,
         );
+        match &result {
+            Ok(_) => self.pictures.end_frame(),
+            Err(_) => self.pictures.fail(),
+        }
         self.line_fades.clear();
         result
     }

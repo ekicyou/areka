@@ -58,6 +58,7 @@ mod glyphs;
 pub(crate) mod nodes;
 #[path = "viewbox_draw_pictures.rs"]
 mod pictures;
+pub(crate) use pictures::{LayerPictures, pictures_in};
 #[path = "viewbox_draw_pose.rs"]
 mod pose;
 #[path = "viewbox_draw_record.rs"]
@@ -143,6 +144,8 @@ pub struct ViewboxExecutor {
     line_fades: Vec<crate::viewbox::LineGlyphFade>,
     /// 途中の字のある行の焼いた絵の覚え。
     fade_pictures: fade::FadePictures,
+    /// この文字の場所の絵の取っ手（文字の層の本体と分け合う）。
+    pictures: Rc<LayerPictures>,
     /// テスト観測用: 塗りブラシを実際に作った回数。
     #[cfg(test)]
     created: usize,
@@ -172,16 +175,19 @@ impl ViewboxExecutor {
             .dwrite_factory()
             .ok_or_else(|| none_err("GraphicsCore::dwrite_factory"))?;
         let fonts = Rc::new(FontCatalog::new(dwrite.as_interface::<IDWriteFactory2>())?);
-        ViewboxExecutor::new_shared(core, fonts)
+        let pictures = LayerPictures::new(&Default::default());
+        ViewboxExecutor::new_shared(core, fonts, Rc::new(pictures))
     }
 
     /// フォント候補列の解決台帳を**共有して**plan 実行部を生成する。
     ///
     /// 計測器（[`DWriteMetrics::new_shared`](crate::draw::DWriteMetrics::new_shared)）と同じ台帳を
     /// 渡すと、同じ候補列の全滅の記録が計測側と描画側で二重に出ない（警告の源が 1 つ）。
-    pub fn new_shared(
+    /// `pictures` は、描き手を作り直しても残る、その場所の絵の取っ手。
+    pub(crate) fn new_shared(
         core: &GraphicsCore,
         fonts: Rc<FontCatalog>,
+        pictures: Rc<LayerPictures>,
     ) -> Result<ViewboxExecutor, TextLayerError> {
         let dwrite = core
             .dwrite_factory()
@@ -214,6 +220,7 @@ impl ViewboxExecutor {
             compose: ComposeMode::U8,
             line_fades: Vec::new(),
             fade_pictures: fade::FadePictures::default(),
+            pictures,
             #[cfg(test)]
             created: 0,
             #[cfg(test)]
@@ -276,6 +283,12 @@ impl ViewboxExecutor {
     /// committed 引数へ渡す。UI スレッド専有（COM 層規律）。
     pub fn scroll_state(&self) -> ScrollState {
         self.planner.scroll_state()
+    }
+
+    /// 絵の取っ手（テストだけの読み口）。
+    #[cfg(test)]
+    pub(crate) fn pictures(&self) -> &Rc<LayerPictures> {
+        &self.pictures
     }
 
     /// 消去の要求が立っているか（覚えた行の鍵を忘れる印は含まない）。
