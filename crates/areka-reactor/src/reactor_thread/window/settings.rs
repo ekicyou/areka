@@ -2,6 +2,7 @@
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::ptr::null_mut;
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -12,7 +13,8 @@ use windows_reactor::{
     InfoBarSeverity, KeyEventInfo, LocalSender, NavigationView, NavigationViewBackButtonVisible,
     NavigationViewItem, NavigationViewPaneDisplayMode, NumberBox, NumberBoxSpinButtonPlacementMode,
     PointerEventInfo, RoutedCallback, ScrollViewer, Slider, StackPanel, Thickness, ToggleSwitch,
-    TooltipExt, VerticalAlignment, View, ViewContext, VirtualKey, WindowVisuals, keyed,
+    TooltipExt, VerticalAlignment, View, ViewContext, VirtualKey, WindowConstraints, WindowVisuals,
+    keyed,
 };
 
 use super::rows::{heading, note, parts, row, text};
@@ -22,13 +24,18 @@ use crate::api::{
     SettingValue, SettingsItem, SettingsNotice, SettingsPage, SettingsPageId, SettingsSection,
     SettingsSubject, SettingsWindowDescription,
 };
-use crate::bindings::{HWND, IUISettings2, UISettings};
-use crate::reactor_thread::metrics::{
-    CHOICE_WIDTH, COMBO_MIN_WIDTH, MAX_CONTENT, NUMBER_WIDTH, OUTER_SIDE, OUTER_TOP, PART_WIDTH,
-    SECTION_GAP, SLIDER_WIDTH, SWITCH_MARGIN, TEXT_DROP, pane_width, settings_client_size,
-    text_width_scale,
+use crate::bindings::{
+    GetClientRect, GetWindowRect, HWND, IUISettings2, MONITOR_DEFAULTTONEAREST, MonitorFromWindow,
+    RECT, SWP_NOACTIVATE, SetWindowPos, UISettings,
 };
+use crate::reactor_thread::metrics::{
+    CHOICE_WIDTH, COMBO_MIN_WIDTH, MAX_CONTENT, MIN_CLIENT, NUMBER_WIDTH, OUTER_SIDE, OUTER_TOP,
+    PART_WIDTH, SECTION_GAP, SLIDER_WIDTH, SWITCH_MARGIN, TEXT_DROP, fit_to_work_area,
+    minimum_size, pane_width, settings_client_size, text_width_scale,
+};
+use crate::reactor_thread::receiver::work_area_of;
 use crate::reactor_thread::send_notice;
+use crate::reactor_thread::tray_picture::monitor_dpi;
 
 thread_local! {
     static OPEN_HWND: Cell<Option<HWND>> = const { Cell::new(None) };
@@ -86,7 +93,10 @@ pub(in crate::reactor_thread) struct SettingsWindowInput {
 
 #[derive(Clone)]
 pub(in crate::reactor_thread) enum Message {
-    Opened(usize),
+    Opened {
+        hwnd: usize,
+        minimum: (f64, f64),
+    },
     PageSelected(SettingsPageId),
     SubjectSelected {
         page: SettingsPageId,
@@ -113,6 +123,8 @@ pub(in crate::reactor_thread) struct SettingsWindow {
     scale: f64,
     /// 開くときに 1 回だけ求める。同じ値を渡し続ければ、利用者が変えた大きさは戻らない。
     client_size: (f64, f64),
+    /// 作業域に収めた後に決まる。それまでは窓に渡さない。
+    minimum: Option<(f64, f64)>,
     created: Instant,
     own: Option<HWND>,
 }
@@ -339,13 +351,72 @@ fn read_text_scale() -> f64 {
     }
 }
 
+/// 開いた窓を、画面の作業域に収まらないときだけ 1 回直し、窓に渡す最小の大きさを答える。
+fn fit_open_window(hwnd: HWND, scale: f64) -> (f64, f64) {
+    try_fit(hwnd, scale).unwrap_or_else(|reason| {
+        warn!(
+            event = "reactor_settings_window_failed",
+            step = "fit",
+            error = reason.as_str(),
+            "[window::settings::fit_open_window] the window may not fit the work area"
+        );
+        (MIN_CLIENT.0 * scale, MIN_CLIENT.1)
+    })
+}
+
+fn try_fit(hwnd: HWND, scale: f64) -> Result<(f64, f64), String> {
+    let refused = |call: &str| format!("{call}: {}", windows_core::Error::from_thread());
+    // SAFETY: MonitorFromWindow only reads the window; a gone window gives some monitor.
+    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST as u32) };
+    let work = work_area_of(monitor).ok_or_else(|| refused("GetMonitorInfoW"))?;
+    let dpi = monitor_dpi(monitor).ok_or("GetDpiForMonitor failed")?;
+    let mut window = RECT::default();
+    // SAFETY: `window` is writable; a gone window only makes the call fail.
+    if !unsafe { GetWindowRect(hwnd, &mut window) }.as_bool() {
+        return Err(refused("GetWindowRect"));
+    }
+    if let Some(fitted) = fit_to_work_area(window, work) {
+        // SAFETY: every argument is a plain value; a gone window only makes the call fail.
+        let moved = unsafe {
+            SetWindowPos(
+                hwnd,
+                null_mut(),
+                fitted.left,
+                fitted.top,
+                fitted.right - fitted.left,
+                fitted.bottom - fitted.top,
+                SWP_NOACTIVATE as u32,
+            )
+        };
+        if !moved.as_bool() {
+            return Err(refused("SetWindowPos"));
+        }
+    }
+    let mut client = RECT::default();
+    // SAFETY: `client` is writable; a gone window only makes the call fail.
+    if !unsafe { GetClientRect(hwnd, &mut client) }.as_bool() {
+        return Err(refused("GetClientRect"));
+    }
+    if client.right <= 0 || client.bottom <= 0 {
+        return Err("the client area is empty".to_string());
+    }
+    Ok(minimum_size(scale, (client.right, client.bottom), dpi))
+}
+
 impl Component for SettingsWindow {
     type Input = SettingsWindowInput;
     type Message = Message;
 
     fn create(input: &Self::Input, context: &ComponentContext<Self>) -> Self {
         let created = Instant::now();
-        if !context.run_window(|handle| Message::Opened(handle.as_raw() as usize)) {
+        let scale = read_text_scale();
+        if !context.run_window(move |handle| {
+            let hwnd: HWND = handle.as_raw().cast();
+            Message::Opened {
+                hwnd: hwnd as usize,
+                minimum: fit_open_window(hwnd, scale),
+            }
+        }) {
             error!(
                 event = "reactor_settings_window_failed",
                 step = "handle",
@@ -353,7 +424,6 @@ impl Component for SettingsWindow {
                 "[window::settings::SettingsWindow::create] the window handle was not granted"
             );
         }
-        let scale = read_text_scale();
         Self {
             page: requested_page(input.page.request, None),
             page_serial: input.page.serial,
@@ -364,6 +434,7 @@ impl Component for SettingsWindow {
             described: input.window.clone(),
             scale,
             client_size: settings_client_size(&input.window, scale),
+            minimum: None,
             created,
             own: None,
         }
@@ -391,8 +462,9 @@ impl Component for SettingsWindow {
 
     fn update(&mut self, message: Message, context: &ComponentContext<Self>) {
         match message {
-            Message::Opened(raw) => {
-                self.own = Some(raw as HWND);
+            Message::Opened { hwnd, minimum } => {
+                self.own = Some(hwnd as HWND);
+                self.minimum = Some(minimum);
                 OPEN_HWND.set(self.own);
                 info!(
                     event = "reactor_settings_window_opened",
@@ -556,7 +628,15 @@ impl Component for SettingsWindow {
             None => navigation.into(),
         };
         let (width, height) = self.client_size;
-        context.window_visuals(WindowVisuals::new().client_size(width, height));
+        let mut visuals = WindowVisuals::new().client_size(width, height);
+        if let Some((min_width, min_height)) = self.minimum {
+            visuals = visuals.constraints(WindowConstraints {
+                min_width: Some(min_width),
+                min_height: Some(min_height),
+                ..Default::default()
+            });
+        }
+        context.window_visuals(visuals);
         whole_window(context.window_frame(&window.title, body), on_key).into()
     }
 }

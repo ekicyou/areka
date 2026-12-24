@@ -143,7 +143,7 @@ fn the_window_height_stays_between_its_limits() {
     assert_eq!(height(&long), 531.0);
 
     let many = window(vec![page("短い", false, vec![section(0, 1)]); 8]);
-    assert_eq!(height(&many), 32.0 + 36.0 * 8.0 + 2.0);
+    assert_eq!(height(&many), 32.0 + (36.0 * 8.0 + 13.0) + 2.0);
 }
 
 #[test]

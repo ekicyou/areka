@@ -10,8 +10,8 @@ use windows_core::{BOOL, PWSTR, w};
 use crate::api::{HiddenWindow, ScreenPoint};
 use crate::bindings::{
     CallWindowProcW, DefWindowProcW, EnumThreadWindows, GWLP_WNDPROC, GetCurrentThreadId,
-    GetMonitorInfoW, GetWindowTextW, HWND, LPARAM, LRESULT, MONITOR_DEFAULTTONEAREST, MONITORINFO,
-    MonitorFromPoint, NIN_KEYSELECT, NIN_SELECT, POINT, RECT, RegisterWindowMessageW,
+    GetMonitorInfoW, GetWindowTextW, HMONITOR, HWND, LPARAM, LRESULT, MONITOR_DEFAULTTONEAREST,
+    MONITORINFO, MonitorFromPoint, NIN_KEYSELECT, NIN_SELECT, POINT, RECT, RegisterWindowMessageW,
     SetWindowLongPtrW, UINT, WM_CLOSE, WM_CONTEXTMENU, WM_DESTROY, WM_DISPLAYCHANGE, WM_DPICHANGED,
     WM_MOUSEMOVE, WM_SETTINGCHANGE, WM_TIMER, WNDPROC, WPARAM,
 };
@@ -128,17 +128,20 @@ pub(crate) fn clamp_to_work_area(at: ScreenPoint, work: RECT) -> ScreenPoint {
 
 /// 点に一番近いモニターの作業域。
 fn work_area_at(at: ScreenPoint) -> Option<RECT> {
+    // SAFETY: MonitorFromPoint takes the point by value and always gives the nearest monitor.
+    work_area_of(unsafe {
+        MonitorFromPoint(POINT { x: at.x, y: at.y }, MONITOR_DEFAULTTONEAREST as u32)
+    })
+}
+
+/// モニターの作業域。
+pub(crate) fn work_area_of(monitor: HMONITOR) -> Option<RECT> {
     let mut info = MONITORINFO {
         cbSize: size_of::<MONITORINFO>() as u32,
         ..Default::default()
     };
     // SAFETY: `info` has its cbSize set and is writable; a null monitor only makes the call fail.
-    let known = unsafe {
-        GetMonitorInfoW(
-            MonitorFromPoint(POINT { x: at.x, y: at.y }, MONITOR_DEFAULTTONEAREST as u32),
-            &mut info,
-        )
-    };
+    let known = unsafe { GetMonitorInfoW(monitor, &mut info) };
     known.as_bool().then_some(info.rcWork)
 }
 

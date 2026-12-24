@@ -1,8 +1,15 @@
 use std::collections::BTreeMap;
+use std::ptr::null_mut;
+
+use log_capture_kit::capture;
+use windows_core::{PCWSTR, w};
 
 use super::*;
 use crate::api::{
     SettingControl, SettingValue, SettingsItem, SettingsPage, SettingsSection, SettingsSubject,
+};
+use crate::bindings::{
+    CreateWindowExW, DestroyWindow, GetModuleHandleW, RECT, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 
 fn page(id: u32, key: Option<u64>, items: &[(u32, u64)]) -> SettingsPage {
@@ -523,4 +530,118 @@ fn edit_serials_keep_rising_across_a_reopened_window() {
     let after_reopen = next_serial();
     assert!(after_reopen > before_close);
     assert!(before_close > EditSerial(0));
+}
+
+struct Hidden(HWND);
+
+impl Hidden {
+    fn at(window: RECT) -> Self {
+        // SAFETY: "STATIC" is a system class and every pointer is null or a static
+        // NUL-terminated string; the window is never shown.
+        let hwnd = unsafe {
+            CreateWindowExW(
+                WS_EX_TOOLWINDOW as u32,
+                w!("STATIC"),
+                PCWSTR::null(),
+                WS_POPUP,
+                window.left,
+                window.top,
+                window.right - window.left,
+                window.bottom - window.top,
+                null_mut(),
+                null_mut(),
+                GetModuleHandleW(PCWSTR::null()),
+                null_mut(),
+            )
+        };
+        assert!(!hwnd.is_null());
+        Self(hwnd)
+    }
+
+    fn rect(&self) -> RECT {
+        let mut rect = RECT::default();
+        // SAFETY: the window is alive and `rect` is writable.
+        assert!(unsafe { GetWindowRect(self.0, &mut rect) }.as_bool());
+        rect
+    }
+}
+
+impl Drop for Hidden {
+    fn drop(&mut self) {
+        // SAFETY: the window was created by this thread.
+        unsafe {
+            let _ = DestroyWindow(self.0);
+        }
+    }
+}
+
+fn primary_work_area() -> RECT {
+    // SAFETY: a null window only selects a monitor.
+    work_area_of(unsafe { MonitorFromWindow(null_mut(), MONITOR_DEFAULTTONEAREST as u32) })
+        .expect("a monitor")
+}
+
+fn fit_warnings(events: &[log_capture_kit::CapturedEvent]) -> usize {
+    events
+        .iter()
+        .filter(|e| {
+            e.level == tracing::Level::WARN
+                && e.field_str("event") == Some("reactor_settings_window_failed")
+                && e.field_str("step") == Some("fit")
+        })
+        .count()
+}
+
+#[test]
+fn an_opened_window_that_fits_is_not_moved_even_when_partly_outside() {
+    let work = primary_work_area();
+    let window = Hidden::at(RECT {
+        left: work.left + 20,
+        top: work.bottom - 100,
+        right: work.left + 320,
+        bottom: work.bottom + 60,
+    });
+    let before = window.rect();
+    let (minimum, events) = capture(|| fit_open_window(window.0, 1.0));
+    assert_eq!(window.rect(), before);
+    assert_eq!(fit_warnings(&events), 0, "{events:?}");
+    assert!(minimum.0 <= 300.0 && minimum.1 <= 160.0, "{minimum:?}");
+}
+
+#[test]
+fn an_opened_window_larger_than_the_work_area_is_fitted_into_it() {
+    let work = primary_work_area();
+    let window = Hidden::at(RECT {
+        left: work.left + 200,
+        top: work.top + 150,
+        right: work.right + 300,
+        bottom: work.bottom + 250,
+    });
+    let expected = fit_to_work_area(window.rect(), work).expect("larger than the work area");
+    let (minimum, events) = capture(|| fit_open_window(window.0, 1.0));
+    assert_eq!(window.rect(), expected);
+    assert_eq!(fit_warnings(&events), 0, "{events:?}");
+    assert!(minimum.0 <= 480.0 && minimum.1 <= 240.0, "{minimum:?}");
+}
+
+#[test]
+fn a_window_that_cannot_be_read_is_recorded_and_gets_the_standard_minimum() {
+    let (minimum, events) = capture(|| fit_open_window(null_mut(), 2.0));
+    assert_eq!(minimum, (960.0, 240.0));
+    assert_eq!(fit_warnings(&events), 1, "{events:?}");
+}
+
+// Upstream panics on a constraint that is not positive.
+#[test]
+fn a_window_without_a_client_area_gets_the_standard_minimum() {
+    let work = primary_work_area();
+    let window = Hidden::at(RECT {
+        left: work.left,
+        top: work.top,
+        right: work.left,
+        bottom: work.top,
+    });
+    let (minimum, events) = capture(|| fit_open_window(window.0, 1.0));
+    assert_eq!(minimum, (480.0, 240.0));
+    assert_eq!(fit_warnings(&events), 1, "{events:?}");
 }

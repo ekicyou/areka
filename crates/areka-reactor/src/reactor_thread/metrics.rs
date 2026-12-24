@@ -77,6 +77,10 @@ pub(super) const SECTION_GAP: f64 = 12.0;
 /// 左の欄の 1 行の高さ（上下の外側の余白を含む）。
 pub(super) const PANE_ROW: f64 = 36.0;
 
+// WinUI's template gives 12 (4 above, 8 below); the window frame takes one more pixel of the content.
+/// 左の欄の一覧の上下に取られる分。
+const PANE_AROUND: f64 = 13.0;
+
 /// 題の帯の高さ。
 pub(super) const TITLE_BAR: f64 = 32.0;
 
@@ -144,7 +148,7 @@ pub(super) fn settings_client_size(window: &SettingsWindowDescription, scale: f6
     let content = OUTER_SIDE * 2.0 + TITLE_WIDTH + COLUMN_GAP + PART_WIDTH;
     let width = (pane_width(&window.pages) + content + CONTENT_LINE) * scale;
     let longest = window.pages.iter().map(page_height).fold(0.0, f64::max);
-    let list = PANE_ROW * window.pages.len() as f64;
+    let list = PANE_ROW * window.pages.len() as f64 + PANE_AROUND;
     let height = (TITLE_BAR + (CONTENT_LINE + longest).max(list) + PIXEL_ROUNDING)
         .clamp(MIN_CLIENT.1, MAX_HEIGHT);
     let banner = if window.banner.is_some() { BANNER } else { 0.0 };
@@ -175,7 +179,6 @@ fn page_height(page: &SettingsPage) -> f64 {
 }
 
 /// 作業域に収まるなら `None`。収まらなければ、収めた矩形。単位は画面の画素。
-#[allow(dead_code)]
 pub(super) fn fit_to_work_area(window: RECT, work: RECT) -> Option<RECT> {
     let (width, height) = (window.right - window.left, window.bottom - window.top);
     let (work_width, work_height) = (work.right - work.left, work.bottom - work.top);
@@ -194,7 +197,6 @@ pub(super) fn fit_to_work_area(window: RECT, work: RECT) -> Option<RECT> {
 }
 
 /// 窓に渡す最小の大きさ。`client` は今の中身の大きさで、単位は画面の画素。
-#[allow(dead_code)]
 pub(super) fn minimum_size(scale: f64, client: (i32, i32), dpi: u32) -> (f64, f64) {
     let logical = |pixels: i32| f64::from(pixels) * 96.0 / f64::from(dpi);
     (
