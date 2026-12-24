@@ -406,7 +406,7 @@ else echo "desk: id=$ID repo=$R"; fi
    winget validate --manifest "$(cygpath -w $O)" --disable-interactivity; echo "exit=$?"
    ```
 
-   版・日付・64 桁の SHA256 が 2 つ埋まり、`exit=0` であること。
+   版・日付・64 桁の SHA256 が 2 つ埋まり、`exit=0` であること。`MinimumVersion` は `crates/areka-reactor/src/api.rs` の `REQUIRED_RUNTIME` の頭の 3 つの数字と同じであること。違えば、PR を出さずに止まる。
 3. フォークに枝を作る。先頭は `gh api repos/microsoft/winget-pkgs/git/ref/heads/master --jq .object.sha` の値（`{先頭}`）。枝がもう在れば（`Reference already exists`）、そのまま次へ進む。
 
    ```bash
