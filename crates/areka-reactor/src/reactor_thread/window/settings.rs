@@ -12,12 +12,12 @@ use windows_reactor::{
     Border, ComboBox, Component, ComponentContext, FocusEventInfo, Grid, GridLength, InfoBar,
     InfoBarSeverity, KeyEventInfo, LocalSender, NavigationView, NavigationViewBackButtonVisible,
     NavigationViewItem, NavigationViewPaneDisplayMode, NumberBox, NumberBoxSpinButtonPlacementMode,
-    PointerEventInfo, RoutedCallback, ScrollViewer, Slider, StackPanel, Thickness, ToggleSwitch,
-    TooltipExt, VerticalAlignment, View, ViewContext, VirtualKey, WindowConstraints, WindowVisuals,
-    keyed,
+    PointerEventInfo, RoutedCallback, Slider, StackPanel, Thickness, ToggleSwitch, TooltipExt,
+    VerticalAlignment, View, ViewContext, VirtualKey, WindowConstraints, WindowVisuals, keyed,
 };
 
 use super::rows::{heading, note, parts, row, text};
+use super::text::scroller;
 use super::whole_window;
 use crate::api::{
     EditSerial, IntegerEntry, MAX_INTEGER_ENTRY, Notice, PageRequest, SettingControl, SettingId,
@@ -603,7 +603,8 @@ impl Component for SettingsWindow {
         }
         // Esc pressed inside the content may not reach the root, as in the text window.
         // The cap sits on the column: a capped, left-aligned Border would shrink to its content.
-        let content = ScrollViewer::new().content(
+        let content = scroller(
+            &shown.map_or_else(String::new, |page| page_tag(page.id)),
             Grid::new()
                 .columns([GridLength::STAR.max(MAX_CONTENT * self.scale)])
                 .children((Border::new()

@@ -6,7 +6,7 @@
 
 変えるのは、描き方と、書いた値への応えを窓へ送る順（「書いた値への応え」）だけである。値は今と同じく「窓 → `SettingsNotice` → `crates/areka` → 作り直した記述 → 窓」と流れ、下書きと通し番号（`EditSerial`）の扱いも変えない。
 
-長さの単位は、特に書かなければ画面の拡大率 100% の画素。確かさの印は、**[ソース]** がリポジトリか `windows-reactor` 0.101.0 のソースで確かめたこと、**[未確認]** が実機で見るまで分からないことを表す。
+長さの単位は、特に書かなければ画面の拡大率 100% の画素。確かさの印は、**[ソース]** がリポジトリか `windows-reactor` 0.101.0 のソースで確かめたことを表す。
 
 ### Goals
 
@@ -34,7 +34,7 @@
 
 ### Out of Boundary
 
-- `window/text.rs` と `blocks.rs`（`reactor-compact-text` が持つ）。この spec は 1 行も変えない。
+- `window/text.rs` と `blocks.rs`（`reactor-compact-text` が持つ）。この spec が変えるのは、`text.rs` の `scroller` を設定の窓からも呼べるようにすることだけで、文章の窓の動きは変えない。
 - メニューの行の寸法の値と、行の組み立て。置き場所だけを移す。
 - `crates/areka/src/settings/apply.rs` などの、値の検査・保存・記録。
 - `windows-reactor` のフォーク、`[patch]`、新しい依存、配られている `Compact.xaml` の読み込み。
@@ -128,7 +128,7 @@ crates/areka-reactor/src/reactor_thread/
 - `crates/areka/src/mcp/mod.rs`・`dump_surface_gpu_test_support.rs` — 実際の描画を通る試験の土台を、設定の試験からも使えるようにする。
 - `doc/settings-map.md` — 5.7 節「項目の並べ方」と、1.2 の案内の 1 行。
 
-`apply.rs`・`whole_window`・`text.rs`・`blocks.rs`・`crates/areka/tests/reactor_real_run.rs` は変えない。
+`text.rs` は `scroller` の公開の範囲と引数の名前だけを変える。`apply.rs`・`whole_window`・`blocks.rs`・`crates/areka/tests/reactor_real_run.rs` は変えない。
 
 C46 の行に載っていないファイル（`api.rs`・`receiver.rs`・`window/mod.rs`・試験）も、同じウェーブのほかの 5 本は触らない。
 
@@ -160,7 +160,7 @@ sequenceDiagram
 
 - **収めるのは表示の直後**。表示の前は窓の取っ手が渡らず、どの画面に開くかも分からない。`initial_position` で先に位置を渡すと、収まる窓の開く位置まで変わり、5.13 に反する。
 - 収まるときは `SetWindowPos` を呼ばない。位置の決め方は今のままになる。
-- 収まらないときは、開いた直後に大きさが 1 回変わる。目に見えるかは [未確認] で、実機の確かめで見る。
+- 収まらないときは、開いた直後に大きさが 1 回変わる。実機で 3 回測ると、窓が見えてから 67〜95 ミリ秒で直った。Windows が窓を開くときの動きの途中で、ページの中身もまだ出ていないので、目に付きにくい（`real-machine-check.md` のタスク 5.3）。
 - 最小の大きさは、収めた後に渡す。先に渡すと、作業域がそれより小さいときに窓を縮められない。
 
 ### 表示倍率の選択欄で選ぶ
@@ -228,7 +228,7 @@ sequenceDiagram
 | 5.6 | 開いた後は変えない | SettingsWindow | `create` で 1 回だけ求める |
 | 5.7 | 開き直すと求め直す | SettingsWindow | 閉じると部品が捨てられる |
 | 5.8 | 最小 480×240 | SettingsWindow | `constraints` |
-| 5.9 | スクロール | SettingsWindow | `ScrollViewer`（今のまま） |
+| 5.9 | スクロール | SettingsWindow | `scroller`（ページごとの `ScrollViewer`） |
 | 5.10 | 560 で止めて左に寄せる | SettingsWindow | 並べ方の表 |
 | 5.11 | 狭めると題名の列が縮む | Rows | 題名の列は `STAR` |
 | 5.12 | 作業域に収める | Metrics, SettingsWindow | `fit_to_work_area`・開く流れ |
@@ -405,8 +405,10 @@ pub(super) fn parts(children: Vec<View>) -> View;
 | 窓 | `whole_window(window_frame(題, 中身))`。今のまま |
 | 中身 | 知らせが在れば、行 `[Auto, STAR]` の `Grid` に知らせと `NavigationView`。無ければ `NavigationView` だけ |
 | 左の欄 | `open_pane_length(pane_width × scale)`。`header` は使わない |
-| ページ | `ScrollViewer` → 列 `[STAR.max(560 × scale)]` の `Grid` → 余白 16・12 の `Border`（今の `on_preview_key_down` を残す）→ 間 12 の `StackPanel`（選び替えの行と、見出しごとのまとまり） |
+| ページ | `scroller`（`text.rs`。ページの番号を鍵にした `ScrollViewer`）→ 列 `[STAR.max(560 × scale)]` の `Grid` → 余白 16・12 の `Border`（今の `on_preview_key_down` を残す）→ 間 12 の `StackPanel`（選び替えの行と、見出しごとのまとまり） |
 | 見出しのまとまり | 間 0 の `StackPanel`（見出し・見出しの注・行・項目の注） |
+
+鍵を付けるのは、2 ページで 1 つの `ScrollViewer` を使い回すと、替えたページが前のページのスクロールの位置から出るため。同じページに居る間は鍵が変わらないので、値の変更で焦点やスクロールの位置は失われない。
 
 ページの幅の上限を `Grid` の列に付けるのは、`Border` に `max_width` と左寄せを付けると、`STAR` の列が中身の幅まで縮むため。
 
