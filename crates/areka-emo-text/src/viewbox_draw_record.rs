@@ -14,7 +14,7 @@ use super::glyphs::draw_layout;
 use super::nodes::{LineNodes, RecordedLine, SyncOutcome};
 use super::pose::put_still;
 use super::render::{LineDraw, MarkerPaint};
-use super::underline::draws_bitmap_glyphs;
+use super::underline::{glyph_class, paint_level, row_faces};
 use super::{ViewboxExecutor, device_err, none_err};
 use crate::TextLayerError;
 use crate::bindings::{
@@ -243,7 +243,9 @@ impl ViewboxExecutor {
             .markers
             .iter()
             .any(|m| matches!(m, MarkerPaint::Image(..)));
-        let bitmap_faces = draws_bitmap_glyphs(&draw.layout, k, (draw.origin.x, draw.origin.y))?;
+        let paint = paint_level(self.dc.as_interface(), &self.dwrite);
+        let class = &mut |face: &_, glyph| glyph_class(&self.dwrite, face, glyph, paint);
+        let faces = row_faces(&draw.layout, k, (draw.origin.x, draw.origin.y), class)?;
 
         // SAFETY: 生きている DC の値を読むだけ。
         let max = unsafe {
@@ -278,7 +280,7 @@ impl ViewboxExecutor {
         Ok(RecordedLine {
             list,
             content: settled,
-            range_independent: !has_image && !bitmap_faces,
+            range_independent: !has_image && !faces.bitmap,
         })
     }
 

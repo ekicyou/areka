@@ -14,6 +14,7 @@ use super::nodes::RecordedLine;
 use super::pose::{GlyphBitmaps, PicturePlan, place, plan_pictures};
 use super::record::{LineInput, row_tiles, target_props};
 use super::render::{LineDraw, MarkerPaint, segment_text_range, text_points};
+use super::underline::{glyph_class, paint_level};
 use super::{ViewboxExecutor, color_f, device_err, none_err};
 use crate::TextLayerError;
 use crate::bindings::{
@@ -350,8 +351,10 @@ impl ViewboxExecutor {
             .iter()
             .any(|m| matches!(m, MarkerPaint::Image(..)));
         let inline_x = mode == WritingMode::HorizontalTb;
+        let dc = self.dc.as_interface::<ID2D1DeviceContext>();
+        let paint = paint_level(dc, &self.dwrite);
         let plan = plan_pictures(
-            self.dc.as_interface::<ID2D1DeviceContext>(),
+            dc,
             &self.dwrite,
             draw,
             k,
@@ -359,6 +362,7 @@ impl ViewboxExecutor {
             mode,
             fade,
             kept.is_none(),
+            &mut |face, glyph| glyph_class(&self.dwrite, face, glyph, paint),
         )?;
         let marker_groups: Vec<Option<usize>> = glyphs
             .iter()
@@ -408,7 +412,7 @@ impl ViewboxExecutor {
             key: spec.key.clone(),
             rest,
             glyphs,
-            range_independent: !has_image && !plan.bitmap_faces,
+            range_independent: !has_image && !plan.faces.bitmap,
         })
     }
 

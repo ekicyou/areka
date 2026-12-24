@@ -47,7 +47,7 @@
   - _Dispatch: standard — 測りの答えから設計の枝を選ぶ_
   - _Requirements: 1.8, 1.9, 5.7_
 
-- [ ] 2. 土台
+- [x] 2. 土台
 - [x] 2.1 新しいファイルの骨を置き、層の検査の一覧に載せる
   - 設計の File Structure Plan の新しい 7 ファイルを見出し 1 行だけの骨として置き、親に宣言を足し、7 つとも走査の外の一覧へ載せる。純粋な一覧の数は変えない
   - `GetImageWorldBounds` は束縛の一覧と生成物にもう在る。ほかの束縛は足さず、束縛の一致の検査が緑
@@ -64,7 +64,7 @@
   - _Dispatch: standard — 見本の組み合わせと、比べの 3 つの形を組む_
   - _Requirements: 2.8, 9.5_
 
-- [ ] 2.3 行に色つきの字形が在るかを、記録の前の走査で答える
+- [x] 2.3 行に色つきの字形が在るかを、記録の前の走査で答える
   - 走査の答えを「絵の形の字形を持つ顔か」と「色つきの字形が在るか」の 2 つにし、顔の全体への問い合わせが色の形式を含む走りだけ、字形の番号を集めて種類を引く
   - 種類（使い回せる色つき・確かめていない形式・単色）は、字形 1 つの走りを `TranslateColorGlyphRun` へ渡し、部分ごとの形式で決める。塗りの木の段は、呼び手が装置の文脈から取って渡す（塗りの木を頼めなければ無し）。字形ごとの `GetGlyphImageFormats` は使わない。聞けないときは「確かめていない形式」とし、行としては色つきと見る
   - 種類の引き方は呼び手が渡す形にする（ここでは直に聞き、4.4 が 3.1 の表を渡す）
@@ -309,3 +309,5 @@
 - 2.2: 壊し方と赤: 打ち消し線を抜く・効果の色を抜く・単色で描く、のどれでも `decorated_emoji_rows_by_the_receiver_match_draw_text_layout` と `decorated_vertical_emoji_rows_by_the_receiver_match_draw_text_layout` が赤。
 - 2.2: `draw_offscreen_in` は `F16` を 8 ビットへ直して返す。`F16` をバイトで比べる最初のタスク（4.1）は、直さずに読み戻す口を分ける（`viewbox_draw_glyphs_tests.rs` の `raw` の形）。実 GPU の比べは `require_hardware` を通す。
 - 2.2: `switches` は打ち消し線のある行では使えない（線の端がなめらかに変わる）。線を抜いた同じ行で位置を探し、比べは線のある行でする。
+- 2.3: 壊し方と赤: 色の形式で絞らない → `a_row_of_a_font_without_color_asks_nothing`、確かめていない形式も使い回せると見る → `a_glyph_is_reusable_only_when_every_color_part_is_a_proven_format`、聞けない字形を単色と見る → `a_glyph_that_cannot_be_asked_is_unproven_and_colors_the_row`、最初の色つきで止めない → `a_digit_row_in_the_emoji_font_has_no_color_and_an_emoji_row_has`。
+- 2.3: 種類の引き方は `row_faces`・`glyph_inks`・`glyph_pictures`・`plan_pictures` の引数で渡す。4.4 は `record_line_with`（`viewbox_draw_record.rs`）と `bake_split`（`viewbox_draw_fade.rs`）の 2 か所を表へ替える。表の `RefCell` を借りたまま `glyph_class` を呼ばない。それまでは、色つきの書体の走りがある行を記録するたびに直に聞く。

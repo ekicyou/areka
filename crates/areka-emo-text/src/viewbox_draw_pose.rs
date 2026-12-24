@@ -8,7 +8,7 @@ use super::device_err;
 use super::fade::FadeRow;
 use super::nodes::RecordedLine;
 use super::render::LineDraw;
-use super::underline::{GlyphInk, glyph_inks};
+use super::underline::{ClassOf, GlyphInk, RowFaces, glyph_inks};
 use crate::TextLayerError;
 use crate::bindings::{
     D2D1_ANTIALIAS_MODE_ALIASED, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_INTERPOLATION_MODE_LINEAR,
@@ -65,8 +65,8 @@ pub(super) struct PicturePlan {
     pub picture_of: Vec<Option<usize>>,
     /// 焼く絵の枚数。
     pub count: usize,
-    /// 行の書体の顔が絵の形の字形を持つ。
-    pub bitmap_faces: bool,
+    /// 行の書体の顔と字形の形。
+    pub faces: RowFaces,
 }
 
 /// 見分けの筆を差した行 `draw` の、途中の字を焼く絵を決める（`fresh` が偽なら、どの字の絵も焼かない）。
@@ -80,6 +80,7 @@ pub(super) fn plan_pictures(
     mode: WritingMode,
     fade: &LineFade,
     fresh: bool,
+    class: &mut ClassOf,
 ) -> Result<PicturePlan, TextLayerError> {
     let grouped = fade.groups().len();
     let origin = match mode {
@@ -96,12 +97,12 @@ pub(super) fn plan_pictures(
             (m.group as usize, MarkedGlyph { brush, advance })
         })
         .unzip();
-    let (pictures, bitmap_faces) = glyph_pictures(dc, factory, draw, k, range, mode, &marked)?;
+    let (pictures, faces) = glyph_pictures(dc, factory, draw, k, range, mode, &marked, class)?;
     let mut plan = PicturePlan {
         moving: Vec::with_capacity(pictures.len()),
         picture_of: vec![None; grouped + fade.moving().len()],
         count: if fresh { grouped } else { 0 },
-        bitmap_faces,
+        faces,
     };
     for (part, picture) in plan.picture_of.iter_mut().take(plan.count).enumerate() {
         *picture = Some(part);
@@ -115,7 +116,8 @@ pub(super) fn plan_pictures(
     Ok(plan)
 }
 
-/// 字の枠を測り、枠が重ならない字を同じ絵へ割り当てる（並びは `glyphs` の順）。行の書体の顔が絵の形の字形を持つかも返す。
+/// 字の枠を測り、枠が重ならない字を同じ絵へ割り当てる（並びは `glyphs` の順）。行の書体の顔と字形の形も返す。
+#[allow(clippy::too_many_arguments)]
 pub(super) fn glyph_pictures(
     dc: &ID2D1DeviceContext,
     factory: &IDWriteFactory2,
@@ -124,11 +126,20 @@ pub(super) fn glyph_pictures(
     range: PxRect,
     mode: WritingMode,
     glyphs: &[MarkedGlyph],
-) -> Result<(Vec<GlyphPicture>, bool), TextLayerError> {
+    class: &mut ClassOf,
+) -> Result<(Vec<GlyphPicture>, RowFaces), TextLayerError> {
     let marks: Vec<_> = glyphs.iter().map(|g| g.brush).collect();
     let origin = (draw.origin.x, draw.origin.y);
-    let (inks, bitmap_faces) =
-        glyph_inks(dc, factory, &draw.layout, k, origin, &draw.shift, &marks)?;
+    let (inks, faces) = glyph_inks(
+        dc,
+        factory,
+        &draw.layout,
+        k,
+        origin,
+        &draw.shift,
+        &marks,
+        class,
+    )?;
     let cells: Vec<_> = glyphs
         .iter()
         .zip(&inks)
@@ -139,7 +150,7 @@ pub(super) fn glyph_pictures(
         .zip(cells)
         .map(|(picture, cell)| GlyphPicture { picture, cell })
         .collect();
-    Ok((pictures, bitmap_faces))
+    Ok((pictures, faces))
 }
 
 /// 字の枠（行の中の向きは送りの幅とインクの和の外側へ 1 物理ピクセル・行に直交する向きは行の範囲の全部）。
