@@ -11,7 +11,9 @@ use windows_numerics::{Matrix3x2, Vector2};
 use wintf::ecs::color::linear_to_srgb;
 use wintf::ecs::color_effects::degamma_image;
 
-use super::underline::{BITMAP_FORMATS, COLOR_FORMATS, DESIRED_FORMATS};
+use self::reuse::{Ink, Reuse};
+use super::pictures::GlyphClass;
+use super::underline::{BITMAP_FORMATS, COLOR_FORMATS, DESIRED_FORMATS, with_part};
 use crate::bindings::*;
 
 /// 色つきの字形の描き方。
@@ -110,6 +112,8 @@ struct Canvas {
     /// 開いている色つきの字形の続きの絵（`None` なら今の的へ直に描いている）。
     art: Option<ID2D1Bitmap1>,
     color: ColorPath,
+    /// 的（[`Self::now`]）ごとの、もう描いたインク。`Art` では、開いている続きの絵の分だけ。
+    inks: Vec<(Option<ID2D1Bitmap1>, Ink)>,
     /// 見分けの筆（`IUnknown` の同一性）と描き先（`None` は描かない）。
     marked: Vec<(IUnknown, Option<ID2D1Bitmap1>)>,
     /// 塗らずに集めた打ち消し線（`None` ならその場で塗る）。
@@ -132,13 +136,15 @@ struct Painter {
     art: Mutex<Canvas>,
     /// 最初の失敗（DirectWrite は受け手の失敗を `Draw` の戻り値へ伝えないことがある）。
     failure: Mutex<Option<windows_core::Error>>,
+    /// 覚えた字の絵の使い回し（`None` なら、インクも覚えない）。
+    reuse: Option<Reuse>,
 }
 
-// SAFETY: Painter は D2D のコンテキスト・DirectWrite の工場と解析器・絵・筆を持つ。
+// SAFETY: Painter は D2D のコンテキスト・DirectWrite の工場と解析器・絵・筆・字の絵の取っ手（`Rc`）・走りの写しを持つ。
 // 作る: `draw_layout` を呼んだスレッド。使う: 同じスレッドの `IDWriteTextLayout::Draw`（呼んだスレッドの上で
 // 同期に受け手を呼ぶ）と、その後の `draw_layout` の後始末。捨てる: 同じスレッドで、`draw_layout` から戻るとき。
 // 健全な理由: `Send` が要るのは受け手の欄 `Arc<Painter>` の型の上の制約のためで、描き手は `Draw` の 1 回の間に
-// 作ったスレッドの外へ出ず、D2D のコンテキストが別のスレッドから触られることは無い。
+// 作ったスレッドの外へ出ず、D2D のコンテキストが別のスレッドから触られることも、`Rc` の数が別のスレッドで変わることも無い。
 unsafe impl Send for Painter {}
 // SAFETY: 共有の参照 `&Painter` を持つのは `draw_layout` を呼んだスレッドだけ（`Draw` は同期に受け手を呼ぶ）。同時の読みは起きない。
 unsafe impl Sync for Painter {}
@@ -291,6 +297,7 @@ impl Painter {
             brush: brush.clone(),
             art: Mutex::default(),
             failure: Mutex::default(),
+            reuse: None,
         })
     }
 
@@ -377,7 +384,9 @@ impl Painter {
         }
         // SAFETY: 生きている絵の寸を読むだけ。
         let art = self.clean_picture(unsafe { self.row.GetPixelSize() })?;
-        self.canvas()?.art = Some(art);
+        let mut canvas = self.canvas()?;
+        canvas.art = Some(art);
+        canvas.inks.clear();
         Ok(())
     }
 
@@ -563,8 +572,16 @@ impl Painter {
                     self.dc.SetTransform(&turned);
                     self.dc.DrawGlyphRun(origin, run, description, brush, mode);
                 }
+                self.note_plain(origin, &turned, mode, shape)?;
             }
-            Some(runs) => each_part(&runs, |part| self.color_part(part, brush, &turned, None))?,
+            Some(runs) => {
+                let mut class = GlyphClass::Plain;
+                each_part(&runs, |part| {
+                    class = with_part(class, part.glyphImageFormat);
+                    self.color_part(part, brush, &turned, None)
+                })?;
+                self.note_drawn(class, origin, &turned, mode, shape, brush)?;
+            }
         }
         #[cfg(test)]
         if FAIL_RUN.get() {
@@ -735,7 +752,7 @@ impl Painter {
             self.dc.FillRectangle(&rect, brush);
             self.dc.SetTransform(&self.world);
         }
-        Ok(())
+        self.note_line(&rect, &turned)
     }
 }
 

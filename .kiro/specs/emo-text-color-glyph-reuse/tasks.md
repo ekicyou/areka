@@ -115,7 +115,7 @@
   - _Dispatch: standard, effort high — 1 回の分けを 2 つの的へ描き、的と変換を元へ戻す_
   - _Requirements: 1.2, 1.5, 2.1, 2.2, 9.3_
 
-- [ ] 4.2 的に先に在るインクを覚え、重なるときは置かない
+- [x] 4.2 的に先に在るインクを覚え、重なるときは置かない
   - 的ごとに、帯・単色の走り・色つきの走り・その場で塗る打ち消し線の矩形を足す。測れなければ的の全部を足す。続きの絵は、開くたびに空から始める
   - 前の手順で描いた色つきだけの走りは、測ってあるインクを足す。混ざった走りと、焼く下敷きからはみ出した走りは、走りの写しを足し、後ろの色つきの走りが判定に来たときだけ、命令の列の `GetImageWorldBounds` で測る。混ざった走りの矩形は走り 1 本の鍵で覚え、同じ場所では測り直さない。確かめていない形式を含む走りは、的の全部を足す
   - `F16` では、続きの絵が閉じて終わった走りは足さない。開いたまま終わった走りは、最後の単色の部分より後の色つきの部分だけを測る
@@ -326,3 +326,8 @@
 - 4.1: 壊し方と赤: 描く場所を鍵から外す（`Fault::DropPlace`）→ `a_picture_is_not_reused_half_a_pixel_away`、焼いた後に変換か的を戻さない → `baking_leaves_the_painter_as_it_was`。
 - 4.1: `unit_picture` の `None`（焼く下敷きからはみ出す）と `Color { bitmap: None }`（大きすぎて持たない）は、どちらも前の手順で描く。2 つ目はインクの矩形を持つ。
 - 4.1: `unit_picture` を呼んでよいのは、見える字形がすべて `GlyphClass::Color` の単位だけ。`F16` では色の無い部分も sRGB の絵へ描くので、ほかの単位を渡すと、エラー無しで違う画素になる。4.3 が前提を doc に書き、呼ぶ前に確かめる。
+- 4.2: `TranslateColorGlyphRun` は、部分を字の順では渡さない。横書きの Segoe UI Emoji の「12😀34」は、単色の部分が先に 1 つ、色つきの部分がその後に来るので、`F16` でも続きの絵が開いたまま終わる。「😀 空白 🍎」には、先頭に空白だけの単色の部分が在る。
+- 4.2: 壊し方と赤（`viewbox_draw_glyph_ink_tests.rs`）: 帯を見ない → `a_picture_is_not_placed_on_a_band_or_across_its_edge`、重なりを見ない・単色のインクを足さない → `a_picture_is_placed_only_apart_from_the_text_already_drawn`、的を取り違える → `each_target_keeps_its_own_ink_and_only_the_row_has_bands`、続きの絵を空から始めない → `the_art_picture_starts_without_ink_each_time_it_opens`、すぐ測る・覚えない → `a_mixed_run_is_measured_once_and_only_for_a_later_color_run`、測れないときに足さない → `unmeasurable_ink_covers_the_whole_target`、置いた絵を足さない → `a_placed_picture_is_ink_too`。
+- 4.2: `place()` は置いた絵のインクを自分で足す（呼び手は足さない）。`inks_measured` は、後から測った走りの写しだけを数え、焼くときの測りは数えない。
+- 4.2: 4.3 は `place_run` を `viewbox_draw_glyph_reuse.rs` に置く（`viewbox_draw_glyphs.rs` は 968 行）。4.4 でテスト専用になる `draw_layout` はテストのファイルへ移せる。
+- 4.2: インクが画素を囲むことのテストは、横書きの Segoe UI Emoji と塗りの木だけで、単色の字も絵文字の書体の数字だけである。4.5 で、縦書きの混ざった走り（国旗＋😀）と、絵文字の隣の MS Gothic か Yu Gothic UI の字（太字・斜体を含む）を足す。

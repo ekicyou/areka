@@ -136,6 +136,9 @@ pub(crate) struct PictureStore {
     #[cfg(test)]
     #[expect(dead_code)]
     pub(super) glyphs_drawn: u64,
+    /// 前の手順で描いた走りの写しのインクを測った回数（焼くときの測りは数えない）。
+    #[cfg(test)]
+    pub(super) inks_measured: u64,
 }
 
 /// 較正のための壊し方の種類。
@@ -158,6 +161,8 @@ impl Default for PictureStore {
             fault: Fault::None,
             #[cfg(test)]
             glyphs_drawn: 0,
+            #[cfg(test)]
+            inks_measured: 0,
         }
     }
 }
@@ -265,6 +270,11 @@ impl LayerPictures {
     #[cfg_attr(not(test), expect(dead_code))]
     pub(super) fn layer(&self) -> LayerId {
         self.layer
+    }
+
+    #[cfg(test)]
+    pub(super) fn count_ink_measured(&self) {
+        self.store.borrow_mut().inks_measured += 1;
     }
 
     /// 較正の壊し方を当てた鍵。

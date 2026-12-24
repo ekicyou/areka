@@ -425,6 +425,7 @@ fn run_pixels(
             brush: b.brush(TEXT, ComposeMode::F16),
             art: Default::default(),
             failure: Default::default(),
+            reuse: None,
         };
         draw(&painter, &run);
         painter.to_row().expect("閉じる");

@@ -73,6 +73,16 @@ impl Bench {
     ///
     /// 描いている最中に panic すると装置の片付けで実行体ごと落ちることがあるので、答えは描き終えてから確かめる。
     fn paint<T>(&self, page: Page, draw: impl FnOnce(&Painter) -> T) -> (Vec<u8>, T) {
+        self.paint_with(page, None, draw)
+    }
+
+    /// 使い回しの入力を渡した [`Self::paint`]。
+    fn paint_with<T>(
+        &self,
+        page: Page,
+        reuse: Option<Reuse>,
+        draw: impl FnOnce(&Painter) -> T,
+    ) -> (Vec<u8>, T) {
         let dc: &ID2D1DeviceContext = self.context.as_interface();
         prepare_dc(dc, page.mode);
         let mut out = None;
@@ -88,7 +98,8 @@ impl Bench {
             let c = brush_color(ColorF { r, g, b, a }, page.mode);
             let brush = self.brush([c.r, c.g, c.b, c.a]);
             let painter = Painter::new(dc, &self.factory, &row, &brush, page.world);
-            let painter = painter.expect("描き手");
+            let mut painter = painter.expect("描き手");
+            painter.reuse = reuse;
             assert!(painter.paint.is_some(), "塗りの木を頼めない機械");
             painter.canvas().expect("錠").color = match page.mode {
                 ComposeMode::U8 => ColorPath::Direct,
@@ -422,3 +433,6 @@ fn baking_leaves_the_painter_as_it_was() {
         }
     }
 }
+
+#[path = "viewbox_draw_glyph_ink_tests.rs"]
+mod ink;

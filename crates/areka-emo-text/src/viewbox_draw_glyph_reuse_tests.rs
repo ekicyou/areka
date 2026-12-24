@@ -22,7 +22,7 @@ use super::super::super::underline::{
     FAIL_ASKING, RowFaces, glyph_class, glyph_inks, paint_level, row_faces, with_part,
 };
 use super::super::{ColorPath, MarkShift, Painter, draw_layout_as};
-use super::{KEYS, RUNS, Unit, ink_rect};
+use super::{Ink, KEYS, RUNS, Reuse, Unit, ink_rect};
 use crate::bindings::*;
 use crate::draw::{DWriteMetrics, FontCatalog, ResolvedFont, text_format};
 use crate::layout::WrapPlan;

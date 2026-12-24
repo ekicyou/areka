@@ -4,6 +4,7 @@
 use std::cell::RefCell;
 use std::mem::ManuallyDrop;
 use std::ops::Range;
+use std::rc::Rc;
 
 use windows_core::{BOOL, Interface, Result};
 use windows_numerics::{Matrix3x2, Vector2};
@@ -11,14 +12,43 @@ use wintf::com::shared::{D2D1Bitmap1, D2D1DeviceContext};
 use wintf::numerics::RectF;
 
 use super::super::pictures::{
-    GlyphEntry, GlyphKey, GlyphKind, LayerId, LayerPictures, face_address,
+    GlyphClass, GlyphEntry, GlyphKey, GlyphKind, LayerId, LayerPictures, face_address,
 };
+use super::super::underline::COLOR_FORMATS;
 use super::{ColorPath, Painter, each_part};
 use crate::bindings::*;
 use crate::viewbox::PxRect;
 
+/// 覚えた字の絵の使い回しの入力。
+#[cfg_attr(not(test), expect(dead_code))]
+pub(super) struct Reuse {
+    pub pictures: Rc<LayerPictures>,
+    /// 字より先に塗った帯の、行の絵か残りの絵の物理ピクセルの矩形（外向きに丸めたもの）。
+    pub under: Vec<PxRect>,
+}
+
+/// 的にもう描いたインク 1 つ。矩形は、描いた画素より小さくならない。
+pub(super) enum Ink {
+    Rect(PxRect),
+    /// 前の手順で描いた、まだ測っていない走り。
+    Run(Unit),
+    /// 測れない（的の全部と見る）。
+    All,
+}
+
+impl Ink {
+    /// `ink` と画素を分け合うか（まだ測っていない走りは偽。縁が接するだけなら分け合わない）。
+    fn covers(&self, ink: PxRect) -> bool {
+        match self {
+            Ink::Rect(rect) => rect.intersect(ink).is_some(),
+            Ink::Run(_) => false,
+            Ink::All => true,
+        }
+    }
+}
+
 /// 1 枚の絵に焼く字形の並びの写し（DirectWrite の渡す走りは、受け手から戻ると無効になる）。
-struct Unit {
+pub(super) struct Unit {
     face: IDWriteFontFace,
     em: f32,
     glyphs: Box<[u16]>,
@@ -119,6 +149,20 @@ fn ink_rect(bounds: &D2D_RECT_F) -> Option<PxRect> {
         right: bounds.right.ceil() as i32,
         bottom: bounds.bottom.ceil() as i32,
     })
+}
+
+/// 測った範囲の [`ink_rect`]。数でない範囲は、測れなかったと見る。
+fn measured(bounds: &D2D_RECT_F) -> Result<Option<PxRect>> {
+    let D2D_RECT_F {
+        left,
+        top,
+        right,
+        bottom,
+    } = *bounds;
+    if [left, top, right, bottom].iter().any(|v| v.is_nan()) {
+        return Err(E_FAIL.into());
+    }
+    Ok(ink_rect(bounds))
 }
 
 impl Painter {
@@ -234,16 +278,34 @@ impl Painter {
     ///
     /// `None` は、焼く下敷きの右か下からはみ出した単位。
     fn bake_unit(&self, unit: &Unit, tile: (u32, u32)) -> Result<Option<GlyphKind>> {
+        self.away(|| self.bake_away(unit, tile))
+    }
+
+    /// 的と変換を替える `draw` を呼び、失敗しても、的を呼ぶ前へ、変換を `world` へ戻す。
+    fn away<T>(&self, draw: impl FnOnce() -> Result<T>) -> Result<T> {
         let mut before = None;
         // SAFETY: 描いている最中の DC の的を読むだけ。書き込み先は局所の値。
         unsafe { self.dc.GetTarget(&mut before) };
-        let baked = self.bake_away(unit, tile);
+        let drawn = draw();
         // SAFETY: 描いている最中の DC の的と変換を戻す。
         unsafe {
             self.dc.SetTarget(before.as_ref());
             self.dc.SetTransform(&self.world);
         }
-        baked
+        drawn
+    }
+
+    /// 命令の列 `list` を閉じて測ったインク。的は `off`、変換は恒等になる。
+    fn list_ink(&self, list: &ID2D1CommandList, off: &ID2D1Bitmap1) -> Result<Option<PxRect>> {
+        let mut bounds = D2D_RECT_F::default();
+        // SAFETY: 命令の列を的から外して閉じ、生きている局所の値へ範囲を書かせる。
+        unsafe {
+            self.dc.SetTarget(off);
+            list.Close().ok()?;
+            self.dc.SetTransform(&Matrix3x2::identity());
+            self.dc.GetImageWorldBounds(list, &mut bounds).ok()?;
+        }
+        measured(&bounds)
     }
 
     /// [`Self::bake_unit`] の本体（的と変換を替えたまま戻る）。
@@ -271,15 +333,7 @@ impl Painter {
                 self.color_part(part, brush, turned, Some(&work))
             })
         })?;
-        let mut bounds = D2D_RECT_F::default();
-        // SAFETY: 命令の列を的から外して閉じ、生きている局所の値へ範囲を書かせる。
-        unsafe {
-            self.dc.SetTarget(&work);
-            list.Close().ok()?;
-            self.dc.SetTransform(&Matrix3x2::identity());
-            self.dc.GetImageWorldBounds(&list, &mut bounds).ok()?;
-        }
-        let Some(ink) = ink_rect(&bounds) else {
+        let Some(ink) = self.list_ink(&list, &work)? else {
             return Ok(Some(GlyphKind::Blank));
         };
         let cut = PxRect {
@@ -314,7 +368,243 @@ impl Painter {
         self.lay(picture, cut.translate(-left, -top), (left, top));
         // SAFETY: 描いている最中の DC の変換を戻す。
         unsafe { self.dc.SetTransform(&self.world) };
+        self.note_ink(Ink::Rect(cut))
+    }
+
+    /// 今の的に描く物のインクを覚えるか。
+    ///
+    /// `Art` の色つきの字形は続きの絵の中でだけ重なるので、続きの絵が閉じていれば覚えない。
+    fn inking(&self) -> Result<bool> {
+        if self.reuse.is_none() {
+            return Ok(false);
+        }
+        let canvas = self.canvas()?;
+        Ok(canvas.color != ColorPath::Art || canvas.art.is_some())
+    }
+
+    /// 今の的にインクを足す。
+    fn note_ink(&self, ink: Ink) -> Result<()> {
+        if self.inking()? {
+            let mut canvas = self.canvas()?;
+            let now = canvas.now.clone();
+            canvas.inks.push((now, ink));
+        }
         Ok(())
+    }
+
+    /// 測ったインクを足す。測れなければ、的の全部を足す。
+    fn note_measured(&self, ink: Result<Option<PxRect>>) -> Result<()> {
+        match ink {
+            Ok(None) => Ok(()),
+            Ok(Some(rect)) => self.note_ink(Ink::Rect(rect)),
+            Err(e) => {
+                tracing::debug!(error = %e, "描いた字か線のインクを測れない(的の全部と見る)");
+                self.note_ink(Ink::All)
+            }
+        }
+    }
+
+    /// 描いた単色の走りのインクを足す。
+    pub(super) fn note_plain(
+        &self,
+        origin: Vector2,
+        turned: &Matrix3x2,
+        mode: DWRITE_MEASURING_MODE,
+        run: &DWRITE_GLYPH_RUN,
+    ) -> Result<()> {
+        if !self.inking()? {
+            return Ok(());
+        }
+        self.note_measured(self.plain_ink(origin, turned, mode, run))
+    }
+
+    /// その場で塗った打ち消し線のインクを足す。
+    pub(super) fn note_line(&self, line: &D2D_RECT_F, turned: &Matrix3x2) -> Result<()> {
+        if !self.inking()? {
+            return Ok(());
+        }
+        let t = turned;
+        let at = |x: f32, y: f32| (x * t.m11 + y * t.m21 + t.m31, x * t.m12 + y * t.m22 + t.m32);
+        // 変換は拡大と 90 度ごとの回転だけなので、向かい合う 2 つの角で足りる。
+        let (a, b) = (at(line.left, line.top), at(line.right, line.bottom));
+        self.note_measured(measured(&D2D_RECT_F {
+            left: a.0.min(b.0),
+            top: a.1.min(b.1),
+            right: a.0.max(b.0),
+            bottom: a.1.max(b.1),
+        }))
+    }
+
+    /// 前の手順で描いた、種類 `class` の色つきの部分を持つ走りのインクを足す。
+    pub(super) fn note_drawn(
+        &self,
+        class: GlyphClass,
+        origin: Vector2,
+        turned: &Matrix3x2,
+        mode: DWRITE_MEASURING_MODE,
+        run: &DWRITE_GLYPH_RUN,
+        brush: &ID2D1Brush,
+    ) -> Result<()> {
+        if !self.inking()? {
+            return Ok(());
+        }
+        let all = 0..run.glyphCount as usize;
+        let unit = match class {
+            // この形式では、測った範囲が足りることを確かめていない。
+            GlyphClass::Unproven => None,
+            _ => Unit::of(run, all, origin, *turned, mode, brush),
+        };
+        self.note_ink(unit.map_or(Ink::All, Ink::Run))
+    }
+
+    /// 今の的（`Art` では続きの絵）に先に在るインクと、`ink` が画素を分け合わないか。
+    ///
+    /// 前の手順で描いた走りは、ここで初めて測る。
+    #[cfg_attr(not(test), expect(dead_code))]
+    fn clear_of(&self, ink: PxRect) -> Result<bool> {
+        let Some(reuse) = &self.reuse else {
+            return Ok(false);
+        };
+        let (now, mut inks, banded) = {
+            let mut canvas = self.canvas()?;
+            let art = canvas.color == ColorPath::Art;
+            if art && canvas.art.is_none() {
+                return Ok(true);
+            }
+            let banded = !art && canvas.now.is_none();
+            (canvas.now.clone(), std::mem::take(&mut canvas.inks), banded)
+        };
+        let covered = |inks: &[(Option<ID2D1Bitmap1>, Ink)]| {
+            inks.iter().any(|(on, had)| *on == now && had.covers(ink))
+        };
+        let under = banded && reuse.under.iter().any(|r| r.intersect(ink).is_some());
+        let mut meets = under || covered(&inks);
+        if !meets {
+            inks = inks
+                .into_iter()
+                .flat_map(|(on, had)| {
+                    let had = match had {
+                        Ink::Run(unit) if on == now => self.inks_of(&reuse.pictures, &unit),
+                        had => vec![had],
+                    };
+                    had.into_iter().map(move |ink| (on.clone(), ink))
+                })
+                .collect();
+            meets = covered(&inks);
+        }
+        self.canvas()?.inks = inks;
+        Ok(!meets)
+    }
+
+    /// 走りの写しのインク（測れなければ的の全部）。
+    fn inks_of(&self, pictures: &LayerPictures, unit: &Unit) -> Vec<Ink> {
+        match self.unit_inks(pictures, unit) {
+            Ok(rects) => rects.into_iter().map(Ink::Rect).collect(),
+            Err(e) => {
+                tracing::debug!(error = %e, "描いた走りのインクを測れない(的の全部と見る)");
+                vec![Ink::All]
+            }
+        }
+    }
+
+    /// 走り 1 本か、中の全部の字形のインクを覚えていればそれを、無ければ測ったインクを答える。
+    fn unit_inks(&self, pictures: &LayerPictures, unit: &Unit) -> Result<Vec<PxRect>> {
+        let count = unit.glyphs.len();
+        let key = |part| {
+            let (origin, turned, brush) = (unit.origin, &unit.turned, &unit.brush);
+            unit.with_run(|run| {
+                self.unit_key(
+                    pictures.layer(),
+                    origin,
+                    turned,
+                    unit.mode,
+                    run,
+                    part,
+                    brush,
+                )
+            })
+        };
+        let known = |key: &Option<GlyphKey>| pictures.glyph(key.as_ref()?);
+        let rect = |kind| match kind {
+            GlyphKind::Color { cut, .. } => Some(cut),
+            GlyphKind::Blank => None,
+        };
+        let whole = key(0..count)?;
+        if let Some(kind) = known(&whole) {
+            return Ok(rect(kind).into_iter().collect());
+        }
+        let each = (0..count).map(|i| Ok(known(&key(i..i + 1)?)));
+        if let Some(kinds) = each.collect::<Result<Option<Vec<_>>>>()? {
+            return Ok(kinds.into_iter().filter_map(rect).collect());
+        }
+        let (ink, mixed) = self.away(|| self.measure_away(unit))?;
+        #[cfg(test)]
+        pictures.count_ink_measured();
+        // 焼く下敷きからはみ出しただけの走りは覚えない（行が伸びれば焼けるようになる）。
+        if mixed && let Some(key) = whole {
+            let kind = ink.map_or(GlyphKind::Blank, |cut| GlyphKind::Color {
+                cut,
+                bitmap: None,
+            });
+            pictures.remember(key, GlyphEntry::new(&unit.face, kind));
+        }
+        Ok(ink.into_iter().collect())
+    }
+
+    /// 走りのインクと、見える単色の部分が混ざるか（的と変換を替えたまま戻る）。
+    ///
+    /// `Art` では、単色の部分は続きの絵を閉じて行の絵へ描かれるので、最後の単色の部分より後だけを測る。
+    fn measure_away(&self, unit: &Unit) -> Result<(Option<PxRect>, bool)> {
+        let art = self.canvas()?.color == ColorPath::Art;
+        // SAFETY: 生きている DC から命令の列を作るだけ。
+        let fresh = || unsafe { self.dc.CreateCommandList() };
+        let (mut list, mut mixed) = (fresh()?, false);
+        unit.with_run(|run| {
+            let parts = self.translate(unit.origin, run, None, unit.mode)?;
+            each_part(&parts, |part| {
+                if part.glyphImageFormat & COLOR_FORMATS == 0 {
+                    let base = &part.base;
+                    let at = Vector2 {
+                        x: base.baselineOriginX,
+                        y: base.baselineOriginY,
+                    };
+                    let ink =
+                        self.plain_ink(at, &unit.turned, part.measuringMode, &base.glyphRun)?;
+                    mixed |= ink.is_some();
+                    if art {
+                        list = fresh()?;
+                        return Ok(());
+                    }
+                }
+                self.color_part(part, &unit.brush, &unit.turned, Some(&list))
+            })
+        })?;
+        Ok((self.list_ink(&list, &self.row)?, mixed))
+    }
+
+    /// 単色の走りのインク（外向きに 1 画素広げる。変換は `turned` のまま戻る）。
+    fn plain_ink(
+        &self,
+        origin: Vector2,
+        turned: &Matrix3x2,
+        mode: DWRITE_MEASURING_MODE,
+        run: &DWRITE_GLYPH_RUN,
+    ) -> Result<Option<PxRect>> {
+        let mut bounds = D2D_RECT_F::default();
+        // SAFETY: 描いている最中の DC と、生きている走り。書き込み先は局所の値。
+        unsafe {
+            self.dc.SetTransform(turned);
+            let asked = self
+                .dc
+                .GetGlyphRunWorldBounds(origin, run, mode, &mut bounds);
+            asked.ok()?;
+        }
+        Ok(measured(&bounds)?.map(|ink| PxRect {
+            left: ink.left.saturating_sub(1),
+            top: ink.top.saturating_sub(1),
+            right: ink.right.saturating_add(1),
+            bottom: ink.bottom.saturating_add(1),
+        }))
     }
 
     /// `picture` の `from` の所を、`by` だけずらして 1:1 で今の的へ描く（変換は恒等のまま戻る）。
