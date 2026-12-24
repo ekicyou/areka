@@ -2,14 +2,17 @@
 
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
+use tracing::warn;
 
-use wintf::ecs::{WindowDragging, WindowPos};
+use areka_emo_present::TargetId;
+use wintf::ecs::{SizeI, WindowDragging, WindowPos};
 
 use areka_placement::chain_finalize::ChainRect;
 use areka_placement::chain_realign;
 use areka_placement::diag::PlacementRoute;
 use areka_placement::display_scaling::seat_display_scaling;
 use areka_placement::follow::{ResizeRule, refollow_balloon};
+use areka_placement::layout_basis::note_late_extent;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::seat_windows;
 
@@ -126,6 +129,27 @@ pub(super) fn rescale_windows<S: ScaleReportSource>(
         // 0 だった腕だけである。
         if matches!(offset_outcome, OffsetFollowOutcome::Changed) && !wrote {
             converge_balloon_after_skipped_write(world, window, route);
+        }
+        let drawn = drawn_size(source, world, target);
+        note_late_extent(world, window, drawn);
+    }
+}
+
+/// `target` を今の倍率で描いたときの窓の大きさ（出せなければ `None`）。
+pub(super) fn drawn_size<S: ScaleReportSource>(
+    source: &S,
+    world: &World,
+    target: TargetId,
+) -> Option<SizeI> {
+    let (w, h) = source.drawn_extent(world, target)?;
+    match (i32::try_from(w), i32::try_from(h)) {
+        (Ok(w), Ok(h)) => Some(SizeI::new(w, h)),
+        _ => {
+            warn!(
+                ?target,
+                w, h, "描いたときの大きさが i32 域を超えるので、後から届く大きさとして使わない"
+            );
+            None
         }
     }
 }

@@ -636,5 +636,9 @@ mod balloon_rescale_test_support;
 mod balloon_rescale_tests;
 
 #[cfg(all(test, target_pointer_width = "64"))]
+#[path = "dpi_balloon_hidden_tests.rs"]
+mod balloon_hidden_tests;
+
+#[cfg(all(test, target_pointer_width = "64"))]
 #[path = "drawn_extent_tests.rs"]
 mod drawn_extent_tests;

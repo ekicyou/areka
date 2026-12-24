@@ -3,10 +3,12 @@
 use std::collections::BTreeMap;
 use std::time::Instant;
 
+use areka_emo_present::TargetId;
 use areka_emo_present::presenter::NativeExtent;
 use areka_parsers::balloon::{WindowPosition, WindowPositionRaw};
 use areka_placement::dpi_sync::{self, DpiSyncHold};
 use areka_placement::follow::{MonitorDpiEntry, MonitorDpiTable, ResizeRule, on_balloon_drag};
+use areka_placement::layout_basis::LateExtent;
 use areka_placement::reset_balloon_pos::{BalloonResetTrigger, reset_balloon_positions};
 use areka_placement::resolver::RectPx;
 use areka_placement::script_balloon::{ScriptAlign, apply_script_balloon_align};
@@ -22,6 +24,7 @@ use super::super::rescale::RescaleWindow;
 use super::super::shared_test_support::steady_harness;
 use super::super::test_support::{FrameHarness, placement_basis, size_of};
 use super::super::transition_test_support::{offset_of, set_position, window_pos_of};
+use super::super::{balloon_target, shell_target};
 use super::{GhostWindowKind, settle_proceeding_windows};
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
@@ -230,6 +233,43 @@ impl RescaleSeat {
         self.offset()
     }
 
+    /// `kinds` の窓を見えなくする（大きさは、次に出たときに届く）。
+    pub(in crate::frame) fn hide(&mut self, kinds: &[GhostWindowKind]) {
+        for &kind in kinds {
+            self.fake.target_mut(target_of(kind)).visible = false;
+        }
+    }
+
+    /// `kind` の窓を、元の大きさが `native` の面へ替えて出す。大きさは次の突合で届く。
+    pub(in crate::frame) fn show_face(&mut self, kind: GhostWindowKind, native: (u32, u32)) {
+        self.fake.target_mut(target_of(kind)).native = native;
+        self.show(kind);
+    }
+
+    /// `kind` の窓を今の面のまま出す。大きさは次の突合で届く。
+    pub(in crate::frame) fn show(&mut self, kind: GhostWindowKind) {
+        self.fake.show(&mut self.harness.world, target_of(kind));
+    }
+
+    /// 届いた大きさを窓へ合わせ、追従の値を返す（本番で拡大率の相の後に来る突合）。
+    pub(in crate::frame) fn land(&mut self) -> (i32, i32) {
+        self.harness.run_reconcile(&mut self.fake);
+        self.offset()
+    }
+
+    pub(in crate::frame) fn size(&self, kind: GhostWindowKind) -> (i32, i32) {
+        let size = size_of(&self.harness.world, self.window(kind)).expect("窓の大きさ");
+        (size.width, size.height)
+    }
+
+    /// `kind` の窓に、まだ届いていない大きさの控えがあるか。
+    pub(in crate::frame) fn is_late(&self, kind: GhostWindowKind) -> bool {
+        self.harness
+            .world
+            .get::<LateExtent>(self.window(kind))
+            .is_some()
+    }
+
     /// `waiting` の窓の中心にだけ、窓と違う拡大率のモニタを置いた表にする（空なら空の表＝どの窓も待たない）。
     fn lag_monitor_table(&mut self, waiting: &[GhostWindowKind]) {
         let entries = waiting
@@ -256,6 +296,13 @@ impl RescaleSeat {
             .collect();
         self.harness
             .set_monitor_dpi_table(MonitorDpiTable { entries });
+    }
+}
+
+fn target_of(kind: GhostWindowKind) -> TargetId {
+    match kind {
+        GhostWindowKind::Char => shell_target(SCOPE as u32),
+        GhostWindowKind::Balloon => balloon_target(SCOPE as u32),
     }
 }
 
