@@ -14,13 +14,12 @@ use wintf::numerics::RectF;
 use super::super::pictures::{
     GlyphClass, GlyphEntry, GlyphKey, GlyphKind, LayerId, LayerPictures, face_address,
 };
-use super::super::underline::COLOR_FORMATS;
+use super::super::underline::{COLOR_FORMATS, glyph_class};
 use super::{ColorPath, Painter, each_part};
 use crate::bindings::*;
 use crate::viewbox::PxRect;
 
 /// 覚えた字の絵の使い回しの入力。
-#[cfg_attr(not(test), expect(dead_code))]
 pub(super) struct Reuse {
     pub pictures: Rc<LayerPictures>,
     /// 字より先に塗った帯の、行の絵か残りの絵の物理ピクセルの矩形（外向きに丸めたもの）。
@@ -166,10 +165,130 @@ fn measured(bounds: &D2D_RECT_F) -> Result<Option<PxRect>> {
 }
 
 impl Painter {
+    /// 走り `run` を覚えた絵で描けたら真。
+    ///
+    /// 偽なら、的・変換・開いている続きの絵は呼ぶ前のままで、呼び手が走り全体を描く。
+    pub(super) fn place_run(
+        &self,
+        origin: Vector2,
+        turned: &Matrix3x2,
+        mode: DWRITE_MEASURING_MODE,
+        run: &DWRITE_GLYPH_RUN,
+        brush: &ID2D1Brush,
+    ) -> Result<bool> {
+        let Some(pictures) = self.reuse.as_ref().map(|reuse| &reuse.pictures) else {
+            return Ok(false);
+        };
+        let Some(colored) = self.color_glyphs(pictures, origin, turned, mode, run, brush)? else {
+            return Ok(false);
+        };
+        // SAFETY: 生きている絵の寸を読むだけ。
+        let row = unsafe { self.row.GetPixelSize() };
+        let all = 0..run.glyphCount as usize;
+        let each = colored.into_iter().map(|i| i..i + 1).collect();
+        // 右から左の走りは、字形ごとの単位の鍵を作れない。
+        let whole_only = all.len() == 1 || run.bidiLevel % 2 == 1;
+        let splits = match whole_only {
+            true => vec![vec![all]],
+            false => vec![each, vec![all]],
+        };
+        'split: for parts in splits {
+            let mut found = Vec::new();
+            for part in parts {
+                let (layer, at) = (pictures.layer(), part.clone());
+                let Some(key) = self.unit_key(layer, origin, turned, mode, run, at, brush)? else {
+                    return Ok(false);
+                };
+                let tile = (row.width, row.height);
+                let (cut, picture) =
+                    match self.unit_picture(pictures, key, run, part, brush, tile)? {
+                        Some(GlyphKind::Blank) => continue,
+                        Some(GlyphKind::Color {
+                            cut,
+                            bitmap: Some(picture),
+                        }) => (cut, picture),
+                        _ => return Ok(false),
+                    };
+                let meets = |(had, _): &(PxRect, _)| had.intersect(cut).is_some();
+                if found.iter().any(meets) || !self.clear_of(cut)? {
+                    continue 'split;
+                }
+                found.push((cut, picture));
+            }
+            // 1 枚でも置いた後に直の描きへ戻ると二重に描くので、全部を決めてから置く。
+            for (cut, picture) in &found {
+                self.place(*cut, picture)?;
+            }
+            return Ok(true);
+        }
+        Ok(false)
+    }
+
+    /// 色つきの字形の番号（見えない字形は除く）。見える単色の字形か確かめていない形式の字形が混ざる走りと、
+    /// 色つきの字形の無い走りは `None`。
+    fn color_glyphs(
+        &self,
+        pictures: &LayerPictures,
+        origin: Vector2,
+        turned: &Matrix3x2,
+        mode: DWRITE_MEASURING_MODE,
+        run: &DWRITE_GLYPH_RUN,
+        brush: &ID2D1Brush,
+    ) -> Result<Option<Vec<usize>>> {
+        let Some((face, glyphs, ..)) = columns(run) else {
+            return Ok(None);
+        };
+        let mut colored = Vec::new();
+        for (i, glyph) in glyphs.iter().enumerate() {
+            match self.class_of(pictures, face, *glyph) {
+                GlyphClass::Color => colored.push(i),
+                GlyphClass::Unproven => return Ok(None),
+                GlyphClass::Plain => {
+                    let Some(unit) = Unit::of(run, i..i + 1, origin, *turned, mode, brush) else {
+                        return Ok(None);
+                    };
+                    let ink = unit.with_run(|run| self.plain_ink(origin, turned, mode, run));
+                    // SAFETY: 描いている最中の DC の変換を戻す。
+                    unsafe { self.dc.SetTransform(&self.world) };
+                    match ink {
+                        Ok(None) => {}
+                        Ok(Some(_)) => return Ok(None),
+                        Err(e) => {
+                            tracing::debug!(error = %e, "字のインクを測れない(見える字と見る)");
+                            return Ok(None);
+                        }
+                    }
+                }
+            }
+        }
+        Ok((!colored.is_empty()).then_some(colored))
+    }
+
+    /// 字形 `glyph` の種類（表に無ければ聞く）。
+    fn class_of(&self, pictures: &LayerPictures, face: &IDWriteFontFace, glyph: u16) -> GlyphClass {
+        pictures.class(face, glyph, self.paint.is_some(), || {
+            // SAFETY: 生きている DC の値を読むだけ。
+            let level = |dc: &ID2D1DeviceContext7| unsafe { dc.GetPaintFeatureLevel() };
+            let paint = self.paint.as_ref().map(|(_, dc)| level(dc));
+            glyph_class(&self.factory, face, glyph, paint)
+        })
+    }
+
+    /// 描いた走りの色つきの字形を数える。
+    #[cfg(test)]
+    fn count_drawn(&self, run: &DWRITE_GLYPH_RUN) {
+        let (Some(reuse), Some((face, glyphs, ..))) = (&self.reuse, columns(run)) else {
+            return;
+        };
+        let class = |glyph: &&u16| self.class_of(&reuse.pictures, face, **glyph);
+        let colored = glyphs.iter().filter(|g| class(g) != GlyphClass::Plain);
+        let drawn = colored.count() as u64;
+        reuse.pictures.tally(|store| store.glyphs_drawn += drawn);
+    }
+
     /// 走り `run`（原点 `origin`・描くときの変換 `turned`）の字形のうち `part` だけを描く単位の鍵。
     ///
     /// 使い回せない単位（単色の描き方・単色でない筆・字形や送りの無い走り・右から左の走りの一部）は `None`。
-    #[cfg_attr(not(test), expect(dead_code))]
     #[allow(clippy::too_many_arguments)]
     fn unit_key(
         &self,
@@ -231,7 +350,9 @@ impl Painter {
     /// 今の的と変換を変えずに焼いて覚える。
     ///
     /// `None`（焼く下敷きの右か下からはみ出した。覚えない）と、絵の無い `Color`（大きすぎる）は、前の手順で描く。
-    #[cfg_attr(not(test), expect(dead_code))]
+    ///
+    /// 呼んでよいのは、見える字形がすべて [`GlyphClass::Color`] の単位だけ（[`Self::color_glyphs`] で確かめる）。
+    /// ほかの単位は、失敗せずに、直の描きと違う画素の絵になりうる。
     fn unit_picture(
         &self,
         pictures: &LayerPictures,
@@ -333,6 +454,8 @@ impl Painter {
                 self.color_part(part, brush, turned, Some(&work))
             })
         })?;
+        #[cfg(test)]
+        unit.with_run(|run| self.count_drawn(run));
         let Some(ink) = self.list_ink(&list, &work)? else {
             return Ok(Some(GlyphKind::Blank));
         };
@@ -359,7 +482,6 @@ impl Painter {
     }
 
     /// 焼いた絵を、色つきの字形の描き先の `cut` の所へ置く。
-    #[cfg_attr(not(test), expect(dead_code))]
     fn place(&self, cut: PxRect, picture: &ID2D1Bitmap1) -> Result<()> {
         if self.canvas()?.color == ColorPath::Art {
             self.to_art()?;
@@ -368,6 +490,10 @@ impl Painter {
         self.lay(picture, cut.translate(-left, -top), (left, top));
         // SAFETY: 描いている最中の DC の変換を戻す。
         unsafe { self.dc.SetTransform(&self.world) };
+        #[cfg(test)]
+        if let Some(reuse) = &self.reuse {
+            reuse.pictures.tally(|store| store.glyphs_placed += 1);
+        }
         self.note_ink(Ink::Rect(cut))
     }
 
@@ -445,6 +571,8 @@ impl Painter {
         run: &DWRITE_GLYPH_RUN,
         brush: &ID2D1Brush,
     ) -> Result<()> {
+        #[cfg(test)]
+        self.count_drawn(run);
         if !self.inking()? {
             return Ok(());
         }
@@ -460,7 +588,6 @@ impl Painter {
     /// 今の的（`Art` では続きの絵）に先に在るインクと、`ink` が画素を分け合わないか。
     ///
     /// 前の手順で描いた走りは、ここで初めて測る。
-    #[cfg_attr(not(test), expect(dead_code))]
     fn clear_of(&self, ink: PxRect) -> Result<bool> {
         let Some(reuse) = &self.reuse else {
             return Ok(false);
@@ -539,7 +666,7 @@ impl Painter {
         }
         let (ink, mixed) = self.away(|| self.measure_away(unit))?;
         #[cfg(test)]
-        pictures.count_ink_measured();
+        pictures.tally(|store| store.inks_measured += 1);
         // 焼く下敷きからはみ出しただけの走りは覚えない（行が伸びれば焼けるようになる）。
         if mixed && let Some(key) = whole {
             let kind = ink.map_or(GlyphKind::Blank, |cut| GlyphKind::Color {

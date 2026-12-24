@@ -65,7 +65,6 @@ pub(super) fn face_address(face: &IDWriteFontFace) -> usize {
 
 /// 単位 1 つについて覚えること。
 #[derive(Clone, Debug, PartialEq)]
-#[cfg_attr(not(test), expect(dead_code))]
 pub(super) enum GlyphKind {
     /// 使い回せる。`cut` は、行の絵の画素の座標でのインクの矩形。
     /// `bitmap` が無いのは、インクだけを覚えたもの（いつも前の手順で描く）。
@@ -86,7 +85,6 @@ pub(super) struct GlyphEntry {
     used: u64,
 }
 
-#[cfg_attr(not(test), expect(dead_code))]
 impl GlyphEntry {
     pub(super) fn new(face: &IDWriteFontFace, kind: GlyphKind) -> GlyphEntry {
         let bytes = match &kind {
@@ -132,10 +130,12 @@ pub(crate) struct PictureStore {
     /// 較正のための壊し方。
     #[cfg(test)]
     pub(super) fault: Fault,
-    /// 色つきの字形を描いた回数（インクを測るための描きは数えない）。
+    /// 描いた色つきの字形の数（焼くときの描きを含む。インクを測るための描きは数えない）。
     #[cfg(test)]
-    #[expect(dead_code)]
     pub(super) glyphs_drawn: u64,
+    /// 覚えた絵を置いた回数。
+    #[cfg(test)]
+    pub(super) glyphs_placed: u64,
     /// 前の手順で描いた走りの写しのインクを測った回数（焼くときの測りは数えない）。
     #[cfg(test)]
     pub(super) inks_measured: u64,
@@ -161,6 +161,8 @@ impl Default for PictureStore {
             fault: Fault::None,
             #[cfg(test)]
             glyphs_drawn: 0,
+            #[cfg(test)]
+            glyphs_placed: 0,
             #[cfg(test)]
             inks_measured: 0,
         }
@@ -267,14 +269,13 @@ impl LayerPictures {
     }
 
     /// 鍵に入れる、この場所の番号。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(super) fn layer(&self) -> LayerId {
         self.layer
     }
 
     #[cfg(test)]
-    pub(super) fn count_ink_measured(&self) {
-        self.store.borrow_mut().inks_measured += 1;
+    pub(super) fn tally(&self, add: impl FnOnce(&mut PictureStore)) {
+        add(&mut self.store.borrow_mut());
     }
 
     /// 較正の壊し方を当てた鍵。
@@ -288,7 +289,6 @@ impl LayerPictures {
     }
 
     /// 覚えた字の絵（使った順が新しくなる）。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(super) fn glyph(&self, key: &GlyphKey) -> Option<GlyphKind> {
         debug_assert_eq!(key.layer, self.layer);
         let mut store = self.open()?;
@@ -299,7 +299,6 @@ impl LayerPictures {
     }
 
     /// 覚える。1 件で上限を越えるなら絵を捨て、インクだけを覚えて `false`。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(super) fn remember(&self, key: GlyphKey, mut entry: GlyphEntry) -> bool {
         debug_assert_eq!(key.layer, self.layer);
         debug_assert_eq!(key.face, face_address(&entry.face));
@@ -318,7 +317,6 @@ impl LayerPictures {
     }
 
     /// 表に在る種類。無ければ `ask` で聞いて覚える。
-    #[cfg_attr(not(test), expect(dead_code))]
     pub(super) fn class(
         &self,
         face: &IDWriteFontFace,

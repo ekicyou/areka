@@ -555,3 +555,6 @@ fn noting_and_measuring_ink_changes_no_pixel() {
         same_pixels(&what, SIZE, mode, &want, &got);
     }
 }
+
+#[path = "viewbox_draw_glyph_place_tests.rs"]
+mod runs;

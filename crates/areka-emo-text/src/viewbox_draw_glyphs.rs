@@ -552,7 +552,29 @@ impl Painter {
         let turned = self.turned(origin, angle, shape.isSideways.as_bool())?;
         #[cfg(test)]
         self.note_run(origin, angle, &turned, mode, shape, brush)?;
-        let description = (!description.is_null()).then_some(description);
+        if !self.place_run(origin, &turned, mode, shape, brush)? {
+            let description = (!description.is_null()).then_some(description);
+            self.draw_run(origin, &turned, mode, shape, description, brush)?;
+        }
+        #[cfg(test)]
+        if FAIL_RUN.get() {
+            return Err(E_INVALIDARG.into());
+        }
+        // SAFETY: 描いている最中の DC の変換を戻す。
+        unsafe { self.dc.SetTransform(&self.world) };
+        Ok(())
+    }
+
+    /// 覚えた絵を使わずに走り全体を描く（変換は `turned` のまま戻る）。
+    fn draw_run(
+        &self,
+        origin: Vector2,
+        turned: &Matrix3x2,
+        mode: DWRITE_MEASURING_MODE,
+        run: &DWRITE_GLYPH_RUN,
+        description: Option<*const DWRITE_GLYPH_RUN_DESCRIPTION>,
+        brush: &ID2D1Brush,
+    ) -> Result<()> {
         let color = self.canvas()?.color;
         let colors = match color {
             ColorPath::Mono => None,
@@ -569,27 +591,20 @@ impl Painter {
                 self.to_row()?;
                 // SAFETY: 描いている最中の DC と、生きている走りと筆。
                 unsafe {
-                    self.dc.SetTransform(&turned);
+                    self.dc.SetTransform(turned);
                     self.dc.DrawGlyphRun(origin, run, description, brush, mode);
                 }
-                self.note_plain(origin, &turned, mode, shape)?;
+                self.note_plain(origin, turned, mode, run)
             }
             Some(runs) => {
                 let mut class = GlyphClass::Plain;
                 each_part(&runs, |part| {
                     class = with_part(class, part.glyphImageFormat);
-                    self.color_part(part, brush, &turned, None)
+                    self.color_part(part, brush, turned, None)
                 })?;
-                self.note_drawn(class, origin, &turned, mode, shape, brush)?;
+                self.note_drawn(class, origin, turned, mode, run, brush)
             }
         }
-        #[cfg(test)]
-        if FAIL_RUN.get() {
-            return Err(E_INVALIDARG.into());
-        }
-        // SAFETY: 描いている最中の DC の変換を戻す。
-        unsafe { self.dc.SetTransform(&self.world) };
-        Ok(())
     }
 
     /// 色つきの字形の 1 部分を描く（`Art` の色つきの部分だけを絵へ、ほかは今の的へ直に描く）。

@@ -117,13 +117,16 @@ impl Emoji {
         self.unit.glyphs.len()
     }
 
-    /// 走りを今の手順で描く。
+    /// 覚えた絵を使わずに走りを描く。
     fn draw(&self, painter: &Painter, at: Vector2) {
         let brush = painter.brush.clone().into();
-        let none = std::ptr::null();
+        let turned = painter.turned(at, self.angle, self.unit.sideways.as_bool());
+        let turned = turned.expect("向き");
         self.unit
-            .with_run(|run| painter.glyph_run(at, self.angle, self.unit.mode, run, none, &brush))
+            .with_run(|run| painter.draw_run(at, &turned, self.unit.mode, run, None, &brush))
             .expect("描く");
+        // SAFETY: 描いている最中の DC の変換を戻す。
+        unsafe { painter.dc.SetTransform(&painter.world) };
     }
 
     /// `part` の単位の絵（区切りの寸は `tile`）。

@@ -68,7 +68,7 @@
   ID2D1ColorContext::{}
   ID2D1CommandList::{Close}
   ID2D1Device::{}
-  ID2D1DeviceContext::{CreateBitmap, CreateCommandList, SetTarget, GetTarget, GetRenderingControls, DrawGlyphRun, DrawImage, GetImageWorldBounds, GetGlyphRunWorldBounds}
+  ID2D1DeviceContext::{CreateBitmap, CreateBitmapBrush, CreateCommandList, SetTarget, GetTarget, GetRenderingControls, DrawGlyphRun, DrawImage, GetImageWorldBounds, GetGlyphRunWorldBounds}
   ID2D1DeviceContext4::{DrawColorBitmapGlyphRun, DrawSvgGlyphRun}
   ID2D1DeviceContext7::{GetPaintFeatureLevel, DrawPaintGlyphRun}
   ID2D1Image

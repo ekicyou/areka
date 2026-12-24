@@ -53,6 +53,13 @@ pub const D2D1_ALPHA_MODE_PREMULTIPLIED: D2D1_ALPHA_MODE = 1;
 pub type D2D1_ANTIALIAS_MODE = i32;
 pub const D2D1_ANTIALIAS_MODE_ALIASED: D2D1_ANTIALIAS_MODE = 1;
 pub const D2D1_ANTIALIAS_MODE_PER_PRIMITIVE: D2D1_ANTIALIAS_MODE = 0;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct D2D1_BITMAP_BRUSH_PROPERTIES1 {
+    pub extendModeX: D2D1_EXTEND_MODE,
+    pub extendModeY: D2D1_EXTEND_MODE,
+    pub interpolationMode: D2D1_INTERPOLATION_MODE,
+}
 pub type D2D1_BITMAP_OPTIONS = i32;
 pub const D2D1_BITMAP_OPTIONS_CANNOT_DRAW: D2D1_BITMAP_OPTIONS = 2;
 pub const D2D1_BITMAP_OPTIONS_CPU_READ: D2D1_BITMAP_OPTIONS = 4;
@@ -93,6 +100,7 @@ pub struct D2D1_ELLIPSE {
     pub radiusX: FLOAT,
     pub radiusY: FLOAT,
 }
+pub type D2D1_EXTEND_MODE = i32;
 pub type D2D1_INTERPOLATION_MODE = i32;
 pub const D2D1_INTERPOLATION_MODE_LINEAR: D2D1_INTERPOLATION_MODE = 1;
 pub const D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR: D2D1_INTERPOLATION_MODE = 0;
@@ -593,6 +601,59 @@ pub struct ID2D1Bitmap1_Vtbl {
     pub Unmap: unsafe extern "system" fn(*mut core::ffi::c_void) -> windows_core::HRESULT,
 }
 windows_core::imp::define_interface!(
+    ID2D1BitmapBrush,
+    ID2D1BitmapBrush_Vtbl,
+    0x2cd906aa_12e2_11dc_9fed_001143a055f9
+);
+impl core::ops::Deref for ID2D1BitmapBrush {
+    type Target = ID2D1Brush;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(
+    ID2D1BitmapBrush,
+    windows_core::IUnknown,
+    ID2D1Resource,
+    ID2D1Brush
+);
+#[repr(C)]
+pub struct ID2D1BitmapBrush_Vtbl {
+    pub base__: ID2D1Brush_Vtbl,
+    SetExtendModeX: usize,
+    SetExtendModeY: usize,
+    SetInterpolationMode: usize,
+    SetBitmap: usize,
+    GetExtendModeX: usize,
+    GetExtendModeY: usize,
+    GetInterpolationMode: usize,
+    GetBitmap: usize,
+}
+windows_core::imp::define_interface!(
+    ID2D1BitmapBrush1,
+    ID2D1BitmapBrush1_Vtbl,
+    0x41343a53_e41a_49a2_91cd_21793bbb62e5
+);
+impl core::ops::Deref for ID2D1BitmapBrush1 {
+    type Target = ID2D1BitmapBrush;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(
+    ID2D1BitmapBrush1,
+    windows_core::IUnknown,
+    ID2D1Resource,
+    ID2D1Brush,
+    ID2D1BitmapBrush
+);
+#[repr(C)]
+pub struct ID2D1BitmapBrush1_Vtbl {
+    pub base__: ID2D1BitmapBrush_Vtbl,
+    SetInterpolationMode1: usize,
+    GetInterpolationMode1: usize,
+}
+windows_core::imp::define_interface!(
     ID2D1Brush,
     ID2D1Brush_Vtbl,
     0x2cd906a8_12e2_11dc_9fed_001143a055f9
@@ -715,6 +776,27 @@ impl ID2D1DeviceContext {
                 sourcedata.unwrap_or(core::mem::zeroed()) as _,
                 pitch,
                 bitmapproperties,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn CreateBitmapBrush<P0>(
+        &self,
+        bitmap: P0,
+        bitmapbrushproperties: Option<*const D2D1_BITMAP_BRUSH_PROPERTIES1>,
+        brushproperties: Option<*const D2D1_BRUSH_PROPERTIES>,
+    ) -> windows_core::Result<ID2D1BitmapBrush1>
+    where
+        P0: windows_core::Param<ID2D1Bitmap>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateBitmapBrush)(
+                windows_core::Interface::as_raw(self),
+                bitmap.param().abi(),
+                bitmapbrushproperties.unwrap_or(core::mem::zeroed()) as _,
+                brushproperties.unwrap_or(core::mem::zeroed()) as _,
                 &mut result__,
             )
             .and_then(|| windows_core::imp::from_abi(result__))
@@ -855,7 +937,13 @@ pub struct ID2D1DeviceContext_Vtbl {
     CreateEffect: usize,
     CreateGradientStopCollection: usize,
     CreateImageBrush: usize,
-    CreateBitmapBrush: usize,
+    pub CreateBitmapBrush: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *const D2D1_BITMAP_BRUSH_PROPERTIES1,
+        *const D2D1_BRUSH_PROPERTIES,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
     pub CreateCommandList: unsafe extern "system" fn(
         *mut core::ffi::c_void,
         *mut *mut core::ffi::c_void,
