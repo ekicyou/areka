@@ -241,6 +241,7 @@ fn hovering_and_leaving_without_a_talk_boundary_keeps_the_pixels() {
             let (bare, window) = (talk.canvas.clone(), talk.whole());
             let mut pass = |off| {
                 talk.exec.request_clear();
+                talk.exec.forget_lines = true;
                 REUSE_OFF.set(off);
                 let steps = [None, Some(2), None, Some(0), None].map(|hovered| {
                     talk.canvas = bare.clone();

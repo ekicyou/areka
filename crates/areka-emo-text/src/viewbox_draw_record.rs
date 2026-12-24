@@ -1,6 +1,7 @@
 //! viewbox_draw の子: 文字の区画の 1 フレーム（行の範囲と集まり → 鍵の変わった行だけ命令の列へ記録 →
 //! 送りの節と行の節の同期）と、行の絵と既定の丸の印の焼いた絵。
 
+use std::collections::HashMap;
 use std::mem::ManuallyDrop;
 
 use bevy_ecs::world::World;
@@ -26,9 +27,9 @@ use crate::bindings::{
     IDWriteFontFace, IDWriteTextFormat,
 };
 use crate::canvas::{ChoiceLineContent, ContentCanvas, ResidentContent};
-use crate::draw::ResolvedFont;
+use crate::draw::{FontCatalog, FontFace, ResolvedFont};
 use crate::layout::VisibleWindow;
-use crate::look::StyleTable;
+use crate::look::{FontNames, StyleId, StyleTable, TextLook};
 use crate::region::ScaleContract;
 use crate::underline::{StrokeRect, pull_window};
 use crate::viewbox::{LineOverhang, PxRect, block_axis_vector, collect_lines};
@@ -71,12 +72,45 @@ impl RecordScratch {
     }
 }
 
+/// 最後に成功した同期の装飾の表の写しと、その候補列（既定を含む）が解けた顔（空なら次の成功で取り直す）。
+#[derive(Default)]
+pub(super) struct DrawnStyles {
+    table: StyleTable,
+    faces: HashMap<FontNames, FontFace>,
+}
+
+impl DrawnStyles {
+    fn new(table: &StyleTable, default: &TextLook, fonts: &FontCatalog) -> DrawnStyles {
+        let mut faces = HashMap::new();
+        for id in 0..=table.len() as u32 {
+            let name = &table.resolve(StyleId(id), default).name;
+            if !faces.contains_key(name) {
+                faces.insert(name.clone(), fonts.face_or_default(name));
+            }
+        }
+        DrawnStyles {
+            table: table.clone(),
+            faces,
+        }
+    }
+
+    /// 候補列のどれかが、描いたときと違う顔に解けるか。
+    fn faces_moved(&self, fonts: &FontCatalog) -> bool {
+        self.faces
+            .iter()
+            .any(|(name, face)| fonts.face_or_default(name) != *face)
+    }
+}
+
 impl ViewboxExecutor {
     /// 送りの位置を決め、区画と交わる行を集め、鍵の変わった行だけ記録して送りの節と行の節へ同期する。
     ///
     /// 途中の字の欄のある行は焼き分けの記録へ、無い行は今の道へ回す。
-    /// 何か書いたら `true`。行の外の入力（既定の書式・印の見た目・方向・台詞の切れ目・合成の色空間）が
-    /// 変わったら覚えた鍵と焼き分けの絵の覚えを忘れて全部の行を記録し直す。記録の失敗は記録した所が
+    /// 何か書いたら `true`。消去の要求が立っていて行の在る回も、何も書かなくても `true`（消去で外された
+    /// 選択肢の当たり行の写しを、呼び手が作り直すため）。行の外の入力（既定の書式・印の見た目・方向・
+    /// 合成の色空間）が変わったら覚えた鍵と焼き分けの絵の覚えを忘れて全部の行を記録し直す。台詞の切れ目では、
+    /// 途中の字を持つ行と、装飾の番号の指す見た目が替わった行の鍵だけを忘れる（候補列の解ける書体の顔が
+    /// 替わっていれば、全部の行の鍵を忘れる）。記録の失敗は記録した所が
     /// `error!` を残し、鍵と絵の覚えを忘れて `Err`（位置は確定しない・次のフレームで全部の行を記録し直す）。
     pub(super) fn sync_lines(
         &mut self,
@@ -94,6 +128,16 @@ impl ViewboxExecutor {
             self.forget_fade_pictures();
             self.forget_lines = false;
             self.line_input = Some((input.font.clone(), input.mode));
+            self.drawn_styles.faces.clear();
+        } else if self.planner.clear_pending() {
+            if self.drawn_styles.faces_moved(&self.fonts) {
+                lines.forget();
+                self.drawn_styles.faces.clear();
+            }
+            let (before, default) = (&self.drawn_styles.table, &input.font.looks.default);
+            lines.forget_where(|key| {
+                key.fade().is_some() || key.restyled(before, input.styles, default)
+            });
         }
         let k = input.contract.scale;
         let target = self
@@ -145,8 +189,12 @@ impl ViewboxExecutor {
             ));
         }
         self.apply_fades(&mut specs);
-        let clearing = u64::from(self.planner.clear_pending());
+        let clearing = self.planner.clear_pending();
         let synced = lines.sync(world, scroll, &specs, &mut |spec| {
+            #[cfg(test)]
+            if FAIL_ROW.get() == Some(spec.index) {
+                return Err(none_err("行の記録(テストの失敗)"));
+            }
             // 見える窓より前の行で寄せの答えを持つのは、押し出されて切り抜きだけを直す行。線は最後に描いた所に置く。
             let pull = if spec.index >= input.window.first_visible_line {
                 Some((bound, shift))
@@ -180,11 +228,15 @@ impl ViewboxExecutor {
         };
         self.retire_fade_pictures(&specs);
         self.planner.commit_position(target);
-        self.stats.full_clears += clearing;
+        if self.drawn_styles.faces.is_empty() || self.drawn_styles.table != *input.styles {
+            self.drawn_styles =
+                DrawnStyles::new(input.styles, &input.font.looks.default, &self.fonts);
+        }
+        self.stats.full_clears += u64::from(clearing);
         self.stats.line_records += outcome.recorded as u64;
         self.stats.line_spawns += outcome.spawned as u64;
         self.stats.line_despawns += outcome.despawned as u64;
-        Ok(outcome != SyncOutcome::default())
+        Ok(outcome != SyncOutcome::default() || (clearing && !specs.is_empty()))
     }
 
     /// 1 行の描きを行の範囲の絵に焼き、それを 1:1 で置く閉じた命令の列と、描く範囲に依らない宣言の真偽を返す
@@ -540,6 +592,8 @@ pub(super) fn target_props(mode: ComposeMode) -> D2D1_BITMAP_PROPERTIES1 {
 thread_local! {
     /// 真のとき、どの行も色つきの字形の無い行として記録する（覚えた字の絵を使わない前の手順になる）。
     pub(super) static REUSE_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// その番号の行の記録が、行の節の同期の中で失敗する。
+    pub(crate) static FAIL_ROW: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
 }
 
 fn to_d2d_rect(r: &RectF) -> D2D1_RECT_F {

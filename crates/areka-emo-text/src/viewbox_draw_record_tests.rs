@@ -295,6 +295,16 @@ fn dot_bitmap_is_baked_once_per_key_and_placed_on_whole_pixels() {
         .dot_bitmap(&dot(10.4, 7.7, 5.0), &brush, 2.0)
         .expect("丸の絵");
     assert_eq!(exec.dots_baked, baked + 1, "位相が違えば焼く");
+    for k in [1.0, 2.0] {
+        let _ = exec
+            .dot_bitmap(&dot(12.0, 9.0, 4.0), &brush, k)
+            .expect("丸の絵");
+    }
+    assert_eq!(
+        exec.dots_baked,
+        baked + 3,
+        "中心が整数でも、拡大率が違えば焼く"
+    );
 }
 
 /// 文字の色 `color` の「丸 あ 丸 い」の行を記録し、再生した行の範囲の画素を返す。

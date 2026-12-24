@@ -166,7 +166,7 @@
   - _Dispatch: mechanical — 設計が場面と期待の値を決めている_
   - _Requirements: 3.1, 3.4, 3.8, 4.8_
 
-- [ ] 5. 矢印と丸の印と、省ける記録し直し
+- [x] 5. 矢印と丸の印と、省ける記録し直し
 - [x] 5.1 (P) スクロールの矢印の絵を、場所ごとに 1 度だけ作る
   - 上と下で 1 枚ずつ、同じ絵・同じ色空間なら前に作った物を使う。印の面が作り直されても残る。公開の口の形は変えない
   - 場所の絵の取っ手に矢印の欄を足す。作った数は、印の面でなく矢印の覚えの側で数える（面が作り直されても数が戻らない）
@@ -184,7 +184,7 @@
   - _Dispatch: mechanical — 空にする時期を替えるだけ_
   - _Requirements: 5.4_
 
-- [ ] 5.3 台詞の切れ目と同じフレームにまた出た同じ行を、記録し直さない
+- [x] 5.3 台詞の切れ目と同じフレームにまた出た同じ行を、記録し直さない
   - 切れ目では行の鍵を全部忘れるのをやめ、途中の字を持つ行と、装飾の番号の指す見た目が前の台詞と違う字を持つ行だけを忘れる。既定の書式・印・向き・色空間の替わりと、記録の失敗では、今と同じく全部を忘れる
   - 消去の要求が立っていて行が在る回は、何も記録しなくても「描き替えた」と答える（選択肢の当たり行の写しを作り直すため）
   - 次のテストが緑: 色つきの字と装飾と選択肢を含む同じ台詞が同じフレームに出ると、記録の数が増えず、画素が新しい区画の 1 フレーム目と一致し、選択肢が当たる。1 行だけ違えばその行だけ記録する。番号が同じで見た目が違う行と、途中の字を持つ行は記録し直す
@@ -355,3 +355,7 @@
 - 5.2: 壊し方と赤（`viewbox_draw_record_tests.rs`）: 台詞の切れ目で空にする・色を鍵から外す → `dot_pictures_outlive_the_talk_and_a_new_look_gets_its_own`、上限なし・上限の比べを `>` にする → `dot_pictures_are_emptied_before_the_65th`。
 - 5.2: 1 つの台詞が 65 種類以上の丸を使うと、途中で空になるので、2 回目も 0 にならない。シェルのバルーンの箱は、描き手ごと丸の絵を捨てるので、前と同じ数を作る。6.7 で数を出すときに書く。
 - 5.2: 拡大率を丸の鍵から外しても赤になるテストが無い。5.3 で `dot_bitmap_is_baked_once_per_key_and_placed_on_whole_pixels` に 1 つ足す。
+- 5.3: 装飾の番号の見た目のほかに、書体の名前の並びが解けた顔も比べる（GDI の名前の答えは台詞ごとに引き直すので、替わりうる）。違えば全部の行の鍵を忘れる。設計にも書いた。
+- 5.3: 壊し方と赤（`actor_talk_boundary_tests.rs`）: 全部を忘れる・「描き替えた」と答えない → `the_same_menu_after_a_talk_boundary_records_nothing_and_stays_clickable`、番号だけを比べる → `a_row_whose_style_number_means_another_look_is_recorded_again`、途中の字の行を残す → `a_row_in_progress_is_recorded_again_after_a_talk_boundary`、見た目の写しを 1 回しか取らない → `a_look_added_later_in_the_talk_is_known_at_the_next_boundary`、失敗で鍵か消去の要求を落とす → `a_clear_whose_sync_failed_is_finished_by_the_next_frame`。顔を比べない → `rows_are_recorded_again_when_a_font_name_resolves_to_another_face_after_a_clear`。
+- 5.3: 同じ台詞が 1 フレームで出ると何も記録しないので、絵の置き場を通らない。6.7 の「2 回目は 0」は、途中の字を持つ行か、`forget_lines` を立てた行で数える。
+- 5.3: シェルのバルーンの箱で、台詞の切れ目と次の文字が同じフレームに来る場面のテストは無い（通る処理は普通のバルーンと同じ）。

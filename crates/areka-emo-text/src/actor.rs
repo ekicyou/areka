@@ -457,7 +457,7 @@ impl TextLayerRuntime {
     /// cue を actor 別の純粋状態機械へ適用する（UI ドレインの適用点・World に触れない）。
     ///
     /// `Clear`／`ClearAll` は描画実行部の全域リセット要求点でもある（planner 初期化＋確定行
-    /// TextLayout キャッシュの全破棄——破棄はこの口だけ・次の同期が行の鍵を忘れて全部記録し直す）。
+    /// TextLayout キャッシュの全破棄——破棄はこの口だけ・次の同期は同じ番号に同じ見た目で出た行だけを残す）。
     /// 純粋状態（[`TextLayerState::apply_cue`]）を空にするだけでは既描画サーフェスに古いピクセルが
     /// 残るため、描画実行部にも同じ消去を伝える:
     ///
@@ -886,6 +886,10 @@ mod present_alloc_tests;
 #[cfg(test)]
 #[path = "actor_picture_count_tests.rs"]
 mod picture_count_tests;
+
+#[cfg(test)]
+#[path = "actor_talk_boundary_tests.rs"]
+mod talk_boundary_tests;
 
 /// バルーン背景色の受け口。
 #[path = "actor_decoration.rs"]

@@ -65,6 +65,8 @@ mod pose;
 mod record;
 #[path = "viewbox_draw_scroll_fade.rs"]
 mod scroll_fade;
+#[cfg(test)]
+pub(crate) use record::FAIL_ROW;
 pub(crate) use record::RecordScratch;
 #[path = "viewbox_draw_render.rs"]
 mod render;
@@ -137,8 +139,10 @@ pub struct ViewboxExecutor {
     overhangs: Vec<crate::viewbox::LineOverhang>,
     /// 行の装飾の切り出しの作業用の入れ物（行ごとに作らず使い回す）。
     line_styles: decoration::LineStyles,
-    /// 台詞の切れ目の後、文字の区画の覚えた鍵を忘れる印（装飾の表の番号が台詞ごとに振り直されるため）。
+    /// 次の同期で、文字の区画の覚えた鍵を全部忘れる印（合成の色空間の替わりが立てる）。
     forget_lines: bool,
+    /// 覚えた鍵の装飾の番号が指す見た目（番号は台詞ごとに振り直されるので、台詞の切れ目で比べる）。
+    drawn_styles: record::DrawnStyles,
     /// 文字を焼く絵の形式と DC の精度を決める合成の色空間。
     compose: ComposeMode,
     /// このフレームの行ごとの途中の字（渡されなかったフレームは空）。
@@ -218,6 +222,7 @@ impl ViewboxExecutor {
             overhangs: Vec::new(),
             line_styles: Default::default(),
             forget_lines: false,
+            drawn_styles: Default::default(),
             compose: ComposeMode::U8,
             line_fades: Vec::new(),
             fade_pictures: fade::FadePictures::default(),
@@ -297,7 +302,7 @@ impl ViewboxExecutor {
         self.planner.clear_pending()
     }
 
-    /// 消去の要求か、覚えた行の鍵を忘れる印が残っているか（次の同期が全部の行を記録し直す）。
+    /// 消去の要求か、覚えた行の鍵を忘れる印が残っているか（次の同期が行の鍵を見直す）。
     pub(crate) fn clear_pending(&self) -> bool {
         self.planner.clear_pending() || self.forget_lines
     }
@@ -307,9 +312,9 @@ impl ViewboxExecutor {
     /// 下線を集め損ねた 1 行（`collect_underlines` が記録でも戻しでも `Err` を返した行・
     /// `LineLayoutStore::forget`）だけ。
     ///
-    /// [`ScrollPlanner::request_clear`] と [`LineLayoutStore::clear`] を呼び、次の同期が行の鍵を忘れて
-    /// 全部の行を記録し直す（同期の成功が消去の要求を下ろし、`full_clears` を 1 増やす）。actor 結線
-    /// （`actor.rs`）がこの口を Clear cue へ写像する。
+    /// [`ScrollPlanner::request_clear`] と [`LineLayoutStore::clear`] を呼ぶ。次の同期は、同じ番号に同じ
+    /// 見た目で出た行を残し、ほかの行を記録し直す（同期の成功が消去の要求を下ろし、`full_clears` を
+    /// 1 増やす）。actor 結線（`actor.rs`）がこの口を Clear cue へ写像する。
     ///
     /// ここが台詞の切れ目（`\c` と台詞の頭の `ClearAll`）でもあるので、書体の台帳の台詞を進め
     /// （[`FontCatalog::forget_talk`]・台帳を共有する計測器も表を空にする）、ブラシの記憶を空にする
@@ -322,7 +327,6 @@ impl ViewboxExecutor {
         self.brushes.clear();
         self.solid_brushes.clear();
         self.forget_fade_pictures();
-        self.forget_lines = true;
     }
 
     /// トークの終わり: トークの行の数と長さで伸びた作業の入れ物を待機の大きさ（空）へ戻す。

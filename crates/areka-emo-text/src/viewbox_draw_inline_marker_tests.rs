@@ -122,7 +122,7 @@ fn image_marker_is_drawn_at_the_cell_center() {
 /// 作れない大きさ（一辺 16,384 を越える）の印の絵は失敗も覚える。
 ///
 /// 同じ絵を 3 フレーム描いても D2D の絵を作り直さず、`error!` は 1 件だけ。違う絵に替えると
-/// 作り直しを試みる（記録がもう 1 件）。フレームごとに消去の要求を立てて印の行を描き直させる。
+/// 作り直しを試みる（記録がもう 1 件）。フレームごとに行の鍵を忘れさせて印の行を描き直させる。
 #[test]
 fn uncreatable_marker_image_is_tried_once_per_image() {
     let mut rig = Rig::new();
@@ -153,7 +153,7 @@ fn uncreatable_marker_image_is_tried_once_per_image() {
         font.inline_marker = InlineMarkerLook::Image(Arc::clone(look));
         let ((), events) = capture(|| {
             for _ in 0..n {
-                exec.request_clear();
+                exec.forget_lines = true;
                 assert!(
                     exec.render_styled(
                         &canvas,

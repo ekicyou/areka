@@ -250,8 +250,13 @@ impl LineNodes {
     ///
     /// 装置の替わり・記録の失敗の後・既定の書式や印の見た目の替わりで呼ぶ。
     pub(crate) fn forget(&mut self) {
+        self.forget_where(|_| true);
+    }
+
+    /// 条件に合う行の鍵だけを忘れる（次の回でその行を記録し直す。節は残す）。
+    pub(crate) fn forget_where(&mut self, stale: impl Fn(&LineKey) -> bool) {
         for (_, key, _) in self.nodes.values_mut() {
-            *key = None;
+            key.take_if(|key| stale(key));
         }
     }
 }

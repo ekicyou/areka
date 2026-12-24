@@ -670,9 +670,10 @@ impl Talk {
         }
     }
 
-    /// 台詞の切れ目の後に見せる。
+    /// 台詞の切れ目の後に、行を記録し直して見せる。
     fn show_again(&mut self, show: &Show) -> Count {
         self.exec.request_clear();
+        self.exec.forget_lines = true;
         self.show(show)
     }
 
