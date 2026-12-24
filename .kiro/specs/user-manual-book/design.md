@@ -466,9 +466,9 @@ BOM つき UTF-8・LF・`■` の見出しを保つ。文は今までどおり�
 
 | ファイル | 中身 | 置く頁 | 表記 |
 | --- | --- | --- | --- |
-| `img/pasta-face.png` | ぱすたさんの顔（公開済みの `icon.png` の写し・256×256） | `index.md` | 絵: TH 様（今日のタンブラー） |
+| `img/pasta-face.png` | ぱすたさんの顔（公開済みの `icon.png` の写し・256×256） | `index.md` | 原画・差分: TH様（今日のタンブラー） |
 | `img/emo2-boot.png` | えも？？ の起動の挨拶（`doc/images/emo2-boot.png` の写し） | `index.md` | シェル: ゆゆぴか様・大槻様／バルーンの素材: フキダシデザイン |
-| `img/pasta-boot.png` | ぱすたさんが縦書きのバルーンで話す所（新しく撮る） | `index.md` | 絵: TH 様（今日のタンブラー） |
+| `img/pasta-boot.png` | ぱすたさんが縦書きのバルーンで話す所（新しく撮る） | `index.md` | 原画・差分: TH様（今日のタンブラー） |
 | `img/menu.png` | 右クリックメニュー（新しく撮る） | `usage-menu.md` | メニューだけを切り取り、キャラクターは写さない |
 
 - 新しい 2 枚は、`tools/package.ps1` で組んだ zip を `target/` の下に展開した areka で撮る。同梱のゴーストとバルーンだけが写る。
