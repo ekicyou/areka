@@ -59,7 +59,8 @@ impl TextLayerRuntime {
 
     /// `gone` の場所の絵の取っ手を外す（装置の替わり・actor を忘れる・箱の定義の入れ替えだけが呼ぶ）。
     ///
-    /// 退役した描き手が写しを持っていても残らないよう、覚えはここで捨てる。
+    /// 退役した描き手が写しを持っていても残らないよう、字の絵の覚えはここで捨てる。矢印の絵は
+    /// 取っ手を外すだけでよい: 退役した印の面はもう描かず、次の提示の頭で写しごと捨てられる。
     pub(super) fn forget_pictures(&mut self, gone: impl Fn(&PlaceKey) -> bool) {
         self.place_pictures.retain(|place, pictures| {
             let gone = gone(place);

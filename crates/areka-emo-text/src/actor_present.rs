@@ -705,6 +705,14 @@ fn present_markers(
                 context: "GraphicsCore resource",
             });
         }
+        let Some(pictures) = runtime.place_pictures.get(place) else {
+            error!(actor = %place.actor, place = ?place.place, "印の面: 場所の絵の取っ手が無い（矢印を出せない）");
+            return Err(TextLayerError::Device {
+                hresult: 0,
+                context: "marker place pictures",
+            });
+        };
+        let arrows = std::rc::Rc::clone(&pictures.arrows);
         let physical_offset = (
             contract.to_physical(ImagePx(origin.0)).0,
             contract.to_physical(ImagePx(origin.1)).0,
@@ -716,7 +724,8 @@ fn present_markers(
             index,
             physical_size,
             physical_offset,
-        )?;
+        )?
+        .with_pictures(arrows);
         debug!(actor = %place.actor, place = ?place.place, ?physical_size, "印の面を文字の面の直前に挿した");
         if let Some(render) = runtime.surfaces.get_mut(place) {
             render.markers = Some(markers);

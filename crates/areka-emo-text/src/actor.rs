@@ -177,12 +177,15 @@ pub struct ChoiceHitRow {
 struct PlacePictures {
     /// 字の絵の覚え。
     layer: Rc<LayerPictures>,
+    /// スクロールの矢印の絵の覚え。
+    arrows: Rc<marker::ArrowPictures>,
 }
 
 impl PlacePictures {
     fn new(world: &mut bevy_ecs::world::World) -> PlacePictures {
         PlacePictures {
             layer: Rc::new(LayerPictures::new(&pictures_in(world))),
+            arrows: Rc::default(),
         }
     }
 }

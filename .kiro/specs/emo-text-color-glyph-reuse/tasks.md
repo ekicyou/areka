@@ -167,7 +167,7 @@
   - _Requirements: 3.1, 3.4, 3.8, 4.8_
 
 - [ ] 5. 矢印と丸の印と、省ける記録し直し
-- [ ] 5.1 (P) スクロールの矢印の絵を、場所ごとに 1 度だけ作る
+- [x] 5.1 (P) スクロールの矢印の絵を、場所ごとに 1 度だけ作る
   - 上と下で 1 枚ずつ、同じ絵・同じ色空間なら前に作った物を使う。印の面が作り直されても残る。公開の口の形は変えない
   - 場所の絵の取っ手に矢印の欄を足す。作った数は、印の面でなく矢印の覚えの側で数える（面が作り直されても数が戻らない）
   - 印の面のテストのファイルで、くり返し描いても、面を作り直しても数が増えず、絵が替わったときだけ 1 つ増えるテストが緑
@@ -349,3 +349,6 @@
 - 4.5: 残した見本: 肌の色つきの絵文字（👍🏽👍）は 4.6 で `rows_of_emoji_keep_their_pixels_settled_fading_and_moving` か走りの比べへ 1 行足す。`F16` の下線・打ち消し線は、8 ビットへ直した後だけで比べている。
 - 4.6: 壊し方と赤（`viewbox_draw_reuse_limit_tests.rs`）: 覚えるときに上限へ収めない・手放した後に走りの 1 枚目を描かない → `glyphs_released_over_the_limit_are_drawn_again_with_the_same_pixels` と `two_places_share_one_limit_and_keep_their_rows`、上限を替えるときに収めない → `a_row_on_display_keeps_its_pixels_after_its_pictures_are_released`。
 - 4.6: 表示中の行が字の絵を手放しても変わらないテスト（4.8）は、設計の `viewbox_draw_picture_life_tests.rs` でなく、上限のテストの隣に在る。6.6 は書き直さず、控えから借りた絵（同じ場所の新しい行へ貸す場面）を固定する。装置のディスパッチャはスレッドに 1 つなので、1 つのテストで `Rig` は 1 つだけ作る。
+- 5.1: 壊し方と赤（`marker_surface_tests.rs`）: 覚えを使わない・面ごとに覚える → `arrow_pictures_are_made_once_across_draws_and_rebuilt_surfaces`、絵の替わりを見ない・新しい絵を作って前の絵を返す → `a_changed_arrow_image_makes_exactly_one_picture`、色空間を見ない → `a_rebuilt_painter_reuses_the_arrow_until_the_color_space_changes`、3 つの場面で外さない → `a_new_device_makes_the_arrow_again`・`a_forgotten_actor_makes_the_arrow_again`・`new_box_definitions_make_the_box_arrow_again`。
+- 5.1: 覚えるのは場所ごとに上下 1 枚ずつなので、`arrow.filename` の違うバルーンの面へ替えるたびに、矢印は作り直す（設計どおり）。6.7 は、この場面を 0 と言わない。
+- 5.1: 矢印の覚えは、取っ手を外すだけで消える（全体の置き場に入っていないので、`fail()` は要らない）。
