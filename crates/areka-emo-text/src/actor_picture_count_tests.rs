@@ -83,24 +83,23 @@ fn a_talk_boundary_that_discards_the_box_painter_keeps_its_pictures() {
 }
 
 #[test]
-fn a_scale_or_color_space_change_keeps_the_pictures_and_tells_the_new_value() {
+fn a_scale_or_color_space_change_keeps_the_glyphs_and_drops_the_pool() {
     let (mut world, window, slot) = com_world();
     let mut rt = balloons(&mut world, &[("0", (window, slot))]);
     let place = balloon("0");
     let layer = filled(&rt, &world, &place);
-    let drawn = |scale, compose| Some((scale, compose, Some(true)));
-    assert_eq!(layer.last_frame.get(), drawn(1.0, ComposeMode::U8));
 
     for compose in [ComposeMode::U8, ComposeMode::F16] {
         let mut scaled = TextSlotBinding::new(slot, window, 1.25, physical(IMAGE, 1.25), IMAGE);
         scaled.compose = compose;
+        let pooled = layer.pool_sample(world.resource::<GraphicsCore>());
         assert!(rt.refresh_actor_binding(&place.actor, scaled, &geo_model()));
         assert!(!rt.surfaces.contains_key(&place), "前提: 描き手を捨てた");
         present_frame(&mut rt, &mut world, DONE).expect("提示");
 
         assert!(uses(&rt, &place, &layer), "作り直した描き手も同じ取っ手");
         assert_eq!(layer.count(), 1);
-        assert_eq!(layer.last_frame.get(), drawn(1.25, compose));
+        assert_eq!(pooled.strong_count(), 0, "{compose:?} の前の控え");
     }
 }
 
@@ -190,18 +189,28 @@ fn a_failed_frame_clears_only_the_place_that_failed() {
     rt.apply_cue(&instant("0", CueCommand::Text("い".into())));
     rt.apply_cue(&instant("1", CueCommand::Text("い".into())));
 
+    let core = world.resource::<GraphicsCore>();
+    let pooled = layers.each_ref().map(|layer| layer.pool_sample(core));
     FAIL_RECORDING.set(true);
     let result = present_frame(&mut rt, &mut world, DONE);
     FAIL_RECORDING.set(false);
     assert!(result.is_err(), "前提: 描く途中の失敗");
-    let ended = |ok| Some((1.0, ComposeMode::U8, Some(ok)));
     assert_eq!(layers.each_ref().map(|l| l.count()), [0, 1]);
-    assert_eq!(
-        layers.each_ref().map(|l| l.last_frame.get()),
-        [ended(false), ended(true)]
-    );
+    let kept = pooled.each_ref().map(|sample| sample.strong_count());
+    assert_eq!(kept, [0, 1], "同じ拡大率と色空間で描けた場所の控えは残る");
 
     present_frame(&mut rt, &mut world, DONE).expect("次のフレーム");
     assert!(uses(&rt, &failed, &layers[0]), "失敗しても取っ手は残る");
-    assert_eq!(layers[0].last_frame.get(), ended(true));
+}
+
+#[test]
+fn a_drawn_frame_ends_within_the_pool_limit() {
+    let (mut world, window, slot) = com_world();
+    let mut rt = balloons(&mut world, &[("0", (window, slot))]);
+    let layer = filled(&rt, &world, &balloon("0"));
+    let pooled = layer.pool_sample(world.resource::<GraphicsCore>());
+    layer.pool_nothing();
+    rt.apply_cue(&instant("0", CueCommand::Text("い".into())));
+    present_frame(&mut rt, &mut world, DONE).expect("提示");
+    assert_eq!(pooled.strong_count(), 0);
 }

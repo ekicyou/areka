@@ -1,20 +1,22 @@
-//! 字の絵の置き場の検査。
+//! 字の絵の覚えと絵の控えの置き場の検査。
 
 use std::cell::Cell;
+use std::sync::Weak;
 
+use alloc_count_kit::AllocSession;
 use windows_core::IUnknown;
 use wintf::com::dwrite::dwrite_create_factory;
 use wintf::com::shared::D2D1DeviceContext;
 use wintf::ecs::GraphicsCore;
 use wintf::ecs::color::ComposeMode;
 
-use super::super::record::target_props;
+use super::super::record::{REUSE_OFF, target_props};
 use super::super::test_support::require_hardware;
 use super::*;
 use crate::actor::test_support::{capture_alive, level_count};
 use crate::bindings::{
-    D2D_SIZE_U, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, DWRITE_FONT_STRETCH_NORMAL,
-    DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_WEIGHT_NORMAL, ID2D1DeviceContext, IDWriteFactory2,
+    D2D1_DEVICE_CONTEXT_OPTIONS_NONE, DWRITE_FONT_STRETCH_NORMAL, DWRITE_FONT_STYLE_NORMAL,
+    DWRITE_FONT_WEIGHT_NORMAL, IDWriteFactory2,
 };
 
 /// 1 辺 [`SIDE`] の絵 1 枚の量。
@@ -72,6 +74,21 @@ impl LayerPictures {
         assert!(self.remember(key_of(self, &face, 1), entry));
     }
 
+    /// 控えに、使っていない小さな絵を 1 枚置く。控えが手放すと、返した口の持ち手が 0 になる。
+    pub(crate) fn pool_sample(&self, core: &GraphicsCore) -> Weak<()> {
+        let dc = context(core);
+        let format = intermediate_format(ComposeMode::U8);
+        let picture = self.take(dc.as_interface(), (1, 1), format, PictureUse::Bake);
+        let sample = Arc::downgrade(&picture.expect("絵").hold.0);
+        assert_eq!(sample.strong_count(), 1, "前提: 控えだけが持つ");
+        sample
+    }
+
+    /// 控えの上限（全部の場所の合計）を枚数 0 にする。
+    pub(crate) fn pool_nothing(&self) {
+        self.store.borrow_mut().limit_pool(0, 0);
+    }
+
     pub(crate) fn shares_store(&self, other: &LayerPictures) -> bool {
         Rc::ptr_eq(&self.store, &other.store)
     }
@@ -82,6 +99,13 @@ impl LayerPictures {
         let keys = store.glyphs.keys();
         keys.filter(|key| key.layer == self.layer).count()
     }
+}
+
+fn context(core: &GraphicsCore) -> D2D1DeviceContext {
+    let device = core.d2d_device().expect("d2d");
+    device
+        .create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
+        .expect("dc")
 }
 
 struct Bench {
@@ -98,11 +122,7 @@ impl Bench {
         let factory = dwrite_create_factory(ISOLATED_FACTORY).expect("dwrite");
         let factory = factory.as_interface::<IDWriteFactory2>();
         Bench {
-            context: core
-                .d2d_device()
-                .expect("d2d")
-                .create_device_context(D2D1_DEVICE_CONTEXT_OPTIONS_NONE)
-                .expect("dc"),
+            context: context(&core),
             faces: [face(factory, 0), face(factory, 1)],
             store: SharedPictures::default(),
         }
@@ -151,6 +171,37 @@ impl Bench {
 
     fn held(&self) -> (u64, usize) {
         self.store.borrow().glyphs_held()
+    }
+
+    fn try_take(
+        &self,
+        place: &LayerPictures,
+        size: (u32, u32),
+        mode: ComposeMode,
+        of: PictureUse,
+    ) -> windows_core::Result<Picture> {
+        let dc = self.context.as_interface::<ID2D1DeviceContext>();
+        place.take(dc, size, intermediate_format(mode), of)
+    }
+
+    fn take(&self, place: &LayerPictures, size: (u32, u32), of: PictureUse) -> Picture {
+        let picture = self.try_take(place, size, ComposeMode::U8, of);
+        picture.expect("絵")
+    }
+
+    /// 1 回目のフレームを始めた場所。
+    fn place(&self) -> LayerPictures {
+        let place = LayerPictures::new(&self.store);
+        next_frame(&place);
+        place
+    }
+
+    /// 控えに在る絵の寸（使った順）。
+    fn pooled(&self) -> Vec<(u32, u32)> {
+        let store = self.store.borrow();
+        let mut pooled: Vec<_> = store.pool.iter().map(|p| (p.used, p.size)).collect();
+        pooled.sort_unstable();
+        pooled.into_iter().map(|(_, size)| size).collect()
     }
 }
 
@@ -377,4 +428,348 @@ fn a_full_class_table_is_emptied_before_the_next_one() {
     assert!(ask(4096));
     assert_eq!(place.classes.borrow().len(), 1);
     assert!(ask(0));
+}
+
+fn size_of(picture: &Picture) -> (u32, u32) {
+    // SAFETY: 生きている絵の寸を読むだけ。
+    let size = unsafe { picture.bitmap.GetPixelSize() };
+    (size.width, size.height)
+}
+
+/// 場所の次のフレームを始める。
+fn next_frame(place: &LayerPictures) {
+    place.begin_frame(1.0, ComposeMode::U8);
+}
+
+use PictureUse::{Art, Bake, Group, Moving, Rest, Row};
+
+#[test]
+fn a_held_picture_is_not_lent_and_a_freed_one_waits_for_the_next_frame_of_its_place() {
+    let b = Bench::new();
+    let (place, other) = (b.place(), b.place());
+    let first = b.take(&place, (30, 20), Row);
+    let (bitmap, hold) = (first.bitmap.clone(), first.hold.clone());
+    let again = || {
+        let picture = b.take(&place, (30, 20), Row);
+        picture.bitmap == bitmap
+    };
+    drop(first);
+    next_frame(&place);
+    assert!(!again(), "札の写しが 1 つでも残れば貸さない");
+
+    drop(hold);
+    assert!(!again(), "札が落ちた回には貸さない");
+    place.end_frame();
+    next_frame(&other);
+    other.end_frame();
+    assert!(!again(), "ほかの場所のフレームは数えない");
+
+    next_frame(&place);
+    let lent = b.take(&place, (30, 20), Row);
+    let rest = [(); 3].map(|()| b.take(&place, (30, 20), Row));
+    let mut all: Vec<_> = rest.iter().chain([&lent]).collect();
+    assert!(all.iter().any(|p| p.bitmap == bitmap), "次の回には貸す");
+    while let Some(picture) = all.pop() {
+        assert!(
+            all.iter().all(|p| p.bitmap != picture.bitmap),
+            "2 度貸さない"
+        );
+    }
+    assert_eq!(b.pooled().len(), 4, "空いた 4 枚だけを使い回す");
+}
+
+#[test]
+fn the_fault_that_lends_held_pictures_does_so() {
+    let b = Bench::new();
+    let place = b.place();
+    let first = b.take(&place, (30, 20), Row);
+    b.store.borrow_mut().fault = Fault::LendHeld;
+    assert!(b.take(&place, (30, 20), Row).bitmap == first.bitmap);
+}
+
+#[test]
+fn the_smallest_picture_that_fits_is_lent() {
+    let b = Bench::new();
+    let place = b.place();
+    let sizes = [(120, 97), (64, 64), (33, 90), (96, 1)];
+    let made = sizes.map(|size| b.take(&place, size, Row));
+    let want = [(128, 128), (64, 64), (64, 96), (96, 32)];
+    assert_eq!(made.each_ref().map(size_of), want, "32 の倍数へ切り上げる");
+    drop(made);
+    for (size, want) in [
+        ((60, 30), (96, 32)),
+        ((60, 33), (64, 64)),
+        ((64, 65), (64, 96)),
+        ((65, 33), (128, 128)),
+        ((129, 1), (160, 32)),
+        ((1, 129), (32, 160)),
+    ] {
+        next_frame(&place);
+        assert_eq!(size_of(&b.take(&place, size, Rest)), want, "{size:?}");
+    }
+    assert_eq!(b.pooled().len(), 6, "収まる絵が在れば作らない");
+}
+
+#[test]
+fn a_new_size_is_never_rounded_over_what_the_device_can_make() {
+    assert_eq!(
+        [1, 32, 33, 90].map(|side| roomy(side, 100)),
+        [32, 32, 64, 96]
+    );
+    assert_eq!([97, 100, 101].map(|side| roomy(side, 100)), [100, 100, 101]);
+
+    let b = Bench::new();
+    let place = b.place();
+    let dc = b.context.as_interface::<ID2D1DeviceContext>();
+    // SAFETY: 生きている DC の値を読むだけ。
+    let most = unsafe { dc.GetMaximumBitmapSize() };
+    assert_eq!(size_of(&b.take(&place, (most - 1, 1), Row)), (most, 32));
+    let pooled = b.pooled();
+    let (result, events) =
+        capture_alive(|| b.try_take(&place, (most + 1, 1), ComposeMode::U8, Row));
+    assert!(result.is_err(), "作れない寸を、小さい絵にすり替えない");
+    let errors = level_count(&events, tracing::Level::ERROR);
+    assert_eq!(errors, 1, "対照の 1 行だけ（記録は呼び手が残す）");
+    assert_eq!(b.pooled(), pooled);
+}
+
+#[test]
+fn a_moving_picture_is_lent_only_at_its_exact_size() {
+    let b = Bench::new();
+    let place = b.place();
+    let moving = b.take(&place, (33, 17), Moving).bitmap;
+    let still = b.take(&place, (64, 32), Group).bitmap;
+    assert_eq!(b.pooled(), [(33, 17), (64, 32)], "動く字の絵は切り上げない");
+
+    next_frame(&place);
+    assert_eq!(size_of(&b.take(&place, (33, 16), Moving)), (33, 16));
+    assert_eq!(size_of(&b.take(&place, (32, 17), Moving)), (32, 17));
+    let same = b.take(&place, (64, 32), Moving);
+    assert!(same.bitmap != still, "動く字のために作った絵だけを貸す");
+    assert!(b.take(&place, (33, 17), Moving).bitmap == moving);
+
+    next_frame(&place);
+    let rows = [(); 2].map(|()| b.take(&place, (33, 17), Row));
+    assert!(
+        rows[0].bitmap == still,
+        "ほかの絵には、動く字の絵を後に回す"
+    );
+    assert!(rows[1].bitmap == moving, "ほかに収まる絵が無ければ貸す");
+}
+
+#[test]
+fn other_uses_leave_the_moving_pictures_for_the_next_round() {
+    let b = Bench::new();
+    let place = b.place();
+    let round = || {
+        next_frame(&place);
+        let taken = [Row, Rest, Group, Moving, Moving].map(|of| b.take(&place, (30, 20), of));
+        drop(taken);
+        place.end_frame();
+        std::mem::take(&mut b.store.borrow_mut().made)
+    };
+    assert_eq!(round(), [1, 1, 1, 2, 0, 0]);
+    assert_eq!(round(), [0; 6], "動く字の絵のほうが小さくても取らない");
+}
+
+#[test]
+fn a_picture_is_lent_only_to_its_place_and_format() {
+    let b = Bench::new();
+    let (place, other) = (b.place(), b.place());
+    let first = b.take(&place, (30, 20), Row).bitmap;
+    next_frame(&place);
+    next_frame(&other);
+    assert!(b.take(&other, (30, 20), Row).bitmap != first);
+    let wide = b.try_take(&place, (30, 20), ComposeMode::F16, Row);
+    let wide = wide.expect("絵").bitmap;
+    assert!(wide != first);
+    // SAFETY: 生きている絵の形式を読むだけ。
+    let formats = [&first, &wide].map(|bitmap| unsafe { bitmap.GetPixelFormat().format });
+    assert_eq!(
+        formats,
+        [ComposeMode::U8, ComposeMode::F16].map(intermediate_format)
+    );
+    assert!(b.take(&place, (30, 20), Row).bitmap == first);
+}
+
+#[test]
+fn a_new_scale_or_color_space_drops_the_pool_of_that_place_only() {
+    let b = Bench::new();
+    let (place, other) = (b.place(), b.place());
+    b.take(&other, (30, 20), Row);
+    assert!(b.remember(&place, 1, GlyphKind::Blank));
+    for (scale, compose) in [(1.25, ComposeMode::U8), (1.25, ComposeMode::F16)] {
+        let held = b.take(&place, (30, 20), Row);
+        b.take(&place, (70, 20), Row);
+        assert_eq!(b.pooled().len(), 3);
+        place.begin_frame(scale, compose);
+        assert_eq!(b.pooled(), [(32, 32)], "使用中の絵も追わない");
+        drop(held);
+        let first = b.take(&place, (30, 20), Row).bitmap;
+        place.end_frame();
+        place.begin_frame(scale, compose);
+        let again = b.take(&place, (30, 20), Row).bitmap;
+        assert!(again == first, "同じ値の次の回は残る");
+        place.fail();
+        assert!(b.remember(&place, 1, GlyphKind::Blank));
+    }
+    assert_eq!(b.kept(&place), [1], "字の絵の覚えは残る");
+}
+
+#[test]
+fn unused_pictures_of_all_places_go_oldest_first_and_used_ones_are_not_counted() {
+    let b = Bench::new();
+    let (left, right) = (b.place(), b.place());
+    let held = b.take(&left, (32, 32), Row);
+    for (place, width) in [(&left, 64), (&right, 96), (&left, 128), (&right, 160)] {
+        b.take(place, (width, 32), Row);
+    }
+    next_frame(&left);
+    assert_eq!(size_of(&b.take(&left, (64, 32), Row)), (64, 32));
+    assert_eq!(b.pooled().len(), 5, "フレームの途中では手放さない");
+
+    let limit = |bytes, count| {
+        b.store.borrow_mut().limit_pool(bytes, count);
+        left.end_frame();
+        b.pooled()
+    };
+    let all = [(32, 32), (96, 32), (128, 32), (160, 32), (64, 32)];
+    assert_eq!(limit(u64::MAX, 4), all, "使用中の 1 枚は数えない");
+    assert_eq!(limit(u64::MAX, 3), [all[0], all[2], all[3], all[4]]);
+    let bytes = (160 + 64) * 32 * 4;
+    assert_eq!(limit(bytes, 32), [all[0], all[3], all[4]]);
+    assert_eq!(limit(bytes - 1, 32), [all[0], all[4]]);
+    assert_eq!(limit(0, 0), [all[0]], "使用中の絵は手放さない");
+    drop(held);
+    assert_eq!(limit(0, 0), []);
+}
+
+#[test]
+fn the_pool_limits_are_sixteen_mebibytes_and_32_pictures() {
+    let b = Bench::new();
+    let place = b.place();
+    let unused = |count, side, mode| {
+        let taken = [(); 40].map(|()| b.try_take(&place, (side, side), mode, Row).expect("絵"));
+        let (kept, _) = taken.split_at(count);
+        let kept = kept.to_vec();
+        drop(taken);
+        place.end_frame();
+        let left = b.pooled().len() - count;
+        drop(kept);
+        place.fail();
+        left
+    };
+    assert_eq!(unused(3, 32, ComposeMode::U8), 32);
+    // 1024 × 1024 画素は 4 MiB。`F16` はその倍。
+    assert_eq!(unused(0, 1024, ComposeMode::U8), 4);
+    assert_eq!(unused(0, 1024, ComposeMode::F16), 2);
+
+    next_frame(&place);
+    let big = [(); 4].map(|()| b.take(&place, (1024, 1024), Row));
+    let small = b.take(&place, (1, 1), Row);
+    drop((big, small));
+    place.end_frame();
+    assert_eq!(b.pooled().len(), 4, "16 MiB を少しでも越えれば手放す");
+}
+
+#[test]
+fn failing_or_dropping_a_place_empties_only_its_pool() {
+    let b = Bench::new();
+    let (left, right) = (b.place(), b.place());
+    let held = b.take(&left, (30, 20), Row);
+    b.take(&left, (70, 20), Row);
+    b.take(&right, (100, 20), Row);
+    left.fail();
+    assert_eq!(b.pooled(), [(128, 32)]);
+
+    let bitmap = held.bitmap.clone();
+    drop(held);
+    next_frame(&left);
+    assert!(b.take(&left, (30, 20), Row).bitmap != bitmap);
+    drop(right);
+    assert_eq!(b.pooled(), [(32, 32)]);
+    drop(left);
+    assert_eq!(b.pooled(), []);
+}
+
+#[test]
+fn made_and_lent_pictures_are_counted_by_use_and_the_fault_makes_one_more() {
+    let b = Bench::new();
+    let place = b.place();
+    let uses = [Row, Rest, Group, Moving, Art, Bake];
+    let lap = || {
+        next_frame(&place);
+        let taken: Vec<_> = uses
+            .iter()
+            .enumerate()
+            .flat_map(|(n, of)| vec![*of; n + 1])
+            .map(|of| b.take(&place, if of == Moving { (16, 16) } else { (30, 20) }, of))
+            .collect();
+        drop(taken);
+        place.end_frame();
+        let mut store = b.store.borrow_mut();
+        (
+            std::mem::take(&mut store.made),
+            std::mem::take(&mut store.lent),
+        )
+    };
+    let lent = [1, 2, 3, 4, 5, 6];
+    assert_eq!(lap(), (lent, lent));
+    assert_eq!(lap(), ([0; 6], lent));
+
+    b.store.borrow_mut().fault = Fault::MakeOne;
+    assert_eq!(lap(), ([1, 0, 0, 0, 0, 0], lent));
+    assert_eq!(lap(), ([0; 6], lent), "1 回だけ");
+}
+
+#[test]
+fn with_reuse_off_every_loan_is_a_new_picture_of_the_asked_size() {
+    let b = Bench::new();
+    let place = b.place();
+    let pooled = b.take(&place, (30, 20), Row).bitmap;
+    REUSE_OFF.set(true);
+    let mut seen = vec![pooled];
+    for _ in 0..3 {
+        next_frame(&place);
+        let picture = b.take(&place, (30, 20), Row);
+        assert_eq!(size_of(&picture), (30, 20));
+        assert!(!seen.contains(&picture.bitmap));
+        seen.push(picture.bitmap);
+    }
+    REUSE_OFF.set(false);
+    let store = b.store.borrow();
+    assert_eq!((store.made[0], store.lent[0]), (4, 4));
+    assert_eq!(store.pool.len(), 1, "控えにも入れない");
+}
+
+#[test]
+fn a_loan_from_a_borrowed_store_is_a_new_picture_and_one_error() {
+    let b = Bench::new();
+    let place = b.place();
+    let borrowed = b.store.borrow_mut();
+    let (picture, events) = capture_alive(|| b.take(&place, (30, 20), Row));
+    drop(borrowed);
+    assert_eq!(size_of(&picture), (30, 20));
+    assert_eq!(level_count(&events, tracing::Level::ERROR), 1 + 1);
+    assert_eq!(b.pooled(), []);
+}
+
+/// 温めの後のフレームは、貸し借りをしても、ヒープを確保しない。
+#[test]
+fn a_warm_frame_allocates_nothing() {
+    let b = Bench::new();
+    let place = b.place();
+    let _held = b.take(&place, (200, 20), Row);
+    let frame = || {
+        next_frame(&place);
+        for of in [Moving, Row] {
+            b.take(&place, (30, 20), of);
+        }
+        place.end_frame();
+    };
+    frame();
+    let session = AllocSession::begin();
+    let ((), tally) = session.window(frame);
+    assert_eq!((tally.allocs, tally.reallocs), (0, 0));
+    assert_eq!(b.pooled().len(), 3);
 }

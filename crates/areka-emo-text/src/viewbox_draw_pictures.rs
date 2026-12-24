@@ -1,19 +1,25 @@
-//! 字の絵の置き場（COM 層）。
+//! 字の絵の覚えと絵の控えの置き場（COM 層）。
 
-use std::cell::{RefCell, RefMut};
+use std::cell::{Cell, RefCell, RefMut};
 use std::collections::HashMap;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use bevy_ecs::world::World;
 use windows_core::Interface;
-use wintf::ecs::color::ComposeMode;
+use wintf::ecs::color::{ComposeMode, intermediate_format, pixel_bytes};
 
-use crate::bindings::{ID2D1Bitmap1, IDWriteFontFace};
+use super::record::target_props;
+use crate::bindings::{D2D_SIZE_U, DXGI_FORMAT, ID2D1Bitmap1, ID2D1DeviceContext, IDWriteFontFace};
 use crate::viewbox::PxRect;
 
 /// 字の絵の覚えの上限（全部の場所の合計）: 絵の量（バイト）と件数。
 const GLYPH_LIMIT: (u64, usize) = (8 * 1024 * 1024, 256);
+/// 控えの、使っていない絵の上限（全部の場所の合計）: 絵の量（バイト）と枚数。
+const POOL_LIMIT: (u64, usize) = (16 * 1024 * 1024, 32);
+/// 控えの絵の寸の刻み（伸びていく行でも当たるように、切り上げて作る）。
+const SIDE_STEP: u32 = 32;
 /// 字形の種類の表の上限（場所ごとの件数）。
 const CLASS_LIMIT: usize = 4096;
 
@@ -108,6 +114,87 @@ impl GlyphEntry {
     }
 }
 
+/// 札。写しが残る間、その絵は使用中。
+#[derive(Clone)]
+pub(crate) struct PictureHold(Arc<()>);
+
+/// 控えから借りた絵。`bitmap` は頼んだ寸以上（[`PictureUse::Moving`] は寸ちょうど）で、中身は不定。
+#[derive(Clone)]
+pub(crate) struct Picture {
+    pub bitmap: ID2D1Bitmap1,
+    pub hold: PictureHold,
+}
+
+/// 絵を使う所。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(not(test), expect(dead_code))]
+pub(crate) enum PictureUse {
+    /// 行の絵。
+    Row,
+    /// 残りの絵。
+    Rest,
+    /// 字の絵。
+    Group,
+    /// 動いている字の絵（傾けて置くと 1 画素大きいだけでも画素が違うので、寸の完全一致で貸す）。
+    Moving,
+    /// 色つきの字形の続きの絵。
+    Art,
+    /// 焼く下敷き。
+    Bake,
+}
+
+/// 控えの 1 枚。
+struct RowPicture {
+    bitmap: ID2D1Bitmap1,
+    hold: PictureHold,
+    layer: LayerId,
+    format: DXGI_FORMAT,
+    size: (u32, u32),
+    bytes: u64,
+    /// 何のために作ったか。
+    of: PictureUse,
+    /// 貸せるか。札が落ちても、その場所の次のフレームが始まるまでは偽（描画の木に、
+    /// この絵を参照する前の命令の列が残りうる）。
+    idle: bool,
+    used: u64,
+}
+
+impl RowPicture {
+    /// 札が置き場のほかに残っているか。
+    fn held(&self) -> bool {
+        Arc::strong_count(&self.hold.0) > 1
+    }
+
+    fn fits(&self, size: (u32, u32), of: PictureUse) -> bool {
+        if of == PictureUse::Moving {
+            return self.of == of && self.size == size;
+        }
+        self.size.0 >= size.0 && self.size.1 >= size.1
+    }
+}
+
+/// 控えのために作る寸（装置の上限 `most` までで切り上げる。頼まれた寸より小さくはしない）。
+fn roomy(side: u32, most: u32) -> u32 {
+    let up = side.div_ceil(SIDE_STEP).saturating_mul(SIDE_STEP);
+    up.min(most).max(side)
+}
+
+/// 的にできる絵を、控えに入れずに作る。
+fn new_picture(
+    dc: &ID2D1DeviceContext,
+    (width, height): (u32, u32),
+    format: DXGI_FORMAT,
+) -> windows_core::Result<Picture> {
+    let mut props = target_props(ComposeMode::U8);
+    props.pixelFormat.format = format;
+    // SAFETY: 中身を渡さない（null）で作る。性質は呼び出しの間だけ生きる。
+    let bitmap = unsafe { dc.CreateBitmap(D2D_SIZE_U { width, height }, None, 0, &props)? };
+    Ok(Picture {
+        bitmap,
+        hold: PictureHold(Arc::default()),
+    })
+}
+
 /// 全部の文字の場所が分け合う置き場。
 pub(crate) type SharedPictures = Rc<RefCell<PictureStore>>;
 
@@ -121,10 +208,12 @@ pub(crate) fn pictures_in(world: &mut World) -> SharedPictures {
     store
 }
 
-/// 字の絵の覚えを持ち、全部の場所の合計の上限を守る。
+/// 字の絵の覚えと絵の控えを持ち、それぞれに全部の場所の合計の上限を守る。
 pub(crate) struct PictureStore {
     glyphs: HashMap<GlyphKey, GlyphEntry>,
     glyph_limit: (u64, usize),
+    pool: Vec<RowPicture>,
+    pool_limit: (u64, usize),
     /// 使った順を比べる数。
     clock: u64,
     /// 較正のための壊し方。
@@ -139,6 +228,12 @@ pub(crate) struct PictureStore {
     /// 前の手順で描いた走りの写しのインクを測った回数（焼くときの測りは数えない）。
     #[cfg(test)]
     pub(super) inks_measured: u64,
+    /// 控えのために作った絵の数（[`PictureUse`] の並び）。
+    #[cfg(test)]
+    pub(super) made: [u32; 6],
+    /// 貸した絵の数（作って渡した絵を含む。[`PictureUse`] の並び）。
+    #[cfg(test)]
+    pub(super) lent: [u32; 6],
 }
 
 /// 較正のための壊し方の種類。
@@ -151,6 +246,10 @@ pub(super) enum Fault {
     DropPlace,
     /// 先に在るインクと重なっても置く（走りの中の字形どうしの重なりは見る）。
     IgnoreInk,
+    /// 札の残る絵も貸す。
+    LendHeld,
+    /// 貸せる絵が在っても、1 回だけ新しく作る。
+    MakeOne,
 }
 
 impl Default for PictureStore {
@@ -158,6 +257,8 @@ impl Default for PictureStore {
         PictureStore {
             glyphs: HashMap::new(),
             glyph_limit: GLYPH_LIMIT,
+            pool: Vec::new(),
+            pool_limit: POOL_LIMIT,
             clock: 0,
             #[cfg(test)]
             fault: Fault::None,
@@ -167,6 +268,10 @@ impl Default for PictureStore {
             glyphs_placed: 0,
             #[cfg(test)]
             inks_measured: 0,
+            #[cfg(test)]
+            made: [0; 6],
+            #[cfg(test)]
+            lent: [0; 6],
         }
     }
 }
@@ -193,6 +298,66 @@ impl PictureStore {
         }
     }
 
+    #[cfg(test)]
+    fn count(&mut self, of: PictureUse, made: bool) {
+        self.made[of as usize] += u32::from(made);
+        self.lent[of as usize] += 1;
+    }
+
+    /// 控えの貸せる絵のうち、面積が最小の物を貸す（動いている字のために作った絵は後に回す）。
+    fn lend(
+        &mut self,
+        layer: LayerId,
+        size: (u32, u32),
+        format: DXGI_FORMAT,
+        of: PictureUse,
+    ) -> Option<Picture> {
+        #[cfg(not(test))]
+        let lend_held = false;
+        #[cfg(test)]
+        let lend_held = self.fault == Fault::LendHeld;
+        let free = self.pool.iter_mut().filter(|p| {
+            (lend_held || p.idle) && p.layer == layer && p.format == format && p.fits(size, of)
+        });
+        // 動いている字は寸の合う絵しか借りられないので、その絵をほかの所が先に取ると、毎回作り直しになる。
+        let best = free.min_by_key(|p| {
+            let area = u64::from(p.size.0) * u64::from(p.size.1);
+            (p.of == PictureUse::Moving, area)
+        })?;
+        #[cfg(test)]
+        if self.fault == Fault::MakeOne {
+            self.fault = Fault::None;
+            return None;
+        }
+        self.clock += 1;
+        best.used = self.clock;
+        best.idle = false;
+        Some(Picture {
+            bitmap: best.bitmap.clone(),
+            hold: best.hold.clone(),
+        })
+    }
+
+    /// 使っていない絵を、上限に収まるまで、借りられていない時間の長い順に手放す。
+    fn trim_pool(&mut self) {
+        let (most_bytes, most_count) = self.pool_limit;
+        let unused = self.pool.iter().filter(|p| !p.held());
+        let (mut bytes, mut count) = unused.fold((0, 0), |(b, n), p| (b + p.bytes, n + 1));
+        while bytes > most_bytes || count > most_count {
+            let unused = self.pool.iter().enumerate().filter(|(_, p)| !p.held());
+            let Some((oldest, _)) = unused.min_by_key(|(_, p)| p.used) else {
+                return;
+            };
+            bytes -= self.pool.swap_remove(oldest).bytes;
+            count -= 1;
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn limit_pool(&mut self, bytes: u64, count: usize) {
+        self.pool_limit = (bytes, count);
+    }
+
     /// 上限（量・件数）を替え、すぐに収める。
     #[cfg(test)]
     pub(super) fn limit_glyphs(&mut self, bytes: u64, count: usize) {
@@ -210,15 +375,14 @@ impl PictureStore {
 /// 種類の表の鍵: 顔の番地・字形の番号・塗りの木を使うか。
 type ClassKey = (usize, u16, bool);
 
-/// 文字の場所 1 つの取っ手。落ちると、この場所の覚えを全部手放す。
+/// 文字の場所 1 つの取っ手。落ちると、この場所の覚えと控えを全部手放す。
 pub(crate) struct LayerPictures {
     store: SharedPictures,
     layer: LayerId,
     /// 顔は、鍵の番地を使い回させないために持つ。
     classes: RefCell<HashMap<ClassKey, (IDWriteFontFace, GlyphClass)>>,
-    /// 最後のフレームの、拡大率・合成の色空間・結果（描いている間は `None`・失敗は `Some(false)`）。
-    #[cfg(test)]
-    pub(crate) last_frame: std::cell::Cell<Option<(f32, ComposeMode, Option<bool>)>>,
+    /// 最後に始めたフレームの、拡大率と合成の色空間。
+    look: Cell<Option<(f32, ComposeMode)>>,
 }
 
 impl LayerPictures {
@@ -229,30 +393,91 @@ impl LayerPictures {
             store: Rc::clone(store),
             layer: LayerId(NEXT.fetch_add(1, Ordering::Relaxed)),
             classes: RefCell::default(),
-            #[cfg(test)]
-            last_frame: Default::default(),
+            look: Cell::new(None),
         }
     }
 
-    /// フレームの始まり（描く前に、拡大率と合成の色空間を受け取る）。
+    /// この場所のフレームの始まり。札の落ちた絵を貸せるようにし、拡大率か合成の色空間が
+    /// 前と違えば、この場所の控えを全部捨てる。
     pub(super) fn begin_frame(&self, scale: f32, compose: ComposeMode) {
-        #[cfg(test)]
-        self.last_frame.set(Some((scale, compose, None)));
-        #[cfg(not(test))]
-        let _ = (scale, compose);
+        let Some(mut store) = self.open() else {
+            return;
+        };
+        let look = Some((scale, compose));
+        if self.look.replace(look) != look {
+            store.pool.retain(|p| p.layer != self.layer);
+        }
+        for picture in &mut store.pool {
+            picture.idle |= picture.layer == self.layer && !picture.held();
+        }
     }
 
-    /// 描けたフレームの終わり。
+    /// 描けたフレームの終わり。控えを上限に収める。
     pub(super) fn end_frame(&self) {
-        #[cfg(test)]
-        self.finish_frame(true);
+        if let Some(mut store) = self.open() {
+            store.trim_pool();
+        }
     }
 
-    #[cfg(test)]
-    fn finish_frame(&self, drawn: bool) {
-        let frame = self.last_frame.get();
-        self.last_frame
-            .set(frame.map(|(scale, compose, _)| (scale, compose, Some(drawn))));
+    /// 縦横 `size` の描き先を控えから借りる。貸せる絵が無ければ作る。
+    ///
+    /// 中身は不定なので、呼び手は描く前に全面を消す。失敗の記録は呼び手が残す。
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub(super) fn take(
+        &self,
+        dc: &ID2D1DeviceContext,
+        size: (u32, u32),
+        format: DXGI_FORMAT,
+        of: PictureUse,
+    ) -> windows_core::Result<Picture> {
+        #[cfg(test)]
+        if super::record::REUSE_OFF.get() {
+            let picture = new_picture(dc, size, format)?;
+            self.tally(|store| store.count(of, true));
+            return Ok(picture);
+        }
+        let Some(lent) = self
+            .open()
+            .map(|mut store| store.lend(self.layer, size, format, of))
+        else {
+            return new_picture(dc, size, format);
+        };
+        if let Some(picture) = lent {
+            #[cfg(test)]
+            self.tally(|store| store.count(of, false));
+            return Ok(picture);
+        }
+        let size = if of == PictureUse::Moving {
+            size
+        } else {
+            // SAFETY: 生きている DC の値を読むだけ。
+            let most = unsafe { dc.GetMaximumBitmapSize() };
+            (roomy(size.0, most), roomy(size.1, most))
+        };
+        // 絵を作る間は、置き場を借りたままにしない。
+        let picture = new_picture(dc, size, format)?;
+        if let Some(mut store) = self.open() {
+            let mode = if format == intermediate_format(ComposeMode::F16) {
+                ComposeMode::F16
+            } else {
+                ComposeMode::U8
+            };
+            let used = store.tick();
+            store.pool.push(RowPicture {
+                bitmap: picture.bitmap.clone(),
+                hold: picture.hold.clone(),
+                layer: self.layer,
+                format,
+                size,
+                bytes: u64::from(size.0) * u64::from(size.1) * pixel_bytes(mode) as u64,
+                of,
+                idle: false,
+                used,
+            });
+            #[cfg(test)]
+            store.count(of, true);
+        }
+        Ok(picture)
     }
 
     /// 置き場を借りる。もう借りているなら `error!` を残して `None`。
@@ -267,6 +492,7 @@ impl LayerPictures {
     fn release(&self) {
         if let Some(mut store) = self.open() {
             store.glyphs.retain(|key, _| key.layer != self.layer);
+            store.pool.retain(|picture| picture.layer != self.layer);
         }
     }
 
@@ -344,10 +570,8 @@ impl LayerPictures {
         })
     }
 
-    /// この場所の覚えと種類の表を全部捨てる（フレームの失敗か、場所の片付け）。
+    /// この場所の覚えと控えと種類の表を全部捨てる（フレームの失敗か、場所の片付け）。
     pub(crate) fn fail(&self) {
-        #[cfg(test)]
-        self.finish_frame(false);
         self.release();
         self.classes.borrow_mut().clear();
     }

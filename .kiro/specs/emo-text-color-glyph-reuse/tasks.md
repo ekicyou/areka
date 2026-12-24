@@ -195,7 +195,7 @@
   - _Requirements: 5.7, 9.1_
 
 - [ ] 6. 絵の控えと札
-- [ ] 6.1 控えの貸し出しと返却を、札と上限つきで作る
+- [x] 6.1 控えの貸し出しと返却を、札と上限つきで作る
   - 同じ場所・同じ形式で収まる絵のうち面積が最小の物を貸し、無ければ寸を 32 の倍数へ切り上げて作る。札の残る絵は貸さず、空いた絵は次のフレームの始まりから貸す
   - 動いている字の絵だけは、寸の完全一致で貸し、切り上げずに作る
   - 使っていない絵を、合計の上限に収まるまで古い順に手放す。拡大率か色空間が替わったら、前の控えを貸さない。失敗した回は全部捨てる
@@ -359,3 +359,7 @@
 - 5.3: 壊し方と赤（`actor_talk_boundary_tests.rs`）: 全部を忘れる・「描き替えた」と答えない → `the_same_menu_after_a_talk_boundary_records_nothing_and_stays_clickable`、番号だけを比べる → `a_row_whose_style_number_means_another_look_is_recorded_again`、途中の字の行を残す → `a_row_in_progress_is_recorded_again_after_a_talk_boundary`、見た目の写しを 1 回しか取らない → `a_look_added_later_in_the_talk_is_known_at_the_next_boundary`、失敗で鍵か消去の要求を落とす → `a_clear_whose_sync_failed_is_finished_by_the_next_frame`。顔を比べない → `rows_are_recorded_again_when_a_font_name_resolves_to_another_face_after_a_clear`。
 - 5.3: 同じ台詞が 1 フレームで出ると何も記録しないので、絵の置き場を通らない。6.7 の「2 回目は 0」は、途中の字を持つ行か、`forget_lines` を立てた行で数える。
 - 5.3: シェルのバルーンの箱で、台詞の切れ目と次の文字が同じフレームに来る場面のテストは無い（通る処理は普通のバルーンと同じ）。
+- 6.1: 壊し方と赤（`viewbox_draw_pictures_tests.rs`）: 札の残る絵を貸す・同じフレームで貸す・ほかの場所のフレームで空ける → `a_held_picture_is_not_lent_and_a_freed_one_waits_for_the_next_frame_of_its_place`、1 回だけ余計に作る → `made_and_lent_pictures_are_counted_by_use_and_the_fault_makes_one_more`（`actor_picture_count_tests.rs`）、動いている字の寸を緩める → `a_moving_picture_is_lent_only_at_its_exact_size`、動いている字の絵をほかへ先に貸す → `other_uses_leave_the_moving_pictures_for_the_next_round`、手放す順 → `unused_pictures_of_all_places_go_oldest_first_and_used_ones_are_not_counted`。
+- 6.1: 絵を写して持つ所は、札も同じ長さだけ持つ（控えから見えるのは札だけ）。`Picture` から絵だけを取り出しても、札は変数の寿命の終わりまで残る（6.3・6.4）。
+- 6.1: 6.5 の直に戻す口は、`RowPicture.of`（何のために作ったか）でなく、最後の貸し先で決める。欄を 1 つ足し、貸すときと作るときの両方で書く。続きの絵として作り、行の絵として貸した物が、同じフレームに空かないテストを足す。
+- 6.1: 箱の描き手の片付けのように、描かない所で札が落ちると、控えは次に描けたフレームの終わりまで上限を越えうる（越えるのは直前まで表示していた分まで）。6.2 で、片付けでも収めるかを決める。
