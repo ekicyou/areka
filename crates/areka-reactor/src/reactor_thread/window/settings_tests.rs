@@ -221,6 +221,57 @@ fn settle_subject_drafts_keeps_only_newer_than_acked_on_described_subjects() {
     assert!(stale.is_empty());
 }
 
+fn ghosts(selected: usize, acked: u64) -> SettingsWindowDescription {
+    let mut shown = page(1, Some(selected as u64), &[]);
+    let subject = shown.subject.as_mut().unwrap();
+    subject.selected = selected;
+    subject.acked = EditSerial(acked);
+    window(vec![shown])
+}
+
+/// 記述を順に渡した後の、ゴーストの選び替えを作り直した回数。
+fn ghost_rebuilds(picked: Option<(u64, usize)>, described: &[(usize, u64)]) -> Vec<u64> {
+    let id = SettingsPageId(1);
+    let mut drafts = BTreeMap::new();
+    let mut choosers = BTreeMap::from([(id, Chooser::default())]);
+    if let Some((serial, index)) = picked {
+        drafts.insert(id, (EditSerial(serial), index));
+        choosers.entry(id).or_default().waiting = Some(index);
+    }
+    let mut old = ghosts(0, 0);
+    described
+        .iter()
+        .map(|&(selected, acked)| {
+            let new = ghosts(selected, acked);
+            settle_subjects(&mut drafts, &mut choosers, &old, &new);
+            old = new;
+            choosers[&id].rebuilds
+        })
+        .collect()
+}
+
+#[test]
+fn the_ghost_chooser_is_rebuilt_once_per_outside_change() {
+    assert_eq!(
+        ghost_rebuilds(None, &[(0, 0), (1, 0), (1, 0), (0, 0)]),
+        [0, 1, 1, 2]
+    );
+}
+
+#[test]
+fn the_ghost_chooser_is_kept_when_the_user_picks() {
+    // Unanswered, answered before the value arrives, the value itself, and a repeat of it.
+    assert_eq!(
+        ghost_rebuilds(Some((1, 1)), &[(0, 0), (0, 1), (1, 1), (1, 1)]),
+        [0, 0, 0, 0]
+    );
+    // The same value coming back later is an outside change again.
+    assert_eq!(
+        ghost_rebuilds(Some((1, 1)), &[(1, 1), (0, 1), (1, 1)]),
+        [0, 1, 2]
+    );
+}
+
 fn item(control: SettingControl, acked: u64) -> SettingsItem {
     SettingsItem {
         id: SettingId(1),

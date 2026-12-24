@@ -31,11 +31,9 @@ pub(super) const COLUMN_GAP: f64 = 12.0;
 pub(super) const PART_WIDTH: f64 = 224.0;
 
 /// 部品どうしの間。
-#[allow(dead_code)]
 pub(super) const PART_GAP: f64 = 8.0;
 
 /// 数の欄の幅。
-#[allow(dead_code)]
 pub(super) const NUMBER_WIDTH: f64 = 140.0;
 
 /// スライダーの幅。
@@ -47,11 +45,9 @@ pub(super) const SLIDER_WIDTH: f64 = 128.0;
 pub(super) const CHOICE_WIDTH: f64 = 88.0;
 
 /// 題名と単位の下の余白。字の下端を欄の中の字にそろえる。
-#[allow(dead_code)]
 pub(super) const TEXT_DROP: f64 = 1.0;
 
 /// スイッチの外側の余白。40 を取るスイッチを `ROW_HEIGHT` に収める。
-#[allow(dead_code)]
 pub(super) const SWITCH_MARGIN: Thickness = Thickness {
     left: 0.0,
     top: -4.0,
@@ -60,14 +56,12 @@ pub(super) const SWITCH_MARGIN: Thickness = Thickness {
 };
 
 /// 選択欄の幅の下限。
-#[allow(dead_code)]
 pub(super) const COMBO_MIN_WIDTH: f64 = 96.0;
 
 /// 本文の字の大きさ。
 pub(super) const BODY_FONT: f64 = 14.0;
 
 /// 注の字の大きさ。
-#[allow(dead_code)]
 pub(super) const NOTE_FONT: f64 = 12.0;
 
 /// 見出しの字の行の高さ。
@@ -126,7 +120,6 @@ pub(super) const SEPARATOR_PADDING: Thickness = Thickness {
 pub(super) const ICON_SIDE: u32 = 16;
 
 /// 大きさ 14 の字が伸びる倍率。`factor` は「テキストのサイズ」の 1.0〜2.25。
-#[allow(dead_code)]
 pub(super) fn text_width_scale(factor: f64) -> f64 {
     // WinUI enlarges small text more than large text; this is its curve at BODY_FONT.
     let growth = (18.0 - std::f64::consts::E * BODY_FONT.ln()).max(0.0);

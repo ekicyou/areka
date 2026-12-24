@@ -6,22 +6,28 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use tracing::{error, info, warn};
+use windows_core::Interface;
 use windows_reactor::{
-    AutomationHeadingLevel, Border, ComboBox, Component, ComponentContext, FocusEventInfo, InfoBar,
-    InfoBarSeverity, KeyEventInfo, LocalSender, NavigationView, NavigationViewBackButtonVisible,
-    NavigationViewItem, NavigationViewPaneDisplayMode, NumberBox, NumberBoxSpinButtonPlacementMode,
-    Orientation, PointerEventInfo, RadioButtons, RoutedCallback, ScrollViewer, Slider, StackPanel,
-    TextBlock, TextWrapping, ToggleSwitch, VerticalAlignment, View, ViewContext, VirtualKey,
-    WindowVisuals,
+    Border, ComboBox, Component, ComponentContext, FocusEventInfo, Grid, InfoBar, InfoBarSeverity,
+    KeyEventInfo, LocalSender, NavigationView, NavigationViewBackButtonVisible, NavigationViewItem,
+    NavigationViewPaneDisplayMode, NumberBox, NumberBoxSpinButtonPlacementMode, Orientation,
+    PointerEventInfo, RadioButtons, RoutedCallback, ScrollViewer, Slider, StackPanel, TextBlock,
+    Thickness, ToggleSwitch, TooltipExt, VerticalAlignment, View, ViewContext, VirtualKey,
+    WindowVisuals, keyed,
 };
 
+use super::rows::{heading, note, parts, row, text};
 use super::whole_window;
 use crate::api::{
     EditSerial, IntegerEntry, MAX_INTEGER_ENTRY, Notice, PageRequest, SettingControl, SettingId,
     SettingValue, SettingsItem, SettingsNotice, SettingsPage, SettingsPageId, SettingsSection,
     SettingsSubject, SettingsWindowDescription,
 };
-use crate::bindings::HWND;
+use crate::bindings::{HWND, IUISettings2, UISettings};
+use crate::reactor_thread::metrics::{
+    COMBO_MIN_WIDTH, NUMBER_WIDTH, OUTER_SIDE, OUTER_TOP, PART_WIDTH, SECTION_GAP, SWITCH_MARGIN,
+    TEXT_DROP, text_width_scale,
+};
 use crate::reactor_thread::send_notice;
 
 thread_local! {
@@ -104,8 +110,11 @@ pub(in crate::reactor_thread) struct SettingsWindow {
     page: SettingsPageId,
     page_serial: u64,
     subject_drafts: BTreeMap<SettingsPageId, (EditSerial, usize)>,
+    subject_choosers: BTreeMap<SettingsPageId, Chooser<usize>>,
     drafts: BTreeMap<SettingId, (EditSerial, SettingValue)>,
     described: Rc<SettingsWindowDescription>,
+    /// 「テキストのサイズ」で字が伸びる倍率。幅だけに掛ける。
+    scale: f64,
     created: Instant,
     own: Option<HWND>,
 }
@@ -118,11 +127,12 @@ impl SettingsWindow {
         context: &ViewContext<Self>,
     ) -> View {
         let index = subject_shown(subject, self.subject_drafts.get(&page).copied());
-        if subject.options.len() >= 2 {
+        let part = if subject.options.len() >= 2 {
             let sender = context.sender();
-            return ComboBox::new()
-                .header(subject.label.as_str())
+            let chooser = ComboBox::new()
                 .automation_name(&subject.label)
+                .min_width(COMBO_MIN_WIDTH * self.scale)
+                .max_width(PART_WIDTH * self.scale)
                 .items_source(subject.options.iter().map(String::as_str))
                 .selected_index(index)
                 .on_selection_changed(move |index: Option<usize>| {
@@ -136,14 +146,16 @@ impl SettingsWindow {
                             "[window::settings::SettingsWindow::subject_view] a subject change reached a closing window"
                         );
                     }
-                })
-                .into();
-        }
-        let mut rows = vec![heading(&subject.label)];
-        if let Some(name) = subject.options.get(index) {
-            rows.push(TextBlock::new().text(name).into());
-        }
-        StackPanel::new().children(rows).into()
+                });
+            let rebuilds = self.subject_choosers.get(&page).map_or(0, |c| c.rebuilds);
+            Grid::new()
+                .keyed_children([keyed(rebuilds, chooser)])
+                .into()
+        } else {
+            let name = subject.options.get(index).map_or("", String::as_str);
+            text(name, TEXT_DROP)
+        };
+        row(&subject.label, TEXT_DROP, part, self.scale)
     }
 
     fn section_view(&self, section: &SettingsSection, context: &ViewContext<Self>) -> View {
@@ -155,10 +167,7 @@ impl SettingsWindow {
                 .iter()
                 .map(|item| self.item_view(item, context)),
         );
-        StackPanel::new()
-            .spacing(PADDING / 2.0)
-            .children(rows)
-            .into()
+        StackPanel::new().children(rows).into()
     }
 
     fn item_view(&self, item: &SettingsItem, context: &ViewContext<Self>) -> View {
@@ -177,17 +186,22 @@ impl SettingsWindow {
                     _ => *on,
                 };
                 let sender = context.sender();
-                ToggleSwitch::new()
-                    .header(label)
+                let switch = ToggleSwitch::new()
                     .automation_name(label)
+                    .margin(Thickness::new(
+                        SWITCH_MARGIN.left,
+                        SWITCH_MARGIN.top,
+                        SWITCH_MARGIN.right,
+                        SWITCH_MARGIN.bottom,
+                    ))
                     .is_enabled(item.enabled)
                     .is_on(on)
                     .on_content(on_label.as_str())
                     .off_content(off_label.as_str())
                     .on_toggled(move |on: bool| {
                         post(&sender, changed(SettingValue::Toggle(on)), id)
-                    })
-                    .into()
+                    });
+                row(label, 0.0, switch.into(), self.scale)
             }
             SettingControl::Slider {
                 min,
@@ -260,10 +274,9 @@ impl SettingsWindow {
                 let sender = context.sender();
                 // No minimum/maximum: WinUI would clamp out-of-range entries instead of letting them be refused.
                 let field = NumberBox::new()
-                    .header(label)
                     .automation_name(label)
                     .is_enabled(item.enabled)
-                    .width(CONTROL_WIDTH)
+                    .width(NUMBER_WIDTH * self.scale)
                     .spin_button_placement_mode(NumberBoxSpinButtonPlacementMode::Hidden)
                     .value(Some(value as f64))
                     .on_value_changed(move |raw: Option<f64>| {
@@ -273,32 +286,22 @@ impl SettingsWindow {
                             id,
                         )
                     });
-                beside(field.into(), unit)
+                let field = match &item.hint {
+                    Some(hint) => field.tooltip(hint),
+                    None => field.into(),
+                };
+                row(
+                    label,
+                    TEXT_DROP,
+                    parts(vec![field, text(unit, TEXT_DROP)]),
+                    self.scale,
+                )
             }
         };
         let mut rows = vec![control];
         rows.extend(item.notes.iter().map(|text| note(text)));
-        StackPanel::new()
-            .spacing(PADDING / 4.0)
-            .children(rows)
-            .into()
+        StackPanel::new().children(rows).into()
     }
-}
-
-fn heading(text: &str) -> View {
-    TextBlock::new()
-        .text(text)
-        .font_size(20.0)
-        .automation_heading_level(AutomationHeadingLevel::Level2)
-        .text_wrapping(TextWrapping::Wrap)
-        .into()
-}
-
-fn note(text: &str) -> View {
-    TextBlock::new()
-        .text(text)
-        .text_wrapping(TextWrapping::Wrap)
-        .into()
 }
 
 fn beside(control: View, text: &str) -> View {
@@ -327,6 +330,24 @@ fn post(sender: &LocalSender<Message>, message: Message, item: SettingId) {
     }
 }
 
+fn read_text_scale() -> f64 {
+    let factor = UISettings::new()
+        .and_then(|settings| settings.cast::<IUISettings2>())
+        .and_then(|settings| settings.TextScaleFactor());
+    match factor {
+        Ok(factor) => text_width_scale(factor),
+        Err(e) => {
+            warn!(
+                event = "reactor_settings_window_failed",
+                step = "text_scale",
+                error = %e,
+                "[window::settings::read_text_scale] the widths do not follow the text size"
+            );
+            1.0
+        }
+    }
+}
+
 impl Component for SettingsWindow {
     type Input = SettingsWindowInput;
     type Message = Message;
@@ -345,8 +366,10 @@ impl Component for SettingsWindow {
             page: requested_page(input.page.request, None),
             page_serial: input.page.serial,
             subject_drafts: BTreeMap::new(),
+            subject_choosers: BTreeMap::new(),
             drafts: BTreeMap::new(),
             described: input.window.clone(),
+            scale: read_text_scale(),
             created,
             own: None,
         }
@@ -357,7 +380,12 @@ impl Component for SettingsWindow {
             self.page_serial = input.page.serial;
             self.page = requested_page(input.page.request, Some(self.page));
         }
-        settle_subject_drafts(&mut self.subject_drafts, &input.window);
+        settle_subjects(
+            &mut self.subject_drafts,
+            &mut self.subject_choosers,
+            &self.described,
+            &input.window,
+        );
         settle_drafts(&mut self.drafts, &self.described, &input.window);
         self.described = input.window.clone();
     }
@@ -397,6 +425,7 @@ impl Component for SettingsWindow {
                 }
                 let serial = next_serial();
                 self.subject_drafts.insert(page, (serial, index));
+                self.subject_choosers.entry(page).or_default().waiting = Some(index);
                 send_notice(Notice::Settings(SettingsNotice::SubjectSelected {
                     page,
                     index,
@@ -480,8 +509,8 @@ impl Component for SettingsWindow {
         let content = ScrollViewer::new().content(
             Border::new()
                 .on_preview_key_down(on_key.clone())
-                .padding(PADDING)
-                .content(StackPanel::new().spacing(PADDING * 2.0).children(rows)),
+                .padding(Thickness::xy(OUTER_SIDE, OUTER_TOP))
+                .content(StackPanel::new().spacing(SECTION_GAP).children(rows)),
         );
         let tag_sender = context.sender();
         let mut navigation = NavigationView::new()
@@ -543,6 +572,54 @@ fn subject_shown(subject: &SettingsSubject, draft: Option<(EditSerial, usize)>) 
         index
     } else {
         0
+    }
+}
+
+/// 選択欄 1 つの、作り直した回数と、利用者が選んで送った値。
+// A WinUI ComboBox returns to the item it had when its list opened if the list is dismissed, and
+// reports that as a selection. Replacing it on an outside change keeps the old value from being saved.
+#[derive(Debug, Default, PartialEq)]
+struct Chooser<T> {
+    rebuilds: u64,
+    waiting: Option<T>,
+}
+
+impl<T: PartialEq> Chooser<T> {
+    /// 新しい記述で、作り直すかを決める。`old` と `new` は出す値と `acked`、`pending` は応えの来ていない下書きが残るか。
+    fn described(&mut self, pending: bool, old: (T, EditSerial), new: (T, EditSerial)) {
+        if pending {
+            return;
+        }
+        if self.waiting.as_ref() == Some(&new.0) {
+            self.waiting = None;
+        } else if new.1 <= old.1 && new.0 != old.0 {
+            // An advanced `acked` may arrive before the value it answers, so it is no outside change.
+            self.rebuilds += 1;
+            self.waiting = None;
+        }
+    }
+}
+
+fn settle_subjects(
+    drafts: &mut BTreeMap<SettingsPageId, (EditSerial, usize)>,
+    choosers: &mut BTreeMap<SettingsPageId, Chooser<usize>>,
+    old: &SettingsWindowDescription,
+    new: &SettingsWindowDescription,
+) {
+    let before = drafts.clone();
+    settle_subject_drafts(drafts, new);
+    for page in &new.pages {
+        let old = old.pages.iter().find(|old| old.id == page.id);
+        let (Some(old), Some(new)) = (old.and_then(|old| old.subject.as_ref()), &page.subject)
+        else {
+            continue;
+        };
+        let draft = drafts.get(&page.id).copied();
+        choosers.entry(page.id).or_default().described(
+            draft.is_some(),
+            (subject_shown(old, before.get(&page.id).copied()), old.acked),
+            (subject_shown(new, draft), new.acked),
+        );
     }
 }
 
