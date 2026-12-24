@@ -628,6 +628,13 @@ mod tests {
         "viewbox_draw_underline_tests.rs",
         "viewbox_draw_vertical_band_readback_tests.rs",
         "viewbox_draw_vertical_band_scroll_tests.rs",
+        "viewbox_draw_pictures.rs",
+        "viewbox_draw_glyph_reuse.rs",
+        "viewbox_draw_pictures_tests.rs",
+        "viewbox_draw_glyph_reuse_tests.rs",
+        "viewbox_draw_reuse_pixels_tests.rs",
+        "viewbox_draw_picture_life_tests.rs",
+        "actor_picture_count_tests.rs",
     ];
 
     /// [`PURE_SOURCES`] のソースに `windows` 系 crate と `wintf::com` への依存

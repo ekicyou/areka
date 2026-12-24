@@ -56,6 +56,8 @@ mod fade;
 mod glyphs;
 #[path = "viewbox_draw_nodes.rs"]
 pub(crate) mod nodes;
+#[path = "viewbox_draw_pictures.rs"]
+mod pictures;
 #[path = "viewbox_draw_pose.rs"]
 mod pose;
 #[path = "viewbox_draw_record.rs"]
@@ -405,11 +407,17 @@ mod nodes_tests;
 mod nodes_scroll_fade_tests;
 
 #[cfg(test)]
+#[path = "viewbox_draw_picture_life_tests.rs"]
+mod picture_life_tests;
+#[cfg(test)]
 #[path = "viewbox_draw_pose_place_tests.rs"]
 mod pose_place_tests;
 #[cfg(test)]
 #[path = "viewbox_draw_record_tests.rs"]
 mod record_tests;
+#[cfg(test)]
+#[path = "viewbox_draw_reuse_pixels_tests.rs"]
+mod reuse_pixels_tests;
 #[cfg(test)]
 #[path = "viewbox_draw_rig_tests.rs"]
 mod rig_tests;

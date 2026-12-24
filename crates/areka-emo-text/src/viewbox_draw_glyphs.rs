@@ -932,6 +932,9 @@ thread_local! {
     static FAIL_RUN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+#[path = "viewbox_draw_glyph_reuse.rs"]
+mod reuse;
+
 #[cfg(test)]
 #[path = "viewbox_draw_glyphs_tests.rs"]
 mod tests;

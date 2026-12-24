@@ -863,6 +863,10 @@ mod frame_gate_tests;
 #[path = "actor_present_alloc_tests.rs"]
 mod present_alloc_tests;
 
+#[cfg(test)]
+#[path = "actor_picture_count_tests.rs"]
+mod picture_count_tests;
+
 /// バルーン背景色の受け口。
 #[path = "actor_decoration.rs"]
 mod decoration;
