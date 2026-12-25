@@ -15,8 +15,11 @@
 
 - `tools/` に在る実機の試験の部品は、マウスの入力と画面の写しの `tools/mouse-input.ps1` だけである。帯の部品は 0。
 - 帯の実物は、作業木の `target\` の下にだけ在る（git に残らず、消えうる）。
-  - `reactor-compact-text` の作業木の `target\t14\desk-banner.ps1`。画面ごとに 1 本出す。引数は親の pid と秒数の上限で、ほかのファイルを読まない。走りを包む `with-banner.ps1` も在る。
+  - `reactor-compact-text` の作業木の `target\t14\desk-banner.ps1`。画面ごとに 1 本出す。引数は親の pid と秒数の上限で、ほかのファイルを読まない。走りを包む `with-banner.ps1` も在る。 写しを、この brief の隣の `desk-banner.sample.ps1` に残した。
   - `kiro-discovery-test-optimization-ec8247` の作業木の `target\popup-menu-proto\banner.ps1`。主の画面にだけ出す。
+- `desk-banner.ps1` を実際の画面に出して確かめたこと（2026-12-25・200% と 150% の 2 枚）。
+  - 帯の窓は、2 枚の画面の上端に 1 本ずつ在り、クリックを通す属性が付いていた。200% の画面では、写しで字が切れずに読めた。150% の画面の見え方は、写しで見ていない。
+  - 帯を出したまま `SendInput` で送ったクリックとドラッグは、2 つのセッションの走りで、どれも狙った窓に届いた。帯の真下は押していない。
 - 帯を出す決まり（走り 1 本ごとに出して消す・全画面は覆わない）は、開発者の Claude の記憶にだけ在る。`doc/impl-watch.md`・`doc/testing.md`・`kiro-impl` には書かれていない。
 
 ## Desired Outcome
