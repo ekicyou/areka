@@ -29,6 +29,7 @@
 mod anchor;
 mod balloon_drag;
 mod drag_follow;
+mod full_screen;
 mod keyword_base;
 // 面の `move` のずれを窓の位置へ当てる口。
 mod move_shift;
@@ -129,6 +130,8 @@ pub use self::osuwari_target::{
     SeatLinks, SeatScope, SeatTarget, TargetPick, TargetReason, Unsittable, needs_exe, pick_target,
     unsittable,
 };
+// 全画面のアプリの判定。
+pub use self::full_screen::{FullScreenUnreadable, full_screen_over};
 // お座りの相手の読み直し。席の相の前に 1 回呼ぶ。
 pub use self::osuwari_watch::{Retargeted, refresh_osuwari_targets};
 // 作業領域へ寄せる鎖の World の口と記録の語。呼び手は `areka_runtime::…` の
