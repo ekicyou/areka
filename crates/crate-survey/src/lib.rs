@@ -5,6 +5,7 @@ pub mod error;
 pub mod io;
 pub mod modules;
 mod names;
+pub mod report;
 pub mod resolve;
 pub mod source;
 pub mod workspace;

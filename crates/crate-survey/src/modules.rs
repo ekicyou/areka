@@ -2,6 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use serde::{Deserialize, Serialize};
+
 use crate::error::{SourceFault, SourceReason, SurveyError};
 use crate::io::relative_path;
 use crate::source::files::{SourceFile, Sources};
@@ -68,7 +70,8 @@ pub struct File<'a> {
 }
 
 /// 本番かテストか。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Class {
     Prod,
     Test,

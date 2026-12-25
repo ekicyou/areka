@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::ascii::{os_error, to_ascii};
 use crate::error::SurveyError;
@@ -69,7 +69,8 @@ pub struct InternalDep {
 }
 
 /// 依存の種類。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum DepKind {
     Normal,
     Dev,
@@ -78,7 +79,7 @@ pub enum DepKind {
 }
 
 /// 自分の feature から内部依存へのつながり 1 つ。
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct FeatureLink {
     pub feature: String,
     /// 相手のパッケージの名前。

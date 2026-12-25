@@ -1,5 +1,7 @@
 //! `use` の道をたどり、項目と持ち主を決める。
 
+use serde::{Deserialize, Serialize};
+
 use crate::modules::{ModuleId, ModuleTree};
 use crate::names::{self, Head, LAST, Lost, Names, Place, Trail, Want};
 use crate::source::items::UseItem;
@@ -28,7 +30,8 @@ pub enum Target {
 }
 
 /// 項目の定義の形。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Definition {
     Declared,
     Module,
