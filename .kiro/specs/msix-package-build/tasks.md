@@ -142,7 +142,7 @@
   - _Requirements: 8.2, 9.2, 9.3, 6.7_
 
 - [ ] 4. `package.ps1` に MSIX の段をつなぐ
-- [ ] 4.1 指定と前提の検査と、前の物の削除を足す
+- [x] 4.1 指定と前提の検査と、前の物の削除を足す
   - 引数 4 つと、Identity → 版 → Runtime → 道具の順の検査を足す。外れたら、ビルドも削除も始めずに終了コード 3 で止まる
   - 完成品の名前を 1 か所で決め、`-Msix` の回だけ、同じ種類の前の `.msix`・束・提出用を消す
   - `-Msix` なしで Identity の引数を渡す検査が `-SelfTest` で通り、`-Msix` なしの回は SDK を探さない
@@ -269,3 +269,5 @@
 - `/kiro-complete` への申し送り: 全体テストの段 `gui tests` は、通しではまだ一度も走っていない（2026-12-25 時点・個別の合格は見えないデスクトップの中だけ）。赤なら、この spec の範囲外でも原因を直して PR に含め、並走する raise-on-talk・surface-overflow-draw・audit-app-leftovers・reactor-compact-text に原因とコミットを伝える。先に直しの知らせが届いていれば取り込む。GUI テストの分離は PR#782（`47099d154`）で main に入った。このブランチには同じ直しを `ecc74c611` で先に取り込んである
 - `Read-MsixInfo` は、頼んだ CPU 種別が無い束（と CPU 種別の違う単体の `.msix`）でも throw せず、`Dependencies` を空で返す。LocalInstall・LocalSandbox は先に `Archs` を見て、含まれなければ終了コード 3 で止まる。見ないと「依存なし」として進む
 - `Find-SdkTool` は無ければ `$null`、`Find-FrameworkFiles` は無いフォルダで throw。文の印字と終了コード 3 は呼ぶ側。フォルダを渡されなければ `Get-MissingFrameworks` の `$Files` に `@{}` を渡す
+- `package.ps1` の関数で、引数や局所の変数に `$Archs` と名付けない。PowerShell の名前は大文字と小文字を区別せず、呼んだ先の `$ARCHS` の表を隠す（4.1 で実際に落ちた）
+- `-MsixPublisher` の値は `, ` を含みうるので、引用符で囲んで渡す。囲まないと後ろの組が別の引数に入る。タスク 6 で文書に書く

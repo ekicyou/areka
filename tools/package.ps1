@@ -84,6 +84,21 @@
 .PARAMETER SmokeExitMs
   -Check の有界の自動終了（ミリ秒・正の整数）。省略時は SMOKE_EXIT_MS。正の整数でないか、-Check が無ければ終了コード 3。
 
+.PARAMETER Msix
+  MSIX も作る。Windows SDK の makeappx.exe と makepri.exe が要る。無ければビルドの前に終了コード 3（足りない道具の名前と入れ方を印字する）。
+  版に接尾辞が付いているとき（0.4.1-rc.1 など）も終了コード 3。
+
+.PARAMETER MsixName
+  MSIX の Identity の Name。省略時は環境変数 AREKA_MSIX_NAME。
+  Name・Publisher・PublisherDisplayName を 3 つとも渡さなければ手元用の値で作る。一部だけ・空の値・形の合わない値は終了コード 3。
+  -Msix が要る（無ければ終了コード 3。環境変数だけなら無視する）。
+
+.PARAMETER MsixPublisher
+  MSIX の Identity の Publisher（CN=... の形）。省略時は環境変数 AREKA_MSIX_PUBLISHER。決まりは -MsixName と同じ。
+
+.PARAMETER MsixPublisherDisplayName
+  MSIX の PublisherDisplayName。省略時は環境変数 AREKA_MSIX_PUBLISHER_DISPLAY_NAME。決まりは -MsixName と同じ。
+
 .PARAMETER SelfTest
   判定の関数の自分の検査（tools/package.selftest.ps1・tools/msix.selftest.ps1）を回す。ビルド・cargo・git・起動確認は回さない。
   ほかの引数を添えると終了コード 3（-SelfTest takes no other parameter）。
@@ -115,11 +130,20 @@ param(
     [switch]$KeepExpanded,
     # 数でない値も終了コード 3 で断るため、文字列で受けて自分で読む
     [string]$SmokeExitMs,
+    [switch]$Msix,
+    [string]$MsixName,
+    [string]$MsixPublisher,
+    [string]$MsixPublisherDisplayName,
     [switch]$SelfTest
 )
 
 Set-StrictMode -Version 3.0
 $SmokeExitMsGiven = $PSBoundParameters.ContainsKey('SmokeExitMs')
+# 空の値を渡されたことと、渡されていないことを分けるため、渡された物だけを入れる
+$MsixGiven = @{}
+foreach ($k in 'Name', 'Publisher', 'PublisherDisplayName') {
+    if ($PSBoundParameters.ContainsKey("Msix$k")) { $MsixGiven[$k] = $PSBoundParameters["Msix$k"] }
+}
 $ErrorActionPreference = 'Stop'
 # 外部コマンドの標準エラー出力で例外を投げさせない。終了コードは自前で見る。
 $PSNativeCommandUseErrorActionPreference = $false
@@ -247,6 +271,25 @@ function Get-ArtifactNames([string]$Arch) {
     [pscustomobject]@{ Zip = $zip; Sha = "$zip.sha256"; ZipTmp = "$zip.tmp"; ShaTmp = "$zip.sha256.tmp" }
 }
 
+# MSIX の完成品の名前（フォルダなし。仮の置き場でも同じ名前を使う）。$Kind は Resolve-MsixIdentity の Kind、版は areka の版
+function Get-MsixArtifactNames([string]$Kind, [string]$ArekaVersion) {
+    $stem = ($Kind -ceq 'store' ? 'areka' : 'areka-localdev') + "-$ArekaVersion"
+    $msix = [ordered]@{}
+    foreach ($a in $ARCHS.Keys) { $msix[$a] = "$stem-$a.msix" }
+    [pscustomobject]@{ Msix = $msix; Bundle = "$stem.msixbundle"; Upload = "$stem.msixupload" }
+}
+
+# ビルドの前に消す、前の実行の同じ名前の物の絶対パス。$MsixKind が空なら MSIX の物は入れない
+function Get-PreviousArtifacts([string[]]$BuildArchs, [string]$MsixKind) {
+    foreach ($a in $BuildArchs) { $n = Get-ArtifactNames $a; $n.Zip; $n.Sha; $n.ZipTmp; $n.ShaTmp }
+    if (-not $MsixKind) { return }
+    $n = Get-MsixArtifactNames $MsixKind $script:Version
+    # 束と提出用は CPU 種別 1 つの回でも消す（古い束が新しい .msix の隣に残ると、同じ中身に見える）
+    foreach ($leaf in @($BuildArchs | ForEach-Object { $n.Msix[$_] }) + $n.Bundle + $n.Upload) {
+        [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "../$OUT_DIR/$leaf"))
+    }
+}
+
 # =============================================================================
 # 段の直列
 # =============================================================================
@@ -278,10 +321,10 @@ function Step([string]$Name, [scriptblock]$Command) {
 
 # 引数の確かめ（純関数・preflight の最初に呼ぶ）。戻り: Error（通れば $null）・BuildArchs・SmokeMs。
 # 順: -SmokeExitMs の数 → -Arch の値 → -Check と arm64 → -CheckDir の絶対パス → リポジトリの中なら target\ の下
-#     → -Check の無い -KeepExpanded・-SmokeExitMs・-CheckDir
+#     → -Check の無い -KeepExpanded・-SmokeExitMs・-CheckDir → -Msix の無い Identity の引数（$MsixArgs は渡された引数の名前）
 function Test-PackageArgs {
     param([string]$Arch, [bool]$Check, [string]$CheckDir, [bool]$KeepExpanded, [bool]$SmokeExitMsGiven,
-          [string]$SmokeExitMs, [Parameter(Mandatory)][string]$RepoRoot)
+          [string]$SmokeExitMs, [Parameter(Mandatory)][string]$RepoRoot, [bool]$Msix, [string[]]$MsixArgs)
     $r = [pscustomobject]@{ Error = $null; BuildArchs = @(); SmokeMs = $SMOKE_EXIT_MS }
     if ($SmokeExitMsGiven) {
         $ms = 0
@@ -312,7 +355,25 @@ function Test-PackageArgs {
     }
     $orphans = @(@('-KeepExpanded', $KeepExpanded), @('-SmokeExitMs', $SmokeExitMsGiven), @('-CheckDir', [bool]$CheckDir) |
         Where-Object { -not $Check -and $_[1] } | ForEach-Object { $_[0] })
-    if ($orphans) { $r.Error = "-KeepExpanded, -SmokeExitMs and -CheckDir need -Check (got: $($orphans -join ', '))" }
+    if ($orphans) { $r.Error = "-KeepExpanded, -SmokeExitMs and -CheckDir need -Check (got: $($orphans -join ', '))"; return $r }
+    if ($MsixArgs -and -not $Msix) { $r.Error = "-MsixName, -MsixPublisher and -MsixPublisherDisplayName need -Msix (got: $($MsixArgs -join ', '))" }
+    $r
+}
+
+# MSIX の前提の確かめ。順: Identity → 版 → 要る Runtime → SDK の道具。最初に外れた所の文を Error に入れて返す（通れば $null）
+function Resolve-MsixSetup([hashtable]$Given, [hashtable]$EnvValues, [string]$ArekaVersion) {
+    $r = [pscustomobject]@{ Error = $null; Identity = $null; Version = $null; Runtime = $null; MakeAppx = $null; MakePri = $null }
+    $r.Identity = Resolve-MsixIdentity $Given $EnvValues
+    if ($r.Identity.Error) { $r.Error = $r.Identity.Error; return $r }
+    try {
+        $r.Version = ConvertTo-MsixVersion $ArekaVersion
+        $r.Runtime = Get-RequiredRuntime
+    } catch { $r.Error = "cannot build an MSIX ($($_.Exception.Message))"; return $r }
+    $r.MakeAppx = Find-SdkTool 'makeappx.exe'
+    $r.MakePri = Find-SdkTool 'makepri.exe'
+    foreach ($tool in $r.MakeAppx, $r.MakePri) { if ($tool) { Write-Host (Show-Ascii "SDK tool: $tool" 0) } }
+    $missing = @(if (-not $r.MakeAppx) { 'makeappx.exe' }; if (-not $r.MakePri) { 'makepri.exe' })
+    if ($missing) { $r.Error = "$($missing -join ', ') not found (add the Windows 11 SDK with Visual Studio Installer)" }
     $r
 }
 
@@ -447,7 +508,8 @@ Step 'preflight' {
     # 引数
     $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..')).TrimEnd('\') + '\'
     $parsed = Test-PackageArgs -Arch $Arch -Check $Check -CheckDir $CheckDir -KeepExpanded $KeepExpanded `
-        -SmokeExitMsGiven $SmokeExitMsGiven -SmokeExitMs $SmokeExitMs -RepoRoot $repoRoot
+        -SmokeExitMsGiven $SmokeExitMsGiven -SmokeExitMs $SmokeExitMs -RepoRoot $repoRoot `
+        -Msix $Msix -MsixArgs @($MsixGiven.Keys | Sort-Object | ForEach-Object { "-Msix$_" })
     if ($parsed.Error) { Exit-Script $EXIT_BAD_ARGS $parsed.Error }
     $script:BuildArchs = $parsed.BuildArchs
     $script:SmokeMs = $parsed.SmokeMs
@@ -479,12 +541,22 @@ Step 'preflight' {
     $vs = & $vswhere -latest -products '*' -requires $ARM64_VS_COMPONENT -property installationPath 2>$null
     if ($LASTEXITCODE -or -not $vs) { Exit-Script $EXIT_BAD_ARGS "VS component for arm64 linking not found (add $ARM64_VS_COMPONENT in VS Installer; vswhere: $vswhere)" }
 
-    # 版（正本は Cargo.toml の [workspace.package] version。areka パッケージ経由で読む）。3 で止まる検査の最後
+    # 版（正本は Cargo.toml の [workspace.package] version。areka パッケージ経由で読む）
     try { $script:Version = Get-ArekaVersion }
     catch { Exit-Script $EXIT_BAD_ARGS "cannot read the version ($($_.Exception.Message))" }
 
+    # MSIX の前提。3 で止まる検査の最後
+    if ($Msix) {
+        $script:MsixSetup = Resolve-MsixSetup $MsixGiven @{
+            Name                 = $env:AREKA_MSIX_NAME
+            Publisher            = $env:AREKA_MSIX_PUBLISHER
+            PublisherDisplayName = $env:AREKA_MSIX_PUBLISHER_DISPLAY_NAME
+        } $script:Version
+        if ($script:MsixSetup.Error) { Exit-Script $EXIT_BAD_ARGS $script:MsixSetup.Error }
+    }
+
     # 前回の同名の組をビルドの前に消す（今回が失敗しても前回の物が完成品に見えて残らない）
-    $left = @(Remove-WithRetry @(foreach ($a in $script:BuildArchs) { $n = Get-ArtifactNames $a; $n.Zip; $n.Sha; $n.ZipTmp; $n.ShaTmp }))
+    $left = @(Remove-WithRetry @(Get-PreviousArtifacts $script:BuildArchs ($Msix ? $script:MsixSetup.Identity.Kind : '')))
     if ($left) { throw "could not remove $($left.Count) previous artifact(s), see above" }
 
     Write-Host "commit $script:Commit, uncommitted changes $script:Dirty, version $script:Version, arch $($script:BuildArchs -join ', ')"
