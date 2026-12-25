@@ -1,18 +1,26 @@
 --out crates/pilot/tests/support/bindings.rs
 --dead-code
 --filter
+  BITMAPINFO
+  BITMAPINFOHEADER
+  BI_RGB
   BeginPaint
+  BitBlt
   CHILDID_SELF
   COPYDATASTRUCT
   CP_ACP
   ChangeWindowMessageFilterEx
   ClientToScreen
   CloseHandle
+  CreateCompatibleBitmap
+  CreateCompatibleDC
+  CreateDispatcherQueueController
   CreateSolidBrush
   CreateWindowExW
   D2D1CreateDevice
   D2D1_COLOR_F
   D2D1_ELLIPSE
+  D2D_RECT_F
   D3D11CreateDevice
   D3D11_BOX
   D3D11_CPU_ACCESS_READ
@@ -24,21 +32,28 @@
   D3D11_USAGE_STAGING
   D3D_DRIVER_TYPE_HARDWARE
   DCompositionCreateDevice3
+  DIB_RGB_COLORS
   DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
+  DQTAT_COM_NONE
+  DQTYPE_THREAD_CURRENT
   DWMWA_CLOAKED
   DWMWA_EXTENDED_FRAME_BOUNDS
   DXGI_ALPHA_MODE_PREMULTIPLIED
+  DXGI_ERROR_ACCESS_LOST
   DXGI_ERROR_WAIT_TIMEOUT
   DXGI_FORMAT_B8G8R8A8_UNORM
+  DXGI_FORMAT_R16G16B16A16_FLOAT
   DXGI_MODE_ROTATION_IDENTITY
   DXGI_MODE_ROTATION_UNSPECIFIED
   DXGI_OUTDUPL_FRAME_INFO
   DXGI_SAMPLE_DESC
   DefSubclassProc
   DefWindowProcW
+  DeleteDC
   DeleteObject
   DestroyWindow
   DispatchMessageW
+  DispatcherQueueOptions
   DragAcceptFiles
   DragFinish
   DragQueryFileW
@@ -58,6 +73,7 @@
   EVENT_SYSTEM_MINIMIZEEND
   EVENT_SYSTEM_MINIMIZESTART
   EndPaint
+  EnumDisplayMonitors
   FillRect
   FindWindowW
   FreeLibrary
@@ -69,10 +85,15 @@
   GetClassNameW
   GetClientRect
   GetCursorPos
+  GetDC
+  GetDIBits
+  GetDpiForMonitor
+  GetDpiForWindow
   GetForegroundWindow
   GetLastError
   GetMessageW
   GetModuleHandleW
+  GetMonitorInfoW
   GetProcAddress
   GetTopWindow
   GetWindow
@@ -83,18 +104,23 @@
   GlobalAlloc
   GlobalFree
   HANDLE
+  HDC
   HDROP
   HGLOBAL
   HMODULE
+  HMONITOR
   HWINEVENTHOOK
   HWND
   HWND_BOTTOM
   HWND_NOTOPMOST
   HWND_TOP
   HWND_TOPMOST
+  ICompositionDrawingSurfaceInterop::{BeginDraw, EndDraw}
+  ICompositorDesktopInterop::{CreateDesktopWindowTarget}
+  ICompositorInterop::{CreateGraphicsDevice}
   ID2D1Device
   ID2D1DeviceContext
-  ID2D1RenderTarget::{Clear, CreateSolidColorBrush, FillEllipse, SetDpi}
+  ID2D1RenderTarget::{Clear, CreateSolidColorBrush, FillEllipse, FillRectangle, SetDpi}
   ID3D11Device
   ID3D11DeviceContext
   ID3D11Texture2D
@@ -107,8 +133,8 @@
   IDCompositionVisual::{SetContent}
   IDXGIAdapter::{EnumOutputs}
   IDXGIDevice
-  IDXGIOutput::{GetDesc}
   IDXGIOutput1
+  IDXGIOutput::{GetDesc}
   IDXGIOutputDuplication
   IDXGIResource
   INPUT
@@ -126,10 +152,14 @@
   LRESULT
   LoadCursorW
   LoadLibraryW
+  MDT_EFFECTIVE_DPI
+  MONITORINFO
+  MONITOR_DEFAULTTONEAREST
   MOUSEEVENTF_LEFTDOWN
   MOUSEEVENTF_LEFTUP
   MSG
   MSGFLT_ALLOW
+  MonitorFromRect
   OBJID_WINDOW
   OpenProcess
   PAINTSTRUCT
@@ -142,10 +172,13 @@
   PostQuitMessage
   QueryFullProcessImageNameW
   QueryPerformanceCounter
+  QueryPerformanceFrequency
   RECT
   RegisterClassExW
   ReleaseCapture
+  ReleaseDC
   SMTO_ABORTIFHUNG
+  SRCCOPY
   SWP_FRAMECHANGED
   SWP_NOACTIVATE
   SWP_NOMOVE
@@ -160,6 +193,7 @@
   SW_SHOWNOACTIVATE
   SW_SHOWNORMAL
   SYNCHRONIZE
+  SelectObject
   SendInput
   SendMessageTimeoutW
   SendMessageW
@@ -178,13 +212,16 @@
   TerminateProcess
   UnhookWinEvent
   VK_CONTROL
+  VK_DOWN
   VK_ESCAPE
   VK_F4
   VK_LEFT
   VK_LWIN
   VK_MENU
   VK_OEM_PERIOD
+  VK_RIGHT
   VK_TAB
+  VK_UP
   WAIT_OBJECT_0
   WC_COMPOSITECHECK
   WINEVENT_OUTOFCONTEXT
@@ -194,8 +231,11 @@
   WM_CLOSE
   WM_COPYDATA
   WM_DESTROY
+  WM_DISPLAYCHANGE
+  WM_DPICHANGED
   WM_DROPFILES
   WM_ERASEBKGND
+  WM_KEYDOWN
   WM_LBUTTONDBLCLK
   WM_LBUTTONDOWN
   WM_LBUTTONUP
@@ -218,3 +258,15 @@
   WaitForSingleObject
   WideCharToMultiByte
   WindowFromPoint
+  Windows.Graphics.DirectX.DirectXAlphaMode::{Premultiplied}
+  Windows.Graphics.DirectX.DirectXPixelFormat::{B8G8R8A8UIntNormalized}
+  Windows.System.DispatcherQueueController::{}
+  Windows.UI.Color
+  Windows.UI.Composition.CompositionDrawingSurface::{}
+  Windows.UI.Composition.CompositionGraphicsDevice::{CreateDrawingSurface}
+  Windows.UI.Composition.Compositor::{CreateColorBrushWithColor, CreateContainerVisual, CreateInstance, CreateSpriteVisual, CreateSurfaceBrushWithSurface}
+  Windows.UI.Composition.ContainerVisual::{Children}
+  Windows.UI.Composition.Desktop.DesktopWindowTarget::{put_Root}
+  Windows.UI.Composition.SpriteVisual::{put_Brush}
+  Windows.UI.Composition.Visual::{put_Offset, put_RelativeOffsetAdjustment, put_Size}
+  Windows.UI.Composition.VisualCollection::{InsertAtTop}

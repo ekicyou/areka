@@ -1,7 +1,11 @@
 windows_core::link!("user32.dll" "system" fn BeginPaint(hwnd : HWND, lppaint : LPPAINTSTRUCT) -> HDC);
+windows_core::link!("gdi32.dll" "system" fn BitBlt(hdc : HDC, x : i32, y : i32, cx : i32, cy : i32, hdcsrc : HDC, x1 : i32, y1 : i32, rop : DWORD) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn ChangeWindowMessageFilterEx(hwnd : HWND, message : UINT, action : DWORD, pchangefilterstruct : PCHANGEFILTERSTRUCT) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn ClientToScreen(hwnd : HWND, lppoint : LPPOINT) -> windows_core::BOOL);
 windows_core::link!("kernel32.dll" "system" fn CloseHandle(hobject : HANDLE) -> windows_core::BOOL);
+windows_core::link!("gdi32.dll" "system" fn CreateCompatibleBitmap(hdc : HDC, cx : i32, cy : i32) -> HBITMAP);
+windows_core::link!("gdi32.dll" "system" fn CreateCompatibleDC(hdc : HDC) -> HDC);
+windows_core::link!("coremessaging.dll" "system" fn CreateDispatcherQueueController(options : DispatcherQueueOptions, dispatcherqueuecontroller : *mut *mut core::ffi::c_void) -> windows_core::HRESULT);
 windows_core::link!("gdi32.dll" "system" fn CreateSolidBrush(color : COLORREF) -> HBRUSH);
 windows_core::link!("user32.dll" "system" fn CreateWindowExW(dwexstyle : DWORD, lpclassname : windows_core::PCWSTR, lpwindowname : windows_core::PCWSTR, dwstyle : DWORD, x : i32, y : i32, nwidth : i32, nheight : i32, hwndparent : HWND, hmenu : HMENU, hinstance : HINSTANCE, lpparam : LPVOID) -> HWND);
 windows_core::link!("d2d1.dll" "system" fn D2D1CreateDevice(dxgidevice : *mut core::ffi::c_void, creationproperties : *const D2D1_CREATION_PROPERTIES, d2ddevice : *mut *mut core::ffi::c_void) -> windows_core::HRESULT);
@@ -9,6 +13,7 @@ windows_core::link!("d3d11.dll" "system" fn D3D11CreateDevice(padapter : *mut co
 windows_core::link!("dcomp.dll" "system" fn DCompositionCreateDevice3(renderingdevice : *mut core::ffi::c_void, iid : *const IID, dcompositiondevice : *mut *mut core::ffi::c_void) -> windows_core::HRESULT);
 windows_core::link!("comctl32.dll" "system" fn DefSubclassProc(hwnd : HWND, umsg : UINT, wparam : WPARAM, lparam : LPARAM) -> LRESULT);
 windows_core::link!("user32.dll" "system" fn DefWindowProcW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> LRESULT);
+windows_core::link!("gdi32.dll" "system" fn DeleteDC(hdc : HDC) -> windows_core::BOOL);
 windows_core::link!("gdi32.dll" "system" fn DeleteObject(ho : HGDIOBJ) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn DestroyWindow(hwnd : HWND) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn DispatchMessageW(lpmsg : *const MSG) -> LRESULT);
@@ -19,16 +24,22 @@ windows_core::link!("shell32.dll" "system" fn DragQueryPoint(hdrop : HDROP, ppt 
 windows_core::link!("dwmapi.dll" "system" fn DwmFlush() -> windows_core::HRESULT);
 windows_core::link!("dwmapi.dll" "system" fn DwmGetWindowAttribute(hwnd : HWND, dwattribute : DWORD, pvattribute : PVOID, cbattribute : DWORD) -> windows_core::HRESULT);
 windows_core::link!("user32.dll" "system" fn EndPaint(hwnd : HWND, lppaint : *const PAINTSTRUCT) -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn EnumDisplayMonitors(hdc : HDC, lprcclip : LPCRECT, lpfnenum : MONITORENUMPROC, dwdata : LPARAM) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn FillRect(hdc : HDC, lprc : *const RECT, hbr : HBRUSH) -> i32);
 windows_core::link!("user32.dll" "system" fn FindWindowW(lpclassname : windows_core::PCWSTR, lpwindowname : windows_core::PCWSTR) -> HWND);
 windows_core::link!("kernel32.dll" "system" fn FreeLibrary(hlibmodule : HMODULE) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn GetClassNameW(hwnd : HWND, lpclassname : windows_core::PWSTR, nmaxcount : i32) -> i32);
 windows_core::link!("user32.dll" "system" fn GetClientRect(hwnd : HWND, lprect : LPRECT) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn GetCursorPos(lppoint : LPPOINT) -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn GetDC(hwnd : HWND) -> HDC);
+windows_core::link!("gdi32.dll" "system" fn GetDIBits(hdc : HDC, hbm : HBITMAP, start : UINT, clines : UINT, lpvbits : LPVOID, lpbmi : LPBITMAPINFO, usage : UINT) -> i32);
+windows_core::link!("api-ms-win-shcore-scaling-l1-1-1.dll" "system" fn GetDpiForMonitor(hmonitor : HMONITOR, dpitype : MONITOR_DPI_TYPE, dpix : *mut UINT, dpiy : *mut UINT) -> windows_core::HRESULT);
+windows_core::link!("user32.dll" "system" fn GetDpiForWindow(hwnd : HWND) -> UINT);
 windows_core::link!("user32.dll" "system" fn GetForegroundWindow() -> HWND);
 windows_core::link!("kernel32.dll" "system" fn GetLastError() -> DWORD);
 windows_core::link!("user32.dll" "system" fn GetMessageW(lpmsg : LPMSG, hwnd : HWND, wmsgfiltermin : UINT, wmsgfiltermax : UINT) -> windows_core::BOOL);
 windows_core::link!("kernel32.dll" "system" fn GetModuleHandleW(lpmodulename : windows_core::PCWSTR) -> HMODULE);
+windows_core::link!("user32.dll" "system" fn GetMonitorInfoW(hmonitor : HMONITOR, lpmi : LPMONITORINFO) -> windows_core::BOOL);
 windows_core::link!("kernel32.dll" "system" fn GetProcAddress(hmodule : HMODULE, lpprocname : windows_core::PCSTR) -> FARPROC);
 windows_core::link!("user32.dll" "system" fn GetTopWindow(hwnd : HWND) -> HWND);
 windows_core::link!("user32.dll" "system" fn GetWindow(hwnd : HWND, ucmd : UINT) -> HWND);
@@ -53,14 +64,18 @@ windows_core::link!("user32.dll" "system" fn IsWindowVisible(hwnd : HWND) -> win
 windows_core::link!("user32.dll" "system" fn KillTimer(hwnd : HWND, uidevent : UINT_PTR) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn LoadCursorW(hinstance : HINSTANCE, lpcursorname : windows_core::PCWSTR) -> HCURSOR);
 windows_core::link!("kernel32.dll" "system" fn LoadLibraryW(lplibfilename : windows_core::PCWSTR) -> HMODULE);
+windows_core::link!("user32.dll" "system" fn MonitorFromRect(lprc : LPCRECT, dwflags : DWORD) -> HMONITOR);
 windows_core::link!("kernel32.dll" "system" fn OpenProcess(dwdesiredaccess : DWORD, binherithandle : windows_core::BOOL, dwprocessid : DWORD) -> HANDLE);
 windows_core::link!("user32.dll" "system" fn PeekMessageW(lpmsg : LPMSG, hwnd : HWND, wmsgfiltermin : UINT, wmsgfiltermax : UINT, wremovemsg : UINT) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn PostMessageW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn PostQuitMessage(nexitcode : i32));
 windows_core::link!("kernel32.dll" "system" fn QueryFullProcessImageNameW(hprocess : HANDLE, dwflags : DWORD, lpexename : windows_core::PWSTR, lpdwsize : PDWORD) -> windows_core::BOOL);
 windows_core::link!("kernel32.dll" "system" fn QueryPerformanceCounter(lpperformancecount : *mut LARGE_INTEGER) -> windows_core::BOOL);
+windows_core::link!("kernel32.dll" "system" fn QueryPerformanceFrequency(lpfrequency : *mut LARGE_INTEGER) -> windows_core::BOOL);
 windows_core::link!("user32.dll" "system" fn RegisterClassExW(param0 : *const WNDCLASSEXW) -> ATOM);
 windows_core::link!("user32.dll" "system" fn ReleaseCapture() -> windows_core::BOOL);
+windows_core::link!("user32.dll" "system" fn ReleaseDC(hwnd : HWND, hdc : HDC) -> i32);
+windows_core::link!("gdi32.dll" "system" fn SelectObject(hdc : HDC, h : HGDIOBJ) -> HGDIOBJ);
 windows_core::link!("user32.dll" "system" fn SendInput(cinputs : UINT, pinputs : LPINPUT, cbsize : i32) -> UINT);
 windows_core::link!("user32.dll" "system" fn SendMessageTimeoutW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM, fuflags : UINT, utimeout : UINT, lpdwresult : PDWORD_PTR) -> LRESULT);
 windows_core::link!("user32.dll" "system" fn SendMessageW(hwnd : HWND, msg : UINT, wparam : WPARAM, lparam : LPARAM) -> LRESULT);
@@ -89,6 +104,33 @@ windows_core::link!("kernel32.dll" "system" fn WaitForSingleObject(hhandle : HAN
 windows_core::link!("kernel32.dll" "system" fn WideCharToMultiByte(codepage : UINT, dwflags : DWORD, lpwidecharstr : LPCWCH, cchwidechar : i32, lpmultibytestr : windows_core::PSTR, cbmultibyte : i32, lpdefaultchar : LPCCH, lpuseddefaultchar : LPBOOL) -> i32);
 windows_core::link!("user32.dll" "system" fn WindowFromPoint(point : POINT) -> HWND);
 pub type ATOM = u16;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct BITMAPINFO {
+    pub bmiHeader: BITMAPINFOHEADER,
+    pub bmiColors: [RGBQUAD; 1],
+}
+impl Default for BITMAPINFO {
+    fn default() -> Self {
+        unsafe { core::mem::zeroed() }
+    }
+}
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct BITMAPINFOHEADER {
+    pub biSize: DWORD,
+    pub biWidth: LONG,
+    pub biHeight: LONG,
+    pub biPlanes: WORD,
+    pub biBitCount: WORD,
+    pub biCompression: DWORD,
+    pub biSizeImage: DWORD,
+    pub biXPelsPerMeter: LONG,
+    pub biYPelsPerMeter: LONG,
+    pub biClrUsed: DWORD,
+    pub biClrImportant: DWORD,
+}
+pub const BI_RGB: i32 = 0;
 pub type BYTE = u8;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -111,6 +153,303 @@ impl Default for COPYDATASTRUCT {
     }
 }
 pub const CP_ACP: i32 = 0;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Color {
+    pub a: u8,
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+}
+impl windows_core::imp::TypeKind for Color {
+    type TypeKind = windows_core::imp::CopyType;
+}
+impl windows_core::RuntimeType for Color {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::from_slice(b"struct(Windows.UI.Color;u1;u1;u1;u1)");
+    const NAME: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::from_slice(b"Windows.UI.Color");
+}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CompositionBrush(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    CompositionBrush,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+windows_core::imp::required_hierarchy!(CompositionBrush, CompositionObject);
+impl windows_core::RuntimeType for CompositionBrush {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, ICompositionBrush>();
+}
+unsafe impl windows_core::Interface for CompositionBrush {
+    type Vtable = <ICompositionBrush as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <ICompositionBrush as windows_core::Interface>::IID;
+    const INSPECTABLE: bool = true;
+}
+impl core::ops::Deref for CompositionBrush {
+    type Target = ICompositionBrush;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for CompositionBrush {
+    const NAME: &'static str = "Windows.UI.Composition.CompositionBrush";
+}
+unsafe impl Send for CompositionBrush {}
+unsafe impl Sync for CompositionBrush {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CompositionColorBrush(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    CompositionColorBrush,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+windows_core::imp::required_hierarchy!(CompositionColorBrush, CompositionBrush, CompositionObject);
+impl windows_core::RuntimeType for CompositionColorBrush {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, ICompositionColorBrush>();
+}
+unsafe impl windows_core::Interface for CompositionColorBrush {
+    type Vtable = <ICompositionColorBrush as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <ICompositionColorBrush as windows_core::Interface>::IID;
+    const INSPECTABLE: bool = true;
+}
+impl core::ops::Deref for CompositionColorBrush {
+    type Target = ICompositionColorBrush;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for CompositionColorBrush {
+    const NAME: &'static str = "Windows.UI.Composition.CompositionColorBrush";
+}
+unsafe impl Send for CompositionColorBrush {}
+unsafe impl Sync for CompositionColorBrush {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CompositionDrawingSurface(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    CompositionDrawingSurface,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+windows_core::imp::required_hierarchy!(CompositionDrawingSurface, CompositionObject);
+impl windows_core::RuntimeType for CompositionDrawingSurface {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, ICompositionDrawingSurface>();
+}
+unsafe impl windows_core::Interface for CompositionDrawingSurface {
+    type Vtable = <ICompositionDrawingSurface as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <ICompositionDrawingSurface as windows_core::Interface>::IID;
+    const INSPECTABLE: bool = true;
+}
+impl core::ops::Deref for CompositionDrawingSurface {
+    type Target = ICompositionDrawingSurface;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for CompositionDrawingSurface {
+    const NAME: &'static str = "Windows.UI.Composition.CompositionDrawingSurface";
+}
+unsafe impl Send for CompositionDrawingSurface {}
+unsafe impl Sync for CompositionDrawingSurface {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CompositionGraphicsDevice(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    CompositionGraphicsDevice,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+windows_core::imp::required_hierarchy!(CompositionGraphicsDevice, CompositionObject);
+impl windows_core::RuntimeType for CompositionGraphicsDevice {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, ICompositionGraphicsDevice>();
+}
+unsafe impl windows_core::Interface for CompositionGraphicsDevice {
+    type Vtable = <ICompositionGraphicsDevice as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <ICompositionGraphicsDevice as windows_core::Interface>::IID;
+    const INSPECTABLE: bool = true;
+}
+impl core::ops::Deref for CompositionGraphicsDevice {
+    type Target = ICompositionGraphicsDevice;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for CompositionGraphicsDevice {
+    const NAME: &'static str = "Windows.UI.Composition.CompositionGraphicsDevice";
+}
+unsafe impl Send for CompositionGraphicsDevice {}
+unsafe impl Sync for CompositionGraphicsDevice {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CompositionObject(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    CompositionObject,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+impl windows_core::RuntimeType for CompositionObject {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, ICompositionObject>();
+}
+unsafe impl windows_core::Interface for CompositionObject {
+    type Vtable = <ICompositionObject as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <ICompositionObject as windows_core::Interface>::IID;
+    const INSPECTABLE: bool = true;
+}
+impl core::ops::Deref for CompositionObject {
+    type Target = ICompositionObject;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for CompositionObject {
+    const NAME: &'static str = "Windows.UI.Composition.CompositionObject";
+}
+unsafe impl Send for CompositionObject {}
+unsafe impl Sync for CompositionObject {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CompositionSurfaceBrush(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    CompositionSurfaceBrush,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+windows_core::imp::required_hierarchy!(
+    CompositionSurfaceBrush,
+    CompositionBrush,
+    CompositionObject
+);
+impl windows_core::RuntimeType for CompositionSurfaceBrush {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, ICompositionSurfaceBrush>();
+}
+unsafe impl windows_core::Interface for CompositionSurfaceBrush {
+    type Vtable = <ICompositionSurfaceBrush as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <ICompositionSurfaceBrush as windows_core::Interface>::IID;
+    const INSPECTABLE: bool = true;
+}
+impl core::ops::Deref for CompositionSurfaceBrush {
+    type Target = ICompositionSurfaceBrush;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for CompositionSurfaceBrush {
+    const NAME: &'static str = "Windows.UI.Composition.CompositionSurfaceBrush";
+}
+unsafe impl Send for CompositionSurfaceBrush {}
+unsafe impl Sync for CompositionSurfaceBrush {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct CompositionTarget(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    CompositionTarget,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+windows_core::imp::required_hierarchy!(CompositionTarget, CompositionObject);
+impl windows_core::RuntimeType for CompositionTarget {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, ICompositionTarget>();
+}
+unsafe impl windows_core::Interface for CompositionTarget {
+    type Vtable = <ICompositionTarget as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <ICompositionTarget as windows_core::Interface>::IID;
+    const INSPECTABLE: bool = true;
+}
+impl core::ops::Deref for CompositionTarget {
+    type Target = ICompositionTarget;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for CompositionTarget {
+    const NAME: &'static str = "Windows.UI.Composition.CompositionTarget";
+}
+unsafe impl Send for CompositionTarget {}
+unsafe impl Sync for CompositionTarget {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Compositor(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    Compositor,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+impl Compositor {
+    pub(crate) fn new() -> windows_core::Result<Self> {
+        Self::IActivationFactory(|f| f.ActivateInstance::<Self>())
+    }
+    fn IActivationFactory<
+        R,
+        F: FnOnce(&windows_core::imp::IGenericFactory) -> windows_core::Result<R>,
+    >(
+        callback: F,
+    ) -> windows_core::Result<R> {
+        static SHARED: windows_core::imp::FactoryCache<
+            Compositor,
+            windows_core::imp::IGenericFactory,
+        > = windows_core::imp::FactoryCache::new();
+        SHARED.call(callback)
+    }
+}
+impl windows_core::RuntimeType for Compositor {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, ICompositor>();
+}
+unsafe impl windows_core::Interface for Compositor {
+    type Vtable = <ICompositor as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <ICompositor as windows_core::Interface>::IID;
+    const INSPECTABLE: bool = true;
+}
+impl core::ops::Deref for Compositor {
+    type Target = ICompositor;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for Compositor {
+    const NAME: &'static str = "Windows.UI.Composition.Compositor";
+}
+unsafe impl Send for Compositor {}
+unsafe impl Sync for Compositor {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ContainerVisual(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    ContainerVisual,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+windows_core::imp::required_hierarchy!(ContainerVisual, Visual, CompositionObject);
+impl windows_core::RuntimeType for ContainerVisual {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, IContainerVisual>();
+}
+unsafe impl windows_core::Interface for ContainerVisual {
+    type Vtable = <IContainerVisual as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <IContainerVisual as windows_core::Interface>::IID;
+    const INSPECTABLE: bool = true;
+}
+impl core::ops::Deref for ContainerVisual {
+    type Target = IContainerVisual;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for ContainerVisual {
+    const NAME: &'static str = "Windows.UI.Composition.ContainerVisual";
+}
+unsafe impl Send for ContainerVisual {}
+unsafe impl Sync for ContainerVisual {}
 pub type D2D1_ALPHA_MODE = i32;
 pub type D2D1_ANTIALIAS_MODE = i32;
 #[repr(C)]
@@ -863,6 +1202,9 @@ impl Default for DCOMPOSITION_FRAME_STATISTICS {
     }
 }
 pub type DCOMPOSITION_OPACITY_MODE = i32;
+pub const DIB_RGB_COLORS: i32 = 0;
+pub type DISPATCHERQUEUE_THREAD_APARTMENTTYPE = i32;
+pub type DISPATCHERQUEUE_THREAD_TYPE = i32;
 pub type DPI_AWARENESS_CONTEXT = *mut DPI_AWARENESS_CONTEXT__;
 pub const DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: DPI_AWARENESS_CONTEXT = -4 as _;
 #[repr(C)]
@@ -870,6 +1212,8 @@ pub const DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: DPI_AWARENESS_CONTEXT = -4
 pub struct DPI_AWARENESS_CONTEXT__ {
     pub unused: i32,
 }
+pub const DQTAT_COM_NONE: DISPATCHERQUEUE_THREAD_APARTMENTTYPE = 0;
+pub const DQTYPE_THREAD_CURRENT: DISPATCHERQUEUE_THREAD_TYPE = 2;
 pub const DWMWA_CLOAKED: DWMWINDOWATTRIBUTE = 14;
 pub const DWMWA_EXTENDED_FRAME_BOUNDS: DWMWINDOWATTRIBUTE = 9;
 pub type DWMWINDOWATTRIBUTE = i32;
@@ -915,10 +1259,13 @@ impl Default for DWRITE_GLYPH_RUN_DESCRIPTION {
 pub type DWRITE_MEASURING_MODE = i32;
 pub type DXGI_ALPHA_MODE = i32;
 pub const DXGI_ALPHA_MODE_PREMULTIPLIED: DXGI_ALPHA_MODE = 1;
+pub const DXGI_ERROR_ACCESS_LOST: windows_core::HRESULT =
+    windows_core::HRESULT(0x887A0026_u32 as _);
 pub const DXGI_ERROR_WAIT_TIMEOUT: windows_core::HRESULT =
     windows_core::HRESULT(0x887A0027_u32 as _);
 pub type DXGI_FORMAT = i32;
 pub const DXGI_FORMAT_B8G8R8A8_UNORM: DXGI_FORMAT = 87;
+pub const DXGI_FORMAT_R16G16B16A16_FLOAT: DXGI_FORMAT = 10;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DXGI_MAPPED_RECT {
@@ -1047,6 +1394,102 @@ pub struct DXGI_SURFACE_DESC {
     pub SampleDesc: DXGI_SAMPLE_DESC,
 }
 pub type DXGI_USAGE = u32;
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DesktopWindowTarget(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    DesktopWindowTarget,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+windows_core::imp::required_hierarchy!(DesktopWindowTarget, CompositionTarget, CompositionObject);
+impl windows_core::RuntimeType for DesktopWindowTarget {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, IDesktopWindowTarget>();
+}
+unsafe impl windows_core::Interface for DesktopWindowTarget {
+    type Vtable = <IDesktopWindowTarget as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <IDesktopWindowTarget as windows_core::Interface>::IID;
+    const INSPECTABLE: bool = true;
+}
+impl core::ops::Deref for DesktopWindowTarget {
+    type Target = IDesktopWindowTarget;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for DesktopWindowTarget {
+    const NAME: &'static str = "Windows.UI.Composition.Desktop.DesktopWindowTarget";
+}
+unsafe impl Send for DesktopWindowTarget {}
+unsafe impl Sync for DesktopWindowTarget {}
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct DirectXAlphaMode(pub i32);
+impl DirectXAlphaMode {
+    pub const Premultiplied: Self = Self(1);
+}
+impl windows_core::imp::TypeKind for DirectXAlphaMode {
+    type TypeKind = windows_core::imp::CopyType;
+}
+impl windows_core::RuntimeType for DirectXAlphaMode {
+    const SIGNATURE: windows_core::imp::ConstBuffer = windows_core::imp::ConstBuffer::from_slice(
+        b"enum(Windows.Graphics.DirectX.DirectXAlphaMode;i4)",
+    );
+    const NAME: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::from_slice(b"Windows.Graphics.DirectX.DirectXAlphaMode");
+}
+#[repr(transparent)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct DirectXPixelFormat(pub i32);
+impl DirectXPixelFormat {
+    pub const B8G8R8A8UIntNormalized: Self = Self(87);
+}
+impl windows_core::imp::TypeKind for DirectXPixelFormat {
+    type TypeKind = windows_core::imp::CopyType;
+}
+impl windows_core::RuntimeType for DirectXPixelFormat {
+    const SIGNATURE: windows_core::imp::ConstBuffer = windows_core::imp::ConstBuffer::from_slice(
+        b"enum(Windows.Graphics.DirectX.DirectXPixelFormat;i4)",
+    );
+    const NAME: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::from_slice(b"Windows.Graphics.DirectX.DirectXPixelFormat");
+}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DispatcherQueueController(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    DispatcherQueueController,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+impl windows_core::RuntimeType for DispatcherQueueController {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, IDispatcherQueueController>();
+}
+unsafe impl windows_core::Interface for DispatcherQueueController {
+    type Vtable = <IDispatcherQueueController as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <IDispatcherQueueController as windows_core::Interface>::IID;
+    const INSPECTABLE: bool = true;
+}
+impl core::ops::Deref for DispatcherQueueController {
+    type Target = IDispatcherQueueController;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for DispatcherQueueController {
+    const NAME: &'static str = "Windows.System.DispatcherQueueController";
+}
+unsafe impl Send for DispatcherQueueController {}
+unsafe impl Sync for DispatcherQueueController {}
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct DispatcherQueueOptions {
+    pub dwSize: DWORD,
+    pub threadType: DISPATCHERQUEUE_THREAD_TYPE,
+    pub apartmentType: DISPATCHERQUEUE_THREAD_APARTMENTTYPE,
+}
 pub const ERROR_TIMEOUT: i32 = 1460;
 pub const EVENT_OBJECT_CLOAKED: i32 = 32791;
 pub const EVENT_OBJECT_DESTROY: i32 = 32769;
@@ -1080,6 +1523,12 @@ pub struct HARDWAREINPUT {
     pub uMsg: DWORD,
     pub wParamL: WORD,
     pub wParamH: WORD,
+}
+pub type HBITMAP = *mut HBITMAP__;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct HBITMAP__ {
+    pub unused: i32,
 }
 pub type HBRUSH = *mut HBRUSH__;
 #[repr(C)]
@@ -1153,6 +1602,369 @@ pub const HWND_TOPMOST: HWND = -1 as _;
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct HWND__ {
     pub unused: i32,
+}
+windows_core::imp::define_winrt_interface!(
+    ICompositionBrush,
+    ICompositionBrush_Vtbl,
+    0xab0d7608_30c0_40e9_b568_b60a6bd1fb46
+);
+#[repr(C)]
+pub struct ICompositionBrush_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+}
+windows_core::imp::define_winrt_interface!(
+    ICompositionColorBrush,
+    ICompositionColorBrush_Vtbl,
+    0x2b264c5e_bf35_4831_8642_cf70c20fff2f
+);
+#[repr(C)]
+pub struct ICompositionColorBrush_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+}
+windows_core::imp::define_winrt_interface!(
+    ICompositionDrawingSurface,
+    ICompositionDrawingSurface_Vtbl,
+    0xa166c300_fad0_4d11_9e67_e433162ff49e
+);
+#[repr(C)]
+pub struct ICompositionDrawingSurface_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+}
+windows_core::imp::define_interface!(
+    ICompositionDrawingSurfaceInterop,
+    ICompositionDrawingSurfaceInterop_Vtbl,
+    0xfd04e6e3_fe0c_4c3c_ab19_a07601a576ee
+);
+windows_core::imp::interface_hierarchy!(ICompositionDrawingSurfaceInterop, windows_core::IUnknown);
+impl ICompositionDrawingSurfaceInterop {
+    pub(crate) unsafe fn BeginDraw<T>(
+        &self,
+        updaterect: Option<*const RECT>,
+        updateoffset: *mut POINT,
+    ) -> windows_core::Result<T>
+    where
+        T: windows_core::Interface,
+    {
+        let mut result__ = core::ptr::null_mut();
+        unsafe {
+            (windows_core::Interface::vtable(self).BeginDraw)(
+                windows_core::Interface::as_raw(self),
+                updaterect.unwrap_or(core::mem::zeroed()) as _,
+                &T::IID,
+                &mut result__,
+                updateoffset as _,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn EndDraw(&self) -> windows_core::HRESULT {
+        unsafe {
+            (windows_core::Interface::vtable(self).EndDraw)(windows_core::Interface::as_raw(self))
+        }
+    }
+}
+#[repr(C)]
+pub struct ICompositionDrawingSurfaceInterop_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
+    pub BeginDraw: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const RECT,
+        *const IID,
+        *mut *mut core::ffi::c_void,
+        *mut POINT,
+    ) -> windows_core::HRESULT,
+    pub EndDraw: unsafe extern "system" fn(*mut core::ffi::c_void) -> windows_core::HRESULT,
+    Resize: usize,
+    Scroll: usize,
+    ResumeDraw: usize,
+    SuspendDraw: usize,
+}
+windows_core::imp::define_winrt_interface!(
+    ICompositionGraphicsDevice,
+    ICompositionGraphicsDevice_Vtbl,
+    0xfb22c6e1_80a2_4667_9936_dbeaf6eefe95
+);
+impl ICompositionGraphicsDevice {
+    pub(crate) fn CreateDrawingSurface(
+        &self,
+        sizepixels: Size,
+        pixelformat: DirectXPixelFormat,
+        alphamode: DirectXAlphaMode,
+    ) -> windows_core::Result<CompositionDrawingSurface> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateDrawingSurface)(
+                windows_core::Interface::as_raw(self),
+                sizepixels,
+                pixelformat,
+                alphamode,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+}
+#[repr(C)]
+pub struct ICompositionGraphicsDevice_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub CreateDrawingSurface: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        Size,
+        DirectXPixelFormat,
+        DirectXAlphaMode,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_winrt_interface!(
+    ICompositionObject,
+    ICompositionObject_Vtbl,
+    0xbcb4ad45_7609_4550_934f_16002a68fded
+);
+#[repr(C)]
+pub struct ICompositionObject_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+}
+windows_core::imp::define_winrt_interface!(
+    ICompositionSurface,
+    ICompositionSurface_Vtbl,
+    0x1527540d_42c7_47a6_a408_668f79a90dfb
+);
+windows_core::imp::interface_hierarchy!(
+    ICompositionSurface,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+#[repr(C)]
+pub struct ICompositionSurface_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+}
+windows_core::imp::define_winrt_interface!(
+    ICompositionSurfaceBrush,
+    ICompositionSurfaceBrush_Vtbl,
+    0xad016d79_1e4c_4c0d_9c29_83338c87c162
+);
+#[repr(C)]
+pub struct ICompositionSurfaceBrush_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+}
+windows_core::imp::define_winrt_interface!(
+    ICompositionTarget,
+    ICompositionTarget_Vtbl,
+    0xa1bea8ba_d726_4663_8129_6b5e7927ffa6
+);
+impl ICompositionTarget {
+    pub(crate) fn SetRoot<P0>(&self, value: P0) -> windows_core::Result<()>
+    where
+        P0: windows_core::Param<Visual>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetRoot)(
+                windows_core::Interface::as_raw(self),
+                value.param().abi(),
+            )
+            .ok()
+        }
+    }
+}
+#[repr(C)]
+pub struct ICompositionTarget_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    Root: usize,
+    pub SetRoot: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_winrt_interface!(
+    ICompositor,
+    ICompositor_Vtbl,
+    0xb403ca50_7f8c_4e83_985f_cc45060036d8
+);
+impl ICompositor {
+    pub(crate) fn CreateColorBrushWithColor(
+        &self,
+        color: Color,
+    ) -> windows_core::Result<CompositionColorBrush> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateColorBrushWithColor)(
+                windows_core::Interface::as_raw(self),
+                color,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) fn CreateContainerVisual(&self) -> windows_core::Result<ContainerVisual> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateContainerVisual)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) fn CreateSpriteVisual(&self) -> windows_core::Result<SpriteVisual> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateSpriteVisual)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) fn CreateSurfaceBrushWithSurface<P0>(
+        &self,
+        surface: P0,
+    ) -> windows_core::Result<CompositionSurfaceBrush>
+    where
+        P0: windows_core::Param<ICompositionSurface>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateSurfaceBrushWithSurface)(
+                windows_core::Interface::as_raw(self),
+                surface.param().abi(),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+}
+#[repr(C)]
+pub struct ICompositor_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    CreateColorKeyFrameAnimation: usize,
+    CreateColorBrush: usize,
+    pub CreateColorBrushWithColor: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        Color,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub CreateContainerVisual: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    CreateCubicBezierEasingFunction: usize,
+    CreateEffectFactory: usize,
+    CreateEffectFactoryWithProperties: usize,
+    CreateExpressionAnimation: usize,
+    CreateExpressionAnimationWithExpression: usize,
+    CreateInsetClip: usize,
+    CreateInsetClipWithInsets: usize,
+    CreateLinearEasingFunction: usize,
+    CreatePropertySet: usize,
+    CreateQuaternionKeyFrameAnimation: usize,
+    CreateScalarKeyFrameAnimation: usize,
+    CreateScopedBatch: usize,
+    pub CreateSpriteVisual: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    CreateSurfaceBrush: usize,
+    pub CreateSurfaceBrushWithSurface: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_interface!(
+    ICompositorDesktopInterop,
+    ICompositorDesktopInterop_Vtbl,
+    0x29e691fa_4567_4dca_b319_d0f207eb6807
+);
+windows_core::imp::interface_hierarchy!(ICompositorDesktopInterop, windows_core::IUnknown);
+impl ICompositorDesktopInterop {
+    pub(crate) unsafe fn CreateDesktopWindowTarget(
+        &self,
+        hwndtarget: HWND,
+        istopmost: bool,
+    ) -> windows_core::Result<IDesktopWindowTarget> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateDesktopWindowTarget)(
+                windows_core::Interface::as_raw(self),
+                hwndtarget,
+                istopmost.into(),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+}
+#[repr(C)]
+pub struct ICompositorDesktopInterop_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
+    pub CreateDesktopWindowTarget: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        HWND,
+        windows_core::BOOL,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    EnsureOnThread: usize,
+}
+windows_core::imp::define_interface!(
+    ICompositorInterop,
+    ICompositorInterop_Vtbl,
+    0x25297d5c_3ad4_4c9c_b5cf_e36a38512330
+);
+windows_core::imp::interface_hierarchy!(ICompositorInterop, windows_core::IUnknown);
+impl ICompositorInterop {
+    pub(crate) unsafe fn CreateGraphicsDevice<P0>(
+        &self,
+        renderingdevice: P0,
+    ) -> windows_core::Result<ICompositionGraphicsDevice>
+    where
+        P0: windows_core::Param<windows_core::IUnknown>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateGraphicsDevice)(
+                windows_core::Interface::as_raw(self),
+                renderingdevice.param().abi(),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+}
+#[repr(C)]
+pub struct ICompositorInterop_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
+    CreateCompositionSurfaceForHandle: usize,
+    CreateCompositionSurfaceForSwapChain: usize,
+    pub CreateGraphicsDevice: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_winrt_interface!(
+    IContainerVisual,
+    IContainerVisual_Vtbl,
+    0x02f6bc74_ed20_4773_afe6_d49b4a93db32
+);
+impl IContainerVisual {
+    pub(crate) fn Children(&self) -> windows_core::Result<VisualCollection> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).Children)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+}
+#[repr(C)]
+pub struct IContainerVisual_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub Children: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
 }
 windows_core::imp::define_interface!(
     ID2D1Bitmap,
@@ -2394,6 +3206,18 @@ impl ID2D1RenderTarget {
             .and_then(|| windows_core::imp::from_abi(result__))
         }
     }
+    pub(crate) unsafe fn FillRectangle<P1>(&self, rect: *const D2D1_RECT_F, brush: P1)
+    where
+        P1: windows_core::Param<ID2D1Brush>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).FillRectangle)(
+                windows_core::Interface::as_raw(self),
+                rect,
+                brush.param().abi(),
+            );
+        }
+    }
     pub(crate) unsafe fn FillEllipse<P1>(&self, ellipse: *const D2D1_ELLIPSE, brush: P1)
     where
         P1: windows_core::Param<ID2D1Brush>,
@@ -2445,7 +3269,11 @@ pub struct ID2D1RenderTarget_Vtbl {
     CreateMesh: usize,
     DrawLine: usize,
     DrawRectangle: usize,
-    FillRectangle: usize,
+    pub FillRectangle: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const D2D1_RECT_F,
+        *mut core::ffi::c_void,
+    ),
     DrawRoundedRectangle: usize,
     FillRoundedRectangle: usize,
     DrawEllipse: usize,
@@ -7694,6 +8522,24 @@ pub struct IDXGISurface_Vtbl {
     Map: usize,
     Unmap: usize,
 }
+windows_core::imp::define_winrt_interface!(
+    IDesktopWindowTarget,
+    IDesktopWindowTarget_Vtbl,
+    0x6329d6ca_3366_490e_9db3_25312929ac51
+);
+#[repr(C)]
+pub struct IDesktopWindowTarget_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+}
+windows_core::imp::define_winrt_interface!(
+    IDispatcherQueueController,
+    IDispatcherQueueController_Vtbl,
+    0x22f34e66_50db_4e36_a98d_61c01b384d20
+);
+#[repr(C)]
+pub struct IDispatcherQueueController_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+}
 pub type IID = windows_core::GUID;
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -7726,6 +8572,160 @@ pub type INT_PTR = isize;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct IPrintDocumentPackageTarget(pub u8);
+windows_core::imp::define_winrt_interface!(
+    ISpriteVisual,
+    ISpriteVisual_Vtbl,
+    0x08e05581_1ad1_4f97_9757_402d76e4233b
+);
+impl ISpriteVisual {
+    pub(crate) fn SetBrush<P0>(&self, value: P0) -> windows_core::Result<()>
+    where
+        P0: windows_core::Param<CompositionBrush>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetBrush)(
+                windows_core::Interface::as_raw(self),
+                value.param().abi(),
+            )
+            .ok()
+        }
+    }
+}
+#[repr(C)]
+pub struct ISpriteVisual_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    Brush: usize,
+    pub SetBrush: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_winrt_interface!(
+    IVisual,
+    IVisual_Vtbl,
+    0x117e202d_a859_4c89_873b_c2aa566788e3
+);
+impl IVisual {
+    pub(crate) fn SetOffset(&self, value: windows_numerics::Vector3) -> windows_core::Result<()> {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetOffset)(
+                windows_core::Interface::as_raw(self),
+                value,
+            )
+            .ok()
+        }
+    }
+    pub(crate) fn SetSize(&self, value: windows_numerics::Vector2) -> windows_core::Result<()> {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetSize)(
+                windows_core::Interface::as_raw(self),
+                value,
+            )
+            .ok()
+        }
+    }
+}
+#[repr(C)]
+pub struct IVisual_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    AnchorPoint: usize,
+    SetAnchorPoint: usize,
+    BackfaceVisibility: usize,
+    SetBackfaceVisibility: usize,
+    BorderMode: usize,
+    SetBorderMode: usize,
+    CenterPoint: usize,
+    SetCenterPoint: usize,
+    Clip: usize,
+    SetClip: usize,
+    CompositeMode: usize,
+    SetCompositeMode: usize,
+    IsVisible: usize,
+    SetIsVisible: usize,
+    Offset: usize,
+    pub SetOffset: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        windows_numerics::Vector3,
+    ) -> windows_core::HRESULT,
+    Opacity: usize,
+    SetOpacity: usize,
+    Orientation: usize,
+    SetOrientation: usize,
+    Parent: usize,
+    RotationAngle: usize,
+    SetRotationAngle: usize,
+    RotationAngleInDegrees: usize,
+    SetRotationAngleInDegrees: usize,
+    RotationAxis: usize,
+    SetRotationAxis: usize,
+    Scale: usize,
+    SetScale: usize,
+    Size: usize,
+    pub SetSize: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        windows_numerics::Vector2,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_winrt_interface!(
+    IVisual2,
+    IVisual2_Vtbl,
+    0x3052b611_56c3_4c3e_8bf3_f6e1ad473f06
+);
+impl IVisual2 {
+    pub(crate) fn SetRelativeOffsetAdjustment(
+        &self,
+        value: windows_numerics::Vector3,
+    ) -> windows_core::Result<()> {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetRelativeOffsetAdjustment)(
+                windows_core::Interface::as_raw(self),
+                value,
+            )
+            .ok()
+        }
+    }
+}
+#[repr(C)]
+pub struct IVisual2_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    ParentForTransform: usize,
+    SetParentForTransform: usize,
+    RelativeOffsetAdjustment: usize,
+    pub SetRelativeOffsetAdjustment: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        windows_numerics::Vector3,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_winrt_interface!(
+    IVisualCollection,
+    IVisualCollection_Vtbl,
+    0x8b745505_fd3e_4a98_84a8_e949468c6bcb
+);
+impl IVisualCollection {
+    pub(crate) fn InsertAtTop<P0>(&self, newchild: P0) -> windows_core::Result<()>
+    where
+        P0: windows_core::Param<Visual>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).InsertAtTop)(
+                windows_core::Interface::as_raw(self),
+                newchild.param().abi(),
+            )
+            .ok()
+        }
+    }
+}
+#[repr(C)]
+pub struct IVisualCollection_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    Count: usize,
+    InsertAbove: usize,
+    InsertAtBottom: usize,
+    pub InsertAtTop: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+}
 windows_core::imp::define_interface!(
     IWICBitmapSource,
     IWICBitmapSource_Vtbl,
@@ -7832,17 +8832,39 @@ pub type LONGLONG = i64;
 #[cfg_attr(target_arch = "x86", allow(dead_code))]
 pub type LONG_PTR = isize;
 pub type LPARAM = isize;
+pub type LPBITMAPINFO = *mut BITMAPINFO;
 pub type LPBOOL = *mut i32;
 pub type LPCCH = *const i8;
+pub type LPCRECT = *const RECT;
 pub type LPCWCH = *const u16;
 pub type LPDWORD = *mut u32;
 pub type LPINPUT = *mut INPUT;
+pub type LPMONITORINFO = *mut MONITORINFO;
 pub type LPMSG = *mut MSG;
 pub type LPPAINTSTRUCT = *mut PAINTSTRUCT;
 pub type LPPOINT = *mut POINT;
 pub type LPRECT = *mut RECT;
 pub type LPVOID = *mut core::ffi::c_void;
 pub type LRESULT = isize;
+pub const MDT_EFFECTIVE_DPI: MONITOR_DPI_TYPE = 0;
+pub type MONITORENUMPROC = Option<
+    unsafe extern "system" fn(
+        param0: HMONITOR,
+        param1: HDC,
+        param2: LPRECT,
+        param3: LPARAM,
+    ) -> windows_core::BOOL,
+>;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct MONITORINFO {
+    pub cbSize: DWORD,
+    pub rcMonitor: RECT,
+    pub rcWork: RECT,
+    pub dwFlags: DWORD,
+}
+pub const MONITOR_DEFAULTTONEAREST: i32 = 2;
+pub type MONITOR_DPI_TYPE = i32;
 pub const MOUSEEVENTF_LEFTDOWN: i32 = 2;
 pub const MOUSEEVENTF_LEFTUP: i32 = 4;
 #[repr(C)]
@@ -7908,8 +8930,17 @@ pub struct RECT {
     pub right: LONG,
     pub bottom: LONG,
 }
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct RGBQUAD {
+    pub rgbBlue: BYTE,
+    pub rgbGreen: BYTE,
+    pub rgbRed: BYTE,
+    pub rgbReserved: BYTE,
+}
 pub type SIZE_T = usize;
 pub const SMTO_ABORTIFHUNG: i32 = 2;
+pub const SRCCOPY: DWORD = 13369376;
 pub type SUBCLASSPROC = Option<
     unsafe extern "system" fn(
         hwnd: HWND,
@@ -7934,6 +8965,50 @@ pub const SW_SHOW: i32 = 5;
 pub const SW_SHOWNOACTIVATE: i32 = 4;
 pub const SW_SHOWNORMAL: i32 = 1;
 pub const SYNCHRONIZE: i32 = 1048576;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Size {
+    pub width: f32,
+    pub height: f32,
+}
+impl windows_core::imp::TypeKind for Size {
+    type TypeKind = windows_core::imp::CopyType;
+}
+impl windows_core::RuntimeType for Size {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::from_slice(b"struct(Windows.Foundation.Size;f4;f4)");
+    const NAME: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::from_slice(b"Windows.Foundation.Size");
+}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SpriteVisual(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    SpriteVisual,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+windows_core::imp::required_hierarchy!(SpriteVisual, ContainerVisual, Visual, CompositionObject);
+impl windows_core::RuntimeType for SpriteVisual {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, ISpriteVisual>();
+}
+unsafe impl windows_core::Interface for SpriteVisual {
+    type Vtable = <ISpriteVisual as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <ISpriteVisual as windows_core::Interface>::IID;
+    const INSPECTABLE: bool = true;
+}
+impl core::ops::Deref for SpriteVisual {
+    type Target = ISpriteVisual;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for SpriteVisual {
+    const NAME: &'static str = "Windows.UI.Composition.SpriteVisual";
+}
+unsafe impl Send for SpriteVisual {}
+unsafe impl Sync for SpriteVisual {}
 pub type TIMERPROC =
     Option<unsafe extern "system" fn(param0: HWND, param1: UINT, param2: UINT_PTR, param3: DWORD)>;
 pub type UINT = u32;
@@ -7944,13 +9019,70 @@ pub type UINT8 = u8;
 pub type UINT_PTR = usize;
 pub type ULONG_PTR = usize;
 pub const VK_CONTROL: i32 = 17;
+pub const VK_DOWN: i32 = 40;
 pub const VK_ESCAPE: i32 = 27;
 pub const VK_F4: i32 = 115;
 pub const VK_LEFT: i32 = 37;
 pub const VK_LWIN: i32 = 91;
 pub const VK_MENU: i32 = 18;
 pub const VK_OEM_PERIOD: i32 = 190;
+pub const VK_RIGHT: i32 = 39;
 pub const VK_TAB: i32 = 9;
+pub const VK_UP: i32 = 38;
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Visual(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(Visual, windows_core::IUnknown, windows_core::IInspectable);
+windows_core::imp::required_hierarchy!(Visual, CompositionObject);
+impl windows_core::RuntimeType for Visual {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, IVisual>();
+}
+unsafe impl windows_core::Interface for Visual {
+    type Vtable = <IVisual as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <IVisual as windows_core::Interface>::IID;
+    const INSPECTABLE: bool = true;
+}
+impl core::ops::Deref for Visual {
+    type Target = IVisual;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for Visual {
+    const NAME: &'static str = "Windows.UI.Composition.Visual";
+}
+unsafe impl Send for Visual {}
+unsafe impl Sync for Visual {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct VisualCollection(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    VisualCollection,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+windows_core::imp::required_hierarchy!(VisualCollection, CompositionObject);
+impl windows_core::RuntimeType for VisualCollection {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, IVisualCollection>();
+}
+unsafe impl windows_core::Interface for VisualCollection {
+    type Vtable = <IVisualCollection as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <IVisualCollection as windows_core::Interface>::IID;
+    const INSPECTABLE: bool = true;
+}
+impl core::ops::Deref for VisualCollection {
+    type Target = IVisualCollection;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for VisualCollection {
+    const NAME: &'static str = "Windows.UI.Composition.VisualCollection";
+}
+unsafe impl Send for VisualCollection {}
+unsafe impl Sync for VisualCollection {}
 pub const WAIT_OBJECT_0: windows_core::NTSTATUS = windows_core::NTSTATUS(0x0_u32 as _);
 pub type WCHAR = u16;
 pub const WC_COMPOSITECHECK: i32 = 512;
@@ -7972,8 +9104,11 @@ pub const WM_CAPTURECHANGED: i32 = 533;
 pub const WM_CLOSE: i32 = 16;
 pub const WM_COPYDATA: i32 = 74;
 pub const WM_DESTROY: i32 = 2;
+pub const WM_DISPLAYCHANGE: i32 = 126;
+pub const WM_DPICHANGED: i32 = 736;
 pub const WM_DROPFILES: i32 = 563;
 pub const WM_ERASEBKGND: i32 = 20;
+pub const WM_KEYDOWN: i32 = 256;
 pub const WM_LBUTTONDBLCLK: i32 = 515;
 pub const WM_LBUTTONDOWN: i32 = 513;
 pub const WM_LBUTTONUP: i32 = 514;

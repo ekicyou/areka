@@ -6,7 +6,7 @@
 
 - [ ] 1. 検体で Windows の動きを測り、進めてよいかを決める
 
-- [ ] 1.1 枠なしの窓・合成の絵・根のずらしだけの検体を作る
+- [x] 1.1 枠なしの窓・合成の絵・根のずらしだけの検体を作る
   - 本番の窓と描画の部品を使わず、透明な余白つきの窓を 1 枚出す。キーで、4 辺の余白・窓の位置・倍率の知らせを採るか採らないか・中央に置く設定を切り替えられるようにする
   - 検体が使う名前を、検体用の束縛の一覧に足して作り直す
   - 余白の透明な所でクリックとファイルのドロップを後ろの窓へ通す切り替えを入れ、絵の上で受けた分を記録に出す（今ある検体 `pilot-clickthrough-alpha-toggle`・`pilot-dropfiles-on-wuc-window` が見本）
@@ -253,3 +253,9 @@
   - _Boundary: doc_
   - _Dispatch: mechanical — 書く中身を設計が示す_
   - _Requirements: 3.6, 11.1, 11.2, 11.3, 11.4_
+
+## Implementation Notes
+
+- full suite: left to /kiro-complete
+- 1.1: この機械の画面は 200%（主・2880×1800）と 150%（左・x は負）の 2 枚。HDR なので、画面の写し（Desktop Duplication）の形式が途中で 8 bit と 16 bit 浮動小数の間を切り替わる。1 フレームのずれを読む道具は両方を読めること。
+- 1.1（範囲外）: `crates/tool-bindings/src/pilot.dev.txt` の `SW_SHOWNORMAL` は、どの検体も使っていない。

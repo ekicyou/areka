@@ -33,6 +33,10 @@ name = "pilot-other-window-watch"
 test = true
 
 [[example]]
+name = "pilot-window-overflow"
+test = true
+
+[[example]]
 name = "shiori-host-32"
 test = true
 
