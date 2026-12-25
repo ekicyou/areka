@@ -102,7 +102,7 @@ graph TB
 crates/areka-reactor/src/reactor_thread/window/
 ├── bounds.rs         # 作業域に収める処理・小さくできる限りを答える処理・窓に渡す大きさの組み立て
 └── bounds_tests.rs   # 上の試験
-.kiro/specs/reactor-compact-text/
+.kiro/specs/completed/reactor-compact-text/
 └── real-machine-check.md   # 実機の確かめの記録
 ```
 
