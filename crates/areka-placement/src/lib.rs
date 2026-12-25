@@ -72,6 +72,8 @@ pub mod measure;
 /// お座りのオプションの読み。
 pub mod osuwari_args;
 pub mod persist;
+/// 席の「話すときに手前に出る」の設定と、その値の読み書き。
+pub mod raise_on_talk;
 /// シェルの差し替えで、新しいシェルの見た目の値を走っている窓の部品へ入れ直す。
 pub mod reseed;
 /// 表示倍率の変わりで、スコープのバルーンの標準の位置を解き直す。
@@ -286,6 +288,8 @@ pub struct PreparedPlacement {
     pub balloon_dontmove: BTreeSet<u32>,
     /// 採寸に使った席の表示倍率の設定と元の大きさ（窓を作る閉包が席と窓へ据える）。
     pub scaling: display_scaling::DisplayScalingSeed,
+    /// 覚えた「話すときに手前に出る」の値（窓を作る閉包が席へ据える）。
+    pub raise_on_talk: bool,
     /// スコープごとのバルーンを置いた側（記憶を重ねる前の `placements` から答える）。
     pub balloon_settled: std::collections::BTreeMap<usize, balloon_settled::BalloonSettled>,
 }
@@ -314,6 +318,8 @@ struct PreparedStages {
     balloon_dontmove: BTreeSet<u32>,
     /// 採寸に使った席の表示倍率の設定（[`PreparedPlacement::scaling`]）。
     display_scaling: display_scaling::DisplayScaling,
+    /// 覚えた「話すときに手前に出る」の値（[`PreparedPlacement::raise_on_talk`]）。
+    raise_on_talk: bool,
 }
 
 impl PreparedStages {
@@ -362,6 +368,7 @@ impl PreparedStages {
                 scaling: self.display_scaling,
                 natives: self.sizes.natives,
             },
+            raise_on_talk: self.raise_on_talk,
         }
     }
 }
@@ -471,8 +478,11 @@ fn prepare_stages_for_shell(
         shell: src.shell_author_dpi(),
         balloon: source::load_balloon_author_dpi(balloon_root),
     };
+    let remembered = persist::load_restored_state(ghost_root);
     // 表示倍率と連動の強制は採寸の前に読む（採寸・作者のずれ・標準の位置が同じ値を使う）。
-    let display_scaling = display_scaling::load_display_scaling(ghost_root, &src);
+    let display_scaling = display_scaling::display_scaling_from_entries(&remembered, &src);
+    let ghost = src.ghost_kv.get("name").map_or("", String::as_str);
+    let raise_on_talk = raise_on_talk::raise_on_talk_from_entries(&remembered, ghost);
     // 窓寸の k 倍は採寸の源で吸収され、`spawn.rs` は k 倍済み `SizePx` を consume するのみ。
     let (_, measure_dpi) = build_measure_scaling(primary_dpi, author_dpi);
     // スコープの番号は窓の上限（`MAX_WINDOW_SCOPE`）の内なので u32 に収まる。
@@ -523,6 +533,7 @@ fn prepare_stages_for_shell(
         default_surfaces,
         balloon_dontmove,
         display_scaling,
+        raise_on_talk,
     })
 }
 

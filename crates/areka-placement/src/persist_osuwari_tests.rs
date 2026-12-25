@@ -585,6 +585,7 @@ mod boot {
                         scaling: DisplayScaling::default(),
                         natives: BTreeMap::new(),
                     },
+                    raise_on_talk: true,
                 },
             )
         })

@@ -257,6 +257,7 @@ fn prepare_with_shell(
     let default_basis = prepared.default_basis;
     let balloon_settled = prepared.balloon_settled;
     let scaling = prepared.scaling;
+    let raise_on_talk = prepared.raise_on_talk;
     // 復元は**起動時の作業領域源を 1 度だけ**読む。以後の同期段はこの判定へ効かせない——拡大率を
     // またぐ保存位置の追従は行わない。
     let (placements, restored_scopes, restored_clamped) =
@@ -289,6 +290,7 @@ fn prepare_with_shell(
                 balloon_dontmove: &balloon_dontmove,
                 restored_scopes: &restored_scopes,
                 scaling,
+                raise_on_talk,
                 balloon_settled: &balloon_settled,
             },
         );

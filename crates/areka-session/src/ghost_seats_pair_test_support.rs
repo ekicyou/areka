@@ -42,6 +42,7 @@ pub fn add_seat_for_test(world: &mut World, fixture: SeatFixture) -> GhostSeatId
     world.entity_mut(entity).insert((
         GhostSeatOrigin::TestEntry,
         areka_placement::display_scaling::DisplayScaling::default(),
+        areka_placement::raise_on_talk::RaiseOnTalkSetting::new(true),
     ));
     if let Some(ctx) = world.get_resource::<BootContext>() {
         let current = GhostSeatCurrent(ctx.startup.clone());

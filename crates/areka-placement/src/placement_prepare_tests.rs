@@ -606,6 +606,7 @@ fn stages_with_shell(shell_kv_text: &str) -> PreparedStages {
         default_surfaces: DefaultSurfaces::builtin(),
         balloon_dontmove: Default::default(),
         display_scaling: Default::default(),
+        raise_on_talk: true,
     }
 }
 

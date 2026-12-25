@@ -375,6 +375,7 @@ fn boot_window_restored_from_memory_notes_the_side_of_the_standard_position() {
                 balloon_dontmove: &BTreeSet::new(),
                 restored_scopes: &Default::default(),
                 scaling: prepared.scaling,
+                raise_on_talk: prepared.raise_on_talk,
                 balloon_settled: &prepared.balloon_settled,
             },
         );
