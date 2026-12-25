@@ -25,6 +25,8 @@
 //! `warn!(iconic_thumbnail_world_busy)` に残す。
 //! 最初の押下（`WM_KEYDOWN`・`WM_SYSKEYDOWN`）は、受け手へ渡せなかったことをキーを載せずに
 //! `warn!(key_down_world_busy)` に残し、押しっぱなしの続き（`crate::ecs::window::key_run`）を切る。
+//! 画面の構成と作業領域の変化（`WM_DISPLAYCHANGE`・`SPI_SETWORKAREA` の `WM_SETTINGCHANGE`）は
+//! 控えて、次の刻みでモニタ表を読み直させる。
 //!
 //! 続きは非活性化の `WM_ACTIVATE` でも切る。World を借りる前に行うので、再入のときも漏れない。
 
@@ -33,8 +35,8 @@ use std::pin::Pin;
 use std::rc::Weak;
 
 use crate::bindings::{
-    WA_INACTIVE, WM_ACTIVATE, WM_CLOSE, WM_DWMSENDICONICTHUMBNAIL, WM_ENDSESSION, WM_KEYDOWN,
-    WM_SYSKEYDOWN,
+    SPI_SETWORKAREA, WA_INACTIVE, WM_ACTIVATE, WM_CLOSE, WM_DISPLAYCHANGE,
+    WM_DWMSENDICONICTHUMBNAIL, WM_ENDSESSION, WM_KEYDOWN, WM_SETTINGCHANGE, WM_SYSKEYDOWN,
 };
 use bevy_ecs::prelude::Entity;
 use tracing::warn;
@@ -42,7 +44,7 @@ use tracing::warn;
 use crate::ecs::drag::handle_message_while_world_busy;
 use crate::ecs::window::break_key_run;
 use crate::ecs::world::EcsWorld;
-use crate::ecs::{WindowMessage, dispatch_window_message};
+use crate::ecs::{WindowMessage, dispatch_window_message, note_display_change_while_world_busy};
 
 /// wndproc クロージャが生成時に capture する共有状態。
 ///
@@ -98,6 +100,11 @@ pub(crate) fn make_wndproc()
                     entity = ?entity,
                     "[WM_DWMSENDICONICTHUMBNAIL] World が借用中で縮小図の受け手を呼べない → 既定の絵のまま"
                 );
+            }
+            if msg.msg == WM_DISPLAYCHANGE as u32
+                || (msg.msg == WM_SETTINGCHANGE as u32 && msg.wparam == SPI_SETWORKAREA as usize)
+            {
+                note_display_change_while_world_busy();
             }
             let first_press = (msg.lparam >> 30) & 1 == 0;
             if matches!(msg.msg as i32, WM_KEYDOWN | WM_SYSKEYDOWN) && first_press {
@@ -255,6 +262,40 @@ mod tests {
             (None, 0),
             "他のメッセージで警告した"
         );
+    }
+
+    /// World の借用中に届いた画面の構成と作業領域の変化は、次の刻みでモニタ表を読み直させる。
+    /// 他の設定の変化では読み直さない。
+    #[test]
+    fn closure_keeps_display_change_while_world_borrowed() {
+        use crate::ecs::Monitor;
+        crate::runtime::ensure_process_dpi_awareness();
+        for (message, wparam, reread) in [
+            (WM_DISPLAYCHANGE, 0, true),
+            (WM_SETTINGCHANGE, SPI_SETWORKAREA as usize, true),
+            (WM_SETTINGCHANGE, 0, false),
+        ] {
+            let world = Rc::new(RefCell::new(EcsWorld::new()));
+            let state = Box::pin(make_state(&world));
+            let mut held = world.borrow_mut();
+            let w = held.world_mut();
+            let (monitor, mut table) = w
+                .query::<(Entity, &mut Monitor)>()
+                .iter_mut(w)
+                .next()
+                .expect("モニタが 1 台は在る");
+            let actual = table.work_area;
+            table.work_area.bottom -= 7;
+
+            let m = WindowMessage {
+                wparam,
+                ..msg(message)
+            };
+            assert_eq!(make_wndproc()(state.as_ref(), m), None);
+            held.try_tick_world();
+            let now = held.world().get::<Monitor>(monitor).unwrap().work_area;
+            assert_eq!(now == actual, reread, "{message} {wparam}");
+        }
     }
 
     /// World の借用中に届いた `WM_DWMSENDICONICTHUMBNAIL` は `warn!(iconic_thumbnail_world_busy)` を 1 件残す。

@@ -1,7 +1,6 @@
 //! 席の表示倍率の設定（表示倍率・バルーンも連携する・連動の強制）と、その値の読み。
 
 use std::collections::BTreeMap;
-use std::path::Path;
 
 use areka_emo_present::DisplayZoom;
 use areka_emo_present::presenter::NativeExtent;
@@ -10,7 +9,6 @@ use bevy_ecs::prelude::*;
 use tracing::{error, info, warn};
 
 use crate::descript_window_keys::{BalloonSyncScale, read_balloon_syncscale};
-use crate::persist::load_restored_state;
 use crate::seat::{GhostSeatId, GhostSeatIndex, seat_ghost_name, seat_scope};
 use crate::source::DescriptSource;
 
@@ -99,11 +97,6 @@ pub fn parse_balloon_sync(text: &str) -> Option<bool> {
         "false" => Some(false),
         _ => None,
     }
-}
-
-/// 記憶と descript から席の表示倍率の設定を読む（起動の前・採寸の前）。
-pub(crate) fn load_display_scaling(ghost_root: &Path, src: &DescriptSource) -> DisplayScaling {
-    display_scaling_from_entries(&load_restored_state(ghost_root), src)
 }
 
 /// 読んだ記憶の並びと descript から組む。読めない値は警告を残して既定にし、使う値を記録する。

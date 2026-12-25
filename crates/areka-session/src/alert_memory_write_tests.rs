@@ -118,6 +118,7 @@ fn remembered_text_covers_every_key() {
         (PersistKey::BootCount, "ゴーストのプロパティ"),
         (PersistKey::VanishCount, "ゴーストのプロパティ"),
         (PersistKey::LogKeepDays, "記録を残す日数"),
+        (PersistKey::RaiseOnTalk, "話すときに手前に出る"),
     ];
     for (key, word) in cases {
         let f = failure(vec![key], PersistFailureCause::NoRoot);

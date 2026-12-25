@@ -258,6 +258,8 @@ pub enum SurfaceRef<'a> {
 pub struct TextLayerRuntime {
     /// 純粋状態機械（actor 別・cue 列→行/グリフ状態）。
     state: TextLayerState,
+    /// 台本の頭と追記の始まりを当てた回数（`talk_openings`）。
+    openings: append::TalkOpenings,
     /// 場所 → 装着先（予約スロット）。結線側が [`register_actor`](Self::register_actor) で登録
     /// （スコープで引く口は普通のバルーンの場所 [`PlaceKey::balloon`] を引く）。
     routing: HashMap<PlaceKey, TextSlotBinding>,
@@ -408,6 +410,7 @@ impl TextLayerRuntime {
     pub fn new(config: TextLayerConfig) -> TextLayerRuntime {
         TextLayerRuntime {
             state: TextLayerState::default(),
+            openings: Default::default(),
             routing: HashMap::new(),
             layout_input: HashMap::new(),
             resolve_inputs: HashMap::new(),
@@ -503,6 +506,7 @@ impl TextLayerRuntime {
                 // 箱を隠す印は次の台詞の頭まで。
                 self.hidden_boxes.clear();
                 self.append = None;
+                self.openings.heads += 1;
                 self.forget_all_manual(StopReason::Cleared);
             }
             // 他コマンドは全域クリアを要さない。`Cursor` の warn-once は純粋層 `state.apply_cue` が担い、
@@ -521,6 +525,7 @@ impl TextLayerRuntime {
         }
         let glyphs = self.glyphs_at(&place);
         let box_missing = if is_append_carrier(&cue.command) {
+            self.openings.appends += 1;
             self.begin_append(cue.fire_time);
             false
         } else {
@@ -776,7 +781,7 @@ fn is_settled_ordinal(state: &crate::state::ActorTextState, ordinal: usize) -> b
         .any(|span| span.ordinal == ordinal && state.is_settled_choice(span))
 }
 
-pub use append::AddedAppendText;
+pub use append::{AddedAppendText, TalkOpenings};
 pub use boxes::ShownBox;
 #[cfg(test)]
 pub(crate) use present::choice_ranges;

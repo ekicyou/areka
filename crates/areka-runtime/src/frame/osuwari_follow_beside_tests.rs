@@ -20,6 +20,9 @@ use super::*;
 use crate::window_state_cue::WindowStateDirective;
 use crate::zorder_cue::ZOrderDirective;
 
+#[path = "raise_on_talk_beside_tests.rs"]
+mod raise_on_talk_beside;
+
 const BROWSER: WindowId = WindowId(501);
 const E: isize = EDITOR.0;
 const W: isize = BROWSER.0;
@@ -162,8 +165,16 @@ impl Stage {
 
     /// 本番の相を 1 フレーム回し、確定段の帯と相手の隣の系を当てる。書いた窓を返す。
     fn round(&mut self) -> Vec<isize> {
+        self.frame();
+        self.finalize()
+    }
+
+    fn frame(&mut self) {
         self.now_ms += 16;
         self.rig.frame(self.now_ms);
+    }
+
+    fn finalize(&mut self) -> Vec<isize> {
         let world = &mut self.rig.harness.world;
         let ((), used) = with_script(std::mem::take(&mut self.screen), || {
             apply_window_band(world);

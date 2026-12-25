@@ -54,6 +54,7 @@ use sample_ghost_kit::SampleRoot;
 use tracing::dispatcher::DefaultGuard;
 use tracing::subscriber::Interest;
 use tracing::{Dispatch, Metadata, span};
+use wintf::ecs::window::WindowBandQueue;
 use wintf::ecs::{FrameTime, SizeI, WindowPos};
 use wintf::executor::JoinHandle;
 
@@ -443,6 +444,8 @@ impl TalkRig {
         let world = &mut self.world;
         world.resource_mut::<FrameTime>().0 = self.now;
         frame_system(world);
+        // 確定段の帯の系が巡ごとに列を空にする代わり（足場は確定段を回さない）。
+        world.insert_resource(WindowBandQueue::default());
         world.clear_trackers();
         self.frames += 1;
     }

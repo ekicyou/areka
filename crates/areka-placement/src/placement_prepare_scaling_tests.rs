@@ -273,3 +273,23 @@ fn the_standard_offset_base_carries_the_remembered_zoom() {
         }
     });
 }
+
+/// 覚えた「話すときに手前に出る」が準備の結果に載る。
+#[test]
+fn prepare_carries_the_remembered_raise_on_talk() {
+    with_com_initialized(|| {
+        for (i, (remembered, expected)) in [(Some("false"), false), (None, true)]
+            .into_iter()
+            .enumerate()
+        {
+            let temp = unique_temp_dir(&format!("prepare-raise-on-talk-{i}"));
+            let memory = remembered
+                .map(|v| (PersistKey::RaiseOnTalk, v.to_string()))
+                .into_iter()
+                .collect();
+            let (root, balloon) = ghost(temp.path(), memory);
+            let prepared = prepare(&root, &balloon, 96);
+            assert_eq!(prepared.raise_on_talk, expected, "{remembered:?}");
+        }
+    });
+}

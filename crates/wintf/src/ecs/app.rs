@@ -1,5 +1,6 @@
 //! アプリケーション全体の状態を管理するリソース
 
+use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,6 +31,25 @@ pub enum MonitorNote {
     First,
     Same,
     Moved,
+}
+
+thread_local! {
+    static MISSED_DISPLAY_CHANGE: Cell<bool> = const { Cell::new(false) };
+}
+
+/// World の借用中に届いた画面の構成・作業領域の変化を控える（次の刻みの頭で [`App`] へ移る）。
+pub(crate) fn note_display_change_while_world_busy() {
+    MISSED_DISPLAY_CHANGE.set(true);
+}
+
+/// 控えてあった画面の変化を [`App`] の印へ移す。
+pub(crate) fn transfer_missed_display_change(world: &mut World) {
+    if MISSED_DISPLAY_CHANGE.take()
+        && let Some(mut app) = world.get_resource_mut::<App>()
+    {
+        app.mark_display_change();
+        app.mark_output_tone_stale();
+    }
 }
 
 fn mark_output_tone(flag: &AtomicBool) {

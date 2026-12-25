@@ -28,7 +28,8 @@
 //! 18. 連鎖の解き直し（`drain_resnap`・拡大率の遷移ごとに 1 度だけ）と、続く席の望む前後の順の公開（`osuwari_follow`）
 //! 19. 文字の拡大率（`scale_text`・文字層の binding を presenter の現適用 k へ合わせる）
 //! 20. 文字（`scale_text`・フレームの時刻が在るとき `present_frame`）
-//! 21. 状態の報告（`status_report`・見えているバルーンの組を変わったときだけ kanade へ）
+//! 21. 話し始め（`raise_on_talk`・台本の最初の字が見えたフレームで席の窓を 1 回だけ手前へ出す）と、続く状態の報告
+//!     （`status_report`・見えているバルーンの組を変わったときだけ kanade へ）
 //! 22. 拡大率の知らせ（`scale_notice`）
 //!
 //! `plan_attachments`（`GhostWindows::scopes()` を正とする純関数）は装着の計画で、`attach` にある。
@@ -54,6 +55,7 @@ mod move_hold;
 mod move_shift;
 mod osuwari_follow;
 mod phase_cost;
+mod raise_on_talk;
 mod rescale;
 #[cfg(feature = "test-support")]
 pub mod scale_notice;
@@ -339,6 +341,9 @@ fn run_seat_phases(
     laps.lap();
     run_text_phase(wiring, seat, world, None);
     laps.lap();
+    // 提示の後に置く。このフレームで現れた字が見え、積んだ帯の指令は同じ巡の確定段が当てる。
+    // 状態の報告の前に置く。報告の台帳がまだ前のフレームの終わりの姿を持っている。
+    raise_on_talk::run_raise_on_talk_phase(wiring, seat, world);
     // 提示の直後に置く。窓の可視（可視性の相が発行済み）と箱の写し（直前の提示で作り直し済み）が
     // どちらもこのフレームの最終の姿になってから組を作るので、届けが画面から 1 フレーム遅れない。
     // 可視性の相の中で届けると、箱の同期と提示より前なので写しが 1 フレーム古い。

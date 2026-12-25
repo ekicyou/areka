@@ -568,6 +568,7 @@ mod tests {
         "actor_inline_marker_tests.rs",
         "actor_lookahead_shapes_tests.rs",
         "actor_lookahead_tests.rs",
+        "actor_openings_tests.rs",
         "actor_region_collapse_present_tests.rs",
         "actor_region_collapse_tests.rs",
         "actor_region_warn_tests.rs",

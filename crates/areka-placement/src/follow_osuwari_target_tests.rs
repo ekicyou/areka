@@ -46,6 +46,7 @@ fn app(id: WindowId) -> WindowFacts {
         owned: false,
         visible: true,
         minimized: false,
+        captioned: false,
         cloaked: false,
         frame: Some(RectI {
             left: 400,

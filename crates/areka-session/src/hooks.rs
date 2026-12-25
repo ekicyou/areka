@@ -33,6 +33,7 @@ const HOOKS: SessionHooks = SessionHooks {
     skin_phase_ended,
     scope_windows_changed,
     events_withheld: crate::ghost_swap::withholds_events,
+    menu_open: areka_input::hold::is_held,
 };
 
 /// 口を World へ据える（`ghost_session::register_systems` の先頭から・何度呼んでも同じ）。

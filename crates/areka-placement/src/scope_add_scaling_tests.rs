@@ -111,6 +111,7 @@ fn boot(dpi: u32, zoom: DisplayZoom) -> Vec<ScopePlacement> {
         default_surfaces: DefaultSurfaces::builtin(),
         balloon_dontmove: BTreeSet::new(),
         display_scaling,
+        raise_on_talk: true,
     }
     .resolve(WORK)
     .placements

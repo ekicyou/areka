@@ -196,28 +196,35 @@ pub(super) fn WM_DISPLAYCHANGE(
         }));
     }
 
-    if let Ok(mut world_borrow) = world.try_borrow_mut() {
-        if let Some(mut app) = world_borrow
-            .world_mut()
-            .get_resource_mut::<crate::ecs::App>()
-        {
-            app.mark_display_change();
-            app.mark_output_tone_stale();
-        }
-    }
+    mark_display_change(world);
     None
 }
 
-/// WM_SETTINGCHANGE: 出口の明るさを読み直す印を立てる
+/// モニタ表と出口の明るさを読み直す印を立てる。World の借用中なら控えて次の刻みに立てる。
+fn mark_display_change(world: &Rc<RefCell<EcsWorld>>) {
+    let Ok(mut w) = world.try_borrow_mut() else {
+        crate::ecs::note_display_change_while_world_busy();
+        return;
+    };
+    if let Some(mut app) = w.world_mut().get_resource_mut::<crate::ecs::App>() {
+        app.mark_display_change();
+        app.mark_output_tone_stale();
+    }
+}
+
+/// WM_SETTINGCHANGE: 出口の明るさを読み直す印を立てる。作業領域の変化（タスクバーの自動で隠す・
+/// 移動・大きさ）では `WM_DISPLAYCHANGE` が届かないので、モニタ表を読み直す印も立てる
 #[inline]
 pub(super) fn WM_SETTINGCHANGE(
     world: &Rc<RefCell<EcsWorld>>,
     _entity: Entity,
     _hwnd: HWND,
-    _wparam: WPARAM,
+    wparam: WPARAM,
     _lparam: LPARAM,
 ) -> HandlerResult {
-    if let Ok(w) = world.try_borrow()
+    if wparam == SPI_SETWORKAREA as WPARAM {
+        mark_display_change(world);
+    } else if let Ok(w) = world.try_borrow()
         && let Some(app) = w.world().get_resource::<crate::ecs::App>()
     {
         app.mark_output_tone_stale();
