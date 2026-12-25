@@ -11,6 +11,7 @@
 - [ ] 1. 実機で測り、雛形を固める
 - [ ] 1.1 マニフェストの雛形と PRI の設定を置き、手で包めることを確かめる
   - 先に、Windows SDK の `makeappx`・`makepri`・`signtool` と、WACK の `appcert` が在ることを確かめる。無ければ開発者に導入を頼む
+  - Windows Sandbox（`WindowsSandbox.exe`）が在ることも確かめる。無ければ、1.4 までに有効にして再起動するよう開発者に頼み、待たずに先へ進む
   - 設計の ManifestTemplate のとおりに雛形を、IconAssets のとおりに `makepri` の設定を `dist/msix/` に置く
   - 今の `package.ps1` が作った中身を `target\` の下へ写し、手で値と絵を入れて `makepri` と `makeappx` で x64 と arm64 の `.msix` と束を作る。x64 からは arm64 の補助 exe を外す
   - W13（雛形を断らないか）・W11 の PRI が作れるか・W10 の `makeappx` の分（日本語のファイル名が通るか）を測る
@@ -126,7 +127,7 @@
 - [ ] 3.8 Windows SDK の道具と、依存のフレームワークを選ぶ
   - 道具は、版の新しい順に今の機械の CPU 種別のフォルダを見る。パッケージの読み取りは束と `.msix` の両方を受ける
   - 依存は、ファイルの名前でなくマニフェストの名前・CPU 種別・版で選び、足りない物の名前と要る版を返す
-  - 偽のフォルダと偽のパッケージで、版の不足・CPU 種別の違い・一番新しい物・道具が無いときの検査が通る
+  - 偽のフォルダと偽のパッケージで、版の不足・CPU 種別の違い・一番新しい物・道具が無いとき・版でない名前のフォルダ（`x64`・`x86`）が混ざったときの検査が通る
   - _Boundary: SdkTools, FrameworkFiles_
   - _Dispatch: standard — 束の中の `.msix` を開いて読む_
   - _Requirements: 1.7, 7.4, 7.6, 8.3, 6.7_

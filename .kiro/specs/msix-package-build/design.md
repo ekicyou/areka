@@ -549,6 +549,7 @@ function Find-SdkTool([string]$Exe, [string]$KitsRoot = "$([Environment]::GetFol
 ```
 
 - `<KitsRoot>\bin\<版>\<今の機械の CPU 種別>\` を版の新しい順に見て、最初に在った物を返す。
+- `bin\` の直下には、版のフォルダと並んで `x64`・`x86` のような版でない名前のフォルダも在る。版として読めない名前は、並べ替える前に外す。
 - 見つからないときの文は、足りない名前と「Visual Studio Installer で Windows 11 SDK を足す」を示す。この配置は文書で確かめた【確】。
 - 版の違いで包みの中身が変わる恐れは残るが、判定 M・F・B が毎回見る。使った道具の絶対パスを印字する。
 
