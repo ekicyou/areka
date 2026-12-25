@@ -5,6 +5,9 @@
 //! 装着の子 2 つを消して、新しい装着へ引き継ぐ値（[`DetachedState`]）を返す。呼び手は置き換えの
 //! 手順と、ゴーストを動かしたまま 1 つの窓を外す結線。
 
+use wintf::ecs::window::WindowInsets;
+
+use crate::mount::write_insets;
 use crate::scale::DisplayZoom;
 
 use super::{
@@ -50,7 +53,7 @@ pub struct DetachedState {
 }
 
 impl EmoPresenter {
-    /// target の登録を消し、装着の子 2 つ（面と文字層スロット）を窓から消して、引き継ぐ値を返す。
+    /// target の登録を消し、装着の子 2 つ（面と文字層スロット）を窓から消し、窓の余白を 0 に戻して、引き継ぐ値を返す。
     ///
     /// 未登録なら `error!` を残して `Err(TargetNotAttached)` を返し、表は変えない。一度も表示して
     /// いない target（装着の子が無い）も外せる。
@@ -67,6 +70,7 @@ impl EmoPresenter {
         if let Some(mount) = old.mount {
             mount.despawn(world);
         }
+        write_insets(world, old.window, WindowInsets::default());
         tracing::debug!(?target, had_mount, "detach_target: 登録と装着の子を消した");
         Ok(DetachedState {
             window: old.window,
@@ -108,6 +112,11 @@ impl EmoPresenter {
         show: Option<(u32, BindSet)>,
         reply: Option<ReplySender<PresentOutcome>>,
     ) {
+        let noted = self
+            .targets
+            .get_mut(&target_id)
+            .map(|t| std::mem::take(&mut t.overflow.noted))
+            .unwrap_or_default();
         let carried = match self.detach_target(world, target_id) {
             Ok(carried) => carried,
             Err(e) => {
@@ -131,6 +140,7 @@ impl EmoPresenter {
         target.tag = carried.tag;
         target.opacity = carried.opacity;
         target.window_scale = carried.window_scale;
+        target.overflow.noted = noted;
         tracing::info!(
             ?target_id,
             author_dpi,

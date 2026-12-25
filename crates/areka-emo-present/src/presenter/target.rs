@@ -11,6 +11,7 @@ use bevy_ecs::component::Component;
 use super::budget::FrameBudget;
 use super::hit_picture::{HitNotes, HitPicture};
 use super::looks::TargetLooks;
+use super::overflow::TargetOverflow;
 use super::scale_change::AppliedScale;
 use crate::draw_nodes::DrawNodes;
 use crate::gpu_atlas::GpuAtlas;
@@ -240,6 +241,8 @@ pub(super) struct PresentTarget {
     pub(super) hit_notes: HitNotes,
     /// 後から当てる値。装着で空から始まり、差し替えでは引き継がない。
     pub(super) looks: TargetLooks,
+    /// 外形の外に見せる余白。装着で 0 から始まり、差し替えでは記録した値だけを引き継ぐ。
+    pub(super) overflow: TargetOverflow,
 }
 
 impl PresentTarget {

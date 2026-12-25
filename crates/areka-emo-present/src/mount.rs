@@ -47,6 +47,7 @@
 
 use std::cell::Cell;
 
+use bevy_ecs::component::Mutable;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
@@ -54,7 +55,8 @@ use bevy_ecs::prelude::*;
 use areka_emo_compose::ScaleRatio;
 use wintf::ecs::color::ComposeMode;
 use wintf::ecs::{
-    Arrangement, HitTest, LayoutScale, MixMode, Offset, OwnSurface, Size, Visual, VisualGroup,
+    Arrangement, HitTest, InsetsPx, LayoutScale, MixMode, Offset, OwnSurface, Size, SurfaceInsets,
+    Visual, VisualGroup,
 };
 
 use crate::draw_nodes::place;
@@ -83,6 +85,25 @@ pub(crate) fn logical_arrangement(native: (u32, u32), k: ScaleRatio, tag: TagSca
             width: native.0 as f32,
             height: native.1 as f32,
         },
+    }
+}
+
+/// 余白の部品を書く。同じ値は書かず、0 でない値を初めて書くときに付ける。
+///
+/// 付けた後は外さずに 0 を書く（wintf は外された部品を見ない）。
+pub(crate) fn write_insets<C>(world: &mut World, entity: Entity, next: C)
+where
+    C: Component<Mutability = Mutable> + Default + PartialEq,
+{
+    if let Some(mut now) = world.get_mut::<C>(entity) {
+        now.set_if_neq(next);
+    } else if next != C::default() {
+        match world.get_entity_mut(entity) {
+            Ok(mut owner) => {
+                owner.insert(next);
+            }
+            Err(e) => tracing::error!(?entity, error = %e, "write_insets: 余白を書く先が無い"),
+        }
     }
 }
 
@@ -258,6 +279,11 @@ impl VisualMount {
                 ),
             }
         }
+    }
+
+    /// 描画面を外形より広げる幅（画面の向きの物理ピクセル）を surface entity へ書く。
+    pub(crate) fn set_insets(&self, world: &mut World, insets: InsetsPx) {
+        write_insets(world, self.surface_entity, SurfaceInsets(insets));
     }
 
     /// 非表示／再表示の切替。

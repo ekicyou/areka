@@ -1,9 +1,15 @@
-//! 外形の外に見せる余白（`OverflowMargin`）と、上限に収めて物理の幅にする計算。
+//! 外形の外に見せる余白（`OverflowMargin`）を受ける口と、上限に収めて物理の幅にする計算。
 
 use areka_emo_compose::{MAX_AREA, MAX_EXTENT};
+use bevy_ecs::name::Name;
 use wintf::ecs::InsetsPx;
+use wintf::ecs::window::WindowInsets;
 
-use super::{ScaleRatio, TagScale};
+use super::{EmoPresenter, Entity, PresentError, ScaleRatio, TagScale, TargetId, World};
+use crate::mount::{VisualMount, write_insets};
+
+/// 減らした記録を残す、渡された値の種類の数（対象ごと）。
+const NOTED_MAX: usize = 16;
 
 /// 外形の外に見せる幅（原寸のピクセル・絵の向きの左上右下）。
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
@@ -25,11 +31,100 @@ impl OverflowMargin {
     }
 }
 
+/// 表示の対象 1 つの余白。装着で 0 から始まり、差し替えでは記録した値だけを引き継ぐ。
+#[derive(Default)]
+pub(super) struct TargetOverflow {
+    /// 渡された値。上限はいつもここから当て直す。
+    requested: OverflowMargin,
+    /// 最後に窓と描画面へ書いた、収めた後の値。
+    used: OverflowMargin,
+    /// 記録した値。止める知らせを出した値も足すので、[`NOTED_MAX`] を越えたら以後は記録しない。
+    pub(super) noted: Vec<OverflowMargin>,
+}
+
+impl TargetOverflow {
+    /// 渡された値を外形 `native` と倍率 `scales` に収め、窓と描画面の余白へ続けて書く。
+    pub(super) fn apply(
+        &mut self,
+        world: &mut World,
+        target_id: TargetId,
+        window: Entity,
+        mount: &VisualMount,
+        native: (u32, u32),
+        scales: (ScaleRatio, TagScale),
+    ) {
+        let (used, px) = fit(self.requested, native, scales.0, scales.1);
+        self.used = used;
+        if used != self.requested {
+            self.note(target_id, world.get::<Name>(window));
+        }
+        write_insets(world, window, WindowInsets(px));
+        mount.set_insets(world, px);
+    }
+
+    fn note(&mut self, target_id: TargetId, window: Option<&Name>) {
+        let (requested, used) = (self.requested, self.used);
+        if self.noted.len() > NOTED_MAX || self.noted.contains(&requested) {
+            return;
+        }
+        let window = window.map(Name::as_str);
+        if self.noted.len() < NOTED_MAX {
+            tracing::warn!(
+                ?target_id,
+                window,
+                ?requested,
+                ?used,
+                "余白が上限を越えたので減らした"
+            );
+        } else {
+            tracing::warn!(
+                ?target_id,
+                window,
+                "余白を減らした値が {NOTED_MAX} 種類を越えたので、以後は記録しない"
+            );
+        }
+        self.noted.push(requested);
+    }
+}
+
+impl EmoPresenter {
+    /// 余白を渡し、今使う値を返す。次に渡すまで保つ。
+    ///
+    /// 見えている対象にも隠れている対象にも、最後に描いた外形と倍率でその場で当てる。装着の後に一度も
+    /// 表示していない対象では値を置くだけで 0 を返し、最初の表示と同じ呼び出しで効く。フレームを起こす
+    /// のは呼び手である。未装着は `error!` ＋ [`PresentError::TargetNotAttached`]。
+    ///
+    /// `Update` の中の、表示の指令の後で `UISetup` より前に呼ぶ（`set_target_looks` との順は問わない）。
+    /// 描き直すまでは前の絵が残るので、同じ相でこの後に当たりを尋ねない。
+    pub fn set_target_overflow(
+        &mut self,
+        world: &mut World,
+        target: TargetId,
+        margin: OverflowMargin,
+    ) -> Result<OverflowMargin, PresentError> {
+        let Some(t) = self.targets.get_mut(&target) else {
+            tracing::error!(?target, "set_target_overflow: 未装着ターゲット");
+            return Err(PresentError::TargetNotAttached(target));
+        };
+        t.overflow.requested = margin;
+        // 差し替えの後は `applied` と `native_size` が前の装着の値なので、表示したかは `last_show` で見る。
+        if t.last_show.is_some()
+            && let (Some(mount), Some(native), Some(scales)) =
+                (t.mount.as_ref(), t.native_size, t.applied_scales())
+        {
+            t.overflow
+                .apply(world, target, t.window, mount, native, scales);
+        }
+        Ok(t.overflow.used)
+    }
+
+    /// 今使っている余白（収めた後の値）。未装着は `None`、未表示は 0。隠れている間は最後に当てた値。
+    pub fn target_overflow(&self, target: TargetId) -> Option<OverflowMargin> {
+        Some(self.targets.get(&target)?.overflow.used)
+    }
+}
+
 /// 外形・倍率の上限に収めた余白と、窓と描画面へ書く幅。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "余白を受ける口が入るまで、使うのはテストだけ")
-)]
 fn fit(
     requested: OverflowMargin,
     native: (u32, u32),
@@ -78,3 +173,7 @@ fn within_limits((w, h): (u32, u32), [left, top, right, bottom]: [u32; 4]) -> bo
 #[cfg(test)]
 #[path = "overflow_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "overflow_target_tests.rs"]
+mod target_tests;
