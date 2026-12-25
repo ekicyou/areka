@@ -119,7 +119,7 @@
   - _Dispatch: mechanical — 替える文を設計が決めている_
   - _Requirements: 6.1, 6.2_
 
-- [ ] 9. まとめの確かめと開発文書の更新
+- [x] 9. まとめの確かめと開発文書の更新
   - 13 ファイルを C1 の正規表現で引いて 0 行、印の結果を捨てる所 0 行、可視性の写し 0 行、`event` の残し 3 か所を、もう 1 度まとめて数える
   - `zorder_branch_coverage_test_support.rs` が共有の関数を呼ぶままであることを見る
   - 開発文書のログ捕捉のクレートの節に、足した関数を書く
@@ -192,3 +192,13 @@
 
 - 番号を消すと文が短くなり、`frame_shell_box_align_tests.rs` の `assert_eq!` 3 か所を rustfmt が 1 行にまとめた。中身は同じである。
 - 対象の 13 ファイルの外の記録の文に、要件の番号が残っている: `crates/areka-runtime/src/frame/drain_resnap_first_show.rs` 244、`crates/areka-placement/src/chain_realign.rs` 438・534。要件の Out of scope なので直していない。
+
+### タスク 9（まとめの確かめ・HEAD `f0ee5eb4d`）
+
+- 番号の残る行（C1 の正規表現・13 ファイル）: 67 行から 0 行。
+- 印の結果を捨てる所: 0。可視性の行を拾う写し: 0。C6 の表のうち手書きのまま残した所: 3。
+- `zorder_branch_coverage_test_support.rs` は共有の `code_only` を呼ぶままで、この枝で変わっていない。
+- 消した `#[test]` は 0、足した `#[test]` は 6（T1〜T6）。先に取り込んだ GUI テストの直しは、31 本の名前を `gui_` に変えて `#[ignore]` を付けただけで、本数は変わらない。
+- テスト（すべて失敗 0）: `areka-session` 1205、`areka-runtime` 1830、`areka-placement` 1623、`log-capture-kit` 163、`areka` 2318。
+- `cargo check --workspace --all-targets` と書式の検査は通り、警告は `bindings.rs` の分だけである。
+- full suite: left to /kiro-complete（要件 7.2）。
