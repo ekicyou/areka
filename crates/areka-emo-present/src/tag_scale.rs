@@ -129,6 +129,30 @@ impl TagScale {
         }
     }
 
+    /// 画面が余白 `m` で実際に見せる幅（原寸・絵の向きの左上右下）。[`Self::screen_insets`] の幅を、wintf が
+    /// 間引きの窓枠を出すのと同じ計算で戻す（丸めの分だけ `m` と違う）。0 の軸は 0。
+    pub(crate) fn revealed(self, k: ScaleRatio, m: OverflowMargin) -> [f32; 4] {
+        let px = self.screen_insets(k, m);
+        let axis = |scale: f32, low: i32, high: i32| {
+            let native = |px: i32| {
+                if scale == 0.0 {
+                    0.0
+                } else {
+                    px as f32 / scale.abs()
+                }
+            };
+            if scale < 0.0 {
+                (native(high), native(low))
+            } else {
+                (native(low), native(high))
+            }
+        };
+        let (scale_x, scale_y) = self.layout_scale(k);
+        let (left, right) = axis(scale_x, px.left, px.right);
+        let (top, bottom) = axis(scale_y, px.top, px.bottom);
+        [left, top, right, bottom]
+    }
+
     /// 窓の画素 `p` から native の画素への逆算（負の軸は先に裏返す）。
     pub fn unscale_point(self, k: ScaleRatio, physical: (u32, u32), p: (i64, i64)) -> (i64, i64) {
         (

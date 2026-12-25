@@ -309,7 +309,7 @@ fn answer(world: &World, seat: GhostSeatId, args: &Args) -> Option<Step> {
                     pic.height(),
                 ),
                 // 装置が替わると隠れた target の合成メモだけが捨てられ、描き直されない。後から当てた値を映して
-                // いる間も絵は無い。
+                // いる間と、余白が 0 でない間も絵は無い。
                 Some((_, None)) => composed(
                     scope,
                     surface_id,

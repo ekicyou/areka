@@ -37,7 +37,7 @@ pub(super) struct TargetOverflow {
     /// 渡された値。上限はいつもここから当て直す。
     requested: OverflowMargin,
     /// 最後に窓と描画面へ書いた、収めた後の値。
-    used: OverflowMargin,
+    pub(super) used: OverflowMargin,
     /// 記録した値。止める知らせを出した値も足すので、[`NOTED_MAX`] を越えたら以後は記録しない。
     pub(super) noted: Vec<OverflowMargin>,
 }
@@ -181,3 +181,7 @@ mod target_tests;
 #[cfg(test)]
 #[path = "overflow_warp_tests.rs"]
 mod warp_tests;
+
+#[cfg(test)]
+#[path = "overflow_dump_tests.rs"]
+mod dump_tests;

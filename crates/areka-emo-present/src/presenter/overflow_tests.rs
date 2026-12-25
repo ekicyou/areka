@@ -160,6 +160,21 @@ fn a_zero_axis_and_a_zero_side_have_no_width() {
     }
 }
 
+#[test]
+fn the_revealed_width_is_the_rounded_one_in_the_direction_of_the_picture() {
+    let m = margin(5, 4, 6, 3);
+    let tiny = tag(1e-50, 100.0);
+    for (ratio, t, m, want) in [
+        (k(5, 4), TagScale::ONE, m, [4.8, 4.0, 6.4, 3.2]),
+        (k(5, 4), tag(-100.0, -100.0), m, [4.8, 4.0, 6.4, 3.2]),
+        (k(1, 1), tag(0.0, 125.0), m, [0.0, 4.0, 0.0, 3.2]),
+        (k(1, 1), tiny, m, [0.0, 4.0, 0.0, 3.0]),
+        (k(7, 6), tag(-130.0, 90.0), margin(0, 0, 0, 0), [0.0; 4]),
+    ] {
+        assert_eq!(t.revealed(ratio, m), want, "{ratio:?} {t:?} {m:?}");
+    }
+}
+
 /// 答えを、割合を 1 つずつ下げる総当たりと、wintf の描画面の大きさで確かめる。
 #[test]
 fn the_ratio_is_the_largest_that_fits() {

@@ -11,19 +11,19 @@ use super::super::test_support::{
 };
 use super::*;
 
-const T: TargetId = TargetId(0);
+pub(super) const T: TargetId = TargetId(0);
 /// 外形と同じ大きさに余白の分を足して描く、比べる相手。
 const REFERENCE: TargetId = TargetId(1);
-const W: u32 = 16;
-const H: u32 = 12;
-const MARGIN: OverflowMargin = OverflowMargin {
+pub(super) const W: u32 = 16;
+pub(super) const H: u32 = 12;
+pub(super) const MARGIN: OverflowMargin = OverflowMargin {
     left: 5,
     top: 4,
     right: 6,
     bottom: 3,
 };
 const BIG: (u32, u32) = (W + 5 + 6, H + 4 + 3);
-const NONE: OverflowMargin = OverflowMargin {
+pub(super) const NONE: OverflowMargin = OverflowMargin {
     left: 0,
     top: 0,
     right: 0,
@@ -63,6 +63,10 @@ fn shell_text() -> String {
              element3,blend-dither,half.png,8,6\n",
         ),
         plain(
+            5,
+            "element1,overlay,ground.png,0,0\nelement2,reduce,box.png,-12,3\n",
+        ),
+        plain(
             6,
             "element1,overlay,ground.png,0,0\nanimation7.interval,random,2\n\
              animation7.pattern0,overlay,32,100,14,10\n",
@@ -75,14 +79,14 @@ fn shell_text() -> String {
 
 /// 読み戻した画面の入れ物（乗算済み BGRA）。
 #[derive(PartialEq)]
-struct Image {
-    w: u32,
-    h: u32,
-    bytes: Vec<u8>,
+pub(super) struct Image {
+    pub(super) w: u32,
+    pub(super) h: u32,
+    pub(super) bytes: Vec<u8>,
 }
 
 impl Image {
-    fn at(&self, x: u32, y: u32) -> [u8; 4] {
+    pub(super) fn at(&self, x: u32, y: u32) -> [u8; 4] {
         let i = ((y * self.w + x) * 4) as usize;
         self.bytes[i..i + 4].try_into().unwrap()
     }
@@ -112,7 +116,7 @@ impl Image {
 }
 
 /// `got` の (x0, y0) から `want` の大きさを比べる。`skip` は見ない外周の画素の数、`slack` は画素ごとの許し。
-fn assert_near(
+pub(super) fn assert_near(
     what: &str,
     got: &Image,
     (x0, y0): (u32, u32),
@@ -131,19 +135,19 @@ fn assert_near(
     }
 }
 
-fn assert_picture(what: &str, got: &Image, want: &Image, slack: u8) {
+pub(super) fn assert_picture(what: &str, got: &Image, want: &Image, slack: u8) {
     assert_eq!((got.w, got.h), (want.w, want.h), "{what}: 大きさ");
     assert_near(what, got, (0, 0), want, 0, |_, _| slack);
 }
 
-struct Stage {
-    world: World,
-    presenter: EmoPresenter,
-    windows: [Entity; 2],
+pub(super) struct Stage {
+    pub(super) world: World,
+    pub(super) presenter: EmoPresenter,
+    pub(super) windows: [Entity; 2],
 }
 
 impl Stage {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let mut world = make_world_with_gpu();
         let mut presenter = EmoPresenter::new();
         let windows = [T, REFERENCE].map(|target| {
@@ -189,16 +193,16 @@ impl Stage {
         );
     }
 
-    fn show(&mut self, target: TargetId, face: u32) {
+    pub(super) fn show(&mut self, target: TargetId, face: u32) {
         self.show_frame(target, face, PatternState::default());
     }
 
-    fn give(&mut self, m: OverflowMargin) {
+    pub(super) fn give(&mut self, m: OverflowMargin) {
         let used = self.presenter.set_target_overflow(&mut self.world, T, m);
         assert_eq!(used.unwrap(), m);
     }
 
-    fn look(&mut self, target: TargetId, face: u32, steps: &[PathStep], look: Look) {
+    pub(super) fn look(&mut self, target: TargetId, face: u32, steps: &[PathStep], look: Look) {
         let path = PicturePath {
             root: face,
             steps: steps.to_vec(),
@@ -212,7 +216,7 @@ impl Stage {
             .expect("値を当てられる");
     }
 
-    fn read(&mut self, target: TargetId) -> Image {
+    pub(super) fn read(&mut self, target: TargetId) -> Image {
         paint_screen(&mut self.world);
         let (surface, _) = mount_entities(&self.presenter, target);
         let mut state = SystemState::<SurfaceReadback>::new(&mut self.world);
@@ -249,19 +253,19 @@ impl Stage {
 }
 
 /// 対象の 3 種類。
-const TARGETS: [(&str, &[PathStep]); 3] = [
+pub(super) const TARGETS: [(&str, &[PathStep]); 3] = [
     ("element", &[PathStep::Element { number: 2, nth: 0 }]),
     ("まとまり", &[PathStep::Animation(5)]),
     ("全体", &[]),
 ];
 
 /// 4 方向。外形から出るずれと、その側の余白の中かどうか。
-type Side = (
+pub(super) type Side = (
     &'static str,
     (f32, f32),
     fn(u32, u32, &Image, [u32; 4]) -> bool,
 );
-const SIDES: [Side; 4] = [
+pub(super) const SIDES: [Side; 4] = [
     ("左", (-9.0, 0.0), |x, _, _, m| x < m[0]),
     ("上", (0.0, -7.0), |_, y, _, m| y < m[1]),
     ("右", (9.0, 0.0), |x, _, i, m| x >= i.w - m[2]),
@@ -269,7 +273,7 @@ const SIDES: [Side; 4] = [
 ];
 
 /// 値の 6 種類（ずれは 4 方向の分と重ねる）。2 つ目は傾くかどうか。
-fn values(steps: &[PathStep], translate: (f32, f32)) -> [(&'static str, bool, Look); 6] {
+pub(super) fn values(steps: &[PathStep], translate: (f32, f32)) -> [(&'static str, bool, Look); 6] {
     let (w, h) = match steps.first() {
         Some(PathStep::Element { .. }) => (8.0, 6.0),
         Some(_) => (7.0, 5.0),
