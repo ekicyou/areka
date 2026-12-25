@@ -1,3 +1,5 @@
+use std::ptr::null_mut;
+
 use log_capture_kit::capture;
 use windows_reactor::Callback;
 
@@ -127,8 +129,19 @@ fn the_copy_status_follows_the_copy_result() {
 }
 
 #[test]
-fn the_window_opens_at_720_by_640_dip() {
-    assert_eq!((CLIENT_WIDTH, CLIENT_HEIGHT), (720.0, 640.0));
+fn a_window_that_cannot_be_read_is_recorded_and_gets_the_standard_minimum() {
+    let (minimum, events) = capture(|| fit_open_window(TextWindowId(1), null_mut()));
+    assert_eq!(minimum, (480.0, 320.0));
+    assert_eq!(events.len(), 1, "{events:?}");
+    let failed = &events[0];
+    assert_eq!(failed.level, tracing::Level::WARN);
+    assert_eq!(
+        failed.field_str("event"),
+        Some("reactor_text_window_failed")
+    );
+    assert_eq!(failed.field_str("step"), Some("fit"));
+    assert_eq!(failed.field("window"), Some("1"));
+    assert!(failed.field_str("error").is_some(), "{events:?}");
 }
 
 fn body_shown(tab: &TextTab, zoom: usize) -> String {

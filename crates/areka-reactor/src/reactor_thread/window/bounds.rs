@@ -83,7 +83,6 @@ pub(super) fn fit(hwnd: HWND, base: (f64, f64)) -> Result<(f64, f64), String> {
 }
 
 /// この窓の最小の大きさを areka が答えるようにする。できなければ記録を残し、上流に渡す最小を返す。
-#[allow(dead_code)]
 pub(super) fn keep_minimum(
     kind: &'static str,
     hwnd: HWND,
@@ -129,7 +128,6 @@ pub(super) fn keep_minimum(
 }
 
 /// 窓に渡す大きさ。
-#[allow(dead_code)]
 pub(super) fn window_visuals(client: (f64, f64), minimum: Option<(f64, f64)>) -> WindowVisuals {
     let visuals = WindowVisuals::new().client_size(client.0, client.1);
     match minimum {

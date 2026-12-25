@@ -12,7 +12,7 @@ use windows_reactor::{
     InfoBarSeverity, KeyEventInfo, LocalSender, NavigationView, NavigationViewBackButtonVisible,
     NavigationViewItem, NavigationViewPaneDisplayMode, NumberBox, NumberBoxSpinButtonPlacementMode,
     PointerEventInfo, RoutedCallback, Slider, StackPanel, Thickness, ToggleSwitch, TooltipExt,
-    VerticalAlignment, View, ViewContext, VirtualKey, WindowConstraints, WindowVisuals, keyed,
+    VerticalAlignment, View, ViewContext, VirtualKey, keyed,
 };
 
 use super::bounds;
@@ -90,7 +90,7 @@ pub(in crate::reactor_thread) struct SettingsWindowInput {
 pub(in crate::reactor_thread) enum Message {
     Opened {
         hwnd: usize,
-        minimum: (f64, f64),
+        minimum: Option<(f64, f64)>,
     },
     PageSelected(SettingsPageId),
     SubjectSelected {
@@ -124,7 +124,7 @@ pub(in crate::reactor_thread) struct SettingsWindow {
     scale: f64,
     /// 開くときに 1 回だけ求める。同じ値を渡し続ければ、利用者が変えた大きさは戻らない。
     client_size: (f64, f64),
-    /// 作業域に収めた後に決まる。それまでは窓に渡さない。
+    /// 上流に渡す最小の大きさ。areka が自分で答える窓では `None` のまま。
     minimum: Option<(f64, f64)>,
     created: Instant,
     own: Option<HWND>,
@@ -361,7 +361,7 @@ fn read_text_scale() -> f64 {
     }
 }
 
-/// 開いた窓を、画面の作業域に収まらないときだけ 1 回直し、窓に渡す最小の大きさを答える。
+/// 開いた窓を、画面の作業域に収まらないときだけ 1 回直し、最小の大きさを答える。
 fn fit_open_window(hwnd: HWND, scale: f64) -> (f64, f64) {
     let base = (MIN_CLIENT.0 * scale, MIN_CLIENT.1);
     bounds::fit(hwnd, base).unwrap_or_else(|reason| {
@@ -386,7 +386,7 @@ impl Component for SettingsWindow {
             let hwnd: HWND = handle.as_raw().cast();
             Message::Opened {
                 hwnd: hwnd as usize,
-                minimum: fit_open_window(hwnd, scale),
+                minimum: bounds::keep_minimum("settings", hwnd, fit_open_window(hwnd, scale)),
             }
         }) {
             error!(
@@ -436,7 +436,7 @@ impl Component for SettingsWindow {
         match message {
             Message::Opened { hwnd, minimum } => {
                 self.own = Some(hwnd as HWND);
-                self.minimum = Some(minimum);
+                self.minimum = minimum;
                 OPEN_HWND.set(self.own);
                 info!(
                     event = "reactor_settings_window_opened",
@@ -607,16 +607,7 @@ impl Component for SettingsWindow {
                 .into(),
             None => navigation.into(),
         };
-        let (width, height) = self.client_size;
-        let mut visuals = WindowVisuals::new().client_size(width, height);
-        if let Some((min_width, min_height)) = self.minimum {
-            visuals = visuals.constraints(WindowConstraints {
-                min_width: Some(min_width),
-                min_height: Some(min_height),
-                ..Default::default()
-            });
-        }
-        context.window_visuals(visuals);
+        context.window_visuals(bounds::window_visuals(self.client_size, self.minimum));
         whole_window(context.window_frame(&window.title, body), on_key).into()
     }
 }

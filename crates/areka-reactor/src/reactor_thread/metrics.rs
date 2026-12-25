@@ -99,11 +99,9 @@ const PIXEL_ROUNDING: f64 = 2.0;
 pub(super) const MIN_CLIENT: (f64, f64) = (480.0, 240.0);
 
 /// 文章の窓を開くときの中身の大きさ。
-#[allow(dead_code)]
 pub(super) const TEXT_CLIENT: (f64, f64) = (720.0, 640.0);
 
 /// 文章の窓の小さくできる限り。
-#[allow(dead_code)]
 pub(super) const MIN_TEXT_CLIENT: (f64, f64) = (480.0, 320.0);
 
 /// 中身の幅の上限（外側の余白を含む）。
@@ -211,7 +209,6 @@ pub(super) fn minimum_size(base: (f64, f64), client: (i32, i32), dpi: u32) -> (f
 }
 
 /// 小さくできる限りを、枠を含む画面の画素に直す。`border` は枠 1 辺の太さ、`work` は作業域の幅と高さ。
-#[allow(dead_code)]
 pub(super) fn minimum_track(
     minimum: (f64, f64),
     dpi: u32,

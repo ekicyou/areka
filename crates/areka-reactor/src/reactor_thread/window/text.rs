@@ -9,16 +9,17 @@ use tracing::{debug, error, info, warn};
 use windows_reactor::{
     Border, Button, ComboBox, Component, ComponentContext, ComponentTimer, ElementRef, Grid,
     GridLength, KeyEventInfo, Orientation, RoutedCallback, ScrollViewer, StackPanel, TabView,
-    TabViewItem, TextBlock, TextWrapping, VerticalAlignment, View, ViewContext, VirtualKey,
-    WindowVisuals, keyed,
+    TabViewItem, TextBlock, TextWrapping, VerticalAlignment, View, ViewContext, VirtualKey, keyed,
 };
 
 use super::blocks::{self, Drawing, FailedImages};
+use super::bounds;
 use super::whole_window;
 use crate::api::{
     CellAlign, CopyButton, Notice, TabBody, TextTab, TextWindowDescription, TextWindowId,
 };
 use crate::bindings::{Clipboard, DataPackage, HWND};
+use crate::reactor_thread::metrics::{MIN_TEXT_CLIENT, TEXT_CLIENT};
 use crate::reactor_thread::send_notice;
 
 thread_local! {
@@ -98,9 +99,6 @@ fn body_bytes(body: &TabBody) -> usize {
 }
 
 const PADDING: f64 = 12.0;
-// With the OS default size the notices wrap at about 80 characters and leave a wide blank area.
-const CLIENT_WIDTH: f64 = 720.0;
-const CLIENT_HEIGHT: f64 = 640.0;
 
 /// 選べる拡大率（%）。
 const ZOOMS: [u32; 8] = [50, 75, 100, 125, 150, 200, 300, 400];
@@ -210,7 +208,10 @@ pub(in crate::reactor_thread) struct TextWindowInput {
 
 #[derive(Debug, Clone, PartialEq)]
 pub(in crate::reactor_thread) enum Message {
-    Opened(usize),
+    Opened {
+        hwnd: usize,
+        minimum: Option<(f64, f64)>,
+    },
     TabSelected(Option<usize>),
     ZoomSelected(usize),
     Copy(String),
@@ -229,6 +230,8 @@ pub(in crate::reactor_thread) struct TextWindow {
     failed: FailedImages,
     copy: CopyState,
     created: Instant,
+    /// 上流に渡す最小の大きさ。areka が自分で答える窓では `None` のまま。
+    minimum: Option<(f64, f64)>,
     own: Option<HWND>,
     /// 選ばれているタブの本文の包み。
     content: ElementRef<Border>,
@@ -244,6 +247,7 @@ impl TextWindow {
             failed: FailedImages::new(),
             copy: CopyState::Idle,
             created,
+            minimum: None,
             own: None,
             content: ElementRef::new(),
             focus_timer: None,
@@ -272,13 +276,34 @@ impl TextWindow {
     }
 }
 
+/// 開いた窓を、画面の作業域に収まらないときだけ 1 回直し、最小の大きさを答える。
+fn fit_open_window(id: TextWindowId, hwnd: HWND) -> (f64, f64) {
+    bounds::fit(hwnd, MIN_TEXT_CLIENT).unwrap_or_else(|reason| {
+        warn!(
+            event = "reactor_text_window_failed",
+            step = "fit",
+            window = id.0,
+            error = reason.as_str(),
+            "[window::text::fit_open_window] the window may not fit the work area"
+        );
+        MIN_TEXT_CLIENT
+    })
+}
+
 impl Component for TextWindow {
     type Input = TextWindowInput;
     type Message = Message;
 
     fn create(input: &Self::Input, context: &ComponentContext<Self>) -> Self {
         let created = Instant::now();
-        if !context.run_window(|handle| Message::Opened(handle.as_raw() as usize)) {
+        let id = input.id;
+        if !context.run_window(move |handle| {
+            let hwnd: HWND = handle.as_raw().cast();
+            Message::Opened {
+                hwnd: hwnd as usize,
+                minimum: bounds::keep_minimum("text", hwnd, fit_open_window(id, hwnd)),
+            }
+        }) {
             error!(
                 event = "reactor_text_window_failed",
                 step = "handle",
@@ -299,10 +324,11 @@ impl Component for TextWindow {
 
     fn update(&mut self, message: Message, context: &ComponentContext<Self>) {
         match message {
-            Message::Opened(raw) => {
+            Message::Opened { hwnd, minimum } => {
                 let input = context.input();
-                self.own = Some(raw as HWND);
-                own(input.id, raw as HWND);
+                self.own = Some(hwnd as HWND);
+                self.minimum = minimum;
+                own(input.id, hwnd as HWND);
                 info!(
                     event = "reactor_text_window_opened",
                     window = input.id.0,
@@ -493,7 +519,7 @@ impl Component for TextWindow {
         let root = Grid::new()
             .rows([GridLength::STAR, GridLength::Auto])
             .children(rows);
-        context.window_visuals(WindowVisuals::new().client_size(CLIENT_WIDTH, CLIENT_HEIGHT));
+        context.window_visuals(bounds::window_visuals(TEXT_CLIENT, self.minimum));
         whole_window(context.window_frame(&input.text.title, root), on_key).into()
     }
 }

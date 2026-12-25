@@ -27,7 +27,7 @@
   - _Dispatch: standard, effort high — 形は設計が決めるが、窓の処理の差し替えと入れ子の呼び出しを正しく書く必要がある_
   - _Requirements: 3.2, 3.6, 3.7, 5.1, 5.2, 5.3, 5.4, 5.5, 7.3, 7.4_
 
-- [ ] 1.3 2 つの窓を、新しい処理につなぐ
+- [x] 1.3 2 つの窓を、新しい処理につなぐ
   - 2 つの窓とも、開いた直後に、作業域に収める処理、最小を答える処理の順に続けて呼び、答えを「開いた」の知らせで受け取る。差し替えに成功した窓では、上流に最小の大きさを 1 回も渡さない
   - 文章の窓は、描き直すたびに同じ 720×640 を渡す。「テキストのサイズ」の倍率は掛けない。窓の側の `CLIENT_WIDTH`・`CLIENT_HEIGHT` は消し、それを見る今の試験は 1.1 の寸法の試験に置き換える
   - 文章の窓を収められないときは、720×640 のまま、小さくできる限りを 480×320 にし、`reactor_text_window_failed` に `step = "fit"` の `warn!` を 1 行残す
@@ -85,3 +85,9 @@
   - _Boundary: 実機の確かめ（直してよいのは TextWindow, Metrics, Bounds だけ）_
   - _Dispatch: standard — 確かめる項目は設計が挙げるが、Windows の設定を替えて実機で測る_
   - _Requirements: 2.7, 3.5, 3.6, 4.8, 4.9, 5.1, 5.2, 5.3, 7.5, 7.6, 7.7_
+
+## Implementation Notes
+
+- full suite: left to /kiro-complete
+- 1.3: 実機の試験 `present_readme_close_request_closes_only_the_readme_window` は、バージョン情報の窓が開くのに 1 秒を超えると赤になる。筋書き `readme`（`crates/areka/src/reactor/trial.rs`）が説明書を 1 秒の間で 2 回頼むので、窓が開く前に 2 回とも届き、`reactor_text_window_raised` が出ない。12-25 の走りは `open_ms=1435`。この spec より前の記録にも 1423・1013・1092 がある。3.1 で走り直し、同じ形で赤なら筋書きの側（`crates/areka`、この spec の範囲の外）の件として扱う。
+- 1.3: `keep_minimum` は、1 つの窓につき `run_window` の処理から 1 回だけ呼ぶ。ほかの処理が間に差し替えた後にもう 1 度呼ぶと、窓の処理が互いを呼び続ける。
