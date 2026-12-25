@@ -581,7 +581,7 @@ fn clean_exit_clears_mark_and_next_boot_follows_memory() {
 fn argv_session_neither_reads_writes_nor_clears_mark() {
     let mut rig = rig_with(FakeShiori::ConnectFail);
     let app = app_dir(&rig);
-    let _ = seed_session_mark(&app, "前の印");
+    seed_session_mark(&app, "前の印").expect("起動中の印を書けない");
     let argv_dir = rig.root.ghost_dir("A");
     let found = resolve_boot_from(
         areka_session::roots::single_env(rig.root.dir().to_path_buf()),

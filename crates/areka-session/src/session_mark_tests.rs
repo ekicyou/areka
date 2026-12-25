@@ -127,7 +127,7 @@ fn settle_session_mark_applies_the_verdict() {
         (true, Some(ExitOrigin::Smoke), "session_mark_untouched_argv"),
     ] {
         let app_profile_dir = tmp.child(event);
-        let _ = seed_session_mark(&app_profile_dir, "A");
+        seed_session_mark(&app_profile_dir, "A").expect("起動中の印を書けない");
         let mark = MarkInputs {
             app_profile_dir: app_profile_dir.clone(),
             argv_session,
