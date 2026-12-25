@@ -77,6 +77,14 @@ fn an_empty_owner_has_no_surface_even_with_insets() {
 }
 
 #[test]
+fn an_empty_owner_keeps_its_plain_view_even_with_insets() {
+    for (extent, scale) in [(size(0.0, 0.0), (1.0, 1.0)), (size(32.0, 16.0), (1.0, 0.0))] {
+        let view = visible_rect(extent, &global(extent, scale), Some(&EDGES));
+        assert_eq!(view, Aabb::new(0.0, 0.0, extent.width, extent.height));
+    }
+}
+
+#[test]
 fn without_insets_the_view_and_the_root_transform_are_untouched() {
     for scale in SCALES.into_iter().chain([(0.0, 1.0)]) {
         let extent = size(33.3, 17.7);

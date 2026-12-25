@@ -1,5 +1,5 @@
-//! 描画面の余白の変化と、描画面を作る係・木を組む係・描く係の配線。
-//! 窓は出さず、`PreRenderSurface` と `RenderSurface` だけを回す。配置の伝播は回さないので `GlobalArrangement` は手で置く。
+//! 描画面の余白の変化と、描画面を作る係・木を組む係・描く係・ずらしを書く係の配線。
+//! 窓は出さず、`PreRenderSurface` から `Composition` までのうち要る段だけを回す。配置の伝播は回さないので `GlobalArrangement` は手で置く。
 
 use super::draw::emit_test_support::{BLUE, RED, solid_on};
 use super::promotion::Phase;
@@ -12,7 +12,8 @@ use crate::ecs::graphics::{FrameTime, GraphicsCommandList, GraphicsCore, Surface
 use crate::ecs::layout::{Arrangement, GlobalArrangement, LayoutScale};
 use crate::ecs::test_support::capture_under_filter;
 use crate::ecs::types::InsetsPx;
-use crate::ecs::world::{EcsWorld, PreRenderSurface, RenderSurface};
+use crate::ecs::window::WindowInsets;
+use crate::ecs::world::{Composition, EcsWorld, PreRenderSurface, RenderSurface};
 use crate::ecs::{Offset, Size, Window};
 use crate::numerics::Aabb;
 use log_capture_kit::{LineFormat, capture_lines};
@@ -290,6 +291,62 @@ fn a_busy_node_in_the_insets_is_promoted_at_its_place_on_the_surface() {
         (Phase::Node, None, None),
         "描画面の外"
     );
+}
+
+/// 上げた子は余白つきの描画面の左上から数えて置くので、余白が変わっても画面の上の絵は動かない。
+#[test]
+fn a_promoted_child_stays_on_screen_while_the_insets_change() {
+    let mut ecs = device_world();
+    let world = ecs.world_mut();
+    let owner = owner(world);
+    let window = world.get::<ChildOf>(owner).unwrap().parent();
+    world
+        .entity_mut(window)
+        .insert((Visual::default(), VisualGraphics::default()));
+    let busy = node(world, owner, 8.0, 6.0, BLUE);
+    let step = |world: &mut World| {
+        frame(world);
+        world.run_schedule(Composition);
+    };
+    for i in 0..16 {
+        world.insert_resource(FrameTime(dola::time::testing::at_ms(i * 125)));
+        let mut content = world.get_mut::<VisualDrawContent>(busy).unwrap();
+        content.set_changed();
+        step(world);
+    }
+    let phase = world.get::<AutoPromotion>(busy).unwrap().rule.phase();
+    assert_eq!(phase, Phase::Active);
+
+    // 立つ矩形の左上から数えた、上げた子の絵の左上。窓は余白の分だけ左上へ広がる。
+    let seen = |world: &World, (left, top): (i32, i32)| {
+        let (w, h) = world.get::<SurfaceGraphics>(busy).unwrap().size;
+        let inked = (0..h)
+            .flat_map(|y| (0..w).map(move |x| (x, y)))
+            .find(|&(x, y)| pixel(world, busy, x, y) == BLUE);
+        let (x, y) = inked.expect("上げた子の絵");
+        let mut at = (x as f32 - left as f32, y as f32 - top as f32);
+        for e in [window, owner, busy] {
+            let visual = world.get::<VisualGraphics>(e).unwrap().visual().unwrap();
+            let offset = visual.get().Offset().unwrap();
+            at = (at.0 + offset.x, at.1 + offset.y);
+        }
+        at
+    };
+    assert_eq!(seen(world, (0, 0)), (8.0, 6.0));
+    for (left, top) in [(20, 3), (21, 2), (5, 30), (0, 0), (1, 1)] {
+        let value = insets(left, top, 6, 2);
+        set(world, owner, value);
+        world.entity_mut(window).insert(WindowInsets(value.0));
+        step(world);
+        let root = world
+            .get::<VisualGraphics>(window)
+            .unwrap()
+            .visual()
+            .unwrap();
+        let offset = root.get().Offset().unwrap();
+        assert_eq!((offset.x, offset.y), (left as f32, top as f32), "同じ回");
+        assert_eq!(seen(world, (left, top)), (8.0, 6.0), "({left}, {top})");
+    }
 }
 
 #[test]

@@ -39,23 +39,20 @@ pub(crate) fn surface_size_px(
     Some((grow(w, i.left, i.right), grow(h, i.top, i.bottom)))
 }
 
-/// 根の間引きの窓枠（根からの DIP）。余白が無ければ `size` の矩形そのもの。
+/// 根の間引きの窓枠（根からの DIP）。余白が無いか、描画面を作らない（外接枠が空の）持ち主では
+/// `size` の矩形そのもの。
 /// 余白は画面の向きなので、倍率が負の軸では左右・上下を入れ替えて足す。
 pub(crate) fn visible_rect(
     size: Size,
     global: &GlobalArrangement,
     insets: Option<&SurfaceInsets>,
 ) -> Aabb {
-    let i = insets.copied().unwrap_or_default().0;
+    let has_surface = |_: &&SurfaceInsets| surface_size_px(global, None).is_some();
+    let Some(&SurfaceInsets(i)) = insets.filter(has_surface) else {
+        return Aabb::new(0.0, 0.0, size.width, size.height);
+    };
     let span = |extent: f32, scale: f32, low: i32, high: i32| {
-        // 潰れた倍率でも、幅が 0 の辺は動かさない。
-        let dip = |px: i32| {
-            if px == 0 {
-                0.0
-            } else {
-                px as f32 / scale.abs()
-            }
-        };
+        let dip = |px: i32| px as f32 / scale.abs();
         let (low, high) = if scale < 0.0 {
             (high, low)
         } else {
