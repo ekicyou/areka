@@ -1,8 +1,9 @@
-//! 「話すときに手前に出る」の、設定の窓からの書き。
+//! 「話すときに手前に出る」の、設定の窓からの書きと、窓の外で書けた知らせ。
 
 use areka_placement::raise_on_talk::{seat_raise_on_talk, write_raise_on_talk};
 use areka_placement::seat::GhostSeatId;
 use areka_reactor::{EditSerial, SettingValue};
+use areka_sylphya::WriteOutcome;
 use bevy_ecs::world::World;
 
 use super::model::RAISE_ON_TALK;
@@ -46,6 +47,18 @@ pub(super) fn write_job(
     }))
 }
 
+/// 窓の外（MCP）で書けた入／切を窓口へ返す知らせ（番号と前の値なし）。
+pub(crate) fn written_outside(seat: GhostSeatId, on: bool) -> SettingsWritten {
+    SettingsWritten {
+        seat,
+        item: RAISE_ON_TALK,
+        serial: None,
+        before: None,
+        value: SettingValue::Toggle(on),
+        outcome: Some(WriteOutcome::Written),
+    }
+}
+
 #[cfg(test)]
 #[path = "raise_on_talk_tests.rs"]
-mod tests;
+pub(crate) mod tests;

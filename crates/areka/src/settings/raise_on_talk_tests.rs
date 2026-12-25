@@ -28,10 +28,10 @@ use crate::write_queue::{WriteQueue, push};
 
 const KEY: &str = "areka.window.raiseontalk";
 
-type Fake = Rc<RefCell<FakeFoundation>>;
+pub(crate) type Fake = Rc<RefCell<FakeFoundation>>;
 
 /// 送り直した記述ごとの、項目の値・変えられるか・受けた番号。
-fn fields(fake: &Fake) -> Vec<(bool, bool, EditSerial)> {
+pub(crate) fn fields(fake: &Fake) -> Vec<(bool, bool, EditSerial)> {
     refreshed(fake)
         .iter()
         .flat_map(|description| &description.pages)
@@ -45,7 +45,7 @@ fn fields(fake: &Fake) -> Vec<(bool, bool, EditSerial)> {
         .collect()
 }
 
-fn open_desk(shown: GhostSeatId) -> SettingsDesk {
+pub(crate) fn open_desk(shown: GhostSeatId) -> SettingsDesk {
     SettingsDesk {
         open: true,
         shown: Some(shown),
@@ -58,7 +58,7 @@ fn script() -> FakeShiori {
 }
 
 /// 最初の席に「B」、2 つ目の席に「A」の本物の実行系を据える。
-fn two_seats() -> (SwitchRig, [GhostSeatId; 2], Fake) {
+pub(crate) fn two_seats() -> (SwitchRig, [GhostSeatId; 2], Fake) {
     let mut rig = switch_rig(vec![("A", script()), ("B", script())]);
     rig.world.insert_resource(WintfTaskPool::with_threads(1));
     rig.wire_app_memory();
@@ -80,7 +80,7 @@ fn move_session(world: &mut World, from: GhostSeatId, to: GhostSeatId) {
     seats.put(to, session);
 }
 
-fn shutdown(rig: &mut SwitchRig, [first, second]: [GhostSeatId; 2]) -> bool {
+pub(crate) fn shutdown(rig: &mut SwitchRig, [first, second]: [GhostSeatId; 2]) -> bool {
     let down = rig.shutdown();
     move_session(&mut rig.world, second, first);
     rig.shutdown() && down
@@ -112,7 +112,7 @@ fn settle(world: &mut World) {
 }
 
 /// 席ごとの、覚えた値と席の値。
-fn values(world: &World, seats: [GhostSeatId; 2]) -> [(Option<String>, bool); 2] {
+pub(crate) fn values(world: &World, seats: [GhostSeatId; 2]) -> [(Option<String>, bool); 2] {
     seats.map(|seat| {
         (
             seat_kvs(world, seat)

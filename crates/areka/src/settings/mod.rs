@@ -4,7 +4,7 @@ mod apply;
 mod limits_memory;
 pub(crate) mod log_keep;
 mod model;
-mod raise_on_talk;
+pub(crate) mod raise_on_talk;
 
 pub(crate) use apply::{seat_kvs, written_outside};
 pub(crate) use limits_memory::load_at_boot;

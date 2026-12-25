@@ -15,14 +15,16 @@ use areka_sylphya::keytable::{ByName, KEY_TABLE, Refusal, rule_of};
 use areka_sylphya::persist::PersistScope;
 use bevy_ecs::world::World;
 
+use areka_placement::raise_on_talk::{seat_raise_on_talk, write_raise_on_talk};
 use areka_runtime::scaling_write::{seat_scaling_sender, write_scaling};
 
-use crate::settings::log_keep;
+use crate::settings::{log_keep, raise_on_talk};
 use crate::write_queue::{Job, push};
 
 use super::get_property::UNAVAILABLE;
 use super::resolve::{self, ActiveGhost, listed_value};
 use super::set_property_log_keep::{check as check_days, is_log_keep};
+use super::set_property_raise_on_talk::{check as check_raise, is_raise_on_talk};
 use super::set_property_scaling::{check_and_log, scaling_key};
 
 const FAILED: &str = "failed to write the property";
@@ -221,6 +223,27 @@ fn handle_with_env(
         });
         return;
     }
+    if is_raise_on_talk(&property_name) {
+        let label = listed_value(ghost);
+        let on = match check_raise(layer, &value, &label, &property_name) {
+            Ok(on) => on,
+            Err(refused) => {
+                reply.send(refused);
+                return;
+            }
+        };
+        let seat = ghost.seat;
+        let setting = seat_raise_on_talk(world, seat);
+        let window = crate::settings::change_sender(world);
+        push_write(world, ghost, reply, layer, property_name, move || {
+            let outcome = write_raise_on_talk(&kvs, &setting, on);
+            if let (WriteOutcome::Written, Some(window)) = (&outcome, &window) {
+                let _ = window.send(raise_on_talk::written_outside(seat, on));
+            }
+            outcome
+        });
+        return;
+    }
     if is_log_keep(&property_name) {
         let label = listed_value(ghost);
         let days = match check_days(layer, &value, &label, &property_name) {
@@ -366,6 +389,10 @@ mod set_property_alias_tests;
 #[cfg(test)]
 #[path = "set_property_log_keep_tests.rs"]
 mod set_property_log_keep_tests;
+
+#[cfg(test)]
+#[path = "set_property_raise_on_talk_tests.rs"]
+mod set_property_raise_on_talk_tests;
 
 #[cfg(test)]
 #[path = "set_property_scaling_tests.rs"]
