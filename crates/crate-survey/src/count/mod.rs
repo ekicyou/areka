@@ -2,3 +2,4 @@
 
 pub mod deps;
 pub mod entries;
+pub mod hooks;

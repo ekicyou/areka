@@ -1,5 +1,5 @@
 use super::test_support::{Crate, assert_uses, load, module};
-use super::{Resolver, Start};
+use super::{NamedType, Resolver, Start};
 
 const TALK: Crate<'_> = (
     "talk",
@@ -337,7 +337,7 @@ fn names_that_lead_back_to_themselves_are_missing() {
 }
 
 #[test]
-fn a_type_path_finds_where_the_type_is_declared() {
+fn a_type_path_finds_the_declaration_or_the_name_outside() {
     let loaded = load(&[
         TALK,
         (
@@ -353,7 +353,8 @@ fn a_type_path_finds_where_the_type_is_declared() {
             "sakura = { path = \"../sakura\" }",
             &[(
                 "src/lib.rs",
-                "use sakura::Call; use std::sync::mpsc::Receiver; mod std { pub struct Own; } fn only() {}",
+                "use sakura::Call; use ::std::sync::mpsc::Receiver as End; use made::Made; \
+                 mod made { build! { Made } } mod std { pub struct Own; } fn only() {}",
             )],
         ),
     ]);
@@ -361,16 +362,23 @@ fn a_type_path_finds_where_the_type_is_declared() {
     let resolver = Resolver::new(&tree);
     let last = module(&tree, "last");
     let seam = module(&tree, "sakura::seam");
-    let find = |path: &[&'static str]| resolver.declared_type(last, path, false);
-    assert_eq!(find(&["Call"]), Some((seam, "Hook")));
-    assert_eq!(find(&["sakura", "seam", "Hook"]), Some((seam, "Hook")));
+    let find = |path: &[&'static str]| resolver.named_type(last, path, false);
+    let hook = Some(NamedType::Declared(seam, "Hook"));
+    assert_eq!(find(&["Call"]), hook);
+    assert_eq!(find(&["sakura", "seam", "Hook"]), hook);
+    let own = Some(NamedType::Declared(module(&tree, "last::std"), "Own"));
+    assert_eq!(find(&["crate", "std", "Own"]), own);
+    assert_eq!(find(&["std", "Own"]), own);
+    let outside = |name| Some(NamedType::Outside(name));
     assert_eq!(
-        find(&["crate", "std", "Own"]),
-        Some((module(&tree, "last::std"), "Own"))
+        resolver.named_type(last, &["std", "Own"], true),
+        outside("Own")
     );
-    assert_eq!(find(&["std", "Own"]), find(&["self", "std", "Own"]));
-    assert_eq!(resolver.declared_type(last, &["std", "Own"], true), None);
-    for path in [&["Receiver"][..], &["Vec"], &["only"], &["sakura", "seam"]] {
+    assert_eq!(find(&["End"]), outside("Receiver"));
+    assert_eq!(find(&["Vec"]), outside("Vec"));
+    assert_eq!(find(&["only"]), outside("only"));
+    assert_eq!(find(&["sakura", "none", "Kind"]), outside("Kind"));
+    for path in [&["sakura", "seam"][..], &["Made"]] {
         assert_eq!(find(path), None, "{path:?}");
     }
     assert_eq!(resolver.start_of(last, "std"), Start::OwnPackage);

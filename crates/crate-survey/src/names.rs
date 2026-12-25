@@ -14,7 +14,7 @@ const MAX_ROUNDS: usize = 16;
 const MAX_DEPTH: usize = 200;
 
 /// 途中の名前に当てる物。
-const MIDDLE: &[Want] = &[Want::Path, Want::MacroMade];
+pub(crate) const MIDDLE: &[Want] = &[Want::Path, Want::MacroMade];
 /// 最後の名前に当てる物。
 pub(crate) const LAST: &[Want] = &[Want::Item, Want::Module, Want::MacroMade];
 

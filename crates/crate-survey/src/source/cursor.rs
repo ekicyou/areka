@@ -12,7 +12,7 @@ pub enum Vis {
 
 /// ファイル 1 つの字句。並びの外の番号は空の字句として読む。
 #[derive(Clone, Copy)]
-pub(super) struct Cursor<'t, 'a> {
+pub(crate) struct Cursor<'t, 'a> {
     pub tokens: &'t [Token<'a>],
 }
 

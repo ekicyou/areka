@@ -2,7 +2,7 @@
 
 mod attrs;
 pub mod cond;
-mod cursor;
+pub(crate) mod cursor;
 pub mod files;
 pub mod items;
 pub mod lex;

@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::modules::{ModuleId, ModuleTree};
-use crate::names::{self, Head, LAST, Lost, Names, Place, Trail, Want};
+use crate::names::{self, Head, LAST, Lost, Names, Place, Trail};
 use crate::source::items::UseItem;
 
 /// 項目の見分け。`owner` はパッケージの名前で、ワークスペースの外なら書いてあるクレートの名前。
@@ -53,6 +53,15 @@ pub enum Start {
     OutsideWorkspace,
 }
 
+/// 型の道の先の物。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NamedType<'t> {
+    /// ワークスペースの宣言の、在るモジュールと名前。
+    Declared(ModuleId, &'t str),
+    /// ワークスペースの外の型の、元の名前。たどれない道では、書いてある最後の名前。
+    Outside(&'t str),
+}
+
 /// `use` の項目 1 つをたどった結果。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Resolved {
@@ -98,22 +107,22 @@ impl<'t> Resolver<'t> {
         self.start(module, &mut vec![head, ""], false, &mut Trail::new())
     }
 
-    /// `module` に書いた型の道が指す、宣言の在るモジュールと名前。
-    pub fn declared_type(
+    /// `module` に書いた型の道が指す物。モジュールと、マクロで作る型では無い。
+    pub fn named_type(
         &self,
         module: ModuleId,
         path: &[&'t str],
         absolute: bool,
-    ) -> Option<(ModuleId, &'t str)> {
+    ) -> Option<NamedType<'t>> {
         let mut trail = Trail::new();
-        let wants = &[Want::Path];
-        match self
+        let walked = self
             .names
-            .walk(module, path, absolute, wants, &mut trail)
-            .ok()?
-        {
-            Place::Declared(module, decl) => Some((module, &decl.name)),
-            _ => None,
+            .walk(module, path, absolute, names::MIDDLE, &mut trail);
+        match walked {
+            Ok(Place::Declared(module, decl)) => Some(NamedType::Declared(module, &decl.name)),
+            Ok(Place::External(path)) => path.last().copied().map(NamedType::Outside),
+            Ok(_) => None,
+            Err(_) => path.last().copied().map(NamedType::Outside),
         }
     }
 
