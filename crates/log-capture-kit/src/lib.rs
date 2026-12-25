@@ -154,6 +154,7 @@
 //! - [`CapturedEvent::field_names_sorted`]／[`CapturedEvent::fields_map`] — フィールド集合を
 //!   ちょうどで固定する判定に使う（いずれも Debug 表現・名前の昇順）。
 //! - [`expect_one`] — メッセージに語を含むイベントが**ちょうど 1 件**在ることを主張して返す。
+//! - [`events_containing`] — メッセージに語を含むイベントを、届いた順に全部返す（0 件なら空）。
 //! - [`ExpectField::expect_field`] — フィールドの Debug 表現を引き、欠落を失敗にする。
 //! - [`ensure_interest_probes`] — 常駐の仕掛けを窓を開かずに確立する（冪等）。[`capture`] が
 //!   内部で呼ぶので、通常は消費側が直接呼ぶ必要は無い。
@@ -223,7 +224,7 @@ pub use capture::{CaptureWindowMarker, capture};
 pub use event::{
     CapturedEvent, FieldValue, LevelCounts, LineFormat, capture_lines, count_levels, format_line,
 };
-pub use expect::{ExpectField, expect_one};
+pub use expect::{ExpectField, events_containing, expect_one};
 #[cfg(feature = "env-filter")]
 pub use filter::capture_under_filter;
 pub use global::install_global_capture_all;
