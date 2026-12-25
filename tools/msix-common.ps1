@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  MSIX の包みの下回り（読み込み専用）: ConvertTo-MsixVersion（版の変換）・Get-RequiredRuntime（要る Windows App Runtime の名前と版）・Resolve-MsixIdentity（Identity の値を決めて検査する）・New-MsixManifest（雛形からマニフェストを作る）・New-MsixAssets（今のアイコンから絵 18 枚を書く）。
+  MSIX の包みの下回り（読み込み専用）: ConvertTo-MsixVersion（版の変換）・Get-RequiredRuntime（要る Windows App Runtime の名前と版）・Resolve-MsixIdentity（Identity の値を決めて検査する）・New-MsixManifest（雛形からマニフェストを作る）・New-MsixAssets（今のアイコンから絵 18 枚を書く）・ConvertFrom-MsixEntryName（.msix の項目の名前を復号する）・Test-MsixContent（.msix の中身を zip と突き合わせる）。
 
 .DESCRIPTION
   読み込み用（. で読み込む）。単独で回しても何もしない。
@@ -145,4 +145,52 @@ function New-MsixAssets([string]$IconDir, [string]$AssetsDir) {
     foreach ($name in $scaled.Keys) { Save-ScaledPng (Join-Path $IconDir 'app.png') $scaled[$name] (Join-Path $AssetsDir $name) }
     foreach ($name in $copied.Keys) { [IO.File]::Copy((Join-Path $IconDir $copied[$name]), (Join-Path $AssetsDir $name), $true) }
     @($scaled.Keys) + @($copied.Keys)
+}
+
+$MSIX_EXCLUDE   = @{ x64 = @('areka-shiori-host.arm64.exe'); arm64 = @() }   # zip に在って .msix に入れない物
+$MSIX_FOOTPRINT = @('AppxManifest.xml', 'AppxBlockMap.xml', '[Content_Types].xml', 'resources.pri')
+
+# .msix の項目の名前の % 符号化（UTF-8）を 1 回だけ復号し、区切りを / に揃える。
+function ConvertFrom-MsixEntryName([string]$Name) { [Uri]::UnescapeDataString($Name).Replace('\', '/') }
+
+# .msix の中身を、判定済みの zip と突き合わせる。否の文を全部返す（空なら合格・呼ぶ側は @() で包む）。読めないファイルは throw。
+# M1＝項目の過不足・M2＝zip にもある項目のバイト・M3＝x64 に Arm の実行ファイルが無い。$AssetNames は Assets/ の付かない名前。
+function Test-MsixContent([string]$MsixPath, [string]$ZipPath, [string]$Arch, [string[]]$AssetNames) {
+    # .NET の例外は文を打ち切るだけなので、呼び手の設定によらず止める
+    $ErrorActionPreference = 'Stop'
+    if (-not $MSIX_EXCLUDE.ContainsKey($Arch)) { throw "unknown arch: $(Show-Ascii $Arch)" }
+    $bad = [Collections.Generic.List[string]]::new()
+    $msix = $zip = $null
+    try {
+        $zip = Get-ZipEntryMap $ZipPath
+        $msix = Get-ZipEntryMap $MsixPath
+        # 末尾が / の項目はフォルダ
+        $files = @($zip.Map.Keys | Where-Object { -not $_.EndsWith('/') })
+        if (-not $files) { $bad.Add('M1 the zip has no files') }
+        $wanted = [Collections.Generic.HashSet[string]]::new([string[]](@($files | Where-Object { $_ -cnotin $MSIX_EXCLUDE[$Arch] }) +
+                $MSIX_FOOTPRINT + @($AssetNames | ForEach-Object { "Assets/$_" })), [StringComparer]::Ordinal)
+        $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+
+        # .Map は同じ名前の項目を 1 つにまとめてしまうので、項目を直に回す
+        foreach ($entry in $msix.Zip.Entries) {
+            $name = ConvertFrom-MsixEntryName $entry.FullName
+            $shown = Show-Ascii $name 0
+            if (-not $seen.Add($name)) { $bad.Add("M1 entries with the same decoded name: $shown") }
+            if (-not $wanted.Contains($name)) { $bad.Add("M1 unexpected entry: $shown") }
+            elseif ($zip.Map.ContainsKey($name) -and
+                -not [Linq.Enumerable]::SequenceEqual([byte[]](Read-ZipEntry $entry), [byte[]](Read-ZipEntry $zip.Map[$name]))) {
+                $bad.Add("M2 bytes differ from the zip: $shown")
+            }
+            if ($Arch -eq 'x64' -and $name -match '\.(exe|dll)\z') {
+                try {
+                    $machine = (Read-PeInfo (Read-ZipEntry $entry)).Machine
+                    if ($machine -in 0xAA64, 0x01C4) { $bad.Add(('M3 Arm machine type 0x{0:x4}: {1}' -f $machine, $shown)) }
+                } catch { $bad.Add("M3 cannot read as PE: $shown") }
+            }
+        }
+        $wanted | Where-Object { -not $seen.Contains($_) } | Sort-Object | ForEach-Object { $bad.Add("M1 entry missing: $(Show-Ascii $_ 0)") }
+    } finally {
+        foreach ($z in $msix, $zip) { if ($z) { $z.Zip.Dispose() } }
+    }
+    $bad.ToArray()
 }

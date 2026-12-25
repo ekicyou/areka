@@ -102,7 +102,7 @@
   - _Dispatch: mechanical — 絵の一覧を設計が与える_
   - _Requirements: 6.1, 6.2, 6.7_
 
-- [ ] 3.5 `.msix` の中身を、判定済みの zip と突き合わせる
+- [x] 3.5 `.msix` の中身を、判定済みの zip と突き合わせる
   - 項目の名前を復号し、外す一覧・管理用のファイル・絵を足し引きして過不足とバイトを比べる（判定 M1〜M3）。否は全部返す
   - 設計の「中身の検査」のうち、合格の組・欠け・余計・1 バイト違い・x64 に arm64 の exe・署名のファイル・日本語の名前の項目が通る
   - _Boundary: MsixCheck の中身の判定_
@@ -263,3 +263,4 @@
 - `New-MsixManifest` は空の Identity を断らない。4.1・4.2 は `Resolve-MsixIdentity` の `Error` を見て止まってから呼ぶ
 - PowerShell では `XmlAttribute` の `InnerText` が空で返ることがあった。XPath で読んだ属性は `.Value` で読む
 - `New-MsixAssets` は `Assets\` の付かない名前 18 個を返し、書き先に元から在るファイルは消さない。4.2 は空の配置フォルダに書く。`Test-MsixContent` の `$AssetNames` も `Assets/` なしの名前で受ける
+- `Test-MsixContent` などの判定は、否が 0 件なら `$null`、1 件なら文字列 1 つが返る。呼ぶ側は `@(…)` で受ける。4.2 は `Test-ZipContent` に合格した zip を渡す（外す exe が zip に無いことは、そちらが見る）

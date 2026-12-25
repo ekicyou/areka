@@ -46,6 +46,36 @@ function Read-TestManifest([string]$Text) {
     { param($XPath) $doc.SelectNodes($XPath, $ns) | ForEach-Object { $_ -is [Xml.XmlAttribute] ? $_.Value : $_.InnerText } }.GetNewClosure()
 }
 
+# Builds a zip and the .msix made from it, lets $Mutate change the two entry tables ($zip, $msix), and returns the
+# failures joined with ' | '.
+function Get-MsixContentFails([scriptblock]$Mutate = {}, [string]$Arch = 'x64') {
+    $bytes = { param($t) , [Text.Encoding]::ASCII.GetBytes($t) }
+    $zip = [ordered]@{
+        'areka.exe'                                                = New-Pe ($Arch -eq 'x64' ? 0x8664 : 0xAA64) $true @('KERNEL32.dll')
+        'areka-shiori-host.x86.exe'                                = New-Pe 0x014c $false @('KERNEL32.dll')
+        'areka-shiori-host.arm64.exe'                              = New-Pe 0xAA64 $true @('KERNEL32.dll')
+        'README.txt'                                               = & $bytes 'readme'
+        "ghost/a (1)+b/100%25 `u{982C}`u{5DEE}`u{5206}.pdn"        = & $bytes 'pdn'
+        'ghost/empty/'                                             = [byte[]]@()
+    }
+    $msix = [ordered]@{
+        'areka.exe'                                                = $zip['areka.exe']
+        'areka-shiori-host.x86.exe'                                = $zip['areka-shiori-host.x86.exe']
+        'README.txt'                                               = $zip['README.txt']
+        'ghost/a%20%281%29+b/100%2525%20%E9%A0%AC%E5%B7%AE%E5%88%86.pdn' = & $bytes 'pdn'
+        'Assets/Logo.png'                                          = & $bytes 'png'
+    }
+    foreach ($n in 'AppxManifest.xml', 'AppxBlockMap.xml', '[Content_Types].xml', 'resources.pri') { $msix[$n] = & $bytes $n }
+    if ($Arch -eq 'arm64') { $msix['areka-shiori-host.arm64.exe'] = $zip['areka-shiori-host.arm64.exe'] }
+    . $Mutate
+    $path = Join-Path $base "msix-content-$([guid]::NewGuid())"
+    New-Zip "$path.zip" $zip
+    New-Zip "$path.msix" $msix
+    $fails = @(Test-MsixContent "$path.msix" "$path.zip" $Arch @('Logo.png'))
+    foreach ($f in $fails) { Assert ($f -is [string] -and $f -cmatch '\A[\x20-\x7E]+\z') "not a printable ASCII string: $(Show-Ascii "$f")" }
+    $fails -join ' | '
+}
+
 $msixChecks = [ordered]@{
     'msix version'               = {
         foreach ($c in @(@('0.4.1', '0.4.1.0'), @('0.0.0', '0.0.0.0'), @('65535.65535.65535', '65535.65535.65535.0'))) {
@@ -299,5 +329,78 @@ $msixChecks = [ordered]@{
             Assert-Throws { New-MsixAssets $in $out } "missing.*$([regex]::Escape($gone))" $gone
             Assert (-not [IO.Directory]::Exists($out)) "${gone}: wrote before failing"
         }
+    }
+    'msix entry name'            = {
+        $jp = "`u{982C}`u{5DEE}`u{5206}.pdn"
+        foreach ($c in @(@('a/%E9%A0%AC%E5%B7%AE%E5%88%86.pdn', "a/$jp"), @('a/%e9%a0%ac%e5%b7%ae%e5%88%86.pdn', "a/$jp"), @("a/$jp", "a/$jp"),
+                @('a\b%5Cc%2Fd', 'a/b/c/d'), @('a+b%20c%2B', 'a+b c+'), @('100%25', '100%'), @('%2541', '%41'), @('[Content_Types].xml', '[Content_Types].xml'))) {
+            $got = ConvertFrom-MsixEntryName $c[0]
+            Assert ($got -ceq $c[1]) "$(Show-Ascii $c[0]) -> $(Show-Ascii $got)"
+        }
+    }
+    'msix content good'          = {
+        foreach ($arch in 'x64', 'arm64') {
+            $r = Get-MsixContentFails -Arch $arch
+            Assert ($r -ceq '') "${arch}: $r"
+        }
+    }
+    'msix content entries'       = {
+        $cases = [ordered]@{
+            'M1 entry missing: README.txt'                        = { $msix.Remove('README.txt') }
+            'M1 entry missing: resources.pri'                     = { $msix.Remove('resources.pri') }
+            'M1 entry missing: Assets/Logo.png'                   = { $msix.Remove('Assets/Logo.png') }
+            'M1 entry missing: ghost/a (1)+b/100%25 \u982C\u5DEE\u5206.pdn' = { $msix.Remove('ghost/a%20%281%29+b/100%2525%20%E9%A0%AC%E5%B7%AE%E5%88%86.pdn') }
+            'M1 unexpected entry: AppxSignature.p7x'              = { $msix['AppxSignature.p7x'] = [byte[]]@(1) }
+            'M1 unexpected entry: ghost/\u3042'                   = { $msix['ghost/%E3%81%82'] = [byte[]]@(1) }
+            'M1 unexpected entry: ghost/empty/'                   = { $msix['ghost/empty/'] = [byte[]]@() }
+            'M1 unexpected entry: readme.txt | M1 entry missing: README.txt' = { $b = $msix['README.txt']; $msix.Remove('README.txt'); $msix['readme.txt'] = $b }
+            'M1 entries with the same decoded name: README.txt'   = { $msix['README%2Etxt'] = $msix['README.txt'] }
+            'M1 entries with the same decoded name: d/x.txt'      = { $zip['d/x.txt'] = $msix['d/x.txt'] = $msix['d\x.txt'] = [byte[]]@(1) }
+            'M2 bytes differ from the zip: README.txt'            = { $b = $msix['README.txt'].Clone(); $b[-1]++; $msix['README.txt'] = $b }
+        }
+        foreach ($want in $cases.Keys) {
+            $r = Get-MsixContentFails $cases[$want]
+            Assert ($r -ceq $want) "want '$want' got '$r'"
+        }
+    }
+    'msix content machine'       = {
+        $r = Get-MsixContentFails { $msix['areka-shiori-host.arm64.exe'] = $zip['areka-shiori-host.arm64.exe'] }
+        Assert ($r -ceq 'M1 unexpected entry: areka-shiori-host.arm64.exe | M3 Arm machine type 0xaa64: areka-shiori-host.arm64.exe') "excluded exe: $r"
+        foreach ($m in 0xAA64, 0x01C4) {
+            $r = Get-MsixContentFails { $zip['ghost/x.DLL'] = $msix['ghost/x.DLL'] = New-Pe $m $true @('KERNEL32.dll') }
+            Assert ($r -ceq ('M3 Arm machine type 0x{0:x4}: ghost/x.DLL' -f $m)) "dll: $r"
+        }
+        $r = Get-MsixContentFails { $zip['x.exe'] = $msix['x.exe'] = [byte[]]@(1, 2) }
+        Assert ($r -ceq 'M3 cannot read as PE: x.exe') "not a PE: $r"
+    }
+    'msix content all failures'  = {
+        $r = Get-MsixContentFails { $msix.Remove('areka.exe'); $msix['x.txt'] = [byte[]]@(1); $msix['README.txt'] = [byte[]]@() }
+        foreach ($want in 'M1 entry missing: areka.exe', 'M1 unexpected entry: x.txt', 'M2 bytes differ from the zip: README.txt') {
+            Assert (($r -split ' \| ') -ccontains $want) "no '$want' in: $r"
+        }
+        # Nothing to compare with must not pass, even when the .msix has no app files either.
+        $r = Get-MsixContentFails { $zip.Clear(); $msix = [ordered]@{} + $msix; foreach ($k in @($msix.Keys -cmatch '^(areka|README|ghost)')) { $msix.Remove($k) } }
+        Assert ($r -ceq 'M1 the zip has no files') "empty zip: $r"
+    }
+    'msix content unreadable'    = {
+        $junk = Join-Path $base 'msix-junk'
+        [IO.File]::WriteAllText($junk, 'junk')
+        $zip = Join-Path $base 'msix-readable.zip'
+        New-Zip $zip ([ordered]@{ 'a.txt' = [byte[]]@(1) })
+        foreach ($c in @(@($junk, $zip, 'x64'), @($zip, $junk, 'x64'), @($zip, "$zip.none", 'x64'), @($zip, $zip, 'x86'))) {
+            $threw = $false
+            try { $null = Test-MsixContent $c[0] $c[1] $c[2] @() } catch { $threw = $true }
+            Assert $threw "did not throw: $($c -join ', ')"
+        }
+        # A .NET exception stops the function anywhere under a try, so only a caller without one shows that it stops by itself.
+        $ps = [powershell]::Create()
+        try {
+            $null = $ps.AddScript('param($Lib, $Junk, $Zip) . $Lib; $null = Test-MsixContent $Junk $Zip x64 @(); "went on"')
+            $null = $ps.AddArgument((Join-Path $PSScriptRoot 'msix-common.ps1')).AddArgument($junk).AddArgument($zip)
+            $out = try { $ps.Invoke() } catch { 'stopped' }
+            Assert ("$out" -ceq 'stopped') "caller without try: $out"
+        } finally { $ps.Dispose() }
+        [IO.File]::Delete($zip)
+        Assert (-not [IO.File]::Exists($zip)) 'the zip is still open'
     }
 }
