@@ -5,21 +5,23 @@ use std::collections::BTreeMap;
 use windows_core::{IUnknown, Interface};
 use windows_numerics::Matrix3x2;
 use wintf::com::shared::D2D1Bitmap1;
-use wintf::ecs::color::{ComposeMode, brush_color, prepare_dc};
+use wintf::ecs::color::{ComposeMode, brush_color, intermediate_format, prepare_dc};
 use wintf::ecs::types::ColorF;
 use wintf::numerics::RectF;
 
 use super::glyphs::{ColorPath, GlyphTarget, MarkShift, StruckLine, draw_layout_split_at};
 use super::nodes::RecordedLine;
+use super::pictures::{Picture, PictureUse};
 use super::pose::{GlyphBitmaps, PicturePlan, place, plan_pictures};
-use super::record::{LineInput, row_tiles, target_props};
+use super::record::{LineInput, row_tiles};
 use super::render::{LineDraw, MarkerPaint, segment_text_range, text_points};
+use super::underline::paint_level;
 use super::{ViewboxExecutor, color_f, device_err, none_err};
 use crate::TextLayerError;
 use crate::bindings::{
     D2D_RECT_F, D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_INTERPOLATION_MODE_LINEAR,
-    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_SIZE_U, DWRITE_TEXT_RANGE, ID2D1Bitmap1,
-    ID2D1Brush, ID2D1DeviceContext, ID2D1Image, ID2D1SolidColorBrush, IDWriteTextLayout,
+    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, DWRITE_TEXT_RANGE, ID2D1Bitmap1, ID2D1Brush,
+    ID2D1DeviceContext, ID2D1Image, ID2D1SolidColorBrush, IDWriteTextLayout,
 };
 use crate::canvas::{Resident, ResidentContent};
 use crate::draw::ResolvedFont;
@@ -32,7 +34,7 @@ use crate::writing::WritingMode;
 /// 途中の字（薄れている字・動いている字）のある行の焼いた絵の覚え（行の番号ごと）。焼いた絵は書き換えない。
 #[derive(Default)]
 pub(super) struct FadePictures {
-    rows: BTreeMap<usize, FadeRow>,
+    pub(super) rows: BTreeMap<usize, FadeRow>,
     /// テスト観測用: 残りの絵を焼いた回数（行ごとに 1）。
     #[cfg(test)]
     pub(super) rest_bakes: usize,
@@ -49,10 +51,10 @@ impl FadePictures {
     }
 }
 
-/// 1 行の焼いた絵（区切りごとの残りの絵と、字の絵）。
+/// 1 行の焼いた絵（区切りごとの残りの絵と、字の絵）。絵を持つ間は、その札も持つ。
 pub(super) struct FadeRow {
     key: LineKey,
-    pub rest: Vec<(PxRect, ID2D1Bitmap1)>,
+    pub rest: Vec<(PxRect, Picture)>,
     pub glyphs: GlyphBitmaps,
     pub range_independent: bool,
 }
@@ -345,13 +347,11 @@ impl ViewboxExecutor {
                 dots.push(self.dot_bitmap(ellipse, fill, k)?);
             }
         }
-        let has_image = draw
-            .markers
-            .iter()
-            .any(|m| matches!(m, MarkerPaint::Image(..)));
         let inline_x = mode == WritingMode::HorizontalTb;
+        let dc = self.dc.as_interface::<ID2D1DeviceContext>();
+        let paint = paint_level(dc, &self.dwrite);
         let plan = plan_pictures(
-            self.dc.as_interface::<ID2D1DeviceContext>(),
+            dc,
             &self.dwrite,
             draw,
             k,
@@ -359,6 +359,7 @@ impl ViewboxExecutor {
             mode,
             fade,
             kept.is_none(),
+            &mut |face, glyph| self.class_of(face, glyph, paint),
         )?;
         let marker_groups: Vec<Option<usize>> = glyphs
             .iter()
@@ -371,6 +372,8 @@ impl ViewboxExecutor {
             dots: &dots,
             k,
             plan: &plan,
+            grouped: fade.groups().len(),
+            exact: draw.needs_exact(plan.faces),
             marker_groups: &marker_groups,
             inline_x,
             hover_text: self.hover_text_id(resident),
@@ -408,7 +411,7 @@ impl ViewboxExecutor {
             key: spec.key.clone(),
             rest,
             glyphs,
-            range_independent: !has_image && !plan.bitmap_faces,
+            range_independent: !draw.has_image() && !plan.faces.bitmap,
         })
     }
 
@@ -425,41 +428,48 @@ impl ViewboxExecutor {
             .ok()
     }
 
-    /// 区切り `tile` の残りの絵と字の絵を焼く（`bake_tile` と同じ変換で、帯 → 字形 → 打ち消し線 → 下線 → 印の順）。
+    /// 区切り `tile` の残りの絵と字の絵を、控えから借りて焼く（`bake_tile` と同じ変換で、帯 → 字形 → 打ち消し線 → 下線 → 印の順）。
     fn bake_fade_tile(
         &self,
         input: &TileInput,
         tile: PxRect,
-    ) -> Result<(ID2D1Bitmap1, Vec<ID2D1Bitmap1>), TextLayerError> {
+    ) -> Result<(Picture, Vec<Picture>), TextLayerError> {
         let draw = input.draw;
-        let size = D2D1_SIZE_U {
-            width: (tile.right - tile.left) as u32,
-            height: (tile.bottom - tile.top) as u32,
-        };
+        let size = (
+            (tile.right - tile.left) as u32,
+            (tile.bottom - tile.top) as u32,
+        );
         let dc = self.dc.as_interface::<ID2D1DeviceContext>();
-        let props = target_props(self.compose);
-        let create = |what: &'static str| {
-            // SAFETY: 中身を渡さない（null）で作る。性質は呼び出しの間だけ生きる。
-            unsafe { dc.CreateBitmap(size, None, 0, &props) }.map_err(device_err(what))
+        let format = intermediate_format(self.compose);
+        let take = |of, exact, what: &'static str| {
+            let taken = self.pictures.take(dc, size, format, of, exact);
+            taken.map_err(device_err(what))
         };
-        let rest = create("CreateBitmap(残りの絵)")?;
+        let rest = take(PictureUse::Rest, input.exact, "CreateBitmap(残りの絵)")?;
         let pictures = (0..input.plan.count)
-            .map(|_| create("CreateBitmap(字の絵)"))
+            .map(|at| {
+                // 動いている字は後で傾くことがあり、傾けて置くと、絵の寸が違うだけで画素が変わる。
+                let (of, exact) = match at < input.grouped {
+                    true => (PictureUse::Group, input.exact),
+                    false => (PictureUse::Moving, true),
+                };
+                take(of, exact, "CreateBitmap(字の絵)")
+            })
             .collect::<Result<Vec<_>, _>>()?;
-        let picture_of = |part: usize| input.plan.picture_of[part].map(|at| &pictures[at]);
+        let picture_of = |part: usize| input.plan.picture_of[part].map(|at| &pictures[at].bitmap);
         // SAFETY: 的は直後の EndDraw の後に必ず外す。
         unsafe {
-            dc.SetTarget(&rest);
+            dc.SetTarget(&rest.bitmap);
             dc.BeginDraw();
         }
         self.dc.clear(None);
         for picture in &pictures {
-            // SAFETY: 描いている最中の DC の的を、同じ寸の生きている絵へ替える。
-            unsafe { dc.SetTarget(picture) };
+            // SAFETY: 描いている最中の DC の的を、生きている絵へ替える。
+            unsafe { dc.SetTarget(&picture.bitmap) };
             self.dc.clear(None);
         }
         // SAFETY: 的を残りの絵へ戻す。
-        unsafe { dc.SetTarget(&rest) };
+        unsafe { dc.SetTarget(&rest.bitmap) };
         let (left, top) = (-tile.left as f32, -tile.top as f32);
         let shift = Matrix3x2::translation(left, top);
         let scale = Matrix3x2 {
@@ -494,10 +504,12 @@ impl ViewboxExecutor {
             })
             .collect();
         let text_brush = draw.text_brush.as_interface::<ID2D1SolidColorBrush>();
+        let faces = input.plan.faces;
         let painted = draw_layout_split_at(
             dc,
             &self.dwrite,
-            &rest,
+            &rest.bitmap,
+            size,
             &draw.layout,
             draw.origin,
             text_brush,
@@ -505,6 +517,7 @@ impl ViewboxExecutor {
             color,
             &marked,
             &draw.shift,
+            faces.color.then(|| self.reuse(draw, &scale, faces)),
         )
         .and_then(|struck| {
             let mut pieces = line_pieces(draw, struck, scale, input.hover_text.as_ref())?;
@@ -515,9 +528,9 @@ impl ViewboxExecutor {
                         Some(picture) => picture,
                         None => continue,
                     },
-                    None => &rest,
+                    None => &rest.bitmap,
                 };
-                // SAFETY: 描いている最中の DC の的を同じ寸の生きている絵へ替え、生きている筆で矩形を塗る。
+                // SAFETY: 描いている最中の DC の的を生きている絵へ替え、生きている筆で矩形を塗る。
                 unsafe {
                     dc.SetTarget(to);
                     dc.SetTransform(&piece.transform);
@@ -536,9 +549,9 @@ impl ViewboxExecutor {
                     Some(picture) => picture,
                     None => continue,
                 },
-                None => &rest,
+                None => &rest.bitmap,
             };
-            // SAFETY: 描いている最中の DC の的を、同じ寸の生きている絵へ替える。
+            // SAFETY: 描いている最中の DC の的を、生きている絵へ替える。
             unsafe { dc.SetTarget(to) };
             match marker {
                 MarkerPaint::Dot(..) => {
@@ -573,6 +586,7 @@ impl ViewboxExecutor {
         let painted = painted.map_err(device_err("字形の走りの描き(焼き分け)"));
         let end = end.map_err(device_err("EndDraw(焼き分け)"));
         painted.and(end)?;
+        self.pictures.finish_art();
         Ok((rest, pictures))
     }
 }
@@ -583,6 +597,10 @@ struct TileInput<'a> {
     dots: &'a [(RectF, ID2D1Bitmap1)],
     k: f32,
     plan: &'a PicturePlan,
+    /// 薄れの組の絵の枚数（焼く絵の番号がこれ以上なら、動いている字の絵）。
+    grouped: usize,
+    /// 残りの絵と薄れの組の絵を、寸ちょうどで借りるか。
+    exact: bool,
     /// 行の中の印ごとの、その字の集まりの番号（途中の字でなければ `None`）。
     marker_groups: &'a [Option<usize>],
     inline_x: bool,

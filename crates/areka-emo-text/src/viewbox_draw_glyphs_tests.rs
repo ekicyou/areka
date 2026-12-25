@@ -1,5 +1,7 @@
 //! 色つきの字形を絵として取り込む受け手の画素（WARP・D2D の直描きとの突き合わせ）と、受け手の境界・錠を取れないときの失敗。
 
+use std::mem::ManuallyDrop;
+
 use super::*;
 
 use crate::bindings::D2D_SIZE_U;
@@ -34,6 +36,22 @@ const EFFECT: ColorF = ColorF {
 enum By {
     Renderer,
     D2d,
+}
+
+/// 色つきの字形を [`ColorPath::Art`] で描く [`draw_layout_as`]。
+fn draw_layout(
+    dc: &ID2D1DeviceContext,
+    factory: &IDWriteFactory2,
+    row: &ID2D1Bitmap1,
+    layout: &IDWriteTextLayout,
+    origin: Vector2,
+    brush: &ID2D1SolidColorBrush,
+    world: Matrix3x2,
+) -> Result<()> {
+    let color = ColorPath::Art;
+    draw_layout_as(
+        dc, factory, row, SIZE, layout, origin, brush, world, color, None,
+    )
 }
 
 struct Bench {
@@ -421,10 +439,12 @@ fn run_pixels(
                 .expect("解析器"),
             paint: None,
             row: row.clone(),
+            tile: SIZE,
             world: Matrix3x2::identity(),
             brush: b.brush(TEXT, ComposeMode::F16),
             art: Default::default(),
             failure: Default::default(),
+            reuse: None,
         };
         draw(&painter, &run);
         painter.to_row().expect("閉じる");
@@ -456,7 +476,7 @@ fn the_foreground_layer_uses_the_srgb_text_color() {
         };
         let brush = painter.brush.clone().into();
         painter
-            .color_part(&part, &brush, &Matrix3x2::identity())
+            .color_part(&part, &brush, &Matrix3x2::identity(), None)
             .expect("層");
         // SAFETY: 写した走りの顔を 1 度だけ落とす。
         unsafe { ManuallyDrop::drop(&mut part.base.glyphRun.fontFace) };

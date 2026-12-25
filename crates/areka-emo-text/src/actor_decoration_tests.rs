@@ -357,6 +357,7 @@ fn failing_build_never_attaches_and_leaves_no_window_child() {
     use super::decoration::build_actor_render;
     use super::test_support::{com_world, geo_model, window_children};
     use crate::surface::TextSurface;
+    use crate::viewbox_draw::LayerPictures;
     use wintf::ecs::GraphicsCore;
 
     let (mut world, window, _slot) = com_world();
@@ -383,6 +384,7 @@ fn failing_build_never_attaches_and_leaves_no_window_child() {
         resolved.mode,
         &TextLayerConfig::default(),
         std::rc::Rc::new(crate::draw::ProbeCache::new()),
+        std::rc::Rc::new(LayerPictures::new(&Default::default())),
         &ActorKey::from("sakura"),
     );
 

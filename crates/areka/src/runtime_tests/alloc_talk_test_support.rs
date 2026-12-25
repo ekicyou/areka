@@ -17,6 +17,8 @@
 //! 数える区間の前に温まりのトークを置く（区間の数え方は変えない）。バルーンに入る行の数で頭打ちに
 //! なる物、bevy の実体の番号で引く表、seriko の刻みの作業の入れ物は、上限に届くまでは増える。
 //! 上限に届いた後に増える物だけを残骸として数えるために、先に上限まで作らせる（[`TalkRig::warm_up`]）。
+//! バルーンの絵の控えは、上限（256 枚）まで育つのに時間が掛かるので、区間の始めと終わりに、使っていない
+//! 絵を手放して数から除く（[`drop_unused_pictures`]）。
 
 use std::any::TypeId;
 use std::cell::RefCell;
@@ -29,6 +31,7 @@ use std::time::Duration;
 use alloc_count_kit::{AllocSession, AllocTally, CountSessionMarker};
 use areka_actor::ActorHandle;
 use areka_emo_text::actor::TextLayerRuntime;
+use areka_emo_text::viewbox_draw::drop_unused_pictures;
 use areka_ghost::GhostRuntime;
 use areka_ghost::dispatcher::DispatcherMsg;
 use areka_ghost::sink::{BootCueSink, TalkMeta};
@@ -568,6 +571,7 @@ impl TalkRig {
         keep: Option<&mut Option<Box<[u8; 40]>>>,
     ) -> AllocTally {
         let calls = self.all_shiori_calls();
+        drop_unused_pictures(&mut self.world);
         let ((), tally) = session.window(|| {
             for talk in talks {
                 self.play(*talk);
@@ -576,6 +580,7 @@ impl TalkRig {
                 *keep = Some(Box::new([0; 40]));
             }
             self.settle_actors();
+            drop_unused_pictures(&mut self.world);
         });
         assert_eq!(
             self.all_shiori_calls(),
@@ -611,6 +616,7 @@ impl TalkRig {
         keep: Option<&mut Option<Box<[u8; 40]>>>,
     ) -> AllocTally {
         self.counting.armed.store(true, Ordering::Relaxed);
+        drop_unused_pictures(&mut self.world);
         let ((), tally) = session.window(|| {
             for drive in drives {
                 self.drive(drive);
@@ -619,6 +625,7 @@ impl TalkRig {
                 *keep = Some(Box::new([0; 40]));
             }
             self.settle_actors();
+            drop_unused_pictures(&mut self.world);
         });
         tally
     }

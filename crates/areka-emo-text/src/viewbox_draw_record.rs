@@ -1,6 +1,7 @@
 //! viewbox_draw の子: 文字の区画の 1 フレーム（行の範囲と集まり → 鍵の変わった行だけ命令の列へ記録 →
 //! 送りの節と行の節の同期）と、行の絵と既定の丸の印の焼いた絵。
 
+use std::collections::HashMap;
 use std::mem::ManuallyDrop;
 
 use bevy_ecs::world::World;
@@ -10,23 +11,25 @@ use wintf::com::shared::{D2D1Bitmap1, D2D1CommandList, D2D1SolidColorBrush};
 use wintf::ecs::color::{ComposeMode, intermediate_format, prepare_dc};
 use wintf::numerics::RectF;
 
-use super::glyphs::draw_layout;
+use super::glyphs::{ColorPath, Reuse, draw_layout_as};
 use super::nodes::{LineNodes, RecordedLine, SyncOutcome};
+use super::pictures::{GlyphClass, Picture, PictureUse};
 use super::pose::put_still;
 use super::render::{LineDraw, MarkerPaint};
-use super::underline::draws_bitmap_glyphs;
+use super::underline::{RowFaces, glyph_class, paint_level, row_faces};
 use super::{ViewboxExecutor, device_err, none_err};
 use crate::TextLayerError;
 use crate::bindings::{
     D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1,
     D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT, D2D1_ELLIPSE, D2D1_INTERPOLATION_MODE_LINEAR,
     D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_PIXEL_FORMAT, D2D1_RECT_F, D2D1_SIZE_U,
-    ID2D1Bitmap1, ID2D1DeviceContext, ID2D1Image, ID2D1SolidColorBrush, IDWriteTextFormat,
+    DWRITE_PAINT_FEATURE_LEVEL, ID2D1Bitmap1, ID2D1DeviceContext, ID2D1Image, ID2D1SolidColorBrush,
+    IDWriteFontFace, IDWriteTextFormat,
 };
 use crate::canvas::{ChoiceLineContent, ContentCanvas, ResidentContent};
-use crate::draw::ResolvedFont;
+use crate::draw::{FontCatalog, FontFace, ResolvedFont};
 use crate::layout::VisibleWindow;
-use crate::look::StyleTable;
+use crate::look::{FontNames, StyleId, StyleTable, TextLook};
 use crate::region::ScaleContract;
 use crate::underline::{StrokeRect, pull_window};
 use crate::viewbox::{LineOverhang, PxRect, block_axis_vector, collect_lines};
@@ -51,11 +54,14 @@ pub(super) struct LineInput<'a> {
 /// 丸の絵の鍵（k・中心の物理ピクセルの端数の位相 x・y・半径・色の 4 成分。どれもビットそのもの）。
 pub(super) type DotKey = (u32, (u32, u32), u32, [u32; 4]);
 
+/// 覚える丸の絵の上限（枚）。
+pub(super) const DOTS_MAX: usize = 64;
+
 /// 行の記録の作業の入れ物（焼いた丸の絵と区切りの絵の列）。記録の後は空にして容量だけ残す。
 #[derive(Default)]
 pub struct RecordScratch {
     dots: Vec<(RectF, ID2D1Bitmap1)>,
-    tiles: Vec<(PxRect, ID2D1Bitmap1)>,
+    tiles: Vec<(PxRect, Picture)>,
 }
 
 impl RecordScratch {
@@ -66,12 +72,45 @@ impl RecordScratch {
     }
 }
 
+/// 最後に成功した同期の装飾の表の写しと、その候補列（既定を含む）が解けた顔（空なら次の成功で取り直す）。
+#[derive(Default)]
+pub(super) struct DrawnStyles {
+    table: StyleTable,
+    faces: HashMap<FontNames, FontFace>,
+}
+
+impl DrawnStyles {
+    fn new(table: &StyleTable, default: &TextLook, fonts: &FontCatalog) -> DrawnStyles {
+        let mut faces = HashMap::new();
+        for id in 0..=table.len() as u32 {
+            let name = &table.resolve(StyleId(id), default).name;
+            if !faces.contains_key(name) {
+                faces.insert(name.clone(), fonts.face_or_default(name));
+            }
+        }
+        DrawnStyles {
+            table: table.clone(),
+            faces,
+        }
+    }
+
+    /// 候補列のどれかが、描いたときと違う顔に解けるか。
+    fn faces_moved(&self, fonts: &FontCatalog) -> bool {
+        self.faces
+            .iter()
+            .any(|(name, face)| fonts.face_or_default(name) != *face)
+    }
+}
+
 impl ViewboxExecutor {
     /// 送りの位置を決め、区画と交わる行を集め、鍵の変わった行だけ記録して送りの節と行の節へ同期する。
     ///
     /// 途中の字の欄のある行は焼き分けの記録へ、無い行は今の道へ回す。
-    /// 何か書いたら `true`。行の外の入力（既定の書式・印の見た目・方向・台詞の切れ目・合成の色空間）が
-    /// 変わったら覚えた鍵と焼き分けの絵の覚えを忘れて全部の行を記録し直す。記録の失敗は記録した所が
+    /// 何か書いたら `true`。消去の要求が立っていて行の在る回も、何も書かなくても `true`（消去で外された
+    /// 選択肢の当たり行の写しを、呼び手が作り直すため）。行の外の入力（既定の書式・印の見た目・方向・
+    /// 合成の色空間）が変わったら覚えた鍵と焼き分けの絵の覚えを忘れて全部の行を記録し直す。台詞の切れ目では、
+    /// 途中の字を持つ行と、装飾の番号の指す見た目が替わった行の鍵だけを忘れる（候補列の解ける書体の顔が
+    /// 替わっていれば、全部の行の鍵を忘れる）。記録の失敗は記録した所が
     /// `error!` を残し、鍵と絵の覚えを忘れて `Err`（位置は確定しない・次のフレームで全部の行を記録し直す）。
     pub(super) fn sync_lines(
         &mut self,
@@ -89,6 +128,16 @@ impl ViewboxExecutor {
             self.forget_fade_pictures();
             self.forget_lines = false;
             self.line_input = Some((input.font.clone(), input.mode));
+            self.drawn_styles.faces.clear();
+        } else if self.planner.clear_pending() {
+            if self.drawn_styles.faces_moved(&self.fonts) {
+                lines.forget();
+                self.drawn_styles.faces.clear();
+            }
+            let (before, default) = (&self.drawn_styles.table, &input.font.looks.default);
+            lines.forget_where(|key| {
+                key.fade().is_some() || key.restyled(before, input.styles, default)
+            });
         }
         let k = input.contract.scale;
         let target = self
@@ -140,8 +189,12 @@ impl ViewboxExecutor {
             ));
         }
         self.apply_fades(&mut specs);
-        let clearing = u64::from(self.planner.clear_pending());
+        let clearing = self.planner.clear_pending();
         let synced = lines.sync(world, scroll, &specs, &mut |spec| {
+            #[cfg(test)]
+            if FAIL_ROW.get() == Some(spec.index) {
+                return Err(none_err("行の記録(テストの失敗)"));
+            }
             // 見える窓より前の行で寄せの答えを持つのは、押し出されて切り抜きだけを直す行。線は最後に描いた所に置く。
             let pull = if spec.index >= input.window.first_visible_line {
                 Some((bound, shift))
@@ -175,11 +228,15 @@ impl ViewboxExecutor {
         };
         self.retire_fade_pictures(&specs);
         self.planner.commit_position(target);
-        self.stats.full_clears += clearing;
+        if self.drawn_styles.faces.is_empty() || self.drawn_styles.table != *input.styles {
+            self.drawn_styles =
+                DrawnStyles::new(input.styles, &input.font.looks.default, &self.fonts);
+        }
+        self.stats.full_clears += u64::from(clearing);
         self.stats.line_records += outcome.recorded as u64;
         self.stats.line_spawns += outcome.spawned as u64;
         self.stats.line_despawns += outcome.despawned as u64;
-        Ok(outcome != SyncOutcome::default())
+        Ok(outcome != SyncOutcome::default() || (clearing && !specs.is_empty()))
     }
 
     /// 1 行の描きを行の範囲の絵に焼き、それを 1:1 で置く閉じた命令の列と、描く範囲に依らない宣言の真偽を返す
@@ -230,7 +287,7 @@ impl ViewboxExecutor {
         settled: PxRect,
         k: f32,
         dots: &mut Vec<(RectF, ID2D1Bitmap1)>,
-        tiles: &mut Vec<(PxRect, ID2D1Bitmap1)>,
+        tiles: &mut Vec<(PxRect, Picture)>,
     ) -> Result<RecordedLine, TextLayerError> {
         let dc = self.dc.as_interface::<ID2D1DeviceContext>();
         prepare_dc(dc, self.compose);
@@ -239,11 +296,10 @@ impl ViewboxExecutor {
                 dots.push(self.dot_bitmap(ellipse, fill, k)?);
             }
         }
-        let has_image = draw
-            .markers
-            .iter()
-            .any(|m| matches!(m, MarkerPaint::Image(..)));
-        let bitmap_faces = draws_bitmap_glyphs(&draw.layout, k, (draw.origin.x, draw.origin.y))?;
+        let paint = paint_level(self.dc.as_interface(), &self.dwrite);
+        let class = &mut |face: &_, glyph| self.class_of(face, glyph, paint);
+        let faces = row_faces(&draw.layout, k, (draw.origin.x, draw.origin.y), class)?;
+        let exact = draw.needs_exact(faces);
 
         // SAFETY: 生きている DC の値を読むだけ。
         let max = unsafe {
@@ -252,7 +308,7 @@ impl ViewboxExecutor {
                 .GetMaximumBitmapSize()
         };
         for tile in row_tiles(range, max) {
-            tiles.push((tile, self.bake_tile(draw, dots, tile, k)?));
+            tiles.push((tile, self.bake_tile(draw, dots, tile, k, faces, exact)?));
         }
 
         let dc = self.dc.as_interface::<ID2D1DeviceContext>();
@@ -265,8 +321,8 @@ impl ViewboxExecutor {
             dc.BeginDraw();
         }
         self.dc.set_transform(&Matrix3x2::identity());
-        for (tile, bitmap) in tiles.iter() {
-            put_still(&self.dc, settled, *tile, bitmap, 1.0);
+        for (tile, picture) in tiles.iter() {
+            put_still(&self.dc, settled, *tile, &picture.bitmap, 1.0);
         }
         // SAFETY: BeginDraw と対の EndDraw。的は成否によらず外す。
         let end = unsafe { dc.EndDraw(None, None) }.ok();
@@ -278,32 +334,60 @@ impl ViewboxExecutor {
         Ok(RecordedLine {
             list,
             content: settled,
-            range_independent: !has_image && !bitmap_faces,
+            range_independent: !draw.has_image() && !faces.bitmap,
+            holds: tiles.iter().map(|(_, p)| p.hold.clone()).collect(),
         })
     }
 
-    /// 行の範囲の区切り `tile` の絵を焼く。
+    /// 字形の種類（この場所の表に無ければ聞く。`paint` は [`paint_level`] の値）。
+    pub(super) fn class_of(
+        &self,
+        face: &IDWriteFontFace,
+        glyph: u16,
+        paint: Option<DWRITE_PAINT_FEATURE_LEVEL>,
+    ) -> GlyphClass {
+        #[cfg(test)]
+        if REUSE_OFF.get() {
+            return GlyphClass::Plain;
+        }
+        self.pictures.class(face, glyph, paint.is_some(), || {
+            glyph_class(&self.dwrite, face, glyph, paint)
+        })
+    }
+
+    /// 行 `draw` の帯を塗った絵へ、変換 `world` の下に字を描くときの、覚えた字の絵の使い回しの入力。
+    pub(super) fn reuse(&self, draw: &LineDraw, world: &Matrix3x2, faces: RowFaces) -> Reuse {
+        let bands = draw.hover.as_ref().map_or(&[][..], |hover| &hover.rects);
+        Reuse::new(&self.pictures, bands, world, faces.edged)
+    }
+
+    /// 行の範囲の区切り `tile` の絵を、控えから借りて焼く（借りた絵は、`exact` なら区切りと同じ寸で、偽なら右と下が大きいことがある）。
     ///
     /// `scale(k)` に区切りの左上の整数の平行移動を足した変換の下で、ホバーの塗り → 字 → 下線 → 印の順に
     /// 焼く（字の位相は物理ピクセルの端数そのまま）。既定の丸の印は焼いた丸の絵 `dots` を 1:1 に置く。
+    /// 行に色つきの字形が在れば（`faces`）、覚えた字の絵を使う受け手で描く。
     fn bake_tile(
         &mut self,
         draw: &LineDraw,
         dots: &[(RectF, ID2D1Bitmap1)],
         tile: PxRect,
         k: f32,
-    ) -> Result<ID2D1Bitmap1, TextLayerError> {
-        let size = D2D1_SIZE_U {
-            width: (tile.right - tile.left) as u32,
-            height: (tile.bottom - tile.top) as u32,
-        };
+        faces: RowFaces,
+        exact: bool,
+    ) -> Result<Picture, TextLayerError> {
+        let size = (
+            (tile.right - tile.left) as u32,
+            (tile.bottom - tile.top) as u32,
+        );
         let dc = self.dc.as_interface::<ID2D1DeviceContext>();
-        // SAFETY: 中身を渡さない（null）で作る。性質は呼び出しの間だけ生きる。
-        let row = unsafe { dc.CreateBitmap(size, None, 0, &target_props(self.compose)) }
+        let format = intermediate_format(self.compose);
+        let row = self
+            .pictures
+            .take(dc, size, format, PictureUse::Row, exact)
             .map_err(device_err("CreateBitmap(行の絵)"))?;
         // SAFETY: 的は直後の EndDraw の後に必ず外す。
         unsafe {
-            dc.SetTarget(&row);
+            dc.SetTarget(&row.bitmap);
             dc.BeginDraw();
         }
         self.dc.clear(None);
@@ -325,11 +409,28 @@ impl ViewboxExecutor {
         let options = self.text_draw_options();
         let layout = &draw.layout;
         let brush = draw.text_brush.as_interface::<ID2D1SolidColorBrush>();
-        let text = match self.compose {
-            ComposeMode::F16 if options & D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT != 0 => {
-                draw_layout(dc, &self.dwrite, &row, layout, draw.origin, brush, scale)
+        let path = match self.compose {
+            _ if options & D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT == 0 => None,
+            ComposeMode::F16 => Some(ColorPath::Art),
+            ComposeMode::U8 => faces.color.then_some(ColorPath::Direct),
+        };
+        let text = match path {
+            Some(path) => {
+                let reuse = faces.color.then(|| self.reuse(draw, &scale, faces));
+                draw_layout_as(
+                    dc,
+                    &self.dwrite,
+                    &row.bitmap,
+                    size,
+                    layout,
+                    draw.origin,
+                    brush,
+                    scale,
+                    path,
+                    reuse,
+                )
             }
-            _ => {
+            None => {
                 // SAFETY: 描いている最中の DC へ、生きている行と筆で字を描く。
                 unsafe { dc.DrawTextLayout(draw.origin, layout, brush, options) };
                 Ok(())
@@ -375,6 +476,7 @@ impl ViewboxExecutor {
         let text = text.map_err(device_err("字形の走りの描き(行の絵)"));
         let end = end.map_err(device_err("EndDraw(行の絵)"));
         text.and(end)?;
+        self.pictures.finish_art();
         Ok(row)
     }
 
@@ -440,6 +542,9 @@ impl ViewboxExecutor {
         {
             self.dots_baked += 1;
         }
+        if self.dots.len() >= DOTS_MAX {
+            self.dots.clear();
+        }
         self.dots.insert(key, bitmap.clone());
         Ok((rect, bitmap))
     }
@@ -484,6 +589,14 @@ pub(super) fn target_props(mode: ComposeMode) -> D2D1_BITMAP_PROPERTIES1 {
         bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
         colorContext: ManuallyDrop::new(None),
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// 真のとき、どの行も色つきの字形の無い行として記録する（覚えた字の絵を使わない前の手順になる）。
+    pub(crate) static REUSE_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// その番号の行の記録が、行の節の同期の中で失敗する。
+    pub(crate) static FAIL_ROW: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
 }
 
 fn to_d2d_rect(r: &RectF) -> D2D1_RECT_F {

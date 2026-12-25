@@ -337,7 +337,7 @@ fn a_failed_collection_skips_the_frame_and_the_next_frame_retries() {
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(12)));
     let region = TextRegion::resolve(&geo_model(Some(12)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let default = &font.looks.default;
     let mut styles = StyleTable::default();
     let under = styles.intern(
@@ -407,7 +407,7 @@ fn a_failed_restore_forgets_the_line_and_the_next_frame_rebuilds_it() {
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(12)));
     let region = TextRegion::resolve(&geo_model(Some(12)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let default = &font.looks.default;
     let mut styles = StyleTable::default();
     let under = styles.intern(
@@ -666,7 +666,7 @@ fn a_scroll_after_a_pulled_bottom_row_matches_one_frame_drawing() {
     let mut font = ResolvedFont::resolve(&model);
     font.looks.default.underline = true;
     let region = TextRegion::resolve(&model, image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let styles = StyleTable::default();
     let rows = |n: usize| {
         let mut items: Vec<TextItem> = Vec::new();
@@ -927,7 +927,7 @@ fn recorder() -> UnderlineRecorder {
         scale: 1.0,
         recorded: Default::default(),
         failure: Default::default(),
-        bitmap_faces: Default::default(),
+        faces: Default::default(),
         probe: None,
     }
 }

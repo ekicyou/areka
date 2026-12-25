@@ -189,7 +189,7 @@ fn committed_is_whole_pixel_at_every_scale() {
     )
     .unwrap();
     for k in SCALES {
-        let contract = ScaleContract::new(k, None);
+        let contract = ScaleContract::new(k);
         for n in 0..8 {
             let state = planner.resolve_position(-12.3 * n as f32, &contract);
             assert!(
