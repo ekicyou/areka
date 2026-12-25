@@ -409,6 +409,7 @@
   MOUSEINPUT
   MSG
   MonitorFromPoint
+  MonitorFromRect
   MonitorFromWindow
   NONCLIENTMETRICSW
   OBJID_CLIENT

@@ -17,7 +17,7 @@ mod window_proc;
 pub mod world;
 
 pub use dola::{DolaAnimator, tick_dola_animators};
-pub use types::{ColorF, Point, PointF, PointI, Rect, RectI, SizeI};
+pub use types::{ColorF, InsetsPx, Point, PointF, PointI, Rect, RectI, SizeI};
 
 pub use app::*;
 pub use bevy_ecs::hierarchy::{ChildOf, Children};

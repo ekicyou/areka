@@ -170,6 +170,15 @@ pub struct RectI {
     pub bottom: i32,
 }
 
+/// 物理ピクセルの幅（画面の向き）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct InsetsPx {
+    pub left: i32,
+    pub top: i32,
+    pub right: i32,
+    pub bottom: i32,
+}
+
 /// 整数座標の点。Win32 `POINT` と同じ並び（[`Point`] と同じ型）。
 pub type PointI = Point;
 
