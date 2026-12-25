@@ -67,3 +67,38 @@
 1. 設計の話し合い（`/kiro-design-discussion emo-text-color-glyph-reuse`）で重大な問題 1〜3 を決め、`design.md` に書く。
 2. 小さな指摘 1〜7 を同じ回で直す。
 3. `/kiro-spec-tasks emo-text-color-glyph-reuse` へ進む。
+
+## 実装前の突き合わせ（2026-12-24・main `a85c32afe`）
+
+文書が `main` に入った後（`a083c2d82` より後）の変更と、設計・タスクを突き合わせた。ソースを読んだだけで、組み立ても測りもしていない。
+
+**判定は GO である。** 骨組みを変えるずれは無い。直す所は下の 3 件で、ずれ 1 の (b) は要件 8.9 の文に及ぶ。2026-12-24 に開発者が 3 件とも推奨どおりに承認し、`requirements.md`・`design.md`・`tasks.md` を直した。
+
+### ずれ
+
+1. **机の取り方が今の決まりと合わない。** 正本は `doc/impl-watch.md` の「判定の基準」である。
+   - (a) `tasks.md` の「進め方の決まり」は、実 GPU のテストと測りの間、排他テストの机を取ると書く。今の決まりでは、画面を出さずに絵をメモリの上で比べるテストは、GPU を使っても机を取らない。
+   - (b) 時間の比べは、画面を出さなくても負荷テストの机（`--desk test,sole`）を取る決まりである。当たるのはタスク 1.3 の M7 とタスク 8.1 である。要件 8.9 とタスク 8.1 は「静かな机を使わない」と書くので、決まりと食い違う。
+   - 推奨: (a) は「机を取らない」へ直す。(b) は、M7 と 8.1 の測る間だけ負荷テストの机を取る形に直し、要件 8.9 は「長い負荷の走りを使わない」だけを残す。8.5 は 8 組・2 つの道の中央値を 1 つずつ比べるので、ほかのセッションの組み立てと重なると判定が揺れうる。
+2. **字が別の場所へ移る動きが増えた。** `parallel-visual-script` の `\s` で、まだ現れていない字が、同じ台詞の途中で別の `PlaceKey` へ移る（`state_reroute.rs`）。覚えは場所ごとなので、移った先で初めて描く字形は焼き直しになる。画素と絵の寿命には響かない（元の場所の行は、普通の記録し直しと同じ道を通る）。
+   - 推奨: 設計の Count Tests に「この動きを台本に入れない」と 1 行足す。覚えの持ち方は変えない。
+3. **`lib.rs` の行数が古い。** 設計の表の 702 は、今は 716 である。上限までの余裕は十分に在る。
+   - 推奨: 数だけ直す。
+
+### 変わっていないこと
+
+| 確かめたこと | 結果 |
+|---|---|
+| 設計が変えるファイルの行数 | `lib.rs` のほかは設計の数と同じ |
+| 設計が名指す関数と型 | 在る。描く道・節・場所の片付け（`viewbox_draw*.rs`・`marker_surface.rs`・`actor_box.rs`・`actor_forget.rs`・`actor_present.rs`）は、文書の後に変わっていない |
+| 1 回の tick の順番 | `crates/wintf/src` に差が無い。本番で `present_frame` を呼ぶのは `scale_text.rs` の 1 か所だけ |
+| `ScaleContract::new` の呼び手 | 33 ファイル・91 か所。`crates/areka-emo-text` の外の呼び手と、`author_dpi` を読む本番の所は無い |
+| `PURE_SOURCES` の母数 | 126（設計は直してある） |
+| 束縛 | `GetGlyphRunWorldBounds`・`GetGlyphImageFormats` は在る。`GetImageWorldBounds` は無く、設計どおり足す |
+| 依存 | `areka-emo-text` の `Cargo.toml` に差が無い |
+
+### ほかの spec との約束
+
+- C46 のほかの 5 本とは、触るソースファイルが重ならない（`roadmap.md` の編成根拠）。
+- `text-combine-upright`・`balloon-image-layer`・`balloon-font-file`・`balloon-markers` は、この spec の設計に合わせて書いてある。この spec が先に着地するので、ここで直す物は無い。
+- 網羅台帳に、この spec が受け持つ行は無い。`owner` と `owner_count` の登記は要らない。

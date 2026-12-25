@@ -25,14 +25,7 @@ fn area(rect: (i32, i32, i32, i32), image: (u32, u32), k: f32, moves: bool) -> T
     let r = region(rect, image);
     let lim = (image.0 as f32, image.1 as f32);
     let clip = (r.right().min(lim.0), r.bottom().min(lim.1));
-    text_area(
-        &r,
-        clip,
-        lim,
-        (3.0, 5.0),
-        &ScaleContract::new(k, None),
-        moves,
-    )
+    text_area(&r, clip, lim, (3.0, 5.0), &ScaleContract::new(k), moves)
 }
 
 fn margin(left: u32, top: u32, right: u32, bottom: u32) -> Margin {
@@ -48,7 +41,7 @@ fn margin(left: u32, top: u32, right: u32, bottom: u32) -> Margin {
 fn no_margin_when_nothing_moves_and_matches_the_plain_formula() {
     for k in [1.0_f32, 1.25, 1.5] {
         let r = region((7, 9, 90, 70), (100, 80));
-        let c = ScaleContract::new(k, None);
+        let c = ScaleContract::new(k);
         let a = area((7, 9, 90, 70), (100, 80), k, false);
         assert_eq!(a.margin, Margin::default());
         assert!(!a.over_limit);
@@ -115,7 +108,7 @@ fn image_smaller_than_the_clip_never_underflows() {
         (90.0, 70.0),
         (60.0, 40.0),
         (0.0, 0.0),
-        &ScaleContract::new(1.0, None),
+        &ScaleContract::new(1.0),
         true,
     );
     assert_eq!((a.margin.right, a.margin.bottom), (0, 0));

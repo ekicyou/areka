@@ -36,7 +36,7 @@ use crate::reveal_fade::RevealMode;
 use crate::scroll_marker::ResolvedMarkerPlacement;
 use crate::state::{ActorTextState, TextLayerConfig};
 use crate::surface::TextSurface;
-use crate::viewbox_draw::ViewboxExecutor;
+use crate::viewbox_draw::{LayerPictures, ViewboxExecutor};
 use crate::wrap::WrapMode;
 use crate::writing::WritingMode;
 
@@ -47,9 +47,11 @@ use crate::writing::WritingMode;
 /// フォント候補列の解決台帳（[`FontCatalog`]）は**ここで 1 つだけ**作り、計測器と描画器の
 /// 双方へ共有で渡す。台帳が 2 つあると、同じ候補列が全滅したときの記録が二重に出る。
 /// 字の幅の控え（[`ProbeCache`]）はランタイムが 1 つだけ持ち、その写しを計測器へ渡す。
+/// `pictures` は、ランタイムが場所ごとに持つ絵の取っ手の写し。
 ///
 /// `actor.rs` ではなく本ファイルに置くのは、`actor.rs` が 1 ファイル 1,000 行の見張りの
 /// 間近にあるため。
+#[allow(clippy::too_many_arguments)]
 pub(super) fn build_actor_render(
     core: &GraphicsCore,
     attach: impl FnOnce() -> Result<TextSurface, TextLayerError>,
@@ -57,6 +59,7 @@ pub(super) fn build_actor_render(
     mode: WritingMode,
     config: &TextLayerConfig,
     probes: Rc<ProbeCache>,
+    pictures: Rc<LayerPictures>,
     actor: &ActorKey,
 ) -> Result<ActorRender, TextLayerError> {
     let Some(factory) = core.dwrite_factory() else {
@@ -68,7 +71,7 @@ pub(super) fn build_actor_render(
     };
     let factory = factory.as_interface::<IDWriteFactory2>();
     let fonts = Rc::new(FontCatalog::new(factory)?);
-    let executor = ViewboxExecutor::new_shared(core, Rc::clone(&fonts))?;
+    let executor = ViewboxExecutor::new_shared(core, Rc::clone(&fonts), pictures)?;
     let metrics = DWriteMetrics::new_shared(factory, font, mode, config, fonts, probes)?;
     Ok(ActorRender {
         surface: attach()?,

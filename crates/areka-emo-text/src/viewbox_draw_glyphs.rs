@@ -3,7 +3,6 @@
 //! `F16` の的では、色つきの字形（COLR・SVG・絵の形）の色は書体の持つ sRGB の値なので、続きごとに 8 ビットの
 //! 透明な絵へ描き、ガンマを外して的へ重ねる。重ねる順は DirectWrite が字形の走りを渡す順のまま。
 
-use std::mem::ManuallyDrop;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use windows_core::{BOOL, HRESULT, IUnknown, Interface, Ref, Result, implement};
@@ -11,22 +10,13 @@ use windows_numerics::{Matrix3x2, Vector2};
 use wintf::ecs::color::linear_to_srgb;
 use wintf::ecs::color_effects::degamma_image;
 
+use self::reuse::Ink;
+pub(super) use self::reuse::Reuse;
+use super::pictures::{GlyphClass, Picture, PictureUse};
+#[cfg(test)]
+use super::underline::ASKED;
+use super::underline::{BITMAP_FORMATS, COLOR_FORMATS, DESIRED_FORMATS, with_part};
 use crate::bindings::*;
-
-const BITMAP_FORMATS: DWRITE_GLYPH_IMAGE_FORMATS = DWRITE_GLYPH_IMAGE_FORMATS_PNG
-    | DWRITE_GLYPH_IMAGE_FORMATS_JPEG
-    | DWRITE_GLYPH_IMAGE_FORMATS_TIFF
-    | DWRITE_GLYPH_IMAGE_FORMATS_PREMULTIPLIED_B8G8R8A8;
-const COLOR_FORMATS: DWRITE_GLYPH_IMAGE_FORMATS = DWRITE_GLYPH_IMAGE_FORMATS_COLR
-    | DWRITE_GLYPH_IMAGE_FORMATS_COLR_PAINT_TREE
-    | DWRITE_GLYPH_IMAGE_FORMATS_SVG
-    | BITMAP_FORMATS;
-/// どの口でも頼める形（塗りの木を頼めるのは `IDWriteFactory8` だけ）。
-const DESIRED_FORMATS: DWRITE_GLYPH_IMAGE_FORMATS = DWRITE_GLYPH_IMAGE_FORMATS_TRUETYPE
-    | DWRITE_GLYPH_IMAGE_FORMATS_CFF
-    | DWRITE_GLYPH_IMAGE_FORMATS_COLR
-    | DWRITE_GLYPH_IMAGE_FORMATS_SVG
-    | BITMAP_FORMATS;
 
 /// 色つきの字形の描き方。
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -123,7 +113,11 @@ struct Canvas {
     now: Option<ID2D1Bitmap1>,
     /// 開いている色つきの字形の続きの絵（`None` なら今の的へ直に描いている）。
     art: Option<ID2D1Bitmap1>,
+    /// 控えから借りた続きの絵と焼く下敷き（この描きの中では、消して使い直す）。
+    work: Vec<(PictureUse, Picture)>,
     color: ColorPath,
+    /// 的（[`Self::now`]）ごとの、もう描いたインク。`Art` では、開いている続きの絵の分だけ。
+    inks: Vec<(Option<ID2D1Bitmap1>, Ink)>,
     /// 見分けの筆（`IUnknown` の同一性）と描き先（`None` は描かない）。
     marked: Vec<(IUnknown, Option<ID2D1Bitmap1>)>,
     /// 塗らずに集めた打ち消し線（`None` ならその場で塗る）。
@@ -141,57 +135,45 @@ struct Painter {
     /// 塗りの木（COLRv1）を描ける口（Windows 11 22H2 から・無ければ COLRv0 の層で描く）。
     paint: Option<(IDWriteFactory8, ID2D1DeviceContext7)>,
     row: ID2D1Bitmap1,
+    /// 行の区切りの寸（行の絵はこれより大きいことがある）。
+    tile: (u32, u32),
     world: Matrix3x2,
     brush: ID2D1SolidColorBrush,
     art: Mutex<Canvas>,
     /// 最初の失敗（DirectWrite は受け手の失敗を `Draw` の戻り値へ伝えないことがある）。
     failure: Mutex<Option<windows_core::Error>>,
+    /// 覚えた字の絵の使い回し（`None` なら、インクも覚えない）。
+    reuse: Option<Reuse>,
 }
 
-// SAFETY: Painter は D2D のコンテキスト・DirectWrite の工場と解析器・絵・筆を持つ。
-// 作る: `draw_layout` を呼んだスレッド。使う: 同じスレッドの `IDWriteTextLayout::Draw`（呼んだスレッドの上で
-// 同期に受け手を呼ぶ）と、その後の `draw_layout` の後始末。捨てる: 同じスレッドで、`draw_layout` から戻るとき。
+// SAFETY: Painter は D2D のコンテキスト・DirectWrite の工場と解析器・絵・筆・字の絵の取っ手（`Rc`）・走りの写しを持つ。
+// 作る: `draw_layout_as` か `draw_layout_split_at` を呼んだスレッド。
+// 使う: 同じスレッドの `IDWriteTextLayout::Draw`（呼んだスレッドの上で同期に受け手を呼ぶ）と、その後の後始末。捨てる: 同じスレッドで、呼ばれた関数から戻るとき。
 // 健全な理由: `Send` が要るのは受け手の欄 `Arc<Painter>` の型の上の制約のためで、描き手は `Draw` の 1 回の間に
-// 作ったスレッドの外へ出ず、D2D のコンテキストが別のスレッドから触られることは無い。
+// 作ったスレッドの外へ出ず、D2D のコンテキストが別のスレッドから触られることも、`Rc` の数が別のスレッドで変わることも無い。
 unsafe impl Send for Painter {}
-// SAFETY: 共有の参照 `&Painter` を持つのは `draw_layout` を呼んだスレッドだけ（`Draw` は同期に受け手を呼ぶ）。同時の読みは起きない。
+// SAFETY: 共有の参照 `&Painter` を持つのは、それを作ったスレッドだけ（`Draw` は同期に受け手を呼ぶ）。同時の読みは起きない。
 unsafe impl Sync for Painter {}
 
-/// `row` を的にして描いている最中の `dc` で、行の字を `world` の変換の下に描く（色つきの字形は [`ColorPath::Art`]）。
-pub(super) fn draw_layout(
-    dc: &ID2D1DeviceContext,
-    factory: &IDWriteFactory2,
-    row: &ID2D1Bitmap1,
-    layout: &IDWriteTextLayout,
-    origin: Vector2,
-    brush: &ID2D1SolidColorBrush,
-    world: Matrix3x2,
-) -> Result<()> {
-    draw_layout_as(
-        dc,
-        factory,
-        row,
-        layout,
-        origin,
-        brush,
-        world,
-        ColorPath::Art,
-    )
-}
-
 /// `row` を的にして描いている最中の `dc` で、行の字を `world` の変換の下に、色つきの字形を `color` で描く。
+///
+/// `tile` は `row` のうち描く区切りの寸。`reuse` が在れば、色つきの字形だけの走りを覚えた絵で描く。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draw_layout_as(
     dc: &ID2D1DeviceContext,
     factory: &IDWriteFactory2,
     row: &ID2D1Bitmap1,
+    tile: (u32, u32),
     layout: &IDWriteTextLayout,
     origin: Vector2,
     brush: &ID2D1SolidColorBrush,
     world: Matrix3x2,
     color: ColorPath,
+    reuse: Option<Reuse>,
 ) -> Result<()> {
     let painter = Painter {
+        tile,
+        reuse,
         art: Mutex::new(Canvas {
             color,
             ..Canvas::default()
@@ -204,13 +186,14 @@ pub(super) fn draw_layout_as(
 /// `rest` を的にして描いている最中の `dc` で行の字を描き、見分けの筆の走り（字形と打ち消し線）を `marked` の描き先へ振り分ける。
 ///
 /// 打ち消し線は塗らずに、届いた順に集めて返す（呼び手が字形の後に、区間の効果の筆で描き先を選んで塗る）。
-/// `marked` の絵は `rest` と同じ寸で、呼ぶ前に透明に消してある。戻ったとき的は `rest`、変換は `world`。
+/// `rest` と `marked` の絵は `tile` 以上の寸で、呼ぶ前に透明に消してある。戻ったとき的は `rest`、変換は `world`。
 #[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draw_layout_split(
     dc: &ID2D1DeviceContext,
     factory: &IDWriteFactory2,
     rest: &ID2D1Bitmap1,
+    tile: (u32, u32),
     layout: &IDWriteTextLayout,
     origin: Vector2,
     brush: &ID2D1SolidColorBrush,
@@ -220,16 +203,17 @@ pub(super) fn draw_layout_split(
 ) -> Result<Vec<StruckLine>> {
     let shift = MarkShift::default();
     draw_layout_split_at(
-        dc, factory, rest, layout, origin, brush, world, color, marked, &shift,
+        dc, factory, rest, tile, layout, origin, brush, world, color, marked, &shift, None,
     )
 }
 
-/// [`draw_layout_split`] に、見分けの筆を差して動いた字を差す前の位置へ戻すずれ `shift` を当てる。
+/// [`draw_layout_split`] に、見分けの筆を差して動いた字を差す前の位置へ戻すずれ `shift` と、覚えた絵の使い回しを渡す。
 #[allow(clippy::too_many_arguments)]
 pub(super) fn draw_layout_split_at(
     dc: &ID2D1DeviceContext,
     factory: &IDWriteFactory2,
     rest: &ID2D1Bitmap1,
+    tile: (u32, u32),
     layout: &IDWriteTextLayout,
     origin: Vector2,
     brush: &ID2D1SolidColorBrush,
@@ -237,6 +221,7 @@ pub(super) fn draw_layout_split_at(
     color: ColorPath,
     marked: &[(&ID2D1SolidColorBrush, GlyphTarget<'_>)],
     shift: &MarkShift,
+    reuse: Option<Reuse>,
 ) -> Result<Vec<StruckLine>> {
     let marked = marked
         .iter()
@@ -249,6 +234,8 @@ pub(super) fn draw_layout_split_at(
         })
         .collect::<Result<_>>()?;
     let painter = Painter {
+        tile,
+        reuse,
         art: Mutex::new(Canvas {
             color,
             marked,
@@ -294,6 +281,8 @@ impl Painter {
         brush: &ID2D1SolidColorBrush,
         world: Matrix3x2,
     ) -> Result<Self> {
+        // SAFETY: 生きている絵の寸を読むだけ。
+        let size = unsafe { row.GetPixelSize() };
         Ok(Painter {
             dc: dc.cast()?,
             factory: factory.cast()?,
@@ -301,10 +290,12 @@ impl Painter {
             analyzer: unsafe { factory.CreateTextAnalyzer()? }.cast()?,
             paint: factory.cast().ok().zip(dc.cast().ok()),
             row: row.clone(),
+            tile: (size.width, size.height),
             world,
             brush: brush.clone(),
             art: Mutex::default(),
             failure: Mutex::default(),
+            reuse: None,
         })
     }
 
@@ -367,13 +358,20 @@ impl Painter {
         let dc: &ID2D1DeviceContext = &self.dc;
         let art: &ID2D1Image = &art;
         let image = degamma_image(dc, art);
+        // 借りた絵は、区切りより大きいことがある。
+        let tile = D2D_RECT_F {
+            left: 0.0,
+            top: 0.0,
+            right: self.tile.0 as f32,
+            bottom: self.tile.1 as f32,
+        };
         if let Ok(image) = &image {
             // SAFETY: 描いている最中の DC へ、生きている効果の出力を 1:1 に描く。
             unsafe {
                 self.dc.DrawImage(
                     image.as_interface::<ID2D1Image>(),
                     None,
-                    None,
+                    Some(&tile),
                     D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
                     D2D1_COMPOSITE_MODE_SOURCE_OVER,
                 );
@@ -382,32 +380,6 @@ impl Painter {
         // SAFETY: 描いている最中の DC の変換を戻す。
         unsafe { self.dc.SetTransform(&self.world) };
         image.map(drop)
-    }
-
-    /// 的を色つきの字形の続きの絵へ替える（開いていればそのまま続ける）。
-    fn to_art(&self) -> Result<()> {
-        if self.canvas()?.art.is_some() {
-            return Ok(());
-        }
-        let props = D2D1_BITMAP_PROPERTIES1 {
-            pixelFormat: D2D1_PIXEL_FORMAT {
-                format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
-            },
-            dpiX: 96.0,
-            dpiY: 96.0,
-            bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET,
-            colorContext: ManuallyDrop::new(None),
-        };
-        // SAFETY: 生きている絵と同じ寸の透明な絵を作って的にする。
-        unsafe {
-            let size = self.row.GetPixelSize();
-            let art = self.dc.CreateBitmap(size, None, 0, &props)?;
-            self.dc.SetTarget(&art);
-            self.dc.Clear(None);
-            self.canvas()?.art = Some(art);
-        }
-        Ok(())
     }
 
     /// 区間の効果から描き先を決め、今の的と違えば開いている続きを閉じてから替える（描かない走りなら偽）。
@@ -429,7 +401,7 @@ impl Painter {
             to
         };
         self.to_row()?;
-        // SAFETY: 描いている最中の DC の的を、生きている同じ寸の絵へ替える。
+        // SAFETY: 描いている最中の DC の的を、生きている絵へ替える。
         unsafe { self.dc.SetTarget(to.as_ref().unwrap_or(&self.row)) };
         self.canvas()?.now = to;
         Ok(true)
@@ -507,6 +479,8 @@ impl Painter {
         description: Option<*const DWRITE_GLYPH_RUN_DESCRIPTION>,
         mode: DWRITE_MEASURING_MODE,
     ) -> Result<IDWriteColorGlyphRunEnumerator1> {
+        #[cfg(test)]
+        ASKED.set(ASKED.get() + 1);
         // SAFETY: DirectWrite が `Draw` の間だけ渡す走りを、その間だけ使う。
         unsafe {
             match &self.paint {
@@ -547,9 +521,33 @@ impl Painter {
         brush: &ID2D1Brush,
     ) -> Result<()> {
         // SAFETY: DirectWrite が `Draw` の間だけ渡す走り（null は弾く）。
-        let sideways = unsafe { run.as_ref() }.ok_or(E_INVALIDARG)?.isSideways;
-        let turned = self.turned(origin, angle, sideways.as_bool())?;
-        let description = (!description.is_null()).then_some(description);
+        let shape = unsafe { run.as_ref() }.ok_or(E_INVALIDARG)?;
+        let turned = self.turned(origin, angle, shape.isSideways.as_bool())?;
+        #[cfg(test)]
+        self.note_run(origin, angle, &turned, mode, shape, brush)?;
+        if !self.place_run(origin, &turned, mode, shape, brush)? {
+            let description = (!description.is_null()).then_some(description);
+            self.draw_run(origin, &turned, mode, shape, description, brush)?;
+        }
+        #[cfg(test)]
+        if FAIL_RUN.get() {
+            return Err(E_INVALIDARG.into());
+        }
+        // SAFETY: 描いている最中の DC の変換を戻す。
+        unsafe { self.dc.SetTransform(&self.world) };
+        Ok(())
+    }
+
+    /// 覚えた絵を使わずに走り全体を描く（変換は `turned` のまま戻る）。
+    fn draw_run(
+        &self,
+        origin: Vector2,
+        turned: &Matrix3x2,
+        mode: DWRITE_MEASURING_MODE,
+        run: &DWRITE_GLYPH_RUN,
+        description: Option<*const DWRITE_GLYPH_RUN_DESCRIPTION>,
+        brush: &ID2D1Brush,
+    ) -> Result<()> {
         let color = self.canvas()?.color;
         let colors = match color {
             ColorPath::Mono => None,
@@ -566,44 +564,31 @@ impl Painter {
                 self.to_row()?;
                 // SAFETY: 描いている最中の DC と、生きている走りと筆。
                 unsafe {
-                    self.dc.SetTransform(&turned);
+                    self.dc.SetTransform(turned);
                     self.dc.DrawGlyphRun(origin, run, description, brush, mode);
                 }
+                self.note_plain(origin, turned, mode, run)
             }
             Some(runs) => {
-                loop {
-                    let mut more = BOOL(0);
-                    // SAFETY: 列挙を進めるだけ。出の場所は生きている局所の値。
-                    unsafe { runs.MoveNext(&mut more) }.ok()?;
-                    if !more.as_bool() {
-                        break;
-                    }
-                    let mut part = std::ptr::null();
-                    // SAFETY: 出の場所は生きている局所の値。今の走りは次の `MoveNext` まで生きている（null は弾く）。
-                    let part = unsafe {
-                        runs.GetCurrentRun(&mut part).ok()?;
-                        part.as_ref()
-                    }
-                    .ok_or(E_INVALIDARG)?;
-                    self.color_part(part, brush, &turned)?;
-                }
+                let mut class = GlyphClass::Plain;
+                each_part(&runs, |part| {
+                    class = with_part(class, part.glyphImageFormat);
+                    self.color_part(part, brush, turned, None)
+                })?;
+                self.note_drawn(class, origin, turned, mode, run, brush)
             }
         }
-        #[cfg(test)]
-        if FAIL_RUN.get() {
-            return Err(E_INVALIDARG.into());
-        }
-        // SAFETY: 描いている最中の DC の変換を戻す。
-        unsafe { self.dc.SetTransform(&self.world) };
-        Ok(())
     }
 
     /// 色つきの字形の 1 部分を描く（`Art` の色つきの部分だけを絵へ、ほかは今の的へ直に描く）。
+    ///
+    /// `to` が在れば、続きの絵を開け閉めせずに、それを的にして描く（`Art` の筆の色は、どの部分も絵と同じにする）。
     fn color_part(
         &self,
         part: &DWRITE_COLOR_GLYPH_RUN1,
         brush: &ID2D1Brush,
         turned: &Matrix3x2,
+        to: Option<&ID2D1Image>,
     ) -> Result<()> {
         const FOREGROUND: u16 = 0xFFFF;
         let (format, mode, base) = (part.glyphImageFormat, part.measuringMode, &part.base);
@@ -612,12 +597,16 @@ impl Painter {
             y: base.baselineOriginY,
         };
         let has = |formats: DWRITE_GLYPH_IMAGE_FORMATS| format & formats != 0;
-        let art = has(COLOR_FORMATS) && self.canvas()?.color == ColorPath::Art;
+        let art = self.canvas()?.color == ColorPath::Art && (to.is_some() || has(COLOR_FORMATS));
+        match to {
+            // SAFETY: 描いている最中の DC の的を、生きている絵か命令の列へ替える。
+            Some(to) => unsafe { self.dc.SetTarget(to) },
+            None if art => self.to_art()?,
+            None => self.to_row()?,
+        }
         let brush = if art {
-            self.to_art()?;
             self.srgb_brush(brush)?
         } else {
-            self.to_row()?;
             brush.clone()
         };
         // SAFETY: 描いている最中の DC と、列挙が次へ進むまで生きている走り。
@@ -751,7 +740,30 @@ impl Painter {
             self.dc.FillRectangle(&rect, brush);
             self.dc.SetTransform(&self.world);
         }
-        Ok(())
+        self.note_line(&rect, &turned)
+    }
+}
+
+/// 色の部分を順に `draw` へ渡す。
+fn each_part(
+    parts: &IDWriteColorGlyphRunEnumerator1,
+    mut draw: impl FnMut(&DWRITE_COLOR_GLYPH_RUN1) -> Result<()>,
+) -> Result<()> {
+    loop {
+        let mut more = BOOL(0);
+        // SAFETY: 列挙を進めるだけ。出の場所は生きている局所の値。
+        unsafe { parts.MoveNext(&mut more) }.ok()?;
+        if !more.as_bool() {
+            return Ok(());
+        }
+        let mut part = std::ptr::null();
+        // SAFETY: 出の場所は生きている局所の値。今の走りは次の `MoveNext` まで生きている（null は弾く）。
+        let part = unsafe {
+            parts.GetCurrentRun(&mut part).ok()?;
+            part.as_ref()
+        }
+        .ok_or(E_INVALIDARG)?;
+        draw(part)?;
     }
 }
 
@@ -931,6 +943,9 @@ thread_local! {
     /// 真のとき走りを描いた直後（変換を戻す前）に失敗する。
     static FAIL_RUN: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
+
+#[path = "viewbox_draw_glyph_reuse.rs"]
+mod reuse;
 
 #[cfg(test)]
 #[path = "viewbox_draw_glyphs_tests.rs"]

@@ -308,7 +308,7 @@ fn overflowing_text_scrolls_as_one_run_with_the_previous_talk() {
             &input.region,
             input.mode,
             &mut PlaceScroll::default(),
-            &ScaleContract::new(1.0, None),
+            &ScaleContract::new(1.0),
         );
         (lines, window)
     };

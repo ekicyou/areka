@@ -253,10 +253,7 @@ use crate::layout::{FixedMetrics, WrapPlan};
 use crate::state::TextItem;
 use areka_parsers::balloon::MarkerCoord;
 
-const UNIT: ScaleContract = ScaleContract {
-    scale: 1.0,
-    author_dpi: 96,
-};
+const UNIT: ScaleContract = ScaleContract { scale: 1.0 };
 
 /// 書字方向ごとの描画範囲（validrect: top,bottom,left,right）。どれも 3 行ちょうどが収まる。
 fn region_of(mode: WritingMode) -> TextRegion {

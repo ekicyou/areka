@@ -229,7 +229,7 @@ fn sakura_wrapping_fills_each_line_up_to_the_threshold() {
 /// 拡大率 1.25 で、画像の座標の行の並びから物理の寸法への変換が k 倍になる。
 #[test]
 fn scale_multiplies_physical_sizes() {
-    let contract = ScaleContract::new(1.25, None);
+    let contract = ScaleContract::new(1.25);
 
     // 手計算の値（モジュールの説明）。
     let (region, half) = layout_body(&SAKURA, HALF_WIDTH_BODY);
