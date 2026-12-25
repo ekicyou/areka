@@ -3,7 +3,6 @@
 use areka_kanade::{ChangeHandoff, ChangeOrigin};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
-use areka_runtime::spine::{ScriptedShioriBackend, ScriptedShioriBackendBuilder};
 use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 use wintf::AppExit;
@@ -14,7 +13,9 @@ use super::fallback_tests::{root_with, switching_world};
 use super::*;
 use crate::body_systems::NO_BODY;
 use crate::boot_resolve::boot_resolve_tests::count_event;
-use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
+use crate::ghost_switch_test_support::{
+    FakeShiori, SwitchRig, script_without_unload, standard_script,
+};
 use crate::session_end::test_support::levels_of;
 
 /// 上書きの口で待ちを立てる本体。
@@ -189,16 +190,6 @@ fn resume_between_falls_back_to_default_when_the_target_fails() {
         ((SwitchVerdict::Accepted, true), true, (false, false), 1),
         "((受理・待ち)・既定が定常・(終了・待ちの残り)・起動の失敗): {events:?}"
     );
-}
-
-/// `unload` の答えを持たない台本（SHIORI のアクターが倒れ、降ろす `shutdown` が失敗する）。
-fn script_without_unload() -> ScriptedShioriBackendBuilder {
-    ScriptedShioriBackend::builder()
-        .notify("OnInitialize", Ok(()))
-        .get("OnFirstBoot", Ok(None))
-        .get("OnBoot", Ok(Some(r"\0A\e".to_owned())))
-        .notify("basewareversion", Ok(()))
-        .notify("OnClose", Ok(()))
 }
 
 /// 降ろす `shutdown` が失敗したら「降ろした」の info は出さず、失敗の error だけが残る。

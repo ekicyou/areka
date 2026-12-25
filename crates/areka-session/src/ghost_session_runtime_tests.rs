@@ -13,7 +13,9 @@ use super::*;
 use crate::boot_config::ConfigInputs;
 use crate::ghost_seats_test_support::{session_for_test, session_for_test_mut};
 use crate::ghost_session::GhostBootInputsSource;
-use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
+use crate::ghost_switch_test_support::{
+    FakeShiori, SwitchRig, script_without_unload, standard_script,
+};
 use areka_runtime::spine::RecordedCall;
 
 /// A を起こして定常に着かせる（起動記録を置く＝`OnFirstBoot` を飛ばす）。
@@ -237,4 +239,56 @@ fn a_rebuild_drops_the_moves_left_by_the_stopped_flows() {
         .collect();
     assert_eq!(dropped.len(), 1, "{events:?}");
     assert_eq!(dropped[0].field("dropped"), Some("1"), "{dropped:?}");
+}
+
+/// 古い実行系を降ろすのに失敗しても組み直しは続き、失敗の記録と所要の記録がこの順に 1 件ずつ残る。
+#[test]
+fn failed_down_of_the_old_runtime_leaves_both_records() {
+    let boots = std::cell::Cell::new(0usize);
+    let mut rig = SwitchRig::new(vec![(
+        "A",
+        FakeShiori::Scripted(Box::new(move || {
+            boots.set(boots.get() + 1);
+            if boots.get() == 1 {
+                script_without_unload()
+            } else {
+                standard_script(r"\0A\e").get("username", Ok(None))
+            }
+        })),
+    )]);
+    rig.plant_boot_record("A");
+    rig.boot("A");
+    assert!(rig.wait_steady(), "A が定常に着く");
+
+    let (answer, events) = log_capture_kit::capture(|| {
+        rebuild_runtime_in_place(&mut rig.world, GhostSeatId::FIRST, "A")
+    });
+    assert!(rig.shutdown(), "組み直した単位を降ろせる");
+
+    assert!(matches!(answer, RuntimeRebuild::Rebuilt), "{answer:?}");
+    let records: Vec<_> = events
+        .iter()
+        .filter_map(|e| {
+            let event = e.field_str("event")?;
+            ["ghost_switch_down_failed", "ghost_switch_down_ms"]
+                .contains(&event)
+                .then(|| (event, e.level, e.message()))
+        })
+        .collect();
+    assert_eq!(
+        records,
+        [
+            (
+                "ghost_switch_down_failed",
+                tracing::Level::ERROR,
+                "実行系を降ろすのに失敗した——戻す先が無いので組み直しを続ける",
+            ),
+            (
+                "ghost_switch_down_ms",
+                tracing::Level::INFO,
+                "実行系を降ろした",
+            ),
+        ],
+        "{events:?}"
+    );
 }
