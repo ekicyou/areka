@@ -14,7 +14,9 @@ use crate::bindings::{
 use crate::ecs::types::{InsetsPx, Point, RectI};
 use crate::win_style::SetWindowPosFlags;
 
-use super::command::{SetWindowPosCommand, WindowPosArgs, read_back_window_rect, window_pos_args};
+use super::command::{
+    SetWindowPosCommand, WindowPosArgs, is_self_initiated, read_back_window_rect, window_pos_args,
+};
 use super::components::Window;
 use super::transition_diag::{ORIGIN_WINDOW_INSETS, WriteTag};
 use super::window_handle::WindowHandle;
@@ -375,9 +377,11 @@ pub(crate) fn note_standing(hwnd: HWND, rect: RectI) {
 /// 知らせは当たる前の矩形を運ぶ。書いた余白と組になるのは OS が今答える矩形なので、知らせの値は
 /// 矩形を読めないときだけ使う。
 ///
-/// 足し引きの表に無い窓と、最小化した窓（OS は画面の外の小さい矩形を送る）では、届いた矩形のまま返す。
+/// 足し引きの表に無い窓で読み直すのは、自分の書き込みの知らせだけである。外からの知らせと、
+/// 最小化した窓（OS は画面の外の小さい矩形を送る）では、届いた矩形のまま返す。
 pub(crate) fn receive(hwnd: HWND, os: &WINDOWPOS) -> WINDOWPOS {
-    if !ROWS.with_borrow(|rows| rows.contains_key(&hwnd)) || is_minimized(hwnd) {
+    let in_table = ROWS.with_borrow(|rows| rows.contains_key(&hwnd));
+    if !(in_table || is_self_initiated()) || is_minimized(hwnd) {
         return *os;
     }
     let rect = read_back_window_rect(hwnd).unwrap_or_else(|| rect_at(os.x, os.y, os.cx, os.cy));

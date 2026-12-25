@@ -878,7 +878,29 @@ fn gui_showing_or_hiding_with_new_insets_reads_the_new_rect() {
     }
 }
 
-/// 中身が窓の今の矩形と違う知らせ。余白の無い窓は、OS へ尋ねずに知らせの値をそのまま読む。
+/// 余白の無い窓でも、束の中の順だけの指令の知らせが、同じ束の移動の前の位置へ戻さないこと。
+#[test]
+fn an_order_only_command_beside_a_move_keeps_the_new_position_without_insets() {
+    let order_only = (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) as u32;
+    let move_only = KEEP_ORDER | SWP_NOSIZE as u32;
+    let moved = shifted(START, 50);
+    for order_first in [false, true] {
+        let window = Fixture::new(NONE);
+        window.place(moved);
+        if order_first {
+            window.enqueue(RectI::default(), order_only, Some(HWND_BOTTOM));
+        }
+        window.enqueue(moved, move_only, None);
+        if !order_first {
+            window.enqueue(RectI::default(), order_only, Some(HWND_BOTTOM));
+        }
+        flush_window_pos_commands_guarded();
+        let position = window.seen().position;
+        assert_eq!(position, Some(Point::new(moved.left, moved.top)));
+    }
+}
+
+/// 外から届いた、中身が窓の今の矩形と違う知らせ。余白の無い窓は、OS へ尋ねずに知らせの値をそのまま読む。
 #[test]
 fn only_a_window_with_insets_reads_the_os_rect_instead_of_the_notice() {
     let stale = shifted(START, 50);
