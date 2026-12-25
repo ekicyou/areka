@@ -17,6 +17,7 @@ mod draw;
 mod draw_content;
 mod draw_tree;
 mod group;
+mod insets;
 mod placement;
 mod promotion;
 mod promotion_round;
@@ -30,6 +31,10 @@ mod world_visual;
 pub(crate) mod draw_content_test_support;
 #[cfg(test)]
 mod draw_content_tests;
+#[cfg(test)]
+mod insets_systems_tests;
+#[cfg(test)]
+mod insets_tests;
 #[cfg(test)]
 mod placement_tests;
 #[cfg(test)]
@@ -64,6 +69,8 @@ pub(crate) use draw::emit_test_support;
 pub use draw_content::*;
 pub use draw_tree::*;
 pub use group::*;
+pub use insets::SurfaceInsets;
+pub(crate) use insets::{surface_size_px, visible_rect};
 #[cfg(test)]
 pub(crate) use placement::PlacementClip;
 pub use placement::SurfacePlacement;

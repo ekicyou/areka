@@ -1,5 +1,6 @@
 use super::draw::command::DrawCommand;
 use crate::bindings::ID2D1Geometry;
+use crate::numerics::Aabb;
 use bevy_ecs::prelude::*;
 
 /// 描画面の持ち主のうち、節の木を持つ根の印と、平らにした列の置き場。
@@ -15,6 +16,8 @@ pub struct DrawTree {
     pub(crate) unit_rect: Option<ID2D1Geometry>,
     /// 列が既に自分の描画面の物理ピクセルにある（自動で上げた持ち主の部分の列）ので、恒等の根の変換で再生する。
     pub(crate) device_px: bool,
+    /// 列を間引いた窓枠（部分の列は自分の描画面の矩形）。まだ組んでいなければ `None`。
+    pub(crate) view: Option<Aabb>,
 }
 
 // SAFETY: DrawTree は `ID2D1Geometry`（単位矩形・切り抜きの図形）と `ID2D1CommandList`（描く 1 件の複製）を持つ。

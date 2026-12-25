@@ -11,20 +11,19 @@ use tracing::{error, trace};
 use windows_numerics::Matrix3x2;
 
 use super::draw::builder::{NodeData, TreeFrame, build};
+use super::insets::{InsetsData, report_unsupported};
 use super::promotion::Phase;
 use super::promotion_round::{
     PromotionData, RoundContext, RoundPlan, demote_unseen, run_round_into,
 };
-use super::world_visual::{FillData, ReportedIssues, TreeScan, fill_world_visuals};
+use super::world_visual::{FillData, ReportedIssues, ScanKind, TreeScan, fill_world_visuals};
 use super::{
-    AutoPromotion, DrawCommand, DrawTree, OwnSurface, SurfacePlacement, Visual, VisualDrawContent,
-    VisualGroup, VisualTransform, WorldVisual, has_window_ancestor, insert_graphics_parts,
-    wants_own_surface,
+    AutoPromotion, DrawCommand, DrawTree, OwnSurface, SurfaceInsets, SurfacePlacement, Visual,
+    VisualDrawContent, VisualGroup, VisualTransform, WorldVisual, has_window_ancestor,
+    insert_graphics_parts, surface_size_px, visible_rect, wants_own_surface,
 };
 use crate::ecs::graphics::components::{SurfaceGraphics, SurfaceGraphicsDirty, VisualGraphics};
-use crate::ecs::graphics::systems::{
-    calculate_surface_size_from_global_arrangement, format_entity_name, replay_transform,
-};
+use crate::ecs::graphics::systems::{format_entity_name, replay_transform};
 use crate::ecs::graphics::wuc_resource::WucGraphicsResource;
 use crate::ecs::graphics::{FrameTime, GraphicsCommandList, GraphicsCore};
 use crate::ecs::layout::{Arrangement, GlobalArrangement};
@@ -216,12 +215,18 @@ type TreeChangeFilter = (
     )>,
 );
 
+/// [`TreeChanges`] の根の変化の拾い。
+type RootChangeFilter = (
+    With<VisualGraphics>,
+    Or<(Changed<GlobalArrangement>, Changed<SurfaceInsets>)>,
+);
+
 /// 描画の木に関わる部品の変化（出入りは [`TreeEdits`]）。`fill_world_visuals` と 1 回の判断が
-/// 変化の印で見る部品と、根の配置（拡大と描画面の大きさ）の変化。
+/// 変化の印で見る部品と、根の配置（拡大と描画面の大きさ）・描画面の余白の変化。
 #[derive(bevy_ecs::system::SystemParam)]
 pub struct TreeChanges<'w, 's> {
     visuals: Query<'w, 's, (), TreeChangeFilter>,
-    roots: Query<'w, 's, (), (With<VisualGraphics>, Changed<GlobalArrangement>)>,
+    roots: Query<'w, 's, (), RootChangeFilter>,
 }
 
 impl TreeChanges<'_, '_> {
@@ -300,6 +305,7 @@ pub fn update_draw_trees(
     node_kinds: Query<(), NodeKind>,
     with_tree: Query<(), With<DrawTree>>,
     placed: Query<Entity, With<SurfacePlacement>>,
+    insets_of: Query<InsetsData>,
     mut set: ParamSet<(
         Query<FillData>,
         Query<NodeData>,
@@ -343,7 +349,7 @@ pub fn update_draw_trees(
     let device_ready = graphics.as_ref().is_some_and(|g| g.is_valid())
         && wuc.as_ref().is_some_and(|w| w.is_valid());
     let now = frame_time.map(|t| t.0);
-    let mut segment_trees: Vec<(Entity, Vec<DrawCommand>, ID2D1Geometry)> = Vec::new();
+    let mut segment_trees: Vec<(Entity, Vec<DrawCommand>, ID2D1Geometry, Aabb)> = Vec::new();
     for (root, arrangement, kids, tree, name, own, global) in roots.iter_mut() {
         if node_kinds.contains(root) {
             continue; // 自動で上げた持ち主は親の根の回が組む
@@ -353,7 +359,13 @@ pub fn update_draw_trees(
             version.bump();
         }
         let top: &[Entity] = kids.as_deref().map_or(&[], |k| &**k);
+        let insets = insets_of.get(root).ok();
         if own.is_none() && !top.iter().any(|&c| node_kinds.contains(c)) {
+            if let Some(parts) = &insets {
+                // 節の無いこの枝では、直下の `Visual` は全部手動の持ち主。
+                let owner_below = top.iter().any(|&c| set.p0().contains(c));
+                report_unsupported(root, name, parts, owner_below, reported);
+            }
             if tree.is_some() {
                 commands.entity(root).remove::<DrawTree>();
                 trace!(
@@ -373,12 +385,28 @@ pub fn update_draw_trees(
             scan,
             reported,
         ) || own_changed;
+        if let Some(parts) = &insets {
+            let mut entries = scan.entries.iter();
+            let owner_below = entries.any(|e| matches!(e.kind, ScanKind::Owner { .. }));
+            report_unsupported(root, name, parts, owner_below, reported);
+        }
+        let (insets, insets_changed) = match &insets {
+            Some((i, ..)) => (Some(&**i), i.is_changed()),
+            None => (None, false),
+        };
+        let size = arrangement.size;
+        let viewport = global.map_or(Aabb::new(0.0, 0.0, size.width, size.height), |g| {
+            visible_rect(size, g, insets)
+        });
+        // 余白は物理の幅なので、倍率だけが変わった回も窓枠（DIP）は動く。
+        let view_moved =
+            insets.is_some() && tree.as_ref().is_some_and(|t| t.view != Some(viewport));
         let ctx = RoundContext {
             now,
             device_ready,
-            to_px: global.map_or(Matrix3x2::identity(), |g| replay_transform(g, None)),
+            to_px: global.map_or(Matrix3x2::identity(), |g| replay_transform(g, None, insets)),
             host_px: global
-                .and_then(calculate_surface_size_from_global_arrangement)
+                .and_then(|g| surface_size_px(g, insets))
                 .unwrap_or((0, 0)),
         };
         run_round_into(
@@ -393,7 +421,7 @@ pub fn update_draw_trees(
         seen.extend(plan.autos.iter().copied());
         let Some(factory) = factory else { continue };
         let rebuild = needs_rebuild(
-            changed || plan.moved,
+            changed || plan.moved || insets_changed || view_moved,
             removed_any,
             core_changed,
             tree.is_some(),
@@ -431,6 +459,7 @@ pub fn update_draw_trees(
         };
         for seg in segments {
             let (w, h) = seg.origin.size_px;
+            let view = Aabb::new(0.0, 0.0, w as f32, h as f32);
             let nodes = set.p1();
             let owner_name = nodes.get(seg.owner).ok().and_then(|d| d.5);
             let mut out = Vec::new();
@@ -438,7 +467,7 @@ pub fn update_draw_trees(
                 &mut out,
                 factory,
                 &unit_rect,
-                Aabb::new(0.0, 0.0, w as f32, h as f32),
+                view,
                 &nodes,
                 &TreeFrame::Segment {
                     owner: seg.owner,
@@ -448,12 +477,11 @@ pub fn update_draw_trees(
                 },
                 &seg.visited,
             );
-            segment_trees.push((seg.owner, out, unit_rect.clone()));
+            segment_trees.push((seg.owner, out, unit_rect.clone(), view));
         }
         if !rebuild {
             continue;
         }
-        let viewport = Aabb::new(0.0, 0.0, arrangement.size.width, arrangement.size.height);
         let mut out = Vec::new();
         build(
             &mut out,
@@ -473,13 +501,13 @@ pub fn update_draw_trees(
             commands = out.len(),
             "[update_draw_trees] 木を組み直した"
         );
-        write_tree(&mut commands, root, tree, out, unit_rect, false);
+        write_tree(&mut commands, root, tree, out, unit_rect, viewport, false);
     }
-    for (owner, out, unit_rect) in segment_trees {
+    for (owner, out, unit_rect, view) in segment_trees {
         let Ok((.., tree, _, _, _)) = roots.get_mut(owner) else {
             continue; // 3 部品が外れた
         };
-        write_tree(&mut commands, owner, tree, out, unit_rect, true);
+        write_tree(&mut commands, owner, tree, out, unit_rect, view, true);
         if let Ok((Some(mut auto), ..)) = set.p2().get_mut(owner)
             && auto.rule.phase() == Phase::Preparing
         {
@@ -507,6 +535,7 @@ fn write_tree(
     tree: Option<Mut<DrawTree>>,
     out: Vec<DrawCommand>,
     unit_rect: ID2D1Geometry,
+    view: Aabb,
     device_px: bool,
 ) {
     match tree {
@@ -514,23 +543,26 @@ fn write_tree(
             tree.commands = out;
             tree.unit_rect = Some(unit_rect);
             tree.device_px = device_px;
+            tree.view = Some(view);
         }
         None => {
             commands.entity(e).insert(DrawTree {
                 commands: out,
                 unit_rect: Some(unit_rect),
                 device_px,
+                view: Some(view),
             });
         }
     }
 }
 
 /// 根 `root` の下の見える節を、描く係と同じ順（`fill_world_visuals` → `build`）で 1 本の描く列にする
-/// （画面の外へ描く口が使う・自動の上げ下げはしない）。視野は根の `Arrangement.size`。
+/// （画面の外へ描く口が使う・自動の上げ下げはしない）。`view` は間引きの視野。
 pub(crate) fn offscreen_tree_commands(
     world: &mut World,
     root: Entity,
     factory: &ID2D1Factory,
+    view: Aabb,
 ) -> windows_core::Result<Vec<DrawCommand>> {
     let param_error = |e: bevy_ecs::system::SystemParamValidationError| {
         windows_core::Error::new(E_UNEXPECTED, e.to_string())
@@ -553,10 +585,6 @@ pub(crate) fn offscreen_tree_commands(
         &mut ReportedIssues::default(),
     );
     let visited: Vec<_> = scan.visible_nodes().collect();
-    let size = world
-        .get::<Arrangement>(root)
-        .map(|a| a.size)
-        .unwrap_or_default();
     // SAFETY: Windows API 境界。
     let unit_rect: ID2D1Geometry = unsafe {
         factory.CreateRectangleGeometry(&D2D_RECT_F {
@@ -573,7 +601,7 @@ pub(crate) fn offscreen_tree_commands(
         &mut out,
         factory,
         &unit_rect,
-        Aabb::new(0.0, 0.0, size.width, size.height),
+        view,
         &nodes.get(world).map_err(param_error)?,
         &TreeFrame::Root {
             root,

@@ -1,4 +1,4 @@
-use super::init::{calculate_surface_size_from_global_arrangement, format_entity_name};
+use super::init::format_entity_name;
 use crate::bindings::{
     CompositionBrush, DirectXAlphaMode, DirectXPixelFormat, ICompositionSurface, Size, SpriteVisual,
 };
@@ -8,7 +8,8 @@ use crate::ecs::graphics::wuc_resource::WucGraphicsResource;
 use crate::ecs::graphics::{
     AutoPromotion, DrawTree, GraphicsCommandList, GraphicsCore, OwnSurface, Phase,
     SurfaceCompositePool, SurfaceCreationStats, SurfaceGraphics, SurfaceGraphicsDirty,
-    SurfacePlacement, VisualGraphics, WorldVisual, visual::wants_own_surface,
+    SurfaceInsets, SurfacePlacement, VisualGraphics, WorldVisual, surface_size_px,
+    visual::wants_own_surface,
 };
 use crate::ecs::layout::GlobalArrangement;
 use bevy_ecs::name::Name;
@@ -25,14 +26,16 @@ type MarkDirtyData = (
     Option<Ref<'static, GraphicsCommandList>>,
     Option<Ref<'static, DrawTree>>,
     Option<&'static GlobalArrangement>,
+    Option<Ref<'static, SurfaceInsets>>,
 );
 
-/// 描き直しの印の係が見る変化（中身＝命令の列と木の列・描画面・配置）
+/// 描き直しの印の係が見る変化（中身＝命令の列と木の列・描画面・配置・余白）
 type MarkDirtyFilter = Or<(
     Changed<GraphicsCommandList>,
     Changed<DrawTree>,
     Changed<SurfaceGraphics>,
     Changed<GlobalArrangement>,
+    Changed<SurfaceInsets>,
 )>;
 
 /// 描画面を作る係が読む部品
@@ -44,6 +47,7 @@ type SurfaceCreationData = (
     &'static mut SurfaceGraphicsDirty,
     Option<&'static Name>,
     Option<&'static SurfacePlacement>,
+    Option<&'static SurfaceInsets>,
     // 規則 `wants_own_surface` の材料（命令の列・目印・節・相）
     (
         Has<GraphicsCommandList>,
@@ -53,7 +57,7 @@ type SurfaceCreationData = (
     ),
 );
 
-/// 描画面を作る係が見る変化（配置・中身・見た目の作り直し）。命令の列か木の列を持つ部品が対象
+/// 描画面を作る係が見る変化（配置・余白・中身・見た目の作り直し）。命令の列か木の列を持つ部品が対象
 /// （木だけの根にも描画面を作る）。
 type SurfaceCreationFilter = (
     Or<(With<GraphicsCommandList>, With<DrawTree>)>,
@@ -63,6 +67,7 @@ type SurfaceCreationFilter = (
         Changed<VisualGraphics>,
         Changed<DrawTree>,
         Changed<SurfacePlacement>,
+        Changed<SurfaceInsets>,
     )>,
 );
 
@@ -77,6 +82,7 @@ type SurfaceCreationFilter = (
 /// - SurfaceGraphics: Surfaceの再作成（Added含む）
 /// - GlobalArrangement: スケール成分の変更（DPIスケール対応）。位置だけの変化では描き直さない
 ///   （描く中身は拡大率にしか依らない。大きさの変化は描画面の作り直しが `Changed<SurfaceGraphics>` で拾う）
+/// - SurfaceInsets: 余白の変更（原点だけの変化も・描画面の大きさが同じでも描き直す）
 ///
 /// Changed<SurfaceGraphicsDirty>を検出することで、render_surfaceが描画を実行する。
 /// 印を立てない部品は `SurfaceGraphicsDirty` を書き換えない（変化の印を立てない）。
@@ -84,10 +90,11 @@ pub fn mark_dirty_surfaces(
     mut changed_query: Query<MarkDirtyData, MarkDirtyFilter>,
     frame_count: Res<crate::ecs::world::FrameCount>,
 ) {
-    for (mut dirty, surface, cmd_list, tree, arrangement) in changed_query.iter_mut() {
+    for (mut dirty, surface, cmd_list, tree, arrangement, insets) in changed_query.iter_mut() {
         let content_changed = surface.is_changed()
             || cmd_list.is_some_and(|c| c.is_changed())
-            || tree.is_some_and(|t| t.is_changed());
+            || tree.is_some_and(|t| t.is_changed())
+            || insets.is_some_and(|i| i.is_changed());
         let scale = arrangement.map(GlobalArrangement::scale);
         if !content_changed && scale.is_none_or(|s| s == dirty.drawn_scale) {
             continue;
@@ -103,7 +110,7 @@ pub fn mark_dirty_surfaces(
 ///
 /// GraphicsCommandList か DrawTree が存在するEntityに対してSurfaceを条件付きで作成する。
 /// - 対象: VisualGraphics + (GraphicsCommandList か DrawTree) を持つEntity
-/// - サイズ: GlobalArrangement.boundsから物理ピクセルサイズを計算。自動で上げた持ち主（相が用意中か上げた）は
+/// - サイズ: GlobalArrangement.boundsと余白（`SurfaceInsets`）から物理ピクセルサイズを計算。自動で上げた持ち主（相が用意中か上げた）は
 ///   置き場（`SurfacePlacement::Auto`）の大きさ＝部分木の描く範囲。置き場は 0×0 を書かない
 /// - 条件: サイズが有効（幅・高さが1以上）な場合のみ作成
 /// - サイズ変更: 既存Surfaceとサイズ不一致の場合は再作成
@@ -143,6 +150,7 @@ pub fn deferred_surface_creation_system(
         mut dirty,
         name,
         placement,
+        insets,
         (has_list, has_own, is_node, auto),
     ) in query.iter_mut()
     {
@@ -153,7 +161,7 @@ pub fn deferred_surface_creation_system(
         }
         let Some((width, height)) = placement
             .and_then(SurfacePlacement::auto_size_px)
-            .or_else(|| calculate_surface_size_from_global_arrangement(global_arrangement))
+            .or_else(|| surface_size_px(global_arrangement, insets))
         else {
             trace!(
                 entity = %format_entity_name(entity, name),

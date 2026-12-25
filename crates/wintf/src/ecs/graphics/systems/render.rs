@@ -7,7 +7,7 @@ use crate::ecs::graphics::damage::{ComposePlan, DAMAGE_TARGET};
 use crate::ecs::graphics::visual::PxRect;
 use crate::ecs::graphics::{
     DrawCommand, DrawTree, GraphicsCommandList, GraphicsCore, SurfaceCompositePool,
-    SurfaceGraphics, SurfaceGraphicsDirty,
+    SurfaceGraphics, SurfaceGraphicsDirty, SurfaceInsets,
 };
 use crate::ecs::layout::GlobalArrangement;
 use bevy_ecs::name::Name;
@@ -28,27 +28,30 @@ type RenderSurfaceData = (
     Option<&'static GraphicsCommandList>,
     Option<&'static DrawTree>,
     Option<&'static Name>,
+    Option<&'static SurfaceInsets>,
 );
 
-/// 入れ物へ合成するときの根の変換（拡大だけ・atlas の offset は写しで足す）。部分の列
+/// 入れ物へ合成するときの根の変換（atlas の offset は写しで足す）。部分の列
 /// （`DrawTree::device_px`）は既に物理ピクセルなので恒等（拡大を二重に掛けない）。
-/// 倍率が負の軸は外接枠の幅だけずらし、描画面の中で裏返して描く。
+/// 倍率が負の軸は外接枠の幅だけずらし、描画面の中で裏返して描く。余白の左上も足す。
 pub(crate) fn replay_transform(
     global_arrangement: &GlobalArrangement,
     tree: Option<&DrawTree>,
+    insets: Option<&SurfaceInsets>,
 ) -> windows_numerics::Matrix3x2 {
     if tree.is_some_and(|t| t.device_px) {
         return windows_numerics::Matrix3x2::identity();
     }
     let (sx, sy) = global_arrangement.scale();
+    let insets = insets.copied().unwrap_or_default().0;
     let flip = |s: f32, extent: f32| if s < 0.0 { extent } else { 0.0 };
     windows_numerics::Matrix3x2 {
         m11: sx,
         m12: 0.0,
         m21: 0.0,
         m22: sy,
-        m31: flip(sx, global_arrangement.width()),
-        m32: flip(sy, global_arrangement.height()),
+        m31: flip(sx, global_arrangement.width()) + insets.left as f32,
+        m32: flip(sy, global_arrangement.height()) + insets.top as f32,
     }
 }
 
@@ -261,7 +264,9 @@ pub fn render_surface(
     let record = tracing::enabled!(target: DAMAGE_TARGET, Level::DEBUG);
     let now = || record.then(Instant::now);
 
-    for (entity, mut surface, global_arrangement, cmd_list_opt, tree, name) in surfaces.iter_mut() {
+    for (entity, mut surface, global_arrangement, cmd_list_opt, tree, name, insets) in
+        surfaces.iter_mut()
+    {
         let Some(surface_ref) = surface.surface() else {
             continue;
         };
@@ -282,7 +287,7 @@ pub fn render_surface(
         };
         let who = (entity, name);
 
-        // 入れ物へ合成する（WUC の BeginDraw より前）。変換は拡大だけ（atlas の offset は写しで足す）。
+        // 入れ物へ合成する（WUC の BeginDraw より前）。変換は `replay_transform`（atlas の offset は写しで足す）。
         let size = surface.size;
         let surface = surface.bypass_change_detection();
         // 入れ物を今作った回の理由（First か Recreated）。
@@ -309,7 +314,7 @@ pub fn render_surface(
                 }
             }
         }
-        let scale = replay_transform(global_arrangement, tree);
+        let scale = replay_transform(global_arrangement, tree, insets);
         let root_list = cmd_list_opt.and_then(|c| c.command_list()).map(|l| l.get());
         let tree_commands = tree.map_or(&[][..], |t| &t.commands[..]);
         let slot = surface.composite_slot();

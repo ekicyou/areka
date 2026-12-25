@@ -3,8 +3,10 @@
 use super::composite::SurfaceComposite;
 use super::visual::emit_test_support::*;
 use super::visual::*;
-use super::{OffscreenImage, render_tree_offscreen};
+use super::{OffscreenImage, render_tree_offscreen, render_tree_offscreen_in};
+use crate::bindings::D2D1_COMPOSITE_MODE_DESTINATION_IN;
 use crate::ecs::test_support::capture_under_filter;
+use crate::numerics::Aabb;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::*;
 use windows_numerics::Matrix3x2;
@@ -133,4 +135,30 @@ fn offscreen_failure_is_logged_and_returned() {
     });
     assert!(result.unwrap().is_err());
     assert!(log.contains("[render_tree_offscreen]"), "{log}");
+}
+
+/// 視野を広げても絵の大きさと原点は変わらず、外形の外に在る「下の絵を消す」絵が外形の内側を消す。
+#[test]
+fn a_wider_view_keeps_items_beyond_the_owner_that_erase_the_inside() {
+    let mut world = World::new();
+    let root = tree(&mut world);
+    let content = solid(rect(0.0, 0.0, 4.0, 4.0), RED);
+    world.spawn((
+        Visual::default(),
+        at(-6.0, 0.0, 4.0, 4.0),
+        VisualDrawContent {
+            mix_mode: MixMode::Composite(D2D1_COMPOSITE_MODE_DESTINATION_IN),
+            ..content
+        },
+        ChildOf(root),
+    ));
+    let device = warp_device();
+    let plain = render_tree_offscreen(device, &mut world, root, SIZE, scale()).unwrap();
+    let mut within =
+        |view| render_tree_offscreen_in(device, &mut world, root, SIZE, scale(), view).unwrap();
+    assert!(within(Aabb::new(0.0, 0.0, 16.0, 16.0)) == plain);
+    assert!(plain.bytes.iter().any(|&b| b != 0));
+    let wide = within(Aabb::new(-8.0, 0.0, 16.0, 16.0));
+    assert_eq!((wide.width, wide.height), SIZE);
+    assert!(wide.bytes.iter().all(|&b| b == 0));
 }
