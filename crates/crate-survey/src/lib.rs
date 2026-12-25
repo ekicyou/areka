@@ -3,6 +3,7 @@
 pub mod ascii;
 pub mod error;
 pub mod io;
+pub mod modules;
 pub mod source;
 pub mod workspace;
 

@@ -154,7 +154,15 @@ fn is_ident_start(c: char) -> bool {
 }
 
 fn ident_len(text: &str) -> usize {
-    text.find(|c| !is_ident_continue(c)).unwrap_or(text.len())
+    // 字ごとに閉包を呼ぶ `find` は最適化しない組み立てで遅いので、ASCII の間はバイトで進む。
+    let bytes = text.as_bytes();
+    let mut ascii = 0;
+    while ascii < bytes.len() && (bytes[ascii].is_ascii_alphanumeric() || bytes[ascii] == b'_') {
+        ascii += 1;
+    }
+    text[ascii..]
+        .find(|c| !is_ident_continue(c))
+        .map_or(text.len(), |more| ascii + more)
 }
 
 /// 名前のバイト数。`r#name` は接頭辞も含める。
