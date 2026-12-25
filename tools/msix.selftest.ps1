@@ -722,4 +722,53 @@ $msixChecks = [ordered]@{
         }
         Assert (@(Get-MissingFrameworks @() @{} @() 'x64').Count -eq 0) 'nothing needed'
     }
+    'msix local functions'       = {
+        # msix-local.ps1 runs an operation when it is loaded, so only its function definitions are taken.
+        $errors = $null
+        $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'msix-local.ps1'), [ref]$null, [ref]$errors)
+        Assert (@($errors).Count -eq 0) "msix-local.ps1 does not parse: $errors"
+        . ([scriptblock]::Create((@($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $false) | ForEach-Object { $_.Extent.Text }) -join "`n")))
+
+        foreach ($c in @(
+                , @('sign', 'a.msix', @(), '\A\z')
+                , @('clean-cert', '', @(), '\A\z')
+                , @('', '', @(), 'operation')
+                , @('install', 'a.msix', @(), "'install'.*sign, clean-cert")
+                , @("si`u{3042}", '', @(), 'operation')
+                , @('sign', '', @(), 'sign needs -Path')
+                , @('clean-cert', 'a.msix', @(), 'takes no -Path')
+                , @('sign', 'a.msix', @('-Foo', 'x'), '-Foo x')
+                , @('clean-cert', '', @('x'), 'unexpected')
+            )) {
+            $e = "$(Get-LocalArgsError $c[0] $c[1] $c[2])"
+            Assert ($e -cmatch $c[3]) "args '$($c[0])' '$($c[1])' '$($c[2])': '$e'"
+        }
+
+        $id = { param($Name, $Publisher) [pscustomobject]@{ Name = $Name; Publisher = $Publisher } }
+        Assert ($null -eq (Get-DevIdentityError (& $id 'areka.LocalDev' 'CN=areka-localdev'))) 'the localdev identity is refused'
+        foreach ($c in @(@('12345.example', 'CN=00000000-0000-0000-0000-000000000000'), @('areka.LocalDev', 'CN=p'), @('12345.example', 'CN=areka-localdev'),
+                @('areka.localdev', 'CN=areka-localdev'), @('areka.LocalDev', 'cn=areka-localdev'), @("areka.LocalDev`u{200B}", 'CN=areka-localdev'))) {
+            $e = Get-DevIdentityError (& $id $c[0] $c[1])
+            Assert ($e -is [string]) "accepted: $(Show-Ascii ($c -join ' '))"
+            Assert (-not $e.Contains('12345') -and -not $e.Contains('00000000')) "the error shows a value: $e"
+        }
+
+        $DEV_CERT_FRIENDLY_NAME = 'areka MSIX local dev (tools/msix-local.ps1)'
+        $now = [datetime]'2030-06-01'
+        $cert = {
+            param($Id, $Subject = 'CN=areka-localdev', $Friendly = $DEV_CERT_FRIENDLY_NAME, $From = '2029-01-01', $To = '2031-01-01', $Key = $true)
+            [pscustomobject]@{ Thumbprint = $Id; Subject = $Subject; FriendlyName = $Friendly; NotBefore = [datetime]$From; NotAfter = [datetime]$To; HasPrivateKey = $Key }
+        }
+        $all = @((& $cert 'subject' 'CN=areka-localdev2'), (& $cert 'friendly' -Friendly ''), (& $cert 'case' -Friendly $DEV_CERT_FRIENDLY_NAME.ToUpperInvariant()),
+            (& $cert 'expired' -To '2030-05-31'), (& $cert 'future' -From '2030-06-02'), (& $cert 'nokey' -Key $false), (& $cert 'good'), (& $cert 'newer' -To '2032-01-01'))
+        $own = @(Select-OwnCertificates $all)
+        Assert (($own.Thumbprint -join ',') -ceq 'expired,future,nokey,good,newer') "own: $($own.Thumbprint -join ',')"
+        Assert ((Select-UsableCertificate $own $now).Thumbprint -ceq 'newer') 'usable'
+        Assert ($null -eq (Select-UsableCertificate @($own | Where-Object Thumbprint -In 'expired', 'future', 'nokey') $now)) 'an unusable one is taken'
+        Assert (@(Select-OwnCertificates @()).Count -eq 0 -and $null -eq (Select-UsableCertificate @() $now)) 'empty store'
+
+        # The command has a line of its own, so that it can be copied whole.
+        $lines = @(Write-TrustCommand 'C:\a b\areka-localdev.cer' 6>&1 | ForEach-Object { "$_".Trim() })
+        Assert ($lines -ccontains 'certutil -addstore TrustedPeople "C:\a b\areka-localdev.cer"') "trust command: $($lines -join ' | ')"
+    }
 }

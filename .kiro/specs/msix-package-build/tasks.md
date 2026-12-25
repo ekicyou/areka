@@ -179,7 +179,7 @@
   - _Requirements: 1.1, 1.3, 1.5, 1.7, 1.8_
 
 - [ ] 5. 手元の確かめのスクリプト
-- [ ] 5.1 入口と、署名と証明書の片付けを作る
+- [x] 5.1 入口と、署名と証明書の片付けを作る
   - `tools/msix-local.ps1` に操作の読み分けと `Get-Help` の説明を置く。まだ無い操作の名前は断る
   - 手元用の Identity の物だけに、写しへ署名する。鍵は書き出せない指定で作り、外に書くのは公開の `.cer` だけにする
   - 信頼が無ければ管理者で打つコマンドを印字する。片付けは、消すコマンドを印字してから自分の証明書だけを消す
@@ -273,3 +273,6 @@
 - `-MsixPublisher` の値は `, ` を含みうるので、引用符で囲んで渡す。囲まないと後ろの組が別の引数に入る。タスク 6 で文書に書く
 - `makepri` の出力の `Resource Map Name:` に、ストア用の Identity の Name が出る（Publisher と PublisherDisplayName は出ない）。CI の記録に出したくなければ `msix-store-release` でマスクする
 - `makeappx` は、文の日本語の部分を自分で `?` にする。読めるのはエラー番号・行・列・要素名
+- `Read-MsixInfo` は、束では頼んだ CPU 種別の中身の Identity だけを読む。外側ともう一方の Identity が違う物は、`signtool` が形式の誤りで断る（5.1 のレビューの実測）
+- リポジトリのパスに ASCII でない文字が在ると、印字する `certutil -addstore` のパスが `\uXXXX` に化けて、そのままでは打てない。6 の文書に書く
+- `msix-local.ps1` に操作を足すときは、`Get-LocalArgsError` の操作の並びと `Get-Help` の説明を一緒に直す

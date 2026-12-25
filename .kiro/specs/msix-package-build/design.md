@@ -588,7 +588,7 @@ pwsh -NoProfile -File tools/msix-local.ps1 <操作> [-Path <.msix か .msixbundl
   certutil -addstore TrustedPeople "<絶対パス>\areka-localdev.cer"     (run in an elevated terminal)
   ```
 
-- **片付け**: `clean-cert` は、まず同じ拇印が `LocalMachine\TrustedPeople` に在れば `certutil -delstore TrustedPeople <拇印>` を印字する。次に `CurrentUser\My` の自分の証明書を鍵ごと消し（`Remove-Item … -DeleteKey`）、`New-SelfSignedCertificate` が `CurrentUser\CA` に置いた同じ拇印の公開の写しも消す。最後に `.cer` を消す。拇印は消すと分からなくなるので、印字を先にする。
+- **片付け**: `clean-cert` は、まず同じ拇印が `LocalMachine\TrustedPeople` に在れば `certutil -delstore TrustedPeople <拇印>` を印字する。次に、`New-SelfSignedCertificate` が `CurrentUser\CA` に置いた同じ拇印の公開の写しを消し、`CurrentUser\My` の自分の証明書を鍵ごと消す（`Remove-Item … -DeleteKey`）。`My` を先に消すと、`CA` の写しを消し損ねたとき、次の回で見つけられない。最後に `.cer` を消す。拇印は消すと分からなくなるので、印字を先にする。
 
 #### LocalInstall
 
