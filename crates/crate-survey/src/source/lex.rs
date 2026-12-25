@@ -20,7 +20,7 @@ pub struct Token<'a> {
     pub mate: u32,
 }
 
-/// 字句に分けられない所の行と理由。
+/// ソースを読めない所の行と理由。
 #[derive(Debug)]
 pub struct LexFault {
     pub line: u32,

@@ -57,7 +57,7 @@ fn combine(list: &[Token<'_>], decisive: Truth, otherwise: Truth) -> Truth {
 }
 
 /// かっこの外の `,` で分ける。最後の `,` の後の空は落とす。
-fn arguments<'t, 'a>(list: &'t [Token<'a>]) -> Vec<&'t [Token<'a>]> {
+pub(super) fn arguments<'t, 'a>(list: &'t [Token<'a>]) -> Vec<&'t [Token<'a>]> {
     // `mate` はファイル全体の番号なので、切り出した並びでは深さを数える。
     let mut depth = 0;
     list.split(|token| {
