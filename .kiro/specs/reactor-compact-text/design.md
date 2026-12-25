@@ -110,7 +110,7 @@ crates/areka-reactor/src/reactor_thread/window/
 
 `crates/areka-reactor/src/` からの道で書く。
 
-- `reactor_thread/metrics.rs` — 寸法を 6 つ足す。`minimum_size` の引数を変え、`minimum_track` を足す。`MIN_CLIENT` の説明を「設定の窓の」に直す（値は変えない）。
+- `reactor_thread/metrics.rs` — 寸法を 6 つ足す。`minimum_size` の引数を変え、`minimum_track` を足す。`MIN_CLIENT` の説明を「設定の窓の」に直す（値は変えない）。ファイルの頭の説明に、文章の窓も入れる。
 - `reactor_thread/metrics_tests.rs` — 2 つの窓の計算の試験。
 - `reactor_thread/window/mod.rs` — `mod bounds;` の 1 行。
 - `reactor_thread/window/text.rs` — 本文の外側・下の端の行・開くときの大きさ・`Opened`。`PADDING`・`CLIENT_WIDTH`・`CLIENT_HEIGHT` を消す。
@@ -146,6 +146,7 @@ sequenceDiagram
 
 - **収めてから差し替える**。先に差し替えると、開いた画面の作業域に合わせて下げた後の最小を控えられない。
 - 差し替えに成功した窓では、上流に最小の大きさを 1 回も渡さない。失敗した窓だけ、今の設定の窓と同じ値を渡す。
+- 窓が表示されてから差し替えるまでの間は、どちらの最小も効かない。同じスレッドで続けて行うので、利用者の操作は間に入らない。
 - 収まる窓では `SetWindowPos` を呼ばないので、開く位置の決め方は変わらない（要件 3.7）。
 
 ### 拡大率の違う画面へ移す
@@ -272,13 +273,13 @@ pub(super) fn minimum_track(minimum: (f64, f64), dpi: u32, border: i32, work: (i
 /// 開いた窓を、画面の作業域に収まらないときだけ 1 回直し、最小の大きさを答える。
 pub(super) fn fit(hwnd: HWND, base: (f64, f64)) -> Result<(f64, f64), String>;
 /// この窓の最小の大きさを areka が答えるようにする。できなければ記録を残し、上流に渡す最小を返す。
-pub(super) fn keep_minimum(window: &'static str, hwnd: HWND, minimum: (f64, f64)) -> Option<(f64, f64)>;
+pub(super) fn keep_minimum(kind: &'static str, hwnd: HWND, minimum: (f64, f64)) -> Option<(f64, f64)>;
 /// 窓に渡す大きさ。
 pub(super) fn window_visuals(client: (f64, f64), minimum: Option<(f64, f64)>) -> WindowVisuals;
 ```
 
 - `fit` は、`settings.rs` の `try_fit` をそのまま移し、`scale` を `base` に替えた物。失敗の記録は呼ぶ側が残すので、今の記録の名前と文が変わらない。
-- `window` は記録に載せる窓の種類で、`"text"` か `"settings"`。
+- `kind` は記録に載せる窓の種類で、`"text"` か `"settings"`。今ある記録の `window` は窓の番号なので、別の名前にする。
 
 **窓ごとの控え**
 
@@ -286,8 +287,8 @@ pub(super) fn window_visuals(client: (f64, f64), minimum: Option<(f64, f64)>) ->
 |---|---|
 | 中身 | 窓の種類、最小の大きさ（拡大率 100% の画素）、元の窓の処理、失敗を記録したか |
 | 置き場所 | `bounds.rs` の `thread_local!` の表。鍵は窓の取っ手。窓の処理は、窓を作った reactor のスレッドでだけ呼ばれる |
-| 足す時 | `keep_minimum` が差し替えに成功した直後。1 つの窓につき 1 回だけ呼ぶ（`create` の `run_window` から） |
-| 外す時 | `WM_NCDESTROY`。控えを外してから、元の処理へ渡す。窓が最後に受けるメッセージなので、窓の処理は元へ戻さない |
+| 足す時 | `keep_minimum` が差し替えに成功した直後。1 つの窓につき 1 回だけ呼ぶ（`create` の `run_window` から）。窓の今の処理がもう `minimum_proc` なら、控えの最小だけを替え、元の処理は替えない（自分を元の処理として呼び続けるのを防ぐ。先例は `receiver.rs` の `subclass`） |
+| 外す時 | `WM_NCDESTROY`。控えを外してから、元の処理へ渡す。窓が最後に受けるメッセージなので、窓の処理は元へ戻さない。外したら `reactor_window_minimum_released`（`kind`）を `debug!` で 1 行残す。WinUI の窓でこのメッセージが届くことは、最初の確かめ 5 で見る |
 | 控えが無いとき | `DefWindowProcW` に渡す。差し替えと控えの間や、スレッドの終わりに呼ばれても落ちない。表は `try_with` で引く |
 | 入れ子の呼び出し | 控えを写し取り、表の借りを放してから元の処理を呼ぶ。元の処理の中で同じ窓や別の窓の処理が呼ばれても、二重に借りない |
 
@@ -372,10 +373,10 @@ fn footer(
 |---|---|---|
 | 文章の窓を作業域に収められない | 720×640 のまま。小さくできる限りは 480×320 | 新: `reactor_text_window_failed`・`step = "fit"`・`window`・`error` |
 | 設定の窓を作業域に収められない | 今と同じ | 今のまま: `reactor_settings_window_failed`・`step = "fit"` |
-| 窓の処理を差し替えられない | 上流に最小を渡す。開いた画面では限りが効き、移った先では前の画素の数が残る | 新: `reactor_window_minimum_failed`・`window`・`step = "install"`・`error` |
+| 窓の処理を差し替えられない | 上流に最小を渡す。開いた画面では限りが効き、移った先では前の画素の数が残る | 新: `reactor_window_minimum_failed`・`kind`・`step = "install"`・`error` |
 | 答えるときに拡大率か作業域を読めない | 元の処理の答えのまま。窓は限りより小さくできるが、広がらない | 新: 同じ名前・`step = "answer"`。1 つの窓につき 1 回だけ |
 
-水準はどれも `warn!`。今ある記録の名前・欄・文は 1 つも変えない。`reactor_text_window_failed` は今ある名前で、`step` の値を 1 つ足す。
+失敗の水準はどれも `warn!`。今ある記録の名前・欄・文は 1 つも変えない。`reactor_text_window_failed` は今ある名前で、`step` の値を 1 つ足す。
 
 `minimum_proc` は `extern "system"` なので、中で panic すると areka ごと落ちる。`unwrap`・`expect`・添字を使わない。
 
@@ -394,7 +395,7 @@ fn footer(
 `bounds_tests.rs`（画面に出さない窓を使う）:
 
 6. `keep_minimum` の後に `WM_GETMINMAXINFO` を `minimum_proc` へ渡すと、`ptMinTrackSize` が、その窓の拡大率と作業域から計算した値になる。ほかの欄は元の処理の答えのまま（5.1）。
-7. 2 つの窓に別々の最小を付けると、それぞれの値を答える。片方を壊すと、その控えだけが消える。
+7. 2 つの窓に別々の最小を付けると、それぞれの値を答える。片方を壊すと、その控えだけが消える。同じ窓に 2 回付けても、元の処理が残り、後の最小を答える。
 8. 壊れた窓に `keep_minimum` を呼ぶと、渡した最小が返り、`step = "install"` の記録が 1 行出る（5.5）。
 9. 答える値を読めないとき、元の答えが残り、2 回続けても `step = "answer"` の記録は 1 行だけ（5.5）。壊れた窓の取っ手に控えだけを付けて起こす。
 10. `window_visuals` は、最小が `None` なら `constraints` を持たず、`Some` なら持つ。
@@ -420,12 +421,12 @@ fn footer(
 | 2 | 1 の後に、右下の角を左上へ引く。100% → 200% でも同じ | 中身が 480×320・480×240 の前後 2 以内で止まる |
 | 3 | 移し方 3 つ（題の帯を引く・Win＋Shift＋矢印・開いたまま Windows の拡大率を変える） | どれも 1 と 2 を満たす |
 | 4 | 最小にした窓を最小化して戻す・最大化して戻す | 前の大きさに戻る |
-| 5 | 2 つの窓を開いて閉じる、を 5 回ずつ。Esc と閉じるボタンの両方 | areka が落ちず、終了コード 0。`reactor_window_minimum_failed` が 0 行 |
+| 5 | 2 つの窓を開いて閉じる、を 5 回ずつ。Esc と閉じるボタンの両方 | areka が落ちず、終了コード 0。`reactor_window_minimum_failed` が 0 行。`reactor_window_minimum_released` が、閉じた数と同じ 10 行 |
 | 6 | 普段の 200% の画面で開く | 開く大きさは 720×640 と 638×288 のまま。`SetWindowPos` で動かない |
 
 4 以内と 2 以内は、枠の分が拡大率の比どおりに変わらないことと、端数の丸めの分である。前の spec では、最小の大きさが効かない移動でも 638×288 が 641×289.5 になった [実測]。
 
-**止まる条件**: 1〜5 のどれかを満たさず、原因が `bounds.rs` の誤りでないとき（WinUI が別の所で最小を守っている、`WM_GETMINMAXINFO` が届かない、など）。次のタスクへ進まず、測った数と届いたメッセージの記録を添えて開発者に相談する。別の案（最小の値をわずかに変えて上流に渡し直す案など）へ、自分の判断で替えない。
+**止まる条件**: 1〜5 のどれかを満たさず、原因が `bounds.rs` の誤りでないとき（WinUI が別の所で最小を守っている、`WM_GETMINMAXINFO` か `WM_NCDESTROY` が届かない、など）。次のタスクへ進まず、測った数と届いたメッセージの記録を添えて開発者に相談する。別の案（最小の値をわずかに変えて上流に渡し直す案など）へ、自分の判断で替えない。
 
 ### 完成後の確かめ
 
