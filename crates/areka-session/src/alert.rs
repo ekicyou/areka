@@ -132,6 +132,7 @@ pub(crate) fn remembered_text(failure: &PersistFailure) -> String {
             | PersistKey::BalloonOffsetZoom { .. }
             | PersistKey::WindowAdjacent { .. } => "窓の位置",
             PersistKey::DisplayZoom | PersistKey::BalloonSync => "表示倍率",
+            PersistKey::RaiseOnTalk => "話すときに手前に出る",
             PersistKey::AnimatedImageMaxFrames
             | PersistKey::AnimatedImageMaxPixels
             | PersistKey::AnimatedImageMaxTotalPixels => "動く絵の上限",

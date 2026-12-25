@@ -13,7 +13,7 @@
   - _Dispatch: standard — 設計の前提を、着地した後のコードと突き合わせる_
   - _Requirements: 1.2, 1.3_
 
-- [ ] 1.2 (P) 設定の値の鍵と、書けなかったときの名前を足す
+- [x] 1.2 (P) 設定の値の鍵と、書けなかったときの名前を足す
   - 鍵 `areka.window.raiseontalk` を、ゴーストの層・既定 `true` で鍵の表に足す。名前で書く道からの直の書き込みは、表示倍率の鍵と同じに断る
   - 書けなかったときの知らせの文に「話すときに手前に出る」が出るようにする
   - 鍵の一覧・ファイルの行の数（24）・直の書き込みの断り・知らせの文を、今あるテストの表に足す
@@ -174,3 +174,4 @@
   - 4.1: `crates/areka/src/settings/settings_tests.rs` は、席を作る補助 `seat` と 3 体目の席の 2 か所で `DisplayScaling` を直に据えている。`RaiseOnTalkSetting` も据えないと、記述を組むたびに `raise_on_talk_missing` の error が残る。
   - 4.2: `doc/ssp-mcp/areka-tools.md` の「書ける名前と覚える名前」の節も、名前で書ける名前を並べている。答えの表と名前ごとの説明と一緒に、この名前を足す。
   - 1.4: `crates/areka-emo-text/src/lib.rs` の `SOURCES_OUTSIDE_THE_PURE_SCAN` に `actor_openings_tests.rs` を足す。足さないと、全部のソースがどちらかの表に在ることを見る今のテストが赤になる。
+- 並走中の負荷で、`areka-session` の `script_balloon_switch_round_trips_and_binds_the_next_talk_to_the_new_slot` が 1 回だけ赤になった（1.2 のレビューの 1 回目。単独と 2 回目は緑）。`areka-test-parallel-flakes` の件 4 に在る揺れで、この spec の変更とは関係が見つからない。

@@ -136,6 +136,8 @@ pub enum PersistKey {
     DisplayZoom,
     /// バルーンも表示倍率に連携するか → 正準 key `areka.scaling.balloonsync`。値は `true`／`false`（既定 `true`）。
     BalloonSync,
+    /// 話すときに手前に出るか → 正準 key `areka.window.raiseontalk`。値は `true`／`false`（既定 `true`）。
+    RaiseOnTalk,
     /// バルーンのずれを測ったときの表示倍率（スコープ別）→ `areka.balloon.offset.scope(ID).scaling`。
     BalloonOffsetZoom {
         /// キャラクタースコープ ID。
@@ -175,6 +177,7 @@ impl PersistKey {
             PersistKey::WindowAdjacent { scope } => format!("areka.window.scope({scope}).adjacent"),
             PersistKey::DisplayZoom => "areka.scaling.shell".to_string(),
             PersistKey::BalloonSync => "areka.scaling.balloonsync".to_string(),
+            PersistKey::RaiseOnTalk => "areka.window.raiseontalk".to_string(),
             PersistKey::BalloonOffsetZoom { scope } => {
                 format!("areka.balloon.offset.scope({scope}).scaling")
             }
@@ -220,6 +223,7 @@ impl PersistKey {
                 PersistKey::GhostSwapMode,
                 PersistKey::DisplayZoom,
                 PersistKey::BalloonSync,
+                PersistKey::RaiseOnTalk,
                 PersistKey::AnimatedImageMaxFrames,
                 PersistKey::AnimatedImageMaxPixels,
                 PersistKey::AnimatedImageMaxTotalPixels,

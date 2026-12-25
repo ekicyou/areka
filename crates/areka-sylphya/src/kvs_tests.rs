@@ -142,6 +142,13 @@ fn the_display_zoom_keys_answer_their_defaults_until_a_fixed_writer_writes_them(
 }
 
 #[test]
+fn raise_on_talk_answers_true_while_nothing_is_remembered() {
+    let kvs = open(&MemBackend::new());
+
+    assert_eq!(kvs.get("areka.window.raiseontalk").as_deref(), Some("true"));
+}
+
+#[test]
 fn log_keep_days_answers_seven_while_nothing_is_remembered() {
     let kvs = open(&MemBackend::new());
 
