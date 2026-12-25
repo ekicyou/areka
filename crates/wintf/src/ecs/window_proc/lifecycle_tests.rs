@@ -241,3 +241,79 @@ fn unrelated_messages_leave_output_tone_alone() {
         assert!(!output_tone_stale_after(m), "{m:#x}");
     }
 }
+
+/// `message` を配送した後の（画面の構成の変化の印, 明るさの印）。
+fn marks_after(message: u32, wparam: usize) -> (bool, bool) {
+    let world = Rc::new(RefCell::new(EcsWorld::new()));
+    let entity = world.borrow_mut().world_mut().spawn_empty().id();
+    assert_eq!(send(&world, entity, message, wparam), None);
+    let mut w = world.borrow_mut();
+    let mut app = w.world_mut().resource_mut::<crate::ecs::App>();
+    (
+        app.display_configuration_changed(),
+        app.take_output_tone_stale(),
+    )
+}
+
+#[test]
+fn only_a_work_area_setting_change_marks_the_display_change() {
+    use crate::bindings::{SPI_GETNONCLIENTMETRICS, SPI_SETWORKAREA, WM_SETTINGCHANGE};
+    let setting = WM_SETTINGCHANGE as u32;
+    assert_eq!(marks_after(setting, SPI_SETWORKAREA as usize), (true, true));
+    for other in [0, SPI_GETNONCLIENTMETRICS as usize] {
+        assert_eq!(marks_after(setting, other), (false, true), "{other}");
+    }
+}
+
+/// 起動時の表の作業領域を古い値にした World で、`deliver` の後に 1 刻み回し、表が実際の値へ戻るか。
+fn work_area_is_reread_after(deliver: impl FnOnce(&Rc<RefCell<EcsWorld>>, Entity)) -> bool {
+    use crate::ecs::Monitor;
+    crate::runtime::ensure_process_dpi_awareness();
+    let world = Rc::new(RefCell::new(EcsWorld::new()));
+    let (entity, monitor, actual) = {
+        let mut w = world.borrow_mut();
+        let w = w.world_mut();
+        let entity = w.spawn_empty().id();
+        let (monitor, mut table) = w
+            .query::<(Entity, &mut Monitor)>()
+            .iter_mut(w)
+            .next()
+            .expect("モニタが 1 台は在る");
+        let actual = table.work_area;
+        table.work_area.bottom -= 7;
+        (entity, monitor, actual)
+    };
+    deliver(&world, entity);
+    let mut w = world.borrow_mut();
+    w.try_tick_world();
+    w.world().get::<Monitor>(monitor).unwrap().work_area == actual
+}
+
+#[test]
+fn the_monitor_table_rereads_the_work_area_on_the_next_tick() {
+    use crate::bindings::{SPI_SETWORKAREA, WM_SETTINGCHANGE};
+    let setting = WM_SETTINGCHANGE as u32;
+    assert!(work_area_is_reread_after(|world, entity| {
+        send(world, entity, setting, SPI_SETWORKAREA as usize);
+    }));
+    assert!(!work_area_is_reread_after(|world, entity| {
+        send(world, entity, setting, 0);
+    }));
+}
+
+#[test]
+fn a_display_change_that_arrives_while_the_world_is_being_read_is_not_lost() {
+    use crate::bindings::{SPI_SETWORKAREA, WM_DISPLAYCHANGE, WM_SETTINGCHANGE};
+    for (message, wparam) in [
+        (WM_SETTINGCHANGE, SPI_SETWORKAREA as usize),
+        (WM_DISPLAYCHANGE, 0),
+    ] {
+        assert!(
+            work_area_is_reread_after(|world, entity| {
+                let _held = world.borrow();
+                send(world, entity, message as u32, wparam);
+            }),
+            "{message}"
+        );
+    }
+}

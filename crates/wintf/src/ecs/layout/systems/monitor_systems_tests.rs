@@ -268,6 +268,24 @@ fn s4_red_monitor_table_updates_when_only_values_change() {
     );
 }
 
+/// タスクバーを自動で隠したときのように、作業領域だけが変わった構成でも表を更新し、
+/// 窓の DPI は書き換えない。
+#[test]
+fn work_area_only_change_updates_monitor_and_leaves_window_dpi() {
+    let before = probe_monitor_before();
+    let hidden_taskbar = Monitor {
+        work_area: before.bounds,
+        ..before
+    };
+    let (mut world, monitor_entity) = probe_world(vec![hidden_taskbar.clone()]);
+    spawn_probe_window(&mut world, 1000, 500, 120);
+    run_apply(&mut world);
+
+    let stored = world.get::<Monitor>(monitor_entity).unwrap();
+    assert!(!stored.differs_in_value(&hidden_taskbar), "{stored:?}");
+    assert_eq!(redrive_count(&world), Some(0));
+}
+
 /// 0 台の列挙（列挙の失敗を含む）では表を変えない。
 ///
 /// 空の一覧で全部の `Monitor` を消すと、次の構成の変わり目まで表が空のままになる。
