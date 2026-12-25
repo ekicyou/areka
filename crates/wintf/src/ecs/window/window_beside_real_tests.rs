@@ -128,7 +128,8 @@ impl Drop for Windows {
 }
 
 #[test]
-fn windows_go_right_before_a_normal_target() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_windows_go_right_before_a_normal_target() {
     let w = Windows::new();
     let (a, b, t, p) = (w.a, w.b, w.target, w.witness);
     w.check(
@@ -139,14 +140,16 @@ fn windows_go_right_before_a_normal_target() {
 }
 
 #[test]
-fn windows_go_right_behind_a_normal_target() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_windows_go_right_behind_a_normal_target() {
     let w = Windows::new();
     let (a, b, t, p) = (w.a, w.b, w.target, w.witness);
     w.check(Some(BesideSide::Back), ([a, b, t, p], 0), ([t, a, b, p], 0));
 }
 
 #[test]
-fn windows_join_a_topmost_target_on_either_side() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_windows_join_a_topmost_target_on_either_side() {
     let w = Windows::new();
     let (a, b, t, p) = (w.a, w.b, w.target, w.witness);
     w.check(
@@ -158,7 +161,8 @@ fn windows_join_a_topmost_target_on_either_side() {
 }
 
 #[test]
-fn windows_return_from_topmost_in_their_order() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_windows_return_from_topmost_in_their_order() {
     let w = Windows::new();
     let (a, b, t, p) = (w.a, w.b, w.target, w.witness);
     w.check(None, ([t, a, b, p], 3), ([t, a, b, p], 1));
@@ -170,7 +174,8 @@ fn windows_return_from_topmost_in_their_order() {
 }
 
 #[test]
-fn an_owner_chain_goes_to_either_side_in_its_order() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_an_owner_chain_goes_to_either_side_in_its_order() {
     let w = Windows::owner_chain();
     let (a, b, t, p) = (w.a, w.b, w.target, w.witness);
     assert_eq!(owner_of(a), Some(b));
