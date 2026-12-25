@@ -515,7 +515,8 @@ mod tests {
     /// 実 HWND の生成は窓を出す（`create_window` は `ShowWindow(SW_SHOW)` を呼ぶ）ので、
     /// 作った直後に `SW_HIDE` で隠す。メッセージループは回さず reconcile を直接 schedule 実行する。
     #[test]
-    fn close_to_reconcile_to_shutdown_chain_wakes_listener() {
+    #[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+    fn gui_close_to_reconcile_to_shutdown_chain_wakes_listener() {
         use crate::bindings::{WS_EX_LAYERED, WS_POPUP};
         use crate::ecs::window::{Window, WindowHandle, WindowStyle};
         use crate::ecs::world::EcsWorldSelfRef;
@@ -594,14 +595,15 @@ mod tests {
 
     /// 「明示の指示でだけ終了」の選択: 最後の窓が閉じても終了しない。
     ///
-    /// `close_to_reconcile_to_shutdown_chain_wakes_listener` と同じ構築（実 HWND を 1 枚 →
+    /// `gui_close_to_reconcile_to_shutdown_chain_wakes_listener` と同じ構築（実 HWND を 1 枚 →
     /// `Window` 除去 → 実 `reconcile_window_registry`）で、選択だけを `Explicit` に変える。
     /// 登録表は空へ遷移するが、通知は来ず指示済みにもならない。続けて新しい窓を開ける
     /// （登録表は空でも `insert` を受ける＝「後で窓を開ける」が成り立つ）。
     /// 既定の選択で同じ構築をする既存テストが listener の起床を固定しているので、
     /// 両方が緑なら空遷移の仕掛けを差すか否かの分岐が効いている。
     #[test]
-    fn explicit_policy_keeps_the_loop_alive_when_the_last_window_closes() {
+    #[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+    fn gui_explicit_policy_keeps_the_loop_alive_when_the_last_window_closes() {
         use crate::bindings::{WS_EX_LAYERED, WS_POPUP};
         use crate::ecs::window::{Window, WindowHandle, WindowStyle};
         use crate::runtime::window_factory::EcsWindowFactory;

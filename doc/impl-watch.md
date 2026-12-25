@@ -101,6 +101,11 @@
 
 `--ignored` を付けるかどうかでは決めない。そのテストが画面を出すか、負荷を測るかで決める。
 
+**窓を出すテストは GUI テストとして分ける。** 窓を見える設定（`WS_VISIBLE`・`ShowWindow` で出す・`create_window` を通す・areka を起動する）にするテストは、寸法が 0 でも、前面を取らない印を付けても、入力の対象になって開発者の入力（IME）を奪いうる。
+
+- テストの名前を `gui_` で始め、`#[ignore = "GUI: …"]` を付ける。普通の `cargo test -p <クレート>` では走らない。
+- 回すときは排他テストの机を取り、`cargo test -p <クレート> -- --ignored gui_ --test-threads=1` で 1 本ずつ回す。全体テスト（`tools/test-all.ps1`）は段 `gui tests` で全部を回す。
+
 - `kiro-impl` は、タスクの文・`_Boundary:_`・設計の確かめの記述から、そのタスクが上の段を含むかを決める。
 - 開発者が `/kiro-validate-impl` を単独で呼ぶときは、机を取らない（`/kiro-validate-impl` 自身は机のコマンドを呼ばない）。ほかのセッションの全体テストや UI テストと重ねたくないときは、先に手で `request --desk test --wait` を取り、番が来てから呼び、終わったら `return` する。`kiro-impl` が最後の検証で呼ぶときも、机を取るのは起動の確かめなど、表の 1 行目の段だけである（`/kiro-validate-impl` はふだん全体テストを回さない）。
 

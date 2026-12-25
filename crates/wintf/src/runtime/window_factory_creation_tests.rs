@@ -68,7 +68,8 @@ fn initial_pos_flags_four_cases() {
 
 /// 位置だけを与えた本物の窓は、作った時点で左上がその位置にある。
 #[test]
-fn position_only_window_is_created_at_the_given_position() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_position_only_window_is_created_at_the_given_position() {
     let shared = shared_world();
     let mut world = World::new();
     world.insert_non_send(WindowRegistry::<LibWindow<WndState>>::new());
@@ -101,7 +102,8 @@ fn creation_failure_marks_entity_and_logs_one_error() {
 
 /// 印の付いた実体には `create_windows` が窓を作らない。印を外すと次の刻みで作る。
 #[test]
-fn create_windows_skips_marked_entity_until_the_mark_is_removed() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_create_windows_skips_marked_entity_until_the_mark_is_removed() {
     let shared = shared_world();
     let mut world = World::new();
     world.insert_non_send(EcsWorldSelfRef(Rc::downgrade(&shared)));
@@ -126,7 +128,8 @@ fn create_windows_skips_marked_entity_until_the_mark_is_removed() {
 
 /// 壊した親を渡すと、付け替えの失敗を `error` で残し、窓は作られる。
 #[test]
-fn broken_parent_logs_error_and_still_creates_the_window() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_broken_parent_logs_error_and_still_creates_the_window() {
     // SAFETY: Win32 境界。作ってすぐ壊した窓の HWND を「壊れた親」として使う。
     let dead = unsafe {
         CreateWindowExW(
@@ -173,7 +176,8 @@ fn broken_parent_logs_error_and_still_creates_the_window() {
 
 /// 登録簿の無い World で作ると、その場で作って入れ、`error` を 1 行残す。
 #[test]
-fn missing_registry_logs_one_error() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_missing_registry_logs_one_error() {
     let shared = shared_world();
     let mut world = World::new();
     let entity = world
@@ -217,7 +221,8 @@ fn hwnd_of(world: &World, entity: Entity) -> HWND {
 
 /// 隠す印の無い窓は作った時点で見え、印の付いた窓は見えない。
 #[test]
-fn only_the_marked_window_is_created_invisible() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_only_the_marked_window_is_created_invisible() {
     let mut plain = World::new();
     let shown = create_visible_style_window(&mut plain, false);
     let was_visible = is_window_visible(hwnd_of(&plain, shown));
@@ -231,7 +236,8 @@ fn only_the_marked_window_is_created_invisible() {
 
 /// 隠して作った本物の窓は、印を外すと同じ矩形で見え、付け直すと隠れる。
 #[test]
-fn toggling_the_marker_shows_and_hides_the_window_in_place() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_toggling_the_marker_shows_and_hides_the_window_in_place() {
     let mut world = World::new();
     let entity = create_visible_style_window(&mut world, true);
     let hwnd = hwnd_of(&world, entity);
