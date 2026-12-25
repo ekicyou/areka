@@ -1,16 +1,16 @@
 {
   "feature_name": "raise-on-talk",
   "created_at": "2026-12-25T00:21:10Z",
-  "updated_at": "2026-12-25T00:22:22Z",
+  "updated_at": "2026-12-25T00:47:34Z",
   "language": "ja",
-  "phase": "requirements-generated",
+  "phase": "design-generated",
   "approvals": {
     "requirements": {
       "generated": true,
-      "approved": false
+      "approved": true
     },
     "design": {
-      "generated": false,
+      "generated": true,
       "approved": false
     },
     "tasks": {
