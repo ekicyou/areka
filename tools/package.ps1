@@ -106,7 +106,7 @@
 #>
 
 # 使い方の説明（上）は Get-Help がファイルの先頭でしか読まないので、#Requires はここに置く
-#Requires -Version 7
+#Requires -Version 7.3
 param(
     # 受け付ける値以外も終了コード 3 で断るため、ValidateSet でなく文字列で受けて自分で読む
     [string]$Arch = 'x64',

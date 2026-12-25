@@ -79,7 +79,7 @@
   - _Dispatch: standard — 正規表現の許す揺れと断る形を決める_
   - _Requirements: 4.1, 4.3, 4.4, 5.1, 5.2, 5.3, 5.4, 5.5, 6.7_
 
-- [ ] 3.2 Identity の値を決めて検査する
+- [x] 3.2 Identity の値を決めて検査する
   - 引数・環境変数・手元用の値の順で決め、一部だけ・空の引数・形の誤りを、値を出さずに名前だけで知らせる
   - 設計の「Identity」の項目が全部通り、追跡するファイルにストアの値が 1 つも無い
   - _Boundary: MsixIdentity_
@@ -258,3 +258,4 @@
 - 3.2 へ: ストアの Identity の形は、Name が「数字 5 桁.名前」、Publisher が `CN=<GUID>` だけ（`O=` は付かない）。架空の値（例 `12345.example`・`CN=00000000-0000-0000-0000-000000000000`）で、この形が通る検査を足す。本物の値は、検査にも文書にも書かない。
 - 引き継ぎ: ストアの下書きへ上げて W2・W8 を測れるのは、4.3 で `.msixupload` ができた後。上げる操作は `msix-store-release` の範囲で、開発者の了解が要る。
 - full suite: left to /kiro-complete
+- `msix-common.ps1` と `package.ps1` は PowerShell 7.3 以上を要る（`RegexOptions.NonBacktracking`）。`README.md` のビルドの前提は「PowerShell 7（`pwsh`）」のままなので、タスク 6 で「7.3 以上」に直す

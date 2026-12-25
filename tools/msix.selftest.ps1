@@ -17,6 +17,17 @@ function Assert-Throws([scriptblock]$Body, [string]$Pattern, [string]$What) {
     Assert ($message -cnotmatch '[^\x20-\x7E]') "${What}: message is not printable ASCII"
 }
 
+# 失敗の結果: $Named の名前を挙げ、$Unnamed の名前も $Values のどの値も含まない。
+function Assert-IdentityError($Result, [string[]]$Named, [string[]]$Unnamed, [string[]]$Values) {
+    $e = $Result.Error
+    Assert ($e -is [string]) 'no error'
+    Assert ($e -cnotmatch '[^\x20-\x7E]') 'error is not printable ASCII'
+    # 引数名・環境変数名（-MsixName など）は数えない
+    foreach ($n in $Named) { Assert ($e -cmatch "(?<![-\w])$n\b") "'$e' does not name $n" }
+    foreach ($n in $Unnamed) { Assert ($e -cnotmatch "(?<![-\w])$n\b") "'$e' names $n" }
+    foreach ($v in $Values) { Assert (-not $e.Contains($v)) "'$e' contains a value" }
+}
+
 $msixChecks = [ordered]@{
     'msix version'               = {
         foreach ($c in @(@('0.4.1', '0.4.1.0'), @('0.0.0', '0.0.0.0'), @('65535.65535.65535', '65535.65535.65535.0'))) {
@@ -86,5 +97,86 @@ $msixChecks = [ordered]@{
         foreach ($f in 'Some.Runtime.2', 'Some.Runtime.2_8wekyb3d8bbw', 'Some.Runtime.2_8wekyb3d8bbwee', '_8wekyb3d8bbwe', "Some.Runtime.2_8wekyb3d8bbwe`n") {
             Assert-Throws { Get-RequiredRuntime $api $check.Replace('Some.Runtime.2_8wekyb3d8bbwe', $f) } 'FRAMEWORK_FAMILY.*13' "family $(Show-Ascii $f)"
         }
+    }
+    'identity local dev'         = {
+        foreach ($env2 in @{}, @{ Name = ''; Publisher = $null }) {
+            $r = Resolve-MsixIdentity @{} $env2
+            Assert ($null -eq $r.Error) "error $($r.Error)"
+            Assert ($r.Kind -ceq 'localdev') "kind $($r.Kind)"
+            Assert ($r.Name -ceq 'areka.LocalDev' -and $r.Publisher -ceq 'CN=areka-localdev' -and $r.PublisherDisplayName -ceq 'areka (local dev)') 'dev values'
+        }
+        $dev = $MSIX_DEV_IDENTITY
+        $name = @{ Name = $dev.Name; PublisherDisplayName = 'a' }
+        foreach ($c in @(@($dev, @{}, 'localdev'), @(@{}, $dev, 'localdev'), @($name, @{ Publisher = $dev.Publisher }, 'localdev'),
+                @($name, @{ Publisher = 'CN=a' }, 'store'), @(@{ Name = 'abc' }, $dev, 'store'))) {
+            $r = Resolve-MsixIdentity $c[0] $c[1]
+            Assert ($null -eq $r.Error) "error $($r.Error)"
+            Assert ($r.Kind -ceq $c[2]) "kind $($r.Kind), expected $($c[2]): $($r.Name) / $($r.Publisher)"
+        }
+    }
+    'identity given'             = {
+        $a = @{ Name = '12345.example'; Publisher = 'CN=00000000-0000-0000-0000-000000000000'; PublisherDisplayName = 'Ex & "Co"' }
+        $e = @{ Name = 'env.name'; Publisher = 'CN=env'; PublisherDisplayName = 'env' }
+        foreach ($c in @(@($a, @{}, $a), @(@{}, $a, $a), @($a, $e, $a),
+                @(@{ Name = $a.Name }, $e, @{ Name = $a.Name; Publisher = 'CN=env'; PublisherDisplayName = 'env' }),
+                @(@{ Publisher = $a.Publisher }, @{ Name = $a.Name; PublisherDisplayName = $a.PublisherDisplayName; Publisher = 'bad' }, $a))) {
+            $r = Resolve-MsixIdentity $c[0] $c[1]
+            Assert ($null -eq $r.Error) "error $($r.Error)"
+            Assert ($r.Kind -ceq 'store') "kind $($r.Kind)"
+            foreach ($k in 'Name', 'Publisher', 'PublisherDisplayName') { Assert ($r.$k -ceq $c[2].$k) "$k = $($r.$k)" }
+        }
+    }
+    'identity partial'           = {
+        $v = @{ Name = 'some.secret'; Publisher = 'CN=secret'; PublisherDisplayName = 'secret' }
+        $keys = 'Name', 'Publisher', 'PublisherDisplayName'
+        foreach ($k in $keys) {
+            $one = @{ $k = $v[$k] }
+            $two = $v.Clone(); $two.Remove($k)
+            foreach ($c in @(@($one, @{}), @(@{}, $one), @($two, @{}), @(@{}, $two))) {
+                $given = @($c[0].Keys) + @($c[1].Keys)
+                Assert-IdentityError (Resolve-MsixIdentity $c[0] $c[1]) @($keys | Where-Object { $_ -notin $given }) @($given) $v.Values
+            }
+        }
+    }
+    'identity empty argument'    = {
+        $v = @{ Name = 'some.secret'; Publisher = 'CN=secret'; PublisherDisplayName = 'secret' }
+        foreach ($empty in '', '   ', $null) {
+            Assert-IdentityError (Resolve-MsixIdentity @{ Name = $empty } @{}) 'Name' 'Publisher', 'PublisherDisplayName' $v.Values
+            Assert-IdentityError (Resolve-MsixIdentity @{ Name = $empty; Publisher = $empty } $v) 'Name', 'Publisher' 'PublisherDisplayName' $v.Values
+        }
+    }
+    'identity form'              = {
+        $ok = @{ Name = 'abc'; Publisher = 'CN=a'; PublisherDisplayName = 'a' }
+        $good = @{
+            Name                 = 'a.-', ('a' * 50)
+            Publisher            = 'CN=a, O="b, inc"', 'CN="a=b;c", OID.1.2.3=x, PostalCode=1', "CN=$('a' * 8189)"
+            PublisherDisplayName = ('a' * 256), "`u{3042} inc."
+        }
+        $bad = @{
+            Name                 = 'ar_eka', "`u{3042}reka", "`u{FF41}reka", 'ab', ('a' * 51), 'abc ', "abc`n"
+            Publisher            = 'areka', 'cn=a', 'CN=', 'CN=a,O=b', 'CN=a, O=b, inc', 'CN=a, XX=b', 'OID.1=a', ' CN=a', 'CN=a ', "CN=a`n", "CN=`"a`r`nb`"", "CN=$('a' * 8190)"
+            PublisherDisplayName = ('a' * 257), "a`tb", "a`n", "a`u{0085}b", ' a', 'a '
+        }
+        foreach ($k in $ok.Keys) {
+            foreach ($x in $good[$k]) {
+                $given = $ok.Clone(); $given[$k] = $x
+                $r = Resolve-MsixIdentity $given @{}
+                Assert ($null -eq $r.Error) "$k refused: $(Show-Ascii $x)"
+            }
+            foreach ($x in $bad[$k]) {
+                $given = $ok.Clone(); $given[$k] = $x
+                $others = @($ok.Keys | Where-Object { $_ -ne $k })
+                Assert-IdentityError (Resolve-MsixIdentity $given @{}) $k $others @($x | Where-Object { $_.Length -gt 8 })
+            }
+        }
+        $all = @{ Name = 'ar_eka'; Publisher = 'areka-secret'; PublisherDisplayName = 'secret ' }
+        Assert-IdentityError (Resolve-MsixIdentity $all @{}) @($all.Keys) @() $all.Values
+    }
+    'identity long bad input'    = {
+        # ".*" が組の区切りをまたげるので、後戻りする照合では終わらない入力
+        $slow = @{ Name = 'abc'; Publisher = 'CN=""' + (', CN=""' * 1000) + ','; PublisherDisplayName = 'a' }
+        $watch = [Diagnostics.Stopwatch]::StartNew()
+        Assert-IdentityError (Resolve-MsixIdentity $slow @{}) 'Publisher' 'Name', 'PublisherDisplayName' @()
+        Assert ($watch.Elapsed.TotalSeconds -lt 10) "took $($watch.Elapsed)"
     }
 }

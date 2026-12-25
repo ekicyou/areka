@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  MSIX の包みの下回り（読み込み専用）: ConvertTo-MsixVersion（版の変換）・Get-RequiredRuntime（要る Windows App Runtime の名前と版）。
+  MSIX の包みの下回り（読み込み専用）: ConvertTo-MsixVersion（版の変換）・Get-RequiredRuntime（要る Windows App Runtime の名前と版）・Resolve-MsixIdentity（Identity の値を決めて検査する）。
 
 .DESCRIPTION
   読み込み用（. で読み込む）。単独で回しても何もしない。
@@ -12,7 +12,7 @@
   package-common.ps1（と、その先の tool-common.ps1）も読み込む。定義のほかは何もしない。
 #>
 
-#Requires -Version 7
+#Requires -Version 7.3
 
 . (Join-Path $PSScriptRoot 'package-common.ps1')
 
@@ -57,4 +57,47 @@ function Get-RequiredRuntime([string]$ApiText, [string]$RuntimeCheckText) {
         Family  = $family
         Version = Join-MsixVersion ($version.Groups[1..4].Value | ForEach-Object { [bigint]::Parse($_) }) 'api.rs: REQUIRED_RUNTIME'
     }
+}
+
+$MSIX_DEV_IDENTITY = @{ Name = 'areka.LocalDev'; Publisher = 'CN=areka-localdev'; PublisherDisplayName = 'areka (local dev)' }
+
+# Windows SDK の AppxManifestTypes.xsd の ST_Publisher_2010_v2 のパターンそのまま。
+$MSIX_PUBLISHER_PATTERN = '(CN|L|O|OU|E|C|S|STREET|T|G|I|SN|DC|SERIALNUMBER|Description|PostalCode|POBox|Phone|X21Address|dnQualifier|(OID\.(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))+))=(([^,+="<>#;])+|".*")(, ((CN|L|O|OU|E|C|S|STREET|T|G|I|SN|DC|SERIALNUMBER|Description|PostalCode|POBox|Phone|X21Address|dnQualifier|(OID\.(0|[1-9][0-9]*)(\.(0|[1-9][0-9]*))+))=(([^,+="<>#;])+|".*")))*'
+# ".*" が組の区切りをまたげるので、後戻りする照合だと長い不正な値で終わらない。
+$MSIX_PUBLISHER_REGEX = [regex]::new("\A(?:$MSIX_PUBLISHER_PATTERN)\z", [Text.RegularExpressions.RegexOptions]::NonBacktracking)
+
+# Identity の 3 つの値を引数（$Given）、環境変数（$EnvValues）、手元用の順で決めて検査する。
+# 戻りは { Error; Kind; Name; Publisher; PublisherDisplayName }。通れば Error は $null。Error は値の名前だけを挙げる。
+# Kind は決まった値で見る: Name と Publisher がどちらも手元用と同じなら（渡された値でも）'localdev'、ほかは 'store'。
+function Resolve-MsixIdentity([hashtable]$Given, [hashtable]$EnvValues) {
+    $keys = 'Name', 'Publisher', 'PublisherDisplayName'
+    $result = [pscustomobject]@{ Error = $null; Kind = $null; Name = $null; Publisher = $null; PublisherDisplayName = $null }
+    $fail = { param($Why, $Names) $result.Error = "MSIX identity: ${Why}: $($Names -join ', ')"; $result }
+
+    $empty = @($keys | Where-Object { $Given.ContainsKey($_) -and [string]::IsNullOrWhiteSpace($Given[$_]) })
+    if ($empty) { return & $fail 'empty argument' $empty }
+
+    $values = @{}
+    foreach ($k in $keys) {
+        if ($Given.ContainsKey($k)) { $values[$k] = [string]$Given[$k] }
+        elseif ($EnvValues[$k]) { $values[$k] = [string]$EnvValues[$k] }
+    }
+    if ($values.Count -eq 0) { $values = $MSIX_DEV_IDENTITY }
+    $missing = @($keys | Where-Object { -not $values.ContainsKey($_) })
+    if ($missing) { return & $fail 'missing value' $missing }
+
+    # 前後の空白を断るのは、スキーマの ST_NonEmptyString の決まり
+    $valid = @{
+        Name                 = $values.Name -cmatch '\A[-.A-Za-z0-9]{3,50}\z'
+        Publisher            = $values.Publisher.Length -le 8192 -and $values.Publisher -cnotmatch '\p{Cc}|\A | \z' -and
+        $MSIX_PUBLISHER_REGEX.IsMatch($values.Publisher)
+        PublisherDisplayName = $values.PublisherDisplayName.Length -le 256 -and $values.PublisherDisplayName -cmatch '\A(?! )\P{Cc}+(?<! )\z'
+    }
+    $bad = @($keys | Where-Object { -not $valid[$_] })
+    if ($bad) { return & $fail 'bad form' $bad }
+
+    $isDev = $values.Name -eq $MSIX_DEV_IDENTITY.Name -and $values.Publisher -eq $MSIX_DEV_IDENTITY.Publisher
+    $result.Kind = $isDev ? 'localdev' : 'store'
+    foreach ($k in $keys) { $result.$k = $values[$k] }
+    $result
 }
