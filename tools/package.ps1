@@ -45,7 +45,8 @@
     3 … 引数・前提の不正（版を読めない・道具が無いときも。何を入れるか／どう直すかを 1 行で印字する）
         （-KeepExpanded・-SmokeExitMs・-CheckDir を -Check なしで付けたときも、組み立ての前にここで止まる）
 
-  較正値・調整値の一覧（変更するときはスクリプト冒頭の「較正値」の 1 か所だけを書き換える）:
+  較正値・調整値の一覧（変更するときは定義の 1 か所だけを書き換える。置き場はスクリプト冒頭の「較正値」で、
+  別のファイルに在る物は行に書いた）:
     SCRIPT_VERSION                  本スクリプトの版（BUILD-INFO.txt の script= に書く）
     OUT_DIR              = target/package  cargo の --target-dir・stage・zip・.sha256・-Check の既定の展開先（check-*）の置き場
     ARCHS                           CPU 種別ごとのビルドのターゲットと機械種別（x64・arm64）
@@ -56,11 +57,11 @@
     EXPAND_DIR_MAX_CHARS = 160      -Check の展開先のフルパスの長さの上限（文字）
     ARM64_VS_COMPONENT              arm64 のリンクに要る VS の部品名（vswhere -requires に渡す）
     VSWHERE_PATH                    vswhere.exe の固定の置き場（無ければ PATH の vswhere を試す）
-    DLL_DENY_PREFIXES               取り込み表に在ってはならない DLL 名の前方一致（大文字小文字を区別しない）
+    DLL_DENY_PREFIXES               取り込み表に在ってはならない DLL 名の前方一致（大文字小文字を区別しない・tools/package-common.ps1）
     BUNDLE_PASTA         = $true    窓際のぱすたさん（ghost/pasta-in-windows）を同梱するか（発表 2026-12-25 より前に出す版では $false）
     PASTA_DLLS                      同梱ゴーストの pasta.dll（x86）の項目名
     ALLOWED_EXECUTABLES             zip に入れてよい .exe／.dll の項目名
-    LOG_MARKER_*                    -Check の記録の判定に使う目印の文言
+    LOG_MARKER_*                    -Check の記録の判定に使う目印の文言（tools/package-common.ps1）
     OUTPUT_TAIL_LINES    = 40       段の失敗のときに印字する外部コマンドの出力の末尾の行数
 
 .PARAMETER Arch
@@ -125,12 +126,13 @@ $PSNativeCommandUseErrorActionPreference = $false
 # Copy-Item -Recurse などの進捗バーを出さない（簡易表示の消し残り「]」が段の出力に紛れる）
 $ProgressPreference = 'SilentlyContinue'
 # 判定に使う子の出力（検体のパス）は端末の文字コードを通さず UTF-8 で読む。版の読み・版の形・link.exe の手当ては共通の下回りから
-. (Join-Path $PSScriptRoot 'tool-common.ps1')
+# zip・PE・起動の記録の読み手は package-common.ps1（共通の下回りの tool-common.ps1 もそこが読み込む）
+. (Join-Path $PSScriptRoot 'package-common.ps1')
 
 # =============================================================================
-# 較正値（説明の一覧と対応。変更はここだけ）
+# 較正値（説明の一覧と対応。変更はここだけ。別のファイルに在る物は一覧に置き場を書いた）
 # =============================================================================
-$SCRIPT_VERSION       = '2.1.0'
+$SCRIPT_VERSION       = '2.2.0'
 $OUT_DIR              = 'target/package'
 # CPU 種別ごとの値の唯一の出どころ（ビルドのターゲット・zip の名前の {arch}・機械種別の検査）。順序つき
 $ARCHS = [ordered]@{
@@ -152,18 +154,9 @@ $EXPAND_DIR_MAX_CHARS = 160
 # arm64 のリンクに要る VS の部品と、それを問う vswhere.exe の固定の置き場（VS Installer 同梱・PATH には載らない）
 $ARM64_VS_COMPONENT   = 'Microsoft.VisualStudio.Component.VC.Tools.ARM64'
 $VSWHERE_PATH         = "$([Environment]::GetFolderPath('ProgramFilesX86'))\Microsoft Visual Studio\Installer\vswhere.exe"
-$DLL_DENY_PREFIXES    = @('vcruntime', 'msvcp', 'msvcr', 'api-ms-win-crt-', 'ucrtbase', 'concrt')
 $BUNDLE_PASTA         = $true    # 窓際のぱすたさんは発表（2026-12-25）より前に出す版に入れない
 $PASTA_DLLS           = @('ghost/emo2/ghost/master/pasta.dll') + @(if ($BUNDLE_PASTA) { 'ghost/pasta-in-windows/ghost/master/pasta.dll' })   # どれも x86
 $ALLOWED_EXECUTABLES  = @('areka.exe', 'areka-mcp-bridge.exe') + $HELPER_NAMES + $PASTA_DLLS
-$LOG_MARKER_SMOKE_GATE     = 'smoke 自動 close ゲート有効'          # crates/areka-session/src/smoke_exit.rs の SMOKE_EXIT_ENV の info!
-$LOG_MARKER_WINDOWS        = '本物のゴースト窓を開きました'          # crates/areka-session/src/ghost_session.rs
-$LOG_MARKER_FAULTS         = @('SHIORI が動かなくなりました', 'event="connect_failed"', 'event="helper_exited"')
-$LOG_MARKER_GREETING       = '起動グリーティングを再生起動'          # areka-kanade/src/schedule/boot.rs（204 側の文言は数えない）
-$LOG_MARKER_SMOKE_EXIT     = 'smoke 自動 close: ゴースト窓を despawn しました'  # crates/areka-session/src/smoke_exit.rs の有界の自動終了が発火した行（quit_app の直後）
-$LOG_MARKER_BALLOON        = 'バルーンを決めました'                  # crates/areka-session/src/boot_config.rs の balloon_resolved
-$LOG_MARKER_BALLOON_ROUTE  = 'route=Companion'
-$LOG_MARKER_BALLOON_DIR    = '\balloon\emo2-kakukaku'
 $OUTPUT_TAIL_LINES    = 40
 
 $EXIT_OK = 0; $EXIT_STAGE_FAILED = 1; $EXIT_CHECK_FAILED = 2; $EXIT_BAD_ARGS = 3
@@ -323,59 +316,6 @@ function Test-PackageArgs {
     $r
 }
 
-# PE のバイト列から機種・窓の作り（subsystem）・取り込み表の DLL 名を読む（PE32 と PE32+ の両方）。
-# 読めない形なら throw。遅延読み込みの表は読まない（拒否表の DLL を遅延で読むことは無い前提）。
-function Read-PeInfo([byte[]]$Bytes) {
-    $u16 = { param($o) [BitConverter]::ToUInt16($Bytes, $o) }
-    $u32 = { param($o) [BitConverter]::ToUInt32($Bytes, $o) }
-    $pe = & $u32 0x3c
-    if ((& $u32 $pe) -ne 0x4550) { throw 'no PE signature' }
-    $machine = & $u16 ($pe + 4)
-    $sections = & $u16 ($pe + 6)
-    $opt = $pe + 24
-    $magic = & $u16 $opt
-    $dirs = switch ($magic) { 0x10b { $opt + 96 } 0x20b { $opt + 112 } default { throw ('unknown optional header magic 0x{0:x}' -f $magic) } }
-    $subsystem = & $u16 ($opt + 68)   # PE32 と PE32+ で同じ位置（2 = windows gui・3 = console）
-    $importRva = & $u32 ($dirs + 8)   # データディレクトリの 1 番＝import
-    $secTable = $opt + (& $u16 ($pe + 20))
-    $toOffset = {
-        param($rva)
-        for ($i = 0; $i -lt $sections; $i++) {
-            $s = $secTable + 40 * $i
-            $va = & $u32 ($s + 12); $size = [Math]::Max((& $u32 ($s + 8)), (& $u32 ($s + 16)))
-            if ($rva -ge $va -and $rva -lt $va + $size) { return $rva - $va + (& $u32 ($s + 20)) }
-        }
-        throw ('RVA 0x{0:x} is in no section' -f $rva)
-    }
-    $names = [Collections.Generic.List[string]]::new()
-    if ($importRva) {
-        for ($d = & $toOffset $importRva; ($nameRva = & $u32 ($d + 12)) -ne 0; $d += 20) {
-            $n = & $toOffset $nameRva; $end = [Array]::IndexOf($Bytes, [byte]0, $n)
-            $names.Add([Text.Encoding]::ASCII.GetString($Bytes, $n, $end - $n))
-        }
-    }
-    [pscustomobject]@{ Machine = $machine; Subsystem = $subsystem; Imports = $names.ToArray() }
-}
-
-# 取り込み表の名前のうち拒否表（前方一致・大文字小文字を区別しない）に当たるもの（呼ぶ側は @() で包む）
-function Get-DeniedImports([string[]]$Imports) {
-    $Imports | Where-Object { $n = $_; $DLL_DENY_PREFIXES | Where-Object { $n.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) } }
-}
-
-# zip の項目名（区切りを / に揃える・大文字小文字を区別する）→ 項目。呼ぶ側が .Zip を Dispose する。
-function Get-ZipEntryMap([string]$Path) {
-    $zip = [IO.Compression.ZipFile]::OpenRead($Path)
-    $map = [hashtable]::new([StringComparer]::Ordinal)
-    foreach ($e in $zip.Entries) { $map[$e.FullName.Replace('\', '/')] = $e }
-    [pscustomobject]@{ Zip = $zip; Map = $map }
-}
-
-function Read-ZipEntry($Entry) {
-    $ms = [IO.MemoryStream]::new(); $s = $Entry.Open()
-    try { $s.CopyTo($ms) } finally { $s.Dispose() }
-    , $ms.ToArray()
-}
-
 # zip を読み戻して設計の「zip の中身の判定」1〜8 を全部行い、否の項目の文を全部返す（空なら合）。
 # $Arch は ARCHS のキー（本体の機械種別と BUILD-INFO.txt の arch= の期待値）。
 function Test-ZipContent([string]$ZipPath, [string]$Arch) {
@@ -452,41 +392,6 @@ function Test-ZipContent([string]$ZipPath, [string]$Arch) {
         }
     } finally { $z.Zip.Dispose() }
     , $bad.ToArray()
-}
-
-# 記録の判定（完了 alpha-package の要件 3.3・3.5）。2 つの記録を連結した文字列・子の終了コード・番犬で止めたかを受け、
-# 条件ごとに { Name; Ok; Detail } を返す。全部見てから呼び手が 1 回主張する（1 つ目で止めない）。
-function Test-RunLog([AllowEmptyString()][string]$Text, [int]$ExitCode, [bool]$WatchdogKilled) {
-    $lines = $Text -split "`r?`n"
-    $count = { param($m) @($lines | Where-Object { $_.Contains($m) }).Count }
-    $row = { param($name, $ok, $detail) [pscustomobject]@{ Name = $name; Ok = [bool]$ok; Detail = $detail } }
-    $gate = & $count $LOG_MARKER_SMOKE_GATE
-    # 目印の文言は印字しない（端末へは ASCII だけ）。詳細の文では目印を変数名で示す
-    & $row 'not killed by watchdog' (-not $WatchdogKilled) ($WatchdogKilled ? 'killed by watchdog' : 'exited by itself')
-    & $row 'ran bounded' ($gate -gt 0) "LOG_MARKER_SMOKE_GATE: $gate line(s)"
-    & $row 'exit code 0' ($ExitCode -eq 0) "exit code $ExitCode"
-    $win = & $count $LOG_MARKER_WINDOWS
-    & $row 'ghost window opened' ($win -gt 0) "LOG_MARKER_WINDOWS: $win line(s)"
-    $faults = @(for ($i = 0; $i -lt $LOG_MARKER_FAULTS.Count; $i++) { $n = & $count $LOG_MARKER_FAULTS[$i]; if ($n) { "LOG_MARKER_FAULTS[$i]: $n line(s)" } })
-    & $row 'no SHIORI connection failure' (-not $faults.Count) ($faults.Count ? ($faults -join '; ') : 'fault markers: 0 lines')
-    # 204 側の「epilogue-only 起動記録トーク…」は同じ event="boot_talk" だが文言が違うので数えない
-    # 自動終了より後の挨拶は数えない（完了 alpha-package の要件 3.3 の空振り）。両方とも run.log に出るので行の位置で比べる。
-    # 自動終了の目印が無ければ全行を見る（そのときは「有界で走った」側か終了コードで落ちる）
-    $exitAt = [array]::FindIndex([string[]]$lines, [Predicate[string]]{ param($l) $l.Contains($LOG_MARKER_SMOKE_EXIT) })
-    $before = ($exitAt -ge 0) ? @($lines | Select-Object -First $exitAt) : $lines
-    $greet = @($before | Where-Object { $_.Contains($LOG_MARKER_GREETING) }).Count
-    $all = & $count $LOG_MARKER_GREETING
-    & $row 'talk started' ($greet -gt 0) "LOG_MARKER_GREETING: $greet line(s) before auto exit, $all in total"
-    # 初回のバルーン: 最初の「バルーンを決めました」の行。dir= は行末までの値（パスに空白が入り得る）
-    $b = @($lines | Where-Object { $_.Contains($LOG_MARKER_BALLOON) }) | Select-Object -First 1
-    if (-not $b) {
-        & $row 'first balloon is bundled' $false 'no LOG_MARKER_BALLOON line'
-    } else {
-        $dir = ($b -match 'dir=(.*)$') ? $Matches[1].Trim() : ''
-        $companion = $b.Contains($LOG_MARKER_BALLOON_ROUTE)
-        $ok = $companion -and $dir.EndsWith($LOG_MARKER_BALLOON_DIR, [StringComparison]::OrdinalIgnoreCase)
-        & $row 'first balloon is bundled' $ok ($companion ? "route=Companion dir=$dir" : "route=other dir=$dir")
-    }
 }
 
 # 子の出力を UTF-8 で読んで段へ行として流す。段の 2>&1 | を素の呼び出しが通ると、子がパイプへ書いた UTF-8 が

@@ -54,7 +54,7 @@
   - _Dispatch: standard — 途中の失敗でも後始末を最後まで進める_
   - _Requirements: 1.8_
 
-- [ ] 2.2 zip・PE・起動の記録を読む関数を、ほかのスクリプトからも読み込めるファイルへ移す
+- [x] 2.2 zip・PE・起動の記録を読む関数を、ほかのスクリプトからも読み込めるファイルへ移す
   - 設計の Modified Files に挙げた関数と定数だけを `tools/package-common.ps1` へ移し、中身は変えない。版を `2.2.0` に上げ、ヘルプの較正値の置き場を書き直す
   - `tools/package.ps1 -SelfTest` と `tools/encoding-check.ps1` が通る
   - 実機で指定なしの `-Arch all` を変更の前と後に回し、zip の項目の並びが同じで、違うバイトは `BUILD-INFO.txt` と exe だけである
@@ -255,4 +255,6 @@
 - 1.2: `Add-AppxPackage` には足りない依存のファイルだけを渡す。`-DependencyPath` の並びは `-UseWindowsPowerShell` を通すと 1 つにつながるので、`powershell.exe` の子で渡す（5.2）。依存と一緒に入れる動きは、この PC では測れず、1.4 の Sandbox で確かめる。
 - 1.4 へ: Sandbox では、段を分けた導入のほかに、依存つきの `Add-AppxPackage -DependencyPath` を 1 回打って測る（1.2 のレビューの申し送り）。
 - 1.3: `appcert.exe` は、管理者でないと使い方の表示（`/?`）も起動できない。管理者の検査を必ず先に置く（5.5）。
+- 3.2 へ: ストアの Identity の形は、Name が「数字 5 桁.名前」、Publisher が `CN=<GUID>` だけ（`O=` は付かない）。架空の値（例 `12345.example`・`CN=00000000-0000-0000-0000-000000000000`）で、この形が通る検査を足す。本物の値は、検査にも文書にも書かない。
+- 引き継ぎ: ストアの下書きへ上げて W2・W8 を測れるのは、4.3 で `.msixupload` ができた後。上げる操作は `msix-store-release` の範囲で、開発者の了解が要る。
 - full suite: left to /kiro-complete
