@@ -74,7 +74,7 @@ fn render_fresh(
     let model = model(color);
     let font = ResolvedFont::resolve(&model);
     let region = TextRegion::resolve(&model, IMAGE, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let (canvas, window) = build(&glyph_items(text), &region, mode, FONT_PX as f32);
     let mut surface = rig.attach(IMAGE, 1.0);
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
@@ -217,7 +217,7 @@ fn hovered_choice_keeps_emoji_own_colors() {
     let model = model(black());
     let font = ResolvedFont::resolve(&model);
     let region = TextRegion::resolve(&model, IMAGE, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let factory = rig
         .core()
         .dwrite_factory()

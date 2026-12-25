@@ -85,7 +85,7 @@ fn true_ceil(v: u32, num: u32, den: u32) -> u32 {
 fn supply_extent_via_f32_path(v: u32, num: u32, den: u32) -> u32 {
     let ratio = ScaleRatio::new(num, den)
         .expect("到達比は格子由来で num/den ともに正のため ScaleRatio::new は必ず Some を返す");
-    let contract = ScaleContract::new(ratio.as_f32(), None);
+    let contract = ScaleContract::new(ratio.as_f32());
     contract.physical_extent(ImagePx(v as f32))
 }
 

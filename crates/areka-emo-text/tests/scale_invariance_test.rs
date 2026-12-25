@@ -80,7 +80,7 @@ fn physical_size_and_offset_map_from_region_at_each_scale() {
         "validrect 解決は画像座標空間のまま"
     );
     for (k, want_size, want_offset) in expected {
-        let contract = ScaleContract::new(k, None);
+        let contract = ScaleContract::new(k);
         let physical_size = (
             contract.physical_extent(ImagePx(region.right() - region.left())),
             contract.physical_extent(ImagePx(region.bottom() - region.top())),
@@ -125,7 +125,7 @@ fn physical_extent_ceils_fractional_values_killing_round_and_floor() {
         ),
         (321.0, 123.0)
     );
-    let contract = ScaleContract::new(1.25, None);
+    let contract = ScaleContract::new(1.25);
     assert_eq!(
         contract.physical_extent(ImagePx(region.right() - region.left())),
         402,

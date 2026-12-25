@@ -53,6 +53,13 @@ pub const D2D1_ALPHA_MODE_PREMULTIPLIED: D2D1_ALPHA_MODE = 1;
 pub type D2D1_ANTIALIAS_MODE = i32;
 pub const D2D1_ANTIALIAS_MODE_ALIASED: D2D1_ANTIALIAS_MODE = 1;
 pub const D2D1_ANTIALIAS_MODE_PER_PRIMITIVE: D2D1_ANTIALIAS_MODE = 0;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct D2D1_BITMAP_BRUSH_PROPERTIES1 {
+    pub extendModeX: D2D1_EXTEND_MODE,
+    pub extendModeY: D2D1_EXTEND_MODE,
+    pub interpolationMode: D2D1_INTERPOLATION_MODE,
+}
 pub type D2D1_BITMAP_OPTIONS = i32;
 pub const D2D1_BITMAP_OPTIONS_CANNOT_DRAW: D2D1_BITMAP_OPTIONS = 2;
 pub const D2D1_BITMAP_OPTIONS_CPU_READ: D2D1_BITMAP_OPTIONS = 4;
@@ -93,6 +100,7 @@ pub struct D2D1_ELLIPSE {
     pub radiusX: FLOAT,
     pub radiusY: FLOAT,
 }
+pub type D2D1_EXTEND_MODE = i32;
 pub type D2D1_INTERPOLATION_MODE = i32;
 pub const D2D1_INTERPOLATION_MODE_LINEAR: D2D1_INTERPOLATION_MODE = 1;
 pub const D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR: D2D1_INTERPOLATION_MODE = 0;
@@ -433,6 +441,24 @@ impl Default for DWRITE_UNDERLINE {
         unsafe { core::mem::zeroed() }
     }
 }
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DXGI_ADAPTER_DESC {
+    pub Description: [WCHAR; 128],
+    pub VendorId: UINT,
+    pub DeviceId: UINT,
+    pub SubSysId: UINT,
+    pub Revision: UINT,
+    pub DedicatedVideoMemory: SIZE_T,
+    pub DedicatedSystemMemory: SIZE_T,
+    pub SharedSystemMemory: SIZE_T,
+    pub AdapterLuid: LUID,
+}
+impl Default for DXGI_ADAPTER_DESC {
+    fn default() -> Self {
+        unsafe { core::mem::zeroed() }
+    }
+}
 pub type DXGI_FORMAT = i32;
 pub const DXGI_FORMAT_B8G8R8A8_UNORM: DXGI_FORMAT = 87;
 pub const DXGI_FORMAT_R16G16B16A16_FLOAT: DXGI_FORMAT = 10;
@@ -575,6 +601,59 @@ pub struct ID2D1Bitmap1_Vtbl {
     pub Unmap: unsafe extern "system" fn(*mut core::ffi::c_void) -> windows_core::HRESULT,
 }
 windows_core::imp::define_interface!(
+    ID2D1BitmapBrush,
+    ID2D1BitmapBrush_Vtbl,
+    0x2cd906aa_12e2_11dc_9fed_001143a055f9
+);
+impl core::ops::Deref for ID2D1BitmapBrush {
+    type Target = ID2D1Brush;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(
+    ID2D1BitmapBrush,
+    windows_core::IUnknown,
+    ID2D1Resource,
+    ID2D1Brush
+);
+#[repr(C)]
+pub struct ID2D1BitmapBrush_Vtbl {
+    pub base__: ID2D1Brush_Vtbl,
+    SetExtendModeX: usize,
+    SetExtendModeY: usize,
+    SetInterpolationMode: usize,
+    SetBitmap: usize,
+    GetExtendModeX: usize,
+    GetExtendModeY: usize,
+    GetInterpolationMode: usize,
+    GetBitmap: usize,
+}
+windows_core::imp::define_interface!(
+    ID2D1BitmapBrush1,
+    ID2D1BitmapBrush1_Vtbl,
+    0x41343a53_e41a_49a2_91cd_21793bbb62e5
+);
+impl core::ops::Deref for ID2D1BitmapBrush1 {
+    type Target = ID2D1BitmapBrush;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(
+    ID2D1BitmapBrush1,
+    windows_core::IUnknown,
+    ID2D1Resource,
+    ID2D1Brush,
+    ID2D1BitmapBrush
+);
+#[repr(C)]
+pub struct ID2D1BitmapBrush1_Vtbl {
+    pub base__: ID2D1BitmapBrush_Vtbl,
+    SetInterpolationMode1: usize,
+    GetInterpolationMode1: usize,
+}
+windows_core::imp::define_interface!(
     ID2D1Brush,
     ID2D1Brush_Vtbl,
     0x2cd906a8_12e2_11dc_9fed_001143a055f9
@@ -702,6 +781,27 @@ impl ID2D1DeviceContext {
             .and_then(|| windows_core::imp::from_abi(result__))
         }
     }
+    pub(crate) unsafe fn CreateBitmapBrush<P0>(
+        &self,
+        bitmap: P0,
+        bitmapbrushproperties: Option<*const D2D1_BITMAP_BRUSH_PROPERTIES1>,
+        brushproperties: Option<*const D2D1_BRUSH_PROPERTIES>,
+    ) -> windows_core::Result<ID2D1BitmapBrush1>
+    where
+        P0: windows_core::Param<ID2D1Bitmap>,
+    {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).CreateBitmapBrush)(
+                windows_core::Interface::as_raw(self),
+                bitmap.param().abi(),
+                bitmapbrushproperties.unwrap_or(core::mem::zeroed()) as _,
+                brushproperties.unwrap_or(core::mem::zeroed()) as _,
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
     pub(crate) unsafe fn CreateCommandList(&self) -> windows_core::Result<ID2D1CommandList> {
         unsafe {
             let mut result__ = core::mem::zeroed();
@@ -710,6 +810,22 @@ impl ID2D1DeviceContext {
                 &mut result__,
             )
             .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+    pub(crate) unsafe fn GetImageWorldBounds<P0>(
+        &self,
+        image: P0,
+        worldbounds: *mut D2D1_RECT_F,
+    ) -> windows_core::HRESULT
+    where
+        P0: windows_core::Param<ID2D1Image>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).GetImageWorldBounds)(
+                windows_core::Interface::as_raw(self),
+                image.param().abi(),
+                worldbounds as _,
+            )
         }
     }
     pub(crate) unsafe fn GetGlyphRunWorldBounds(
@@ -821,7 +937,13 @@ pub struct ID2D1DeviceContext_Vtbl {
     CreateEffect: usize,
     CreateGradientStopCollection: usize,
     CreateImageBrush: usize,
-    CreateBitmapBrush: usize,
+    pub CreateBitmapBrush: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *const D2D1_BITMAP_BRUSH_PROPERTIES1,
+        *const D2D1_BRUSH_PROPERTIES,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
     pub CreateCommandList: unsafe extern "system" fn(
         *mut core::ffi::c_void,
         *mut *mut core::ffi::c_void,
@@ -829,7 +951,11 @@ pub struct ID2D1DeviceContext_Vtbl {
     IsDxgiFormatSupported: usize,
     IsBufferPrecisionSupported: usize,
     GetImageLocalBounds: usize,
-    GetImageWorldBounds: usize,
+    pub GetImageWorldBounds: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut D2D1_RECT_F,
+    ) -> windows_core::HRESULT,
     pub GetGlyphRunWorldBounds: unsafe extern "system" fn(
         *mut core::ffi::c_void,
         windows_numerics::Vector2,
@@ -3895,6 +4021,186 @@ pub struct IDWriteTypography_Vtbl {
         *mut DWRITE_FONT_FEATURE,
     ) -> windows_core::HRESULT,
 }
+windows_core::imp::define_interface!(
+    IDXGIAdapter,
+    IDXGIAdapter_Vtbl,
+    0x2411e7e1_12ac_4ccf_bd14_9798e8534dc0
+);
+impl core::ops::Deref for IDXGIAdapter {
+    type Target = IDXGIObject;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(IDXGIAdapter, windows_core::IUnknown, IDXGIObject);
+impl IDXGIAdapter {
+    pub(crate) unsafe fn GetDesc(&self, pdesc: *mut DXGI_ADAPTER_DESC) -> windows_core::HRESULT {
+        unsafe {
+            (windows_core::Interface::vtable(self).GetDesc)(
+                windows_core::Interface::as_raw(self),
+                pdesc as _,
+            )
+        }
+    }
+}
+#[repr(C)]
+pub struct IDXGIAdapter_Vtbl {
+    pub base__: IDXGIObject_Vtbl,
+    EnumOutputs: usize,
+    pub GetDesc: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut DXGI_ADAPTER_DESC,
+    ) -> windows_core::HRESULT,
+    CheckInterfaceSupport: usize,
+}
+windows_core::imp::define_interface!(
+    IDXGIDevice,
+    IDXGIDevice_Vtbl,
+    0x54ec77fa_1377_44e6_8c32_88fd5f44c84c
+);
+impl core::ops::Deref for IDXGIDevice {
+    type Target = IDXGIObject;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(IDXGIDevice, windows_core::IUnknown, IDXGIObject);
+impl IDXGIDevice {
+    pub(crate) unsafe fn GetAdapter(&self) -> windows_core::Result<IDXGIAdapter> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).GetAdapter)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::from_abi(result__))
+        }
+    }
+}
+#[repr(C)]
+pub struct IDXGIDevice_Vtbl {
+    pub base__: IDXGIObject_Vtbl,
+    pub GetAdapter: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    CreateSurface: usize,
+    QueryResourceResidency: usize,
+    SetGPUThreadPriority: usize,
+    GetGPUThreadPriority: usize,
+}
+windows_core::imp::define_interface!(
+    IDXGIDevice1,
+    IDXGIDevice1_Vtbl,
+    0x77db970f_6276_48ba_ba28_070143b4392c
+);
+impl core::ops::Deref for IDXGIDevice1 {
+    type Target = IDXGIDevice;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(
+    IDXGIDevice1,
+    windows_core::IUnknown,
+    IDXGIObject,
+    IDXGIDevice
+);
+#[repr(C)]
+pub struct IDXGIDevice1_Vtbl {
+    pub base__: IDXGIDevice_Vtbl,
+    SetMaximumFrameLatency: usize,
+    GetMaximumFrameLatency: usize,
+}
+windows_core::imp::define_interface!(
+    IDXGIDevice2,
+    IDXGIDevice2_Vtbl,
+    0x05008617_fbfd_4051_a790_144884b4f6a9
+);
+impl core::ops::Deref for IDXGIDevice2 {
+    type Target = IDXGIDevice1;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(
+    IDXGIDevice2,
+    windows_core::IUnknown,
+    IDXGIObject,
+    IDXGIDevice,
+    IDXGIDevice1
+);
+#[repr(C)]
+pub struct IDXGIDevice2_Vtbl {
+    pub base__: IDXGIDevice1_Vtbl,
+    OfferResources: usize,
+    ReclaimResources: usize,
+    EnqueueSetEvent: usize,
+}
+windows_core::imp::define_interface!(
+    IDXGIDevice3,
+    IDXGIDevice3_Vtbl,
+    0x6007896c_3244_4afd_bf18_a6d3beda5023
+);
+impl core::ops::Deref for IDXGIDevice3 {
+    type Target = IDXGIDevice2;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(
+    IDXGIDevice3,
+    windows_core::IUnknown,
+    IDXGIObject,
+    IDXGIDevice,
+    IDXGIDevice1,
+    IDXGIDevice2
+);
+#[repr(C)]
+pub struct IDXGIDevice3_Vtbl {
+    pub base__: IDXGIDevice2_Vtbl,
+    Trim: usize,
+}
+windows_core::imp::define_interface!(
+    IDXGIDevice4,
+    IDXGIDevice4_Vtbl,
+    0x95b4f95f_d8da_4ca4_9ee6_3b76d5968a10
+);
+impl core::ops::Deref for IDXGIDevice4 {
+    type Target = IDXGIDevice3;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+windows_core::imp::interface_hierarchy!(
+    IDXGIDevice4,
+    windows_core::IUnknown,
+    IDXGIObject,
+    IDXGIDevice,
+    IDXGIDevice1,
+    IDXGIDevice2,
+    IDXGIDevice3
+);
+#[repr(C)]
+pub struct IDXGIDevice4_Vtbl {
+    pub base__: IDXGIDevice3_Vtbl,
+    OfferResources1: usize,
+    ReclaimResources1: usize,
+}
+windows_core::imp::define_interface!(
+    IDXGIObject,
+    IDXGIObject_Vtbl,
+    0xaec22fb8_76f3_4639_9be0_28eb43a67a2e
+);
+windows_core::imp::interface_hierarchy!(IDXGIObject, windows_core::IUnknown);
+#[repr(C)]
+pub struct IDXGIObject_Vtbl {
+    pub base__: windows_core::IUnknown_Vtbl,
+    SetPrivateData: usize,
+    SetPrivateDataInterface: usize,
+    GetPrivateData: usize,
+    GetParent: usize,
+}
 pub type INT16 = i16;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -3921,6 +4227,14 @@ impl Default for LOGFONTW {
 }
 pub type LONG = i32;
 pub type LPVOID = *mut core::ffi::c_void;
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct LUID {
+    pub LowPart: DWORD,
+    pub HighPart: LONG,
+}
+pub type SIZE_T = usize;
+pub type UINT = u32;
 pub type UINT16 = u16;
 pub type UINT32 = u32;
 pub type WCHAR = u16;

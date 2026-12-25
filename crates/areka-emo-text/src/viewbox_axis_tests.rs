@@ -16,7 +16,7 @@ const VERTICAL_LR_OFFSET: f32 = -13.0;
 /// `block_offset` をそのまま素通しする（layout.rs/draw.rs の軸割当正準と 1:1）。
 #[test]
 fn block_offset_maps_to_expected_axis_and_sign_per_writing_mode() {
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let planner = ScrollPlanner::new();
 
     let h = planner.resolve_position(HORIZONTAL_OFFSET, &contract);
@@ -48,7 +48,7 @@ fn block_offset_maps_to_expected_axis_and_sign_per_writing_mode() {
 /// （trunc/floor 変異を殺す境界値・k=1.0 の端数 `block_offset`＝ratio 改行由来）。
 #[test]
 fn quantization_is_direct_round_half_away_from_zero() {
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let planner = ScrollPlanner::new();
     // -7.5 → -8（trunc なら -7）。
     assert_eq!(planner.resolve_position(-7.5, &contract).committed, -8);
@@ -60,7 +60,7 @@ fn quantization_is_direct_round_half_away_from_zero() {
 /// （小数アキュムレータの単発檻）。
 #[test]
 fn nonunit_scale_keeps_committed_within_half_pixel() {
-    let contract = ScaleContract::new(1.25, None);
+    let contract = ScaleContract::new(1.25);
     let planner = ScrollPlanner::new();
     for block_offset in [-39.0f32, -13.0, -10.0, 10.0, 13.0, 39.0] {
         let state = planner.resolve_position(block_offset, &contract);

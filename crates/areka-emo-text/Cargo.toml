@@ -9,6 +9,10 @@ license.workspace = true
 publish = false # areka 本体の部品・areka の中でしか意味を持たない
 repository.workspace = true
 
+[features]
+# 本体のテストだけが使う支え（使っていない控えの絵を手放す口）を開ける・本体は dev-dependency でだけ付ける。
+test-support = []
+
 [dependencies]
 # 共通エラー型（TextLayerError）の derive。
 thiserror = { workspace = true }

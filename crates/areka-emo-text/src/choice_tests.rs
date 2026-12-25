@@ -379,7 +379,7 @@ fn to_window_physical_horizontal_applies_formula() {
         },
     };
     // k=2・committed=50: 行内 x=(36+inline)×2・ブロック y=(46+block)×2+50。
-    let contract = ScaleContract::new(2.0, None);
+    let contract = ScaleContract::new(2.0);
     assert_eq!(
         to_window_physical(
             &row,
@@ -411,7 +411,7 @@ fn to_window_physical_vertical_puts_committed_on_x_block_axis() {
             bottom: 10.0,
         },
     };
-    let contract = ScaleContract::new(2.0, None);
+    let contract = ScaleContract::new(2.0);
     for mode in [WritingMode::VerticalRl, WritingMode::VerticalLr] {
         assert_eq!(
             to_window_physical(&row, &region, mode, 50, &contract, (0.0, 0.0)),
@@ -440,7 +440,7 @@ fn to_window_physical_unit_scale_no_scroll_equals_absolute_image_px() {
             bottom: 10.0,
         },
     };
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     assert_eq!(
         to_window_physical(
             &row,
@@ -473,7 +473,7 @@ fn to_window_physical_adds_the_box_origin_before_scaling() {
             bottom: 10.0,
         },
     };
-    let contract = ScaleContract::new(2.0, None);
+    let contract = ScaleContract::new(2.0);
     assert_eq!(
         to_window_physical(
             &row,
@@ -525,7 +525,7 @@ fn hit_row(left: f32, top: f32, right: f32, bottom: f32) -> CanvasHitRow {
 #[test]
 fn to_window_physical_clips_a_horizontal_row_to_the_text_area() {
     let region = region(36, 46, 356, 168);
-    let contract = ScaleContract::new(1.25, None);
+    let contract = ScaleContract::new(1.25);
     let map = |row: &CanvasHitRow, committed| {
         to_window_physical(
             row,
@@ -565,7 +565,7 @@ fn to_window_physical_clips_a_horizontal_row_to_the_text_area() {
 #[test]
 fn to_window_physical_clips_a_vertical_row_to_the_text_area() {
     let region = region(36, 46, 356, 168);
-    let contract = ScaleContract::new(1.25, None);
+    let contract = ScaleContract::new(1.25);
     let map = |row: &CanvasHitRow, committed| {
         to_window_physical(
             row,
@@ -596,7 +596,7 @@ fn to_window_physical_clips_a_vertical_row_to_the_text_area() {
 #[test]
 fn to_window_physical_clips_to_the_text_area_of_the_box() {
     let region = region(36, 46, 356, 168);
-    let contract = ScaleContract::new(2.0, None);
+    let contract = ScaleContract::new(2.0);
     // y 86..126 → 箱の面の上辺 106 で切る（箱の位置を足さない 92 では切れない）。
     assert_eq!(
         to_window_physical(

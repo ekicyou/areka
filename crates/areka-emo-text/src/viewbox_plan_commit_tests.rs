@@ -7,7 +7,7 @@ use crate::writing::WritingMode;
 /// 確定は目標位置へ追従し、消去の要求は確定で下りる（未確定の間は残る＝失敗フレーム再試行安全）。
 #[test]
 fn commit_position_follows_the_target_and_drops_the_clear_request() {
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let mut planner = ScrollPlanner::new();
     let target = planner.resolve_position(-12.0, &contract);
     planner.commit_position(target);
@@ -32,7 +32,7 @@ fn commit_position_follows_the_target_and_drops_the_clear_request() {
 /// 符号のまま確定へ素通しされる。
 #[test]
 fn commit_position_keeps_the_sign_of_every_writing_mode() {
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     for (mode, block_offset) in [
         (WritingMode::HorizontalTb, -13.0f32),
         (WritingMode::VerticalRl, 13.0),
@@ -57,7 +57,7 @@ fn assert_long_scroll_is_drift_free(k: f32, step_sign: f32, steps: usize) {
     // 常に整数になり、増分丸めが直接丸めと一致して末尾の負の対照が空振りするので、
     // 文字の大きさ 13（刻み 15・15 × 1.25 = 18.75）にしている。
     const PITCH: f32 = 15.0;
-    let contract = ScaleContract::new(k, None);
+    let contract = ScaleContract::new(k);
     let mut planner = ScrollPlanner::new();
 
     let mut incremental: i64 = 0;

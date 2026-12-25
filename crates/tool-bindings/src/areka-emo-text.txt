@@ -57,6 +57,7 @@
   DWRITE_TEXT_METRICS
   DWRITE_TEXT_RANGE
   DWRITE_UNDERLINE
+  DXGI_ADAPTER_DESC
   DXGI_FORMAT::{DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_R16G16B16A16_FLOAT}
   E_FAIL
   E_INVALIDARG
@@ -67,7 +68,7 @@
   ID2D1ColorContext::{}
   ID2D1CommandList::{Close}
   ID2D1Device::{}
-  ID2D1DeviceContext::{CreateBitmap, CreateCommandList, SetTarget, GetTarget, GetRenderingControls, DrawGlyphRun, DrawImage, GetGlyphRunWorldBounds}
+  ID2D1DeviceContext::{CreateBitmap, CreateBitmapBrush, CreateCommandList, SetTarget, GetTarget, GetRenderingControls, DrawGlyphRun, DrawImage, GetImageWorldBounds, GetGlyphRunWorldBounds}
   ID2D1DeviceContext4::{DrawColorBitmapGlyphRun, DrawSvgGlyphRun}
   ID2D1DeviceContext7::{GetPaintFeatureLevel, DrawPaintGlyphRun}
   ID2D1Image
@@ -96,6 +97,9 @@
   IDWriteTextRenderer::{}
   IDWriteTextRenderer1::{}
   IDWriteTypography
+  IDXGIAdapter::{GetDesc}
+  IDXGIDevice::{GetAdapter}
+  IDXGIDevice4::{}
   LOGFONTW
   PostQuitMessage
   Windows.UI.Composition.Compositor::{CreateInstance}
