@@ -19,7 +19,7 @@
 - **単位**: 1 枚の字の絵に焼く字形の並び。字形 1 つか、走り 1 本の全部。
 - **場所**: 単位を描くときの変換（6 つの値）と原点（2 つの値）。どれもビットで比べる。文字の場所（バルーン・箱）とは別の物で、紛れる所では「描く場所」と書く。
 - **切り替わり**: D2D が、少しずれた位置に別の字の絵を使い始める境。1 画素に 4 つ在る。
-- **字形の種類**: 字形が使い回せる色つきか、確かめていない形式か、単色か（`GlyphClass`）。描く場所と拡大率に依らない。
+- **字形の種類**: 字形が、塗りの木 1 つだけの色つきか、ほかの使い回せる色つきか、確かめていない形式の色つきか、単色かの 4 つ（`GlyphClass`）。描く場所と拡大率に依らない。
 - **焼く下敷き**: 字の絵を焼くための作業の絵。行の絵と同じ左上を持ち、右と下に余りを持つ。
 - **インクの矩形**: 字形の色の付く画素を囲む、整数の物理ピクセルの矩形。
 
@@ -29,7 +29,7 @@
 - 使い回さない描きと 1 バイトも違わない（2.1）。一致しない場面は前の手順で描く（2.5）。
 - 覚えと控えの量を、出ているバルーン全部の合計で上限の内に保つ（3.1）。
 - 台詞の切れ目の後に、画素も時刻も変えずに省ける記録し直しを省く（5.7）。
-- 温めの後の同じトークで、色つきの字形と矢印のための絵を 1 枚も作らない（5.3）。
+- 温めの後の同じトークで、温めた絵がどれも上限に収まっていれば、色つきの字形と矢印のための絵を 1 枚も作らない（5.3）。
 
 ### Non-Goals
 
@@ -59,8 +59,8 @@
 
 ### Allowed Dependencies
 
-- 依存の向き: `region` → `viewbox_draw_pictures`（絵の置き場と `GlyphClass`） → `viewbox_draw_underline`（走査と `glyph_class`） → `viewbox_draw_glyphs` と子の `reuse` → `viewbox_draw_{record,fade,pose}` → `viewbox_draw_nodes` → `marker_surface` → `actor_*`。右の物だけが左の物を使う。今ある `viewbox_draw_render` → `marker_bitmap`（`marker_surface.rs`）の呼び出しは例外で、変えない。
-- 絵の置き場は D2D の型と `bevy_ecs` だけを使い、行・台詞・トークを知らない。
+- 依存の向き: `region` → `viewbox_draw_pictures`（絵の置き場と `GlyphClass`） → `viewbox_draw_underline`（走査と `glyph_class`） → `viewbox_draw_glyphs` と子の `reuse` → `viewbox_draw_{record,fade,pose}` → `viewbox_draw_nodes` → `marker_surface` → `actor_*`。右の物だけが左の物を使う。例外は、今ある `viewbox_draw_render` → `marker_bitmap`（`marker_surface.rs`）と `viewbox_draw_underline` → `viewbox_draw_glyphs`（`MarkShift`）、それに `viewbox_draw_pictures` → `viewbox_draw_record`（`target_props` と、テストの切り替え `REUSE_OFF`）の呼び出しである。
+- 絵の置き場が使うのは、D2D と DirectWrite の型、`bevy_ecs` の `World`、wintf の色空間の型と関数（`ComposeMode`・`intermediate_format`・`pixel_bytes`）、矩形の型 `PxRect`、行の記録の `target_props`、`windows_core`、記録の `tracing` である。行・台詞・トークは知らない。
 - クレートは足さない。本番のコードのために足す束縛は `ID2D1DeviceContext::GetImageWorldBounds` だけである（生成済み）。テストだけが使う名前は、同じ指示書に書き、生成器で作って足してよい。`Flush`・`CopyFromBitmap`・`IDWriteFontFace5::Equals` は使わない。
 - wintf に頼るのは次の順番だけである: 1 回の tick の中で、`Update`（`present_frame`）→ `PreRenderSurface`（`update_draw_trees`）→ `RenderSurface` と進む。
 
@@ -158,25 +158,25 @@ graph TB
 
 ### 新しいファイル（どれも `crates/areka-emo-text/src/`）
 
-| ファイル | 責務 | 行数の見込み |
+| ファイル | 責務 | 行数 |
 |---|---|---|
-| `viewbox_draw_pictures.rs` | 絵の置き場 `PictureStore`・場所ごとの取っ手 `LayerPictures`・札・字形の種類の表・上限と回収 | 430 |
-| `viewbox_draw_glyph_reuse.rs` | `viewbox_draw_glyphs.rs` の子。鍵を作る・走りを見分ける・インクを測って焼く・置いてよいかを決める・置く | 460 |
-| `viewbox_draw_pictures_tests.rs` | 置き場の檻（貸し出し・返却・上限・使った順・失敗・片付け） | 450 |
-| `viewbox_draw_glyph_reuse_tests.rs` | 鍵・単位・インク・判定・走りの見分けの檻 | 600 |
-| `viewbox_draw_reuse_pixels_tests.rs` | 絵文字と飾りの行の、受け手と `DrawTextLayout` の画素の比べ（実 GPU） | 370 |
-| `viewbox_draw_reuse_rows_tests.rs`・`viewbox_draw_reuse_runs_tests.rs` | 使い回しの有り無しの画素の檻（実 GPU）。行を本番の描き手で描く比べと、走りを受け手へ直に渡す比べ | 310・560 |
-| `viewbox_draw_glyph_bake_tests.rs`・`viewbox_draw_glyph_ink_tests.rs`・`viewbox_draw_glyph_place_tests.rs` | 焼く・先に在るインク・走りの見分けのテスト | 450・560・390 |
-| `viewbox_draw_picture_life_tests.rs` | 寿命の檻（3 つの場面と較正） | 500 |
-| `actor_picture_count_tests.rs` | 回数の檻（同じトークのくり返し・矢印・描き直しの回数 0） | 450 |
-| `actor_repeat_talk_tests.rs`・`actor_talk_boundary_tests.rs` | 同じトークをくり返したときに作る絵の数と、台詞の切れ目と同じフレームにまた出た行を記録し直さないこと | 410・250 |
-| `viewbox_draw_reuse_art_tests.rs`・`viewbox_draw_reuse_limit_tests.rs` | 続きの絵と焼く下敷きの使い直しと、字の絵の覚えを上限で手放した後の画素 | 270・260 |
+| `viewbox_draw_pictures.rs` | 絵の置き場 `PictureStore`・場所ごとの取っ手 `LayerPictures`・札・字形の種類の表・上限と回収 | 628 |
+| `viewbox_draw_glyph_reuse.rs` | `viewbox_draw_glyphs.rs` の子。鍵を作る・走りを見分ける・インクを測って焼く・置いてよいかを決める・置く | 924 |
+| `viewbox_draw_pictures_tests.rs` | 置き場の檻（貸し出し・返却・上限・使った順・失敗・片付け） | 932 |
+| `viewbox_draw_glyph_reuse_tests.rs` | 鍵・単位・インク・判定・走りの見分けの檻 | 996 |
+| `viewbox_draw_reuse_pixels_tests.rs` | 絵文字と飾りの行の、受け手と `DrawTextLayout` の画素の比べ（実 GPU） | 366 |
+| `viewbox_draw_reuse_rows_tests.rs`・`viewbox_draw_reuse_runs_tests.rs` | 使い回しの有り無しの画素の檻（実 GPU）。行を本番の描き手で描く比べと、走りを受け手へ直に渡す比べ | 285・810 |
+| `viewbox_draw_glyph_bake_tests.rs`・`viewbox_draw_glyph_ink_tests.rs`・`viewbox_draw_glyph_place_tests.rs` | 焼く・先に在るインク・走りの見分けのテスト | 452・678・390 |
+| `viewbox_draw_picture_life_tests.rs` | 寿命の檻（3 つの場面と較正） | 937 |
+| `actor_picture_count_tests.rs` | 回数の檻（同じトークのくり返し・矢印・描き直しの回数 0） | 463 |
+| `actor_repeat_talk_tests.rs`・`actor_talk_boundary_tests.rs` | 同じトークをくり返したときに作る絵の数と、台詞の切れ目と同じフレームにまた出た行を記録し直さないこと | 406・251 |
+| `viewbox_draw_reuse_art_tests.rs`・`viewbox_draw_reuse_limit_tests.rs` | 続きの絵と焼く下敷きの使い直しと、字の絵の覚えを上限で手放した後の画素 | 269・264 |
 
 どれも COM を触るか COM の物を持つので、`lib.rs` の `SOURCES_OUTSIDE_THE_PURE_SCAN` に載せる。`PURE_SOURCES` の母数 126 は変えない。
 
 ### 変えるファイル
 
-| ファイル（今の行数） | 変えること | 増えの見込み |
+| ファイル（この spec の前の行数） | 変えること | 増えの見込み |
 |---|---|---|
 | `viewbox_draw_glyphs.rs`（941） | `Painter` に使い回しの欄、`glyph_run` に使い回しの呼び出し、`to_art` を控えからの借りへ、`close` に置く範囲。本番の呼び手が無くなる `draw_layout` は `#[cfg(test)]` にする | +35〜45（1,000 以下。越えそうなら子のファイルへ移す） |
 | `viewbox_draw_underline.rs`（738） | 走査の答えを `RowFaces` にする。字形 1 つの種類を聞く関数 `glyph_class` を足す | +60 |
@@ -231,7 +231,7 @@ COLR の層では、同じ直の描きをくり返しても、ごくまれに画
 - **字が足されて行が伸びる**: 行の左上と原点は変わらないので、変換も原点も同じで当たる。行の絵の寸は鍵に入れない（寸だけが違っても画素は同じ）。字や下線の張り出しで行の範囲の左か上が動いた回だけは、区切りの平行移動が変わって外れる。
 - **送り**: 行の範囲の計算に送りの位置は入らず、送りは節が受け持つ。送っても描く場所は変わらない。
 - **記録し直し**: 同じ行の記録し直しは、同じ場所で当たる。
-- **次の台詞**: 同じ行・同じ桁に同じ字形が出れば当たる。同じ台詞のくり返しは全部当たるので、温めの後の回数の決まり（5.3・5.4）は成り立つ。台詞の切れ目を挟まずに続けて足すと、行の位置が変わって外れる。
+- **次の台詞**: 同じ行・同じ桁に同じ字形が出れば当たる。同じ台詞のくり返しは、覚えが上限に収まっていれば全部当たるので、温めの後の回数の決まり（5.3・5.4）は成り立つ。台詞の切れ目を挟まずに続けて足すと、行の位置が変わって外れる。
 - **覚えの件数**: 同じ字形でも、描く場所ごとに 1 件になる。件数の見積もりは「Performance & Scalability」に書く。
 
 ## System Flows
@@ -315,7 +315,7 @@ stateDiagram-v2
 | 5.7 | 省ける記録し直し | RecordPaths, NodeHolds | `forget_where`, `restyled` | − |
 | 6.1〜6.8 | メモリの確かめ | Memory check | `talk-rig.ps1 -WithStack` | − |
 | 7.1〜7.5 | `author_dpi` を消す | ScaleContract | `ScaleContract::new` | − |
-| 8.1〜8.9 | 前後の時間 | Timing check | `set_reuse_for_test` | − |
+| 8.1〜8.9 | 前後の時間 | Timing check | `REUSE_OFF` | − |
 | 8.10 | 描き直しの回数 0 | Count cage | `glyphs_drawn` | − |
 | 9.1, 9.2 | 時刻とフレームの起こしを変えない | PictureStore | 起こしの口を持たない | − |
 | 9.3 | GPU で描く | GlyphReuse | D2D の呼び出しだけ | − |
@@ -411,7 +411,7 @@ impl LayerPictures {
     /// 表に在る種類。無ければ `ask` で聞いて覚える（聞く間は置き場を借りたままにしない）。
     pub fn class(&self, face: &IDWriteFontFace, glyph: u16, paint_tree: bool,
                  ask: impl FnOnce() -> GlyphClass) -> GlyphClass;
-    pub fn glyph(&self, key: &GlyphKey) -> Option<GlyphFound>;
+    pub fn glyph(&self, key: &GlyphKey) -> Option<GlyphKind>;
     /// 覚える。1 件で上限を越えるなら絵を捨て、インクだけを覚えて `false`。
     pub fn remember(&self, key: GlyphKey, entry: GlyphEntry) -> bool;
 }
@@ -429,13 +429,15 @@ impl Drop for LayerPictures { /* 自分の LayerId の物を全部手放す */ }
 ##### State Management
 
 ```rust
-struct RowPicture { bitmap: ID2D1Bitmap1, hold: Arc<()>, layer: LayerId, format: DXGI_FORMAT,
-                    size: (u32, u32), bytes: u64, of: PictureUse, idle: bool, used: u64 }
+struct RowPicture { bitmap: ID2D1Bitmap1, hold: PictureHold, layer: LayerId, format: DXGI_FORMAT,
+                    size: (u32, u32), bytes: u64, of: PictureUse, exact: bool, idle: bool, used: u64 }
 
 pub(crate) struct GlyphEntry {
     /// 鍵の番地を使い回させないために持つ。
     face: IDWriteFontFace,
     kind: GlyphKind,
+    /// 絵の量（絵が無ければ 0）。
+    bytes: u64,
     used: u64,
 }
 
@@ -463,7 +465,7 @@ pub(crate) struct GlyphKey {
 }
 ```
 
-- `RowPicture` の空きは `Arc::strong_count(&hold) == 1` で見る。数は UI スレッドの上だけで変わる。
+- `RowPicture` の空きは `Arc::strong_count(&hold.0) == 1` で見る。数は UI スレッドの上だけで変わる。
 - 使った順は、借りと当たりのたびに進む 1 つの `u64` の数で比べる。
 - 太字と斜体は、DirectWrite が顔の物に持たせるので `face` に入る。
 - 控えを貸す条件は、同じ文字の場所・同じ形式・縦横とも収まること。寸ちょうどに作った絵は、寸の完全一致を求める使い道が待つので、ほかの使い道には、ほかに収まる絵が無いときだけ貸す。残りの中で面積が最小の物を選ぶ。新しく作る寸は、32 の倍数へ切り上げてから装置の上限で切る。
@@ -505,15 +507,17 @@ pub(crate) struct GlyphKey {
 ```rust
 /// 使い回しの入力。`under` は字より先に塗った所（帯）の、的の物理ピクセルの矩形。
 /// 帯があるのは行の絵と残りの絵だけで、字の絵と動いている字の絵では空にする。
-/// `tile` は区切りの寸（借りた行の絵の寸ではない）。
-pub(super) struct Reuse { pub pictures: Rc<LayerPictures>, pub under: Vec<PxRect>, pub tile: (u32, u32) }
+/// `edged` は、行が、縁の画素が的の絵の寸で変わりうる描きを含むか（続きの絵を区切りと同じ寸で借りる）。
+pub(in super::super) struct Reuse { pub pictures: Rc<LayerPictures>, pub under: Vec<PxRect>, pub edged: bool }
 
 impl Painter {
     /// 走りを覚えた絵で描けたら真。偽のとき、的・変換・開いている続きの絵は呼ぶ前のまま。
-    fn place_run(&self, origin: Vector2, mode: DWRITE_MEASURING_MODE, run: &DWRITE_GLYPH_RUN,
-                 brush: &ID2D1Brush, turned: &Matrix3x2) -> Result<bool>;
-    /// 単位を 1 回だけ色の部分へ分け、インクを測り、焼いて切り出す。
-    fn bake_unit(&self, unit: &Unit) -> Result<Baked>;
+    fn place_run(&self, origin: Vector2, turned: &Matrix3x2, mode: DWRITE_MEASURING_MODE,
+                 run: &DWRITE_GLYPH_RUN, brush: &ID2D1Brush) -> Result<bool>;
+    /// 単位を 1 回だけ色の部分へ分け、インクを測り、焼いて切り出す。`tile` は区切りの寸
+    /// （`Painter` が持つ。借りた行の絵の寸ではない）。
+    /// `None` は、焼く下敷きの右か下からはみ出した単位（覚えず、前の手順で描く）。
+    fn bake_unit(&self, unit: &Unit, tile: (u32, u32)) -> Result<Option<GlyphKind>>;
     /// 今の的に先に在るインクと交わらないか。`over_text` なら、単色の字だけの走りとの交わりは数えない。
     fn clear_of(&self, ink: PxRect, over_text: bool) -> Result<bool>;
     /// 今の的にインクを足す。
@@ -521,7 +525,7 @@ impl Painter {
 }
 
 /// 的に先に在るインク 1 つ。
-enum Ink {
+pub(super) enum Ink {
     Rect(PxRect),
     /// 単色の字だけの走りの矩形。塗りの木の字形 1 つの単位は、この上に置ける。
     Plain(PxRect),
@@ -529,13 +533,6 @@ enum Ink {
     Run(Unit),
     /// 測れない（的の全部と見る）。
     All,
-}
-
-enum Baked {
-    Picture { cut: PxRect, bitmap: ID2D1Bitmap1 },
-    Blank,
-    /// 焼く下敷きの右か下からはみ出す（覚えず、前の手順で描く）。
-    Outside,
 }
 ```
 
@@ -551,7 +548,7 @@ enum Baked {
 1. 焼く下敷き（`PictureUse::Bake`・`B8G8R8A8`・乗算済み α）を借り、透明に消す。左上は行の絵の区切りと同じ。寸は、区切りの寸の右と下に `ceil(2 × em × k)` ずつ足し、装置の上限で切る。行の絵より大きくてよい。
 2. 単位を色の部分へ分け、部分ごとに、命令の列と焼く下敷きの両方へ同じ呼び出しで描く。変換は `turned`、原点は単位の原点のまま。呼び出しは今の `color_part` と共有し、描き先だけを引数にする。`F16` の筆の色の扱い（`srgb_brush`）も同じである。
 3. 命令の列を閉じ、`GetImageWorldBounds` でインクの矩形を求めて外向きに丸める。左右か上下が逆なら、インクは無い。
-4. 矩形の左と上を 0 で切る。残りが空なら `Blank`。右か下が下敷きの寸を越えるなら `Outside`。
+4. 矩形の左と上を 0 で切る。残りが空なら `Blank`。右か下が下敷きの寸を越えるなら `None`。
 5. 切った矩形と同じ寸の絵を作って的にし、透明に消し、恒等の変換・`DrawBitmap`（元の矩形つき・不透明度 1・`NEAREST_NEIGHBOR`）で写す。
 6. 的と変換を呼ぶ前へ戻す。失敗した回も戻す。
 
@@ -560,14 +557,14 @@ enum Baked {
 - 小さな絵へずらして直に焼く形は使わない。整数だけずらしても、装置の上の位置の最後の桁が変わり、切り替わりの近くで画素が違う。
 - 焼く下敷きの右と下の余りは、行の範囲の終わりをまたぐ字形のためである。左と上は区切りの縁で必ず切れる（その分は行の絵にも描かれない）ので、余りを持たない。
 - **列挙を分ける形**: 測りでは、命令の列への描きと下敷きへの描きで 1 回ずつ列挙した。1 回の列挙を 2 つの的へ描く形は測っていないので、焼いて置く檻（塗りの木と COLR の層）で確かめる。バイトの比べが違えば、段 2 を、命令の列のために 1 回、下敷きのために 1 回列挙する、測ったとおりの形へ替える。そのときの外れた回は、測りと同じ描き直しの 1.9〜2.3 倍に戻る。
-- 焼く下敷きは、段 6 の前は毎回作り、段 6 で控えから借りる。
+- 焼く下敷きは控えから借り、同じ描きの中では消して使い直す。
 
 **インクの測り方**: 色つきの単位と、混ざった走りは、命令の列の `GetImageWorldBounds` で測る。単色の走りは `GetGlyphRunWorldBounds` を外向きに 1 画素広げる。描いている最中に的を命令の列へ替えることは、公式の資料が許している。
 
 **走りの見分け**
 
 - 走りの全部の字形の種類を、`LayerPictures::class` で引く。無ければ `glyph_class` で聞く。
-- 種類が `Color` だけ（見えない字形は飛ばす）なら使い回しを試す。`Unproven` か、見える `Plain` が 1 つでも在れば、前の手順へ返す。
+- 種類が `PaintTree` か `Color` の字形だけ（見えない字形は飛ばす）なら使い回しを試す。`Unproven` か、見える `Plain` が 1 つでも在れば、前の手順へ返す。
 - 例: 絵文字の書体を指定した横書きの「12😀34」は 1 本の混ざった走りで、前の手順で描く。同じ文字でも、MS Gothic・Yu Gothic UI を指定した行と、縦書きの行では数字と絵文字が別の走りになる。横書きの絵文字は覚えを使う。縦書きの `U8` では、単色の字のすぐ後ろの絵文字は前の字とインクが重なる（MS Gothic・等倍で、数字の画素は 44 まで、絵文字の画素は 41 から。「あ😀漢」も同じ）。塗りの木の絵文字なら覚えを使い、COLR の層の絵文字は前の手順で描く。縦書きの `F16` では、単色の字が続きの絵に入らないので、覚えを使う。
 - 代わりの書体の絵文字が何本の走りに分かれるかは、DirectWrite が決める。決まりを仮定せず、届いた走りごとに同じ判定をする。
 
@@ -619,6 +616,9 @@ pub(crate) struct RowFaces {
     pub bitmap: bool,
     /// どれかの字形が色つき（か読めない）。
     pub color: bool,
+    /// 縁の画素が的の絵の寸で変わりうる描きを含む: 打ち消し線の矩形・輪郭で塗る大きな字・
+    /// 変わらないことを確かめていない形式の字形を持つ（か形が読めない）顔。
+    pub edged: bool,
 }
 pub(crate) fn row_faces(layout: &IDWriteTextLayout, scale: f32, origin: (f32, f32),
                         class: &mut dyn FnMut(&IDWriteFontFace, u16) -> GlyphClass)
@@ -710,8 +710,8 @@ fn draw_content(recorded: RecordedLine) -> (VisualDrawContent, LinePictures);
 #### ArrowPictures（`marker_surface.rs`）
 
 ```rust
-/// 場所の矢印の絵（上と下で 1 枚ずつ）。
-pub(crate) struct ArrowPictures(RefCell<[Option<(Arc<MarkerImage>, ComposeMode, ID2D1Bitmap1)>; 2]>);
+/// 場所の矢印の絵（上と下で 1 枚ずつ）。テストでは、作った枚数の欄 `made` も持つ。
+pub(crate) struct ArrowPictures { held: RefCell<[Option<(Arc<MarkerImage>, ComposeMode, ID2D1Bitmap1)>; 2]> }
 ```
 
 `MarkerKind` で引き、`Arc` と合成の色空間が同じなら覚えた絵を使う。違えば作り直して入れ替える。`MarkerSurface` は `Rc<ArrowPictures>` を持ち、場所の絵の物を `pub(crate)` の口で受け取る（`attach` と `draw` の公開の形は変えない）。描き手と印の面が作り直されても、絵は残る。作った後は描き込まないので、いくつの命令の列から参照されてもよい。作れなかった絵は覚えず、今と同じく `Err` を返す。
@@ -739,7 +739,7 @@ impl ScaleContract { pub fn new(scale: f32) -> Self; }
 
 ## Testing Strategy
 
-使い回しの入切は、描き手の `#[cfg(test)]` の口 `set_reuse_for_test(bool)` で行う。切ると、色つきの行も前の手順で描き、`take` はいつも新しい絵を作る。
+使い回しの入切は、`#[cfg(test)]` のスレッドごとの切り替え `REUSE_OFF`（`viewbox_draw_record.rs`）で行う。真にすると、どの行も色つきの字形の無い行として記録するので色つきの行も前の手順で描き、`take` はいつも新しい絵を作る。
 
 数えは `PictureStore` の `#[cfg(test)]` の欄で行う: `made` と `lent`（`PictureUse` の種類ごとの、作った数と貸した数）・`glyphs_drawn`（色つきの字形を描いた数。インクを測るための命令の列への描きは数えない）・`glyphs_placed`（覚えを使った数。覚えた絵を的へ置いた回数で、インクだけの件を引いた回は数えない）・`inks_measured`（インクを測った回数）・字の絵の覚えの件数と量。丸の印は今の `dots_baked`、矢印は `ArrowPictures` に足す `made` で数える（印の面は作り直されるので、面の側では数えない）。
 
@@ -783,14 +783,14 @@ impl ScaleContract { pub fn new(scale: f32) -> Self; }
 - 押し出された行が薄れている間に新しい行を描く。フェードの途中で字が足される。動いている字が落ち着く。どれも、前から見えている行の画素が変わらない。
 - 3 つとも `LendHeld` で画素が食い違う（4.7）。
 - 箱の描き手が捨てられた同じ回に新しい描き手が控えから借りても、描かれる画素が崩れない（4.1）。
-- 上限を 0 にして字の絵を手放しても、表示中の行の画素が変わらない（4.8）。
+- 上限を 0 にして字の絵を手放しても、表示中の行の画素が変わらない（4.8・`viewbox_draw_reuse_limit_tests.rs`）。
 - 控えから借りた絵と新しい絵で、行の画素がバイトで一致する（4.6）。
 
-### Count Tests（`actor_picture_count_tests.rs`・`marker_surface_tests.rs`）
+### Count Tests（`actor_picture_count_tests.rs`・`actor_repeat_talk_tests.rs`・`marker_surface_tests.rs`）
 
-- 同じトーク（絵文字・印・フェード・動き・矢印を含む）を 4 回流し、2 回目から後の `made` を種類ごとに固定する。流れの始めには必ず切れ目を置き、行が同じ場所に来るようにする。仮の数は 8 種類（`PictureUse` の 6 つ・字の絵・矢印）とも 0 である。違えば、2 回目から後が同じ数で `lent` より少ないことを確かめ、実の数で固定する。色つきの字形・続きの絵・焼く下敷き・矢印が 0 でなければ、要件 5.3 に反するので直す。
+- 同じトーク（絵文字・印・フェード・動き・矢印を含む）を 4 回流し、2 回目から後の作った数を固定する。`made` が数えるのは `PictureUse` の 6 種類で、矢印の絵は `ArrowPictures` の `made`、丸の印の絵は描き手の `dots_baked` で別に数える。流れの始めには必ず切れ目を置き、行が同じ場所に来るようにする。仮の数はどれも 0 である。違えば、2 回目から後が同じ数で `lent` より少ないことを確かめ、実の数で固定する。色つきの字形・続きの絵・焼く下敷き・矢印が 0 でなければ、要件 5.3 に反するので直す。
 - `lent` は、同じ記録の回数をこの spec の前の手順で描いたときに作る枚数に等しい（焼く下敷きは新しい種類なので除く）。`made` の合計が `lent` の合計より少ないことも確かめる（5.4）。
-- 2 回目から後の `glyphs_drawn` は 0（8.10）。前の手順へ倒れる並び（混ざった走り・先に在るインクと重なる走り）は覚えに無い字形なので、この台本には入れない。走りの中だけで重なる並びは、走りの単位で覚えを使うので入れてよい。
+- 2 回目から後の `glyphs_drawn` は 0（8.10）。前の手順へ倒れる並び（混ざった走り・先に在るインクと重なって置けない走り）は覚えに無い字形なので、この台本には入れない。走りの中だけで重なる並びは、走りの単位で覚えを使うので入れてよい。
 - 温めの後の、覚えの件数と量（場所の合計）を出力に出して記録する。縦書きの絵文字の書体で 😀🍎🌈 を 1 字ずつ現す台詞（走りの単位が字のたびに増える並び）も流し、2 回目の `glyphs_drawn` が 0 であることと、増えた件数を記録する。
 - 台本には、パラレルの流れの `\s` で、まだ現れていない字が別の場所へ移る形（`state_reroute.rs`）を入れない。覚えは場所ごとなので、移った先で初めて描く字形は焼き直しになる。
 - シェル内バルーンで、`ClearAll` の後のフレームに文字が届く台詞をくり返しても、2 回目から後の `glyphs_drawn` と矢印の `made` は 0（1.4・1.6・5.3）。同じフレームに届く形だけでは、描き手が残って空振りする。
@@ -802,7 +802,7 @@ impl ScaleContract { pub fn new(scale: f32) -> Self; }
 
 ### Timing check（8.1〜8.9）
 
-- 使い捨ての `#[ignore]` のテストを `src/` に置き、`set_reuse_for_test(false)` と `true` を回ごとに逆の順で入れ替える。`false` は、色つきの行も `DrawTextLayout`、控えも使わない＝この spec の前の手順である。本線には残さない。
+- 使い捨ての `#[ignore]` のテストを `src/` に置き、`REUSE_OFF` の `true` と `false` を回ごとに逆の順で入れ替える。`true` は、色つきの行も `DrawTextLayout`、控えも使わない＝この spec の前の手順である。本線には残さない。
 - 見本・組・回数は `text-reveal-fade` の `research.md` §9.2 と同じにし、絵文字 6 つの行を足す。`debug`・`U8` で測る。
 - 1 フレームの時間と、字形を描く呼び出し（`DrawTextLayout`・`draw_layout_as`・`draw_layout_split_at`）の時間を、「覚えにある字形だけの行」と「初めての字形を含む行」に分けて採る。
 - 測る間だけ負荷テストの机（`--desk test,sole`）を取る。
@@ -827,9 +827,9 @@ impl ScaleContract { pub fn new(scale: f32) -> Self; }
 | 5 | 矢印と丸の印・省ける記録し直し | 3 |
 | 6 | 置き場の「控え」の側・札・6 種類の絵の借り。寿命の檻・回数の檻 | 7 |
 | 7 | 件 2 | 1 |
-| 8 | 時間の測り・メモリの確かめ・締め | 3 |
+| 8 | 時間の測り・メモリの確かめ・単色の字に重なる塗りの木の字形 1 つの例外（8.4）・締め | 4 |
 
-合計は 30 である。段 3〜4 の間は、行の絵を今までどおり作る。段 6 で初めて寿命の危険が入る。
+合計は 31 である。段 3〜4 の間は、行の絵を今までどおり作る。段 6 で初めて寿命の危険が入る。
 
 ## Performance & Scalability
 
@@ -846,7 +846,7 @@ impl ScaleContract { pub fn new(scale: f32) -> Self; }
   - 台詞がくり返されなければ、途中の長さは二度と使われず、使った順で先に手放される。いま記録し直している行の絵は、当たるたびに使った順が新しくなるので、途中の長さより後まで残る。
   - 目安（計算だけ）: 8 個が 1 本に並ぶ台詞は 15 件で、256 件は約 17 の台詞に当たる。大きさ 24・k 2.0 では 1 つの台詞が約 0.45 MB になり、8 MiB は約 18 の台詞に当たるので、2 つの上限にほぼ同時に届く。
   - 初めて現すときは、字のたびに走り 1 本を焼くので、使い回さない描きより重い。軽くなるのは、並びが伸び終わった後の描き直しと、2 回目の台詞からである。
-  - くり返す台詞の全部が上限に入らないと、使った順で手放す決まりでは、当たる前に手放し続けることがある。この場合も画素は変わらない。ただし、1 字現すたびに字形の絵と走りの絵の 2 枚を焼くことがあり、1 つの台詞で作る絵の枚数がこの spec の前より多くなりうる（5.4 を満たせない）。見本の台詞であふれるかは、回数の檻で確かめる。
+  - くり返す台詞の全部が上限に入らないと、使った順で手放す決まりでは、当たる前に手放し続けることがある。この場合も画素は変わらない。ただし、1 字現すたびに字形の絵と走りの絵の 2 枚を焼くことがあり、1 つの台詞で作る絵の枚数がこの spec の前より多くなりうる。要件 5.4 は温めた絵がどれも上限に収まる場合の決まりなので、この場合には掛からない。見本の台詞であふれるかは、回数の檻で確かめる。
 - 控えの量の目安: 800×80 画素の行の絵は、`U8` で約 250 KB、`F16` で約 500 KB である。待機中も、場所が片付くまで最大 16 MiB を持ち続ける。
 - `F16` の 1 行に色つきの続きが何度も現れても、続きの絵は 1 枚で足りる。
 

@@ -194,7 +194,7 @@
   - _Dispatch: standard — 行の鍵を忘れる決まりと、当たり行の写しに及ぶ_
   - _Requirements: 5.7, 9.1_
 
-- [ ] 6. 絵の控えと札
+- [x] 6. 絵の控えと札
 - [x] 6.1 控えの貸し出しと返却を、札と上限つきで作る
   - 同じ場所・同じ形式で収まる絵のうち面積が最小の物を貸し、無ければ寸を 32 の倍数へ切り上げて作る。札の残る絵は貸さず、空いた絵は次のフレームの始まりから貸す
   - 動いている字の絵だけは、寸の完全一致で貸し、切り上げずに作る
@@ -313,7 +313,7 @@
 - 1.4: `GetImageWorldBounds` の束縛は残した。4.1 が使うまで、`cargo check` の「使われない」の警告に名前が載る（`GetTarget`・`GetRenderingControls` と同じ 1 件）。この生成物の「使われない」の警告は前から在り、属性では抑えていないので、それに合わせた。
 - 1.4: 台詞の切れ目で同じ行を残すと、`present_actor` が「何も描いていない」と読んで当たり行の写しを作り直さず、選択肢が押せなくなる。5.3 は、消去の要求が立つ回の答えを真にする。
 - 1.4: 止める条件は 2 つとも当たらない（インクは 91,200 か所で足りない画素 0、同じ変形と原点で焼いた走りは違う画素 0）。
-- 1.4: 要件 5.4 には、5.3 にある「上限に収まっている場合」の条件が無い。くり返す台詞が上限をあふれると、文のとおりには満たせない。要件の文を直すかは開発者が決める。6.7 の実の件数を添えて知らせる。
+- 1.4: 要件 5.4 は、5.3 と同じく「上限に収まっている場合」の条件を持つ（開発者の決め）。くり返す台詞が上限をあふれると、作る枚数は減らない。実の件数は 6.7。
 - 2.2: 束縛にテストだけが使う名前（`IDXGIDevice4`・`IDXGIDevice::GetAdapter`・`IDXGIAdapter::GetDesc`・`DXGI_ADAPTER_DESC`）を足した。`cargo check -p areka-emo-text --lib` の警告は 34 件から 35 件（`GetAdapter`・`GetDesc` が増え、`DWORD` が消えた）。
 - 2.2: 壊し方と赤: 打ち消し線を抜く・効果の色を抜く・単色で描く、のどれでも `decorated_emoji_rows_by_the_receiver_match_draw_text_layout` と `decorated_vertical_emoji_rows_by_the_receiver_match_draw_text_layout` が赤。
 - 2.2: `draw_offscreen_in` は `F16` を 8 ビットへ直して返す。`F16` をバイトで比べる最初のタスク（4.1）は、直さずに読み戻す口を分ける（`viewbox_draw_glyphs_tests.rs` の `raw` の形）。実 GPU の比べは `require_hardware` を通す。
@@ -334,13 +334,13 @@
 - 4.1: 1 回の分けを 2 つの的へ描く形で、バイトの違いは 0 だった（17,280 通り）。2 回分ける形へは替えていない。全部の組み合わせは `baked_and_placed_emoji_match_the_direct_draw_in_every_combination`（`#[ignore]`・約 3 分半・机は要らない）で、焼き方を変えたら手で走らせる。
 - 4.1: 壊し方と赤: 描く場所を鍵から外す（`Fault::DropPlace`）→ `a_picture_is_not_reused_half_a_pixel_away`、焼いた後に変換か的を戻さない → `baking_leaves_the_painter_as_it_was`。
 - 4.1: `unit_picture` の `None`（焼く下敷きからはみ出す）と `Color { bitmap: None }`（大きすぎて持たない）は、どちらも前の手順で描く。2 つ目はインクの矩形を持つ。
-- 4.1: `unit_picture` を呼んでよいのは、見える字形がすべて `GlyphClass::Color` の単位だけ。`F16` では色の無い部分も sRGB の絵へ描くので、ほかの単位を渡すと、エラー無しで違う画素になる。4.3 が前提を doc に書き、呼ぶ前に確かめる。
+- 4.1: `unit_picture` を呼んでよいのは、見える字形がすべて `GlyphClass::PaintTree` か `GlyphClass::Color` の単位だけ。`F16` では色の無い部分も sRGB の絵へ描くので、ほかの単位を渡すと、エラー無しで違う画素になる。4.3 が前提を doc に書き、呼ぶ前に確かめる。
 - 4.2: `TranslateColorGlyphRun` は、部分を字の順では渡さない。横書きの Segoe UI Emoji の「12😀34」は、単色の部分が先に 1 つ、色つきの部分がその後に来るので、`F16` でも続きの絵が開いたまま終わる。「😀 空白 🍎」には、先頭に空白だけの単色の部分が在る。
 - 4.2: 壊し方と赤（`viewbox_draw_glyph_ink_tests.rs`）: 帯を見ない → `a_picture_is_not_placed_on_a_band_or_across_its_edge`、重なりを見ない・単色のインクを足さない → `a_picture_is_placed_only_apart_from_the_text_already_drawn`、的を取り違える → `each_target_keeps_its_own_ink_and_only_the_row_has_bands`、続きの絵を空から始めない → `the_art_picture_starts_without_ink_each_time_it_opens`、すぐ測る・覚えない → `a_mixed_run_is_measured_once_and_only_for_a_later_color_run`、測れないときに足さない → `unmeasurable_ink_covers_the_whole_target`、置いた絵を足さない → `a_placed_picture_is_ink_too`。
 - 4.2: `place()` は置いた絵のインクを自分で足す（呼び手は足さない）。`inks_measured` は、後から測った走りの写しだけを数え、焼くときの測りは数えない。
 - 4.2: 4.3 は `place_run` を `viewbox_draw_glyph_reuse.rs` に置く（`viewbox_draw_glyphs.rs` は 968 行）。4.4 でテスト専用になる `draw_layout` はテストのファイルへ移せる。
 - 4.2: インクが画素を囲むことのテストは、横書きの Segoe UI Emoji と塗りの木だけで、単色の字も絵文字の書体の数字だけである。4.5 で、縦書きの混ざった走り（国旗＋😀）と、絵文字の隣の MS Gothic か Yu Gothic UI の字（太字・斜体を含む）を足す。
-- 4.3: 縦書きの `U8` では、単色の字のすぐ後ろの絵文字は前の字とインクが重なり、いつも前の手順になる（3 つの書体・4 つの拡大率。`F16` と、間に空白の在る並びは覚えを使う）。4.4 の見本、4.5 の数、8.1 の判定で見込む。8.1 の縦書きの組は、前より小さくならないかもしれない。
+- 4.3: 縦書きの `U8` では、単色の字のすぐ後ろの絵文字は前の字とインクが重なる（3 つの書体・4 つの拡大率）。塗りの木の絵文字 1 字は 8.4 の例外で覚えを使い、COLR の層の絵文字は前の手順になる。
 - 4.3: 壊し方と赤（`viewbox_draw_glyph_place_tests.rs`）: 単色の字を通す・字形どうしの重なりを見ない・走り 1 本を試さない → `a_row_places_its_emoji_runs_and_draws_its_mixed_runs_directly`、確かめていない形式を通す → `one_unproven_glyph_sends_the_whole_run_to_the_direct_draw`、決める途中で置く・先に在るインクを見ない → `a_run_partly_on_a_band_leaves_no_picture_behind`、右から左の走りを字形ごとに試す → `a_right_to_left_run_is_one_picture`、字形 1 つを 2 度試す → `a_lone_glyph_is_tried_once`、鍵の無い単位を飛ばす → `a_run_with_a_brush_that_is_not_solid_is_drawn_directly`、変換を戻さない → `a_run_that_is_not_placed_leaves_the_painter_as_it_was`。
 - 4.3: 字形ごとの試しは最初の重なりで止める。縦書きの 😀🍎🌈 の初回は 5（字形 2 つ + 走り 1 本の 3 つ）である。焼く下敷きからはみ出す単位は、覚えないので記録のたびに焼き直す。
 - 4.3: 束縛に、テストだけが使う `ID2D1DeviceContext::CreateBitmapBrush` を足した。`place_run` の焼く下敷きは行の絵の寸で作る。6.3 で `to_art` と一緒に区切りの寸へ替える。
@@ -379,7 +379,7 @@
 - 6.3: 字の大きさ × 拡大率が 100 画素から、焼いて置いた絵文字は直に描いた画素と違う（99.9 までは 0）。96 を越える走りは使い回さない（`outlined`・`place_run` の始め）。4.5 の見本に大きい字が無かったので、ここで足した。
 - 6.3: `draw_layout_split_at` は、まだ絵の寸を使う。6.4 で区切りの寸を渡す。`viewbox_draw_glyphs.rs` は 981 行。
 - 6.3: 壊し方と赤（`viewbox_draw_picture_life_tests.rs`）: 消さない・元の矩形を付けない・画像の印を外す → `a_row_in_a_borrowed_picture_keeps_its_pixels`、大きい字を外す → `a_row_of_large_glyphs_borrows_only_pictures_of_its_own_size`、96 の境を外す → `large_color_glyphs_are_drawn_directly_and_smaller_ones_still_reuse`、続きの絵を借りた絵の寸で作る → `pictures_made_while_drawing_do_not_grow_with_the_borrowed_one`、札を早く落とす → `the_picture_of_a_row_on_display_is_not_lent`。`SVG` などの字形を持つ書体はこの機械に無く、行での確かめは無い（形式の判定だけを固定した）。
-- 6.3: 寸ちょうどで借りる行が 1 字ずつ 33 種類以上の寸へ伸びる台詞は、控えの 32 枚を越えるので、2 回目も作り直す（48 字の下線の行で 48 枚・48 枚。前の手順と同じ枚数）。要件 5.4 の「前より少なく」を、こういう行だけの台詞では満たさない。6.7 で実際の数を出し、開発者に諮る。
+- 6.3: 寸ちょうどで借りる行が 1 字ずつ 33 種類以上の寸へ伸びる台詞は、控えの上限が 32 枚だと越えるので（上限は 6.7 で 256 枚）、2 回目も作り直す（48 字の下線の行で 48 枚・48 枚。前の手順と同じ枚数）。要件 5.4 の「前より少なく」を、こういう行だけの台詞では満たさない。6.7 で実際の数を出し、開発者に諮る。
 - 6.4: 寸ちょうどで借りるかは `LineDraw::needs_exact` の 1 か所で決め、落ち着いた行と途中の行で同じ物を使う。動いている字の絵は、いつも寸ちょうど。
 - 6.4: 17 字を 1 字ずつ動かして現す行は、動いている字の絵を毎回 33 枚作る（1 字ごとに寸が変わり、50 枚ほどを順に使うので、32 枚の控えが次に使う前に手放す）。薄れだけなら 2 回目から 0、8 字なら動きも 0。6.7 で数を出し、控えの枚数の上限を直す（見立て: 16 MiB はそのままで 128 枚。48 字の動く行は約 95 枚）。
 - 6.4: 壊し方と赤（`viewbox_draw_picture_life_tests.rs`）: 節か行の覚えが札を持たない → `pictures_of_a_row_in_progress_are_freed_when_the_row_and_its_node_let_go`、動いている字を寸ちょうどにしない → `a_glyph_that_tilts_later_has_borrowed_a_picture_of_its_own_size`、消さない・元の矩形なし・`needs_exact` のどれかを外す → `a_row_in_a_borrowed_picture_keeps_its_pixels`、片付けで描き手を落とす前に収める → `a_painter_discarded_in_mid_fade_leaves_no_pictures_over_the_pool_limit`（`actor_picture_count_tests.rs`）。
@@ -399,7 +399,7 @@
 - 6.7: 壊し方と赤（`actor_repeat_talk_tests.rs` ほか）: 上限 32 → `a_repeated_talk_makes_no_pictures_after_the_first_time`、上限 128 → `a_long_row_of_exact_pictures_fits_in_the_pool`、矢印か字の絵を覚えない → `a_repeated_talk_*` と `a_talk_in_a_shell_box_reuses_the_pictures_of_the_discarded_painter`、門を閉じない → `an_unchanged_frame_with_pictures_in_store_leaves_by_the_gate`、描き手の無い場所を片付けない → `a_box_without_a_painter_is_cleared_with_its_device_and_its_actor`、同じ名前の箱を分けない → `boxes_of_the_same_name_of_two_actors_have_their_own_pictures`。1 枚だけ余計に作る壊し方は、主なテストの中で毎回確かめる。
 - 6.7: 8.2 では、控えの枚数が落ち着くまで温めてから記録を取る（控えが満ちる途中の絵が、台詞ごとに残る確保に見える）。
 - 7: 数え直しは、本番の読み手 0、emo-text の外の呼び手 0。`ScaleContract::new` の呼び出しは 34 ファイル・95 か所（消したテストの 2 か所を含む）で、`None` でない値を渡すのは消したテストだけだった。emo-text に残る `author_dpi` の語は、emo-present の作者の DPI を指す。
-- 8.1: 数は `research.md` §19。覚えにある行で字形を描く呼び出しは、横書きの 4 組が約 0.95 ms → 約 0.05 ms、フェード中は 8 組とも軽い。**縦書き・フェードなしの 4 組は要件 8.5 を満たさない**（中央値の差 +35〜109 µs、対の差の中央値 +26〜31 µs。1 フレーム全体では軽い）。普通の字のすぐ後ろの絵文字が前の字のインクの矩形にかかり、毎回じかに描くため。
+- 8.1: 数は `research.md` §19。覚えにある行で字形を描く呼び出しは、横書きの 4 組が約 0.95 ms → 約 0.05 ms、フェード中は 8 組とも軽い。**縦書き・フェードなしの 4 組は、8.4 の例外が無いと要件 8.5 を満たさない**（中央値の差 +35〜109 µs、対の差の中央値 +26〜31 µs。1 フレーム全体では軽い）。普通の字のすぐ後ろの絵文字が前の字のインクの矩形にかかり、毎回じかに描くため。
 - 8.1: 開発者の決め: 縦書き・フェードなしは、塗りの木の絵文字 1 字の絵を単色の字だけのインクの上に置くことを許して速くする（8.4）。先に較正つきで画素を確かめ、53,576 通りで違いは 0 だった。COLR の層の 1 字は 2,500 通りのうち 506 通り、中で重なる走りは単色の字の上でも 1,457 通りのうち 205 通りで違ったので、許さない（§17.3 の「塗りの木で違うのは帯の上だけ」は、字間を詰めた見本では成り立たない）。
 - 8.1: 書字方向の値は `vertical_rl`。`vertical-rl` は知らない値で、`warn!` を出して横書きになる。縦書きのテストは、`WritingMode::resolve` の答えを確かめてから使う。
 - 8.2: 判定は「減った」（`research.md` §20）。87 B は 12 回のトークで 0 個、224 B は 5 個で 0.42（線は 0.46。あと 1 個で越えていた）。224 B のうち 4 個は、絵を作らなくても D2D の中の同じ経路から残り続ける（1 トークあたり約 0.33 個）。この spec では消えないので、続きを調べるなら別に起票する。
@@ -413,3 +413,8 @@
 - 8.3: 使い捨ての仕掛けと、果たされない `expect(dead_code)` は無い。`LinePictures` の `expect(dead_code)` は、札を持つだけで読まないので要る。既存のテストは、期待する画素の値・許容の幅・除く画素を変えていない。消した検査は `author_dpi` の既定値の 1 つだけ。
 - 8.3: `clippy`（`--all-targets`）・`fmt --check`・`git diff --check`・`tool-bindings` のテストと `--check`・依存する 4 クレートの `cargo check` は通る。
 - 8.3: full suite: left to /kiro-complete（全体テストは走らせていない）。
+- 完了のときの申し送り（`text-combine-upright`）: `design.md` の `draws_bitmap_glyphs` は `row_faces`（答えは `RowFaces`）である。重ねて描く小さな字も、`LineDraw::needs_exact`・`LineKey`・先に在るインクの列に入れる。`viewbox_draw_underline.rs` は 966 行。
+- 完了のときの申し送り（`balloon-font-file`）: 書体の読み込み器の登録を外した後も `IDWriteFontFace` を持つ所に、字の絵の覚えのほか、字形の種類の表（場所ごとに 4,096 件まで）と、前の同期の装飾の表 `DrawnStyles` が在る。測り M8 に入れる。
+- 完了のときの申し送り（`balloon-image-layer`）: `actor_present.rs` は 976 行。増やす行数の見込みを見直す。
+- 完了のときの申し送り（`choice-marker-styling`・`balloon-markers`・`text-reveal-keyframe`）: 行の見た目を変える入力を足したら `LineKey` に入れる（入れないと、台詞の切れ目で残した行が古いまま出る）。縁の画素が描き先の寸で変わる描きを足したら `needs_exact` に入れる。
+- 完了の前に開発者へ聞く: ⑴ 絵を作らなくても D2D の中に残り続ける 224 B（1 トークあたり約 0.33 個・`research.md` §20）を起票するか ⑵ ヒープの記録の仲介役（タスク `areka-heap-trace`）を外すか。
