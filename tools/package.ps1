@@ -22,8 +22,9 @@
     → git status 不変の確認 → 完成
   どれかの段が失敗したらその段の名前と外部コマンドの出力の末尾を印字し、即終了する
   （tools/test-all.ps1 の「最後まで回す」とは逆）。後始末は段の並びを包む finally の 1 か所で（Ctrl+C でも）
-  回り、仮の名前の物を必ず消し、終了コードが 0 でないときは今回改名した完成品も消し、自分が起こした子だけを止め、
-  差し替えた環境変数と PATH を戻す。
+  回り、終了コードが 0 でないときは今回改名した完成品を消し、仮の名前の物は必ず消し、自分が起こした子だけを止め、
+  差し替えた環境変数と PATH を戻す。ほかのプロセスが掴んでいて消せないファイルが在っても最後まで進み、
+  残った物の絶対パスを印字する（終了コードは変えない）。
   -Check の展開した木は失敗の経路では消さない（調べる手がかりとして残す）。
   段「git status 不変の確認」で、始めと終わりの git status --porcelain が同じことを確かめる
   （追跡しているファイルを 1 つも書き換えない。zip と途中物は追跡外の target/package/ に置く）。
@@ -38,7 +39,8 @@
 
   終了コード:
     0 … 全段が緑（CPU 種別ごとに zip と .sha256 の絶対パスと版を印字する）
-    1 … 段の失敗（段の名前を印字する。展開した木を消せなかった「後片付け」と、git status が変わったときもここ）
+    1 … 段の失敗（段の名前を印字する。展開した木を消せなかった「後片付け」と、git status が変わったときと、
+        前の実行の同じ名前の物を消せなかったとき（残り全部を試してから、残った物の絶対パスを印字する）もここ）
     2 … 起動確認（-Check）の記録の判定の否（展開した木と記録を残し、置き場を印字する）
     3 … 引数・前提の不正（版を読めない・道具が無いときも。何を入れるか／どう直すかを 1 行で印字する）
         （-KeepExpanded・-SmokeExitMs・-CheckDir を -Check なしで付けたときも、組み立ての前にここで止まる）
@@ -48,7 +50,7 @@
     OUT_DIR              = target/package  cargo の --target-dir・stage・zip・.sha256・-Check の既定の展開先（check-*）の置き場
     ARCHS                           CPU 種別ごとのビルドのターゲットと機械種別（x64・arm64）
     HELPERS                         補助 exe の arch ごとのターゲットと機械種別と zip の中の名前（x86・x64・arm64。pasta.dll は x86 の機械種別）
-    REMOVE_RETRY = 5／REMOVE_RETRY_WAIT_SEC = 1  後片付けで展開した木を消す再試行の回数と間隔（秒）
+    REMOVE_RETRY = 5／REMOVE_RETRY_WAIT_SEC = 1  物を消す再試行の回数と間隔（秒。前の物・後始末・展開した木で共通）
     SMOKE_EXIT_MS        = 10000    -Check の有界の自動終了（ミリ秒・-SmokeExitMs で上書き）
     WATCHDOG_MARGIN_SEC  = 60       自動終了の予定から番犬が子を止めるまでの猶予（秒）
     EXPAND_DIR_MAX_CHARS = 160      -Check の展開先のフルパスの長さの上限（文字）
@@ -203,20 +205,40 @@ function Restore-Env {
 
 $script:Finalized = [Collections.Generic.List[string]]::new()  # 段「完成」が改名の済んだ zip・.sha256 から順に入れる
 
-# 仮の名前の物は常に、今回の完成品は終了コードが 0 でないときだけ消す（完成品が在る ⇔ 終了コード 0）。
-# 2 度呼んでも害が無い（消した物は並びから外し、子は握りから外す）
-function Invoke-Cleanup([int]$Code) {
-    $remove = @($script:TmpFiles) + ($Code ? @($script:Finalized) : @())
-    foreach ($p in $remove) {
-        if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
+# 1 つずつやり直しながら全部を試す（消せなくても投げない）。残った物は印字し、そのパスを返す
+function Remove-WithRetry([string[]]$Paths, [switch]$Recurse) {
+    foreach ($p in $Paths) {
+        for ($i = 1; $i -le $REMOVE_RETRY; $i++) {
+            try {
+                if (Test-Path -LiteralPath $p) {
+                    Remove-Item -LiteralPath $p -Recurse:$Recurse -Force
+                    Write-Host "removed: $(Show-Ascii $p 0)"
+                }
+                break
+            } catch {
+                if ($i -lt $REMOVE_RETRY) { Start-Sleep -Seconds $REMOVE_RETRY_WAIT_SEC; continue }
+                Write-Host (Show-Ascii "could not remove (tried $REMOVE_RETRY times): $p - $($_.Exception.Message)" 0) -ForegroundColor Red
+                $p
+            }
+        }
     }
-    $script:TmpFiles.Clear()
-    if ($Code) { $script:Finalized.Clear() }
-    # 起動から番犬までの段で落ちたときに、自分が起こした子だけを止める（名前では探さない）
-    if ($script:Child -and -not $script:Child.HasExited) { $script:Child.Kill() }
-    $script:Child = $null
-    Restore-Env
-    $env:PATH = $script:OrigPath
+}
+
+# 今回の完成品は終了コードが 0 でないときだけ、仮の名前の物は常に消す（完成品が在る ⇔ 終了コード 0）。
+# 2 度呼んでも害が無い（試した物は並びから外し、子は握りから外す）
+function Invoke-Cleanup([int]$Code) {
+    try {
+        $null = Remove-WithRetry (($Code ? @($script:Finalized) : @()) + @($script:TmpFiles))
+        $script:TmpFiles.Clear()
+        if ($Code) { $script:Finalized.Clear() }
+    } finally {
+        # 起動から番犬までの段で落ちたときに、自分が起こした子だけを止める（名前では探さない）
+        try { if ($script:Child -and -not $script:Child.HasExited) { $script:Child.Kill() } }
+        catch { Write-Host (Show-Ascii "could not stop the child: $($_.Exception.Message)" 0) -ForegroundColor Red }
+        $script:Child = $null
+        Restore-Env
+        $env:PATH = $script:OrigPath
+    }
 }
 
 # 終了コードを控え、理由を ASCII にして出して終わるだけ（後始末は段の並びを包む finally が回す）
@@ -557,12 +579,8 @@ Step 'preflight' {
     catch { Exit-Script $EXIT_BAD_ARGS "cannot read the version ($($_.Exception.Message))" }
 
     # 前回の同名の組をビルドの前に消す（今回が失敗しても前回の物が完成品に見えて残らない）
-    foreach ($a in $script:BuildArchs) {
-        $n = Get-ArtifactNames $a
-        foreach ($p in @($n.Zip, $n.Sha, $n.ZipTmp, $n.ShaTmp)) {
-            if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force; Write-Host "removed previous artifact: $p" }
-        }
-    }
+    $left = @(Remove-WithRetry @(foreach ($a in $script:BuildArchs) { $n = Get-ArtifactNames $a; $n.Zip; $n.Sha; $n.ZipTmp; $n.ShaTmp }))
+    if ($left) { throw "could not remove $($left.Count) previous artifact(s), see above" }
 
     Write-Host "commit $script:Commit, uncommitted changes $script:Dirty, version $script:Version, arch $($script:BuildArchs -join ', ')"
 }
@@ -754,13 +772,7 @@ if ($Check) {
         if ($KeepExpanded) {
             Write-Host "kept the expanded tree (-KeepExpanded): $script:ExpandDir"
         } else {
-            $last = $null
-            for ($i = 1; $i -le $REMOVE_RETRY; $i++) {
-                try { Remove-Item -LiteralPath $script:ExpandDir -Recurse -Force; $last = $null; break }
-                catch { $last = $_; if ($i -lt $REMOVE_RETRY) { Start-Sleep -Seconds $REMOVE_RETRY_WAIT_SEC } }
-            }
-            if ($last) { throw "could not remove the expanded tree (stage 'cleanup', tried $REMOVE_RETRY times): $script:ExpandDir - $($last.Exception.Message)" }
-            Write-Host "removed the expanded tree: $script:ExpandDir"
+            if (Remove-WithRetry $script:ExpandDir -Recurse) { throw 'could not remove the expanded tree, see above' }
         }
         Write-Host "log (kept): $script:LogDir"
     }

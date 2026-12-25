@@ -196,6 +196,55 @@ $checks = [ordered]@{
         Assert ($env:PATH -ceq $path) 'PATH not restored'
         Assert (-not (Test-Path -LiteralPath $f)) 'tmp file left'
     }
+    'cleanup with a held file' = {
+        # no real wait between the retries (the called functions see this Start-Sleep)
+        function Start-Sleep { }
+        $v = 'AREKA_PACKAGE_SELFTEST_VAR'
+        $path = $env:PATH
+        $zip = Join-Path $base 'held.zip'; $sha = "$zip.sha256"; $tmp = Join-Path $base 'y.zip.tmp'
+        foreach ($f in $zip, $sha, $tmp) { [IO.File]::WriteAllText($f, 'x') }
+        $script:TmpFiles.Add($tmp)
+        $script:Finalized.Add($zip); $script:Finalized.Add($sha)
+        Set-EnvTemp $v 'changed'
+        $env:PATH = "$path;C:\package-selftest"
+        $child = [pscustomobject]@{ HasExited = $false; Kills = 0 }
+        $child | Add-Member ScriptMethod Kill { $this.Kills++; throw 'kill refused' }
+        $script:Child = $child
+        $held = [IO.File]::Open($zip, 'Open', 'Read', 'None')
+        try { $out = @(Invoke-Cleanup 1 6>&1) } finally { $held.Dispose() }
+        Assert (-not (Test-Path -LiteralPath $sha)) 'finished file after the held one left'
+        Assert (-not (Test-Path -LiteralPath $tmp)) 'tmp file left'
+        Assert (Test-Path -LiteralPath $zip) 'the held file was not held'
+        Assert ($child.Kills -eq 1 -and $null -eq $script:Child) "child: kills $($child.Kills)"
+        Assert ($null -eq [Environment]::GetEnvironmentVariable($v)) "$v left"
+        Assert ($env:PATH -ceq $path) 'PATH not restored'
+        Assert (@($out | Where-Object { $_ -isnot [Management.Automation.InformationRecord] }).Count -eq 0) 'cleanup wrote to the output stream'
+        $lines = @($out | ForEach-Object { "$_" })
+        Assert (@($lines | Where-Object { $_.StartsWith('could not remove ') -and $_.Contains((Show-Ascii $zip 0)) }).Count -eq 1) "held path not printed: $($lines -join ' | ')"
+        $order = @($lines | Where-Object { $_.StartsWith('removed: ') })
+        Assert ($order.Count -eq 2 -and $order[0].EndsWith('.sha256') -and $order[1].EndsWith('.tmp')) "order: $($order -join ' | ')"
+    }
+    'removal tries every file' = {
+        $gone = Join-Path $base 'gone.zip'
+        $paths = 'a.zip', 'b.zip', 'c.zip' | ForEach-Object { Join-Path $base $_ }
+        foreach ($f in $paths) { [IO.File]::WriteAllText($f, 'x') }
+        $held = [IO.File]::Open($paths[0], 'Open', 'Read', 'None')
+        try {
+            function Start-Sleep { }
+            $left = @(Remove-WithRetry (@($gone) + $paths) 6>$null)
+            Assert (($left -join '|') -ceq $paths[0]) "left: $($left -join '|')"
+            Assert (-not (Test-Path -LiteralPath $paths[1]) -and -not (Test-Path -LiteralPath $paths[2])) 'stopped at the held file'
+            # released during the first wait: the retry removes it
+            function Start-Sleep { $held.Dispose() }
+            $left = @(Remove-WithRetry $paths 6>$null)
+            Assert ($left.Count -eq 0 -and -not (Test-Path -LiteralPath $paths[0])) "not retried: $($left -join '|')"
+            $dir = Join-Path $base 'tree'
+            [void][IO.Directory]::CreateDirectory("$dir\sub"); [IO.File]::WriteAllText("$dir\sub\f", 'x')
+            $left = @(Remove-WithRetry $dir -Recurse 6>$null)
+            Assert ($left.Count -eq 0 -and -not (Test-Path -LiteralPath $dir)) 'tree left'
+        }
+        finally { $held.Dispose() }
+    }
     'msvc link path'           = {
         # a folder with link.exe but no cl.exe goes; the rest stay, also a folder on a drive that does not exist
         $gnu = Join-Path $base 'gnu'; $msvc = Join-Path $base 'msvc'; $plain = Join-Path $base 'plain'
@@ -242,7 +291,7 @@ $failed = 0
 try {
     [void][IO.Directory]::CreateDirectory($base)
     foreach ($name in $checks.Keys) {
-        try { $null = & $checks[$name]; "ok selftest $name" }
+        try { $null = & $checks[$name] 6>$null; "ok selftest $name" }
         catch { $failed++; "FAIL selftest ${name}: $(Show-Ascii $_.Exception.Message 0)" }
     }
 }
