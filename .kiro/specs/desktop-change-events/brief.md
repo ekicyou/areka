@@ -83,3 +83,9 @@
 3. 壁紙の画像のパスは利用者のフォルダ名を含む。正典どおりに渡すか。推奨は渡す（SHIORI の DLL は同じ値をすでに読める）。
 4. モニタの拡大率だけが変わったときに、`OnDisplayChangeEx` を送るか。
 5. `OnDisplayChange` と `OnDisplayChangeEx` を送る順と、両方が台本を返したときの扱い。
+
+## 申し送り（`raise-on-talk` より）
+
+- **変わった事実**: `App` の `mark_display_change` の印は、`WM_DISPLAYCHANGE` のほかに、タスクバーの変化で届く `WM_SETTINGCHANGE`（`wParam` が `SPI_SETWORKAREA`）でも立つ。記録の `[App] Display configuration changed` も、その両方で出る。World の借用中に届いた分は控えて、次の刻みで立てる。
+- **見直しが要る論点**: この印を `OnDisplayChange` のきっかけに使うと、タスクバーを自動で隠しただけでも送ることになる。モニタの構成の変化と作業領域の変化を、何で見分けるか。
+- **参照先**: `.kiro/specs/completed/raise-on-talk/design.md` の「覆っている」の説明、`crates/wintf/src/ecs/window_proc/lifecycle.rs` の `WM_SETTINGCHANGE`。

@@ -12,7 +12,7 @@
 | 安全なマウス操作（押す前に自分の窓かを確かめる・画面の無い所を通らずに引く・ファイルを落とす・受け手の窓を置く） | surface-overflow-draw・reactor-compact-text・ぱすた開発 | `tools/mouse-input.ps1` に無く、2 つのセッションが別々に書いた。通り道の誤りとカーソルの動かし損ねで、走りが 2 本止まった | `reactor-compact-text-lib.ps1`・`surface-overflow-draw-m7.ps1` |
 | 検体の立ち上げから片付けまで（使い捨ての置き場・記録の読み取り・行儀のよい終了） | reactor-compact-text | 測りのたびに書き直す | `reactor-compact-text-lib.ps1` |
 | 2 枚目の画面の拡大率を控え、変え、戻し、読み戻す | reactor-compact-text | 手で戻すと忘れうる | `reactor-compact-text-lib.ps1` |
-| 画面全体を覆い、時間が来たら閉じる窓（全画面のゲームの代わり） | raise-on-talk | まだ困っていない。その spec の中で作る予定 | なし |
+| 画面全体を覆い、時間が来たら閉じる窓（全画面のゲームの代わり） | raise-on-talk | その spec の実機の確かめで作って使った（枠の無い全画面・最大化・普通の 3 種。Esc か秒数で閉じる）。困った事実は、拡大率の割り忘れと窓の取り違えで 1 回走り直したこと | `raise-on-talk-window.py`（`w32.py` を読む。クリック・前面の切り替え・タスクバーの切り替え・子プロセスの後始末も `w32.py` に在る） |
 | 画面の更新を 1 コマずつ受け取り、印の位置と読み落としを記録する見張り | surface-overflow-draw | 画面の写しの形式が途中で変わって見張りが落ち、1 回走り直した | その spec の `crates/pilot/examples/pilot-window-overflow/frames.rs`（写していない） |
 | タスクバーか指定の矩形を DPI に合わせて撮る | msix-package-build | 使い捨てで 1 回書いた。失敗は無い | `msix-package-build-phase-c.ps1` |
 | 本物の `%LOCALAPPDATA%\areka` を走りの前後で比べる | msix-package-build | 使い捨てで書き、2 回使った。Claude の Bash からは見え方が違った | `msix-package-build-lib.ps1` |
