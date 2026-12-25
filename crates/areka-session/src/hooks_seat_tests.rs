@@ -41,3 +41,17 @@ fn hooks_read_the_given_seat_not_the_first_one() {
     assert_eq!((hooks.ghost_ref_name)(&world, seat_a), "Alpha");
     assert_eq!((hooks.ghost_ref_name)(&world, seat_b), "Beta");
 }
+
+#[test]
+fn menu_open_hook_is_true_only_while_the_menu_gate_is_closed() {
+    let mut world = World::new();
+    super::install(&mut world);
+    let hook = world.resource::<SessionHooks>().menu_open;
+
+    assert!(!hook());
+    let gate = areka_input::hold::engage();
+    assert!(hook());
+    assert!(!(areka_runtime::session_hooks::NO_BODY.menu_open)());
+    drop(gate);
+    assert!(!hook());
+}
