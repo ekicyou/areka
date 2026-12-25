@@ -69,7 +69,7 @@ MSIX 版のマニフェストは、アプリケーション（`<Application>`）
 - **Adjacent**: `double-boot-guard`（二重起動の番人が、中継として起きた `areka.exe` を起動中の areka と数えない）・`msix-notification-listener`（本体を触る）。
 
 ## Constraints
-- 別名から起こした窓の作りの exe が、標準入出力を受け継ぐことは、まだ実機で確かめていない。`msix-app-identity` のタスク 1.3 の測りと合わせて、最初に確かめる。受け継がなければ、この形は成り立たない。
+- 別名から起こした窓の作りの exe は、標準入出力を受け継ぐ。2026-12-25 に、別名の `areka-mcp-bridge.exe` へ `initialize` を 1 行渡して応答が返ることを実機で確かめた（`msix-package-build` の `research.md` 11.2 の W4）。`areka.exe` の別名でも同じになる見込みで、最初に確かめる。Claude Desktop から起こしたときの動きは、まだ確かめていない。
 - 中継は Claude Desktop が動いている間ずっと居る。`areka.exe` で起こすと、プロセスの一覧に `areka.exe` が 2 つ並ぶ。プロセスの名前で areka を探す所（配布と実機の道具・入れ直しの前の確かめ）が、中継を本体と取り違えないかを洗い出す。
 - `areka.exe` は約 21 MB、`areka-mcp-bridge.exe` は約 3.4 MB（x64・0.4.0）。中継として起きたときのメモリと起動の長さを、今の中継と比べて要件の段で示す。
 - zip 版を上げ直すとき、中継として動いている `areka.exe` がファイルを掴む。説明書は、Claude Desktop を終わらせてから上げ直すよう今も案内している（`book/src/install.md`）。

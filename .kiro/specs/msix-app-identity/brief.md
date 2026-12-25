@@ -80,4 +80,4 @@ identity の判定を `areka-user-data` か `areka-session` の低い層に 1 �
 ## 2026-12-25 `msix-package-build` からの申し送り
 
 - 後の spec `msix-single-application` が、中継の別名をやめ、`areka.exe` の別名と引数で中継を起こす形へ替える。この spec は今の要件のまま進めてよい。
-- 開発機の測り（タスク 1.3）で、別名から起こした窓の作りの exe が標準入出力を受け継ぐかも記録しておくと、`msix-single-application` がそのまま使える。
+- 別名から起こした中継が標準入出力で答えることは、`msix-package-build` が実機で確かめた（`research.md` 11.2 の W4）。開発機の測り（タスク 1.3）で、Claude Desktop から起こしたときの動きも記録しておくと、`msix-single-application` がそのまま使える。
