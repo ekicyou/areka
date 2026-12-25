@@ -7,9 +7,9 @@ use std::time::{Duration, Instant};
 
 use tracing::{debug, error, info, warn};
 use windows_reactor::{
-    Border, Button, ComboBox, Component, ComponentContext, ComponentTimer, ElementRef, Grid,
-    GridLength, KeyEventInfo, Orientation, RoutedCallback, ScrollViewer, StackPanel, TabView,
-    TabViewItem, TextBlock, TextWrapping, VerticalAlignment, View, ViewContext, VirtualKey, keyed,
+    Border, Button, Callback, ComboBox, Component, ComponentContext, ComponentTimer, ElementRef,
+    Grid, GridLength, KeyEventInfo, RoutedCallback, ScrollViewer, TabView, TabViewItem, TextBlock,
+    TextWrapping, ThemeBrush, Thickness, VerticalAlignment, View, ViewContext, VirtualKey, keyed,
 };
 
 use super::blocks::{self, Drawing, FailedImages};
@@ -19,7 +19,10 @@ use crate::api::{
     CellAlign, CopyButton, Notice, TabBody, TextTab, TextWindowDescription, TextWindowId,
 };
 use crate::bindings::{Clipboard, DataPackage, HWND};
-use crate::reactor_thread::metrics::{MIN_TEXT_CLIENT, TEXT_CLIENT};
+use crate::reactor_thread::metrics::{
+    BUTTON_PADDING, COMBO_MIN_WIDTH, FOOTER_LINE, MIN_TEXT_CLIENT, OUTER_SIDE, OUTER_TOP,
+    PART_AROUND, PART_GAP, PART_HEIGHT, PART_WIDTH, TEXT_CLIENT,
+};
 use crate::reactor_thread::send_notice;
 
 thread_local! {
@@ -98,8 +101,6 @@ fn body_bytes(body: &TabBody) -> usize {
     }
 }
 
-const PADDING: f64 = 12.0;
-
 /// 選べる拡大率（%）。
 const ZOOMS: [u32; 8] = [50, 75, 100, 125, 150, 200, 300, 400];
 /// 新しく開いた窓の拡大率（100%）の番号。
@@ -131,34 +132,69 @@ fn body_view(tab: &TextTab, drawing: Drawing<'_>) -> View {
     }
 }
 
-/// 窓の下の端の拡大率の選択と文。選ばれたタブに下の端の文が無ければ出さない。
+/// タブの本文と外側の余白。
+fn tab_content(tab: &TextTab, drawing: Drawing<'_>) -> Border {
+    Border::new()
+        .padding(Thickness::xy(OUTER_SIDE, OUTER_TOP))
+        .content(body_view(tab, drawing))
+}
+
+/// 窓の下の端の行。選ばれたタブに、写すボタンも下の端の文も無ければ出さない。
 fn footer(
     tabs: &[TextTab],
     selected: Option<usize>,
     zoom: usize,
+    copy: CopyState,
     on_zoom: impl Fn(usize) + 'static,
-) -> Option<View> {
-    let status = tabs.get(selected?)?.status.as_deref()?;
-    let zooms = ComboBox::new()
-        .automation_name("拡大率")
-        .items_source(ZOOMS.map(|percent| format!("{percent}%")))
-        .selected_index(zoom)
-        .on_selection_changed(move |index: Option<usize>| {
-            if let Some(index) = index {
-                on_zoom(index);
-            }
-        });
-    let status = TextBlock::new()
-        .text(status)
+    message: &dyn Fn(Message) -> Callback<()>,
+) -> Option<Border> {
+    let tab = tabs.get(selected?)?;
+    let (part, text): (View, &str) = if let Some(button) = &tab.copy {
+        let part = Button::new()
+            .content(button.label.as_str())
+            .padding(Thickness::new(
+                BUTTON_PADDING.left,
+                BUTTON_PADDING.top,
+                BUTTON_PADDING.right,
+                BUTTON_PADDING.bottom,
+            ))
+            .min_height(PART_HEIGHT)
+            .vertical_alignment(VerticalAlignment::Center)
+            .on_click(message(Message::Copy(button.text.clone())));
+        (part.into(), copy_status(copy, button))
+    } else {
+        let status = tab.status.as_deref()?;
+        let part = ComboBox::new()
+            .automation_name("拡大率")
+            .min_width(COMBO_MIN_WIDTH)
+            .max_width(PART_WIDTH)
+            .vertical_alignment(VerticalAlignment::Center)
+            .items_source(ZOOMS.map(|percent| format!("{percent}%")))
+            .selected_index(zoom)
+            .on_selection_changed(move |index: Option<usize>| {
+                if let Some(index) = index {
+                    on_zoom(index);
+                }
+            });
+        (part.into(), status)
+    };
+    let text = TextBlock::new()
+        .text(text)
         .text_wrapping(TextWrapping::Wrap)
         .vertical_alignment(VerticalAlignment::Center)
         .grid_column(1);
     Some(
-        Grid::new()
-            .columns([GridLength::Auto, GridLength::STAR])
-            .column_spacing(PADDING)
-            .children((zooms, status))
-            .into(),
+        Border::new()
+            .border_brush(ThemeBrush::CardStroke)
+            .border_thickness(Thickness::new(0.0, FOOTER_LINE, 0.0, 0.0))
+            .padding(Thickness::xy(OUTER_SIDE, PART_AROUND))
+            .content(
+                Grid::new()
+                    .columns([GridLength::Auto, GridLength::STAR])
+                    .column_spacing(PART_GAP)
+                    .min_height(PART_HEIGHT)
+                    .children((part, text)),
+            ),
     )
 }
 
@@ -430,39 +466,17 @@ impl Component for TextWindow {
             .iter()
             .enumerate()
             .map(|(index, tab)| {
-                let mut rows: Vec<View> = Vec::new();
-                if let Some(copy) = &tab.copy {
-                    rows.push(
-                        StackPanel::new()
-                            .orientation(Orientation::Horizontal)
-                            .spacing(PADDING)
-                            .children((
-                                Button::new()
-                                    .content(copy.label.as_str())
-                                    .on_click(context.message(Message::Copy(copy.text.clone()))),
-                                TextBlock::new()
-                                    .text(copy_status(self.copy, copy))
-                                    .vertical_alignment(VerticalAlignment::Center),
-                            ))
-                            .into(),
-                    );
-                }
-                rows.push(body_view(
-                    tab,
-                    Drawing {
-                        tab: index,
-                        zoom: self.zoom,
-                        bold: false,
-                        failed: &self.failed,
-                        message: &message,
-                    },
-                ));
-                let mut content = Border::new()
+                let drawing = Drawing {
+                    tab: index,
+                    zoom: self.zoom,
+                    bold: false,
+                    failed: &self.failed,
+                    message: &message,
+                };
+                let mut content = tab_content(tab, drawing)
                     .is_tab_stop(true)
                     .automation_name(&tab.heading)
-                    .on_preview_key_down(on_key.clone())
-                    .padding(PADDING)
-                    .content(StackPanel::new().spacing(PADDING).children(rows));
+                    .on_preview_key_down(on_key.clone());
                 if self.selected == Some(index) {
                     content = content.element_ref(&self.content);
                 }
@@ -492,7 +506,7 @@ impl Component for TextWindow {
                 }
             });
         let zoom_sender = context.sender();
-        let footer = footer(&input.text.tabs, self.selected, self.zoom, move |zoom| {
+        let on_zoom = move |zoom| {
             if !zoom_sender.send(Message::ZoomSelected(zoom)) {
                 warn!(
                     event = "reactor_text_window_failed",
@@ -502,17 +516,23 @@ impl Component for TextWindow {
                     "[window::text::TextWindow::view] a zoom change reached a closing window"
                 );
             }
-        });
+        };
+        let footer = footer(
+            &input.text.tabs,
+            self.selected,
+            self.zoom,
+            self.copy,
+            on_zoom,
+            &message,
+        );
         // Esc pressed inside a tab's content did not reach the outermost part on the real machine,
         // so each content root carries the same handler.
         let mut rows: Vec<View> = vec![tabs.into()];
         if let Some(footer) = footer {
             rows.push(
-                Border::new()
+                footer
                     .on_preview_key_down(on_key.clone())
-                    .padding(PADDING)
                     .grid_row(1)
-                    .content(footer)
                     .into(),
             );
         }

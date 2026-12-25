@@ -33,6 +33,23 @@ pub(super) const PART_WIDTH: f64 = 224.0;
 /// 部品どうしの間。
 pub(super) const PART_GAP: f64 = 8.0;
 
+/// 写すボタンの高さと、下の端の行の中身の高さの下限。
+pub(super) const PART_HEIGHT: f64 = 24.0;
+
+/// 下の端の行で、部品の上下に空く分。
+pub(super) const PART_AROUND: f64 = (ROW_HEIGHT - PART_HEIGHT) / 2.0;
+
+/// 下の端の行の上の線の太さ。
+pub(super) const FOOTER_LINE: f64 = 1.0;
+
+/// 写すボタンの中の余白。
+pub(super) const BUTTON_PADDING: Thickness = Thickness {
+    left: 11.0,
+    top: 1.0,
+    right: 11.0,
+    bottom: 3.0,
+};
+
 /// 数の欄の幅。
 pub(super) const NUMBER_WIDTH: f64 = 140.0;
 
