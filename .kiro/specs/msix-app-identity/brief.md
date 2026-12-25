@@ -76,3 +76,8 @@ identity の判定を `areka-user-data` か `areka-session` の低い層に 1 �
 - 並べられる相手: `msix-package-build`・`raise-on-talk` とはソースの重なり 0。`crate-tangle-survey` ともソースは重ならないが、2 本とも `Cargo.lock` を動かす＝「依存を足す spec は 1 ウェーブに 1 本」の席に当たるので、並べるかは棚卸で決める。`crate-tangle-owners`・`-interface`・`-tests-home`・`-src-folders` と `audit-app-leftovers`（`ghost_switch.rs`・`ghost_switch_boot.rs`）とは並べない。
 - 規模: 20 タスク（そのまま）。先に要るもの: なし。優先度の区分: A。
 - 止まる所: 1.3 は開発者の PC で測り、結果しだいで止まる。早めに回す。
+
+## 2026-12-25 `msix-package-build` からの申し送り
+
+- 後の spec `msix-single-application` が、中継の別名をやめ、`areka.exe` の別名と引数で中継を起こす形へ替える。この spec は今の要件のまま進めてよい。
+- 開発機の測り（タスク 1.3）で、別名から起こした窓の作りの exe が標準入出力を受け継ぐかも記録しておくと、`msix-single-application` がそのまま使える。
