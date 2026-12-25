@@ -50,6 +50,7 @@ use super::transition_diag::{
     self, EnqueueRecord, FlushRecord, FlushStage, WriteRecord, WriteStage, WriteTag,
 };
 use super::window_handle::WindowHandle;
+use super::window_insets;
 
 // ============================================================================
 // SELF_INITIATED_DEPTH - SetWindowPos ネストカウンタ (スレッド局所)
@@ -322,11 +323,12 @@ pub(crate) struct WindowPosArgs {
     pub flags: SetWindowPosFlags,
 }
 
-/// 指令 1 件を書込引数へ写す（純関数）。
+/// 指令 1 件を書込引数へ写す。
 ///
+/// 指令の矩形は立つ矩形なので、余白のある窓では OS の窓の矩形へ広げる。余白の無い窓では
 /// **7 項目をそのまま運ぶだけ**である。観測専用の `tag` は引数に影響しない。
 pub(crate) fn window_pos_args(cmd: &SetWindowPosCommand) -> WindowPosArgs {
-    WindowPosArgs {
+    window_insets::expand(WindowPosArgs {
         hwnd: cmd.hwnd.hwnd(),
         hwnd_insert_after: cmd.hwnd_insert_after.map(WindowHandle::hwnd),
         x: cmd.x,
@@ -334,7 +336,7 @@ pub(crate) fn window_pos_args(cmd: &SetWindowPosCommand) -> WindowPosArgs {
         cx: cmd.width,
         cy: cmd.height,
         flags: cmd.flags,
-    }
+    })
 }
 
 /// バッチ投入が使えなかった理由（縮退の記録に載せる語）。
@@ -518,6 +520,7 @@ unsafe fn apply_sequentially(
         if let Some(slot) = ok.get_mut(index) {
             *slot = result.is_ok();
         }
+        window_insets::note_write(cmd, result.is_ok());
         if let Err(e) = result {
             warn!(
                 hwnd = ?args.hwnd,
@@ -791,6 +794,8 @@ pub fn flush_window_pos_commands() {
         let mut call_us = vec![0u64; if observe { count } else { 0 }];
         let mut ok = vec![false; if observe { count } else { 0 }];
 
+        window_insets::settle(&commands);
+
         // SAFETY: Win32 境界。バッチ投入も縮退も、渡すのは呼び出し側が保持する
         // `HWND` と整数だけである。
         let batched = unsafe { apply_as_batch(&commands, observe, &mut call_us) };
@@ -824,13 +829,16 @@ pub fn flush_window_pos_commands() {
                     cx: cmd.width,
                     cy: cmd.height,
                     flags: cmd.flags.0,
-                    after: read_back_window_rect(cmd.hwnd.hwnd()),
+                    after: read_back_window_rect(cmd.hwnd.hwnd())
+                        .map(|os| window_insets::contract(cmd.hwnd.hwnd(), os)),
                     call_us: call_us.get(index).copied().unwrap_or(0),
                     ok: ok.get(index).copied().unwrap_or(false),
                     in_batch,
                 }));
             }
         }
+
+        window_insets::finish();
 
         if observe {
             transition_diag::emit_line(&transition_diag::flush_line(&FlushRecord {

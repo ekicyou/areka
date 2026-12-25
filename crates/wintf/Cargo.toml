@@ -13,7 +13,7 @@ categories = ["gui", "graphics", "rendering", "os::windows-apis"]
 
 [features]
 serde = ["dep:serde"]
-# アプリのテストが、公開の口で次の tick を起こしたかを確かめる口（`tick_waker::testing`）と、窓の重なりの偽の画面（`band_double`）。
+# アプリのテストが、公開の口で次の tick を起こしたかを確かめる口（`tick_waker::testing`）と、窓の重なりの偽の画面（`band_double`）、窓の指令を OS を呼ばずに流す口（`insets_double`）。
 test-support = []
 # bevy の debug が無いと部品の名前が伏せ字になり、`[mem]` 行が部品を名指せない。製品の版と常のメモリを変えないよう既定 OFF。
 mem-names = ["bevy_ecs/debug"]

@@ -6,14 +6,21 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{PoisonError, RwLock};
 
 use bevy_ecs::prelude::*;
+use tracing::{debug, trace};
 
-use crate::bindings::{HWND, SWP_NOMOVE, SWP_NOSIZE};
+use crate::bindings::{CW_USEDEFAULT, HWND, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER};
 use crate::ecs::types::{InsetsPx, Point, RectI};
+use crate::win_style::SetWindowPosFlags;
 
-use super::command::{SetWindowPosCommand, WindowPosArgs};
+use super::command::{SetWindowPosCommand, WindowPosArgs, read_back_window_rect, window_pos_args};
+use super::components::Window;
+use super::transition_diag::{ORIGIN_WINDOW_INSETS, WriteTag};
 use super::window_handle::WindowHandle;
+use super::window_pos::WindowPos;
 
 /// 窓を立つ矩形より広げる幅。付ける窓は枠が無く、`DpiSuggestedRectPolicy::ExternalAuthority` を持つこと。
+///
+/// 広げるのをやめるときは、外さずに 0 を書く（外した窓は最後の幅のまま残る）。
 #[derive(Component, Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct WindowInsets(pub InsetsPx);
 
@@ -24,7 +31,7 @@ struct Row {
     target: InsetsPx,
     /// OS へ書いた余白。
     applied: InsetsPx,
-    /// 今の流しで `applied` を替えた窓の、書く前の余白と立つ矩形。
+    /// 今の流しで `applied` を替えた窓の、次の指令が失敗したら戻す余白と立つ矩形。
     previous: Option<(InsetsPx, Option<RectI>)>,
     /// 書けていない余白の指令を積み直したか。
     retried: bool,
@@ -135,20 +142,79 @@ fn applied(hwnd: HWND) -> InsetsPx {
     })
 }
 
-/// 求める余白を替え、積み直しを 1 度だけ許す。余白を持ったことの無い窓の 0 では行を作らない。
-pub(crate) fn set_target(hwnd: HWND, target: InsetsPx) {
+/// 窓の余白を表の求める余白と比べ、書けていない窓に位置と大きさの指令を積む系。
+///
+/// 書き込みの失敗と取っ手の付け替えは [`WindowInsets`] の変化に現れないので、変化の印でなく表と比べる。
+/// 配置の指令と [`apply_window_pos_changes`](crate::ecs::graphics::apply_window_pos_changes) の後に、
+/// 今の [`WindowPos`] の値で積む。先に積まれた移動だけの指令とは 1 本に合流する。
+pub fn apply_window_insets(
+    windows: Query<(&WindowHandle, &WindowPos, &WindowInsets), With<Window>>,
+) {
+    for (&handle, pos, &WindowInsets(insets)) in &windows {
+        let (Some(position), Some(size)) = (pos.position, pos.size) else {
+            trace!(hwnd = ?handle.hwnd(), "[apply_window_insets] 位置か大きさが無いので積まない");
+            continue;
+        };
+        if position.x == CW_USEDEFAULT || size.width == CW_USEDEFAULT {
+            trace!(hwnd = ?handle.hwnd(), "[apply_window_insets] CW_USEDEFAULT なので積まない");
+            continue;
+        }
+        let pending = if target(handle.hwnd()) == insets {
+            take_retry(handle.hwnd())
+        } else {
+            set_target(handle.hwnd(), insets)
+        };
+        if !pending {
+            continue;
+        }
+        debug!(
+            hwnd = ?handle.hwnd(),
+            ?insets,
+            x = position.x,
+            y = position.y,
+            width = size.width,
+            height = size.height,
+            "[apply_window_insets] 余白の指令を積む"
+        );
+        SetWindowPosCommand::enqueue(
+            SetWindowPosCommand::new(
+                handle,
+                position.x,
+                position.y,
+                size.width,
+                size.height,
+                SetWindowPosFlags((SWP_NOZORDER | SWP_NOACTIVATE) as u32),
+                None,
+            )
+            .with_tag(WriteTag {
+                origin: ORIGIN_WINDOW_INSETS,
+                ..WriteTag::UNTAGGED
+            }),
+        );
+    }
+}
+
+/// 求める余白。表に無い窓は 0。
+fn target(hwnd: HWND) -> InsetsPx {
+    ROWS.with_borrow(|rows| rows.get(&hwnd).map_or_else(InsetsPx::default, |r| r.target))
+}
+
+/// 求める余白を替え、積み直しを 1 度だけ許す。書いた余白と違えば `true`。
+/// 余白を持ったことの無い窓の 0 では行を作らない。
+fn set_target(hwnd: HWND, target: InsetsPx) -> bool {
     ROWS.with_borrow_mut(|rows| {
         if target == InsetsPx::default() && !rows.contains_key(&hwnd) {
-            return;
+            return false;
         }
         let row = rows.entry(hwnd).or_default();
         row.target = target;
         row.retried = false;
-    });
+        row.target != row.applied
+    })
 }
 
 /// 求める余白がまだ書けていない窓に、1 度だけ `true` を返す。
-pub(crate) fn take_retry(hwnd: HWND) -> bool {
+fn take_retry(hwnd: HWND) -> bool {
     ROWS.with_borrow_mut(|rows| match rows.get_mut(&hwnd) {
         Some(row) if row.target != row.applied && !row.retried => {
             row.retried = true;
@@ -158,7 +224,22 @@ pub(crate) fn take_retry(hwnd: HWND) -> bool {
     })
 }
 
-/// 流す指令が位置と大きさの両方を書く窓の「書いた余白」を求める余白へ替える。
+/// 位置と大きさの両方を書く指令か。余白はこの指令でだけ替わる。
+fn writes_whole_rect(cmd: &SetWindowPosCommand) -> bool {
+    cmd.flags.0 & (SWP_NOMOVE | SWP_NOSIZE) as u32 == 0
+}
+
+fn rect_at(x: i32, y: i32, width: i32, height: i32) -> RectI {
+    RectI {
+        left: x,
+        top: y,
+        right: x + width,
+        bottom: y + height,
+    }
+}
+
+/// 流す指令が位置と大きさの両方を書く窓の「書いた余白」を求める余白へ替え、立つ矩形を
+/// そういう指令の最後の値にする。
 ///
 /// `WM_WINDOWPOSCHANGED` は書き込みの内側で届くので、OS へ書く前に呼ぶ。
 pub(crate) fn settle(commands: &[SetWindowPosCommand]) {
@@ -167,33 +248,57 @@ pub(crate) fn settle(commands: &[SetWindowPosCommand]) {
             return;
         }
         for cmd in commands {
-            if cmd.flags.0 & (SWP_NOMOVE | SWP_NOSIZE) as u32 != 0 {
+            if !writes_whole_rect(cmd) {
                 continue;
             }
             let hwnd = cmd.hwnd.hwnd();
             let Some(row) = rows.get_mut(&hwnd) else {
                 continue;
             };
-            if row.target == row.applied {
+            if row.target != row.applied {
+                row.previous = Some((row.applied, STANDING.get(hwnd)));
+                row.applied = row.target;
+            } else if row.previous.is_none() {
                 continue;
             }
-            row.previous = Some((row.applied, STANDING.get(hwnd)));
-            row.applied = row.target;
-            STANDING.set(
-                hwnd,
-                RectI {
-                    left: cmd.x,
-                    top: cmd.y,
-                    right: cmd.x + cmd.width,
-                    bottom: cmd.y + cmd.height,
-                },
-            );
+            STANDING.set(hwnd, rect_at(cmd.x, cmd.y, cmd.width, cmd.height));
+        }
+    });
+}
+
+/// 1 本ずつの道で書いた指令の成否を表へ写す。今の流しで余白を替えた窓の、位置と大きさの両方を
+/// 書く指令だけを見る。
+///
+/// まとめての書き込みは成れば全部の窓が新しい余白になるので、写す事が無い。`EndDeferWindowPos` の
+/// 失敗では一部の窓が動いた後かもしれず、続く 1 本ずつの書き直しも失敗したら、窓がもう書く値に
+/// 居るかを OS に尋ねて決める。
+pub(crate) fn note_write(cmd: &SetWindowPosCommand, ok: bool) {
+    let hwnd = cmd.hwnd.hwnd();
+    let changing =
+        ROWS.with_borrow(|rows| rows.get(&hwnd).is_some_and(|row| row.previous.is_some()));
+    if !changing || !writes_whole_rect(cmd) {
+        return;
+    }
+    let args = window_pos_args(cmd);
+    let written = rect_at(args.x, args.y, args.cx, args.cy);
+    if !ok && read_back_window_rect(hwnd) != Some(written) {
+        write_failed(hwnd);
+        return;
+    }
+    // 同じ窓の後の指令が失敗したら、ここで書けた余白と矩形へ戻す。
+    ROWS.with_borrow_mut(|rows| {
+        if let Some(row) = rows.get_mut(&hwnd) {
+            let standing = rect_at(cmd.x, cmd.y, cmd.width, cmd.height);
+            row.previous = Some((row.applied, Some(standing)));
         }
     });
 }
 
 /// 今の流しで替えた「書いた余白」と立つ矩形を、書く前の値へ戻す。替えていない窓では何もしない。
-pub(crate) fn write_failed(hwnd: HWND) {
+///
+/// 1 本ずつの道で、位置と大きさの両方を書く指令が失敗し、窓も動いていないときにだけ呼ぶ。
+/// 重なりだけ・位置だけの指令の失敗と、1 本ずつ書き直すまとめての書き込みの失敗では呼ばない。
+fn write_failed(hwnd: HWND) {
     ROWS.with_borrow_mut(|rows| {
         let Some(row) = rows.get_mut(&hwnd) else {
             return;
@@ -236,6 +341,15 @@ pub(crate) fn forget(hwnd: HWND) {
     STANDING.remove(hwnd);
 }
 
+/// 取り出した指令を OS を呼ばずに流す口（本番の経路では呼ばない）。
+#[cfg(any(test, feature = "test-support"))]
+#[path = "window_insets_test_support.rs"]
+pub mod insets_double;
+
 #[cfg(test)]
 #[path = "window_insets_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "window_insets_flush_tests.rs"]
+mod flush_tests;

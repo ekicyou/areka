@@ -3,7 +3,6 @@
 //! 立つ矩形の表はプロセスで 1 つなので、窓の取っ手はテストごとに別の値にする。
 
 use super::*;
-use crate::ecs::window::command::window_pos_args;
 use crate::win_style::SetWindowPosFlags;
 
 const INSETS: InsetsPx = InsetsPx {
@@ -43,6 +42,19 @@ fn command(window: WindowHandle, rect: RectI, flags: i32) -> SetWindowPosCommand
     )
 }
 
+/// 広げる前の引数。
+fn standing_args(window: WindowHandle, flags: i32) -> WindowPosArgs {
+    WindowPosArgs {
+        hwnd: window.hwnd(),
+        hwnd_insert_after: None,
+        x: STANDING.left,
+        y: STANDING.top,
+        cx: STANDING.right - STANDING.left,
+        cy: STANDING.bottom - STANDING.top,
+        flags: SetWindowPosFlags(flags as u32),
+    }
+}
+
 fn args_rect(args: WindowPosArgs) -> RectI {
     RectI {
         left: args.x,
@@ -68,7 +80,7 @@ fn row_of(window: WindowHandle) -> Option<Row> {
 #[test]
 fn four_different_insets_round_trip_between_standing_and_os_rects() {
     let window = applied_window(0x5a01);
-    let expanded = expand(window_pos_args(&command(window, STANDING, 0)));
+    let expanded = expand(standing_args(window, 0));
     assert_eq!(args_rect(expanded), EXPANDED);
     assert_eq!(contract(window.hwnd(), EXPANDED), STANDING);
     assert_eq!(standing_rect(window), Some(STANDING));
@@ -77,17 +89,17 @@ fn four_different_insets_round_trip_between_standing_and_os_rects() {
 #[test]
 fn expand_leaves_the_sides_the_command_does_not_write() {
     let window = applied_window(0x5a02);
-    let original = window_pos_args(&command(window, STANDING, SWP_NOMOVE));
+    let original = standing_args(window, SWP_NOMOVE);
     let expanded = expand(original);
     assert_eq!((expanded.x, expanded.y), (original.x, original.y));
     assert_eq!((expanded.cx, expanded.cy), (501, 4320));
 
-    let original = window_pos_args(&command(window, STANDING, SWP_NOSIZE));
+    let original = standing_args(window, SWP_NOSIZE);
     let expanded = expand(original);
     assert_eq!((expanded.x, expanded.y), (-51, 40));
     assert_eq!((expanded.cx, expanded.cy), (original.cx, original.cy));
 
-    let original = window_pos_args(&command(window, STANDING, SWP_NOMOVE | SWP_NOSIZE));
+    let original = standing_args(window, SWP_NOMOVE | SWP_NOSIZE);
     assert_eq!(expand(original), original);
 }
 
@@ -111,7 +123,7 @@ fn a_window_without_insets_is_untouched() {
     note_standing(window.hwnd(), STANDING);
     write_failed(window.hwnd());
 
-    let original = window_pos_args(&command(window, STANDING, 0));
+    let original = standing_args(window, 0);
     assert_eq!(expand(original), original);
     assert_eq!(contract(window.hwnd(), STANDING), STANDING);
     assert_eq!(to_standing_point(window.hwnd(), (3, 4)), (3, 4));
@@ -131,7 +143,7 @@ fn a_rect_arriving_before_the_flush_is_contracted_by_the_old_insets() {
     assert_eq!(contract(window.hwnd(), EXPANDED), STANDING);
 
     settle(&[command(window, STANDING, 0)]);
-    let expanded = args_rect(expand(window_pos_args(&command(window, STANDING, 0))));
+    let expanded = args_rect(expand(standing_args(window, 0)));
     assert_eq!(expanded.left, STANDING.left - 7);
     assert_eq!(contract(window.hwnd(), expanded), STANDING);
 }
@@ -151,6 +163,81 @@ fn settle_waits_for_a_command_that_writes_both_position_and_size() {
     ]);
     assert_eq!(contract(window.hwnd(), EXPANDED), STANDING);
     assert_eq!(standing_rect(window), Some(STANDING));
+}
+
+#[test]
+fn settle_passes_over_windows_without_pending_insets() {
+    let settled = applied_window(0x5a11);
+    let (row_less, pending) = (window(0x5a12), window(0x5a13));
+    set_target(pending.hwnd(), INSETS);
+    settle(&[
+        command(row_less, STANDING, 0),
+        command(settled, RectI::default(), 0),
+        command(pending, STANDING, 0),
+    ]);
+    assert_eq!(row_of(row_less), None);
+    assert_eq!(row_of(settled).unwrap().previous, None);
+    assert_eq!(standing_rect(settled), Some(STANDING));
+    assert_eq!(contract(pending.hwnd(), EXPANDED), STANDING);
+    assert_eq!(standing_rect(pending), Some(STANDING));
+}
+
+/// 重なりの指令を挟んで位置と大きさの指令が 2 本残った窓。
+fn two_whole_commands(window: WindowHandle) -> (SetWindowPosCommand, SetWindowPosCommand) {
+    set_target(window.hwnd(), INSETS);
+    let first = command(window, STANDING, 0);
+    let last = command(window, SECOND, 0);
+    settle(&[
+        first.clone(),
+        command(window, RectI::default(), SWP_NOMOVE | SWP_NOSIZE),
+        last.clone(),
+    ]);
+    (first, last)
+}
+
+const SECOND: RectI = RectI {
+    left: 5,
+    top: 6,
+    right: 105,
+    bottom: 206,
+};
+
+#[test]
+fn the_last_whole_command_decides_the_standing_rect() {
+    let window = window(0x5a14);
+    let (first, last) = two_whole_commands(window);
+    assert_eq!(standing_rect(window), Some(SECOND));
+    note_write(&first, true);
+    note_write(&last, true);
+    finish();
+    assert_eq!(contract(window.hwnd(), EXPANDED), STANDING);
+    assert_eq!(standing_rect(window), Some(SECOND));
+}
+
+#[test]
+fn a_failure_after_a_successful_whole_write_keeps_the_written_insets_and_rect() {
+    let window = window(0x5a15);
+    let (first, last) = two_whole_commands(window);
+    note_write(&first, true);
+    note_write(&last, false);
+    finish();
+    assert_eq!(contract(window.hwnd(), EXPANDED), STANDING);
+    assert_eq!(standing_rect(window), Some(STANDING));
+}
+
+#[test]
+fn only_a_failed_write_of_position_and_size_undoes_the_insets() {
+    let window = window(0x5a16);
+    set_target(window.hwnd(), INSETS);
+    let whole = command(window, STANDING, 0);
+    settle(std::slice::from_ref(&whole));
+    for flags in [SWP_NOMOVE, SWP_NOSIZE, SWP_NOMOVE | SWP_NOSIZE] {
+        note_write(&command(window, STANDING, flags), false);
+        assert_eq!(contract(window.hwnd(), EXPANDED), STANDING);
+    }
+    note_write(&whole, false);
+    assert_eq!(contract(window.hwnd(), EXPANDED), EXPANDED);
+    assert_eq!(standing_rect(window), None);
 }
 
 #[test]

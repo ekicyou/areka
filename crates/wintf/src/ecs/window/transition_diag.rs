@@ -149,6 +149,8 @@ pub const ORIGIN_ZORDER_PAIR: &str = "zorder-pair";
 pub const ORIGIN_WINDOW_POS: &str = "window-pos";
 /// 窓を隠す印の反映（`window_hidden::apply_window_hidden`）が積む表示の旗だけの書込。
 pub const ORIGIN_WINDOW_HIDDEN: &str = "window-hidden";
+/// 窓の余白の反映（`window_insets::apply_window_insets`）が積む位置と大きさの書込。
+pub const ORIGIN_WINDOW_INSETS: &str = "window-insets";
 /// OS 提案位置を採ったときの同期書込（`window_proc/window_pos.rs` の `WM_DPICHANGED`）。
 ///
 /// 上の語と違い、この経路は**キューへ積まない**——受理の内側で直に撃つ（経路 A）。

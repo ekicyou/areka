@@ -21,7 +21,7 @@ mod window_hidden;
 /// 窓を立つ矩形より広げる余白と、OS との境目の足し引きの表。
 #[cfg_attr(
     not(test),
-    expect(dead_code, reason = "窓の書き込みと知らせの道がまだ呼ばない")
+    expect(dead_code, reason = "知らせとマウスの道がまだ呼ばない")
 )]
 pub(crate) mod window_insets;
 mod window_pos;
@@ -50,7 +50,9 @@ pub use window_band::*;
 pub use window_beside::*;
 pub use window_handle::*;
 pub use window_hidden::*;
-pub use window_insets::{WindowInsets, standing_rect, standing_to_client};
+#[cfg(any(test, feature = "test-support"))]
+pub use window_insets::insets_double;
+pub use window_insets::{WindowInsets, apply_window_insets, standing_rect, standing_to_client};
 pub use window_pos::*;
 pub use zorder_chain::*;
 pub use zorder_chain_apply::*;

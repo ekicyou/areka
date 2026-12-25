@@ -118,7 +118,8 @@ impl Default for WindowPos {
 // 作る: UI スレッド（hook の `on_window_add` が既定値を入れ、areka-placement の `spawn_scope_windows` が World へ spawn する。
 // World は UI スレッドの `WinApp` が `Rc<RefCell<EcsWorld>>` で持ち、`single_threaded_schedules` が 13 本のスケジュールを
 // UI スレッドに固定する）。使う: 同じ UI スレッドだけ。wintf の Input の `dispatch_drag_events`、Update の
-// `detect_display_change_system`、UISetup の `create_windows`（`EcsWindowFactory::create_window`）・`apply_window_pos_changes`、
+// `detect_display_change_system`、UISetup の `create_windows`（`EcsWindowFactory::create_window`）・`apply_window_pos_changes`・
+// `apply_window_insets`、
 // PostLayout の `sync_window_arrangement_from_window_pos`・`window_pos_sync_system`、FrameFinalize の `tooltip_frame`・
 // `apply_zorder_chain`・`apply_zorder_pair_maintenance`、窓の手続き（`WM_WINDOWPOSCHANGED` が書き、クリックの `screen_point` と
 // 当たり判定の `hit_test_in_window_ex` が読む）、`spawn_local` で UI スレッドに回るクリック透過の判定 `evaluate_targets`。

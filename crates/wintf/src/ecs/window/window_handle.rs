@@ -38,7 +38,7 @@ pub struct WindowHandle {
 // 作る: UI スレッド（UISetup の `create_windows` が呼ぶ `EcsWindowFactory::create_window` が入れ、窓の手続きの
 // `WindowMessage::from_executor` が値を写すために一時に作る。World は UI スレッドの `WinApp` が `Rc<RefCell<EcsWorld>>` で持ち、
 // `single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定する）。
-// 使う: 同じ UI スレッドだけ。wintf の Input の `dispatch_drag_events`、UISetup の `apply_window_pos_changes`・`apply_window_hidden`、GraphicsSetup の
+// 使う: 同じ UI スレッドだけ。wintf の Input の `dispatch_drag_events`、UISetup の `apply_window_pos_changes`・`apply_window_insets`・`apply_window_hidden`、GraphicsSetup の
 // `init_window_graphics`、PreRenderSurface の `update_output_white`、FrameFinalize の `tooltip_frame`・`establish_owner_links`・
 // `apply_window_band`・`apply_window_beside`・`apply_zorder_pair_maintenance`・`apply_zorder_chain`・
 // `recheck_window_beside`、hook の `on_window_handle_add`・
@@ -350,6 +350,7 @@ fn on_window_handle_remove(
     if let Some(handle) = world.get::<WindowHandle>(entity) {
         let hwnd = handle.hwnd;
         crate::ecs::cursor::answer::forget_last_shown(*handle);
+        super::window_insets::forget(hwnd);
         debug!(
             entity = ?entity,
             hwnd = ?hwnd,
