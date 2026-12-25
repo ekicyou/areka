@@ -100,3 +100,5 @@
 - 3.2: 下の端の行の線（`ThemeBrush::CardStroke`）は、暗いテーマでは背景と同じ黒になって見えない。WinUI の標準の色なので、開発者が受け入れた。`windows-reactor` 0.101.0 に、線に使える標準の色はほかに無い。
 - 最終検証: `areka` の単体テストを 1 つのプロセスでまとめて回したとき、`one_allocation_carried_out_of_the_decorated_talk_turns_the_residue_cage_red`（`alloc_talk_ways_tests.rs`）が 1 回赤になった（残りが 40 のはずが 300 バイト）。組 `alloc_talk_ways` だけを別のプロセスで 5 回回すと、5 回とも 12 本すべて緑だった。まとめて回したときに赤になる原因は調べていない。全体テストはこの組を別のプロセスで回す。
 - 最終検証: `main` との合流で競合するのは `.kiro/steering/roadmap.md` だけの見込み。合流の後に、台帳の本数を数え直す。
+- 完了時にその場で解決（`crates/areka`、この spec の境界の外）: 赤だった `present_readme_close_request_closes_only_the_readme_window`。筋書きの 2 回目の頼みを、1 回目の 1 秒後から 10 秒後（`CYCLE_OPEN_LIMIT` と同じ）に延ばした。窓が開いたことは筋書きから見えないので、間の長さで待つ。同じ筋書きを使う `readme_markdown_real_run` の見張りの長さも 11.5 秒に合わせた。単体テスト 27 件と、実機の試験 7 本が緑。
+- 完了時の棚卸: その場で解決 1 件、申し送り 1 件（`reactor-window-reopen-growth`）、起票 4 件（`real-run-parts`・`impl-check-tools`・`roadmap-tools`・`reactor-list-wait-cursor`。4 件とも実装の間に起票済みで、完了時に足した起票は 0 件）。

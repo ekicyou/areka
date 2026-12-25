@@ -806,3 +806,10 @@ Esc の不具合を直したときに、題の帯の下の全体へ透明の塗�
 - 拡大率 125% と 175%、225% の字と 250% の画面の組み合わせ。
 - 第三者のライセンスのタブの、225% の字と、150% の画面での見え方。
 - 設定の窓の、225% の字で移すこと（要件 5.3）と、収まらない画面で開くこと。計算は部品の試験で固定している。`metrics_tests.rs` の `the_minimum_size_never_exceeds_the_opened_window`（小さく開いたときに限りも下げる）と `the_minimum_track_stops_at_the_work_area`（225% の字で広げた幅を、300% の画面の作業域で止める）、`bounds_tests.rs` の `each_window_keeps_its_own_minimum_until_it_is_destroyed`（窓ごとに限りを持つ）である。
+
+## 完了時の走り直し（2026-12-25 19:49）
+
+赤だった実機の試験の筋書きを直し（2 回目の頼みを 10 秒後にした）、同じ 6 本と `three_readmes_at_the_limits_open_while_the_character_keeps_drawing`（最適化つき）を走らせた。7 本とも緑である。
+
+- 6 本の走りで窓が開くまでの時間（`open_ms`）は 571〜706 で、遅い回は無かった。
+- 上限の大きさの説明書を開く走りでは、頼んでから開くまでに 1,061〜1,837 ミリ秒かかった。5 回とも、2 回目の頼みは開いた窓に届いた。
