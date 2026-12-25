@@ -16,9 +16,10 @@ use bevy_ecs::world::World;
 use tracing::{error, info, warn};
 
 use super::limits_memory::{self, KINDS, setting_id};
-use super::model::{BALLOON_SYNC, KEEP_DAYS, ZOOM};
+use super::model::{BALLOON_SYNC, KEEP_DAYS, RAISE_ON_TALK, ZOOM};
 use super::{
-    Answer, SettingsChangeSender, SettingsDesk, SettingsWritten, desk_mut, log_keep, refresh,
+    Answer, SettingsChangeSender, SettingsDesk, SettingsWritten, desk_mut, log_keep, raise_on_talk,
+    refresh,
 };
 use crate::write_queue::{self, Job};
 
@@ -38,6 +39,7 @@ enum Write {
     Scaling(ScalingChange),
     Limit(LimitKind, u64),
     KeepDays(u64),
+    RaiseOnTalk(bool),
 }
 
 /// 表示倍率の検査（MCP の `parse_zoom` と同じ `DisplayZoom::new` の範囲）。
@@ -79,6 +81,7 @@ fn plan(item: SettingId, value: &SettingValue, limits: &LimitsReport) -> Result<
         (BALLOON_SYNC, SettingValue::Toggle(on)) => {
             Ok(Write::Scaling(ScalingChange::BalloonSync(*on)))
         }
+        (RAISE_ON_TALK, SettingValue::Toggle(on)) => Ok(Write::RaiseOnTalk(*on)),
         (KEEP_DAYS, SettingValue::Integer(entry)) => check_limit(*entry).map(Write::KeepDays),
         _ => Err(Rejected::Unexpected),
     }
@@ -125,6 +128,7 @@ pub(crate) fn on_changed(
         Write::Scaling(change) => scaling_job(world, seat, item, value, serial, change, done),
         Write::Limit(kind, n) => limits_memory::write_job(world, seat, kind, n, Some(serial), done),
         Write::KeepDays(days) => log_keep::write_job(world, seat, days, Some(serial), done),
+        Write::RaiseOnTalk(on) => raise_on_talk::write_job(world, seat, on, serial, done),
     };
     // 積めないときの error! は書きの列が残す。
     if !job.is_some_and(|job| write_queue::push(world, job).is_ok()) {

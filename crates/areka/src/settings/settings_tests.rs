@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use areka_emo_present::DisplayZoom;
 use areka_placement::display_scaling::DisplayScaling;
+use areka_placement::raise_on_talk::RaiseOnTalkSetting;
 use areka_placement::seat::{GhostSeatNames, forget_seat};
 use areka_placement::seat_windows::put_seat_state;
 use areka_reactor::{FoundationState, StartFailure, UnavailableReason};
@@ -37,6 +38,7 @@ pub(super) fn seat(world: &mut World, name: &str, zoom: u16, balloon_sync: bool)
             sakura_name: String::new(),
         },
     );
+    put_seat_state(world, id, RaiseOnTalkSetting::new(true));
     put_seat_state(
         world,
         id,
@@ -221,6 +223,7 @@ fn the_description_comes_from_the_seat_without_asking_the_memory() {
     let (mut world, fake) = fake_world(FoundationState::Usable);
     let a = seat(&mut world, "a", 100, true);
     let b = seat(&mut world, "b", 200, false);
+    put_seat_state(&mut world, b, RaiseOnTalkSetting::new(false));
     world.insert_resource(areka_session::readonly::ReadOnlyRun);
 
     open_from_menu(&mut world, b);
@@ -230,6 +233,7 @@ fn the_description_comes_from_the_seat_without_asking_the_memory() {
         shown: b,
         zoom: DisplayZoom::new(200).expect("範囲の中"),
         balloon_sync: false,
+        raise_on_talk: false,
         character_dpis: Vec::new(),
         limits: AnimationLimits::report(),
         keep_days: log_keep::shown(),
@@ -259,6 +263,7 @@ fn a_subject_change_sends_that_seat_values_and_names() {
     let (mut world, fake) = fake_world(FoundationState::Usable);
     let a = seat(&mut world, "a", 100, true);
     let b = seat(&mut world, "b", 200, false);
+    put_seat_state(&mut world, b, RaiseOnTalkSetting::new(false));
     open_from_menu(&mut world, a);
     on_opened(&mut world);
     fake.borrow_mut().refreshed.clear();
@@ -270,6 +275,7 @@ fn a_subject_change_sends_that_seat_values_and_names() {
         shown: b,
         zoom: DisplayZoom::new(200).expect("範囲の中"),
         balloon_sync: false,
+        raise_on_talk: false,
         character_dpis: Vec::new(),
         limits: AnimationLimits::report(),
         keep_days: log_keep::shown(),
@@ -379,6 +385,7 @@ fn view(
         shown,
         zoom: DisplayZoom::new(zoom).expect("範囲の中"),
         balloon_sync,
+        raise_on_talk: true,
         character_dpis: Vec::new(),
         limits: AnimationLimits::report(),
         keep_days: log_keep::shown(),
@@ -448,6 +455,7 @@ fn an_added_seat_joins_the_list_once_its_scaling_is_in_place() {
     drain_written(&mut world);
     assert!(refreshed(&fake).is_empty(), "表示倍率が入る前は送らない");
 
+    put_seat_state(&mut world, c, RaiseOnTalkSetting::new(true));
     put_seat_state(
         &mut world,
         c,

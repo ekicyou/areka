@@ -4,6 +4,7 @@ mod apply;
 mod limits_memory;
 pub(crate) mod log_keep;
 mod model;
+mod raise_on_talk;
 
 pub(crate) use apply::{seat_kvs, written_outside};
 pub(crate) use limits_memory::load_at_boot;
@@ -15,6 +16,7 @@ use std::sync::mpsc::Receiver;
 
 use areka_emo_atlas::AnimationLimits;
 use areka_placement::display_scaling::{DisplayScaling, seat_display_scaling};
+use areka_placement::raise_on_talk::seat_raise_on_talk;
 use areka_placement::seat::{
     GhostSeat, GhostSeatId, GhostSeatIndex, GhostSeatNames, seat_ghost_name,
 };
@@ -242,6 +244,7 @@ fn describe(world: &World, awake: &[GhostSeatId], shown: GhostSeatId) -> Setting
         shown,
         zoom: scaling.shell,
         balloon_sync: scaling.balloon_sync,
+        raise_on_talk: seat_raise_on_talk(world, shown).is_on(),
         character_dpis,
         limits: AnimationLimits::report(),
         keep_days: log_keep::shown(),

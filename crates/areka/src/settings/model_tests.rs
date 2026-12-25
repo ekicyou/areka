@@ -42,6 +42,7 @@ fn view(n: usize) -> SettingsView {
         shown: ids[0],
         zoom: DisplayZoom::FULL,
         balloon_sync: true,
+        raise_on_talk: true,
         character_dpis: vec![96],
         limits: default_limits(),
         keep_days: 7,
@@ -83,7 +84,7 @@ fn pages_headings_items_follow_the_map() {
     assert_ne!(page_id(PageKind::ThisGhost), page_id(PageKind::Advanced));
 
     let this = &desc.pages[0];
-    assert_eq!(this.sections.len(), 1);
+    assert_eq!(this.sections.len(), 2);
     assert_eq!(this.sections[0].heading, "大きさ");
     let items: Vec<_> = this.sections[0]
         .items
@@ -116,6 +117,26 @@ fn pages_headings_items_follow_the_map() {
                 true,
             ),
         ]
+    );
+
+    let placing = &this.sections[1];
+    assert_eq!(placing.heading, "置き方");
+    assert!(placing.notes.is_empty());
+    assert_eq!(
+        placing.items,
+        [SettingsItem {
+            id: RAISE_ON_TALK,
+            label: "話すときに手前に出る".into(),
+            control: SettingControl::Toggle {
+                on: true,
+                on_label: "入".into(),
+                off_label: "切".into(),
+            },
+            enabled: true,
+            notes: Vec::new(),
+            hint: None,
+            acked: EditSerial(0),
+        }]
     );
 
     let adv = &desc.pages[1];
@@ -181,6 +202,8 @@ fn values_and_acked_come_from_the_view() {
     v.balloon_sync = false;
     v.acked.insert(ZOOM, EditSerial(7));
     v.acked.insert(MAX_PIXELS, EditSerial(3));
+    v.raise_on_talk = false;
+    v.acked.insert(RAISE_ON_TALK, EditSerial(9));
     v.keep_days = 30;
     v.acked.insert(KEEP_DAYS, EditSerial(5));
     let desc = build_description(&v);
@@ -194,6 +217,12 @@ fn values_and_acked_come_from_the_view() {
         find(&desc, BALLOON_SYNC).control,
         SettingControl::Toggle { on: false, .. }
     ));
+    let raise = find(&desc, RAISE_ON_TALK);
+    assert!(matches!(
+        raise.control,
+        SettingControl::Toggle { on: false, .. }
+    ));
+    assert_eq!(raise.acked, EditSerial(9));
     assert_eq!(find(&desc, MAX_PIXELS).acked, EditSerial(3));
     assert_eq!(find(&desc, MAX_FRAMES).acked, EditSerial(0));
     let days = find(&desc, KEEP_DAYS);
@@ -267,7 +296,7 @@ fn only_integer_items_carry_the_range_as_a_hint_not_a_note() {
         assert_eq!(item.hint.as_deref(), Some("1〜9999999999 の整数"), "{id:?}");
         assert!(item.notes.is_empty(), "{id:?}");
     }
-    for id in [ZOOM, BALLOON_SYNC] {
+    for id in [ZOOM, BALLOON_SYNC, RAISE_ON_TALK] {
         assert_eq!(find(&desc, id).hint, None, "{id:?}");
     }
 }
