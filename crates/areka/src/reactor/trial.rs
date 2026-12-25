@@ -24,7 +24,8 @@ const CYCLE_OPEN_LIMIT: Duration = Duration::from_secs(10);
 const CYCLE_CLOSE_AFTER: Duration = Duration::from_millis(200);
 const PICK_CLOSE_AFTER: Duration = Duration::from_secs(30);
 const BLOCK_FOR: Duration = Duration::from_millis(700);
-const INFO_SECOND_AFTER: Duration = Duration::from_secs(1);
+/// 1 回目の窓が開いた後に 2 回目の頼みを届かせる間（窓が開いたことは筋書きから見えない）。
+const INFO_SECOND_AFTER: Duration = CYCLE_OPEN_LIMIT;
 const README_TAG: &str = "trial:readme";
 
 /// 筋書きが系に頼む仕事。
