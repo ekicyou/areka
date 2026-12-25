@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  MSIX の包みの下回り（読み込み専用）: ConvertTo-MsixVersion（版の変換）・Get-RequiredRuntime（要る Windows App Runtime の名前と版）・Resolve-MsixIdentity（Identity の値を決めて検査する）。
+  MSIX の包みの下回り（読み込み専用）: ConvertTo-MsixVersion（版の変換）・Get-RequiredRuntime（要る Windows App Runtime の名前と版）・Resolve-MsixIdentity（Identity の値を決めて検査する）・New-MsixManifest（雛形からマニフェストを作る）。
 
 .DESCRIPTION
   読み込み用（. で読み込む）。単独で回しても何もしない。
@@ -100,4 +100,30 @@ function Resolve-MsixIdentity([hashtable]$Given, [hashtable]$EnvValues) {
     $result.Kind = $isDev ? 'localdev' : 'store'
     foreach ($k in $keys) { $result.$k = $values[$k] }
     $result
+}
+
+# 雛形の印 {{…}} を全部差し替えた XML の文字列を返す。知らない印や対にならない波括弧が在るか、XML として読めなければ throw。
+function New-MsixManifest([string]$Template, [pscustomobject]$Identity, [string]$Version, [string]$Arch, [pscustomobject]$Runtime) {
+    $values = @{
+        NAME                   = $Identity.Name
+        PUBLISHER              = $Identity.Publisher
+        PUBLISHER_DISPLAY_NAME = $Identity.PublisherDisplayName
+        VERSION                = $Version
+        ARCH                   = $Arch
+        RUNTIME_NAME           = $Runtime.Name
+        RUNTIME_VERSION        = $Runtime.Version
+    }
+    # 印の調べは差し替えの前に雛形だけを見る（差し替え中の throw は OS の言語の文に包まれる）
+    $mark = '\{\{([^{}]*)\}\}|\{\{|\}\}'
+    foreach ($m in [regex]::Matches($Template, $mark)) {
+        if ($m.Groups[1].Value -cnotin $values.Keys) { throw "manifest template: unknown or broken placeholder $(Show-Ascii $m.Value)" }
+    }
+    # 雛形を 1 回だけなめるので、値の中の {{…}} や $1 はそのまま入る
+    $text = [regex]::Replace($Template, $mark, [Text.RegularExpressions.MatchEvaluator] {
+            param($m)
+            [Security.SecurityElement]::Escape($values[$m.Groups[1].Value])
+        })
+    # XmlException の文は中身（Identity の値）を引くことがあるので、外へ出さない
+    try { [Xml.XmlDocument]::new().LoadXml($text) } catch { throw 'manifest: the result does not parse as XML' }
+    $text
 }

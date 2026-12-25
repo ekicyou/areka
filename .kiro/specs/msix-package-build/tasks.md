@@ -86,7 +86,7 @@
   - _Dispatch: mechanical — 順序と決まりの表を設計が与える_
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.6, 6.7_
 
-- [ ] 3.3 雛形からマニフェストを作る
+- [x] 3.3 雛形からマニフェストを作る
   - 1 つの雛形の印を全部差し替え、値を XML として逃がす。印が残るか XML として読めなければ止まる
   - x64 と arm64 の違いが CPU 種別だけであることなど、設計の「マニフェスト」の項目が全部通る
   - 作ったマニフェストの依存の名前と版が、本物の 2 つの Rust のファイルから読んだ値と一致する検査が通る
@@ -259,3 +259,6 @@
 - 引き継ぎ: ストアの下書きへ上げて W2・W8 を測れるのは、4.3 で `.msixupload` ができた後。上げる操作は `msix-store-release` の範囲で、開発者の了解が要る。
 - full suite: left to /kiro-complete
 - `msix-common.ps1` と `package.ps1` は PowerShell 7.3 以上を要る（`RegexOptions.NonBacktracking`）。`README.md` のビルドの前提は「PowerShell 7（`pwsh`）」のままなので、タスク 6 で「7.3 以上」に直す
+- 中継を隠す指定・別名・絵のパスの誤りは `New-MsixManifest` の検査では見つからない。マニフェストの判定（F1〜F7）のタスクで、本物の雛形から作ったマニフェストが合格する検査を必ず入れる
+- `New-MsixManifest` は空の Identity を断らない。4.1・4.2 は `Resolve-MsixIdentity` の `Error` を見て止まってから呼ぶ
+- PowerShell では `XmlAttribute` の `InnerText` が空で返ることがあった。XPath で読んだ属性は `.Value` で読む

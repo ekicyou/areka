@@ -28,6 +28,24 @@ function Assert-IdentityError($Result, [string[]]$Named, [string[]]$Unnamed, [st
     foreach ($v in $Values) { Assert (-not $e.Contains($v)) "'$e' contains a value" }
 }
 
+# 本物の雛形と、本物の Rust のソースから読んだ Runtime でマニフェストの文字列を作る。
+function New-TestManifest([hashtable]$Identity = $MSIX_DEV_IDENTITY, [string]$Arch = 'x64', [string]$Template) {
+    if (-not $PSBoundParameters.ContainsKey('Template')) {
+        $Template = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'dist/msix/AppxManifest.template.xml'))
+    }
+    New-MsixManifest $Template ([pscustomobject]$Identity) '1.2.3.0' $Arch (Get-RequiredRuntime)
+}
+
+function Read-TestManifest([string]$Text) {
+    $doc = [Xml.XmlDocument]::new()
+    $doc.LoadXml($Text)
+    $ns = [Xml.XmlNamespaceManager]::new($doc.NameTable)
+    $ns.AddNamespace('m', 'http://schemas.microsoft.com/appx/manifest/foundation/windows10')
+    $ns.AddNamespace('uap', 'http://schemas.microsoft.com/appx/manifest/uap/windows10')
+    # 当たった節の値（属性か要素の中身）を順に返す
+    { param($XPath) $doc.SelectNodes($XPath, $ns) | ForEach-Object { $_ -is [Xml.XmlAttribute] ? $_.Value : $_.InnerText } }.GetNewClosure()
+}
+
 $msixChecks = [ordered]@{
     'msix version'               = {
         foreach ($c in @(@('0.4.1', '0.4.1.0'), @('0.0.0', '0.0.0.0'), @('65535.65535.65535', '65535.65535.65535.0'))) {
@@ -178,5 +196,64 @@ $msixChecks = [ordered]@{
         $watch = [Diagnostics.Stopwatch]::StartNew()
         Assert-IdentityError (Resolve-MsixIdentity $slow @{}) 'Publisher' 'Name', 'PublisherDisplayName' @()
         Assert ($watch.Elapsed.TotalSeconds -lt 10) "took $($watch.Elapsed)"
+    }
+    'manifest values'            = {
+        $at = Read-TestManifest (New-TestManifest)
+        $runtime = Get-RequiredRuntime
+        $identity = '/m:Package/m:Identity'
+        $deps = '/m:Package/m:Dependencies'
+        $expected = [ordered]@{
+            "$identity/@Name"                                = 'areka.LocalDev'
+            "$identity/@Publisher"                           = 'CN=areka-localdev'
+            "$identity/@Version"                             = '1.2.3.0'
+            "$identity/@ProcessorArchitecture"               = 'x64'
+            '/m:Package/m:Properties/m:DisplayName'          = 'areka'
+            '/m:Package/m:Properties/m:PublisherDisplayName' = 'areka (local dev)'
+            '//uap:VisualElements/@DisplayName'              = 'areka', 'areka-mcp-bridge'
+            "$deps/m:TargetDeviceFamily/@MinVersion"         = '10.0.22000.0'
+            "$deps/m:PackageDependency/@Name"                = $runtime.Name, 'Microsoft.VCLibs.140.00.UWPDesktop'
+            "$deps/m:PackageDependency[1]/@MinVersion"       = $runtime.Version
+            '/m:Package/m:Resources/m:Resource/@Language'    = 'ja-JP'
+            "/m:Package/m:Capabilities/*[local-name()='Capability']/@Name" = 'userNotificationListener', 'runFullTrust'
+        }
+        foreach ($path in $expected.Keys) {
+            $got = @(& $at $path) -join '|'
+            Assert ($got -ceq ($expected[$path] -join '|')) "$path = $(Show-Ascii $got)"
+        }
+        Assert ("$($runtime.Name)_8wekyb3d8bbwe" -ceq $runtime.Family) 'dependency name is not the family areka looks for'
+    }
+    'manifest arch only differs'  = {
+        $x = New-TestManifest -Arch 'x64'
+        $a = New-TestManifest -Arch 'arm64'
+        Assert ((@(& (Read-TestManifest $a) '/m:Package/m:Identity/@ProcessorArchitecture') -join '|') -ceq 'arm64') 'arm64 not set'
+        Assert ($x.Replace('ProcessorArchitecture="x64"', 'ProcessorArchitecture="arm64"') -ceq $a) 'x64 and arm64 differ elsewhere'
+    }
+    'manifest escaping'           = {
+        $identity = @{
+            Name                 = '{{VERSION}}'
+            Publisher            = 'CN="a & b", O=<c> ''d'' $1 $& {{NAME}}'
+            PublisherDisplayName = "`u{3042} & `"<x>`" ]]> {{ARCH}} `$0"
+        }
+        $at = Read-TestManifest (New-TestManifest $identity)
+        Assert ((& $at '/m:Package/m:Identity/@Name') -ceq $identity.Name) 'Name changed'
+        Assert ((& $at '/m:Package/m:Identity/@Publisher') -ceq $identity.Publisher) 'Publisher changed'
+        Assert ((& $at '/m:Package/m:Properties/m:PublisherDisplayName') -ceq $identity.PublisherDisplayName) 'PublisherDisplayName changed'
+    }
+    'manifest refused'            = {
+        foreach ($t in '<a b="{{OTHER}}"/>', '<a b="{{name}}"/>', '<a b="{{ NAME }}"/>', '<a b="{{NAME}}" c="{{NAME"/>', '<a>NAME}}</a>') {
+            Assert-Throws { New-TestManifest -Template $t } 'placeholder' $t
+        }
+        Assert-Throws { New-TestManifest -Template '<a b="{{OTHER}}"/>' } '\{\{OTHER\}\}' 'the message names the placeholder'
+        Assert-Throws { New-TestManifest -Template '<a>{{NAME}}' } 'does not parse as XML' 'broken template'
+        # XML に書けない文字
+        foreach ($bad in "`u{0001}", "`u{0000}", "`u{FFFE}", [string][char]0xD800) {
+            foreach ($k in 'Name', 'PublisherDisplayName') {
+                $identity = $MSIX_DEV_IDENTITY.Clone()
+                $identity[$k] = "secret$bad"
+                $what = "$k U+$('{0:X4}' -f [int]$bad[0])"
+                Assert-Throws { New-TestManifest $identity } 'does not parse as XML' $what
+                try { $null = New-TestManifest $identity } catch { Assert ($_.Exception.Message -cnotmatch 'secret') "${what}: value in message" }
+            }
+        }
     }
 }
