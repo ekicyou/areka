@@ -155,7 +155,7 @@ crates/
     └── examples/overflow-probe.rs          # 実機の確かめ（collision-probe と同じ形）
 ```
 
-実測の記録は `.kiro/specs/surface-overflow-draw/verification/` に置く。
+実測の記録は `.kiro/specs/completed/surface-overflow-draw/verification/` に置く。
 
 ### 変えるファイル
 
