@@ -84,7 +84,7 @@ fn prepare_emo2_returns_two_scope_placements() {
                 x: x0 - BALLOON0_W + 266,
                 y: 224
             },
-            "本体側は balloons0s.txt の windowposition 266,-129 を反映（要件 3.2）"
+            "本体側は balloons0s.txt の windowposition 266,-129 を反映"
         );
         assert_eq!(
             s0.balloon_size,
@@ -284,7 +284,7 @@ fn prepare_never_reads_or_writes_the_saved_state() {
             .expect("記憶を置いた後も準備は成功する");
         assert_eq!(
             before.placements, after.placements,
-            "記憶の有無で配置が変わった（準備の中に復元の道がある・2.11 違反）"
+            "記憶の有無で配置が変わった（準備の中に復元の道がある）"
         );
         assert_eq!(before.titles, after.titles);
         assert_eq!(
@@ -329,7 +329,7 @@ fn build_measure_scaling_derives_k0_from_primary_and_author_dpi() {
     assert_eq!(
         identity.shell,
         ScaleRatio::ONE,
-        "primary DPI＝作者基準 DPI は恒等 k=1/1（要件 1.3/7.2）"
+        "primary DPI＝作者基準 DPI は恒等 k=1/1"
     );
     assert_eq!(identity.balloon, ScaleRatio::ONE);
 }
@@ -435,7 +435,7 @@ fn prepare_emo2_scales_window_sizes_by_k0() {
                 w: SCOPE0_W * 2,
                 h: SCOPE0_H * 2
             },
-            "primary DPI 192 なら scope0 キャラ窓は物理 2 倍（要件 3.3）"
+            "primary DPI 192 なら scope0 キャラ窓は物理 2 倍"
         );
         assert_eq!(
             doubled.placements[1].char_size,

@@ -70,6 +70,6 @@ fn the_environment_is_read_exactly_once_for_the_whole_process() {
         probes_env_read_count(),
         1,
         "環境変数の読み取りがプロセス寿命で 1 度きりになっていない。\
-         測定対象の実行時間へ上乗せが乗る（要件 13.1）"
+         測定対象の実行時間へ上乗せが乗る"
     );
 }

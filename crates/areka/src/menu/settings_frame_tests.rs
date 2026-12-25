@@ -4,6 +4,7 @@ use log_capture_kit::capture;
 
 use super::*;
 use crate::menu::plan::{self, PlanEntry};
+use crate::session_tests::events_named;
 
 fn ctx(seat: GhostSeatId, scope: u32) -> MenuContext {
     MenuContext { seat, scope }
@@ -63,10 +64,7 @@ fn choosing_it_asks_the_window_desk_for_the_menu_owner_seat() {
         panic!("葉のはず");
     };
     let ((), events) = capture(|| action(&mut world, &ctx(seat, 1)));
-    let requested: Vec<_> = events
-        .iter()
-        .filter(|e| e.field_str("event") == Some("settings_window_requested"))
-        .collect();
+    let requested = events_named(&events, "settings_window_requested");
     assert_eq!(requested.len(), 1, "{events:?}");
     assert_eq!(requested[0].field("origin"), Some("menu"));
     assert_eq!(requested[0].field("seat"), Some(seat.to_string().as_str()));

@@ -9,6 +9,7 @@
 // 表示層の照会は headless の実 `EmoPresenter` を 1 件だけ踏ませ、残りは観測を直接与える。
 // =============================================================================
 
+use crate::session_tests::events_named;
 use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
 use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver};
@@ -21,16 +22,9 @@ use areka_emo_text::state::TextLayerConfig;
 use super::test_support::{binding, obs, obs_box};
 use super::*;
 use areka_session::ghost_session::GhostSession;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::capture;
 // 私有の欄は渡し口から読み書きする。
 use areka_runtime::frame::status_report::test_support::{last_sent, runtime_busy_logged};
-
-fn named<'a>(events: &'a [CapturedEvent], name: &str) -> Vec<&'a CapturedEvent> {
-    events
-        .iter()
-        .filter(|e| e.field_str("event") == Some(name))
-        .collect()
-}
 
 /// 置き場にゴースト（kanade の送出端だけを持つ）を据えた World と、その受信端。
 fn world_with_ghost() -> (World, Receiver<KanadeMsg>) {
@@ -100,7 +94,7 @@ fn empty_slot_skips_with_debug_and_keeps_the_ledger() {
     let (_, events) = capture(|| {
         report_observed(&world, &mut ledger, &[obs(1, Some(true), Some(0))]);
     });
-    let skipped = named(&events, "balloon_status_no_ghost");
+    let skipped = events_named(&events, "balloon_status_no_ghost");
     assert_eq!(skipped.len(), 1, "{events:?}");
     assert_eq!(skipped[0].level, Level::DEBUG);
     assert!(
@@ -128,7 +122,7 @@ fn dropped_receiver_records_exactly_one_error() {
         report_observed(&world, &mut ledger, &[obs(0, Some(true), Some(2))]);
         report_observed(&world, &mut ledger, &[obs(0, Some(true), Some(2))]);
     });
-    let failed = named(&events, "balloon_status_send_failed");
+    let failed = events_named(&events, "balloon_status_send_failed");
     assert_eq!(failed.len(), 1, "渡せない旨が 1 行: {events:?}");
     assert_eq!(failed[0].level, Level::ERROR);
     assert_eq!(*last_sent(&mut ledger), vec![binding(0, 2)]);
@@ -148,7 +142,7 @@ fn surface_unknown_warns_once_per_scope_and_rearms_when_the_number_returns() {
         report_observed(&world, &mut ledger, &known); // scope 0 だけ再武装
         report_observed(&world, &mut ledger, &unknown);
     });
-    let warned: Vec<Option<&str>> = named(&events, "balloon_status_surface_unknown")
+    let warned: Vec<Option<&str>> = events_named(&events, "balloon_status_surface_unknown")
         .iter()
         .inspect(|e| assert_eq!(e.level, Level::WARN))
         .map(|e| e.field("scope"))
@@ -174,7 +168,7 @@ fn box_only_without_number_reports_the_number_remembered_from_an_earlier_frame()
         assert!(sent(&rx).is_empty(), "同じ組は送り直さない");
     });
     assert!(
-        named(&events, "balloon_status_surface_unknown").is_empty(),
+        events_named(&events, "balloon_status_surface_unknown").is_empty(),
         "箱だけは警告しない: {events:?}"
     );
 }
@@ -233,7 +227,7 @@ fn status_report_phase_defers_while_the_runtime_is_busy_and_logs_once_per_outage
         );
         drop(held);
     });
-    let busy = named(&events, "balloon_status_runtime_busy");
+    let busy = events_named(&events, "balloon_status_runtime_busy");
     assert_eq!(busy.len(), 1, "借りられない旨は 1 行: {events:?}");
     assert_eq!(busy[0].level, Level::ERROR);
     assert!(sent(&rx).is_empty(), "借りられないフレームは届けない");
@@ -257,7 +251,7 @@ fn status_report_phase_defers_while_the_runtime_is_busy_and_logs_once_per_outage
         drop(held);
     });
     assert_eq!(
-        named(&events, "balloon_status_runtime_busy").len(),
+        events_named(&events, "balloon_status_runtime_busy").len(),
         1,
         "印を戻した後の次の縮退でまた 1 行: {events:?}"
     );

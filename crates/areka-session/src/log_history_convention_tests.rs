@@ -51,6 +51,32 @@ fn a_record_after_reading_last_id_is_in_the_snapshot_after_that_id() {
 }
 
 #[test]
+fn a_snapshot_returns_records_oldest_first() {
+    let pushed = [
+        "convention-test: 並び 1 件目",
+        "convention-test: 並び 2 件目",
+        "convention-test: 並び 3 件目",
+    ]
+    .map(|body| {
+        (
+            record(stamp(), draft_of(Kind::Network, body)),
+            body.to_string(),
+        )
+    });
+    assert!(
+        pushed.is_sorted_by_key(|(id, _)| *id),
+        "番号は積んだ順に増える"
+    );
+
+    let mine: Vec<(u64, String)> = snapshot(Kind::Network)
+        .into_iter()
+        .filter(|r| pushed.iter().any(|(id, _)| *id == r.id))
+        .map(|r| (r.id, r.body))
+        .collect();
+    assert_eq!(mine, pushed, "古い順に返る");
+}
+
+#[test]
 fn local_now_is_a_plausible_local_time() {
     let s = local_now();
     assert!(s.year >= 2024, "年 {}", s.year);

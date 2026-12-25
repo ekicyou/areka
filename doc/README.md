@@ -36,6 +36,7 @@
 | `click-through.md` | wintf のクリック透過の仕組みの説明（`crates/areka/src/main.rs` の結線も述べる開発者向けの説明） | 今も効く |
 | `crates-io-publish.md` | `wintf`・`dola`・`wintf-winmsg-executor` を crates.io へ出す手順書 | 今も効く |
 | `impl-watch.md` | 机の貸し出し `areka-impl-watch` の手順書（道具のエラー文がこの場所を名指す） | 今も効く |
+| `crate-survey.md` | クレートの構成を数える道具 `crate-survey` の使い方（回し方・数の定義と数えないもの・許す値の表） | 今も効く |
 | `pasta-real-run.md` | ゴースト「窓際のぱすたさん」を areka で 7 段回して SSP と比べる、何度でも回せる実機の手順（v0.1.0 の版の門の最後の確かめで回した。今も何度でも回せる） | 今も効く |
 | `v0.1.0-gate-real-run.md` | v0.1.0 の版の門の最後の確かめ（2026-11-01 にぱすたの 7 段とどっとさくらを実機で回した結果と、残った崩れ） | 今も効く |
 | `testing.md` | 試験の手引き（実機の試験の窓口 `real-run-kit` の立て方・呼び方・閉じ方・残した証拠の読み方） | 今も効く |

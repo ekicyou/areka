@@ -37,6 +37,6 @@ pub(super) fn defer_chain_finalize(world: &mut World, seat: GhostSeatId, reason:
         // 構造化フィールドの `scope` は grep 用（本文の Display は人が読む側）。
         scope = ?reason.scope(),
         reason = %reason,
-        "chain_finalize: 初期配置の確定が続けて見送られている（隣接が崩れたままの可能性・areka-P0-scope-chain-gap 7.1/6.5）"
+        "chain_finalize: 初期配置の確定が続けて見送られている（隣接が崩れたままの可能性）"
     );
 }

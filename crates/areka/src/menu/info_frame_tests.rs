@@ -3,6 +3,7 @@ use std::sync::mpsc::channel;
 use super::*;
 use crate::menu::plan::{self, PlanEntry};
 use crate::menu::{Frame, ItemBody, MenuAction, MenuContext, MenuItem, captions};
+use crate::session_tests::events_named;
 use areka_kanade::resources::{ResourceId, ResourceOutcome};
 use areka_placement::seat::GhostSeatId;
 use areka_reactor::{RuntimeVersion, StartFailure};
@@ -65,16 +66,10 @@ fn stopped_and_missing_desk_only_record() {
 fn choosing_without_the_reactor_desk_warns_and_opens_nothing() {
     let mut world = World::new();
     let ((), events) = capture(|| show_version_info(&mut world));
-    let requested: Vec<_> = events
-        .iter()
-        .filter(|e| e.field_str("event") == Some("version_info_requested"))
-        .collect();
+    let requested = events_named(&events, "version_info_requested");
     assert_eq!(requested.len(), 1, "{events:?}");
     assert_eq!(requested[0].level, Level::INFO);
-    let skipped: Vec<_> = events
-        .iter()
-        .filter(|e| e.field_str("event") == Some("version_info_unavailable"))
-        .collect();
+    let skipped = events_named(&events, "version_info_unavailable");
     assert_eq!(skipped.len(), 1, "{events:?}");
     assert_eq!(skipped[0].level, Level::WARN);
     assert_eq!(skipped[0].field("reason"), Some("NoReactorDesk"));
@@ -168,16 +163,13 @@ fn the_readme_child_routes_to_the_readme_opener() {
     let action = action_of(children_of(info_item(&world, &ctx(0))).remove(0));
     let ((), events) = capture(|| action(&mut world, &ctx(0)));
     assert!(
-        events.iter().any(|e| {
-            e.field_str("event") == Some("readme_window_requested")
-                && e.field_str("tag") == Some(readme::MENU_TAG)
-        }),
+        events_named(&events, "readme_window_requested")
+            .iter()
+            .any(|e| e.field_str("tag") == Some(readme::MENU_TAG)),
         "{events:?}"
     );
     assert!(
-        events
-            .iter()
-            .any(|e| e.field_str("event") == Some("readme_open_no_wiring")),
+        !events_named(&events, "readme_open_no_wiring").is_empty(),
         "{events:?}"
     );
 }
@@ -188,9 +180,7 @@ fn the_version_info_child_runs_show_version_info() {
     let action = action_of(children_of(info_item(&world, &ctx(0))).remove(1));
     let ((), events) = capture(|| action(&mut world, &ctx(0)));
     assert!(
-        events
-            .iter()
-            .any(|e| e.field_str("event") == Some("version_info_requested")),
+        !events_named(&events, "version_info_requested").is_empty(),
         "{events:?}"
     );
 }

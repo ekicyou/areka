@@ -20,9 +20,10 @@ use tracing::Level;
 
 use super::super::test_support::{Frame, TALK_ID, seen};
 use super::*;
+use areka_runtime::balloon_visibility::phase::test_support::LINE_TAG;
 use areka_runtime::frame::shared_test_support::wiring;
 use areka_session::ghost_session::GhostSession;
-use log_capture_kit::{CapturedEvent, ExpectField, capture};
+use log_capture_kit::{ExpectField, capture, events_containing};
 
 /// 待ち時間と前の台詞の占有終端。
 const WAIT: TimeSpan = TimeSpan::from_millis(2_000);
@@ -85,14 +86,6 @@ fn expiry_frame() -> Frame {
     Frame::new(&[(0, seen(3, true))]).at(END + WAIT)
 }
 
-/// 可視性の相が書いた行だけを拾う。
-fn notice_lines(events: &[CapturedEvent]) -> Vec<&CapturedEvent> {
-    events
-        .iter()
-        .filter(|e| e.message().contains("[balloon-visibility]"))
-        .collect()
-}
-
 /// 時間切れで隠したフレームにだけ、置き場のゴーストの kanade へ知らせが 1 通届き、番号つきで
 /// 1 行記録される。満了の前後のフレームでは送らない。
 #[test]
@@ -106,7 +99,7 @@ fn timeout_frame_sends_one_notice_to_the_ghost_in_the_slot() {
 
     let ((), events) = capture(|| frame(&mut state, &world, expiry_frame()));
     assert_eq!(received(&rx), vec![TALK_ID], "満了のフレームに 1 通");
-    let lines = notice_lines(&events);
+    let lines = events_containing(&events, LINE_TAG);
     assert_eq!(lines.len(), 1, "送ったら 1 行: {events:?}");
     assert_eq!(lines[0].level, Level::INFO);
     assert_eq!(
@@ -140,7 +133,7 @@ fn notice_without_a_ghost_in_the_slot_is_not_sent_and_logged() {
         ("kanade への送出端が無い", &no_kanade),
     ] {
         let ((), events) = capture(|| notify_timeout(world, Some(TALK_ID)));
-        let lines = notice_lines(&events);
+        let lines = events_containing(&events, LINE_TAG);
         assert_eq!(lines.len(), 1, "{case}: 理由を 1 行: {events:?}");
         assert_eq!(lines[0].level, Level::WARN, "{case}");
         assert_eq!(
@@ -162,7 +155,7 @@ fn notice_to_a_gone_receiver_is_logged_as_an_error() {
 
     let ((), events) = capture(|| notify_timeout(&world, Some(TALK_ID)));
 
-    let lines = notice_lines(&events);
+    let lines = events_containing(&events, LINE_TAG);
     assert_eq!(lines.len(), 1, "理由を 1 行: {events:?}");
     assert_eq!(lines[0].level, Level::ERROR);
     assert_eq!(
@@ -186,7 +179,7 @@ fn frame_without_a_notice_is_silent() {
 
     assert_eq!(received(&rx), vec![]);
     assert_eq!(
-        notice_lines(&events).len(),
+        events_containing(&events, LINE_TAG).len(),
         1,
         "較正の 1 行だけ（知らせの行は無い）: {events:?}"
     );

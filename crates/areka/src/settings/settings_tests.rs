@@ -12,6 +12,7 @@ use tracing::Level;
 
 use super::*;
 use crate::menu::reactor_show::FakeFoundation;
+use crate::session_tests::events_named;
 
 pub(super) fn fake_world(state: FoundationState) -> (World, Rc<RefCell<FakeFoundation>>) {
     let mut world = World::new();
@@ -49,13 +50,6 @@ pub(super) fn seat(world: &mut World, name: &str, zoom: u16, balloon_sync: bool)
     id
 }
 
-pub(super) fn named<'a>(events: &'a [CapturedEvent], name: &str) -> Vec<&'a CapturedEvent> {
-    events
-        .iter()
-        .filter(|e| e.field_str("event") == Some(name))
-        .collect()
-}
-
 fn subject_selected(description: &SettingsWindowDescription) -> Option<usize> {
     description.pages[0]
         .subject
@@ -88,7 +82,7 @@ fn the_menu_opens_this_ghost_with_the_owner_shown() {
     assert_eq!(sent[0].1, this_ghost());
     assert_eq!(subject_selected(&sent[0].0), Some(1));
     assert_eq!(shown(&world), Some(b));
-    let requested = named(&events, "settings_window_requested");
+    let requested = events_named(&events, "settings_window_requested");
     assert_eq!(requested.len(), 1, "{events:?}");
     assert_eq!(requested[0].level, Level::INFO);
     assert_eq!(requested[0].field("origin"), Some("menu"));
@@ -162,10 +156,10 @@ fn a_missing_runtime_guides_the_menu_but_only_records_for_the_script() {
 
     assert!(sent(&fake).is_empty());
     assert!(
-        named(&menu, "settings_window_unavailable").is_empty(),
+        events_named(&menu, "settings_window_unavailable").is_empty(),
         "{menu:?}"
     );
-    let skipped = named(&script, "settings_window_unavailable");
+    let skipped = events_named(&script, "settings_window_unavailable");
     assert_eq!(skipped.len(), 1, "{script:?}");
     assert_eq!(skipped[0].level, Level::WARN);
     assert_eq!(skipped[0].field("origin"), Some("script"));
@@ -186,7 +180,7 @@ fn a_failed_or_stopped_reactor_only_records() {
         let a = seat(&mut world, "a", 100, true);
         let ((), events) = capture(|| open_from_menu(&mut world, a));
         assert!(sent(&fake).is_empty(), "{state:?}");
-        let skipped = named(&events, "settings_window_unavailable");
+        let skipped = events_named(&events, "settings_window_unavailable");
         assert_eq!(skipped.len(), 1, "{state:?} {events:?}");
         assert_eq!(skipped[0].level, level, "{state:?}");
     }
@@ -204,7 +198,7 @@ fn a_gone_owner_or_no_seat_sends_nothing_and_the_next_request_checks_again() {
 
     assert!(sent(&fake).is_empty());
     for (events, reason) in [(&none, "no_awake_seat"), (&gone, "owner_seat_gone")] {
-        let skipped = named(events, "settings_window_unavailable");
+        let skipped = events_named(events, "settings_window_unavailable");
         assert_eq!(skipped.len(), 1, "{events:?}");
         assert_eq!(skipped[0].level, Level::WARN);
         assert_eq!(skipped[0].field_str("reason"), Some(reason));
@@ -325,7 +319,7 @@ fn an_unknown_subject_keeps_the_shown_seat_and_acks_the_serial() {
     assert_eq!(refreshed.len(), 1);
     let subject = refreshed[0].pages[0].subject.as_ref().expect("相手");
     assert_eq!(subject.acked, EditSerial(3));
-    let unknown = named(&events, "settings_subject_unknown");
+    let unknown = events_named(&events, "settings_subject_unknown");
     assert_eq!(unknown.len(), 1, "{events:?}");
     assert_eq!(unknown[0].level, Level::WARN);
 }
@@ -534,7 +528,7 @@ fn bar_answered(world: &World, seat: GhostSeatId, before: u32, after: u32, seria
 }
 
 fn zoom_lines(events: &[CapturedEvent]) -> Vec<(String, String, String)> {
-    named(events, "setting_changed")
+    events_named(events, "setting_changed")
         .into_iter()
         .map(|e| {
             (

@@ -65,7 +65,7 @@ fn answer(got: &BootResolved) -> (GhostRoute, PathBuf, Option<String>) {
     (got.1.route, got.1.dir.clone(), got.3.clone())
 }
 
-/// オプションなしの答え: 引数なしは印が無ければ記憶・印が在れば既定、位置の引数は `Argv` で印を読まない。
+/// オプションなしの答え: 引数なしは印が在れば既定、位置の引数は `Argv` で印を読まない。
 #[test]
 fn without_options_the_answer_follows_the_session_mark() {
     let tmp = fixture("cfg-opt-none");

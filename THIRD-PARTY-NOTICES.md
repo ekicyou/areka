@@ -7,7 +7,7 @@ areka はバイナリ配布時に、以下の第三者パッケージのライ�
 areka 自身のライセンスは MIT です（ルートの `LICENSE-MIT` を参照）。
 
 使用ライセンス一覧:
-- MIT License (273 crate)
+- MIT License (274 crate)
 - Mozilla Public License 2.0 (11 crate)
 - Apache License 2.0 (5 crate)
 - BSD 3-Clause "New" or "Revised" License (2 crate)
@@ -3309,6 +3309,7 @@ SOFTWARE.
 - areka-update 0.4.0
 - areka-user-data 0.4.0
 - crash-report-kit 0.4.0
+- crate-survey 0.4.0
 - dola 0.4.0
 - flele 0.4.0
 - log-capture-kit 0.4.0

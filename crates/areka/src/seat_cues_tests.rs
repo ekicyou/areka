@@ -6,6 +6,7 @@ use bevy_ecs::world::World;
 
 use super::*;
 use crate::install::InstallOrigin;
+use crate::session_tests::events_named;
 use crate::update::TargetKind;
 
 fn new_seat(world: &mut World) -> GhostSeatId {
@@ -110,10 +111,7 @@ fn rebinding_a_seat_with_unread_requests_logs_what_it_drops() {
     let _a_again = cue_sinks(&world);
     let ((), events) = log_capture_kit::capture(|| bind_pending(&mut world, a));
 
-    let dropped: Vec<_> = events
-        .iter()
-        .filter(|e| e.field_str("event") == Some("seat_cue_requests_dropped"))
-        .collect();
+    let dropped = events_named(&events, "seat_cue_requests_dropped");
     assert_eq!(dropped.len(), 1);
     assert_eq!(dropped[0].level, tracing::Level::WARN);
     assert_eq!(dropped[0].field("seat"), Some(a.to_string().as_str()));

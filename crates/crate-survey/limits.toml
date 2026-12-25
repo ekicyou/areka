@@ -1,0 +1,4 @@
+# 許す値の表（版 1）。`crate-survey gate` が、各行の上限と今の値を比べる。
+# 行は `[[limit]]` を足し、`metric`・その数の鍵・`max`・`reason`（空にしない）を書く。
+# 数の名前と鍵は doc/crate-survey.md を見る。
+version = 1

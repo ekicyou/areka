@@ -139,7 +139,7 @@ const ALLOWED_ENTRY_POINT_USES: &[(&str, Why, &str)] = &[
     (
         "crates/areka/src/install/fetch_url.rs",
         Why::ProcessUnique,
-        "本番の落とし場所 %TEMP%\\areka\\download\\（areka-P0-network-update 要件 6.6）。フォルダは 7 日の掃除のために固定、\
+        "本番の落とし場所 %TEMP%\\areka\\download\\。フォルダは 7 日の掃除のために固定、\
          中のファイル名はプロセス識別子＋単調連番で一意化済み。テストは差し替えの口で窓口の一時フォルダを渡す",
     ),
     (
@@ -200,7 +200,7 @@ fn no_temp_dir_entry_point_lives_outside_the_allow_table() {
         violations.is_empty(),
         "テスト用の一時パスは共通窓口（temp-path-kit の TempPath）から取ること。\
          入口を直接叩くとプロセス間で名前が衝突し、同じテストを複数プロセスで同時に走らせたときに\
-         互いの一時ファイルを奪い合って落ちる（要件 12 の裁定の背景）。\
+         互いの一時ファイルを奪い合って落ちる。\
          やむを得ない場合は種別と理由付きで ALLOWED_ENTRY_POINT_USES へ明示的に追加すること\
          （表・ALLOWED_COUNT・種別ごとの件数の 3 箇所の編集になる）:\n{}",
         render(&violations)
@@ -216,14 +216,11 @@ fn the_allow_table_declares_its_own_size_and_reasons() {
     assert_eq!(
         ALLOWED_ENTRY_POINT_USES.len(),
         ALLOWED_COUNT,
-        "例外表の件数が宣言と食い違う。項目の追加は表と件数の 2 箇所を明示的に編集すること（要件 12.4）"
+        "例外表の件数が宣言と食い違う。項目の追加は表と件数の 2 箇所を明示的に編集すること"
     );
 
     for (path, _, reason) in ALLOWED_ENTRY_POINT_USES {
-        assert!(
-            !reason.trim().is_empty(),
-            "例外には理由が要る（要件 12.4）: {path}"
-        );
+        assert!(!reason.trim().is_empty(), "例外には理由が要る: {path}");
         assert!(
             !path.contains('*') && path.ends_with(".rs"),
             "例外はファイル 1 件を逐語で指すこと（総括的な指定は暗黙の増加を許す）: {path}"
@@ -257,7 +254,7 @@ fn the_allow_table_declares_the_size_of_each_category() {
     assert_eq!(
         (count(Why::ProcessUnique), count(Why::ReadOnly)),
         (PROCESS_UNIQUE_COUNT, READ_ONLY_COUNT),
-        "種別ごとの件数が宣言と食い違う。分類の移動も明示的な編集として行うこと（要件 12.4）"
+        "種別ごとの件数が宣言と食い違う。分類の移動も明示的な編集として行うこと"
     );
     assert_eq!(
         PROCESS_UNIQUE_COUNT + READ_ONLY_COUNT,
@@ -509,8 +506,8 @@ fn a_fixed_name_in_a_comment_is_not_a_hit_but_the_same_line_of_code_is() {
     assert_eq!(
         scan_tokens(&commented, &entry_point_tokens()),
         Vec::new(),
-        "コメント中の語を拾っている。要件 12.7 が記録する事故（コメント中の語で判定が反転する）\
-         と同じ形で、走査は必ずコメント除去を通すこと"
+        "コメント中の語を拾っている。コメント中の語で判定が反転する事故が実際に起きたので、\
+         走査は必ずコメント除去を通すこと"
     );
 
     let block_commented = format!("    /* 旧実装:\n       {body}\n    */\n");
@@ -568,7 +565,7 @@ fn the_guard_files_never_spell_the_tokens_out_not_even_inside_comments() {
     assert!(
         violations.is_empty(),
         "走査語はコメントの中も含めて逐語で書いてはいけない。\
-         ⒜ 見張りが自分自身を違反として拾い ⒝ 要件 12.2 の実測に使った grep の母数が黙って動く\
+         ⒜ 見張りが自分自身を違反として拾い ⒝ 一時パスを組み立てるファイルを grep で数えた実測の母数が黙って動く\
          （コメントは見張りが除去するが grep は除去しない）。concat! で 2 片に割ること:\n{}",
         render(&violations)
     );

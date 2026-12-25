@@ -16,6 +16,7 @@ use wintf::ecs::window::{KeyDown, OnKeyDown};
 
 use super::{PositionShortcut, attach_shortcut_receivers, on_ghost_key_down, shortcut_of};
 use crate::menu::reset_pos_frame::PendingResetRaise;
+use crate::session_tests::events_named;
 use areka_placement::follow::OffsetBase;
 use areka_placement::reseed::BalloonPlacementInputs;
 use areka_placement::reset_pos::DefaultPlacementBasis;
@@ -92,13 +93,6 @@ fn world_with_ghost() -> (World, mpsc::Receiver<KanadeMsg>) {
     (world, rx)
 }
 
-fn named<'a>(events: &'a [CapturedEvent], name: &str) -> Vec<&'a CapturedEvent> {
-    events
-        .iter()
-        .filter(|e| e.field_str("event") == Some(name))
-        .collect()
-}
-
 /// バルーン位置初期化の記録（成功・外し）のきっかけの欄。
 fn balloon_reset_triggers(events: &[CapturedEvent]) -> Vec<Option<String>> {
     events
@@ -173,7 +167,7 @@ fn other_keys_are_not_consumed() {
     assert!(rx.try_recv().is_err());
     assert!(!world.contains_non_send::<PendingResetRaise>());
     assert!(balloon_reset_triggers(&events).is_empty(), "{events:?}");
-    assert!(named(&events, "position_shortcut_ignored").is_empty());
+    assert!(events_named(&events, "position_shortcut_ignored").is_empty());
 }
 
 /// kanade に届いたイベントの名前を届いた順に全部取る。返信端には「返事なし」を返し、
@@ -301,7 +295,7 @@ fn ctrl_shift_f10_resets_balloons_with_shortcut_trigger() {
         triggers.iter().all(|t| t.as_deref() == Some("shortcut")),
         "{triggers:?}"
     );
-    assert!(named(&events, "position_shortcut_ignored").is_empty());
+    assert!(events_named(&events, "position_shortcut_ignored").is_empty());
     assert!(rx.try_recv().is_err(), "ゴーストへ何も送らない");
 }
 
@@ -324,7 +318,7 @@ fn not_selectable_only_logs_and_consumes() {
             .id();
         let (consumed, events) = capture(|| on_ghost_key_down(&mut world, e, ctrl_shift(vk)));
         assert!(consumed, "{name}");
-        let ignored = named(&events, "position_shortcut_ignored");
+        let ignored = events_named(&events, "position_shortcut_ignored");
         assert_eq!(ignored.len(), 1, "{name}: {events:?}");
         assert_eq!(ignored[0].level, tracing::Level::INFO);
         assert_eq!(ignored[0].field_str("shortcut"), Some(name));
@@ -341,7 +335,7 @@ fn not_selectable_only_logs_and_consumes() {
     assert!(rx.try_recv().is_ok());
     let (consumed, events) = capture(|| on_ghost_key_down(&mut world, e, ctrl_shift(F12)));
     assert!(consumed);
-    assert_eq!(named(&events, "position_shortcut_ignored").len(), 1);
+    assert_eq!(events_named(&events, "position_shortcut_ignored").len(), 1);
     assert!(rx.try_recv().is_err(), "2 度目は送らない");
 }
 
@@ -360,7 +354,7 @@ fn a_shortcut_while_the_menu_is_open_only_logs_and_consumes() {
         let (consumed, events) = capture(|| on_ghost_key_down(&mut world, e, ctrl_shift(vk)));
         drop(gate);
         assert!(consumed, "{name}");
-        let ignored = named(&events, "position_shortcut_ignored");
+        let ignored = events_named(&events, "position_shortcut_ignored");
         assert_eq!(ignored.len(), 1, "{name}: {events:?}");
         assert_eq!(ignored[0].field_str("shortcut"), Some(name));
         assert_eq!(ignored[0].field_str("reason"), Some("menu_open"));
@@ -378,7 +372,7 @@ fn a_window_without_a_seat_only_logs_and_consumes() {
     let e = world.spawn_empty().id();
     let (consumed, events) = capture(|| on_ghost_key_down(&mut world, e, ctrl_shift(F12)));
     assert!(consumed);
-    let ignored = named(&events, "position_shortcut_ignored");
+    let ignored = events_named(&events, "position_shortcut_ignored");
     assert_eq!(ignored.len(), 1, "{events:?}");
     assert_eq!(ignored[0].field_str("reason"), Some("no_seat"));
     assert!(rx.try_recv().is_err(), "ゴーストへ何も送らない");

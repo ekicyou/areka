@@ -10,6 +10,7 @@ create-missing = false
 [output.html]
 site-url = "/areka/"
 git-repository-url = "https://github.com/ekicyou/areka"
+additional-css = ["theme/manual.css"]
 additional-js = ["theme/search.js"]
 
 [output.html.print]

@@ -199,6 +199,17 @@ pub fn standard_script(on_boot: &str) -> ScriptedShioriBackendBuilder {
         .unload(Ok(ExitKind::Clean))
 }
 
+/// `unload` の答えを持たない台本（SHIORI のアクターが倒れ、降ろす `shutdown` が失敗する）。
+#[cfg(test)]
+pub(crate) fn script_without_unload() -> ScriptedShioriBackendBuilder {
+    ScriptedShioriBackend::builder()
+        .notify("OnInitialize", Ok(()))
+        .get("OnFirstBoot", Ok(None))
+        .get("OnBoot", Ok(Some(r"\0A\e".to_owned())))
+        .notify("basewareversion", Ok(()))
+        .notify("OnClose", Ok(()))
+}
+
 /// 起動の呼び出しの列（`GET username` を含む）へ、その直後に続く既定位置の先読みの GET を共有の定数から差し込む。
 pub fn with_boot_default_positions<S: Into<String>>(
     calls: impl IntoIterator<Item = S>,
