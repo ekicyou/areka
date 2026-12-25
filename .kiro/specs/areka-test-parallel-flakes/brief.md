@@ -117,3 +117,11 @@
 - **中身**: 上の「申し送り（reactor-popup-menu より）」のとおり。偽の子が受け口を閉じた後の呼び出しが、`McpError::Unreachable` でなく空の答えの成功になる。
 - **見込み（確かめていない）**: 閉じた番号を、並走するほかのテストの待ち受けが拾う。
 - **範囲**: 原因の特定と直し。期待を緩める・再試行で通す、は取らない。
+
+## 申し送り（audit-app-leftovers より）
+
+- **件 13 の追加**: `alloc_talk_*` の赤が、`cargo test -p areka` を並べて回した走りでも出た。1〜2 本だけで回すとどれも緑だった。
+  - `alloc_talk_tests` の `a_long_talk_leaves_nothing_beyond_a_short_one`: 長い → 短いと短い → 短いの残りが、1 回目の赤は 0 と +164、2 回目の赤は +164 と −164 だった。164 バイトの確保と解放が、数える区間の境をまたいでいるように見える（推定）。2 回目は `alloc_talk_tests::` の 5 本だけを並べた走りである。
+  - ほかの走りの赤: `alloc_talk_shiori_tests` の `a_second_silent_second_change_round_trip_leaves_no_live_bytes`、`alloc_talk_tests` の `one_allocation_carried_out_of_the_second_talk_turns_the_residue_cage_red`、`alloc_talk_ways_tests` の `one_allocation_carried_out_of_the_balloon_timeout_turns_the_residue_cage_red` と `a_long_decorated_talk_leaves_nothing_beyond_a_short_one`。
+  - 調べの手がかり: `emo-text-color-glyph-reuse` が、同じ足場の区間の始めと終わりに `drop_unused_pictures` を足している。
+- **参照先**: `completed/audit-app-leftovers/tasks.md` の Implementation Notes（タスク 4・6.1・6.2）。

@@ -1,6 +1,7 @@
 //! panic の知らせの組み立て・書き出し・記録の決定論テスト。
 
 use super::*;
+use crate::session_tests::events_named;
 use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 
@@ -99,10 +100,7 @@ fn record_logs_panic_with_report_path() {
     let tmp = TempPath::under_target("panic-report-record");
     let report = sample(Some("src/x.rs:3:4"), "areka-ui (ThreadId(1))");
     let ((), events) = capture(|| record_panic(tmp.path(), &report, &"bt"));
-    let panics: Vec<_> = events
-        .iter()
-        .filter(|e| e.field_str("event") == Some("panic"))
-        .collect();
+    let panics = events_named(&events, "panic");
     assert_eq!(panics.len(), 1);
     let e = panics[0];
     assert_eq!(e.level, tracing::Level::ERROR);
@@ -119,10 +117,7 @@ fn record_logs_reason_when_file_cannot_be_written() {
     let tmp = TempPath::under_target("panic-report-record-missing");
     let report = sample(None, "t");
     let ((), events) = capture(|| record_panic(&tmp.child("missing"), &report, &"bt"));
-    let panics: Vec<_> = events
-        .iter()
-        .filter(|e| e.field_str("event") == Some("panic"))
-        .collect();
+    let panics = events_named(&events, "panic");
     assert_eq!(panics.len(), 1);
     let e = panics[0];
     assert_eq!(e.level, tracing::Level::ERROR);

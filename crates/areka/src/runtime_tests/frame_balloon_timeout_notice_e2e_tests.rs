@@ -14,6 +14,7 @@
 // 直後を追い越さない刻みで進める。実時間の待機は用いない。
 // =============================================================================
 
+use crate::session_tests::events_named;
 use std::sync::{Arc, Mutex};
 
 use areka_ghost::sink::BootCueSink;
@@ -189,10 +190,7 @@ fn expire_at(cage: &mut Cage, horizon: TimePoint, deadline: TimePoint) {
         vec![TALK],
         "知らせに受け口が受けた番号が載って 1 通だけ届く"
     );
-    let notified: Vec<&CapturedEvent> = events
-        .iter()
-        .filter(|e| e.field("event") == Some("\"balloon_timeout_notified\""))
-        .collect();
+    let notified = events_named(&events, "balloon_timeout_notified");
     assert_eq!(notified.len(), 1, "送った記録が 1 行: {events:?}");
     assert_eq!(notified[0].expect_field("talk_id"), TALK.0.to_string());
 

@@ -21,6 +21,7 @@ use temp_path_kit::TempPath;
 
 use super::*;
 use crate::menu::{MenuAction, wire_menu};
+use crate::session_tests::events_named;
 use areka_session::boot_config::BootContext;
 use areka_session::ghost_session::GhostSession;
 use areka_session::ghost_switch::SwitchInFlight;
@@ -306,10 +307,7 @@ fn rewiring_gives_a_fresh_registration_with_the_ghost_frame() {
         register(&mut world);
     });
 
-    let replaced = events
-        .iter()
-        .filter(|e| e.field_str("event") == Some("menu_registration_replaced"))
-        .count();
+    let replaced = events_named(&events, "menu_registration_replaced").len();
     assert_eq!(
         (
             crate::menu::staged_menu(&world)

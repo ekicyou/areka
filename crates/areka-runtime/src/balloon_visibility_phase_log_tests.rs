@@ -9,10 +9,10 @@ use tracing::Level;
 
 use super::super::test_support::at_ms;
 use super::super::{MeasurementDiscardReason, SuppressionKinds};
-use super::test_support::visibility_lines;
+use super::test_support::LINE_TAG;
 use super::*;
 use dola::TimePoint;
-use log_capture_kit::{CapturedEvent, ExpectField, capture};
+use log_capture_kit::{CapturedEvent, ExpectField, capture, events_containing};
 
 /// 記録の時刻の欄を `FromStr` で読む。
 fn time_field(event: &CapturedEvent, name: &str) -> TimePoint {
@@ -40,7 +40,7 @@ fn measurement_origin_is_written_with_its_level_and_fields() {
 
     let (_, events) = capture(|| emit_visibility_logs(&logs, &[]));
 
-    let lines = visibility_lines(&events);
+    let lines = events_containing(&events, LINE_TAG);
     assert_eq!(lines.len(), 2, "事象 1 件につき 1 行: {events:?}");
 
     let stopped = lines[0];
@@ -71,7 +71,7 @@ fn choice_talk_origin_is_written_with_its_level_and_fields() {
 
     let (_, events) = capture(|| emit_visibility_logs(&logs, &[]));
 
-    let lines = visibility_lines(&events);
+    let lines = events_containing(&events, LINE_TAG);
     assert_eq!(lines.len(), 1, "事象 1 件につき 1 行: {events:?}");
 
     let ended = lines[0];
@@ -90,7 +90,7 @@ fn timeout_notice_without_talk_id_is_written_as_a_warning() {
 
     let (_, events) = capture(|| emit_visibility_logs(&logs, &[]));
 
-    let lines = visibility_lines(&events);
+    let lines = events_containing(&events, LINE_TAG);
     assert_eq!(lines.len(), 1, "事象 1 件につき 1 行: {events:?}");
     assert_eq!(lines[0].level, Level::WARN);
     assert_eq!(
@@ -157,7 +157,7 @@ fn decision_events_are_written_with_the_agreed_level_and_fields() {
 
     let (_, events) = capture(|| emit_visibility_logs(&logs, &[]));
 
-    let lines = visibility_lines(&events);
+    let lines = events_containing(&events, LINE_TAG);
     assert_eq!(lines.len(), 11, "事象 1 件につき 1 行: {events:?}");
 
     assert_eq!(lines[0].level, Level::INFO);
@@ -216,7 +216,7 @@ fn transition_of_a_show_that_did_not_take_is_not_written() {
 
     let (_, events) = capture(|| emit_visibility_logs(&logs, &[0]));
 
-    let lines = visibility_lines(&events);
+    let lines = events_containing(&events, LINE_TAG);
     assert_eq!(lines.len(), 2, "scope 0 の表示だけが落ちる: {events:?}");
     assert_eq!(lines[0].expect_field("scope"), "1");
     assert_eq!(lines[1].expect_field("scope"), "0");

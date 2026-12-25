@@ -256,7 +256,7 @@ fn the_limit_is_the_one_thousand_lines_the_rule_names() {
     // よって見本は逐語の行数で書き、閾値はここで 1 度だけ直に主張する。
     assert_eq!(
         LINE_LIMIT, 1000,
-        "1 ファイル 1,000 行は要件 10.1 と structure.md の Unit Tests の節が名指しした値"
+        "1 ファイル 1,000 行は structure.md の Unit Tests の節が名指しした値"
     );
 }
 

@@ -9,7 +9,7 @@ use areka_reactor::{
     FoundationState, ItemId, Outcome, PartDescription, PopupBounds, ScreenPoint, UnavailableReason,
 };
 use bevy_ecs::world::World;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::capture;
 use tracing::Level;
 use wintf::ecs::WindowHandle;
 use wintf::ecs::pointer::{ButtonReleased, Phase, PointerState};
@@ -22,6 +22,7 @@ use crate::menu::captions::CaptionMap;
 use crate::menu::plan::{self, PlanEntry};
 use crate::menu::trigger::{InFlightGuard, MenuOrigin, MenuRequest};
 use crate::menu::{Frame, ItemBody, MenuItem, use_spawn_win32_for_test};
+use crate::session_tests::events_named;
 
 type Fake = Rc<RefCell<FakeFoundation>>;
 
@@ -103,13 +104,6 @@ fn begin_counting(world: &mut World, count: &Rc<Cell<u32>>) {
     begin(world, menu);
 }
 
-fn events_of<'a>(events: &'a [CapturedEvent], name: &str) -> Vec<&'a CapturedEvent> {
-    events
-        .iter()
-        .filter(|e| e.field_str("event") == Some(name))
-        .collect()
-}
-
 fn is_open(world: &mut World) -> bool {
     desk(world).open.is_some()
 }
@@ -135,7 +129,7 @@ fn a_usable_foundation_opens_the_description_at_the_point_and_holds_input() {
         opened[0].1,
         PartDescription::Menu(describe(&expected_entries(), PopupBounds::WorkArea))
     );
-    let shown = events_of(&events, "menu_shown");
+    let shown = events_named(&events, "menu_shown");
     assert_eq!(shown.len(), 1, "{events:?}");
     assert_eq!(shown[0].field_str("via"), Some("winui3"));
     assert_eq!(shown[0].level, Level::INFO);
@@ -185,7 +179,7 @@ fn the_flag_and_the_gate_stand_until_the_outcome_arrives() {
     assert!(!is_held());
     assert!(!is_open(&mut world));
     assert!(!called.get());
-    let dismissed = events_of(&events, "menu_dismissed");
+    let dismissed = events_named(&events, "menu_dismissed");
     assert_eq!(dismissed.len(), 1, "{events:?}");
     assert_eq!(dismissed[0].level, Level::DEBUG);
     assert!(take_spawned(&mut world).is_empty());
@@ -204,7 +198,7 @@ fn a_selected_item_acts_exactly_once() {
     });
 
     assert_eq!(count.get(), 1);
-    let selected = events_of(&events, "menu_selected");
+    let selected = events_named(&events, "menu_selected");
     assert_eq!(selected.len(), 1, "{events:?}");
     assert_eq!(selected[0].level, Level::INFO);
     assert_eq!(selected[0].field("id"), Some("2"));
@@ -338,7 +332,7 @@ fn a_failed_display_is_recorded_then_goes_to_win32_with_the_same_plan_and_point(
     });
     let ((), events) = capture(|| poll_menu_outcome(&mut world));
 
-    let failed = events_of(&events, "menu_display_failed");
+    let failed = events_named(&events, "menu_display_failed");
     assert_eq!(failed.len(), 1, "{events:?}");
     assert_eq!(failed[0].level, Level::ERROR);
     assert_eq!(failed[0].field_str("via"), Some("winui3"));
@@ -375,10 +369,10 @@ fn unavailable_after_starting_goes_to_win32_with_the_guide() {
     expected.extend(expected_entries());
     assert_eq!(spawned[0].plan.entries, expected);
     assert_eq!(spawned[0].request.screen_pos, (1030, 2040));
-    let fallback = events_of(&events, "menu_fallback");
+    let fallback = events_named(&events, "menu_fallback");
     assert_eq!(fallback.len(), 1, "{events:?}");
     assert_eq!(fallback[0].level, Level::WARN);
-    assert!(events_of(&events, "menu_display_failed").is_empty());
+    assert!(events_named(&events, "menu_display_failed").is_empty());
     assert!(!is_held());
 }
 
@@ -422,7 +416,7 @@ fn a_vanished_window_sends_one_close_and_a_later_selection_is_window_gone() {
 
     assert_eq!(count.get(), 0);
     assert_eq!(
-        events_of(&events, "menu_window_gone").len(),
+        events_named(&events, "menu_window_gone").len(),
         1,
         "{events:?}"
     );
@@ -443,10 +437,10 @@ fn a_window_gone_before_falling_back_ends_without_win32() {
     let ((), events) = capture(|| poll_menu_outcome(&mut world));
 
     assert!(take_spawned(&mut world).is_empty());
-    let gone = events_of(&events, "menu_window_gone");
+    let gone = events_named(&events, "menu_window_gone");
     assert_eq!(gone.len(), 1, "{events:?}");
     assert_eq!(gone[0].level, Level::DEBUG);
-    assert!(events_of(&events, "menu_fallback").is_empty());
+    assert!(events_named(&events, "menu_fallback").is_empty());
     assert!(!in_flight(&mut world));
     assert!(!is_held());
 }
@@ -475,7 +469,7 @@ fn a_right_release_while_the_menu_is_open_is_ignored() {
 
     assert!(!handled);
     assert_eq!(
-        events_of(&events, "menu_release_ignored").len(),
+        events_named(&events, "menu_release_ignored").len(),
         1,
         "{events:?}"
     );

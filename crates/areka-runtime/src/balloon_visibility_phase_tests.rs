@@ -22,12 +22,12 @@ use std::sync::mpsc::{self, Sender};
 use areka_emo_atlas::AtlasTable;
 use areka_emo_compose::EmoWorld;
 use dola::cue::{CueCommand, TalkCue};
-use log_capture_kit::{CapturedEvent, ExpectField, capture};
+use log_capture_kit::{CapturedEvent, ExpectField, capture, events_containing};
 use tracing::Level;
 
 use super::super::ScopeVisibility;
 use super::super::test_support::{SIGNAL_AT, ms};
-use super::test_support::{attach_headless, runtime, visibility_lines, world_at};
+use super::test_support::{LINE_TAG, attach_headless, runtime, world_at};
 use super::*;
 use crate::frame::shared_test_support::wiring_with;
 use crate::frame::test_support::synth_assets;
@@ -131,7 +131,7 @@ fn frame_without_attached_balloon_is_silent() {
         calibrate();
     });
 
-    let lines = visibility_lines(&events);
+    let lines = events_containing(&events, LINE_TAG);
     assert_eq!(
         lines.len(),
         1,
@@ -169,7 +169,7 @@ fn scope_without_present_target_is_skipped_and_logged_once() {
         harness.frame(&mut world);
     });
 
-    let errors: Vec<&CapturedEvent> = visibility_lines(&events)
+    let errors: Vec<&CapturedEvent> = events_containing(&events, LINE_TAG)
         .into_iter()
         .filter(|e| e.level == Level::ERROR)
         .collect();
@@ -184,7 +184,7 @@ fn scope_without_present_target_is_skipped_and_logged_once() {
         "scope が 1 行から確定する"
     );
 
-    let explicit: Vec<&CapturedEvent> = visibility_lines(&events)
+    let explicit: Vec<&CapturedEvent> = events_containing(&events, LINE_TAG)
         .into_iter()
         .filter(|e| e.field_str("trigger") == Some("explicit"))
         .collect();
@@ -266,7 +266,7 @@ fn failed_show_is_logged_and_rolled_back() {
 
     let (_, first) = capture(|| harness.frame(&mut world));
 
-    let errors: Vec<&CapturedEvent> = visibility_lines(&first)
+    let errors: Vec<&CapturedEvent> = events_containing(&first, LINE_TAG)
         .into_iter()
         .filter(|e| e.level == Level::ERROR)
         .collect();
@@ -277,7 +277,7 @@ fn failed_show_is_logged_and_rolled_back() {
     );
     assert_eq!(errors[0].expect_field("scope"), "0");
     assert!(
-        visibility_lines(&first)
+        events_containing(&first, LINE_TAG)
             .iter()
             .all(|e| e.field("visible") != Some("true")),
         "実らなかった表示を「遷移した」と名乗らない: {first:?}"
@@ -294,7 +294,7 @@ fn failed_show_is_logged_and_rolled_back() {
         harness.frame(&mut world);
         calibrate();
     });
-    let lines = visibility_lines(&second);
+    let lines = events_containing(&second, LINE_TAG);
     assert_eq!(
         lines.len(),
         1,
@@ -330,7 +330,7 @@ fn external_hide_is_logged_as_explicit_and_clears_hover() {
 
     let (_, events) = capture(|| harness.frame(&mut world));
 
-    let explicit: Vec<&CapturedEvent> = visibility_lines(&events)
+    let explicit: Vec<&CapturedEvent> = events_containing(&events, LINE_TAG)
         .into_iter()
         .filter(|e| e.field_str("trigger") == Some("explicit"))
         .collect();
@@ -443,7 +443,7 @@ fn runtime_borrow_failure_yields_no_glyph_observation() {
         "可視状態は表示層から引けている（借用失敗と無関係の軸）"
     );
     assert_eq!(observations.1.scopes[&0].visible_glyphs, None);
-    let errors: Vec<&CapturedEvent> = visibility_lines(&events)
+    let errors: Vec<&CapturedEvent> = events_containing(&events, LINE_TAG)
         .into_iter()
         .filter(|e| e.level == Level::ERROR)
         .collect();
@@ -468,7 +468,7 @@ fn runtime_borrow_failure_yields_no_glyph_observation() {
         "注入時刻 1000ms では 2 文字ともリビール済み"
     );
     assert!(
-        visibility_lines(&events).is_empty(),
+        events_containing(&events, LINE_TAG).is_empty(),
         "観測が成立したフレームは無音: {events:?}"
     );
     assert!(
@@ -542,7 +542,7 @@ fn missing_pointer_wiring_is_logged_once_and_suppresses_nothing() {
 
     assert_eq!(observations.scopes[&0].hover, None, "滞在は観測なし");
     assert_eq!(
-        visibility_lines(&events)
+        events_containing(&events, LINE_TAG)
             .into_iter()
             .filter(|e| e.level == Level::ERROR)
             .count(),
@@ -707,7 +707,7 @@ fn disconnected_lifecycle_channel_is_logged_once() {
         harness.frame(&mut world);
     });
 
-    let errors: Vec<&CapturedEvent> = visibility_lines(&events)
+    let errors: Vec<&CapturedEvent> = events_containing(&events, LINE_TAG)
         .into_iter()
         .filter(|e| e.level == Level::ERROR)
         .collect();
@@ -824,7 +824,7 @@ fn a_scope_added_between_frames_is_observed_from_the_next_frame() {
         calibrate();
     });
     let errors = |events: &[CapturedEvent]| -> Vec<String> {
-        visibility_lines(events)
+        events_containing(events, LINE_TAG)
             .into_iter()
             .filter(|e| e.level == Level::ERROR)
             .map(|e| e.expect_field("scope").to_string())
@@ -832,7 +832,7 @@ fn a_scope_added_between_frames_is_observed_from_the_next_frame() {
     };
     assert!(errors(&before).is_empty(), "{before:?}");
     assert_eq!(
-        visibility_lines(&before).len(),
+        events_containing(&before, LINE_TAG).len(),
         1,
         "較正の 1 件: {before:?}"
     );

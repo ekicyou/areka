@@ -17,6 +17,7 @@ use crate::menu::captions::CaptionMap;
 use crate::menu::plan::{self, MenuPlan, PlanEntry};
 use crate::menu::trigger::{InFlightGuard, MenuOrigin, MenuRequest};
 use crate::menu::{Frame, ItemBody, MenuItem, desk, use_spawn_win32_for_test};
+use crate::session_tests::events_named;
 
 #[test]
 fn route_without_desk_falls_back_to_win32() {
@@ -265,10 +266,7 @@ fn the_first_fallback_warns_and_later_ones_debug() {
         }
     });
 
-    let fallbacks: Vec<_> = events
-        .iter()
-        .filter(|e| e.field_str("event") == Some("menu_fallback"))
-        .collect();
+    let fallbacks = events_named(&events, "menu_fallback");
     assert_eq!(fallbacks.len(), 2, "{events:?}");
     assert_eq!(fallbacks[0].level, Level::WARN);
     assert_eq!(fallbacks[1].level, Level::DEBUG);
@@ -292,10 +290,5 @@ fn stopped_drops_the_menu_without_action_or_win32() {
     assert!(!in_flight(&mut world), "表示中の印は倒れる");
     assert!(desk(&mut world).open.is_none());
     assert!(!called.get());
-    assert!(
-        !events
-            .iter()
-            .any(|e| e.field_str("event") == Some("menu_shown")),
-        "{events:?}"
-    );
+    assert!(events_named(&events, "menu_shown").is_empty(), "{events:?}");
 }

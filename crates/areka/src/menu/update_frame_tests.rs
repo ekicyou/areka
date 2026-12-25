@@ -15,11 +15,12 @@ use std::sync::mpsc;
 use areka_ghost::BasewareRoot;
 use bevy_ecs::schedule::Schedules;
 use bevy_ecs::world::World;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 
 use super::*;
 use crate::menu::{Frame, ItemBody, MenuContext, MenuItem, wire_menu};
+use crate::session_tests::events_named;
 use crate::update::{self, RawUpdateRequest, SubmitVerdict, TargetKind, UpdateReason};
 use areka_session::boot_config::{BootContext, ConfigInputs, CurrentGhost};
 use areka_session::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, GhostRoute};
@@ -107,13 +108,6 @@ fn select(world: &mut World) {
     );
 }
 
-fn named<'a>(events: &'a [CapturedEvent], name: &str) -> Vec<&'a CapturedEvent> {
-    events
-        .iter()
-        .filter(|e| e.field_str("event") == Some(name))
-        .collect()
-}
-
 /// 更新先が在れば、既定名「ネットワーク更新」・`updatebutton.caption`・選べる・印なしの葉。
 #[test]
 fn item_is_a_selectable_leaf_with_the_default_label_and_caption() {
@@ -189,11 +183,11 @@ fn item_is_greyed_while_an_update_runs() {
 fn selecting_submits_one_manual_order_to_the_intake() {
     let (mut world, _tmp) = wired_world("areka-update-frame-select", Some(GHOST_URL));
     let ((), events) = capture(|| select(&mut world));
-    let started = named(&events, "update_order_started");
+    let started = events_named(&events, "update_order_started");
     assert_eq!(started.len(), 1, "依頼はちょうど 1 件: {events:?}");
     assert_eq!(started[0].field_str("origin"), Some("manual"));
     assert_eq!(started[0].field("targets"), Some(r#"["Emo"]"#));
-    let skipped: Vec<_> = named(&events, "update_target_skipped")
+    let skipped: Vec<_> = events_named(&events, "update_target_skipped")
         .iter()
         .map(|e| e.field_str("kind"))
         .collect();
@@ -217,7 +211,7 @@ fn rewiring_gives_a_fresh_registration_with_the_update_frame() {
             crate::menu::staged_menu(&world)
                 .registry
                 .registered_frames(),
-            named(&events, "menu_registration_replaced").len(),
+            events_named(&events, "menu_registration_replaced").len(),
             update_item(&world).map(|i| i.enabled),
         ),
         (

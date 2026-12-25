@@ -26,10 +26,10 @@ use wintf::ecs::Visual;
 use wintf::ecs::layout::Arrangement;
 
 use crate::sample_test_support::{emo2_balloon_root, emo2_root};
-use areka_input::balloon::BalloonWiring;
 use areka_runtime::assets::build_boot_assets;
+use areka_runtime::balloon_visibility::phase::test_support::LINE_TAG;
 use areka_runtime::talk_lifecycle::TalkLifecycleSignal;
-use log_capture_kit::{CapturedEvent, ExpectField, capture};
+use log_capture_kit::{CapturedEvent, ExpectField, capture, events_containing};
 
 use super::test_support::{
     dpi_world, dress_dpi_windows, gpu_on, size_of, spawn_resnap_windows, zero_clock,
@@ -46,8 +46,7 @@ use super::*;
 /// 連言ゆえ、本番の相順を駆動するにはこの 3 点が要る。本番 UI スレッドと同じ MTA で COM を
 /// 初期化する（記憶: areka WUC は MTA スレッドで動く）。実 GPU（`GraphicsCore::new()` は D3D の HARDWARE・WARP には落ちない）。
 ///
-/// ポインタ配線（`BalloonWiring`）も本番同様に置く。不在でも「抑止なし」へ倒れるだけだが、
-/// その縮退の誤りログが相順の観測窓へ毎回混ざるため、観測を濁さないために揃えておく。
+/// 滞在の記録（`BalloonHover`）も置く。無いと「抑止なし」へ倒れる誤りのログが観測窓へ混ざる。
 ///
 /// 先頭は GPU の装置の許可（`GpuPermit`）。組の束縛は後のものから捨てられるので、先頭に置くと装置より後に返る。
 fn gpu_frame_world() -> (
@@ -58,7 +57,6 @@ fn gpu_frame_world() -> (
     let (mut world, gw) = dpi_world();
     areka_session::hooks::install(&mut world);
     let gpu = gpu_on(&mut world);
-    world.put_first_seat_map(BalloonWiring::new(mpsc::channel().0));
     world.put_first_seat_map(BalloonHover::default());
     (gpu, world, gw)
 }
@@ -96,17 +94,9 @@ fn advance_frame(world: &mut World, wiring: RuntimeWiring) -> RuntimeWiring {
         .expect("frame_system は取り出した結線資源を必ず戻す")
 }
 
-/// `[balloon-visibility]` を名乗る行だけを取り出す（他所のログは相順の関心事ではない）。
-fn visibility_lines(events: &[CapturedEvent]) -> Vec<&CapturedEvent> {
-    events
-        .iter()
-        .filter(|e| e.message().contains("[balloon-visibility]"))
-        .collect()
-}
-
 /// 本制御が発行していない可視性変化として記録された行だけを取り出す。
 fn explicit_lines(events: &[CapturedEvent]) -> Vec<&CapturedEvent> {
-    visibility_lines(events)
+    events_containing(events, LINE_TAG)
         .into_iter()
         .filter(|e| e.field("trigger") == Some("\"explicit\""))
         .collect()
@@ -154,7 +144,7 @@ fn assert_established_but_invisible(world: &World, wiring: &RuntimeWiring, scope
     assert_eq!(
         wiring.presenter.target_visible(target),
         Some(false),
-        "{at} scope{scope}: バルーンは不可視のまま（Requirement 1.1／1.2・全 scope 適用の 1.6）"
+        "{at} scope{scope}: バルーンは不可視のまま（全 scope 適用）"
     );
     assert_eq!(
         world.get::<Visual>(view.slot()).map(|v| v.is_visible),
@@ -376,7 +366,7 @@ fn every_frame_from_boot_to_the_first_visible_content_keeps_balloons_invisible()
     assert_eq!(
         wiring.presenter.target_visible(balloon_target(1)),
         Some(false),
-        "喋っていない scope は表示しない（Requirement 2.2）"
+        "喋っていない scope は表示しない"
     );
 }
 
@@ -441,7 +431,7 @@ fn text_slot_stays_invisible_after_the_text_layer_attaches_its_surface() {
     assert_eq!(
         wiring.presenter.target_visible(target),
         Some(false),
-        "改行だけでは可視コンテンツにならず、バルーンも不可視のまま（Requirement 2.3）"
+        "改行だけでは可視コンテンツにならず、バルーンも不可視のまま"
     );
 }
 

@@ -4,6 +4,7 @@
 //! `Input`・`Update` の段・MCP の受け口をそのまま回す）。検体の emo2 は `char2.` 以降の鍵を持たないので、
 //! 起動の窓はスコープ 0・1 だけで、`\p[3]` は descript に無いスコープを名指す。
 
+use crate::session_tests::count;
 use areka_placement::resolver::RectPx;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_placement::seat_windows::{SeatStateForTest as _, SeatWindowsForTest as _};
@@ -233,10 +234,7 @@ fn naming_a_scope_over_the_cap_runs_to_the_end_with_one_warn() {
             .is_some();
         (ran, scopes, carried, gpu.shutdown())
     });
-    let over_cap = events
-        .iter()
-        .filter(|e| e.level == Level::WARN && e.field_str("event") == Some("scope_over_cap"))
-        .count();
+    let over_cap = count(&events, "scope_over_cap", Level::WARN);
     let errors: Vec<_> = events.iter().filter(|e| e.level == Level::ERROR).collect();
 
     assert_eq!(

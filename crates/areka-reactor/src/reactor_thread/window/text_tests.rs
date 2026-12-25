@@ -1,5 +1,6 @@
+use std::ptr::null_mut;
+
 use log_capture_kit::capture;
-use windows_reactor::Callback;
 
 use super::*;
 use crate::api::{Block, BlockBody, CopyButton, TabBody, TextRun, TextTab, TextWindowId};
@@ -127,8 +128,19 @@ fn the_copy_status_follows_the_copy_result() {
 }
 
 #[test]
-fn the_window_opens_at_720_by_640_dip() {
-    assert_eq!((CLIENT_WIDTH, CLIENT_HEIGHT), (720.0, 640.0));
+fn a_window_that_cannot_be_read_is_recorded_and_gets_the_standard_minimum() {
+    let (minimum, events) = capture(|| fit_open_window(TextWindowId(1), null_mut()));
+    assert_eq!(minimum, (480.0, 320.0));
+    assert_eq!(events.len(), 1, "{events:?}");
+    let failed = &events[0];
+    assert_eq!(failed.level, tracing::Level::WARN);
+    assert_eq!(
+        failed.field_str("event"),
+        Some("reactor_text_window_failed")
+    );
+    assert_eq!(failed.field_str("step"), Some("fit"));
+    assert_eq!(failed.field("window"), Some("1"));
+    assert!(failed.field_str("error").is_some(), "{events:?}");
 }
 
 fn body_shown(tab: &TextTab, zoom: usize) -> String {
@@ -187,12 +199,32 @@ fn with_status(statuses: [Option<&str>; 2]) -> TextWindowDescription {
     let mut window = description("本文");
     for (tab, status) in window.tabs.iter_mut().zip(statuses) {
         tab.status = status.map(str::to_string);
+        if status.is_some() {
+            tab.copy = None;
+        }
     }
     window
 }
 
 fn footer_shown(window: &TextWindowDescription, selected: Option<usize>) -> Option<String> {
-    footer(&window.tabs, selected, 4, |_| {}).map(|view| format!("{view:?}"))
+    footer_in(window, selected, CopyState::Idle)
+}
+
+fn footer_in(
+    window: &TextWindowDescription,
+    selected: Option<usize>,
+    copy: CopyState,
+) -> Option<String> {
+    let message = |_| Callback::new(|()| {});
+    footer(&window.tabs, selected, 4, copy, |_| {}, &message)
+        .map(|footer| format!("{:?}", View::from(footer)))
+}
+
+fn thickness(id: &str, [left, top, right, bottom]: [f64; 4]) -> String {
+    format!(
+        "id: {id}, value: Thickness(Thickness {{ left: {left:?}, top: {top:?}, \
+         right: {right:?}, bottom: {bottom:?} }})"
+    )
 }
 
 #[test]
@@ -233,12 +265,88 @@ fn the_footer_shows_the_zoom_list_and_the_selected_tabs_status() {
 }
 
 #[test]
-fn the_footer_is_absent_without_a_status_on_the_selected_tab() {
-    let window = with_status([Some("readme.txt"), None]);
+fn the_footer_is_absent_without_a_copy_button_or_a_status_on_the_selected_tab() {
+    let window = description("本文");
     assert!(footer_shown(&window, Some(0)).is_some());
     assert_eq!(footer_shown(&window, Some(1)), None);
+    assert_eq!(footer_shown(&window, Some(2)), None);
     assert_eq!(footer_shown(&window, None), None);
-    assert_eq!(footer_shown(&description("本文"), Some(0)), None);
+}
+
+#[test]
+fn the_footer_shows_the_copy_button_and_the_copy_result() {
+    let window = description("本文");
+    for (copy, result) in [
+        (CopyState::Idle, "\"\""),
+        (CopyState::Done, "\"写せた\""),
+        (CopyState::Failed, "\"写せなかった\""),
+    ] {
+        let shown = footer_in(&window, Some(0), copy).expect("footer");
+        for part in ["kind: Button", "\"写す\"", "id: Click"] {
+            assert!(shown.contains(part), "{part}: {shown}");
+        }
+        assert!(
+            shown.contains(&format!("id: Text, value: String({result})")),
+            "{shown}"
+        );
+        assert!(!shown.contains("ComboBox"), "{shown}");
+    }
+}
+
+#[test]
+fn the_footer_is_a_low_row_that_grows_with_its_text() {
+    let window = with_status([None, Some("README.md  UTF-8")]);
+    let copy = footer_shown(&window, Some(0)).expect("footer");
+    let zoom = footer_shown(&window, Some(1)).expect("footer");
+    for shown in [&copy, &zoom] {
+        for part in [
+            thickness("BorderThickness", [0.0, 1.0, 0.0, 0.0]),
+            thickness("Padding", [16.0, 4.0, 16.0, 4.0]),
+            "CardStroke".to_string(),
+            "size: Auto, min: None, max: None }, GridLength { size: Star(1.0)".to_string(),
+            "id: ColumnSpacing, value: F64(8.0)".to_string(),
+            "id: GridColumn, value: I32(1)".to_string(),
+            "variant: \"Wrap\"".to_string(),
+        ] {
+            assert!(shown.contains(&part), "{part}: {shown}");
+        }
+        assert_eq!(shown.matches("variant: \"Center\"").count(), 2, "{shown}");
+        assert!(!shown.contains("id: Height"), "{shown}");
+    }
+    let minimum = "id: MinHeight, value: F64(24.0)";
+    assert_eq!(copy.matches(minimum).count(), 2, "{copy}");
+    assert!(
+        copy.contains(&thickness("Padding", [11.0, 1.0, 11.0, 3.0])),
+        "{copy}"
+    );
+    assert_eq!(zoom.matches(minimum).count(), 1, "{zoom}");
+    for part in [
+        "id: MinWidth, value: F64(96.0)",
+        "id: MaxWidth, value: F64(224.0)",
+    ] {
+        assert!(zoom.contains(part), "{part}: {zoom}");
+    }
+}
+
+#[test]
+fn a_tab_holds_only_its_text_inside_the_outer_margin() {
+    let drawing = Drawing {
+        tab: 0,
+        zoom: DEFAULT_ZOOM,
+        bold: false,
+        failed: &FailedImages::new(),
+        message: &|_| Callback::new(|()| {}),
+    };
+    let tab = &description("本文").tabs[0];
+    let shown = format!("{:?}", View::from(tab_content(tab, drawing)));
+    assert!(
+        shown.contains(&thickness("Padding", [16.0, 12.0, 16.0, 12.0])),
+        "{shown}"
+    );
+    assert!(shown.contains("\"上\""), "{shown}");
+    for absent in ["Button", "写す", "StackPanel"] {
+        assert!(!shown.contains(absent), "{absent}: {shown}");
+    }
 }
 
 #[test]
@@ -281,6 +389,18 @@ fn the_scroll_position_belongs_to_the_window_title() {
     let shown = |title| format!("{:?}", scroller(title, TextBlock::new().text("本文")));
     assert_eq!(shown("甲 の説明書"), shown("甲 の説明書"));
     assert_ne!(shown("甲 の説明書"), shown("乙 の説明書"));
+}
+
+#[test]
+fn a_press_on_an_empty_part_belongs_to_the_window() {
+    let footer = || Border::new().content(TextBlock::new().text("下の端"));
+    for footer in [None, Some(footer())] {
+        let shown = format!("{:?}", tabs_over_footer(TabView::new(), footer));
+        assert!(
+            shown.contains(&format!("{:?}", Color::transparent())),
+            "{shown}"
+        );
+    }
 }
 
 #[test]

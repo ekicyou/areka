@@ -104,3 +104,9 @@ SSP プロパティ木の過半は `currentghost` の外にある——`system.*
 - `ghost-material-metadata` が `descript.txt` の新しいキー `supporturl`・`borrowable` を読む。SHIORI からこの 2 つを読むプロパティの口は、この spec が受け持つ。
 - 要件と設計にはまだ無い。実装を始めるときの /kiro-validate-design で、プロパティの名前と、入れるかどうかを決める。後に着地した側がつなぐ。
 - 出どころ: `ghost-material-metadata/requirements.md`「次の棚卸へ渡すこと」。
+
+## 申し送り（`audit-app-leftovers` より）
+
+- 設計が `settle` を足す `ghost_switch_boot.rs` の `take_down` と、`ghost_session_runtime.rs` の `rebuild_runtime_in_place` は、実行系を降ろして所要を記録する手順を、共有の関数 `shut_down_timed`（`ghost_session_runtime.rs`）で行う。
+- `settle` は、`take_down` では `shut_down_timed` の呼び出しの後（関数の終わり）に置けばよい。
+- 参照先: `completed/audit-app-leftovers/design.md` の Revalidation Triggers。

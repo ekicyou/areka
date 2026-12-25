@@ -50,8 +50,8 @@ const RUST_LOG: &str = "info,areka_reactor=debug,areka::reactor=debug,\
 /// 待つのをやめて失敗になり、子は `Run` の破棄で終わる。
 const SAFETY_EXIT: Duration = Duration::from_secs(60);
 const DEADLINE: Duration = Duration::from_secs(75);
-/// 開いた窓を見る最短の長さ。筋書きが 1 秒後にもう一度開くので、その分も入れる。
-const WATCH: Duration = Duration::from_millis(2_500);
+/// 開いた窓を見る最短の長さ。筋書きが 1 回目の頼みの 10 秒後にもう一度開くので、その分も入れる。
+const WATCH: Duration = Duration::from_millis(11_500);
 /// 窓が落ち着いたと見る、すぐ応え続けた長さ。
 const QUIET: Duration = Duration::from_secs(1);
 /// これより遅い応えを、固まったと数える。
@@ -140,7 +140,7 @@ fn open_watch_and_close(places: [(&'static str, Amounts); 3], rec: &mut Records)
     let requested = wait_line(&mut run, REQUESTED);
     let loaded = wait_line(&mut run, LOADED);
     let opened = wait_line(&mut run, OPENED);
-    let watched = watch(readme_window(&run).h, SAFETY_EXIT).unwrap_or_else(|| {
+    let watched = watch(readme_window(&run).h, WATCH, SAFETY_EXIT).unwrap_or_else(|| {
         panic!(
             "説明書の窓が消えたか、{SAFETY_EXIT:?} の内に落ち着かない。\n{}",
             run.output()
@@ -235,13 +235,13 @@ struct Watched {
 
 /// 開いた窓へ空の知らせを、すぐ応え続けるようになるまで送る。`limit` の内にそうならないか、窓が消えれば
 /// `None`。
-fn watch(window: HWND, limit: Duration) -> Option<Watched> {
+fn watch(window: HWND, shortest: Duration, limit: Duration) -> Option<Watched> {
     let started = Instant::now();
     let mut watched = Watched {
         longest: Duration::ZERO,
         settled: Duration::ZERO,
     };
-    while started.elapsed() < WATCH.max(watched.settled + QUIET) {
+    while started.elapsed() < shortest.max(watched.settled + QUIET) {
         let asked = Instant::now();
         let left = limit.checked_sub(started.elapsed())?;
         // SAFETY: ポインタを運ばない知らせを送るだけ。窓が消えれば 0 で戻る。応えの値は受け取らない。
@@ -363,7 +363,7 @@ fn window_frozen_for(frozen: Duration) -> HWND {
 fn a_freeze_is_measured_in_full() {
     let frozen = Duration::from_secs(1);
     let window = window_frozen_for(frozen);
-    let watched = watch(window, SAFETY_EXIT).expect("応える窓");
+    let watched = watch(window, QUIET, SAFETY_EXIT).expect("応える窓");
     assert!(watched.longest > frozen / 2, "{:?}", watched.longest);
     assert!(watched.settled >= watched.longest);
 }
@@ -372,7 +372,7 @@ fn a_freeze_is_measured_in_full() {
 fn a_window_that_never_answers_is_given_up_at_the_limit() {
     let window = window_frozen_for(Duration::from_secs(8));
     let started = Instant::now();
-    assert!(watch(window, Duration::from_millis(300)).is_none());
+    assert!(watch(window, QUIET, Duration::from_millis(300)).is_none());
     let gave_up = started.elapsed();
     assert!(gave_up >= Duration::from_millis(290), "{gave_up:?}");
     assert!(gave_up < Duration::from_secs(4), "{gave_up:?}");

@@ -137,18 +137,18 @@ const ALLOWED_DIRECT_CALLS: &[(&str, &str)] = &[
     ),
     (
         "crates/log-capture-kit/tests/capture_calibration_test.rs",
-        "硬化なしの捕捉が取りこぼすことを別プロセスで示す較正（要件 3.4-b）の、意図的な素の呼出。\
-         共有機構へ寄せると較正が空振りになり、本仕様の中心的な主張が無証跡に戻る",
+        "硬化なしの捕捉が取りこぼすことを別プロセスで示す較正の、意図的な素の呼出。\
+         共有機構へ寄せると較正が空振りになり、硬化が要ることの裏づけが無くなる",
     ),
     (
         "crates/areka-actor/src/spawn.rs",
         "窓の中で起こしたアクターのスレッドへ窓の受け手を引き継ぐため、子のスレッドの既定を差す。\
          差すのは起こした側の受け手が開いている捕捉の窓（目印に答える受け手）のときだけで、\
-         本番では差さない（actor-thread-log-capture 要件 3.6）",
+         本番では差さない",
     ),
     (
         "crates/areka-actor/tests/ui_span_test.rs",
-        "UI アクターの区間が poll の間だけ入ることを、区間の出入りを数える受け手で見る。共有の捕捉の受け手は区間を数えないので素の set_default が要る（audit-sylphya-actor #2）",
+        "UI アクターの区間が poll の間だけ入ることを、区間の出入りを数える受け手で見る。共有の捕捉の受け手は区間を数えないので素の set_default が要る",
     ),
     (
         "crates/areka/src/roots/edit_tests.rs",
@@ -195,7 +195,7 @@ const ALLOWED_GLOBAL_CAPTURE: &[(&str, &str)] = &[
     (
         "crates/areka-ghost/tests/ghost/spine_e2e_test_global_log_probe.rs",
         "観測したいログが別スレッド（areka-actor のアクター）で発火するため、スレッド局所の\
-         既定 API では原理的に捕まらない。要件 1.6 が求める「明示的に区別された別の API」の利用",
+         既定 API では原理的に捕まらない。そのために既定と区別して設けた別の API の利用",
     ),
     (
         "crates/areka-seriko/tests/loop_integration.rs",
@@ -344,13 +344,10 @@ fn the_direct_call_allow_table_declares_its_own_size_and_reasons() {
     assert_eq!(
         ALLOWED_DIRECT_CALLS.len(),
         ALLOWED_DIRECT_CALLS_COUNT,
-        "例外表の件数が宣言と食い違う。項目の追加は表と件数の 2 箇所を明示的に編集すること（要件 8.2）"
+        "例外表の件数が宣言と食い違う。項目の追加は表と件数の 2 箇所を明示的に編集すること"
     );
     for (path, reason) in ALLOWED_DIRECT_CALLS {
-        assert!(
-            !reason.trim().is_empty(),
-            "例外には理由が要る（要件 8.1）: {path}"
-        );
+        assert!(!reason.trim().is_empty(), "例外には理由が要る: {path}");
         assert!(
             !path.contains('*') && path.ends_with(".rs"),
             "例外はファイル 1 件を逐語で指すこと（総括的な指定は暗黙の増加を許す）: {path}"
@@ -371,7 +368,7 @@ fn the_shared_crate_definition_really_holds_the_direct_calls() {
             "crates/log-capture-kit/src/filter.rs".to_string(),
             "crates/log-capture-kit/src/global.rs".to_string(),
         ]),
-        "共有機構の定義箇所が動いている。要件 1.1 は定義を 1 箇所に保つことを求めている"
+        "共有機構の定義箇所が動いている。ログ捕捉の硬化機構の定義はワークスペースで 1 箇所に保つ決まりである"
     );
 }
 
@@ -420,7 +417,7 @@ fn every_use_of_the_all_thread_capture_is_listed_with_a_reason() {
     assert!(
         violations.is_empty(),
         "全スレッド捕捉は既定の捕捉 API と意味論が違う（窓の外・他スレッドのイベントも入る）。\
-         利用するファイルは理由付きで ALLOWED_GLOBAL_CAPTURE へ明示的に追加すること（要件 1.6）:\n{}",
+         利用するファイルは理由付きで ALLOWED_GLOBAL_CAPTURE へ明示的に追加すること:\n{}",
         render(&violations)
     );
 }
@@ -440,7 +437,7 @@ fn the_all_thread_capture_table_declares_its_own_size_and_reasons() {
     assert_eq!(
         ALLOWED_GLOBAL_CAPTURE.len(),
         ALLOWED_GLOBAL_CAPTURE_COUNT,
-        "別表の件数が宣言と食い違う。項目の追加は表と件数の 2 箇所を明示的に編集すること（要件 8.2）"
+        "別表の件数が宣言と食い違う。項目の追加は表と件数の 2 箇所を明示的に編集すること"
     );
     for (path, reason) in ALLOWED_GLOBAL_CAPTURE {
         assert!(!reason.trim().is_empty(), "別表には理由が要る: {path}");
@@ -494,7 +491,7 @@ fn the_shared_crate_never_appears_in_a_production_dependency_table() {
     }
     assert!(
         violations.is_empty(),
-        "共有 crate はテスト専用で、製品側の依存に現れてはいけない（要件 1.3・11.5）:\n{}",
+        "共有 crate はテスト専用で、製品側の依存に現れてはいけない:\n{}",
         violations.join("\n")
     );
 }

@@ -216,13 +216,9 @@ fn box_moves_with_the_picture_when_the_picture_arrives_first() {
     assert_eq!(
         cage.look(0),
         boxed(PLAIN_SURFACE_ID, AT_FACE10),
-        "絵だけ届いたフレーム: 新しい絵の上で箱は新しい置き場所（要件 1.1）"
+        "絵だけ届いたフレーム: 新しい絵の上で箱は新しい置き場所"
     );
-    assert_eq!(
-        cage.reports(),
-        NO_REPORT,
-        "箱は出たままなので組は欠けない（要件 2.1）"
-    );
+    assert_eq!(cage.reports(), NO_REPORT, "箱は出たままなので組は欠けない");
 
     cage.surface(0, PLAIN_SURFACE);
     cage.frame();
@@ -250,12 +246,12 @@ fn box_stays_with_the_picture_when_the_script_surface_arrives_first() {
     assert_eq!(
         cage.look(0),
         boxed(BOX_SURFACE_ID, AT_FACE0),
-        "`\\s` だけ届いたフレーム: 絵が前のままなので箱も前の置き場所（要件 1.1）"
+        "`\\s` だけ届いたフレーム: 絵が前のままなので箱も前の置き場所"
     );
     assert_eq!(
         cage.reports(),
         NO_REPORT,
-        "写しは空にならず、空の組は届かない（要件 2.1）"
+        "写しは空にならず、空の組は届かない"
     );
 
     cage.picture(0, PLAIN_SURFACE_ID);
@@ -263,7 +259,7 @@ fn box_stays_with_the_picture_when_the_script_surface_arrives_first() {
     assert_eq!(
         cage.look(0),
         boxed(PLAIN_SURFACE_ID, AT_FACE10),
-        "絵が届いたフレームで箱も新しい置き場所へ（要件 1.1）"
+        "絵が届いたフレームで箱も新しい置き場所へ"
     );
     assert_eq!(
         cage.reports(),
@@ -285,13 +281,9 @@ fn window_and_box_swap_with_the_picture_when_the_picture_arrives_first() {
     assert_eq!(
         cage.look(0),
         windowed(PLAIN_SURFACE_ID),
-        "絵が替わったフレームで箱が消え、窓が出る（要件 1.2・1.8）"
+        "絵が替わったフレームで箱が消え、窓が出る"
     );
-    assert_eq!(
-        cage.reports(),
-        NO_REPORT,
-        "片方が出続けるので組は欠けない（要件 2.2）"
-    );
+    assert_eq!(cage.reports(), NO_REPORT, "片方が出続けるので組は欠けない");
     cage.surface(0, PLAIN_SURFACE);
     cage.frame();
     assert_eq!(
@@ -307,13 +299,9 @@ fn window_and_box_swap_with_the_picture_when_the_picture_arrives_first() {
     assert_eq!(
         cage.look(0),
         boxed(BOX_SURFACE_ID, AT_FACE0),
-        "絵が替わったフレームで窓が隠れ、保持していた箱の文字が出直す（要件 1.4・1.8）"
+        "絵が替わったフレームで窓が隠れ、保持していた箱の文字が出直す"
     );
-    assert_eq!(
-        cage.reports(),
-        NO_REPORT,
-        "片方が出続けるので組は欠けない（要件 2.2）"
-    );
+    assert_eq!(cage.reports(), NO_REPORT, "片方が出続けるので組は欠けない");
     cage.surface(0, BOX_SURFACE);
     cage.frame();
     assert_eq!(
@@ -337,15 +325,15 @@ fn window_and_box_swap_with_the_picture_when_the_script_surface_arrives_first() 
     assert_eq!(
         cage.look(0),
         boxed(BOX_SURFACE_ID, AT_FACE0),
-        "`\\s` だけ届いたフレーム: 絵が前のままなので箱を出し続け、窓は出さない（要件 1.8）"
+        "`\\s` だけ届いたフレーム: 絵が前のままなので箱を出し続け、窓は出さない"
     );
-    assert_eq!(cage.reports(), NO_REPORT, "組は欠けない（要件 2.2）");
+    assert_eq!(cage.reports(), NO_REPORT, "組は欠けない");
     cage.picture(0, PLAIN_SURFACE_ID);
     cage.frame();
     assert_eq!(
         cage.look(0),
         windowed(PLAIN_SURFACE_ID),
-        "絵が替わったフレームで箱が消え、窓が出る（要件 1.2・1.8）"
+        "絵が替わったフレームで箱が消え、窓が出る"
     );
     assert_eq!(cage.reports(), NO_REPORT);
 
@@ -355,15 +343,15 @@ fn window_and_box_swap_with_the_picture_when_the_script_surface_arrives_first() 
     assert_eq!(
         cage.look(0),
         windowed(PLAIN_SURFACE_ID),
-        "`\\s` だけ届いたフレーム: 絵が前のままなので窓を出し続け、箱は出さない（要件 1.8）"
+        "`\\s` だけ届いたフレーム: 絵が前のままなので窓を出し続け、箱は出さない"
     );
-    assert_eq!(cage.reports(), NO_REPORT, "組は欠けない（要件 2.2）");
+    assert_eq!(cage.reports(), NO_REPORT, "組は欠けない");
     cage.picture(0, BOX_SURFACE_ID);
     cage.frame();
     assert_eq!(
         cage.look(0),
         boxed(BOX_SURFACE_ID, AT_FACE0),
-        "絵が替わったフレームで窓が隠れ、保持していた箱の文字が出直す（要件 1.4・1.8）"
+        "絵が替わったフレームで窓が隠れ、保持していた箱の文字が出直す"
     );
     assert_eq!(cage.reports(), NO_REPORT);
 }
@@ -381,12 +369,12 @@ fn moving_into_an_empty_window_drops_the_scope_until_the_first_glyph() {
     assert_eq!(
         cage.look(0),
         blank(PLAIN_SURFACE_ID),
-        "絵が替わったフレームで箱が消え、移る先の窓は空なので出ない（要件 1.2・1.8）"
+        "絵が替わったフレームで箱が消え、移る先の窓は空なので出ない"
     );
     assert_eq!(
         cage.reports(),
         vec![Vec::new()],
-        "箱も窓も出ていないフレームでスコープを外す（要件 2.3）"
+        "箱も窓も出ていないフレームでスコープを外す"
     );
 
     cage.surface(0, PLAIN_SURFACE);
@@ -422,7 +410,7 @@ fn text_written_before_the_picture_arrives_appears_with_the_picture() {
     assert_eq!(
         cage.look(0),
         boxed(BOX_SURFACE_ID, AT_FACE0),
-        "絵が替わる前のフレームは前の表示のまま（`\\s` の後の文字はまだ窓に出ない・要件 1.9）"
+        "絵が替わる前のフレームは前の表示のまま（`\\s` の後の文字はまだ窓に出ない）"
     );
     assert_eq!(cage.reports(), NO_REPORT);
     cage.picture(0, PLAIN_SURFACE_ID);
@@ -430,7 +418,7 @@ fn text_written_before_the_picture_arrives_appears_with_the_picture() {
     assert_eq!(
         cage.look(0),
         windowed(PLAIN_SURFACE_ID),
-        "絵が替わったフレームで、あいだに書いた文字が窓に出る（要件 1.9）"
+        "絵が替わったフレームで、あいだに書いた文字が窓に出る"
     );
     assert_eq!(cage.reports(), NO_REPORT);
 
@@ -441,7 +429,7 @@ fn text_written_before_the_picture_arrives_appears_with_the_picture() {
     assert_eq!(
         cage.look(0),
         windowed(PLAIN_SURFACE_ID),
-        "絵が替わる前のフレームは前の表示のまま（`\\s` の後の文字はまだ箱に出ない・要件 1.9）"
+        "絵が替わる前のフレームは前の表示のまま（`\\s` の後の文字はまだ箱に出ない）"
     );
     assert_eq!(cage.reports(), NO_REPORT);
     cage.picture(0, BOX_SURFACE_ID);
@@ -449,7 +437,7 @@ fn text_written_before_the_picture_arrives_appears_with_the_picture() {
     assert_eq!(
         cage.look(0),
         boxed(BOX_SURFACE_ID, AT_FACE0),
-        "絵が替わったフレームで箱に出る（要件 1.9）"
+        "絵が替わったフレームで箱に出る"
     );
     assert_eq!(cage.reports(), NO_REPORT);
 }
@@ -494,12 +482,12 @@ fn box_only_after_hiding_the_window_reports_without_a_warning() {
     assert_eq!(
         warned.len(),
         0,
-        "箱だけの普通の使い方で警告の段の行を出さない（要件 3.2）: {warned:?}"
+        "箱だけの普通の使い方で警告の段の行を出さない: {warned:?}"
     );
     assert_eq!(
         cage.reports(),
         vec![vec![(0, 0)]],
-        "要件 5.5 の番号（切り替えていない普通のバルーン＝0）で 1 度だけ載る（要件 3.1）"
+        "そのスコープの普通のバルーンの今の面の番号（切り替えていないので 0）で 1 度だけ載る"
     );
 
     cage.frame();

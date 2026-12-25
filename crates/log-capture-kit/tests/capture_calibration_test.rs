@@ -178,6 +178,6 @@ fn child_hardened_capture_keeps_the_event() {
     assert_eq!(
         hardened_capture_count(),
         1,
-        "硬化ありの捕捉が窓内先着の発行点を取りこぼした（要件 3.2／3.4-a）"
+        "硬化ありの捕捉が窓内先着の発行点を取りこぼした"
     );
 }
