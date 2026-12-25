@@ -660,14 +660,14 @@ function Test-SandboxRun([string]$LogText) # -> { Name; Ok; Detail }[]（ちょ�
 
 - 前提の検査（外れたら 3）: 管理者である／セッションの番号が 0 でない／`<KitsRoot>\App Certification Kit\appcert.exe` が在る。
 - `appcert.exe reset` の後に `appcert.exe test -appxpackagepath <物> -reportoutputpath <target/msix-local/wack-{日時}.xml>` を回す【確】。
-- WACK は物を入れて調べるので、署名済みの物を渡すよう文書に書く【推】。
+- 署名済みの物を渡すよう文書に書く。測ったのは署名済みの `.msix` だけで、署名の無い物は試していない。このときの WACK は、アプリを展開せずに調べると出力した【実機で測った】（`research.md` 11.6）。
 
 ```powershell
 function Read-WackReport([string]$XmlText) # -> { Overall; Items = { Result; Name; Messages[] }[] }。Overall を読めなければ throw
 ```
 
-- 根の要素の `OVERALL_RESULT` 属性と、`TEST` の要素の結果を読む。報告書の形を書いた文書は見つからず、要素の名前は記憶による【推】。
-- 不合格と警告の項目を印字する。全体が `PASS` か `WARNING` なら 0、読めなければ 1、それ以外は 2。
+- 根の `REPORT` の属性 `OVERALL_RESULT` を読む。項目は `REPORT/REQUIREMENTS/REQUIREMENT/TEST` で、名前は属性 `NAME`、結果は子の `RESULT` の中の文字（CDATA）、文は `MESSAGES/MESSAGE` の属性 `TEXT`【実機で測った】。名前と文は日本語なので、判定には使わない。
+- 結果が `FAIL` か `WARNING` の項目を印字する。任意の検査（`OPTIONAL="TRUE"`）の `FAIL` は全体を `FAIL` にしないことがある（`FAIL` が 2 つで全体は `WARNING`）【実機で測った】ので、項目は全体の結果と別に拾う。終了コードは全体の結果だけで決める。全体が `PASS` か `WARNING` なら 0、読めなければ 1、それ以外は 2。
 
 ### 文書
 
@@ -680,7 +680,7 @@ function Read-WackReport([string]$XmlText) # -> { Overall; Items = { Result; Nam
 3. 開発者の手で行う作業のチェックリスト 4 つ（証明書の信頼・WACK・Sandbox の有効化・Identity の値）。
 4. 署名 → 入れる → 外す → 証明書の片付け。外すと記憶が消えること。手元用とストア用は別のアプリとして入り、別名はどちらか一方にだけ効くこと。
 5. 依存のフレームワークの取り寄せ元。Windows App Runtime は NuGet の `Microsoft.WindowsAppSDK.Runtime`、VCLibs は Visual Studio の UWP の部品が置くフォルダ。
-6. Sandbox と WACK の回し方と結果の読み方。WACK は手元の目安で、合否を決めるのはストアの認定であること。PE に署名が無いという警告は毎回出る見込みであること。
+6. Sandbox と WACK の回し方と結果の読み方。WACK は手元の目安で、合否を決めるのはストアの認定であること。全体が `WARNING`（終了コード 0）でも、任意の検査の `FAIL` が印字されうること。
 7. ストアが版を断ったときに変える 1 か所（`tools/msix-common.ps1` の `ConvertTo-MsixVersion`）と、変えた後の例 `1.4.1.0`。
 
 ## Windows で測る値
@@ -691,8 +691,8 @@ function Read-WackReport([string]$XmlText) # -> { Overall; Items = { Result; Nam
 
 | # | 測る物 | 仮の答え | 外れたら直す所 |
 |---|---|---|---|
-| W1 | WACK の「Platform appropriate files」の結果 | x64 は合格。arm64 は合格（文書に決まりが無い） | x64: `$MSIX_EXCLUDE.x64`。⚠ arm64: x86 と x64 の補助 exe は外すと同梱のゴーストが動かない。開発者に報告し、ストアの認定で実際に断られるかを `msix-store-release` で確かめる |
-| W2 | ストアが隠した Application に免除を求めるか | 求めるかもしれない | 免除を申請する（`msix-store-release`）。申請が通らなければ、中継を隠さずに見せる形など、別の案を開発者と決める（W3 の形には替えられない） |
+| W1 | WACK の「Platform appropriate files」の結果 | x64 は合格（【実機で測った】）。arm64 は合格（文書に決まりが無い。arm64 の機械が無いので測っていない。x64 の機械で掛けることも試していない） | x64: `$MSIX_EXCLUDE.x64`。⚠ arm64: x86 と x64 の補助 exe は外すと同梱のゴーストが動かない。開発者に報告し、ストアの認定で実際に断られるかを `msix-store-release` で確かめる |
+| W2 | ストアが隠した Application に免除を求めるか。Application が 2 つあることで断るか | 免除は求めるかもしれない。2 つあることで断るかは分からない。WACK の「アプリケーション数」は `FAIL`（任意の検査）【実機で測った】（`research.md` 11.6） | 免除を申請する（`msix-store-release`）。申請が通らなければ、中継を隠さずに見せる形など、別の案を開発者と決める（W3 の形には替えられない）。⚠ 中継を見せても Application は 2 つのままで、「アプリケーション数」の `FAIL` は消えない。2 つあることで断られたら、別の形を開発者と決める |
 | W3 | Application 1 つに別名の `Extension` を 2 つ並べた形が、入って両方効くか | 分からない（逃げ道としてだけ測る） | 【実機で測った】`makeappx` が断る（0x80080204。1 つの Application に別名の `Extension` は 1 つだけ）。逃げ道には使えない。雛形は 2 つの Application のままでよい |
 | W4 | 別名で起こした中継の標準入出力がつながるか | 【実機で測った】つながる。`Subsystem` は要らない | 雛形で中継の Application に `Subsystem` を足す。⚠ それでも駄目なら中継の exe の作りを変えることになり、この spec の外なので開発者に報告する |
 | W5 | 別名で起こした areka に環境変数と標準出力が届くか | 使わないので、どちらでもよい | 直す所は無い |
@@ -700,9 +700,9 @@ function Read-WackReport([string]$XmlText) # -> { Overall; Items = { Result; Nam
 | W7 | マニフェストの依存だけで WinUI が起きるか（`msix-app-identity` の設計は、上流が identity のあるときに `AddPackageDependency` を呼ばないとソースで確かめた） | 起きる | この spec に直す所は無い（`msix-app-identity`） |
 | W8 | ストアが `0.4.1.0` を受け付けるか | 断られる見込みが高い | `ConvertTo-MsixVersion` の 1 行と、その期待値 |
 | W9 | `-PreserveApplicationData` が署名済みの物に効くか | 効かないものとして作る | 【実機で測った】効かない（0x80073CFA）。直す所は無い |
-| W10 | `頬差分.pdn` が `makeappx`・WACK・ストアを通るか | 通る（`makeappx` は【実機で測った】） | `$MSIX_EXCLUDE` に足す。⚠ 要件 6.1 の例外が増えるので、開発者に報告する |
+| W10 | `頬差分.pdn` が `makeappx`・WACK・ストアを通るか | 通る（`makeappx` と WACK は【実機で測った】） | `$MSIX_EXCLUDE` に足す。⚠ 要件 6.1 の例外が増えるので、開発者に報告する |
 | W11 | `priconfig.xml` で PRI ができ、タスクバーの地の板が消えるか | 【実機で測った】PRI はできる。暗いタスクバーでも明るいタスクバー（Sandbox の中）でも、地の板は見えない | `priconfig.xml`。使えなければ `makepri` の行と修飾の付いた絵 15 枚をやめ、`$MSIX_FOOTPRINT` から `resources.pri` を外す |
-| W12 | WACK の報告書の形 | 上の LocalWack のとおり | `Read-WackReport` |
+| W12 | WACK の報告書の形 | 【実機で測った】上の LocalWack のとおり | `Read-WackReport` |
 | W13 | `makeappx` が雛形と配置を断らないか | 【実機で測った】断らない | 雛形 |
 | W14 | GitHub の runner で道具が見つかるか | 見つかる | `Find-SdkTool`（探す場所を足す） |
 | W15 | `Import-Module -UseWindowsPowerShell` で `Appx`・`PKI` が使えるか | 【実機で測った】使える。`Add-AppxPackage` の `-DependencyPath` の並びだけは正しく渡らない | `Import-WindowsModule`。駄目なら、そのコマンドを `powershell.exe` の子で回す |

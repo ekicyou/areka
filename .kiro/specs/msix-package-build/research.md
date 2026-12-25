@@ -9,7 +9,7 @@
 ## 1. 要約
 
 - **土台は揃っている**。`tools/package.ps1` の `stage-{arch}`・zip の判定の関数・`-SelfTest` をそのまま使える。無いのは、マニフェスト・版の変換・`REQUIRED_RUNTIME` を読む口・MSIX 用の絵・包む段・手元の確かめのスクリプトの全部。
-- **要件とぶつかる発見が 1 つある**。WACK の必須の検査「Platform appropriate files」は、x64 のパッケージに Arm のバイナリがあると不合格にすると文書に書かれている。今の要件 6.1（zip のファイルを全部入れる）どおりなら、x64 の `.msix` に `areka-shiori-host.arm64.exe` が入る（4.5 節）。
+- **要件とぶつかる発見が 1 つある**。WACK の必須の検査「Platform appropriate files」は、x64 のパッケージに Arm のバイナリがあると不合格にすると文書に書かれている。今の要件 6.1（zip のファイルを全部入れる）どおりなら、x64 の `.msix` に `areka-shiori-host.arm64.exe` が入る（4.5 節）。実機の報告書では、この検査に任意の印が付いていた（11.6）。
 - **ストアの版 `0.4.1.0` は断られる見込みが高い**。「1 つ目は 0 にできない」という決まりは、今は MSIX アプリ用のページに載っている（4.4 節）。
 - **中継の別名は、隠した 2 つ目の Application で出すのが文書と前例に合う**。ただしストアの受け付けで免除（`HeadlessAppBypass`）を求められた前例がある（4.1 節）。
 - 推しは案 C（`package.ps1` に段を足し、MSIX の関数は別ファイル、手元の確かめは別スクリプト）。規模 L（1〜2 週）・危うさは中（ストアと Sandbox の分は、Windows でしか確かめられない）。
@@ -111,7 +111,7 @@ Windows SDK の NuGet（`Microsoft.Windows.SDK.CPP` 10.0.28000.3231）に入っ�
 
 ### 4.5 ほかの CPU 種別の exe（要件 1.4・6.1）
 
-- WACK の**必須の検査**「Platform appropriate files test」の決まり: 「If the Target Processor Architecture for your app is x64 … the package can also include x86 files … **If the package contains Arm binary or image type files … it will fail the test**」。【確】[windows-desktop-bridge-app-tests](https://learn.microsoft.com/en-us/windows/uwp/debug-test-perf/windows-desktop-bridge-app-tests)。必須の検査はストアの合否に使うとも書かれている。
+- WACK の**必須の検査**「Platform appropriate files test」の決まり: 「If the Target Processor Architecture for your app is x64 … the package can also include x86 files … **If the package contains Arm binary or image type files … it will fail the test**」。【確】[windows-desktop-bridge-app-tests](https://learn.microsoft.com/en-us/windows/uwp/debug-test-perf/windows-desktop-bridge-app-tests)。必須の検査はストアの合否に使うとも書かれている。ただし、実機の報告書はこの検査を任意（`OPTIONAL="TRUE"`）としていて、文書と食い違う（11.6）。
 
 | パッケージ | 中の exe／dll | 文書の決まりでの見込み |
 |---|---|---|
@@ -165,8 +165,8 @@ Windows SDK の NuGet（`Microsoft.Windows.SDK.CPP` 10.0.28000.3231）に入っ�
 ### 4.10 WACK（要件 9）
 
 - 入れていない物を調べる形: `appcert.exe reset` → `appcert.exe test -appxpackagepath <パス> -reportoutputpath <報告書>`。管理者の窓で、利用者のセッションの中で回す（Session 0 は不可）。XML と HTML の報告書ができる。【確】[windows-app-certification-kit](https://learn.microsoft.com/en-us/windows/uwp/debug-test-perf/windows-app-certification-kit)
-- 報告書の XML の形は文書に無い。根の要素の `OVERALL_RESULT` 属性に `PASS`／`FAIL`／`WARNING` が入り、`TEST` の要素の下に結果と文が並ぶ、という形は記憶だけ。【推】終了コードは「実行できたか」を表し、合否ではない見込み。【抜粋】
-- PE に署名が無いことは「任意の検査」の警告になる。毎回出る見込みなので、手順の文書に書いておく。
+- 報告書の XML の形は文書に無い。根の要素の `OVERALL_RESULT` 属性に `PASS`／`FAIL`／`WARNING` が入り、`TEST` の要素の下に結果と文が並ぶ、という形は記憶だけ。【推】実機で見た形は 11.6 に書いた。終了コードは「実行できたか」を表し、合否ではない見込み。【抜粋】
+- PE に署名が無いことは「任意の検査」の警告になる。毎回出る見込みだったが、実機では出なかった（11.6）。
 - 束のまま渡すと、この機械の CPU 種別の分だけが調べられる見込み。arm64 の分は arm64 の機械が要る。【推】
 - `brief.md` は WACK を「非推奨・保守終了」と書くが、今の文書には見当たらず、ストアの手引きは今も提出前の実行を勧めている。要件 9.5 の「目安」という扱いは変えなくてよい。
 
@@ -237,7 +237,7 @@ W2 と W8 は初回の提出（`msix-store-release` の開発者の作業）で�
 
 | 条項 | 発見 | 直し方の候補 |
 |---|---|---|
-| 6.1（1.4 も関わる） | x64 に arm64 の補助 exe を入れると、WACK の必須の検査で不合格になる見込み | 「その CPU 種別の Windows で起こせない補助 exe（x64 の `.msix` の arm64 用）を除く」を足す。1.4 は「入れる exe はバイトが同じ」と読めば今の文のまま通る |
+| 6.1（1.4 も関わる） | x64 に arm64 の補助 exe を入れると、WACK の必須の検査で不合格になる見込み（必須は文書の区分。実機の報告書では任意。11.6） | 「その CPU 種別の Windows で起こせない補助 exe（x64 の `.msix` の arm64 用）を除く」を足す。1.4 は「入れる exe はバイトが同じ」と読めば今の文のまま通る |
 | 9.3 | 上の結果、WACK は毎回不合格になり、手元の目安として使えなくなる | 6.1 を直せば x64 は解ける。arm64 は W1 しだい |
 | 4.1・4.3 | `0.4.1.0` は文書の決まりに反する | 今のまま（断られたら替える）か、はじめから `(X+1).Y.Z.0` にする |
 | 2.2・2.3 | 満たせるが、隠した Application はストアの免除が要るかもしれない | 要件は変えず、`msix-store-release` の開発者の作業に「免除の要否を確かめる」を申し送る |
@@ -363,7 +363,7 @@ areka 0.4.0 の `package.ps1` が作った中身を `target\msix-hand\` へ写�
 |---|---|---|---|
 | W13 | 断らない。設計の雛形をそのまま使い、x64 と arm64 の `.msix` と束を作れた（終了コード 0）。`resources.pri` を入れない配置も断らない。x64 の配置は、SDK の 4 つの版の `makeappx` がどれも通した | 10.0.26300.0 | 2026-12-25 |
 | W11（PRI の分だけ） | `priconfig.xml` で `resources.pri` ができる。`makepri dump` で、`Square44x44Logo.png` に 5 寸法 × 3 種類（修飾なし・`UNPLATED`・`LIGHTUNPLATED`）の 15 枚と、修飾の無い 1 枚が候補として出る。資源のマップの名前は Identity の Name と同じ `areka.LocalDev` | 10.0.26300.0 | 2026-12-25 |
-| W10（`makeappx` の分だけ） | 通る。`頬差分.pdn` は `ghost/emo2/shell/master/CityPop/%E9%A0%AC%E5%B7%AE%E5%88%86.pdn` という名前で入る。UTF-8 の % 符号化を復号すると元の名前に戻る。WACK とストアの分は、まだ測っていない | 10.0.26300.0 | 2026-12-25 |
+| W10（`makeappx` の分だけ） | 通る。`頬差分.pdn` は `ghost/emo2/shell/master/CityPop/%E9%A0%AC%E5%B7%AE%E5%88%86.pdn` という名前で入る。UTF-8 の % 符号化を復号すると元の名前に戻る。WACK の分は 11.6。ストアの分は、まだ測っていない | 10.0.26300.0 | 2026-12-25 |
 | W3 | 使えない。1 つの Application に別名の `Extension` を 2 つ並べると、`makeappx` が断る（0x80080204、`The Extension element with Category attribute value "windows.appExecutionAlias" must only be declared once.`）。10.0.19041.0 と 10.0.28000.0 の `makeappx` が同じ文で断る。2 つ目を `uap3:Extension` にしても同じだった。`.msix` ができないので、導入は試していない | 10.0.26300.0 | 2026-12-25 |
 | W15 | 使える。ストア版の PowerShell 7.7.1 で、`Import-Module Appx -UseWindowsPowerShell` と `Import-Module PKI -UseWindowsPowerShell` が通り、`Get-AppxPackage` と `New-SelfSignedCertificate` が動く。この機械では、`-UseWindowsPowerShell` を付けなくても 2 つとも読み込めた。ただし、`-UseWindowsPowerShell` で読み込むと `Add-AppxPackage -DependencyPath` に配列を渡せない（11.3） | 10.0.26300.0 | 2026-12-25 |
 | W17 | 読める。署名した `.msix` と `.msixbundle` の両方で、`SignerCertificate.Thumbprint` が署名に使った証明書の拇印と一致した。証明書を信頼に入れる前でも拇印を読める。そのときの `Status` は `UnknownError` なので、`Status` では判定しない。署名の無い束では `NotSigned` で、証明書は空になる | 10.0.26300.0 | 2026-12-25 |
@@ -441,3 +441,43 @@ areka 0.4.0 の `package.ps1` が作った中身を `target\msix-hand\` へ写�
 どちらの設定も 1 回ずつしか測っていない。この機械でその設定が動くことは分かるが、毎回成功することや、秒数のばらつきは分からない。2 回は入れ方も違うので、秒数の差を vGPU の有り無しのせいとは言えない。GPU の違う機械、遅い機械、ARM64 の機械では測っていない。
 
 測った後、手元用のパッケージ `areka.LocalDev` は、この PC に入っていない。11.2 の測りで手で作った証明書（拇印 `AE195EA6A10DB484F75550C98A0D1BC784E9B5F8`）は `LocalMachine\TrustedPeople` にだけ残っていて、開発者が消すまで残る。今の手元用の証明書（拇印 `97F312B4E6556ECEA814D7EA83EBACF4DB368C8B`）は、この後の確かめでも使うので残してある。
+
+### 11.6 WACK の結果と報告書の形
+
+2026-12-25 に同じ機械（x64）で、管理者の窓から WACK（版 10.0.28000.3231）を 1 回回した。対象は、手元用の証明書で署名した `areka-localdev-0.4.0-x64.msix` である。`appcert.exe reset` の後に `appcert.exe test -appxpackagepath <物> -reportoutputpath <報告書>` を打った。85 秒で終わり、`appcert.exe` の終了コードは 0、全体の結果は `WARNING` だった。束は掛けていない。
+
+`appcert.exe` の画面の出力には「アプリケーションを展開せずにテストを実行します。」と出た。報告書の `APPLICATIONS` と `DEPENDENCY_INFORMATION` に出るファイルのパスは、`c:\windows\temp\` の下に取り出したフォルダを指す。出力の始めと終わりには「IDE シナリオでアプリ パッケージの展開/クリーンアップを実行します。」という名前のタスクも出て、どちらも「成功」だった。このタスクが何をしたかは、出力からは分からない。署名の無い `.msix` は掛けていないので、署名が要るかは分からない。
+
+| # | 測った値 | 日付 |
+|---|---|---|
+| W1（x64 の分） | 「プラットフォームに適したファイル」（`INDEX="63"`・任意の検査）は `PASS`。このパッケージの補助 exe は `areka-shiori-host.x64.exe` と `areka-shiori-host.x86.exe` の 2 つで、arm64 の物は入っていない。arm64 の `.msix` は、arm64 の機械が無いので測っていない。x64 の機械で arm64 の `.msix` を WACK に掛けることも試していない | 2026-12-25 |
+| W10（WACK の分） | 通る。`ghost/emo2/shell/master/CityPop/` の `頬差分.pdn`（パッケージの中の名前は % 符号化）を含むパッケージを掛け、このファイルに触れる文は報告書に 1 つも無かった | 2026-12-25 |
+| W12 | 下の「報告書の形」のとおり | 2026-12-25 |
+
+検査は 24 項目で、`PASS` が 21、`FAIL` が 2、`WARNING` が 1 だった。`PASS` でない 3 項目は次のとおり。どれもパッケージの中身についての結果で、手元用の署名についての文は無かった。
+
+| `INDEX` | 名前 | `OPTIONAL` | 結果 | 文の中身 | 何についてか |
+|---|---|---|---|---|---|
+| 77 | アプリケーション数 | `TRUE` | `FAIL` | 「Microsoft Store では、マニフェストに定義された複数のアプリケーションを含むパッケージはサポートされません。」 | 中身。マニフェストに Application が 2 つ（`areka` と中継の `arekaMcpBridge`）在る |
+| 88 | ブロック済みの実行可能ファイル | `TRUE` | `FAIL` | 15 件。プロセスを起こす API の参照（2 つのゴーストの `pasta.dll` が `CreateProcessW`、`areka.exe` が `CreateProcessW`・`ShellExecuteW`・`ShellExecuteExW`）と、`REG` か `cmd.exe` の字への参照（`areka.exe`・`pasta.dll`・`boot.lua`・`boot.pasta`・`event.pasta`・`menu.pasta`・`pose.pasta`・`tategaki.pasta`） | 中身 |
+| 92 | DPIAwarenessValidation | `FALSE` | `WARNING` | 「バイナリ areka-mcp-bridge.exe を処理できませんでした。」と「アプリ areka.LocalDev_0.4.0.0_x64__n827cc1x854pp は DPI 対応ではありません。」 | 中身（中継の exe とパッケージ）。処理できなかった理由は、報告書からは分からない |
+
+「署名されたドライバーおよび実行可能ファイルのインストール」と「プライベート コード署名」は `PASS` で、exe や DLL に署名が無いという警告は出なかった。
+
+「アプリケーション数」の `FAIL` がストアの合否に効くかは、次のとおり分からない。
+
+- **必須か任意か**: [windows-desktop-bridge-app-tests](https://learn.microsoft.com/en-us/windows/uwp/debug-test-perf/windows-desktop-bridge-app-tests) は、「Application Count」と「Platform appropriate files」を必須の検査に並べ、ストアの受け付けの合否は必須の検査で決め、任意の検査は使わないと書く。今回の報告書は、どちらも `OPTIONAL="TRUE"` としている。ストアの扱いがどちらに合うかは分からない。
+- **ストアが断るか**: 分からない。初回の提出で、W2 と一緒に確かめる。断られる側の材料は、マニフェストの文書の「packages that contain multiple apps won't pass the Store certification process」である。【確】[Applications の要素](https://learn.microsoft.com/uwp/schemas/appxpackage/uapmanifestschema/element-f-applications)。通る側の材料は、winget の CLI と CPython のマニフェストが Application を複数書いていること（4.1 節）である。この 2 つがストアの検査をどう通ったかは確かめていない。
+- **断られたとき**: 中継をスタートメニューに見せても、Application は 2 つのままである。1 つの Application に別名を 2 つ付ける形は作れない（W3）。別の形を開発者と決める（`msix-store-release`）。
+
+報告書の形:
+
+- UTF-8 の BOM 付き、改行は CRLF。XML の宣言の次に `results.xsl` を指す `xml-stylesheet` の行が在る。
+- 根は `REPORT`。全体の結果は属性 `OVERALL_RESULT` に入る。ほかに `VERSION`・`APP_TYPE`（今回は `Centennial`）・`APP_NAME`・`APP_VERSION`・`OSVERSION`・`PARTIAL_RUN` などの属性が在る。
+- 項目は `REPORT/REQUIREMENTS/REQUIREMENT/TEST`。`REQUIREMENT` の属性は `NUMBER`・`TITLE`・`RATIONALE`、`TEST` の属性は `INDEX`・`NAME`・`DESCRIPTION`・`EXECUTIONTIME`・`OPTIONAL`（`TRUE` か `FALSE`）。
+- 項目の結果は、`TEST` の子の `RESULT` の中の CDATA に入る（`<RESULT><![CDATA[PASS]]></RESULT>`）。
+- 文は `TEST/MESSAGES/MESSAGE` の属性 `TEXT`。文が無い項目は `<MESSAGES />`。
+- `NAME`・`TITLE`・`TEXT` は日本語（根の `xml:lang` は `ja-JP`）。
+- `REQUIREMENTS` の後に `APPLICATIONS` と `DEPENDENCY_INFORMATION` が続く。合否には要らない。
+
+実際に見た値は、`OVERALL_RESULT` が `WARNING`、`RESULT` が `PASS`・`FAIL`・`WARNING` である。`OVERALL_RESULT` の `PASS` と `FAIL`、ほかの `RESULT` の値は見ていない。任意の検査（`OPTIONAL="TRUE"`）に `FAIL` が 2 つ在っても全体は `WARNING` だった。任意でない検査の `FAIL` は無かったので、そのときの全体の値は分からない。
