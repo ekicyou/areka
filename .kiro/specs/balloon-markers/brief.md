@@ -127,3 +127,9 @@
 - `areka-sakura`・`areka-kanade`・`areka-ghost` では、別のクレートの型を再公開しない。`SstpShow` は `areka_talk::SstpShow` を直接引き、`areka-emo-text` に `areka-talk` の依存の行を足す。
 - 設計の「SSTP の値は `areka_sakura::contract` の再公開で受ける」とタスク 3.2 に合わない。実装を始めるときの /kiro-validate-design で直す。
 - 出どころ: `crate-tangle-owners/design.md`「再公開を足す 5 本」。`crate-tangle-owners` が先に着地していれば、設計の文は向こうが直している。
+
+## 申し送り（`emo-text-color-glyph-reuse` より・2026-12-25）
+
+- 行の見た目を変える入力を足したら、行の鍵 `LineKey` にも入れる。入れないと、台詞の切れ目で残した行が古い見た目のまま出る。
+- 縁の画素が描き先の絵の寸で変わる描き（字より先に塗る帯・細い線・大きい字など）を足したら、`LineDraw::needs_exact` に入れる。絵は控えから借りるので、寸の違う絵に描くと縁の画素が変わりうる。
+- 参照: `.kiro/specs/completed/emo-text-color-glyph-reuse/design.md` の「Revalidation Triggers」。

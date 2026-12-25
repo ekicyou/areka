@@ -246,7 +246,7 @@ pub(super) fn record_row(
     glyphs: Vec<(usize, f32)>,
     moving: Vec<PosedGlyph>,
 ) -> RecordedLine {
-    let contract = ScaleContract::new(k, None);
+    let contract = ScaleContract::new(k);
     let format = exec.ensure_format(font, mode).expect("書式が作れる");
     let overhangs: Vec<_> = canvas
         .residents
@@ -873,7 +873,7 @@ fn the_picture_cache_lives_only_while_the_line_is_fading() {
     let mut surface = rig.attach(IMAGE, 1.0);
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let (canvas, window) = canvas_of("あいう");
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let styles = StyleTable::default();
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     let mut frame = |exec: &mut ViewboxExecutor, fades: Vec<(usize, f32)>| {

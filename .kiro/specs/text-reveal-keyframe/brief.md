@@ -78,3 +78,9 @@
 3. 最初から使える `hop`・`swing` を、文法の定義（`-0.3em`・300ms／13 度から）と字の今の式（1 割 5 分・200ms／15 度から）のどちらに揃えるか（推し: 字の見え方は変えず、字から `hop`・`swing` を引いたときは今の式を使う。文法の側の値を字に合わせるかは、文法の議論の相手にも諮る）。
 4. 字に当てられる `target` の範囲（推し: `translate`・`rotate`・`scaling`・`alpha` の仲間。`clipping`・`skew`・`image`・`offset-distance` は使えないと記録する）。
 5. 量だけを変えたい作者のための短い書き方が、別に要るか。
+
+## 申し送り（`emo-text-color-glyph-reuse` より・2026-12-25）
+
+- 行の見た目を変える入力を足したら、行の鍵 `LineKey` にも入れる。入れないと、台詞の切れ目で残した行が古い見た目のまま出る。
+- 縁の画素が描き先の絵の寸で変わる描き（字より先に塗る帯・細い線・大きい字など）を足したら、`LineDraw::needs_exact` に入れる。絵は控えから借りるので、寸の違う絵に描くと縁の画素が変わりうる。
+- 参照: `.kiro/specs/completed/emo-text-color-glyph-reuse/design.md` の「Revalidation Triggers」。

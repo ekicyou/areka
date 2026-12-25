@@ -91,6 +91,7 @@ fn sync_one_line(world: &mut World, surface: &mut TextSurface, scroll: i32) -> u
                 list: list.clone(),
                 content: FILL,
                 range_independent: true,
+                holds: Vec::new(),
             })
         })
         .expect("行の節の同期")

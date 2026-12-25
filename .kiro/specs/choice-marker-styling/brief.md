@@ -139,3 +139,9 @@
 
 - 後に着地する側が、選択肢の強調の色が縦中横の塊にも付くことを確かめる。重ねは、`SetDrawingEffect` で差した筆を読む。
 - 出どころ: `text-combine-upright/design.md`「着地の順と重なり」。
+
+## 申し送り（`emo-text-color-glyph-reuse` より・2026-12-25）
+
+- 行の見た目を変える入力を足したら、行の鍵 `LineKey` にも入れる。入れないと、台詞の切れ目で残した行が古い見た目のまま出る。
+- 縁の画素が描き先の絵の寸で変わる描き（字より先に塗る帯・細い線・大きい字など）を足したら、`LineDraw::needs_exact` に入れる。絵は控えから借りるので、寸の違う絵に描くと縁の画素が変わりうる。
+- 参照: `.kiro/specs/completed/emo-text-color-glyph-reuse/design.md` の「Revalidation Triggers」。

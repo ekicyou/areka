@@ -27,7 +27,7 @@ fn horizontal_cells_are_advance_by_line_height_from_surface_origin() {
         line((36.0, 46.0, 356.0, 66.0), &[(36.0, 10.0), (46.0, 12.0)]),
         line((36.0, 66.0, 356.0, 86.0), &[(36.0, 10.0)]),
     ];
-    let contract = ScaleContract::new(2.0, None);
+    let contract = ScaleContract::new(2.0);
     assert_eq!(
         glyph_cells(
             &lines,
@@ -50,7 +50,7 @@ fn horizontal_cells_are_advance_by_line_height_from_surface_origin() {
 fn horizontal_committed_scroll_moves_only_the_block_axis() {
     let region = region(36, 46, 356, 168);
     let lines = [line((36.0, 46.0, 356.0, 66.0), &[(46.0, 10.0)])];
-    let contract = ScaleContract::new(2.0, None);
+    let contract = ScaleContract::new(2.0);
     assert_eq!(
         glyph_cells(
             &lines,
@@ -72,7 +72,7 @@ fn vertical_cells_put_advance_on_y_and_line_extent_on_x() {
         (300.0, 46.0, 320.0, 168.0),
         &[(46.0, 10.0), (56.0, 10.0)],
     )];
-    let contract = ScaleContract::new(2.0, None);
+    let contract = ScaleContract::new(2.0);
     for mode in [WritingMode::VerticalRl, WritingMode::VerticalLr] {
         assert_eq!(
             glyph_cells(&lines, &[], mode, &region, 50, &contract),
@@ -90,7 +90,7 @@ fn vertical_cells_put_advance_on_y_and_line_extent_on_x() {
 #[test]
 fn zero_advance_glyphs_and_empty_lines_yield_no_cells() {
     let region = region(0, 0, 100, 100);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let lines = [line((0.0, 0.0, 100.0, 10.0), &[(0.0, 0.0)])];
     assert_eq!(
         glyph_cells(
@@ -114,7 +114,7 @@ fn zero_advance_glyphs_and_empty_lines_yield_no_cells() {
 #[test]
 fn only_revealed_glyphs_have_cells() {
     let region = region(0, 0, 200, 100);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let items: Vec<TextItem> = std::iter::repeat_n(TextItem::glyph("あ"), 4).collect();
     for (visible, expected) in [(4, 4), (2, 2), (0, 0)] {
         let lines = LayoutEngine::layout(
@@ -151,7 +151,7 @@ fn only_revealed_glyphs_have_cells() {
 #[test]
 fn block_axis_is_union_of_line_rect_and_band() {
     let region = region(36, 46, 356, 168);
-    let contract = ScaleContract::new(2.0, None);
+    let contract = ScaleContract::new(2.0);
     // 1 行目: em 20・帯 3..25（遠い辺 71 > 66）。2 行目: 帯 0..10（行矩形に収まる）。
     let bands = [
         LineBand {
@@ -211,7 +211,7 @@ fn block_axis_is_union_of_line_rect_and_band() {
 fn every_choice_hit_row_lies_inside_the_glyph_cells() {
     let (items, spans) = yes_no();
     let (k, committed) = (2.0f32, 6);
-    let contract = ScaleContract::new(k, None);
+    let contract = ScaleContract::new(k);
     for mode in [
         WritingMode::HorizontalTb,
         WritingMode::VerticalRl,

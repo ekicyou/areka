@@ -3,6 +3,7 @@
 use super::fade::LineFade;
 use super::{LineOverhang, block_axis_vector};
 use crate::canvas::{ContentCanvas, RegionTransform, Resident, ResidentContent, TextEffects};
+use crate::look::{StyleTable, TextLook};
 use crate::writing::WritingMode;
 
 /// 行の範囲（送りを含まない区画の座標・整数の物理ピクセル・面で切らない）。
@@ -44,7 +45,8 @@ impl PxRect {
 /// 行の記録の鍵（同じ鍵なら同じ命令の列になる）。
 ///
 /// 字・書式・行の中の印・ホバーと帯・装飾は住人の中身ごと比べ、原点と k はビットで比べる。
-/// 書体や印の見た目など住人の外の入力が変わったときは、覚えた鍵を呼び手が全部忘れる。
+/// 書体や印の見た目など住人の外の入力が変わったときは、覚えた鍵を呼び手が全部忘れる。装飾の番号の
+/// 意味は 1 つの台詞の間だけ同じなので、台詞の切れ目では [`Self::restyled`] の行の鍵を呼び手が忘れる。
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct LineKey {
     pub(super) index: usize,
@@ -93,6 +95,23 @@ impl LineKey {
             transform: RegionTransform::translation(f32::from_bits(dx), f32::from_bits(dy)),
             effects: self.effects,
         }
+    }
+
+    /// 行のどれかの字で、装飾の番号の指す見た目が 2 つの表で違うか。
+    pub(crate) fn restyled(
+        &self,
+        before: &StyleTable,
+        now: &StyleTable,
+        default: &TextLook,
+    ) -> bool {
+        let run = match &self.content {
+            ResidentContent::GlyphRun(run) => run,
+            ResidentContent::Choice(choice) => &choice.run,
+            ResidentContent::Image(_) | ResidentContent::Surface(_) => return false,
+        };
+        run.glyphs
+            .iter()
+            .any(|g| before.resolve(g.style, default) != now.resolve(g.style, default))
     }
 
     /// 落ち着いた字を切り抜く矩形を鍵に入れる。

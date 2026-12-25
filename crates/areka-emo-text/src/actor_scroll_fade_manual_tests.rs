@@ -67,7 +67,7 @@ fn arrows(rt: &mut TextLayerRuntime, place: &PlaceKey, now: i64) -> MarkerShown 
         &resolved.region,
         resolved.mode,
         &mut scroll,
-        &ScaleContract::new(1.0, None),
+        &ScaleContract::new(1.0),
     );
     marker_visibility(&window, &scroll)
 }

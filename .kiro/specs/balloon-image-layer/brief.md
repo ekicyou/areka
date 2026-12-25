@@ -45,3 +45,8 @@
 2. `background` のとき「画像よりもバルーンの透明度を優先して合成表示される」をどう描くか。
 3. 引用符なしのリソース（`D:\a.exe,20,10,20`）と座標の見分け方。
 4. リソースを読む exe/dll を、ゴーストのフォルダの中だけに限るか。
+
+## 申し送り（`emo-text-color-glyph-reuse` より・2026-12-25）
+
+- `actor_present.rs` は 976 行で、1,000 行の上限に近い。増やす行数の見込みと置き場を見直す。
+- 参照: `.kiro/specs/completed/emo-text-color-glyph-reuse/design.md` の「Revalidation Triggers」。

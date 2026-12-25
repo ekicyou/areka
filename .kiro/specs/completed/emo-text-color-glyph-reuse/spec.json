@@ -1,0 +1,26 @@
+{
+  "feature_name": "emo-text-color-glyph-reuse",
+  "created_at": "2026-12-23T10:36:10Z",
+  "updated_at": "2026-12-25T00:32:07Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    },
+    "implementation": {
+      "completed": true,
+      "completed_at": "2026-12-25T00:32:07Z"
+    }
+  },
+  "ready_for_implementation": true
+}

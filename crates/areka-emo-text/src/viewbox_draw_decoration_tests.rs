@@ -224,7 +224,7 @@ fn decorated_run_paints_only_its_own_glyphs() {
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
 
     // 全角 2 文字（送り 10）＝先頭グリフは x 0..10・2 文字目は x 10..20。
     let (plain_canvas, window) = build(&glyph_items("あい"), &region, mode, 10.0);
@@ -280,7 +280,7 @@ fn default_only_lines_issue_no_range_calls_and_record_each_line_once() {
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
 
     let mut items = glyph_items("あい");
     items.push(crate::state::TextItem::LineBreak { ratio: 1.0 });
@@ -359,7 +359,7 @@ fn a_default_strike_line_with_one_strike_off_run_issues_two_range_calls() {
     let mut font = ResolvedFont::resolve(&geo_model(Some(10)));
     font.looks.default.strike = true;
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let default = &font.looks.default;
     let (styles, off) = table_with(
         &TextLook {
@@ -403,7 +403,7 @@ fn decorated_lines_actually_issue_range_calls() {
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
 
     let (plain_canvas, window) = build(&glyph_items("あい"), &region, mode, 10.0);
     let bold_red = TextLook {
@@ -465,7 +465,7 @@ fn hover_color_wins_over_decoration_color() {
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
 
     let (plain_canvas, window) = build(&glyph_items("あい"), &region, mode, 10.0);
     let red = TextLook {
@@ -529,7 +529,7 @@ fn color_reset_is_issued_once_and_not_duplicated_on_choice_lines() {
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
 
     let (plain_canvas, window) = build(&glyph_items("あい"), &region, mode, 10.0);
     let red = TextLook {
@@ -752,7 +752,7 @@ fn underline_is_not_baked_into_the_line_layout_but_strikethrough_still_is() {
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let default = &font.looks.default;
 
     let mut styles = StyleTable::default();
@@ -825,7 +825,7 @@ fn an_underlined_line_overhang_covers_its_stroke() {
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let default = &font.looks.default;
     const EXTENT: f32 = 7.0;
 
@@ -924,7 +924,7 @@ fn changing_only_the_default_strokes_or_color_redraws_like_a_fresh_executor() {
     let mode = WritingMode::HorizontalTb;
     let plain = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let (canvas, window) = build(&glyph_items("あい"), &region, mode, 10.0);
     let table = StyleTable::default();
     let changes: [(&str, fn(&mut TextLook)); 3] = [
