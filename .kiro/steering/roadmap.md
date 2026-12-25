@@ -2576,7 +2576,7 @@ pasta（SHIORI のエンジン・`C:\home\maz\git\pasta`）の取り決めの正
 > package identity を得て `UserNotificationListener.NotificationChanged` を使えるように、MSIX 版を Microsoft Store で配る。zip 版（winget の `Areka.Areka.Portable`）は続ける。ストア版は winget の msstore のソースから入れてもらい、winget-pkgs へ MSIX 版は登録しない。
 
 - **版**: v0.4.1。タグ `v0.4.0` の後に始め、この 4 本と `raise-on-talk` が着地したら `/release 0.4.1` で zip 版と MSIX 版の初回を揃えて出す。0.4.0 の MSIX を後から作る案（タグの中身にアプリ側の直しが入らない）と 0.3.9 で出す案（公開済みの zip より版が下がる）は採らない。
-- **ストアの版**: 本命は semver に `.0` を足すだけ（`0.4.1` → `0.4.1.0`）。初回の手作業の提出で断られたら、変換の関数だけを major＋1（`1.4.1.0`）に替える。`Cargo.toml`・タグ・zip・winget・アプリの表示は semver のまま。決まりの全体（β に入った後を含む）は `product.md`「版の付け方」。
+- **ストアの版**: 本命は semver に `.0` を足すだけ（`0.4.1` → `0.4.1.0`）。初回の手作業の提出で断られたら、変換の関数だけを major＋1（`1.4.1.0`）に替える。`Cargo.toml`・タグ・zip・winget・アプリの表示は semver のまま。決まりの正本は `product.md`「版の付け方」。
 - **ランタイム**: Windows App Runtime は Framework 依存（ストアが入れる・self-contained は上流の `AddPackageDependency` と合わない）。Main・Singleton・DDLM は入れない。VCLibs は宣言する。`+crt-static` は今のまま（zip 版と同じ exe）。Bootstrapper は zip 版でも使っていない（OS の Dynamic Dependency API）＝identity があるときは自前の確認を通らないだけ。版の正本は `crates/areka-reactor/src/api.rs` の `REQUIRED_RUNTIME`。
 - **記憶の置き場**: MSIX 版はパッケージ専用のフォルダで、zip 版と共有しない。アンインストールで消える。仮想化を切る `unvirtualizedResources` は使わない。
 - **通知**: zip 版もポーリングで同じイベントを出す。areka 独自の SHIORI イベントでゴーストへ渡すだけで、保存も外部への送信もしない。
