@@ -107,3 +107,11 @@
 ## 申し送り（popup-menu-redesign より・2026-12-23 着地）
 
 - 項目の記述（`MenuItem`・`PlanEntry`・`MenuItemDescription`）に絵の欄が入った。ゴーストの一覧の絵は別のスレッドで読み、読み終えてから開いている行へ入れる（`crates/areka-reactor/src/reactor_thread/menu_picture.rs`）。プレビューの絵でこの読み手を使うかは、設計で決める。
+
+## 申し送り（reactor-compact-settings より）
+
+`reactor-compact-settings` は着地した。設定の窓の項目を足すときに変わったこと:
+
+- 項目は今までどおり `crates/areka/src/settings/model.rs` の記述に足す。窓を開くときの大きさは、記述の行の数から `metrics.rs` の `settings_client_size` が決めるので、寸法は書かない。
+- 部品の列は幅 224（拡大率 100% の画素）。題名は左の列で折り返す。
+- 項目の形（`SettingsItem`・`SettingControl`）を変えるときは、`.kiro/specs/completed/reactor-compact-settings/design.md` の Revalidation Triggers を見る。

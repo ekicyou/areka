@@ -164,9 +164,9 @@ fn footer(
     )
 }
 
-/// タブの中身のスクロール。窓の題（ゴースト）が替わったら作り直し、先頭から見せる。
-fn scroller(title: &str, content: impl Into<View>) -> Grid {
-    Grid::new().keyed_children([keyed(title, ScrollViewer::new().content(content))])
+/// 中身のスクロール。鍵（説明書の窓の題、設定のページ）が替わったら作り直し、先頭から見せる。
+pub(super) fn scroller(key: &str, content: impl Into<View>) -> Grid {
+    Grid::new().keyed_children([keyed(key, ScrollViewer::new().content(content))])
 }
 
 /// 断られた焦点の頼みを、もう 1 度出すか。

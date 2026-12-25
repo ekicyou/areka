@@ -2,15 +2,17 @@
 
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
+use tracing::warn;
 
-use wintf::ecs::{WindowDragging, WindowPos};
+use areka_emo_present::TargetId;
+use wintf::ecs::{SizeI, WindowPos};
 
 use areka_placement::chain_finalize::ChainRect;
 use areka_placement::chain_realign;
 use areka_placement::diag::PlacementRoute;
 use areka_placement::display_scaling::seat_display_scaling;
 use areka_placement::follow::{ResizeRule, refollow_balloon};
-use areka_placement::script_balloon::reanchor_after_balloon_resize;
+use areka_placement::layout_basis::note_late_extent;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::seat_windows;
 
@@ -33,15 +35,12 @@ pub(super) struct RescaleWindow {
 }
 
 /// 倍率の変わった窓の、ずれ・絵・大きさ・位置をそろえる。
-///
-/// `reanchor_script` は、台本が置いたバルーンを大きさの変わりで付け直すか（DPI の相は `true`）。
 pub(super) fn rescale_windows<S: ScaleReportSource>(
     source: &mut S,
     seat: GhostSeatId,
     world: &mut World,
     windows: &[RescaleWindow],
     route: PlacementRoute,
-    reanchor_script: bool,
 ) {
     // 変わる直前のキャラ窓の矩形の控え。
     // 最初のキャラ窓を書く直前に 1 度だけ取る。待ちの札で窓ごとにフレームが割れても、まだ
@@ -103,18 +102,12 @@ pub(super) fn rescale_windows<S: ScaleReportSource>(
                 }
                 if let (GhostWindowKind::Balloon, Some(before), Some(after)) = (kind, before, after)
                     && before != after
+                    && after.width <= before.width
+                    && after.height <= before.height
+                    && let Some(c) =
+                        seat_windows(world, seat).and_then(|w| w.char_window(scope as usize))
                 {
-                    if after.width <= before.width
-                        && after.height <= before.height
-                        && world.get::<WindowDragging>(window).is_none()
-                        && let Some(c) =
-                            seat_windows(world, seat).and_then(|w| w.char_window(scope as usize))
-                    {
-                        refollow_balloon(world, c, route);
-                    }
-                    if reanchor_script {
-                        reanchor_after_balloon_resize(world, seat, scope, before, after);
-                    }
+                    refollow_balloon(world, c, route);
                 }
                 wrote
             }
@@ -135,6 +128,27 @@ pub(super) fn rescale_windows<S: ScaleReportSource>(
         // 0 だった腕だけである。
         if matches!(offset_outcome, OffsetFollowOutcome::Changed) && !wrote {
             converge_balloon_after_skipped_write(world, window, route);
+        }
+        let drawn = drawn_size(source, world, target);
+        note_late_extent(world, window, drawn);
+    }
+}
+
+/// `target` を今の倍率で描いたときの窓の大きさ（出せなければ `None`）。
+pub(super) fn drawn_size<S: ScaleReportSource>(
+    source: &S,
+    world: &World,
+    target: TargetId,
+) -> Option<SizeI> {
+    let (w, h) = source.drawn_extent(world, target)?;
+    match (i32::try_from(w), i32::try_from(h)) {
+        (Ok(w), Ok(h)) => Some(SizeI::new(w, h)),
+        _ => {
+            warn!(
+                ?target,
+                w, h, "描いたときの大きさが i32 域を超えるので、後から届く大きさとして使わない"
+            );
+            None
         }
     }
 }

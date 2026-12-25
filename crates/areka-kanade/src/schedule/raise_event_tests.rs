@@ -6,6 +6,8 @@
 
 use super::*;
 use crate::change::ShioriMethod;
+use crate::schedule::ChoicePhase;
+use crate::schedule::steady::test_support::steady_with_ledger;
 
 fn raise(s: State, id: &str, references: &[&str], method: ShioriMethod) -> (State, Vec<Action>) {
     let input = Input::RaiseEvent {
@@ -199,4 +201,42 @@ fn notify_reply_in_steady_is_a_silent_no_op() {
             _ => panic!("talking={talking}: 定常のまま・トークは不変のはず"),
         }
     }
+}
+
+#[test]
+fn key_press_reply_replaces_the_active_talk_and_no_content_keeps_it() {
+    let refs = ["a", "65", "1", "0", ""];
+    // クリック待ちも kanade から見れば再生中の同じ状態。
+    let (s, actions) = raise(
+        steady_talking("OnSecondChange"),
+        "OnKeyPress",
+        &refs,
+        ShioriMethod::Get,
+    );
+    assert_eq!(
+        only_get(&actions),
+        ("OnKeyPress".to_string(), refs.map(String::from).to_vec())
+    );
+    let (_, actions) = reply_from(s, "OnKeyPress", "\\0置き換え\\e");
+    assert!(matches!(actions.as_slice(), [Action::StartTalk(t)] if t.talk_id == TalkId(5)));
+
+    let (s, _) = raise(
+        steady_talking("OnSecondChange"),
+        "OnKeyPress",
+        &refs,
+        ShioriMethod::Get,
+    );
+    let outcome = ShioriOutcome::NoContent;
+    let origin = "OnKeyPress";
+    let (s, actions) = step(s, Input::ShioriReply { outcome, origin }, &cfg());
+    assert!(actions.is_empty(), "204 では何も変えない");
+    assert!(matches!(s.phase, Phase::Steady { talk: Some(t) } if t.talk_id == TalkId(4)));
+}
+
+#[test]
+fn key_press_is_sent_while_choices_are_shown() {
+    let s = steady_with_ledger(TalkId(3), 6, &["OnMenu"], ChoicePhase::Waiting);
+    let (s, actions) = raise(s, "OnKeyPress", &["a"], ShioriMethod::Get);
+    assert_eq!(only_get(&actions).0, "OnKeyPress");
+    assert!(s.choice.is_some(), "送るだけでは選択待ちは消えない");
 }

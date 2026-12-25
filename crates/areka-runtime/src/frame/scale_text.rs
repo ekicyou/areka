@@ -14,12 +14,15 @@ use wintf::ecs::{FrameTime, WindowPos};
 
 use areka_placement::diag::{DESPAWNED_SKIP_TAG, PlacementRoute};
 use areka_placement::dpi_sync::{self, HoldSite};
+use areka_placement::follow::rederive_keyword_on_unwritten_landing;
+use areka_placement::layout_basis::{LateExtent, layout_size, note_held_face, note_late_extent};
 use areka_placement::script_balloon::reanchor_after_balloon_resize;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
 
 use crate::target_map::window_scope;
 
+use super::rescale::drawn_size;
 use super::{
     GhostWindowKind, RuntimeWiring, ScaleReportSource, balloon_target, reconcile_window_size,
     shell_target,
@@ -232,6 +235,8 @@ impl TextScaleBuffers {
 ///
 /// 報告は「表示が成立して物理寸が前回適用寸から変わった（初回表示を含む）」状態で、`Changed<DPI>` エッジの消費順序に依存しない。エッジが初回表示より前に消費されても k₀ と実窓 DPI の差分は残らず、[`run_dpi_phase`] が既に報告を消費していれば `None` で二重に書かない。
 ///
+/// 後から届く大きさの控えがある窓は、控えを前の大きさとして差だけを足し、控えを外す。報告が無くても、窓が既に描く大きさなら着いたものとして扱う。
+///
 /// [`GhostWindows`] 未挿入（窓生成前）は no-op。窓 entity が引けない scope は `warn!`＋skip（報告は取り出し済みで持ち越さない）。panic しない。
 ///
 /// # 破棄済み窓の打ち切り
@@ -266,18 +271,28 @@ pub(super) fn reconcile_reported_sizes<S: ScaleReportSource>(
             if let Some(window) = window
                 && dpi_sync::defers_window_write(world, window, HoldSite::Reconcile)
             {
+                note_held_face(world, window);
                 continue;
             }
-            let Some(new_size) = source.take_scale_report(target) else {
-                continue;
+            let report = source.take_scale_report(target);
+            // 届いた面の大きさが窓の今の大きさと同じなら、表示は報告を出さない。控えとの差はここで足す。
+            let landed_unreported = || {
+                window.is_some_and(|w| {
+                    world.get::<LateExtent>(w).is_some()
+                        && world.get::<WindowPos>(w).and_then(|wp| wp.size)
+                            == drawn_size(source, world, target)
+                })
             };
+            if report.is_none() && !landed_unreported() {
+                continue;
+            }
             let Some(window) = window else {
                 warn!(
                     seat = %seat,
                     ghost = seat_ghost_name(world, seat),
                     scope,
                     ?target,
-                    ?new_size,
+                    new_size = ?report,
                     "dpi reconcile: 窓 entity が無い（GhostWindows 不整合）→ 反映先が無く skip"
                 );
                 continue;
@@ -294,21 +309,37 @@ pub(super) fn reconcile_reported_sizes<S: ScaleReportSource>(
                 );
                 continue;
             }
-            let before = world.get::<WindowPos>(window).and_then(|wp| wp.size);
+            // 控えのある窓の位置は控えの大きさで解き終えているので、足すのは控えとの差だけにする。
+            let before = layout_size(world, window);
+            let size_before = world.get::<WindowPos>(window).and_then(|wp| wp.size);
             // DPI 由来と名乗らせないため DpiReproject とは別語を貼る（初回表示の k₀ 補正もこの経路で landing する）。
-            reconcile_window_size(
-                world,
-                window,
-                kind,
-                new_size,
-                PlacementRoute::ReportedSizeReconcile,
-            );
+            if let Some(new_size) = report {
+                reconcile_window_size(
+                    world,
+                    window,
+                    kind,
+                    new_size,
+                    PlacementRoute::ReportedSizeReconcile,
+                );
+            }
+            note_late_extent(world, window, None);
             let after = world.get::<WindowPos>(window).and_then(|wp| wp.size);
-            // 拡大率が変わったときバルーンが出ていなければ DPI の相は寸を書かず、変わった寸はここで着く。
-            if let (GhostWindowKind::Balloon, Some(before), Some(after)) = (kind, before, after)
-                && before != after
-            {
-                reanchor_after_balloon_resize(world, seat, scope32, before, after);
+            let (Some(before), Some(after)) = (before, after) else {
+                continue;
+            };
+            if before == after {
+                continue;
+            }
+            match kind {
+                // 拡大率が変わったときバルーンが出ていなければ DPI の相は寸を書かず、変わった寸はここで着く。
+                GhostWindowKind::Balloon => {
+                    reanchor_after_balloon_resize(world, seat, scope32, before, after);
+                }
+                // 窓の寸が変われば、言葉で決めた位置は寸の書き込みの中で出し直している。
+                GhostWindowKind::Char if size_before == Some(after) => {
+                    rederive_keyword_on_unwritten_landing(world, window, before, after);
+                }
+                GhostWindowKind::Char => {}
             }
         }
     }

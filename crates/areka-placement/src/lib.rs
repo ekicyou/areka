@@ -59,11 +59,15 @@ pub mod diag;
 mod error;
 pub use self::error::PlacementError;
 mod balloon_offset_scale;
+/// バルーンを置いた側の控え。
+pub mod balloon_settled;
 /// 窓ごとの整合ゲート（窓の拡大率とモニタ別拡大率表が揃うまで窓書込を見送る）。
 pub mod dpi_sync;
 pub mod face_windowposition;
 pub mod first_show;
 pub mod follow;
+/// 標準の位置を解く拡大率と大きさの控えと読み口。
+pub mod layout_basis;
 pub mod measure;
 /// お座りのオプションの読み。
 pub mod osuwari_args;
@@ -84,6 +88,8 @@ mod scope_windowposition;
 pub mod script_alignment;
 /// 台本のバルーン位置の値の型と引数の読み。
 pub mod script_balloon;
+/// 拡大率の変わりで、台本のバルーンを標準の位置と利用者のずらしから組み直す。
+pub mod script_balloon_rescale;
 pub mod seat;
 pub mod seat_windows;
 pub mod shiori_defaults;
@@ -92,6 +98,8 @@ pub mod spawn;
 /// 窓の組（`\![set,sticky-window,...]`・descript の `seriko.sticky-window`）の帳簿と World の側の関数。
 pub mod sticky_group_ledger;
 pub mod transition_diag;
+/// 拡大率の処理を待つ間に届いた、バルーンを据え直す操作の列。
+pub mod waiting_balloon_ops;
 mod windowposition;
 pub(crate) use self::balloon_offset_scale::scale_then_merge;
 #[cfg(test)]
@@ -278,6 +286,8 @@ pub struct PreparedPlacement {
     pub balloon_dontmove: BTreeSet<u32>,
     /// 採寸に使った席の表示倍率の設定と元の大きさ（窓を作る閉包が席と窓へ据える）。
     pub scaling: display_scaling::DisplayScalingSeed,
+    /// スコープごとのバルーンを置いた側（記憶を重ねる前の `placements` から答える）。
+    pub balloon_settled: std::collections::BTreeMap<usize, balloon_settled::BalloonSettled>,
 }
 
 /// 準備パイプラインの中間結果（load→config→measure まで・work area 非依存部）。
@@ -327,7 +337,17 @@ impl PreparedStages {
             let zoom = self.display_scaling.zooms(p.scope as u32).shell;
             p.balloon_offset_base = p.balloon_offset_base.with_zoom(zoom);
         }
+        let default_scope = config::ScopeConfig::default();
+        let balloon_settled = placements
+            .iter()
+            .map(|p| {
+                let sc = self.cfg.scopes.get(&p.scope).unwrap_or(&default_scope);
+                let settled = balloon_settled::BalloonSettled::of(sc, p, areas.primary);
+                (p.scope, settled)
+            })
+            .collect();
         PreparedPlacement {
+            balloon_settled,
             scopes: self.sizes.scopes.iter().map(|input| input.scope).collect(),
             placements,
             titles: self.titles,

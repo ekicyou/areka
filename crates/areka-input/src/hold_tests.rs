@@ -1,6 +1,7 @@
 //! 入力の門の檻。
 
 use wintf::ecs::pointer::{ButtonReleased, PointerState};
+use wintf::ecs::window::key_run;
 use wintf::ecs::world::tick_waker::testing;
 
 use super::{engage, is_held, note_press, take_swallowed_release};
@@ -47,6 +48,17 @@ fn guard_closes_the_gate_and_drop_opens_it() {
     assert!(is_held());
     drop(guard);
     assert!(!is_held());
+}
+
+#[test]
+fn closing_the_gate_breaks_the_key_run_and_opening_does_not() {
+    let _lock = testing::lock();
+    let before = key_run();
+    let guard = engage();
+    let closed = key_run();
+    assert_ne!(closed, before);
+    drop(guard);
+    assert_eq!(key_run(), closed);
 }
 
 #[test]

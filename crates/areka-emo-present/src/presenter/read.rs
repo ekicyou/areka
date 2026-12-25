@@ -4,7 +4,10 @@
 use areka_emo_compose::ComposeMode;
 use bevy_ecs::component::Component;
 
-use super::{EmoPresenter, Entity, NeverShown, PresentError, ScaleRatio, TagScale, TargetId};
+use super::{
+    EmoPresenter, Entity, NativeExtent, NeverShown, PresentError, ScaleRatio, TagScale, TargetId,
+    World,
+};
 
 /// 予約 text 層スロットへの読み取り専用の到達手段（emo-text-layer が消費する）。
 ///
@@ -157,6 +160,29 @@ impl EmoPresenter {
         let (k, tag) = t.window_scale.or(t.applied_scales())?;
         let native = t.native_size?;
         Some(tag.extent(k, native))
+    }
+
+    /// 窓を今の倍率で描いたときの大きさ（窓の元の大きさ × 今の `DPI`・表示倍率・タグの倍率）。
+    ///
+    /// 見えているかを問わず答え、描く状態は変えない。後で届く大きさ（[`Self::resize_hidden`] と表示の成立）と
+    /// 同じ計算を通る。未登録の target と、窓に元の大きさ（[`NativeExtent`]）が無い target は `None`。
+    pub fn drawn_extent(&self, world: &World, target: TargetId) -> Option<(u32, u32)> {
+        let Some(t) = self.targets.get(&target) else {
+            tracing::debug!(
+                ?target,
+                "drawn_extent: 未登録の target なので大きさを答えない"
+            );
+            return None;
+        };
+        let Some(native) = world.get::<NativeExtent>(t.window) else {
+            tracing::debug!(
+                ?target,
+                window = ?t.window,
+                "drawn_extent: 窓の元の大きさが無いので大きさを答えない"
+            );
+            return None;
+        };
+        Some(t.window_extent(world, native).0)
     }
 
     /// 下流照会契約: いま**実際に表示へ適用中**の k。

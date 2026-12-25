@@ -1,0 +1,22 @@
+{
+  "feature_name": "user-manual-book",
+  "created_at": "2026-12-23T22:14:56Z",
+  "updated_at": "2026-12-24T04:42:37Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true
+}

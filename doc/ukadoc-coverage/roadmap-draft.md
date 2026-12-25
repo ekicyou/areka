@@ -608,6 +608,8 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 **2026-12-24 の削除（`tick-gate-adoption`）**: spec を閉じてフォルダを消したので、`none = true` の行を 1 行消した。宛先にしている台帳の項目は無い。行数は `[briefs].count` に合わせ、`snapshot_on` は **2026-12-24** にした。
 
+**2026-12-24 の追加（`key-press-event`）**: `key-press-event` の行を 1 行足した。この spec がゴーストの窓でキーが押されたときに `OnKeyPress` を送るので、台帳 `ledger/shiori.toml` の 1 項目（`OnKeyPress`）の宛先をこの spec にした（それまで宛先が空だった）。状態は、実装が終わるまで未対応のままにする。この 1 項目は `linkage.md` の束「キーとゲームパッド」に属するので、段階 A の表の「キーとゲームパッド」の行にこの spec（1 件）を足した。束の構成は **6 件**（`linkage.md` の `members` を数えた）で、1 件は ⑴（全数）にも ⑵（過半）にも当たらないので、候補 spec 名の案の欄は変えていない。段階は順位表の写し、ウェーブはロードマップ（`.kiro/steering/roadmap.md`）の写しである。行数は `[briefs].count` に合わせ、`snapshot_on` は **2026-12-24** のままにした。
+
 **候補 spec 名の案が既存の説明書と同じ綴りになっている行は 3 行あり、そのうち裁定が要るものは
 2 行である。** 数え方: 5 つの段階の表のうち案を置いた行（行数と、そこから新しい名前の数が
 どう決まるかは「読み方」にある。ここには写さない）の綴りを、いまの spec の置き場の直下に
@@ -642,7 +644,7 @@ interval の `never` を呼ばれる相手として表に載せたので、台�
 
 ```toml
 [briefs]
-count = 88
+count = 89
 snapshot_on = "2026-12-24"
 ```
 
@@ -1301,6 +1303,13 @@ none = true
 reason = "束はまだ割り当てていない。右クリックメニューの「すべて終了」の項目名を SHIORI から引く（quitbutton.caption の 1 件・状態は実装済み）。"
 owner_count = 1
 wave = "C46"
+
+[[spec]]
+name = "key-press-event"
+stage = "A"
+bundle = "キーとゲームパッド"
+owner_count = 1
+wave = "C46-④"
 ```
 
 **新しい説明書の登記先はこの文書ではない。** 起票した spec を登記するのは正本のロードマップの
@@ -1322,7 +1331,7 @@ spec 台帳で、この表はそれを写した写真である。
 | 7 | 入力窓とダイアログ | `areka-P0-inputbox-dialog` | **0 本** | 第 2 波 |
 | 7 | 自発発話 | `areka-P0-idle-talk-canon` | **0 本** | 第 2 波 |
 | 8 | 終了 | `areka-P0-shutdown-canon` | **0 本** | 第 2 波 |
-| 9 | キーとゲームパッド | `areka-P0-key-gamepad-events` | **0 本** | 第 2 波 |
+| 9 | キーとゲームパッド | `areka-P0-key-gamepad-events` | `key-press-event`（C46-④・1 件） | 第 2 波 |
 | 10 | descript の転記 | `areka-P0-descript-transcribe` | `balloon-canon-residue`（W14・4 件）／`areka-P0-package-mount`（完了・1 件）／`areka-P0-ghost-standard-balloon`（C4-⑪・2 件）／`descript-window-keys`（v0.1.0・1 件） | 第 2 波 |
 | 10 | バルーンのリンク | `anchor-style-canon`（既存 spec がそのまま引受先・構成 60 件のうち未対応の 59 件の全数を `owner` に持つ。残る 1 件は `areka-P0-anchor-tag-canon` が実装済みにした） | `anchor-style-canon`（文字とバルーンの列・59 件）／`areka-P0-anchor-tag-canon`（C5-①・1 件） | 第 2 波 |
 | 10 | マウスの矢印 | `areka-P0-mouse-cursor-canon` | `currentghost-property-tree`（W15・15 件）／`shell-mouse-cursor`（v0.1.0・2 件） | 第 2 波 |

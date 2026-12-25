@@ -73,13 +73,11 @@
 - **要件定義のモデル**: Opus。
 - **議題**: 件 1 の失敗の文から番号を消すだけにするか、文そのものを言い直すか。件 4 の降ろす所の関数の置き場。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
-- **前提の変化**: 待つ相手だった `instant-to-interrupt-ticks` は着地した。`ghost_switch.rs` は 260 行に分かれ、行数の心配は消えた。5 つの件はどれも一部が今も残る。
-- **件 1**: `resolver_resolve*_tests.rs` と `captions_tests.rs` からは消えた。残るのは `frame_shell_box_align_tests.rs`（23 行）・`frame_shell_box_integration_tests.rs`（3）・`placement_prepare_tests.rs`（3）・`log-capture-kit` のテスト（約 20 行・4 ファイルのほか `with_default_guard_test.rs` と `workspace_scan_test.rs`）・`drain_resnap.rs`（760・775・795 行目）。同じ形は `crates/` の全体で約 590 行ある（文字列の中の「要件 N.N」と `areka-P0-` を粗く数えた）＝Desired Outcome の「`crates/` で 0」は、上の場所だけに限ると要件で書く。
-- **件 3**: 関数の名は `seed_session_mark` に変わり、`let _ = seed_session_mark(…)` が 7 か所残る（`session_end_deadline_tests.rs`・`session_mark_tests.rs`・`main_session_mark_fallback_tests.rs`・`main_session_mark_tests.rs` に各 1、`ghost_session_switch_memory_tests.rs` に 3）。
-- **件 4 の降ろす所**: `ghost_switch_boot.rs`（318〜340 行目）と `ghost_session_runtime.rs`（129 行目から）。`code_only` の写しは wintf と emo-present にも在る（範囲は本体の 1 本のまま）。
-- **件 5**: `runtime_boot.rs` の 22 行目と 34 行目に残る。
-- **触るファイル・規模**: 上の場所。6〜10 タスクのまま。最初のタスクで数え直す。
-- **先に要るもの**: 無し。`areka-test-wait-wording` と同じ時に実装しない。
-- **優先度の区分・要件定義のモデル**: A・Opus のまま。
-- **議題**: 件 1 は番号を消すだけか、文を言い直すか。件 4 の関数の置き場。
+## 2026-12-25 棚卸62の再測定（main 126e0f177）
+
+- 前提の変化: 要件・設計・タスク（15）が `main` に在る。件 1 の 67 行と件 3 の 7 か所は、今の `main` でも設計と同じ数。件 4 の降ろす所の 2 か所と件 5 の取り込みも残っている。設計の後に `ghost_session_runtime.rs`（222 行）・`runtime_boot.rs`（264 行）・`ghost_switch_test_support.rs`（909 行）・`menu/shortcut_tests.rs` が変わり、行番号だけが数行動いた。
+- 触るファイル: 設計のとおり（`areka-session`・`areka-runtime`・`areka-placement`・`areka` のテスト・`log-capture-kit`・`structure.md`）。`Cargo.toml`・`Cargo.lock` には触らない。
+- 並べられない相手: `msix-app-identity`（`ghost_switch.rs` と `ghost_switch_boot.rs` をどちらも変える）・`tasktray-ghost-icon`（`runtime_boot.rs`）・`areka-test-wait-wording`（`ghost_session_runtime_tests.rs`・`menu/` の 3 本・`runtime_tests/frame/switch_tests.rs`）・`clippy-199-lints`・`crate-tangle-owners` から後の 4 本。
+- `raise-on-talk` とは、本番のファイルは重ならない。重なりうるのは `balloon_visibility_phase_test_support.rs`・`balloon_visibility_phase_tests.rs`・`balloon_visibility_phase_log_tests.rs` の 3 本なので、`raise-on-talk` のテストは新しい兄弟のファイルに置く。
+- 時期: `crate-tangle-owners` より前。後に回すと、`use` の行・テストの置き場・フォルダが順に変わり、設計の表が使えなくなる。
+- 規模: 15 タスク。先に要るもの: 無し。優先度の区分: A。`/kiro-validate-design` から始める。

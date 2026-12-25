@@ -129,5 +129,16 @@
 
 - `areka-reactor` に、文字を打つ欄の部品をこの spec が作る。`balloon-communicatebox` は後から同じ部品を使う。上の本文に「`balloon-communicatebox` が先に作る」とある所は、この決めで読み替える。
 - この spec の入力欄は独立した窓なので、題の帯の無い小さい面の試し（`balloon-communicatebox` の再測定）を待たない。部品は、置く面に依らずに使える形にする。
-- 並べ方と寸法は、開発者が承認した `.kiro/specs/reactor-compact-settings/layout.md` の 3 節と 8 節（入力の吹き出し）に従う。
+- 並べ方と寸法は、開発者が承認した `.kiro/specs/completed/reactor-compact-settings/layout.md` の 3 節と 8 節（入力の吹き出し）に従う。
 - 要件定義のモデルは Opus。
+
+## 申し送り（reactor-compact-settings より）
+
+`reactor-compact-settings` は着地した。使える共通の部品（どれも `crates/areka-reactor/src/reactor_thread/`）:
+
+- `metrics.rs`: 寸法の表。小さい部品の寸法（`COMPACT_SIZES`）はアプリ全体に効くので、窓ごとに当て直さない。足りない寸法はここへ足す。
+- `window/rows.rs`: 「題名が左、部品が右」の行・見出し・注。
+- `metrics.rs` の `fit_to_work_area`・`minimum_size`: 開いた窓を作業域に収める計算と、最小の大きさ。
+- 大きさは「テキストのサイズ」の倍率を掛けて決める（`text_width_scale`）。
+
+参照先: `.kiro/specs/completed/reactor-compact-settings/design.md`・`layout.md`・`tasks.md` の Implementation Notes（選択欄の癖と実機の確かめ方）。

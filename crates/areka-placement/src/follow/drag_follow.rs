@@ -7,6 +7,7 @@ use wintf::ecs::drag::{DragEndEvent, DragEvent, DraggingState};
 use wintf::ecs::pointer::Phase;
 use wintf::ecs::{Point, WindowPos};
 
+use super::super::balloon_lock::balloon_dragged;
 use super::super::persist::saved_form_anchor;
 use super::super::spawn::GhostWindowMarker;
 use super::sticky_follow::{
@@ -357,8 +358,9 @@ impl BalloonFollowTrigger {
 
 /// 確定済みキャラ窓座標 `pos` を基準に随伴バルーンを追従させる。
 ///
-/// [`BalloonFollow`] が無ければ no-op。[`on_char_drag`]／[`on_char_drag_end`]／
-/// [`resize_window_to`] の共通後段。
+/// [`BalloonFollow`] が無いか、利用者がそのバルーンをドラッグ中なら no-op（バルーンを据え直す
+/// [`PlacementRoute::Restore`] だけは、ドラッグ中でも書く）。
+/// [`on_char_drag`]／[`on_char_drag_end`]／[`resize_window_to`] の共通後段。
 ///
 /// 経路タグは定義上つねに [`PlacementRoute::BalloonFollow`]
 /// （経路語彙が関数名そのもの）ゆえ引数で受けない。呼出元がドラッグ経路
@@ -382,6 +384,19 @@ pub fn follow_balloon(
     let Some(follow) = world.get::<BalloonFollow>(entity).copied() else {
         return;
     };
+    if trigger != BalloonFollowTrigger::Placement(PlacementRoute::Restore)
+        && balloon_dragged(world, follow.balloon)
+    {
+        // 拡大率が変わった後の追従の値は掴んでいる位置と合わず、随伴させるとバルーンが手から離れる。
+        // 値は、次のドラッグの知らせか離したときに、窓の位置から決め直される。
+        debug!(
+            event = "balloon_follow_skipped",
+            entity = ?follow.balloon,
+            reason = "balloon_dragging",
+            "ドラッグ中のバルーンはキャラクターに随伴させない"
+        );
+        return;
+    }
     // pos は仮想スクリーン座標範囲・offset は配置時確定の有限値のため、
     // 加算が i32 を溢れることはない（溢れは入力源の異常）。
     debug_assert!(

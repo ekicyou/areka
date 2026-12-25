@@ -8,10 +8,11 @@ use std::collections::BTreeSet;
 
 use bevy_ecs::world::World;
 use tracing::warn;
-use wintf::ecs::WindowDragging;
 
+use super::balloon_lock::balloon_dragged;
+use super::diag::PlacementRoute;
 use super::face_windowposition::BalloonUserMoved;
-use super::reseed::{Layer, SizeSource, StandardScope, install_balloon, resolve_scopes};
+use super::reseed::{Layer, SideRule, SizeSource, StandardScope, install_balloon, resolve_scopes};
 use super::reset_pos::DefaultPlacementBasis;
 use super::seat::{GhostSeatId, seat_ghost_name};
 use super::seat_windows::{seat_state, seat_windows};
@@ -35,7 +36,7 @@ pub fn scaling_reseed_scopes(
                 .is_some_and(|c| !world.entity(c).contains::<BalloonUserMoved>())
                 && windows
                     .balloon_window(scope)
-                    .is_some_and(|b| !world.entity(b).contains::<WindowDragging>())
+                    .is_some_and(|b| !balloon_dragged(world, b))
         })
         .collect()
 }
@@ -96,10 +97,12 @@ pub fn reseed_for_scaling(
         &basis.balloon,
         Layer::Script,
         SizeSource::Standard,
+        SideRule::Keep,
     );
     for StandardScope {
         running,
         mut placement,
+        settled,
     } in solved
     {
         let scope = running.input.scope;
@@ -109,7 +112,13 @@ pub fn reseed_for_scaling(
         if !keyword_pending.contains(&scope) {
             placement.balloon_keyword_base = None;
         }
-        install_balloon(world, &running, &placement);
+        install_balloon(
+            world,
+            &running,
+            &placement,
+            settled,
+            PlacementRoute::Restore,
+        );
     }
 }
 

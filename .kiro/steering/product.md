@@ -1,6 +1,6 @@
 ---
 inclusion: always
-updated_at: 2026-12-22
+updated_at: 2026-12-25
 ---
 
 # Product Overview
@@ -53,7 +53,7 @@ areka は「ぱすたさん専用の試作」から、**ukadoc準拠の互換ベ
 - **M1 のエンジン固有名（2026-07-02 確定）**: 7トラック ⓪〜⑥＝**`ghost` / `shiori` / `parsers` / `kanade` / `sakura` / `seriko` / `emo`**。コード/spec/会話の参照はこの名で統一（正本は roadmap.md「エンジン固有名」節。`emo` エンジンと適合ゴースト `emo2` は別概念）
 - dolaを「タイミングに特化した下位層」と位置づけ、SERIKO/さくらスクリプトランナーをその上に建てる
 - 互換ベースウェアとして実在ゴースト1体を動かす縦スライスを先に通し、その後ぱすたさんをnative旗艦として実装する
-- **版の段（2026-10-15〜）**: 着手の大枠は `roadmap.md`「版の段」が正本。「α」の語は使わず版の番号で呼ぶ。公開済みは `v0.0.2`（10-06）・`v0.0.3`（10-18）・`v0.1.0`（11-04＝SSP 並みの自動試験ができる＋ゴースト「窓際のぱすたさん」が SSP と同じに動く）・`v0.2.0`（12-09＝wintf・dola の基幹の整備と windows-rs の移行・待機のメモリの対策）・`v0.2.1`（12-10）・`v0.3.0`（12-12＝文字のフェード）。今の版は **v0.4.0＝最低限のアニメーション**（windows-reactor を前提にする）。その後は v0.4.1（MSIX 版とストア公開）→ v0.4.5（キーフレームの動き）→ v0.5.0（暫定・ノベルゲーム基盤）の順
+- **版の段（2026-10-15〜）**: 着手の大枠は `roadmap.md`「版の段」が正本。「α」の語は使わず版の番号で呼ぶ。公開済みは `v0.0.2`（10-06）・`v0.0.3`（10-18）・`v0.1.0`（11-04＝SSP 並みの自動試験ができる＋ゴースト「窓際のぱすたさん」が SSP と同じに動く）・`v0.2.0`（12-09＝wintf・dola の基幹の整備と windows-rs の移行・待機のメモリの対策）・`v0.2.1`（12-10）・`v0.3.0`（12-12＝文字のフェード）・`v0.4.0`（12-25＝最低限のアニメーション・windows-reactor を前提にする）。今の版は **v0.4.1＝MSIX 版とストア公開**。その後は v0.4.5（キーフレームの動き）→ v0.5.0（暫定・ノベルゲーム基盤）の順
 
 ### アルファリリースターゲット（2026-09-18 棚卸⑭で改訂）: α＝第三者がデスクトップマスコットを管理できる
 
@@ -81,7 +81,7 @@ areka は「ぱすたさん専用の試作」から、**ukadoc準拠の互換ベ
 - 第三者のゴーストの多くはバルーンを同梱しないので、**既定バルーンは areka が自前で作った CC0 の `areka-balloon`（名前「areka バルーン」・白と灰の見た目）**（`default-balloon-selfmade` 2026-10・寸法と設定の数値だけを開発者のバルーン「ボトル（でふぉ改）」から引き継ぎ、絵は新しく描いた・道具 `crates/areka-emo-atlas/examples/gen_default_balloon/` が `vendors/sample_ghost/areka-balloon.nar` を書き、登記表 `SAMPLES` 経由で引く）。バルーンを指定しないときは起動解決の段で `areka-balloon` を自動で採る（`areka-P0-baseware-root-layout` 2026-09-24・`crates/areka-session/src/boot_resolve.rs` の定数 `DEFAULT_BALLOON_FOLDER`）。2026-10 までの既定だった CC0 の `StayseeBalloon`（`areka-P0-default-balloon-bundle` 2026-09-19・`areka-P0-default-balloon-nar-fold` で `vendors/sample_ghost/StayseeBalloon.nar` へ無改変のまま畳んだ）は、配布物に同梱する選べるバルーンとして残し、前回の記憶が `StayseeBalloon` の利用者はそのまま使い続ける。`areka.exe <ゴーストの根> <バルーンの根>` の第 2 引数で明示することもできる。
 - α（M2）の範囲は 2026-10-02 にすべて着地した: `.nar` インストールのエンジン（`areka-nar`・堅牢化込み）・既定バルーン（`.nar` 保管）・右クリックメニュー第 1 スライス（説明書／終了・OS ネイティブメニュー）・ファイル名の慣習による面・アプリの寿命の分離（`AppExit`）・ベースウェアの根と目録と最後の選択の記憶・ネットワーク更新のエンジン（`areka-update`）・`loadu`・SHIORI の失敗の告知（黙って消えず告知して終了コード 1）・同じプロセスでゴーストを降ろして起こし直せる形・ゴースト切替（メニューの「ゴースト」枠・`\![change,ghost,名]`・切替先が起きなければ既定ゴーストへ戻して `OnBoot` の Reference6＝`halt`）・起動中の印（きれいに終わらなかった次の起動は既定ゴーストで `halt`）と Windows の終了時の後始末・配布 zip（`tools/package.ps1`）・ゴースト名の特別な名前（`random`／`sequential`／`lastinstalled`）と `\+`／`\_+`・Windows の終了で SHIORI を待つ上限 3 秒と LogSink へ倒れた回も印を残す形・メニューと台本からのインストール・窓への投げ込み・シェルとバルーンの切替・ネットワーク更新の結線・カラー絵文字・配布 zip の実機一周（α サインオフ）。
 
-詳細: `doc/COMPAT_ARCHITECTURE.md`, `doc/pasta-profile.md`, `.kiro/steering/roadmap.md`（ロードマップ正本）
+詳細: `doc/COMPAT_ARCHITECTURE.md`, `.kiro/steering/roadmap.md`（ロードマップ正本）
 
 ---
 Focus on patterns and purpose, not exhaustive feature lists.

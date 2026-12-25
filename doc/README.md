@@ -4,7 +4,7 @@
 
 ## 決まり
 
-- 文書は `doc/` の下に置く。根に `docs` のようなほかの置き場を作らない。
+- 文書は `doc/` の下に置く。根に `docs` のようなほかの置き場を作らない。例外は利用者向けのマニュアルで、根の `book/` に置く（原稿は `book/src/`、書き方の決まりは `book/AUTHORING.md`）。
 - 歴史として置くものは `doc/archive/` の下だけに置く。`doc/archive/` の外に在るものは、どれも今も効いている。
 - 例外は日付つきの俯瞰のスナップショット `doc/roadmap-overview-{YYYY-MM-DD}.html` で、`doc/` の直下に置く。ファイル名の日付（roadmap.md の `updated_at`）で「その日の姿」と分かるので、今の roadmap.md と食い違っていても直さない。
 - 名前の決まり: 名前は小文字の英字・数字・ハイフン・点だけで書き、語はハイフンでつなぐ。拡張子・版の番号・日付・並びの番号の点とハイフンは含めてよい。各フォルダの案内の `README.md` だけは決まりの外。`doc/archive/` の下は歴史として名前も残し、決まりの外。
@@ -26,7 +26,6 @@
 | `README.md` | この案内 | 今も効く |
 | `constitution.md` | areka のプロジェクト憲法 | 今も効く |
 | `COMPAT_ARCHITECTURE.md` | 互換アーキテクチャの設計判断の台帳（設計判断の正本） | 今も効く |
-| `pasta-profile.md` | キャラクター「ぱすたさん」の基本プロファイル | 今も効く |
 | `emo2-conformance-scope.md` | emo2 がそのまま動くために要る機能の輪郭（M1 の範囲の正本・網羅台帳が今も引く） | 今も効く |
 | `anchor-compat.md` | アンカーの互換対応表（Reference の割付・送出の順・正典が黙る所の裁定） | 今も効く |
 | `choice-cascade-compat.md` | 選択関連イベントの互換対応表（カスケード則・Reference の割付・タイムアウト） | 今も効く |
@@ -64,7 +63,8 @@
 |---|---|
 | `docs/click_through.md` | `doc/click-through.md` |
 | `doc/CONSTITUTION.md` | `doc/constitution.md` |
-| `doc/PASTA_PROFILE.md` | `doc/pasta-profile.md` |
+| `doc/PASTA_PROFILE.md` | `doc/archive/pasta-profile.md` |
+| `doc/pasta-profile.md` | `doc/archive/pasta-profile.md` |
 | `doc/shiori/equivalence_evidence.toml` | `doc/shiori/equivalence-evidence.toml` |
 
 ## 俯瞰の HTML

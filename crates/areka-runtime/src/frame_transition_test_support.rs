@@ -167,6 +167,7 @@ pub fn attach_material(harness: &mut FrameHarness) {
             .insert(BalloonKeywordBase {
                 mode: KEYWORD_MODE,
                 adjust: KEYWORD_ADJUST,
+                late: false,
             });
     }
 }

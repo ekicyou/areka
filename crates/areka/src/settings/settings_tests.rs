@@ -575,6 +575,47 @@ fn the_shown_seat_ending_mid_drag_names_its_ghost_in_the_line() {
     }
 }
 
+/// 取り出した答えを片づける前に、同じ刻みで窓が閉じる・相手が替わる・areka が終わっても、1 行がその場で残る。
+#[test]
+fn an_answer_waiting_when_the_drag_is_cut_off_is_in_the_one_line() {
+    type CutOff = fn(&mut World);
+    let cut_offs: [(&str, CutOff); 3] = [
+        ("閉じる", |world| {
+            on_notice(world, SettingsNotice::Closed)
+        }),
+        ("選び替え", |world| select_subject(world, 1, 1)),
+        ("終わり", |world| {
+            world.insert_resource(FirstExit(ExitOrigin::Escape));
+        }),
+    ];
+    for (name, cut_off) in cut_offs {
+        let (mut world, fake) = registered_world();
+        let a = seat(&mut world, "a", 100, true);
+        seat(&mut world, "b", 200, false);
+        open_shown(&mut world, &fake, a);
+        bar_answered(&world, a, 100, 150, 1);
+        drain_written(&mut world);
+        bar_answered(&world, a, 150, 175, 2);
+        collect_written(&mut world);
+
+        let ((), at_once) = capture(|| cut_off(&mut world));
+        let ((), later) = capture(|| answer_written(&mut world));
+
+        assert_eq!(
+            (zoom_lines(&at_once), zoom_lines(&later)),
+            (
+                vec![(
+                    "a".to_owned(),
+                    "Slider(100)".to_owned(),
+                    "Slider(175)".to_owned()
+                )],
+                Vec::new()
+            ),
+            "{name}"
+        );
+    }
+}
+
 #[test]
 fn areka_ending_mid_drag_records_the_last_bar_value_and_sends_nothing() {
     let (mut world, fake) = registered_world();

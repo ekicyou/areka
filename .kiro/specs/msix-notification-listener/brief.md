@@ -64,3 +64,11 @@ OS の口（WinRT の `Windows.UI.Notifications.Management.UserNotificationListe
 
 - MSIX 版かどうかは `areka_session::package::is_msix()` で見分ける。別のアプリの identity を持つ起動は zip 版の扱いにし、ポーリングで拾う。
 - 出どころ: `msix-app-identity/design.md`「申し送り」。
+
+## 2026-12-25 棚卸62の再測定（main 126e0f177）
+
+- 前提の変化: `msix-app-identity` の設計が `main` に在り、判定の口 `areka_session::package::is_msix()` の形は決まっている。送ってよいイベントの名前の表は `crates/areka-kanade/src/schedule/events_allowed.rs`（198 行）に移った。新しいイベントは表の末尾に足す。
+- 先に要るもの: 要件・設計・タスク分解は `msix-app-identity` の設計だけで始められる。実装は着地を待つ（`is_msix()` を呼ぶ・`main.rs` を分け合う・identity を持つ実機の確かめが要る）。`msix-package-build` は要らない（在ると実機の確かめが楽）。
+- 触るファイル（見込み）: 通知を拾う新しいモジュール（`crates/areka/src/` の下）とテスト、`crates/areka/src/main.rs`、`events_allowed.rs`、WinRT の束縛の指示書（`crates/tool-bindings/src/`）と生成物、`doc/COMPAT_ARCHITECTURE.md`、`book/src/` の作者向けの章。ポーリングを裏のスレッドで回すなら `crates/areka-session` には触らない。
+- 整理の列との並び: `crate-tangle-interface` と `-tests-home` とは並べない（`main.rs` を分け合う）。`-owners` と `-src-folders` とは、触るのが上のファイルだけなら重なり 0 の見込み（設計で確かめる）。`-owners` と並べるときは、dola と areka-talk の型を持ち主の道で引き、再公開の道を新しく使わない。`areka/Cargo.toml` に依存を足さない。
+- 規模: 12〜18 タスク。優先度の区分: A。要件定義のモデル: Opus。

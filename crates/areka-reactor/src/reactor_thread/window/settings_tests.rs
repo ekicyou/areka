@@ -1,8 +1,15 @@
 use std::collections::BTreeMap;
+use std::ptr::null_mut;
+
+use log_capture_kit::capture;
+use windows_core::{PCWSTR, w};
 
 use super::*;
 use crate::api::{
     SettingControl, SettingValue, SettingsItem, SettingsPage, SettingsSection, SettingsSubject,
+};
+use crate::bindings::{
+    CreateWindowExW, DestroyWindow, GetModuleHandleW, RECT, WS_EX_TOOLWINDOW, WS_POPUP,
 };
 
 fn page(id: u32, key: Option<u64>, items: &[(u32, u64)]) -> SettingsPage {
@@ -31,6 +38,7 @@ fn page(id: u32, key: Option<u64>, items: &[(u32, u64)]) -> SettingsPage {
                     },
                     enabled: true,
                     notes: Vec::new(),
+                    hint: None,
                     acked: EditSerial(acked),
                 })
                 .collect(),
@@ -132,12 +140,74 @@ fn integer_entry_accepts_only_non_negative_integers_of_up_to_ten_digits() {
 }
 
 #[test]
-fn preset_index_finds_the_matching_preset_or_none() {
-    let presets = [50, 100, 150, 200];
-    assert_eq!(preset_index(100, &presets), Some(1));
-    assert_eq!(preset_index(200, &presets), Some(3));
-    assert_eq!(preset_index(125, &presets), None);
-    assert_eq!(preset_index(100, &[]), None);
+fn slider_choices_put_a_missing_value_in_ascending_order() {
+    let presets = [100, 125, 150, 200];
+    let choices = |value| slider_choices(value, &presets, None);
+    assert_eq!(choices(150), (presets.to_vec(), 2));
+    assert_eq!(choices(137), (vec![100, 125, 137, 150, 200], 2));
+    assert_eq!(choices(25), (vec![25, 100, 125, 150, 200], 0));
+    assert_eq!(choices(400), (vec![100, 125, 150, 200, 400], 4));
+    assert_eq!(slider_choices(100, &[], None), (vec![100], 0));
+}
+
+/// 今の一覧から `picked` を選んだ後に残る値と、選んだ値。
+fn pick(shown: u32, held: Option<(u32, u32)>, picked: u32) -> Option<(u32, u32)> {
+    let (choices, _) = slider_choices(shown, &PRESETS, held);
+    extra_choice(&choices, &PRESETS).map(|extra| (extra, picked))
+}
+
+const PRESETS: [u32; 4] = [100, 125, 150, 200];
+
+#[test]
+fn every_pick_from_the_list_keeps_the_list() {
+    let with_102 = vec![100, 102, 125, 150, 200];
+    let mut held = pick(102, None, 125);
+    assert_eq!(slider_choices(125, &PRESETS, held), (with_102.clone(), 2));
+    held = pick(125, held, 150);
+    assert_eq!(slider_choices(150, &PRESETS, held), (with_102.clone(), 3));
+    held = pick(150, held, 102);
+    assert_eq!(slider_choices(102, &PRESETS, held), (with_102.clone(), 1));
+    held = pick(102, held, 200);
+    assert_eq!(slider_choices(200, &PRESETS, held), (with_102, 4));
+    assert_eq!(pick(100, None, 125), None);
+}
+
+#[test]
+fn any_other_value_drops_the_held_choice() {
+    let held = pick(102, None, 125);
+    let choices = |value| slider_choices(value, &PRESETS, held);
+    assert_eq!(choices(126), (vec![100, 125, 126, 150, 200], 2));
+    assert_eq!(choices(102), (vec![100, 102, 125, 150, 200], 1));
+    assert_eq!(choices(150), (PRESETS.to_vec(), 2));
+    // The list no longer shows 102, so a pick from it must not bring 102 back.
+    assert_eq!(pick(150, held, 125), None);
+}
+
+#[test]
+fn a_position_means_the_value_shown_there_with_a_held_choice() {
+    let (choices, index) = slider_choices(125, &PRESETS, pick(102, None, 125));
+    let values: Vec<_> = (0..5).map(|i| preset_value(&choices, Some(i))).collect();
+    assert_eq!(values, [100, 102, 125, 150, 200].map(Some));
+    assert_eq!(preset_value(&choices, Some(index)), Some(125));
+}
+
+#[test]
+fn only_another_ghost_forgets_the_held_choice() {
+    let id = SettingId(1);
+    let ghost = |key, value| {
+        let mut shown = page(1, Some(key), &[]);
+        shown.sections[0].items = vec![item(zoom(value), 0)];
+        window(vec![shown])
+    };
+    let held = Some((102, 125));
+    let mut choosers = BTreeMap::from([(id, Chooser::default())]);
+    choosers.get_mut(&id).unwrap().held = held;
+    let mut settle = |old, new| {
+        settle_items(&mut BTreeMap::new(), &mut choosers, &old, &new);
+        (choosers[&id].held, choosers[&id].rebuilds)
+    };
+    assert_eq!(settle(ghost(7, 125), ghost(7, 125)), (held, 0));
+    assert_eq!(settle(ghost(7, 125), ghost(8, 125)), (None, 0));
 }
 
 #[test]
@@ -220,6 +290,57 @@ fn settle_subject_drafts_keeps_only_newer_than_acked_on_described_subjects() {
     assert!(stale.is_empty());
 }
 
+fn ghosts(selected: usize, acked: u64) -> SettingsWindowDescription {
+    let mut shown = page(1, Some(selected as u64), &[]);
+    let subject = shown.subject.as_mut().unwrap();
+    subject.selected = selected;
+    subject.acked = EditSerial(acked);
+    window(vec![shown])
+}
+
+/// 記述を順に渡した後の、ゴーストの選び替えを作り直した回数。
+fn ghost_rebuilds(picked: Option<(u64, usize)>, described: &[(usize, u64)]) -> Vec<u64> {
+    let id = SettingsPageId(1);
+    let mut drafts = BTreeMap::new();
+    let mut choosers = BTreeMap::from([(id, Chooser::default())]);
+    if let Some((serial, index)) = picked {
+        drafts.insert(id, (EditSerial(serial), index));
+        choosers.entry(id).or_default().waiting = Some(index);
+    }
+    let mut old = ghosts(0, 0);
+    described
+        .iter()
+        .map(|&(selected, acked)| {
+            let new = ghosts(selected, acked);
+            settle_subjects(&mut drafts, &mut choosers, &old, &new);
+            old = new;
+            choosers[&id].rebuilds
+        })
+        .collect()
+}
+
+#[test]
+fn the_ghost_chooser_is_rebuilt_once_per_outside_change() {
+    assert_eq!(
+        ghost_rebuilds(None, &[(0, 0), (1, 0), (1, 0), (0, 0)]),
+        [0, 1, 1, 2]
+    );
+}
+
+#[test]
+fn the_ghost_chooser_is_kept_when_the_user_picks() {
+    // Unanswered, answered before the value arrives, the value itself, and a repeat of it.
+    assert_eq!(
+        ghost_rebuilds(Some((1, 1)), &[(0, 0), (0, 1), (1, 1), (1, 1)]),
+        [0, 0, 0, 0]
+    );
+    // The same value coming back later is an outside change again.
+    assert_eq!(
+        ghost_rebuilds(Some((1, 1)), &[(1, 1), (0, 1), (1, 1)]),
+        [0, 1, 2]
+    );
+}
+
 fn item(control: SettingControl, acked: u64) -> SettingsItem {
     SettingsItem {
         id: SettingId(1),
@@ -227,6 +348,7 @@ fn item(control: SettingControl, acked: u64) -> SettingsItem {
         control,
         enabled: true,
         notes: Vec::new(),
+        hint: None,
         acked: EditSerial(acked),
     }
 }
@@ -292,11 +414,114 @@ fn item_shown_keeps_the_declared_integer_over_a_rejected_entry() {
 }
 
 #[test]
-fn preset_choice_moves_the_bar_to_that_value() {
-    let presets = [100, 125, 150, 200];
-    assert_eq!(preset_value(&presets, Some(2)), Some(150));
-    assert_eq!(preset_value(&presets, Some(4)), None);
-    assert_eq!(preset_value(&presets, None), None);
+fn a_picked_position_means_the_value_shown_there() {
+    let (choices, _) = slider_choices(137, &[100, 125, 150, 200], None);
+    let picked: Vec<_> = (0..5).map(|i| preset_value(&choices, Some(i))).collect();
+    assert_eq!(picked, [100, 125, 137, 150, 200].map(Some));
+    assert_eq!(preset_value(&choices, Some(5)), None);
+    assert_eq!(preset_value(&choices, None), None);
+}
+
+enum Step {
+    /// 利用者がスライダーか選択欄で送った値（番号・値）。
+    Own(u64, u32),
+    /// 届いた記述（ゴーストの鍵・値・受け取った番号）。
+    Described(u64, u32, u64),
+}
+use Step::{Described, Own};
+
+/// 100 を出している窓で、記述が届くたびに読んだ、表示倍率の選択欄を作り直した回数。
+fn zoom_rebuilds(steps: &[Step]) -> Vec<u64> {
+    let id = SettingId(1);
+    let ghost = |key, value, acked| {
+        let mut shown = page(1, Some(key), &[]);
+        shown.sections[0].items = vec![item(zoom(value), acked)];
+        window(vec![shown])
+    };
+    let (mut drafts, mut choosers) = (BTreeMap::new(), BTreeMap::new());
+    let mut old = ghost(7, 100, 0);
+    let mut rebuilds = Vec::new();
+    for step in steps {
+        match *step {
+            Own(serial, value) => {
+                drafts.insert(id, (EditSerial(serial), SettingValue::Slider(value)));
+                let chooser: &mut Chooser<u32> = choosers.entry(id).or_default();
+                chooser.waiting = Some(value);
+            }
+            Described(key, value, acked) => {
+                let new = ghost(key, value, acked);
+                settle_items(&mut drafts, &mut choosers, &old, &new);
+                old = new;
+                rebuilds.push(choosers.get(&id).map_or(0, |c| c.rebuilds));
+            }
+        }
+    }
+    rebuilds
+}
+
+#[test]
+fn the_zoom_chooser_is_kept_while_the_user_drags() {
+    // Answered one behind, received with the old value, then the value itself and a repeat of it.
+    let steps = [
+        Own(1, 110),
+        Own(2, 120),
+        Described(7, 110, 1),
+        Described(7, 110, 2),
+        Described(7, 120, 2),
+        Described(7, 120, 2),
+    ];
+    assert_eq!(zoom_rebuilds(&steps), [0, 0, 0, 0]);
+}
+
+#[test]
+fn the_zoom_chooser_is_kept_when_the_user_picks() {
+    let steps = [
+        Own(1, 150),
+        Described(7, 100, 0),
+        Described(7, 100, 1),
+        Described(7, 150, 1),
+        Described(7, 150, 1),
+    ];
+    assert_eq!(zoom_rebuilds(&steps), [0, 0, 0, 0]);
+}
+
+#[test]
+fn the_zoom_chooser_is_rebuilt_once_per_outside_change() {
+    assert_eq!(
+        zoom_rebuilds(&[Described(7, 137, 0), Described(7, 137, 0)]),
+        [1, 1]
+    );
+    let after_a_pick = [
+        Described(7, 125, 0),
+        Own(1, 100),
+        Described(7, 100, 1),
+        Described(7, 137, 1),
+        Described(7, 100, 1),
+    ];
+    assert_eq!(zoom_rebuilds(&after_a_pick), [1, 1, 2, 3]);
+}
+
+#[test]
+fn the_zoom_chooser_is_kept_when_a_refused_value_goes_back() {
+    let steps = [Own(1, 150), Described(7, 100, 0), Described(7, 100, 1)];
+    assert_eq!(zoom_rebuilds(&steps), [0, 0]);
+}
+
+#[test]
+fn an_outside_change_ends_the_wait_for_a_refused_value() {
+    let steps = [
+        Own(1, 150),
+        Described(7, 100, 1),
+        Described(7, 137, 1),
+        Described(7, 150, 1),
+    ];
+    assert_eq!(zoom_rebuilds(&steps), [0, 1, 2]);
+}
+
+#[test]
+fn another_ghost_at_the_awaited_zoom_rebuilds_the_zoom_chooser() {
+    let steps = [Own(1, 150), Described(7, 100, 1), Described(8, 150, 1)];
+    assert_eq!(zoom_rebuilds(&steps), [0, 1]);
 }
 
 #[test]
@@ -357,4 +582,118 @@ fn edit_serials_keep_rising_across_a_reopened_window() {
     let after_reopen = next_serial();
     assert!(after_reopen > before_close);
     assert!(before_close > EditSerial(0));
+}
+
+struct Hidden(HWND);
+
+impl Hidden {
+    fn at(window: RECT) -> Self {
+        // SAFETY: "STATIC" is a system class and every pointer is null or a static
+        // NUL-terminated string; the window is never shown.
+        let hwnd = unsafe {
+            CreateWindowExW(
+                WS_EX_TOOLWINDOW as u32,
+                w!("STATIC"),
+                PCWSTR::null(),
+                WS_POPUP,
+                window.left,
+                window.top,
+                window.right - window.left,
+                window.bottom - window.top,
+                null_mut(),
+                null_mut(),
+                GetModuleHandleW(PCWSTR::null()),
+                null_mut(),
+            )
+        };
+        assert!(!hwnd.is_null());
+        Self(hwnd)
+    }
+
+    fn rect(&self) -> RECT {
+        let mut rect = RECT::default();
+        // SAFETY: the window is alive and `rect` is writable.
+        assert!(unsafe { GetWindowRect(self.0, &mut rect) }.as_bool());
+        rect
+    }
+}
+
+impl Drop for Hidden {
+    fn drop(&mut self) {
+        // SAFETY: the window was created by this thread.
+        unsafe {
+            let _ = DestroyWindow(self.0);
+        }
+    }
+}
+
+fn primary_work_area() -> RECT {
+    // SAFETY: a null window only selects a monitor.
+    work_area_of(unsafe { MonitorFromWindow(null_mut(), MONITOR_DEFAULTTONEAREST as u32) })
+        .expect("a monitor")
+}
+
+fn fit_warnings(events: &[log_capture_kit::CapturedEvent]) -> usize {
+    events
+        .iter()
+        .filter(|e| {
+            e.level == tracing::Level::WARN
+                && e.field_str("event") == Some("reactor_settings_window_failed")
+                && e.field_str("step") == Some("fit")
+        })
+        .count()
+}
+
+#[test]
+fn an_opened_window_that_fits_is_not_moved_even_when_partly_outside() {
+    let work = primary_work_area();
+    let window = Hidden::at(RECT {
+        left: work.left + 20,
+        top: work.bottom - 100,
+        right: work.left + 320,
+        bottom: work.bottom + 60,
+    });
+    let before = window.rect();
+    let (minimum, events) = capture(|| fit_open_window(window.0, 1.0));
+    assert_eq!(window.rect(), before);
+    assert_eq!(fit_warnings(&events), 0, "{events:?}");
+    assert!(minimum.0 <= 300.0 && minimum.1 <= 160.0, "{minimum:?}");
+}
+
+#[test]
+fn an_opened_window_larger_than_the_work_area_is_fitted_into_it() {
+    let work = primary_work_area();
+    let window = Hidden::at(RECT {
+        left: work.left + 200,
+        top: work.top + 150,
+        right: work.right + 300,
+        bottom: work.bottom + 250,
+    });
+    let expected = fit_to_work_area(window.rect(), work).expect("larger than the work area");
+    let (minimum, events) = capture(|| fit_open_window(window.0, 1.0));
+    assert_eq!(window.rect(), expected);
+    assert_eq!(fit_warnings(&events), 0, "{events:?}");
+    assert!(minimum.0 <= 480.0 && minimum.1 <= 240.0, "{minimum:?}");
+}
+
+#[test]
+fn a_window_that_cannot_be_read_is_recorded_and_gets_the_standard_minimum() {
+    let (minimum, events) = capture(|| fit_open_window(null_mut(), 2.0));
+    assert_eq!(minimum, (960.0, 240.0));
+    assert_eq!(fit_warnings(&events), 1, "{events:?}");
+}
+
+// Upstream panics on a constraint that is not positive.
+#[test]
+fn a_window_without_a_client_area_gets_the_standard_minimum() {
+    let work = primary_work_area();
+    let window = Hidden::at(RECT {
+        left: work.left,
+        top: work.top,
+        right: work.left,
+        bottom: work.top,
+    });
+    let (minimum, events) = capture(|| fit_open_window(window.0, 1.0));
+    assert_eq!(minimum, (480.0, 240.0));
+    assert_eq!(fit_warnings(&events), 1, "{events:?}");
 }

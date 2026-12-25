@@ -238,6 +238,10 @@ mod hit_scale_tests;
 mod tag_scale_tests;
 
 #[cfg(test)]
+#[path = "presenter_drawn_extent_tests.rs"]
+mod drawn_extent_tests;
+
+#[cfg(test)]
 #[path = "presenter_opacity_hit_tests.rs"]
 mod opacity_hit_tests;
 

@@ -9,6 +9,10 @@ NestedInstallerFiles:
 - RelativeFilePath: areka.exe
   PortableCommandAlias: areka
 ArchiveBinariesDependOnPath: true
+Dependencies:
+  PackageDependencies:
+  - PackageIdentifier: Microsoft.WindowsAppRuntime.2
+    MinimumVersion: 2.6.4
 Installers:
 - Architecture: x64
   InstallerUrl: https://github.com/ekicyou/areka/releases/download/v@VERSION@/areka-@VERSION@-x64.zip

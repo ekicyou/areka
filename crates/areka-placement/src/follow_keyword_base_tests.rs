@@ -860,3 +860,6 @@ fn missing_char_parts_warn_and_keep_the_material() {
         );
     }
 }
+
+#[path = "follow_keyword_base_late_tests.rs"]
+mod late_tests;

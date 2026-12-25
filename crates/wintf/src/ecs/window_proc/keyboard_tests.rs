@@ -375,10 +375,30 @@ fn despawned_window_skips_with_debug() {
     assert!(events.iter().all(|e| e.level > Level::WARN), "{events:?}");
 }
 
+/// 受け手が呼ばれた時点で、ドラッグが取り消し済みだったか（テスト専用）。
+#[derive(Resource, Debug, PartialEq)]
+struct CancelledAtDelivery(bool);
+
+fn note_cancel_then_consume(world: &mut World, entity: Entity, key: KeyDown) -> bool {
+    world.insert_resource(CancelledAtDelivery(matches!(
+        snapshot_drag_state(),
+        DragState::JustEnded {
+            cancelled: true,
+            ..
+        }
+    )));
+    consume_key(world, entity, key)
+}
+
 /// Esc の取り消しは受け手を差した窓でも今どおり先に行われ、その後で受け手が呼ばれる。
 #[test]
 fn esc_still_cancels_the_drag_before_delivery() {
     let (world, consuming, _, _) = key_world();
+    world
+        .borrow_mut()
+        .world_mut()
+        .entity_mut(consuming)
+        .insert(OnKeyDown(note_cancel_then_consume));
     start_preparing(
         consuming,
         PhysicalPoint::new(10, 20),
@@ -402,5 +422,10 @@ fn esc_still_cancels_the_drag_before_delivery() {
     assert_eq!(
         received_keys(&world).map(|k| k.iter().map(|k| k.vk).collect::<Vec<_>>()),
         Some(vec![VK_ESCAPE as u16])
+    );
+    assert_eq!(
+        world.borrow().world().get_resource::<CancelledAtDelivery>(),
+        Some(&CancelledAtDelivery(true)),
+        "受け手が呼ばれた時点で取り消しが済んでいない"
     );
 }

@@ -78,10 +78,11 @@ main `1c55c5bf` で確かめた。構成の調べの全体は構成図（https:/
 4. 残す口の形: 据え忘れがコンパイルで捕まる形（据えないと組めない構造体を起動の引数にする、など）をどれにするか。
 5. `session_hooks_missing` の記録と `NO_BODY` の扱い: 口が消えたら記録ごと消すか。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+## 2026-12-25 棚卸62の再測定（main 126e0f177）
 
-- 前提の変化: 上向きの口は 27 でなく 29。`BodySystems` が 16 口になった（起票の後に `open_readme` と `open_settings` が入った）。`SessionHooks` 12 口と `InputHooks` 1 口は同じ。
-- 設計を書く時期: 口は今も増えている。仕分けの表と呼び出し元の一覧は、先に書くと古くなる。要件は先に決めてよい（「束を無くすか、据え忘れがコンパイルで捕まる形だけ残す」「同じフレームで届く」は口の数に依らない）。設計とタスクは、`crate-tangle-owners` が着地した後、この spec を実装する直前に書く。要件には口の数を書かず、「着手の時に在る口の全部」と書く。
-- 触るファイル: `crates/areka-runtime/src/session_hooks.rs`・`crates/areka-session/src/{hooks,body_systems}.rs`・`crates/areka-input/src/hooks.rs`・`crates/areka/src/main.rs` と呼び出し元の全部。
+- 前提の変化: 上向きの口は 29 のまま（`BodySystems` 16・`SessionHooks` 12・`InputHooks` 1）。`tasktray-ghost-icon` の設計は `body_systems.rs` を変えるので、先に着地すれば口が増えうる。
+- 設計を書く時期: 要件は `crate-tangle-owners` が走っている間に、文書だけで先に進めてよい。口の数は書かず、「着手の時に在る口の全部」と書く。設計とタスクは `crate-tangle-owners` の着地の後、実装の直前に書く。
+- 触るファイル: `crates/areka-runtime/src/session_hooks.rs`・`crates/areka-session/src/{hooks,body_systems}.rs`・`crates/areka-input/src/hooks.rs`・`crates/areka/src/main.rs` と呼び出し元の全部・新しいクレート・`Cargo.lock`・`THIRD-PARTY-NOTICES.md`・背骨の 4 本の `Cargo.toml`・`crate-survey` の `limits.toml`・steering。
 - 規模: 20〜28 タスク。30 を超えるなら口の束ごとに切る。先に要るもの: `crate-tangle-owners`・`crate-tangle-survey` の着地。
 - 優先度の区分: A。要件定義のモデル: Opus（語彙だけのクレートは `areka-talk` の前例がある）。
+- 時期: 背骨を触る spec（`raise-on-talk`・`msix-app-identity`・`tasktray-ghost-icon` など）とは並べない。Rust のコードに触らない spec なら、触るファイルは重ならない。

@@ -43,7 +43,7 @@
 //!   `windowposition.limit` 解決値の runtime 焼込みを**バルーン窓側にだけ**持つ（キャラ窓には
 //!   付けない＝「limit の補正でキャラ窓を動かさない」の構造保証）。
 //!   バルーン・面・シェルの切り替えとバルーン位置初期化は、そのとき解いた値で入れ直す
-//!   （`reseed::reinstall_balloon`・`face_windowposition::apply_face_windowposition`）。
+//!   （`reseed::install_balloon`・`face_windowposition::apply_face_windowposition`）。
 //!   ポインタハンドラは本モジュールでは付けない——入力の層
 //!   （`areka_input::balloon::attach_balloon_pointer_handlers`）が spawn の直後に付ける。
 //!   さらに同一スコープのキャラ窓を指す `KeepDirectlyAbove { peer }`＝「このバルーン窓はこのキャラ窓のすぐ手前に居るべき」の
@@ -178,7 +178,7 @@ fn on_ghost_window_marker_remove(mut world: DeferredWorld, hook: HookContext) {
 /// limit 値が runtime まで生き残る道は窓 entity 上の Component だけ——
 /// `ScopeConfig.balloon_limit` → `ScopePlacement.balloon_limit` → 本 Component の
 /// **一方向転写**で、spawn 時に付け、バルーンを置き直す所がそのとき解いた値で入れ直す
-/// （標準の部品で据え直す `reseed::reinstall_balloon`＝シェルの切り替え・面の windowposition の
+/// （標準の部品で据え直す `reseed::install_balloon`＝シェルの切り替え・面の windowposition の
 /// 置き直し・バルーン位置初期化と、利用者が動かしたバルーンの面の切り替え
 /// `face_windowposition::apply_face_windowposition`。バルーンの切り替えは面の切り替えを通る）。
 /// 永続化はしない（limit は毎起動 `descript.txt` から解決し直す）。
@@ -191,7 +191,7 @@ fn on_ghost_window_marker_remove(mut world: DeferredWorld, hook: HookContext) {
 /// 持つ entity への書き込みだけを補正するため、「キャラ窓に付いていない」ことが
 /// そのまま「limit の補正でキャラ窓の位置を変更しない」の証明になる——
 /// 檻の主張ではなく構造の帰結である。
-// spawn が構築し、`reseed::reinstall_balloon`・`face_windowposition::apply_face_windowposition` が
+// spawn が構築し、`reseed::install_balloon`・`face_windowposition::apply_face_windowposition` が
 // 入れ直し、runtime 関門（`follow::enqueue_window_set_pos`）・解放時の補正
 // （`follow::balloon_drag::apply_release_limit_correction`）と檻が読む。
 #[derive(Component, Debug, Clone, Copy, PartialEq, Eq)]
@@ -246,6 +246,8 @@ pub struct BalloonKeywordBase {
     pub mode: BalloonXMode,
     /// 作者指定の調整量（`windowposition.y` の数値＋`balloon.offsetx/offsety`）。
     pub adjust: PointPx,
+    /// キャラ窓かバルーン窓に、後から届く大きさの控え（`LateExtent`）がある間に付けたか。
+    pub late: bool,
 }
 
 // ---------------------------------------------------------------------------
@@ -582,9 +584,11 @@ pub(crate) fn spawn_scope_windows(
     // 後付けなのは上の `OnDragEnd` と同じ形——条件付きの Component を spawn タプルへ
     // 混ぜられないため。
     if let Some((mode, adjust)) = p.balloon_keyword_base {
-        world
-            .entity_mut(char_window)
-            .insert(BalloonKeywordBase { mode, adjust });
+        world.entity_mut(char_window).insert(BalloonKeywordBase {
+            mode,
+            adjust,
+            late: false,
+        });
     }
 
     // 「このバルーン窓はこのキャラ窓のすぐ手前に居るべき」を永続宣言として

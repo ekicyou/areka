@@ -75,5 +75,16 @@ windows-reactor の上で一覧の窓を作り、`backlog-canon-store` の読む
 
 ## 申し送り: 窓の並べ方と寸法
 
-- 開発者が承認したレイアウトがある。正本は `.kiro/specs/reactor-compact-settings/layout.md`、見本の絵は同じフォルダの `layout-mock.html`。
+- 開発者が承認したレイアウトがある。正本は `.kiro/specs/completed/reactor-compact-settings/layout.md`、見本の絵は同じフォルダの `layout-mock.html`。
 - この spec の窓の形は同文書の 8 節、寸法は 3 節の表に従う。足りない寸法は、表に名前を足す。
+
+## 申し送り（reactor-compact-settings より）
+
+`reactor-compact-settings` は着地した。使える共通の部品（どれも `crates/areka-reactor/src/reactor_thread/`）:
+
+- `metrics.rs`: 寸法の表。小さい部品の寸法（`COMPACT_SIZES`）はアプリ全体に効くので、窓ごとに当て直さない。足りない寸法はここへ足す。
+- `window/rows.rs`: 「題名が左、部品が右」の行・見出し・注。
+- `metrics.rs` の `fit_to_work_area`・`minimum_size`: 開いた窓を作業域に収める計算と、最小の大きさ。
+- 大きさは「テキストのサイズ」の倍率を掛けて決める（`text_width_scale`）。
+
+参照先: `.kiro/specs/completed/reactor-compact-settings/design.md`・`layout.md`・`tasks.md` の Implementation Notes（選択欄の癖と実機の確かめ方）。

@@ -62,12 +62,13 @@
 2. `keyframe.*` と同じ名前の `animation*.keyframe` だけを持ち pattern の無い番号の扱い（推し: 描く物が無いので記録して無視。空の animation を作らない）。
 3. 分けた surfaces のファイルにまたがる同名の後勝ちの順（読み込む順）。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
+## 2026-12-25 棚卸62の再測定（main 126e0f177）
 
-- 前提の変化: `element-transform-draw`・`seriko-animation-options`・`window-snap-other-windows` は着地した。element の行で読むオプションは `--clipping`・`--alpha`・`--scaling` の 3 つになり、残りが「描画に映さない」の警告になる（`element_options.rs` の `read_options`）。オプションの原文は正規化の後も残る（`NormalizedElement.options`）。`animation*.option` は値になった（`AnimationOptions`）。`animation*.name` は今も記録なしで落ちる。
-- 同じ番号の element の見分け: 描く側は「番号と、同じ番号の行の中の何行目か（描かない行も数える）」で絵を指す（`crates/areka-emo-compose/src/origin.rs` の `PathStep::Element { number, nth }`）。決めること 1 の推しと同じ形なので、数え方をこれに合わせる。
-- 触るファイル: `crates/areka-parsers/src/shell/{lexer.rs 210, decode.rs 885, model.rs 860, element_options.rs 278}` と読み手の新しいファイル・`crates/areka-emo-compose/src/{normalized.rs 127, fold.rs 659}` と検証・畳み込みの新しいファイル・決め次第で `crates/areka-emo-present/src/shell_target.rs`（992 行＝足す分は兄弟のファイルへ）・台帳 `assets.toml`・`doc/COMPAT_ARCHITECTURE.md` §8。
-- 1 本だけの席: CSS の形の読み手は dola の `CssEasing` だが、`areka-parsers` も `areka-emo-compose` も今は dola に依存しない。どちらかに足すと `Cargo.lock` を取る。
-- 規模: 17〜21 タスク。先に要るもの: 無し。
-- 優先度の区分: A。要件定義のモデル: Opus（転記と検証の分け方は `balloon.名前` の前例に乗る）。
-- 古くなった記述: Current State の「読むのは `--clipping` だけ」「原文は正規化で落ちる」と行の番号、Constraints の「`decode.rs` は 861 行」。
+- 要件・設計・タスク（27）が `main` に在る。触るファイルと手順は `design.md`・`tasks.md` が正本。先に要るものは無い。優先度の区分: A。
+- 前提の変化: 棚卸61 の後に着地した 5 本は、この設計が触るソースを変えていない。行数も設計のまま（`decode.rs` 885・`fold.rs` 659・`world.rs` 581・`shell_target.rs` 992）。
+- `Cargo.lock` の席は要る: `crates/areka-emo-compose/Cargo.toml` に `dola` の行を足すと、`Cargo.lock` の `areka-emo-compose` の並びに 1 行増える。外のクレートは増えない。
+- `crate-tangle-*` との並び: `survey`・`owners`・`interface` は `Cargo.lock` の席を取るので並べない。`tests-home` は dev の依存を整理するので、席を取る見込み。`src-folders` は `areka-emo-compose` と `areka-emo-present` の直下（どちらも 125 本）を動かすので並べない。どれかと並べるには、席を取らないことが先に決まっている必要がある。
+- `src-folders` の後に始めるときは、`fold.rs`・`world.rs`・`shell_target.rs` の道と、設計の新しいファイルの置き場を引き直す。
+- ほかの設計との食い違い: `shell-tooltip` の設計は `Token::Brace` に原文を足し、この設計は `lex_with_lines` が別の並びで返す。先に着地した側に、後の側が合わせる。`shell_target.rs` はどちらも先に分ける。
+- 同じ番号の element は「番号と、同じ番号の行の中の何行目か（描かない行も数える）」で見分ける（`crates/areka-emo-compose/src/origin.rs` の `PathStep::Element`）。
+- 古くなった記述: Current State の「読むのは `--clipping` だけ」「原文は正規化で落ちる」と行の番号、Constraints の「`decode.rs` は 861 行」「17〜21 タスク」。

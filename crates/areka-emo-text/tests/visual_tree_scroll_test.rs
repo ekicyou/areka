@@ -110,7 +110,9 @@ impl Case {
             overlay.push_str("\r\nwriting_mode,vertical_rl\r\n");
         }
         overlay.push_str(extra);
+        // 画素と範囲の期待は動きも余白も無い字の面のもの（見本の字の現れ方には左右されない）。
         parse_str(&read_balloon_file(&dir, "descript.txt"), Some(&overlay))
+            .with_text_reveal_raw(None)
     }
 
     fn resolved(self, extra: &str) -> ResolvedBalloonText {

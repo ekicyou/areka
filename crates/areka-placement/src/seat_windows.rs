@@ -6,6 +6,7 @@ use bevy_ecs::world::DeferredWorld;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::balloon_settled::{BalloonSettled, record_settled};
 use crate::chain_finalize::AdjacencyMark;
 use crate::display_scaling::DisplayScalingSeed;
 use crate::persist::RestoredPositionsClamped;
@@ -123,6 +124,7 @@ pub struct SeatWindowsSeed<'a> {
     pub balloon_dontmove: &'a BTreeSet<u32>,
     pub restored_scopes: &'a BTreeMap<usize, Option<AdjacencyMark>>,
     pub scaling: DisplayScalingSeed,
+    pub balloon_settled: &'a BTreeMap<usize, BalloonSettled>,
 }
 
 /// 窓を作った直後に、窓の一式ごとの状態を席の entity へ上書きで据える（切り替えで古い値を残さない）。
@@ -144,6 +146,11 @@ pub fn seed_seat_windows_state(world: &mut World, seat: GhostSeatId, seed: SeatW
         for (&scope, &mark) in seed.restored_scopes {
             gw.clear_default_char_pos(scope);
             gw.set_remembered_adjacency(scope, mark);
+        }
+    }
+    for (&scope, &settled) in seed.balloon_settled {
+        if let Some(c) = seat_windows(world, seat).and_then(|gw| gw.char_window(scope)) {
+            record_settled(world, c, settled);
         }
     }
     crate::follow::begin_descript_osuwari(world, seat);

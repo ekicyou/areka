@@ -90,3 +90,34 @@ Current State の「作り替えている最中」は終わり、`readme-viewer`
 - 部品の数は、塊 1 つにつき最大 9（`one_block_never_takes_more_than_nine_parts`）。塊と押せるリンクは合わせて 1,000 個まで。タブや塊に部品を足すと、上限いっぱいの説明書で窓の応えない時間（今は最長 1.35 秒）が延びる。
 - 論点: 余白の数を寸法の表へ移すとき、`blocks.rs` の 4 つも移すか。
 - 参照先: `.kiro/specs/completed/readme-viewer/design.md`（TextWindow・BlockView）と `research.md` 15 章。
+
+## 申し送り（reactor-compact-settings より）
+
+`reactor-compact-settings` は着地した。変わった事実:
+
+- 寸法の表は `crates/areka-reactor/src/reactor_thread/metrics.rs`。小さい部品の寸法（`COMPACT_SIZES`）はアプリの資源へ足すので、文章の窓の選択欄・タブ・ボタンにもすでに効いている。
+- 行・見出し・注の部品は `window/rows.rs`。
+- `text.rs` の `scroller` は、設定の窓も使う共用の部品になった（`pub(super) fn scroller(key, content)`）。鍵が替わると作り直し、先頭から見せる。文章の窓は題、設定の窓はページの番号を鍵に渡す。引数や包み方を変えるときは、設定の窓でページを替えた後の位置と焦点も見る。
+- 開いた窓を作業域に収める計算（`fit_to_work_area`）と、最小の大きさの計算（`minimum_size`）も `metrics.rs` に在る。
+
+**件 1（設定の窓・区分 B）**: 開いた後に拡大率の違う画面へ移すと、窓の最小の大きさが、開いた画面の画素のまま残る。
+- 200% の画面で開いて 100% へ移すと、970×485 画素より小さくできない（100% で開いたときの約 2 倍）。200% から 150% へ移すと、約 643×321 に広がり、それより小さくできない。
+- 上流は同じ値の最小を当て直さない。直すなら、`WM_GETMINMAXINFO` を自分で受ける形になる見込み。
+- 拡大率を替えた実機の確かめを何度も要するため、`reactor-compact-settings` では直していない。
+- 論点: 文章の窓にも最小の大きさを渡すか。渡すなら、同じ直しを 2 つの窓に当てる。
+
+実機の確かめの注意: UI オートメーションの `SetScrollPercent` は、焦点が最初の欄へ移って位置も戻る。スクロールはマウスのホイールで行う。
+
+参照先: `.kiro/specs/completed/reactor-compact-settings/design.md`・`tasks.md` の Implementation Notes・`real-machine-check.md`。
+
+## 2026-12-25 棚卸62の再測定（main 126e0f177）
+
+- 前提の変化: 先に要る `readme-viewer`・`reactor-compact-settings` はどちらも着地した。余白・下の端の行・最小の大きさは `completed/reactor-compact-settings/layout.md` の 6 節と 11 節で決まっている＝`text.rs` の `PADDING` を寸法の表の名前に替え、ボタンを下の端の行へ移し、行を 32 にし、最小 480×320 を足す。`blocks.rs` の 4 つの数は移さない。
+- 触るファイル: `crates/areka-reactor/src/reactor_thread/window/text.rs`（514）・`text_tests.rs`（291）・`metrics.rs`（210）・`metrics_tests.rs`。`Cargo.lock`・`reactor_thread/mod.rs`・`app.rs`・本体のファイルは触らない。マニュアルの文（`book/src/usage-menu.md` のバージョン情報の窓）は、ボタンの場所を書いていないので直さずに済む見込み。
+- 件 1 を一緒に直すとき: `window/settings.rs`（911）・`bindings.rs`・`crates/tool-bindings/src/areka-reactor.txt` が加わる。窓の知らせを受ける部品は `window/` の新しいファイルに置き、`reactor_thread/mod.rs` を触らない。
+- `api.rs` の 281 行目の説明「文章の上に出す写すボタン。」が、ボタンを移すと合わなくなる。`api.rs` は `msix-app-identity` も触る。同じウェーブに置くときは、この 1 行を後に着地する側が直す。別のウェーブならこの spec が直す。
+- 規模: 4〜7 タスク。件 1 を入れると 7〜10。
+- 先に要るもの: 無し。
+- 並べられる相手: `crate-tangle-*` の 5 本のどれとも、触るソースファイルが重ならない。`tasktray-ghost-icon` とも重ならない。並べられないのは `reactor-window-reopen-growth`（`text.rs`）。
+- 優先度の区分: A（件 1 は B）。要件定義のモデル: Opus。
+- 古くなった記述: Current State の「作り替えている最中」と、Approach の「未決」。決まった中身は `layout.md` に在る。

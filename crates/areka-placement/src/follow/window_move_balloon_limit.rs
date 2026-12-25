@@ -10,6 +10,7 @@ use super::{
     BALLOON_LIMIT_UNRESOLVED_TAG, BalloonLimit, BalloonWindowMarker, PlacementRoute, PointPx,
     SizePx, limit_correction, limit_work_area_in,
 };
+use crate::balloon_lock::balloon_dragged;
 use crate::seat_windows::seat_windows;
 use crate::spawn::GhostWindowMarker;
 
@@ -22,6 +23,12 @@ use crate::spawn::GhostWindowMarker;
 /// 最初の `match` で即座に `proposed` を返す——読み出しも警告も一切増えないので、
 /// 従来経路と bit 同一である。route を見ないので、`PlacementRoute` は
 /// 観測語彙のままであり、将来 ECS 経路に書込口が増えても自動で被覆される。
+///
+/// # 利用者がドラッグ中のバルーンは補正しない
+///
+/// ドラッグ中（[`balloon_dragged`]）の窓への書込は `proposed` のまま通す。離したときの
+/// 追従の値と記憶は窓の位置から決まるので、ここで引き戻すと引き戻した位置が残る。
+/// 離した後の表示位置は、離したときの補正が自分で内へ戻す。
 ///
 /// # 判定矩形
 ///
@@ -42,7 +49,8 @@ use crate::spawn::GhostWindowMarker;
 /// # 可視性状態を**入力に持たない**
 ///
 /// 本関門が読むのは上記と台本の値（`BalloonLimit`／`BalloonWindowMarker`／`GhostWindows`／
-/// キャラ窓 `WindowPos`／`MonitorSnapshot`／対象 `WindowPos.size`／`ScriptBalloonPlacement`）
+/// キャラ窓 `WindowPos`／`MonitorSnapshot`／対象 `WindowPos.size`／`ScriptBalloonPlacement`）と
+/// ドラッグ中かどうか（`WindowDragging`／`DragConfig`／`WindowDragContextResource`）
 /// だけで、可視性を表す状態は**ひとつも含まない**（そもそもバルーンの可視性は
 /// `areka_runtime::balloon_visibility` が表示層で所有し、placement の World には無い）。
 /// ゆえに非表示中の書込も可視中とまったく同一に補正され、「次に可視となった時点で
@@ -74,6 +82,9 @@ pub(super) fn apply_balloon_limit_gate(
 ) -> PointPx {
     // limit 無効・Component 非保持は 1 bit も触らず戻る。
     if !matches!(world.get::<BalloonLimit>(window), Some(BalloonLimit(true))) {
+        return proposed;
+    }
+    if balloon_dragged(world, window) {
         return proposed;
     }
 
