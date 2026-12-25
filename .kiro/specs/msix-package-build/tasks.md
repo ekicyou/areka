@@ -36,7 +36,7 @@
   - _Dispatch: mechanical — 決まったコマンドを回して結果を書き写す_
   - _Requirements: 6.1, 9.1, 9.2_
 
-- [ ] 1.4 手で Windows Sandbox を開き、窓が出るかと権限を測る
+- [x] 1.4 手で Windows Sandbox を開き、窓が出るかと権限を測る
   - 1.2 でそろえた依存の `.msix` を、署名済みの物と一緒に読むだけのフォルダで渡す
   - W6（vGPU の有り無しの両方でゴーストの窓が開くか）・W16（起動のコマンドが管理者の権限で動くか）・起動からトークまでの秒数を測る
   - 2 つの結果と秒数が `research.md` に在り、待つ時間の仮の値（90 秒・600 秒）を直すかどうかが書かれている
@@ -279,3 +279,6 @@
 - `Add-AppxPackage` は `-Path` と `-DependencyPath` をワイルドカードとして読み、当たる物が無くても成功で終わる。`[1]` などを逃がし、導入の後に読み戻す（5.3 の Sandbox の中でも同じ）
 - `-UseWindowsPowerShell` で読み込んだモジュールのコマンドには、`& script.ps1` の形で呼ぶと `$ErrorActionPreference` が届かない。`-ErrorAction Stop` を必ず付ける
 - 5.2: 依存を一緒に入れる動きと、動いている areka を見つけて止まる動きは、この PC の実機では見ていない。前者は 1.4・5.4 の Sandbox、後者は 7 で見る
+- 1.4 の証明書の片付け: 今の手元用の証明書（拇印 `97F312B4…`）は 5.x と 7 でも使うので、7 で `clean-cert` と開発者の `certutil -delstore` を使って消す。1.2 の古い証明書（`AE195EA6…`）は `LocalMachine\TrustedPeople` にだけ残り、開発者が消す。
+- 5.3 へ: 別名の `Start-Process`、証明書を入れて読み戻すこと、依存を別々に入れる形と `-DependencyPath` で一緒に入れる形は、Sandbox の PowerShell 5.1 で動いた。ログは `%LOCALAPPDATA%\Packages\<PackageFamilyName>\LocalCache\Local\areka\profile\areka\logs\` に在り、読み書きの共有で開けば areka の実行中も読める。窓の行の直後は、ゴーストがまだ描かれていない。
+- 5.4 へ: 次の Sandbox は `WindowsSandbox*` のプロセスが消えるのを待って開く。`vmmemCmZygote` は閉じた後も残るので、開いている印に数えない。合否はログだけで読むので、絵が描かれたことまでは示せない。

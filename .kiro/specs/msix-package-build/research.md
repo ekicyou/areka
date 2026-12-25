@@ -353,7 +353,7 @@ W2 と W8 は初回の提出（`msix-store-release` の開発者の作業）で�
 |---|---|
 | `makeappx.exe`・`makepri.exe`・`signtool.exe` | 在る。`C:\Program Files (x86)\Windows Kits\10\bin\` の下の 10.0.19041.0・10.0.22621.0・10.0.26100.0・10.0.28000.0 に、x64 の 3 つが揃っている。測りには 10.0.28000.0 を使った |
 | `appcert.exe`（WACK） | 在る。`C:\Program Files (x86)\Windows Kits\10\App Certification Kit\` |
-| `WindowsSandbox.exe` | 1.1 を始めたときは無かった。同じ日に開発者が `dism.exe` で機能を有効にした。使えるのは次の再起動の後で、W6 と W16 はそれから測る |
+| `WindowsSandbox.exe` | 1.1 を始めたときは無かった。同じ日に開発者が `dism.exe` で機能を有効にした。再起動の後に使えるようになり、W6 と W16 を測った（11.5） |
 
 ### 11.2 測った値
 
@@ -367,7 +367,7 @@ areka 0.4.0 の `package.ps1` が作った中身を `target\msix-hand\` へ写�
 | W3 | 使えない。1 つの Application に別名の `Extension` を 2 つ並べると、`makeappx` が断る（0x80080204、`The Extension element with Category attribute value "windows.appExecutionAlias" must only be declared once.`）。10.0.19041.0 と 10.0.28000.0 の `makeappx` が同じ文で断る。2 つ目を `uap3:Extension` にしても同じだった。`.msix` ができないので、導入は試していない | 10.0.26300.0 | 2026-12-25 |
 | W15 | 使える。ストア版の PowerShell 7.7.1 で、`Import-Module Appx -UseWindowsPowerShell` と `Import-Module PKI -UseWindowsPowerShell` が通り、`Get-AppxPackage` と `New-SelfSignedCertificate` が動く。この機械では、`-UseWindowsPowerShell` を付けなくても 2 つとも読み込めた。ただし、`-UseWindowsPowerShell` で読み込むと `Add-AppxPackage -DependencyPath` に配列を渡せない（11.3） | 10.0.26300.0 | 2026-12-25 |
 | W17 | 読める。署名した `.msix` と `.msixbundle` の両方で、`SignerCertificate.Thumbprint` が署名に使った証明書の拇印と一致した。証明書を信頼に入れる前でも拇印を読める。そのときの `Status` は `UnknownError` なので、`Status` では判定しない。署名の無い束では `NotSigned` で、証明書は空になる | 10.0.26300.0 | 2026-12-25 |
-| W11（タスクバーの分） | 地の板は見えない。署名した束を入れ、別名で起こした areka のボタンを、暗い色のタスクバーで撮って確かめた。明るい色のタスクバーでは測っていない。areka は自分の窓にもアイコンを付ける（`taskbar_button.rs`）ので、写った絵がパッケージの絵か窓のアイコンかは区別していない | 10.0.26300.0 | 2026-12-25 |
+| W11（タスクバーの分） | 地の板は見えない。署名した束を入れ、別名で起こした areka のボタンを、暗い色のタスクバーで撮って確かめた。明るい色のタスクバーは Sandbox の中で撮り、そこでも地の板は見えない（11.5）。areka は自分の窓にもアイコンを付ける（`taskbar_button.rs`）ので、写った絵がパッケージの絵か窓のアイコンかは区別していない | 10.0.26300.0 | 2026-12-25 |
 | W4 | つながる。`Subsystem` は要らない。別名の `areka-mcp-bridge.exe` を起こし、標準入力へ MCP の `initialize` を 1 行書いて閉じると、標準出力に JSON が 1 行返り、記録は標準エラーに出て、終了コードは 0 だった。動いた exe は `C:\Program Files\WindowsApps\` の下のパッケージの物。包む前の exe も同じ応答を返した。areka につながない設定（`AREKA_MCP_PORT=0`）で測ったので、返った行は「areka は待ち受けていない」という応答である | 10.0.26300.0 | 2026-12-25 |
 | W9 | 効かない。署名して入れた物に `Remove-AppxPackage -PreserveApplicationData` を打つと、0x80073CFA で断られ、パッケージも記憶も残る。OS の文は「PreserveApplicationData フラグが使用できるのは、開発モードで展開されたパッケージだけです」。付けずに外すと、`LocalState`・`LocalCache`・`RoamingState` がフォルダごと消える | 10.0.26300.0 | 2026-12-25 |
 
@@ -387,7 +387,7 @@ areka 0.4.0 の `package.ps1` が作った中身を `target\msix-hand\` へ写�
 - 版が新しい物（0.4.0.0 の上に 0.4.0.1）は、外さずに入り、記憶も残る。
 - 依存のファイルを `-DependencyPath` で 2 つとも渡すと、同じ版のフレームワークが既に入っているこの機械では 0x80073D02 で失敗した。ほかのアプリ（メモ帳・ウィジェットなど）を閉じるよう求められる。何も渡さなければ入る。`install` は、入っている物では足りない依存だけを渡す。
 - `Appx` を `-UseWindowsPowerShell` で読み込むと、`Add-AppxPackage -DependencyPath` に配列を渡せない。2 つのパスが 1 つの文字列につながって読まれ、「パス '…\Microsoft.VCLibs.x64.14.00.Desktop.appx …\Microsoft.WindowsAppRuntime.2.msix' が存在しないため検出できません。」というエラーになる（`…` はフォルダの省略。ログは後の実行で上書きしたので、画面に出た文から写した）。同じセッションの中で配列の数を数えると 2 個のままなので、どこでつながるかは分かっていない。`powershell.exe` の子で打つか、`Import-Module Appx` で直に読み込むと、配列のまま渡る。
-- フレームワークが入っていない機械へ依存と一緒に入れることは、まだ測っていない。1.4 の Sandbox で測る。
+- フレームワークが入っていない Windows へ依存と一緒に入れることは、Sandbox で測った。入る（11.5）。
 
 ### 11.4 `package.ps1 -Msix` の失敗と、今の呼び方
 
@@ -402,3 +402,42 @@ areka 0.4.0 の `package.ps1` が作った中身を `target\msix-hand\` へ写�
 | 5 | 指定なしで `-Arch x64` | zip と `.sha256` だけを作り、MSIX に触らない | 終了コード 0。zip と `.sha256` は新しくなった。4 の `.msix`（ハッシュと時刻）と `msix-x64` は変わらず、MSIX の段は走っていない。`msix-work` にも触っていない |
 
 5 の `msix-work` は、フォルダの時刻を直に読んで判定した。最後の変更は 4 が終わる前で、ファイルは 1 つも無い（親フォルダの一覧に出る時刻は、NTFS では遅れて更新されるので使わない）。
+
+### 11.5 Windows Sandbox の中での起動
+
+2026-12-25 に同じ機械で、Windows Sandbox を 2 回開いて測った。1 回目は vGPU あり、2 回目は vGPU なしである。ネットワークは切り、入れる物は読むだけのフォルダで、結果は別の書けるフォルダ 1 つで受け渡した。中では `LogonCommand` から `powershell.exe -ExecutionPolicy Bypass -File` でスクリプトを回し、証明書・依存・束を入れ、別名の `areka.exe` を起こした。中の Windows は 10.0.26100、PowerShell は 5.1 である。使ったスクリプトと結果は `target\sandbox-14\` に在る。
+
+| # | 測った値 | 日付 |
+|---|---|---|
+| W6 | 開く。vGPU ありでもなしでも、ゴースト 2 人の絵と、文字の入ったバルーン 2 つが画面の写しに出ている。ログにはゴーストの窓が開いた行とトークが始まった行が 1 行ずつ在り、SHIORI の接続の失敗の行は 0 行だった | 2026-12-25 |
+| W16 | 動く。`LogonCommand` のプロセスは `WDAGUtilityAccount` で、Administrators の権限が有効な高い整合性レベルだった。`Import-Certificate` で `LocalMachine\TrustedPeople` へ入れ、同じ拇印の証明書を読み戻せた。2 回とも同じ | 2026-12-25 |
+
+かかった秒数は次のとおり。
+
+| 区間 | vGPU あり | vGPU なし |
+|---|---|---|
+| Sandbox を起動してから、中のスクリプトの最初の記録が外に届くまで | 55.0 | 54.4 |
+| 証明書を入れる | 5.9 | 6.2 |
+| 依存と束を入れる | 19.7（依存 2 つを先に入れて 14.1、束 5.6） | 18.1（束に `-DependencyPath` で依存 2 つを付けて 1 回） |
+| 別名を起こし始めてから、窓が開いた行まで | 4.8 | 3.4 |
+| 別名を起こし始めてから、トークが始まった行まで | 7.1 | 5.5 |
+| Sandbox を起動してから、結果が外に届くまで | 108.8 | 102.0 |
+| 結果が届いてから、Sandbox が閉じるまで | 20.5 | 17.3 |
+
+窓とトークの秒数は、中のスクリプトが別名を起こす直前の時刻と、areka のログの行の時刻との差である。ほかは外と中のスクリプトの時計で測った。
+
+**待つ時間は 90 秒と 600 秒のまま直さない。** トークは遅いほうでも 7.1 秒で始まったので、90 秒には 10 倍以上の余りがある。この測りでは、トークの行を見つけてから 10 秒足らずで切り上げた。90 秒待つ形に置き換えると、結果が届くのは起動から約 184 秒と見込まれ、600 秒の 3 分の 1 に収まる。`vGPU` の値も `Enable` のまま直さない。
+
+測って分かったこと:
+
+- 依存のフレームワークは、始めは入っていなかった（在ったのは Windows の部品の `Microsoft.WindowsAppRuntime.CBS.*` だけ）。別々に入れても、`-DependencyPath` に 2 つを並べて 1 回で入れても、`Microsoft.VCLibs.140.00.UWPDesktop`・`Microsoft.WindowsAppRuntime.2`・`areka.LocalDev` の 3 つが入った。
+- ログのファイルは `%LOCALAPPDATA%\Packages\<PackageFamilyName>\LocalCache\Local\areka\profile\areka\logs\` にできた。areka が動いている間に読めた。
+- 窓が開いた行がログに出た直後の写しには、ゴーストはまだ写っていない。トークが始まった後の写しには写っている。画面を撮るなら、トークの行を待ってから撮る。
+- vGPU なしでは、Windows が挙げる表示の部品は `Microsoft Remote Display Adapter` だけで、ありのときは機械の GPU も並ぶ。areka がどの描画の装置を使ったかはログに出ず、確かめていない。
+- 起動から中のスクリプトが始まるまでの時間には幅がある。同じ日に、`cmd.exe` でファイルを 1 つ書くだけの Sandbox を開いたときは 34 秒だった。この測りの約 55 秒には、PowerShell が始まって最初の記録を書くまでの時間も入っている。
+- `shutdown.exe /s /t 2` を中で打つと、Sandbox は自分で閉じた。
+- 中のタスクバーは明るい色で、areka のボタンに地の板は見えなかった。
+
+どちらの設定も 1 回ずつしか測っていない。この機械でその設定が動くことは分かるが、毎回成功することや、秒数のばらつきは分からない。2 回は入れ方も違うので、秒数の差を vGPU の有り無しのせいとは言えない。GPU の違う機械、遅い機械、ARM64 の機械では測っていない。
+
+測った後、手元用のパッケージ `areka.LocalDev` は、この PC に入っていない。11.2 の測りで手で作った証明書（拇印 `AE195EA6A10DB484F75550C98A0D1BC784E9B5F8`）は `LocalMachine\TrustedPeople` にだけ残っていて、開発者が消すまで残る。今の手元用の証明書（拇印 `97F312B4E6556ECEA814D7EA83EBACF4DB368C8B`）は、この後の確かめでも使うので残してある。

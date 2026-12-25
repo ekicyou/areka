@@ -696,17 +696,17 @@ function Read-WackReport([string]$XmlText) # -> { Overall; Items = { Result; Nam
 | W3 | Application 1 つに別名の `Extension` を 2 つ並べた形が、入って両方効くか | 分からない（逃げ道としてだけ測る） | 【実機で測った】`makeappx` が断る（0x80080204。1 つの Application に別名の `Extension` は 1 つだけ）。逃げ道には使えない。雛形は 2 つの Application のままでよい |
 | W4 | 別名で起こした中継の標準入出力がつながるか | 【実機で測った】つながる。`Subsystem` は要らない | 雛形で中継の Application に `Subsystem` を足す。⚠ それでも駄目なら中継の exe の作りを変えることになり、この spec の外なので開発者に報告する |
 | W5 | 別名で起こした areka に環境変数と標準出力が届くか | 使わないので、どちらでもよい | 直す所は無い |
-| W6 | Sandbox でゴーストの窓が開くか（vGPU の有り無し） | vGPU ありなら開く | `.wsb` の `vGPU` の値と、`$RUN_SEC`・`$SANDBOX_TIMEOUT_SEC`。⚠ vGPU ありでも開かなければ要件 8.2 の条件を見直すので、開発者に報告する。製品の描画は `D3D_DRIVER_TYPE_HARDWARE` だけで作る |
+| W6 | Sandbox でゴーストの窓が開くか（vGPU の有り無し） | 【実機で測った】vGPU ありでもなしでも開く（1 回ずつ）。別名を起こしてからトークまでは 7.1 秒と 5.5 秒 | 直す所は無い（`vGPU`・`$RUN_SEC`・`$SANDBOX_TIMEOUT_SEC` は今の値のまま）。製品の描画は `D3D_DRIVER_TYPE_HARDWARE` だけで作る |
 | W7 | マニフェストの依存だけで WinUI が起きるか（`msix-app-identity` の設計は、上流が identity のあるときに `AddPackageDependency` を呼ばないとソースで確かめた） | 起きる | この spec に直す所は無い（`msix-app-identity`） |
 | W8 | ストアが `0.4.1.0` を受け付けるか | 断られる見込みが高い | `ConvertTo-MsixVersion` の 1 行と、その期待値 |
 | W9 | `-PreserveApplicationData` が署名済みの物に効くか | 効かないものとして作る | 【実機で測った】効かない（0x80073CFA）。直す所は無い |
 | W10 | `頬差分.pdn` が `makeappx`・WACK・ストアを通るか | 通る（`makeappx` は【実機で測った】） | `$MSIX_EXCLUDE` に足す。⚠ 要件 6.1 の例外が増えるので、開発者に報告する |
-| W11 | `priconfig.xml` で PRI ができ、タスクバーの地の板が消えるか | 【実機で測った】PRI はできる。暗いタスクバーで地の板は見えない（明るいタスクバーは測っていない） | `priconfig.xml`。使えなければ `makepri` の行と修飾の付いた絵 15 枚をやめ、`$MSIX_FOOTPRINT` から `resources.pri` を外す |
+| W11 | `priconfig.xml` で PRI ができ、タスクバーの地の板が消えるか | 【実機で測った】PRI はできる。暗いタスクバーでも明るいタスクバー（Sandbox の中）でも、地の板は見えない | `priconfig.xml`。使えなければ `makepri` の行と修飾の付いた絵 15 枚をやめ、`$MSIX_FOOTPRINT` から `resources.pri` を外す |
 | W12 | WACK の報告書の形 | 上の LocalWack のとおり | `Read-WackReport` |
 | W13 | `makeappx` が雛形と配置を断らないか | 【実機で測った】断らない | 雛形 |
 | W14 | GitHub の runner で道具が見つかるか | 見つかる | `Find-SdkTool`（探す場所を足す） |
 | W15 | `Import-Module -UseWindowsPowerShell` で `Appx`・`PKI` が使えるか | 【実機で測った】使える。`Add-AppxPackage` の `-DependencyPath` の並びだけは正しく渡らない | `Import-WindowsModule`。駄目なら、そのコマンドを `powershell.exe` の子で回す |
-| W16 | `LogonCommand` が管理者の権限で動き、`LocalMachine` へ証明書を入れられるか | 動く | `msix-sandbox-guest.ps1` の段 `cert` |
+| W16 | `LogonCommand` が管理者の権限で動き、`LocalMachine` へ証明書を入れられるか | 【実機で測った】動く。証明書も入る | 直す所は無い |
 | W17 | `Get-AuthenticodeSignature` が `.msix` と束から署名の証明書を読めるか | 【実機で測った】読める | `Test-DevCertTrusted`。読めなければ `signtool verify /pa /v` の出力から拇印を読む |
 
 ## Error Handling
@@ -770,7 +770,7 @@ function Read-WackReport([string]$XmlText) # -> { Overall; Items = { Result; Nam
 ## 設計討議の決め（2026-12-23 開発者が推奨案で一括承認）
 
 1. **共通の関数を `tools/package-common.ps1` へ移す**。判定を 1 か所に保つ。`$SCRIPT_VERSION` は `2.2.0` に上げ、zip の変化は `BUILD-INFO.txt` の `script=` の行だけにする。
-2. **⚠ の 4 つ（W1 の arm64・W4・W6・W10）は仮の答えで進め、実装の最初に測る**。外れたらそこで止めて開発者に報告する。W10 のストアの分だけは提出まで分からない。
+2. **⚠ の 4 つ（W1 の arm64・W4・W6・W10）は仮の答えで進め、実装の最初に測る**。W4 と W6 は測り終え、仮の答えのとおりだった。残りが外れたらそこで止めて開発者に報告する。W10 のストアの分だけは提出まで分からない。
 3. **手元用の Identity** は `areka.LocalDev`・`CN=areka-localdev`、ファイル名の頭は `areka-localdev-` とする。ストアで予約する Name と同じにしない。
 4. **Identity の引数が空なら終了コード 3**。空の環境変数は「渡されていない」とする。
 5. **前の MSIX の片付け**: CPU 種別を 1 つだけ作る回でも古い束と upload は消し、もう一方の `.msix` は残す。`-Msix` なしの回は MSIX に触らない。
