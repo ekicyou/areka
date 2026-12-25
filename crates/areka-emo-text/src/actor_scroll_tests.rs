@@ -96,7 +96,7 @@ fn manual_scroll() -> PlaceScroll {
         &resolved.region,
         resolved.mode,
         &mut s,
-        &ScaleContract::new(1.0, None),
+        &ScaleContract::new(1.0),
     );
     assert_eq!(s.step(ScrollDir::Older, 2), ScrollChange::Started);
     s

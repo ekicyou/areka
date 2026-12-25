@@ -298,7 +298,7 @@ fn readback_case(
     let window = LayoutEngine::visible_window(&lines, &region, mode);
     let segments = annotate_lines(&lines, &spans);
     let base = ContentCanvas::from_layout(&lines, &region, mode);
-    let contract = ScaleContract::new(k, None);
+    let contract = ScaleContract::new(k);
     let style = ResolvedChoiceStyle::SquareFill {
         fill: (105, 25, 25),
         text: (255, 255, 255),
@@ -679,7 +679,7 @@ fn bottom_row_ink_is_drawn_inside_the_text_area() {
     ];
     let mut red = Vec::new();
     for k in [1.0f32, 1.25, 1.5, 2.0, 2.5, 3.0] {
-        let contract = ScaleContract::new(k, None);
+        let contract = ScaleContract::new(k);
         let mut draw = |canvas: &ContentCanvas, window: &VisibleWindow, size: (u32, u32)| {
             let mut surface = rig.attach(size, k);
             let (w, h) = surface.size();

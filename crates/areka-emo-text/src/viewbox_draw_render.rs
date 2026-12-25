@@ -16,7 +16,7 @@ use wintf::numerics::RectF;
 use super::decoration::{LineStyles, apply_color_ranges, apply_font_ranges, line_styles_into};
 use super::glyphs::MarkShift;
 use super::record::{LineInput, RecordScratch};
-use super::underline::collect_underlines;
+use super::underline::{RowFaces, collect_underlines};
 use super::{ViewboxExecutor, color_f, device_err};
 use crate::TextLayerError;
 use crate::actor::marker_bitmap;
@@ -95,9 +95,14 @@ impl ViewboxExecutor {
         styles: &StyleTable,
         scratch: &mut RecordScratch,
     ) -> Result<bool, TextLayerError> {
+        self.pictures.begin_frame(contract.scale, self.compose);
         let result = self.render_frame(
             canvas, window, font, mode, contract, surface, world, styles, scratch,
         );
+        match &result {
+            Ok(_) => self.pictures.end_frame(),
+            Err(_) => self.pictures.fail(),
+        }
         self.line_fades.clear();
         result
     }
@@ -589,6 +594,25 @@ pub(super) struct LineDraw {
     pub(super) marks: Vec<super::fade::FadeMark>,
     /// 見分けの筆を差して動いた字を差す前の位置へ戻すずれ（動かなかった行は空）。
     pub(super) shift: MarkShift,
+}
+
+impl LineDraw {
+    pub(super) fn has_image(&self) -> bool {
+        let image = |m: &MarkerPaint| matches!(m, MarkerPaint::Image(..));
+        self.markers.iter().any(image)
+    }
+
+    /// 行を焼く絵を、どれも寸ちょうどで借りるか（`faces` はこの行の走査の答え）。
+    ///
+    /// 画素の途中に来る縁の濃さは、的の絵の寸で変わる。1:1 で置く絵と小さな字のほかに、
+    /// 行の絵・残りの絵・字の絵へ描く物を、残らず挙げる。
+    pub(super) fn needs_exact(&self, faces: RowFaces) -> bool {
+        let hover = self.hover.as_ref();
+        self.has_image()
+            || faces.edged
+            || !self.strokes.is_empty()
+            || hover.is_some_and(|hover| !hover.rects.is_empty())
+    }
 }
 
 /// 文字の位置 0..=`length` の行の座標（終わりの位置は最後の字の後ろの縁）。

@@ -638,7 +638,7 @@ fn slide_is_rounded_up_to_device_pixels_and_the_top_room_is_checked_with_that_am
             &lines,
             &region,
             WritingMode::HorizontalTb,
-            &ScaleContract::new(k, None),
+            &ScaleContract::new(k),
         )
     };
     let window = |first_visible_line, block_offset| VisibleWindow {
@@ -758,7 +758,7 @@ fn slide_moves_the_glyph_hit_cells_by_the_same_amount() {
     let lines = lines_with(&["あ", "あ", "g"], WritingMode::HorizontalTb, &Inked);
     let window = LayoutEngine::visible_window(&lines, &region, WritingMode::HorizontalTb);
     for k in [1.0, 2.0] {
-        let contract = ScaleContract::new(k, None);
+        let contract = ScaleContract::new(k);
         let committed = ScrollPlanner::new()
             .resolve_position(window.block_offset, &contract)
             .committed;
@@ -794,7 +794,7 @@ fn manual_scroll_positions_are_not_slid_and_returning_to_auto_restores_the_slide
     use crate::scroll_marker::{PlaceScroll, ScrollDir, window_for};
 
     let region = three_line_region(34);
-    let unit = &ScaleContract::new(1.0, None);
+    let unit = &ScaleContract::new(1.0);
     let at = |first_visible_line, block_offset| VisibleWindow {
         first_visible_line,
         block_offset,

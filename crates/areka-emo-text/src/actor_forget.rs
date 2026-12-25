@@ -5,6 +5,7 @@ use bevy_ecs::world::World;
 use tracing::debug;
 
 use super::{ActorRender, TextLayerRuntime};
+use crate::place::PlaceKey;
 
 impl TextLayerRuntime {
     /// 窓を作っている途中の actor に印を置く（装着先の未解決を warn でなく debug で記録する）。
@@ -16,7 +17,7 @@ impl TextLayerRuntime {
     ///
     /// 表示対象を外した後（差し込み口が先に消えた後）に呼んでもよい。
     pub fn forget_actor(&mut self, world: &mut World, actor: &ActorKey) {
-        let mine = |key: &crate::place::PlaceKey| key.actor == *actor;
+        let mine = |key: &PlaceKey| key.actor == *actor;
         let renders: Vec<_> = self.surfaces.keys().filter(|k| mine(k)).cloned().collect();
         for key in &renders {
             if let Some(render) = self.surfaces.remove(key)
@@ -30,6 +31,7 @@ impl TextLayerRuntime {
             .into_iter()
             .filter_map(|render| drop_if_slot_gone(world, actor, render))
             .collect();
+        self.forget_pictures(mine);
         self.routing.retain(|k, _| !mine(k));
         self.layout_input.retain(|k, _| !mine(k));
         self.resolve_inputs.retain(|k, _| !mine(k));
@@ -53,6 +55,20 @@ impl TextLayerRuntime {
         self.expected.remove(actor);
         self.state.forget_actor(actor);
         debug!(actor = %actor, renders = renders.len(), "actor を忘れた（文字・装着先・描き手・警告の覚え）");
+    }
+
+    /// `gone` の場所の絵の取っ手を外す（装置の替わり・actor を忘れる・箱の定義の入れ替えだけが呼ぶ）。
+    ///
+    /// 退役した描き手が写しを持っていても残らないよう、字の絵の覚えと絵の控えはここで捨てる。矢印の絵は
+    /// 取っ手を外すだけでよい: 退役した印の面はもう描かず、次の提示の頭で写しごと捨てられる。
+    pub(super) fn forget_pictures(&mut self, gone: impl Fn(&PlaceKey) -> bool) {
+        self.place_pictures.retain(|place, pictures| {
+            let gone = gone(place);
+            if gone {
+                pictures.layer.fail();
+            }
+            !gone
+        });
     }
 }
 

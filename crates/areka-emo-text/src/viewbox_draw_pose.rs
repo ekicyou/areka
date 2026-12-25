@@ -7,8 +7,9 @@ use wintf::numerics::RectF;
 use super::device_err;
 use super::fade::FadeRow;
 use super::nodes::RecordedLine;
+use super::pictures::Picture;
 use super::render::LineDraw;
-use super::underline::{GlyphInk, glyph_inks};
+use super::underline::{ClassOf, GlyphInk, RowFaces, glyph_inks};
 use crate::TextLayerError;
 use crate::bindings::{
     D2D1_ANTIALIAS_MODE_ALIASED, D2D1_ANTIALIAS_MODE_PER_PRIMITIVE, D2D1_INTERPOLATION_MODE_LINEAR,
@@ -34,11 +35,11 @@ pub(super) struct GlyphPicture {
 /// 1 行の字の絵（1 枚ごとに、残りの絵の区切りと同じ並びの絵を持つ）。
 pub(super) struct GlyphBitmaps {
     /// 薄れの組の字の番号の並びごとの絵。
-    pub groups: Vec<(Vec<u32>, Vec<ID2D1Bitmap1>)>,
+    pub groups: Vec<(Vec<u32>, Vec<Picture>)>,
     /// 動いている字の番号と、`shared` の中のその字の置き場。
     pub moving: Vec<(u32, GlyphPicture)>,
     /// 枠の重ならない動いている字を共に焼いた絵。
-    pub shared: Vec<Vec<ID2D1Bitmap1>>,
+    pub shared: Vec<Vec<Picture>>,
 }
 
 impl GlyphBitmaps {
@@ -65,8 +66,8 @@ pub(super) struct PicturePlan {
     pub picture_of: Vec<Option<usize>>,
     /// 焼く絵の枚数。
     pub count: usize,
-    /// 行の書体の顔が絵の形の字形を持つ。
-    pub bitmap_faces: bool,
+    /// 行の書体の顔と字形の形。
+    pub faces: RowFaces,
 }
 
 /// 見分けの筆を差した行 `draw` の、途中の字を焼く絵を決める（`fresh` が偽なら、どの字の絵も焼かない）。
@@ -80,6 +81,7 @@ pub(super) fn plan_pictures(
     mode: WritingMode,
     fade: &LineFade,
     fresh: bool,
+    class: &mut ClassOf,
 ) -> Result<PicturePlan, TextLayerError> {
     let grouped = fade.groups().len();
     let origin = match mode {
@@ -96,12 +98,12 @@ pub(super) fn plan_pictures(
             (m.group as usize, MarkedGlyph { brush, advance })
         })
         .unzip();
-    let (pictures, bitmap_faces) = glyph_pictures(dc, factory, draw, k, range, mode, &marked)?;
+    let (pictures, faces) = glyph_pictures(dc, factory, draw, k, range, mode, &marked, class)?;
     let mut plan = PicturePlan {
         moving: Vec::with_capacity(pictures.len()),
         picture_of: vec![None; grouped + fade.moving().len()],
         count: if fresh { grouped } else { 0 },
-        bitmap_faces,
+        faces,
     };
     for (part, picture) in plan.picture_of.iter_mut().take(plan.count).enumerate() {
         *picture = Some(part);
@@ -115,7 +117,8 @@ pub(super) fn plan_pictures(
     Ok(plan)
 }
 
-/// 字の枠を測り、枠が重ならない字を同じ絵へ割り当てる（並びは `glyphs` の順）。行の書体の顔が絵の形の字形を持つかも返す。
+/// 字の枠を測り、枠が重ならない字を同じ絵へ割り当てる（並びは `glyphs` の順）。行の書体の顔と字形の形も返す。
+#[allow(clippy::too_many_arguments)]
 pub(super) fn glyph_pictures(
     dc: &ID2D1DeviceContext,
     factory: &IDWriteFactory2,
@@ -124,11 +127,20 @@ pub(super) fn glyph_pictures(
     range: PxRect,
     mode: WritingMode,
     glyphs: &[MarkedGlyph],
-) -> Result<(Vec<GlyphPicture>, bool), TextLayerError> {
+    class: &mut ClassOf,
+) -> Result<(Vec<GlyphPicture>, RowFaces), TextLayerError> {
     let marks: Vec<_> = glyphs.iter().map(|g| g.brush).collect();
     let origin = (draw.origin.x, draw.origin.y);
-    let (inks, bitmap_faces) =
-        glyph_inks(dc, factory, &draw.layout, k, origin, &draw.shift, &marks)?;
+    let (inks, faces) = glyph_inks(
+        dc,
+        factory,
+        &draw.layout,
+        k,
+        origin,
+        &draw.shift,
+        &marks,
+        class,
+    )?;
     let cells: Vec<_> = glyphs
         .iter()
         .zip(&inks)
@@ -139,7 +151,7 @@ pub(super) fn glyph_pictures(
         .zip(cells)
         .map(|(picture, cell)| GlyphPicture { picture, cell })
         .collect();
-    Ok((pictures, bitmap_faces))
+    Ok((pictures, faces))
 }
 
 /// 字の枠（行の中の向きは送りの幅とインクの和の外側へ 1 物理ピクセル・行に直交する向きは行の範囲の全部）。
@@ -292,8 +304,8 @@ pub(super) fn place(
         raw.BeginDraw();
     }
     dc.set_transform(&Matrix3x2::identity());
-    for (tile, bitmap) in &row.rest {
-        put_still(dc, settled, *tile, bitmap, 1.0);
+    for (tile, picture) in &row.rest {
+        put_still(dc, settled, *tile, &picture.bitmap, 1.0);
     }
     for ((bits, _), (_, pictures)) in fade.groups().iter().zip(&row.glyphs.groups) {
         let opacity = f32::from_bits(*bits);
@@ -301,7 +313,7 @@ pub(super) fn place(
             continue;
         }
         for ((tile, _), picture) in row.rest.iter().zip(pictures) {
-            put_still(dc, settled, *tile, picture, opacity);
+            put_still(dc, settled, *tile, &picture.bitmap, opacity);
         }
     }
     let split = row.rest.len() > 1;
@@ -326,7 +338,7 @@ pub(super) fn place(
         for ((tile, _), picture) in row.rest.iter().zip(&row.glyphs.shared[at.picture]) {
             let shown = at.cell.intersect(within);
             if let Some(part) = shown.and_then(|shown| shown.intersect(*tile)) {
-                put(dc, part, *tile, picture, g.opacity, how);
+                put(dc, part, *tile, &picture.bitmap, g.opacity, how);
             }
         }
     }
@@ -343,11 +355,15 @@ pub(super) fn place(
     let list = D2D1CommandList::new(list);
     list.close()
         .map_err(device_err("Close(途中の字のある行の記録)"))?;
+    let glyphs = row.glyphs.groups.iter().map(|(_, tiles)| tiles);
+    let glyphs = glyphs.chain(&row.glyphs.shared).flatten();
+    let pictures = row.rest.iter().map(|(_, picture)| picture).chain(glyphs);
     Ok(RecordedLine {
         list,
         content,
         range_independent: row.range_independent
             && fade.moving().iter().all(|g| g.pose.tilt == 0.0),
+        holds: pictures.map(|p| p.hold.clone()).collect(),
     })
 }
 
