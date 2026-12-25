@@ -35,6 +35,7 @@
 | `settings-map.md` | 設定画面の地図（項目の一覧と扱い・ページの分け方・段ごとの姿・新しい項目の置き場所の決まり・正典の ID の対応） | 今も効く |
 | `click-through.md` | wintf のクリック透過の仕組みの説明（`crates/areka/src/main.rs` の結線も述べる開発者向けの説明） | 今も効く |
 | `crates-io-publish.md` | `wintf`・`dola`・`wintf-winmsg-executor` を crates.io へ出す手順書 | 今も効く |
+| `msix-packaging.md` | MSIX 版の作り方と、手元での確かめ方の手順書（署名・インストール・Windows Sandbox・WACK・開発者の手で行う作業） | 今も効く |
 | `impl-watch.md` | 机の貸し出し `areka-impl-watch` の手順書（道具のエラー文がこの場所を名指す） | 今も効く |
 | `crate-survey.md` | クレートの構成を数える道具 `crate-survey` の使い方（回し方・数の定義と数えないもの・許す値の表） | 今も効く |
 | `pasta-real-run.md` | ゴースト「窓際のぱすたさん」を areka で 7 段回して SSP と比べる、何度でも回せる実機の手順（v0.1.0 の版の門の最後の確かめで回した。今も何度でも回せる） | 今も効く |

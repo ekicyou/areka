@@ -225,7 +225,7 @@
   - _Dispatch: mechanical — コマンドと終了コードを設計が与える_
   - _Requirements: 9.1, 9.2, 9.3, 9.4_
 
-- [ ] 6. 手順の文書を書く
+- [x] 6. 手順の文書を書く
   - 設計の PackagingGuide の 7 つの章を `doc/msix-packaging.md` に書く。値の例は架空の物にし、コマンドはできたスクリプトから写す
   - 開発者の手で行う 4 つの作業を、コマンドか画面の操作つきのチェックリストにする
   - `doc/README.md` の表に行を足し、`doc/` の照合テスト（`doc_tree_guard_test.rs`）が通る
