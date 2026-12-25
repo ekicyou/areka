@@ -23,7 +23,7 @@
   - _Dispatch: mechanical — 「バルーンも連携する」の鍵と同じ形で 1 行ずつ足す_
   - _Requirements: 3.2, 3.8, 4.3_
 
-- [ ] 1.3 (P) ほかのアプリの窓の事実に、題名バーの有無と所有された窓の枠を足す
+- [x] 1.3 (P) ほかのアプリの窓の事実に、題名バーの有無と所有された窓の枠を足す
   - 題名バーの有無を読む。読めなければ「無い」とする。記録用の表示にも足す
   - 所有された窓でも、隠れの状態と枠を読む。所有された窓に座れない決まりは変えない
   - 窓の事実を全部の欄で組む配置のテストに、新しい欄の値を足す
@@ -175,3 +175,4 @@
   - 4.2: `doc/ssp-mcp/areka-tools.md` の「書ける名前と覚える名前」の節も、名前で書ける名前を並べている。答えの表と名前ごとの説明と一緒に、この名前を足す。
   - 1.4: `crates/areka-emo-text/src/lib.rs` の `SOURCES_OUTSIDE_THE_PURE_SCAN` に `actor_openings_tests.rs` を足す。足さないと、全部のソースがどちらかの表に在ることを見る今のテストが赤になる。
 - 並走中の負荷で、`areka-session` の `script_balloon_switch_round_trips_and_binds_the_next_talk_to_the_new_slot` が 1 回だけ赤になった（1.2 のレビューの 1 回目。単独と 2 回目は緑）。`areka-test-parallel-flakes` の件 4 に在る揺れで、この spec の変更とは関係が見つからない。
+- 2.1: 配置のテスト用の窓 `app` は `captioned: false` を返す。題名バーのある窓が要るテストは、個別に `true` を指定する。

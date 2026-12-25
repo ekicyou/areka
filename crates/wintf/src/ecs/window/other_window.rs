@@ -8,11 +8,12 @@ use windows_core::{BOOL, PWSTR};
 
 use super::other_window_watch::Win32Windows;
 use super::window_band::{RANK_WALK_LIMIT, os_next, os_top};
-use crate::api::{get_foreground_window, is_window_visible};
+use crate::api::{get_foreground_window, get_window_long_ptr, is_window_visible};
 use crate::bindings::{
     CloseHandle, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute, GW_OWNER,
-    GetClassNameW, GetWindow, GetWindowThreadProcessId, HWND, InternalGetWindowText, IsIconic,
-    OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW, RECT,
+    GWL_STYLE, GetClassNameW, GetWindow, GetWindowThreadProcessId, HWND, InternalGetWindowText,
+    IsIconic, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW, RECT,
+    WS_CAPTION,
 };
 use crate::ecs::types::RectI;
 
@@ -28,9 +29,11 @@ pub struct WindowFacts {
     pub owned: bool,
     pub visible: bool,
     pub minimized: bool,
-    /// 隠れているか（別の仮想デスクトップの窓を含む）。所有・非表示・最小化の窓では読まず、偽のまま。
+    /// 題名バーを持つか（`WS_CAPTION` の全部のビットが立つ）。読めなければ偽。
+    pub captioned: bool,
+    /// 隠れているか（別の仮想デスクトップの窓を含む）。非表示・最小化の窓では読まず、偽のまま。
     pub cloaked: bool,
-    /// 見た目の枠（物理 px）。読めないか、所有・非表示・最小化・隠れの窓なら `None`。
+    /// 見た目の枠（物理 px）。読めないか、非表示・最小化・隠れの窓なら `None`。
     pub frame: Option<RectI>,
     pub class: String,
     /// 実行ファイルの名（フォルダを除く）。[`LookRequest::needs_exe`] が真を返したクラスの窓だけ読む。読めなければ `None`。
@@ -47,6 +50,7 @@ impl std::fmt::Debug for WindowFacts {
             .field("owned", &self.owned)
             .field("visible", &self.visible)
             .field("minimized", &self.minimized)
+            .field("captioned", &self.captioned)
             .field("cloaked", &self.cloaked)
             .field("frame", &self.frame)
             .field("class", &self.class)
@@ -191,13 +195,15 @@ fn read_facts(id: WindowId, request: &LookRequest<'_>) -> Option<WindowFacts> {
     let visible = is_window_visible(hwnd);
     // SAFETY: 窓の番号を渡すだけの読み。消えた番号には偽が返る。
     let minimized = unsafe { IsIconic(hwnd) }.as_bool();
+    let captioned = get_window_long_ptr(hwnd, GWL_STYLE)
+        .is_ok_and(|style| style as u32 & WS_CAPTION as u32 == WS_CAPTION as u32);
     let class = class_name(hwnd);
     let exe = (request.needs_exe)(&class)
         .then(|| exe_of(id, &class, process))
         .flatten();
     let title = request.titles.then(|| title_of(hwnd));
     let (mut cloaked, mut frame) = (false, None);
-    if !owned && visible && !minimized {
+    if visible && !minimized {
         cloaked = is_cloaked(hwnd);
         if !cloaked {
             frame = visible_frame(hwnd);
@@ -209,6 +215,7 @@ fn read_facts(id: WindowId, request: &LookRequest<'_>) -> Option<WindowFacts> {
         owned,
         visible,
         minimized,
+        captioned,
         cloaked,
         frame,
         class,

@@ -130,6 +130,7 @@ pub fn app(id: WindowId, left: i32, title: &str) -> WindowFacts {
         owned: false,
         visible: true,
         minimized: false,
+        captioned: false,
         cloaked: false,
         frame: Some(frame_at(left)),
         class: "App".to_owned(),
