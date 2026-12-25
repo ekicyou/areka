@@ -21,7 +21,7 @@ $strips = foreach ($screen in [System.Windows.Forms.Screen]::AllScreens) {
     $f.FormBorderStyle = 'None'; $f.StartPosition = 'Manual'; $f.ShowInTaskbar = $false; $f.AutoScaleMode = 'None'
     $f.BackColor = 'Gold'; $f.Opacity = 0.95
     $w = [int]($b.Width * 0.4)
-    $f.Bounds = [System.Drawing.Rectangle]::new($b.Right - $w - 40, $b.Top, $w, $h)
+    $f.Bounds = [System.Drawing.Rectangle]::new($b.Left, $b.Top, $w, $h)
     $l = [System.Windows.Forms.Label]::new(); $l.Dock = 'Fill'; $l.TextAlign = 'MiddleCenter'; $l.ForeColor = 'Black'; $l.Text = Get-LeadText $Lead
     $l.Font = [System.Drawing.Font]::new('Yu Gothic UI', [single]($h * 0.45), [System.Drawing.FontStyle]::Bold, [System.Drawing.GraphicsUnit]::Pixel)
     $f.Controls.Add($l); $f
