@@ -4,6 +4,7 @@ pub mod ascii;
 pub mod error;
 pub mod io;
 pub mod source;
+pub mod workspace;
 
 #[cfg(test)]
 #[path = "lib_test_support.rs"]
