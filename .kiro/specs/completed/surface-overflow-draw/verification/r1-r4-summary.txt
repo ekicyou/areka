@@ -1,0 +1,89 @@
+r1: errors=0 warns=0 window_lines=4 last_os_fits=True standing_after_first_margin=[(1000, 500, 1764, 1594)]
+  r1-zero: picture top on screen y=500 (left x=1182, right x=1640)
+  r1-margin: picture top on screen y=442 (left x=1182, right x=1640)
+  expected: zero y=500, margin y=440
+r2-200: errors=0 warns=0 window_lines=82 last_os_fits=True standing_after_first_margin=[(1000, 500, 1764, 1594)]
+  frames read=65 rest offset=(0, 0)
+  [watch] start
+  [watch] screen format=10
+  [watch] frame=1 skipped: no backdrop in the corner
+  [watch] screen format=87
+  [watch] reference frame=2 points=2274 bounds=[70, 71, 528, 640]
+  [watch] end frames=66 missed=0 restarts=0
+  2026-12-25T17:02:16.470400Z r2-200 foreign=0
+  2026-12-25T16:57:27.068376Z r2-200 foreign=0
+  top: flips=20 displaced_flips=2 missed_updates=0 unclear_frames=0 not_back=0
+    on: (0,-60)px x1f 8.6ms (0,-60)px x1f 8.1ms
+    off: none displaced
+  left: flips=20 displaced_flips=3 missed_updates=0 unclear_frames=0 not_back=0
+    on: (-60,0)px x1f 8.3ms
+    off: (60,0)px x1f 8.1ms (60,0)px x1f 8.3ms
+r2-100: errors=0 warns=0 window_lines=82 last_os_fits=True standing_after_first_margin=[(1000, 500, 1382, 1047)]
+  frames read=63 rest offset=(0, 0)
+  [watch] start
+  [watch] screen format=10
+  [watch] frame=1 skipped: no backdrop in the corner
+  [watch] screen format=87
+  [watch] reference frame=2 points=3812 bounds=[70, 71, 299, 551]
+  [watch] end frames=64 missed=0 restarts=0
+  2026-12-25T16:57:43.527441Z r2-100 foreign=0
+  top: flips=20 displaced_flips=2 missed_updates=0 unclear_frames=1 not_back=0
+    on: (0,-30)px x1f 8.4ms
+    off: (0,30)px x1f 7.8ms
+  left: flips=20 displaced_flips=1 missed_updates=0 unclear_frames=0 not_back=0
+    on: none displaced
+    off: (30,0)px x1f 8.2ms
+r2-150: errors=0 warns=0 window_lines=83 last_os_fits=True standing_after_first_margin=[(-1800, 600, -1227, 1421)]
+  frames read=45 rest offset=(0, 0)
+  [watch] start
+  [watch] screen format=87
+  [watch] frame=1 skipped: no backdrop in the corner
+  [watch] reference frame=2 points=2081 bounds=[70, 71, 414, 640]
+  [watch] end frames=46 missed=0 restarts=0
+  2026-12-25T16:58:02.609678Z r2-150 foreign=0
+  top: flips=20 displaced_flips=2 missed_updates=0 unclear_frames=0 not_back=0
+    on: (0,-45)px x1f 8.2ms
+    off: (0,45)px x1f 8.8ms
+  left: flips=20 displaced_flips=1 missed_updates=0 unclear_frames=0 not_back=0
+    on: (-45,0)px x1f 7.7ms
+    off: none displaced
+r3: errors=0 warns=0 window_lines=2 last_os_fits=True standing_after_first_margin=[(1200, 500, 1964, 1594), (2012, 330, 2880, 1704)]
+  click margin-corner (950,250) under=behind
+  behind click (950,250)
+  click margin-left (1000,820) under=behind
+  behind click (1000,820)
+  click body (1570,1000) under=probe
+  PROBE press x=370 y=500 dx=0 dy=0 surface=(185, 250) region="None"
+  click head (1564,480) under=probe
+  PROBE press x=364 y=-20 dx=0 dy=0 surface=(182, -10) region="None"
+  drop margin-corner (950,250) under=behind
+  behind drop (950,250) files=1
+  source effect=Copy
+  drop margin-left (1000,820) under=behind
+  behind drop (1000,820) files=1
+  source effect=Copy
+  drop body (1570,1000) under=probe
+  PROBE drop files=1
+  source effect=Copy
+  drop head (1564,480) under=probe
+  source effect=Copy
+  PROBE drop files=1
+r4-margin: errors=0 warns=0 window_lines=8 last_os_fits=True standing_after_first_margin=[(10, 400, 774, 1494)]
+  (dpi, hmonitor, white_scale) before=('192', '65616', '1.0') after=[('192', '65616', '1.0')] changed_lines=0 windpi=0 white_changed=0 re_read=6
+  2026-12-25T16:58:39.405337Z DEBUG wintf::ecs::graphics::systems::surface_tone: output white re-read window=Ghost-Balloon-Window-0 hmonitor=0x10050 hdr=true sdr_white_nits=80.0 white_scale=1.0 changed=false
+  2026-12-25T16:58:39.405597Z DEBUG wintf::ecs::graphics::systems::surface_tone: output white re-read window=Ghost-Char-Window-0 hmonitor=0x10050 hdr=true sdr_white_nits=80.0 white_scale=1.0 changed=false
+  2026-12-25T16:58:49.412865Z DEBUG wintf::ecs::graphics::systems::surface_tone: output white re-read window=Ghost-Balloon-Window-0 hmonitor=0x10050 hdr=true sdr_white_nits=80.0 white_scale=1.0 changed=false
+  2026-12-25T16:58:49.413127Z DEBUG wintf::ecs::graphics::systems::surface_tone: output white re-read window=Ghost-Char-Window-0 hmonitor=0x10050 hdr=true sdr_white_nits=80.0 white_scale=1.0 changed=false
+  2026-12-25T16:58:51.421336Z DEBUG wintf::ecs::graphics::systems::surface_tone: output white re-read window=Ghost-Balloon-Window-0 hmonitor=0x10050 hdr=true sdr_white_nits=80.0 white_scale=1.0 changed=false
+  2026-12-25T16:58:51.421465Z DEBUG wintf::ecs::graphics::systems::surface_tone: output white re-read window=Ghost-Char-Window-0 hmonitor=0x10050 hdr=true sdr_white_nits=80.0 white_scale=1.0 changed=false
+  picture on screen x=-190..268 y=534..1494 size=458x960 (expected 458x962 when it keeps 200% across the border)
+r4-over: errors=0 warns=0 window_lines=8 last_os_fits=True standing_after_first_margin=[(-200, 400, 564, 1494)]
+  (dpi, hmonitor, white_scale) before=('192', '65616', '1.0') after=[('192', '65616', '1.0')] changed_lines=0 windpi=0 white_changed=0 re_read=6
+  2026-12-25T16:59:03.937917Z DEBUG wintf::ecs::graphics::systems::surface_tone: output white re-read window=Ghost-Balloon-Window-0 hmonitor=0x10050 hdr=true sdr_white_nits=80.0 white_scale=1.0 changed=false
+  2026-12-25T16:59:03.938088Z DEBUG wintf::ecs::graphics::systems::surface_tone: output white re-read window=Ghost-Char-Window-0 hmonitor=0x10050 hdr=true sdr_white_nits=80.0 white_scale=1.0 changed=false
+  2026-12-25T16:59:13.938043Z DEBUG wintf::ecs::graphics::systems::surface_tone: output white re-read window=Ghost-Balloon-Window-0 hmonitor=0x10050 hdr=true sdr_white_nits=80.0 white_scale=1.0 changed=false
+  2026-12-25T16:59:13.938183Z DEBUG wintf::ecs::graphics::systems::surface_tone: output white re-read window=Ghost-Char-Window-0 hmonitor=0x10050 hdr=true sdr_white_nits=80.0 white_scale=1.0 changed=false
+  2026-12-25T16:59:15.946264Z DEBUG wintf::ecs::graphics::systems::surface_tone: output white re-read window=Ghost-Balloon-Window-0 hmonitor=0x10050 hdr=true sdr_white_nits=80.0 white_scale=1.0 changed=false
+  2026-12-25T16:59:15.946436Z DEBUG wintf::ecs::graphics::systems::surface_tone: output white re-read window=Ghost-Char-Window-0 hmonitor=0x10050 hdr=true sdr_white_nits=80.0 white_scale=1.0 changed=false
+  picture on screen x=-400..58 y=534..1494 size=458x960 (expected 458x962 when it keeps 200% across the border)
+no shot was skipped

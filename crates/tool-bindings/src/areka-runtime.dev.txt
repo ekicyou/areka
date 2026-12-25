@@ -3,6 +3,7 @@
 --filter
   GetClientRect
   GetCursorPos
+  GetWindowRect
   POINT
   RECT
   ScreenToClient

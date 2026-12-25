@@ -84,6 +84,7 @@ mod plan_cap;
 mod plan_issues;
 mod plan_mix;
 use plan::BlitOp;
+pub use plan::{MAX_AREA, MAX_EXTENT};
 pub use plan_bounds::{ShellBounds, shell_bounds};
 pub use plan_issues::{ShapeIssue, shape_issues};
 mod surface_keys;

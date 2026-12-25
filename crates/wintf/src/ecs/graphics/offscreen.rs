@@ -10,7 +10,9 @@ use crate::bindings::{
 };
 use crate::com::d3d11::d3d11_create_device;
 use crate::com::shared::D2D1Device;
+use crate::ecs::layout::Arrangement;
 use crate::ecs::window::ModuleHandle;
+use crate::numerics::Aabb;
 use bevy_ecs::prelude::{Entity, World};
 use std::sync::OnceLock;
 use tracing::error;
@@ -79,7 +81,32 @@ pub fn render_tree_offscreen<T: Interface>(
     size: (u32, u32),
     root_transform: Matrix3x2,
 ) -> windows_core::Result<OffscreenImage> {
-    let result = render(device.as_interface(), world, root, size, root_transform);
+    let extent = world
+        .get::<Arrangement>(root)
+        .map(|a| a.size)
+        .unwrap_or_default();
+    let view = Aabb::new(0.0, 0.0, extent.width, extent.height);
+    render_tree_offscreen_in(device, world, root, size, root_transform, view)
+}
+
+/// [`render_tree_offscreen`] と同じ絵を、間引きの視野 `view`（根からの DIP）を選んで描く。
+/// 的の大きさと原点は変わらない。`view` は間引きと、下を消す重ね方の範囲を決めるだけで、絵を切らない。
+pub fn render_tree_offscreen_in<T: Interface>(
+    device: &T,
+    world: &mut World,
+    root: Entity,
+    size: (u32, u32),
+    root_transform: Matrix3x2,
+    view: Aabb,
+) -> windows_core::Result<OffscreenImage> {
+    let result = render(
+        device.as_interface(),
+        world,
+        root,
+        size,
+        root_transform,
+        view,
+    );
     if let Err(e) = &result {
         error!(
             root = ?root,
@@ -99,6 +126,7 @@ fn render(
     root: Entity,
     size: (u32, u32),
     root_transform: Matrix3x2,
+    view: Aabb,
 ) -> windows_core::Result<OffscreenImage> {
     let mut factory: Option<ID2D1Factory> = None;
     // SAFETY: Windows API 境界。生きている装置から工場と DC を取るだけで、出の先は生きている `Option` 1 つ。
@@ -109,7 +137,7 @@ fn render(
     let factory =
         factory.ok_or_else(|| windows_core::Error::from_hresult(crate::bindings::E_POINTER))?;
     let mode = world.get::<ComposeMode>(root).copied().unwrap_or_default();
-    let commands = offscreen_tree_commands(world, root, &factory)?;
+    let commands = offscreen_tree_commands(world, root, &factory, view)?;
     let mut composite = SurfaceComposite::new(&dc, size)?;
     composite.set_tone(SurfaceTone {
         mode,

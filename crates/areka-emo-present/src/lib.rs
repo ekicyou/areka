@@ -93,7 +93,8 @@ pub use command::{PresentCommand, PresentError, PresentOutcome, TargetId};
 pub use gpu_atlas::LeafTone;
 pub use offscreen::OffscreenRenderer;
 pub use presenter::{
-    AppliedScale, ClientHit, EmoPresenter, NativeExtent, NeverShown, ScaleChange, TextSlotView,
+    AppliedScale, ClientHit, EmoPresenter, NativeExtent, NeverShown, OverflowMargin, ScaleChange,
+    TextSlotView,
 };
 pub use scale::{DEFAULT_AUTHOR_DPI, DisplayZoom, ScalePolicy, derive_scale};
 pub use shell_target::{ShellLoadError, ShellTarget, load_shell_target, load_shell_target_quiet};

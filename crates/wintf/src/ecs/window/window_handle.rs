@@ -37,8 +37,10 @@ pub struct WindowHandle {
 // SAFETY: WindowHandle は `hwnd: HWND` を持つ。
 // 作る: UI スレッド（UISetup の `create_windows` が呼ぶ `EcsWindowFactory::create_window` が入れ、窓の手続きの
 // `WindowMessage::from_executor` が値を写すために一時に作る。World は UI スレッドの `WinApp` が `Rc<RefCell<EcsWorld>>` で持ち、
-// `single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定する）。
-// 使う: 同じ UI スレッドだけ。wintf の Input の `dispatch_drag_events`、UISetup の `apply_window_pos_changes`・`apply_window_hidden`、GraphicsSetup の
+// `single_threaded_schedules` が 13 本のスケジュールを UI スレッドに固定する）。例外は 1 つで、areka-session の矩形の読み手
+// （`ghost_session_scope_rect.rs` の `standing`）は、`WindowKey` の整数から一時の値を自分のスレッドで作り、錠つきの表を引く
+// `standing_rect` にだけ渡して、そこで捨てる。
+// 使う: 上の一時の値を除き、同じ UI スレッドだけ。wintf の Input の `dispatch_drag_events`、UISetup の `apply_window_pos_changes`・`apply_window_insets`・`apply_window_hidden`、GraphicsSetup の
 // `init_window_graphics`、PreRenderSurface の `update_output_white`、FrameFinalize の `tooltip_frame`・`establish_owner_links`・
 // `apply_window_band`・`apply_window_beside`・`apply_zorder_pair_maintenance`・`apply_zorder_chain`・
 // `recheck_window_beside`、hook の `on_window_handle_add`・
@@ -52,9 +54,11 @@ pub struct WindowHandle {
 // `handle_release`・`poll_once`・`finish`。係はどれも `par_iter`／`ComputeTaskPool` へ仕事を出さない。
 // 捨てる: UI スレッド（窓の実体の despawn か、UI スレッドが持つ World と一緒に落ちる。窓そのものを壊すのは `WM_NCDESTROY`／
 // `DestroyWindow` で、この型の Drop ではない）。
-// 健全な理由: HWND は所有も破棄の務めも伴わない窓の識別子の値で、欄は作った UI スレッドの外へ出ず、別のスレッドから同時に触られない。
+// 健全な理由: HWND は所有も破棄の務めも伴わない窓の識別子の値で、指す先をこの型が読み書きすることは無い。どの値も作ったスレッドの
+// 外へ出ず、別のスレッドから同時に触られない。
 unsafe impl Send for WindowHandle {}
 // SAFETY: 共有の参照 `&WindowHandle` を持つのは UI スレッドの係と関数だけ（上と同じ World の持ち方とスケジュールの固定）で、同時の読みが起きない。
+// 矩形の読み手の一時の値は、参照を別のスレッドへ渡さない。
 unsafe impl Sync for WindowHandle {}
 
 impl WindowHandle {
@@ -350,6 +354,7 @@ fn on_window_handle_remove(
     if let Some(handle) = world.get::<WindowHandle>(entity) {
         let hwnd = handle.hwnd;
         crate::ecs::cursor::answer::forget_last_shown(*handle);
+        super::window_insets::forget(hwnd);
         debug!(
             entity = ?entity,
             hwnd = ?hwnd,

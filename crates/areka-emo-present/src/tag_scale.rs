@@ -1,7 +1,9 @@
 //! 横・縦・符号を持つタグの倍率（`TagScale`）と、描く・窓の大きさ・当たりの逆算・上限・文字の計算。
 
+use crate::presenter::OverflowMargin;
 use crate::scale::TAG_CAP;
 use areka_emo_compose::ScaleRatio;
+use wintf::ecs::InsetsPx;
 
 /// 横・縦のタグの倍率（1.0 = 100%・負はその軸で裏返す・0 はその軸を描かない）。
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -101,6 +103,54 @@ impl TagScale {
             axis_extent(k, self.x, native.0),
             axis_extent(k, self.y, native.1),
         )
+    }
+
+    /// 余白の物理の幅（画面の向き）。各辺を `scale_len` で丸め、負の軸は左右・上下を入れ替える。
+    pub(crate) fn screen_insets(self, k: ScaleRatio, m: OverflowMargin) -> InsetsPx {
+        let axis = |t: f64, low: u32, high: u32| {
+            let ratio = axis_ratio(k, t);
+            let px = |len| {
+                let len = ratio.map_or(0, |r| r.scale_len(len));
+                i32::try_from(len).unwrap_or(i32::MAX)
+            };
+            if t < 0.0 {
+                (px(high), px(low))
+            } else {
+                (px(low), px(high))
+            }
+        };
+        let (left, right) = axis(self.x, m.left, m.right);
+        let (top, bottom) = axis(self.y, m.top, m.bottom);
+        InsetsPx {
+            left,
+            top,
+            right,
+            bottom,
+        }
+    }
+
+    /// 画面が余白 `m` で実際に見せる幅（原寸・絵の向きの左上右下）。[`Self::screen_insets`] の幅を、wintf が
+    /// 間引きの窓枠を出すのと同じ計算で戻す（丸めの分だけ `m` と違う）。0 の軸は 0。
+    pub(crate) fn revealed(self, k: ScaleRatio, m: OverflowMargin) -> [f32; 4] {
+        let px = self.screen_insets(k, m);
+        let axis = |scale: f32, low: i32, high: i32| {
+            let native = |px: i32| {
+                if scale == 0.0 {
+                    0.0
+                } else {
+                    px as f32 / scale.abs()
+                }
+            };
+            if scale < 0.0 {
+                (native(high), native(low))
+            } else {
+                (native(low), native(high))
+            }
+        };
+        let (scale_x, scale_y) = self.layout_scale(k);
+        let (left, right) = axis(scale_x, px.left, px.right);
+        let (top, bottom) = axis(scale_y, px.top, px.bottom);
+        [left, top, right, bottom]
     }
 
     /// 窓の画素 `p` から native の画素への逆算（負の軸は先に裏返す）。

@@ -328,12 +328,18 @@ pub struct TextLayerRuntime {
     /// 箱の場所 → 登録済みの置き場所（`routing`・`layout_input` と対・`actor_box.rs` の `sync_boxes`）。
     box_sites: HashMap<PlaceKey, BoxPlacement>,
     /// 箱の場所 → 登録したときのシェルの画像の大きさ（native 原寸・`box_sites` と対）。箱の面と印の面を
-    /// 「箱とシェルの画像の重なり」で切る（`actor_box.rs` の `image_limit`）。
+    /// 「箱と、シェルの画像に見せている余白を足した範囲の重なり」で切る（`actor_box.rs` の `image_limit`）。
     box_shell_size: HashMap<PlaceKey, (u32, u32)>,
+    /// シェルの画像の右と下の外に窓が見せている幅（native 原寸・0 でない actor だけ）。箱の同期が毎回
+    /// 作り直す。登録とは比べないので、余白が変わっても箱は登録したまま面の大きさだけが変わる。
+    box_revealed: HashMap<ActorKey, (u32, u32)>,
     /// 箱の同期がフレームをまたいで使い回す、スコープごとの装着先と絵の番号の入れ物。
     box_shells: Vec<(ActorKey, Option<(TextSlotBinding, u32)>)>,
     /// はみ出しを警告済みの（サーフェス番号, 箱の名前）。箱の束を差し替えると空に戻す。
     box_overflow_warned: BTreeSet<(u32, BoxName)>,
+    /// いま余白まで広げた面が上限で切れている箱（`note_box_cuts`）。登録を外しても消さないので、
+    /// 隠す・出すでは警告が増えない。箱の束を差し替えると空に戻す。
+    box_cut_warned: BTreeSet<PlaceKey>,
     /// 定義の 2 つの警告（折り返しの基準・無視した書き出し位置）を出した箱の名前。箱の登録には
     /// 前の配置の入力が毎回無いので、名前ごとに 1 度だけにする。箱の束を差し替えると空に戻す。
     box_definition_warned: BTreeSet<BoxName>,
@@ -435,8 +441,10 @@ impl TextLayerRuntime {
             box_layout: BoxLayout::default(),
             box_sites: HashMap::new(),
             box_shell_size: HashMap::new(),
+            box_revealed: HashMap::new(),
             box_shells: Vec::new(),
             box_overflow_warned: BTreeSet::new(),
+            box_cut_warned: BTreeSet::new(),
             box_definition_warned: BTreeSet::new(),
             box_resolved: BTreeMap::new(),
             collapsed_regions: BTreeSet::new(),
@@ -928,3 +936,7 @@ mod sink_probe_tests;
 #[cfg(test)]
 #[path = "actor_box_tree_tests.rs"]
 mod box_tree_tests;
+
+#[cfg(test)]
+#[path = "actor_box_margin_tests.rs"]
+mod box_margin_tests;

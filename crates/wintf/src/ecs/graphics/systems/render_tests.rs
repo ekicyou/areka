@@ -281,13 +281,17 @@ fn segment_tree_replays_with_identity_root_transform() {
         ..Default::default()
     };
     assert_eq!(
-        replay_transform(&global, None),
+        replay_transform(&global, None, None),
         scale,
         "命令の列だけの持ち主"
     );
-    assert_eq!(replay_transform(&global, Some(&root_tree)), scale, "根の木");
     assert_eq!(
-        replay_transform(&global, Some(&segment)),
+        replay_transform(&global, Some(&root_tree), None),
+        scale,
+        "根の木"
+    );
+    assert_eq!(
+        replay_transform(&global, Some(&segment), None),
         Matrix3x2::identity(),
         "部分の列は恒等"
     );
@@ -388,7 +392,7 @@ mod mirror {
             &mut slot,
             &dc,
             Some(FullReason::First),
-            replay_transform(g, None),
+            replay_transform(g, None, None),
             None,
             commands,
             size,
@@ -404,7 +408,7 @@ mod mirror {
     #[test]
     fn negative_axis_replays_with_a_flip_inside_the_surface() {
         assert_eq!(
-            replay_transform(&global(-1.25, 1.25), None),
+            replay_transform(&global(-1.25, 1.25), None, None),
             Matrix3x2 {
                 m11: -1.25,
                 m12: 0.0,
@@ -415,7 +419,7 @@ mod mirror {
             }
         );
         assert_eq!(
-            replay_transform(&global(1.25, -1.25), None),
+            replay_transform(&global(1.25, -1.25), None, None),
             Matrix3x2 {
                 m11: 1.25,
                 m12: 0.0,
@@ -480,7 +484,7 @@ mod mirror {
         let dc = warp_dc();
         let mut slot = Some(SurfaceComposite::new(&dc, size).unwrap());
         let before = frames.commands(&mut world, root, None);
-        let root_transform = replay_transform(&g, None);
+        let root_transform = replay_transform(&g, None, None);
         compose_planned(
             &mut slot,
             &dc,

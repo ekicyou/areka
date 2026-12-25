@@ -281,6 +281,14 @@ impl MarkerSurface {
         self.owner
     }
 
+    /// 位置・矢印・当たりを保って、面の物理寸だけを変える。
+    pub(crate) fn set_size(&mut self, world: &mut World, size: (u32, u32)) {
+        if let Some(mut arrangement) = world.get_mut::<Arrangement>(self.owner) {
+            *arrangement = physical_arrangement(size, self.offset);
+        }
+        self.size = size;
+    }
+
     /// 印の面の物理寸。
     pub fn size(&self) -> (u32, u32) {
         self.size

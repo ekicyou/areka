@@ -15,6 +15,7 @@ use std::rc::Rc;
 use crate::bindings::{HTCLIENT, HTTRANSPARENT, HWND, LRESULT, POINT, ScreenToClient};
 use tracing::trace;
 
+use crate::ecs::window::window_insets::to_standing_point;
 use crate::ecs::world::EcsWorld;
 use crate::ecs::{PointF, hit_test_in_window};
 
@@ -122,13 +123,12 @@ pub fn cached_nchittest(
     if unsafe { !ScreenToClient(hwnd, &mut pt).as_bool() } {
         return None;
     }
+    let (x, y) = to_standing_point(hwnd, (pt.x, pt.y));
 
     let hit_result = match ecs_world.try_borrow() {
-        Ok(world_ref) => hit_test_in_window(
-            world_ref.world(),
-            entity,
-            PointF::new(pt.x as f32, pt.y as f32),
-        ),
+        Ok(world_ref) => {
+            hit_test_in_window(world_ref.world(), entity, PointF::new(x as f32, y as f32))
+        }
         Err(_) => {
             return None;
         }

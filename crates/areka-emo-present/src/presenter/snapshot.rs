@@ -4,7 +4,7 @@
 //!
 //! 加えて、別名の表と生の surface ID の集合の写し 2 本（MCP の台本の検査 `check_script` が使う）。
 //!
-//! 後から当てた値を映すのは、最後に表示した絵を原寸で合成し直す口だけ。
+//! 後から当てた値と、使っている余白の中の「下の絵を消す」絵を映すのは、最後に表示した絵を原寸で合成し直す口だけ。
 //!
 //! 絵は計画を画面の外の描き手（`OffscreenRenderer`）で原寸に描く。どれも `&self` で、表示の状態・World を
 //! 変えない（書き出しの控えと頁の葉の控えだけを満たす）。描けないときだけ `error!` を残す。
@@ -16,8 +16,8 @@ use areka_emo_compose::DrawPlan;
 use super::looks::TargetLooks;
 use super::target::PresentTarget;
 use super::{
-    BindSet, ComposeError, ComposedSurface, Composer, EmoPresenter, PatternState, PresentError,
-    TargetId,
+    BindSet, ComposeError, ComposedSurface, Composer, EmoPresenter, OverflowMargin, PatternState,
+    PresentError, TargetId,
 };
 use crate::cache::CacheEntry;
 use crate::gpu_atlas::GpuAtlas;
@@ -25,21 +25,30 @@ use crate::offscreen::{OffscreenRenderer, hardware_device};
 
 impl PresentTarget {
     /// 計画を画面の外で `size` の大きさに描く。頁の控えがまだ無ければ新しい hardware の装置で作って控える
-    /// （最初の表示が画面の装置で作り直す）。描けなければ `error!` を残して理由を返す。
+    /// （最初の表示が画面の装置で作り直す）。`reveal` は間引きの窓枠だけを広げる。
+    /// 描けなければ `error!` を残して理由を返す。
     fn draw_offscreen(
         &self,
         target: TargetId,
         plan: &DrawPlan,
         size: (u32, u32),
+        reveal: [f32; 4],
     ) -> Result<ComposedSurface, String> {
         let (compose, asset) = (self.emo_world.compose_mode(), self.emo_world.asset_space());
         let mut gpu = self.gpu.borrow_mut();
         let drawn = match gpu.as_mut() {
-            Some(gpu) => OffscreenRenderer::render_plan_at(gpu, plan, compose, asset, size),
+            Some(gpu) => OffscreenRenderer::render_plan_at(gpu, plan, compose, asset, size, reveal),
             None => hardware_device()
                 .and_then(|device| GpuAtlas::new(&device, &self.atlas))
                 .and_then(|fresh| {
-                    OffscreenRenderer::render_plan_at(gpu.insert(fresh), plan, compose, asset, size)
+                    OffscreenRenderer::render_plan_at(
+                        gpu.insert(fresh),
+                        plan,
+                        compose,
+                        asset,
+                        size,
+                        reveal,
+                    )
                 }),
         };
         drawn.map_err(|e| {
@@ -62,9 +71,10 @@ impl PresentTarget {
         target: TargetId,
         entry: &'a CacheEntry,
     ) -> Result<&'a ComposedSurface, PresentError> {
-        let drawn = entry
-            .snapshot
-            .get_or_init(|| self.draw_offscreen(target, &entry.plan, extent_of(&entry.plan)));
+        let drawn = entry.snapshot.get_or_init(|| {
+            let extent = extent_of(&entry.plan);
+            self.draw_offscreen(target, &entry.plan, extent, [0.0; 4])
+        });
         drawn.as_ref().map_err(|reason| {
             ComposeError::Render {
                 surface: entry.plan.surface_id,
@@ -74,8 +84,8 @@ impl PresentTarget {
         })
     }
 
-    /// 新しい計画を組んで画面の外で描く（合成メモには入れない）。`looks` があれば画面に映せた値を当て、
-    /// `max` があればその箱に縮めて描く。
+    /// 新しい計画を組んで画面の外で描く（合成メモには入れない）。`looks` があれば画面に映せた値と、
+    /// 使っている余白を当て、`max` があればその箱に縮めて描く。
     fn draw_fresh(
         &self,
         target: TargetId,
@@ -87,7 +97,12 @@ impl PresentTarget {
     ) -> Result<ComposedSurface, ComposeError> {
         let mut plan =
             Composer::new().plan(&self.emo_world, &self.atlas, surface_id, binds, pattern)?;
+        let mut reveal = [0.0; 4];
         if let Some(looks) = looks {
+            // 画面の余白と絵は、どちらも最後に描いた倍率のまま（隠れている間に合わせた窓の倍率は使わない）。
+            if let Some((k, tag)) = self.applied_scales() {
+                reveal = tag.revealed(k, self.overflow.used);
+            }
             plan = looks.over_last_shown(&plan, &self.atlas);
         }
         let render_err = |reason| ComposeError::Render {
@@ -108,7 +123,8 @@ impl PresentTarget {
                 render_err(format!("cannot fit {extent:?} within {max:?}"))
             })?,
         };
-        self.draw_offscreen(target, &plan, size).map_err(render_err)
+        self.draw_offscreen(target, &plan, size, reveal)
+            .map_err(render_err)
     }
 }
 
@@ -169,8 +185,8 @@ impl EmoPresenter {
     ///
     /// 未登録・一度も表示していない → `None`。`last_show` は `Hide` で消えないので、隠していても
     /// `Some`。絵が合成メモに無い（メモの全破棄の後で再表示がまだ）・画面の外で描けない・
-    /// 後から当てた値を画面に映している → `Some((id, None))`。値を映した絵は [`Self::compose_last_shown`] が
-    /// 描く。絵は合成メモの項の書き出しの控えで、初めて読まれたときに描く。
+    /// 後から当てた値を画面に映している・余白が 0 でない → `Some((id, None))`。
+    /// 今の見た目の絵は [`Self::compose_last_shown`] が描く。絵は合成メモの項の書き出しの控えで、初めて読まれたときに描く。
     /// メモは `get` で引く（最近使用順を動かさない・[`Self::read_back`] と同じ引き方）。
     pub fn last_shown(&self, target: TargetId) -> Option<(u32, Option<&ComposedSurface>)> {
         let t = self.targets.get(&target)?;
@@ -178,7 +194,7 @@ impl EmoPresenter {
         let picture = t
             .cache
             .get(*surface_id, binds, pattern)
-            .filter(|_| !t.looks.has_shown())
+            .filter(|_| !t.looks.has_shown() && t.overflow.used == OverflowMargin::default())
             .and_then(|entry| t.snapshot(target, entry).ok());
         Some((*surface_id, picture))
     }
@@ -219,6 +235,7 @@ impl EmoPresenter {
     /// 最後に見せた絵（surface・着せ替え・アニメーションの段）を新しく描き直す。未登録・未表示は None。
     ///
     /// 後から当てた値は、画面に映せたものを映す（隠れている間に置いた値や、描けなかった値は映さない）。
+    /// 余白へはみ出した分は含めないが、余白の中の「下の絵を消す」絵は画面と同じに外形の内側を消す。
     /// [`Self::last_shown`] が `Some((id, None))` を返す間の読み口。
     /// [`Self::compose_alone`] と同じく新しい [`Composer`] の計画を描き、合成メモには入れない。
     pub fn compose_last_shown(

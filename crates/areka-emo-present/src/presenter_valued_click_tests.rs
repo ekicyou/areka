@@ -4,11 +4,11 @@
 
 use areka_emo_compose::{ComposeMode, Crop, Look, PathStep, PicturePath};
 use areka_parsers::shell::parse;
-use wintf::ecs::hit_test;
+use wintf::ecs::{InsetsPx, SurfaceInsets, hit_test};
 
 use super::test_support::{
-    bake_world, hit_generation, make_world_with_gpu, paint_screen, screen_point, show_ok, solid,
-    spawn_window_with_dpi,
+    bake_world, hit_generation, load_hit_shell, make_world_with_gpu, mount_entities, paint_screen,
+    screen_point, show_ok, solid, spawn_window_with_dpi,
 };
 use super::*;
 
@@ -321,5 +321,134 @@ fn a_vanished_picture_passes_clicks_only_where_its_method_erases() {
         reduce.assert_answers("値の前", |at| within(BOX, at));
         reduce.set(&[(BOX_ROW, look)]);
         reduce.assert_answers(what, |_| false);
+    }
+}
+
+/// 外形の外では、名前の範囲が書いてあっても名前は無く座標だけを答え、内側の答えは余白で変わらない。
+#[test]
+fn a_picture_beyond_the_outline_is_hit_without_a_name() {
+    const W: u32 = 12;
+    const H: u32 = 8;
+    // 原寸の幅。4 辺とも違い、長いほうの一辺（12）を越えないので減らされない。
+    const MARGIN: OverflowMargin = OverflowMargin {
+        left: 11,
+        top: 9,
+        right: 7,
+        bottom: 10,
+    };
+    let look = |alpha: f32| Look {
+        translate: (-4.0, 3.0),
+        opacity: alpha / 255.0,
+        ..Look::default()
+    };
+    let everywhere = "collisionex0,N,rect,-40,-40,80,80\n";
+    for (dpi, percent, alpha) in [
+        (96, (100.0, 100.0), 128.0),
+        (96, (100.0, 100.0), 127.0),
+        (96, (-100.0, 100.0), 128.0),
+        // 拡大すると縁の画素が半端に覆われて薄くなるので、不透明な絵で見る。
+        (192, (100.0, 100.0), 255.0),
+        (120, (100.0, 100.0), 255.0),
+        (192, (-100.0, -100.0), 255.0),
+    ] {
+        let what = format!("{dpi} {percent:?} {alpha}");
+        let face = (W, H, solid(W, H, [0, 90, 0]));
+        let (emo, atlas) = load_hit_shell(everywhere, face, Vec::new());
+        let mut world = make_world_with_gpu();
+        let mut presenter = EmoPresenter::new();
+        let window = spawn_window_with_dpi(&mut world, dpi);
+        presenter.attach_target(T, window, emo, atlas, 96);
+        presenter.set_target_tag_scale(T, TagScale::from_percent(percent.0, percent.1).unwrap());
+        show_ok(&mut presenter, &mut world, T, 0);
+        let whole = PicturePath {
+            root: 0,
+            steps: Vec::new(),
+        };
+        presenter
+            .set_target_looks(&mut world, T, &[(whole, look(alpha))].into())
+            .expect("値を当てられる");
+        paint_screen(&mut world);
+
+        let surface = mount_entities(&presenter, T).0;
+        let origin = screen_point(&world, surface, 0, 0);
+        let (w, h) = presenter.target_physical_size(T).expect("表示中");
+        let (w, h) = (i64::from(w), i64::from(h));
+        let give = |presenter: &mut EmoPresenter, world: &mut World, margin| {
+            let used = presenter.set_target_overflow(world, T, margin);
+            assert_eq!(used.expect("余白を渡せる"), margin, "{what}");
+            paint_screen(world);
+        };
+        // 画面の物理の幅は倍率と裏返しで変わるので、描画面に書かれた値を読む。
+        give(&mut presenter, &mut world, MARGIN);
+        let InsetsPx {
+            left,
+            top,
+            right,
+            bottom,
+        } = world.get::<SurfaceInsets>(surface).expect("余白の部品").0;
+        let [left, top, right, bottom] = [left, top, right, bottom].map(i64::from);
+        give(&mut presenter, &mut world, OverflowMargin::default());
+
+        // 答えが変わりうる列と行は、境とその 1 つ手前だけ。境は余白の端・外形の端・ずらした絵の端。
+        let lines = |borders: [i64; 8], range: std::ops::Range<i64>| {
+            let mut out: Vec<i64> = borders.iter().flat_map(|&b| [b - 1, b]).collect();
+            out.sort_unstable();
+            out.dedup();
+            out.retain(|v| range.contains(v));
+            out
+        };
+        let (kx, ky) = (
+            |n: i64| (n * w).div_euclid(12),
+            |n: i64| (n * h).div_euclid(8),
+        );
+        let xs = lines(
+            [-left, 0, w, w + right, kx(-4), kx(8), kx(4), kx(16)],
+            -(left + 3)..w + right + 3,
+        );
+        let ys = lines(
+            [-top, 0, h, h + bottom, ky(3), ky(11), ky(-3), ky(5)],
+            -(top + 3)..h + bottom + 3,
+        );
+        let answers = |presenter: &EmoPresenter, world: &World| {
+            let mut out = Vec::new();
+            for &y in &ys {
+                for &x in &xs {
+                    let point = wintf::ecs::PointF::new(origin.x + x as f32, origin.y + y as f32);
+                    let hit = presenter.hit_region_client(world, T, x, y);
+                    let name = hit.region.map(str::to_owned);
+                    let clicked = hit_test(world, window, point).is_some();
+                    out.push(((x, y), clicked, name, hit.surface_point));
+                }
+            }
+            out
+        };
+        let plain = answers(&presenter, &world);
+        give(&mut presenter, &mut world, MARGIN);
+        let wide = answers(&presenter, &world);
+
+        let mut beyond = 0;
+        for (before, after) in plain.iter().zip(&wide) {
+            let ((x, y), clicked, name, (sx, sy)) = after;
+            assert_eq!((*sx, *sy), before.3, "{what}: 座標は余白で変わらない");
+            if (0..w).contains(x) && (0..h).contains(y) {
+                assert_eq!(after, before, "{what}: 内側");
+                assert_eq!(name.is_some(), *clicked, "{what}: ({x}, {y})");
+                continue;
+            }
+            assert!(!before.1 && before.2.is_none(), "{what}: 余白の前");
+            assert_eq!(*name, None, "{what}: 外の ({x}, {y})");
+            let native = (0..i64::from(W)).contains(sx) && (0..i64::from(H)).contains(sy);
+            assert!(!native, "{what}: ({x}, {y}) → ({sx}, {sy})");
+            let shown = (-left..w + right).contains(x) && (-top..h + bottom).contains(y);
+            // 125% ではずらした絵の縁が画素の途中に載るので、点ごとの期待は整数倍だけで見る。
+            if dpi != 120 {
+                let moved =
+                    (0..i64::from(W)).contains(&(sx + 4)) && (0..i64::from(H)).contains(&(sy - 3));
+                let want = shown && moved && alpha >= 128.0;
+                assert_eq!(*clicked, want, "{what}: ({x}, {y})");
+            }
+            beyond += u32::from(*clicked);
+        }
+        assert_eq!(beyond > 0, alpha >= 128.0, "{what}: 較正 {beyond}");
     }
 }

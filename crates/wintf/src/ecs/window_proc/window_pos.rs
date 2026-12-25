@@ -11,15 +11,15 @@ use std::time::Instant;
 
 use crate::bindings::*;
 use bevy_ecs::change_detection::DetectChangesMut;
-use bevy_ecs::prelude::Entity;
+use bevy_ecs::prelude::{Entity, Mut};
 use tracing::{debug, trace, warn};
 
 use crate::ecs::types::RectI;
-use crate::ecs::window::WindowHandle;
 use crate::ecs::window::transition_diag::{
     self, MSG_DPICHANGED, MSG_WINDOWPOSCHANGED, MsgRecord, ORIGIN_DPI_SUGGESTED, WindowDpiRecord,
     WriteRecord, WriteStage, WriteTag,
 };
+use crate::ecs::window::{DPI, WindowHandle, standing_monitor, standing_rect, window_insets};
 use crate::ecs::world::EcsWorld;
 use crate::win_style::SetWindowPosFlags;
 
@@ -78,191 +78,199 @@ pub(super) fn WM_WINDOWPOSCHANGED(
     // DpiChangeContextを先に取得（② の流しの前に消費する必要がある）
     let dpi_context = crate::ecs::window::DpiChangeContext::take();
 
+    // World を借りられない再入でも立つ矩形は写すので、借用の前に通す。
+    // SAFETY: lparam は OS がこの呼び出しの間だけ貸す WINDOWPOS を指すか、null である。
+    let wp =
+        unsafe { (lparam as *const WINDOWPOS).as_ref() }.map(|os| window_insets::receive(hwnd, os));
+
     if let Ok(mut world_borrow) = world.try_borrow_mut() {
-        let windowpos = lparam as *const WINDOWPOS;
-        if !windowpos.is_null() {
-            let wp = unsafe { &*windowpos };
+        if let Some(wp) = wp
+            && let Ok(mut entity_ref) = world_borrow.world_mut().get_entity_mut(entity)
+        {
+            // 広げた窓では、立つ矩形が画面をまたいでも `WM_DPICHANGED` が来ないことがある。
+            if let Some(new_dpi) = standing_monitor::dpi_after_move(hwnd)
+                && let Some(dpi) = entity_ref.get_mut::<DPI>()
+                && *dpi != new_dpi
+            {
+                write_dpi(entity, dpi, new_dpi, MSG_WINDOWPOSCHANGED);
+            }
 
-            if let Ok(mut entity_ref) = world_borrow.world_mut().get_entity_mut(entity) {
-                // DpiChangeContext の読み取りは echo bypass / BoxStyle skip の判定にのみ使用
-                let dpi = entity_ref
-                    .get::<crate::ecs::window::DPI>()
-                    .copied()
-                    .unwrap_or_default();
+            // DpiChangeContext の読み取りは echo bypass / BoxStyle skip の判定にのみ使用
+            let dpi = entity_ref
+                .get::<crate::ecs::window::DPI>()
+                .copied()
+                .unwrap_or_default();
 
-                let client_coords = entity_ref
-                    .get::<crate::ecs::window::WindowHandle>()
-                    .and_then(|handle| {
-                        handle
-                            .window_to_client_coords(wp.x, wp.y, wp.cx, wp.cy)
-                            .ok()
-                    });
+            let client_coords = entity_ref
+                .get::<crate::ecs::window::WindowHandle>()
+                .and_then(|handle| {
+                    handle
+                        .window_to_client_coords(wp.x, wp.y, wp.cx, wp.cy)
+                        .ok()
+                });
 
-                if let Some((client_pos, client_size)) = client_coords {
-                    debug!(
-                        is_echo = is_echo,
-                        has_dpi_ctx = dpi_context.is_some(),
-                        entity = ?entity,
-                        window_xy = format_args!("({},{})", wp.x, wp.y),
-                        window_size = format_args!("{}x{}", wp.cx, wp.cy),
-                        client_xy = format_args!("({},{})", client_pos.x, client_pos.y),
-                        client_size = format_args!("{}x{}", client_size.width, client_size.height),
-                        dpi = format_args!("{:.2}", dpi.scale_x()),
-                        "[WM_WINDOWPOSCHANGED]"
-                    );
+            if let Some((client_pos, client_size)) = client_coords {
+                debug!(
+                    is_echo = is_echo,
+                    has_dpi_ctx = dpi_context.is_some(),
+                    entity = ?entity,
+                    window_xy = format_args!("({},{})", wp.x, wp.y),
+                    window_size = format_args!("{}x{}", wp.cx, wp.cy),
+                    client_xy = format_args!("({},{})", client_pos.x, client_pos.y),
+                    client_size = format_args!("{}x{}", client_size.width, client_size.height),
+                    dpi = format_args!("{:.2}", dpi.scale_x()),
+                    "[WM_WINDOWPOSCHANGED]"
+                );
 
-                    // BoxStyle のスナップショットを WindowPos の mutable borrow 前に取得
-                    // （借用チェッカー制約: entity_ref の immutable と mutable は共存不可）
-                    let box_style_snapshot =
-                        entity_ref.get::<crate::ecs::layout::BoxStyle>().cloned();
+                // BoxStyle のスナップショットを WindowPos の mutable borrow 前に取得
+                // （借用チェッカー制約: entity_ref の immutable と mutable は共存不可）
+                let box_style_snapshot = entity_ref.get::<crate::ecs::layout::BoxStyle>().cloned();
 
-                    if let Some(mut window_pos) =
-                        entity_ref.get_mut::<crate::ecs::window::WindowPos>()
-                    {
-                        // DPI変更時の特別処理:
-                        // DpiChangeContext がある場合は echo でも bypass しない。
-                        // bypass すると Changed<WindowPos> が発火せず、
-                        // sync_window_arrangement_from_window_pos が新位置を
-                        // Arrangement.offset に反映できない。結果として
-                        // update_arrangements_system が旧 offset を保持したまま
-                        // 新 DPI スケールを適用 → 誤ったグローバル座標 →
-                        // window_pos_sync_system が旧位置へ SetWindowPos →
-                        // 旧モニタに戻る → 再び WM_DPICHANGED → 無限ループ (フリーズ)
-                        let use_bypass = is_echo && dpi_context.is_none();
+                if let Some(mut window_pos) = entity_ref.get_mut::<crate::ecs::window::WindowPos>()
+                {
+                    // DPI変更時の特別処理:
+                    // DpiChangeContext がある場合は echo でも bypass しない。
+                    // bypass すると Changed<WindowPos> が発火せず、
+                    // sync_window_arrangement_from_window_pos が新位置を
+                    // Arrangement.offset に反映できない。結果として
+                    // update_arrangements_system が旧 offset を保持したまま
+                    // 新 DPI スケールを適用 → 誤ったグローバル座標 →
+                    // window_pos_sync_system が旧位置へ SetWindowPos →
+                    // 旧モニタに戻る → 再び WM_DPICHANGED → 無限ループ (フリーズ)
+                    let use_bypass = is_echo && dpi_context.is_none();
 
-                        if use_bypass {
-                            // echo（自アプリ由来、DPI変更なし）→ bypass_change_detection で更新
-                            // Changed<WindowPos> を発火させない → apply_window_pos_changes 非トリガー
-                            let bypass = window_pos.bypass_change_detection();
-                            bypass.position = Some(client_pos);
-                            bypass.size = Some(client_size);
+                    if use_bypass {
+                        // echo（自アプリ由来、DPI変更なし）→ bypass_change_detection で更新
+                        // Changed<WindowPos> を発火させない → apply_window_pos_changes 非トリガー
+                        let bypass = window_pos.bypass_change_detection();
+                        bypass.position = Some(client_pos);
+                        bypass.size = Some(client_size);
 
+                        trace!(
+                            entity = ?entity,
+                            client_x = client_pos.x,
+                            client_y = client_pos.y,
+                            "WindowPos updated via bypass (echo, no DPI change)"
+                        );
+                    } else {
+                        // 外部由来: 値が実際に変化した場合のみ DerefMut で更新
+                        // Changed<WindowPos> → apply_window_pos_changes トリガー
+                        //
+                        // DPI 変更時の中心保持補正:
+                        // サイズ変化に伴うウィンドウ中心座標のズレを防止する。
+                        // dpi_context が None の場合は補正なし（client_pos をそのまま返す）。
+                        let corrected_pos =
+                            super::dpi_helpers::correct_position_for_dpi_center_preserve(
+                                client_pos,
+                                client_size,
+                                &dpi_context,
+                                box_style_snapshot.as_ref(),
+                                &dpi,
+                            );
+
+                        // 値ガード: ウィンドウアクティベーション等で WM_WINDOWPOSCHANGED が
+                        // 発火しても、座標/サイズが同一なら Changed を発火させない。
+                        // これにより不要な SetWindowPos エコーバックループを防止し、
+                        // 高DPI環境でのフレームオフセット不一致による位置ズレを回避する。
+                        let pos_changed = window_pos.position != Some(corrected_pos);
+                        let size_changed = window_pos.size != Some(client_size);
+
+                        if pos_changed || size_changed {
+                            window_pos.position = Some(corrected_pos);
+                            window_pos.size = Some(client_size);
+
+                            if dpi_context.is_some() {
+                                debug!(
+                                    entity = ?entity,
+                                    is_echo,
+                                    original_x = client_pos.x,
+                                    original_y = client_pos.y,
+                                    corrected_x = corrected_pos.x,
+                                    corrected_y = corrected_pos.y,
+                                    client_cx = client_size.width,
+                                    client_cy = client_size.height,
+                                    "[WM_WINDOWPOSCHANGED] WindowPos updated (DPI change, center-preserve)"
+                                );
+                            } else {
+                                debug!(
+                                    entity = ?entity,
+                                    window_x = wp.x,
+                                    window_y = wp.y,
+                                    window_cx = wp.cx,
+                                    window_cy = wp.cy,
+                                    client_x = client_pos.x,
+                                    client_y = client_pos.y,
+                                    client_cx = client_size.width,
+                                    client_cy = client_size.height,
+                                    "WindowPos updated (external change, values differ)"
+                                );
+                            }
+                        } else {
                             trace!(
                                 entity = ?entity,
                                 client_x = client_pos.x,
                                 client_y = client_pos.y,
-                                "WindowPos updated via bypass (echo, no DPI change)"
+                                "WindowPos unchanged (external, same values — skipping DerefMut)"
                             );
-                        } else {
-                            // 外部由来: 値が実際に変化した場合のみ DerefMut で更新
-                            // Changed<WindowPos> → apply_window_pos_changes トリガー
-                            //
-                            // DPI 変更時の中心保持補正:
-                            // サイズ変化に伴うウィンドウ中心座標のズレを防止する。
-                            // dpi_context が None の場合は補正なし（client_pos をそのまま返す）。
-                            let corrected_pos =
-                                super::dpi_helpers::correct_position_for_dpi_center_preserve(
-                                    client_pos,
-                                    client_size,
-                                    &dpi_context,
-                                    box_style_snapshot.as_ref(),
-                                    &dpi,
-                                );
-
-                            // 値ガード: ウィンドウアクティベーション等で WM_WINDOWPOSCHANGED が
-                            // 発火しても、座標/サイズが同一なら Changed を発火させない。
-                            // これにより不要な SetWindowPos エコーバックループを防止し、
-                            // 高DPI環境でのフレームオフセット不一致による位置ズレを回避する。
-                            let pos_changed = window_pos.position != Some(corrected_pos);
-                            let size_changed = window_pos.size != Some(client_size);
-
-                            if pos_changed || size_changed {
-                                window_pos.position = Some(corrected_pos);
-                                window_pos.size = Some(client_size);
-
-                                if dpi_context.is_some() {
-                                    debug!(
-                                        entity = ?entity,
-                                        is_echo,
-                                        original_x = client_pos.x,
-                                        original_y = client_pos.y,
-                                        corrected_x = corrected_pos.x,
-                                        corrected_y = corrected_pos.y,
-                                        client_cx = client_size.width,
-                                        client_cy = client_size.height,
-                                        "[WM_WINDOWPOSCHANGED] WindowPos updated (DPI change, center-preserve)"
-                                    );
-                                } else {
-                                    debug!(
-                                        entity = ?entity,
-                                        window_x = wp.x,
-                                        window_y = wp.y,
-                                        window_cx = wp.cx,
-                                        window_cy = wp.cy,
-                                        client_x = client_pos.x,
-                                        client_y = client_pos.y,
-                                        client_cx = client_size.width,
-                                        client_cy = client_size.height,
-                                        "WindowPos updated (external change, values differ)"
-                                    );
-                                }
-                            } else {
-                                trace!(
-                                    entity = ?entity,
-                                    client_x = client_pos.x,
-                                    client_y = client_pos.y,
-                                    "WindowPos unchanged (external, same values — skipping DerefMut)"
-                                );
-                            }
                         }
                     }
+                }
 
-                    // BoxStyle.inset は書かない（Window 位置は WindowPos が唯一の source of truth）。
-                    // skip_box_style = is_echo || dpi_context.is_some(): echo はループ防止、DPI 変更時は
-                    // サイズをレイアウトシステムが決めるためスキップする
-                    let skip_box_style = is_echo || dpi_context.is_some();
-                    if !skip_box_style {
-                        use crate::ecs::layout::{BoxSize, Dimension};
+                // BoxStyle.inset は書かない（Window 位置は WindowPos が唯一の source of truth）。
+                // skip_box_style = is_echo || dpi_context.is_some(): echo はループ防止、DPI 変更時は
+                // サイズをレイアウトシステムが決めるためスキップする
+                let skip_box_style = is_echo || dpi_context.is_some();
+                if !skip_box_style {
+                    use crate::ecs::layout::{BoxSize, Dimension};
 
-                        let physical_width = client_size.width as f32;
-                        let physical_height = client_size.height as f32;
+                    let physical_width = client_size.width as f32;
+                    let physical_height = client_size.height as f32;
 
-                        // BoxStyle は論理 px（96 DPI / 100% 相当）を唯一の座標系とする
-                        let logical_width = physical_width / dpi.scale_x();
-                        let logical_height = physical_height / dpi.scale_y();
+                    // BoxStyle は論理 px（96 DPI / 100% 相当）を唯一の座標系とする
+                    let logical_width = physical_width / dpi.scale_x();
+                    let logical_height = physical_height / dpi.scale_y();
 
-                        let new_size = Some(BoxSize {
-                            width: Some(Dimension::Px(logical_width)),
-                            height: Some(Dimension::Px(logical_height)),
-                        });
+                    let new_size = Some(BoxSize {
+                        width: Some(Dimension::Px(logical_width)),
+                        height: Some(Dimension::Px(logical_height)),
+                    });
 
-                        let current_size = entity_ref
-                            .get::<crate::ecs::layout::BoxStyle>()
-                            .map(|bs| bs.size);
+                    let current_size = entity_ref
+                        .get::<crate::ecs::layout::BoxStyle>()
+                        .map(|bs| bs.size);
 
-                        // Step 2: サイズ変更がある場合のみ get_mut で更新（Changed<BoxStyle> 発火）
-                        let size_changed = current_size.map(|cs| cs != new_size).unwrap_or(false);
+                    // Step 2: サイズ変更がある場合のみ get_mut で更新（Changed<BoxStyle> 発火）
+                    let size_changed = current_size.map(|cs| cs != new_size).unwrap_or(false);
 
-                        if size_changed {
-                            if let Some(mut box_style) =
-                                entity_ref.get_mut::<crate::ecs::layout::BoxStyle>()
-                            {
-                                box_style.size = new_size;
-                            }
-
-                            debug!(
-                                entity = ?entity,
-                                logical_width = logical_width,
-                                logical_height = logical_height,
-                                physical_width = physical_width,
-                                physical_height = physical_height,
-                                dpi_scale = dpi.scale_x(),
-                                "[WM_WINDOWPOSCHANGED] BoxStyle.size updated (logical px, external resize)"
-                            );
-                        } else {
-                            trace!(
-                                entity = ?entity,
-                                "[WM_WINDOWPOSCHANGED] BoxStyle.size unchanged, skipping update"
-                            );
+                    if size_changed {
+                        if let Some(mut box_style) =
+                            entity_ref.get_mut::<crate::ecs::layout::BoxStyle>()
+                        {
+                            box_style.size = new_size;
                         }
+
+                        debug!(
+                            entity = ?entity,
+                            logical_width = logical_width,
+                            logical_height = logical_height,
+                            physical_width = physical_width,
+                            physical_height = physical_height,
+                            dpi_scale = dpi.scale_x(),
+                            "[WM_WINDOWPOSCHANGED] BoxStyle.size updated (logical px, external resize)"
+                        );
                     } else {
                         trace!(
                             entity = ?entity,
-                            is_echo = is_echo,
-                            has_dpi_ctx = dpi_context.is_some(),
-                            "[WM_WINDOWPOSCHANGED] BoxStyle.size skipped (echo or DPI change)"
+                            "[WM_WINDOWPOSCHANGED] BoxStyle.size unchanged, skipping update"
                         );
                     }
+                } else {
+                    trace!(
+                        entity = ?entity,
+                        is_echo = is_echo,
+                        has_dpi_ctx = dpi_context.is_some(),
+                        "[WM_WINDOWPOSCHANGED] BoxStyle.size skipped (echo or DPI change)"
+                    );
                 }
             }
         }
@@ -283,8 +291,7 @@ fn note_window_monitor(world: &mut bevy_ecs::world::World, entity: Entity, hwnd:
     if world.get_entity(entity).is_err() {
         return;
     }
-    // SAFETY: MonitorFromWindow は窓ハンドルを読むだけで、無効なハンドルには NULL を返す。
-    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL as u32) };
+    let monitor = standing_monitor::monitor_of(hwnd, MONITOR_DEFAULTTONULL as u32);
     if monitor.is_null() {
         return;
     }
@@ -298,6 +305,35 @@ fn note_window_monitor(world: &mut bevy_ecs::world::World, entity: Entity, hwnd:
         )
     {
         app.keep_output_watch(entity, watch);
+    }
+}
+
+/// 窓の DPI を書き、書き換えの記録を出す。`via` は書き換えのきっかけの知らせの名前。
+fn write_dpi(entity: Entity, mut dpi: Mut<DPI>, new_dpi: DPI, via: &str) {
+    let old_dpi = *dpi;
+    *dpi = new_dpi;
+    debug!(
+        entity = ?entity,
+        old_dpi_x = old_dpi.dpi_x,
+        old_dpi_y = old_dpi.dpi_y,
+        new_dpi_x = new_dpi.dpi_x,
+        new_dpi_y = new_dpi.dpi_y,
+        "[{via}] DPI component directly updated (Changed<DPI>)"
+    );
+    // 窓の拡大率が変わったことを表す起点。上の `debug` 行と同じ事実を、1 回の遷移の時系列へ
+    // 並べられる形（刻印つき・単一 target）で出す。発行するのは component を実際に書き換えた
+    // ときだけで、`DPI` を持たない窓・entity へ到達できなかった経路からは 1 行も出ない。
+    //
+    // 刻印はスレッド局所ミラーから組む——wndproc は UI スレッドで走り、ここは World の借用を
+    // 持っているが `FrameCount`／`TickStart` を引数で受け取っていないため、同ファイルの受理記録
+    // （`msg_line`）と同じ流儀に倣う。
+    if transition_diag::is_enabled() {
+        transition_diag::emit_line(&transition_diag::windpi_line(&WindowDpiRecord {
+            stamp: transition_diag::stamp(),
+            entity,
+            old_dpi: u32::from(old_dpi.dpi_x),
+            new_dpi: u32::from(new_dpi.dpi_x),
+        }));
     }
 }
 
@@ -326,6 +362,7 @@ fn note_window_monitor(world: &mut bevy_ecs::world::World, entity: Entity, hwnd:
 ///
 /// ①（DPI component の更新と `Changed<DPI>` の発火）は**無条件**である。DPI の受理を
 /// 止めると寸の再導出パイプラインごと死ぬため、政策が断つのは位置の書き手だけである。
+/// 余白のある窓だけは、立つ矩形で決めた値が今と違うときに限って①を行い、②③は行わない。
 ///
 /// [`dpi_suggested_position_decision`]: super::dpi_helpers::dpi_suggested_position_decision
 /// [`DpiSuggestedRectPolicy`]: crate::ecs::window::DpiSuggestedRectPolicy
@@ -372,6 +409,10 @@ pub(super) fn WM_DPICHANGED(
         "WM_DPICHANGED"
     );
 
+    // 余白のある窓では、OS は広げた窓の載る画面の DPI を知らせうる。立つ矩形の画面の値へ直す。
+    let has_insets = standing_rect(WindowHandle::new(hwnd)).is_some();
+    let new_dpi = standing_monitor::standing_dpi(hwnd).unwrap_or(new_dpi);
+
     // ① World borrow: DPI コンポーネントを直接更新（Changed<DPI> 発火）＋ 政策の読み取り
     // DPI コンポーネントが WM_WINDOWPOSCHANGED の tick 前に更新されている必要がある
     // （Changed<DPI> を update_arrangements_system が検知するため）。
@@ -389,40 +430,21 @@ pub(super) fn WM_DPICHANGED(
             policy = entity_ref
                 .get::<crate::ecs::window::DpiSuggestedRectPolicy>()
                 .copied();
-            if let Some(mut dpi_comp) = entity_ref.get_mut::<crate::ecs::window::DPI>() {
-                let old_dpi = *dpi_comp;
-                *dpi_comp = new_dpi;
-                debug!(
-                    entity = ?entity,
-                    old_dpi_x = old_dpi.dpi_x,
-                    old_dpi_y = old_dpi.dpi_y,
-                    new_dpi_x = new_dpi.dpi_x,
-                    new_dpi_y = new_dpi.dpi_y,
-                    "[WM_DPICHANGED] DPI component directly updated (Changed<DPI>)"
-                );
-                // 窓の拡大率が変わったことを表す起点。上の `debug` 行と同じ事実を、1 回の遷移の時系列へ
-                // 並べられる形（刻印つき・単一 target）で出す。発行するのは component を実際に書き換えた
-                // この腕だけで、`DPI` を持たない窓・entity へ到達できなかった経路からは 1 行も出ない。
-                //
-                // 刻印はスレッド局所ミラーから組む——wndproc は UI スレッドで走り、ここは World の借用を
-                // 持っているが `FrameCount`／`TickStart` を引数で受け取っていないため、同ファイルの受理記録
-                // （`msg_line`）と同じ流儀に倣う。
-                if transition_diag::is_enabled() {
-                    transition_diag::emit_line(&transition_diag::windpi_line(&WindowDpiRecord {
-                        stamp: transition_diag::stamp(),
-                        entity,
-                        old_dpi: u32::from(old_dpi.dpi_x),
-                        new_dpi: u32::from(new_dpi.dpi_x),
-                    }));
-                }
+            // 余白のある窓に同じ値を書くと、`Changed<DPI>` だけが立って置き直しが走る。
+            if let Some(dpi) = entity_ref.get_mut::<DPI>()
+                && !(has_insets && *dpi == new_dpi)
+            {
+                write_dpi(entity, dpi, new_dpi, MSG_DPICHANGED);
             }
         }
     }
 
     // 提案位置の採否を純関数へ委ねる。戻り値の `Option` が②③の
     // **共通の**分岐条件であり、「書かない」を番兵座標ではなく型で表す。
+    // 余白のある窓では、提案は広げた窓の位置なので、政策によらず書かない。
     let decision =
-        super::dpi_helpers::dpi_suggested_position_decision(policy.as_ref(), &suggested_rect);
+        super::dpi_helpers::dpi_suggested_position_decision(policy.as_ref(), &suggested_rect)
+            .filter(|_| !has_insets);
     let applied = decision.is_some();
 
     // 「OS 提案位置に基づく位置変更を実際に行ったか否か」は診断手順書が有効化する水準

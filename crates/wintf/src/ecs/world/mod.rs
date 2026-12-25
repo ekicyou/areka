@@ -232,6 +232,15 @@ impl EcsWorld {
             // WindowPos変更をSetWindowPosに反映（メインスレッド固定が必要）
             schedules.add_systems(UISetup, crate::ecs::graphics::apply_window_pos_changes);
 
+            // 窓の余白を指令へ写す。位置の反映の後に置いて今の矩形で積み、隠す印の反映の前に置いて広げてから出す。
+            schedules.add_systems(
+                UISetup,
+                crate::ecs::window::apply_window_insets
+                    .after(crate::ecs::window::window_system::create_windows)
+                    .after(crate::ecs::graphics::apply_window_pos_changes)
+                    .before(crate::ecs::window::apply_window_hidden),
+            );
+
             // 窓を隠す印の付け外しを指令へ写す。位置の反映の後に置き、出す窓は新しい位置で出す。
             schedules.add_systems(
                 UISetup,

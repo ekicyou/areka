@@ -60,6 +60,7 @@ use windows_core::{PCWSTR, w};
 use crate::ecs::App;
 use crate::ecs::WindowMessage;
 use crate::ecs::test_support::capture_under_filter;
+use crate::ecs::window::standing_monitor::fake_desktop;
 use crate::ecs::window::transition_diag::{
     self, KIND_MSG, KIND_WINDPI, KIND_WRITE, MISSING, MSG_DISPLAYCHANGE, MSG_DPICHANGED,
     MSG_WINDOWPOSCHANGED, ORIGIN_DPI_SUGGESTED, RECORD_PREFIX_TAG, TRANSITION_TARGET,
@@ -115,8 +116,20 @@ fn hwnd_field(hwnd: HWND) -> String {
 // ヘッドレス配送（実 HWND 不要）
 // ---------------------------------------------------------------------------
 
+/// 偽の画面の並びから送る `WM_DPICHANGED` の提案の矩形。
+pub(in crate::ecs::window_proc) const SUGGESTED: RECT = RECT {
+    left: 7,
+    top: 8,
+    right: 107,
+    bottom: 108,
+};
+
 /// `WM_DPICHANGED` メッセージを組む（LOWORD=X DPI / HIWORD=Y DPI・LPARAM=提案矩形）。
-fn dpichanged_message(hwnd: HWND, new_dpi: u16, suggested: &RECT) -> WindowMessage {
+pub(in crate::ecs::window_proc) fn dpichanged_message(
+    hwnd: HWND,
+    new_dpi: u16,
+    suggested: &RECT,
+) -> WindowMessage {
     WindowMessage {
         hwnd,
         msg: WM_DPICHANGED as u32,
@@ -506,7 +519,8 @@ thread_local! {
 /// 本番と同じ配送表（`dispatch_window_message`）へ橋渡しするテスト窓の wndproc。
 ///
 /// `runtime::wndproc_bridge::make_wndproc` と同じ規律（配送表は ECS 層が単一の真実の源・
-/// `None` なら既定手続きへ委譲）を最小限で再現する。
+/// `None` なら既定手続きへ委譲）を最小限で再現する。偽の画面の並びを置いたテストでは、窓の載る画面が
+/// 変わった位置の知らせの後に、OS と同じ順で `WM_DPICHANGED` も送る。
 pub(super) unsafe extern "system" fn test_wndproc(
     hwnd: HWND,
     msg: u32,
@@ -523,6 +537,12 @@ pub(super) unsafe extern "system" fn test_wndproc(
         };
         if let Some(result) = crate::ecs::dispatch_window_message(&world, entity, &message) {
             return result;
+        }
+        if msg == WM_WINDOWPOSCHANGED as u32
+            && let Some(dpi) = fake_desktop::switch_window_dpi(hwnd)
+        {
+            let message = dpichanged_message(hwnd, dpi as u16, &SUGGESTED);
+            let _ = crate::ecs::dispatch_window_message(&world, entity, &message);
         }
     }
     // SAFETY: Win32 境界。既定のウィンドウ手続きへそのまま委譲する。
@@ -706,7 +726,7 @@ fn message_handlers_keep_the_front_guard_so_the_default_run_pays_no_observation_
     let code = code_only(include_str!("window_pos.rs"));
 
     // 記録を組む点は 4 つ（`WM_DPICHANGED` の受理・`WM_WINDOWPOSCHANGED` の受理・
-    // 採用時の同期書込・`WM_DPICHANGED` での窓 DPI 書き換え＝`kind=windpi`）。
+    // 採用時の同期書込・知らせの受け手での窓 DPI 書き換え＝`kind=windpi`）。
     // 刻印を読む回数とガードの回数が一致していなければ、どれかがガードの外に出ている。
     assert_eq!(
         code.matches("transition_diag::is_enabled()").count(),

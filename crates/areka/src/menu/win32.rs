@@ -8,6 +8,8 @@
 //! ここで出し、表示・選択・未選択・失敗の記録は呼び手（`trigger`）が戻り値から出す。
 
 use windows_core::{Error, HSTRING, PCWSTR, Result, WIN32_ERROR};
+use wintf::ecs::window::standing_to_client;
+use wintf::ecs::{Point, WindowHandle};
 
 use crate::bindings::{
     AppendMenuW, ClientToScreen, CreatePopupMenu, DestroyMenu, GetLastError, HMENU, HWND,
@@ -86,10 +88,14 @@ pub(crate) fn show(
     }
 }
 
-/// 窓のクライアント座標を画面座標へ写す。窓が既に無いなどで写せなければ `None`
-/// （呼び手はメニューの要求を捨てる）。
+/// 立つ矩形の左上から数えた座標を画面座標へ写す。窓が既に無いなどで写せなければ `None`
+/// （呼び手はメニューの要求を捨てる）。余白の幅は窓を作ったスレッドだけが持つので、UI スレッドで呼ぶ。
 pub(crate) fn client_to_screen(hwnd: HWND, x: i32, y: i32) -> Option<(i32, i32)> {
-    let mut point = POINT { x, y };
+    let client = standing_to_client(WindowHandle::from_raw(hwnd.cast()), Point::new(x, y));
+    let mut point = POINT {
+        x: client.x,
+        y: client.y,
+    };
     // SAFETY: `point` は呼び出しの間だけ貸す書き込み先で、無効な窓ハンドルには API が失敗を返す。
     unsafe { ClientToScreen(hwnd, &mut point) }
         .as_bool()

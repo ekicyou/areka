@@ -4,11 +4,12 @@ use crate::com::shared::Visual as WucVisual;
 use crate::ecs::common::ancestors;
 use crate::ecs::graphics::{
     AutoPromotion, ChildClass, GraphicsCommandList, HostAnswer, OwnSurface, OwnerProps, Phase,
-    SurfacePlacement, Visual, VisualGraphics, VisualTransform, WorldVisual, WucTransform,
-    child_class, owner_props, wuc_children_order, wuc_host_of,
+    SurfaceInsets, SurfacePlacement, Visual, VisualGraphics, VisualTransform, WorldVisual,
+    WucTransform, child_class, owner_props, wuc_children_order, wuc_host_of,
 };
 use crate::ecs::layout::{Arrangement, GlobalArrangement};
-use crate::ecs::window::Window;
+use crate::ecs::types::InsetsPx;
+use crate::ecs::window::{Window, WindowInsets};
 use bevy_ecs::hierarchy::{ChildOf, Children};
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::*;
@@ -43,9 +44,11 @@ type PropertySyncData = (
     Has<Window>,
     Option<&'static VisualTransform>,
     Option<&'static SurfacePlacement>,
+    Option<&'static SurfaceInsets>,
+    Option<&'static WindowInsets>,
 );
 
-/// 性質の同期の係が見る変化（配置・見た目の部品・見た目の作り直し・変形・置き場・上げ下げの相）
+/// 性質の同期の係が見る変化（配置・見た目の部品・見た目の作り直し・変形・置き場・上げ下げの相・余白）
 type PropertySyncFilter = Or<(
     Changed<Arrangement>,
     Changed<GlobalArrangement>,
@@ -55,11 +58,18 @@ type PropertySyncFilter = Or<(
     Changed<VisualTransform>,
     Changed<SurfacePlacement>,
     Changed<AutoPromotion>,
+    Changed<SurfaceInsets>,
+    Changed<WindowInsets>,
 )>;
 
 /// 同じ WUC の見た目か（控えは `VisualGraphics::visual()` の複製なので同じポインタになる）。
 fn same_visual(a: Option<&WucVisual>, b: &WucVisual) -> bool {
     a.is_some_and(|a| a.get().as_raw() == b.get().as_raw())
+}
+
+/// 余白の（左, 上）（物理ピクセル）。
+fn top_left(insets: InsetsPx) -> Vector3 {
+    Vector3::new(insets.left as f32, insets.top as f32, 0.0)
 }
 
 /// 子の種類の決めに読む部品（3 部品・節・手動の目印・上げ下げの相）。
@@ -317,6 +327,8 @@ pub fn visual_hierarchy_sync_system(
 ///   平行移動だけなら `SetOffset`（`TransformMatrix` は恒等）、ほかは `TransformMatrix`（`Offset` は 0）
 /// - 節の下の手動の持ち主: 局所 × 親の節の世界の行列と、自分の不透明度 × 祖先の積（見えなければ 0）
 /// - 自動で上げた持ち主: 整数の原点と大きさだけ（行列は恒等・不透明度は 1）
+/// - 余白のある持ち主: 位置から [`SurfaceInsets`] の（左, 上）を引く
+/// - 窓の根: [`WindowInsets`] の（左, 上）だけ。部品の無い窓の位置には触らない
 ///
 /// WUC の Visual の Offset は物理ピクセル単位で指定する必要がある。
 /// DIP の行列の平行移動に GlobalArrangement.transform の拡大（累積DPIスケール）を掛けて物理座標に変換。
@@ -344,6 +356,8 @@ pub fn visual_property_sync_system(
         is_window,
         transform,
         placement,
+        surface_insets,
+        window_insets,
     ) in owners.iter_many(targets).matched()
     {
         let Some(visual_com) = vg.visual().map(|v| v.get()) else {
@@ -380,11 +394,25 @@ pub fn visual_property_sync_system(
         );
 
         // WindowエンティティはWin32がCompositionTargetを通じて位置を管理するため、
-        // 位置を設定すると二重にオフセットが適用されてしまう。Windowはスキップする。
-        if !is_window {
+        // 配置の位置を設定すると二重にオフセットが適用されてしまう。根へ写すのは余白だけにする。
+        if is_window {
+            if let Some(&WindowInsets(insets)) = window_insets {
+                let offset = top_left(insets);
+                if visual_com.Offset().ok() != Some(offset)
+                    && let Err(e) = visual_com.SetOffset(offset)
+                {
+                    error!(
+                        entity = %entity_name(),
+                        error = ?e,
+                        "[visual_property_sync] SetOffset failed"
+                    );
+                }
+            }
+        } else {
+            let insets = top_left(surface_insets.copied().unwrap_or_default().0);
             // TransformMatrix と Offset を掛ける順は文書に無いので、片方だけを使う
             let (offset, matrix) = match wuc {
-                WucTransform::Offset(o) => (o, Matrix4x4::translation(0.0, 0.0, 0.0)),
+                WucTransform::Offset(o) => (o - insets, Matrix4x4::translation(0.0, 0.0, 0.0)),
                 WucTransform::Matrix(m) => (Vector3::zero(), m),
             };
             if let Err(e) = visual_com.SetOffset(offset) {

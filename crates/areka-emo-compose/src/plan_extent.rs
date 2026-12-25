@@ -16,11 +16,11 @@ use super::*;
 
 /// 外形の一辺の上限（画素）。合成の絵は表示の側が原寸のまま GPU の面へ上げるので、Direct3D 11 の
 /// 機能水準 11 の 2D テクスチャの一辺の最大（`D3D11_REQ_TEXTURE2D_U_OR_V_DIMENSION`）を写す。
-pub(crate) const MAX_EXTENT: u32 = 16_384;
+pub const MAX_EXTENT: u32 = 16_384;
 
 /// 外形の面積の上限（画素）。合成のたびに幅×高さ×4 バイトを 0 で埋めて転写するので、一辺の上限の
 /// 内でも 1 GiB 近い絵を作らない。2^25 画素＝128 MiB で、8K の画面（7680×4320≒3,300 万画素）より大きい。
-pub(crate) const MAX_AREA: u64 = 1 << 25;
+pub const MAX_AREA: u64 = 1 << 25;
 
 /// キャンバス外形（[`Extent`]）を**有効 bind 集合に依存せず静的に**算出する。
 ///

@@ -1,9 +1,9 @@
 {
   "feature_name": "surface-overflow-draw",
   "created_at": "2026-12-23T10:38:11Z",
-  "updated_at": "2026-12-23T12:05:57Z",
+  "updated_at": "2026-12-25T22:50:00Z",
   "language": "ja",
-  "phase": "tasks-generated",
+  "phase": "completed",
   "approvals": {
     "requirements": {
       "generated": true,

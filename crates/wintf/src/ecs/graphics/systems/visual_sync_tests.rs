@@ -1,10 +1,10 @@
-//! visual_property_sync_system: 見た目が作り直された部品にも位置と不透明度を写す
+//! visual_property_sync_system: 見た目が作り直された部品にも位置と不透明度を写し、余白の分だけずらす
 
 use super::*;
 use crate::bindings::Visual as WucVisual;
 use crate::bindings::{COINIT_MULTITHREADED, CoInitializeEx};
 use crate::ecs::graphics::{GraphicsCore, WucGraphicsResource};
-use crate::ecs::layout::Offset;
+use crate::ecs::layout::{LayoutScale, Offset};
 
 #[test]
 fn recreated_visual_gets_offset_and_opacity() {
@@ -372,4 +372,98 @@ fn owner_transform_and_placement_map_and_revert_on_removal() {
     let offset = visual.Offset().unwrap();
     assert_eq!((offset.x, offset.y), (10.0, 20.0));
     assert_eq!(visual.Opacity().unwrap(), 0.5);
+}
+
+// --- 余白のずらし ---
+
+fn offset_of(visual: &WucVisual) -> (f32, f32) {
+    let o = visual.Offset().unwrap();
+    (o.x, o.y)
+}
+
+fn spawn_visual(world: &mut World, visual: &WucVisual, bundle: impl Bundle) -> Entity {
+    let graphics = VisualGraphics::new(crate::com::shared::Visual::new(visual.clone()));
+    world.spawn((Visual::default(), graphics, bundle)).id()
+}
+
+/// 余白だけが変わる回にも窓の根と描画面の持ち主を同じ回にずらし、和は毎回 0。隣の子は動かさない。
+#[test]
+fn insets_shift_the_root_and_the_owner_by_opposite_amounts() {
+    let (mut world, create) = hierarchy_world();
+    let (vr, vo, vs) = (create(), create(), create());
+    let root = spawn_visual(&mut world, &vr, Window::default());
+    // 余白は物理の幅なので、表示の倍率を掛けない。
+    let arrangement = |x, y| Arrangement {
+        offset: Offset { x, y },
+        scale: LayoutScale { x: 1.5, y: 1.5 },
+        ..Default::default()
+    };
+    let owner = spawn_visual(&mut world, &vo, (arrangement(0.0, 0.0), ChildOf(root)));
+    let slot = spawn_visual(&mut world, &vs, (arrangement(10.0, 20.0), ChildOf(root)));
+    for e in [owner, slot] {
+        let global = GlobalArrangement::default() * *world.get::<Arrangement>(e).unwrap();
+        world.entity_mut(e).insert(global);
+    }
+    let mut schedule = Schedule::default();
+    schedule.add_systems(visual_property_sync_system);
+    schedule.run(&mut world);
+    assert_eq!((offset_of(&vr), offset_of(&vo)), ((0.0, 0.0), (0.0, 0.0)));
+    assert_eq!(offset_of(&vs), (15.0, 30.0));
+
+    for (left, top) in [(7, 5), (7, 9), (1, 0), (0, 3), (0, 0), (4, 4), (0, 0)] {
+        let insets = InsetsPx {
+            left,
+            top,
+            right: 11,
+            bottom: 3,
+        };
+        world.entity_mut(root).insert(WindowInsets(insets));
+        world.entity_mut(owner).insert(SurfaceInsets(insets));
+        schedule.run(&mut world);
+        let ((rx, ry), (ox, oy)) = (offset_of(&vr), offset_of(&vo));
+        assert_eq!((rx, ry), (left as f32, top as f32));
+        assert_eq!((rx + ox, ry + oy), (0.0, 0.0), "({left}, {top})");
+        assert_eq!(offset_of(&vs), (15.0, 30.0));
+    }
+}
+
+#[test]
+fn a_recreated_root_visual_gets_the_insets() {
+    let (mut world, create) = hierarchy_world();
+    let insets = InsetsPx {
+        left: 7,
+        top: 5,
+        ..Default::default()
+    };
+    let bundle = (Window::default(), WindowInsets(insets));
+    let root = spawn_visual(&mut world, &create(), bundle);
+    let mut schedule = Schedule::default();
+    schedule.add_systems(visual_property_sync_system);
+    schedule.run(&mut world);
+    let second = create();
+    *world.get_mut::<VisualGraphics>(root).unwrap() =
+        VisualGraphics::new(crate::com::shared::Visual::new(second.clone()));
+    schedule.run(&mut world);
+    assert_eq!(offset_of(&second), (7.0, 5.0));
+}
+
+/// 書かれたら消える値を先に置き、書き込みが無いことを見る。
+#[test]
+fn a_window_root_without_insets_is_never_moved() {
+    let (mut world, create) = hierarchy_world();
+    let visual = create();
+    visual.SetOffset(Vector3::new(3.0, 4.0, 0.0)).unwrap();
+    let place = Arrangement {
+        offset: Offset { x: 10.0, y: 20.0 },
+        ..Default::default()
+    };
+    let root = spawn_visual(&mut world, &visual, (Window::default(), place));
+    let mut schedule = Schedule::default();
+    schedule.add_systems(visual_property_sync_system);
+    schedule.run(&mut world);
+    world.get_mut::<Arrangement>(root).unwrap().offset.x = 11.0;
+    world.get_mut::<Visual>(root).unwrap().opacity = 0.5;
+    schedule.run(&mut world);
+    assert_eq!(visual.Opacity().unwrap(), 0.5, "係は回っている");
+    assert_eq!(offset_of(&visual), (3.0, 4.0));
 }

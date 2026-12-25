@@ -8,6 +8,8 @@ use windows_core::{BOOL, PWSTR};
 
 use super::other_window_watch::Win32Windows;
 use super::window_band::{RANK_WALK_LIMIT, os_next, os_top};
+use super::window_handle::WindowHandle;
+use super::window_insets::standing_rect;
 use crate::api::{get_foreground_window, get_window_long_ptr, is_window_visible};
 use crate::bindings::{
     CloseHandle, DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute, GW_OWNER,
@@ -33,7 +35,7 @@ pub struct WindowFacts {
     pub captioned: bool,
     /// 隠れているか（別の仮想デスクトップの窓を含む）。非表示・最小化の窓では読まず、偽のまま。
     pub cloaked: bool,
-    /// 見た目の枠（物理 px）。読めないか、非表示・最小化・隠れの窓なら `None`。
+    /// 見た目の枠（物理 px）。余白のある自分の窓では立つ矩形。読めないか、非表示・最小化・隠れの窓なら `None`。
     pub frame: Option<RectI>,
     pub class: String,
     /// 実行ファイルの名（フォルダを除く）。[`LookRequest::needs_exe`] が真を返したクラスの窓だけ読む。読めなければ `None`。
@@ -206,7 +208,8 @@ fn read_facts(id: WindowId, request: &LookRequest<'_>) -> Option<WindowFacts> {
     if visible && !minimized {
         cloaked = is_cloaked(hwnd);
         if !cloaked {
-            frame = visible_frame(hwnd);
+            frame =
+                visible_frame(hwnd).map(|os| standing_rect(WindowHandle::new(hwnd)).unwrap_or(os));
         }
     }
     Some(WindowFacts {

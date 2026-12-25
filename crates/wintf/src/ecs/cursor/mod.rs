@@ -30,13 +30,13 @@ pub enum CursorTrigger {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CursorAsk {
     pub trigger: CursorTrigger,
-    /// 窓の client 物理 px（GetCursorPos → ScreenToClient）。
+    /// 窓の client 物理 px（GetCursorPos → ScreenToClient。余白のある窓では立つ矩形の左上から）。
     pub client: (i32, i32),
     /// その位置の持ち主が窓そのものか無い（絵の透けた所）。
     pub see_through: bool,
     /// 左・右・中・拡張 2 つのどれかが今押されている（GetAsyncKeyState）。
     pub buttons_down: bool,
-    /// 窓の DPI（GetDpiForWindow）。
+    /// 窓の DPI（GetDpiForWindow。余白のある窓は立つ矩形で決めた `DPI`）。
     pub dpi: u32,
 }
 

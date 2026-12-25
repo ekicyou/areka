@@ -10,6 +10,7 @@ use crate::scale::DisplayZoom;
 use super::budget::FrameBudget;
 use super::hit_picture::HitNotes;
 use super::looks::TargetLooks;
+use super::overflow::TargetOverflow;
 use super::picture_changed::notify_picture_changed;
 use super::scale_change::ScaleChange;
 use super::visibility::strip_finite_films;
@@ -108,6 +109,7 @@ impl EmoPresenter {
                 shown_base: None,
                 hit_notes: HitNotes::default(),
                 looks: TargetLooks::default(),
+                overflow: TargetOverflow::default(),
             },
         );
     }

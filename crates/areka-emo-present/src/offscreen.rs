@@ -8,7 +8,8 @@ use areka_emo_compose::{
 use bevy_ecs::prelude::*;
 use windows_numerics::Matrix3x2;
 use wintf::com::shared::D2D1Device;
-use wintf::ecs::{GraphicsCore, Visual, render_tree_offscreen, warp_d2d_device};
+use wintf::ecs::{GraphicsCore, Visual, render_tree_offscreen_in, warp_d2d_device};
+use wintf::numerics::Aabb;
 
 use crate::bindings::ID2D1Device;
 use crate::command::{PresentError, device_err};
@@ -70,16 +71,18 @@ impl OffscreenRenderer {
         asset: AssetColorSpace,
     ) -> Result<ComposedSurface, PresentError> {
         let extent = (plan.extent.w, plan.extent.h);
-        Self::render_plan_at(gpu, plan, compose, asset, extent)
+        Self::render_plan_at(gpu, plan, compose, asset, extent, [0.0; 4])
     }
 
     /// 計画を `size` の大きさに縮めて描く（軸ごとの係数で外形の全部を `size` に収める）。
+    /// `reveal`（原寸・絵の向きの左上右下）は間引きの窓枠だけを広げ、絵の大きさと原点は変えない。
     pub(crate) fn render_plan_at(
         gpu: &mut GpuAtlas,
         plan: &DrawPlan,
         compose: ComposeMode,
         asset: AssetColorSpace,
         size: (u32, u32),
+        reveal: [f32; 4],
     ) -> Result<ComposedSurface, PresentError> {
         let (w, h) = (plan.extent.w, plan.extent.h);
         let transform = if size == (w, h) {
@@ -96,12 +99,15 @@ impl OffscreenRenderer {
             ))
             .id();
         DrawNodes::new(root).sync(&mut world, gpu, plan, LeafTone::of(asset, compose))?;
-        let image = render_tree_offscreen(
+        let [left, top, right, bottom] = reveal;
+        let view = Aabb::new(0.0 - left, 0.0 - top, w as f32 + right, h as f32 + bottom);
+        let image = render_tree_offscreen_in(
             gpu.device().as_interface::<ID2D1Device>(),
             &mut world,
             root,
             size,
             transform,
+            view,
         )
         .map_err(|e| ComposeError::Render {
             surface: plan.surface_id,

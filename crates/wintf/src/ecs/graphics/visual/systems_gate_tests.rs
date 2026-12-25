@@ -120,7 +120,7 @@ fn phase(world: &World, e: Entity) -> Phase {
 }
 
 /// COM の番地を除いた描く命令の写し（2 つの世界で比べられる形）。
-fn command_shape(c: &DrawCommand) -> String {
+pub(super) fn command_shape(c: &DrawCommand) -> String {
     match c {
         DrawCommand::Draw(d) => format!(
             "draw {:?} h={} v={} m={:?} a={:?} i={:?} mix={:?} r={}",

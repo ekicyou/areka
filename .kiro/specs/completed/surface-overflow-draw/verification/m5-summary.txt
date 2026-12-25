@@ -1,0 +1,23 @@
+monitors (left,top,right,bottom,dpi): 0,0,2880,1800,192 | -2560,195,0,1795,144
+before dwm dedicated=0.0MiB shared=3,134.6MiB engines=0.07%
+m5-zero idle probe dedicated=0.0MiB shared=99.0MiB engines=0.00%
+m5-zero idle dwm dedicated=0.0MiB shared=3,161.0MiB engines=0.08%
+m5-zero moving probe dedicated=0.0MiB shared=129.4MiB engines=1.62%
+m5-zero moving dwm dedicated=0.0MiB shared=3,187.4MiB engines=1.62%
+m5-zero exit=0
+m5-zero errors=0
+2026-12-25T17:03:06.698528Z  INFO overflow_probe::drive: overflow-probe: scale capped=None used=Some(OverflowMargin { left: 0, top: 0, right: 0, bottom: 0 }) physical=InsetsPx { left: 0, top: 0, right: 0, bottom: 0 }
+2026-12-25T17:03:06.698991Z  INFO overflow_probe::drive: overflow-probe: window os=[2012, 330, 2880, 1704] standing=RectI { left: 2012, top: 330, right: 2880, bottom: 1704 } insets=InsetsPx { left: 0, top: 0, right: 0, bottom: 0 } used=Some(OverflowMargin { left: 0, top: 0, right: 0, bottom: 0 }) dpi=192 hmonitor=65616 white_scale=1.0
+2026-12-25T17:03:06.706250Z  INFO overflow_probe::drive: overflow-probe: window os=[300, 300, 1828, 2488] standing=RectI { left: 300, top: 300, right: 1828, bottom: 2488 } insets=InsetsPx { left: 0, top: 0, right: 0, bottom: 0 } used=Some(OverflowMargin { left: 0, top: 0, right: 0, bottom: 0 }) dpi=192 hmonitor=65616 white_scale=1.0
+m5-max idle probe dedicated=0.0MiB shared=448.7MiB engines=0.00%
+m5-max idle dwm dedicated=0.0MiB shared=3,397.1MiB engines=0.09%
+m5-max moving probe dedicated=0.0MiB shared=709.4MiB engines=1.70%
+m5-max moving dwm dedicated=0.0MiB shared=3,656.7MiB engines=1.71%
+m5-max exit=0
+m5-max errors=0
+2026-12-25T17:03:50.855383Z  INFO overflow_probe::drive: overflow-probe: scale capped=None used=Some(OverflowMargin { left: 0, top: 0, right: 0, bottom: 0 }) physical=InsetsPx { left: 0, top: 0, right: 0, bottom: 0 }
+2026-12-25T17:03:50.855921Z  INFO overflow_probe::drive: overflow-probe: margin by="script" requested=OverflowMargin { left: 4294967295, top: 4294967295, right: 4294967295, bottom: 4294967295 } used=OverflowMargin { left: 493, top: 493, right: 493, bottom: 493 } reduced=true physical=InsetsPx { left: 1972, top: 1972, right: 1972, bottom: 1972 }
+2026-12-25T17:03:50.856130Z  INFO overflow_probe::drive: overflow-probe: window os=[2012, 330, 2880, 1704] standing=RectI { left: 2012, top: 330, right: 2880, bottom: 1704 } insets=InsetsPx { left: 1972, top: 1972, right: 1972, bottom: 1972 } used=Some(OverflowMargin { left: 493, top: 493, right: 493, bottom: 493 }) dpi=192 hmonitor=65616 white_scale=1.0
+2026-12-25T17:03:50.872992Z  INFO overflow_probe::drive: overflow-probe: window os=[-1672, -1672, 3800, 4460] standing=RectI { left: 300, top: 300, right: 1828, bottom: 2488 } insets=InsetsPx { left: 1972, top: 1972, right: 1972, bottom: 1972 } used=Some(OverflowMargin { left: 493, top: 493, right: 493, bottom: 493 }) dpi=192 hmonitor=65616 white_scale=1.0
+after dwm dedicated=0.0MiB shared=3,138.5MiB engines=0.08%
+backdrop removed

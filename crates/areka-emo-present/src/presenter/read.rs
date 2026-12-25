@@ -33,6 +33,8 @@ pub struct TextSlotView {
     scale: f32,
     /// バルーンの世界の合成の色空間（文字を焼く絵の形式を決める）。
     compose_mode: ComposeMode,
+    /// 外形の右と下の外に窓が見せている幅（[`Self::revealed_beyond`]）。
+    revealed_beyond: (u32, u32),
 }
 
 impl TextSlotView {
@@ -88,6 +90,14 @@ impl TextSlotView {
     pub fn compose_mode(&self) -> ComposeMode {
         self.compose_mode
     }
+
+    /// 外形の右と下の外に窓が見せている幅（[`Self::surface_size`] に足す原寸・余白 0 の辺は 0）。
+    ///
+    /// 絵の向きでなく**画面の**右と下（裏返した絵では、絵の左と上の余白がここに来る）。`(surface_size +
+    /// この値) × scale` が窓の端に届くよう切り上げる。
+    pub fn revealed_beyond(&self) -> (u32, u32) {
+        self.revealed_beyond
+    }
 }
 
 /// 表示を命じられた面のお座り位置（窓の entity に載る・原寸のまま）。
@@ -122,19 +132,31 @@ impl EmoPresenter {
         let applied = t.applied?;
         let surface_size = t.native_size?;
         let tag = t.applied_tag.uniform() as f32;
+        // 0 の軸の窓は文字ごと隠れる。文字の層は 0 の倍率を警告して 1 へ戻すので k のまま渡す。
+        let scale = if tag > 0.0 {
+            applied.as_f32() * tag
+        } else {
+            applied.as_f32()
+        };
+        // 物理寸は**丸め権威**で確定させる（`as_f32` 経由の掛け算は 1px 食い違う）。
+        let physical_size = t.applied_tag.extent(applied, surface_size);
+        let px = t.applied_tag.screen_insets(applied, t.overflow.used);
+        // 縦横の倍率が違うと文字は小さい方の倍率で並ぶので、余白の幅だけでなく窓の端から戻す。
+        let beyond = |native: u32, physical: u32, px: i32| match px {
+            0 => 0,
+            px => (((physical as f32 + px as f32) / scale).ceil() as u32).saturating_sub(native),
+        };
         Some(TextSlotView {
             slot: mount.text_slot(),
             window: t.window,
             surface_size,
-            // 物理寸は**丸め権威**で確定させる（`as_f32` 経由の掛け算は 1px 食い違う）。
-            physical_size: t.applied_tag.extent(applied, surface_size),
-            // 0 の軸の窓は文字ごと隠れる。文字の層は 0 の倍率を警告して 1 へ戻すので k のまま渡す。
-            scale: if tag > 0.0 {
-                applied.as_f32() * tag
-            } else {
-                applied.as_f32()
-            },
+            physical_size,
+            scale,
             compose_mode: t.emo_world.compose_mode(),
+            revealed_beyond: (
+                beyond(surface_size.0, physical_size.0, px.right),
+                beyond(surface_size.1, physical_size.1, px.bottom),
+            ),
         })
     }
 
@@ -315,7 +337,7 @@ impl EmoPresenter {
     /// target が表示に渡した計画の**原寸の絵のバイト列**（premultiplied BGRA・`stride=width*4`）を返す。
     ///
     /// [`Self::last_shown`] と同じ絵（合成メモの項の書き出しの控え）で、k の値に依らず同一。
-    /// 後から当てた値は映さない。寿命はメモの寿命に等しいので、消費者は表示直後に読む。失敗はどれも `error!` ＋ `Err`: 未装着は
+    /// 後から当てた値も余白も映さない。寿命はメモの寿命に等しいので、消費者は表示直後に読む。失敗はどれも `error!` ＋ `Err`: 未装着は
     /// [`PresentError::TargetNotAttached`]・未表示は [`PresentError::NotShown`]・表示中エントリの消失
     /// （LRU 追い出し・`InvalidateCache` 後）は [`PresentError::EntryEvicted`]・画面の外で描けないのは
     /// 描き手の失敗。

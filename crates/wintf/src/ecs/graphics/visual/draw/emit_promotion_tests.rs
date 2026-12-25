@@ -91,7 +91,7 @@ fn host_map(sx: f32, sy: f32) -> (Matrix3x2, (u32, u32)) {
         },
     };
     (
-        replay_transform(&global, None),
+        replay_transform(&global, None, None),
         (w.ceil() as u32, h.ceil() as u32),
     )
 }
@@ -274,8 +274,8 @@ fn compose_px(
     };
     let tree = DrawTree {
         commands,
-        unit_rect: None,
         device_px,
+        ..Default::default()
     };
     let dc = warp_dc();
     let mut comp = SurfaceComposite::new(&dc, size).expect("入れ物");
@@ -285,7 +285,7 @@ fn compose_px(
     })
     .expect("合成の色空間");
     let mut slot = Some(comp);
-    let root_transform = replay_transform(&global, Some(&tree));
+    let root_transform = replay_transform(&global, Some(&tree), None);
     compose_planned(
         &mut slot,
         &dc,

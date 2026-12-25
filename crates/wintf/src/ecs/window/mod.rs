@@ -7,6 +7,8 @@ pub mod monitor;
 mod other_window;
 /// ほかの窓の知らせの登録・絞り込み・印と、読みを合わせた本番の口。
 mod other_window_watch;
+/// 余白のある窓の属するモニタと DPI を、立つ矩形で決める読み。
+pub(crate) mod standing_monitor;
 /// DPI／拡大率遷移の観測チャネル（専用 target・既定 OFF・レコード語彙の純関数）。
 ///
 /// 判定側（`areka-runtime` の `transition_judge`）とサインオフ手順書が語彙を直接参照するため、
@@ -18,6 +20,8 @@ mod window_band;
 mod window_beside;
 mod window_handle;
 mod window_hidden;
+/// 窓を立つ矩形より広げる余白と、OS との境目の足し引きの表。
+pub(crate) mod window_insets;
 mod window_pos;
 pub(crate) mod window_system;
 /// 鎖の受け口・帳簿・差分の純判断・後押しの選定・記録の唯一の出口。
@@ -44,6 +48,9 @@ pub use window_band::*;
 pub use window_beside::*;
 pub use window_handle::*;
 pub use window_hidden::*;
+#[cfg(any(test, feature = "test-support"))]
+pub use window_insets::insets_double;
+pub use window_insets::{WindowInsets, apply_window_insets, standing_rect, standing_to_client};
 pub use window_pos::*;
 pub use zorder_chain::*;
 pub use zorder_chain_apply::*;

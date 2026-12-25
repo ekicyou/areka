@@ -1,7 +1,8 @@
 //! 窓の矩形の読み手。
 //!
 //! `currentghost.scope(ID).rect`・`currentghost.balloon.scope(ID).rect` は、読まれた時に
-//! スコープ → 窓の印の表で窓を引き、OS に 1 回だけ今の矩形を聞いて「左,上,右,下」で答える。
+//! スコープ → 窓の印の表で窓を引き、今の矩形を 1 回だけ読んで「左,上,右,下」で答える。
+//! 余白で広げた窓は立つ矩形を答え、余白の無い窓は OS に聞く。
 //! `currentghost.balloon.scope(ID).x`・`.y` は同じ 1 回の読みの左・上だけを答える。
 //! `currentghost.balloon.count` は表のバルーンの窓の印の数を答える。
 //! 値は写しにも保存にも載せない（プル）。画面に出ているかは見ない。
@@ -12,6 +13,7 @@ use std::sync::{Arc, RwLock};
 use areka_ghost::GhostRuntime;
 use areka_sylphya::{PropPath, PullShape, PullSource, Selector, SylphyaReader};
 use bevy_ecs::prelude::*;
+use wintf::ecs::window::standing_rect;
 use wintf::ecs::{FrameFinalize, WindowHandle};
 
 use areka_placement::seat::{GhostSeat, GhostSeatId, GhostSeatNames};
@@ -313,13 +315,46 @@ pub(crate) fn rect_text(rect: ScreenRect) -> String {
     format!("{},{},{},{}", rect.left, rect.top, rect.right, rect.bottom)
 }
 
-/// 窓の印から OS の今の窓の矩形を 1 回で読む（本物・読み手の既定の読み取り）。
-///
-/// `GetWindowRect` は呼んだスレッドの DPI の扱いで値が変わるので、呼ぶ間だけ
-/// モニタごとの v2 にして物理の画素で読む。窓のスレッドは待たない。
+/// 窓の印から今の立つ矩形を読む（本物・読み手の既定の読み取り）。
 // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.scope_28ID_29.rect:1
 // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.balloon.scope_28ID_29.rect:1
 pub(crate) fn os_window_rect(key: WindowKey) -> Option<ScreenRect> {
+    window_rect(key, get_window_rect)
+}
+
+fn window_rect(
+    key: WindowKey,
+    read_os: impl FnOnce(WindowKey) -> Option<ScreenRect>,
+) -> Option<ScreenRect> {
+    standing(key).or_else(|| {
+        let os = read_os(key)?;
+        // 初めての余白が上の 2 つの読みの間に当たると、OS は広げた矩形を答える。
+        standing(key).or(Some(os))
+    })
+}
+
+/// 余白のある窓の立つ矩形。余白の無い窓と、立っていない最小化した窓は `None`。
+fn standing(key: WindowKey) -> Option<ScreenRect> {
+    use crate::bindings::{HWND, IsIconic};
+
+    let r = standing_rect(WindowHandle::from_raw(key.0 as *mut _))?;
+    // SAFETY: Win32 境界。取っ手の値を渡すだけの読みで、無効な取っ手には偽が返る。
+    if unsafe { IsIconic(key.0 as HWND) }.as_bool() {
+        return None;
+    }
+    Some(ScreenRect {
+        left: r.left,
+        top: r.top,
+        right: r.right,
+        bottom: r.bottom,
+    })
+}
+
+/// OS の今の窓の矩形を 1 回で読む。
+///
+/// `GetWindowRect` は呼んだスレッドの DPI の扱いで値が変わるので、呼ぶ間だけ
+/// モニタごとの v2 にして物理の画素で読む。窓のスレッドは待たない。
+fn get_window_rect(key: WindowKey) -> Option<ScreenRect> {
     use crate::bindings::{
         DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetWindowRect, HWND, RECT,
         SetThreadDpiAwarenessContext,
@@ -355,3 +390,7 @@ pub mod test_support;
 #[cfg(test)]
 #[path = "ghost_session_scope_rect_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "ghost_session_scope_rect_standing_tests.rs"]
+mod standing_tests;
