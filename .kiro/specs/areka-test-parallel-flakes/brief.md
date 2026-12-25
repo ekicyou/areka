@@ -101,6 +101,17 @@
 - **見直しが要る論点**: 機械の混み具合に左右されずに、比例することを確かめる形（読んだ量を数える・長さを倍にして比べる など）。
 - **参照先**: `.kiro/specs/completed/parallel-visual-script/` の `tasks.md` の Implementation Notes の 6.4。
 
+## 申し送り（crate-tangle-survey より）
+
+- **件 13**: 全体テストの中で、確保を数えるテスト 2 本が 1 回ずつ赤になった。同じ実行ファイルで 1 本ずつ 3 回回すと、どちらも 3 回とも緑だった。
+  - `crates/areka/src/runtime_tests/alloc_talk_tests.rs` の `a_long_talk_leaves_nothing_beyond_a_short_one`: 短い → 短いの区間に 1,168 バイト（確保 3,764・解放 3,743）が残り、長い → 短いの 0 と合わない。
+  - `crates/areka/src/runtime_tests/alloc_talk_ways_tests.rs` の `a_long_decorated_talk_leaves_nothing_beyond_a_short_one`: 長い → 短いの区間に 4,396 バイト（確保 76,378・解放 76,354）が残り、短い → 短いの 0 を超える。
+  - `areka` だけを建て済みの実行ファイルで回し直すと（`alloc_talk_*` の 3 組と残りを並べる・全体テストと同じ形）、上の 2 本は緑になり、別の 5 本が赤になった。`alloc_talk_shiori_tests` の `a_second_emo2_talk_through_shiori_leaves_no_live_bytes`（+496 バイト）、`alloc_talk_tests` の `one_allocation_carried_out_of_the_second_talk_turns_the_residue_cage_red`（40 のはずが −728）、`alloc_talk_ways_tests` の `one_allocation_carried_out_of_the_decorated_talk_turns_the_residue_cage_red`（40 のはずが −124）・`a_second_balloon_timeout_through_shiori_leaves_no_live_bytes`（−508）・`a_second_box_talk_through_shiori_leaves_no_live_bytes`（+768）。この 5 本も 1 本ずつ回すと緑だった（各 1 回）。
+  - 回し直しの直後の機械は、6 つのセッションが作業中で、CPU の使用率は 68〜90% だった。
+- **件 12 の追加**: `jpeg_headers_are_read_in_one_pass` も同じ全体テストで 10 秒を超えて赤になった。単独では 2〜3 秒で、3 回とも緑だった。回し直しでは `hostile_texts_of_full_size_are_converted_in_linear_time` が赤になり、混んだまま単独で回しても 1 回赤だった。
+- **見直しが要る論点**: 別のスレッドの解放が、数える区間を閉じるまでに済まないことがあるか。1 本目には前に似た赤が在り、返信端が落ちるのを待つ形に直してある（`completed/windows-rs-migration/tasks.md` の 5.5）。今回も同じ原因かは確かめていない。
+- **参照先**: `completed/crate-tangle-survey/tasks.md` の Implementation Notes。
+
 ## 件 3: `fake_mcp_test` の `dropped_listener_is_unreachable` がまれに赤くなる（開発者の決めで範囲に入れた）
 
 - **中身**: 上の「申し送り（reactor-popup-menu より）」のとおり。偽の子が受け口を閉じた後の呼び出しが、`McpError::Unreachable` でなく空の答えの成功になる。

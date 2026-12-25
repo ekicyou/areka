@@ -1,0 +1,19 @@
+[package]
+name = "crate-survey"
+workspace = "../.."
+description = "ワークスペースのクレートの構成を数える開発の道具。areka の実行時コードからは参照されない leaf crate"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+publish = false # 開発の道具（areka の外へ出さない）
+repository.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = { workspace = true }
+toml = { workspace = true }
+
+[dev-dependencies]
+temp-path-kit = { path = "../temp-path-kit" }
