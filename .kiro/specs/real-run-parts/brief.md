@@ -15,7 +15,7 @@
 
 - `tools/` に在る実機の試験の部品は、マウスの入力と画面の写しの `tools/mouse-input.ps1` だけである。帯の部品は 0。
 - 帯の実物は、作業木の `target\` の下にだけ在る（git に残らず、消えうる）。
-  - `reactor-compact-text` の作業木の `target\t14\desk-banner.ps1`。画面ごとに 1 本出す。引数は親の pid と秒数の上限で、ほかのファイルを読まない。走りを包む `with-banner.ps1` も在る。 写しを、この brief の隣の `desk-banner.sample.ps1` と `with-banner.sample.ps1` に残した。
+  - `reactor-compact-text` の作業木の `target\t14\desk-banner.ps1`。画面ごとに 1 本出す。引数は親の pid と秒数の上限で、ほかのファイルを読まない。走りを包む `with-banner.ps1` も在る。 写しを、`samples/desk-banner.ps1` と `samples/with-banner.ps1` に残した。
   - `kiro-discovery-test-optimization-ec8247` の作業木の `target\popup-menu-proto\banner.ps1`。主の画面にだけ出す。
 - `desk-banner.ps1` を実際の画面に出して確かめたこと（2026-12-25・200% と 150% の 2 枚）。
   - 帯の窓は、2 枚の画面の上端に 1 本ずつ在り、クリックを通す属性が付いていた。200% の画面では、写しで字が切れずに読めた。150% の画面の見え方は、写しで見ていない。
@@ -47,7 +47,8 @@
 - 帯に、残りのおおよその時間と走りの名前を出すか。
 - 帯の要る走りの条件と呼び方を `doc/impl-watch.md` と `doc/testing.md` に書き、`kiro-impl` の実装係への文にも足すか。
 - `real-run-kit`（Rust の実機の試験）からも同じ帯を出すか。
-- 部品集に続けて入れる候補: 自分が起こした窓かを確かめてから押す入力、2 枚目の画面の拡大率を控えて変えて戻す処理、窓の大きさと拡大率の読み取り。どれも `target\t14\lib.ps1` に実物が在る。要る物だけを選ぶ。
+- 部品集に続けて入れる候補は、`hearing.md` の A に在る。2 つ以上のセッションが望んだ「机と帯の包み」と「安全なマウス操作」を先に入れる。検体の立ち上げと片付け、拡大率の変更と復元がそれに続く。残りは、次に要る spec が出たときに足す。
+- `hearing.md` の B〜D は、使う場面が違うので、この spec に入れない。
 
 ## Scope
 
