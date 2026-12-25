@@ -7,18 +7,23 @@ use std::time::{Duration, Instant};
 
 use tracing::{debug, error, info, warn};
 use windows_reactor::{
-    Border, Button, ComboBox, Component, ComponentContext, ComponentTimer, ElementRef, Grid,
-    GridLength, KeyEventInfo, Orientation, RoutedCallback, ScrollViewer, StackPanel, TabView,
-    TabViewItem, TextBlock, TextWrapping, VerticalAlignment, View, ViewContext, VirtualKey,
-    WindowVisuals, keyed,
+    Border, Button, Callback, Color, ComboBox, Component, ComponentContext, ComponentTimer,
+    ElementRef, Grid, GridLength, KeyEventInfo, RoutedCallback, ScrollViewer, TabView, TabViewItem,
+    TextBlock, TextWrapping, ThemeBrush, Thickness, VerticalAlignment, View, ViewContext,
+    VirtualKey, keyed,
 };
 
 use super::blocks::{self, Drawing, FailedImages};
+use super::bounds;
 use super::whole_window;
 use crate::api::{
     CellAlign, CopyButton, Notice, TabBody, TextTab, TextWindowDescription, TextWindowId,
 };
 use crate::bindings::{Clipboard, DataPackage, HWND};
+use crate::reactor_thread::metrics::{
+    BUTTON_PADDING, COMBO_MIN_WIDTH, FOOTER_LINE, MIN_TEXT_CLIENT, OUTER_SIDE, OUTER_TOP,
+    PART_AROUND, PART_GAP, PART_HEIGHT, PART_WIDTH, TEXT_CLIENT,
+};
 use crate::reactor_thread::send_notice;
 
 thread_local! {
@@ -97,11 +102,6 @@ fn body_bytes(body: &TabBody) -> usize {
     }
 }
 
-const PADDING: f64 = 12.0;
-// With the OS default size the notices wrap at about 80 characters and leave a wide blank area.
-const CLIENT_WIDTH: f64 = 720.0;
-const CLIENT_HEIGHT: f64 = 640.0;
-
 /// 選べる拡大率（%）。
 const ZOOMS: [u32; 8] = [50, 75, 100, 125, 150, 200, 300, 400];
 /// 新しく開いた窓の拡大率（100%）の番号。
@@ -133,40 +133,89 @@ fn body_view(tab: &TextTab, drawing: Drawing<'_>) -> View {
     }
 }
 
-/// 窓の下の端の拡大率の選択と文。選ばれたタブに下の端の文が無ければ出さない。
+/// タブの本文と外側の余白。
+fn tab_content(tab: &TextTab, drawing: Drawing<'_>) -> Border {
+    Border::new()
+        .padding(Thickness::xy(OUTER_SIDE, OUTER_TOP))
+        .content(body_view(tab, drawing))
+}
+
+/// 窓の下の端の行。選ばれたタブに、写すボタンも下の端の文も無ければ出さない。
 fn footer(
     tabs: &[TextTab],
     selected: Option<usize>,
     zoom: usize,
+    copy: CopyState,
     on_zoom: impl Fn(usize) + 'static,
-) -> Option<View> {
-    let status = tabs.get(selected?)?.status.as_deref()?;
-    let zooms = ComboBox::new()
-        .automation_name("拡大率")
-        .items_source(ZOOMS.map(|percent| format!("{percent}%")))
-        .selected_index(zoom)
-        .on_selection_changed(move |index: Option<usize>| {
-            if let Some(index) = index {
-                on_zoom(index);
-            }
-        });
-    let status = TextBlock::new()
-        .text(status)
+    message: &dyn Fn(Message) -> Callback<()>,
+) -> Option<Border> {
+    let tab = tabs.get(selected?)?;
+    let (part, text): (View, &str) = if let Some(button) = &tab.copy {
+        let part = Button::new()
+            .content(button.label.as_str())
+            .padding(Thickness::new(
+                BUTTON_PADDING.left,
+                BUTTON_PADDING.top,
+                BUTTON_PADDING.right,
+                BUTTON_PADDING.bottom,
+            ))
+            .min_height(PART_HEIGHT)
+            .vertical_alignment(VerticalAlignment::Center)
+            .on_click(message(Message::Copy(button.text.clone())));
+        (part.into(), copy_status(copy, button))
+    } else {
+        let status = tab.status.as_deref()?;
+        let part = ComboBox::new()
+            .automation_name("拡大率")
+            .min_width(COMBO_MIN_WIDTH)
+            .max_width(PART_WIDTH)
+            .vertical_alignment(VerticalAlignment::Center)
+            .items_source(ZOOMS.map(|percent| format!("{percent}%")))
+            .selected_index(zoom)
+            .on_selection_changed(move |index: Option<usize>| {
+                if let Some(index) = index {
+                    on_zoom(index);
+                }
+            });
+        (part.into(), status)
+    };
+    let text = TextBlock::new()
+        .text(text)
         .text_wrapping(TextWrapping::Wrap)
         .vertical_alignment(VerticalAlignment::Center)
         .grid_column(1);
     Some(
-        Grid::new()
-            .columns([GridLength::Auto, GridLength::STAR])
-            .column_spacing(PADDING)
-            .children((zooms, status))
-            .into(),
+        Border::new()
+            .border_brush(ThemeBrush::CardStroke)
+            .border_thickness(Thickness::new(0.0, FOOTER_LINE, 0.0, 0.0))
+            .padding(Thickness::xy(OUTER_SIDE, PART_AROUND))
+            .content(
+                Grid::new()
+                    .columns([GridLength::Auto, GridLength::STAR])
+                    .column_spacing(PART_GAP)
+                    .min_height(PART_HEIGHT)
+                    .children((part, text)),
+            ),
     )
 }
 
 /// 中身のスクロール。鍵（説明書の窓の題、設定のページ）が替わったら作り直し、先頭から見せる。
 pub(super) fn scroller(key: &str, content: impl Into<View>) -> Grid {
     Grid::new().keyed_children([keyed(key, ScrollViewer::new().content(content))])
+}
+
+/// 題の帯の下の全体。タブの下に、在れば下の端の行を置く。
+fn tabs_over_footer(tabs: TabView, footer: Option<Border>) -> Grid {
+    let mut rows: Vec<View> = vec![tabs.into()];
+    if let Some(footer) = footer {
+        rows.push(footer.grid_row(1).into());
+    }
+    // An unpainted part is not hit, so a release there never reaches `whole_window` and WinUI focuses
+    // its own scroll viewer outside this tree. Short text leaves such a part below the tabs.
+    Grid::new()
+        .background(Color::transparent())
+        .rows([GridLength::STAR, GridLength::Auto])
+        .children(rows)
 }
 
 /// 断られた焦点の頼みを、もう 1 度出すか。
@@ -210,7 +259,10 @@ pub(in crate::reactor_thread) struct TextWindowInput {
 
 #[derive(Debug, Clone, PartialEq)]
 pub(in crate::reactor_thread) enum Message {
-    Opened(usize),
+    Opened {
+        hwnd: usize,
+        minimum: Option<(f64, f64)>,
+    },
     TabSelected(Option<usize>),
     ZoomSelected(usize),
     Copy(String),
@@ -229,6 +281,8 @@ pub(in crate::reactor_thread) struct TextWindow {
     failed: FailedImages,
     copy: CopyState,
     created: Instant,
+    /// 上流に渡す最小の大きさ。areka が自分で答える窓では `None` のまま。
+    minimum: Option<(f64, f64)>,
     own: Option<HWND>,
     /// 選ばれているタブの本文の包み。
     content: ElementRef<Border>,
@@ -244,6 +298,7 @@ impl TextWindow {
             failed: FailedImages::new(),
             copy: CopyState::Idle,
             created,
+            minimum: None,
             own: None,
             content: ElementRef::new(),
             focus_timer: None,
@@ -272,13 +327,34 @@ impl TextWindow {
     }
 }
 
+/// 開いた窓を、画面の作業域に収まらないときだけ 1 回直し、最小の大きさを答える。
+fn fit_open_window(id: TextWindowId, hwnd: HWND) -> (f64, f64) {
+    bounds::fit(hwnd, MIN_TEXT_CLIENT).unwrap_or_else(|reason| {
+        warn!(
+            event = "reactor_text_window_failed",
+            step = "fit",
+            window = id.0,
+            error = reason.as_str(),
+            "[window::text::fit_open_window] the window may not fit the work area"
+        );
+        MIN_TEXT_CLIENT
+    })
+}
+
 impl Component for TextWindow {
     type Input = TextWindowInput;
     type Message = Message;
 
     fn create(input: &Self::Input, context: &ComponentContext<Self>) -> Self {
         let created = Instant::now();
-        if !context.run_window(|handle| Message::Opened(handle.as_raw() as usize)) {
+        let id = input.id;
+        if !context.run_window(move |handle| {
+            let hwnd: HWND = handle.as_raw().cast();
+            Message::Opened {
+                hwnd: hwnd as usize,
+                minimum: bounds::keep_minimum("text", hwnd, fit_open_window(id, hwnd)),
+            }
+        }) {
             error!(
                 event = "reactor_text_window_failed",
                 step = "handle",
@@ -299,10 +375,11 @@ impl Component for TextWindow {
 
     fn update(&mut self, message: Message, context: &ComponentContext<Self>) {
         match message {
-            Message::Opened(raw) => {
+            Message::Opened { hwnd, minimum } => {
                 let input = context.input();
-                self.own = Some(raw as HWND);
-                own(input.id, raw as HWND);
+                self.own = Some(hwnd as HWND);
+                self.minimum = minimum;
+                own(input.id, hwnd as HWND);
                 info!(
                     event = "reactor_text_window_opened",
                     window = input.id.0,
@@ -404,39 +481,17 @@ impl Component for TextWindow {
             .iter()
             .enumerate()
             .map(|(index, tab)| {
-                let mut rows: Vec<View> = Vec::new();
-                if let Some(copy) = &tab.copy {
-                    rows.push(
-                        StackPanel::new()
-                            .orientation(Orientation::Horizontal)
-                            .spacing(PADDING)
-                            .children((
-                                Button::new()
-                                    .content(copy.label.as_str())
-                                    .on_click(context.message(Message::Copy(copy.text.clone()))),
-                                TextBlock::new()
-                                    .text(copy_status(self.copy, copy))
-                                    .vertical_alignment(VerticalAlignment::Center),
-                            ))
-                            .into(),
-                    );
-                }
-                rows.push(body_view(
-                    tab,
-                    Drawing {
-                        tab: index,
-                        zoom: self.zoom,
-                        bold: false,
-                        failed: &self.failed,
-                        message: &message,
-                    },
-                ));
-                let mut content = Border::new()
+                let drawing = Drawing {
+                    tab: index,
+                    zoom: self.zoom,
+                    bold: false,
+                    failed: &self.failed,
+                    message: &message,
+                };
+                let mut content = tab_content(tab, drawing)
                     .is_tab_stop(true)
                     .automation_name(&tab.heading)
-                    .on_preview_key_down(on_key.clone())
-                    .padding(PADDING)
-                    .content(StackPanel::new().spacing(PADDING).children(rows));
+                    .on_preview_key_down(on_key.clone());
                 if self.selected == Some(index) {
                     content = content.element_ref(&self.content);
                 }
@@ -466,7 +521,7 @@ impl Component for TextWindow {
                 }
             });
         let zoom_sender = context.sender();
-        let footer = footer(&input.text.tabs, self.selected, self.zoom, move |zoom| {
+        let on_zoom = move |zoom| {
             if !zoom_sender.send(Message::ZoomSelected(zoom)) {
                 warn!(
                     event = "reactor_text_window_failed",
@@ -476,24 +531,22 @@ impl Component for TextWindow {
                     "[window::text::TextWindow::view] a zoom change reached a closing window"
                 );
             }
-        });
+        };
+        let footer = footer(
+            &input.text.tabs,
+            self.selected,
+            self.zoom,
+            self.copy,
+            on_zoom,
+            &message,
+        );
         // Esc pressed inside a tab's content did not reach the outermost part on the real machine,
         // so each content root carries the same handler.
-        let mut rows: Vec<View> = vec![tabs.into()];
-        if let Some(footer) = footer {
-            rows.push(
-                Border::new()
-                    .on_preview_key_down(on_key.clone())
-                    .padding(PADDING)
-                    .grid_row(1)
-                    .content(footer)
-                    .into(),
-            );
-        }
-        let root = Grid::new()
-            .rows([GridLength::STAR, GridLength::Auto])
-            .children(rows);
-        context.window_visuals(WindowVisuals::new().client_size(CLIENT_WIDTH, CLIENT_HEIGHT));
+        let root = tabs_over_footer(
+            tabs,
+            footer.map(|footer| footer.on_preview_key_down(on_key.clone())),
+        );
+        context.window_visuals(bounds::window_visuals(TEXT_CLIENT, self.minimum));
         whole_window(context.window_frame(&input.text.title, root), on_key).into()
     }
 }

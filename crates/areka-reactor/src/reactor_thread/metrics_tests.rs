@@ -212,8 +212,59 @@ fn a_window_larger_than_the_work_area_is_moved_inside_it() {
 
 #[test]
 fn the_minimum_size_never_exceeds_the_opened_window() {
-    assert_eq!(minimum_size(1.0, (1276, 572), 192), (480.0, 240.0));
-    assert_eq!(minimum_size(1.0, (600, 300), 144), (400.0, 200.0));
-    assert_eq!(minimum_size(2.0, (1500, 300), 96), (960.0, 240.0));
-    assert_eq!(minimum_size(2.0, (700, 300), 96), (700.0, 240.0));
+    assert_eq!(minimum_size(MIN_CLIENT, (1276, 572), 192), (480.0, 240.0));
+    assert_eq!(minimum_size(MIN_CLIENT, (600, 300), 144), (400.0, 200.0));
+    assert_eq!(
+        minimum_size((960.0, 240.0), (1500, 300), 96),
+        (960.0, 240.0)
+    );
+    assert_eq!(minimum_size((960.0, 240.0), (700, 300), 96), (700.0, 240.0));
+}
+
+#[test]
+fn the_text_window_minimum_follows_its_own_base() {
+    assert_eq!(
+        minimum_size(MIN_TEXT_CLIENT, (1440, 1280), 192),
+        (480.0, 320.0)
+    );
+    assert_eq!(
+        minimum_size(MIN_TEXT_CLIENT, (600, 390), 144),
+        (400.0, 260.0)
+    );
+}
+
+#[test]
+fn the_text_window_sizes() {
+    assert_eq!(TEXT_CLIENT, (720.0, 640.0));
+    assert_eq!(MIN_TEXT_CLIENT, (480.0, 320.0));
+}
+
+#[test]
+fn the_minimum_track_adds_the_frame_at_each_scale() {
+    for (dpi, border, text, settings) in [
+        (96, 8, (496, 328), (496, 248)),
+        (144, 11, (742, 491), (742, 371)),
+        (192, 13, (986, 653), (986, 493)),
+    ] {
+        let track = |base| minimum_track(base, dpi, border, (3840, 2112));
+        assert_eq!(track(MIN_TEXT_CLIENT), text, "{dpi}");
+        assert_eq!(track(MIN_CLIENT), settings, "{dpi}");
+    }
+}
+
+#[test]
+fn the_minimum_track_stops_at_the_work_area() {
+    let track = |work| minimum_track((944.0, 240.0), 288, 20, work);
+    assert_eq!(track((2560, 1400)), (2560, 740));
+    assert_eq!(track((3000, 700)), (2872, 700));
+    assert_eq!(track((2560, 700)), (2560, 700));
+}
+
+#[test]
+fn the_text_window_fits_a_small_work_area() {
+    // 720×640 at 125%, with a frame of 9 pixels on the left, right and bottom.
+    assert_eq!(
+        fit_to_work_area(rect(100, 100, 1018, 909), rect(0, 0, 1366, 768)),
+        Some(rect(100, 0, 1018, 768))
+    );
 }
