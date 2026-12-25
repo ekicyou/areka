@@ -8,8 +8,10 @@ use crate::actor::{TextArea, TextSlotBinding};
 use crate::bindings::{
     D2D_RECT_F, D2D_SIZE_U, D2D1_ALPHA_MODE_PREMULTIPLIED, D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
     D2D1_BITMAP_OPTIONS_CPU_READ, D2D1_BITMAP_OPTIONS_TARGET, D2D1_BITMAP_PROPERTIES1,
-    D2D1_COLOR_F, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, D2D1_MAP_OPTIONS_READ, D2D1_MAPPED_RECT,
-    D2D1_PIXEL_FORMAT, ID2D1DeviceContext, ID2D1Image,
+    D2D1_COLOR_F, D2D1_COMPOSITE_MODE_SOURCE_OVER, D2D1_DEVICE_CONTEXT_OPTIONS_NONE,
+    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR, D2D1_MAP_OPTIONS_READ, D2D1_MAPPED_RECT,
+    D2D1_PIXEL_FORMAT, DXGI_ADAPTER_DESC, ID2D1CommandList, ID2D1DeviceContext, ID2D1Image,
+    IDXGIDevice4,
 };
 use crate::canvas::{ChoiceLineContent, ContentCanvas, GlyphRunContent, Resident, ResidentContent};
 use crate::draw::test_support::PASTA_FONT_NAMES;
@@ -29,11 +31,13 @@ use areka_parsers::balloon::{
 };
 use areka_sakura::cluster::{cluster_count, clusters};
 use areka_sakura::contract::{ActorKey, CueCommand, TalkCue, TimePoint, TimeSpan};
+use bevy_ecs::hierarchy::Children;
 use bevy_ecs::prelude::{Entity, World};
+use windows_numerics::Matrix3x2;
 use wintf::com::shared::{D2D1CommandList, DispatcherQueueController};
-use wintf::ecs::GraphicsCore;
 use wintf::ecs::color::{ComposeMode, intermediate_format, pixel_bytes, rows_to_bgra8};
 use wintf::ecs::world::EcsWorld;
+use wintf::ecs::{GraphicsCore, VisualDrawContent};
 
 /// 描画の検証リグ（dispatcher/compositor/core/World の寿命を束ねる・headless）。
 ///
@@ -399,6 +403,63 @@ pub(crate) fn fresh_pixels(
     pixels
 }
 
+/// 送りの節の子の 1 行（命令の列・描く範囲）。
+#[derive(Clone)]
+pub(crate) struct ShownRow {
+    pub(crate) list: D2D1CommandList,
+    pub(crate) area: PxRect,
+}
+
+/// 送りの節 `scroll` の子の行（並びの順）。
+pub(crate) fn shown_rows(world: &World, scroll: Entity) -> Vec<ShownRow> {
+    let rows = world.get::<Children>(scroll).expect("行の節");
+    rows.iter()
+        .filter_map(|row| world.get::<VisualDrawContent>(*row))
+        .map(|content| {
+            let at = content.local_aabb.0;
+            ShownRow {
+                list: content.command_list.clone(),
+                area: PxRect {
+                    left: at.left as i32,
+                    top: at.top as i32,
+                    right: at.right as i32,
+                    bottom: at.bottom as i32,
+                },
+            }
+        })
+        .collect()
+}
+
+/// 行の命令の列を、物理ピクセルの `window` だけ透明な的へ再生した画素（8 ビットへ直さない）。
+/// `dc` は、列を記録したのと同じ装置のもの。
+pub(crate) fn replay<'a>(
+    dc: &ID2D1DeviceContext,
+    lists: impl IntoIterator<Item = &'a D2D1CommandList>,
+    window: PxRect,
+    compose: ComposeMode,
+) -> Vec<u8> {
+    let size = (
+        (window.right - window.left) as u32,
+        (window.bottom - window.top) as u32,
+    );
+    draw_offscreen_raw(dc, size, compose, || {
+        let at = Matrix3x2::translation(-window.left as f32, -window.top as f32);
+        for list in lists {
+            // SAFETY: 同じ装置で記録して閉じた命令の列を、描いている最中に再生する。
+            unsafe {
+                dc.SetTransform(&at);
+                dc.DrawImage(
+                    list.as_interface::<ID2D1CommandList>(),
+                    None,
+                    None,
+                    D2D1_INTERPOLATION_MODE_NEAREST_NEIGHBOR,
+                    D2D1_COMPOSITE_MODE_SOURCE_OVER,
+                );
+            }
+        }
+    })
+}
+
 /// 物理寸 `size` の D2D の的へ、透明に消してから `draw` で描き、密な BGRA（幅×4 バイトの行）で
 /// 読み戻す。記録した命令の列の再生と、D2D の直描きとの対照に使う（区画も木も通さない）。
 pub(crate) fn draw_offscreen(
@@ -411,6 +472,17 @@ pub(crate) fn draw_offscreen(
 
 /// [`draw_offscreen`] の的を合成の色空間 `mode` の形式にし、読み戻しを 8 ビットの BGRA へ直す。
 pub(crate) fn draw_offscreen_in(
+    dc: &ID2D1DeviceContext,
+    size: (u32, u32),
+    mode: ComposeMode,
+    draw: impl FnOnce(),
+) -> Vec<u8> {
+    let raw = draw_offscreen_raw(dc, size, mode, draw);
+    rows_to_bgra8(&raw, size.0 * pixel_bytes(mode) as u32, size, mode)
+}
+
+/// [`draw_offscreen_in`] の、8 ビットへ直さない生の画素（行を詰める）。
+pub(crate) fn draw_offscreen_raw(
     dc: &ID2D1DeviceContext,
     size: (u32, u32),
     mode: ComposeMode,
@@ -467,10 +539,11 @@ pub(crate) fn draw_offscreen_in(
         cpu.Map(D2D1_MAP_OPTIONS_READ, &mut mapped)
             .ok()
             .expect("Map");
-        let bpp = pixel_bytes(mode);
-        let len = mapped.pitch as usize * (h as usize).saturating_sub(1) + w as usize * bpp;
+        let (pitch, wide) = (mapped.pitch as usize, w as usize * pixel_bytes(mode));
+        let len = pitch * (h as usize).saturating_sub(1) + wide;
         let rows = std::slice::from_raw_parts(mapped.bits, len);
-        let dense = rows_to_bgra8(rows, mapped.pitch, size, mode);
+        let dense = rows.chunks(pitch).map(|row| &row[..wide]);
+        let dense = dense.collect::<Vec<_>>().concat();
         cpu.Unmap().ok().expect("Unmap");
         dense
     }
@@ -602,7 +675,7 @@ pub(super) fn default_and_decorated_strokes(stroke: fn(&mut TextLook)) -> [Vec<u
     let mode = WritingMode::HorizontalTb;
     let plain_font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let (plain, window) = build(&glyph_items("あい"), &region, mode, 10.0);
 
     let mut look = plain_font.looks.default.clone();
@@ -673,4 +746,133 @@ pub(crate) fn filled(core: &GraphicsCore, area: PxRect) -> D2D1CommandList {
         list.Close().ok().expect("Close");
         D2D1CommandList::new(list)
     }
+}
+
+/// ソフトウェアの描画装置（WARP・Basic Render Driver）なら失敗する。
+pub(crate) fn require_hardware(core: &GraphicsCore) {
+    let device: &IDXGIDevice4 = core.dxgi().expect("DXGI の装置").as_interface();
+    let mut desc = DXGI_ADAPTER_DESC::default();
+    // SAFETY: 生きている装置から持ち主の GPU を引き、その説明を局所の値へ書かせるだけ。
+    unsafe {
+        let adapter = device.GetAdapter().expect("GetAdapter");
+        adapter.GetDesc(&mut desc).ok().expect("GetDesc");
+    }
+    let software = (desc.VendorId, desc.DeviceId) == (0x1414, 0x8c);
+    assert!(!software, "ソフトウェアの描画装置では比べない");
+}
+
+/// 寸 `size`・形式 `mode` の生の画素 2 枚で、1 バイトでも違う画素の数。
+///
+/// 8 ビットへ直した `F16` の画素（[`draw_offscreen_in`] の戻り）は、違いが隠れるので長さで断る。
+fn pixels_apart(size: (u32, u32), mode: ComposeMode, a: &[u8], b: &[u8]) -> usize {
+    let bytes = pixel_bytes(mode);
+    let whole = size.0 as usize * size.1 as usize * bytes;
+    assert_eq!([a.len(), b.len()], [whole; 2], "{mode:?} の生の画素の長さ");
+    if a == b {
+        return 0;
+    }
+    let pixels = |raw| <[u8]>::chunks_exact(raw, bytes);
+    pixels(a).zip(pixels(b)).filter(|(a, b)| a != b).count()
+}
+
+/// 不透明で、青と赤が大きく離れた画素の数（`U8`。字の色には無い。効果の色は数えてしまう）。
+pub(crate) fn colored(px: &[u8]) -> usize {
+    let px = px.as_chunks::<4>().0.iter();
+    px.filter(|p| p[3] == 255 && p[0].abs_diff(p[2]) > 60)
+        .count()
+}
+
+/// 生の画素がバイトで一致する（1 回でも違えば、描き直さずに失敗する）。
+pub(crate) fn same_pixels(
+    what: &str,
+    size: (u32, u32),
+    mode: ComposeMode,
+    want: &[u8],
+    got: &[u8],
+) {
+    let n = pixels_apart(size, mode, want, got);
+    assert_eq!(n, 0, "{what}: 違う画素 {n}");
+}
+
+/// 比べる回数の上限（[`same_colr_pixels`]・[`differs`]）。
+const ATTEMPTS: usize = 3;
+
+/// COLR の層の見本だけに使う [`same_pixels`]。同じ描きでもまれに画素が違うので、違えば `draw` で両方を
+/// 始めから描き直し、3 回とも違ったときだけ失敗する。たまにしか出ない誤りは見逃しうる。
+pub(crate) fn same_colr_pixels(
+    what: &str,
+    size: (u32, u32),
+    mode: ComposeMode,
+    mut draw: impl FnMut() -> [Vec<u8>; 2],
+) {
+    for attempt in 1..=ATTEMPTS {
+        let [want, got] = draw();
+        let n = pixels_apart(size, mode, &want, &got);
+        if n == 0 {
+            return;
+        }
+        eprintln!("{what}: {attempt} 回目に違う画素 {n}");
+    }
+    panic!("{what}: {ATTEMPTS} 回とも画素が違う");
+}
+
+/// 較正: `draw` の 2 枚が 3 回とも違う（まれな違いを合格に数えない）。
+pub(crate) fn differs(
+    what: &str,
+    size: (u32, u32),
+    mode: ComposeMode,
+    mut draw: impl FnMut() -> [Vec<u8>; 2],
+) {
+    for attempt in 1..=ATTEMPTS {
+        let [want, got] = draw();
+        let n = pixels_apart(size, mode, &want, &got);
+        assert!(n > 0, "{what}: {attempt} 回目に画素が違わない");
+    }
+}
+
+/// `from` から `long` の間を 64 に刻み、`shot` の絵が切り替わる値（切り替わった後の最初の `f32`）を集める。
+///
+/// どの位置も 2 回描いて同じ絵になることを確かめる。違う・1 つの刻みに切り替わりが多すぎる・1 つも無い、は失敗。
+pub(crate) fn switches(from: f32, long: f32, mut shot: impl FnMut(f32) -> Vec<u8>) -> Vec<f32> {
+    const STEPS: usize = 64;
+    const MOST_IN_A_STEP: usize = 8;
+    let mut sure = |at: f32| {
+        let picture = shot(at);
+        assert!(picture == shot(at), "位置 {at:?}: 同じ描きの画素が違う");
+        picture
+    };
+    let edge = |i: usize| from + long * i as f32 / STEPS as f32;
+    let (mut low_picture, mut out) = (sure(from), Vec::new());
+    for i in 0..STEPS {
+        let (mut start, end) = (edge(i), edge(i + 1));
+        let last = sure(end);
+        let mut found = 0;
+        // 刻みの終わりに着いたら、絵が `last` と違っても終える（まれな違いを拾った `last` では等しくならない）。
+        while start < end && low_picture != last {
+            assert!(
+                found < MOST_IN_A_STEP,
+                "位置 {start:?}: 1 つの刻みに切り替わりが {MOST_IN_A_STEP} 回より多い"
+            );
+            let (mut low, mut high) = (start, end);
+            loop {
+                let middle = low + (high - low) / 2.0;
+                if middle <= low || middle >= high {
+                    break;
+                }
+                if sure(middle) == low_picture {
+                    low = middle;
+                } else {
+                    high = middle;
+                }
+            }
+            out.push(high);
+            found += 1;
+            (start, low_picture) = (high, sure(high));
+        }
+    }
+    assert!(
+        !out.is_empty(),
+        "位置 {from:?} から {long:?} の間に絵の切り替わりが無い"
+    );
+    out
 }

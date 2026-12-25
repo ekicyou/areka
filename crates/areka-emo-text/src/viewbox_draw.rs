@@ -56,6 +56,11 @@ mod fade;
 mod glyphs;
 #[path = "viewbox_draw_nodes.rs"]
 pub(crate) mod nodes;
+#[path = "viewbox_draw_pictures.rs"]
+mod pictures;
+#[cfg(any(test, feature = "test-support"))]
+pub use pictures::drop_unused_pictures;
+pub(crate) use pictures::{LayerPictures, pictures_in};
 #[path = "viewbox_draw_pose.rs"]
 mod pose;
 #[path = "viewbox_draw_record.rs"]
@@ -63,6 +68,8 @@ mod record;
 #[path = "viewbox_draw_scroll_fade.rs"]
 mod scroll_fade;
 pub(crate) use record::RecordScratch;
+#[cfg(test)]
+pub(crate) use record::{FAIL_ROW, REUSE_OFF};
 #[path = "viewbox_draw_render.rs"]
 mod render;
 #[path = "viewbox_draw_underline.rs"]
@@ -123,7 +130,8 @@ pub struct ViewboxExecutor {
     /// 作り直さない）。[`BrushCache`] と別の欄なのは、それを通すと範囲の呼び出しの勘定に
     /// 入り、既定だけの行で 0 件の檻が鳴るため。台詞の切れ目で空になる。
     solid_brushes: HashMap<[u32; 4], D2D1SolidColorBrush>,
-    /// 既定の丸の印の焼いた絵（k・中心の物理ピクセルの端数の位相・半径・色が鍵・台詞の切れ目で空になる）。
+    /// 既定の丸の印の焼いた絵（k・中心の物理ピクセルの端数の位相・半径・色が鍵。
+    /// 台詞をまたいで残り、[`record::DOTS_MAX`] 枚で空にしてから次を足す）。
     dots: HashMap<record::DotKey, ID2D1Bitmap1>,
     /// 文字の区画の行を記録した、行の鍵の外の入力（書体の解決と方向）。違えば覚えた鍵を忘れる。
     line_input: Option<(ResolvedFont, WritingMode)>,
@@ -133,14 +141,18 @@ pub struct ViewboxExecutor {
     overhangs: Vec<crate::viewbox::LineOverhang>,
     /// 行の装飾の切り出しの作業用の入れ物（行ごとに作らず使い回す）。
     line_styles: decoration::LineStyles,
-    /// 台詞の切れ目の後、文字の区画の覚えた鍵を忘れる印（装飾の表の番号が台詞ごとに振り直されるため）。
+    /// 次の同期で、文字の区画の覚えた鍵を全部忘れる印（合成の色空間の替わりが立てる）。
     forget_lines: bool,
+    /// 覚えた鍵の装飾の番号が指す見た目（番号は台詞ごとに振り直されるので、台詞の切れ目で比べる）。
+    drawn_styles: record::DrawnStyles,
     /// 文字を焼く絵の形式と DC の精度を決める合成の色空間。
     compose: ComposeMode,
     /// このフレームの行ごとの途中の字（渡されなかったフレームは空）。
     line_fades: Vec<crate::viewbox::LineGlyphFade>,
     /// 途中の字のある行の焼いた絵の覚え。
     fade_pictures: fade::FadePictures,
+    /// この文字の場所の絵の取っ手（文字の層の本体と分け合う）。
+    pictures: Rc<LayerPictures>,
     /// テスト観測用: 塗りブラシを実際に作った回数。
     #[cfg(test)]
     created: usize,
@@ -170,16 +182,19 @@ impl ViewboxExecutor {
             .dwrite_factory()
             .ok_or_else(|| none_err("GraphicsCore::dwrite_factory"))?;
         let fonts = Rc::new(FontCatalog::new(dwrite.as_interface::<IDWriteFactory2>())?);
-        ViewboxExecutor::new_shared(core, fonts)
+        let pictures = LayerPictures::new(&Default::default());
+        ViewboxExecutor::new_shared(core, fonts, Rc::new(pictures))
     }
 
     /// フォント候補列の解決台帳を**共有して**plan 実行部を生成する。
     ///
     /// 計測器（[`DWriteMetrics::new_shared`](crate::draw::DWriteMetrics::new_shared)）と同じ台帳を
     /// 渡すと、同じ候補列の全滅の記録が計測側と描画側で二重に出ない（警告の源が 1 つ）。
-    pub fn new_shared(
+    /// `pictures` は、描き手を作り直しても残る、その場所の絵の取っ手。
+    pub(crate) fn new_shared(
         core: &GraphicsCore,
         fonts: Rc<FontCatalog>,
+        pictures: Rc<LayerPictures>,
     ) -> Result<ViewboxExecutor, TextLayerError> {
         let dwrite = core
             .dwrite_factory()
@@ -209,9 +224,11 @@ impl ViewboxExecutor {
             overhangs: Vec::new(),
             line_styles: Default::default(),
             forget_lines: false,
+            drawn_styles: Default::default(),
             compose: ComposeMode::U8,
             line_fades: Vec::new(),
             fade_pictures: fade::FadePictures::default(),
+            pictures,
             #[cfg(test)]
             created: 0,
             #[cfg(test)]
@@ -276,12 +293,17 @@ impl ViewboxExecutor {
         self.planner.scroll_state()
     }
 
+    /// 絵の取っ手。
+    pub(crate) fn pictures(&self) -> &Rc<LayerPictures> {
+        &self.pictures
+    }
+
     /// 消去の要求が立っているか（覚えた行の鍵を忘れる印は含まない）。
     pub(crate) fn clear_requested(&self) -> bool {
         self.planner.clear_pending()
     }
 
-    /// 消去の要求か、覚えた行の鍵を忘れる印が残っているか（次の同期が全部の行を記録し直す）。
+    /// 消去の要求か、覚えた行の鍵を忘れる印が残っているか（次の同期が行の鍵を見直す）。
     pub(crate) fn clear_pending(&self) -> bool {
         self.planner.clear_pending() || self.forget_lines
     }
@@ -291,22 +313,21 @@ impl ViewboxExecutor {
     /// 下線を集め損ねた 1 行（`collect_underlines` が記録でも戻しでも `Err` を返した行・
     /// `LineLayoutStore::forget`）だけ。
     ///
-    /// [`ScrollPlanner::request_clear`] と [`LineLayoutStore::clear`] を呼び、次の同期が行の鍵を忘れて
-    /// 全部の行を記録し直す（同期の成功が消去の要求を下ろし、`full_clears` を 1 増やす）。actor 結線
-    /// （`actor.rs`）がこの口を Clear cue へ写像する。
+    /// [`ScrollPlanner::request_clear`] と [`LineLayoutStore::clear`] を呼ぶ。次の同期は、同じ番号に同じ
+    /// 見た目で出た行を残し、ほかの行を記録し直す（同期の成功が消去の要求を下ろし、`full_clears` を
+    /// 1 増やす）。actor 結線（`actor.rs`）がこの口を Clear cue へ写像する。
     ///
     /// ここが台詞の切れ目（`\c` と台詞の頭の `ClearAll`）でもあるので、書体の台帳の台詞を進め
-    /// （[`FontCatalog::forget_talk`]・台帳を共有する計測器も表を空にする）、ブラシと丸の印の絵の記憶を空にする
-    /// （表の寿命を 1 つの台詞のあいだに揃える）。途中の字の絵の覚えも捨てる。
+    /// （[`FontCatalog::forget_talk`]・台帳を共有する計測器も表を空にする）、ブラシの記憶を空にする
+    /// （表の寿命を 1 つの台詞のあいだに揃える）。途中の字の絵の覚えも捨てる。丸の印の絵は鍵が中身だけで
+    /// 決まるので残す。
     pub fn request_clear(&mut self) {
         self.planner.request_clear();
         self.line_store.clear();
         self.fonts.forget_talk();
         self.brushes.clear();
         self.solid_brushes.clear();
-        self.dots.clear();
         self.forget_fade_pictures();
-        self.forget_lines = true;
     }
 
     /// トークの終わり: トークの行の数と長さで伸びた作業の入れ物を待機の大きさ（空）へ戻す。
@@ -410,6 +431,9 @@ mod pose_place_tests;
 #[cfg(test)]
 #[path = "viewbox_draw_record_tests.rs"]
 mod record_tests;
+#[cfg(test)]
+#[path = "viewbox_draw_reuse_pixels_tests.rs"]
+mod reuse_pixels_tests;
 #[cfg(test)]
 #[path = "viewbox_draw_rig_tests.rs"]
 mod rig_tests;

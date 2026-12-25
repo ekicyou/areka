@@ -79,3 +79,9 @@
 - **優先度の区分**: A。**要件定義のモデル**: Opus。
 - **議題**（持ち越し）: ⑴ ファイルのフォント集を毎回組むか、ランタイムに 1 つ持って共有するか ⑵ 試験用フォントのライセンスの置き場所 ⑶ 探し場所を `build_actor_render` の引数で渡すか、`ResolvedBalloonText` に載せるか。基準のフォルダは上の申し送りの `TalkMeta` と `talk_path::resolve` に乗る。
 - **古くなった記述**: 本文 Approach の「`windows` crate の機能フラグの範囲」、Constraints の「`draw.rs` 761 行」（今は 518）。
+
+## 申し送り（`emo-text-color-glyph-reuse` より・2026-12-25）
+
+- 書体の読み込み器の登録を外した後も `IDWriteFontFace` を持つ所が増えた。字の絵の覚え・字形の種類の表（場所ごとに 4,096 件まで）・前の同期の装飾の表 `DrawnStyles` の 3 つ。
+- 測り M8 に、この 3 つを入れるかを見直す。
+- 参照: `.kiro/specs/completed/emo-text-color-glyph-reuse/design.md` の「Revalidation Triggers」。

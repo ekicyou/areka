@@ -35,7 +35,7 @@ use crate::state::{
     SpanKind, SurfaceKeyOutcome, TextLayerConfig, TextLayerState, is_append_carrier,
 };
 use crate::surface::TextSurface;
-use crate::viewbox_draw::{DrawStats, ViewboxExecutor};
+use crate::viewbox_draw::{DrawStats, LayerPictures, ViewboxExecutor, pictures_in};
 use crate::wrap::WrapMode;
 use crate::writing::WritingMode;
 
@@ -82,7 +82,7 @@ impl TextSlotBinding {
         surface_size: (u32, u32),
         image_size: (u32, u32),
     ) -> Self {
-        let contract = ScaleContract::new(scale, None);
+        let contract = ScaleContract::new(scale);
         TextSlotBinding {
             slot,
             window,
@@ -173,6 +173,23 @@ pub struct ChoiceHitRow {
     pub rect: HitRectPx,
 }
 
+/// 文字の場所 1 つの絵の取っ手（描き手が作り直されても残る）。
+struct PlacePictures {
+    /// 字の絵の覚えと、使い終えた絵の控え。
+    layer: Rc<LayerPictures>,
+    /// スクロールの矢印の絵の覚え。
+    arrows: Rc<marker::ArrowPictures>,
+}
+
+impl PlacePictures {
+    fn new(world: &mut bevy_ecs::world::World) -> PlacePictures {
+        PlacePictures {
+            layer: Rc::new(LayerPictures::new(&pictures_in(world))),
+            arrows: Rc::default(),
+        }
+    }
+}
+
 /// actor 1 人分の描画資源（供給面＋描画実行部＋実測 metrics）。font/mode に束縛されるため
 /// actor 別に持つ。
 struct ActorRender {
@@ -199,12 +216,17 @@ struct ActorRender {
 }
 
 impl ActorRender {
-    /// 印の面を消してから文字の区画を外す。
+    /// 印の面を消してから文字の区画を外し、使い終わった絵を控えの上限に収める
+    /// （後に描くものが無ければ、フレームの終わりの回収は来ない）。
     fn discard(self, world: &mut bevy_ecs::world::World) {
         if let Some(markers) = self.markers {
             markers.despawn(world);
         }
         self.surface.release(world);
+        let pictures = Rc::clone(self.executor.pictures());
+        // 途中の字の絵の札も落としてから収める。
+        drop(self.executor);
+        pictures.end_frame();
     }
 }
 
@@ -249,6 +271,8 @@ pub struct TextLayerRuntime {
     /// actor 別の描画資源（遅延生成）。k 再追従（[`TextLayerRuntime::refresh_actor_scale`]）は
     /// 当該エントリだけを破棄して次フレームの再生成に委ね、純粋状態 `state` には触れない。
     surfaces: HashMap<PlaceKey, ActorRender>,
+    /// 場所 → 絵の取っ手。描き手を捨てても残し、[`forget_pictures`](Self::forget_pictures) だけが外す。
+    place_pictures: HashMap<PlaceKey, PlacePictures>,
     /// 全部の文字の場所で共有する字の幅の控え（場所を作るたびに計測器へ写しを渡す）。
     probe_cache: Rc<ProbeCache>,
     /// 調整値（行間 `line_gap`）。`DWriteMetrics::new` の行送り算出にのみ使う。
@@ -388,6 +412,7 @@ impl TextLayerRuntime {
             layout_input: HashMap::new(),
             resolve_inputs: HashMap::new(),
             surfaces: HashMap::new(),
+            place_pictures: HashMap::new(),
             probe_cache: Rc::new(ProbeCache::new()),
             config: config.normalized(),
             unresolved_warned: BTreeSet::new(),
@@ -437,7 +462,7 @@ impl TextLayerRuntime {
     /// cue を actor 別の純粋状態機械へ適用する（UI ドレインの適用点・World に触れない）。
     ///
     /// `Clear`／`ClearAll` は描画実行部の全域リセット要求点でもある（planner 初期化＋確定行
-    /// TextLayout キャッシュの全破棄——破棄はこの口だけ・次の同期が行の鍵を忘れて全部記録し直す）。
+    /// TextLayout キャッシュの全破棄——破棄はこの口だけ・次の同期は同じ番号に同じ見た目で出た行だけを残す）。
     /// 純粋状態（[`TextLayerState::apply_cue`]）を空にするだけでは既描画サーフェスに古いピクセルが
     /// 残るため、描画実行部にも同じ消去を伝える:
     ///
@@ -862,6 +887,18 @@ mod frame_gate_tests;
 #[cfg(test)]
 #[path = "actor_present_alloc_tests.rs"]
 mod present_alloc_tests;
+
+#[cfg(test)]
+#[path = "actor_picture_count_tests.rs"]
+mod picture_count_tests;
+
+#[cfg(test)]
+#[path = "actor_talk_boundary_tests.rs"]
+mod talk_boundary_tests;
+
+#[cfg(test)]
+#[path = "actor_repeat_talk_tests.rs"]
+mod repeat_talk_tests;
 
 /// バルーン背景色の受け口。
 #[path = "actor_decoration.rs"]

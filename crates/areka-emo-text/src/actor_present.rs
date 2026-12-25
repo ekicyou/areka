@@ -28,8 +28,8 @@ use crate::writing::WritingMode;
 use super::decoration;
 use super::scroll;
 use super::{
-    ActorRender, ChoiceHitRow, Margin, MarkerSurface, PlacedMarker, ResolvedBalloonText,
-    TextLayerRuntime, is_settled_ordinal,
+    ActorRender, ChoiceHitRow, Margin, MarkerSurface, PlacePictures, PlacedMarker,
+    ResolvedBalloonText, TextLayerRuntime, is_settled_ordinal,
 };
 
 /// 文字の面の物理寸の一辺の上限（Direct3D 11 の機能水準 11 の 2D テクスチャの一辺の最大）。
@@ -207,6 +207,7 @@ fn drop_renders_after_device_change(runtime: &mut TextLayerRuntime, world: &mut 
         };
         render.discard(world);
     }
+    runtime.forget_pictures(|_| true);
 }
 
 /// `GraphicsCore` を一時取り外して `f` へ貸す。`resource_scope` は戻すときに資源の変化の印を
@@ -268,7 +269,7 @@ fn present_actor(
         return Ok(false);
     }
 
-    let contract = ScaleContract::new(binding.scale, None);
+    let contract = ScaleContract::new(binding.scale);
     // 場所の左上の窓の中の位置（image px）: 箱は置き場所の (X,Y)、普通のバルーンは (0,0)。
     let origin = runtime.box_origin(place);
 
@@ -372,6 +373,9 @@ fn present_actor(
         // GraphicsCore は一時取り外し——attach の &mut World と資源借用の衝突を構造回避する。
         let config = runtime.config;
         let probes = std::rc::Rc::clone(&runtime.probe_cache);
+        let pictures = runtime.place_pictures.entry(place.clone());
+        let pictures = pictures.or_insert_with(|| PlacePictures::new(world));
+        let pictures = std::rc::Rc::clone(&pictures.layer);
         let mut attach_failed = false;
         let render = with_graphics_core(
             world,
@@ -397,6 +401,7 @@ fn present_actor(
                     resolved.mode,
                     &config,
                     probes,
+                    pictures,
                     actor,
                 )
             },
@@ -640,7 +645,7 @@ fn present_markers(
     } else {
         &[]
     };
-    let contract = ScaleContract::new(binding.scale, None);
+    let contract = ScaleContract::new(binding.scale);
     let Some(render) = runtime.surfaces.get(place) else {
         return Ok(());
     };
@@ -700,6 +705,14 @@ fn present_markers(
                 context: "GraphicsCore resource",
             });
         }
+        let Some(pictures) = runtime.place_pictures.get(place) else {
+            error!(actor = %place.actor, place = ?place.place, "印の面: 場所の絵の取っ手が無い（矢印を出せない）");
+            return Err(TextLayerError::Device {
+                hresult: 0,
+                context: "marker place pictures",
+            });
+        };
+        let arrows = std::rc::Rc::clone(&pictures.arrows);
         let physical_offset = (
             contract.to_physical(ImagePx(origin.0)).0,
             contract.to_physical(ImagePx(origin.1)).0,
@@ -711,7 +724,8 @@ fn present_markers(
             index,
             physical_size,
             physical_offset,
-        )?;
+        )?
+        .with_pictures(arrows);
         debug!(actor = %place.actor, place = ?place.place, ?physical_size, "印の面を文字の面の直前に挿した");
         if let Some(render) = runtime.surfaces.get_mut(place) {
             render.markers = Some(markers);

@@ -448,7 +448,7 @@ impl LayoutEngine {
         region: &TextRegion,
         mode: WritingMode,
     ) -> VisibleWindow {
-        Self::visible_window_scaled(lines, region, mode, &ScaleContract::new(1.0, None))
+        Self::visible_window_scaled(lines, region, mode, &ScaleContract::new(1.0))
     }
 
     /// 拡大率 `contract` で描くときの見える窓（[`visible_window`](Self::visible_window) と同じ決め方）。

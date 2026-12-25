@@ -179,7 +179,7 @@ fn talk_runtime() -> (TextLayerRuntime, PlaceKey) {
 fn run_talk(rt: &mut TextLayerRuntime, place: &PlaceKey, frame_ms: i64, end_ms: i64) -> TalkRun {
     let resolved = rt.layout_input[place].clone();
     let mode = resolved.mode;
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let size = (
         contract.physical_extent(ImagePx(resolved.region.right() - resolved.region.left())),
         contract.physical_extent(ImagePx(resolved.region.bottom() - resolved.region.top())),
@@ -591,7 +591,7 @@ fn the_push_is_judged_by_the_text_region_whatever_the_margin() {
         };
         render.surface = TextSurface::attach(&mut world, &binding, &area).expect("付ける");
         let resolved = &rt.layout_input[&place];
-        let contract = ScaleContract::new(1.0, None);
+        let contract = ScaleContract::new(1.0);
         let lines = arrange_lines(
             &rt.state,
             &mut rt.lookahead,

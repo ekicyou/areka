@@ -2,11 +2,12 @@ use crate::bindings::IDWriteTextFormat;
 use bevy_ecs::hierarchy::Children;
 
 use super::test_support::{
-    Rig, build, diff_rows, fresh_pixels, geo_model, glyph_items, opaque_count, table_with,
+    Rig, build, diff_rows, fresh_pixels, geo_model, glyph_items, opaque_count, require_hardware,
+    table_with,
 };
 use super::{DrawStats, ViewboxExecutor};
 use crate::canvas::{ContentCanvas, ResidentContent};
-use crate::draw::{ResolvedFont, create_text_format};
+use crate::draw::{FontCatalog, FontFace, ResolvedFont, create_text_format};
 use crate::layout::VisibleWindow;
 use crate::look::TextLook;
 use crate::region::{ScaleContract, TextRegion};
@@ -31,7 +32,7 @@ fn initial_frame_renders_content() {
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
 
     let items = glyph_items("■■");
@@ -77,7 +78,7 @@ fn request_clear_draws_same_frame_glyphs_and_counts_one_clear() {
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     let render = |exec: &mut ViewboxExecutor,
                   rig: &mut Rig,
@@ -168,7 +169,7 @@ fn request_clear_forgets_brushes_and_advances_the_talk() {
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let red = TextLook {
         color: (255, 0, 0),
         ..font.looks.default.clone()
@@ -202,6 +203,62 @@ fn request_clear_forgets_brushes_and_advances_the_talk() {
     assert_eq!(exec.fonts.talk_epoch(), epoch + 1, "台帳の台詞が 1 進む");
 }
 
+/// 候補列が同じでも、台詞の切れ目の後に別の書体へ解けたら、残した行も記録し直す。
+#[test]
+fn rows_are_recorded_again_when_a_font_name_resolves_to_another_face_after_a_clear() {
+    let ledger = |family: &str| {
+        let installed = ["MS Gothic", "Yu Gothic UI"];
+        let face = FontFace::regular(family);
+        std::rc::Rc::new(FontCatalog::with_faces(&installed, &[("かざり", face)]))
+    };
+    let mut rig = Rig::new();
+    require_hardware(rig.core());
+    let image = (80u32, 40u32);
+    let mut surface = rig.attach(image, 1.0);
+    let (mode, model) = (WritingMode::HorizontalTb, geo_model(Some(20)));
+    let font = ResolvedFont::resolve(&model);
+    let region = TextRegion::resolve(&model, image, mode);
+    let look = TextLook {
+        name: vec!["かざり".to_owned()].into(),
+        ..font.looks.default.clone()
+    };
+    let (styles, id) = table_with(&look, &font.looks.default);
+    let (mut canvas, window) = build(&glyph_items("あg"), &region, mode, 20.0);
+    let ResidentContent::GlyphRun(run) = &mut canvas.residents[0].content else {
+        panic!("字の行のはず");
+    };
+    for g in std::sync::Arc::make_mut(&mut run.glyphs) {
+        g.style = id;
+    }
+    let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
+    let mut talk = |fonts: &std::rc::Rc<FontCatalog>| {
+        exec.request_clear();
+        exec.fonts = std::rc::Rc::clone(fonts);
+        let drawn = exec
+            .render_styled(
+                &canvas,
+                &window,
+                &font,
+                mode,
+                &ScaleContract::new(1.0),
+                &mut surface,
+                rig.tree_world(),
+                &styles,
+            )
+            .expect("render_styled 失敗");
+        assert!(drawn, "行の在る消去は描き替えたと答える");
+        (exec.stats().line_records, rig.read(&surface))
+    };
+    let (gothic, yu) = (ledger("MS Gothic"), ledger("Yu Gothic UI"));
+    let before = talk(&gothic);
+    assert_eq!(before.0, 1);
+    assert_eq!(talk(&gothic).0, 1, "同じ書体なら記録し直さない");
+    let after = talk(&yu);
+    assert_eq!(after.0, 2, "別の書体");
+    assert!(after.1 != before.1, "別の書体の画素");
+    assert_eq!(talk(&yu).0, 2, "替わった後の書体のままなら残す");
+}
+
 fn multiline_items(chars: &[&str]) -> Vec<TextItem> {
     let mut items = Vec::new();
     for (i, &ch) in chars.iter().enumerate() {
@@ -225,7 +282,7 @@ fn font_change_forgets_prev_and_redraws_full_domain() {
     let image = (120u32, 120u32);
     let mut surface = rig.attach(image, 1.0);
     let mode = WritingMode::HorizontalTb;
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
 
     let chars = ["あ", "い", "う"];
@@ -316,7 +373,7 @@ fn bold_or_italic_only_change_rebuilds_the_bound_format() {
     let mut surface = rig.attach(image, 1.0);
     let mode = WritingMode::HorizontalTb;
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     let (canvas, window) = build(&glyph_items("■■"), &region, mode, 10.0);
 
@@ -390,7 +447,7 @@ fn typing_frames_reuse_the_default_brush() {
     let model = geo_model(Some(28));
     let font = ResolvedFont::resolve(&model);
     let region = TextRegion::resolve(&model, image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     let mut frame = |exec: &mut ViewboxExecutor, rig: &mut Rig, text: &str| {
         let (canvas, window) = build(&glyph_items(text), &region, mode, font.height);
@@ -447,7 +504,7 @@ fn image_and_surface_seam_residents_draw_nothing_and_do_not_fail() {
     let mut surface = rig.attach(image, 1.0);
     let font = ResolvedFont::resolve(&geo_model(None));
     let mode = WritingMode::HorizontalTb;
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
     let canvas = ContentCanvas {
         residents: vec![

@@ -15,7 +15,9 @@
 //! の窓**）の `OnPointerPressed` が受ける。矢印かどうかは送り手の entity でなく、点の座標と入れ物の α で決める
 //! （`marker_at_point`）。
 
+use std::cell::RefCell;
 use std::mem::ManuallyDrop;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use areka_emo_present::LeafTone;
@@ -55,6 +57,42 @@ pub struct PlacedMarker {
     pub image: Arc<MarkerImage>,
 }
 
+/// 覚えた矢印の絵 1 枚（元の絵・合成の色空間・D2D の絵）。
+type HeldArrow = (Arc<MarkerImage>, ComposeMode, ID2D1Bitmap1);
+
+/// 場所の矢印の絵（上と下で 1 枚ずつ）。印の面が作り直されても残る。
+#[derive(Default)]
+pub(crate) struct ArrowPictures {
+    held: RefCell<[Option<HeldArrow>; 2]>,
+    /// 作った枚数。
+    #[cfg(test)]
+    pub(crate) made: std::cell::Cell<u32>,
+}
+
+impl ArrowPictures {
+    /// `marker` の絵。前と同じ `Arc`・同じ色空間なら覚えた物を返し、違えば作って入れ替える。
+    /// 作れなければ `Err`（覚えは前のまま）。
+    fn picture(
+        &self,
+        dc: &ID2D1DeviceContext,
+        marker: &PlacedMarker,
+        mode: ComposeMode,
+    ) -> Result<ID2D1Bitmap1, TextLayerError> {
+        let slot = marker.kind as usize;
+        if let Some((image, compose, bitmap)) = &self.held.borrow()[slot]
+            && Arc::ptr_eq(image, &marker.image)
+            && *compose == mode
+        {
+            return Ok(bitmap.clone());
+        }
+        let bitmap = marker_bitmap(dc, &marker.image, mode)?;
+        #[cfg(test)]
+        self.made.update(|n| n + 1);
+        self.held.borrow_mut()[slot] = Some((Arc::clone(&marker.image), mode, bitmap.clone()));
+        Ok(bitmap)
+    }
+}
+
 /// 場所ごとに 1 つの印の描画面の持ち主の取っ手（窓の直接の子と、その子の矢印の節）。
 pub struct MarkerSurface {
     owner: Entity,
@@ -68,9 +106,15 @@ pub struct MarkerSurface {
     nodes: Vec<Entity>,
     /// 描画面の合成の色空間（この値で矢印の絵を作る）。
     compose: ComposeMode,
+    pictures: Rc<ArrowPictures>,
 }
 
 impl MarkerSurface {
+    /// 矢印の絵の覚えを、場所の物へ替える。
+    pub(crate) fn with_pictures(self, pictures: Rc<ArrowPictures>) -> MarkerSurface {
+        MarkerSurface { pictures, ..self }
+    }
+
     /// 窓の `Children` の `child_index` 番目（文字の面の位置＝文字の面を 1 つ後ろへ送る）へ、物理寸
     /// `physical_size`・窓のクライアント原点からの物理 px `physical_offset` の印の持ち主を挿す。
     /// 持ち主は矢印の節を持たず、何にも当たらない形で始まる。
@@ -116,6 +160,7 @@ impl MarkerSurface {
             scale: None,
             nodes: Vec::new(),
             compose,
+            pictures: Rc::default(),
         })
     }
 
@@ -147,7 +192,7 @@ impl MarkerSurface {
             .filter(|m| image_fits(m))
             .map(|m| {
                 let dest = marker_draw_rect(m, scale);
-                let list = record_arrow(dc, &marker_bitmap(dc, &m.image, self.compose)?, &dest)?;
+                let list = record_arrow(dc, &self.pictures.picture(dc, m, self.compose)?, &dest)?;
                 Ok(VisualDrawContent::new_ex(
                     Aabb::new(
                         dest.left.floor(),
