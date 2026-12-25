@@ -69,7 +69,8 @@ fn has_line(out: &str, event: &str, fields: &[&str]) -> bool {
 }
 
 #[test]
-fn install_option_installs_calls_ghost_and_deletes_source() {
+#[ignore = "GUI: 本物の areka を起こして窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_install_option_installs_calls_ghost_and_deletes_source() {
     let (_copies, archive) = archive_copy("startup-install");
 
     let root: Arc<Mutex<Option<PathBuf>>> = Arc::default();
@@ -170,7 +171,8 @@ fn install_option_installs_calls_ghost_and_deletes_source() {
 }
 
 #[test]
-fn install_option_into_empty_root_boots_the_only_ghost() {
+#[ignore = "GUI: 本物の areka を起こして窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_install_option_into_empty_root_boots_the_only_ghost() {
     let (_copies, archive) = archive_copy("startup-install-empty");
 
     let balloon = SampleRoot::acquire(BALLOON).expect("areka-balloon は登記済みの検体");

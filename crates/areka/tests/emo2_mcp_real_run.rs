@@ -105,7 +105,8 @@ fn exited(run: &Run, status: impl std::fmt::Debug) -> String {
 }
 
 #[test]
-fn emo2_mcp_get_log_origin_and_strict_over_one_real_boot() {
+#[ignore = "GUI: 本物の areka を起こして窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_emo2_mcp_get_log_origin_and_strict_over_one_real_boot() {
     let mut run = RealRun::new(env!("CARGO_BIN_EXE_areka"))
         .launch(Launch::Sample {
             name: "emo2".into(),
