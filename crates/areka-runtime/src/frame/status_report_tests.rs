@@ -6,7 +6,7 @@
 // `runtime_tests/frame/status_report_tests.rs` が持つ。
 // =============================================================================
 
-use super::test_support::{binding, obs, obs_box};
+use super::test_support::{binding, obs, obs_box, showing_ledger};
 use super::*;
 
 fn collect(
@@ -115,4 +115,10 @@ fn missing_slot_resource_sends_nothing() {
         &[obs(0, Some(true), Some(0))],
     );
     assert!(ledger.last_sent.is_empty());
+}
+
+#[test]
+fn a_ledger_shows_balloons_only_while_the_last_sent_set_has_one() {
+    assert!(!BalloonStatusLedger::default().any_showing());
+    assert!(showing_ledger().any_showing());
 }

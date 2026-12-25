@@ -26,6 +26,15 @@ pub fn binding(character_id: u32, balloon_id: u32) -> BalloonBinding {
     }
 }
 
+/// 本体のバルーンが見えている組を最後に届けた台帳。
+#[cfg(test)]
+pub fn showing_ledger() -> BalloonStatusLedger {
+    BalloonStatusLedger {
+        last_sent: vec![binding(0, 0)],
+        ..BalloonStatusLedger::default()
+    }
+}
+
 /// スコープ `scope` を最後の面・知らせた窓の組・警告済みの 3 つに覚えさせる。
 pub fn remember_scope(ledger: &mut BalloonStatusLedger, scope: u32) {
     ledger.last_surface.insert(scope, 5);

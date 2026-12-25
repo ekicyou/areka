@@ -420,3 +420,7 @@ mod align_tests;
 // 箱の矢印の押下と箱の上のホイール。本ファイルの `Cage` をそのまま使うため子に置く。
 #[path = "frame_shell_box_arrow_tests.rs"]
 mod arrow_tests;
+
+// 話し始めに手前へ出す相が読む字の見え方。本ファイルの `Cage` をそのまま使うため子に置く。
+#[path = "frame_shell_box_raise_tests.rs"]
+mod raise_tests;

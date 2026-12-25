@@ -27,6 +27,7 @@ use super::super::talk_lifecycle::TalkLifecycleSignal;
 use super::super::window_state_cue::WindowStateDirective;
 use super::super::zorder_cue::ZOrderDirective;
 use super::move_hold::HeldCue;
+use super::raise_on_talk::RaiseOnTalkState;
 use super::scope_add::ScopeAdds;
 use super::status_report::BalloonStatusLedger;
 use super::window_state::StayOnTopState;
@@ -101,6 +102,8 @@ pub struct RuntimeWiring {
     pub balloon_visibility: BalloonVisibilityState,
     /// 最後に kanade へ届けた「見えているバルーンの組」の台帳（フレームの終わりの届けの相が使う）。ゴーストごとに新品で、前のゴーストの組を持ち越さない。
     pub balloon_status: BalloonStatusLedger,
+    /// 話し始めに手前へ出すのを 1 本の台本で 1 回にする状態。
+    pub(super) raise_on_talk: RaiseOnTalkState,
     /// バルーン文字層ランタイム（`register_actor_view`／`present_frame` の所有・`!Send`）。
     pub(super) runtime: Rc<RefCell<TextLayerRuntime>>,
     /// scope → attach 相で装着に使った [`BalloonModel`]（文字層 k 再追従の再利用源）。
@@ -207,6 +210,7 @@ impl RuntimeWiring {
             window_state: StayOnTopState::default(),
             balloon_visibility: BalloonVisibilityState::default(),
             balloon_status: BalloonStatusLedger::default(),
+            raise_on_talk: RaiseOnTalkState::default(),
             runtime,
             balloon_models: HashMap::new(),
             balloon_definitions: HashMap::new(),

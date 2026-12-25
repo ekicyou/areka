@@ -61,6 +61,18 @@ impl BalloonStatusLedger {
         self.surface_unknown_warned.remove(&scope);
         self.actors.remove(&scope);
     }
+
+    /// 最後に届けた組に、見えているバルーンが 1 つでも在るか。
+    pub(super) fn any_showing(&self) -> bool {
+        !self.last_sent.is_empty()
+    }
+
+    /// スコープ `scope` の文字の層の鍵。
+    pub(super) fn actor(&mut self, scope: u32) -> &ActorKey {
+        self.actors
+            .entry(scope)
+            .or_insert_with(|| ActorKey::from(scope.to_string()))
+    }
 }
 
 /// 窓の知らせの組（開いているか, 面の番号, 出番の世代）。
@@ -253,10 +265,7 @@ pub fn report_balloons(
     let mut observed = std::mem::take(&mut ledger.balloon_observed);
     observed.clear();
     for &scope in scopes {
-        let actor = ledger
-            .actors
-            .entry(scope)
-            .or_insert_with(|| ActorKey::from(scope.to_string()));
+        let actor = ledger.actor(scope);
         let target = balloon_target(scope);
         observed.push(BalloonObservation {
             scope,

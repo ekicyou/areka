@@ -26,6 +26,7 @@ use crate::session_hooks::SessionHooks;
 use crate::window_state_cue::WindowStateDirective;
 use areka_placement::seat::{GhostSeatId, in_seat_map};
 use areka_placement::seat_windows::seat_windows;
+use areka_placement::spawn::GhostWindows;
 
 /// ゴーストごとの常に手前の状態（`RuntimeWiring` の欄・既定＝受信端なし・オフ）。
 ///
@@ -78,7 +79,19 @@ pub fn run_window_state_phase(state: &mut StayOnTopState, seat: GhostSeatId, wor
     if directives.is_empty() {
         return;
     }
-    // 全スコープのキャラクターとバルーン（World にまだ居るものだけ）。
+    let targets = live_targets(world, seat, windows);
+    let ghost = ghost_name(world, Some(seat));
+    for directive in directives {
+        apply_directive(state, world, &targets, &ghost, directive);
+    }
+}
+
+/// 全スコープのキャラクターとバルーン（隠れている窓も含めて、World にまだ居るものだけ）。
+pub(super) fn live_targets(
+    world: &World,
+    seat: GhostSeatId,
+    windows: &GhostWindows,
+) -> Vec<Entity> {
     let registered: Vec<Entity> = windows
         .scopes()
         .flat_map(|scope| [windows.char_window(scope), windows.balloon_window(scope)])
@@ -89,18 +102,15 @@ pub fn run_window_state_phase(state: &mut StayOnTopState, seat: GhostSeatId, wor
         .copied()
         .filter(|entity| world.get_entity(*entity).is_ok())
         .collect();
-    let ghost = ghost_name(world, Some(seat));
     let dropped = registered.len() - targets.len();
     if dropped > 0 {
         debug!(
             seat = %seat,
-            ghost,
+            ghost = ghost_name(world, Some(seat)),
             dropped, "[window_state] 正本に載っているが World に居ない窓を飛ばす"
         );
     }
-    for directive in directives {
-        apply_directive(state, world, &targets, &ghost, directive);
-    }
+    targets
 }
 
 /// 指令 1 件を状態へ当て、印と帯の指令の列を動かし、記録する。
@@ -158,7 +168,7 @@ fn apply_directive(
 }
 
 /// 帯の指令の列へ積む（資源が無ければ入れてから・本番で入れるのは確定段の結線）。
-fn push_band_op(world: &mut World, op: BandOp, targets: &[Entity]) {
+pub(super) fn push_band_op(world: &mut World, op: BandOp, targets: &[Entity]) {
     world
         .get_resource_or_insert_with(WindowBandQueue::default)
         .push(op, targets.to_vec());
