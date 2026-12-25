@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   配布物の zip（areka-{版}-{arch}.zip）と SHA256 の検証ファイル（areka-{版}-{arch}.zip.sha256）を
-  今のソースから target/package/ に組み、中身を判定する（-Check で展開して起動も確かめる）。
+  今のソースから target/package/ に組み、中身を判定する（-Check で展開して起動も確かめる。-Msix で MSIX の一式も作る）。
 
 .DESCRIPTION
   作る物と置き場:
@@ -13,13 +13,18 @@
     32 ビット（i686）のまま。arm64 の補助 exe は起こさず機械種別だけを確かめる。CI はこの 2 つの名前をこの置き場から拾う。
     完成品の名前の zip と .sha256 は、全段が緑（終了コード 0）のときだけ現れる。途中の段は仮の名前
     （.zip.tmp・.zip.sha256.tmp）で作り、最後の段「完成」で改名する。
-    -Msix のときは .msix も同じ決まりで作る（仮の物は target/package/msix-work/ の下）。署名はしない。
+    -Msix を付けると、次の物も同じ決まりで target/package/ に作る（仮の物は target/package/msix-work/ の下）。どれにも署名しない。
+      areka-{版}-{arch}.msix   同じ回の zip の中身に、マニフェストとアイコンの絵と resources.pri を足した物（x64 には arm64 の補助 exe を入れない）
+      areka-{版}.msixbundle    x64 と arm64 の .msix を入れた束。-Arch all のときだけ作る
+      areka-{版}.msixupload    束を入れた、ストアへ提出するファイル。-Arch all のときだけ作る
+    前の回の同じ版・同じ種類の束と提出用は、CPU 種別 1 つの回でも消す。
+    手元用の Identity（-MsixName の説明を参照）で作った物は、名前の先頭が areka- でなく areka-localdev- になる。ストアへは提出できない。
 
   段は名前つきで直列に回す:
     前提の確認 → ターゲット導入 → ビルド（3 つの arch の補助 exe・CPU 種別ごとの本体と中継）→ 静的リンクの確認
     → ライセンス検査 → 謝辞の生成 → 検体の取り寄せと展開（BUNDLE_PASTA のときだけ窓際のぱすたさんを公開の置き場から取る・通信するのはここだけ）
     → CPU 種別ごとに「組み立て → 圧縮 → 中身の判定 → SHA256」
-    → （-Msix のとき）CPU 種別ごとに「配置 → 包み → 読み戻しの判定」
+    → （-Msix のとき）CPU 種別ごとに「配置 → 包み → 読み戻しの判定」→（-Arch all なら）束 → 提出用 → 束と提出用の判定
     → （-Check のとき）短いパスへ展開 → 起動 → 番犬 → 記録の判定 → 後片付け
     → git status 不変の確認 → 完成
   どれかの段が失敗したらその段の名前と外部コマンドの出力の末尾を印字し、即終了する
@@ -40,12 +45,14 @@
   検体の展開は nar-sample-path が同じ manual/<検体>/ を消してから作り直すため。実機の走行が終わってから実行すること。
 
   終了コード:
-    0 … 全段が緑（CPU 種別ごとに zip と .sha256 の絶対パスと版を印字する）
+    0 … 全段が緑（CPU 種別ごとに zip と .sha256 の絶対パスと版を印字する。-Msix なら MSIX の物の絶対パスも）
     1 … 段の失敗（段の名前を印字する。展開した木を消せなかった「後片付け」と、git status が変わったときと、
         前の実行の同じ名前の物を消せなかったとき（残り全部を試してから、残った物の絶対パスを印字する）もここ）
     2 … 起動確認（-Check）の記録の判定の否（展開した木と記録を残し、置き場を印字する）
     3 … 引数・前提の不正（版を読めない・道具が無いときも。何を入れるか／どう直すかを 1 行で印字する）
         （-KeepExpanded・-SmokeExitMs・-CheckDir を -Check なしで付けたときも、組み立ての前にここで止まる）
+        （-Msix では、Windows SDK の道具が無い・Identity の値が足りないか形が合わない・MSIX にできない版・
+        要る Windows App Runtime の版をソースから読めないときも、ビルドの前にここで止まる）
 
   較正値・調整値の一覧（変更するときは定義の 1 か所だけを書き換える。置き場はスクリプト冒頭の「較正値」で、
   別のファイルに在る物は行に書いた）:
@@ -87,8 +94,8 @@
   -Check の有界の自動終了（ミリ秒・正の整数）。省略時は SMOKE_EXIT_MS。正の整数でないか、-Check が無ければ終了コード 3。
 
 .PARAMETER Msix
-  MSIX も作る。Windows SDK の makeappx.exe と makepri.exe が要る。無ければビルドの前に終了コード 3（足りない道具の名前と入れ方を印字する）。
-  版に接尾辞が付いているとき（0.4.1-rc.1 など）も終了コード 3。
+  MSIX も作る。Windows SDK の makeappx.exe と makepri.exe が要る。
+  パッケージの版は areka の版の後ろに .0 を付けた物になる。接尾辞の付いた版（0.4.1-rc.1 など）では作れない。
 
 .PARAMETER MsixName
   MSIX の Identity の Name。省略時は環境変数 AREKA_MSIX_NAME。
@@ -97,6 +104,7 @@
 
 .PARAMETER MsixPublisher
   MSIX の Identity の Publisher（CN=... の形）。省略時は環境変数 AREKA_MSIX_PUBLISHER。決まりは -MsixName と同じ。
+  値に ", " が入ることがあるので、引用符で囲んで渡す。
 
 .PARAMETER MsixPublisherDisplayName
   MSIX の PublisherDisplayName。省略時は環境変数 AREKA_MSIX_PUBLISHER_DISPLAY_NAME。決まりは -MsixName と同じ。
@@ -120,6 +128,16 @@
   pwsh -NoProfile -File tools/package.ps1 -Check -KeepExpanded
 
   起動確認の後も展開した木を残す（areka が書いた記憶などを見たいとき）。
+
+.EXAMPLE
+  pwsh -NoProfile -File tools/package.ps1 -Arch all -Msix
+
+  zip と一緒に、手元用の Identity で MSIX の一式を作る。
+
+.EXAMPLE
+  pwsh -NoProfile -File tools/package.ps1 -Arch all -Msix -MsixName 12345.example -MsixPublisher "CN=00000000-0000-0000-0000-000000000000" -MsixPublisherDisplayName "Example Publisher"
+
+  ストア用の Identity で作る（この値は例。本物の値は Partner Center に在る）。
 #>
 
 # 使い方の説明（上）は Get-Help がファイルの先頭でしか読まないので、#Requires はここに置く
@@ -197,7 +215,7 @@ $script:Child = $null
 # =============================================================================
 # 後始末
 # =============================================================================
-$script:TmpFiles = [Collections.Generic.List[string]]::new()   # 圧縮・SHA256・MSIX の包みの段が、作る前に仮の物のパスを入れる
+$script:TmpFiles = [Collections.Generic.List[string]]::new()   # 圧縮・SHA256・MSIX の段が、作る前に仮の物のパスを入れる
 $script:SavedEnv = @{}       # Set-EnvTemp が差し替える前の値（$null は「無かった」）
 
 # 環境変数をこのプロセスで差し替える。元の値は最初の 1 回だけ覚え、後始末で戻す。
@@ -222,7 +240,7 @@ function Restore-Env {
     $script:SavedEnv.Clear()
 }
 
-$script:Finalized = [Collections.Generic.List[string]]::new()  # 段「完成」が改名の済んだ zip・.sha256・.msix から順に入れる
+$script:Finalized = [Collections.Generic.List[string]]::new()  # 段「完成」が改名の済んだ zip・.sha256・MSIX の物から順に入れる
 
 # 1 つずつやり直しながら全部を試す（消せなくても投げない）。残った物は印字し、そのパスを返す
 function Remove-WithRetry([string[]]$Paths, [switch]$Recurse) {
@@ -693,7 +711,12 @@ if ($Msix) {
     $msixOut = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "../$OUT_DIR"))
     $msixPri = "$msixOut\msix-pri"
     $msixPkg = "$msixOut\msix-work\pkg"
-    $msixLeaf = (Get-MsixArtifactNames $script:MsixSetup.Identity.Kind $script:Version).Msix
+    $msixFiles = Get-MsixArtifactNames $script:MsixSetup.Identity.Kind $script:Version
+    $msixLeaf = $msixFiles.Msix
+    $msixBundle = "$msixOut\msix-work\$($msixFiles.Bundle)"
+    $msixUpload = "$msixOut\msix-work\$($msixFiles.Upload)"
+    # 完成で移す仮の物の並び。束と提出用は両方の CPU 種別が揃う回だけ
+    $msixTmp = @($script:BuildArchs | ForEach-Object { "$msixPkg\$($msixLeaf[$_])" }) + @(if ($script:BuildArchs.Count -gt 1) { $msixBundle; $msixUpload })
     foreach ($a in $script:BuildArchs) {
         $layout = "$msixOut\msix-$a"
         Step "$a msix layout" {
@@ -730,6 +753,33 @@ if ($Msix) {
             if (-not $bad.Count) { Write-Host 'msix checks M1-M3 and F1-F7 all passed'; return }
             $bad | ForEach-Object { Write-Host "FAIL $_" }
             throw "msix check: $($bad.Count) failure(s)"
+        }
+    }
+
+    if ($script:BuildArchs.Count -gt 1) {
+        Step 'msix bundle' {
+            $script:TmpFiles.Add($msixBundle)
+            # /bv を省くと、束の版が今の日時になる
+            Invoke-Utf8Step $script:MsixSetup.MakeAppx @('bundle', '/o', '/bv', $script:MsixSetup.Version, '/d', $msixPkg, '/p', $msixBundle)
+        }
+
+        Step 'msix upload' {
+            $script:TmpFiles.Add($msixUpload)
+            if (Test-Path -LiteralPath $msixUpload) { Remove-Item -LiteralPath $msixUpload -Force }
+            $zip = [IO.Compression.ZipFile]::Open($msixUpload, [IO.Compression.ZipArchiveMode]::Create)
+            # 束の中の .msix は圧縮済みなので、詰め直さない
+            try { $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $msixBundle, $msixFiles.Bundle, [IO.Compression.CompressionLevel]::NoCompression) }
+            finally { $zip.Dispose() }
+            Write-Host $msixUpload
+        }
+
+        Step 'msix bundle check' {
+            $bad = @(Test-MsixBundle $msixBundle $msixUpload ([pscustomobject]@{
+                        Version = $script:MsixSetup.Version; MsixNames = @($script:BuildArchs | ForEach-Object { $msixLeaf[$_] })
+                    }))
+            if (-not $bad.Count) { Write-Host 'msix checks B1-B3 all passed'; return }
+            $bad | ForEach-Object { Write-Host "FAIL $_" }
+            throw "msix bundle check: $($bad.Count) failure(s)"
         }
     }
 }
@@ -822,9 +872,9 @@ Step 'finalize' {
         $script:Finalized.Add($n.Sha)
     }
     if ($Msix) {
-        foreach ($a in $script:BuildArchs) {
-            $dest = "$msixOut\$($msixLeaf[$a])"
-            Move-Item -LiteralPath "$msixPkg\$($msixLeaf[$a])" -Destination $dest -Force
+        foreach ($tmp in $msixTmp) {
+            $dest = "$msixOut\$(Split-Path -Leaf $tmp)"
+            Move-Item -LiteralPath $tmp -Destination $dest -Force
             $script:Finalized.Add($dest)
         }
     }
@@ -836,9 +886,14 @@ Step 'finalize' {
         Write-Host "version: $script:Version"
     }
     if ($Msix) {
-        foreach ($a in $script:BuildArchs) { Write-Host "msix: $msixOut\$($msixLeaf[$a])" }
-        if ($script:MsixSetup.Identity.Kind -ceq 'localdev') { Write-Host 'msix identity: local dev' }
-        if ($script:BuildArchs.Count -eq 1) { Write-Host 'no .msixbundle and no .msixupload: they need both archs (-Arch all)' }
+        foreach ($tmp in $msixTmp) { Write-Host "$([IO.Path]::GetExtension($tmp).TrimStart('.')): $msixOut\$(Split-Path -Leaf $tmp)" }
+        $localDev = $script:MsixSetup.Identity.Kind -ceq 'localdev'
+        if ($script:BuildArchs.Count -gt 1) {
+            if ($localDev) { Write-Host 'local dev identity; this .msixupload cannot be submitted to the Store' }
+        } else {
+            if ($localDev) { Write-Host 'local dev identity' }
+            Write-Host 'no .msixbundle and no .msixupload: they need both archs (-Arch all)'
+        }
     }
     Write-Host "commit $script:Commit, uncommitted changes $script:Dirty"
 }
