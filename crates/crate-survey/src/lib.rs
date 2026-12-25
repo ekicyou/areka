@@ -2,6 +2,7 @@
 
 pub mod ascii;
 pub mod count;
+pub mod diff;
 pub mod error;
 pub mod io;
 pub mod modules;
