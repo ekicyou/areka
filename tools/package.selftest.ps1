@@ -147,6 +147,27 @@ $checks = [ordered]@{
         $r = & $judge 'suffixless helper' $m
         Assert ($r -ceq '2 entry not in the allow list: areka-shiori-host.exe | 4 executable not in the allow list: areka-shiori-host.exe') "suffixless helper: $r"
     }
+    'zip map broken zip'       = {
+        $dir = Join-Path (Split-Path -Parent $PSScriptRoot) "target/package-selftest/zipmap-$PID"
+        $null = [IO.Directory]::CreateDirectory($dir)
+        try {
+            $zip = "$dir/broken.zip"
+            $z = [IO.Compression.ZipFile]::Open($zip, 'Create')
+            try { $z.CreateEntry('a.txt').Open().Dispose() } finally { $z.Dispose() }
+            $bytes = [IO.File]::ReadAllBytes($zip)
+            $at = [Text.Encoding]::Latin1.GetString($bytes).IndexOf("PK`u{1}`u{2}", [StringComparison]::Ordinal)
+            Assert ($at -gt 0) 'no central directory in the test zip'
+            $bytes[$at] = 0
+            [IO.File]::WriteAllBytes($zip, $bytes)
+            $threw = $false
+            try { $null = Get-ZipEntryMap $zip } catch { $threw = $true }
+            Assert $threw 'a broken zip was read'
+            $held = $false
+            try { [IO.File]::Open($zip, 'Open', 'ReadWrite', 'None').Dispose() } catch { $held = $true }
+            Assert (-not $held) 'the broken zip is still open'
+        }
+        finally { [GC]::Collect(); [GC]::WaitForPendingFinalizers(); [IO.Directory]::Delete($dir, $true) }
+    }
     'args'                     = {
         $bad = [ordered]@{
             "-SmokeExitMs must be a positive integer (got: 'x')"                                     = @{ Check = $true; SmokeExitMsGiven = $true; SmokeExitMs = 'x' }

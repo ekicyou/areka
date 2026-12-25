@@ -64,10 +64,12 @@ function Get-DeniedImports([string[]]$Imports) {
 }
 
 # zip の項目名（区切りを / に揃える・大文字小文字を区別する）→ 項目。呼ぶ側が .Zip を Dispose する。
+# プロパティの Entries で読むと、PowerShell が例外を飲み込み、壊れた zip が空に見える
 function Get-ZipEntryMap([string]$Path) {
     $zip = [IO.Compression.ZipFile]::OpenRead($Path)
     $map = [hashtable]::new([StringComparer]::Ordinal)
-    foreach ($e in $zip.Entries) { $map[$e.FullName.Replace('\', '/')] = $e }
+    try { foreach ($e in $zip.get_Entries()) { $map[$e.FullName.Replace('\', '/')] = $e } }
+    catch { $zip.Dispose(); throw }
     [pscustomobject]@{ Zip = $zip; Map = $map }
 }
 

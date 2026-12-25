@@ -264,7 +264,7 @@
 - PowerShell では `XmlAttribute` の `InnerText` が空で返ることがあった。XPath で読んだ属性は `.Value` で読む
 - `New-MsixAssets` は `Assets\` の付かない名前 18 個を返し、書き先に元から在るファイルは消さない。4.2 は空の配置フォルダに書く。`Test-MsixContent` の `$AssetNames` も `Assets/` なしの名前で受ける
 - `Test-MsixContent` などの判定は、否が 0 件なら `$null`、1 件なら文字列 1 つが返る。呼ぶ側は `@(…)` で受ける。4.2 は `Test-ZipContent` に合格した zip を渡す（外す exe が zip に無いことは、そちらが見る）
-- `Get-ZipEntryMap`（`tools/package-common.ps1`）は、開いた後の項目の列挙で例外が出ると zip を閉じない（コードを読んだだけで再現はしていない・この spec より前からの形）
+- 完了時にその場で解決: `Get-ZipEntryMap`（`tools/package-common.ps1`）は、壊れた zip を空の zip として返していた（PowerShell がプロパティ `Entries` の例外を飲み込む。この spec より前からの形）。`get_Entries()` で読み、zip を閉じてから例外を投げ直す形に直し、テスト `zip map broken zip` を足した
 - 窓を出すか areka を起動する確かめ（入れた `.msix` の起動・WACK・Sandbox を含む）は、排他テストの机を取って 1 本ずつ行う
 - `/kiro-complete` への申し送り: 全体テストの段 `gui tests` は、通しではまだ一度も走っていない（2026-12-25 時点・個別の合格は見えないデスクトップの中だけ）。赤なら、この spec の範囲外でも原因を直して PR に含め、並走する raise-on-talk・surface-overflow-draw・audit-app-leftovers・reactor-compact-text に原因とコミットを伝える。先に直しの知らせが届いていれば取り込む。GUI テストの分離は PR#782（`47099d154`）で main に入った。このブランチには同じ直しを `ecc74c611` で先に取り込んである
 - `Read-MsixInfo` は、頼んだ CPU 種別が無い束（と CPU 種別の違う単体の `.msix`）でも throw せず、`Dependencies` を空で返す。LocalInstall・LocalSandbox は先に `Archs` を見て、含まれなければ終了コード 3 で止まる。見ないと「依存なし」として進む
