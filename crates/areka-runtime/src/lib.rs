@@ -149,6 +149,20 @@ mod wire_tests;
 #[cfg(test)]
 mod placement_tests;
 
+// 窓の余白の有無と幅を変えて同じ操作を流し、立つ矩形・覚えた値・バルーンの位置を比べるテスト。
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "frame_overflow_parity_memory_tests.rs"]
+mod overflow_parity_memory_tests;
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "frame_overflow_parity_presenter_tests.rs"]
+mod overflow_parity_presenter_tests;
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "frame_overflow_parity_test_support.rs"]
+mod overflow_parity_test_support;
+#[cfg(all(test, target_pointer_width = "64"))]
+#[path = "frame_overflow_parity_tests.rs"]
+mod overflow_parity_tests;
+
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
