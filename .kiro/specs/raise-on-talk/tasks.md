@@ -4,7 +4,7 @@
 
 - [ ] 1. 土台: 前提の確かめと、判断に使う値の口
 
-- [ ] 1.1 `main` を取り込み、設計の前提が今も成り立つかを確かめる
+- [x] 1.1 `main` を取り込み、設計の前提が今も成り立つかを確かめる
   - `emo-text-color-glyph-reuse` の実装が `origin/main` に在ることを確かめてから、作業ブランチへ取り込む。無ければここで止めて報告する
   - 取り込んだ後のコードで、設計の「Revalidation Triggers」の 5 項目と、字の見え方を読む口（`balloon_shown_glyphs`・`shown_boxes`・`target_visible`）が設計のとおりかを読む
   - 同じウェーブの spec と重なる 2 つのファイル（`other_window.rs`・`ghost_session.rs`）が先に変わっていれば、両方の変更を残す前提で設計の記述を今のコードに合わせる
@@ -161,3 +161,16 @@
   - _Depends: 3.3, 4.2_
   - _Dispatch: standard — 場面は設計が挙げるが、実機の画面の操作で確かめる_
   - _Requirements: 1.1, 1.8, 1.9, 2.1, 2.2, 2.5, 5.1, 5.2_
+
+## Implementation Notes
+
+- 1.1 の確かめ（2026-12-25）: 設計の記述と取り込んだ後のコードの違いは 0 件で、`design.md` は直していない。
+  - 取り込んだ物: `origin/main` の 34e56ca5e（`emo-text-color-glyph-reuse`・PR #780）。取り込みのコミットは 55d443945。
+  - 読んで比べた物: 「Revalidation Triggers」の 5 項目、字の見え方を読む口（`balloon_shown_glyphs`・`shown_boxes`・`target_visible`）、「File Structure Plan」と「Components and Interfaces」が名指す今のファイル・関数・型・テスト。
+  - `other_window.rs` と `ghost_session.rs` は、設計を書いた後に変わっていない。
+  - テスト: `cargo test -p areka-emo-text -p areka-runtime` は成功 3761 件・失敗 0 件・無視 48 件（文字の層 1931 件、実行時 1830 件が成功）。
+- 後のタスクへの申し送り（設計は誤っていないが、直す所として挙げていない物）:
+  - 3.3: 偽の画面の道具（`Rig`・`Stage`）は `frame/osuwari_follow_tests.rs` と `osuwari_follow_beside_tests.rs` の中だけで見える。`raise_on_talk_beside_tests.rs` から使うには、`osuwari_follow_beside_tests.rs` の子モジュールとして宣言するか、見える範囲を広げる。
+  - 4.1: `crates/areka/src/settings/settings_tests.rs` は、席を作る補助 `seat` と 3 体目の席の 2 か所で `DisplayScaling` を直に据えている。`RaiseOnTalkSetting` も据えないと、記述を組むたびに `raise_on_talk_missing` の error が残る。
+  - 4.2: `doc/ssp-mcp/areka-tools.md` の「書ける名前と覚える名前」の節も、名前で書ける名前を並べている。答えの表と名前ごとの説明と一緒に、この名前を足す。
+  - 1.4: `crates/areka-emo-text/src/lib.rs` の `SOURCES_OUTSIDE_THE_PURE_SCAN` に `actor_openings_tests.rs` を足す。足さないと、全部のソースがどちらかの表に在ることを見る今のテストが赤になる。
