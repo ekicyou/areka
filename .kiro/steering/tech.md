@@ -1,6 +1,6 @@
 ---
 inclusion: always
-updated_at: 2026-12-22
+updated_at: 2026-12-25
 ---
 
 # Technology Stack
@@ -49,6 +49,7 @@ Rust 2024を前提にしたマルチクレート構成です。wintfはbevy_ecs�
 - **rmcp** (=3.12.1・`default-features = false`＋`server`・`transport-streamable-http-server`): MCP の公式 SDK（Apache-2.0）。JSON-RPC の解釈・`initialize` の版の交渉・`tools/list`／`tools/call` を任せる（受け口の `areka-mcp` が使う・2026-10-03 `areka-P0-mcp-server-core` で追加）。版は `=` で固定し、上げるときは `areka-mcp` の `server_*tests.rs` を全部通してから `doc/ssp-mcp/transport-diff-areka.md` の「測った版と日」を書き直す。既定機能（`macros`・`base64`）は切る＝ツールの登録は `ToolRoute::new_dyn`。**Claude Desktop 向けの中継の exe `areka-mcp-bridge` も同じ版の rmcp を使う**（標準入出力の 1 行 1 要求を areka の MCP の受け口へ届ける・2026-10-10 `areka-P0-mcp-stdio-bridge` で追加）: 機能は `server`・`client`・`transport-streamable-http-client`（標準入出力の輸送と HTTP の送り手は自前で持ち、`transport-io`・`reqwest`・hyper の `client` 機能は使わない）。版は 2 つのクレートで同じ `=` に揃え（テスト専用の `real-run-kit` も同じ `=` の版を `client` だけで持つので、実際は 3 つ）、上げるときは中継のテストも全部通してから（`cargo test -p areka-mcp-bridge`。本物の受け口を相手にするのは `tests/real_receiver_test.rs` と `src/http_tests.rs`・`src/scan_tests.rs`）、`doc/ssp-mcp/bridge-diff-areka.md` の「測った版と日」を書き直す。HTTP の送り手のために、`Cargo.lock` に既にあった `httparse`（応答の頭を解く）と `sse-stream`（rmcp の HTTP の口の署名に出る型）を中継の直接の依存にした（同じく署名に出る `futures`・`http` も直接の依存に書いてある。新しい外部のクレートは 0 個）。中継は crates.io へ出さない（`publish = false`）。開発者の机では、中継 `areka-mcp-bridge.exe` を環境変数 `AREKA_MCP_HOME` の置き場所に置き、Claude Desktop／Claude Code はそこの exe を起こす（`claude mcp add --scope user areka <置き場所>\areka-mcp-bridge.exe` で 1 度登録する。どのワークツリーの areka が動いていても、中継が `areka-mcp-server` と名乗る相手を探してつなぐ）。**中継の exe が変わる変更（`crates/areka-mcp-bridge`・依存先の `areka-mcp`／`areka-user-data`・rmcp の版）を入れてビルドし直したら、そのたびに `pwsh -NoProfile -File <作業木の絶対パス>\tools\mcp-bridge-install.ps1` で置き直す**（release で組み、走っている中継は止めずに `.old-<UTC>.exe` へ改名して入れ替え、標準入力を閉じて起こして終了コード 0 を確かめる。環境変数が無ければ何もせず `FAIL home` で終わる。走っている中継は Claude が起こし直すまで古いまま）。`cargo install` では入れない
 - **tokio** (1・`rt`・`net`・`time`)＋**tokio-util** (0.7・`CancellationToken`): `areka-mcp` の非同期ランタイム。**tokio は MCP のスレッドに閉じる**——`spawn_actor("mcp", …)` で起こしたスレッドの中で `current_thread` を 1 本作って回すだけで、`multi_thread`・`spawn_blocking` は使わず、公開面に tokio の型を出さない（呼び出し側の `fn main()` は同期のまま）。ほかのクレートは tokio に依存しない（UI スレッドの async は `wintf-winmsg-executor`）。例外は別の exe の中継 `areka-mcp-bridge` だけで、その `main` が `current_thread` を 1 本回す（`rt`・`net`・`time`・`io-std`・`io-util`・`sync`。`crates/areka` へは出ない）。もう 1 つの例外はテスト専用の `real-run-kit`（2026-10-19 `areka-P0-real-run-mcp-kit`・実機の試験の窓口）で、子の areka の MCP を rmcp の `client` で呼ぶために、走りごとに `current_thread` を 1 本持ち、呼び手には同期の関数だけを見せる（`rt`・`time`・`macros`）
 - **hyper** (1・`server`・`http1`)＋**hyper-util** (0.1・`tokio`)＋**http-body-util** (0.1)＋**tower-service** (0.3): `areka-mcp` の HTTP/1.1 の受付（`127.0.0.1` の 1 ポート・接続ごとの `serve_connection`）と、rmcp の `StreamableHttpService` を `Service::call` で呼ぶための土台。axum・HTTP/2 は入れない。これら MCP まわりの依存は `crates/areka-mcp/Cargo.toml`（rmcp と tokio は中継の `crates/areka-mcp-bridge/Cargo.toml` とテスト専用の `crates/real-run-kit/Cargo.toml` にも）にだけ書き、根の `[workspace.dependencies]` は変えていない
+- **async-task** (4.7.1・`default-features = false`): 非同期タスクの土台（`wintf-winmsg-executor`）
 - **async-channel** (2): アクターのチャンネル（`areka-actor`）
 - **async-io** (2.6・`default-features = false`): 非同期のタイマー（`areka-session` の `smoke_exit.rs` の有界の自動終了・`wintf`・`areka-runtime`・`areka-placement` は開発専用の依存として持つ）
 - **bevy_utils** (0.20)・**bitflags** (2): `wintf` の補助
@@ -192,6 +193,7 @@ Rust言語の型システムを最大限に活用。`unsafe`ブロックはWindo
 - **確認は `tools/crates-io.ps1`**: 引数なし＝包むだけ（ネットを使わない）・`-Verify`＝組み立てまで（crates.io の索引を読む）・`-Pending`＝ワークスペースの版がまだ crates.io に無いクレートの名前だけを出す
 - **全体テストの段はネットを使わない形で包む**（Testing 節の「ネットへ出るテストは常時テストに入れない」のまま）。組み立てまでの形は手順書と公開の段が使う
 - **公開の段は `.github/workflows/crates-io.yml`**: タグ `v*` の push を自分で受け、同じタグの `release.yml` の回が緑で終わるのを待ってから出す（`release.yml` は呼ばない・`workflow_run` は crates.io の Trusted Publishing が断るので使わない）。やり直しは `workflow_dispatch`（Actions の画面の「Run workflow」に版を渡す）。crates.io への認証は Trusted Publishing だけ（長く使える鍵をリポジトリにも GitHub の秘密の置き場にも置かない）
+- **版の数字の付け方**は `product.md`「版の付け方」
 - **版を上げるときに動かすのは根の `Cargo.toml` の 3 行**（`[workspace.package]` の `version`・`[workspace.dependencies]` の `dola` と `wintf-winmsg-executor` の `version`）と `Cargo.lock`。各クレートの `Cargo.toml` は動かさない
 - 手順書（Trusted Publishing の設定・やり直し・手元から出す予備の手順）は `doc/crates-io-publish.md`
 
