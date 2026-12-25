@@ -110,7 +110,7 @@ pub struct EnabledFeature {
     pub name: String,
 }
 
-/// 再公開 1 件の行。`owner`・`item`・`definition` は、決められないときは無い。
+/// 再公開 1 件の行。決められない物は `owner`・`item`・`definition` が無く、項目の中の物は `owner` だけが在る。
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct ReexportRow {
     #[serde(rename = "crate")]
