@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  MSIX の包みの下回り（読み込み専用）: ConvertTo-MsixVersion（版の変換）・Get-RequiredRuntime（要る Windows App Runtime の名前と版）・Resolve-MsixIdentity（Identity の値を決めて検査する）・New-MsixManifest（雛形からマニフェストを作る）。
+  MSIX の包みの下回り（読み込み専用）: ConvertTo-MsixVersion（版の変換）・Get-RequiredRuntime（要る Windows App Runtime の名前と版）・Resolve-MsixIdentity（Identity の値を決めて検査する）・New-MsixManifest（雛形からマニフェストを作る）・New-MsixAssets（今のアイコンから絵 18 枚を書く）。
 
 .DESCRIPTION
   読み込み用（. で読み込む）。単独で回しても何もしない。
@@ -126,4 +126,23 @@ function New-MsixManifest([string]$Template, [pscustomobject]$Identity, [string]
     # XmlException の文は中身（Identity の値）を引くことがあるので、外へ出さない
     try { [Xml.XmlDocument]::new().LoadXml($text) } catch { throw 'manifest: the result does not parse as XML' }
     $text
+}
+
+# MSIX の絵 18 枚を $AssetsDir（無ければ作る）に書き、ファイル名の一覧を返す。どちらも絶対パス。
+function New-MsixAssets([string]$IconDir, [string]$AssetsDir) {
+    # .NET の例外は文を打ち切るだけなので、呼び手の設定によらず止める
+    $ErrorActionPreference = 'Stop'
+    $scaled = [ordered]@{ 'Square44x44Logo.png' = 44; 'Square150x150Logo.png' = 150; 'StoreLogo.png' = 50 }
+    $copied = [ordered]@{}
+    foreach ($n in 16, 24, 32, 48, 256) {
+        foreach ($q in '', '_altform-unplated', '_altform-lightunplated') { $copied["Square44x44Logo.targetsize-$n$q.png"] = "app-$n.png" }
+    }
+    $missing = @(@('app.png') + @($copied.Values) | Select-Object -Unique |
+            Where-Object { -not (Test-Path -LiteralPath (Join-Path $IconDir $_) -PathType Leaf) })
+    if ($missing) { throw "icon source missing: $($missing -join ', ')" }
+
+    $null = [IO.Directory]::CreateDirectory($AssetsDir)
+    foreach ($name in $scaled.Keys) { Save-ScaledPng (Join-Path $IconDir 'app.png') $scaled[$name] (Join-Path $AssetsDir $name) }
+    foreach ($name in $copied.Keys) { [IO.File]::Copy((Join-Path $IconDir $copied[$name]), (Join-Path $AssetsDir $name), $true) }
+    @($scaled.Keys) + @($copied.Keys)
 }

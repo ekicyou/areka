@@ -94,7 +94,7 @@
   - _Dispatch: mechanical — 関数の形とテストの値を設計が与える_
   - _Requirements: 2.1, 2.4, 2.5, 2.6, 2.7, 2.8, 5.1, 5.4, 6.7_
 
-- [ ] 3.4 MSIX 用の絵 18 枚を、今のアイコンから書き出す
+- [x] 3.4 MSIX 用の絵 18 枚を、今のアイコンから書き出す
   - 3 枚は原画から縮め、15 枚は今ある寸法ごとの絵を写す。W11 で PRI を使わないと決めたら 3 枚だけにする
   - 書いた枚数と、名前どおりの寸法を見る検査が通る
   - _Boundary: IconAssets_
@@ -262,3 +262,4 @@
 - 中継を隠す指定・別名・絵のパスの誤りは `New-MsixManifest` の検査では見つからない。マニフェストの判定（F1〜F7）のタスクで、本物の雛形から作ったマニフェストが合格する検査を必ず入れる
 - `New-MsixManifest` は空の Identity を断らない。4.1・4.2 は `Resolve-MsixIdentity` の `Error` を見て止まってから呼ぶ
 - PowerShell では `XmlAttribute` の `InnerText` が空で返ることがあった。XPath で読んだ属性は `.Value` で読む
+- `New-MsixAssets` は `Assets\` の付かない名前 18 個を返し、書き先に元から在るファイルは消さない。4.2 は空の配置フォルダに書く。`Test-MsixContent` の `$AssetNames` も `Assets/` なしの名前で受ける

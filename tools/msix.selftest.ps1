@@ -17,18 +17,18 @@ function Assert-Throws([scriptblock]$Body, [string]$Pattern, [string]$What) {
     Assert ($message -cnotmatch '[^\x20-\x7E]') "${What}: message is not printable ASCII"
 }
 
-# 失敗の結果: $Named の名前を挙げ、$Unnamed の名前も $Values のどの値も含まない。
+# A failed result: names every $Named, and neither an $Unnamed name nor any of the $Values.
 function Assert-IdentityError($Result, [string[]]$Named, [string[]]$Unnamed, [string[]]$Values) {
     $e = $Result.Error
     Assert ($e -is [string]) 'no error'
     Assert ($e -cnotmatch '[^\x20-\x7E]') 'error is not printable ASCII'
-    # 引数名・環境変数名（-MsixName など）は数えない
+    # Argument and variable names (-MsixName and the like) do not count.
     foreach ($n in $Named) { Assert ($e -cmatch "(?<![-\w])$n\b") "'$e' does not name $n" }
     foreach ($n in $Unnamed) { Assert ($e -cnotmatch "(?<![-\w])$n\b") "'$e' names $n" }
     foreach ($v in $Values) { Assert (-not $e.Contains($v)) "'$e' contains a value" }
 }
 
-# 本物の雛形と、本物の Rust のソースから読んだ Runtime でマニフェストの文字列を作る。
+# Manifest text from the real template and the Runtime read from the real Rust sources.
 function New-TestManifest([hashtable]$Identity = $MSIX_DEV_IDENTITY, [string]$Arch = 'x64', [string]$Template) {
     if (-not $PSBoundParameters.ContainsKey('Template')) {
         $Template = [IO.File]::ReadAllText((Join-Path (Split-Path -Parent $PSScriptRoot) 'dist/msix/AppxManifest.template.xml'))
@@ -42,7 +42,7 @@ function Read-TestManifest([string]$Text) {
     $ns = [Xml.XmlNamespaceManager]::new($doc.NameTable)
     $ns.AddNamespace('m', 'http://schemas.microsoft.com/appx/manifest/foundation/windows10')
     $ns.AddNamespace('uap', 'http://schemas.microsoft.com/appx/manifest/uap/windows10')
-    # 当たった節の値（属性か要素の中身）を順に返す
+    # Returns the matched values (attribute value or element text) in order.
     { param($XPath) $doc.SelectNodes($XPath, $ns) | ForEach-Object { $_ -is [Xml.XmlAttribute] ? $_.Value : $_.InnerText } }.GetNewClosure()
 }
 
@@ -191,7 +191,7 @@ $msixChecks = [ordered]@{
         Assert-IdentityError (Resolve-MsixIdentity $all @{}) @($all.Keys) @() $all.Values
     }
     'identity long bad input'    = {
-        # ".*" が組の区切りをまたげるので、後戻りする照合では終わらない入力
+        # ".*" can span the separators, so a backtracking match would never finish on this input.
         $slow = @{ Name = 'abc'; Publisher = 'CN=""' + (', CN=""' * 1000) + ','; PublisherDisplayName = 'a' }
         $watch = [Diagnostics.Stopwatch]::StartNew()
         Assert-IdentityError (Resolve-MsixIdentity $slow @{}) 'Publisher' 'Name', 'PublisherDisplayName' @()
@@ -245,7 +245,7 @@ $msixChecks = [ordered]@{
         }
         Assert-Throws { New-TestManifest -Template '<a b="{{OTHER}}"/>' } '\{\{OTHER\}\}' 'the message names the placeholder'
         Assert-Throws { New-TestManifest -Template '<a>{{NAME}}' } 'does not parse as XML' 'broken template'
-        # XML に書けない文字
+        # Characters XML cannot carry.
         foreach ($bad in "`u{0001}", "`u{0000}", "`u{FFFE}", [string][char]0xD800) {
             foreach ($k in 'Name', 'PublisherDisplayName') {
                 $identity = $MSIX_DEV_IDENTITY.Clone()
@@ -254,6 +254,50 @@ $msixChecks = [ordered]@{
                 Assert-Throws { New-TestManifest $identity } 'does not parse as XML' $what
                 try { $null = New-TestManifest $identity } catch { Assert ($_.Exception.Message -cnotmatch 'secret') "${what}: value in message" }
             }
+        }
+    }
+    'msix assets'                = {
+        $icons = Join-Path (Split-Path -Parent $PSScriptRoot) 'crates/areka/icon'
+        $out = Join-Path $base 'msix-assets/Assets'
+        $returned = @(New-MsixAssets $icons $out)
+        # name = size, source of a byte copy (null when scaled)
+        $expected = [ordered]@{ 'Square44x44Logo.png' = @(44, $null); 'Square150x150Logo.png' = @(150, $null); 'StoreLogo.png' = @(50, $null) }
+        foreach ($n in 16, 24, 32, 48, 256) {
+            foreach ($q in '', '_altform-unplated', '_altform-lightunplated') {
+                $expected["Square44x44Logo.targetsize-$n$q.png"] = @($n, "app-$n.png")
+            }
+        }
+        $want = @($expected.Keys | Sort-Object) -join '|'
+        $got = @(Get-ChildItem -LiteralPath $out -Force | ForEach-Object Name | Sort-Object) -join '|'
+        Assert ($expected.Count -eq 18 -and $got -ceq $want) "files: $got"
+        Assert ((@($returned | Sort-Object) -join '|') -ceq $want) "returned: $($returned -join '|')"
+        foreach ($name in $expected.Keys) {
+            $size, $source = $expected[$name]
+            $b = [IO.File]::ReadAllBytes((Join-Path $out $name))
+            Assert ([Text.Encoding]::ASCII.GetString($b, 12, 4) -ceq 'IHDR') "${name}: no IHDR"
+            # IHDR width and height, big-endian
+            $w, $h = 16, 20 | ForEach-Object { [Net.IPAddress]::NetworkToHostOrder([BitConverter]::ToInt32($b, $_)) }
+            Assert ($w -eq $size -and $h -eq $size) "$name is ${w}x$h"
+            $src = Join-Path $icons ($source ?? 'app.png')
+            if (-not $source) {
+                $scaled = Join-Path $base "msix-scaled-$name"
+                Save-ScaledPng $src $size $scaled
+                $src = $scaled
+            }
+            Assert ([Linq.Enumerable]::SequenceEqual($b, [IO.File]::ReadAllBytes($src))) "$name differs from $src"
+        }
+    }
+    'msix assets missing source' = {
+        $icons = Join-Path (Split-Path -Parent $PSScriptRoot) 'crates/areka/icon'
+        foreach ($gone in 'app.png', 'app-256.png') {
+            $in = Join-Path $base "msix-icons-without-$gone"
+            [void][IO.Directory]::CreateDirectory($in)
+            foreach ($f in 'app.png', 'app-16.png', 'app-24.png', 'app-32.png', 'app-48.png', 'app-256.png') {
+                if ($f -ne $gone) { [IO.File]::Copy((Join-Path $icons $f), (Join-Path $in $f)) }
+            }
+            $out = Join-Path $base "msix-assets-without-$gone"
+            Assert-Throws { New-MsixAssets $in $out } "missing.*$([regex]::Escape($gone))" $gone
+            Assert (-not [IO.Directory]::Exists($out)) "${gone}: wrote before failing"
         }
     }
 }
