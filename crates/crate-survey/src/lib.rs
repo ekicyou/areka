@@ -3,3 +3,11 @@
 pub mod ascii;
 pub mod error;
 pub mod io;
+
+#[cfg(test)]
+#[path = "lib_test_support.rs"]
+pub(crate) mod lib_test_support;
+
+#[cfg(test)]
+#[path = "lib_support_tests.rs"]
+mod support_tests;
