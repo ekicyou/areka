@@ -415,7 +415,11 @@ fn try_fit(hwnd: HWND, scale: f64) -> Result<(f64, f64), String> {
     if client.right <= 0 || client.bottom <= 0 {
         return Err("the client area is empty".to_string());
     }
-    Ok(minimum_size(scale, (client.right, client.bottom), dpi))
+    Ok(minimum_size(
+        (MIN_CLIENT.0 * scale, MIN_CLIENT.1),
+        (client.right, client.bottom),
+        dpi,
+    ))
 }
 
 impl Component for SettingsWindow {

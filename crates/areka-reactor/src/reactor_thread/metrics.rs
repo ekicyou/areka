@@ -1,4 +1,4 @@
-//! 画面の部品の寸法と、設定の窓の大きさの計算。
+//! 画面の部品の寸法と、設定の窓・文章の窓の大きさの計算。
 
 use crate::api::{SettingsPage, SettingsWindowDescription};
 use crate::bindings::{RECT, Thickness};
@@ -95,8 +95,16 @@ pub(super) const CONTENT_LINE: f64 = 2.0;
 // of client height; with no slack the longest page gets a scroll bar at 150%.
 const PIXEL_ROUNDING: f64 = 2.0;
 
-/// 窓の中身の最小の大きさ。
+/// 設定の窓の中身の最小の大きさ。
 pub(super) const MIN_CLIENT: (f64, f64) = (480.0, 240.0);
+
+/// 文章の窓を開くときの中身の大きさ。
+#[allow(dead_code)]
+pub(super) const TEXT_CLIENT: (f64, f64) = (720.0, 640.0);
+
+/// 文章の窓の小さくできる限り。
+#[allow(dead_code)]
+pub(super) const MIN_TEXT_CLIENT: (f64, f64) = (480.0, 320.0);
 
 /// 中身の幅の上限（外側の余白を含む）。
 pub(super) const MAX_CONTENT: f64 = 560.0;
@@ -196,12 +204,25 @@ pub(super) fn fit_to_work_area(window: RECT, work: RECT) -> Option<RECT> {
     })
 }
 
-/// 窓に渡す最小の大きさ。`client` は今の中身の大きさで、単位は画面の画素。
-pub(super) fn minimum_size(scale: f64, client: (i32, i32), dpi: u32) -> (f64, f64) {
+/// 窓の最小の大きさ。`base` は窓ごとの下限、`client` は今の中身の大きさで、単位は画面の画素。
+pub(super) fn minimum_size(base: (f64, f64), client: (i32, i32), dpi: u32) -> (f64, f64) {
     let logical = |pixels: i32| f64::from(pixels) * 96.0 / f64::from(dpi);
+    (base.0.min(logical(client.0)), base.1.min(logical(client.1)))
+}
+
+/// 小さくできる限りを、枠を含む画面の画素に直す。`border` は枠 1 辺の太さ、`work` は作業域の幅と高さ。
+#[allow(dead_code)]
+pub(super) fn minimum_track(
+    minimum: (f64, f64),
+    dpi: u32,
+    border: i32,
+    work: (i32, i32),
+) -> (i32, i32) {
+    let pixels = |logical: f64| (logical * f64::from(dpi) / 96.0).round() as i32;
+    // The content reaches up into the title bar, so there is no frame above it.
     (
-        (MIN_CLIENT.0 * scale).min(logical(client.0)),
-        MIN_CLIENT.1.min(logical(client.1)),
+        (pixels(minimum.0) + 2 * border).min(work.0),
+        (pixels(minimum.1) + border).min(work.1),
     )
 }
 
