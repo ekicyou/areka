@@ -110,7 +110,7 @@
   - _Dispatch: standard — 符号化された名前と空のフォルダの扱いを組む_
   - _Requirements: 1.4, 1.10, 2.5, 6.1, 6.3, 6.6, 6.7_
 
-- [ ] 3.6 `.msix` のマニフェストを読み戻して判定する
+- [x] 3.6 `.msix` のマニフェストを読み戻して判定する
   - 判定 F1〜F7 を作り、否を全部返す
   - 権限の追加・別名の指す exe の違い・見える項目が 2 つ・絵の欠けが否になり、3.3 の作ったマニフェストが合格する
   - _Boundary: MsixCheck のマニフェストの判定_
@@ -264,3 +264,5 @@
 - PowerShell では `XmlAttribute` の `InnerText` が空で返ることがあった。XPath で読んだ属性は `.Value` で読む
 - `New-MsixAssets` は `Assets\` の付かない名前 18 個を返し、書き先に元から在るファイルは消さない。4.2 は空の配置フォルダに書く。`Test-MsixContent` の `$AssetNames` も `Assets/` なしの名前で受ける
 - `Test-MsixContent` などの判定は、否が 0 件なら `$null`、1 件なら文字列 1 つが返る。呼ぶ側は `@(…)` で受ける。4.2 は `Test-ZipContent` に合格した zip を渡す（外す exe が zip に無いことは、そちらが見る）
+- `Get-ZipEntryMap`（`tools/package-common.ps1`）は、開いた後の項目の列挙で例外が出ると zip を閉じない（コードを読んだだけで再現はしていない・この spec より前からの形）
+- 窓を出すか areka を起動する確かめ（入れた `.msix` の起動・WACK・Sandbox を含む）は、排他テストの机を取って 1 本ずつ行う

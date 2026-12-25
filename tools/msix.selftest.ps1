@@ -76,6 +76,29 @@ function Get-MsixContentFails([scriptblock]$Mutate = {}, [string]$Arch = 'x64') 
     $fails -join ' | '
 }
 
+# Puts a manifest from the real template into a fake .msix with the files it points at, applies $Swaps (from, to, from,
+# to, ...; each "from" must be in the text exactly once), leaves out the entries $Without, and returns the failures.
+function Get-MsixManifestFails([string[]]$Swaps = @(), [string[]]$Without = @(), [string]$Arch = 'x64', [hashtable]$Identity = $MSIX_DEV_IDENTITY, [hashtable]$ExpectedIdentity = $Identity) {
+    $text = New-TestManifest $Identity $Arch
+    for ($i = 0; $i -lt $Swaps.Count; $i += 2) {
+        Assert ($text.Split($Swaps[$i]).Count -eq 2) "not in the manifest exactly once: $($Swaps[$i])"
+        $text = $text.Replace($Swaps[$i], $Swaps[$i + 1])
+    }
+    $entries = [ordered]@{ 'AppxManifest.xml' = [Text.Encoding]::UTF8.GetBytes($text) }
+    foreach ($n in 'areka.exe', 'areka-mcp-bridge.exe', 'Assets/StoreLogo.png', 'Assets/Square150x150Logo.png', 'Assets/Square44x44Logo%2Epng') {
+        $entries[$n] = [byte[]]@()
+    }
+    foreach ($n in $Without) { $entries.Remove($n) }
+    $path = Join-Path $base "msix-manifest-$([guid]::NewGuid()).msix"
+    New-Zip $path $entries
+    $expected = [pscustomobject]@{ Identity = [pscustomobject]$ExpectedIdentity; Version = '1.2.3.0'; Arch = $Arch; Runtime = Get-RequiredRuntime }
+    $fails = @(Test-MsixManifest $path $expected)
+    foreach ($f in $fails) { Assert ($f -is [string] -and $f -cmatch '\A[\x20-\x7E]+\z') "not a printable ASCII string: $(Show-Ascii "$f")" }
+    [IO.File]::Delete($path)
+    Assert (-not [IO.File]::Exists($path)) 'the .msix is still open'
+    $fails
+}
+
 $msixChecks = [ordered]@{
     'msix version'               = {
         foreach ($c in @(@('0.4.1', '0.4.1.0'), @('0.0.0', '0.0.0.0'), @('65535.65535.65535', '65535.65535.65535.0'))) {
@@ -393,14 +416,106 @@ $msixChecks = [ordered]@{
             Assert $threw "did not throw: $($c -join ', ')"
         }
         # A .NET exception stops the function anywhere under a try, so only a caller without one shows that it stops by itself.
-        $ps = [powershell]::Create()
-        try {
-            $null = $ps.AddScript('param($Lib, $Junk, $Zip) . $Lib; $null = Test-MsixContent $Junk $Zip x64 @(); "went on"')
-            $null = $ps.AddArgument((Join-Path $PSScriptRoot 'msix-common.ps1')).AddArgument($junk).AddArgument($zip)
-            $out = try { $ps.Invoke() } catch { 'stopped' }
-            Assert ("$out" -ceq 'stopped') "caller without try: $out"
-        } finally { $ps.Dispose() }
+        foreach ($call in 'Test-MsixContent $Junk $Zip x64 @()', 'Test-MsixManifest $Junk ([pscustomobject]@{})') {
+            $ps = [powershell]::Create()
+            try {
+                $null = $ps.AddScript("param(`$Lib, `$Junk, `$Zip) . `$Lib; `$null = $call; 'went on'")
+                $null = $ps.AddArgument((Join-Path $PSScriptRoot 'msix-common.ps1')).AddArgument($junk).AddArgument($zip)
+                $out = try { $ps.Invoke() } catch { "stopped: $($_.Exception.InnerException.GetType().Name)" }
+                Assert ("$out" -cmatch '\Astopped: ' -and "$out" -cnotmatch 'CommandNotFound') "caller without try, ${call}: $out"
+            } finally { $ps.Dispose() }
+        }
         [IO.File]::Delete($zip)
         Assert (-not [IO.File]::Exists($zip)) 'the zip is still open'
+    }
+    'msix manifest good'         = {
+        $store = @{ Name = '12345.example'; Publisher = 'CN="a & b", O=<c>'; PublisherDisplayName = "`u{3042} & `"Co`"" }
+        foreach ($arch in 'x64', 'arm64') {
+            foreach ($identity in $MSIX_DEV_IDENTITY, $store) {
+                $r = @(Get-MsixManifestFails -Arch $arch -Identity $identity) -join ' | '
+                Assert ($r -ceq '') "${arch}: $r"
+            }
+        }
+    }
+    'msix manifest failures'     = {
+        $runtime = Get-RequiredRuntime
+        $dep = '<PackageDependency Name="Microsoft.VCLibs.140.00.UWPDesktop"'
+        $listener = '<uap3:Capability Name="userNotificationListener"/>'
+        $trust = '<rescap:Capability Name="runFullTrust"/>'
+        $areka = 'Category="windows.appExecutionAlias" Executable="areka.exe"'
+        $bridge = 'Category="windows.appExecutionAlias" Executable="areka-mcp-bridge.exe"'
+        # expected check, from, to, from, to, ...
+        $cases = @(
+            , @('F1 Identity Version', 'Version="1.2.3.0"', 'Version="1.2.3.1"')
+            , @('F1 Identity ProcessorArchitecture', 'ProcessorArchitecture="x64"', 'ProcessorArchitecture="arm64"')
+            , @('F1 Identity ProcessorArchitecture', ' ProcessorArchitecture="x64"', '')
+            , @('F1 Identity Name', 'Name="areka.LocalDev"', 'Name="Areka.LocalDev"')
+            # A zero width space, which a culture-aware comparison would ignore.
+            , @('F1 Identity Publisher', 'CN=areka-localdev', 'CN=areka-localdev&#x200B;')
+            , @('F2 PublisherDisplayName', 'areka (local dev)', 'areka')
+            , @('F2 package display name', '<DisplayName>areka<', '<DisplayName>Areka<')
+            , @('F2 app display name', 'DisplayName="areka" ', 'DisplayName="Areka" ')
+            , @('F2 device family', 'Name="Windows.Desktop"', 'Name="Windows.Universal"')
+            , @('F2 OS minimum', '10.0.22000.0', '10.0.19041.0')
+            , @('F2 languages', 'Language="ja-JP"', 'Language="en-US"')
+            , @('F2 languages', '<Resource Language="ja-JP"/>', '<Resource Language="ja-JP"/><Resource Language="en-US"/>')
+            , @('F3 runtime minimum version', "MinVersion=`"$($runtime.Version)`"", 'MinVersion="1.0.0.0"')
+            , @('F3 dependencies', "Name=`"$($runtime.Name)`"", 'Name="Microsoft.WindowsAppRuntime.1.8"')
+            , @('F3 dependencies|F3 runtime minimum version', 'Microsoft.VCLibs.140.00.UWPDesktop" MinVersion="14.0.24217.0', "$($runtime.Name)`" MinVersion=`"$($runtime.Version)")
+            , @('F3 dependencies', '</Dependencies>', '<uap3:MainPackageDependency Name="a"/></Dependencies>')
+            , @('F4 capabilities', $trust, "$trust<Capability Name=`"internetClient`"/>")
+            , @('F4 capabilities', $trust, "$trust<DeviceCapability Name=`"microphone`"/>")
+            , @('F4 capabilities', $trust, "$trust$trust")
+            , @('F4 capabilities', $trust, '')
+            , @('F4 capabilities', $trust, '<Capability Name="runFullTrust"/>')
+            , @('F4 capabilities', $listener, '<rescap:Capability Name="userNotificationListener"/>')
+            , @('F5 aliases', 'Alias="areka-mcp-bridge.exe"', 'Alias="bridge.exe"')
+            , @('F5 aliases', $bridge, $areka)
+            , @('F5 aliases', $areka, 'Category="windows.appExecutionAlias"')
+            , @('F5 aliases', $areka, 'Category="windows.other" Executable="areka.exe"')
+            # Both aliases point at the exe of their name, but each sits in the other Application.
+            , @('F5 aliases', $areka, 'SWAP', $bridge, $areka, 'SWAP', $bridge,
+                'Alias="areka.exe"', 'SWAP', 'Alias="areka-mcp-bridge.exe"', 'Alias="areka.exe"', 'SWAP', 'Alias="areka-mcp-bridge.exe"')
+            , @('F5 aliases', '<uap5:ExecutionAlias Alias="areka.exe"/>', '')
+            , @('F5 aliases', '<uap5:ExecutionAlias Alias="areka.exe"/>', '<uap5:ExecutionAlias Alias="areka.exe"/><uap3:ExecutionAlias Alias="a.exe"/>')
+            , @('F6 visible apps', ' AppListEntry="none"', '')
+            , @('F6 visible apps', 'AppListEntry="none"', 'AppListEntry="default"')
+            , @('F6 visible apps', 'DisplayName="areka" ', 'DisplayName="areka" AppListEntry="none" ')
+        )
+        foreach ($c in $cases) {
+            $r = @(Get-MsixManifestFails $c[1..($c.Count - 1)])
+            Assert ((@($r -creplace ':.*') -join '|') -ceq $c[0]) "$($c -join ' ~ '): got $($r -join ' | ')"
+        }
+    }
+    'msix manifest files'        = {
+        foreach ($n in 'areka-mcp-bridge.exe', 'Assets/StoreLogo.png', 'Assets/Square150x150Logo.png') {
+            $r = @(Get-MsixManifestFails -Without $n) -join ' | '
+            Assert ($r -ceq "F7 file missing: $n") "without ${n}: $r"
+        }
+        foreach ($c in @(@('<Logo>Assets\StoreLogo.png', '<Logo>Assets\Other.png'),
+                @('Square44x44Logo="Assets\Square44x44Logo.png"/>', 'Square44x44Logo="Assets\Other.png"/>'),
+                @('Square44x44Logo.png" AppListEntry', 'Square44x44Logo.png" Wide310x150Logo="Assets\Other.png" AppListEntry'))) {
+            $r = @(Get-MsixManifestFails $c) -join ' | '
+            Assert ($r -ceq 'F7 file missing: Assets/Other.png') "$($c[1]): $r"
+        }
+    }
+    'msix manifest all failures' = {
+        $r = @(Get-MsixManifestFails @('10.0.22000.0', '10.0.19041.0', ' AppListEntry="none"', '') -Without 'Assets/StoreLogo.png')
+        $want = "F2 OS minimum: got '10.0.19041.0', expected '10.0.22000.0'", "F6 visible apps: got 'areka-mcp-bridge.exe, areka.exe', expected 'areka.exe'", 'F7 file missing: Assets/StoreLogo.png'
+        Assert (($r -join ' | ') -ceq ($want -join ' | ')) "got: $($r -join ' | ')"
+
+        # Values of the identity stay out of the messages, whichever side they are on.
+        $store = @{ Name = 'secret.name'; Publisher = 'CN=secret'; PublisherDisplayName = 'secret inc.' }
+        foreach ($pair in @(@($store, $MSIX_DEV_IDENTITY), @($MSIX_DEV_IDENTITY, $store))) {
+            $r = @(Get-MsixManifestFails -Identity $pair[0] -ExpectedIdentity $pair[1])
+            Assert ((@($r -creplace ':.*') -join '|') -ceq 'F1 Identity Name|F1 Identity Publisher|F2 PublisherDisplayName') "got: $($r -join ' | ')"
+            Assert (($r -join ' | ') -notmatch 'secret|local') "value in message: $($r -join ' | ')"
+        }
+    }
+    'msix manifest unreadable'   = {
+        $r = @(Get-MsixManifestFails -Without 'AppxManifest.xml') -join ' | '
+        Assert ($r -ceq 'F1 AppxManifest.xml is missing') "missing: $r"
+        $r = @(Get-MsixManifestFails @('</Package>', '')) -join ' | '
+        Assert ($r -ceq 'F1 AppxManifest.xml does not parse as XML') "broken: $r"
     }
 }

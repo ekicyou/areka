@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  MSIX の包みの下回り（読み込み専用）: ConvertTo-MsixVersion（版の変換）・Get-RequiredRuntime（要る Windows App Runtime の名前と版）・Resolve-MsixIdentity（Identity の値を決めて検査する）・New-MsixManifest（雛形からマニフェストを作る）・New-MsixAssets（今のアイコンから絵 18 枚を書く）・ConvertFrom-MsixEntryName（.msix の項目の名前を復号する）・Test-MsixContent（.msix の中身を zip と突き合わせる）。
+  MSIX の包みの下回り（読み込み専用）: ConvertTo-MsixVersion（版の変換）・Get-RequiredRuntime（要る Windows App Runtime の名前と版）・Resolve-MsixIdentity（Identity の値を決めて検査する）・New-MsixManifest（雛形からマニフェストを作る）・New-MsixAssets（今のアイコンから絵 18 枚を書く）・ConvertFrom-MsixEntryName（.msix の項目の名前を復号する）・Test-MsixContent（.msix の中身を zip と突き合わせる）・Test-MsixManifest（.msix のマニフェストを読み戻して判定する）。
 
 .DESCRIPTION
   読み込み用（. で読み込む）。単独で回しても何もしない。
@@ -193,4 +193,68 @@ function Test-MsixContent([string]$MsixPath, [string]$ZipPath, [string]$Arch, [s
         foreach ($z in $msix, $zip) { if ($z) { $z.Zip.Dispose() } }
     }
     $bad.ToArray()
+}
+
+# .msix のマニフェストを読み戻し、判定 F1〜F7 の否の文を全部返す（空なら合格・呼ぶ側は @() で包む）。読めない .msix は throw、
+# マニフェストが無いか XML でなければ F1 の否。$Expected は { Identity = { Name; Publisher; PublisherDisplayName }; Version; Arch; Runtime = { Name; Version } }。
+function Test-MsixManifest([string]$MsixPath, [pscustomobject]$Expected) {
+    # .NET の例外は文を打ち切るだけなので、呼び手の設定によらず止める
+    $ErrorActionPreference = 'Stop'
+    $msix = $null
+    try {
+        $msix = Get-ZipEntryMap $MsixPath
+        $files = [Collections.Generic.HashSet[string]]::new([string[]]@($msix.Zip.Entries | ForEach-Object { ConvertFrom-MsixEntryName $_.FullName }), [StringComparer]::Ordinal)
+        $entry = $msix.Map['AppxManifest.xml']
+        if (-not $entry) { return 'F1 AppxManifest.xml is missing' }
+        $bytes = Read-ZipEntry $entry
+    } finally { if ($msix) { $msix.Zip.Dispose() } }
+    $doc = [Xml.XmlDocument]::new()
+    # XmlException の文は中身（Identity の値）を引くことがあるので、外へ出さない
+    try { $doc.Load([IO.MemoryStream]::new($bytes)) } catch { return 'F1 AppxManifest.xml does not parse as XML' }
+
+    $foundation = 'http://schemas.microsoft.com/appx/manifest/foundation/windows10'
+    $uap = 'http://schemas.microsoft.com/appx/manifest/uap/windows10'
+    $ns = [Xml.XmlNamespaceManager]::new($doc.NameTable)
+    $ns.AddNamespace('m', $foundation)
+    $ns.AddNamespace('uap', $uap)
+    $ns.AddNamespace('uap5', "$uap/5")
+    $nav = $doc.CreateNavigator()
+    # $XPath に当たる節ごとに式 $Value の文字列を出す
+    $read = { param($XPath, $Value) foreach ($n in $nav.Select($XPath, $ns)) { $n.Evaluate("string($Value)", $ns) } }
+
+    $id = $Expected.Identity
+    $vclibs = 'Microsoft.VCLibs.140.00.UWPDesktop'
+    $element = 'concat(namespace-uri(), " ", local-name(), " ", @Name)'
+    $alias = 'concat(ancestor::m:Application/@Executable, " > ", ancestor::uap5:Extension[@Category="windows.appExecutionAlias"]/@Executable, " > ", self::uap5:ExecutionAlias/@Alias)'
+    # 名前・節・節から読む式・期待の並び（順は問わない）・値を文に出さない印
+    $rows = @(
+        , @('F1 Identity Name', '/m:Package/m:Identity', '@Name', $id.Name, $true)
+        , @('F1 Identity Publisher', '/m:Package/m:Identity', '@Publisher', $id.Publisher, $true)
+        , @('F1 Identity Version', '/m:Package/m:Identity', '@Version', $Expected.Version)
+        , @('F1 Identity ProcessorArchitecture', '/m:Package/m:Identity', '@ProcessorArchitecture', $Expected.Arch)
+        , @('F2 package display name', '/m:Package/m:Properties/m:DisplayName', '.', 'areka')
+        , @('F2 app display name', '/m:Package/m:Applications/m:Application[1]/uap:VisualElements', '@DisplayName', 'areka')
+        , @('F2 PublisherDisplayName', '/m:Package/m:Properties/m:PublisherDisplayName', '.', $id.PublisherDisplayName, $true)
+        , @('F2 device family', '/m:Package/m:Dependencies/m:TargetDeviceFamily', '@Name', 'Windows.Desktop')
+        , @('F2 OS minimum', '/m:Package/m:Dependencies/m:TargetDeviceFamily', '@MinVersion', '10.0.22000.0')
+        , @('F2 languages', '/m:Package/m:Resources/m:Resource', '@Language', 'ja-JP')
+        , @('F3 dependencies', '/m:Package/m:Dependencies/*[not(self::m:TargetDeviceFamily)]', $element,
+            @("$foundation PackageDependency $($Expected.Runtime.Name)", "$foundation PackageDependency $vclibs"))
+        , @('F3 runtime minimum version', "/m:Package/m:Dependencies/m:PackageDependency[@Name!='$vclibs']", '@MinVersion', $Expected.Runtime.Version)
+        , @('F4 capabilities', '//*[local-name()="Capabilities"]/*', $element,
+            @("$uap/3 Capability userNotificationListener", "$foundation/restrictedcapabilities Capability runFullTrust"))
+        , @('F5 aliases', '//*[local-name()="ExecutionAlias"]', $alias,
+            @('areka.exe > areka.exe > areka.exe', 'areka-mcp-bridge.exe > areka-mcp-bridge.exe > areka-mcp-bridge.exe'))
+        , @('F6 visible apps', '//m:Application[not(uap:VisualElements/@AppListEntry="none")]', '@Executable', 'areka.exe')
+    )
+    foreach ($row in $rows) {
+        $name, $xpath, $value, $want, $secret = $row
+        $got = [string[]]@(& $read $xpath $value | Sort-Object)
+        $want = [string[]]@($want | Sort-Object)
+        # -ceq は幅の無い文字などを読み飛ばすので使わない
+        if ([Linq.Enumerable]::SequenceEqual($got, $want)) { continue }
+        $secret ? "${name}: differs from the expected value" : "${name}: got '$(Show-Ascii ($got -join ', ') 0)', expected '$(Show-Ascii ($want -join ', ') 0)'"
+    }
+    & $read '//@Executable | //@*[contains(local-name(), "Logo")] | //*[local-name()="Logo"]' '.' | ForEach-Object { $_.Replace('\', '/') } |
+        Where-Object { -not $files.Contains($_) } | Sort-Object -Unique -CaseSensitive | ForEach-Object { "F7 file missing: $(Show-Ascii $_ 0)" }
 }
