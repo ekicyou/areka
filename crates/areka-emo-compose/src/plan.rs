@@ -50,7 +50,8 @@ use crate::world::{AtlasBinding, EmoWorld, Records, SurfaceIndex};
 
 #[path = "plan_extent.rs"]
 mod extent;
-pub(crate) use extent::{MAX_AREA, MAX_EXTENT, build_extents};
+pub(crate) use extent::build_extents;
+pub use extent::{MAX_AREA, MAX_EXTENT};
 #[cfg(test)]
 pub(crate) use extent::{build_extents_limited, compute_extent, compute_extent_limited};
 
