@@ -435,7 +435,7 @@ where
             from_x = slot.current_x,
             to_x,
             dx = to_x.saturating_sub(slot.current_x),
-            "chain_realign: 拡大率の後の詰め直しで組の判断を下した（要件 7.1）"
+            "chain_realign: 拡大率の後の詰め直しで組の判断を下した"
         );
         if let Some(to) = to
             && let Some(&(_, entity, _)) = targets.iter().find(|(s, _, _)| *s == slot.scope)
@@ -531,7 +531,7 @@ fn defer_chain_realign(world: &mut World, seat: GhostSeatId, reason: ChainDeferR
         scope = ?reason.scope(),
         reason = reason.as_str(),
         detail = %reason,
-        "chain_realign: 遷移後の連鎖の解き直しが続けて見送られている（隣接が崩れたままの可能性・要件 6.3）"
+        "chain_realign: 遷移後の連鎖の解き直しが続けて見送られている（隣接が崩れたままの可能性）"
     );
 }
 
