@@ -10,6 +10,7 @@ mod names;
 pub mod report;
 pub mod resolve;
 pub mod source;
+pub mod summary;
 pub mod workspace;
 
 #[cfg(test)]
