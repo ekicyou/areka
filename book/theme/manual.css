@@ -1,0 +1,340 @@
+/* マニュアルの見た目。色は 2 組の配色（明るい・暗い）の変数だけで決め、下の部品には色を直に書かない。 */
+
+html:is(.light, .rust) {
+    --bg: #fdfbf5;
+    --fg: #55463f;
+    --ink: #6a4a3c;
+    --soft: #7d6c62;
+    --accent: #d98a1f;
+    --number: #8a4f0c;
+    --line: #ebe2d0;
+    --card: #fffefb;
+    --code-bg: #f5efe0;
+    --marker: #fbdc8c;
+    --heading-1: #f8ebc0;
+    --heading-2: #fbdfb4;
+    --heading-3: #f6e09c;
+    --band-1: #f5e3a6;
+    --band-2: #f0b95a;
+    --band-3: #ecd0a8;
+    --note-bg: #fff6ea;
+    --note-line: #e8a040;
+    --note-ink: #a04c08;
+    --step: #f0b95a;
+    --step-ink: #4f3008;
+    --picture-line: #f3e0b0;
+
+    --sidebar-bg: #f8f3e6;
+    --sidebar-fg: #6d5b51;
+    --sidebar-active: #6a4a3c;
+    --sidebar-active-bg: #f7dfa3;
+    --links: #9a5a10;
+    --icons: #836b5d;
+    --icons-hover: #6a4a3c;
+    --scrollbar: #c9b8a0;
+    --theme-popup-bg: #fffefb;
+    --theme-popup-border: #ebe2d0;
+    --theme-hover: #f7ecc8;
+    --searchbar-bg: #fffefb;
+    --searchbar-fg: #55463f;
+    --searchbar-border-color: #d9c8a8;
+    --searchbar-shadow-color: #f0b95a;
+    --searchresults-header-fg: #7d6c62;
+    --searchresults-border-color: #ebe2d0;
+    --searchresults-li-bg: #f7ecc8;
+    --search-mark-bg: #fbdc8c;
+}
+
+html:is(.navy, .coal, .ayu) {
+    --bg: #221c19;
+    --fg: #e4d9cb;
+    --ink: #f3e3c6;
+    --soft: #b3a496;
+    --accent: #e6a53f;
+    --number: #e6b365;
+    --line: #453a33;
+    --card: #29221e;
+    --code-bg: #372e28;
+    --marker: #76561f;
+    --heading-1: #4a3f26;
+    --heading-2: #553c22;
+    --heading-3: #57461d;
+    --band-1: #8a7840;
+    --band-2: #b98533;
+    --band-3: #7d6248;
+    --note-bg: #33271b;
+    --note-line: #c08434;
+    --note-ink: #f5b863;
+    --step: #d9a044;
+    --step-ink: #2e1c05;
+    --picture-line: #6b5836;
+
+    --sidebar-bg: #2a231f;
+    --sidebar-fg: #cfc1b2;
+    --sidebar-active: #f3e3c6;
+    --sidebar-active-bg: #5c471f;
+    --links: #f0bd6a;
+    --icons: #a39384;
+    --icons-hover: #f3e3c6;
+    --scrollbar: #6b5b4f;
+    --theme-popup-bg: #2a231f;
+    --theme-popup-border: #453a33;
+    --theme-hover: #453722;
+    --searchbar-bg: #372e28;
+    --searchbar-fg: #e4d9cb;
+    --searchbar-border-color: #6b5b4f;
+    --searchbar-shadow-color: #b98533;
+    --searchresults-header-fg: #b3a496;
+    --searchresults-border-color: #453a33;
+    --searchresults-li-bg: #453722;
+    --search-mark-bg: #e6b365;
+}
+
+/* mdBook の配色のクラスより優先させるため、:root を重ねる。 */
+html:root {
+    --round-font: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "BIZ UDPGothic", sans-serif;
+    --sidebar-header-border-color: var(--line);
+    --inline-code-color: var(--ink);
+    --copy-button-filter-hover: var(--copy-button-filter);
+    font-family: "BIZ UDPGothic", "Hiragino Sans", "Noto Sans JP", sans-serif;
+}
+
+/* 配色は上の 2 組だけなので、選んでも変わらない項目を出さない。 */
+li:has(> :is(#mdbook-theme-rust, #mdbook-theme-coal, #mdbook-theme-ayu)) {
+    display: none;
+}
+
+/* 上の帯 */
+#mdbook-menu-bar {
+    border-block-end: 0;
+}
+#mdbook-menu-bar::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 5px;
+    background: linear-gradient(90deg, var(--band-1) 0 33.3%, var(--band-2) 0 66.6%, var(--band-3) 0);
+}
+.menu-title {
+    font: 700 1.9rem/var(--menu-bar-height) var(--round-font);
+    color: var(--ink);
+}
+
+/* 目次 */
+.sidebar {
+    border-inline-end: 1px solid var(--line);
+}
+.chapter {
+    font-family: var(--round-font);
+    font-weight: 500;
+}
+.chapter li a {
+    padding: 0.32em 0.8em;
+    border-radius: 1.2em;
+}
+.chapter li a strong {
+    margin-inline-end: 0.25em;
+    color: var(--number);
+}
+.chapter li a.active {
+    background: var(--sidebar-active-bg);
+    font-weight: 700;
+}
+.chapter li a.current-header {
+    font-weight: 700;
+}
+
+/* 検索の結果 */
+ul#mdbook-searchresults span.teaser {
+    line-height: 1.7;
+}
+
+/* 見出し */
+.content main :is(h1, h2, h3, h4) {
+    font-family: var(--round-font);
+    font-weight: 700;
+    line-height: 1.5;
+    color: var(--ink);
+}
+.content main h1 {
+    width: fit-content;
+    margin-block-start: 0.8em;
+    padding: 0 0.25em;
+    font-size: 2.5em;
+    background: linear-gradient(transparent 68%, var(--marker) 0);
+}
+.content main h2 {
+    margin-block-start: 2.2em;
+    padding: 0.4em 1.1em;
+    border-radius: 1.4em;
+    background: var(--heading-1);
+}
+.content main h2:nth-of-type(3n + 2) {
+    background: var(--heading-2);
+}
+.content main h2:nth-of-type(3n) {
+    background: var(--heading-3);
+}
+.content main h2:target {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+}
+.content main :is(h1, h2):target::before {
+    content: none;
+}
+.content main h3::before {
+    content: "";
+    display: inline-block;
+    width: 0.55em;
+    height: 0.55em;
+    margin: 0 0.5em 0.1em 0;
+    border-radius: 50%;
+    background: var(--step);
+}
+.content main h3:target::before {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* 本文 */
+.content main :is(p, li) {
+    line-height: 1.9;
+}
+.content main a:not(.header) {
+    text-decoration: underline 2px var(--line);
+    text-underline-offset: 4px;
+}
+.content main a:not(.header):hover {
+    text-decoration-color: var(--accent);
+}
+.content main a.header {
+    color: inherit;
+}
+.content main ul {
+    padding-inline-start: 1.5em;
+}
+.content main ul > li::marker {
+    color: var(--accent);
+}
+:not(pre) > code.hljs {
+    padding: 0.12em 0.45em;
+    border-radius: 6px;
+    background: var(--code-bg);
+    overflow-wrap: anywhere;
+}
+pre > code.hljs {
+    padding: 1em 1.2em;
+    border-radius: 14px;
+    background: var(--code-bg);
+}
+
+/* 手順 */
+.content main ol {
+    padding-inline-start: 0;
+    list-style-type: "";
+}
+.content main ol > li {
+    position: relative;
+    margin: 0.75em 0;
+    padding-inline-start: 2.7em;
+}
+.content main ol > li::before {
+    content: counter(list-item);
+    position: absolute;
+    inset: 0.12em auto auto 0;
+    width: 1.8em;
+    border-radius: 50%;
+    font: 700 0.92em/1.8 var(--round-font);
+    text-align: center;
+    background: var(--step);
+    color: var(--step-ink);
+}
+
+/* 注意 */
+.content main blockquote {
+    margin: 1.6em 0;
+    padding: 0.9em 1.4em;
+    border: 2px dashed var(--note-line);
+    border-radius: 20px;
+    background: var(--note-bg);
+}
+.content main blockquote > :first-child {
+    margin-block-start: 0;
+}
+.content main blockquote > :last-child {
+    margin-block-end: 0;
+}
+.content main blockquote > p:first-child > strong:only-child {
+    font-family: var(--round-font);
+    color: var(--note-ink);
+}
+
+/* 表 */
+.content main table {
+    width: 100%;
+    border: 2px solid var(--line);
+    border-collapse: separate;
+    border-spacing: 0;
+    border-radius: 18px;
+    overflow: hidden;
+}
+.content main table :is(th, td) {
+    padding: 0.6em 1em;
+    border: 0;
+    line-height: 1.7;
+    text-align: start;
+}
+.content main table :is(thead, thead tr) {
+    border: 0;
+    background: var(--heading-1);
+    color: var(--ink);
+}
+.content main table tbody tr {
+    background: var(--card);
+}
+.content main table tbody tr + tr td {
+    border-block-start: 1px solid var(--line);
+}
+
+/* 絵。拡大表示は同じ絵の 2 枚目（.img-wrapper の中）なので、頁に出る 1 枚目だけを飾る。 */
+.content main .checkbox-img + img {
+    border-radius: 14px;
+}
+.content main .checkbox-img + img[src$="-face.png"] {
+    box-sizing: border-box;
+    width: 180px;
+    border: 6px solid var(--picture-line);
+    border-radius: 50%;
+}
+.content main .checkbox-img + img[src$="-boot.png"] {
+    box-sizing: border-box;
+    max-height: 420px;
+    padding: 14px;
+    border: 3px solid var(--picture-line);
+    border-radius: 26px;
+    background: #fff;
+}
+.content main p:has(img[src$="-boot.png"]),
+.content main p:has(img[src$="-boot.png"]) + p {
+    text-align: center;
+}
+.content main p:has(img:is([src$="-face.png"], [src$="-boot.png"])) + p {
+    margin-block-start: -0.6em;
+    font-size: 0.8em;
+    color: var(--soft);
+}
+
+@media (max-width: 600px) {
+    .content main h1 {
+        font-size: 2.1em;
+    }
+    .content main h2 {
+        font-size: 1.35em;
+    }
+    .content main blockquote {
+        padding-inline: 1em;
+    }
+    .content main table :is(th, td) {
+        padding-inline: 0.7em;
+    }
+}
