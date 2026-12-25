@@ -154,6 +154,7 @@ crates/
 - `crates/areka-runtime/src/frame/status_report.rs` — `BalloonStatusLedger::any_showing()` を足す。
 - `crates/areka-runtime/src/session_hooks.rs` — `menu_open` を足す（`NO_BODY` では偽）。
 - `crates/areka-runtime/src/frame_display_scaling_boot_test_support.rs` — `SeatWindowsSeed` を組む所に値を足す。
+- `crates/areka-placement/src/test_support.rs`・`crates/areka-session/src/ghost_seats_test_support.rs`・`ghost_seats_pair_test_support.rs` — 表示倍率の値を据えるテスト用の席に、`RaiseOnTalkSetting` も据える。
 
 **記憶・起動・本体**
 
@@ -469,7 +470,7 @@ pub(super) fn run_raise_on_talk_phase(
 );
 ```
 
-`run_raise_on_talk_phase` は値を集めて `raise_observed` へ渡すだけにする。画面の無いテストではバルーンの窓を表示中にできないので、テストは観測の値を組んで `raise_observed` を動かす。`frame/status_report.rs` の `report_observed` と同じ分け方である。見えている窓の列は、`armed` が在るか回数が変わったフレームだけで集める。
+`run_raise_on_talk_phase` は値を集めて `raise_observed` へ渡すだけにする。画面の無いテストではバルーンの窓を表示中にできないので、テストは観測の値を組んで `raise_observed` を動かす。`frame/status_report.rs` の `report_observed` と同じ分け方である。見えている窓の列は、`armed` が在るか回数が変わったフレームのうち、字が見えているものだけで集める。表情だけの台本の後は `armed` が残るので、字を待つフレームで確保しないためである。字が見えていなければ空の列を渡す。
 
 **相の処理**
 
@@ -530,7 +531,7 @@ pub(super) fn run_raise_on_talk_phase(
 - `doc/COMPAT_ARCHITECTURE.md` — 8 節に 1 行を足す。UKADOC に定めが無いこと、SSP のヘルプの 3 択と「喋り終わると裏へ沈む」との違い、`areka-P0-ghost-window-zorder` の決まりの例外であること、SSP の動きは測っていないことを書く。
 - `book/src/usage-menu.md` — 設定の表に 1 行を足す。効く時期は「次の台詞から」とする。
 - `book/src/trouble.md`・`book/src/usage.md` — キャラクターが見つからないときの説明に、話し始めると手前に出ることと、メニューと全画面のアプリの間は出ないことを書く。
-- `doc/ssp-mcp/areka-tools.md` — 答えの表に値の断りの行を足し、層の断りの行にこの名前も含める。名前ごとの説明も足す。
+- `doc/ssp-mcp/areka-tools.md` — 答えの表に、この名前の値の断りの行と層の断りの行を足す。表示倍率の層の断りの行は、`set_property_scaling_tests.rs` が文で引くので変えない。名前ごとの説明も足す。
 - `book/src/claude-desktop.md` — 書ける名前の表に 1 行を足し、名前の数を 3 つに直す。
 
 ## Data Models
