@@ -1,4 +1,4 @@
-//! 呼出側の判定を短く書くための補助（[`expect_one`]・[`ExpectField`]）。
+//! 呼出側の判定を短く書くための補助（[`expect_one`]・[`events_containing`]・[`ExpectField`]）。
 
 use crate::CapturedEvent;
 
@@ -20,13 +20,18 @@ impl ExpectField for CapturedEvent {
     }
 }
 
+/// メッセージに `needle` を含むイベントを、届いた順に全部返す（0 件なら空）。
+pub fn events_containing<'a>(events: &'a [CapturedEvent], needle: &str) -> Vec<&'a CapturedEvent> {
+    events
+        .iter()
+        .filter(|e| e.message().contains(needle))
+        .collect()
+}
+
 /// メッセージに `needle` を含むイベントが**ちょうど 1 件**在ることを主張して返す。
 #[track_caller]
 pub fn expect_one<'a>(events: &'a [CapturedEvent], needle: &str) -> &'a CapturedEvent {
-    let hits: Vec<&CapturedEvent> = events
-        .iter()
-        .filter(|e| e.message().contains(needle))
-        .collect();
+    let hits = events_containing(events, needle);
     assert_eq!(
         hits.len(),
         1,

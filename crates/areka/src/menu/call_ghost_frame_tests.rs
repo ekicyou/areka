@@ -20,6 +20,7 @@ use crate::menu::captions::CaptionMap;
 use crate::menu::ghost_frame::tests::{boot_context, picture, pictures, shape};
 use crate::menu::plan::{PlanEntry, build};
 use crate::menu::{Frame, ItemBody, MenuAction, MenuContext, MenuItem, wire_menu};
+use crate::session_tests::events_named;
 use areka_session::boot_config::BootContext;
 use areka_session::ghost_session::GhostSession;
 
@@ -203,10 +204,7 @@ fn selecting_a_child_requests_a_manual_call_through_the_entrance() {
             _ => panic!("呼び出しの台詞の切れ目の待ち以外が送られた"),
         })
         .collect();
-    let selected: Vec<_> = events
-        .iter()
-        .filter(|e| e.field_str("event") == Some("menu_call_ghost_selected"))
-        .collect();
+    let selected = events_named(&events, "menu_call_ghost_selected");
     assert_eq!(
         (sent, selected.len()),
         (
@@ -282,9 +280,8 @@ fn selecting_a_hidden_running_ghost_reserves_a_display_switch() {
 
     let ((), events) = capture(|| action(&mut world, &menu()));
 
-    let selected: Vec<_> = events
-        .iter()
-        .filter(|e| e.field_str("event") == Some("menu_call_ghost_selected"))
+    let selected: Vec<_> = events_named(&events, "menu_call_ghost_selected")
+        .into_iter()
         .map(|e| e.field("verdict").map(str::to_owned))
         .collect();
     assert_eq!(

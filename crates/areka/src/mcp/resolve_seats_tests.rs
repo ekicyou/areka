@@ -1,5 +1,6 @@
 //! 2 体以上が動いているときの宛先の解きと、2 体の World で宛先の席にだけ届くことの決定論テスト。
 
+use crate::session_tests::events_named;
 use std::path::PathBuf;
 use std::sync::mpsc;
 
@@ -99,9 +100,7 @@ fn same_name_twice_picks_the_earlier_seat_and_records_it() {
     let (got, events) = capture(|| resolve(&actives, Some("Twin"), Omitted::UseActive).cloned());
     assert_eq!(got, Ok(actives[0].clone()));
     assert!(
-        events
-            .iter()
-            .any(|e| e.field_str("event") == Some("mcp_ghost_name_ambiguous")),
+        !events_named(&events, "mcp_ghost_name_ambiguous").is_empty(),
         "重なりの記録が無い: {events:?}"
     );
 }
@@ -110,11 +109,7 @@ fn same_name_twice_picks_the_earlier_seat_and_records_it() {
 fn single_match_records_nothing_about_overlap() {
     let actives = pair();
     let (_, events) = capture(|| resolve(&actives, Some("Pasta"), Omitted::UseActive).cloned());
-    assert!(
-        !events
-            .iter()
-            .any(|e| e.field_str("event") == Some("mcp_ghost_name_ambiguous"))
-    );
+    assert!(events_named(&events, "mcp_ghost_name_ambiguous").is_empty());
 }
 
 /// 2 体の World に偽の kanade を持つ席を据え、宛先の値の列とそれぞれの受け端を返す。

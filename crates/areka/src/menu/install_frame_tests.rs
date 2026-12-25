@@ -16,6 +16,7 @@ use log_capture_kit::capture;
 
 use super::*;
 use crate::menu::{Frame, ItemBody, MenuContext, MenuItem, wire_menu};
+use crate::session_tests::events_named;
 use areka_session::exit_wait::begin_close;
 
 /// メニューを結線し「インストール」枠を登記した World（`desk` が真なら窓口も据える）。
@@ -95,10 +96,7 @@ fn rewiring_gives_a_fresh_registration_with_the_install_frame() {
         wire_menu(&mut world, mpsc::channel().0);
         register(&mut world);
     });
-    let replaced = events
-        .iter()
-        .filter(|e| e.field_str("event") == Some("menu_registration_replaced"))
-        .count();
+    let replaced = events_named(&events, "menu_registration_replaced").len();
     assert_eq!(
         (
             crate::menu::staged_menu(&world)

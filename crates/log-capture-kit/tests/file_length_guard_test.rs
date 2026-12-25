@@ -62,7 +62,7 @@ use workspace_scan::{
 /// 無関係な編集で表が陳腐化し、そのファイルを触らせる圧力になる。表が表すのは「上限を超えている」という事実だけで、超過の程度ではない。
 const OVER_LIMIT_ALLOWED: &[(&str, &str)] = &[(
     "crates/areka-runtime/src/placement_tests/transition_judge_verdict_tests.rs",
-    "着手前から超過している本番の隣の兄弟テストファイル。分割は本仕様の範囲外（要件 10.4）",
+    "この見張りを置く前から超過している本番の隣の兄弟テストファイル。見張りは新しい超過だけを止め、既存のファイルの分割は受け持たない",
 )];
 
 /// [`OVER_LIMIT_ALLOWED`] の件数（逐語）。表を増やすときはここも編集する。
@@ -108,14 +108,11 @@ fn the_over_limit_allow_table_declares_its_own_size_and_reasons() {
     assert_eq!(
         OVER_LIMIT_ALLOWED.len(),
         OVER_LIMIT_ALLOWED_COUNT,
-        "例外表の件数が宣言と食い違う。項目の追加は表と件数の 2 箇所を明示的に編集すること（要件 10.2）"
+        "例外表の件数が宣言と食い違う。項目の追加は表と件数の 2 箇所を明示的に編集すること"
     );
 
     for (path, reason) in OVER_LIMIT_ALLOWED {
-        assert!(
-            !reason.trim().is_empty(),
-            "例外には理由が要る（要件 10.2）: {path}"
-        );
+        assert!(!reason.trim().is_empty(), "例外には理由が要る: {path}");
         assert!(
             !path.contains('*') && path.ends_with(".rs"),
             "例外はファイル 1 件を逐語で指すこと（総括的な指定は暗黙の増加を許す）: {path}"

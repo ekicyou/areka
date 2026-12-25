@@ -7,18 +7,12 @@ use areka_ghost::sink::GhostPlace;
 use areka_reactor::{StartFailure, TabBody, TextTab, UnavailableReason};
 use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use areka_session::ghost_session::GhostSession;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::capture;
 use tracing::Level;
 
 use super::*;
 use crate::menu::reactor_show::FakeFoundation;
-
-fn named<'a>(events: &'a [CapturedEvent], name: &str) -> Vec<&'a CapturedEvent> {
-    events
-        .iter()
-        .filter(|e| e.field_str("event") == Some(name))
-        .collect()
-}
+use crate::session_tests::events_named;
 
 fn request(tag: &str, release: bool) -> Request {
     Request {
@@ -47,10 +41,10 @@ fn request_by(ghost: &str) -> Request {
 fn handed_over(world: &World, url: &str) -> Vec<(String, String)> {
     let ((), events) = capture(|| open_link(world, url));
     assert!(
-        named(&events, "readme_link_dropped").is_empty(),
+        events_named(&events, "readme_link_dropped").is_empty(),
         "{events:?}"
     );
-    named(&events, "open_external_dropped")
+    events_named(&events, "open_external_dropped")
         .into_iter()
         .map(|e| {
             assert_eq!(e.field_str("reason"), Some("no_opener"), "{e:?}");
@@ -132,17 +126,17 @@ fn without_the_reactor_desk_the_request_goes_to_the_os_association() {
 
     let ((), events) = capture(|| show_readme(&mut world, GhostSeatId::FIRST, "menu:readme"));
 
-    let requested = named(&events, "readme_window_requested");
+    let requested = events_named(&events, "readme_window_requested");
     assert_eq!(requested.len(), 1, "{events:?}");
     assert_eq!(requested[0].level, Level::INFO);
     assert_eq!(requested[0].field_str("tag"), Some("menu:readme"));
     assert_eq!(
-        named(&events, "readme_window_os_fallback").len(),
+        events_named(&events, "readme_window_os_fallback").len(),
         1,
         "{events:?}"
     );
     assert_eq!(
-        named(&events, "readme_open_no_wiring").len(),
+        events_named(&events, "readme_open_no_wiring").len(),
         1,
         "{events:?}"
     );
@@ -157,16 +151,16 @@ fn a_loaded_description_is_routed_again_by_the_state_at_arrival() {
 
     let ((), events) = capture(|| drain_readme_loads(&mut world));
 
-    let fallback = named(&events, "readme_window_os_fallback");
+    let fallback = events_named(&events, "readme_window_os_fallback");
     assert_eq!(fallback.len(), 1, "{events:?}");
     assert_eq!(
-        named(&events, "readme_open_no_wiring").len(),
+        events_named(&events, "readme_open_no_wiring").len(),
         1,
         "{events:?}"
     );
     let ((), again) = capture(|| drain_readme_loads(&mut world));
     assert!(
-        named(&again, "readme_window_os_fallback").is_empty(),
+        events_named(&again, "readme_window_os_fallback").is_empty(),
         "{again:?}"
     );
 }
@@ -388,7 +382,7 @@ fn an_older_request_that_finishes_later_is_not_shown() {
 
         assert_eq!(fake.borrow().shown.len(), 1, "後に頼んだ B だけ");
         assert_eq!(fake.borrow().releases, 2, "前面はどちらの頼みも戻す");
-        let outdated = named(&events, "readme_window_outdated");
+        let outdated = events_named(&events, "readme_window_outdated");
         assert_eq!(outdated.len(), 1, "{events:?}");
         assert_eq!(outdated[0].level, Level::DEBUG);
         let url = "https://example.invalid/";
@@ -411,7 +405,7 @@ fn requests_that_finish_in_order_are_both_shown() {
     assert_eq!(fake.borrow().shown.len(), 2);
     assert_eq!(fake.borrow().releases, 2);
     assert!(
-        named(&events, "readme_window_outdated").is_empty(),
+        events_named(&events, "readme_window_outdated").is_empty(),
         "{events:?}"
     );
 }
@@ -431,7 +425,7 @@ fn a_newer_request_without_tabs_does_not_hold_back_an_older_one() {
 
     assert_eq!(fake.borrow().releases, 2);
     assert!(
-        named(&events, "readme_window_outdated").is_empty(),
+        events_named(&events, "readme_window_outdated").is_empty(),
         "{events:?}"
     );
     let url = "https://example.invalid/";
@@ -457,11 +451,11 @@ fn an_older_request_is_not_handed_to_the_os_either() {
         });
 
         assert_eq!(
-            named(&events, "readme_window_os_fallback").len(),
+            events_named(&events, "readme_window_os_fallback").len(),
             by_os,
             "{events:?}"
         );
-        assert_eq!(named(&events, "readme_window_outdated").len(), 1);
+        assert_eq!(events_named(&events, "readme_window_outdated").len(), 1);
         assert_eq!(fake.borrow().releases, 2);
     }
 }
@@ -476,7 +470,7 @@ fn a_readme_handed_to_the_os_without_loading_also_holds_back_older_ones() {
     tx.send((menu_request(1, "A"), titled("A"))).expect("alive");
     let ((), events) = capture(|| drain_readme_loads(&mut world));
 
-    assert_eq!(named(&events, "readme_window_outdated").len(), 1);
+    assert_eq!(events_named(&events, "readme_window_outdated").len(), 1);
     assert_eq!(fake.borrow().releases, 1);
 }
 
@@ -494,8 +488,8 @@ fn a_newer_request_without_tabs_handed_to_the_os_holds_back_an_older_one() {
 
     let ((), events) = capture(|| drain_readme_loads(&mut world));
 
-    assert_eq!(named(&events, "readme_window_os_fallback").len(), 1);
-    assert_eq!(named(&events, "readme_window_outdated").len(), 1);
+    assert_eq!(events_named(&events, "readme_window_os_fallback").len(), 1);
+    assert_eq!(events_named(&events, "readme_window_outdated").len(), 1);
 }
 
 #[test]

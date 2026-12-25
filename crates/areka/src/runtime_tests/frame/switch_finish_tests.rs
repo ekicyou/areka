@@ -34,7 +34,7 @@ use log_capture_kit::{CapturedEvent, capture};
 use tracing::Level;
 
 use super::run_switch_phase;
-use crate::session_tests::count;
+use crate::session_tests::{count, events_named};
 use areka_placement::reseed::BalloonPlacementInputs;
 use areka_placement::reseed::test_support as reseed_tests;
 use areka_placement::reset_pos::DefaultPlacementBasis;
@@ -580,9 +580,8 @@ fn swap_ms_includes_the_drain_of_the_completing_frame() {
         answer(&mut rig, 0, Ok(()));
         answer(&mut rig, 1, Ok(()));
         let events = frame(&mut rig);
-        let swap_ms = events
-            .iter()
-            .find(|e| e.field_str("event") == Some("skin_switch_done"))
+        let swap_ms = events_named(&events, "skin_switch_done")
+            .first()
             .and_then(|e| e.field("swap_ms"))
             .and_then(|v| v.parse::<f64>().ok());
         got.push((kind, swap_ms.is_some_and(|ms| ms >= 50.0), swap_ms));

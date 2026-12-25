@@ -35,6 +35,7 @@ pub mod ghost_session_scope_scale;
 
 #[path = "ghost_session_runtime.rs"]
 mod ghost_session_runtime;
+pub(crate) use ghost_session_runtime::{DownTarget, shut_down_timed};
 pub use ghost_session_runtime::{RuntimeRebuild, rebuild_runtime_in_place};
 
 #[path = "ghost_session_handle.rs"]

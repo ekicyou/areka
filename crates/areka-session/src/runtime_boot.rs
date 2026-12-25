@@ -19,13 +19,12 @@ use areka_parsers::charset::DefaultEncoding;
 use bevy_ecs::world::World;
 use tracing::{error, warn};
 
-use super::ghost_switch::ChangeRequestRaw;
 use crate::body_systems::BodySystems;
 use crate::readme::readme_cue::ReadmeCueSink;
 use areka_runtime::RuntimeInputs;
 use areka_runtime::balloon_face_cue::BalloonFaceCueSink;
 use areka_runtime::call_cue::{CallCueSink, CallRequestRaw};
-use areka_runtime::change_cue::ChangeCueSink;
+use areka_runtime::change_cue::{ChangeCueSink, ChangeRequestRaw};
 use areka_runtime::move_cue::MoveCueSink;
 use areka_runtime::other_ghost_cue::{OtherGhostCue, OtherGhostCueSink};
 use areka_runtime::reload_args::ScriptReload;

@@ -6,7 +6,7 @@
 
 直すのは、文字列 67 行、テストの確かめ 7 か所、写し 4 種、取り込み 2 行、説明 2 か所で、足すテストは 6 本である。新しいファイルと新しい依存は無い。利用者から見える動きは変わらない。
 
-- 対象のソースは `main` `e501787`（2026-12-23）である。行番号は動くので、最初のタスクで数え直す。
+- 対象のソースは `main` `e501787`（2026-12-23）で、`996f126f3`（2026-12-25）と突き合わせて行番号を直した。行番号は動くので、最初のタスクで数え直す。
 - この環境は Linux で、対象のクレートは組み立てられない。走らせて確かめていない事柄は「確かめていない前提」の表に、外れたときの直し方と一緒に書く。
 
 ### Goals
@@ -32,7 +32,7 @@
 ### Out of Boundary
 
 - `take_down` と `rebuild_runtime_in_place` の、測りと記録のほかの手順。関数の名と引数も変えない。
-- `rebuild_runtime_in_place` の終わりに在る 3 つ目の `ghost_switch_down_failed`（`ghost_session_runtime.rs` 205〜212 行目）。所要時間を測らず `ms` の欄も持たないので、部品に寄せると記録が変わる。
+- `rebuild_runtime_in_place` の終わりに在る 3 つ目の `ghost_switch_down_failed`（`ghost_session_runtime.rs` 209〜216 行目）。所要時間を測らず `ms` の欄も持たないので、部品に寄せると記録が変わる。
 - ログの履歴の規則（`log_history.rs` の `RULES`）。
 
 ### Allowed Dependencies
@@ -68,23 +68,23 @@
 
 **本番のコード**
 
-- `crates/areka-session/src/ghost_session_runtime.rs`（218 行 → 約 260） — `DownTarget` と `shut_down_timed` を足し、`rebuild_runtime_in_place` の 128〜148 行目を呼び出しに替える。`use std::time::Instant` は部品が使うので残る。
-- `crates/areka-session/src/ghost_session.rs`（763） — 38 行目の近くに `pub(crate) use ghost_session_runtime::{DownTarget, shut_down_timed};` を足す。
+- `crates/areka-session/src/ghost_session_runtime.rs`（222 行 → 約 265） — `DownTarget` と `shut_down_timed` を足し、`rebuild_runtime_in_place` の 128〜148 行目を呼び出しに替える。`use std::time::Instant` は部品が使うので残る。
+- `crates/areka-session/src/ghost_session.rs`（765） — 38 行目の近くに `pub(crate) use ghost_session_runtime::{DownTarget, shut_down_timed};` を足す。
 - `crates/areka-session/src/ghost_switch_boot.rs`（469） — `take_down` の 318〜337 行目を呼び出しに替え、上の 2 つを取り込む。
 - `crates/areka-session/src/ghost_switch.rs`（260） — 15 行目の `use std::time::Instant` を消す（使うのは `take_down` だけだった）。48 行目を `use areka_runtime::change_cue::ChangeRequestRaw;` に替え、`areka_placement::seat` と `areka_runtime::frame` の取り込みの間に置く（書式の検査の並び順）。
 - `crates/areka-session/src/runtime_boot.rs` — 22 行目を消し、28 行目を `use areka_runtime::change_cue::{ChangeCueSink, ChangeRequestRaw};` に替える。
-- `crates/areka-runtime/src/frame/drain_resnap.rs`（973）・`drain_resnap_defer.rs` — 記録の文だけ。
+- `crates/areka-runtime/src/frame/drain_resnap.rs`（976）・`drain_resnap_defer.rs` — 記録の文だけ。
 
 **テストの道具**
 
 - `crates/log-capture-kit/src/expect.rs`・`src/expect_tests.rs` — `events_containing` とその自己テスト。
 - `crates/log-capture-kit/src/lib.rs` — `pub use expect::{ExpectField, events_containing, expect_one};` と、説明「そのほかの窓口」の 1 行。
 - `crates/areka-runtime/src/balloon_visibility_phase_test_support.rs`（69） — `visibility_lines` を消し、`LINE_TAG` を置く。
-- `crates/areka-session/src/ghost_switch_test_support.rs`（899 → 約 911） — `script_without_unload` を `ghost_switch_between_tests.rs` から移す。このファイルは `test-support` でも組まれるので、`#[cfg(test)] pub(crate) fn` にする（付けないと使っていない関数の警告が出る）。
+- `crates/areka-session/src/ghost_switch_test_support.rs`（909 → 約 921） — `script_without_unload` を `ghost_switch_between_tests.rs` から移す。このファイルは `test-support` でも組まれるので、`#[cfg(test)] pub(crate) fn` にする（付けないと使っていない関数の警告が出る）。
 
 **テスト**
 
-- `crates/areka-session/src/ghost_session_runtime_tests.rs`（209 → 約 310） — T3・T4。
+- `crates/areka-session/src/ghost_session_runtime_tests.rs`（240 → 約 340） — T3・T4。
 - `crates/areka-session/src/boot_log_ghost_tests.rs`（81 → 約 160） — T1・T2。
 - `crates/areka-session/src/log_history_convention_tests.rs`（382 → 約 405） — T5。
 - `crates/areka-session/src/ghost_switch_between_tests.rs` — `script_without_unload` の取り込み。移した関数だけが使っていた 6 行目の `ScriptedShioriBackend`・`ScriptedShioriBackendBuilder` の取り込みは消す。
@@ -94,7 +94,7 @@
 
 **文書**
 
-- `.kiro/steering/structure.md` — 507 行目あたりの `expect.rs` の中身の説明に `events_containing` を足す（実装の最後のタスクで行う）。
+- `.kiro/steering/structure.md` — 513 行目あたりの `expect.rs` の中身の説明に `events_containing` を足す（実装の最後のタスクで行う）。
 
 `with_default_guard_test.rs` は 987 行である。直すのは文字列の中だけなので、行は増やさない。
 
@@ -125,8 +125,8 @@
 | 形 | 直し方 | 当たる行 |
 |---|---|---|
 | 括弧の中が番号だけ「（要件 …）」「（Requirement …）」「（Req…）」「（`<spec の名>` …）」 | 括弧ごと消す | 下の 2 行と次の表に無い、残りの全部 |
-| 番号が括弧の終わりに在る「（理由・…）」 | 直前の「・」から番号の終わりまでを消す | `placement_prepare_tests.rs` 287（「・2.11 違反」ごと）、`frame_shell_box_align_tests.rs` 425・444、`drain_resnap_defer.rs` 40、`drain_resnap.rs` 760・775・795 |
-| 番号が括弧の初めに在る「（…・理由）」 | 番号から「・」までを消す | `drain_resnap.rs` 464・594 |
+| 番号が括弧の終わりに在る「（理由・…）」 | 直前の「・」から番号の終わりまでを消す | `placement_prepare_tests.rs` 287（「・2.11 違反」ごと）、`frame_shell_box_align_tests.rs` 425・444、`drain_resnap_defer.rs` 40、`drain_resnap.rs` 763・778・798 |
+| 番号が括弧の初めに在る「（…・理由）」 | 番号から「・」までを消す | `drain_resnap.rs` 467・597 |
 
 括弧の中が「・」で区切れない 3 行は、結果を決めておく。
 
@@ -141,12 +141,12 @@
 | 行 | 直した後 |
 |---|---|
 | `drain_resnap_defer.rs` 40 | `chain_finalize: 初期配置の確定が続けて見送られている（隣接が崩れたままの可能性）` |
-| `drain_resnap.rs` 464 | `resnap: 非正寸のため skip（二重防波堤）` |
-| 584 | `resnap: 物理寸の i32 変換に失敗 → skip` |
-| 594 | `resnap: 物理寸が 0 → skip（try_from(0)=Ok を明示的に弾く）` |
-| 760 | `chain_finalize: 記憶から戻した組の判断を下した（覚えた印で今の幅に隣り合わせる）` |
-| 775 | `chain_finalize: 実表示寸で連鎖を再解決（初期配置の確定）` |
-| 795 | `chain_finalize: 初期配置を確定（以後のサーフェス切替では駆動しない）` |
+| `drain_resnap.rs` 467 | `resnap: 非正寸のため skip（二重防波堤）` |
+| 587 | `resnap: 物理寸の i32 変換に失敗 → skip` |
+| 597 | `resnap: 物理寸が 0 → skip（try_from(0)=Ok を明示的に弾く）` |
+| 763 | `chain_finalize: 記憶から戻した組の判断を下した（覚えた印で今の幅に隣り合わせる）` |
+| 778 | `chain_finalize: 実表示寸で連鎖を再解決（初期配置の確定）` |
+| 798 | `chain_finalize: 初期配置を確定（以後のサーフェス切替では駆動しない）` |
 
 言い直す 9 行は次のとおり。番号の指す先は、`completed/areka-P0-test-cage-determinism` の要件 1.1・1.6・3.4・10.1・10.4・12.2・12.7 と、`completed/areka-P0-shell-balloon` の要件 5.5 で読んだ。
 
@@ -251,6 +251,8 @@ if let Some(old) = old {
 }
 ```
 
+`rebuild_runtime_in_place` では、この呼び出しのすぐ後に `drop_stopped_flow_moves`（止めた実行系が残した位置の指令を捨てる手順）が続く。部品に入れず、今の位置に残す。
+
 残す記録は、直す前と次の表のとおり同じである。
 
 | 相手 | 降ろせた | 失敗した |
@@ -319,7 +321,7 @@ pub const LINE_TAG: &str = "[balloon-visibility]";
 
 | # | ファイルとテストの名 | 要件 | 赤にする手（1 本ずつ当てて、戻す） |
 |---|---|---|---|
-| T1 | `boot_log_ghost_tests.rs` `wired_off_fallback_is_recorded_without_a_seat` | 2.1 | `ghost_session.rs` 529 行目の `info!` を `warn!` にする。別に、`ghost` を `"x"` にする |
+| T1 | `boot_log_ghost_tests.rs` `wired_off_fallback_is_recorded_without_a_seat` | 2.1 | `ghost_session.rs` 530 行目の `info!` を `warn!` にする。別に、`ghost` を `"x"` にする |
 | T2 | 同 `failed_fallback_records_the_reason_from_the_input` | 2.2 | `error = %err` を消す。別に、`error!` を `warn!` にする |
 | T3 | `ghost_session_runtime_tests.rs` `failed_down_of_the_old_runtime_leaves_both_records` | 4.2 | 部品の `return` の条件を外し、`Runtime` でも失敗で戻るようにする |
 | T4 | 同 `down_records_differ_only_by_target_and_result` | 4.1, 4.2 | 2 つの相手の文を入れ替える。別に、部品を `areka_session` の直下のモジュールへ移す |

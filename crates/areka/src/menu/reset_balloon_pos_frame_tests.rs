@@ -13,6 +13,7 @@ use bevy_ecs::world::World;
 
 use super::{reset_balloon_enabled, reset_balloon_item};
 use crate::menu::{ItemBody, MenuContext, MenuItem};
+use crate::session_tests::events_named;
 use areka_placement::reseed::BalloonPlacementInputs;
 use areka_placement::reset_pos::DefaultPlacementBasis;
 use areka_placement::source::{DescriptSource, GhostTitles};
@@ -113,9 +114,8 @@ fn select_resets_with_menu_trigger_and_sends_nothing_to_ghost() {
             },
         )
     });
-    let triggers: Vec<_> = events
-        .iter()
-        .filter(|e| e.field_str("event") == Some("balloon_pos_reset_skipped"))
+    let triggers: Vec<_> = events_named(&events, "balloon_pos_reset_skipped")
+        .into_iter()
         .map(|e| e.field_str("trigger").map(str::to_owned))
         .collect();
     assert_eq!(triggers, vec![Some("menu".to_owned())], "{events:?}");

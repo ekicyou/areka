@@ -15,8 +15,9 @@ use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::*;
 use crate::sample_test_support::switch_rig;
+use crate::session_tests::events_named;
 use crate::settings::model::{MAX_FRAMES, MAX_PIXELS, MAX_TOTAL_PIXELS};
-use crate::settings::tests::{fake_world, named, refreshed, seat};
+use crate::settings::tests::{fake_world, refreshed, seat};
 use crate::settings::{Answer, change_sender, drain_written, on_closed, on_notice, on_opened};
 use crate::write_queue::push;
 
@@ -229,7 +230,7 @@ fn rejected_values_are_not_queued_and_the_window_goes_back() {
 
         let ((), events) = capture(|| on_changed(&mut world, item, value.clone(), EditSerial(5)));
 
-        let rejected: Vec<_> = named(&events, "setting_rejected")
+        let rejected: Vec<_> = events_named(&events, "setting_rejected")
             .into_iter()
             .map(|e| (e.level, e.field("item").map(str::to_owned)))
             .collect();
@@ -276,8 +277,8 @@ fn without_a_place_to_write_the_serial_is_acked() {
 
         let ((), events) = capture(|| on_changed(&mut world, item, value, EditSerial(6)));
 
-        let warned = named(&events, "setting_write_unavailable").len()
-            + named(&events, "setting_rejected").len();
+        let warned = events_named(&events, "setting_write_unavailable").len()
+            + events_named(&events, "setting_rejected").len();
         assert_eq!(
             (
                 warned,
@@ -301,7 +302,7 @@ fn without_a_shown_seat_the_value_is_not_written() {
 
     assert_eq!(
         (
-            named(&events, "setting_rejected").len(),
+            events_named(&events, "setting_rejected").len(),
             world.non_send::<SettingsDesk>().acked.get(&ZOOM).copied(),
         ),
         (1, Some(EditSerial(2)))
@@ -619,7 +620,7 @@ fn bar_written(seat: GhostSeatId, before: u32, percent: u32, serial: u64) -> Set
 type Line = (tracing::Level, String, String, String, String);
 
 fn changed_lines(events: &[log_capture_kit::CapturedEvent]) -> Vec<Line> {
-    named(events, "setting_changed")
+    events_named(events, "setting_changed")
         .into_iter()
         .map(|e| {
             let field = |name| e.field(name).unwrap_or_default().to_owned();
@@ -822,7 +823,7 @@ fn a_job_that_ends_without_answering_answers_as_lost() {
 
     assert_eq!(
         (
-            named(&events, "setting_write_lost").len(),
+            events_named(&events, "setting_write_lost").len(),
             world.non_send::<SettingsDesk>().acked.get(&ZOOM).copied(),
         ),
         (1, Some(EditSerial(5)))

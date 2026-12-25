@@ -14,6 +14,7 @@ use log_capture_kit::capture;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::boot_restored;
+use crate::session_tests::events_named;
 
 fn booted(rig: &SwitchRig, folder: &str) -> bool {
     rig.calls(folder).last().is_some_and(|calls| {
@@ -122,9 +123,8 @@ fn missing_and_startup_duplicate_are_skipped_and_the_rest_boots() {
     assert!(rig.pump_until(|rig| booted(rig, "B")), "B が起きない");
     let count = seats(&rig).len();
     shut_all(&mut rig);
-    let skipped: Vec<_> = events
-        .iter()
-        .filter(|e| e.field_str("event") == Some("restore_skipped"))
+    let skipped: Vec<_> = events_named(&events, "restore_skipped")
+        .into_iter()
         .map(|e| {
             (
                 e.field("ghost").unwrap_or_default().to_owned(),

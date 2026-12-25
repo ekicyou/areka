@@ -14,20 +14,13 @@ use bevy_ecs::world::World;
 use super::{
     PendingResetRaise, ResetDecision, decide_reset, poll_reset_raise, raise_reset_window_pos,
 };
+use crate::session_tests::events_named;
 use areka_session::ghost_session::GhostSession;
 use log_capture_kit::{CapturedEvent, capture};
 
-fn count(events: &[CapturedEvent], event: &str) -> usize {
-    events
-        .iter()
-        .filter(|e| e.field_str("event") == Some(event))
-        .count()
-}
-
 fn outcome_of(events: &[CapturedEvent]) -> Vec<(tracing::Level, String)> {
-    events
-        .iter()
-        .filter(|e| e.field_str("event") == Some("reset_pos_menu_outcome"))
+    events_named(events, "reset_pos_menu_outcome")
+        .into_iter()
         .map(|e| {
             let o = e
                 .field_str("outcome")
@@ -81,9 +74,13 @@ fn raise_without_sender_resets_at_once() {
         outcome_of(&events),
         vec![(tracing::Level::WARN, "not_sent".to_owned())]
     );
-    assert_eq!(count(&events, "default_pos_query_failed"), 1, "{events:?}");
+    assert_eq!(
+        events_named(&events, "default_pos_query_failed").len(),
+        1,
+        "{events:?}"
+    );
     assert!(
-        count(&events, "reset_window_pos_skipped") >= 1,
+        !events_named(&events, "reset_window_pos_skipped").is_empty(),
         "並べ直しを呼ぶ: {events:?}"
     );
 }
@@ -101,7 +98,7 @@ fn raise_with_closed_sender_resets_at_once() {
         capture(|| raise_reset_window_pos(&mut world, areka_placement::seat::GhostSeatId::FIRST));
     assert!(world.get_non_send::<PendingResetRaise>().is_none());
     assert!(
-        count(&events, "reset_window_pos_skipped") >= 1,
+        !events_named(&events, "reset_window_pos_skipped").is_empty(),
         "並べ直しを呼ぶ: {events:?}"
     );
 }
@@ -129,19 +126,23 @@ fn reset_answer_sends_default_pos_query_before_resetting() {
         "並べ直す前に照会が届く"
     );
     assert_eq!(
-        count(&events, "reset_window_pos_skipped"),
+        events_named(&events, "reset_window_pos_skipped").len(),
         0,
         "答えが来るまで並べ直さない"
     );
-    assert_eq!(count(&events, "default_pos_query_failed"), 0);
+    assert_eq!(events_named(&events, "default_pos_query_failed").len(), 0);
 }
 
 #[test]
 fn reset_without_query_path_warns_and_resets_at_once() {
     let (_, events) = poll_with(Some(RaiseOutcome::NoReply), false);
-    assert_eq!(count(&events, "default_pos_query_failed"), 1, "{events:?}");
+    assert_eq!(
+        events_named(&events, "default_pos_query_failed").len(),
+        1,
+        "{events:?}"
+    );
     assert!(
-        count(&events, "reset_window_pos_skipped") >= 1,
+        !events_named(&events, "reset_window_pos_skipped").is_empty(),
         "{events:?}"
     );
 }
@@ -157,7 +158,7 @@ fn raise_sends_event_and_holds_one_pending_receiver() {
     let (_, events) =
         capture(|| raise_reset_window_pos(&mut world, areka_placement::seat::GhostSeatId::FIRST));
     assert_eq!(
-        count(&events, "reset_window_pos_skipped"),
+        events_named(&events, "reset_window_pos_skipped").len(),
         0,
         "送れたら並べ直さない"
     );
@@ -203,7 +204,7 @@ fn poll_waits_while_no_answer() {
     let (pending, events) = poll_with(None, false);
     assert!(pending, "まだなら保留を残す");
     assert!(outcome_of(&events).is_empty());
-    assert_eq!(count(&events, "reset_window_pos_skipped"), 0);
+    assert_eq!(events_named(&events, "reset_window_pos_skipped").len(), 0);
 }
 
 #[test]
@@ -215,7 +216,7 @@ fn poll_script_leaves_positions_and_clears_pending() {
         vec![(tracing::Level::INFO, "script".to_owned())]
     );
     assert_eq!(
-        count(&events, "reset_window_pos_skipped"),
+        events_named(&events, "reset_window_pos_skipped").len(),
         0,
         "並べ直さない"
     );
@@ -229,7 +230,10 @@ fn poll_no_reply_resets_and_clears_pending() {
         outcome_of(&events),
         vec![(tracing::Level::INFO, "no_reply".to_owned())]
     );
-    assert!(count(&events, "reset_window_pos_skipped") >= 1, "並べ直す");
+    assert!(
+        !events_named(&events, "reset_window_pos_skipped").is_empty(),
+        "並べ直す"
+    );
 }
 
 #[test]
@@ -247,7 +251,7 @@ fn poll_failures_reset_with_warn_and_clear_pending() {
             "{answer:?}"
         );
         assert!(
-            count(&events, "reset_window_pos_skipped") >= 1,
+            !events_named(&events, "reset_window_pos_skipped").is_empty(),
             "{answer:?} は並べ直す"
         );
     }
@@ -262,7 +266,7 @@ fn poll_dropped_receiver_warns_without_reset_and_clears_pending() {
         vec![(tracing::Level::WARN, "dropped".to_owned())]
     );
     assert_eq!(
-        count(&events, "reset_window_pos_skipped"),
+        events_named(&events, "reset_window_pos_skipped").len(),
         0,
         "並べ直さない"
     );

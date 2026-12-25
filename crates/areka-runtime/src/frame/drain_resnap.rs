@@ -464,7 +464,7 @@ pub(super) fn resnap_from_sizes(
                 ghost = seat_ghost_name(world, seat),
                 scope,
                 ?shown_size,
-                "resnap: 非正寸のため skip（Req3.4・二重防波堤）"
+                "resnap: 非正寸のため skip（二重防波堤）"
             );
             continue;
         }
@@ -584,7 +584,7 @@ pub(super) fn resnap_with<S: PhysicalSizeSource + ?Sized>(
                 seat = %seat,
                 ghost = seat_ghost_name(world, seat),
                 scope,
-                w, h, "resnap: 物理寸の i32 変換に失敗 → skip（Req3.4）"
+                w, h, "resnap: 物理寸の i32 変換に失敗 → skip"
             );
             continue;
         };
@@ -594,7 +594,7 @@ pub(super) fn resnap_with<S: PhysicalSizeSource + ?Sized>(
                 seat = %seat,
                 ghost = seat_ghost_name(world, seat),
                 scope,
-                "resnap: 物理寸が 0 → skip（Req3.4・try_from(0)=Ok を明示的に弾く）"
+                "resnap: 物理寸が 0 → skip（try_from(0)=Ok を明示的に弾く）"
             );
             continue;
         }
@@ -760,7 +760,7 @@ pub(super) fn finalize_chain_once_with<S: PhysicalSizeSource + ?Sized>(
             from_x = slot.current_x,
             to_x,
             dx = to_x.saturating_sub(slot.current_x),
-            "chain_finalize: 記憶から戻した組の判断を下した（覚えた印で今の幅に隣り合わせる・要件 6.3・7.1）"
+            "chain_finalize: 記憶から戻した組の判断を下した（覚えた印で今の幅に隣り合わせる）"
         );
     }
     for m in &moves {
@@ -775,7 +775,7 @@ pub(super) fn finalize_chain_once_with<S: PhysicalSizeSource + ?Sized>(
                 scope = m.scope,
                 from_x = m.from.x,
                 to_x = m.to.x,
-                "chain_finalize: 実表示寸で連鎖を再解決（初期配置の確定・areka-P0-scope-chain-gap 7.1）"
+                "chain_finalize: 実表示寸で連鎖を再解決（初期配置の確定）"
             );
         }
         // 反映は `move_window_to`（`MoveCue` を名乗る・バルーン随伴の offset 維持を内包）。
@@ -795,7 +795,7 @@ pub(super) fn finalize_chain_once_with<S: PhysicalSizeSource + ?Sized>(
         ghost = seat_ghost_name(world, seat),
         scopes,
         moved = moves.len(),
-        "chain_finalize: 初期配置を確定（以後のサーフェス切替では駆動しない・areka-P0-scope-chain-gap 7.4）"
+        "chain_finalize: 初期配置を確定（以後のサーフェス切替では駆動しない）"
     );
 }
 

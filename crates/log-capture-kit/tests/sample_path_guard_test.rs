@@ -634,7 +634,7 @@ fn the_window_reader_arguments_and_prose_are_not_hits() {
     assert_eq!(
         scan_text(&acquire),
         Vec::new(),
-        "検体名を引数で渡す形に当たっている（1.3 の正規の使い方）"
+        "検体名を引数で渡す形に当たっている（正規の使い方）"
     );
 
     // 説明文の中の名前。
@@ -705,7 +705,7 @@ fn the_sample_gateway_never_appears_in_a_production_dependency_table() {
     assert!(
         violations.is_empty(),
         "窓口 crate はテスト専用で、製品側の依存に現れてはいけない。本番コードが検体の在処を \
-         知らないことは約束ではなく依存の向きで保証している（要件 1.7・10.3）:\n{}",
+         知らないことは約束ではなく依存の向きで保証している:\n{}",
         violations.join("\n")
     );
 }
@@ -814,7 +814,7 @@ fn a_gateway_user_never_appears_in_a_production_dependency_table() {
     assert!(
         violations.is_empty(),
         "例外表のクレートは窓口 crate を本番の表に持つので、どこの本番の表にも載れない\
-         （載ると窓口 crate が配布物の依存へ入る＝areka-P0-real-run-mcp-kit 要件 10.3）:\n{}",
+         （載ると窓口 crate が配布物の依存へ入る）:\n{}",
         violations.join("\n")
     );
 }
