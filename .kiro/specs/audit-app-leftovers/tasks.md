@@ -202,3 +202,11 @@
 - テスト（すべて失敗 0）: `areka-session` 1205、`areka-runtime` 1830、`areka-placement` 1623、`log-capture-kit` 163、`areka` 2318。
 - `cargo check --workspace --all-targets` と書式の検査は通り、警告は `bindings.rs` の分だけである。
 - full suite: left to /kiro-complete（要件 7.2）。
+
+### 完了時の棚卸
+
+- 完了時にその場で解決（2 件）:
+  - 記録の文に残る要件の番号 3 か所（`drain_resnap_first_show.rs`・`chain_realign.rs`）を消した。
+  - C6 の表の外の手書きの絞り込み 10 か所のうち 9 か所を `events_named` に替えた。`file_drop_wiring_tests.rs` の 1 か所は並びの位置を引くので残した。
+- 申し送り（2 件）: `alloc_talk_*` の揺れを `areka-test-parallel-flakes` へ、`shut_down_timed` を `property-catalog-lists` へ。
+- 起票: 0 件。
