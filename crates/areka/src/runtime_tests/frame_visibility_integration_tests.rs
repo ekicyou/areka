@@ -144,7 +144,7 @@ fn assert_established_but_invisible(world: &World, wiring: &RuntimeWiring, scope
     assert_eq!(
         wiring.presenter.target_visible(target),
         Some(false),
-        "{at} scope{scope}: バルーンは不可視のまま（Requirement 1.1／1.2・全 scope 適用の 1.6）"
+        "{at} scope{scope}: バルーンは不可視のまま（全 scope 適用）"
     );
     assert_eq!(
         world.get::<Visual>(view.slot()).map(|v| v.is_visible),
@@ -366,7 +366,7 @@ fn every_frame_from_boot_to_the_first_visible_content_keeps_balloons_invisible()
     assert_eq!(
         wiring.presenter.target_visible(balloon_target(1)),
         Some(false),
-        "喋っていない scope は表示しない（Requirement 2.2）"
+        "喋っていない scope は表示しない"
     );
 }
 
@@ -431,7 +431,7 @@ fn text_slot_stays_invisible_after_the_text_layer_attaches_its_surface() {
     assert_eq!(
         wiring.presenter.target_visible(target),
         Some(false),
-        "改行だけでは可視コンテンツにならず、バルーンも不可視のまま（Requirement 2.3）"
+        "改行だけでは可視コンテンツにならず、バルーンも不可視のまま"
     );
 }
 

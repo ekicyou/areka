@@ -97,7 +97,7 @@
   - _Requirements: 4.5, 4.6, 4.8_
 
 - [ ] 7. 失敗の文と記録の文から仕様の名と番号を消す
-- [ ] 7.1 本番の記録の文と、本体・置き場のテストの 40 行を直す
+- [x] 7.1 本番の記録の文と、本体・置き場のテストの 40 行を直す
   - `areka-runtime` の記録の文 7 行、`areka-placement` のテスト 4 行、`areka` のテスト 29 行を、C1 の決まりと表のとおりに直す
   - テストが引く字面（C1 に挙げた 4 つ）を残す。コメントは直さない
   - 前のタスクで行番号が動いているので、直す行は番号でなく C1 の正規表現で探す
@@ -187,3 +187,8 @@
 
 - `menu/` でない 17 か所を替えた。6.1 と合わせて 39、残したのは 3 か所（`roots/edit_tests.rs` の 2 か所と `install/desk_overwrite_tests.rs` の 1 か所）である。
 - `alloc_talk_*` の不安定さがまた出た（`cargo test -p areka` の全部で 1 回）。赤は `alloc_talk_ways_tests.rs` の `one_allocation_carried_out_of_the_balloon_timeout_turns_the_residue_cage_red` と `a_long_decorated_talk_leaves_nothing_beyond_a_short_one`。2 本だけで走らせると緑だった。
+
+### タスク 7.1
+
+- 番号を消すと文が短くなり、`frame_shell_box_align_tests.rs` の `assert_eq!` 3 か所を rustfmt が 1 行にまとめた。中身は同じである。
+- 対象の 13 ファイルの外の記録の文に、要件の番号が残っている: `crates/areka-runtime/src/frame/drain_resnap_first_show.rs` 244、`crates/areka-placement/src/chain_realign.rs` 438・534。要件の Out of scope なので直していない。

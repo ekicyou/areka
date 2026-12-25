@@ -247,13 +247,13 @@ fn box_surface_withholds_the_balloon_window_and_a_plain_surface_shows_it() {
     assert_eq!(
         show_transitions(&events, 0),
         0,
-        "箱のあるサーフェスでは普通のバルーンの窓を出す発行が 0 件（要件 5.1）: {events:?}"
+        "箱のあるサーフェスでは普通のバルーンの窓を出す発行が 0 件: {events:?}"
     );
     assert_eq!(cage.window_visible(0), Some(false));
     assert_eq!(
         balloon_reports(&cage.reports),
         vec![vec![(0, 0)]],
-        "箱に文字が出ているスコープは窓が見えているときと同じ形で載る（要件 5.5）"
+        "箱に文字が出ているスコープは窓が見えているときと同じ形で載る"
     );
 
     // 箱の無いサーフェスへ移って話す: 以後の文字は窓へ書かれ、窓が出る。
@@ -269,7 +269,7 @@ fn box_surface_withholds_the_balloon_window_and_a_plain_surface_shows_it() {
     assert_eq!(cage.window_visible(0), Some(true));
     assert!(
         cage.shown_boxes(0).is_empty(),
-        "箱の文字は保持したまま表示をやめる（要件 6.4）"
+        "箱の文字は保持したまま表示をやめる"
     );
     cage.frame();
     assert!(
