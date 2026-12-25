@@ -9,7 +9,7 @@
 > 測るときに作る物は全部 `target\` の下に置く。手で作った証明書とその信頼は 1.2 から 1.4 まで使い、1.4 の終わりに片付ける。W5 はどちらの答えでも直す所が無いので測らない。W2・W8・W14 は `msix-store-release` で、W7 は `msix-app-identity` で分かる。どのスクリプトも、注釈の外の文字は ASCII だけで書く。
 
 - [ ] 1. 実機で測り、雛形を固める
-- [ ] 1.1 マニフェストの雛形と PRI の設定を置き、手で包めることを確かめる
+- [x] 1.1 マニフェストの雛形と PRI の設定を置き、手で包めることを確かめる
   - 先に、Windows SDK の `makeappx`・`makepri`・`signtool` と、WACK の `appcert` が在ることを確かめる。無ければ開発者に導入を頼む
   - Windows Sandbox（`WindowsSandbox.exe`）が在ることも確かめる。無ければ、1.4 までに有効にして再起動するよう開発者に頼み、待たずに先へ進む
   - 設計の ManifestTemplate のとおりに雛形を、IconAssets のとおりに `makepri` の設定を `dist/msix/` に置く
@@ -242,3 +242,11 @@
   - _Depends: 6_
   - _Dispatch: standard — 食い違いの元が文書かスクリプトかを見分けて直す_
   - _Requirements: 2.2, 2.3, 7.1, 7.3, 7.5, 7.7, 7.8, 8.1, 8.2, 9.1, 10.1_
+
+## Implementation Notes
+
+- 1.1: `makepri` は出力を UTF-16LE で書き、`makeappx` は 1 バイト単位の文字で書く。段で子の出力を取り込むときは、道具ごとに読み方を分ける。
+- 1.1: ストア版の PowerShell 7 から `Enable-WindowsOptionalFeature` を打つと、DISM が `0x80040154` で進まなかった（2026-12-25 の実機）。Sandbox を有効にする手順は、管理者の Windows PowerShell で打つ `dism.exe /online /enable-feature /featurename:Containers-DisposableClientVM /all /norestart` で案内する（5.4 の印字と 6 の文書）。使えるのは再起動の後。
+- 1.1: 開発者に頼むコマンドが再起動などの副作用を持つときは、コマンドより前に書く（5.x の印字と 6 の文書も同じ）。
+- 基準: 変更の前の `package.ps1 -Arch all` の zip は `target/msix-baseline/` に在る（2.2 の比べ用）。依存の x64 の `.msix`・`.appx` は `target/msix-frameworks/x64/` に在る。
+- full suite: left to /kiro-complete

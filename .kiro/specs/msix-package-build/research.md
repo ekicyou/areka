@@ -342,3 +342,31 @@ W2 と W8 は初回の提出（`msix-store-release` の開発者の作業）で�
 ### 10.6 設計の見直しの結果
 
 `design-review-gate.md` の機械の検査（要件 66 項目の対応・境界の節・ファイルの置き場・部品の漏れ）を通した。直したのは 1 回で、言い回し 2 つと、移した定数の置き場を `Get-Help` に書くことの 3 点。
+
+## 11. 実機で測った結果
+
+### 11.1 道具
+
+2026-12-25 に、Windows 11 Pro 10.0.26300.0・PowerShell 7.7.1 の機械で確かめた。
+
+| 道具 | 結果 |
+|---|---|
+| `makeappx.exe`・`makepri.exe`・`signtool.exe` | 在る。`C:\Program Files (x86)\Windows Kits\10\bin\` の下の 10.0.19041.0・10.0.22621.0・10.0.26100.0・10.0.28000.0 に、x64 の 3 つが揃っている。測りには 10.0.28000.0 を使った |
+| `appcert.exe`（WACK） | 在る。`C:\Program Files (x86)\Windows Kits\10\App Certification Kit\` |
+| `WindowsSandbox.exe` | 1.1 を始めたときは無かった。同じ日に開発者が `dism.exe` で機能を有効にした。使えるのは次の再起動の後で、W6 と W16 はそれから測る |
+
+### 11.2 測った値
+
+areka 0.4.0 の `package.ps1` が作った中身を `target\msix-hand\` へ写し、手元用の Identity で x64 と arm64 の `.msix` と束を作った。署名はしていない。
+
+| # | 測った値 | Windows の版 | 日付 |
+|---|---|---|---|
+| W13 | 断らない。設計の雛形をそのまま使い、x64 と arm64 の `.msix` と束を作れた（終了コード 0）。`resources.pri` を入れない配置も断らない。x64 の配置は、SDK の 4 つの版の `makeappx` がどれも通した | 10.0.26300.0 | 2026-12-25 |
+| W11（PRI の分だけ） | `priconfig.xml` で `resources.pri` ができる。`makepri dump` で、`Square44x44Logo.png` に 5 寸法 × 3 種類（修飾なし・`UNPLATED`・`LIGHTUNPLATED`）の 15 枚と、修飾の無い 1 枚が候補として出る。資源のマップの名前は Identity の Name と同じ `areka.LocalDev`。タスクバーの地の板が消えるかは、まだ測っていない | 10.0.26300.0 | 2026-12-25 |
+| W10（`makeappx` の分だけ） | 通る。`頬差分.pdn` は `ghost/emo2/shell/master/CityPop/%E9%A0%AC%E5%B7%AE%E5%88%86.pdn` という名前で入る。UTF-8 の % 符号化を復号すると元の名前に戻る。WACK とストアの分は、まだ測っていない | 10.0.26300.0 | 2026-12-25 |
+
+### 11.3 測って分かったこと
+
+- `makeappx` が足すファイルは `AppxBlockMap.xml` と `[Content_Types].xml` の 2 つだけ。ほかの項目は、名前もバイトも配置と同じだった（x64 は 333 個、arm64 は 334 個）。
+- `makepri` は出力を UTF-16 で書き、`makeappx` は 1 バイト単位の文字で書く。`makepri` の出力を `makeappx` と同じ読み方で取り込むと文字化けする。
+- `makeappx` は、`runFullTrust` を `rescap` の名前空間なしで書いた雛形を断る。設計で検証できていなかった `rescap` の行も、`makeappx` の検査を通っている。
