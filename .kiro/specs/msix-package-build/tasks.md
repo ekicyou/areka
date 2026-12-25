@@ -20,7 +20,7 @@
   - _Dispatch: standard — 道具の断りの文を読んで雛形を直す_
   - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 6.2_
 
-- [ ] 1.2 手で署名して入れ、別名と記憶と PowerShell の部品を測る
+- [x] 1.2 手で署名して入れ、別名と記憶と PowerShell の部品を測る
   - 依存のフレームワーク（Windows App Runtime と VCLibs）の `.msix` を x64 分そろえ、`target\` の下に置く（1.4 でも使う）
   - 手元用の自己署名の証明書を、設計の LocalSign と同じ Subject と FriendlyName で作って署名し、開発者に信頼の追加を頼んでから、依存と一緒に入れる
   - W3（1 つの Application に別名 2 つ）・W4（別名で起こした中継の標準入出力）・W9（記憶を残して外せるか）・W11 のタスクバーの見た目・W15（PowerShell 7 から `Appx`・`PKI` を使えるか）・W17（署名した証明書を読めるか）を測る
@@ -249,4 +249,10 @@
 - 1.1: ストア版の PowerShell 7 から `Enable-WindowsOptionalFeature` を打つと、DISM が `0x80040154` で進まなかった（2026-12-25 の実機）。Sandbox を有効にする手順は、管理者の Windows PowerShell で打つ `dism.exe /online /enable-feature /featurename:Containers-DisposableClientVM /all /norestart` で案内する（5.4 の印字と 6 の文書）。使えるのは再起動の後。
 - 1.1: 開発者に頼むコマンドが再起動などの副作用を持つときは、コマンドより前に書く（5.x の印字と 6 の文書も同じ）。
 - 基準: 変更の前の `package.ps1 -Arch all` の zip は `target/msix-baseline/` に在る（2.2 の比べ用）。依存の x64 の `.msix`・`.appx` は `target/msix-frameworks/x64/` に在る。
+- 1.2: `Get-AuthenticodeSignature` の `Status` は、信頼の前は `UnknownError` になる。拇印だけを読み、`Status` で決めない。
+- 1.2: `New-SelfSignedCertificate` は `CurrentUser\CA` にも公開の写しを置く。`clean-cert` と 1.4 の片付けは、同じ拇印を両方から消す。
+- 1.2: Claude の Bash の道具は `%LOCALAPPDATA%` の見え方が違う。`%LOCALAPPDATA%` に触る確かめは PowerShell の道具で回す。
+- 1.2: `Add-AppxPackage` には足りない依存のファイルだけを渡す。`-DependencyPath` の並びは `-UseWindowsPowerShell` を通すと 1 つにつながるので、`powershell.exe` の子で渡す（5.2）。依存と一緒に入れる動きは、この PC では測れず、1.4 の Sandbox で確かめる。
+- 1.4 へ: Sandbox では、段を分けた導入のほかに、依存つきの `Add-AppxPackage -DependencyPath` を 1 回打って測る（1.2 のレビューの申し送り）。
+- 1.3: `appcert.exe` は、管理者でないと使い方の表示（`/?`）も起動できない。管理者の検査を必ず先に置く（5.5）。
 - full suite: left to /kiro-complete

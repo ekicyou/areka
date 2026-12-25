@@ -357,16 +357,34 @@ W2 と W8 は初回の提出（`msix-store-release` の開発者の作業）で�
 
 ### 11.2 測った値
 
-areka 0.4.0 の `package.ps1` が作った中身を `target\msix-hand\` へ写し、手元用の Identity で x64 と arm64 の `.msix` と束を作った。署名はしていない。
+areka 0.4.0 の `package.ps1` が作った中身を `target\msix-hand\` へ写し、手元用の Identity で x64 と arm64 の `.msix` と束を作った。W3・W10・W11 の PRI の分・W13 は署名の無い物で測った。W4・W9・W11 のタスクバーの分・W17 は、x64 の `.msix` と束の写しに手元用の証明書で署名して測った。
 
 | # | 測った値 | Windows の版 | 日付 |
 |---|---|---|---|
 | W13 | 断らない。設計の雛形をそのまま使い、x64 と arm64 の `.msix` と束を作れた（終了コード 0）。`resources.pri` を入れない配置も断らない。x64 の配置は、SDK の 4 つの版の `makeappx` がどれも通した | 10.0.26300.0 | 2026-12-25 |
-| W11（PRI の分だけ） | `priconfig.xml` で `resources.pri` ができる。`makepri dump` で、`Square44x44Logo.png` に 5 寸法 × 3 種類（修飾なし・`UNPLATED`・`LIGHTUNPLATED`）の 15 枚と、修飾の無い 1 枚が候補として出る。資源のマップの名前は Identity の Name と同じ `areka.LocalDev`。タスクバーの地の板が消えるかは、まだ測っていない | 10.0.26300.0 | 2026-12-25 |
+| W11（PRI の分だけ） | `priconfig.xml` で `resources.pri` ができる。`makepri dump` で、`Square44x44Logo.png` に 5 寸法 × 3 種類（修飾なし・`UNPLATED`・`LIGHTUNPLATED`）の 15 枚と、修飾の無い 1 枚が候補として出る。資源のマップの名前は Identity の Name と同じ `areka.LocalDev` | 10.0.26300.0 | 2026-12-25 |
 | W10（`makeappx` の分だけ） | 通る。`頬差分.pdn` は `ghost/emo2/shell/master/CityPop/%E9%A0%AC%E5%B7%AE%E5%88%86.pdn` という名前で入る。UTF-8 の % 符号化を復号すると元の名前に戻る。WACK とストアの分は、まだ測っていない | 10.0.26300.0 | 2026-12-25 |
+| W3 | 使えない。1 つの Application に別名の `Extension` を 2 つ並べると、`makeappx` が断る（0x80080204、`The Extension element with Category attribute value "windows.appExecutionAlias" must only be declared once.`）。10.0.19041.0 と 10.0.28000.0 の `makeappx` が同じ文で断る。2 つ目を `uap3:Extension` にしても同じだった。`.msix` ができないので、導入は試していない | 10.0.26300.0 | 2026-12-25 |
+| W15 | 使える。ストア版の PowerShell 7.7.1 で、`Import-Module Appx -UseWindowsPowerShell` と `Import-Module PKI -UseWindowsPowerShell` が通り、`Get-AppxPackage` と `New-SelfSignedCertificate` が動く。この機械では、`-UseWindowsPowerShell` を付けなくても 2 つとも読み込めた。ただし、`-UseWindowsPowerShell` で読み込むと `Add-AppxPackage -DependencyPath` に配列を渡せない（11.3） | 10.0.26300.0 | 2026-12-25 |
+| W17 | 読める。署名した `.msix` と `.msixbundle` の両方で、`SignerCertificate.Thumbprint` が署名に使った証明書の拇印と一致した。証明書を信頼に入れる前でも拇印を読める。そのときの `Status` は `UnknownError` なので、`Status` では判定しない。署名の無い束では `NotSigned` で、証明書は空になる | 10.0.26300.0 | 2026-12-25 |
+| W11（タスクバーの分） | 地の板は見えない。署名した束を入れ、別名で起こした areka のボタンを、暗い色のタスクバーで撮って確かめた。明るい色のタスクバーでは測っていない。areka は自分の窓にもアイコンを付ける（`taskbar_button.rs`）ので、写った絵がパッケージの絵か窓のアイコンかは区別していない | 10.0.26300.0 | 2026-12-25 |
+| W4 | つながる。`Subsystem` は要らない。別名の `areka-mcp-bridge.exe` を起こし、標準入力へ MCP の `initialize` を 1 行書いて閉じると、標準出力に JSON が 1 行返り、記録は標準エラーに出て、終了コードは 0 だった。動いた exe は `C:\Program Files\WindowsApps\` の下のパッケージの物。包む前の exe も同じ応答を返した。areka につながない設定（`AREKA_MCP_PORT=0`）で測ったので、返った行は「areka は待ち受けていない」という応答である | 10.0.26300.0 | 2026-12-25 |
+| W9 | 効かない。署名して入れた物に `Remove-AppxPackage -PreserveApplicationData` を打つと、0x80073CFA で断られ、パッケージも記憶も残る。OS の文は「PreserveApplicationData フラグが使用できるのは、開発モードで展開されたパッケージだけです」。付けずに外すと、`LocalState`・`LocalCache`・`RoamingState` がフォルダごと消える | 10.0.26300.0 | 2026-12-25 |
 
 ### 11.3 測って分かったこと
 
 - `makeappx` が足すファイルは `AppxBlockMap.xml` と `[Content_Types].xml` の 2 つだけ。ほかの項目は、名前もバイトも配置と同じだった（x64 は 333 個、arm64 は 334 個）。
 - `makepri` は出力を UTF-16 で書き、`makeappx` は 1 バイト単位の文字で書く。`makepri` の出力を `makeappx` と同じ読み方で取り込むと文字化けする。
 - `makeappx` は、`runFullTrust` を `rescap` の名前空間なしで書いた雛形を断る。設計で検証できていなかった `rescap` の行も、`makeappx` の検査を通っている。
+- `-UseWindowsPowerShell` で読み込んだ `Get-AppxPackage` の返す物では、`Architecture` が列挙値ではなく文字列になる。
+- `-UseWindowsPowerShell` は、読み込みのたびに警告を 1 件出す。`-WarningAction SilentlyContinue` で消える。
+- `New-SelfSignedCertificate` は、証明書を `CurrentUser\My` に作るほかに、公開の部分だけの写しを `CurrentUser\CA` にも置く。片付けるときは、同じ拇印の物を両方から消す。
+- 1 つの `Extension` の中に別名を 2 つ書いた形は `makeappx` を通る。ただし、起こす exe は `Extension` の `Executable` で 1 つに決まるので、areka と中継を分けて起こす用には使えない。
+- 署名した `.msix` も束も、`Add-AppxPackage` で入る。スタートメニューの項目は `areka` の 1 つだけ増え、中継は出ない。
+- 別名のファイルは `%LOCALAPPDATA%\Microsoft\WindowsApps\` に 2 つでき、それぞれ `areka.exe` と `areka-mcp-bridge.exe` を指す。パッケージを外すと 2 つとも消える。
+- 別名の `areka.exe` を起こすと、パッケージのフォルダの `areka.exe` が動く。タスクバーのボタンの AppId は `areka.LocalDev_n827cc1x854pp!areka` だった。`AREKA_APP_SMOKE_EXIT_MS` で時間を決めて終わらせると、終了コードは 0 だった。
+- 同じ版の入れ直しは、中身で結果が分かれる。中身も同じ物は成功し、記憶は残る。中身が違う物は 0x80073CFB で断られ、`-ForceUpdateFromAnyVersion` を付けても同じだった。先に外す設計のままでよい。
+- 版が新しい物（0.4.0.0 の上に 0.4.0.1）は、外さずに入り、記憶も残る。
+- 依存のファイルを `-DependencyPath` で 2 つとも渡すと、同じ版のフレームワークが既に入っているこの機械では 0x80073D02 で失敗した。ほかのアプリ（メモ帳・ウィジェットなど）を閉じるよう求められる。何も渡さなければ入る。`install` は、入っている物では足りない依存だけを渡す。
+- `Appx` を `-UseWindowsPowerShell` で読み込むと、`Add-AppxPackage -DependencyPath` に配列を渡せない。2 つのパスが 1 つの文字列につながって読まれ、「パス '…\Microsoft.VCLibs.x64.14.00.Desktop.appx …\Microsoft.WindowsAppRuntime.2.msix' が存在しないため検出できません。」というエラーになる（`…` はフォルダの省略。ログは後の実行で上書きしたので、画面に出た文から写した）。同じセッションの中で配列の数を数えると 2 個のままなので、どこでつながるかは分かっていない。`powershell.exe` の子で打つか、`Import-Module Appx` で直に読み込むと、配列のまま渡る。
+- フレームワークが入っていない機械へ依存と一緒に入れることは、まだ測っていない。1.4 の Sandbox で測る。

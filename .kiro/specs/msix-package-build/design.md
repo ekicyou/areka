@@ -13,6 +13,7 @@
 - 【確】元の文書・スキーマ・公開のソースを直接読んだ
 - 【抜粋】検索の抜粋だけを読んだ
 - 【推】記憶か推測（根拠になる文書を見ていない）
+- 【実機】2026-12-25 に Windows 11 の実機で測った（`research.md` 11 節）
 
 Windows で測るまで分からない値は「Windows で測る値」の表に、仮の答えと直す所を並べた。
 
@@ -265,7 +266,7 @@ sequenceDiagram
 | 7.1 | 署名 | LocalSign | `sign` | — |
 | 7.2 | 信頼が無ければ止まる | LocalSign・LocalInstall | `Test-DevCertTrusted` | — |
 | 7.3 | 入れて印字 | LocalInstall | `install` | — |
-| 7.4 | 依存も一緒に | LocalInstall・FrameworkFiles | `-DependencyPath` | — |
+| 7.4 | 依存も一緒に | LocalInstall・FrameworkFiles | `-DependencyPath`（足りない物だけを渡す） | — |
 | 7.5 | 同じ版の入れ替え | LocalInstall | 外してから入れる | — |
 | 7.6 | 足りない依存を印字 | LocalInstall・FrameworkFiles | `Get-MissingFrameworks` | — |
 | 7.7 | 手元用だけ外す | LocalInstall | Name と Publisher の両方で絞る | — |
@@ -573,7 +574,7 @@ pwsh -NoProfile -File tools/msix-local.ps1 <操作> [-Path <.msix か .msixbundl
 終了コード: 0＝成功・合格／1＝操作の失敗／2＝判定の否（Sandbox の不合格と時間切れ・WACK の不合格）／3＝引数の誤りか前提の欠け。意味は `package.ps1` と揃える。書く先は `target/msix-local/` の下だけ。
 
 - `sign`・`install`・`sandbox` は、渡された物の Identity が `$MSIX_DEV_IDENTITY` の Name と Publisher に一致しなければ終了コード 3 で断る。ストア用の物に手元の署名が付くことはない。`wack` はどちらも受け付ける。
-- `Appx` と `PKI` のコマンドは、`Import-WindowsModule` の 1 か所で `Import-Module <名> -UseWindowsPowerShell` により読み込む。PowerShell 7 で `Appx` を直に読むと失敗する例が報告されている【抜粋】。
+- `Appx` と `PKI` のコマンドは、`Import-WindowsModule` の 1 か所で `Import-Module <名> -UseWindowsPowerShell` により読み込む。PowerShell 7 で `Appx` を直に読むと失敗する例が報告されている【抜粋】。`Add-AppxPackage` だけは例外で、下の LocalInstall のとおり `powershell.exe` の子で回す。
 
 #### LocalSign
 
@@ -581,13 +582,13 @@ pwsh -NoProfile -File tools/msix-local.ps1 <操作> [-Path <.msix か .msixbundl
 - **用意**: 期限内で秘密の鍵を持つ物が在れば使う。無ければ `New-SelfSignedCertificate` で作る。用途はコード署名、期限は 2 年、鍵は `-KeyExportPolicy NonExportable`。
 - **秘密の鍵**: ファイルに書き出す道を作らない。鍵そのものも書き出せない指定にする。`signtool sign /fd SHA256 /sha1 <拇印>` が証明書の置き場から使う。外に書くのは公開の部分だけの `target/msix-local/areka-localdev.cer`。
 - **署名**: 元のファイルは書き換えず、写しに署名する。束に署名すると中の `.msix` にも効く【確】。
-- **信頼の確かめ**: `Test-DevCertTrusted` は、渡された物に署名した証明書の拇印を `Get-AuthenticodeSignature` で読み、`LocalMachine\TrustedPeople` を読むだけで開いて探す。今の証明書の拇印は使わない。証明書を作り直した後に古い署名の物を渡すと、確かめを通って前の物を外した後で導入に失敗するためである。`sandbox` では、持ち込む `.cer` の拇印とも同じことを確かめる。`Get-AuthenticodeSignature` が `.msix` を読めるかは確かめていない（W17）。拇印が無ければ、次の行を印字する。`sign` は署名を済ませているので 0 で終わり、`install` は 3 で止まる。
+- **信頼の確かめ**: `Test-DevCertTrusted` は、渡された物に署名した証明書の拇印を `Get-AuthenticodeSignature` で読み、`LocalMachine\TrustedPeople` を読むだけで開いて探す。今の証明書の拇印は使わない。証明書を作り直した後に古い署名の物を渡すと、確かめを通って前の物を外した後で導入に失敗するためである。`sandbox` では、持ち込む `.cer` の拇印とも同じことを確かめる。`Get-AuthenticodeSignature` は `.msix` と束の両方から拇印を読める【実機・W17】。信頼に入れる前は `Status` が `UnknownError` になるので、拇印だけを読み、`Status` では決めない。拇印が無ければ、次の行を印字する。`sign` は署名を済ませているので 0 で終わり、`install` は 3 で止まる。
 
   ```
   certutil -addstore TrustedPeople "<絶対パス>\areka-localdev.cer"     (run in an elevated terminal)
   ```
 
-- **片付け**: `clean-cert` は、まず同じ拇印が `LocalMachine\TrustedPeople` に在れば `certutil -delstore TrustedPeople <拇印>` を印字する。次に `CurrentUser\My` の自分の証明書を鍵ごと消す（`Remove-Item … -DeleteKey`）。最後に `.cer` を消す。拇印は消すと分からなくなるので、印字を先にする。
+- **片付け**: `clean-cert` は、まず同じ拇印が `LocalMachine\TrustedPeople` に在れば `certutil -delstore TrustedPeople <拇印>` を印字する。次に `CurrentUser\My` の自分の証明書を鍵ごと消し（`Remove-Item … -DeleteKey`）、`New-SelfSignedCertificate` が `CurrentUser\CA` に置いた同じ拇印の公開の写しも消す。最後に `.cer` を消す。拇印は消すと分からなくなるので、印字を先にする。
 
 #### LocalInstall
 
@@ -596,12 +597,13 @@ pwsh -NoProfile -File tools/msix-local.ps1 <操作> [-Path <.msix か .msixbundl
 1. `Read-MsixInfo` で、Name・Publisher・版・CPU 種別・依存を読む。束なら、今の機械の CPU 種別の `.msix` を開いて読む。
 2. 署名（`AppxSignature.p7x`）が在り、証明書が信頼されていることを確かめる。外れたら 3。
 3. 依存を確かめる。`-DependencyPath` のフォルダの物と、既に入っているフレームワークの両方を合わせ、名前・CPU 種別・版が足りるかを見る。足りなければ、名前と要る版を全部印字して 3 で止まる。
-4. 手元用のパッケージが既に入っていて、版が同じか新しければ、記憶が消えることを印字してから外す。古ければ外さない（ふつうの更新になり、記憶は残る見込み【推】）。
-5. `Add-AppxPackage -Path <物> -DependencyPath <選んだファイル>` で入れる。
+4. 手元用のパッケージが既に入っていて、版が同じか新しければ、記憶が消えることを印字してから外す。古ければ外さない（ふつうの更新になり、記憶は残る【実機】）。同じ版で中身の違う物は、外さないと 0x80073CFB で断られる【実機】。
+5. `Add-AppxPackage -Path <物> -DependencyPath <足りない依存のファイル>` で入れる。渡すのは、まだ入っていない（または版が足りない）依存のファイルだけとし、全部足りていれば `-DependencyPath` を付けない。ほかのアプリが使っているフレームワークを渡すと、同じ版が入っていても、そのアプリを閉じるよう求められて 0x80073D02 で失敗する【実機】。要件 7.4 の「一緒に入れる」は、導入が終わったときに依存が全部入っていることを指すと読む。足りている物を渡さなくても、この結果は変わらない。アプリを閉じさせる指定は使わない。
 6. 入ったパッケージの名前（PackageFullName）と版を印字する。
 
 - 2 と 3 を外す前に置くので、条件が揃わないときは今の物も記憶も残る。5 で失敗したときは前の物が消えているので、そのことと OS のエラーの文を印字して 1 で終わる。
-- 4 の外し方は `Remove-DevPackage` に閉じる。`-PreserveApplicationData` が署名済みの物にも効くと実機で分かったら（W9）、この関数の 1 行を変え、記憶が残ることを印字する文に替える。
+- 4 の外し方は `Remove-DevPackage` に閉じる。`-PreserveApplicationData` は、開発者モードで配置した物にしか使えず、署名済みの物では 0x80073CFA で断られる【実機・W9】。だから、外すと記憶が消える。
+- `-DependencyPath` に複数のファイルを渡すとき、`Import-Module Appx -UseWindowsPowerShell` を通すと並びが 1 つの文字列につながって失敗する【実機】。`Add-AppxPackage` だけは、並びがそのまま渡る呼び方（`powershell.exe` の子）で回す。
 
 `remove` は、記憶が消えることを印字してから外す。相手は `Get-AppxPackage -Name areka.LocalDev` の結果のうち、Publisher も `CN=areka-localdev` と一致する物だけ。ストア版は Name も Publisher も違い、フレームワークと zip 版は検索に掛からない。1 つも無ければ、そう印字して 0 で終わる。
 
@@ -622,7 +624,7 @@ function Get-MissingFrameworks([object[]]$Dependencies, [hashtable]$Files, [obje
 
 #### LocalSandbox と SandboxGuest
 
-**開く前の検査**（外れたら 3）: Windows Sandbox が在る（`Test-SandboxAvailable`。`WindowsSandbox.exe` が見つかるか）／ほかの Sandbox が開いていない／物が署名済みで手元用／今の機械の CPU 種別を含む／依存のファイルが全部揃う。有効にする手順は、管理者の `Enable-WindowsOptionalFeature -Online -FeatureName Containers-DisposableClientVM -All` と再起動を印字する。
+**開く前の検査**（外れたら 3）: Windows Sandbox が在る（`Test-SandboxAvailable`。`WindowsSandbox.exe` が見つかるか）／ほかの Sandbox が開いていない／物が署名済みで手元用／今の機械の CPU 種別を含む／依存のファイルが全部揃う。有効にする手順は、使えるのは再起動の後であることを先に印字し、管理者の Windows PowerShell で打つ `dism.exe /online /enable-feature /featurename:Containers-DisposableClientVM /all /norestart` を続ける。ストア版の PowerShell 7 から `Enable-WindowsOptionalFeature` を打つと、実機で失敗した。
 
 **置き場**: `target/msix-local/sandbox-{yyyyMMdd-HHmmss}/`
 
@@ -688,22 +690,22 @@ function Read-WackReport([string]$XmlText) # -> { Overall; Items = { Result; Nam
 | # | 測る物 | 仮の答え | 外れたら直す所 |
 |---|---|---|---|
 | W1 | WACK の「Platform appropriate files」の結果 | x64 は合格。arm64 は合格（文書に決まりが無い） | x64: `$MSIX_EXCLUDE.x64`。⚠ arm64: x86 と x64 の補助 exe は外すと同梱のゴーストが動かない。開発者に報告し、ストアの認定で実際に断られるかを `msix-store-release` で確かめる |
-| W2 | ストアが隠した Application に免除を求めるか | 求めるかもしれない | 免除を申請する（`msix-store-release`）。申請が通らなければ W3 の形に替える |
-| W3 | Application 1 つに別名の `Extension` を 2 つ並べた形が、入って両方効くか | 分からない（逃げ道としてだけ測る） | 採るときは雛形だけ。中継の `Extension` を 1 つ目の Application へ移し、2 つ目を消す。判定 F5・F6 はどちらの形でも通る |
-| W4 | 別名で起こした中継の標準入出力がつながるか | つながる | 雛形で中継の Application に `Subsystem` を足す。⚠ それでも駄目なら中継の exe の作りを変えることになり、この spec の外なので開発者に報告する |
+| W2 | ストアが隠した Application に免除を求めるか | 求めるかもしれない | 免除を申請する（`msix-store-release`）。申請が通らなければ、中継を隠さずに見せる形など、別の案を開発者と決める（W3 の形には替えられない） |
+| W3 | Application 1 つに別名の `Extension` を 2 つ並べた形が、入って両方効くか | 分からない（逃げ道としてだけ測る） | 【実機で測った】`makeappx` が断る（0x80080204。1 つの Application に別名の `Extension` は 1 つだけ）。逃げ道には使えない。雛形は 2 つの Application のままでよい |
+| W4 | 別名で起こした中継の標準入出力がつながるか | 【実機で測った】つながる。`Subsystem` は要らない | 雛形で中継の Application に `Subsystem` を足す。⚠ それでも駄目なら中継の exe の作りを変えることになり、この spec の外なので開発者に報告する |
 | W5 | 別名で起こした areka に環境変数と標準出力が届くか | 使わないので、どちらでもよい | 直す所は無い |
 | W6 | Sandbox でゴーストの窓が開くか（vGPU の有り無し） | vGPU ありなら開く | `.wsb` の `vGPU` の値と、`$RUN_SEC`・`$SANDBOX_TIMEOUT_SEC`。⚠ vGPU ありでも開かなければ要件 8.2 の条件を見直すので、開発者に報告する。製品の描画は `D3D_DRIVER_TYPE_HARDWARE` だけで作る |
 | W7 | マニフェストの依存だけで WinUI が起きるか（`msix-app-identity` の設計は、上流が identity のあるときに `AddPackageDependency` を呼ばないとソースで確かめた） | 起きる | この spec に直す所は無い（`msix-app-identity`） |
 | W8 | ストアが `0.4.1.0` を受け付けるか | 断られる見込みが高い | `ConvertTo-MsixVersion` の 1 行と、その期待値 |
-| W9 | `-PreserveApplicationData` が署名済みの物に効くか | 効かないものとして作る | `Remove-DevPackage` の 1 行と印字の文 |
-| W10 | `頬差分.pdn` が `makeappx`・WACK・ストアを通るか | 通る | `$MSIX_EXCLUDE` に足す。⚠ 要件 6.1 の例外が増えるので、開発者に報告する |
-| W11 | `priconfig.xml` で PRI ができ、タスクバーの地の板が消えるか | できて消える | `priconfig.xml`。使えなければ `makepri` の行と修飾の付いた絵 15 枚をやめ、`$MSIX_FOOTPRINT` から `resources.pri` を外す |
+| W9 | `-PreserveApplicationData` が署名済みの物に効くか | 効かないものとして作る | 【実機で測った】効かない（0x80073CFA）。直す所は無い |
+| W10 | `頬差分.pdn` が `makeappx`・WACK・ストアを通るか | 通る（`makeappx` は【実機で測った】） | `$MSIX_EXCLUDE` に足す。⚠ 要件 6.1 の例外が増えるので、開発者に報告する |
+| W11 | `priconfig.xml` で PRI ができ、タスクバーの地の板が消えるか | 【実機で測った】PRI はできる。暗いタスクバーで地の板は見えない（明るいタスクバーは測っていない） | `priconfig.xml`。使えなければ `makepri` の行と修飾の付いた絵 15 枚をやめ、`$MSIX_FOOTPRINT` から `resources.pri` を外す |
 | W12 | WACK の報告書の形 | 上の LocalWack のとおり | `Read-WackReport` |
-| W13 | `makeappx` が雛形と配置を断らないか | 断らない | 雛形 |
+| W13 | `makeappx` が雛形と配置を断らないか | 【実機で測った】断らない | 雛形 |
 | W14 | GitHub の runner で道具が見つかるか | 見つかる | `Find-SdkTool`（探す場所を足す） |
-| W15 | `Import-Module -UseWindowsPowerShell` で `Appx`・`PKI` が使えるか | 使える | `Import-WindowsModule`。駄目なら、そのコマンドを `powershell.exe` の子で回す |
+| W15 | `Import-Module -UseWindowsPowerShell` で `Appx`・`PKI` が使えるか | 【実機で測った】使える。`Add-AppxPackage` の `-DependencyPath` の並びだけは正しく渡らない | `Import-WindowsModule`。駄目なら、そのコマンドを `powershell.exe` の子で回す |
 | W16 | `LogonCommand` が管理者の権限で動き、`LocalMachine` へ証明書を入れられるか | 動く | `msix-sandbox-guest.ps1` の段 `cert` |
-| W17 | `Get-AuthenticodeSignature` が `.msix` と束から署名の証明書を読めるか | 読める | `Test-DevCertTrusted`。読めなければ `signtool verify /pa /v` の出力から拇印を読む |
+| W17 | `Get-AuthenticodeSignature` が `.msix` と束から署名の証明書を読めるか | 【実機で測った】読める | `Test-DevCertTrusted`。読めなければ `signtool verify /pa /v` の出力から拇印を読む |
 
 ## Error Handling
 
@@ -771,4 +773,4 @@ function Read-WackReport([string]$XmlText) # -> { Overall; Items = { Result; Nam
 6. **絵は包むたびに `app.png` から作る**。`MaxVersionTested` は仮に `10.0.26100.0` とし、実機で確かめた版に直す。
 7. **WACK の `WARNING` は終了コード 0 とし、項目を印字する**。時間切れの Sandbox は開いたままにする。
 
-入れ直しで記憶が消えるかは W9 で測り、残せると分かれば `Remove-DevPackage` を直す。
+入れ直しで記憶が消えるかは W9 で測った。残す指定は署名済みの物に効かないので、外してから入れる形のままにする。
