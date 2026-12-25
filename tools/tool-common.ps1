@@ -1,6 +1,7 @@
 <#
 .SYNOPSIS
-  Shared tool helpers (load only): Show-Ascii, Get-ArekaVersion, Get-MsvcLinkPath, $AREKA_VERSION_PATTERN.
+  Shared tool helpers (load only): Show-Ascii, Get-ArekaVersion, Get-MsvcLinkPath, Save-ScaledPng,
+  $AREKA_VERSION_PATTERN.
 
 .DESCRIPTION
   Dot-source from a tool script:
@@ -41,6 +42,28 @@ function Get-ArekaVersion {
         throw "areka version is not a version: $(Show-Ascii $v) (accepted: $AREKA_VERSION_PATTERN; no + suffix)"
     }
     $v
+}
+
+# Scales the image at $Source into a $Size x $Size 32-bit ARGB PNG at $Path (GDI+ high-quality
+# bicubic). Overwrites $Path and does not hold $Source open. Throws on failure.
+function Save-ScaledPng([string]$Source, [int]$Size, [string]$Path) {
+    Add-Type -AssemblyName System.Drawing
+    $src = $dst = $gr = $attr = $null
+    try {
+        $src = [System.Drawing.Bitmap]::new([System.IO.MemoryStream]::new([System.IO.File]::ReadAllBytes($Source)))
+        $dst = [System.Drawing.Bitmap]::new($Size, $Size, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
+        $gr = [System.Drawing.Graphics]::FromImage($dst)
+        $attr = [System.Drawing.Imaging.ImageAttributes]::new()
+        $gr.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceCopy
+        $gr.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
+        $gr.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
+        $gr.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
+        $attr.SetWrapMode([System.Drawing.Drawing2D.WrapMode]::TileFlipXY)
+        $gr.DrawImage($src, [System.Drawing.Rectangle]::new(0, 0, $Size, $Size), 0, 0, $src.Width, $src.Height, [System.Drawing.GraphicsUnit]::Pixel, $attr)
+        $dst.Save($Path, [System.Drawing.Imaging.ImageFormat]::Png)
+    } finally {
+        ${attr}?.Dispose(); ${gr}?.Dispose(); ${dst}?.Dispose(); ${src}?.Dispose()
+    }
 }
 
 # Under Git Bash, GNU coreutils link.exe shadows the MSVC link.exe and i686 links fail.
