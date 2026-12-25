@@ -10,7 +10,9 @@ use areka_emo_present::EmoPresenter;
 use areka_emo_text::actor::TextLayerRuntime;
 use areka_emo_text::state::TextLayerConfig;
 use areka_placement::raise_on_talk::RaiseOnTalkSetting;
-use areka_placement::seat::{in_seat_map_mut, put_in_seat_map};
+use areka_placement::seat::{
+    GhostSeatIndex, GhostSeatNames, in_seat_map_mut, put_in_seat_map, take_from_seat_map,
+};
 use areka_placement::seat_windows::put_seat_state;
 use areka_placement::test_support::ensure_first_seat;
 use areka_placement::test_support::other_windows::{FakePort, Os, app};
@@ -37,6 +39,7 @@ use super::*;
 use crate::assets::build_boot_assets;
 use crate::sample_test_support::{emo2_balloon_root, emo2_root};
 use crate::source_text_test_support::{code_only, index_of};
+use crate::talk_lifecycle::TalkLifecycleSignal;
 
 const SEAT: GhostSeatId = GhostSeatId::FIRST;
 
@@ -197,6 +200,12 @@ fn cover_the_monitor(world: &mut World) {
     })))));
 }
 
+/// 前面の窓が無く、全画面を調べられる画面を World に据える。
+fn uncover_the_monitor(world: &mut World) {
+    cover_the_monitor(world);
+    world.insert_non_send(OtherWindows::new(FakePort(Rc::default())));
+}
+
 /// `raise_on_talk` で始まる event の名前と理由の並び。
 fn records(events: &[CapturedEvent]) -> Vec<(&str, Option<&str>)> {
     events
@@ -208,17 +217,26 @@ fn records(events: &[CapturedEvent]) -> Vec<(&str, Option<&str>)> {
 }
 
 #[test]
-fn nothing_is_raised_with_the_setting_off_the_menu_open_or_a_full_screen_app() {
-    let setting_off: fn(&mut Talk) = |talk| {
-        put_seat_state(&mut talk.world, SEAT, RaiseOnTalkSetting::new(false));
-    };
-    let menu_open: fn(&mut Talk) = |talk| talk.menu_open = true;
-    let full_screen: fn(&mut Talk) = |talk| cover_the_monitor(&mut talk.world);
-    for (reason, set) in [
-        ("setting_off", setting_off),
-        ("menu_open", menu_open),
-        ("full_screen", full_screen),
-    ] {
+fn a_suppressed_talk_stays_suppressed_after_the_cause_ends_and_the_next_talk_raises() {
+    type Change = fn(&mut Talk);
+    let cases: [(&str, Change, Change); 3] = [
+        (
+            "setting_off",
+            |talk| put_seat_state(&mut talk.world, SEAT, RaiseOnTalkSetting::new(false)),
+            |talk| put_seat_state(&mut talk.world, SEAT, RaiseOnTalkSetting::new(true)),
+        ),
+        (
+            "menu_open",
+            |talk| talk.menu_open = true,
+            |talk| talk.menu_open = false,
+        ),
+        (
+            "full_screen",
+            |talk| cover_the_monitor(&mut talk.world),
+            |talk| uncover_the_monitor(&mut talk.world),
+        ),
+    ];
+    for (reason, set, end) in cases {
         let mut talk = Talk::new();
         set(&mut talk);
         let (raises, events) = capture(|| talk.frame(openings(1, 0), false, true));
@@ -228,22 +246,94 @@ fn nothing_is_raised_with_the_setting_off_the_menu_open_or_a_full_screen_app() {
             [("raise_on_talk_skipped", Some(reason))],
             "{reason}"
         );
+        end(&mut talk);
         assert_eq!(talk.frame(openings(1, 0), true, true), 0, "{reason}");
+        assert_eq!(talk.frame(openings(2, 0), true, true), 1, "{reason}");
     }
 }
 
 #[test]
-fn an_unreadable_full_screen_state_is_recorded_and_the_talk_still_raises() {
+fn a_setting_changed_during_a_talk_applies_from_the_next_talk() {
     let mut talk = Talk::new();
-    let (raises, events) = capture(|| talk.frame(openings(1, 0), false, true));
-    assert_eq!(raises, 1);
-    assert_eq!(
-        records(&events),
-        [
-            ("raise_on_talk_full_screen_unknown", Some("NoWindowPort")),
-            ("raise_on_talk", None),
-        ]
-    );
+    let set = |talk: &mut Talk, on| {
+        put_seat_state(&mut talk.world, SEAT, RaiseOnTalkSetting::new(on));
+    };
+    assert_eq!(talk.frame(openings(1, 0), false, false), 0);
+    set(&mut talk, false);
+    assert_eq!(talk.frame(openings(1, 0), false, true), 1, "始まりは入");
+
+    assert_eq!(talk.frame(openings(2, 0), true, false), 0);
+    set(&mut talk, true);
+    assert_eq!(talk.frame(openings(2, 0), true, true), 0, "始まりは切");
+
+    assert_eq!(talk.frame(openings(3, 0), true, true), 1, "次の台本は入");
+}
+
+/// 出す・出さないの記録は、字が見えるまでは残らず、見えてからは 1 本の台本に 1 件だけ残る。
+#[test]
+fn each_talk_leaves_one_record_with_its_fields_however_many_glyph_frames_follow() {
+    const RAISED: (&str, &str, &str) = ("raise_on_talk", "windows", "4");
+    let skipped = |reason| ("raise_on_talk_skipped", "reason", reason);
+    type Set = fn(&mut Talk);
+    type Expected = Vec<(&'static str, &'static str, &'static str)>;
+    let cases: [(Set, Expected); 5] = [
+        (|talk| uncover_the_monitor(&mut talk.world), vec![RAISED]),
+        (
+            |talk| put_seat_state(&mut talk.world, SEAT, RaiseOnTalkSetting::new(false)),
+            vec![skipped("setting_off")],
+        ),
+        (|talk| talk.menu_open = true, vec![skipped("menu_open")]),
+        (
+            |talk| cover_the_monitor(&mut talk.world),
+            vec![skipped("full_screen")],
+        ),
+        (
+            |_| {},
+            vec![
+                (
+                    "raise_on_talk_full_screen_unknown",
+                    "reason",
+                    "NoWindowPort",
+                ),
+                RAISED,
+            ],
+        ),
+    ];
+    for (set, expected) in cases {
+        let mut talk = Talk::new();
+        let seat = talk
+            .world
+            .resource::<GhostSeatIndex>()
+            .entity(SEAT)
+            .unwrap();
+        talk.world.get_mut::<GhostSeatNames>(seat).unwrap().name = "さくら".to_owned();
+        set(&mut talk);
+        let (raises, events) = capture(|| talk.frame(openings(1, 0), false, false));
+        assert_eq!((raises, records(&events)), (0, vec![]), "{expected:?}");
+
+        let (raises, events) = capture(|| {
+            (0..3)
+                .map(|_| talk.frame(openings(1, 0), false, true))
+                .collect::<Vec<_>>()
+        });
+        let raised = usize::from(expected.contains(&RAISED));
+        assert_eq!(raises, [raised, 0, 0], "{expected:?}");
+        let events: Vec<_> = events
+            .iter()
+            .filter(|e| {
+                e.field_str("event")
+                    .is_some_and(|name| name.starts_with("raise_on_talk"))
+            })
+            .collect();
+        assert_eq!(events.len(), expected.len(), "{expected:?}");
+        for (event, &(name, key, value)) in events.iter().zip(&expected) {
+            assert_eq!(event.field_str("event"), Some(name), "{expected:?}");
+            assert_eq!(event.field("seat"), Some("1"), "{name}");
+            assert_eq!(event.field_str("ghost"), Some("さくら"), "{name}");
+            let got = event.field_str(key).or_else(|| event.field(key));
+            assert_eq!(got, Some(value), "{name}");
+        }
+    }
 }
 
 /// 帯の指令と同じフレームに、相手の窓との前後の順の確かめも頼む。
@@ -409,14 +499,22 @@ fn the_frame_raises_when_a_glyph_really_shows_on_an_unhidden_balloon() {
 
     start(3_000, "");
     assert_eq!(frame(&mut world, 3_000), 0, "字の無い台本");
+    let mut wiring = take_from_seat_map::<RuntimeWiring>(&mut world, SEAT).unwrap();
+    wiring
+        .show_balloon_target(&mut world, balloon_target(0))
+        .unwrap();
+    put_in_seat_map(&mut world, SEAT, wiring);
+    assert_eq!(
+        (glyphs(3_100), frame(&mut world, 3_100)),
+        (0, 0),
+        "見えているバルーンに字が無い"
+    );
 
     world.entity_mut(balloon).insert(WindowHidden);
     start(4_000, "う");
-    assert_eq!(
-        (glyphs(4_000), frame(&mut world, 4_000)),
-        (1, 0),
-        "隠れた窓"
-    );
+    let (raises, events) = capture(|| frame(&mut world, 4_000));
+    assert_eq!((glyphs(4_000), raises), (1, 0), "隠れた窓");
+    assert_eq!(records(&events), [], "隠れている間は記録も残さない");
     world.entity_mut(balloon).remove::<WindowHidden>();
     assert_eq!(frame(&mut world, 5_000), 1, "字が残ったまま出た");
 
@@ -431,4 +529,24 @@ fn the_frame_raises_when_a_glyph_really_shows_on_an_unhidden_balloon() {
     );
     let wiring = in_seat_map_mut::<RuntimeWiring>(&mut world, SEAT).unwrap();
     assert_eq!(wiring.raise_on_talk.armed, None);
+
+    uncover_the_monitor(&mut world);
+    // 中断はバルーンを隠すが、字は文字の層に残る。
+    let (lifecycle_tx, lifecycle_rx) = std::sync::mpsc::channel();
+    in_seat_map_mut::<RuntimeWiring>(&mut world, SEAT)
+        .unwrap()
+        .lifecycle_rx = lifecycle_rx;
+    world.entity_mut(balloon).insert(WindowHidden);
+    start(7_000, "お");
+    assert_eq!(frame(&mut world, 7_000), 0, "隠れた窓");
+    lifecycle_tx
+        .send(TalkLifecycleSignal::UserBreak { at: at_ms(7_500) })
+        .unwrap();
+    assert_eq!(frame(&mut world, 7_500), 0, "中断のフレーム");
+    world.entity_mut(balloon).remove::<WindowHidden>();
+    assert_eq!(
+        (glyphs(8_000), frame(&mut world, 8_000)),
+        (1, 0),
+        "中断で隠れたバルーン"
+    );
 }
