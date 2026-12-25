@@ -175,7 +175,7 @@ pub struct ChoiceHitRow {
 
 /// 文字の場所 1 つの絵の取っ手（描き手が作り直されても残る）。
 struct PlacePictures {
-    /// 字の絵の覚え。
+    /// 字の絵の覚えと、使い終えた絵の控え。
     layer: Rc<LayerPictures>,
     /// スクロールの矢印の絵の覚え。
     arrows: Rc<marker::ArrowPictures>,
