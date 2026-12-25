@@ -1,6 +1,9 @@
 //! 起動の記録の行が名乗るゴースト（起動と切り替えで、起こしているゴーストの名を出す）。
 
+use areka_ghost::GhostBootError;
+use areka_parsers::package::MountError;
 use log_capture_kit::{CapturedEvent, capture};
+use tracing::Level;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use areka_placement::seat::SeatMapForTest as _;
@@ -77,5 +80,85 @@ fn boot_line_names_the_ghost_being_booted() {
             true,
         ),
         "起動の記録の行のゴーストがずれる（準備が通った・A の定常・B の定常・起動の行・切り替えの行・降ろせた）"
+    );
+}
+
+/// フォールバックの起動の記録（成功・起点なし・失敗のどれも）を届いた順に全部取る。
+fn fallback_records(events: &[CapturedEvent]) -> Vec<&CapturedEvent> {
+    events
+        .iter()
+        .filter(|e| {
+            e.field_str("event")
+                .is_some_and(|name| name.starts_with("fallback_boot_"))
+        })
+        .collect()
+}
+
+/// 結線が成立せずフォールバックの起動が成功すると、情報の段の記録が 1 件残り、席の欄は無く、ゴーストの欄は空。
+#[test]
+fn wired_off_fallback_is_recorded_without_a_seat() {
+    let mut rig = SwitchRig::new(vec![("A", FakeShiori::BalloonMissing)]);
+    let ((), events) = capture(|| rig.boot("A"));
+    let shutdown_ok = rig.shutdown();
+
+    let records = fallback_records(&events);
+    let [record] = records[..] else {
+        panic!("フォールバックの起動の記録が 1 件でない: {records:?}");
+    };
+    assert_eq!(
+        (
+            record.field_str("event"),
+            record.level,
+            record.field("seat"),
+            record.field_str("ghost"),
+            shutdown_ok,
+        ),
+        (
+            Some("fallback_boot_wired_off"),
+            Level::INFO,
+            None,
+            Some(""),
+            true,
+        ),
+        "記録がずれる（名・段・席・ゴースト・降ろせた）: {record:?}"
+    );
+}
+
+/// シェルのフォルダが無くてフォールバックの起動も失敗すると、エラーの段の記録が 1 件残り、理由の欄は無いフォルダを名指す。
+#[test]
+fn failed_fallback_records_the_reason_from_the_input() {
+    let mut rig = SwitchRig::new(vec![("C", FakeShiori::ConnectFail)]);
+    let ghost_root = rig.root.ghost_dir("C");
+    let master = ghost_root.join("ghost").join("master");
+    std::fs::create_dir_all(&master).expect("起点のフォルダを作れない");
+    std::fs::write(master.join("descript.txt"), "charset,UTF-8\nname,C\n")
+        .expect("descript.txt を書けない");
+    let reason = GhostBootError::Mount(MountError::ShellDirMissing {
+        expected: ghost_root.join("shell").join("master"),
+    })
+    .to_string();
+
+    let ((), events) = capture(|| rig.boot("C"));
+
+    let records = fallback_records(&events);
+    let [record] = records[..] else {
+        panic!("フォールバックの起動の記録が 1 件でない: {records:?}");
+    };
+    assert_eq!(
+        (
+            record.field_str("event"),
+            record.level,
+            record.field("seat"),
+            record.field_str("ghost"),
+            record.field("error"),
+        ),
+        (
+            Some("fallback_boot_failed"),
+            Level::ERROR,
+            None,
+            Some(""),
+            Some(reason.as_str()),
+        ),
+        "記録がずれる（名・段・席・ゴースト・理由）: {record:?}"
     );
 }
