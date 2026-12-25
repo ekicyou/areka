@@ -132,7 +132,7 @@ crates/
 
 - `crates/areka-emo-text/src/actor.rs` — 回数の欄を足し、`apply_cue` の `ClearAll` の腕と追記の枝で 1 ずつ進める。
 - `crates/areka-emo-text/src/actor_append.rs` — `TalkOpenings` と `talk_openings()` を置き、テストを宣言する。
-- `crates/wintf/src/ecs/window/other_window.rs` — `WindowFacts` に `captioned: bool` を足し、`read_facts` で読む。
+- `crates/wintf/src/ecs/window/other_window.rs` — `WindowFacts` に `captioned: bool` を足し、`read_facts` で読む。手書きの `Debug` にも足す。
 - `crates/wintf/src/ecs/window/other_window_tests.rs` — 題名バーの有無を読む確かめを足す。
 
 **配置**
@@ -143,6 +143,8 @@ crates/
 - `crates/areka-placement/src/follow/osuwari_target.rs` — `is_shell` を `pub(super)` にする。
 - `crates/areka-placement/src/test_support/other_windows.rs`・`follow_osuwari_target_tests.rs`・`follow_osuwari_watch_tests.rs` — `WindowFacts` を全部の欄で組む所に `captioned` を足す。
 - `crates/areka-placement/src/balloon_settled_tests.rs`・`persist_osuwari_tests.rs`・`placement_prepare_scaling_tests.rs` — `SeatWindowsSeed` を組む所に値を足す。
+- `crates/areka-placement/src/placement_prepare_tests.rs`・`scope_add_scaling_tests.rs` — `PreparedStages` を組む所に値を足す。
+- `crates/areka-placement/src/display_scaling.rs`・`display_scaling_tests.rs` — `load_display_scaling` を消す。
 
 **実行時**
 
@@ -156,7 +158,7 @@ crates/
 **記憶・起動・本体**
 
 - `crates/areka-sylphya/src/persist/mod.rs`・`keytable.rs` — `PersistKey::RaiseOnTalk` と、既定 `true` の行を足す。
-- `crates/areka-sylphya/src/keytable_tests.rs`・`persist/persist_tests.rs` — 鍵の一覧に足す。
+- `crates/areka-sylphya/src/keytable_tests.rs`・`persist/persist_tests.rs` — 鍵の一覧に足す。ファイルの行の数を 24 に直す。
 - `crates/areka-session/src/hooks.rs` — `menu_open: areka_input::hold::is_held` を据える。
 - `crates/areka-session/src/ghost_session.rs` — `PreparedPlacement` の値を `SeatWindowsSeed` へ渡す。
 - `crates/areka-session/src/alert.rs`・`alert_memory_write_tests.rs` — 書けなかった値の名前「話すときに手前に出る」を足す。
@@ -169,7 +171,9 @@ crates/
 - `doc/settings-map.md`・`doc/COMPAT_ARCHITECTURE.md`・`doc/ssp-mcp/areka-tools.md`
 - `book/src/usage-menu.md`・`book/src/trouble.md`・`book/src/usage.md`・`book/src/claude-desktop.md`
 
-`balloon_visibility_phase_{tests,log_tests,test_support}.rs`・`crates/areka/src/main.rs`・`actor_box.rs`・`phase_cost.rs` は変えない。どのファイルも 1,000 行を超えない。`settings/apply_tests.rs`（934 行）と `mcp/set_property_tests.rs`（858 行）には足さず、新しいテストのファイルに書く。
+`balloon_visibility_phase_{tests,log_tests,test_support}.rs`・`crates/areka/src/main.rs`・`actor_box.rs`・`phase_cost.rs` は変えない。どのファイルも 1,000 行を超えない。
+
+同じウェーブの spec と 2 つのファイルが重なる。`other_window.rs` の `read_facts` は `surface-overflow-draw`、`ghost_session.rs` は `audit-app-leftovers` も変える。直す行は違うので、後から着地する方が `main` を取り込み、両方の変更を残す。`settings/apply_tests.rs`（934 行）と `mcp/set_property_tests.rs`（858 行）には足さず、新しいテストのファイルに書く。
 
 ## System Flows
 
@@ -249,7 +253,7 @@ flowchart TB
 | 2.4 | 読めないときは全画面なし | FullScreenJudge, RaiseOnTalkPhase | `Result<bool, FullScreenUnreadable>` | 出すか出さないか |
 | 2.5 | 台詞とバルーンは続ける | RaiseOnTalkPhase | 再生と可視性へ書かない | 出すか出さないか |
 | 3.1 | 設定の窓の項目 | SettingsItemRaiseOnTalk | `RAISE_ON_TALK` | — |
-| 3.2 | 既定は入 | RaiseOnTalkSetting | `load_raise_on_talk` | — |
+| 3.2 | 既定は入 | RaiseOnTalkSetting | `raise_on_talk_from_entries` | — |
 | 3.3 | 出しているゴーストだけ変えて覚える | RaiseOnTalkSetting, SettingsItemRaiseOnTalk | `write_raise_on_talk` | — |
 | 3.4 | 次の台本から効く | RaiseOnTalkSetting, RaiseOnTalkPhase | `armed` に写す値 | 話し始めの状態 |
 | 3.5 | 切なら順を変えない | RaiseOnTalkPhase | `SkipReason::SettingOff` | 出すか出さないか |
@@ -377,8 +381,8 @@ impl RaiseOnTalkSetting {
     pub fn is_on(&self) -> bool;
 }
 
-/// 記憶から読む。無ければ入。読めない値は警告を残して入。
-pub(crate) fn load_raise_on_talk(ghost_root: &Path) -> bool;
+/// 読んだ記憶の並びから決める。無ければ入。読めない値は警告を残して入。
+pub(crate) fn raise_on_talk_from_entries(entries: &[(PersistKey, String)], ghost: &str) -> bool;
 
 /// 席の値。席に無ければ error を残して入の値を返す。
 pub fn seat_raise_on_talk(world: &World, seat: GhostSeatId) -> RaiseOnTalkSetting;
@@ -387,6 +391,7 @@ pub fn seat_raise_on_talk(world: &World, seat: GhostSeatId) -> RaiseOnTalkSettin
 pub fn write_raise_on_talk(kvs: &Kvs, setting: &RaiseOnTalkSetting, on: bool) -> WriteOutcome;
 ```
 
+- 記憶は `lib.rs` の準備の段で 1 回だけ読み、表示倍率（`display_scaling_from_entries`）とこの設定の両方に渡す。読めない記憶の警告を 2 回出さないためである。`load_display_scaling` は使い手がテストだけになるので消し、そのテストを `load_restored_state` と `display_scaling_from_entries` を続けて呼ぶ形に直す。
 - 書式の読みは `display_scaling::parse_balloon_sync`（`true`・`false` だけ）を使う。
 - 値を読むのは毎フレームの相と設定の窓、書くのは書きの列のスレッドである。真偽値 1 つなので、順序は `Relaxed` でよい。
 - 書けなかった（`Withheld` を含む）ときは席の値を変えない。読み取りだけの起動では、覚えている値に従い続ける。
@@ -434,6 +439,25 @@ fn decide(
     full_screen: impl FnOnce() -> bool,
 ) -> Result<(), SkipReason>;
 
+/// 相が画面と文字の層から読んだ値。
+struct TalkObservation {
+    openings: TalkOpenings,
+    /// 前のフレームの終わりにバルーンが見えていたか。
+    open_before: bool,
+    glyph_visible: bool,
+    /// 全画面の判定に渡す、見えている窓。
+    visible_windows: Vec<Entity>,
+}
+
+/// 観測から先の段。状態を進め、出すか決め、帯の指令と記録を残す。
+fn raise_observed(
+    state: &mut RaiseOnTalkState,
+    seat: GhostSeatId,
+    world: &mut World,
+    menu_open: bool,
+    observed: &TalkObservation,
+);
+
 /// 話し始めなら手前に出す。文字の提示の後、状態の報告の前に呼ぶ。
 pub(super) fn run_raise_on_talk_phase(
     wiring: &mut RuntimeWiring,
@@ -442,9 +466,11 @@ pub(super) fn run_raise_on_talk_phase(
 );
 ```
 
+`run_raise_on_talk_phase` は値を集めて `raise_observed` へ渡すだけにする。画面の無いテストではバルーンの窓を表示中にできないので、テストは観測の値を組んで `raise_observed` を動かす。`frame/status_report.rs` の `report_observed` と同じ分け方である。見えている窓の列は、`armed` が在るか回数が変わったフレームだけで集める。
+
 **相の処理**
 
-1. 文字の層から `talk_openings()` を読む。借りられなければ何もしない。同じフレームの状態の報告が、借りられないことを記録する。
+1. 文字の層から `talk_openings()` を読む。借りられなければ何もしない。同じフレームの状態の報告が、借りられないことを記録する。フレームの時刻が無いときも、`armed` を残して何もしない。
 2. 回数が変わっていれば、`any_showing()` と席の設定の値で `note` を呼ぶ。
 3. `armed` が `None` なら終わる。
 4. 字が見えているかを確かめる。見えていなければ `armed` を残して終わる。
@@ -457,7 +483,7 @@ pub(super) fn run_raise_on_talk_phase(
 
 空白も字に数える。`balloon_shown_glyphs` が空白も数え、空白だけの台本でもバルーンが開くためである。`\_b` の絵だけを出す台本は字が無いので出さない。
 
-**交代モード**: 隠れているゴーストの窓には `WindowHidden` が付いている。字は画面に出ていないので話し始めに数えず、記録も残さない。台本の途中で画面に出れば、字が見えたそのフレームを話し始めとする。
+**交代モード**: 隠れているゴーストの窓には `WindowHidden` が付いている。字は画面に出ていないので話し始めに数えず、記録も残さない。`armed` は残るので、字が残ったまま画面に出れば、台本が終わった後でも、そのフレームで 1 回だけ手前に出す。
 
 **手前に出す**: `window_state::live_targets` で席の全部の窓を集める。隠れている窓も含める。`push_band_op(world, BandOp::Raise, …)` を 1 回積み、`WindowBesidePlan` が在れば `request_check(seat.chain_key())` を頼む。席が相手の窓に座っていなければ、この頼みは何もしない。入力先・位置・大きさ・`StayOnTop` の印には触らない。
 
@@ -549,7 +575,7 @@ pub(super) fn run_raise_on_talk_phase(
 
 | 対象 | 確かめること | 要件 |
 |---|---|---|
-| `raise_on_talk_tests.rs` の相 | 字が見えたフレームで帯の列に `Raise` が 1 件積まれる。字の前と 2 つ目の字では積まれない。表情だけの台本では積まれない | 1.1, 1.2, 1.3, 1.5 |
+| `raise_on_talk_tests.rs` の `raise_observed` | 字が見えたフレームで帯の列に `Raise` が 1 件積まれる。字の前と 2 つ目の字では積まれない。表情だけの台本では積まれない | 1.1, 1.2, 1.3, 1.5 |
 | 同上 | `WindowHidden` の付いたゴーストは出ず、記録も無い。印が外れたフレームで出る | 1.9 |
 | 同上 | 抑えた後にメニューが閉じても、その台本では出ない。次の台本で出る | 2.3 |
 | 同上 | 途中で設定を変えても、その台本は始まりの値に従う | 3.4 |
@@ -559,7 +585,7 @@ pub(super) fn run_raise_on_talk_phase(
 | `mcp/set_property_raise_on_talk_tests.rs` | 答えの文が `areka-tools.md` の表と一致する。書いた値を読み返せ、開いている設定の窓の表示も替わる | 4.1, 4.2, 4.3 |
 | `alert_memory_write_tests.rs` | 知らせの文に「話すときに手前に出る」が出る | 3.8 |
 
-字の提示は GPU を使うので、シェル内バルーンの字は、写しが在るかどうかを受け取る関数へ値を渡して確かめる。
+字の提示は GPU を使うので、シェル内バルーンの字は、観測の値（`glyph_visible`）として渡して確かめる。
 
 ### 実機の確かめ
 
@@ -567,7 +593,7 @@ pub(super) fn run_raise_on_talk_phase(
 
 1. 普通の窓の裏に置く → `raise_on_talk`。入力先が変わらず、台詞の途中でほかの窓を前に出せることも見る。
 2. ブラウザの F11、動画の全画面、スライドショー、枠の無い全画面のゲーム → `full_screen`。
-3. 最大化した窓 → `raise_on_talk`。タスクバーを自動で隠す設定でも同じになることを見る。
+3. 最大化した窓 → `raise_on_talk`。タスクバーを自動で隠す設定と、タスクバーを出していない 2 台目のモニタでも同じになることを見る。
 4. 右クリックメニューを開く → `menu_open`。
 
 タスクバーの設定は、確かめた後に元へ戻す。全画面が期待どおりに読まれなかったアプリは、クラス名・枠・題名バーの有無を調べ、`judge` の条件とテストを直す。
