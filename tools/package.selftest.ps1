@@ -7,9 +7,9 @@
 
   Dot-sourced by package.ps1 -SelfTest after its functions are defined (never run on its own).
   The items for msix-common.ps1 are in msix.selftest.ps1; a name used in both files stops the run.
-  No build, no cargo, no git, no launch check. The only child is package.ps1 itself with a bad
-  -Arch value, which stops at the argument check. Writes only under target\package-selftest\<pid>\
-  and removes it in finally. The two readme files are only read from vendors/sample_ghost/emo2.nar.
+  No build, no cargo, no git, no launch check. The children are package.ps1 itself with a bad
+  -Arch value, which stops at the argument check, and short PowerShell children.
+  Writes only under target\package-selftest\<pid>\ and removes it in finally. The two readme files are only read from vendors/sample_ghost/emo2.nar.
   Prints one line per check, ASCII only:
     ok selftest <name>  /  FAIL selftest <name>: <reason>
 #>

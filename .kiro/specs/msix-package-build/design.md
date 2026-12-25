@@ -632,16 +632,16 @@ function Get-MissingFrameworks([object[]]$Dependencies, [hashtable]$Files, [obje
 
 | フォルダ | 中 | Sandbox から |
 |---|---|---|
-| `in/` | `guest.ps1`・`areka-localdev.cer`・署名済みの物・依存の `.msix` | 読むだけ（`ReadOnly=true`） |
-| `out/` | `progress.txt`・`logs/`・`result.txt` | 書ける。書けるのはここだけ |
+| `in/` | `guest.ps1`・`areka-localdev.cer`・署名済みの物（直下に 1 つだけ）・`frameworks/`（依存の `.msix`・`.appx`） | `C:\in`。読むだけ（`ReadOnly=true`） |
+| `out/` | `progress.txt`・`logs/`・`result.txt` | `C:\out`。書ける。書けるのはここだけ |
 
-`.wsb` は `Networking` を `Disable`、`vGPU` を `Enable` にする。`LogonCommand` は中の PowerShell で `guest.ps1` を回す。
+`.wsb` は `Networking` を `Disable`、`vGPU` を `Enable` にする。`LogonCommand` は `powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File C:\in\guest.ps1`。`guest.ps1` は、利用者が `WDAGUtilityAccount` でなければ、何も変えずに終了コード 3 で終わる。
 
 **中の段**: `start` → `cert`（`LocalMachine\TrustedPeople` へ入れる）→ `frameworks` → `package` → `launch` → `logs`。1 段ごとに `progress.txt` へ `<段> ok` か `<段> FAIL <理由>` を足す。
 
 - `launch` は `%LOCALAPPDATA%\Microsoft\WindowsApps\areka.exe`（別名）で起こし、`$RUN_SEC`（90 秒）待つ。
-- `logs` は、入ったパッケージの `%LOCALAPPDATA%\Packages\<PackageFamilyName>\` と `%LOCALAPPDATA%\areka\` の下から `logs\areka-*.log` を探して写す。前者は、`msix-app-identity` の着地の前（AppData の仮想化の先）と後（LocalFolder）の両方を含む。
-- 最後に `result.txt` を仮の名前で書いてから改名し、Sandbox を終わらせる。失敗した段で止まるときも同じ。
+- `logs` は、入ったパッケージの `%LOCALAPPDATA%\Packages\<PackageFamilyName>\` と `%LOCALAPPDATA%\areka\` の下から `logs\areka-*.log` を探して写す。前者は、`msix-app-identity` の着地の前（AppData の仮想化の先）と後（LocalFolder）の両方を含む。写した物の名前は `logs/<番号>-areka-<日付>.log`。1 つも無ければ `FAIL` にする。
+- 最後に `result.txt` を仮の名前で書いてから改名し、Sandbox を終わらせる。失敗した段で止まるときも同じ。中は 1 行で、全部の段が通れば `ok`、止まったときは `progress.txt` の最後と同じ `<段> FAIL <理由>`。理由は OS の文なので、ASCII とは限らない（どちらのファイルも UTF-8）。`ok` は段が進んだことだけを示し、合否は外の判定が決める。
 
 環境変数も標準出力も使わない。ログのファイルの既定は info 以上（`log_history.rs` の `env_filter`）で、目印の行はどれも info なので、指定なしで残る。ログは読み書きの共有で開かれる（`log_file.rs`）ので、areka が動いている間に写せる。
 

@@ -198,7 +198,7 @@
   - _Dispatch: standard — 外す前の検査と失敗の知らせを組む_
   - _Requirements: 7.2, 7.3, 7.4, 7.5, 7.6, 7.7_
 
-- [ ] 5.3 (P) Sandbox の中で入れて起こし、ログを外へ写すスクリプトを作る
+- [x] 5.3 (P) Sandbox の中で入れて起こし、ログを外へ写すスクリプトを作る
   - Windows PowerShell 5.1 で動く書き方にし、設計の 6 つの段ごとに結果を 1 行ずつ外へ書く。失敗した段でも結果のファイルを書いて Sandbox を終わらせる
   - 証明書・フレームワーク・本体の順に入れ、別名で起こし、2 か所の置き場からログを写す
   - `tools/encoding-check.ps1` が通り、1.4 の手で開く形に差し替えて回すと、結果のファイルとログが外に出る
@@ -282,3 +282,6 @@
 - 1.4 の証明書の片付け: 今の手元用の証明書（拇印 `97F312B4…`）は 5.x と 7 でも使うので、7 で `clean-cert` と開発者の `certutil -delstore` を使って消す。1.2 の古い証明書（`AE195EA6…`）は `LocalMachine\TrustedPeople` にだけ残り、開発者が消す。
 - 5.3 へ: 別名の `Start-Process`、証明書を入れて読み戻すこと、依存を別々に入れる形と `-DependencyPath` で一緒に入れる形は、Sandbox の PowerShell 5.1 で動いた。ログは `%LOCALAPPDATA%\Packages\<PackageFamilyName>\LocalCache\Local\areka\profile\areka\logs\` に在り、読み書きの共有で開けば areka の実行中も読める。窓の行の直後は、ゴーストがまだ描かれていない。
 - 5.4 へ: 次の Sandbox は `WindowsSandbox*` のプロセスが消えるのを待って開く。`vmmemCmZygote` は閉じた後も残るので、開いている印に数えない。合否はログだけで読むので、絵が描かれたことまでは示せない。
+- 5.3: `tools/msix-sandbox-guest.ps1` をわざと壊した写しで検査が赤になるかは、最後の形では回していない（レビューでは自動モードの見張りに止められた）。`$ErrorActionPreference = 'Stop'` が消えたら赤になる、というのはコードを読んだ判断。証明書の段の最後の直しは本物の Sandbox で未確認で、5.4 の実機の回で通す。
+- 5.4 へ: 外から `progress.txt` を読むときは、書き込みを許す共有で開く。妨げると、その段が `FAIL` になりうる。
+- 3.9 の順: 1.3（WACK）が開発者の操作を待つ間に 5.4 を進めるため、3.9 のうち `Test-SandboxRun` とその検査は 5.4 と一緒に作る。3.9 に残るのは `Read-WackReport` の分。

@@ -815,4 +815,128 @@ $msixChecks = [ordered]@{
         }
         Assert ([WildcardPattern]::new($script:added.Path[0]).IsMatch($odd)) 'brackets in the path act as wildcards'
     }
+    # The guest script installs a package and shuts the computer down, so here it only runs with a stand-in for every
+    # command that does so, in a Windows PowerShell child that has no PATH.
+    'msix sandbox guest'         = {
+        $source = Join-Path $PSScriptRoot 'msix-sandbox-guest.ps1'
+        Assert (Test-Path -LiteralPath $source) 'no msix-sandbox-guest.ps1'
+        $text = [IO.File]::ReadAllText($source)
+        Assert ($text -cnotmatch '[^\t\r\n\x20-\x7E]') 'not ASCII only: Windows PowerShell reads a file without a BOM in the ANSI code page'
+        Assert ($text.Contains("'$($MSIX_DEV_IDENTITY.Name)'")) 'the package name is not the localdev one'
+
+        $errors = $null
+        $ast = [Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$errors)
+        Assert (@($errors).Count -eq 0) "does not parse: $errors"
+        $first = $ast.EndBlock.Statements[0].Extent.Text
+        Assert ($first -cmatch '\Aif \(\[Environment\]::UserName -cne ''WDAGUtilityAccount''\) \{[^{}]*\bexit 3 \}\z') "the first statement is not the check of the Sandbox user: $first"
+        $stubs = 'Import-Certificate', 'Test-Path', 'Add-AppxPackage', 'Get-AppxPackage', 'Start-Process', 'Start-Sleep', 'shutdown.exe'
+        $commands = @($ast.FindAll({ param($n) $n -is [Management.Automation.Language.CommandAst] }, $true) | ForEach-Object { $_.GetCommandName() ?? $_.Extent.Text } | Sort-Object -Unique)
+        $unknown = @($commands | Where-Object { $_ -notin $stubs + 'Get-ChildItem', 'Where-Object', 'Sort-Object', 'Write-Output', 'Install-File', '& $STAGES[$name]' })
+        Assert ($unknown.Count -eq 0) "commands without a stand-in, not run: $($unknown -join ', ')"
+
+        $all = 'start', 'cert', 'frameworks', 'package', 'launch', 'logs'
+        $boom = 'FAIL broken twice'
+        # scenario, stages that pass, start of the failure line
+        $cases = @(
+            , @('good', 6, '')
+            , @('refused', 0, '')
+            , @('cert', 1, "cert $boom")
+            , @('cert-gone', 1, 'cert FAIL ')
+            , @('cert-empty', 1, 'cert FAIL ')
+            , @('no-frameworks', 2, 'frameworks FAIL ')
+            , @('frameworks', 2, "frameworks $boom")
+            , @('no-package', 3, 'package FAIL ')
+            , @('two-packages', 3, 'package FAIL ')
+            , @('package', 3, "package $boom")
+            , @('package-gone', 3, 'package FAIL ')
+            , @('launch', 4, "launch $boom")
+            , @('no-logs', 5, 'logs FAIL ')
+            , @('no-progress', 0, 'start FAIL ')
+            , @('no-result', 6, '')
+        )
+        $dir = Join-Path $base 'sandbox [1]'
+        foreach ($c in $cases) {
+            $name = $c[0]
+            $root = [IO.Directory]::CreateDirectory((Join-Path $dir $name)).FullName
+            foreach ($d in 'in/frameworks', 'out', 'local') { $null = [IO.Directory]::CreateDirectory("$root/$d") }
+            $user = $name -eq 'refused' ? 'WDAGUtilityAccount' : [Environment]::UserName
+            $guest = $text.Replace("'C:\out'", "'$("$root\out".Replace("'", "''"))'").Replace("'WDAGUtilityAccount'", "'$($user.Replace("'", "''"))'")
+            Assert ($guest.Contains("$name\out'")) 'the out folder is not replaced'
+            [IO.File]::WriteAllText("$root/in/guest.ps1", $guest, [Text.UTF8Encoding]::new($true))
+            $files = @('areka-localdev.cer')
+            if ($name -ne 'no-frameworks') { $files += 'frameworks/b.msix', 'frameworks/a.appx' }
+            if ($name -ne 'no-package') { $files += 'p[1].msixbundle' }
+            if ($name -eq 'two-packages') { $files += 'q.msix' }
+            foreach ($f in $files) { [IO.File]::WriteAllText("$root/in/$f", '') }
+            if ($name -eq 'no-progress') { $null = [IO.Directory]::CreateDirectory("$root/out/progress.txt") }
+            if ($name -eq 'no-result') { $null = [IO.Directory]::CreateDirectory("$root/out/result.tmp") }
+            if ($name -ne 'no-logs') {
+                foreach ($l in 'Packages/areka.LocalDev_x/LocalCache/Local/areka/profile/areka/logs/areka-2.log', 'areka/profile/areka/logs/areka-2.log',
+                    'areka/profile/areka/logs/other.log', 'areka/areka-3.log', 'Packages/other_x/logs/areka-4.log') {
+                    $null = [IO.Directory]::CreateDirectory((Split-Path -Parent "$root/local/$l"))
+                    [IO.File]::WriteAllText("$root/local/$l", "$l `u{7A93}")
+                }
+            }
+        }
+
+        # The stand-ins fail with an error that does not stop the caller, like the real cmdlets: the guest itself must ask for the stop.
+        $harness = @"
+`$ErrorActionPreference = 'Stop'; `$env:PATH = ''
+function Add-Call([string]`$Text) { [IO.File]::AppendAllText("`$root\calls.txt", "`$Text``n"); if (`$scenario -eq `$Text.Split(' ')[0]) { Write-Error "broken``r``n  twice" } }
+function Import-Certificate(`$FilePath, `$CertStoreLocation) { Add-Call "cert `$([IO.Path]::GetFileName(`$FilePath)) `$CertStoreLocation"; if (`$scenario -notin 'cert', 'cert-empty') { New-Object PSObject -Property @{ Thumbprint = 'AA' } } }
+function Test-Path(`$LiteralPath) { Add-Call "test `$LiteralPath"; `$scenario -ne 'cert-gone' }
+function Add-AppxPackage(`$Path) {
+    `$kind = 'package'; if (`$Path -like '*\frameworks\*') { `$kind = 'frameworks' }
+    Add-Call "`$kind `$([IO.Path]::GetFileName([WildcardPattern]::Unescape(`$Path))) `$((New-Object WildcardPattern `$Path).IsMatch([WildcardPattern]::Unescape(`$Path)))"
+}
+function Get-AppxPackage(`$Name) { Add-Call "get `$Name"; if (`$scenario -ne 'package-gone') { New-Object PSObject -Property @{ PackageFamilyName = 'areka.LocalDev_x' } } }
+function Start-Process(`$FilePath) { Add-Call "launch `$FilePath" }
+function Start-Sleep(`$Seconds) { Add-Call "sleep `$Seconds" }
+function shutdown.exe { Add-Call "shutdown `$args result=`$([IO.File]::Exists("`$root\out\result.txt"))" }
+foreach (`$d in [IO.Directory]::GetDirectories('$($dir.Replace("'", "''"))')) {
+    `$ErrorActionPreference = 'Stop'; `$root = `$d; `$scenario = [IO.Path]::GetFileName(`$d); `$env:LOCALAPPDATA = "`$d\local"
+    `$held = `$null; `$log = "`$d\local\areka\profile\areka\logs\areka-2.log"
+    if ([IO.File]::Exists(`$log)) { `$held = [IO.File]::Open(`$log, 'Open', 'Write', 'ReadWrite') }
+    # an error that leaves the guest is judged by the files it left
+    try { `$ErrorActionPreference = 'Continue'; & ([WildcardPattern]::Escape("`$d\in\guest.ps1")) } catch { } finally { if (`$held) { `$held.Dispose() } }
+}
+"@
+        $r = Invoke-Utf8Child powershell.exe @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($harness)))
+        Assert ($r.Code -eq 0) "the child exited with code $($r.Code): $($r.Out) $($r.ErrLines -join ' ')"
+
+        $read = { param($Path) (Test-Path -LiteralPath $Path -PathType Leaf) ? @([IO.File]::ReadAllText($Path) -split '\r?\n' | Where-Object { $_ }) : @() }
+        foreach ($c in $cases) {
+            $name, $passed, $failure = $c
+            $root = Join-Path $dir $name
+            $calls = & $read "$root/calls.txt"
+            $progress = @(& $read "$root/out/progress.txt")
+            $result = @(& $read "$root/out/result.txt")
+            if ($name -eq 'refused') {
+                Assert (-not $calls -and -not [IO.Directory]::EnumerateFileSystemEntries("$root/out").GetEnumerator().MoveNext()) "outside a Sandbox: $($calls -join ' | ')"
+                continue
+            }
+            if ($name -eq 'no-result') {
+                Assert (@($calls)[-1] -ceq 'shutdown /s /t 2 result=False') "${name}: last call: $(@($calls)[-1])"
+                continue
+            }
+            Assert (@($calls)[-1] -ceq 'shutdown /s /t 2 result=True') "${name}: last call: $(@($calls)[-1])"
+            Assert ($result.Count -eq 1 -and -not (Test-Path -LiteralPath "$root/out/result.tmp")) "${name}: result: $($result -join ' | ')"
+            $want = @($all | Select-Object -First $passed | ForEach-Object { "$_ ok" })
+            if ($failure) {
+                Assert ($result[0].StartsWith($failure, [StringComparison]::Ordinal) -and $result[0].Length -gt $failure.Length - 1) "${name}: result: $($result[0])"
+                if ($name -ne 'no-progress') { $want += $result[0] }
+            } else { Assert ($result[0] -ceq 'ok') "${name}: result: $($result[0])" }
+            Assert (($progress -join '|') -ceq ($want -join '|')) "${name}: progress: $($progress -join '|')"
+        }
+
+        $local = Join-Path $dir 'good/local'
+        $want = 'cert areka-localdev.cer Cert:\LocalMachine\TrustedPeople', 'test Cert:\LocalMachine\TrustedPeople\AA', 'frameworks a.appx True', 'frameworks b.msix True',
+            'package p[1].msixbundle True', 'get areka.LocalDev', "launch $local\Microsoft\WindowsApps\areka.exe", 'sleep 90', 'get areka.LocalDev', 'shutdown /s /t 2 result=True'
+        $got = (& $read (Join-Path $dir 'good/calls.txt')) -join '|'
+        Assert ($got.Replace('/', '\') -ceq ($want -join '|').Replace('/', '\')) "good: calls: $got"
+        $logs = @(Get-ChildItem -LiteralPath (Join-Path $dir 'good/out/logs') | Sort-Object Name)
+        Assert (($logs.Name -join ',') -ceq '1-areka-2.log,2-areka-2.log') "logs: $($logs.Name -join ',')"
+        $bodies = @($logs | ForEach-Object { [IO.File]::ReadAllText($_.FullName) })
+        Assert ($bodies[0].StartsWith('Packages/areka.LocalDev_x/') -and $bodies[1].StartsWith('areka/') -and $bodies[1].EndsWith("`u{7A93}")) 'the copies of the logs changed'
+    }
 }
