@@ -418,3 +418,4 @@
 - 完了のときの申し送り（`balloon-image-layer`）: `actor_present.rs` は 976 行。増やす行数の見込みを見直す。
 - 完了のときの申し送り（`choice-marker-styling`・`balloon-markers`・`text-reveal-keyframe`）: 行の見た目を変える入力を足したら `LineKey` に入れる（入れないと、台詞の切れ目で残した行が古いまま出る）。縁の画素が描き先の寸で変わる描きを足したら `needs_exact` に入れる。
 - 完了の前に開発者へ聞く: ⑴ 絵を作らなくても D2D の中に残り続ける 224 B（1 トークあたり約 0.33 個・`research.md` §20）を起票するか ⑵ ヒープの記録の仲介役（タスク `areka-heap-trace`）を外すか。
+- 最終検証: GO。触ったクレートのテスト（`areka-emo-text` 1,930 本と実 GPU の `--ignored` 43 本・`tool-bindings` 9 本）、`cargo check --workspace --all-targets`、整形、行数の見張り、束縛の公開の口の見張りは通る。release の `areka` は同梱の `emo2` で 35 秒動き、終了コード 0、ERROR と panic は 0。全体テストは走らせていない。`origin/main` との組み合わせも動かしていない。
