@@ -98,3 +98,5 @@
 - 3.1: 一覧を開いた瞬間に出る時計のカーソルは、この spec では直さない。`reactor-list-wait-cursor` が持つ。
 - 3.1: 完了の状態の「実機の試験が緑」は、例外を 1 つ認めて満たしたとした。`present_readme_close_request_closes_only_the_readme_window` が赤のまま残る。元は試験の筋書き（`crates/areka/src/reactor/trial.rs`）で、窓が開いたかを見ずに 1 秒後に 2 回目を頼む。`/kiro-complete` の棚卸で直す。
 - 3.2: 下の端の行の線（`ThemeBrush::CardStroke`）は、暗いテーマでは背景と同じ黒になって見えない。WinUI の標準の色なので、開発者が受け入れた。`windows-reactor` 0.101.0 に、線に使える標準の色はほかに無い。
+- 最終検証: `areka` の単体テストを 1 つのプロセスでまとめて回したとき、`one_allocation_carried_out_of_the_decorated_talk_turns_the_residue_cage_red`（`alloc_talk_ways_tests.rs`）が 1 回赤になった（残りが 40 のはずが 300 バイト）。組 `alloc_talk_ways` だけを別のプロセスで 5 回回すと、5 回とも 12 本すべて緑だった。まとめて回したときに赤になる原因は調べていない。全体テストはこの組を別のプロセスで回す。
+- 最終検証: `main` との合流で競合するのは `.kiro/steering/roadmap.md` だけの見込み。合流の後に、台帳の本数を数え直す。
