@@ -6,6 +6,7 @@ pub mod count;
 pub mod diff;
 pub mod error;
 pub mod io;
+pub mod limits;
 pub mod modules;
 mod names;
 pub mod report;
