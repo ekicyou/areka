@@ -566,7 +566,7 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 **Location**: `/crates/crate-survey/`（許す値の表は `limits.toml`・使い方は `/doc/crate-survey.md`）
 **Purpose**: ワークスペースのクレートの構成（依存の段と重複・型の入口・上向きの口・テストの置き場・`src/` の直下）を数え、前の値との差と、許す値の表の上限を確かめる**開発の道具**（`crate-tangle-survey`）。**areka の実行時コードからは 1 行も参照されない leaf**・配布物に入れない・`publish = false`。
 **Pattern**: 入出力を端に置き、数える部分は読み込み済みの値だけを受け取る。ソースは手書きの字句の読み手で読み（`syn` は使わない）、コンパイルもネットワークも使わない。副手続きは `measure`（細部のファイルと要約）と `gate`（表と比べる・ファイルを書かない）。終了コードは 0 成功／1 上限を超えた／2 使い方の誤り／3 計測か表の誤り。`gate` は `tools/test-all.ps1` の段に入れず、手で回す。数の定義か細部のファイルの形を変えたら版（`FORMAT_VERSION`）を上げる。
-**Modules**: `error`・`ascii` → `io` → `source/`・`workspace` → `modules` → `resolve`（子の `names`）→ `report` → `count/`（`deps`・`entries`・`hooks`・`test_trees`・`src_root`。互いに参照しない）→ `diff`・`limits` → `gate`・`summary` → `cli` → `main`
+**Modules**: `error`・`ascii` → `io` → `source/`・`workspace` → `modules` → `names` → `resolve` → `report` → `count/`（`deps`・`entries`・`hooks`・`test_trees`・`src_root`。互いに参照しない）→ `diff`・`limits` → `gate`・`summary` → `cli` → `main`
 **Tests**: 兄弟のファイル（手作りの小さなワークスペースを `lib_test_support.rs` の `Fixture` で書く）と、実行ファイルを通す `tests/cli_run.rs`。今のワークスペースの数は期待値にしない。
 **Dependencies**: `serde`・`serde_json`・`toml`・`thiserror`。dev は `temp-path-kit`。ワークスペース内の本番 crate への依存は 0。
 

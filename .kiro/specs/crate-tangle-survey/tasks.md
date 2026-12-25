@@ -272,3 +272,9 @@
 - `cargo test -p crate-survey` は 353 件成功（単体 348・実行ファイル 5）。Linux より単体が 2 件少ないのは、シンボリックリンクと、Unicode でないファイル名のテストが Unix だけのため。Windows のシンボリックリンクは確かめていない。
 - 見張り: `log-capture-kit` のテスト全部、`tools/crates-io.ps1`、`cargo fmt --all -- --check`、`cargo deny check`、`cargo about generate`、`cargo metadata --locked` がどれも終了コード 0。`THIRD-PARTY-NOTICES.md` は `crate-survey` の 1 行と件数だけが変わった（LF で置いた）。
 - `crate-survey` に依存するクレートは 0 件（`cargo tree -i`）。
+
+### 最終検証（2026-12-25・Windows の机）
+- 判定は GO。`cargo check --workspace --all-targets` は終了コード 0。全体テストは `/kiro-complete` で回す。
+- 道具のコードを使わない走査で検算し、依存・再公開・テストの木・`src/` の直下・口の束がどれも一致した。門の 9 種類の数は、今の値ちょうどの上限で 0、1 小さい上限で 1 になる。
+- 要件 5.1 は `<名>` と `areka-<名>` の両方のクレートが在るときを決めていない。設計の決め（`<名>` を先に見る）で実装した。今その組は無い。`doc/crate-survey.md` に書いた。
+- 1,000 個のモジュールで `*` と名前付きの `use` を輪にした、組み立てられない見本では、release がスタックをあふれさせて異常終了する（700 個までは正しく終わる）。今のワークスペースには当たらないので、直していない。
