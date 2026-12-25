@@ -21,10 +21,6 @@ mod window_beside;
 mod window_handle;
 mod window_hidden;
 /// 窓を立つ矩形より広げる余白と、OS との境目の足し引きの表。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "知らせとマウスの道がまだ呼ばない")
-)]
 pub(crate) mod window_insets;
 mod window_pos;
 pub(crate) mod window_system;

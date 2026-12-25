@@ -12,6 +12,7 @@ use crate::bindings::{
     WM_LBUTTONUP, WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN,
     WM_RBUTTONUP, WM_XBUTTONDBLCLK, WM_XBUTTONDOWN, WM_XBUTTONUP, WindowFromPoint,
 };
+use crate::ecs::window::window_insets::to_standing_point;
 use crate::ecs::window::{CursorHandle, DPI, WindowHandle, standing_rect};
 use crate::ecs::world::EcsWorld;
 use crate::ecs::{PointF, hit_test_in_window};
@@ -160,7 +161,8 @@ pub(in crate::ecs) fn read_ask(
         trace!(?hwnd, "ScreenToClient failed");
         return None;
     }
-    let owner = hit_test_in_window(world, window, PointF::new(pt.x as f32, pt.y as f32));
+    let (x, y) = to_standing_point(hwnd.hwnd(), (pt.x, pt.y));
+    let owner = hit_test_in_window(world, window, PointF::new(x as f32, y as f32));
     // 余白のある窓では、OS が広げた窓の載る画面の DPI を答えうる。
     let raw_dpi = match world.get::<DPI>(window) {
         Some(dpi) if standing_rect(hwnd).is_some() => u32::from(dpi.dpi_x),
@@ -172,7 +174,7 @@ pub(in crate::ecs) fn read_ask(
     }
     Some(CursorAsk {
         trigger,
-        client: (pt.x, pt.y),
+        client: (x, y),
         see_through: owner.is_none_or(|e| e == window),
         buttons_down: any_button_down(),
         dpi: dpi_or_default(raw_dpi),

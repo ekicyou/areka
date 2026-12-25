@@ -12,6 +12,7 @@ use bevy_ecs::prelude::Entity;
 use tracing::{debug, trace};
 
 use crate::ecs::window::WindowHandle;
+use crate::ecs::window::window_insets::to_standing_point;
 use crate::ecs::world::EcsWorld;
 
 /// メッセージハンドラの戻り値型
@@ -40,6 +41,7 @@ pub(super) fn handle_button_message(
 
     let x = (lparam & 0xFFFF) as i16 as i32;
     let y = ((lparam >> 16) & 0xFFFF) as i16 as i32;
+    let (x, y) = to_standing_point(hwnd, (x, y));
 
     tracing::debug!(
         "[WM_BUTTON] button={:?}, is_down={}, x={}, y={}",

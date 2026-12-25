@@ -6,6 +6,7 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use bevy_ecs::change_detection::DetectChanges;
+use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::Entity;
 use bevy_ecs::system::RunSystemOnce;
 
@@ -15,15 +16,19 @@ use super::window_pos::window_pos_transition_tests::{
 };
 use crate::api::{get_window_long_ptr, mark_minimized, set_window_long_ptr};
 use crate::bindings::{
-    DestroyWindow, GWL_EXSTYLE, HWND, POINT, SW_SHOWMINNOACTIVE, SW_SHOWNA, SW_SHOWNOACTIVATE,
-    SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos, ShowWindow, WS_EX_LAYERED,
+    DestroyWindow, GWL_EXSTYLE, HTCLIENT, HTTRANSPARENT, HWND, LRESULT, POINT, SW_SHOWMINNOACTIVE,
+    SW_SHOWNA, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
+    ShowWindow, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCHITTEST,
+    WM_RBUTTONDOWN, WS_EX_LAYERED,
 };
-use crate::ecs::App;
 use crate::ecs::cursor::{CursorTrigger, answer::read_ask};
+use crate::ecs::drag::{DragConfig, DragConstraint, cancel_dragging, dispatch_drag_events};
 use crate::ecs::graphics::{OutputMonitor, update_output_white};
-use crate::ecs::layout::{BoxSize, BoxStyle};
+use crate::ecs::layout::{BoxSize, BoxStyle, GlobalArrangement};
+use crate::ecs::pointer::nchittest_cache::clear_nchittest_cache;
+use crate::ecs::pointer::{PhysicalPoint, PointerState, transfer_buffers_to_world};
 use crate::ecs::test_support::capture_under_filter;
-use crate::ecs::types::{InsetsPx, Point, RectI, SizeI};
+use crate::ecs::types::{InsetsPx, Point, Rect, RectI, SizeI};
 use crate::ecs::window::standing_monitor::fake_desktop::{self, FakeDesktop, FakeMonitor};
 use crate::ecs::window::{
     DPI, DpiChangeContext, SetWindowPosCommand, Window, WindowHandle, WindowInsets, WindowPos,
@@ -31,6 +36,7 @@ use crate::ecs::window::{
     standing_rect,
 };
 use crate::ecs::world::{EcsWorld, engage_tick_flush_guard, flush_window_pos_commands_guarded};
+use crate::ecs::{App, WindowMessage};
 use crate::win_style::SetWindowPosFlags;
 
 const INSETS: InsetsPx = InsetsPx {
@@ -243,6 +249,60 @@ impl Fixture {
         let message = dpichanged_message(self.hwnd, dpi, &SUGGESTED);
         let handled = dispatch_window_message(&self.world, self.entity, &message);
         assert_eq!(handled, Some(0));
+    }
+
+    /// 画面の矩形 `rect` で当たる子を足す。
+    fn add_child(&self, rect: RectI) -> Entity {
+        let bounds = Rect {
+            left: rect.left as f32,
+            top: rect.top as f32,
+            right: rect.right as f32,
+            bottom: rect.bottom as f32,
+        };
+        self.world
+            .borrow_mut()
+            .world_mut()
+            .spawn((
+                ChildOf(self.entity),
+                GlobalArrangement {
+                    transform: windows_numerics::Matrix3x2::translation(bounds.left, bounds.top),
+                    bounds,
+                },
+            ))
+            .id()
+    }
+
+    fn send(&self, msg: i32, (x, y): (i32, i32)) -> Option<LRESULT> {
+        let message = WindowMessage {
+            hwnd: self.hwnd,
+            msg: msg as u32,
+            wparam: 0,
+            lparam: ((y as u16 as isize) << 16) | x as u16 as isize,
+        };
+        dispatch_window_message(&self.world, self.entity, &message)
+    }
+
+    /// 画面の点を OS のクライアント座標にして、マウスの知らせを送る。
+    fn send_mouse(&self, msg: i32, screen: (i32, i32)) {
+        let os = read_back_window_rect(self.hwnd).expect("自分の窓の矩形は読める");
+        let handled = self.send(msg, (screen.0 - os.left, screen.1 - os.top));
+        assert_eq!(handled, Some(0));
+    }
+
+    /// `PointerState` の持ち主と、その座標。知らせの直後と、溜めを移した後の順。
+    fn pointer(&self) -> [Vec<(Entity, PhysicalPoint)>; 2] {
+        let mut world = self.world.borrow_mut();
+        let world = world.world_mut();
+        let read = |world: &mut bevy_ecs::world::World| {
+            let mut states = world.query::<(Entity, &PointerState)>();
+            states
+                .iter(world)
+                .map(|(e, s)| (e, s.client_point))
+                .collect()
+        };
+        let received = read(world);
+        transfer_buffers_to_world(world);
+        [received, read(world)]
     }
 
     fn standing(&self) -> Option<RectI> {
@@ -502,6 +562,189 @@ fn the_cursor_is_sized_by_the_dpi_of_the_standing_rect() {
     )
     .expect("CursorAsk");
     assert_eq!(ask.dpi, 168);
+}
+
+/// 画面の点と、立つ矩形 [`START`] の中か。余白の外の点は、余白の無い窓ではつかんでいる間にだけ届く。
+const POINTS: [((i32, i32), bool); 4] = [
+    ((START.left, START.top), true),
+    ((START.left + 150, START.top + 99), true),
+    ((START.left - 1, START.top - 20), false),
+    ((START.right + 299, START.bottom + 3999), false),
+];
+
+#[test]
+fn a_screen_point_reads_the_same_client_point_with_and_without_insets() {
+    for insets in [InsetsPx::default(), INSETS] {
+        for msg in [
+            WM_MOUSEMOVE,
+            WM_LBUTTONDOWN,
+            WM_LBUTTONUP,
+            WM_LBUTTONDBLCLK,
+            WM_RBUTTONDOWN,
+        ] {
+            for (screen, inside) in POINTS {
+                let window = Fixture::new(insets);
+                let child = window.add_child(START);
+                window.send_mouse(msg, screen);
+                let client = PhysicalPoint::new(screen.0 - START.left, screen.1 - START.top);
+                // ボタンの知らせは、当たらなければ部品を付けない。
+                let expected = match (inside, msg == WM_MOUSEMOVE) {
+                    (true, _) => vec![(child, client)],
+                    (false, true) => vec![(window.entity, client)],
+                    (false, false) => vec![],
+                };
+                let seen = window.pointer();
+                assert_eq!(seen, [expected.clone(), expected], "{insets:?} {msg:#x}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_cursor_ask_carries_the_same_client_point_with_and_without_insets() {
+    for insets in [InsetsPx::default(), INSETS] {
+        let window = Fixture::new(insets);
+        window.add_child(START);
+        let world = window.world.borrow();
+        for (screen, inside) in POINTS {
+            let ask = read_ask(
+                world.world(),
+                window.entity,
+                WindowHandle::new(window.hwnd),
+                POINT {
+                    x: screen.0,
+                    y: screen.1,
+                },
+                CursorTrigger::Move,
+            )
+            .expect("CursorAsk");
+            let client = (screen.0 - START.left, screen.1 - START.top);
+            assert_eq!((ask.client, ask.see_through), (client, !inside));
+        }
+    }
+}
+
+#[test]
+fn a_hit_question_over_the_insets_is_answered_by_the_standing_point() {
+    clear_nchittest_cache();
+    let answers = |insets| {
+        let window = Fixture::new(insets);
+        window.add_child(START);
+        let outside = (START.left - 2, START.top);
+        let answers = POINTS.map(|(screen, _)| window.send(WM_NCHITTEST, screen));
+        (answers, window.send(WM_NCHITTEST, outside))
+    };
+    let (client, through) = (Some(HTCLIENT as LRESULT), Some(HTTRANSPARENT as LRESULT));
+    assert_eq!(
+        answers(InsetsPx::default()),
+        ([client, client, None, None], None)
+    );
+    assert_eq!(answers(INSETS), ([client, client, through, through], None));
+    clear_nchittest_cache();
+}
+
+/// `grab` をつかんで動かし、途中で余白を替えながら読んだ窓の位置。
+fn drag_positions(insets: InsetsPx, later: [InsetsPx; 2], grab: (i32, i32)) -> Vec<Option<Point>> {
+    cancel_dragging();
+    let mut window = Fixture::new(insets);
+    // 余白の上でもつかめるように、広い子を置く。
+    let child = window.add_child(RectI {
+        left: -9_000,
+        top: -9_000,
+        right: 9_000,
+        bottom: 9_000,
+    });
+    let limit = DragConstraint {
+        min_x: None,
+        max_x: Some(START.left + 60),
+        min_y: None,
+        max_y: None,
+    };
+    window
+        .world
+        .borrow_mut()
+        .world_mut()
+        .entity_mut(child)
+        .insert((DragConfig::default(), limit));
+    let mut positions = Vec::new();
+    let to = |window: &Fixture, x: i32, y: i32| {
+        window.send_mouse(WM_MOUSEMOVE, (grab.0 + x, grab.1 + y));
+    };
+    let mut read = |window: &Fixture| {
+        let seen = window.seen();
+        let position = seen.position.expect("位置がある");
+        let standing = RectI {
+            left: position.x,
+            top: position.y,
+            right: position.x + 200,
+            bottom: position.y + 100,
+        };
+        assert_eq!(seen.size, Some(SizeI::new(200, 100)));
+        let InsetsPx {
+            left,
+            top,
+            right,
+            bottom,
+        } = window.insets;
+        let os = RectI {
+            left: standing.left - left,
+            top: standing.top - top,
+            right: standing.right + right,
+            bottom: standing.bottom + bottom,
+        };
+        assert_eq!(read_back_window_rect(window.hwnd), Some(os));
+        if let Some(rect) = window.standing() {
+            assert_eq!(rect, standing);
+        }
+        positions.push(seen.position);
+    };
+
+    window.send_mouse(WM_LBUTTONDOWN, grab);
+    to(&window, 7, 0);
+    dispatch_drag_events(window.world.borrow_mut().world_mut());
+    to(&window, 10, -3);
+    read(&window);
+    for (step, insets) in later.into_iter().enumerate() {
+        window.widen(insets);
+        read(&window);
+        to(&window, 20 + step as i32, 30);
+        read(&window);
+    }
+    to(&window, 500, 40);
+    read(&window);
+    window.send_mouse(WM_LBUTTONUP, (grab.0 + 500, grab.1 + 40));
+    dispatch_drag_events(window.world.borrow_mut().world_mut());
+    read(&window);
+    positions
+}
+
+#[test]
+fn a_drag_moves_the_window_by_the_same_amount_whatever_the_insets_become() {
+    let none = InsetsPx::default();
+    let inside = (START.left + 5, START.top + 5);
+    let at = |x, y| Some(Point::new(START.left + x, START.top + y));
+    let expected = vec![
+        at(10, -3),
+        at(10, -3),
+        at(20, 30),
+        at(20, 30),
+        at(21, 30),
+        at(60, 40),
+        at(60, 40),
+    ];
+    assert_eq!(drag_positions(none, [none; 2], inside), expected);
+    let other = InsetsPx {
+        left: 50,
+        top: 3,
+        right: 0,
+        bottom: 9,
+    };
+    let over_the_insets = (START.left - 1, START.top - 20);
+    for grab in [inside, over_the_insets] {
+        assert_eq!(drag_positions(INSETS, [INSETS; 2], grab), expected);
+        assert_eq!(drag_positions(INSETS, [other, none], grab), expected);
+    }
+    assert_eq!(drag_positions(none, [other, INSETS], inside), expected);
 }
 
 /// 本物の最小化で届く知らせの時点で、OS がもう最小化と答えることも確かめる。

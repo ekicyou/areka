@@ -24,6 +24,7 @@ use crate::bindings::{HWND, POINT, ScreenToClient};
 use crate::ecs::PointF;
 use crate::ecs::drag::{DragState, snapshot_drag_state};
 use crate::ecs::hit_test_in_window;
+use crate::ecs::window::window_insets::to_standing_point;
 use crate::ecs::world::EcsWorld;
 use crate::ecs::world::cost_diag;
 use crate::ecs::{PhysicalPoint, Window, WindowHandle, WindowPos};
@@ -194,7 +195,7 @@ pub(crate) fn evaluate_targets(
     TARGETS.set(targets);
 }
 
-/// screen physical → client physical を OS(`ScreenToClient`)へ委譲する変換（production 用）。
+/// screen physical → client physical を OS(`ScreenToClient`)へ委譲し、余白を引く変換（production 用）。
 ///
 /// NCHITTEST キャッシュ（`pointer::nchittest_cache`）・OS 入力経路（`window_proc::mouse_click`）と
 /// 同一の変換で、frame/DPI/マルチモニタを OS に委ねる。`WindowPos.position` の手引き算は、
@@ -207,7 +208,8 @@ fn screen_to_client_point(hwnd: HWND, screen: PhysicalPoint) -> Option<PointF> {
     };
     // SAFETY: Win32 境界。ScreenToClient は hwnd と POINT への有効ポインタを要する。所有権不変。
     if unsafe { ScreenToClient(hwnd, &mut pt).as_bool() } {
-        Some(PointF::new(pt.x as f32, pt.y as f32))
+        let (x, y) = to_standing_point(hwnd, (pt.x, pt.y));
+        Some(PointF::new(x as f32, y as f32))
     } else {
         None
     }

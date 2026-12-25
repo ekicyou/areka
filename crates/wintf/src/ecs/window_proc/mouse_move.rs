@@ -13,6 +13,7 @@ use tracing::{debug, error, trace};
 
 use super::lifecycle::DESPAWNED_SKIP_TAG;
 use crate::ecs::window::WindowHandle;
+use crate::ecs::window::window_insets::{to_os_origin, to_standing_point};
 use crate::ecs::world::EcsWorld;
 use crate::win_style::SetWindowPosFlags;
 
@@ -181,6 +182,7 @@ pub(super) fn WM_MOUSEMOVE(
 
     let x = (lparam & 0xFFFF) as i16 as i32;
     let y = ((lparam >> 16) & 0xFFFF) as i16 as i32;
+    let (x, y) = to_standing_point(hwnd, (x, y));
 
     tracing::trace!("[WM_MOUSEMOVE] Received: x={}, y={}", x, y);
 
@@ -356,13 +358,14 @@ pub(super) fn WM_MOUSEMOVE(
 
     // SetWindowPos が同期発火する WM_WINDOWPOSCHANGED が World を借用できるよう、借用を返した後に実行する
     if let Some((drag_hwnd, new_x, new_y)) = deferred_set_window_pos {
+        let (os_x, os_y) = to_os_origin(drag_hwnd.hwnd(), (new_x, new_y));
         // SAFETY: Win32 境界。借用を返した後に窓の位置だけを書く。
         if let Err(e) = unsafe {
             crate::ecs::window::guarded_set_window_pos(
                 drag_hwnd,
                 None,
-                new_x,
-                new_y,
+                os_x,
+                os_y,
                 0,
                 0,
                 SetWindowPosFlags((SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE) as u32),

@@ -218,6 +218,35 @@ fn world_with_hittable_window(world: &mut World, hwnd: HWND) -> Entity {
     window
 }
 
+#[test]
+fn the_cursor_over_the_insets_becomes_a_negative_client_point() {
+    use crate::ecs::types::InsetsPx;
+    use crate::ecs::window::{
+        WindowInsets, apply_window_insets, drain_window_pos_commands, insets_double,
+    };
+    use bevy_ecs::system::RunSystemOnce;
+
+    let hwnd = create_test_hwnd();
+    let cursor = PhysicalPoint::new(300, 400);
+    let plain = screen_to_client_point(hwnd, cursor).unwrap();
+
+    let mut world = World::new();
+    let window = world_with_hittable_window(&mut world, hwnd);
+    world.entity_mut(window).insert(WindowInsets(InsetsPx {
+        left: 1000,
+        top: 2000,
+        right: 3,
+        bottom: 4,
+    }));
+    world.run_system_once(apply_window_insets).unwrap();
+    insets_double::flush_without_os(&drain_window_pos_commands());
+    let widened = screen_to_client_point(hwnd, cursor).unwrap();
+
+    insets_double::clear_tables();
+    destroy_test_hwnd(hwnd);
+    assert_eq!((widened.x, widened.y), (plain.x - 1000.0, plain.y - 2000.0));
+}
+
 /// (a) hit（Some）かつ last_applied=Transparent → Opaque へ・ex-style TRANSPARENT クリア。
 #[test]
 fn eval_hit_some_from_transparent_becomes_opaque() {

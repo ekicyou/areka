@@ -94,7 +94,7 @@ pub enum PointerButton {
 #[derive(Component, Debug, Clone, Default)]
 #[component(storage = "SparseSet")]
 pub struct PointerState {
-    /// クライアント座標（物理ピクセル）
+    /// クライアント座標（物理ピクセル。余白のある窓では立つ矩形の左上から）
     pub client_point: PhysicalPoint,
     /// この entity の左上（`GlobalArrangement.bounds` の左上）からの座標（物理ピクセル）。
     /// 窓そのもの、または配置の前はクライアント座標と同じ。
