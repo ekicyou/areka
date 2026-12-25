@@ -288,3 +288,5 @@
 - 1.3: WACK の「アプリケーション数」が `FAIL`（任意の扱い）。`msix-single-application` を起票した（`areka.exe` 自身が中継にもなり、Application を 1 つにする。ストアへの初回の提出の前に行う）。この spec のマニフェストは Application 2 つのまま。`msix-store-release` の brief にも申し送った。
 - 1.3 → 3.9・5.5: 項目は `/REPORT/REQUIREMENTS/REQUIREMENT/TEST` で、名前は `@NAME`、結果は `RESULT` の CDATA、文は `MESSAGES/MESSAGE/@TEXT`。全体が `WARNING` でも項目には `FAIL` が在りうるので、項目は別に拾う。報告書は BOM 付き。全体が `WARNING` のとき `appcert.exe` の終了コードは 0 だったので、合否は報告書から決める。1 回は約 85 秒。
 - 3.9 → 5.5: `Read-WackReport` は全項目を返す。印字は PASS でない項目を全部（`RESULT` の無い項目も見える）と、項目の数。`design.md` の LocalWack の文も合わせる。終了コードは全体の結果だけで決める。
+- 5.5: コードはレビュー済み。`[x]` は、開発者が管理者の窓で本物を回した後に付ける（7 の WACK と 1 回にまとめる）。署名済みの x64 の `.msix` と、署名の無い物（ストア用の形）を 1 回ずつ掛ける。
+- 5.5 → 7: 署名の無い物を掛けた後は「まだ試していない」という文が古くなる。`Invoke-Wack` の印字・その自己テスト・`Get-Help`・`design.md` の LocalWack・`research.md` 11.6 の 5 か所（と 6 の文書）を、結果に合わせて直す。

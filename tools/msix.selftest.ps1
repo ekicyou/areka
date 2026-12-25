@@ -743,7 +743,10 @@ $msixChecks = [ordered]@{
                 , @('sandbox', 'a.msix', 'fw', @(), '\A\z')
                 , @('sandbox', '', 'fw', @(), 'sandbox needs -Path')
                 , @('sandbox', 'a.msix', '', @(), 'sandbox needs -DependencyPath')
-                , @('wack', 'a.msix', '', @(), "'wack'.*sign, install, remove, clean-cert, sandbox")
+                , @('wack', 'a.msix', '', @(), '\A\z')
+                , @('wack', '', '', @(), 'wack needs -Path')
+                , @('wack', 'a.msix', 'fw', @(), 'wack takes no -DependencyPath')
+                , @('wacky', 'a.msix', '', @(), "'wacky'.*sign, install, remove, clean-cert, sandbox, wack")
                 , @("si`u{3042}", '', '', @(), 'operation')
                 , @('sign', '', '', @(), 'sign needs -Path')
                 , @('install', '', 'fw', @(), 'install needs -Path')
@@ -1020,6 +1023,87 @@ $msixChecks = [ordered]@{
         $c = $cases[0]
         $LOCAL_DIR = Join-Path $dir 'pass again'; $SANDBOX_EXE = $exe
         $null = Invoke-Sandbox $signed "$dir/fw" 6>&1
+    }
+    # The whole operation with stand-ins for the rights, the session and appcert, so appcert never starts.
+    'msix wack operation'        = {
+        . (Get-LocalFunctions)
+        $EXIT_FAILED = 1; $EXIT_CHECK_FAILED = 2; $EXIT_BAD_ARGS = 3
+        $MACHINE_ARCH = 'x64'
+        $dir = Join-Path $base 'wack run & [1]'
+        # A store package is never signed.
+        $store = New-TestPackage "$dir/p[1].msix" '12345.example' 'x64' '1.0.0.0'
+        $signed = New-TestPackage "$dir/signed.msix" 'n' 'x64' '1.0.0.0' -Signed
+        $name = "`u{691C}`u{67FB}"; $why = "`u{7406}`u{7531}"
+        $report = {
+            param([string]$Overall)
+            "<REPORT OVERALL_RESULT=`"$Overall`"><REQUIREMENTS><REQUIREMENT>" +
+            "<TEST NAME=`"ok-item`"><MESSAGES><MESSAGE TEXT=`"ok-text`"/></MESSAGES><RESULT>PASS</RESULT></TEST>" +
+            "<TEST NAME=`"$name`"><MESSAGES><MESSAGE TEXT=`"$why`"/><MESSAGE TEXT=`"second`"/></MESSAGES><RESULT>FAIL</RESULT></TEST>" +
+            "<TEST NAME=`"warn-item`"><MESSAGES/><RESULT>WARNING</RESULT></TEST>" +
+            "<TEST NAME=`"empty-item`"><MESSAGES/><RESULT></RESULT></TEST>" +
+            "<TEST NAME=`"none-item`"><MESSAGES/></TEST>" +
+            "<TEST NAME=`"odd-item`"><MESSAGES/><RESULT>pass</RESULT></TEST></REQUIREMENT></REQUIREMENTS></REPORT>"
+        }
+        function Test-Elevated { -not $c['Plain'] }
+        function Get-SessionId { $c['Session'] ?? 1 }
+        function Invoke-AppCert([string[]]$Arguments) {
+            $script:wackCalls += , $Arguments
+            Write-Host 'stub appcert'
+            if ($Arguments[0] -eq 'reset') { return [int]$c['ResetCode'] }
+            if ($null -ne $c['Report']) { [IO.File]::WriteAllText($Arguments[-1], $c.Report) }
+            [int]$c['TestCode']
+        }
+        $cases = @(
+            @{ Name = 'warning'; Code = 1; Want = 'overall result: WARNING' ; Report = & $report 'WARNING' }
+            @{ Name = 'signed'; Code = 1; Want = 'overall result: WARNING'; Path = $signed; Report = & $report 'WARNING' }
+            @{ Name = 'pass'; Code = 1; Want = 'overall result: PASS'; Report = & $report 'PASS' }
+            @{ Name = 'fail'; Code = 2; Want = 'overall result: FAIL'; Report = & $report 'FAIL' }
+            @{ Name = 'odd'; Code = 2; Want = 'overall result: warning'; Report = & $report 'warning' }
+            @{ Name = 'no-report'; Code = 1; Want = 'no report.*code 5'; TestCode = 5 }
+            @{ Name = 'broken'; Code = 1; Want = 'does not parse'; Report = '<REPORT' }
+            @{ Name = 'reset'; Code = 1; Want = 'reset exited with code 7'; ResetCode = 7; Report = & $report 'PASS' }
+            @{ Name = 'plain'; Code = 3; Want = 'needs administrator rights'; Plain = $true; Session = 0; Appcert = "$dir/none.exe" }
+            @{ Name = 'session'; Code = 3; Want = 'session 0'; Session = 0; Appcert = "$dir/none.exe" }
+            @{ Name = 'no-appcert'; Code = 3; Want = 'appcert\.exe not found.*install'; Appcert = "$dir/none.exe" }
+            @{ Name = 'missing'; Code = 3; Want = 'file not found'; Path = "$dir/none.msix" }
+            @{ Name = 'upload'; Code = 3; Want = 'not a \.msix or \.msixbundle'; Path = "$dir/p.msixupload" }
+        )
+        foreach ($c in $cases) {
+            $LOCAL_DIR = Join-Path $dir $c.Name
+            $APPCERT = $c['Appcert'] ?? (Join-Path $PSScriptRoot 'msix-local.ps1')
+            $script:wackCalls = @()
+            $script:ExitCode = $EXIT_BAD_ARGS
+            $pkg = $c['Path'] ?? $store
+            $text = @(try { Invoke-Wack $pkg 6>&1 } catch { $_.Exception.Message }) -join "`n"
+            $shown = Show-Ascii $text 0
+            Assert ($text -cmatch $c.Want) "$($c.Name): $shown"
+            Assert ($script:ExitCode -eq $c.Code) "$($c.Name): exit code $($script:ExitCode)"
+            if ($c.Code -eq 3) {
+                Assert ($script:wackCalls.Count -eq 0 -and -not [IO.Directory]::Exists($LOCAL_DIR)) "$($c.Name): appcert ran or files were written"
+                continue
+            }
+            if ($c.Name -eq 'reset') { Assert ($script:wackCalls.Count -eq 1) "reset failed but test ran"; continue }
+            Assert ($script:wackCalls.Count -eq 2 -and ($script:wackCalls[0] -join '|') -ceq 'reset') "$($c.Name): first call: $($script:wackCalls[0] -join '|')"
+            $xml = $script:wackCalls[1][-1]
+            Assert (($script:wackCalls[1] -join '|') -ceq "test|-appxpackagepath|$([IO.Path]::GetFullPath($pkg))|-reportoutputpath|$xml") "$($c.Name): $($script:wackCalls[1] -join '|')"
+            Assert ((Split-Path -Parent $xml) -eq $LOCAL_DIR -and (Split-Path -Leaf $xml) -cmatch '\Awack-\d{8}-\d{6}\.xml\z') "$($c.Name): report path $xml"
+            $before = $text.Substring(0, $text.IndexOf('stub appcert'))
+            Assert ($before -cmatch 'mouse or keyboard' -and $before -cmatch '1\.5 minutes') "$($c.Name): no warning before the run"
+            Assert (($before -cmatch 'unsigned package has not been tried') -eq ($pkg -ne $signed)) "$($c.Name): the line about an unsigned package: $shown"
+            if (-not $c['Report'] -or $c.Name -eq 'broken') { continue }
+            Assert ($text.Contains($xml) -and $text -cmatch 'items: 6, not PASS: 5') "$($c.Name): $shown"
+            foreach ($w in 'FAIL \\u691C\\u67FB', '\\u7406\\u7531', 'second', 'WARNING warn-item', '\(no result\) empty-item', '\(no result\) none-item', 'pass odd-item') {
+                Assert ($text -cmatch $w) "$($c.Name): not printed: $w"
+            }
+            Assert ($text -cnotmatch 'ok-item|ok-text|[^\x0A\x20-\x7E]') "$($c.Name): a PASS item or a non-ASCII character: $shown"
+            $summary = [IO.File]::ReadAllText([IO.Path]::ChangeExtension($xml, '.txt'))
+            Assert ($summary.Contains("FAIL $name") -and $summary.Contains($why)) "$($c.Name): the summary does not keep the text"
+            Assert ([IO.File]::Exists($xml)) "$($c.Name): the report is gone"
+        }
+        # Outside the try: a pass returns, and only then does the exit code become 0.
+        $c = $cases[0]
+        $LOCAL_DIR = Join-Path $dir 'warning again'; $APPCERT = Join-Path $PSScriptRoot 'msix-local.ps1'
+        $null = Invoke-Wack $store 6>&1
     }
     # The guest script installs a package and shuts the computer down, so here it only runs with a stand-in for every
     # command that does so, in a Windows PowerShell child that has no PATH.

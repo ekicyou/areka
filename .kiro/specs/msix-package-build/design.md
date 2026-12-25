@@ -660,14 +660,14 @@ function Test-SandboxRun([string]$LogText) # -> { Name; Ok; Detail }[]（ちょ�
 
 - 前提の検査（外れたら 3）: 管理者である／セッションの番号が 0 でない／`<KitsRoot>\App Certification Kit\appcert.exe` が在る。
 - `appcert.exe reset` の後に `appcert.exe test -appxpackagepath <物> -reportoutputpath <target/msix-local/wack-{日時}.xml>` を回す【確】。
-- 署名済みの物を渡すよう文書に書く。測ったのは署名済みの `.msix` だけで、署名の無い物は試していない。このときの WACK は、アプリを展開せずに調べると出力した【実機で測った】（`research.md` 11.6）。
+- 手元用の物は署名済みの写しを、ストア用の物は署名の無いまま（要件 1.10）渡すよう文書に書く。署名の有無では断らず、署名の無い物なら、まだ試していないことを印字して続ける。測ったのは署名済みの `.msix` だけで、署名の無い物は試していない。このときの WACK は、アプリを展開せずに調べると出力した【実機で測った】（`research.md` 11.6）。
 
 ```powershell
 function Read-WackReport([string]$XmlText) # -> { Overall; Items = { Result; Name; Messages[] }[] }。Overall を読めなければ throw
 ```
 
 - 根の `REPORT` の属性 `OVERALL_RESULT` を読む。項目は `REPORT/REQUIREMENTS/REQUIREMENT/TEST` で、名前は属性 `NAME`、結果は子の `RESULT` の中の文字（CDATA）、文は `MESSAGES/MESSAGE` の属性 `TEXT`【実機で測った】。名前と文は日本語なので、判定には使わない。
-- 結果が `FAIL` か `WARNING` の項目を印字する。任意の検査（`OPTIONAL="TRUE"`）の `FAIL` は全体を `FAIL` にしないことがある（`FAIL` が 2 つで全体は `WARNING`）【実機で測った】ので、項目は全体の結果と別に拾う。終了コードは全体の結果だけで決める。全体が `PASS` か `WARNING` なら 0、読めなければ 1、それ以外は 2。
+- 項目の数と、結果が `PASS` でない項目を全部印字する。任意の検査（`OPTIONAL="TRUE"`）の `FAIL` は全体を `FAIL` にしないことがある（`FAIL` が 2 つで全体は `WARNING`）【実機で測った】ので、項目は全体の結果と別に拾う。終了コードは全体の結果だけで決める。全体が `PASS` か `WARNING` なら 0、読めなければ 1、それ以外は 2。
 
 ### 文書
 

@@ -3,11 +3,13 @@
   手元用の MSIX（tools/package.ps1 -Msix が作る areka-localdev-*）を、この PC で確かめる。
   sign で自己署名し、install で入れ（入れ直しも同じ）、remove で外し、clean-cert で証明書を片付ける。
   sandbox は、何も入っていない Windows（Windows Sandbox）で起動するかを確かめる。
+  wack は、WACK（Windows App Certification Kit）を回して結果を読む。
 
 .DESCRIPTION
   変える所は、target/msix-local/ の下・今の利用者の証明書の置き場・今の利用者に入っている手元用のパッケージだけ。
-  例外は、install が一緒に入れる、足りないフレームワーク。管理者権限は求めない。
-  管理者で行う操作は、コマンドを印字するだけで、自分では打たない。
+  例外は、install が一緒に入れる、足りないフレームワークと、wack の間に appcert.exe が物を取り出す c:\windows\temp\ の下。
+  管理者権限が要るのは wack だけ。
+  ほかの操作が管理者で行うことを案内するときは、コマンドを印字するだけで、自分では打たない。
 
   sign -Path <.msix か .msixbundle>
     渡した物の写しに署名して、同じ名前で target/msix-local/signed/ に置く（前の回の写しは置き換える）。渡した物は書き換えない。
@@ -61,20 +63,39 @@
     結果は 3 分ほどで出て、その後 Sandbox は自分で閉じる。600 秒待っても結果が無ければ不合格とし、
       最後に進んだ段を印字する。そのときの Sandbox は、調べられるように開いたままにする。
 
+  wack -Path <.msix か .msixbundle>
+    管理者の窓（PowerShell 7 を管理者として開き、リポジトリの根に移る）で回す。
+      pwsh -NoProfile -File tools/msix-local.ps1 wack -Path target/msix-local/signed/<名前>.msix
+    WACK は手元の目安で、合否を決めるのはストアの認定。手元用の物もストア用の物も受け付ける。
+    手元用の物は sign が作った署名済みの写しを、ストア用の物は署名の無いまま渡す。署名の無い物を WACK に掛けたことは
+      まだ無いので、そのことを印字してから続ける。
+    提出用の .msixupload は受け付けない。中の束と同じ物が隣に在るので、その .msixbundle を渡す。
+    先に次を順に確かめ、外れたら、appcert.exe を起こさずに終了コード 3 で止まる。
+      管理者である・対話のセッションである（番号が 0 でない）・Windows SDK の appcert.exe が在る・
+      渡した物が在って読める。
+    appcert.exe の reset の後に test を回す。約 1 分半かかる。areka の窓がひとりでに開いて閉じることが
+      あるので、その間はマウスとキーボードに触らない。
+    報告書は target/msix-local/wack-<日時>.xml に残す。全体の結果・項目の数・PASS でない項目とその文を
+      印字し、同じ内容を日本語のまま wack-<日時>.txt にも書く（画面では日本語が \uXXXX になる）。
+    終了コードは全体の結果だけで決める。PASS と WARNING は 0、ほかは 2、報告書が無いか読めなければ 1。
+      0 でも、任意の検査の FAIL が印字されうる。
+
   終了コード:
     0 … 成功
     1 … 操作の失敗（証明書を作れない・signtool の失敗・入れられない・外せない・消せない物が残った・Sandbox を起こせない）
-    2 … sandbox の不合格と時間切れ
+    2 … sandbox の不合格と時間切れ・wack の全体の結果が PASS でも WARNING でもない
     3 … 引数の誤りか前提の欠け（操作の名前・ファイルが無いか読めない・手元用の物でない・signtool.exe が無い・
-        CPU 種別が違う・署名が無い・証明書が信頼されていない・署名が中身と合わない・
-        依存が足りない・areka が動いている・Windows Sandbox が使えないか、もう開いている）。
+        CPU 種別が違う・install か sandbox に渡した物に署名が無い・証明書が信頼されていない・署名が中身と合わない・
+        依存が足りない・areka が動いている・Windows Sandbox が使えないか、もう開いている・
+        wack で管理者でないか、セッションが 0 か、appcert.exe が無い）。
         このときは、何も作らず、何も入れず、何も消していない
 
 .PARAMETER Operation
-  操作の名前。sign・install・remove・clean-cert・sandbox のどれか。
+  操作の名前。sign・install・remove・clean-cert・sandbox・wack のどれか。
 
 .PARAMETER Path
-  sign・install・sandbox に渡す .msix か .msixbundle。相対パスは今のフォルダから読む。
+  sign・install・sandbox・wack に渡す .msix か .msixbundle。相対パスは今のフォルダから読む。
+  install と sandbox には署名済みの物を渡す。wack には、手元用なら署名済みの写しを、ストア用なら署名の無いまま渡す。
 
 .PARAMETER DependencyPath
   install と sandbox に渡す、依存のフレームワークの .msix・.appx を置いたフォルダ。
@@ -103,6 +124,11 @@
   pwsh -NoProfile -File tools/msix-local.ps1 sandbox -Path target/msix-local/signed/areka-localdev-0.4.1.msixbundle -DependencyPath target/msix-frameworks
 
   Windows Sandbox の中で起動を確かめ、3 つの条件の合否を印字する。
+
+.EXAMPLE
+  pwsh -NoProfile -File tools/msix-local.ps1 wack -Path target/msix-local/signed/areka-localdev-0.4.1-x64.msix
+
+  管理者の窓で WACK を回し、全体の結果と PASS でない項目を印字する。
 #>
 
 #Requires -Version 7.3
@@ -126,12 +152,13 @@ $DEV_CER   = Join-Path $LOCAL_DIR 'areka-localdev.cer'
 $SANDBOX_EXE = Join-Path ([Environment]::SystemDirectory) 'WindowsSandbox.exe'
 $SANDBOX_GUEST = Join-Path $PSScriptRoot 'msix-sandbox-guest.ps1'
 $SANDBOX_TIMEOUT_SEC = 600
+$APPCERT = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Windows Kits\10\App Certification Kit\appcert.exe'
 
 # 引数の誤りの文。通れば $null。$Rest は、どの引数にも当たらなかった物
 function Get-LocalArgsError([string]$Operation, [string]$Path, [string]$DependencyPath, [string[]]$Rest) {
-    if ($Operation -notin 'sign', 'install', 'remove', 'clean-cert', 'sandbox') { return "no such operation '$Operation' (available: sign, install, remove, clean-cert, sandbox)" }
+    if ($Operation -notin 'sign', 'install', 'remove', 'clean-cert', 'sandbox', 'wack') { return "no such operation '$Operation' (available: sign, install, remove, clean-cert, sandbox, wack)" }
     if ($Rest) { return "unexpected argument: $($Rest -join ' ')" }
-    $needsPath = $Operation -in 'sign', 'install', 'sandbox'
+    $needsPath = $Operation -in 'sign', 'install', 'sandbox', 'wack'
     if ($needsPath -and -not $Path) { return "$Operation needs -Path <.msix or .msixbundle>" }
     if (-not $needsPath -and $Path) { return "$Operation takes no -Path" }
     if ($Operation -eq 'sandbox' -and -not $DependencyPath) { return 'sandbox needs -DependencyPath <folder with the .msix or .appx files of the frameworks>' }
@@ -202,15 +229,21 @@ function Write-UntrustedHelp([string]$Signer, [string]$CerThumbprint) {
     Write-Host '  pwsh -NoProfile -File tools/msix-local.ps1 sign -Path <original .msix or .msixbundle>'
 }
 
-# 渡されたファイルを読み、手元用の物だけを { File; Info } で返す。ほかは throw
-function Read-DevPackage([string]$Path) {
+# 渡されたファイルを読み、{ File; Info } で返す。読めなければ throw
+function Read-GivenPackage([string]$Path) {
     $source = [IO.Path]::GetFullPath($Path, (Get-Location -PSProvider FileSystem).ProviderPath)
     if ([IO.Path]::GetExtension($source) -notin '.msix', '.msixbundle') { throw "not a .msix or .msixbundle: $source" }
     if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "file not found: $source" }
     try { $info = Read-MsixInfo $source $MACHINE_ARCH } catch { throw "cannot read ${source}: $($_.Exception.GetBaseException().Message)" }
-    $fault = Get-DevIdentityError $info
-    if ($fault) { throw $fault }
     [pscustomobject]@{ File = $source; Info = $info }
+}
+
+# 渡されたファイルを読み、手元用の物だけを { File; Info } で返す。ほかは throw
+function Read-DevPackage([string]$Path) {
+    $package = Read-GivenPackage $Path
+    $fault = Get-DevIdentityError $package.Info
+    if ($fault) { throw $fault }
+    $package
 }
 
 function Invoke-Sign([string]$Path) {
@@ -498,6 +531,53 @@ function Invoke-Sandbox([string]$Path, [string]$DependencyPath) {
     }
 }
 
+function Test-Elevated { ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator) }
+
+function Get-SessionId { [Diagnostics.Process]::GetCurrentProcess().SessionId }
+
+# 出力は画面へ流し、終了コードだけを返す
+function Invoke-AppCert([string[]]$Arguments) {
+    & $APPCERT @Arguments | Out-Host
+    $LASTEXITCODE
+}
+
+function Invoke-Wack([string]$Path) {
+    # appcert.exe は管理者でないと起動もできないので、最初に見る
+    if (-not (Test-Elevated)) { throw 'wack needs administrator rights: open PowerShell 7 as administrator, then run this again' }
+    if ((Get-SessionId) -eq 0) { throw 'wack needs an interactive session, but this is session 0: run it in an administrator window on the desktop' }
+    if (-not (Test-Path -LiteralPath $APPCERT -PathType Leaf)) { throw "appcert.exe not found at ${APPCERT}: install the Windows SDK (Windows App Certification Kit)" }
+    $package = Read-GivenPackage $Path
+
+    $script:ExitCode = $EXIT_FAILED
+    $null = [IO.Directory]::CreateDirectory($LOCAL_DIR)
+    $report = Join-Path $LOCAL_DIR "wack-$(Get-Date -Format 'yyyyMMdd-HHmmss').xml"
+    if (-not $package.Info.Signed) { Write-Host 'This package is not signed. An unsigned package has not been tried with WACK yet.' }
+    Write-Host 'WACK may open and close areka by itself. Do not touch the mouse or keyboard until it finishes (about 1.5 minutes).'
+    $code = Invoke-AppCert @('reset')
+    if ($code) { throw "appcert reset exited with code $code" }
+    $code = Invoke-AppCert @('test', '-appxpackagepath', $package.File, '-reportoutputpath', $report)
+    if (-not [IO.File]::Exists($report)) { throw "no report at $report (appcert test exited with code $code)" }
+    Write-Host (Show-Ascii "report: $report" 0)
+
+    # appcert の終了コードは警告でも 0 なので、合否は報告書だけで決める
+    $result = Read-WackReport ([IO.File]::ReadAllText($report))
+    $others = @($result.Items | Where-Object { $_.Result -cne 'PASS' })
+    $lines = @(
+        "overall result: $($result.Overall)"
+        "items: $($result.Items.Count), not PASS: $($others.Count)"
+        foreach ($item in $others) {
+            "$($item.Result ? $item.Result : '(no result)') $($item.Name)"
+            foreach ($message in $item.Messages) { "  $message" }
+        }
+    )
+    [IO.File]::WriteAllLines([IO.Path]::ChangeExtension($report, '.txt'), [string[]]$lines)
+    foreach ($l in $lines) { Write-Host (Show-Ascii $l 0) }
+    if ($result.Overall -cnotin 'PASS', 'WARNING') {
+        $script:ExitCode = $EXIT_CHECK_FAILED
+        throw "WACK did not pass; see $report"
+    }
+}
+
 # 前提の検査が済むまでは 3。操作が何かを変え始める所で 1 にする
 $ExitCode = $EXIT_BAD_ARGS
 try {
@@ -509,6 +589,7 @@ try {
         'remove' { Invoke-Remove }
         'clean-cert' { Invoke-CleanCert }
         'sandbox' { Invoke-Sandbox $Path $DependencyPath }
+        'wack' { Invoke-Wack $Path }
     }
     $ExitCode = $EXIT_OK
 } catch {
