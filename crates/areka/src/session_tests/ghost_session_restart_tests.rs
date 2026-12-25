@@ -389,6 +389,7 @@ fn commit_without_task_pool_logs_error() {
             default_surfaces: areka_placement::DefaultSurfaces::builtin(),
         },
         ghost_root: std::path::PathBuf::new(),
+        raise_on_talk: true,
         spawn: Box::new(|_: &mut World, _| {}),
     };
     let ((), events) = capture(|| {

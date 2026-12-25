@@ -380,7 +380,7 @@ fn selected_records_the_id_and_unavailable_records_the_reason() {
 }
 
 #[test]
-fn info_shows_once_usable_and_again_one_second_later() {
+fn info_shows_once_usable_and_again_after_the_gap() {
     let mut s = InfoScript::default();
     let now = Instant::now();
     assert_eq!(s.advance(&FoundationState::Starting, now), []);
@@ -388,25 +388,28 @@ fn info_shows_once_usable_and_again_one_second_later() {
         s.advance(&FoundationState::Usable, now),
         [Show::VersionInfo]
     );
-    assert_eq!(s.wake_at(), Some(now + Duration::from_secs(1)));
+    assert_eq!(s.wake_at(), Some(now + INFO_SECOND_AFTER));
     assert_eq!(
-        s.advance(&FoundationState::Usable, now + Duration::from_millis(999)),
+        s.advance(
+            &FoundationState::Usable,
+            now + INFO_SECOND_AFTER - Duration::from_millis(1)
+        ),
         []
     );
     assert!(!s.finished());
     assert_eq!(
-        s.advance(&FoundationState::Usable, now + Duration::from_secs(1)),
+        s.advance(&FoundationState::Usable, now + INFO_SECOND_AFTER),
         [Show::VersionInfo]
     );
     assert!(s.finished());
     assert_eq!(
-        s.advance(&FoundationState::Usable, now + Duration::from_secs(5)),
+        s.advance(&FoundationState::Usable, now + INFO_SECOND_AFTER * 5),
         []
     );
 }
 
 #[test]
-fn readme_shows_version_info_then_readme_and_only_readme_one_second_later() {
+fn readme_shows_version_info_then_readme_and_only_readme_after_the_gap() {
     let mut s = InfoScript {
         kind: InfoKind::Readme,
         ..InfoScript::default()
@@ -418,11 +421,14 @@ fn readme_shows_version_info_then_readme_and_only_readme_one_second_later() {
         [Show::VersionInfo, Show::Readme]
     );
     assert_eq!(
-        s.advance(&FoundationState::Usable, now + Duration::from_millis(999)),
+        s.advance(
+            &FoundationState::Usable,
+            now + INFO_SECOND_AFTER - Duration::from_millis(1)
+        ),
         []
     );
     assert_eq!(
-        s.advance(&FoundationState::Usable, now + Duration::from_secs(1)),
+        s.advance(&FoundationState::Usable, now + INFO_SECOND_AFTER),
         [Show::Readme]
     );
     assert!(s.finished());
@@ -461,7 +467,7 @@ fn info_stops_before_the_second_call_when_the_foundation_stops() {
         [Show::VersionInfo]
     );
     assert_eq!(
-        s.advance(&FoundationState::Stopped, now + Duration::from_secs(1)),
+        s.advance(&FoundationState::Stopped, now + INFO_SECOND_AFTER),
         []
     );
     assert!(s.finished());
@@ -511,7 +517,7 @@ fn the_readme_trial_adds_the_info_run_with_the_readme() {
 }
 
 #[test]
-fn settings_shows_the_settings_window_once_usable_and_again_one_second_later() {
+fn settings_shows_the_settings_window_once_usable_and_again_after_the_gap() {
     let mut s = InfoScript {
         kind: InfoKind::Settings,
         ..InfoScript::default()
@@ -520,11 +526,14 @@ fn settings_shows_the_settings_window_once_usable_and_again_one_second_later() {
     assert_eq!(s.advance(&FoundationState::Starting, now), []);
     assert_eq!(s.advance(&FoundationState::Usable, now), [Show::Settings]);
     assert_eq!(
-        s.advance(&FoundationState::Usable, now + Duration::from_millis(999)),
+        s.advance(
+            &FoundationState::Usable,
+            now + INFO_SECOND_AFTER - Duration::from_millis(1)
+        ),
         []
     );
     assert_eq!(
-        s.advance(&FoundationState::Usable, now + Duration::from_secs(1)),
+        s.advance(&FoundationState::Usable, now + INFO_SECOND_AFTER),
         [Show::Settings]
     );
     assert!(s.finished());

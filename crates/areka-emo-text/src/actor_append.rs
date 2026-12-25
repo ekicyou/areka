@@ -44,7 +44,21 @@ pub struct AddedAppendText {
     pub in_box: bool,
 }
 
+/// 台本の頭と追記の始まりを当てた回数（減らない）。
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TalkOpenings {
+    /// 台本の頭（`ClearAll`）を当てた回数。
+    pub heads: u64,
+    /// 追記の始まりの合図を当てた回数。
+    pub appends: u64,
+}
+
 impl TextLayerRuntime {
+    /// 台本の頭と追記の始まりを当てた回数。
+    pub fn talk_openings(&self) -> TalkOpenings {
+        self.openings
+    }
+
     /// 追記の始まり（発火時刻 `at`）を当て、当てた後の状態から区間の全文を作り直す。
     ///
     /// 合図は発火時刻より後のフレームで届くことがあるので、見せ終えた字を先に `at` へ合わせる。
@@ -134,3 +148,7 @@ mod tests;
 #[cfg(test)]
 #[path = "actor_append_hidden_tests.rs"]
 mod hidden_tests;
+
+#[cfg(test)]
+#[path = "actor_openings_tests.rs"]
+mod openings_tests;

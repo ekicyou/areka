@@ -10,6 +10,7 @@ use crate::menu::captions::CaptionMap;
 use crate::menu::plan::{self, MenuPlan, PlanEntry};
 use crate::menu::reactor_show::FallbackReason;
 use crate::menu::{Frame, ItemBody, MenuItem};
+use crate::session_tests::count;
 
 const TAIL: &str = "Windows App Runtime（2.6.4 以上）を入れていただければ、メニューは Windows 11 らしい装いになって、設定の画面なども使えるようになりますの。入れた後は、areka を起動し直してくださいましね。
 
@@ -69,13 +70,7 @@ impl OsPort for FakeOs {
 }
 
 fn open_failures(events: &[log_capture_kit::CapturedEvent]) -> usize {
-    events
-        .iter()
-        .filter(|e| {
-            e.field_str("event") == Some("runtime_guide_open_failed")
-                && e.level == tracing::Level::ERROR
-        })
-        .count()
+    count(events, "runtime_guide_open_failed", tracing::Level::ERROR)
 }
 
 #[test]

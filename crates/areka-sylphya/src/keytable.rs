@@ -153,6 +153,7 @@ pub static KEY_TABLE: &[KeyRow] = &[
     file("areka.alias.shell"),
     file_default("areka.scaling.shell", "100"),
     file_default("areka.scaling.balloonsync", "true"),
+    file_default("areka.window.raiseontalk", "true"),
     file("areka.animated_image.max_frames"),
     file("areka.animated_image.max_pixels"),
     file("areka.animated_image.max_total_pixels"),

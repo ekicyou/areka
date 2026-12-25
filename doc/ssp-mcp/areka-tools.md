@@ -387,6 +387,8 @@ SSP の欄は [survey.md](survey.md) 8 節の実測（2026-10-29）。
 | 表示倍率の 2 つの名前をほかの層へ書いた | true | `NG:this property can be written only to the ghost layer; nothing was written` |
 | 残す日数の値の誤り | true | `NG:areka.log.keepdays must be an integer from 1 to 9999999999 (digits only, without sign, spaces or leading zeros); nothing was written` |
 | 残す日数をほかの層へ書いた | true | `NG:this property can be written only to the app layer; nothing was written` |
+| 「話すときに手前に出る」の値の誤り | true | `NG:areka.window.raiseontalk must be true or false (lower case); nothing was written` |
+| 「話すときに手前に出る」をほかの層へ書いた | true | `NG:this property can be written only to the ghost layer; nothing was written` |
 | 書けなかった | true | `NG:failed to write the property` |
 | 控えた | true | `NG:areka is running read-only; nothing was written` |
 | 実行系が無い | true | `NG:Property system is not available` |
@@ -410,6 +412,10 @@ SSP の欄は [survey.md](survey.md) 8 節の実測（2026-10-29）。
   - 層、値の順に確かめ、合わなければ何も書かずに断り、warn の記録を 1 件残す（`event = "mcp_set_property_log_keep_refused"`・欄 `ghost`・`property_name`・`layer`・`value`）。areka が読み取りだけで走っていても、この 2 つの断りを先に答える。書けた・書けなかった・控えたの答えはほかの名前と同じ。
   - 宛先のゴーストによらず、areka 全体で 1 つの値として覚え、次の起動でも残る。書いたときにはログのファイルは消えず、次の起動か日付が変わったときに、新しい日数で古いファイルが消える。
   - `app` の層の値を覚えるゴーストが 1 体も居なければ（検査用の入口で起動したゴーストだけのとき）「書けなかった」と答え、warn の記録を 1 件残す（`event = "mcp_set_property_log_keep_unavailable"`・欄 `ghost`・`property_name`・`value`）。
+- **話すときに手前に出る**（`areka.window.raiseontalk`）: そのゴーストが話し始めたときに窓を手前に出すか。`ghost` の層へだけ書ける。
+  - 値は `true` か `false`（小文字だけ）。覚えていなければ `get_property` は `true` を返す。
+  - 層、値の順に確かめ、合わなければ何も書かずに断り、warn の記録を 1 件残す（`event = "mcp_set_property_raise_on_talk_refused"`・欄 `ghost`・`property_name`・`layer`・`value`）。書けた・書けなかった・控えたの答えはほかの名前と同じ。
+  - 書けたときは次の台詞から効き、開いている設定の窓の表示も替わる。次の起動でも残る。
 - **書けなかった**: 値の置き場の側が理由つきの記録（error か warn）を 1 件残すので、MCP の側では記録しない（残す日数を覚えるゴーストが居ないときだけは、上のとおり MCP の側が残す）。
 - **控えた**: areka が読み取りだけで走っているので書かなかった。値の置き場の側は debug の記録しか残さないので、MCP の側が warn の記録を 1 件残す（`event = "mcp_set_property_withheld"`・欄 `ghost`・`property_name`・`layer`）。ファイルには書かないが、その起動の間は `get_property` が控えた値を返す。
 - **実行系が無い**: 宛先のゴーストに値の実行系が無い。warn の記録を 1 件残し、何も書かない。
@@ -429,7 +435,7 @@ SSP の欄は [survey.md](survey.md) 8 節の実測（2026-10-29）。
 
 ### 書ける名前と覚える名前
 
-どの名前を名前で書いてよいか、書いた値をどこに住まわせ次の起動まで覚えるかは、値の置き場の鍵の表が決める。今の表で名前で書けるのは揮発の住み場所の自由な名前と、表示倍率の 2 つの名前と、`areka.log.keepdays` と、エイリアスの 3 つの名前だけ。揮発の名前のほかは、どれも覚える値のファイルに住み、次の起動でも残る。そういう名前を作るのは、その名前を持つ側が鍵の表の行を変える仕事になる。
+どの名前を名前で書いてよいか、書いた値をどこに住まわせ次の起動まで覚えるかは、値の置き場の鍵の表が決める。今の表で名前で書けるのは揮発の住み場所の自由な名前と、表示倍率の 2 つの名前と、`areka.window.raiseontalk` と、`areka.log.keepdays` と、エイリアスの 3 つの名前だけ。揮発の名前のほかは、どれも覚える値のファイルに住み、次の起動でも残る。そういう名前を作るのは、その名前を持つ側が鍵の表の行を変える仕事になる。
 
 ### 途中で起きること
 

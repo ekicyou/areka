@@ -16,6 +16,7 @@ pub(crate) const MAX_FRAMES: SettingId = SettingId(3);
 pub(crate) const MAX_PIXELS: SettingId = SettingId(4);
 pub(crate) const MAX_TOTAL_PIXELS: SettingId = SettingId(5);
 pub(crate) const KEEP_DAYS: SettingId = SettingId(6);
+pub(crate) const RAISE_ON_TALK: SettingId = SettingId(7);
 
 const TITLE: &str = "設定";
 const PAGE_THIS_GHOST: &str = "このゴースト";
@@ -24,6 +25,8 @@ const SUBJECT_LABEL: &str = "表示中のゴースト";
 const HEADING_SIZE: &str = "大きさ";
 const LABEL_ZOOM: &str = "表示倍率";
 const LABEL_BALLOON_SYNC: &str = "バルーンも連携する";
+const HEADING_PLACING: &str = "置き方";
+const LABEL_RAISE_ON_TALK: &str = "話すときに手前に出る";
 const HEADING_LIMITS: &str = "動く絵の上限";
 const LABEL_MAX_FRAMES: &str = "動く絵のコマ数の上限";
 const LABEL_MAX_PIXELS: &str = "動く絵 1 枚の大きさの上限";
@@ -61,6 +64,8 @@ pub(crate) struct SettingsView {
     pub zoom: DisplayZoom,
     /// 無ければ `true`。
     pub balloon_sync: bool,
+    /// 出しているゴーストが話し始めに手前へ出るか。
+    pub raise_on_talk: bool,
     /// 出しているゴーストのキャラクターの窓の DPI。
     pub character_dpis: Vec<u32>,
     pub limits: LimitsReport,
@@ -89,40 +94,59 @@ pub(crate) fn build_description(view: &SettingsView) -> SettingsWindowDescriptio
             key: u64::from(view.shown.get()),
             acked: view.subject_acked,
         }),
-        sections: vec![SettingsSection {
-            heading: HEADING_SIZE.into(),
-            notes: Vec::new(),
-            items: vec![
-                SettingsItem {
-                    id: ZOOM,
-                    label: LABEL_ZOOM.into(),
-                    control: SettingControl::Slider {
-                        min: u32::from(DisplayZoom::MIN_PERCENT),
-                        max: u32::from(DisplayZoom::MAX_PERCENT),
-                        value: u32::from(view.zoom.percent()),
-                        suffix: PERCENT.into(),
-                        presets: ZOOM_PRESETS.to_vec(),
+        sections: vec![
+            SettingsSection {
+                heading: HEADING_SIZE.into(),
+                notes: Vec::new(),
+                items: vec![
+                    SettingsItem {
+                        id: ZOOM,
+                        label: LABEL_ZOOM.into(),
+                        control: SettingControl::Slider {
+                            min: u32::from(DisplayZoom::MIN_PERCENT),
+                            max: u32::from(DisplayZoom::MAX_PERCENT),
+                            value: u32::from(view.zoom.percent()),
+                            suffix: PERCENT.into(),
+                            presets: ZOOM_PRESETS.to_vec(),
+                        },
+                        enabled,
+                        notes: capped_notes(view.zoom, &view.character_dpis),
+                        hint: None,
+                        acked: acked(ZOOM),
                     },
-                    enabled,
-                    notes: capped_notes(view.zoom, &view.character_dpis),
-                    hint: None,
-                    acked: acked(ZOOM),
-                },
-                SettingsItem {
-                    id: BALLOON_SYNC,
-                    label: LABEL_BALLOON_SYNC.into(),
+                    SettingsItem {
+                        id: BALLOON_SYNC,
+                        label: LABEL_BALLOON_SYNC.into(),
+                        control: SettingControl::Toggle {
+                            on: view.balloon_sync,
+                            on_label: ON.into(),
+                            off_label: OFF.into(),
+                        },
+                        enabled,
+                        notes: Vec::new(),
+                        hint: None,
+                        acked: acked(BALLOON_SYNC),
+                    },
+                ],
+            },
+            SettingsSection {
+                heading: HEADING_PLACING.into(),
+                notes: Vec::new(),
+                items: vec![SettingsItem {
+                    id: RAISE_ON_TALK,
+                    label: LABEL_RAISE_ON_TALK.into(),
                     control: SettingControl::Toggle {
-                        on: view.balloon_sync,
+                        on: view.raise_on_talk,
                         on_label: ON.into(),
                         off_label: OFF.into(),
                     },
                     enabled,
                     notes: Vec::new(),
                     hint: None,
-                    acked: acked(BALLOON_SYNC),
-                },
-            ],
-        }],
+                    acked: acked(RAISE_ON_TALK),
+                }],
+            },
+        ],
     };
     let limit = |id, label: &str, unit: &str, item: LimitItem| {
         let notes = match item.source {

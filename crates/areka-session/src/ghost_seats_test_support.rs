@@ -32,6 +32,7 @@ pub fn seat_slot_for_test(world: &mut World, session: Option<GhostSession>) {
         world.entity_mut(entity).insert((
             GhostSeatOrigin::Startup,
             areka_placement::display_scaling::DisplayScaling::default(),
+            areka_placement::raise_on_talk::RaiseOnTalkSetting::new(true),
         ));
         add_to_roster(world, seat, booted);
         seat

@@ -10,7 +10,7 @@ use areka_session::ghost_seats_test_support::session_for_test;
 use std::path::PathBuf;
 
 use super::shell_balloon_switch_tests::absolute;
-use super::write_descript;
+use super::{events_named, write_descript};
 use crate::sample_test_support::switch_rig;
 use areka_runtime::skin_switch::SkinSwitchInFlight;
 use areka_runtime::spine::RecordedCall;
@@ -24,9 +24,8 @@ use areka_session::shell_balloon_switch::{
 fn requested(
     events: &[log_capture_kit::CapturedEvent],
 ) -> Vec<(Option<String>, Option<String>, Option<String>)> {
-    events
-        .iter()
-        .filter(|e| e.field_str("event") == Some("skin_switch_requested"))
+    events_named(events, "skin_switch_requested")
+        .into_iter()
         .map(|e| {
             let own = |k| e.field(k).map(str::to_owned);
             (own("kind"), own("to"), own("origin"))

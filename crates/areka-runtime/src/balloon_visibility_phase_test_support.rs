@@ -51,16 +51,8 @@ pub(in crate::balloon_visibility) fn runtime() -> Rc<RefCell<TextLayerRuntime>> 
     )))
 }
 
-/// `[balloon-visibility]` を名乗る行だけを取り出す（他所のログは配線の関心事ではない）。
-#[cfg(test)]
-pub(super) fn visibility_lines(
-    events: &[log_capture_kit::CapturedEvent],
-) -> Vec<&log_capture_kit::CapturedEvent> {
-    events
-        .iter()
-        .filter(|e| e.message().contains("[balloon-visibility]"))
-        .collect()
-}
+/// 可視性の相と待ち時間の設定が、自分の記録の文の頭に付ける目印。
+pub const LINE_TAG: &str = "[balloon-visibility]";
 
 /// [`super::notify_timeout`] へ最初の席の知らせとして渡す（本体のテストが使う）。
 #[cfg(feature = "test-support")]

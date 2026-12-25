@@ -27,7 +27,7 @@ use temp_path_kit::TempPath;
 use tracing::Level;
 use wintf::ecs::Input;
 
-use super::{count, write_descript};
+use super::{count, events_named, write_descript};
 use crate::update::desk::{UpdateDesk, insert_running_desk_for_test};
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::frame::shared_test_support::wiring;
@@ -497,9 +497,9 @@ fn exit_cleanup_drops_the_marker_with_one_info() {
     let ((), events) = capture(|| {
         areka_session::exit_wait::begin_close(&mut rig.world);
     });
-    let dropped: Vec<_> = events
-        .iter()
-        .filter(|e| e.field_str("event") == Some("skin_switch_dropped") && e.level == Level::INFO)
+    let dropped: Vec<_> = events_named(&events, "skin_switch_dropped")
+        .into_iter()
+        .filter(|e| e.level == Level::INFO)
         .map(|e| e.field_str("reason").map(str::to_owned))
         .collect();
     let ((), idle) = capture(|| discard_for_exit(&mut rig.world));

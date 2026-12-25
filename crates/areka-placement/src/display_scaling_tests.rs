@@ -6,6 +6,7 @@ use areka_sylphya::{PersistScope, ScopeRoots, save_scope};
 use log_capture_kit::{ExpectField, capture};
 
 use super::*;
+use crate::persist::load_restored_state;
 use crate::seat::GhostSeatNames;
 use crate::source::GhostTitles;
 use crate::source::tests::{unique_temp_dir, write_minimal_ghost_descript};
@@ -223,7 +224,7 @@ fn absent_values_are_defaults_without_warning() {
 }
 
 #[test]
-fn load_display_scaling_reads_the_planted_memory() {
+fn the_planted_memory_is_read_into_the_setting() {
     let temp = unique_temp_dir("display-scaling-load");
     let root = temp.path().to_path_buf();
     write_minimal_ghost_descript(&root);
@@ -241,7 +242,7 @@ fn load_display_scaling_reads_the_planted_memory() {
         ],
     );
 
-    let got = load_display_scaling(&root, &source(&[], &[]));
+    let got = display_scaling_from_entries(&load_restored_state(&root), &source(&[], &[]));
 
     assert_eq!(got.shell, zoom(250));
     assert!(!got.balloon_sync);

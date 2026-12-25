@@ -80,7 +80,7 @@ fn boot_a(
     let mut rig = SwitchRig::new(vec![("A", FakeShiori::Scripted(Box::new(script)))]);
     rig.plant_boot_record("A");
     rig.boot("A");
-    let _ = seed_session_mark(&rig.app_dir(), "A");
+    seed_session_mark(&rig.app_dir(), "A").expect("起動中の印を書けない");
     let ready = match hold {
         Some(HoldAt::Get(_)) => {
             let handle = rig.handle("A");

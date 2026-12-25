@@ -1,6 +1,7 @@
 //! reactor のスレッドで上流の部品として作る窓の区画。
 
 mod blocks;
+mod bounds;
 mod rows;
 mod settings;
 mod text;

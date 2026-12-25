@@ -11,8 +11,8 @@ use super::*;
 use crate::api::{create_test_window, with_test_window};
 use crate::bindings::{
     DWMWA_CLOAK, DestroyWindow, DwmSetWindowAttribute, GetWindowRect, HWND, RECT, SW_MINIMIZE,
-    SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos, ShowWindow, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
-    WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
+    SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos, ShowWindow, WS_BORDER, WS_CAPTION,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_VISIBLE,
 };
 
 const EX: u32 = (WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW) as u32;
@@ -147,15 +147,31 @@ fn gui_a_cloaked_window_has_no_frame() {
 
 #[test]
 #[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
-fn gui_an_owned_window_has_no_frame() {
+fn gui_an_owned_window_has_its_visible_frame() {
+    crate::runtime::ensure_process_dpi_awareness();
     with_test_window(EX, SHOWN, None, |owner| {
         with_test_window(EX, SHOWN, Some(owner), |hwnd| {
+            resize(hwnd, 30, 20);
             let f = facts(hwnd);
-            assert!(f.owned && f.visible);
-            assert_eq!(f.frame, None);
+            assert!(f.owned && f.visible && !f.cloaked);
+            assert_eq!(f.frame, Some(outer_rect(hwnd)));
             assert!(!facts(owner).owned);
         });
     });
+}
+
+#[test]
+fn only_a_window_with_every_caption_bit_is_captioned() {
+    let caption = WS_CAPTION as u32;
+    for (style, captioned) in [
+        (WS_POPUP, false),
+        (WS_POPUP | WS_BORDER as u32, false),
+        (WS_POPUP | caption, true),
+    ] {
+        with_test_window(EX, style, None, |hwnd| {
+            assert_eq!(facts(hwnd).captioned, captioned, "style=0x{style:08X}");
+        });
+    }
 }
 
 #[test]

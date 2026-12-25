@@ -112,6 +112,7 @@ fn fake_prepared(world_seat_marker: fn(&mut World, GhostSeatId)) -> PreparedWind
             default_surfaces: areka_placement::DefaultSurfaces::builtin(),
         },
         ghost_root: std::path::PathBuf::from("ghost-root"),
+        raise_on_talk: true,
         spawn: Box::new(move |world: &mut World, seat| world_seat_marker(world, seat)),
     }
 }

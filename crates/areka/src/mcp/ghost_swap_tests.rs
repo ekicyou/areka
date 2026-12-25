@@ -1,5 +1,6 @@
 //! 台本が順番待ちの隠れているゴーストへ宛てた台本とイベントを断ることのテスト。
 
+use crate::session_tests::events_named;
 use std::sync::mpsc::Receiver;
 
 use areka_kanade::KanadeMsg;
@@ -47,9 +48,8 @@ fn call(
 }
 
 fn withheld(events: &[CapturedEvent]) -> Vec<[Option<&str>; 2]> {
-    events
-        .iter()
-        .filter(|e| e.field_str("event") == Some("ghost_swap_event_withheld"))
+    events_named(events, "ghost_swap_event_withheld")
+        .into_iter()
         .map(|e| [e.field_str("ghost"), e.field_str("name")])
         .collect()
 }

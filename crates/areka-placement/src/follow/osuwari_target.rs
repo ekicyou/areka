@@ -142,7 +142,7 @@ pub fn needs_exe(class: &str) -> bool {
 }
 
 /// 実行ファイルの名が読めない窓は、見えない所へ座らせないためシェルの窓とみなす。
-fn is_shell(facts: &WindowFacts) -> bool {
+pub(super) fn is_shell(facts: &WindowFacts) -> bool {
     match &facts.exe {
         Some(exe) => SHELL_CLASSES
             .iter()

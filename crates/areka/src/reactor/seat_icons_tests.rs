@@ -9,6 +9,7 @@ use areka_session::boot_resolve::{BalloonDecision, BalloonRoute, GhostDecision, 
 use temp_path_kit::TempPath;
 
 use super::*;
+use crate::session_tests::events_named;
 
 /// `descript` を `ghost\master\descript.txt` に書いたゴーストのフォルダ。
 fn ghost(label: &str, descript: &str) -> (TempPath, PathBuf) {
@@ -114,9 +115,8 @@ fn unusable_icon_requests_the_standard_icon() {
     let ((), events) = log_capture_kit::capture(|| sync_seat(&mut world, entity));
 
     assert_eq!(calls(&world), [set(id, "Emily", None)]);
-    let event = events
-        .iter()
-        .find(|e| e.field_str("event") == Some("tray_icon_image_unusable"))
+    let event = *events_named(&events, "tray_icon_image_unusable")
+        .first()
         .expect("記録が残る");
     assert_eq!(event.level, tracing::Level::WARN);
     assert_eq!(event.field_str("ghost"), Some("Emily"));
@@ -140,9 +140,8 @@ fn interval_is_ignored_and_the_icon_still_sent() {
     let ((), events) = log_capture_kit::capture(|| sync_seat(&mut world, entity));
 
     assert_eq!(calls(&world), [set(id, "Emily", None)]);
-    let event = events
-        .iter()
-        .find(|e| e.field_str("event") == Some("tray_icon_interval_ignored"))
+    let event = *events_named(&events, "tray_icon_interval_ignored")
+        .first()
         .expect("記録が残る");
     assert_eq!(event.level, tracing::Level::INFO);
     assert_eq!(event.field_str("value"), Some("100"));

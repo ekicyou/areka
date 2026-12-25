@@ -410,6 +410,11 @@ fn apply_write_by_name_of_refused_names_writes_nothing_and_warns() {
             "only fixed writers",
         ),
         (
+            "areka.window.raiseontalk",
+            Refusal::FixedWriterOnly,
+            "only fixed writers",
+        ),
+        (
             "areka.balloon.offset.scope(0).scaling",
             Refusal::FixedWriterOnly,
             "only fixed writers",

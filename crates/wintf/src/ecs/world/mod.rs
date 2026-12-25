@@ -623,6 +623,7 @@ impl EcsWorld {
         // WndProc スレッドの thread_local バッファから World に直接データを投入する
         // （マルチスレッド実行のシステムからもデータに触れる）
         crate::ecs::pointer::transfer_buffers_to_world(&mut self.world);
+        crate::ecs::transfer_missed_display_change(&mut self.world);
 
         // 相別観測（既定 OFF）: 点いているときだけ UI スレッドのハンドルを 1 度確保する。
         if diag_on {

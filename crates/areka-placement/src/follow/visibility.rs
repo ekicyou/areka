@@ -122,7 +122,7 @@ pub(crate) fn rect_at(pos: PointPx, size: SizePx) -> RectPx {
 }
 
 /// 2 矩形が**面積を持って**重なるか（半開区間・接触のみは交差としない）。
-fn rects_intersect(a: RectPx, b: RectPx) -> bool {
+pub(super) fn rects_intersect(a: RectPx, b: RectPx) -> bool {
     (a.left as i64) < (b.right as i64)
         && (b.left as i64) < (a.right as i64)
         && (a.top as i64) < (b.bottom as i64)

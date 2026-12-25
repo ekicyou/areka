@@ -138,9 +138,10 @@ pub fn ensure_first_seat(world: &mut World) -> GhostSeatId {
             sakura_name: String::new(),
         };
         let (_, entity) = GhostSeatIndex::allocate(world, names);
-        world
-            .entity_mut(entity)
-            .insert(crate::display_scaling::DisplayScaling::default());
+        world.entity_mut(entity).insert((
+            crate::display_scaling::DisplayScaling::default(),
+            crate::raise_on_talk::RaiseOnTalkSetting::new(true),
+        ));
     }
     GhostSeatId::FIRST
 }

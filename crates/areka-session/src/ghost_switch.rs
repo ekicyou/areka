@@ -12,7 +12,6 @@
 
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
-use std::time::Instant;
 
 use areka_ghost::catalog_roots::list_ghosts;
 use areka_ghost::{BasewareRoots, GhostEntry, same_folder_name};
@@ -41,11 +40,10 @@ use areka_placement::seat::{
     GhostSeatId, in_seat_map, in_seat_map_mut, put_in_seat_map, seat_ghost_name, seats_in_map,
     take_from_seat_map,
 };
+use areka_runtime::change_cue::ChangeRequestRaw;
 use areka_runtime::frame::{DiscardReason, log_stay_on_top_discard};
 pub use areka_runtime::special_name::LastInstalledGhost;
 use areka_runtime::special_name::{NameResolution, resolve_special_name};
-
-pub(crate) use areka_runtime::change_cue::ChangeRequestRaw;
 
 /// 切替要求（入口 [`request_ghost_switch`] の型）。
 #[derive(Debug, Clone, PartialEq, Eq)]

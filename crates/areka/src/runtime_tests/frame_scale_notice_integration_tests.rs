@@ -17,6 +17,7 @@
 // 送り先は ⑴〜⑶ と ⑹ が継ぎ目（`ScaleEventSeam`）、⑷ が置き場のゴーストの本物の kanade、⑸ は送り先なし。
 // =============================================================================
 
+use crate::session_tests::events_named;
 use areka_emo_compose::{BindSet, PatternState};
 use areka_kanade::{KanadeConfig, KanadeMsg};
 use areka_session::ghost_seats_test_support::{seat_for_test, seat_slot_for_test};
@@ -131,14 +132,6 @@ fn notices(rx: &mpsc::Receiver<KanadeMsg>) -> Vec<(String, Vec<String>)> {
 
 fn strings(v: &[&str]) -> Vec<String> {
     v.iter().map(|s| s.to_string()).collect()
-}
-
-/// `event` が `name` の記録の数。
-fn count_event(events: &[CapturedEvent], name: &str) -> usize {
-    events
-        .iter()
-        .filter(|e| e.field_str("event") == Some(name))
-        .count()
 }
 
 /// ⑴ 窓の DPI を 144 → 192 に替えて 1 回回すと、その 1 回の中で表が `200,200` になり、
@@ -257,16 +250,16 @@ fn notice_before_steady_reaches_the_real_kanade_and_is_dropped_but_the_table_is_
         "送ったイベントが捨てられても表は書かれている"
     );
     assert_eq!(
-        count_event(&events, "scale_event_raised"),
+        events_named(&events, "scale_event_raised").len(),
         1,
         "相は本物の kanade へ 1 件送った: {events:?}"
     );
     assert_eq!(
-        count_event(&events, "raise_event_not_steady"),
+        events_named(&events, "raise_event_not_steady").len(),
         1,
         "kanade は定常の前なので捨てた: {events:?}"
     );
-    assert_eq!(count_event(&events, "scale_event_not_sent"), 0);
+    assert_eq!(events_named(&events, "scale_event_not_sent").len(), 0);
 }
 
 /// ⑸ 継ぎ目も置き場のゴーストも無いときは送れず、表は書いたままイベントごとに警告を 1 件残す
@@ -284,18 +277,17 @@ fn notice_without_kanade_warns_once_and_keeps_the_table_written() {
         "送れなくても表は書かれている"
     );
     assert_eq!(
-        count_event(&events, "scale_event_not_sent"),
+        events_named(&events, "scale_event_not_sent").len(),
         1,
         "1 件のイベントに警告が 1 件: {events:?}"
     );
     assert!(
-        events
+        events_named(&events, "scale_event_not_sent")
             .iter()
-            .filter(|e| e.field_str("event") == Some("scale_event_not_sent"))
             .all(|e| e.level == tracing::Level::WARN),
         "送れない記録は警告の段"
     );
-    assert_eq!(count_event(&events, "scale_event_raised"), 0);
+    assert_eq!(events_named(&events, "scale_event_raised").len(), 0);
 }
 
 /// ⑹ 席へのイベントを止めているときは、送らずに記録を 1 件残し、表は書く。
@@ -318,9 +310,9 @@ fn withheld_seat_gets_no_notice_but_the_table_is_written() {
     );
     assert_eq!(notices(&rx), vec![], "止めている席へは知らせない");
     assert_eq!(
-        count_event(&events, "ghost_swap_event_withheld"),
+        events_named(&events, "ghost_swap_event_withheld").len(),
         1,
         "送らなかった記録が 1 件: {events:?}"
     );
-    assert_eq!(count_event(&events, "scale_event_not_sent"), 0);
+    assert_eq!(events_named(&events, "scale_event_not_sent").len(), 0);
 }

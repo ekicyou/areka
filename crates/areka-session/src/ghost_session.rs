@@ -35,6 +35,7 @@ pub mod ghost_session_scope_scale;
 
 #[path = "ghost_session_runtime.rs"]
 mod ghost_session_runtime;
+pub(crate) use ghost_session_runtime::{DownTarget, shut_down_timed};
 pub use ghost_session_runtime::{RuntimeRebuild, rebuild_runtime_in_place};
 
 #[path = "ghost_session_handle.rs"]
@@ -159,6 +160,8 @@ pub struct PreparedWindows {
     pub descript: StartupDescriptValues,
     /// 窓を作るゴーストの根（古い閉包の記録の欄）。
     pub ghost_root: std::path::PathBuf,
+    /// 覚えた「話すときに手前に出る」の値（投函が席へ据える）。
+    pub raise_on_talk: bool,
     /// 窓の生成と受け口の装着を行う閉包（投函で席を受け、`Input` 段で World に適用される）。
     pub spawn: Box<dyn FnOnce(&mut World, GhostSeatId) + Send>,
 }
@@ -257,6 +260,7 @@ fn prepare_with_shell(
     let default_basis = prepared.default_basis;
     let balloon_settled = prepared.balloon_settled;
     let scaling = prepared.scaling;
+    let raise_on_talk = prepared.raise_on_talk;
     // 復元は**起動時の作業領域源を 1 度だけ**読む。以後の同期段はこの判定へ効かせない——拡大率を
     // またぐ保存位置の追従は行わない。
     let (placements, restored_scopes, restored_clamped) =
@@ -312,6 +316,7 @@ fn prepare_with_shell(
             default_surfaces,
         },
         ghost_root,
+        raise_on_talk,
         spawn,
     })
 }
@@ -331,6 +336,9 @@ pub(crate) fn attach_window_receivers(world: &mut World, seat: GhostSeatId) {
 
 /// 窓の投函: 準備した閉包を席と一緒に作業プールへ渡す。窓は次の `Input` 段で生え、`seat` の印を持つ。
 ///
+/// 「話すときに手前に出る」の値は、窓を待たずにここで席へ据える。席を据えたらすぐ（同じ同期の処理の
+/// 中で）呼ぶこと。窓が着くまでの間に届いた書きも、据えた値へ届く。
+///
 /// 閉包は投函したときの席の閉じた回数を控え、着いたときに席の entity が無いか回数が進んでいれば
 /// 窓を作らない（投函の後・着く前にその席の窓を閉じた＝この窓はもう要らない）。ほかの席の閉じには
 /// 影響されない。
@@ -338,6 +346,11 @@ pub(crate) fn attach_window_receivers(world: &mut World, seat: GhostSeatId) {
 /// 作業プールが無ければ（準備の後に外された＝配線の誤り）閉包を捨てた上で
 /// `error!(event = "task_pool_missing")` を残す。
 pub fn commit_ghost_windows(world: &mut World, prepared: PreparedWindows, seat: GhostSeatId) {
+    areka_placement::seat_windows::put_seat_state(
+        world,
+        seat,
+        areka_placement::raise_on_talk::RaiseOnTalkSetting::new(prepared.raise_on_talk),
+    );
     let Some(task_pool) = world.get_resource::<WintfTaskPool>() else {
         tracing::error!(
             event = "task_pool_missing",

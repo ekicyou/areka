@@ -77,3 +77,10 @@ WinUI3 で描く文章の窓（説明書・バージョン情報）を開いて�
 - 先に要るもの: 無し。席は `/release` の直前のウェーブ。
 - 並べられる相手: `crate-tangle-*` の 5 本とは、触るソースファイルが重ならない。並べられないのは `reactor-compact-text`（`text.rs`）。
 - 優先度の区分: B。要件定義のモデル: Opus。クラウドは不可（実機でメモリを測る）。
+
+## `reactor-compact-text` からの申し送り（2026-12-25）
+
+- 上の「触るファイル」の行数は古い。今は `window/text.rs` が 567、`window/settings.rs` が 859 で、`window/bounds.rs` が加わった。
+- 設定の窓と文章の窓は、開いたときに窓の処理（ウィンドウプロシージャ）を `bounds.rs` の処理へ差し替え、小さくできる限りを窓ごとに控える。控えは `WM_NCDESTROY` で消す。
+- 控えを消すたびに、記録へ `reactor_window_minimum_released` が 1 行出る。閉じた窓の数と合うかで、消し忘れが無いことを見られる。
+- `Message::Opened` は、小さくできる限り（`minimum`）も運ぶ。

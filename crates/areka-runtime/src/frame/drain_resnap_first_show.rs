@@ -241,7 +241,7 @@ pub(super) fn carry_moves_to_defaults(
                 seat = %seat,
                 ghost = ghost.as_str(),
                 scope = m.scope,
-                "chain_finalize: 記憶から戻した窓を隣り合わせたので既定の位置を付けない（記憶に書かない・6.6）"
+                "chain_finalize: 記憶から戻した窓を隣り合わせたので既定の位置を付けない（記憶に書かない）"
             );
             continue;
         };

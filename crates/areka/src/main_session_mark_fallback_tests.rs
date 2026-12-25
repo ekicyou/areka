@@ -4,6 +4,7 @@
 //! 補助（`first_boot`・`next_boot`・`expected_halted_next` など）は親のものを使う。
 
 use super::*;
+use crate::session_tests::events_named;
 use areka_session::ghost_seats_test_support::session_for_test;
 
 /// 初回の起動が LogSink へ倒れた: argv でなければ帰結を書いた
@@ -114,11 +115,9 @@ fn fallen_lap(fake: FakeShiori) -> (FallenLap, NextBoot, NextBoot) {
         runtime,
         flag,
         settled,
-        kept_reasons: settle_events
-            .iter()
-            .filter(|e| {
-                e.level == tracing::Level::INFO && e.field_str("event") == Some("session_mark_kept")
-            })
+        kept_reasons: events_named(&settle_events, "session_mark_kept")
+            .into_iter()
+            .filter(|e| e.level == tracing::Level::INFO)
             .filter_map(|e| e.field_str("reason").map(str::to_owned))
             .collect(),
         mark: read_session_mark(&app),
@@ -183,14 +182,12 @@ fn logsink_fallback_ended_by_os_session_end_keeps_mark() {
             std::time::Duration::from_secs(60),
         )
     });
-    let kept: Vec<String> = events
-        .iter()
-        .filter(|e| e.field_str("event") == Some("session_mark_kept"))
+    let kept: Vec<String> = events_named(&events, "session_mark_kept")
+        .into_iter()
         .filter_map(|e| e.field_str("reason").map(str::to_owned))
         .collect();
-    let done: Vec<(Option<&str>, Option<&str>)> = events
-        .iter()
-        .filter(|e| e.field_str("event") == Some("os_session_end_done"))
+    let done: Vec<(Option<&str>, Option<&str>)> = events_named(&events, "os_session_end_done")
+        .into_iter()
         .map(|e| (e.field("down_ok"), e.field("shiori_cut")))
         .collect();
 
@@ -216,7 +213,7 @@ fn logsink_fallback_ended_by_os_session_end_keeps_mark() {
 fn argv_session_falling_back_neither_reads_writes_nor_clears_mark() {
     let mut rig = rig_with(FakeShiori::BalloonMissing);
     let app = app_dir(&rig);
-    let _ = seed_session_mark(&app, "前の印");
+    seed_session_mark(&app, "前の印").expect("起動中の印を書けない");
     let argv_dir = rig.root.ghost_dir("A");
     let found = resolve_boot_from(
         areka_session::roots::single_env(rig.root.dir().to_path_buf()),

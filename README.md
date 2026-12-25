@@ -74,9 +74,9 @@ crates.io に版を出しているのは、汎用のライブラリ `wintf`・`d
 
 - Windows 11 以降
 - Rust（stable・2024 Edition）と Visual Studio Build Tools（Windows SDK）
-- PowerShell 7（`pwsh`）
+- PowerShell 7.3 以上（`pwsh`）
 - rustup のターゲット `i686-pc-windows-msvc`（32 ビットの補助 exe とテスト用 DLL）。`tools/` のスクリプトが自分で追加します
-- arm64 版を作るときだけ: ターゲット `aarch64-pc-windows-msvc` と、Visual Studio の部品 `Microsoft.VisualStudio.Component.VC.Tools.ARM64`
+- 配布物を作るとき（`tools/package.ps1`。x64 だけを作るときも要る）: Visual Studio の部品 `Microsoft.VisualStudio.Component.VC.Tools.ARM64`。ターゲット `aarch64-pc-windows-msvc` は、スクリプトが自分で追加します
 
 ターゲットをまたぐビルドは PowerShell から実行してください（Git Bash では別の `link.exe` が先に見つかってリンクに失敗します）。
 
