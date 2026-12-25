@@ -178,8 +178,8 @@ crates/
 | `wintf/src/ecs/graphics/systems/render.rs`（438）・`surface.rs`（362）・`visual_sync.rs`（430）・`surface_tone.rs`（207） | 原点・大きさ・Visual の位置・画面の読み |
 | `wintf/src/ecs/graphics/visual/systems.rs`（585）・`graphics/offscreen.rs` | 窓枠と変化の門・窓枠を選べる書き出し |
 | `areka-emo-present/src/mount.rs`（373）・`tag_scale.rs`・`offscreen.rs`（157）・`lib.rs`・`presenter.rs`（253） | 余白を書く口・丸めと裏返し・窓枠・再輸出 |
-| `areka-emo-present/src/presenter/{hub, target, show, replace, hit, snapshot}.rs` | 欄の追加・表示のたびの当て直し・外したときの 0・負の座標・書き出しの窓枠 |
-| `areka-emo-text/src/actor_box.rs`（583）・`actor_box_sync_tests.rs`（799） | 箱が外形をはみ出したときの記録の文。「窓の端で切れる」を、余白が在ればその内側まで見える、という文に直す。テストの定数 `OVERFLOW_MESSAGE` も同じ文にそろえる |
+| `areka-emo-present/src/presenter/{hub, target, show, replace, hit, snapshot, read}.rs` | 欄の追加・表示のたびの当て直し・外したときの 0・負の座標・書き出しの窓枠・`TextSlotView` に右と下の見せている幅（`revealed_beyond`）を足す |
+| `areka-emo-text/src/actor_box.rs`（583）・`actor.rs`・`actor_forget.rs`・`actor_present.rs`（976）・`actor_box_sync_tests.rs`（799） | 箱の文字の面と印の面を切る右と下（`image_limit`）を、外形から「外形＋見せている余白」に広げる。余白が変わっても箱は登録したままにし、切る端の変わった面だけ大きさを変える。箱が外形をはみ出したときの記録の文。「窓の端で切れる」を、余白が在ればその内側まで見える、という文に直す。テストの定数 `OVERFLOW_MESSAGE` も同じ文にそろえる |
 | `areka-input/src/click.rs`（207）・`lib.rs`（675） | 内外の判定を `release_inside` へ移す |
 | `areka/src/menu/win32.rs`（180） | メニューの位置に余白を足す |
 | `areka-session/src/ghost_session_scope_rect.rs`（357） | `standing_rect` を先に読む |
@@ -232,6 +232,14 @@ sequenceDiagram
 
 ウィンドウの手続きの入口で立つ座標に直すので、`PointerState.client_point`・`hit_test_in_window`・`screen_point`・ツールチップは今の式のまま正しい。箱と文字の位置も、窓の根の Visual を（左, 上）だけずらせば変えずに済む（6.3）。
 
+箱の見える範囲は、ずらしだけでは足りない。文字の層が、箱の文字の面と印の面を外形の右と下で切っているからである（`image_limit`。左と上は切らない）。切る端を次のように広げる（6.5）。
+
+- 右と下の端を「外形＋見せている余白」にする。幅は `TextSlotView::revealed_beyond` が、画面の向き・原寸・切り上げで答える。箱は裏返したシェルでも裏返さずに並ぶので、裏返した軸では絵の左と上の余白が右と下に来る。
+- 縦横の倍率が違うとき、箱は小さい方の倍率で並ぶ。余白が在る辺では、窓の端をその倍率で戻した所まで見せる。
+- 余白 0 の辺は今と同じ所で切る（9.1）。面が箱より大きくなることは無い。
+- 余白で広げた面は、文字の面の上限（一辺 16,384・面積 2^25）に収まる所で切る。面積では幅を先に広げ、残りで高さを広げる。余白 0 で切った大きさより小さくはしない。原寸 1px 以上を失うときは、箱ごとに状態の変わり目で 1 回だけ警告する。
+- 箱の同期（`sync_boxes`、`run_text_scale_phase` の中）が毎フレーム読む。余白が変わっても登録し直さないので、文字の進み・送り・矢印は残る。
+
 ## Requirements Traceability
 
 | Requirement | Summary | Components | Interfaces | Flows |
@@ -256,7 +264,7 @@ sequenceDiagram
 | 5.6 | ドラッグの量 | InsetsTable | `to_os_origin` | — |
 | 5.7 | 放した点 | ReleaseInside | `released_inside` | — |
 | 6.1, 6.2, 6.4 | バルーンと重なり | 変更なし（`WindowPos` と所有の鎖） | — | — |
-| 6.3, 6.5 | シェルの箱 | 窓の根のずらし | `visual_property_sync_system` | 座標 |
+| 6.3, 6.5 | シェルの箱 | 窓の根のずらし・箱の面を切る端 | `visual_property_sync_system`・`TextSlotView::revealed_beyond`・`image_limit` | 座標 |
 | 7.1, 7.5 | モニタと倍率 | StandingMonitor・TargetOverflow | `standing_dpi`・`monitor_of` | — |
 | 7.2, 7.3, 7.4 | 隣のモニタと画面の端 | 1 枚の窓・変更なし（配置） | — | — |
 | 8.1, 8.2 | 書き出し | Snapshot | `render_plan_at` の `reveal` | — |
@@ -309,7 +317,7 @@ impl EmoPresenter {
 }
 ```
 
-- **呼ぶ位置**: フレームの相の中で、表示の指令の後に `set_target_looks` と続けて呼ぶ。2 つの順は問わない。フレームを起こす（`TickWaker`）のは呼び手である。
+- **呼ぶ位置**: フレームの相の中で、表示の指令の後に `set_target_looks` と続けて呼ぶ。2 つの順は問わない。シェルの箱も同じフレームで合わせるには、`run_text_scale_phase`（箱の同期）より前に呼ぶ。後に呼ぶと、箱だけ次のフレームで切り直す。フレームを起こす（`TickWaker`）のは呼び手である。
 - **誤り**: 未装着は `error!` と `PresentError::TargetNotAttached`。ほかに失敗は無い。
 - **見える前**: 一度も表示していない対象では値を置くだけで、最初の表示と同じフレームに効く。隠れている対象にはその場で当てるので、見える前に済ませられる。
 - **バルーン**: 口は `TargetId` で受け、シェルかバルーンかを見ない。`balloon-window-keyframe` は同じ口を使える。本仕様が動きを確かめるのはキャラクターの窓だけである。
@@ -562,7 +570,7 @@ pub(crate) fn released_inside(world: &World, window: Entity, x: i64, y: i64) -> 
 | T8 | `window_insets_real_tests.rs` | 見えない窓 | 流した後の `GetWindowRect` が立つ矩形 ＋ 余白、`standing_rect` と `read_facts` の枠が立つ矩形、画面の外へ出る余白でも立つ矩形が動かない | 10.5（4.3・7.3・7.4） |
 | T9 | `frame_overflow_parity_tests.rs` | 画面なし | 4.1 の項目を 1 つずつ、余白 0・4 辺同じ・4 辺違いの 3 通りで流し、`WindowPos`・覚えた値・バルーンの位置・`OnMoveComplete` を比べる。バルーンの位置は、台本が置いて利用者が動かした後に拡大率の違うモニタへ移す場面も比べる。流した指令は `wintf` の `test-support` の口で、OS を呼ばずに `settle`・`expand`・`contract`・`finish` まで通す。立つ矩形の表はプロセスで 1 つなので、窓の取っ手はテストごとに別の値にする | 10.1・10.5（4.1〜4.5・6.1・6.2） |
 | T10 | `frame_overflow_order_tests.rs` | 画面なし ＋ WARP | 余白・値・サーフェス・倍率・移動が同じフレームに変わる並びで、フレームごとに窓の指令が 1 本、広げた矩形と描画面の大きさと原点が同じ余白を使う。同じ余白なら指令も描き直しも 0。見えている間に余白だけを変える並びで、持ち主と窓の根の Visual のずらしの和が 0 になる | 10.4（3.1〜3.5） |
-| T11 | `release_inside_tests.rs`・`shell_box_handler_tests.rs` への追加 | 画面なし | 放した点の 4 通り、箱の文字と選択肢の位置、はみ出した箱が当たる | 10.5（5.7・6.3・6.5） |
+| T11 | `release_inside_tests.rs`・`shell_box_margin_tests.rs`・`actor_box_margin_tests.rs`・`overflow_target_tests.rs` への追加 | 画面なし | 放した点の 4 通り、箱の文字と選択肢の位置、はみ出した箱が当たる、余白の変化で箱の面を切り直す | 10.5（5.7・6.3・6.5） |
 | T12 | 今ある檻と `wintf`・`areka-emo-present` の確保の数え | 画面なし・実の GPU | 余白 0 で部品が付かず、窓・描画面・描き直し・確保の数が変わらない。0 へ戻した後の大きさが元と同じ。別のスコープが変わらない。重なりの順の檻がそのまま通る | 10.6（9.1〜9.4・6.4） |
 
 T9 の項目は、起動・並べ直し・キャラクターの並び・吸い付き・寄せ・見える範囲・大きさと倍率と作業領域の変化・記憶の往復・お座り（画面・ほかの窓・自分の窓）・`\![move]`（ほかのゴーストを含む）・時間つきの移動・面の `move`・窓の組の 13 で、4.1 の箇条書きを全部覆う。

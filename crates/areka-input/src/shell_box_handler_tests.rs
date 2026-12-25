@@ -84,10 +84,10 @@ const ROW: (i32, i32) = (50, 15);
 const BODY: (i32, i32) = (50, 40);
 
 /// 結線済みの World と、シェルへの通知・中断の 2 本の線の受信端。
-struct Fixture {
-    world: World,
-    entity: Entity,
-    runtime: Rc<RefCell<TextLayerRuntime>>,
+pub(super) struct Fixture {
+    pub(super) world: World,
+    pub(super) entity: Entity,
+    pub(super) runtime: Rc<RefCell<TextLayerRuntime>>,
     /// シェルへの通知（`MouseWiring` の線）。
     shell_rx: Receiver<KanadeMsg>,
     /// 中断の「止めろ」（`UserBreakWiring` の運行の線）。
@@ -98,7 +98,7 @@ struct Fixture {
 }
 
 impl Fixture {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let (break_tx, break_rx) = mpsc::channel();
         let (lifecycle_tx, lifecycle_rx) = mpsc::channel();
         let (flag_tx, flag_rx) = mpsc::channel();
@@ -142,7 +142,7 @@ impl Fixture {
     }
 
     /// 文字の層を `RuntimeWiring` に載せる（本物の前段が写しを読む・写しは空＝箱の外）。
-    fn with_runtime(mut self) -> Self {
+    pub(super) fn with_runtime(mut self) -> Self {
         self.world
             .put_first_seat_map(headless_runtime_wiring(Rc::clone(&self.runtime)));
         self
@@ -192,7 +192,7 @@ impl Fixture {
         self.shell_rx.try_iter().collect()
     }
 
-    fn selections(&self) -> Vec<crate::balloon::ChoiceSelection> {
+    pub(super) fn selections(&self) -> Vec<crate::balloon::ChoiceSelection> {
         self.world
             .first_seat_map::<ChoiceSelectionInbox>()
             .expect("結線済み")

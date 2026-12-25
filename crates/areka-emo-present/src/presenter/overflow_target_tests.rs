@@ -423,3 +423,36 @@ fn a_margin_changes_no_answer_about_the_drawn_size() {
     assert_eq!(answer, Some((16, 12)));
     assert_eq!(stage.presenter.refresh_scale(&mut stage.world, T), answer);
 }
+
+/// 窓の端を文字の倍率で戻した所まで。裏返した絵では、絵の左と上の余白が画面の右と下に来る。
+#[test]
+fn the_text_view_tells_how_far_the_window_shows_past_the_right_and_bottom() {
+    let given = margin(10, 20, 3, 4);
+    // (dpi, 横と縦の百分率, 外形 40×20 の先に見せる幅)
+    for (dpi, tag, beyond) in [
+        (96, (100.0, 100.0), (3, 4)),
+        (192, (100.0, 100.0), (3, 4)),
+        (96, (-100.0, 100.0), (10, 4)),
+        (96, (-150.0, -150.0), (10, 20)),
+        // 右 3×1.1 と下 4×1.1 は 3 と 4 画素。窓の端 (47, 26) は 42.7 と 23.6 なので切り上げる。
+        (96, (110.0, 110.0), (3, 4)),
+        // 文字は小さい方の 100% で並ぶ。窓の右端は 80＋6。
+        (96, (200.0, 100.0), (46, 4)),
+    ] {
+        let mut stage = Stage::shown(LARGE);
+        stage
+            .presenter
+            .set_target_tag_scale(T, TagScale::from_percent(tag.0, tag.1).unwrap());
+        set_window_dpi(&mut stage.world, stage.window, dpi);
+        stage.show(LARGE);
+        let read = |stage: &Stage| {
+            let view = stage.presenter.text_slot_view(T).unwrap();
+            view.revealed_beyond()
+        };
+        assert_eq!(read(&stage), (0, 0), "余白 0・{dpi}・{tag:?}");
+        stage.give(given);
+        assert_eq!(read(&stage), beyond, "{dpi}・{tag:?}");
+        stage.give(ZERO);
+        assert_eq!(read(&stage), (0, 0), "0 に戻す・{dpi}・{tag:?}");
+    }
+}

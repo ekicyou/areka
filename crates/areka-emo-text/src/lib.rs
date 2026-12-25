@@ -555,6 +555,7 @@ mod tests {
         "actor_append_tests.rs",
         "actor_box.rs",
         "actor_box_present_tests.rs",
+        "actor_box_margin_tests.rs",
         "actor_box_sync_tests.rs",
         "actor_box_tree_tests.rs",
         "actor_box_tests.rs",

@@ -400,3 +400,7 @@ pub fn register_box_leave_system(world: &mut World) {
 #[cfg(test)]
 #[path = "shell_box_handler_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "shell_box_margin_tests.rs"]
+mod margin_tests;

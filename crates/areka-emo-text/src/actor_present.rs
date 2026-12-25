@@ -251,7 +251,7 @@ fn present_actor(
         });
     };
 
-    // 文字の面は画像（箱は箱とシェルの画像の重なり）の右と下で切る（外は窓に映らない）。左と上は
+    // 文字の面は画像（箱は `image_limit` の範囲）の右と下で切る（外は窓に映らない）。左と上は
     // 面の原点なので、ここでは切らない（領域の解決が画像の端 0 へ切り済み）。切って空なら潰れた場所と
     // 同じく描かない。
     let region = &resolved.region;
@@ -624,8 +624,8 @@ fn present_actor(
 }
 
 /// 提示の最後: 出す矢印・絵・置き場・拡大率が前と違うときだけ印の面の矢印の節を、文字の行と同じ
-/// 実行部の DC で記録し直す（当たりも一緒に合わせる）。印の面は初めて矢印を出すときに、面の画像（箱は箱とシェルの画像の
-/// 重なり）全体の物理寸で文字の面の直前に挿す。失敗は失敗源で `error!` 済み
+/// 実行部の DC で記録し直す（当たりも一緒に合わせる）。印の面は初めて矢印を出すときに、面の画像（箱は `image_limit` の
+/// 範囲）全体の物理寸で文字の面の直前に挿す。箱の範囲が変わったら大きさを合わせる。失敗は失敗源で `error!` 済み
 /// （その場所の矢印だけが出ない）。上限越えは寸を覚え、同じ寸では試さない。
 fn present_markers(
     runtime: &mut TextLayerRuntime,
@@ -646,9 +646,25 @@ fn present_markers(
         &[]
     };
     let contract = ScaleContract::new(binding.scale);
-    let Some(render) = runtime.surfaces.get(place) else {
+    let lim = runtime.image_limit(place, binding);
+    let physical_size = (
+        contract.physical_extent(ImagePx(lim.0)),
+        contract.physical_extent(ImagePx(lim.1)),
+    );
+    let Some(render) = runtime.surfaces.get_mut(place) else {
         return Ok(());
     };
+    if matches!(place.place, TextPlace::Box(_))
+        && let Some(markers) = render.markers.as_mut()
+        && markers.size() != physical_size
+    {
+        if !over_surface_limit(physical_size) {
+            markers.set_size(world, physical_size);
+        } else if let Some(markers) = render.markers.take() {
+            // 作る門に上限越えを記録させる。
+            markers.despawn(world);
+        }
+    }
     match &render.markers {
         Some(markers) if markers.is_drawn(shown, contract.scale) => return Ok(()),
         // まだ一度も出していない: 面を作らない。
@@ -656,12 +672,7 @@ fn present_markers(
         _ => {}
     }
     if render.markers.is_none() {
-        let lim = runtime.image_limit(place, binding);
-        let physical_size = (
-            contract.physical_extent(ImagePx(lim.0)),
-            contract.physical_extent(ImagePx(lim.1)),
-        );
-        // 空の面（箱がシェルの外）は作らない。作れなかった寸は寸か WUC の資源が変わるまで試さない。
+        // 空の面（箱が見せる範囲の外）は作らない。作れなかった寸は寸か WUC の資源が変わるまで試さない。
         let wuc = world
             .get_resource_change_ticks::<WucGraphicsResource>()
             .map(|t| t.changed);

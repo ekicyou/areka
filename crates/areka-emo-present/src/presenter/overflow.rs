@@ -96,6 +96,8 @@ impl EmoPresenter {
     ///
     /// `Update` の中の、表示の指令の後で `UISetup` より前に呼ぶ（`set_target_looks` との順は問わない）。
     /// 描き直すまでは前の絵が残るので、同じ相でこの後に当たりを尋ねない。
+    /// シェルの中の箱の文字は、文字の層の箱の同期（`sync_boxes`）が読んだ余白で切る。同期より後に
+    /// 呼ぶと、箱だけ次のフレームで切り直す。
     pub fn set_target_overflow(
         &mut self,
         world: &mut World,

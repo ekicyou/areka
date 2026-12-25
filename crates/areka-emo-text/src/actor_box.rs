@@ -22,13 +22,14 @@ use bevy_ecs::prelude::World;
 use tracing::{debug, warn};
 
 use super::append::HiddenScope;
+use super::present::{MAX_SURFACE_AREA, MAX_SURFACE_SIDE, over_surface_limit};
 use super::{
     ResolvedBalloonText, SurfaceKeyResolver, TextLayerRuntime, TextSlotBinding, attach, decoration,
 };
 use crate::choice::{CursorFallback, HitRectPx};
 use crate::draw::DEFAULT_BALLOON_BACKGROUND;
 use crate::place::{PlaceKey, TextPlace};
-use crate::region::{ImagePx, ScaleContract};
+use crate::region::{ImagePx, PhysicalPx, ScaleContract};
 use crate::state::{BoxTraits, SurfaceFallback};
 use crate::writing::note_direction_declarations;
 
@@ -75,6 +76,7 @@ impl TextLayerRuntime {
             self.drop_box_scroll(key);
         }
         self.box_overflow_warned.clear();
+        self.box_cut_warned.clear();
         self.box_definition_warned.clear();
         self.box_resolved.clear();
         self.shown_boxes.clear();
@@ -216,20 +218,67 @@ impl TextLayerRuntime {
     }
 
     /// 場所の面を切る右と下（場所の左上を原点とする image px）: 普通のバルーンは画像の大きさ、箱は
-    /// 箱の大きさとシェルの画像の重なり（`min(箱の幅, シェルの幅 − X)`・高さも同じ・`i64` で求める）。
-    /// 箱がシェルの右か下の外なら 0 以下（描かない）。
+    /// 箱の大きさと、シェルの画像に右と下の見せている余白を足した範囲の重なり
+    /// （`min(箱の幅, シェルの幅 ＋ 余白 − X)`・高さも同じ・`i64` で求める）。
+    /// 箱がその範囲の右か下の外なら 0 以下（描かない）。余白で広げた分は面の上限に収まる所まで（[`capped_cut`]）。
     pub(super) fn image_limit(&self, place: &PlaceKey, binding: &TextSlotBinding) -> (f32, f32) {
+        self.box_cut(place, binding).0
+    }
+
+    /// [`image_limit`](Self::image_limit) の値と、面の上限のために見える所を失ったか。
+    fn box_cut(&self, place: &PlaceKey, binding: &TextSlotBinding) -> ((f32, f32), bool) {
         let (w, h) = (
             i64::from(binding.image_size.0),
             i64::from(binding.image_size.1),
         );
-        match (self.box_sites.get(place), self.box_shell_size.get(place)) {
-            (Some(site), Some(&(sw, sh))) => (
-                w.min(i64::from(sw).saturating_sub(site.x)) as f32,
-                h.min(i64::from(sh).saturating_sub(site.y)) as f32,
+        let (Some(site), Some(&(sw, sh))) =
+            (self.box_sites.get(place), self.box_shell_size.get(place))
+        else {
+            return ((w as f32, h as f32), false);
+        };
+        let cut = |(right, bottom): (u32, u32)| {
+            (
+                w.min((i64::from(sw) + i64::from(right)).saturating_sub(site.x)) as f32,
+                h.min((i64::from(sh) + i64::from(bottom)).saturating_sub(site.y)) as f32,
+            )
+        };
+        match self.box_revealed.get(&place.actor) {
+            None => (cut((0, 0)), false),
+            Some(&revealed) => capped_cut(
+                cut((0, 0)),
+                cut(revealed),
+                &ScaleContract::new(binding.scale),
             ),
-            _ => (w as f32, h as f32),
         }
+    }
+
+    /// 余白まで広げた箱が面の上限で切れたことを、箱ごとに状態の変わり目に 1 回だけ警告する。
+    fn note_box_cuts(&mut self) {
+        if self.box_revealed.is_empty() && self.box_cut_warned.is_empty() {
+            return;
+        }
+        let mut warned = std::mem::take(&mut self.box_cut_warned);
+        for key in self.box_sites.keys() {
+            let Some(binding) = self.routing.get(key) else {
+                continue;
+            };
+            let (cut, lost) = self.box_cut(key, binding);
+            if !lost {
+                warned.remove(key);
+            } else if !warned.contains(key) {
+                warned.insert(key.clone());
+                warn!(
+                    actor = %key.actor,
+                    place = ?key.place,
+                    ?cut,
+                    k = binding.scale,
+                    max_side = MAX_SURFACE_SIDE,
+                    max_area = MAX_SURFACE_AREA,
+                    "余白まで広げた箱の面が上限を越える——上限に収まる所で切り、残りは見えない"
+                );
+            }
+        }
+        self.box_cut_warned = warned;
     }
 
     /// 提示のたびに写しを作り直す（`present_frame` の最後）。`presented` はこのフレームで提示に
@@ -309,6 +358,61 @@ impl TextLayerRuntime {
     }
 }
 
+/// 余白 0 の切る端 `base` から余白込みの `wide` までのうち、物理寸が面の上限に収まる最大の端と、見える所を
+/// 失ったか。面積の上限では幅を先に広げ、残りで高さを広げる。`base` が既に越えるなら `base` のまま
+/// （面は作られず、その記録は上限の `error!` が出すので、失ったとは答えない）。
+///
+/// 余白は原寸へ切り上げて届くので、失った幅が原寸 1px 未満なら窓の外の丸めの分とみなす。
+pub(super) fn capped_cut(
+    base: (f32, f32),
+    wide: (f32, f32),
+    contract: &ScaleContract,
+) -> ((f32, f32), bool) {
+    let extents = |(w, h): (f32, f32)| {
+        (
+            contract.physical_extent(ImagePx(w)),
+            contract.physical_extent(ImagePx(h)),
+        )
+    };
+    let image = |px: f32| contract.to_image(PhysicalPx(px)).0;
+    let (small, large) = (extents(base), extents(wide));
+    if !over_surface_limit(large) {
+        return (wide, false);
+    }
+    if over_surface_limit(small) {
+        return (base, false);
+    }
+    let w = largest(small.0, large.0, |w| !over_surface_limit((w, small.1)));
+    let h = largest(small.1, large.1, |h| !over_surface_limit((w, h)));
+    // 物理 px の端ちょうどへ戻すと、寸を測り直す切り上げが f32 の誤差で 1px 増えうるので、半 px 内側を採る。
+    let edge = |px: u32, large: u32, base: f32, wide: f32| {
+        if px == large {
+            wide
+        } else {
+            image(px as f32 - 0.5).max(base)
+        }
+    };
+    let cut = (
+        edge(w, large.0, base.0, wide.0),
+        edge(h, large.1, base.1, wide.1),
+    );
+    let lost = image(w as f32) <= wide.0 - 1.0 || image(h as f32) <= wide.1 - 1.0;
+    (cut, lost)
+}
+
+/// `fits` を満たす `low..=high` の最大（`low` は満たし、満たすのは続きの 1 区間）。
+fn largest(mut low: u32, mut high: u32, fits: impl Fn(u32) -> bool) -> u32 {
+    while low < high {
+        let mid = high - (high - low) / 2;
+        if fits(mid) {
+            low = mid;
+        } else {
+            high = mid - 1;
+        }
+    }
+    low
+}
+
 /// 箱の場所の「あるべき置き場所」（登録と比べる値・はみ出しの判定の材料）。
 struct DesiredBox {
     /// 装着先（シェルの窓・差し込み口・拡大率。画像の大きさは箱の大きさ）。
@@ -328,7 +432,8 @@ impl TextLayerRuntime {
     /// [`TextSlotView`] と絵のサーフェス番号の組（絵が非表示・窓が未確立なら `None`・渡されない
     /// スコープも `None` と同じ）。文字を持つ箱の場所すべてについて、その絵の番号だけから
     /// 「あるべき置き場所」を導き（台本の `\s` で受け取った番号は読まない）、登録済みと違えば
-    /// 面を片付けて登録し直し（文字の進み具合は保つ）、同じなら何もしない。
+    /// 面を片付けて登録し直し（文字の進み具合は保つ）、同じなら何もしない。窓の余白の変化では登録し直さず、
+    /// 面を切る端だけを変える（[`image_limit`](Self::image_limit)）。
     pub fn sync_boxes(
         &mut self,
         world: &mut World,
@@ -341,6 +446,15 @@ impl TextLayerRuntime {
         if self.box_sites.is_empty() && no_box_text {
             self.inline_marker_changed.clear();
             return;
+        }
+        self.box_revealed.clear();
+        for (actor, shown) in shell_views {
+            if let Some((view, _)) = shown
+                && view.revealed_beyond() != (0, 0)
+            {
+                self.box_revealed
+                    .insert(actor.clone(), view.revealed_beyond());
+            }
         }
         let mut shells = std::mem::take(&mut self.box_shells);
         shells.clear();
@@ -400,6 +514,7 @@ impl TextLayerRuntime {
         for (key, want) in fresh {
             self.register_box(key, want);
         }
+        self.note_box_cuts();
     }
 
     fn desired_box(
@@ -510,7 +625,7 @@ impl TextLayerRuntime {
                 name = site.name.as_str(),
                 rect = ?(site.x, site.y, w, h),
                 surface_size = ?want.surface_size,
-                "箱がサーフェスの画像からはみ出している——採ったうえで、はみ出した部分は窓の端で切れる"
+                "箱がサーフェスの画像からはみ出している——採ったうえで、はみ出した部分は窓の端まで（余白が在ればその内側まで）見える"
             );
         }
         debug!(

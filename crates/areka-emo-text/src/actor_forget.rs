@@ -40,6 +40,8 @@ impl TextLayerRuntime {
         self.choice_snapshot.retain(|k, _| !mine(k));
         self.box_sites.retain(|k, _| !mine(k));
         self.box_shell_size.retain(|k, _| !mine(k));
+        self.box_revealed.remove(actor);
+        self.box_cut_warned.retain(|k| !mine(k));
         self.collapsed_regions.retain(|k| !mine(k));
         self.scrolls.retain(|k, _| !mine(k));
         self.surface_failed.retain(|k, _| !mine(k));
