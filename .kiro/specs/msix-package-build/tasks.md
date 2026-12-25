@@ -70,7 +70,7 @@
   - _Requirements: 6.2_
 
 - [ ] 3. 判定と値の関数（Windows SDK なしで検査できる物）
-- [ ] 3.1 版の変換と、要る Runtime の読み口を、自動テストの入れ物と一緒に作る
+- [x] 3.1 版の変換と、要る Runtime の読み口を、自動テストの入れ物と一緒に作る
   - `tools/msix-common.ps1` と `tools/msix.selftest.ps1` を置き、`package.selftest.ps1` が読み込んで検査の表に足す
   - 版は 1 か所の式で `X.Y.Z.0` にし、接尾辞つきと 65535 を超える数字を断る
   - Runtime の名前と版は本物の 2 つの Rust のファイルから読み、ちょうど 1 件でなければ止まる

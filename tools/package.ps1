@@ -85,7 +85,7 @@
   -Check の有界の自動終了（ミリ秒・正の整数）。省略時は SMOKE_EXIT_MS。正の整数でないか、-Check が無ければ終了コード 3。
 
 .PARAMETER SelfTest
-  判定の関数の自分の検査（tools/package.selftest.ps1）を回す。ビルド・cargo・git・起動確認は回さない。
+  判定の関数の自分の検査（tools/package.selftest.ps1・tools/msix.selftest.ps1）を回す。ビルド・cargo・git・起動確認は回さない。
   ほかの引数を添えると終了コード 3（-SelfTest takes no other parameter）。
 
 .EXAMPLE
@@ -126,8 +126,8 @@ $PSNativeCommandUseErrorActionPreference = $false
 # Copy-Item -Recurse などの進捗バーを出さない（簡易表示の消し残り「]」が段の出力に紛れる）
 $ProgressPreference = 'SilentlyContinue'
 # 判定に使う子の出力（検体のパス）は端末の文字コードを通さず UTF-8 で読む。版の読み・版の形・link.exe の手当ては共通の下回りから
-# zip・PE・起動の記録の読み手は package-common.ps1（共通の下回りの tool-common.ps1 もそこが読み込む）
-. (Join-Path $PSScriptRoot 'package-common.ps1')
+# MSIX の下回りは msix-common.ps1（zip・PE・起動の記録の読み手の package-common.ps1 と、共通の下回りの tool-common.ps1 もそこから読み込まれる）
+. (Join-Path $PSScriptRoot 'msix-common.ps1')
 
 # =============================================================================
 # 較正値（説明の一覧と対応。変更はここだけ。別のファイルに在る物は一覧に置き場を書いた）

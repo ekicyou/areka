@@ -1,11 +1,12 @@
 <#
 .SYNOPSIS
-  Self-test of the judging functions of tools/package.ps1. Exit code 0 = all passed, 1 = a failure.
+  Self-test of the judging functions of tools/package.ps1 and tools/msix-common.ps1. Exit code 0 = all passed, 1 = a failure.
 
 .DESCRIPTION
   pwsh -NoProfile -File tools/package.ps1 -SelfTest
 
   Dot-sourced by package.ps1 -SelfTest after its functions are defined (never run on its own).
+  The items for msix-common.ps1 are in msix.selftest.ps1; a name used in both files stops the run.
   No build, no cargo, no git, no launch check. The only child is package.ps1 itself with a bad
   -Arch value, which stops at the argument check. Writes only under target\package-selftest\<pid>\
   and removes it in finally. The two readme files are only read from vendors/sample_ghost/emo2.nar.
@@ -286,6 +287,9 @@ $checks = [ordered]@{
         Assert ($null -eq $exit.Find({ param($c) & $isCall $c 'Invoke-Cleanup' }, $true)) 'Exit-Script calls Invoke-Cleanup'
     }
 }
+
+. (Join-Path $PSScriptRoot 'msix.selftest.ps1')
+foreach ($name in $msixChecks.Keys) { $checks.Add($name, $msixChecks[$name]) }
 
 $failed = 0
 try {
