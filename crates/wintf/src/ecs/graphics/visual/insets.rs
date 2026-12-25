@@ -7,7 +7,7 @@ use crate::ecs::graphics::systems::{
     calculate_surface_size_from_global_arrangement, format_entity_name,
 };
 use crate::ecs::layout::GlobalArrangement;
-use crate::ecs::types::InsetsPx;
+use crate::ecs::types::{InsetsPx, Rect};
 use crate::numerics::Aabb;
 use bevy_ecs::prelude::*;
 use tracing::warn;
@@ -63,6 +63,19 @@ pub(crate) fn visible_rect(
     let (left, right) = span(size.width, global.scale_x(), i.left, i.right);
     let (top, bottom) = span(size.height, global.scale_y(), i.top, i.bottom);
     Aabb::new(left, top, right, bottom)
+}
+
+/// 見せる範囲（画面の物理ピクセル）。描画面を作らない（外接枠が空の）持ち主では外接枠のまま。
+pub(crate) fn visible_bounds(global: &GlobalArrangement, insets: Option<&SurfaceInsets>) -> Rect {
+    let has_surface = |_: &&SurfaceInsets| surface_size_px(global, None).is_some();
+    let mut bounds = global.bounds;
+    if let Some(&SurfaceInsets(i)) = insets.filter(has_surface) {
+        bounds.left -= i.left as f32;
+        bounds.top -= i.top as f32;
+        bounds.right += i.right as f32;
+        bounds.bottom += i.bottom as f32;
+    }
+    bounds
 }
 
 /// 余白が 0 でない持ち主 `root` が [`SurfaceInsets`] の制約を破っていれば、続く間 1 度だけ `warn!` を残す。

@@ -50,6 +50,8 @@ impl EmoPresenter {
     /// クリックの透過と同じ 1 画素——`world` の描画面の入れ物の、client 物理 px `(x, y)` の α——を読み、
     /// 128 未満・面の外・読めないなら `None`（読めないはクリックの透過と合わせて読めない間に 1 回だけ
     /// wintf が `error!`）。それ以上なら縮約した点で表示の成立点で塗った ID の描き先を 1 点読み、ID を並びの位置へ戻して名前を返す。
+    /// 描き先は外形の大きさなので、外形の外（余白の中）の点は、名前の範囲がそこまで書かれていても `None` で、
+    /// 座標だけが負か外形を越える値になる。
     /// 描き先が読めない・無い・別の面を塗ったままのときは `None` にして `warn!` を 1 件だけ残し、塗り直しが
     /// 成功するまで繰り返さない。同じ点の読み直しは入れ物と描き先の控えが答える。
     ///
@@ -168,7 +170,7 @@ impl PresentTarget {
 
     /// クリックの透過と同じ答え（[`surface_alpha_hits`]）を、入れ物の client 物理 px で。
     fn alpha_hits(&self, world: &World, x: i64, y: i64) -> bool {
-        match (self.mount.as_ref(), u32::try_from(x), u32::try_from(y)) {
+        match (self.mount.as_ref(), i32::try_from(x), i32::try_from(y)) {
             (Some(mount), Ok(x), Ok(y)) => surface_alpha_hits(world, mount.surface_entity(), x, y),
             _ => false,
         }

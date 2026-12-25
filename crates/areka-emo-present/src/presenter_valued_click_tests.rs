@@ -4,11 +4,11 @@
 
 use areka_emo_compose::{ComposeMode, Crop, Look, PathStep, PicturePath};
 use areka_parsers::shell::parse;
-use wintf::ecs::hit_test;
+use wintf::ecs::{InsetsPx, SurfaceInsets, hit_test};
 
 use super::test_support::{
-    bake_world, hit_generation, make_world_with_gpu, paint_screen, screen_point, show_ok, solid,
-    spawn_window_with_dpi,
+    bake_world, hit_generation, load_hit_shell, make_world_with_gpu, mount_entities, paint_screen,
+    screen_point, show_ok, solid, spawn_window_with_dpi,
 };
 use super::*;
 
@@ -321,5 +321,99 @@ fn a_vanished_picture_passes_clicks_only_where_its_method_erases() {
         reduce.assert_answers("値の前", |at| within(BOX, at));
         reduce.set(&[(BOX_ROW, look)]);
         reduce.assert_answers(what, |_| false);
+    }
+}
+
+/// 外形の外では、名前の範囲が書いてあっても名前は無く座標だけを答え、内側の答えは余白で変わらない。
+#[test]
+fn a_picture_beyond_the_outline_is_hit_without_a_name() {
+    const W: u32 = 12;
+    const H: u32 = 8;
+    const EDGES: InsetsPx = InsetsPx {
+        left: 13,
+        top: 9,
+        right: 7,
+        bottom: 11,
+    };
+    let look = |alpha: f32| Look {
+        translate: (-4.0, 3.0),
+        opacity: alpha / 255.0,
+        ..Look::default()
+    };
+    let everywhere = "collisionex0,N,rect,-40,-40,80,80\n";
+    for (dpi, percent, alpha) in [
+        (96, (100.0, 100.0), 128.0),
+        (96, (100.0, 100.0), 127.0),
+        (96, (-100.0, 100.0), 128.0),
+        // 拡大すると縁の画素が半端に覆われて薄くなるので、不透明な絵で見る。
+        (192, (100.0, 100.0), 255.0),
+        (120, (100.0, 100.0), 255.0),
+        (192, (-100.0, -100.0), 255.0),
+    ] {
+        let what = format!("{dpi} {percent:?} {alpha}");
+        let face = (W, H, solid(W, H, [0, 90, 0]));
+        let (emo, atlas) = load_hit_shell(everywhere, face, Vec::new());
+        let mut world = make_world_with_gpu();
+        let mut presenter = EmoPresenter::new();
+        let window = spawn_window_with_dpi(&mut world, dpi);
+        presenter.attach_target(T, window, emo, atlas, 96);
+        presenter.set_target_tag_scale(T, TagScale::from_percent(percent.0, percent.1).unwrap());
+        show_ok(&mut presenter, &mut world, T, 0);
+        let whole = PicturePath {
+            root: 0,
+            steps: Vec::new(),
+        };
+        presenter
+            .set_target_looks(&mut world, T, &[(whole, look(alpha))].into())
+            .expect("値を当てられる");
+        paint_screen(&mut world);
+
+        let surface = mount_entities(&presenter, T).0;
+        let origin = screen_point(&world, surface, 0, 0);
+        let (w, h) = presenter.target_physical_size(T).expect("表示中");
+        let (w, h) = (i64::from(w), i64::from(h));
+        let answers = |world: &World| {
+            let mut out = Vec::new();
+            for y in -12..h + 14 {
+                for x in -16..w + 10 {
+                    let point = wintf::ecs::PointF::new(origin.x + x as f32, origin.y + y as f32);
+                    let hit = presenter.hit_region_client(world, T, x, y);
+                    let name = hit.region.map(str::to_owned);
+                    let clicked = hit_test(world, window, point).is_some();
+                    out.push(((x, y), clicked, name, hit.surface_point));
+                }
+            }
+            out
+        };
+        let plain = answers(&world);
+        world.entity_mut(surface).insert(SurfaceInsets(EDGES));
+        paint_screen(&mut world);
+        let wide = answers(&world);
+
+        let mut beyond = 0;
+        for (before, after) in plain.iter().zip(&wide) {
+            let ((x, y), clicked, name, (sx, sy)) = after;
+            assert_eq!((*sx, *sy), before.3, "{what}: 座標は余白で変わらない");
+            if (0..w).contains(x) && (0..h).contains(y) {
+                assert_eq!(after, before, "{what}: 内側");
+                assert_eq!(name.is_some(), *clicked, "{what}: ({x}, {y})");
+                continue;
+            }
+            assert!(!before.1 && before.2.is_none(), "{what}: 余白の前");
+            assert_eq!(*name, None, "{what}: 外の ({x}, {y})");
+            let native = (0..i64::from(W)).contains(sx) && (0..i64::from(H)).contains(sy);
+            assert!(!native, "{what}: ({x}, {y}) → ({sx}, {sy})");
+            let shown = (-i64::from(EDGES.left)..w + i64::from(EDGES.right)).contains(x)
+                && (-i64::from(EDGES.top)..h + i64::from(EDGES.bottom)).contains(y);
+            // 125% ではずらした絵の縁が画素の途中に載るので、点ごとの期待は整数倍だけで見る。
+            if dpi != 120 {
+                let moved =
+                    (0..i64::from(W)).contains(&(sx + 4)) && (0..i64::from(H)).contains(&(sy - 3));
+                let want = shown && moved && alpha >= 128.0;
+                assert_eq!(*clicked, want, "{what}: ({x}, {y})");
+            }
+            beyond += u32::from(*clicked);
+        }
+        assert_eq!(beyond > 0, alpha >= 128.0, "{what}: 較正 {beyond}");
     }
 }

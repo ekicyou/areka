@@ -70,7 +70,7 @@ pub use draw_content::*;
 pub use draw_tree::*;
 pub use group::*;
 pub use insets::SurfaceInsets;
-pub(crate) use insets::{surface_size_px, visible_rect};
+pub(crate) use insets::{surface_size_px, visible_bounds, visible_rect};
 #[cfg(test)]
 pub(crate) use placement::PlacementClip;
 pub use placement::SurfacePlacement;

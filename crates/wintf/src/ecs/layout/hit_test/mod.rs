@@ -40,6 +40,7 @@ use super::hit_region::HitRegionMap;
 use super::{Arrangement, D2DRect, D2DRectExt, GlobalArrangement};
 use crate::ecs::WindowPos;
 use crate::ecs::common::DepthFirstReversePostOrder;
+use crate::ecs::graphics::visible_bounds;
 use crate::ecs::types::PointF;
 use crate::ecs::widget::bitmap_source::AlphaMask;
 use crate::ecs::widget::brushes::Brushes;
@@ -259,12 +260,20 @@ fn alpha_mask_hit(world: &World, entity: Entity, bounds: &D2DRect, point: PointF
 // surface_alpha_hits - SurfaceAlpha の判定
 // ============================================================================
 
-/// 描画面の持ち主の物理ピクセル (x, y) が当たるか（[`surface_alpha_at`](crate::ecs::surface_alpha_at) の α が 128 以上）。
+/// 描画面の持ち主の左上（余白を含まない）から数えた物理ピクセル (x, y) が当たるか（[`surface_alpha_at`](crate::ecs::surface_alpha_at) の α が 128 以上）。
 ///
+/// 持ち主の [`SurfaceInsets`](crate::ecs::SurfaceInsets) の余白の中は、負か持ち主の大きさを越える座標で引く。
 /// α < 128・面の外・読めないは当たらない。読めない間は持ち主ごとに最初の 1 回だけ `error!` を残し、
 /// 読めたら（外も含む）印を戻す。印は持ち主の `SurfaceGraphics` に置く（部品が無ければ毎回残す）。クリックの透過と当たりの名前の解決が同じ 1 画素を同じ規則で読むための口。
-pub fn surface_alpha_hits(world: &World, owner: Entity, x: u32, y: u32) -> bool {
-    use crate::ecs::graphics::{AlphaRead, SurfaceGraphics, surface_alpha_at};
+pub fn surface_alpha_hits(world: &World, owner: Entity, x: i32, y: i32) -> bool {
+    use crate::ecs::graphics::{AlphaRead, SurfaceGraphics, SurfaceInsets, surface_alpha_at};
+
+    let insets = world.get::<SurfaceInsets>(owner).copied();
+    let insets = insets.unwrap_or_default().0;
+    let on_surface = |v: i32, inset: i32| u32::try_from(i64::from(v) + i64::from(inset));
+    let (Ok(x), Ok(y)) = (on_surface(x, insets.left), on_surface(y, insets.top)) else {
+        return false;
+    };
 
     let read = surface_alpha_at(world, owner, x, y);
     let reported = world
@@ -368,7 +377,12 @@ pub(crate) fn hit_test_entity_ex(world: &World, entity: Entity, point: PointF) -
         return RegionHit::Miss;
     };
 
-    if !global.bounds.contains(point.x, point.y) {
+    let shown = if mode == HitTestMode::SurfaceAlpha {
+        visible_bounds(global, world.get(entity))
+    } else {
+        global.bounds
+    };
+    if !shown.contains(point.x, point.y) {
         return RegionHit::Miss;
     }
 
@@ -405,8 +419,8 @@ pub(crate) fn hit_test_entity_ex(world: &World, entity: Entity, point: PointF) -
             }
         }
         HitTestMode::SurfaceAlpha => {
-            let x = (point.x - global.bounds.left).floor() as u32;
-            let y = (point.y - global.bounds.top).floor() as u32;
+            let x = (point.x - global.bounds.left).floor() as i32;
+            let y = (point.y - global.bounds.top).floor() as i32;
             if surface_alpha_hits(world, entity, x, y) {
                 RegionHit::Hit(None)
             } else {
