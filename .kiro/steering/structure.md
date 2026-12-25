@@ -522,7 +522,7 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 **Pattern**: 名前は `areka-{札}-{プロセス識別子}-{連番}` を組む内部関数 1 つで作り、実際に作る入口がその関数を通る。**一意性と後始末は別の性質**で、識別子があっても破棄が無ければ `%TEMP%` に積み上がる（実例あり）ので、破棄は型が持つ。宛先の種類は増やさず、単一ファイルはディレクトリの下に取る。入口は 2 つ＝`TempPath::new` と `TempPath::under_target`（2026-10-07 `areka-P0-ghost-standard-balloon`）で、置き場はどちらもワークツリーの `target\test-roots\`（`CARGO_MANIFEST_DIR` の 2 つ上から求める・2026-11-01 `test-roots-under-target` で `new` も OS の一時フォルダから移した）。名前・一意性・破棄・置き場はどちらも同じ内部関数を通る。見張りは窓口の中も走査し、入口の呼び出しが 0 件であることを確かめる。見張りの例外表に残るのは、OS の一時フォルダを本番で使う 3 ファイルだけ。
 **Modules**: `lib.rs`（入口・名前組立・破棄）＋ `lib_tests.rs`（自己テスト）
 **Dependencies**: **依存 0**（`[dependencies]` 節そのものが無く std のみ）・`publish = false`
-**Consumers**: `[dev-dependencies]` で引くのが `areka`・`areka-emo-present`・`areka-ghost`・`areka-impl-watch`・`areka-mcp-bridge`・`areka-parsers`・`areka-placement`・`areka-runtime`・`areka-session`・`areka-sylphya`・`areka-user-data`・`surface-compare`、`[dependencies]` で引くのが `real-run-kit`（回の置き場を作る道具の crate）。**迂回の検知は本 crate ではなく `log-capture-kit/tests/temp_path_guard_test.rs` にある**（走査部品を複製しないため。**窓口と見張りが別 crate に分かれるのは意図的な設計**）
+**Consumers**: `[dev-dependencies]` で引くのが `areka`・`areka-emo-present`・`areka-ghost`・`areka-impl-watch`・`areka-mcp-bridge`・`areka-parsers`・`areka-placement`・`areka-runtime`・`areka-session`・`areka-sylphya`・`areka-user-data`・`crate-survey`・`surface-compare`、`[dependencies]` で引くのが `real-run-kit`（回の置き場を作る道具の crate）。**迂回の検知は本 crate ではなく `log-capture-kit/tests/temp_path_guard_test.rs` にある**（走査部品を複製しないため。**窓口と見張りが別 crate に分かれるのは意図的な設計**）
 
 ### Crash Report Kit Crate（crash-report-kit）
 **Location**: `/crates/crash-report-kit/`
@@ -561,6 +561,14 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 **Pattern**: 純粋層（文字列と値だけ）と入出力層（`io`・判断を持たない）の 2 層。入口は実行ファイル（`cli`）と常時テストの 2 つで、判定の実体は純粋層に 1 つ。互換機能を着地させた spec は、同じ PR で `doc/ukadoc-coverage/ledger/*.toml` の該当項目の判定も更新している（実例: PR#159・PR#162）。
 **Dependencies**: `toml`（読み取りのみ・書き出しは自前 `tomlout.rs`）・`thiserror`・`serde_json`
 **SSP の BTS の要望**: SSP の課題管理（BTS・https://bts.shillest.net/ ）の要望を調べるときは `.kiro/specs/completed/areka-P0-ssp-bts-salvage/bts-ledger.md` を読む（1 回きりの調査の台帳・いつどこまで見たかは台帳の先頭）。
+
+### Crate Survey Crate（crate-survey）
+**Location**: `/crates/crate-survey/`（許す値の表は `limits.toml`・使い方は `/doc/crate-survey.md`）
+**Purpose**: ワークスペースのクレートの構成（依存の段と重複・型の入口・上向きの口・テストの置き場・`src/` の直下）を数え、前の値との差と、許す値の表の上限を確かめる**開発の道具**（`crate-tangle-survey`）。**areka の実行時コードからは 1 行も参照されない leaf**・配布物に入れない・`publish = false`。
+**Pattern**: 入出力を端に置き、数える部分は読み込み済みの値だけを受け取る。ソースは手書きの字句の読み手で読み（`syn` は使わない）、コンパイルもネットワークも使わない。副手続きは `measure`（細部のファイルと要約）と `gate`（表と比べる・ファイルを書かない）。終了コードは 0 成功／1 上限を超えた／2 使い方の誤り／3 計測か表の誤り。`gate` は `tools/test-all.ps1` の段に入れず、手で回す。数の定義か細部のファイルの形を変えたら版（`FORMAT_VERSION`）を上げる。
+**Modules**: `error`・`ascii` → `io` → `source/`・`workspace` → `modules` → `resolve`（子の `names`）→ `report` → `count/`（`deps`・`entries`・`hooks`・`test_trees`・`src_root`。互いに参照しない）→ `diff`・`limits` → `gate`・`summary` → `cli` → `main`
+**Tests**: 兄弟のファイル（手作りの小さなワークスペースを `lib_test_support.rs` の `Fixture` で書く）と、実行ファイルを通す `tests/cli_run.rs`。今のワークスペースの数は期待値にしない。
+**Dependencies**: `serde`・`serde_json`・`toml`・`thiserror`。dev は `temp-path-kit`。ワークスペース内の本番 crate への依存は 0。
 
 ### Impl Watch Crate（areka-impl-watch）
 **Location**: `/crates/areka-impl-watch/`（手順書は `/doc/impl-watch.md`・呼ぶスキルは `/.claude/skills/kiro-impl/`・`/.claude/skills/kiro-complete/`・`/.claude/skills/kiro-next/`・`/.claude/skills/release/`・`/.claude/skills/kiro-watch-clear/`・置き方の道具は `/tools/impl-watch-install.ps1`）
