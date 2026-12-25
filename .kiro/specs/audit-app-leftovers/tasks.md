@@ -82,7 +82,7 @@
   - _Requirements: 4.3, 4.4, 4.8_
 
 - [ ] 6. 記録を `event` で絞る手書きを共有の関数へ寄せる
-- [ ] 6.1 メニューのテストの 22 か所を替える
+- [x] 6.1 メニューのテストの 22 か所を替える
   - C6 の表のうち `menu/` の行を替える。中身が同じ手元の関数は消し、余った取り込みを消す
   - 判定の値・文・段の条件を変えない。0 件を見る所は、名の綴りが前と同じことを差分で見る
   - 完了の形: `menu/` に手書きの絞り込みが残らず（名の頭や集まりで絞る所は除く）、`areka` のテストが緑
@@ -176,3 +176,9 @@
 - 試験台を使う 4 ファイルの 29 本は、GPU の在る机で全部走り、緑だった。
 - 窓を出すテストを `gui_` に分ける直し（棚卸のブランチの `4f7368e04`）を、この枝に先に取り込んだ。同じ直しは #782 で `main` に入っている。
 - **全体テストの段 `gui tests` は、通しではまだ 1 度も走っていない**（2026-12-25）。`/kiro-complete` で赤になったら、この spec の範囲の外でも原因を直してこの枝の PR に含め、並走しているセッションへ原因とコミットを伝える。
+
+### タスク 6.1
+
+- `menu/` の 22 か所を替えた。残る `event` の欄の読みは、名の頭で絞る所・2 つの名の集まりで絞る所・1 件目の名を見る判定の 3 つで、どれも C6 の表の外である。
+- `alloc_talk_*` の不安定さがまた出た（`cargo test -p areka` の全部で 1 回）。赤は `alloc_talk_shiori_tests.rs` の `a_second_silent_second_change_round_trip_leaves_no_live_bytes` と、`alloc_talk_tests.rs` の `one_allocation_carried_out_of_the_second_talk_turns_the_residue_cage_red`。1 本だけで走らせるとどちらも緑だった。全体テスト（`tools/test-all.ps1`）は、この 3 つの組を別のプロセスに分けて回す。
+- 同じ走りで `hostile_texts_of_full_size_are_converted_in_linear_time`（3 秒の上限）も赤だった。`areka-test-parallel-flakes` の件 12 に起票済みである。

@@ -2,11 +2,12 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use areka_reactor::{Block, BlockBody};
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 use wintf::ecs::world::waking_channel;
 
 use super::*;
+use crate::session_tests::events_named;
 
 const SJIS_AIU: &[u8] = b"\x82\xa0\x82\xa2\x82\xa4";
 
@@ -60,13 +61,6 @@ fn statuses(d: &TextWindowDescription) -> Vec<&str> {
     d.tabs
         .iter()
         .map(|t| t.status.as_deref().unwrap_or("(無し)"))
-        .collect()
-}
-
-fn named<'a>(events: &'a [CapturedEvent], name: &str) -> Vec<&'a CapturedEvent> {
-    events
-        .iter()
-        .filter(|e| e.field_str("event") == Some(name))
         .collect()
 }
 
@@ -185,7 +179,7 @@ fn load_reads_sjis_utf8_and_bom_per_package() {
     assert_eq!(d.title, "テスト の説明書");
     assert_eq!(headings(&d), ["ゴースト", "シェル", "バルーン"]);
     assert_eq!(texts(&d), ["あいう\n", "かきく", "さしす"]);
-    let loaded = named(&events, "readme_window_loaded");
+    let loaded = events_named(&events, "readme_window_loaded");
     assert_eq!(loaded.len(), 1, "{events:?}");
     assert_eq!(loaded[0].level, tracing::Level::DEBUG);
     assert_eq!(loaded[0].field("tabs"), Some("3"));
@@ -308,7 +302,7 @@ fn what_markdown_left_out_is_logged_with_kind_and_path() {
             "3",
         ),
     ] {
-        let found = named(&events, name);
+        let found = events_named(&events, name);
         let kinds: Vec<_> = found.iter().map(|e| e.field_str("kind")).collect();
         assert_eq!(kinds, [Some("shell"), Some("balloon")], "{name}");
         for event in found {
@@ -333,7 +327,7 @@ fn a_line_prefix_too_wide_shows_the_text_as_written_with_a_note() {
         plain(&d.tabs[1].body),
         format!("{NOT_MARKDOWN}{written}").as_str()
     );
-    let refused = named(&events, "readme_markdown_refused");
+    let refused = events_named(&events, "readme_markdown_refused");
     assert_eq!(refused.len(), 1, "{events:?}");
     assert_eq!(refused[0].level, tracing::Level::WARN);
     assert_eq!(refused[0].field_str("kind"), Some("shell"));
@@ -357,13 +351,13 @@ fn a_panic_in_markdown_shows_the_text_as_written_and_logs_the_reason() {
             })
         });
         assert_eq!(plain(&body), format!("{NOT_MARKDOWN}# 題"));
-        let failed = named(&events, "readme_markdown_failed");
+        let failed = events_named(&events, "readme_markdown_failed");
         assert_eq!(failed.len(), 1, "{events:?}");
         assert_eq!(failed[0].level, tracing::Level::ERROR);
         assert_eq!(failed[0].field_str("kind"), Some("balloon"));
         assert_eq!(failed[0].field("path"), Some("b/readme.md"));
         assert_eq!(failed[0].field("detail"), Some(detail));
-        assert!(named(&events, "readme_markdown_refused").is_empty());
+        assert!(events_named(&events, "readme_markdown_refused").is_empty());
     }
 }
 
@@ -397,7 +391,7 @@ fn load_logs_an_unknown_charset_name_and_reads_by_the_fallback() {
     let (d, events) = capture(|| load(&sources(g, Some(shell), None)));
 
     assert_eq!(texts(&d), ["あいう", "かきく"]);
-    let unknown = named(&events, "readme_window_charset_unknown");
+    let unknown = events_named(&events, "readme_window_charset_unknown");
     assert_eq!(unknown.len(), 1, "{events:?}");
     assert_eq!(unknown[0].level, tracing::Level::WARN);
     assert_eq!(unknown[0].field_str("kind"), Some("shell"));
@@ -424,7 +418,7 @@ fn load_logs_lossy_decoding_with_path_and_encoding() {
 
     assert!(plain(&d.tabs[0].body).starts_with("あいう"));
     assert!(plain(&d.tabs[0].body).contains('\u{fffd}'));
-    let lossy = named(&events, "readme_window_decode_lossy");
+    let lossy = events_named(&events, "readme_window_decode_lossy");
     assert_eq!(lossy.len(), 1, "{events:?}");
     assert_eq!(lossy[0].level, tracing::Level::WARN);
     assert_eq!(lossy[0].field_str("kind"), Some("ghost"));
@@ -452,7 +446,7 @@ fn load_keeps_an_unreadable_file_as_a_note_tab_and_logs_it() {
             "s"
         ]
     );
-    let unreadable = named(&events, "readme_window_unreadable");
+    let unreadable = events_named(&events, "readme_window_unreadable");
     assert_eq!(unreadable.len(), 1, "{events:?}");
     assert_eq!(unreadable[0].level, tracing::Level::ERROR);
     assert_eq!(unreadable[0].field_str("kind"), Some("ghost"));
@@ -509,7 +503,7 @@ fn an_unreadable_tab_has_only_the_name_in_its_status() {
     let gone = (root.child("none").join("readme.txt"), root.child("d.txt"));
     let (d, events) = capture(|| load(&sources(gone, None, None)));
     assert_eq!(statuses(&d), ["readme.txt"], "一覧を読めなければ探した綴り");
-    assert_eq!(named(&events, "readme_window_dir_unlisted").len(), 1);
+    assert_eq!(events_named(&events, "readme_window_dir_unlisted").len(), 1);
 }
 
 #[test]
@@ -535,7 +529,7 @@ fn an_unknown_charset_on_the_first_line_is_logged_with_a_quoted_label() {
 
     assert_eq!(plain(&d.tabs[0].body), "g");
     assert_eq!(shown(&d.tabs[1].body), ["#a"]);
-    let unknown = named(&events, "readme_first_line_charset_unknown");
+    let unknown = events_named(&events, "readme_first_line_charset_unknown");
     assert_eq!(unknown.len(), 3, "{events:?}");
     assert!(unknown.iter().all(|e| e.level == tracing::Level::WARN));
     assert_eq!(unknown[0].field_str("kind"), Some("ghost"));
@@ -578,7 +572,7 @@ fn a_readme_key_without_its_file_is_logged_once_for_each_kind() {
 
     let (_, events) = capture(|| load(&s));
 
-    let missing = named(&events, "readme_key_missing");
+    let missing = events_named(&events, "readme_key_missing");
     assert!(missing.iter().all(|e| e.level == tracing::Level::WARN));
     let fields: Vec<_> = missing
         .iter()
@@ -624,7 +618,7 @@ fn a_readme_key_that_is_empty_absent_or_points_to_the_chosen_file_is_not_logged(
         let (d, events) = capture(|| load(&sources(g, Some(shell), Some(balloon))));
         assert_eq!(d.tabs.len(), 3, "{key:?}");
         assert!(
-            named(&events, "readme_key_missing").is_empty(),
+            events_named(&events, "readme_key_missing").is_empty(),
             "{key:?}: {events:?}"
         );
     }
@@ -668,5 +662,8 @@ fn a_panicking_load_still_sends_an_empty_description_and_logs_it() {
     let (description, events) = capture(|| load_or_empty(&s, |_| panic!("boom")));
     assert!(description.tabs.is_empty());
     assert_eq!(description.title, s.title);
-    assert_eq!(named(&events, "readme_window_load_panicked").len(), 1);
+    assert_eq!(
+        events_named(&events, "readme_window_load_panicked").len(),
+        1
+    );
 }
