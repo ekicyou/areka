@@ -87,8 +87,38 @@
 - 定義は `EmoWorld::keyframes().surface(id)` で引く。部品として置かれたサーフェスも、その番号で同じ値を引く。
 - 出どころ: `keyframe-definition/requirements.md` の仮定 10、`keyframe-definition/design.md`「動かす側への渡し方」。
 
-## 申し送り（`surface-overflow-draw` より・2026-12-24）
+## 申し送り（`surface-overflow-draw` より・2026-12-26）
 
-- はみ出しに要る余白の見積もりは、この spec が行い、`surface-overflow-draw` の口（`set_target_overflow`）へ渡す。余白をいつ広げ、いつ戻すかもこの spec が決める。
-- 余白は、なるべく対象が見える前に決め、見えている間は変えない。変えると、絵が一瞬ずれて見えうる。実機で測った結果は、向こうの完了のときに届く。
-- 出どころ: `surface-overflow-draw/requirements.md`「Boundary Context」。
+はみ出しに要る余白の見積もりと、余白をいつ広げ、いつ戻すかは、この spec が決める。出どころは `surface-overflow-draw` の `requirements.md`「Boundary Context」と `design.md`「TargetOverflow」。
+
+### 決まり
+
+- 見えている間は、余白をなるべく変えない。余白はできれば対象が見える前に決め、変える回数を少なくする。呼吸のように値が行き来する動きでは、動きの全体が収まる余白を 1 度渡し、コマごとに渡し直さない。
+
+### 呼ぶ口
+
+- `EmoPresenter::set_target_overflow(world, target, OverflowMargin { left, top, right, bottom })`（`crates/areka-emo-present/src/presenter/overflow.rs`）。原寸のピクセル・絵の向き。上限に収めた後の値が `Ok` で返る。装着していない対象では `error!` を残して `PresentError::TargetNotAttached` を返す。今の値は `target_overflow(target)` で読める。
+- 呼ぶ位置: `Update` の中で、表示の指令の後、`UISetup` より前。`set_target_looks` と続けて呼ぶ（2 つの順は問わない）。シェルの中の箱も同じフレームで合わせるには、`run_text_scale_phase` より前に呼ぶ。後に呼ぶと箱だけ次のフレームになる。
+- 呼んだ後、同じ相で当たりを尋ねない（描き直すまで前の絵が残る）。フレームを起こす（`TickWaker`）のは呼び手である。
+- 余白は次に渡すまで保たれ、シェルかゴーストが替わると 0 に戻る。同じ値を渡し直しても、窓の書き込みも描き直しも起きない。
+- 一度表示した後に隠れている対象では、その場で効く。見える前に余白を決めるときは、隠れている間に渡す。
+- 一度も表示していない対象へ渡すと 0 が返り、値は最初の表示と同じフレームに効く。
+- 上限: 1 辺は外形の長い方の辺の長さ。全体は、原寸でも表示の倍率を掛けた後でも一辺 16,384 px・面積 2^25 px。サーフェスか倍率が変わると、渡した値から計算し直すので、上限のために渡し直さなくてよい。
+
+### 実機で測った結果
+
+環境は Intel Arc（メモリを CPU と分け合う）、200%（主）と 150%。断りの無い項目の手順と値は、`surface-overflow-draw` の `verification/README.md` に在る。
+
+- ずれ: 見えている間に左か上の余白を 120 回替え、11 回で絵が余白の幅だけ 1 コマ（7.7〜8.8 ms）ずれた。次のコマで戻り、立つ矩形は変わらない。
+- 所要: 窓の大きさの変更 1 回は、途中に倍率の知らせが届いた回だけ 120 Hz の 1 コマ（8.3 ms）を越えた（最大 11 ms）。検体 `pilot-window-overflow` で測った。
+- GPU のメモリ: 面積の上限まで広げる（5472×6132 px）と、余白 0 より待ちで 349.7 MiB、動きで 580.0 MiB 増える（`Shared Usage`）。負荷はほぼ同じだった。
+
+### 確かめていないこと
+
+- 100% の画面。
+- 表示の倍率を設定で変えたときに、倍率の知らせがいつ届き、モニタの倍率の読みが新しい値を返すか。
+- メモリが独立した GPU でのメモリと負荷。
+
+### 提案（未決）
+
+- 面積の上限 2^25 px を下げるかは、開発者が決めていない。
