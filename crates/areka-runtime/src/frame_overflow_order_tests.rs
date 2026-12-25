@@ -23,6 +23,8 @@ use bevy_ecs::schedule::ScheduleLabel;
 use bevy_ecs::system::SystemState;
 use dola::{TimePoint, TimeSpan};
 use log_capture_kit::capture;
+use tracing::Level;
+use wintf::ecs::window::WindowInsets;
 use wintf::ecs::window::insets_double::written_offset;
 use wintf::ecs::window::monitor::Monitor;
 use wintf::ecs::world::{
@@ -30,7 +32,7 @@ use wintf::ecs::world::{
 };
 use wintf::ecs::{
     DPI, GlobalArrangement, InsetsPx, RectI, SurfaceGraphics, SurfaceImage, SurfaceInsets,
-    SurfaceReadback, WindowPos,
+    SurfaceReadback, Window, WindowPos, surface_alpha_hits,
 };
 
 use crate::assets::build_boot_assets;
@@ -88,6 +90,8 @@ struct Stage {
     face: usize,
     dpi: u16,
     tag: u32,
+    /// 余白を 1 度も渡さない走り。
+    never_passes: bool,
 }
 
 /// 1 フレームに流れたもの。
@@ -98,6 +102,8 @@ struct Seen {
     visits: usize,
     /// そのうち、描き直した描画面の数。
     redraws: usize,
+    /// 記録の行（段階・出し先・文）。余白を渡す所からフレームの終わりまで。
+    lines: Vec<(Level, String, String)>,
 }
 
 impl Seen {
@@ -109,6 +115,10 @@ impl Seen {
 
 impl Stage {
     fn new(base: InsetsPx) -> Self {
+        Self::built(base, false)
+    }
+
+    fn built(base: InsetsPx, never_passes: bool) -> Self {
         let mut world = std::mem::take(EcsWorld::new().world_mut());
         // この PC のモニタ表を外し、下の作業領域だけで置く。
         let mut monitors = world.query_filtered::<Entity, With<Monitor>>();
@@ -153,6 +163,7 @@ impl Stage {
             face: 0,
             dpi: 96,
             tag: 100,
+            never_passes,
         };
         stage.run("装着", &[]);
         stage.show(1, 1);
@@ -319,13 +330,13 @@ impl Stage {
     /// 今の余白を渡し直してから `acts` をこの順に重ね、1 フレームを本番の段の順に回す。
     fn run(&mut self, name: &str, acts: &[Act]) -> Seen {
         self.world.resource_mut::<FrameCount>().0 += 1;
-        if self.used().is_some() {
-            self.pass();
-        }
-        for &act in acts {
-            self.act(act);
-        }
         let ((), events) = capture(|| {
+            if !self.never_passes && self.used().is_some() {
+                self.pass();
+            }
+            for &act in acts {
+                self.act(act);
+            }
             frame_system(&mut self.world);
             self.world.run_schedule(PostLayout);
             self.desk.write(&mut self.world);
@@ -349,6 +360,10 @@ impl Stage {
             landed,
             visits: modes.len(),
             redraws: modes.iter().filter(|&&mode| mode != Some("skip")).count(),
+            lines: events
+                .iter()
+                .map(|e| (e.level, e.target.to_string(), e.message().to_owned()))
+                .collect(),
         }
     }
 
@@ -683,4 +698,168 @@ fn a_marked_window_position_and_a_new_margin_write_one_rectangle() {
             "{name}: 先の移動だけの指令も新しい余白で書く: {to:?}"
         );
     }
+}
+
+/// 描画面の大きさ・持ち主のずらし・画素。
+type Drawn = ([u32; 2], Option<(f32, f32)>, Option<Vec<u8>>);
+
+/// 利用者とほかの係から見える全部。窓と描画面は実体の順。
+#[derive(Debug, PartialEq)]
+struct Picture {
+    /// 窓の立つ矩形と根のずらし。
+    windows: Vec<(RectI, Option<(f32, f32)>)>,
+    surfaces: Vec<Drawn>,
+    /// 本体と相方の当たる画素（外形の外側 32 px まで尋ねる）。
+    hits: [Vec<(i32, i32)>; 2],
+}
+
+/// 窓の余白の部品と描画面の余白の部品（付いていなければ `None`）。
+type Components = (Vec<Option<InsetsPx>>, Vec<Option<InsetsPx>>);
+
+impl Stage {
+    fn picture(&mut self) -> (Picture, Components) {
+        let mut windows: Vec<Entity> = self
+            .world
+            .query_filtered::<Entity, With<Window>>()
+            .iter(&self.world)
+            .collect();
+        windows.sort();
+        let mut surfaces: Vec<Entity> = self
+            .world
+            .query_filtered::<Entity, With<SurfaceGraphics>>()
+            .iter(&self.world)
+            .collect();
+        surfaces.sort();
+        let mut state = SystemState::<SurfaceReadback>::new(&mut self.world);
+        let readback = state.get(&self.world).expect("SurfaceReadback");
+        let world = &self.world;
+        let pixels = surfaces
+            .iter()
+            .map(|&e| {
+                let size = world.get::<SurfaceGraphics>(e).expect("描画面").size;
+                let bytes = match readback.read_all(e) {
+                    SurfaceImage::Pixels { bytes, .. } => Some(bytes),
+                    _ => None,
+                };
+                ([size.0, size.1], written_offset(world, e), bytes)
+            })
+            .collect();
+        let hits = [0, 1].map(|scope| {
+            let owner = self.owner(scope);
+            let [w, h] = self.outline(scope);
+            (-32..h + 32)
+                .step_by(16)
+                .flat_map(|y| (-32..w + 32).step_by(16).map(move |x| (x, y)))
+                .filter(|&(x, y)| surface_alpha_hits(world, owner, x, y))
+                .collect::<Vec<_>>()
+        });
+        assert!(!hits[0].is_empty(), "前提: 当たる画素がある");
+        let picture = Picture {
+            windows: windows
+                .iter()
+                .map(|&w| (standing_of(world, w), written_offset(world, w)))
+                .collect(),
+            surfaces: pixels,
+            hits,
+        };
+        let components = (
+            windows
+                .iter()
+                .map(|&w| world.get::<WindowInsets>(w).map(|i| i.0))
+                .collect(),
+            surfaces
+                .iter()
+                .map(|&e| world.get::<SurfaceInsets>(e).map(|i| i.0))
+                .collect(),
+        );
+        (picture, components)
+    }
+}
+
+/// 走りごとに違う時刻と偽の取っ手を伏せた記録の文。
+fn masked(line: &str) -> String {
+    let field = |f: &str| {
+        let kept = ["t_us=", "hwnd="]
+            .into_iter()
+            .find(|key| f.starts_with(key));
+        kept.map_or_else(|| f.to_owned(), str::to_owned)
+    };
+    line.split(' ').map(field).collect::<Vec<_>>().join(" ")
+}
+
+/// 余白を渡さない走り・0 を渡し続ける走り・広げてから 0 へ戻した走りは、どれも余白の前と同じ姿で、
+/// その後の同じ操作で同じ指令・描き直し・記録になる。
+#[test]
+fn never_passed_passed_zero_and_back_to_zero_look_and_behave_the_same() {
+    let base = InsetsPx {
+        left: 137,
+        top: 211,
+        right: 53,
+        bottom: 89,
+    };
+    let [never, zero, back] =
+        [(true, false), (false, false), (false, true)].map(|(never_passes, widens)| {
+            let mut stage = Stage::built(base, never_passes);
+            // 足場が窓に置く 0 の部品を外し、本番と同じく部品の無い所から始める。
+            for scope in [0, 1] {
+                let window = stage.character(scope);
+                stage.world.entity_mut(window).remove::<WindowInsets>();
+            }
+            let before = stage.picture();
+            if widens {
+                stage.frame("広げる", &[ONE]);
+                let wide = stage.picture().0;
+                assert_ne!(wide, before.0, "較正: 広げると姿が変わる");
+                assert_eq!(wide.windows.len(), before.0.windows.len());
+                assert_eq!(wide.surfaces.len(), before.0.surfaces.len());
+                stage.frame("戻す", &[ZERO]);
+                assert_eq!(stage.picture().0, before.0, "余白の前と同じ");
+            } else {
+                // 広げて戻す走りと同じ枚数のフレームを回し、記録のフレーム番号をそろえる。
+                stage.frame("何もしない", &[]);
+                stage.frame("何もしない 2", &[]);
+                assert_eq!(stage.picture(), before);
+            }
+            stage.frame("落ち着く 2", &[]);
+            let played: Vec<_> = [
+                &[][..],
+                &[Face(1)],
+                &[Shift(-12.0, -7.0)],
+                &[MoveTo(700)],
+                &[Face(0), Dpi(192)],
+                &[],
+            ]
+            .iter()
+            .enumerate()
+            .map(|(i, acts)| {
+                let seen = stage.run(&format!("同じ操作 {i}"), acts);
+                let rects: Vec<RectI> = seen.landed.iter().map(|&(_, rect)| rect).collect();
+                let lines: Vec<_> = seen
+                    .lines
+                    .into_iter()
+                    .map(|(level, target, message)| (level, target, masked(&message)))
+                    .collect();
+                (rects, seen.visits, seen.redraws, lines)
+            })
+            .collect();
+            (before, played, stage.picture())
+        });
+    let (before, played, after) = never;
+    let none = |side: &Components| side.0.iter().chain(&side.1).all(Option::is_none);
+    assert!(none(&before.1), "渡さない走りに部品は無い");
+    assert!(none(&after.1), "操作の後も部品は無い");
+    assert!(
+        played.iter().any(|p| !p.3.is_empty()),
+        "較正: 記録を読めている"
+    );
+    assert_eq!(zero.0, before, "0 を渡しても部品は付かない");
+    assert_eq!(zero.1, played);
+    assert_eq!(zero.2, after);
+    assert_eq!(back.0.0, before.0);
+    assert_eq!(back.1, played);
+    assert_eq!(back.2.0, after.0);
+    // 戻した走りにだけ、0 を書いた本体の部品が残る。
+    let written = |side: &[Option<InsetsPx>]| side.iter().flatten().copied().collect::<Vec<_>>();
+    assert_eq!(written(&back.2.1.0), [InsetsPx::default()]);
+    assert_eq!(written(&back.2.1.1), [InsetsPx::default()]);
 }

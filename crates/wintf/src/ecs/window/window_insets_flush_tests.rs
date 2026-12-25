@@ -5,8 +5,10 @@
 
 use super::insets_double::{FlushedRects, clear_tables, flush_without_os};
 use super::*;
-use crate::api::{mark_minimized, with_test_window};
-use crate::bindings::{IsWindow, SWP_SHOWWINDOW, WS_POPUP};
+use crate::api::{get_window_long_ptr, mark_minimized, set_window_owner, with_test_window};
+use crate::bindings::{
+    GW_HWNDNEXT, GWLP_HWNDPARENT, GetWindow, IsWindow, SWP_SHOWWINDOW, WS_POPUP,
+};
 use crate::ecs::test_support::capture_under_filter;
 use crate::ecs::types::SizeI;
 use crate::ecs::window::{
@@ -14,6 +16,8 @@ use crate::ecs::window::{
     with_forced_batch_begin_failure,
 };
 use crate::ecs::world::{EcsWorld, UISetup};
+use alloc_count_kit::AllocSession;
+use bevy_ecs::schedule::{Schedule, SingleThreadedExecutor};
 
 const INSETS: InsetsPx = InsetsPx {
     left: 1,
@@ -410,4 +414,127 @@ fn the_double_keeps_the_side_a_command_does_not_write() {
     clear_tables();
     assert_eq!(standing_rect(with_insets), None);
     assert_eq!(contract(with_insets.hwnd(), EXPANDED), EXPANDED);
+}
+
+/// 余白を持たない窓・0 の部品を持つ窓・0 へ戻し終えた窓の毎フレームは、確保しない。
+#[test]
+fn a_frame_without_insets_does_not_allocate() {
+    let session = AllocSession::begin();
+    let mut world = World::new();
+    let [_, zero, back] = [0x19, 0x1b, 0x1d].map(|tag| {
+        world
+            .spawn((Window::default(), window_pos(STANDING), fake(tag)))
+            .id()
+    });
+    let none = WindowInsets(InsetsPx::default());
+    world.entity_mut(zero).insert(none);
+    world.entity_mut(back).insert(WindowInsets(INSETS));
+    let mut frame = Schedule::default();
+    frame.set_executor(SingleThreadedExecutor::new());
+    frame.add_systems(apply_window_insets);
+    frame.run(&mut world);
+    flush_without_os(&drain_window_pos_commands());
+    world.entity_mut(back).insert(none);
+    frame.run(&mut world);
+    flush_without_os(&drain_window_pos_commands());
+    frame.run(&mut world);
+    assert!(ROWS.with_borrow(|rows| rows.is_empty()));
+
+    let window = fake(0x1d);
+    let mut lap = |extra: bool| {
+        let (_, tally) = session.window(|| {
+            frame.run(&mut world);
+            std::hint::black_box((
+                to_standing_point(window.hwnd(), (1, 2)),
+                contract(window.hwnd(), STANDING),
+                standing_rect(window),
+            ));
+            if extra {
+                drop(std::hint::black_box(Box::new(0u64)));
+            }
+        });
+        (tally.allocs, tally.reallocs)
+    };
+    assert_eq!(lap(false), (0, 0));
+    assert_eq!(lap(true), (1, 0), "較正");
+    assert!(drain_window_pos_commands().is_empty());
+}
+
+/// 重なりの順で `upper` が `lower` より手前に在る。
+fn is_above(upper: WindowHandle, lower: WindowHandle) -> bool {
+    let mut at = upper.hwnd();
+    while !at.is_null() {
+        // SAFETY: Win32 境界。読み取りのみ。
+        at = unsafe { GetWindow(at, GW_HWNDNEXT as u32) };
+        if at == lower.hwnd() {
+            return true;
+        }
+    }
+    false
+}
+
+/// キャラクター・その持つバルーン・ほかのキャラクターの重なりの順と持ち主は、余白が無いときも、
+/// 在るときも、替わった後も、同じ順の指令で同じになる。
+#[test]
+fn order_commands_and_owner_links_are_the_same_with_every_insets() {
+    crate::runtime::ensure_process_dpi_awareness();
+    with_test_window(0, WS_POPUP, None, |character| {
+        with_test_window(0, WS_POPUP, None, |balloon| {
+            with_test_window(0, WS_POPUP, None, |other| {
+                set_window_owner(balloon, character).expect("持ち主を張る");
+                let all = [character, balloon, other].map(WindowHandle::new);
+                let [character, balloon, other] = all;
+                let mut ecs = EcsWorld::new();
+                let entity = ecs
+                    .world_mut()
+                    .spawn((Window::default(), window_pos(STANDING), character))
+                    .id();
+                run_and_flush(&mut ecs);
+                let shape = || {
+                    let owner = get_window_long_ptr(balloon.hwnd(), GWLP_HWNDPARENT);
+                    assert_eq!(owner.expect("持ち主を読む"), character.hwnd() as isize);
+                    all.map(|a| all.map(|b| a.hwnd() != b.hwnd() && is_above(a, b)))
+                };
+                let order = |window: WindowHandle, after: WindowHandle| {
+                    SetWindowPosCommand::enqueue(SetWindowPosCommand::new(
+                        window,
+                        0,
+                        0,
+                        0,
+                        0,
+                        SetWindowPosFlags((SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) as u32),
+                        Some(after),
+                    ));
+                };
+                let mut plain = None;
+                for insets in [
+                    None,
+                    Some(InsetsPx::default()),
+                    Some(INSETS),
+                    Some(InsetsPx { left: 7, ..INSETS }),
+                    Some(InsetsPx::default()),
+                ] {
+                    // ほかのキャラクターをキャラクターの組の後ろへ、次に組をその後ろへ。
+                    order(other, character);
+                    if let Some(insets) = insets {
+                        set_insets(&mut ecs, entity, insets);
+                    }
+                    run_and_flush(&mut ecs);
+                    let first = shape();
+                    order(character, other);
+                    run_and_flush(&mut ecs);
+                    let seen = [first, shape()];
+                    let by = insets.unwrap_or_default();
+                    assert_eq!(
+                        os_rect(character).left,
+                        STANDING.left - by.left,
+                        "{insets:?}"
+                    );
+                    assert_ne!(seen[0], seen[1], "較正: 順の指令で順が変わる");
+                    assert_eq!(seen, *plain.get_or_insert(seen), "{insets:?}");
+                }
+                clear_tables();
+            });
+        });
+    });
 }
