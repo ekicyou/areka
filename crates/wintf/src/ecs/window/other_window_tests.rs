@@ -72,7 +72,8 @@ fn outer_rect(hwnd: HWND) -> RectI {
 }
 
 #[test]
-fn a_shown_window_has_its_visible_frame() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_a_shown_window_has_its_visible_frame() {
     // 見た目の枠は物理 px、GetWindowRect はプロセスの DPI の扱いに従うので、先にそろえる。
     crate::runtime::ensure_process_dpi_awareness();
     with_test_window(EX, SHOWN, None, |hwnd| {
@@ -86,7 +87,8 @@ fn a_shown_window_has_its_visible_frame() {
 }
 
 #[test]
-fn the_frame_leaves_out_the_invisible_resize_border() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_the_frame_leaves_out_the_invisible_resize_border() {
     crate::runtime::ensure_process_dpi_awareness();
     let style = WS_OVERLAPPEDWINDOW as u32 | WS_VISIBLE as u32;
     with_test_window(EX, style, None, |hwnd| {
@@ -110,7 +112,8 @@ fn a_hidden_window_has_no_frame() {
 }
 
 #[test]
-fn a_minimized_window_has_no_frame() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_a_minimized_window_has_no_frame() {
     with_test_window(EX, SHOWN, None, |hwnd| {
         // SAFETY: Win32 境界。自分で作った窓を最小化するだけ。
         let _ = unsafe { ShowWindow(hwnd, SW_MINIMIZE) };
@@ -121,7 +124,8 @@ fn a_minimized_window_has_no_frame() {
 }
 
 #[test]
-fn a_cloaked_window_has_no_frame() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_a_cloaked_window_has_no_frame() {
     with_test_window(EX, SHOWN, None, |hwnd| {
         let on = BOOL(1);
         // SAFETY: Win32 境界。自分で作った窓を隠すだけ。属性の型は BOOL で、入れ物はその大きさのまま渡す。
@@ -142,7 +146,8 @@ fn a_cloaked_window_has_no_frame() {
 }
 
 #[test]
-fn an_owned_window_has_its_visible_frame() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_an_owned_window_has_its_visible_frame() {
     crate::runtime::ensure_process_dpi_awareness();
     with_test_window(EX, SHOWN, None, |owner| {
         with_test_window(EX, SHOWN, Some(owner), |hwnd| {
@@ -170,7 +175,8 @@ fn only_a_window_with_every_caption_bit_is_captioned() {
 }
 
 #[test]
-fn titles_are_read_only_when_asked() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_titles_are_read_only_when_asked() {
     with_test_window(EX, SHOWN, None, |hwnd| {
         assert_eq!(facts(hwnd).title, None);
         let asked = find(&look(&[], true, |_| false), hwnd);
@@ -179,7 +185,8 @@ fn titles_are_read_only_when_asked() {
 }
 
 #[test]
-fn asking_for_titles_lists_shown_windows_front_to_back() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_asking_for_titles_lists_shown_windows_front_to_back() {
     with_test_window(EX, SHOWN, None, |owner| {
         with_test_window(EX, SHOWN, Some(owner), |owned| {
             with_test_window(EX, WS_POPUP, None, |hidden| {
@@ -203,7 +210,8 @@ fn asking_for_titles_lists_shown_windows_front_to_back() {
 }
 
 #[test]
-fn a_window_asked_twice_is_read_once() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_a_window_asked_twice_is_read_once() {
     with_test_window(EX, SHOWN, None, |hwnd| {
         let view = look(&[id(hwnd), id(hwnd)], false, |_| false);
         assert_eq!(view.own_process, std::process::id());
@@ -212,7 +220,8 @@ fn a_window_asked_twice_is_read_once() {
 }
 
 #[test]
-fn a_dead_or_null_window_is_left_out() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_a_dead_or_null_window_is_left_out() {
     let hwnd = create_test_window(EX, SHOWN, None, w!("gone"));
     // SAFETY: Win32 境界。自分で作った窓を壊す。
     unsafe { DestroyWindow(hwnd) }.ok().expect("DestroyWindow");
@@ -224,7 +233,8 @@ fn a_dead_or_null_window_is_left_out() {
 }
 
 #[test]
-fn debug_text_never_shows_the_title() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_debug_text_never_shows_the_title() {
     with_test_window(EX, SHOWN, None, |hwnd| {
         let view = look(&[id(hwnd)], true, |_| false);
         let f = find(&view, hwnd).expect("頼んだ窓の行が在るはず");
