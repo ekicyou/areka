@@ -29,6 +29,7 @@
 - 話し始めの判定（台本の頭と追記の始まりの数え方、字が見えたことの条件、1 本 1 回の状態）。
 - 話し始めに出すか出さないかの判断と、その記録。
 - 全画面のアプリの判定（`WindowView` とモニタの矩形から決める純粋な関数）。
+- 全画面の判定に使う作業領域を、動作中にタスクバーが変わったときも読み直すこと（`wintf`）。
 - 設定「話すときに手前に出る」の値（鍵 `areka.window.raiseontalk`）の読み・書き・席での持ち方と、設定の窓・MCP の入口。
 
 ### Out of Boundary
@@ -44,7 +45,7 @@
 - `areka-runtime` → `areka-placement`・`areka-emo-text`・`areka-emo-present`・`wintf`（今ある向き）。
 - `areka-placement` → `wintf`・`areka-sylphya`（今ある向き）。
 - `areka-runtime` から `areka-input` は引かない。メニューの開閉は `SessionHooks` の口で受け取る。
-- 新しい crate・Win32 の束縛・`Cargo.toml` の変更は無い。題名バーの読みに使う `get_window_long_ptr`・`GWL_STYLE`・`WS_CAPTION` は `wintf` に在る。
+- 新しい crate と `Cargo.toml` の変更は無い。束縛は `wintf` に `SPI_SETWORKAREA` を 1 つ足す。題名バーの読みに使う `get_window_long_ptr`・`GWL_STYLE`・`WS_CAPTION` は `wintf` に在る。
 
 ### Revalidation Triggers
 
@@ -134,13 +135,15 @@ crates/
 - `crates/areka-emo-text/src/actor_append.rs` — `TalkOpenings` と `talk_openings()` を置き、テストを宣言する。
 - `crates/wintf/src/ecs/window/other_window.rs` — `WindowFacts` に `captioned: bool` を足し、`read_facts` で読む。所有された窓の枠も読む。手書きの `Debug` にも足す。
 - `crates/wintf/src/ecs/window/other_window_tests.rs` — 題名バーの有無を読む確かめを足す。`an_owned_window_has_no_frame` を、所有された窓の枠も読める確かめに替える。
+- `crates/wintf/src/ecs/window_proc/lifecycle.rs`・`crates/wintf/src/ecs/app.rs`・`crates/wintf/src/ecs/world/mod.rs`・`crates/wintf/src/runtime/wndproc_bridge.rs` — 作業領域の変化でモニタ表を読み直す。World を使っている最中に届いた分を控える。
+- `crates/tool-bindings/src/wintf.txt` — `SPI_SETWORKAREA` を足す（`crates/wintf/src/bindings.rs` は道具が作る）。
 
 **配置**
 
 - `crates/areka-placement/src/lib.rs` — モジュールの宣言。`PreparedStages` と `PreparedPlacement` に `raise_on_talk: bool` を足し、表示倍率の読みの隣で読む。
 - `crates/areka-placement/src/follow.rs` — `full_screen` の宣言と再輸出。
-- `crates/areka-placement/src/follow/osuwari_target.rs` — `is_shell` を `pub(super)` にする。
-- `crates/areka-placement/src/test_support/other_windows.rs`・`follow_osuwari_target_tests.rs`・`follow_osuwari_watch_tests.rs` — `WindowFacts` を全部の欄で組む所に `captioned` を足す。
+- `crates/areka-placement/src/follow/osuwari_target.rs`・`follow/visibility.rs` — `is_shell` と `rects_intersect` を `pub(super)` にする。
+- `crates/areka-placement/src/test_support/other_windows.rs`・`follow_osuwari_target_tests.rs` — `WindowFacts` を全部の欄で組む所に `captioned` を足す。
 - `crates/areka-placement/src/placement_prepare_scaling_tests.rs` — 覚えた値が準備の結果に載る確かめを足す。
 - `crates/areka-placement/src/placement_prepare_tests.rs`・`scope_add_scaling_tests.rs` — `PreparedStages` を組む所に値を足す。
 - `crates/areka-placement/src/display_scaling.rs`・`display_scaling_tests.rs` — `load_display_scaling` を消す。
@@ -366,6 +369,8 @@ fn judge(
 
 - 作業領域がモニタの矩形と違う。タスクバーを残して最大化した窓は、作業領域までしか広がらないので、ここで除かれる。
 - 題名バーが無い（`captioned` が偽）。タスクバーを自動で隠すモニタとタスクバーの無いモニタでは、最大化した窓もモニタの全部を覆う。このモニタでだけ、題名バーの有無で最大化と全画面を分ける。
+
+作業領域は、`wintf` のモニタ表の値を使う。タスクバーの変化は `WM_SETTINGCHANGE`（`SPI_SETWORKAREA`）で届き、次の刻みでモニタ表を読み直す。World を使っている最中に届いた分は控えておき、次の刻みで読み直す。
 
 `OtherWindows` が World に無ければ `Err(NoWindowPort)`、モニタの表が無いか 0 台なら `Err(NoMonitors)` を返す。モニタをまたぐゴーストの窓は、重なる全部のモニタに在るとみなす。
 
