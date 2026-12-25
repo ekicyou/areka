@@ -1,6 +1,7 @@
 //! ゴーストの切替先の起動・既定への戻り・降ろし・致命の扱い。
 
 use super::*;
+use crate::ghost_session::{DownTarget, shut_down_timed};
 use crate::seat_arrival::{ArrivalPending, GhostFace};
 
 /// 切替先を起こす。
@@ -315,26 +316,9 @@ pub(super) fn take_down(world: &mut World, seat: GhostSeatId) {
         return;
     };
     session.drain_notices_on_remove(seat);
-    let started = Instant::now();
-    let result = session.shutdown(CloseReason::System);
-    let ms = started.elapsed().as_millis() as u64;
-    if result.is_err() {
-        tracing::error!(
-            event = "ghost_switch_down_failed",
-            seat = %seat,
-            ghost = seat_ghost_name(world, seat),
-            ms,
-            "ゴーストを降ろすのに失敗した——戻す先が無いので切替を続ける"
-        );
-    } else {
-        tracing::info!(
-            event = "ghost_switch_down_ms",
-            seat = %seat,
-            ghost = seat_ghost_name(world, seat),
-            ms,
-            "ゴーストを降ろした"
-        );
-    }
+    shut_down_timed(world, seat, DownTarget::Ghost, || {
+        session.shutdown(CloseReason::System)
+    });
 }
 
 /// 1 体を起こす共通の手順（同期）: 起動入力の作り口の有無 → ほかの席で動いていないか → バルーンの解決 → 窓の準備 → 厳格な起動。

@@ -4,6 +4,7 @@
 //! 差し直す。窓の側だけの結線（`wire_balloon_choice`）は含めない。
 //!
 //! shiori だけの読み直しの本体 [`rebuild_runtime_in_place`] も置く。
+//! 降ろす処理の所要を測って記録する [`shut_down_timed`] は、ゴーストの切替も使う。
 
 use std::time::Instant;
 
@@ -55,6 +56,56 @@ pub(crate) fn rewire_runtime_consumers(
     let (scope_scale, balloon_props) = tables.map(|t| (t.scope_scale, t.balloon_props)).unzip();
     super::ghost_session_scope_scale::wire(runtime.sylphya_reader(), scope_scale);
     super::ghost_session_balloon_props::wire(runtime.sylphya_reader(), balloon_props);
+}
+
+/// 降ろす相手。記録の文と、失敗のときも所要を残すかが違う。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DownTarget {
+    /// ゴースト全体（失敗したら失敗の記録だけを残す）。
+    Ghost,
+    /// 実行系だけ（失敗しても、続けて所要の記録を残す）。
+    Runtime,
+}
+
+/// 降ろす処理を走らせ、所要を測って記録する。失敗の理由は降ろす処理が記録済みで、戻す先も無いので返さない。
+pub(crate) fn shut_down_timed<E>(
+    world: &World,
+    seat: GhostSeatId,
+    target: DownTarget,
+    shutdown: impl FnOnce() -> Result<(), E>,
+) {
+    let started = Instant::now();
+    let result = shutdown();
+    let ms = started.elapsed().as_millis() as u64;
+    let (failed, done) = match target {
+        DownTarget::Ghost => (
+            "ゴーストを降ろすのに失敗した——戻す先が無いので切替を続ける",
+            "ゴーストを降ろした",
+        ),
+        DownTarget::Runtime => (
+            "実行系を降ろすのに失敗した——戻す先が無いので組み直しを続ける",
+            "実行系を降ろした",
+        ),
+    };
+    if result.is_err() {
+        tracing::error!(
+            event = "ghost_switch_down_failed",
+            seat = %seat,
+            ghost = seat_ghost_name(world, seat),
+            ms,
+            "{failed}"
+        );
+        if target == DownTarget::Ghost {
+            return;
+        }
+    }
+    tracing::info!(
+        event = "ghost_switch_down_ms",
+        seat = %seat,
+        ghost = seat_ghost_name(world, seat),
+        ms,
+        "{done}"
+    );
 }
 
 /// shiori だけの読み直しの答え（呼び手 `switch_to` が段・既定への戻し・致命を選ぶ）。
@@ -126,25 +177,9 @@ pub fn rebuild_runtime_in_place(
     );
 
     if let Some(old) = old {
-        let started = Instant::now();
-        let result = old.shutdown(CloseReason::System);
-        let ms = started.elapsed().as_millis() as u64;
-        if result.is_err() {
-            tracing::error!(
-                event = "ghost_switch_down_failed",
-                seat = %seat,
-                ghost = seat_ghost_name(world, seat),
-                ms,
-                "実行系を降ろすのに失敗した——戻す先が無いので組み直しを続ける"
-            );
-        }
-        tracing::info!(
-            event = "ghost_switch_down_ms",
-            seat = %seat,
-            ghost = seat_ghost_name(world, seat),
-            ms,
-            "実行系を降ろした"
-        );
+        shut_down_timed(world, seat, DownTarget::Runtime, || {
+            old.shutdown(CloseReason::System)
+        });
     }
     // 結線は組み直しをまたいで残る。配送が止まった後・新しい実行系が送り始める前に捨てる。
     if let Some(wiring) = in_seat_map::<RuntimeWiring>(world, seat) {

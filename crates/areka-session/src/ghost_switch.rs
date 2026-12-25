@@ -12,7 +12,6 @@
 
 use std::path::PathBuf;
 use std::sync::mpsc::Receiver;
-use std::time::Instant;
 
 use areka_ghost::catalog_roots::list_ghosts;
 use areka_ghost::{BasewareRoots, GhostEntry, same_folder_name};

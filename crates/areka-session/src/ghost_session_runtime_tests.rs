@@ -292,3 +292,61 @@ fn failed_down_of_the_old_runtime_leaves_both_records() {
         "{events:?}"
     );
 }
+
+/// 降ろした記録は、相手と結果の組だけで名・段・文・件数が決まり、欄と出所はどれも同じ。
+#[test]
+fn down_records_differ_only_by_target_and_result() {
+    use tracing::Level;
+
+    let failed = "ghost_switch_down_failed";
+    let done = "ghost_switch_down_ms";
+    let ghost_done = (done, Level::INFO, "ゴーストを降ろした");
+    let ghost_failed = (
+        failed,
+        Level::ERROR,
+        "ゴーストを降ろすのに失敗した——戻す先が無いので切替を続ける",
+    );
+    let runtime_done = (done, Level::INFO, "実行系を降ろした");
+    let runtime_failed = (
+        failed,
+        Level::ERROR,
+        "実行系を降ろすのに失敗した——戻す先が無いので組み直しを続ける",
+    );
+    let world = World::new();
+    for (target, result, expected) in [
+        (DownTarget::Ghost, Ok(()), vec![ghost_done]),
+        (DownTarget::Ghost, Err(()), vec![ghost_failed]),
+        (DownTarget::Runtime, Ok(()), vec![runtime_done]),
+        (
+            DownTarget::Runtime,
+            Err(()),
+            vec![runtime_failed, runtime_done],
+        ),
+    ] {
+        let ((), events) = log_capture_kit::capture(|| {
+            shut_down_timed(&world, GhostSeatId::FIRST, target, || result)
+        });
+        let records: Vec<_> = events
+            .iter()
+            .map(|e| {
+                (
+                    e.field_str("event").unwrap_or_default(),
+                    e.level,
+                    e.message(),
+                )
+            })
+            .collect();
+        assert_eq!(records, expected, "{target:?} {result:?}");
+        for e in &events {
+            assert_eq!(
+                e.field_names_sorted(),
+                ["event", "ghost", "message", "ms", "seat"],
+                "{e:?}"
+            );
+            assert_eq!(
+                e.target, "areka_session::ghost_session::ghost_session_runtime",
+                "{e:?}"
+            );
+        }
+    }
+}
