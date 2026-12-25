@@ -34,7 +34,7 @@
   - _Dispatch: mechanical — 読む値と替えるテストを設計が挙げている_
   - _Requirements: 2.2_
 
-- [ ] 1.4 (P) 台本の頭と追記の始まりを数える
+- [x] 1.4 (P) 台本の頭と追記の始まりを数える
   - 文字の層が、台本の頭の合図と追記の合図を実際に当てたときだけ、それぞれの回数を 1 進める。回数は減らない
   - 先読み・`\c`・字・表情の切り替えでは進めない
   - 完了の状態: 上の全部の場合を新しいテストが確かめ、文字の層のクレートのテストが緑である
@@ -176,3 +176,4 @@
   - 1.4: `crates/areka-emo-text/src/lib.rs` の `SOURCES_OUTSIDE_THE_PURE_SCAN` に `actor_openings_tests.rs` を足す。足さないと、全部のソースがどちらかの表に在ることを見る今のテストが赤になる。
 - 並走中の負荷で、`areka-session` の `script_balloon_switch_round_trips_and_binds_the_next_talk_to_the_new_slot` が 1 回だけ赤になった（1.2 のレビューの 1 回目。単独と 2 回目は緑）。`areka-test-parallel-flakes` の件 4 に在る揺れで、この spec の変更とは関係が見つからない。
 - 2.1: 配置のテスト用の窓 `app` は `captioned: false` を返す。題名バーのある窓が要るテストは、個別に `true` を指定する。
+- 3.1: 型は `areka_emo_text::actor::TalkOpenings`。中断された追記の合図が遅れて届いても `appends` は進む。中断でバルーンが隠れた後なら `armed` が残るが、字が見えないので手前には出ず、次の台本の始まりが上書きする（1.4 のレビューで確かめた）。
