@@ -21,6 +21,7 @@ mod drag;
 pub mod hold;
 pub mod hooks;
 mod hover_region;
+mod release_inside;
 pub mod seat_route;
 pub mod shell_box;
 pub mod shell_box_handler;

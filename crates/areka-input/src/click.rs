@@ -4,13 +4,13 @@
 
 use areka_kanade::{ClickButton, MouseEventKind, MouseInput};
 use bevy_ecs::prelude::*;
-use wintf::ecs::WindowPos;
 use wintf::ecs::drag::DragState;
 use wintf::ecs::pointer::{DoubleClick, Phase, PointerState};
 
 use super::{
     MouseWiring, char_scope, mouse_wiring_mut, resolve_hit_owned, seat_route, window_seat,
 };
+use crate::release_inside::released_inside;
 use areka_placement::seat::{in_seat_map_mut, seat_ghost_name};
 
 /// 押下 1 つの控え。`double`＝その押下がそのボタンのダブルクリックとして届いた。
@@ -141,17 +141,7 @@ pub fn on_char_pointer_released(
     };
     let x = state.client_point.x as i64;
     let y = state.client_point.y as i64;
-    let inside = match world.get::<WindowPos>(entity).and_then(|pos| pos.size) {
-        Some(size) => (0..size.width as i64).contains(&x) && (0..size.height as i64).contains(&y),
-        None => {
-            tracing::trace!(
-                event = "mouse_release_no_size",
-                scope,
-                "窓の大きさが無い: 中とみなす"
-            );
-            true
-        }
-    };
+    let inside = released_inside(world, entity, x, y);
     let r = state.released;
     let released = [
         (r.left, ClickButton::Left),
