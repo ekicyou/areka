@@ -351,7 +351,7 @@ sequenceDiagram
 | `msix bundle check` | `Test-MsixBundle` |
 
 - `/o` を付けるのは、既定だと上書きの問いかけで止まるため【確】。`/bv` を付けるのは、省くと今の日時が束の版になるため【確】。`/nv` は意味の検査を飛ばすので付けない【確】。
-- `makepri` の対象を配置の全体にすると、ゴーストのファイル名まで修飾として読まれる恐れがある【推】。絵とマニフェストだけを写した `target/package/msix-pri/` を対象にし、できた `resources.pri` を配置へ移す。
+- `makepri` の対象を配置の全体にすると、ゴーストのファイル名まで修飾として読まれる恐れがある【推】。絵とマニフェストだけを写した `target/package/msix-pri/` を対象にし、`resources.pri` は配置へ直に書かせる（`/of`）。`makepri` の出力は UTF-16 なので、`Invoke-Utf8Child` に文字コードを渡して読む【実機】。
 
 **仮の置き場と名前**
 

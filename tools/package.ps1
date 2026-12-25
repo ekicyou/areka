@@ -13,11 +13,13 @@
     32 ビット（i686）のまま。arm64 の補助 exe は起こさず機械種別だけを確かめる。CI はこの 2 つの名前をこの置き場から拾う。
     完成品の名前の zip と .sha256 は、全段が緑（終了コード 0）のときだけ現れる。途中の段は仮の名前
     （.zip.tmp・.zip.sha256.tmp）で作り、最後の段「完成」で改名する。
+    -Msix のときは .msix も同じ決まりで作る（仮の物は target/package/msix-work/ の下）。署名はしない。
 
   段は名前つきで直列に回す:
     前提の確認 → ターゲット導入 → ビルド（3 つの arch の補助 exe・CPU 種別ごとの本体と中継）→ 静的リンクの確認
     → ライセンス検査 → 謝辞の生成 → 検体の取り寄せと展開（BUNDLE_PASTA のときだけ窓際のぱすたさんを公開の置き場から取る・通信するのはここだけ）
     → CPU 種別ごとに「組み立て → 圧縮 → 中身の判定 → SHA256」
+    → （-Msix のとき）CPU 種別ごとに「配置 → 包み → 読み戻しの判定」
     → （-Check のとき）短いパスへ展開 → 起動 → 番犬 → 記録の判定 → 後片付け
     → git status 不変の確認 → 完成
   どれかの段が失敗したらその段の名前と外部コマンドの出力の末尾を印字し、即終了する
@@ -195,7 +197,7 @@ $script:Child = $null
 # =============================================================================
 # 後始末
 # =============================================================================
-$script:TmpFiles = [Collections.Generic.List[string]]::new()   # 圧縮と SHA256 の段が CPU 種別ごとの .zip.tmp・.sha256.tmp のパスを入れる
+$script:TmpFiles = [Collections.Generic.List[string]]::new()   # 圧縮・SHA256・MSIX の包みの段が、作る前に仮の物のパスを入れる
 $script:SavedEnv = @{}       # Set-EnvTemp が差し替える前の値（$null は「無かった」）
 
 # 環境変数をこのプロセスで差し替える。元の値は最初の 1 回だけ覚え、後始末で戻す。
@@ -220,7 +222,7 @@ function Restore-Env {
     $script:SavedEnv.Clear()
 }
 
-$script:Finalized = [Collections.Generic.List[string]]::new()  # 段「完成」が改名の済んだ zip・.sha256 から順に入れる
+$script:Finalized = [Collections.Generic.List[string]]::new()  # 段「完成」が改名の済んだ zip・.sha256・.msix から順に入れる
 
 # 1 つずつやり直しながら全部を試す（消せなくても投げない）。残った物は印字し、そのパスを返す
 function Remove-WithRetry([string[]]$Paths, [switch]$Recurse) {
@@ -458,8 +460,8 @@ function Test-ZipContent([string]$ZipPath, [string]$Arch) {
 # 子の出力を UTF-8 で読んで段へ行として流す。段の 2>&1 | を素の呼び出しが通ると、子がパイプへ書いた UTF-8 が
 # 端末の文字コードで解かれ、cargo deny・cargo about の罫線などが化ける。標準エラーの行を先に、標準出力の行を後に流す
 # （子が終わってからまとめて出る）。終了コードは $LASTEXITCODE に置く（段の判定はそれを見る）
-function Invoke-Utf8Step([string]$FilePath, [string[]]$ArgumentList) {
-    $r = Invoke-Utf8Child $FilePath $ArgumentList
+function Invoke-Utf8Step([string]$FilePath, [string[]]$ArgumentList, [Text.Encoding]$Encoding = [Text.UTF8Encoding]::new($false)) {
+    $r = Invoke-Utf8Child $FilePath $ArgumentList -Encoding $Encoding
     $r.ErrLines
     @($r.Out -split '\r?\n' | Where-Object { $_ -ne '' })
     $global:LASTEXITCODE = $r.Code
@@ -687,6 +689,51 @@ foreach ($a in $script:BuildArchs) {
     }
 }
 
+if ($Msix) {
+    $msixOut = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "../$OUT_DIR"))
+    $msixPri = "$msixOut\msix-pri"
+    $msixPkg = "$msixOut\msix-work\pkg"
+    $msixLeaf = (Get-MsixArtifactNames $script:MsixSetup.Identity.Kind $script:Version).Msix
+    foreach ($a in $script:BuildArchs) {
+        $layout = "$msixOut\msix-$a"
+        Step "$a msix layout" {
+            if ($a -ceq $script:BuildArchs[0]) {
+                if (Test-Path -LiteralPath "$msixOut\msix-work") { Remove-Item -LiteralPath "$msixOut\msix-work" -Recurse -Force }
+                $null = New-Item -ItemType Directory -Path $msixPkg
+            }
+            foreach ($d in $layout, $msixPri) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force } }
+            Copy-Item -LiteralPath "$OUT_DIR/stage-$a" -Destination $layout -Recurse
+            foreach ($f in $MSIX_EXCLUDE[$a]) { Remove-Item -LiteralPath "$layout\$f" -Force }
+
+            # makepri の対象は絵とマニフェストだけ。配置の全体を渡すと、ゴーストのファイル名まで修飾として読まれうる
+            $script:MsixAssetNames = New-MsixAssets ([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../crates/areka/icon'))) "$msixPri\Assets"
+            $template = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../dist/msix/AppxManifest.template.xml'))
+            [IO.File]::WriteAllText("$msixPri\AppxManifest.xml", (New-MsixManifest $template $script:MsixSetup.Identity $script:MsixSetup.Version $a $script:MsixSetup.Runtime))
+            Copy-Item -LiteralPath "$msixPri\AppxManifest.xml", "$msixPri\Assets" -Destination $layout -Recurse
+            # makepri は UTF-16 で書く
+            Invoke-Utf8Step $script:MsixSetup.MakePri @('new', '/o', '/pr', $msixPri, '/cf', (Join-Path $PSScriptRoot '../dist/msix/priconfig.xml'),
+                '/mn', "$msixPri\AppxManifest.xml", '/of', "$layout\resources.pri") ([Text.Encoding]::Unicode)
+        }
+
+        Step "$a msix pack" {
+            $tmp = "$msixPkg\$($msixLeaf[$a])"
+            $script:TmpFiles.Add($tmp)
+            # 1 ファイル 1 行の経過（300 行を超える）は落とす。失敗の文は自分でファイルの名前を言う
+            Invoke-Utf8Step $script:MsixSetup.MakeAppx @('pack', '/o', '/d', $layout, '/p', $tmp) | Where-Object { $_ -notlike 'Processing "*' }
+        }
+
+        Step "$a msix check" {
+            $tmp = "$msixPkg\$($msixLeaf[$a])"
+            $bad = @(Test-MsixContent $tmp (Get-ArtifactNames $a).ZipTmp $a $script:MsixAssetNames) + @(Test-MsixManifest $tmp ([pscustomobject]@{
+                        Identity = $script:MsixSetup.Identity; Version = $script:MsixSetup.Version; Arch = $a; Runtime = $script:MsixSetup.Runtime
+                    }))
+            if (-not $bad.Count) { Write-Host 'msix checks M1-M3 and F1-F7 all passed'; return }
+            $bad | ForEach-Object { Write-Host "FAIL $_" }
+            throw "msix check: $($bad.Count) failure(s)"
+        }
+    }
+}
+
 $script:WatchdogKilled = $false   # 番犬が子を止めたか（記録の判定の合否の一覧に畳み込む）
 if ($Check) {
     Step 'expand to short path' {
@@ -774,12 +821,24 @@ Step 'finalize' {
         Move-Item -LiteralPath $n.ShaTmp -Destination $n.Sha -Force
         $script:Finalized.Add($n.Sha)
     }
+    if ($Msix) {
+        foreach ($a in $script:BuildArchs) {
+            $dest = "$msixOut\$($msixLeaf[$a])"
+            Move-Item -LiteralPath "$msixPkg\$($msixLeaf[$a])" -Destination $dest -Force
+            $script:Finalized.Add($dest)
+        }
+    }
     # 印字は全組の改名が済んでから（途中で落ちたら完成品の名前を 1 つも印字しない）
     foreach ($a in $script:BuildArchs) {
         $n = Get-ArtifactNames $a
         Write-Host "zip: $($n.Zip)"
         Write-Host "sha256: $($n.Sha)"
         Write-Host "version: $script:Version"
+    }
+    if ($Msix) {
+        foreach ($a in $script:BuildArchs) { Write-Host "msix: $msixOut\$($msixLeaf[$a])" }
+        if ($script:MsixSetup.Identity.Kind -ceq 'localdev') { Write-Host 'msix identity: local dev' }
+        if ($script:BuildArchs.Count -eq 1) { Write-Host 'no .msixbundle and no .msixupload: they need both archs (-Arch all)' }
     }
     Write-Host "commit $script:Commit, uncommitted changes $script:Dirty"
 }

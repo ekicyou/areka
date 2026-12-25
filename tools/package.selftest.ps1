@@ -303,6 +303,15 @@ $checks = [ordered]@{
         $got = Get-MsvcLinkPath "$gnu;$keep"
         Assert ($got -ceq $keep) "got $got"
     }
+    'utf16 child output'       = {
+        # makepri writes UTF-16LE without a BOM, on both streams
+        $emit = '$b = [Text.Encoding]::Unicode.GetBytes("a" + [char]0x65E5 + "`r`n"); foreach ($s in [Console]::OpenStandardOutput(), [Console]::OpenStandardError()) { $s.Write($b, 0, $b.Length); $s.Flush() }; exit 5'
+        $got = @(Invoke-Utf8Step pwsh @('-NoProfile', '-NonInteractive', '-Command', $emit) ([Text.Encoding]::Unicode))
+        $code = $LASTEXITCODE; $global:LASTEXITCODE = 0
+        $want = 'a' + [char]0x65E5
+        Assert (($got -join '|') -ceq "$want|$want") "got $(Show-Ascii ($got -join '|') 0)"
+        Assert ($code -eq 5) "code $code"
+    }
     'head commit without git'  = {
         # git not on PATH: no throw, so preflight reaches its exit code 3 line (git does not run)
         $path = $env:PATH
