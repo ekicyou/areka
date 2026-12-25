@@ -9,7 +9,7 @@
 ## 1. 要約
 
 - **土台は揃っている**。`tools/package.ps1` の `stage-{arch}`・zip の判定の関数・`-SelfTest` をそのまま使える。無いのは、マニフェスト・版の変換・`REQUIRED_RUNTIME` を読む口・MSIX 用の絵・包む段・手元の確かめのスクリプトの全部。
-- **要件とぶつかる発見が 1 つある**。WACK の必須の検査「Platform appropriate files」は、x64 のパッケージに Arm のバイナリがあると不合格にすると文書に書かれている。今の要件 6.1（zip のファイルを全部入れる）どおりなら、x64 の `.msix` に `areka-shiori-host.arm64.exe` が入る（4.5 節）。
+- **要件とぶつかる発見が 1 つある**。WACK の必須の検査「Platform appropriate files」は、x64 のパッケージに Arm のバイナリがあると不合格にすると文書に書かれている。今の要件 6.1（zip のファイルを全部入れる）どおりなら、x64 の `.msix` に `areka-shiori-host.arm64.exe` が入る（4.5 節）。実機の報告書では、この検査に任意の印が付いていた（11.6）。
 - **ストアの版 `0.4.1.0` は断られる見込みが高い**。「1 つ目は 0 にできない」という決まりは、今は MSIX アプリ用のページに載っている（4.4 節）。
 - **中継の別名は、隠した 2 つ目の Application で出すのが文書と前例に合う**。ただしストアの受け付けで免除（`HeadlessAppBypass`）を求められた前例がある（4.1 節）。
 - 推しは案 C（`package.ps1` に段を足し、MSIX の関数は別ファイル、手元の確かめは別スクリプト）。規模 L（1〜2 週）・危うさは中（ストアと Sandbox の分は、Windows でしか確かめられない）。
@@ -111,7 +111,7 @@ Windows SDK の NuGet（`Microsoft.Windows.SDK.CPP` 10.0.28000.3231）に入っ�
 
 ### 4.5 ほかの CPU 種別の exe（要件 1.4・6.1）
 
-- WACK の**必須の検査**「Platform appropriate files test」の決まり: 「If the Target Processor Architecture for your app is x64 … the package can also include x86 files … **If the package contains Arm binary or image type files … it will fail the test**」。【確】[windows-desktop-bridge-app-tests](https://learn.microsoft.com/en-us/windows/uwp/debug-test-perf/windows-desktop-bridge-app-tests)。必須の検査はストアの合否に使うとも書かれている。
+- WACK の**必須の検査**「Platform appropriate files test」の決まり: 「If the Target Processor Architecture for your app is x64 … the package can also include x86 files … **If the package contains Arm binary or image type files … it will fail the test**」。【確】[windows-desktop-bridge-app-tests](https://learn.microsoft.com/en-us/windows/uwp/debug-test-perf/windows-desktop-bridge-app-tests)。必須の検査はストアの合否に使うとも書かれている。ただし、実機の報告書はこの検査を任意（`OPTIONAL="TRUE"`）としていて、文書と食い違う（11.6）。
 
 | パッケージ | 中の exe／dll | 文書の決まりでの見込み |
 |---|---|---|
@@ -165,8 +165,8 @@ Windows SDK の NuGet（`Microsoft.Windows.SDK.CPP` 10.0.28000.3231）に入っ�
 ### 4.10 WACK（要件 9）
 
 - 入れていない物を調べる形: `appcert.exe reset` → `appcert.exe test -appxpackagepath <パス> -reportoutputpath <報告書>`。管理者の窓で、利用者のセッションの中で回す（Session 0 は不可）。XML と HTML の報告書ができる。【確】[windows-app-certification-kit](https://learn.microsoft.com/en-us/windows/uwp/debug-test-perf/windows-app-certification-kit)
-- 報告書の XML の形は文書に無い。根の要素の `OVERALL_RESULT` 属性に `PASS`／`FAIL`／`WARNING` が入り、`TEST` の要素の下に結果と文が並ぶ、という形は記憶だけ。【推】終了コードは「実行できたか」を表し、合否ではない見込み。【抜粋】
-- PE に署名が無いことは「任意の検査」の警告になる。毎回出る見込みなので、手順の文書に書いておく。
+- 報告書の XML の形は文書に無い。根の要素の `OVERALL_RESULT` 属性に `PASS`／`FAIL`／`WARNING` が入り、`TEST` の要素の下に結果と文が並ぶ、という形は記憶だけ。【推】実機で見た形は 11.6 に書いた。終了コードは「実行できたか」を表し、合否ではない見込み。【抜粋】
+- PE に署名が無いことは「任意の検査」の警告になる。毎回出る見込みだったが、実機では出なかった（11.6）。
 - 束のまま渡すと、この機械の CPU 種別の分だけが調べられる見込み。arm64 の分は arm64 の機械が要る。【推】
 - `brief.md` は WACK を「非推奨・保守終了」と書くが、今の文書には見当たらず、ストアの手引きは今も提出前の実行を勧めている。要件 9.5 の「目安」という扱いは変えなくてよい。
 
@@ -237,7 +237,7 @@ W2 と W8 は初回の提出（`msix-store-release` の開発者の作業）で�
 
 | 条項 | 発見 | 直し方の候補 |
 |---|---|---|
-| 6.1（1.4 も関わる） | x64 に arm64 の補助 exe を入れると、WACK の必須の検査で不合格になる見込み | 「その CPU 種別の Windows で起こせない補助 exe（x64 の `.msix` の arm64 用）を除く」を足す。1.4 は「入れる exe はバイトが同じ」と読めば今の文のまま通る |
+| 6.1（1.4 も関わる） | x64 に arm64 の補助 exe を入れると、WACK の必須の検査で不合格になる見込み（必須は文書の区分。実機の報告書では任意。11.6） | 「その CPU 種別の Windows で起こせない補助 exe（x64 の `.msix` の arm64 用）を除く」を足す。1.4 は「入れる exe はバイトが同じ」と読めば今の文のまま通る |
 | 9.3 | 上の結果、WACK は毎回不合格になり、手元の目安として使えなくなる | 6.1 を直せば x64 は解ける。arm64 は W1 しだい |
 | 4.1・4.3 | `0.4.1.0` は文書の決まりに反する | 今のまま（断られたら替える）か、はじめから `(X+1).Y.Z.0` にする |
 | 2.2・2.3 | 満たせるが、隠した Application はストアの免除が要るかもしれない | 要件は変えず、`msix-store-release` の開発者の作業に「免除の要否を確かめる」を申し送る |
@@ -342,3 +342,188 @@ W2 と W8 は初回の提出（`msix-store-release` の開発者の作業）で�
 ### 10.6 設計の見直しの結果
 
 `design-review-gate.md` の機械の検査（要件 66 項目の対応・境界の節・ファイルの置き場・部品の漏れ）を通した。直したのは 1 回で、言い回し 2 つと、移した定数の置き場を `Get-Help` に書くことの 3 点。
+
+## 11. 実機で測った結果
+
+### 11.1 道具
+
+2026-12-25 に、Windows 11 Pro 10.0.26300.0・PowerShell 7.7.1 の機械で確かめた。
+
+| 道具 | 結果 |
+|---|---|
+| `makeappx.exe`・`makepri.exe`・`signtool.exe` | 在る。`C:\Program Files (x86)\Windows Kits\10\bin\` の下の 10.0.19041.0・10.0.22621.0・10.0.26100.0・10.0.28000.0 に、x64 の 3 つが揃っている。測りには 10.0.28000.0 を使った |
+| `appcert.exe`（WACK） | 在る。`C:\Program Files (x86)\Windows Kits\10\App Certification Kit\` |
+| `WindowsSandbox.exe` | 1.1 を始めたときは無かった。同じ日に開発者が `dism.exe` で機能を有効にした。再起動の後に使えるようになり、W6 と W16 を測った（11.5） |
+
+### 11.2 測った値
+
+areka 0.4.0 の `package.ps1` が作った中身を `target\msix-hand\` へ写し、手元用の Identity で x64 と arm64 の `.msix` と束を作った。W3・W10・W11 の PRI の分・W13 は署名の無い物で測った。W4・W9・W11 のタスクバーの分・W17 は、x64 の `.msix` と束の写しに手元用の証明書で署名して測った。
+
+| # | 測った値 | Windows の版 | 日付 |
+|---|---|---|---|
+| W13 | 断らない。設計の雛形をそのまま使い、x64 と arm64 の `.msix` と束を作れた（終了コード 0）。`resources.pri` を入れない配置も断らない。x64 の配置は、SDK の 4 つの版の `makeappx` がどれも通した | 10.0.26300.0 | 2026-12-25 |
+| W11（PRI の分だけ） | `priconfig.xml` で `resources.pri` ができる。`makepri dump` で、`Square44x44Logo.png` に 5 寸法 × 3 種類（修飾なし・`UNPLATED`・`LIGHTUNPLATED`）の 15 枚と、修飾の無い 1 枚が候補として出る。資源のマップの名前は Identity の Name と同じ `areka.LocalDev` | 10.0.26300.0 | 2026-12-25 |
+| W10（`makeappx` の分だけ） | 通る。`頬差分.pdn` は `ghost/emo2/shell/master/CityPop/%E9%A0%AC%E5%B7%AE%E5%88%86.pdn` という名前で入る。UTF-8 の % 符号化を復号すると元の名前に戻る。WACK の分は 11.6。ストアの分は、まだ測っていない | 10.0.26300.0 | 2026-12-25 |
+| W3 | 使えない。1 つの Application に別名の `Extension` を 2 つ並べると、`makeappx` が断る（0x80080204、`The Extension element with Category attribute value "windows.appExecutionAlias" must only be declared once.`）。10.0.19041.0 と 10.0.28000.0 の `makeappx` が同じ文で断る。2 つ目を `uap3:Extension` にしても同じだった。`.msix` ができないので、導入は試していない | 10.0.26300.0 | 2026-12-25 |
+| W15 | 使える。ストア版の PowerShell 7.7.1 で、`Import-Module Appx -UseWindowsPowerShell` と `Import-Module PKI -UseWindowsPowerShell` が通り、`Get-AppxPackage` と `New-SelfSignedCertificate` が動く。この機械では、`-UseWindowsPowerShell` を付けなくても 2 つとも読み込めた。ただし、`-UseWindowsPowerShell` で読み込むと `Add-AppxPackage -DependencyPath` に配列を渡せない（11.3） | 10.0.26300.0 | 2026-12-25 |
+| W17 | 読める。署名した `.msix` と `.msixbundle` の両方で、`SignerCertificate.Thumbprint` が署名に使った証明書の拇印と一致した。証明書を信頼に入れる前でも拇印を読める。そのときの `Status` は `UnknownError` なので、`Status` では判定しない。署名の無い束では `NotSigned` で、証明書は空になる | 10.0.26300.0 | 2026-12-25 |
+| W11（タスクバーの分） | 地の板は見えない。署名した束を入れ、別名で起こした areka のボタンを、暗い色のタスクバーで撮って確かめた。明るい色のタスクバーは Sandbox の中で撮り、そこでも地の板は見えない（11.5）。areka は自分の窓にもアイコンを付ける（`taskbar_button.rs`）ので、写った絵がパッケージの絵か窓のアイコンかは区別していない | 10.0.26300.0 | 2026-12-25 |
+| W4 | つながる。`Subsystem` は要らない。別名の `areka-mcp-bridge.exe` を起こし、標準入力へ MCP の `initialize` を 1 行書いて閉じると、標準出力に JSON が 1 行返り、記録は標準エラーに出て、終了コードは 0 だった。動いた exe は `C:\Program Files\WindowsApps\` の下のパッケージの物。包む前の exe も同じ応答を返した。areka につながない設定（`AREKA_MCP_PORT=0`）で測ったので、返った行は「areka は待ち受けていない」という応答である | 10.0.26300.0 | 2026-12-25 |
+| W9 | 効かない。署名して入れた物に `Remove-AppxPackage -PreserveApplicationData` を打つと、0x80073CFA で断られ、パッケージも記憶も残る。OS の文は「PreserveApplicationData フラグが使用できるのは、開発モードで展開されたパッケージだけです」。付けずに外すと、`LocalState`・`LocalCache`・`RoamingState` がフォルダごと消える | 10.0.26300.0 | 2026-12-25 |
+
+### 11.3 測って分かったこと
+
+- `makeappx` が足すファイルは `AppxBlockMap.xml` と `[Content_Types].xml` の 2 つだけ。ほかの項目は、名前もバイトも配置と同じだった（x64 は 333 個、arm64 は 334 個）。
+- `makepri` は出力を UTF-16 で書き、`makeappx` は 1 バイト単位の文字で書く。`makepri` の出力を `makeappx` と同じ読み方で取り込むと文字化けする。
+- `makeappx` は、`runFullTrust` を `rescap` の名前空間なしで書いた雛形を断る。設計で検証できていなかった `rescap` の行も、`makeappx` の検査を通っている。
+- `-UseWindowsPowerShell` で読み込んだ `Get-AppxPackage` の返す物では、`Architecture` が列挙値ではなく文字列になる。
+- `-UseWindowsPowerShell` は、読み込みのたびに警告を 1 件出す。`-WarningAction SilentlyContinue` で消える。
+- `New-SelfSignedCertificate` は、証明書を `CurrentUser\My` に作るほかに、公開の部分だけの写しを `CurrentUser\CA` にも置く。片付けるときは、同じ拇印の物を両方から消す。
+- 1 つの `Extension` の中に別名を 2 つ書いた形は `makeappx` を通る。ただし、起こす exe は `Extension` の `Executable` で 1 つに決まるので、areka と中継を分けて起こす用には使えない。
+- 署名した `.msix` も束も、`Add-AppxPackage` で入る。スタートメニューの項目は `areka` の 1 つだけ増え、中継は出ない。
+- 別名のファイルは `%LOCALAPPDATA%\Microsoft\WindowsApps\` に 2 つでき、それぞれ `areka.exe` と `areka-mcp-bridge.exe` を指す。パッケージを外すと 2 つとも消える。
+- 別名の `areka.exe` を起こすと、パッケージのフォルダの `areka.exe` が動く。タスクバーのボタンの AppId は `areka.LocalDev_n827cc1x854pp!areka` だった。`AREKA_APP_SMOKE_EXIT_MS` で時間を決めて終わらせると、終了コードは 0 だった。
+- 同じ版の入れ直しは、中身で結果が分かれる。中身も同じ物は成功し、記憶は残る。中身が違う物は 0x80073CFB で断られ、`-ForceUpdateFromAnyVersion` を付けても同じだった。先に外す設計のままでよい。
+- 版が新しい物（0.4.0.0 の上に 0.4.0.1）は、外さずに入り、記憶も残る。
+- 依存のファイルを `-DependencyPath` で 2 つとも渡すと、同じ版のフレームワークが既に入っているこの機械では 0x80073D02 で失敗した。ほかのアプリ（メモ帳・ウィジェットなど）を閉じるよう求められる。何も渡さなければ入る。`install` は、入っている物では足りない依存だけを渡す。
+- `Appx` を `-UseWindowsPowerShell` で読み込むと、`Add-AppxPackage -DependencyPath` に配列を渡せない。2 つのパスが 1 つの文字列につながって読まれ、「パス '…\Microsoft.VCLibs.x64.14.00.Desktop.appx …\Microsoft.WindowsAppRuntime.2.msix' が存在しないため検出できません。」というエラーになる（`…` はフォルダの省略。ログは後の実行で上書きしたので、画面に出た文から写した）。同じセッションの中で配列の数を数えると 2 個のままなので、どこでつながるかは分かっていない。`powershell.exe` の子で打つか、`Import-Module Appx` で直に読み込むと、配列のまま渡る。
+- フレームワークが入っていない Windows へ依存と一緒に入れることは、Sandbox で測った。入る（11.5）。
+
+### 11.4 `package.ps1 -Msix` の失敗と、今の呼び方
+
+2026-12-25 に同じ機械で、`package.ps1` を 5 回続けて走らせた。失敗を起こす 3 回は、追跡しているファイルを一時的に書き換え、走り終わってからバイトまで元に戻した。5 回目の後の `git status` に変更は無い。
+
+| # | 走らせ方 | 期待 | 結果 |
+|---|---|---|---|
+| 1 | 道具を探す既定の置き場を無いフォルダにして、`-Arch x64 -Msix` | ビルドの前に終了コード 3 | 終了コード 3。`makeappx.exe` と `makepri.exe` の両方の名前が出た。走った段は `preflight` だけで、`target\package` の直下のファイルは変わらない |
+| 2 | 雛形の `<Logo>` を `<Logoo>` にして、`-Arch all -Msix` | 終了コード 1 で、zip も MSIX も残らない | 終了コード 1。`x64 msix pack` で `makeappx` が 0x80080204 で断った（arm64 の MSIX の段には進んでいない）。zip・`.sha256`・`.msix`・束・提出用・`.tmp` は残らない |
+| 3 | 段「完成」の `.msix` の移動の直前に例外を足して、`-Arch all -Msix` | 同上 | 終了コード 1。改名の済んでいた x64 と arm64 の zip も消え、2 と同じ物は 1 つも残らない |
+| 4 | 束と提出用の名前（手元用）を付けた仮のファイルと、ストア用の名前を付けた束の仮のファイルを置いて、`-Arch x64 -Msix` | 手元用の 2 つが消える | 終了コード 0。手元用の 2 つは消え、ストア用の名前の束はそのまま。x64 の zip・`.sha256`・`.msix` ができ、束と提出用を作らないことを印字した |
+| 5 | 指定なしで `-Arch x64` | zip と `.sha256` だけを作り、MSIX に触らない | 終了コード 0。zip と `.sha256` は新しくなった。4 の `.msix`（ハッシュと時刻）と `msix-x64` は変わらず、MSIX の段は走っていない。`msix-work` にも触っていない |
+
+5 の `msix-work` は、フォルダの時刻を直に読んで判定した。最後の変更は 4 が終わる前で、ファイルは 1 つも無い（親フォルダの一覧に出る時刻は、NTFS では遅れて更新されるので使わない）。
+
+### 11.5 Windows Sandbox の中での起動
+
+2026-12-25 に同じ機械で、Windows Sandbox を 2 回開いて測った。1 回目は vGPU あり、2 回目は vGPU なしである。ネットワークは切り、入れる物は読むだけのフォルダで、結果は別の書けるフォルダ 1 つで受け渡した。中では `LogonCommand` から `powershell.exe -ExecutionPolicy Bypass -File` でスクリプトを回し、証明書・依存・束を入れ、別名の `areka.exe` を起こした。中の Windows は 10.0.26100、PowerShell は 5.1 である。使ったスクリプトと結果は `target\sandbox-14\` に在る。
+
+| # | 測った値 | 日付 |
+|---|---|---|
+| W6 | 開く。vGPU ありでもなしでも、ゴースト 2 人の絵と、文字の入ったバルーン 2 つが画面の写しに出ている。ログにはゴーストの窓が開いた行とトークが始まった行が 1 行ずつ在り、SHIORI の接続の失敗の行は 0 行だった | 2026-12-25 |
+| W16 | 動く。`LogonCommand` のプロセスは `WDAGUtilityAccount` で、Administrators の権限が有効な高い整合性レベルだった。`Import-Certificate` で `LocalMachine\TrustedPeople` へ入れ、同じ拇印の証明書を読み戻せた。2 回とも同じ | 2026-12-25 |
+
+かかった秒数は次のとおり。
+
+| 区間 | vGPU あり | vGPU なし |
+|---|---|---|
+| Sandbox を起動してから、中のスクリプトの最初の記録が外に届くまで | 55.0 | 54.4 |
+| 証明書を入れる | 5.9 | 6.2 |
+| 依存と束を入れる | 19.7（依存 2 つを先に入れて 14.1、束 5.6） | 18.1（束に `-DependencyPath` で依存 2 つを付けて 1 回） |
+| 別名を起こし始めてから、窓が開いた行まで | 4.8 | 3.4 |
+| 別名を起こし始めてから、トークが始まった行まで | 7.1 | 5.5 |
+| Sandbox を起動してから、結果が外に届くまで | 108.8 | 102.0 |
+| 結果が届いてから、Sandbox が閉じるまで | 20.5 | 17.3 |
+
+窓とトークの秒数は、中のスクリプトが別名を起こす直前の時刻と、areka のログの行の時刻との差である。ほかは外と中のスクリプトの時計で測った。
+
+**待つ時間は 90 秒と 600 秒のまま直さない。** トークは遅いほうでも 7.1 秒で始まったので、90 秒には 10 倍以上の余りがある。この測りでは、トークの行を見つけてから 10 秒足らずで切り上げた。90 秒待つ形に置き換えると、結果が届くのは起動から約 184 秒と見込まれ、600 秒の 3 分の 1 に収まる。`vGPU` の値も `Enable` のまま直さない。
+
+測って分かったこと:
+
+- 依存のフレームワークは、始めは入っていなかった（在ったのは Windows の部品の `Microsoft.WindowsAppRuntime.CBS.*` だけ）。別々に入れても、`-DependencyPath` に 2 つを並べて 1 回で入れても、`Microsoft.VCLibs.140.00.UWPDesktop`・`Microsoft.WindowsAppRuntime.2`・`areka.LocalDev` の 3 つが入った。
+- ログのファイルは `%LOCALAPPDATA%\Packages\<PackageFamilyName>\LocalCache\Local\areka\profile\areka\logs\` にできた。areka が動いている間に読めた。
+- 窓が開いた行がログに出た直後の写しには、ゴーストはまだ写っていない。トークが始まった後の写しには写っている。画面を撮るなら、トークの行を待ってから撮る。
+- vGPU なしでは、Windows が挙げる表示の部品は `Microsoft Remote Display Adapter` だけで、ありのときは機械の GPU も並ぶ。areka がどの描画の装置を使ったかはログに出ず、確かめていない。
+- 起動から中のスクリプトが始まるまでの時間には幅がある。同じ日に、`cmd.exe` でファイルを 1 つ書くだけの Sandbox を開いたときは 34 秒だった。この測りの約 55 秒には、PowerShell が始まって最初の記録を書くまでの時間も入っている。
+- `shutdown.exe /s /t 2` を中で打つと、Sandbox は自分で閉じた。
+- 中のタスクバーは明るい色で、areka のボタンに地の板は見えなかった。
+
+どちらの設定も 1 回ずつしか測っていない。この機械でその設定が動くことは分かるが、毎回成功することや、秒数のばらつきは分からない。2 回は入れ方も違うので、秒数の差を vGPU の有り無しのせいとは言えない。GPU の違う機械、遅い機械、ARM64 の機械では測っていない。
+
+測った後、手元用のパッケージ `areka.LocalDev` は、この PC に入っていない。11.2 の測りで手で作った証明書（拇印 `AE195EA6A10DB484F75550C98A0D1BC784E9B5F8`）は `LocalMachine\TrustedPeople` にだけ残っていて、開発者が消すまで残る。今の手元用の証明書（拇印 `97F312B4E6556ECEA814D7EA83EBACF4DB368C8B`）は、この後の確かめでも使うので残してある。
+
+### 11.6 WACK の結果と報告書の形
+
+2026-12-25 に同じ機械（x64）で、管理者の窓から WACK（版 10.0.28000.3231）を 1 回回した。対象は、手元用の証明書で署名した `areka-localdev-0.4.0-x64.msix` である。`appcert.exe reset` の後に `appcert.exe test -appxpackagepath <物> -reportoutputpath <報告書>` を打った。85 秒で終わり、`appcert.exe` の終了コードは 0、全体の結果は `WARNING` だった。束は掛けていない。
+
+`appcert.exe` の画面の出力には「アプリケーションを展開せずにテストを実行します。」と出た。報告書の `APPLICATIONS` と `DEPENDENCY_INFORMATION` に出るファイルのパスは、`c:\windows\temp\` の下に取り出したフォルダを指す。出力の始めと終わりには「IDE シナリオでアプリ パッケージの展開/クリーンアップを実行します。」という名前のタスクも出て、どちらも「成功」だった。このタスクが何をしたかは、出力からは分からない。署名の無い `.msix` は、この回では掛けていない（掛けた結果は 11.7）。
+
+| # | 測った値 | 日付 |
+|---|---|---|
+| W1（x64 の分） | 「プラットフォームに適したファイル」（`INDEX="63"`・任意の検査）は `PASS`。このパッケージの補助 exe は `areka-shiori-host.x64.exe` と `areka-shiori-host.x86.exe` の 2 つで、arm64 の物は入っていない。arm64 の `.msix` は、arm64 の機械が無いので測っていない。x64 の機械で arm64 の `.msix` を WACK に掛けることも試していない | 2026-12-25 |
+| W10（WACK の分） | 通る。`ghost/emo2/shell/master/CityPop/` の `頬差分.pdn`（パッケージの中の名前は % 符号化）を含むパッケージを掛け、このファイルに触れる文は報告書に 1 つも無かった | 2026-12-25 |
+| W12 | 下の「報告書の形」のとおり | 2026-12-25 |
+
+検査は 24 項目で、`PASS` が 21、`FAIL` が 2、`WARNING` が 1 だった。`PASS` でない 3 項目は次のとおり。どれもパッケージの中身についての結果で、手元用の署名についての文は無かった。
+
+| `INDEX` | 名前 | `OPTIONAL` | 結果 | 文の中身 | 何についてか |
+|---|---|---|---|---|---|
+| 77 | アプリケーション数 | `TRUE` | `FAIL` | 「Microsoft Store では、マニフェストに定義された複数のアプリケーションを含むパッケージはサポートされません。」 | 中身。マニフェストに Application が 2 つ（`areka` と中継の `arekaMcpBridge`）在る |
+| 88 | ブロック済みの実行可能ファイル | `TRUE` | `FAIL` | 15 件。プロセスを起こす API の参照（2 つのゴーストの `pasta.dll` が `CreateProcessW`、`areka.exe` が `CreateProcessW`・`ShellExecuteW`・`ShellExecuteExW`）と、`REG` か `cmd.exe` の字への参照（`areka.exe`・`pasta.dll`・`boot.lua`・`boot.pasta`・`event.pasta`・`menu.pasta`・`pose.pasta`・`tategaki.pasta`） | 中身 |
+| 92 | DPIAwarenessValidation | `FALSE` | `WARNING` | 「バイナリ areka-mcp-bridge.exe を処理できませんでした。」と「アプリ areka.LocalDev_0.4.0.0_x64__n827cc1x854pp は DPI 対応ではありません。」 | 中身（中継の exe とパッケージ）。処理できなかった理由は、報告書からは分からない |
+
+「署名されたドライバーおよび実行可能ファイルのインストール」と「プライベート コード署名」は `PASS` で、exe や DLL に署名が無いという警告は出なかった。
+
+「アプリケーション数」の `FAIL` がストアの合否に効くかは、次のとおり分からない。
+
+- **必須か任意か**: [windows-desktop-bridge-app-tests](https://learn.microsoft.com/en-us/windows/uwp/debug-test-perf/windows-desktop-bridge-app-tests) は、「Application Count」と「Platform appropriate files」を必須の検査に並べ、ストアの受け付けの合否は必須の検査で決め、任意の検査は使わないと書く。今回の報告書は、どちらも `OPTIONAL="TRUE"` としている。ストアの扱いがどちらに合うかは分からない。
+- **ストアが断るか**: 分からない。初回の提出で、W2 と一緒に確かめる。断られる側の材料は、マニフェストの文書の「packages that contain multiple apps won't pass the Store certification process」である。【確】[Applications の要素](https://learn.microsoft.com/uwp/schemas/appxpackage/uapmanifestschema/element-f-applications)。通る側の材料は、winget の CLI と CPython のマニフェストが Application を複数書いていること（4.1 節）である。この 2 つがストアの検査をどう通ったかは確かめていない。
+- **断られたとき**: 中継をスタートメニューに見せても、Application は 2 つのままである。1 つの Application に別名を 2 つ付ける形は作れない（W3）。別の形を開発者と決める（`msix-store-release`）。
+
+報告書の形:
+
+- UTF-8 の BOM 付き、改行は CRLF。XML の宣言の次に `results.xsl` を指す `xml-stylesheet` の行が在る。
+- 根は `REPORT`。全体の結果は属性 `OVERALL_RESULT` に入る。ほかに `VERSION`・`APP_TYPE`（今回は `Centennial`）・`APP_NAME`・`APP_VERSION`・`OSVERSION`・`PARTIAL_RUN` などの属性が在る。
+- 項目は `REPORT/REQUIREMENTS/REQUIREMENT/TEST`。`REQUIREMENT` の属性は `NUMBER`・`TITLE`・`RATIONALE`、`TEST` の属性は `INDEX`・`NAME`・`DESCRIPTION`・`EXECUTIONTIME`・`OPTIONAL`（`TRUE` か `FALSE`）。
+- 項目の結果は、`TEST` の子の `RESULT` の中の CDATA に入る（`<RESULT><![CDATA[PASS]]></RESULT>`）。
+- 文は `TEST/MESSAGES/MESSAGE` の属性 `TEXT`。文が無い項目は `<MESSAGES />`。
+- `NAME`・`TITLE`・`TEXT` は日本語（根の `xml:lang` は `ja-JP`）。
+- `REQUIREMENTS` の後に `APPLICATIONS` と `DEPENDENCY_INFORMATION` が続く。合否には要らない。
+
+実際に見た値は、`OVERALL_RESULT` が `WARNING`、`RESULT` が `PASS`・`FAIL`・`WARNING` である。`OVERALL_RESULT` の `PASS` と `FAIL`、ほかの `RESULT` の値は見ていない。任意の検査（`OPTIONAL="TRUE"`）に `FAIL` が 2 つ在っても全体は `WARNING` だった。任意でない検査の `FAIL` は無かったので、そのときの全体の値は分からない。
+
+### 11.7 手順の文書のとおりに通した結果
+
+2026-12-25 の 22:35 から 22:58 に、同じ機械（x64、Windows 11 の 10.0.26300.10253）で、`doc/msix-packaging.md` の 2 章・4 章・6 章のコマンドをスクリプトから打って通した。文書のパスはこの作業木のパスに、版は 0.4.0 に読み替えた。Identity は手元用の値である。
+
+| 段 | 結果 |
+|---|---|
+| 作る（`-Arch all -Msix`） | 終了コード 0。zip 2 つ・`.msix` 2 つ・束・`.msixupload` ができた |
+| 署名（束と x64 の `.msix`） | どちらも終了コード 0。証明書は 5.2 で信頼に入れた物を使った |
+| WACK（署名済みの x64 の `.msix`） | 終了コード 0、78 秒。全体は `WARNING`、24 項目のうち `PASS` でない物は 3 つ（11.6 と同じ） |
+| WACK（署名の無い x64 の `.msix`） | 終了コード 0、57 秒。全体も `PASS` でない 3 項目も、署名済みの物と同じ |
+| 入れる | 終了コード 0。名前と版 0.4.0.0 を印字した |
+| 別名で areka を起こす | パスは `C:\Program Files\WindowsApps\areka.LocalDev_0.4.0.0_x64__n827cc1x854pp\areka.exe`。ログに `reason="env_var"` と試し用のフォルダが出た |
+| 動いている間の `install` と `remove` | どちらも終了コード 3。`areka` と `areka-shiori-host.x86` の pid を印字し、パッケージは残った |
+| 別名で中継を起こす | 文書に書いた JSON が 1 行出て、終了コード 0 |
+| 同じ版の入れ直し | 終了コード 0。記憶が消えることを印字してから外し、入れ直した |
+| Sandbox | 終了コード 0、2 分 31 秒。3 つの条件がどれも `PASS` |
+| 外す | 終了コード 0 |
+| 証明書の片付け | `clean-cert` が終了コード 0 で、開発者の管理者の窓で `certutil -delstore` を 2 つの証明書に打った。その後、`CN=areka-localdev` の証明書は `CurrentUser` の `My`・`CA`・`Root`・`TrustedPeople` に 0 件、`LocalMachine` の `TrustedPeople`・`Root` に 0 件 |
+
+前と後の比べ:
+
+- `Get-AppxPackage` の一覧（200 件）に違いは無かった。フレームワークもほかのアプリも残っている。
+- winget で入れた areka の exe は残っている。
+- `%LOCALAPPDATA%\areka`（本物の記憶。438 件）の名前・大きさ・更新の時刻に違いは無かった。
+- `%LOCALAPPDATA%\Packages` に `areka.LocalDev` のフォルダは残らず、別名のファイルも残らなかった。
+
+文書と違えた所:
+
+- 5 章のコマンドは打たず、前に用意した `target\msix-frameworks\x64\` の 2 ファイル（Windows App Runtime と VCLibs）を依存に渡した。
+- WACK は、Sandbox の後ではなく、署名の後に回した。
+- パッケージを外すのは、Sandbox の前ではなく後にした。
+- areka は、右クリックの「すべて終了」ではなく、決めた時間で終わる `AREKA_APP_SMOKE_EXIT_MS` で終わらせた。
+
+通した後に、マニフェストの `MaxVersionTested` を `10.0.26100.0` から `10.0.26300.0` に直した。直した物は `makeappx` が断らないことだけを確かめ、入れて起こす所は通していない。
+
+通していないこと:
+
+- 1 章の道具の導入と、3 章の `dism`・`certutil -addstore`。この回より前に済ませてあった。
+- 5 章のとおりに取り寄せて展開したフォルダを、`install` と `sandbox` に渡すこと。
+- `install` が依存も一緒に入れること。この PC には 2 つとも入っている。入っていない Windows での導入は、Sandbox で通った。
+- スタートメニューに出る項目が 1 つだけかを見ること。11.3 で、手で作った包みを入れて確かめてある。
+- arm64 の `.msix` を入れて起こすこと（arm64 の機械が無い）。
+- ストア用の値で作った物と束を WACK に掛けること。
+- `msix-app-identity` の着地の前なので、パッケージの中で動いていることを見分ける動き。`AREKA_USER_ROOT` を付けずに起こしたときの記憶の置き場も、本物の記憶が在るこの PC では試していない。
+- Claude Desktop から別名で中継を起こすこと。
