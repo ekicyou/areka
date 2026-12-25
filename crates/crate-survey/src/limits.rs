@@ -66,12 +66,80 @@ pub enum ClassFilter {
     All,
 }
 
+impl ClassFilter {
+    /// 表に書く名前。
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Prod => "prod",
+            Self::Test => "test",
+            Self::All => "all",
+        }
+    }
+}
+
+impl Metric {
+    /// 表に書く数の名前。
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::InternalDeps { .. } => "internal_deps",
+            Self::RedundantDeps { .. } => "redundant_deps",
+            Self::DepLevel { .. } => "dep_level",
+            Self::DepEdge { .. } => "dep_edge",
+            Self::Reexports { .. } => "reexports",
+            Self::NonOwnerRoutes { .. } => "non_owner_routes",
+            Self::Hooks { .. } => "hooks",
+            Self::TestTreeLines { .. } => "test_tree_lines",
+            Self::SrcRootFiles { .. } => "src_root_files",
+        }
+    }
+
+    /// 表に書いた鍵と値。書いていない鍵は出さない。
+    pub fn keys(&self) -> Vec<(&'static str, &str)> {
+        let keys = match self {
+            Self::InternalDeps { crate_name } | Self::RedundantDeps { crate_name } => {
+                vec![("crate", crate_name.as_deref())]
+            }
+            Self::DepLevel { crate_name } | Self::SrcRootFiles { crate_name } => {
+                vec![("crate", Some(crate_name.as_str()))]
+            }
+            Self::DepEdge { from, to, kind } => vec![
+                ("crate", Some(from.as_str())),
+                ("to", Some(to)),
+                ("kind", Some(kind.name())),
+            ],
+            Self::Reexports { crate_name, class } => vec![
+                ("crate", crate_name.as_deref()),
+                ("class", Some(class.name())),
+            ],
+            Self::NonOwnerRoutes { owner, item, class } => vec![
+                ("crate", Some(owner.as_str())),
+                ("item", Some(item)),
+                ("class", Some(class.name())),
+            ],
+            Self::Hooks { crate_name, bundle } => vec![
+                ("crate", crate_name.as_deref()),
+                ("bundle", bundle.as_deref()),
+            ],
+            Self::TestTreeLines { tree } => {
+                let tree = tree.as_ref();
+                vec![
+                    ("crate", tree.map(|(crate_name, _)| crate_name.as_str())),
+                    ("tree", tree.map(|(_, folder)| folder.as_str())),
+                ]
+            }
+        };
+        (keys.into_iter())
+            .filter_map(|(key, value)| Some((key, value?)))
+            .collect()
+    }
+}
+
 const FIELDS: [&str; 10] = [
     "metric", "crate", "to", "kind", "item", "class", "bundle", "tree", "max", "reason",
 ];
 
-/// 表の文を読む。誤りは、見つかった物を全部返す。
-pub fn parse(text: &str) -> Result<LimitTable, Vec<String>> {
+/// 表の文を読む。`crates` はワークスペースのクレートの名前。誤りは、見つかった物を全部返す。
+pub fn parse(text: &str, crates: &[&str]) -> Result<LimitTable, Vec<String>> {
     let document: Table = toml::from_str(text).map_err(|error| vec![syntax_fault(text, &error)])?;
     // 版が違う表は行の読み方も違いうるので、行は確かめない。
     match document.get("version") {
@@ -102,6 +170,7 @@ pub fn parse(text: &str) -> Result<LimitTable, Vec<String>> {
         };
         let mut row = RowReader {
             table,
+            crates,
             label: format!("limit {number}"),
             used: Vec::new(),
             faults: &mut faults,
@@ -155,6 +224,7 @@ fn syntax_fault(text: &str, error: &toml::de::Error) -> String {
 /// 行 1 つの読み取り。読んだ鍵を覚え、残りを誤りにする。
 struct RowReader<'a> {
     table: &'a Table,
+    crates: &'a [&'a str],
     label: String,
     used: Vec<&'static str>,
     faults: &'a mut Vec<String>,
@@ -174,10 +244,14 @@ impl<'a> RowReader<'a> {
         value.as_str()
     }
 
-    fn required(&mut self, key: &'static str) -> Option<&'a str> {
+    fn expect(&mut self, key: &str) {
         if !self.table.contains_key(key) {
             self.fault(&format!("missing `{key}`"));
         }
+    }
+
+    fn required(&mut self, key: &'static str) -> Option<&'a str> {
+        self.expect(key);
         self.optional(key)
     }
 
@@ -187,6 +261,19 @@ impl<'a> RowReader<'a> {
 
     fn required_owned(&mut self, key: &'static str) -> Option<String> {
         self.required(key).map(str::to_owned)
+    }
+
+    fn crate_name(&mut self, key: &'static str) -> Option<String> {
+        let name = self.owned(key)?;
+        if !self.crates.contains(&name.as_str()) {
+            self.fault(&format!("crate `{name}` is not in the workspace"));
+        }
+        Some(name)
+    }
+
+    fn required_crate(&mut self, key: &'static str) -> Option<String> {
+        self.expect(key);
+        self.crate_name(key)
     }
 
     fn class(&mut self) -> Option<ClassFilter> {
@@ -242,17 +329,17 @@ impl<'a> RowReader<'a> {
     fn keys(&mut self, name: &str) -> Option<Metric> {
         Some(match name {
             "internal_deps" => Metric::InternalDeps {
-                crate_name: self.owned("crate"),
+                crate_name: self.crate_name("crate"),
             },
             "redundant_deps" => Metric::RedundantDeps {
-                crate_name: self.owned("crate"),
+                crate_name: self.crate_name("crate"),
             },
             "dep_level" => Metric::DepLevel {
-                crate_name: self.required_owned("crate")?,
+                crate_name: self.required_crate("crate")?,
             },
             "dep_edge" => {
-                let from = self.required_owned("crate");
-                let to = self.required_owned("to");
+                let from = self.required_crate("crate");
+                let to = self.required_crate("to");
                 let kind = self.kind();
                 Metric::DepEdge {
                     from: from?,
@@ -261,14 +348,14 @@ impl<'a> RowReader<'a> {
                 }
             }
             "reexports" => {
-                let crate_name = self.owned("crate");
+                let crate_name = self.crate_name("crate");
                 Metric::Reexports {
                     crate_name,
                     class: self.class()?,
                 }
             }
             "non_owner_routes" => {
-                let owner = self.required_owned("crate");
+                let owner = self.required_crate("crate");
                 let item = self.required_owned("item");
                 let class = self.class();
                 Metric::NonOwnerRoutes {
@@ -278,7 +365,7 @@ impl<'a> RowReader<'a> {
                 }
             }
             "hooks" => {
-                let crate_name = self.owned("crate");
+                let crate_name = self.crate_name("crate");
                 let bundle = self.owned("bundle");
                 if bundle.is_some() && !self.table.contains_key("crate") {
                     self.fault("`bundle` requires `crate`");
@@ -289,11 +376,11 @@ impl<'a> RowReader<'a> {
                 if self.table.contains_key("crate") != self.table.contains_key("tree") {
                     self.fault("`crate` and `tree` must be given together");
                 }
-                let tree = self.owned("crate").zip(self.owned("tree"));
+                let tree = self.crate_name("crate").zip(self.owned("tree"));
                 Metric::TestTreeLines { tree }
             }
             "src_root_files" => Metric::SrcRootFiles {
-                crate_name: self.required_owned("crate")?,
+                crate_name: self.required_crate("crate")?,
             },
             _ => {
                 self.fault("unknown metric");

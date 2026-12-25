@@ -1,6 +1,7 @@
 //! 端末へ出す要約の文。
 
 use crate::ascii::to_ascii;
+use crate::gate::{RowResult, Verdict};
 use crate::report::Report;
 
 const NAME_WIDTH: usize = 22;
@@ -48,6 +49,35 @@ pub fn render_measure(report: &Report, detail: &str) -> String {
     to_ascii(&text)
 }
 
+/// 門の結果。超えた行・下げられる行・名前がソースに無い行の順に、中は表の順で並べる。
+pub fn render_gate(results: &[RowResult<'_>]) -> String {
+    let mut text = String::new();
+    let mut list = |label: &str, belongs: fn(&RowResult<'_>) -> bool| {
+        let rows: Vec<_> = results.iter().filter(|result| belongs(result)).collect();
+        for result in &rows {
+            let metric = &result.row.metric;
+            text += &format!("{label:<6} {}", metric.name());
+            for (key, value) in metric.keys() {
+                text += &format!(" {key}={value}");
+            }
+            text += &format!(" max={} now={}\n", result.row.max, result.now);
+        }
+        rows.len()
+    };
+    let over = list("OVER", |result| result.verdict == Verdict::Over);
+    let lower = list("LOWER", |result| result.verdict == Verdict::Lower);
+    let absent = list("ABSENT", |result| !result.in_source);
+    let limits = results.len();
+    text += &format!(
+        "gate: {limits} limits, {over} over, {lower} can be lowered, {absent} not in source\n"
+    );
+    to_ascii(&text)
+}
+
 #[cfg(test)]
 #[path = "summary_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "summary_gate_tests.rs"]
+mod gate_tests;

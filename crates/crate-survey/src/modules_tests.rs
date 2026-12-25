@@ -326,6 +326,8 @@ fn names_are_indexed_by_crate() {
     ] {
         assert!(!names.contains("a", name), "{name}");
     }
+    // クレートそのものも再公開できるので、ソースの中での名前を持つ。
+    assert!(names.contains("b-c", "b_c"));
     assert!(names.contains("b-c", "InB"));
     assert!(!names.contains("b_c", "InB"));
 }

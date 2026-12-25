@@ -77,7 +77,7 @@ pub enum Class {
     Test,
 }
 
-/// クレートごとの、ソースに在る名前。宣言・モジュール・マクロの中の名前を含む。
+/// クレートごとの、ソースに在る名前。宣言・モジュール・マクロの中の名前と、クレートそのものの名前を含む。
 #[derive(Debug)]
 pub struct NameIndex {
     by_package: BTreeMap<String, BTreeSet<String>>,
@@ -155,6 +155,10 @@ impl ModuleTree<'_> {
             names.extend(content.decls.iter().map(|decl| decl.name.clone()));
             names.extend(content.macro_names.iter().cloned());
             names.extend(module.path.last().cloned());
+        }
+        for package in &self.workspace.packages {
+            let names = by_package.entry(package.name.clone()).or_default();
+            names.extend(package.lib_name.clone());
         }
         NameIndex { by_package }
     }

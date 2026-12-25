@@ -4,6 +4,22 @@ use std::ffi::OsString;
 use std::path::Path;
 
 use super::{Exit, run};
+use crate::lib_test_support::{Fixture, manifest};
+use crate::tangle_test_support::tangle;
+
+pub const DEFAULT_LIMITS: &str = "crates/crate-survey/limits.toml";
+
+/// 見本に、表の既定の置き場を持つクレート `crate-survey` を足す。
+pub fn gated(limits: &str) -> Fixture {
+    let fixture = tangle();
+    fixture.write(
+        "crates/crate-survey/Cargo.toml",
+        manifest("crate-survey", ""),
+    );
+    fixture.write("crates/crate-survey/src/lib.rs", "");
+    fixture.write(DEFAULT_LIMITS, limits);
+    fixture
+}
 
 pub struct Ran {
     pub exit: Exit,

@@ -78,6 +78,18 @@ pub enum DepKind {
     Optional,
 }
 
+impl DepKind {
+    /// 出力と表に書く名前。
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Normal => "normal",
+            Self::Dev => "dev",
+            Self::Build => "build",
+            Self::Optional => "optional",
+        }
+    }
+}
+
 /// 自分の feature から内部依存へのつながり 1 つ。
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 pub struct FeatureLink {

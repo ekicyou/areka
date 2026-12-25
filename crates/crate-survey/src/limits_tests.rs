@@ -1,5 +1,9 @@
-use super::{ClassFilter, LimitRow, Metric, parse};
+use super::{ClassFilter, LimitRow, LimitTable, Metric};
 use crate::workspace::DepKind;
+
+fn parse(text: &str) -> Result<LimitTable, Vec<String>> {
+    super::parse(text, &["a", "b"])
+}
 
 /// 版の行の下に、行ごとの欄を `[[limit]]` として並べる。
 fn table(rows: &[&str]) -> String {
@@ -339,4 +343,45 @@ fn limit_must_be_an_array_of_tables() {
 fn text_that_is_not_toml_is_one_fault_with_its_place() {
     let got = parse("version = 1\n# 理由\nreason = 理由\n").expect_err("broken");
     assert_eq!(got, ["not valid TOML at line 3, column 10"]);
+}
+
+#[test]
+fn crates_outside_the_workspace_are_all_named_with_the_other_faults() {
+    let got = faults(&[
+        "metric = \"hooks\"\ncrate = \"a\"\nmax = 0\nreason = \"\"",
+        "metric = \"dep_edge\"\ncrate = \"c\"\nto = \"d\"\nkind = \"dev\"\nmax = 0\nreason = \"why\"",
+        "metric = \"dep_edge\"\ncrate = \"a\"\nto = \"A\"\nkind = \"dev\"\nmax = 0\nreason = \"why\"",
+        "metric = \"test_tree_lines\"\ncrate = \"c\"\ntree = \"src/b_tests\"\nmax = 0\nreason = \"why\"",
+    ]);
+    assert_eq!(
+        got,
+        [
+            "limit 1 (hooks): `reason` is empty",
+            "limit 2 (dep_edge): crate `c` is not in the workspace",
+            "limit 2 (dep_edge): crate `d` is not in the workspace",
+            "limit 3 (dep_edge): crate `A` is not in the workspace",
+            "limit 4 (test_tree_lines): crate `c` is not in the workspace",
+        ]
+    );
+}
+
+#[test]
+fn every_metric_that_names_a_crate_checks_it() {
+    for keys in [
+        "metric = \"internal_deps\"",
+        "metric = \"redundant_deps\"",
+        "metric = \"dep_level\"",
+        "metric = \"reexports\"\nclass = \"all\"",
+        "metric = \"non_owner_routes\"\nitem = \"Id\"\nclass = \"all\"",
+        "metric = \"hooks\"",
+        "metric = \"hooks\"\nbundle = \"Seam\"",
+        "metric = \"src_root_files\"",
+    ] {
+        let got = faults(&[&format!("{keys}\ncrate = \"c\"\nmax = 0\nreason = \"why\"")]);
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert!(
+            got[0].ends_with("crate `c` is not in the workspace"),
+            "{got:?}"
+        );
+    }
 }

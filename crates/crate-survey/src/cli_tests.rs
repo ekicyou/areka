@@ -1,10 +1,9 @@
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use super::test_support::ran;
+use super::test_support::{gated, ran};
 use super::{Exit, run, shown_path};
 use crate::lib_test_support::{Fixture, changed_files};
-use crate::tangle_test_support::tangle;
 
 #[track_caller]
 fn assert_usage_error(args: &[&str], reason: &str) {
@@ -23,6 +22,7 @@ fn assert_usage_error(args: &[&str], reason: &str) {
 #[test]
 fn exit_codes_are_fixed() {
     assert_eq!(Exit::Success as u8, 0);
+    assert_eq!(Exit::GateFailed as u8, 1);
     assert_eq!(Exit::Usage as u8, 2);
     assert_eq!(Exit::Failed as u8, 3);
 }
@@ -32,6 +32,7 @@ fn help_goes_to_standard_output() {
     let ran = ran(Path::new("not used"), &["--help"]);
     assert_eq!((ran.exit, &*ran.err), (Exit::Success, ""));
     assert!(ran.out.starts_with("usage: crate-survey measure"));
+    assert!(ran.out.contains("crate-survey gate [--limits <path>]"));
     assert!(ran.out.is_ascii());
 }
 
@@ -51,7 +52,13 @@ fn unknown_arguments_are_usage_errors() {
         &["measure", "--out", "x.json", "y.json"],
         "unknown argument: y.json",
     );
-    assert_usage_error(&["--help", "measure"], "unknown argument: measure");
+    assert_usage_error(&["gate", "--out", "x.json"], "unknown argument: --out");
+    assert_usage_error(&["gate", "x.toml"], "unknown argument: x.toml");
+    assert_usage_error(
+        &["measure", "--limits", "x.toml"],
+        "unknown argument: --limits",
+    );
+    assert_usage_error(&["--help", "measure", "gate"], "unknown argument: measure");
 }
 
 #[test]
@@ -59,6 +66,7 @@ fn an_argument_without_a_value_is_a_usage_error() {
     assert_usage_error(&["measure", "--out"], "--out needs a value");
     assert_usage_error(&["measure", "--baseline"], "--baseline needs a value");
     assert_usage_error(&["measure", "--out", ""], "--out needs a value");
+    assert_usage_error(&["gate", "--limits"], "--limits needs a value");
     assert_usage_error(
         &["measure", "--out", "--baseline", "x.json"],
         "--out needs a value",
@@ -83,6 +91,10 @@ fn a_repeated_argument_is_a_usage_error() {
         ],
         "--baseline is given twice",
     );
+    assert_usage_error(
+        &["gate", "--limits", "a.toml", "--limits", "a.toml"],
+        "--limits is given twice",
+    );
 }
 
 /// 書くか流すかの、どちらかで失敗する出力先。
@@ -106,9 +118,9 @@ impl Write for Closed {
 
 #[test]
 fn unwritable_standard_output_is_a_failure() {
-    let fixture = tangle();
+    let fixture = gated("version = 1\n");
     for accepts_writes in [false, true] {
-        for args in ["--help", "measure"] {
+        for args in ["--help", "measure", "gate"] {
             let mut err = Vec::new();
             let mut out = Closed { accepts_writes };
             let exit = run(&[args.into()], fixture.root(), &mut out, &mut err);

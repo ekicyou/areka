@@ -210,7 +210,7 @@ fn table(report: &Report) -> Table {
             ];
             // 重複は通常の依存だけで決まるので、ほかの種類の行には出さない。
             let numbers = &numbers[usize::from(kind != DepKind::Normal)..];
-            let key = [row.from.as_str(), &row.to, kind_name(kind)];
+            let key = [row.from.as_str(), &row.to, kind.name()];
             table.add(Section::Dependency, &key, None, numbers);
         }
     }
@@ -285,15 +285,6 @@ fn table(report: &Report) -> Table {
 
 fn owned(parts: &[&str]) -> Vec<String> {
     parts.iter().map(|&part| part.to_owned()).collect()
-}
-
-fn kind_name(kind: DepKind) -> &'static str {
-    match kind {
-        DepKind::Normal => "normal",
-        DepKind::Dev => "dev",
-        DepKind::Build => "build",
-        DepKind::Optional => "optional",
-    }
 }
 
 fn item_module(row: &ItemRow) -> &str {

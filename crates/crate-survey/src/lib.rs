@@ -5,6 +5,7 @@ pub mod cli;
 pub mod count;
 pub mod diff;
 pub mod error;
+pub mod gate;
 pub mod io;
 pub mod limits;
 pub mod modules;
