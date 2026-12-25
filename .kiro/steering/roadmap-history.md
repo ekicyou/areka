@@ -7063,3 +7063,111 @@ Wave C47（見込み）リリース（v0.4.0 の spec は 0 本）
 8. **見つけた穴**: COMMUNICATE を受ける持ち主が決まっていない（`sstp-receive` の要件で決める）。
 9. **開発者の決め**: ⑴ 推奨バルーン（`recommended.balloon`）もネットワーク更新の対象に入れる ⑵ 着せ替えのメニューは作り、オーナードローは予約のまま（生きている決まり 6） ⑶ 素材の登記簿は作らない ⑷ `fake_mcp_test` のまれな赤は `areka-test-parallel-flakes` の件 3 で直す ⑸ `temp-path-exceptions-to-target` は取り下げ ⑹ 文字の入力の部品は `inputbox-user-input` が作る ⑺ `elevated-drop-filter` は手当てをせずに閉じる ⑻ `tick-gate-adoption` は閉じ、測る側の直しは覚え書きに置く。
 10. **WinUI3 の画面のレイアウト**: 開発者が承認した案の正本は `.kiro/specs/completed/reactor-compact-settings/layout.md`（見本の絵は同じフォルダの `layout-mock.html`）。今ある窓は `reactor-compact-settings` と `reactor-compact-text` が直し、これから作る窓は各 spec の brief がこの文書を指す。
+
+## 2026-12-26 棚卸63退避（`roadmap.md` から逐語で移した・main `4d99157a7`）
+
+### 旧・版の段の行（v0.4.1）
+
+| 版 | 目標 | spec（並びは依存の順） |
+|---|---|---|
+| **v0.4.1** | MSIX 版とストア公開。package identity を得て、Windows の通知を `NotificationChanged` で拾えるようにする。**タグ `v0.4.0` の後に始め、MSIX の 5 本と `raise-on-talk` が着地したら `/release 0.4.1` で zip 版と MSIX 版の初回を揃えて出す**。MSIX の中身は「MSIX 版とストア公開」の節 | `msix-app-identity`（identity の判定・パッケージ専用の記憶の置き場・読み取り専用の入れ先・別名）・✅ `msix-package-build`（12-25 着地・マニフェスト・x64 と ARM64 の束・`.msixupload`・手元の確かめ）→ `msix-notification-listener`（identity があれば `NotificationChanged`・無ければポーリング・SHIORI のイベントで渡す）→ `msix-store-release`（タグで zip・MSIX・winget を CI で出す・ストアへの提出は変数で止められる・申請の材料と文書）・✅ `emo-text-color-glyph-reuse`（12-25 着地・色つきの字形〔カラー絵文字〕と行の絵を GPU の絵として覚えて使い回す）・`msix-single-application`（areka 自身が中継にもなり、MSIX のアプリケーションを 1 つにする・区分 A・初回の提出の前）・✅ `raise-on-talk`（12-26 着地・話し始めたゴーストを 1 回だけ手前に出す・ゴーストごとに入／切）＝**4 本** |
+
+### 旧・ウェーブ表の C48
+
+| Wave | ユニット（並べた順） | 開始コマンド | 編成根拠（触るファイルと、同じウェーブの間の約束） |
+|---|---|---|---|
+| **C48**（6 本・整理 2 本＋v0.4.1 2 本＋windows-reactor 1 本＋割り込み 1 本・Fable 0・Opus 6） | ① ✅ `crate-tangle-survey`（整理・A・22・12-25 着地） ② ✅ `audit-app-leftovers`（整理・A・15・12-25 着地） ③ ✅ `raise-on-talk`（v0.4.1・A・14・12-26 着地） ④ ✅ `msix-package-build`（v0.4.1・A・27・12-25 着地） ⑤ ✅ `reactor-compact-text`（windows-reactor・A・4〜10・12-25 着地） ⑥ ✅ `surface-overflow-draw`（v0.4.5・A・27・12-26 着地） | ③ と ⑤ は `/kiro-start <名>`。ほかの 4 本はタスク分解まで `main` に在るので `/kiro-validate-design <名>` | 触るソースファイルの重なりは 0（② と ③ だけは下の約束で 0 にする）。① 新しい `crates/crate-survey/`・`doc/crate-survey.md`・`Cargo.lock`・`THIRD-PARTY-NOTICES.md`（**`Cargo.lock` の席はこの spec**）。② `crates/areka-session/src`（`ghost_switch.rs`・`ghost_switch_boot.rs`・`runtime_boot.rs` ほか）・areka-runtime の 6 ファイル・本体のテスト・`crates/log-capture-kit`。③ areka-runtime の `balloon_visibility*.rs`・`frame/window_state.rs`・`frame.rs`・sylphya の `persist/mod.rs`・`keytable.rs`・session の `alert.rs`・本体の `settings/`・`book/src/{usage-menu,trouble}.md`。④ `tools/*.ps1`・`dist/msix/`・`doc/msix-packaging.md`（Rust と Cargo に触らない）。⑤ `crates/areka-reactor/src/reactor_thread/`（`window/`・`metrics.rs`）と束縛。⑥ wintf・emo-compose・emo-present・emo-text の `actor_box.rs`・areka-input・session の `ghost_session_scope_rect.rs`・本体の `menu/win32.rs`。**約束**: ③ のテストは新しい兄弟のファイルに置き、`balloon_visibility_phase_{tests,log_tests,test_support}.rs` を直す必要が出たら ② の着地の後に直す。③ がメニューの開閉を見る口は `SessionHooks` に足し、`main.rs` に触らない。⑤ は `api.rs`・`runtime_check.rs`・`reactor_thread/mod.rs` に触らない。⑥ の新しいテストの宣言は areka-runtime の `lib.rs` に書く。① と ④ は `doc/README.md` の表に 1 行ずつ足す＝後の方が両方を残す |
+
+**C48 の開始コマンド**（`/kiro-next` の報告と同じ形・俯瞰の HTML がこの塊をコピーのボタンつきで出す・`/kiro-wave` はこの塊と spec 台帳の Fable の列を読む）:
+
+```
+Wave C48 6本（整理 2本＋v0.4.1 2本＋割り込み 2本）
+【構造の整理（リリース直後に先に流す）】
+Opus
+/kiro-validate-design crate-tangle-survey
+/kiro-validate-design audit-app-leftovers
+
+【本来の次の版 v0.4.1】
+Opus
+/kiro-start raise-on-talk
+/kiro-validate-design msix-package-build
+
+【windows-reactor（割り込み・v0.4.1 の着地を遅らせない）】
+Opus
+/kiro-start reactor-compact-text
+
+【割り込み（後の版 v0.4.5・v0.4.1 の着地を遅らせない）】
+Opus
+/kiro-validate-design surface-overflow-draw
+```
+
+
+### 旧・その先のウェーブ（整理と v0.4.1 の分）
+
+見込みなので、次の棚卸で確かめ直す。v0.4.1 は C51 で spec が 0 本になり、C52 で公開する。整理の残り 3 本（C53〜C55）は公開の後に続ける。仕様2〜仕様6 は文書だけのウェーブで、C49 のほかのウェーブと並べてよい。仕様2 の入る条件は全部そろっている。
+
+仕様3 からは「入る条件」の設計が `main` に入った spec から 1 本ずつ始めてよい（ウェーブの全部がそろうのを待たない）。「の設計」と書いていない行も、相手の設計が `main` に在ればよい。「着地」と書いた行だけは、実装が `main` に入るのを待つ。
+
+| ウェーブ | spec | 入る条件 | 要件定義 |
+|---|---|---|---|
+| C49 | `msix-app-identity` | C48 の `crate-tangle-survey`（`Cargo.lock` の席）と ✅ `audit-app-leftovers`（`ghost_switch.rs`・`ghost_switch_boot.rs`・12-25 着地）の着地。最初に開発機の測り（タスク 1.3）を済ませる | 済み（Opus） |
+| C49 | `doc-compat-architecture-rename` | C48 の着地（✅ `surface-overflow-draw`〔12-26 着地〕と emo-text ほか・`doc/README.md`）。文書だけのウェーブが走っていないこと。残りの席は次の棚卸で割り込みから組む | Opus |
+| C50（この 1 本だけ） | `crate-tangle-owners` | `crate-tangle-survey` の着地と、C49 までの背骨を触る spec の全部の着地。約 500 ファイルを触るので、ほかの spec を並べない | 済み（Opus） |
+| C51 の前か C51（席は次の棚卸で決める） | `msix-single-application` | `msix-app-identity`・✅ `msix-package-build`（12-25 着地）の着地。`msix-store-release` の初回の提出の前に終える。`crates/areka/src/main.rs` を触る spec とは並べない | Opus |
+| C51 | `msix-notification-listener`・`msix-store-release` | `msix-app-identity`・✅ `msix-package-build`（12-25 着地）・`crate-tangle-owners` の着地（`msix-notification-listener` は本体と kanade を触る）。`msix-store-release` の仕上げの文は、相手の設計が `main` に入ってから書く。残りの席は次の棚卸で割り込みから組む | Opus |
+| C51 | `reactor-window-reopen-growth` | ✅ `reactor-compact-text` の着地（`window/text.rs`・12-25 着地）。`/release` の直前のメモリリークの調べの席 | Opus |
+| C52 | `/release 0.4.1` | v0.4.1 の spec が 0 本 | — |
+| C53（この 1 本だけ） | `crate-tangle-interface` | `crate-tangle-owners` の着地。要件は C50 の間に文書だけ先に書いてよい。設計は着地の後 | Opus |
+| C54（この 1 本だけ） | `crate-tangle-tests-home` | `crate-tangle-interface` の着地 | Opus |
+| C55（この 1 本だけ） | `crate-tangle-src-folders` | `crate-tangle-tests-home` の着地 | 済み（Opus） |
+| C56 から | `clippy-199-lints`・`areka-test-wait-wording`・`tasktray-ghost-icon`・`keyframe-definition` ほか | `crate-tangle-src-folders` の着地（どれも背骨か `Cargo.lock` を触る） | Opus |
+
+```
+Wave C49（見込み）2本（整理 1本＋v0.4.1 1本）
+【構造の整理】
+Opus
+/kiro-start doc-compat-architecture-rename
+
+【本来の次の版 v0.4.1】
+Opus
+/kiro-validate-design msix-app-identity
+```
+
+```
+Wave C50（見込み）1本（整理 1本・この spec だけ）
+【構造の整理】
+Opus
+/kiro-validate-design crate-tangle-owners
+```
+
+```
+Wave C51（見込み）3本（v0.4.1 2本＋割り込み 1本）
+【本来の次の版 v0.4.1】
+Opus
+/kiro-start msix-notification-listener
+/kiro-start msix-store-release
+
+【メモリリークの調べ（版に縛らない）】
+Opus
+/kiro-start reactor-window-reopen-growth
+```
+
+### 旧・直接修正候補の注
+
+> **2026-12-25 棚卸62で直したもの**: この文書の古い行（公開した v0.4.0 の行・済んだリリースの申し送り・版の数と区分の数・途中で切れていた下の候補の文）。コードの直しは無い。
+
+### 旧・棚卸62の裁定
+
+## 棚卸62の裁定（2026-12-25・main `126e0f177`）
+
+> v0.4.0 は公開した。今の版は v0.4.1。前の棚卸から着地した実装は `balloon-offset-rescale-fix`・`dissolve-dots-fixed-to-target`・`key-press-event`・`reactor-compact-settings`・`user-manual-book`・`emo-text-color-glyph-reuse` の 6 本。
+
+1. **先に流す物**: クレートの構成の整理 5 本を本線の先頭に置く（決まりは「ウェーブ編成」の「構造の整理を先に流す」）。5 本の順は働きの依存で、縮められない（`crate-tangle-owners` は `crate-tangle-survey` の道具で前後を測り、`crate-tangle-src-folders` は前の 3 本が着地していないと始めない）。
+2. **測り直した範囲**: 19 本＝整理の 9 本・v0.4.1 の 5 本・windows-reactor の席の候補 3 本・v0.4.5 の 2 本。19 本とも brief に再測定の節を書いた。
+3. **分割・まとめ・起票**: なし。
+4. **ウェーブ C48**（6 本・Opus 6）: 整理 2 本・v0.4.1 2 本・windows-reactor 1 本・v0.4.5 1 本。`surface-overflow-draw` は背骨の 4 クレートを触るので、`crate-tangle-owners` の前に入れないと C56 より後になる。
+5. **取らなかった先頭**: `msix-app-identity`（`crate-tangle-survey` と `Cargo.lock` の席・`audit-app-leftovers` と `ghost_switch.rs`。C49 で取る）・`doc-compat-architecture-rename`（`surface-overflow-draw` と `doc/COMPAT_ARCHITECTURE.md` を名指す emo-text のファイル群・`msix-package-build` と `doc/README.md`。C49 で取る）・`tasktray-ghost-icon`（`audit-app-leftovers` と `runtime_boot.rs`）・`keyframe-definition`（`Cargo.lock` の席・`surface-overflow-draw` と emo-compose の `lib.rs`）・`clippy-199-lints` と `areka-test-wait-wording`（整理の 5 本の後に数え直す）。
+6. **v0.4.1 の公開までの長さ**: あと 4 ウェーブ（C48〜C51）で、C52 が公開。整理を先にしたので延びた。
+7. **Fable/Opus**: C48 に Fable は無い。要件定義が残るのは `raise-on-talk`（手前へ出す働きと設定の書き方に先例がある）と `reactor-compact-text`（並べ方は決まっている）。
+8. **開発者の決めが要る物**: なし。`crate-tangle-owners` の隣には何も並べない（`msix-notification-listener` と本体・kanade のファイルが重なる）。
+9. **見つけた穴**: `tasktray-ghost-icon` の要件 9.1 とタスク 4.2 が直すと決めた `dist/README.txt` の文は、今は `book/src/usage.md` に在る。`surface-overflow-draw` は、着地した `EmoPresenter::drawn_extent` が余白の無い大きさを答え続けることを確かめるテストが要る。手元の Rust は 1.101.0 で、`clippy-199-lints` の数は全部古い。

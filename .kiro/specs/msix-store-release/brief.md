@@ -1,6 +1,6 @@
 # Brief: msix-store-release
 
-> 起票: 2026-12-16。MSIX 版とストア公開の 4 本の 4 本目（CI・ストア申請・文書）。区分 A・版 v0.4.1。初回の zip 版と MSIX 版を `/release 0.4.1` で揃えて出す。
+> 起票: 2026-12-16。MSIX 版とストア公開の 4 本の 4 本目（CI・ストア申請・文書）。区分 A・版 v0.4.2。初回の zip 版と MSIX 版を `/release 0.4.2` で揃えて出す。
 
 ## Problem
 MSIX 版をストアへ出す道と、ストアに載せるための材料が無い。リリースの流れも、zip 版の GitHub Releases と winget の更新が CI と手元のスキルに分かれていて、MSIX 版を足す場所が決まっていない。
@@ -43,7 +43,7 @@ MSIX 版をストアへ出す道と、ストアに載せるための材料が無
 - **winget の更新は CI へ移す**。fork へ書き込める PAT を Secrets に入れる。
 - **ストアへの提出は変数で止めておける**。初回の公開が済んでから開ける。
 - **PR ではビルドの確かめだけ**（「きっかけはタグ」の決めは公開と提出について残る）。
-- **初回のリリースは `/release 0.4.1`**（zip 版と MSIX 版を揃えて出す）。ストアの版は本命 `0.4.1.0`、断られたら `1.4.1.0`（`msix-package-build` の版の変換）。
+- **初回のリリースは `/release 0.4.2`**（zip 版と MSIX 版を揃えて出す）。ストアの版は本命 `0.4.2.0`、断られたら `1.4.2.0`（`msix-package-build` の版の変換）。
 
 採らなかった案:
 - **0.4.0 の MSIX を後から作る**: タグ `v0.4.0` の中身にこの 4 本のアプリ側の直しが入らず、版と中身が食い違う。
@@ -67,7 +67,7 @@ MSIX 版をストアへ出す道と、ストアに載せるための材料が無
 
 ## Upstream / Downstream
 - **Upstream**: `msix-package-build`（CI が呼ぶスクリプト）・`msix-app-identity`・`msix-notification-listener`（申請の文と README が書く動き）。✅ `release-ci-workflow`・✅ `winget-manifest-submission`・✅ `release-cycle`。
-- **Downstream**: `/release 0.4.1`。製品 ID が決まった後の README の追記。
+- **Downstream**: `/release 0.4.2`。製品 ID が決まった後の README の追記。
 
 ## Existing Spec Touchpoints
 - **Extends**: 完了 `release-ci-workflow`（`release.yml`）・完了 `winget-manifest-submission`（winget の更新の置き場を CI へ）・`/release` のスキル。
@@ -75,7 +75,7 @@ MSIX 版をストアへ出す道と、ストアに載せるための材料が無
 
 ## Constraints
 - 開発者の手で行う作業（この spec はその手前で止まり、チェックリストで示す）:
-  - Partner Center: 開発者登録・アプリ名「areka」の予約・Identity の値（Name・Publisher・PublisherDisplayName）と製品 ID の取得・初回の提出（`.msixupload` を上げ、版 `0.4.1.0` が通るかを見る・`runFullTrust` の理由と認定の注意書きを書く・掲載情報とプライバシーポリシーの URL を入れる）。
+  - Partner Center: 開発者登録・アプリ名「areka」の予約・Identity の値（Name・Publisher・PublisherDisplayName）と製品 ID の取得・初回の提出（`.msixupload` を上げ、版 `0.4.2.0` が通るかを見る・`runFullTrust` の理由と認定の注意書きを書く・掲載情報とプライバシーポリシーの URL を入れる）。
   - Entra ID: アプリの登録と Partner Center での Manager の役割・Tenant ID・Client ID・Client Secret・Seller ID。
   - GitHub Secrets と変数: 上の 4 つ・winget の fork へ書き込める PAT・ストアへの提出を開ける変数。
 - 開発者アカウントは 2027-03-23 までにアプリを 1 本公開する必要がある（Microsoft の認定チームの通知）。初回の提出の手順は、この日付に間に合う日取りで開発者に示せる形にする。
@@ -98,7 +98,7 @@ MSIX 版をストアへ出す道と、ストアに載せるための材料が無
 - `msix-single-application` が、初回の提出より前に Application を 1 つにする。初回の提出の手順は、その着地の後の形で書く。
 - 着地の後に残る WACK の指摘: 「ブロック済みの実行可能ファイル」（任意・15 件）と DPI の警告（`areka-mcp-bridge.exe`）。認定の注意書きで触れるかを要件の段で決める。
 - 記録: `msix-package-build` の `research.md` 11.6。
-- タグ `v0.4.1` を打つ前に、Partner Center の下書きへ `.msixupload` を試しに上げ、版 `0.4.1.0` が通るかを見る（`design.md` の W8。上げる操作は開発者の了解を取ってから）。断られたら `tools/msix-common.ps1` の `ConvertTo-MsixVersion` の 1 行と自動テストを直してからタグを打つ（`doc/msix-packaging.md` 7 章）。
+- タグ `v0.4.2` を打つ前に、Partner Center の下書きへ `.msixupload` を試しに上げ、版 `0.4.2.0` が通るかを見る（`design.md` の W8。上げる操作は開発者の了解を取ってから）。断られたら `tools/msix-common.ps1` の `ConvertTo-MsixVersion` の 1 行と自動テストを直してからタグを打つ（`doc/msix-packaging.md` 7 章）。
 - CI からの呼び方と拾う名前は、`msix-package-build` の `design.md`「CI への約束」。名前が `areka-localdev-` で始まる物は提出しない。
 - Identity の値は引数で渡す。空の引数は終了コード 3 で止まる。環境変数だけで渡すと、3 つとも空のときに手元用の物ができて、終了コード 0 になる。
 - `makepri` の出力に Identity の Name が出る。CI の記録に出したくなければマスクする。
