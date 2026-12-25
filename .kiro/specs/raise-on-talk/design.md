@@ -132,8 +132,8 @@ crates/
 
 - `crates/areka-emo-text/src/actor.rs` — 回数の欄を足し、`apply_cue` の `ClearAll` の腕と追記の枝で 1 ずつ進める。
 - `crates/areka-emo-text/src/actor_append.rs` — `TalkOpenings` と `talk_openings()` を置き、テストを宣言する。
-- `crates/wintf/src/ecs/window/other_window.rs` — `WindowFacts` に `captioned: bool` を足し、`read_facts` で読む。手書きの `Debug` にも足す。
-- `crates/wintf/src/ecs/window/other_window_tests.rs` — 題名バーの有無を読む確かめを足す。
+- `crates/wintf/src/ecs/window/other_window.rs` — `WindowFacts` に `captioned: bool` を足し、`read_facts` で読む。所有された窓の枠も読む。手書きの `Debug` にも足す。
+- `crates/wintf/src/ecs/window/other_window_tests.rs` — 題名バーの有無を読む確かめを足す。`an_owned_window_has_no_frame` を、所有された窓の枠も読める確かめに替える。
 
 **配置**
 
@@ -277,7 +277,7 @@ flowchart TB
 | Component | Layer | Intent | Req Coverage | Key Dependencies | Contracts |
 |-----------|-------|--------|--------------|------------------|-----------|
 | TalkOpenings | areka-emo-text | 台本の頭と追記の始まりを数える | 1.2, 1.4 | `apply_cue` | State |
-| WindowFacts | wintf | 前面の窓に題名バーが在るかを足す | 2.2 | `get_window_long_ptr` | State |
+| WindowFacts | wintf | 題名バーの有無を足し、所有された窓の枠も読む | 2.2 | `get_window_long_ptr` | State |
 | FullScreenJudge | areka-placement | 全画面のアプリがゴーストと同じモニタに在るか | 2.2, 2.4, 5.3 | `OtherWindows`, `monitor_frames` | Service |
 | RaiseOnTalkSetting | areka-placement | 席の設定の値の読み書き | 3.2, 3.3, 3.4, 3.8 | `Kvs`, `load_restored_state` | Service, State |
 | RaiseOnTalkKey | areka-sylphya | 値の鍵と既定 | 4.3 | 鍵の表 | Data |
@@ -317,7 +317,8 @@ impl TextLayerRuntime {
 ファイル: `crates/wintf/src/ecs/window/other_window.rs`
 
 - `pub captioned: bool` を足す。`GWL_STYLE` に `WS_CAPTION` の全部のビットが立っていれば真である。
-- 読めないのは窓が読みの途中で消えたときなので、偽にする。
+- 題名バーを読めないのは窓が読みの途中で消えたときなので、偽にする。
+- `read_facts` は、所有された窓でも `cloaked` と `frame` を読む。所有された窓が全画面になるアプリを見つけるためである。`unsittable` は `owned` を最初に見るので、所有された窓に座れない決まりは変わらない。2 つの欄の説明も合わせる。
 
 ### 配置
 
@@ -355,7 +356,7 @@ fn judge(
 | 条件 | 答え |
 |---|---|
 | 前面の窓が無い、または読む前に消えた | `Ok(false)` |
-| areka の窓、シェルの窓（`is_shell`）、所有された窓、非表示・最小化・隠れの窓 | `Ok(false)` |
+| areka の窓、シェルの窓（`is_shell`）、非表示・最小化・隠れの窓 | `Ok(false)` |
 | 前面の窓の枠が読めない | `Err(NoFrame)` |
 | 下の「覆っている」モニタのどれかに、ゴーストの窓の矩形が 1 画素でも重なる | `Ok(true)` |
 | それ以外 | `Ok(false)` |
@@ -366,6 +367,8 @@ fn judge(
 - 題名バーが無い（`captioned` が偽）。タスクバーを自動で隠すモニタとタスクバーの無いモニタでは、最大化した窓もモニタの全部を覆う。このモニタでだけ、題名バーの有無で最大化と全画面を分ける。
 
 `OtherWindows` が World に無ければ `Err(NoWindowPort)`、モニタの表が無いか 0 台なら `Err(NoMonitors)` を返す。モニタをまたぐゴーストの窓は、重なる全部のモニタに在るとみなす。
+
+全画面のアプリが開いた小さなダイアログに入力先がある間は、前面の窓がモニタを覆わないので、全画面とは判定しない。
 
 #### RaiseOnTalkSetting
 
@@ -567,9 +570,9 @@ pub(super) fn run_raise_on_talk_phase(
 | `actor_openings_tests.rs` | 台本の頭と追記の合図で 1 ずつ進み、`\c`・字・`\s`・先読みでは進まない | 1.3, 1.4 |
 | `raise_on_talk_tests.rs` の `note` | 「話し始めの状態」の表の 4 行と、頭と追記が同じフレームに重なる場合 | 1.3, 1.4, 1.6, 1.7, 3.4 |
 | `raise_on_talk_tests.rs` の `decide` | 理由の優先の順。設定とメニューで決まるときは全画面を読まない | 2.1, 2.2, 3.5 |
-| `full_screen_tests.rs` の `judge` | 全画面、作業領域までの最大化、自動で隠すタスクバーのモニタでの最大化と全画面、別のモニタ、またぐ窓、シェルの窓、areka の窓、前面の窓なし、枠が読めない | 2.2, 2.4 |
+| `full_screen_tests.rs` の `judge` | 全画面、作業領域までの最大化、自動で隠すタスクバーのモニタでの最大化と全画面、別のモニタ、またぐ窓、所有された全画面の窓、シェルの窓、areka の窓、前面の窓なし、枠が読めない | 2.2, 2.4 |
 | `placement` の `raise_on_talk_tests.rs` | 値なし・`true`・`false`・読めない値の読み。書けたときだけ席の値が変わり、別の席は変わらない | 3.2, 3.3, 3.7 |
-| `other_window_tests.rs` | 題名バーの有無を読む | 2.2 |
+| `other_window_tests.rs` | 題名バーの有無と、所有された窓の枠を読む | 2.2 |
 
 ### Integration Tests
 
@@ -589,10 +592,10 @@ pub(super) fn run_raise_on_talk_phase(
 
 ### 実機の確かめ
 
-実装の最後に 1 回、10 分ほどで行う。下の場面ごとに、MCP の `sakurascript` で短い台本を 1 本送り、記録の `event` と `reason` を読む。
+実装の最後に 1 回、10 分ほどで行う。画面を占有するので、排他テストの机を取ってから始める。下の場面ごとに、MCP の `sakurascript` で短い台本を 1 本送り、記録の `event` と `reason` を読む。
 
 1. 普通の窓の裏に置く → `raise_on_talk`。入力先が変わらず、台詞の途中でほかの窓を前に出せることも見る。
-2. ブラウザの F11、動画の全画面、スライドショー、枠の無い全画面のゲーム → `full_screen`。
+2. ブラウザの F11、動画の全画面、スライドショー、枠の無い全画面のゲーム（無ければ、枠の無い全画面の窓を出す小さなスクリプトで代える） → `full_screen`。
 3. 最大化した窓 → `raise_on_talk`。タスクバーを自動で隠す設定と、タスクバーを出していない 2 台目のモニタでも同じになることを見る。
 4. 右クリックメニューを開く → `menu_open`。
 
