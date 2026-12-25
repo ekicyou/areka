@@ -162,3 +162,9 @@
   Windows.UI.ViewManagement.UISettings::CreateInstance
   Windows.UI.ViewManagement.IUISettings2::get_TextScaleFactor
   GetClientRect
+  WM_GETMINMAXINFO
+  MINMAXINFO
+  WM_NCDESTROY
+  GetDpiForWindow
+  SM_CXSIZEFRAME
+  SM_CXPADDEDBORDER

@@ -2,7 +2,6 @@
 
 use std::cell::Cell;
 use std::collections::BTreeMap;
-use std::ptr::null_mut;
 use std::rc::Rc;
 use std::time::Instant;
 
@@ -16,6 +15,7 @@ use windows_reactor::{
     VerticalAlignment, View, ViewContext, VirtualKey, WindowConstraints, WindowVisuals, keyed,
 };
 
+use super::bounds;
 use super::rows::{heading, note, parts, row, text};
 use super::text::scroller;
 use super::whole_window;
@@ -24,18 +24,13 @@ use crate::api::{
     SettingValue, SettingsItem, SettingsNotice, SettingsPage, SettingsPageId, SettingsSection,
     SettingsSubject, SettingsWindowDescription,
 };
-use crate::bindings::{
-    GetClientRect, GetWindowRect, HWND, IUISettings2, MONITOR_DEFAULTTONEAREST, MonitorFromWindow,
-    RECT, SWP_NOACTIVATE, SetWindowPos, UISettings,
-};
+use crate::bindings::{HWND, IUISettings2, UISettings};
 use crate::reactor_thread::metrics::{
     CHOICE_WIDTH, COMBO_MIN_WIDTH, MAX_CONTENT, MIN_CLIENT, NUMBER_WIDTH, OUTER_SIDE, OUTER_TOP,
-    PART_WIDTH, SECTION_GAP, SLIDER_WIDTH, SWITCH_MARGIN, TEXT_DROP, fit_to_work_area,
-    minimum_size, pane_width, settings_client_size, text_width_scale,
+    PART_WIDTH, SECTION_GAP, SLIDER_WIDTH, SWITCH_MARGIN, TEXT_DROP, pane_width,
+    settings_client_size, text_width_scale,
 };
-use crate::reactor_thread::receiver::work_area_of;
 use crate::reactor_thread::send_notice;
-use crate::reactor_thread::tray_picture::monitor_dpi;
 
 thread_local! {
     static OPEN_HWND: Cell<Option<HWND>> = const { Cell::new(None) };
@@ -368,58 +363,16 @@ fn read_text_scale() -> f64 {
 
 /// 開いた窓を、画面の作業域に収まらないときだけ 1 回直し、窓に渡す最小の大きさを答える。
 fn fit_open_window(hwnd: HWND, scale: f64) -> (f64, f64) {
-    try_fit(hwnd, scale).unwrap_or_else(|reason| {
+    let base = (MIN_CLIENT.0 * scale, MIN_CLIENT.1);
+    bounds::fit(hwnd, base).unwrap_or_else(|reason| {
         warn!(
             event = "reactor_settings_window_failed",
             step = "fit",
             error = reason.as_str(),
             "[window::settings::fit_open_window] the window may not fit the work area"
         );
-        (MIN_CLIENT.0 * scale, MIN_CLIENT.1)
+        base
     })
-}
-
-fn try_fit(hwnd: HWND, scale: f64) -> Result<(f64, f64), String> {
-    let refused = |call: &str| format!("{call}: {}", windows_core::Error::from_thread());
-    // SAFETY: MonitorFromWindow only reads the window; a gone window gives some monitor.
-    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST as u32) };
-    let work = work_area_of(monitor).ok_or_else(|| refused("GetMonitorInfoW"))?;
-    let dpi = monitor_dpi(monitor).ok_or("GetDpiForMonitor failed")?;
-    let mut window = RECT::default();
-    // SAFETY: `window` is writable; a gone window only makes the call fail.
-    if !unsafe { GetWindowRect(hwnd, &mut window) }.as_bool() {
-        return Err(refused("GetWindowRect"));
-    }
-    if let Some(fitted) = fit_to_work_area(window, work) {
-        // SAFETY: every argument is a plain value; a gone window only makes the call fail.
-        let moved = unsafe {
-            SetWindowPos(
-                hwnd,
-                null_mut(),
-                fitted.left,
-                fitted.top,
-                fitted.right - fitted.left,
-                fitted.bottom - fitted.top,
-                SWP_NOACTIVATE as u32,
-            )
-        };
-        if !moved.as_bool() {
-            return Err(refused("SetWindowPos"));
-        }
-    }
-    let mut client = RECT::default();
-    // SAFETY: `client` is writable; a gone window only makes the call fail.
-    if !unsafe { GetClientRect(hwnd, &mut client) }.as_bool() {
-        return Err(refused("GetClientRect"));
-    }
-    if client.right <= 0 || client.bottom <= 0 {
-        return Err("the client area is empty".to_string());
-    }
-    Ok(minimum_size(
-        (MIN_CLIENT.0 * scale, MIN_CLIENT.1),
-        (client.right, client.bottom),
-        dpi,
-    ))
 }
 
 impl Component for SettingsWindow {
