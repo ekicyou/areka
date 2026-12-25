@@ -141,7 +141,7 @@ pub(super) fn raise_observed(
 
 /// 話し始めなら手前に出す。文字の提示の後、状態の報告の前に呼ぶ。
 ///
-/// 窓の一式がまだ無い席では、席に設定の値も無いので、台本の始まりを数えずに次のフレームへ回す。
+/// 窓の一式がまだ無い席では、設定の値を読まず、台本の始まりを数えずに次のフレームへ回す。
 pub(super) fn run_raise_on_talk_phase(
     wiring: &mut RuntimeWiring,
     seat: GhostSeatId,

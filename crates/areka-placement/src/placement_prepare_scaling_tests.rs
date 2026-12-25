@@ -20,7 +20,6 @@ use super::*;
 use crate::display_scaling::{DisplayScaling, StandardSizes};
 use crate::follow::{MonitorSnapshot, OffsetBase};
 use crate::persist::{char_pos_entries, load_restored_state, restore_and_judge};
-use crate::raise_on_talk::seat_raise_on_talk;
 use crate::resolver::{PointPx, SizePx};
 use crate::sample_test_support::{
     BALLOON0_H, BALLOON0_W, SCOPE0_H, SCOPE0_W, balloon_root, emo2_root,
@@ -168,7 +167,6 @@ fn check_seat_and_window_parts(dpi: u32) {
                 balloon_dontmove: &BTreeSet::new(),
                 restored_scopes: &BTreeMap::new(),
                 scaling: prepared.scaling,
-                raise_on_talk: prepared.raise_on_talk,
                 balloon_settled: &prepared.balloon_settled,
             },
         );
@@ -276,17 +274,10 @@ fn the_standard_offset_base_carries_the_remembered_zoom() {
     });
 }
 
-/// 覚えた「話すときに手前に出る」が準備の結果に載り、同じ席へ据え直すと新しい値に替わる。
+/// 覚えた「話すときに手前に出る」が準備の結果に載る。
 #[test]
-fn seeding_the_seat_again_replaces_the_remembered_raise_on_talk() {
+fn prepare_carries_the_remembered_raise_on_talk() {
     with_com_initialized(|| {
-        let mut world = World::new();
-        let names = GhostSeatNames {
-            name: "えも".to_string(),
-            sakura_name: "むらさき".to_string(),
-        };
-        let seat = GhostSeatIndex::allocate(&mut world, names).0;
-        let mut first = None;
         for (i, (remembered, expected)) in [(Some("false"), false), (None, true)]
             .into_iter()
             .enumerate()
@@ -299,31 +290,6 @@ fn seeding_the_seat_again_replaces_the_remembered_raise_on_talk() {
             let (root, balloon) = ghost(temp.path(), memory);
             let prepared = prepare(&root, &balloon, 96);
             assert_eq!(prepared.raise_on_talk, expected, "{remembered:?}");
-
-            if i == 0 {
-                spawn_ghost_windows(&mut world, seat, &prepared.placements, &prepared.titles);
-            }
-            seed_seat_windows_state(
-                &mut world,
-                seat,
-                SeatWindowsSeed {
-                    clamped: false,
-                    default_basis: prepared.default_basis,
-                    sticky_window_raw: None,
-                    balloon_dontmove: &BTreeSet::new(),
-                    restored_scopes: &BTreeMap::new(),
-                    scaling: prepared.scaling,
-                    raise_on_talk: prepared.raise_on_talk,
-                    balloon_settled: &prepared.balloon_settled,
-                },
-            );
-            let setting = seat_raise_on_talk(&world, seat);
-            assert_eq!(setting.is_on(), expected, "{remembered:?}");
-            first.get_or_insert(setting);
         }
-        assert!(
-            !first.expect("最初に据えた値").is_on(),
-            "据え直しは前に据えた値の持ち手へ届かない"
-        );
     });
 }

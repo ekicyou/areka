@@ -5,7 +5,9 @@ use std::time::{Duration, Instant};
 
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::resolve_with_shell;
-use areka_placement::seat_windows::seat_windows;
+use areka_placement::raise_on_talk::RaiseOnTalkSetting;
+use areka_placement::seat_windows::{seat_state, seat_windows};
+use areka_sylphya::{PersistKey, PersistOutcome, PersistScope, ScopeRoots, save_scope};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use super::{commit_ghost_windows, prepare_ghost_windows};
@@ -70,6 +72,36 @@ fn a_four_character_descript_boots_four_scopes() {
         (descript, windows),
         (vec![0, 1, 2, 3], vec![0, 1, 2, 3]),
         "(結線へ渡す集まり, 席の窓)"
+    );
+}
+
+/// 覚えた「話すときに手前に出る」は、投函した時点（窓が着く前）で席に在る。
+#[test]
+fn the_remembered_raise_on_talk_is_on_the_seat_as_soon_as_the_windows_are_posted() {
+    let mut rig = rig_a();
+    let master = rig.root.ghost_dir("A").join("ghost").join("master");
+    let roots = ScopeRoots {
+        ghost: Some(areka_ghost::sylphya_wiring::profile_areka_root(&master)),
+        ..ScopeRoots::default()
+    };
+    let saved = save_scope(
+        PersistScope::Ghost,
+        &roots,
+        &areka_sylphya::store::fs_backend(),
+        vec![(PersistKey::RaiseOnTalk, "false".to_owned())],
+    );
+    assert_eq!(saved, PersistOutcome::Saved);
+    let cfg = rig.cfg("A");
+    let prepared = prepare_ghost_windows(&mut rig.world, &cfg).expect("配置の準備は通る");
+    let seat = areka_placement::test_support::ensure_first_seat(&mut rig.world);
+
+    commit_ghost_windows(&mut rig.world, prepared, seat);
+
+    let on = seat_state::<RaiseOnTalkSetting>(&rig.world, seat).map(RaiseOnTalkSetting::is_on);
+    assert_eq!(
+        (on, seat_windows(&rig.world, seat).is_some()),
+        (Some(false), false),
+        "(席の値, 窓の正本)"
     );
 }
 

@@ -10,7 +10,6 @@ use crate::balloon_settled::{BalloonSettled, record_settled};
 use crate::chain_finalize::AdjacencyMark;
 use crate::display_scaling::DisplayScalingSeed;
 use crate::persist::RestoredPositionsClamped;
-use crate::raise_on_talk::RaiseOnTalkSetting;
 use crate::reset_pos::DefaultPlacementBasis;
 use crate::seat::{GhostSeatId, GhostSeatIndex};
 use crate::spawn::{GhostWindowMarker, GhostWindows};
@@ -125,7 +124,6 @@ pub struct SeatWindowsSeed<'a> {
     pub balloon_dontmove: &'a BTreeSet<u32>,
     pub restored_scopes: &'a BTreeMap<usize, Option<AdjacencyMark>>,
     pub scaling: DisplayScalingSeed,
-    pub raise_on_talk: bool,
     pub balloon_settled: &'a BTreeMap<usize, BalloonSettled>,
 }
 
@@ -134,11 +132,7 @@ pub fn seed_seat_windows_state(world: &mut World, seat: GhostSeatId, seed: SeatW
     put_seat_state(
         world,
         seat,
-        (
-            RestoredPositionsClamped(seed.clamped),
-            seed.default_basis,
-            RaiseOnTalkSetting::new(seed.raise_on_talk),
-        ),
+        (RestoredPositionsClamped(seed.clamped), seed.default_basis),
     );
     crate::display_scaling::seed_display_scaling(world, seat, seed.scaling);
     // 帳簿は窓を作った後に据える（据える前に作った窓へ書き手が届く）。

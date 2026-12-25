@@ -288,7 +288,7 @@ pub struct PreparedPlacement {
     pub balloon_dontmove: BTreeSet<u32>,
     /// 採寸に使った席の表示倍率の設定と元の大きさ（窓を作る閉包が席と窓へ据える）。
     pub scaling: display_scaling::DisplayScalingSeed,
-    /// 覚えた「話すときに手前に出る」の値（窓を作る閉包が席へ据える）。
+    /// 覚えた「話すときに手前に出る」の値（窓の投函が席へ据える）。
     pub raise_on_talk: bool,
     /// スコープごとのバルーンを置いた側（記憶を重ねる前の `placements` から答える）。
     pub balloon_settled: std::collections::BTreeMap<usize, balloon_settled::BalloonSettled>,

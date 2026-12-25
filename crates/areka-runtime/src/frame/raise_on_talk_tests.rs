@@ -391,7 +391,7 @@ fn a_talk_that_starts_before_the_windows_exist_waits_without_an_error() {
     let mut world = World::new();
     ensure_first_seat(&mut world);
     world.insert_resource(FrameTime(at_ms(0)));
-    // 席を作ってから窓の一式が着くまで、席に設定の値は無い。
+    // 値を外しておくと、窓が着く前に読んだときに error が残る。
     areka_placement::seat_windows::remove_seat_state::<RaiseOnTalkSetting>(&mut world, SEAT);
     wiring.runtime.borrow_mut().apply_cue(&head(at_ms(0)));
 

@@ -138,11 +138,10 @@ crates/
 **配置**
 
 - `crates/areka-placement/src/lib.rs` — モジュールの宣言。`PreparedStages` と `PreparedPlacement` に `raise_on_talk: bool` を足し、表示倍率の読みの隣で読む。
-- `crates/areka-placement/src/seat_windows.rs` — `SeatWindowsSeed` に `raise_on_talk: bool` を足し、席へ据える。
 - `crates/areka-placement/src/follow.rs` — `full_screen` の宣言と再輸出。
 - `crates/areka-placement/src/follow/osuwari_target.rs` — `is_shell` を `pub(super)` にする。
 - `crates/areka-placement/src/test_support/other_windows.rs`・`follow_osuwari_target_tests.rs`・`follow_osuwari_watch_tests.rs` — `WindowFacts` を全部の欄で組む所に `captioned` を足す。
-- `crates/areka-placement/src/balloon_settled_tests.rs`・`persist_osuwari_tests.rs`・`placement_prepare_scaling_tests.rs` — `SeatWindowsSeed` を組む所に値を足す。
+- `crates/areka-placement/src/placement_prepare_scaling_tests.rs` — 覚えた値が準備の結果に載る確かめを足す。
 - `crates/areka-placement/src/placement_prepare_tests.rs`・`scope_add_scaling_tests.rs` — `PreparedStages` を組む所に値を足す。
 - `crates/areka-placement/src/display_scaling.rs`・`display_scaling_tests.rs` — `load_display_scaling` を消す。
 
@@ -153,7 +152,6 @@ crates/
 - `crates/areka-runtime/src/frame/window_state.rs` — 席の生きている窓を集める処理を `live_targets` に分け、`push_band_op` と一緒に `pub(super)` にする。
 - `crates/areka-runtime/src/frame/status_report.rs` — `BalloonStatusLedger::any_showing()` を足す。
 - `crates/areka-runtime/src/session_hooks.rs` — `menu_open` を足す（`NO_BODY` では偽）。
-- `crates/areka-runtime/src/frame_display_scaling_boot_test_support.rs` — `SeatWindowsSeed` を組む所に値を足す。
 - `crates/areka-placement/src/test_support.rs`・`crates/areka-session/src/ghost_seats_test_support.rs`・`ghost_seats_pair_test_support.rs` — 表示倍率の値を据えるテスト用の席に、`RaiseOnTalkSetting` も据える。
 
 **記憶・起動・本体**
@@ -161,7 +159,9 @@ crates/
 - `crates/areka-sylphya/src/persist/mod.rs`・`keytable.rs` — `PersistKey::RaiseOnTalk` と、既定 `true` の行を足す。
 - `crates/areka-sylphya/src/keytable_tests.rs`・`persist/persist_tests.rs` — 鍵の一覧に足す。ファイルの行の数を 24 に直す。
 - `crates/areka-session/src/hooks.rs` — `menu_open: areka_input::hold::is_held` を据える。
-- `crates/areka-session/src/ghost_session.rs` — `PreparedPlacement` の値を `SeatWindowsSeed` へ渡す。
+- `crates/areka-session/src/ghost_session.rs` — `PreparedWindows` に `raise_on_talk: bool` を足して `PreparedPlacement` の値を渡し、`commit_ghost_windows` が席へ据える。
+- `crates/areka-session/src/app_exit_seat_tests.rs`・`crates/areka/src/session_tests/ghost_session_restart_tests.rs` — `PreparedWindows` を組む所に値を足す。
+- `crates/areka-session/src/boot_scopes_tests.rs` — 投函した時点で席に値が在る確かめを足す。
 - `crates/areka-session/src/alert.rs`・`alert_memory_write_tests.rs` — 書けなかった値の名前「話すときに手前に出る」を足す。
 - `crates/areka/src/settings/model.rs`・`apply.rs`・`mod.rs` — 項目・値の検査・記述の組み立て。
 - `crates/areka/src/settings/model_tests.rs`・`settings_tests.rs` — `SettingsView` を組む所に値を足す。
@@ -399,7 +399,8 @@ pub fn write_raise_on_talk(kvs: &Kvs, setting: &RaiseOnTalkSetting, on: bool) ->
 - 書式の読みは `display_scaling::parse_balloon_sync`（`true`・`false` だけ）を使う。
 - 値を読むのは毎フレームの相と設定の窓、書くのは書きの列のスレッドである。真偽値 1 つなので、順序は `Relaxed` でよい。
 - 書けなかった（`Withheld` を含む）ときは席の値を変えない。読み取りだけの起動では、覚えている値に従い続ける。
-- 窓を作った直後に `seed_seat_windows_state` が上書きで据える。ゴーストの切り替えと読み直しでは、記憶から読み直した値に替わる。
+- `commit_ghost_windows` が、窓を作る閉包を作業プールへ渡す前に、上書きで席へ据える。ゴーストの切り替えと読み直しでは、記憶から読み直した値に替わる。
+- 起動・切り替え・読み直し・2 体目以降の起動は、席に実行系を入れた後、同じ同期の処理の中で `commit_ghost_windows` を呼ぶ。MCP と設定の窓が宛先にできる席には、窓が着く前でも新しい値が在り、その間に届いた書きも席の値を変える。
 
 ### 実行時
 
@@ -587,6 +588,8 @@ pub(super) fn run_raise_on_talk_phase(
 | `raise_on_talk_beside_tests.rs` | 偽の画面で、`--zorder=back` で座るゴーストが、同じフレームの確定段の後に相手の奥に居る。常に手前なら帯の最上に居る。ほかのゴーストの順は変わらない | 1.9, 1.10, 1.11 |
 | `settings/raise_on_talk_tests.rs` | 見出しと項目が出る。変えると出している席だけに書き、読み取りだけなら変えられない | 3.1, 3.3, 3.7 |
 | `mcp/set_property_raise_on_talk_tests.rs` | 答えの文が `areka-tools.md` の表と一致する。書いた値を読み返せ、開いている設定の窓の表示も替わる | 4.1, 4.2, 4.3 |
+| 同上 | ゴーストを読み直している間に届いた書きが、窓が着いた後も席と記憶に残る | 3.3, 3.4, 4.1 |
+| `boot_scopes_tests.rs` | 覚えた値が、投函した時点で席に在る | 3.3 |
 | `alert_memory_write_tests.rs` | 知らせの文に「話すときに手前に出る」が出る | 3.8 |
 
 字の提示は GPU を使うので、シェル内バルーンの字は、観測の値（`glyph_visible`）として渡して確かめる。
