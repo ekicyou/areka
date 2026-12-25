@@ -8,7 +8,9 @@ use std::sync::{PoisonError, RwLock};
 use bevy_ecs::prelude::*;
 use tracing::{debug, trace};
 
-use crate::bindings::{CW_USEDEFAULT, HWND, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER};
+use crate::bindings::{
+    CW_USEDEFAULT, HWND, IsIconic, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, WINDOWPOS,
+};
 use crate::ecs::types::{InsetsPx, Point, RectI};
 use crate::win_style::SetWindowPosFlags;
 
@@ -159,6 +161,14 @@ pub fn apply_window_insets(
             trace!(hwnd = ?handle.hwnd(), "[apply_window_insets] CW_USEDEFAULT なので積まない");
             continue;
         }
+        if !needs_command(handle.hwnd(), insets) {
+            continue;
+        }
+        // 最小化の間の `WindowPos` は小さい矩形なので、表を替えずに待ち、元に戻ってから積む。
+        if is_minimized(handle.hwnd()) {
+            trace!(hwnd = ?handle.hwnd(), "[apply_window_insets] 最小化した窓なので積まない");
+            continue;
+        }
         let pending = if target(handle.hwnd()) == insets {
             take_retry(handle.hwnd())
         } else {
@@ -197,6 +207,14 @@ pub fn apply_window_insets(
 /// 求める余白。表に無い窓は 0。
 fn target(hwnd: HWND) -> InsetsPx {
     ROWS.with_borrow(|rows| rows.get(&hwnd).map_or_else(InsetsPx::default, |r| r.target))
+}
+
+/// 余白が表の求める余白と違うか、積み直しの 1 度が残っているか。表は替えない。
+fn needs_command(hwnd: HWND, insets: InsetsPx) -> bool {
+    ROWS.with_borrow(|rows| match rows.get(&hwnd) {
+        Some(row) => row.target != insets || (row.target != row.applied && !row.retried),
+        None => insets != InsetsPx::default(),
+    })
 }
 
 /// 求める余白を替え、積み直しを 1 度だけ許す。書いた余白と違えば `true`。
@@ -241,7 +259,8 @@ fn rect_at(x: i32, y: i32, width: i32, height: i32) -> RectI {
 /// 流す指令が位置と大きさの両方を書く窓の「書いた余白」を求める余白へ替え、立つ矩形を
 /// そういう指令の最後の値にする。
 ///
-/// `WM_WINDOWPOSCHANGED` は書き込みの内側で届くので、OS へ書く前に呼ぶ。
+/// `WM_WINDOWPOSCHANGED` は書き込みの内側で届くので、OS へ書く前に呼ぶ。最小化した窓の指令は
+/// 小さい矩形なので、余白を替えない。
 pub(crate) fn settle(commands: &[SetWindowPosCommand]) {
     ROWS.with_borrow_mut(|rows| {
         if rows.is_empty() {
@@ -256,6 +275,9 @@ pub(crate) fn settle(commands: &[SetWindowPosCommand]) {
                 continue;
             };
             if row.target != row.applied {
+                if is_minimized(hwnd) {
+                    continue;
+                }
                 row.previous = Some((row.applied, STANDING.get(hwnd)));
                 row.applied = row.target;
             } else if row.previous.is_none() {
@@ -315,6 +337,9 @@ fn write_failed(hwnd: HWND) {
 }
 
 /// 流しを終える。書く前の値を捨て、求める余白も書いた余白も 0 の窓を両方の表から消す。
+///
+/// [`settle`] からここまでは入れ子にしないこと。内側の流しが外側の書く前の値を捨てるので、その後の
+/// 失敗で戻せなくなる。知らせの受け手は再入の錠を取って流すので、錠を取った流しの内側では入れ子にならない。
 pub(crate) fn finish() {
     ROWS.with_borrow_mut(|rows| {
         rows.retain(|&hwnd, row| {
@@ -335,6 +360,29 @@ pub(crate) fn note_standing(hwnd: HWND, rect: RectI) {
     }
 }
 
+/// `WM_WINDOWPOSCHANGED` で届いた窓の矩形を立つ矩形へ縮め、立つ矩形の表へ写す。
+///
+/// 足し引きの表に無い窓と、最小化した窓（OS は画面の外の小さい矩形を送る）では、届いた矩形のまま返す。
+pub(crate) fn receive(hwnd: HWND, os: &WINDOWPOS) -> WINDOWPOS {
+    if !ROWS.with_borrow(|rows| rows.contains_key(&hwnd)) || is_minimized(hwnd) {
+        return *os;
+    }
+    let standing = contract(hwnd, rect_at(os.x, os.y, os.cx, os.cy));
+    note_standing(hwnd, standing);
+    WINDOWPOS {
+        x: standing.left,
+        y: standing.top,
+        cx: standing.right - standing.left,
+        cy: standing.bottom - standing.top,
+        ..*os
+    }
+}
+
+fn is_minimized(hwnd: HWND) -> bool {
+    // SAFETY: Win32 境界。取っ手の値を渡すだけの読みで、無効な取っ手には偽が返る。
+    unsafe { IsIconic(hwnd) }.as_bool()
+}
+
 /// 窓を両方の表から消す。取っ手の値は OS が使い回すので、窓が無くなるときに必ず呼ぶ。
 pub(crate) fn forget(hwnd: HWND) {
     ROWS.with_borrow_mut(|rows| rows.remove(&hwnd));
@@ -353,3 +401,7 @@ mod tests;
 #[cfg(test)]
 #[path = "window_insets_flush_tests.rs"]
 mod flush_tests;
+
+#[cfg(test)]
+#[path = "window_insets_real_tests.rs"]
+mod real_tests;

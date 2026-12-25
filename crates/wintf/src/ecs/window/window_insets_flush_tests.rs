@@ -1,10 +1,11 @@
 //! 余白の指令が積まれて流れるまでのテスト。成功は自分の見えない窓、失敗は在り得ない取っ手で起こす。
 //!
+//! 途中でプロセスの DPI の扱いが変わると OS の答える矩形が変わるので、実の窓を使うテストは先にそろえる。
 //! 立つ矩形の表はプロセスで 1 つなので、偽の取っ手はテストごとに別の値にする。
 
 use super::insets_double::{FlushedRects, clear_tables, flush_without_os};
 use super::*;
-use crate::api::with_test_window;
+use crate::api::{mark_minimized, with_test_window};
 use crate::bindings::{IsWindow, SWP_SHOWWINDOW, WS_POPUP};
 use crate::ecs::test_support::capture_under_filter;
 use crate::ecs::types::SizeI;
@@ -199,6 +200,41 @@ fn an_undecided_position_waits_without_using_up_the_retry() {
 }
 
 #[test]
+fn a_minimized_window_waits_without_using_up_the_retry() {
+    with_test_window(0, WS_POPUP, None, |hwnd| {
+        let window = WindowHandle::new(hwnd);
+        let (mut ecs, entity) = world_with(window, window_pos(STANDING));
+        set_insets(&mut ecs, entity, INSETS);
+        // 取り出した指令を流さないので、余白は書けていないままである。
+        assert_eq!(run(&mut ecs).len(), 1);
+
+        mark_minimized(hwnd);
+        assert!(run(&mut ecs).is_empty());
+        set_insets(&mut ecs, entity, InsetsPx { left: 7, ..INSETS });
+        assert!(run(&mut ecs).is_empty());
+        assert_eq!(target(hwnd), INSETS);
+        assert!(take_retry(hwnd));
+        clear_tables();
+    });
+}
+
+/// 余白を書けていない窓が最小化され、小さい矩形の指令がほかの係から積まれた場面。
+#[test]
+fn a_command_for_a_minimized_window_does_not_settle_its_insets() {
+    with_test_window(0, WS_POPUP, None, |hwnd| {
+        let window = WindowHandle::new(hwnd);
+        set_target(hwnd, INSETS);
+        mark_minimized(hwnd);
+        settle(&[command(window, STANDING, KEEP_ORDER)]);
+        finish();
+        assert_eq!(standing_rect(window), None);
+        assert_eq!(contract(hwnd, EXPANDED), EXPANDED);
+        assert!(take_retry(hwnd));
+        clear_tables();
+    });
+}
+
+#[test]
 fn removing_the_handle_forgets_the_window_and_a_new_one_is_sent_again() {
     let (first, second) = (fake(0x0d), fake(0x0f));
     let (mut ecs, entity) = world_with(first, window_pos(STANDING));
@@ -233,6 +269,7 @@ fn a_window_is_widened_before_it_is_shown() {
 
 /// 余白のある窓と無い窓を同じ流しで書き、OS の矩形と表を確かめる。
 fn both_windows_land(flush: fn()) {
+    crate::runtime::ensure_process_dpi_awareness();
     with_test_window(0, WS_POPUP, None, |with_insets| {
         with_test_window(0, WS_POPUP, None, |plain| {
             let (with_insets, plain) = (WindowHandle::new(with_insets), WindowHandle::new(plain));
@@ -262,6 +299,7 @@ fn one_by_one_writes_land_on_the_same_rects_as_the_batch() {
 
 #[test]
 fn a_batch_broken_by_a_dead_window_undoes_only_that_window() {
+    crate::runtime::ensure_process_dpi_awareness();
     let dead = fake(0x13);
     with_test_window(0, WS_POPUP, None, |alive| {
         let alive = WindowHandle::new(alive);
@@ -282,6 +320,7 @@ fn a_batch_broken_by_a_dead_window_undoes_only_that_window() {
 /// まとめての書き込みが窓を動かした後に失敗し、書き直しも失敗した場面。
 #[test]
 fn a_failed_rewrite_keeps_the_insets_of_a_window_the_batch_already_moved() {
+    crate::runtime::ensure_process_dpi_awareness();
     with_test_window(0, WS_POPUP, None, |moved| {
         with_test_window(0, WS_POPUP, None, |unmoved| {
             let (moved, unmoved) = (WindowHandle::new(moved), WindowHandle::new(unmoved));
@@ -316,6 +355,7 @@ fn a_failed_rewrite_keeps_the_insets_of_a_window_the_batch_already_moved() {
 
 #[test]
 fn records_keep_the_standing_rect_and_only_the_os_line_is_expanded() {
+    crate::runtime::ensure_process_dpi_awareness();
     with_test_window(0, WS_POPUP, None, |hwnd| {
         let window = WindowHandle::new(hwnd);
         set_target(hwnd, INSETS);

@@ -130,6 +130,9 @@ fn is_button_press(msg: u32) -> bool {
 }
 
 #[cfg(test)]
+mod insets_message_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::ecs::App;

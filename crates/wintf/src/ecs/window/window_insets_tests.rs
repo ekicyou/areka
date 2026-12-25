@@ -226,6 +226,32 @@ fn a_failure_after_a_successful_whole_write_keeps_the_written_insets_and_rect() 
 }
 
 #[test]
+fn after_a_failed_write_the_next_success_takes_the_standing_rect_from_its_notice() {
+    let window = applied_window(0x5a17);
+    set_target(window.hwnd(), InsetsPx { left: 7, ..INSETS });
+    let (first, last) = (command(window, STANDING, 0), command(window, SECOND, 0));
+    settle(&[first.clone(), last.clone()]);
+    note_write(&first, false);
+    let args = window_pos_args(&last);
+    assert_eq!(args.x, SECOND.left - INSETS.left);
+    receive(
+        window.hwnd(),
+        &WINDOWPOS {
+            x: args.x,
+            y: args.y,
+            cx: args.cx,
+            cy: args.cy,
+            ..Default::default()
+        },
+    );
+    note_write(&last, true);
+    finish();
+    assert_eq!(standing_rect(window), Some(SECOND));
+    assert_eq!(contract(window.hwnd(), EXPANDED), STANDING);
+    assert!(take_retry(window.hwnd()));
+}
+
+#[test]
 fn only_a_failed_write_of_position_and_size_undoes_the_insets() {
     let window = window(0x5a16);
     set_target(window.hwnd(), INSETS);

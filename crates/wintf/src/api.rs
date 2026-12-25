@@ -380,6 +380,16 @@ pub(crate) fn with_test_window<R>(
     result.unwrap_or_else(|e| std::panic::resume_unwind(e))
 }
 
+/// 出していない窓に最小化の印だけを付け、窓を出さずに `IsIconic` を真にする。印は外せない（OS が残す）。
+#[cfg(test)]
+pub(crate) fn mark_minimized(hwnd: HWND) {
+    use crate::bindings::{GWL_STYLE, IsIconic, WS_MINIMIZE};
+    let style = get_window_long_ptr(hwnd, GWL_STYLE).unwrap();
+    set_window_long_ptr(hwnd, GWL_STYLE, style | WS_MINIMIZE as isize).unwrap();
+    // SAFETY: Win32 境界。取っ手の値を渡すだけの読み。
+    assert!(unsafe { IsIconic(hwnd) }.as_bool());
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
