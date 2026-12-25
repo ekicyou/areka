@@ -522,6 +522,10 @@ fn in_test_folder(workspace: &Workspace, source: &SourceFile) -> bool {
 }
 
 #[cfg(test)]
+#[path = "modules_test_support.rs"]
+pub(crate) mod test_support;
+
+#[cfg(test)]
 #[path = "modules_tests.rs"]
 mod tests;
 

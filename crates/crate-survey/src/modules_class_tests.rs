@@ -1,5 +1,5 @@
 use super::Class::{Prod, Test};
-use super::tests::Loaded;
+use super::test_support::Loaded;
 use super::{Class, ModuleTree};
 use crate::lib_test_support::manifest;
 

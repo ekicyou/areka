@@ -1,4 +1,4 @@
-use super::tests::Loaded;
+use super::test_support::Loaded;
 use crate::error::SurveyError;
 
 #[track_caller]

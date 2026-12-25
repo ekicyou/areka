@@ -1,36 +1,7 @@
-use super::{Module, ModuleTree, build};
-use crate::error::SurveyError;
-use crate::lib_test_support::{Fixture, manifest};
-use crate::source::files::{Sources, read};
+use super::test_support::Loaded;
+use super::{Module, ModuleTree};
+use crate::lib_test_support::manifest;
 use crate::source::items::Vis;
-use crate::workspace::{Workspace, load};
-
-pub(super) struct Loaded {
-    workspace: Workspace,
-    sources: Sources,
-}
-
-impl Loaded {
-    pub fn new(files: &[(&str, &str)]) -> Self {
-        let fixture = Fixture::new(files);
-        let workspace = load(fixture.root()).unwrap();
-        let sources = read(&workspace).unwrap();
-        Self { workspace, sources }
-    }
-
-    /// クレート `a` 1 つの見本。パスは `a` のフォルダから書く。
-    pub fn single(files: &[(&str, &str)]) -> Self {
-        let manifest = manifest("a", "");
-        let paths: Vec<String> = files.iter().map(|(p, _)| format!("crates/a/{p}")).collect();
-        let mut all = vec![("crates/a/Cargo.toml", manifest.as_str())];
-        all.extend(paths.iter().zip(files).map(|(p, (_, text))| (&**p, *text)));
-        Self::new(&all)
-    }
-
-    pub fn build(&self) -> Result<ModuleTree<'_>, SurveyError> {
-        build(&self.workspace, &self.sources)
-    }
-}
 
 /// `クレート ターゲット 道 = ファイル` の並び。
 fn places(tree: &ModuleTree<'_>) -> Vec<String> {

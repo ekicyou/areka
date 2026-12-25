@@ -4,6 +4,8 @@ pub mod ascii;
 pub mod error;
 pub mod io;
 pub mod modules;
+mod names;
+pub mod resolve;
 pub mod source;
 pub mod workspace;
 
