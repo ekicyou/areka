@@ -357,7 +357,7 @@ WACK には x64 の `.msix` を渡します。手元用の物は、先に普通�
 pwsh -NoProfile -File C:\home\maz\git\areka\tools\msix-local.ps1 sign -Path C:\home\maz\git\areka\target\package\areka-localdev-0.4.1-x64.msix
 ```
 
-ストア用の物は署名せず、`C:\home\maz\git\areka\target\package\areka-0.4.1-x64.msix` を渡します。署名の無い物と束（`.msixbundle`）を WACK に掛けたことは、まだありません。提出用の `.msixupload` は受け付けません。
+ストア用の物は署名せず、`C:\home\maz\git\areka\target\package\areka-0.4.1-x64.msix` を渡します。署名の無い手元用の物を掛けると、署名した物と同じ結果でした（2026-12-25）。ストア用の値で作った物と束（`.msixbundle`）を WACK に掛けたことは、まだありません。提出用の `.msixupload` は受け付けません。
 
 **回している間（約 1 分半）は、areka の窓がひとりでに開いて閉じることがあります。マウスとキーボードに触らないでください。** 管理者の窓（PowerShell 7）で打ちます。測った回では、WACK はパッケージを入れずに調べ、`%LOCALAPPDATA%\areka` に新しい記録は増えませんでした。
 

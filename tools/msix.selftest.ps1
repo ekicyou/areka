@@ -1089,7 +1089,6 @@ $msixChecks = [ordered]@{
             Assert ((Split-Path -Parent $xml) -eq $LOCAL_DIR -and (Split-Path -Leaf $xml) -cmatch '\Awack-\d{8}-\d{6}\.xml\z') "$($c.Name): report path $xml"
             $before = $text.Substring(0, $text.IndexOf('stub appcert'))
             Assert ($before -cmatch 'mouse or keyboard' -and $before -cmatch '1\.5 minutes') "$($c.Name): no warning before the run"
-            Assert (($before -cmatch 'unsigned package has not been tried') -eq ($pkg -ne $signed)) "$($c.Name): the line about an unsigned package: $shown"
             if (-not $c['Report'] -or $c.Name -eq 'broken') { continue }
             Assert ($text.Contains($xml) -and $text -cmatch 'items: 6, not PASS: 5') "$($c.Name): $shown"
             foreach ($w in 'FAIL \\u691C\\u67FB', '\\u7406\\u7531', 'second', 'WARNING warn-item', '\(no result\) empty-item', '\(no result\) none-item', 'pass odd-item') {

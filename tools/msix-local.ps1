@@ -67,8 +67,7 @@
     管理者の窓（PowerShell 7 を管理者として開き、リポジトリの根に移る）で回す。
       pwsh -NoProfile -File tools/msix-local.ps1 wack -Path target/msix-local/signed/<名前>.msix
     WACK は手元の目安で、合否を決めるのはストアの認定。手元用の物もストア用の物も受け付ける。
-    手元用の物は sign が作った署名済みの写しを、ストア用の物は署名の無いまま渡す。署名の無い物を WACK に掛けたことは
-      まだ無いので、そのことを印字してから続ける。
+    手元用の物は sign が作った署名済みの写しを、ストア用の物は署名の無いまま渡す。
     提出用の .msixupload は受け付けない。中の束と同じ物が隣に在るので、その .msixbundle を渡す。
     先に次を順に確かめ、外れたら、appcert.exe を起こさずに終了コード 3 で止まる。
       管理者である・対話のセッションである（番号が 0 でない）・Windows SDK の appcert.exe が在る・
@@ -551,7 +550,6 @@ function Invoke-Wack([string]$Path) {
     $script:ExitCode = $EXIT_FAILED
     $null = [IO.Directory]::CreateDirectory($LOCAL_DIR)
     $report = Join-Path $LOCAL_DIR "wack-$(Get-Date -Format 'yyyyMMdd-HHmmss').xml"
-    if (-not $package.Info.Signed) { Write-Host 'This package is not signed. An unsigned package has not been tried with WACK yet.' }
     Write-Host 'WACK may open and close areka by itself. Do not touch the mouse or keyboard until it finishes (about 1.5 minutes).'
     $code = Invoke-AppCert @('reset')
     if ($code) { throw "appcert reset exited with code $code" }

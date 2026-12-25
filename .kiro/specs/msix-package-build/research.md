@@ -446,7 +446,7 @@ areka 0.4.0 の `package.ps1` が作った中身を `target\msix-hand\` へ写�
 
 2026-12-25 に同じ機械（x64）で、管理者の窓から WACK（版 10.0.28000.3231）を 1 回回した。対象は、手元用の証明書で署名した `areka-localdev-0.4.0-x64.msix` である。`appcert.exe reset` の後に `appcert.exe test -appxpackagepath <物> -reportoutputpath <報告書>` を打った。85 秒で終わり、`appcert.exe` の終了コードは 0、全体の結果は `WARNING` だった。束は掛けていない。
 
-`appcert.exe` の画面の出力には「アプリケーションを展開せずにテストを実行します。」と出た。報告書の `APPLICATIONS` と `DEPENDENCY_INFORMATION` に出るファイルのパスは、`c:\windows\temp\` の下に取り出したフォルダを指す。出力の始めと終わりには「IDE シナリオでアプリ パッケージの展開/クリーンアップを実行します。」という名前のタスクも出て、どちらも「成功」だった。このタスクが何をしたかは、出力からは分からない。署名の無い `.msix` は掛けていないので、署名が要るかは分からない。
+`appcert.exe` の画面の出力には「アプリケーションを展開せずにテストを実行します。」と出た。報告書の `APPLICATIONS` と `DEPENDENCY_INFORMATION` に出るファイルのパスは、`c:\windows\temp\` の下に取り出したフォルダを指す。出力の始めと終わりには「IDE シナリオでアプリ パッケージの展開/クリーンアップを実行します。」という名前のタスクも出て、どちらも「成功」だった。このタスクが何をしたかは、出力からは分からない。署名の無い `.msix` は、この回では掛けていない（掛けた結果は 11.7）。
 
 | # | 測った値 | 日付 |
 |---|---|---|
@@ -481,3 +481,49 @@ areka 0.4.0 の `package.ps1` が作った中身を `target\msix-hand\` へ写�
 - `REQUIREMENTS` の後に `APPLICATIONS` と `DEPENDENCY_INFORMATION` が続く。合否には要らない。
 
 実際に見た値は、`OVERALL_RESULT` が `WARNING`、`RESULT` が `PASS`・`FAIL`・`WARNING` である。`OVERALL_RESULT` の `PASS` と `FAIL`、ほかの `RESULT` の値は見ていない。任意の検査（`OPTIONAL="TRUE"`）に `FAIL` が 2 つ在っても全体は `WARNING` だった。任意でない検査の `FAIL` は無かったので、そのときの全体の値は分からない。
+
+### 11.7 手順の文書のとおりに通した結果
+
+2026-12-25 の 22:35 から 22:58 に、同じ機械（x64、Windows 11 の 10.0.26300.10253）で、`doc/msix-packaging.md` の 2 章・4 章・6 章のコマンドをスクリプトから打って通した。文書のパスはこの作業木のパスに、版は 0.4.0 に読み替えた。Identity は手元用の値である。
+
+| 段 | 結果 |
+|---|---|
+| 作る（`-Arch all -Msix`） | 終了コード 0。zip 2 つ・`.msix` 2 つ・束・`.msixupload` ができた |
+| 署名（束と x64 の `.msix`） | どちらも終了コード 0。証明書は 5.2 で信頼に入れた物を使った |
+| WACK（署名済みの x64 の `.msix`） | 終了コード 0、78 秒。全体は `WARNING`、24 項目のうち `PASS` でない物は 3 つ（11.6 と同じ） |
+| WACK（署名の無い x64 の `.msix`） | 終了コード 0、57 秒。全体も `PASS` でない 3 項目も、署名済みの物と同じ |
+| 入れる | 終了コード 0。名前と版 0.4.0.0 を印字した |
+| 別名で areka を起こす | パスは `C:\Program Files\WindowsApps\areka.LocalDev_0.4.0.0_x64__n827cc1x854pp\areka.exe`。ログに `reason="env_var"` と試し用のフォルダが出た |
+| 動いている間の `install` と `remove` | どちらも終了コード 3。`areka` と `areka-shiori-host.x86` の pid を印字し、パッケージは残った |
+| 別名で中継を起こす | 文書に書いた JSON が 1 行出て、終了コード 0 |
+| 同じ版の入れ直し | 終了コード 0。記憶が消えることを印字してから外し、入れ直した |
+| Sandbox | 終了コード 0、2 分 31 秒。3 つの条件がどれも `PASS` |
+| 外す | 終了コード 0 |
+| 証明書の片付け | `clean-cert` が終了コード 0 で、開発者の管理者の窓で `certutil -delstore` を 2 つの証明書に打った。その後、`CN=areka-localdev` の証明書は `CurrentUser` の `My`・`CA`・`Root`・`TrustedPeople` に 0 件、`LocalMachine` の `TrustedPeople`・`Root` に 0 件 |
+
+前と後の比べ:
+
+- `Get-AppxPackage` の一覧（200 件）に違いは無かった。フレームワークもほかのアプリも残っている。
+- winget で入れた areka の exe は残っている。
+- `%LOCALAPPDATA%\areka`（本物の記憶。438 件）の名前・大きさ・更新の時刻に違いは無かった。
+- `%LOCALAPPDATA%\Packages` に `areka.LocalDev` のフォルダは残らず、別名のファイルも残らなかった。
+
+文書と違えた所:
+
+- 5 章のコマンドは打たず、前に用意した `target\msix-frameworks\x64\` の 2 ファイル（Windows App Runtime と VCLibs）を依存に渡した。
+- WACK は、Sandbox の後ではなく、署名の後に回した。
+- パッケージを外すのは、Sandbox の前ではなく後にした。
+- areka は、右クリックの「すべて終了」ではなく、決めた時間で終わる `AREKA_APP_SMOKE_EXIT_MS` で終わらせた。
+
+通した後に、マニフェストの `MaxVersionTested` を `10.0.26100.0` から `10.0.26300.0` に直した。直した物は `makeappx` が断らないことだけを確かめ、入れて起こす所は通していない。
+
+通していないこと:
+
+- 1 章の道具の導入と、3 章の `dism`・`certutil -addstore`。この回より前に済ませてあった。
+- 5 章のとおりに取り寄せて展開したフォルダを、`install` と `sandbox` に渡すこと。
+- `install` が依存も一緒に入れること。この PC には 2 つとも入っている。入っていない Windows での導入は、Sandbox で通った。
+- スタートメニューに出る項目が 1 つだけかを見ること。11.3 で、手で作った包みを入れて確かめてある。
+- arm64 の `.msix` を入れて起こすこと（arm64 の機械が無い）。
+- ストア用の値で作った物と束を WACK に掛けること。
+- `msix-app-identity` の着地の前なので、パッケージの中で動いていることを見分ける動き。`AREKA_USER_ROOT` を付けずに起こしたときの記憶の置き場も、本物の記憶が在るこの PC では試していない。
+- Claude Desktop から別名で中継を起こすこと。

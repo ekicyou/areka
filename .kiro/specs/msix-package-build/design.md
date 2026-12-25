@@ -127,7 +127,7 @@ graph TB
 | 7 | 完成品へ移す順 | 仮の置き場に完成品と同じ名前で作り、段 `finalize` で zip → `.sha256` → `.msix` → 束 → upload の順に移す |
 | 8 | 完成品の名前 | `areka-{版}-{arch}.msix`・`areka-{版}.msixbundle`・`areka-{版}.msixupload`。手元用は `areka-` が `areka-localdev-` になる |
 | 9 | 手元用の Identity と証明書の目印 | Name `areka.LocalDev`・Publisher `CN=areka-localdev`・PublisherDisplayName `areka (local dev)`。証明書は Subject と FriendlyName の両方で見分ける |
-| 10 | 版の値 | `VCLibs` の `MinVersion` は `14.0.24217.0`、`MaxVersionTested` は `10.0.26100.0` |
+| 10 | 版の値 | `VCLibs` の `MinVersion` は `14.0.24217.0`、`MaxVersionTested` は `10.0.26300.0` |
 | 11 | 同じ版の入れ直し | 依存を確かめ、記憶が消えることを印字し、外してから入れる |
 | 12 | Sandbox | 中のスクリプトは `tools/msix-sandbox-guest.ps1`。別名で起こし、ログのファイルを外へ写し、外の PowerShell 7 が判定する |
 | 13 | SDK の道具の探し方 | 入っている Windows Kits の一番新しい版。NuGet では取らない |
@@ -402,7 +402,7 @@ pwsh -NoProfile -File tools/package.ps1 -Arch all -Msix -MsixName <n> -MsixPubli
     <Logo>Assets\StoreLogo.png</Logo>
   </Properties>
   <Dependencies>
-    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26100.0"/>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0" MaxVersionTested="10.0.26300.0"/>
     <PackageDependency Name="{{RUNTIME_NAME}}" MinVersion="{{RUNTIME_VERSION}}"
       Publisher="CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"/>
     <PackageDependency Name="Microsoft.VCLibs.140.00.UWPDesktop" MinVersion="14.0.24217.0"
@@ -440,7 +440,7 @@ pwsh -NoProfile -File tools/package.ps1 -Arch all -Msix -MsixName <n> -MsixPubli
 - Application を 2 つに分けるのは、文書が「1 つの Application に別名は 1 つ」と書き、winget の CLI が同じ形で MCP サーバーを出しているため【確】。
 - `Subsystem` を書かないのは、中継のリリース版が窓の作り（zip の判定 5 が subsystem 2 を求める）で、`console` にすると起動のたびに端末の窓が出る恐れがあるため【推】。
 - `VCLibs` の `MinVersion` は、文書に出てくる 2 つの例の低い方を採る【確】。入っている版で足りやすい。
-- `MaxVersionTested` は仮の値。実機で確かめた Windows の版が決まったら、その版に直す。
+- `MaxVersionTested` は、実機で通した Windows の版（10.0.26300）にする（`research.md` 11.7）。
 
 ```powershell
 # 雛形の印を全部差し替えた XML の文字列。値は XML として逃がす。印が残るか、XML として読めなければ throw
@@ -660,7 +660,7 @@ function Test-SandboxRun([string]$LogText) # -> { Name; Ok; Detail }[]（ちょ�
 
 - 前提の検査（外れたら 3）: 管理者である／セッションの番号が 0 でない／`<KitsRoot>\App Certification Kit\appcert.exe` が在る。
 - `appcert.exe reset` の後に `appcert.exe test -appxpackagepath <物> -reportoutputpath <target/msix-local/wack-{日時}.xml>` を回す【確】。
-- 手元用の物は署名済みの写しを、ストア用の物は署名の無いまま（要件 1.10）渡すよう文書に書く。署名の有無では断らず、署名の無い物なら、まだ試していないことを印字して続ける。測ったのは署名済みの `.msix` だけで、署名の無い物は試していない。このときの WACK は、アプリを展開せずに調べると出力した【実機で測った】（`research.md` 11.6）。
+- 手元用の物は署名済みの写しを、ストア用の物は署名の無いまま（要件 1.10）渡すよう文書に書く。署名の有無では断らない。署名済みの `.msix` と署名の無い `.msix` で、結果は同じだった【実機で測った】（`research.md` 11.7）。このときの WACK は、アプリを展開せずに調べると出力した【実機で測った】（`research.md` 11.6）。
 
 ```powershell
 function Read-WackReport([string]$XmlText) # -> { Overall; Items = { Result; Name; Messages[] }[] }。Overall を読めなければ throw
@@ -774,7 +774,7 @@ function Read-WackReport([string]$XmlText) # -> { Overall; Items = { Result; Nam
 3. **手元用の Identity** は `areka.LocalDev`・`CN=areka-localdev`、ファイル名の頭は `areka-localdev-` とする。ストアで予約する Name と同じにしない。
 4. **Identity の引数が空なら終了コード 3**。空の環境変数は「渡されていない」とする。
 5. **前の MSIX の片付け**: CPU 種別を 1 つだけ作る回でも古い束と upload は消し、もう一方の `.msix` は残す。`-Msix` なしの回は MSIX に触らない。
-6. **絵は包むたびに `app.png` から作る**。`MaxVersionTested` は仮に `10.0.26100.0` とし、実機で確かめた版に直す。
+6. **絵は包むたびに `app.png` から作る**。`MaxVersionTested` は、実機で通した `10.0.26300.0` にする。
 7. **WACK の `WARNING` は終了コード 0 とし、項目を印字する**。時間切れの Sandbox は開いたままにする。
 
 入れ直しで記憶が消えるかは W9 で測った。残す指定は署名済みの物に効かないので、外してから入れる形のままにする。
