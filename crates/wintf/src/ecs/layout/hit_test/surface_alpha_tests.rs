@@ -214,6 +214,41 @@ fn active_auto_descendant_is_overlaid() {
     assert!(hit_test_entity(&world, owner, PointF::new(5.0, 1.0)));
 }
 
+/// 子の原点は余白を含む描画面の画素なので、余白のある持ち主では外形の座標に（左, 上）を足して引く。
+#[test]
+fn an_auto_descendant_under_insets_is_hit_where_the_surface_holds_it() {
+    let gpu = gpu();
+    let size = (
+        SIZE.0 + (EDGES.left + EDGES.right) as u32,
+        SIZE.1 + (EDGES.top + EDGES.bottom) as u32,
+    );
+    let whole = rect(0.0, 0.0, size.0 as f32, size.1 as f32);
+    let parent = surface(&gpu, size, whole, 0.3);
+    let child = surface(&gpu, (4, 4), rect(0.0, 0.0, 4.0, 4.0), 0.3);
+    let (mut world, owner) = world_with(gpu, parent, make_global_arrangement(0.0, 0.0, 8.0, 8.0));
+    world.entity_mut(owner).insert(SurfaceInsets(EDGES));
+    world.spawn((
+        ChildOf(owner),
+        child,
+        SurfacePlacement(PlacementKind::Auto {
+            origin_px: (4, 0),
+            size_px: (4, 4),
+        }),
+        AutoPromotion::in_phase(Phase::Active),
+    ));
+
+    // 描画面の [4, 8) × [0, 4) は、外形の座標の [1, 5) × [-2, 2)。
+    for (x, y, want) in [
+        (1, -2, true),
+        (4, 1, true),
+        (0, -2, false),
+        (5, 1, false),
+        (1, 2, false),
+    ] {
+        assert_eq!(surface_alpha_hits(&world, owner, x, y), want, "({x}, {y})");
+    }
+}
+
 #[test]
 fn unreadable_misses_and_logs_once_while_unreadable() {
     let (mut world, owner) = world_with_owner();
@@ -338,6 +373,27 @@ fn a_fractional_point_reads_the_pixel_it_lies_in() {
         for y in 0..8 {
             let got = hit_test_entity(&world, owner, PointF::new(10.0 + x, 20.0 + y as f32));
             let want = px.is_some_and(|px| strong(px, y + EDGES.top));
+            assert_eq!(got, want, "x={x} y={y}");
+        }
+    }
+}
+
+#[test]
+fn a_fractional_negative_y_reads_the_row_it_lies_in() {
+    let (world, owner, _) = owner_with_insets((8.0, 8.0));
+    for (y, py) in [
+        (-2.0, Some(0)),
+        (-2.01, None),
+        (-1.5, Some(0)),
+        (-1.0, Some(1)),
+        (-0.5, Some(1)),
+        (0.0, Some(2)),
+        (8.99, Some(10)),
+        (9.0, None),
+    ] {
+        for x in 0..8 {
+            let got = hit_test_entity(&world, owner, PointF::new(10.0 + x as f32, 20.0 + y));
+            let want = py.is_some_and(|py| strong(x + EDGES.left, py));
             assert_eq!(got, want, "x={x} y={y}");
         }
     }

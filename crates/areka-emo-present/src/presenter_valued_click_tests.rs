@@ -329,11 +329,12 @@ fn a_vanished_picture_passes_clicks_only_where_its_method_erases() {
 fn a_picture_beyond_the_outline_is_hit_without_a_name() {
     const W: u32 = 12;
     const H: u32 = 8;
-    const EDGES: InsetsPx = InsetsPx {
-        left: 13,
+    // 原寸の幅。4 辺とも違い、長いほうの一辺（12）を越えないので減らされない。
+    const MARGIN: OverflowMargin = OverflowMargin {
+        left: 11,
         top: 9,
         right: 7,
-        bottom: 11,
+        bottom: 10,
     };
     let look = |alpha: f32| Look {
         translate: (-4.0, 3.0),
@@ -372,10 +373,46 @@ fn a_picture_beyond_the_outline_is_hit_without_a_name() {
         let origin = screen_point(&world, surface, 0, 0);
         let (w, h) = presenter.target_physical_size(T).expect("表示中");
         let (w, h) = (i64::from(w), i64::from(h));
-        let answers = |world: &World| {
+        let give = |presenter: &mut EmoPresenter, world: &mut World, margin| {
+            let used = presenter.set_target_overflow(world, T, margin);
+            assert_eq!(used.expect("余白を渡せる"), margin, "{what}");
+            paint_screen(world);
+        };
+        // 画面の物理の幅は倍率と裏返しで変わるので、描画面に書かれた値を読む。
+        give(&mut presenter, &mut world, MARGIN);
+        let InsetsPx {
+            left,
+            top,
+            right,
+            bottom,
+        } = world.get::<SurfaceInsets>(surface).expect("余白の部品").0;
+        let [left, top, right, bottom] = [left, top, right, bottom].map(i64::from);
+        give(&mut presenter, &mut world, OverflowMargin::default());
+
+        // 答えが変わりうる列と行は、境とその 1 つ手前だけ。境は余白の端・外形の端・ずらした絵の端。
+        let lines = |borders: [i64; 8], range: std::ops::Range<i64>| {
+            let mut out: Vec<i64> = borders.iter().flat_map(|&b| [b - 1, b]).collect();
+            out.sort_unstable();
+            out.dedup();
+            out.retain(|v| range.contains(v));
+            out
+        };
+        let (kx, ky) = (
+            |n: i64| (n * w).div_euclid(12),
+            |n: i64| (n * h).div_euclid(8),
+        );
+        let xs = lines(
+            [-left, 0, w, w + right, kx(-4), kx(8), kx(4), kx(16)],
+            -(left + 3)..w + right + 3,
+        );
+        let ys = lines(
+            [-top, 0, h, h + bottom, ky(3), ky(11), ky(-3), ky(5)],
+            -(top + 3)..h + bottom + 3,
+        );
+        let answers = |presenter: &EmoPresenter, world: &World| {
             let mut out = Vec::new();
-            for y in -12..h + 14 {
-                for x in -16..w + 10 {
+            for &y in &ys {
+                for &x in &xs {
                     let point = wintf::ecs::PointF::new(origin.x + x as f32, origin.y + y as f32);
                     let hit = presenter.hit_region_client(world, T, x, y);
                     let name = hit.region.map(str::to_owned);
@@ -385,10 +422,9 @@ fn a_picture_beyond_the_outline_is_hit_without_a_name() {
             }
             out
         };
-        let plain = answers(&world);
-        world.entity_mut(surface).insert(SurfaceInsets(EDGES));
-        paint_screen(&mut world);
-        let wide = answers(&world);
+        let plain = answers(&presenter, &world);
+        give(&mut presenter, &mut world, MARGIN);
+        let wide = answers(&presenter, &world);
 
         let mut beyond = 0;
         for (before, after) in plain.iter().zip(&wide) {
@@ -403,8 +439,7 @@ fn a_picture_beyond_the_outline_is_hit_without_a_name() {
             assert_eq!(*name, None, "{what}: 外の ({x}, {y})");
             let native = (0..i64::from(W)).contains(sx) && (0..i64::from(H)).contains(sy);
             assert!(!native, "{what}: ({x}, {y}) → ({sx}, {sy})");
-            let shown = (-i64::from(EDGES.left)..w + i64::from(EDGES.right)).contains(x)
-                && (-i64::from(EDGES.top)..h + i64::from(EDGES.bottom)).contains(y);
+            let shown = (-left..w + right).contains(x) && (-top..h + bottom).contains(y);
             // 125% ではずらした絵の縁が画素の途中に載るので、点ごとの期待は整数倍だけで見る。
             if dpi != 120 {
                 let moved =

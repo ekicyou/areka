@@ -145,8 +145,7 @@ crates/
 │   ├── overflow.rs                 # OverflowMargin・TargetOverflow・口・上限・記録
 │   ├── overflow_tests.rs           # 受け取り・上限・寿命・記録
 │   ├── overflow_warp_tests.rs      # 見え方の画素
-│   ├── overflow_dump_tests.rs      # 書き出しと縮小の絵
-│   └── overflow_hit_tests.rs       # 当たりと座標
+│   └── overflow_dump_tests.rs      # 書き出しと縮小の絵
 ├── areka-input/src/
 │   ├── release_inside.rs           # 放した点が窓の中か
 │   └── release_inside_tests.rs
@@ -557,7 +556,7 @@ pub(crate) fn released_inside(world: &World, window: Entity, x: i64, y: i64) -> 
 | T2 | `overflow_warp_tests.rs` | 実の GPU（`make_world_with_gpu`） | 対象 3 種 × 値 6 種で、上・左・右・下へ出た画素が余白の中に在り、外には無い。外形の内側は余白 0 の絵とバイトで一致する（倍率 100・125・150・200%。100% でない倍率では、補間が外の画素も混ぜるので外形の縁の 1 画素を除く。傾けた element は 150%・200% で ±1 を許す）。傾けたまとまりとサーフェス全体は例外で、せん断では傾いた縁から原寸 1.5 px 以内のぼかしの差を 24 まで許し、ほかの画素と回転は ±1 とする（作業用の絵の大きさが見せる範囲で変わるため。24 は Intel Arc での実測から決めたので、別の GPU では測り直す）。半透明の `blend-dither` の絵も、余白 0 と 4 辺違いで、倍率 100%・125% の内側を比べる（125% では縁の 1 画素を除き、±1 を許す）。余白の中の絵は、同じ絵を広い外形の内側に置いた絵とも比べる（乗算の絵を含む。まとまりとサーフェス全体のせん断は片方の軸だけ） | 10.2（1.1〜1.4・1.6） |
 | T3 | 同上 | 同上 | 負の位置の element・数えない `random` のコマが見える。0 の辺では見えない。負の倍率で余白が入れ替わる。`reduce` は 1 画素でも残れば消し、全部出たらやめる | 10.2（1.5・1.7・1.8） |
 | T4 | `overflow_dump_tests.rs` | 実の GPU（`make_world_with_gpu`） | 大きさと原点が同じ。外形の内側が T3 の `reduce` を含めて画面の絵と一致する（倍率 100%）。`reduce` が消すのをやめる境は、倍率 100・125・150% と裏返しで画面と同じになる。縮小の絵が同じで、作り直しの合図が出ない | 10.5（8.1〜8.3） |
-| T5 | `overflow_hit_tests.rs` | WARP | はみ出した点の α 127・128 の境、負の座標、外では名前が無い、内側の名前は同じ | 10.5（5.1・5.2・5.4・5.5） |
+| T5 | `presenter_valued_click_tests.rs`・`hit_test/surface_alpha_tests.rs` | 実の GPU（`make_world_with_gpu`） | はみ出した点の α 127・128 の境、負の座標、外では名前が無い、内側の名前は同じ | 10.5（5.1・5.2・5.4・5.5） |
 | T6 | `window_insets_tests.rs` | 画面なし | 足し引きの往復、旗ごとの扱い、積んだ後・流す前に届いた矩形が古い余白で引かれる、失敗で戻る、0 で表が空になる | 10.4・10.5 |
 | T7 | `insets_message_tests.rs` | 画面なし | マウスの移動・押し・ダブルクリック・ドラッグの量・`WM_WINDOWPOSCHANGED`・`WM_DPICHANGED` を余白の有無で比べる。立つ矩形のモニタを差し替え、OS の違う DPI を採らないこと。同じ DPI の知らせで `Changed<DPI>` も `windpi` の行も出ないこと。設定での倍率の変化は OS の値を採ること | 10.5（5.3・5.6・7.1・7.2・7.5） |
 | T8 | `window_insets_real_tests.rs` | 見えない窓 | 流した後の `GetWindowRect` が立つ矩形 ＋ 余白、`standing_rect` と `read_facts` の枠が立つ矩形、画面の外へ出る余白でも立つ矩形が動かない | 10.5（4.3・7.3・7.4） |
