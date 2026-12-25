@@ -1,6 +1,6 @@
 # Brief: surface-overflow-draw
 
-> 文法の正本は [doc/keyframe-grammar.md](../../../doc/keyframe-grammar.md)。この spec は 3 章の「動いた絵がサーフェスの外形からはみ出した分も見せる」を作る。
+> 文法の正本は [doc/keyframe-grammar.md](../../../../doc/keyframe-grammar.md)。この spec は 3 章の「動いた絵がサーフェスの外形からはみ出した分も見せる」を作る。
 
 ## Problem
 
