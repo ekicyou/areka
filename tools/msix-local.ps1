@@ -2,6 +2,7 @@
 .SYNOPSIS
   手元用の MSIX（tools/package.ps1 -Msix が作る areka-localdev-*）を、この PC で確かめる。
   sign で自己署名し、install で入れ（入れ直しも同じ）、remove で外し、clean-cert で証明書を片付ける。
+  sandbox は、何も入っていない Windows（Windows Sandbox）で起動するかを確かめる。
 
 .DESCRIPTION
   変える所は、target/msix-local/ の下・今の利用者の証明書の置き場・今の利用者に入っている手元用のパッケージだけ。
@@ -46,22 +47,37 @@
       拇印は、証明書を消した後の回では印字できない。
     片付ける物が無ければ、そう印字して終了コード 0。
 
+  sandbox -Path <署名済みの .msix か .msixbundle> -DependencyPath <フォルダ>
+    Windows Sandbox を開き、その中で証明書の信頼・依存のフレームワーク・渡した物を入れ、areka を起動する。中での操作は要らない。
+    この PC には何も入れない。証明書をこの PC が信頼していなくてもよい。
+    開く前に次を全部確かめ、揃わなければ、Sandbox を開かずに終了コード 3 で止まる。
+      Windows Sandbox が有効である（無効なら、有効にする手順を印字する）・ほかの Sandbox が開いていない・
+      手元用の Identity である・この PC の CPU 種別の物が入っている・今の sign の証明書で署名してある・
+      署名の後で中身が変わっていない・依存のフレームワークが全部フォルダに在る（この PC に入っている物は数えない）。
+    判定するのは、ゴーストの窓が開いた・トークが始まった・SHIORI の接続の失敗が無い、の 3 つ。
+      Sandbox から写した areka のログだけで決めるので、絵が描かれたことまでは分からない。
+    合否は画面と target/msix-local/sandbox-<日時>/verdict.txt に、写したログは同じフォルダの out/logs/ に出す。
+      Sandbox から書けるのは out/ だけ。ネットワークは切ってある。このフォルダは自動では消さない。
+    結果は 3 分ほどで出て、その後 Sandbox は自分で閉じる。600 秒待っても結果が無ければ不合格とし、
+      最後に進んだ段を印字する。そのときの Sandbox は、調べられるように開いたままにする。
+
   終了コード:
     0 … 成功
-    1 … 操作の失敗（証明書を作れない・signtool の失敗・入れられない・外せない・消せない物が残った）
+    1 … 操作の失敗（証明書を作れない・signtool の失敗・入れられない・外せない・消せない物が残った・Sandbox を起こせない）
+    2 … sandbox の不合格と時間切れ
     3 … 引数の誤りか前提の欠け（操作の名前・ファイルが無いか読めない・手元用の物でない・signtool.exe が無い・
         CPU 種別が違う・署名が無い・証明書が信頼されていない・署名が中身と合わない・
-        依存が足りない・areka が動いている）。
+        依存が足りない・areka が動いている・Windows Sandbox が使えないか、もう開いている）。
         このときは、何も作らず、何も入れず、何も消していない
 
 .PARAMETER Operation
-  操作の名前。sign・install・remove・clean-cert のどれか。
+  操作の名前。sign・install・remove・clean-cert・sandbox のどれか。
 
 .PARAMETER Path
-  sign と install に渡す .msix か .msixbundle。相対パスは今のフォルダから読む。
+  sign・install・sandbox に渡す .msix か .msixbundle。相対パスは今のフォルダから読む。
 
 .PARAMETER DependencyPath
-  install に渡す、依存のフレームワークの .msix・.appx を置いたフォルダ。
+  install と sandbox に渡す、依存のフレームワークの .msix・.appx を置いたフォルダ。
 
 .EXAMPLE
   pwsh -NoProfile -File tools/msix-local.ps1 sign -Path target/package/areka-localdev-0.4.1.msixbundle
@@ -82,6 +98,11 @@
   pwsh -NoProfile -File tools/msix-local.ps1 clean-cert
 
   sign が作った証明書を片付ける。
+
+.EXAMPLE
+  pwsh -NoProfile -File tools/msix-local.ps1 sandbox -Path target/msix-local/signed/areka-localdev-0.4.1.msixbundle -DependencyPath target/msix-frameworks
+
+  Windows Sandbox の中で起動を確かめ、3 つの条件の合否を印字する。
 #>
 
 #Requires -Version 7.3
@@ -96,21 +117,25 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 . (Join-Path $PSScriptRoot 'msix-common.ps1')
 
-$EXIT_OK = 0; $EXIT_FAILED = 1; $EXIT_BAD_ARGS = 3
+$EXIT_OK = 0; $EXIT_FAILED = 1; $EXIT_CHECK_FAILED = 2; $EXIT_BAD_ARGS = 3
 
 $DEV_CERT_FRIENDLY_NAME = 'areka MSIX local dev (tools/msix-local.ps1)'
 $LOCAL_DIR = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../target/msix-local'))
 $MACHINE_ARCH = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
 $DEV_CER   = Join-Path $LOCAL_DIR 'areka-localdev.cer'
+$SANDBOX_EXE = Join-Path ([Environment]::SystemDirectory) 'WindowsSandbox.exe'
+$SANDBOX_GUEST = Join-Path $PSScriptRoot 'msix-sandbox-guest.ps1'
+$SANDBOX_TIMEOUT_SEC = 600
 
 # 引数の誤りの文。通れば $null。$Rest は、どの引数にも当たらなかった物
 function Get-LocalArgsError([string]$Operation, [string]$Path, [string]$DependencyPath, [string[]]$Rest) {
-    if ($Operation -notin 'sign', 'install', 'remove', 'clean-cert') { return "no such operation '$Operation' (available: sign, install, remove, clean-cert)" }
+    if ($Operation -notin 'sign', 'install', 'remove', 'clean-cert', 'sandbox') { return "no such operation '$Operation' (available: sign, install, remove, clean-cert, sandbox)" }
     if ($Rest) { return "unexpected argument: $($Rest -join ' ')" }
-    $needsPath = $Operation -in 'sign', 'install'
+    $needsPath = $Operation -in 'sign', 'install', 'sandbox'
     if ($needsPath -and -not $Path) { return "$Operation needs -Path <.msix or .msixbundle>" }
     if (-not $needsPath -and $Path) { return "$Operation takes no -Path" }
-    if ($Operation -ne 'install' -and $DependencyPath) { return "$Operation takes no -DependencyPath" }
+    if ($Operation -eq 'sandbox' -and -not $DependencyPath) { return 'sandbox needs -DependencyPath <folder with the .msix or .appx files of the frameworks>' }
+    if ($Operation -notin 'install', 'sandbox' -and $DependencyPath) { return "$Operation takes no -DependencyPath" }
 }
 
 # 手元用の Identity でなければその文、手元用なら $null。ストアの値は文に出さない
@@ -156,10 +181,13 @@ function Test-DevCertTrusted([string]$File) {
     [bool]$signer -and $signer -in @(Get-TrustedThumbprints)
 }
 
-# 拇印は、署名の後で中身が変わっても読める
-function Assert-SignatureValid([string]$File, [string]$Advice) {
+# 今の .cer の拇印。無ければ $null
+function Get-DevCerThumbprint { if (Test-Path -LiteralPath $DEV_CER) { (Get-PfxCertificate -LiteralPath $DEV_CER).Thumbprint } }
+
+# 拇印は、署名の後で中身が変わっても読める。この PC が証明書を信頼していないだけの物は UnknownError になる
+function Assert-SignatureValid([string]$File, [string]$Advice, [switch]$AllowUntrusted) {
     $status = (Get-AuthenticodeSignature -LiteralPath $File).Status
-    if ($status -ne 'Valid') { throw "the signature of $File is not valid ($status): the file may be damaged. $Advice" }
+    if ($status -ne 'Valid' -and -not ($AllowUntrusted -and $status -eq 'UnknownError')) { throw "the signature of $File is not valid ($status): the file may be damaged. $Advice" }
 }
 
 function Write-TrustCommand([string]$Cer) {
@@ -170,7 +198,7 @@ function Write-TrustCommand([string]$Cer) {
 # 署名した証明書が信頼されていないときの案内。今の .cer が署名した物と違えば、信頼に入れても効かないので署名し直しを勧める
 function Write-UntrustedHelp([string]$Signer, [string]$CerThumbprint) {
     if ($Signer -and $Signer -eq $CerThumbprint) { Write-TrustCommand $DEV_CER; return }
-    Write-Host 'The package was not signed with the certificate that this tool uses now. Sign the original package again, then install the new copy:'
+    Write-Host 'The package was not signed with the certificate that this tool uses now. Sign the original package again, then use the new copy:'
     Write-Host '  pwsh -NoProfile -File tools/msix-local.ps1 sign -Path <original .msix or .msixbundle>'
 }
 
@@ -273,15 +301,28 @@ try { $(New-AddPackageCommand $File $Dependencies) } catch {
     if ($r.Code) { throw "Add-AppxPackage failed (code $($r.Code)): $((@($r.Out) + $r.ErrLines) -join ' ' -replace '\s+', ' ')" }
 }
 
-function Invoke-Install([string]$Path, [string]$DependencyPath) {
+# この PC の CPU 種別の、署名済みの手元用の物だけを { File; Info } で返す。ほかは throw
+function Read-SignedPackage([string]$Path) {
     $package = Read-DevPackage $Path
+    $archs = $package.Info.Archs
+    if ($MACHINE_ARCH -notin $archs) { throw "the package is for $($archs -join ', '), but this PC is ${MACHINE_ARCH}: give the bundle or the $MACHINE_ARCH .msix" }
+    if (-not $package.Info.Signed) { throw "$($package.File) is not signed: run 'msix-local.ps1 sign -Path <this file>', then give the copy in $LOCAL_DIR\signed" }
+    $package
+}
+
+function Assert-NoMissingFrameworks([object[]]$Missing) {
+    if (-not $Missing) { return }
+    foreach ($m in $Missing) { Write-Host (Show-Ascii "missing framework: $($m.Name) $($m.MinVersion) or later ($MACHINE_ARCH)" 0) }
+    Write-Host 'Put the .msix or .appx files of these frameworks in a folder, and give the folder with -DependencyPath <folder>.'
+    throw "$($Missing.Count) framework(s) missing"
+}
+
+function Invoke-Install([string]$Path, [string]$DependencyPath) {
+    $package = Read-SignedPackage $Path
     $file = $package.File
     $info = $package.Info
-    if ($MACHINE_ARCH -notin $info.Archs) { throw "the package is for $($info.Archs -join ', '), but this PC is ${MACHINE_ARCH}: give the bundle or the $MACHINE_ARCH .msix" }
-    if (-not $info.Signed) { throw "$file is not signed: run 'msix-local.ps1 sign -Path <this file>', then install the copy in $LOCAL_DIR\signed" }
     if (-not (Test-DevCertTrusted $file)) {
-        $cer = if (Test-Path -LiteralPath $DEV_CER) { (Get-PfxCertificate -LiteralPath $DEV_CER).Thumbprint }
-        Write-UntrustedHelp (Get-SignerThumbprint $file) $cer
+        Write-UntrustedHelp (Get-SignerThumbprint $file) (Get-DevCerThumbprint)
         throw 'this PC does not trust the certificate that signed the package'
     }
     Assert-SignatureValid $file 'Sign the original package again, then install the new copy'
@@ -289,12 +330,7 @@ function Invoke-Install([string]$Path, [string]$DependencyPath) {
     Import-WindowsModule Appx
     $files = $DependencyPath ? (Find-FrameworkFiles $DependencyPath $info.Dependencies $MACHINE_ARCH) : @{}
     $installed = @(Get-AppxPackage -PackageTypeFilter Framework -ErrorAction Stop | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Arch = "$($_.Architecture)"; Version = $_.Version } })
-    $missing = @(Get-MissingFrameworks $info.Dependencies $files $installed $MACHINE_ARCH)
-    if ($missing) {
-        foreach ($m in $missing) { Write-Host (Show-Ascii "missing framework: $($m.Name) $($m.MinVersion) or later ($MACHINE_ARCH)" 0) }
-        Write-Host 'Put the .msix or .appx files of these frameworks in a folder, and give the folder with -DependencyPath <folder>.'
-        throw "$($missing.Count) framework(s) missing"
-    }
+    Assert-NoMissingFrameworks @(Get-MissingFrameworks $info.Dependencies $files $installed $MACHINE_ARCH)
     # 入っている物まで渡すと、それを使っているほかのアプリを閉じるよう求められて失敗する
     $dependencies = @(Get-MissingFrameworks $info.Dependencies @{} $installed $MACHINE_ARCH | ForEach-Object { $files[$_.Name] })
     foreach ($d in $dependencies) { Assert-SignatureValid $d 'Get this framework file again' }
@@ -360,6 +396,103 @@ function Invoke-CleanCert {
     if ($left) { throw "$left item(s) could not be removed" }
 }
 
+function Test-SandboxAvailable { Test-Path -LiteralPath $SANDBOX_EXE -PathType Leaf }
+
+function Write-SandboxSetupHelp {
+    Write-Host 'Windows Sandbox is not enabled on this PC. After the command below, it works only once this PC has been restarted; the command itself does not restart it.'
+    Write-Host 'To enable it, run this in an elevated Windows PowerShell:'
+    Write-Host '  dism.exe /online /enable-feature /featurename:Containers-DisposableClientVM /all /norestart'
+}
+
+# .wsb の文。Sandbox から書けるのは $OutDir だけ
+function New-SandboxConfig([string]$InDir, [string]$OutDir) {
+    $in, $out = $InDir, $OutDir | ForEach-Object { [Security.SecurityElement]::Escape($_) }
+    @"
+<Configuration>
+  <Networking>Disable</Networking>
+  <vGPU>Enable</vGPU>
+  <MappedFolders>
+    <MappedFolder><HostFolder>$in</HostFolder><SandboxFolder>C:\in</SandboxFolder><ReadOnly>true</ReadOnly></MappedFolder>
+    <MappedFolder><HostFolder>$out</HostFolder><SandboxFolder>C:\out</SandboxFolder><ReadOnly>false</ReadOnly></MappedFolder>
+  </MappedFolders>
+  <LogonCommand><Command>powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File C:\in\guest.ps1</Command></LogonCommand>
+</Configuration>
+"@
+}
+
+# Sandbox が書く文字を読む。まだ無いか、今は開けなければ $null。書き込みを許して開かないと、中のスクリプトの書き込みが失敗する
+function Read-GuestText([string]$File) {
+    try {
+        $stream = [IO.File]::Open($File, 'Open', 'Read', 'ReadWrite, Delete')
+        try { [IO.StreamReader]::new($stream).ReadToEnd() } finally { $stream.Dispose() }
+    } catch [IO.IOException], [UnauthorizedAccessException] { $null }
+}
+
+# out フォルダから合否を決め、{ Ok; Lines } を返す。result.txt が無ければ時間切れとみなす
+function Get-SandboxVerdict([string]$OutDir) {
+    $result = Read-GuestText (Join-Path $OutDir 'result.txt')
+    if ($null -eq $result) {
+        # 書きかけの行は、進んだ段に数えない
+        $stages = [regex]::Matches("$(Read-GuestText (Join-Path $OutDir 'progress.txt'))", '([^\r\n]+)\r?\n')
+        $last = $stages.Count ? $stages[-1].Groups[1].Value : 'none (the script in the Sandbox did not begin)'
+        return [pscustomobject]@{ Ok = $false; Lines = @("FAIL no result in $SANDBOX_TIMEOUT_SEC seconds; last stage: $last") }
+    }
+    if ($result.Trim() -cne 'ok') { return [pscustomobject]@{ Ok = $false; Lines = @("FAIL stopped in the Sandbox: $($result.Trim())") } }
+    $log = @(Get-ChildItem -LiteralPath (Join-Path $OutDir 'logs') -File | Sort-Object Name | Get-Content -Raw) -join "`n"
+    $rows = @(Test-SandboxRun $log)
+    [pscustomobject]@{
+        Ok    = $rows.Count -eq 3 -and -not @($rows | Where-Object { -not $_.Ok })
+        Lines = @($rows | ForEach-Object { "$($_.Ok ? 'PASS' : 'FAIL') $($_.Name): $($_.Detail)" })
+    }
+}
+
+function Invoke-Sandbox([string]$Path, [string]$DependencyPath) {
+    if (-not (Test-SandboxAvailable)) { Write-SandboxSetupHelp; throw 'Windows Sandbox is not enabled' }
+    if (Get-Process -Name 'WindowsSandbox*') { throw 'a Windows Sandbox is already open. Close it (after a finished run it closes by itself in about 20 seconds), then run this again' }
+    $package = Read-SignedPackage $Path
+    $file = $package.File
+    $signer = Get-SignerThumbprint $file
+    $cer = Get-DevCerThumbprint
+    if (-not $signer -or $signer -ne $cer) {
+        Write-UntrustedHelp $signer $cer
+        throw "the certificate that signed the package is not the one in $DEV_CER"
+    }
+    Assert-SignatureValid $file 'Sign the original package again, then use the new copy' -AllowUntrusted
+    $needed = $package.Info.Dependencies
+    $frameworks = Find-FrameworkFiles $DependencyPath $needed $MACHINE_ARCH
+    Assert-NoMissingFrameworks @(Get-MissingFrameworks $needed $frameworks @() $MACHINE_ARCH)
+    foreach ($f in $frameworks.Values) { Assert-SignatureValid $f 'Get this framework file again' }
+
+    $script:ExitCode = $EXIT_FAILED
+    $root = Join-Path $LOCAL_DIR "sandbox-$(Get-Date -Format 'yyyyMMdd-HHmmss')"
+    $in = Join-Path $root 'in'
+    $out = Join-Path $root 'out'
+    foreach ($d in "$in\frameworks", $out) { $null = [IO.Directory]::CreateDirectory($d) }
+    [IO.File]::Copy($SANDBOX_GUEST, "$in\guest.ps1")
+    [IO.File]::Copy($DEV_CER, "$in\areka-localdev.cer")
+    [IO.File]::Copy($file, "$in\$([IO.Path]::GetFileName($file))")
+    # 元の名前は、別のフォルダの物どうしで重なりうる
+    foreach ($name in $frameworks.Keys) { [IO.File]::Copy($frameworks[$name], "$in\frameworks\$name$([IO.Path]::GetExtension($frameworks[$name]))") }
+    $wsb = Join-Path $root 'run.wsb'
+    [IO.File]::WriteAllText($wsb, (New-SandboxConfig $in $out))
+
+    Write-Host (Show-Ascii "opening Windows Sandbox: $root" 0)
+    Write-Host "waiting for the result (usually about 3 minutes, at most $SANDBOX_TIMEOUT_SEC seconds). Do not close the Sandbox window."
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    Start-Process $SANDBOX_EXE -ArgumentList "`"$wsb`""
+    while ($null -eq (Read-GuestText "$out\result.txt") -and $clock.Elapsed.TotalSeconds -lt $SANDBOX_TIMEOUT_SEC) { Start-Sleep -Seconds 1 }
+
+    $verdict = Get-SandboxVerdict $out
+    $lines = @($verdict.Lines) + "result: $($verdict.Ok ? 'PASS' : 'FAIL')"
+    [IO.File]::WriteAllLines((Join-Path $root 'verdict.txt'), [string[]]$lines)
+    foreach ($l in $lines) { Write-Host (Show-Ascii $l 0) }
+    if (-not $verdict.Ok) {
+        $script:ExitCode = $EXIT_CHECK_FAILED
+        if (-not [IO.File]::Exists("$out\result.txt")) { Write-Host 'The Sandbox is left open so that you can look inside. Close it before the next run.' }
+        throw "areka did not pass in the Sandbox; see $root"
+    }
+}
+
 # 前提の検査が済むまでは 3。操作が何かを変え始める所で 1 にする
 $ExitCode = $EXIT_BAD_ARGS
 try {
@@ -370,6 +503,7 @@ try {
         'install' { Invoke-Install $Path $DependencyPath }
         'remove' { Invoke-Remove }
         'clean-cert' { Invoke-CleanCert }
+        'sandbox' { Invoke-Sandbox $Path $DependencyPath }
     }
     $ExitCode = $EXIT_OK
 } catch {

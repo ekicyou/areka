@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  MSIX の包みの下回り（読み込み専用）: ConvertTo-MsixVersion（版の変換）・Get-RequiredRuntime（要る Windows App Runtime の名前と版）・Resolve-MsixIdentity（Identity の値を決めて検査する）・New-MsixManifest（雛形からマニフェストを作る）・New-MsixAssets（今のアイコンから絵 18 枚を書く）・ConvertFrom-MsixEntryName（.msix の項目の名前を復号する）・Test-MsixContent（.msix の中身を zip と突き合わせる）・Test-MsixManifest（.msix のマニフェストを読み戻して判定する）・Test-MsixBundle（束と提出用のファイルを読み戻して判定する）・Find-SdkTool（Windows SDK の道具を探す）・Read-MsixInfo（.msix か束の Identity と依存を読む）・Find-FrameworkFiles（依存のファイルを選ぶ）・Get-MissingFrameworks（足りない依存を返す）。
+  MSIX の包みの下回り（読み込み専用）: ConvertTo-MsixVersion（版の変換）・Get-RequiredRuntime（要る Windows App Runtime の名前と版）・Resolve-MsixIdentity（Identity の値を決めて検査する）・New-MsixManifest（雛形からマニフェストを作る）・New-MsixAssets（今のアイコンから絵 18 枚を書く）・ConvertFrom-MsixEntryName（.msix の項目の名前を復号する）・Test-MsixContent（.msix の中身を zip と突き合わせる）・Test-MsixManifest（.msix のマニフェストを読み戻して判定する）・Test-MsixBundle（束と提出用のファイルを読み戻して判定する）・Find-SdkTool（Windows SDK の道具を探す）・Read-MsixInfo（.msix か束の Identity と依存を読む）・Find-FrameworkFiles（依存のファイルを選ぶ）・Get-MissingFrameworks（足りない依存を返す）・Test-SandboxRun（Sandbox から写したログを判定する）。
 
 .DESCRIPTION
   読み込み用（. で読み込む）。単独で回しても何もしない。
@@ -410,4 +410,9 @@ function Get-MissingFrameworks([object[]]$Dependencies, [hashtable]$Files, [obje
         }
         if (-not $Files.ContainsKey($d.Name) -and -not $enough) { $d }
     }
+}
+
+# Sandbox から写したログを、起動の確認と同じ Test-RunLog で判定し、3 つの条件の行だけを返す。
+function Test-SandboxRun([AllowEmptyString()][string]$LogText) {
+    Test-RunLog $LogText 0 $false | Where-Object Name -In 'ghost window opened', 'talk started', 'no SHIORI connection failure'
 }

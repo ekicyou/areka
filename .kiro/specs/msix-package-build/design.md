@@ -626,13 +626,13 @@ function Get-MissingFrameworks([object[]]$Dependencies, [hashtable]$Files, [obje
 
 #### LocalSandbox と SandboxGuest
 
-**開く前の検査**（外れたら 3）: Windows Sandbox が在る（`Test-SandboxAvailable`。`WindowsSandbox.exe` が見つかるか）／ほかの Sandbox が開いていない／物が署名済みで手元用／今の機械の CPU 種別を含む／依存のファイルが全部揃う。有効にする手順は、使えるのは再起動の後であることを先に印字し、管理者の Windows PowerShell で打つ `dism.exe /online /enable-feature /featurename:Containers-DisposableClientVM /all /norestart` を続ける。ストア版の PowerShell 7 から `Enable-WindowsOptionalFeature` を打つと、実機で失敗した。
+**開く前の検査**（外れたら 3）: Windows Sandbox が在る（`Test-SandboxAvailable`。`WindowsSandbox.exe` が見つかるか）／ほかの Sandbox が開いていない／物が署名済みで手元用／今の機械の CPU 種別を含む／署名した証明書が、持ち込む `areka-localdev.cer` と同じ／署名が壊れていない／依存のファイルが全部揃う。証明書は中で信頼に入れるので、この PC が信頼していなくてもよい。そのため、物の署名の `Status` は `Valid` のほかに `UnknownError` も通す。依存のファイルは `Valid` だけを通す。有効にする手順は、使えるのは再起動の後であることを先に印字し、管理者の Windows PowerShell で打つ `dism.exe /online /enable-feature /featurename:Containers-DisposableClientVM /all /norestart` を続ける。ストア版の PowerShell 7 から `Enable-WindowsOptionalFeature` を打つと、実機で失敗した。
 
 **置き場**: `target/msix-local/sandbox-{yyyyMMdd-HHmmss}/`
 
 | フォルダ | 中 | Sandbox から |
 |---|---|---|
-| `in/` | `guest.ps1`・`areka-localdev.cer`・署名済みの物（直下に 1 つだけ）・`frameworks/`（依存の `.msix`・`.appx`） | `C:\in`。読むだけ（`ReadOnly=true`） |
+| `in/` | `guest.ps1`・`areka-localdev.cer`・署名済みの物（直下に 1 つだけ）・`frameworks/`（依存の `.msix`・`.appx`。元の名前は重なりうるので、`<依存の名前>` に元の拡張子を付けた名前で写す） | `C:\in`。読むだけ（`ReadOnly=true`） |
 | `out/` | `progress.txt`・`logs/`・`result.txt` | `C:\out`。書ける。書けるのはここだけ |
 
 `.wsb` は `Networking` を `Disable`、`vGPU` を `Enable` にする。`LogonCommand` は `powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File C:\in\guest.ps1`。`guest.ps1` は、利用者が `WDAGUtilityAccount` でなければ、何も変えずに終了コード 3 で終わる。
@@ -645,7 +645,7 @@ function Get-MissingFrameworks([object[]]$Dependencies, [hashtable]$Files, [obje
 
 環境変数も標準出力も使わない。ログのファイルの既定は info 以上（`log_history.rs` の `env_filter`）で、目印の行はどれも info なので、指定なしで残る。ログは読み書きの共有で開かれる（`log_file.rs`）ので、areka が動いている間に写せる。
 
-**外の判定**: `result.txt` を `$SANDBOX_TIMEOUT_SEC`（600 秒）まで待つ。時間切れなら `progress.txt` の最後の段を印字して 2 で終わり、調べられるように Sandbox は閉じない。
+**外の判定**: `result.txt` を `$SANDBOX_TIMEOUT_SEC`（600 秒）まで待つ。時間切れなら `progress.txt` の最後の段を印字して 2 で終わり、調べられるように Sandbox は閉じない。`result.txt` が `ok` でなければ、3 つの条件は判定せず、その行を理由として印字して 2 で終わる。
 
 ```powershell
 # 写したログをつないで Test-RunLog に渡し、要件の 3 つの行だけを返す
@@ -692,7 +692,7 @@ function Read-WackReport([string]$XmlText) # -> { Overall; Items = { Result; Nam
 | # | 測る物 | 仮の答え | 外れたら直す所 |
 |---|---|---|---|
 | W1 | WACK の「Platform appropriate files」の結果 | x64 は合格（【実機で測った】）。arm64 は合格（文書に決まりが無い。arm64 の機械が無いので測っていない。x64 の機械で掛けることも試していない） | x64: `$MSIX_EXCLUDE.x64`。⚠ arm64: x86 と x64 の補助 exe は外すと同梱のゴーストが動かない。開発者に報告し、ストアの認定で実際に断られるかを `msix-store-release` で確かめる |
-| W2 | ストアが隠した Application に免除を求めるか。Application が 2 つあることで断るか | 免除は求めるかもしれない。2 つあることで断るかは分からない。WACK の「アプリケーション数」は `FAIL`（任意の検査）【実機で測った】（`research.md` 11.6） | 免除を申請する（`msix-store-release`）。申請が通らなければ、中継を隠さずに見せる形など、別の案を開発者と決める（W3 の形には替えられない）。⚠ 中継を見せても Application は 2 つのままで、「アプリケーション数」の `FAIL` は消えない。2 つあることで断られたら、別の形を開発者と決める |
+| W2 | ストアが隠した Application に免除を求めるか。Application が 2 つあることで断るか | 免除は求めるかもしれない。2 つあることで断るかは分からない。WACK の「アプリケーション数」は `FAIL`（任意の検査）【実機で測った】。Microsoft のマニフェストの文書は、複数のアプリを含むパッケージはストアの認定を通らないと書いている（`research.md` 11.6） | 免除を申請する（`msix-store-release`）。申請が通らなければ、中継を隠さずに見せる形など、別の案を開発者と決める（W3 の形には替えられない）。⚠ 中継を見せても Application は 2 つのままで、「アプリケーション数」の `FAIL` は消えない。2 つあることで断られたら、別の形を開発者と決める |
 | W3 | Application 1 つに別名の `Extension` を 2 つ並べた形が、入って両方効くか | 分からない（逃げ道としてだけ測る） | 【実機で測った】`makeappx` が断る（0x80080204。1 つの Application に別名の `Extension` は 1 つだけ）。逃げ道には使えない。雛形は 2 つの Application のままでよい |
 | W4 | 別名で起こした中継の標準入出力がつながるか | 【実機で測った】つながる。`Subsystem` は要らない | 雛形で中継の Application に `Subsystem` を足す。⚠ それでも駄目なら中継の exe の作りを変えることになり、この spec の外なので開発者に報告する |
 | W5 | 別名で起こした areka に環境変数と標準出力が届くか | 使わないので、どちらでもよい | 直す所は無い |
@@ -732,7 +732,7 @@ function Read-WackReport([string]$XmlText) # -> { Overall; Items = { Result; Nam
 | 署名が中身と合わない（壊れている） | 3 | `Status` の名前と、署名し直しの勧め |
 | 入っている手元用の areka が動いている | 3 | 動いている物の名前と pid |
 | `Add-AppxPackage` の失敗 | 1 | OS の文。外した後なら、前の物が消えたこと |
-| Sandbox の不合格・時間切れ | 2 | 3 つの条件ごとの合否か、最後に進んだ段 |
+| Sandbox の不合格・時間切れ | 2 | 3 つの条件ごとの合否か、中で止まった段と理由か、最後に進んだ段 |
 
 ## Testing Strategy
 

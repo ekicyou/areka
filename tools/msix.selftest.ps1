@@ -137,6 +137,14 @@ function New-TestPackage([string]$Path, [string]$Name, [string]$Arch, [string]$V
     $Path
 }
 
+# msix-local.ps1 runs an operation when it is loaded, so only its function definitions are taken. Dot-source the result.
+function Get-LocalFunctions {
+    $errors = $null
+    $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'msix-local.ps1'), [ref]$null, [ref]$errors)
+    Assert (@($errors).Count -eq 0) "msix-local.ps1 does not parse: $errors"
+    [scriptblock]::Create((@($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $false) | ForEach-Object { $_.Extent.Text }) -join "`n"))
+}
+
 $msixChecks = [ordered]@{
     'msix version'               = {
         foreach ($c in @(@('0.4.1', '0.4.1.0'), @('0.0.0', '0.0.0.0'), @('65535.65535.65535', '65535.65535.65535.0'))) {
@@ -723,11 +731,7 @@ $msixChecks = [ordered]@{
         Assert (@(Get-MissingFrameworks @() @{} @() 'x64').Count -eq 0) 'nothing needed'
     }
     'msix local functions'       = {
-        # msix-local.ps1 runs an operation when it is loaded, so only its function definitions are taken.
-        $errors = $null
-        $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'msix-local.ps1'), [ref]$null, [ref]$errors)
-        Assert (@($errors).Count -eq 0) "msix-local.ps1 does not parse: $errors"
-        . ([scriptblock]::Create((@($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $false) | ForEach-Object { $_.Extent.Text }) -join "`n")))
+        . (Get-LocalFunctions)
 
         foreach ($c in @(
                 , @('sign', 'a.msix', '', @(), '\A\z')
@@ -736,8 +740,10 @@ $msixChecks = [ordered]@{
                 , @('remove', '', '', @(), '\A\z')
                 , @('clean-cert', '', '', @(), '\A\z')
                 , @('', '', '', @(), 'operation')
-                , @('sandbox', 'a.msix', 'fw', @(), "'sandbox'.*sign, install, remove, clean-cert")
-                , @('wack', 'a.msix', '', @(), "'wack'")
+                , @('sandbox', 'a.msix', 'fw', @(), '\A\z')
+                , @('sandbox', '', 'fw', @(), 'sandbox needs -Path')
+                , @('sandbox', 'a.msix', '', @(), 'sandbox needs -DependencyPath')
+                , @('wack', 'a.msix', '', @(), "'wack'.*sign, install, remove, clean-cert, sandbox")
                 , @("si`u{3042}", '', '', @(), 'operation')
                 , @('sign', '', '', @(), 'sign needs -Path')
                 , @('install', '', 'fw', @(), 'install needs -Path')
@@ -814,6 +820,158 @@ $msixChecks = [ordered]@{
             Assert (($got -join '|') -ceq ($deps -join '|')) "dependency paths: $($got.Count) of $($deps.Count)"
         }
         Assert ([WildcardPattern]::new($script:added.Path[0]).IsMatch($odd)) 'brackets in the path act as wildcards'
+    }
+    'msix sandbox log'           = {
+        $good = 'a', $LOG_MARKER_WINDOWS, $LOG_MARKER_GREETING, 'b'
+        $judge = {
+            param([string[]]$Lines)
+            $rows = @(Test-SandboxRun ($Lines -join "`r`n"))
+            Assert (($rows.Name | Sort-Object) -join ',' -ceq 'ghost window opened,no SHIORI connection failure,talk started') "rows: $($rows.Name -join ',')"
+            Assert (@($rows | Where-Object { -not $_.Detail -or $_.Detail -cmatch '[^\x20-\x7E]' }).Count -eq 0) 'a detail is empty or not ASCII'
+            @($rows | Where-Object { -not $_.Ok } | ForEach-Object Name) -join ','
+        }
+        $cases = @(
+            , @('', $good)
+            , @('ghost window opened', ($good -ne $LOG_MARKER_WINDOWS))
+            , @('talk started', ($good -ne $LOG_MARKER_GREETING))
+            , @('ghost window opened,talk started', @(''))
+        ) + @($LOG_MARKER_FAULTS | ForEach-Object { , @('no SHIORI connection failure', ($good + "x $_")) })
+        foreach ($c in $cases) {
+            $r = & $judge $c[1]
+            Assert (((($r -split ',') | Sort-Object) -join ',') -ceq $c[0]) "want '$($c[0])' got '$r'"
+        }
+    }
+    'msix sandbox files'         = {
+        . (Get-LocalFunctions)
+        $in = "C:\a & b\<it's> `u{3042}\in"
+        $doc = [Xml.XmlDocument]::new()
+        $doc.LoadXml((New-SandboxConfig $in 'C:\r&d\out'))
+        $value = { param($XPath) @($doc.SelectNodes($XPath) | ForEach-Object { $_.InnerText }) -join '|' }
+        Assert ((& $value '/Configuration/Networking') -ceq 'Disable') 'networking'
+        Assert ((& $value '/Configuration/vGPU') -ceq 'Enable') 'vGPU'
+        Assert ((& $value '//MappedFolder/HostFolder') -ceq "$in|C:\r&d\out") 'host folders'
+        Assert ((& $value '//MappedFolder/SandboxFolder') -ceq 'C:\in|C:\out') 'sandbox folders'
+        # A folder without ReadOnly is writable, so each one must say it.
+        Assert ((& $value '//MappedFolder/ReadOnly') -ceq 'true|false') 'only the out folder is writable'
+        Assert ((& $value '/Configuration/LogonCommand/Command') -ceq 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File C:\in\guest.ps1') 'logon command'
+
+        $SANDBOX_TIMEOUT_SEC = 600
+        $dir = Join-Path $base 'sandbox files [1]'
+        $judge = {
+            param([hashtable]$Files)
+            $out = [IO.Directory]::CreateDirectory((Join-Path $dir (++$script:sandboxCase))).FullName
+            foreach ($f in $Files.Keys) {
+                $null = [IO.Directory]::CreateDirectory((Split-Path -Parent "$out/$f"))
+                [IO.File]::WriteAllText("$out/$f", $Files[$f])
+            }
+            Get-SandboxVerdict $out
+        }
+        $script:sandboxCase = 0
+        $log = $LOG_MARKER_WINDOWS, $LOG_MARKER_GREETING -join "`r`n"
+        $v = & $judge @{ 'result.txt' = "ok`r`n"; 'logs/1-areka-2026-01-01.log' = $log }
+        Assert ($v.Ok -and $v.Lines.Count -eq 3 -and @($v.Lines | Where-Object { $_.StartsWith('PASS ') }).Count -eq 3) "pass: $(Show-Ascii ($v.Lines -join ' | ') 0)"
+        $v = & $judge @{ 'result.txt' = "ok`r`n"; 'logs/1-areka-2026-01-01.log' = $LOG_MARKER_WINDOWS; 'logs/2-areka-2026-01-02.log' = $LOG_MARKER_GREETING }
+        Assert $v.Ok 'two logs are not read as one'
+        $v = & $judge @{ 'result.txt' = "ok`r`n"; 'logs/1-areka-2026-01-01.log' = $LOG_MARKER_WINDOWS }
+        Assert (-not $v.Ok -and @($v.Lines -cmatch '\AFAIL ').Count -eq 1 -and "$($v.Lines)".Contains('FAIL talk started')) "one condition: $($v.Lines -join ' | ')"
+        # The log is good, but the guest says that it stopped.
+        $v = & $judge @{ 'result.txt' = "logs FAIL `u{4E0D}`u{6B63}`r`n"; 'logs/1-areka-2026-01-01.log' = $log }
+        Assert (-not $v.Ok -and "$($v.Lines)".Contains("logs FAIL `u{4E0D}`u{6B63}")) "guest failure: $(Show-Ascii "$($v.Lines)" 0)"
+        $v = & $judge @{ 'result.txt' = '' }
+        Assert (-not $v.Ok) 'an empty result passes'
+        $v = & $judge @{ 'progress.txt' = "start ok`r`ncert ok`r`nframew" }
+        Assert (-not $v.Ok -and "$($v.Lines)".EndsWith('last stage: cert ok')) "timeout: $($v.Lines)"
+        foreach ($files in @{}, @{ 'progress.txt' = '' }, @{ 'progress.txt' = 'star' }) {
+            $v = & $judge $files
+            Assert (-not $v.Ok -and "$($v.Lines)".Contains('last stage: none')) "timeout before any stage: $($v.Lines)"
+        }
+
+        $file = Join-Path $dir 'held.txt'
+        $held = [IO.File]::Open($file, 'Create', 'Write', 'ReadWrite')
+        try {
+            $held.Write([Text.Encoding]::UTF8.GetBytes("a `u{3042}")); $held.Flush()
+            Assert ((Read-GuestText $file) -ceq "a `u{3042}") 'a file being written is not read'
+        } finally { $held.Dispose() }
+        Assert ($null -eq (Read-GuestText "$file.none") -and $null -eq (Read-GuestText "$dir/none/a.txt")) 'missing file'
+        $held = [IO.File]::Open($file, 'Open', 'ReadWrite', 'None')
+        try { Assert ($null -eq (Read-GuestText $file)) 'a file held alone' } finally { $held.Dispose() }
+    }
+    # The whole operation with stand-ins for the signature, the processes and the launch, so no Sandbox opens.
+    'msix sandbox operation'     = {
+        . (Get-LocalFunctions)
+        $EXIT_FAILED = 1; $EXIT_CHECK_FAILED = 2; $EXIT_BAD_ARGS = 3
+        $MACHINE_ARCH = 'x64'
+        $SANDBOX_TIMEOUT_SEC = 0
+        $SANDBOX_GUEST = Join-Path $PSScriptRoot 'msix-sandbox-guest.ps1'
+        $dir = Join-Path $base 'sandbox run & [1]'
+        $need = '<PackageDependency Name="Fw.A" MinVersion="2.0.0.0"/><PackageDependency Name="Fw.B" MinVersion="1.0.0.0"/>'
+        $signed = New-TestPackage "$dir/p[1].msix" 'n' 'x64' '1.0.0.0' $need -Signed
+        $unsigned = New-TestPackage "$dir/unsigned.msix" 'n' 'x64' '1.0.0.0' $need
+        $other = New-TestPackage "$dir/other.msix" 'n' 'arm64' '1.0.0.0' $need -Signed
+        # Two frameworks whose files have the same name
+        $null = New-TestPackage "$dir/fw/a/x.msix" 'Fw.A' 'x64' '2.0.0.0'
+        $null = New-TestPackage "$dir/fw/b/x.msix" 'Fw.B' 'x64' '1.0.0.0'
+        $null = New-TestPackage "$dir/half/x.msix" 'Fw.B' 'x64' '1.0.0.0'
+        $null = [IO.Directory]::CreateDirectory("$dir/empty")
+
+        function Read-DevPackage([string]$Path) { [pscustomobject]@{ File = $Path; Info = Read-MsixInfo $Path $MACHINE_ARCH } }
+        function Get-DevCerThumbprint { $c['Cer'] ?? 'AA' }
+        function Get-AuthenticodeSignature([string]$LiteralPath) {
+            $status = $LiteralPath.StartsWith("$dir/fw") -or $LiteralPath.StartsWith("$dir\fw") ? ($c['FwStatus'] ?? 'Valid') : ($c['Status'] ?? 'UnknownError')
+            [pscustomobject]@{ Status = $status; SignerCertificate = [pscustomobject]@{ Thumbprint = 'AA' } }
+        }
+        function Get-Process { if ($c['Open']) { [pscustomobject]@{ Name = 'WindowsSandboxServer' } } }
+        function Stop-Process { throw 'the Sandbox is closed by this tool' }
+        function Start-Process([string]$FilePath, [string]$ArgumentList) {
+            $script:sandboxOpened++
+            Assert ($FilePath -ceq $SANDBOX_EXE) "opened: $FilePath"
+            $doc = [Xml.XmlDocument]::new()
+            $doc.Load($ArgumentList.Trim('"'))
+            $in, $out = @($doc.SelectNodes('//HostFolder') | ForEach-Object { $_.InnerText })
+            $script:sandboxIn = @(Get-ChildItem -LiteralPath $in -Recurse -File | ForEach-Object { [IO.Path]::GetRelativePath($in, $_.FullName).Replace('\', '/') } | Sort-Object) -join ','
+            foreach ($f in ($c['Out'] ?? @{}).Keys) {
+                $null = [IO.Directory]::CreateDirectory((Split-Path -Parent "$out/$f"))
+                [IO.File]::WriteAllText("$out/$f", $c.Out[$f])
+            }
+        }
+        $exe = Join-Path $PSScriptRoot 'msix-local.ps1'
+        $log = $LOG_MARKER_WINDOWS, $LOG_MARKER_GREETING -join "`n"
+        $cases = @(
+            @{ Name = 'pass'; Code = 1; Want = 'PASS talk started'; Out = @{ 'result.txt' = 'ok'; 'logs/1-a.log' = $log } }
+            @{ Name = 'fault'; Code = 2; Want = 'FAIL no SHIORI connection failure'; Out = @{ 'result.txt' = 'ok'; 'logs/1-a.log' = ($log, $LOG_MARKER_FAULTS[0] -join "`n") } }
+            @{ Name = 'guest'; Code = 2; Want = 'package FAIL \\u4E0D'; Out = @{ 'result.txt' = "package FAIL `u{4E0D}" } }
+            @{ Name = 'timeout'; Code = 2; Want = 'last stage: start ok'; Out = @{ 'progress.txt' = "start ok`r`n" } }
+            @{ Name = 'disabled'; Code = 3; Want = 'restart.*dism\.exe /online /enable-feature /featurename:Containers-DisposableClientVM /all /norestart'; Exe = "$dir/none.exe" }
+            @{ Name = 'open'; Code = 3; Want = 'already open'; Open = $true }
+            @{ Name = 'unsigned'; Code = 3; Want = 'not signed'; Path = $unsigned }
+            @{ Name = 'cpu'; Code = 3; Want = 'for arm64'; Path = $other }
+            @{ Name = 'other-cer'; Code = 3; Want = 'sign -Path'; Cer = 'BB' }
+            @{ Name = 'damaged'; Code = 3; Want = 'HashMismatch'; Status = 'HashMismatch' }
+            @{ Name = 'fw-damaged'; Code = 3; Want = 'UnknownError'; FwStatus = 'UnknownError' }
+            @{ Name = 'fw-empty'; Code = 3; Want = 'Fw\.A 2\.0\.0\.0.*Fw\.B 1\.0\.0\.0'; Fw = "$dir/empty" }
+            @{ Name = 'fw-half'; Code = 3; Want = 'Fw\.A 2\.0\.0\.0'; Fw = "$dir/half" }
+            @{ Name = 'fw-none'; Code = 3; Want = 'folder not found'; Fw = "$dir/none" }
+        )
+        foreach ($c in $cases) {
+            $LOCAL_DIR = Join-Path $dir $c.Name
+            $DEV_CER = "$dir/areka-localdev.cer"
+            [IO.File]::WriteAllText($DEV_CER, 'cer')
+            $SANDBOX_EXE = $c['Exe'] ?? $exe
+            $script:sandboxOpened = 0; $script:sandboxIn = ''
+            $script:ExitCode = $EXIT_BAD_ARGS
+            $text = @(try { Invoke-Sandbox ($c['Path'] ?? $signed) ($c['Fw'] ?? "$dir/fw") 6>&1 } catch { $_.Exception.Message }) -join ' '
+            Assert ($text -cmatch $c.Want) "$($c.Name): $(Show-Ascii $text 0)"
+            Assert ($script:ExitCode -eq $c.Code) "$($c.Name): exit code $($script:ExitCode)"
+            Assert ($script:sandboxOpened -eq [int]($c.Code -ne 3)) "$($c.Name): opened $($script:sandboxOpened)"
+            if ($c.Code -eq 3) { Assert (-not [IO.Directory]::Exists($LOCAL_DIR)) "$($c.Name): wrote files"; continue }
+            Assert ($script:sandboxIn -ceq 'areka-localdev.cer,frameworks/Fw.A.msix,frameworks/Fw.B.msix,guest.ps1,p[1].msix') "$($c.Name): in: $($script:sandboxIn)"
+            $verdict = [IO.File]::ReadAllText(@(Get-ChildItem -LiteralPath $LOCAL_DIR -Recurse -Filter verdict.txt)[0].FullName)
+            Assert ((Show-Ascii $verdict 0) -cmatch $c.Want) "$($c.Name): verdict.txt: $(Show-Ascii $verdict 0)"
+        }
+        # Outside the try: a pass returns, and only then does the exit code become 0.
+        $c = $cases[0]
+        $LOCAL_DIR = Join-Path $dir 'pass again'; $SANDBOX_EXE = $exe
+        $null = Invoke-Sandbox $signed "$dir/fw" 6>&1
     }
     # The guest script installs a package and shuts the computer down, so here it only runs with a stand-in for every
     # command that does so, in a Windows PowerShell child that has no PATH.
