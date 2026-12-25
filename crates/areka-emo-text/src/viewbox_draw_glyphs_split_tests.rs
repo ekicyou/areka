@@ -1,5 +1,7 @@
 //! 行の字の受け手の足し（的へ直に描く色つきの字形・単色の形・描き先の振り分け）の実 GPU の画素のテスト。
 
+use std::mem::ManuallyDrop;
+
 use super::*;
 
 use super::super::fade::{LinePiece, ReplacedEffect, round_seams};
@@ -320,11 +322,13 @@ impl Bench {
                 &self.dc,
                 &self.factory,
                 row,
+                SIZE,
                 layout,
                 AT,
                 &brush,
                 world,
                 color,
+                None,
             )
             .expect("描く")
         })
@@ -571,11 +575,13 @@ impl Bench {
                 &self.dc,
                 &self.factory,
                 row,
+                SIZE,
                 &layout,
                 AT,
                 &text,
                 world,
                 color,
+                None,
             )
             .expect("描く");
             for (rect, brush) in self.underlines(c, &layout, k) {
@@ -612,6 +618,7 @@ impl Bench {
             &self.dc,
             &self.factory,
             &rest,
+            SIZE,
             &layout,
             AT,
             &text,

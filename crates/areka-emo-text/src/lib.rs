@@ -628,6 +628,22 @@ mod tests {
         "viewbox_draw_underline_tests.rs",
         "viewbox_draw_vertical_band_readback_tests.rs",
         "viewbox_draw_vertical_band_scroll_tests.rs",
+        "viewbox_draw_pictures.rs",
+        "viewbox_draw_glyph_reuse.rs",
+        "viewbox_draw_pictures_tests.rs",
+        "viewbox_draw_glyph_bake_tests.rs",
+        "viewbox_draw_glyph_ink_tests.rs",
+        "viewbox_draw_glyph_place_tests.rs",
+        "viewbox_draw_glyph_reuse_tests.rs",
+        "viewbox_draw_reuse_pixels_tests.rs",
+        "viewbox_draw_reuse_rows_tests.rs",
+        "viewbox_draw_reuse_runs_tests.rs",
+        "viewbox_draw_reuse_limit_tests.rs",
+        "viewbox_draw_picture_life_tests.rs",
+        "viewbox_draw_reuse_art_tests.rs",
+        "actor_picture_count_tests.rs",
+        "actor_talk_boundary_tests.rs",
+        "actor_repeat_talk_tests.rs",
     ];
 
     /// [`PURE_SOURCES`] のソースに `windows` 系 crate と `wintf::com` への依存

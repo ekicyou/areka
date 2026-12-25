@@ -8,8 +8,8 @@ use dola::TimePoint;
 use std::sync::Arc;
 
 use crate::bindings::{D2D1_DEVICE_CONTEXT_OPTIONS_NONE, ID2D1DeviceContext};
-use areka_emo_present::balloon_marker::MarkerImage;
-use areka_sakura::contract::ActorKey;
+use areka_emo_present::balloon_marker::{MarkerImage, MarkerPair};
+use areka_sakura::contract::{ActorKey, CueCommand};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::name::Name;
@@ -19,8 +19,8 @@ use wintf::ecs::{GraphicsCore, HitTest, OwnSurface, PointF, SurfaceGraphics, hit
 
 use super::super::box_sync_tests::{layout, select};
 use super::super::test_support::{
-    arranged, com_world, emote, fake_resolver, geo_model, read_container, render_frame,
-    spawn_picture, text, window_children,
+    arranged, balloon, com_world, emote, fake_resolver, first_box_key, geo_model, insert_gpu,
+    instant, physical, read_container, render_frame, spawn_picture, text, window_children,
 };
 use super::super::{ResolvedBalloonText, TextLayerRuntime, TextSlotBinding, present_frame};
 use super::*;
@@ -215,7 +215,7 @@ fn drawn_arrow_shows_in_the_container_and_hits_only_opaque_pixels() {
         height: 3,
         bgra,
     });
-    let scale = ScaleContract::new(1.0, None);
+    let scale = ScaleContract::new(1.0);
     markers
         .draw(
             &mut world,
@@ -280,7 +280,7 @@ fn image_whose_size_and_bytes_disagree_is_err_and_leaves_the_surface_unchanged()
     let (mut world, window, _slot) = com_world();
     let dc = record_dc(&world);
     let mut markers = attach(&mut world, window, 0, (40, 30), (0.0, 0.0));
-    let scale = ScaleContract::new(1.0, None);
+    let scale = ScaleContract::new(1.0);
     let good = [placed(MarkerKind::Up, (2, 5), &solid(4, 3, 255))];
     markers.draw(&mut world, &dc, &good, &scale).expect("描く");
     let nodes = markers.nodes().to_vec();
@@ -312,7 +312,7 @@ fn scale_one_and_a_half_places_and_sizes_the_arrows() {
     let dc = record_dc(&world);
     let mut markers = attach(&mut world, window, 0, (60, 40), (0.0, 0.0));
     let image = solid(4, 4, 255);
-    let scale = ScaleContract::new(1.5, None);
+    let scale = ScaleContract::new(1.5);
     markers
         .draw(
             &mut world,
@@ -395,7 +395,7 @@ fn press_on_the_marker_container_alpha_bubbles_to_the_owning_window() {
                 placed(MarkerKind::Up, (10, 10), &left),
                 placed(MarkerKind::Down, (70, 10), &solid(4, 4, 255)),
             ],
-            &ScaleContract::new(1.0, None),
+            &ScaleContract::new(1.0),
         )
         .expect("描く");
     render_frame(&mut world);
@@ -425,7 +425,7 @@ fn press_on_the_marker_container_alpha_bubbles_to_the_owning_window() {
 #[test]
 fn draw_rect_near_i32_max_matches_the_hit_rect() {
     let k = 1.0;
-    let scale = ScaleContract::new(k, None);
+    let scale = ScaleContract::new(k);
     // f32 の刻みは上限の近くで 128〜256 なので、右端が左端と別の値になる寸にする。
     let image = solid(300, 300, 255);
     let span = |at: i64, len: u32| {
@@ -453,7 +453,7 @@ fn over_limit_arrow_is_not_hit_even_where_it_overlaps_a_drawn_arrow() {
     let mut markers = attach(&mut world, window, 0, (40, 30), (0.0, 0.0));
     let big = solid(super::super::present::MAX_SURFACE_SIDE + 1, 4, 255);
     let small = solid(4, 4, 255);
-    let scale = ScaleContract::new(1.0, None);
+    let scale = ScaleContract::new(1.0);
     let shown = [
         placed(MarkerKind::Up, (0, 0), &big),
         placed(MarkerKind::Down, (2, 0), &small),
@@ -471,4 +471,210 @@ fn over_limit_arrow_is_not_hit_even_where_it_overlaps_a_drawn_arrow() {
         Some(MarkerKind::Down),
         "重なる点は描けた矢印"
     );
+}
+
+/// 上と下の矢印を出したまま、置き場と拡大率を変えても、印の面を作り直しても、絵は 1 枚ずつのまま。
+/// 使い回した絵で描いた面は、初めて作った絵で描いた面と同じ画素になる。
+#[test]
+fn arrow_pictures_are_made_once_across_draws_and_rebuilt_surfaces() {
+    let (mut world, window, _slot) = com_world();
+    let dc = record_dc(&world);
+    let (up, down) = (solid(4, 3, 200), solid(5, 4, 120));
+    let pictures = Rc::new(ArrowPictures::default());
+    let shown = |x| {
+        [
+            placed(MarkerKind::Up, (x, 5), &up),
+            placed(MarkerKind::Down, (x + 9, 12), &down),
+        ]
+    };
+    let scale = |k| ScaleContract::new(k);
+    let surface = |world: &mut World, pictures: &Rc<ArrowPictures>| {
+        attach(world, window, 0, (40, 30), (0.0, 0.0)).with_pictures(Rc::clone(pictures))
+    };
+
+    let mut markers = surface(&mut world, &pictures);
+    for (x, k) in [(2, 1.0), (2, 1.0), (7, 1.0), (7, 1.5)] {
+        markers
+            .draw(&mut world, &dc, &shown(x), &scale(k))
+            .expect("描く");
+        assert_eq!(pictures.made.get(), 2, "x={x}・k={k}");
+    }
+    markers.despawn(&mut world);
+
+    let mut rebuilt = surface(&mut world, &pictures);
+    let mut fresh = surface(&mut world, &Rc::default());
+    for markers in [&mut rebuilt, &mut fresh] {
+        markers
+            .draw(&mut world, &dc, &shown(2), &scale(1.5))
+            .expect("描く");
+    }
+    assert_eq!(pictures.made.get(), 2, "面を作り直しても作らない");
+    let bytes = container(&mut world, &rebuilt);
+    assert_eq!(alpha_at(&bytes, 40, 5, 9), 200, "前提: 上の矢印が出ている");
+    assert_eq!(
+        alpha_at(&bytes, 40, 20, 20),
+        120,
+        "前提: 下の矢印が出ている"
+    );
+    assert_eq!(bytes, container(&mut world, &fresh));
+}
+
+/// 片方の絵が替わると 1 枚だけ作る。作れない絵は `Err` のまま覚えず、前の絵の覚えも壊さない。
+#[test]
+fn a_changed_arrow_image_makes_exactly_one_picture() {
+    let (mut world, window, _slot) = com_world();
+    let dc = record_dc(&world);
+    let scale = ScaleContract::new(1.0);
+    let mut markers = attach(&mut world, window, 0, (40, 30), (0.0, 0.0));
+    let down = solid(4, 4, 255);
+    let mut draw = |up: &Arc<MarkerImage>| {
+        let shown = [
+            placed(MarkerKind::Up, (2, 5), up),
+            placed(MarkerKind::Down, (20, 5), &down),
+        ];
+        let drawn = markers.draw(&mut world, &dc, &shown, &scale).is_ok();
+        let made = markers.pictures.made.get();
+        let up_alpha = alpha_at(&container(&mut world, &markers), 40, 3, 6);
+        (drawn, made, up_alpha)
+    };
+    assert_eq!(draw(&solid(4, 3, 200)), (true, 2, 200));
+    let changed = solid(4, 3, 100);
+    assert_eq!(draw(&changed), (true, 3, 100), "上の絵だけが替わった");
+    let broken = Arc::new(MarkerImage {
+        asset: Default::default(),
+        width: 4,
+        height: 4,
+        bgra: vec![255; 4],
+    });
+    for _ in 0..2 {
+        assert_eq!(draw(&broken), (false, 3, 100), "作れない絵は毎回 Err");
+    }
+    assert_eq!(draw(&changed), (true, 3, 100), "前の絵の覚えは残る");
+}
+
+/// あふれる行数の字と矢印の絵 `image` を持つ普通のバルーンを登録して提示する。
+fn present_overflowing(
+    rt: &mut TextLayerRuntime,
+    world: &mut World,
+    binding: TextSlotBinding,
+    image: &Arc<MarkerImage>,
+) {
+    let actor = ActorKey::from("0");
+    let pair = MarkerPair {
+        up: Some(Arc::clone(image)),
+        down: Some(Arc::clone(image)),
+    };
+    rt.set_balloon_markers(actor.clone(), pair);
+    rt.register_actor_binding(actor, binding, &geo_model());
+    overflow(rt);
+    present_frame(rt, world, LATE).expect("提示");
+}
+
+fn overflow(rt: &mut TextLayerRuntime) {
+    for _ in 0..8 {
+        rt.apply_cue(&text("0", "あ"));
+        rt.apply_cue(&instant("0", CueCommand::NewLine { ratio: 1.0 }));
+    }
+}
+
+/// 場所の矢印の覚え。印の面が矢印を出し、同じ覚えを使っていることも確かめる。
+fn arrows_of(rt: &TextLayerRuntime, place: &PlaceKey) -> Rc<ArrowPictures> {
+    let arrows = Rc::clone(&rt.place_pictures[place].arrows);
+    let markers = rt.surfaces[place].markers.as_ref().expect("印の面");
+    assert_eq!(markers.nodes().len(), 1, "前提: 上の矢印だけが出ている");
+    assert!(Rc::ptr_eq(&markers.pictures, &arrows));
+    arrows
+}
+
+const BALLOON: (u32, u32) = (120, 40);
+
+/// 描き手と印の面が作り直されても、矢印の絵は場所に残る。色空間が替わったときだけ 1 枚作る。
+#[test]
+fn a_rebuilt_painter_reuses_the_arrow_until_the_color_space_changes() {
+    let (mut world, window, slot) = com_world();
+    let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
+    let place = balloon("0");
+    let binding = TextSlotBinding::new(slot, window, 1.0, BALLOON, BALLOON);
+    present_overflowing(&mut rt, &mut world, binding, &solid(10, 5, 255));
+    let arrows = arrows_of(&rt, &place);
+    assert_eq!(arrows.made.get(), 1);
+
+    for (compose, made) in [(ComposeMode::U8, 1), (ComposeMode::F16, 2)] {
+        let mut scaled = TextSlotBinding::new(slot, window, 1.25, physical(BALLOON, 1.25), BALLOON);
+        scaled.compose = compose;
+        assert!(rt.refresh_actor_binding(&place.actor, scaled, &geo_model()));
+        assert!(!rt.surfaces.contains_key(&place), "前提: 描き手を捨てた");
+        present_frame(&mut rt, &mut world, LATE).expect("作り直しの提示");
+        assert!(Rc::ptr_eq(&arrows_of(&rt, &place), &arrows));
+        assert_eq!(arrows.made.get(), made, "{compose:?}");
+    }
+}
+
+/// 場所の新しい覚えが 1 枚を作り、前の覚え `old` は手放されて（持ち手はこのテストだけ）使われていない。
+fn assert_made_anew(rt: &TextLayerRuntime, place: &PlaceKey, old: &Rc<ArrowPictures>) {
+    let new = arrows_of(rt, place);
+    assert!(!Rc::ptr_eq(&new, old), "新しい覚え");
+    assert_eq!((new.made.get(), old.made.get()), (1, 1));
+    assert_eq!(Rc::strong_count(old), 1, "前の覚えを持つ者が残らない");
+}
+
+/// 装置が替わると、同じ絵でも新しい装置で作り直して出す。
+#[test]
+fn a_new_device_makes_the_arrow_again() {
+    let (mut world, window, slot) = com_world();
+    let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
+    let binding = TextSlotBinding::new(slot, window, 1.0, BALLOON, BALLOON);
+    present_overflowing(&mut rt, &mut world, binding, &solid(10, 5, 255));
+    let place = balloon("0");
+    let old = arrows_of(&rt, &place);
+
+    insert_gpu(&mut world);
+    present_frame(&mut rt, &mut world, LATE).expect("新しい装置の提示");
+    assert_made_anew(&rt, &place, &old);
+}
+
+/// actor を忘れると、片付けを待つ描き手が居ても、次に出す矢印は作り直す。
+#[test]
+fn a_forgotten_actor_makes_the_arrow_again() {
+    let (mut world, window, slot) = com_world();
+    let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
+    let binding = TextSlotBinding::new(slot, window, 1.0, BALLOON, BALLOON);
+    let image = solid(10, 5, 255);
+    present_overflowing(&mut rt, &mut world, binding, &image);
+    let place = balloon("0");
+    let old = arrows_of(&rt, &place);
+
+    let scaled = TextSlotBinding::new(slot, window, 1.25, physical(BALLOON, 1.25), BALLOON);
+    assert!(rt.refresh_actor_binding(&place.actor, scaled, &geo_model()));
+    rt.forget_actor(&mut world, &place.actor);
+    assert_eq!(rt.retired_renders.len(), 1, "前提: 退役の描き手が残る");
+    present_overflowing(&mut rt, &mut world, binding, &image);
+    assert_made_anew(&rt, &place, &old);
+}
+
+/// 箱の定義を入れ替えると、同じ名前の箱でも次に出す矢印は作り直す。
+#[test]
+fn new_box_definitions_make_the_box_arrow_again() {
+    let (mut world, window, slot) = com_world();
+    let mut rt = TextLayerRuntime::new(TextLayerConfig::default());
+    let image = solid(10, 5, 255);
+    let pair = MarkerPair {
+        up: Some(Arc::clone(&image)),
+        down: Some(image),
+    };
+    rt.set_balloon_markers(ActorKey::from("0"), pair);
+    let shell = TextSlotBinding::new(slot, window, 1.0, (200, 300), (200, 300));
+    let mut show = |rt: &mut TextLayerRuntime| {
+        rt.set_box_layout(&mut world, layout(), fake_resolver(), vec![]);
+        rt.apply_cue(&emote("0", "0"));
+        rt.apply_cue(&select("0", "a"));
+        overflow(rt);
+        rt.sync_box_bindings(&mut world, &[(ActorKey::from("0"), Some((shell, 0)))]);
+        present_frame(rt, &mut world, LATE).expect("提示");
+    };
+    show(&mut rt);
+    let place = first_box_key(&rt);
+    let old = arrows_of(&rt, &place);
+    show(&mut rt);
+    assert_made_anew(&rt, &place, &old);
 }

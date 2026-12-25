@@ -37,7 +37,7 @@ fn choice_resident_renders_pixel_identical_to_glyph_run() {
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
 
     // 2 行（"あい" / "うえお"）＝複数住人。全角混在で実インクを確実に載せる。
     let mut items = glyph_items("あい");
@@ -115,7 +115,7 @@ fn hover_choice_line_paints_segment_and_resets_on_hover_off() {
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
 
     // 1 行「あい」（全角 2・font 10）＝グリフ位置 0/10・送り 10。GlyphRun canvas をベースに
@@ -246,7 +246,7 @@ fn hover_band_offset_shifts_paint_and_leaves_no_residue_on_hover_off() {
     let mode = WritingMode::HorizontalTb;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let mut exec = ViewboxExecutor::new(rig.core()).expect("ViewboxExecutor::new 失敗");
 
     // 1 行「あい」（全角 2・font 10）。先頭グリフのみ選択肢セグメント（ordinal 0）にして
@@ -356,7 +356,7 @@ fn vertical_band_offset_shifts_paint_on_block_axis() {
     let mode = WritingMode::VerticalLr;
     let font = ResolvedFont::resolve(&geo_model(Some(10)));
     let region = TextRegion::resolve(&geo_model(Some(10)), image, mode);
-    let contract = ScaleContract::new(1.0, None);
+    let contract = ScaleContract::new(1.0);
     let (base_canvas, window) = build(&glyph_items("あい"), &region, mode, 10.0);
     let fill_bgra = FILL_BGRA;
 

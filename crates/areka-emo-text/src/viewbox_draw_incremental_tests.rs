@@ -39,7 +39,7 @@ impl Incremental {
             image,
             font,
             mode,
-            contract: ScaleContract::new(1.0, None),
+            contract: ScaleContract::new(1.0),
         }
     }
 

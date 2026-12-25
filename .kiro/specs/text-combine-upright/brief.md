@@ -51,3 +51,10 @@
 - 既定値で今の出力と同じになること。1 ファイル 1,000 行まで。
 - 触る見込みのファイル（2026-12-07 の測り）: `areka-emo-text` の `state.rs`・`lookahead.rs`・`layout_scan_glyph.rs`・`writing.rs`・`draw*.rs`・`viewbox_draw_render.rs`・`lib.rs`、`areka-parsers` の `balloon/{model,parse}.rs`、`\!` の名前の表 `crates/areka-runtime/src/consumer_ledger.rs` と一致の検査 `crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`。
 - 規模は未見積もり（全体 20〜26 から前半 15〜17 を引くと 5〜9 だが、描画の測りを含めて引き直す）。
+
+## 申し送り（`emo-text-color-glyph-reuse` より・2026-12-25）
+
+- `design.md` が名指す `draws_bitmap_glyphs` は、`row_faces`（答えは `RowFaces`）に替わった。
+- 重ねて描く小さな字も、`LineDraw::needs_exact`・`LineKey`・先に在るインクの列に入るかを見直す。
+- `viewbox_draw_underline.rs` は 966 行で、1,000 行の上限に近い。
+- 参照: `.kiro/specs/completed/emo-text-color-glyph-reuse/design.md` の「Revalidation Triggers」。

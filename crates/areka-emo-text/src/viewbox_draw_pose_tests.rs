@@ -10,11 +10,12 @@ use wintf::ecs::color::{ComposeMode, brush_color, prepare_dc};
 use wintf::ecs::types::ColorF;
 
 use super::super::glyphs::{ColorPath, GlyphTarget, MarkShift, draw_layout_split_at};
+use super::super::pictures::GlyphClass;
 use super::super::render::text_points;
 use super::super::test_support::{draw_offscreen_in, live_diff_model_font};
 use super::super::underline::FAIL_MEASURING;
 use crate::bindings::{
-    D2D_RECT_F, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, DWRITE_TEXT_RANGE, ID2D1Bitmap1,
+    D2D_RECT_F, D2D1_DEVICE_CONTEXT_OPTIONS_NONE, DWRITE_TEXT_RANGE, ID2D1Bitmap1, IDWriteFontFace,
 };
 use crate::draw::{FontCatalog, ResolvedFont, text_format};
 use areka_sakura::cluster::clusters;
@@ -312,9 +313,18 @@ impl Bench {
         let draw = &row.draw;
         let origin = (draw.origin.x, draw.origin.y);
         let (dc, factory) = (self.dc(), &self.factory);
-        glyph_inks(dc, factory, &draw.layout, k, origin, &draw.shift, &marks)
-            .expect("測れる")
-            .0
+        glyph_inks(
+            dc,
+            factory,
+            &draw.layout,
+            k,
+            origin,
+            &draw.shift,
+            &marks,
+            &mut plain,
+        )
+        .expect("測れる")
+        .0
     }
 
     /// 字 `glyph` だけを、行を焼くときの受け手で描いた画素。
@@ -355,6 +365,7 @@ impl Bench {
                 dc,
                 &self.factory,
                 &target,
+                SIZE,
                 &row.draw.layout,
                 row.draw.origin,
                 row.draw.text_brush.as_interface(),
@@ -362,6 +373,7 @@ impl Bench {
                 color,
                 &marked,
                 &row.draw.shift,
+                None,
             )
             .expect("字を描く");
         })
@@ -395,6 +407,11 @@ fn ink_rect(pixels: &[u8]) -> Option<PxRect> {
         })
 }
 
+/// 枠とインクは字形の種類に依らない。
+fn plain(_: &IDWriteFontFace, _: u16) -> GlyphClass {
+    GlyphClass::Plain
+}
+
 /// 行を焼くときの受け手で 1 字ずつ描いたインクが、どの字でもその字の枠に入り、測ったインクは描いたインクから離れない。
 #[test]
 #[ignore = "real GPU"]
@@ -415,6 +432,7 @@ fn the_drawn_ink_of_every_glyph_stays_inside_its_cell() {
                     range,
                     s.mode,
                     &row.marked(),
+                    &mut plain,
                 )
                 .expect("枠を測る");
                 let inks = bench.inks(&row, k);
@@ -519,7 +537,9 @@ fn a_failed_measurement_is_logged_and_returned() {
         let marked = row.marked();
         let (dc, factory) = (bench.dc(), &bench.factory);
         log_capture_kit::count_levels(|| {
-            glyph_pictures(dc, factory, &row.draw, 1.0, range, HORIZONTAL, &marked)
+            glyph_pictures(
+                dc, factory, &row.draw, 1.0, range, HORIZONTAL, &marked, &mut plain,
+            )
         })
     };
     FAIL_MEASURING.set(true);

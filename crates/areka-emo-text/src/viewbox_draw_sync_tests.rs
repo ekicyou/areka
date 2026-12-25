@@ -69,7 +69,7 @@ fn draw(
         &f.window,
         f.font,
         f.mode,
-        &ScaleContract::new(f.k, None),
+        &ScaleContract::new(f.k),
         surface,
         world,
         &StyleTable::default(),
