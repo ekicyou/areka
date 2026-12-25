@@ -177,3 +177,7 @@ mod tests;
 #[cfg(test)]
 #[path = "overflow_target_tests.rs"]
 mod target_tests;
+
+#[cfg(test)]
+#[path = "overflow_warp_tests.rs"]
+mod warp_tests;
