@@ -165,7 +165,8 @@ fn emo2_root() -> Launch {
 /// ① 本物方向: emo2 検体のゴースト／バルーンを argv の絶対パスで供給し、
 /// 本物のゴースト窓構成（2 スコープ）で自動終了 → **exit 0** で完走する。
 #[test]
-fn argv_direction_boots_real_ghost_windows_and_exits_zero() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_argv_direction_boots_real_ghost_windows_and_exits_zero() {
     let (ended, all) = run_to_exit(smoke().launch(emo2_sample()));
     let status = ended.status;
 
@@ -193,7 +194,8 @@ fn argv_direction_boots_real_ghost_windows_and_exits_zero() {
 /// ゴースト（`route=Only`）と同梱バルーン（`install.txt` の `balloon.directory`＝`route=Companion`）で
 /// 本物のゴースト窓を開き、自動終了 → **exit 0** で完走する。
 #[test]
-fn root_direction_resolves_only_ghost_and_companion_balloon() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_root_direction_resolves_only_ghost_and_companion_balloon() {
     let (ended, all) = run_to_exit(smoke().launch(emo2_root()));
     let status = ended.status;
 
@@ -211,7 +213,8 @@ fn root_direction_resolves_only_ghost_and_companion_balloon() {
 /// 本物の窓を開かずに **非 0** で終わる（モニタの有無によらない＝窓を開く前に止まる）。
 /// ログのファイルには、起動オプションを読んだ時の行から告知の行までが残る。
 #[test]
-fn empty_root_direction_alerts_ghost_missing_and_exits_nonzero() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_empty_root_direction_alerts_ghost_missing_and_exits_nonzero() {
     // 知らない起動オプションの記録は、書き先が決まるより前に出る。
     let mut run = smoke()
         .launch(Launch::Empty)
@@ -247,7 +250,8 @@ fn empty_root_direction_alerts_ghost_missing_and_exits_nonzero() {
 /// `AREKA_SHIORI_TESTDLL_LOADU_FAIL=1` で `loadu` を偽にして起動する。自動終了（20 秒）より先に
 /// 「接続できなかった」が起き、告知は抑止のうえ記録だけ残して **非 0** で終わる。
 #[test]
-fn fault_direction_shiori_connect_failure_exits_nonzero_with_one_alert() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_fault_direction_shiori_connect_failure_exits_nonzero_with_one_alert() {
     let spec = smoke()
         .launch(emo2_sample())
         .before_spawn(|staged| {
@@ -310,7 +314,8 @@ fn fault_direction_shiori_connect_failure_exits_nonzero_with_one_alert() {
 /// **非 0** で終わる。窓を作る前に止まるので、本物のゴースト窓の目印も印を書いた記録も 0
 /// （モニタの有無によらない）。
 #[test]
-fn unwritable_direction_stops_boot_with_memory_write_alert() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_unwritable_direction_stops_boot_with_memory_write_alert() {
     let dir = TempPath::under_target("smoke-unwritable-profile");
     let profile = dir.child("profile-is-a-file");
     std::fs::write(&profile, b"not a folder").expect("置き場の代わりの普通のファイル");

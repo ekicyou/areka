@@ -13,7 +13,8 @@
   6. -Format のときだけ cargo fmt --all で整形する
   7. build x64 tests: x64 のワークスペース全テストを建てるだけ（cargo test --no-run・-j 4＝ページング不足 os error 1455 の回避）。建て終わるまで検査の組を起こさない
   8. 検査の組（下の一覧）を、この台本の -ChecksOnly の別のプロセスで裏に起こす
-  9. x64 のワークスペース全テスト（--no-fail-fast・-j 4）。トークの確保のテスト（alloc_talk_*）は 1 プロセスに 1 本ずつしか走らないので、組ごとに別のプロセスで並べて回し、ここで終わりを待つ
+  9. x64 のワークスペース全テスト（--no-fail-fast・-j 4）。トークの確保のテスト（alloc_talk_*）は 1 プロセスに 1 本ずつしか走らないので、組ごとに別のプロセスで並べて回し、ここで終わりを待つ。
+     続けて gui tests: 窓を出し、入力を奪いうるテスト（名前が gui_ で始まり #[ignore] が付く）を、1 本ずつ回す
   10. 機能 toml を有効にした dola のテスト（cargo test -p dola --features toml・検体を使わないので取り寄せが赤でも回す）
   11. dola non-windows check: Windows でない target（x86_64-unknown-linux-gnu）の導入と、機能 toml を有効にした dola のコンパイル検査（cargo check・時刻の土台が Windows でない所で通ることを示す）
   12. i686 でしか走らないテスト（host-32 系）
@@ -175,6 +176,7 @@ else {
         }
         if ($p) { $results[$name].Seconds = [int]($p.ExitTime - $p.StartTime).TotalSeconds }
     }
+    TestStep 'gui tests' { cargo test --workspace --no-fail-fast -j 4 -- --ignored gui_ --test-threads=1 }
     Step 'dola toml feature tests' { cargo test -p dola --features toml --no-fail-fast -j 4 }
     Step 'dola non-windows check' {
         rustup target add x86_64-unknown-linux-gnu

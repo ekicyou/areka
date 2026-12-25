@@ -335,7 +335,8 @@ mod tests {
     ///
     /// `create_window` は `ShowWindow(SW_SHOW)` で窓を出すので、作った直後に隠してから確かめる。
     #[test]
-    fn factory_creates_registers_and_applies_state() {
+    #[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+    fn gui_factory_creates_registers_and_applies_state() {
         let shared = make_shared_world();
         let weak = Rc::downgrade(&shared);
 
@@ -417,7 +418,8 @@ mod tests {
     /// メッセージループは回さない。`create_window` は窓を `SW_SHOW` で出すので、作った直後に
     /// 隠してから確かめる。
     #[test]
-    fn create_windows_new_path_spawns_registers_and_handles_without_class_error() {
+    #[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+    fn gui_create_windows_new_path_spawns_registers_and_handles_without_class_error() {
         use crate::ecs::window::window_system::create_windows;
         use crate::ecs::world::EcsWorldSelfRef;
         use bevy_ecs::system::RunSystemOnce;

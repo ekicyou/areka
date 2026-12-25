@@ -445,7 +445,8 @@ fn owner_chain_probe_rechain_to_a_different_order() {
 // ===========================================================================
 
 #[test]
-fn owner_chain_probe_minimize_and_hide_cascade() {
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_owner_chain_probe_minimize_and_hide_cascade() {
     // 鎖: front <- a <- b <- c :back （a は b に、b は c に所有される）
     let a = create_probe_window(w!("owner-chain-probe/casc-a"));
     let b = create_probe_window(w!("owner-chain-probe/casc-b"));
