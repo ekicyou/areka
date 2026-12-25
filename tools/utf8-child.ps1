@@ -9,7 +9,7 @@
 
   PowerShell の素の外部コマンド呼び出しは子の出力を端末の文字コード（[Console]::OutputEncoding）で解くため、
   端末が 932 のときに UTF-8 の日本語を含む出力（cargo metadata の description など）が壊れる。
-  この関数は端末を通さずに子の出力を UTF-8 で解く。
+  この関数は端末を通さずに子の出力を UTF-8 で解く（-Encoding を渡せばその文字コードで解く）。
 
   約束:
     端末の文字コードの設定を読みも書きもしない。子の出力も環境変数も印字しない（印字は呼ぶ側の仕事）。
@@ -29,7 +29,8 @@ function Invoke-Utf8Child {
     param(
         [Parameter(Mandatory)][string]$FilePath,   # コマンド名か絶対パス
         [string[]]$ArgumentList = @(),             # 1 要素 1 引数（ProcessStartInfo.ArgumentList に渡す・引用は .NET が付ける）
-        [switch]$OwnConsole                        # 窓の無い自分だけの端末で起こす（判定の子だけが使う）
+        [switch]$OwnConsole,                       # 窓の無い自分だけの端末で起こす（判定の子だけが使う）
+        [System.Text.Encoding]$Encoding = [System.Text.UTF8Encoding]::new($false)   # 子が UTF-8 で書かない道具のときだけ渡す
     )
 
     $cmd = Get-Command -Name $FilePath -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -37,16 +38,14 @@ function Invoke-Utf8Child {
         throw "Invoke-Utf8Child: command not found: $FilePath"
     }
 
-    # BOM を書かない UTF-8。読む側の StreamReader は BOM を見つければ外す
-    $utf8 = [System.Text.UTF8Encoding]::new($false)
     $psi = [System.Diagnostics.ProcessStartInfo]::new($cmd.Source)
     foreach ($a in $ArgumentList) { $psi.ArgumentList.Add($a) }
     $psi.WorkingDirectory = (Get-Location -PSProvider FileSystem).ProviderPath
     $psi.UseShellExecute = $false
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
-    $psi.StandardOutputEncoding = $utf8
-    $psi.StandardErrorEncoding = $utf8
+    $psi.StandardOutputEncoding = $Encoding
+    $psi.StandardErrorEncoding = $Encoding
     # 既定は端末を分け合う（Ctrl+C で子も道連れに止まる）。-OwnConsole のときだけ窓の無い自分だけの端末
     $psi.CreateNoWindow = [bool]$OwnConsole
 

@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   配布物の zip（areka-{版}-{arch}.zip）と SHA256 の検証ファイル（areka-{版}-{arch}.zip.sha256）を
-  今のソースから target/package/ に組み、中身を判定する（-Check で展開して起動も確かめる）。
+  今のソースから target/package/ に組み、中身を判定する（-Check で展開して起動も確かめる。-Msix で MSIX の一式も作る）。
 
 .DESCRIPTION
   作る物と置き場:
@@ -13,17 +13,25 @@
     32 ビット（i686）のまま。arm64 の補助 exe は起こさず機械種別だけを確かめる。CI はこの 2 つの名前をこの置き場から拾う。
     完成品の名前の zip と .sha256 は、全段が緑（終了コード 0）のときだけ現れる。途中の段は仮の名前
     （.zip.tmp・.zip.sha256.tmp）で作り、最後の段「完成」で改名する。
+    -Msix を付けると、次の物も同じ決まりで target/package/ に作る（仮の物は target/package/msix-work/ の下）。どれにも署名しない。
+      areka-{版}-{arch}.msix   同じ回の zip の中身に、マニフェストとアイコンの絵と resources.pri を足した物（x64 には arm64 の補助 exe を入れない）
+      areka-{版}.msixbundle    x64 と arm64 の .msix を入れた束。-Arch all のときだけ作る
+      areka-{版}.msixupload    束を入れた、ストアへ提出するファイル。-Arch all のときだけ作る
+    前の回の同じ版・同じ種類の束と提出用は、CPU 種別 1 つの回でも消す。
+    手元用の Identity（-MsixName の説明を参照）で作った物は、名前の先頭が areka- でなく areka-localdev- になる。ストアへは提出できない。
 
   段は名前つきで直列に回す:
     前提の確認 → ターゲット導入 → ビルド（3 つの arch の補助 exe・CPU 種別ごとの本体と中継）→ 静的リンクの確認
     → ライセンス検査 → 謝辞の生成 → 検体の取り寄せと展開（BUNDLE_PASTA のときだけ窓際のぱすたさんを公開の置き場から取る・通信するのはここだけ）
     → CPU 種別ごとに「組み立て → 圧縮 → 中身の判定 → SHA256」
+    → （-Msix のとき）CPU 種別ごとに「配置 → 包み → 読み戻しの判定」→（-Arch all なら）束 → 提出用 → 束と提出用の判定
     → （-Check のとき）短いパスへ展開 → 起動 → 番犬 → 記録の判定 → 後片付け
     → git status 不変の確認 → 完成
   どれかの段が失敗したらその段の名前と外部コマンドの出力の末尾を印字し、即終了する
   （tools/test-all.ps1 の「最後まで回す」とは逆）。後始末は段の並びを包む finally の 1 か所で（Ctrl+C でも）
-  回り、仮の名前の物を必ず消し、終了コードが 0 でないときは今回改名した完成品も消し、自分が起こした子だけを止め、
-  差し替えた環境変数と PATH を戻す。
+  回り、終了コードが 0 でないときは今回改名した完成品を消し、仮の名前の物は必ず消し、自分が起こした子だけを止め、
+  差し替えた環境変数と PATH を戻す。ほかのプロセスが掴んでいて消せないファイルが在っても最後まで進み、
+  残った物の絶対パスを印字する（終了コードは変えない）。
   -Check の展開した木は失敗の経路では消さない（調べる手がかりとして残す）。
   段「git status 不変の確認」で、始めと終わりの git status --porcelain が同じことを確かめる
   （追跡しているファイルを 1 つも書き換えない。zip と途中物は追跡外の target/package/ に置く）。
@@ -37,28 +45,32 @@
   検体の展開は nar-sample-path が同じ manual/<検体>/ を消してから作り直すため。実機の走行が終わってから実行すること。
 
   終了コード:
-    0 … 全段が緑（CPU 種別ごとに zip と .sha256 の絶対パスと版を印字する）
-    1 … 段の失敗（段の名前を印字する。展開した木を消せなかった「後片付け」と、git status が変わったときもここ）
+    0 … 全段が緑（CPU 種別ごとに zip と .sha256 の絶対パスと版を印字する。-Msix なら MSIX の物の絶対パスも）
+    1 … 段の失敗（段の名前を印字する。展開した木を消せなかった「後片付け」と、git status が変わったときと、
+        前の実行の同じ名前の物を消せなかったとき（残り全部を試してから、残った物の絶対パスを印字する）もここ）
     2 … 起動確認（-Check）の記録の判定の否（展開した木と記録を残し、置き場を印字する）
     3 … 引数・前提の不正（版を読めない・道具が無いときも。何を入れるか／どう直すかを 1 行で印字する）
         （-KeepExpanded・-SmokeExitMs・-CheckDir を -Check なしで付けたときも、組み立ての前にここで止まる）
+        （-Msix では、Windows SDK の道具が無い・Identity の値が足りないか形が合わない・MSIX にできない版・
+        要る Windows App Runtime の版をソースから読めないときも、ビルドの前にここで止まる）
 
-  較正値・調整値の一覧（変更するときはスクリプト冒頭の「較正値」の 1 か所だけを書き換える）:
+  較正値・調整値の一覧（変更するときは定義の 1 か所だけを書き換える。置き場はスクリプト冒頭の「較正値」で、
+  別のファイルに在る物は行に書いた）:
     SCRIPT_VERSION                  本スクリプトの版（BUILD-INFO.txt の script= に書く）
     OUT_DIR              = target/package  cargo の --target-dir・stage・zip・.sha256・-Check の既定の展開先（check-*）の置き場
     ARCHS                           CPU 種別ごとのビルドのターゲットと機械種別（x64・arm64）
     HELPERS                         補助 exe の arch ごとのターゲットと機械種別と zip の中の名前（x86・x64・arm64。pasta.dll は x86 の機械種別）
-    REMOVE_RETRY = 5／REMOVE_RETRY_WAIT_SEC = 1  後片付けで展開した木を消す再試行の回数と間隔（秒）
+    REMOVE_RETRY = 5／REMOVE_RETRY_WAIT_SEC = 1  物を消す再試行の回数と間隔（秒。前の物・後始末・展開した木で共通）
     SMOKE_EXIT_MS        = 10000    -Check の有界の自動終了（ミリ秒・-SmokeExitMs で上書き）
     WATCHDOG_MARGIN_SEC  = 60       自動終了の予定から番犬が子を止めるまでの猶予（秒）
     EXPAND_DIR_MAX_CHARS = 160      -Check の展開先のフルパスの長さの上限（文字）
     ARM64_VS_COMPONENT              arm64 のリンクに要る VS の部品名（vswhere -requires に渡す）
     VSWHERE_PATH                    vswhere.exe の固定の置き場（無ければ PATH の vswhere を試す）
-    DLL_DENY_PREFIXES               取り込み表に在ってはならない DLL 名の前方一致（大文字小文字を区別しない）
+    DLL_DENY_PREFIXES               取り込み表に在ってはならない DLL 名の前方一致（大文字小文字を区別しない・tools/package-common.ps1）
     BUNDLE_PASTA         = $true    窓際のぱすたさん（ghost/pasta-in-windows）を同梱するか（発表 2026-12-25 より前に出す版では $false）
     PASTA_DLLS                      同梱ゴーストの pasta.dll（x86）の項目名
     ALLOWED_EXECUTABLES             zip に入れてよい .exe／.dll の項目名
-    LOG_MARKER_*                    -Check の記録の判定に使う目印の文言
+    LOG_MARKER_*                    -Check の記録の判定に使う目印の文言（tools/package-common.ps1）
     OUTPUT_TAIL_LINES    = 40       段の失敗のときに印字する外部コマンドの出力の末尾の行数
 
 .PARAMETER Arch
@@ -81,8 +93,24 @@
 .PARAMETER SmokeExitMs
   -Check の有界の自動終了（ミリ秒・正の整数）。省略時は SMOKE_EXIT_MS。正の整数でないか、-Check が無ければ終了コード 3。
 
+.PARAMETER Msix
+  MSIX も作る。Windows SDK の makeappx.exe と makepri.exe が要る。
+  パッケージの版は areka の版の後ろに .0 を付けた物になる。接尾辞の付いた版（0.4.1-rc.1 など）では作れない。
+
+.PARAMETER MsixName
+  MSIX の Identity の Name。省略時は環境変数 AREKA_MSIX_NAME。
+  Name・Publisher・PublisherDisplayName を 3 つとも渡さなければ手元用の値で作る。一部だけ・空の値・形の合わない値は終了コード 3。
+  -Msix が要る（無ければ終了コード 3。環境変数だけなら無視する）。
+
+.PARAMETER MsixPublisher
+  MSIX の Identity の Publisher（CN=... の形）。省略時は環境変数 AREKA_MSIX_PUBLISHER。決まりは -MsixName と同じ。
+  値に ", " が入ることがあるので、引用符で囲んで渡す。
+
+.PARAMETER MsixPublisherDisplayName
+  MSIX の PublisherDisplayName。省略時は環境変数 AREKA_MSIX_PUBLISHER_DISPLAY_NAME。決まりは -MsixName と同じ。
+
 .PARAMETER SelfTest
-  判定の関数の自分の検査（tools/package.selftest.ps1）を回す。ビルド・cargo・git・起動確認は回さない。
+  判定の関数の自分の検査（tools/package.selftest.ps1・tools/msix.selftest.ps1）を回す。ビルド・cargo・git・起動確認は回さない。
   ほかの引数を添えると終了コード 3（-SelfTest takes no other parameter）。
 
 .EXAMPLE
@@ -100,10 +128,20 @@
   pwsh -NoProfile -File tools/package.ps1 -Check -KeepExpanded
 
   起動確認の後も展開した木を残す（areka が書いた記憶などを見たいとき）。
+
+.EXAMPLE
+  pwsh -NoProfile -File tools/package.ps1 -Arch all -Msix
+
+  zip と一緒に、手元用の Identity で MSIX の一式を作る。
+
+.EXAMPLE
+  pwsh -NoProfile -File tools/package.ps1 -Arch all -Msix -MsixName 12345.example -MsixPublisher "CN=00000000-0000-0000-0000-000000000000" -MsixPublisherDisplayName "Example Publisher"
+
+  ストア用の Identity で作る（この値は例。本物の値は Partner Center に在る）。
 #>
 
 # 使い方の説明（上）は Get-Help がファイルの先頭でしか読まないので、#Requires はここに置く
-#Requires -Version 7
+#Requires -Version 7.3
 param(
     # 受け付ける値以外も終了コード 3 で断るため、ValidateSet でなく文字列で受けて自分で読む
     [string]$Arch = 'x64',
@@ -112,23 +150,33 @@ param(
     [switch]$KeepExpanded,
     # 数でない値も終了コード 3 で断るため、文字列で受けて自分で読む
     [string]$SmokeExitMs,
+    [switch]$Msix,
+    [string]$MsixName,
+    [string]$MsixPublisher,
+    [string]$MsixPublisherDisplayName,
     [switch]$SelfTest
 )
 
 Set-StrictMode -Version 3.0
 $SmokeExitMsGiven = $PSBoundParameters.ContainsKey('SmokeExitMs')
+# 空の値を渡されたことと、渡されていないことを分けるため、渡された物だけを入れる
+$MsixGiven = @{}
+foreach ($k in 'Name', 'Publisher', 'PublisherDisplayName') {
+    if ($PSBoundParameters.ContainsKey("Msix$k")) { $MsixGiven[$k] = $PSBoundParameters["Msix$k"] }
+}
 $ErrorActionPreference = 'Stop'
 # 外部コマンドの標準エラー出力で例外を投げさせない。終了コードは自前で見る。
 $PSNativeCommandUseErrorActionPreference = $false
 # Copy-Item -Recurse などの進捗バーを出さない（簡易表示の消し残り「]」が段の出力に紛れる）
 $ProgressPreference = 'SilentlyContinue'
 # 判定に使う子の出力（検体のパス）は端末の文字コードを通さず UTF-8 で読む。版の読み・版の形・link.exe の手当ては共通の下回りから
-. (Join-Path $PSScriptRoot 'tool-common.ps1')
+# MSIX の下回りは msix-common.ps1（zip・PE・起動の記録の読み手の package-common.ps1 と、共通の下回りの tool-common.ps1 もそこから読み込まれる）
+. (Join-Path $PSScriptRoot 'msix-common.ps1')
 
 # =============================================================================
-# 較正値（説明の一覧と対応。変更はここだけ）
+# 較正値（説明の一覧と対応。変更はここだけ。別のファイルに在る物は一覧に置き場を書いた）
 # =============================================================================
-$SCRIPT_VERSION       = '2.1.0'
+$SCRIPT_VERSION       = '2.2.0'
 $OUT_DIR              = 'target/package'
 # CPU 種別ごとの値の唯一の出どころ（ビルドのターゲット・zip の名前の {arch}・機械種別の検査）。順序つき
 $ARCHS = [ordered]@{
@@ -150,18 +198,9 @@ $EXPAND_DIR_MAX_CHARS = 160
 # arm64 のリンクに要る VS の部品と、それを問う vswhere.exe の固定の置き場（VS Installer 同梱・PATH には載らない）
 $ARM64_VS_COMPONENT   = 'Microsoft.VisualStudio.Component.VC.Tools.ARM64'
 $VSWHERE_PATH         = "$([Environment]::GetFolderPath('ProgramFilesX86'))\Microsoft Visual Studio\Installer\vswhere.exe"
-$DLL_DENY_PREFIXES    = @('vcruntime', 'msvcp', 'msvcr', 'api-ms-win-crt-', 'ucrtbase', 'concrt')
 $BUNDLE_PASTA         = $true    # 窓際のぱすたさんは発表（2026-12-25）より前に出す版に入れない
 $PASTA_DLLS           = @('ghost/emo2/ghost/master/pasta.dll') + @(if ($BUNDLE_PASTA) { 'ghost/pasta-in-windows/ghost/master/pasta.dll' })   # どれも x86
 $ALLOWED_EXECUTABLES  = @('areka.exe', 'areka-mcp-bridge.exe') + $HELPER_NAMES + $PASTA_DLLS
-$LOG_MARKER_SMOKE_GATE     = 'smoke 自動 close ゲート有効'          # crates/areka-session/src/smoke_exit.rs の SMOKE_EXIT_ENV の info!
-$LOG_MARKER_WINDOWS        = '本物のゴースト窓を開きました'          # crates/areka-session/src/ghost_session.rs
-$LOG_MARKER_FAULTS         = @('SHIORI が動かなくなりました', 'event="connect_failed"', 'event="helper_exited"')
-$LOG_MARKER_GREETING       = '起動グリーティングを再生起動'          # areka-kanade/src/schedule/boot.rs（204 側の文言は数えない）
-$LOG_MARKER_SMOKE_EXIT     = 'smoke 自動 close: ゴースト窓を despawn しました'  # crates/areka-session/src/smoke_exit.rs の有界の自動終了が発火した行（quit_app の直後）
-$LOG_MARKER_BALLOON        = 'バルーンを決めました'                  # crates/areka-session/src/boot_config.rs の balloon_resolved
-$LOG_MARKER_BALLOON_ROUTE  = 'route=Companion'
-$LOG_MARKER_BALLOON_DIR    = '\balloon\emo2-kakukaku'
 $OUTPUT_TAIL_LINES    = 40
 
 $EXIT_OK = 0; $EXIT_STAGE_FAILED = 1; $EXIT_CHECK_FAILED = 2; $EXIT_BAD_ARGS = 3
@@ -176,7 +215,7 @@ $script:Child = $null
 # =============================================================================
 # 後始末
 # =============================================================================
-$script:TmpFiles = [Collections.Generic.List[string]]::new()   # 圧縮と SHA256 の段が CPU 種別ごとの .zip.tmp・.sha256.tmp のパスを入れる
+$script:TmpFiles = [Collections.Generic.List[string]]::new()   # 圧縮・SHA256・MSIX の段が、作る前に仮の物のパスを入れる
 $script:SavedEnv = @{}       # Set-EnvTemp が差し替える前の値（$null は「無かった」）
 
 # 環境変数をこのプロセスで差し替える。元の値は最初の 1 回だけ覚え、後始末で戻す。
@@ -201,22 +240,42 @@ function Restore-Env {
     $script:SavedEnv.Clear()
 }
 
-$script:Finalized = [Collections.Generic.List[string]]::new()  # 段「完成」が改名の済んだ zip・.sha256 から順に入れる
+$script:Finalized = [Collections.Generic.List[string]]::new()  # 段「完成」が改名の済んだ zip・.sha256・MSIX の物から順に入れる
 
-# 仮の名前の物は常に、今回の完成品は終了コードが 0 でないときだけ消す（完成品が在る ⇔ 終了コード 0）。
-# 2 度呼んでも害が無い（消した物は並びから外し、子は握りから外す）
-function Invoke-Cleanup([int]$Code) {
-    $remove = @($script:TmpFiles) + ($Code ? @($script:Finalized) : @())
-    foreach ($p in $remove) {
-        if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force }
+# 1 つずつやり直しながら全部を試す（消せなくても投げない）。残った物は印字し、そのパスを返す
+function Remove-WithRetry([string[]]$Paths, [switch]$Recurse) {
+    foreach ($p in $Paths) {
+        for ($i = 1; $i -le $REMOVE_RETRY; $i++) {
+            try {
+                if (Test-Path -LiteralPath $p) {
+                    Remove-Item -LiteralPath $p -Recurse:$Recurse -Force
+                    Write-Host "removed: $(Show-Ascii $p 0)"
+                }
+                break
+            } catch {
+                if ($i -lt $REMOVE_RETRY) { Start-Sleep -Seconds $REMOVE_RETRY_WAIT_SEC; continue }
+                Write-Host (Show-Ascii "could not remove (tried $REMOVE_RETRY times): $p - $($_.Exception.Message)" 0) -ForegroundColor Red
+                $p
+            }
+        }
     }
-    $script:TmpFiles.Clear()
-    if ($Code) { $script:Finalized.Clear() }
-    # 起動から番犬までの段で落ちたときに、自分が起こした子だけを止める（名前では探さない）
-    if ($script:Child -and -not $script:Child.HasExited) { $script:Child.Kill() }
-    $script:Child = $null
-    Restore-Env
-    $env:PATH = $script:OrigPath
+}
+
+# 今回の完成品は終了コードが 0 でないときだけ、仮の名前の物は常に消す（完成品が在る ⇔ 終了コード 0）。
+# 2 度呼んでも害が無い（試した物は並びから外し、子は握りから外す）
+function Invoke-Cleanup([int]$Code) {
+    try {
+        $null = Remove-WithRetry (($Code ? @($script:Finalized) : @()) + @($script:TmpFiles))
+        $script:TmpFiles.Clear()
+        if ($Code) { $script:Finalized.Clear() }
+    } finally {
+        # 起動から番犬までの段で落ちたときに、自分が起こした子だけを止める（名前では探さない）
+        try { if ($script:Child -and -not $script:Child.HasExited) { $script:Child.Kill() } }
+        catch { Write-Host (Show-Ascii "could not stop the child: $($_.Exception.Message)" 0) -ForegroundColor Red }
+        $script:Child = $null
+        Restore-Env
+        $env:PATH = $script:OrigPath
+    }
 }
 
 # 終了コードを控え、理由を ASCII にして出して終わるだけ（後始末は段の並びを包む finally が回す）
@@ -230,6 +289,25 @@ function Exit-Script([int]$Code, [string]$Message) {
 function Get-ArtifactNames([string]$Arch) {
     $zip = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "../$OUT_DIR/areka-$script:Version-$Arch.zip"))
     [pscustomobject]@{ Zip = $zip; Sha = "$zip.sha256"; ZipTmp = "$zip.tmp"; ShaTmp = "$zip.sha256.tmp" }
+}
+
+# MSIX の完成品の名前（フォルダなし。仮の置き場でも同じ名前を使う）。$Kind は Resolve-MsixIdentity の Kind、版は areka の版
+function Get-MsixArtifactNames([string]$Kind, [string]$ArekaVersion) {
+    $stem = ($Kind -ceq 'store' ? 'areka' : 'areka-localdev') + "-$ArekaVersion"
+    $msix = [ordered]@{}
+    foreach ($a in $ARCHS.Keys) { $msix[$a] = "$stem-$a.msix" }
+    [pscustomobject]@{ Msix = $msix; Bundle = "$stem.msixbundle"; Upload = "$stem.msixupload" }
+}
+
+# ビルドの前に消す、前の実行の同じ名前の物の絶対パス。$MsixKind が空なら MSIX の物は入れない
+function Get-PreviousArtifacts([string[]]$BuildArchs, [string]$MsixKind) {
+    foreach ($a in $BuildArchs) { $n = Get-ArtifactNames $a; $n.Zip; $n.Sha; $n.ZipTmp; $n.ShaTmp }
+    if (-not $MsixKind) { return }
+    $n = Get-MsixArtifactNames $MsixKind $script:Version
+    # 束と提出用は CPU 種別 1 つの回でも消す（古い束が新しい .msix の隣に残ると、同じ中身に見える）
+    foreach ($leaf in @($BuildArchs | ForEach-Object { $n.Msix[$_] }) + $n.Bundle + $n.Upload) {
+        [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "../$OUT_DIR/$leaf"))
+    }
 }
 
 # =============================================================================
@@ -263,10 +341,10 @@ function Step([string]$Name, [scriptblock]$Command) {
 
 # 引数の確かめ（純関数・preflight の最初に呼ぶ）。戻り: Error（通れば $null）・BuildArchs・SmokeMs。
 # 順: -SmokeExitMs の数 → -Arch の値 → -Check と arm64 → -CheckDir の絶対パス → リポジトリの中なら target\ の下
-#     → -Check の無い -KeepExpanded・-SmokeExitMs・-CheckDir
+#     → -Check の無い -KeepExpanded・-SmokeExitMs・-CheckDir → -Msix の無い Identity の引数（$MsixArgs は渡された引数の名前）
 function Test-PackageArgs {
     param([string]$Arch, [bool]$Check, [string]$CheckDir, [bool]$KeepExpanded, [bool]$SmokeExitMsGiven,
-          [string]$SmokeExitMs, [Parameter(Mandatory)][string]$RepoRoot)
+          [string]$SmokeExitMs, [Parameter(Mandatory)][string]$RepoRoot, [bool]$Msix, [string[]]$MsixArgs)
     $r = [pscustomobject]@{ Error = $null; BuildArchs = @(); SmokeMs = $SMOKE_EXIT_MS }
     if ($SmokeExitMsGiven) {
         $ms = 0
@@ -297,61 +375,26 @@ function Test-PackageArgs {
     }
     $orphans = @(@('-KeepExpanded', $KeepExpanded), @('-SmokeExitMs', $SmokeExitMsGiven), @('-CheckDir', [bool]$CheckDir) |
         Where-Object { -not $Check -and $_[1] } | ForEach-Object { $_[0] })
-    if ($orphans) { $r.Error = "-KeepExpanded, -SmokeExitMs and -CheckDir need -Check (got: $($orphans -join ', '))" }
+    if ($orphans) { $r.Error = "-KeepExpanded, -SmokeExitMs and -CheckDir need -Check (got: $($orphans -join ', '))"; return $r }
+    if ($MsixArgs -and -not $Msix) { $r.Error = "-MsixName, -MsixPublisher and -MsixPublisherDisplayName need -Msix (got: $($MsixArgs -join ', '))" }
     $r
 }
 
-# PE のバイト列から機種・窓の作り（subsystem）・取り込み表の DLL 名を読む（PE32 と PE32+ の両方）。
-# 読めない形なら throw。遅延読み込みの表は読まない（拒否表の DLL を遅延で読むことは無い前提）。
-function Read-PeInfo([byte[]]$Bytes) {
-    $u16 = { param($o) [BitConverter]::ToUInt16($Bytes, $o) }
-    $u32 = { param($o) [BitConverter]::ToUInt32($Bytes, $o) }
-    $pe = & $u32 0x3c
-    if ((& $u32 $pe) -ne 0x4550) { throw 'no PE signature' }
-    $machine = & $u16 ($pe + 4)
-    $sections = & $u16 ($pe + 6)
-    $opt = $pe + 24
-    $magic = & $u16 $opt
-    $dirs = switch ($magic) { 0x10b { $opt + 96 } 0x20b { $opt + 112 } default { throw ('unknown optional header magic 0x{0:x}' -f $magic) } }
-    $subsystem = & $u16 ($opt + 68)   # PE32 と PE32+ で同じ位置（2 = windows gui・3 = console）
-    $importRva = & $u32 ($dirs + 8)   # データディレクトリの 1 番＝import
-    $secTable = $opt + (& $u16 ($pe + 20))
-    $toOffset = {
-        param($rva)
-        for ($i = 0; $i -lt $sections; $i++) {
-            $s = $secTable + 40 * $i
-            $va = & $u32 ($s + 12); $size = [Math]::Max((& $u32 ($s + 8)), (& $u32 ($s + 16)))
-            if ($rva -ge $va -and $rva -lt $va + $size) { return $rva - $va + (& $u32 ($s + 20)) }
-        }
-        throw ('RVA 0x{0:x} is in no section' -f $rva)
-    }
-    $names = [Collections.Generic.List[string]]::new()
-    if ($importRva) {
-        for ($d = & $toOffset $importRva; ($nameRva = & $u32 ($d + 12)) -ne 0; $d += 20) {
-            $n = & $toOffset $nameRva; $end = [Array]::IndexOf($Bytes, [byte]0, $n)
-            $names.Add([Text.Encoding]::ASCII.GetString($Bytes, $n, $end - $n))
-        }
-    }
-    [pscustomobject]@{ Machine = $machine; Subsystem = $subsystem; Imports = $names.ToArray() }
-}
-
-# 取り込み表の名前のうち拒否表（前方一致・大文字小文字を区別しない）に当たるもの（呼ぶ側は @() で包む）
-function Get-DeniedImports([string[]]$Imports) {
-    $Imports | Where-Object { $n = $_; $DLL_DENY_PREFIXES | Where-Object { $n.StartsWith($_, [StringComparison]::OrdinalIgnoreCase) } }
-}
-
-# zip の項目名（区切りを / に揃える・大文字小文字を区別する）→ 項目。呼ぶ側が .Zip を Dispose する。
-function Get-ZipEntryMap([string]$Path) {
-    $zip = [IO.Compression.ZipFile]::OpenRead($Path)
-    $map = [hashtable]::new([StringComparer]::Ordinal)
-    foreach ($e in $zip.Entries) { $map[$e.FullName.Replace('\', '/')] = $e }
-    [pscustomobject]@{ Zip = $zip; Map = $map }
-}
-
-function Read-ZipEntry($Entry) {
-    $ms = [IO.MemoryStream]::new(); $s = $Entry.Open()
-    try { $s.CopyTo($ms) } finally { $s.Dispose() }
-    , $ms.ToArray()
+# MSIX の前提の確かめ。順: Identity → 版 → 要る Runtime → SDK の道具。最初に外れた所の文を Error に入れて返す（通れば $null）
+function Resolve-MsixSetup([hashtable]$Given, [hashtable]$EnvValues, [string]$ArekaVersion) {
+    $r = [pscustomobject]@{ Error = $null; Identity = $null; Version = $null; Runtime = $null; MakeAppx = $null; MakePri = $null }
+    $r.Identity = Resolve-MsixIdentity $Given $EnvValues
+    if ($r.Identity.Error) { $r.Error = $r.Identity.Error; return $r }
+    try {
+        $r.Version = ConvertTo-MsixVersion $ArekaVersion
+        $r.Runtime = Get-RequiredRuntime
+    } catch { $r.Error = "cannot build an MSIX ($($_.Exception.Message))"; return $r }
+    $r.MakeAppx = Find-SdkTool 'makeappx.exe'
+    $r.MakePri = Find-SdkTool 'makepri.exe'
+    foreach ($tool in $r.MakeAppx, $r.MakePri) { if ($tool) { Write-Host (Show-Ascii "SDK tool: $tool" 0) } }
+    $missing = @(if (-not $r.MakeAppx) { 'makeappx.exe' }; if (-not $r.MakePri) { 'makepri.exe' })
+    if ($missing) { $r.Error = "$($missing -join ', ') not found (add the Windows 11 SDK with Visual Studio Installer)" }
+    $r
 }
 
 # zip を読み戻して設計の「zip の中身の判定」1〜8 を全部行い、否の項目の文を全部返す（空なら合）。
@@ -432,46 +475,11 @@ function Test-ZipContent([string]$ZipPath, [string]$Arch) {
     , $bad.ToArray()
 }
 
-# 記録の判定（完了 alpha-package の要件 3.3・3.5）。2 つの記録を連結した文字列・子の終了コード・番犬で止めたかを受け、
-# 条件ごとに { Name; Ok; Detail } を返す。全部見てから呼び手が 1 回主張する（1 つ目で止めない）。
-function Test-RunLog([AllowEmptyString()][string]$Text, [int]$ExitCode, [bool]$WatchdogKilled) {
-    $lines = $Text -split "`r?`n"
-    $count = { param($m) @($lines | Where-Object { $_.Contains($m) }).Count }
-    $row = { param($name, $ok, $detail) [pscustomobject]@{ Name = $name; Ok = [bool]$ok; Detail = $detail } }
-    $gate = & $count $LOG_MARKER_SMOKE_GATE
-    # 目印の文言は印字しない（端末へは ASCII だけ）。詳細の文では目印を変数名で示す
-    & $row 'not killed by watchdog' (-not $WatchdogKilled) ($WatchdogKilled ? 'killed by watchdog' : 'exited by itself')
-    & $row 'ran bounded' ($gate -gt 0) "LOG_MARKER_SMOKE_GATE: $gate line(s)"
-    & $row 'exit code 0' ($ExitCode -eq 0) "exit code $ExitCode"
-    $win = & $count $LOG_MARKER_WINDOWS
-    & $row 'ghost window opened' ($win -gt 0) "LOG_MARKER_WINDOWS: $win line(s)"
-    $faults = @(for ($i = 0; $i -lt $LOG_MARKER_FAULTS.Count; $i++) { $n = & $count $LOG_MARKER_FAULTS[$i]; if ($n) { "LOG_MARKER_FAULTS[$i]: $n line(s)" } })
-    & $row 'no SHIORI connection failure' (-not $faults.Count) ($faults.Count ? ($faults -join '; ') : 'fault markers: 0 lines')
-    # 204 側の「epilogue-only 起動記録トーク…」は同じ event="boot_talk" だが文言が違うので数えない
-    # 自動終了より後の挨拶は数えない（完了 alpha-package の要件 3.3 の空振り）。両方とも run.log に出るので行の位置で比べる。
-    # 自動終了の目印が無ければ全行を見る（そのときは「有界で走った」側か終了コードで落ちる）
-    $exitAt = [array]::FindIndex([string[]]$lines, [Predicate[string]]{ param($l) $l.Contains($LOG_MARKER_SMOKE_EXIT) })
-    $before = ($exitAt -ge 0) ? @($lines | Select-Object -First $exitAt) : $lines
-    $greet = @($before | Where-Object { $_.Contains($LOG_MARKER_GREETING) }).Count
-    $all = & $count $LOG_MARKER_GREETING
-    & $row 'talk started' ($greet -gt 0) "LOG_MARKER_GREETING: $greet line(s) before auto exit, $all in total"
-    # 初回のバルーン: 最初の「バルーンを決めました」の行。dir= は行末までの値（パスに空白が入り得る）
-    $b = @($lines | Where-Object { $_.Contains($LOG_MARKER_BALLOON) }) | Select-Object -First 1
-    if (-not $b) {
-        & $row 'first balloon is bundled' $false 'no LOG_MARKER_BALLOON line'
-    } else {
-        $dir = ($b -match 'dir=(.*)$') ? $Matches[1].Trim() : ''
-        $companion = $b.Contains($LOG_MARKER_BALLOON_ROUTE)
-        $ok = $companion -and $dir.EndsWith($LOG_MARKER_BALLOON_DIR, [StringComparison]::OrdinalIgnoreCase)
-        & $row 'first balloon is bundled' $ok ($companion ? "route=Companion dir=$dir" : "route=other dir=$dir")
-    }
-}
-
 # 子の出力を UTF-8 で読んで段へ行として流す。段の 2>&1 | を素の呼び出しが通ると、子がパイプへ書いた UTF-8 が
 # 端末の文字コードで解かれ、cargo deny・cargo about の罫線などが化ける。標準エラーの行を先に、標準出力の行を後に流す
 # （子が終わってからまとめて出る）。終了コードは $LASTEXITCODE に置く（段の判定はそれを見る）
-function Invoke-Utf8Step([string]$FilePath, [string[]]$ArgumentList) {
-    $r = Invoke-Utf8Child $FilePath $ArgumentList
+function Invoke-Utf8Step([string]$FilePath, [string[]]$ArgumentList, [Text.Encoding]$Encoding = [Text.UTF8Encoding]::new($false)) {
+    $r = Invoke-Utf8Child $FilePath $ArgumentList -Encoding $Encoding
     $r.ErrLines
     @($r.Out -split '\r?\n' | Where-Object { $_ -ne '' })
     $global:LASTEXITCODE = $r.Code
@@ -520,7 +528,8 @@ Step 'preflight' {
     # 引数
     $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..')).TrimEnd('\') + '\'
     $parsed = Test-PackageArgs -Arch $Arch -Check $Check -CheckDir $CheckDir -KeepExpanded $KeepExpanded `
-        -SmokeExitMsGiven $SmokeExitMsGiven -SmokeExitMs $SmokeExitMs -RepoRoot $repoRoot
+        -SmokeExitMsGiven $SmokeExitMsGiven -SmokeExitMs $SmokeExitMs -RepoRoot $repoRoot `
+        -Msix $Msix -MsixArgs @($MsixGiven.Keys | Sort-Object | ForEach-Object { "-Msix$_" })
     if ($parsed.Error) { Exit-Script $EXIT_BAD_ARGS $parsed.Error }
     $script:BuildArchs = $parsed.BuildArchs
     $script:SmokeMs = $parsed.SmokeMs
@@ -552,17 +561,23 @@ Step 'preflight' {
     $vs = & $vswhere -latest -products '*' -requires $ARM64_VS_COMPONENT -property installationPath 2>$null
     if ($LASTEXITCODE -or -not $vs) { Exit-Script $EXIT_BAD_ARGS "VS component for arm64 linking not found (add $ARM64_VS_COMPONENT in VS Installer; vswhere: $vswhere)" }
 
-    # 版（正本は Cargo.toml の [workspace.package] version。areka パッケージ経由で読む）。3 で止まる検査の最後
+    # 版（正本は Cargo.toml の [workspace.package] version。areka パッケージ経由で読む）
     try { $script:Version = Get-ArekaVersion }
     catch { Exit-Script $EXIT_BAD_ARGS "cannot read the version ($($_.Exception.Message))" }
 
-    # 前回の同名の組をビルドの前に消す（今回が失敗しても前回の物が完成品に見えて残らない）
-    foreach ($a in $script:BuildArchs) {
-        $n = Get-ArtifactNames $a
-        foreach ($p in @($n.Zip, $n.Sha, $n.ZipTmp, $n.ShaTmp)) {
-            if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Force; Write-Host "removed previous artifact: $p" }
-        }
+    # MSIX の前提。3 で止まる検査の最後
+    if ($Msix) {
+        $script:MsixSetup = Resolve-MsixSetup $MsixGiven @{
+            Name                 = $env:AREKA_MSIX_NAME
+            Publisher            = $env:AREKA_MSIX_PUBLISHER
+            PublisherDisplayName = $env:AREKA_MSIX_PUBLISHER_DISPLAY_NAME
+        } $script:Version
+        if ($script:MsixSetup.Error) { Exit-Script $EXIT_BAD_ARGS $script:MsixSetup.Error }
     }
+
+    # 前回の同名の組をビルドの前に消す（今回が失敗しても前回の物が完成品に見えて残らない）
+    $left = @(Remove-WithRetry @(Get-PreviousArtifacts $script:BuildArchs ($Msix ? $script:MsixSetup.Identity.Kind : '')))
+    if ($left) { throw "could not remove $($left.Count) previous artifact(s), see above" }
 
     Write-Host "commit $script:Commit, uncommitted changes $script:Dirty, version $script:Version, arch $($script:BuildArchs -join ', ')"
 }
@@ -692,6 +707,83 @@ foreach ($a in $script:BuildArchs) {
     }
 }
 
+if ($Msix) {
+    $msixOut = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot "../$OUT_DIR"))
+    $msixPri = "$msixOut\msix-pri"
+    $msixPkg = "$msixOut\msix-work\pkg"
+    $msixFiles = Get-MsixArtifactNames $script:MsixSetup.Identity.Kind $script:Version
+    $msixLeaf = $msixFiles.Msix
+    $msixBundle = "$msixOut\msix-work\$($msixFiles.Bundle)"
+    $msixUpload = "$msixOut\msix-work\$($msixFiles.Upload)"
+    # 完成で移す仮の物の並び。束と提出用は両方の CPU 種別が揃う回だけ
+    $msixTmp = @($script:BuildArchs | ForEach-Object { "$msixPkg\$($msixLeaf[$_])" }) + @(if ($script:BuildArchs.Count -gt 1) { $msixBundle; $msixUpload })
+    foreach ($a in $script:BuildArchs) {
+        $layout = "$msixOut\msix-$a"
+        Step "$a msix layout" {
+            if ($a -ceq $script:BuildArchs[0]) {
+                if (Test-Path -LiteralPath "$msixOut\msix-work") { Remove-Item -LiteralPath "$msixOut\msix-work" -Recurse -Force }
+                $null = New-Item -ItemType Directory -Path $msixPkg
+            }
+            foreach ($d in $layout, $msixPri) { if (Test-Path -LiteralPath $d) { Remove-Item -LiteralPath $d -Recurse -Force } }
+            Copy-Item -LiteralPath "$OUT_DIR/stage-$a" -Destination $layout -Recurse
+            foreach ($f in $MSIX_EXCLUDE[$a]) { Remove-Item -LiteralPath "$layout\$f" -Force }
+
+            # makepri の対象は絵とマニフェストだけ。配置の全体を渡すと、ゴーストのファイル名まで修飾として読まれうる
+            $script:MsixAssetNames = New-MsixAssets ([IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../crates/areka/icon'))) "$msixPri\Assets"
+            $template = [IO.File]::ReadAllText((Join-Path $PSScriptRoot '../dist/msix/AppxManifest.template.xml'))
+            [IO.File]::WriteAllText("$msixPri\AppxManifest.xml", (New-MsixManifest $template $script:MsixSetup.Identity $script:MsixSetup.Version $a $script:MsixSetup.Runtime))
+            Copy-Item -LiteralPath "$msixPri\AppxManifest.xml", "$msixPri\Assets" -Destination $layout -Recurse
+            # makepri は UTF-16 で書く
+            Invoke-Utf8Step $script:MsixSetup.MakePri @('new', '/o', '/pr', $msixPri, '/cf', (Join-Path $PSScriptRoot '../dist/msix/priconfig.xml'),
+                '/mn', "$msixPri\AppxManifest.xml", '/of', "$layout\resources.pri") ([Text.Encoding]::Unicode)
+        }
+
+        Step "$a msix pack" {
+            $tmp = "$msixPkg\$($msixLeaf[$a])"
+            $script:TmpFiles.Add($tmp)
+            # 1 ファイル 1 行の経過（300 行を超える）は落とす。失敗の文は自分でファイルの名前を言う
+            Invoke-Utf8Step $script:MsixSetup.MakeAppx @('pack', '/o', '/d', $layout, '/p', $tmp) | Where-Object { $_ -notlike 'Processing "*' }
+        }
+
+        Step "$a msix check" {
+            $tmp = "$msixPkg\$($msixLeaf[$a])"
+            $bad = @(Test-MsixContent $tmp (Get-ArtifactNames $a).ZipTmp $a $script:MsixAssetNames) + @(Test-MsixManifest $tmp ([pscustomobject]@{
+                        Identity = $script:MsixSetup.Identity; Version = $script:MsixSetup.Version; Arch = $a; Runtime = $script:MsixSetup.Runtime
+                    }))
+            if (-not $bad.Count) { Write-Host 'msix checks M1-M3 and F1-F7 all passed'; return }
+            $bad | ForEach-Object { Write-Host "FAIL $_" }
+            throw "msix check: $($bad.Count) failure(s)"
+        }
+    }
+
+    if ($script:BuildArchs.Count -gt 1) {
+        Step 'msix bundle' {
+            $script:TmpFiles.Add($msixBundle)
+            # /bv を省くと、束の版が今の日時になる
+            Invoke-Utf8Step $script:MsixSetup.MakeAppx @('bundle', '/o', '/bv', $script:MsixSetup.Version, '/d', $msixPkg, '/p', $msixBundle)
+        }
+
+        Step 'msix upload' {
+            $script:TmpFiles.Add($msixUpload)
+            if (Test-Path -LiteralPath $msixUpload) { Remove-Item -LiteralPath $msixUpload -Force }
+            $zip = [IO.Compression.ZipFile]::Open($msixUpload, [IO.Compression.ZipArchiveMode]::Create)
+            # 束の中の .msix は圧縮済みなので、詰め直さない
+            try { $null = [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $msixBundle, $msixFiles.Bundle, [IO.Compression.CompressionLevel]::NoCompression) }
+            finally { $zip.Dispose() }
+            Write-Host $msixUpload
+        }
+
+        Step 'msix bundle check' {
+            $bad = @(Test-MsixBundle $msixBundle $msixUpload ([pscustomobject]@{
+                        Version = $script:MsixSetup.Version; MsixNames = @($script:BuildArchs | ForEach-Object { $msixLeaf[$_] })
+                    }))
+            if (-not $bad.Count) { Write-Host 'msix checks B1-B3 all passed'; return }
+            $bad | ForEach-Object { Write-Host "FAIL $_" }
+            throw "msix bundle check: $($bad.Count) failure(s)"
+        }
+    }
+}
+
 $script:WatchdogKilled = $false   # 番犬が子を止めたか（記録の判定の合否の一覧に畳み込む）
 if ($Check) {
     Step 'expand to short path' {
@@ -754,13 +846,7 @@ if ($Check) {
         if ($KeepExpanded) {
             Write-Host "kept the expanded tree (-KeepExpanded): $script:ExpandDir"
         } else {
-            $last = $null
-            for ($i = 1; $i -le $REMOVE_RETRY; $i++) {
-                try { Remove-Item -LiteralPath $script:ExpandDir -Recurse -Force; $last = $null; break }
-                catch { $last = $_; if ($i -lt $REMOVE_RETRY) { Start-Sleep -Seconds $REMOVE_RETRY_WAIT_SEC } }
-            }
-            if ($last) { throw "could not remove the expanded tree (stage 'cleanup', tried $REMOVE_RETRY times): $script:ExpandDir - $($last.Exception.Message)" }
-            Write-Host "removed the expanded tree: $script:ExpandDir"
+            if (Remove-WithRetry $script:ExpandDir -Recurse) { throw 'could not remove the expanded tree, see above' }
         }
         Write-Host "log (kept): $script:LogDir"
     }
@@ -785,12 +871,29 @@ Step 'finalize' {
         Move-Item -LiteralPath $n.ShaTmp -Destination $n.Sha -Force
         $script:Finalized.Add($n.Sha)
     }
+    if ($Msix) {
+        foreach ($tmp in $msixTmp) {
+            $dest = "$msixOut\$(Split-Path -Leaf $tmp)"
+            Move-Item -LiteralPath $tmp -Destination $dest -Force
+            $script:Finalized.Add($dest)
+        }
+    }
     # 印字は全組の改名が済んでから（途中で落ちたら完成品の名前を 1 つも印字しない）
     foreach ($a in $script:BuildArchs) {
         $n = Get-ArtifactNames $a
         Write-Host "zip: $($n.Zip)"
         Write-Host "sha256: $($n.Sha)"
         Write-Host "version: $script:Version"
+    }
+    if ($Msix) {
+        foreach ($tmp in $msixTmp) { Write-Host "$([IO.Path]::GetExtension($tmp).TrimStart('.')): $msixOut\$(Split-Path -Leaf $tmp)" }
+        $localDev = $script:MsixSetup.Identity.Kind -ceq 'localdev'
+        if ($script:BuildArchs.Count -gt 1) {
+            if ($localDev) { Write-Host 'local dev identity; this .msixupload cannot be submitted to the Store' }
+        } else {
+            if ($localDev) { Write-Host 'local dev identity' }
+            Write-Host 'no .msixbundle and no .msixupload: they need both archs (-Arch all)'
+        }
     }
     Write-Host "commit $script:Commit, uncommitted changes $script:Dirty"
 }

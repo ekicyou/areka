@@ -47,7 +47,7 @@ param([switch]$Seed, [switch]$SelfTest)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-# Show-Ascii (shared tool helpers)
+# Show-Ascii・Save-ScaledPng (shared tool helpers)
 . (Join-Path $PSScriptRoot 'tool-common.ps1')
 
 # 較正値（資源の番号の表・完了の後は変えない）
@@ -102,45 +102,30 @@ function Test-IconInput([string]$Dir) {
 
 # 種まき: 原画 2 枚を検査し、無い <名>-<寸法>.png だけを縮めて書く。戻り値: 端末へ出す行
 function Invoke-Seed([string]$Dir) {
-    $masters = @{}
     $fails = @(foreach ($g in $GROUPS) {
             $r = Test-PngFile $Dir "$($g.Name).png" $MASTER_SIZE
-            if ($r -is [string]) { $r } else { $masters[$g.Name] = $r }
+            if ($r -is [string]) { $r }
         })
     if ($fails.Count) { return , $fails }
 
-    Add-Type -AssemblyName System.Drawing
     $lines = [System.Collections.Generic.List[string]]::new()
     foreach ($g in $GROUPS) {
-        $src = [System.Drawing.Bitmap]::new([System.IO.MemoryStream]::new($masters[$g.Name]))
-        try {
-            foreach ($n in $SIZES) {
-                $file = "$($g.Name)-$n.png"
-                $path = Join-Path $Dir $file
-                if (Test-Path -LiteralPath $path) { continue }
-                $tmp = "$path.tmp"
-                $dst = [System.Drawing.Bitmap]::new($n, $n, [System.Drawing.Imaging.PixelFormat]::Format32bppArgb)
-                $gr = [System.Drawing.Graphics]::FromImage($dst)
-                $attr = [System.Drawing.Imaging.ImageAttributes]::new()
-                try {
-                    $gr.CompositingMode = [System.Drawing.Drawing2D.CompositingMode]::SourceCopy
-                    $gr.InterpolationMode = [System.Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
-                    $gr.PixelOffsetMode = [System.Drawing.Drawing2D.PixelOffsetMode]::HighQuality
-                    $gr.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::HighQuality
-                    $attr.SetWrapMode([System.Drawing.Drawing2D.WrapMode]::TileFlipXY)
-                    $gr.DrawImage($src, [System.Drawing.Rectangle]::new(0, 0, $n, $n), 0, 0, $src.Width, $src.Height, [System.Drawing.GraphicsUnit]::Pixel, $attr)
-                    $dst.Save($tmp, [System.Drawing.Imaging.ImageFormat]::Png)
-                    # 上書きしない Move: 間に誰かが置いたファイルも守る
-                    [System.IO.File]::Move($tmp, $path, $false)
-                    $lines.Add("OK seeded $file")
-                } catch {
-                    Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
-                    $lines.Add("FAIL write ${file}: $(Show-Ascii $_.Exception.GetBaseException().Message 0)")
-                } finally {
-                    $attr.Dispose(); $gr.Dispose(); $dst.Dispose()
-                }
+        $master = Join-Path $Dir "$($g.Name).png"
+        foreach ($n in $SIZES) {
+            $file = "$($g.Name)-$n.png"
+            $path = Join-Path $Dir $file
+            if (Test-Path -LiteralPath $path) { continue }
+            $tmp = "$path.tmp"
+            try {
+                Save-ScaledPng $master $n $tmp
+                # 上書きしない Move: 間に誰かが置いたファイルも守る
+                [System.IO.File]::Move($tmp, $path, $false)
+                $lines.Add("OK seeded $file")
+            } catch {
+                Remove-Item -LiteralPath $tmp -Force -ErrorAction SilentlyContinue
+                $lines.Add("FAIL write ${file}: $(Show-Ascii $_.Exception.GetBaseException().Message 0)")
             }
-        } finally { $src.Dispose() }
+        }
     }
     , @($lines)
 }
