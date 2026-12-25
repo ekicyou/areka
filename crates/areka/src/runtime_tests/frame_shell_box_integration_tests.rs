@@ -215,7 +215,7 @@ impl Cage {
 
 /// scope の普通のバルーンの窓を「出す」遷移の行の数（可視性の相が出す 1 行）。
 fn show_transitions(events: &[CapturedEvent], scope: u32) -> usize {
-    visibility_lines(events)
+    events_containing(events, LINE_TAG)
         .into_iter()
         .filter(|e| {
             e.message().contains("可視状態が遷移した")
