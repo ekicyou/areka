@@ -99,6 +99,32 @@ function Get-MsixManifestFails([string[]]$Swaps = @(), [string[]]$Without = @(),
     $fails
 }
 
+# Builds a fake bundle and the upload holding it, lets $Mutate change the bundle's entry table ($bundle) and
+# $MutateUpload the upload's ($upload), applies $Swaps (from, to) to the bundle manifest, checks that both files are left closed, and returns the failures.
+function Get-MsixBundleFails([scriptblock]$Mutate = {}, [scriptblock]$MutateUpload = {}, [string[]]$Swaps = @()) {
+    $ascii = { param($t) , [Text.Encoding]::ASCII.GetBytes($t) }
+    $names = 'areka-1.2.3-x64.msix', 'areka-1.2.3-arm64.msix'
+    $xml = '<Bundle xmlns="http://schemas.microsoft.com/appx/2013/bundle"><Identity Name="n" Publisher="CN=p" Version="1.2.3.0"/><Packages>' +
+        '<Package Type="application" Architecture="x64"/><Package Type="application" Architecture="arm64"/></Packages></Bundle>'
+    if ($Swaps) {
+        Assert $xml.Contains($Swaps[0]) "not in the manifest: $($Swaps[0])"
+        $xml = $xml.Replace($Swaps[0], $Swaps[1])
+    }
+    $bundle = [ordered]@{ 'AppxMetadata/AppxBundleManifest.xml' = & $ascii $xml; 'AppxBlockMap.xml' = & $ascii 'map' }
+    foreach ($n in $names) { $bundle[$n] = & $ascii $n }
+    . $Mutate
+    $dir = [IO.Directory]::CreateDirectory((Join-Path $base "msix-bundle-$([guid]::NewGuid())")).FullName
+    $path = Join-Path $dir 'areka-1.2.3.msixbundle'
+    New-Zip $path $bundle
+    $upload = [ordered]@{ 'areka-1.2.3.msixbundle' = [IO.File]::ReadAllBytes($path) }
+    . $MutateUpload
+    New-Zip "$dir/areka.msixupload" $upload
+    $fails = @(Test-MsixBundle $path "$dir/areka.msixupload" ([pscustomobject]@{ Version = '1.2.3.0'; MsixNames = $names }))
+    foreach ($f in $path, "$dir/areka.msixupload") { [IO.File]::Delete($f) }
+    foreach ($f in $fails) { Assert ($f -is [string] -and $f -cmatch '\A[\x20-\x7E]+\z') "not a printable ASCII string: $(Show-Ascii "$f")" }
+    $fails -join ' | '
+}
+
 $msixChecks = [ordered]@{
     'msix version'               = {
         foreach ($c in @(@('0.4.1', '0.4.1.0'), @('0.0.0', '0.0.0.0'), @('65535.65535.65535', '65535.65535.65535.0'))) {
@@ -416,7 +442,7 @@ $msixChecks = [ordered]@{
             Assert $threw "did not throw: $($c -join ', ')"
         }
         # A .NET exception stops the function anywhere under a try, so only a caller without one shows that it stops by itself.
-        foreach ($call in 'Test-MsixContent $Junk $Zip x64 @()', 'Test-MsixManifest $Junk ([pscustomobject]@{})') {
+        foreach ($call in 'Test-MsixContent $Junk $Zip x64 @()', 'Test-MsixManifest $Junk ([pscustomobject]@{})', 'Test-MsixBundle $Junk $Zip ([pscustomobject]@{})') {
             $ps = [powershell]::Create()
             try {
                 $null = $ps.AddScript("param(`$Lib, `$Junk, `$Zip) . `$Lib; `$null = $call; 'went on'")
@@ -425,6 +451,9 @@ $msixChecks = [ordered]@{
                 Assert ("$out" -cmatch '\Astopped: ' -and "$out" -cnotmatch 'CommandNotFound') "caller without try, ${call}: $out"
             } finally { $ps.Dispose() }
         }
+        $threw = $false
+        try { $null = Test-MsixBundle $zip $junk ([pscustomobject]@{}) } catch { $threw = $true }
+        Assert $threw 'did not throw on an unreadable upload'
         [IO.File]::Delete($zip)
         Assert (-not [IO.File]::Exists($zip)) 'the zip is still open'
     }
@@ -517,5 +546,45 @@ $msixChecks = [ordered]@{
         Assert ($r -ceq 'F1 AppxManifest.xml is missing') "missing: $r"
         $r = @(Get-MsixManifestFails @('</Package>', '')) -join ' | '
         Assert ($r -ceq 'F1 AppxManifest.xml does not parse as XML') "broken: $r"
+    }
+    'msix bundle good'           = {
+        $r = Get-MsixBundleFails
+        Assert ($r -ceq '') $r
+    }
+    'msix bundle failures'       = {
+        $m = 'AppxMetadata/AppxBundleManifest.xml'
+        $x64 = '<Package Type="application" Architecture="x64"/>'
+        $arm = '<Package Type="application" Architecture="arm64"/>'
+        $cases = @(
+            , @('B1 .msix in the bundle', { $bundle.Remove('areka-1.2.3-arm64.msix') })
+            , @('B1 .msix in the bundle', { $bundle['extra.msix'] = [byte[]]@(1) })
+            , @('B1 .msix in the bundle', { $bundle.Remove('areka-1.2.3-x64.msix'); $bundle['areka-1.2.3-X64.msix'] = [byte[]]@(1) })
+            , @('B2 Identity Version', 'Version="1.2.3.0"', 'Version="1.2.3.1"')
+            , @('B2 Identity Version', 'Version="1.2.3.0"', 'Version="1.2.3.0&#x200B;"')
+            , @('B2 packages', $arm, '')
+            , @('B2 packages', $arm, $x64)
+            , @('B2 packages', $arm, "$arm$arm")
+            , @('B2 packages', $arm, "$arm<Package Architecture=`"neutral`"/>")
+            , @('B2 packages', 'Type="application" Architecture="x64"', 'Architecture="x64"')
+            , @('B2 AppxMetadata/AppxBundleManifest.xml is missing', { $bundle.Remove($m) })
+            , @('B2 AppxMetadata/AppxBundleManifest.xml does not parse as XML', '</Bundle>', '')
+        )
+        foreach ($c in $cases) {
+            $r = $c[1] -is [scriptblock] ? (Get-MsixBundleFails $c[1]) : (Get-MsixBundleFails -Swaps $c[1..2])
+            Assert (($r -creplace ':.*') -ceq $c[0]) "$($c[0]) $($c[1]): got $r"
+        }
+        $name = 'areka-1.2.3.msixbundle'
+        foreach ($c in @(
+                @('B3 bytes differ from the bundle', { $upload[$name][-1] = $upload[$name][-1] -bxor 1 }),
+                @('B3 upload entries', { $upload['extra.txt'] = [byte[]]@(1) }),
+                @('B3 upload entries', { $upload.Remove($name); $upload['x'] = [byte[]]@(1) }),
+                @('B3 upload entries', { $upload.Remove($name) }))) {
+            $r = Get-MsixBundleFails -MutateUpload $c[1]
+            Assert (($r -creplace ':.*') -ceq $c[0]) "$($c[0]) $($c[1]): got $r"
+        }
+    }
+    'msix bundle all failures'   = {
+        $r = Get-MsixBundleFails { $bundle['extra.msix'] = [byte[]]@(1); $bundle.Remove('AppxMetadata/AppxBundleManifest.xml') } { $upload['x'] = [byte[]]@(1) }
+        Assert ((@($r -split ' \| ' -creplace ' .*') -join ' ') -ceq 'B1 B2 B3') "got: $r"
     }
 }

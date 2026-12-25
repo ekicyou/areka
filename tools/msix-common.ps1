@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  MSIX の包みの下回り（読み込み専用）: ConvertTo-MsixVersion（版の変換）・Get-RequiredRuntime（要る Windows App Runtime の名前と版）・Resolve-MsixIdentity（Identity の値を決めて検査する）・New-MsixManifest（雛形からマニフェストを作る）・New-MsixAssets（今のアイコンから絵 18 枚を書く）・ConvertFrom-MsixEntryName（.msix の項目の名前を復号する）・Test-MsixContent（.msix の中身を zip と突き合わせる）・Test-MsixManifest（.msix のマニフェストを読み戻して判定する）。
+  MSIX の包みの下回り（読み込み専用）: ConvertTo-MsixVersion（版の変換）・Get-RequiredRuntime（要る Windows App Runtime の名前と版）・Resolve-MsixIdentity（Identity の値を決めて検査する）・New-MsixManifest（雛形からマニフェストを作る）・New-MsixAssets（今のアイコンから絵 18 枚を書く）・ConvertFrom-MsixEntryName（.msix の項目の名前を復号する）・Test-MsixContent（.msix の中身を zip と突き合わせる）・Test-MsixManifest（.msix のマニフェストを読み戻して判定する）・Test-MsixBundle（束と提出用のファイルを読み戻して判定する）。
 
 .DESCRIPTION
   読み込み用（. で読み込む）。単独で回しても何もしない。
@@ -257,4 +257,66 @@ function Test-MsixManifest([string]$MsixPath, [pscustomobject]$Expected) {
     }
     & $read '//@Executable | //@*[contains(local-name(), "Logo")] | //*[local-name()="Logo"]' '.' | ForEach-Object { $_.Replace('\', '/') } |
         Where-Object { -not $files.Contains($_) } | Sort-Object -Unique -CaseSensitive | ForEach-Object { "F7 file missing: $(Show-Ascii $_ 0)" }
+}
+
+# 束と提出用（.msixupload）を読み戻し、判定 B1〜B3 の否の文を全部返す（空なら合格・呼ぶ側は @() で包む）。読めないファイルは throw、
+# 束のマニフェストが無いか XML でなければ B2 の否。$Expected は { Version = パッケージの版; MsixNames = 束に入れた .msix のファイル名 2 つ }。
+function Test-MsixBundle([string]$BundlePath, [string]$UploadPath, [pscustomobject]$Expected) {
+    # .NET の例外は文を打ち切るだけなので、呼び手の設定によらず止める
+    $ErrorActionPreference = 'Stop'
+    # -ceq は幅の無い文字などを読み飛ばすので、並びは SequenceEqual で比べる
+    $differ = {
+        param($Check, [string[]]$Got, [string[]]$Want)
+        $Got = [string[]]@($Got | Sort-Object); $Want = [string[]]@($Want | Sort-Object)
+        if (-not [Linq.Enumerable]::SequenceEqual($Got, $Want)) {
+            "${Check}: got '$(Show-Ascii ($Got -join ', ') 0)', expected '$(Show-Ascii ($Want -join ', ') 0)'"
+        }
+    }
+    $inside = 'AppxMetadata/AppxBundleManifest.xml'
+    $bytes = $null
+    $bundle = $upload = $null
+    try {
+        $bundle = Get-ZipEntryMap $BundlePath
+        $msix = @($bundle.Zip.Entries | ForEach-Object { ConvertFrom-MsixEntryName $_.FullName } | Where-Object { $_ -like '*.msix' })
+        & $differ 'B1 .msix in the bundle' $msix $Expected.MsixNames
+        if ($bundle.Map[$inside]) { $bytes = Read-ZipEntry $bundle.Map[$inside] }
+
+        $upload = Get-ZipEntryMap $UploadPath
+        $name = Split-Path -Leaf $BundlePath
+        $names = @($upload.Zip.Entries | ForEach-Object { ConvertFrom-MsixEntryName $_.FullName })
+        $b3 = @(& $differ 'B3 upload entries' $names $name)
+        # 束は約 100 MB なので、どちらもメモリに載せずにハッシュで比べる
+        foreach ($entry in $upload.Zip.Entries) {
+            if (-not [string]::Equals((ConvertFrom-MsixEntryName $entry.FullName), $name, [StringComparison]::Ordinal)) { continue }
+            $a = $entry.Open()
+            try {
+                $f = [IO.File]::OpenRead($BundlePath)
+                try {
+                    if (-not [Linq.Enumerable]::SequenceEqual([Security.Cryptography.SHA256]::HashData($a), [Security.Cryptography.SHA256]::HashData($f))) {
+                        $b3 += 'B3 bytes differ from the bundle'
+                    }
+                } finally { $f.Dispose() }
+            } finally { $a.Dispose() }
+        }
+    } finally {
+        foreach ($z in $bundle, $upload) { if ($z) { $z.Zip.Dispose() } }
+    }
+
+    if ($null -eq $bytes) { "B2 $inside is missing" }
+    else {
+        $doc = [Xml.XmlDocument]::new()
+        # XmlException の文は中身（Identity の値）を引くことがあるので、外へ出さない
+        try { $doc.Load([IO.MemoryStream]::new($bytes)) } catch { $doc = $null }
+        if (-not $doc) { "B2 $inside does not parse as XML" }
+        else {
+            $ns = [Xml.XmlNamespaceManager]::new($doc.NameTable)
+            $ns.AddNamespace('b', 'http://schemas.microsoft.com/appx/2013/bundle')
+            & $differ 'B2 Identity Version' @($doc.SelectNodes('/b:Bundle/b:Identity/@Version', $ns).Value) $Expected.Version
+            # Type を省いた Package はスキーマの既定で resource になる
+            $packages = @($doc.SelectNodes('/b:Bundle/b:Packages/b:Package', $ns) |
+                    ForEach-Object { "$($_.GetAttribute('Type')) $($_.GetAttribute('Architecture'))" })
+            & $differ 'B2 packages' $packages @('application x64', 'application arm64')
+        }
+    }
+    $b3
 }
