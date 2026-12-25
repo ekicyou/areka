@@ -5,7 +5,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use bevy_ecs::change_detection::DetectChanges;
+use bevy_ecs::change_detection::{DetectChanges, DetectChangesMut};
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::prelude::Entity;
 use bevy_ecs::system::RunSystemOnce;
@@ -16,10 +16,11 @@ use super::window_pos::window_pos_transition_tests::{
 };
 use crate::api::{get_window_long_ptr, mark_minimized, set_window_long_ptr};
 use crate::bindings::{
-    DestroyWindow, GWL_EXSTYLE, HTCLIENT, HTTRANSPARENT, HWND, LRESULT, POINT, SW_SHOWMINNOACTIVE,
-    SW_SHOWNA, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SetWindowPos,
-    ShowWindow, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCHITTEST,
-    WM_RBUTTONDOWN, WS_EX_LAYERED,
+    DestroyWindow, GWL_EXSTYLE, HTCLIENT, HTTRANSPARENT, HWND, HWND_BOTTOM, LRESULT, POINT,
+    SW_SHOWMINNOACTIVE, SW_SHOWNA, SW_SHOWNOACTIVATE, SWP_HIDEWINDOW, SWP_NOACTIVATE, SWP_NOMOVE,
+    SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW, SetWindowPos, ShowWindow, WINDOWPOS,
+    WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MOUSEMOVE, WM_NCHITTEST, WM_RBUTTONDOWN,
+    WM_WINDOWPOSCHANGED, WS_EX_LAYERED,
 };
 use crate::ecs::cursor::{CursorTrigger, answer::read_ask};
 use crate::ecs::drag::{DragConfig, DragConstraint, cancel_dragging, dispatch_drag_events};
@@ -33,7 +34,7 @@ use crate::ecs::window::standing_monitor::fake_desktop::{self, FakeDesktop, Fake
 use crate::ecs::window::{
     DPI, DpiChangeContext, SetWindowPosCommand, Window, WindowHandle, WindowInsets, WindowPos,
     apply_window_insets, drain_window_pos_commands, insets_double, read_back_window_rect,
-    standing_rect,
+    standing_rect, with_forced_batch_begin_failure,
 };
 use crate::ecs::world::{EcsWorld, engage_tick_flush_guard, flush_window_pos_commands_guarded};
 use crate::ecs::{App, WindowMessage};
@@ -60,7 +61,20 @@ const WIDE: InsetsPx = InsetsPx {
 };
 const HOME: usize = 1;
 const NEIGHBOUR: usize = 2;
+const NONE: InsetsPx = InsetsPx {
+    left: 0,
+    top: 0,
+    right: 0,
+    bottom: 0,
+};
 const KEEP_ORDER: u32 = (SWP_NOZORDER | SWP_NOACTIVATE) as u32;
+/// 4 辺とも違い、[`WIDE`] と同じく窓の多くを隣の画面へ載せる余白。
+const UNEVEN: InsetsPx = InsetsPx {
+    left: 137,
+    top: 211,
+    right: 530,
+    bottom: 89,
+};
 
 /// 知らせの後に読む値。
 #[derive(Debug, PartialEq)]
@@ -174,6 +188,11 @@ impl Fixture {
 
     /// 自分の指令で書く。
     fn write(&self, rect: RectI, flags: u32) {
+        self.enqueue(rect, flags, None);
+        flush_window_pos_commands_guarded();
+    }
+
+    fn enqueue(&self, rect: RectI, flags: u32, after: Option<HWND>) {
         SetWindowPosCommand::enqueue(SetWindowPosCommand::new(
             WindowHandle::new(self.hwnd),
             rect.left,
@@ -181,9 +200,20 @@ impl Fixture {
             rect.right - rect.left,
             rect.bottom - rect.top,
             SetWindowPosFlags(flags),
-            None,
+            after.map(WindowHandle::new),
         ));
-        flush_window_pos_commands_guarded();
+    }
+
+    /// 配置の係と同じく、変化の印を立てずに立つ矩形を決める。
+    fn place(&self, rect: RectI) {
+        let mut world = self.world.borrow_mut();
+        let mut pos = world
+            .world_mut()
+            .get_mut::<WindowPos>(self.entity)
+            .expect("WindowPos");
+        let pos = pos.bypass_change_detection();
+        pos.position = Some(Point::new(rect.left, rect.top));
+        pos.size = Some(SizeI::new(rect.right - rect.left, rect.bottom - rect.top));
     }
 
     /// 立つ矩形が `rect` になるように、外から動かす。
@@ -309,10 +339,15 @@ impl Fixture {
         standing_rect(WindowHandle::new(self.hwnd))
     }
 
-    /// 窓の出し方を変える。重ね窓にして不透明度を決めないので、画面には何も描かれない。
-    fn show(&self, command: i32) {
+    /// 重ね窓にして不透明度を決めず、出しても画面に何も描かれないようにする。
+    fn make_undrawn(&self) {
         let ex = get_window_long_ptr(self.hwnd, GWL_EXSTYLE).unwrap();
         set_window_long_ptr(self.hwnd, GWL_EXSTYLE, ex | WS_EX_LAYERED as isize).unwrap();
+    }
+
+    /// 描かれない窓の出し方を変える。
+    fn show(&self, command: i32) {
+        self.make_undrawn();
         // SAFETY: Win32 境界。同じスレッドの自分の窓の出し方を変えるだけ（受け手へ同期で届く）。
         let _ = unsafe { ShowWindow(self.hwnd, command) };
     }
@@ -745,6 +780,128 @@ fn a_drag_moves_the_window_by_the_same_amount_whatever_the_insets_become() {
         assert_eq!(drag_positions(INSETS, [other, none], grab), expected);
     }
     assert_eq!(drag_positions(none, [other, INSETS], inside), expected);
+}
+
+/// `f` の間に届いた位置の知らせが読んだ立つ矩形。
+fn notices(f: impl FnOnce()) -> Vec<String> {
+    let captured = capture_under_filter("off,wintf::ecs::window_proc=debug", f);
+    let rect = |line: &str| {
+        let (_, rest) = line.split_once("window_xy=")?;
+        Some(rest.split_once(" client_xy=")?.0.to_owned())
+    };
+    captured.lines().filter_map(rect).collect()
+}
+
+/// まとめて書く道と、1 本ずつ書く道。
+const FLUSHES: [fn(); 2] = [flush_window_pos_commands_guarded, || {
+    with_forced_batch_begin_failure(flush_window_pos_commands_guarded)
+}];
+
+/// 余白を `from` から `to` へ替える指令を、`batch` がほかの指令と並べて積んで流す。どの知らせも、
+/// 流し終わりも、立つ矩形 `rect` を読むこと。
+fn every_notice_reads(
+    (from, to, rect): (InsetsPx, InsetsPx, RectI),
+    batch: fn(&Fixture, InsetsPx, RectI),
+) {
+    for (path, flush) in FLUSHES.into_iter().enumerate() {
+        let window = Fixture::on(two_monitors(), from);
+        window.dpi();
+        window.place(rect);
+        batch(&window, to, rect);
+        let commands = drain_window_pos_commands();
+        let count = commands.len();
+        commands.into_iter().for_each(SetWindowPosCommand::enqueue);
+        let seen = notices(flush);
+
+        let case = format!("{from:?} -> {to:?} 道 {path}");
+        let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
+        let expected = format!("({},{}) window_size={width}x{height}", rect.left, rect.top);
+        // 1 本ずつの道では、当たっている矩形をもう一度書く指令の知らせは届かない。
+        let least = if path == 0 { count } else { 1 };
+        assert_eq!(seen, vec![expected; seen.len().max(least)], "{case}");
+        let after = window.seen();
+        assert_eq!(after.position, Some(Point::new(rect.left, rect.top)));
+        assert_eq!(after.size, Some(SizeI::new(width, height)));
+        let standing = (to != InsetsPx::default()).then_some(rect);
+        assert_eq!(window.standing(), standing, "{case}");
+        assert_eq!(window.dpi(), (false, 192), "{case}");
+    }
+}
+
+/// 余白の替わり方と、流した後の立つ矩形。
+fn insets_changes() -> [(InsetsPx, InsetsPx, RectI); 3] {
+    [
+        (NONE, UNEVEN, START),
+        (UNEVEN, NONE, START),
+        (WIDE, UNEVEN, shifted(START, 9)),
+    ]
+}
+
+#[test]
+fn an_order_only_command_after_new_insets_reads_the_new_rect() {
+    for change in insets_changes() {
+        every_notice_reads(change, |window, to, _| {
+            window.request(to);
+            let keep_rect = (SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE) as u32;
+            window.enqueue(RectI::default(), keep_rect, Some(HWND_BOTTOM));
+        });
+    }
+}
+
+#[test]
+fn a_move_before_a_marked_rect_and_new_insets_reads_the_new_rect() {
+    for change in insets_changes() {
+        every_notice_reads(change, |window, to, rect| {
+            window.enqueue(rect, KEEP_ORDER | SWP_NOSIZE as u32, None);
+            window.enqueue(rect, SWP_NOACTIVATE as u32, Some(HWND_BOTTOM));
+            window.request(to);
+        });
+    }
+}
+
+#[test]
+#[ignore = "GUI: 窓を出し、入力を奪いうる（排他テストの机で --ignored gui_）"]
+fn gui_showing_or_hiding_with_new_insets_reads_the_new_rect() {
+    const KEEP_RECT: u32 = KEEP_ORDER | (SWP_NOMOVE | SWP_NOSIZE) as u32;
+    for change in insets_changes() {
+        every_notice_reads(change, |window, to, _| {
+            window.make_undrawn();
+            window.request(to);
+            window.enqueue(RectI::default(), KEEP_RECT | SWP_SHOWWINDOW as u32, None);
+        });
+        every_notice_reads(change, |window, to, rect| {
+            window.show(SW_SHOWNA);
+            window.place(rect);
+            window.request(to);
+            window.enqueue(RectI::default(), KEEP_RECT | SWP_HIDEWINDOW as u32, None);
+        });
+    }
+}
+
+/// 中身が窓の今の矩形と違う知らせ。余白の無い窓は、OS へ尋ねずに知らせの値をそのまま読む。
+#[test]
+fn only_a_window_with_insets_reads_the_os_rect_instead_of_the_notice() {
+    let stale = shifted(START, 50);
+    for (insets, read) in [(NONE, stale), (INSETS, START)] {
+        let window = Fixture::new(insets);
+        let notice = WINDOWPOS {
+            hwnd: window.hwnd,
+            x: stale.left,
+            y: stale.top,
+            cx: stale.right - stale.left,
+            cy: stale.bottom - stale.top,
+            ..Default::default()
+        };
+        let message = WindowMessage {
+            hwnd: window.hwnd,
+            msg: WM_WINDOWPOSCHANGED as u32,
+            wparam: 0,
+            lparam: &notice as *const WINDOWPOS as isize,
+        };
+        dispatch_window_message(&window.world, window.entity, &message);
+        let position = window.seen().position;
+        assert_eq!(position, Some(Point::new(read.left, read.top)));
+    }
 }
 
 /// 本物の最小化で届く知らせの時点で、OS がもう最小化と答えることも確かめる。

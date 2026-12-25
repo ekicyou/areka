@@ -510,6 +510,7 @@ unsafe fn apply_sequentially(
     ok: &mut [bool],
 ) {
     for (index, cmd) in commands.iter().enumerate() {
+        window_insets::settle(std::slice::from_ref(cmd));
         let args = window_pos_args(cmd);
         let started = observe.then(Instant::now);
         // SAFETY: Win32 境界。ラッパーが自発カウンタを持ち上げたうえで呼ぶ。
@@ -810,6 +811,10 @@ pub fn flush_window_pos_commands() {
                     reason = reason.as_str(),
                     "DeferWindowPos batch unavailable; falling back to one SetWindowPos per command"
                 );
+                // `End` の失敗では動いた窓が在りうるので、替えた余白のまま書き直す。
+                if reason != BatchDegrade::EndFailed {
+                    window_insets::unsettle();
+                }
                 // SAFETY: Win32 境界（上に同じ）。
                 unsafe { apply_sequentially(&commands, observe, &mut call_us, &mut ok) };
                 false

@@ -182,10 +182,16 @@ impl Desk {
         }
     }
 
-    /// 積まれた指令を OS へ書き、届く知らせを `WindowPos` へ返す。窓が余白の分だけ広いことも確かめる。
-    fn flush(&mut self, world: &mut World) {
+    /// 窓の部品の変化を指令にして積む（本番の `UISetup` の所）。
+    pub(crate) fn write(&mut self, world: &mut World) {
         self.writers.run(world);
+    }
+
+    /// 積まれた指令を OS へ書き、届く知らせを `WindowPos` へ返す。窓が余白の分だけ広いことも確かめる。
+    /// 返すのは、流した指令の順の窓と OS の矩形。
+    fn land(&mut self, world: &mut World) -> Vec<(Entity, RectI)> {
         let commands = drain_window_pos_commands();
+        let mut landed = Vec::with_capacity(commands.len());
         let flushed = insets_double::flush_without_os(&commands);
         for (cmd, rects) in commands.iter().zip(flushed) {
             let w = self
@@ -194,6 +200,7 @@ impl Desk {
                 .find(|w| w.handle.as_raw() == cmd.hwnd.as_raw())
                 .expect("引き取った窓への指令");
             w.os = Some(rects.expanded);
+            landed.push((w.entity, rects.expanded));
             let standing = rects.standing;
             let mut pos = world.get_mut::<WindowPos>(w.entity).expect("WindowPos");
             let pos = pos.bypass_change_detection();
@@ -213,11 +220,23 @@ impl Desk {
                 w.balloon
             );
         }
+        landed
+    }
+
+    fn flush(&mut self, world: &mut World) {
+        self.write(world);
+        self.land(world);
     }
 
     /// 操作 `name` の書き込みを画面へ通し、後の姿を控える。
     pub(crate) fn settle(&mut self, world: &mut World, name: &str) {
-        self.flush(world);
+        self.write(world);
+        self.land_as(world, name);
+    }
+
+    /// 積み終えた指令だけを画面へ通し、操作 `name` の後の姿を控える。流した指令を [`Self::land`] の形で返す。
+    pub(crate) fn land_as(&mut self, world: &mut World, name: &str) -> Vec<(Entity, RectI)> {
+        let landed = self.land(world);
         let windows = self
             .windows
             .iter()
@@ -237,6 +256,7 @@ impl Desk {
             windows,
             remembered: Vec::new(),
         });
+        landed
     }
 
     /// ほかの窓の読みが `window` に答える枠。立つ矩形の表に無ければ OS の矩形そのもの。
@@ -326,7 +346,7 @@ impl Drop for Desk {
 }
 
 /// `WindowPos` の矩形。
-fn standing_of(world: &World, window: Entity) -> RectI {
+pub(crate) fn standing_of(world: &World, window: Entity) -> RectI {
     let pos = world.get::<WindowPos>(window).expect("WindowPos");
     let (at, size) = pos.position.zip(pos.size).expect("位置と大きさ");
     RectI {

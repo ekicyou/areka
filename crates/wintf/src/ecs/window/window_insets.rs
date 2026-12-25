@@ -319,7 +319,7 @@ pub(crate) fn note_write(cmd: &SetWindowPosCommand, ok: bool) {
 /// 今の流しで替えた「書いた余白」と立つ矩形を、書く前の値へ戻す。替えていない窓では何もしない。
 ///
 /// 1 本ずつの道で、位置と大きさの両方を書く指令が失敗し、窓も動いていないときにだけ呼ぶ。
-/// 重なりだけ・位置だけの指令の失敗と、1 本ずつ書き直すまとめての書き込みの失敗では呼ばない。
+/// 重なりだけ・位置だけの指令の失敗では呼ばない。1 件も当たらなかった束では [`unsettle`] が呼ぶ。
 fn write_failed(hwnd: HWND) {
     ROWS.with_borrow_mut(|rows| {
         let Some(row) = rows.get_mut(&hwnd) else {
@@ -334,6 +334,15 @@ fn write_failed(hwnd: HWND) {
             None => STANDING.remove(hwnd),
         }
     });
+}
+
+/// 1 件も当たらなかった束のために替えた「書いた余白」を、どの窓でも戻す。
+///
+/// 続く 1 本ずつの道では、余白の指令より先の指令の知らせが古い窓の矩形で届く。余白は、替える指令を
+/// 書く直前に [`settle`] で替え直す。
+pub(crate) fn unsettle() {
+    let windows: Vec<HWND> = ROWS.with_borrow(|rows| rows.keys().copied().collect());
+    windows.into_iter().for_each(write_failed);
 }
 
 /// 流しを終える。書く前の値を捨て、求める余白も書いた余白も 0 の窓を両方の表から消す。
@@ -360,14 +369,19 @@ pub(crate) fn note_standing(hwnd: HWND, rect: RectI) {
     }
 }
 
-/// `WM_WINDOWPOSCHANGED` で届いた窓の矩形を立つ矩形へ縮め、立つ矩形の表へ写す。
+/// `WM_WINDOWPOSCHANGED` を受けた窓の今の矩形を立つ矩形へ縮め、立つ矩形の表へ写す。
+///
+/// まとめての書き込みの知らせは全部の指令が当たった後に届き、先の指令や、位置・大きさを書かない指令の
+/// 知らせは当たる前の矩形を運ぶ。書いた余白と組になるのは OS が今答える矩形なので、知らせの値は
+/// 矩形を読めないときだけ使う。
 ///
 /// 足し引きの表に無い窓と、最小化した窓（OS は画面の外の小さい矩形を送る）では、届いた矩形のまま返す。
 pub(crate) fn receive(hwnd: HWND, os: &WINDOWPOS) -> WINDOWPOS {
     if !ROWS.with_borrow(|rows| rows.contains_key(&hwnd)) || is_minimized(hwnd) {
         return *os;
     }
-    let standing = contract(hwnd, rect_at(os.x, os.y, os.cx, os.cy));
+    let rect = read_back_window_rect(hwnd).unwrap_or_else(|| rect_at(os.x, os.y, os.cx, os.cy));
+    let standing = contract(hwnd, rect);
     note_standing(hwnd, standing);
     WINDOWPOS {
         x: standing.left,

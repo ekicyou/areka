@@ -226,14 +226,28 @@ fn a_failure_after_a_successful_whole_write_keeps_the_written_insets_and_rect() 
 }
 
 #[test]
-fn after_a_failed_write_the_next_success_takes_the_standing_rect_from_its_notice() {
+fn after_a_failed_write_the_next_whole_command_writes_the_new_insets_again() {
     let window = applied_window(0x5a17);
     set_target(window.hwnd(), InsetsPx { left: 7, ..INSETS });
     let (first, last) = (command(window, STANDING, 0), command(window, SECOND, 0));
-    settle(&[first.clone(), last.clone()]);
+    settle(std::slice::from_ref(&first));
     note_write(&first, false);
-    let args = window_pos_args(&last);
-    assert_eq!(args.x, SECOND.left - INSETS.left);
+    assert_eq!(standing_rect(window), Some(STANDING));
+    assert_eq!(contract(window.hwnd(), EXPANDED), STANDING);
+
+    settle(std::slice::from_ref(&last));
+    assert_eq!(window_pos_args(&last).x, SECOND.left - 7);
+    note_write(&last, true);
+    finish();
+    assert_eq!(standing_rect(window), Some(SECOND));
+    assert!(!take_retry(window.hwnd()));
+}
+
+#[test]
+fn a_notice_of_a_window_whose_rect_cannot_be_read_is_taken_as_it_is_sent() {
+    let window = applied_window(0xFFFF_FC01);
+    assert_eq!(read_back_window_rect(window.hwnd()), None);
+    let args = window_pos_args(&command(window, SECOND, 0));
     receive(
         window.hwnd(),
         &WINDOWPOS {
@@ -244,11 +258,8 @@ fn after_a_failed_write_the_next_success_takes_the_standing_rect_from_its_notice
             ..Default::default()
         },
     );
-    note_write(&last, true);
-    finish();
     assert_eq!(standing_rect(window), Some(SECOND));
-    assert_eq!(contract(window.hwnd(), EXPANDED), STANDING);
-    assert!(take_retry(window.hwnd()));
+    forget(window.hwnd());
 }
 
 #[test]
