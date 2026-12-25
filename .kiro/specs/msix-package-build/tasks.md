@@ -69,7 +69,7 @@
   - _Dispatch: mechanical — 今の描き方をそのまま移す_
   - _Requirements: 6.2_
 
-- [ ] 3. 判定と値の関数（Windows SDK なしで検査できる物）
+- [x] 3. 判定と値の関数（Windows SDK なしで検査できる物）
 - [x] 3.1 版の変換と、要る Runtime の読み口を、自動テストの入れ物と一緒に作る
   - `tools/msix-common.ps1` と `tools/msix.selftest.ps1` を置き、`package.selftest.ps1` が読み込んで検査の表に足す
   - 版は 1 か所の式で `X.Y.Z.0` にし、接尾辞つきと 65535 を超える数字を断る
@@ -132,7 +132,7 @@
   - _Dispatch: standard — 束の中の `.msix` を開いて読む_
   - _Requirements: 1.7, 7.4, 7.6, 8.3, 6.7_
 
-- [ ] 3.9 Sandbox の記録と WACK の報告書から合否を読む
+- [x] 3.9 Sandbox の記録と WACK の報告書から合否を読む
   - Sandbox は、写したログから要件の 3 つの条件だけを今の起動の判定で読む。WACK は、1.3 で確かめた形から全体の結果と、不合格・警告の項目を読む
   - どちらも自動テストから読めるように `tools/msix-common.ps1` に置く
   - 合格・各条件の否、合格・警告・不合格・壊れた報告書の検査が通る
@@ -287,3 +287,4 @@
 - 3.9 の順: 1.3（WACK）が開発者の操作を待つ間に 5.4 を進めるため、3.9 のうち `Test-SandboxRun` とその検査は 5.4 と一緒に作る。3.9 に残るのは `Read-WackReport` の分。
 - 1.3: WACK の「アプリケーション数」が `FAIL`（任意の扱い）。`msix-single-application` を起票した（`areka.exe` 自身が中継にもなり、Application を 1 つにする。ストアへの初回の提出の前に行う）。この spec のマニフェストは Application 2 つのまま。`msix-store-release` の brief にも申し送った。
 - 1.3 → 3.9・5.5: 項目は `/REPORT/REQUIREMENTS/REQUIREMENT/TEST` で、名前は `@NAME`、結果は `RESULT` の CDATA、文は `MESSAGES/MESSAGE/@TEXT`。全体が `WARNING` でも項目には `FAIL` が在りうるので、項目は別に拾う。報告書は BOM 付き。全体が `WARNING` のとき `appcert.exe` の終了コードは 0 だったので、合否は報告書から決める。1 回は約 85 秒。
+- 3.9 → 5.5: `Read-WackReport` は全項目を返す。印字は PASS でない項目を全部（`RESULT` の無い項目も見える）と、項目の数。`design.md` の LocalWack の文も合わせる。終了コードは全体の結果だけで決める。

@@ -398,6 +398,9 @@ function Invoke-CleanCert {
 
 function Test-SandboxAvailable { Test-Path -LiteralPath $SANDBOX_EXE -PathType Leaf }
 
+# vmmemCmZygote は閉じた後も残るので、開いている印に数えない
+function Test-SandboxOpen { [bool](Get-Process -Name 'WindowsSandbox*') }
+
 function Write-SandboxSetupHelp {
     Write-Host 'Windows Sandbox is not enabled on this PC. After the command below, it works only once this PC has been restarted; the command itself does not restart it.'
     Write-Host 'To enable it, run this in an elevated Windows PowerShell:'
@@ -448,7 +451,7 @@ function Get-SandboxVerdict([string]$OutDir) {
 
 function Invoke-Sandbox([string]$Path, [string]$DependencyPath) {
     if (-not (Test-SandboxAvailable)) { Write-SandboxSetupHelp; throw 'Windows Sandbox is not enabled' }
-    if (Get-Process -Name 'WindowsSandbox*') { throw 'a Windows Sandbox is already open. Close it (after a finished run it closes by itself in about 20 seconds), then run this again' }
+    if (Test-SandboxOpen) { throw 'a Windows Sandbox is already open. Close it (after a finished run it closes by itself in about 20 seconds), then run this again' }
     $package = Read-SignedPackage $Path
     $file = $package.File
     $signer = Get-SignerThumbprint $file
@@ -488,7 +491,9 @@ function Invoke-Sandbox([string]$Path, [string]$DependencyPath) {
     foreach ($l in $lines) { Write-Host (Show-Ascii $l 0) }
     if (-not $verdict.Ok) {
         $script:ExitCode = $EXIT_CHECK_FAILED
-        if (-not [IO.File]::Exists("$out\result.txt")) { Write-Host 'The Sandbox is left open so that you can look inside. Close it before the next run.' }
+        if (-not [IO.File]::Exists("$out\result.txt")) {
+            Write-Host ((Test-SandboxOpen) ? 'The Sandbox is left open so that you can look inside. Close it before the next run.' : 'The Sandbox is no longer running: it was closed or it stopped before it gave a result.')
+        }
         throw "areka did not pass in the Sandbox; see $root"
     }
 }

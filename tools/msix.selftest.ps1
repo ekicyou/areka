@@ -841,6 +841,42 @@ $msixChecks = [ordered]@{
             Assert (((($r -split ',') | Sort-Object) -join ',') -ceq $c[0]) "want '$($c[0])' got '$r'"
         }
     }
+    'msix wack report'           = {
+        $name = "`u{691C}`u{67FB}"; $text = "`u{7406}`u{7531} & 1"
+        $report = {
+            param([string]$Root, [string]$Doctype = '')
+            "`u{FEFF}<?xml version=`"1.0`" encoding=`"utf-8`"?>`r`n<?xml-stylesheet type=`"text/xsl`" href=`"results.xsl`"?>`r`n$Doctype<$Root>`r`n" +
+            "  <REQUIREMENTS>`r`n    <REQUIREMENT NUMBER=`"1`">`r`n" +
+            "      <TEST NAME=`"$name`" OPTIONAL=`"TRUE`"><MESSAGES><MESSAGE TEXT=`"$($text.Replace('&', '&amp;'))`" /><MESSAGE TEXT=`"b`" /></MESSAGES><RESULT><![CDATA[FAIL]]></RESULT></TEST>`r`n" +
+            "      <TEST NAME=`"p`"><MESSAGES />`r`n        <RESULT><![CDATA[PASS]]></RESULT></TEST>`r`n    </REQUIREMENT>`r`n" +
+            "    <REQUIREMENT NUMBER=`"2`"><TEST NAME=`"w`"><MESSAGES><MESSAGE TEXT=`"c`" /></MESSAGES><RESULT><![CDATA[WARNING]]></RESULT></TEST></REQUIREMENT>`r`n" +
+            "  </REQUIREMENTS>`r`n  <APPLICATIONS><TEST NAME=`"not an item`"><RESULT>FAIL</RESULT></TEST></APPLICATIONS>`r`n</REPORT>"
+        }
+        foreach ($overall in 'PASS', 'WARNING', 'FAIL') {
+            $r = Read-WackReport (& $report "REPORT OVERALL_RESULT=`"$overall`"")
+            Assert ($r.Overall -ceq $overall) "overall: want $overall got $(Show-Ascii $r.Overall)"
+            # An item that failed does not depend on the overall result.
+            $got = @($r.Items | ForEach-Object { "$($_.Result) $($_.Name) $($_.Messages.Count) $($_.Messages -join '/')" }) -join '|'
+            Assert ($got -ceq "FAIL $name 2 $text/b|PASS p 0 |WARNING w 1 c") "${overall}: items: $(Show-Ascii $got 0)"
+            Assert ($r.Items[1].Messages -is [array]) 'no messages is not an empty array'
+        }
+        $r = Read-WackReport '<REPORT OVERALL_RESULT="PASS"/>'
+        Assert ($r.Items -is [array] -and $r.Items.Count -eq 0) 'no items is not an empty array'
+
+        foreach ($bad in '', 'x', (& $report 'REPORT OVERALL_RESULT="PASS"').Replace('</REPORT>', "`u{691C}")) {
+            Assert-Throws { Read-WackReport $bad } 'WACK report does not parse as XML' "broken: $(Show-Ascii $bad)"
+        }
+        foreach ($root in 'REPORT', 'REPORT OVERALL_RESULT=""', 'REPORT OVERALL_RESULT=" "', 'REPORT overall_result="PASS"') {
+            Assert-Throws { Read-WackReport (& $report $root) } 'WACK report has no overall result' $root
+        }
+        Assert-Throws { Read-WackReport '<OTHER OVERALL_RESULT="PASS"/>' } 'WACK report has no overall result' 'other root'
+
+        $outside = Join-Path $base 'wack outside.txt'
+        [IO.File]::WriteAllText($outside, 'OUTSIDE')
+        $xml = (& $report 'REPORT OVERALL_RESULT="PASS"' "<!DOCTYPE REPORT [<!ENTITY e SYSTEM `"$([Uri]::new($outside).AbsoluteUri)`">]>").Replace('<![CDATA[PASS]]>', '&e;')
+        $got = try { (Read-WackReport $xml).Items[1].Result } catch { '' }
+        Assert (-not $got) "a file outside the report was read: $(Show-Ascii $got)"
+    }
     'msix sandbox files'         = {
         . (Get-LocalFunctions)
         $in = "C:\a & b\<it's> `u{3042}\in"
@@ -901,7 +937,6 @@ $msixChecks = [ordered]@{
         . (Get-LocalFunctions)
         $EXIT_FAILED = 1; $EXIT_CHECK_FAILED = 2; $EXIT_BAD_ARGS = 3
         $MACHINE_ARCH = 'x64'
-        $SANDBOX_TIMEOUT_SEC = 0
         $SANDBOX_GUEST = Join-Path $PSScriptRoot 'msix-sandbox-guest.ps1'
         $dir = Join-Path $base 'sandbox run & [1]'
         $need = '<PackageDependency Name="Fw.A" MinVersion="2.0.0.0"/><PackageDependency Name="Fw.B" MinVersion="1.0.0.0"/>'
@@ -920,19 +955,28 @@ $msixChecks = [ordered]@{
             $status = $LiteralPath.StartsWith("$dir/fw") -or $LiteralPath.StartsWith("$dir\fw") ? ($c['FwStatus'] ?? 'Valid') : ($c['Status'] ?? 'UnknownError')
             [pscustomobject]@{ Status = $status; SignerCertificate = [pscustomobject]@{ Thumbprint = 'AA' } }
         }
-        function Get-Process { if ($c['Open']) { [pscustomobject]@{ Name = 'WindowsSandboxServer' } } }
+        # vmmemCmZygote stays after the Sandbox is closed.
+        function Get-Process([string]$Name) {
+            @('vmmemCmZygote') + @(if ($script:sandboxOpened ? $c['Left'] : $c['Open']) { 'WindowsSandboxServer' }) |
+                Where-Object { $_ -like $Name } | ForEach-Object { [pscustomobject]@{ Name = $_ } }
+        }
         function Stop-Process { throw 'the Sandbox is closed by this tool' }
+        function Write-GuestFiles {
+            foreach ($f in ($c['Out'] ?? @{}).Keys) {
+                $null = [IO.Directory]::CreateDirectory((Split-Path -Parent "$($script:sandboxOut)/$f"))
+                [IO.File]::WriteAllText("$($script:sandboxOut)/$f", $c.Out[$f])
+            }
+        }
+        # With Late the files appear only at that sleep of the wait, after Start-Process has returned.
+        function Start-Sleep { if (++$script:sandboxSlept -eq $c['Late']) { Write-GuestFiles } }
         function Start-Process([string]$FilePath, [string]$ArgumentList) {
             $script:sandboxOpened++
             Assert ($FilePath -ceq $SANDBOX_EXE) "opened: $FilePath"
             $doc = [Xml.XmlDocument]::new()
             $doc.Load($ArgumentList.Trim('"'))
-            $in, $out = @($doc.SelectNodes('//HostFolder') | ForEach-Object { $_.InnerText })
+            $in, $script:sandboxOut = @($doc.SelectNodes('//HostFolder') | ForEach-Object { $_.InnerText })
             $script:sandboxIn = @(Get-ChildItem -LiteralPath $in -Recurse -File | ForEach-Object { [IO.Path]::GetRelativePath($in, $_.FullName).Replace('\', '/') } | Sort-Object) -join ','
-            foreach ($f in ($c['Out'] ?? @{}).Keys) {
-                $null = [IO.Directory]::CreateDirectory((Split-Path -Parent "$out/$f"))
-                [IO.File]::WriteAllText("$out/$f", $c.Out[$f])
-            }
+            if (-not $c['Late']) { Write-GuestFiles }
         }
         $exe = Join-Path $PSScriptRoot 'msix-local.ps1'
         $log = $LOG_MARKER_WINDOWS, $LOG_MARKER_GREETING -join "`n"
@@ -940,7 +984,9 @@ $msixChecks = [ordered]@{
             @{ Name = 'pass'; Code = 1; Want = 'PASS talk started'; Out = @{ 'result.txt' = 'ok'; 'logs/1-a.log' = $log } }
             @{ Name = 'fault'; Code = 2; Want = 'FAIL no SHIORI connection failure'; Out = @{ 'result.txt' = 'ok'; 'logs/1-a.log' = ($log, $LOG_MARKER_FAULTS[0] -join "`n") } }
             @{ Name = 'guest'; Code = 2; Want = 'package FAIL \\u4E0D'; Out = @{ 'result.txt' = "package FAIL `u{4E0D}" } }
-            @{ Name = 'timeout'; Code = 2; Want = 'last stage: start ok'; Out = @{ 'progress.txt' = "start ok`r`n" } }
+            @{ Name = 'late'; Code = 1; Want = 'PASS talk started'; Late = 2; Out = @{ 'result.txt' = 'ok'; 'logs/1-a.log' = $log } }
+            @{ Name = 'timeout'; Code = 2; Want = 'last stage: start ok'; Print = 'left open'; Never = 'no longer running'; Left = $true; Out = @{ 'progress.txt' = "start ok`r`n" } }
+            @{ Name = 'closed'; Code = 2; Want = 'last stage: start ok'; Print = 'no longer running'; Never = 'left open'; Out = @{ 'progress.txt' = "start ok`r`n" } }
             @{ Name = 'disabled'; Code = 3; Want = 'restart.*dism\.exe /online /enable-feature /featurename:Containers-DisposableClientVM /all /norestart'; Exe = "$dir/none.exe" }
             @{ Name = 'open'; Code = 3; Want = 'already open'; Open = $true }
             @{ Name = 'unsigned'; Code = 3; Want = 'not signed'; Path = $unsigned }
@@ -957,10 +1003,12 @@ $msixChecks = [ordered]@{
             $DEV_CER = "$dir/areka-localdev.cer"
             [IO.File]::WriteAllText($DEV_CER, 'cer')
             $SANDBOX_EXE = $c['Exe'] ?? $exe
-            $script:sandboxOpened = 0; $script:sandboxIn = ''
+            $SANDBOX_TIMEOUT_SEC = $c['Late'] ? 5 : 0
+            $script:sandboxOpened = 0; $script:sandboxSlept = 0; $script:sandboxIn = ''
             $script:ExitCode = $EXIT_BAD_ARGS
             $text = @(try { Invoke-Sandbox ($c['Path'] ?? $signed) ($c['Fw'] ?? "$dir/fw") 6>&1 } catch { $_.Exception.Message }) -join ' '
             Assert ($text -cmatch $c.Want) "$($c.Name): $(Show-Ascii $text 0)"
+            if ($c['Print']) { Assert ($text.Contains($c.Print) -and -not $text.Contains($c.Never)) "$($c.Name): $(Show-Ascii $text 0)" }
             Assert ($script:ExitCode -eq $c.Code) "$($c.Name): exit code $($script:ExitCode)"
             Assert ($script:sandboxOpened -eq [int]($c.Code -ne 3)) "$($c.Name): opened $($script:sandboxOpened)"
             if ($c.Code -eq 3) { Assert (-not [IO.Directory]::Exists($LOCAL_DIR)) "$($c.Name): wrote files"; continue }
