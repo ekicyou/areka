@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  MSIX の包みの下回り（読み込み専用）: ConvertTo-MsixVersion（版の変換）・Get-RequiredRuntime（要る Windows App Runtime の名前と版）・Resolve-MsixIdentity（Identity の値を決めて検査する）・New-MsixManifest（雛形からマニフェストを作る）・New-MsixAssets（今のアイコンから絵 18 枚を書く）・ConvertFrom-MsixEntryName（.msix の項目の名前を復号する）・Test-MsixContent（.msix の中身を zip と突き合わせる）・Test-MsixManifest（.msix のマニフェストを読み戻して判定する）・Test-MsixBundle（束と提出用のファイルを読み戻して判定する）。
+  MSIX の包みの下回り（読み込み専用）: ConvertTo-MsixVersion（版の変換）・Get-RequiredRuntime（要る Windows App Runtime の名前と版）・Resolve-MsixIdentity（Identity の値を決めて検査する）・New-MsixManifest（雛形からマニフェストを作る）・New-MsixAssets（今のアイコンから絵 18 枚を書く）・ConvertFrom-MsixEntryName（.msix の項目の名前を復号する）・Test-MsixContent（.msix の中身を zip と突き合わせる）・Test-MsixManifest（.msix のマニフェストを読み戻して判定する）・Test-MsixBundle（束と提出用のファイルを読み戻して判定する）・Find-SdkTool（Windows SDK の道具を探す）・Read-MsixInfo（.msix か束の Identity と依存を読む）・Find-FrameworkFiles（依存のファイルを選ぶ）・Get-MissingFrameworks（足りない依存を返す）。
 
 .DESCRIPTION
   読み込み用（. で読み込む）。単独で回しても何もしない。
@@ -319,4 +319,95 @@ function Test-MsixBundle([string]$BundlePath, [string]$UploadPath, [pscustomobje
         }
     }
     $b3
+}
+
+# Windows SDK の道具（makeappx.exe・makepri.exe・signtool.exe）のうち、今の機械の CPU 種別で版の一番新しい物のパス。無ければ $null。
+function Find-SdkTool([string]$Exe, [string]$KitsRoot = "$([Environment]::GetFolderPath('ProgramFilesX86'))\Windows Kits\10") {
+    $arch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+    Get-ChildItem -LiteralPath (Join-Path $KitsRoot 'bin') -Directory -ErrorAction Ignore |
+        Where-Object { $_.Name -as [version] } | Sort-Object { [version]$_.Name } -Descending |
+        ForEach-Object { Join-Path $_.FullName "$arch\$Exe" } | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+}
+
+# .msix・.appx・束の Identity と依存を読む。戻りは { Name; Publisher; Version; Archs; Signed; Dependencies = { Name; MinVersion }[] }。
+# 束は $Arch の .msix を開いて読む。束に $Arch が無ければ Dependencies は空なので、呼ぶ側は Archs を見る。読めなければ throw。
+function Read-MsixInfo([string]$Path, [string]$Arch) {
+    # .NET の例外は文を打ち切るだけなので、呼び手の設定によらず止める
+    $ErrorActionPreference = 'Stop'
+    $load = {
+        param($Entry, $Name)
+        if (-not $Entry) { throw "$Name is missing" }
+        $bytes = Read-ZipEntry $Entry
+        $doc = [Xml.XmlDocument]::new()
+        # XmlException の文は中身（Identity の値）を引くことがあるので、外へ出さない
+        try { $doc.Load([IO.MemoryStream]::new($bytes)) } catch { throw "$Name does not parse as XML" }
+        $doc
+    }
+    $version = { param($Text) ($Text -as [version]) ?? $(throw "bad version '$(Show-Ascii $Text)' in the manifest") }
+    $msix = $inner = $null
+    try {
+        $msix = Get-ZipEntryMap $Path
+        $signed = $msix.Map.ContainsKey('AppxSignature.p7x')
+        $bundle = $msix.Map['AppxMetadata/AppxBundleManifest.xml']
+        if ($bundle) {
+            $doc = & $load $bundle 'AppxBundleManifest.xml'
+            $packages = @($doc.SelectNodes('/*/*[local-name()="Packages"]/*[local-name()="Package"][@Type="application"]'))
+            $archs = @($packages | ForEach-Object { $_.GetAttribute('Architecture') })
+            $package = $packages | Where-Object { $_.GetAttribute('Architecture') -eq $Arch } | Select-Object -First 1
+            if ($package) {
+                $file = $package.GetAttribute('FileName').Replace('\', '/')
+                $entry = $msix.Zip.Entries | Where-Object { [string]::Equals((ConvertFrom-MsixEntryName $_.FullName), $file, [StringComparison]::Ordinal) } | Select-Object -First 1
+                if (-not $entry) { throw "$(Show-Ascii $file) is missing from the bundle" }
+                $inner = [IO.Compression.ZipArchive]::new([IO.MemoryStream]::new((Read-ZipEntry $entry)))
+                $doc = & $load $inner.GetEntry('AppxManifest.xml') 'AppxManifest.xml'
+            }
+        } else {
+            $doc = & $load $msix.Map['AppxManifest.xml'] 'AppxManifest.xml'
+            $archs = @($doc.SelectNodes('/*/*[local-name()="Identity"]') | ForEach-Object { $_.GetAttribute('ProcessorArchitecture') })
+        }
+    } finally {
+        if ($inner) { $inner.Dispose() }
+        if ($msix) { $msix.Zip.Dispose() }
+    }
+    $id = $doc.SelectSingleNode('/*/*[local-name()="Identity"]')
+    if (-not $id) { throw 'the manifest has no Identity' }
+    [pscustomobject]@{
+        Name         = $id.GetAttribute('Name')
+        Publisher    = $id.GetAttribute('Publisher')
+        Version      = & $version $id.GetAttribute('Version')
+        # CPU 種別を省いたパッケージは、スキーマの既定で neutral になる
+        Archs        = [string[]]@($archs | ForEach-Object { $_ ? $_ : 'neutral' })
+        Signed       = $signed
+        Dependencies = @($doc.SelectNodes('/*/*[local-name()="Dependencies"]/*[local-name()="PackageDependency"]') |
+                ForEach-Object { [pscustomobject]@{ Name = $_.GetAttribute('Name'); MinVersion = & $version $_.GetAttribute('MinVersion') } })
+    }
+}
+
+# 依存ごとに、名前と CPU 種別が同じで版が足りるファイルのうち一番新しい物を選ぶ。戻りは依存の名前 → パスの表で、無い依存は入らない。
+# $Folder は下の階層まで見て、ファイルの名前でなくマニフェストで見分ける。読めないファイルは名前を印字して飛ばす。
+function Find-FrameworkFiles([string]$Folder, [object[]]$Dependencies, [string]$Arch) {
+    $ErrorActionPreference = 'Stop'
+    if (-not (Test-Path -LiteralPath $Folder -PathType Container)) { throw "dependency folder not found: $(Show-Ascii $Folder 0)" }
+    $packages = @(foreach ($f in Get-ChildItem -LiteralPath $Folder -Recurse -File | Where-Object Extension -In '.msix', '.appx') {
+            try { [pscustomobject]@{ Path = $f.FullName; Info = Read-MsixInfo $f.FullName $Arch } }
+            catch { Write-Host "WARN skipped unreadable package $(Show-Ascii $f.Name 0): $(Show-Ascii $_.Exception.GetBaseException().Message)" }
+        })
+    $files = @{}
+    foreach ($d in $Dependencies) {
+        $best = $packages | Where-Object {
+            [string]::Equals($_.Info.Name, $d.Name, [StringComparison]::Ordinal) -and $Arch -in $_.Info.Archs -and $_.Info.Version -ge $d.MinVersion
+        } | Sort-Object { $_.Info.Version } -Descending | Select-Object -First 1
+        if ($best) { $files[$d.Name] = $best.Path }
+    }
+    $files
+}
+
+# Find-FrameworkFiles の結果 $Files にも、入っている物 $Installed（{ Name; Arch; Version } の並び）にも無い依存を { Name; MinVersion } で返す（呼ぶ側は @() で包む）。
+function Get-MissingFrameworks([object[]]$Dependencies, [hashtable]$Files, [object[]]$Installed, [string]$Arch) {
+    foreach ($d in $Dependencies) {
+        $enough = $Installed | Where-Object {
+            $_ -and [string]::Equals($_.Name, $d.Name, [StringComparison]::Ordinal) -and $_.Arch -eq $Arch -and [version]$_.Version -ge $d.MinVersion
+        }
+        if (-not $Files.ContainsKey($d.Name) -and -not $enough) { $d }
+    }
 }

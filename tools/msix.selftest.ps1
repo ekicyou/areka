@@ -125,6 +125,18 @@ function Get-MsixBundleFails([scriptblock]$Mutate = {}, [scriptblock]$MutateUplo
     $fails -join ' | '
 }
 
+# Writes a fake package that has only what Read-MsixInfo reads. $Arch '' leaves ProcessorArchitecture out. Returns the path.
+function New-TestPackage([string]$Path, [string]$Name, [string]$Arch, [string]$Version, [string]$Dependencies = '', [switch]$Signed) {
+    $archText = $Arch ? "ProcessorArchitecture=`"$Arch`" " : ''
+    $xml = '<Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10">' +
+        "<Identity Name=`"$Name`" Publisher=`"CN=p`" ${archText}Version=`"$Version`"/><Dependencies>$Dependencies</Dependencies></Package>"
+    $entries = [ordered]@{ 'AppxManifest.xml' = [Text.Encoding]::UTF8.GetBytes($xml) }
+    if ($Signed) { $entries['AppxSignature.p7x'] = [byte[]]@(1) }
+    $null = [IO.Directory]::CreateDirectory((Split-Path -Parent $Path))
+    New-Zip $Path $entries
+    $Path
+}
+
 $msixChecks = [ordered]@{
     'msix version'               = {
         foreach ($c in @(@('0.4.1', '0.4.1.0'), @('0.0.0', '0.0.0.0'), @('65535.65535.65535', '65535.65535.65535.0'))) {
@@ -442,7 +454,7 @@ $msixChecks = [ordered]@{
             Assert $threw "did not throw: $($c -join ', ')"
         }
         # A .NET exception stops the function anywhere under a try, so only a caller without one shows that it stops by itself.
-        foreach ($call in 'Test-MsixContent $Junk $Zip x64 @()', 'Test-MsixManifest $Junk ([pscustomobject]@{})', 'Test-MsixBundle $Junk $Zip ([pscustomobject]@{})') {
+        foreach ($call in 'Test-MsixContent $Junk $Zip x64 @()', 'Test-MsixManifest $Junk ([pscustomobject]@{})', 'Test-MsixBundle $Junk $Zip ([pscustomobject]@{})', 'Read-MsixInfo $Junk x64') {
             $ps = [powershell]::Create()
             try {
                 $null = $ps.AddScript("param(`$Lib, `$Junk, `$Zip) . `$Lib; `$null = $call; 'went on'")
@@ -586,5 +598,128 @@ $msixChecks = [ordered]@{
     'msix bundle all failures'   = {
         $r = Get-MsixBundleFails { $bundle['extra.msix'] = [byte[]]@(1); $bundle.Remove('AppxMetadata/AppxBundleManifest.xml') } { $upload['x'] = [byte[]]@(1) }
         Assert ((@($r -split ' \| ' -creplace ' .*') -join ' ') -ceq 'B1 B2 B3') "got: $r"
+    }
+    'msix sdk tool'              = {
+        $kits = Join-Path $base 'kits'
+        $arch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
+        $other = $arch -eq 'x64' ? 'arm64' : 'x64'
+        Assert ($null -eq (Find-SdkTool 'makeappx.exe' $kits)) 'no kits folder'
+        $put = {
+            param($Folder, $Exe = 'makeappx.exe')
+            $dir = [IO.Directory]::CreateDirectory((Join-Path $kits "bin/$Folder")).FullName
+            [IO.File]::WriteAllText((Join-Path $dir $Exe), '')
+        }
+        $find = { param($Exe = 'makeappx.exe') $r = Find-SdkTool $Exe $kits; $r ? [IO.Path]::GetRelativePath((Join-Path $kits 'bin'), $r).Replace('\', '/') : $null }
+        # Folders that are not versions, holding the tool right where a version folder would.
+        foreach ($d in 'x64', 'x86', 'arm64') { & $put $d; & $put "$d/$arch" }
+        & $put "10.0.28000.0/$other"
+        $r = & $find
+        Assert ($null -eq $r) "only other folders: $r"
+        & $put "10.0.9.0/$arch"
+        $r = & $find
+        Assert ($r -ceq "10.0.9.0/$arch/makeappx.exe") "one version: $r"
+        & $put "10.0.26100.0/$arch"
+        $r = & $find
+        Assert ($r -ceq "10.0.26100.0/$arch/makeappx.exe") "two versions: $r"
+        # The newest folder of this CPU has another tool only.
+        & $put "10.0.28000.0/$arch" 'makepri.exe'
+        $r = & $find
+        Assert ($r -ceq "10.0.26100.0/$arch/makeappx.exe") "newest without the tool: $r"
+        $r = & $find 'signtool.exe'
+        Assert ($null -eq $r) "missing tool: $r"
+    }
+    'msix info package'          = {
+        $path = Join-Path $base 'msix-info/a.msix'
+        $dep = '<TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.22000.0"/><PackageDependency Name="Fw.A" MinVersion="2.6.4.0"/><PackageDependency Name="Fw.B" MinVersion="14.0.0.0"/>'
+        $show = { param($r) "$($r.Name) $($r.Publisher) $($r.Version) [$($r.Archs -join ',')] $($r.Signed) $(@($r.Dependencies | ForEach-Object { "$($_.Name)>=$($_.MinVersion)" }) -join ',')" }
+        $r = Read-MsixInfo (New-TestPackage $path 'n' 'arm64' '1.2.3.0' $dep -Signed) 'x64'
+        Assert ((& $show $r) -ceq 'n CN=p 1.2.3.0 [arm64] True Fw.A>=2.6.4.0,Fw.B>=14.0.0.0') "signed: $(& $show $r)"
+        Assert ($r.Version -is [version] -and $r.Archs -is [string[]] -and $r.Dependencies[0].MinVersion -is [version]) 'types'
+        [IO.File]::Delete($path)
+        Assert (-not [IO.File]::Exists($path)) 'the .msix is still open'
+
+        $r = Read-MsixInfo (New-TestPackage "$path.2" 'n' '' '1.2.3.0') 'x64'
+        Assert ((& $show $r) -ceq 'n CN=p 1.2.3.0 [neutral] False ') "unsigned: $(& $show $r)"
+        Assert (@($r.Dependencies).Count -eq 0) 'no dependency'
+
+        # A bundle: signed outside only, the dependencies differ by CPU.
+        $inner = foreach ($a in 'x64', 'arm64') {
+            , [IO.File]::ReadAllBytes((New-TestPackage "$path.$a" 'n' $a '1.2.3.0' "<PackageDependency Name=`"Fw.$a`" MinVersion=`"1.0.0.0`"/>"))
+        }
+        $xml = '<Bundle xmlns="http://schemas.microsoft.com/appx/2013/bundle"><Identity Name="n" Publisher="CN=p" Version="1.2.3.0"/><Packages>' +
+            '<Package Architecture="x86" FileName="lang.msix"/><Package Type="application" Architecture="x64" FileName="a b-x64.msix"/>' +
+            '<Package Type="application" Architecture="arm64" FileName="arm64.msix"/></Packages></Bundle>'
+        $entries = [ordered]@{ 'AppxMetadata/AppxBundleManifest.xml' = [Text.Encoding]::ASCII.GetBytes($xml); 'a%20b-x64.msix' = $inner[0]
+            'arm64.msix' = $inner[1]; 'AppxSignature.p7x' = [byte[]]@(1) }
+        $bundle = "$path.msixbundle"
+        New-Zip $bundle $entries
+        foreach ($c in @(@('x64', 'Fw.x64>=1.0.0.0'), @('arm64', 'Fw.arm64>=1.0.0.0'), @('x86', ''))) {
+            $r = & $show (Read-MsixInfo $bundle $c[0])
+            Assert ($r -ceq "n CN=p 1.2.3.0 [x64,arm64] True $($c[1])") "bundle $($c[0]): $r"
+        }
+        [IO.File]::Delete($bundle)
+        Assert (-not [IO.File]::Exists($bundle)) 'the bundle is still open'
+
+        $entries.Remove('arm64.msix')
+        New-Zip $bundle $entries
+        Assert-Throws { Read-MsixInfo $bundle 'arm64' } 'arm64\.msix' 'package listed but not in the bundle'
+        New-Zip "$path.none" ([ordered]@{ 'a.txt' = [byte[]]@(1) })
+        Assert-Throws { Read-MsixInfo "$path.none" 'x64' } 'AppxManifest\.xml is missing' 'no manifest'
+        New-Zip "$path.xml" ([ordered]@{ 'AppxManifest.xml' = [byte[]]@(1) })
+        Assert-Throws { Read-MsixInfo "$path.xml" 'x64' } 'does not parse as XML' 'broken manifest'
+        Assert-Throws { Read-MsixInfo (New-TestPackage "$path.v" 'n' 'x64' "`u{3042}") 'x64' } 'version' 'bad version'
+    }
+    'msix framework files'       = {
+        $dir = Join-Path $base 'frameworks'
+        $need = @([pscustomobject]@{ Name = 'Fw.A'; MinVersion = [version]'2.6.4.0' }, [pscustomobject]@{ Name = 'Fw.B'; MinVersion = [version]'14.0.0.0' })
+        $find = {
+            $r = Find-FrameworkFiles $dir $need 'x64' 6>$null
+            Assert ($r -is [hashtable]) "not a hashtable: $r"
+            @($r.Keys | Sort-Object | ForEach-Object { "$_=$([IO.Path]::GetRelativePath($dir, $r[$_]).Replace('\', '/'))" }) -join ' '
+        }
+        Assert-Throws { Find-FrameworkFiles $dir $need 'x64' } 'folder not found' 'no folder'
+        # The file name says Fw.A x64 2.6.4.0 every time; only the manifest counts.
+        $null = New-TestPackage "$dir/other/Fw.A_2.6.4.0_x64.msix" 'Fw.Other' 'x64' '2.6.4.0'
+        $null = New-TestPackage "$dir/arm64/Fw.A_2.6.4.0_x64.msix" 'Fw.A' 'arm64' '9.0.0.0'
+        $null = New-TestPackage "$dir/neutral/Fw.A_2.6.4.0_x64.msix" 'Fw.A' '' '9.0.0.0'
+        $null = New-TestPackage "$dir/old/Fw.A_2.6.4.0_x64.msix" 'Fw.A' 'x64' '2.6.3.9'
+        $null = New-TestPackage "$dir/kind/Fw.A.zip" 'Fw.A' 'x64' '9.0.0.0'
+        $r = & $find
+        Assert ($r -ceq '') "no candidate: $r"
+        $null = New-TestPackage "$dir/exact/x.msix" 'Fw.A' 'x64' '2.6.4.0'
+        $r = & $find
+        Assert ($r -ceq 'Fw.A=exact/x.msix') "exactly the minimum: $r"
+        $null = New-TestPackage "$dir/m/deep/x.msix" 'Fw.A' 'x64' '2.10.0.0'
+        $null = New-TestPackage "$dir/z/x.msix" 'Fw.A' 'x64' '2.9.0.0'
+        $null = New-TestPackage "$dir/b.appx" 'Fw.B' 'x64' '14.0.1.0'
+        $r = & $find
+        Assert ($r -ceq 'Fw.A=m/deep/x.msix Fw.B=b.appx') "newest: $r"
+        # A broken file neither hides the good ones nor passes silently.
+        [IO.File]::WriteAllText("$dir/a-broken.msix", 'junk')
+        $r = & $find
+        Assert ($r -ceq 'Fw.A=m/deep/x.msix Fw.B=b.appx') "with a broken file: $r"
+        $warnings = @(Find-FrameworkFiles $dir $need 'x64' 6>&1 | Where-Object { $_ -is [Management.Automation.InformationRecord] })
+        Assert ($warnings.Count -eq 1 -and "$warnings" -cmatch 'a-broken\.msix' -and "$warnings" -cnotmatch '[^\x20-\x7E]') "warnings: $warnings"
+    }
+    'msix frameworks missing'    = {
+        $need = @([pscustomobject]@{ Name = 'Fw.A'; MinVersion = [version]'2.6.4.0' }, [pscustomobject]@{ Name = 'Fw.B'; MinVersion = [version]'14.0.0.0' })
+        # Shaped like the result of Get-AppxPackage, whose CPU type is written X64.
+        $have = { param($Name, $Arch, $Version) [pscustomobject]@{ Name = $Name; Arch = $Arch; Version = $Version } }
+        $b = & $have 'Fw.B' 'X64' '14.0.0.0'
+        $cases = @(
+            , @('Fw.A>=2.6.4.0 Fw.B>=14.0.0.0', @{}, @())
+            , @('Fw.A>=2.6.4.0 Fw.B>=14.0.0.0', @{}, $null)   # an empty pipeline result
+            , @('Fw.B>=14.0.0.0', @{ 'Fw.A' = 'a.msix' }, @())
+            , @('', @{ 'Fw.A' = 'a.msix'; 'Fw.B' = 'b.appx' }, @())
+            , @('', @{ 'Fw.A' = 'a.msix' }, @($b))
+            , @('Fw.A>=2.6.4.0', @{}, @($b, (& $have 'Fw.A' 'X64' '2.6.3.9')))
+            , @('Fw.A>=2.6.4.0', @{}, @($b, (& $have 'Fw.A' 'X86' '2.7.0.0')))
+            , @('', @{}, @($b, (& $have 'Fw.A' 'X64' '2.6.3.0'), (& $have 'Fw.A' 'X64' '2.10.0.0')))
+        )
+        foreach ($c in $cases) {
+            $r = @(Get-MissingFrameworks $need $c[1] $c[2] 'x64' | ForEach-Object { "$($_.Name)>=$($_.MinVersion)" }) -join ' '
+            Assert ($r -ceq $c[0]) "want '$($c[0])' got '$r'"
+        }
+        Assert (@(Get-MissingFrameworks @() @{} @() 'x64').Count -eq 0) 'nothing needed'
     }
 }

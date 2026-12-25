@@ -124,7 +124,7 @@
   - _Dispatch: mechanical — 判定の表と要素の名前を設計が与える_
   - _Requirements: 4.2, 6.5, 6.6, 6.7_
 
-- [ ] 3.8 Windows SDK の道具と、依存のフレームワークを選ぶ
+- [x] 3.8 Windows SDK の道具と、依存のフレームワークを選ぶ
   - 道具は、版の新しい順に今の機械の CPU 種別のフォルダを見る。パッケージの読み取りは束と `.msix` の両方を受ける
   - 依存は、ファイルの名前でなくマニフェストの名前・CPU 種別・版で選び、足りない物の名前と要る版を返す
   - 偽のフォルダと偽のパッケージで、版の不足・CPU 種別の違い・一番新しい物・道具が無いとき・版でない名前のフォルダ（`x64`・`x86`）が混ざったときの検査が通る
@@ -267,3 +267,5 @@
 - `Get-ZipEntryMap`（`tools/package-common.ps1`）は、開いた後の項目の列挙で例外が出ると zip を閉じない（コードを読んだだけで再現はしていない・この spec より前からの形）
 - 窓を出すか areka を起動する確かめ（入れた `.msix` の起動・WACK・Sandbox を含む）は、排他テストの机を取って 1 本ずつ行う
 - `/kiro-complete` への申し送り: 全体テストの段 `gui tests` は、通しではまだ一度も走っていない（2026-12-25 時点・個別の合格は見えないデスクトップの中だけ）。赤なら、この spec の範囲外でも原因を直して PR に含め、並走する raise-on-talk・surface-overflow-draw・audit-app-leftovers・reactor-compact-text に原因とコミットを伝える。先に直しの知らせが届いていれば取り込む。GUI テストの分離は PR#782（`47099d154`）で main に入った。このブランチには同じ直しを `ecc74c611` で先に取り込んである
+- `Read-MsixInfo` は、頼んだ CPU 種別が無い束（と CPU 種別の違う単体の `.msix`）でも throw せず、`Dependencies` を空で返す。LocalInstall・LocalSandbox は先に `Archs` を見て、含まれなければ終了コード 3 で止まる。見ないと「依存なし」として進む
+- `Find-SdkTool` は無ければ `$null`、`Find-FrameworkFiles` は無いフォルダで throw。文の印字と終了コード 3 は呼ぶ側。フォルダを渡されなければ `Get-MissingFrameworks` の `$Files` に `@{}` を渡す
