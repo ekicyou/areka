@@ -392,6 +392,18 @@ fn the_scroll_position_belongs_to_the_window_title() {
 }
 
 #[test]
+fn a_press_on_an_empty_part_belongs_to_the_window() {
+    let footer = || Border::new().content(TextBlock::new().text("下の端"));
+    for footer in [None, Some(footer())] {
+        let shown = format!("{:?}", tabs_over_footer(TabView::new(), footer));
+        assert!(
+            shown.contains(&format!("{:?}", Color::transparent())),
+            "{shown}"
+        );
+    }
+}
+
+#[test]
 fn a_refused_focus_is_asked_again_a_limited_number_of_times() {
     assert!(asks_again(0));
     assert!(asks_again(FOCUS_TRIES - 2));

@@ -7,9 +7,10 @@ use std::time::{Duration, Instant};
 
 use tracing::{debug, error, info, warn};
 use windows_reactor::{
-    Border, Button, Callback, ComboBox, Component, ComponentContext, ComponentTimer, ElementRef,
-    Grid, GridLength, KeyEventInfo, RoutedCallback, ScrollViewer, TabView, TabViewItem, TextBlock,
-    TextWrapping, ThemeBrush, Thickness, VerticalAlignment, View, ViewContext, VirtualKey, keyed,
+    Border, Button, Callback, Color, ComboBox, Component, ComponentContext, ComponentTimer,
+    ElementRef, Grid, GridLength, KeyEventInfo, RoutedCallback, ScrollViewer, TabView, TabViewItem,
+    TextBlock, TextWrapping, ThemeBrush, Thickness, VerticalAlignment, View, ViewContext,
+    VirtualKey, keyed,
 };
 
 use super::blocks::{self, Drawing, FailedImages};
@@ -201,6 +202,20 @@ fn footer(
 /// 中身のスクロール。鍵（説明書の窓の題、設定のページ）が替わったら作り直し、先頭から見せる。
 pub(super) fn scroller(key: &str, content: impl Into<View>) -> Grid {
     Grid::new().keyed_children([keyed(key, ScrollViewer::new().content(content))])
+}
+
+/// 題の帯の下の全体。タブの下に、在れば下の端の行を置く。
+fn tabs_over_footer(tabs: TabView, footer: Option<Border>) -> Grid {
+    let mut rows: Vec<View> = vec![tabs.into()];
+    if let Some(footer) = footer {
+        rows.push(footer.grid_row(1).into());
+    }
+    // An unpainted part is not hit, so a release there never reaches `whole_window` and WinUI focuses
+    // its own scroll viewer outside this tree. Short text leaves such a part below the tabs.
+    Grid::new()
+        .background(Color::transparent())
+        .rows([GridLength::STAR, GridLength::Auto])
+        .children(rows)
 }
 
 /// 断られた焦点の頼みを、もう 1 度出すか。
@@ -527,18 +542,10 @@ impl Component for TextWindow {
         );
         // Esc pressed inside a tab's content did not reach the outermost part on the real machine,
         // so each content root carries the same handler.
-        let mut rows: Vec<View> = vec![tabs.into()];
-        if let Some(footer) = footer {
-            rows.push(
-                footer
-                    .on_preview_key_down(on_key.clone())
-                    .grid_row(1)
-                    .into(),
-            );
-        }
-        let root = Grid::new()
-            .rows([GridLength::STAR, GridLength::Auto])
-            .children(rows);
+        let root = tabs_over_footer(
+            tabs,
+            footer.map(|footer| footer.on_preview_key_down(on_key.clone())),
+        );
         context.window_visuals(bounds::window_visuals(TEXT_CLIENT, self.minimum));
         whole_window(context.window_frame(&input.text.title, root), on_key).into()
     }
