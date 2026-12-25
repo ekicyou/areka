@@ -58,6 +58,8 @@ mod glyphs;
 pub(crate) mod nodes;
 #[path = "viewbox_draw_pictures.rs"]
 mod pictures;
+#[cfg(any(test, feature = "test-support"))]
+pub use pictures::drop_unused_pictures;
 pub(crate) use pictures::{LayerPictures, pictures_in};
 #[path = "viewbox_draw_pose.rs"]
 mod pose;

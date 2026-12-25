@@ -212,6 +212,15 @@ pub(crate) fn pictures_in(world: &mut World) -> SharedPictures {
     store
 }
 
+/// World の置き場の、使っていない控えの絵を全部手放す（確保を数えるテストが、上限まで育つ控えを数から除く）。
+#[cfg(any(test, feature = "test-support"))]
+pub fn drop_unused_pictures(world: &mut World) {
+    let store = pictures_in(world);
+    let pool = &mut store.borrow_mut().pool;
+    pool.retain(RowPicture::held);
+    pool.shrink_to_fit();
+}
+
 /// 字の絵の覚えと絵の控えを持ち、それぞれに全部の場所の合計の上限を守る。
 pub(crate) struct PictureStore {
     glyphs: HashMap<GlyphKey, GlyphEntry>,
