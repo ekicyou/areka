@@ -3,6 +3,7 @@
 //! 確かめること: 起動の席から `OnGhostCalling` を送らずに 1 回だけ呼ぶこと・呼ぶ相手がもう動いていれば
 //! 呼ばないこと・起動の席が無ければ記録だけ残すこと。根は `TempPath::under_target`。
 
+use crate::session_tests::events_named;
 use std::sync::mpsc::{self, Receiver};
 
 use areka_ghost::BasewareRoot;
@@ -10,7 +11,7 @@ use areka_kanade::KanadeMsg;
 use areka_session::ghost_seats_test_support::seat_for_test;
 use areka_session::ghost_session::GhostSession;
 use bevy_ecs::world::World;
-use log_capture_kit::{CapturedEvent, capture};
+use log_capture_kit::capture;
 use temp_path_kit::TempPath;
 
 use super::*;
@@ -43,13 +44,6 @@ fn world_with(label: &str, seated: bool) -> (World, Receiver<KanadeMsg>, TempPat
     (world, rx, tmp)
 }
 
-fn named<'a>(events: &'a [CapturedEvent], name: &str) -> Vec<&'a CapturedEvent> {
-    events
-        .iter()
-        .filter(|e| e.field_str("event") == Some(name))
-        .collect()
-}
-
 /// 入れたゴーストが動いていなければ、起動の席から `OnGhostCalling` を送らずに 1 回だけ呼ぶ。
 #[test]
 fn calls_the_installed_ghost_once_from_the_boot_seat_without_raise_event() {
@@ -61,11 +55,14 @@ fn calls_the_installed_ghost_once_from_the_boot_seat_without_raise_event() {
         run(&mut world);
     });
 
-    let requested = named(&events, "ghost_call_requested");
+    let requested = events_named(&events, "ghost_call_requested");
     assert_eq!(requested.len(), 1, "{events:?}");
     assert_eq!(requested[0].field("raise_event"), Some("false"));
     assert_eq!(requested[0].field_str("origin"), Some("automatic"));
-    assert_eq!(named(&events, "startup_callghost_requested").len(), 1);
+    assert_eq!(
+        events_named(&events, "startup_callghost_requested").len(),
+        1
+    );
     assert!(
         rx.try_iter().next().is_none(),
         "OnGhostCalling の台詞の切れ目の待ちは送らない"
@@ -81,11 +78,11 @@ fn already_running_ghost_is_not_called() {
 
     let ((), events) = capture(|| run(&mut world));
 
-    let running = named(&events, "startup_callghost_already_running");
+    let running = events_named(&events, "startup_callghost_already_running");
     assert_eq!(running.len(), 1, "{events:?}");
     assert_eq!(running[0].level, tracing::Level::INFO);
-    assert!(named(&events, "ghost_call_requested").is_empty());
-    assert!(named(&events, "ghost_call_refused").is_empty());
+    assert!(events_named(&events, "ghost_call_requested").is_empty());
+    assert!(events_named(&events, "ghost_call_refused").is_empty());
     assert!(rx.try_iter().next().is_none());
 }
 
@@ -97,10 +94,10 @@ fn no_boot_seat_records_and_calls_nothing() {
 
     let ((), events) = capture(|| run(&mut world));
 
-    let warned = named(&events, "startup_callghost_no_caller");
+    let warned = events_named(&events, "startup_callghost_no_caller");
     assert_eq!(warned.len(), 1, "{events:?}");
     assert_eq!(warned[0].level, tracing::Level::WARN);
-    assert!(named(&events, "ghost_call_requested").is_empty());
+    assert!(events_named(&events, "ghost_call_requested").is_empty());
 }
 
 /// 資源が無ければ何もしない（`--install`＋`callghost` で起動しなかった）。

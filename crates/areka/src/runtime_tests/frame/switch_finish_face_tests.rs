@@ -3,6 +3,7 @@
 //! 土台は親（`switch_finish_tests.rs`）の頼んだ段の組み立てをそのまま使う。
 
 use super::*;
+use crate::session_tests::events_named;
 use areka_emo_present::balloon_definitions::{FaceDefinition, ScopeBalloonDefinitions};
 
 /// 新しいバルーンの束（面 0 だけ・前の束と見分けられる書体の大きさ）。
@@ -92,9 +93,8 @@ fn balloon_switch_resolves_the_face_windowposition_with_the_new_author_dpi() {
         answer(&mut rig, 1, Ok(()));
         let events = frame(&mut rig);
         // 入れ替えたときだけ、前と後の作者の DPI を 1 行に残す。
-        let swapped: Vec<_> = events
-            .iter()
-            .filter(|e| e.field_str("event") == Some("balloon_author_dpi_swapped"))
+        let swapped: Vec<_> = events_named(&events, "balloon_author_dpi_swapped")
+            .into_iter()
             .map(|e| (e.field("from"), e.field("to")))
             .collect();
         let expected = (old_dpi != 96).then(|| (Some(old_dpi.to_string()), Some("96".to_owned())));

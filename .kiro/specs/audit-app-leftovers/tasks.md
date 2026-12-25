@@ -81,7 +81,7 @@
   - _Dispatch: standard — 2 つのクレートにまたがる統合で、試験台の変化を確かめる_
   - _Requirements: 4.3, 4.4, 4.8_
 
-- [ ] 6. 記録を `event` で絞る手書きを共有の関数へ寄せる
+- [x] 6. 記録を `event` で絞る手書きを共有の関数へ寄せる
 - [x] 6.1 メニューのテストの 22 か所を替える
   - C6 の表のうち `menu/` の行を替える。中身が同じ手元の関数は消し、余った取り込みを消す
   - 判定の値・文・段の条件を変えない。0 件を見る所は、名の綴りが前と同じことを差分で見る
@@ -89,7 +89,7 @@
   - _Boundary: C6_
   - _Dispatch: mechanical — 8 つの形と場所を設計が表で決めている_
   - _Requirements: 4.5, 4.8_
-- [ ] 6.2 残りの 17 か所を替える
+- [x] 6.2 残りの 17 か所を替える
   - C6 の表のうち `menu/` でない行を替える。書けない 3 か所は今のまま残す
   - 完了の形: 替えた所が 6.1 と合わせて 39、残した所が 3 で、`areka` のテストが緑
   - _Boundary: C6_
@@ -182,3 +182,8 @@
 - `menu/` の 22 か所を替えた。残る `event` の欄の読みは、名の頭で絞る所・2 つの名の集まりで絞る所・1 件目の名を見る判定の 3 つで、どれも C6 の表の外である。
 - `alloc_talk_*` の不安定さがまた出た（`cargo test -p areka` の全部で 1 回）。赤は `alloc_talk_shiori_tests.rs` の `a_second_silent_second_change_round_trip_leaves_no_live_bytes` と、`alloc_talk_tests.rs` の `one_allocation_carried_out_of_the_second_talk_turns_the_residue_cage_red`。1 本だけで走らせるとどちらも緑だった。全体テスト（`tools/test-all.ps1`）は、この 3 つの組を別のプロセスに分けて回す。
 - 同じ走りで `hostile_texts_of_full_size_are_converted_in_linear_time`（3 秒の上限）も赤だった。`areka-test-parallel-flakes` の件 12 に起票済みである。
+
+### タスク 6.2
+
+- `menu/` でない 17 か所を替えた。6.1 と合わせて 39、残したのは 3 か所（`roots/edit_tests.rs` の 2 か所と `install/desk_overwrite_tests.rs` の 1 か所）である。
+- `alloc_talk_*` の不安定さがまた出た（`cargo test -p areka` の全部で 1 回）。赤は `alloc_talk_ways_tests.rs` の `one_allocation_carried_out_of_the_balloon_timeout_turns_the_residue_cage_red` と `a_long_decorated_talk_leaves_nothing_beyond_a_short_one`。2 本だけで走らせると緑だった。

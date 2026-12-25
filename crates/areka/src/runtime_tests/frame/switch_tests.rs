@@ -27,7 +27,7 @@ use log_capture_kit::{CapturedEvent, capture};
 use tracing::Level;
 
 use super::run_switch_phase;
-use crate::session_tests::count;
+use crate::session_tests::{count, events_named};
 use areka_placement::reseed::BalloonPlacementInputs;
 use areka_placement::source::{DescriptSource, GhostTitles};
 use areka_runtime::assets::{BalloonAssets, BalloonScopeAssets, ScopeAssets, ShellAssets};
@@ -511,9 +511,8 @@ fn reached_after_assets_requests_one_replace_per_kind() {
         let epoch = placed.as_ref().map_or(0, |p| p.0);
         let warned = count(&second, "skin_switch_failed", Level::ERROR)
             + second.iter().filter(|e| e.level == Level::WARN).count();
-        let requested_at: Vec<Option<String>> = second
-            .iter()
-            .filter(|e| e.field_str("event") == Some("skin_switch_replace_sent"))
+        let requested_at: Vec<Option<String>> = events_named(&second, "skin_switch_replace_sent")
+            .into_iter()
             .map(|e| e.field("at").map(str::to_owned))
             .collect();
         got.push((
