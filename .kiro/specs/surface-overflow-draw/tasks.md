@@ -259,3 +259,5 @@
 - full suite: left to /kiro-complete
 - 1.1: この機械の画面は 200%（主・2880×1800）と 150%（左・x は負）の 2 枚。HDR なので、画面の写し（Desktop Duplication）の形式が途中で 8 bit と 16 bit 浮動小数の間を切り替わる。1 フレームのずれを読む道具は両方を読めること。
 - 1.1（範囲外）: `crates/tool-bindings/src/pilot.dev.txt` の `SW_SHOWNORMAL` は、どの検体も使っていない。
+- 1.2（途中）: M9 は合格＝OS は引き伸ばさない。骨組みは変えない。M1 は「1 コマずれて見える」、M2 は「効く」。残りは M7（マウスの入力の許可待ち）と開発者の判断。100% と、設定で倍率を変えたときの M3 は確かめていない。
+- 1.2: 広げた窓の半分より多くが隣の画面に載ると `WM_DPICHANGED` が `SetWindowPos` の内側で届き、`GetDpiForWindow` も隣の値になる。2.5 は知らせだけでなく `GetDpiForWindow` の値も疑うこと。
