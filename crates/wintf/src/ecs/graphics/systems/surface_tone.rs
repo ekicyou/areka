@@ -1,11 +1,12 @@
 //! 根の合成の色空間と窓の画面の白の倍率を、木の描画面へ届ける係。
 
 use super::init::format_entity_name;
-use crate::bindings::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow};
+use crate::bindings::MONITOR_DEFAULTTONEAREST;
 use crate::com::display_config::{self, MonitorOutput};
 use crate::ecs::App;
 use crate::ecs::graphics::color::{ComposeMode, SurfaceTone, white_scale};
 use crate::ecs::graphics::{SurfaceGraphics, SurfaceGraphicsDirty};
+use crate::ecs::window::standing_monitor::monitor_of;
 use crate::ecs::window::{MonitorHandle, WindowHandle};
 use bevy_ecs::hierarchy::{ChildOf, Children};
 use bevy_ecs::name::Name;
@@ -27,8 +28,7 @@ type ProbeFn = dyn Fn(WindowHandle) -> (isize, windows_core::Result<MonitorOutpu
 pub struct OutputProbe(pub Box<ProbeFn>);
 
 fn read_window_output(handle: WindowHandle) -> (isize, windows_core::Result<MonitorOutput>) {
-    // SAFETY: MonitorFromWindow は窓ハンドルを読むだけで、無効なハンドルにも近い画面か NULL を返す。
-    let monitor = unsafe { MonitorFromWindow(handle.hwnd(), MONITOR_DEFAULTTONEAREST as u32) };
+    let monitor = monitor_of(handle.hwnd(), MONITOR_DEFAULTTONEAREST as u32);
     (
         monitor as isize,
         display_config::read(MonitorHandle::from_raw(monitor as *mut core::ffi::c_void)),

@@ -7,6 +7,8 @@ pub mod monitor;
 mod other_window;
 /// ほかの窓の知らせの登録・絞り込み・印と、読みを合わせた本番の口。
 mod other_window_watch;
+/// 余白のある窓の属するモニタと DPI を、立つ矩形で決める読み。
+pub(crate) mod standing_monitor;
 /// DPI／拡大率遷移の観測チャネル（専用 target・既定 OFF・レコード語彙の純関数）。
 ///
 /// 判定側（`areka-runtime` の `transition_judge`）とサインオフ手順書が語彙を直接参照するため、

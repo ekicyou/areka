@@ -446,6 +446,8 @@ pub(crate) fn forget(hwnd: HWND);
 pub(crate) fn monitor_of(hwnd: HWND, default_to: u32) -> HMONITOR;
 /// 立つ矩形のモニタが OS の選ぶモニタと違うときの、立つ矩形のモニタの DPI。同じとき・余白の無い窓・読めないときは `None`。
 pub(crate) fn standing_dpi(hwnd: HWND) -> Option<DPI>;
+/// 位置の知らせの時点で、余白のある窓が持つべき DPI。モニタが同じで OS の窓の DPI と食い違うときは `None`。
+pub(crate) fn dpi_after_move(hwnd: HWND) -> Option<DPI>;
 ```
 
 `MonitorFromRect` は重なる面積の最も大きいモニタを返す。余白 0 の窓で OS が面積で決めるのと同じ選び方である。
@@ -453,7 +455,7 @@ pub(crate) fn standing_dpi(hwnd: HWND) -> Option<DPI>;
 - `standing_dpi` は、立つ矩形のモニタが `MonitorFromWindow` の答えと違うときだけ `GetDpiForMonitor` の値を返し、同じときは `None` を返す。同じモニタなら OS の値がそのまま正しく、設定で倍率を変えた直後の `GetDpiForMonitor` が新しい値を返すかを確かめていないためである。
 - `WM_DPICHANGED`: `standing_dpi` が答えればその値を、答えなければ OS の知らせの値を使う。提案の位置は、余白のある窓では書かない。
 - 余白のある窓では、今の `DPI` と違うときだけ書き、`windpi` の行もそのときだけ出す。同じ値を書くと `Changed<DPI>` が立って置き直しが走り、遷移の判定の数も増える。余白の無い窓の道は変えない（9.1）。
-- `WM_WINDOWPOSCHANGED`: 余白のある窓では、立つ矩形を写した後で `standing_dpi` を引き（答えなければ `GetDpiForWindow`）、`DPI` と違えば書く。広げた窓では、立つ矩形がモニタをまたいでも OS の知らせが来ないことがあるためである。
+- `WM_WINDOWPOSCHANGED`: 余白のある窓では、立つ矩形を写した後で `dpi_after_move` を引き、答えがあって `DPI` と違えば書く。`dpi_after_move` は立つ矩形のモニタの DPI を答える。ただし、モニタが同じなのに `GetDpiForWindow` と値が違うときは答えない（`WM_DPICHANGED` に任せる）。OS は位置の知らせの後で窓の DPI を替えるので、この時点の `GetDpiForWindow` は前の値を返すことがあり、書くと倍率が行って戻るためである（実の 2 画面で確認）。広げた窓では、立つ矩形がモニタをまたいでも OS の知らせが来ないことがあるためである。
 - `note_window_monitor` と `surface_tone.rs` の `read_window_output` は `monitor_of` を使う。
 - モニタの構成の変化（`detect_display_change_system`）と作業領域は、`WindowPos` の中心で選ぶ今の決まりのまま変えない。
 - カーソルの大きさ（`cursor/answer.rs`）は、余白のある窓では `GetDpiForWindow` でなく `DPI` を読む。

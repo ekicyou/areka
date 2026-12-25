@@ -11,16 +11,15 @@ use std::time::Instant;
 
 use crate::bindings::*;
 use bevy_ecs::change_detection::DetectChangesMut;
-use bevy_ecs::prelude::Entity;
+use bevy_ecs::prelude::{Entity, Mut};
 use tracing::{debug, trace, warn};
 
 use crate::ecs::types::RectI;
-use crate::ecs::window::WindowHandle;
 use crate::ecs::window::transition_diag::{
     self, MSG_DPICHANGED, MSG_WINDOWPOSCHANGED, MsgRecord, ORIGIN_DPI_SUGGESTED, WindowDpiRecord,
     WriteRecord, WriteStage, WriteTag,
 };
-use crate::ecs::window::window_insets;
+use crate::ecs::window::{DPI, WindowHandle, standing_monitor, standing_rect, window_insets};
 use crate::ecs::world::EcsWorld;
 use crate::win_style::SetWindowPosFlags;
 
@@ -88,6 +87,14 @@ pub(super) fn WM_WINDOWPOSCHANGED(
         if let Some(wp) = wp
             && let Ok(mut entity_ref) = world_borrow.world_mut().get_entity_mut(entity)
         {
+            // 広げた窓では、立つ矩形が画面をまたいでも `WM_DPICHANGED` が来ないことがある。
+            if let Some(new_dpi) = standing_monitor::dpi_after_move(hwnd)
+                && let Some(dpi) = entity_ref.get_mut::<DPI>()
+                && *dpi != new_dpi
+            {
+                write_dpi(entity, dpi, new_dpi, MSG_WINDOWPOSCHANGED);
+            }
+
             // DpiChangeContext の読み取りは echo bypass / BoxStyle skip の判定にのみ使用
             let dpi = entity_ref
                 .get::<crate::ecs::window::DPI>()
@@ -284,8 +291,7 @@ fn note_window_monitor(world: &mut bevy_ecs::world::World, entity: Entity, hwnd:
     if world.get_entity(entity).is_err() {
         return;
     }
-    // SAFETY: MonitorFromWindow は窓ハンドルを読むだけで、無効なハンドルには NULL を返す。
-    let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONULL as u32) };
+    let monitor = standing_monitor::monitor_of(hwnd, MONITOR_DEFAULTTONULL as u32);
     if monitor.is_null() {
         return;
     }
@@ -299,6 +305,35 @@ fn note_window_monitor(world: &mut bevy_ecs::world::World, entity: Entity, hwnd:
         )
     {
         app.keep_output_watch(entity, watch);
+    }
+}
+
+/// 窓の DPI を書き、書き換えの記録を出す。`via` は書き換えのきっかけの知らせの名前。
+fn write_dpi(entity: Entity, mut dpi: Mut<DPI>, new_dpi: DPI, via: &str) {
+    let old_dpi = *dpi;
+    *dpi = new_dpi;
+    debug!(
+        entity = ?entity,
+        old_dpi_x = old_dpi.dpi_x,
+        old_dpi_y = old_dpi.dpi_y,
+        new_dpi_x = new_dpi.dpi_x,
+        new_dpi_y = new_dpi.dpi_y,
+        "[{via}] DPI component directly updated (Changed<DPI>)"
+    );
+    // 窓の拡大率が変わったことを表す起点。上の `debug` 行と同じ事実を、1 回の遷移の時系列へ
+    // 並べられる形（刻印つき・単一 target）で出す。発行するのは component を実際に書き換えた
+    // ときだけで、`DPI` を持たない窓・entity へ到達できなかった経路からは 1 行も出ない。
+    //
+    // 刻印はスレッド局所ミラーから組む——wndproc は UI スレッドで走り、ここは World の借用を
+    // 持っているが `FrameCount`／`TickStart` を引数で受け取っていないため、同ファイルの受理記録
+    // （`msg_line`）と同じ流儀に倣う。
+    if transition_diag::is_enabled() {
+        transition_diag::emit_line(&transition_diag::windpi_line(&WindowDpiRecord {
+            stamp: transition_diag::stamp(),
+            entity,
+            old_dpi: u32::from(old_dpi.dpi_x),
+            new_dpi: u32::from(new_dpi.dpi_x),
+        }));
     }
 }
 
@@ -327,6 +362,7 @@ fn note_window_monitor(world: &mut bevy_ecs::world::World, entity: Entity, hwnd:
 ///
 /// ①（DPI component の更新と `Changed<DPI>` の発火）は**無条件**である。DPI の受理を
 /// 止めると寸の再導出パイプラインごと死ぬため、政策が断つのは位置の書き手だけである。
+/// 余白のある窓だけは、立つ矩形で決めた値が今と違うときに限って①を行い、②③は行わない。
 ///
 /// [`dpi_suggested_position_decision`]: super::dpi_helpers::dpi_suggested_position_decision
 /// [`DpiSuggestedRectPolicy`]: crate::ecs::window::DpiSuggestedRectPolicy
@@ -373,6 +409,10 @@ pub(super) fn WM_DPICHANGED(
         "WM_DPICHANGED"
     );
 
+    // 余白のある窓では、OS は広げた窓の載る画面の DPI を知らせうる。立つ矩形の画面の値へ直す。
+    let has_insets = standing_rect(WindowHandle::new(hwnd)).is_some();
+    let new_dpi = standing_monitor::standing_dpi(hwnd).unwrap_or(new_dpi);
+
     // ① World borrow: DPI コンポーネントを直接更新（Changed<DPI> 発火）＋ 政策の読み取り
     // DPI コンポーネントが WM_WINDOWPOSCHANGED の tick 前に更新されている必要がある
     // （Changed<DPI> を update_arrangements_system が検知するため）。
@@ -390,40 +430,21 @@ pub(super) fn WM_DPICHANGED(
             policy = entity_ref
                 .get::<crate::ecs::window::DpiSuggestedRectPolicy>()
                 .copied();
-            if let Some(mut dpi_comp) = entity_ref.get_mut::<crate::ecs::window::DPI>() {
-                let old_dpi = *dpi_comp;
-                *dpi_comp = new_dpi;
-                debug!(
-                    entity = ?entity,
-                    old_dpi_x = old_dpi.dpi_x,
-                    old_dpi_y = old_dpi.dpi_y,
-                    new_dpi_x = new_dpi.dpi_x,
-                    new_dpi_y = new_dpi.dpi_y,
-                    "[WM_DPICHANGED] DPI component directly updated (Changed<DPI>)"
-                );
-                // 窓の拡大率が変わったことを表す起点。上の `debug` 行と同じ事実を、1 回の遷移の時系列へ
-                // 並べられる形（刻印つき・単一 target）で出す。発行するのは component を実際に書き換えた
-                // この腕だけで、`DPI` を持たない窓・entity へ到達できなかった経路からは 1 行も出ない。
-                //
-                // 刻印はスレッド局所ミラーから組む——wndproc は UI スレッドで走り、ここは World の借用を
-                // 持っているが `FrameCount`／`TickStart` を引数で受け取っていないため、同ファイルの受理記録
-                // （`msg_line`）と同じ流儀に倣う。
-                if transition_diag::is_enabled() {
-                    transition_diag::emit_line(&transition_diag::windpi_line(&WindowDpiRecord {
-                        stamp: transition_diag::stamp(),
-                        entity,
-                        old_dpi: u32::from(old_dpi.dpi_x),
-                        new_dpi: u32::from(new_dpi.dpi_x),
-                    }));
-                }
+            // 余白のある窓に同じ値を書くと、`Changed<DPI>` だけが立って置き直しが走る。
+            if let Some(dpi) = entity_ref.get_mut::<DPI>()
+                && !(has_insets && *dpi == new_dpi)
+            {
+                write_dpi(entity, dpi, new_dpi, MSG_DPICHANGED);
             }
         }
     }
 
     // 提案位置の採否を純関数へ委ねる。戻り値の `Option` が②③の
     // **共通の**分岐条件であり、「書かない」を番兵座標ではなく型で表す。
+    // 余白のある窓では、提案は広げた窓の位置なので、政策によらず書かない。
     let decision =
-        super::dpi_helpers::dpi_suggested_position_decision(policy.as_ref(), &suggested_rect);
+        super::dpi_helpers::dpi_suggested_position_decision(policy.as_ref(), &suggested_rect)
+            .filter(|_| !has_insets);
     let applied = decision.is_some();
 
     // 「OS 提案位置に基づく位置変更を実際に行ったか否か」は診断手順書が有効化する水準

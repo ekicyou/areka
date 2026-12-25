@@ -12,7 +12,7 @@ use crate::bindings::{
     WM_LBUTTONUP, WM_MBUTTONDBLCLK, WM_MBUTTONDOWN, WM_MBUTTONUP, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN,
     WM_RBUTTONUP, WM_XBUTTONDBLCLK, WM_XBUTTONDOWN, WM_XBUTTONUP, WindowFromPoint,
 };
-use crate::ecs::window::{CursorHandle, WindowHandle};
+use crate::ecs::window::{CursorHandle, DPI, WindowHandle, standing_rect};
 use crate::ecs::world::EcsWorld;
 use crate::ecs::{PointF, hit_test_in_window};
 use bevy_ecs::prelude::*;
@@ -147,7 +147,7 @@ fn any_button_down() -> bool {
 }
 
 /// Win32 から問い合わせの材料を読む。位置が読めなければ `None`（問い合わせない）。
-fn read_ask(
+pub(in crate::ecs) fn read_ask(
     world: &World,
     window: Entity,
     hwnd: WindowHandle,
@@ -161,8 +161,12 @@ fn read_ask(
         return None;
     }
     let owner = hit_test_in_window(world, window, PointF::new(pt.x as f32, pt.y as f32));
-    // SAFETY: HWND を渡すだけ（無効な窓は 0 が返る）。
-    let raw_dpi = unsafe { GetDpiForWindow(hwnd.hwnd()) };
+    // 余白のある窓では、OS が広げた窓の載る画面の DPI を答えうる。
+    let raw_dpi = match world.get::<DPI>(window) {
+        Some(dpi) if standing_rect(hwnd).is_some() => u32::from(dpi.dpi_x),
+        // SAFETY: HWND を渡すだけ（無効な窓は 0 が返る）。
+        _ => unsafe { GetDpiForWindow(hwnd.hwnd()) },
+    };
     if raw_dpi == 0 {
         debug!(?hwnd, "GetDpiForWindow returned 0, using 96");
     }

@@ -36,7 +36,7 @@ pub struct CursorAsk {
     pub see_through: bool,
     /// 左・右・中・拡張 2 つのどれかが今押されている（GetAsyncKeyState）。
     pub buttons_down: bool,
-    /// 窓の DPI（GetDpiForWindow）。
+    /// 窓の DPI（GetDpiForWindow。余白のある窓は立つ矩形で決めた `DPI`）。
     pub dpi: u32,
 }
 
