@@ -21,8 +21,9 @@ use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 use super::*;
 use crate::menu::reactor_show::FakeFoundation;
 use crate::sample_test_support::switch_rig;
+use crate::session_tests::events_named;
 use crate::settings::model::{PageKind, page_id};
-use crate::settings::tests::{fake_world, named, refreshed, seat};
+use crate::settings::tests::{fake_world, refreshed, seat};
 use crate::settings::{SettingsDesk, drain_written, on_notice, on_opened, register};
 use crate::write_queue::{WriteQueue, push};
 
@@ -124,7 +125,7 @@ pub(crate) fn values(world: &World, seats: [GhostSeatId; 2]) -> [(Option<String>
 }
 
 fn changed_lines(events: &[CapturedEvent]) -> Vec<(String, String)> {
-    named(events, "setting_changed")
+    events_named(events, "setting_changed")
         .into_iter()
         .map(|e| {
             (
@@ -223,7 +224,7 @@ fn a_write_that_fails_or_is_withheld_returns_the_field_to_the_remembered_value()
 
         assert_eq!(
             (
-                named(&events, event)
+                events_named(&events, event)
                     .iter()
                     .map(|e| (e.level, e.field("item").map(str::to_owned)))
                     .collect::<Vec<_>>(),
@@ -252,7 +253,7 @@ fn without_the_seat_memory_the_window_leaves_a_warn_and_goes_back() {
 
     let ((), events) = capture(|| toggle(&mut world, false, 6));
 
-    let warned: Vec<_> = named(&events, "setting_write_unavailable")
+    let warned: Vec<_> = events_named(&events, "setting_write_unavailable")
         .into_iter()
         .map(|e| {
             (
@@ -298,7 +299,10 @@ fn a_value_that_is_not_a_toggle_is_not_queued() {
     });
 
     assert_eq!(
-        (named(&events, "setting_rejected").len(), fields(&fake)),
+        (
+            events_named(&events, "setting_rejected").len(),
+            fields(&fake)
+        ),
         (1, vec![(true, true, EditSerial(4))])
     );
 }
