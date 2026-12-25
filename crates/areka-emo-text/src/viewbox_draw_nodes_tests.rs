@@ -190,6 +190,28 @@ fn all(_: usize) -> bool {
 }
 
 #[test]
+fn an_equal_line_from_a_new_canvas_releases_the_glyphs_of_the_old_canvas() {
+    let mut f = Fixture::new();
+    let old = resident("あいう", 0.0);
+    let ResidentContent::GlyphRun(run) = &old.content else {
+        unreachable!("字の行")
+    };
+    let glyphs = std::sync::Arc::downgrade(&run.glyphs);
+    let line = LineSpec {
+        key: LineKey::new(0, &old, 1.0),
+        ..spec(0, "あいう")
+    };
+    f.sync((0, 0), &[line], all).0.unwrap();
+    drop(old);
+    assert!(glyphs.upgrade().is_some(), "行の節の鍵が字の並びを持つ");
+
+    let (second, called) = f.sync((0, 0), &specs(&[0]), all);
+    assert_eq!(second.unwrap(), SyncOutcome::default());
+    assert!(called.is_empty());
+    assert!(glyphs.upgrade().is_none(), "前の面の字の並びは手放している");
+}
+
+#[test]
 fn second_sync_with_same_input_writes_nothing() {
     let mut f = Fixture::new();
     let lines = specs(&[0, 1, 2]);

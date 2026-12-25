@@ -179,6 +179,8 @@ impl LineNodes {
             if let Some((_, Some(key), range)) = self.nodes.get_mut(&line.index)
                 && *key == line.key
             {
+                // 等しい鍵も取り替える（前の台詞の字の並びを持ち続けない）。
+                *key = line.key.clone();
                 *range = line.range;
                 continue;
             }
