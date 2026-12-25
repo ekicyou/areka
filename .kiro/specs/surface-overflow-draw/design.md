@@ -8,7 +8,7 @@
 
 **Impact**: 今は「外形 × 倍率」の 1 つの矩形が、立つ位置・窓・描画面の 3 つを兼ねている。本設計は、窓と描画面だけを余白の分広げる。立つ位置の計算が読む `WindowPos` の意味は変えない。
 
-行の番号は `44d1c8d` の物で、パスは `crates/` からの相対で書く。この設計は実コードの読みに基づく。Windows での組み立てと実測はまだしていない。
+行の番号は `44d1c8d`、「変えるファイル」の行数は `34e56ca5e` の物で、パスは `crates/` からの相対で書く。この設計は実コードの読みに基づく。Windows での組み立てと実測はまだしていない。
 
 ### Goals
 
@@ -39,7 +39,7 @@
 
 - 余白の値を決めること、時計、フレームを起こすこと。本仕様の着地の時点で本番の呼び手は無い。
 - `areka-placement` の位置の計算。`WindowPos` を読む所も書く所も変えない。
-- 外形（`DrawPlan.extent`）・`NativeExtent`・`target_physical_size` の意味。余白を混ぜない。
+- 外形（`DrawPlan.extent`）・`NativeExtent`・`target_physical_size`・`EmoPresenter::drawn_extent` の意味。余白を混ぜない。`drawn_extent` は `areka-runtime` の倍率の相が読むので、余白が在っても同じ値を答える。
 - 当たりの名前の範囲と、クリックの線（α が 128 以上）。
 - 利用者の使う入口（台本・設定・MCP）を足すこと。
 
@@ -66,7 +66,7 @@
 - 窓への書き込みは `enqueue_window_set_pos`（`areka-placement/src/follow/window_move.rs`・933 行）が指令を積み、`flush_window_pos_commands`（`wintf/src/ecs/window/command.rs`）が画面更新の後に 1 束で流す。指令を OS の引数へ写す所は `window_pos_args`（同 `:326`）の 1 か所である。`free` の窓のドラッグだけは `WM_MOUSEMOVE` が直に書く。
 - キャラクターの窓は枠の無い `WS_POPUP` なので、クライアント領域と窓の矩形が同じである。
 - フレームの順は `Update`（`frame_system`）→ `PostLayout` → `UISetup`（窓の指令を積む）→ `PreRenderSurface`・`RenderSurface`・`Composition`（絵）→ `flush`（窓）である。同じ `Update` の中で書いた値は、絵にも窓にも同じ画面更新で届く。
-- `main` に、同じ所を触る着地済みの設計は無い（`.kiro/specs/*/design.md` は 0 本）。先に着いた設計が在れば、そちらに合わせる。
+- `currentghost-property-others`・`ghost-fmo` の設計が `ghost_session_scope_rect.rs` を、`overlap-offscreen-events` の設計が `presenter/{target, hub}.rs` と `plan_extent.rs` の定数の公開を、本設計と分け合う。決めの食い違いは無い。先に着いた方のコードに合わせる。
 
 ### Architecture Pattern & Boundary Map
 
@@ -178,15 +178,16 @@ crates/
 | `wintf/src/ecs/layout/hit_test/mod.rs`（583） | `SurfaceAlpha` の範囲と読む座標 |
 | `wintf/src/ecs/graphics/systems/render.rs`（438）・`surface.rs`（362）・`visual_sync.rs`（430）・`surface_tone.rs`（207） | 原点・大きさ・Visual の位置・画面の読み |
 | `wintf/src/ecs/graphics/visual/systems.rs`（585）・`graphics/offscreen.rs` | 窓枠と変化の門・窓枠を選べる書き出し |
-| `areka-emo-present/src/mount.rs`（373）・`tag_scale.rs`・`offscreen.rs`（153）・`lib.rs`・`presenter.rs`（249） | 余白を書く口・丸めと裏返し・窓枠・再輸出 |
+| `areka-emo-present/src/mount.rs`（373）・`tag_scale.rs`・`offscreen.rs`（157）・`lib.rs`・`presenter.rs`（253） | 余白を書く口・丸めと裏返し・窓枠・再輸出 |
 | `areka-emo-present/src/presenter/{hub, target, show, replace, hit, snapshot}.rs` | 欄の追加・表示のたびの当て直し・外したときの 0・負の座標・書き出しの窓枠 |
-| `areka-emo-text/src/actor_box.rs` | 箱が外形をはみ出したときの記録の文。「窓の端で切れる」を、余白が在ればその内側まで見える、という文に直す |
+| `areka-emo-text/src/actor_box.rs`（583）・`actor_box_sync_tests.rs`（799） | 箱が外形をはみ出したときの記録の文。「窓の端で切れる」を、余白が在ればその内側まで見える、という文に直す。テストの定数 `OVERFLOW_MESSAGE` も同じ文にそろえる |
 | `areka-input/src/click.rs`（207）・`lib.rs`（675） | 内外の判定を `release_inside` へ移す |
-| `areka/src/menu/win32.rs`（178） | メニューの位置に余白を足す |
+| `areka/src/menu/win32.rs`（180） | メニューの位置に余白を足す |
 | `areka-session/src/ghost_session_scope_rect.rs`（357） | `standing_rect` を先に読む |
 | `doc/COMPAT_ARCHITECTURE.md`・`doc/keyframe-grammar.md` | 11.1〜11.4 |
+| `areka-runtime/src/lib.rs`（787） | 新しいテスト 2 本（`frame_overflow_parity_tests`・`frame_overflow_order_tests`）の宣言だけ |
 
-`areka-placement` の本番のファイルは変えない。`frame.rs` も変えない。
+`areka-placement` の本番のファイルは変えない。`areka-runtime/src/frame.rs` も変えない。`raise-on-talk` が `frame.rs` を触るので、テストの宣言も `lib.rs` に置く。テストの足場は `crate::frame::test_support` から使える。
 
 ## System Flows
 
@@ -493,6 +494,7 @@ pub(crate) fn replay_transform(
 
 **今のコードがそのまま満たす事**
 
+- `blend-dither` の点の原点（`draw/emit_dissolve.rs` の `dot_origin`）は、根の変換の平行移動から決まる。`replay_transform` が余白をその平行移動に足すので、点は余白が在っても外形の左上から数えられる。
 - 計画には外形の外の項も残っている（`look_apply.rs:156`）。窓枠を広げれば、値の当たっていない絵の外の分も見える（1.5）。項ごとの切り抜きは足さない。
 - `reduce` のような重ね方は、囲む切り抜きか描画面の全面で効く。窓枠が見せる範囲になれば、消す範囲も見せる範囲になる。間引かれるのは、見せる範囲の外へ全部出たときである（1.8）。中身の無いまとめ（`draw_nodes.rs` の `hollow`）は間引かれないための印なので、外形の大きさのままでよい。
 - 原寸のまとめの 1 枚は、整数の原寸の矩形で切り出される（`builder.rs` の `sheet_aabb`）。負の座標まで広がっても、原寸の画素の格子は動かない。
@@ -548,15 +550,15 @@ pub(crate) fn released_inside(world: &World, window: Entity, x: i64, y: i64) -> 
 
 | # | 場所 | 動く所 | 確かめる事 | 要件 |
 |---|---|---|---|---|
-| T1 | `overflow_tests.rs` | 画面なし | 既定 0・保持・隠れても残る・差し替えで 0・戻り値と照会・上限 3 種・同じ割合・外形だけで越えると 0・`warn!` 1 度・17 種類目で記録が止まる・外形と倍率の変化での当て直し | 10.3（2.1〜2.9） |
-| T2 | `overflow_warp_tests.rs` | WARP | 対象 3 種 × 値 6 種で、上・左・右・下へ出た画素が余白の中に在り、外には無い。外形の内側は余白 0 の絵とバイトで一致する（倍率 100・125・150・200%。端数の倍率で外形の縁をまたぐ絵は、補間が外の画素も混ぜるので縁の 1 画素を除く） | 10.2（1.1〜1.4・1.6） |
+| T1 | `overflow_tests.rs` | 画面なし | 既定 0・保持・隠れても残る・差し替えで 0・戻り値と照会・上限 3 種・同じ割合・外形だけで越えると 0・`warn!` 1 度・17 種類目で記録が止まる・外形と倍率の変化での当て直し・`drawn_extent` の答えが余白の有無で同じ | 10.3（2.1〜2.9） |
+| T2 | `overflow_warp_tests.rs` | WARP | 対象 3 種 × 値 6 種で、上・左・右・下へ出た画素が余白の中に在り、外には無い。外形の内側は余白 0 の絵とバイトで一致する（倍率 100・125・150・200%。端数の倍率で外形の縁をまたぐ絵は、補間が外の画素も混ぜるので縁の 1 画素を除く）。半透明の `blend-dither` の絵も、余白 0 と 4 辺違いで、倍率 100%・125% の内側を同じ決まりで比べる | 10.2（1.1〜1.4・1.6） |
 | T3 | 同上 | WARP | 負の位置の element・数えない `random` のコマが見える。0 の辺では見えない。負の倍率で余白が入れ替わる。`reduce` は 1 画素でも残れば消し、全部出たらやめる | 10.2（1.5・1.7・1.8） |
 | T4 | `overflow_dump_tests.rs` | WARP | 大きさと原点が同じ。外形の内側が T3 の `reduce` を含めて画面の絵と一致する（倍率 100%）。縮小の絵が同じで、作り直しの合図が出ない | 10.5（8.1〜8.3） |
 | T5 | `overflow_hit_tests.rs` | WARP | はみ出した点の α 127・128 の境、負の座標、外では名前が無い、内側の名前は同じ | 10.5（5.1・5.2・5.4・5.5） |
 | T6 | `window_insets_tests.rs` | 画面なし | 足し引きの往復、旗ごとの扱い、積んだ後・流す前に届いた矩形が古い余白で引かれる、失敗で戻る、0 で表が空になる | 10.4・10.5 |
 | T7 | `insets_message_tests.rs` | 画面なし | マウスの移動・押し・ダブルクリック・ドラッグの量・`WM_WINDOWPOSCHANGED`・`WM_DPICHANGED` を余白の有無で比べる。立つ矩形のモニタを差し替え、OS の違う DPI を採らないこと。同じ DPI の知らせで `Changed<DPI>` も `windpi` の行も出ないこと。設定での倍率の変化は OS の値を採ること | 10.5（5.3・5.6・7.1・7.2・7.5） |
 | T8 | `window_insets_real_tests.rs` | 見えない窓 | 流した後の `GetWindowRect` が立つ矩形 ＋ 余白、`standing_rect` と `read_facts` の枠が立つ矩形、画面の外へ出る余白でも立つ矩形が動かない | 10.5（4.3・7.3・7.4） |
-| T9 | `frame_overflow_parity_tests.rs` | 画面なし | 4.1 の項目を 1 つずつ、余白 0・4 辺同じ・4 辺違いの 3 通りで流し、`WindowPos`・覚えた値・バルーンの位置・`OnMoveComplete` を比べる。流した指令は `wintf` の `test-support` の口で、OS を呼ばずに `settle`・`expand`・`contract`・`finish` まで通す。立つ矩形の表はプロセスで 1 つなので、窓の取っ手はテストごとに別の値にする | 10.1・10.5（4.1〜4.5・6.1・6.2） |
+| T9 | `frame_overflow_parity_tests.rs` | 画面なし | 4.1 の項目を 1 つずつ、余白 0・4 辺同じ・4 辺違いの 3 通りで流し、`WindowPos`・覚えた値・バルーンの位置・`OnMoveComplete` を比べる。バルーンの位置は、台本が置いて利用者が動かした後に拡大率の違うモニタへ移す場面も比べる。流した指令は `wintf` の `test-support` の口で、OS を呼ばずに `settle`・`expand`・`contract`・`finish` まで通す。立つ矩形の表はプロセスで 1 つなので、窓の取っ手はテストごとに別の値にする | 10.1・10.5（4.1〜4.5・6.1・6.2） |
 | T10 | `frame_overflow_order_tests.rs` | 画面なし ＋ WARP | 余白・値・サーフェス・倍率・移動が同じフレームに変わる並びで、フレームごとに窓の指令が 1 本、広げた矩形と描画面の大きさと原点が同じ余白を使う。同じ余白なら指令も描き直しも 0。見えている間に余白だけを変える並びで、持ち主と窓の根の Visual のずらしの和が 0 になる | 10.4（3.1〜3.5） |
 | T11 | `release_inside_tests.rs`・`shell_box_handler_tests.rs` への追加 | 画面なし | 放した点の 4 通り、箱の文字と選択肢の位置、はみ出した箱が当たる | 10.5（5.7・6.3・6.5） |
 | T12 | 今ある檻と `wintf`・`areka-emo-present` の確保の数え | 画面なし・実の GPU | 余白 0 で部品が付かず、窓・描画面・描き直し・確保の数が変わらない。0 へ戻した後の大きさが元と同じ。別のスコープが変わらない。重なりの順の檻がそのまま通る | 10.6（9.1〜9.4・6.4） |
@@ -603,7 +605,7 @@ T9 の項目は、起動・並べ直し・キャラクターの並び・吸い�
 
 ## 文書
 
-- `doc/COMPAT_ARCHITECTURE.md` §8: 850 行の「まだ見せない」の行を今の扱いに書き改める（11.1）。止まった絵と箱の外の分・クリックと座標・外では名前を答えないこと・`reduce` の範囲・書き出しに含めないこと・上限の 6 つを、出典の仕様名つきで足す（11.2）。ほかのアプリから見える窓の大きさと、別の areka が余白を含む端に座ることを書く（11.3）。
+- `doc/COMPAT_ARCHITECTURE.md` §8: 856 行の「まだ見せない」の行を今の扱いに書き改める（11.1）。止まった絵と箱の外の分・クリックと座標・外では名前を答えないこと・`reduce` の範囲・書き出しに含めないこと・上限の 6 つを、出典の仕様名つきで足す（11.2）。ほかのアプリから見える窓の大きさと、別の areka が余白を含む端に座ることを書く（11.3）。
 - `doc/keyframe-grammar.md` の 3 章・5 章: 上限と、見せる範囲の外は描かないことを照らし、食い違えば同じ変更の中で直す（11.4）。
 - `element-keyframe-motion` への申し送りは、完了のときに M1 の結果と一緒に brief へ書く。
 
