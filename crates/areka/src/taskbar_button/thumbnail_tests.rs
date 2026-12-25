@@ -245,6 +245,7 @@ fn hand_over_stage_names_for_the_record() {
 
 mod answer_and_attributes {
     use super::*;
+    use crate::session_tests::events_named;
     use crate::taskbar_button::TaskbarButtonWindow;
     use bevy_ecs::schedule::{Schedule, ScheduleLabel};
 
@@ -412,9 +413,8 @@ mod answer_and_attributes {
             world.resource::<FakeCalls>().handed,
             [(4, 4, clear_picture(4, 4))]
         );
-        let reasons: Vec<_> = events
-            .iter()
-            .filter(|e| e.field_str("event") == Some("taskbar_thumbnail_handed"))
+        let reasons: Vec<_> = events_named(&events, "taskbar_thumbnail_handed")
+            .into_iter()
             .map(|e| e.field_str("reason"))
             .collect();
         assert_eq!(reasons, [Some("exiting")]);
@@ -434,13 +434,11 @@ mod answer_and_attributes {
         let ((), more) =
             log_capture_kit::capture(|| answer_thumbnail::<FakeCalls>(&mut world, button, 3, 2));
 
-        let errors = events
-            .iter()
-            .chain(&more)
+        let errors = events_named(&events, "taskbar_thumbnail_failed")
+            .into_iter()
+            .chain(events_named(&more, "taskbar_thumbnail_failed"))
             .filter(|e| {
-                e.level == tracing::Level::ERROR
-                    && e.field_str("event") == Some("taskbar_thumbnail_failed")
-                    && e.field_str("stage") == Some("resource")
+                e.level == tracing::Level::ERROR && e.field_str("stage") == Some("resource")
             })
             .count();
         assert_eq!(errors, 2);

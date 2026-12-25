@@ -12,7 +12,8 @@ use temp_path_kit::TempPath;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use crate::sample_test_support::switch_rig;
-use crate::settings::tests::{fake_world, named, refreshed, seat};
+use crate::session_tests::events_named;
+use crate::settings::tests::{fake_world, refreshed, seat};
 use crate::settings::{SettingsDesk, change_sender, drain_written, on_notice};
 use crate::write_queue::{WriteQueue, push};
 
@@ -194,7 +195,7 @@ fn days_entered_in_the_window_are_remembered_and_sent_back() {
         .expect("積める");
         rx.recv_timeout(SPIN_WAIT).expect("書きの列が進む");
         let ((), events) = capture(|| drain_written(&mut rig.world));
-        let changed: Vec<_> = named(&events, "setting_changed")
+        let changed: Vec<_> = events_named(&events, "setting_changed")
             .into_iter()
             .map(|e| {
                 (
@@ -242,7 +243,7 @@ fn values_that_are_not_days_are_not_queued_and_the_field_goes_back() {
 
         assert_eq!(
             (
-                named(&events, "setting_rejected").len(),
+                events_named(&events, "setting_rejected").len(),
                 days_fields(&refreshed(&fake)),
                 world.get_non_send::<WriteQueue>().is_none(),
                 shown(),
@@ -262,7 +263,7 @@ fn without_a_writer_seat_the_window_leaves_a_warn_and_goes_back() {
 
     let ((), events) = capture(|| on_notice(&mut world, entered(IntegerEntry::Value(9), 6)));
 
-    let warned: Vec<_> = named(&events, "setting_write_unavailable")
+    let warned: Vec<_> = events_named(&events, "setting_write_unavailable")
         .into_iter()
         .map(|e| (e.level, e.field("item").map(str::to_owned)))
         .collect();
