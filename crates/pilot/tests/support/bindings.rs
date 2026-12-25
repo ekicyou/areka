@@ -8963,7 +8963,6 @@ pub const SW_MINIMIZE: i32 = 6;
 pub const SW_RESTORE: i32 = 9;
 pub const SW_SHOW: i32 = 5;
 pub const SW_SHOWNOACTIVATE: i32 = 4;
-pub const SW_SHOWNORMAL: i32 = 1;
 pub const SYNCHRONIZE: i32 = 1048576;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
