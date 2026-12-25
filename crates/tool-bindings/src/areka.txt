@@ -108,3 +108,5 @@
   BI_RGB
   DIB_RGB_COLORS
   SetWindowTextW
+  CreateWindowExW
+  DestroyWindow

@@ -24,6 +24,7 @@
   EnumDisplaySettingsW
   EnumThreadWindows
   GWL_EXSTYLE
+  GWL_STYLE
   GetAwarenessFromDpiAwarenessContext
   GetClassNameW
   GetCurrentProcess
@@ -50,6 +51,7 @@
   IDNO
   IDOK
   IDYES
+  IsIconic
   KillTimer
   LPARAM
   MDT_EFFECTIVE_DPI
@@ -79,6 +81,7 @@
   SetForegroundWindow
   SetThreadDpiAwarenessContext
   SetTimer
+  SetWindowLongPtrW
   SetWindowPos
   ShellExecuteExW
   TASKDIALOGCONFIG
@@ -97,5 +100,6 @@
   WM_NULL
   WPARAM
   WS_EX_TOPMOST
+  WS_MINIMIZE
   WS_POPUP
   WS_VISIBLE

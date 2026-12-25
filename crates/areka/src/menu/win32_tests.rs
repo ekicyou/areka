@@ -172,3 +172,79 @@ fn icons_do_not_change_the_menu() {
     outline(*menu, "", &mut shown);
     assert_eq!(shown, FULL_OUTLINE);
 }
+
+/// 余白で広げた窓でも、同じ立つ座標が同じ画面座標になる（窓は 2 枚とも見せない）。
+#[test]
+fn the_menu_position_is_the_same_with_and_without_insets() {
+    use crate::bindings::{CreateWindowExW, DestroyWindow, WS_POPUP};
+    use bevy_ecs::prelude::World;
+    use bevy_ecs::system::RunSystemOnce;
+    use std::ptr::null_mut;
+    use windows_core::w;
+    use wintf::ecs::window::{
+        WindowInsets, apply_window_insets, drain_window_pos_commands, insets_double,
+    };
+    use wintf::ecs::{InsetsPx, Point, SizeI, Window, WindowHandle, WindowPos};
+
+    let hidden_window = |x, y, width, height| {
+        // SAFETY: Win32 境界。見せない窓を、このテストのスレッドで作る。
+        let hwnd = unsafe {
+            CreateWindowExW(
+                0,
+                w!("Static"),
+                w!("menu-position"),
+                WS_POPUP,
+                x,
+                y,
+                width,
+                height,
+                null_mut(),
+                null_mut(),
+                null_mut(),
+                null_mut(),
+            )
+        };
+        assert!(!hwnd.is_null(), "CreateWindowExW");
+        hwnd
+    };
+    let plain = hidden_window(100, 200, 300, 500);
+    let widened = hidden_window(89, 178, 344, 566);
+
+    let mut world = World::new();
+    world.spawn((
+        Window::default(),
+        WindowHandle::from_raw(widened.cast()),
+        WindowPos {
+            position: Some(Point::new(100, 200)),
+            size: Some(SizeI::new(300, 500)),
+            ..Default::default()
+        },
+        WindowInsets(InsetsPx {
+            left: 11,
+            top: 22,
+            right: 33,
+            bottom: 44,
+        }),
+    ));
+    world.run_system_once(apply_window_insets).unwrap();
+    let flushed = insets_double::flush_without_os(&drain_window_pos_commands());
+
+    // 負の座標は、上と左へはみ出した絵の上で離した点。
+    let points = [(0, 0), (30, 40), (-5, -7)];
+    let answers = points.map(|(x, y)| {
+        (
+            client_to_screen(plain, x, y),
+            client_to_screen(widened, x, y),
+        )
+    });
+    insets_double::clear_tables();
+    for hwnd in [plain, widened] {
+        // SAFETY: このテストが作った窓を、作ったスレッドで壊す。
+        let _ = unsafe { DestroyWindow(hwnd) };
+    }
+
+    let os = flushed.last().expect("余白の指令が流れた").expanded;
+    assert_eq!((os.left, os.top, os.right, os.bottom), (89, 178, 433, 744));
+    let expected = points.map(|(x, y)| Some((100 + x, 200 + y)));
+    assert_eq!(answers, expected.map(|at| (at, at)));
+}
