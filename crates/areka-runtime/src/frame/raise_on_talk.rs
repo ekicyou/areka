@@ -73,17 +73,17 @@ fn decide(
 }
 
 /// 相が画面と文字の層から読んだ値。
-struct TalkObservation {
-    openings: TalkOpenings,
+pub(super) struct TalkObservation {
+    pub(super) openings: TalkOpenings,
     /// 前のフレームの終わりにバルーンが見えていたか。
-    open_before: bool,
-    glyph_visible: bool,
+    pub(super) open_before: bool,
+    pub(super) glyph_visible: bool,
     /// 全画面の判定に渡す、見えている窓。
-    visible_windows: Vec<Entity>,
+    pub(super) visible_windows: Vec<Entity>,
 }
 
 /// 観測から先の段。状態を進め、出すか決め、帯の指令と記録を残す。
-fn raise_observed(
+pub(super) fn raise_observed(
     state: &mut RaiseOnTalkState,
     seat: GhostSeatId,
     world: &mut World,
