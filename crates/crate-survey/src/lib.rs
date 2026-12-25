@@ -1,0 +1,5 @@
+//! クレートの構成を数える開発の道具のライブラリ本体。
+
+pub mod ascii;
+pub mod error;
+pub mod io;
