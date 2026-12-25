@@ -1,6 +1,6 @@
 # Brief: msix-notification-listener
 
-> 起票: 2026-12-16。MSIX 版とストア公開の 4 本の 2 本目。区分 A・版 v0.4.1。始めるのはタグ `v0.4.0` の後。
+> 起票: 2026-12-16。MSIX 版とストア公開の 4 本の 2 本目。区分 A・版 v0.4.2。始めるのはタグ `v0.4.1` の後。
 
 ## Problem
 Windows のトースト通知（メールやチャットの知らせ）にゴーストが反応できない。OS の `UserNotificationListener` で通知を読めるが、届いたときに知らせる `NotificationChanged` は package identity が無いと購読の時点で 0x80070490 で失敗する。MSIX 版をストアで配る目的はこの identity を得ることにある。

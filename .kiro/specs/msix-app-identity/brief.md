@@ -1,6 +1,6 @@
 # Brief: msix-app-identity
 
-> 起票: 2026-12-16。MSIX 版とストア公開の 4 本の 1 本目（アプリ側の土台）。区分 A・版 v0.4.1。始めるのはタグ `v0.4.0` の後。
+> 起票: 2026-12-16。MSIX 版とストア公開の 4 本の 1 本目（アプリ側の土台）。区分 A・版 v0.4.2。始めるのはタグ `v0.4.1` の後。
 
 ## Problem
 areka を MSIX に包んでストアで配るには、包まれて動いているか（package identity があるか）をアプリが知り、包まれたときの決まりに合わせる必要がある。今の areka は zip で動く前提だけで書かれていて、包まれると次の所でつまずく。
@@ -56,7 +56,7 @@ identity の判定を `areka-user-data` か `areka-session` の低い層に 1 �
 - zip 版の動き（変えない）。
 
 ## Upstream / Downstream
-- **Upstream**: v0.4.0 のタグ。✅ `user-data-root`・✅ `bridge-store-user-root`（仮想化の調べの前例）・✅ `reactor-foundation`。
+- **Upstream**: v0.4.1 のタグ。✅ `user-data-root`・✅ `bridge-store-user-root`（仮想化の調べの前例）・✅ `reactor-foundation`。
 - **Downstream**: `msix-notification-listener`（identity の判定を使う）・`msix-package-build`（実機の確かめでこの spec の働きを見る）・`msix-store-release`。
 
 ## Existing Spec Touchpoints

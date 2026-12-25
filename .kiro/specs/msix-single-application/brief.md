@@ -1,6 +1,6 @@
 # Brief: msix-single-application
 
-> 起票: 2026-12-25（`/kiro-discovery`・`msix-package-build` の WACK の結果から）。区分 A・版 v0.4.1。ストアへの初回の提出（`msix-store-release`）より前に終える。
+> 起票: 2026-12-25（`/kiro-discovery`・`msix-package-build` の WACK の結果から）。区分 A・版 v0.4.2。ストアへの初回の提出（`msix-store-release`）より前に終える。
 
 ## Problem
 MSIX 版のマニフェストは、アプリケーション（`<Application>`）を 2 つ登録している。areka 本体と、Claude Desktop が直に起こす中継 `areka-mcp-bridge.exe` である。WACK はこれを「複数のアプリケーションを含むパッケージはサポートされません」と指摘した。Microsoft のマニフェストの文書にも、複数のアプリを含むパッケージはストアの認定を通らないと書かれている。提出で断られると、公開が止まる。
