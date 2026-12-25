@@ -256,7 +256,7 @@ fn owned(path: &[&str]) -> Vec<String> {
 
 #[cfg(test)]
 #[path = "resolve_test_support.rs"]
-mod test_support;
+pub(crate) mod test_support;
 
 #[cfg(test)]
 #[path = "resolve_tests.rs"]
