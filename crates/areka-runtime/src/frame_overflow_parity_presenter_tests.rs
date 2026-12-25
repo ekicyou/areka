@@ -110,6 +110,18 @@ fn a_ghost_drawn_by_the_real_presenter_stands_the_same_with_every_margin() {
         assert_eq!(written(&world).left, margin.left * 2, "新しい倍率の余白");
         show(&mut world, 0, faces[1]);
         frame(&mut world, "別の大きさの面");
+        with_presenter(&mut world, |presenter, world| {
+            let target = shell_target(0);
+            presenter.apply(
+                world,
+                PresentCommand::MoveShift {
+                    target,
+                    x: -37,
+                    y: 0,
+                },
+            );
+        });
+        frame(&mut world, "面の move");
         desk.finish()
     });
     let size = |name: &str| {
@@ -122,6 +134,10 @@ fn a_ghost_drawn_by_the_real_presenter_stands_the_same_with_every_margin() {
     assert_eq!(
         step(&steps, "余白だけを替える").character(0),
         step(&steps, "初めの表示と並べ").character(0)
+    );
+    assert_eq!(
+        step(&steps, "面の move").character(0).left,
+        step(&steps, "別の大きさの面").character(0).left - 37 * 2
     );
     let first = step(&steps, "初めの表示と並べ");
     assert_eq!(first.character(1).right, first.character(0).left);

@@ -19,7 +19,7 @@ use wintf::ecs::drag::{DragConfig, DragEndEvent, DragEvent, DraggingState, OnDra
 use wintf::ecs::pointer::Phase;
 use wintf::ecs::window::{
     SetWindowPosCommand, WindowInsets, apply_window_insets, drain_window_pos_commands,
-    insets_double,
+    insets_double, standing_rect,
 };
 use wintf::ecs::{InsetsPx, Point, RectI, SizeI, WindowHandle, WindowPos};
 
@@ -237,6 +237,16 @@ impl Desk {
             windows,
             remembered: Vec::new(),
         });
+    }
+
+    /// ほかの窓の読みが `window` に答える枠。立つ矩形の表に無ければ OS の矩形そのもの。
+    pub(crate) fn seen_frame(&self, window: Entity) -> RectI {
+        let w = self
+            .windows
+            .iter()
+            .find(|w| w.entity == window)
+            .expect("引き取った窓");
+        standing_rect(w.handle).unwrap_or_else(|| w.os.expect("先に settle する"))
     }
 
     /// 最後に控えた姿に、覚えた値を足す。

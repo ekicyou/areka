@@ -154,6 +154,9 @@ mod placement_tests;
 #[path = "frame_overflow_parity_memory_tests.rs"]
 mod overflow_parity_memory_tests;
 #[cfg(all(test, target_pointer_width = "64"))]
+#[path = "frame_overflow_parity_move_tests.rs"]
+mod overflow_parity_move_tests;
+#[cfg(all(test, target_pointer_width = "64"))]
 #[path = "frame_overflow_parity_presenter_tests.rs"]
 mod overflow_parity_presenter_tests;
 #[cfg(all(test, target_pointer_width = "64"))]
