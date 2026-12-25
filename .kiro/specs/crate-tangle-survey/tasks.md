@@ -152,7 +152,7 @@
   - _Dispatch: mechanical — 終了コードの表を設計が与えている_
   - _Requirements: 9.11, 9.12, 10.1_
 
-- [ ] 7. 実物に当て、見張りと文書をそろえる
+- [x] 7. 実物に当て、見張りと文書をそろえる
 - [x] 7.1 今のワークスペースで回し、設計の目安と比べる
   - 計測を回し、口の束と数・`TalkId` の道・再公開・依存・テストの木を、設計の「試作で確かめたこと」と要件の「今の値の確かめ」に突き合わせる
   - 違いは、着地した spec による物か、数え方の誤りかを 1 つずつ見分ける。誤りなら見本のテストを足してから直す
@@ -165,7 +165,7 @@
   - _Boundary: doc page_
   - _Dispatch: mechanical — 載せる物を設計が並べている_
   - _Requirements: 3.10, 4.8, 10.4, 10.5_
-- [ ] 7.3 机で時間を記録し、見張りを通す
+- [x] 7.3 机で時間を記録し、見張りを通す
   - Windows の机で、ビルド済みの道具の計測の時間を dev と release で測る。1 分を超えたら、設計の直し方を当てて測り直す
   - `THIRD-PARTY-NOTICES.md` を作り直し（`tools/test-all.ps1` の `cargo about generate` の段と同じく LF に直して置く）、整形・ライセンス・公開の一覧・`Cargo.lock` の確かめと、`log-capture-kit` のテスト（ファイルの行数・一時の置き場など）を回す
   - 完了の形: 時間が Implementation Notes に在り、設計の「通る見張り」の表の全部の行が緑で、areka の実行時のクレートからの依存が 0 件
@@ -264,3 +264,11 @@
 - `doc/crate-survey.md` のコマンドは、書いたとおりに打って全部終了コード 0。例の行は、門の表として読めることを確かめた。
 - `cargo test -p log-capture-kit --test doc_tree_guard_test` は、Linux では `areka-nar` が Windows 専用の API（`std::os::windows`・`share_mode`）を使うため組み立てられない。同じテストのファイルを `rustc --test` で単体で組み立てて回し、9 件が全部通った。Windows での実行は 7.3 で確かめる。
 - yomiyasu の推敲は、クラウドに無いので当てていない。
+
+### 7.3（2026-12-25・Windows の机・`bf8e2b65e`）
+- 時間（ビルド済み・3 回ずつ）: dev は 24.3・18.3・24.5 秒、release は 10.5・6.8・6.9 秒。1 分に収まるので、スレッドの分割は入れない。
+- 細部のファイルは dev と release で同じバイト。要約の数は 7.1 の「今」の列と全部同じ。
+- 門の終了コード: 行の無い表で 0、上限を超える行で 1、使い方の誤りで 2、表が無いときに 3。
+- `cargo test -p crate-survey` は 353 件成功（単体 348・実行ファイル 5）。Linux より単体が 2 件少ないのは、シンボリックリンクと、Unicode でないファイル名のテストが Unix だけのため。Windows のシンボリックリンクは確かめていない。
+- 見張り: `log-capture-kit` のテスト全部、`tools/crates-io.ps1`、`cargo fmt --all -- --check`、`cargo deny check`、`cargo about generate`、`cargo metadata --locked` がどれも終了コード 0。`THIRD-PARTY-NOTICES.md` は `crate-survey` の 1 行と件数だけが変わった（LF で置いた）。
+- `crate-survey` に依存するクレートは 0 件（`cargo tree -i`）。
