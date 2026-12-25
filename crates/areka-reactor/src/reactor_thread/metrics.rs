@@ -1,4 +1,4 @@
-//! 画面の部品の寸法と、設定の窓の大きさの計算。
+//! 画面の部品の寸法と、設定の窓・文章の窓の大きさの計算。
 
 use crate::api::{SettingsPage, SettingsWindowDescription};
 use crate::bindings::{RECT, Thickness};
@@ -32,6 +32,23 @@ pub(super) const PART_WIDTH: f64 = 224.0;
 
 /// 部品どうしの間。
 pub(super) const PART_GAP: f64 = 8.0;
+
+/// 写すボタンの高さと、下の端の行の中身の高さの下限。
+pub(super) const PART_HEIGHT: f64 = 24.0;
+
+/// 下の端の行で、部品の上下に空く分。
+pub(super) const PART_AROUND: f64 = (ROW_HEIGHT - PART_HEIGHT) / 2.0;
+
+/// 下の端の行の上の線の太さ。
+pub(super) const FOOTER_LINE: f64 = 1.0;
+
+/// 写すボタンの中の余白。
+pub(super) const BUTTON_PADDING: Thickness = Thickness {
+    left: 11.0,
+    top: 1.0,
+    right: 11.0,
+    bottom: 3.0,
+};
 
 /// 数の欄の幅。
 pub(super) const NUMBER_WIDTH: f64 = 140.0;
@@ -95,8 +112,14 @@ pub(super) const CONTENT_LINE: f64 = 2.0;
 // of client height; with no slack the longest page gets a scroll bar at 150%.
 const PIXEL_ROUNDING: f64 = 2.0;
 
-/// 窓の中身の最小の大きさ。
+/// 設定の窓の中身の最小の大きさ。
 pub(super) const MIN_CLIENT: (f64, f64) = (480.0, 240.0);
+
+/// 文章の窓を開くときの中身の大きさ。
+pub(super) const TEXT_CLIENT: (f64, f64) = (720.0, 640.0);
+
+/// 文章の窓の小さくできる限り。
+pub(super) const MIN_TEXT_CLIENT: (f64, f64) = (480.0, 320.0);
 
 /// 中身の幅の上限（外側の余白を含む）。
 pub(super) const MAX_CONTENT: f64 = 560.0;
@@ -196,12 +219,24 @@ pub(super) fn fit_to_work_area(window: RECT, work: RECT) -> Option<RECT> {
     })
 }
 
-/// 窓に渡す最小の大きさ。`client` は今の中身の大きさで、単位は画面の画素。
-pub(super) fn minimum_size(scale: f64, client: (i32, i32), dpi: u32) -> (f64, f64) {
+/// 窓の最小の大きさ。`base` は窓ごとの下限、`client` は今の中身の大きさで、単位は画面の画素。
+pub(super) fn minimum_size(base: (f64, f64), client: (i32, i32), dpi: u32) -> (f64, f64) {
     let logical = |pixels: i32| f64::from(pixels) * 96.0 / f64::from(dpi);
+    (base.0.min(logical(client.0)), base.1.min(logical(client.1)))
+}
+
+/// 小さくできる限りを、枠を含む画面の画素に直す。`border` は枠 1 辺の太さ、`work` は作業域の幅と高さ。
+pub(super) fn minimum_track(
+    minimum: (f64, f64),
+    dpi: u32,
+    border: i32,
+    work: (i32, i32),
+) -> (i32, i32) {
+    let pixels = |logical: f64| (logical * f64::from(dpi) / 96.0).round() as i32;
+    // The content reaches up into the title bar, so there is no frame above it.
     (
-        (MIN_CLIENT.0 * scale).min(logical(client.0)),
-        MIN_CLIENT.1.min(logical(client.1)),
+        (pixels(minimum.0) + 2 * border).min(work.0),
+        (pixels(minimum.1) + border).min(work.1),
     )
 }
 

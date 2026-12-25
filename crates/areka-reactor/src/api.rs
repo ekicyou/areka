@@ -278,7 +278,7 @@ pub struct TextTab {
     pub body: TabBody,
     /// 窓の下の端に出す文。在れば拡大率の選択も出す。
     pub status: Option<String>,
-    /// 文章の上に出す写すボタン。
+    /// 窓の下の端に出す写すボタン。
     pub copy: Option<CopyButton>,
 }
 

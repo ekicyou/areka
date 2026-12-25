@@ -14,6 +14,7 @@ windows_core::link!("user32.dll" "system" fn FindWindowW(lpclassname : windows_c
 windows_core::link!("user32.dll" "system" fn GetClientRect(hwnd : HWND, lprect : LPRECT) -> windows_core::BOOL);
 windows_core::link!("kernel32.dll" "system" fn GetCurrentThreadId() -> DWORD);
 windows_core::link!("api-ms-win-shcore-scaling-l1-1-1.dll" "system" fn GetDpiForMonitor(hmonitor : HMONITOR, dpitype : MONITOR_DPI_TYPE, dpix : *mut UINT, dpiy : *mut UINT) -> windows_core::HRESULT);
+windows_core::link!("user32.dll" "system" fn GetDpiForWindow(hwnd : HWND) -> UINT);
 windows_core::link!("user32.dll" "system" fn GetForegroundWindow() -> HWND);
 windows_core::link!("kernel32.dll" "system" fn GetModuleHandleW(lpmodulename : windows_core::PCWSTR) -> HMODULE);
 windows_core::link!("user32.dll" "system" fn GetMonitorInfoW(hmonitor : HMONITOR, lpmi : LPMONITORINFO) -> windows_core::BOOL);
@@ -2602,6 +2603,15 @@ pub const LWA_ALPHA: i32 = 2;
 pub const MDT_EFFECTIVE_DPI: MONITOR_DPI_TYPE = 0;
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct MINMAXINFO {
+    pub ptReserved: POINT,
+    pub ptMaxSize: POINT,
+    pub ptMaxPosition: POINT,
+    pub ptMinTrackSize: POINT,
+    pub ptMaxTrackSize: POINT,
+}
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct MONITORINFO {
     pub cbSize: DWORD,
     pub rcMonitor: RECT,
@@ -3177,6 +3187,8 @@ impl<
         }
     }
 }
+pub const SM_CXPADDEDBORDER: i32 = 92;
+pub const SM_CXSIZEFRAME: i32 = 32;
 pub const SM_CXSMICON: i32 = 49;
 pub const SM_CYSMICON: i32 = 50;
 pub const STATEREPOSITORY_E_DEPENDENCY_NOT_RESOLVED: windows_core::HRESULT =
@@ -3409,7 +3421,9 @@ pub const WM_CONTEXTMENU: i32 = 123;
 pub const WM_DESTROY: i32 = 2;
 pub const WM_DISPLAYCHANGE: i32 = 126;
 pub const WM_DPICHANGED: i32 = 736;
+pub const WM_GETMINMAXINFO: i32 = 36;
 pub const WM_MOUSEMOVE: i32 = 512;
+pub const WM_NCDESTROY: i32 = 130;
 pub const WM_SETTINGCHANGE: i32 = 26;
 pub const WM_TIMER: i32 = 275;
 #[repr(C)]
