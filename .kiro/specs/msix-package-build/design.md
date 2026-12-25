@@ -6,7 +6,7 @@
 
 **Users**: areka を配る開発者と、このスクリプトを CI から呼ぶ `msix-store-release` が使う。
 
-**Impact**: `tools/package.ps1` に指定 `-Msix` と段を足す。指定を付けない今の呼び方では、作る物も要る道具も変わらない。アプリのコードと `Cargo.toml` には触らない。
+**Impact**: `tools/package.ps1` に指定 `-Msix` と段を足す。指定を付けない今の呼び方では、作る物も要る道具も変わらない。ただし PowerShell は 7.3 以上が要る。アプリのコードと `Cargo.toml` には触らない。
 
 **この文書の確かさ**: 設計は Linux の環境で書いた。`pwsh` も Windows SDK も無く、PowerShell のコードは 1 行も実行していない。既存のコードについての記述は、2026-12-23 の作業ツリーを読んで確かめた。外の事実には次の印を付ける。
 
@@ -137,7 +137,7 @@ graph TB
 
 | Layer | Choice / Version | Role in Feature | Notes |
 |-------|------------------|-----------------|-------|
-| 包みと手元の確かめ | PowerShell 7 | 全部の段と判定 | 今の `tools/` と同じ |
+| 包みと手元の確かめ | PowerShell 7.3 以上 | 全部の段と判定 | 今の `tools/` と同じ |
 | Sandbox の中 | Windows PowerShell 5.1 | 入れる・起こす・ログを写す | Sandbox に PowerShell 7 は無い見込み【推】。ASCII だけで書く |
 | 包む道具 | Windows SDK の `makeappx`・`makepri` | `.msix`・束・PRI を作る | `-Msix` のときだけ要る |
 | 署名と検査の道具 | Windows SDK の `signtool`・`appcert` | 手元の署名と WACK | `msix-local.ps1` だけが使う |
@@ -169,6 +169,8 @@ doc/
 - `tools/package.selftest.ps1` — `Test-PackageArgs` に足した検査の項目と、`msix.selftest.ps1` の読み込み。
 - `tools/tool-common.ps1` — GDI+ で縮める関数 `Save-ScaledPng` を足す（`app-icon.ps1` の `Invoke-Seed` の中から取り出す）。頭の関数の一覧にも足す。
 - `tools/app-icon.ps1` — `Invoke-Seed` が `Save-ScaledPng` を呼ぶ。移すのは縮めて渡されたパスへ書く所だけで、`.tmp` の名前・上書きしない `Move`・`OK`／`FAIL` の行は `Invoke-Seed` に残す。動きは変えない。
+- `tools/utf8-child.ps1` — `Invoke-Utf8Child` に、子の出力の読み方を選ぶ `-Encoding` を足す（`makepri` の出力は UTF-16LE）。既定は今までと同じ UTF-8。
+- `README.md` — ビルドの前提を直す（PowerShell 7.3 以上。ARM64 の部品は x64 だけを作るときも要る）。
 - `doc/README.md` — 直下の表に `msix-packaging.md` の行を足す（照合テスト `doc_tree_guard_test.rs` が求める）。
 
 `tools/test-all.ps1`・`.github/workflows/release.yml`・Rust のコード・`Cargo.toml` は変えない。`.kiro/steering/structure.md` の `tools/` の一覧は `/kiro-complete` で直す。

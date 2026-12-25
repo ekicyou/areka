@@ -11,6 +11,7 @@
   Loads utf8-child.ps1 (Invoke-Utf8Child). Has no param block and no side effect besides
   defining functions and a constant: prints nothing, changes no location or environment,
   never reads or writes the console code page. Safe under Set-StrictMode -Version Latest.
+  Needs PowerShell 7.1 or later.
 #>
 
 . (Join-Path $PSScriptRoot 'utf8-child.ps1')

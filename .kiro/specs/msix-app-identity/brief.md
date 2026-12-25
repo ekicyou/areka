@@ -81,3 +81,4 @@ identity の判定を `areka-user-data` か `areka-session` の低い層に 1 �
 
 - 後の spec `msix-single-application` が、中継の別名をやめ、`areka.exe` の別名と引数で中継を起こす形へ替える。この spec は今の要件のまま進めてよい。
 - 別名から起こした中継が標準入出力で答えることは、`msix-package-build` が実機で確かめた（`research.md` 11.2 の W4）。開発機の測り（タスク 1.3）で、Claude Desktop から起こしたときの動きも記録しておくと、`msix-single-application` がそのまま使える。
+- 記憶の置き場を替えたら、`doc/msix-packaging.md` 4 章「起動して確かめる」の警告と置き場の表、「外す」の説明を、新しい置き場に合わせて直す。今の文は、パッケージの中で動いていることを areka が見分けない前提で書いてある。

@@ -98,3 +98,8 @@ MSIX 版をストアへ出す道と、ストアに載せるための材料が無
 - `msix-single-application` が、初回の提出より前に Application を 1 つにする。初回の提出の手順は、その着地の後の形で書く。
 - 着地の後に残る WACK の指摘: 「ブロック済みの実行可能ファイル」（任意・15 件）と DPI の警告（`areka-mcp-bridge.exe`）。認定の注意書きで触れるかを要件の段で決める。
 - 記録: `msix-package-build` の `research.md` 11.6。
+- タグ `v0.4.1` を打つ前に、Partner Center の下書きへ `.msixupload` を試しに上げ、版 `0.4.1.0` が通るかを見る（`design.md` の W8。上げる操作は開発者の了解を取ってから）。断られたら `tools/msix-common.ps1` の `ConvertTo-MsixVersion` の 1 行と自動テストを直してからタグを打つ（`doc/msix-packaging.md` 7 章）。
+- CI からの呼び方と拾う名前は、`msix-package-build` の `design.md`「CI への約束」。名前が `areka-localdev-` で始まる物は提出しない。
+- Identity の値は引数で渡す。空の引数は終了コード 3 で止まる。環境変数だけで渡すと、3 つとも空のときに手元用の物ができて、終了コード 0 になる。
+- `makepri` の出力に Identity の Name が出る。CI の記録に出したくなければマスクする。
+- まだ通していないので、次に本物を作るときに通す: `doc/msix-packaging.md` 5 章のとおりに取り寄せたフォルダを渡す `install` と `sandbox`、`MaxVersionTested` が `10.0.26300.0` の物の導入と起動、ストア用の値で作った物と束の WACK。arm64 の物は、入れたことも起こしたことも無い（`research.md` 11.7）。

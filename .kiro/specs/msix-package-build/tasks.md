@@ -258,7 +258,7 @@
 - 3.2 へ: ストアの Identity の形は、Name が「数字 5 桁.名前」、Publisher が `CN=<GUID>` だけ（`O=` は付かない）。架空の値（例 `12345.example`・`CN=00000000-0000-0000-0000-000000000000`）で、この形が通る検査を足す。本物の値は、検査にも文書にも書かない。
 - 引き継ぎ: ストアの下書きへ上げて W2・W8 を測れるのは、4.3 で `.msixupload` ができた後。上げる操作は `msix-store-release` の範囲で、開発者の了解が要る。
 - full suite: left to /kiro-complete
-- `msix-common.ps1` と `package.ps1` は PowerShell 7.3 以上を要る（`RegexOptions.NonBacktracking`）。`README.md` のビルドの前提は「PowerShell 7（`pwsh`）」のままなので、タスク 6 で「7.3 以上」に直す
+- `msix-common.ps1` と `package.ps1` は PowerShell 7.3 以上を要る（`RegexOptions.NonBacktracking`）
 - 中継を隠す指定・別名・絵のパスの誤りは `New-MsixManifest` の検査では見つからない。マニフェストの判定（F1〜F7）のタスクで、本物の雛形から作ったマニフェストが合格する検査を必ず入れる
 - `New-MsixManifest` は空の Identity を断らない。4.1・4.2 は `Resolve-MsixIdentity` の `Error` を見て止まってから呼ぶ
 - PowerShell では `XmlAttribute` の `InnerText` が空で返ることがあった。XPath で読んだ属性は `.Value` で読む
@@ -279,10 +279,9 @@
 - `Add-AppxPackage` は `-Path` と `-DependencyPath` をワイルドカードとして読み、当たる物が無くても成功で終わる。`[1]` などを逃がし、導入の後に読み戻す（5.3 の Sandbox の中でも同じ）
 - `-UseWindowsPowerShell` で読み込んだモジュールのコマンドには、`& script.ps1` の形で呼ぶと `$ErrorActionPreference` が届かない。`-ErrorAction Stop` を必ず付ける
 - 5.2: 依存を一緒に入れる動きと、動いている areka を見つけて止まる動きは、この PC の実機では見ていない。前者は 1.4・5.4 の Sandbox、後者は 7 で見る
-- 1.4 の証明書の片付け: 今の手元用の証明書（拇印 `97F312B4…`）は 5.x と 7 でも使うので、7 で `clean-cert` と開発者の `certutil -delstore` を使って消す。1.2 の古い証明書（`AE195EA6…`）は `LocalMachine\TrustedPeople` にだけ残り、開発者が消す。
 - 5.3 へ: 別名の `Start-Process`、証明書を入れて読み戻すこと、依存を別々に入れる形と `-DependencyPath` で一緒に入れる形は、Sandbox の PowerShell 5.1 で動いた。ログは `%LOCALAPPDATA%\Packages\<PackageFamilyName>\LocalCache\Local\areka\profile\areka\logs\` に在り、読み書きの共有で開けば areka の実行中も読める。窓の行の直後は、ゴーストがまだ描かれていない。
 - 5.4 へ: 次の Sandbox は `WindowsSandbox*` のプロセスが消えるのを待って開く。`vmmemCmZygote` は閉じた後も残るので、開いている印に数えない。合否はログだけで読むので、絵が描かれたことまでは示せない。
-- 5.3: `tools/msix-sandbox-guest.ps1` をわざと壊した写しで検査が赤になるかは、最後の形では回していない（レビューでは自動モードの見張りに止められた）。`$ErrorActionPreference = 'Stop'` が消えたら赤になる、というのはコードを読んだ判断。証明書の段の最後の直しは本物の Sandbox で未確認で、5.4 の実機の回で通す。
+- 5.3: `tools/msix-sandbox-guest.ps1` をわざと壊した写しで検査が赤になるかは、最後の形では回していない（レビューでは自動モードの見張りに止められた）。`$ErrorActionPreference = 'Stop'` が消えたら赤になる、というのはコードを読んだ判断。
 - 5.4 へ: 外から `progress.txt` を読むときは、書き込みを許す共有で開く。妨げると、その段が `FAIL` になりうる。
 - 3.9 の順: 1.3（WACK）が開発者の操作を待つ間に 5.4 を進めるため、3.9 のうち `Test-SandboxRun` とその検査は 5.4 と一緒に作る。3.9 に残るのは `Read-WackReport` の分。
 - 1.3: WACK の「アプリケーション数」が `FAIL`（任意の扱い）。`msix-single-application` を起票した（`areka.exe` 自身が中継にもなり、Application を 1 つにする。ストアへの初回の提出の前に行う）。この spec のマニフェストは Application 2 つのまま。`msix-store-release` の brief にも申し送った。
