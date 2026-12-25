@@ -1,10 +1,11 @@
 <#
 .SYNOPSIS
   手元用の MSIX（tools/package.ps1 -Msix が作る areka-localdev-*）を、この PC で確かめる。
-  sign で自己署名し、clean-cert で証明書を片付ける。
+  sign で自己署名し、install で入れ（入れ直しも同じ）、remove で外し、clean-cert で証明書を片付ける。
 
 .DESCRIPTION
-  書く先は target/msix-local/ の下と、今の利用者の証明書の置き場だけ。管理者権限は求めない。
+  変える所は、target/msix-local/ の下・今の利用者の証明書の置き場・今の利用者に入っている手元用のパッケージだけ。
+  例外は、install が一緒に入れる、足りないフレームワーク。管理者権限は求めない。
   管理者で行う操作は、コマンドを印字するだけで、自分では打たない。
 
   sign -Path <.msix か .msixbundle>
@@ -18,6 +19,24 @@
       公開の部分は、署名のたびに target/msix-local/areka-localdev.cer に書く。
     証明書がこの PC で信頼されていなければ、信頼に入れる certutil のコマンドを印字する。署名は済んでいるので、終了コードは 0。
 
+  install -Path <署名済みの .msix か .msixbundle> [-DependencyPath <フォルダ>]
+    今の利用者に入れて、入ったパッケージの名前と版を印字する。
+    先に次を全部確かめ、揃わなければ、今入っている物を外さずに終了コード 3 で止まる。
+      手元用の Identity である・この PC の CPU 種別の物が入っている・署名が在り、その証明書をこの PC が信頼している・
+      署名の後で中身が変わっていない（一緒に入れるフレームワークも見る）・依存のフレームワークが足りる・
+      入っている手元用の areka が動いていない（自分では終わらせない）。
+    同じ版か新しい版が入っていれば、それを外してから入れる。操作は 1 回で済むが、MSIX 版の記憶
+      （ゴーストの記憶・設定・ログ）が消える。消す前にそのことを印字する。残す方法は無い。
+      古い版が入っているときは、ふつうの更新になり、記憶は残る。
+    外した後で導入に失敗すると、前の物も記憶も戻らない。そのことを印字して終了コード 1 で終わる。
+    -DependencyPath は、依存のフレームワークの .msix・.appx を置いたフォルダ。下の階層まで見る。
+      この PC に足りない物だけを一緒に入れる。全部入っていれば、省いてよい。
+
+  remove
+    手元用のパッケージを今の利用者から外す。MSIX 版の記憶も一緒に消える。外す前にそのことを印字する。
+    外す相手は、Name も Publisher も手元用と一致する物だけ。ストアから入れた areka・zip 版・フレームワークには触らない。
+    入っていなければ、そう印字して終了コード 0。手元用の areka が動いていれば、外さずに終了コード 3。
+
   clean-cert
     自分の証明書を全部片付ける。自分の証明書とは、CurrentUser\My に在って、Subject が CN=areka-localdev、
     FriendlyName が「areka MSIX local dev (tools/msix-local.ps1)」の物。ほかの証明書には触らない。
@@ -29,20 +48,35 @@
 
   終了コード:
     0 … 成功
-    1 … 操作の失敗（証明書を作れない・signtool の失敗・消せない物が残った）
-    3 … 引数の誤りか前提の欠け（操作の名前・ファイルが無いか読めない・手元用の物でない・signtool.exe が無い）。
-        このときは、何も作らず、何も消していない
+    1 … 操作の失敗（証明書を作れない・signtool の失敗・入れられない・外せない・消せない物が残った）
+    3 … 引数の誤りか前提の欠け（操作の名前・ファイルが無いか読めない・手元用の物でない・signtool.exe が無い・
+        CPU 種別が違う・署名が無い・証明書が信頼されていない・署名が中身と合わない・
+        依存が足りない・areka が動いている）。
+        このときは、何も作らず、何も入れず、何も消していない
 
 .PARAMETER Operation
-  操作の名前。sign か clean-cert。
+  操作の名前。sign・install・remove・clean-cert のどれか。
 
 .PARAMETER Path
-  sign に渡す .msix か .msixbundle。相対パスは今のフォルダから読む。
+  sign と install に渡す .msix か .msixbundle。相対パスは今のフォルダから読む。
+
+.PARAMETER DependencyPath
+  install に渡す、依存のフレームワークの .msix・.appx を置いたフォルダ。
 
 .EXAMPLE
   pwsh -NoProfile -File tools/msix-local.ps1 sign -Path target/package/areka-localdev-0.4.1.msixbundle
 
   束の写しに署名して、target/msix-local/signed/areka-localdev-0.4.1.msixbundle に置く。
+
+.EXAMPLE
+  pwsh -NoProfile -File tools/msix-local.ps1 install -Path target/msix-local/signed/areka-localdev-0.4.1.msixbundle -DependencyPath target/msix-frameworks
+
+  署名済みの束を入れる。足りないフレームワークが在れば、target/msix-frameworks から一緒に入れる。
+
+.EXAMPLE
+  pwsh -NoProfile -File tools/msix-local.ps1 remove
+
+  手元用のパッケージを、記憶ごと外す。
 
 .EXAMPLE
   pwsh -NoProfile -File tools/msix-local.ps1 clean-cert
@@ -53,7 +87,8 @@
 #Requires -Version 7.3
 param(
     [string]$Operation,
-    [string]$Path
+    [string]$Path,
+    [string]$DependencyPath
 )
 
 Set-StrictMode -Version 3.0
@@ -65,14 +100,17 @@ $EXIT_OK = 0; $EXIT_FAILED = 1; $EXIT_BAD_ARGS = 3
 
 $DEV_CERT_FRIENDLY_NAME = 'areka MSIX local dev (tools/msix-local.ps1)'
 $LOCAL_DIR = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../target/msix-local'))
+$MACHINE_ARCH = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant()
 $DEV_CER   = Join-Path $LOCAL_DIR 'areka-localdev.cer'
 
 # 引数の誤りの文。通れば $null。$Rest は、どの引数にも当たらなかった物
-function Get-LocalArgsError([string]$Operation, [string]$Path, [string[]]$Rest) {
-    if ($Operation -notin 'sign', 'clean-cert') { return "no such operation '$Operation' (available: sign, clean-cert)" }
+function Get-LocalArgsError([string]$Operation, [string]$Path, [string]$DependencyPath, [string[]]$Rest) {
+    if ($Operation -notin 'sign', 'install', 'remove', 'clean-cert') { return "no such operation '$Operation' (available: sign, install, remove, clean-cert)" }
     if ($Rest) { return "unexpected argument: $($Rest -join ' ')" }
-    if ($Operation -eq 'sign' -and -not $Path) { return 'sign needs -Path <.msix or .msixbundle>' }
-    if ($Operation -eq 'clean-cert' -and $Path) { return 'clean-cert takes no -Path' }
+    $needsPath = $Operation -in 'sign', 'install'
+    if ($needsPath -and -not $Path) { return "$Operation needs -Path <.msix or .msixbundle>" }
+    if (-not $needsPath -and $Path) { return "$Operation takes no -Path" }
+    if ($Operation -ne 'install' -and $DependencyPath) { return "$Operation takes no -DependencyPath" }
 }
 
 # 手元用の Identity でなければその文、手元用なら $null。ストアの値は文に出さない
@@ -97,8 +135,9 @@ function Select-UsableCertificate([object[]]$Certificates, [datetime]$Now) {
 
 function Get-OwnCertificates { Select-OwnCertificates @(Get-ChildItem -LiteralPath Cert:\CurrentUser\My) }
 
-# PowerShell 7 で直に読むと失敗する例が在る Windows のモジュールを、Windows PowerShell を通して読み込む
-function Import-WindowsModule([string]$Name) { Import-Module $Name -UseWindowsPowerShell -WarningAction SilentlyContinue }
+# PowerShell 7 で直に読むと失敗する例が在る Windows のモジュールを、Windows PowerShell を通して読み込む。
+# このスクリプトを & で呼ぶと $ErrorActionPreference がモジュールの関数に届かないので、使う所ごとに -ErrorAction Stop を付ける
+function Import-WindowsModule([string]$Name) { Import-Module $Name -UseWindowsPowerShell -WarningAction SilentlyContinue -ErrorAction Stop }
 
 # この PC の信頼（LocalMachine\TrustedPeople）に在る拇印。読むだけで開く
 function Get-TrustedThumbprints {
@@ -117,19 +156,38 @@ function Test-DevCertTrusted([string]$File) {
     [bool]$signer -and $signer -in @(Get-TrustedThumbprints)
 }
 
+# 拇印は、署名の後で中身が変わっても読める
+function Assert-SignatureValid([string]$File, [string]$Advice) {
+    $status = (Get-AuthenticodeSignature -LiteralPath $File).Status
+    if ($status -ne 'Valid') { throw "the signature of $File is not valid ($status): the file may be damaged. $Advice" }
+}
+
 function Write-TrustCommand([string]$Cer) {
     Write-Host 'This PC does not trust the certificate yet. To add it to LocalMachine\TrustedPeople, run this in an elevated terminal:'
     Write-Host "  certutil -addstore TrustedPeople `"$(Show-Ascii $Cer 0)`""
 }
 
-function Invoke-Sign([string]$Path) {
+# 署名した証明書が信頼されていないときの案内。今の .cer が署名した物と違えば、信頼に入れても効かないので署名し直しを勧める
+function Write-UntrustedHelp([string]$Signer, [string]$CerThumbprint) {
+    if ($Signer -and $Signer -eq $CerThumbprint) { Write-TrustCommand $DEV_CER; return }
+    Write-Host 'The package was not signed with the certificate that this tool uses now. Sign the original package again, then install the new copy:'
+    Write-Host '  pwsh -NoProfile -File tools/msix-local.ps1 sign -Path <original .msix or .msixbundle>'
+}
+
+# 渡されたファイルを読み、手元用の物だけを { File; Info } で返す。ほかは throw
+function Read-DevPackage([string]$Path) {
     $source = [IO.Path]::GetFullPath($Path, (Get-Location -PSProvider FileSystem).ProviderPath)
     if ([IO.Path]::GetExtension($source) -notin '.msix', '.msixbundle') { throw "not a .msix or .msixbundle: $source" }
-    if ($source.StartsWith("$LOCAL_DIR\", [StringComparison]::OrdinalIgnoreCase)) { throw "$source is under $LOCAL_DIR; give the original package" }
     if (-not (Test-Path -LiteralPath $source -PathType Leaf)) { throw "file not found: $source" }
-    try { $info = Read-MsixInfo $source 'x64' } catch { throw "cannot read ${source}: $($_.Exception.GetBaseException().Message)" }
+    try { $info = Read-MsixInfo $source $MACHINE_ARCH } catch { throw "cannot read ${source}: $($_.Exception.GetBaseException().Message)" }
     $fault = Get-DevIdentityError $info
     if ($fault) { throw $fault }
+    [pscustomobject]@{ File = $source; Info = $info }
+}
+
+function Invoke-Sign([string]$Path) {
+    $source = (Read-DevPackage $Path).File
+    if ($source.StartsWith("$LOCAL_DIR\", [StringComparison]::OrdinalIgnoreCase)) { throw "$source is under $LOCAL_DIR; give the original package" }
     $signtool = Find-SdkTool 'signtool.exe'
     if (-not $signtool) { throw 'signtool.exe not found: install the Windows SDK (Windows SDK Signing Tools for Desktop Apps)' }
     $cert = Select-UsableCertificate @(Get-OwnCertificates) (Get-Date)
@@ -138,7 +196,7 @@ function Invoke-Sign([string]$Path) {
     $script:ExitCode = $EXIT_FAILED
     if (-not $cert) {
         $null = New-SelfSignedCertificate -Type CodeSigningCert -Subject $MSIX_DEV_IDENTITY.Publisher -FriendlyName $DEV_CERT_FRIENDLY_NAME `
-            -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy NonExportable -NotAfter (Get-Date).AddYears(2)
+            -CertStoreLocation Cert:\CurrentUser\My -KeyExportPolicy NonExportable -NotAfter (Get-Date).AddYears(2) -ErrorAction Stop
         $cert = Select-UsableCertificate @(Get-OwnCertificates) (Get-Date)
         if (-not $cert) { throw 'the new certificate is not in CurrentUser\My' }
         Write-Host "created certificate $($cert.Thumbprint) in CurrentUser\My (valid until $($cert.NotAfter.ToString('yyyy-MM-dd')), private key not exportable)"
@@ -163,6 +221,112 @@ function Invoke-Sign([string]$Path) {
     Write-Host (Show-Ascii "signed $signed" 0)
     Write-Host "signer $($cert.Thumbprint)"
     if (Test-DevCertTrusted $signed) { Write-Host 'This PC trusts the certificate.' } else { Write-TrustCommand $DEV_CER }
+}
+
+# Get-AppxPackage の結果のうち、名前と発行者の両方が手元用と一致する物
+function Select-DevPackages([object[]]$Packages) { $Packages | Where-Object { $_ -and -not (Get-DevIdentityError $_) } }
+
+function Get-DevPackages { Select-DevPackages @(Get-AppxPackage -Name $MSIX_DEV_IDENTITY.Name -ErrorAction Stop) }
+
+# 入っている物のうち、外さないと $New を入れられない物（同じ版か新しい版）
+function Select-BlockingPackages([object[]]$Installed, [version]$New) { $Installed | Where-Object { [version]$_.Version -ge $New } }
+
+# パッケージのフォルダの exe で動いているプロセス
+function Select-PackageProcesses([object[]]$Processes, [object[]]$Packages) {
+    foreach ($p in $Packages) { $Processes | Where-Object { "$($_.Path)".StartsWith("$($p.InstallLocation)\", [StringComparison]::OrdinalIgnoreCase) } }
+}
+
+# 動いている間に外すと、OS が areka を断りなく終わらせる
+function Assert-NotRunning([object[]]$Packages) {
+    $running = @(Select-PackageProcesses @(Get-Process) $Packages)
+    if ($running) { throw "running from the installed package: $(@($running | ForEach-Object { "$($_.Name) (pid $($_.Id))" }) -join ', '). Exit it, then run this again" }
+}
+
+function Remove-DevPackage([object[]]$Packages) {
+    foreach ($p in $Packages) {
+        Write-Host "removing $($p.PackageFullName). Its data (ghost memories, settings, logs) is deleted with it and cannot be restored."
+        Remove-AppxPackage -Package $p.PackageFullName -ErrorAction Stop
+        Write-Host "removed $($p.PackageFullName)"
+    }
+}
+
+# Add-AppxPackage はパスをワイルドカードとして読み、当たる物が無くても成功で終わるので、[ ] なども逃がす
+function New-AddPackageCommand([string]$File, [string[]]$Dependencies) {
+    $literal = { param($Text) "'$([Management.Automation.Language.CodeGeneration]::EscapeSingleQuotedStringContent([WildcardPattern]::Escape($Text)))'" }
+    $command = "Add-AppxPackage -Path $(& $literal $File)"
+    if ($Dependencies) { $command += " -DependencyPath $(@($Dependencies | ForEach-Object { & $literal $_ }) -join ',')" }
+    $command
+}
+
+# -UseWindowsPowerShell を通すと -DependencyPath の並びが 1 つにつながるので、Windows PowerShell の子で打つ。失敗は throw
+function Invoke-AddPackage([string]$File, [string[]]$Dependencies) {
+    $script = @"
+`$ErrorActionPreference = 'Stop'
+`$ProgressPreference = 'SilentlyContinue'
+try { $(New-AddPackageCommand $File $Dependencies) } catch {
+    `$bytes = [Text.Encoding]::UTF8.GetBytes(`$_.Exception.Message)
+    [Console]::OpenStandardOutput().Write(`$bytes, 0, `$bytes.Length)
+    exit 1
+}
+"@
+    $r = Invoke-Utf8Child powershell.exe @('-NoProfile', '-NonInteractive', '-EncodedCommand', [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($script)))
+    if ($r.Code) { throw "Add-AppxPackage failed (code $($r.Code)): $((@($r.Out) + $r.ErrLines) -join ' ' -replace '\s+', ' ')" }
+}
+
+function Invoke-Install([string]$Path, [string]$DependencyPath) {
+    $package = Read-DevPackage $Path
+    $file = $package.File
+    $info = $package.Info
+    if ($MACHINE_ARCH -notin $info.Archs) { throw "the package is for $($info.Archs -join ', '), but this PC is ${MACHINE_ARCH}: give the bundle or the $MACHINE_ARCH .msix" }
+    if (-not $info.Signed) { throw "$file is not signed: run 'msix-local.ps1 sign -Path <this file>', then install the copy in $LOCAL_DIR\signed" }
+    if (-not (Test-DevCertTrusted $file)) {
+        $cer = if (Test-Path -LiteralPath $DEV_CER) { (Get-PfxCertificate -LiteralPath $DEV_CER).Thumbprint }
+        Write-UntrustedHelp (Get-SignerThumbprint $file) $cer
+        throw 'this PC does not trust the certificate that signed the package'
+    }
+    Assert-SignatureValid $file 'Sign the original package again, then install the new copy'
+
+    Import-WindowsModule Appx
+    $files = $DependencyPath ? (Find-FrameworkFiles $DependencyPath $info.Dependencies $MACHINE_ARCH) : @{}
+    $installed = @(Get-AppxPackage -PackageTypeFilter Framework -ErrorAction Stop | ForEach-Object { [pscustomobject]@{ Name = $_.Name; Arch = "$($_.Architecture)"; Version = $_.Version } })
+    $missing = @(Get-MissingFrameworks $info.Dependencies $files $installed $MACHINE_ARCH)
+    if ($missing) {
+        foreach ($m in $missing) { Write-Host (Show-Ascii "missing framework: $($m.Name) $($m.MinVersion) or later ($MACHINE_ARCH)" 0) }
+        Write-Host 'Put the .msix or .appx files of these frameworks in a folder, and give the folder with -DependencyPath <folder>.'
+        throw "$($missing.Count) framework(s) missing"
+    }
+    # 入っている物まで渡すと、それを使っているほかのアプリを閉じるよう求められて失敗する
+    $dependencies = @(Get-MissingFrameworks $info.Dependencies @{} $installed $MACHINE_ARCH | ForEach-Object { $files[$_.Name] })
+    foreach ($d in $dependencies) { Assert-SignatureValid $d 'Get this framework file again' }
+
+    $old = @(Get-DevPackages)
+    Assert-NotRunning $old
+    $blocking = @(Select-BlockingPackages $old $info.Version)
+
+    $script:ExitCode = $EXIT_FAILED
+    if ($blocking) {
+        Write-Host "The same or a newer version is installed, so it is removed before $($info.Version) is installed."
+        Remove-DevPackage $blocking
+    }
+    try {
+        Invoke-AddPackage $file $dependencies
+        $new = Get-DevPackages | Where-Object { [version]$_.Version -eq $info.Version }
+        if (-not $new) { throw "Add-AppxPackage reported success, but $($MSIX_DEV_IDENTITY.Name) $($info.Version) is not installed" }
+    } catch {
+        if ($blocking) { Write-Host 'The previous package and its data have already been removed. Fix the cause below, then run install again.' -ForegroundColor Red }
+        throw
+    }
+    Write-Host "installed $($new.PackageFullName)"
+    Write-Host "version $($new.Version)"
+}
+
+function Invoke-Remove {
+    Import-WindowsModule Appx
+    $packages = @(Get-DevPackages)
+    if (-not $packages) { Write-Host "nothing to remove: $($MSIX_DEV_IDENTITY.Name) is not installed"; return }
+    Assert-NotRunning $packages
+    $script:ExitCode = $EXIT_FAILED
+    Remove-DevPackage $packages
 }
 
 function Invoke-CleanCert {
@@ -199,10 +363,12 @@ function Invoke-CleanCert {
 # 前提の検査が済むまでは 3。操作が何かを変え始める所で 1 にする
 $ExitCode = $EXIT_BAD_ARGS
 try {
-    $fault = Get-LocalArgsError $Operation $Path $args
+    $fault = Get-LocalArgsError $Operation $Path $DependencyPath $args
     if ($fault) { throw $fault }
     switch ($Operation) {
         'sign' { Invoke-Sign $Path }
+        'install' { Invoke-Install $Path $DependencyPath }
+        'remove' { Invoke-Remove }
         'clean-cert' { Invoke-CleanCert }
     }
     $ExitCode = $EXIT_OK

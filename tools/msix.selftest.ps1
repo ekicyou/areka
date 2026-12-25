@@ -730,18 +730,26 @@ $msixChecks = [ordered]@{
         . ([scriptblock]::Create((@($ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] }, $false) | ForEach-Object { $_.Extent.Text }) -join "`n")))
 
         foreach ($c in @(
-                , @('sign', 'a.msix', @(), '\A\z')
-                , @('clean-cert', '', @(), '\A\z')
-                , @('', '', @(), 'operation')
-                , @('install', 'a.msix', @(), "'install'.*sign, clean-cert")
-                , @("si`u{3042}", '', @(), 'operation')
-                , @('sign', '', @(), 'sign needs -Path')
-                , @('clean-cert', 'a.msix', @(), 'takes no -Path')
-                , @('sign', 'a.msix', @('-Foo', 'x'), '-Foo x')
-                , @('clean-cert', '', @('x'), 'unexpected')
+                , @('sign', 'a.msix', '', @(), '\A\z')
+                , @('install', 'a.msix', '', @(), '\A\z')
+                , @('install', 'a.msix', 'fw', @(), '\A\z')
+                , @('remove', '', '', @(), '\A\z')
+                , @('clean-cert', '', '', @(), '\A\z')
+                , @('', '', '', @(), 'operation')
+                , @('sandbox', 'a.msix', 'fw', @(), "'sandbox'.*sign, install, remove, clean-cert")
+                , @('wack', 'a.msix', '', @(), "'wack'")
+                , @("si`u{3042}", '', '', @(), 'operation')
+                , @('sign', '', '', @(), 'sign needs -Path')
+                , @('install', '', 'fw', @(), 'install needs -Path')
+                , @('remove', 'a.msix', '', @(), 'remove takes no -Path')
+                , @('clean-cert', 'a.msix', '', @(), 'clean-cert takes no -Path')
+                , @('sign', 'a.msix', 'fw', @(), 'sign takes no -DependencyPath')
+                , @('remove', '', 'fw', @(), 'remove takes no -DependencyPath')
+                , @('sign', 'a.msix', '', @('-Foo', 'x'), '-Foo x')
+                , @('remove', '', '', @('x'), 'unexpected')
             )) {
-            $e = "$(Get-LocalArgsError $c[0] $c[1] $c[2])"
-            Assert ($e -cmatch $c[3]) "args '$($c[0])' '$($c[1])' '$($c[2])': '$e'"
+            $e = "$(Get-LocalArgsError $c[0] $c[1] $c[2] $c[3])"
+            Assert ($e -cmatch $c[4]) "args '$($c[0])' '$($c[1])' '$($c[2])' '$($c[3])': '$e'"
         }
 
         $id = { param($Name, $Publisher) [pscustomobject]@{ Name = $Name; Publisher = $Publisher } }
@@ -770,5 +778,41 @@ $msixChecks = [ordered]@{
         # The command has a line of its own, so that it can be copied whole.
         $lines = @(Write-TrustCommand 'C:\a b\areka-localdev.cer' 6>&1 | ForEach-Object { "$_".Trim() })
         Assert ($lines -ccontains 'certutil -addstore TrustedPeople "C:\a b\areka-localdev.cer"') "trust command: $($lines -join ' | ')"
+
+        # The command is of use only when the .cer at hand is the one that signed the package.
+        $DEV_CER = 'C:\w\areka-localdev.cer'
+        foreach ($c in @(, @('AA', 'AA', $true) + , @('AA', 'BB', $false) + , @('AA', '', $false) + , @('', '', $false))) {
+            $text = "$(Write-UntrustedHelp $c[0] $c[1] 6>&1)"
+            Assert ($text.Contains('certutil') -eq $c[2] -and $text.Contains(' sign -Path') -ne $c[2]) "help for signer '$($c[0])', cer '$($c[1])': $text"
+        }
+
+        $pkg = { param($Name, $Publisher, $Version) [pscustomobject]@{ Name = $Name; Publisher = $Publisher; Version = $Version; InstallLocation = "C:\Apps\$Name" } }
+        $dev = & $pkg 'areka.LocalDev' 'CN=areka-localdev' '0.10.0.0'
+        $picked = @(Select-DevPackages @((& $pkg '12345.example' 'CN=areka-localdev' '1.0.0.0'), (& $pkg 'areka.LocalDev' 'CN=p' '1.0.0.0'),
+                (& $pkg 'areka.localdev' 'CN=areka-localdev' '1.0.0.0'), (& $pkg "areka.LocalDev`u{200B}" 'CN=areka-localdev' '1.0.0.0'), $dev))
+        Assert ($picked.Count -eq 1 -and [object]::ReferenceEquals($picked[0], $dev)) "removal targets: $($picked.Count)"
+        Assert (@(Select-DevPackages @()).Count -eq 0 -and @(Select-DevPackages $null).Count -eq 0) 'removal targets from nothing'
+
+        foreach ($c in @(@('0.10.0.0', 1), @('0.9.0.0', 1), @('0.10.0.1', 0), @('0.11.0.0', 0))) {
+            $n = @(Select-BlockingPackages @($dev) ([version]$c[0])).Count
+            Assert ($n -eq $c[1]) "installing $($c[0]) over 0.10.0.0 removes $n"
+        }
+        Assert (@(Select-BlockingPackages @() ([version]'1.0.0.0')).Count -eq 0) 'nothing installed'
+
+        $process = { param($Id, $Path) [pscustomobject]@{ Id = $Id; Path = $Path } }
+        $running = @(Select-PackageProcesses @((& $process 1 $null), (& $process 2 'C:\Apps\areka.LocalDev2\areka.exe'), (& $process 3 'c:\apps\areka.localdev\areka.exe'), (& $process 4 'C:\zip\areka.exe')) @($dev))
+        Assert (($running.Id -join ',') -ceq '3') "running: $($running.Id -join ',')"
+
+        # The text is run by a real parser with a stand-in for the cmdlet: every path must arrive whole, as one literal.
+        function Add-AppxPackage([string[]]$Path, [string[]]$DependencyPath) { $script:added = @{ Path = $Path; Dep = $DependencyPath } }
+        $odd = "C:\a b[1]\it's `u{2019}`u{3042} `$(x);`"``\a.msix"
+        foreach ($deps in @(), @($odd), @($odd, 'C:\b.appx')) {
+            $script:added = $null
+            & ([scriptblock]::Create((New-AddPackageCommand $odd $deps)))
+            Assert ($script:added.Path.Count -eq 1 -and [WildcardPattern]::Unescape($script:added.Path[0]) -ceq $odd) 'the path of the package changed'
+            $got = @($script:added.Dep | Where-Object { $_ } | ForEach-Object { [WildcardPattern]::Unescape($_) })
+            Assert (($got -join '|') -ceq ($deps -join '|')) "dependency paths: $($got.Count) of $($deps.Count)"
+        }
+        Assert ([WildcardPattern]::new($script:added.Path[0]).IsMatch($odd)) 'brackets in the path act as wildcards'
     }
 }

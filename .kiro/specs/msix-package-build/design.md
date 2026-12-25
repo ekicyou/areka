@@ -595,13 +595,15 @@ pwsh -NoProfile -File tools/msix-local.ps1 <操作> [-Path <.msix か .msixbundl
 `install` の順序:
 
 1. `Read-MsixInfo` で、Name・Publisher・版・CPU 種別・依存を読む。束なら、今の機械の CPU 種別の `.msix` を開いて読む。
-2. 署名（`AppxSignature.p7x`）が在り、証明書が信頼されていることを確かめる。外れたら 3。
+2. 署名（`AppxSignature.p7x`）が在り、証明書が信頼されていて、署名が壊れていない（`Get-AuthenticodeSignature` の `Status` が `Valid`）ことを、この順で確かめる。外れたら 3。壊れた物は、拇印が読めても `Add-AppxPackage` が断る。一緒に入れる依存のファイルにも、同じ壊れの検査を掛ける【実機】。
 3. 依存を確かめる。`-DependencyPath` のフォルダの物と、既に入っているフレームワークの両方を合わせ、名前・CPU 種別・版が足りるかを見る。足りなければ、名前と要る版を全部印字して 3 で止まる。
 4. 手元用のパッケージが既に入っていて、版が同じか新しければ、記憶が消えることを印字してから外す。古ければ外さない（ふつうの更新になり、記憶は残る【実機】）。同じ版で中身の違う物は、外さないと 0x80073CFB で断られる【実機】。
 5. `Add-AppxPackage -Path <物> -DependencyPath <足りない依存のファイル>` で入れる。渡すのは、まだ入っていない（または版が足りない）依存のファイルだけとし、全部足りていれば `-DependencyPath` を付けない。ほかのアプリが使っているフレームワークを渡すと、同じ版が入っていても、そのアプリを閉じるよう求められて 0x80073D02 で失敗する【実機】。要件 7.4 の「一緒に入れる」は、導入が終わったときに依存が全部入っていることを指すと読む。足りている物を渡さなくても、この結果は変わらない。アプリを閉じさせる指定は使わない。
 6. 入ったパッケージの名前（PackageFullName）と版を印字する。
 
 - 2 と 3 を外す前に置くので、条件が揃わないときは今の物も記憶も残る。5 で失敗したときは前の物が消えているので、そのことと OS のエラーの文を印字して 1 で終わる。
+- 入っている手元用の areka が動いていれば、外す前に 3 で止まる。`Remove-AppxPackage` は、動いている物を断りなく終わらせるためである。
+- `-UseWindowsPowerShell` で読み込んだコマンドには、スクリプトの `$ErrorActionPreference` が届かない呼び方が在る。`-ErrorAction Stop` を必ず付ける【実機】。
 - 4 の外し方は `Remove-DevPackage` に閉じる。`-PreserveApplicationData` は、開発者モードで配置した物にしか使えず、署名済みの物では 0x80073CFA で断られる【実機・W9】。だから、外すと記憶が消える。
 - `-DependencyPath` に複数のファイルを渡すとき、`Import-Module Appx -UseWindowsPowerShell` を通すと並びが 1 つの文字列につながって失敗する【実機】。`Add-AppxPackage` だけは、並びがそのまま渡る呼び方（`powershell.exe` の子）で回す。
 
@@ -727,6 +729,8 @@ function Read-WackReport([string]$XmlText) # -> { Overall; Items = { Result; Nam
 | `makeappx`・`makepri` の失敗、`.msix`・束の検査の否 | 1 | 段の名前・出力の末尾か、否の項目の全部 |
 | `-Check` の否 | 2 | 今と同じ。`-Msix` と一緒なら MSIX も残らない |
 | 証明書が信頼されていない・依存が足りない | 3 | 実行できるコマンド・名前と要る版 |
+| 署名が中身と合わない（壊れている） | 3 | `Status` の名前と、署名し直しの勧め |
+| 入っている手元用の areka が動いている | 3 | 動いている物の名前と pid |
 | `Add-AppxPackage` の失敗 | 1 | OS の文。外した後なら、前の物が消えたこと |
 | Sandbox の不合格・時間切れ | 2 | 3 つの条件ごとの合否か、最後に進んだ段 |
 
