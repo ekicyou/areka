@@ -161,7 +161,7 @@ crates/crate-survey/
 
 ### Modified Files（実装のとき）
 - `Cargo.lock` — `crate-survey` の項目が増える。
-- `THIRD-PARTY-NOTICES.md` — 作り直す（自前のクレートの名前も載る）。
+- `THIRD-PARTY-NOTICES.md` — 作り直す（自前のクレートの名前も載る）。`cargo about` は CRLF で書くので、`tools/test-all.ps1` の `cargo about generate` の段と同じく LF に直して置く。CRLF のままだと `areka.exe` に CR が埋め込まれ、テストが赤になりうる。
 - `doc/crate-survey.md`（新規）と `doc/README.md` の「直下のファイルとフォルダ」の表の 1 行。
 - `.kiro/steering/structure.md` — 道具の節を足し、`temp-path-kit` の Consumers の一覧に `crate-survey` を足す。
 
@@ -327,6 +327,7 @@ pub enum DepKind { Normal, Dev, Build, Optional }
 pub fn load(current_dir: &Path) -> Result<Workspace, SurveyError>;
 ```
 - `packages` は名前の順に並べる。
+- `TargetKind` は `cargo metadata` の `kind` から写す。`lib`・`rlib`・`cdylib`・`dylib`・`staticlib`・`proc-macro` のどれかを含めば `Lib`、`custom-build` は `BuildScript` とする。`cdylib` だけのクレート（`areka-shiori-testdll`・`areka-shiori-testdll-loadu`）もライブラリの名前とモジュールの木を持つ。知らない `kind` は `Metadata` の失敗にする。
 - 内部依存は、`path` を持ち、名前がワークスペースのクレートと同じもの。`path` の無い同名の依存は外の依存とする。
 - `optional` が真なら、種類は `Optional` とする。同じ相手へ種類の違う行があれば、種類ごとに 1 つずつ持つ。ターゲットの条件は見ない。
 - `code_name` はソースの中での名前で、`rename` があればそれ、無ければ相手の `lib_name`。`lib_name` は `targets` の名前から取り、パッケージの名前から作らない（`shiori`・`shiori_loadu`・`shiori_v4` のため）。どちらも `-` を `_` に直す。
@@ -666,7 +667,7 @@ pub enum SourceReason { Unreadable(String), NotUtf8, Unbalanced, UnclosedLiteral
 - `summary`: 差の有無と、9 桁の数で 20 行以内、ASCII だけ（7.1・7.2）。
 
 ### 見本のワークスペースのテスト
-- 依存: 段・重複、開発用・任意・ビルド用・ターゲットの条件付き、ライブラリの名前がパッケージと違うクレート、feature の連鎖（2.1〜2.5）。
+- 依存: 段・重複、開発用・任意・ビルド用・ターゲットの条件付き、ライブラリの名前がパッケージと違うクレート、`cdylib` だけのクレート、feature の連鎖（2.1〜2.5）。
 - 入口: 2 段の再公開の持ち主、`pub use 自分のモジュール::*` と `pub use 別のクレート::*` の中継、クレートと同名のモジュール、関数と同名のモジュールを通した再公開（公開と非公開の `mod` の両方）、外のクレートの `*` とワークスペースのクレートの `use` が並ぶファイル、同名で持ち主の違う項目、マクロで作る型、`#[macro_export]`、`*` と決められない `use`、同じパッケージの `tests/` を数えないこと（3.1〜3.10）。
 - 区分: `#[path]`、feature で 2 つある `mod`、本番とテストの両方から届くファイル、ファイルの中の `#[cfg(test)] mod`（3.9・6.1）。
 - 口: 判定の表の全部の行、別のクレートの別名、同名の無関係の別名、列の端、`Resource` でない構造体、テストの構造体（4.1〜4.7）。
