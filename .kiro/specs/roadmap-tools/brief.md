@@ -66,3 +66,11 @@
 - ファイルの改行の形を変えない。
 - 指した行がちょうど 1 つに決まらないときは、何も書かずに終わる。
 - 見込みの規模は S。
+
+## 2026-12-26 棚卸64の再測定（main 08c717402）
+
+- 今すぐ始められる。先に要るものは無い。
+- 見つけた穴: Current State に無い道具が在る。`.claude/skills/kiro-next/overview/roadmap-overview.ps1` は、版の段の表の各行に書いた本数を、その行の spec の数と比べ、違えば `band-count` の警告を出す。`finish.py --overview` は、警告があれば失敗で終わる。突き合わせが無いのは、`roadmap.md` の合計の行と台帳の見出し、`focus.md` の実数の行である。
+- 触るファイル: `.claude/skills/kiro-next/scripts/`（新しい道具・`scan.py` 356 行・`finish.py` 121 行）、`kiro-next`・`kiro-wave`・`kiro-complete` の `SKILL.md`、`roadmap.md`・`focus.md`（書く場所を減らすとき）。クレートと `Cargo.lock` には触らない。
+- 重なり: `doc-compat-architecture-rename` とは `kiro-next/SKILL.md` だけ（相手は 121 行目の名前を替える）。同じウェーブなら、この spec は 121 行目を変えず、道具の呼び出しは別の行に書く。`impl-check-tools` が `kiro-complete/SKILL.md` に書き足すなら、段が別であることを確かめる。`real-run-parts` とは重ならない。
+- 規模: 5〜7 タスク。机も長い走りも要らない。優先度の区分: A。要件定義のモデル: Opus。クラウドで文書を作れる。分割の案: 無し。

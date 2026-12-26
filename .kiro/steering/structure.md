@@ -523,7 +523,7 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 **Pattern**: 名前は `areka-{札}-{プロセス識別子}-{連番}` を組む内部関数 1 つで作り、実際に作る入口がその関数を通る。**一意性と後始末は別の性質**で、識別子があっても破棄が無ければ `%TEMP%` に積み上がる（実例あり）ので、破棄は型が持つ。宛先の種類は増やさず、単一ファイルはディレクトリの下に取る。入口は 2 つ＝`TempPath::new` と `TempPath::under_target`（2026-10-07 `areka-P0-ghost-standard-balloon`）で、置き場はどちらもワークツリーの `target\test-roots\`（`CARGO_MANIFEST_DIR` の 2 つ上から求める・2026-11-01 `test-roots-under-target` で `new` も OS の一時フォルダから移した）。名前・一意性・破棄・置き場はどちらも同じ内部関数を通る。見張りは窓口の中も走査し、入口の呼び出しが 0 件であることを確かめる。見張りの例外表に残るのは、OS の一時フォルダを本番で使う 3 ファイルだけ。
 **Modules**: `lib.rs`（入口・名前組立・破棄）＋ `lib_tests.rs`（自己テスト）
 **Dependencies**: **依存 0**（`[dependencies]` 節そのものが無く std のみ）・`publish = false`
-**Consumers**: `[dev-dependencies]` で引くのが `areka`・`areka-emo-present`・`areka-ghost`・`areka-impl-watch`・`areka-mcp-bridge`・`areka-parsers`・`areka-placement`・`areka-runtime`・`areka-session`・`areka-sylphya`・`areka-user-data`・`crate-survey`・`surface-compare`、`[dependencies]` で引くのが `real-run-kit`（回の置き場を作る道具の crate）。**迂回の検知は本 crate ではなく `log-capture-kit/tests/temp_path_guard_test.rs` にある**（走査部品を複製しないため。**窓口と見張りが別 crate に分かれるのは意図的な設計**）
+**Consumers**: `[dev-dependencies]` で引くのが `areka`・`areka-emo-present`・`areka-ghost`・`areka-impl-watch`・`areka-mcp-bridge`・`areka-parsers`・`areka-placement`・`areka-reactor`・`areka-runtime`・`areka-session`・`areka-sylphya`・`areka-user-data`・`crate-survey`・`flele`・`surface-compare`、`[dependencies]` で引くのが `real-run-kit`（回の置き場を作る道具の crate）。**迂回の検知は本 crate ではなく `log-capture-kit/tests/temp_path_guard_test.rs` にある**（走査部品を複製しないため。**窓口と見張りが別 crate に分かれるのは意図的な設計**）
 
 ### Crash Report Kit Crate（crash-report-kit）
 **Location**: `/crates/crash-report-kit/`

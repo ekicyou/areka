@@ -183,16 +183,6 @@ animation900.pattern0,add,500,0,40,12
 8. `\s[-1]`（隠している間）の出どころ。候補: 直前の出どころのまま。
 9. `OnNotifyDressupInfo` とメニューに載せる着せ替えの範囲。候補: 今の絵の出どころに在る名前と、合成シェル自前の名前。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
-
-- 前提の変化: `freeshell-install` が着地したので、「後に着地する方が受け持つ」とした最上位の `shell/` から借りる分は、この spec の持ち物に決まった。Scope の In に足して読む。
-- 使う口: 最上位のシェルを名前で探す `find_shared_shell`、ゴーストから見えるシェルを段の順に探す `find_shell`・`shells_for`（`crates/areka-ghost/src/catalog_shells.rs`）。探す順は「エイリアス → ゴーストの中 → 最上位」の 3 段で、「借り方の決まり」8 の順にエイリアスは無い。エイリアスを借りる相手の名前に使うかを、要件の段で決める。
-- element の行の数字だけの欄は、`crates/areka-emo-present/src/shell_target_digit_image.rs` が読み込みの初めに、画像かサーフェスの番号かを決める（同じシェルの番号と画像を見る）。借りた相手の行は、相手のフォルダでこれを済ませてから、内部の番号を振る。
-- 触るファイル: 今の行数は `decode.rs` 885・`model.rs` 860・`shell_target.rs` 992・`bind.rs` 594・`state.rs` 919・`actor.rs` 791。ほかは Constraints のとおり。シェルの別のファイルを読んで混ぜる前例は `shell_target_alias_file.rs`。
-- 先に要るもの: 無し（「借りないで」の印と素材の識別子だけは `ghost-material-metadata` の後に効く）。同じ読み込みの道を変える `puppet-shell`・`shell-surfaces-split-files` とは同時に進めない。
-- 規模: 20〜28 タスク。優先度の区分: A。要件定義のモデル: Opus。
-- 要件の段で決めること 1 の「SSP の読み飛ばし方を測る」は、記法の区切りの字を選ぶための確かめ。ukadoc で先に決め、測りは実装の最初のタスクに置いてよい。
-
 ## 申し送り（`ghost-material-metadata` より・2026-12-24）
 
 - 借り先のシェルを利用者が入れ替える画面を作るときは、役者の差し替えと同じ口（`ghost-material-metadata` の要件 10.1）を使う。画面の持ち主は `shell-multi-compose` とした。この spec で画面は作らない。
@@ -214,3 +204,14 @@ animation900.pattern0,add,500,0,40,12
 
 - 既定の面は、シェルの値を先に使うようになる。先に着地した側が、シェルの切り替えで名指しの既定の面も決め直すようにし、後の側はそれを使う。別名を当てる段はこの spec が足す。
 - 出どころ: `shell-descript-default-surface/requirements.md`「Boundary Context」。
+
+## 2026-12-26 棚卸64の再測定（main 08c717402）
+
+- 前提の変化: `surface-overflow-draw` が着地した。`crates/areka-emo-compose/src/plan.rs`（708）・`lib.rs`（276）と、`crates/areka-emo-present/src/` の `offscreen.rs`（163）・`lib.rs`（105）・`presenter/show.rs`（548）・`presenter/snapshot.rs`（268）が変わった。画面の外で描く口 `render_plan_at` に引数 `reveal`（余白）が増えたので、`LeafTones` を渡す形はこの引数と一緒に組み直す。`ElementPath` の欄は変わっていない。
+- 使う口は変わらない: 最上位のシェルは `find_shared_shell`、段の順の探し方は `find_shell`・`shells_for`（`crates/areka-ghost/src/catalog_shells.rs`）。数字だけの element の欄は `shell_target_digit_image.rs` が決める。
+- 触るファイル: `design.md`「変えるファイル」のとおり（約 70 ファイル）。`shell_target.rs` 992・`looper.rs` 941・`frame/switch.rs` 934・`state.rs` 919・`decode.rs` 885・`model.rs` 860・`actor.rs` 804 行で、1,000 行の上限に近い。
+- 規模: 38 タスク。始めに SSP の測り（開発者の許しが要る）、段 1 と段 2 の終わりに実機の確かめが在る。1 ウェーブでは長いので、`crate-tangle-owners` の直前のウェーブには入れない。
+- 先に要るもの: 無し（「借りないで」の印と素材の識別子だけは `ghost-material-metadata` の後に効く）。
+- 並べられない相手: `puppet-shell`・`shell-surfaces-split-files`（同じ読み込みの道）。v0.4.2 の MSIX の 4 本とは、ソースの重なり 0。
+- 優先度の区分: A。要件定義のモデル: 不要（タスクまで承認済み）。分割の案: 無し（切るなら段 2 の 8・9）。
+- 古くなった記述: 設計の「`areka-placement` の `RootsShellLocator`」（上の `crate-tangle-owners` の申し送りのとおり、置き場は `areka-runtime`）。

@@ -82,16 +82,6 @@ MSIX 版をストアへ出す道と、ストアに載せるための材料が無
 - 秘密の値はリポジトリにもログにも出さない。
 - PR のワークフローは Rust のビルドに時間が掛かる＝並びと手間の見積もりを設計の段で示す。
 
-## 2026-12-25 棚卸62の再測定（main 126e0f177）
-
-- 前提の変化: マニュアルが公開された（`user-manual-book`）。入れ方の説明の正本は `book/src/install.md` になり、`dist/README.txt` にインストールの節は無い。上の「In」の「`README.md` と `dist/README.txt` のインストール方法」は、`README.md` と `book/src/install.md` に読み替える。プライバシーポリシーの公開の URL は、マニュアルのサイトの頁にできる（要件の議題）。
-- 古くなった記述: 「PR では CI が何も走らない」は違う。`.github/workflows/manual.yml` が、`book/`・`README.md`・`dist/README.txt` などを触る PR でマニュアルを検査する。Rust のビルドを確かめるワークフローはまだ無い。
-- 写し漏れに注意: winget の手順 6.4 に、`MinimumVersion` と `REQUIRED_RUNTIME` を突き合わせる判定が足された。CI へ移すときに一緒に移す。
-- 触るファイル: `.github/workflows/release.yml`（383 行）と PR 用の新しいワークフロー、`.claude/skills/release/` の `SKILL.md`・`procedure.md`（523 行）、`dist/winget/`、ストア申請の文（新規）、`README.md`、`book/src/install.md`、`doc/` のリリースの流れ、`roadmap.md` の配布と公開の決め。Rust は触らない。
-- 先に要るもの: `msix-package-build` の着地（CI がスクリプトを呼ぶ）。`msix-app-identity` は着地（README の違いの表）。`msix-notification-listener` は、設計が `main` に在れば書き始められ、並べて走れる（ソースの重なり 0）。認定の手順の文だけは、向こうの着地の後に見直す。
-- 並べられる相手: 整理の列の 5 本とはファイルの重なり 0。
-- 規模: 16〜24 タスク。優先度の区分: A。要件定義のモデル: Opus。
-
 ## 2026-12-25 `msix-package-build` からの申し送り
 
 - WACK は、Application が 2 つあるパッケージに「複数のアプリケーションを含むパッケージはサポートされません」と出した（任意の検査で、全体は `WARNING`）。Microsoft の文書にも、複数のアプリを含むパッケージは認定を通らないと書かれている。実際に断られるかは分かっていない。
@@ -103,3 +93,15 @@ MSIX 版をストアへ出す道と、ストアに載せるための材料が無
 - Identity の値は引数で渡す。空の引数は終了コード 3 で止まる。環境変数だけで渡すと、3 つとも空のときに手元用の物ができて、終了コード 0 になる。
 - `makepri` の出力に Identity の Name が出る。CI の記録に出したくなければマスクする。
 - まだ通していないので、次に本物を作るときに通す: `doc/msix-packaging.md` 5 章のとおりに取り寄せたフォルダを渡す `install` と `sandbox`、`MaxVersionTested` が `10.0.26300.0` の物の導入と起動、ストア用の値で作った物と束の WACK。arm64 の物は、入れたことも起こしたことも無い（`research.md` 11.7）。
+- ストアが `頬差分.pdn`（同梱のシェルに入っている絵の元の書類）を断らないかは、まだ分からない。`makeappx` と WACK は通った。断られたら `tools/msix-common.ps1` の `$MSIX_EXCLUDE` に足し、入れないファイルが増えることを開発者に知らせる。
+
+## 2026-12-26 棚卸64の再測定（main 08c717402）
+
+- 前提の変化: `msix-package-build` が着地し、CI が呼ぶ口は決まった。`release.yml` は今 `package.ps1 -Arch all` を呼んでいるので、`-Msix` と Identity の 3 つの引数を足せばよい。zip と `.msixupload` が 1 回でできる。
+- 古くなった記述: 「PR では CI が何も走らない」は違う。`.github/workflows/manual.yml` がマニュアルを検査する。Rust のビルドを確かめるワークフローはまだ無い。「In」の「`dist/README.txt` のインストール方法」は `book/src/install.md` に読み替える（`dist/README.txt` にインストールの節は無い）。「Upstream」に `msix-single-application` を足して読む。
+- プライバシーポリシーの公開の URL は、マニュアルのサイトの頁にできる（要件の議題）。その場合は `book/src/SUMMARY.md` も触る。
+- 写し漏れに注意: winget の手順 6.4 の、`MinimumVersion` と `REQUIRED_RUNTIME` を突き合わせる判定も、CI へ一緒に移す。
+- 触るファイル: `.github/workflows/release.yml`（383）と PR 用の新しいワークフロー、`.claude/skills/release/{SKILL,procedure}.md`（47・523）、`dist/winget/`、ストア申請の文（新規）、`README.md`、`book/src/install.md`、`doc/msix-packaging.md`（7 章）と `doc/` のリリースの流れ、`roadmap.md` の配布と公開の決め。Rust は触らない。`Cargo.lock` も触らない。
+- 先に要るもの: `msix-app-identity` と `msix-single-application` の着地（README の違いの表・初回の提出の形）。`msix-notification-listener` は、設計が `main` に在れば並べて走れる（重なり 0）。認定の手順の文だけは、向こうの着地の後に見直す。
+- 並べられる相手: `reactor-window-reopen-growth` と `crate-tangle-*` の残りの 4 本とも重なり 0。
+- 規模: 16〜24 タスク。優先度の区分: A。要件定義のモデル: Opus。クラウド: 文書だけなら可。分割はしない。

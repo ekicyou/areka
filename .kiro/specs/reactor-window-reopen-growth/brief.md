@@ -68,19 +68,18 @@ WinUI3 で描く文章の窓（説明書・バージョン情報）を開いて�
 ## 起票の見積もり
 5〜9 タスク（S〜M）。直しが上流の側と分かれば、切り分けの記録で終わる。
 
-## 2026-12-25 棚卸62の再測定（main 126e0f177）
-
-- 前提の変化: `reactor-compact-settings` が着地したが、増えは直っていない見込み（測り直してはいない）。小さい寸法の辞書は `ReactorApp::create` で 1 回足すだけで、窓を開くごとには足さない。窓の記述を `app.rs` の `texts` に持ち続ける形も同じ。設定の窓の開閉は、今も測っていない。
-- 測りの比べ: 表の数は辞書を足す前のもの。着手のときに、今の `main` で開く前と 10 分の走りを採り直す。
-- 触るファイル（直しが areka の側のとき）: `crates/areka-reactor/src/reactor_thread/app.rs`（273）・`window/text.rs`（514）・`window/settings.rs`（911）・`window/mod.rs`（39）と隣の試験。切り分けの小さいプログラムは `crates/areka-reactor/examples/` か `crates/pilot/` に置く。依存は足さない見込み。
-- 規模: 5〜9 タスク。上流の側と分かれば記録で終わる。
-- 先に要るもの: 無し。席は `/release` の直前のウェーブ。
-- 並べられる相手: `crate-tangle-*` の 5 本とは、触るソースファイルが重ならない。並べられないのは `reactor-compact-text`（`text.rs`）。
-- 優先度の区分: B。要件定義のモデル: Opus。クラウドは不可（実機でメモリを測る）。
-
 ## `reactor-compact-text` からの申し送り（2026-12-25）
 
 - 上の「触るファイル」の行数は古い。今は `window/text.rs` が 567、`window/settings.rs` が 859 で、`window/bounds.rs` が加わった。
 - 設定の窓と文章の窓は、開いたときに窓の処理（ウィンドウプロシージャ）を `bounds.rs` の処理へ差し替え、小さくできる限りを窓ごとに控える。控えは `WM_NCDESTROY` で消す。
 - 控えを消すたびに、記録へ `reactor_window_minimum_released` が 1 行出る。閉じた窓の数と合うかで、消し忘れが無いことを見られる。
 - `Message::Opened` は、小さくできる限り（`minimum`）も運ぶ。
+
+## 2026-12-26 棚卸64の再測定（main 08c717402）
+
+- 前提の変化: `reactor-compact-text` が着地した。窓ごとに小さくできる限りを控えるが、`WM_NCDESTROY` で消すので、控えが積もる形ではない。増えが直ったかは測り直していない。窓の記述を `app.rs` の `texts` に持ち続ける形は同じ。設定の窓の開閉は、今も測っていない。
+- 測りの比べ: 上の表の数は、小さい寸法の辞書を足す前のもの。着手のときに、今の `main` で開く前と 10 分の走りを採り直す。
+- 触るファイル（直しが areka の側のとき）: `crates/areka-reactor/src/reactor_thread/app.rs`（273）・`window/text.rs`（567）・`window/settings.rs`（859）・`window/bounds.rs`（224）・`window/mod.rs`（40）と隣の試験。切り分けの小さいプログラムは `crates/areka-reactor/examples/`（新しいフォルダ）か `crates/pilot/` に置く。依存は足さない見込み。
+- 並べられる相手: `msix-notification-listener`（`crates/areka`・`areka-kanade`）と `msix-store-release`（CI と文書）とは重なり 0。`reactor-list-wait-cursor` とは並べない（`window/` の同じファイル・先に着地する予定）。
+- 規模: 5〜9 タスク。上流の側と分かれば記録で終わる。先に要るもの: なし。席は `/release` の直前のウェーブ。
+- 優先度の区分: B。要件定義のモデル: Opus。クラウドは不可（実機でメモリを測る）。分割はしない。

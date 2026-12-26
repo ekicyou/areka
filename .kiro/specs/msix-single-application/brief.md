@@ -79,3 +79,13 @@ MSIX 版のマニフェストは、アプリケーション（`<Application>`）
 ## 規模と席
 - 規模: S〜M（8〜14 タスク）の見込み。要件定義のモデル: Opus。
 - 席（提案）: `msix-app-identity` の着地の後、`msix-store-release` の初回の提出の前。`crates/areka/src/main.rs` を触るので、同じファイルを触る spec とは並べない。
+
+## 2026-12-26 棚卸64の再測定（main 08c717402）
+
+- 前提の変化: 依存を見る門（`crates/crate-survey/limits.toml`）は着地したが、許す値の行は 0 件。中継を引く依存を足しても、今は当たらない。
+- 今のコードとの食い違い: `msix-app-identity` の着地で、help の中継のパスは `BRIDGE_EXE_FILE_NAME` を直に使う形から、`areka-mcp` の `BridgeCommand`（隣か別名か）になる。設定例に引数を足す変更は、その型の上で行う。中継の控えの場所も、向こうが決めた判定（exe のフォルダと identity）を通るので、`areka.exe` で起きても同じ答えになるかを確かめる。
+- 触るファイル: `crates/areka/src/main.rs`（727）・`cli/{mod,parse,listen}.rs`（`parse.rs` は 709・`parse_tests.rs` は 717）・`crates/areka/Cargo.toml`・`Cargo.lock`・`crates/areka-mcp-bridge/src/{main,lib}.rs`・`crates/areka-mcp/src/` の help・`dist/msix/AppxManifest.template.xml`・`tools/msix-common.ps1`（期待の表の F5 と F6）・`tools/msix.selftest.ps1`（1,231）・`doc/msix-packaging.md`（別名と「中継を確かめる」）・`book/src/{claude-desktop,options}.md`。
+- プロセスの名前で探す所: `tools/perf/heap-trace.ps1`（`Get-Process -Name 'areka'`）は中継も拾う。`tools/msix-local.ps1` はパッケージのフォルダで見るので、名前では間違えないが、Claude Desktop が起こした中継が居ると `install` と `remove` が止まる（今の中継でも同じ）。
+- 要件の議題に足す: 中継のコードが `areka.exe` に入るので、exe の大きさと `THIRD-PARTY-NOTICES.md` が変わるかを見る。
+- 先に要るもの: `msix-app-identity` の着地（同じウェーブには置けない・`Cargo.lock` の席も 2 本とも使う）。`msix-notification-listener` とは `main.rs` を分け合うので並べない。`msix-store-release` より前。
+- 規模: 8〜14 タスク。優先度の区分: A。要件定義のモデル: Opus。クラウド: 文書だけなら可。分割はしない。

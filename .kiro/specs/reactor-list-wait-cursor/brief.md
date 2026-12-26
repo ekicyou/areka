@@ -76,3 +76,12 @@
 
 - 実機の測りは、排他テストの机と「触らないで」の帯つきで行う。
 - カーソルの測り方は、`reactor-compact-text` の道具（`target\t31\check.ps1` の `list`・`list_settings`）で確かめてある。`target\` は消えうるので、要るなら `real-run-parts` へ移す。
+
+## 2026-12-26 棚卸64の再測定（main 08c717402）
+
+- 前提の変化: `reactor-compact-text` が着地し、選択欄は `window/settings.rs`（859）に 2 か所、`window/text.rs`（567）に 1 か所在る。窓の処理の差し替えは `window/bounds.rs`（224）に在り、設定の窓と文章の窓の両方を通る。両方に効く直しの置き場の候補になる。
+- 触るファイル（直しが areka の側のとき）: `crates/areka-reactor/src/reactor_thread/window/` の `bounds.rs` か新しいファイルと `window/mod.rs`、隣の試験、`crates/tool-bindings/src/areka-reactor.txt` と生成物 `crates/areka-reactor/src/bindings.rs`（カーソルの関数はまだ束縛に無い）。一覧の窓を数える `thread_popups` は `reactor_thread/menu.rs`（575）の中だけで使う関数なので、使い回すなら `menu.rs` も触る。
+- 並べられる相手: `msix-app-identity` が触る areka-reactor のファイルは `api.rs`・`runtime_check.rs`・`reactor_thread/mod.rs` と隣の試験。上のファイルとは重なり 0。それを保つため、新しいモジュールは `window/mod.rs` に登録し、`reactor_thread/mod.rs` と `api.rs` には触らない。`tool-bindings` の `main.rs` にも触らない。`reactor-window-reopen-growth` とは並べない（`window/` の同じファイル）。
+- 見つけた穴: 測りの道具 `target\t31\check.ps1` は、もうどの作業木にも無い。測り方は `completed/reactor-compact-text/real-machine-check.md` から作り直す。作り直す分もタスクに数える。
+- 規模: 4〜8 タスク。上流が元と分かれば、記録で終わる。先に要るもの: なし。`Cargo.lock` は触らない見込み。
+- 優先度の区分: A（開発者が気付いて起票）。要件定義のモデル: Opus。クラウドは不可（原因の切り分けが実機の測り）。分割はしない。

@@ -43,12 +43,13 @@
 - 名前の決まりと表の書き方の正本は `doc/README.md`。
 - **規模**: S（3〜5）。直す所は多いが、どれも語で探して置き換える機械の直し。
 
-## 2026-12-25 棚卸62の再測定（main 126e0f177）
+## 2026-12-26 棚卸64の再測定（main 08c717402）
 
-- 前提の変化: 待っていたクレート分けと見直しの spec は全部着地した。`doc/COMPAT_ARCHITECTURE.md` は 1,043 行。
-- 触るファイル（大文字小文字を区別した `git grep -l`・歴史の場所を除く）: クレート 16（`areka-emo-text` 9＝`src/` の `canvas.rs`・`color.rs`・`draw.rs`・`look.rs`・`region.rs`・`state.rs`・`state_cursor_coord_parse_tests.rs` と `tests/decoration_readback*` 2 本、`areka/src/install/judge.rs`・`areka-session/src/ghost_session_scope_scale.rs`・`areka-placement/src/basepos.rs`・`areka-ghost/src/sylphya_wiring.rs`・`areka-sakura/src/sysvar.rs`・`areka-sylphya/src/vocab/dotted.rs`・`log-capture-kit/tests/doc_tree_guard_test.rs`）・steering 5・根の `README.md`・スキル `kiro-next`・`doc/` の文書・台帳 4 本の 152 行（`assets` 63・`property` 11・`sakura-script` 46・`shiori` 32）・未完了の spec の文書 約 260 ファイル。
-- 並べられない相手: `crate-tangle-owners`（`sylphya_wiring.rs`・`sysvar.rs`・emo-text）・`crate-tangle-src-folders`（emo-text・placement・session の道と文書）・`clippy-199-lints`（`canvas.rs`）。`crate-tangle-interface` の brief と `crate-tangle-src-folders` の要件も、同じウェーブに置かないとしている。
-- 並べるときの注意: `crate-tangle-survey` とは `doc/README.md` の別々の行だけが重なる。§8 か台帳へ書き足す spec（`raise-on-talk` など）は、後から着地する方が古い名前を引き直す。未完了の spec の文書を大量に書き換えるので、文書だけのウェーブが走っている間は着地させない。
-- 時期: `crate-tangle-owners` より前（`crate-tangle-survey` と同じウェーブ）。間に合わなければ `crate-tangle-src-folders` の後。
-- 規模: 3〜5 タスク。先に要るもの: 無し（`emo-text-color-glyph-reuse` は次のウェーブの前に着地する）。優先度の区分: C。要件定義のモデル: Opus。分割の案: 無し。
+- 前提の変化: 棚卸62 の後に着地した 7 本は、クレートの名指しを増やしも減らしもしていない。`doc/COMPAT_ARCHITECTURE.md` は 1,058 行。
+- 触るファイル（大文字小文字を区別した `git grep -l`・歴史の場所を除く・303 ファイル）: クレート 16（`areka-emo-text` 9＝`src/` の `canvas.rs`・`color.rs`・`draw.rs`・`look.rs`・`region.rs`・`state.rs`・`state_cursor_coord_parse_tests.rs` と `tests/decoration_readback*` 2 本、`areka/src/install/judge.rs`・`areka-session/src/ghost_session_scope_scale.rs`・`areka-placement/src/basepos.rs`・`areka-ghost/src/sylphya_wiring.rs`・`areka-sakura/src/sysvar.rs`・`areka-sylphya/src/vocab/dotted.rs`・`log-capture-kit/tests/doc_tree_guard_test.rs`）、steering 5、根の `README.md`、スキル `kiro-next/SKILL.md` の 1 行（121 行目）、`doc/` の文書と台帳 4 本の 152 行、未完了の 82 spec の文書 256 ファイル。
+- 並べられる相手: `msix-app-identity`・`reactor-list-wait-cursor`（どちらも上のクレートのファイルに触らず、文書にも古い名前が無い）。`roadmap-tools` とは `kiro-next/SKILL.md` だけが重なる。並べるなら、こちらは 121 行目の名前だけを替え、`roadmap-tools` はその行を変えない。
+- 並べられない相手: `crate-tangle-owners`（`sylphya_wiring.rs`・`sysvar.rs`・emo-text）・`crate-tangle-src-folders`・`clippy-199-lints`（`canvas.rs`）・文書だけのウェーブ。
+- 同じウェーブの割り込みへの注意: ⑴ 上の 16 ファイルか、古い名前を書いた台帳の行を直す spec は並べない。⑵ `doc/COMPAT_ARCHITECTURE.md` へ書き足す spec は、後から着地する方が改名を取り込み、新しい名前で引き直す。⑶ この spec は着地の直前に `main` を取り込み、もう 1 度 grep する。
+- 時期: `crate-tangle-owners` より前。間に合わなければ `crate-tangle-src-folders` の後。
+- 規模: 3〜5 タスク。`Cargo.lock` は動かない。先に要るもの: 無し。優先度の区分: C。要件定義のモデル: Opus。分割の案: 無し。
 - 古くなった記述: Current State の数とパス、Constraints の「9 本」「6 本」（どれも着地済み）。
