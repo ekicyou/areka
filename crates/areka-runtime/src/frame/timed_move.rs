@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 
 use areka_emo_compose::ScaleRatio;
-use areka_kanade::talk::FlowId;
 use areka_placement::chain_finalize::ScriptPlaced;
 use areka_placement::diag::PlacementRoute;
 use areka_placement::dpi_sync::{self, DpiSyncHold, HoldSite};
@@ -12,6 +11,7 @@ use areka_placement::follow::{
 };
 use areka_placement::resolver::{Anchor, PointPx};
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
+use areka_talk::FlowId;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use dola::{TimePoint, TimeSpan};

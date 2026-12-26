@@ -1,6 +1,6 @@
 //! 席への結び・席の出入り・止まりかけのテスト。
 
-use areka_kanade::talk::{StartKind, TalkId};
+use areka_talk::{StartKind, TalkId};
 use dola::time::testing::at_ms;
 
 use super::test_support::*;

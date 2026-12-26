@@ -11,9 +11,9 @@ use std::sync::Arc;
 
 use areka_emo_present::balloon_marker::{MarkerImage, MarkerPair};
 use areka_parsers::balloon::{ArrowKeys, BalloonModel, MarkerCoord, MarkerPoint};
-use areka_sakura::contract::{ActorKey, CueCommand};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::World;
+use dola::cue::{ActorKey, CueCommand};
 use wintf::ecs::Visual;
 
 use super::box_sync_tests::{layout, select};

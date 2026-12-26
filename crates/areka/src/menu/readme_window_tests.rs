@@ -3,10 +3,10 @@ use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::Duration;
 
-use areka_ghost::sink::GhostPlace;
 use areka_reactor::{StartFailure, TabBody, TextTab, UnavailableReason};
 use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use areka_session::ghost_session::GhostSession;
+use areka_talk::GhostPlace;
 use log_capture_kit::capture;
 use tracing::Level;
 

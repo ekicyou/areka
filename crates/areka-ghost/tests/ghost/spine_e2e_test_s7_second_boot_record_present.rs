@@ -24,7 +24,7 @@ use tracing::Level;
 ///
 /// 前の版の記憶のファイル `<mount.shiori.dir>/profile/areka/sylphya.toml` を置き、boot() が
 /// その層を初めて使うときに sylphya.sqlite へ取り込ませる（`shiori.dir == <root>/ghost/master`・
-/// resolve 規約 / `sylphya_wiring::profile_areka_root`）。TOML は前の版の `[boot] count` の形に
+/// resolve 規約 / `areka_user_data::profile_areka_root`）。TOML は前の版の `[boot] count` の形に
 /// 一致させる（`PersistKey::BootCount` → 正準 key `areka.boot.count`・存在すれば `first_boot=false`）。
 fn plant_boot_record(root: &std::path::Path) {
     let profile_areka = root

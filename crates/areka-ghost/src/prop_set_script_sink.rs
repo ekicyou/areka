@@ -5,7 +5,7 @@
 //! （[`PropWriteQueue`]）へ積む。積むだけで待たず、どの分かれ方でも再生を止めない。
 //! 段の分け方は [`crate::prop_get_sink::PropGetCueSink`] と同じ（自分宛の非正準は warn・担当外は debug）。
 
-use areka_sakura::contract::{CueCommand, CueSink, TalkCue};
+use dola::cue::{CueCommand, CueSink, TalkCue};
 use tracing::{debug, error, warn};
 
 use crate::prop_write_queue::PropWriteQueue;

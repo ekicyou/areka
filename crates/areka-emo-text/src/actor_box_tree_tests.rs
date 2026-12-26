@@ -3,11 +3,11 @@
 //! 実 GPU で箱を提示して wintf の段を回し、持ち主の部分木・重なりの順・字の矩形の当たり・片付け・
 //! 送りだけのフレームの写しと画素を読む。箱の束は `actor_box_sync_tests.rs` の文面を使う。
 
-use areka_sakura::contract::{ActorKey, CueCommand};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::World;
 use dola::TimePoint;
+use dola::cue::{ActorKey, CueCommand};
 use dola::time::testing::ms;
 use wintf::ecs::{AlphaMaskResource, HitTest, OwnSurface, VisualDrawContent};
 

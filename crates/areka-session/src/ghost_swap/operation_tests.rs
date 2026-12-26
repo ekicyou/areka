@@ -5,12 +5,12 @@ use std::time::Duration;
 
 use areka_ghost::Admission;
 use areka_ghost::dispatcher::DispatcherMsg;
-use areka_kanade::talk::{StartKind, StartTalk, TalkId};
 use areka_kanade::{ChangeOrigin, KanadeMsg, KanadeNotice};
 use areka_placement::seat::{in_seat_map, put_in_seat_map};
 use areka_runtime::reload_args::{DescriptNotes, ReloadTarget};
 use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
 use areka_runtime::spine::{Progress, RecordedCall, wait_until};
+use areka_talk::{StartKind, StartTalk, TalkId};
 use dola::TimeSpan;
 use dola::time::testing::at_ms;
 use log_capture_kit::{CapturedEvent, capture};

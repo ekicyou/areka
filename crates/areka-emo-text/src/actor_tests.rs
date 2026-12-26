@@ -74,7 +74,7 @@ fn arrange_for_test_lays_out_with_fixed_metrics_without_gpu() {
     use crate::layout::FixedMetrics;
     use crate::place::PlaceKey;
     use crate::state::TextLayerConfig;
-    use areka_sakura::contract::{ActorKey, CueCommand};
+    use dola::cue::{ActorKey, CueCommand};
 
     let mut world = World::new();
     let slot = world.spawn_empty().id();
@@ -114,7 +114,7 @@ fn preview_rehearses_once_and_applied_cues_count_clears() {
     use std::cell::RefCell;
     use std::rc::Rc;
 
-    use areka_sakura::contract::{ActorKey, CueCommand, CueSink};
+    use dola::cue::{ActorKey, CueCommand, CueSink};
     use log_capture_kit::capture;
 
     use super::test_support::{cue, pump_until_idle};
@@ -161,9 +161,7 @@ fn preview_rehearses_once_and_applied_cues_count_clears() {
         0,
         "届いただけでは数えない（当てるのはフレームの頭）"
     );
-    runtime
-        .borrow_mut()
-        .advance(areka_sakura::contract::TimePoint::MAX);
+    runtime.borrow_mut().advance(dola::TimePoint::MAX);
     assert_eq!(
         runtime.borrow().lookahead.number(&balloon),
         2,

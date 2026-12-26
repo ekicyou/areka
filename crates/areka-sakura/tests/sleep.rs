@@ -4,10 +4,10 @@ use std::ops::ControlFlow;
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 
-use areka_sakura::{
-    ChoiceWaiting, CueCommand, CueSink, SakuraMsg, StartTalk, SystemVarSnapshot, TalkCue, TalkDone,
-    TalkId, TimePoint, talk_handler,
-};
+use areka_sakura::{SakuraMsg, SystemVarSnapshot, talk_handler};
+use areka_talk::{ChoiceWaiting, StartTalk, TalkDone, TalkId};
+use dola::TimePoint;
+use dola::cue::{CueCommand, CueSink, TalkCue};
 use dola::time::testing::at_ms;
 
 enum Notice {

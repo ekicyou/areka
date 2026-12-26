@@ -1,6 +1,6 @@
 //! 再生の開始の門（開始を通すか持つかを dispatcher が外へ問う口）。
 
-use areka_sakura::contract::{StartTalk, TalkId};
+use areka_talk::{StartTalk, TalkId};
 
 /// 再生の開始の門の答え。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

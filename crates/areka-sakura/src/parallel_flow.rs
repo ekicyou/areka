@@ -5,10 +5,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use areka_talk::ParallelId;
-use dola::cue::{CueError, CuePlayer, StepOutcome};
+use dola::cue::{CueError, CuePlayer, CueSheet, CueSink, StepOutcome};
 
-use crate::contract::{CueSheet, CueSink, TimePoint};
 use crate::strict_tap::{StrictLedger, StrictTap, StrictTrace};
+use dola::TimePoint;
 
 /// strict の流れの記録の材料（ゴースト名・台本の全文・この流れの表の控え）。
 pub(crate) struct FlowStrict<'a> {

@@ -16,9 +16,9 @@ use areka_emo_present::TargetId;
 use areka_emo_present::balloon_definitions::ScopeBalloonDefinitions;
 use areka_emo_present::{EmoPresenter, PresentCommand};
 use areka_emo_text::actor::TextLayerRuntime;
-use areka_kanade::talk::ParallelId;
 use areka_parsers::balloon::BalloonModel;
 use areka_sakura::held::HeldQueue;
+use areka_talk::ParallelId;
 
 use super::super::balloon_visibility::BalloonVisibilityState;
 use super::super::shell_carry::ShellCarry;
@@ -303,7 +303,7 @@ impl RuntimeWiring {
 
     /// 最後に描いた時点でバルーンに出ていた台詞のトークの番号（読み口だけ・利用者の中断が
     /// 押されたバルーンのトークを kanade へ運ぶ）。
-    pub fn shown_talk_id(&self) -> Option<areka_sakura::TalkId> {
+    pub fn shown_talk_id(&self) -> Option<areka_talk::TalkId> {
         self.balloon_visibility.talk_id()
     }
 
@@ -410,7 +410,7 @@ pub mod test_support {
     use areka_emo_compose::BoxName;
     use areka_emo_present::balloon_marker::MarkerPair;
     use areka_placement::zorder_group_ledger::ZOrderGroupLedger;
-    use areka_sakura::ActorKey;
+    use dola::cue::ActorKey;
 
     use super::super::window_state::StayOnTopState;
     use super::RuntimeWiring;

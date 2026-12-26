@@ -14,7 +14,7 @@
 //! 高々 1 本（GET）を指示の列に足すだけで、応答の扱いは定常の応答の腕に任せる。
 
 use super::{Action, Phase, State, current_talk_id, events, phase_label};
-use crate::talk::{ScriptOrigin, TalkDone, TalkEndReason, TalkId, TalkSender};
+use areka_talk::{ScriptOrigin, TalkDone, TalkEndReason, TalkId, TalkSender};
 
 /// 再生を始めたトークの控え。3 つのイベントの Reference0 の源で、古い知らせを退ける照合の相手。
 ///

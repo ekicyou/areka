@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 
 use areka_emo_text::reveal_fade::{REVEAL_ARG, TEXT_COMMAND};
 use areka_parsers::sakura::MARKER_COMMAND;
-use areka_sakura::contract::CueCommand;
+use dola::cue::CueCommand;
 use wintf::ecs::color::{ComposeMode, linear_to_srgb, srgb_to_linear};
 
 use pixels::{Axes, Bench, FADE, FADE_MS, FRAME_MS, GLYPH_MS, Script, axes, cases, differing};

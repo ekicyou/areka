@@ -2,8 +2,8 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use areka_kanade::talk::{StartKind, StartTalk, TalkId, TalkSender};
 use areka_placement::seat::GhostSeatId;
+use areka_talk::{StartKind, StartTalk, TalkId, TalkSender};
 use dola::{TimePoint, TimeSpan};
 
 /// 占有の時間（表示中のゴーストの再生が終わってから、次のゴーストへ替えない長さ）。

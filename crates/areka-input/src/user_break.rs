@@ -11,7 +11,8 @@
 
 use std::sync::mpsc::{Receiver, Sender};
 
-use areka_kanade::{ExecutionStateUpdate, KanadeMsg, TalkId};
+use areka_kanade::{ExecutionStateUpdate, KanadeMsg};
+use areka_talk::TalkId;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Input;

@@ -13,7 +13,7 @@ mod motion;
 mod scroll;
 
 use areka_emo_text::actor::Margin;
-use areka_sakura::contract::{CueCommand, TalkCue};
+use dola::cue::{CueCommand, TalkCue};
 
 use motion::{FADED_SWING, HIDDEN, HOP, NONE, Px, Reveal, Sheet, Stage, bench, bench_with, sheets};
 use pixels::axes;

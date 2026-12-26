@@ -10,8 +10,7 @@ use crate::schedule::translate_test_support::{
     steady, warn_or_above,
 };
 use crate::schedule::{Action, Input, Phase, State, step};
-use crate::talk::{ParallelDone, ParallelEndReason, TalkDone, TalkEndReason, TalkId};
-use areka_talk::SecurityLevel;
+use areka_talk::{ParallelDone, ParallelEndReason, SecurityLevel, TalkDone, TalkEndReason, TalkId};
 use tracing::Level;
 
 const PARALLEL: &str = r"\![parallel]\0\s[5]\_w[300]\s[0]\e";

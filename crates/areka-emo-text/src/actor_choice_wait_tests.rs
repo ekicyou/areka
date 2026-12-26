@@ -5,8 +5,9 @@
 use std::cell::RefCell;
 use std::ops::ControlFlow;
 
-use areka_sakura::contract::{APPEND_TAG_CARRIER, ActorKey, CueCommand, TalkCue};
+use areka_sakura::contract::APPEND_TAG_CARRIER;
 use dola::TimeSpan;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::testing::{at_ms, ms};
 
 use crate::actor::TextLayerRuntime;

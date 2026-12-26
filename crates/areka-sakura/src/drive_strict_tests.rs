@@ -6,9 +6,8 @@
 
 use super::test_support::{NoopSink, TalkNotice, dones, driver};
 use super::*;
-use crate::contract::{CueCommand, TalkCue};
 use crate::strict::{DetectionPoint, RECORD_TARGET, StrictJudges};
-use dola::cue::CueProbe;
+use dola::cue::{CueCommand, CueProbe, TalkCue};
 use dola::time::testing::at_ms;
 use log_capture_kit::CapturedEvent;
 use std::sync::mpsc;

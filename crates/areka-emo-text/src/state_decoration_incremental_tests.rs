@@ -16,7 +16,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 use areka_emo_compose::{BoxName, FontFollow};
-use areka_sakura::contract::{CueCommand, TalkCue};
+use dola::cue::{CueCommand, TalkCue};
 use log_capture_kit::{CapturedEvent, capture};
 
 use super::super::route_tests::{key, select, show};

@@ -3,10 +3,10 @@ use std::sync::mpsc;
 
 use areka_input::{MouseWiring, RegionSource};
 use areka_kanade::KanadeNotice;
-use areka_kanade::talk::{SecurityLevel, TalkId};
 use areka_placement::seat::{forget_seat, put_in_seat_map};
 use areka_runtime::hit_region::HitRegion;
 use areka_runtime::other_ghost_cue::OtherGhostCue;
+use areka_talk::{SecurityLevel, TalkId};
 use bevy_ecs::schedule::Schedules;
 use log_capture_kit::capture;
 

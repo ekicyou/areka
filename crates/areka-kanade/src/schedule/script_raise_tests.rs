@@ -12,8 +12,7 @@ use crate::schedule::translate_test_support::{
     active, change_request, config as cfg, non_steady_states, pass_translate, steady, strings,
 };
 use crate::schedule::{Action, Input, Phase, State, phase_label, step};
-use crate::talk::{ScriptOrigin, TalkDone, TalkEndReason, TalkId};
-use areka_talk::SecurityLevel;
+use areka_talk::{ScriptOrigin, SecurityLevel, TalkDone, TalkEndReason, TalkId};
 use tracing::Level;
 
 fn raise(id: &str, references: &[&str], method: ShioriMethod, talk: u64) -> Input {

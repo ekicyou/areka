@@ -6,7 +6,7 @@
 use std::collections::VecDeque;
 
 use areka_ghost::BasewareRoot;
-use areka_ghost::sink::{GhostPlace, TalkRunner};
+use areka_talk::{GhostPlace, TalkRunner};
 use temp_path_kit::TempPath;
 
 use super::destination::{Destination, classify};

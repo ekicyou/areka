@@ -6,7 +6,7 @@ use crate::schedule::translate_test_support::{
     active, change_request, config as cfg, non_steady_states, steady,
 };
 use crate::schedule::{Action, Input, State, step};
-use crate::talk::{FlowId, ParallelId, TalkId};
+use areka_talk::{FlowId, ParallelId, TalkId};
 use tracing::Level;
 
 fn notice(id: &str) -> MoveCompleteNotice {

@@ -2,10 +2,10 @@
 
 use std::sync::Arc;
 
-use areka_kanade::talk::{SecurityLevel, SpokenTalk};
 use areka_kanade::{KanadeMsg, OtherGhostEvent, ShioriMethod};
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_runtime::other_ghost_cue::TalkNoticeMode;
+use areka_talk::{SecurityLevel, SpokenTalk};
 use bevy_ecs::world::World;
 
 use crate::ghost_swap::withhold_event;

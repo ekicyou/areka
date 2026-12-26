@@ -16,9 +16,10 @@ use std::path::PathBuf;
 
 use areka_emo_compose::{BoxLayout, BoxName, BoxPlacement};
 use areka_emo_present::TextSlotView;
-use areka_sakura::contract::{ActorKey, TimePoint};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::World;
+use dola::TimePoint;
+use dola::cue::ActorKey;
 use tracing::{debug, warn};
 
 use super::append::HiddenScope;

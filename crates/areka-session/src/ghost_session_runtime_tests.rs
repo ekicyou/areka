@@ -5,9 +5,9 @@
 //! SHIORI は `OnInitialize` の Ref0＝`reload` で起きる／起こせなければ実行系の無い単位が置き場に戻り、
 //! seriko・loop ticker・束が残って、最後に降ろすと seriko の join が戻る。
 
-use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_kanade::KanadeMsg;
 use areka_placement::seat::GhostSeatId;
+use areka_user_data::profile_areka_root;
 
 use super::*;
 use crate::boot_config::ConfigInputs;
@@ -214,8 +214,8 @@ fn rebuilt_runtime_keeps_the_shell_alias_folder() {
 /// 捨てなければ次のフレームで当たる）。
 #[test]
 fn a_rebuild_drops_the_moves_left_by_the_stopped_flows() {
-    use areka_kanade::talk::{FlowId, ParallelId, TalkId};
     use areka_runtime::move_cue::PositionCue;
+    use areka_talk::{FlowId, ParallelId, TalkId};
 
     let mut rig = running_a();
     let line = session_for_test(&rig.world)

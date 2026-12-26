@@ -23,7 +23,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use areka_parsers::package::{BindGroupDefaults, ScopeBinds};
 use areka_parsers::shell::CollisionName;
-use areka_sakura::ActorKey;
+use dola::cue::ActorKey;
 
 /// スコープの番号ごとの既定の着せ替えの組。
 ///

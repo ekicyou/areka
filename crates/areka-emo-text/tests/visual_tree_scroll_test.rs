@@ -28,12 +28,13 @@ use areka_emo_text::segment::segment_plan;
 use areka_emo_text::state::TextLayerConfig;
 use areka_emo_text::writing::WritingMode;
 use areka_parsers::balloon::{BalloonModel, parse_str};
-use areka_sakura::contract::{ActorKey, CueCommand, TimePoint, TimeSpan};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::World;
+use dola::cue::{ActorKey, CueCommand};
 use dola::time::testing::ms;
+use dola::{TimePoint, TimeSpan};
 use log_capture_kit::CapturedEvent;
 use sample_ghost_kit::SampleRoot;
 use support::fixture::{

@@ -21,11 +21,11 @@ use std::time::Instant;
 use areka_actor::{ReplyReceiver, reply_channel};
 use areka_emo_present::PresentOutcome;
 use areka_kanade::{GapLeft, KanadeMsg, MarkedEnd, ShioriMethod, TalkGap};
-use areka_sakura::ActorKey;
 use areka_seriko::SerikoReplace;
 use areka_sylphya::PersistKey;
 use bevy_ecs::world::World;
 use dola::TimePoint;
+use dola::cue::ActorKey;
 use tracing::{debug, error, info, warn};
 
 use super::balloon_face::{FaceCause, select_balloon_face};

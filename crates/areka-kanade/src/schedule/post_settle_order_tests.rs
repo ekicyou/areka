@@ -14,8 +14,7 @@ use crate::change::TalkGap;
 use crate::host_post::{PostOptions, PostTicket};
 use crate::msg::{EventId, MouseButton, MouseEventKind, MouseInput, ShioriCall, ShioriOutcome};
 use crate::status::ExecutionStateUpdate;
-use crate::talk::{TalkDone, TalkEndReason, TalkId};
-use areka_talk::SecurityLevel;
+use areka_talk::{SecurityLevel, TalkDone, TalkEndReason, TalkId};
 use tracing::Level;
 
 fn send(tag: Option<&str>) -> Input {

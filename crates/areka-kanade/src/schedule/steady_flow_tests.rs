@@ -3,7 +3,7 @@ use super::*;
 use crate::msg::{MouseButton, MouseEventKind, MouseInput, ShioriCall};
 use crate::schedule::{ActiveTalk, step};
 use crate::status::ExecutionSnapshot;
-use crate::talk::{StartTalk, TalkEndReason};
+use areka_talk::{StartTalk, TalkEndReason};
 use dola::time::testing::at_ms;
 
 /// Action 列に OnSecondChange の ShioriRequest が一切ないことを検証する（ゲート閉）。

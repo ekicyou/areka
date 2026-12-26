@@ -23,10 +23,10 @@ use areka_emo_text::actor::{ResolvedBalloonText, TextLayerRuntime, TextSlotBindi
 use areka_emo_text::layout::PositionedLine;
 use areka_emo_text::state::{TextItem, TextLayerConfig};
 use areka_parsers::balloon::{BalloonModel, parse_str};
-use areka_sakura::contract::{ActorKey, CueCommand};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::Children;
 use bevy_ecs::prelude::World;
+use dola::cue::{ActorKey, CueCommand};
 use wintf::ecs::{Arrangement, VisualDrawContent};
 
 const SCALES: [f32; 4] = [1.0, 1.25, 1.5, 2.0];

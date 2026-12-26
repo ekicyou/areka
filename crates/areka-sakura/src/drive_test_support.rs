@@ -1,6 +1,7 @@
 use super::*;
-use crate::contract::{CueCommand, TalkCue, TimeSpan};
 use crate::duration::text_playback_duration;
+use dola::TimeSpan;
+use dola::cue::{CueCommand, TalkCue};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};

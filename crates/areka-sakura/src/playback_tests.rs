@@ -3,13 +3,13 @@
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 
-use areka_talk::TalkId;
+use areka_talk::{ChoiceCarry, TalkId};
 use dola::time::testing::at_ms;
 use log_capture_kit::{CapturedEvent, capture};
 
 use super::*;
-use crate::contract::{ActorKey, ChoiceCarry, CueCommand, PendingChoice, TalkCue};
 use crate::strict::{DetectionPoint, RECORD_TARGET, StrictJudges};
+use dola::cue::{ActorKey, CueCommand, PendingChoice, TalkCue};
 
 pub(super) enum Notice {
     Done(TalkDone),

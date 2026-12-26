@@ -30,9 +30,10 @@ use areka_parsers::balloon::{
     BalloonModel, Font, FontColor, Origin, ValidRect, WindowPosition, WordWrapPoint,
 };
 use areka_sakura::cluster::{cluster_count, clusters};
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue, TimePoint, TimeSpan};
 use bevy_ecs::hierarchy::Children;
 use bevy_ecs::prelude::{Entity, World};
+use dola::cue::{ActorKey, CueCommand, TalkCue};
+use dola::{TimePoint, TimeSpan};
 use windows_numerics::Matrix3x2;
 use wintf::com::shared::{D2D1CommandList, DispatcherQueueController};
 use wintf::ecs::color::{ComposeMode, intermediate_format, pixel_bytes, rows_to_bgra8};

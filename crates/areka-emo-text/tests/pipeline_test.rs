@@ -30,7 +30,8 @@ use areka_emo_text::region::TextRegion;
 use areka_emo_text::sink::{EmoTextSink, TextMsg, handle_text_msg_with};
 use areka_emo_text::state::TextLayerState;
 use areka_emo_text::writing::WritingMode;
-use areka_sakura::contract::{ActorKey, CueCommand, CueSink, TalkCue, TimePoint, TimeSpan};
+use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
+use dola::{TimePoint, TimeSpan};
 
 // ── パイプライン土台（実 channel・実 spawn_ui・専用 pump スレッド） ──────────────────
 

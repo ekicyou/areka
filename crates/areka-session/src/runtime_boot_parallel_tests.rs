@@ -5,11 +5,9 @@
 //! 届かないこと・seriko と文字の層の受け口が流れ用で、起点の置き直しを送らないこと・起動した実行系の流れがこの列で当たること。
 
 use super::*;
-use areka_kanade::talk::ParallelId;
 use areka_runtime::consumer_ledger::test_support::actor_carrier_cue;
 use areka_runtime::spine::pump_until_idle;
-use areka_sakura::TalkId;
-use areka_sakura::contract::ScriptOrigin;
+use areka_talk::{ParallelId, ScriptOrigin, TalkId};
 use dola::cue::{ActorKey, CueCommand, OriginNotice, TalkCue};
 use log_capture_kit::{LineFormat, capture_lines};
 

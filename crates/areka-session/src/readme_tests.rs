@@ -49,7 +49,7 @@ fn with_opener(world: &mut World, ghost_dir: PathBuf) -> Receiver<OpenJob> {
 fn url_request(url: &str) -> ReadmeRequest {
     ReadmeRequest::Open {
         dest: super::opener_test_support::dest_url(url),
-        runner: areka_ghost::sink::TalkRunner::default(),
+        runner: areka_talk::TalkRunner::default(),
         impact: None,
     }
 }
@@ -719,9 +719,9 @@ fn drain_builds_script_context_from_the_runner_and_readme_from_the_displayed_gho
     std::fs::write(&readme, "説明書").expect("一時ディレクトリへ書けるはず");
     let displayed = dir.path().join("b");
     let a = dir.path().join("a");
-    let runner_a = areka_ghost::sink::TalkRunner {
+    let runner_a = areka_talk::TalkRunner {
         name: "A".to_owned(),
-        place: Some(areka_ghost::sink::GhostPlace {
+        place: Some(areka_talk::GhostPlace {
             master: a.join("ghost").join("master"),
             root: a,
         }),
@@ -806,7 +806,7 @@ fn open_link_refuses_other_destinations_with_one_error_and_no_job() {
 
     for url in ["file:///C:/a.exe", "#top", "other.txt", ""] {
         assert!(!is_openable_link(url), "{url}");
-        let runner = areka_ghost::sink::TalkRunner {
+        let runner = areka_talk::TalkRunner {
             name: "控えたゴースト".to_owned(),
             place: None,
         };

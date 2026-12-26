@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use areka_emo_compose::PartKey;
-use areka_sakura::ActorKey;
 use dola::TimePoint;
+use dola::cue::ActorKey;
 
 use super::part_walk::WalkScratch;
 use super::{ClockKey, Container, Label, PartAnim, PartClocks, push_part};

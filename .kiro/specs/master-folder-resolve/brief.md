@@ -11,7 +11,7 @@
 
 - `ghost/master` を名指す本番のファイルは約 50 本（`crates/` の `*.rs`、テストを除く）。内訳は `areka-session` 12・`areka` 8・`areka-ghost` 6・`areka-runtime` 5・`areka-placement` 4・`pilot` 4・`areka-parsers` 3・`sample-ghost-kit` 3・`shiori-abi` 2、ほかに 1 本ずつの crate が 4 つ。
 - master を解く関数は 1 つにまとまっていない。
-- 記憶の根は `profile_areka_root(<ゴースト>/ghost/master)`（`crates/areka-ghost/src/sylphya_wiring.rs:102`・`crates/areka-session/src/boot_resolve.rs:381`・`:400`）。
+- 記憶の根は `profile_areka_root(<ゴースト>/ghost/master)`（定義は `crates/areka-user-data/src/lib.rs`、使う所は `crates/areka-session/src/boot_resolve.rs`）。
 - SSP のゴーストは `ghost/master` だけを持つ（ukadoc の Ghost の `type`: 「SSPではghost/masterにあるdescript.txtならghostと識別される」）。
 
 ## Desired Outcome

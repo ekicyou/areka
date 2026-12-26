@@ -89,7 +89,7 @@ graph TB
 | D7 | 括弧の中の元の綴りは、`PathSeg` に `uuid: Option<String>` を足して持つ。`Selector::ByName` は今までどおり小文字 | 小文字にするのをやめると、UUID の形の名前と、覚える値の鍵（`foo(UUID).bar`）の扱いが変わる。すべての名前の元の綴りを残すと、大小だけが違う名前が等しくなくなる |
 | D8 | `GENERIC_PROP_NAMES` に 4 つを足さない | 足すと、根が何であっても末尾が `uuid` などの鍵が書けなくなり、`foo.uuid` を覚えているゴーストが壊れる。`currentghost` は根の表 `DOTTED_ROOTS` にあるので、足さなくても書き込みは `name` と同じく断られる（要件 6.7） |
 | D9 | 起きているゴーストの UUID は `areka-session` の `RunningUuid`（共有の取っ手）に 1 つだけ持ち、席とプロパティの読み手が同じものを指す | `GhostSeatNames`（`areka-placement`）に欄を足すと、組む所を広く直すことになり、プロパティの側にもう 1 つ写しが要る。取っ手なら、読み直しで 1 回書けば両方が新しくなる |
-| D10 | UUID の形の判定は `areka-sylphya` の `key.rs` に置き、`areka-ghost::uuid` が再公開する | `key.rs` が自分で使う。`areka-sylphya` は `areka-ghost` に依存できないので、両方から使える所はここになる |
+| D10 | UUID の形の判定は `areka-sylphya` の `key.rs` に置き、使う所が `areka_sylphya::key` から引く | `key.rs` が自分で使う。`areka-sylphya` は `areka-ghost` に依存できないので、両方から使える所はここになる |
 
 ### Technology Stack
 
@@ -339,7 +339,7 @@ pub(crate) fn uuid_keys_of(top: &Path, descript: &BTreeMap<String, String>) -> U
 #### UuidLookup
 
 ```rust
-pub use areka_sylphya::key::is_uuid_shape;
+use areka_sylphya::key::is_uuid_shape;
 
 /// 並びの先頭から、UUID が大文字と小文字まで一致する最初の項目。`written` が UUID の形でなければ無し。
 pub fn find_by_uuid<I: IntoIterator>(

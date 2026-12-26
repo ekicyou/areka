@@ -40,8 +40,8 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::num::NonZeroU32;
 
 use areka_emo_compose::{BindSet, FilmId, PartKey, PatternState};
-use areka_sakura::ActorKey;
 use dola::TimePoint;
+use dola::cue::ActorKey;
 
 use crate::calls::CallOutcome;
 use crate::looper::{log_play_end, put_frame};

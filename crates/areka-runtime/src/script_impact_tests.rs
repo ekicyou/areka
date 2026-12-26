@@ -1,8 +1,8 @@
 //! 影響の記録のテスト（出どころの呼び名・記録の件数・欄の順と渡し方）。
 
-use areka_ghost::sink::{TalkMeta, TalkRunner, TalkSender};
-use areka_kanade::talk::{
-    ScriptOrigin, SecurityLevel, SenderHead, SenderType, SenderWord, SstpKind,
+use areka_talk::{
+    ScriptOrigin, SecurityLevel, SenderHead, SenderType, SenderWord, SstpKind, TalkMeta,
+    TalkRunner, TalkSender,
 };
 use log_capture_kit::{CapturedEvent, capture};
 use tracing::Level;

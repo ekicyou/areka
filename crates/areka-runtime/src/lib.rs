@@ -191,13 +191,13 @@ use areka_ghost::ticker::{LoopTickerConfig, Tick, TickerMsg, spawn_loop_ticker};
 use areka_ghost::{GhostBootError, ShioriWiring, TickerMode};
 use areka_kanade::{BootOrigin, KanadeNotice};
 use areka_parsers::package::MountError;
-use areka_sakura::ActorKey;
 use areka_seriko::{
     AnimationTable, NamingDefaults, SerikoLoopConfig, SerikoSink, SurfaceResolver, seeded_rng,
     spawn_seriko,
 };
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
+use dola::cue::ActorKey;
 use tracing::{error, info, warn};
 use wintf::ecs::{Update, update_typewriters};
 

@@ -14,9 +14,9 @@ use areka_emo_text::surface::PendingReadBack;
 use areka_mcp::ToolOutcome;
 use areka_mcp::tools::dump_balloon::Args;
 use areka_mcp::tools::{ReplyTo, outcome};
-use areka_sakura::ActorKey;
 use bevy_ecs::hierarchy::Children;
 use bevy_ecs::world::World;
+use dola::cue::ActorKey;
 use tracing::debug;
 use wintf::ecs::Arrangement;
 

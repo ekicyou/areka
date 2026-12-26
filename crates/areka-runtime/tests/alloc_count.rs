@@ -23,11 +23,11 @@ use areka_emo_present::{PresentCommand, TargetId};
 use areka_ghost::ticker::{LoopTickerConfig, Tick, spawn_loop_ticker};
 use areka_runtime::adapter::PresentBridge;
 use areka_runtime::target_map::shell_target;
-use areka_sakura::{ActorKey, CueCommand, CueSink, TalkCue};
 use areka_seriko::{
     AnimationTable, BindResolver, DefaultBinds, DisplayCommand, SerikoLoopConfig, SerikoSink,
     SurfaceOutput, SurfaceResolver, build_static_bindset, seeded_rng, spawn_seriko,
 };
+use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
 use dola::time::testing::ms;
 use dola::{TimePoint, TimeSpan};
 use log_capture_kit::CaptureWindowMarker;

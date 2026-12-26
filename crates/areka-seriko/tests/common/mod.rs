@@ -7,15 +7,16 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use areka_emo_compose::{BindSet, EmoWorld};
-use areka_sakura::{
-    ActorKey, ChoiceWaiting, CueCommand, CueSink, SakuraMsg, ScriptOrigin, StartKind, StartTalk,
-    SystemVarSnapshot, TalkCue, TalkDone, TalkEndReason, TalkId, TalkMeta, TimePoint, TimeSpan,
-    spawn_talk,
-};
+use areka_sakura::{SakuraMsg, SystemVarSnapshot, spawn_talk};
 use areka_seriko::{
     BindResolver, DefaultBinds, DisplayCommand, MockSurfaceOutput, SerikoLoopConfig, SerikoSink,
     SurfaceResolver, build_static_bindset, spawn_seriko,
 };
+use areka_talk::{
+    ChoiceWaiting, ScriptOrigin, StartKind, StartTalk, TalkDone, TalkEndReason, TalkId, TalkMeta,
+};
+use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
+use dola::{TimePoint, TimeSpan};
 
 /// テスト用の Shell 系 `TalkCue`（`Emote{key}`・at/actor 込み）を組む。
 /// 起点は 0、表情切替は瞬時（明示的 0）。

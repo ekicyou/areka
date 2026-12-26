@@ -16,7 +16,7 @@
 //!   [`dola::cue::CuePlayer`] を構築し、注入時刻（`Tick(TimePoint)`）で駆動して全 cue を演者 sink 群へ
 //!   **broadcast** し、`TalkDone` を返す。配送・状態機械・完了判定は dola へ委譲する。
 //!
-//! 出力契約は演者非依存の**単一トレイト** [`dola::cue::CueSink`]（`contract` が re-export）で、
+//! 出力契約は演者非依存の**単一トレイト** [`dola::cue::CueSink`]で、
 //! 演者側が relevance を判定するため、`SurfaceSink`/`TextSink` の 2 分割は持たない。
 //!
 //! 本番の入口は [`Playback`]（主のトークとパラレルの流れを 1 本のスレッドの上で時刻の順に配る置き場）で、

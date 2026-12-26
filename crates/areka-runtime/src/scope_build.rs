@@ -15,9 +15,9 @@ use areka_placement::measure::measure_scope_in_tables;
 use areka_placement::persist::load_restored_state;
 use areka_placement::resolver::ScopeInput;
 use areka_placement::{AuthorDpi, DefaultSurfaces, PlacementError, load_scope_windowpositions};
-use areka_sakura::ActorKey;
 use areka_seriko::AnimationTable;
 use areka_sylphya::PersistKey;
+use dola::cue::ActorKey;
 use tracing::{error, warn};
 use wintf::ecs::world::TickWaker;
 

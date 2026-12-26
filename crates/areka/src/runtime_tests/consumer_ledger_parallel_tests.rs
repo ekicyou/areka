@@ -15,18 +15,16 @@ use std::sync::mpsc::{self, channel};
 use areka_emo_text::actor::{TextLayerRuntime, spawn_emo_text};
 use areka_emo_text::state::TextLayerConfig;
 use areka_ghost::dispatcher::DispatcherMsg;
-use areka_kanade::talk::{ParallelDone, ParallelEndReason, ParallelId};
 use areka_parsers::package::{BindGroupDefaults, BindGroupName, ScopeBinds};
 use areka_parsers::sakura::parse;
 use areka_sakura::contract::SCOPE_TAG_CARRIER;
 use areka_sakura::parallel::APPLIED_COMMANDS;
-use areka_sakura::{
-    ParallelStart, Playback, StartTalk, SystemVarSnapshot, TalkId, compile, compile_parallel,
-};
+use areka_sakura::{ParallelStart, Playback, SystemVarSnapshot, compile, compile_parallel};
 use areka_seriko::{
     BindResolver, DefaultBinds, MockSurfaceOutput, SerikoLoopConfig, SurfaceResolver, spawn_seriko,
 };
 use areka_session::runtime_boot::parallel_sinks;
+use areka_talk::{ParallelDone, ParallelEndReason, ParallelId, StartTalk, TalkId};
 use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
 use dola::time::testing::at_ms;
 

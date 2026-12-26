@@ -13,6 +13,8 @@
 
 use crate::ghost_seats_test_support::seat_for_test;
 use crate::ghost_seats_test_support::{session_for_test, take_session_for_test};
+#[cfg(test)]
+use areka_user_data::profile_areka_root;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::panic::Location;
@@ -489,9 +491,7 @@ impl SwitchRig {
     /// を置き換える）。
     #[cfg(test)]
     pub(crate) fn plant_last_balloon(&self, ghost: &str, folder: &str) {
-        let root = areka_ghost::sylphya_wiring::profile_areka_root(
-            &self.root.ghost_dir(ghost).join("ghost").join("master"),
-        );
+        let root = profile_areka_root(&self.root.ghost_dir(ghost).join("ghost").join("master"));
         assert_eq!(
             areka_sylphya::save_scope(
                 areka_sylphya::PersistScope::Ghost,

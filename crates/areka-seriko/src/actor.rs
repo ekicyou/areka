@@ -42,9 +42,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
 
-use areka_sakura::{ActorKey, CueCommand, CueTarget, SCOPE_TAG_CARRIER, TalkCue, cue_target_of};
+use areka_sakura::SCOPE_TAG_CARRIER;
 use dola::TimePoint;
-use dola::cue::OriginNotice;
+use dola::cue::{ActorKey, CueCommand, CueTarget, OriginNotice, TalkCue, cue_target_of};
 
 use crate::bind::BindResolver;
 use crate::looper::{LoopRuntime, SerikoLoopConfig};

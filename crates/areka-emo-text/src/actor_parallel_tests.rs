@@ -9,8 +9,9 @@ use std::ops::ControlFlow;
 use std::sync::LazyLock;
 
 use areka_emo_compose::BoxName;
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue, TimePoint, TimeSpan};
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::testing::{at_ms, ms};
+use dola::{TimePoint, TimeSpan};
 use tracing::Level;
 use wintf::ecs::world::tick_waker::testing;
 

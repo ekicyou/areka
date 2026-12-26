@@ -52,9 +52,9 @@
 
 use std::sync::mpsc::Sender;
 
-use areka_ghost::sink::{BootCueSink, TalkMeta};
-use areka_sakura::TalkId;
-use areka_sakura::contract::{APPEND_TAG_CARRIER, ScriptOrigin};
+use areka_ghost::sink::BootCueSink;
+use areka_sakura::contract::APPEND_TAG_CARRIER;
+use areka_talk::{ScriptOrigin, TalkId, TalkMeta};
 use dola::cue::{CueCommand, OriginNotice, TalkCue};
 use dola::{TimePoint, TimeSpan};
 use tracing::{info, warn};

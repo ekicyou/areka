@@ -10,8 +10,7 @@ use crate::output::{DisplayCommand, MockSurfaceOutput, RebaseKind, RebasedShow};
 use crate::table::AnimationTable;
 use areka_emo_compose::BindSet;
 use areka_parsers::shell::Interval;
-use areka_sakura::ActorKey;
-use dola::cue::CueSink;
+use dola::cue::{ActorKey, CueSink};
 use dola::time::testing::{at_ms, ms};
 use std::collections::BTreeMap;
 

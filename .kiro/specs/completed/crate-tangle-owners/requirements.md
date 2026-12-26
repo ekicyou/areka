@@ -53,7 +53,7 @@ areka の開発者にとって、どのクレートが本当にどのクレー�
   - `crate-tangle-survey` が先に着地し、前後の数を測る道具と許す値の表を持っている。
   - `master-folder-resolve`・`ghost-material-metadata` は記憶の根の関数を使う設計で、`balloon-markers` は areka-sakura の再公開を使う設計である。先に着地した分は、この spec が新しい道へ直す。`ghost-uuid`・`mcp-shiori-query`・`click-wait-tag`・`shiori-capability-notify` が足す再公開も同じ。この spec の後に実装する分は、その spec が持ち主から引く。
   - `Cargo.lock` の依存の行が変わるので、実装のウェーブでは「依存を足す・外す spec は 1 本だけ」の席を取る。
-  - 引く側が約 500 ファイルあるので、実装は `/release 0.4.0` の直後に、この spec だけのウェーブで行う。（決め 2）
+  - 引く側が約 500 ファイルあるので、実装はウェーブ C51 で、この spec だけで行う。（決め 2）
 
 ## Requirements
 
@@ -152,7 +152,7 @@ areka の開発者にとって、どのクレートが本当にどのクレー�
 | 番号 | 問い | 決め | 理由 | 要件 |
 |---|---|---|---|---|
 | 決め 1 | 配置から areka-ghost を新しく使う `composite-shell`・`ghost-material-metadata` の設計との食い違い | 配置は areka-ghost に依存しない。2 本の部品は areka-runtime に置く | どちらの設計も部品をトレイトの引数で受けるので、置き場だけを変えれば済む見込み。「先に `main` に入った設計に従う」の例外にする | 1.1・1.6・1.7 |
-| 決め 2 | 実装の時期 | `/release 0.4.0` の直後に、この spec だけのウェーブで行う | 約 500 ファイルを触る。後の spec は初めから新しい道で書ける。`roadmap.md` の「v0.4.0 の割り込み」からの変更なので、登記は次の棚卸が行う | Boundary Context |
+| 決め 2 | 実装の時期 | ウェーブ C51 で、この spec だけで行う | 約 500 ファイルを触る。後の spec は初めから新しい道で書ける | Boundary Context |
 | 決め 3 | 記憶の根の関数の引っ越し先 | areka-user-data | 同じ `profile/areka` の組み立てを既に持つ。areka-sylphya は「パスを解釈しない」と決めている | 1.2・1.5 |
 | 決め 4 | areka-ghost の `sink` の再公開と、areka-kanade の中の `crate::talk` の近道 | どちらも消す。`ABSENT_REFERENCE` は、外へ出すのだけをやめて中の名前を残す | 決まりを 1 つにする。`ABSENT_REFERENCE` には「areka-shiori-client を直接引く場所を絞る」という理由がある | 2.3・2.4・3.6 |
 | 決め 5 | 再公開が戻るのを何で止めるか | 許す値の表に行を足し、全体テストで走る見張りを 1 本足す | 表は手で回す物なので、普段のテストで気付けない。再公開を足す設計が既に 5 本ある | 7.4・7.5・7.6 |

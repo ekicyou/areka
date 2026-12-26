@@ -11,8 +11,7 @@ use crate::host_post::PostOptions;
 use crate::msg::{ClickButton, MouseEventKind, MouseInput, ShioriOutcome};
 use crate::schedule::translate::Translated;
 use crate::schedule::translate_test_support::{active, config, steady, steady_none};
-use crate::talk::{StartKind, TalkDone, TalkEndReason, TalkId};
-use areka_talk::SecurityLevel;
+use areka_talk::{SecurityLevel, StartKind, TalkDone, TalkEndReason, TalkId};
 
 const SCRIPT: &str = r"\0台本\e";
 

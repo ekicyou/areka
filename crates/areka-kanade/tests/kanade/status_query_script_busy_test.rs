@@ -6,11 +6,11 @@
 
 use areka_actor::reply_channel;
 use areka_kanade::{
-    KanadeConfig, KanadeMsg, RaiseOutcome, ShioriMethod, StatusQueryReply, TalkDone, TalkEndReason,
-    TalkGap, TalkId,
+    KanadeConfig, KanadeMsg, RaiseOutcome, ShioriMethod, StatusQueryReply, TalkGap,
     host_post::{HostPost, PostOptions},
     sstp::SstpSendOutcome,
 };
+use areka_talk::{TalkDone, TalkEndReason, TalkId};
 use dola::time::testing::at_ms;
 
 use super::common::{

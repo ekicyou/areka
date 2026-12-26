@@ -11,10 +11,9 @@
 //! - **運行表の正本**: 運行状態機械（`schedule/`）が ukadoc
 //!   Reference 表に基づく遷移判断を一手に担う。mock fixture・状態機械の期待列・
 //!   ハーネスの assert はすべてこの正本から導出される。
-//! - **talk 契約**: talk 起動契約型（[`TalkId`] / [`StartTalk`] / [`TalkDone`] /
-//!   [`TalkEndReason`]）の物理正本は `areka-talk` クレートである。[`talk`] モジュールは
-//!   `areka_kanade::talk::*` という既存の参照パスを保つための再エクスポートに徹し、
-//!   二重定義は行わない。消費側（areka-sakura）も同じく `areka-talk` を直接参照する。
+//! - **talk 契約**: talk 起動契約型（[`TalkId`](areka_talk::TalkId) / [`StartTalk`](areka_talk::StartTalk) /
+//!   [`TalkDone`](areka_talk::TalkDone) / [`TalkEndReason`](areka_talk::TalkEndReason)）の定義は
+//!   `areka-talk` クレートにあり、使う側はそこから直接引く。
 //!
 //! ## 依存規律
 //!
@@ -55,7 +54,6 @@ pub mod shiori;
 pub mod sstp;
 pub mod status;
 pub mod status_query;
-pub mod talk;
 pub mod translate;
 
 pub use actor::{spawn_kanade, spawn_kanade_translating, spawn_kanade_with_stop_sink};
@@ -80,7 +78,6 @@ pub use shiori::{
 };
 pub use status::{BalloonBinding, ExecutionSnapshot, ExecutionStateUpdate, ExecutionStatus};
 pub use status_query::{SCRIPT_BUSY, StatusQueryReply};
-pub use talk::{StartTalk, TalkCommand, TalkDone, TalkEndReason, TalkId};
 pub use translate::{ScriptExpander, TranslateSeams};
 
 /// ukadoc Reference 表の実装正本（純粋関数群）を露出する公開ファサード。

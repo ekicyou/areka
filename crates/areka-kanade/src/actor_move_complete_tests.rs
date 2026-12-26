@@ -9,7 +9,7 @@ use crate::actor_move_complete::{finish, input_of};
 use crate::actor_sstp::FirstReply;
 use crate::msg::{MoveCompleteNotice, MoveFinished, MoveResult};
 use crate::schedule::log_capture::{assert_not_logged, capture, logged_once};
-use crate::talk::{FlowId, ParallelId, ReleaseHandle, ReleaseLine, TalkId};
+use areka_talk::{FlowId, ParallelId, ReleaseHandle, ReleaseLine, TalkId};
 use dola::TimePoint;
 use std::sync::mpsc::{self, Receiver};
 use tracing::Level;

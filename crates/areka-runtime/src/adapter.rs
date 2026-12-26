@@ -263,7 +263,7 @@ mod tests {
     use super::*;
     use crate::frame::test_support::{capture_logs, count_level};
     use areka_emo_compose::{ComposeMethod, PatternFrame, PatternState};
-    use areka_sakura::ActorKey;
+    use dola::cue::ActorKey;
     use std::sync::mpsc::TryRecvError;
 
     /// 非空の `PatternState`（animation `anim_id` に surface `surf` の `Overlay` コマ 1 枚）を作る

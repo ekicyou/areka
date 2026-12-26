@@ -1,6 +1,6 @@
 use super::test_support::*;
 use super::*;
-use crate::contract::TalkId;
+use areka_talk::TalkId;
 use dola::TimeDelta;
 use dola::time::testing::{at_ms, delta_ms};
 use std::sync::mpsc;

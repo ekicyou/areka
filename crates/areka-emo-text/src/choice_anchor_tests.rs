@@ -15,8 +15,9 @@ use super::*;
 use crate::layout::{FixedMetrics, LayoutEngine, WrapPlan};
 use crate::state::test_support::{applied, choice, close, open, spans};
 use crate::state::{SpanKind, TextLayerState};
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue, TimePoint, TimeSpan};
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::testing::ms;
+use dola::{TimePoint, TimeSpan};
 
 const ACTOR: &str = "0";
 

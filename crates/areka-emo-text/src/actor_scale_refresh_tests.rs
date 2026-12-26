@@ -1,9 +1,9 @@
 use areka_parsers::balloon::{
     BalloonModel, Font, FontColor, Origin, ValidRect, WindowPosition, WordWrapPoint,
 };
-use areka_sakura::contract::{ActorKey, CueCommand};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::World;
+use dola::cue::{ActorKey, CueCommand};
 use dola::time::testing::at_ms;
 use dola::time::testing::ms;
 use log_capture_kit::{CapturedEvent, capture};

@@ -13,10 +13,9 @@
 
 use std::sync::mpsc::{SendError, Sender};
 
-use areka_ghost::sink::{BootCueSink, ParallelId, TalkMeta};
-use areka_kanade::talk::{FlowId, ReleaseHandle, ReleaseLine};
-use areka_sakura::contract::ScriptOrigin;
-use areka_sakura::{EasingChoice, TalkId};
+use areka_ghost::sink::BootCueSink;
+use areka_sakura::EasingChoice;
+use areka_talk::{FlowId, ParallelId, ReleaseHandle, ReleaseLine, ScriptOrigin, TalkId, TalkMeta};
 use dola::cue::{CueCommand, TalkCue};
 use dola::{TimePoint, TimeSpan};
 use tracing::{debug, warn};

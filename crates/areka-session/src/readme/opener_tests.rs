@@ -473,9 +473,9 @@ fn named_shell_looks_inside_the_runner_ghost() {
     write_descript(&h.join("ghost").join("master"), "H");
     write_descript(&h.join("shell").join("x"), "X");
     let mut ctx_h = ctx.clone();
-    ctx_h.runner = areka_ghost::sink::TalkRunner {
+    ctx_h.runner = areka_talk::TalkRunner {
         name: "H".to_owned(),
-        place: Some(areka_ghost::sink::GhostPlace {
+        place: Some(areka_talk::GhostPlace {
             master: h.join("ghost").join("master"),
             root: h.clone(),
         }),

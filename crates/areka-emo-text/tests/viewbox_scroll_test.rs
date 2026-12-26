@@ -33,8 +33,9 @@ use areka_emo_text::sink::EmoTextSink;
 use areka_emo_text::state::TextLayerConfig;
 use areka_emo_text::viewbox_draw::DrawStats;
 use areka_parsers::balloon::BalloonModel;
-use areka_sakura::contract::{ActorKey, CueCommand, CueSink, TalkCue, TimeSpan};
 use bevy_ecs::prelude::World;
+use dola::TimeSpan;
+use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
 
 /// テスト用 cue（共有の部品の間隔つき cue へ本ファイルの間隔を渡す）。
 fn cue(actor: &str, at: TimeSpan, command: CueCommand) -> TalkCue {

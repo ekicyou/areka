@@ -5,8 +5,8 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use areka_sakura::contract::{ActorKey, CueCommand, CueSink, TalkCue, TimePoint};
-use dola::cue::{CueProbe, OriginNotice};
+use dola::TimePoint;
+use dola::cue::{ActorKey, CueCommand, CueProbe, CueSink, OriginNotice, TalkCue};
 use dola::time::testing::at_ms;
 use log_capture_kit::count_levels;
 

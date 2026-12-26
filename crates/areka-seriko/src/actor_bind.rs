@@ -3,7 +3,7 @@
 //! [`super::dispatch_message`] が名前で選んだ正準キャリアだけがここへ来る。2 つの名前は同じに当て、
 //! 記録の `name` の欄だけで分かれる。SHIORI へ送る道は持たない。
 
-use areka_sakura::TalkCue;
+use dola::cue::TalkCue;
 
 use super::emit_display;
 use crate::bind::{BindDirective, BindResolver, NamedBindResult, apply_bind_directive};

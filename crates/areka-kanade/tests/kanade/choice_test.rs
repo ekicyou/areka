@@ -31,8 +31,9 @@ use std::sync::mpsc::Sender;
 
 use areka_kanade::{
     ChoiceInput, CloseReason, ExecutionSnapshot, KanadeConfig, KanadeMsg, MouseButton,
-    MouseEventKind, TalkCommand, TalkDone, TalkEndReason, TalkId, events,
+    MouseEventKind, events,
 };
+use areka_talk::{TalkCommand, TalkDone, TalkEndReason, TalkId};
 
 use super::common::{
     CallMethod, Driven, FIXED_FAREWELL_SCRIPT, FIXED_STEADY_SCRIPT, FailKind, FailOn, Fixture,

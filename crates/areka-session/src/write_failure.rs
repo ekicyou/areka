@@ -10,8 +10,8 @@
 use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_sylphya::{PersistFailure, PersistFailureCause, PersistScope};
+use areka_user_data::profile_areka_root;
 use areka_user_data::{Layout, Unlocatable, UnusableRoot};
 use bevy_ecs::prelude::*;
 use wintf::ecs::Update;

@@ -7,9 +7,9 @@
 //! 箱の束はテストの中に持つ surfaces.txt の文面を畳んで作る（検体は読まない）。
 
 use areka_emo_compose::{BoxLayout, BoxPlacement};
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::World;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::testing::ms;
 use log_capture_kit::{CapturedEvent, capture};
 

@@ -9,7 +9,7 @@ mod pixels;
 #[path = "reveal_motion_pixels/mod.rs"]
 mod motion;
 
-use areka_sakura::contract::CueCommand;
+use dola::cue::CueCommand;
 use wintf::ecs::color::ComposeMode;
 
 use motion::{

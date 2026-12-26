@@ -9,7 +9,8 @@ use std::time::{Duration, Instant};
 
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::{self, ShioriMount};
-use areka_sakura::contract::{CueSink, SystemVarSnapshot, TalkCue};
+use areka_sakura::contract::SystemVarSnapshot;
+use dola::cue::{CueSink, TalkCue};
 use temp_path_kit::TempPath;
 
 use crate::runtime::{

@@ -3,7 +3,7 @@
 //! 画面に出ている物を描くのに要る物（見えている行・その絵の控え・面）はここに置かない。
 //! 字の幅の控えのように上限を持ってトークをまたいで使い回す控えも置かない。
 
-use areka_sakura::contract::TalkCue;
+use dola::cue::TalkCue;
 
 use crate::viewbox_draw::RecordScratch;
 

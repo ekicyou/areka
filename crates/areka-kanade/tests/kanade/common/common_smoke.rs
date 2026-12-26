@@ -4,10 +4,9 @@
 
 use areka_actor::reply_channel;
 use areka_kanade::{
-    ExecutionSnapshot, KanadeConfig, KanadeMsg, MouseButton, ShioriMsg, ShioriOutcome, StartTalk,
-    TalkEndReason, TalkId, events,
+    ExecutionSnapshot, KanadeConfig, KanadeMsg, MouseButton, ShioriMsg, ShioriOutcome, events,
 };
-use areka_talk::{ScriptOrigin, StartKind, TalkMeta};
+use areka_talk::{ScriptOrigin, StartKind, StartTalk, TalkEndReason, TalkId, TalkMeta};
 
 use super::{
     DEFAULT_TIMEOUT, FIXED_BOOT_SCRIPT, Fixture, QuitPolicy, expected_call, join_bounded,
@@ -60,7 +59,7 @@ fn mock_shiori_replies_and_records_onboot() {
 /// [`KanadeMsg::TalkDone`] を返す。
 #[test]
 fn mock_sakura_records_and_returns_talkdone() {
-    use areka_kanade::talk::TalkCommand;
+    use areka_talk::TalkCommand;
 
     let (talk_tx, talk_rx) = std::sync::mpsc::channel::<TalkCommand>();
     // sink → TalkDone を受け取るための疑似 kanade inbox。
@@ -115,7 +114,7 @@ fn mock_sakura_records_and_returns_talkdone() {
 /// `started()` が `TalkCommand::Start` の射影であることも併せて確認する。
 #[test]
 fn mock_sakura_records_talk_command_arrival_order() {
-    use areka_kanade::talk::TalkCommand;
+    use areka_talk::TalkCommand;
 
     let (talk_tx, talk_rx) = std::sync::mpsc::channel::<TalkCommand>();
     let (kanade_tx, kanade_rx) = std::sync::mpsc::channel::<KanadeMsg>();

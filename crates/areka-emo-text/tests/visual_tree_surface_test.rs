@@ -24,9 +24,10 @@ use areka_emo_text::actor::{
 use areka_emo_text::place::{PlaceKey, TextPlace};
 use areka_emo_text::state::{SurfaceKeyOutcome, TextLayerConfig};
 use areka_parsers::shell::{parse, parse_boxes};
-use areka_sakura::contract::{ActorKey, CueCommand, TimeSpan};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::World;
+use dola::TimeSpan;
+use dola::cue::{ActorKey, CueCommand};
 use dola::time::testing::ms;
 use log_capture_kit::count_levels;
 use support::bindings::{

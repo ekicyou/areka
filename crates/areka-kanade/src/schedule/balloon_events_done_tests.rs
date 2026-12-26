@@ -15,7 +15,7 @@ use crate::change::{CancelReason, GapRaise, KanadeNotice, ShioriMethod};
 use crate::msg::{CloseReason, ShioriCall, ShioriOutcome};
 use crate::schedule::translate::ScriptSource;
 use crate::schedule::{Action, State};
-use crate::talk::{ScriptOrigin, TalkDone, TalkEndReason, TalkId};
+use areka_talk::{ScriptOrigin, TalkDone, TalkEndReason, TalkId};
 use dola::time::testing::{at_ms, delta_ms};
 use tracing::Level;
 
@@ -470,7 +470,7 @@ fn a4_boot_greeting_break_sends_nothing() {
         talk_id: TalkId(3),
         script: FINAL.to_string(),
         origin: ScriptOrigin::GHOST,
-        sender: crate::talk::TalkSender::Runner,
+        sender: areka_talk::TalkSender::Runner,
         close_sent: false,
         timeout_sent: false,
         timeout_pending: false,
@@ -498,7 +498,7 @@ fn b2_close_pending_sends_nothing_for_each_cause() {
         talk_id: TalkId(3),
         script: FINAL.to_string(),
         origin: ScriptOrigin::GHOST,
-        sender: crate::talk::TalkSender::Runner,
+        sender: areka_talk::TalkSender::Runner,
         close_sent: false,
         timeout_sent: false,
         timeout_pending: true,
@@ -548,7 +548,7 @@ fn missing_or_mismatched_shown_sends_empty_script_with_a_warning() {
                 talk_id: TalkId(2),
                 script: "\\0別のトーク\\e".to_string(),
                 origin: ScriptOrigin::GHOST,
-                sender: crate::talk::TalkSender::Runner,
+                sender: areka_talk::TalkSender::Runner,
                 close_sent: false,
                 timeout_sent: false,
                 timeout_pending: false,

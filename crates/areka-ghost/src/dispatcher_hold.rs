@@ -1,6 +1,6 @@
 //! dispatcher が持っている開始（持つ・放す・捨てる・入れ替え）。
 
-use areka_sakura::contract::{StartTalk, TalkId};
+use areka_talk::{StartTalk, TalkId};
 
 use crate::talk_gate::{Admission, TalkGate};
 

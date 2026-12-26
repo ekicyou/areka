@@ -3,8 +3,8 @@
 use std::collections::{HashMap, HashSet};
 
 use areka_emo_compose::PatternState;
-use areka_sakura::ActorKey;
 use dola::TimePoint;
+use dola::cue::ActorKey;
 
 use super::exclusive::{ExclusiveEndCause, log_exclusive_end};
 use super::{

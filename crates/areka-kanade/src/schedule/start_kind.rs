@@ -1,7 +1,7 @@
 //! 運行表の再生の開始の種類（返事の出どころから、置き換えるか・話していないときだけかを決める）。
 
 use super::events;
-use crate::talk::StartKind;
+use areka_talk::StartKind;
 
 /// 話していないときに返った台本の開始の種類。
 pub(super) fn of_reply(origin: &str) -> StartKind {

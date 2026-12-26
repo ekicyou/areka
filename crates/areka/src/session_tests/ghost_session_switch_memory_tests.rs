@@ -6,11 +6,11 @@
 //! 書き手へ反映の柵（`barrier`）を掛けて確定させる（時間では待たない）。降ろした後の読みは、降ろす処理が
 //! 書き手を処理し切っているので柵を掛けない。判定は集めてから 1 回・降ろすのは必ず有界に行う。
 
-use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_session::ghost_seats_test_support::seat_slot_for_test;
 use areka_session::ghost_seats_test_support::session_for_test;
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistScope, ScopeRoots, load_scope};
+use areka_user_data::profile_areka_root;
 
 use super::fallback_tests::{default_ghost, fallback_rig};
 use super::*;

@@ -5,8 +5,8 @@
 //! `areka-runtime` の `MoveCueSink`（名前で自分の分を選ぶ）と `sylphya_wiring.rs` の
 //! `make_username_resource_sink`（publisher を捕まえる sink）を合わせた形。
 
-use areka_sakura::contract::{CueCommand, CueSink, TalkCue};
 use areka_sylphya::{PersistKey, PersistScope, SylphyaPublisher};
+use dola::cue::{CueCommand, CueSink, TalkCue};
 use tracing::{debug, info, warn};
 
 /// 汎用プロパティ SET キューのコマンド名（`areka.` 接頭辞で ukadoc 正典のコマンド名と衝突しない）。
@@ -108,11 +108,11 @@ impl CueSink for PropSetCueSink {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use areka_sakura::contract::{ActorKey, CueCommand, CueSink, TalkCue};
     use areka_sylphya::store::{MemBackend, StoreBackend};
     use areka_sylphya::{
         PersistKey, PersistScope, ScopeRoots, SylphyaInit, load_scope, spawn_sylphya,
     };
+    use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
     use dola::{TimePoint, TimeSpan};
     use std::path::PathBuf;
     use std::sync::Arc;

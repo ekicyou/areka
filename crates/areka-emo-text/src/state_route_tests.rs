@@ -9,7 +9,8 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use areka_emo_compose::BoxName;
-use areka_sakura::contract::{FONT_TAG_CARRIER, TalkCue};
+use areka_sakura::contract::FONT_TAG_CARRIER;
+use dola::cue::TalkCue;
 use log_capture_kit::{CapturedEvent, capture};
 
 use super::test_support::{cue, items_of};

@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use areka_ghost::dispatcher::DispatcherMsg;
 use areka_ghost::prop_sink::{PROP_SET_CUE_NAME, PropSetCueSink};
-use areka_ghost::sink::{BootCueSink, TalkMeta, TalkRunner, TalkSender};
+use areka_ghost::sink::BootCueSink;
 use areka_mcp::tools::{ToolCall, ToolRequest, outcome, sakurascript};
 use areka_parsers::sakura::{
     Instruction, JUMP_TAG_CARRIER, ReadNote, is_reserved_command_name, parse_noted,
@@ -20,14 +20,14 @@ use areka_runtime::impact_table::{IMPACT_ROWS, Impact, Second, TagForm, impact_o
 use areka_runtime::script_impact::IMPACT_TARGET;
 use areka_runtime::spine::RecordedCall;
 use areka_runtime::strict_judges::ArekaStrictJudges;
-use areka_sakura::contract::ScriptOrigin;
 use areka_sakura::strict::{MSG_UNKNOWN_COMMAND, RECORD_TARGET, StrictHooks};
-use areka_sakura::{SakuraMsg, StartTalk, SystemVarSnapshot, TalkId, talk_handler};
+use areka_sakura::{SakuraMsg, SystemVarSnapshot, talk_handler};
 use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
 use areka_session::readme::ReadmeRequest;
 use areka_session::readme::readme_cue::ReadmeCueSink;
 use areka_sylphya::store::{MemBackend, StoreBackend};
 use areka_sylphya::{PersistKey, PersistScope, ScopeRoots, SylphyaInit, load_scope, spawn_sylphya};
+use areka_talk::{ScriptOrigin, StartTalk, TalkId, TalkMeta, TalkRunner, TalkSender};
 use dola::cue::{CueCommand, CueSink, TalkCue};
 use log_capture_kit::{CapturedEvent, capture};
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;

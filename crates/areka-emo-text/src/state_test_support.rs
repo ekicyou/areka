@@ -1,5 +1,6 @@
 use super::*;
-use areka_sakura::contract::{FONT_TAG_CARRIER, TimePoint};
+use areka_sakura::contract::FONT_TAG_CARRIER;
+use dola::TimePoint;
 use dola::time::testing::ms;
 
 /// 1 字の reveal 間隔。Text cue へ `N × REVEAL_INTERVAL` の duration を焼き込むと、字の時刻が

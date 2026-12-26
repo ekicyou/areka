@@ -1,6 +1,6 @@
 //! actor の子: 選択肢の待ちの状態（次の追記の台本へ引き継ぐ間も含む）と、選択肢を済みにする口。
 
-use areka_sakura::contract::ActorKey;
+use dola::cue::ActorKey;
 use tracing::debug;
 
 use super::{TextLayerRuntime, is_settled_ordinal};

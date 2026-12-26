@@ -176,7 +176,7 @@ fn manual_teardown(parts: GhostParts) {
 /// prefetch は OnBoot より厳密に前段ゆえ、cue 観測は barrier 反映後を含意する）。
 fn drive_until_first_cue(
     dispatcher: &std::sync::mpsc::Sender<DispatcherMsg>,
-    records: &std::sync::Arc<std::sync::Mutex<Vec<areka_sakura::contract::TalkCue>>>,
+    records: &std::sync::Arc<std::sync::Mutex<Vec<dola::cue::TalkCue>>>,
 ) {
     spin_pumping_ticks(
         "boot talk cue never fired after repeated Tick — the prefetch→talk sequence did not progress (cannot verify the barrier fence without a fired boot talk)",

@@ -14,7 +14,7 @@ use crate::host_post::{
     HEADER_STATUS, HEADER_TAG, OUTCOME_COMPLETED, OUTCOME_INTERRUPTED, PostTicket,
 };
 use crate::msg::{ChoiceInput, EventId, KanadeConfig, ShioriCall, ShioriOutcome};
-use crate::talk::TalkId;
+use areka_talk::TalkId;
 use dola::time::testing::at_ms;
 use tracing::Level;
 

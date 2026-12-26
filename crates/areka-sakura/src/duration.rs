@@ -10,7 +10,7 @@
 //! emo-text の旧 `char_wait` とは別概念であり、混同・統合しない。
 
 use crate::cluster::cluster_count;
-use crate::contract::TimeSpan;
+use dola::TimeSpan;
 
 /// per-char ノミナルウェイト（ミリ秒・**唯一の定義箇所**）。
 ///

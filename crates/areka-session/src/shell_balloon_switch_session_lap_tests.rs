@@ -31,13 +31,13 @@ use crate::shell_balloon_switch::{
 };
 use areka_ghost::dispatcher::DispatcherMsg;
 use areka_input::user_break::UserBreakWiring;
-use areka_kanade::talk::{StartTalk, TalkId};
 use areka_placement::spawn::GhostWindows;
 use areka_runtime::frame::RuntimeWiring;
 use areka_runtime::reload_args::{DescriptNotes, ReloadTarget};
 use areka_runtime::skin_switch::{SkinSwitchInFlight, SkinSwitchStage};
 use areka_runtime::spine::ScriptedShioriBackendBuilder;
 use areka_runtime::target_map::shell_target;
+use areka_talk::{StartTalk, TalkId};
 
 /// 起動のシェル（emo2）の面 0・面 10 の素の大きさ。
 const MASTER_SIZES: [(i32, i32); 2] = [(434, 687), (336, 400)];

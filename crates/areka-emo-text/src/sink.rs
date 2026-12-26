@@ -14,8 +14,7 @@
 use std::ops::ControlFlow;
 
 use areka_actor::{UiSendError, UiSender};
-use areka_sakura::contract::{CueCommand, TalkCue};
-use dola::cue::{CueProbe, OriginNotice};
+use dola::cue::{CueCommand, CueProbe, OriginNotice, TalkCue};
 
 /// UI ドレインへの搬送 envelope（`Send + 'static`）。
 ///
@@ -280,7 +279,7 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
 
-    use areka_sakura::contract::{CueCommand, CueSink, TalkCue};
+    use dola::cue::{CueCommand, CueSink, TalkCue};
     use dola::time::testing::ms;
     use log_capture_kit::count_levels;
 

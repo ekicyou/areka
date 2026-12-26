@@ -30,7 +30,7 @@ use crate::schedule::change::ChangeState;
 use crate::schedule::log_capture::{assert_not_logged, capture, logged_once};
 use crate::schedule::translate_test_support::config;
 use crate::schedule::{Action, Input, Phase, State, TermCause};
-use crate::talk::TalkCommand;
+use areka_talk::TalkCommand;
 
 /// 停止の通知（切替の相を経ていない停止＝切替の中身は無し）。
 fn stopped(cause: KanadeStopCause) -> KanadeNotice {

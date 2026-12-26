@@ -194,7 +194,7 @@ mod scope_rect {
     use areka_ghost::sylphya_wiring::ghost_asker_id;
     use areka_kanade::KanadeMsg;
     use areka_runtime::consumer_ledger::test_support::carrier_cue;
-    use areka_sakura::contract::CueSink;
+    use dola::cue::CueSink;
     use wintf::ecs::WindowHandle;
 
     use super::*;
@@ -401,13 +401,13 @@ mod scope_monitor {
     use areka_ghost::sylphya_wiring::ghost_asker_id;
     use areka_kanade::KanadeMsg;
     use areka_runtime::consumer_ledger::test_support::carrier_cue;
-    use areka_sakura::contract::CueSink;
     use areka_session::ghost_session::ghost_session_scope_monitor::{
         MonitorReading, ScopeMonitorReadSeam,
     };
     use areka_session::ghost_session::ghost_session_scope_rect::ScreenRect;
     use areka_session::ghost_session::{RuntimeRebuild, rebuild_runtime_in_place};
     use areka_session::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
+    use dola::cue::CueSink;
 
     use super::scope_rect::boot_with_windows;
     use super::*;
@@ -579,11 +579,11 @@ mod balloon_props {
     use areka_runtime::balloon_face_cue::BalloonFaceCueSink;
     use areka_runtime::consumer_ledger::test_support::carrier_cue;
     use areka_runtime::frame::RuntimeWiring;
-    use areka_sakura::contract::{ActorKey, CueCommand, CueSink, TalkCue};
     use areka_session::ghost_session::{RuntimeRebuild, rebuild_runtime_in_place};
     use areka_session::ghost_switch_test_support::{
         BALLOON, FakeShiori, RigSample, SwitchRig, copy_tree, standard_script,
     };
+    use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
     use temp_path_kit::TempPath;
 
     use super::scope_rect::boot_with_windows;

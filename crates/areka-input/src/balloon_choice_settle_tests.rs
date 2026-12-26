@@ -17,7 +17,7 @@ use areka_emo_text::place::PlaceKey;
 use areka_emo_text::sink::EmoTextSink;
 use areka_emo_text::state::SpanKind;
 use areka_runtime::spine::pump_until_idle;
-use areka_sakura::contract::{ActorKey, CueSink};
+use dola::cue::{ActorKey, CueSink};
 use wintf::executor::JoinHandle;
 
 use super::test_support::{anchor_cues, capture_logs, choice_cue, empty_runtime};

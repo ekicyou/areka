@@ -19,13 +19,14 @@ wintf = { path = "../wintf" }
 areka-runtime = { path = "../areka-runtime" }
 # キャラ窓の印と追従（本体・runtime と同じ下の層）。
 areka-placement = { path = "../areka-placement" }
-# 文字層・合成・表示・ゴースト・kanade・さくらスクリプトの型を入力の結線が名指す（どれもワークスペースの中）。
+# 文字層・合成・表示・ゴースト・kanade・会話・合図の型を入力の結線が名指す（どれもワークスペースの中）。
 areka-emo-compose = { path = "../areka-emo-compose" }
 areka-emo-present = { path = "../areka-emo-present" }
 areka-emo-text = { path = "../areka-emo-text" }
 areka-ghost = { path = "../areka-ghost" }
 areka-kanade = { path = "../areka-kanade" }
-areka-sakura = { path = "../areka-sakura" }
+areka-talk = { path = "../areka-talk" }
+dola = { path = "../dola" }
 # 乗っている名前の知らせを seriko の受け口へ送る。
 areka-seriko = { path = "../areka-seriko" }
 bevy_ecs = { workspace = true }
@@ -48,5 +49,5 @@ areka-emo-atlas = { path = "../areka-emo-atlas" }
 # runtime と配置のテストの支えを入力のテストにだけ開ける。本番の表の同じ依存に機能を足すだけ。
 areka-runtime = { path = "../areka-runtime", features = ["test-support"] }
 areka-placement = { path = "../areka-placement", features = ["test-support"] }
-# テストの時刻の組み立て（`dola::time::testing` の `ms`）を使う。
+# テストの時刻の組み立て（`dola::time::testing` の `ms`）を使う。本番の表の同じ依存に機能を足すだけ。
 dola = { path = "../dola", features = ["test-support"] }

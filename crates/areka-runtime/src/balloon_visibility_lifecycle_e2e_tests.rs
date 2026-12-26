@@ -21,10 +21,9 @@ use std::rc::Rc;
 use std::sync::mpsc;
 
 use areka_emo_present::EmoPresenter;
-use areka_sakura::ActorKey;
 use areka_sakura::sysvar::SystemVarSnapshot;
 use bevy_ecs::world::World;
-use dola::cue::{CueCommand, CuePlayer, TalkCue};
+use dola::cue::{ActorKey, CueCommand, CuePlayer, TalkCue};
 use dola::time::testing::ms;
 use dola::{TimePoint, TimeSpan};
 use wintf::ecs::FrameTime;

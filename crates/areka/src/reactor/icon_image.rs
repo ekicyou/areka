@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use areka_emo_atlas::{DecodedImage, ElementDecoder, WicDecoderArm};
 use areka_reactor::{IconPixels, UnusablePicture};
-use areka_sakura::contract::GhostPlace;
 use areka_sakura::talk_path::{self, SearchOrder, Unresolved};
+use areka_talk::GhostPlace;
 
 /// `icon` を使えない理由（どれも最後に見た場所つき）。
 #[derive(Debug, Clone, PartialEq, Eq)]

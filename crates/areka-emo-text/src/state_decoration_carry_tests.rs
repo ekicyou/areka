@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use areka_emo_compose::{BoxName, FontFollow};
-use areka_sakura::contract::CueCommand;
+use dola::cue::CueCommand;
 
 use super::super::route_tests::{key, select, show};
 use super::super::test_support::{at, cue, write};

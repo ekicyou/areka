@@ -8,7 +8,7 @@ use crate::writing::WritingMode;
 use areka_parsers::balloon::{
     BalloonModel, Font, FontColor, Origin, ValidRect, WindowPosition, WordWrapPoint,
 };
-use areka_sakura::contract::ActorKey;
+use dola::cue::ActorKey;
 
 /// テスト画像原寸（image px・region.rs の檻と同一値）。
 pub(crate) const IMAGE: (u32, u32) = (400, 224);

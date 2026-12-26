@@ -1,6 +1,6 @@
 //! 入り切りと全員の終了のテスト。
 
-use areka_kanade::talk::{StartKind, TalkId};
+use areka_talk::{StartKind, TalkId};
 use dola::time::testing::at_ms;
 
 use super::test_support::*;

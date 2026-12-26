@@ -13,7 +13,7 @@
 use super::change::is_change_phase;
 use super::{Action, Input, Phase, State, current_talk_id, events};
 use crate::change::{GapLeft, GapRaise, MarkedEnd, RaiseOutcome, TalkGap};
-use crate::talk::{TalkDone, TalkEndReason, TalkId};
+use areka_talk::{TalkDone, TalkEndReason, TalkId};
 
 /// 台詞の切れ目の見張り（[`State::talk_gap`]・高々 1 つ）。
 pub(crate) struct GapWatch {

@@ -30,9 +30,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use areka_emo_compose::{BindSet, ImportFrame, PatternFrame, PatternState};
-use areka_sakura::{ActorKey, TalkCue};
 use dola::TimePoint;
-use dola::cue::OriginNotice;
+use dola::cue::{ActorKey, OriginNotice, TalkCue};
 
 use crate::calls::CallOutcome;
 use crate::origin::CellHistory;

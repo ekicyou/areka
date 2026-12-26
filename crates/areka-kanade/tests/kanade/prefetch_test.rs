@@ -23,7 +23,8 @@
 use std::sync::{Arc, Mutex};
 
 use areka_kanade::resources::{ResourceOutcome, ResourceSink};
-use areka_kanade::{CloseReason, KanadeConfig, KanadeMsg, TalkCommand, spawn_kanade};
+use areka_kanade::{CloseReason, KanadeConfig, KanadeMsg, spawn_kanade};
+use areka_talk::TalkCommand;
 
 use super::common::{
     CallMethod, DEFAULT_TIMEOUT, FailKind, FailOn, Fixture, MockShiori, QuitPolicy, RecordedCall,

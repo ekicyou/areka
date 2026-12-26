@@ -38,9 +38,9 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use areka_sakura::cluster::clusters;
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue, TimeDelta, TimePoint, TimeSpan};
 use areka_sakura::reveal::chunk_reveal_offsets;
-use dola::cue::OriginNotice;
+use dola::cue::{ActorKey, CueCommand, OriginNotice, TalkCue};
+use dola::{TimeDelta, TimePoint, TimeSpan};
 
 use crate::inline_marker::{MARKER_GLYPH, is_marker_carrier};
 use crate::look::{StyleId, StyleTable};

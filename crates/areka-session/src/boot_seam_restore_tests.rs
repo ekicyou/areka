@@ -1,9 +1,9 @@
 use super::*;
-use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_placement::balloon_limit::BALLOON_LIMIT_CLAMP_TAG;
 use areka_placement::follow::MonitorSnapshot;
 use areka_placement::follow::OffsetBase;
 use areka_placement::resolver::{Anchor, PointPx, RectPx, ScopePlacement, SizePx};
+use areka_user_data::profile_areka_root;
 use log_capture_kit::{ExpectField, capture, expect_one};
 use std::path::Path;
 use temp_path_kit::TempPath;

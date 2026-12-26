@@ -4,10 +4,10 @@
 //! 手動の位置で選択肢の当たりの写しが戻した分だけずれること（`committed` を通る）を固定する。
 //! 「手動か」は私有の表を `marker_visibility(..).down`（＝手動の位置が在る）で読む。
 
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::World;
 use dola::TimePoint;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::{TimeSpan, time::testing::ms};
 
 use super::box_sync_tests::fixture;

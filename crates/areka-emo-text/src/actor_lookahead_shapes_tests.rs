@@ -6,9 +6,9 @@
 //! 次のトーク、字の無い行の後の字と後から届く `\f[height,…]`、
 //! 先渡しがバルーンの装着・箱の束より先に届く起動直後の順を見る。
 
-use areka_sakura::contract::{ActorKey, FONT_TAG_CARRIER};
+use areka_sakura::contract::FONT_TAG_CARRIER;
 use dola::TimePoint;
-use dola::cue::{CueCommand, CuePayload};
+use dola::cue::{ActorKey, CueCommand, CuePayload};
 use dola::time::testing::at_ms;
 
 use super::SurfaceRef;

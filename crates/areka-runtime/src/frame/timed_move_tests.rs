@@ -3,7 +3,6 @@
 use std::sync::mpsc::{Receiver, channel};
 
 use areka_emo_compose::ScaleRatio;
-use areka_kanade::talk::{FlowId, ReleaseLine};
 use areka_placement::diag::WindowKind;
 use areka_placement::dpi_sync::DpiSyncHold;
 use areka_placement::follow::{Anchored, OsuwariSeat, ShownShellScale, begin_osuwari};
@@ -11,8 +10,9 @@ use areka_placement::osuwari_args::OsuwariSpec;
 use areka_placement::resolver::{Anchor, PointPx};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::sticky_group_ledger::{apply_set_sticky, seed_sticky_descript};
-use areka_sakura::{EasingChoice, TalkId};
+use areka_sakura::EasingChoice;
 use areka_sylphya::PersistKey;
+use areka_talk::{FlowId, ReleaseLine, TalkId};
 use bevy_ecs::prelude::Entity;
 use dola::time::testing::{at_ms, ms};
 use dola::{TimePoint, TimeSpan};

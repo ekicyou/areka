@@ -1,6 +1,6 @@
 //! 切り替え・「呼ぶ」の予約のテスト。
 
-use areka_kanade::talk::{StartKind, TalkId};
+use areka_talk::{StartKind, TalkId};
 use dola::time::testing::at_ms;
 
 use super::test_support::*;

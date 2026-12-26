@@ -34,7 +34,7 @@ use areka_emo_text::segment::{SegmentPlan, segment_plan};
 use areka_emo_text::state::{TextItem, TextLayerState};
 use areka_emo_text::writing::WritingMode;
 use areka_parsers::balloon::BalloonModel;
-use areka_sakura::contract::ActorKey;
+use dola::cue::ActorKey;
 
 /// 相方（エモ）側バルーンの面別上書き層（scope 1・`balloonk0.png` 288×203 向け）。
 const KERO_OVERLAY: &str = "balloonk0s.txt";
@@ -463,7 +463,7 @@ fn sakura_side_wrap_positions_match_a_soft_only_reference() {
     state.apply_cue(&support::cue(
         "0",
         ms(0),
-        areka_sakura::contract::CueCommand::Text(text.clone()),
+        dola::cue::CueCommand::Text(text.clone()),
         ms(0),
     ));
 

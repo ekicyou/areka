@@ -8,7 +8,7 @@ use crate::schedule::log_capture::CapturedEvent;
 use crate::schedule::log_capture::{assert_not_logged, logged_once, step_capturing};
 use crate::schedule::translate_test_support::{active, config, steady_none};
 use crate::schedule::{Action, Input, Phase, State, TermCause, step};
-use crate::talk::TalkId;
+use areka_talk::TalkId;
 use dola::time::testing::at_ms;
 
 fn close_pending() -> State {

@@ -46,8 +46,8 @@ use crate::schedule::translate::TranslateResult;
 use crate::schedule::{Action, Input, State, step};
 use crate::shiori::ShioriProbe;
 use crate::shiori::real::ABSENT_REFERENCE;
-use crate::talk::TalkCommand;
 use crate::translate::TranslateSeams;
+use areka_talk::TalkCommand;
 
 /// kanade アクターを起動する（areka-actor 規約: スレッド名 "kanade"）。
 ///

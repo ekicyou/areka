@@ -1,10 +1,10 @@
 //! 提示が文字の面に余白を付ける時期と回数・付けられないときの記録のテスト。
 
 use areka_parsers::balloon::{BalloonModel, Font, FontColor, Origin, ValidRect};
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::Children;
 use dola::TimePoint;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::testing::{at_ms, ms};
 use log_capture_kit::CapturedEvent;
 use wintf::ecs::{AlphaMaskResource, Arrangement, OwnSurface};

@@ -1,6 +1,7 @@
 use super::test_support::NEG_WINDOW;
 use super::*;
-use crate::contract::{CueCommand, TalkCue, TalkId};
+use areka_talk::TalkId;
+use dola::cue::{CueCommand, TalkCue};
 use dola::time::testing::at_ms;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::time::Duration;

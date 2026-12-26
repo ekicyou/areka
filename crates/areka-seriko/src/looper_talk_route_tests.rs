@@ -8,9 +8,9 @@ use std::collections::BTreeMap;
 
 use areka_emo_compose::{EmoWorld, SurfaceKeyOutcome, box_index, fold_boxes};
 use areka_parsers::shell::{parse, parse_boxes};
-use areka_sakura::CueCommand;
 use areka_sakura::contract::APPEND_TAG_CARRIER;
 use dola::TimeSpan;
+use dola::cue::CueCommand;
 use dola::time::testing::{at_ms, ms};
 
 use super::test_support::{started, switch};

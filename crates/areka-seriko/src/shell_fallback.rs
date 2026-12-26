@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use areka_sakura::ActorKey;
+use dola::cue::ActorKey;
 
 /// シェルの差し替えで、今の面が新しいシェルに無いときの戻り先。
 #[derive(Debug, Clone, Default)]

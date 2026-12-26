@@ -7,8 +7,8 @@ use areka_actor::{ReplyReceiver, RetainedReceiver, reply_channel};
 use areka_emo_atlas::AtlasTable;
 use areka_emo_compose::{BindSet, EmoWorld, PatternState};
 use areka_emo_present::{PresentCommand, PresentOutcome};
-use areka_sakura::ActorKey;
 use areka_seriko::{DisplayCommand, RebaseKind, RebasedShow, SurfaceOutput};
+use dola::cue::ActorKey;
 use log_capture_kit::{LineFormat, capture_lines};
 
 use super::PresentBridge;

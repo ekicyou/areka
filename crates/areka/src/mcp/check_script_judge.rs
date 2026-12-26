@@ -8,13 +8,13 @@
 
 use std::ops::Range;
 
-use areka_kanade::talk::is_parallel_script;
 use areka_mcp::tools::check_script::{Diagnostic, Kind};
 use areka_parsers::sakura::{Instruction, Read};
 use areka_sakura::compile::choice_timeout_of;
 use areka_sakura::strict::{self, CharCursor, DetectionPoint, StrictJudges};
 use areka_sakura::{AnchorIssue, ParallelRead, pair_anchors, read_all};
 use areka_seriko::{SkinLookup, balloon_missing, surface_missing};
+use areka_talk::is_parallel_script;
 
 /// 命令を台本の順に 1 つずつ見て診断の列を作る。`facts` が None＝窓の無いゴースト（surface とバルーンを診ない）。
 /// `\e`・`\-` で打ち切らない（再生はされないが、書いてある誤りは知らせる）。アンカーの対応の崩れだけは、

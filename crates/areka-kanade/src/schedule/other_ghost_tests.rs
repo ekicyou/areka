@@ -9,8 +9,7 @@ use crate::schedule::translate_test_support::{
     active, change_request, config as cfg, non_steady_states, pass_translate, steady, strings,
 };
 use crate::schedule::{Action, Input, Phase, State, phase_label, step};
-use crate::talk::{TalkId, TalkSender};
-use areka_talk::SecurityLevel;
+use areka_talk::{SecurityLevel, TalkId, TalkSender};
 use std::sync::Arc;
 use tracing::Level;
 
@@ -155,9 +154,9 @@ fn talk_number_change_does_not_discard_the_reply() {
     assert_eq!(actions.len(), 1);
     let (s, _) = step(
         s,
-        Input::TalkDone(crate::talk::TalkDone {
+        Input::TalkDone(areka_talk::TalkDone {
             talk_id: TalkId(4),
-            reason: crate::talk::TalkEndReason::Ended,
+            reason: areka_talk::TalkEndReason::Ended,
             quit_reserved: false,
         }),
         &cfg(),
@@ -253,9 +252,9 @@ fn failure_reply_during_playback_is_queued_and_starts_after_the_talk_ends() {
         assert_eq!(s.waits.entries().count(), 1, "{origin}");
         assert_eq!(crate::schedule::current_talk_id(&s.phase), Some(TalkId(4)));
 
-        let done = Input::TalkDone(crate::talk::TalkDone {
+        let done = Input::TalkDone(areka_talk::TalkDone {
             talk_id: TalkId(4),
-            reason: crate::talk::TalkEndReason::Ended,
+            reason: areka_talk::TalkEndReason::Ended,
             quit_reserved: false,
         });
         let (s, actions) = pass_translate(step(s, done, &cfg()), &cfg());
@@ -268,7 +267,7 @@ fn failure_reply_during_playback_is_queued_and_starts_after_the_talk_ends() {
             })
             .expect("終わった後に始まる");
         assert_eq!(started.script, r"\0失敗\e", "{origin}");
-        assert_eq!(started.kind, crate::talk::StartKind::WhenIdle, "{origin}");
+        assert_eq!(started.kind, areka_talk::StartKind::WhenIdle, "{origin}");
     }
 }
 
@@ -281,7 +280,7 @@ fn failure_reply_while_idle_starts_only_when_idle() {
             Action::StartTalk(start) => Some(start.kind),
             _ => None,
         });
-        assert_eq!(kind, Some(crate::talk::StartKind::WhenIdle), "{origin}");
+        assert_eq!(kind, Some(areka_talk::StartKind::WhenIdle), "{origin}");
     }
 }
 
@@ -309,9 +308,9 @@ fn failure_reply_queued_during_playback_keeps_the_original_event_and_references(
         let queued = s.waits.entries().next().expect("列に入る");
         assert_eq!(queued.source, expected, "{origin}");
 
-        let done = Input::TalkDone(crate::talk::TalkDone {
+        let done = Input::TalkDone(areka_talk::TalkDone {
             talk_id: TalkId(4),
-            reason: crate::talk::TalkEndReason::Ended,
+            reason: areka_talk::TalkEndReason::Ended,
             quit_reserved: false,
         });
         let (_, actions) = step(s, done, &cfg());

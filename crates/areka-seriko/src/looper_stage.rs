@@ -2,8 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use areka_sakura::ActorKey;
 use dola::TimePoint;
+use dola::cue::ActorKey;
 
 use super::exclusive::{ExclusiveEndCause, log_exclusive_end};
 use super::{LoopRuntime, any_talk};

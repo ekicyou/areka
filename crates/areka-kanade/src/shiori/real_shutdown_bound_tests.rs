@@ -8,7 +8,7 @@ use crate::change::KanadeNotice;
 use crate::host_post::{HostPost, PostOptions};
 use crate::msg::{CloseReason, KanadeConfig, KanadeStopCause, KanadeStopped};
 use crate::shiori::probe::{ShioriCut, WaitBudget};
-use crate::talk::TalkCommand;
+use areka_talk::TalkCommand;
 use std::sync::mpsc;
 use std::sync::{Condvar, Mutex};
 use std::time::Instant;

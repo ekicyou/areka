@@ -3,8 +3,8 @@
 use std::sync::Arc;
 use std::sync::mpsc::Sender;
 
-use areka_ghost::sink::{BootCueSink, TalkMeta};
-use areka_kanade::talk::{ScriptOrigin, SecurityLevel, SpokenTalk, TalkId};
+use areka_ghost::sink::BootCueSink;
+use areka_talk::{ScriptOrigin, SecurityLevel, SpokenTalk, TalkId, TalkMeta};
 use dola::cue::TalkCue;
 use tracing::{debug, warn};
 use wintf::ecs::world::TickWaker;

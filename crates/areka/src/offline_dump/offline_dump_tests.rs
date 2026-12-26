@@ -415,7 +415,7 @@ fn each_scope_dumps_its_own_default_binds_and_dump_bind() {
             "{scope} {bind:?}: {events:?}"
         );
         if bind.is_none() {
-            let key = areka_sakura::ActorKey::from(scope.to_string().as_str());
+            let key = dola::cue::ActorKey::from(scope.to_string().as_str());
             assert_eq!(
                 screen.current_binds(&key).ids(),
                 want,

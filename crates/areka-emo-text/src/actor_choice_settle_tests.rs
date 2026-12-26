@@ -14,8 +14,8 @@
 //! 消えること・済みと提示で WARN 0 行・済んだ行の強調が読み戻しに出ないこと・済む前と後で強調なしの
 //! 読み戻しが同じことを固定する（押下のハンドラからの通しは `areka` の `balloon_choice_settle_tests.rs`）。
 
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue};
 use dola::TimePoint;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::testing::ms;
 
 use super::test_support::{balloon, choice, instant};

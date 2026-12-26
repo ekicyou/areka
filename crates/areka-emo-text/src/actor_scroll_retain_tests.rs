@@ -28,8 +28,8 @@
 use areka_parsers::balloon::{
     BalloonModel, Font, FontColor, Origin, ValidRect, WindowPosition, WordWrapPoint,
 };
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue};
 use bevy_ecs::prelude::World;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::{TimePoint, TimeSpan, time::testing::ms};
 
 use super::test_support::{

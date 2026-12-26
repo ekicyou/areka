@@ -19,8 +19,8 @@ use std::sync::{Arc, Mutex};
 
 use areka_ghost::sink::BootCueSink;
 use areka_kanade::{ExecutionStateUpdate, KanadeMsg};
-use areka_sakura::TalkId;
 use areka_sakura::sysvar::SystemVarSnapshot;
+use areka_talk::TalkId;
 use dola::cue::{CuePlayer, CueSink};
 use dola::{TimePoint, TimeSpan};
 
@@ -110,11 +110,7 @@ impl Cage {
         let mut lifecycle =
             BalloonLifecycleSink::new(self.lifecycle_tx.clone(), self.wiring().clock.clone())
                 .clone_box();
-        lifecycle.begin_talk(
-            TALK,
-            areka_sakura::contract::ScriptOrigin::GHOST,
-            &Default::default(),
-        );
+        lifecycle.begin_talk(TALK, areka_talk::ScriptOrigin::GHOST, &Default::default());
         let mut player = CuePlayer::from_sheet(&sheet).expect("起点を刻んだ台本");
         player.register_sink(lifecycle);
         player.register_sink(Box::new(recorded.clone()));

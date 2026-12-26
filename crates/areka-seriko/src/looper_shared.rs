@@ -1,7 +1,7 @@
 //! `shared-index` の引き継ぎ: `\s` で面を離れる時の控えと、入る時に同じ pattern 番号のコマから続ける置き方。
 
-use areka_sakura::ActorKey;
 use dola::TimePoint;
+use dola::cue::ActorKey;
 
 use super::exclusive::{ExclusiveEndCause, holder_at, log_end};
 use super::{Playback, SlotPlayback, push_top};

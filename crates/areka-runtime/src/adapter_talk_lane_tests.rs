@@ -4,13 +4,12 @@ use std::collections::BTreeMap;
 
 use areka_emo_compose::{BindSet, PatternState};
 use areka_emo_present::PresentCommand;
-use areka_sakura::ActorKey;
 use areka_seriko::{
     BindResolver, DefaultBinds, DisplayCommand, SerikoLoopConfig, StageNote, SurfaceOutput,
     SurfaceResolver, spawn_seriko,
 };
 use dola::TimeSpan;
-use dola::cue::{CueCommand, CueSink, TalkCue};
+use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
 use dola::time::testing::at_ms;
 
 use super::PresentBridge;

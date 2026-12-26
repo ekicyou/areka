@@ -44,8 +44,8 @@ use areka_emo_compose::{BindSet, ComposeMethod, EmoWorld, PatternFrame, PatternS
 use areka_parsers::shell::{
     Animation, AppendTarget, DefRef, DrawMethod, Interval, Pattern, PatternWait, Shell, Surface,
 };
-use areka_sakura::{ActorKey, CueSink, TalkCue};
 use areka_seriko::{AnimationTable, DisplayCommand, LoopRng, SerikoLoopConfig, SurfaceResolver};
+use dola::cue::{ActorKey, CueSink, TalkCue};
 use log_capture_kit::{LineFormat, format_line, install_global_capture_all};
 
 mod common;

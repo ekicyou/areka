@@ -10,7 +10,7 @@
 use std::collections::BTreeMap;
 
 use areka_emo_compose::{BindSet, PatternState};
-use areka_sakura::{ActorKey, CueCommand, TalkCue};
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::{TimePoint, TimeSpan};
 
 use crate::LoopRng;

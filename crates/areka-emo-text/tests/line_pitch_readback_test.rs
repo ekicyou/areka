@@ -36,8 +36,8 @@ use areka_emo_text::region::TextRegion;
 use areka_emo_text::state::TextLayerConfig;
 use areka_emo_text::writing::WritingMode;
 use areka_parsers::balloon::{BalloonModel, parse_str};
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue};
 use bevy_ecs::prelude::World;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 
 // ══ 裁定値（裁定 2026-09-05） ═════════════════════════════════════
 

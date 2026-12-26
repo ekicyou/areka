@@ -355,7 +355,7 @@ fn shiori_reply_dropped_maps_to_ipc_and_logs() {
 
 #[test]
 fn talk_command_send_failure_logs_error_and_continues() {
-    use crate::talk::{StartTalk, TalkId};
+    use areka_talk::{StartTalk, TalkId};
 
     let (sakura_tx, sakura_rx) = mpsc::channel::<TalkCommand>();
     drop(sakura_rx); // 送出は必ず Err。
@@ -699,7 +699,7 @@ fn choice_fixed_ids_pass_the_static_guard_and_are_sent() {
 
 /// 檻用の talk 指示 3 形バッチ（投函順が下流での観測順である＝順序保存の契約）。
 fn talk_action_batch() -> Vec<Action> {
-    use crate::talk::{StartTalk, TalkId};
+    use areka_talk::{StartTalk, TalkId};
     vec![
         Action::ResolveChoice {
             talk_id: TalkId(7),
@@ -712,7 +712,7 @@ fn talk_action_batch() -> Vec<Action> {
 
 #[test]
 fn choice_actions_map_to_talk_commands_and_preserve_order() {
-    use crate::talk::TalkId;
+    use areka_talk::TalkId;
 
     let (shiori_tx, _rec_rx, shiori_handle) = spawn_mock_shiori(benign);
     let (sakura_tx, sakura_rx) = mpsc::channel::<TalkCommand>();
@@ -773,7 +773,7 @@ fn choice_actions_map_to_talk_commands_and_preserve_order() {
 // 失敗する talk 指示 2 件の**後ろ**に置いた ShioriUnload が実行され last_reply が満ちることを見る。
 #[test]
 fn talk_command_send_failure_does_not_abort_the_action_batch() {
-    use crate::talk::TalkId;
+    use areka_talk::TalkId;
 
     let (shiori_tx, _rec_rx, shiori_handle) = spawn_mock_shiori(benign);
     let (sakura_tx, sakura_rx) = mpsc::channel::<TalkCommand>();

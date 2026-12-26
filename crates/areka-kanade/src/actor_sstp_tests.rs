@@ -10,8 +10,8 @@ use crate::schedule::Phase;
 use crate::schedule::log_capture::{capture, logged_once};
 use crate::schedule::translate_test_support::config;
 use crate::sstp::{SstpNotifyOutcome, SstpSendOutcome};
-use crate::talk::{TalkDone, TalkEndReason};
 use areka_actor::ReplyReceiver;
+use areka_talk::{TalkDone, TalkEndReason};
 use std::sync::mpsc::{self, Receiver};
 use tracing::Level;
 

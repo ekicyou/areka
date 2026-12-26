@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use areka_emo_compose::{BoxName, BoxSelect, TextRoute};
-use areka_sakura::contract::ActorKey;
+use dola::cue::ActorKey;
 
 pub use areka_emo_compose::SurfaceKeyOutcome;
 

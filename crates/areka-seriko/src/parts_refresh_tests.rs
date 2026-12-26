@@ -1,7 +1,7 @@
 //! 部品の時計の檻（出来事の直後の作り直し・時計を捨てる口・記録）。
 
 use areka_emo_compose::{BindSet, PatternState};
-use areka_sakura::ActorKey;
+use dola::cue::ActorKey;
 use dola::time::testing::{at_ms, ms};
 
 use super::tests::{calls, cell_of, count, no_binds, overlay, refresh_at, tick, tick_at};

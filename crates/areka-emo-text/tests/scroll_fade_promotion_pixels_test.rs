@@ -11,9 +11,9 @@ mod support;
 #[path = "scroll_fade_pixels/mod.rs"]
 mod pixels;
 
-use areka_sakura::contract::CueCommand;
 use bevy_ecs::prelude::{Entity, World};
 use bevy_ecs::system::SystemState;
+use dola::cue::CueCommand;
 use log_capture_kit::CapturedEvent;
 use wintf::ecs::{SurfaceImage, SurfaceReadback};
 

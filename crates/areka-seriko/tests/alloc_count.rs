@@ -17,13 +17,14 @@ use std::sync::{Arc, Condvar, LazyLock, Mutex, PoisonError};
 
 use alloc_count_kit::{AllocSession, AllocSite, AllocTally, CountSessionMarker};
 use areka_emo_compose::EmoWorld;
-use areka_sakura::{CueSink, TimePoint, TimeSpan};
 use areka_seriko::{
     AnimationTable, BindResolver, DefaultBinds, DisplayCommand, SerikoLoopConfig, SurfaceOutput,
     SurfaceResolver, build_static_bindset, seeded_rng, spawn_seriko,
 };
 use common::emote_cue;
+use dola::cue::CueSink;
 use dola::time::testing::{at_ms, ms};
+use dola::{TimePoint, TimeSpan};
 use log_capture_kit::CaptureWindowMarker;
 use sample_ghost_kit::SampleRoot;
 use tracing::subscriber::Interest;

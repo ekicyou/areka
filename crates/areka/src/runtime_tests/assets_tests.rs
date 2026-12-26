@@ -30,7 +30,7 @@ fn screen_binds_split_per_scope_on_shared_scope_fixture() {
     assert!(shell.bake_failures.is_empty(), "{:?}", shell.bake_failures);
 
     let mut states = ScopeStates::new(shell.static_binds);
-    let key = |s: &str| areka_sakura::ActorKey::from(s);
+    let key = |s: &str| dola::cue::ActorKey::from(s);
     let ids = |states: &ScopeStates, scope: &str| states.current_binds(&key(scope)).ids().to_vec();
     assert_eq!(
         ids(&states, "0"),

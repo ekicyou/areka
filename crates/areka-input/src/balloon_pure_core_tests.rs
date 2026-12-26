@@ -1,6 +1,6 @@
 use super::test_support::{TWO_BOX_SHELL, row};
 use super::*;
-use areka_sakura::ActorKey;
+use dola::cue::ActorKey;
 
 // -------------------------------------------------------------------------
 // hit_choice_row 純関数檻

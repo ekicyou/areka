@@ -20,8 +20,7 @@ use crate::schedule::translate_test_support::{
     active, boot_until_greeting_deferred, config, only_get, pass_translate, steady, steady_none,
     strings,
 };
-use crate::talk::{StartTalk, TalkDone, TalkEndReason, TalkId};
-use areka_talk::SecurityLevel;
+use areka_talk::{SecurityLevel, StartTalk, TalkDone, TalkEndReason, TalkId};
 
 const SCRIPT: &str = r"\0台本\e";
 const TRANSLATED: &str = r"\0訳した台本\e";

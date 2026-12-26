@@ -10,7 +10,7 @@ use super::{Action, ActiveTalk, Input, Phase, State, TermCause, step};
 use crate::msg::{CloseReason, KanadeConfig};
 use crate::schedule::translate_test_support::config;
 use crate::status::{BalloonBinding, ExecutionStateUpdate, ExternalStates};
-use crate::talk::{TalkDone, TalkEndReason, TalkId};
+use areka_talk::{TalkDone, TalkEndReason, TalkId};
 use dola::time::testing::at_ms;
 
 fn binding(character_id: u32, balloon_id: u32) -> BalloonBinding {

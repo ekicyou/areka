@@ -1,8 +1,8 @@
 //! looper の子: 台本の合図の後の作り直し（[`LoopRuntime::refresh`]）。
 
 use areka_emo_compose::PatternState;
-use areka_sakura::ActorKey;
 use dola::TimePoint;
+use dola::cue::ActorKey;
 
 use super::bind_clock::renew_dressed;
 use super::hover_renew::renew_hovered;

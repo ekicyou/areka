@@ -8,7 +8,7 @@ use crate::msg::{ShioriCall, ShioriFailure};
 use crate::schedule::log_capture::{capture, logged_once};
 use crate::schedule::translate_test_support::{config, only_get, strip_answer};
 use crate::schedule::{ActiveTalk, Input, step};
-use crate::talk::TalkId;
+use areka_talk::TalkId;
 use dola::time::testing::at_ms;
 use tracing::Level;
 

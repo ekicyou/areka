@@ -4,7 +4,7 @@
 use areka_emo_compose::{
     Cell, ComposeMethod, EmoWorld, FilmId, PartKey, PatternFrame, PatternState,
 };
-use areka_sakura::{ActorKey, CueCommand, TalkCue};
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::testing::ms;
 use dola::{TimePoint, TimeSpan};
 use log_capture_kit::{LineFormat, capture_lines};

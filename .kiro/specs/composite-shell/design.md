@@ -54,9 +54,9 @@
 
 依存は左から右の向きだけとする。
 
-`areka-parsers` → `areka-emo-atlas` → `areka-emo-compose` → {`areka-emo-present`, `areka-seriko`} → {`areka-placement`, `areka-emo-text`} → `areka-runtime` → `areka-session` → `areka`（`areka-ghost` は `areka-parsers` より後、`areka-placement` より前）
+`areka-parsers` → `areka-emo-atlas` → `areka-emo-compose` → {`areka-emo-present`, `areka-seriko`} → {`areka-placement`, `areka-emo-text`} → `areka-runtime` → `areka-session` → `areka`（`areka-ghost` は `areka-parsers` より後、`areka-runtime` より前。`areka-placement` は `areka-ghost` に依存しない）
 
-- `areka-emo-present` は `areka-ghost` に依存しない。相手を探す口は trait `ShellLocator` で受け、`areka-ghost` を知る `areka-placement` が実装する。
+- `areka-emo-present` は `areka-ghost` に依存しない。相手を探す口は trait `ShellLocator` で受け、`areka-ghost` を知る `areka-runtime` が実装する。`areka-placement` は `&dyn ShellLocator` を引数で受ける。
 - `areka-seriko` は `areka-emo-present` に依存しない。共有する `Lenders` は `areka-emo-compose` に置く。
 - 新しい外部クレートは足さない。
 
@@ -143,7 +143,7 @@ graph TB
 | `areka-seriko/src/bind_lent.rs` | 借り口が在るときの着せ替えの表・当て方 | 1 |
 | `areka-seriko/src/bind_list.rs` | 着せ替えの一覧の値（要件 9） | 1 |
 | `areka-seriko/src/state_dress.rs` | `ScopeStates` の子。名前の控えと、最後に出した借り口 | 1 |
-| `areka-placement/src/shell_locator.rs` | `ShellLocator` を `BasewareRoots` で実装する | 1 |
+| `areka-runtime/src/shell_locator.rs` | `ShellLocator` を `BasewareRoots` で実装する | 1 |
 | `doc/composite-shell.md`（根の `doc/`） | 作者向けの文書 | 1・2 |
 
 ### 変えるファイル
@@ -156,6 +156,7 @@ graph TB
 | `areka-parsers/src/shell/{boxes,undrawn}.rs`（127・69） | 上書きのブレスの中の箱を捨てずに運ぶ | 2 |
 | `areka-parsers/src/package/{resolve_bind,mod}.rs`（328・46） | `read_bindgroup_defaults` を公開する | 1 |
 | `areka-ghost/src/{catalog_shells,lib}.rs`（213・−） | `alias_shells` を `pub(crate)` に。公開の並び | 1 |
+| `areka-ghost/src/catalog_roots.rs`（605） | `pub(crate)` の `root_key` を `pub` にする | 1 |
 | `areka-emo-compose/src/world.rs`（581） | `build_with` が空の `Lenders` を置く。`asset_space` を組ごとの値で返す口 | 1 |
 | `areka-emo-compose/src/surface_keys.rs`（52） | `Shared` の表と `LentKeys` を持つ | 1 |
 | `areka-emo-compose/src/{atlas_bind,import,hit_mask}.rs`（276・318・117） | 絵を借り口の組で引く | 1 |
@@ -172,7 +173,7 @@ graph TB
 | `areka-seriko/src/{actor,actor_scope,looper,looper_stage}.rs`（791・177・933・−） | `SerikoReplace` に名指しの既定の候補を足し、差し替えで入れ替える。着せ替えを戻す合図を受ける | 1 |
 | `areka-emo-text/src/state_route.rs` | `SurfaceFallback` に番号の引き継ぎを持つ | 1 |
 | `areka-placement/src/{measure,descript_window_keys,lib}.rs`（637・281・662） | 最初に出すサーフェス・欠けたときの大きさ・`ShellLocator` の受け渡し | 1 |
-| `areka-runtime/src/{assets,switch_assets,scope_build,shell_box_assets,shell_carry,lib}.rs` | 探す口の受け渡し・失敗に数えない絵・番号と着せ替えの引き継ぎ・`naming_defaults` を `candidates_in` から作る | 1 |
+| `areka-runtime/src/{assets,switch_assets,scope_build,shell_box_assets,shell_carry,lib}.rs` | 探す口の受け渡し・失敗に数えない絵・番号と着せ替えの引き継ぎ・`naming_defaults` を `candidates_in` から作る。`lib.rs` に `shell_locator` の宣言を足す | 1 |
 | `areka-runtime/src/frame/{switch,attach}.rs`（937・577） | 引き継ぎの材料を渡す。`switch.rs` に足すのは呼び出しだけ | 1 |
 | `areka-session/src/{ghost_session,shell_balloon_switch}.rs`（763・483） | 根の並びを渡す | 1 |
 | `areka/src/offline_dump/{mod,bind_spec}.rs`（312・107） | 探す口と、借り口を含む着せ替えの表 | 1 |
@@ -186,7 +187,7 @@ graph TB
 |---|---|---|---|---|
 | 書き方の読み（`lender.rs`） | parsers | 欄・見出しを型へ | 1.1–1.8, 3.1, 3.4, 4.1–4.6, 10.3 | Service |
 | `find_lender` | ghost | 相手のフォルダを探す | 2.1–2.10 | Service |
-| `ShellLocator` | present・placement | 探す口 | 2, 12.3, 12.5 | Service |
+| `ShellLocator` | present・runtime | 探す口 | 2, 12.3, 12.5 | Service |
 | `weave` | present | 取り込み | 5, 6.1–6.4, 7, 10, 11, 14 | Service |
 | `Lenders` | compose | 借り口の表 | 5.1–5.4, 6, 8.5, 8.18 | State |
 | `LentKeys` | compose | 鍵の解決 | 3, 4, 6.1 | Service |
@@ -251,7 +252,7 @@ impl ElementPath {
 pub fn overlay_binds(base: &ScopeBinds, over: &ScopeBinds) -> ScopeBinds;
 ```
 
-### areka-ghost・areka-placement
+### areka-ghost・areka-emo-present・areka-runtime
 
 #### 相手を探す（`catalog_lender.rs`）
 
@@ -283,6 +284,8 @@ pub fn find_lender(roots: &BasewareRoots, home: &LenderHome, ghost: Option<&str>
 
 ```rust
 pub trait ShellLocator {
+    /// 出すシェル自身の、同じフォルダかを比べる字と、属する入れ物。
+    fn own_home(&self, ghost_dir: &Path, shell_dir: &Path) -> (String, ShellHome);
     fn locate(&self, home: &ShellHome, name: &LenderName) -> Result<LocatedShell, LocateMiss>;
 }
 #[non_exhaustive]
@@ -291,20 +294,21 @@ pub enum ShellHome { Ghost(PathBuf), Shared }
 pub struct LocatedShell { pub dir: PathBuf, pub key: String, pub tier: LentTier, pub home: ShellHome }
 pub enum LentTier { Alias, Home, Shared, OtherGhost }
 pub struct LocateMiss { pub searched: Vec<PathBuf>, pub reason: &'static str }
-pub struct NoLocator;  // 何も見つからない口。今の入口・見本・テストが使う
+/// 何も見つからない口。今の入口・見本・テストが使う。`own_home` は `shell_dir` の字と `ShellHome::Ghost(ghost_dir)` を返す。
+pub struct NoLocator;
 
 /// 読み込みの対象。
-pub struct ShellSource<'a> { pub dir: &'a Path, pub key: String, pub home: ShellHome, pub locator: &'a dyn ShellLocator }
+pub struct ShellSource<'a> { pub dir: &'a Path, pub ghost_dir: &'a Path, pub locator: &'a dyn ShellLocator }
 pub enum LoadMode { Display(AnimationLimits), Measure }  // Measure は記録を出さない
 pub fn load_shell_target_from(source: &ShellSource<'_>, decoder: &impl ElementDecoder,
     mode: LoadMode) -> Result<ShellTarget, ShellLoadError>;
 ```
 
-`ShellHome`・`LentTier` は `areka-ghost` の型と同じ並びだが、`areka-emo-present` が `areka-ghost` に依存しないように別に持ち、`RootsShellLocator` が写す。今の 3 つの入口は、`NoLocator` を渡す薄い口として残す。`areka-placement` の `RootsShellLocator { roots: BasewareRoots }` が `find_lender` を呼ぶ。根の並びは次の 4 つの道で渡す。
+`ShellHome`・`LentTier` は `areka-ghost` の型と同じ並びだが、`areka-emo-present` が `areka-ghost` に依存しないように別に持ち、`RootsShellLocator` が写す。取り込みの入口は、合成シェルのときだけ `locator.own_home` を 1 回呼ぶ。今の 3 つの入口は、`NoLocator` を渡す薄い口として残し、`ghost_dir` に `dir` を入れる（`NoLocator` は何も見つけないので使われない）。`areka-runtime` の `RootsShellLocator` が `find_lender` と `lender_home` を呼ぶ。同じフォルダかを比べる字は、areka-ghost の `root_key` を `pub` にして使う。根の並びは次の 4 つの道で渡す。
 
 | 道 | 根の並びの出どころ | 変える口 |
 |---|---|---|
-| 起動の測り | `BootContext.roots` | `prepare_ghost_windows_for_shell` に引数を足す |
+| 起動の測り | `BootContext.roots` | `prepare_ghost_windows_for_shell` に引数 `locator: &dyn ShellLocator` を足す。`measure_scope_sizes` と `build_shell_assets` へは、ゴーストのフォルダ（`ShellSource` の `ghost_dir`）も一緒に渡す。`areka-session` が `BootContext.roots` から `RootsShellLocator` を作って渡す。`BootContext` が無いときと、シェルを指さない入口・テスト用の入口は `NoLocator` を渡す |
 | 起動の表示 | 同上 | `RuntimeInputs` に欄を足す |
 | 切り替え・`\![reload,shell]` | `SwitchContext.roots` | `SwitchBuildRequest::Shell` に欄を足す |
 | `--offline-dump` | 書き出しが自分で `areka_session::roots::resolve_roots` を呼ぶ（合成シェルのときだけ） | `load_shell` の中で口を作る |

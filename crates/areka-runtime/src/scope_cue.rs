@@ -5,9 +5,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::Sender;
 
-use areka_ghost::sink::{BootCueSink, ParallelId, TalkMeta};
-use areka_sakura::TalkId;
-use areka_sakura::contract::ScriptOrigin;
+use areka_ghost::sink::BootCueSink;
+use areka_talk::{ParallelId, ScriptOrigin, TalkId, TalkMeta};
 use dola::cue::{CueProbe, CueSink, OriginNotice, TalkCue};
 use tracing::{debug, warn};
 use wintf::ecs::world::TickWaker;
@@ -156,7 +155,7 @@ impl BootCueSink for ScopeGate {
         self.inner.begin_flow(flow, origin, meta);
     }
 
-    fn bind_release_line(&mut self, line: &areka_kanade::talk::ReleaseLine) {
+    fn bind_release_line(&mut self, line: &areka_talk::ReleaseLine) {
         self.inner.bind_release_line(line);
     }
 }

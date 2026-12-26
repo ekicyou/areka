@@ -4,8 +4,8 @@ use std::sync::{Arc, Mutex};
 use super::*;
 use crate::consumer_ledger::test_support::actor_carrier_cue;
 use crate::frame::test_support::{capture_logs, count_level, tick_wake_lock};
-use areka_ghost::sink::ParallelId;
 use areka_sakura::contract::SCOPE_TAG_CARRIER;
+use areka_talk::ParallelId;
 use wintf::ecs::world::tick_waker::testing;
 
 fn line() -> (ScopeNamingTx, Receiver<ScopeNamed>, Arc<AtomicU64>) {

@@ -33,8 +33,8 @@
 - `actor.rs` の往復と記録。今の仕組みをそのまま使う。
 
 ### Allowed Dependencies
-- 向きは `areka-shiori-client` → kanade の `shiori/real.rs` → `schedule/events_baseware.rs` → `schedule/boot.rs`。逆向きの参照は作らない。
-- kanade の本番のコードで `areka_shiori_client` の名前を書いてよいのは、今までどおり `shiori/real.rs` だけ。
+- 向きは `areka-shiori-client` → kanade の `schedule/events_baseware.rs` → `schedule/boot.rs`。逆向きの参照は作らない。
+- kanade の本番のコードで通信の型を引いてよいのは、今までどおり `shiori/real.rs` だけ。`announced_references` は `events_baseware.rs` が持ち主から引く。
 - 新しい外部クレートは足さない。
 
 ### Revalidation Triggers
@@ -56,8 +56,7 @@
 
 ```mermaid
 graph LR
-    Table[capability.rs header table] --> Real[shiori real.rs]
-    Real --> Builder[events_baseware.rs]
+    Table[capability.rs header table] --> Builder[events_baseware.rs]
     Builder --> Boot[boot.rs BootCapability]
     Boot --> Actor[actor.rs round trip]
     Actor --> Codec[shiori3.rs and shiori4.rs]
@@ -109,7 +108,6 @@ crates/areka-kanade/src/schedule/
 
 - `crates/areka-shiori-client/src/lib.rs` — `pub mod capability;` と冒頭の一覧の 1 行。
 - `crates/areka-shiori-client/src/shiori2.rs` — `route` の送らない行に `capability` を足す。
-- `crates/areka-kanade/src/shiori/real.rs` — `announced_references` を再び公開する（`ABSENT_REFERENCE` と同じ形）。
 - `crates/areka-kanade/src/schedule/events.rs` — `baseware_version` を外して再び公開する。許可の表に 2 行（URL と名前）、冒頭の Reference の表に 1 行足す。増減の見込みは差し引き 10 行ほどの減り。
 - `crates/areka-kanade/src/schedule/types.rs` — `Phase::BootCapability`。
 - `crates/areka-kanade/src/schedule/mod.rs` — `pub mod events_baseware;`、`phase_label`・`is_live_phase`・`dispatch_phase`・**`awaits_reply`** に新しい相。

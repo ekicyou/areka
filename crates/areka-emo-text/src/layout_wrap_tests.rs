@@ -10,7 +10,7 @@ use crate::region::TextRegion;
 use crate::state::{CursorCoord, CursorUnit, TextItem};
 use crate::writing::WritingMode;
 use areka_sakura::cluster::clusters;
-use areka_sakura::contract::ActorKey;
+use dola::cue::ActorKey;
 use log_capture_kit::capture;
 
 // ── FixedMetrics の決定論仮想値（全角=height・半角=height/2・pitch=height+行間 2） ──

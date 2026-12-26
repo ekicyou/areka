@@ -1,6 +1,6 @@
 //! balloon_visibility の子: 見える・隠すの判断（`decide` と、ライフサイクル信号・利用者の中断・内容の増減の判定）。
 
-use areka_sakura::TalkId;
+use areka_talk::TalkId;
 use dola::{TimePoint, TimeSpan};
 
 use super::super::talk_lifecycle::moved_time;

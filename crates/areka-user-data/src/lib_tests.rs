@@ -4,6 +4,7 @@
 use super::*;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use temp_path_kit::TempPath;
 
 const LAD: &str = r"C:\Users\u\AppData\Local";
 /// 利用者向けのマニフェスト（手元・`__DefaultSource`）で入れたときの控え。
@@ -251,4 +252,12 @@ fn profile_beside_exe() {
 #[test]
 fn profile_none_without_exe_dir() {
     assert_eq!(app_profile_dir(None, &beside_layout(), None), None);
+}
+
+#[test]
+fn profile_areka_root_joins_without_touching_the_disk() {
+    let tmp = TempPath::under_target("ud-profile-root");
+    let base = tmp.child("missing");
+    assert_eq!(profile_areka_root(&base), base.join(r"profile\areka"));
+    assert!(!base.exists());
 }

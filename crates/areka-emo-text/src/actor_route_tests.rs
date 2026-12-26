@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use areka_emo_compose::BoxName;
-use areka_sakura::contract::{ActorKey, CueCommand};
+use dola::cue::{ActorKey, CueCommand};
 
 use super::TextLayerRuntime;
 use super::test_support::{

@@ -52,9 +52,8 @@
 //!   復帰は本 cage が埋める（純粋状態機械では `steady_flow_tests.rs` の
 //!   `steady_talk_done_ended_resumes_steady_and_pump_restarts` が被覆済み）。
 
-use areka_kanade::{
-    CloseReason, ExecutionSnapshot, KanadeConfig, KanadeMsg, StartTalk, TalkId, events, resources,
-};
+use areka_kanade::{CloseReason, ExecutionSnapshot, KanadeConfig, KanadeMsg, events, resources};
+use areka_talk::{StartTalk, TalkId};
 use dola::time::testing::at_ms;
 
 use super::common::{

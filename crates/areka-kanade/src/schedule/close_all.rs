@@ -2,7 +2,7 @@
 
 use super::{Action, Input, Phase, State, events, events_close_all};
 use crate::msg::{CloseReason, KanadeConfig, ShioriCall, ShioriOutcome};
-use crate::talk::is_parallel_script;
+use areka_talk::is_parallel_script;
 
 /// `ClosePending { then: Some(one) }`（`OnCloseAll` の GET の返事待ち）の遷移。
 ///

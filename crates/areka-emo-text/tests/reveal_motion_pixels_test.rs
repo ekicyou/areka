@@ -10,7 +10,7 @@ mod pixels;
 mod motion;
 
 use areka_emo_text::scroll_marker::{ScrollChange, ScrollDir};
-use areka_sakura::contract::TalkCue;
+use dola::cue::TalkCue;
 use wintf::ecs::color::ComposeMode;
 
 use motion::{

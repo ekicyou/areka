@@ -13,8 +13,8 @@ use super::raise_reply_tests::{LIMIT, RAISED, Rig, boot_to_steady, close, spawn_
 use super::*;
 use crate::change::{ShioriMethod, TalkGap};
 use crate::schedule::log_capture::{assert_not_logged, capture, logged_once};
-use crate::talk::{TalkDone, TalkEndReason, TalkId};
 use areka_actor::{ReplyError, ReplyReceiver};
+use areka_talk::{TalkDone, TalkEndReason, TalkId};
 use tracing::Level;
 
 /// 印の無い依頼を送り、結果の受信端を返す。

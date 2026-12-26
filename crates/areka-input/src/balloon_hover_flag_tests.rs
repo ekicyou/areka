@@ -23,7 +23,7 @@ use super::test_support::{
 };
 use super::*;
 use areka_placement::spawn::BalloonWindowMarker;
-use areka_sakura::ActorKey;
+use dola::cue::ActorKey;
 
 /// World 中の `BalloonHover` へ滞在を照会する短縮形。
 fn hovered(world: &World, scope: usize) -> bool {

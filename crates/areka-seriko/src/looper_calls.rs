@@ -10,8 +10,8 @@
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use areka_emo_compose::PatternState;
-use areka_sakura::ActorKey;
 use dola::TimePoint;
+use dola::cue::ActorKey;
 
 use super::exclusive::{ExclusiveEndCause, holder_at, log_exclusive_end, reopened_at, settle};
 use super::{LoopRuntime, Playback, SlotPlayback, put_frame};

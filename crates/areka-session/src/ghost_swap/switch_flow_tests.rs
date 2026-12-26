@@ -8,7 +8,6 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use areka_emo_text::scroll_marker::WheelLines;
 use areka_ghost::dispatcher::DispatcherMsg;
-use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_kanade::{ChoiceInput, KanadeMsg, ShioriMethod};
 use areka_placement::persist::{PersistWiring, char_pos_entries};
 use areka_placement::resolver::PointPx;
@@ -18,6 +17,7 @@ use areka_placement::test_support::give_fake_handles;
 use areka_runtime::spine::RecordedCall;
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistOutcome, PersistScope, ScopeRoots};
+use areka_user_data::profile_areka_root;
 use bevy_ecs::hierarchy::ChildOf;
 use dola::time::testing::at_ms;
 use dola::{TimePoint, TimeSpan};

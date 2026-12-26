@@ -21,12 +21,11 @@ mod doc_tables {
     use areka_parsers::sakura::parse_noted;
     use areka_parsers::shell::{parse, parse_boxes};
     use areka_sakura::strict::{DetectionPoint, RECORD_TARGET, StrictHooks};
-    use areka_sakura::{
-        ChoiceWaiting, SakuraMsg, StartTalk, SystemVarSnapshot, TalkDone, TalkId, talk_handler,
-    };
+    use areka_sakura::{SakuraMsg, SystemVarSnapshot, talk_handler};
     use areka_seriko::{
         BindResolver, MockSurfaceOutput, SerikoLoopConfig, SkinFacts, SurfaceResolver, spawn_seriko,
     };
+    use areka_talk::{ChoiceWaiting, StartTalk, TalkDone, TalkId};
     use bevy_ecs::world::World;
     use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
 

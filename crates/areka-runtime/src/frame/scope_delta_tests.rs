@@ -451,8 +451,8 @@ fn start_timed_changes(rig: &mut Rig) {
     use crate::frame::timed_window::{TimedRequest, run_timed_window_phase};
     use crate::look_cue_args::{AlphaDirective, LookValue};
     use crate::move_cue::{CueStamp, MotionSpec, MoveMode, parse_move_directive};
-    use areka_kanade::talk::FlowId;
-    use areka_sakura::{EasingChoice, TalkId};
+    use areka_sakura::EasingChoice;
+    use areka_talk::{FlowId, TalkId};
     use dola::time::testing::ms;
 
     let motion = MotionSpec {

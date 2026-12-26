@@ -11,10 +11,11 @@ use areka_emo_text::actor::{
 };
 use areka_emo_text::state::TextLayerConfig;
 use areka_parsers::balloon::parse_str;
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue, TimePoint, TimeSpan};
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::World;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
+use dola::{TimePoint, TimeSpan};
 use wintf::ecs::{GraphicsCore, Visual, WucGraphicsResource};
 
 use crate::diff::Shot;

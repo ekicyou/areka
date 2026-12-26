@@ -73,7 +73,7 @@ Rust 2024を前提にしたマルチクレート構成です。wintfはbevy_ecs�
 - **dola と関係ない時刻**: 入力の時刻・所要時間のログ・刻みの診断・終わりやメニューの待ち・SHIORI の待ちの予算・IPC の `GetTickCount64`・暦の時刻は今の時計（`Instant`・`GetTickCount64`・`SystemTime` など）のままでよい
 - **thiserror**（ワークスペースの版）: `TimeRangeError`・`TimeParseError` などの誤りの型
 - **機能 `test-support`**（既定は無効）: `dola::time::testing`（テスト用の時刻の組み立て）と `dola::cue::test_support` を開く。使う側は `[dev-dependencies]` からだけ有効にする（本番のコードと examples は使わない）
-- **dola を引く crate**: `wintf`・`areka-sakura`・`areka-seriko`・`areka-emo-text`・`areka-kanade`・`areka-talk`・`areka-ghost`・`areka-runtime`・`areka-session`・`areka` は dola を本番の依存（`[dependencies]`）で引き、刻み・締め切り・台本の時刻を dola の型（`TimePoint`・`TimeSpan`・`TimeDelta`）で持つ。`areka-input` は `[dev-dependencies]` でだけ引き、型は `areka_sakura::contract` の再輸出で名指す。時刻を組み立てるテストのある crate は `[dev-dependencies]` で `test-support` を引く（`areka-session` は `areka-runtime` の機能 `test-support` を通して得る）
+- **dola を引く crate**: `wintf`・`areka-sakura`・`areka-seriko`・`areka-emo-text`・`areka-kanade`・`areka-talk`・`areka-ghost`・`areka-runtime`・`areka-session`・`areka-input`・`areka` は dola を本番の依存（`[dependencies]`）で引き、刻み・締め切り・台本の時刻を dola の型（`TimePoint`・`TimeSpan`・`TimeDelta`）で持つ。時刻を組み立てるテストのある crate は `[dev-dependencies]` で `test-support` を引く（`areka-session` は `areka-runtime` の機能 `test-support` を通して得る）
 
 ### Windows の API の束縛
 

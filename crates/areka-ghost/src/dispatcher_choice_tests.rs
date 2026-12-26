@@ -1,7 +1,7 @@
 use super::*;
 use crate::test_log_capture::{assert_logged_event, capture};
 use crate::test_support::{run_bounded, test_system_vars};
-use areka_sakura::contract::TalkEndReason;
+use areka_talk::TalkEndReason;
 use dola::time::testing::at_ms;
 use std::sync::mpsc;
 use std::time::Duration;

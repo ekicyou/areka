@@ -5,7 +5,7 @@ use std::sync::Arc;
 use super::sstp::SAKURASCRIPT_TOOL;
 use super::translate::ScriptSource;
 use super::{Action, State};
-use crate::talk::{HeardEvent, SpokenTalk, TalkId, TalkSender};
+use areka_talk::{HeardEvent, SpokenTalk, TalkId, TalkSender};
 
 /// 出どころが SHIORI のイベントなら、その元のイベントを組む（外からの台本には無い）。
 pub(super) fn heard_of(source: &ScriptSource) -> Option<Arc<HeardEvent>> {

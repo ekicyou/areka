@@ -9,7 +9,8 @@ use areka_emo_text::actor::Margin;
 use areka_emo_text::reveal_fade::{REVEAL_ARG, TEXT_COMMAND};
 use areka_emo_text::surface::TextSurface;
 use areka_sakura::cluster::clusters;
-use areka_sakura::contract::{CueCommand, TalkCue, TimePoint};
+use dola::TimePoint;
+use dola::cue::{CueCommand, TalkCue};
 use dola::time::testing::ms;
 
 use crate::pixels::{Axes, Bench, Scene, Script};

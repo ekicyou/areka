@@ -19,8 +19,8 @@ use super::{OpenJob, Opener, submit, submit_for_talk};
 use crate::ghost_seats_test_support::seat_slot_for_test;
 use crate::ghost_session::GhostSession;
 use crate::log_history::TARGET_ERROR;
-use areka_ghost::sink::{GhostPlace, TalkRunner};
 use areka_placement::seat::GhostSeatId;
+use areka_talk::{GhostPlace, TalkRunner};
 
 /// 置き場にゴースト `g`（実行系なし）を据えた World。
 fn world_with_ghost(root: &BasewareRoot) -> World {

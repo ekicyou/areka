@@ -3,8 +3,9 @@
 //! 項目は親のファサードから再輸出されるため、消費側は `super::common::X` で引く。
 
 use areka_kanade::{
-    BalloonBinding, ExecutionSnapshot, ExecutionStatus, KanadeMsg, ShioriCall, TalkCommand, events,
+    BalloonBinding, ExecutionSnapshot, ExecutionStatus, KanadeMsg, ShioriCall, events,
 };
+use areka_talk::TalkCommand;
 
 use dola::TimePoint;
 

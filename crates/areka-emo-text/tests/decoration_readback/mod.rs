@@ -44,8 +44,10 @@ mod vertical;
 use areka_emo_text::actor::{ResolvedBalloonText, TextLayerRuntime, TextSlotBinding};
 use areka_emo_text::state::TextLayerConfig;
 use areka_parsers::balloon::{BalloonModel, parse_str};
-use areka_sakura::contract::{ActorKey, CueCommand, FONT_TAG_CARRIER, TalkCue, TimeSpan};
+use areka_sakura::contract::FONT_TAG_CARRIER;
 use bevy_ecs::prelude::World;
+use dola::TimeSpan;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 
 // ══ 台本と描画環境の定数 ═══════════════════════════════════════════════════════════════
 

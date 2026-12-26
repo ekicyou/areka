@@ -59,7 +59,8 @@ use areka_emo_text::actor::{TextLayerRuntime, present_frame};
 use areka_emo_text::state::TextLayerConfig;
 use areka_parsers::balloon::{BalloonModel, parse_str};
 use areka_parsers::charset::{DefaultEncoding, decode};
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue, TimePoint, TimeSpan};
+use dola::cue::{ActorKey, CueCommand, TalkCue};
+use dola::{TimePoint, TimeSpan};
 
 // 文字の層の例と同じ検体の読みと組み立てを引く（写しを持たない）。子は上の `use` 束縛を
 // `use super::{…};` で引く。`examples/` 直下に置くと別のターゲットになるので子のフォルダから引く。

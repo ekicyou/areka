@@ -20,10 +20,9 @@ use crate::schedule::{
     talk_gap,
 };
 use crate::status::ExecutionStatus;
-use crate::talk::{
-    ScriptOrigin, StartTalk, TalkDone, TalkEndReason, TalkId, TalkRunner, TalkSender,
+use areka_talk::{
+    ScriptOrigin, SecurityLevel, StartTalk, TalkDone, TalkEndReason, TalkId, TalkRunner, TalkSender,
 };
-use areka_talk::SecurityLevel;
 use std::sync::Arc;
 use tracing::Level;
 

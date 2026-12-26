@@ -4,8 +4,10 @@ use super::choice_tests::{StateFixture, close_and_join, state_fixture};
 use super::*;
 use crate::test_log_capture::{assert_logged_event, capture};
 use crate::test_support::{RecordingSink, test_system_vars};
-use areka_sakura::contract::{CueCommand, ScriptOrigin, TalkCue, TalkEndReason};
-use areka_talk::{FlowId, ParallelEndReason, ParallelId, ReleaseLine, TalkMeta};
+use areka_talk::{
+    FlowId, ParallelEndReason, ParallelId, ReleaseLine, ScriptOrigin, TalkEndReason, TalkMeta,
+};
+use dola::cue::{CueCommand, TalkCue};
 use dola::time::testing::at_ms;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;

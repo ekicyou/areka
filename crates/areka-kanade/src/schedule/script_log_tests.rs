@@ -10,7 +10,7 @@ use crate::msg::{
 };
 use crate::schedule::log_capture::capture;
 use crate::schedule::{Action, ActiveTalk, ChoicePhase, ChoiceState, Input, Phase, State, step};
-use crate::talk::TalkId;
+use areka_talk::TalkId;
 use dola::time::testing::at_ms;
 use tracing::Level;
 

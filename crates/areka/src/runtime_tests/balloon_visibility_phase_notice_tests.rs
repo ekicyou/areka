@@ -14,7 +14,7 @@ use std::path::PathBuf;
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use areka_kanade::KanadeMsg;
-use areka_sakura::TalkId;
+use areka_talk::TalkId;
 use dola::{TimePoint, TimeSpan};
 use tracing::Level;
 

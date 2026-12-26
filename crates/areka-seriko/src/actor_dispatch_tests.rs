@@ -3,8 +3,7 @@
 use super::test_support::*;
 use super::*;
 use crate::output::{DisplayCommand, MockSurfaceOutput};
-use areka_sakura::{ActorKey, CueCommand};
-use dola::cue::CueSink;
+use dola::cue::{ActorKey, CueCommand, CueSink};
 use dola::time::testing::ms;
 
 /// 受信端が生きていれば `emit` が `SerikoMsg::Cue` を inbox へ無変形で橋渡しする。

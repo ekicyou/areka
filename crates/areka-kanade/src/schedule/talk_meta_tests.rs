@@ -17,10 +17,10 @@ use crate::msg::{
 use crate::schedule::translate_test_support::{
     CHOICE_ID, change_request, config as base_config, pass_translate, steady_none,
 };
-use crate::talk::{
-    GhostPlace, ScriptOrigin, StartTalk, TalkDone, TalkEndReason, TalkId, TalkRunner, TalkSender,
+use areka_talk::{
+    GhostPlace, ScriptOrigin, SecurityLevel, StartTalk, TalkDone, TalkEndReason, TalkId,
+    TalkRunner, TalkSender,
 };
-use areka_talk::SecurityLevel;
 
 const SCRIPT: &str = r"\0台本\e";
 const SCRIPT_CHOICE: &str = r"script:\e";

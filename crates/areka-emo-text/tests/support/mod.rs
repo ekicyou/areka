@@ -36,11 +36,12 @@ use areka_parsers::balloon::{
 use areka_parsers::shell::{
     AppendTarget, DefRef, DrawMethod, Element, ElementOptions, ElementPath, Shell, Surface,
 };
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue, TimePoint, TimeSpan};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::World;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
+use dola::{TimePoint, TimeSpan};
 use log_capture_kit::{CapturedEvent, capture};
 use wintf::ecs::layout::Size as LayoutSize;
 use wintf::ecs::world::{EcsWorld, PostLayout, PreRenderSurface, RenderSurface};

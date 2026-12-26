@@ -8,7 +8,7 @@ use crate::schedule::log_capture::{assert_not_logged, logged_once, step_capturin
 use crate::schedule::translate_test_support::{
     active, config, fingerprint, non_steady_states, steady,
 };
-use crate::talk::{ParallelDone, ParallelEndReason, TalkId};
+use areka_talk::{ParallelDone, ParallelEndReason, TalkId};
 use tracing::Level;
 
 fn build(

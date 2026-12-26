@@ -23,7 +23,7 @@ use crate::msg::{
     ShioriFailure, ShioriOutcome,
 };
 use crate::schedule::{Action, State};
-use crate::talk::{TalkEndReason, TalkId};
+use areka_talk::{TalkEndReason, TalkId};
 use dola::time::testing::at_ms;
 
 /// 完了の前に持たせる控えの組。

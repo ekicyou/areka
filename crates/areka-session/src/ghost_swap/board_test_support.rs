@@ -1,6 +1,6 @@
 //! 状態機械のテストの組み立て（席に結んだ鍵と開始）。
 
-use areka_kanade::talk::{StartKind, StartTalk, TalkId};
+use areka_talk::{StartKind, StartTalk, TalkId};
 use dola::TimePoint;
 
 use super::{Admitted, Board, GateKey, SwitchCause, Turn};

@@ -8,7 +8,7 @@ use super::change::drop_reason;
 use super::{Action, State, current_talk_id, phase_label};
 use crate::msg::{EventId, MoveCompleteNotice, MoveResult, ShioriCall};
 use crate::status::ExecutionStatus;
-use crate::talk::FlowId;
+use areka_talk::FlowId;
 
 /// 移動の終わりの知らせの往復に殻が載せる返事の名札。
 pub(crate) const MOVE_COMPLETE_ORIGIN: &str = "MoveComplete";

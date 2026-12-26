@@ -816,7 +816,7 @@ fn segmented_large_text_layout_unchanged_by_linear_sum() {
         &FixedMetrics,
         WrapPlan::Segmented(&p),
         styles,
-        &areka_sakura::contract::ActorKey::from("0"),
+        &dola::cue::ActorKey::from("0"),
         &mut CursorWarnGuard::default(),
     );
     let visits = super::line_ops::SEGMENT_SUM_VISITS.with(|c| c.get());

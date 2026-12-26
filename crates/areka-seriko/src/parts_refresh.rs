@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use areka_emo_compose::{PartKey, PatternState};
-use areka_sakura::ActorKey;
 use dola::TimePoint;
+use dola::cue::ActorKey;
 
 use super::part_calls::{Draws, advance_anchors, always_start, run_part_calls};
 use super::part_trigger::{fire_part_triggers, judge_part};

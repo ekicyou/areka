@@ -14,7 +14,7 @@ use areka_kanade::KanadeMsg;
 use areka_mcp::ToolOutcome;
 use areka_mcp::tools::{ToolRequest, outcome};
 use areka_runtime::consumer_ledger::test_support::carrier_cue;
-use areka_sakura::contract::CueSink;
+use dola::cue::CueSink;
 
 use super::ghost_session_switch_tests::{A_TO_B, ask, ghost_a, ghost_b, lap_rig, pump_to_welcomed};
 use areka_runtime::frame::RuntimeWiring;

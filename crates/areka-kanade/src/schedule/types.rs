@@ -11,7 +11,7 @@ use super::{
 };
 use crate::msg::{ChoiceInput, CloseReason, MouseInput, ShioriCall, ShioriFault, ShioriOutcome};
 use crate::status::{ExecutionSnapshot, ExecutionStateUpdate, ExternalStates};
-use crate::talk::{StartTalk, TalkDone, TalkId};
+use areka_talk::{StartTalk, TalkDone, TalkId};
 use dola::{TimeDelta, TimePoint};
 
 /// 状態機械への入力。`KanadeMsg`（外部入力）＋シェルが同期往復で得た SHIORI 応答。
@@ -22,7 +22,7 @@ pub(crate) enum Input {
         now: TimePoint,
     },
     TalkDone(TalkDone),
-    ParallelDone(crate::talk::ParallelDone),
+    ParallelDone(areka_talk::ParallelDone),
     CloseRequest {
         reason: CloseReason,
     },
@@ -135,7 +135,7 @@ pub(crate) enum Input {
     },
     /// 移動の終わりの知らせ（`notify` は同期の移動）。判断は [`super::move_complete::on_move_complete`] が持つ。
     MoveComplete {
-        flow: Option<crate::talk::FlowId>,
+        flow: Option<areka_talk::FlowId>,
         notice: crate::msg::MoveCompleteNotice,
         notify: bool,
     },
@@ -307,7 +307,7 @@ impl State {
     /// 初期運行状態（[`Phase::Idle`]・Tick 未受領・採番カウンタ 1・保留 close なし・選択帳簿なし）。
     ///
     /// `next_talk_id` は 1 起点の単調増番であり、再生の開始を作るたびにインクリメントし
-    /// 再利用しない（[`crate::talk::TalkId`] の一意性契約）。
+    /// 再利用しない（[`TalkId`](areka_talk::TalkId) の一意性契約）。
     pub(crate) fn initial() -> State {
         State {
             phase: Phase::Idle,
@@ -435,7 +435,7 @@ pub(crate) enum Action {
     /// unload 発行（同上）。
     ShioriUnload,
     StartTalk(StartTalk),
-    /// パラレルの 1 本の開始（→ [`TalkCommand::StartParallel`](crate::talk::TalkCommand)）。
+    /// パラレルの 1 本の開始（→ [`TalkCommand::StartParallel`](areka_talk::TalkCommand)）。
     ///
     /// 主のトークの開始を数える決まりに紛れ込まないよう、[`Action::StartTalk`] と別の腕にする。
     StartParallel(StartTalk),
@@ -450,7 +450,7 @@ pub(crate) enum Action {
     BootDefaultPositions,
     /// 終了系列完了（シェルは shiori へ Close を送り自身も Break する）。
     StopSelf,
-    /// 選択待ちバリアの解決指示（→ [`TalkCommand::ResolveChoice`](crate::talk::TalkCommand)）。
+    /// 選択待ちバリアの解決指示（→ [`TalkCommand::ResolveChoice`](areka_talk::TalkCommand)）。
     ///
     /// `talk_id` は再生層／dispatcher の stale ガード用・`id` は確定した選択肢 ID。発行点は
     /// [`steady`] の選択調停（`script:` の選択肢の解決・カスケード終端）に単一化されている
@@ -459,7 +459,7 @@ pub(crate) enum Action {
         talk_id: TalkId,
         id: String,
     },
-    /// 選択待ちの解除＋トーク終了指示（→ [`TalkCommand::CancelChoice`](crate::talk::TalkCommand)）。
+    /// 選択待ちの解除＋トーク終了指示（→ [`TalkCommand::CancelChoice`](areka_talk::TalkCommand)）。
     ///
     /// 発行点は 3 つある。⑴ タイムアウト後に SHIORI が応答を返さなかった場合の解除。
     /// ⑵ 利用者の中断の受理（[`user_break::on_user_break`]）——再生中のトークを止める唯一の指示で

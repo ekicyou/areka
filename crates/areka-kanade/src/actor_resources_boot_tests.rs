@@ -8,7 +8,7 @@ use crate::schedule::log_capture::{capture, logged_once};
 use crate::schedule::resource_id::BOOT_DEFAULT_POSITION_IDS;
 use crate::schedule::translate_test_support::config;
 use crate::status::ExecutionSnapshot;
-use crate::talk::TalkCommand;
+use areka_talk::TalkCommand;
 use std::sync::mpsc;
 use std::thread;
 use tracing::Level;

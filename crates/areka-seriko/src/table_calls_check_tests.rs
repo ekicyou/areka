@@ -137,7 +137,7 @@ fn ticks_add_no_warn() {
             naming_defaults: Default::default(),
         });
         let mut states = ScopeStates::new(crate::DefaultBinds::uniform(BindSet::from_ids([1, 2])));
-        let scope = areka_sakura::ActorKey::from("0");
+        let scope = dola::cue::ActorKey::from("0");
         states.apply(&scope, SurfaceTarget::Show(10));
         rt.on_surface_changed(
             &scope,

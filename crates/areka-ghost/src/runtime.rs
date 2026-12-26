@@ -4,6 +4,7 @@
 //! `set_shell_dir`（シェルのフォルダ）・`set_balloon_dir`（バルーンの層）と `set_names`（名前）、終了は `shutdown`／
 //! `shutdown_within`／`into_parts`。
 
+use areka_user_data::profile_areka_root;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Sender};
@@ -284,10 +285,8 @@ impl GhostRuntime {
             to = %dir.display(),
             "current balloon dir replaced"
         );
-        self.sylphya_publisher.set_layer_root(
-            PersistScope::Balloon,
-            Some(crate::sylphya_wiring::profile_areka_root(dir)),
-        );
+        self.sylphya_publisher
+            .set_layer_root(PersistScope::Balloon, Some(profile_areka_root(dir)));
     }
 
     /// 動作中のゴーストの名前（`mount.names`）を替え、静的プロパティ（`selfname` ほか・
@@ -695,14 +694,13 @@ pub(crate) fn boot_wired(
     // strict の記録の束ね（名は kanade の `script` の記録と同じ作り）。
     let strict = crate::config::strict_hooks(&mount, options.strict_judges.take());
 
-    let shell_memory_root =
-        memory_root.unwrap_or_else(|| crate::sylphya_wiring::profile_areka_root(&mount.shell.dir));
+    let shell_memory_root = memory_root.unwrap_or_else(|| profile_areka_root(&mount.shell.dir));
     // app の置き場は bin が、シェルの置き場は呼び手が与えられる。ほかは `<フォルダ>/profile/areka/`。
     let scope_roots = areka_sylphya::ScopeRoots {
         app: options.app_profile_dir.clone(),
-        ghost: Some(crate::sylphya_wiring::profile_areka_root(&mount.shiori.dir)),
+        ghost: Some(profile_areka_root(&mount.shiori.dir)),
         shell: Some(shell_memory_root.clone()),
-        balloon: balloon_dir.map(crate::sylphya_wiring::profile_areka_root),
+        balloon: balloon_dir.map(profile_areka_root),
     };
 
     // 新規ゴーストでは ghost profile root が無く、初回の Ghost スコープの書きが
@@ -760,7 +758,7 @@ pub(crate) fn boot_wired(
 
     // kanade → talk 再生系は [`TalkCommand`] の単一チャンネル。起動・パラレルの 1 本の起動・選択解決・選択解除が
     // 同じチャンネル・単一 relay・dispatcher の単一 inbox を流れるので、FIFO 順が保たれる。
-    let (start_tx, start_rx) = mpsc::channel::<areka_kanade::TalkCommand>();
+    let (start_tx, start_rx) = mpsc::channel::<areka_talk::TalkCommand>();
     let (down_tx, down_rx) = mpsc::channel::<KanadeMsg>();
 
     let mut host_sink = None;
@@ -852,7 +850,7 @@ pub(crate) fn boot_wired(
         gate,
     );
 
-    let start_relay_handle = spawn_relay::<areka_kanade::TalkCommand, DispatcherMsg>(
+    let start_relay_handle = spawn_relay::<areka_talk::TalkCommand, DispatcherMsg>(
         "start-relay",
         start_rx,
         dispatcher_tx.clone(),

@@ -26,9 +26,10 @@ use crate::bindings::{
 };
 use crate::draw::test_support::shared_factory;
 use areka_parsers::balloon::parse_str;
-use areka_sakura::contract::{ActorKey, CueCommand, FONT_TAG_CARRIER, TalkCue};
+use areka_sakura::contract::FONT_TAG_CARRIER;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::World;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use windows_core::{BOOL, HSTRING};
 
 use super::test_support::box_layout;

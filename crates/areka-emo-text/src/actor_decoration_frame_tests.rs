@@ -6,8 +6,8 @@
 // どのテストも「装飾を含む台本」と「含まない台本」の差で述べ、装飾なしの入口（`layout`／
 // `render`）へ戻すと赤になる（各テストの「較正」を参照）。
 
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue};
 use dola::TimePoint;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::testing::ms;
 use log_capture_kit::capture;
 

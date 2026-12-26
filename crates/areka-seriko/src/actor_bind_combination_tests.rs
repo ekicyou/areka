@@ -3,8 +3,8 @@
 //! 面 0 は一番上の行と、置いた部品 100 の行に同じ animation を持つ。どの時刻でも、一番上と部品の欄は同じコマになる。
 
 use areka_emo_compose::{BindSet, PatternState};
-use areka_sakura::ActorKey;
 use dola::TimeSpan;
+use dola::cue::ActorKey;
 use dola::time::testing::at_ms;
 
 use crate::actor::test_support::{

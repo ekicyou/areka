@@ -4,8 +4,8 @@ use std::sync::mpsc::Sender;
 use std::sync::{Arc, MutexGuard};
 
 use areka_ghost::dispatcher::DispatcherMsg;
-use areka_kanade::talk::{StartTalk, TalkId};
 use areka_placement::seat::GhostSeatId;
+use areka_talk::{StartTalk, TalkId};
 
 use super::board::{Board, GateKey, Turn};
 use super::{GhostSwap, lock};

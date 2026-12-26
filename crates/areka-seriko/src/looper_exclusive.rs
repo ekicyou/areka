@@ -1,7 +1,7 @@
 //! 排他のアニメーションの開始の門・相手の停止・終了の記録（状態を持たず、再生の表と面の表から毎回求める）。
 
 use areka_emo_compose::{Cell, PatternState};
-use areka_sakura::ActorKey;
+use dola::cue::ActorKey;
 use dola::{TimePoint, TimeSpan};
 
 use super::play::undressed;

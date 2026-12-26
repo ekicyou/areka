@@ -17,7 +17,6 @@ use areka_emo_text::actor::{TextLayerRuntime, spawn_emo_text};
 use areka_emo_text::state::{ChoiceSpan, TextItem, TextLayerConfig};
 use areka_ghost::sink::BootCueSink;
 use areka_placement::spawn::GhostWindows;
-use areka_sakura::ActorKey;
 use areka_sakura::sysvar::SystemVarSnapshot;
 use areka_seriko::{
     AnimationTable, BindResolver, DefaultBinds, DisplayCommand, MockSurfaceOutput,
@@ -25,7 +24,7 @@ use areka_seriko::{
 };
 use bevy_ecs::world::World;
 use dola::TimePoint;
-use dola::cue::{CuePlayer, CueSink, OriginNotice, TalkCue};
+use dola::cue::{ActorKey, CuePlayer, CueSink, OriginNotice, TalkCue};
 use dola::time::testing::{at_ms, delta_ms, ms};
 use wintf::ecs::FrameTime;
 

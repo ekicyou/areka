@@ -42,7 +42,7 @@
 
 ### Allowed Dependencies
 - 向きは `areka-talk` → `areka-shiori-client` → `areka-kanade` → `areka-ghost` → `areka-runtime` → `areka-session`。逆向きの参照は作らない。`areka-parsers` は `areka-ghost` と `areka-session` から読む。
-- kanade の本番のコードで `areka_shiori_client` の名前を書いてよいのは、今までどおり `kanade/shiori/real.rs` だけである。応答の見出しの型は、ここで kanade の型へ写す。
+- kanade の本番のコードで `areka_shiori_client` の通信の型を引いてよいのは、今までどおり `kanade/shiori/real.rs` だけである。応答の見出しの型は、ここで kanade の型へ写す。
 - kanade は席も宛先の相手も知らない。席を引くのは `areka-session` だけである。
 - 新しい外部クレートは足さない。
 - **先に着地していること**: `minute-hour-events`・`currentghost-property-others`・`balloon-markers`（どれも設計が `main` に在る）。`balloon-markers` は、`SstpShow`・`TalkMeta::sstp`・`Waiting::show` を作る。`currentghost-property-others` の `ShownSurfaces` が無いと、話し終えた時点のサーフェスの番号を正しく引けない（3.3）。

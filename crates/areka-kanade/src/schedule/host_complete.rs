@@ -9,7 +9,7 @@ use crate::host_post::{
 };
 use crate::msg::{EventId, KanadeConfig, ShioriCall, ShioriFault, ShioriOutcome};
 use crate::status::{ExecutionSnapshot, ExecutionStatus};
-use crate::talk::{
+use areka_talk::{
     ParallelDone, ParallelEndReason, ScriptOrigin, TalkId, TalkSender, is_parallel_script,
 };
 use std::collections::{BTreeMap, VecDeque};

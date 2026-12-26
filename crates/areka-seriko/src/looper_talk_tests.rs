@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use areka_sakura::CueCommand;
+use dola::cue::CueCommand;
 use dola::time::testing::{at_ms, ms};
 
 use super::test_support::{cell, note_balloon, started, switch};

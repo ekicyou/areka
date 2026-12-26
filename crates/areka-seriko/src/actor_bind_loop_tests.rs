@@ -5,7 +5,7 @@ use super::*;
 use crate::bind::tests::groups_of;
 use crate::output::{DisplayCommand, MockSurfaceOutput};
 use areka_emo_compose::{BindSet, PatternState};
-use areka_sakura::ActorKey;
+use dola::cue::ActorKey;
 
 // ─────────────────────────────────────────────────────────────────────
 // bind 消費分岐（`cue_target_of == None` 枝内・Wait 判定前）の網羅檻。

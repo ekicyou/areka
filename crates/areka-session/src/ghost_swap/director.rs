@@ -4,11 +4,11 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use areka_ghost::dispatcher::DispatcherMsg;
-use areka_kanade::talk::{StartKind, TalkId};
 use areka_placement::follow::CharDragSession;
 use areka_placement::seat::{GhostSeatId, in_seat_map, seat_ghost_name};
 use areka_runtime::frame::frame_system;
 use areka_runtime::skin_switch::SkinSwitchInFlight;
+use areka_talk::{StartKind, TalkId};
 use bevy_ecs::prelude::*;
 use bevy_ecs::schedule::Schedules;
 use wintf::ecs::Update;

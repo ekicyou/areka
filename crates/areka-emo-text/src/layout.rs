@@ -98,7 +98,7 @@
 //! グリフ別の行内位置＋送り幅と併せ、choice-render のクリック可能範囲導出が
 //! そのまま再利用できる（導出自体は実装しない）。
 
-use areka_sakura::contract::ActorKey;
+use dola::cue::ActorKey;
 
 use crate::cursor_tag::{CursorAxis, CursorBasis, CursorWarnGuard};
 use crate::look::{GlyphStyles, StyleId, TextLook};

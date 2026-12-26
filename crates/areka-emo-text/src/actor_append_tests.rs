@@ -4,7 +4,7 @@
 //! 途中で止めてから追記の台本を流す。
 
 use areka_parsers::balloon::BalloonModel;
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue};
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::testing::{at_ms, ms};
 use dola::{TimePoint, TimeSpan};
 use tracing::Level;

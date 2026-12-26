@@ -4,7 +4,7 @@ use super::input_of;
 use crate::host_post::{HostPost, PostOptions, PostTicket};
 use crate::request_origin::{RequestOrigin, SenderName};
 use crate::schedule::Input;
-use crate::talk::{ScriptOrigin, TalkSender};
+use areka_talk::{ScriptOrigin, TalkSender};
 
 const ALL: PostOptions = PostOptions {
     nobreak: true,

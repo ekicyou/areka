@@ -48,17 +48,19 @@ use std::sync::LazyLock;
 use std::sync::mpsc::Sender;
 
 use crate::compile::{compile_carrying, compile_strict};
-use crate::contract::{
-    ChoiceWaiting, CueSheet, PendingChoice, SakuraMsg, StartTalk, SystemVarSnapshot, TalkCue,
-    TalkDone, TalkEndReason, TalkHandle, TalkId, TimePoint,
-};
+use crate::contract::{SakuraMsg, SystemVarSnapshot, TalkHandle};
 use crate::parallel_flow::FlowStrict;
 use crate::playback::{MainStart, Playback};
 use crate::strict::StrictHooks;
 use crate::strict_tap::{StrictLedger, StrictTap, StrictTrace};
 use areka_actor::{ActorCarriers, run_inbox, spawn_actor_reused};
-use areka_talk::{FlowId, PARALLEL_COMMAND};
-use dola::cue::{BarrierKind, CuePlayer, CuePlayerState, CueSink, StepOutcome};
+use areka_talk::{
+    ChoiceWaiting, FlowId, PARALLEL_COMMAND, StartTalk, TalkDone, TalkEndReason, TalkId,
+};
+use dola::TimePoint;
+use dola::cue::{
+    BarrierKind, CuePlayer, CuePlayerState, CueSheet, CueSink, PendingChoice, StepOutcome, TalkCue,
+};
 
 /// per-talk transient を起動し、`Tick`/`Close` の投函端と join ハンドルを返す。
 ///

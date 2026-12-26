@@ -10,8 +10,7 @@
 use super::*;
 use crate::consumer_ledger::test_support::carrier_cue;
 use areka_ghost::sink::BootCueSink;
-use areka_sakura::TalkId;
-use areka_sakura::contract::{ScriptOrigin, SecurityLevel, SstpKind};
+use areka_talk::{ScriptOrigin, SecurityLevel, SstpKind, TalkId};
 use log_capture_kit::{LineFormat, capture_lines};
 use std::sync::mpsc::{Receiver, channel};
 

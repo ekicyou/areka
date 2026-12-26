@@ -1,6 +1,7 @@
 //! 台本の頭と追記の始まりの数え方の検査。
 
-use areka_sakura::contract::{APPEND_TAG_CARRIER, ActorKey, CueCommand, TalkCue};
+use areka_sakura::contract::APPEND_TAG_CARRIER;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 
 use super::TalkOpenings;
 use crate::actor::TextLayerRuntime;

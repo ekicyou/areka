@@ -13,7 +13,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use areka_emo_compose::{BindSet, PatternState, SurfaceKeyOutcome};
-use areka_sakura::ActorKey;
+use dola::cue::ActorKey;
 
 use crate::bind::{DefaultBinds, accumulate};
 use crate::output::DisplayCommand;

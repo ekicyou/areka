@@ -16,8 +16,8 @@ use areka_placement::seat::SeatMapForTest as _;
 use std::rc::Rc;
 use std::sync::mpsc;
 
-use areka_sakura::contract::ActorKey;
 use bevy_ecs::world::World;
+use dola::cue::ActorKey;
 use wintf::ecs::Point;
 use wintf::ecs::pointer::{Phase, PointerState};
 

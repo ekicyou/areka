@@ -3,7 +3,7 @@
 
 use areka_emo_present::TextSlotView;
 use areka_parsers::balloon::BalloonModel;
-use areka_sakura::contract::ActorKey;
+use dola::cue::ActorKey;
 use tracing::{debug, info, trace, warn};
 
 use crate::choice::CursorFallback;

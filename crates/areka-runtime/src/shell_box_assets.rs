@@ -11,9 +11,9 @@ use areka_emo_compose::{AssetColorSpace, BoxLayout, BoxName, SurfaceKeys, box_in
 use areka_emo_present::balloon_marker::{ARROW_FAMILY, MarkerPair, resolve_marker_pair};
 use areka_emo_text::actor::{SurfaceRef, TextLayerRuntime};
 use areka_emo_text::state::{SurfaceFallback, SurfaceKeyOutcome};
-use areka_sakura::ActorKey;
 use areka_seriko::{SurfaceResolver, SurfaceTarget, TextRouting};
 use bevy_ecs::world::World;
+use dola::cue::ActorKey;
 
 /// 文字の層へ渡す箱の束（シェル 1 つぶん）。既定値は箱の無いシェル（空の表・探す場所なし）。
 // 公開の `BootAssets::boxes`・`ShellAssets::boxes` が名指すので開ける

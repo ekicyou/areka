@@ -1,11 +1,10 @@
 //! 押し出された行の薄れの結線層のテスト
 
 use areka_parsers::balloon::{BalloonModel, Font, FontColor, Origin, ValidRect};
-use areka_sakura::contract::{ActorKey, CueCommand};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::Children;
 use bevy_ecs::prelude::World;
-use dola::cue::OriginNotice;
+use dola::cue::{ActorKey, CueCommand, OriginNotice};
 use dola::time::testing::{at_ms, ms};
 use dola::time::{TimePoint, TimeSpan};
 

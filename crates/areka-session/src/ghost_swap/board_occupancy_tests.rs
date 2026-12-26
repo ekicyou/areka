@@ -1,6 +1,6 @@
 //! 占有の始まり・終わり・数え直しのテスト。
 
-use areka_kanade::talk::{StartKind, TalkId};
+use areka_talk::{StartKind, TalkId};
 use dola::time::testing::{at_ms, ms};
 
 use super::test_support::*;

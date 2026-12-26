@@ -1,7 +1,9 @@
 //! 台詞の切れ目と同じフレームにまた出た行を記録し直さないことの検査（実 GPU）。
 
-use areka_sakura::contract::{ActorKey, CueCommand, FONT_TAG_CARRIER, TimeSpan};
+use areka_sakura::contract::FONT_TAG_CARRIER;
 use bevy_ecs::prelude::World;
+use dola::TimeSpan;
+use dola::cue::{ActorKey, CueCommand};
 use dola::time::testing::{at_ms, ms};
 use wintf::ecs::GraphicsCore;
 use wintf::ecs::color::ComposeMode;

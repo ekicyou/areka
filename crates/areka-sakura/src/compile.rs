@@ -23,15 +23,16 @@
 
 use crate::anchor_pair::{AnchorIssue, pair_anchors};
 use crate::contract::{
-    APPEND_TAG_CARRIER, ActorKey, BarrierKind, ChoiceCarry, Cue, CueCommand, CuePayload, CueSheet,
-    FONT_TAG_CARRIER, SCOPE_TAG_CARRIER, SURFACE_FOLLOWS_MARK, TalkEndReason, TimeDelta, TimeSpan,
+    APPEND_TAG_CARRIER, FONT_TAG_CARRIER, SCOPE_TAG_CARRIER, SURFACE_FOLLOWS_MARK,
 };
 use crate::parallel::{ParallelRead, SheetProgress, read_all, warn_discarded};
 use crate::strict::{self, DetectionPoint, StrictJudges};
 use crate::strict_tap::StrictTrace;
 use crate::sysvar::SystemVarSnapshot;
 use areka_parsers::sakura::{Instruction, Read};
-use areka_talk::PARALLEL_COMMAND;
+use areka_talk::{ChoiceCarry, PARALLEL_COMMAND, TalkEndReason};
+use dola::cue::{ActorKey, BarrierKind, Cue, CueCommand, CuePayload, CueSheet};
+use dola::{TimeDelta, TimeSpan};
 use std::ops::Range;
 
 /// 純粋コンパイル: `Instruction` 列 → cue ドメインの発火列＋確定終端理由（決定的・no I/O）。

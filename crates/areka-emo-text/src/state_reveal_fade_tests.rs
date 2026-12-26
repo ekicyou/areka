@@ -1,6 +1,5 @@
 //! 字ごとの現れ方の列と台本の指示のテスト（模擬時刻）。
 
-use areka_sakura::contract::TalkCue;
 use dola::time::testing::ms;
 use log_capture_kit::{capture, count_levels};
 
@@ -11,7 +10,7 @@ use super::test_support::{at, choice, cue, text, write};
 use super::*;
 use crate::reveal_fade::{DEFAULT_FADE, REVEAL_ARG, TEXT_COMMAND, fade_opacity};
 use crate::reveal_motion::{Motion, MotionKind};
-use dola::cue::OriginNotice;
+use dola::cue::{OriginNotice, TalkCue};
 
 const FADE: RevealMode = fade(DEFAULT_FADE);
 const INSTANT: RevealMode = RevealMode {

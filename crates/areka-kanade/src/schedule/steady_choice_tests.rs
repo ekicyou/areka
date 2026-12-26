@@ -6,7 +6,7 @@ use super::*;
 use crate::msg::ShioriCall;
 use crate::schedule::translate_test_support::{pass_translate, strip_answer};
 use crate::schedule::{ActiveTalk, step};
-use crate::talk::StartTalk;
+use areka_talk::StartTalk;
 use dola::time::testing::at_ms;
 
 // --- A. 棄却分岐: すべて状態不変・Action なし ---

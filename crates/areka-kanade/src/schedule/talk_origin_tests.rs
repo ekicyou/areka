@@ -13,8 +13,7 @@ use super::super::translate::Translated;
 use super::super::{Action, Input, step};
 use crate::msg::ShioriOutcome;
 use crate::schedule::translate_test_support::{config as cfg, steady_none as steady};
-use crate::talk::ScriptOrigin;
-use areka_talk::SecurityLevel;
+use areka_talk::{ScriptOrigin, SecurityLevel};
 
 const SCRIPT: &str = "\\0台本\\e";
 

@@ -7,8 +7,8 @@ use std::sync::mpsc::{self, Receiver};
 use std::time::Duration;
 
 use areka_kanade::{KanadeMsg, ShioriBackend};
-use areka_sakura::contract::{StartTalk, TalkId};
 use areka_shiori_client::{ExitKind, HelperStatus, RequestError, ShutdownError};
+use areka_talk::{StartTalk, TalkId};
 use dola::time::testing::at_ms;
 use temp_path_kit::TempPath;
 

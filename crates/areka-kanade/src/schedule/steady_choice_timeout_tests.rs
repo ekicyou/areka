@@ -9,7 +9,7 @@ use crate::schedule::log_capture::{
 };
 use crate::schedule::translate_test_support::pass_translate;
 use crate::schedule::{ActiveTalk, TermCause, step};
-use crate::talk::{StartTalk, TalkEndReason};
+use areka_talk::{StartTalk, TalkEndReason};
 use dola::time::testing::at_ms;
 use tracing::Level;
 

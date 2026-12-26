@@ -1,6 +1,6 @@
 //! 開始の振り分けと、待ち行列の順のテスト。
 
-use areka_kanade::talk::{StartKind, TalkId};
+use areka_talk::{StartKind, TalkId};
 use dola::time::testing::at_ms;
 
 use super::test_support::*;

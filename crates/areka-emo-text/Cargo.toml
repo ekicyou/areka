@@ -18,8 +18,9 @@ test-support = []
 thiserror = { workspace = true }
 # log-first 規律（失敗は error!＋Err 戻り値・安易な panic 禁止）の記録手段。
 tracing = { workspace = true }
-# cue 契約の正本（TalkCue/ActorKey/CueCommand/CueSink 再輸出——design.md Dependencies・再定義しない）。
+# 書記素クラスタの切り方（cluster）・字の出る時刻（reveal）・控えの列（held）・厳格な検出の時点（strict）・タグの運び手の字（*_TAG_CARRIER）。
 areka-sakura = { path = "../areka-sakura" }
+# 合図の型（`dola::cue`）と時刻の型の持ち主。
 # cue 再生の単一出力契約トレイト（dola::cue::CueSink）。演者は各自 1 実装を持つ
 # （broadcast＋演者側 relevance の単一権威・`areka-P0-cue-playback-duration` R11.3/R11.6）。EmoTextSink が実装する。
 dola = { path = "../dola" }

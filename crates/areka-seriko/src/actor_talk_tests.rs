@@ -14,8 +14,7 @@ use crate::looper::tests::{always_fire, cfg};
 use crate::output::{DisplayCommand, MockSurfaceOutput};
 use crate::test_support::table_of;
 use areka_emo_compose::BindSet;
-use areka_sakura::CueCommand;
-use dola::cue::CueSink;
+use dola::cue::{CueCommand, CueSink};
 use dola::time::testing::{at_ms, ms};
 use std::collections::BTreeMap;
 

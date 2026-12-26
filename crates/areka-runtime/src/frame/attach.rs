@@ -9,7 +9,7 @@ use tracing::{debug, error, info, warn};
 use areka_emo_present::{PresentCommand, TargetId, TextSlotView};
 use areka_emo_text::actor::TextLayerRuntime;
 use areka_parsers::balloon::BalloonModel;
-use areka_sakura::ActorKey;
+use dola::cue::ActorKey;
 use wintf::ecs::world::TickWaker;
 use wintf::ecs::{GraphicsCore, WucGraphicsResource};
 

@@ -18,8 +18,8 @@ use areka_ghost::dispatcher::DispatcherMsg;
 use areka_ghost::{GhostBootOptions, ShioriWiring, SystemVarWiring, TickerMode, boot};
 use areka_kanade::ShioriBackend;
 use areka_parsers::charset::DefaultEncoding;
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue};
 use areka_shiori_client::ExitKind;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::testing::at_ms;
 
 use crate::common::run_bounded_shutdown;

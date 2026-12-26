@@ -6,7 +6,7 @@ use crate::msg::{CloseReason, KanadeConfig, ShioriDownKind, ShioriFailure, Shior
 use crate::schedule::translate_test_support::config as cfg;
 use crate::schedule::translate_test_support::{pass_translate, steady_none};
 use crate::schedule::{ActiveTalk, Input, Phase, State, TermCause, step};
-use crate::talk::{TalkDone, TalkEndReason, TalkId};
+use areka_talk::{TalkDone, TalkEndReason, TalkId};
 
 const TALK: TalkId = TalkId(4);
 const FAREWELL: &str = r"\0またね\e";

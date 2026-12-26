@@ -14,7 +14,7 @@ use super::tests::{
 };
 use crate::msg::CloseReason;
 use crate::schedule::Action;
-use crate::talk::{TalkEndReason, TalkId};
+use areka_talk::{TalkEndReason, TalkId};
 use dola::time::testing::at_ms;
 use tracing::Level;
 

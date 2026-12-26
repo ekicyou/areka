@@ -12,8 +12,7 @@ use super::{Action, ScriptOrigin, StartTalk, State, TalkId, start_if};
 use crate::events::SourceEvent;
 use crate::msg::{EventId, KanadeConfig, ShioriOutcome};
 use crate::status::ExecutionStatus;
-use crate::talk::{TalkRunner, TalkSender};
-use areka_talk::{AppendHead, SecurityLevel};
+use areka_talk::{AppendHead, SecurityLevel, TalkRunner, TalkSender};
 use dola::time::testing::at_ms;
 use tracing::Level;
 

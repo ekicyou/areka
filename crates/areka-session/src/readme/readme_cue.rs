@@ -36,10 +36,10 @@ use dola::cue::{CueCommand, TalkCue};
 use tracing::{debug, warn};
 use wintf::ecs::world::TickWaker;
 
-use areka_ghost::sink::{BootCueSink, TalkMeta, TalkRunner};
-use areka_kanade::talk::{ScriptOrigin, TalkId};
+use areka_ghost::sink::BootCueSink;
 use areka_parsers::sakura::JUMP_TAG_CARRIER;
 use areka_runtime::script_impact::{ImpactCaller, stamp};
+use areka_talk::{ScriptOrigin, TalkId, TalkMeta, TalkRunner};
 
 use crate::readme::ReadmeRequest;
 use crate::readme::destination::classify;

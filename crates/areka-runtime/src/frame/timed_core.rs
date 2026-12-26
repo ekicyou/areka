@@ -2,7 +2,8 @@
 
 use std::collections::BTreeMap;
 
-use areka_sakura::{EasingChoice, TalkId};
+use areka_sakura::EasingChoice;
+use areka_talk::TalkId;
 use dola::runtime::{
     DirectRejection, DirectRequest, DirectTarget, DolaRuntime, EvaluatedValue, RuntimeError,
 };

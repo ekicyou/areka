@@ -10,12 +10,13 @@ mod support;
 use areka_emo_text::actor::{ResolvedBalloonText, TextLayerRuntime, TextSlotBinding};
 use areka_emo_text::state::TextLayerConfig;
 use areka_parsers::balloon::{BalloonModel, parse_str};
-use areka_sakura::contract::{ActorKey, CueCommand, TimePoint, TimeSpan};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::name::Name;
 use bevy_ecs::prelude::World;
+use dola::cue::{ActorKey, CueCommand};
 use dola::time::testing::ms;
+use dola::{TimePoint, TimeSpan};
 use support::fixture::{emo2_balloon_root, read_balloon_file};
 use support::{
     cue, damage_row, make_world_with_warp, present_at, read_container, render_frame, set_frame_time,

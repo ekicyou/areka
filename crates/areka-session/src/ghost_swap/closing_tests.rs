@@ -1,8 +1,8 @@
 //! 1 体の終了を受け付けた席のテスト（別れの台詞を待たせない・その間は表示を替えない・次の 1 体に選ばない）。
 
 use areka_ghost::Admission;
-use areka_kanade::talk::StartKind;
 use areka_runtime::spine::RecordedCall;
+use areka_talk::StartKind;
 use dola::time::testing::at_ms;
 use log_capture_kit::capture;
 

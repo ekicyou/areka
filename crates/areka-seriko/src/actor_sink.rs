@@ -3,9 +3,8 @@
 use std::sync::{Arc, PoisonError, RwLock};
 
 use areka_sakura::strict::DetectionPoint;
-use areka_sakura::{ActorKey, CueCommand, TalkCue};
 use dola::TimePoint;
-use dola::cue::OriginNotice;
+use dola::cue::{ActorKey, CueCommand, OriginNotice, TalkCue};
 
 use super::SerikoMsg;
 use crate::skin_facts::{SkinFacts, SkinLookup, balloon_missing, surface_missing};

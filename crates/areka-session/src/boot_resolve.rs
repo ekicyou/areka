@@ -18,7 +18,6 @@ use crate::app_exit::ExitOrigin;
 use areka_ghost::catalog::{BalloonEntry, GhostEntry};
 use areka_ghost::catalog_shells::{ShellTier, find_shared_shell, find_shell, shell_tier};
 use areka_ghost::same_folder_name;
-use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::default_shell_folder;
 use areka_sylphya::store::fs_backend;
@@ -26,6 +25,7 @@ use areka_sylphya::{
     PersistFailure, PersistKey, PersistOutcome, PersistScope, ScopeRoots, SylphyaPublisher,
     load_scope, remove_scope_keys,
 };
+use areka_user_data::profile_areka_root;
 
 // 判断と記憶の直読みの消費者は起動前の解決（`install::startup::resolve_boot`）。記憶の書き込み
 // （[`LastUsed`]）の消費者は boot 成功直後の `boot_seam::on_boot_ok`。

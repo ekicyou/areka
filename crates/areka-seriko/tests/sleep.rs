@@ -3,8 +3,8 @@
 use std::collections::BTreeMap;
 
 use areka_emo_compose::{BindSet, ComposeMethod, EmoWorld, PatternFrame, PatternState};
-use areka_sakura::{ActorKey, CueSink};
 use areka_seriko::{AnimationTable, DisplayCommand, SerikoLoopConfig, SurfaceResolver};
+use dola::cue::{ActorKey, CueSink};
 use dola::time::testing::{at_ms, ms};
 
 mod common;

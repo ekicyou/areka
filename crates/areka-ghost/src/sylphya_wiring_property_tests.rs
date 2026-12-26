@@ -4,8 +4,8 @@ use super::*;
 use crate::prop_get_sink::PropGetCueSink;
 use crate::test_log_capture::{CapturedEvent, assert_logged_event, capture};
 use areka_kanade::KanadeMsg;
-use areka_sakura::contract::CueSink;
 use areka_sylphya::{PersistScope, SylphyaInit, spawn_sylphya, store::MemBackend};
+use dola::cue::CueSink;
 use std::sync::mpsc;
 use tracing::Level;
 

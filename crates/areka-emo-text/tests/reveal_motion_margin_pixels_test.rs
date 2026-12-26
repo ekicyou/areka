@@ -10,7 +10,7 @@ mod pixels;
 mod motion;
 
 use areka_emo_text::actor::Margin;
-use areka_sakura::contract::CueCommand;
+use dola::cue::CueCommand;
 
 use motion::{FONT_PX, HIDDEN, HOP, NONE, Reveal, Sheet, Stage, bench, sheets};
 use pixels::{Axes, axes};

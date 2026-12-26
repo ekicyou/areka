@@ -2,7 +2,7 @@
 
 use super::{Action, Phase, State, TermCause, phase_label, take_talk_id};
 use crate::msg::ShioriOutcome;
-use crate::talk::{ScriptOrigin, StartTalk, TalkId, is_parallel_script};
+use areka_talk::{ScriptOrigin, StartTalk, TalkId, is_parallel_script};
 
 /// 台本がパラレルの 1 本なら [`start`] の結果、そうでなければ台本をそのまま返す。
 pub(super) fn start_if(

@@ -2,7 +2,8 @@
 //!
 //! 残る字と移る字の分かれ目は、主のトークが同じ時刻に書いた `\s` と同じ。移る字の時刻は変えない。
 
-use areka_sakura::contract::{ActorKey, TimePoint};
+use dola::TimePoint;
+use dola::cue::ActorKey;
 
 use super::{ActorTextState, ChoiceSpan, RevealSchedule, TextItem, TextLayerState};
 use crate::place::{PlaceKey, TextPlace};

@@ -138,8 +138,8 @@
 ## 申し送り（`crate-tangle-owners` より・2026-12-24）
 
 - 配置（`areka-placement`）は `areka-ghost` に依存しない。`shell_facts.rs` と `actor_swap_ratio.rs` は、`areka-placement` でなく `areka-runtime` に置く。記憶の根の関数 `profile_areka_root` は `areka-user-data` から引く。
-- 設計の「クレートの向き」とファイルの木に合わない。実装を始めるときの /kiro-validate-design で直す。
-- 出どころ: `crate-tangle-owners/requirements.md`「決めたこと」の決め 1、同 `design.md` の `ghost-material-metadata` の節（直す文が 1 つずつ在る）。
+- 設計とタスクの文は、この形に直してある。
+- 出どころ: `completed/crate-tangle-owners/requirements.md`「決めたこと」の決め 1、同 `design.md` の `ghost-material-metadata` の節。
 
 ## 申し送り（`shell-descript-default-surface` より・2026-12-24）
 

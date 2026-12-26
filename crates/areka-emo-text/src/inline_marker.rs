@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use areka_emo_present::balloon_marker::MarkerImage;
 use areka_parsers::sakura::MARKER_COMMAND;
-use areka_sakura::contract::CueCommand;
+use dola::cue::CueCommand;
 
 use crate::layout::PositionedGlyph;
 

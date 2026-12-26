@@ -16,8 +16,8 @@ use areka_emo_compose::{EmoWorld, shell_bounds};
 use areka_emo_present::{OffscreenRenderer, ShellTarget, load_shell_target};
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::{BindGroupDefaults, read_ghost_names, resolve_with_shell};
-use areka_sakura::ActorKey;
 use areka_seriko::{AnimationTable, BindResolver, DefaultBinds, ScopeStates};
+use dola::cue::ActorKey;
 
 use crate::cli::OfflineDumpRequest;
 use areka_runtime::shell_balloon_resolve::{find_by_name_or_folder, shell_candidates};

@@ -7,8 +7,8 @@
 use areka_placement::seat::SeatMapForTest as _;
 use std::path::Path;
 
-use areka_sakura::ActorKey;
 use bevy_ecs::entity::Entity;
+use dola::cue::ActorKey;
 use log_capture_kit::{CapturedEvent, capture};
 use sample_ghost_kit::SampleRoot;
 use wintf::ecs::Arrangement;

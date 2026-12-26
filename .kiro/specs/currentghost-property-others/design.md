@@ -129,7 +129,7 @@ graph TB
 
 - **選んだ形**: ギャップ分析の案 C（層ごとの表）。1 つの表にまとめる案は、書き手が 4 スレッドになり、`Boot` の前に手に入る値まで上の層を待たせる。
 - **今ある形の踏襲**: `BalloonPropsTable`（複製が同じ表を指す・起動のスコープの先入れ）、`WornBinds`（seriko が書き、ほかが読む）、`choice_wake`（kanade の設定の欄で渡す）。
-- **依存の向き**: `areka-kanade`・`areka-sylphya` → `areka-ghost` → `areka-placement` → `areka-runtime` → `areka-session` → `areka`。`areka-emo-compose` → `areka-emo-present`・`areka-seriko`・`areka-placement` も同じ向きで `areka-runtime` へ入る。右の層だけが左の層を引く。`areka-ghost` は emo-present・seriko・placement を引かない。
+- **依存の向き**: `areka-kanade`・`areka-sylphya` → `areka-ghost` → `areka-runtime` → `areka-session` → `areka`。`areka-emo-compose` → `areka-emo-present`・`areka-seriko`・`areka-placement` も同じ向きで `areka-runtime` へ入る。右の層だけが左の層を引く。`areka-ghost` は emo-present・seriko・placement を引かない。`areka-placement` も `areka-ghost` を引かない。
 
 ### `scope(ID).surface(ID2).rect` の作り方
 

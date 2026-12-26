@@ -41,7 +41,7 @@ use areka_placement::spawn::{BalloonWindowMarker, CharWindowMarker};
 use areka_runtime::hit_region::HitRegion;
 use areka_runtime::talk_lifecycle::TalkLifecycleSignal;
 use areka_runtime::user_break_cue::NoUserBreakSignal;
-use areka_sakura::contract::TimePoint;
+use dola::TimePoint;
 use log_capture_kit::capture;
 
 /// 箱 a（0,0〜100,50）に当たった写し。選択肢の行は (10,10)〜(90,20) の 1 本。
@@ -483,7 +483,7 @@ fn with_anchor_only(f: Fixture) -> Fixture {
     for cue in anchor_cues("0") {
         f.runtime.borrow_mut().apply_cue(&cue);
     }
-    let actor = areka_sakura::contract::ActorKey::from("0");
+    let actor = dola::cue::ActorKey::from("0");
     assert!(
         !f.runtime.borrow().choice_active(&actor),
         "前提: 選択肢は無い"

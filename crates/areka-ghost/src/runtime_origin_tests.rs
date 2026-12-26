@@ -4,6 +4,7 @@
 //! `OnGhostChanged`／`OnBoot` の Reference で確かめる（設定は kanade のスレッドの中にしか
 //! 無いので、外から見えるのは SHIORI への要求だけ）。
 use super::*;
+use areka_user_data::profile_areka_root;
 use std::sync::{Arc, Mutex};
 
 use areka_kanade::ChangedFrom;
@@ -56,7 +57,7 @@ impl ShioriBackend for RecordingShiori {
 pub(super) fn write_returning_ghost(root: &std::path::Path) {
     write_ghost(root);
     let ghost_master = root.join("ghost").join("master");
-    let profile = crate::sylphya_wiring::profile_areka_root(&ghost_master);
+    let profile = profile_areka_root(&ghost_master);
     std::fs::create_dir_all(&profile).expect("create ghost profile root");
     let roots = ScopeRoots {
         ghost: Some(profile),

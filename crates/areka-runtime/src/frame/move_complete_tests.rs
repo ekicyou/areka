@@ -2,11 +2,11 @@
 
 use std::sync::mpsc::{Receiver, channel};
 
-use areka_kanade::talk::{FlowId, ReleaseLine};
 use areka_kanade::{KanadeMsg, MoveCompleteNotice, MoveFinished, MoveResult};
 use areka_placement::resolver::PointPx;
 use areka_placement::seat::GhostSeatId;
-use areka_sakura::{EasingChoice, TalkId};
+use areka_sakura::EasingChoice;
+use areka_talk::{FlowId, ReleaseLine, TalkId};
 use dola::time::testing::{at_ms, ms};
 use dola::{TimePoint, TimeSpan};
 use wintf::ecs::{FrameTime, WindowPos};

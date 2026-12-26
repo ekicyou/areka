@@ -5,13 +5,13 @@ use std::collections::BTreeMap;
 
 use areka_parsers::sakura::parse_noted;
 use areka_runtime::strict_judges::ArekaStrictJudges;
-use areka_sakura::ActorKey;
 use areka_sakura::strict::{
     MSG_ANCHOR_REOPENED, MSG_ANCHOR_STRAY_CLOSE, MSG_ANCHOR_UNCLOSED, MSG_CHAR_CODE_DROPPED,
     MSG_DEFAULTED, MSG_IGNORED, MSG_MISSING_BALLOON, MSG_MISSING_SURFACE, MSG_UNCLOSED,
     MSG_UNKNOWN_COMMAND, MSG_UNKNOWN_TAG,
 };
 use areka_seriko::{SurfaceResolver, SurfaceTarget};
+use dola::cue::ActorKey;
 
 use super::*;
 

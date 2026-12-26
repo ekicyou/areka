@@ -35,7 +35,7 @@
 
 ### Allowed Dependencies
 - 向きは `areka-shiori-client` → `areka-kanade` → `areka`（アプリ本体）。`areka-mcp` は kanade を知らず、`areka` が両方をつなぐ。
-- kanade の本番のコードで `areka_shiori_client` の名前を書いてよいのは、今までどおり `shiori/real.rs` だけ。頭の文字列は `real.rs` から再び公開する（先例は `ABSENT_REFERENCE`）。
+- kanade の本番のコードで通信の型（`Shiori3Client` など）を引いてよいのは、今までどおり `shiori/real.rs` だけ。頭の文字列と `has_prefix` は、使うファイル（`pass_thru.rs`・`real.rs`）が持ち主から引く。
 - 新しい外部クレートは足さない。`areka` は `serde_json` に依存していないので、JSON の行は `areka-mcp` の側で組む。
 
 ### Revalidation Triggers
@@ -183,7 +183,7 @@ doc/ssp-mcp/query-shiori-probe/
 - `crates/areka-kanade/src/request_origin.rs`（144 → 145） — `of_event` の腕 1 つ。
 - `crates/areka-kanade/src/sstp.rs`（56 → 約 95） — `SstpQueryOutcome`・`QueryAnswer`。
 - `crates/areka-kanade/src/shiori/probe.rs`（311 → 約 330） — 置き場と、書く手・取り出す手。冒頭の説明の置き場の数も直す。
-- `crates/areka-kanade/src/shiori/real.rs`（670 → 約 750） — `ShioriBackend::get_carrying`・`carry_call`・頭の文字列と `has_prefix` の再公開。
+- `crates/areka-kanade/src/shiori/real.rs`（670 → 約 750） — `ShioriBackend::get_carrying`・`carry_call`。
 - `crates/areka-kanade/src/actor_sstp.rs`（116 → 約 205） — `query_input`・`SstpReply::Query` と返事・`fold_error_response`（`actor.rs` から移す）。
 - `crates/areka-kanade/src/actor.rs`（988 → 972） — 下の節。
 - `crates/areka-kanade/src/schedule/sstp.rs`（333 → 約 370） — `QUERY_SHIORI_TOOL`・`SstpAsk::pass_thru`・`SstpAsk::mcp_query`・要求の組み立て・記録の欄 `tool`。
@@ -374,6 +374,8 @@ pub struct PassThru { prefix: &'static str, headers: Vec<(String, String)> }
 impl PassThru {
     /// 名前の後半と値の組を検査し、頭を付ける。
     pub fn new(prefix: &'static str, pairs: Vec<(String, String)>) -> Result<Self, PairError>;
+    /// MCP の頭で `new` を呼ぶ。
+    pub fn mcp(pairs: Vec<(String, String)>) -> Result<Self, PairError>;
     pub fn prefix(&self) -> &'static str;
     /// 線に書く名前の全体と値。
     pub fn headers(&self) -> &[(String, String)];
@@ -411,7 +413,7 @@ pub enum AnswerFacts {
 - **調べる順**: 組を渡された順に見て、1 組ごとに 使えない名前 → 頭つき → 前の名前との重なり → 値の改行 の順に調べ、最初の誤りを返す。`serde_json` のオブジェクトはキーの順に並ぶので、同じ引数には同じ誤りを返す。
 - **値**: CR・LF・NUL（今の `LINE_BREAKERS`）だけを断り、ほかは書き換えない（要件 3.5）。
 - **2 段の守り**: 1 段目は `new` で、通らなければ値が作れない。2 段目は送出の檻で、`is_sendable` が、名前が空でないことと、行を切る字（CR・LF・NUL）が無いことだけをもう一度見る。破れていれば、今の `EventId::Sstp` と同じく `event_id_not_allowed` を残して送らず、ゴーストは内部の失敗として終わる。`new` を通った値では起きない。Reference と違い、取り除いて送ることはしない（要件 3.4）。
-- 頭の文字列と `has_prefix` は、`shiori/real.rs` が再び公開した物を使う。頭の文字列は`areka_kanade::pass_thru::MCP_PASS_THRU` としても公開する。
+- 頭の文字列と `has_prefix` は、持ち主から引く。外へは文字列を出さず、`PassThru::mcp(pairs)` を公開する。中で `PassThru::new(MCP_PASS_THRU, pairs)` を呼ぶ。
 
 #### CarryCall
 
@@ -570,7 +572,7 @@ pub fn render(status: i32, headers: &[(String, String)], is_error: bool, script:
 
 #### QueryHandler
 
-検査の順は、`validate_notify`（`raise_event` と同じ文）→ `PassThru::new(MCP_PASS_THRU, …)` である。どちらかで断ったら kanade へ何も送らない。断る文は次のとおり。名前は Rust の `{:?}` で引用符を付け、制御文字を逃がす。
+検査の順は、`validate_notify`（`raise_event` と同じ文）→ `PassThru::mcp(…)` である。どちらかで断ったら kanade へ何も送らない。断る文は次のとおり。名前は Rust の `{:?}` で引用符を付け、制御文字を逃がす。
 
 | 誤り | 文 |
 |---|---|

@@ -5,9 +5,9 @@
 //! wintf の描画の係は区間の外で回す（wintf の側は wintf の檻が数える）。
 
 use alloc_count_kit::{AllocSession, AllocTally};
-use areka_sakura::contract::{ActorKey, CueCommand};
 use bevy_ecs::prelude::World;
 use dola::TimePoint;
+use dola::cue::{ActorKey, CueCommand};
 use dola::time::testing::{at_ms, ms};
 
 use super::present_frame;

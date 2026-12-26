@@ -4,8 +4,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use areka_parsers::balloon::{Font, FontColor, Origin, ValidRect};
-use areka_sakura::contract::{ActorKey, CueCommand, CueSink, TimePoint};
 use bevy_ecs::prelude::World;
+use dola::TimePoint;
+use dola::cue::{ActorKey, CueCommand, CueSink};
 use wintf::ecs::{GraphicsCommandList, OwnSurface};
 
 use super::test_support::{

@@ -38,9 +38,8 @@
 
 use std::sync::mpsc::Sender;
 
-use areka_ghost::sink::{BootCueSink, TalkMeta};
-use areka_sakura::TalkId;
-use areka_sakura::contract::ScriptOrigin;
+use areka_ghost::sink::BootCueSink;
+use areka_talk::{ScriptOrigin, TalkId, TalkMeta};
 use dola::cue::TalkCue;
 use tracing::{debug, warn};
 use wintf::ecs::world::TickWaker;

@@ -4,7 +4,6 @@ use std::sync::mpsc::channel;
 
 use areka_emo_compose::ScaleRatio;
 use areka_emo_present::{DisplayZoom, TagScale};
-use areka_kanade::talk::FlowId;
 use areka_placement::chain_finalize::ChainFinalized;
 use areka_placement::chain_realign::ChainRealignPending;
 use areka_placement::display_scaling::DisplayScaling;
@@ -14,7 +13,8 @@ use areka_placement::osuwari_args::OsuwariSpec;
 use areka_placement::resolver::{Anchor, PointPx};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::{SeatStateForTest, seat_state};
-use areka_sakura::{EasingChoice, TalkId};
+use areka_sakura::EasingChoice;
+use areka_talk::{FlowId, TalkId};
 use dola::TimeSpan;
 use dola::time::testing::{at_ms, ms};
 use wintf::ecs::{Point, SizeI};

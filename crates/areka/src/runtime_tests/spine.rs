@@ -54,13 +54,13 @@ use areka_ghost::dispatcher::DispatcherMsg;
 use areka_ghost::sink::BootCueSink;
 use areka_ghost::{BootShell, GhostRuntime, ShioriWiring, TalkGate, TickerMode, boot_with_gate};
 use areka_kanade::{BootOrigin, CloseReason, KanadeNotice, ShioriBackend};
-use areka_sakura::ActorKey;
 use areka_seriko::{
     AnimationTable, BindResolver, DisplayCommand, LoopRng, NamingDefaults, SerikoLoopConfig,
     SerikoSink, SurfaceOutput, SurfaceResolver, spawn_seriko,
 };
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
+use dola::cue::ActorKey;
 use log_capture_kit::{LineFormat, capture_lines};
 
 use crate::sample_test_support::acquire_emo2;

@@ -22,9 +22,9 @@ use areka_emo_present::EmoPresenter;
 use areka_emo_text::actor::TextLayerRuntime;
 use areka_kanade::{BalloonBinding, ExecutionStateUpdate, KanadeMsg};
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
-use areka_sakura::ActorKey;
 use areka_seriko::StageNote;
 use bevy_ecs::world::World;
+use dola::cue::ActorKey;
 use tracing::{debug, error, warn};
 
 use super::{RuntimeWiring, resolve_frame_now};

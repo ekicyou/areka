@@ -12,8 +12,8 @@ use areka_session::ghost_switch_test_support::BALLOON;
 
 use areka_mcp::tools::check_script::render;
 use areka_mcp::tools::{ToolCall, ToolRequest, outcome, sakurascript};
-use areka_sakura::ActorKey;
 use bevy_ecs::world::World;
+use dola::cue::ActorKey;
 use tracing::Level;
 use wintf::ecs::RectI;
 use wintf::ecs::window::monitor::Monitor;

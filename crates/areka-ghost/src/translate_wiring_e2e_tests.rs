@@ -9,8 +9,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use areka_kanade::ShioriBackend;
-use areka_sakura::contract::{CueCommand, CuePayload, CueSink, SystemVarSnapshot, TalkCue};
+use areka_sakura::contract::SystemVarSnapshot;
 use areka_shiori_client::{ExitKind, HelperStatus, RequestError, ShutdownError};
+use dola::cue::{CueCommand, CuePayload, CueSink, TalkCue};
 use dola::time::testing::at_ms;
 
 use crate::dispatcher::DispatcherMsg;

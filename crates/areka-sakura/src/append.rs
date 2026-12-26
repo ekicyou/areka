@@ -1,9 +1,9 @@
 //! 追記の台本の頭の読み（append）— 前のトークの選択肢の待ちを引き継ぐかを、再生の前に決める材料。
 
 use crate::compile::{end_reason_of, starts_with_append, written_choice_timeout};
-use crate::contract::{AppendHead, TalkEndReason};
 use crate::parallel::{ParallelRead, read_all};
 use areka_parsers::sakura::{Instruction, parse};
+use areka_talk::{AppendHead, TalkEndReason};
 
 /// 待ちを引き継ぐ追記の台本なら頭の中身を返す。追記でない台本と、`\-` で終わる追記の台本は `None`
 /// （純粋・記録を出さない）。

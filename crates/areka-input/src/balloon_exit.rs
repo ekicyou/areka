@@ -4,10 +4,10 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use areka_emo_text::place::PlaceKey;
-use areka_sakura::ActorKey;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::query::With;
 use bevy_ecs::world::World;
+use dola::cue::ActorKey;
 use wintf::ecs::common::{CachedQuery, with_cached_query};
 use wintf::ecs::find_owner_window;
 use wintf::ecs::pointer::PointerLeave;

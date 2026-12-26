@@ -5,10 +5,9 @@
 
 use super::choice_tests::{StateFixture, state_fixture};
 use super::*;
-use crate::sink::TalkMeta;
 use crate::test_log_capture::{assert_logged_event, capture};
-use areka_sakura::contract::{CueCommand, ScriptOrigin, TalkCue};
-use areka_talk::{ParallelEndReason, ParallelId};
+use areka_talk::{ParallelEndReason, ParallelId, ScriptOrigin, TalkMeta};
+use dola::cue::{CueCommand, TalkCue};
 use dola::time::testing::at_ms;
 use std::sync::{Arc, Mutex};
 use tracing::Level;

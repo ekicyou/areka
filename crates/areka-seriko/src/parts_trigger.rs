@@ -7,8 +7,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use areka_emo_compose::{PartKey, PatternState};
-use areka_sakura::ActorKey;
 use dola::TimePoint;
+use dola::cue::ActorKey;
 
 use super::part_calls::{Draws, run_part_calls};
 use super::{ClockKey, Label, PartAnim, TopOrigin, progress, push_part, unwrite};

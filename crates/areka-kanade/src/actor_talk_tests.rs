@@ -4,7 +4,7 @@ use std::sync::mpsc;
 
 use super::execute_actions;
 use crate::schedule::Action;
-use crate::talk::{StartTalk, TalkCommand, TalkId};
+use areka_talk::{StartTalk, TalkCommand, TalkId};
 
 #[test]
 fn a_parallel_start_goes_out_as_its_own_command_in_batch_order() {

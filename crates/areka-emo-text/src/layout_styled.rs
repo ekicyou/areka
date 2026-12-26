@@ -6,7 +6,7 @@
 //!
 //! 純粋層: `windows` 系 crate へ依存しない。
 
-use areka_sakura::contract::ActorKey;
+use dola::cue::ActorKey;
 
 use crate::cursor_tag::CursorWarnGuard;
 use crate::look::{GlyphStyles, StyleId};

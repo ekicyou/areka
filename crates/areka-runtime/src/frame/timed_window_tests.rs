@@ -3,9 +3,9 @@
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use areka_emo_compose::ScaleRatio;
-use areka_kanade::talk::{FlowId, ParallelId, ReleaseLine};
 use areka_placement::seat::GhostSeatId;
-use areka_sakura::{EasingChoice, TalkId};
+use areka_sakura::EasingChoice;
+use areka_talk::{FlowId, ParallelId, ReleaseLine, TalkId};
 use dola::time::testing::{at_ms, ms};
 use dola::{TimePoint, TimeSpan};
 use wintf::ecs::world::tick_waker::testing;

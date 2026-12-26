@@ -5,7 +5,8 @@
 
 use super::test_support::*;
 use super::*;
-use crate::contract::{CueCommand, TalkId};
+use areka_talk::TalkId;
+use dola::cue::CueCommand;
 use dola::time::testing::at_ms;
 
 const RELEASE_SCRIPT: &str = r"\![move,--X=10,--time=300,--event=OnX]あ\e";

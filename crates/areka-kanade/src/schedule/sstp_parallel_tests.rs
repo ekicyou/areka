@@ -15,8 +15,9 @@ use crate::schedule::{
     Action, ChoicePhase, Input, Phase, State, current_talk_id, is_live_phase, script_log,
 };
 use crate::status::ExecutionStatus;
-use crate::talk::{ScriptOrigin, StartTalk, TalkDone, TalkEndReason, TalkId, TalkSender};
-use areka_talk::SecurityLevel;
+use areka_talk::{
+    ScriptOrigin, SecurityLevel, StartTalk, TalkDone, TalkEndReason, TalkId, TalkSender,
+};
 use tracing::Level;
 
 const PARALLEL: &str = r"\![parallel]\0\s[5]\_w[300]\s[0]\e";

@@ -2,7 +2,8 @@
 
 use std::collections::BTreeSet;
 
-use areka_sakura::{EasingChoice, TalkId};
+use areka_sakura::EasingChoice;
+use areka_talk::TalkId;
 use dola::CssEasing;
 use dola::runtime::DirectRejection;
 use dola::time::testing::{at_ms, ms};

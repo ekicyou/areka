@@ -13,7 +13,6 @@ use std::time::Instant;
 use areka_emo_compose::ComposeMode;
 use areka_emo_present::presenter::NativeExtent;
 use areka_emo_present::{DisplayZoom, TargetId};
-use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_placement::balloon_limit::apply_balloon_limit;
 use areka_placement::chain_finalize::AdjacencyMark;
 use areka_placement::descript_window_keys::read_balloon_syncscale;
@@ -35,6 +34,7 @@ use areka_placement::test_support::{
 };
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistScope, ScopeRoots, save_scope};
+use areka_user_data::profile_areka_root;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::system::SystemState;
 use bevy_ecs::world::World;

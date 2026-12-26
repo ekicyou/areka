@@ -9,8 +9,8 @@ use std::collections::HashMap;
 
 use areka_emo_present::TargetId;
 use areka_emo_text::scroll_marker::StopReason;
-use areka_sakura::ActorKey;
 use bevy_ecs::world::World;
+use dola::cue::ActorKey;
 use tracing::{debug, error};
 
 use super::{RuntimeWiring, balloon_target};

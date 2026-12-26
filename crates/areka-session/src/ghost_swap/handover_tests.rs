@@ -3,12 +3,12 @@
 use std::sync::mpsc;
 
 use areka_ghost::Admission;
-use areka_kanade::talk::{StartKind, TalkId};
 use areka_kanade::{CancelReason, ChangeOrigin, KanadeNotice};
 use areka_placement::seat::in_seat_map;
 use areka_runtime::change_cue::ChangeRequestRaw;
 use areka_runtime::special_name::catalog_entry;
 use areka_runtime::spine::RecordedCall;
+use areka_talk::{StartKind, TalkId};
 use dola::time::testing::at_ms;
 use log_capture_kit::{CapturedEvent, capture};
 use wintf::ecs::world::tick_waker::testing;

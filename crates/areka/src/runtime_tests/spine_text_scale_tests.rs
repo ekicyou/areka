@@ -177,8 +177,7 @@ fn spine_dpi_change_while_balloon_hidden_lands_on_next_show() {
 /// 外れることを確かめる——相は差し込み口と絵の番号を組にして渡す。
 #[test]
 fn text_scale_phase_syncs_boxes_on_the_shell_window() {
-    use areka_sakura::ActorKey;
-    use dola::cue::{CueCommand, TalkCue};
+    use dola::cue::{ActorKey, CueCommand, TalkCue};
 
     const SHELL: &str = "\
 balloon.talk

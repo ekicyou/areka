@@ -4,7 +4,7 @@ use std::sync::OnceLock;
 
 use tracing::{info, warn};
 
-use areka_sakura::TalkId;
+use areka_talk::TalkId;
 use dola::{TimePoint, TimeSpan};
 
 use super::decision::hide_reaches_boxes;

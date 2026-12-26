@@ -12,9 +12,8 @@
 //! 決定性を担保するため、シナリオ全体を [`drive_full_run`] に閉じ込め、
 //! 単一 `#[test]` の中で 5 回連続して通ることを確かめる（各反復は新規ハーネスを spawn する）。
 
-use areka_kanade::{
-    CloseReason, ExecutionSnapshot, KanadeConfig, KanadeMsg, StartTalk, TalkId, events, resources,
-};
+use areka_kanade::{CloseReason, ExecutionSnapshot, KanadeConfig, KanadeMsg, events, resources};
+use areka_talk::{StartTalk, TalkId};
 use dola::time::testing::at_ms;
 
 use super::common::{

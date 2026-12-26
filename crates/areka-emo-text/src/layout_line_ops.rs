@@ -5,7 +5,7 @@
 //!
 //! **層規律**: 純粋層——`windows` 系 crate への依存を一切持たない（決定論檻）。
 
-use areka_sakura::contract::ActorKey;
+use dola::cue::ActorKey;
 
 use crate::cursor_tag::{
     CursorAxis, CursorBasis, CursorWarnGuard, note_out_of_range, resolve_cursor_axis,

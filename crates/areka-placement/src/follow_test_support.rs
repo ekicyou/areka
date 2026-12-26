@@ -577,7 +577,7 @@ impl SylphyaRig {
 /// `profile/areka` を一時フォルダに植える。返すのは（窓口・ゴーストの根・保存先）。
 /// 窓口が落ちるとフォルダごと消える（panic をまたいでも）。
 pub(super) fn plant_minimal_ghost(label: &str) -> (TempPath, PathBuf, PathBuf) {
-    use areka_ghost::sylphya_wiring::profile_areka_root;
+    use areka_user_data::profile_areka_root;
 
     let temp = TempPath::new(label);
     let root = temp.path().to_path_buf();

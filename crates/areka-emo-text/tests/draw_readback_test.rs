@@ -47,8 +47,9 @@ use areka_emo_text::actor::{
 };
 use areka_emo_text::state::TextLayerConfig;
 use areka_parsers::balloon::BalloonModel;
-use areka_sakura::contract::{ActorKey, CueCommand, CueSink, TalkCue, TimeSpan};
 use bevy_ecs::prelude::World;
+use dola::TimeSpan;
+use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
 use wintf::ecs::{Arrangement, DPI, GraphicsCommandList, VisualGraphics, Window};
 
 // ── 幾何定数（fixture 実測値系の非退化 validrect——負値=反対辺の実解決を通す） ──────────
