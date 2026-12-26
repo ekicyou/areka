@@ -14,7 +14,7 @@ use super::*;
 use crate::consumer_ledger::test_support::carrier_cue;
 use crate::talk_clock::{controllable_clock, set_now};
 use areka_ghost::sink::BootCueSink;
-use areka_sakura::TalkId;
+use areka_talk::TalkId;
 use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::testing::{at_ms, ms};
 use dola::{TimePoint, TimeSpan};
@@ -39,11 +39,7 @@ fn drain(rx: &Receiver<TalkLifecycleSignal>) -> Vec<TalkLifecycleSignal> {
 fn talk_sink(registered: &BalloonLifecycleSink, talk_id: Option<TalkId>) -> Box<dyn BootCueSink> {
     let mut sink = registered.clone_box();
     if let Some(id) = talk_id {
-        sink.begin_talk(
-            id,
-            areka_sakura::contract::ScriptOrigin::GHOST,
-            &Default::default(),
-        );
+        sink.begin_talk(id, areka_talk::ScriptOrigin::GHOST, &Default::default());
     }
     sink
 }

@@ -183,7 +183,7 @@ fn an_append_talk_starts_with_talk_appended_alone() {
     let mut sink = registered.clone_box();
     sink.begin_talk(
         talk_id,
-        areka_sakura::contract::ScriptOrigin::GHOST,
+        areka_talk::ScriptOrigin::GHOST,
         &Default::default(),
     );
     sink.emit(append_cue());

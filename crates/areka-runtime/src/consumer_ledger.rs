@@ -379,7 +379,7 @@ const CANONICAL_ROWS: &[(&str, Option<&str>, CommandConsumer)] = {
         ("update", None, UpdateSink),
         ("updateother", None, UpdateSink),
         ("set", Some("choicetimeout"), ScriptCompile),
-        (areka_kanade::talk::PARALLEL_COMMAND, None, ScriptCompile),
+        (areka_talk::PARALLEL_COMMAND, None, ScriptCompile),
         (
             areka_ghost::prop_sink::PROP_SET_CUE_NAME,
             None,

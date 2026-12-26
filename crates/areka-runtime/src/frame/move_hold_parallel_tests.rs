@@ -5,12 +5,12 @@ use std::collections::{BTreeSet, HashSet, VecDeque};
 use areka_emo_present::NeverShown;
 use areka_ghost::sink::BootCueSink as _;
 use areka_kanade::KanadeMsg;
-use areka_kanade::talk::{FlowId, ParallelId, ReleaseLine};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::seat_windows;
 use areka_placement::spawn::{GhostWindows, ScopeWindows};
-use areka_sakura::contract::{CueCommand, TalkCue};
-use areka_sakura::{EasingChoice, ScriptOrigin, TalkId, TalkMeta};
+use areka_sakura::EasingChoice;
+use areka_talk::{FlowId, ParallelId, ReleaseLine, ScriptOrigin, TalkId, TalkMeta};
+use dola::cue::{CueCommand, TalkCue};
 use dola::time::testing::{at_ms, ms};
 use dola::{TimePoint, TimeSpan};
 

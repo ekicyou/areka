@@ -3,9 +3,8 @@
 use std::sync::mpsc::{Receiver, channel};
 
 use areka_ghost::sink::BootCueSink;
-use areka_kanade::talk::{ReleaseLine, StartTalk, TalkDone};
-use areka_sakura::contract::ChoiceWaiting;
 use areka_sakura::{MainStart, ParallelStart, Playback};
+use areka_talk::{ChoiceWaiting, ReleaseLine, StartTalk, TalkDone};
 use dola::cue::{ActorKey, CueSink};
 use dola::time::testing::at_ms;
 

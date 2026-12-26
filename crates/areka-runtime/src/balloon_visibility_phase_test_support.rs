@@ -56,6 +56,6 @@ pub const LINE_TAG: &str = "[balloon-visibility]";
 
 /// [`super::notify_timeout`] へ最初の席の知らせとして渡す（本体のテストが使う）。
 #[cfg(feature = "test-support")]
-pub fn notify_timeout(world: &World, notice: Option<areka_sakura::TalkId>) {
+pub fn notify_timeout(world: &World, notice: Option<areka_talk::TalkId>) {
     super::notify_timeout(world, areka_placement::seat::GhostSeatId::FIRST, notice)
 }

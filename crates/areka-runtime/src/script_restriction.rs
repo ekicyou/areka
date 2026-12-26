@@ -4,7 +4,7 @@
 //! `permits` が偽ならそのタグの合図を送らない。未実装の行（`enforced: false`）は今の扱いを
 //! 変えない。`\![leave,nouserbreakmode]` は ukadoc が制限しないので載せない。
 
-use areka_sakura::contract::ScriptOrigin;
+use areka_talk::ScriptOrigin;
 
 /// 制限されるタグの形。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

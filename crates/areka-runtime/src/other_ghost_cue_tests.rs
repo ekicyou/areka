@@ -1,6 +1,6 @@
 use super::*;
 use crate::consumer_ledger::test_support::carrier_cue;
-use areka_kanade::talk::{SpokenKinds, SstpKind};
+use areka_talk::{SpokenKinds, SstpKind};
 use log_capture_kit::{LineFormat, capture_lines};
 use std::sync::mpsc::{Receiver, channel};
 

@@ -24,8 +24,8 @@ use areka_emo_present::compose_mode::read_compose_mode;
 use areka_emo_present::shell_target::load_shell_target_with_limits;
 use areka_parsers::charset::{DefaultEncoding, decode};
 use areka_parsers::package::{resolve_with_shell, shiori_dir};
-use areka_sakura::ActorKey;
 use areka_seriko::{AnimationTable, BindResolver, DefaultBinds, SurfaceResolver};
+use dola::cue::ActorKey;
 use tracing::{error, warn};
 
 use super::BootWiringError;

@@ -342,7 +342,7 @@ fn sink_signals_drive_the_decision_to_expire_from_the_stop_time() {
     let mut sink: Box<dyn BootCueSink> = registered.clone_box();
     sink.begin_talk(
         TALK_ID,
-        areka_sakura::contract::ScriptOrigin::GHOST,
+        areka_talk::ScriptOrigin::GHOST,
         &Default::default(),
     );
     sink.emit(TalkCue::scheduled(

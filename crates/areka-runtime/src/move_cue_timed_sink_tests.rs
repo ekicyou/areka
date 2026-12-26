@@ -6,7 +6,7 @@ use crate::frame::test_support::zero_clock;
 use crate::look_cue_args::{LookValue, ScalingDirective};
 use crate::talk_clock::{controllable_clock, set_now};
 use areka_ghost::sink::BootCueSink;
-use areka_kanade::talk::{FlowId, ReleaseLine, ScriptOrigin, TalkMeta};
+use areka_talk::{FlowId, ReleaseLine, ScriptOrigin, TalkMeta};
 use dola::cue::ActorKey;
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 use std::sync::{Arc, Mutex};

@@ -4,10 +4,10 @@ use std::collections::{BTreeSet, VecDeque};
 use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 use areka_emo_present::NeverShown;
-use areka_kanade::talk::{FlowId, ReleaseLine};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::seat_windows;
-use areka_sakura::{EasingChoice, TalkId};
+use areka_sakura::EasingChoice;
+use areka_talk::{FlowId, ReleaseLine, TalkId};
 use dola::TimePoint;
 use dola::time::testing::{at_ms, ms};
 

@@ -10,8 +10,8 @@ use areka_emo_compose::{EmoWorld, box_index, fold_boxes};
 use areka_emo_text::actor::SurfaceRef;
 use areka_emo_text::state::SurfaceKeyOutcome;
 use areka_parsers::shell::{parse, parse_boxes};
-use areka_sakura::ActorKey;
 use areka_seriko::SurfaceResolver;
+use dola::cue::ActorKey;
 
 use super::{ShellBoxAssets, box_font_search_dirs, resolve_for_text};
 

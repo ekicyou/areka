@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
 use areka_emo_text::actor::TextLayerRuntime;
-use areka_sakura::ActorKey;
+use dola::cue::ActorKey;
 use dola::{TimePoint, TimeSpan};
 use tracing::{info, warn};
 use wintf::ecs::world::TickWaker;

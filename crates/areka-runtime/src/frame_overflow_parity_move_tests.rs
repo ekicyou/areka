@@ -21,8 +21,9 @@ use areka_placement::source::GhostTitles;
 use areka_placement::spawn::{BalloonLimit, spawn_ghost_windows};
 use areka_placement::sticky_group_ledger::{apply_set_sticky, seed_sticky_descript};
 use areka_placement::test_support::other_windows::{FakePort, Os, app};
-use areka_sakura::{EasingChoice, TalkId};
+use areka_sakura::EasingChoice;
 use areka_sylphya::PersistKey;
+use areka_talk::TalkId;
 use bevy_ecs::prelude::{Entity, Resource, World};
 use dola::time::testing::{at_ms, ms};
 use wintf::ecs::window::{OtherWindows, WindowId};
@@ -466,7 +467,7 @@ fn timed_cue(d: MoveDirective, duration_ms: u32, event: &str, fire_ms: i64) -> P
         },
         stamp: CueStamp {
             fire_time: at_ms(fire_ms),
-            flow: Some(areka_kanade::talk::FlowId::Main(TalkId(7))),
+            flow: Some(areka_talk::FlowId::Main(TalkId(7))),
         },
         release: None,
     }

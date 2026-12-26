@@ -29,6 +29,7 @@ areka-parsers = { path = "../areka-parsers" }
 areka-sakura = { path = "../areka-sakura" }
 areka-seriko = { path = "../areka-seriko" }
 areka-sylphya = { path = "../areka-sylphya" }
+areka-talk = { path = "../areka-talk" }
 # 台本の SHIORI（spine の ⑵）が実装の戻りの型を名指すため、test-support のときだけ付く（本番のビルドには付かない）。
 areka-shiori-client = { path = "../areka-shiori-client", optional = true }
 # 本体と areka-input のテストが入口を引くため、test-support のときだけ付く（本番のビルドには付かない）。

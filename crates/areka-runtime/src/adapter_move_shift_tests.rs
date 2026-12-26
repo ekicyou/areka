@@ -1,8 +1,8 @@
 //! ずれの命令をシェル／バルーンの対象の提示の命令へ写す橋渡しの兄弟テスト。
 
 use areka_emo_present::PresentCommand;
-use areka_sakura::ActorKey;
 use areka_seriko::DisplayCommand;
+use dola::cue::ActorKey;
 
 use super::map_display_command;
 use crate::target_map::{balloon_target, shell_target};

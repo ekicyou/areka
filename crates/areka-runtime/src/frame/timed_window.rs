@@ -3,10 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use areka_emo_compose::ScaleRatio;
-use areka_kanade::talk::FlowId;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
-use areka_sakura::TalkId;
+use areka_talk::{FlowId, TalkId};
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use dola::{TimePoint, TimeSpan};

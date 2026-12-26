@@ -7,8 +7,7 @@
 use std::sync::{Arc, mpsc};
 
 use areka_emo_text::actor::spawn_emo_text;
-use areka_sakura::{CueCommand, TalkCue};
-use dola::cue::CueSink;
+use dola::cue::{CueCommand, CueSink, TalkCue};
 use dola::time::testing::{at_ms, ms};
 use dola::{TimePoint, TimeSpan};
 use wintf::ecs::world::tick_waker::testing;

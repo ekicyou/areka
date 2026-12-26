@@ -110,7 +110,7 @@ use areka_emo_present::{EmoPresenter, PresentCommand, TargetId};
 #[cfg(any(test, feature = "test-support"))]
 use areka_emo_text::actor::{TextLayerRuntime, present_frame};
 #[cfg(any(test, feature = "test-support"))]
-use areka_sakura::ActorKey;
+use dola::cue::ActorKey;
 #[cfg(any(test, feature = "test-support"))]
 use wintf::ecs::{GraphicsCore, WucGraphicsResource};
 

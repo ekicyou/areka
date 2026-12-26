@@ -1,9 +1,9 @@
 //! 移動の終わりの種から知らせを作り、kanade へ渡す。
 
-use areka_kanade::talk::FlowId;
 use areka_kanade::{KanadeMsg, MoveCompleteNotice, MoveFinished, MoveResult};
 use areka_placement::resolver::PointPx;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
+use areka_talk::FlowId;
 use bevy_ecs::world::World;
 use dola::TimePoint;
 use tracing::{info, warn};
