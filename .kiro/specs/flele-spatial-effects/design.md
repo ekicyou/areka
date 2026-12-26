@@ -37,7 +37,7 @@
 
 - 公開の型 `Effects`・`Placement`・`Muffle`・`Reverb`・`ReverbPreset`・`Loudness` と、`Mixer` に足す 8 つの口の意味。
 - 加工の計算（`dsp/`）と、それを XAudio2 に挿す COM の部品（`output/xaudio/effect.rs`）。
-- XAPO とリバーブの、手で書く宣言（`output/xaudio/xapo.rs`）。
+- XAPO の手で書く宣言（`output/xaudio/xapo.rs`）と、リバーブの値の構造体（`dsp/reverb_preset.rs`）。
 - 定位の計算と、行列を 30 ミリ秒で移す仕組み。
 - 系統ごとのリバーブの道、残響の時計、残響を数えた出力の停止と閉じ方。
 
@@ -140,14 +140,14 @@ X3DAudio・`CreateFX`・`CreateAudioVolumeMeter` は使わない。
 crates/flele/src/
 ├── effects.rs                  # 公開の型 Effects・Placement・Muffle・Reverb・ReverbPreset・Loudness と値の検査
 ├── dsp/
-│   ├── mod.rs                  # モジュールの宣言
+│   ├── mod.rs                  # モジュールの宣言と、殻に差す中身の約束（トレイト）
 │   ├── section.rs              # 段の係数と、段の列を掛ける計算（素直な形・8 段まとめ・動いている間）
 │   ├── equalizer.rs            # 帯域の表と、重なりを補正した係数
 │   ├── sound_chain.rs          # 音の加工の中身（順番・なめらかな移り・測定・距離のこもり）
 │   ├── limiter.rs              # マスターの加工の中身
-│   └── reverb_preset.rs        # プリセットの値と換算（FAudio から移す・zlib の表示つき）
+│   └── reverb_preset.rs        # リバーブの値の構造体と、プリセットの値と換算（FAudio から移す・zlib の表示つき）
 ├── output/xaudio/
-│   ├── xapo.rs                 # 手で書く宣言（IXAPO・IXAPOParameters・構造体 4 つ）
+│   ├── xapo.rs                 # 手で書く宣言（IXAPO・IXAPOParameters・構造体 3 つ）
 │   ├── effect.rs               # XAPO の殻 Effect<P> と、測った音量・異常の印の受け渡し
 │   └── reverb.rs               # 中継とリバーブのサブミックスの組み立て・差し替え・取り外し
 └── engine/
@@ -278,7 +278,7 @@ stateDiagram-v2
 | 8.5 | panic せず「失敗」にしない | engine/effects | `Failed` と別の合図 | — |
 | 8.6 | 解放 | effect・xaudio/reverb | voice と一緒に解放 | — |
 | 8.7 | 数でない値の始末 | effect・sound_chain・limiter | `OutputEvent::EffectReset` | 音の加工の中 |
-| 9.1, 9.6 | 構造体の突き合わせ・公開しない | xapo | `pub(super)` | — |
+| 9.1, 9.6 | 構造体の突き合わせ・公開しない | xapo・reverb_preset | クレートの外に出さない | — |
 | 9.2, 9.4 | 関数を引ける・無ければ省く | xaudio/reverb・dynlib | `Library::get` | — |
 | 9.3 | arm64 の記載 | `research.md` | — | — |
 | 9.5, 9.7 | 換算の突き合わせ・権利の表示 | reverb_preset | — | — |
@@ -465,7 +465,8 @@ enum EffectKind { Sound, Reverb, Master }   // Reverb はエンジンの記録�
 
 #### xapo と effect
 
-- `xapo.rs` に手で書く物は、`IXAPO`・`IXAPOParameters` の 2 つの口と、構造体 4 つ（`XAPO_REGISTRATION_PROPERTIES` 1,068 バイト・`XAPO_LOCKFORPROCESS_PARAMETERS` 12 バイト・`XAPO_PROCESS_BUFFER_PARAMETERS` 16 バイト・`XAUDIO2FX_REVERB_PARAMETERS` 57 バイト）である。全部 `#[repr(C, packed)]` にする。大きさと各欄のオフセットは、SDK 10.0.28000.0 のヘッダーを C++ で読んで求めた値（`research.md` 11.5 節）と突き合わせる。
+- `xapo.rs` に手で書く物は、`IXAPO`・`IXAPOParameters` の 2 つの口と、構造体 4 つ（`XAPO_REGISTRATION_PROPERTIES` 1,068 バイト・`XAPO_LOCKFORPROCESS_PARAMETERS` 12 バイト・`XAPO_PROCESS_BUFFER_PARAMETERS` 16 バイト・`XAUDIO2FX_REVERB_PARAMETERS` 57 バイト）である。全部 `#[repr(C, packed)]` にする。大きさと各欄のオフセットは、SDK 10.0.28000.0 のヘッダーを C++ で読んで求めた値（`research.md` 11.5 節）と突き合わせる。`XAUDIO2FX_REVERB_PARAMETERS` だけは、値を作る `dsp/reverb_preset.rs` に置く（`dsp` は `output` を使わないため）。
+- `Effect<P>` に差す中身の約束（トレイト）は `dsp/mod.rs` に置く。中身は測った大きさを返すだけで、時刻と組にして渡すのは殻が行う。
 - `Effect<P>` は、`UnsafeCell` を包んだ状態を持つ。`#[implement]` は中身に `Send` と `Sync` を求める〔測〕ので、包みに `unsafe impl Sync` を書く。根拠は、`Process` と `SetParameters` が音声のスレッドで順に呼ばれること、`LockForProcess` と解放がその間に重ならないことである。
 - `Process` の中では、確保・ロック・待ち・記録をしない。添字の範囲外と整数の割り算を書かず、panic する道を作らない。万一の panic は、`extern "system"` の境でプロセスが止まり、COM の外へ巻き戻らない（今の `callback.rs` と同じ）。
 - `BufferFlags` が無音のときは、メモリの中身を読まずに 0 とみなす。段の状態が残っていれば処理を続ける。
@@ -576,7 +577,7 @@ struct BusReverb {
 - **sound_chain**: 何も頼まれていない音のビットの一致（7.10・3.8）、作った値が最初のサンプルから効く（7.1）、変更が 10 ミリ秒で終わり、サンプルの間の段が決めた上限を超えない（3.9・4.8）、RMS の値とチャンネルの最大（6.2）、測る場所（6.3）、距離 1・1.01・1.5・2・4 の順に高い音が小さくなる（1.6、22,050 Hz の出力を含む）、数でない値と 1e30 の後も鳴り続ける（8.7）。
 - **limiter**: 1 と 2 と 8 チャンネルで、大きな乱数の入力の出力が 1.0 以下（5.1・5.4）、1.0 以下の音のビットの一致（5.6）、切っている間の一致（5.3）、入り切りの段の大きさ（5.5）。
 - **reverb_preset**: 29 組の全部の欄が、ヘッダーの計算の結果と同じ（9.5）。
-- **xapo**: 構造体 4 つの大きさと各欄のオフセット（9.1）。
+- **xapo・reverb_preset**: 構造体 4 つの大きさと各欄のオフセット（9.1）。
 - **effects・status**: 収め方と断り方の全部の分かれ道（1.12・2.11・3.3・3.6・4.6・4.10・7.7）、`to_request` の往復（7.6）。
 
 ### Integration Tests（`Core` を通す）
