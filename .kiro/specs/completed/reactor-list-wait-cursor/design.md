@@ -131,7 +131,7 @@ fn show_arrow();
 
 | 物 | 元 | 使い道 |
 |---|---|---|
-| `lib.ps1` | `.kiro/specs/real-run-parts/samples/reactor-compact-text-lib.ps1` | 窓の一覧、押す前の窓の確かめつきのクリック、Esc |
+| `lib.ps1` | `.kiro/specs/completed/real-run-parts/samples/reactor-compact-text-lib.ps1` | 窓の一覧、押す前の窓の確かめつきのクリック、Esc |
 | `with-banner.ps1`・`desk-banner.ps1` | 同じフォルダ | 帯の予告と表示、手が離れたことの確かめ、`run.ps1` の呼び出し |
 
 `lib.ps1` の初めには、前の作業木の絶対パス（`$Root`）と、一時の物の置き場（`$T14`・`target\t14`）が書いてある。写したら、この作業木のパスと `target\cursor-check` に書き換えてから使う。

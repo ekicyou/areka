@@ -211,7 +211,7 @@ WinUI の層には手を入れず、`windows-reactor` の工夫で直らなけ�
 - **`PointerEntered`**: 親に付けた処理は、マウスが親の当たりの範囲に入った時に呼ばれる。子から親へ上がるのは珍しい場合だけである（[UIElement.PointerEntered](https://learn.microsoft.com/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.uielement.pointerentered)）。
 - **`SetCursor`**: 空の値を渡すとカーソルが消える。カーソルが自分の窓の中に在る時だけ呼ぶように、と書いてある（[SetCursor](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setcursor)）。ほかの窓の上に在る時に呼んだ結果は書いていない。
 - **束縛**: `LoadCursorW`・`SetCursor`・`IDC_ARROW` は `wintf.txt` に在り、短い名で書ける。`IDC_ARROW` は `PCSTR` で作られるので、`PCWSTR` へ読み替える（`crates/wintf/src/ecs/cursor/image.rs:94`）。`areka-reactor` の束縛は使っていない名前を許さないので、候補 2・3 を採らないなら指示書からも消す。
-- **道具**: 前の道具の部品 `reactor-compact-text-lib.ps1` と、帯の 2 つのファイルが `.kiro/specs/real-run-parts/samples/` に在る。カーソルを続けて読む部分と、一覧を開く筋書きは残っていない。
+- **道具**: 前の道具の部品 `reactor-compact-text-lib.ps1` と、帯の 2 つのファイルが `.kiro/specs/completed/real-run-parts/samples/` に在る。カーソルを続けて読む部分と、一覧を開く筋書きは残っていない。
 
 ### 推測のまま残ること
 
