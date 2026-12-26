@@ -1,0 +1,22 @@
+{
+  "feature_name": "script-impact-tiers",
+  "created_at": "2026-12-23T12:59:11Z",
+  "updated_at": "2026-12-26T10:32:24Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true
+}

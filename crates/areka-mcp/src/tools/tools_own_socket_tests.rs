@@ -135,7 +135,7 @@ fn check_script_reaches_the_receiver_with_typed_args() {
     let receiver = thread::spawn(move || {
         for request in rx.iter().take(2) {
             let _ = seen_tx.send(request.call);
-            request.reply.send(check_script::render(&[], None));
+            request.reply.send(check_script::render(&[], &[], None));
         }
         rx
     });

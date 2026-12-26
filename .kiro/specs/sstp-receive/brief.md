@@ -119,3 +119,8 @@
 - SSTP の台詞の値はこの spec が書く。`NOTIFY` への応答に `Marker` が在るときの順も、この spec が決める。`sstp.allowcommunicate` は、向こうが読んだ値を使える。
 - SSTP の `COMMUNICATE` を受ける持ち主はまだ居ない。`direct-sstp` の会話の分が待っているので、この spec で受けるか、別に起こすかを要件で決める。
 - 出どころ: `ghost-communicate/design.md`「ほかの spec との順」、`direct-sstp/brief.md`「Upstream / Downstream」。
+
+## 申し送り（script-impact-tiers より）
+
+- 影響の大きいタグの記録（`areka::impact`）は、送り手を `TalkSender`（`crates/areka-talk/src/meta.rs`）から決める。`TalkSender::Tool` は `mcp:<道具名>` と書くので、SSTP の台本に使い回すと MCP と書かれる。
+- SSTP の送り手は `TalkSender` の新しい種類にし、`ImpactCaller::of_talk`（`crates/areka-runtime/src/script_impact.rs`）と `doc/impact-tiers.md` の呼び名の表に足す。新しい種類を足すと、`of_talk` の `match` でコンパイルが止まるので忘れない。

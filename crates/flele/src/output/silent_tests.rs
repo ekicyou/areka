@@ -11,6 +11,7 @@ fn spec(sample_rate: u32, ratio: f32) -> VoiceSpec {
         gain: 1.0,
         matrix: vec![1.0, 1.0],
         ratio,
+        effects: Default::default(),
     }
 }
 
@@ -479,4 +480,91 @@ fn probe_keeps_operations_and_samples_in_order() {
         probe.samples[&voice],
         [2.0, 3.0, 4.0, 5.0, 0.0, 1.0, 2.0, 3.0, 4.0, 5.0]
     );
+}
+
+#[test]
+fn probe_records_the_effect_operations() {
+    let mut output = SilentOutput::new(0);
+    let effects = VoiceEffects {
+        preamp: -6.0,
+        metered: true,
+        ..Default::default()
+    };
+    let spec = VoiceSpec {
+        effects: effects.clone(),
+        ..spec(48_000, 1.0)
+    };
+    let voice = output.create_voice(&spec).unwrap();
+    output.set_voice_effects(voice, &effects);
+    output
+        .set_bus_reverb(Bus::Voice, Some(ReverbPreset::Cave))
+        .unwrap();
+    output.set_bus_mix(Bus::Voice, 0.75, 0.25);
+    output.set_bus_reverb(Bus::Voice, None).unwrap();
+    output.set_limiter(false);
+    assert_eq!(
+        output.probe.lock().unwrap().ops,
+        [
+            Op::CreateVoice { voice, spec },
+            Op::SetVoiceEffects { voice, effects },
+            Op::SetBusReverb {
+                bus: Bus::Voice,
+                preset: Some(ReverbPreset::Cave)
+            },
+            Op::SetBusMix {
+                bus: Bus::Voice,
+                dry: 0.75,
+                wet: 0.25
+            },
+            Op::SetBusReverb {
+                bus: Bus::Voice,
+                preset: None
+            },
+            Op::SetLimiter(false),
+        ]
+    );
+}
+
+#[test]
+fn loudness_is_unknown_unless_the_probe_gives_one() {
+    let mut output = SilentOutput::new(0);
+    let voice = output.create_voice(&spec(48_000, 1.0)).unwrap();
+    assert_eq!(output.loudness(voice), None);
+    let measured = Loudness {
+        value: 40.0,
+        time: 5,
+    };
+    let probe = output.probe.clone();
+    probe.lock().unwrap().loudness.insert(voice, measured);
+    assert_eq!(output.loudness(voice), Some(measured));
+    output.destroy_voice(voice);
+    assert_eq!(output.loudness(voice), None);
+}
+
+#[test]
+fn probe_can_fail_the_reverb() {
+    let mut output = SilentOutput::new(0);
+    output.probe.lock().unwrap().fault = Some(Operation::BusReverb);
+    let error = output
+        .set_bus_reverb(Bus::Bgm, Some(ReverbPreset::Room))
+        .unwrap_err();
+    assert_eq!(error.code(), DEVICE_INVALIDATED);
+    assert_eq!(output.probe.lock().unwrap().ops, []);
+}
+
+#[test]
+fn failed_sound_effect_still_makes_voices_and_is_reported_once() {
+    let mut output = SilentOutput::new(0);
+    output.probe.lock().unwrap().fault = Some(Operation::SoundEffect);
+    output.create_voice(&spec(48_000, 1.0)).unwrap();
+    output.create_voice(&spec(48_000, 1.0)).unwrap();
+    assert_eq!(
+        advance(&mut output, 0),
+        [OutputEvent::EffectOmitted {
+            effect: EffectKind::Sound,
+            code: DEVICE_INVALIDATED.0,
+            kept: false
+        }]
+    );
+    assert_eq!(advance(&mut output, TENTH), []);
 }

@@ -7,6 +7,12 @@ mod close_tests;
 #[path = "core_duck_tests.rs"]
 mod duck_tests;
 #[cfg(test)]
+#[path = "core_effect_log_tests.rs"]
+mod effect_log_tests;
+#[cfg(test)]
+#[path = "core_effects_tests.rs"]
+mod effects_tests;
+#[cfg(test)]
 #[path = "core_fade_tests.rs"]
 mod fade_tests;
 #[cfg(test)]
@@ -27,6 +33,12 @@ mod random_tests;
 #[cfg(test)]
 #[path = "core_return_tests.rs"]
 mod return_tests;
+#[cfg(test)]
+#[path = "core_reverb_tail_tests.rs"]
+mod reverb_tail_tests;
+#[cfg(test)]
+#[path = "core_reverb_tests.rs"]
+mod reverb_tests;
 #[cfg(test)]
 #[path = "core_seek_tests.rs"]
 mod seek_tests;
@@ -50,9 +62,10 @@ use super::duck::Duck;
 use super::finish::Tapering;
 use super::gain::{Level, Ramp};
 use super::output_state::Progress;
+use super::reverb::BusReverb;
 use super::sound::SoundEntry;
 use super::{Command, Msg};
-use crate::output::{Output, OutputError, OutputEvent, OutputFactory};
+use crate::output::{EffectKind, Output, OutputError, OutputEvent, OutputFactory};
 use crate::status::Snapshot;
 use crate::stream::{ReaderEvent, ReaderEventSender, ReaderSpawner};
 use crate::types::{Bus, EndReason, Error, Notice, SoundId};
@@ -81,6 +94,12 @@ pub(crate) struct Core {
     pub(super) progress: Option<Progress>,
     /// 出力を止めている。
     pub(super) suspended: bool,
+    /// 今の出力は、音の加工を用意できず、これから作る voice にも挿さない。
+    pub(super) sound_effects_omitted: bool,
+    /// [`EffectKind`] ごとの、最後に記録した失敗。出力を作り直しても消さない。
+    pub(super) logged_omissions: [Option<HRESULT>; 3],
+    /// 今の出力のマスターの加工が初めの状態に戻ったことを、記録した。
+    pub(super) master_reset_logged: bool,
     /// 組み立てた出力に、鳴らす音が無くなった時刻。
     pub(super) quiet_since: Option<i64>,
     pub(super) sounds: BTreeMap<SoundId, SoundEntry>,
@@ -89,6 +108,9 @@ pub(crate) struct Core {
     /// [`Bus`] の並びの順。
     pub(super) buses: [Level; 4],
     pub(super) master: Level,
+    /// [`Bus`] の並びの順。
+    pub(super) reverbs: [BusReverb; 4],
+    pub(super) limiter: bool,
     pub(super) duck: Duck,
     /// 出力に書いて、まだ `commit` していない値が在る。
     pub(super) uncommitted: bool,
@@ -126,12 +148,17 @@ impl Core {
             loss_logged: false,
             progress: None,
             suspended: false,
+            sound_effects_omitted: false,
+            logged_omissions: [None; 3],
+            master_reset_logged: false,
             quiet_since: None,
             sounds: BTreeMap::new(),
             tapering: Vec::new(),
             buses: [Bus::Bgm, Bus::Voice, Bus::Effect, Bus::Ambient]
                 .map(|bus| Level::new(Some(bus))),
             master: Level::new(None),
+            reverbs: [Bus::Bgm, Bus::Voice, Bus::Effect, Bus::Ambient].map(BusReverb::new),
+            limiter: false,
             duck: Duck::new(),
             uncommitted: false,
             ticked: false,
@@ -228,6 +255,10 @@ impl Core {
             Command::SetBalance { id, balance, reply } => {
                 reply.send(self.set_balance(id, balance));
             }
+            Command::SetEffect { id, change, reply } => {
+                reply.send(self.set_effect(id, change));
+            }
+            Command::Loudness { id, reply } => reply.send(self.loudness(id)),
             Command::Fade { id, fade, reply } => {
                 let now = self.now;
                 reply.send(self.sound_mut(id).map(|sound| sound.fade(fade, now)));
@@ -237,6 +268,8 @@ impl Core {
             Command::SetMasterVolume(volume) => self.master.status.volume = volume,
             Command::SetMasterMuted(muted) => self.master.status.muted = muted,
             Command::SetDucking(ducking) => self.duck.settings = ducking,
+            Command::SetLimiter(on) => self.set_limiter(on),
+            Command::SetReverb(bus, reverb) => self.set_reverb(bus, reverb),
             Command::PrepareOutput => self.ensure_output(),
             Command::Status { reply } => reply.send(Ok(self.snapshot())),
         }
@@ -250,6 +283,8 @@ impl Core {
             master: self.master.status,
             buses: self.buses.each_ref().map(|level| level.status),
             duck: self.duck.ratio.value(self.now),
+            limiter: self.limiter,
+            reverbs: self.reverbs.each_ref().map(|reverb| reverb.wanted),
             // 番号の大きい音ほど新しい。
             sounds: self
                 .sounds
@@ -279,6 +314,17 @@ impl Core {
             OutputEvent::Failed { code, operation } => {
                 let message = format!("failed to {operation}");
                 self.output_failed(OutputError::new(HRESULT(code), message));
+            }
+            OutputEvent::EffectOmitted { effect, code, kept } => {
+                self.log_omission(effect, &OutputError::from_hresult(HRESULT(code)));
+                self.sound_effects_omitted |= effect == EffectKind::Sound && !kept;
+            }
+            OutputEvent::EffectReset { voice } => {
+                self.log_effect_reset(voice);
+                if voice.is_none() {
+                    // OS のリバーブは、1 度壊れた値を出すと、入れ替えるまで戻らないことがある。
+                    self.renew_reverbs();
+                }
             }
         }
     }

@@ -120,7 +120,7 @@
 
 #### Acceptance Criteria
 
-1. The areka shall 付録の表のとおりに、正典の全タグと、areka 独自の `\![text,reveal,…]` に段を 1 つずつ割り当てる。
+1. The areka shall 付録の表のとおりに、正典の全タグと、areka 独自の `\![text,reveal,…]`・`\![parallel…]` に段を 1 つずつ割り当てる。
 2. The areka shall 台本のタグの段を、`check_script` でも影響の記録でも同じ 1 つの表で判定する。
 3. When 段の表に載っていないタグの段を尋ねられる, the areka shall 「段なし」と答え、どの段にも読み替えない。
 4. If areka が受け手を持つ `\!` のうち、内部の運び名を除いたどれかが段の表に無い, then the areka のテスト shall 失敗し、足りない名前と第 1 引数を示す。
@@ -266,7 +266,7 @@
 | 窓の位置と見え方 | `\4`・`\5`・**`\![move]`**・**`\![moveasync]`**・`\![set,position]`・`\![reset,position]`・**`\![set,alignmentondesktop]`**・**`\![set,alignmenttodesktop]`**・**`\![set,scaling]`**・**`\![set,alpha]`**・**`\![set,zorder]`**・**`\![reset,zorder]`**・**`\![set,sticky-window]`**・**`\![reset,sticky-window]`**・**`\![execute,resetwindowpos]`**・**`\![set,windowstate]`**・**`\v`** |
 | バルーン | **`\b`**・`\_b`・**`\![set,balloonoffset]`**・**`\![set,balloonalign]`**・`\![set,balloonmarker]`・`\![set,balloonnum]`・**`\![set,balloontimeout]`**・`\![set,balloonwait]`・`\![set,autoscroll]`・`\![set,serikotalk]`・**`\![execute,resetballoonpos]`**・**`\![lock,balloonmove]`**・**`\![unlock,balloonmove]`**・`\![lock,balloonrepaint]`・`\![unlock,balloonrepaint]`・`\__v`・`\_!`・`\_?` |
 | 文字 | 地の文・**`\n`**・`\_n`・**`\c`**・**`\C`**・**`\_l`**・**`\f`**（全部のキー）・**`\_u`**・**`\_m`**・`\&`・**`\![*]`**・**`\![text,reveal]`**（areka 独自） |
-| 時間と進み方 | **`\w`**・**`\_w`**・`\__w`・`\x`・`\t`・`\_q`・`\_s`・`\![quicksection]`・`\![wait,syncobject]`・`\![set,syncobject]`・`\![reset,syncobject]`・**`\e`**・`\a`・`\z` |
+| 時間と進み方 | **`\w`**・**`\_w`**・`\__w`・`\x`・`\t`・`\_q`・`\_s`・`\![quicksection]`・`\![wait,syncobject]`・`\![set,syncobject]`・`\![reset,syncobject]`・**`\![parallel]`**（areka 独自。引数の形を問わない）・**`\e`**・`\a`・`\z` |
 | 選択肢 | **`\q`**・`\__q`・**`\*`**・**`\![set,choicetimeout]`**・**`\_a`** |
 | 終了と切替 | **`\-`**・**`\+`**・**`\_+`**・**`\![change,ghost]`**・**`\![change,shell]`**・**`\![change,balloon]`**・`\![change,calendarskin]`・**`\![call,ghost]`** |
 | 読み直し | **`\![reload,…]`**（`ghost`・`shiori`・`shell`・`balloon`・`descript`。受け手の無い `makoto`・`aigraph` も同じ）・**`\![reloadsurface]`**・`\![load,shiori]`・`\![load,makoto]`・`\![unload,shiori]`・`\![unload,makoto]` |
@@ -303,7 +303,7 @@
 
 | 段 | 道具 | 理由 |
 |---|---|---|
-| 中 | `set_property`（値が次の起動まで残る名前。2026-12-23 の時点では表示倍率の 2 つ・`areka.log.keepdays`・エイリアスの 3 つ） | 次の起動まで残る設定を変える |
+| 中 | `set_property`（値が次の起動まで残る名前。2026-12-26 の時点では表示倍率の 2 つ・`areka.window.raiseontalk`・`areka.log.keepdays`・エイリアスの 3 つの 7 つ） | 次の起動まで残る設定を変える |
 | 低 | `set_property`（残らない名前） | メモリーの値だけを書く |
 | 低 | `reload` | `\![reload,…]` と同じ。同じ素材を読み直すだけ |
 | 台本による | `sakurascript`・`raise_event` | 段は台本の中のタグで決まる |

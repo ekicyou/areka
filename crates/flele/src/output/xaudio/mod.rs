@@ -1,25 +1,30 @@
 //! XAudio2 の出力の組み立てと、エンジンから頼まれる操作。
 
 mod callback;
+mod effect;
+mod reverb;
 #[cfg(test)]
 #[path = "mod_tests.rs"]
 mod tests;
 mod voice;
+mod xapo;
 
 use std::collections::BTreeMap;
 use std::ops::Deref;
 use std::ptr::null_mut;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, ThreadId};
 
-use windows_core::{Error, HRESULT, Interface, PCWSTR, Result};
+use windows_core::{Error, HRESULT, IUnknown, Interface, PCWSTR, Result};
 
 use self::callback::EngineCallback;
+use self::effect::{Effect, insert};
+use self::reverb::{ReverbPath, detach};
 use self::voice::SourceVoice;
 use super::{
-    Output, OutputError, OutputEvent, OutputEventSender, OutputFactory, OutputFormat, VoiceId,
-    VoiceSpec,
+    EffectKind, Output, OutputError, OutputEvent, OutputEventSender, OutputFactory, OutputFormat,
+    VoiceId, VoiceSpec,
 };
 use crate::bindings::{
     AudioCategory_GameEffects, COINIT_MULTITHREADED, CoInitializeEx, CoUninitialize, E_INVALIDARG,
@@ -27,7 +32,10 @@ use crate::bindings::{
     IXAudio2Voice, RPC_E_CHANGED_MODE, XAUDIO2_COMMIT_NOW, XAUDIO2_USE_DEFAULT_PROCESSOR,
     XAUDIO2_VOICE_DETAILS,
 };
+use crate::dsp::limiter::Limiter;
+use crate::dsp::sound_chain::VoiceEffects;
 use crate::dynlib::Library;
+use crate::effects::{Loudness, ReverbPreset};
 use crate::reader::ChannelLayout;
 use crate::stream::Block;
 use crate::types::Bus;
@@ -108,6 +116,28 @@ impl<V: Deref<Target = IXAudio2Voice>> MixVoice<V> {
         // SAFETY: `self.0` は壊す前の voice。
         unsafe { self.0.SetVolume(gain, operation_set) }.ok()
     }
+
+    /// `channels` はこの voice のチャンネル数で、`matrix` の並びは `VoiceSpec::matrix` と同じ。
+    ///
+    /// # Safety
+    ///
+    /// `target` は、まだ壊していない voice であること。
+    unsafe fn set_matrix(
+        &self,
+        target: &IXAudio2Voice,
+        channels: u32,
+        matrix: &[f32],
+        operation_set: u32,
+    ) -> Result<()> {
+        let outputs = matrix.len() as u32 / channels;
+        // SAFETY: `self.0` は壊す前の voice で、`target` は呼び手が守る。XAudio2 が呼び出しの中で写す
+        // `channels * outputs` 個は、`matrix` の長さを超えない。
+        unsafe {
+            self.0
+                .SetOutputMatrix(target, channels, outputs, matrix.as_ptr(), operation_set)
+        }
+        .ok()
+    }
 }
 
 impl<V: Deref<Target = IXAudio2Voice>> Drop for MixVoice<V> {
@@ -117,6 +147,26 @@ impl<V: Deref<Target = IXAudio2Voice>> Drop for MixVoice<V> {
     }
 }
 
+/// マスターへ送る、加工なしのサブミックスを作る。`stage` の小さい voice から先に処理される。
+fn submix(
+    engine: &IXAudio2,
+    channels: u32,
+    rate: u32,
+    stage: u32,
+) -> Result<MixVoice<IXAudio2SubmixVoice>> {
+    let mut voice = None;
+    // SAFETY: `voice` は書き込める。送り先を省くと、マスターへつながる。
+    unsafe { engine.CreateSubmixVoice(&mut voice, channels, rate, 0, stage, None, None) }.ok()?;
+    Ok(MixVoice(voice.ok_or(E_POINTER)?))
+}
+
+/// 切った状態のリミッターを入れた、マスターの加工の部品と、異常な値を捨てた印。
+fn master_unit(clock: fn() -> i64) -> (IUnknown, Arc<AtomicBool>) {
+    let abnormal = Arc::new(AtomicBool::new(false));
+    let (unit, _) = Effect::create(Limiter::new(false), clock, Arc::clone(&abnormal));
+    (unit, abnormal)
+}
+
 /// XAudio2 の出力。`voices` から下の欄は、壊す順に並べてある。
 struct XaOutput {
     format: OutputFormat,
@@ -124,13 +174,19 @@ struct XaOutput {
     events: OutputEventSender,
     /// `commit` を待つ操作に付ける番号。
     operation_set: u32,
+    /// 音の加工に渡す、出力の周波数。加工を 1 度でも用意できなければ `None` にし、この出力の間は加工なしで作る。
+    effect_rate: Option<f32>,
     voices: BTreeMap<VoiceId, SourceVoice>,
     /// `Bus` の順。
     buses: [MixVoice<IXAudio2SubmixVoice>; 4],
+    /// `Bus` の順。響きを頼まれた系統にだけ在る。
+    reverbs: [Option<ReverbPath>; 4],
     master: MixVoice<IXAudio2MasteringVoice>,
+    /// マスターに挿したリミッターが異常な値を捨てた印。挿せなかった出力では `None`。
+    limiter: Option<Arc<AtomicBool>>,
     engine: IXAudio2,
     callback: Arc<EngineCallback>,
-    _library: Library,
+    library: Library,
     _com: Option<Arc<ComGuard>>,
 }
 
@@ -185,23 +241,17 @@ impl XaOutput {
             extension.GetProcessingQuantum(&mut numerator, &mut denominator);
         }
 
-        let bus = || {
-            let mut bus = None;
-            // SAFETY: `bus` は書き込める。送り先を省くと、マスターへつながる。
-            unsafe {
-                engine.CreateSubmixVoice(
-                    &mut bus,
-                    details.InputChannels,
-                    details.InputSampleRate,
-                    0,
-                    0,
-                    None,
-                    None,
-                )
+        let (unit, abnormal) = master_unit(clock);
+        // SAFETY: `master` は作ったばかりで、まだ壊していない。
+        let limiter = match unsafe { insert(&master.0, unit, details.InputChannels) } {
+            Ok(()) => Some(abnormal),
+            Err(error) => {
+                omit_effect(&events, EffectKind::Master, &error, false);
+                None
             }
-            .ok()?;
-            Ok::<_, Error>(MixVoice(bus.ok_or(E_POINTER)?))
         };
+
+        let bus = || submix(&engine, details.InputChannels, details.InputSampleRate, 0);
         let buses = [bus()?, bus()?, bus()?, bus()?];
 
         // SAFETY: `callback` は、`engine` を手放すまで生きている。
@@ -217,12 +267,15 @@ impl XaOutput {
             clock,
             events,
             operation_set: 1,
+            effect_rate: Some(details.InputSampleRate as f32),
             voices: BTreeMap::new(),
             buses,
+            reverbs: Default::default(),
             master,
+            limiter,
             engine,
             callback,
-            _library: library,
+            library,
             _com: com,
         })
     }
@@ -246,6 +299,17 @@ impl XaOutput {
     }
 }
 
+/// 加工に失敗し、それを省いて（`kept` なら前の値のまま）続けることを、エンジンへ知らせる。
+fn omit_effect(events: &OutputEventSender, effect: EffectKind, error: &Error, kept: bool) {
+    let hresult = error.code();
+    tracing::debug!(?effect, ?hresult, %error, "[output] failed to apply an effect");
+    events(OutputEvent::EffectOmitted {
+        effect,
+        code: hresult.0,
+        kept,
+    });
+}
+
 /// 次の操作の組の番号。0 は「すぐに効かせる」、`u32::MAX` は使えない番号なので飛ばす。
 fn next_operation_set(operation_set: u32) -> u32 {
     operation_set % (u32::MAX - 1) + 1
@@ -259,10 +323,23 @@ impl Output for XaOutput {
     fn create_voice(&mut self, spec: &VoiceSpec) -> Result<VoiceId> {
         let id = VoiceId::next();
         let bus = &self.buses[spec.bus as usize].0;
-        let events = Arc::clone(&self.events);
-        // SAFETY: `bus` は `engine` が作り、`XaOutput` を手放すまで壊さない。voice は `voices` に入り、
-        // 欄の順でどちらよりも先に壊れる。
-        let voice = unsafe { SourceVoice::new(&self.engine, bus, id, spec, self.clock, events) }?;
+        let create = |effect_rate| {
+            let events = Arc::clone(&self.events);
+            // SAFETY: `bus` は `engine` が作り、`XaOutput` を手放すまで壊さない。voice は `voices` に入り、
+            // 欄の順でどちらよりも先に壊れる。
+            unsafe {
+                SourceVoice::new(&self.engine, bus, id, spec, self.clock, events, effect_rate)
+            }
+        };
+        let voice = match create(self.effect_rate) {
+            Err(error) if self.effect_rate.is_some() => {
+                let voice = create(None)?;
+                self.effect_rate = None;
+                omit_effect(&self.events, EffectKind::Sound, &error, false);
+                voice
+            }
+            created => created?,
+        };
         self.voices.insert(id, voice);
         Ok(id)
     }
@@ -317,6 +394,18 @@ impl Output for XaOutput {
         }
     }
 
+    fn set_voice_effects(&mut self, voice: VoiceId, effects: &VoiceEffects) {
+        if let Some(voice) = self.voices.get_mut(&voice)
+            && let Err(error) = voice.set_effects(effects, self.operation_set)
+        {
+            omit_effect(&self.events, EffectKind::Sound, &error, true);
+        }
+    }
+
+    fn loudness(&self, voice: VoiceId) -> Option<Loudness> {
+        self.voices.get(&voice)?.loudness()
+    }
+
     fn destroy_voice(&mut self, voice: VoiceId) {
         self.voices.remove(&voice);
     }
@@ -329,6 +418,62 @@ impl Output for XaOutput {
     fn set_master_gain(&mut self, gain: f32) {
         let result = self.master.set_gain(gain, self.operation_set);
         self.report(result, "set the gain of the master");
+    }
+
+    fn set_bus_reverb(&mut self, bus: Bus, preset: Option<ReverbPreset>) -> Result<()> {
+        let path = &mut self.reverbs[bus as usize];
+        let bus = &self.buses[bus as usize];
+        match (preset, &path) {
+            (Some(preset), Some(path)) => path.replace(&self.library, preset)?,
+            (Some(preset), None) => {
+                // SAFETY: `bus` と `master` は `engine` が作り、欄の順で、道は `master` と `library` より先に壊れる。
+                let made = unsafe {
+                    ReverbPath::attach(&self.engine, &self.library, bus, &self.master.0, preset)
+                };
+                *path = Some(made?);
+            }
+            (None, Some(_)) => {
+                // SAFETY: `bus` と `master` は壊す前の voice。
+                unsafe { detach(bus, &self.master.0) }?;
+                *path = None;
+            }
+            (None, None) => {}
+        }
+        Ok(())
+    }
+
+    fn set_bus_mix(&mut self, bus: Bus, dry: f32, wet: f32) {
+        let master = &self.master.0;
+        let channels = u32::from(self.format.channels.count);
+        let outputs = channels as usize;
+        let mut matrix = vec![0.0; outputs * outputs];
+        matrix
+            .iter_mut()
+            .step_by(outputs + 1)
+            .for_each(|x| *x = dry);
+        // SAFETY: `master` は壊す前の voice。
+        let result = unsafe {
+            self.buses[bus as usize].set_matrix(master, channels, &matrix, self.operation_set)
+        };
+        self.report(result, "set the dry level of a bus");
+        if let Some(path) = &self.reverbs[bus as usize] {
+            // SAFETY: `master` は、道を作ったときのマスターで、壊す前の voice。
+            let result = unsafe { path.set_wet(master, channels, wet, self.operation_set) };
+            self.report(result, "set the wet level of a bus");
+        }
+    }
+
+    fn set_limiter(&mut self, on: bool) {
+        if self.limiter.is_none() {
+            return;
+        }
+        // SAFETY: `master` は壊す前の voice で、`limiter` が在れば、`new` が `Effect<Limiter>` を 1 つだけ挿した。
+        let result = unsafe {
+            Effect::<Limiter>::set_params(&self.master.0, &u32::from(on), self.operation_set)
+        };
+        if let Err(error) = result {
+            omit_effect(&self.events, EffectKind::Master, &error, true);
+        }
     }
 
     fn commit(&mut self) {
@@ -352,7 +497,15 @@ impl Output for XaOutput {
         unsafe { self.engine.StartEngine() }.ok()
     }
 
-    fn advance(&mut self, _now: i64, _events: &mut Vec<OutputEvent>) {}
+    fn advance(&mut self, _now: i64, events: &mut Vec<OutputEvent>) {
+        let reset = self.voices.iter().filter(|(_, voice)| voice.take_reset());
+        events.extend(reset.map(|(&id, _)| OutputEvent::EffectReset { voice: Some(id) }));
+        if let Some(abnormal) = &self.limiter
+            && abnormal.swap(false, Ordering::Relaxed)
+        {
+            events.push(OutputEvent::EffectReset { voice: None });
+        }
+    }
 
     fn next_deadline(&self) -> Option<i64> {
         None

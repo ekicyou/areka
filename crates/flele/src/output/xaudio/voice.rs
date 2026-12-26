@@ -8,21 +8,57 @@ use std::cell::Cell;
 use std::mem::ManuallyDrop;
 use std::ptr::without_provenance_mut;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
-use windows_core::{Error, Result};
+use windows_core::{Error, HRESULT, IUnknown, Result};
 
 use super::callback::VoiceCallback;
+use super::effect::{Effect, LoudnessReader, with_chain};
 use crate::bindings::{
     E_INVALIDARG, E_POINTER, IXAudio2, IXAudio2SourceVoice, IXAudio2SubmixVoice, IXAudio2Voice,
-    WAVE_FORMAT_IEEE_FLOAT, WAVEFORMATEX, XAUDIO2_BUFFER, XAUDIO2_COMMIT_NOW,
+    WAVE_FORMAT_IEEE_FLOAT, WAVEFORMATEX, XAUDIO2_BUFFER, XAUDIO2_COMMIT_NOW, XAUDIO2_EFFECT_CHAIN,
     XAUDIO2_END_OF_STREAM, XAUDIO2_SEND_DESCRIPTOR, XAUDIO2_VOICE_SENDS, XAUDIO2_VOICE_STATE,
-    XAUDIO2_VOICE_USEFILTER,
 };
+use crate::dsp::equalizer::solve;
+use crate::dsp::section::Section;
+use crate::dsp::sound_chain::{ChainParams, SoundChain, VoiceEffects};
+use crate::effects::Loudness;
 use crate::output::{OutputEventSender, VoiceId, VoiceSpec};
 use crate::stream::Block;
 
 /// 既定の 2.0 のままだと、それより速い比を頼んでも誤りにならず、2 倍で鳴る。
 const MAX_RATIO: f32 = 4.0;
+
+/// 元の voice に挿した音の加工へ、値を渡して結果を受ける側。
+struct SoundEffect {
+    /// 出力の周波数。加工は、ファイルの周波数でなくこの周波数で動く。
+    rate: f32,
+    /// `sections` の元にした EQ の列。
+    equalizer: Vec<f32>,
+    sections: Vec<Section>,
+    metered: bool,
+    loudness: LoudnessReader,
+    abnormal: Arc<AtomicBool>,
+}
+
+impl SoundEffect {
+    /// `effects` を最初のサンプルから掛ける加工の部品と、その相手。
+    fn create(effects: &VoiceEffects, rate: f32, clock: fn() -> i64) -> (IUnknown, Self) {
+        let sections = solve(&effects.equalizer, rate);
+        let chain = SoundChain::new(&ChainParams::new(effects, &sections, rate));
+        let abnormal = Arc::new(AtomicBool::new(false));
+        let (unit, loudness) = Effect::create(chain, clock, Arc::clone(&abnormal));
+        let effect = Self {
+            rate,
+            equalizer: effects.equalizer.clone(),
+            sections,
+            metered: effects.metered,
+            loudness,
+            abnormal,
+        };
+        (unit, effect)
+    }
+}
 
 /// 元の voice と、それが読むメモリの持ち主。手放すと voice を壊す。
 pub(super) struct SourceVoice {
@@ -36,11 +72,13 @@ pub(super) struct SourceVoice {
     complete: bool,
     /// `frames_played` が返した、いちばん大きい値。
     played: Cell<u64>,
+    /// 加工なしで作った voice では `None`。
+    effect: Option<SoundEffect>,
     _callback: Arc<VoiceCallback>,
 }
 
 impl SourceVoice {
-    /// 止まった voice を、`spec` の値で作る。
+    /// 止まった voice を、`spec` の値で作る。`effect_rate` は出力の周波数で、`None` なら加工を挿さない。
     ///
     /// # Safety
     ///
@@ -52,6 +90,7 @@ impl SourceVoice {
         spec: &VoiceSpec,
         clock: fn() -> i64,
         events: OutputEventSender,
+        effect_rate: Option<f32>,
     ) -> Result<Self> {
         let align = spec.channels * size_of::<f32>() as u16;
         let format = WAVEFORMATEX {
@@ -72,21 +111,29 @@ impl SourceVoice {
             pSends: &mut send,
         };
         let callback = VoiceCallback::new(id, clock, events);
+        let (unit, effect) = effect_rate
+            .map(|rate| SoundEffect::create(&spec.effects, rate, clock))
+            .unzip();
         let mut raw = None;
-        // SAFETY: 渡すポインターは全部、呼び出しの間生きているローカルを指す。送り先が有効なことは呼び手が守る。
-        // `callback` は、成功すれば `Self` が voice を壊し終えるまで持ち、失敗すれば XAudio2 は覚えない。
-        unsafe {
-            engine.CreateSourceVoice(
-                &mut raw,
-                &format,
-                XAUDIO2_VOICE_USEFILTER as u32,
-                MAX_RATIO,
-                &callback.interface(),
-                Some(&sends),
-                None,
-            )
-        }
-        .ok()?;
+        let mut create = |chain: Option<*const XAUDIO2_EFFECT_CHAIN>| -> HRESULT {
+            // SAFETY: 渡すポインターは全部、呼び出しの間生きている物を指す。送り先が有効なことは呼び手が守る。
+            // `callback` は、成功すれば `Self` が voice を壊し終えるまで持ち、失敗すれば XAudio2 は覚えない。
+            unsafe {
+                engine.CreateSourceVoice(
+                    &mut raw,
+                    &format,
+                    0,
+                    MAX_RATIO,
+                    &callback.interface(),
+                    Some(&sends),
+                    chain,
+                )
+            }
+        };
+        match unit {
+            Some(unit) => with_chain(unit, spec.channels.into(), |chain| create(Some(chain))),
+            None => create(None).ok(),
+        }?;
         let voice = Self {
             raw: raw.ok_or_else(|| Error::from(E_POINTER))?,
             channels: spec.channels.into(),
@@ -94,6 +141,7 @@ impl SourceVoice {
             submitted: 0,
             complete: false,
             played: Cell::new(0),
+            effect,
             _callback: callback,
         };
         voice.set_gain(spec.gain, XAUDIO2_COMMIT_NOW as u32)?;
@@ -175,6 +223,35 @@ impl SourceVoice {
     pub(super) fn set_ratio(&self, ratio: f32, operation_set: u32) -> Result<()> {
         // SAFETY: `raw` は壊す前の voice。
         unsafe { self.raw.SetFrequencyRatio(ratio, operation_set) }.ok()
+    }
+
+    /// 失敗したら、前の値のまま鳴り続ける。加工の無い voice では何もしない。
+    pub(super) fn set_effects(&mut self, effects: &VoiceEffects, operation_set: u32) -> Result<()> {
+        let Some(effect) = &mut self.effect else {
+            return Ok(());
+        };
+        if effect.equalizer != effects.equalizer {
+            effect.sections = solve(&effects.equalizer, effect.rate);
+            effect.equalizer.clone_from(&effects.equalizer);
+        }
+        let params = ChainParams::new(effects, &effect.sections, effect.rate);
+        // SAFETY: `raw` は壊す前の voice で、`effect` が在れば、`new` が `Effect<SoundChain>` を 1 つだけ挿した。
+        unsafe { Effect::<SoundChain>::set_params(&self.raw, &params, operation_set) }?;
+        effect.metered = effects.metered;
+        Ok(())
+    }
+
+    /// 加工が無いか、測るよう頼まれていなければ `None`。
+    pub(super) fn loudness(&self) -> Option<Loudness> {
+        let effect = self.effect.as_ref().filter(|effect| effect.metered)?;
+        Some(effect.loudness.read())
+    }
+
+    /// 前に呼んだ後に、加工が異常な値を捨てて初めの状態に戻ったか。
+    pub(super) fn take_reset(&self) -> bool {
+        self.effect
+            .as_ref()
+            .is_some_and(|effect| effect.abnormal.swap(false, Ordering::Relaxed))
     }
 }
 

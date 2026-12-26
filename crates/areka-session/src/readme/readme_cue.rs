@@ -39,6 +39,7 @@ use wintf::ecs::world::TickWaker;
 use areka_ghost::sink::{BootCueSink, TalkMeta, TalkRunner};
 use areka_kanade::talk::{ScriptOrigin, TalkId};
 use areka_parsers::sakura::JUMP_TAG_CARRIER;
+use areka_runtime::script_impact::{ImpactCaller, stamp};
 
 use crate::readme::ReadmeRequest;
 use crate::readme::destination::classify;
@@ -60,6 +61,8 @@ pub struct ReadmeCueSink {
     tx: Sender<ReadmeRequest>,
     /// このトークの実行するゴースト（begin_talk で控える・既定は置き場が無い）。
     runner: TalkRunner,
+    /// このトークの出どころ（begin_talk で控える）。
+    caller: ImpactCaller,
 }
 
 impl ReadmeCueSink {
@@ -68,6 +71,7 @@ impl ReadmeCueSink {
         Self {
             tx,
             runner: TalkRunner::default(),
+            caller: ImpactCaller::default(),
         }
     }
 }
@@ -78,8 +82,9 @@ impl BootCueSink for ReadmeCueSink {
         Box::new(Self::new(self.tx.clone()))
     }
 
-    fn begin_talk(&mut self, _talk_id: TalkId, _origin: ScriptOrigin, meta: &TalkMeta) {
+    fn begin_talk(&mut self, _talk_id: TalkId, origin: ScriptOrigin, meta: &TalkMeta) {
         self.runner = meta.runner.clone();
+        self.caller = ImpactCaller::of_talk(&origin, meta);
     }
 }
 
@@ -155,6 +160,7 @@ impl dola::cue::CueSink for ReadmeCueSink {
                 Some(Ok(dest)) => ReadmeRequest::Open {
                     dest,
                     runner: self.runner.clone(),
+                    impact: stamp(&self.caller, name, &params),
                 },
             }
         };

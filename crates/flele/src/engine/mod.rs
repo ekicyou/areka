@@ -4,10 +4,12 @@ mod core;
 #[cfg(test)]
 mod core_test_support;
 mod duck;
+mod effects;
 mod finish;
 mod gain;
 mod limits;
 mod output_state;
+mod reverb;
 mod routing;
 mod sound;
 #[cfg(test)]
@@ -23,6 +25,8 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use self::core::Core;
+pub(crate) use self::effects::EffectChange;
+use crate::effects::{Loudness, Reverb};
 use crate::output::{OutputEvent, OutputFactory};
 use crate::status::Snapshot;
 use crate::stream::{ReaderEvent, ReaderSpawner};
@@ -156,6 +160,15 @@ pub(crate) enum Command {
         balance: f32,
         reply: ReplySender<()>,
     },
+    SetEffect {
+        id: SoundId,
+        change: EffectChange,
+        reply: ReplySender<()>,
+    },
+    Loudness {
+        id: SoundId,
+        reply: ReplySender<Option<Loudness>>,
+    },
     Fade {
         id: SoundId,
         fade: Fade,
@@ -166,6 +179,8 @@ pub(crate) enum Command {
     SetMasterVolume(f32),
     SetMasterMuted(bool),
     SetDucking(Ducking),
+    SetLimiter(bool),
+    SetReverb(Bus, Option<Reverb>),
     /// 最初の音の前に、出力を組み立てておく。
     PrepareOutput,
     Status {

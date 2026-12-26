@@ -91,4 +91,4 @@
 ## 申し送り（`script-impact-tiers` より・2026-12-24）
 
 - 後に着地するなら、`model.rs` に足す運び名の説明を「読む段が落とす」にそろえる。
-- 出どころ: `script-impact-tiers/design.md`「設計済みの spec との着地の順」。
+- 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。

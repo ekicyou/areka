@@ -16,7 +16,9 @@ mod bindings;
     reason = "windows-bindgen は、関数の表だけを使うコールバックにも呼ぶ側のメソッドを出す"
 )]
 mod bindings_uncalled;
+mod dsp;
 mod dynlib;
+mod effects;
 mod engine;
 mod output;
 mod reader;
@@ -25,6 +27,7 @@ mod stream;
 mod types;
 
 pub use api::{Mixer, Reply};
+pub use effects::{Effects, Loudness, Muffle, Placement, Reverb, ReverbPreset};
 pub use status::{BusStatus, FadeStatus, Snapshot, SoundStatus};
 pub use types::{
     Bus, Ducking, EndReason, Error, Fade, FadeIn, FailureKind, Looping, Notice, PlayRequest,

@@ -76,3 +76,10 @@
 - **先に要るもの**: `flele`（声の終わりの時刻）・`sound-canon-tags`（鳴らした声を指す手がかりと areka の側の接続）・`click-wait-tag`（続きの命令 `\![play,next]` を持つ・棚卸60で `talk-fast-forward` から切り出した）・`backlog-canon-store`（項目の形。聞き直しの分）。どれも設計が済むまで、この spec の設計は書けない。
 - **規模**: 10〜14 タスク。**優先度の区分**: A。
 - **要件定義のモデル**: Opus（待ちの継ぎ目に先例ができたので、dola に新しい区切りを足さない見込み）。
+
+## 申し送り（flele-spatial-effects より・2026-12-26）
+
+- **定位の口**: `Mixer::set_placement(id, Some(Placement { side, distance }))` と、鳴らす前の `PlayRequest::effects.placement`。`side` は -100（左）〜100（右）、`distance` は 1 までが元の大きさで、それより遠いと距離に反比例して小さくなり、高い音もこもる。`None` で外す。変更は約 30 ミリ秒かけて移る。
+- **聞こえ方**: 定位を付けたステレオの音は、左右を平均した 1 つの点から聞こえる。鳴るのは前の左右のスピーカーだけ。バランスは定位の上に重なる。
+- **論点**: 窓の位置から `side` と `distance` を求める式は `flele` に無い。声の位置を話し手の窓から決めるなら、この spec が持つ。
+- 参照: `.kiro/specs/completed/flele-spatial-effects/design.md` と `crates/flele/README.md` の「Effects」。

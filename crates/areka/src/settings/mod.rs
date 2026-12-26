@@ -6,7 +6,7 @@ pub(crate) mod log_keep;
 mod model;
 pub(crate) mod raise_on_talk;
 
-pub(crate) use apply::{seat_kvs, written_outside};
+pub(crate) use apply::{SeatKvs, seat_kvs, written_outside};
 pub(crate) use limits_memory::load_at_boot;
 
 use std::collections::BTreeMap;

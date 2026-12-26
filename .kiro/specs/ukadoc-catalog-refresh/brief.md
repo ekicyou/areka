@@ -116,4 +116,4 @@
 ## 申し送り（`script-impact-tiers` より・2026-12-24）
 
 - `script-impact-tiers` が先に着地していたら、写しの更新で増えたタグの影響の段を決め、段の表と `doc/impact-tiers.md` に行を足す。足さないと、一覧のテストが赤になる。タグでない見出しが増えたら、除く名前に足す。
-- 出どころ: `script-impact-tiers/design.md`「設計済みの spec との着地の順」。
+- 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。

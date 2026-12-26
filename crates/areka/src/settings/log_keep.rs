@@ -12,7 +12,7 @@ use areka_sylphya::{Kvs, PersistKey, WriteOutcome};
 use bevy_ecs::world::World;
 
 use super::model::KEEP_DAYS;
-use super::{Answer, SettingsChangeSender, SettingsWritten, seat_kvs};
+use super::{Answer, SeatKvs, SettingsChangeSender, SettingsWritten, seat_kvs};
 use crate::write_queue::Job;
 
 const _: () = assert!(MAX_KEEP_DAYS == MAX_INTEGER_ENTRY);
@@ -31,7 +31,7 @@ pub(crate) fn shown() -> u64 {
 }
 
 /// App の範囲の書き手の席の記憶。
-pub(crate) fn writer_kvs(world: &World) -> Option<Kvs> {
+pub(crate) fn writer_kvs(world: &World) -> Option<SeatKvs> {
     app_scope_writer_seat(world).and_then(|writer| seat_kvs(world, writer))
 }
 

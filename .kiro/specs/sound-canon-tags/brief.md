@@ -120,3 +120,11 @@
 - **待ち**: `\_V`・`\![sound,wait]` の待ちは、`flele` が出す声の終わりの時刻（dola の時刻）で解く。外の完了を待つ区切りは dola に在る（`crates/dola/src/cue/command.rs` の `BarrierKind::WaitForRelease`・`CuePlayer::resolve_release` で解く・先例は `--event=` つきの同期の `\![move]`）。これを使うかは設計の段で決める。`talk-linked-voice` も同じ継ぎ目を使う。
 - **規模**: 土台が抜けるので小さくなる。要件の段で測り直す。
 - **areka との接続**: `flele` は公開クレートを目指し、areka を知らない（`areka-actor` にも依存しない）。areka の側の接続（合図の受け手・actor で包むか・bevy の World への届け方・相対パス）は、この spec が持つ。
+
+## 申し送り（flele-spatial-effects より・2026-12-26）
+
+- **`--eq` の受け口**: `Mixer::set_equalizer(id, 列)` と、鳴らす前の `PlayRequest::effects.equalizer`。列は低い帯域からの dB で、0・5・10・15・31 個だけを受ける。0 個は全部 0 dB と同じ。ほかの個数は `Error::InvalidEffect`、数でない値は `Error::InvalidValue` で断り、今の EQ を変えない。±24 dB の外は端の値に収めて記録を残す。
+- **プリアンプ**: `Mixer::set_preamp(id, dB)`（±24 dB）。EQ を渡していない音にも効く。
+- **引き継ぎ**: 同じファイルを新しく鳴らしても、前の音の EQ とプリアンプは引き継がない。
+- **論点**: 断られた `--eq` をゴーストへどう伝えるか（記録だけか）を、この spec の要件の段で決める。
+- 参照: `.kiro/specs/completed/flele-spatial-effects/design.md` と `crates/flele/README.md` の「Effects」。
