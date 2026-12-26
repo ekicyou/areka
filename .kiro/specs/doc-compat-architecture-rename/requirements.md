@@ -42,7 +42,7 @@
 
 #### Acceptance Criteria
 1. The 本 spec の作業 shall `doc/COMPAT_ARCHITECTURE.md` を `doc/compat-architecture.md` へ改名し、古い名前のファイルを残さない。
-2. When 改名するとき, the 本 spec の作業 shall 文書の中身を 1 文字も変えない（2026-12-26 の時点で、この文書は自分の古い名前を含まない）。
+2. When 改名するとき, the 本 spec の作業 shall 文書の中身を 1 文字も変えない。比べる相手は、着地の直前に取り込んだ `main` にある古い名前のファイルとする（同じウェーブの `script-impact-tiers` がこの文書に行を足すため）。
 3. The 文書の案内（`doc/README.md`） shall 「直下のファイルとフォルダ」の表のこの文書の行を新しい名前で載せ、役目と「今も効く」の書き方を変えない。
 4. The 文書の案内 shall 「名前の決まりの例外」の表からこの文書の行を消し、`doc/shiori/fragments/` の行を残す。
 5. The 文書の案内 shall 「動かした名前の対応」の表に、`doc/COMPAT_ARCHITECTURE.md` から `doc/compat-architecture.md` への 1 行を足す。
@@ -57,6 +57,7 @@
 4. The 本 spec の作業 shall 歴史の場所と改名を述べる所の古い名前を、直さずに残す。
 5. When 名指しを直し終えたとき, the 本 spec の作業 shall 大文字小文字を区別してリポジトリ全域で古い名前を探し、残りが歴史の場所と改名を述べる所だけであることを確かめる。
 6. When 2.5 の検索をするとき, the 本 spec の作業 shall 同じ探し方で歴史の場所の古い名前が見つかることも確かめ、検索が空振りしていないことを示す。
+7. When 名指しを直し終えたとき, the 本 spec の作業 shall 名指しの直しの差分に歴史の場所のファイルが 1 つも無いことを確かめる（2.5 の検索は残りだけを見るので、歴史の場所を誤って書き替えても見つけられない）。
 
 ### Requirement 3: テストと道具の結果を変えない
 **Objective:** As a 開発者, I want 改名の前と後でテストと道具の結果が同じであること, so that 名前の直しが別の不具合を持ち込まない
