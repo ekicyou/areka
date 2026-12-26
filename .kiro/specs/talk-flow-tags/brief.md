@@ -108,4 +108,4 @@
 ## 申し送り（`script-impact-tiers` より）
 
 - `script-impact-tiers` が先に着地していたら、`crates/areka-runtime/src/impact_table.rs` の `impact_of` の `match` に、`SyncSpeech`（鍵 `_s`）と `WaitFromBase`（鍵 `__w`）の腕を足す。足さないとコンパイルが止まる。
-- 出どころ: `script-impact-tiers/design.md`「設計済みの spec との着地の順」。
+- 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。

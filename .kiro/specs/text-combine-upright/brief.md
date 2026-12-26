@@ -62,4 +62,4 @@
 ## 申し送り（`script-impact-tiers` より）
 
 - `script-impact-tiers` が先に着地していたら、`crates/areka-runtime/src/impact_table.rs` の段の表と `doc/impact-tiers.md` のタグの段の表に、`\![text,combine-upright,…]` の行を低で足し、`impact_table_tests.rs` の `each_tier_has_the_expected_number_of_rows` の低の行の数を直す。足さないと `every_command_with_a_consumer_has_a_row` が赤になる。
-- 出どころ: `script-impact-tiers/design.md`「設計済みの spec との着地の順」。
+- 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。

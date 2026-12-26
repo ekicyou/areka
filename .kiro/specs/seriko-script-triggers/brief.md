@@ -154,4 +154,4 @@
 ## 申し送り（`script-impact-tiers` より）
 
 - `script-impact-tiers` が先に着地していたら、`\i` を知らないタグの例に使うテストを別のタグに替える（`crates/areka/src/mcp/check_script_judge_tests.rs` の `row02_bracketed_unknown_tag_including_i_and_entity`）。`\i[ID]` の段は、段の表の鍵 `i`（低）である。
-- 出どころ: `script-impact-tiers/design.md`「設計済みの spec との着地の順」。
+- 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。

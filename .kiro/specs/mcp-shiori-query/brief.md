@@ -143,4 +143,4 @@ areka 独自のツール 1 本（仮名 `query_shiori`）。**SSTP NOTIFY と同
 
 - `script-impact-tiers` が先に着地していたら、`doc/impact-tiers.md` の道具の段の表に `query_shiori` の行を足す。段は「台本による」（ゴーストが返した台本を再生するため。Approach の「影響の段は「低」」は表に使わない）。足さないと `the_document_table_names_every_tool`（`areka-mcp`）が赤になる。
 - 影響の記録の出どころの呼び名は `mcp:query_shiori` になる。同じ文書の「出どころの呼び名」の表にも行を足す。
-- 出どころ: `script-impact-tiers/design.md`「設計済みの spec との着地の順」。
+- 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。

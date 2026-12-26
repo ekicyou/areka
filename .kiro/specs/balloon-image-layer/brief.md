@@ -54,4 +54,4 @@
 ## 申し送り（`script-impact-tiers` より）
 
 - `script-impact-tiers` が先に着地していたら、増えた命令 `Instruction::PlacedImage` を `impact_of`（`crates/areka-runtime/src/impact_table.rs`）に足す（鍵 `_b`）。足さないとコンパイルが止まる。
-- 出どころ: `script-impact-tiers/design.md`「設計済みの spec との着地の順」。
+- 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。
