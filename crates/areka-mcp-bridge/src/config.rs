@@ -177,6 +177,10 @@ fn log_without_cache(beside: Option<&AppProfile>, config: &Config) {
         Some(AppProfile::Unlocatable) => {
             warn!("[bridge] the user root of areka could not be located; running without the cache")
         }
+        Some(AppProfile::NoIdentity) => warn!(
+            reason = "no_package_identity",
+            "[bridge] this copy sits in a package folder but runs without its package identity; running without the cache"
+        ),
         // `Ready` は必ず控えを持つので、ここへ来るのは隣に areka が無いときだけ。
         Some(AppProfile::Ready(_)) | None => warn!(
             "[bridge] no place for the cache (AREKA_PROFILE_DIR, areka profile beside the bridge, LOCALAPPDATA: none available); running without it"

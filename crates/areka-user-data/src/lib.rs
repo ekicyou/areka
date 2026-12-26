@@ -144,7 +144,15 @@ pub enum Decision {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UnusableRoot {
     Unlocatable(Unlocatable),
-    CreateFailed { dir: PathBuf, error: String },
+    CreateFailed {
+        dir: PathBuf,
+        error: String,
+    },
+    /// 環境変数 `var` の値 `dir` が、入れ先（実行ファイルのフォルダ）か、その下を指す。
+    InsideInstall {
+        var: &'static str,
+        dir: PathBuf,
+    },
 }
 
 /// プロセスに 1 つの形（`establish` の答え）。
@@ -167,8 +175,11 @@ pub enum AppProfile {
     RootMissing { root: PathBuf },
     /// 根は在るが、実行ファイルの隣の記憶がまだ写されていない（`migrate_source` の条件）。
     MigrationPending { root: PathBuf },
-    /// 書ける根を使う形だが、場所を決められない（[`Decision::Fallback`]・[`Decision::Unusable`]）。
+    /// 書ける根を使う形だが、場所を決められない（[`Decision::Fallback`]・[`Decision::Unusable`]・
+    /// [`UnusableRoot::InsideInstall`]）。
     Unlocatable,
+    /// パッケージのフォルダに居るのに、自分のパッケージの identity が無い。どこも使わない。
+    NoIdentity,
 }
 
 /// 純粋な判断。フォルダを作るのは `establish`。

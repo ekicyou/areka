@@ -2,9 +2,10 @@
 //! プロセスのはじめに 1 回だけ走る準備（[`establish`]）。利用者には何も尋ねない。記録の文は ASCII。
 
 use crate::{
-    AppProfile, CopyDone, Decision, Layout, PackageRun, Reason, Signals, USER_ROOT_ENV,
-    Unlocatable, UnusableRoot, UserRoot, UserRootOrigin, WINGET_MARKER_PREFIX, Writability,
-    absolute, copy_tree_atomic, decide, profile_env_dir, usable_profile_env,
+    AppProfile, CopyDone, Decision, Layout, PROFILE_DIR_ENV, PackageRun, Reason, Signals,
+    USER_ROOT_ENV, Unlocatable, UnusableRoot, UserRoot, UserRootOrigin, WINGET_MARKER_PREFIX,
+    Writability, absolute, copy_tree_atomic, decide, is_same_or_below, profile_env_dir,
+    usable_profile_env,
 };
 use std::ffi::OsStr;
 use std::os::windows::fs::OpenOptionsExt;
@@ -122,6 +123,12 @@ pub(crate) fn establish_from(
 ) -> Layout {
     let profile_env = usable_profile_env(profile_env);
     let mut layout = decide_logged(signals, exe_dir);
+    refuse_env_inside_install(
+        &mut layout,
+        signals,
+        exe_dir,
+        profile_env.as_deref().map(Path::as_os_str),
+    );
     if let Some(root) = layout.user_root.take() {
         let packaged = is_packaged(signals);
         let outcome = if packaged {
@@ -203,9 +210,23 @@ pub fn locate_app_profile(
     exe_dir: &Path,
     profile_env: Option<&OsStr>,
 ) -> AppProfile {
+    // 環境変数より先に見る（使える値が在っても、areka と違う置き場に書かない）。
+    if let PackageRun::Zip {
+        in_package_folder: true,
+        ..
+    } = signals.package
+    {
+        return AppProfile::NoIdentity;
+    }
     let profile_env = usable_profile_env(profile_env);
     // 決めた根をそのまま入れる（作っていないことは呼び手の記録が言う）。
-    let layout = decide_logged(signals, Some(exe_dir));
+    let mut layout = decide_logged(signals, Some(exe_dir));
+    refuse_env_inside_install(
+        &mut layout,
+        signals,
+        Some(exe_dir),
+        profile_env.as_deref().map(Path::as_os_str),
+    );
     log_layout(&layout);
     if profile_env.is_none() {
         match &layout.user_root {
@@ -272,6 +293,48 @@ fn decide_logged(signals: &Signals, exe_dir: Option<&Path>) -> Layout {
         reason,
         unusable,
     }
+}
+
+/// MSIX 版の起動で、環境変数が入れ先の中を指すなら、記録して `layout` を使えない形にする。
+fn refuse_env_inside_install(
+    layout: &mut Layout,
+    signals: &Signals,
+    exe_dir: Option<&Path>,
+    profile_env: Option<&OsStr>,
+) {
+    let Some(UnusableRoot::InsideInstall { var, dir }) =
+        env_inside_install(signals, exe_dir, profile_env)
+    else {
+        return;
+    };
+    tracing::error!(
+        event = "user_root_unavailable",
+        reason = reason_str(&layout.reason),
+        var,
+        value = %dir.display(),
+        error = "env_inside_install",
+        "an environment variable points inside the install folder; {NO_OTHER_FOLDER}"
+    );
+    layout.user_root = None;
+    layout.unusable = Some(UnusableRoot::InsideInstall { var, dir });
+}
+
+/// 絶対パスの環境変数のうち、入れ先か、その下を指す最初の物。zip 版の起動と、入れ先が分からないときは `None`。
+pub(crate) fn env_inside_install(
+    signals: &Signals,
+    exe_dir: Option<&Path>,
+    profile_env: Option<&OsStr>,
+) -> Option<UnusableRoot> {
+    let install = exe_dir.filter(|_| is_packaged(signals))?;
+    [
+        (USER_ROOT_ENV, signals.user_root_env.as_deref()),
+        (PROFILE_DIR_ENV, profile_env),
+    ]
+    .into_iter()
+    .find_map(|(var, value)| {
+        let dir = absolute(value?).ok()?;
+        is_same_or_below(&dir, install).then_some(UnusableRoot::InsideInstall { var, dir })
+    })
 }
 
 fn is_packaged(signals: &Signals) -> bool {

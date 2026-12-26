@@ -3,8 +3,8 @@
 //! `Signals` を注入し、本物の identity・環境変数・`%LOCALAPPDATA%` に触れない。根はすべて `target\` の下。
 
 use super::*;
-use crate::test_support::{logged, profile, tree};
-use crate::{PackageIdentity, UnusableRoot, app_profile_dir, package_data_dir};
+use crate::test_support::{junction, logged, profile, tree};
+use crate::{PackageIdentity, UnusableRoot, ZipWhy, app_profile_dir, package_data_dir};
 use log_capture_kit::{CapturedEvent, capture};
 use std::ffi::OsString;
 use std::fs;
@@ -403,6 +403,191 @@ fn locate_is_unlocatable_when_the_root_is_unusable() {
             let (answer, events) = capture(|| locate_app_profile(&signals, &fx.exe, profile_env));
             assert_eq!(answer, AppProfile::Unlocatable, "{lad:?} {profile_env:?}");
             assert_unavailable_once(&events);
+        }
+    }
+    assert_eq!(tree(fx.tmp.path()), before);
+}
+
+/// 環境変数 2 つのどちらかだけを `value` にした（`AREKA_USER_ROOT`, `AREKA_PROFILE_DIR`）。もう片方は `other`。
+fn env_pair<'a>(
+    var: &str,
+    value: &'a Path,
+    other: Option<&'a Path>,
+) -> (Option<&'a OsStr>, Option<&'a OsStr>) {
+    let (value, other) = (Some(value.as_os_str()), other.map(Path::as_os_str));
+    if var == USER_ROOT_ENV {
+        (value, other)
+    } else {
+        (other, value)
+    }
+}
+
+/// 入れ先そのもの・その下のまだ無いフォルダ・ジャンクション経由。もう片方が使える値でも止まる。
+#[test]
+fn an_env_var_inside_the_install_folder_stops_before_anything_is_made() {
+    let fx = fixture("ud-pkg-inside");
+    fs::create_dir_all(profile(&fx.exe)).unwrap();
+    fs::write(profile(&fx.exe).join("sylphya.toml"), "beside = 1").unwrap();
+    fs::create_dir_all(fx.local_state.parent().unwrap()).unwrap();
+    let link = fx.tmp.child("link");
+    junction(&link, &fx.exe);
+    let usable = fx.tmp.child("usable");
+    let before = tree(fx.tmp.path());
+
+    for var in [USER_ROOT_ENV, PROFILE_DIR_ENV] {
+        for dir in [
+            fx.exe.clone(),
+            fx.exe.join("new").join("deeper"),
+            link.join("new"),
+        ] {
+            for other in [None, Some(usable.as_path())] {
+                let (user_root, profile_env) = env_pair(var, &dir, other);
+                let signals = msix_signals(user_root, Some(fx.lad.as_os_str()));
+
+                let (layout, events) = establish_logged(&signals, &fx.exe, profile_env);
+                assert_eq!(layout.user_root, None);
+                assert_eq!(
+                    layout.unusable,
+                    Some(UnusableRoot::InsideInstall {
+                        var,
+                        dir: dir.clone()
+                    })
+                );
+                assert_eq!(app_profile_dir(profile_env, &layout, Some(&fx.exe)), None);
+                assert_unavailable_once(&events);
+                let error = logged(&events, "user_root_unavailable")[0];
+                assert_eq!(error.field_str("error"), Some("env_inside_install"));
+                assert_eq!(error.field_str("var"), Some(var));
+                assert_eq!(
+                    error.field("value"),
+                    Some(dir.display().to_string().as_str())
+                );
+
+                let (answer, events) =
+                    capture(|| locate_app_profile(&signals, &fx.exe, profile_env));
+                assert_eq!(answer, AppProfile::Unlocatable, "{var} {dir:?}");
+                assert_unavailable_once(&events);
+
+                let layout = establish_readonly_from(&signals, Some(&fx.exe));
+                assert_eq!(layout.unusable, None, "読み取りだけの走りは止めない");
+
+                assert_eq!(tree(fx.tmp.path()), before, "{var} {dir:?}: 何も作らない");
+            }
+        }
+    }
+}
+
+/// 2 つとも入れ先の中なら `AREKA_USER_ROOT` を答える。置き場も決められないときも、環境変数の名前を答える。
+#[test]
+fn the_first_env_var_inside_the_install_folder_is_named() {
+    let fx = fixture("ud-pkg-inside-first");
+    let (a, b) = (fx.exe.join("a"), fx.exe.join("b"));
+    let inside = |var, dir: &Path| {
+        Some(UnusableRoot::InsideInstall {
+            var,
+            dir: dir.to_path_buf(),
+        })
+    };
+    let both = msix_signals(Some(a.as_os_str()), Some(fx.lad.as_os_str()));
+    let layout = establish_from(&both, Some(&fx.exe), Some(b.as_os_str()));
+    assert_eq!(layout.unusable, inside(USER_ROOT_ENV, &a));
+
+    let layout = establish_from(
+        &msix_signals(None, None),
+        Some(&fx.exe),
+        Some(b.as_os_str()),
+    );
+    assert_eq!(layout.unusable, inside(PROFILE_DIR_ENV, &b));
+}
+
+/// 名前の頭だけが入れ先（`exe`）と同じ隣のフォルダは使える。
+#[test]
+fn a_next_door_folder_with_the_same_name_head_is_usable() {
+    for var in [USER_ROOT_ENV, PROFILE_DIR_ENV] {
+        let fx = fixture("ud-pkg-next-door");
+        fs::create_dir_all(&fx.local_state).unwrap();
+        let next = fx.tmp.child("exe2");
+        let (user_root, profile_env) = env_pair(var, &next, None);
+        let signals = msix_signals(user_root, Some(fx.lad.as_os_str()));
+        let layout = establish_from(&signals, Some(&fx.exe), profile_env);
+        assert_eq!(layout.unusable, None, "{var}");
+        let expected = if var == USER_ROOT_ENV {
+            profile(&next)
+        } else {
+            next.clone()
+        };
+        assert_eq!(
+            app_profile_dir(profile_env, &layout, Some(&fx.exe)),
+            Some(expected.clone())
+        );
+        assert_eq!(
+            locate_app_profile(&signals, &fx.exe, profile_env),
+            AppProfile::Ready(expected)
+        );
+    }
+}
+
+/// zip 版の起動では、環境変数が実行ファイルのフォルダの中を指しても使う。
+#[test]
+fn a_zip_run_may_point_inside_the_exe_folder() {
+    let fx = fixture("ud-zip-inside");
+    let dir = fx.exe.join("data");
+    for var in [PROFILE_DIR_ENV, USER_ROOT_ENV] {
+        let (user_root, profile_env) = env_pair(var, &dir, None);
+        let signals = Signals {
+            package: PackageRun::UNPACKAGED,
+            ..msix_signals(user_root, Some(fx.lad.as_os_str()))
+        };
+        let (layout, events) = establish_logged(&signals, &fx.exe, profile_env);
+        assert_eq!(layout.unusable, None);
+        assert!(logged(&events, "user_root_unavailable").is_empty());
+        let expected = if var == USER_ROOT_ENV {
+            assert_eq!(layout.user_root.as_ref().map(|r| &r.dir), Some(&dir));
+            assert!(dir.is_dir());
+            profile(&dir)
+        } else {
+            dir.clone()
+        };
+        assert_eq!(
+            locate_app_profile(&signals, &fx.exe, profile_env),
+            AppProfile::Ready(expected)
+        );
+    }
+}
+
+/// パッケージのフォルダに居て自分の identity が無い: 環境変数が使えても、壊れていても `NoIdentity`。
+#[test]
+fn locate_answers_no_identity_before_reading_the_env_vars() {
+    let fx = fixture("ud-pkg-no-identity");
+    let usable = fx.tmp.child("usable");
+    let inside = fx.exe.join("new");
+    let before = tree(fx.tmp.path());
+    for why in [
+        ZipWhy::NoIdentity,
+        ZipWhy::Foreign {
+            full_name: "Claude_1.0.0.0_x64__xyz".to_owned(),
+        },
+        ZipWhy::Unreadable {
+            call: "GetCurrentPackageFullName",
+            code: 5,
+        },
+    ] {
+        for env in [
+            None,
+            Some(usable.as_os_str()),
+            Some(inside.as_os_str()),
+            Some(OsStr::new("rel")),
+        ] {
+            let signals = Signals {
+                package: PackageRun::Zip {
+                    why: why.clone(),
+                    in_package_folder: true,
+                },
+                ..msix_signals(env, Some(fx.lad.as_os_str()))
+            };
+            let (answer, events) = capture(|| locate_app_profile(&signals, &fx.exe, env));
+            assert_eq!(answer, AppProfile::NoIdentity, "{why:?} {env:?}");
+            assert!(events.is_empty(), "記録は判定の側と呼び手が残す");
         }
     }
     assert_eq!(tree(fx.tmp.path()), before);

@@ -8,7 +8,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use areka_user_data::{PackageIdentity, PackageRun, Signals, Writability};
+use areka_user_data::{PackageIdentity, PackageRun, Signals, Writability, ZipWhy};
 use log_capture_kit::{CapturedEvent, capture};
 use rmcp::model::{ListToolsResult, ServerPeerInfo};
 use serde_json::json;
@@ -57,6 +57,18 @@ fn winget_signals(lad: Option<&Path>) -> Signals {
         winget_marker: Some("Areka.Areka.Portable_winget.db".to_owned()),
         writability: Writability::Writable,
         package: PackageRun::UNPACKAGED,
+    }
+}
+
+/// MSIX 版の起動の入力。
+fn msix_signals(lad: Option<&Path>) -> Signals {
+    Signals {
+        winget_marker: None,
+        package: PackageRun::Msix(PackageIdentity {
+            full_name: "areka.Test_1.0.0.0_x64__abc".to_owned(),
+            family_name: "areka.Test_abc".to_owned(),
+        }),
+        ..winget_signals(lad)
     }
 }
 
@@ -408,20 +420,69 @@ fn no_place_for_the_cache_is_warned_once() {
 fn a_packaged_bridge_without_a_user_root_runs_without_cache() {
     for lad in [None, Some(Path::new("rel"))] {
         let fx = fixture("bridge-prep-msix-unusable");
-        let signals = Signals {
-            winget_marker: None,
-            package: PackageRun::Msix(PackageIdentity {
-                full_name: "areka.Test_1.0.0.0_x64__abc".to_owned(),
-                family_name: "areka.Test_abc".to_owned(),
-            }),
-            ..winget_signals(lad)
-        };
+        let signals = msix_signals(lad);
         let elsewhere = fx.tmp.child("profile-env");
         let before = tree(fx.tmp.path());
         for profile_env in [None, Some(elsewhere.as_path())] {
             let (config, events) = run(&fx, profile_env, Some(&signals));
             assert_no_cache_and_nothing_written(&fx, &config, &before);
             assert_eq!(with_message(&events, W2).len(), 1, "{lad:?}");
+        }
+    }
+}
+
+/// MSIX 版で環境変数が入れ先の中を指す → 専用のフォルダが在っても控え無し。error の後に W2。
+#[test]
+fn a_packaged_bridge_with_an_env_var_inside_the_install_folder_runs_without_cache() {
+    let fx = fixture("bridge-prep-msix-inside");
+    let inside = fx.exe.join("new");
+    let packaged = msix_signals(Some(&fx.lad));
+    fs::create_dir_all(areka_user_data::package_data_dir(&fx.lad, "areka.Test_abc")).unwrap();
+    let by_user_root = Signals {
+        user_root_env: Some(OsString::from(&inside)),
+        ..packaged.clone()
+    };
+    let before = tree(fx.tmp.path());
+    for (profile_env, signals) in [(Some(inside.as_path()), &packaged), (None, &by_user_root)] {
+        let (config, events) = run(&fx, profile_env, Some(signals));
+        assert_no_cache_and_nothing_written(&fx, &config, &before);
+        assert_eq!(bridge_lines(&events).len(), 1);
+        let error_at = events
+            .iter()
+            .position(|e| e.field_str("error") == Some("env_inside_install"))
+            .expect("areka-user-data の error");
+        let w2_at = events.iter().position(|e| e.message() == W2).expect("W2");
+        assert!(error_at < w2_at);
+    }
+}
+
+/// パッケージのフォルダに居て自分の identity が無い → `AREKA_PROFILE_DIR` が在っても控え無しで、理由が 1 件。
+#[test]
+fn a_bridge_without_its_package_identity_runs_without_cache() {
+    let fx = fixture("bridge-prep-no-identity");
+    let elsewhere = fx.tmp.child("profile-env");
+    let before = tree(fx.tmp.path());
+    for why in [
+        ZipWhy::NoIdentity,
+        ZipWhy::Foreign {
+            full_name: "Claude_1.0.0.0_x64__xyz".to_owned(),
+        },
+    ] {
+        let signals = Signals {
+            winget_marker: None,
+            package: PackageRun::Zip {
+                why,
+                in_package_folder: true,
+            },
+            ..winget_signals(Some(&fx.lad))
+        };
+        for profile_env in [None, Some(elsewhere.as_path())] {
+            let (config, events) = run(&fx, profile_env, Some(&signals));
+            assert_no_cache_and_nothing_written(&fx, &config, &before);
+            let lines = bridge_lines(&events);
+            assert_eq!(lines.len(), 1);
+            assert_eq!(lines[0].level, tracing::Level::WARN);
+            assert_eq!(lines[0].field_str("reason"), Some("no_package_identity"));
         }
     }
 }
