@@ -7,7 +7,7 @@ edition.workspace = true
 authors.workspace = true
 publish = false # 最初の版を手で出すまでは crates.io へ出さない
 exclude = ["tests/specimens"]
-license.workspace = true
+license = "MIT AND Zlib"
 repository.workspace = true
 
 [features]

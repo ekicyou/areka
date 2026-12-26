@@ -1,6 +1,6 @@
 # flele
 
-Sound playback for games and desktop mascots on Windows, built on XAudio2. It plays audio files on four buses (BGM, voice, sound effects and ambience) with loops, fades, crossfades and automatic ducking of the BGM under voices.
+Sound playback for games and desktop mascots on Windows, built on XAudio2. It plays audio files on four buses (BGM, voice, sound effects and ambience) with loops, fades, crossfades and automatic ducking of the BGM under voices. Sounds can be placed to the left, right or far away, equalized, muffled and metered; each bus can have a reverb, and the mix can go through a limiter.
 
 It is made for Windows 11; it has not been tried on Windows 10. It builds for x64 and arm64, but it has never been run on arm64 hardware.
 
@@ -65,14 +65,17 @@ A sample that needs no files of your own (it makes its tones as it runs) is in t
 
 ```text
 cargo run -p flele --example novel_scene
+cargo run -p flele --example novel_scene -- --effects
 ```
+
+The second line plays placement, reverb, muffling filters and the equalizer one by one.
 
 ## Commands, replies and notices
 
 - A `Mixer` can be cloned and used from any thread. No command waits for files or audio. Commands are processed in the order they are sent.
 - `play` returns the `SoundId` of the new sound at once. Ids are never reused. Every id gets exactly one `Notice::Ended`, with the time and the reason: `Completed`, `Stopped` or `Failed`. A file that cannot be opened or read is reported this way, not by `play`.
 - `Notice::Looped` is sent each time a looping sound goes back to the start of its loop.
-- Commands on one sound (`stop`, `pause`, `resume`, `seek`, `set_volume`, `set_rate`, `set_balance`, `fade`) and `status` return a `Reply`. You may drop it. `try_take` returns `None` until the answer has arrived. `wait` blocks until it arrives. Once the answer has been taken, or if the mixer closed without answering, `try_take` returns `Some(Err(Error::Closed))`.
+- Commands on one sound (`stop`, `pause`, `resume`, `seek`, `set_volume`, `set_rate`, `set_balance`, `fade`, `set_placement`, `set_equalizer`, `set_preamp`, `set_muffle`, `set_metered`, `loudness`) and `status` return a `Reply`. You may drop it. `try_take` returns `None` until the answer has arrived. `wait` blocks until it arrives. Once the answer has been taken, or if the mixer closed without answering, `try_take` returns `Some(Err(Error::Closed))`.
 - `close`, or dropping every clone of the `Mixer`, stops all open sounds. Wait for the reply of `close` if you need the notices to be delivered and the device to be released before you go on.
 
 Rules for the sink (the function given to `Mixer::open`):
@@ -86,7 +89,7 @@ Rules for the sink (the function given to `Mixer::open`):
 
 Every sound is on one of `Bus::Bgm`, `Bus::Voice`, `Bus::Effect` or `Bus::Ambient`. Loops, fades, per-sound commands and notices work the same on all of them, and each bus can play many sounds at once. The buses differ in three ways only:
 
-- Each bus has its own volume and mute. The master volume and mute apply on top. A muted sound keeps playing silently.
+- Each bus has its own volume, mute and [reverb](#effects). The master volume and mute apply on top. A muted sound keeps playing silently.
 - While a voice is playing, the BGM is lowered (ducking).
 - Sound effects have a limit of their own.
 
@@ -106,10 +109,75 @@ Volumes are 0 to 100 and scale the amplitude (50 is half). The playback rate is 
 
 A `TimeDelta` is added to the position at the moment the command is processed. Several of them sent before the earlier ones have answered do not add up. A difference that would go before the start is not moved to 0: it is `Error::OutOfRange`.
 
+## Effects
+
+Placement, equalizer, preamp, muffling and metering belong to one sound. Set them in `PlayRequest::effects` to have them from the first sample, or change them while the sound plays with `set_placement`, `set_equalizer`, `set_preamp`, `set_muffle` and `set_metered`. A new sound of the same file does not inherit them. Pause, seek, loops and a change of device keep them. The reverb (`set_reverb`) belongs to a bus and applies to all its sounds. The limiter (`set_limiter`) applies to the whole mix.
+
+```rust,no_run
+use flele::{Bus, Effects, Mixer, Muffle, Placement, PlayRequest, Reverb, ReverbPreset};
+
+fn main() -> Result<(), flele::Error> {
+    let mixer = Mixer::open(|_| {})?;
+    mixer.set_limiter(true)?;
+
+    // A voice to the right, twice as far as normal, with its loudness measured.
+    let mut request = PlayRequest::new("line01.ogg", Bus::Voice);
+    request.effects = Effects {
+        placement: Some(Placement { side: 60.0, distance: 2.0 }),
+        equalizer: vec![0.0, 0.0, -3.0, 0.0, 3.0],
+        preamp: -3.0,
+        metered: true,
+        ..Effects::default()
+    };
+    let voice = mixer.play(request)?;
+    // Ask again and again while it plays, for example once a frame. It is `None` until the file is read.
+    if let Some(loudness) = mixer.loudness(voice).wait()? {
+        println!("{} at {}", loudness.value, loudness.time);
+    }
+
+    // Three alternatives. Behind a wall (a preamp of -6 dB with it sounds farther away).
+    mixer.set_muffle(voice, Some(Muffle::LowPass { cutoff: 800.0 })).wait()?;
+    mixer.set_preamp(voice, -6.0).wait()?;
+    // Under water: a lower cutoff, and a reverb on the whole voice bus.
+    mixer.set_muffle(voice, Some(Muffle::LowPass { cutoff: 400.0 })).wait()?;
+    mixer.set_reverb(Bus::Voice, Some(Reverb { preset: ReverbPreset::Underwater, mix: 50.0 }))?;
+    // On the telephone, without the reverb and the preamp of the others.
+    mixer.set_reverb(Bus::Voice, None)?;
+    mixer.set_preamp(voice, 0.0).wait()?;
+    mixer.set_muffle(voice, Some(Muffle::BandPass { low: 300.0, high: 3400.0 })).wait()?;
+
+    mixer.close().wait()
+}
+```
+
+| Value | Range |
+| --- | --- |
+| `Placement::side` | -100 (left) to 100 (right), 0 is straight ahead |
+| `Placement::distance` | 0 or more, 1 is the normal distance |
+| `Effects::equalizer` | 0, 5, 10, 15 or 31 gains, low band first, each -24 to 24 dB |
+| `Effects::preamp` | -24 to 24 dB |
+| `Muffle` frequencies | 20 to 20,000 Hz, with `low` below `high` |
+| `Reverb::mix` | 0 (the sound only) to 100 (the reverb only) |
+
+A value out of range is moved to the nearest end and logged. NaN is refused with `Error::InvalidValue`. Another number of equalizer gains, or a band-pass with `low` not below `high`, is refused with `Error::InvalidEffect`. A refused command changes nothing.
+
+**Placement.** Turning to one side keeps the level on that side and lowers the other, to silence at -100 and 100. Up to a distance of 1 the sound is not attenuated. Beyond it the amplitude is divided by the distance, and more of the high frequencies are cut the farther it is. A placed sound comes from one point: its left and right channels are averaged first. The balance still applies on top. Only the front left and front right speakers are used; with a mono output, only the distance has an effect.
+
+**Equalizer and muffling.** Five bands are centered on 63, 250, 1,000, 4,000 and 16,000 Hz. Ten go from 32 to 16,000 Hz an octave apart, 15 from 25 to 16,000 Hz two thirds of an octave apart, and 31 from 20 to 20,000 Hz a third of an octave apart. With a preamp of 0, an empty list or all zeros leaves the sound as it is. Frequencies are those you hear, whatever the playback rate. Bands above 45% of the output device's sample rate are left out, and a muffling frequency above that is lowered to it. The cost of the equalizer grows with the number of bands times the number of sounds. A large equalizer change within a short time can make the sound louder for a moment.
+
+**Reverb.** No bus has one at first. The 29 `ReverbPreset`s are the I3DL2 presets. A sound that ends rings on, and its `Notice::Ended` is not delayed by that. Changing only the mix keeps the ringing; changing the preset or removing the reverb drops it. `close` does not wait for it.
+
+**Limiter.** It is off at first. While on, it keeps the mix within full scale (amplitude 1.0) and delays the output by 5 ms.
+
+**Loudness.** `loudness` returns the latest RMS level of a metered sound, 0 to 100 (the loudest channel), measured once per processing period (normally 10 ms), with the time of the measurement on the `flele::now()` clock. It is taken after the equalizer, preamp and muffling, and before placement and all volumes, so turning a sound down does not change it. It is 0 while the sound is paused or silent in a seek. It is `None`, meaning unknown, if the sound is not metered or still loading, if its effects could not be set up, or without an audio device.
+
+If an effect cannot be set up, the sound plays without it and a warning is logged.
+
 ## Saving and restoring
 
-`status` returns a `Snapshot`: the open sounds with their position, volume, rate, balance, loop and fade, the buses, the master and the current ducking level. `SoundStatus::to_request` turns one sound back into a `PlayRequest`. Note that:
+`status` returns a `Snapshot`: the open sounds with their position, volume, rate, balance, effects, loop and fade, the buses with their reverbs, the master, the limiter and the current ducking level. `SoundStatus::to_request` turns one sound back into a `PlayRequest`. Note that:
 
+- The request carries the effects of the sound, but not the bus reverbs or the limiter. Restore those with `set_reverb` and `set_limiter`.
 - A running fade is not carried over. The request has the volume of the moment, so a sound saved during a fade-in comes back quiet. To continue the fade, ask for it again using `SoundStatus::fade`.
 - A seek asked for before the file was opened does not show in the status.
 - A sound of unknown length that does not loop, read exactly as it finishes, may end with `Failed` (`FailureKind::OutOfRange`) when played again. Nothing was left to play.
@@ -148,17 +216,19 @@ The time in `Notice::Ended` depends on the reason. For `Completed`, it is when t
 
 ## Without an audio device
 
-A missing or lost audio device is not an error. The mixer carries on in silence: positions, fades, ducking and notices advance in real time, and one warning is logged through `tracing`. While there is a sound to play, it tries the device again every 2 seconds. When a device is back, the sounds that have not ended are heard again from where they have got to. Playback follows the Windows default output device.
+A missing or lost audio device is not an error. The mixer carries on in silence: positions, fades, ducking and notices advance in real time, and one warning is logged through `tracing`. While there is a sound to play, it tries the device again every 2 seconds. Effect commands work as usual, and `loudness` returns `None`. When a device is back, the sounds that have not ended are heard again from where they have got to, with their effects. Playback follows the Windows default output device.
 
 ## The output stops when there is no sound
 
-The audio device is not opened until the first `play` or `prepare_output`. After 5 seconds with nothing to play (paused sounds do not count, and are kept), the mixer stops the XAudio2 engine, so that it does not keep an audio stream running while idle. It starts again on the next `play` or `resume`.
+The audio device is not opened until the first `play` or `prepare_output`. After 5 seconds with nothing to play (paused sounds do not count, and are kept), and once any reverb has finished ringing, the mixer stops the XAudio2 engine, so that it does not keep an audio stream running while idle. It starts again on the next `play` or `resume`.
 
 **The first sound of each `Mixer` is late** by the time it takes to open the device: about 0.4 to 0.7 seconds on the development machine. Call `prepare_output` early to avoid that. Playing with `PlayRequest::paused` also opens the device, reads the start of the file and waits for `resume`.
 
 ## License
 
 [MIT](https://github.com/ekicyou/areka/blob/main/LICENSE-MIT). The file formats are read with [symphonia](https://crates.io/crates/symphonia), which is licensed under MPL-2.0.
+
+The reverb presets and their conversion (`src/dsp/reverb_preset.rs`) are rewritten in Rust, with changes, from [FAudio](https://github.com/FNA-XNA/FAudio), Copyright (c) 2011-2024 Ethan Lee, Luigi Auriemma, and the MonoGame Team, under the zlib license. The full notice is at the top of that file. The license of this crate is therefore `MIT AND Zlib`.
 
 ## Name
 

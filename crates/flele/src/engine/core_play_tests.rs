@@ -117,6 +117,7 @@ fn the_voice_is_created_with_the_requested_values() {
         gain: 0.5,
         matrix: vec![0.0, 1.0],
         ratio: 2.0,
+        effects: Default::default(),
     });
     assert_eq!(specs, expected);
 

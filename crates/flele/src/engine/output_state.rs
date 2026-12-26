@@ -1,4 +1,4 @@
-//! 出力の組み立てと入れ替え（無音の続行を含む）と、鳴らす音が無い間の出力の停止。
+//! 出力の組み立てと入れ替え（無音の続行を含む）と、鳴らす音も残響も無い間の出力の停止。
 
 use std::sync::Arc;
 
@@ -139,6 +139,8 @@ impl Core {
         self.advance(self.now);
         self.silent = silent;
         self.suspended = false;
+        self.sound_effects_omitted = false;
+        self.master_reset_logged = false;
         self.quiet_since = None;
         self.progress = None;
         self.tapering.clear();
@@ -147,6 +149,13 @@ impl Core {
         self.ticking = false;
         for level in self.buses.iter_mut().chain([&mut self.master]) {
             level.forget_written();
+        }
+        for reverb in &mut self.reverbs {
+            reverb.forget_output();
+        }
+        // 作ったばかりの出力のリミッターは、切ってある。
+        if self.limiter {
+            self.set_limiter(true);
         }
         for (id, kept) in ids.into_iter().zip(kept) {
             if kept {
@@ -234,16 +243,22 @@ impl Core {
         self.settle_output(true);
     }
 
-    /// 鳴らす音が無いまま 5 秒たっていたら、出力を止める。
+    /// 鳴らす音が無くなった時刻 `since` から 5 秒たち、残響も鳴り終わる時刻。
+    fn suspend_time(&self, since: i64) -> i64 {
+        let quiet = since + SUSPEND_AFTER;
+        self.last_tail_end().map_or(quiet, |end| end.max(quiet))
+    }
+
+    /// 鳴らす音が無いまま 5 秒たち、残響も鳴り終わっていたら、出力を止める。
     pub(super) fn suspend_if_quiet(&mut self, now: i64) {
         // 時計で進む出力は、鳴らす音が無ければ、止めなくても起きる用が無い。
         if self.suspended || self.silent || self.wants_sound() {
             return;
         }
         let since = *self.quiet_since.get_or_insert(now);
-        // 合図を頼んでいる間は、絞っている voice がまだ聞こえる。
+        // 合図を頼んでいる間は、絞っている voice がまだ聞こえるか、大きさがまだ動いている。
         if !self.ticking
-            && now >= since + SUSPEND_AFTER
+            && now >= self.suspend_time(since)
             && let Some(output) = &mut self.output
         {
             output.suspend();
@@ -253,8 +268,12 @@ impl Core {
 
     /// 出力を止める時刻。合図を頼んでいる間は、合図か絞りの締め切りで起きる。
     pub(super) fn next_suspend(&self) -> Option<i64> {
-        self.quiet_since
-            .filter(|_| !self.suspended && !self.ticking)
-            .map(|since| since + SUSPEND_AFTER)
+        let since = self.quiet_since.filter(|_| !self.suspended)?;
+        if self.ticking {
+            // 合図が来なくても、残響の終わりで、動いている途中の大きさを着かせる。
+            self.last_tail_end().filter(|&end| end > self.now)
+        } else {
+            Some(self.suspend_time(since))
+        }
     }
 }

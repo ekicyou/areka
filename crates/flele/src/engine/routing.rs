@@ -4,10 +4,14 @@
 #[path = "routing_tests.rs"]
 mod tests;
 
+use crate::effects::Placement;
 use crate::output::OutputFormat;
 use crate::reader::ChannelLayout;
 
 /// 音声のチャンネルを出力へ割り振る行列。`balance` は -100（左だけ）〜100（右だけ）。
+///
+/// `placement` があれば音声を 1 点にまとめ、左右の配分（出力が 2 チャンネル以上のとき）と
+/// 距離の減衰を掛ける。値は呼び手が端に収めておく。
 ///
 /// 長さは音声のチャンネル数 × 出力のチャンネル数。並びは XAudio2 の `SetOutputMatrix` と同じで、
 /// 音声の s 番から出力の d 番への係数は `[音声のチャンネル数 * d + s]`。
@@ -15,13 +19,27 @@ pub(crate) fn output_matrix(
     source: &ChannelLayout,
     output: &OutputFormat,
     balance: f32,
+    placement: Option<Placement>,
 ) -> Vec<f32> {
     let sources = usize::from(source.count);
     let outputs = usize::from(output.channels.count);
-    let left = 1.0 - balance.max(0.0) / 100.0;
-    let right = 1.0 + balance.min(0.0) / 100.0;
+    let (mut left, mut right) = shares(balance);
+    if let Some(Placement { side, distance }) = placement {
+        let gain = 1.0 / distance.max(1.0);
+        let (l, r) = if outputs == 1 {
+            (1.0, 1.0)
+        } else {
+            shares(side)
+        };
+        left *= l * gain;
+        right *= r * gain;
+    }
     let mut matrix = vec![0.0; sources * outputs];
     for (s, (l, r)) in fold(source).into_iter().enumerate() {
+        let (l, r) = match placement {
+            Some(_) => ((l + r) / 2.0, (l + r) / 2.0),
+            None => (l, r),
+        };
         let (l, r) = (l * left, r * right);
         if outputs == 1 {
             matrix[s] = (l + r) / 2.0;
@@ -32,6 +50,11 @@ pub(crate) fn output_matrix(
         }
     }
     matrix
+}
+
+/// 左右の寄せ（-100〜100）から、左と右の割合。寄せた側は 1 のまま。
+fn shares(side: f32) -> (f32, f32) {
+    (1.0 - side.max(0.0) / 100.0, 1.0 + side.min(0.0) / 100.0)
 }
 
 /// 音声のチャンネルごとの、左と右への係数。

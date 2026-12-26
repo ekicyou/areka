@@ -2,6 +2,7 @@
 
 use std::path::PathBuf;
 
+use crate::effects::{Effects, Reverb};
 use crate::types::{Bus, Looping, PlayRequest, Position, SoundId};
 
 /// ある時刻のミキサーの状態。
@@ -15,6 +16,10 @@ pub struct Snapshot {
     pub buses: [BusStatus; 4],
     /// BGM に掛けている割合（0〜100）。
     pub duck: f32,
+    /// 系統ごとのリバーブ（[`Bus`] の並びの順）。範囲の外の値を渡されたなら、端に収めた後の値。
+    pub reverbs: [Option<Reverb>; 4],
+    /// リミッターを入れているか。
+    pub limiter: bool,
     /// 開いている音。新しく鳴らした順。
     pub sounds: Vec<SoundStatus>,
 }
@@ -62,6 +67,8 @@ pub struct SoundStatus {
     pub rate: f32,
     /// バランス（-100〜100）。
     pub balance: f32,
+    /// 加工。範囲の外の値を渡されたなら、端に収めた後の値。
+    pub effects: Effects,
     /// ループの区間（[`Looping::Range`]）か [`Looping::Off`]。ファイルを開くまでは、頼まれたループの仕方。
     /// 長さが分からない音声の全体のループは、終わりの `u64::MAX` がファイルの終わりを表す。
     pub looping: Looping,
@@ -84,6 +91,7 @@ impl SoundStatus {
             volume: self.volume,
             rate: self.rate,
             balance: self.balance,
+            effects: self.effects.clone(),
             start: match self.position {
                 Position::Frame(frame) => Position::Frame(frame.min(last)),
                 time => time,

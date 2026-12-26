@@ -10,16 +10,18 @@ use std::time::{Duration, Instant};
 use std::{env, fs, io, process};
 
 use flele::{
-    Bus, Ducking, EndReason, Fade, Looping, Mixer, Notice, PlayRequest, SeekTo, Snapshot, SoundId,
+    Bus, Ducking, EndReason, Fade, Looping, Mixer, Muffle, Notice, Placement, PlayRequest, Reverb,
+    ReverbPreset, SeekTo, Snapshot, SoundId,
 };
 use tracing::info;
 
 const USAGE: &str = "\
-usage: novel_scene [--hold | --idle | --switch]
+usage: novel_scene [--hold | --idle | --switch | --effects]
   (none)    play the scene: BGM, voice over it, BGM back, fade-out
   --hold    play the BGM until Enter is pressed
   --idle    play the scene, then stay open without sound for 30 s
-  --switch  pause, resume, seek, change the volume, mute and stop the BGM";
+  --switch  pause, resume, seek, change the volume, mute and stop the BGM
+  --effects hear placement, reverb, muffling filters and the equalizer one by one";
 
 const TIMEOUT: Duration = Duration::from_secs(10);
 const LISTEN: Duration = Duration::from_secs(2);
@@ -35,6 +37,9 @@ const BGM_LOOP: Looping = Looping::Range {
 };
 const VOICE_SECONDS: u32 = 3;
 const VOICE_PITCHES: [u32; 1] = [880];
+const BURST_PEAK: f64 = 0.24;
+/// The equalizer boost of the effects scene in dB. The bursts are quiet enough not to clip with it.
+const BOOST: f32 = 12.0;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Mode {
@@ -42,6 +47,7 @@ enum Mode {
     Hold,
     Idle,
     Switch,
+    Effects,
 }
 
 fn main() -> ExitCode {
@@ -71,6 +77,7 @@ fn parse(args: &[String]) -> Option<Mode> {
             "--hold" => Some(Mode::Hold),
             "--idle" => Some(Mode::Idle),
             "--switch" => Some(Mode::Switch),
+            "--effects" => Some(Mode::Effects),
             _ => None,
         },
         _ => None,
@@ -104,6 +111,12 @@ fn play(mode: Mode, dir: &Path) -> Result<(), Box<dyn Error>> {
             idle();
         }
         Mode::Switch => switch(&mixer, &notices, bgm)?,
+        Mode::Effects => {
+            // Bursts have many frequencies and gaps, unlike the tones: each effect is heard in them.
+            let path = dir.join("bursts.wav");
+            fs::write(&path, wav(&bursts(BGM_SECONDS, BURST_PEAK)))?;
+            effects(&mixer, &notices, path)?;
+        }
     }
     mixer.close().wait()?;
     info!("closed");
@@ -193,6 +206,73 @@ fn switch(mixer: &Mixer, notices: &Receiver<Notice>, bgm: PathBuf) -> Result<(),
     Ok(())
 }
 
+/// Each step changes one thing. The one before is put back to neutral first.
+fn effects(
+    mixer: &Mixer,
+    notices: &Receiver<Notice>,
+    bursts: PathBuf,
+) -> Result<(), Box<dyn Error>> {
+    let sound = start_bgm(mixer, notices, bursts)?;
+    let place = |side, distance| {
+        let placement = Placement { side, distance };
+        mixer.set_placement(sound, Some(placement)).wait()
+    };
+    let reverb = |preset| mixer.set_reverb(Bus::Bgm, Some(Reverb { preset, mix: 70.0 }));
+    info!("1/11 no effect: remember this sound");
+    sleep(LISTEN);
+
+    place(-100.0, 1.0)?;
+    info!("2/11 left: only from the left");
+    sleep(3 * LISTEN / 2);
+    place(100.0, 1.0)?;
+    info!("3/11 right: only from the right");
+    sleep(3 * LISTEN / 2);
+    place(0.0, 4.0)?;
+    info!("4/11 far: in front, quieter and duller");
+    sleep(3 * LISTEN / 2);
+    mixer.set_placement(sound, None).wait()?;
+
+    reverb(ReverbPreset::Cave)?;
+    info!("5/11 reverb of a cave: echoes fill the gaps");
+    sleep(2 * LISTEN);
+    reverb(ReverbPreset::Hangar)?;
+    info!("6/11 reverb of a hangar: a different tail in the gaps");
+    sleep(2 * LISTEN);
+    mixer.set_reverb(Bus::Bgm, None)?;
+    info!("7/11 reverb removed: the gaps are silent again");
+    sleep(LISTEN);
+
+    let low_pass = Muffle::LowPass { cutoff: 800.0 };
+    mixer.set_muffle(sound, Some(low_pass)).wait()?;
+    info!("8/11 low-pass at 800 Hz: muffled, the hiss is gone");
+    sleep(3 * LISTEN / 2);
+    let telephone = Muffle::BandPass {
+        low: 300.0,
+        high: 3_400.0,
+    };
+    mixer.set_muffle(sound, Some(telephone)).wait()?;
+    info!("9/11 telephone voice, 300 to 3400 Hz: thin, no deep and no high part");
+    sleep(3 * LISTEN / 2);
+    mixer.set_muffle(sound, None).wait()?;
+
+    // Ten bands from 32 Hz to 16 kHz.
+    let mut bass = [0.0; 10];
+    bass[..4].fill(BOOST);
+    mixer.set_equalizer(sound, &bass).wait()?;
+    info!("10/11 equalizer, bass up: a heavier thump");
+    sleep(3 * LISTEN / 2);
+    let mut treble = [0.0; 10];
+    treble[7..].fill(BOOST);
+    mixer.set_equalizer(sound, &treble).wait()?;
+    info!("11/11 equalizer, treble up: a sharper hiss");
+    sleep(3 * LISTEN / 2);
+
+    mixer.stop(sound).wait()?;
+    wait_for_end(notices, sound, EndReason::Stopped)?;
+    info!("the effects ended");
+    Ok(())
+}
+
 /// Starts the looping BGM and waits until its file is read.
 fn start_bgm(
     mixer: &Mixer,
@@ -261,6 +341,38 @@ fn tone(pitches: &[u32], seconds: u32, peak: f64) -> Vec<i16> {
         .collect()
 }
 
+/// Two short decaying bursts a second, each a 110 Hz buzz with noise, then silence.
+/// `peak` is the loudest value, 1.0 being full scale.
+fn bursts(seconds: u32, peak: f64) -> Vec<i16> {
+    let period = RATE / 2;
+    let length = RATE / 5;
+    let mut state = 1_u32;
+    let wave: Vec<f64> = (0..period)
+        .map(|n| {
+            if n >= length {
+                return 0.0;
+            }
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            let noise = f64::from(state) / f64::from(u32::MAX) * 2.0 - 1.0;
+            let time = f64::from(n) / f64::from(RATE);
+            let buzz: f64 = (1..=60)
+                .map(|k| (TAU * 110.0 * f64::from(k) * time).sin() / f64::from(k))
+                .sum();
+            // 5 ms rise, a decay, and 10 ms to reach zero at the end.
+            let rise = f64::from(n.min(RATE / 200)) / f64::from(RATE / 200);
+            let fall = f64::from((length - 1 - n).min(RATE / 100)) / f64::from(RATE / 100);
+            (buzz + 0.5 * noise) * rise * fall * (-time / 0.06).exp()
+        })
+        .collect();
+    let loudest = wave.iter().fold(0.0_f64, |max, value| max.max(value.abs()));
+    let scale = peak * f64::from(i16::MAX) / loudest;
+    (0..seconds * RATE)
+        .map(|n| (wave[(n % period) as usize] * scale).round() as i16)
+        .collect()
+}
+
 /// A 16-bit mono wav file.
 fn wav(samples: &[i16]) -> Vec<u8> {
     let bytes = samples.len() as u32 * 2;
@@ -295,6 +407,35 @@ mod tests {
     }
 
     #[test]
+    fn the_bursts_repeat_with_gaps_and_loop_without_a_click() {
+        let samples = bursts(BGM_SECONDS, BURST_PEAK);
+        let Looping::Range { start, end } = BGM_LOOP else {
+            panic!("{BGM_LOOP:?}");
+        };
+        let (start, end) = (start as usize, end as usize);
+        let period = (RATE / 2) as usize;
+
+        assert_eq!(samples.len(), (BGM_SECONDS * RATE) as usize);
+        assert_eq!((start % period, end % period), (0, 0));
+        assert!(
+            samples
+                .chunks(period)
+                .all(|chunk| chunk == &samples[..period])
+        );
+        assert_eq!((samples[0], samples[period - 1]), (0, 0));
+        // More than half of each period is silent, so tails of a reverb are heard there.
+        assert!(
+            samples[period * 2 / 5..period]
+                .iter()
+                .all(|&sample| sample == 0)
+        );
+        let loudest = samples.iter().map(|sample| sample.abs()).max().unwrap();
+        assert!((7_800..=7_900).contains(&loudest), "{loudest}");
+        // Room for the largest boost of the equalizer in the scene.
+        assert!(f64::from(loudest) * 10_f64.powf(f64::from(BOOST) / 20.0) < 32_767.0);
+    }
+
+    #[test]
     fn only_one_known_argument_is_accepted() {
         let parse =
             |args: &[&str]| parse(&args.iter().map(|arg| arg.to_string()).collect::<Vec<_>>());
@@ -303,6 +444,7 @@ mod tests {
         assert_eq!(parse(&["--hold"]), Some(Mode::Hold));
         assert_eq!(parse(&["--idle"]), Some(Mode::Idle));
         assert_eq!(parse(&["--switch"]), Some(Mode::Switch));
+        assert_eq!(parse(&["--effects"]), Some(Mode::Effects));
         assert_eq!(parse(&["--other"]), None);
         assert_eq!(parse(&["--hold", "--idle"]), None);
     }
