@@ -84,7 +84,7 @@ MAIN=$(git merge-base HEAD origin/main)
    git grep -n "$OLD" -- "${LIVE[@]}" "${TWO[@]}" | grep -E 'doc-compat-architecture-rename|改名|名前を変え' | cut -c1-200
    ```
 
-   写しでの値は 8 行で、一覧の 7 行と `msix-notification-listener/brief.md` の 1 行だった。`script-impact-tiers` が着地すると 7 行になる。ほかの行が出たら中身を読む。ふつうの名指しなら手順 2 で直る。改名を述べる行なら、requirements.md の一覧と手順 2 の除く条件の両方に足す。
+   写しでの値は 8 行で、一覧の 7 行と `msix-notification-listener/brief.md` の 1 行だった。`script-impact-tiers` が着地すると 7 行になる。ほかの行が出たら中身を読む。ふつうの名指しなら手順 2 で直る。改名を述べる行なら、実装の担当が requirements.md の一覧と手順 2 の除く条件の両方に足す。着地の手順で見つけたときも同じにする。足した行は、完了の報告と PR の本文に載せる。
 
 4. 直す前の台帳の検査の出力を、作業用のフォルダ（`$SCRATCH`・リポジトリの外）へ取る。
 
@@ -177,12 +177,15 @@ cargo test -q --locked -p ukadoc-survey
 `/kiro-complete` は全タスクが `[x]` であることを入口で求める。着地の直前の取り込みはその後に起きるので、下の作業はチェックボックスのタスクにできない。tasks.md には「着地の時にすること」という節を置き、チェックボックスを付けずにこの節を名指す。`/kiro-complete` が初めに読む Implementation Notes にも、その節を名指す 1 行を置く。
 
 1. **取り込みと 2 度目の検索（4.2・4.3）**: `/kiro-complete` の前置きステップ 6 は、マージの机の番を取ってから `main` を取り込む。番を持つ間は、机を使うほかのセッションが着地しない。この取り込みの直後で、spec のフォルダを `completed/` へ移す前に、「定義」と `git cat-file -e "$MAIN^{commit}" && echo "refs ok"` に続けて、手順 3 の `1.2`・`1.1`・`2.5`・`2.6`・`2.7` を打つ（`BASE` は要らない）。机が使えない回は、ステップ0 で衝突の有無によらず `git merge --no-edit origin/main` をしてから打つ。
-   - `2.5` に一覧の外の行が出たら、手順 2 の 2 つ目のコマンド（`git grep -lz … | xargs -0 perl …`）をもう 1 度打つ。除く行は残り、直し終えた行には何も起きない。`doc/README.md` か照合テストの行なら手で直す。
+   - `2.5` に一覧の外の行が出たら、中身を読む。改名を述べる行なら、一覧と除く条件に足す。ふつうの名指しなら、手順 2 の 2 つ目のコマンド（`git grep -lz … | xargs -0 perl …`）をもう 1 度打つ。除く行は残り、直し終えた行には何も起きない。`doc/README.md` か照合テストの行なら手で直す。
    - `2.7` に歴史の場所のファイルが出たら、`git checkout "$MAIN" -- <そのファイル>` で `main` の中身へ戻す。こちらが名前を直した文書を、相手の spec が `completed/` へ移すと、git が衝突を出さずに書き替えることがあるためである。
    - 直したら `git add -A` して打ち直し、アーカイブの前にコミットする。クレートか台帳を直したときは、手順 3 のテストも回す。
 2. **アーカイブと全体テスト**: 続きは `/kiro-complete` のとおりに進める。本 spec のフォルダは `completed/` へ移り、歴史の場所になる。`2.7` はこの移動を拾うので、アーカイブの後は打たない。全体テストは、取り込みと直しの後の 1 回だけになる。
-3. **push の直前**（ステップ8 の最初の `git push` の前）: `git fetch -q origin main` の後、`git log --oneline HEAD..origin/main` が空なら、そのまま着地する。空でなければ `main` を取り込む。`1.2`・`1.1`・`2.5`・`2.6` を打ち、`2.7` は `':!.kiro/specs/completed/doc-compat-architecture-rename'` を足して打つ。`roadmap-history.md` に出た差が `/kiro-complete` の書いた行だけなら合格とする。全体テストを回し直すかどうかは、`/kiro-complete` のステップ7-3 の決まりで決める。
-   - 不合格なら 1 と同じ直し方をしてコミットし、ステップ7-3 へ戻る。
+3. **push の直前**（ステップ8 の最初の `git push` の前）: `git fetch -q origin main` の後、`git log --oneline HEAD..origin/main` が空なら、そのまま着地する。空でなければ `main` を取り込む。`1.2`・`1.1`・`2.5`・`2.6` を打ち、`2.7` は `':!.kiro/specs/completed/doc-compat-architecture-rename'` を足して打つ。`roadmap-history.md` に出た差が `/kiro-complete` の書いた行だけなら合格とする。全体テストを回し直すかどうかは、次で決める。
+   - `git diff --name-only <全体テストを起動したコミット> HEAD` に出るのが、`.kiro/` と `.claude/skills/` の下と、`/kiro-complete` のステップ7-3 が許すものだけなら、全体テストは回し直さない。代わりに `cargo test -q --locked -p log-capture-kit --test doc_tree_guard_test` と `cargo test -q --locked -p ukadoc-survey` を回し、どちらも緑を確かめる（後者は `.kiro/specs` と roadmap.md を読む）。
+   - ほかが 1 つでもあれば（`crates/`・`doc/`・`Cargo` のファイルなど）、または別のクレートのテストが読む `.kiro/specs/completed/` の 2 ファイル（`areka-P0-dpi-transition-atomicity/signoff-procedure.md`・`areka-P0-emo-text-line-height-canon/verification/evidence/README.md`）が変わっていれば、ステップ7-4 で回し直す。
+   - ステップ7-3 より広く許すのは本 spec だけの決まりで、スキルの文は変えない。
+   - 不合格なら 1 と同じ直し方をしてコミットし、この 3 をはじめからやり直す。
    - PR を作った後に `main` が進んでいたときも同じことをし、`gh pr merge` の前に必ずもう 1 度 `git push` する。`gh pr merge` は GitHub にある枝をマージするので、push していない直しは入らない。
 
 ## Requirements Traceability
@@ -211,8 +214,3 @@ cargo test -q --locked -p ukadoc-survey
 - 手順 2 と手順 3 のコミットまでは、1 つのタスクにする。分けると照合テストが赤のコミットができる。
 - 手順 1 のタスクは、5 本が着地するまで始めない（4.5）。
 - 実装は順番に進める。並べて進められる所は無い。
-
-## 未決（設計の議論で確かめること）
-
-1. **全体テストの後に `main` が進んでいたとき**: 上では `/kiro-complete` のステップ7-3 の決まりに従う形で書いた。この場合、文書だけの取り込みでも全体テストが 2 回目になることがある。
-2. **手順 1 の 3 で、改名を述べる新しい行が見つかったとき**: 上では一覧に足して残す形で書いた。requirements.md の一覧は「固定する」とあるので、足してよいかを確かめる。

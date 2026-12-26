@@ -15,7 +15,7 @@
 
 - **古い名前**: `COMPAT_ARCHITECTURE`（大文字小文字を区別する。`.md` を付けない書き方と、相対のリンクを含む）。
 - **歴史の場所**: `.kiro/specs/completed/` の下・`doc/archive/` の下・`.kiro/steering/roadmap-history.md`・日付つきの俯瞰のスナップショット `doc/roadmap-overview-{YYYY-MM-DD}.html`。
-- **改名を述べる所**: 古い名前を、改名の仕事や記録として書いている所。本 spec のフォルダの文書、`.kiro/steering/roadmap.md` とほかの spec の文書で本 spec の改名を述べる行、`doc/README.md` の「動かした名前の対応」の表の行がこれに当たる。本 spec のフォルダと `doc/README.md` の外で残す行は、次の一覧に固定する（行番号は `481d62e29` のもの。`main` の取り込みで動くので、中身で突き合わせる）。
+- **改名を述べる所**: 古い名前を、改名の仕事や記録として書いている所。本 spec のフォルダの文書、`.kiro/steering/roadmap.md` とほかの spec の文書で本 spec の改名を述べる行、`doc/README.md` の「動かした名前の対応」の表の行がこれに当たる。本 spec のフォルダと `doc/README.md` の外で残す行は、次の一覧に固定する（実装と着地のときに改名を述べる行が増えていたら、一覧に足し、完了の報告と PR の本文に載せる。行番号は `481d62e29` のもの。`main` の取り込みで動くので、中身で突き合わせる）。
   - `.kiro/steering/roadmap.md` の 41・104・604・2122・2128 行
   - `.kiro/specs/crate-tangle-src-folders/research.md` の 331 行
   - `.kiro/specs/script-impact-tiers/brief.md` の 161 行（この spec が着地すると歴史の場所へ移る）
