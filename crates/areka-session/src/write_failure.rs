@@ -12,6 +12,7 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 
 use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_sylphya::{PersistFailure, PersistFailureCause, PersistScope};
+use areka_user_data::{Layout, Unlocatable, UnusableRoot};
 use bevy_ecs::prelude::*;
 use wintf::ecs::Update;
 
@@ -178,6 +179,39 @@ pub(crate) fn check_boot_dirs(
     Ok(())
 }
 
+/// 置き場が使えるかの確かめ（`main` が `readonly::engage` の後・`log_file::start` の前に 1 回呼ぶ）。
+pub fn check_user_root() -> Result<(), PersistFailure> {
+    check_user_root_of(crate::roots::user_root::layout())
+}
+
+/// [`check_user_root`] の判断（値で受ける）。
+pub(crate) fn check_user_root_of(layout: &Layout) -> Result<(), PersistFailure> {
+    let Some(unusable) = &layout.unusable else {
+        return Ok(());
+    };
+    let (dir, reason) = match unusable {
+        UnusableRoot::Unlocatable(Unlocatable::PackageFolderMissing { dir }) => (
+            Some(dir),
+            "パッケージ専用のフォルダがありません。".to_owned(),
+        ),
+        UnusableRoot::Unlocatable(_) => (None, String::new()),
+        UnusableRoot::CreateFailed { dir, error } => (Some(dir), error.clone()),
+        UnusableRoot::InsideInstall { var, dir } => (
+            Some(dir),
+            format!("環境変数 {var} が areka の入れ先の中を指しています。入れ先の中は使えません。"),
+        ),
+    };
+    Err(PersistFailure {
+        scope: PersistScope::App,
+        dir: dir.cloned(),
+        keys: vec![],
+        cause: match dir {
+            Some(_) => PersistFailureCause::Io(reason),
+            None => PersistFailureCause::NoRoot,
+        },
+    })
+}
+
 /// 後始末で受け手を取り出す（OS のセッションの終了を処理済みなら `None`＝告げない）。
 pub fn take_receiver(world: &mut World) -> Option<Receiver<PersistFailure>> {
     if world.contains_resource::<crate::session_end::SessionEnded>() {
@@ -245,3 +279,7 @@ mod late_tests;
 #[cfg(test)]
 #[path = "write_failure_inject_tests.rs"]
 mod inject_tests;
+
+#[cfg(test)]
+#[path = "write_failure_user_root_tests.rs"]
+mod user_root_tests;

@@ -118,7 +118,8 @@ fn main() -> Result<()> {
     use areka_session::{
         alert,
         boot_config::{self, default_app_profile_dir, default_helper_dir},
-        boot_request, boot_resolve, exit_wait, ghost_session, log_file, log_history, readonly,
+        boot_request, boot_resolve, exit_wait, ghost_session, log_file, log_history, package,
+        readonly,
         session_mark::{Teardown, settle_session_mark},
         write_failure,
     };
@@ -126,6 +127,8 @@ fn main() -> Result<()> {
 
     // RUST_LOG が未設定・非UTF-8・不正な構文なら "info" へフォールバックする（panic 経路なし）。
     log_history::init();
+    // MSIX 版かをここで 1 度だけ判定して記録する（以後の読み手は覚えた値を使う）。
+    package::run();
 
     // 起動オプションを 1 度だけ読む（記録はここで出る）。`--help` は起動の解決・書けるかの確かめ・
     // MCP・アプリの窓のどれよりも前に説明書を開いて戻る（開けなければ 0 でない終了）。
@@ -142,6 +145,8 @@ fn main() -> Result<()> {
     let mut startup_install = install::startup::StartupInstall::new(opts.install);
     // 読み取りだけかを 1 度だけ立てる（置き場の形と受け口が決まる前）。
     readonly::engage(opts.readonly);
+    // 置き場を使う最初の処理（ログのファイル）より前に確かめる。使えないときに隣の置き場へ書かないため。
+    write_failure::check_user_root().map_err(write_failure::stop_boot)?;
     log_file::start();
     if opts.modules == boot_request::ModulePolicy::Skip {
         tracing::info!(
@@ -725,3 +730,8 @@ mod session_mark_tests;
 #[cfg(test)]
 #[path = "main_winapp_log_tests.rs"]
 mod main_winapp_log_tests;
+
+/// 起動の並び（判定と置き場の確かめ）の本文の確かめ。
+#[cfg(test)]
+#[path = "main_package_order_tests.rs"]
+mod main_package_order_tests;
