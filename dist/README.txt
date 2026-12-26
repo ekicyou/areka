@@ -115,7 +115,7 @@ Microsoft Store から入れたとき（%LOCALAPPDATA%\Packages\<areka のパッ
 
 ・4 つとも、LocalState\ から後ろは上と同じ形です。たとえば areka の記憶は LocalState\profile\areka\ です。LocalState フォルダの開き方は、上の「原因を調べるとき」にあります。
 ・同梱のゴーストは LocalState\ghost\ へ写した物が使われます。記憶も写した物の中にあります。
-・同梱のバルーンは、入れ直すか更新するまで写されません。それまでは、AI がそのバルーンに値を覚えさせようとしても断られ、何も書かれません。
+・同梱のバルーンは、入れ直すか更新するまで写されません。それまでは、areka の入っているフォルダの物がそのまま使われます。
 ・Claude Desktop とつなぐ中継の控え（areka の情報とツールの一覧を保存したファイル）は、LocalState\profile\areka\mcp-bridge\ です。
 ・zip を展開して使う areka や winget で入れた areka とは記憶を共有せず、引き継ぎません。%LOCALAPPDATA%\areka\ の記憶とゴーストは、読まれず、書き換えられません。
 ・アンインストールすると、LocalState フォルダの記憶と、入れたゴースト・バルーン・フリーシェル（どのゴーストでも使えるシェル）は一緒に消えます。残したいときは、先に areka を「すべて終了」で終わらせて、LocalState フォルダを別の場所へ写します。

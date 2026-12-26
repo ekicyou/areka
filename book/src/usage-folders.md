@@ -193,7 +193,7 @@ C:\areka\areka.exe
 
 - 自分で足した置き場にあるゴースト・シェル・バルーンの記憶は、その置き場の中にあります。`ghost` や `balloon` から後ろは表と同じです。
 - フリーシェルの記憶は、使ったゴーストの記憶の中の `shell` フォルダに、ゴーストごとに分けて置かれます。
-- 利用者ごとの置き場を使っていても、まだコピーされていない同梱のバルーンの記憶は、`areka.exe` のあるフォルダの `balloon` の中にあります。Microsoft Store から入れたときは、コピーされるまで、AI が同梱のバルーンに値を覚えさせようとしても断られ、何も書かれません。
+- 利用者ごとの置き場を使っていても、まだコピーされていない同梱のバルーンの記憶は、`areka.exe` のあるフォルダの `balloon` の中にあります。Microsoft Store から入れたときは、そこに記憶は作られません。
 - `AREKA_USER_ROOT` で場所を変えたときは、`%LOCALAPPDATA%\areka\` をそのフォルダに読み替えます。
 - Microsoft Store から入れたときは、`%LOCALAPPDATA%\areka\` を「[Microsoft Store から入れたとき](#microsoft-store-から入れたとき)」の `LocalState` フォルダに読み替えます。
 - シェルとバルーンの記憶のフォルダは普段の操作では作られません。[つないだ Claude Desktop](claude-desktop.md) などの AI が、シェルやバルーンに覚えさせる値を書いたときに作られます。
