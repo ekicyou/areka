@@ -512,6 +512,7 @@ dependencies = [
  "log-capture-kit",
  "temp-path-kit",
  "tracing",
+ "windows-core",
 ]
 
 [[package]]

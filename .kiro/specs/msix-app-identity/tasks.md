@@ -14,7 +14,7 @@
 > - 「【開発者の PC】」のタスクは、証明書の信頼・画面の操作・Claude Desktop の設定を開発者が行う。エージェントは手順の用意と結果の記録を受け持ち、測っていない値を書かない。
 
 - [ ] 1. 実機の測り（ほかの実装より先）
-- [ ] 1.1 package identity を OS に聞く口を作る
+- [x] 1.1 package identity を OS に聞く口を作る
   - 指示書を 1 枚足して束縛を作り、`areka-user-data` に `windows-core` を足す。束縛は手で書かない
   - パッケージの名前・ファミリー名・パッケージのフォルダを読む。identity なし・あり・読めないの 3 つに分け、読めないときは呼び出しの名前と番号を持たせる
   - `unsafe` には、頼っている前提を `// SAFETY:` で書く
@@ -227,3 +227,7 @@
   - _Boundary: UserGuide, BridgeCommand（文だけ）, 設計の文書_
   - _Dispatch: mechanical — 測った結果に文を合わせる_
   - _Requirements: 5.3, 7.6, 8.2_
+
+## Implementation Notes
+- 1.1: 指示書を足すと、`crates/log-capture-kit/tests/workspace_scan/mod.rs` の `GENERATED_BINDINGS_COUNT` も 1 つ増やす（34 にした）。
+- 1.1: `Found` の道は偽の関数で試験した。本物のパッケージの中の答えは 1.3 で測る。

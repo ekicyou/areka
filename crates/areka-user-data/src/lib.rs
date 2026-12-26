@@ -5,14 +5,24 @@
 //! （`probe`）とプロセスのはじめに 1 回だけ走る準備（`establish`）、フォルダの木を半端なく
 //! 写す手続き（`copy` モジュール）は、この判断の上に載る。
 
+#[allow(
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::upper_case_acronyms,
+    clippy::too_many_arguments
+)]
+mod bindings;
 mod copy;
 mod establish;
+mod package;
 
 pub use copy::{CopyDone, CopyError, CopyStats, copy_tree_atomic};
 pub use establish::{
     establish, establish_readonly, establish_readonly_from, locate_app_profile, open_dir_for_add,
     probe, readonly_app_profile_dir,
 };
+pub use package::{IdentityAnswer, read_identity};
 
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
