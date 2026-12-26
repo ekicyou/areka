@@ -48,7 +48,7 @@ fn summary_ja_has_no_html_special_characters() {
 
 #[test]
 fn zero_diagnostics_is_one_line_and_not_error() {
-    let outcome = render(&[], None);
+    let outcome = render(&[], &[], None);
     assert!(!outcome.is_error);
     assert_eq!(body(&outcome), "OK:0 diagnostics");
 }
@@ -60,7 +60,7 @@ fn n_diagnostics_give_count_then_one_json_line_each() {
         diag(Kind::MissingSurface, 2, 11, r"\s[99999]"),
         diag(Kind::Ignored, 11, 20, r"\f[sub,1]"),
     ];
-    let outcome = render(&diags, None);
+    let outcome = render(&diags, &[], None);
     assert!(!outcome.is_error);
     let lines: Vec<&str> = body(&outcome).lines().collect();
     assert_eq!(lines.len(), 4);
@@ -79,7 +79,7 @@ fn n_diagnostics_give_count_then_one_json_line_each() {
 #[test]
 fn text_with_newline_quote_and_japanese_stays_on_one_line() {
     let text = "\\s[0\n「\"こんにちは\"」\r\n";
-    let outcome = render(&[diag(Kind::UnreadableArgument, 3, 20, text)], None);
+    let outcome = render(&[diag(Kind::UnreadableArgument, 3, 20, text)], &[], None);
     let lines: Vec<&str> = body(&outcome).split('\n').collect();
     assert_eq!(lines.len(), 2);
     assert_eq!(lines[0], "OK:1 diagnostics");
@@ -89,18 +89,97 @@ fn text_with_newline_quote_and_japanese_stays_on_one_line() {
 
 #[test]
 fn unchecked_note_is_appended_to_first_line_in_parentheses() {
-    let outcome = render(&[], Some(NO_WINDOW_NOTE));
+    let outcome = render(&[], &[], Some(NO_WINDOW_NOTE));
     assert!(!outcome.is_error);
     assert_eq!(
         body(&outcome),
         "OK:0 diagnostics (surface and balloon IDs were not checked: this ghost has no window)"
     );
 
-    let outcome = render(&[diag(Kind::UnknownTag, 0, 2, r"\x")], Some(NO_WINDOW_NOTE));
+    let outcome = render(
+        &[diag(Kind::UnknownTag, 0, 2, r"\x")],
+        &[],
+        Some(NO_WINDOW_NOTE),
+    );
     assert!(!outcome.is_error);
     let lines: Vec<&str> = body(&outcome).lines().collect();
     assert_eq!(lines.len(), 2);
     assert_eq!(lines[0], format!("OK:1 diagnostics ({NO_WINDOW_NOTE})"));
+}
+
+fn impact(level: &'static str, start: usize, end: usize, text: &str) -> ImpactLine {
+    ImpactLine {
+        impact: level,
+        start,
+        end,
+        text: text.to_string(),
+    }
+}
+
+/// 段の行が無ければ、本文は診断だけの答えと 1 字も変わらない。
+#[test]
+fn body_without_impact_lines_is_byte_for_byte_the_diagnostics_only_body() {
+    let outcome = render(
+        &[diag(Kind::UnknownTag, 0, 2, r"\x")],
+        &[],
+        Some(NO_WINDOW_NOTE),
+    );
+    assert_eq!(
+        body(&outcome),
+        "OK:1 diagnostics (surface and balloon IDs were not checked: this ghost has no window)\n{\"end\":2,\"kind\":\"unknown_tag\",\"message\":\"areka does not know this tag; playback drops it\",\"start\":0,\"text\":\"\\\\x\"}"
+    );
+}
+
+/// 段の行は診断の行の後に渡した順で 1 件 1 行。欄は 4 つで、1 行目の数に入らない。
+#[test]
+fn impact_lines_follow_the_diagnostics_and_are_not_counted() {
+    let impacts = [
+        impact("high", 0, 26, r"\![execute,ping,localhost]"),
+        impact("medium", 26, 40, "\\![x,\"改行\n\"]"),
+    ];
+    let outcome = render(&[diag(Kind::UnknownTag, 40, 42, r"\x")], &impacts, None);
+    assert!(!outcome.is_error);
+    let lines: Vec<&str> = body(&outcome).split('\n').collect();
+    assert_eq!(lines.len(), 4);
+    assert_eq!(lines[0], "OK:1 diagnostics");
+    let first: Value = serde_json::from_str(lines[1]).expect("1 行が JSON 1 つ");
+    assert_eq!(first["kind"], "unknown_tag");
+    for (line, i) in lines[2..].iter().zip(&impacts) {
+        let v: Value = serde_json::from_str(line).expect("1 行が JSON 1 つ");
+        assert_eq!(
+            v,
+            serde_json::json!({
+                "impact": i.impact,
+                "start": i.start,
+                "end": i.end,
+                "text": i.text,
+            })
+        );
+    }
+}
+
+#[test]
+fn impact_lines_alone_keep_the_count_zero() {
+    let outcome = render(
+        &[],
+        &[impact("high", 0, 26, r"\![execute,ping,localhost]")],
+        None,
+    );
+    assert_eq!(
+        body(&outcome),
+        "OK:0 diagnostics\n{\"end\":26,\"impact\":\"high\",\"start\":0,\"text\":\"\\\\![execute,ping,localhost]\"}"
+    );
+}
+
+/// 道具の説明と help の 1 行は、段の行が返ることを書く。
+#[test]
+fn description_and_summary_mention_impact_lines() {
+    let spec = spec_from_definition(DEFINITION).expect("定義が読める");
+    assert!(
+        spec.description
+            .is_some_and(|d| d.contains("one line with impact (high or medium) for each tag"))
+    );
+    assert!(SUMMARY_JA.contains("impact"));
 }
 
 #[test]

@@ -72,7 +72,7 @@ fn job(script: String, facts: Option<SkinFacts>) -> Job {
             worker_us = started.elapsed().as_micros() as u64,
             "[mcp] 台本を確かめた"
         );
-        render(&list, unchecked)
+        render(&list, &[], unchecked)
     })
 }
 

@@ -295,7 +295,7 @@ fn attached_shell_reports_one_missing_surface() {
     };
     assert_eq!(
         (attached, answer, down),
-        (true, Some(render(&[missing], None)), true),
+        (true, Some(render(&[missing], &[], None)), true),
         "（装着した・{script} への答え・降ろせた）"
     );
 }
