@@ -51,3 +51,4 @@
 - 実機でマウスを動かすときは、`SetCursorPos` でなく `SendInput` の絶対座標の移動を使う。`SetCursorPos` では、マウスを載せただけの動きが WinUI に届かず、`PointerEntered` もカーソルの形の切り替わりも起きない。
 - 完了時の棚卸: その場で解決 0 件、申し送り 3 件（`real-run-parts`・`reactor-window-reopen-growth`・`areka-test-parallel-flakes`）、起票 0 件。
 - 完了時の全体テスト（コミット `df67f83bd`）: 35 段のうち 34 段が緑。`alloc_talk_ways_tests` の 1 本（`a_balloon_timeout_after_a_long_talk_leaves_nothing_beyond_one_after_a_short_talk`）だけが赤。この spec は `crates/areka/` と `Cargo.lock` を変えていない。同じ実行ファイルでの回し直しは、この 1 本を 5 回、組の 12 本を 1 回で、すべて緑だった。
+- 全体テストの赤 1 本は、開発者の裁定により、申し送りをもって緑として扱った。
