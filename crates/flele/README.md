@@ -160,6 +160,8 @@ The audio device is not opened until the first `play` or `prepare_output`. After
 
 [MIT](https://github.com/ekicyou/areka/blob/main/LICENSE-MIT). The file formats are read with [symphonia](https://crates.io/crates/symphonia), which is licensed under MPL-2.0.
 
+The reverb presets and their conversion (`src/dsp/reverb_preset.rs`) are rewritten in Rust, with changes, from [FAudio](https://github.com/FNA-XNA/FAudio), Copyright (c) 2011-2024 Ethan Lee, Luigi Auriemma, and the MonoGame Team, under the zlib license. The full notice is at the top of that file. The license of this crate is therefore `MIT AND Zlib`.
+
 ## Name
 
 ### About the name
