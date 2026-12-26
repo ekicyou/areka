@@ -202,3 +202,71 @@ emo2_first_load_repeat: condition=basic runs=20 ok=19 load_failed=1 other_failed
 #### 件 2（最初の LOAD の失敗）の結論
 
 件 2 は、200% と 100% 相当で合わせて 32 回起こして LOAD の失敗が 0 回だったので、再現しないとして記録した。根拠と各回の値は `.kiro/specs/completed/areka-P0-emo2-real-run-stability/verification.md` にある。次に同じ赤が出たら、上の順で証拠を読み、比べの 3 条件を回す。
+
+## マウスかキーボードを奪う走りに帯を付ける
+
+走り 1 本は `tools/real-run.ps1` で包む。順番は、作業木の鍵 → 机（`-Desk` のとき）→ 帯 → 20 秒の予告 → マウスとキーボードが 3 秒使われないのを待つ（上限 90 秒）→ コマンドを 1 回 → 帯を消す → 机を返す。同じ作業木の 2 本目は断られる。
+
+| 呼び手 | 呼び方 |
+|---|---|
+| 主の会話（机を取る） | `pwsh -NoProfile -File tools/real-run.ps1 -Desk "<内容>" -- <コマンド> [引数...]`。番を上限なしで待つのでバックグラウンドで呼ぶ。このセッションの見張り（`watch`）が生きている必要がある。すでに持つ机はそのまま使い、返さない。マージの机を持つ間は断られる |
+| サブエージェント（主の会話が机を持つとき） | `-Desk` を省く: `pwsh -NoProfile -File tools/real-run.ps1 -- <コマンド> [引数...]` |
+
+- `pwsh -NoProfile -File` の形で呼ぶ。PowerShell の中から `& ./tools/real-run.ps1 ...` と呼ぶと、90 で断られる。
+- `<コマンド>` は実行ファイルにする。スクリプトは `pwsh -NoProfile -File <パス>` の形で渡す。
+- 印字される `"<exe>" watch ...`・`"<exe>" return ...` は、Git Bash にはそのまま貼れる。PowerShell では頭に `& ` を付ける。
+
+Rust の実機の試験は、帯が出る時間を短くするために先に建てる。
+
+```powershell
+cargo test -p areka --test reactor_real_run --no-run
+$env:AREKA_REACTOR_REAL_RUN="1"; pwsh -NoProfile -File tools/real-run.ps1 -Desk "reactor_real_run present" -- cargo test -p areka --test reactor_real_run -- present_ --test-threads=1 --nocapture
+```
+
+### 終了コード
+
+| 終了コード | 場合 | `real-run: ` で始まる行 |
+|---|---|---|
+| 90 | 走りを始めなかった（引数・コマンド・鍵・机・見張り・帯の問題、またはマウスとキーボードが使われ続けた） | `not started: <理由>`。帯か机の後始末にも失敗したときは、下の `FAIL` の行も出る |
+| 91 | 走りは 0 で、途中で帯が消えた・帯を止められなかった・机を返せなかった | `FAIL the banner went away during the run (run exit code <n>)`／`FAIL the banner was not stopped: <理由>`／`FAIL the test desk was not returned: <理由>; run: <返すコマンド>` |
+| それ以外 | 走りの終了コード（0 は後始末まで済んだ） | 走りが 0 以外で帯か机にも失敗したときは、上の `FAIL` の行 |
+
+走り自身が 90 か 91 を返すこともある。包みの失敗かどうかは `real-run: ` の行の有無で見分ける。机の番を待つ間は `real-run: waiting for the test desk` が出る。
+
+### 押す相手と途中の点（`tools/mouse-input.ps1`）
+
+```powershell
+$targetPid = 0  # 試験の相手のプロセス番号に替える
+pwsh -NoProfile -File tools/mouse-input.ps1 -Action click -X 1500 -Y 900 -TargetPid $targetPid
+pwsh -NoProfile -File tools/mouse-input.ps1 -Action drag -X -300 -Y 300 -X2 300 -Y2 50 -Via "300,300"
+```
+
+- `-TargetPid`（`click`・`rightclick`・`drag`・`cursor -Press`）: 押す位置の窓が相手のプロセスのものでなければ、押さずに終了コード 1。`drag` は始点だけを確かめる。
+- `-Via "x,y;x,y"`（`drag`）: 点を順に通る。
+- `drag` の道筋が画面の無い所を通るなら、`-Via` の有無によらず、動かさずに終了コード 1。
+
+### 1 つのコマンドに収まらない走り
+
+帯を直接起こす。親にしたプロセスが終わると 2 秒以内に帯が消える。親は試験の相手など、このセッションが開けるプロセスにする（開けなければ `error` の行を出して終了コード 1）。机は別に取る（`doc/impl-watch.md`）。
+
+```powershell
+$targetPid = 0  # 試験の相手のプロセス番号に替える
+$log = "$PWD\target\real-run-banner.log"; $null = New-Item -ItemType Directory -Force "$PWD\target"
+$b = Start-Process pwsh -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -ArgumentList '-NoProfile', '-File', "`"$PWD\tools\real-run-banner.ps1`"", '-ParentId', $targetPid
+while (-not (Select-String -Quiet 'banner red' $log)) { if ($b.HasExited) { throw 'the banner did not start' }; Start-Sleep 1 }
+```
+
+`banner red` を待ち終えてから操作し、走りが終わったら `Stop-Process -Id $b.Id` で帯を消す。
+
+### 気を付けること
+
+- 帯は画面の写しに写る。試験の相手の窓を帯（各画面の左上、幅 40%）の下に置かない。
+- 包みを強制終了すると、帯は 2 秒以内に消えるが、走りと、机またはその申し込みは残りうる。残った走りを自分で止め、机を片付ける（識別の求め方は `doc/impl-watch.md` 4 節）。どちらが残ったかは `areka-impl-watch.exe status` の `test:` の行で見る。
+
+```powershell
+$id = Split-Path -Leaf (git rev-parse --show-toplevel)
+# 机を持っている
+& "$env:AREKA_IMPL_WATCH_HOME\areka-impl-watch.exe" return --id $id --desk test
+# 申し込みが並んでいるだけ
+& "$env:AREKA_IMPL_WATCH_HOME\areka-impl-watch.exe" cancel --id $id
+```
