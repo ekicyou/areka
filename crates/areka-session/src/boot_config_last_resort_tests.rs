@@ -415,7 +415,7 @@ fn boot_positional(
             &request,
             &app_dir,
             no_pick,
-            |_, dir| dir.to_path_buf(),
+            |_, dir| Ok(dir.to_path_buf()),
         )
     })
 }

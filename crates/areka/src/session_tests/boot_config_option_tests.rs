@@ -4,10 +4,11 @@
 //! 根は `TempPath::under_target`（ワークツリーの `target\test-roots\` の下）。
 
 use crate::session_tests::{no_pick, put_ghost, resolve_boot_from, save_scope};
-use areka_session::boot_config::BootResolved;
+use areka_session::boot_config::{BootResolved, PrepareGhost};
 use areka_session::boot_resolve::{
     BalloonRoute, DEFAULT_BALLOON_FOLDER, DEFAULT_GHOST_FOLDER, GhostRoute, seed_session_mark,
 };
+use areka_session::roots::user_root::CopyRefused;
 use log_capture_kit::capture;
 use std::path::{Path, PathBuf};
 use temp_path_kit::TempPath;
@@ -36,7 +37,7 @@ fn g1(tmp: &TempPath) -> String {
 }
 
 fn boot(tmp: &TempPath, rest: &[&str], pick: fn(usize) -> usize) -> BootResolved {
-    boot_with(tmp, rest, pick, |_, dir| dir.to_path_buf())
+    boot_with(tmp, rest, pick, |_, dir| Ok(dir.to_path_buf()))
 }
 
 /// 選び手と写しの口を選んで起動を決める。
@@ -44,7 +45,7 @@ fn boot_with(
     tmp: &TempPath,
     rest: &[&str],
     pick: fn(usize) -> usize,
-    prepare: fn(&areka_ghost::BasewareRoots, &Path) -> PathBuf,
+    prepare: PrepareGhost,
 ) -> BootResolved {
     let args: Vec<String> = std::iter::once("areka.exe")
         .chain(rest.iter().copied())
@@ -161,8 +162,8 @@ fn positional_balloon_is_used_with_or_without_ghost_option() {
 // ---------------------------------------------------------------------------
 
 /// 写しの口が呼ばれたら分かるように、フォルダの下の `copied` を返す。
-fn mark_copy(_: &areka_ghost::BasewareRoots, dir: &Path) -> PathBuf {
-    dir.join("copied")
+fn mark_copy(_: &areka_ghost::BasewareRoots, dir: &Path) -> Result<PathBuf, CopyRefused> {
+    Ok(dir.join("copied"))
 }
 
 /// `name` を付けられる `put_ghost`。

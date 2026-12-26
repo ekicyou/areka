@@ -397,6 +397,7 @@ pub(super) fn ghost_nar(dir: &temp_path_kit::TempPath, folder: &str, more: &[&st
 pub(super) const QUIET: BeforeBootEnv = BeforeBootEnv {
     readonly: false,
     alert_suppressed: true,
+    install_side: InstallSide::Open,
 };
 
 fn roots_of(root: &temp_path_kit::TempPath) -> BasewareRoots {
@@ -439,7 +440,7 @@ fn initial_install_goes_first_then_args_and_the_second_call_does_nothing() {
         Some(exe.path().to_path_buf()),
     );
     let (_, events) = log_capture_kit::capture(|| {
-        startup.run_before_boot(&roots_of(&root), &BootRequest::default(), QUIET)
+        startup.run_before_boot(&roots_of(&root), &BootRequest::default(), &QUIET)
     });
     assert_eq!(
         before_boot(&events, "startup_install_started", "count"),
@@ -474,7 +475,7 @@ fn initial_install_goes_first_then_args_and_the_second_call_does_nothing() {
     assert!(warn_or_worse(&events).is_empty(), "{events:?}");
 
     let (again_answer, again) = log_capture_kit::capture(|| {
-        startup.run_before_boot(&roots_of(&root), &BootRequest::default(), QUIET)
+        startup.run_before_boot(&roots_of(&root), &BootRequest::default(), &QUIET)
     });
     assert_eq!(again_answer, None);
     assert!(again.is_empty(), "2 回目は何もしない: {again:?}");
@@ -510,7 +511,7 @@ fn missing_unreadable_accept_and_terms_do_not_stop_the_rest() {
         None,
     );
     let (_, events) = log_capture_kit::capture(|| {
-        startup.run_before_boot(&roots_of(&root), &BootRequest::default(), QUIET)
+        startup.run_before_boot(&roots_of(&root), &BootRequest::default(), &QUIET)
     });
     assert_eq!(
         before_boot(&events, "startup_install_started", "count"),
@@ -549,7 +550,7 @@ fn nothing_to_install_calls_nothing_and_warns_nothing() {
     let mut startup =
         StartupInstall::new_with(InstallArgs::default(), Some(exe.path().to_path_buf()));
     let ((), events) = log_capture_kit::capture(|| {
-        startup.run_before_boot(&roots_of(&root), &BootRequest::default(), QUIET);
+        startup.run_before_boot(&roots_of(&root), &BootRequest::default(), &QUIET);
         drop(startup);
     });
     assert!(warn_or_worse(&events).is_empty(), "{events:?}");
@@ -568,7 +569,7 @@ fn run_once(
     before: BeforeBootEnv,
 ) -> (Option<String>, Vec<log_capture_kit::CapturedEvent>) {
     let mut startup = StartupInstall::new_with(args, exe_dir.map(|d| d.path().to_path_buf()));
-    log_capture_kit::capture(|| startup.run_before_boot(&roots_of(root), request, before))
+    log_capture_kit::capture(|| startup.run_before_boot(&roots_of(root), request, &before))
 }
 
 fn archives_of(events: &[log_capture_kit::CapturedEvent], name: &str) -> Vec<String> {
@@ -711,7 +712,7 @@ fn readonly_refuses_each_origin_and_keeps_every_copy() {
     };
     let before = BeforeBootEnv {
         readonly: true,
-        alert_suppressed: true,
+        ..QUIET
     };
     let (answer, events) = run_once(&root, args, Some(&exe), &BootRequest::default(), before);
     assert_eq!(answer, None);
