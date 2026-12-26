@@ -2,7 +2,7 @@
 
 SSP の MCP サーバに無く、areka だけが出すツールの約束の正本。今は `check_script`・`set_property`・`wait_user_response` の 3 本。ツールの名前・引数・結果の形・診断の種類と文面・SSP との違い・あとからツールを 1 本足す手順を書く。あわせて、SSP と同じツールの `strict` で残る再生中の記録の約束も ⑺ に書く。SSP と同じ 10 本の約束は [survey.md](survey.md)、輸送の差は [transport-diff-areka.md](transport-diff-areka.md) にある。
 
-- **areka の根拠**: ツールの定義・引数・結果の組み立ては `crates/areka-mcp/src/tools/check_script.rs`、独自のツールの表と登録は `crates/areka-mcp/src/tools/mod.rs` の `OWN_TABLE` と `all_entrances`。答えを作る処理は `crates/areka/src/mcp/check_script.rs`（事実を集めて別のスレッドへ渡す）と `crates/areka/src/mcp/check_script_judge.rs`（診断を決める純粋な関数）
+- **areka の根拠**: ツールの定義・引数・結果の組み立ては `crates/areka-mcp/src/tools/check_script.rs`、独自のツールの表と登録は `crates/areka-mcp/src/tools/mod.rs` の `OWN_TABLE` と `all_entrances`。答えを作る処理は `crates/areka/src/mcp/check_script.rs`（事実を集めて別のスレッドへ渡す）と `crates/areka/src/mcp/check_script_judge.rs`（診断を決める純粋な関数）と `crates/areka/src/mcp/check_script_impact.rs`（段の行を決める純粋な関数）
 - **文面の正本**: 下の ⑶ の文面が正本で、文面の定数（`crates/areka-sakura/src/strict.rs` の `MSG_*`。`check_script_judge.rs` はこれを直に使う）はこれを写したもの。文面を変えるときは、この文書と定数を同じ変更で直す。⑶ の 2 つの表と ⑺ の検出点の表は、strict の記録のテスト（`crates/areka/src/runtime_tests/strict_judges_tests.rs`）がこの文書から読んで記録と比べる。表は `<!-- …:begin -->`〜`<!-- …:end -->` の印で挟んであるので、印と表の列の並びを崩さない
 
 ## SSP と同じツールの使い方（`get_status`・`dump_balloon`）
@@ -51,11 +51,12 @@ SSP 2.9.42 で増えた旗と引数に、areka も同じ呼び方で答える。
 
 | 場合 | `isError` | 本文 |
 |---|---|---|
-| 診断 0 件 | `false` | 1 行だけ: `OK:0 diagnostics` |
+| 診断も段の行も 0 件 | `false` | 1 行だけ: `OK:0 diagnostics` |
 | 診断 n 件（n ≥ 1） | `false` | 1 行目 `OK:<n> diagnostics`、続けて診断 1 件につき JSON の 1 行 |
 | 窓の無いゴースト（表示の準備に失敗し、記録だけで動いている） | `false` | 1 行目の末尾に ` (surface and balloon IDs were not checked: this ghost has no window)` が付く。無い surface・無いバルーンの診断は出ない |
 | `ghost_name` を解決できない・時間切れ・終了の途中 | `true` | ⑴ の `NG:` の文言 |
 
+- 診断の行の後に、段の行（下）が続くことがある。診断 0 件でも、段の行が在れば本文は 2 行以上になる。
 - 誤りが在っても、検査そのものは成功なので `isError: false`。`isError: true` は検査ができなかったときだけ。
 - 誤りの有無は 1 行目の数で機械的に見分ける（`^OK:(\d+) diagnostics`）。
 - 診断の 1 行は JSON のオブジェクトで、欄は次の 5 つ。欄の並びは約束しない。綴りに改行や引用符が在っても、エスケープされて 1 件が 1 行に収まる。
@@ -70,7 +71,6 @@ SSP 2.9.42 で増えた旗と引数に、areka も同じ呼び方で答える。
 
 - **位置の単位は文字**。台本の先頭を 0 として数えた文字の数（Unicode の符号位置の数）で、バイトでも UTF-16 の単位でもない。例: `あいう\xえお` の `\x` は `start: 3`・`end: 5`。主な手がかりは `text` で、位置は同じ綴りが 2 度出るときの区別に使う。
 - 診断は台本の順に並ぶ。1 つの命令に 2 件付くことがあり、そのときは 2 件が同じ位置になる（例: `\_a[x]あ\_a[y]い` は 2 つ目の開き `\_a[y]` に `unpaired_tag` の 2 件。⑶ の 15 行目・14 行目の順）。印 `\![*]` は診断を出さないので、`\![*]\q[題]` は `\q[題]` だけを指す `unreadable_argument` の 1 件になる。
-- 影響の大きさ（どのくらい困るか）の欄は無い。
 
 例（台本 `\x\s[99999]\f[sub,1]\_u[0]`・宛先のシェルに surface 99999 が無い場合）:
 
@@ -80,6 +80,30 @@ OK:4 diagnostics
 {"end":11,"kind":"missing_surface","message":"no such surface in the current shell; playback does not change the surface","start":2,"text":"\\s[99999]"}
 {"end":20,"kind":"ignored","message":"areka accepts this but it has no effect yet","start":11,"text":"\\f[sub,1]"}
 {"end":26,"kind":"unreadable_argument","message":"areka cannot show this character number; playback drops it","start":20,"text":"\\_u[0]"}
+```
+
+段の行: 台本の中に、ゴーストの演技を超える働きをするタグが在れば、診断の行の後に、そのタグ 1 つにつき JSON の 1 行を台本の順で返す。段は、さくらスクリプトの正典の書くとおりにタグが動いたときの影響の範囲で決まる。`high` は areka の外（OS・ファイル・ネットワーク・他のアプリ）へ及ぶもの、`medium` は areka の中で、演技を超えて残るもの。演技の範疇のタグと、段の決まっていない綴りには行を返さない。そういうタグだけの台本の本文には、診断の行しか無い。
+
+| 欄 | 中身 |
+|---|---|
+| `impact` | `high` か `medium` |
+| `start` | 該当箇所の先頭の位置（数え方は診断と同じ） |
+| `end` | 該当箇所の末尾の位置（この位置の文字は含まない） |
+| `text` | 該当箇所の綴りそのまま |
+
+- 見分け方: 段の行には欄 `impact` が在り、`kind` と `message` が無い。診断の行には `impact` が無い。
+- 1 行目の `<n>` は診断の数で、段の行は数えない。
+- areka にまだ実装されていないタグや、引数の誤りで効かないタグにも段の行を返す。同じ箇所に診断が在れば、両方が並ぶ。
+- パラレルの流れで読み捨てるタグ（例 `\![parallel,1]\![open,file,a.txt]\![parallel,0]`）にも段の行を返す。診断は `ignored` の 1 件。
+- `\e`・`\-` の後ろに書いたタグの段も返す。
+- 返さない範囲: 選択肢の `script:` の中の台本と、`\![raise,…]` で呼んだ先の台本の段は返さない。閉じていない `[` や `"` から後ろはタグとして読めないので、段の行も無い。
+
+例（台本 `\![execute,ping,localhost]`）:
+
+```
+OK:1 diagnostics
+{"end":26,"kind":"unknown_command","message":"no part of areka handles this \\! command; playback ignores it","start":0,"text":"\\![execute,ping,localhost]"}
+{"end":26,"impact":"high","start":0,"text":"\\![execute,ping,localhost]"}
 ```
 
 ## ⑶ 診断の種類と文面

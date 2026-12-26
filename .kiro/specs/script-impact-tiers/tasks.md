@@ -190,10 +190,10 @@
   - _Dispatch: mechanical — 行の形と文を設計が与える_
   - _Requirements: 5.2, 5.3, 5.4, 7.3, 9.6_
 
-- [ ] 5.6 `check_script` が、台本の中と高のタグの行を返すようにする
+- [x] 5.6 `check_script` が、台本の中と高のタグの行を返すようにする
   - 読みの列を先頭から全部見て段を引き、中と高だけを、診断と同じ数え方の位置と綴りで台本の順に並べて、5.5 の口へ渡す。診断を作る関数は変えない
   - `areka-tools.md` の ⑵ の「影響の大きさの欄は無い」を、段の行の形・見分け方・例・返さない範囲（選択肢の `script:` の中と、`\![raise,…]` で呼んだ先）に替え、パラレルの流れで読み捨てるタグにも段の行を返すことを書く。結果の表の「診断 0 件」も設計のとおりに直す
-  - テスト: 日本語の後ろの位置、順、`\e` と `\-` の後ろ、未実装のタグと引数の無い `\![open,file]` で診断と段の行の両方が出ること、パラレルの流れの中の `\![open,file,…]` で `ignored` と段の行の両方が出ること、選択肢の `script:` の中が 0 件なこと、低と段なしだけの台本の本文が今と同じこと
+  - テスト: 日本語の後ろの位置、順、`\e` と `\-` の後ろ、未実装のタグで診断と段の行の両方が出ること、引数の無い `\![open,file]` で段の行が出ること（引数の診断は `check-script-arg-checks` が足す）、パラレルの流れの中の `\![open,file,…]` で `ignored` と段の行の両方が出ること、選択肢の `script:` の中が 0 件なこと、低と段なしだけの台本の本文が今と同じこと
   - `\![execute,ping,localhost]` を渡すと、設計の API Contract の例と同じ 3 行が返る。`areka` の `check_script` のテストが通る
   - _Boundary: check_script_impact, areka-tools.md の ⑵_
   - _Depends: 3.1, 5.4, 5.5_
@@ -290,3 +290,4 @@
 - 5.3 の W4 の確かめ（当たり）: 本物の控え（`ImpactCaller`）を持つ 2 つの受け口を `alloc_talk_test_support.rs` の `extra_sinks` に `TalkProbe` より前に足して残した。3 組とも緑（`alloc_talk_tests` 5 本・`alloc_talk_shiori_tests` 8 本・`alloc_talk_ways_tests` 12 本）で、`Arc` は要らない。
 - 範囲外の申し送り: 5.3 の 1 回目の走り（ほかのビルドと並べていた）で、`alloc_talk_shiori_tests::a_long_emo2_talk_through_shiori_leaves_nothing_beyond_a_short_one` が 1 回だけ赤になった（長い → 短い +24 B、短い → 短い −56 B。どちらも確保と解放の回数は同じ）。単独の 18 回（受け口の在る形と無い形で 9 回ずつ）と、その後の組の走りは緑。原因は未特定。控えはトークの写しと一緒に落ち、漏れなら確保の回数が解放より多くなるので、足した受け口が原因とは考えにくい。`alloc_talk_*` がまれに赤になることは、`audit-app-leftovers` と `reactor-compact-text` の記録にも在る。
 - 5.4: 切り替えが完了した後まで待たされた `set_property` の書き込みは、前のゴーストの sylphya が閉じているので `Failed` になる。書けていないので記録も残らない（要件 9.3 のとおり）。書き込みが失われること自体は列と終了の作りによるもので、この spec の外。`areka-tools.md` ⑻ の「残る値の名前 7 つ」は手書きなので、書ける名前を足す spec はここも直す。
+- 5.6: 引数の無い `\![open,file]` は今の `check_script` では診断 0 件で、段の行だけが返る（引数の診断は、未着地の `check-script-arg-checks` が足す）。5.6 の本文の期待を直した。6.2 で同 spec の brief へ申し送る: 着地したら `open_file_without_an_argument_is_listed` の期待に `unreadable_argument` の 1 行を足し、テストの上のコメントを消す。`impact_lines` は変えなくてよい。

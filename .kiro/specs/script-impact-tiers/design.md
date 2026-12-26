@@ -662,7 +662,7 @@ OK:1 diagnostics
 
 | spec | 先に在るとき | 後から着地するとき（着地する側がすること） |
 |---|---|---|
-| `check-script-arg-checks` | `classify` などが `areka-runtime` の `*_args.rs` に移っている。本 spec が呼ぶ所は変わらない。同 spec の「内部用 6 つ」の一覧は、`is_reserved_command_name` に当たる鍵と一致することを確かめる | `decode` で落ちた運び名は `command_points` を通らないので、二重の診断は出ない。`render` の新しい引数を保つ |
+| `check-script-arg-checks` | `classify` などが `areka-runtime` の `*_args.rs` に移っている。本 spec が呼ぶ所は変わらない。同 spec の「内部用 6 つ」の一覧は、`is_reserved_command_name` に当たる鍵と一致することを確かめる | `decode` で落ちた運び名は `command_points` を通らないので、二重の診断は出ない。`render` の新しい引数を保つ。引数の無い `\![open,file]` に診断が付くので、`check_script_impact_tests.rs` の `open_file_without_an_argument_is_listed` の期待に診断の 1 行を足す |
 | `range-choice-tag` | 増えた命令を `impact_of` の `match` に足す（鍵 `__q`） | 同じ腕を足す（コンパイルが止める） |
 | `font-size-keywords` | 影響なし。`areka-tools.md` は別の行 | 同左 |
 | `sakura-time-critical` | `\t` は運び名 `\t` の `GenericCommand` で届き、鍵 `t` に当たる。何も足さない | `model.rs` の新しい説明を「読む段が落とす」に揃える |

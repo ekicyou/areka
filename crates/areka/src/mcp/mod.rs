@@ -6,6 +6,7 @@
 mod resolve;
 
 mod check_script;
+mod check_script_impact;
 pub(crate) mod check_script_judge;
 mod dump_balloon;
 mod dump_surface;
