@@ -88,7 +88,7 @@ SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞�
 - **In scope**:
   - 上の 39 行の値を求めて読めるようにすること。値の元が無い項目は値なしと決め、理由を残すこと。
   - `currentghost.` と `currentghost.shelllist` の後に付く汎用プロパティ名のうち、どれに値を出すかの決め。
-  - 網羅台帳の 39 行（`sticky-window` の持ち主の書き直しを含む）と `doc/COMPAT_ARCHITECTURE.md` 8 節の更新（どちらも実装のときに行う）。
+  - 網羅台帳の 39 行（`sticky-window` の持ち主の書き直しを含む）と `doc/compat-architecture.md` 8 節の更新（どちらも実装のときに行う）。
 - **Out of scope**:
   - 着地済みの `currentghost.scope(ID).rect`・`.scaling`・`.currentmonitor.*` と、`currentghost.balloon.` の `scope(ID).*`・`count`・名前の値。
   - `currentghost.seriko.zorder`（`zorder-property`）・`currentghost.sound.*`（`property-catalog-lists`）。
@@ -299,7 +299,7 @@ SSP 向けの台本は、`currentghost.*` で自分の状態を読み、台詞�
 #### Acceptance Criteria
 
 1. When 本 spec の実装が終わったとき, the areka ワークスペース shall 網羅台帳の 39 行を実際の状態（値を出す行と値なしの行）に書き直し、値を出す行には証拠を付ける。
-2. When 本 spec の実装が終わったとき, the areka ワークスペース shall `doc/COMPAT_ARCHITECTURE.md` 8 節に、正典が黙っている点への決めを書く。少なくとも、無いスコープの答え・`scope.count` の数え方・`surface.x`／`.y` の意味・`animation.num` に入れるもの・カーソル一覧の並び・シェルの一覧の範囲と引き方・書かれていない値の空の文字列・値なしと決めた汎用プロパティ名・SET を断ること・`surface(ID).rect` の引き戻し・寄せ・お座りの扱い・`surface.num` の別名の例外・無いサーフェスを指した後の `surface.num`（SSP は `-1`）・前ゼロを区別しないこと・descript に無い `icon` への SSP の答えが値なしだったことを含める。
+2. When 本 spec の実装が終わったとき, the areka ワークスペース shall `doc/compat-architecture.md` 8 節に、正典が黙っている点への決めを書く。少なくとも、無いスコープの答え・`scope.count` の数え方・`surface.x`／`.y` の意味・`animation.num` に入れるもの・カーソル一覧の並び・シェルの一覧の範囲と引き方・書かれていない値の空の文字列・値なしと決めた汎用プロパティ名・SET を断ること・`surface(ID).rect` の引き戻し・寄せ・お座りの扱い・`surface.num` の別名の例外・無いサーフェスを指した後の `surface.num`（SSP は `-1`）・前ゼロを区別しないこと・descript に無い `icon` への SSP の答えが値なしだったことを含める。
 3. While 本 spec が文書だけのウェーブに在る間, the areka ワークスペース shall 台帳・`doc/`・ソースを書き換えず、台帳の登記を実装の始まりに行う。
 4. The areka ワークスペース shall 「値を出すのは `baseware` と `currentghost` の一部だけ」という語彙の表の説明を、実装の後の状態に合わせる。
 

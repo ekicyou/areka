@@ -52,7 +52,7 @@
 - **In scope**:
   - 台本の `\s` が無い面を指したときの表示・動く絵・字の行き先（全スコープ）
   - その記録、strict の記録、`check_script` の文面
-  - 決定論のテスト、互換の対応表（`doc/COMPAT_ARCHITECTURE.md` §8）、網羅台帳、`doc/ssp-mcp/areka-tools.md`
+  - 決定論のテスト、互換の対応表（`doc/compat-architecture.md` §8）、網羅台帳、`doc/ssp-mcp/areka-tools.md`
 - **Out of scope**:
   - `\s[-1]`（面を消す）と、別名・面の名前の引き当ての順
   - 起動の窓の大きさの測り、読み直しとシェルの切り替えの戻り先、`\p[n]` の名指しで出す面（どれも済み）

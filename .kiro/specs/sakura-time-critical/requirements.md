@@ -50,7 +50,7 @@ ukadoc に書いていないこと:
   - 区間の間、ほかのゴーストからの `\![raiseother]`・`\![notifyother]` を受けず、送り手へ理由 `timecritical` を返すこと（正典 6）。
   - `Status`（SHIORI へ送る要求と MCP の `get_status`）の `timecritical`。
   - 台本の検査（MCP の `check_script`）で、`\t` を知らないタグとして報告しないこと。
-  - 記録の更新（網羅の台帳・SSP との差の表・`doc/COMPAT_ARCHITECTURE.md` §8）。
+  - 記録の更新（網羅の台帳・SSP との差の表・`doc/compat-architecture.md` §8）。
 - **Out of scope**:
   - `\t` の無い台本の動き。話の最中に届いた返事で今の話を置き換える決まり（完了 `areka-P0-input-events`・`areka-P0-choice-select-events`）は変えない。
   - ゴーストの辞書の直し。`Status` を見て黙るかどうかはゴーストの側が決める。
@@ -155,4 +155,4 @@ ukadoc に書いていないこと:
 3. The areka shall 区間の始まり・要件 2 の終わり方のそれぞれ・要件 3.1 のイベントのそれぞれ・要件 4 と 5 の扱いを、実際の時間に左右されない決定論テストで確かめる。
 4. When 台本の検査（MCP の `check_script`）が `\t` を含む台本を受けたとき, the areka shall `\t` を知らないタグとしても担当の無い命令としても報告しない。
 5. The areka shall 網羅の台帳の `\t` と `Status` の行、`doc/ssp-mcp/` の差の表の `timecritical` と `\t` の行を、実装した内容に合わせる。
-6. The areka shall 【areka の決め】の印の付いた決めを、ukadoc に書いていないことへの areka の決めとして `doc/COMPAT_ARCHITECTURE.md` §8 に記録し、SSP で測っていないことも書く。
+6. The areka shall 【areka の決め】の印の付いた決めを、ukadoc に書いていないことへの areka の決めとして `doc/compat-architecture.md` §8 に記録し、SSP で測っていないことも書く。

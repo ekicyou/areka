@@ -241,7 +241,7 @@
   - 完了の形: 台帳の検査の道具と、その整合のテストが通る
   - _Dispatch: mechanical — 直す行と検査の手順を設計が挙げている_
   - _Requirements: 8.5, 8.6_
-- [ ] 7.2 正典に無い決めを `doc/COMPAT_ARCHITECTURE.md` に書く
+- [ ] 7.2 正典に無い決めを `doc/compat-architecture.md` に書く
   - 要件の「決めたこと」の表の分を、根拠と、SSP で測ったかどうかを添えて書く。文字コードを採用した後に `otherghostname` を送ることも書く
   - 完了の形: 表の 15 件のうち areka の動きを決めるものが全部、測りの有無つきで載っている
   - _Dispatch: mechanical — 書く中身が要件と測りの結果に在る_

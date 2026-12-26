@@ -56,7 +56,7 @@ SSP 2.9.35 から、ゴースト・シェル・バルーンを名前の代わり
 
 ## Scope
 
-- **In**: UUID の計算・descript の `metainfo`／`githubrepo`／`uuid_base` の読み取り・上の照合の場所（ゴースト・シェル・バルーンのタグ・`--ghost`・descript の `balloon`／`recommended.balloon`／`recommended.ghost`・raiseother の一族）・同じ UUID が複数あるときの選び方・プロパティ `uuid`／`uuid_base`／`metainfo`／`githubrepo`・括弧の中の大小・網羅の台帳の行・`doc/COMPAT_ARCHITECTURE.md` の登記・`THIRD-PARTY-NOTICES.md`（新しい依存の分）・決定論テスト。`property-catalog-lists`・`sstp-receive` が先に着地していれば、その一覧の根と SSTP の宛先に UUID の照合をつなぐこと（後に着地した方がつなぐ）。
+- **In**: UUID の計算・descript の `metainfo`／`githubrepo`／`uuid_base` の読み取り・上の照合の場所（ゴースト・シェル・バルーンのタグ・`--ghost`・descript の `balloon`／`recommended.balloon`／`recommended.ghost`・raiseother の一族）・同じ UUID が複数あるときの選び方・プロパティ `uuid`／`uuid_base`／`metainfo`／`githubrepo`・括弧の中の大小・網羅の台帳の行・`doc/compat-architecture.md` の登記・`THIRD-PARTY-NOTICES.md`（新しい依存の分）・決定論テスト。`property-catalog-lists`・`sstp-receive` が先に着地していれば、その一覧の根と SSTP の宛先に UUID の照合をつなぐこと（後に着地した方がつなぐ）。
 - **Out**: 一覧の根そのもの（`ghostlist`・`balloonlist`・`activeghostlist`＝`property-catalog-lists`）・`history.*` と `rateofuselist`（areka に値の出どころが無い）・SSTP の受け口（`sstp-receive`）・`\![timerraiseother]`／`\![timernotifyother]`（タグそのものがまだ無い）・プラグイン宛のタグと `pluginlist`（プラグインが無い）・metainfo フォルダを読みに行くこと（正典も読まない）・MCP の `ghost_name`（正典の UUID を受ける場所に入っていない）。
 
 ## Boundary Candidates
@@ -89,7 +89,7 @@ SSP 2.9.35 から、ゴースト・シェル・バルーンを名前の代わり
 
 ## 起票の見積もり
 
-- **触るファイル**: `crates/areka-ghost/src/{catalog.rs, lib.rs}`＋新しい計算のファイルと試験・`crates/areka-ghost/Cargo.toml`・`Cargo.lock`・`crates/areka-session/src/{ghost_switch_entry.rs, boot_config.rs, boot_resolve.rs}`・`crates/areka-runtime/src/shell_balloon_resolve.rs`・`crates/areka-session/src/readme/opener.rs`・`crates/areka-sylphya/src/{key.rs, vocab/dotted.rs}`＋読み手・`other-ghost-talk` が作る宛先のファイル・`doc/ukadoc-coverage/ledger/property.toml`・`doc/COMPAT_ARCHITECTURE.md`・`THIRD-PARTY-NOTICES.md`。
+- **触るファイル**: `crates/areka-ghost/src/{catalog.rs, lib.rs}`＋新しい計算のファイルと試験・`crates/areka-ghost/Cargo.toml`・`Cargo.lock`・`crates/areka-session/src/{ghost_switch_entry.rs, boot_config.rs, boot_resolve.rs}`・`crates/areka-runtime/src/shell_balloon_resolve.rs`・`crates/areka-session/src/readme/opener.rs`・`crates/areka-sylphya/src/{key.rs, vocab/dotted.rs}`＋読み手・`other-ghost-talk` が作る宛先のファイル・`doc/ukadoc-coverage/ledger/property.toml`・`doc/compat-architecture.md`・`THIRD-PARTY-NOTICES.md`。
 - **規模**: M（14〜18 タスク＝計算と依存 3・descript の読み取りと素性 2・ゴーストの照合 2・シェルとバルーンの照合 2・descript の `balloon` ほか 1〜2・raiseother の一族 1〜2・プロパティと括弧の大小 3・台帳と文書 1・通しの試験 1）。
 - **優先度の区分**: C（ukadoc の拾い残し・SSP 2.9.35 の追加）。**要件定義のモデル**: Opus（照合の 1 段を足すだけで、順や並行の新しい約束を作らない）。
 - **議題の候補**:

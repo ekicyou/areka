@@ -59,7 +59,7 @@ arekaアルファリリースロードマップと`.kiro/specs/`配下の仕様�
 
 📍 `.kiro/steering/roadmap.md` … **ロードマップ正本**（kiro 標準テンプレート・`inclusion: manual` で非常駐。`/kiro-discovery` 再入・`/kiro-spec-batch` が標準パスで参照）
 📍 `.kiro/specs/*/spec.json` … 各仕様の phase/approvals（件数は配置フォルダ基準で数える）
-📍 `doc/COMPAT_ARCHITECTURE.md` … 設計判断の正本
+📍 `doc/compat-architecture.md` … 設計判断の正本
 📍 `doc/README.md` … `doc/` の案内（俯瞰の HTML の作り方と開き方・今も効く文書と歴史の書き分け）
 📍 `doc/keyframe-grammar.md` … キーフレームの書き方の決まり
 📍 `doc/settings-map.md` … 設定画面の項目とページの決まり

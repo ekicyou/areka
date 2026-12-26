@@ -35,7 +35,7 @@
 | 5.8 印・説明書・更新・プロパティ | 読む所は全部、席の `current.balloon` か `install_scope_props` を見る（`crates/areka/src/menu/balloon_frame.rs:47`・`menu/readme_window.rs:156`・`update/desk.rs:714`・`session/hooks.rs:91-104`） | 在る。`finish_balloon` と同じ後始末を通せば満たす |
 | 6.1 自分自身への着替え | 入口は今のシェルかを判定できる（`shell_balloon_switch.rs:448`）が、受理の後は区別しない | **足りない**（小） |
 | 6.2 読み直し | `accept_skin` を別に呼ぶ（`session/reload.rs:646`）ので、鎖を入口の側に置けば決め直さない | 在る |
-| 7 文書と台帳 | `doc/COMPAT_ARCHITECTURE.md` 439〜441 行、`doc/ukadoc-coverage/ledger/assets.toml` 2613・2824・3307・3325・3868 行 | 直す。正典の写し `catalog.toml` に、シェルの `balloon`・`default.balloon.path` は今は無い（要件 7.3 の前提は正しい） |
+| 7 文書と台帳 | `doc/compat-architecture.md` 439〜441 行、`doc/ukadoc-coverage/ledger/assets.toml` 2613・2824・3307・3325・3868 行 | 直す。正典の写し `catalog.toml` に、シェルの `balloon`・`default.balloon.path` は今は無い（要件 7.3 の前提は正しい） |
 
 正典は ukadoc の MCP で読み直した。着替えの順・履歴・標準バルーンの定めは、要件の「正典」の表と一致する。
 

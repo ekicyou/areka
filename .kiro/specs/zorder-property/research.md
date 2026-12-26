@@ -288,8 +288,8 @@ ukadoc の `\![set,zorder,…]`・`seriko.zorder`・`currentghost.seriko.zorder`
 | `areka/src/mcp/set_property_tests.rs`・`get_property_tests.rs` | **858・852** | テストは新しいファイルに書く | 残り 142・148 行 |
 
 - 先送りのテストは `areka-sylphya/src` の全部のソースに `zorder` の文字が無いことを見る（`zorder_property_deferral_tests.rs:490-522`）。鍵の表に行を足すと必ず赤になるので、同じ変更で直す。
-- 文書は `doc/COMPAT_ARCHITECTURE.md:256-257`、`doc/ukadoc-coverage/ledger/property.toml:1137-1154`（注記の「転記元」の行番号 248 は古い）、`doc/ssp-mcp/areka-tools.md`。文書は行数の見張りの対象ではない。
-- `zorder-chain-residue` の B-4 のうち 13.3・13.4 の分は、`COMPAT_ARCHITECTURE.md:256` を書き換えれば済む。12.1〜12.4 の分は残る。
+- 文書は `doc/compat-architecture.md:256-257`、`doc/ukadoc-coverage/ledger/property.toml:1137-1154`（注記の「転記元」の行番号 248 は古い）、`doc/ssp-mcp/areka-tools.md`。文書は行数の見張りの対象ではない。
+- `zorder-chain-residue` の B-4 のうち 13.3・13.4 の分は、`compat-architecture.md:256` を書き換えれば済む。12.1〜12.4 の分は残る。
 
 ## 9. 設計で調べること
 

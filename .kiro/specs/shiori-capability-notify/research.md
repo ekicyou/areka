@@ -220,7 +220,7 @@ GET だけを比べるもの（`actor_resources_boot_tests`・`translate_test`�
 
 - 台帳 `doc/ukadoc-coverage/ledger/shiori.toml` の `capability` の行を `implemented` にする。同じファイルの「群 4」の件数（25）と `ALLOWED_EVENT_IDS` の説明、`briefing-shiori.md` の一覧も古くなる。`ukadoc-survey` で作り直す文書かどうかは実装のときに確かめる。
 - `events.rs` から `baseware_version` を移すなら、台帳の `basewareversion` の「構築関数」の行も直す。
-- `doc/COMPAT_ARCHITECTURE.md` の「送らない行」（999 行）を要件 6.2 のとおり直す。§8 に、線引きと、`basewareversion` との前後の違いを足す。
+- `doc/compat-architecture.md` の「送らない行」（999 行）を要件 6.2 のとおり直す。§8 に、線引きと、`basewareversion` との前後の違いを足す。
 
 ## 8. ほかの spec との境
 

@@ -52,7 +52,7 @@ ukadoc に書かれていないこと:
   - バルーン・シェル・ゴーストの切り替えと読み直しで、読むフォントも替わること。
   - `number.font.name`・`sstpmessage.font.name`・`communicatebox.font.name` が後で同じ決まりを使えること。
   - 決定論のテストと、試験用のフォントファイル、その出どころとライセンスの記録。
-  - 網羅台帳と `doc/COMPAT_ARCHITECTURE.md` の更新（実装のときに行う）。
+  - 網羅台帳と `doc/compat-architecture.md` の更新（実装のときに行う）。
 - **Out of scope**:
   - フォントの OS へのインストール、ネットワークからのフォントの取得、フォントに無い太字・斜体・字形を areka が自分で作ること（Windows の文字描画の機能が作る太字・斜体は、インストール済みの書体と同じく今のまま使う）。
   - カウンタの数値・SSTP メッセージ・入力ボックスの表示そのもの。
@@ -158,8 +158,8 @@ ukadoc に書かれていないこと:
 4. The areka の配布物 shall 試験用のフォントファイルを含まない。
 5. When この spec を実装するとき, the 開発者 shall 網羅台帳の `font.name` と `\f[name,フォント名]` の項目を、ファイルを読む今の動きに書き直す。
 6. While カウンタの数値・SSTP メッセージ・入力ボックスの表示が無い間, the 網羅台帳 shall `number.font.name`・`sstpmessage.font.name`・`communicatebox.font.name` の状態を実装済みにしない。
-7. When この spec を実装するとき, the 開発者 shall `doc/COMPAT_ARCHITECTURE.md` §8 の「フォントファイル名が混じっていたときの扱い」の行を「読む」動きに書き直し、「フォント縦書き異体の挙動等価」の行に、同梱フォントも差し替えないことを書き足す。
-8. When この spec を実装するとき, the 開発者 shall ukadoc に書かれていない点の areka の決まり（探す順番・サブフォルダ・絶対パスと `..`・`.ttc` の先頭の書体）を `doc/COMPAT_ARCHITECTURE.md` §8 に書く。
+7. When この spec を実装するとき, the 開発者 shall `doc/compat-architecture.md` §8 の「フォントファイル名が混じっていたときの扱い」の行を「読む」動きに書き直し、「フォント縦書き異体の挙動等価」の行に、同梱フォントも差し替えないことを書き足す。
+8. When この spec を実装するとき, the 開発者 shall ukadoc に書かれていない点の areka の決まり（探す順番・サブフォルダ・絶対パスと `..`・`.ttc` の先頭の書体）を `doc/compat-architecture.md` §8 に書く。
 
 ## 要件討議で決めたこと
 2026-12-23 に、開発者が 10 件とも推奨案で承認した。

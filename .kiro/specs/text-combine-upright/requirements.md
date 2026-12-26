@@ -62,7 +62,7 @@
   - バルーンのキー `text_spacing_trim`（括弧・句読点・中点の詰め）。横書きと縦書きの両方で働く。
   - 上の 3 つと、行の分け方・1 字ずつの表示・`\C`・選択肢とアンカー・飾り・フェード・スクロール・シェル内バルーンとの組み合わせ。
   - 台本の検査（`check_script`）での `\![text,combine-upright,…]` の扱い。
-  - `doc/COMPAT_ARCHITECTURE.md` §8 への areka 独自の語の記録。
+  - `doc/compat-architecture.md` §8 への areka 独自の語の記録。
 - **Out of scope（ほかの spec が持つ・変えない）**:
   - 禁則・ぶら下げ・切れ目の空白・英数字の並びの決まりと、`mixed` での縦書きの字形の見張り（`text-typesetting`）。
   - ルビ・行間・字間（`text-ruby`）、文中の画像（`balloon-inline-image`）、寄せと影（`text-align-shadow-canon`）、フォントファイルの読み込み（`balloon-font-file`）。
@@ -323,5 +323,5 @@
 5. The areka の決定論のテスト shall 描いた画素から、`12`・`123`・`!?` の塊の墨が 1 字分の正方形に収まり、墨の中心と正方形の中心の差が縦横とも字の大きさの 15% 以内であること、`text_orientation` の 3 つの値で `A` と「あ」の向きが要件 7 のとおりになること、詰めた括弧の墨が欠けないことを判定する。
 6. If テストに使う書体がその PC に無い, then the areka の決定論のテスト shall 別の書体に切り替えて成功とせず、書体が無いことを示して失敗する。
 7. The areka shall 同梱のバルーンの定義に 3 つのキーを書き足さない。
-8. When 本 spec が完了した, the `doc/COMPAT_ARCHITECTURE.md` §8 shall 縦中横のタグと 3 つのキーについて、値・既定・読めない値の扱い・`\C` のつなぎ目の扱い・倣った CSS との違いとその理由（決定 1・7・9・12・13・14 の全部）・areka 独自の語でほかのベースウェアでは字が出ない恐れがあることを示し、`text_orientation` と `text_combine_upright` を「予約だけ」とする記述をコードの説明にも残さない。
+8. When 本 spec が完了した, the `doc/compat-architecture.md` §8 shall 縦中横のタグと 3 つのキーについて、値・既定・読めない値の扱い・`\C` のつなぎ目の扱い・倣った CSS との違いとその理由（決定 1・7・9・12・13・14 の全部）・areka 独自の語でほかのベースウェアでは字が出ない恐れがあることを示し、`text_orientation` と `text_combine_upright` を「予約だけ」とする記述をコードの説明にも残さない。
 9. When 本 spec が完了した, the spec の記録 shall 游ゴシック 20px の縦書きのバルーンを Windows の実機で表示し、「」→っ」の空きを `space-all` と `trim-all` で測った値と、縦中横・字の向き・選択肢の中の塊を目で確かめた結果を示す。

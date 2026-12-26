@@ -39,7 +39,7 @@
 - **箱の上のポインタ操作の前段の判定**（`box_receiving_point`）。
 - **箱の報告の種類** 2 つ（同じ element番号・手前の奥を書き換える部品）と、`ElementBelowImage` の撤去、記録の受け口。
 - **wintf の当たり判定の走査の順**（`hit_test_ex`）と、その決まりの説明文。
-- 挟んだ並びの試験用シェル、決定論的なテスト、`doc/COMPAT_ARCHITECTURE.md` §8 の `balloon` の行、実機の測りの記録（`measurements.md`）。
+- 挟んだ並びの試験用シェル、決定論的なテスト、`doc/compat-architecture.md` §8 の `balloon` の行、実機の測りの記録（`measurements.md`）。
 
 ### Out of Boundary
 
@@ -279,7 +279,7 @@ crates/wintf/src/ecs/layout/hit_test/
 - `crates/wintf/src/ecs/layout/hit_test/mod.rs`（583 行）— `hit_test_ex` の走査を `draw_order` に替え、前後の決まりを説明に書く。
 - `crates/wintf/src/ecs/common/tree_iter.rs` — 説明文だけ（「最前面」と言えるのは節どうしに限ると書く）。
 - `crates/wintf/src/ecs/graphics/visual/placement.rs` — `child_class` を `&World` から引く小さな関数（クレートの中だけ）。
-- `doc/COMPAT_ARCHITECTURE.md` §8 の描画メソッド `balloon` の行（要件 10.1・7.4）。
+- `doc/compat-architecture.md` §8 の描画メソッド `balloon` の行（要件 10.1・7.4）。
 - `doc/release-notes/` の次の版 — wintf の当たる部品が変わる点（要件 6.5。完了のときに書く）。
 
 ## System Flows
@@ -379,7 +379,7 @@ flowchart TD
 | 7.1 | 常に手前をやめる | BoxSeating, VisualMount | 挿す位置を「すぐ奥の層」基準に | — |
 | 7.2 | 番号が小さい箱への警告を残さない | BoxStack, BoxIssueLog | `ElementBelowImage` を外す | — |
 | 7.3 | 他の警告は同じ | BoxIssueLog | 腕を移すだけで文面を変えない | — |
-| 7.4 | 見え方が変わることを文書に | 文書・検体・測り | `doc/COMPAT_ARCHITECTURE.md` §8 | — |
+| 7.4 | 見え方が変わることを文書に | 文書・検体・測り | `doc/compat-architecture.md` §8 | — |
 | 8.1 | 文字だけのコマで絵を描き直さない | BoxLayerApi, BoxSeating | 層の分け方は文字に依らない。文字の相は `box_seats` を読むだけ | 1 フレームの順 |
 | 8.2 | 箱の無い面で回数を増やさない | BoxLayerApi | `BoxStack` が無ければ今の道 | 層の組み直し |
 | 8.3 | 届かない面で回数を増やさない | BoxStack, BoxReach | `covered` の箱が無ければ 1 枚 | 層の組み直し |
@@ -390,7 +390,7 @@ flowchart TD
 | 9.1 | `dump_surface` の今の見た目 | （変えない） | 計画は 1 本のまま | — |
 | 9.2 | 番号指定と `--offline-dump` | （変えない） | 同上 | — |
 | 9.3 | 箱の文字を含めない | （変えない） | 文字は計画に入れない | — |
-| 10.1 | 文書 | 文書・検体・測り | `doc/COMPAT_ARCHITECTURE.md` §8 | — |
+| 10.1 | 文書 | 文書・検体・測り | `doc/compat-architecture.md` §8 | — |
 | 10.2 | 試験用シェル | 文書・検体・測り | `shell-balloon-order` | — |
 | 10.3 | 決定論的なテスト | テスト | Testing Strategy | — |
 | 10.4 | 基準ごとに 1 本 | テスト | Testing Strategy の表 | — |
@@ -834,7 +834,7 @@ pub(crate) fn box_receiving_point<'a>(
 
 ### 文書・検体・測り
 
-- **`doc/COMPAT_ARCHITECTURE.md` §8 の `balloon` の行**（要件 10.1・7.4）: 「常に画像より手前」と警告の記述を外し、次を書く。element番号の順の重ね方／前面の animation のコマと着せ替えは箱より手前・`background` 付きは奥／奥を書き換える描画メソッドの部品があるときの前後と警告／pattern定義の `base` が絵を替えている間の前後／同じ element番号のときの前後と警告／重なる位置のポインタ操作／本 spec の前に箱が手前だった重なり（番号の大きい画像・前面のコマ・着せ替え）で見え方が変わること／層に分けている面で、半透明どうしが重なる点が「届く」から「通る」に変わること（要件 5.5）。
+- **`doc/compat-architecture.md` §8 の `balloon` の行**（要件 10.1・7.4）: 「常に画像より手前」と警告の記述を外し、次を書く。element番号の順の重ね方／前面の animation のコマと着せ替えは箱より手前・`background` 付きは奥／奥を書き換える描画メソッドの部品があるときの前後と警告／pattern定義の `base` が絵を替えている間の前後／同じ element番号のときの前後と警告／重なる位置のポインタ操作／本 spec の前に箱が手前だった重なり（番号の大きい画像・前面のコマ・着せ替え）で見え方が変わること／層に分けている面で、半透明どうしが重なる点が「届く」から「通る」に変わること（要件 5.5）。
 - **変更の記録**（要件 6.5）: 完了のときに `doc/release-notes/` の次の版へ、wintf の当たる部品が変わる点（重なった、描画面を自分で持つ兄弟の部品で、当たる部品が奥のものから手前のものへ変わる）を書く。
 - **検体**（要件 10.2）: Testing Strategy の「検体」の節。
 - **測りの記録**（要件 8.5・8.6）: `measurements.md`。
@@ -977,7 +977,7 @@ pub(crate) fn box_receiving_point<'a>(
 4. **`d2d-source-over`**: `overlay` と同じ重ね方の側に入れる（要件の用語も同じ）。
 5. **層の数とメモリ**: 上限を置かない（要件 1.3）。作った層は対象の差し替えまで隠して持つ。M2 で測る。
 6. **後から当てる値がある間**: 分けない（箱は全部の絵の手前。本 spec の前と同じ見え方）。
-7. **半透明どうしが重なる点**: 層ごとに当たりを読むので、分けている面で「届く」から「通る」に変わる点がある。受け入れて `doc/COMPAT_ARCHITECTURE.md` に書く（要件 5.5 の但し書き）。
+7. **半透明どうしが重なる点**: 層ごとに当たりを読むので、分けている面で「届く」から「通る」に変わる点がある。受け入れて `doc/compat-architecture.md` に書く（要件 5.5 の但し書き）。
 8. **重ねた絵のテスト**: 公開の口は足さず、通しのテストも置かない。`areka-emo-present` の中のテスト（層の絵を重ねる）と `areka-emo-text` の中のテスト（箱の面の位置と文字）の 2 本に分ける（Testing Strategy）。
 9. **最初のタスク**: 層を 2 枚に固定で分ける小さな試しで M1〜M3 を測る。M1 か M2 が外れたら、残りのタスクへ進む前に止めて報告する。
 

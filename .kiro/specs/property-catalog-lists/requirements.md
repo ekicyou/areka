@@ -64,7 +64,7 @@
   - `ghostlist`・`activeghostlist`・`balloonlist` の値（名前・番号・`current`・`count` での引き方、汎用プロパティ名、`ghostlist` の `.icon`）。
   - 括弧の中の数字だけの文字を、この 3 つの一覧で名前と読むこと。
   - 値の元が無い枝（`headlinelist`・`pluginlist`・`history`・`rateofuselist`・`currentghost.sound`・`.ext`）の名前の登記・値なしの答え・待っている機能の記録。
-  - 網羅台帳の本 spec の行と `doc/COMPAT_ARCHITECTURE.md` 8 節。
+  - 網羅台帳の本 spec の行と `doc/compat-architecture.md` 8 節。
 - **Out of scope**:
   - `system.*`（`system-property-values`）・`currentghost.*` の値（`currentghost-property-others` ほか）・`currentghost.sound` の値と書き込みの効果（`sound-canon-tags`）。
   - UUID の計算と照合の決まり・`uuid`・`uuid_base`・`metainfo`・`githubrepo` の値（`ghost-uuid`）。
@@ -186,7 +186,7 @@
 1. When 本 spec の実装が着地したとき, the areka ワークスペース shall 網羅台帳の `ghostlist` 5・`activeghostlist` 3・`balloonlist` 3 の 11 行を、実装とテストの在り処・正典の URL の証拠つきで更新する。
 2. The areka ワークスペース shall 汎用プロパティ名の行のうち本 spec が値を出す 9 行（`name`・`sakuraname`・`keroname`・`craftmanw`・`craftmanurl`・`path`・`thumbnail`・`homeurl`・`index`）に、どの根で値が出てどの根で出ないかを書く。
 3. The areka ワークスペース shall 値の元が無いまま残る行（`username` を含む）に待っている機能を書き、引き受ける spec が在る行はその spec へ持ち主を付け替える（サウンドの 21 行は `sound-canon-tags`、`.ext` の 4 行は `property-ipc-transport`、`menu`・`*.bind.menu` の 4 行は `currentghost-property-others`、`system.*` の 25 行は `system-property-values`）。
-4. The areka ワークスペース shall 正典が黙っている点の決めと SSP との違いを `doc/COMPAT_ARCHITECTURE.md` 8 節に登記する（丸括弧の釣り合わない名前・並びの順・一致の順と範囲・数字だけの括弧・descript に無い値・`path` の形・`thumbnail` と `icon`・`username`・`activeghostlist.count`・ゴーストの中のバルーン・一覧の新しさ）。
+4. The areka ワークスペース shall 正典が黙っている点の決めと SSP との違いを `doc/compat-architecture.md` 8 節に登記する（丸括弧の釣り合わない名前・並びの順・一致の順と範囲・数字だけの括弧・descript に無い値・`path` の形・`thumbnail` と `icon`・`username`・`activeghostlist.count`・ゴーストの中のバルーン・一覧の新しさ）。
 5. The areka ワークスペース shall 台帳に行の無い正典の追加（`uuid` など 2.9.35 の 4 つ）の行を足さない（正典の写しの更新は `ukadoc-catalog-refresh`、値は `ghost-uuid`）。
 6. The areka ワークスペース shall 台帳の持ち主の変更と、それに合わせた `doc/ukadoc-coverage/roadmap-draft.md` の行と件数（`owner_count`）の変更を、文書だけのウェーブでは行わず、実装を始めるときに行う。
 

@@ -50,7 +50,7 @@
 - `OtherGhostSend::talk_id` は記録にだけ使われる（`runtime/other_ghost_cue.rs:31-32`）。トークが替わっても捨てられない。
 - `on_send` は送り手が終了や切り替えを待っているかを見ない。送り手の状態を見るのは、失敗のイベントを返すときだけである（`session/other_ghost_raise.rs:257`）。
 - 名前が空白だけのイベントは、送った後に受け手の kanade が断り（`kanade/schedule/other_ghost.rs:32-35`）、送り手へ `notfound` の失敗が返る。
-- Reference の改行と NUL は、断らずに取り除いて送る（`doc/COMPAT_ARCHITECTURE.md` §8 の other-ghost-talk の決めた事項 8）。
+- Reference の改行と NUL は、断らずに取り除いて送る（`doc/compat-architecture.md` §8 の other-ghost-talk の決めた事項 8）。
 
 ### 2.3 合図が届く時刻
 
@@ -104,7 +104,7 @@
   - `areka/runtime_tests/consumer_ledger_agreement_tests.rs` の `runtime_sink_of`。`areka-runtime` に受け口を足すなら「13」も変わる。
   - 受け口を足すなら `session/runtime_boot_tests.rs:147` の「17」と、並びを字で比べる `areka/runtime_tests/zorder_wiring_tests.rs:50`。
 - 出どころで断る表 `runtime/script_restriction.rs` に行は要らない。ukadoc に断る記述が無い。
-- 文書: `doc/ukadoc-coverage/ledger/sakura-script.toml:3586-3673` の 4 行、`doc/ukadoc-coverage/briefing-sakura-script.md` と `report/`（生成器の出力）、`doc/ssp-mcp/areka-tools.md:177`、`doc/COMPAT_ARCHITECTURE.md` §8。
+- 文書: `doc/ukadoc-coverage/ledger/sakura-script.toml:3586-3673` の 4 行、`doc/ukadoc-coverage/briefing-sakura-script.md` と `report/`（生成器の出力）、`doc/ssp-mcp/areka-tools.md:177`、`doc/compat-architecture.md` §8。
 - 整数の読み方の先例は、前後の空白を落としてから読む（`areka-sakura` の `parse_choice_timeout`・`runtime/talk_lifecycle.rs` の `parse_balloon_timeout`）。ミリ秒を長さに直すと、範囲の外は `Err` になる（`crates/dola/src/time/convert.rs:49`）。時刻に足すときは `checked_add` が使える。
 
 ### 2.8 行数と 1,000 行の上限

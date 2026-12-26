@@ -69,7 +69,7 @@
   - `sakura.`・`kero.`・`char*.seriko.defaultsurface`（別名 `char0.`・`char1.` を含む）をシェルの `descript.txt` からも読み、シェルの値を優先すること
   - 「今の areka」に挙げた 5 つの場面が、どれも今のシェルで決めた同じ既定の面を使うこと。シェルの切り替えで足す窓と、その後の 3 人目以降の名指しを含む
   - 読めない値の記録、決定論のテスト
-  - 互換の対応表（`doc/COMPAT_ARCHITECTURE.md` §8）と網羅台帳の、実装のときの直し
+  - 互換の対応表（`doc/compat-architecture.md` §8）と網羅台帳の、実装のときの直し
 - **Out of scope**:
   - バルーンの既定の面 `*.balloon.defaultsurface`（`balloon-canon-residue`）
   - プロパティ `seriko.defaultsurface` を読む口と書き込み（`currentghost-property-others`。書き込みの効果は同 spec が範囲の外と決めている）

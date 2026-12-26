@@ -601,7 +601,7 @@ pub(super) fn write_leftover_balloons(seat: GhostSeatId, world: &mut World); // 
 ## 文書の直し（実装のとき）
 
 - 網羅台帳 `doc/ukadoc-coverage/ledger/assets.toml` の 10 行（在れば `char*.` の行も）を実装済みにする（10.4）。
-- `doc/COMPAT_ARCHITECTURE.md` §8 に、【仮】の項目の確定した中身を足す（10.5）。「台本の向きが `center`・`top`・`bottom` のときの縦の基準」と `windowposition.x` のキーワードの行を、測った結果に合わせる（8.4）。
+- `doc/compat-architecture.md` §8 に、【仮】の項目の確定した中身を足す（10.5）。「台本の向きが `center`・`top`・`bottom` のときの縦の基準」と `windowposition.x` のキーワードの行を、測った結果に合わせる（8.4）。
 
 このウェーブでは、台帳も §8 も変えない。
 

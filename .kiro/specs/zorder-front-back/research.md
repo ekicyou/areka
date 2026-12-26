@@ -186,7 +186,7 @@ wintf の区間は `Group(番号)` と `Tail` の 2 つで、記録だけに使�
 
 - 本番: `config.rs` の 1 行と、出所の記録（`sticky_group_ledger.rs:304-305` の `source` が今は `descript` で固定）
 - テスト: `seam_fields_absent_and_shell_only` の片方、起動の搬送のテスト 1 本、シェルの切り替えのテスト 1 本
-- 文書: `doc/COMPAT_ARCHITECTURE.md` の 153・158 行目、調査台帳 `assets.toml` の `seriko.sticky-window` の注記
+- 文書: `doc/compat-architecture.md` の 153・158 行目、調査台帳 `assets.toml` の `seriko.sticky-window` の注記
 
 重なり順と違い、窓の動き方が変わる。ゴーストの側にだけ書いたゴーストで、ドラッグすると相手も動くようになる。
 
@@ -203,7 +203,7 @@ wintf の区間は `Group(番号)` と `Tail` の 2 つで、記録だけに使�
 | 明示の形との同居 | 数字の形の組と明示の形の組は、別々のタグなら同時に効く。どちらのバルーンを先にするかの決まりが新しく要る |
 | プロパティ | 土台は、2 つの形が並ぶとき、数字の形の組を `bN,sN` に直して返す。バルーンを前へ集めると、組ごとの文字列では並びを表せず、書き戻しの約束（`zorder-property` 要件 1.6・2.5）が崩れる |
 | テスト | `bN,sN` の並びを期待に持つ行は、重なり順のテスト全体で 100 行弱ある（明示の形の分を含む。grep で数えた）。直すのは 40〜60 本の見込み |
-| 文書 | `doc/COMPAT_ARCHITECTURE.md` の 239・240・245 行目と、調査台帳 `sakura-script.toml:3442` |
+| 文書 | `doc/compat-architecture.md` の 239・240・245 行目と、調査台帳 `sakura-script.toml:3442` |
 | 覆す決め | `areka-P0-scope-zorder-pinning` 要件 1.2・15.1、`areka-P0-zorder-scope-inversion` 要件 4.2、`areka-P0-ghost-window-zorder` 要件 1 の適用範囲、`zorder-property` 要件 1.6 |
 
 - **大きさ**: M（3〜7 日）を足す見込み。タスクは 4〜6 個増える。
@@ -238,7 +238,7 @@ wintf の区間は `Group(番号)` と `Tail` の 2 つで、記録だけに使�
 
 | 物 | すること |
 |---|---|
-| `doc/COMPAT_ARCHITECTURE.md` 238・244・249 行目 | 「shell descript の `seriko.zorder`」だけを指定の出所と書く。ゴーストの側を足す |
+| `doc/compat-architecture.md` 238・244・249 行目 | 「shell descript の `seriko.zorder`」だけを指定の出所と書く。ゴーストの側を足す |
 | 同 240・241 行目 | 指定の無いスコープは後ろ、組どうしは登記の順。前後の指定では違うと足す |
 | 同 245 行目 | 逆転・非隣接が起きるのは明示の形だけと書く。前後の指定でも起きると足す |
 | 同 247 行目 | 「複数行は最後の 1 行だけを 1 つのグループ」。前後の形も同じと足す |

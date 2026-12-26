@@ -53,7 +53,7 @@ use support::{
 /// `font.height,28`・横書き）。
 ///
 /// 横書きの下線は areka が線の上端をベースラインに置いて塗る
-/// （`doc/COMPAT_ARCHITECTURE.md` の登記対象）。この形のベースラインは 30（字のインクは 29 行まで）
+/// （`doc/compat-architecture.md` の登記対象）。この形のベースラインは 30（字のインクは 29 行まで）
 /// で、二値化した線の帯は 30 の 1 行（太さ 1.42）。値が動いたら赤にして裁定を仰ぐ。
 const UNDERLINE_BAND: (u32, u32) = (30, 30);
 

@@ -57,7 +57,7 @@
 - 元の spec: `property-query-channels`（`\![embed]` の対）。
 - 規模: M（10〜14 タスク）。
 - 前提: `property-query-channels`（未）。
-- 触るファイル: `crates/areka-sakura/src/compile.rs`・`crates/areka-sakura/src/drive.rs`・`crates/dola/src/cue/`・`crates/areka-kanade/src/{msg.rs, actor.rs, schedule/}`・`doc/ukadoc-coverage/ledger/sakura-script.toml`・`doc/COMPAT_ARCHITECTURE.md` §8。
+- 触るファイル: `crates/areka-sakura/src/compile.rs`・`crates/areka-sakura/src/drive.rs`・`crates/dola/src/cue/`・`crates/areka-kanade/src/{msg.rs, actor.rs, schedule/}`・`doc/ukadoc-coverage/ledger/sakura-script.toml`・`doc/compat-architecture.md` §8。
 - 共有しうる相手: `anchor-tag-canon`・`talk-fast-forward`・`sakura-time-directives`（`compile.rs`）、`mouse-drag-events`・`balloon-lifecycle-events`・`sakura-time-critical`（kanade の `schedule/`）。
 - 議題: 待ちの間に利用者の中断・マウスの返事の置き換えが来たときの扱い（差し込みを捨てるか）。
 
@@ -65,7 +65,7 @@
 
 - 前提の変化: 上流の `property-query-channels`・`script-security-level`・`mcp-kanade-tools` は着地した＝着手できる。出どころの語 `embed` は `crates/areka-talk/src/origin.rs` の `SenderWord::Embed` に在り、任意の名前のイベントを送る道は `\![raise]`（`crates/areka-ghost/src/script_raise_sink.rs` → `KanadeMsg`）が先例。台帳の `\![embed,…]` の行の持ち主は、もう本 spec になっている。
 - 前提の変化: 再生を外から解くまで止める区切り（dola の `BarrierKind::WaitForRelease`・`DispatcherMsg::ReleaseWait`）と、kanade の往復の後に解く形（`\![move,--event=]` の `OnMoveComplete`）を `window-timed-directives` が作った。待ちと往復はこれを写せる。無いのは、走っている再生機へ合図を差し込んで後ろの時刻を付け直す口（`reanchor`・`shift_origin` は起点を動かすだけ）と、差し込んだ後の先渡し（`CueSink::preview`）の渡し直し。文字の層の「出した字の行は動かさない」と両立させるのが設計の要。
-- 触るファイル: `crates/areka-sakura/src/{compile.rs 667, drive.rs 794}`・`crates/dola/src/cue/{runtime.rs, schedule.rs, sink.rs}`・`crates/areka-ghost/src/dispatcher.rs`（658）・kanade の `msg.rs`（740）・`actor.rs`（988＝足せない）・新規 `schedule/embed.rs`・`crates/areka-emo-text/src/{sink.rs, actor.rs}`・seriko の先渡しと起点を受ける所・`crates/areka-runtime/src/consumer_ledger.rs`（462）と一致のテスト・`doc/ssp-mcp/areka-tools.md`・台帳 1 行・`doc/COMPAT_ARCHITECTURE.md` §8。
+- 触るファイル: `crates/areka-sakura/src/{compile.rs 667, drive.rs 794}`・`crates/dola/src/cue/{runtime.rs, schedule.rs, sink.rs}`・`crates/areka-ghost/src/dispatcher.rs`（658）・kanade の `msg.rs`（740）・`actor.rs`（988＝足せない）・新規 `schedule/embed.rs`・`crates/areka-emo-text/src/{sink.rs, actor.rs}`・seriko の先渡しと起点を受ける所・`crates/areka-runtime/src/consumer_ledger.rs`（462）と一致のテスト・`doc/ssp-mcp/areka-tools.md`・台帳 1 行・`doc/compat-architecture.md` §8。
 - 規模: 12〜16 タスク。分割なし。
 - 先に要るもの: 働きの上では無し。`parallel-visual-script` が `drive.rs`・`dispatcher.rs`・dola の `cue/` の配り方を組み替えるので、あちらの設計が main に入った後に設計を書く。
 - 優先度の区分: C。

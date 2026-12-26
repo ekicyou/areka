@@ -181,7 +181,7 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
   `crates/areka-kanade/src/schedule/events.rs` の `on_balloon_break`・`on_balloon_close`・
   `on_balloon_timeout` と、`crates/areka-kanade/src/schedule/events_allowed.rs` の
   送出許可集合 `ALLOWED_EVENT_IDS` の 3 行（正典 URL の注記＝証拠）。
-  転記元は `doc/COMPAT_ARCHITECTURE.md` の沈黙ルール対応表の行「`OnBalloonClose` ／
+  転記元は `doc/compat-architecture.md` の沈黙ルール対応表の行「`OnBalloonClose` ／
   `OnBalloonTimeout` ／ `OnBalloonBreak` の SHIORI 発火」。
 - **共通 `note`**:
 
@@ -194,7 +194,7 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
   スコープ番号）、送る場面に当たって送らなかったときは info のログ balloon_event_not_sent が理由
   つきで 1 行出る。送出の直前に trace のログ shiori_request も出る。毎フレームの判定そのものは
   記録しない。
-  転記元: doc/COMPAT_ARCHITECTURE.md の沈黙ルール対応表の行「OnBalloonClose ／
+  転記元: doc/compat-architecture.md の沈黙ルール対応表の行「OnBalloonClose ／
   OnBalloonTimeout ／ OnBalloonBreak の SHIORI 発火」（送る場面・Reference の入れ方・正典が
   沈黙する点の areka 裁量・残る行き違い 2 つ）。
   根拠の場所: crates/areka-kanade/src/schedule/events_allowed.rs の ALLOWED_EVENT_IDS の 3 行と、schedule/events.rs の構築関数
@@ -331,7 +331,7 @@ areka の送出の口は 1 か所（`crates/areka-kanade/src/actor.rs` の `roun
   壊れ方: 該当なし。areka は起動の途中でこのリソースを実際に引いている。
   ログ: 引く直前に trace のログ（shiori_request）が 1 行出る。204 や空の応答・照会の失敗でも起動は
   止めず、値が無いものとして先へ進む。
-  縮退の転記元: doc/COMPAT_ARCHITECTURE.md の沈黙ルール対応表の行「%username の SHIORI Resource
+  縮退の転記元: doc/compat-architecture.md の沈黙ルール対応表の行「%username の SHIORI Resource
   username GET が 204 No Content／空値を応答した場合の値」。照会そのものは行われるが、値が無いときは
   既定値へ決定論的に縮退する。既定値の唯一の定義点は areka_sakura::sysvar::DEFAULT_USERNAME で、
   kanade は不在をそのまま渡すだけで既定値を書かない。
@@ -834,7 +834,7 @@ id は `ukadoc:list_shiori_event:<名前>:1` の形。名前は次の 248 件（
   イベントの名前と参照値の割り当ても決まっている。
 - **足りない物**: その受け皿を作る側（吹き出しの開閉を見て通知を起こす側）と、受け取って SHIORI へ
   渡す側の両方。どちらも存在しないので、経路そのものが動かない。
-- この 3 件は **M1 では意図的に発火させない**という記録があり（転記元は `doc/COMPAT_ARCHITECTURE.md`
+- この 3 件は **M1 では意図的に発火させない**という記録があり（転記元は `doc/compat-architecture.md`
   の沈黙ルール対応表）、追跡先は `balloon-canon-residue` である。他の群と違い、
   「気づいていない欠落」ではなく「先送りと記録されている欠落」である。
 

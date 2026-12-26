@@ -16,7 +16,7 @@
 
 - `font.name` と `\f[name,…]` にフォントファイルを書くと、そのフォントで描かれる（カンマ区切りの優先順は正典どおり。ファイルとファミリ名の混在も可）。
 - 探す場所: 普通のバルーンは**バルーンのフォルダ → ゴーストのフォルダ（ghost/master）**、シェル内バルーンは**シェルのフォルダ → ゴーストのフォルダ**（2026-10-01 開発者確定。探し場所の一覧は `shell-balloon` が渡す）。
-- **縦書きでも同梱フォントのまま描く**。SSP は縦書きで同梱フォントを環境の標準ゴシックの縦書き用異体へ自動で差し替える（ukadoc `vertical` の項）が、これは GDI の `@` 付きフォントの制約によるもので、DirectWrite には無い＝areka は差し替えない（意図的な差。`doc/COMPAT_ARCHITECTURE.md` §8 に登記する）。
+- **縦書きでも同梱フォントのまま描く**。SSP は縦書きで同梱フォントを環境の標準ゴシックの縦書き用異体へ自動で差し替える（ukadoc `vertical` の項）が、これは GDI の `@` 付きフォントの制約によるもので、DirectWrite には無い＝areka は差し替えない（意図的な差。`doc/compat-architecture.md` §8 に登記する）。
 - 読めないファイル・壊れたファイルはログに理由を残し、優先順の次へ進む。
 
 ## Approach
@@ -73,7 +73,7 @@
 - **前提の変化**: `windows-rs-migration` が着地し、emo-text は `windows` クレートを使わない。Windows の名前は `crates/areka-emo-text/src/bindings.rs`（生成物）から使う。フォントセットの名前（`IDWriteFactory3` 以降・`IDWriteFontSetBuilder` など）は束縛の指示書 `crates/tool-bindings/src/areka-emo-text.txt` に無いので、指示書へ足して作り直す。クレートの依存は足さない見込み。
 - **古くなった待ち**: 「v0.2.0 の間は挟まない」「`emo-text-windows-text` が DirectWrite の使い方を替える」は終わった話で、もう待たない。
 - **使う所**: 読み飛ばし `draw_catalog.rs` の `FONT_FILE_EXTENSIONS`・書式を作る `draw.rs` の `create_text_format`（350）と `try_create_format`（387）・`draw_metrics.rs` の `bound_face`・`viewbox_draw_render.rs` の `ensure_format`（547）。箱の探し場所の欄 `box_font_dirs`（読み口 `actor_box.rs` 142 行・本番の読み手は 0）と、その順 `shell_box_assets.rs` の `box_font_search_dirs`（呼び手 `assets.rs` 428 行）は在る。
-- **触るファイル**: emo-text の `draw_catalog.rs`（382）・`draw.rs`（518）・`draw_metrics.rs`（735）・`viewbox_draw_render.rs`（756）・`viewbox_draw_decoration.rs`（397）・`actor_decoration.rs`（360）・`actor.rs`（888）・`actor_box.rs`（582）、読み込みの新しいファイルと `lib.rs` の一覧、束縛の指示書と `bindings.rs`、`crates/areka-runtime/src/{shell_box_assets.rs, assets.rs 702}`、試験用フォントとライセンス文、台帳 `ledger/{assets,sakura-script}.toml`、`doc/COMPAT_ARCHITECTURE.md` §8。
+- **触るファイル**: emo-text の `draw_catalog.rs`（382）・`draw.rs`（518）・`draw_metrics.rs`（735）・`viewbox_draw_render.rs`（756）・`viewbox_draw_decoration.rs`（397）・`actor_decoration.rs`（360）・`actor.rs`（888）・`actor_box.rs`（582）、読み込みの新しいファイルと `lib.rs` の一覧、束縛の指示書と `bindings.rs`、`crates/areka-runtime/src/{shell_box_assets.rs, assets.rs 702}`、試験用フォントとライセンス文、台帳 `ledger/{assets,sakura-script}.toml`、`doc/compat-architecture.md` §8。
 - **規模**: 9〜12。切らない。
 - **先に要るもの**: 働きの上では無し。`text-typesetting`・`text-ruby` とは `draw.rs`・`draw_metrics.rs`・`viewbox_draw_render.rs` が重なる。
 - **優先度の区分**: A。**要件定義のモデル**: Opus。

@@ -136,7 +136,7 @@ research.md 9 節の番号に対応する。
 
 ### 直すファイル（文書）
 
-- `doc/COMPAT_ARCHITECTURE.md` §8 の 383・459・463 行、`doc/ukadoc-coverage/ledger/assets.toml` の 3 行。中身は「文書」に書く。
+- `doc/compat-architecture.md` §8 の 383・459・463 行、`doc/ukadoc-coverage/ledger/assets.toml` の 3 行。中身は「文書」に書く。
 
 ## Components and Interfaces
 
@@ -356,7 +356,7 @@ sequenceDiagram
 
 ## 文書
 
-### `doc/COMPAT_ARCHITECTURE.md` §8
+### `doc/compat-architecture.md` §8
 
 | 行 | 直す中身 |
 |---|---|

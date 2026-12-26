@@ -118,7 +118,7 @@
   - 設計の「着地のときの文書」のとおり、台帳の 4 つの行の注記と、§8 の 5 点の決めを書く。§8 には SSP の版と測りの結果か、測れなかった理由を入れ、SSP と違う点には【SSP と違う】を付ける
   - 台帳から作る報告は、手で直さず、台帳の README の手順（`report`・`report-summary`）で作り直す
   - 台帳の注記から「分割された追加ファイル」を読めないという文が消え、残りの 3 つは残り、差分が本 spec の行と作り直した報告だけになり、`cargo test -p ukadoc-survey` が緑になる
-  - _Boundary: 網羅台帳とその報告, doc/COMPAT_ARCHITECTURE.md §8_
+  - _Boundary: 網羅台帳とその報告, doc/compat-architecture.md §8_
   - _Depends: 3.4_
   - _Dispatch: mechanical — 直す行と中身を設計と測りが決めている_
   - _Requirements: 6.1, 6.2, 6.3, 6.4_

@@ -2,7 +2,7 @@
 
 > 出所 spec: `areka-P0-anchor-tag-canon`（要件 7.1・7.2・7.5）
 > 正本: 当該 spec の `design.md`「主要な設計判断」「Components and Interfaces」「Error Handling」と、`tasks.md` の「Implementation Notes」。**正典引用は同 spec の `requirements.md` の冒頭（Introduction と「正典の出所」・2026-10-10 に ukadoc MCP で引いた記述）から転記**しており、本書で新たな引用を作っていない。
-> 位置づけ: `COMPAT_ARCHITECTURE.md` §2「沈黙ルール」（ukadoc が沈黙/曖昧な箇所は areka 裁量で決定し、判断を対応表に明記する）の運用実体のうち、**アンカー（`\_a`・バルーンの本文の中の押せるリンク）の領域の詳細台帳**。同書 §8 の横断表は要約・本書が詳細。選択肢（`\q`）の側の詳細は `choice-cascade-compat.md`。
+> 位置づけ: `compat-architecture.md` §2「沈黙ルール」（ukadoc が沈黙/曖昧な箇所は areka 裁量で決定し、判断を対応表に明記する）の運用実体のうち、**アンカー（`\_a`・バルーンの本文の中の押せるリンク）の領域の詳細台帳**。同書 §8 の横断表は要約・本書が詳細。選択肢（`\q`）の側の詳細は `choice-cascade-compat.md`。
 > 生成物ではなく手編集の記録文書である。
 
 ---
@@ -126,4 +126,4 @@
 
 - **`dola` の公開（roadmap の「次のリリースへの申し送り」へ）**: 合図の語彙 `CueCommand`（`crates/dola/src/cue/command.rs`）に 2 種類——`AnchorBegin { id, references }` と `AnchorEnd`——を足した。`dola` は crates.io に公開しているので、次の公開は公開 API の追加になる。`CueCommand` は `#[non_exhaustive]` ではないので、全種類を catch-all なしで並べている利用側は、分岐を 2 つ足す必要がある。`references` が空なら直列化でキーを出さない（`Choice` と同じ規約）。
 - **`check_script` の診断の種類**: `unpaired_tag` が 1 つ増えた（D-7）。診断の表（`doc/ssp-mcp/areka-tools.md`）には 3 行（閉じ無し・重なり・開いていない閉じ）が載っている。
-- **生成正本**: `doc/shiori/fragments/` 配下は生成物であり手編集しない。正典側の記述が更新されたときは生成元を更新し、本表の `provenance` と反証の欄を見直す（`COMPAT_ARCHITECTURE.md` §2「ukadoc 更新時は正典に従い是正」）。
+- **生成正本**: `doc/shiori/fragments/` 配下は生成物であり手編集しない。正典側の記述が更新されたときは生成元を更新し、本表の `provenance` と反証の欄を見直す（`compat-architecture.md` §2「ukadoc 更新時は正典に従い是正」）。

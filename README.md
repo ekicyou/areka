@@ -118,7 +118,7 @@ pwsh -NoProfile -File tools/package.ps1 -Check     # 組んだ zip を展開し�
 詳しくは次を参照してください。
 
 - [.kiro/steering/structure.md](.kiro/steering/structure.md) — クレートとモジュールの構成
-- [doc/COMPAT_ARCHITECTURE.md](doc/COMPAT_ARCHITECTURE.md) — 互換ベースウェアとしての設計判断（正本）
+- [doc/compat-architecture.md](doc/compat-architecture.md) — 互換ベースウェアとしての設計判断（正本）
 - [doc/ukadoc-coverage/](doc/ukadoc-coverage/) — ukadoc の項目ごとの対応状況
 
 ---

@@ -57,7 +57,7 @@
 
 決めの食い違いは無い。あちらはシェルの `\s`、こちらはバルーンの `\b` の腕を直す。ただし、設計の「Revalidation Triggers」に書いた共有ファイルは正しくない。
 
-- 両方が直すのは、`seriko` の `actor.rs`・`actor_shell_arm.rs`・`lib.rs`、`runtime/src/frame/switch.rs`、`doc/COMPAT_ARCHITECTURE.md`、`doc/ukadoc-coverage/ledger/assets.toml`。
+- 両方が直すのは、`seriko` の `actor.rs`・`actor_shell_arm.rs`・`lib.rs`、`runtime/src/frame/switch.rs`、`doc/compat-architecture.md`、`doc/ukadoc-coverage/ledger/assets.toml`。
 - `resolve.rs` は、この設計では直さない。
 - どちらも main にあるのは文書だけなので、実装が後に入る方が行番号と `switch.rs`（937 行・上限 1,000 行）の行数を取り直す。
 

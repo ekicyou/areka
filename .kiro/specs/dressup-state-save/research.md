@@ -43,7 +43,7 @@
 - 読み直し（`\![reload,shell]`）も同じ道を通る。置き場が同じなら層は付け替わらない（`crates/areka-ghost/src/runtime.rs:260`）。
 - `commit` より前の失敗と取りやめでは、seriko も層も元のままなので、要件 3.10 は記録を触らないだけで満たせる。
 - **`commit` の後に装着が失敗すると**（`switch.rs:548-561`）、seriko は新しいシェル、記憶の層は前のシェルのままになる。以後の利用者の操作を「今の層」へ書くと、別のシェルの記録になる。
-- 動きを決めたテスト（`actor_replace_tests.rs`・`state_rebase_tests.rs`）と `doc/COMPAT_ARCHITECTURE.md:382` は「新しいシェルの既定に戻す」と書いている。記録が無いときの動きとして残す。
+- 動きを決めたテスト（`actor_replace_tests.rs`・`state_rebase_tests.rs`）と `doc/compat-architecture.md:382` は「新しいシェルの既定に戻す」と書いている。記録が無いときの動きとして残す。
 
 ### 2.3 ゴーストの読み直し
 

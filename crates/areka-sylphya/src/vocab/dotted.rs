@@ -59,7 +59,7 @@ pub const GENERIC_PROP_NAMES: &[&str] = &[
 /// [`SetSemantics::RuntimeCommand`]（運行コマンド書込・ランタイムへの命令）へ写す——
 /// [`SetSemantics::StoreWrite`] は**正準語彙外の自由 dotted key**（asker 別
 /// host 区画への反映）に予約され、SET 有効群の正準語彙には現れない。SET 無効な正準語彙への
-/// 書込は `NotSettable`（受理＋警告＋非反映）として扱う（`doc/COMPAT_ARCHITECTURE.md` 対応表・
+/// 書込は `NotSettable`（受理＋警告＋非反映）として扱う（`doc/compat-architecture.md` 対応表・
 /// 正典沈黙の areka 裁量）。
 ///
 /// 群構成（ukadoc `list_propertysystem.html`）:
@@ -75,7 +75,7 @@ pub const GENERIC_PROP_NAMES: &[&str] = &[
 ///   （`seriko.sticky-window`・`pause`・`playing`・`position`）を加えて 25。
 /// - **照合元の側**: 調査台帳 `doc/ukadoc-coverage/ledger/property.toml` で
 ///   「書き込み: 正典 SET有効」と記録する行は 26 行。そこから先送り中の 1 行（窓の重なり順の
-///   プロパティ。所有は互換記録 `doc/COMPAT_ARCHITECTURE.md` の該当行を参照）を除いて 25 行。
+///   プロパティ。所有は互換記録 `doc/compat-architecture.md` の該当行を参照）を除いて 25 行。
 ///   このうち `seriko.cursor.path` と `seriko.tooltip.text` はセレクタの書き方違い（当たり判定名で
 ///   指す形と番号で指す形）で台帳が 2 行ずつに分かれているが、本表では 1 項目ずつなので 2 項目ぶん
 ///   縮んで 23 項目。これに、正典に設定の定めが無いまま areka が先取りで登記している

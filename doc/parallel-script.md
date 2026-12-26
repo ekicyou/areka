@@ -147,7 +147,7 @@
 
 ## 8. イベントの返事に使うとき
 
-`\![parallel]` の台本は、SHIORI のイベントの返事でも、選択肢の `script:` でも、SHIORI が自分から送る台本でも、MCP の `sakurascript` で送っても、同じに再生される。SHIORI が自分から送る台本とは、イベントの返事としてでなく、SHIORI4 の DLL が好きな時に areka へ送る台本のことである（[SHIORI ホスティング](COMPAT_ARCHITECTURE.md)の 5 章）。`nobreak` で送っても、今のトークの終わりを待たずに始まる。
+`\![parallel]` の台本は、SHIORI のイベントの返事でも、選択肢の `script:` でも、SHIORI が自分から送る台本でも、MCP の `sakurascript` で送っても、同じに再生される。SHIORI が自分から送る台本とは、イベントの返事としてでなく、SHIORI4 の DLL が好きな時に areka へ送る台本のことである（[SHIORI ホスティング](compat-architecture.md)の 5 章）。`nobreak` で送っても、今のトークの終わりを待たずに始まる。
 
 - **続きのイベントは送られない。** 普通の台本を返したときと同じである。例えば `OnChoiceSelectEx` の返事なら、`OnChoiceSelect` は送られず、選択肢の待ちは終わる。
 - **NOTIFY の返事は読まれない。** トークの最中の `OnSecondChange` は NOTIFY なので、返しても流れは始まらない。

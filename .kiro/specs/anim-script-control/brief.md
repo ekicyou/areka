@@ -43,7 +43,7 @@
 
 ## Scope
 
-- **In**: 網羅台帳の 8 行・`check_script` の表・網羅台帳と `doc/COMPAT_ARCHITECTURE.md` §8 の行・決定論のテスト・検体での実機の確かめ。
+- **In**: 網羅台帳の 8 行・`check_script` の表・網羅台帳と `doc/compat-architecture.md` §8 の行・決定論のテスト・検体での実機の確かめ。
 - **Out**: `\i[ID番号]`・`animation*.name` の読み・`yen-e`・`never`（`seriko-script-triggers`）。`\![anim,add,text,…]`（対応が CROW だけ）。`\![effect,…]`・`\![effect2,…]`・`\![filter,…]`（プラグインの読み込みが要る）。`OnSurfaceChange`・`OnSurfaceRestore`。キーフレームの動きを始める・止める指令（`keyframe-script-control`）。
 
 ## Boundary Candidates

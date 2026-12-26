@@ -187,7 +187,7 @@
 | 6.1・6.2 | 今あるテスト約 160 本 | ○ 値を変えずに通るかで見る |
 | 6.3 | — | △ 1.1・1.2 で満たす |
 | 7.1〜7.3 | `alert.rs:95`・`boot_config.rs:447`・`reload.rs:730` | △ 7.3 は `MountError` が持つパスを使える |
-| 8.1〜8.6 | `doc/COMPAT_ARCHITECTURE.md` 8 章・`dist/README.txt`・`doc/freeshell.md` | × ゴーストの作者向けの文書が無い |
+| 8.1〜8.6 | `doc/compat-architecture.md` 8 章・`dist/README.txt`・`doc/freeshell.md` | × ゴーストの作者向けの文書が無い |
 | 9.1〜9.5 | 各 crate の足場 | △ 新しい置き場の足場を足す |
 | 9.6 | `crates/log-capture-kit/tests/` のワークスペース走査の見張り | △ 走査器を使い回せる |
 
@@ -239,8 +239,8 @@
 | `ghost-material-metadata` | `catalog.rs`・`catalog_shells.rs`・`shell_id.rs` | 借りた素材の記憶の置き場は `shell_memory_root` を先例にする。こちらが先なら、向こうは解いた master を使える。文書は `ghost\master\descript.txt` を名指すので、着地の後に読み替えが要る |
 | `ghost-uuid` | `catalog.rs`・`boot_config.rs`・`boot_resolve.rs` | `Identity` と読み手の追加。同じ関数の近くを触る |
 | `install-package-type` | なし（`manifest.rs`・`plan.rs`・`procedure.rs`・`judge.rs`） | この spec は `areka-nar` を触らない。案 C で触る `install/worker.rs` は、向こうの一覧に無い |
-| `property-catalog-lists` | `doc/COMPAT_ARCHITECTURE.md` の 8 章 | コードは重ならない。目録の結果を読む側なので、新しい置き場のゴーストも一覧に載る |
-| `currentghost-property-others` | `doc/COMPAT_ARCHITECTURE.md` の 8 章。`catalog.rs` と `catalog_shells.rs` は読むだけ | brief の再測定の一覧に `areka-runtime` があるが、触る場所は面とカーソルの事実の写しで、`switch_assets.rs` とは別 |
+| `property-catalog-lists` | `doc/compat-architecture.md` の 8 章 | コードは重ならない。目録の結果を読む側なので、新しい置き場のゴーストも一覧に載る |
+| `currentghost-property-others` | `doc/compat-architecture.md` の 8 章。`catalog.rs` と `catalog_shells.rs` は読むだけ | brief の再測定の一覧に `areka-runtime` があるが、触る場所は面とカーソルの事実の写しで、`switch_assets.rs` とは別 |
 | `play-package`（後ろの spec） | — | 劇の master をこの関数で解く。劇の `ghost\` は配下のゴーストの置き場なので、4.2 の条件 a が劇の配下のゴーストを断らないかを確かめる |
 
 ## 8. 要件について見つけたこと

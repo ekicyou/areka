@@ -58,7 +58,7 @@
 - descript（シェルとゴースト）の方向つきの綴りと、surfaces.txt の今のサーフェスのずらしを、ukadoc の探す順と優先（surfaces.txt ＞ シェルの descript ＞ ゴーストの descript、方向つき ＞ 接尾辞なし、`b` → `c` → 接尾辞なし）で選び、バルーンをそこに出す。x と y は別々に決まる。
 - 起動の配置・本体への追従・キーワードの位置の出し直し・倍率の変化・押し戻しの関門・サーフェスの切り替えのどれも、同じ選び方の値を読む。
 - `\![set,balloonalign]` で向きを変えたときはその向きの値を、`\![set,balloonoffset]` の `@` は選んだ値を基準に使う（`balloon-script-offset-align` が作る台本の値の層の基準を、この spec の選び方に付け替える）。
-- 網羅台帳の 10 行（と、在れば `char*.` の行）が実装済みになり、`doc/COMPAT_ARCHITECTURE.md` §8 に選び方の行が載る。
+- 網羅台帳の 10 行（と、在れば `char*.` の行）が実装済みになり、`doc/compat-architecture.md` §8 に選び方の行が載る。
 
 ## Approach
 
@@ -133,7 +133,7 @@ ukadoc は「シェル」「シェル画像」とだけ書き、それが窓の�
 
 - 幾何の式は `crates/areka-placement/src/resolver.rs:183-206` の `keyword_balloon_pos` の 1 か所。頭上は `char_pos.y − balloon_size.h`（`resolver.rs:194`）、足元は `char_pos.y + char_size.h`（`resolver.rs:196`）で、`char_pos`・`char_size` は本体の窓の位置と大きさ。使う所は P5（`resolver.rs:350`）と、表示の大きさが決まったときの出し直し（`crates/areka-placement/src/follow/keyword_base.rs:124`）。`windowposition.x` のキーワードの語の読みは `crates/areka-placement/src/windowposition.rs:92-93`。台本の `\![set,balloonalign]` の `center`・`bottom` も、`balloon-script-offset-align` の着地の後は同じ式を通る（同 spec の design は式を変えない）。
 - SSP の測り（`balloon-script-offset-align` の `research.md` 8 節・SSP の MCP・ゴースト「窓際のぱすたさんDEBUG」の `\0`・DPI 144）: 本体の窓 `currentghost.scope(0).rect` = `-2581,833,-1750,1859`・バルーンの高さ 675。y のずらし 0 のとき、`center` のバルーンは `-2343,195,-1689,870`＝下端 870 が窓の上端 833 から 37 下。`bottom` は `-2343,1120,-1689,1795`＝上端 1120 が窓の下端 1859 より 739 上。`windowposition.x` のキーワードの側は SSP で測っていない。
-- `balloon-script-offset-align` は今の基準のまま着地し、SSP との違いを `doc/COMPAT_ARCHITECTURE.md` §8 に記録する。§8 の `windowposition.x` のキーワードの行（「バルーン下端がシェル画像の上端に接する」）は、窓の上下の端を「シェル画像」の端と読んでいる。
+- `balloon-script-offset-align` は今の基準のまま着地し、SSP との違いを `doc/compat-architecture.md` §8 に記録する。§8 の `windowposition.x` のキーワードの行（「バルーン下端がシェル画像の上端に接する」）は、窓の上下の端を「シェル画像」の端と読んでいる。
 
 ### Desired Outcome
 

@@ -38,7 +38,7 @@
 
 ## Scope
 
-- **In**: `OnOverlap`・`OnOffscreen`・`OnOtherOverlap`・`OnOtherOffscreen`（Reference0〜3）・判定の周期（ふだんと移動中）・`--option=force-overlap-events`・`seriko.overlap.ratio`（全体とスコープごと）・利用者の設定 `ghost.nomikire`・`ghost.nokasanari` を読んで止めること（値の置き場が無ければ「止めない」を既定にする）・網羅台帳の持ち主と `doc/COMPAT_ARCHITECTURE.md` §8 の行・決定論の試験。
+- **In**: `OnOverlap`・`OnOffscreen`・`OnOtherOverlap`・`OnOtherOffscreen`（Reference0〜3）・判定の周期（ふだんと移動中）・`--option=force-overlap-events`・`seriko.overlap.ratio`（全体とスコープごと）・利用者の設定 `ghost.nomikire`・`ghost.nokasanari` を読んで止めること（値の置き場が無ければ「止めない」を既定にする）・網羅台帳の持ち主と `doc/compat-architecture.md` §8 の行・決定論の試験。
 - **Out**: SERIKO の `#kasanari`・`#mikire`・`#mikirezu`（SERIKO の側＝`areka-seriko` を触る後の spec。この spec の判定の結果を使う）。設定の窓に `ghost.nomikire`・`ghost.nokasanari` の項目を出すこと（`reactor-settings-window` の後の段）。時間をかけた移動・`\![moveasync,cancel]`・`OnMoveComplete` そのもの（`window-timed-directives`）。
 
 ## Boundary Candidates

@@ -167,7 +167,7 @@ crates/pilot/examples/pilot-os-events-probe/             # M1〜M10 と追加の
 | `crates/areka-kanade/tests/kanade/failure_test.rs` | `BootBattery` の期限切れと通信の断 |
 | `crates/areka-ghost/src/runtime_gate.rs`・`runtime.rs`（891） | `BootHooks` に欄 1 つ・`KanadeConfig` へ移す 1 行 |
 | `crates/pilot/Cargo.toml`・`crates/tool-bindings/src/pilot.dev.txt` と生成物 | 先進坑の宣言と名前 |
-| `doc/ukadoc-coverage/`・`doc/COMPAT_ARCHITECTURE.md` §8 | 実装の始めと終わり（「文書」の節） |
+| `doc/ukadoc-coverage/`・`doc/compat-architecture.md` §8 | 実装の始めと終わり（「文書」の節） |
 
 `events.rs`・`actor.rs`・`steady.rs`・`change.rs` は変えない。
 

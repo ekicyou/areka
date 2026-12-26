@@ -69,7 +69,7 @@ W4 の「`rekey` を流して `git status` が空」も成り立たない。`rek
 | m3 | `verify` は対応表を正しいものとして使う。人が決めた 59 行の行き先の誤りは見つけられない | レビューの手順に、59 行の新旧の本文を並べて読むことを足す（今回読んだ結果は下にある） |
 | m4 | `VerifySource` はコメントの行なら中身を問わない。文の中の URL を誤って替えても通る | 変わった行の新 URL が、すべて新しい写しの項目 URL かページ URL であることを見る |
 | m5 | W1〜W4 は Windows が要る。プルリクエストで回る CI は無い（ワークフローは `release.yml` と `crates-io.yml` だけ）。Linux のクラウドのセッションでは C5 を終えられない | W1〜W4 を 1 つのタスクに分け、「Windows の作業木で行う」と書く |
-| m6 | `doc/COMPAT_ARCHITECTURE.md` 474 行の `…/ukadoc-spec/descript/balloon/` は、写しのどの URL とも合わない（前からの誤り） | 旧 URL の書き換えと一緒に、当の項目の URL へ直す |
+| m6 | `doc/compat-architecture.md` 474 行の `…/ukadoc-spec/descript/balloon/` は、写しのどの URL とも合わない（前からの誤り） | 旧 URL の書き換えと一緒に、当の項目の URL へ直す |
 
 ## 良い所
 
@@ -91,7 +91,7 @@ W4 の「`rekey` を流して `git status` が空」も成り立たない。`rek
 - 対応の作り直し: `auto` 1,646・`auto-moved` 44・`hand` 59。機械で決まる行のうち本文の重なりが半分に満たない 21 行も読み、行き先の誤りは無かった（多くは英語の説明が日本語に替わったもの）。
 - ページ名の求め方: 2,015 件すべてで URL のファイル名と一致した。
 - 旧いサイトと新しいサイトの両方の `git grep`（全ファイル）。ソースで機械に置換できる行は、`get_property.rs` の 1 行を除いて 59 ファイル・578 行、できない行は 8 行で、設計と合う。`http://` の旧 URL は、`.kiro/` と `crates/ukadoc-survey` の見本にしか無い。
-- 手で替える URL（`script_restriction.rs`・`captions.rs`・`COMPAT_ARCHITECTURE.md`）の行き先: 全部、新しい写しにある。
+- 手で替える URL（`script_restriction.rs`・`captions.rs`・`compat-architecture.md`）の行き先: 全部、新しい写しにある。
 - 要件 11 が名前を挙げた項目: 全部、増えた項目にある。
 
 **読んだ**

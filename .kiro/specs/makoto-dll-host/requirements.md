@@ -34,7 +34,7 @@
   - MAKOTO/2.0 の要求の組み立てと応答の読み取り、文字コードの取り決め。
   - DLL 1 本につき 1 つの補助のプロセスを起こし、待つ時間に上限を置き、終わるときに降ろすこと。
   - 起動時に鎖を組んで翻訳の差し込み口へつなぐこと。
-  - 試験用の MAKOTO の DLL、決定論のテスト、実機の確認、`doc/COMPAT_ARCHITECTURE.md` と網羅台帳の説明の更新。
+  - 試験用の MAKOTO の DLL、決定論のテスト、実機の確認、`doc/compat-architecture.md` と網羅台帳の説明の更新。
 - **Out of scope**:
   - `\![load,makoto]`・`\![unload,makoto]`・`\![reload,makoto]`、MCP の `reload` の `target: "makoto"`、シェルを切り替えた後の付け直し（`makoto-reload-directives`）。
   - `OnTranslate`・環境変数の展開・どの台詞を翻訳へ通すか（`areka-P0-translate-pipeline` で完了）。
@@ -177,7 +177,7 @@
 1. When 実装が済んだとき, the 開発者 shall Windows の実機で、検体のゴーストの写しに YAYA as MAKOTO の UTF-8 改良版と語尾を変える小さな辞書を置き、⑴ ゴースト側に置いて台詞が変わること、⑵ シェル側に置いて台詞が変わること、⑶ 両方に置いてゴースト側 → シェル側の順に変わることを確かめる。
 2. When 実装が済んだとき, the 開発者 shall Windows の実機で、Shift_JIS で応答する試験用の DLL を使い、台詞が文字化けしないことを確かめる。
 3. The areka のリポジトリ shall YAYA as MAKOTO の配布物を含めず、確認に使った版と置き方だけを記録する。
-4. The `doc/COMPAT_ARCHITECTURE.md` shall §5 に MAKOTO の動かし方を、§8 に ukadoc が定めていない点の areka の決まりを持つ。§8 に書くのは、失敗と 204 の扱い、文字コードの決め方、表せない文字の扱い、`[a.dll,b.dll]` を受けて `alias.txt` を読まないこと、32 ビットの DLL だけを対象にすること、シェルの descript の `makoto,`、待つ上限と外した DLL の扱い、片付けのときに待ちを切ること、メモリの解放、空の台詞の扱いとする。
+4. The `doc/compat-architecture.md` shall §5 に MAKOTO の動かし方を、§8 に ukadoc が定めていない点の areka の決まりを持つ。§8 に書くのは、失敗と 204 の扱い、文字コードの決め方、表せない文字の扱い、`[a.dll,b.dll]` を受けて `alias.txt` を読まないこと、32 ビットの DLL だけを対象にすること、シェルの descript の `makoto,`、待つ上限と外した DLL の扱い、片付けのときに待ちを切ること、メモリの解放、空の台詞の扱いとする。
 5. When 実装が済んだとき, the 網羅台帳 `doc/ukadoc-coverage/ledger/assets.toml` shall ゴーストの descript の `makoto,` の行と「トランスレータ」のページの行の状態と説明を、実装に合わせて持つ。`makoto.dll` を読めないと書いたほかの行（`assets.toml` の「全体の構成」「ゴースト」「シェル」、`shiori.toml` の「DLL共通仕様」）の説明も合わせる。`\![load|unload|reload,makoto]` の 3 行は `makoto-reload-directives` が直す。
 
 ## Windows でしか確かめられず、まだ確かめていないこと

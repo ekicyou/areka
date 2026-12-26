@@ -126,7 +126,7 @@ areka.role,stage
 | `areka-ghost`（新しい 1 ファイル・仮 `material_resolve.rs`） | シェルの引き当て（R3・R4・R8）と、役者の引き当て（R5・舞台の定義の候補の順）。呼ぶたびに今のファイルの状態から作る（`balloons_for` と同じ流儀。控えを持たない） | 読むだけ |
 | `areka-nar`・`crates/areka/src/install/` | `accept` の無い `type,shell` を、単体のフリーシェルとして `<根>\free-shell\<directory>\` へ置く（今は失敗・3 章）。`InstallRoots` に `free_shell_root` を足す | 書く |
 | `crates/areka/src/menu/` | 作者のページの枠を 1 つ足す（`Frame` と `Frame::ORDER` が 13 になる）。今のゴースト・シェル・バルーンと、借りたシェルの、作者の名前・`craftmanurl`・`areka.supporturl` を並べ、選ぶと OS の既定のブラウザで開く。開くのは `http`・`https` で始まる値だけ。ほかは開かずに記録する | — |
-| `doc/` | 作者向けの文書（R17）。`doc/COMPAT_ARCHITECTURE.md` の独自の名前の節に、キーを載せる | — |
+| `doc/` | 作者向けの文書（R17）。`doc/compat-architecture.md` の独自の名前の節に、キーを載せる | — |
 
 ### 4.4 主な流れ
 

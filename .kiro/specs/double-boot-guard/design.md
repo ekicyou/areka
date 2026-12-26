@@ -172,7 +172,7 @@ crates/areka/tests/boot_handoff_real_run.rs    # 本物の areka を 2 つ起こ
 | `crates/tool-bindings/src/areka-session.txt`・`crates/areka-session/src/bindings.rs` | 束縛を足す（生成物） | — |
 | `crates/areka/src/cli/parse_tests.rs`・`mod_tests.rs` | 2 語を「何もしない語」とした行だけ | — |
 | `tools/perf/invoke-perf-run.ps1`・`invoke-followup-checks.ps1` | 起動に `--option bootunlock,standalone` を足す | — |
-| `dist/README.txt`・`doc/settings-map.md`・`doc/COMPAT_ARCHITECTURE.md`・`.kiro/steering/structure.md` | 説明（下の UserGuide） | — |
+| `dist/README.txt`・`doc/settings-map.md`・`doc/compat-architecture.md`・`.kiro/steering/structure.md` | 説明（下の UserGuide） | — |
 
 1,000 行を超えるファイルは出ない。`desk.rs` は `install-package-type` も触るが、ここで足すのは 25 行ほどで収まる。
 
@@ -815,7 +815,7 @@ pub(crate) fn raise_seat(world: &mut World, seat: GhostSeatId) -> usize;
 | 同「--install と initial_install.nar」 | 「起動中の areka や SSP には任せず」の行を、動いている areka に任せる・SSP には任せない、に直す。`callghost` の行を「位置の引数・`--ghost`・`--random` があれば使わない」に直す。`initial_install.nar` は、見張りを取った areka だけが入れる | 9.3 |
 | 同「--option readonly」 | 「もともと…任せないので」の行を、「ほかの areka が動いていても、確かめずに自分で起動する」に直す | 9.4 |
 | `doc/settings-map.md` 7.5 | 2 語を「1 回の起動だけの操作」の行へ移す | 9.6 |
-| `doc/COMPAT_ARCHITECTURE.md` | 4 行を足す: 警告を出さない・見張る単位・片方だけの語・`--random` を引き渡さない。理由も書く | 9.7 |
+| `doc/compat-architecture.md` | 4 行を足す: 警告を出さない・見張る単位・片方だけの語・`--random` を引き渡さない。理由も書く | 9.7 |
 | `.kiro/steering/structure.md` | Session Crate に `boot_guard/`・`boot_handoff.rs`、本体に `boot_handoff/`・`seat_raise.rs` | — |
 
 着地のときに `user-manual-book` で説明がマニュアルへ移っていれば、同じ内容の章に書く（9.8）。

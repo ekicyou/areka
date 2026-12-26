@@ -101,7 +101,7 @@ priority = "A3"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる（%keroname が台詞にそのまま出る）— 値の源は derive_flat_statics で、相方の名前が無ければ本体側の名前へ代替する（正典が黙っている所の areka の裁量として doc/COMPAT_ARCHITECTURE.md に登記済み）。両方とも定義が無いときだけ値を積まず、resolve_system_var の未対応名の腕が素通しして名前が台詞に出る。
+壊れ方: 黙って壊れる（%keroname が台詞にそのまま出る）— 値の源は derive_flat_statics で、相方の名前が無ければ本体側の名前へ代替する（正典が黙っている所の areka の裁量として doc/compat-architecture.md に登記済み）。両方とも定義が無いときだけ値を積まず、resolve_system_var の未対応名の腕が素通しして名前が台詞に出る。
 ログ: 出る（素通しに落ちたときだけ resolve_system_var の未対応名の腕の debug! 記録）。
 [頻度: 里々 0 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは %keroname。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
 """
@@ -116,7 +116,7 @@ links = []
 note = """
 実装済み。書庫を 1 本入れ終えるたびに、関わったゴーストの名前へ値を替える（ghost の書庫なら入れた
 ゴースト・shell／supplement なら宛先のゴースト・balloon だけなら前の値のまま。「最後にイベントを
-行ったゴースト名」の読みは doc/COMPAT_ARCHITECTURE.md §8 に登記した）。名前は入れた後の目録の
+行ったゴースト名」の読みは doc/compat-architecture.md §8 に登記した）。名前は入れた後の目録の
 descript.txt の name で、引けなければ install.txt の name（ghost）かフォルダ名（shell／supplement）。
 値はプロセスの中だけに持ち、今のゴーストの記憶の書き手へ載せ、ゴーストを起こすたびに載せ直す。
 締めの知らせの返事では必ず置き換わる（記録の反映を待ってから送る）。
@@ -139,7 +139,7 @@ values = []
 links = []
 note = """
 実装済み。書庫を 1 本入れ終えるたびに、その書庫の install.txt の name へ値を替える（種類を問わない。
-「最後にイベントを行ったオブジェクト名」の読みは doc/COMPAT_ARCHITECTURE.md §8 に登記した）。値は
+「最後にイベントを行ったオブジェクト名」の読みは doc/compat-architecture.md §8 に登記した）。値は
 プロセスの中だけに持ち、今のゴーストの記憶の書き手へ載せ、ゴーストを起こすたびに載せ直す。締めの
 知らせの返事では必ず置き換わる（記録の反映を待ってから送る）。
 壊れ方: このプロセスでまだ 1 本も入れていない間は置き換えない（%lastobjectname が台詞にそのまま
@@ -373,7 +373,7 @@ priority = "A3"
 values = []
 links = []
 note = """
-壊れ方: 黙って壊れる（%selfname2 が台詞にそのまま出る）— 値の源は derive_flat_statics で、descript に別名が定義されていれば展開される。定義が無いときは既定値を作らず値も積まない（正典が黙っている所の areka の裁量として doc/COMPAT_ARCHITECTURE.md に登記済み）ので、resolve_system_var の未対応名の腕が素通しして名前が台詞に出る。
+壊れ方: 黙って壊れる（%selfname2 が台詞にそのまま出る）— 値の源は derive_flat_statics で、descript に別名が定義されていれば展開される。定義が無いときは既定値を作らず値も積まない（正典が黙っている所の areka の裁量として doc/compat-architecture.md に登記済み）ので、resolve_system_var の未対応名の腕が素通しして名前が台詞に出る。
 ログ: 出る（素通しに落ちたときだけ resolve_system_var の未対応名の腕の debug! 記録）。
 [頻度: 里々 0 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは %selfname2。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
 """
@@ -399,7 +399,7 @@ priority = "A3"
 values = []
 links = []
 note = """
-壊れ方: 見た目の差 — 値の源は SHIORI リソースの照会結果を積む make_username_resource_sink で、応答が無いときだけ resolve_system_var の既定値の腕が既定の呼び名へ落とす。正典は既定値も空応答時の扱いも定めておらず、どちらも doc/COMPAT_ARCHITECTURE.md の裁量記録に登記されている。台詞そのものは崩れない。
+壊れ方: 見た目の差 — 値の源は SHIORI リソースの照会結果を積む make_username_resource_sink で、応答が無いときだけ resolve_system_var の既定値の腕が既定の呼び名へ落とす。正典は既定値も空応答時の扱いも定めておらず、どちらも doc/compat-architecture.md の裁量記録に登記されている。台詞そのものは崩れない。
 ログ: 出る（resolve_system_var の既定値の腕の debug! 記録）。
 [頻度: 里々 1 / YAYA 4（wiki の作例の文書数＝弱い代理。数えた綴りは %username）]
 """
@@ -571,7 +571,7 @@ note = """
 描く段でその字の文字色で不透明度 0.64 の丸（直径はその字の大きさの半分）を描き、バルーンが印の絵（descript の marker.filename・無ければ markerp{n}def → markers／markerk → marker の順の番号の無い .png）を持てば丸の代わりにその絵を 1 字分の枠の真ん中に（はみ出すなら縦横の比を保って縮めて）描く。絵のファイルが読めなければ warn! を出して丸に戻し、描く段で絵を作れなければ記録してその印だけ描かない。
 直後の \\q とは畳まない（印と選択肢は別の命令のまま。選択肢の範囲は印の後ろから始まる）。続けて書けば印は書いた数だけ並ぶ。
 ログ: 出る（文字の層の debug! 記録。印の絵が無い・読めないときは warn!・info!）。
-正典が黙る所の areka の決め（印の絵が無いバルーンで出す丸の大きさと色・1 字分の枠）は doc/COMPAT_ARCHITECTURE.md の §8 の script-small-tags の行が持つ。
+正典が黙る所の areka の決め（印の絵が無いバルーンで出す丸の大きさと色・1 字分の枠）は doc/compat-architecture.md の §8 の script-small-tags の行が持つ。
 [群: 選択肢マーカーの表示]
 [頻度: 里々 7 / YAYA 2（wiki の作例の文書数＝弱い代理。数えた綴りは \\![*。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る。* と ? は文字としてそのまま引いたので実際の書かれ方には当たらず過小に出る）]
 2026-10-31 から実装済み（script-small-tags）。担当 spec は script-small-tags。ぱすたの実機の検証（areka-P0-pasta-in-windows-verification・2026-10-23）で、ぱすたが使うこの項目の崩れを引き取る spec として書いた。
@@ -743,7 +743,7 @@ note = """
 ログ: 出る（当てたパーツごとの info!「seriko: bind 適用」、名前が解けない・カテゴリ欠落・on/off 値の破損は error!、mustselect の脱衣は warn!、担当外の名前は debug!）。
 [テーマ: 着せ替えの着脱ができず、帽子も季節物も出せない]
 [頻度: 里々 0 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\![bind。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る。この前置きは \\![bind-noevent の前置きでもあるためさらに過大。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
-正典が中身を書かない形の扱い（トグル形とカテゴリ単位形の当て方）は doc/COMPAT_ARCHITECTURE.md の §8 の script-small-tags の行が持つ（2026-10-31 に「未登記の食い違い」として読み飛ばしていた縮退を解いた）。
+正典が中身を書かない形の扱い（トグル形とカテゴリ単位形の当て方）は doc/compat-architecture.md の §8 の script-small-tags の行が持つ（2026-10-31 に「未登記の食い違い」として読み飛ばしていた縮退を解いた）。
 """
 
 [entry."ukadoc:list_sakura_script:_5c_21_5bcall_2cghost_2c_30b4_30fc_30b9_30c8_540d_28_2c--option_3draise-event_29_5d:1"]
@@ -989,9 +989,9 @@ links = []
 note = """
 壊れ方: 黙って壊れる（利用者から見ればタグが消えたのと同じで、別のイベントの返す台詞がその場に埋め込まれず、書いたつもりの本文が丸ごと現れない）。
 ログ: 出る（配送先の 3 つの受け口が担当外の名前として debug! を残す。compile の catch-all は通らない）。
-語彙の登記: doc/COMPAT_ARCHITECTURE.md の「compile 側時間指令 allowlist」の行が、M1 は非実導出で語彙保持＋縮退のみと明記し、この綴りを逐語で名指ししている。
+語彙の登記: doc/compat-architecture.md の「compile 側時間指令 allowlist」の行が、M1 は非実導出で語彙保持＋縮退のみと明記し、この綴りを逐語で名指ししている。
 [裁定済み: sakura-time-directives と sakura-embed-directive で分ける。分け方は次の裁定の項のとおり]
-[裁定（統合担当）: 台本を読む側の受理の一覧は sakura-time-directives、イベントを走らせて返ってきた結果をタグの場所へ置く実行時の経路は sakura-embed-directive が持つ。この項目は 2 本の着地を要し、担当の欄 1 つには収まらない。上の「語彙の登記」が指す doc/COMPAT_ARCHITECTURE.md の「compile 側時間指令 allowlist」の行は、この綴りを逐語で列挙したうえで M1 は非実導出（語彙保持＋縮退のみ）と定め、実導出を追跡 spec sakura-time-directives へ申し送っている。同 spec の brief は語彙表の C 群でこのタグを「タグ全体が SHIORI Result で置換され続行＝台本分割＋再調停が必要」と分類し、Scope In に allowlist の compile 追加解釈と lowering を挙げている。担当の欄に書いたのは sakura-embed-directive——.kiro/specs/sakura-embed-directive/brief.md の Scope In が「\\![embed] の台本の分割と待ち・kanade の再生中の往復・返事の差し込みと続きの再生・SenderType: embed」を自分の範囲と宣言しており、上の「壊れ方」が述べる「別のイベントの返す台詞がその場に埋め込まれない」の、返す側の配管を作るのがこの 1 本だからである。照会の経路と SenderType の運搬そのものは property-query-channels が持ち、同 brief の Scope Out と Out of Boundary がそう名指している。時間の指令の焼き込みは sakura-time-directives に残る]
+[裁定（統合担当）: 台本を読む側の受理の一覧は sakura-time-directives、イベントを走らせて返ってきた結果をタグの場所へ置く実行時の経路は sakura-embed-directive が持つ。この項目は 2 本の着地を要し、担当の欄 1 つには収まらない。上の「語彙の登記」が指す doc/compat-architecture.md の「compile 側時間指令 allowlist」の行は、この綴りを逐語で列挙したうえで M1 は非実導出（語彙保持＋縮退のみ）と定め、実導出を追跡 spec sakura-time-directives へ申し送っている。同 spec の brief は語彙表の C 群でこのタグを「タグ全体が SHIORI Result で置換され続行＝台本分割＋再調停が必要」と分類し、Scope In に allowlist の compile 追加解釈と lowering を挙げている。担当の欄に書いたのは sakura-embed-directive——.kiro/specs/sakura-embed-directive/brief.md の Scope In が「\\![embed] の台本の分割と待ち・kanade の再生中の往復・返事の差し込みと続きの再生・SenderType: embed」を自分の範囲と宣言しており、上の「壊れ方」が述べる「別のイベントの返す台詞がその場に埋め込まれない」の、返す側の配管を作るのがこの 1 本だからである。照会の経路と SenderType の運搬そのものは property-query-channels が持ち、同 brief の Scope Out と Out of Boundary がそう名指している。時間の指令の焼き込みは sakura-time-directives に残る]
 [テーマ無し: 別のイベントの台詞をその場へ差し込む配管で、失われるのは差し込まれる中身の側であり、テーマは差し込む先の項目が持つ]
 [頻度: 里々 1 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\![embed。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
 [任意のイベント: 第 1 引数のイベント名がそのまま相手になり、その結果でタグ自身が置き換わる ので 1 つに定まらない]
@@ -1040,7 +1040,7 @@ note = """
 止めない区間に入る。区間の中では止めも隠しもせず、退けたことを 1 行記録する。区間に入ったまま
 もう一度この綴りが現れても入れ子は数えず、区間に入ったままとして扱う。
 閉じ忘れ: 対になる \\![leave,nouserbreakmode] が現れないまま台本が終わったときは、次のトークが
-始まる時点で区間を解く（正典は沈黙・areka の裁量として doc/COMPAT_ARCHITECTURE.md に登記済み）。
+始まる時点で区間を解く（正典は沈黙・areka の裁量として doc/compat-architecture.md に登記済み）。
 壊れ方: 無い（区間に入り、中断が退けられる）。
 ログ: 出る（区間で中断を退けたときの debug! 1 行）。
 根拠の場所: crates/areka-runtime/src/consumer_ledger.rs の CommandConsumer::UserBreakSink
@@ -1749,7 +1749,7 @@ links = []
 note = """
 壊れ方: 見た目の差。記録: info!。areka はこの指令を、指令を書いた所のスコープのバルーンの、利用者のドラッグでの移動の禁止と読んで使う。キャラクターの窓に付いて動くこと（追従）は止めない。受けるたびに `balloon_move_locked` の記録を残す。
 台本の並びのまま運ばれ、窓の位置の受け口（areka の runtime::move_cue の MoveCueSink）が実行者のスコープへ当てる。余分な引数は読まない（SSP 2.9 も誤りにしない）。check_script の担当の表（areka の runtime::consumer_ledger）にも載る。
-descript の段（シェルの `*.balloon.dontmove`・ゴーストの `balloon.dontmove`）の禁止とは別に持ち、この指令の禁止は `unlock,balloonmove` を受けるまで続き（unlock でも descript の段は解けない）、トークの終わり・シェルの切り替えでは解けず、ゴーストの終了・切り替え・読み直しで解ける。利用者がドラッグしている途中に受けたときは、そのドラッグは最後まで続け、次のドラッグから止める（正典が黙る点の扱いは doc/COMPAT_ARCHITECTURE.md の §8）。
+descript の段（シェルの `*.balloon.dontmove`・ゴーストの `balloon.dontmove`）の禁止とは別に持ち、この指令の禁止は `unlock,balloonmove` を受けるまで続き（unlock でも descript の段は解けない）、トークの終わり・シェルの切り替えでは解けず、ゴーストの終了・切り替え・読み直しで解ける。利用者がドラッグしている途中に受けたときは、そのドラッグは最後まで続け、次のドラッグから止める（正典が黙る点の扱いは doc/compat-architecture.md の §8）。
 SSP 2.9 で 2026-10-23 に測ると、本体（スコープ 0）で書いた lock は本体のバルーンだけを止め、相方のバルーンは動いた。続けて本体で unlock・相方で lock を書くと、本体が動き相方が止まった（.kiro/specs/completed/descript-window-keys/research.md の 10.3 節）。前の注記の「追随を止める」読みは誤りだった。
 担当 spec は descript-window-keys。
 [運搬: 名前はキャリアに載って最後まで運ばれ、窓の位置の受け口が名前で選んで受ける]
@@ -1802,7 +1802,7 @@ note = """
 ログ: 出る（時間つきの移動の始まりは info! の timed_move_started、動かしたら info! の move_applied、読みの置き換えは warn! の move_arg_substituted、基準の置き換えは warn! の move_frame_substituted、動かせないときは warn! の move_skipped、担当外の名前は debug!）。
 置き換え（SSP 2.9.18 の 2026-10-17 の実測と同じ）: 読めない X・Y は fix、読めない time は 0、知らない参照点の語は横 left・縦 top、screen と primaryscreen の基準の参照点の base は center、global の基準の参照点が left.top 以外なら原点そのもの、窓の無いスコープの基準は screen、他のゴーストの名前などの知らない基準はスコープ 0。どれもトークを止めずに記録する。
 同梱の検体の用法: emo2 の 2026-10-17 版は名前付きの形（「エモの位置調整」の \\1\\![move,--X=0,--Y=0,--base=0,--base-offset=left.bottom,--move-offset=right.bottom]）を使う。emily4 は旧い位置の形 \\p[4] の \\![move,0,0,0,0,center.top,center.bottom]（スコープ 4 の窓の下端の中央をスコープ 0 の窓の上端の中央へ）を使う。旧い位置の形で参照点を省いた用法は、これまでの基準位置どうしでなく left.top どうしで合わせる（SSP と同じ）が、同梱の検体には無い。
-[転記元: doc/COMPAT_ARCHITECTURE.md §8 の「\\![move]」の行（2 つの書き方・参照点・基準・置き換え・拡大率・吸い付き）と、時間・速さの形・OnMoveComplete の行]
+[転記元: doc/compat-architecture.md §8 の「\\![move]」の行（2 つの書き方・参照点・基準・置き換え・拡大率・吸い付き）と、時間・速さの形・OnMoveComplete の行]
 [OnMoveComplete: 手元のカタログ（doc/ukadoc-coverage/catalog.toml・2026-08-24 の写し）に項目が無いので、この行の中で受け持つ。ukadoc の SHIORI イベントの一覧には SSP 2.9.45 からの項目として載っている]
 [版: カタログの規則で拾える版番号は無い。本文に現れる 2.5 は記述例の「2.5 秒かけて移動する」という所要時間であって版番号ではないので、本文が 2 桁の版を書いている項目には数えない]
 [宛先の付け替え: areka-P0-move-canon から window-timed-directives へ。時間の部分・moveasync・--event= をこの spec が実装した。前の付け替え: sakura-time-directives から areka-P0-move-canon へ（2026-10-18）。前の宛先が挙げた 3 つの縮退のうち、名前付きの形と基準 screen・primaryscreen・me・global は areka-P0-move-canon が実装した。残る時間の部分は sakura-time-directives の範囲からも外れている（同 spec の brief が roadmap の覚え書きへ戻した）]
@@ -2613,7 +2613,7 @@ links = []
 note = """
 壊れ方: 黙って壊れる（利用者から見ればタグが消えたのと同じで、文字を一気に表示する区間が終わらず、開始側も効かないので見た目は変わらない）。
 ログ: 出る（配送先の 3 つの受け口が担当外の名前として debug! を残す。compile の catch-all は通らない）。
-語彙の登記: doc/COMPAT_ARCHITECTURE.md の「compile 側時間指令 allowlist」の行が、M1 は非実導出で語彙保持＋縮退のみと明記し、この綴りを逐語で名指ししている。
+語彙の登記: doc/compat-architecture.md の「compile 側時間指令 allowlist」の行が、M1 は非実導出で語彙保持＋縮退のみと明記し、この綴りを逐語で名指ししている。
 [テーマ: 一気に表示する区間を閉じられず、速さの切り替えを台本で作れない]
 [頻度: 里々 0 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\![quicksection。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
 """
@@ -2628,7 +2628,7 @@ links = []
 note = """
 壊れ方: 黙って壊れる（利用者から見ればタグが消えたのと同じで、文字を一気に表示する区間が始まらず、台詞は 1 文字ずつのままになる）。
 ログ: 出る（配送先の 3 つの受け口が担当外の名前として debug! を残す。compile の catch-all は通らない）。
-語彙の登記: doc/COMPAT_ARCHITECTURE.md の「compile 側時間指令 allowlist」の行が、M1 は非実導出で語彙保持＋縮退のみと明記し、この綴りを逐語で名指ししている。
+語彙の登記: doc/compat-architecture.md の「compile 側時間指令 allowlist」の行が、M1 は非実導出で語彙保持＋縮退のみと明記し、この綴りを逐語で名指ししている。
 [テーマ: 一気に表示する区間を始められず、長い台詞を早く流せない]
 [頻度: 里々 0 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\![quicksection。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
 """
@@ -2882,7 +2882,7 @@ priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 見た目の差 — ZOrderCueSink::emit が名前と第 1 引数の組（NAME_RESET と SELECTOR_ZORDER）で自分を選び、タグ由来の組を落として shell 設定の基底へ戻す。正典の解除は引数を取らないが、余分なトークンが書かれていても解除として受理し、その分を下流へ運ばない（正典が黙っている所の areka の裁量として doc/COMPAT_ARCHITECTURE.md に登記済み）。
+壊れ方: 見た目の差 — ZOrderCueSink::emit が名前と第 1 引数の組（NAME_RESET と SELECTOR_ZORDER）で自分を選び、タグ由来の組を落として shell 設定の基底へ戻す。正典の解除は引数を取らないが、余分なトークンが書かれていても解除として受理し、その分を下流へ運ばない（正典が黙っている所の areka の裁量として doc/compat-architecture.md に登記済み）。
 ログ: 出る（余分なトークンを運ばなかったことを emit が debug! に残す。担当外の名前も同じ腕が debug! を残す）。
 [頻度: 里々 0 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\![reset。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
 """
@@ -3056,7 +3056,7 @@ links = []
 note = """
 壊れ方: 該当なし。再生時に `\\![set,balloonalign,ID]` を、命令を書いた所のスコープのバルーンの台本の向きとして受ける。left・right・center・top・bottom は側を固定し、none と上記以外の字は今の左右の決め方（none）で当てる。ID は大文字と小文字を区別しない。台本の向きは descript の balloon.alignment の代わりに効き、台本の基準点と利用者のずらしが新しい向きの基準へ足される。寿命は台本の基準点と同じ。
 ログ: 出る（当てたときは info!、ID の欠けは当てずに警告 1 行、6 語以外の字は none として当てて受け取った字を残す。他の受け口は今までどおり担当外の名前として debug! を残す。compile の catch-all は通らない）。
-語彙の登記: doc/COMPAT_ARCHITECTURE.md §8 に、台本の値の寿命・シェルとバルーンの切り替え・`\\![execute,resetballoonpos]` との関係・押し戻しの画面・軸ごとの相対と絶対・壊れた値の扱い・`center`・`bottom` の縦の基準の SSP との違いの行がある。
+語彙の登記: doc/compat-architecture.md §8 に、台本の値の寿命・シェルとバルーンの切り替え・`\\![execute,resetballoonpos]` との関係・押し戻しの画面・軸ごとの相対と絶対・壊れた値の扱い・`center`・`bottom` の縦の基準の SSP との違いの行がある。
 根拠の場所: 当て口 crates/areka-placement/src/script_balloon.rs の apply_script_balloon_offset・apply_script_balloon_align。\\![ の受け取り手の宣言表 crates/areka-runtime/src/consumer_ledger.rs の CANONICAL_ROWS（("set", Some("balloonoffset"), MoveSink)・("set", Some("balloonalign"), MoveSink)）。テストは crates/areka-placement/src/script_balloon_apply_tests.rs・script_balloon_lifetime_tests.rs・script_balloon_user_shift_tests.rs・script_balloon_args_tests.rs・script_balloon_overlay_tests.rs と、crates/areka-runtime/src/move_cue_balloon_script_tests.rs・frame_move_hold_balloon_script_tests.rs・frame_balloon_script_drain_tests.rs・frame_dpi_balloon_script_tests.rs。
 [群: バルーンの見た目と切り替え]
 [頻度: 里々 2 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\![set。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る）]
@@ -3102,7 +3102,7 @@ links = []
 note = """
 壊れ方: 該当なし。再生時に `\\![set,balloonoffset,x,y]` を、命令を書いた所のスコープのバルーンの台本の基準点として受ける。x と y は軸ごとに独立で、符号つきの整数は絶対（descript のずらしの代わり）、頭に @ のついたものは descript のずらしからの相対。台本の基準点に利用者のずらしが足され、起動の配置・本体への追従・押し戻しの関門・倍率の変化のどれも同じ値を読む。ゴーストの終わり（切り替え・読み直しを含む）まで保ち、シェルとバルーンの切り替えでは保つ。記憶へは保存しない。
 ログ: 出る（当てたときは info!、壊れた値（軸の欠け・数として読めない・@ だけ）は当てずに警告 1 行を残す。他の受け口は今までどおり担当外の名前として debug! を残す。compile の catch-all は通らない）。
-語彙の登記: doc/COMPAT_ARCHITECTURE.md §8 に、台本の値の寿命・シェルとバルーンの切り替え・`\\![execute,resetballoonpos]` との関係・押し戻しの画面・軸ごとの相対と絶対・壊れた値の扱い・`center`・`bottom` の縦の基準の SSP との違いの行がある。
+語彙の登記: doc/compat-architecture.md §8 に、台本の値の寿命・シェルとバルーンの切り替え・`\\![execute,resetballoonpos]` との関係・押し戻しの画面・軸ごとの相対と絶対・壊れた値の扱い・`center`・`bottom` の縦の基準の SSP との違いの行がある。
 根拠の場所: 当て口 crates/areka-placement/src/script_balloon.rs の apply_script_balloon_offset・apply_script_balloon_align。\\![ の受け取り手の宣言表 crates/areka-runtime/src/consumer_ledger.rs の CANONICAL_ROWS（("set", Some("balloonoffset"), MoveSink)・("set", Some("balloonalign"), MoveSink)）。テストは crates/areka-placement/src/script_balloon_apply_tests.rs・script_balloon_lifetime_tests.rs・script_balloon_user_shift_tests.rs・script_balloon_args_tests.rs・script_balloon_overlay_tests.rs と、crates/areka-runtime/src/move_cue_balloon_script_tests.rs・frame_move_hold_balloon_script_tests.rs・frame_balloon_script_drain_tests.rs・frame_dpi_balloon_script_tests.rs。
 [群: バルーンの見た目と切り替え]
 [頻度: 里々 2 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\![set。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る）]
@@ -3118,8 +3118,8 @@ links = []
 note = """
 壊れ方: 該当なし。compile は今までどおり汎用の \\! コマンドとして汎用のキャリアへ転記するだけで、再生時にバルーンの寿命の受け口 BalloonLifecycleSink（crates/areka-runtime/src/talk_lifecycle.rs）が set の第 1 引数 balloontimeout の出現だけを拾い、parse_balloon_timeout で時間の欄を読んで表示の側へ渡す。正の整数はそのミリ秒（1,000 で 1 回割って秒へ写し、丸めない）、0 と負の数はすべて時間切れなし（そのトークでは時間切れで隠さず OnBalloonTimeout も送らない）、省略・空は既定、整数として読めない値（文字・小数・桁あふれ）は既定として扱う。効くのはそのトークの中だけで、次のトークが始まると既定へ戻る。1 本のトークに複数あれば最後に届いた値を使い、抑止が解けた後の計り直しもこの値で計る。中断でタグに達する前に止まったトークでは効かない。既定の待ち時間（30 秒・環境変数での上書きを含む）の決め方は変えず、その上に重ねる。
 ログ: 出る（読めた値は info!、整数として読めない値は warn! の記録 balloon_timeout_set を読めなかった値付きで 1 件残す。他の受け口は今までどおり担当外の名前として debug! を残す。compile の catch-all は通らない）。
-語彙の登記: doc/COMPAT_ARCHITECTURE.md の「compile 側時間指令 allowlist」の行がこの綴りを逐語で名指ししており、compile はこの綴りを読まない（先読みは足さない）と書いてある。
-転記元: doc/COMPAT_ARCHITECTURE.md の「\\![set,balloontimeout,時間]（バルーン表示のタイムアウト時間指定）のバルーン寿命側の実導出」の行（読み方と、正典の「0 または負数」と「0 か -1」の割れの解き方）。
+語彙の登記: doc/compat-architecture.md の「compile 側時間指令 allowlist」の行がこの綴りを逐語で名指ししており、compile はこの綴りを読まない（先読みは足さない）と書いてある。
+転記元: doc/compat-architecture.md の「\\![set,balloontimeout,時間]（バルーン表示のタイムアウト時間指定）のバルーン寿命側の実導出」の行（読み方と、正典の「0 または負数」と「0 か -1」の割れの解き方）。
 根拠の場所: \\![ の受け取り手の宣言表 crates/areka-runtime/src/consumer_ledger.rs の CommandConsumer::LifecycleSink（正典 URL の注記）と、登録の行 ("set", Some("balloontimeout"))。
 [分担: compile 側もバルーン寿命側も owner の areka-P0-balloon-lifecycle-events が丸ごと持つ（同 spec の要件の討議 点 C・開発者裁定 2026-10-05）。sakura-time-directives の brief に相互登記がある。調査時点の分担は compile 側を sakura-time-directives、バルーン寿命側を balloon-canon-residue としていた]
 [テーマ: 吹き出しが閉じるまでの長さを決められず、読み終える前に消えたり読んだ後も残り続けたりする]
@@ -3136,7 +3136,7 @@ links = []
 note = """
 壊れ方: 黙って壊れる（利用者から見ればタグが消えたのと同じで、文字が流れる速さの倍率が変わらず、ゆっくり読ませる／急がせる演出が効かない）。
 ログ: 出る（配送先の 3 つの受け口が担当外の名前として debug! を残す。compile の catch-all は通らない）。
-語彙の登記: doc/COMPAT_ARCHITECTURE.md の「compile 側時間指令 allowlist」の行が、M1 は非実導出で語彙保持＋縮退のみと明記し、この綴りを逐語で名指ししている。
+語彙の登記: doc/compat-architecture.md の「compile 側時間指令 allowlist」の行が、M1 は非実導出で語彙保持＋縮退のみと明記し、この綴りを逐語で名指ししている。
 [テーマ: 文字の流れる速さを変えられず、ゆっくり読ませる・急がせるという間の演出が効かない]
 [頻度: 里々 2 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\![set。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る）]
 """
@@ -3151,7 +3151,7 @@ links = []
 note = """
 壊れ方: 該当なし。compile の汎用 \\! コマンドの腕が今までどおり汎用のキャリアへ転記した後に、set,choicetimeout だけは時間の欄を parse_choice_timeout（crates/areka-sakura/src/compile.rs）で読み、ミリ秒を秒へ変えて最後の値を選択待ちの区切り（WaitForChoice の timeout）へ焼く。kanade の期限の判定（choice_deadline）が表示の終わり＋その時間で OnChoiceTimeout を出す。0 と負の値は時間切れにしない。時間の省略・空欄は既定（30 秒）へ戻す。同じ台本に複数あれば最後のものが勝ち、終わりのタグ（\\e・\\-）より後ろは数えない。効くのはその台本の中だけ。ただし、選択肢の待ちを引き継ぐ追記の台本（先頭が \\C）に待ち時間の指定が無ければ、指定した値のまま続く。整数として読めない値は既定として扱う。dola の再生層は選択待ちの区切りをこの値で飛ばしも解きもしない。
 ログ: 出る（整数として読めない値のときだけ、warn! の記録 choice_timeout_unreadable を台本の値付きで 1 件残す。読めた値・省略では出ない。配送先の 3 つの受け口は今までどおり担当外の名前として debug! を残す）。
-語彙の登記: doc/COMPAT_ARCHITECTURE.md の「compile 側時間指令 allowlist」の行がこの綴りを逐語で名指ししており、compile が実際に読むのはこの綴りだけである（他の時間の指令は sakura-time-directives の担当のまま）。
+語彙の登記: doc/compat-architecture.md の「compile 側時間指令 allowlist」の行がこの綴りを逐語で名指ししており、compile が実際に読むのはこの綴りだけである（他の時間の指令は sakura-time-directives の担当のまま）。
 [テーマ: 選択肢の待ち時間を決められず、利用者が返事をする間合いを台本で作れない]
 [頻度: 里々 2 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\![set。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る）]
 """
@@ -3391,7 +3391,7 @@ priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 無し — WindowStateCueSink が名前 set と選別子 windowstate と第 2 引数 !stayontop の組で自分を選び（parse_window_state の分岐の腕に正典 URL）、取り出しの相がゴーストごとに持つ常に手前の状態をオフにして、そのゴーストの窓の全部（全スコープのキャラクターの窓とバルーンの窓）を重なりの組の並びを保ったまま普通の帯へ戻す。既にオフなら窓は動かさない。常に手前の状態はゴーストの終了・切り替え・読み直しで消え、新しいゴーストはオフから始まる。SHIORI だけの読み直しとシェル・バルーンの切り替えでは残る。正典が黙っている所の扱いは doc/COMPAT_ARCHITECTURE.md §8 に登記済み。
+壊れ方: 無し — WindowStateCueSink が名前 set と選別子 windowstate と第 2 引数 !stayontop の組で自分を選び（parse_window_state の分岐の腕に正典 URL）、取り出しの相がゴーストごとに持つ常に手前の状態をオフにして、そのゴーストの窓の全部（全スコープのキャラクターの窓とバルーンの窓）を重なりの組の並びを保ったまま普通の帯へ戻す。既にオフなら窓は動かさない。常に手前の状態はゴーストの終了・切り替え・読み直しで消え、新しいゴーストはオフから始まる。SHIORI だけの読み直しとシェル・バルーンの切り替えでは残る。正典が黙っている所の扱いは doc/compat-architecture.md §8 に登記済み。
 ログ: 出る（状態が変わったら info!、変わらなければ debug!、読めない第 2 引数は warn!、帯へ当て損ねた窓は wintf の [window_band] が warn!）。
 [群: 窓の位置と見え方]
 [根が 2 つ: 根は 3 個に割れた。兄弟の id は ukadoc:list_sakura_script:_5c_21_5bset_2cwindowstate_2cminimize_5d:1・ukadoc:list_sakura_script:_5c_21_5bset_2cwindowstate_2cstayontop_5d:1]
@@ -3424,7 +3424,7 @@ priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 無し — WindowStateCueSink が名前 set と選別子 windowstate と第 2 引数 stayontop の組で自分を選び（parse_window_state の分岐の腕に正典 URL）、取り出しの相がゴーストごとに持つ常に手前の状態をオンにして、そのゴーストの窓の全部（全スコープのキャラクターの窓とバルーンの窓）を重なりの組の並びを保ったまま常に手前の帯へ上げる。オンのあいだに後から出た窓（バルーン・新しいスコープ・シェルの切り替えで作り直した窓）も帯へ入る。正典の「ゴースト終了まで有効」どおり、状態はゴーストの終了・切り替え・読み直しで消える（オンのまま降ろしたら info! で理由と一緒に記録）。SSP 2.9.26 が stayontop のあいだ重なりの組の並びを逆にする癖（stay-on-top-directives の research.md 11 節 M2）は写さない。正典が黙っている所の扱いは doc/COMPAT_ARCHITECTURE.md §8 に登記済み。
+壊れ方: 無し — WindowStateCueSink が名前 set と選別子 windowstate と第 2 引数 stayontop の組で自分を選び（parse_window_state の分岐の腕に正典 URL）、取り出しの相がゴーストごとに持つ常に手前の状態をオンにして、そのゴーストの窓の全部（全スコープのキャラクターの窓とバルーンの窓）を重なりの組の並びを保ったまま常に手前の帯へ上げる。オンのあいだに後から出た窓（バルーン・新しいスコープ・シェルの切り替えで作り直した窓）も帯へ入る。正典の「ゴースト終了まで有効」どおり、状態はゴーストの終了・切り替え・読み直しで消える（オンのまま降ろしたら info! で理由と一緒に記録）。SSP 2.9.26 が stayontop のあいだ重なりの組の並びを逆にする癖（stay-on-top-directives の research.md 11 節 M2）は写さない。正典が黙っている所の扱いは doc/compat-architecture.md §8 に登記済み。
 ログ: 出る（状態が変わったら info!、変わらなければ debug!、余りの引数は debug!、帯へ当て損ねた窓は wintf の [window_band] が warn!）。
 [群: 窓の位置と見え方]
 [根が 2 つ: 根は 3 個に割れた。兄弟の id は ukadoc:list_sakura_script:_5c_21_5bset_2cwindowstate_2c_21stayontop_5d:1・ukadoc:list_sakura_script:_5c_21_5bset_2cwindowstate_2cminimize_5d:1]
@@ -3439,7 +3439,7 @@ priority = "A2"
 values = []
 links = []
 note = """
-壊れ方: 見た目の差 — ZOrderCueSink::emit がキャリアを開いて名前と第 1 引数の組（NAME_SET と SELECTOR_ZORDER）で自分を選び、選別子より後ろを解釈せずに取り出しの相へ運ぶ。窓の重なりは正典どおり左ほど手前で固定される。バルーン込みの明示の記法（balloonN・surfaceN と省略形 bN・sN）は正典の「この順に厳密に制御される」どおり書かれた順のまま採られ、同じスコープのキャラクターの窓をそのバルーンより手前に書いた並び（逆転・例 s0,b0）も、2 枚の間に他のスコープの窓を書いた並び（非隣接）も組み替えない。片方の窓だけを書いたスコープは、書かれなかった相棒の窓をバルーンが手前になる形ですぐ隣に補う。数字だけの記法と指定が無いときは、各スコープのバルーンがキャラクターの直上のまま。書かれた順を採る決まりは areka-P0-zorder-scope-inversion が持ち、完了 spec の「隣り合いへ寄せる」を覆したことと覆した要件の番号は doc/COMPAT_ARCHITECTURE.md に登記済み。受け付けられない指定（解釈できないトークン・数値モードと明示モードの混在・要素 2 個未満・同じ窓の重複）はタグ全体を採らず、既存の重なりを 1 つも変えない。既にどれかの組に属するスコープを含むタグを受け付けないときの扱いは、正典が黙っている所の areka の裁量として doc/COMPAT_ARCHITECTURE.md に登記済み。
+壊れ方: 見た目の差 — ZOrderCueSink::emit がキャリアを開いて名前と第 1 引数の組（NAME_SET と SELECTOR_ZORDER）で自分を選び、選別子より後ろを解釈せずに取り出しの相へ運ぶ。窓の重なりは正典どおり左ほど手前で固定される。バルーン込みの明示の記法（balloonN・surfaceN と省略形 bN・sN）は正典の「この順に厳密に制御される」どおり書かれた順のまま採られ、同じスコープのキャラクターの窓をそのバルーンより手前に書いた並び（逆転・例 s0,b0）も、2 枚の間に他のスコープの窓を書いた並び（非隣接）も組み替えない。片方の窓だけを書いたスコープは、書かれなかった相棒の窓をバルーンが手前になる形ですぐ隣に補う。数字だけの記法と指定が無いときは、各スコープのバルーンがキャラクターの直上のまま。書かれた順を採る決まりは areka-P0-zorder-scope-inversion が持ち、完了 spec の「隣り合いへ寄せる」を覆したことと覆した要件の番号は doc/compat-architecture.md に登記済み。受け付けられない指定（解釈できないトークン・数値モードと明示モードの混在・要素 2 個未満・同じ窓の重複）はタグ全体を採らず、既存の重なりを 1 つも変えない。既にどれかの組に属するスコープを含むタグを受け付けないときの扱いは、正典が黙っている所の areka の裁量として doc/compat-architecture.md に登記済み。
 ログ: 出る（採れない指定は parse_zorder_tokens の拒否として記録され、担当外の名前は emit の自己選別が debug! を残す）。
 [引数の語彙: parse_zorder_tokens の interpret_token が balloon・surface と省略形 b・s の 4 語を解釈する。正典では本文の「バルーンもあわせた Z 順制御をしたい場合」の段（例 \\![set,zorder,balloon1,surface1,balloon0,surface0] と省略記法 \\![set,zorder,b1,s1,b0,s0]）に当たり、本文の版表記「2.3.77/2.7.34(s,b記法)」の後半が示すとおり 2.7.34 で足された記法である]
 [版: 採らなかったのは 2.7.34。本文の「2.3.77/2.7.34(s,b記法)」の後半に当たり、balloonN／surfaceN と省略形 bN／sN の記法を足した追記である。最小の 2.3.77 を採った]
@@ -3579,7 +3579,7 @@ links = []
 note = """
 壊れ方: 黙って壊れる（利用者から見ればタグが消えたのと同じで、音の再生終了を待たずに台詞が進み、音と台詞の間合いが崩れる）。
 ログ: 出る（配送先の 3 つの受け口が担当外の名前として debug! を残す。compile の catch-all は通らない）。
-語彙の登記: doc/COMPAT_ARCHITECTURE.md の「compile 側時間指令 allowlist」の行が、M1 は非実導出で語彙保持＋縮退のみと明記し、この綴りを逐語で名指ししている。
+語彙の登記: doc/compat-architecture.md の「compile 側時間指令 allowlist」の行が、M1 は非実導出で語彙保持＋縮退のみと明記し、この綴りを逐語で名指ししている。
 [頻度: 里々 0 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\![sound。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
 """
 
@@ -3729,7 +3729,7 @@ links = []
 note = """
 壊れ方: 見た目の差。記録: info!。areka はこの指令を、指令を書いた所のスコープのバルーンについて、台本の `lock,balloonmove` が禁止した利用者のドラッグでの移動を解く指令と読んで使う。受けるたびに `balloon_move_unlocked` の記録を残す。
 台本の並びのまま運ばれ、窓の位置の受け口（areka の runtime::move_cue の MoveCueSink）が実行者のスコープへ当てる。余分な引数は読まない（SSP 2.9 も誤りにしない）。check_script の担当の表（areka の runtime::consumer_ledger）にも載る。
-descript の段（シェルの `*.balloon.dontmove`・ゴーストの `balloon.dontmove`）の禁止は解けない。解けずに動かせないままのときは、続けて `balloon_move_unlock_held` の記録を 1 件残す。利用者がドラッグしている途中に受けたときは、次のドラッグから動かせる（正典が黙る点の扱いは doc/COMPAT_ARCHITECTURE.md の §8）。
+descript の段（シェルの `*.balloon.dontmove`・ゴーストの `balloon.dontmove`）の禁止は解けない。解けずに動かせないままのときは、続けて `balloon_move_unlock_held` の記録を 1 件残す。利用者がドラッグしている途中に受けたときは、次のドラッグから動かせる（正典が黙る点の扱いは doc/compat-architecture.md の §8）。
 SSP 2.9 で 2026-10-23 に測ると、本体（スコープ 0）で書いた lock は本体のバルーンだけを止め、相方のバルーンは動いた。続けて本体で unlock・相方で lock を書くと、本体が動き相方が止まった（.kiro/specs/completed/descript-window-keys/research.md の 10.3 節）。前の注記の「追随を止める」読みは誤りだった。
 担当 spec は descript-window-keys。
 [運搬: 名前はキャリアに載って最後まで運ばれ、窓の位置の受け口が名前で選んで受ける]
@@ -3872,7 +3872,7 @@ links = []
 note = """
 壊れ方: 黙って壊れる（利用者から見ればタグが消えたのと同じで、名前つき同期オブジェクトの待ち合わせが起きず、外部の処理と歩調が合わない）。
 ログ: 出る（配送先の 3 つの受け口が担当外の名前として debug! を残す。compile の catch-all は通らない）。
-語彙の登記: doc/COMPAT_ARCHITECTURE.md の「compile 側時間指令 allowlist」の行が、M1 は非実導出で語彙保持＋縮退のみと明記し、この綴りを逐語で名指ししている。
+語彙の登記: doc/compat-architecture.md の「compile 側時間指令 allowlist」の行が、M1 は非実導出で語彙保持＋縮退のみと明記し、この綴りを逐語で名指ししている。
 [版: 拾えた版番号は 2.8.28 の 1 つだけなので規則 3 のとおりそれを採った。本文ではこの番号は WaitableTimer を待てるようになった時点として書かれている]
 [頻度: 里々 0 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\![wait。族の閉じ角括弧は名寄せの合成物なので前置きで数えており、同じ前置きで始まる別の命令も巻き込むぶん過大に出る。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
 """
@@ -3955,7 +3955,7 @@ note = """
 旧仕様: 本文は [旧仕様] と述べるが置き換え先を名指ししないので、置き換え先を憶測で決めず別名にしない（規則 4 の順 2）。
 [群: タグを実行しない区間]
 [語境界の欠陥: 本文の半角 [ で直前のタグと本文が消える。areka-P0-sakura-tag-word-boundary 所有]
-[所有先未定: doc/COMPAT_ARCHITECTURE.md の角括弧なし \\_ タグの行が、字句の切れ目と素通しだけを完了済みの areka-P0-sakura-bare-tag-lexer が定め、意味づけの所有先は未定で areka-P0-ukadoc-coverage-roadmap の無所有一覧で裁定すると登記している]
+[所有先未定: doc/compat-architecture.md の角括弧なし \\_ タグの行が、字句の切れ目と素通しだけを完了済みの areka-P0-sakura-bare-tag-lexer が定め、意味づけの所有先は未定で areka-P0-ukadoc-coverage-roadmap の無所有一覧で裁定すると登記している]
 [頻度: 里々 3 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\_!。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
 """
 
@@ -3988,7 +3988,7 @@ note = """
 ログ: 出る（compile の catch-all の debug! 記録）。
 [群: タグを実行しない区間]
 [語境界の欠陥: 本文の半角 [ で直前のタグと本文が消える。areka-P0-sakura-tag-word-boundary 所有]
-[所有先未定: doc/COMPAT_ARCHITECTURE.md の角括弧なし \\_ タグの行が、字句の切れ目と素通しだけを完了済みの areka-P0-sakura-bare-tag-lexer が定め、意味づけの所有先は未定で areka-P0-ukadoc-coverage-roadmap の無所有一覧で裁定すると登記している]
+[所有先未定: doc/compat-architecture.md の角括弧なし \\_ タグの行が、字句の切れ目と素通しだけを完了済みの areka-P0-sakura-bare-tag-lexer が定め、意味づけの所有先は未定で areka-P0-ukadoc-coverage-roadmap の無所有一覧で裁定すると登記している]
 [頻度: 里々 1 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\_?。* と ? は文字としてそのまま引いたので実際の書かれ方には当たらず過小に出る。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
 """
 
@@ -4005,7 +4005,7 @@ note = """
 旧仕様: 本文は [旧仕様] と述べるが置き換え先を名指ししない。現行形にあたる綴りは正典に実在するが、本文がそれを指していないので別名にしない（規則 4 の順 2）。
 [群: 外部を開く・別窓]
 [語境界の欠陥: 本文の半角 [ で直前のタグと本文が消える。areka-P0-sakura-tag-word-boundary 所有]
-[所有先未定: doc/COMPAT_ARCHITECTURE.md の角括弧なし \\_ タグの行が、字句の切れ目と素通しだけを完了済みの areka-P0-sakura-bare-tag-lexer が定め、意味づけの所有先は未定で areka-P0-ukadoc-coverage-roadmap の無所有一覧で裁定すると登記している]
+[所有先未定: doc/compat-architecture.md の角括弧なし \\_ タグの行が、字句の切れ目と素通しだけを完了済みの areka-P0-sakura-bare-tag-lexer が定め、意味づけの所有先は未定で areka-P0-ukadoc-coverage-roadmap の無所有一覧で裁定すると登記している]
 [テーマ: 伝言の窓が開かず、利用者からの書き置きを受け取れない]
 [頻度: 里々 0 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\__c。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
 """
@@ -4024,7 +4024,7 @@ note = """
 壊れ方: 黙って壊れる（タグが消える）— decode_tag の既定の腕から decode_passthrough_tag へ落ちて Raw になり、compile の catch-all が cue を作らずに捨てる。区間が選択肢にならず、囲んだ文がふつうの台詞として流れる（自動改行も付かない）。
 ログ: 出る（compile の catch-all の debug! 記録）。
 [群: 選択肢の別書式]
-[所有先未定: doc/COMPAT_ARCHITECTURE.md の角括弧なし \\_ タグの行が、字句の切れ目と素通しだけを完了済みの areka-P0-sakura-bare-tag-lexer が定め、意味づけの所有先は未定で areka-P0-ukadoc-coverage-roadmap の無所有一覧で裁定すると登記している]
+[所有先未定: doc/compat-architecture.md の角括弧なし \\_ タグの行が、字句の切れ目と素通しだけを完了済みの areka-P0-sakura-bare-tag-lexer が定め、意味づけの所有先は未定で areka-P0-ukadoc-coverage-roadmap の無所有一覧で裁定すると登記している]
 [テーマ: 区間をまとめて選択肢にできず、長い文で返事を受ける書き方が使えない]
 [頻度: 里々 8 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\__q。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
 [任意のイベント: 第 1 引数が On で始まる名前のときは、その名前のイベントが選択時の相手になる（タイムアウトの相手だけは固定なので links に載せた） ので 1 つに定まらない]
@@ -4043,7 +4043,7 @@ note = """
 旧仕様: 本文は [旧仕様] と述べるが置き換え先を名指ししない。現行形にあたる綴りは正典に実在するが、本文がそれを指していないので別名にしない（規則 4 の順 2）。
 [群: 外部を開く・別窓]
 [語境界の欠陥: 本文の半角 [ で直前のタグと本文が消える。areka-P0-sakura-tag-word-boundary 所有]
-[所有先未定: doc/COMPAT_ARCHITECTURE.md の角括弧なし \\_ タグの行が、字句の切れ目と素通しだけを完了済みの areka-P0-sakura-bare-tag-lexer が定め、意味づけの所有先は未定で areka-P0-ukadoc-coverage-roadmap の無所有一覧で裁定すると登記している]
+[所有先未定: doc/compat-architecture.md の角括弧なし \\_ タグの行が、字句の切れ目と素通しだけを完了済みの areka-P0-sakura-bare-tag-lexer が定め、意味づけの所有先は未定で areka-P0-ukadoc-coverage-roadmap の無所有一覧で裁定すると登記している]
 [テーマ: 教え込みの窓が開かず、利用者から言葉を受け取れない]
 [頻度: 里々 0 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\__t。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
 """
@@ -4060,7 +4060,7 @@ note = """
 ログ: 出る（compile の catch-all の debug! 記録）。
 [版: 本文は 2.4 と書くがカタログの規則（3 桁）で拾えないので登場した版を空のままにした。単なる世代不明ではない]
 [群: 音声合成]
-[所有先未定: doc/COMPAT_ARCHITECTURE.md の角括弧なし \\_ タグの行が、字句の切れ目と素通しだけを完了済みの areka-P0-sakura-bare-tag-lexer が定め、意味づけの所有先は未定で areka-P0-ukadoc-coverage-roadmap の無所有一覧で裁定すると登記している]
+[所有先未定: doc/compat-architecture.md の角括弧なし \\_ タグの行が、字句の切れ目と素通しだけを完了済みの areka-P0-sakura-bare-tag-lexer が定め、意味づけの所有先は未定で areka-P0-ukadoc-coverage-roadmap の無所有一覧で裁定すると登記している]
 [頻度: 里々 0 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\__v。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
 """
 
@@ -4109,7 +4109,7 @@ links = [
 note = """
 壊れ方: 該当なし。decode_tag の \\_a の腕が ID と続く引数を記述順のまま Anchor へ転記し、角括弧の無い \\_a（閉じ）は decode_bare が AnchorEnd にする。compile が開きと閉じを対にして範囲の合図（AnchorBegin／AnchorEnd）を出し、文字の層がその範囲に下線を引いて押せる所にする（マウスを乗せると強調する）。押すと OnAnchorSelectEx（Ref0＝範囲の文字・Ref1＝ID・Ref2 以降＝続く引数）を送り、何も返らなかったときだけ OnAnchorSelect（Ref0＝ID）を続ける。台本が返れば、話している最中でもその台本へ置き換える。選択肢と違って答えの待ちも時間切れも作らない。見た目は既定の 1 種類だけで、作者の指定（\\f[anchor*]・descript の anchor.*）は anchor-style-canon が持つ。
 ログ: 出る（押したときは anchor_selected の info!、受理は anchor_accepted の info!。閉じの無い開きは anchor_unclosed・開きの重なりは anchor_reopened・開きの無い閉じは anchor_stray_close の warn!。定常以外で届いた選択は anchor_rejected_phase の warn! を残して送らない）。
-[転記元: doc/anchor-compat.md の §1（Reference の割付と順）と §2（正典が黙る分岐の裁定）。doc/COMPAT_ARCHITECTURE.md §8 の横断表の行がこの記録を指している]
+[転記元: doc/anchor-compat.md の §1（Reference の割付と順）と §2（正典が黙る分岐の裁定）。doc/compat-architecture.md §8 の横断表の行がこの記録を指している]
 [根が 2 つ: 根は 2 個に割れた。兄弟の id は ukadoc:list_sakura_script:_5c_a_5bOnID_2cr0_2cr1..._5d:1]
 [群: アンカー]
 [テーマ: 文が押せる形にならず、利用者が言葉を選んで返す道が無くなる]
@@ -4256,7 +4256,7 @@ links = [
   { kind = "same-feature", to = "ukadoc:descript_balloon:origin.y_2c_5ea7_6a19_20_2a1:1" },
 ]
 note = """
-壊れ方: 見た目の差 — decode_tag の \"_l\" の腕が x・y を文字列のまま Cursor にし、compile が cue を出して emo-text の resolve_cursor_axis が軸ごとに解く。裸数値・em・lh・% の単位と、絶対（負値を含む）・@ 相対・centerx／centery のすべてを実導出し、横書きでも縦書きでも正典どおりの写像で着地する（縦書きの正典写像は doc/COMPAT_ARCHITECTURE.md の \\_l の縦書き座標系の行が実装済みとして登記しており、そこに書かれていた既知非互換は同じ行で取り下げられている）。当該軸が動かないのは、centerx／centery を対応しない軸に書いたときと、数として解けない綴りのときだけである。
+壊れ方: 見た目の差 — decode_tag の \"_l\" の腕が x・y を文字列のまま Cursor にし、compile が cue を出して emo-text の resolve_cursor_axis が軸ごとに解く。裸数値・em・lh・% の単位と、絶対（負値を含む）・@ 相対・centerx／centery のすべてを実導出し、横書きでも縦書きでも正典どおりの写像で着地する（縦書きの正典写像は doc/compat-architecture.md の \\_l の縦書き座標系の行が実装済みとして登記しており、そこに書かれていた既知非互換は同じ行で取り下げられている）。当該軸が動かないのは、centerx／centery を対応しない軸に書いたときと、数として解けない綴りのときだけである。
 ログ: 出る（軸の取り違えと解釈不能のときだけ warn_cursor_degrade がスコープごとに 1 度 warn! を出す。正典どおりの指定では出ない。文字描画範囲の外に着地した位置は note_out_of_range が debug! に記録するだけで、位置を内側へ寄せない）。
 [分担: 縦書きの正典写像の登記は完了済みの areka-P0-balloon-vertical-canon、全語彙の一括実装は完了済みの owner の areka-P0-cursor-tag-canon。areka-P0-text-decoration-canon は \\f 装飾との相互作用の側（正典は \\_l の副作用として直後の行揃えが左揃えへ戻ることを定めており、これが areka で見た目どおりに成り立つのは \\f[align]／\\f[valign] が未実装で行揃えが常に左だからである。同 spec が行揃えを実装しながらこの左揃えへの復帰を実装しなければ、この項目はその時点で縮退へ落ちる）、balloon-canon-residue は残件の追跡]
 [頻度: 里々 4 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\_l。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
@@ -4273,7 +4273,7 @@ note = """
 壊れ方: 見た目の差 — areka-parsers の sakura::decode の decode_char_code が最初の引数だけを読み（前後の空白を削り、0x か 0X で始まれば 16 進、それ以外は 10 進。2 つ目からの引数は見ない）、出せる番号はその 1 字を本文の字として前後の本文につなぐ（読む所に正典 URL を置いた）。\\_m と \\_u は同じ決まりで読む。上位のサロゲートの直後に下位のサロゲートの埋め込み（\\_m と \\_u のどちらでも）が続けば、2 つを 1 字にする。
 出せない番号と読めない番号（0・制御の文字 U+0001〜U+001F と U+007F〜U+009F・組にならない片割れのサロゲート・U+10FFFF より上・空や 0x だけや符号やほかの字が混じる綴り・引数なし）は字を出さず、代わりの字も出さない。areka-sakura の compile が event="char_code_dropped" の warn! を元の綴りと理由を添えて 1 行出し、strict と check_script は同じ所を「読めない引数」（unreadable_argument）として知らせる。
 ログ: 出る（捨てた番号ごとの warn! 1 行。出せた番号は記録を出さない）。
-正典が黙る所の areka の決め（受け付ける綴り・捨てる番号の扱い）は doc/COMPAT_ARCHITECTURE.md の §8 の script-small-tags の行が持つ。
+正典が黙る所の areka の決め（受け付ける綴り・捨てる番号の扱い）は doc/compat-architecture.md の §8 の script-small-tags の行が持つ。
 [群: 文字コードの埋め込みと実体参照]
 [頻度: 里々 0 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\_m。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
 2026-10-31 から実装済み（script-small-tags）。担当 spec は script-small-tags。ぱすたの実機の検証（areka-P0-pasta-in-windows-verification・2026-10-23）で、ぱすたが使うこの項目の崩れを引き取る spec として書いた。
@@ -4291,7 +4291,7 @@ note = """
 ログ: 出る（compile の catch-all の debug! 記録）。
 [群: 表示の速さと区間]
 [語境界の欠陥: 本文の半角 [ で直前のタグと本文が消える。areka-P0-sakura-tag-word-boundary 所有]
-[所有先未定: doc/COMPAT_ARCHITECTURE.md の角括弧なし \\_ タグの行が、字句の切れ目と素通しだけを完了済みの areka-P0-sakura-bare-tag-lexer が定め、意味づけの所有先は未定で areka-P0-ukadoc-coverage-roadmap の無所有一覧で裁定すると登記している]
+[所有先未定: doc/compat-architecture.md の角括弧なし \\_ タグの行が、字句の切れ目と素通しだけを完了済みの areka-P0-sakura-bare-tag-lexer が定め、意味づけの所有先は未定で areka-P0-ukadoc-coverage-roadmap の無所有一覧で裁定すると登記している]
 [頻度: 里々 1 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\_n。0 は使われていないという意味ではなく、この検索に当たらないという意味）]
 """
 
@@ -4354,7 +4354,7 @@ note = """
 壊れ方: 見た目の差 — areka-parsers の sakura::decode の decode_char_code が最初の引数だけを読み（前後の空白を削り、0x か 0X で始まれば 16 進、それ以外は 10 進。2 つ目からの引数は見ない）、出せる番号はその 1 字を本文の字として前後の本文につなぐ（読む所に正典 URL を置いた）。\\_u と \\_m は同じ決まりで読む。上位のサロゲートの直後に下位のサロゲートの埋め込み（\\_u と \\_m のどちらでも）が続けば、2 つを 1 字にする。
 出せない番号と読めない番号（0・制御の文字 U+0001〜U+001F と U+007F〜U+009F・組にならない片割れのサロゲート・U+10FFFF より上・空や 0x だけや符号やほかの字が混じる綴り・引数なし）は字を出さず、代わりの字も出さない。areka-sakura の compile が event="char_code_dropped" の warn! を元の綴りと理由を添えて 1 行出し、strict と check_script は同じ所を「読めない引数」（unreadable_argument）として知らせる。
 ログ: 出る（捨てた番号ごとの warn! 1 行。出せた番号は記録を出さない）。
-正典が黙る所の areka の決め（受け付ける綴り・捨てる番号の扱い）は doc/COMPAT_ARCHITECTURE.md の §8 の script-small-tags の行が持つ。
+正典が黙る所の areka の決め（受け付ける綴り・捨てる番号の扱い）は doc/compat-architecture.md の §8 の script-small-tags の行が持つ。
 [群: 文字コードの埋め込みと実体参照]
 [頻度: 里々 7 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\_u）]
 2026-10-31 から実装済み（script-small-tags）。担当 spec は script-small-tags。ぱすたの実機の検証（areka-P0-pasta-in-windows-verification・2026-10-23）で、ぱすたが使うこの項目の崩れを引き取る spec として書いた。
@@ -4543,7 +4543,7 @@ links = []
 note = """
 壊れ方: 黙って壊れる（タグが消える）— 行の寄せ（右寄せ・中央揃え・左寄せ）の指定が失われ、文字はバルーン設定の寄せのまま出る。
 ログ: 出る（compile の catch-all の debug! 記録）。
-[転記元: doc/COMPAT_ARCHITECTURE.md の「\\f[align]／\\f[valign]／下線の縦書き写像」の行]
+[転記元: doc/compat-architecture.md の「\\f[align]／\\f[valign]／下線の縦書き写像」の行]
 [群: 文字の寄せ]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
@@ -5223,7 +5223,7 @@ links = [
 note = """
 壊れ方: 見た目の差 — decode_tag の "f" の腕が Instruction::Font を作り、compile が汎用キャリア FONT_TAG_CARRIER へ載せ、apply_font_tag の真偽 5 項目の腕が TextLook.underline を動かす。描画は apply_font_ranges の SetUnderline。線の位置と太さは DirectWrite の既定に委ね、areka 側で描き分けない（縦書きの実測は 2 方向とも列の左側）。
 ログ: 出ない（正常経路）。6 語のどれでもない値のときだけ warn_once がキーと値の組ごとに 1 台詞 1 度の warn を残し、当該項目は変えずに再生を続ける。
-[転記元: doc/COMPAT_ARCHITECTURE.md の「\\f[align]／\\f[valign]／下線の縦書き写像」の行]
+[転記元: doc/compat-architecture.md の「\\f[align]／\\f[valign]／下線の縦書き写像」の行]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
 
@@ -5237,7 +5237,7 @@ links = []
 note = """
 壊れ方: 黙って壊れる（タグが消える）— 行の縦の寄せ（下揃え・縦中央揃え・上揃え）の指定が失われ、文字はバルーン設定の寄せのまま出る。
 ログ: 出る（compile の catch-all の debug! 記録）。
-[転記元: doc/COMPAT_ARCHITECTURE.md の「\\f[align]／\\f[valign]／下線の縦書き写像」の行]
+[転記元: doc/compat-architecture.md の「\\f[align]／\\f[valign]／下線の縦書き写像」の行]
 [群: 文字の寄せ]
 [頻度: 里々 10 / YAYA 1（wiki の作例の文書数＝弱い代理。数えた綴りは \\f。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
@@ -5423,7 +5423,7 @@ links = [
 note = """
 壊れ方: 黙って壊れる — 本ドメインの 3 通り（タグが消える／%名前が出る／引数が漏れる）のいずれでもない第 4 の形で、選択肢は正典どおり出て選べるのに、2 番目以降の ID だけが落ちる。動く用法＝選択肢の表示と、選択後の先行イベントで 2 番目以降の ID が付随参照として渡ること。動かない用法＝先行イベントが応答を返さなかったときに続く無印のイベントで、areka の on_choice_select が 1 つ目の ID だけを渡し、正典が言う「ID それぞれが順に格納される」にならないこと。areka の運搬形が ID の並びと付随参照の並びを区別できないための構造的な縮退である。
 ログ: 出ない（構造的な縮退で、警告を出す腕が無い）。
-[転記元: doc/choice-cascade-compat.md の 7b-i／7b-ii。doc/COMPAT_ARCHITECTURE.md の「選択確定カスケードの正典沈黙分岐一式」の行がこの台帳を指し、行の見出し自身が「CROW 複数 ID 形の M1 非対応縮退」を名指ししている]
+[転記元: doc/choice-cascade-compat.md の 7b-i／7b-ii。doc/compat-architecture.md の「選択確定カスケードの正典沈黙分岐一式」の行がこの台帳を指し、行の見出し自身が「CROW 複数 ID 形の M1 非対応縮退」を名指ししている]
 [根が 2 つ: 根は 4 個に割れた。兄弟の id は ukadoc:list_sakura_script:_5cq_5b_30bf_30a4_30c8_30eb_2cID_2cr2_2cr3..._5d:1・ukadoc:list_sakura_script:_5cq_5b_30bf_30a4_30c8_30eb_2cOnID_2cr0_2cr1_2c..._5d:1・ukadoc:list_sakura_script:_5cq_5b_30bf_30a4_30c8_30eb_2cscript_3a_5b9f_884c_5185_5bb9_5d:1]
 [テーマ: 選んだ返事に添える手掛かりが落ちると、利用者の答えが半分しか届かない]
 [頻度: 里々 27 / YAYA 9（wiki の作例の文書数＝弱い代理。数えた綴りは \\q。綴りが短く別の語の一部にも当たるぶん過大に出る）]
@@ -5497,7 +5497,7 @@ links = [
 note = """
 壊れ方: 見た目の差 — 選ぶと script: の後ろを新しいトークとして再生し、選択肢を含んでいたトークの残りは再生しない（SHIORI のイベントも翻訳も通さない）。空の script: は新しいトークを始めず、警告なしで選択肢の待ちを閉じるだけで、元のトークが続く。第 3 引数以降は台本に含めずどこへも渡さず、記録にも残さない（, を含む台本は \"…\" で括って書く）。
 ログ: 出る（始めたときは choice_script_started の info!、空のときは choice_script_empty の info!。どの結末でも続けて選択肢の待ちを閉じる choice_resolved の info! が出て、その outcome は script／script_empty）。
-[転記元: doc/choice-cascade-compat.md の 7a-i／7a-ii。doc/COMPAT_ARCHITECTURE.md の「選択確定カスケードの正典沈黙分岐一式」の行がこの台帳を指している]
+[転記元: doc/choice-cascade-compat.md の 7a-i／7a-ii。doc/compat-architecture.md の「選択確定カスケードの正典沈黙分岐一式」の行がこの台帳を指している]
 [根が 2 つ: 根は 4 個に割れた。兄弟の id は ukadoc:list_sakura_script:_5cq_5b_30bf_30a4_30c8_30eb_2cID1_2cID2_2cID3..._5d:1・ukadoc:list_sakura_script:_5cq_5b_30bf_30a4_30c8_30eb_2cID_2cr2_2cr3..._5d:1・ukadoc:list_sakura_script:_5cq_5b_30bf_30a4_30c8_30eb_2cOnID_2cr0_2cr1_2c..._5d:1]
 [テーマ: 選んでも書いた動きが走らず、利用者の返事に対する応えが返らない]
 [頻度: 里々 27 / YAYA 9（wiki の作例の文書数＝弱い代理。数えた綴りは \\q。綴りが短く別の語の一部にも当たるぶん過大に出る）]
@@ -5531,7 +5531,7 @@ links = []
 note = """
 壊れ方: 見た目の差 — decode_tag の \"s\" の腕が引数を不透明文字列のまま Surface にし、compile の Emote cue から SurfaceResolver::resolve → ScopeStates::apply → emit_display まで届く。-1 は非表示として解ける。解けない綴りは未解決となり面が変わらない。
 ログ: 出る（綴りが解けなかったときだけ消費側の記録）。
-[未登記の食い違い: ⑴ 面の別名は相方側の別名の塊しか読まない（shell の dispatch_block が見出しを完全一致で判定し、本体側の綴りの別名の塊は crates 全体に 1 件も無い）⑵ 定義名による別名は decode_surface_body にそのキーが無く一切入らない ⑶ 同じ名前が複数の id を持つとき SurfaceResolver::resolve が先頭を固定で選ぶ。いずれも doc/COMPAT_ARCHITECTURE.md §8 に登記が無いので状態を動かさず、是正候補として出す]
+[未登記の食い違い: ⑴ 面の別名は相方側の別名の塊しか読まない（shell の dispatch_block が見出しを完全一致で判定し、本体側の綴りの別名の塊は crates 全体に 1 件も無い）⑵ 定義名による別名は decode_surface_body にそのキーが無く一切入らない ⑶ 同じ名前が複数の id を持つとき SurfaceResolver::resolve が先頭を固定で選ぶ。いずれも doc/compat-architecture.md §8 に登記が無いので状態を動かさず、是正候補として出す]
 [テーマ: 面が切り替わらなければ、ゴーストは同じ顔のまま喋り続け、喜びも困りも画面に出ない]
 [頻度: 里々 18 / YAYA 39（wiki の作例の文書数＝弱い代理。数えた綴りは \\s。綴りが短く別の語の一部にも当たるぶん過大に出る）]
 """
@@ -5561,7 +5561,7 @@ values = []
 links = []
 note = """
 壊れ方: 正典の字面との差（意図した差）— decode_bare の腕（正典 URL）が汎用コマンドの運搬名へ写し、WindowStateCueSink が取り出しの相へ運ぶ。働きは ukadoc の字面（「常に最前面に表示されるようになる」「ゴースト終了まで有効」）でなく SSP 2.9.26 の働きに合わせた: 常に手前の状態を変えず（WS_EX_TOPMOST を付けない）、指令を出したスコープを問わずそのゴーストの窓の全部を、重なりの組とバルーンの並びを保ったまま今いる帯の最上へ 1 回だけ出す。後で他のアプリを前に出せばゴーストは後ろへ回る。ぱすたの辞書の \\1\\v はこの働きを当てにしている。
-証拠: stay-on-top-directives の research.md 11 節（2026-10-30・SSP 2.9.26 を MCP の sakurascript で動かし EnumWindows と GetWindowLong(GWL_EXSTYLE) で読んだ）の M4（\\0\\v・\\1\\v とも WS_EX_TOPMOST は付かず、ゴーストの窓の全部が並びを保って普通の窓の最上へ上がった）と M5（その後に他の窓を前に出すと 4 秒後もゴーストは後ろのまま）。ずれは doc/COMPAT_ARCHITECTURE.md §8 に登記済み。
+証拠: stay-on-top-directives の research.md 11 節（2026-10-30・SSP 2.9.26 を MCP の sakurascript で動かし EnumWindows と GetWindowLong(GWL_EXSTYLE) で読んだ）の M4（\\0\\v・\\1\\v とも WS_EX_TOPMOST は付かず、ゴーストの窓の全部が並びを保って普通の窓の最上へ上がった）と M5（その後に他の窓を前に出すと 4 秒後もゴーストは後ろのまま）。ずれは doc/compat-architecture.md §8 に登記済み。
 ログ: 出る（手前へ出したら debug! にゴースト・今いる帯・窓の数）。
 [群: キャラの移動と重なり]
 [語境界の欠陥: 本文の半角 [ で直前のタグと本文が消える。areka-P0-sakura-tag-word-boundary 所有]
@@ -5610,7 +5610,7 @@ links = []
 note = """
 壊れ方: 黙って壊れる（タグが消える）— decode_tag の既定の腕から decode_passthrough_tag へ落ちて Raw になり、compile の catch-all が cue を作らずに捨てる。クリック待ちにならず、会話が止まらずに最後まで流れる。
 ログ: 出る（compile の catch-all の debug! 記録）。
-語彙の登記: doc/COMPAT_ARCHITECTURE.md の「\\x ／ \\x[noclear]（バルーンをクリック待ちにする）」の行が、M1 非実装で完全な語彙と意味論の記録だけがあると明記して名指ししている。
+語彙の登記: doc/compat-architecture.md の「\\x ／ \\x[noclear]（バルーンをクリック待ちにする）」の行が、M1 非実装で完全な語彙と意味論の記録だけがあると明記して名指ししている。
 [分担: クリック待ちの意味論は owner の balloon-canon-residue、\\f 装飾の解除と保持の側は areka-P0-text-decoration-canon。両者は互いを名指しして登記し合っている]
 [テーマ: クリック待ちで区切れず、会話が止まらずに最後まで流れる]
 [頻度: 里々 6 / YAYA 0（wiki の作例の文書数＝弱い代理。数えた綴りは \\x。綴りが短く別の語の一部にも当たるぶん過大に出る。0 は使われていないという意味ではなく、この検索に当たらないという意味）]

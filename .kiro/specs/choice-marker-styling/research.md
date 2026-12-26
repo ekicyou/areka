@@ -183,7 +183,7 @@
 
 | 要件 | 問題 | 直し方の案 |
 |---|---|---|
-| 3.5 | 前半と後半が食い違う。縦書きの `\f[underline,1]` は列の左に出る（`doc/COMPAT_ARCHITECTURE.md` の 214・273 行目の実測、`actor_underline_present_tests.rs` の `vertical_edge_column_underlines_are_inside_the_surface_on_todays_side`） | 「…と同じ位置と太さで引く（横書きは文字の下、縦書きは今と同じ列の左側）」 |
+| 3.5 | 前半と後半が食い違う。縦書きの `\f[underline,1]` は列の左に出る（`doc/compat-architecture.md` の 214・273 行目の実測、`actor_underline_present_tests.rs` の `vertical_edge_column_underlines_are_inside_the_surface_on_todays_side`） | 「…と同じ位置と太さで引く（横書きは文字の下、縦書きは今と同じ列の左側）」 |
 | 3.1 | 「塗りの色の矩形」は 4.3 の `black`・`white`・`nop` と食い違う | 「矩形の中を要件 4 で決まる色で塗り、線の色の枠を描く」 |
 | 仮定 1・4.3・4.8 | 「正典どおりに描く」は矩形の中だけの話である。正典は文字の色を「ラスタオペレーションコマンドが無い場合使用」と書く | 仮定に「描画方法が在っても文字の色の指定を使う（正典と違う areka の決め）」を足す |
 | 5.3〜5.5 | 正典は `default.plain`・`default.cursor`・`default.cursornotselect` を「※選択肢・アンカーの文字の色に対してのみ指定可能」と書く。要件は 8 キー全部で受ける | 文字の色のキーに絞るか、「塗りと線でも受ける」を仮定に足す |

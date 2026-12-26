@@ -43,7 +43,7 @@
 **直し方**: `balloon.*` の本体も登録で分ける。
 - 読む: `size`・`font.follow` と、`(Balloon, Face)` で読めるキー。
 - 数えない: 上の 3 種（今の記録が在る）。
-- ukadoc のバルーンの表に在って areka が読まないキー（`anchor.*` など）: 未対応に数える。`doc/COMPAT_ARCHITECTURE.md` の 386 行目が「バルーンの descript.txt の同じ名前のキーと同じ意味」と定めているためである。
+- ukadoc のバルーンの表に在って areka が読まないキー（`anchor.*` など）: 未対応に数える。`doc/compat-architecture.md` の 386 行目が「バルーンの descript.txt の同じ名前のキーと同じ意味」と定めているためである。
 - ほか: 知らない行。
 - `split_brace` の `table.remove("size")` も登録の値で引く形にし、7.3 の守りに入れる。
 - `unread_tests.rs` に「`origim.x` で 1 件・`origin.x` で 0 件」の対を足す。

@@ -504,7 +504,7 @@ pub enum OtherGhostOutcome {
 | `doc/ukadoc-coverage/ledger/shiori.toml:16042` | `Status` の行の「残り 5 状態の宛先」から `timecritical` を外す |
 | `doc/ssp-mcp/get-status-diff-areka.md:11` と「各旗の出る条件」の行 | `timecritical` を出さない旗から外し、出る条件を書く |
 | `doc/ssp-mcp/kanade-tools-diff-areka.md:16` | `\t` の最中に届いた台本は割り込む、と書く |
-| `doc/COMPAT_ARCHITECTURE.md` §8 | 次の決めを、SSP で測っていないことと一緒に書く |
+| `doc/compat-architecture.md` §8 | 次の決めを、SSP で測っていないことと一緒に書く |
 
 §8 に書く決め: 止めるイベントの範囲と記録（3.1）、先頭の `\t` の扱いと「先頭」の範囲（1.3）、順番待ちの扱い（1.4）、溜めず送り直さないこと（3.4・3.5）、アンカーを通すこと（4.1）、`OnOtherGhostTalk` などを通すこと（4.5）、`\t` だけの台本が前の台詞を消さないこと、選択と中断のイベントに載せないこと（7.3）、パラレルの `\t`（6.1）、失敗の理由の優先順（5.4）。
 

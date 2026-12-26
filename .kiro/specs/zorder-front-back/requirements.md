@@ -248,7 +248,7 @@ descript の `seriko.sticky-window`（id `ukadoc:descript/shell/descript-txt/ser
 1. When 本機能の実装が始まるとき, the 測り shall 最初に、SSP 2.9.35 以降で「先に測ること」の 4 つを測り、版・台本・結果を `research.md` に書く（この版では未実施）。
 2. If 測った結果が仮の決めと違うとき, then the 実装 shall 開発者の決めを得て、関わる要件を直してから進む。
 3. If SSP の数字の形のバルーンの並びが areka と違うと分かり、開発者が直すと決めたとき, then the areka shall 数字の形の並べ方を SSP に合わせる。開発者が決めるまでは数字の形を変えない。違いと決めの結果は、互換の記録に載せる。
-4. When 本機能の実装が着地するとき, the 互換の記録（`doc/COMPAT_ARCHITECTURE.md` 8 節）shall 前後の形を受けること、正典が黙っている点の決めと理由、ゴーストの側の `seriko.zorder`・`seriko.sticky-window` を使うこと、それで並び方と動き方が変わるゴーストの条件（ゴーストの側にだけ書き、シェルの側に無い）、完了した spec の決めのうち本 spec が覆した所を載せる。前後の形とゴーストの側の値を受けないと読める今の行は改める。
+4. When 本機能の実装が着地するとき, the 互換の記録（`doc/compat-architecture.md` 8 節）shall 前後の形を受けること、正典が黙っている点の決めと理由、ゴーストの側の `seriko.zorder`・`seriko.sticky-window` を使うこと、それで並び方と動き方が変わるゴーストの条件（ゴーストの側にだけ書き、シェルの側に無い）、完了した spec の決めのうち本 spec が覆した所を載せる。前後の形とゴーストの側の値を受けないと読める今の行は改める。
 5. When 本機能の実装が着地するとき, the 調査台帳 shall `currentghost.seriko.zorder`（`property.toml`）を実装済みに替え、`\![set,zorder,…]`（`sakura-script.toml`）と descript の `seriko.zorder`・`seriko.sticky-window`（`assets.toml`）の注記を、前後の形とゴーストの側の値を含む内容へ直し、台帳から作る報告も作り直す。
 6. When 本機能の実装が着地するとき, the テスト shall `front`・`back` を断ること（`zorder-property` が足す検査）と、ゴーストの側の `seriko.zorder`・`seriko.sticky-window` を使わないことを固定する検査をやめ、本 spec の結果を固定する検査に替える。
 7. The テスト shall 追加・移動・切り替え・解除・シェルの切り替え・書き戻し・ゴーストの側の値のそれぞれを、実際の画面を使わずに確かめる。

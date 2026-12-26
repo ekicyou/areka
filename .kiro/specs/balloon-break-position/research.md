@@ -93,7 +93,7 @@ SHIORI へ渡る台本と再生する台本は同じ文字列である。`OnTran
 | 文書 | 場所 | 直すこと |
 |---|---|---|
 | `doc/ukadoc-coverage/ledger/shiori.toml` | 1317-1347（項目）・137-141（冒頭の写し） | `status`・`note`・`owner`。`events.rs` から関数を移すなら 157-166・1388・1439 付近の「根拠の場所」も |
-| `doc/COMPAT_ARCHITECTURE.md` | 194（§8 の行。3 列とも縮退に触れる）・643（追記の台本の Reference0） | 縮退を外し、決めと「SSP で測っていない」を足す |
+| `doc/compat-architecture.md` | 194（§8 の行。3 列とも縮退に触れる）・643（追記の台本の Reference0） | 縮退を外し、決めと「SSP で測っていない」を足す |
 | `doc/ukadoc-coverage/briefing-shiori.md` | 172-176・820 | 状態の文。820 は日付つきの追記なので、書き換えず追記する |
 | `doc/ukadoc-coverage/briefing.md` | 986-992 の囲み（`implemented` 75 → 76・`degraded` 1 → 0）・1013・1071・1078-1092 | 数と「0 の欄」の説明。1013 の「4 行とも 0 でない」も変わる |
 | `doc/ukadoc-coverage/roadmap-draft.md` | 355-・`owner_count` | `owner` を替えるときだけ |

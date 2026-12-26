@@ -43,7 +43,7 @@
 
 ## Scope
 
-- **In**: 3 段の決め方・右クリックの受け口・メニュー・クリップボード・選択肢・アンカー・`\__q` の 3 種・箱の中・決定論テスト（メニューとクリップボードは偽の境界）・areka 独自の拡張としての文書（`doc/COMPAT_ARCHITECTURE.md` など置き場は設計で決める）。
+- **In**: 3 段の決め方・右クリックの受け口・メニュー・クリップボード・選択肢・アンカー・`\__q` の 3 種・箱の中・決定論テスト（メニューとクリップボードは偽の境界）・areka 独自の拡張としての文書（`doc/compat-architecture.md` など置き場は設計で決める）。
 - **Out**:
   - キャラクター窓の右クリックメニュー（既存）。
   - 文字の選択・範囲のコピー（バルーンの本文を選んでコピーする機能）。
@@ -82,7 +82,7 @@
 ## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
 - **前提の変化**: 右クリックメニューは WinUI3 で出すようになった（`crates/areka/src/menu/reactor_show.rs` が `areka-reactor` の `PartDescription::Menu` を開き、使えない PC だけ `menu/win32.rs` へ落ちる）。クリップボードへ書くコードも `crates/areka-reactor/src/reactor_thread/window/text.rs` の `copy_to_clipboard` に在る（説明書の窓の「写す」ボタン用で非公開・Unicode の文字を書いて `Flush` する）。
 - **前提の変化 2**: 入力の受け口は `crates/areka-input/src/{balloon_pressed.rs 193, shell_box_handler.rs 402}` で、今も左だけを受ける。`areka-input` は `areka-session` と本体より下の層なので、受け口は上の層へ知らせを渡す形にする（手本は `crates/areka/src/menu/trigger.rs`）。`link_destinations` は `crates/areka-session/src/readme/destination.rs` の 234 行（`pub(crate)`・今もテストだけが呼ぶ）、`script_body` は kanade の中だけ（`schedule/choice.rs` 44 行）。
-- **触るファイル**: 上の受け口 2 本・`destination.rs`・`crates/areka/src/menu/` の新しいファイル（`reactor_show.rs` 333・`trigger.rs` 746 の道を借りる）・コピーする文字列の決め方の新しいファイル・クリップボードの口・`script_body` を使うなら kanade の `lib.rs`・`doc/COMPAT_ARCHITECTURE.md` §8。emo-text には触らない。
+- **触るファイル**: 上の受け口 2 本・`destination.rs`・`crates/areka/src/menu/` の新しいファイル（`reactor_show.rs` 333・`trigger.rs` 746 の道を借りる）・コピーする文字列の決め方の新しいファイル・クリップボードの口・`script_body` を使うなら kanade の `lib.rs`・`doc/compat-architecture.md` §8。emo-text には触らない。
 - **規模**: 8〜11。切らない。
 - **先に要るもの**: 設計に要る約束はもう在る。当たりの行 `ChoiceHitRow`（`crates/areka-emo-text/src/actor.rs`）が種類・ID・題・引数を持ち、`range-choice-tag` の範囲も同じ行で届く見込み。`range-choice-tag` を待つのは同じ受け口 2 本を触る順の都合だけ。`popup-menu-redesign`（実装済み・着地間近）が `menu/` を書き替えるので、設計はその着地の後の形で書く。
 - **優先度の区分**: A。**要件定義のモデル**: Opus。

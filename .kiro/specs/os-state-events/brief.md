@@ -50,7 +50,7 @@
 
 ## Scope
 
-- **In**: 上の 14 のイベント・OS への登録と解除・ゴーストへの配り・許可の表の行・起動のときの `OnBatteryNotify`・網羅台帳の 14 行と `doc/COMPAT_ARCHITECTURE.md` §8 の行・決定論のテスト。
+- **In**: 上の 14 のイベント・OS への登録と解除・ゴーストへの配り・許可の表の行・起動のときの `OnBatteryNotify`・網羅台帳の 14 行と `doc/compat-architecture.md` §8 の行・決定論のテスト。
 - **Out**（どれも網羅台帳では持ち主なしのまま残る）: `OnDarkTheme`・`OnDisplayChange`・`OnDisplayChangeEx`・`OnDisplayHandover`・CPU とメモリの負荷・ネットワーク・機器の抜き差し・ごみ箱・壁紙・予定表・`OnNotifyOSInfo`。
 
 ## Boundary Candidates

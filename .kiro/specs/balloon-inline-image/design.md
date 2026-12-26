@@ -330,7 +330,7 @@ crates/
 
 **触らない**: `look.rs`（983）・`viewbox_draw_glyphs.rs`（941）。
 
-**記録（実装の終わり・11.1〜11.4）**: `doc/ukadoc-coverage/ledger/sakura-script.toml`・`doc/COMPAT_ARCHITECTURE.md` §8・`doc/ssp-mcp/areka-tools.md`。
+**記録（実装の終わり・11.1〜11.4）**: `doc/ukadoc-coverage/ledger/sakura-script.toml`・`doc/compat-architecture.md` §8・`doc/ssp-mcp/areka-tools.md`。
 
 ## System Flows
 

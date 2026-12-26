@@ -37,7 +37,7 @@
 - 一覧用に descript を読む `catalog_listed`（型 `ListedItem`・`ListedValues`）。
 - 3 つの一覧の括弧の中の、数字だけの文字の読み方（`key.rs`）。
 - 待っている名前の表 `PENDING_PROPS`。
-- 網羅台帳の本 spec の行、`doc/COMPAT_ARCHITECTURE.md` 8 節の該当の行。
+- 網羅台帳の本 spec の行、`doc/compat-architecture.md` 8 節の該当の行。
 
 ### Out of Boundary
 
@@ -187,7 +187,7 @@ crates/areka/src/mcp/
 - `crates/areka/src/mcp/resolve.rs` — `active` が `running_sessions` を使う。
 - `crates/areka/src/reactor/{icon_image,seat_icons}.rs` — `resolve`・`IconUnusable` を `areka-ghost` のものへ替える。絵の読み（`decode`）は残す。
 - `crates/areka-placement/src/zorder_property_deferral_tests.rs` — 走査する表に `PENDING_PROPS` を足す（6 本 → 7 本、公開の定数 9 本 → 10 本）。
-- `doc/ukadoc-coverage/{ledger/property.toml,roadmap-draft.md,briefing-property.md,report/}`・`doc/COMPAT_ARCHITECTURE.md` — 下の「台帳と文書」。
+- `doc/ukadoc-coverage/{ledger/property.toml,roadmap-draft.md,briefing-property.md,report/}`・`doc/compat-architecture.md` — 下の「台帳と文書」。
 
 ## System Flows
 
@@ -475,7 +475,7 @@ pub(crate) fn on_reader(world: &mut World, ghost_dir: &Path) -> Box<dyn FnOnce(&
 - 本 spec の行は、完了した後も `[[spec]]` の表に残す。`[[owner_completed]]` へ移すと、`vocabulary-only` の 46 行があるために腕 e が赤になる。完了した spec の名前が `[[spec]]` に在ってもよいことは、腕 b が `completed/` も見ることと、`areka-P0-sylphya-set-ledger` の先例から分かる。
 - `briefing-property.md` の、メニューの 4 行の持ち主を本 spec のままでよいとする文を直す。
 - 最後に `report` と `report-summary` で報告を作り直す。
-- `doc/COMPAT_ARCHITECTURE.md` 8 節へ、7.4 の 11 の点を登記する。`activeghostlist` の値の時点（上の `settle`）も「一覧の新しさ」の行に書く。
+- `doc/compat-architecture.md` 8 節へ、7.4 の 11 の点を登記する。`activeghostlist` の値の時点（上の `settle`）も「一覧の新しさ」の行に書く。
 
 ## Error Handling
 
@@ -561,4 +561,4 @@ Windows か SSP でしか測れない値。**どれが外れても、設計の�
 2. **`activeghostlist` の値の時点**: 起こした時か descript を読み直した時の値。動いている中身と、MCP の `get_active_ghost_list` の名前に揃う。要件 5.7 に足した。
 3. **引き受け手の無い 46 行の持ち主**: 完了の後も本 spec の名前を残す。`property.toml` に持ち主の空の行は無い。機能の spec ができたらそちらへ移す。
 4. **起動の走査**: UI のスレッドで `Boot` の前に行い、所要は最初のタスクで測る。遅ければ「測ること」の 1 の順に直し、背景へ移すときは開発者に確かめる。
-5. **フォルダの外を指す `icon`**: 値なし。タスクトレイの扱いと揃う。要件 3.9 に足し、`COMPAT_ARCHITECTURE.md` 8 節の `icon` の行に書く。
+5. **フォルダの外を指す `icon`**: 値なし。タスクトレイの扱いと揃う。要件 3.9 に足し、`compat-architecture.md` 8 節の `icon` の行に書く。

@@ -25,7 +25,7 @@
 - `capability` の組み立て（`areka-kanade` の `events_baseware.rs`）と、起動の相 `BootCapability`。
 - 表と、要求・応答の実物との突き合わせのテスト。
 - 2.x の相手へ `capability` を送らない決まり。
-- 網羅台帳の `capability` の行と、`doc/COMPAT_ARCHITECTURE.md` の該当の記述。
+- 網羅台帳の `capability` の行と、`doc/compat-architecture.md` の該当の記述。
 
 ### Out of Boundary
 - `shiori3.rs`・`shiori4.rs` の見出しの読み書き。この spec はテストから読むだけで、本番の行を変えない。
@@ -166,7 +166,7 @@ crates/areka-kanade/src/schedule/
 - `doc/ukadoc-coverage/briefing.md` — `implemented` と `absent` の件数（987・990 行と、982 行の文）。2026-12-23 の数え直しでは 75 → 76・211 → 210。ほかの spec が先に入っていたら数え直す。
 - `doc/ukadoc-coverage/briefing-shiori.md` — 群 4 の件数（846 行と 866 行付近。25 → 24）、名前の並びから `capability` を外す、228 行からの文。この件数の間違いはテストが見つけない。
 - `doc/ukadoc-coverage/` の生成物 — `ukadoc-survey` の `report`・`report-summary`・`check` をこの順に走らせ、最後に `cargo test -p ukadoc-survey --test consistency` を通す。`check` が通るだけでは、`briefing.md` の件数の食い違いは見つからない。
-- `doc/COMPAT_ARCHITECTURE.md` — SHIORI/2.x の節の「送らない行」、8 章の表、文字コードを採用する前の要求の行（288 行）。288 行は、要求を 2 件から 3 件（`OnInitialize` → `capability` → `username`）に直し、`capability` の Reference は ASCII だけだと書く。この行の「実測」は `capability` に及ばないことも書く。`shiori_wiring.rs` の注記が 1 件多いのは、`GET Version` を数えているためである。
+- `doc/compat-architecture.md` — SHIORI/2.x の節の「送らない行」、8 章の表、文字コードを採用する前の要求の行（288 行）。288 行は、要求を 2 件から 3 件（`OnInitialize` → `capability` → `username`）に直し、`capability` の Reference は ASCII だけだと書く。この行の「実測」は `capability` に及ばないことも書く。`shiori_wiring.rs` の注記が 1 件多いのは、`GET Version` を数えているためである。
 
 ## System Flows
 

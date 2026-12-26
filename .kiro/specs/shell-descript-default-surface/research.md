@@ -100,7 +100,7 @@
 | 3.5 | `step_waiting`・`step_committed` | 制約 | 2.4 節 |
 | 3.6 | `ShellPropsTable::set_defaults` | 制約 | 未実装。5 節 |
 | 4.1・4.2 | 今のテストの足場 | 足りない | 6 節 |
-| 4.4・4.5 | `COMPAT_ARCHITECTURE.md`・`ledger/assets.toml` | 足りない | 直す行は要件の記述と一部違う（8 節） |
+| 4.4・4.5 | `compat-architecture.md`・`ledger/assets.toml` | 足りない | 直す行は要件の記述と一部違う（8 節） |
 
 ## 4. 実装の選択肢
 

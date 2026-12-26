@@ -93,7 +93,7 @@
 - **動く値の口は在る**: `SylphyaReader::register_pull`。読み手はほかのスレッドの返事を待ってはいけない約束なので、`currentghost.status` を `KanadeMsg::StatusQuery` で聞きに行く形は使えない。変わるたびに写した表から答える形が残る。
 - **カーソルの源ができた**: `shell-mouse-cursor` が cursor ブレスの読み手（`crates/areka-parsers/src/shell/cursor.rs` と `crates/areka-runtime/src/shell_cursor_table.rs`）を足した＝`currentghost.seriko.cursor.*` の 5 行は値を出せる。源が無いのは `currentghost.seriko.tooltip.*` の 5 行だけ（読み手は `shell-tooltip`）で、値なしのまま登記する。
 - **持ち主の外**: `currentghost.scope(ID).rect`・`scaling`・`currentmonitor.*` は着地済み。登録する形が重ならないようにする。
-- **触るファイル**: `crates/areka-session/src/ghost_session*.rs`（読み手と登録。手本は `ghost_session_scope_rect.rs`・`ghost_session_balloon_props.rs`）・面とカーソルの事実を写す所（`crates/areka-runtime/src/`）・シェルの一覧（`crates/areka-ghost/src/catalog_shells.rs` の `shells_for`＝最上位の `shell/` のシェルも並ぶ）・`crates/areka/src/mcp/get_property_tests.rs`（852・`currentghost.name` が値なしになる期待を値へ直す）・台帳 `property.toml`（38 行）・`doc/COMPAT_ARCHITECTURE.md` §8。`crates/areka/src/emo2_boot/` は無くなった。
+- **触るファイル**: `crates/areka-session/src/ghost_session*.rs`（読み手と登録。手本は `ghost_session_scope_rect.rs`・`ghost_session_balloon_props.rs`）・面とカーソルの事実を写す所（`crates/areka-runtime/src/`）・シェルの一覧（`crates/areka-ghost/src/catalog_shells.rs` の `shells_for`＝最上位の `shell/` のシェルも並ぶ）・`crates/areka/src/mcp/get_property_tests.rs`（852・`currentghost.name` が値なしになる期待を値へ直す）・台帳 `property.toml`（38 行）・`doc/compat-architecture.md` §8。`crates/areka/src/emo2_boot/` は無くなった。
 - **規模**: M（12〜16）。**先に要るもの**: 無し。
 - **優先度の区分**: C。**要件定義のモデル**: Opus。
 - **議題**: `currentghost.shelllist` に最上位の `shell/` のシェルを入れるか（推し＝メニューの「シェル」と同じ並び）。

@@ -48,7 +48,7 @@
 | 6.x | `scroll_marker.rs` の `PlaceScroll` | **制約** | 今は、字が増えると手動の位置を捨て（164）、自動の位置に着くと手動をやめる（116・237） |
 | 7.x | `lexer.rs` の `scan` | 広げる | 区間の読み分け |
 | 8.x | `strict.rs`・`check_script_judge.rs`・`areka-tools.md` の表 | 広げる | 点と文面 |
-| 9.x | 台帳 `sakura-script.toml`、`COMPAT_ARCHITECTURE.md` 263 行目 | 広げる | `decode.rs` の腕の上に `// ukadoc:` の行が要る（台帳の検査が根拠を求める） |
+| 9.x | 台帳 `sakura-script.toml`、`compat-architecture.md` 263 行目 | 広げる | `decode.rs` の腕の上に `// ukadoc:` の行が要る（台帳の検査が根拠を求める） |
 
 ## 3. 論点 a: 実行時に決まる長さを待てるか
 
@@ -270,7 +270,7 @@
 | `autoscroll` | 3 | `scroll_marker.rs`・`actor_scroll.rs`・`actor_held.rs`・`actor_present.rs` | M | 中: 終わりの順、行数の余り |
 | `\4`・`\5` | 4 | `move_cue.rs`・新しい計算のファイル・`frame/move_hold.rs`・`timed_move.rs` | M | 中: 距離と時間が未測定 |
 | 検査と strict の記録 | 2 | `strict.rs`・`check_script_judge.rs`・`areka-tools.md` | S | 低 |
-| 台帳・互換の記録・実機の確かめ | 2 | `sakura-script.toml`・`COMPAT_ARCHITECTURE.md` | S | 低 |
+| 台帳・互換の記録・実機の確かめ | 2 | `sakura-script.toml`・`compat-architecture.md` | S | 低 |
 | **計** | **23**（幅 21〜26） | | **L** | **中** |
 
 `\4`・`\5` を切り出すと、残りは 19 本（幅 17〜21）になる。

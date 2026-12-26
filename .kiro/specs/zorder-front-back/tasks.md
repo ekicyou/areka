@@ -178,7 +178,7 @@
   - ゴーストの側にだけ `seriko.zorder` を書いたゴーストで並び方が、`seriko.sticky-window` を書いたゴーストで動き方が変わる条件を書く
   - 覆した完了 spec の決めと、数字の形について測った結果と開発者の決めを書く。完了した spec の文書は直さない
   - 互換の記録に、前後の形とゴーストの側の値を受けないと読める行が残っていない
-  - _Boundary: doc/COMPAT_ARCHITECTURE.md_
+  - _Boundary: doc/compat-architecture.md_
   - タスク 8 を行うときは、8.4 の後に始める
   - _Depends: 1, 7.1, 7.2, 7.3_
   - _Dispatch: mechanical — 書く中身を設計が決めている_

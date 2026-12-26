@@ -203,7 +203,7 @@ SET 有効でない固定の値（`name`・`path`・`craftman*`・`homeurl` ほ�
 合わせると 19〜22 で、M（12〜16）には収まらない。外しても 16〜17 なので、見積もりは M の上限になる。
 
 - **推しの分け方**: `scope(ID).surface(ID2).rect` の 1 行だけを新しい spec へ移す（仮の名前 `surface-rect-preview-property`）。本 spec は 37 行、`sticky-window` を足すなら 38 行になる。移した先では、大きさを測る時間を先に測り、位置の計算の純粋な芯を取り出してから要件 4.6 の条件を決める。
-- **ほかの分け方**: 動く値（`surface.num`・`animation.num`・位置・`status`）と、定義の値（名前・カーソル・一覧）の 2 本に割る。どちらも S〜M になるが、同じ表・登録・台帳・`COMPAT_ARCHITECTURE.md` を 2 度触る。
+- **ほかの分け方**: 動く値（`surface.num`・`animation.num`・位置・`status`）と、定義の値（名前・カーソル・一覧）の 2 本に割る。どちらも S〜M になるが、同じ表・登録・台帳・`compat-architecture.md` を 2 度触る。
 - **分けない**: L として 1 本で進める。1 本の PR が大きくなり、一番危うい 1 行がほかの 37 行の着地を止める。
 
 ### 1,000 行に近いファイル
@@ -248,7 +248,7 @@ SET 有効でない固定の値（`name`・`path`・`craftman*`・`homeurl` ほ�
 | `seriko-missing-surface-default` | 無いサーフェスの `\s` の後の `surface.num` | **要件 3.7 とぶつかる**（7 節）。向こうが方針を決める |
 | `composite-shell` | `surface.num` の番号・面の一覧・`fold.rs`・`shell_target.rs` | 借りた面の番号が `surfacelist.all` に入るかは、どちらの要件にも無い |
 | `shell-tooltip` | ツールチップの 5 行・`shell_target.rs` | brief は「値を返す所と SET をどちらが作るかを要件で決める」としている。本 spec の【仮定 3】と合わせる |
-| `zorder-property` | `ghost_session*.rs` の登録・`COMPAT_ARCHITECTURE.md` 8 節 | 形は重ならない。`areka-sylphya` のソースに `zorder` と書くと見張りが落ちる（`zorder_property_deferral_tests.rs`） |
+| `zorder-property` | `ghost_session*.rs` の登録・`compat-architecture.md` 8 節 | 形は重ならない。`areka-sylphya` のソースに `zorder` と書くと見張りが落ちる（`zorder_property_deferral_tests.rs`） |
 | `system-property-values`・`property-catalog-lists` | `dotted.rs` の説明・`property.toml`・8 節 | 形は重ならない。`ghostlist(…)` の引き方とシェルの引き方（要件 9.6）は揃えたい |
 | `ghost-uuid` | 括弧の中を小文字にする処理（`key.rs`）・シェルの引き方 | 向こうが `key.rs` を直す。引く関数を 1 つにまとめておくと足しやすい |
 | `ghost-material-metadata` | `catalog.rs` の `Identity` | シェルの `craftmanurl`・`homeurl` を `Identity` に足さず、別に読めばぶつからない |

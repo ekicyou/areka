@@ -169,7 +169,7 @@ crates/areka-kanade/src/schedule/
 | `areka-kanade/src/schedule/events.rs` | 1,000 → 約 808 | 許可表を出し、再公開の 1 行を置く。ほかは変えない |
 | `areka-kanade/src/schedule/events_tests.rs` | 762 → 764 | 期待の集合に 2 語 |
 | `areka-kanade/src/schedule/raise_event_tests.rs` | 202 → 230 | 2 語が GET で通ること |
-| `dist/README.txt`・`doc/COMPAT_ARCHITECTURE.md` 8 章・`doc/ukadoc-coverage/ledger/{sakura-script,shiori}.toml` と作り直す報告 | — | 要件 7。実装のときに行う |
+| `dist/README.txt`・`doc/compat-architecture.md` 8 章・`doc/ukadoc-coverage/ledger/{sakura-script,shiori}.toml` と作り直す報告 | — | 要件 7。実装のときに行う |
 
 網羅台帳の `owner` と `roadmap-draft.md` の `owner_count` の登記は、実装を始めるときに行う。この文書だけの段では触らない。
 
@@ -353,7 +353,7 @@ stateDiagram-v2
 | 6.3 | 外の台本のイベント | TrayBalloonDesk | 席だけで宛先を決める | 判定 |
 | 6.4 | `check_script` | consumer_ledger | `("set", Some("trayballoon"))` | — |
 | 7.1 | 説明書 | 文書 | `dist/README.txt` | 文書の節 |
-| 7.2 | 互換の記録 | 文書 | `doc/COMPAT_ARCHITECTURE.md` 8 章 | 同上 |
+| 7.2 | 互換の記録 | 文書 | `doc/compat-architecture.md` 8 章 | 同上 |
 | 7.3 | 網羅台帳 | 文書 | 3 行と持ち主 | 同上 |
 | 8.1 | 先に測る | 測り | `measurements.md` | 実機で決まる値 |
 | 8.2 | 変えてよい所 | BalloonTrack | `on_raw` | 同上 |
@@ -723,7 +723,7 @@ pub(crate) fn read_balloon(lparam: LPARAM) -> Option<RawBalloon>;
 ## 文書（実装のときに書く）
 
 - **`dist/README.txt`**（「■ 通知領域のアイコン」の節に追記）: ゴーストが通知を出すことがある・アイコンの出ているパソコンでだけ出る・Windows の通知の設定か集中モードで出なくなる・設定の見方（「設定」→「システム」→「通知」）。説明書がマニュアルへ引っ越した後なら、その章に書く。
-- **`doc/COMPAT_ARCHITECTURE.md` 8 章**: 「議題と決定」の 12 行と理由。加えて、時間切れの台詞が通知の消えるより早く始まることがある・話の最中の時間切れの返事が今の話を置き換える・カンマを含む本文の書き方・続けて出したときに区別できない知らせは送らないこと。
+- **`doc/compat-architecture.md` 8 章**: 「議題と決定」の 12 行と理由。加えて、時間切れの台詞が通知の消えるより早く始まることがある・話の最中の時間切れの返事が今の話を置き換える・カンマを含む本文の書き方・続けて出したときに区別できない知らせは送らないこと。
 - **網羅台帳**: 3 行の `owner` を `tasktray-balloon` にする。タグは `degraded`（SSP 2.9.14 のトースト通知で出さないため）、2 つのイベントは `implemented` とし、`note` の壊れ方の文を実物に合わせる。測りの結果で正典と違う所が残ったら、イベントも `degraded` にする。台帳と `briefing-shiori.md` に在る「許可表は `schedule/events.rs`」の記述は `events_allowed.rs` に直す。報告は道具で作り直す。
 
 ## ほかの spec との分け合い

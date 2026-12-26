@@ -8,7 +8,7 @@
 
 ## Current State
 
-`areka-P0-network-update`（完了）の実装（正本はその spec の tasks.md の Implementation Notes の末尾と `doc/COMPAT_ARCHITECTURE.md` §8）:
+`areka-P0-network-update`（完了）の実装（正本はその spec の tasks.md の Implementation Notes の末尾と `doc/compat-architecture.md` §8）:
 
 - 手続き `crates/areka/src/update/procedure.rs`（`run_order`・`run_target`）がエンジン `areka_update::run` を 1 周回し、進捗をイベントへ写して送る。台詞の再生は待たない（kanade が単一 slot で置き換える）
 - ゴーストの成功の `OnUpdateComplete` と総括は「後送りの列」に入り、何か変わっていれば読み直し（同じゴーストへの知らせなしの切替）の後、新しいゴーストの起動の知らせ（kanade `BootOrigin::Updated`）と切替の終わりに送る。シェル・バルーンの `OnUpdateOther*` は読み直しの前に古いゴーストへ送る
@@ -28,7 +28,7 @@
 
 - 正典の発生順序どおりの順・間合いでイベントが届く（1〜4。5 は自動更新を持つかの裁定しだい）
 - 既知の制限「`OnUpdateResult` が `OnUpdateComplete` の台詞の終わりを待たない」が解ける（2 と同根）
-- `doc/COMPAT_ARCHITECTURE.md` §8 の該当行と網羅台帳の備考が新しい流れに揃う
+- `doc/compat-architecture.md` §8 の該当行と網羅台帳の備考が新しい流れに揃う
 
 ## Approach
 
@@ -99,7 +99,7 @@
   - `crates/areka/src/emo2_boot/update_cue.rs`（217）・`crates/areka/src/ghost_session.rs`（873）
   - 対象ごとの読み直しをするなら `crates/areka/src/emo2_boot/shell_balloon_switch.rs`（442）・`emo2_boot/ghost_switch.rs`（891）
   - `crates/areka-update/src/{lib.rs 393, error.rs}`（MD5 の取り直し・`run` の中の `md5::md5_hex` の比較）
-  - `doc/COMPAT_ARCHITECTURE.md` §8・`doc/ukadoc-coverage/ledger/shiori.toml` の備考
+  - `doc/compat-architecture.md` §8・`doc/ukadoc-coverage/ledger/shiori.toml` の備考
   - kanade は触らない見込み（触るなら `schedule/talk_gap.rs`）
 - 議題（答えで作業が変わるものだけ）: 前回までのまま（対象ごとの読み直しの単位・自動更新〔差 5〕を本 spec で持つか）。新しく足すものは無い。
 - 見つけた穴: なし。並走の照合: `emo2_boot/{ghost_switch, shell_balloon_switch}.rs`・`ghost_session.rs` を触る spec（`makoto-dll-host` の ⒝・`mcp-reload`・`mcp-tool-entrances` の後続）と同時に走らせない。kanade を触らずに済めば、kanade の列の spec（`mouse-drag-events`・`balloon-lifecycle-events`・`property-query-channels`）とは並べられる。
@@ -113,7 +113,7 @@
   - C3 で本 spec の触るファイルに入った変更は 0: `crates/areka/src/update/`（`procedure.rs` 383・`worker.rs` 263・`desk.rs` 703）・`emo2_boot/update_cue.rs`（217）・`ghost_session.rs`（873）・`emo2_boot/shell_balloon_switch.rs`（442）・`ghost_switch.rs`（891）・`crates/areka-update/src/lib.rs`（393）。kanade の `schedule/talk_gap.rs`（261）も 0 行＝棚卸㉑の「`AwaitTalkGap` で足りる見込み」はそのまま。
   - kanade は `mouse-drag-events` で `msg.rs`・`schedule/{events, steady, mod}.rs`・`lib.rs` が少し変わった（ドラッグの 2 イベント）。本 spec は kanade を触らない見込みなので影響なし。`steady.rs` は 947 行・`schedule/mod.rs` は 938 行＝もし kanade に手を入れるなら新しいファイルへ。
   - `crates/areka/src/update/desk.rs` は 703 行。手続きの順を組み替えて伸ばすなら、1,000 行の上限を見ながら兄弟のファイルへ出す。
-- 触るファイル（並走の照合用）: 棚卸㉑のまま＝`crates/areka/src/update/{procedure.rs, worker.rs, desk.rs}` と兄弟のテスト・`emo2_boot/update_cue.rs`・`ghost_session.rs`・（対象ごとに読み直すなら）`emo2_boot/{shell_balloon_switch, ghost_switch}.rs`・`crates/areka-update/src/{lib.rs, error.rs}`・`doc/COMPAT_ARCHITECTURE.md` §8・`doc/ukadoc-coverage/ledger/shiori.toml` の備考。
+- 触るファイル（並走の照合用）: 棚卸㉑のまま＝`crates/areka/src/update/{procedure.rs, worker.rs, desk.rs}` と兄弟のテスト・`emo2_boot/update_cue.rs`・`ghost_session.rs`・（対象ごとに読み直すなら）`emo2_boot/{shell_balloon_switch, ghost_switch}.rs`・`crates/areka-update/src/{lib.rs, error.rs}`・`doc/compat-architecture.md` §8・`doc/ukadoc-coverage/ledger/shiori.toml` の備考。
 - 共有しうる相手: `update-check-options`（同じ `update/`・`update_cue.rs`＝本 spec の後に直列）・`shell-companion-balloon`（`shell_balloon_switch.rs`・`ghost_switch.rs`・`ghost_session.rs`）・`mcp-reload`（`ghost_session.rs`）・`coverage-roadmap-refresh`（台帳の `shiori.toml`）。
 - 議題（答えで作業が変わるものだけ）: 前回までのまま（対象ごとの読み直しの単位・自動更新〔差 5〕を本 spec で持つか）。
 - 見つけた穴: なし。
@@ -126,7 +126,7 @@
   - `crates/areka/src/emo2_boot/ghost_switch.rs` は `ghost-standard-balloon` で 902 行になった。更新の窓口を呼ぶ 3 か所（切替の終わりの `on_switch_end` が 2 つ・定常の到達の `on_steady` が 1 つ）はここに在る。
   - エンジン（`crates/areka-update/src/lib.rs`）は今も、MD5 が合わなければその場で失敗する（取り直さない）。
 - 触るファイル:
-  - 必ず: `crates/areka/src/update/{procedure.rs 383, worker.rs 263, desk.rs 703, mod.rs, refs.rs}` と兄弟のテスト・`crates/areka-update/src/{lib.rs 393, error.rs}`・`doc/COMPAT_ARCHITECTURE.md` §8・台帳 `shiori.toml` の備考。
+  - 必ず: `crates/areka/src/update/{procedure.rs 383, worker.rs 263, desk.rs 703, mod.rs, refs.rs}` と兄弟のテスト・`crates/areka-update/src/{lib.rs 393, error.rs}`・`doc/compat-architecture.md` §8・台帳 `shiori.toml` の備考。
   - 対象ごとに読み直す場合だけ: `emo2_boot/ghost_switch.rs`・`emo2_boot/shell_balloon_switch.rs`。
   - 外せる見込み: `emo2_boot/update_cue.rs`（台本の受け口。順の組み替えでは変えるものが無い）・`ghost_session.rs`（更新の窓口の登記の 1 行だけ）。
 - 規模: 10〜14 タスク。

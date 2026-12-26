@@ -152,7 +152,7 @@ tests/
 | `region.rs`・`region_inline_limit_tests.rs` | 468・— | `region.rs` の説明だけ直す。テストの説明文の「未実装」は 11.2 により残す |
 | `lib.rs` | 702 → 約 745 | 宣言と一覧。純粋層の数は 122 → 131、除外の一覧に `actor_typeset_*` の 2 本 |
 
-ほかに `crates/areka-parsers/src/balloon/model.rs`（828 → 約 864）・`parse.rs`（259 → 約 264）・`mod.rs`、`doc/COMPAT_ARCHITECTURE.md` §8。実機の記録は `.kiro/specs/text-typesetting/verification/real-machine.md` に置く。
+ほかに `crates/areka-parsers/src/balloon/model.rs`（828 → 約 864）・`parse.rs`（259 → 約 264）・`mod.rs`、`doc/compat-architecture.md` §8。実機の記録は `.kiro/specs/text-typesetting/verification/real-machine.md` に置く。
 
 ## 字の分類と切れ目の判定（`kinsoku.rs`）
 
@@ -541,10 +541,10 @@ impl TalkLookahead {
 | 11.1, 11.2 | 既定と既存のテストの維持 | 全文への接続 | 今の経路・変えない 4 つの形 | — |
 | 11.3, 11.4 | 決定論のテスト | Testing Strategy | `FixedMetrics` | — |
 | 11.5 | 同梱のバルーンに書かない | Out of Boundary | — | — |
-| 11.6 | §8 の記録 | `doc/COMPAT_ARCHITECTURE.md` | — | — |
+| 11.6 | §8 の記録 | `doc/compat-architecture.md` | — | — |
 | 11.7 | 実機の記録 | `verification/real-machine.md` | — | — |
 
-`doc/COMPAT_ARCHITECTURE.md` §8 には 1 行を足し、「折返し基準 `wordwrappoint` と描画範囲 `validrect` の二段構え」の行の「未実装で、引受先は…」を直す。載せる内容は要件 11.6 のとおりで、CSS との違いには次を挙げる。① 既定は `auto` でなく `anywhere`。② サを `loose` でも禁止する。③ `～` を `〜` と同じに扱う。④ 英数字の並びと空白の扱いは CSS の別のプロパティの範囲だが、`line_break` に連動させる。
+`doc/compat-architecture.md` §8 には 1 行を足し、「折返し基準 `wordwrappoint` と描画範囲 `validrect` の二段構え」の行の「未実装で、引受先は…」を直す。載せる内容は要件 11.6 のとおりで、CSS との違いには次を挙げる。① 既定は `auto` でなく `anywhere`。② サを `loose` でも禁止する。③ `～` を `〜` と同じに扱う。④ 英数字の並びと空白の扱いは CSS の別のプロパティの範囲だが、`line_break` に連動させる。
 
 ## Testing Strategy
 

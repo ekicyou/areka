@@ -153,7 +153,7 @@ crates/areka-seriko/src/
 
 ### 直すファイル（文書）
 
-- `doc/ssp-mcp/areka-tools.md`・`doc/COMPAT_ARCHITECTURE.md`・`doc/ukadoc-coverage/ledger/assets.toml`・`doc/ukadoc-coverage/ledger/sakura-script.toml`。中身は「文書」の節に書く。
+- `doc/ssp-mcp/areka-tools.md`・`doc/compat-architecture.md`・`doc/ukadoc-coverage/ledger/assets.toml`・`doc/ukadoc-coverage/ledger/sakura-script.toml`。中身は「文書」の節に書く。
 
 ### 触らないファイル
 
@@ -204,7 +204,7 @@ flowchart TD
 | 4.5 | strict と `check_script` の条件と種類 | `judge`・`surface_missing`（変えない） | `kind()` は `missing_surface` のまま | — |
 | 4.6 | 文面 | `strict.rs` | `MSG_SURFACE_ABSENT`・`MSG_MISSING_SURFACE` | — |
 | 5.1 | 決定論のテスト | 「Testing Strategy」 | `ActorRig`・純関数 | — |
-| 5.2 | 対応表 §8 | `COMPAT_ARCHITECTURE.md` | 1 行 | — |
+| 5.2 | 対応表 §8 | `compat-architecture.md` | 1 行 | — |
 | 5.3 | 網羅台帳 | `ledger/*.toml` の 4 行 | `note` | — |
 | 5.4 | MCP の道具の説明 | `areka-tools.md` | 例 2 つ・表 4 つ | — |
 
@@ -382,7 +382,7 @@ pub const MSG_SURFACE_ABSENT: &str =
 | `strict-points` の `SurfaceUnresolved`・`SurfaceAbsent`（310・311） | 種類の欄に場合をかっこで足す。赤と緑の台本は変えない |
 | 記録を書かない所の表（323 の近く） | seriko の `log_surface_fell_back`・`log_surface_absent` の行を足す。理由は「同じ ID の集まりで `SurfaceAbsent` が記録済み（まだ組み立てていないスコープは診ない）」。「合成失敗」の行に、面の無い `\s` は seriko が先に除くことを足す |
 
-### `doc/COMPAT_ARCHITECTURE.md` §8
+### `doc/compat-architecture.md` §8
 
 `descript-window-keys` の既定の面の行（459）の次に 1 行を足す。
 

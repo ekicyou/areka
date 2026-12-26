@@ -201,7 +201,7 @@ crates/areka/src/session_tests/file_watch_session_tests.rs # タグから返事�
 | テストの表 | — | `script_restriction_tests.rs`（`probe_for`・期待の旗）、`consumer_ledger_test_support.rs`（見本 2 つ）、`areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`（受け口 13 → 14）、`runtime_boot_tests.rs`（17 → 18）、`tick_gate_config_producers_tests.rs`（起こす側の一覧）、`request_origin_tests.rs` |
 | `crates/areka-update/src/delete.rs`（**W4 が外れたときだけ**） | 167 → 約 175 | `remove_dir_all` の直前に `before_replace` と同じ口を足す |
 | `crates/areka-update/src/lib.rs`・`crates/areka/src/update/worker.rs`（**W4 が外れたときだけ**） | — | 口を `areka_update::run` の引数から `delete.rs` まで渡す。`areka-update` は `areka-session` を知らないので、何もしない既定を持つ trait で受ける |
-| 文書 | — | `doc/COMPAT_ARCHITECTURE.md` §8、`doc/ssp-mcp/areka-tools.md`、`.kiro/steering/structure.md`（crate の節）、`THIRD-PARTY-NOTICES.md`（作り直す） |
+| 文書 | — | `doc/compat-architecture.md` §8、`doc/ssp-mcp/areka-tools.md`、`.kiro/steering/structure.md`（crate の節）、`THIRD-PARTY-NOTICES.md`（作り直す） |
 
 `script_restriction_tests.rs` の `signal_came_out` は、引数を `[選別子]` から `[選別子, "probe"]` に変える。`NoUserBreakCueSink` は第 1 引数しか見ないので結果は変わらない。`FileWatchSink` の合図は「`FileWatchCue::Start` が出たか」とする。外部扱いのときに出る `Refused` は合図に数えない。
 
@@ -739,7 +739,7 @@ SSP は要らない。OS の部品のタスクの初めに、本物のフォル�
 
 ### Documents
 
-- `doc/COMPAT_ARCHITECTURE.md` §8: A1〜A17 と B1 の決めと根拠、W6・W8・W9 の限界、改行を含む `--async` の扱い（要件 4.14）、属性だけの変化を知らせないこと。
+- `doc/compat-architecture.md` §8: A1〜A17 と B1 の決めと根拠、W6・W8・W9 の限界、改行を含む `--async` の扱い（要件 4.14）、属性だけの変化を知らせないこと。
 - 網羅台帳: 目録に 4 項目が在れば、状態・担当・根拠の URL を書く。無ければ `ukadoc-catalog-refresh` が行を足すときに書く。
 - 担当の列挙の説明に、2 つのタグの ukadoc の URL を書く。
 

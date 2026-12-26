@@ -183,7 +183,7 @@ crates/areka-seriko/tests/fixtures/script-triggers/
 
 `compile.rs` は、`main` に設計の在る spec が全部入ると 960 行前後になる（`talk-flow-tags` の設計の見積もり）。着手した時に測り、この spec の 13 行で 1,000 行を超えるなら、同 spec の設計が決めた分け方を先に行う。
 
-文書（実装のときに直す）: `doc/ssp-mcp/areka-tools.md`・`doc/COMPAT_ARCHITECTURE.md` §8・`doc/ukadoc-coverage/ledger/{assets,sakura-script}.toml`・`doc/ukadoc-coverage/roadmap-draft.md` の担当の数・`.kiro/specs/completed/parallel-visual-script/brief.md` と `.kiro/specs/anim-script-control/brief.md` の申し送り（まだ写されていなければ）。
+文書（実装のときに直す）: `doc/ssp-mcp/areka-tools.md`・`doc/compat-architecture.md` §8・`doc/ukadoc-coverage/ledger/{assets,sakura-script}.toml`・`doc/ukadoc-coverage/roadmap-draft.md` の担当の数・`.kiro/specs/completed/parallel-visual-script/brief.md` と `.kiro/specs/anim-script-control/brief.md` の申し送り（まだ写されていなければ）。
 
 名前の読み取りが `main` に無いときは、「名前の読み取りが無い場合」の表のファイルが加わる。
 
@@ -735,11 +735,11 @@ pub fn animation_missing(facts: &dyn SkinLookup, surface_id: u32, text: &str) ->
 | A9: `\e` だけの台本 | 動く。バルーンは消えない | 台詞を出したまま `\e` を送る | `on_start` の空の枝の知らせを外す |
 | A10: `\e` の無い台本・`\-` | 動かない | 同じ面で `あ` と `あ\e` を比べる | `scan` が末尾でも `script_end` を控える |
 
-どれが外れても、知らせの口・引き金の語・選び方の表という骨組みは変わらない。元のゴーストとシェルには触らず、写しで測る。測れなければ仮の答えのまま実装し、測れなかった項目を `doc/COMPAT_ARCHITECTURE.md` §8 に「測っていない」と書き、実装の最後の報告でも 1 つずつ挙げる。
+どれが外れても、知らせの口・引き金の語・選び方の表という骨組みは変わらない。元のゴーストとシェルには触らず、写しで測る。測れなければ仮の答えのまま実装し、測れなかった項目を `doc/compat-architecture.md` §8 に「測っていない」と書き、実装の最後の報告でも 1 つずつ挙げる。
 
 ## 文書
 
-- `doc/COMPAT_ARCHITECTURE.md` §8: 「台本から始めるアニメーション」の節を足し、A1〜A14・SSP の測りの結果・定義の場所を書く。「interval の組み合わせ」の組める範囲に `yen-e` を足す。「animation の option」の `exclusive` に、長さ 0 の数え方と終わった区間の控えを書く。
+- `doc/compat-architecture.md` §8: 「台本から始めるアニメーション」の節を足し、A1〜A14・SSP の測りの結果・定義の場所を書く。「interval の組み合わせ」の組める範囲に `yen-e` を足す。「animation の option」の `exclusive` に、長さ 0 の数え方と終わった区間の控えを書く。
 - `doc/ssp-mcp/areka-tools.md`: ⑶ の種類を 8 つにして `missing_animation` の行を足す。表の 2 行目の例から `\i[5]` を外し、`\m[umsg,0,0]` に替える。18 行目（出る台本 `\s[0]\i[99999]`・出ない台本 `\s[0]\i[1]`）を足す。表の下の `row01`〜`row17`・17 行と書いた所も直す。`check_script` のツールの説明（`crates/areka-mcp/src/tools/check_script.rs`）の無い ID を挙げる所に `\i` を足す。「名前だけ予約した種類」から `missing_animation` を外す。⑷ に、面が字面で決まらない `\i` と切り替えの後の `\i` を足す。⑸ の「診断の基準」の例からも `\i[…]` を外す。⑺ は次を直す。検出点の表に `AnimationAbsent` を足し、種類の数と予約の数を直す。「`check_script` と同じ集まりになる」の条件に「面が台本の字面で決まらない `\i` に、始められない物を持たない」を足す。「記録の順」の例外に、seriko が当てる時に決める `AnimationAbsent` を足す。
 - 網羅台帳: `yen-e`・`animation*.name`・`\i[ID番号]` を `implemented`・担当 `seriko-script-triggers` にし、備考を書き直す。`never` は、台本から呼ぶ口が無いと書いた 1 文だけを直す。担当の数を `roadmap-draft.md` に写す。
 - 申し送り: 次の文を 2 本の `brief.md` の末尾へ書く。文書だけのウェーブは自分の spec の中しか変えられないので、文面だけをここに置く。`parallel-visual-script` は開発が進んでいるので、実装を待たずに、棚卸かその spec のセッションが写す。

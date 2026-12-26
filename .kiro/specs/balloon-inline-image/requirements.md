@@ -30,7 +30,7 @@
   - `ghost/master` を基準にしたパス・絶対パス・base64 の画像（`"data:image/png;base64,…"`）。
   - 折り返し・行の高さ・スクロール・消去・追記・選択肢とリンク（`\_a`）の範囲の中での動き。
   - 台本の確かめ（`check_script`・strict）と `dump_balloon` での扱い、決定論のテスト、実機の確かめ。
-  - 網羅台帳 `sakura-script.toml` の `inline` の 3 行と、互換の対応表 `doc/COMPAT_ARCHITECTURE.md` §8 の記載。
+  - 網羅台帳 `sakura-script.toml` の `inline` の 3 行と、互換の対応表 `doc/compat-architecture.md` §8 の記載。
 - **Out of scope**:
   - 座標の形。今と同じに何も描かず、台本の確かめの答えも変えない。引受先は `balloon-image-layer`（この討議で切り出した）。
   - exe/dll のリソース（引受先は `balloon-image-layer`）・URL・プラグインのフォルダの探索・パスの中の環境変数・`--source`。
@@ -44,7 +44,7 @@
   - `range-choice-tag` は `\__q` の範囲を作る。この spec は、範囲の中の画像が 1 文字として数えられることを受け持つ。どちらが先に着地してもよい。
   - `text-typesetting`・`balloon-inline-image`・`text-ruby` は、文字の並びに置く項目の種類を分け合う。先に設計が `main` に入った spec の決めに、後の 2 本が従う。この spec は、画像 1 つがつなぎ目でどう切れるかを要件 7 で決める。
   - 行の中の印（`\![*]`・`%*`）は 1 文字分の枠に絵を出す働きで、着地済みである。この spec は印の見た目と並びを変えない。
-  - `--clipping`・`--scaling` の値の読み方は、シェルの element定義で決めた読み方（`doc/COMPAT_ARCHITECTURE.md` §8）にそろえる。欄の区切り方は `\_b` と element定義で違う。
+  - `--clipping`・`--scaling` の値の読み方は、シェルの element定義で決めた読み方（`doc/compat-architecture.md` §8）にそろえる。欄の区切り方は `\_b` と element定義で違う。
 
 ## 実装で最初に測ること
 次の値は Windows の SSP でしか測れない。この文書では仮の答えを書いた。実装の最初に SSP で測り、答えが違えば、対応する要件を直してから先へ進む。
@@ -146,7 +146,7 @@
 5. When `横 縦` の片方だけが 0 である, the areka shall もう片方に合わせて縦横比を保つ。
 6. The areka shall 拡大縮小した後の幅と高さを、それぞれ 1〜4096 画素に収める。
 7. If 値が足りない、または読めない, the areka shall その `--scaling` を書かれていないものとし、理由を警告の水準で記録する。
-8. The areka shall `0 0`・サイズ 0・端数・小数の `%`・2 つ以上の `--scaling` を、`doc/COMPAT_ARCHITECTURE.md` §8 で決めた element定義の `--scaling` と同じに扱う。
+8. The areka shall `0 0`・サイズ 0・端数・小数の `%`・2 つ以上の `--scaling` を、`doc/compat-architecture.md` §8 で決めた element定義の `--scaling` と同じに扱う。
 
 ### Requirement 7: 現れ方と消え方・追記のつなぎ目
 **Objective:** As a 利用者, I want 画像が文字と同じ順に現れて同じに消えること, so that 台詞の流れの中で画像を見られる
@@ -209,7 +209,7 @@
 #### Acceptance Criteria
 1. When 実装が終わる, the areka shall 網羅台帳 `sakura-script.toml` の `inline` の 3 行を、扱わないオプションと指し方が分かる注記とともに、実装した状態に直す。
 2. When 実装が終わる, the areka shall 座標の形の 3 行を実装していない状態のまま残す。
-3. When 実装が終わる, the areka shall 正典の既定（左上の色を透過する）と 4.1 の差、そろえ方・行の高さ・読めない値・出せない画像の扱いの決めを、SSP の測りの答えとともに `doc/COMPAT_ARCHITECTURE.md` §8 に書く。
+3. When 実装が終わる, the areka shall 正典の既定（左上の色を透過する）と 4.1 の差、そろえ方・行の高さ・読めない値・出せない画像の扱いの決めを、SSP の測りの答えとともに `doc/compat-architecture.md` §8 に書く。
 4. When 実装が終わる, the areka shall `check_script` の説明（`doc/ssp-mcp/areka-tools.md`）を要件 10 の答えに合わせる。
 
 ### Requirement 12: 確かめ

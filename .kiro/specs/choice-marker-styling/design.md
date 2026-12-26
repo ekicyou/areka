@@ -157,7 +157,7 @@ graph TB
 ### 文書（実装のときに直す）
 
 - `doc/ukadoc-coverage/ledger/sakura-script.toml`（10 行）・`assets.toml`（21 行）
-- `doc/COMPAT_ARCHITECTURE.md` §8、`doc/anchor-compat.md` の 2.1 の 8（マウスが乗ったアンカーの見た目に枠と下線が加わる）
+- `doc/compat-architecture.md` §8、`doc/anchor-compat.md` の 2.1 の 8（マウスが乗ったアンカーの見た目に枠と下線が加わる）
 - 互換の記録には、反転の印のバルーンで `\f[cursormethod,notcopypen]` を書くと、塗りが選択中の文字の色と同じになって字が見えないことも書く（要件 4.8 のとおりの動き）
 
 ## System Flows

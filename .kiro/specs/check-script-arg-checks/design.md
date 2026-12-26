@@ -145,7 +145,7 @@ crates/
 | `crates/areka/src/update/update_cue.rs` | 210 → 約 110 | `parse_update_command` を再輸出にする。`Refusal`・`Parsed` はテストだけが名前で使うので `#[cfg(test)]` で再輸出する |
 | `crates/areka/src/mcp/check_script_judge.rs` | 155 → 約 160 | `command_points` を使い、`Cursor` の腕を足す |
 | `doc/ssp-mcp/areka-tools.md` | 507 → 約 560 | ⑶・⑷・⑺（「文書」の節） |
-| `doc/COMPAT_ARCHITECTURE.md`・`doc/ukadoc-coverage/ledger/sakura-script.toml` | — | 移した関数の置き場を書いた行のパスだけ（「文書」の節） |
+| `doc/compat-architecture.md`・`doc/ukadoc-coverage/ledger/sakura-script.toml` | — | 移した関数の置き場を書いた行のパスだけ（「文書」の節） |
 | `.kiro/steering/structure.md` | — | Runtime Crate の節に「上の層の受け口が使う引数の判定は `*_args.rs` に置く」を 1 行 |
 
 テストのファイルの変更は「Testing Strategy」に書く。`look_class.rs` を足すので、実装するときは roadmap の「1 ウェーブに 1 本だけの席」の ⑵（emo-text に新しいソースファイルを足す spec）を使う。
@@ -513,7 +513,7 @@ pub fn bind_args_malformed(tokens: &[&str]) -> bool;
 - 「strict の記録は書かない所」の表から「`\f` の値の誤り（`BadValue`）」の行を除く。文字の層の `apply_font_args` の行の理由に `ArgumentsRefused` を足し、「各受け口・seriko・文字の層が引数の誤りで出す警告」の行（理由: 同じ判定で `Arguments*` が記録済み）を足す。
 - 「`ignored` について」を「areka がまだ対応していないタグか引数で、台本の誤りではない」にする。
 
-**置き場を書いた行**: `COMPAT_ARCHITECTURE.md` の「定義点」が `parse_update_command`・`script_request`・`classify`・`classify_jump` を指す 5 行（372・373・374・429・431 行目）と、`sakura-script.toml` の「根拠の場所」が `ScriptRequest::Url`・`classify`・`classify_jump` を指す 7 行（1417・1974・2178・2222・2248・2351・5295 行目）と `parse_update_command` を指す 3 行（3786・3824・3843 行目）のパスを、新しいファイルへ直す。台帳の `owner` は触らない。
+**置き場を書いた行**: `compat-architecture.md` の「定義点」が `parse_update_command`・`script_request`・`classify`・`classify_jump` を指す 5 行（372・373・374・429・431 行目）と、`sakura-script.toml` の「根拠の場所」が `ScriptRequest::Url`・`classify`・`classify_jump` を指す 7 行（1417・1974・2178・2222・2248・2351・5295 行目）と `parse_update_command` を指す 3 行（3786・3824・3843 行目）のパスを、新しいファイルへ直す。台帳の `owner` は触らない。
 
 ## Error Handling
 

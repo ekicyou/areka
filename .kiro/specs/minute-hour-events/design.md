@@ -156,7 +156,7 @@ flowchart TD
 
 ### 変えるファイル（文書・実装のとき）
 
-`doc/ukadoc-coverage/`（台帳の 3 行・報告・`briefing.md` の件数）と `doc/COMPAT_ARCHITECTURE.md` §8。中身は「文書」の節に書く。
+`doc/ukadoc-coverage/`（台帳の 3 行・報告・`briefing.md` の件数）と `doc/compat-architecture.md` §8。中身は「文書」の節に書く。
 
 ## Components and Interfaces
 
@@ -606,7 +606,7 @@ script 種別の記録は、台本が返ったときに元のイベントの名�
 - **実装の始め**: 網羅台帳の `OnMinuteChange`・`OnHourTimeSignal` の `owner` を登記し、`roadmap-draft.md` に `[[spec]]` の行（`owner_count = 2`）が無ければ足して、`[briefs].count` を行数に合わせる。
 - **網羅台帳 `ledger/shiori.toml`**: 2 行を `implemented` にし、根拠に許す名前の表・`events_time.rs`・送る所・テストを書く。`OnSecondChange` の行は、構築関数の場所を `events_time.rs` に直し、Reference4 を載せたことを足す（8.6）。`OnHourTimeSignal` の行に在る「`OnHour` は載せない」の説明は残す。測れなかった項目は「未確認」と書く。報告を道具で作り直し、`briefing.md` の件数を直して `cargo test -p ukadoc-survey` を通す。
 - 許す名前の表をこの spec が移すなら、台帳と `briefing-shiori.md` に在る「許可表は `schedule/events.rs`」の記述を `events_allowed.rs` に直す。
-- **`doc/COMPAT_ARCHITECTURE.md` §8**（8.7）: 次の行を足す。
+- **`doc/compat-architecture.md` §8**（8.7）: 次の行を足す。
   - 3 つが重なるときの順と、先に台本が返ったときの後のイベント。
   - 「1 分ごと」の数え方と、時計が飛んだとき（進んだ・1 分未満の戻り・1 分以上の戻り）。
   - 正時の待ちの期限と、終了・切り替えで捨てること。

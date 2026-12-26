@@ -554,7 +554,7 @@ SHIORI への要求に `SecurityLevel`（出どころから `local`／`external`
 **2026-10-24 の追加（`shiori2-protocol`）**: `shiori2-protocol` の行を 1 行足した。この spec が SHIORI/2.x の相手の
 版を読み込みの直後の `GET Version` で決め、2.x の応答も 3.0 と同じ振り分けで読むようにしたので、台帳 `ledger/shiori.toml`
 の 1 項目（応答のステータスコード）の宛先をこの spec にした（それまで宛先が空だった・状態は実装済みのまま）。2.x の要求の形は
-ukadoc に項目が無いので台帳に行を作らず、`doc/COMPAT_ARCHITECTURE.md` §8 にだけ置いた。この項目は `linkage.md` の束
+ukadoc に項目が無いので台帳に行を作らず、`doc/compat-architecture.md` §8 にだけ置いた。この項目は `linkage.md` の束
 「SHIORI の要求と応答」に属するので、段階 A の表の「SHIORI の要求と応答」の行にこの spec（1 件）を足した。1 件は ⑴（全数）にも
 ⑵（過半）にも当たらないので、候補 spec 名の案の欄は変えていない。足した行の中身は `stage = "A"`・
 `bundle = "SHIORI の要求と応答"`・`owner_count = 1`・`wave = "C11-⑧"` で、段階は「SHIORI の要求と応答」が順位表で置かれている
@@ -1990,7 +1990,7 @@ SHIORI の調査から届いた是正候補のうち、写真に写っている 
 | `areka-P0-balloon-lifecycle-events` | 表示寿命 5 件（下に全列挙） | 分割 ⑵ でこの spec の持ち分になったが、台帳の宛先は分割元の `balloon-canon-residue` のままである。宛先をこの spec へ移す。台帳の備考と受け渡し口の注記が名指ししている所有者名も同じ読み替えが要る（**2026-10-06 解消**: 3 つのイベントと `\![set,balloontimeout,時間]` の 4 件は、この spec が送る・読むようにして宛先をこの spec へ移し、台帳の備考を書き直した。受け渡し口の型 `BalloonLifecycleNotice` は消した。残る `\x[noclear]` は `talk-fast-forward` が持つ仕事で、宛先は分割元のまま） |
 | `areka-P0-status-execution-states` | `ukadoc:list_sakura_script:_5c_21_5benter_2cnouserbreakmode_5d:1` | 説明書が書いている綴りが正典のどの項目にも当たらない。正典の綴りへ直す。**この 1 件は重い**——その項目の担当を主張している説明書自身が違う綴りを書いている |
 | `areka-P0-charset-canon` | 宛先の欄が空の 6 件（下に全列挙） | 説明書は範囲にも範囲外にもこの 6 件を挙げていない。範囲に入れるか対象外と書くかを決める。**これは誤りではなく沈黙なので、台帳の備考には何も書かれていない** |
-| `areka-P0-sylphya-set-ledger` | サウンドの語彙 18 件（下に全列挙） | 説明書はサウンドの語彙族の登記と台帳の宛先の記入を自分の範囲だと書いているが、台帳の宛先は 18 件とも `property-catalog-lists` である。どちらが持つかを決める（**2026-09-17 解消**: 記録用の語彙表 `SOUND_PROP_NAMES` は `areka-P0-sylphya-set-ledger`〔PR#151〕、値の導出と台帳の宛先は `property-catalog-lists` のまま。正本は `doc/COMPAT_ARCHITECTURE.md` §8 の【所有の相互参照】行） |
+| `areka-P0-sylphya-set-ledger` | サウンドの語彙 18 件（下に全列挙） | 説明書はサウンドの語彙族の登記と台帳の宛先の記入を自分の範囲だと書いているが、台帳の宛先は 18 件とも `property-catalog-lists` である。どちらが持つかを決める（**2026-09-17 解消**: 記録用の語彙表 `SOUND_PROP_NAMES` は `areka-P0-sylphya-set-ledger`〔PR#151〕、値の導出と台帳の宛先は `property-catalog-lists` のまま。正本は `doc/compat-architecture.md` §8 の【所有の相互参照】行） |
 
 ### 全列挙
 

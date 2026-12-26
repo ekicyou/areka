@@ -149,10 +149,10 @@
   - _Dispatch: standard — 画素の比べ方を組む_
   - _Requirements: 6.11, 9.3_
 - [ ] 6.2 互換性の文書とコードの説明を直す
-  - `doc/COMPAT_ARCHITECTURE.md` §8 に要件 11.6 の内容と、`design.md` が挙げる CSS との違い 4 点を書く。ぶら下げを「未実装」とする記述を、文書とソースの説明から消す（既存のテストの説明文は 11.2 により残す）
+  - `doc/compat-architecture.md` §8 に要件 11.6 の内容と、`design.md` が挙げる CSS との違い 4 点を書く。ぶら下げを「未実装」とする記述を、文書とソースの説明から消す（既存のテストの説明文は 11.2 により残す）
   - 同梱のバルーンの定義に差分が無いことを確かめる
   - ソース（テストを除く）と §8 を検索して、ぶら下げの「未実装」が 0 件になる
-  - _Boundary: doc/COMPAT_ARCHITECTURE.md, layout, layout_scan, region_
+  - _Boundary: doc/compat-architecture.md, layout, layout_scan, region_
   - _Dispatch: mechanical — 書く内容が設計に在る_
   - _Requirements: 11.5, 11.6_
 - [ ] 6.3 Windows の実機で縦書きのバルーンを確かめる

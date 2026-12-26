@@ -41,7 +41,7 @@
 
 ## Scope
 
-- **In**: 上の 3 つのイベントと拡張情報・フォールバック・許可の表の行・網羅台帳の 3 行と `doc/COMPAT_ARCHITECTURE.md` §8 の行・決定論のテスト・実機の確かめ。
+- **In**: 上の 3 つのイベントと拡張情報・フォールバック・許可の表の行・網羅台帳の 3 行と `doc/compat-architecture.md` §8 の行・決定論のテスト・実機の確かめ。
 - **Out**: 外部のアプリやプラグインが送る同名のイベント（SSTP で届く分は `sstp-receive`）。再生の操作（一時停止・次の曲）。iSing4U だけが対応する拡張情報（`rating`・`playcount`・`composer`・`uniqueid`・`playlist`）。
 
 ## Boundary Candidates

@@ -39,7 +39,7 @@
 - 更新が頼む読み直しの入口と、その終わりを更新の窓口へ知らせる口（`crates/areka-session/src/reload/update_entry.rs`・`body_systems.rs`）。
 - 自動更新の設定 2 項目、始める判断、待ちの列、確かめた日時の記憶（鍵 3 つ）。
 - 紐づくバルーンを解く関数（起動の鎖の段 3・4 を切り出して共有する）。
-- `doc/COMPAT_ARCHITECTURE.md` §8 の該当行、網羅台帳の備考、`dist/README.txt`、`doc/settings-map.md` の P21・P22。
+- `doc/compat-architecture.md` §8 の該当行、網羅台帳の備考、`dist/README.txt`、`doc/settings-map.md` の P21・P22。
 
 ### Out of Boundary
 
@@ -194,7 +194,7 @@ crates/areka-session/src/
 crates/areka-sylphya/src/{keytable.rs, persist/mod.rs}   # 変更: 鍵 3 つ
 crates/areka-session/src/alert.rs                        # 変更: 告知の語（鍵 3 つぶん）
 crates/areka/src/main.rs                                 # 変更: BODY_SYSTEMS の口・設定の起動の読み
-doc/COMPAT_ARCHITECTURE.md・doc/settings-map.md・doc/ukadoc-coverage/ledger/shiori.toml・dist/README.txt  # 変更
+doc/compat-architecture.md・doc/settings-map.md・doc/ukadoc-coverage/ledger/shiori.toml・dist/README.txt  # 変更
 ```
 
 テストのファイルは「Testing Strategy」に挙げる。1,000 行の目安はテストのファイルにも当たる。`update/worker_tests.rs`（今 974 行）と `settings/apply_tests.rs`（今 934 行）には書き足さず、新しい判定は兄弟のファイル（`update/worker_gate_tests.rs`・`settings/apply_auto_update_tests.rs`）に置く。既存の判定の書き換えで行が増えるときも、同じ兄弟のファイルへ出す。行数の見込みは、`desk.rs` 600 行前後（解決 160 行と読み直し 200 行を出し、段と番号を足す）、`target_run.rs` 450 行前後、`worker_ports.rs` 400 行前後、`reload.rs` 890 行前後である。
@@ -923,7 +923,7 @@ pub struct LinkedBalloon { pub dir: PathBuf, pub folder: String }
 | Intent | 対応表・網羅台帳・利用者向けの説明・設定の地図を、新しい流れに合わせる |
 | Requirements | 7.4, 7.5, 7.6, 7.7, 7.9, 7.10 |
 
-- **`doc/COMPAT_ARCHITECTURE.md` §8 で書き換える行（4 行）**: ⑴「更新の後に読み直す時機と、読み直した後の起動の知らせ…」 ⑵「MD5 の照合の始まりと結果の知らせ」 ⑶「`--option readonly` で断ったインストールと更新でゴーストへ送る物」 ⑷「更新の進捗の知らせの返事どうしの台詞の置き換え」。⑷ は今「再生の終わりを待ってから次を送ることはしない」と書いており、新しい流れと逆である。
+- **`doc/compat-architecture.md` §8 で書き換える行（4 行）**: ⑴「更新の後に読み直す時機と、読み直した後の起動の知らせ…」 ⑵「MD5 の照合の始まりと結果の知らせ」 ⑶「`--option readonly` で断ったインストールと更新でゴーストへ送る物」 ⑷「更新の進捗の知らせの返事どうしの台詞の置き換え」。⑷ は今「再生の終わりを待ってから次を送ることはしない」と書いており、新しい流れと逆である。
 - **同じ節に足す areka の決め**: 取り直しの上限、待ちの終わり方、対象の間と総括の前の待ち、待ちに上限が無いこと、見張りを取られた後は待たないこと、待ちの間に列へ積まれた外からの台本の扱い、読み直しの後の姿、早送りキーを持たないこと、自動更新を始める時機と確かめた日時の数え方、自動更新の総括に載せる対象、紐づくバルーンの決め方。
 - **網羅台帳 `doc/ukadoc-coverage/ledger/shiori.toml`**: 流れが変わるイベント（`OnUpdateBegin`・`OnUpdateReady`・`OnUpdateComplete`・`OnUpdateFailure`・`OnUpdate.OnDownloadBegin`・`OnUpdate.OnMD5Compare*`・`OnUpdateOther*`・`OnUpdateResult`・`OnUpdateResultEx`・`OnUpdateProcessExec`）の備考を合わせる。`OnUpdateCheck*` の 4 行の備考「エンジンに途中で止める口が無い」は、段 1 で古くなるので直す。行の状態は動かさない。報告書は生成器で作り直す。
 - **`dist/README.txt`**: 「■ 更新のしかた」と、読み取りだけの起動で更新を断ったときの説明を合わせる。自動更新の 2 つの設定と、紐づくバルーンも更新されることを足す。
@@ -1030,7 +1030,7 @@ pub struct LinkedBalloon { pub dir: PathBuf, pub folder: String }
 ## Risks
 
 - **3 者の順の約束が増える**。背景スレッドが UI の読み直しを待つ形は初めてである。答えの来ない道を作らないよう、窓口が返信端を持つ所を `pending_reload` の 1 欄に絞り、席が降りた・終了・番号違いの 3 つで必ず落とす。
-- **見張りは kanade に 1 つしか無い**。更新の待ちが、呼び出し（`OnGhostCalling`）や台本の `\![reload,shiori]` の見張りを奪う場合と、奪われる場合が残る（討議 6）。奪われた `\![reload,shiori]` は、今の作りでは `reload_failed`（理由 `kanade_gone`）の `error!` を残す。理由の語が実際と合わないことを、`doc/COMPAT_ARCHITECTURE.md` §8 の制限に書く。
+- **見張りは kanade に 1 つしか無い**。更新の待ちが、呼び出し（`OnGhostCalling`）や台本の `\![reload,shiori]` の見張りを奪う場合と、奪われる場合が残る（討議 6）。奪われた `\![reload,shiori]` は、今の作りでは `reload_failed`（理由 `kanade_gone`）の `error!` を残す。理由の語が実際と合わないことを、`doc/compat-architecture.md` §8 の制限に書く。
 - **取りやめた自動更新の取得は打ち切れない**。起動の台詞の待ちは候補の列が持つので、背景スレッドを塞ぐのは取得だけである。取りやめた直後に受けた手の更新は、進行中の取得 1 件が戻るまで始まらない（最長で取得の時間切れ。名前の解決 10 秒・接続 15 秒・送信 30 秒・受信 60 秒）。
 - **ゴーストの中の紐づくバルーン**を、ゴーストとバルーンの両方の定義ファイルが載せていると、まとめた更新のたびに交互に置き換わる（research.md 12.4 I）。実例は調べていない。手当ては足さない。
 - **areka を 2 つ起こす**と、起動の直後に同じフォルダへの自動更新が重なりうる（research.md 12.4 J）。手で行う更新でも起こりうる今の制限で、この設計は手当てを足さない。
@@ -1051,7 +1051,7 @@ research.md の 10 節「討議での振り分け」・9 節・12.9 節が設計
 | 10 節: 全体の組み立てとファイルの分け方 | 案 C。「File Structure Plan」のとおり |
 | 9 節: 印つきの待ちの特例 | 採らないので当たらない |
 | 9 節: 追い出しと kanade の停止の見分け | 見分けない。どちらも「先へ進み、待たない」で、kanade が止まっていれば次の送信で分かる |
-| 9 節: 再生の待ちの列 | kanade は、切れ目の見張りが在る間、列の先頭を始めない（`crates/areka-kanade/src/schedule/post_settle.rs` の `start_queued`）。更新が待っている間に列へ積まれた外からの台本（SSTP・SHIORI の post）は、切れ目が `Reached` になった後で始まり、更新の次のイベントの台詞に置き換わりうる。要件 2.4 は「再生中の台詞」を待つ約束なので反しないが、`doc/COMPAT_ARCHITECTURE.md` §8 に制限として記す（設計の検証で、下書きの見込みが逆だったと分かった） |
+| 9 節: 再生の待ちの列 | kanade は、切れ目の見張りが在る間、列の先頭を始めない（`crates/areka-kanade/src/schedule/post_settle.rs` の `start_queued`）。更新が待っている間に列へ積まれた外からの台本（SSTP・SHIORI の post）は、切れ目が `Reached` になった後で始まり、更新の次のイベントの台詞に置き換わりうる。要件 2.4 は「再生中の台詞」を待つ約束なので反しないが、`doc/compat-architecture.md` §8 に制限として記す（設計の検証で、下書きの見込みが逆だったと分かった） |
 | 9 節: 待ちの間の門 | 書く段に入るのを置き換えの直前だけにする（討議 1） |
 | 9 節: 読み直しの後送りの状態の型 | 後送りの列をやめる。窓口が持つのは `pending_reload`（返信端 1 つ）だけ |
 | 9 節: 止める口の共用 | `checkonly` は `DiffDecided` で、`testonly` は `CommitBegin` で `Stop` を返せば済む形にした。この spec は使わない |
@@ -1078,7 +1078,7 @@ research.md の 10 節「討議での振り分け」・9 節・12.9 節が設計
 | 3 起動の台詞の終わりを誰が待つか | UI 側の候補の列が待ち、台詞が終わってから背景スレッドへ渡す。待つ間、窓口の段は `Idle` である | Open Questions 6 | Flow 4・AutoQueue・OrderProcedure |
 | 4 自動更新の写しの時機 | 差分が在ると分かった対象だけを写す。写す必要が在る対象は、元のフォルダで確かめの走行を先に回す | 検証の論点 5 | TargetRun・EngineRetryStop・要件 9.22・6.8 |
 | 5 待ちの記録 | 終わり方は 4 つ（進んだ・見張りを取られた・居なくなった・終了）と、台本が返ったかを残す。台詞を待った所は `info!`、すぐ進んだ所は `debug!` | Open Questions 1・検証の論点 9 | Monitoring・要件 7.1 |
-| 6 見張りが 1 つである制限 | kanade を変えない。制限として `doc/COMPAT_ARCHITECTURE.md` §8 に記し、見張りを複数持てるようにする件を `roadmap.md` の覚え書きへ申し送る。自動更新は、席でほかの操作が進んでいる間は始めない | Open Questions 2 | Risks・Docs・要件 7.9 |
+| 6 見張りが 1 つである制限 | kanade を変えない。制限として `doc/compat-architecture.md` §8 に記し、見張りを複数持てるようにする件を `roadmap.md` の覚え書きへ申し送る。自動更新は、席でほかの操作が進んでいる間は始めない | Open Questions 2 | Risks・Docs・要件 7.9 |
 | 7 エンジンの記録の水準の欄 | `UpdateRequest::early_failure` を足す。要件の Boundary Context の文に足した | Open Questions 4 | EngineRetryStop・要件の Boundary Context |
 | 8 小さな決め | ⑴ 取りやめた自動更新は確かめた日時を書かない（日時は、取りやめられなくなった時か、取りやめずに終えた時に書く）。⑵ 起動の台詞の途中で切替が中止された起動では、自動更新を始めない。⑶ 鍵は `areka.update.auto`・`areka.update.intervaldays`・`areka.update.checkedat`。重なった語（`\![update,ghost+ghost]`）は今のとおり重ねて扱う | Open Questions 5・8・9 | WorkerPorts・BootClass・Data Models |
 | 9 規模と着地の単位 | 1 本の spec・1 本の PR のまま、「組み立ての順」の 11 段で進める。見込みは 38〜49 タスク。自動更新（段 2・9）と紐づくバルーン（段 8）は、段の境目で切り離せる | Open Questions 10 | 組み立ての順 |

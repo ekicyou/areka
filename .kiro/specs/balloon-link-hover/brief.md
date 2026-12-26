@@ -97,7 +97,7 @@
 - **種類の選びは最初のタスクで測る**: `Flyout`（`ShowMode=Transient`）・`Popup`・`ToolTip` のうち、前面を取らず、カーソルの下に来ても出入りが乱れず、外を押したときにバルーンの選択が 1 回で効くもの。先進坑では `Flyout` が前面を取らずに座標どおり出た（`completed/reactor-foundation/brief.md`）。設計は「文字と位置を渡して出す・消す」口で書き、種類は `areka-reactor` の中に閉じる。
 - **前提の変化 2**: `mouse-hover-event` が、止まったと見なす時計（`crates/areka-input/src/hover_region.rs` の `RestClock`・OS の設定の時間）を作った。今はキャラクターの当たり判定だけが使う。バルーンの範囲でも同じ決まりを使う。
 - **引き継ぐこと**: 当たりの行 `ChoiceHitRow` は種類・ID・題・引数を持つ窓の物理ピクセルの矩形で、描き直しのたびに作り直される。止まっている間に範囲が作り直されたときの扱いを設計で決める。遅れて届く答えを番の印で突き合わせる形は、wintf の `TooltipTurnToken`・`supply_text`（`crates/wintf/src/ecs/tooltip/`）が手本になる。
-- **触るファイル**: kanade の `schedule/events.rs`（**1,000 行＝上限ちょうど**・先に中身を兄弟へ出す）・`msg.rs`（740）・`actor.rs`（988）・`schedule/{mod.rs 823, resources.rs 336}`／`crates/areka-input/src/{balloon.rs, balloon_moved.rs, balloon_exit.rs}` と箱の側／`crates/areka-reactor/src/api.rs` と `reactor_thread/`／台帳 `shiori.toml` の 3 行／`doc/COMPAT_ARCHITECTURE.md` §8。
+- **触るファイル**: kanade の `schedule/events.rs`（**1,000 行＝上限ちょうど**・先に中身を兄弟へ出す）・`msg.rs`（740）・`actor.rs`（988）・`schedule/{mod.rs 823, resources.rs 336}`／`crates/areka-input/src/{balloon.rs, balloon_moved.rs, balloon_exit.rs}` と箱の側／`crates/areka-reactor/src/api.rs` と `reactor_thread/`／台帳 `shiori.toml` の 3 行／`doc/compat-architecture.md` §8。
 - **規模**: 11〜14。切らない。**優先度の区分**: A。
 - **先に要るもの**: `link-context-copy` の設計（行き先を決める関数の 1・2 段目と、下の層から上の層への知らせの形）。`range-choice-tag` は範囲も同じ `ChoiceHitRow` で届くので、直には待たない。`shell-tooltip` と `areka-reactor` のツールチップの口を分け合う＝先に設計した方が口を決め、後の方が使う。
 - **要件定義のモデル**: Opus に改める（番の印・止まった時計・SHIORI への照会の 3 つとも先例が在る）。

@@ -31,7 +31,7 @@
 
 ## Scope
 
-- **In**: 上の 4 つのキー、`\![text,combine-upright,…]`、縦書きの字形の観測点、`layout.rs` の分割、決定論テスト、`doc/COMPAT_ARCHITECTURE.md` §8 への areka 独自の語の登記、`emo-text-canon-residue` の項目 11・15 の引き取りの記録。
+- **In**: 上の 4 つのキー、`\![text,combine-upright,…]`、縦書きの字形の観測点、`layout.rs` の分割、決定論テスト、`doc/compat-architecture.md` §8 への areka 独自の語の登記、`emo-text-canon-residue` の項目 11・15 の引き取りの記録。
 - **Out**: ルビと列の間隔（`text-ruby`）・圏点（将来の `\![text,emphasis,…]`）・左右の寄せと影（`text-align-shadow-canon`）。
 
 ## Boundary Candidates
@@ -73,7 +73,7 @@
 
 ## 2026-12-07 棚卸51の再測定（main 92e740f6）
 - **前提の変化**（棚卸㉔の後）: `emo-text-dwrite-fidelity`（開き括弧の位置）・`default-balloon-selfmade` は着地した＝上の 2 つの追記の件の前提は満たす。`\!` の名前の表は `crates/areka-runtime/src/consumer_ledger.rs`（411・テストは兄弟へ出た）と一致の検査 `crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs` へ移った（棚卸㉓の `crates/areka/src/emo2_boot/` は古い）。配置の層は棚卸㉔から変わっていない（`layout.rs` の分割は済み＝Scope の「`layout.rs` の分割」は外す・ぶら下げの「未実装」の注記は `layout.rs` 35 行目・`layout_scan.rs` 89 行目）。予約キーは `writing.rs` 53 行目ほかに在る。
-- **触るファイル**: emo-text の `layout_scan_glyph.rs`（199）・`layout_scan.rs`（530）・`layout.rs`（626）・`wrap.rs`（177）・`segment.rs`（698）・`region.rs`（468）・`lookahead.rs`（335）・`actor_present.rs`（864）・`actor.rs`（850）・`state.rs`（725）・`writing.rs`（477）・`draw.rs`（481）・`draw_line_store.rs`（279）・`draw_metrics.rs`（644）・`viewbox_draw_render.rs`（627）・`lib.rs`（新しい禁則の表の席）、縦中横が押せる範囲に入るなら `choice.rs`（778）、`crates/areka-parsers/src/balloon/{model 794, parse 251}.rs`、名前の表の 2 本、`doc/COMPAT_ARCHITECTURE.md` §8。新しいキーはバルーン定義ごとの値（`ResolvedBalloonText` の側）に置く。
+- **触るファイル**: emo-text の `layout_scan_glyph.rs`（199）・`layout_scan.rs`（530）・`layout.rs`（626）・`wrap.rs`（177）・`segment.rs`（698）・`region.rs`（468）・`lookahead.rs`（335）・`actor_present.rs`（864）・`actor.rs`（850）・`state.rs`（725）・`writing.rs`（477）・`draw.rs`（481）・`draw_line_store.rs`（279）・`draw_metrics.rs`（644）・`viewbox_draw_render.rs`（627）・`lib.rs`（新しい禁則の表の席）、縦中横が押せる範囲に入るなら `choice.rs`（778）、`crates/areka-parsers/src/balloon/{model 794, parse 251}.rs`、名前の表の 2 本、`doc/compat-architecture.md` §8。新しいキーはバルーン定義ごとの値（`ResolvedBalloonText` の側）に置く。
 - **規模**: 20〜26（棚卸㉔の 17〜22 に、追記の 3 件＝括弧の詰め・行頭の空白・数字の並び）。
 - **先に要るもの**: 働きの前提は満たす。列の上では先頭でない（文字とバルーンの列で `range-choice-tag` → `link-context-copy` → `balloon-link-hover` → `balloon-font-file` の後・4 本とも未着手）。ぶら下がる未完了＝働きで 1 本（`text-ruby`）、列の順で約 10 本（`talk-fast-forward` から後ろ）。
 - **優先度の区分**: A のまま（roadmap「シェル内バルーン」節が開発者の 2026-10-01 の確定を出どころに挙げる）。

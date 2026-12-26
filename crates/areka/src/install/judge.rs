@@ -120,7 +120,7 @@ pub(crate) enum FailureWord {
     InvalidType,
     Unsupported,
     /// インストールの失敗理由の一覧に「書けない」の語が無いので、ukadoc の「ネットワーク失敗理由」の
-    /// `fileio` を借りる（`doc/COMPAT_ARCHITECTURE.md`）。
+    /// `fileio` を借りる（`doc/compat-architecture.md`）。
     FileIo,
 }
 

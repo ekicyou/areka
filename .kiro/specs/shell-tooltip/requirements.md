@@ -85,7 +85,7 @@
   - プロパティ `currentghost.seriko.tooltip.*` の 5 行の値と SET。
   - キャラクターの窓の上でツールチップを出し、消すこと。
   - `balloon-link-hover` と分け合うツールチップの部品。
-  - 決定論のテスト、実機の確かめ、網羅台帳の 7 行、`doc/COMPAT_ARCHITECTURE.md` §8 の行。
+  - 決定論のテスト、実機の確かめ、網羅台帳の 7 行、`doc/compat-architecture.md` §8 の行。
 - **Out of scope**:
   - バルーンのツールチップ・`balloon_tooltip`・`OnChoiceHover`・`OnAnchorHover`（`balloon-link-hover`）。
   - カーソルの形（`shell-mouse-cursor` が着地済み）と、`currentghost.seriko.cursor.*`（`currentghost-property-others`）。
@@ -236,4 +236,4 @@
 4. When 実機で確かめる, the 確かめの記録 shall 次を示す: 当たり判定で止めると文字が出て、離れると消える・ツールチップの上へカーソルが来ても出入りのイベントが乱れない・前面の窓が替わらない・1 回目の押下が効く・主画面より上に置いた画面（y が負）で場所が合う・拡大率の違う画面で大きさと場所が合う・土台を使えない状態にした起動では何も出ず記録が残る。
 5. If 主画面より上に置いた画面で場所がずれた, the 本 spec shall ずれを自分の範囲で直す（ツールチップの部品は本 spec が作るため）。
 6. The 網羅台帳 shall 実装の時点で、tooltipブレスの「当たり判定名,表示内容」・SHIORI リソース `tooltip`・`currentghost.seriko.tooltip.*` の 5 行の計 7 行を実物に合わせ、持ち主を本 spec にする。
-7. The `doc/COMPAT_ARCHITECTURE.md` §8 shall 実装の時点で、正典が黙る点の決め（上の表の決め）と、SSP と違うと分かった点を載せる。
+7. The `doc/compat-architecture.md` §8 shall 実装の時点で、正典が黙る点の決め（上の表の決め）と、SSP と違うと分かった点を載せる。

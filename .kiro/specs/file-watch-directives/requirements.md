@@ -257,7 +257,7 @@ SSP で測るだけの項目がもう 1 つある。
 2. When 見張りが失敗した, the areka shall ゴースト・パス・理由を警告として記録し、OS がエラーを返していればその内容も残す。
 3. When 外部扱いの台本を断った, the areka shall タグの名前・台本の出どころ・実効のセキュリティレベルを警告として記録する。
 4. When `check_script` が `\![execute,filewatch,…]` か `\![cancel,filewatch,…]` を含む台本を受けた, the areka shall 担当の無いタグとして報告せず、見張りも始めない。
-5. When 実装が終わった, the `doc/COMPAT_ARCHITECTURE.md` §8 shall 正典が黙る点（A1〜A17 と B1）の決めと根拠を持ち、SSP と違う所と測っていない所があれば、それも書く。
+5. When 実装が終わった, the `doc/compat-architecture.md` §8 shall 正典が黙る点（A1〜A17 と B1）の決めと根拠を持ち、SSP と違う所と測っていない所があれば、それも書く。
 6. Where 網羅台帳の目録に 4 項目（タグ 2 つとイベント 2 つ）が在る, the 網羅台帳 shall その行に実装済みの状態と根拠を持つ。
 
 ### Requirement 10: テストと確かめ

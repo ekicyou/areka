@@ -28,7 +28,7 @@
 
 - 光る 2 種と `-fast` 付きの 4 綴りで書いた部品・コマ・着せ替えが、GPU（D2D の自前の効果）で描かれる。CPU では合成しない。
 - 4 綴りは、`draw-methods-blend` と同じ考えで、areka の正規の名（ukadoc 独自の合成なので D2D の列挙値の名は使えない＝名は要件の段の議題）の別名として読む。`-fast` 付きは `draw-methods-blend` の `-source-atop` の形（ベースの外形を変えない）に揃える。
-- 見え方の式とその出どころを `doc/COMPAT_ARCHITECTURE.md` §8 に記し、網羅台帳の 4 行を実装済みにする。
+- 見え方の式とその出どころを `doc/compat-architecture.md` §8 に記し、網羅台帳の 4 行を実装済みにする。
 - 決定論のテスト（WARP・色の各成分の許容差 1）で画素を固定し、実機で確かめる。
 
 ## Approach

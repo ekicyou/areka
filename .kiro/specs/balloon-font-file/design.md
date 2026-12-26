@@ -167,7 +167,7 @@ emo-text の新しい 5 つは `draw`・`actor` の子として `#[path]` でつ
 | `areka-runtime/src/frame/attach.rs`（577）・`frame/switch.rs`（937） | 装着と `finish_balloon` が普通のバルーンの置き場を入れ替える |
 | `areka-runtime/src/frame/balloon_props_install.rs` | `MeasureTools` が置き場を受け取る |
 | `areka-runtime/Cargo.toml`・`areka/Cargo.toml` | テストの依存（`areka` は、`switch_font_tests.rs` をつなぐ `mod` の宣言も足す） |
-| 台帳 2 つ・`doc/COMPAT_ARCHITECTURE.md`・`.kiro/steering/structure.md` | 「文書」。`structure.md` には `test-font-kit` の節を足す |
+| 台帳 2 つ・`doc/compat-architecture.md`・`.kiro/steering/structure.md` | 「文書」。`structure.md` には `test-font-kit` の節を足す |
 
 `actor_present.rs` は、`emo-text-color-glyph-reuse` が 8 行ほど足す予定である。この spec は行数を増やさない。
 
@@ -677,7 +677,7 @@ IDWriteTextLayout::{…今の一覧…, SetFontCollection, GetFontCollection}
 
 - **網羅台帳** `assets.toml` の `font.name`: 「⒜ フォントファイルは指定できない」を、探す場所・順番・読めないときの記録に書き直す。正典どおりでない点はこれだけだったので、状態は `degraded` から実装済みにする。`sakura-script.toml` の `\f[name,フォント名]` も、「読み飛ばす」を書き直す。
 - 同じ台帳の `number.font.name`・`sstpmessage.font.name`・`communicatebox.font.name` は、状態を変えない。
-- **`doc/COMPAT_ARCHITECTURE.md` §8**:
+- **`doc/compat-architecture.md` §8**:
   - 「`\f[name,…]` にフォントファイル名が混じっていたときの扱い」の行を、「読む」動きに書き直す。
   - 「フォント縦書き異体の挙動等価」の行に、同梱フォントも標準ゴシックへ差し替えないことを足す。
   - 新しい行に、探す順番・サブフォルダ・絶対パスと `..`・`.ttc` の先頭の書体・可変フォントの既定の形を書く。

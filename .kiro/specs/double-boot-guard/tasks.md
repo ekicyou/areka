@@ -231,7 +231,7 @@
   - _Requirements: 5.1, 10.1_
 
 - [ ] 5.3 (P) 説明を今の動きに合わせる
-  - 設計の「UserGuide」の表のとおり、`dist/README.txt`・`doc/settings-map.md`・`doc/COMPAT_ARCHITECTURE.md`・`.kiro/steering/structure.md` を直す。説明がマニュアルへ移っていれば、同じ内容の章に書く
+  - 設計の「UserGuide」の表のとおり、`dist/README.txt`・`doc/settings-map.md`・`doc/compat-architecture.md`・`.kiro/steering/structure.md` を直す。説明がマニュアルへ移っていれば、同じ内容の章に書く
   - `callghost` の行は、ゴーストの指定が一緒なら使わない今の動きに直す
   - 表の全部の行が文書に入り、「何も変わりません」の行に 2 語が残っていない
   - _Boundary: UserGuide_

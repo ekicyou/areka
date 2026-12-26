@@ -156,9 +156,9 @@
 - [ ] 5. 文書と締め
 - [ ] 5.1 (P) 網羅台帳と、SSP との違いの文書を直す
   - 台帳の `font.name` と `\f[name,フォント名]` を、ファイルを読む動きに書き直す。`number.font.name`・`sstpmessage.font.name`・`communicatebox.font.name` の状態は変えない
-  - `doc/COMPAT_ARCHITECTURE.md` §8 の 2 行を書き直し、ukadoc に書かれていない点の決まりの行を足す
+  - `doc/compat-architecture.md` §8 の 2 行を書き直し、ukadoc に書かれていない点の決まりの行を足す
   - `cargo test -p ukadoc-survey` が緑で、設計の「文書」に挙げた所が全部直っている
-  - _Boundary: 網羅台帳, COMPAT_ARCHITECTURE_
+  - _Boundary: 網羅台帳, compat-architecture_
   - _Depends: 4.5_
   - _Dispatch: mechanical — 書く中身を設計が示している_
   - _Requirements: 9.5, 9.6, 9.7, 9.8_

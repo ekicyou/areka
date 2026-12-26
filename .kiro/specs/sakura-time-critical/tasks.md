@@ -142,7 +142,7 @@
 
 - [ ] 4.3 網羅の台帳・差の表・互換の記録を直す
   - 台帳の `owner` と `roadmap-draft.md` の `owner_count` は登記済みなので、値が合っていることだけを確かめる
-  - 設計の「記録の更新」の表の 5 か所を直す。`COMPAT_ARCHITECTURE.md` §8 には、設計が挙げる決めを全部、SSP で測っていないことと一緒に書く
+  - 設計の「記録の更新」の表の 5 か所を直す。`compat-architecture.md` §8 には、設計が挙げる決めを全部、SSP で測っていないことと一緒に書く
   - 網羅の台帳を直した後、報告を作り直す（`doc/ukadoc-coverage/README.md` 4 章）
   - `parallel-visual-script` が先に着地していたら、設計の「パラレルとの重なり」の 3 つを確かめ、足りない分を足してテストする。着地していなければ、その 3 つを `parallel-visual-script` の `brief.md` へ申し送る
   - 終わった姿: `cargo test -p ukadoc-survey` が緑で、台帳の `\t` の行が実装済みになり、差の表に `timecritical` の出る条件が載っている。要件 6 は、実装してテストが緑か、申し送りが書かれているかのどちらかになっている

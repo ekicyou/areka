@@ -68,7 +68,7 @@
   - `crates/areka-emo-text/src/{look.rs, state_decoration.rs, viewbox_draw_render.rs, viewbox_draw_decoration.rs, balloon_overrides.rs}`（＋足す量によっては新規と `lib.rs`）
   - `crates/areka-parsers/src/balloon/{model.rs, parse.rs, parse_tests.rs}`
   - 訪問済みの記録の置き場所（元の spec が作るアンカーの状態の隣・`crates/areka-emo-text/src/state.rs` か `actor.rs` の見込み）
-  - `doc/ukadoc-coverage/ledger/{sakura-script,assets}.toml`・`doc/COMPAT_ARCHITECTURE.md` §8
+  - `doc/ukadoc-coverage/ledger/{sakura-script,assets}.toml`・`doc/compat-architecture.md` §8
 - 議題（答えで作業が変わるものだけ）:
   1. `SetROP2` の描画方法（`anchormethod`）を Direct2D でどこまで再現するか（D2D に ROP2 は無い。`copypen` 以外を合成モードへ写すか、既定へ縮退して記録するか）。`choice-marker-styling` と同じ答えにする。
   2. 訪問済みをいつまで覚えるか（その台詞の間・バルーンが閉じるまで・ゴーストが起きている間）。
@@ -95,7 +95,7 @@
 
 ## 2026-11-16 棚卸㊳の再測定（main 715f5819）
 - **前提の変化**: 棚卸㉔の後に文字の層の audit 2 本（`audit-emo-text-state-actor` #435・`audit-emo-text-layout-draw` #438）と `emo-text-reveal-incremental`（#445）ほかが触るファイルを動かした。`look.rs` 802→**998 行**（上限の直前）・`state_decoration.rs` 643→803・`choice.rs` 748→848・`actor_present.rs` 872・`viewbox_draw_render.rs` 835・`balloon/model.rs` 807・`balloon/parse_tests.rs` 922。差し替える所（`look.rs` の `is_unowned` 714 行目・`Note::AnchorColorAsDefault`・`state_decoration.rs` の `push_current_style` 394 行目・`state_anchor.rs`・`choice.rs` の `decorate_canvas` 560 行目）は今もある。
-- **触るファイル**: `crates/areka-emo-text/src/{look.rs, state_decoration.rs, state_anchor.rs, choice.rs, actor_present.rs, viewbox_draw_render.rs, viewbox_draw_decoration.rs, balloon_overrides.rs}`＋新しいファイル（3 状態の解決は `look.rs` に足せない＝emo-text の `lib.rs` の一覧の席を使う）・`crates/areka-parsers/src/balloon/{model.rs, parse.rs}`＋読み取りの検査の新しいテストファイル・台帳 `{sakura-script,assets}.toml` の持ち物 59 行・`doc/COMPAT_ARCHITECTURE.md` §8・`doc/anchor-compat.md`。
+- **触るファイル**: `crates/areka-emo-text/src/{look.rs, state_decoration.rs, state_anchor.rs, choice.rs, actor_present.rs, viewbox_draw_render.rs, viewbox_draw_decoration.rs, balloon_overrides.rs}`＋新しいファイル（3 状態の解決は `look.rs` に足せない＝emo-text の `lib.rs` の一覧の席を使う）・`crates/areka-parsers/src/balloon/{model.rs, parse.rs}`＋読み取りの検査の新しいテストファイル・台帳 `{sakura-script,assets}.toml` の持ち物 59 行・`doc/compat-architecture.md` §8・`doc/anchor-compat.md`。
 - **規模**: 12〜16（descript の形・色・描き方の行を入れた数・棚卸㉓のまま）。
 - **先に要るもの**: 働きの依存は無い。文字とバルーンの列の後ろ＝`text-align-shadow-canon`・`choice-marker-styling`（どちらも未完了・同じ `look.rs`・`state_decoration.rs`・`viewbox_draw*.rs`）の後。v0.2.0 の `balloon-text-visual-tree` が `viewbox_draw*.rs`・`actor_present.rs` を描画の木へ作り直す＝v0.2.0 の間は版に縛らない列から挟まない。同じウェーブに置けない相手は棚卸㉔のまま（`choice-marker-styling`・`font-size-keywords`・`text-align-shadow-canon`・`balloon-font-file`・`range-choice-tag`）。
 - **優先度の区分**: C のまま（ukadoc の `\f[anchor*]` と descript の `anchor.*` の拾い残し）。

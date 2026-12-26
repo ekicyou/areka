@@ -281,7 +281,7 @@ URL は、網羅台帳の検査が証拠として拾う形で書く（`// ukadoc
 | `doc/ukadoc-coverage/briefing.md:986-990` | 実装済みと未対応の件数を直す（今は 75 と 211）。`check` は食い違いを見つけず、`consistency` のテストが赤になる | `shiori-capability-notify/design-validation.md` の問題 1 |
 | `doc/ukadoc-coverage/report/` | `report`・`report-summary`・`check` の順に実行し、最後に `cargo test -p ukadoc-survey --test consistency` を通す | 同上 |
 | `doc/shiori/fragments/events/15.surface.toml:17-27` | 直さない。Reference の 2 行も GET も、既に正典どおりに載っている | — |
-| `doc/COMPAT_ARCHITECTURE.md` §8 | 行を足す。188 行目の説明も `OnSurfaceRestore` に触れているので、合わせて見直す | 要件 6.5 |
+| `doc/compat-architecture.md` §8 | 行を足す。188 行目の説明も `OnSurfaceRestore` に触れているので、合わせて見直す | 要件 6.5 |
 
 kanade の今のテストは、バルーンの組を送らないものがほとんどである。「バルーンが出た」が無ければ待ちは始まらないので、`Tick` を長く進めるテストが赤になる見込みは低い（実行はしていない）。
 

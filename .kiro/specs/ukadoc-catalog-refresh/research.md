@@ -380,7 +380,7 @@ S2 で「判定が済んだ」と「仮」を区別するには、備考の目�
 | `dotted_set_ledger_tests.rs` | `list_propertysystem.html#`（頭の照合） | `list_propertysystem.html#` |
 | `crates/areka/src/menu/captions.rs`（コメント） | `list_shiori_resource.html#updatebuttoncaption`（連番なし） | `list_shiori_resource.html#updatebuttoncaption` |
 
-`doc/COMPAT_ARCHITECTURE.md` にも、連番の無い綴り（`descript_shell_surfaces.html#base`・`#asis`・`#always`）がある。`list_shiori_event.html` などのページだけの URL は、ページ名が同じなので機械で替わる。
+`doc/compat-architecture.md` にも、連番の無い綴り（`descript_shell_surfaces.html#base`・`#asis`・`#always`）がある。`list_shiori_event.html` などのページだけの URL は、ページ名が同じなので機械で替わる。
 
 ### 13.5 案 P3（id のページと URL のファイル名を照らす）の影響
 

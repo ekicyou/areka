@@ -19,7 +19,7 @@
 
 ### `balloon-visibility` からの追加登記（2026-08-12・同 spec Requirement 7）
 
-上記 1〜6 は `kero-balloon` 由来の**系列解決**側の残語彙である。これとは別軸に、`areka-P0-balloon-visibility` が**バルーンの表示寿命**側で先送りした 4 項目があり、同 spec の Requirement 7.7 が本 spec を受け皿として指名している。いずれも完全語彙と縮退理由を `doc/COMPAT_ARCHITECTURE.md` §8 へ記録済みで、実装のみが無い:
+上記 1〜6 は `kero-balloon` 由来の**系列解決**側の残語彙である。これとは別軸に、`areka-P0-balloon-visibility` が**バルーンの表示寿命**側で先送りした 4 項目があり、同 spec の Requirement 7.7 が本 spec を受け皿として指名している。いずれも完全語彙と縮退理由を `doc/compat-architecture.md` §8 へ記録済みで、実装のみが無い:
 
 7. **`\![set,balloontimeout,時間]` の実導出**: **2026-10-08 に `areka-P0-balloon-lifecycle-events` が着地させた（本 spec の範囲から外れた。コンパイルの側の先読みも要らないと同 spec の要件の討議で決めた）。** 以下は起票時の記述。バルーン表示のタイムアウト時間指定。単位ミリ秒／カウント起点はスクリプトの表示が終わってから／`0` または負数（正典の箇条書きでは「`0` か `-1`」——**同一項の中で表現が割れており `-2` の扱いが曖昧**）でタイムアウトなし／時間指定の省略で既定値へ復帰／そのスクリプト中のみ有効。現状は汎用 `\!` コマンドとして転記されるだけで、可視性の判断側は既定値（30 秒）しか読まない。**⚠ 同タグの compile 側（台本コンパイル時の干渉）は `sakura-time-directives` の所有**で、実導出時は双方が必要になる（COMPAT §8 の当該 2 行が住み分けを明記）。
 8. **`OnBalloonClose`／`OnBalloonTimeout`／`OnBalloonBreak` の SHIORI 発火**: **2026-10-08 に `areka-P0-balloon-lifecycle-events` が着地させた（本 spec の範囲から外れた）。** 可視性の相が時間切れを `KanadeMsg::BalloonTimeout` で kanade へ知らせ、運行表が 3 イベントを送る。予約だけだった受け渡し口の型 `BalloonLifecycleNotice` と `#[allow(dead_code)]` は同 spec で消した。`OnBalloonBreak` の Reference2（中断位置）は空で送る縮退で、`balloon-break-position` が引き受ける。
@@ -28,7 +28,7 @@
 
 ### `balloon-vertical-canon` からの追加登記（2026-08-29・同 spec の実装完了時）
 
-上記 1〜10 とは別軸に、`areka-P0-balloon-vertical-canon`（bvc・バルーン縦書きの正典化）が実装を完走した時点で**所有者の無い残件が 2 件**残った。いずれも bvc の受入基準に対応するが、bvc 自身の境界（語彙登記のみ・`\_l`／プロパティ／`\f` 装飾は実装しない）では着地できない。完全語彙と縮退理由は下記および `doc/COMPAT_ARCHITECTURE.md` §8 の bvc 由来 13 行が正本。
+上記 1〜10 とは別軸に、`areka-P0-balloon-vertical-canon`（bvc・バルーン縦書きの正典化）が実装を完走した時点で**所有者の無い残件が 2 件**残った。いずれも bvc の受入基準に対応するが、bvc 自身の境界（語彙登記のみ・`\_l`／プロパティ／`\f` 装飾は実装しない）では着地できない。完全語彙と縮退理由は下記および `doc/compat-architecture.md` §8 の bvc 由来 13 行が正本。
 
 11. **縦書き字形（グリフ直立・縦書き用字形）の観測点が repo に存在しない**: bvc 要件 6.1（「日本語の文字を直立させ、縦書き用の字形を持つ文字〔句読点・括弧・長音符等〕については縦書き用の字形で描画する」）の**観測面**。実装は DirectWrite のネイティブ縦組みで達成済みで、SSP の `@` フォント機構は模倣しない（bvc 裁定 4・標準ゴシックへの自動差し替えもしない）。しかし決定論テストで固定されているのは `DirectionRecipe::for_mode` の `reading`／`flow` 方向設定だけで（`crates/areka-emo-text/src/draw_format_metrics_tests.rs`）、**字形選択そのものを観測する成果物は 0 件**である——字形が退行しても全緑のまま通る（bvc が掲げた「全緑は十分性の証拠にならない」がそのまま当てはまる残穴）。⚠ 述語の設計に注意: §8 の「フォント縦書き異体の挙動等価」行は**グリフ単位の完全一致を保証しない**と明記しているため、観測は SSP との一致ではなく「縦書きでは横書きと異なる字形が選ばれる」等の**反証可能で areka 内で閉じた述語**で組むこと。実描画の読み戻し（`draw_readback` 系）か AI vision 目視（記憶 `emo-text-byte-equiv-default-font-blindspot` の先例）が候補。
 
@@ -128,7 +128,7 @@
 - **項目 2 の決まり**: SSP の動きは測り済み（上の 2026-11-01 の節）＝実機の測りを待たずに設計できる。`\b[名前]` の箱には面が無いので当てない。残る議題は、位置の決まった後に側が変わったとき（ドラッグ・`\![set,balloonalign]`・頭上と足元）に選び直すか。
 - **項目 3 の鍵**: ukadoc では、シェルの descript.txt の `balloon.defaultsurface`（全員に共通）と `sakura.`・`kero.`・`char*.` の付いた鍵で、ゴーストの descript.txt にも書ける。シェルの側が勝ち、人ごとの鍵が共通の鍵に勝つ。既定は 0。areka は今も読まない。
 - **項目 5 の使い手が無い**: `balloon-communicatebox` は入力の部品を windows-reactor で描く決めになった。`balloonc*` の絵を使う予定が残っているかを要件で開発者に聞き、無ければ範囲から外す。
-- **触るファイル**: `crates/areka-emo-present/src/balloon.rs`（850）・`crates/areka-runtime/src/frame/attach.rs`（577・`surface_id: 0` の直書きは 501 行目）・`crates/areka-placement/src/{config,resolver}.rs`（727・712）・`crates/areka-seriko/src/actor.rs`（791・`CueCommand::BalloonSurface` の腕は 568 行目）・`doc/ukadoc-coverage/ledger/assets.toml`・`doc/COMPAT_ARCHITECTURE.md` §8・多面の検体（新規）。
+- **触るファイル**: `crates/areka-emo-present/src/balloon.rs`（850）・`crates/areka-runtime/src/frame/attach.rs`（577・`surface_id: 0` の直書きは 501 行目）・`crates/areka-placement/src/{config,resolver}.rs`（727・712）・`crates/areka-seriko/src/actor.rs`（791・`CueCommand::BalloonSurface` の腕は 568 行目）・`doc/ukadoc-coverage/ledger/assets.toml`・`doc/compat-architecture.md` §8・多面の検体（新規）。
 - **規模**: 10〜14 タスク（項目 5 を外せば 9〜12）。
 - **先に要るもの**: 働きの上では無し。`balloon-markers`・`talk-fast-forward` とは系列の表 `SeriesFamily`、`balloon-font-file` とは `frame/attach.rs`、`seriko-script-triggers` とは seriko の `actor.rs` が重なる。
 - **優先度の区分**: 項目 2 は B（実機で見える崩れ）、ほかは C。

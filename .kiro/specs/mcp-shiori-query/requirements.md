@@ -86,7 +86,7 @@ brief.md が決めていない点を、次のように決めた。番号は `K<n
 - **In scope**:
   - areka 独自のツール `query_shiori` 1 本。
   - 要求への組の付加と、応答からのデータのヘッダの取り出し。頭の文字列を経路ごとに替えられること。
-  - `doc/ssp-mcp/areka-tools.md`・サーバーの指示文・help・`doc/COMPAT_ARCHITECTURE.md`・網羅台帳の更新（実装のときに行う。このウェーブは文書だけ）。
+  - `doc/ssp-mcp/areka-tools.md`・サーバーの指示文・help・`doc/compat-architecture.md`・網羅台帳の更新（実装のときに行う。このウェーブは文書だけ）。
   - 決定論テストと、答える検体のゴーストを使った実機の確かめ。
 - **Out of scope**:
   - `raise_event` の定義・振る舞い・答えの文を変えること。
@@ -199,7 +199,7 @@ brief.md が決めていない点を、次のように決めた。番号は `K<n
 2. The help のページ shall `query_shiori` の名前と日本語の 1 行を、ほかの独自のツールと同じ所に載せる。
 3. When 実装が済む, the `doc/ssp-mcp/areka-tools.md` shall `query_shiori` の節（引数・断る条件・答えの文・例・`raise_event` との使い分け）を持ち、独自のツールの本数と並びの記述を実物に合わせる。ツールを足す手順の表（⑹）には、隠れているゴーストへ送るかを決める振り分けの行を足す（今の表から漏れている）。
 4. When 実装が済む, the `doc/ssp-mcp/areka-tools.md` shall ゴーストの作者に向けて、SHIORI ごとの読み方と返し方を、本書の表をもとに書く。動かして確かめたものと、文書で読んだだけのものと、不明のものを区別する。
-5. When 実装が済む, the `doc/COMPAT_ARCHITECTURE.md` shall `X-MCP-PassThru-*` が正典に無い areka の独自拡張であること、名前を分けた理由、`X-` の名付けは慣わしで原文が見つからなかったことを書き、8 章の SHIORI/2.x の要求と応答の見出しの表にも行を足す。
+5. When 実装が済む, the `doc/compat-architecture.md` shall `X-MCP-PassThru-*` が正典に無い areka の独自拡張であること、名前を分けた理由、`X-` の名付けは慣わしで原文が見つからなかったことを書き、8 章の SHIORI/2.x の要求と応答の見出しの表にも行を足す。
 6. When 実装が済む, the 網羅台帳 `doc/ukadoc-coverage/ledger/shiori.toml` shall `X-SSTP-PassThru-*` の要求側と応答側の 2 行に「運ぶ仕組みは在る・SSTP の受信は無い」と書き、状態は未対応（`absent`）のままにする。
 
 ### Requirement 7: 確かめ

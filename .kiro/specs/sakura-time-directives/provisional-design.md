@@ -13,7 +13,7 @@
   - pasta: `novel-areka-contract/final-model-2026-11-19.md`（以下「骨子」）・同 `brief.md` の「決定（2026-11-19…最終形）」の節（以下「取り決め」）・`play-script-guide.md` と `novel-talk-flow/brief.md` の既読スキップの行（grep）。
   - areka の側の見立て: `areka-novel-skip-contents`・`areka-novel-x-timeout`・`areka-novel-z1-z10`（Z10）の 3 本。
   - コード: `crates/areka-sakura/src/{compile,duration,drive,strict}.rs`・`crates/areka-parsers/src/sakura/{decode,model}.rs` と裸のタグのテスト・`crates/dola/src/cue/{schedule,runtime,command}.rs`・`crates/areka-emo-text/src/state.rs`（文字の時刻の所）・`crates/areka-seriko/src/talk.rs`・`crates/areka-runtime/src/{consumer_ledger,talk_clock}.rs`。
-  - 網羅台帳 `doc/ukadoc-coverage/ledger/sakura-script.toml` の該当の行・`doc/COMPAT_ARCHITECTURE.md` 131 行。
+  - 網羅台帳 `doc/ukadoc-coverage/ledger/sakura-script.toml` の該当の行・`doc/compat-architecture.md` 131 行。
   - ukadoc（MCP）: `\_q`・`\![quicksection,true]`・`\![quicksection,false]`・`\![set,balloonwait,倍率]`・`\__v[オプション]`・`\_w[時間]`・`\__w[時間]`・`\x`・`\![timerraise,…]`。
 - 兄弟の `provisional-design.md` は、書き始めた時点で 1 本も無かった（`.kiro/specs/*/provisional-design*.md` と `doc/ideas/*/` を ls して 0 件）。書き終えた時点で在ったのは `sound-canon-tags` と `ghost-material-metadata` の 2 本で、`sound-canon-tags` の物だけ、この単位に関わる行（`\![sound,wait]`・`\_V`・`compile.rs`・出し直し）を grep して照らした（4.7・6 章）。受け口の単位（`doc/ideas/novel-play-flow-provisional/`）・`talk-fast-forward`・`parallel-visual-script`・`window-timed-directives` の物はまだ無く、brief どうしで突き合わせた。
 
@@ -39,7 +39,7 @@
 | 14 | 3 つの名前を、受け取り手の表（`consumer_ledger.rs`）に登記する。`check_script` は「知らない命令」と答えなくなる。 | brief 棚卸㉓ |
 | 15 | クリックで進めても、焼き込んだ時刻は変えない。「区間の中で進めること」「倍率を替えた後に進めること」を、後から着地する側が決定論テストで固定する。 | brief 2026-10-01 の注記 |
 | 16 | パラレルの区間の中に書かれた 3 語は、主の流れの速さを変えない。要件 12 の口は、パラレルの区間の中の待ちにも効く。 | 取り決め「パラレル」・「出し直しの印」 |
-| 17 | 網羅台帳の 4 行（`\_q`・`quicksection` の 2 行・`balloonwait`）を実装済みにし、範囲から外した 5 行の持ち主を付け替えるか空にする。`doc/COMPAT_ARCHITECTURE.md` の行を直す。 | brief 棚卸㉓ |
+| 17 | 網羅台帳の 4 行（`\_q`・`quicksection` の 2 行・`balloonwait`）を実装済みにし、範囲から外した 5 行の持ち主を付け替えるか空にする。`doc/compat-architecture.md` の行を直す。 | brief 棚卸㉓ |
 | 18 | 実機で、`talk,数値` の面に `\_q` を流し、口が最新の区切りで 1 回だけ動くことを確かめる。 | brief 10-10 の申し送り |
 
 ## 3. 今の作り（確かめた事実）
@@ -101,7 +101,7 @@
 |----|----------|--------|
 | 読む段 | `crates/areka-parsers/src/sakura/model.rs`・`decode.rs` | 運搬名の定数 `QUICK_TAG_CARRIER`（`"\\_q"`）と、`decode_bare` の `"_q"` の腕 |
 | 台本のコンパイル | `crates/areka-sakura/src/duration.rs`（か、兄弟の新しいファイル `pace.rs`）・`compile.rs`・`lib.rs` | 速さの状態 `Pace`・値を読む公開の関数・`scan` の 3 つの腕の差し替え |
-| 検査と登記 | `crates/areka-runtime/src/consumer_ledger.rs`・`crates/areka-sakura/src/strict.rs`・台帳・`doc/COMPAT_ARCHITECTURE.md` | 表の 3 行・「値が読めない」の点・台帳の行 |
+| 検査と登記 | `crates/areka-runtime/src/consumer_ledger.rs`・`crates/areka-sakura/src/strict.rs`・台帳・`doc/compat-architecture.md` | 表の 3 行・「値が読めない」の点・台帳の行 |
 
 dola・emo-text・seriko・kanade には触らない（再生時間の入った cue を配るだけなので、受け手は今のまま正しく動く。3.3）。
 
@@ -229,7 +229,7 @@ for instruction in instructions {
 
 - **受け口の単位**:
   - `\![play,again]` の腕を `compile.rs` に足し、`Pace::instant()` を初期値にする。先に着地する側が `Pace` を作る（この単位が先、を仮定）。
-  - `\![play,again]`・`\![play,xtimeout,…]` は、コンパイルが意味を読む命令になる。brief の「allowlist 外の compile 解釈は引き続き禁止」（Desired Outcome）と `doc/COMPAT_ARCHITECTURE.md` 131 行の一覧に、この 2 つを足す必要がある。一覧の文面を直すのは、足す側（受け口の単位）。
+  - `\![play,again]`・`\![play,xtimeout,…]` は、コンパイルが意味を読む命令になる。brief の「allowlist 外の compile 解釈は引き続き禁止」（Desired Outcome）と `doc/compat-architecture.md` 131 行の一覧に、この 2 つを足す必要がある。一覧の文面を直すのは、足す側（受け口の単位）。
   - `\__v` の読む段の腕・運び手の名前・受け取り手の表の行・バックログの受け手を持つ（4.5 の (3)）。台帳の `\__v` の行の持ち主になる。
 - **`talk-fast-forward`**: brief は「この単位は `talk-fast-forward` の後」と書く。暫定の設計では、順はどちらでもよい。向こうが `\x` の後ろの時刻を付け替える形（向こうの議題 ⑴）にしても、`Pace` は時刻の積みの手前の関数なので、ぶつからない。
 - **`parallel-visual-script`・`window-timed-directives`・`sound-canon-tags`**: 4.7 の決まり（時刻を進める腕は `Pace` に通す）に乗る。
@@ -288,7 +288,7 @@ for instruction in instructions {
 | `scan` の腕の差し替えと決定論テスト（区間・倍率・混ぜ書き・`\e`・待ちは残る） | 2〜3 |
 | 待ちを飛ばす口（`Pace::instant()` とテスト。腕は受け口の単位） | 1 |
 | 受け取り手の表・strict・`check_script` | 1〜2 |
-| 台帳・`COMPAT_ARCHITECTURE.md`・実機の確かめ（`talk,数値` と `\_q`） | 2 |
+| 台帳・`compat-architecture.md`・実機の確かめ（`talk,数値` と `\_q`） | 2 |
 
 - 差: 上の幅で 1 つ増えた（待ちを飛ばす口）。`\__v` の読む段を入れるなら +2、`\__w` を入れるなら +1〜2。どれを入れても 20 には届かない。切る案は無い。
 

@@ -52,7 +52,7 @@
 - `balloon-directional-offset-keys`（設計が先に `main` へ入った）: 側の型と `none` の扱いは、あちらの決めに従う。中身は「`balloon-directional-offset-keys` との突き合わせ」に書く。
 - `balloon-markers`（設計済み）: 同じ `balloon_definitions.rs` の `FaceDefinition` に印の絵の束を足す。あちらの設計は「設定ファイルを持たない面は面 0 の定義になる」と今の動きを書いており、この設計はそれを descript.txt だけの定義に変える。印の絵もその面の定義で引く。
 - `shell-companion-balloon`: シェルとバルーンを一度に替えるなら、`SerikoReplace::Balloon` の `policies` を新しいシェルの既定の面と側で組む。
-- `seriko-missing-surface-default`（設計済み）: `areka-seriko` の `actor.rs`・`actor_shell_arm.rs`・`lib.rs`、`areka-runtime` の `frame/switch.rs`、`doc/COMPAT_ARCHITECTURE.md`、網羅台帳の `assets.toml` を、この設計と同じく直す。触る腕は違うが、実装が後に入る方が行番号と、`switch.rs`（937 行）が 1,000 行を超えないかを確かめ直す。バルーンはこの設計の後 `shell_fallback::decide` を使わない。
+- `seriko-missing-surface-default`（設計済み）: `areka-seriko` の `actor.rs`・`actor_shell_arm.rs`・`lib.rs`、`areka-runtime` の `frame/switch.rs`、`doc/compat-architecture.md`、網羅台帳の `assets.toml` を、この設計と同じく直す。触る腕は違うが、実装が後に入る方が行番号と、`switch.rs`（937 行）が 1,000 行を超えないかを確かめ直す。バルーンはこの設計の後 `shell_fallback::decide` を使わない。
 - `SerikoReplace::Balloon`・`StartupDescriptValues`・`SeatWindowsSeed`・`ScopeWindowPositions` の形が変わる。
 
 ## Architecture
@@ -236,7 +236,7 @@ crates/areka/src/session_tests/
 
 ### 直すファイル（文書・実装のとき）
 
-- `doc/COMPAT_ARCHITECTURE.md` §8 の `balloon.defaultsurface` の行（171 行）。
+- `doc/compat-architecture.md` §8 の `balloon.defaultsurface` の行（171 行）。
 - `doc/ukadoc-coverage/ledger/assets.toml` の 4 行（2556・2621・2971・3344 行から始まる項目）。
 
 ## System Flows
@@ -828,7 +828,7 @@ pub(super) fn is_stale_balloon_face(props: &BalloonPropsTable, scope: u32, face:
 
 実装のときに書く。今回のウェーブでは触らない。
 
-- `doc/COMPAT_ARCHITECTURE.md` §8 の `balloon.defaultsurface` の行を「実装済み」に書き直し、面の選びの行を足す。中身は、台本の奇数の扱い、片方が無いとき、頭上・足元、既定の面が無いとき、組の 2 枚で語が違うとき、設定ファイルの無い面、2026-11-01 の SSP の測りと、上の表の 1・2 の結果（8.6）。
+- `doc/compat-architecture.md` §8 の `balloon.defaultsurface` の行を「実装済み」に書き直し、面の選びの行を足す。中身は、台本の奇数の扱い、片方が無いとき、頭上・足元、既定の面が無いとき、組の 2 枚で語が違うとき、設定ファイルの無い面、2026-11-01 の SSP の測りと、上の表の 1・2 の結果（8.6）。
 - 網羅台帳の `balloon.defaultsurface` の 4 行の状態を、実装した結果に合わせる（8.8）。
 
 ## 実装の順

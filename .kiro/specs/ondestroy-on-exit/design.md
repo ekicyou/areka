@@ -17,7 +17,7 @@
 - 要件の「SHIORI を降ろす経路」の 1〜7 と 9 で、終了の `OnDestroy` を unload の直前に 1 回送る。8 と 10 では送らない。
 - `OnDestroy` へのエラー応答・往復の失敗・3 秒の打ち切りのどれでも、降ろす手順を最後まで進め、記録を残す。
 - 送る・送らないの判断を 1 か所に置き、降ろす原因が増えたらコンパイルで気づけるようにする。
-- 網羅台帳と `doc/COMPAT_ARCHITECTURE.md` §8 を、実際の動きに合わせる。
+- 網羅台帳と `doc/compat-architecture.md` §8 を、実際の動きに合わせる。
 
 ### Non-Goals
 
@@ -146,7 +146,7 @@ flowchart TD
 - `doc/ukadoc-coverage/ledger/shiori.toml`（`OnDestroy`・`OnClose`・`OnCloseAll` の行）
 - `doc/ukadoc-coverage/report/shiori.md`・`doc/ukadoc-coverage/report/summary.md`（道具で作り直す）
 - `doc/ukadoc-coverage/briefing.md`（`[[barrier]]` の数）
-- `doc/COMPAT_ARCHITECTURE.md` §8
+- `doc/compat-architecture.md` §8
 
 ## System Flows
 

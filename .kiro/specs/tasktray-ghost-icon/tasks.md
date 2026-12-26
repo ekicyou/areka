@@ -118,7 +118,7 @@
 
 - [ ] 4.2 (P) 説明書・互換の記録・網羅台帳を直す
   - `README.md` と `dist/README.txt` に、絵と文言はゴーストの台本で替わることがあると書き、「重ねると areka/ゴーストの名前 と出る」をふだんの見え方の説明に直す
-  - `doc/COMPAT_ARCHITECTURE.md` の裁量の表に、テキストの省略・断ったときに何も替えないこと・効いている期間・再生の指定・`--` で始まる字の扱いを足す
+  - `doc/compat-architecture.md` の裁量の表に、テキストの省略・断ったときに何も替えないこと・効いている期間・再生の指定・`--` で始まる字の扱いを足す
   - 網羅台帳のタグの行を `degraded` にし、絵が動かない分は `tasktray-icon-animation` に残ることと、目録の見出しが `--interval`・`--reset` の無い古い形であることを備考に書く。報告は道具で作り直す
   - 同じ行の `owner` を、残りを持つ `tasktray-icon-animation` にし（descript の `icon` の行と同じ形）、`roadmap-draft.md` のその spec の `owner_count` を実際の行数に、`reason` の件数の文も同じ数に合わせる。その spec が先に着地していたら、持ち主は今の規則で決め直す
   - 3 つの文書が 3.2 の動きと合い、`ukadoc-survey` のテストが緑

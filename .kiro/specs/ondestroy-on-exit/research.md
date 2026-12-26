@@ -229,7 +229,7 @@ b1 の値を session で運ぶ道は 2 つある。
 ### 6.3 文書とコメント
 
 - `doc/ukadoc-coverage/ledger/shiori.toml:2059`: 状態は `absent`。`implemented` にするには、ソースに ukadoc の URL が要る。許可の表の `kanade/schedule/events.rs:144` に在るので、足りる見込み（`ukadoc-survey` の検査で確かめる）。
-- `doc/COMPAT_ARCHITECTURE.md:551`: 「areka は閉じるときに `OnDestroy` を送らない」が 2 か所ある。
+- `doc/compat-architecture.md:551`: 「areka は閉じるときに `OnDestroy` を送らない」が 2 か所ある。
 - **要件に無い古くなる記述**: 同 `:342`（OS のシャットダウンの手順と、3 秒に数えるもの）、`:345`（席ごとに送るイベントの並び）、台帳の `OnClose` の行（`shiori.toml:1867`）。どれも「`OnClose` を送ってから SHIORI を降ろす」と書いている。
 - 7.4 に当たるソース: `kanade/schedule/events.rs:27`・`:143`、`kanade/change.rs:143`。並びを説明する文は `kanade/schedule/mod.rs` の `force_quit` と `to_unloading_quit`、`session/session_end.rs` の冒頭、`kanade/shiori/probe.rs` の `ShioriCut` にもある。
 

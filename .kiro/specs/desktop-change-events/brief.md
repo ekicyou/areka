@@ -46,7 +46,7 @@
 
 ## Scope
 
-- **In**: 上の 5 つのイベント・機器の知らせの登録と解除・起動のときの NOTIFY・許可の表の行・台帳の 4 行と `doc/COMPAT_ARCHITECTURE.md` §8 の行・決定論のテスト・実機の確かめ。
+- **In**: 上の 5 つのイベント・機器の知らせの登録と解除・起動のときの NOTIFY・許可の表の行・台帳の 4 行と `doc/compat-architecture.md` §8 の行・決定論のテスト・実機の確かめ。
 - **Out**: `OnDisplayHandover`・`OnDarkTheme`・`OnWindowModeChange`。`OnWallpaperChange` と `\![set,wallpaper]`（areka が壁紙を替える機能）。モニタの照会のプロパティ（`system-property-values`）。
 
 ## Boundary Candidates

@@ -91,7 +91,7 @@
   - 均した値（`system.cpu.load`・`system.memory.load`）と通信量のために、間隔を置いて測ること。OS の変化の知らせ（モニターの電源・セッション・壁紙・ごみ箱・ネットワーク）を受けて、控えた値を直すこと。
   - 値を取れない場面の答え（正典が決めた値か、値なしか）。
   - 日本の祝日の計算。
-  - 決定論のテスト・実機の短い確かめ・網羅台帳の行・`doc/COMPAT_ARCHITECTURE.md` §8 の行（台帳と §8 に書くのは実装の段）。
+  - 決定論のテスト・実機の短い確かめ・網羅台帳の行・`doc/compat-architecture.md` §8 の行（台帳と §8 に書くのは実装の段）。
 - **Out of scope**:
   - 日本のほかの国の祝日表・利用者が祝日表を足す仕組み・ウインドウモードの壁紙。
   - OS の状態のイベント（`OnBatteryNotify`・`OnDisplayPowerStatus`・`OnSessionLock`・`OnTabletMode`・`OnRecycleBinStatusUpdate`・`OnDesktopWallpaperChange`・`OnNotifyHolidayInfo`・`OnNetworkStatusChange`・`OnNetworkAdapterChange`・`OnDarkTheme`・`OnCPULoadHigh` など）と、接続・ごみ箱・壁紙を操作する命令。
@@ -330,7 +330,7 @@
 1. When 本 spec の実装を始めるとき, the 開発の手順 shall 網羅台帳 `property.toml` の `system.*` の 25 行の持ち主を `property-catalog-lists` から本 spec へ直す（文書だけの段では台帳に触らない）。
 2. When 本 spec の実装が終わったとき, the 開発の手順 shall 値を返す行を `implemented` にし、値を返せなかった項目が在ればその行を `vocabulary-only` か `degraded` にして理由を書く。
 3. While 台帳に Introduction の 10 項目の行が無い, the 開発の手順 shall 行を手で足さず、`ukadoc-catalog-refresh` へ項目の名前と本 spec の扱いを申し送る。
-4. When 本 spec の実装が終わったとき, the 開発の手順 shall 「正典が黙っている点」への決めと、正典と違う答え（`ups` を返さない・`downlink.estimate` は `downlink` と同じ・64 を超える論理プロセッサでは負荷が値なし・祝日は日本だけ・`controllable` はいつも `0`）を `doc/COMPAT_ARCHITECTURE.md` §8 に登記する。
+4. When 本 spec の実装が終わったとき, the 開発の手順 shall 「正典が黙っている点」への決めと、正典と違う答え（`ups` を返さない・`downlink.estimate` は `downlink` と同じ・64 を超える論理プロセッサでは負荷が値なし・祝日は日本だけ・`controllable` はいつも `0`）を `doc/compat-architecture.md` §8 に登記する。
 
 ### Requirement 17: 祝日
 

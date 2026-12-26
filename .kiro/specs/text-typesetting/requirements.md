@@ -47,7 +47,7 @@
   - 数字の並びと英単語を行の途中で割らない扱い。
   - 上の 4 つと、1 字ずつの表示・文節の折り返し・`\n`・`\_l`・`\C`・選択肢・シェル内バルーンとの組み合わせ。
   - 縦書きの句読点・括弧・長音符が縦書き用の字形で描かれることを見張るテスト（`emo-text-canon-residue` の項目 11 を引き取る）。行末のぶら下げは同じ brief の項目 15 を引き取る。
-  - `doc/COMPAT_ARCHITECTURE.md` §8 への areka 独自の語の記録。
+  - `doc/compat-architecture.md` §8 への areka 独自の語の記録。
 - **Out of scope（後半の spec `text-combine-upright` が持つ）**:
   - 縦中横（台本 `\![text,combine-upright,…]` とキー `text_combine_upright`）。
   - 字の向き（キー `text_orientation`）。
@@ -263,5 +263,5 @@
 3. The areka の決定論のテスト shall 要件 2 の表の各行を 3 つの値で、要件 3〜9 の各項を決まった字幅で判定する。書字方向で結果が変わりうる項は、横書きと 2 つの縦書きで判定する。
 4. The areka の決定論のテスト shall emo2 の初回起動トークの「イイジャン！‥‥ええと、」を本番と同じく分かれて届く形で流し、`line_break` が無いときは「‥‥」が今と同じ位置に、`normal` のときは「‥‥」が行頭に来ない位置に、最初から出ることを確かめる。全角 9 字の幅の文節の折り返しでは、`normal` の期待する行は `イイジャン！‥‥` と `ええと、` である（**決定 6**・**決定 14**）。
 5. The areka shall 同梱のバルーンの定義に `line_break` と `hanging_punctuation` を書き足さない（**決定 13**）。
-6. When 本 spec が完了した, the `doc/COMPAT_ARCHITECTURE.md` §8 shall 2 つのキーについて、値・既定・読めない値の扱い・空白と英数字の扱い・`\C` のつなぎ目の扱い・倣った CSS との違いと、ぶら下げには折り返し基準を絶対上限より 1 字分以上内側に置く必要があることを示し、ぶら下げを「未実装」とする記述を残さない。
+6. When 本 spec が完了した, the `doc/compat-architecture.md` §8 shall 2 つのキーについて、値・既定・読めない値の扱い・空白と英数字の扱い・`\C` のつなぎ目の扱い・倣った CSS との違いと、ぶら下げには折り返し基準を絶対上限より 1 字分以上内側に置く必要があることを示し、ぶら下げを「未実装」とする記述を残さない。
 7. When 本 spec が完了した, the spec の記録 shall 折り返し基準と絶対上限の差が 1 字分以上ある縦書きのバルーンに `line_break,strict` と `hanging_punctuation,allow-end` を書いて Windows の実機で台詞を表示し、行頭と行末の字と、ぶら下げた句読点が欠けていないことを確かめた結果を示す。

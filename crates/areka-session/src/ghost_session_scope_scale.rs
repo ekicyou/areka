@@ -103,7 +103,7 @@ pub(crate) fn wire(reader: &SylphyaReader, table: Option<ScopeScaleCells>) {
             ScaleQuantity::Dpi,
             "currentghost.scope(*).currentmonitor.dpi",
         ),
-        // areka 独自（ukadoc に無い名前）: doc/COMPAT_ARCHITECTURE.md 8 節を見よ。
+        // areka 独自（ukadoc に無い名前）: doc/compat-architecture.md 8 節を見よ。
         (
             TargetWindow::Balloon,
             ScaleQuantity::Dpi,

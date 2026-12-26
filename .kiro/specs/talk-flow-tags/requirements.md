@@ -78,7 +78,7 @@ SSP はこの環境で動かせない。`\4` の距離と、台本が終わっ�
   - 9 つのタグの読み取りと働き。普通のバルーンとシェルの中の箱、横書きと縦書きのどれでも同じに働かせる。
   - 閉じ忘れ、読めない引数、追記の台本との関係。
   - `check_script` と strict の記録での扱い。
-  - 決定論のテスト。網羅台帳の 9 行（と別名の `\_s`）と `doc/COMPAT_ARCHITECTURE.md` §8 の行。台帳と `doc/` は、実装のときに改める。
+  - 決定論のテスト。網羅台帳の 9 行（と別名の `\_s`）と `doc/compat-architecture.md` §8 の行。台帳と `doc/` は、実装のときに改める。
 - **Out of scope**:
   - `\_q`・`\![quicksection,…]`・`\![set,balloonwait,…]`（`sakura-time-directives`）、`\t`（`sakura-time-critical`）、`\x` の働き（`click-wait-tag`）、`\__w[animation,ID]`（`anim-script-control`）。
   - `\*` と `\C` の働き（完了 `balloon-append-tags`）、`\c[char,…]`・`\c[line,…]`（実装しない決まり）、`\![set,syncobject,…]`・`\&[ID]`・`%month` などの置換語。
@@ -216,7 +216,7 @@ SSP はこの環境で動かせない。`\4` の距離と、台本が終わっ�
 
 #### Acceptance Criteria
 1. When この spec の実装が終わった, the 網羅台帳 shall 9 行を `implemented`、持ち主 `talk-flow-tags` とし、`\_s` を別名のまま残し、注記を実装後の動きに直して示す。
-2. When この spec の実装が終わった, the 互換の記録（`doc/COMPAT_ARCHITECTURE.md` §8） shall 正典が黙る点の決めを、根拠と「SSP で測ったかどうか」を付けて示し、角括弧の無い `\_` タグの行の「所有先未定」から、この spec が持つタグを外している。
+2. When この spec の実装が終わった, the 互換の記録（`doc/compat-architecture.md` §8） shall 正典が黙る点の決めを、根拠と「SSP で測ったかどうか」を付けて示し、角括弧の無い `\_` タグの行の「所有先未定」から、この spec が持つタグを外している。
 3. The 網羅台帳の検査 shall 更新の後も通る。
 
 ### Requirement 10: 確かめ

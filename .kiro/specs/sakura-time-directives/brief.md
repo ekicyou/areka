@@ -104,7 +104,7 @@ compile の汎用キャリアアームへ allowlist 判定を追加（純関数�
 
 - 残っている範囲は 3 語＝`\_q`・`\![quicksection,…]`・`\![set,balloonwait,…]`。`balloontimeout`・`choicetimeout`・時間つきの `move`／`scaling`／`alpha` は着地済み、`\![embed]` は `sakura-embed-directive`、`\![sound,wait]` は `sound-canon-tags`、`\![wait,syncobject]` は持ち主を外す（台帳の後の 2 行の持ち主が今も本 spec＝着手のときに直す）。本文の 4 群 8 族の表と「着手ゲート」は古い。
 - 前提の変化: 字句は `\_q` を裸の `_q` に切れている。`decode_bare` に腕を 1 本足せば読める。値の読み取りは `parse_choice_timeout` と同じ形の公開の関数にする。`TextLayerState::set_instant_section` はもう在り、呼び手だけが無い。時刻を進める腕が `window-timed-directives`（時間つきの指令・`WaitForRelease`）と `balloon-append-tags`（`\C`）で増えたので、暫定の設計の「時刻を進める腕は `Pace` に通す」の表を引き直す。
-- 触るファイル: `crates/areka-sakura/src/{compile.rs 667, duration.rs 75, lib.rs}`・`crates/areka-parsers/src/sakura/{decode.rs 494, model.rs}`・`crates/areka-emo-text/src/`（`\_q` の区間の出入りを `apply_cue` で受ける所）・`crates/areka-runtime/src/consumer_ledger.rs`（462）と一致のテスト・台帳 `sakura-script.toml`・`doc/COMPAT_ARCHITECTURE.md` §8。
+- 触るファイル: `crates/areka-sakura/src/{compile.rs 667, duration.rs 75, lib.rs}`・`crates/areka-parsers/src/sakura/{decode.rs 494, model.rs}`・`crates/areka-emo-text/src/`（`\_q` の区間の出入りを `apply_cue` で受ける所）・`crates/areka-runtime/src/consumer_ledger.rs`（462）と一致のテスト・台帳 `sakura-script.toml`・`doc/compat-architecture.md` §8。
 - 規模: 9〜13 タスク（暫定の設計の見立て）。分割なし。
 - 先に要るもの: 無し。前の節の「`range-choice-tag` → `talk-fast-forward` の後」はファイルの順だけ。`talk-fast-forward` とはどちらが先でもよく、出し直しの印が使う「待ちを飛ばす口」（`Pace`）はこの spec が作る方が素直。`parallel-visual-script` は同じ `compile.rs` の走査を組み替えるので、あちらの設計が main に入った後に設計を書くと直しが少ない。
 - 優先度の区分: A（2026-11-20 開発者「`\_q` は割と優先度高い」・pasta の依頼 01）。

@@ -114,7 +114,7 @@ areka の設計の側が、取り決めの文と合っていない所（areka �
 6. **舞台を開かない演劇で、`play` の位置・大きさ・透明度・転換を受ける単位が、areka に無い**（2.3 の c）。検証の向き: 舞台が閉じている間は、pasta が areka へも正典のタグで出す（足す受け手が 0 になる）。
 7. **行と行の間（`\![raise]` の返事待ち）に、すき間が在る。** UI の「話している最中」が落ち、その間の台詞の箱のクリックは SHIORI へ行く。pasta が「進める」と読むと、2 行進む。普通のバルーンは、行ごとに隠れて出直す。持ち主が決まっていない。
 8. **クリックで 2 行進む道が 3 つ**: `\x` が時間で解けた直後の絵のクリック／字の途中の絵のクリック／行と行の間の箱の速い 2 回押し。`\![raise,OnPlayNext,ID]` では防げない（ID は `OnMouseClick` に付かない）。
-9. **同じファイルを取り合う。** `compile.rs`・`drive.rs`・`dispatcher.rs`・kanade の `schedule/`・台帳を、受け口・`talk-fast-forward`・`sakura-time-directives`・`parallel-visual-script`・`sound-canon-tags`・`window-timed-directives` が触る。同じウェーブに置けない。順は未定。コンパイルが意味を読む命令の一覧（`doc/COMPAT_ARCHITECTURE.md`）に、正典でない `play,again`・`play,xtimeout`・`parallel` を足す基準の文も要る。
+9. **同じファイルを取り合う。** `compile.rs`・`drive.rs`・`dispatcher.rs`・kanade の `schedule/`・台帳を、受け口・`talk-fast-forward`・`sakura-time-directives`・`parallel-visual-script`・`sound-canon-tags`・`window-timed-directives` が触る。同じウェーブに置けない。順は未定。コンパイルが意味を読む命令の一覧（`doc/compat-architecture.md`）に、正典でない `play,again`・`play,xtimeout`・`parallel` を足す基準の文も要る。
 10. **段がずれている。** `sakura-time-directives` は roadmap で「いつか」の段だが、取り決めは `\_q` を前提にする。ノベルゲーム基盤の段の前へ上げる。
 11. **持ち主が居ない物**: `\__v`（受け口が持つ、でそろった）・`\![timerraise]`・wintf の全画面と窓を隠す口と枠つきの窓・借りたシェルの「どの側か」・舞台の右クリックのメニューと `OnKeyPress` の Reference3・一覧の窓の描き方。
 12. **区間の中の `\_V`**: 並走は「効かせない」、音は「その流れだけを待たせる」。取り決めの「区間に書ける物は…音と、待ち」の「待ち」に `\_V` が入るかは、文から決まらない。

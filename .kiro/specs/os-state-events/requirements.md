@@ -104,7 +104,7 @@ SSP ヘルプ・里々・YAYA・pasta の文書を引いたが、`OnBatteryNotif
   - 起動のときの `OnBatteryNotify`。
   - OS の知らせを受けられないときの記録と、終わるときの片付け。
   - 仮の答え（M1〜M10）の測りと直し。
-  - 決定論のテスト・網羅台帳の 14 行・`doc/COMPAT_ARCHITECTURE.md` §8 の行（台帳と §8 に書くのは実装の段）。
+  - 決定論のテスト・網羅台帳の 14 行・`doc/compat-architecture.md` §8 の行（台帳と §8 に書くのは実装の段）。
 - **Out of scope**（網羅台帳ではどれも今のまま）:
   - `OnDarkTheme`・`OnTabletMode`・`OnDisplayHandover`・CPU とメモリの負荷・ネットワーク・ごみ箱・予定表・`OnNotifyOSInfo`。
   - `OnDisplayChange`・`OnDisplayChangeEx`・機器の抜き差し・壁紙（`desktop-change-events`）と、再生中の曲と動画（`now-playing-events`）。
@@ -268,7 +268,7 @@ SSP ヘルプ・里々・YAYA・pasta の文書を引いたが、`OnBatteryNotif
 5. When 実機の確かめを行う, the 開発者 shall スリープと復帰・電源の抜き差し・スクリーンセーバー・消灯・ロック・利用者の切り替えを行い、検体の台詞と記録で届いたイベントを見る
 6. When 実装を始めるとき, the 実装の担当者 shall 網羅台帳の 14 行の持ち主を本 spec にする（文書だけの段では台帳に触らない）
 7. When 実装が終わった, the 網羅台帳 shall 14 行に実装済みの状態と根拠を持つ
-8. When 実装が終わった, the `doc/COMPAT_ARCHITECTURE.md` §8 shall 正典が黙る点の決め（M1〜M9・ロック中の再生・スリープの直前の待ち・隠れているゴースト・`backup` を使わないこと）と根拠を持ち、SSP と違う所があれば違いも持つ
+8. When 実装が終わった, the `doc/compat-architecture.md` §8 shall 正典が黙る点の決め（M1〜M9・ロック中の再生・スリープの直前の待ち・隠れているゴースト・`backup` を使わないこと）と根拠を持ち、SSP と違う所があれば違いも持つ
 
 ## 要件の話し合いで決めたこと
 

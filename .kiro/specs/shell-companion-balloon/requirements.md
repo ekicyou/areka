@@ -55,7 +55,7 @@ ukadoc に書かれていないこと: 2 回目からの起動とゴーストの
 
 1. 起動とゴーストの切り替えでは、引数 → 前回のバルーン → ゴーストの標準バルーン → 唯一 → 既定 → 無作為の順で決まる。シェルは見ない（`crates/areka-session/src/boot_config.rs` の `resolve_balloon_for_ghost`、`boot_resolve.rs` の `resolve_balloon`）。
 2. 着替えはバルーンに触れない（`crates/areka-runtime/src/frame/switch.rs` の `finish_shell`）。
-3. シェルの書庫の同梱の入れ先は 2 つに分かれる。`accept` でゴーストを名指す書庫の同梱はそのゴーストの中の `balloon/` に、フリーシェルの同梱は根の `balloon/` に入る（`doc/COMPAT_ARCHITECTURE.md` 441 行の②）。`brief.md` は、どちらも根に入ると書いている。
+3. シェルの書庫の同梱の入れ先は 2 つに分かれる。`accept` でゴーストを名指す書庫の同梱はそのゴーストの中の `balloon/` に、フリーシェルの同梱は根の `balloon/` に入る（`doc/compat-architecture.md` 441 行の②）。`brief.md` は、どちらも根に入ると書いている。
 4. シェルごとの記憶の置き場は在るが、ゴーストの中のシェルとエイリアスのシェルではシェルのフォルダの中になり、`refresh,1` の入れ直しで消える。シェルの履歴には使わない（要件 3.9）。フリーシェルの記憶はゴーストの側に分けて置かれるので、2 体が同じシェルを使っても混ざらない（`crates/areka-ghost/src/shell_id.rs` の `shell_memory_root`、`doc/freeshell.md` 4 章）。
 5. areka は、シェルの `descript.txt` の `balloon`・`default.balloon.path` を読まない。検体 10 本（`vendors/sample_ghost/*.nar`）でこの 2 つを書いているのは `claudia` と `emily4` で、どちらもゴーストの `descript.txt` である。シェルの側に書いた検体は無いので、テストの材料は自作する。
 6. `recommended.balloon`・`recommended.balloon.path` を読む所は無い。台帳では未対応で、持ち主が居ない。
@@ -179,7 +179,7 @@ ukadoc に書かれていないこと: 2 回目からの起動とゴーストの
 **Objective:** As a シェルの作者と areka の開発者, I want 決め方と areka が独自に決めた所が文書に書かれていること, so that 書き方を調べられ、後の spec が同じ決まりを使える
 
 #### Acceptance Criteria
-1. The areka の対応表（`doc/COMPAT_ARCHITECTURE.md` §8） shall バルーンを決める段の並びとゴーストの `balloon` の読み方の今の行を新しい順に直し、ukadoc に書かれていないこと（要件 1.1・3.1・3.7・3.9・4.1・5.1・5.4・5.7・6.1）を areka がどう決めたかを記録する。
+1. The areka の対応表（`doc/compat-architecture.md` §8） shall バルーンを決める段の並びとゴーストの `balloon` の読み方の今の行を新しい順に直し、ukadoc に書かれていないこと（要件 1.1・3.1・3.7・3.9・4.1・5.1・5.4・5.7・6.1）を areka がどう決めたかを記録する。
 2. The areka の網羅の台帳 shall ゴーストの `balloon`・`default.balloon.path` と `install.txt` の `*.directory` の行の説明を今の働きに直し、`recommended.balloon`・`recommended.balloon.path`（ゴースト）と `recommended.ghost`・`recommended.ghost.path`（バルーン）の行を、実装済み（`implemented`）に替える。
 3. If この spec の完了のときに、正典の写し（`doc/ukadoc-coverage/catalog.toml`）にシェルの `balloon`・`default.balloon.path` の項目が無いとき, then the 本 spec の完了の手順 shall 台帳に行を足さず、足す 2 行・状態・持ち主と、ソースに書いた正典の URL を検査の読める印に替えることを `ukadoc-catalog-refresh` の brief へ申し送る。在るときは、2 行を台帳に足す。
 4. The areka のシェルの作者向けの説明（`doc/freeshell.md`） shall 同梱の最初の 1 個がシェルの標準バルーンになることと、`descript.txt` での書き方を書く。

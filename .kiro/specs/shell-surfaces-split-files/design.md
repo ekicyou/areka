@@ -138,7 +138,7 @@ crates/areka-emo-present/src/
 | `areka-emo-present/src/shell_target_digit_image.rs`（146） | `issues` の型と、`retain_mut` の中の分解 |
 | 今あるテスト | `plan_issues_tests.rs`・`shell_target_shape_issues_tests.rs`（知らない値の記録の出どころと文言）、`world.rs` の中のテスト（消した口の分） |
 
-実装を始めた後に直す文書: `doc/ukadoc-coverage/ledger/assets.toml`（本 spec の 4 行）・`doc/COMPAT_ARCHITECTURE.md` §8。
+実装を始めた後に直す文書: `doc/ukadoc-coverage/ledger/assets.toml`（本 spec の 4 行）・`doc/compat-architecture.md` §8。
 
 ## System Flows
 
@@ -447,7 +447,7 @@ pub(super) fn read_surfaces_files(
 ## 着地のときの文書
 
 - 網羅台帳: `ukadoc:manual_shell` の注記から「分割された追加ファイルを読む経路が無い」を外し、残りの 3 つは残す。同じ注記の「`shell_target::SURFACES_TXT` が指す 1 つの surfaces.txt」も、読むファイルが増え、定数が移るので直す。状態は変えない（6.1）。`charset,文字コード`・`version,*`・`animation-sort,ソート順序` の注記をファイルごとの扱いに直す（6.2）。
-- `doc/COMPAT_ARCHITECTURE.md` §8: 仮の答え 1〜5 の 5 点に、決めと SSP の版・測りの結果を書く（6.3）。測れなかった点は理由を書く。
+- `doc/compat-architecture.md` §8: 仮の答え 1〜5 の 5 点に、決めと SSP の版・測りの結果を書く（6.3）。測れなかった点は理由を書く。
 - ほかの行は直さない（6.4）。網羅台帳の `owner` の登記も、実装を始めるときに行う。
 
 ## ほかの spec との継ぎ目

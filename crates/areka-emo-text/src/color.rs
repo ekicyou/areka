@@ -19,7 +19,7 @@
 //!
 //! 無効表示の色の式は shell 側 `menu.disable.font.color.r` の逐語「(background 画像の 0,0 の
 //! 色 + menu.background.font.color * 2 ) / 3」を輸入したもの（[`mix_disabled`]・
-//! areka の裁量として `doc/COMPAT_ARCHITECTURE.md` に登記する）。
+//! areka の裁量として `doc/compat-architecture.md` に登記する）。
 //! <https://ssp.shillest.net/ukadoc/manual/descript_shell.html#menu.disable.font.color.r:1>
 //!
 //! ## 本モジュールが知らないこと

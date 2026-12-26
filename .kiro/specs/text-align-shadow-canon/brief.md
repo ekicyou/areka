@@ -46,7 +46,7 @@
 
 ## Constraints
 
-- 編集集合: `crates/areka-emo-text/src/{draw,layout,state,cursor_tag}.rs`（親 spec の分割後の新ファイルを含む）＋兄弟テスト・`crates/areka-parsers/src/sakura/decode.rs`（`"f"` 腕の内側）・`doc/COMPAT_ARCHITECTURE.md` §8。
+- 編集集合: `crates/areka-emo-text/src/{draw,layout,state,cursor_tag}.rs`（親 spec の分割後の新ファイルを含む）＋兄弟テスト・`crates/areka-parsers/src/sakura/decode.rs`（`"f"` 腕の内側）・`doc/compat-architecture.md` §8。
 - 1,000 行番人: `layout.rs` 955 行＝新規ファイルで足す。
 - 決定論テスト必達（3 書字方向 × 5 項目＋リセット＋インデント＋追加登記 4）。**要件定義は Fable**（SC8 の裁定と追加登記 4 の前提変更）。
 
@@ -86,7 +86,7 @@
 - 触るファイル（並走の照合用）:
   - ①: `crates/areka-emo-text/src/{layout.rs, layout_scan.rs, layout_scan_glyph.rs, cursor_tag.rs, draw.rs（DirectionRecipe）, look.rs, state_decoration.rs}`・`layout_cursor_overflow_tests.rs` ほか兄弟テスト・`crates/areka-parsers/src/sakura/decode.rs`（`"f"` の腕の内側）
   - ②: `crates/areka-emo-text/src/{look.rs, canvas.rs, balloon_overrides.rs, viewbox_draw_render.rs, viewbox_draw_decoration.rs}`
-  - 共通: `doc/COMPAT_ARCHITECTURE.md` §8
+  - 共通: `doc/compat-architecture.md` §8
 - 議題（答えで作業が変わるものだけ）: SC8（縦書きでのインデントの軸）の裁定（brief のまま・①の要件で）。
 - 見つけた穴: なし（後戻りした行が境界の外に置き去りになる所見は brief の追加登記 4 のまま。今の決定論テストが今日の値を固定している）。
 
@@ -103,7 +103,7 @@
 - 触るファイル（並走の照合用）:
   - ①寄せ: `crates/areka-emo-text/src/{layout.rs, layout_scan.rs, layout_scan_glyph.rs, cursor_tag.rs, draw.rs, look.rs, state_decoration.rs}`・`layout_cursor_overflow_tests.rs` ほか兄弟テスト・`crates/areka-parsers/src/sakura/decode.rs`（`"f"` の腕の内側）
   - ②影: `crates/areka-emo-text/src/{look.rs, canvas.rs, balloon_overrides.rs, viewbox_draw_render.rs, viewbox_draw_decoration.rs}`
-  - 共通: `doc/COMPAT_ARCHITECTURE.md` §8
+  - 共通: `doc/compat-architecture.md` §8
 - 並走の見立て: ②影だけなら `budoux-reveal-reflow`（`actor_present.rs`・`state.rs`・`segment.rs`）とはファイルが重ならない。ただし `balloon-font-file`（`viewbox_draw_render.rs` の `ensure_format`・`look.rs`）と `anchor-tag-canon`（`viewbox_draw_render.rs` の既定の見た目）とは重なる＝C4 の席では並べられない。
 - 議題: SC8（縦書きでのインデントの軸）の裁定（①の要件で・棚卸㉑のまま）。
 - 見つけた穴: なし。

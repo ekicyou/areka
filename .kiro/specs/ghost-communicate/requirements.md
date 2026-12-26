@@ -80,7 +80,7 @@
 | 決め 4 | 受け手が話している間も待たせずに送り、返事で今の台本を置き換える。ふつうの起動の台詞の途中も同じ | `\![raiseother]` と同じ決まりにそろえる | 4.1・4.2 |
 | 決め 5 | `otherghostname` は、SHIORI が読み込まれたときと、顔ぶれか本体側名が変わったときに送る。サーフェスの番号だけの変化・「すべて終了」・アプリの終わりでは送らない。本体側名の無いゴーストは載せない | 検体の YAYA の 3 つの辞書は番号を使わず、里々も名前だけを覚える（里々の文書「NOTIFY の保存」）。SSP はもっと多く送っているが、きっかけの記録が無い。名前の無いゴーストには話しかけようが無い | 5.2・5.3・5.5・5.11 |
 | 決め 6 | 同じ本体側名が 2 体以上なら 1 体だけに送る。交代モードなら表示中のゴースト、ほかは起きた順の先頭 | `\![raiseother]` の同じ名前の決まりと同じ | 1.5 |
-| 決め 7 | Reference1 は、窓に出した台本（`OnTranslate` の後）にする | `OnOtherGhostTalk` の Reference4 と同じ決め（`doc/COMPAT_ARCHITECTURE.md` §8） | 3.1 |
+| 決め 7 | Reference1 は、窓に出した台本（`OnTranslate` の後）にする | `OnOtherGhostTalk` の Reference4 と同じ決め（`doc/compat-architecture.md` §8） | 3.1 |
 | 決め 8 | 届かなかったことは記録だけに残し、送り手へイベントで知らせない | 正典にコミュニケートの失敗のイベントが無い。`OnRaiseOtherFailure` は `\![raiseother]` のもの | 6.1 |
 | 決め 9 | SHIORI/2.x の相手とのコミュニケートは本 spec が持ち、SSP で測ってから要件・設計・タスクをまとめる。本 spec で続けるか分けるかも、測った後に決める（要件 10）。それまでは、応答の宛先を読まず、areka からは `OnCommunicate` も `otherghostname` も送らない。台本や MCP が名前を書いて頼んだ分は、今のまま通す | 2.x は宛先の見出し（`To`）も通知の書き方も 3.0 と違い、全体の記録が無い | 7.1・7.4・10 |
 | 決め 10 | 受け手が `sstp.allowcommunicate,0` を書いていれば、送らずに記録する | 正典 6 は応答の `Reference0` での送信も `COMMUNICATE` の頁で扱う。無視すると作者の意思に反する | 4.6 |
@@ -113,7 +113,7 @@ SSP で測れば決まるのは、決め 3・4・5・6・7・11・12・13〜15 �
   - 受け手の descript の `sstp.allowcommunicate`（ゴースト同士のコミュニケートの分だけ）。
   - 応答の `Marker` と `MarkerSend` の読み取りと、マーカーへ出す文字列の受け渡し。描くのは `balloon-markers`。
   - SHIORI/2.x の相手とのコミュニケートと顔ぶれの通知。**持ち主は本 spec。SSP で測ってから要件・設計・タスクを足す。**本 spec で続けるか分けるかは、測った後に開発者が決める。
-  - 届かなかったときの記録・決定論のテスト・実機の確かめ・網羅台帳と `doc/COMPAT_ARCHITECTURE.md` の該当の行。
+  - 届かなかったときの記録・決定論のテスト・実機の確かめ・網羅台帳と `doc/compat-architecture.md` の該当の行。
 - **Out of scope**:
   - 利用者の入力欄からの `OnCommunicate`（`balloon-communicatebox`）。
   - areka の外のアプリや SSP のゴーストとの SSTP の `COMMUNICATE`（`sstp-receive` が分けて起票する候補に置いている。`sstp.allowcommunicate` の読み取りは、そのとき本 spec のものを使える）。
@@ -230,7 +230,7 @@ SSP で測れば決まるのは、決め 3・4・5・6・7・11・12・13〜15 �
 4. When 実装が済む, the 開発者 shall ポストとクローディアを areka に並べ、ポストのメニューから始めた会話が往復し、クローディアの返事で終わることを実機で確かめる（決め 1）。
 5. When 実装が済む, the 網羅台帳 shall `OnCommunicate`・`otherghostname` と応答の `Reference0`・`Reference1～`・`Marker`・`MarkerSend` と `sstp.allowcommunicate` の行の状態を実際の対応に合わせ、`OnCommunicate` の行には利用者の入力欄からの分が未対応かどうかも書く。
 6. When 実装が済む, the 網羅台帳 shall `OnOtherGhostTalk` の行の「`communicate` は出どころが無く入らない」という記述を、ゴーストからのコミュニケートで入るという記述に改める。
-7. When 実装が済む, the `doc/COMPAT_ARCHITECTURE.md` shall 正典に無く areka が決めた所（「決めたこと」の表）を、根拠と、SSP で測ったかどうかを添えて書く。
+7. When 実装が済む, the `doc/compat-architecture.md` shall 正典に無く areka が決めた所（「決めたこと」の表）を、根拠と、SSP で測ったかどうかを添えて書く。
 
 ### Requirement 9: バルーンのマーカーに文字列を出す
 **Objective:** As a ゴーストの作者, I want 応答に書いた短い文字列をバルーンのマーカーに出したい, so that 誰からの話しかけか、何の話かを、台詞の本文と分けて見せられる

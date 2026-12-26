@@ -18,7 +18,7 @@
   - YAYA の標準テンプレートも書いている（`doc/ukadoc-coverage/briefing.md` 5-1）。
 - 土台になるもの:
   - 時間切れでバルーンを隠した知らせは、kanade の `crates/areka-kanade/src/schedule/balloon_events.rs` の `on_timeout_notice` に届く。最後に再生したトークの控え `ShownTalk` もここにある。
-  - 話し終えてからバルーンを消すまでの既定の待ち時間は 30 秒（`DEFAULT_BALLOON_TIMEOUT_SECS`）。台本の `\![set,balloontimeout,時間]` で変わる（`doc/COMPAT_ARCHITECTURE.md` §8）。
+  - 話し終えてからバルーンを消すまでの既定の待ち時間は 30 秒（`DEFAULT_BALLOON_TIMEOUT_SECS`）。台本の `\![set,balloontimeout,時間]` で変わる（`doc/compat-architecture.md` §8）。
   - 今出ているサーフェスの番号は表示の側（`crates/areka-emo-present/src/presenter/read.rs` の `current_surface_id`）が持つ。
 - 送ってよいイベントの表は `schedule/events.rs` の `ALLOWED_EVENT_IDS`。このファイルはちょうど 1,000 行なので、1 行も足せない。
 
@@ -47,7 +47,7 @@
 
 ## Scope
 
-- **In**: `OnSurfaceRestore` の送出と取り消し・Reference0 と 1・許可の表の 1 行・網羅台帳の 1 行と `doc/COMPAT_ARCHITECTURE.md` §8 の行・決定論のテスト・クローディアでの実機の確かめ。
+- **In**: `OnSurfaceRestore` の送出と取り消し・Reference0 と 1・許可の表の 1 行・網羅台帳の 1 行と `doc/compat-architecture.md` §8 の行・決定論のテスト・クローディアでの実機の確かめ。
 - **Out**: `OnSurfaceChange`（議題 4）。パッシブモード（areka に無い）。喋りタイムアウトの既定値の変更。
 
 ## Boundary Candidates

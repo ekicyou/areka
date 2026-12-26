@@ -191,7 +191,7 @@ ukadoc に書かれていないこと: 指定の無いバルーンでも尋ね�
 **Objective:** As a 利用者と作者と areka の開発者, I want 消し方と、areka が独自に決めた所が文書に書かれていること, so that 消せない理由を調べられ、後の spec が同じ決まりを使える
 
 #### Acceptance Criteria
-1. The areka の対応表（`doc/COMPAT_ARCHITECTURE.md` §8） shall 要件 1.3〜5.8 のうち ukadoc に書かれていないことを areka がどう決めたかと、削除でダイアログを使う範囲（消す前の確認と、行えなかった知らせ）を記録する。
+1. The areka の対応表（`doc/compat-architecture.md` §8） shall 要件 1.3〜5.8 のうち ukadoc に書かれていないことを areka がどう決めたかと、削除でダイアログを使う範囲（消す前の確認と、行えなかった知らせ）を記録する。
 2. The areka の対応表 shall 制限モードの間はメニューからの削除も止めることを記録する。
 3. The areka の利用者向けの説明（`dist/README.txt`。マニュアルへ移っていればその章） shall バルーンの消し方、消せないバルーン、ごみ箱から戻せること、同じ名前のバルーンが別の置き場に残っているときに一覧に残ることを書く。
 4. The areka の作者向けの説明（`doc/freeshell.md`） shall 推奨と標準のどちらの指定でも、削除のときに警告が出ることを書く。

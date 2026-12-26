@@ -291,7 +291,7 @@ crates/areka/src/menu/
 | `areka/src/runtime_tests/spine_conformance_judge.rs` | — | 照合の例外の説明に `OnSurfaceRestore` を足す |
 | `areka/src/runtime_tests/` の 3 本（`frame/status_report_tests.rs`・`frame_visibility_integration_tests.rs`・`frame_balloon_timeout_notice_e2e_tests.rs`） | — | ほかの知らせで失敗にする `match` に、`KanadeMsg::Stage` を読み捨てる腕を足す。主張は変えない |
 | 項目や担当の数を固定するテスト（`menu/layout_tests.rs`・`captions_tests.rs`・`mod_registry_tests.rs`・`consumer_ledger_test_support.rs`・`script_restriction_tests.rs`・`runtime_tests/consumer_ledger_agreement_tests.rs`・`status_derive_tests.rs`・`body_systems_tests.rs`・`session_tests/ghost_session_restart_tests.rs` の 2 か所・`session_tests/ghost_session_switch_tests.rs`） | — | 枠 1 つ・担当 1 つ・欄の分を足す。今の行の期待値は変えない |
-| 網羅台帳・`briefing.md`・`report/`・`doc/COMPAT_ARCHITECTURE.md` §8・`doc/ssp-mcp/get-status-diff-areka.md` | — | 「文書」の節 |
+| 網羅台帳・`briefing.md`・`report/`・`doc/compat-architecture.md` §8・`doc/ssp-mcp/get-status-diff-areka.md` | — | 「文書」の節 |
 
 `actor.rs` には、ほかの設計も行を足す（`ondestroy-on-exit` 2・`currentghost-property-others` 2・`timer-raise-directives` 5・`makoto-dll-host` 数行・`sakura-time-critical` 1）。この spec が先に写しを外へ移すので、全部を足しても 990 行台前半に収まる。`sakura-time-critical` の 1 行は `actor_sync.rs` に書ける。
 
@@ -1014,7 +1014,7 @@ URL は、網羅台帳の検査が証拠として拾う形（`// ukadoc: https:/
 - **網羅台帳**: `shiori.toml` の `OnSurfaceRestore` の行を、実装済みの状態・担当・根拠（URL のある行）に直す。`owner` と、`roadmap-draft.md` の `owner_count` は、実装を始めるときに登記する。`briefing.md` の実装済みと未対応の件数を直し、`report`・`report-summary`・`check` の後に `cargo test -p ukadoc-survey --test consistency` を通す（6.4）。
 - **網羅台帳（制限モード）**: `sakura-script.toml` の 4 つの綴りと、`shiori.toml` の `leavepassivebutton.caption` を実装済みにする。`Status`・`OnMouseDragStart`・`OnMouseDragEnd`・`OnRaiseOtherFailure`・`OnNotifyOtherFailure`・`OnSecondChange` の行の説明に、制限モードの扱いを足す。4 行と `Status` の行に残る「次の持ち主: 候補 `areka-P0-passive-mode-states`」を消す。止める相手が無い 7 個の制限は、`enter,passivemode` の行の説明に並べる（12.6）。
 - **`doc/ssp-mcp/get-status-diff-areka.md`**: 「出さない」旗の行から `induction` と `passive` を外し、「各旗の出る条件」の行に、モードの間は話していなくても載ることを書く（12.6）。
-- **`doc/COMPAT_ARCHITECTURE.md` §8**: M1〜M17 の決めと測った値（未確認ならそう書く）、交代モードで隠れている間の扱い、中止した切り替えの後、描けない面の番号、最大 0.1 秒早く送ることを書く。制限モードの分は、出入りの時点、2 つが重なったとき、15 秒たった待ちを捨てること、抜けた後の数え直し、「すべて終了」で残すゴーストとほかのゴーストの終わり方、強制解除をいつも出すこと、読み直しで消えること、交代モードの列を待たせること、窓もアイコンも無いゴーストを「すべて終了」で終わらせること、アイコンを使えないときに `popupmenu.visible` を問わないこと、areka から送るほかの GET が届くこと（M16 で見た結果）を書く。パッシブモードの選択肢は時間切れにならないので、その間に選んだシェルやバルーンが、利用者が答えるまで替わらないことがあることも 1 行書く。喋りタイムアウトの既定値の行（188 行目）が `OnSurfaceRestore` に触れているので、合わせて直す（6.5）。 通知領域のアイコンが使えない機械では、キャラクターの窓が 1 枚も見えないパッシブモードのゴースト（交代モードで隠れたゴーストを含む）が「すべて終了」とタスクバーで終わることと、表示中のゴーストがモードから抜けない間は隠れたゴーストの台本が待ち続けること（強制解除・名指しの切り替え・交代モードを切ると進む）も書く。
+- **`doc/compat-architecture.md` §8**: M1〜M17 の決めと測った値（未確認ならそう書く）、交代モードで隠れている間の扱い、中止した切り替えの後、描けない面の番号、最大 0.1 秒早く送ることを書く。制限モードの分は、出入りの時点、2 つが重なったとき、15 秒たった待ちを捨てること、抜けた後の数え直し、「すべて終了」で残すゴーストとほかのゴーストの終わり方、強制解除をいつも出すこと、読み直しで消えること、交代モードの列を待たせること、窓もアイコンも無いゴーストを「すべて終了」で終わらせること、アイコンを使えないときに `popupmenu.visible` を問わないこと、areka から送るほかの GET が届くこと（M16 で見た結果）を書く。パッシブモードの選択肢は時間切れにならないので、その間に選んだシェルやバルーンが、利用者が答えるまで替わらないことがあることも 1 行書く。喋りタイムアウトの既定値の行（188 行目）が `OnSurfaceRestore` に触れているので、合わせて直す（6.5）。 通知領域のアイコンが使えない機械では、キャラクターの窓が 1 枚も見えないパッシブモードのゴースト（交代モードで隠れたゴーストを含む）が「すべて終了」とタスクバーで終わることと、表示中のゴーストがモードから抜けない間は隠れたゴーストの台本が待ち続けること（強制解除・名指しの切り替え・交代モードを切ると進む）も書く。
 
 ## タスクの順
 

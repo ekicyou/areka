@@ -71,7 +71,7 @@
   - 外から読む道として `mcp-get-property`（C3-⑦・SSP MCP の `get_property`）が別に作られる。これは開発者向けで、SHIORI から読む道ではない＝本 spec の裁定の材料に「同期で読みたいゴーストには何があるか」を足すだけで、役割は重ならない。
   - `.ext.*` の逆向きのイベント `property.get`／`property.set` の網羅台帳の持ち主は、まだ `property-query-channels`（`shiori.toml`）。棚卸⑬で本 spec へ移した語彙なので、1 段目の文書で台帳の持ち主も直す。
 - 触るファイル（並走の照合用）:
-  - 1 段目: `doc/COMPAT_ARCHITECTURE.md` §8・`doc/ukadoc-coverage/ledger/shiori.toml`（2 行の持ち主）だけ
+  - 1 段目: `doc/compat-architecture.md` §8・`doc/ukadoc-coverage/ledger/shiori.toml`（2 行の持ち主）だけ
   - 輸送を作るなら: `crates/areka-shiori-host-ipc/src/lib.rs`・`crates/areka-shiori-client/src/`・`crates/areka-shiori-host/src/`・`crates/shiori-abi/src/interface.rs`・`crates/areka/src/shiori_host.rs`・`crates/areka-ghost/src/shiori_inproc.rs`
 - 議題（答えで作業が変わるものだけ）: なし（1 段目の裁定そのものが本 spec の仕事）。
 - 見つけた穴: 上の網羅台帳の持ち主のずれ（実害なし）。並走の照合: 1 段目は文書だけ＝どの spec とも並べられる。輸送を作るなら `makoto-dll-host`・`property-query-channels`（`SenderType` のため `areka-shiori-client` を触る）と同時に走らせない。
@@ -85,14 +85,14 @@
   - 外から読む道 `mcp-get-property`（✅ 10-04）は着地した。開発者向けで、SHIORI から読む道ではない（前回どおり役割は重ならない）。
   - 10-05 起票の `mcp-shiori-query` は「MCP からゴーストへ問う」（areka → SHIORI の向き・`X-MCP-PassThru-*`）で、本 spec の「SHIORI から areka へ問う」とは向きが逆＝重ならない。裁定の文書に「ゴーストへ問う道はこちら」と書き分けておくと迷わない。
   - 網羅台帳 `shiori.toml` の `property.get:1`・`property.set:1` の持ち主は今も `property-query-channels`（前回どおり・1 段目で直す）。
-- 触るファイル: 1 段目＝`doc/COMPAT_ARCHITECTURE.md` §8・`doc/ukadoc-coverage/ledger/shiori.toml`（2 行）。輸送を作るなら前回の一覧どおり（`areka-shiori-host-ipc`・`areka-shiori-client`・`areka-shiori-host`・`shiori-abi`・`crates/areka/src/shiori_host.rs`・`crates/areka-ghost/src/shiori_inproc.rs`）。
+- 触るファイル: 1 段目＝`doc/compat-architecture.md` §8・`doc/ukadoc-coverage/ledger/shiori.toml`（2 行）。輸送を作るなら前回の一覧どおり（`areka-shiori-host-ipc`・`areka-shiori-client`・`areka-shiori-host`・`shiori-abi`・`crates/areka/src/shiori_host.rs`・`crates/areka-ghost/src/shiori_inproc.rs`）。
 - 議題（答えで作業が変わるものだけ）: なし。
 - 見つけた穴: なし（台帳の持ち主のずれは前回の記録どおり）。
 
 ## 2026-10-10 棚卸㉓の再測定（main `ee3af616`・C4 の着地の後）
 
 - **前提の変化**: 無し（据え置きのまま）。通信の札（`crates/areka-shiori-host-ipc/src/lib.rs` の 5 つ）と `crates/shiori-abi/src/interface.rs` の `GetProperty`／`SetProperty` は `f26aa1c1` からの変更 0。`crates/areka/src/main.rs` は 950 行。10-10 起票の `shiori4-api` が、32bit の DLL からの台本を通さない読み取りを「本 spec の持ち物（据え置き）」と名指しし、areka-shiori-client の列で本 spec の後ろに並ぶと書いた＝1 段目の裁定の文書は、向こうの「プロパティへの入口の整理」の材料にもなる。
-- **触るファイル**: 1 段目（調べて裁定・文書だけ）＝`doc/COMPAT_ARCHITECTURE.md` §8・台帳 `shiori.toml` の 2 行。輸送を作るなら前回の一覧どおり。
+- **触るファイル**: 1 段目（調べて裁定・文書だけ）＝`doc/compat-architecture.md` §8・台帳 `shiori.toml` の 2 行。輸送を作るなら前回の一覧どおり。
 - **規模**: 1 段目 XS〜S（2〜4）／輸送を作るなら M（10〜14）。**分割の案**: なし。
 - **先に要るもの**: なし。1 段目はどの spec とも重ならない。
 - **優先度の区分**: D（据え置き）。**要件定義のモデル**: 着手するなら Fable（正典に無い道の読みと 2 案の裁定）。

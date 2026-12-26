@@ -118,7 +118,7 @@
 - [ ] 5.3 網羅の台帳と、互換の記録と、道具の説明を実装に合わせる
   - 網羅の台帳の 4 行を実装済みにし、持ち主をこの spec にする。持ち主がまだ登記されていなければ、`roadmap-draft.md` に `[[spec]]` の行を足し（`owner_count = 4`）、`[briefs].count` も合わせる
   - `briefing-sakura-script.md` の 4 つのタグの行と、動かない項目の並びを手で直す。`report/` は生成器で作り直す
-  - `doc/COMPAT_ARCHITECTURE.md` §8 に、8 つの仮定の決めと、測った SSP の値、areka が違える所を書く
+  - `doc/compat-architecture.md` §8 に、8 つの仮定の決めと、測った SSP の値、areka が違える所を書く
   - `doc/ssp-mcp/areka-tools.md` の「知らない命令」の例を、`\![timerraiseplugin,…]` に差し替える
   - 台帳を見るテストが緑になり、4 行が実装済みと数えられている
   - _Depends: 1, 4.4, 5.2_

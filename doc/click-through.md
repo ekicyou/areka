@@ -174,4 +174,4 @@ WUC 化により ULW の自動αヒットテストが失われるため、機構
 
 - **`.kiro/steering/tech.md`**: 「透過の合成方式（旧『ULW 一択』結論を撤回・新方針確定・実装移行中）」の記述。決定済み方針（① 表示合成を WUC へ、② 別プロセス透過は `WS_EX_TRANSPARENT` 動的トグルへ、③ ULW ルートは除去）を、撤去完了に合わせて「移行中／並走」から「除去済み」へ更新する。
 - **`.kiro/steering/roadmap.md`**: ULW 透過・`CompositionMode` enum・ULW アーム・`com/ulw.rs` を「非スコープ（残置）」としている記述。ULW 一式の除去（別 spec `wintf-ulw-removal`）の完了に合わせて更新する。
-- **正本 `doc/COMPAT_ARCHITECTURE.md`**: 「描画/窓層 …… wintf（ULW透過・……）」および ULW 透過・クリック透過を土台完了として挙げる記述。ULW 撤去後の実体（`WS_EX_TRANSPARENT` 動的トグル一本化）へ更新する。これが設計判断確定時の更新対象の正本である。
+- **正本 `doc/compat-architecture.md`**: 「描画/窓層 …… wintf（ULW透過・……）」および ULW 透過・クリック透過を土台完了として挙げる記述。ULW 撤去後の実体（`WS_EX_TRANSPARENT` 動的トグル一本化）へ更新する。これが設計判断確定時の更新対象の正本である。
