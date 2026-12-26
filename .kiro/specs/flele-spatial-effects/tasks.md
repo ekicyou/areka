@@ -285,3 +285,4 @@
 - 5.2: サンプルの響きの割合は 70%、音の山は 0.24。割合 40%・山 0.18 では、洞窟の残響が元の音より 28 dB 小さく、耳で 1 回聞くだけでは分からないと計算で出たため上げた。
 - 最終検証: 判定は GO。加工の操作をでたらめな順に混ぜるテストが無かったので、`core_random_tests.rs` に足した。
 - full suite: left to /kiro-complete。完了の前に、開発者が `cargo run -p flele --example novel_scene -- --effects` を耳で 1 回確かめる。
+- 耳での確かめ: 開発者が `novel_scene --effects` を聞き、11 段とも画面の説明どおりに聞こえた。
