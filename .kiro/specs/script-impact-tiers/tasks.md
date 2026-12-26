@@ -159,7 +159,7 @@
   - _Dispatch: mechanical — 台本・出どころ・期待を設計が与える_
   - _Requirements: 3.2, 4.1, 4.2, 4.5, 4.6, 4.7, 4.9, 8.2, 8.5_
 
-- [ ] 5.3 (P) インストールと更新の受け口が、要求を送れた後に記録を残すようにする
+- [x] 5.3 (P) インストールと更新の受け口が、要求を送れた後に記録を残すようにする
   - 2 つの受け口から `Clone` を外して `BootCueSink` を直に実装し、`begin_talk` で控えを作る。複製するときは控えを既定に戻す
   - 要求を送れて、読み取りだけの走りでないときに記録する。更新の受け口にも、読み取りだけの旗を渡せる作り方を足す。`new(tx)` の形・今の警告・送る要求の中身と順は変えない
   - テスト: 見本の表の 4 つと `\![execute,install,url,…]` を 2 つの出どころで回し、要求が届いて記録がちょうど 1 件残ること。引数の誤り・読み取りだけの走り（インストールの 2 つの形と更新）・受信端の無い送りでは影響の記録が 0 件で、今の記録がそのまま残ること。受信端だけを使い、窓口は回さない
@@ -287,3 +287,5 @@
 - `overflow_order_tests::never_passed_…`（上の申し送りのテスト）は、4.1 の間にもクレート全体の 3 回の走りのうち 1 回で赤になった。
 - `record_command` は `\![…]` の綴りで書くので、頭が `\` の運び手（`\j`）には使わない。開く系は `stamp` を使う。
 - `areka-kanade` の `steady_choice_script_tests.rs` を回す絞り込みは `--lib choice_script::tests`（10 本）。ファイルの名前では 0 本に当たって緑になる。
+- 5.3 の W4 の確かめ（当たり）: 本物の控え（`ImpactCaller`）を持つ 2 つの受け口を `alloc_talk_test_support.rs` の `extra_sinks` に `TalkProbe` より前に足して残した。3 組とも緑（`alloc_talk_tests` 5 本・`alloc_talk_shiori_tests` 8 本・`alloc_talk_ways_tests` 12 本）で、`Arc` は要らない。
+- 範囲外の申し送り: 5.3 の 1 回目の走り（ほかのビルドと並べていた）で、`alloc_talk_shiori_tests::a_long_emo2_talk_through_shiori_leaves_nothing_beyond_a_short_one` が 1 回だけ赤になった（長い → 短い +24 B、短い → 短い −56 B。どちらも確保と解放の回数は同じ）。単独の 18 回（受け口の在る形と無い形で 9 回ずつ）と、その後の組の走りは緑。原因は未特定。控えはトークの写しと一緒に落ち、漏れなら確保の回数が解放より多くなるので、足した受け口が原因とは考えにくい。`alloc_talk_*` がまれに赤になることは、`audit-app-leftovers` と `reactor-compact-text` の記録にも在る。
