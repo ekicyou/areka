@@ -52,29 +52,25 @@
 
 ## 作業の手順
 
-順は「待つ → 取り込む → 前の測り → 直す → 確かめる → 1 コミット」である。変数は Bash の呼び出しをまたいで残らないので、手順 1〜3 の各コマンドの前に次の定義を置く。
+順は「取り込む → 前の測り → 直す → 確かめる → 1 コミット」である。ほかの 5 本を待たずに進め、着地だけを最後にする。変数は Bash の呼び出しをまたいで残らないので、手順 1〜3 の各コマンドの前に次の定義を置く。
 
 ```bash
 # 定義
 OLD=COMPAT_ARCHITECTURE; NEW=compat-architecture
 HIST=(.kiro/specs/completed doc/archive .kiro/steering/roadmap-history.md 'doc/roadmap-overview-*.html')
-LIVE=(. "${HIST[@]/#/:!}" ':!.kiro/specs/doc-compat-architecture-rename')
+PEERS=(msix-app-identity reactor-list-wait-cursor flele-spatial-effects script-impact-tiers real-run-parts)
+LIVE=(. "${HIST[@]/#/:!}" ':!.kiro/specs/doc-compat-architecture-rename' "${PEERS[@]/#/:!.kiro/specs/}")
 TWO=(':!doc/README.md' ':!crates/log-capture-kit/tests/doc_tree_guard_test.rs')
 MAIN=$(git merge-base HEAD origin/main)
 ```
 
+`PEERS` は並走の spec のフォルダで、直す対象からも検索からも外す。着地の手順では `PEERS=()` にして、残りを見落とさない。
+
 `MAIN` は最後に取り込んだ `main` のコミットである。`origin/main` を直に使わないのは、同じリポジトリのほかのワークツリーの `git fetch` で動くためである。
 
-### 手順 1: 待つ・取り込む・前の測り
+### 手順 1: 取り込む・前の測り
 
-1. 5 本が着地したことを確かめる。`WAIT` が 1 行でも出たら、ここで止まる。開発者がウェーブから外すと決めた spec の `WAIT` だけは無視してよい。
-
-   ```bash
-   git fetch -q origin main
-   for s in msix-app-identity reactor-list-wait-cursor flele-spatial-effects script-impact-tiers real-run-parts; do
-     git cat-file -e "origin/main:.kiro/specs/completed/$s/spec.json" 2>/dev/null && echo "OK $s" || echo "WAIT $s"
-   done
-   ```
+1. `git fetch -q origin main` を打つ。5 本の着地は待たない。
 
 2. `git merge --no-edit origin/main` で取り込み、`git status --short` が空であることを確かめる。`git rev-parse HEAD` の値を `BASE` として tasks.md の Implementation Notes に控える。
 
@@ -84,7 +80,7 @@ MAIN=$(git merge-base HEAD origin/main)
    git grep -n "$OLD" -- "${LIVE[@]}" "${TWO[@]}" | grep -E 'doc-compat-architecture-rename|改名|名前を変え' | cut -c1-200
    ```
 
-   写しでの値は 8 行で、一覧の 7 行と `msix-notification-listener/brief.md` の 1 行だった。`script-impact-tiers` が着地すると 7 行になる。ほかの行が出たら中身を読む。ふつうの名指しなら手順 2 で直る。改名を述べる行なら、実装の担当が requirements.md の一覧と手順 2 の除く条件の両方に足す。着地の手順で見つけたときも同じにする。足した行は、完了の報告と PR の本文に載せる。
+   写しでの値は 8 行で、一覧の 7 行と `msix-notification-listener/brief.md` の 1 行だった。`script-impact-tiers` のフォルダを外すので、7 行になる。ほかの行が出たら中身を読む。ふつうの名指しなら手順 2 で直る。改名を述べる行なら、実装の担当が requirements.md の一覧と手順 2 の除く条件の両方に足す。着地の手順で見つけたときも同じにする。足した行は、完了の報告と PR の本文に載せる。
 
 4. 直す前の台帳の検査の出力を、作業用のフォルダ（`$SCRATCH`・リポジトリの外）へ取る。
 
@@ -176,7 +172,16 @@ cargo test -q --locked -p ukadoc-survey
 
 `/kiro-complete` は全タスクが `[x]` であることを入口で求める。着地の直前の取り込みはその後に起きるので、下の作業はチェックボックスのタスクにできない。tasks.md には「着地の時にすること」という節を置き、チェックボックスを付けずにこの節を名指す。`/kiro-complete` が初めに読む Implementation Notes にも、その節を名指す 1 行を置く。
 
-1. **取り込みと 2 度目の検索（4.2・4.3）**: `/kiro-complete` の前置きステップ 6 は、マージの机の番を取ってから `main` を取り込む。番を持つ間は、机を使うほかのセッションが着地しない。この取り込みの直後で、spec のフォルダを `completed/` へ移す前に、「定義」と `git cat-file -e "$MAIN^{commit}" && echo "refs ok"` に続けて、手順 3 の `1.2`・`1.1`・`2.5`・`2.6`・`2.7` を打つ（`BASE` は要らない）。机が使えない回は、ステップ0 で衝突の有無によらず `git merge --no-edit origin/main` をしてから打つ。
+0. **待つ（4.1）**: `/kiro-complete` を始める前に、5 本が着地したことを確かめる。`WAIT` が 1 行でも出たら始めない。開発者がウェーブから外すと決めた spec の `WAIT` だけは無視してよい。その spec は、以後の `PEERS` に残す。
+
+   ```bash
+   git fetch -q origin main
+   for s in msix-app-identity reactor-list-wait-cursor flele-spatial-effects script-impact-tiers real-run-parts; do
+     git cat-file -e "origin/main:.kiro/specs/completed/$s/spec.json" 2>/dev/null && echo "OK $s" || echo "WAIT $s"
+   done
+   ```
+
+1. **取り込みと 2 度目の検索（4.2・4.3）**: 「定義」の `PEERS` を `PEERS=()` に替えて使う（下の 3 も同じ）。 `/kiro-complete` の前置きステップ 6 は、マージの机の番を取ってから `main` を取り込む。番を持つ間は、机を使うほかのセッションが着地しない。この取り込みの直後で、spec のフォルダを `completed/` へ移す前に、「定義」と `git cat-file -e "$MAIN^{commit}" && echo "refs ok"` に続けて、手順 3 の `1.2`・`1.1`・`2.5`・`2.6`・`2.7` を打つ（`BASE` は要らない）。机が使えない回は、ステップ0 で衝突の有無によらず `git merge --no-edit origin/main` をしてから打つ。
    - `2.5` に一覧の外の行が出たら、中身を読む。改名を述べる行なら、一覧と除く条件に足す。ふつうの名指しなら、手順 2 の 2 つ目のコマンド（`git grep -lz … | xargs -0 perl …`）をもう 1 度打つ。除く行は残り、直し終えた行には何も起きない。`doc/README.md` か照合テストの行なら手で直す。
    - `2.7` に歴史の場所のファイルが出たら、`git checkout "$MAIN" -- <そのファイル>` で `main` の中身へ戻す。こちらが名前を直した文書を、相手の spec が `completed/` へ移すと、git が衝突を出さずに書き替えることがあるためである。
    - 直したら `git add -A` して打ち直し、アーカイブの前にコミットする。クレートか台帳を直したときは、手順 3 のテストも回す。
@@ -200,7 +205,8 @@ cargo test -q --locked -p ukadoc-survey
 | 3.1, 3.2 | 手順 2 の見本の名前・照合テスト |
 | 3.3 | 手順 1 の前の測り・手順 3 の `cmp` と `cargo test -p ukadoc-survey` |
 | 3.4 | 手順 3 の `3.4` |
-| 4.1, 4.5 | 手順 1 の 1（`WAIT` なら止まる） |
+| 4.1 | 着地の手順の 0（`WAIT` なら始めない） |
+| 4.5 | 定義の `PEERS`・手順 1 の 1 |
 | 4.2, 4.3 | 着地の手順の 1・3 |
 | 4.4 | 手順 2 の置き換え・手順 3 の `2.3` と `--stat` |
 | 4.6 | 手順 1 の 2 → 手順 2 の 1 コミット |
@@ -212,5 +218,5 @@ cargo test -q --locked -p ukadoc-survey
 ## タスク分解への申し送り
 
 - 手順 2 と手順 3 のコミットまでは、1 つのタスクにする。分けると照合テストが赤のコミットができる。
-- 手順 1 のタスクは、5 本が着地するまで始めない（4.5）。
+- 手順 1 のタスクは、5 本を待たずに始める（4.5）。待つのは着地の手順だけである。
 - 実装は順番に進める。並べて進められる所は無い。
