@@ -2,7 +2,8 @@
 //!
 //! 形は [`layout`] が 1 回だけ決めて覚える（`exe_location` と同じ型）。写す判断 [`plan_copy`] は
 //! 並びの印（`RootMark::UserRoot`）・実行ファイルのフォルダ・種類・フォルダだけから決め、何も書かない。
-//! 写すのは [`copy_for_write`] だけ（すべてのフックが通る 1 つの口）。
+//! 写すのは [`copy_for_write`] だけ（すべてのフックが通る 1 つの口）。入れ先を使う答えを断るのは
+//! [`refuses_install_folder`] だけで、[`copy_or_refuse`] が写しの答えに掛ける。
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -13,6 +14,7 @@ use areka_ghost::{BasewareRoot, BasewareRoots, RootMark, StoreKind, same_root};
 use areka_user_data::{CopyDone, Layout, UserRoot};
 
 use super::ROOTS_ENV;
+use crate::package::InstallSide;
 
 /// プロセスに 1 つの形（初回に `establish` を 1 回だけ呼んで覚える）。読み取りだけの走りでは
 /// 作らず写さない `establish_readonly`。
@@ -158,10 +160,56 @@ pub fn copy_for_write(
                 from = %from.display(),
                 to = %to.display(),
                 error = %error,
-                "could not copy into the user root; using the original folder"
+                "could not copy into the user root"
             );
             from
         }
+    }
+}
+
+/// 入れ先を使う答えを断った。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CopyRefused {
+    /// 断ったフォルダ（入れ先の中）。
+    pub dir: PathBuf,
+    /// 写し先（`<利用者ごとの置き場>\<ghost など>\<フォルダ名>`）。
+    pub to: PathBuf,
+}
+
+/// 入れ先を守る走りで、並びに書ける根の印が在り、`dir` が入れ先と同じかその下なら真（error 1 件）。
+/// 印が無い並び（`AREKA_ROOT` で利用者が根を指した）は断らない。
+pub fn refuses_install_folder(side: &InstallSide, roots: &BasewareRoots, dir: &Path) -> bool {
+    let InstallSide::Sealed { dir: install } = side else {
+        return false;
+    };
+    if roots.user_root().is_none() || !areka_user_data::is_same_or_below(dir, install) {
+        return false;
+    }
+    tracing::error!(
+        event = "install_folder_refused",
+        dir = %dir.display(),
+        install = %install.display(),
+        "refusing to use a folder inside the install folder"
+    );
+    true
+}
+
+/// [`copy_for_write`] の答えを [`refuses_install_folder`] に掛ける（守らない走りでは必ず `Ok`）。
+/// 読み取りだけでも写すので、読み取りだけの起動では呼ばない。
+pub fn copy_or_refuse(
+    side: &InstallSide,
+    roots: &BasewareRoots,
+    exe_dir: Option<&Path>,
+    kind: StoreKind,
+    dir: &Path,
+) -> Result<PathBuf, CopyRefused> {
+    let used = copy_for_write(roots, exe_dir, kind, dir);
+    match roots.user_root() {
+        Some(user) if refuses_install_folder(side, roots, &used) => Err(CopyRefused {
+            to: store_of(user, kind).join(used.file_name().unwrap_or_default()),
+            dir: used,
+        }),
+        _ => Ok(used),
     }
 }
 
@@ -214,3 +262,7 @@ pub fn writable_ghost(roots: &BasewareRoots, dir: &Path) -> PathBuf {
 #[cfg(test)]
 #[path = "user_root_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "user_root_guard_tests.rs"]
+mod guard_tests;

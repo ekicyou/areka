@@ -5,6 +5,7 @@
 //! 起動と終了の中身は `areka-session` にあり、`main` は次の順につなぐ「アプリ起動の器」に徹する。
 //! 座標・配置は `areka-placement` が持ち、骨格自身は座標を一切持たない。
 //! - ログ初期化（`RUST_LOG` が使えなければ info）・パニックハンドラ・起動オプションの読み取り
+//! - MSIX 版かの判定と、利用者ごとの置き場が使えるかの確かめ。使えなければ告知して終了コード 1
 //! - 起動前の解決（根 → ゴースト → バルーン → 構成入力）と書けるかの確かめ。決まらなければ告知して終了コード 1
 //! - UI ランタイム起動（`WinApp::with_exit_policy(ExitPolicy::Explicit)`・失敗は `error!` に残す）
 //! - 系の登録（`BODY_SYSTEMS` で本体だけの系を渡す）と起動の文脈の据え付け
@@ -210,6 +211,7 @@ fn main() -> Result<()> {
     mcp::install(app.world().borrow_mut().world_mut(), mcp_inbox);
     roots::install(app.world().borrow_mut().world_mut());
     readonly::install(app.world().borrow_mut().world_mut());
+    package::install(app.world().borrow_mut().world_mut());
     install::startup::install(app.world().borrow_mut().world_mut(), startup_install);
     taskbar_button::install(app.world().borrow_mut().world_mut());
 

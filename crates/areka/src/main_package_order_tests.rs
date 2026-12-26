@@ -20,3 +20,12 @@ fn main_judges_then_checks_the_user_root_before_opening_the_log_file() {
     .collect();
     assert!(at.is_sorted(), "main.rs の並びが違う: {at:?}");
 }
+
+/// 守りを読む最初のゴーストより前に、入れ先を守るかを World に据える。
+#[test]
+fn main_puts_the_install_guard_in_the_world_once_before_the_first_ghost() {
+    let code = code_only(include_str!("main.rs"));
+    let install = "package::install(";
+    assert_eq!(code.matches(install).count(), 1, "据えるのは 1 回");
+    assert!(index_of(&code, install) < index_of(&code, "= boot_first_ghost("));
+}
