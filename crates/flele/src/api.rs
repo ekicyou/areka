@@ -17,7 +17,7 @@ use crate::status::Snapshot;
 use crate::stream::{ReaderSpawner, ThreadSpawner};
 use crate::types::{
     BALANCE, Bus, Ducking, Error, Fade, Notice, PlayRequest, RATE, SeekTo, SoundId, VOLUME,
-    clamp_value,
+    clamp_logged,
 };
 
 /// 音を鳴らす口。写しは同じ物を指し、どのスレッドからも使える。
@@ -191,11 +191,7 @@ impl Mixer {
         if self.0.lock().is_none() {
             return Err(Error::Closed);
         }
-        let used = clamp_value(value, range)?;
-        if used != value {
-            tracing::warn!(value, used, "[mixer] the {name} is out of range");
-        }
-        Ok(used)
+        clamp_logged(name, value, range)
     }
 
     fn send(&self, command: Command) -> Result<(), Error> {

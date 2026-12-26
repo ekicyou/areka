@@ -5,12 +5,18 @@ use std::path::PathBuf;
 
 const TICKS_PER_SEC: i128 = 10_000_000;
 
-/// 音量・ダッキングの深さの範囲（百分率）。
+/// 音量・ダッキングの深さ・響きの効きの割合の範囲（百分率）。
 pub(crate) const VOLUME: RangeInclusive<f32> = 0.0..=100.0;
 /// 再生速度の範囲（百分率）。
 pub(crate) const RATE: RangeInclusive<f32> = 1.0..=400.0;
-/// バランスの範囲（百分率）。
+/// バランス・定位の左右の範囲（百分率）。
 pub(crate) const BALANCE: RangeInclusive<f32> = -100.0..=100.0;
+/// 定位の距離の範囲。
+pub(crate) const DISTANCE: RangeInclusive<f32> = 0.0..=f32::MAX;
+/// EQ の帯域とプリアンプのゲインの範囲（dB）。
+pub(crate) const DECIBEL: RangeInclusive<f32> = -24.0..=24.0;
+/// こもらせるフィルタの周波数の範囲（Hz）。
+pub(crate) const FREQUENCY: RangeInclusive<f32> = 20.0..=20_000.0;
 
 /// 範囲の外の値を端に収める。NaN は [`Error::InvalidValue`]。
 pub(crate) fn clamp_value(value: f32, range: RangeInclusive<f32>) -> Result<f32, Error> {
@@ -18,6 +24,37 @@ pub(crate) fn clamp_value(value: f32, range: RangeInclusive<f32>) -> Result<f32,
         return Err(Error::InvalidValue);
     }
     Ok(value.clamp(*range.start(), *range.end()))
+}
+
+/// 全部の値を端に収め、外の値が在れば警告を 1 行だけ残す。
+pub(crate) fn clamp_all(
+    name: &str,
+    values: &mut [f32],
+    range: RangeInclusive<f32>,
+) -> Result<(), Error> {
+    let mut first = None;
+    for value in values {
+        let used = clamp_value(*value, range.clone())?;
+        if used != *value {
+            first.get_or_insert((*value, used));
+            *value = used;
+        }
+    }
+    if let Some((value, used)) = first {
+        tracing::warn!(value, used, "[mixer] the {name} is out of range");
+    }
+    Ok(())
+}
+
+/// 1 つの値の [`clamp_all`]。
+pub(crate) fn clamp_logged(
+    name: &str,
+    value: f32,
+    range: RangeInclusive<f32>,
+) -> Result<f32, Error> {
+    let mut values = [value];
+    clamp_all(name, &mut values, range)?;
+    Ok(values[0])
 }
 
 /// 時間（100ns）をサンプルの番号へ。
@@ -230,6 +267,9 @@ pub enum Error {
     /// 数でない値。
     #[error("the value is not a number")]
     InvalidValue,
+    /// 加工に使えない値（EQ の個数、バンドパスの端の順）。
+    #[error("the effect value is not usable")]
+    InvalidEffect,
     /// 知らない番号か、終わった音。
     #[error("no such sound")]
     NoSuchSound,

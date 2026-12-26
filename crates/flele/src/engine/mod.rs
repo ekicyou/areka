@@ -4,10 +4,12 @@ mod core;
 #[cfg(test)]
 mod core_test_support;
 mod duck;
+mod effects;
 mod finish;
 mod gain;
 mod limits;
 mod output_state;
+mod reverb;
 mod routing;
 mod sound;
 #[cfg(test)]

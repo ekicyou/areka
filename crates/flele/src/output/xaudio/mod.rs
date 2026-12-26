@@ -2,6 +2,7 @@
 
 mod callback;
 mod effect;
+mod reverb;
 #[cfg(test)]
 #[path = "mod_tests.rs"]
 mod tests;

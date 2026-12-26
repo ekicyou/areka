@@ -1,6 +1,10 @@
 //! 加工の計算の部品。デバイスも時計も使わず、出力の側も使わない。
 
+pub(crate) mod equalizer;
+pub(crate) mod limiter;
 pub(crate) mod reverb_preset;
+pub(crate) mod section;
+pub(crate) mod sound_chain;
 
 /// XAudio2 に挿す加工の殻に差す、計算の中身。
 ///
