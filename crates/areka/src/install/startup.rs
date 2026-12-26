@@ -19,6 +19,24 @@ use areka_session::roots::user_root::refuse_unless_outside;
 /// exe の隣に置くと起動のたびに 1 回だけ入れる書庫の名前（大小を問わない）。
 pub(crate) const INITIAL_INSTALL_FILE: &str = "initial_install.nar";
 
+/// `initial_install.nar` を見るフォルダ。MSIX 版は入れ先が読み取り専用なので見ない（在れば記録だけ残す）。
+fn initial_install_dir(msix: bool, exe_dir: Option<PathBuf>) -> Option<PathBuf> {
+    if !msix {
+        return exe_dir;
+    }
+    if let Some(path) = exe_dir
+        .map(|dir| dir.join(INITIAL_INSTALL_FILE))
+        .filter(|path| path.is_file())
+    {
+        tracing::info!(
+            event = "initial_install_ignored",
+            initial_install = %path.display(),
+            "[install] MSIX 版なので initial_install.nar は入れず、消しません"
+        );
+    }
+    None
+}
+
 /// 起動の依頼の持ち物（`main` が起動の解決の前に作って持ち、[`install`] で控えを World へ移して落とす）。
 #[derive(Debug, Default)]
 pub(crate) struct StartupInstall {
@@ -36,7 +54,7 @@ struct Pending {
     archives: Vec<PathBuf>,
     call_ghost: bool,
     delete_source: bool,
-    /// exe の本当の場所のフォルダ（解けなければ None＝`initial_install.nar` を見ない）。
+    /// exe の本当の場所のフォルダ（解けないときと MSIX 版は None＝`initial_install.nar` を見ない）。
     exe_dir: Option<PathBuf>,
 }
 
@@ -84,7 +102,9 @@ pub(crate) struct CarriedInstall {
 impl StartupInstall {
     /// `main` から 1 度だけ（`--help`・`--offline-dump` の早い戻りの後・起動の解決の前）。
     pub(crate) fn new(args: InstallArgs) -> StartupInstall {
-        StartupInstall::new_with(args, areka_session::roots::user_root::exe_dir())
+        let exe_dir = areka_session::roots::user_root::exe_dir();
+        let exe_dir = initial_install_dir(areka_session::package::is_msix(), exe_dir);
+        StartupInstall::new_with(args, exe_dir)
     }
 
     /// `new` の中身（テストは exe の隣の代わりに `target\` の下のフォルダを渡す）。areka はどこでも

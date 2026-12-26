@@ -695,6 +695,81 @@ fn initial_install_is_deleted_only_when_installed() {
     assert!(events_named(&events, "startup_source_deleted").is_empty());
 }
 
+// ---- MSIX 版と zip 版の `initial_install.nar` ----
+
+/// exe の隣に `initial_install.nar` と `--install` の写し 1 本を置き、起動の前の道を 1 回走らせる。
+fn run_beside_initial(
+    msix: bool,
+    readonly: bool,
+) -> (bool, bool, bool, bool, Vec<log_capture_kit::CapturedEvent>) {
+    let root = temp_path_kit::TempPath::under_target("startup-package-root");
+    let exe = temp_path_kit::TempPath::under_target("startup-package-exe");
+    let initial = exe.child(INITIAL_INSTALL_FILE);
+    std::fs::rename(ghost_nar(&exe, "first", &[]), &initial).expect("exe の隣へ");
+    let args_nar = ghost_nar(&exe, "second", &[]);
+    let args = InstallArgs {
+        archives: vec![args_nar.clone()],
+        call_ghost: false,
+        delete_source: true,
+    };
+    let (_, events) = log_capture_kit::capture(|| {
+        let dir = initial_install_dir(msix, Some(exe.path().to_path_buf()));
+        let mut startup = StartupInstall::new_with(args, dir);
+        let before = BeforeBootEnv { readonly, ..QUIET };
+        startup.run_before_boot(&roots_of(&root), &BootRequest::default(), &before)
+    });
+    (
+        root.path().join("ghost/first").is_dir(),
+        initial.is_file(),
+        root.path().join("ghost/second").is_dir(),
+        args_nar.is_file(),
+        events,
+    )
+}
+
+fn ignored_records(events: &[log_capture_kit::CapturedEvent]) -> usize {
+    let records = events_named(events, "initial_install_ignored");
+    assert!(records.iter().all(|e| e.level == tracing::Level::INFO));
+    records.len()
+}
+
+#[test]
+fn msix_neither_installs_nor_deletes_initial_install_and_args_still_work() {
+    let (first, initial_left, second, args_left, events) = run_beside_initial(true, false);
+    assert!(!first, "入れない");
+    assert!(initial_left, "消さない");
+    assert!(second && !args_left, "--install は今のまま入れて消す");
+    assert_eq!(ignored_records(&events), 1, "{events:?}");
+    assert!(warn_or_worse(&events).is_empty(), "{events:?}");
+}
+
+#[test]
+fn msix_readonly_run_does_not_look_at_initial_install() {
+    let (first, initial_left, second, args_left, events) = run_beside_initial(true, true);
+    assert!(!first && !second, "読み取りだけは何も入れない");
+    assert!(initial_left && args_left, "何も消さない");
+    assert_eq!(ignored_records(&events), 1, "{events:?}");
+    let refused = events_named(&events, "readonly_refused");
+    assert_eq!(refused.len(), 1, "断るのは --install だけ: {events:?}");
+}
+
+#[test]
+fn zip_installs_and_deletes_initial_install() {
+    let (first, initial_left, second, args_left, events) = run_beside_initial(false, false);
+    assert!(first && !initial_left, "入れて消す");
+    assert!(second && !args_left);
+    assert_eq!(ignored_records(&events), 0, "{events:?}");
+}
+
+#[test]
+fn msix_without_the_file_records_nothing() {
+    let exe = temp_path_kit::TempPath::under_target("startup-package-empty");
+    let (dir, events) =
+        log_capture_kit::capture(|| initial_install_dir(true, Some(exe.path().to_path_buf())));
+    assert_eq!(dir, None);
+    assert!(events.is_empty(), "{events:?}");
+}
+
 /// 読み取りだけなら出どころごとに断り、何も入れず何も消さず、callghost を readonly で
 /// 使わない。
 #[test]

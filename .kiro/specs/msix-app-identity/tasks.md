@@ -131,7 +131,7 @@
   - _Requirements: 3.1, 3.4, 7.1, 7.3_
 
 - [ ] 4. 残りの使う側（どれも触るファイルが重ならない）
-- [ ] 4.1 (P) MSIX 版では `initial_install.nar` を見ない
+- [x] 4.1 (P) MSIX 版では `initial_install.nar` を見ない
   - 起動の持ち物を作る所で、MSIX 版なら見るフォルダを渡さない。ファイルが在れば info を 1 件残す。`--install` は今のまま働く
   - 読み取りだけの起動でも見ない
   - MSIX 版で入れも消しもせず、zip 版で今と同じに入れて消す試験が通る
@@ -245,3 +245,4 @@
 - 3.3: `writable_copy` の呼び手は `ghost_switch_boot.rs` の 1 か所だけになった。3.4 で消す。
 - 3.4: 交代モードで寝ているゴーストへ替える道（`handover::to_sleeping`）は `accept_switch` を通らず、3.5 の `boot_extra_seat_with` が受け持つ。断りは、名簿へ足す所と窓の準備より前に置き、`CallPurpose::GhostSwap` の断りも試験に入れる。
 - 3.4: 切替を断ったことは、ほかの断りと同じく記録だけに残り、画面には出ない（設計どおり）。
+- 4.1: `StartupInstall::new` が本番の `is_msix()` を渡す 1 行には決定論の試験が無い。6.2 の実機のログで、`initial_install.nar` を入れ先に置いた包みを使うときは `initial_install_ignored` を、置かないときは無いことを見る。
