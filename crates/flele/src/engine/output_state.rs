@@ -139,6 +139,7 @@ impl Core {
         self.advance(self.now);
         self.silent = silent;
         self.suspended = false;
+        self.sound_effects_omitted = false;
         self.quiet_since = None;
         self.progress = None;
         self.tapering.clear();

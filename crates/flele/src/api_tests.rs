@@ -491,6 +491,7 @@ fn every_command_after_closing_answers_closed() {
         assert_eq!(other.set_master_muted(true), closed);
         assert_eq!(other.prepare_output(), closed);
         assert_eq!(answer(&other.status()), Err(Error::Closed));
+        assert_eq!(answer(&other.loudness(id)), Err(Error::Closed));
     });
     assert_eq!(logs.len(), 0);
     assert_eq!(stopped(&until_the_end(&notices)), [id]);

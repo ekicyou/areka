@@ -4,12 +4,13 @@ use tracing::Level;
 use super::silent_tests::{lines, long, set_device, silenced};
 use super::*;
 use crate::dsp::sound_chain::VoiceEffects;
+use crate::effects::Loudness;
 use crate::effects::{Effects, Muffle, Placement};
-use crate::engine::EffectChange;
 use crate::engine::core_test_support::*;
+use crate::engine::{Command, EffectChange, ReplySender};
 use crate::output::VoiceSpec;
-use crate::output::silent::Op;
-use crate::types::{PlayRequest, SeekTo};
+use crate::output::silent::{DEVICE_INVALIDATED, Op, Operation};
+use crate::types::{Error, PlayRequest, SeekTo, SoundId};
 
 const PLACEMENT: Placement = Placement {
     side: 50.0,
@@ -532,4 +533,189 @@ fn a_rebuild_during_a_move_starts_at_the_destination() {
     assert_eq!(specs(&rig)[0].matrix, PLACED);
     assert_eq!(matrices(&mut rig, 0, 2_300), []);
     assert!(!rig.core.ticking);
+}
+
+fn loudness(rig: &mut Rig, id: SoundId) -> Result<Option<Loudness>, Error> {
+    let (sender, answer) = std::sync::mpsc::channel();
+    let reply = ReplySender(sender);
+    rig.send(Msg::Command(Command::Loudness { id, reply }));
+    answer.try_recv().unwrap()
+}
+
+/// 時刻 `time` に鳴っていないと分かっている答え。
+fn silence(time: i64) -> Result<Option<Loudness>, Error> {
+    Ok(Some(Loudness { value: 0.0, time }))
+}
+
+const MEASURED: Loudness = Loudness {
+    value: 42.0,
+    time: T0,
+};
+
+fn metered() -> PlayRequest {
+    request(Effects {
+        metered: true,
+        ..Effects::default()
+    })
+}
+
+/// 最初のブロックだけを渡す読み手。シークすると、次を渡すまで voice が無い。
+fn one_block() -> Audio {
+    Audio {
+        delivered: 1,
+        ..long()
+    }
+}
+
+/// 出力が、音の voice の測った音量を返すようにする。
+fn measure(rig: &Rig, id: SoundId) {
+    let voice = voice(rig, id);
+    rig.probe().lock().unwrap().loudness.insert(voice, MEASURED);
+}
+
+fn seek_to_no_voice(rig: &mut Rig, id: SoundId) {
+    drop(rig.seek(id, SeekTo::Frame(0)));
+    assert_eq!(rig.core.sounds[&id].voice, None);
+}
+
+#[test]
+fn a_measured_sound_answers_what_the_output_returns() {
+    let mut rig = Rig::new();
+    let id = rig.play(metered(), long());
+    // 出力にまだ値が無い。
+    assert_eq!(loudness(&mut rig, id), Ok(None));
+    measure(&rig, id);
+    rig.run_until(at(50));
+    assert_eq!(loudness(&mut rig, id), Ok(Some(MEASURED)));
+}
+
+#[test]
+fn the_loudness_of_an_unknown_or_ended_sound_is_an_error() {
+    let mut rig = Rig::new();
+    let ended = rig.play(metered(), long());
+    assert_eq!(rig.stop(ended), Ok(()));
+    for id in [ended, SoundId(99)] {
+        assert_eq!(loudness(&mut rig, id), Err(Error::NoSuchSound));
+    }
+}
+
+#[test]
+fn a_sound_that_was_not_asked_to_be_measured_is_unknown() {
+    let mut rig = Rig::new();
+    let id = rig.play(request(Effects::default()), long());
+    measure(&rig, id);
+    assert_eq!(loudness(&mut rig, id), Ok(None));
+    assert_eq!(rig.pause(id), Ok(()));
+    assert_eq!(loudness(&mut rig, id), Ok(None));
+    // 後から頼めば答える。
+    assert_eq!(rig.set_effect(id, EffectChange::Metered(true)), Ok(()));
+    assert_eq!(loudness(&mut rig, id), silence(rig.now));
+}
+
+#[test]
+fn a_paused_sound_answers_zero_at_the_current_time() {
+    let mut rig = Rig::new();
+    let id = rig.play(metered(), long());
+    measure(&rig, id);
+    rig.run_until(at(50));
+    assert_eq!(rig.pause(id), Ok(()));
+    // voice をまだ絞っている。
+    assert!(rig.core.sounds[&id].playing().is_some());
+    assert_eq!(loudness(&mut rig, id), silence(at(50)));
+    // 出力を止めた後も、デバイスは在る。
+    rig.run_until(at(6_000));
+    assert!(rig.core.suspended);
+    assert_eq!(loudness(&mut rig, id), silence(at(6_000)));
+}
+
+#[test]
+fn a_seek_without_a_voice_answers_zero_at_the_current_time() {
+    for paused in [false, true] {
+        let mut rig = Rig::new();
+        let id = rig.play(metered(), one_block());
+        if paused {
+            assert_eq!(rig.pause(id), Ok(()));
+        }
+        rig.run_until(at(50));
+        // マスターの加工だけを省いた出力でも、音の加工は在る。
+        rig.emit(
+            0,
+            OutputEvent::EffectOmitted {
+                effect: EffectKind::Master,
+                code: DEVICE_INVALIDATED.0,
+            },
+        );
+        seek_to_no_voice(&mut rig, id);
+        assert_eq!(loudness(&mut rig, id), silence(at(50)));
+    }
+}
+
+#[test]
+fn a_loading_sound_is_unknown() {
+    for paused in [false, true] {
+        let mut rig = Rig::new();
+        let audio = Audio {
+            delivered: 0,
+            ..long()
+        };
+        let id = rig.play(
+            PlayRequest {
+                paused,
+                ..metered()
+            },
+            audio,
+        );
+        assert_eq!(loudness(&mut rig, id), Ok(None));
+    }
+}
+
+#[test]
+fn without_a_device_the_loudness_is_unknown() {
+    let mut rig = Rig::new();
+    rig.outputs.lock().unwrap().fails = true;
+    let id = rig.play(metered(), one_block());
+    assert!(rig.core.silent);
+    assert_eq!(rig.pause(id), Ok(()));
+    // デバイスが在れば 0 になる所でも、分からない。
+    seek_to_no_voice(&mut rig, id);
+    assert_eq!(loudness(&mut rig, id), Ok(None));
+}
+
+#[test]
+fn a_lost_device_is_unknown_before_the_output_is_replaced() {
+    let mut rig = Rig::new();
+    let id = rig.play(metered(), long());
+    measure(&rig, id);
+    let lost = Msg::Output {
+        from: rig.core.output_serial,
+        event: OutputEvent::Lost {
+            code: DEVICE_INVALIDATED.0,
+        },
+    };
+    rig.core.handle(lost, rig.now);
+    // 同じ処理の区切りの中で、次の命令が来る。
+    assert!(!rig.core.silent);
+    assert_eq!(rig.core.loudness(id), Ok(None));
+}
+
+#[test]
+fn a_sound_whose_effect_was_omitted_is_unknown() {
+    let mut rig = Rig::new();
+    rig.outputs.lock().unwrap().fault = Some(Operation::SoundEffect);
+    let id = rig.play(metered(), one_block());
+    rig.run_until(at(50));
+    assert_eq!(loudness(&mut rig, id), Ok(None));
+    assert_eq!(rig.pause(id), Ok(()));
+    assert_eq!(loudness(&mut rig, id), Ok(None));
+    seek_to_no_voice(&mut rig, id);
+    assert_eq!(loudness(&mut rig, id), Ok(None));
+
+    // 出力を組み立て直したら、もう 1 度試すので、前の出力の省略は持ち越さない。
+    rig.outputs.lock().unwrap().fault = None;
+    rig.lose();
+    assert_eq!(rig.resume(id), Ok(()));
+    rig.run_until(at(3_000));
+    assert!(!rig.core.silent);
+    seek_to_no_voice(&mut rig, id);
+    assert_eq!(loudness(&mut rig, id), silence(at(3_000)));
 }

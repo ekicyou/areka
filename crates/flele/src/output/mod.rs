@@ -54,10 +54,6 @@ pub(crate) trait Output {
     /// 次の `commit` で効く。
     fn set_voice_effects(&mut self, voice: VoiceId, effects: &VoiceEffects);
     /// 測る加工が無ければ `None`。
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "測った音量を返す口ができるまで使い手が無い")
-    )]
     fn loudness(&self, voice: VoiceId) -> Option<Loudness>;
     fn destroy_voice(&mut self, voice: VoiceId);
     fn set_bus_gain(&mut self, bus: Bus, gain: f32);

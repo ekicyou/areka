@@ -55,7 +55,7 @@ use super::gain::{Level, Ramp};
 use super::output_state::Progress;
 use super::sound::SoundEntry;
 use super::{Command, Msg};
-use crate::output::{Output, OutputError, OutputEvent, OutputFactory};
+use crate::output::{EffectKind, Output, OutputError, OutputEvent, OutputFactory};
 use crate::status::Snapshot;
 use crate::stream::{ReaderEvent, ReaderEventSender, ReaderSpawner};
 use crate::types::{Bus, EndReason, Error, Notice, SoundId};
@@ -84,6 +84,8 @@ pub(crate) struct Core {
     pub(super) progress: Option<Progress>,
     /// 出力を止めている。
     pub(super) suspended: bool,
+    /// 今の出力が、音の加工を省いた。
+    pub(super) sound_effects_omitted: bool,
     /// 組み立てた出力に、鳴らす音が無くなった時刻。
     pub(super) quiet_since: Option<i64>,
     pub(super) sounds: BTreeMap<SoundId, SoundEntry>,
@@ -129,6 +131,7 @@ impl Core {
             loss_logged: false,
             progress: None,
             suspended: false,
+            sound_effects_omitted: false,
             quiet_since: None,
             sounds: BTreeMap::new(),
             tapering: Vec::new(),
@@ -234,6 +237,7 @@ impl Core {
             Command::SetEffect { id, change, reply } => {
                 reply.send(self.set_effect(id, change));
             }
+            Command::Loudness { id, reply } => reply.send(self.loudness(id)),
             Command::Fade { id, fade, reply } => {
                 let now = self.now;
                 reply.send(self.sound_mut(id).map(|sound| sound.fade(fade, now)));
@@ -286,7 +290,10 @@ impl Core {
                 let message = format!("failed to {operation}");
                 self.output_failed(OutputError::new(HRESULT(code), message));
             }
-            OutputEvent::EffectOmitted { .. } | OutputEvent::EffectReset { .. } => {}
+            OutputEvent::EffectOmitted { effect, .. } => {
+                self.sound_effects_omitted |= effect == EffectKind::Sound;
+            }
+            OutputEvent::EffectReset { .. } => {}
         }
     }
 

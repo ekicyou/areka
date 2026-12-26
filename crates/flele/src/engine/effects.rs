@@ -1,9 +1,9 @@
 //! 加工の命令・定位の移り・測った音量の答え・省いた物の記録。
 
-use super::core::Core;
+use super::core::{Core, no_such_sound};
 use super::sound::SoundEntry;
 use crate::dsp::sound_chain::VoiceEffects;
-use crate::effects::{Effects, Muffle, Placement};
+use crate::effects::{Effects, Loudness, Muffle, Placement};
 use crate::output::{Output, VoiceId};
 use crate::types::{Error, SoundId};
 
@@ -109,6 +109,29 @@ impl SoundEntry {
 }
 
 impl Core {
+    pub(super) fn loudness(&self, id: SoundId) -> Result<Option<Loudness>, Error> {
+        let sound = self.sounds.get(&id).ok_or_else(|| no_such_sound(id))?;
+        // 失ってから入れ替えるまでの間も、デバイスは無い。
+        let device = self
+            .output
+            .as_deref()
+            .filter(|_| !self.silent && self.failure.is_none());
+        let Some(output) = device.filter(|_| sound.effects.metered && !sound.is_loading()) else {
+            return Ok(None);
+        };
+        let silence = Loudness {
+            value: 0.0,
+            time: self.now,
+        };
+        Ok(match sound.voice {
+            // 加工を省いた voice には、出力が `None` を返す。
+            Some(voice) => output
+                .loudness(voice)
+                .map(|measured| if sound.paused { silence } else { measured }),
+            None => (!self.sound_effects_omitted).then_some(silence),
+        })
+    }
+
     pub(super) fn set_effect(&mut self, id: SoundId, change: EffectChange) -> Result<(), Error> {
         let effects = &mut self.sound_mut(id)?.effects;
         let moved = matches!(&change, EffectChange::Placement(to) if *to != effects.placement);

@@ -125,10 +125,15 @@ impl SoundEntry {
         self.voice.filter(|_| !self.paused || self.taper.is_some())
     }
 
+    /// 最初のブロックを待っている。
+    pub(super) fn is_loading(&self) -> bool {
+        // シークで移る間も列は空で voice が無いので、世代で読み込み中と分ける。
+        !self.started && self.generation == 0 && self.queue.is_empty()
+    }
+
     /// 時刻 `now` の状態。
     pub(super) fn status(&self, id: SoundId, output: Option<&dyn Output>, now: i64) -> SoundStatus {
-        // シークで移る間も列は空で voice が無いので、世代で読み込み中と分ける。
-        let loading = !self.started && self.generation == 0 && self.queue.is_empty();
+        let loading = self.is_loading();
         let (source, position, looping) = match &self.source {
             Source::Unopened { start, looping } => (None, *start, *looping),
             Source::Opened(source) => (

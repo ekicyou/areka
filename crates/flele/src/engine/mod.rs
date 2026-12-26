@@ -26,6 +26,7 @@ use std::time::Duration;
 
 use self::core::Core;
 pub(crate) use self::effects::EffectChange;
+use crate::effects::Loudness;
 use crate::output::{OutputEvent, OutputFactory};
 use crate::status::Snapshot;
 use crate::stream::{ReaderEvent, ReaderSpawner};
@@ -163,6 +164,10 @@ pub(crate) enum Command {
         id: SoundId,
         change: EffectChange,
         reply: ReplySender<()>,
+    },
+    Loudness {
+        id: SoundId,
+        reply: ReplySender<Option<Loudness>>,
     },
     Fade {
         id: SoundId,

@@ -11,7 +11,8 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, ThreadId};
 
 use crate::effects::{
-    Muffle, Placement, check_effects, check_equalizer, check_muffle, check_placement, check_preamp,
+    Loudness, Muffle, Placement, check_effects, check_equalizer, check_muffle, check_placement,
+    check_preamp,
 };
 use crate::engine::{self, Command, EffectChange, Msg, ReplySender};
 use crate::output::OutputFactory;
@@ -165,6 +166,15 @@ impl Mixer {
     /// 音の音量を測るかどうかを変える。
     pub fn set_metered(&self, id: SoundId, metered: bool) -> Reply<()> {
         self.set_effect(id, Ok(EffectChange::Metered(metered)))
+    }
+
+    /// 音の、直前に測った音量を読む。測るのは、加工で音量を測ると頼んだ音だけ。
+    ///
+    /// 分からないときは `None`。測ると頼んでいない音、デバイスが無い間、読み込み中の音、
+    /// 加工を用意できずに省いている音がそうなる。
+    /// 一時停止中の音と、シークで移る間の鳴っていない音は、値が 0（時刻は読んだ時）になる。
+    pub fn loudness(&self, id: SoundId) -> Reply<Option<Loudness>> {
+        self.ask(Ok(id), |id, reply| Command::Loudness { id, reply })
     }
 
     /// 音の音量を、決めた長さで目標まで動かす。

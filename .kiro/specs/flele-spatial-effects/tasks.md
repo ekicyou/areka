@@ -169,7 +169,7 @@
   - _Dispatch: standard — 今の区切りごとの書き込みに、行列の移りを組み込む_
   - _Requirements: 1.3, 1.10_
 
-- [ ] 4.4 測った音量を読む口を足す
+- [x] 4.4 測った音量を読む口を足す
   - 音が無い・頼まれていない・デバイスが無い・読み込み中・省いている・一時停止・シークの途中・ほかを、設計の表の順に判定して答える
   - 表の全部の行のテストが、0 と「分からない」の区別を含めて通る
   - _Boundary: Mixer, engine/effects_
@@ -271,3 +271,5 @@
 - 4.2: 5 つの口は、命令 `Command::SetEffect { id, change, reply }` 1 つにまとまっている。値を音へ書くのは `engine/effects.rs` の `Core::set_effect` で、定位が変わったときは行列も 1 回で書く。4.3 はここを移りに替える。
 - 4.3: 書いてある行列と残りの回数は `SoundEntry::blend` が持つ。行列を書く所は、必ずそこへ控える（`apply_routing`・`step_blend`・`build_voice` の 3 か所だけ）。
 - 4.3: BGM と声のテストの音は、ダッキングの書き込みが同じ `flush` で `commit` するので、`uncommitted` の付け忘れを隠す。`core_effects_tests.rs` の音は `Bus::Effect` を使う。
+- 4.4: 音の加工を省いたことは、出力 1 つにつき 1 つの印（`sound_effects_omitted`）で持つ。使うのは voice の無いシーク中の音だけで、voice の在る音は出力の `None` をそのまま返す。印は `reapply_all` が消す。
+- 4.4: 値を渡す操作（`SetEffectParameters`）の失敗も同じ合図を送るので、省いていないのに印が立つ。4.5 で 2 つを分ける。
