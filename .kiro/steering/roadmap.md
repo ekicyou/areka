@@ -49,7 +49,7 @@ areka（x64）が最小 SSP 互換ベースウェアとして、適合対象ゴ�
 - **最小実装＋薄い拡張シーム**: 使う分だけ実装し、拡張は型/レジストリの口だけ残す。抽象は「2 例目の実物」が要求してから。動く資産から建てる。
 - **粒度基準**: 1 ユニット＝単一 pass/fail の独立観測。純粋層は fixture/mock 直入力で切る。UI 位置決め・座標系は本番ゴースト（実 emo2）＋実 DPI（≠96）が観測条件（記憶 areka-placement-real-ghost-first）。
 - **語彙完備・配線ゼロの追跡**: 先送りシームには狭い `#[allow(dead_code)]`＋実在理由の doc を義務付け、消費者ゼロの検出は棚卸の定期監査項目。
-- **1 ファイル 1,000 行**: 機械の番人 `crates/log-capture-kit/tests/file_length_guard_test.rs`（例外表・暗黙増加不可・**どの spec も例外表に触れない**）。2026-12-26 棚卸64の実測で上限の近く（本番のファイル）: emo-present の `shell_target.rs` 992・`actor_present.rs` 987・`crates/areka-emo-text/src/look.rs` 983・`crates/areka-runtime/src/placement_tests/transition_judge.rs` 982・kanade の `actor.rs` 978・`drain_resnap.rs` 976・`balloon_visibility_phase.rs` 973・`viewbox_draw_underline.rs` 966・`viewbox_draw_glyphs.rs` 956・kanade の `schedule/steady.rs` 954・seriko の `looper.rs` 941・areka-sakura の `compile.rs` 848。テストのファイル: `transition_judge_tests.rs` 999・`viewbox_draw_underline_tests.rs` 999・`viewbox_draw_glyph_reuse_tests.rs` 996・`with_default_guard_test.rs` 984・`viewbox_draw_decoration_tests.rs` 977・`crates/areka/src/update/worker_tests.rs` 974・wintf の `insets_message_tests.rs` 956・`switch_finish_tests.rs` 955（例外表に載るものは番人の表が正本）。足すときは新しいファイルへ。
+- **1 ファイル 1,000 行**: 機械の番人 `crates/log-capture-kit/tests/file_length_guard_test.rs`（例外表・暗黙増加不可・**どの spec も例外表に触れない**）。2026-12-26 棚卸65の実測で上限の近く（本番のファイル）: emo-present の `shell_target.rs` 992・`actor_present.rs` 987・`crates/areka-emo-text/src/look.rs` 983・`crates/areka-runtime/src/placement_tests/transition_judge.rs` 982・kanade の `actor.rs` 978・`drain_resnap.rs` 976・`balloon_visibility_phase.rs` 973・`viewbox_draw_underline.rs` 966・`viewbox_draw_glyphs.rs` 956・kanade の `schedule/steady.rs` 954・seriko の `looper.rs` 941・areka-sakura の `compile.rs` 848。テストのファイル: `transition_judge_tests.rs` 999・`viewbox_draw_underline_tests.rs` 999・`crates/areka-emo-text/tests/visual_tree_answer_test.rs` 997・`viewbox_draw_glyph_reuse_tests.rs` 996・`draw_metrics_styled_tests.rs` 996・`with_default_guard_test.rs` 984・`draw_line_store_tests.rs` 984・`viewbox_draw_decoration_tests.rs` 977・`crates/areka/src/update/worker_tests.rs` 980・wintf の `insets_message_tests.rs` 956・`switch_finish_tests.rs` 955（例外表に載るものは番人の表が正本）。足すときは新しいファイルへ。
 - **決定論テスト網羅は必達**・**ログ無し失敗経路の禁止**・**終了経路は正規実装**（記憶 deterministic-test-coverage-mandate／areka-log-first-no-silent-failure／canonical-not-minimal-lifecycle）。
 - **外部依存の追加は `tech.md` へ「意図的依存追加」を登記し開発者が承認する**（`encoding_rs` の前例）。α で登記したのは **`miniz_oxide` 0.9（`nar-install`・2026-09-18 承認済・推移的依存は `adler2` 1 本。2026-10-04 に `mcp-dump-images` が PNG の圧縮でも使うことを承認）**、`md-5` は要らなくなった（`update-engine` 2026-09-24 完了＝MD5 は OS の CNG・`tech.md` 登記済み）。HTTP は WinHTTP（`windows-core` と自分の非公開の束縛）で crate を足さない。
 
@@ -86,7 +86,7 @@ areka（x64）が最小 SSP 互換ベースウェアとして、適合対象ゴ�
 
 今の申し送りは無い。
 
-## ウェーブ編成（着手順の正本・2026-12-26 棚卸64）
+## ウェーブ編成（着手順の正本・2026-12-26 棚卸65）
 
 > 各ウェーブは**フルライフサイクル**（要件 → 設計 → タスク → 実装 → `/kiro-complete`＝PR の squash マージ）を完走してから次へ。1 spec ＝ 1 worktree ＝ 1 PR。**同じウェーブに入れるのは、棚卸㉞までの実測で触るソースファイルの重なりが 0 の組だけ**。許す重なりは 6 つだけ＝表の末尾への追記（`doc/compat-architecture.md` §8）・生成物（`THIRD-PARTY-NOTICES.md`・`doc/ukadoc-coverage/report/`＝手で直さず作り直す）・steering・網羅台帳 `doc/ukadoc-coverage/ledger/*.toml` の**別々の行**・説明書 `dist/README.txt` の**別々の行**・マニュアル `book/src/` の**別々の節**。文書だけの段は置かない（仕様1〜仕様6 は 2026-12-23 の開発者の指示による例外）。
 > **並び順の決まり（2026-10-07 開発者・10-05 の 3 段を改めた）**: 依存の木（働きの依存＋同じソースファイルを触る spec＋直列の列の順）の**先頭**だけを候補にし、**① ぶら下がる未完了の spec が多い ② 区分が高い（A ＞ B ＞ C ＞ D）③ 起票が古い**の順に並べ、上から互いに触るファイルが重ならないものを**最大 6 本**取る（2026-12-09 開発者「１ウェーブ最大は６スペック」）。据え置き・保留・取り下げ予定は木に入れない。**測ることが本体の spec はウェーブに並べない**（ほかの仕事を汚し、汚される）。区分 A でぶら下がる数が同じものは、開発者が「高」「早めに」と言ったものを先にした（棚卸㉓の読み＝違えば直す）。
@@ -102,8 +102,8 @@ areka（x64）が最小 SSP 互換ベースウェアとして、適合対象ゴ�
 
 | Wave | ユニット（並べた順） | 開始コマンド | 編成根拠（触るファイルと、同じウェーブの間の約束） |
 |---|---|---|---|
-| **C50**（6 本・v0.4.2 1 本＋整理 1 本＋割り込み 4 本・Fable 0・Opus 6） | ① ✅ `msix-app-identity`（v0.4.2・A・20・12-26 着地） ② ✅ `doc-compat-architecture-rename`（整理・C・3〜5・12-26 着地） ③ ✅ `reactor-list-wait-cursor`（windows-reactor の窓・A・4・12-26 着地） ④ ✅ `flele-spatial-effects`（v0.5.0・A・12〜16・12-26 着地） ⑤ ✅ `script-impact-tiers`（版に縛らない・A・22・12-26 着地） ⑥ ✅ `real-run-parts`（版に縛らない・A・9・12-26 着地） | ① と ⑤ はタスク分解まで `main` に在るので `/kiro-validate-design <名>`。ほかの 4 本は `/kiro-start <名>` | 触るソースファイルの重なりは 0。① areka-user-data・areka-session（`roots/`・`ghost_switch*.rs`・`boot_config.rs` ほか）・areka-reactor の `api.rs`・`runtime_check.rs`・`reactor_thread/mod.rs`・本体の `main.rs`・`install/`・`update/`・`cli/listen.rs`・areka-mcp・`tool-bindings/src/main.rs`（**`Cargo.lock` の席はこの spec**）。開発機の測り（タスク 1.3）を最初に行う。② `doc/COMPAT_ARCHITECTURE.md` の改名と名指しの直し（クレート 16 ファイルのコメント・台帳 4 本の 152 行・未完了の spec の文書）。**6 本の最後に着地させ**、直前に `main` を取り込んでもう 1 度 grep する。③ `crates/areka-reactor/src/reactor_thread/window/` の中だけ。新しいファイルは `window/mod.rs` に足し、`reactor_thread/mod.rs`・`api.rs`・`runtime_check.rs`・`tool-bindings/src/main.rs` に触らない。④ `crates/flele` と `tool-bindings/src/flele.txt` だけ。`tool-bindings/src/main.rs` に触らない。arm64 の書き出しの確かめを実装の前に置く。⑤ areka-parsers の `sakura/`・areka-sakura の `strict.rs`・areka-runtime の `lib.rs`・areka-session の `readme*`・`log_history.rs`・本体の `mcp/`・`install/install_cue.rs`・`update/update_cue.rs`。⑥ `tools/` の新しい部品・`tools/mouse-input.ps1`・`doc/impl-watch.md`・`doc/testing.md`。`kiro-impl` の文に触らない。**約束**: ②の 16 ファイルと、古い名前を書いた台帳の行に、ほかの 5 本は触らない。`doc/README.md` は別々の行だけ。実機の確かめ（①・③・⑥）は排他テストの机を順に取る |
-| **文書だけの本線**（クラウド） | 仕様2（27 本）。中身は下の「その先のウェーブ」 | クラウドのセッションで `/kiro-wave <spec 名を並べる>` | 入る条件の設計は全部 `main` に在る。`.kiro/specs/<自分の spec>/` の中しか触らない。✅ `doc-compat-architecture-rename` が spec の文書を一斉に書き換えるので、C50 とは並べない。C51 から並べてよい |
+| **C51**（1 本・整理 1 本・Fable 0・Opus 1） | ① `crate-tangle-owners`（整理・A・16） | タスク分解まで `main` に在るので `/kiro-validate-design <名>` | 約 500 ファイルを触る（areka-emo-text・areka-seriko・areka-runtime・areka-input・areka-session・areka-placement・areka-ghost・areka-kanade・areka-sakura・areka-user-data・本体・先進坑・`Cargo.lock`）。ほかの実装の spec は並べない。走っている spec は 0 本で、C50 の 6 本は全部着地した。着地するまで、背骨のクレートを触る直しを `main` へ入れない |
+| **文書だけの本線**（クラウド） | 仕様2（27 本）。中身は下の「その先のウェーブ」 | クラウドのセッションで `/kiro-wave <spec 名を並べる>` | 入る条件の設計は全部 `main` に在る。`.kiro/specs/<自分の spec>/` の中しか触らない。C51 から並べてよい。`crate-tangle-owners` が文書を直す 7 本（`composite-shell`・`ghost-material-metadata`・`balloon-markers`・`click-wait-tag`・`ghost-uuid`・`mcp-shiori-query`・`shiori-capability-notify`）は、仕様2 に入っていない |
 | **ウェーブの外** | 測ることが本体（静かな机で 1 本ずつ）＝`present-emit-tail-latency`・`install-live-target-hazards`・`real-run-input-guard-observations`・`helper-first-load-refusal` | — | 机の空きを開発者が決めたときに 1 本ずつ挟む。重い走行は赤が出たテストに絞り、全体の負荷の走行は最後の 1 回だけ（1 回 約 50 分） |
 
 **分け合う所（先に設計が `main` に入った方が決める）**
@@ -116,35 +116,18 @@ areka（x64）が最小 SSP 互換ベースウェアとして、適合対象ゴ�
 - シェルとゴーストの書き間違いを知らせる型（`ShellIssue`・`FileIssue`）: `shell-surfaces-split-files`・`config-parse-diagnostics`。
 - 網羅台帳の行と `ukadoc:` の印を変える spec は、`ukadoc-catalog-refresh`（台帳のすべての行を書き換える）と同じウェーブに置かない。
 
-**C50 の開始コマンド**（`/kiro-next` の報告と同じ形・俯瞰の HTML がこの塊をコピーのボタンつきで出す・`/kiro-wave` はこの塊と spec 台帳の Fable の列を読む）:
+**C51 の開始コマンド**（`/kiro-next` の報告と同じ形・俯瞰の HTML がこの塊をコピーのボタンつきで出す・`/kiro-wave` はこの塊と spec 台帳の Fable の列を読む）:
 
 ```
-Wave C50 6本（v0.4.2 1本＋整理 1本＋割り込み 4本）
-【本来の次の版 v0.4.2】
-Opus
-/kiro-validate-design msix-app-identity
-
+Wave C51 1本（整理 1本・この spec だけ）
 【構造の整理】
 Opus
-/kiro-start doc-compat-architecture-rename
-
-【windows-reactor の窓（割り込み・v0.4.2 の着地を遅らせない）】
-Opus
-/kiro-start reactor-list-wait-cursor
-
-【割り込み（後の版 v0.5.0・v0.4.2 の着地を遅らせない）】
-Opus
-/kiro-start flele-spatial-effects
-
-【割り込み（版に縛らない・v0.4.2 の着地を遅らせない）】
-Opus
-/kiro-validate-design script-impact-tiers
-/kiro-start real-run-parts
+/kiro-validate-design crate-tangle-owners
 ```
 
 ### その先のウェーブ（2026-12-26 の見込み）
 
-見込みなので、次の棚卸で確かめ直す。今の版の v0.4.2 は C53 で spec が 0 本になり、C54 で公開する。整理の残り 3 本（C55〜C57）は公開の後に続ける。仕様2〜仕様6 は文書だけのウェーブで、C50 のほかのウェーブと並べてよい。仕様2 の入る条件は全部そろっている。
+見込みなので、次の棚卸で確かめ直す。今の版の v0.4.2 は C53 で spec が 0 本になり、C54 で公開する。整理の残り 3 本（C55〜C57）は公開の後に続ける。仕様2〜仕様6 は文書だけのウェーブで、C51 からのどのウェーブとも並べてよい。仕様2 の入る条件は全部そろっている。
 
 C53 を始める前に、週間のトークンの使用率を見る。まだ超過していれば、C53 は `msix-notification-listener` の 1 本だけにし、`msix-store-release` と `reactor-window-reopen-growth` を次のウェーブへ送る。そのときは `/release 0.4.2` と、その後のウェーブも 1 つずつ後ろへずれる。
 
@@ -152,7 +135,6 @@ C53 を始める前に、週間のトークンの使用率を見る。まだ超�
 
 | ウェーブ | spec | 入る条件 | 要件定義 |
 |---|---|---|---|
-| C51（この 1 本だけ） | `crate-tangle-owners` | `crate-tangle-survey` の着地と、C50 までの背骨を触る spec の全部の着地。約 500 ファイルを触るので、ほかの spec を並べない。C50 の ✅ `msix-app-identity`・✅ `script-impact-tiers`・✅ `doc-compat-architecture-rename` とはファイルが重なるので、3 本の着地を必ず待つ | 済み（Opus） |
 | C52 | `msix-single-application` | ✅ `msix-app-identity`・✅ `msix-package-build`（12-25 着地）の着地。`msix-store-release` の初回の提出の前に終える。`crates/areka/src/main.rs` を触る spec とは並べない | Opus |
 | C53 | `msix-notification-listener`・`msix-store-release` | ✅ `msix-app-identity`・✅ `msix-package-build`（12-25 着地）・`crate-tangle-owners`・`msix-single-application` の着地（`msix-notification-listener` は本体と kanade を触り、`main.rs` を `msix-single-application` と分け合う）。`msix-store-release` の仕上げの文は、相手の設計が `main` に入ってから書く。残りの席は、トークンの使用率が超過している間は埋めない | Opus |
 | C53 | `reactor-window-reopen-growth` | ✅ `reactor-compact-text` の着地（`window/text.rs`・12-25 着地）。`/release` の直前のメモリリークの調べの席 | Opus |
@@ -208,13 +190,6 @@ C53 を始める前に、週間のトークンの使用率を見る。まだ超�
 | 仕様5 | `play-open-directive` | `play-package` | Opus |
 | 仕様5 | `puppet-keyframe-param` | `puppet-hit-id`・`keyframe-definition`・`element-keyframe-motion` | Opus |
 | 仕様6 | `puppet-sample-shell` | `puppet-keyframe-param` | Opus |
-
-```
-Wave C51（見込み）1本（整理 1本・この spec だけ）
-【構造の整理】
-Opus
-/kiro-validate-design crate-tangle-owners
-```
 
 ```
 Wave C52（見込み）1本（v0.4.2 1本）
@@ -671,9 +646,9 @@ Opus
 
 ## 直接修正候補（spec なし）
 
-> **2026-12-26 棚卸64で直したもの**: ソースを列挙する部品の重複の注（`crates/ukadoc-survey/src/io/sources.rs`）・`structure.md` の `temp-path-kit` の使い手の一覧・`balloon-image-layer` の brief の行数・この文書の「1 ファイル 1,000 行」の実測と覚え書き 3 項目。`msix-store-release` の brief へ、ストアが `頬差分.pdn` を断ったときの手当てを申し送った。
+> **2026-12-26 棚卸65で直したもの**: この文書の「1 ファイル 1,000 行」の実測だけ。
 >
-> それより前は history「2026-12-26 棚卸64退避」の旧「直接修正候補」から辿る。
+> それより前は history「2026-12-26 棚卸65退避」の旧「直接修正候補」から辿る。
 
 残っている候補: 1 件。
 
@@ -694,19 +669,18 @@ Opus
 11. **メモリリークの調べは、在るなら原則として `/release` の直前のウェーブに 1 本だけ組む**（2026-12-12 開発者・頻繁に行うものではない）。ほかのウェーブには入れない。メモリだけの走りは机も伝言も帯も要らない。例外と取り方は「ウェーブ編成」の同じ名の決まり。割り込みは後の版の全部と版に縛らない列から取り、1 ウェーブをなるべく 6 本にする（同じ日の開発者「割り込みは次の版「以降全て」です。例えば影響範囲が限定的でウェーブのピースにハマるスペックがあるなら、全版から候補としてよい。大事なのはリリースまでのウェーブ数に影響させずに、１ウエーブをなるべく６本にすること」）。
 12. **しばらくの間、各ウェーブの 1 席を windows-reactor の列に充てる**（2026-12-09 開発者「reacotr関係は常に割り込みで入れていき、無理に班に含めないのも良いかなあと思ってる。なんていうか、ウェーブの１本はしばらくreactor関係がよいかなあと。勿論並走できるようになってきたらガンガン入れていいけどね」）。reactor の spec は版の行に入れず、いつも割り込みで取る。今の版の先頭の後・ほかの割り込みの前に取り、6 本に数える。並べられるならもっと入れてよい。今の版の先頭だけで席が埋まるときは、並び順のいちばん下の先頭を次のウェーブへ回してよい（今の版の着地のウェーブ数が増えないときだけ）。解くのは開発者。
 
-## 棚卸64の裁定（2026-12-26・main `08c717402`）
+## 棚卸65の裁定（2026-12-26・main `cb4e13ef`）
 
-> タグ `v0.4.1` を打った。今の版は v0.4.2（MSIX 版とストア公開・残り 4 本）。
+> ウェーブ C50 の 6 本は全部着地した。今の版は v0.4.2（残り 3 本）。
 
-1. **測り直した範囲**: 15 本＝v0.4.2 の 4 本・windows-reactor の窓とメモリの調べ 2 本・整理 2 本・割り込みの候補 7 本。14 本の brief に再測定の節を書いた。`flele-spatial-effects` は変わりなし。
-2. **着地した 7 本の申し送り**: 起票が要る物は 0 件。持ち主の無かった 1 件（ストアと `頬差分.pdn`）を `msix-store-release` へ渡した。
-3. **分割・まとめ・起票**: なし。
-4. **ウェーブ C50**（6 本・Opus 6）: v0.4.2 の先頭は `msix-app-identity` だけ。ほかの 3 本はその着地を待つ。✅ `doc-compat-architecture-rename` は `crate-tangle-owners` の前に済ませる。
-5. **割り込みに取らなかった物**: `composite-shell`（38 タスク・約 90 ファイル。C51 の前に終わらない見込み）・`master-folder-resolve`（MSIX の 3 本と `main.rs`・areka-session が重なる。3 本の着地の後）・`keyframe-definition` と `flele-wma-decode`（`Cargo.lock` の席）・`shell-surfaces-split-files`（条件は満たす。版に縛らない列の方が先）・`roadmap-tools` と `impl-check-tools`（条件は満たす。席が無い。`roadmap-tools` は `kiro-next/SKILL.md` を ✅ `doc-compat-architecture-rename` と分け合うので、着地の後の方が安全）。
-6. **v0.4.2 の公開までの長さ**: C50〜C53 の 4 ウェーブで、C54 が公開。割り込みで延びない。`flele-spatial-effects` と `real-run-parts` は `crate-tangle-owners` とファイルが重ならない。
-7. **Fable/Opus**: C50 に Fable は無い。いちばん近いのは `flele-spatial-effects`（音の効果を足す新しい口）だが、`flele` の今の口に続けて足すだけなので Opus。
-8. **`/kiro-validate-design` で決める事**: `msix-app-identity`＝説明の行き先を `dist/README.txt` から `book/src/` へ替える・`doc/msix-packaging.md` 4 章の直しをタスクに足す・`gui_` のテストを `--ignored` つきで回す。`script-impact-tiers`＝次の起動まで残る名前が 7 つになった・`\![parallel…]` の行を「低」で足す。
-9. **開発者の決めが要る物**: なし。
+1. **進め方**: 新しい起票も決めの変更も無いので、見込みを 1 つ進めるだけの短い棚卸にした。測り直したのは C51 の `crate-tangle-owners` の 1 本。
+2. **`crate-tangle-owners` の設計は今の `main` でも成り立つ**: 再公開の場所・配置が areka-ghost から引く物・文書を直す相手の spec の状態は変わらない。引く側のファイルが少し増えた。見直す所は brief の「棚卸65の再測定」に書いた。
+3. **MSIX の 3 本と `reactor-window-reopen-growth` は測り直していない**: C51 が約 500 ファイルを書き換えるので、今測っても古くなる。C51 の着地の後の棚卸で測る。
+4. **着地した 6 本の申し送り**: 持ち主の無い物は 0 件。
+5. **分割・まとめ・起票**: なし。
+6. **ウェーブ C51**（1 本・Opus）: 約 500 ファイルを触るので、割り込みも windows-reactor の席も置かない。v0.4.2 の公開まで C51〜C53 の 3 ウェーブで、C54 が公開。
+7. **Fable/Opus**: Fable は無い。
+8. **開発者の決めが要る物**: なし。
 
 ## 着手手順
 
@@ -1891,6 +1865,10 @@ Opus
 > 分割・まとめ・新しい brief は、どれも無し。
 
 ### 棚卸64の分割と起票（2026-12-26 `/kiro-next`）
+
+> 分割・まとめ・新しい brief は、どれも無し。
+
+### 棚卸65の分割と起票（2026-12-26 `/kiro-next`）
 
 > 分割・まとめ・新しい brief は、どれも無し。
 
