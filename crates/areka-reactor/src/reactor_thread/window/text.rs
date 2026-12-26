@@ -15,7 +15,7 @@ use windows_reactor::{
 
 use super::blocks::{self, Drawing, FailedImages};
 use super::bounds;
-use super::whole_window;
+use super::{arrow_list, whole_window};
 use crate::api::{
     CellAlign, CopyButton, Notice, TabBody, TextTab, TextWindowDescription, TextWindowId,
 };
@@ -177,7 +177,7 @@ fn footer(
                     on_zoom(index);
                 }
             });
-        (part.into(), status)
+        (arrow_list(part).into(), status)
     };
     let text = TextBlock::new()
         .text(text)

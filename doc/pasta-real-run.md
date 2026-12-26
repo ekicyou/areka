@@ -254,6 +254,14 @@ pwsh -NoProfile -File "$w\tools\mouse-input.ps1" -Action cursor -X <身体の点
 
 ### 画面の操作と撮影（`tools/mouse-input.ps1`）
 
+マウスを送る前に、帯を出す。親は areka なので、areka が終わると帯も消える。先に消すときは、印字された番号を `Stop-Process -Id` に渡す。帯の決まりと注意は [testing.md](testing.md#マウスかキーボードを奪う走りに帯を付ける) を見る。次の塊は `$w`・`$v`・`$run` を置いた PowerShell で打つ。
+
+```powershell
+$arekaPid = (Get-Content -LiteralPath "$v\logs\$run.pid.txt") -replace '^areka pid=', ''; $log = "$v\logs\$run.banner.log"
+$b = Start-Process pwsh -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -ArgumentList '-NoProfile', '-File', "`"$w\tools\real-run-banner.ps1`"", '-ParentId', $arekaPid
+while (-not (Select-String -Quiet 'banner red' $log)) { if ($b.HasExited) { throw 'the banner did not start' }; Start-Sleep 1 }; "banner pid=$($b.Id)"
+```
+
 座標は 3 節で読んだ物理画素で書く。毎回、動かした後にカーソルの位置を読み戻して確かめ、狙いと違えば終了コード 1（ロックされた画面・スクリーンセーバーの中では送り込みが断られる）。撮った物は `$v\shots\$run\` の下に、段の番号から始まる名前で置く。
 
 ```powershell

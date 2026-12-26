@@ -6,9 +6,13 @@ mod rows;
 mod settings;
 mod text;
 
-use windows_reactor::{Border, KeyEventInfo, PointerEventInfo, RoutedCallback, View};
+use std::ptr::null_mut;
 
-use crate::bindings::HWND;
+use tracing::warn;
+use windows_core::PCWSTR;
+use windows_reactor::{Border, ComboBox, KeyEventInfo, PointerEventInfo, RoutedCallback, View};
+
+use crate::bindings::{HWND, IDC_ARROW, LoadCursorW, SetCursor};
 
 pub(super) use settings::{
     PageCall, SettingsWindow, SettingsWindowInput, has_pages, next_page_call,
@@ -23,6 +27,36 @@ pub(super) fn open_hwnds() -> Vec<HWND> {
     let mut open = text::open_hwnds();
     open.extend(settings::open_hwnd());
     open
+}
+
+/// 選択欄の包み。マウスが入ったときにカーソルを矢印にする。
+// WinUI bug microsoft-ui-xaml #8829: opening a list brings back a stale cursor shape left on the
+// thread, such as the window-frame resize shape. The wrapper puts the arrow back on the way in.
+fn arrow_list(list: ComboBox) -> Border {
+    Border::new()
+        // Routed: a plain closure is queued and runs after the event.
+        .on_pointer_entered(RoutedCallback::new(|_: PointerEventInfo| {
+            show_arrow();
+            false
+        }))
+        .content(list)
+}
+
+/// このスレッドのカーソルを矢印にする。
+fn show_arrow() {
+    // SAFETY: a null instance with a system cursor id; the id is a resource number, never read as text.
+    let arrow = unsafe { LoadCursorW(null_mut(), PCWSTR(IDC_ARROW.0.cast())) };
+    // A null handle would hide the cursor.
+    if arrow.is_null() {
+        warn!(
+            event = "reactor_list_cursor_failed",
+            error = %std::io::Error::last_os_error(),
+            "[window::show_arrow] the cursor was left as it was"
+        );
+        return;
+    }
+    // SAFETY: `arrow` is a non-null shared system cursor, which is never destroyed.
+    unsafe { SetCursor(arrow) };
 }
 
 /// 題の帯を含む窓の中身の全体の包み。どこを押した後でも、キーはここを通る。
