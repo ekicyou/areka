@@ -16,6 +16,8 @@ pub struct Snapshot {
     pub buses: [BusStatus; 4],
     /// BGM に掛けている割合（0〜100）。
     pub duck: f32,
+    /// リミッターを入れているか。
+    pub limiter: bool,
     /// 開いている音。新しく鳴らした順。
     pub sounds: Vec<SoundStatus>,
 }

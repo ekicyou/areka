@@ -562,7 +562,8 @@ fn failed_sound_effect_still_makes_voices_and_is_reported_once() {
         advance(&mut output, 0),
         [OutputEvent::EffectOmitted {
             effect: EffectKind::Sound,
-            code: DEVICE_INVALIDATED.0
+            code: DEVICE_INVALIDATED.0,
+            kept: false
         }]
     );
     assert_eq!(advance(&mut output, TENTH), []);

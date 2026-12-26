@@ -743,7 +743,7 @@ fn a_real_voice_plays_with_its_effects_and_releases_them_when_destroyed() {
     let refused = omissions(&received);
     assert!(matches!(
         refused[..],
-        [OutputEvent::EffectOmitted { effect: EffectKind::Sound, code }] if code < 0
+        [OutputEvent::EffectOmitted { effect: EffectKind::Sound, code, kept: true }] if code < 0
     ));
     let sent = crate::now();
     wait_until(|| output.loudness(voice).unwrap().time > sent + 500_000);
@@ -810,7 +810,7 @@ fn a_real_output_that_cannot_make_effects_plays_without_them() {
     let omitted = omissions(&received);
     assert!(matches!(
         omitted[..],
-        [OutputEvent::EffectOmitted { effect: EffectKind::Sound, code }] if code < 0
+        [OutputEvent::EffectOmitted { effect: EffectKind::Sound, code, kept: false }] if code < 0
     ));
     for voice in [first, output.create_voice(&good)] {
         let voice = voice.unwrap();

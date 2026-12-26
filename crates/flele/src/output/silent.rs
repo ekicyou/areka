@@ -194,6 +194,7 @@ impl Output for SilentOutput {
                 self.pending.push(OutputEvent::EffectOmitted {
                     effect: EffectKind::Sound,
                     code: DEVICE_INVALIDATED.0,
+                    kept: false,
                 });
             }
         }

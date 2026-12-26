@@ -643,6 +643,7 @@ fn a_seek_without_a_voice_answers_zero_at_the_current_time() {
             OutputEvent::EffectOmitted {
                 effect: EffectKind::Master,
                 code: DEVICE_INVALIDATED.0,
+                kept: false,
             },
         );
         seek_to_no_voice(&mut rig, id);
@@ -718,4 +719,84 @@ fn a_sound_whose_effect_was_omitted_is_unknown() {
     assert!(!rig.core.silent);
     seek_to_no_voice(&mut rig, id);
     assert_eq!(loudness(&mut rig, id), silence(at(3_000)));
+}
+
+fn set_limiter(rig: &mut Rig, on: bool) {
+    rig.send(Msg::Command(Command::SetLimiter(on)));
+}
+
+fn limiter(rig: &Rig) -> bool {
+    rig.core.snapshot().limiter
+}
+
+#[test]
+fn the_limiter_is_switched_at_once_even_when_nothing_plays() {
+    let mut rig = Rig::new();
+    assert!(!limiter(&rig));
+    rig.prepare_output();
+    // 出力は切った状態で始まるので、書かなくてよい。
+    assert_eq!(rig.ops(), []);
+    for paused_output in [false, true] {
+        if paused_output {
+            rig.run_until(at(6_000));
+            assert!(rig.core.suspended);
+        }
+        for on in [true, false] {
+            let seen = rig.ops().len();
+            set_limiter(&mut rig, on);
+            assert_eq!(rig.ops()[seen..], [Op::SetLimiter(on), Op::Commit]);
+            assert_eq!(limiter(&rig), on);
+        }
+    }
+    rig.play(request(Effects::default()), long());
+    let seen = rig.ops().len();
+    set_limiter(&mut rig, true);
+    assert_eq!(rig.ops()[seen..], [Op::SetLimiter(true), Op::Commit]);
+}
+
+/// 今の出力の、最初の voice を始めるまでに効いたリミッターの切り替え。
+fn switches_before_the_first_start(rig: &Rig) -> Vec<Op> {
+    let ops = rig.ops();
+    assert_committed(&ops);
+    let start = ops.iter().position(|op| matches!(op, Op::Start(_)));
+    let before = ops[..start.unwrap()].iter();
+    let switches = before.filter(|op| matches!(op, Op::SetLimiter(_)));
+    switches.cloned().collect()
+}
+
+#[test]
+fn an_output_starts_with_the_limiter_as_it_was_last_set() {
+    let mut rig = Rig::new();
+    set_limiter(&mut rig, true);
+    assert!(limiter(&rig));
+    rig.play(request(Effects::default()), long());
+    assert_eq!(
+        switches_before_the_first_start(&rig),
+        [Op::SetLimiter(true)]
+    );
+
+    // 失っている間に変えた値も、次の出力に効く。
+    for (index, on) in [true, false, true].into_iter().enumerate() {
+        rig.run_until(rig.now + 3_000 * MS);
+        set_device(&rig, false);
+        rig.lose();
+        assert!(rig.core.silent);
+        set_limiter(&mut rig, on);
+        assert_eq!(limiter(&rig), on);
+        set_device(&rig, true);
+        rig.run_until(rig.now + 3_000 * MS);
+        assert!(!rig.core.silent);
+        assert_eq!(rig.outputs.lock().unwrap().attached.len(), index + 2);
+        let expected: &[Op] = if on { &[Op::SetLimiter(true)] } else { &[] };
+        assert_eq!(switches_before_the_first_start(&rig), expected);
+        assert_eq!(limiter(&rig), on);
+    }
+}
+
+#[test]
+fn an_output_prepared_without_a_sound_also_gets_the_limiter() {
+    let mut rig = Rig::new();
+    set_limiter(&mut rig, true);
+    rig.prepare_output();
+    assert_eq!(rig.ops(), [Op::SetLimiter(true), Op::Commit]);
 }

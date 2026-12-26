@@ -1,10 +1,10 @@
-//! 加工の命令・定位の移り・測った音量の答え・省いた物の記録。
+//! 加工の命令・定位の移り・測った音量の答え・省いた物と戻した物の記録。
 
 use super::core::{Core, no_such_sound};
 use super::sound::SoundEntry;
 use crate::dsp::sound_chain::VoiceEffects;
 use crate::effects::{Effects, Loudness, Muffle, Placement};
-use crate::output::{Output, VoiceId};
+use crate::output::{EffectKind, Output, OutputError, VoiceId};
 use crate::types::{Error, SoundId};
 
 /// 定位の移りで行列を書く回数。
@@ -154,5 +154,49 @@ impl Core {
             self.uncommitted = true;
         }
         Ok(())
+    }
+
+    pub(super) fn set_limiter(&mut self, on: bool) {
+        self.limiter = on;
+        if let Some(output) = &mut self.output {
+            output.set_limiter(on);
+            self.uncommitted = true;
+        }
+    }
+
+    /// 加工に失敗し、それを省くか前の値のまま続けることを、前の記録と違う失敗のときだけ記録する。
+    pub(super) fn log_omission(&mut self, effect: EffectKind, error: &OutputError) {
+        let hresult = error.code();
+        if self.logged_omissions[effect as usize].replace(hresult) != Some(hresult) {
+            tracing::warn!(
+                ?effect,
+                ?hresult,
+                %error,
+                "[mixer] could not apply an audio effect; \
+                 continuing without it or with its previous values"
+            );
+        }
+    }
+
+    /// 加工が初めの状態に戻ったことを、音 1 つに 1 回、マスターは出力 1 つに 1 回だけ記録する。
+    pub(super) fn log_effect_reset(&mut self, voice: Option<VoiceId>) {
+        const MESSAGE: &str = "[mixer] an audio effect produced an invalid value and was reset";
+        let Some(voice) = voice else {
+            if !std::mem::replace(&mut self.master_reset_logged, true) {
+                tracing::warn!(effect = ?EffectKind::Master, "{MESSAGE}");
+            }
+            return;
+        };
+        let owner = |(_, sound): &(_, &mut SoundEntry)| sound.voice == Some(voice);
+        if let Some((id, sound)) = self.sounds.iter_mut().find(owner)
+            && !std::mem::replace(&mut sound.effect_reset_logged, true)
+        {
+            tracing::warn!(
+                effect = ?EffectKind::Sound,
+                sound = id.0,
+                path = %sound.path.display(),
+                "{MESSAGE}"
+            );
+        }
     }
 }

@@ -556,7 +556,8 @@ pub(super) fn assert_committed(ops: &[Op]) {
             | Op::SetVoiceRatio { .. }
             | Op::SetVoiceEffects { .. }
             | Op::SetBusGain { .. }
-            | Op::SetMasterGain(_) => waiting = true,
+            | Op::SetMasterGain(_)
+            | Op::SetLimiter(_) => waiting = true,
             _ => {}
         }
     }

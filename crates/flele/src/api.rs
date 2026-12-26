@@ -216,6 +216,13 @@ impl Mixer {
         self.send(Command::SetDucking(ducking))
     }
 
+    /// リミッターを入れるか切る。入れている間は、合わせた音を音割れしない大きさに抑える。初めは切ってある。
+    ///
+    /// 出力を開く前や、デバイスが無い間に呼んでもよい。次に開く出力から効く。
+    pub fn set_limiter(&self, on: bool) -> Result<(), Error> {
+        self.send(Command::SetLimiter(on))
+    }
+
     /// 開いている音・系統・マスターの状態を読む。
     pub fn status(&self) -> Reply<Snapshot> {
         self.ask(Ok(()), |(), reply| Command::Status { reply })

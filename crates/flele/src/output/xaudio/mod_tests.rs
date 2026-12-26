@@ -363,7 +363,7 @@ fn a_real_master_limiter_is_switched_by_a_commit() {
     output.operation_set = operation_set;
     wait(
         &received,
-        |event| matches!(event, OutputEvent::EffectOmitted { effect: EffectKind::Master, code } if code < 0),
+        |event| matches!(event, OutputEvent::EffectOmitted { effect: EffectKind::Master, code, kept: true } if code < 0),
     );
     output.commit();
     output.request_ticks(true);
@@ -411,7 +411,7 @@ fn a_real_output_that_cannot_make_the_master_effect_plays_without_it() {
     };
     assert!(matches!(
         assembling[..],
-        [OutputEvent::EffectOmitted { effect: EffectKind::Master, code }] if code < 0
+        [OutputEvent::EffectOmitted { effect: EffectKind::Master, code, kept: false }] if code < 0
     ));
     let voice = play(&mut output, 0.05);
     output.request_ticks(false);

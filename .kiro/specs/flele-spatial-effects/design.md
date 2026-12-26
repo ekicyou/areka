@@ -452,8 +452,8 @@ trait Output {
 
 ```rust
 enum OutputEvent {
-    /// 加工を用意できず、省いて続けている。
-    EffectOmitted { effect: EffectKind, code: i32 },
+    /// 加工を用意できず、省いて続けている。`kept` なら、加工は在るが値を渡せず、前の値のまま続けている。
+    EffectOmitted { effect: EffectKind, code: i32, kept: bool },
     /// 数でない値が出たので、加工を初めの状態に戻した。`None` はマスター。
     EffectReset { voice: Option<VoiceId> },
 }
@@ -561,7 +561,7 @@ struct BusReverb {
 | 範囲の外の値 | 端に収めて続ける | `warn` 1 行（今の `check`） |
 | NaN・EQ の個数・バンドパスの端の順 | 誤りを返し、値を変えない | 呼び手に返すだけ |
 | 知らない番号・終わった音 | `Error::NoSuchSound` | `debug` 1 行（今と同じ） |
-| 音の加工・マスターの加工・リバーブを用意できない | それだけを省いて鳴らす | `warn` 1 行（種類と HRESULT ごとに 1 回） |
+| 音の加工・マスターの加工・リバーブを用意できない | それだけを省いて鳴らす | `warn` 1 行（種類ごとに、最後に記録した HRESULT と違うときだけ） |
 | `SetEffectParameters` の失敗 | 前の値のまま鳴らす | 同上 |
 | 処理の途中の数でない値・10,000 を超える値 | 0 に替え、状態を消して続ける | `warn` 1 行（音ごとに 1 回） |
 | 出力の喪失 | 今と同じ（無音の続行） | 今と同じ |

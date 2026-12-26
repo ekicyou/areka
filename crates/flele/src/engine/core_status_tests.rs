@@ -94,6 +94,7 @@ fn every_field_is_read_with_the_newest_sound_first() {
         Command::SetBusMuted(Bus::Ambient, true),
         Command::SetMasterVolume(90.0),
         Command::SetMasterMuted(true),
+        Command::SetLimiter(true),
     ] {
         rig.send(Msg::Command(command));
     }
@@ -125,6 +126,7 @@ fn every_field_is_read_with_the_newest_sound_first() {
             bus(100.0, true),
         ],
         duck: Ducking::default().depth,
+        limiter: true,
         sounds: vec![
             SoundStatus {
                 length: None,

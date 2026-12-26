@@ -179,6 +179,7 @@ pub(crate) enum Command {
     SetMasterVolume(f32),
     SetMasterMuted(bool),
     SetDucking(Ducking),
+    SetLimiter(bool),
     /// 最初の音の前に、出力を組み立てておく。
     PrepareOutput,
     Status {

@@ -73,10 +73,6 @@ pub(crate) trait Output {
     )]
     fn set_bus_mix(&mut self, bus: Bus, dry: f32, wet: f32);
     /// 次の `commit` で効く。
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "リミッターを切り替える口ができるまで使い手が無い")
-    )]
     fn set_limiter(&mut self, on: bool);
     fn commit(&mut self);
     fn request_ticks(&mut self, on: bool);
@@ -144,10 +140,11 @@ pub(crate) enum OutputEvent {
         code: i32,
         operation: &'static str,
     },
-    /// 加工を用意できず、省いて続けている。
+    /// 加工を用意できず、省いて続けている。`kept` なら、加工は在るが値を渡せず、前の値のまま続けている。
     EffectOmitted {
         effect: EffectKind,
         code: i32,
+        kept: bool,
     },
     /// 数でない値が出たので、加工を初めの状態に戻した。`None` はマスター。
     EffectReset {

@@ -265,6 +265,16 @@ fn a_value_out_of_range_is_moved_to_the_edge_with_one_warning() {
 }
 
 #[test]
+fn the_limiter_is_read_as_it_was_set() {
+    let (mixer, _notices) = open(&Devices::default());
+    assert!(!answer(&mixer.status()).unwrap().limiter);
+    for on in [true, false] {
+        assert_eq!(mixer.set_limiter(on), Ok(()));
+        assert_eq!(answer(&mixer.status()).unwrap().limiter, on);
+    }
+}
+
+#[test]
 fn an_effect_that_cannot_be_made_is_refused_and_changes_nothing() {
     let (mixer, notices) = open(&Devices::default());
     let effects = Effects {
@@ -489,6 +499,7 @@ fn every_command_after_closing_answers_closed() {
         }
         assert_eq!(other.set_bus_muted(Bus::Bgm, true), closed);
         assert_eq!(other.set_master_muted(true), closed);
+        assert_eq!(other.set_limiter(true), closed);
         assert_eq!(other.prepare_output(), closed);
         assert_eq!(answer(&other.status()), Err(Error::Closed));
         assert_eq!(answer(&other.loudness(id)), Err(Error::Closed));

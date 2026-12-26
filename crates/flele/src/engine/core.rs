@@ -7,6 +7,9 @@ mod close_tests;
 #[path = "core_duck_tests.rs"]
 mod duck_tests;
 #[cfg(test)]
+#[path = "core_effect_log_tests.rs"]
+mod effect_log_tests;
+#[cfg(test)]
 #[path = "core_effects_tests.rs"]
 mod effects_tests;
 #[cfg(test)]
@@ -84,8 +87,12 @@ pub(crate) struct Core {
     pub(super) progress: Option<Progress>,
     /// 出力を止めている。
     pub(super) suspended: bool,
-    /// 今の出力が、音の加工を省いた。
+    /// 今の出力は、音の加工を用意できず、これから作る voice にも挿さない。
     pub(super) sound_effects_omitted: bool,
+    /// [`EffectKind`] ごとの、最後に記録した失敗。出力を作り直しても消さない。
+    pub(super) logged_omissions: [Option<HRESULT>; 3],
+    /// 今の出力のマスターの加工が初めの状態に戻ったことを、記録した。
+    pub(super) master_reset_logged: bool,
     /// 組み立てた出力に、鳴らす音が無くなった時刻。
     pub(super) quiet_since: Option<i64>,
     pub(super) sounds: BTreeMap<SoundId, SoundEntry>,
@@ -94,6 +101,7 @@ pub(crate) struct Core {
     /// [`Bus`] の並びの順。
     pub(super) buses: [Level; 4],
     pub(super) master: Level,
+    pub(super) limiter: bool,
     pub(super) duck: Duck,
     /// 出力に書いて、まだ `commit` していない値が在る。
     pub(super) uncommitted: bool,
@@ -132,12 +140,15 @@ impl Core {
             progress: None,
             suspended: false,
             sound_effects_omitted: false,
+            logged_omissions: [None; 3],
+            master_reset_logged: false,
             quiet_since: None,
             sounds: BTreeMap::new(),
             tapering: Vec::new(),
             buses: [Bus::Bgm, Bus::Voice, Bus::Effect, Bus::Ambient]
                 .map(|bus| Level::new(Some(bus))),
             master: Level::new(None),
+            limiter: false,
             duck: Duck::new(),
             uncommitted: false,
             ticked: false,
@@ -247,6 +258,7 @@ impl Core {
             Command::SetMasterVolume(volume) => self.master.status.volume = volume,
             Command::SetMasterMuted(muted) => self.master.status.muted = muted,
             Command::SetDucking(ducking) => self.duck.settings = ducking,
+            Command::SetLimiter(on) => self.set_limiter(on),
             Command::PrepareOutput => self.ensure_output(),
             Command::Status { reply } => reply.send(Ok(self.snapshot())),
         }
@@ -260,6 +272,7 @@ impl Core {
             master: self.master.status,
             buses: self.buses.each_ref().map(|level| level.status),
             duck: self.duck.ratio.value(self.now),
+            limiter: self.limiter,
             // 番号の大きい音ほど新しい。
             sounds: self
                 .sounds
@@ -290,10 +303,11 @@ impl Core {
                 let message = format!("failed to {operation}");
                 self.output_failed(OutputError::new(HRESULT(code), message));
             }
-            OutputEvent::EffectOmitted { effect, .. } => {
-                self.sound_effects_omitted |= effect == EffectKind::Sound;
+            OutputEvent::EffectOmitted { effect, code, kept } => {
+                self.log_omission(effect, &OutputError::from_hresult(HRESULT(code)));
+                self.sound_effects_omitted |= effect == EffectKind::Sound && !kept;
             }
-            OutputEvent::EffectReset { .. } => {}
+            OutputEvent::EffectReset { voice } => self.log_effect_reset(voice),
         }
     }
 

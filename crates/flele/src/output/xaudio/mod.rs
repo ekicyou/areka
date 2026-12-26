@@ -246,7 +246,7 @@ impl XaOutput {
         let limiter = match unsafe { insert(&master.0, unit, details.InputChannels) } {
             Ok(()) => Some(abnormal),
             Err(error) => {
-                omit_effect(&events, EffectKind::Master, &error);
+                omit_effect(&events, EffectKind::Master, &error, false);
                 None
             }
         };
@@ -299,13 +299,14 @@ impl XaOutput {
     }
 }
 
-/// 加工に失敗し、それを省いて続けることを、エンジンへ知らせる。
-fn omit_effect(events: &OutputEventSender, effect: EffectKind, error: &Error) {
+/// 加工に失敗し、それを省いて（`kept` なら前の値のまま）続けることを、エンジンへ知らせる。
+fn omit_effect(events: &OutputEventSender, effect: EffectKind, error: &Error, kept: bool) {
     let hresult = error.code();
     tracing::debug!(?effect, ?hresult, %error, "[output] failed to apply an effect");
     events(OutputEvent::EffectOmitted {
         effect,
         code: hresult.0,
+        kept,
     });
 }
 
@@ -334,7 +335,7 @@ impl Output for XaOutput {
             Err(error) if self.effect_rate.is_some() => {
                 let voice = create(None)?;
                 self.effect_rate = None;
-                omit_effect(&self.events, EffectKind::Sound, &error);
+                omit_effect(&self.events, EffectKind::Sound, &error, false);
                 voice
             }
             created => created?,
@@ -397,7 +398,7 @@ impl Output for XaOutput {
         if let Some(voice) = self.voices.get_mut(&voice)
             && let Err(error) = voice.set_effects(effects, self.operation_set)
         {
-            omit_effect(&self.events, EffectKind::Sound, &error);
+            omit_effect(&self.events, EffectKind::Sound, &error, true);
         }
     }
 
@@ -471,7 +472,7 @@ impl Output for XaOutput {
             Effect::<Limiter>::set_params(&self.master.0, &u32::from(on), self.operation_set)
         };
         if let Err(error) = result {
-            omit_effect(&self.events, EffectKind::Master, &error);
+            omit_effect(&self.events, EffectKind::Master, &error, true);
         }
     }
 

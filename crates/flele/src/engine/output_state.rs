@@ -140,6 +140,7 @@ impl Core {
         self.silent = silent;
         self.suspended = false;
         self.sound_effects_omitted = false;
+        self.master_reset_logged = false;
         self.quiet_since = None;
         self.progress = None;
         self.tapering.clear();
@@ -148,6 +149,10 @@ impl Core {
         self.ticking = false;
         for level in self.buses.iter_mut().chain([&mut self.master]) {
             level.forget_written();
+        }
+        // 作ったばかりの出力のリミッターは、切ってある。
+        if self.limiter {
+            self.set_limiter(true);
         }
         for (id, kept) in ids.into_iter().zip(kept) {
             if kept {

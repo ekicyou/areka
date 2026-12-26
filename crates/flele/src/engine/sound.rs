@@ -77,6 +77,8 @@ pub(super) struct SoundEntry {
     unopened_seeks: Vec<(SeekTo, ReplySender<()>)>,
     /// 音が途切れたことを記録した。
     pub(super) underrun_logged: bool,
+    /// 加工が初めの状態に戻ったことを記録した。
+    pub(super) effect_reset_logged: bool,
 }
 
 impl SoundEntry {
@@ -117,6 +119,7 @@ impl SoundEntry {
             seeks: VecDeque::new(),
             unopened_seeks: Vec::new(),
             underrun_logged: false,
+            effect_reset_logged: false,
         }
     }
 
