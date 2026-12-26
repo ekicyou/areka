@@ -144,7 +144,8 @@ Rust言語の型システムを最大限に活用。`unsafe`ブロックはWindo
 - **段 `exe install check`**（`tools/exe-install.selftest.ps1`・段 `package check` の後・ネットを使わない）: exe を机へ置く手順（`tools/exe-install.ps1`）の分かれ道を、`target\exe-install-selftest\` の下の偽の置き場と偽の確かめで回す。本物の置き場には触れない
 - **段 `load flake check`**（`tools/load-flake.ps1 -SelfTest`・段 `exe install check` の後・ネットを使わない）: 揺れるテストの道具の自分の検査
 - **段 `mouse input check`**（`tools/mouse-input.ps1 -SelfTest`・段 `load flake check` の後・ネットを使わない）: マウス入力の道具の自分の検査
-- **段 `app icon check`**（`tools/app-icon.ps1 -SelfTest`・段 `mouse input check` の後・ネットを使わない）: アプリアイコンの道具の自分の検査
+- **段 `real run parts check`**（`tools/real-run.selftest.ps1`・段 `mouse input check` の後・ネットを使わない）: 帯と走りを包む道具の自分の検査。画面・入力・机に触らない
+- **段 `app icon check`**（`tools/app-icon.ps1 -SelfTest`・段 `real run parts check` の後・ネットを使わない）: アプリアイコンの道具の自分の検査
 - **段 `cursor art check`**（`tools/cursor-art.ps1 -SelfTest`・段 `app icon check` の後・ネットを使わない）: カーソルの絵の道具の自分の検査。コミット済みの出力が今の入力から組んだものと同じかを見るので、OS の更新で塗りが変わると赤になりうる
 - **段 `perf loop selftest`**（`tools/perf/perf-loop.ps1 selftest`・段 `cursor art check` の後、`-License` の段の前・いちばん長い）: 性能改善ループの道具の自分の検査。Python 3.11 以上が要る。昇格した机でも本物の採取をしない
 

@@ -78,7 +78,7 @@
   - _Requirements: 5.1, 5.2, 5.5, 5.6, 6.1, 6.4, 6.5_
 
 - [ ] 3. 全体テストと手順書へのつなぎ込み
-- [ ] 3.1 (P) 自己検査を全体テストの段に足し、段の一覧をそろえる
+- [x] 3.1 (P) 自己検査を全体テストの段に足し、段の一覧をそろえる
   - 検査の組の `mouse input check` の直後に、段 `real run parts check` を足す。台本の冒頭の一覧にも 1 行足す
   - 段の一覧を持つ `tech.md` と `kiro-complete` のスキルに、同じ段を同じ順で足す。`tech.md` では、次の段の「の後」の名前も直し、ほかの行には触らない
   - 検査の組だけを回すと（`tools/test-all.ps1 -ChecksOnly`）、結果の一覧に `real run parts check` が緑で載り、文字コードの判定も緑になる。全体テストは回さない
@@ -136,3 +136,4 @@
 - 1.5: `real-run.ps1` は `pwsh -File` で呼ぶ形だけを受ける。PowerShell の中から `& ./tools/real-run.ps1 ...` と呼ぶと、生の引数を読めないので 90 で断る（`doc/testing.md` に書く・3.2）。
 - 1.5: 本物の机のアプリとのつなぎは、偽の exe でだけ確かめた。手の読み取りを含む通しの走りとあわせて、4.1 で確かめる。自己検査は約 50〜70 秒かかる。
 - 2.2: 窓の確かめの上限は `tools/mouse-input.ps1` の `$PRESS_WAIT_MS` の 1 行に在る。4.2 で変えるときは、冒頭の説明の「1000 ms」と `design.md` も直す。
+- 3.1: `tools/test-all.ps1 -ChecksOnly` は 17 段すべて緑（`real run parts check` は 55 秒）。`.kiro/steering/structure.md` 24 行の道具の一覧には、新しい 3 本も `mouse-input.ps1` も無い。`/kiro-complete` の文書の同期で足すかを見る。
