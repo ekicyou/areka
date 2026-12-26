@@ -1,8 +1,9 @@
 //! パラレルの流れの読み分け: 印の見分けと、流れで当てるタグの表、読み捨ての記録。
 
-use crate::contract::{Cue, TimeSpan};
 use areka_parsers::sakura::{Instruction, RAISE_TAG_CARRIER};
 use areka_talk::PARALLEL_COMMAND;
+use dola::TimeSpan;
+use dola::cue::Cue;
 
 /// 台本の命令 1 つの読み分け。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

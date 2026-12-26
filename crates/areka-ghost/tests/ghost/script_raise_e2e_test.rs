@@ -9,9 +9,9 @@ use areka_kanade::{
     EventId, ExecutionSnapshot, ExecutionStatus, KanadeConfig, ShioriBackend, ShioriCall,
 };
 use areka_parsers::charset::DefaultEncoding;
-use areka_sakura::contract::{CueCommand, TalkCue};
 use areka_shiori_client::ExitKind;
 use areka_talk::SecurityLevel;
+use dola::cue::{CueCommand, TalkCue};
 use std::sync::{Arc, Mutex};
 
 fn boot_with(

@@ -1,8 +1,9 @@
 use super::test_support::*;
 use super::*;
 use crate::compile::compile;
-use crate::contract::{TalkCue, TalkId};
+use areka_talk::TalkId;
 use dola::TimeSpan;
+use dola::cue::TalkCue;
 use dola::time::testing::at_ms;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::Duration;

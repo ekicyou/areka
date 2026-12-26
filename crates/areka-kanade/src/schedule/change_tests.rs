@@ -13,7 +13,7 @@ use crate::schedule::translate_test_support::{
     change_request, config as cfg, only_get, pass_translate,
 };
 use crate::schedule::{ActiveTalk, step};
-use crate::talk::{TalkDone, TalkEndReason};
+use areka_talk::{TalkDone, TalkEndReason};
 use dola::time::testing::at_ms;
 use tracing::Level;
 

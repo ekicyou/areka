@@ -11,7 +11,7 @@ use crate::msg::EventId;
 use crate::schedule::log_capture::{assert_not_logged, capture, logged_once};
 use crate::schedule::step;
 use crate::schedule::translate_test_support::config;
-use crate::talk::{ScriptOrigin, StartTalk};
+use areka_talk::{ScriptOrigin, StartTalk};
 
 const TALK: TalkId = TalkId(7);
 

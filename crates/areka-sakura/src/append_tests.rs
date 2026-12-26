@@ -2,9 +2,10 @@
 
 use super::*;
 use crate::compile::compile_carrying;
-use crate::contract::{
-    BarrierKind, ChoiceCarry, CueCommand, CuePayload, SystemVarSnapshot, TalkEndReason, TimeDelta,
-};
+use crate::contract::SystemVarSnapshot;
+use areka_talk::{ChoiceCarry, TalkEndReason};
+use dola::TimeDelta;
+use dola::cue::{BarrierKind, CueCommand, CuePayload};
 use dola::time::testing::delta_ms;
 
 fn head(ids: &[&str], choice_timeout: Option<Option<TimeDelta>>) -> Option<AppendHead> {

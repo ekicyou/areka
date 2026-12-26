@@ -8,8 +8,7 @@ use super::super::translate_test_support::{change_request, config, decided_compl
 use super::super::{Action, Input, Phase, State, TermCause, current_talk_id, step};
 use crate::host_post::{PostOptions, PostTicket};
 use crate::msg::{CloseReason, EventId, ShioriCall, ShioriDownKind, ShioriOutcome};
-use crate::talk::{TalkDone, TalkEndReason, TalkId};
-use areka_talk::SecurityLevel;
+use areka_talk::{SecurityLevel, TalkDone, TalkEndReason, TalkId};
 use tracing::Level;
 
 fn send(tag: Option<&str>, nobreak: bool) -> Input {

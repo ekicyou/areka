@@ -2,8 +2,8 @@ use super::*;
 use crate::msg::{ShioriCall, ShioriFailure, ShioriOutcome};
 use crate::schedule::resource_id::ResourceId;
 use crate::schedule::{ActiveTalk, TermCause};
-use crate::talk::TalkId;
 use areka_actor::reply_channel;
+use areka_talk::TalkId;
 use std::sync::mpsc::{self, TryRecvError};
 use std::thread;
 

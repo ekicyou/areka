@@ -3,17 +3,19 @@
 use std::sync::mpsc::Sender;
 use std::time::{Duration, Instant};
 
-use areka_talk::{FlowId, ParallelDone, ParallelEndReason, ParallelId, TalkId, is_parallel_script};
-use dola::cue::StepOutcome;
+use areka_talk::{
+    ChoiceWaiting, FlowId, ParallelDone, ParallelEndReason, ParallelId, StartTalk, TalkDone,
+    TalkId, is_parallel_script,
+};
+use dola::cue::{CueSink, PendingChoice, StepOutcome};
 
 use crate::compile::{compile_parallel, compile_parallel_strict};
-use crate::contract::{
-    ChoiceWaiting, CueSink, PendingChoice, StartTalk, SystemVarSnapshot, TalkDone, TimePoint,
-};
+use crate::contract::SystemVarSnapshot;
 use crate::drive::TalkDriver;
 use crate::parallel_flow::{FlowStrict, ParallelFlow};
 use crate::strict::StrictHooks;
 use crate::strict_tap::StrictLedger;
+use dola::TimePoint;
 
 /// 区間の流れの受け手を作る口（主のトークの開始ごとに 1 つ）。
 pub type SectionSinks = Box<dyn FnMut(ParallelId) -> Vec<Box<dyn CueSink + Send>>>;

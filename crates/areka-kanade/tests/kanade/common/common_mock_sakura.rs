@@ -7,7 +7,8 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use areka_kanade::{KanadeMsg, StartTalk, TalkCommand, TalkDone, TalkEndReason};
+use areka_kanade::KanadeMsg;
+use areka_talk::{StartTalk, TalkCommand, TalkDone, TalkEndReason};
 
 use super::bounded::run_join_bounded;
 

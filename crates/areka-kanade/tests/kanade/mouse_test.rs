@@ -30,8 +30,9 @@
 
 use areka_kanade::{
     CloseReason, ExecutionSnapshot, KanadeConfig, KanadeMsg, MouseButton, MouseEventKind,
-    MouseInput, TalkId, events,
+    MouseInput, events,
 };
+use areka_talk::TalkId;
 
 use super::common::{
     CallMethod, Driven, FIXED_FAREWELL_SCRIPT, FIXED_STEADY_SCRIPT, Fixture, Harness, QuitPolicy,

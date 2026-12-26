@@ -20,8 +20,8 @@
 pub use areka_sakura::talk_path;
 pub use areka_talk::{GhostPlace, ParallelId, TalkMeta, TalkRunner, TalkSender};
 
-use areka_sakura::contract::{CueCommand, CueSink, ScriptOrigin, TalkCue, TalkId};
-use areka_talk::ReleaseLine;
+use areka_talk::{ReleaseLine, ScriptOrigin, TalkId};
+use dola::cue::{CueCommand, CueSink, TalkCue};
 
 /// `boot` が要求する複製可能 sink。
 ///
@@ -136,7 +136,7 @@ fn command_kind(command: &CueCommand) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use areka_sakura::contract::ActorKey;
+    use dola::cue::ActorKey;
     use dola::{TimePoint, TimeSpan};
     use log_capture_kit::CapturedEvent as CanonicalEvent;
     // `actor` は `%cue.actor`（Display 経由）で `record_debug` に届くので `field_str` では落ちる。

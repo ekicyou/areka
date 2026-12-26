@@ -6,7 +6,7 @@ use super::*;
 use crate::schedule::translate_test_support::pass_translate;
 use crate::schedule::{ActiveTalk, step};
 use crate::status::ExecutionSnapshot;
-use crate::talk::TalkId;
+use areka_talk::TalkId;
 use dola::time::testing::at_ms;
 
 // --- Full happy path: Idle→…→Steady（各段の Phase＋Action を厳密検証） ---
@@ -405,7 +405,7 @@ fn baseware_version_status_reflects_greeting_tracking() {
 #[test]
 fn boot_greeting_talkdone_correlates_without_unknown_error() {
     use crate::schedule::log_capture::{assert_not_logged, capture};
-    use crate::talk::{TalkDone, TalkEndReason};
+    use areka_talk::{TalkDone, TalkEndReason};
 
     let cfg = config();
 
@@ -468,13 +468,13 @@ fn boot_greeting_talkdone_correlates_without_unknown_error() {
 /// 書くが、`boot_talk_done` の行数には数えない（event 名で数えるため）。
 fn assert_boot_version_talkdone_accepted(
     s: State,
-    reason: crate::talk::TalkEndReason,
+    reason: areka_talk::TalkEndReason,
     cfg: &KanadeConfig,
 ) -> State {
     use crate::schedule::log_capture::{
         assert_no_error_logs, assert_not_logged, capture, logged_once,
     };
-    use crate::talk::TalkDone;
+    use areka_talk::TalkDone;
     use tracing::Level;
 
     let mut out = None;
@@ -512,7 +512,7 @@ fn assert_boot_version_talkdone_accepted(
 }
 
 /// 基盤バージョン通知の応答待ち→Steady→close 指示までを、完了理由 `reason` で一周させる。
-fn run_boot_version_talkdone_then_close(reason: crate::talk::TalkEndReason) {
+fn run_boot_version_talkdone_then_close(reason: areka_talk::TalkEndReason) {
     let cfg = config();
     let s = super::test_support::boot_until_version_with_greeting(&cfg, None);
     let s = assert_boot_version_talkdone_accepted(s, reason, &cfg);
@@ -557,19 +557,19 @@ fn run_boot_version_talkdone_then_close(reason: crate::talk::TalkEndReason) {
 
 #[test]
 fn boot_version_talkdone_before_notified_empties_slot_and_close_handshakes() {
-    run_boot_version_talkdone_then_close(crate::talk::TalkEndReason::Ended);
+    run_boot_version_talkdone_then_close(areka_talk::TalkEndReason::Ended);
 }
 
 #[test]
 fn boot_version_talkdone_interrupted_is_treated_as_ended() {
-    run_boot_version_talkdone_then_close(crate::talk::TalkEndReason::Interrupted);
+    run_boot_version_talkdone_then_close(areka_talk::TalkEndReason::Interrupted);
 }
 
 #[test]
 fn boot_version_talkdone_keeps_pending_close_until_steady_tick() {
     let cfg = config();
     let s = super::test_support::boot_until_version_with_greeting(&cfg, Some(CloseReason::System));
-    let s = assert_boot_version_talkdone_accepted(s, crate::talk::TalkEndReason::Ended, &cfg);
+    let s = assert_boot_version_talkdone_accepted(s, areka_talk::TalkEndReason::Ended, &cfg);
     assert_eq!(
         s.pending_close.map(CloseReason::as_ref_str),
         Some("system"),

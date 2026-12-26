@@ -2,7 +2,7 @@ use super::choice_tests::{MENU_SCRIPT, StateFixture, close_and_join, state_fixtu
 use super::*;
 use crate::test_log_capture::{assert_logged, assert_logged_event, capture};
 use crate::test_support::{RecordingSink, test_system_vars};
-use areka_sakura::contract::TalkEndReason;
+use areka_talk::TalkEndReason;
 use dola::TimeDelta;
 use dola::time::testing::{at_ms, delta_ms};
 use std::sync::mpsc;

@@ -33,7 +33,7 @@ use super::{
     Action, Input, Phase, State, TermCause, close_all, events, events_close_all, to_unloading_quit,
 };
 use crate::msg::{CloseReason, KanadeConfig, ShioriOutcome};
-use crate::talk::{StartTalk, TalkId, is_parallel_script};
+use areka_talk::{StartTalk, TalkId, is_parallel_script};
 use dola::{TimeDelta, TimePoint};
 
 /// close 握手（ClosePending / CloseTalkWait）のフェーズ分岐。
@@ -242,7 +242,7 @@ mod tests {
     use crate::schedule::log_capture::{capture, logged_once};
     use crate::schedule::step;
     use crate::schedule::translate_test_support::{config, pass_translate};
-    use crate::talk::{TalkDone, TalkEndReason};
+    use areka_talk::{TalkDone, TalkEndReason};
     use dola::TimeSpan;
     use dola::time::testing::at_ms;
     use tracing::Level;

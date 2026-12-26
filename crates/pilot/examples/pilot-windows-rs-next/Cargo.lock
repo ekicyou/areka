@@ -1095,6 +1095,7 @@ dependencies = [
  "areka-sakura",
  "bevy_ecs",
  "bind-next",
+ "dola",
  "png",
  "q1-winmsg",
  "q4-wuc",

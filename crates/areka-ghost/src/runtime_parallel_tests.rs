@@ -5,7 +5,8 @@ use areka_user_data::profile_areka_root;
 use std::time::Duration;
 
 use areka_actor::reply_channel;
-use areka_sakura::contract::{CueCommand, CueSink, StartTalk, TalkCue, TalkId};
+use areka_talk::{StartTalk, TalkId};
+use dola::cue::{CueCommand, CueSink, TalkCue};
 use dola::time::testing::at_ms;
 use temp_path_kit::TempPath;
 

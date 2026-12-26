@@ -10,8 +10,7 @@ use crate::change::ShioriMethod;
 use crate::msg::{EventId, ShioriCall, ShioriOutcome};
 use crate::other_ghost::OtherGhostId;
 use crate::status::ExecutionStatus;
-use crate::talk::TalkSender;
-use areka_talk::{ScriptOrigin, SecurityLevel};
+use areka_talk::{ScriptOrigin, SecurityLevel, TalkSender};
 
 /// 他のゴーストから届いたイベントの要求の名札。
 pub(crate) const OTHER_GHOST_ORIGIN: &str = "OtherGhost";

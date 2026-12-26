@@ -18,8 +18,9 @@ use crate::schedule::translate_test_support::{
     strip_answer,
 };
 use crate::schedule::{Action, ChoicePhase, Input, Phase, State, current_talk_id, step};
-use crate::talk::{StartTalk, TalkDone, TalkEndReason, TalkId};
-use areka_talk::{AppendHead, ChoiceCarry, SecurityLevel};
+use areka_talk::{
+    AppendHead, ChoiceCarry, SecurityLevel, StartTalk, TalkDone, TalkEndReason, TalkId,
+};
 use dola::TimeDelta;
 use dola::time::testing::{at_ms, delta_ms};
 use tracing::Level;

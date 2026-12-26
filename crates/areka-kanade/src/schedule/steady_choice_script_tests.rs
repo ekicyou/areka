@@ -7,8 +7,7 @@ use crate::schedule::log_capture::{CapturedEvent, assert_not_logged, capture, lo
 use crate::schedule::translate::Translated;
 use crate::schedule::translate_test_support::strip_answer;
 use crate::schedule::{Action, ActiveTalk, ChoicePhase, Input, Phase, step};
-use crate::talk::{ScriptOrigin, TalkId, TalkSender};
-use areka_talk::SecurityLevel;
+use areka_talk::{ScriptOrigin, SecurityLevel, TalkId, TalkSender};
 use dola::time::testing::at_ms;
 use tracing::Level;
 

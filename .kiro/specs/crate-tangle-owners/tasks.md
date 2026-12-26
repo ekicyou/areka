@@ -56,34 +56,34 @@
   - _Dispatch: standard — 着地した形を読んで、口の受け渡しを組む_
   - _Requirements: 1.1, 1.6, 6.2_
 
-- [ ] 3. 引く側を、クレートごとに持ち主へ向ける
-- [ ] 3.1 areka-emo-text を直す
+- [x] 3. 引く側を、クレートごとに持ち主へ向ける
+- [x] 3.1 areka-emo-text を直す
   - 台本で書き直して整形し、手で直す分を片付ける。依存の行は設計の決まりの順で決める。areka-sakura の行は、固有の物を使う間は残す
   - 1,000 行に近いテストのファイルが上限を超えないことを見る
   - 終わった姿: 台本の数えるだけの形がこのクレートで 0 件になり、クレート単独の `cargo check`（`--all-targets` と `--features test-support` も）に新しい警告が無く、areka-emo-text のテストが緑である
   - _Boundary: C5, C6_
   - _Dispatch: mechanical — 台本と依存の行の決まりどおりに替える_
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.6, 4.1, 4.2, 4.3, 4.4_
-- [ ] 3.2 areka-seriko を直す
+- [x] 3.2 areka-seriko を直す
   - 3.1 と同じ手順で直す。依存の行の古い理由のコメントも直す
   - 終わった姿: 台本が 0 件・クレート単独の `cargo check` に新しい警告なし・areka-seriko のテストが緑
   - _Boundary: C5, C6_
   - _Dispatch: mechanical — 3.1 と同じ形_
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.6, 4.1, 4.2, 4.3_
-- [ ] 3.3 areka-runtime を直す
+- [x] 3.3 areka-runtime を直す
   - 3.1 と同じ手順で直す。`test-support` を付けた形と付けない形の両方で、単独で組めることを見る
   - 終わった姿: 台本が 0 件・3 通りの `cargo check`（素・`--all-targets`・`--features test-support`）に新しい警告なし・areka-runtime のテストが緑
   - _Boundary: C5, C6_
   - _Dispatch: mechanical — 3.1 と同じ形_
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 3.6, 4.1, 4.2, 4.3_
-- [ ] 3.4 areka-input・areka-session・areka を直す
+- [x] 3.4 areka-input・areka-session・areka を直す
   - 3.1 と同じ手順で、下の層から 1 クレートずつ直す。areka-ghost の再公開を通す道も持ち主へ替える
   - `mcp-shiori-query` が着地済みなら、台本で書き直す前に、MCP の頭で組を作る入口を areka-kanade に足し、areka はそれを呼ぶ形にする（C2 の表）。areka に areka-shiori-client の依存は足さない
   - 終わった姿: 3 クレートとも台本が 0 件・単独の `cargo check`（`test-support` を持つものはその形も）に新しい警告なし・テストが緑。使わなくなった依存の行が残っていない
   - _Boundary: C2, C5, C6_
   - _Dispatch: mechanical — 3.1 と同じ形_
   - _Requirements: 2.6, 3.1, 3.2, 3.3, 3.4, 3.6, 4.1, 4.2, 4.3_
-- [ ] 3.5 対象の 3 クレート自身の中と、先進坑を直す
+- [x] 3.5 対象の 3 クレート自身の中と、先進坑を直す
   - areka-sakura・areka-kanade・areka-ghost の中で再公開を通して引いている所と、そのテストを直す。再公開の文はまだ消さない
   - 変えた行が `target_arch` などの条件の中に在れば、その対象でも `cargo check` する
   - 先進坑は道と依存の行だけを直し、固定の版の一覧は要る 1 行だけを手で足す。組めるようにする作業はしない
@@ -159,3 +159,4 @@
 - 1.3: 4.1 で足す非公開の取り込みは、`contract.rs` に `areka_talk::{StartTalk, TalkId}` と `dola::TimePoint`、`sink.rs` に `areka_talk::{ParallelId, TalkMeta}`。
 - 2.1: areka-ghost の `--test ghost` は、helper と試験用 DLL（`areka-shiori-host`・`areka-shiori-testdll-v4`）が x86_64 と i686 の両方で建っていないと 9 本が赤になる。
 - 2.2: 当たる物なし（配置に areka-ghost を使う部品は無い）。
+- 3: 台本を全クレートに一度に当て、手直しは 0。依存の行は C6 の見込みのとおり。12 クレートのテスト（areka の確保のテストは別のプロセス）は 12,840 件が緑で失敗 0、クレート単独の `cargo check` 3 通りに `bindings.rs` のほかの警告は 0。レビューの差し戻しは 2 件で、どちらも `Cargo.toml` の古い理由のコメント（areka・areka-emo-text）。

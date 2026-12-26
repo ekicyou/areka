@@ -1,8 +1,9 @@
 use super::test_support::*;
 use super::*;
 use crate::compile::compile;
-use crate::contract::{CueCommand, TalkCue, TalkId};
 use crate::duration::text_playback_duration;
+use areka_talk::TalkId;
+use dola::cue::{CueCommand, TalkCue};
 use dola::time::testing::{at_ms, delta_ms, ms};
 use dola::{TimePoint, TimeSpan};
 use std::sync::mpsc::{self, RecvTimeoutError};

@@ -734,7 +734,7 @@ fn the_write_queue_drains_into_sylphya_once_kanade_and_dispatcher_are_gone() {
             .lock()
             .expect("records mutex poisoned")
             .iter()
-            .any(|cue| cue.command == areka_sakura::contract::CueCommand::Text("x".into()));
+            .any(|cue| cue.command == dola::cue::CueCommand::Text("x".into()));
         if reached {
             break;
         }

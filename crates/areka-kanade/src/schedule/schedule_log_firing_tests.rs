@@ -3,7 +3,7 @@ use super::tests::{state_in, steady_with_talk};
 use super::*;
 use crate::msg::{CloseReason, ShioriFailure};
 use crate::schedule::translate_test_support::config;
-use crate::talk::TalkDone;
+use areka_talk::TalkDone;
 use tracing::Level;
 
 /// `step()` を捕捉付きで駆動し、発行イベント列を返す（state は move）。

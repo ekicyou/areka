@@ -10,8 +10,7 @@ use super::Before;
 use crate::msg::{
     ChoiceInput, CloseReason, MouseButton, MouseEventKind, MouseInput, ShioriCall, ShioriOutcome,
 };
-use crate::talk::{TalkDone, TalkEndReason, TalkId};
-use areka_talk::SecurityLevel;
+use areka_talk::{SecurityLevel, TalkDone, TalkEndReason, TalkId};
 use dola::time::testing::at_ms;
 
 type Feed = Box<dyn Fn(&State) -> Input>;

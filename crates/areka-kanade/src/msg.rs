@@ -227,9 +227,9 @@ pub enum KanadeMsg {
     /// OnSecondChange を出さない（`last_now` も pump も動かさない）。
     ChoiceTimeoutDue { now: TimePoint },
     /// sakura（mock sink 含む）からの再生完了通知。
-    TalkDone(crate::talk::TalkDone),
+    TalkDone(areka_talk::TalkDone),
     /// パラレルの 1 本の流れの終わりの通知（区間では届かない）。
-    ParallelDone(crate::talk::ParallelDone),
+    ParallelDone(areka_talk::ParallelDone),
     /// 通常 close 指示（OnClose 握手を開始・終了権限は SHIORI 側）。
     CloseRequest { reason: CloseReason },
     /// 強制終了指示（OS シャットダウン・デバッグ）。quit ゲートを迂回し終了系列へ直行。
@@ -255,7 +255,7 @@ pub enum KanadeMsg {
     /// kanade の領分であり、この境界では行わない。
     ChoiceWaiting {
         /// 選択待ちに入った talk（stale ガード用）。
-        talk_id: crate::talk::TalkId,
+        talk_id: areka_talk::TalkId,
         /// 候補選択肢 ID 列（照合用・表示順を保存する）。
         choice_ids: Vec<String>,
         /// トーク表示完了の時刻（刻みと同じ物差し）。
@@ -272,7 +272,7 @@ pub enum KanadeMsg {
         /// ダブルクリックされたバルーンのスコープ番号。
         scope: u32,
         /// 押されたバルーンに出ていた台詞のトーク（表示の側が観測できなければ `None`）。
-        talk_id: Option<crate::talk::TalkId>,
+        talk_id: Option<areka_talk::TalkId>,
     },
     /// SHIORI リソースの複数件照会（UI → kanade）。additive 増分。
     ///
@@ -325,7 +325,7 @@ pub enum KanadeMsg {
     /// 殻は `Input::BalloonTimeout` へそのまま写し、送るかどうかは運行表がトークの番号の照合で決める。
     BalloonTimeout {
         /// 時間切れで隠れたバルーンに出ていたトークの番号（表示の側が再生の開始で受けた番号）。
-        talk_id: crate::talk::TalkId,
+        talk_id: areka_talk::TalkId,
     },
     /// 外からの台本（Owned SSTP の SEND 相当）。普段の状態なら新しいトークとして再生し、
     /// 処理の後に結果をちょうど 1 回返す（kanade が落ちれば受け手には `ReplyError::Dropped`）。
@@ -403,9 +403,9 @@ pub const MOVE_COMPLETE_EVENT: &str = "OnMoveComplete";
 /// 受けた kanade が送った後（送らなかったときも）に必ず解く。
 #[derive(Debug)]
 pub struct MoveFinished {
-    pub flow: Option<crate::talk::FlowId>,
+    pub flow: Option<areka_talk::FlowId>,
     pub notice: MoveCompleteNotice,
-    pub release: Option<crate::talk::ReleaseHandle>,
+    pub release: Option<areka_talk::ReleaseHandle>,
 }
 
 /// 台本が名前を書いたイベントの頼み（`\![raise]`・`\![notify]`）。
@@ -419,7 +419,7 @@ pub struct ScriptRaise {
     pub references: Vec<String>,
     pub method: crate::change::ShioriMethod,
     /// 台本を流していたトークの番号（置き換えられていたら送らない）。
-    pub talk_id: crate::talk::TalkId,
+    pub talk_id: areka_talk::TalkId,
     /// 台本の安全度（外からと扱う台本なら `External`）。
     pub level: areka_talk::SecurityLevel,
 }

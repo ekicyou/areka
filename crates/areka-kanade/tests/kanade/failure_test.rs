@@ -32,8 +32,9 @@ use std::sync::mpsc;
 
 use areka_kanade::{
     CloseReason, KanadeConfig, KanadeMsg, KanadeNotice, KanadeStopCause, ShioriDownKind,
-    ShioriFailure, ShioriFault, ShioriFaultKind, TalkDone, TalkEndReason, TalkId,
+    ShioriFailure, ShioriFault, ShioriFaultKind,
 };
+use areka_talk::{TalkDone, TalkEndReason, TalkId};
 
 use log_capture_kit::install_global_capture_all;
 
@@ -399,7 +400,7 @@ fn count_error_response_records(
 ///
 /// OnClose GET が記録され、別れの talk が 1 本起き、Unload は末尾に 1 件だけ。エラー応答が
 /// Fault へ倒れていれば OnClose も別れの talk も現れない。
-fn assert_ended_by_driven_close(recorded: &[RecordedCall], started: &[areka_kanade::StartTalk]) {
+fn assert_ended_by_driven_close(recorded: &[RecordedCall], started: &[areka_talk::StartTalk]) {
     assert!(
         position_of(recorded, CallMethod::Get, "OnClose").is_some(),
         "close 指示の OnClose GET が記録されるはず（Fault で止まれば現れない）: {recorded:?}"
@@ -668,7 +669,7 @@ fn reply_dropped_delivers_a_disconnected_fault() {
     });
 
     // 起動の最初の呼出で止まるので talk は起きない。受信端は保持だけする。
-    let (talk_tx, _talk_rx) = mpsc::channel::<areka_kanade::TalkCommand>();
+    let (talk_tx, _talk_rx) = mpsc::channel::<areka_talk::TalkCommand>();
     let (stop_tx, stop_rx) = mpsc::channel::<KanadeNotice>();
     let (sender, kanade) = areka_kanade::spawn_kanade_with_stop_sink(
         KanadeConfig::new("master", "1.0.0"),

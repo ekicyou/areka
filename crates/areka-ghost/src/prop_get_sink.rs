@@ -10,8 +10,8 @@ use std::sync::mpsc::Sender;
 
 use areka_kanade::KanadeMsg;
 use areka_kanade::sstp::validate_notify;
-use areka_sakura::contract::{CueCommand, CueSink, TalkCue};
 use areka_sylphya::{AskerContext, AskerId, DottedResolution, SylphyaReader};
+use dola::cue::{CueCommand, CueSink, TalkCue};
 use tracing::{debug, error, warn};
 
 use crate::prop_write_queue::PropWriteQueue;

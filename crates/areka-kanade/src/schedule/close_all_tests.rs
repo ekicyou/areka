@@ -6,7 +6,7 @@ use super::super::translate_test_support::{
 };
 use super::super::{Action, Input, Phase, State, TermCause, step};
 use crate::msg::{CloseReason, ShioriCall, ShioriOutcome};
-use crate::talk::TalkId;
+use areka_talk::TalkId;
 use dola::time::testing::at_ms;
 use tracing::Level;
 

@@ -11,8 +11,8 @@ use crate::msg::{
 use crate::schedule::Input;
 use crate::schedule::translate_test_support::{config, steady_none};
 use crate::shiori::ShioriProbe;
-use crate::talk::TalkCommand;
 use crate::translate::TranslateSeams;
+use areka_talk::TalkCommand;
 
 fn timeout_then_unload_shiori() -> (mpsc::Sender<ShioriMsg>, thread::JoinHandle<()>) {
     let (tx, rx) = mpsc::channel::<ShioriMsg>();

@@ -10,8 +10,7 @@ use crate::schedule::translate_test_support::{
 };
 use crate::schedule::wait_queue::Waiting;
 use crate::schedule::{Action, Input, Phase, State, current_talk_id, phase_label};
-use crate::talk::{ScriptOrigin, TalkId, TalkSender};
-use areka_talk::SecurityLevel;
+use areka_talk::{ScriptOrigin, SecurityLevel, TalkId, TalkSender};
 use tracing::Level;
 
 fn sent_source() -> SourceEvent {

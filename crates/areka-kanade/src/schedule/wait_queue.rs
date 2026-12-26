@@ -3,7 +3,7 @@
 use super::translate::{self, ScriptSource};
 use super::{Action, State};
 use crate::host_post::PostTicket;
-use crate::talk::{ScriptOrigin, StartKind, TalkSender};
+use areka_talk::{ScriptOrigin, StartKind, TalkSender};
 use std::collections::VecDeque;
 
 /// 待つ台本 1 つ（入れる側が、始めるのに要る物を全部そろえて渡す）。

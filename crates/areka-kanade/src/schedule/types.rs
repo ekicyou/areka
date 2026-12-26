@@ -11,7 +11,7 @@ use super::{
 };
 use crate::msg::{ChoiceInput, CloseReason, MouseInput, ShioriCall, ShioriFault, ShioriOutcome};
 use crate::status::{ExecutionSnapshot, ExecutionStateUpdate, ExternalStates};
-use crate::talk::{StartTalk, TalkDone, TalkId};
+use areka_talk::{StartTalk, TalkDone, TalkId};
 use dola::{TimeDelta, TimePoint};
 
 /// 状態機械への入力。`KanadeMsg`（外部入力）＋シェルが同期往復で得た SHIORI 応答。
@@ -22,7 +22,7 @@ pub(crate) enum Input {
         now: TimePoint,
     },
     TalkDone(TalkDone),
-    ParallelDone(crate::talk::ParallelDone),
+    ParallelDone(areka_talk::ParallelDone),
     CloseRequest {
         reason: CloseReason,
     },
@@ -135,7 +135,7 @@ pub(crate) enum Input {
     },
     /// 移動の終わりの知らせ（`notify` は同期の移動）。判断は [`super::move_complete::on_move_complete`] が持つ。
     MoveComplete {
-        flow: Option<crate::talk::FlowId>,
+        flow: Option<areka_talk::FlowId>,
         notice: crate::msg::MoveCompleteNotice,
         notify: bool,
     },

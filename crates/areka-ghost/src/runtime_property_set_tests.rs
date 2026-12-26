@@ -9,9 +9,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use areka_kanade::{KanadeMsg, ShioriBackend};
-use areka_sakura::contract::{CueCommand, CueSink, TalkCue};
 use areka_shiori_client::{ExitKind, HelperStatus, RequestError, ShutdownError};
 use areka_sylphya::{AskerContext, DottedResolution};
+use dola::cue::{CueCommand, CueSink, TalkCue};
 use dola::time::testing::at_ms;
 use temp_path_kit::TempPath;
 

@@ -9,8 +9,7 @@ use super::{Action, Input, Phase, State};
 use crate::msg::{ShioriCall, ShioriFailure, ShioriFault, ShioriOutcome};
 use crate::request_origin::RequestOrigin;
 use crate::status::ExecutionStatus;
-use crate::talk::{ScriptOrigin, TalkId};
-use areka_talk::SecurityLevel;
+use areka_talk::{ScriptOrigin, SecurityLevel, TalkId};
 
 /// 台本の出どころ（翻訳の組み立てと script 種別の記録の表示の語の素）。
 #[derive(Debug, Clone, PartialEq, Eq)]

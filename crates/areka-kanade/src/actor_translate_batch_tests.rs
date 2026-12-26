@@ -11,7 +11,7 @@ use crate::schedule::events::SourceEvent;
 use crate::schedule::resources::ResourceSink;
 use crate::schedule::translate::{ScriptSource, TranslateRequest};
 use crate::status::{ExecutionSnapshot, ExecutionStatus};
-use crate::talk::TalkCommand;
+use areka_talk::TalkCommand;
 
 /// 受けた呼出の ID を順に返す偽の SHIORI（Request には 204、Unload には `Unloaded` を返す）。
 fn run_batch(actions: Vec<Action>) -> (super::BatchResult, Vec<String>) {

@@ -9,7 +9,7 @@ use super::*;
 use crate::msg::EventId;
 use crate::schedule::events::PROPERTY_EVENT_ORIGIN;
 use crate::schedule::translate_test_support::strings;
-use crate::talk::ScriptOrigin;
+use areka_talk::ScriptOrigin;
 
 fn property(s: State, id: &str, references: &[&str]) -> (State, Vec<Action>) {
     let input = Input::PropertyEvent {

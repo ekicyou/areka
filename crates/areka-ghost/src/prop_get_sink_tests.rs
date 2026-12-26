@@ -8,11 +8,11 @@ use crate::prop_write_queue::{
     PropWritePort, PropWriteQueue, ghost_layer_port, spawn_prop_write_queue,
 };
 use crate::test_log_capture::{CapturedEvent, assert_logged_event, capture};
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue};
 use areka_sylphya::fast::FastHome;
 use areka_sylphya::{
     PersistScope, PropPath, PullShape, ScopeRoots, SylphyaInit, SylphyaParts, spawn_sylphya,
 };
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::{TimePoint, TimeSpan};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};

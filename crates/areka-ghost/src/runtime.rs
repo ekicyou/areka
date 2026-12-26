@@ -758,7 +758,7 @@ pub(crate) fn boot_wired(
 
     // kanade → talk 再生系は [`TalkCommand`] の単一チャンネル。起動・パラレルの 1 本の起動・選択解決・選択解除が
     // 同じチャンネル・単一 relay・dispatcher の単一 inbox を流れるので、FIFO 順が保たれる。
-    let (start_tx, start_rx) = mpsc::channel::<areka_kanade::TalkCommand>();
+    let (start_tx, start_rx) = mpsc::channel::<areka_talk::TalkCommand>();
     let (down_tx, down_rx) = mpsc::channel::<KanadeMsg>();
 
     let mut host_sink = None;
@@ -850,7 +850,7 @@ pub(crate) fn boot_wired(
         gate,
     );
 
-    let start_relay_handle = spawn_relay::<areka_kanade::TalkCommand, DispatcherMsg>(
+    let start_relay_handle = spawn_relay::<areka_talk::TalkCommand, DispatcherMsg>(
         "start-relay",
         start_rx,
         dispatcher_tx.clone(),

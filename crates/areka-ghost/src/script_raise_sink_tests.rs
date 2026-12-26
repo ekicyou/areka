@@ -2,8 +2,7 @@
 
 use super::*;
 use crate::test_log_capture::{CapturedEvent, capture};
-use areka_sakura::contract::TalkMeta;
-use areka_talk::SstpKind;
+use areka_talk::{SstpKind, TalkMeta};
 use std::sync::mpsc::{self, Receiver};
 use tracing::Level;
 
