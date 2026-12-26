@@ -7,7 +7,7 @@
 
 **Impact**: 判定を `areka-user-data` に足し、結果を値として各所へ渡す。zip 版の起動（zip・winget）は、判定の値が「zip」のときに今のコードをそのまま通るので、動きが変わらない。新しい外部クレートとビルドの分岐は無い。
 
-この文書は Linux で書いた。2026-12-26 に `main`（`481d62e29`・タグ `v0.4.1` の後）のコードと突き合わせ、ずれを直した（末尾の「今のコードとの突き合わせ」）。この spec のコードは、Windows でまだ 1 つも走らせていない。実機でしか決まらない所は「実機の測り」の節に、仮の答えと、外れたら直す所を並べた。
+この文書は Linux で書いた。2026-12-26 に `main`（`481d62e29`・タグ `v0.4.1` の後）のコードと突き合わせ、ずれを直した（末尾の「今のコードとの突き合わせ」）。設計した時点では、この spec のコードを Windows で走らせていなかった。実機でしか決まらない所は「実機の測り」の節に、仮の答えと、外れたら直す所を並べた。測った結果は `verification/measure.md` と `verification/real-machine.md` にあり、仮の答えと違った行は無い。
 
 ### Goals
 - areka と中継が同じ基準で判定する（1.5）。
@@ -239,7 +239,7 @@ flowchart TB
 2. 写せたら、切替先のフォルダを写しに替えて今の道へ進む（後の `switch_copy::start` は「写す要なし」になる）。
 3. 写せなければ `ghost_switch_copy_refused` を warn で残し、`SwitchVerdict::CopyRefused` を返す。予約は立てず、今のゴーストには何も届かない。
 
-写しは UI スレッドで同期に行う。起きるのは、初めての起動で別のゴーストを選んだ利用者が、まだ写していない同梱のゴーストへ替えるときの 1 回だけ。既定への戻し（`switch_to_default`）も今は同期で写している。所要時間は `user_data_copied` の `ms` で測り、実機で 1 秒を超えたら背景の写しに替える（切替に待ちの段が 1 つ増える）。
+写しは UI スレッドで同期に行う。起きるのは、初めての起動で別のゴーストを選んだ利用者が、まだ写していない同梱のゴーストへ替えるときの 1 回だけ。既定への戻し（`switch_to_default`）も今は同期で写している。所要時間は `user_data_copied` の `ms` で測り、実機で 1 秒を超えたら背景の写しに替える（切替に待ちの段が 1 つ増える）。実機では `emo2` の写しが 149 ミリ秒と 172 ミリ秒だったので、同期のままにする（`verification/real-machine.md`）。
 
 ## Requirements Traceability
 
@@ -549,7 +549,7 @@ pub(crate) fn help_html(port: u16, bridge: Option<BridgeView<'_>>) -> String;
 pub(crate) fn bridge_command(msix: bool, exe: Option<&Path>, local_app_data: Option<&OsStr>) -> Option<BridgeCommand>;
 ```
 - `None` は、今と同じく中継の場所が分からないとき。引数を `Option` のままにするので、`None` を渡す今の呼び手（`real-run-kit`・中継と `areka-mcp` の試験）は直さなくてよい。
-- `Path` と `None` の HTML は今と 1 字も変えない。`AliasMissing` は、設定例に別名のパスを載せ、設定例の下に「Windows の「設定」で「アプリ実行エイリアス」を開き、`areka-mcp-bridge.exe` を有効にしてください」を足す。画面の名前は実機で確かめる（M12）。
+- `Path` と `None` の HTML は今と 1 字も変えない。`AliasMissing` は、設定例に別名のパスを載せ、設定例の下に「Windows の「設定」で「アプリ実行エイリアス」を開き、`areka-mcp-bridge.exe` を有効にしてください」を足す。画面の名前は実機で確かめた（M12、`verification/measure.md`）。
 - `dispatch::help` が要求のたびに `view` を呼び、`AliasMissing` なら warn `bridge_alias_missing` を残す。読むのはファイルの属性 1 件だけで、`mcp` のスレッドを塞がない。
 - 別名のファイルは大きさ 0 の再解析ポイントで、開くと断られるという報告があるので、開かずに属性だけを見る。
 
@@ -570,7 +570,7 @@ pub(crate) fn bridge_command(msix: bool, exe: Option<&Path>, local_app_data: Opt
 | 書く所 | 足すこと | Req |
 |---|---|---|
 | `dist/README.txt` の「記憶の置き場」と、`usage-folders.md` の「利用者ごとの置き場」「記憶の場所」 | 「Microsoft Store から入れたとき」の段: areka の記憶・ゴーストの写し・中継の控えの場所（`%LOCALAPPDATA%\Packages\<areka のパッケージの名前>\LocalState\` の下）、zip 版・winget 版と分けて持ち、引き継がないこと | 8.1, 8.3 |
-| 同じ段と、`install.md` の「外した後に残る物」 | アンインストールで記憶と入れたゴースト・バルーンが消えること。残すには、先に areka を終了して `LocalState` のフォルダを別の場所へ写す。「リセット」は実機の結果で足す | 8.2 |
+| 同じ段と、`install.md` の「外した後に残る物」 | アンインストールで記憶と入れたゴースト・バルーンが消えること。残すには、先に areka を終了して `LocalState` のフォルダを別の場所へ写す。「リセット」でも消えると実機で分かったので、それも書く（`verification/real-machine.md`） | 8.2 |
 | `dist/README.txt` の「記憶の置き場」の「変え方」と、`usage-folders.md` の「場所を変える」 | 置き場を変えるには、環境変数 `AREKA_USER_ROOT` に書けるフォルダの絶対パスを設定すること。`AREKA_PROFILE_DIR` だけでは、専用のフォルダが使えないときに起動しないこと。2 つとも areka の入れ先の中は指せず、指すと起動しないこと | 2.4, 2.5, 8.1 |
 | `dist/README.txt` の「原因を調べるとき」と、`trouble.md` の「記録のファイル」の「場所」 | MSIX 版の `logs` の場所 | 8.1 |
 | `options.md` の「`initial_install.nar` を置いておく」 | `initial_install.nar` は zip 版と winget 版だけで働くこと | 8.4 |
@@ -610,30 +610,30 @@ pub(crate) fn bridge_command(msix: bool, exe: Option<&Path>, local_app_data: Opt
 
 ### 仮の答えと、外れたら直す所
 
-「先」は最初のタスク、「後」は実装の後に測る。「分かった分」は、2026-12-25 に `msix-package-build` が同じ PC で測った結果（`completed/msix-package-build/research.md` の 11 節）。「骨組み」が「変わる」の行は、外れたら実装を止めて開発者に報告する。
+「先」は最初のタスク、「後」は実装の後に測る。測った結果は、「先」の行が `verification/measure.md`、「後」の行が `verification/real-machine.md` にある。「骨組み」が「変わる」の行は、外れたら実装を止めて開発者に報告する。
 
 | 番号 | 測ること | いつ | 仮の答え | 外れたら直す所 | 骨組み |
 |---|---|---|---|---|---|
 | M1 | 端末の別名から起こした `areka.exe` が identity を持つ | 先 | 持つ | 直す所が無い（MSIX 版の土台が成り立たない） | 変わる |
-| M2 | 別名から起こした exe の `current_exe()` が、入れ先の本当のパスを返す | 先 | 返す。分かった分: 動くのは `WindowsApps` の下の exe。`current_exe()` の答えはまだ | 別名のパスが返るなら、`exe_location` が `Msix` のとき `GetCurrentPackagePath` を使う。`judge` も exe のフォルダで比べられない | 変わる |
+| M2 | 別名から起こした exe の `current_exe()` が、入れ先の本当のパスを返す | 先 | 返す。測った: 入れ先のパスが返った（`verification/measure.md`） | 別名のパスが返るなら、`exe_location` が `Msix` のとき `GetCurrentPackagePath` を使う。`judge` も exe のフォルダで比べられない | 変わる |
 | M3 | 本当の入れ先が `GetCurrentPackagePath` の下にあると判る | 先 | 判る | `is_same_or_below` だけ | 変わらない |
 | M4 | 組んだ `LocalState` が、`ApplicationData` の LocalFolder と同じ場所か。入れた直後に親の `Packages\<ファミリー名>` が在るか。`LocalState` を消して自分で作り直した後も、LocalFolder が同じ場所を指すか | 先 | 同じ・在る・指す | 形が違うだけなら `package_data_dir`。親が無いなら `create` の条件。作り直した物が使えないなら、作らずに止める形へ | 変わらない。WinRT でしか取れないなら変わる |
 | M5 | `LocalState` へ書いた物が、エクスプローラーで同じ場所に見える | 先 | 見える | 置き場の決め方を見直す | 変わる |
-| M6 | Claude Desktop（Store 版と、そうでない版）が別名のパスで中継を起こせる | 先 | 起こせる | `alias_path` と help の文。どのパスでも起こせないなら 5.1 の要件を直す | 起こせないなら変わる |
+| M6 | Claude Desktop（Store 版と、そうでない版）が別名のパスで中継を起こせる | 先 | 起こせる。測った: パッケージ版は起こせた。そうでない版は測っていない（`verification/measure.md`） | `alias_path` と help の文。どのパスでも起こせないなら 5.1 の要件を直す | 起こせないなら変わる |
 | M7 | そのときの中継が、areka の identity を持つ | 先 | 持つ | 持たなければ控えなし（2.9）で動く。コードは直さず、1.5・2.7 の書き方と説明書を直す | 変わらない |
 | M8 | identity の無いプロセスから、隣の `AppxManifest.xml` が見える | 先 | 見える | `manifest_beside` の見方（フォルダの名前など） | 変わらない |
-| M9 | 別名のファイルが `%LOCALAPPDATA%\Microsoft\WindowsApps\` の直下に在り、属性を読め、切ると消える | 先 | 在る・読める・消える。分かった分: 直下に 2 つでき、パッケージを外すと消える。属性と、設定で切ったときはまだ | `alias_path` と `BridgeCommand::view` | 変わらない |
+| M9 | 別名のファイルが `%LOCALAPPDATA%\Microsoft\WindowsApps\` の直下に在り、属性を読め、切ると消える | 先 | 在る・読める・消える。測った: 属性を読め、設定で切ると直下の物が消えた（`verification/measure.md`） | `alias_path` と `BridgeCommand::view` | 変わらない |
 | M10 | マニフェストの依存だけで WinUI が起きる。「無いふり」以外で案内が出ない | 後 | 起きる・出ない | `SkipPackaged` をやめて `Os` に戻す（`env::resolve` の 1 か所）か、マニフェストの依存の版 | 変わらない |
 | M11 | 補助の exe が入れ先から起き、ゴーストが話す | 後 | 起きる | `process_host.rs` の起こし方。補助を写して起こす形になるなら広がる | 変わりうる |
-| M12 | 「アプリ実行エイリアス」の画面の名前 | 後 | その名前 | help の文だけ | 変わらない |
+| M12 | 「アプリ実行エイリアス」の画面の名前 | 後 | その名前。測った: 同じ（`verification/measure.md`） | help の文だけ | 変わらない |
 | M13 | 別名から起こしたときの今のフォルダ（`--install` の相対パス） | 先 | 端末の今のフォルダ | 説明書に「絶対パスで書く」と足す | 変わらない |
 | M14 | `--help` で入れ先の `README.txt` が開く | 後 | 開く | `cli/help.rs` で一時フォルダへ写して開く | 変わらない |
 | M15 | `%TEMP%` に書いた物がエクスプローラーで見える | 先 | 見える | panic の知らせの置き場。直すかは開発者に聞く | 変わらない |
-| M16 | アンインストールと「リセット」で `LocalState` が消える | 後 | どちらも消える。分かった分: アンインストールではフォルダごと消える。「リセット」はまだ | 説明書だけ | 変わらない |
-| M17 | 版を上げた後も、記憶と別名が使える | 後 | 使える。分かった分: 今の置き場 `LocalCache` では、版を上げても記憶が残る。`LocalState` と別名はまだ | 変わる |
-| M18 | 同梱のゴーストの写しに掛かる時間 | 後 | 1 秒より短い | `accept_switch` の写しを背景に出す。切替に待ちの段が 1 つ増える | 切替の中だけ変わる |
+| M16 | アンインストールと「リセット」で `LocalState` が消える | 後 | どちらも消える。測った: どちらもフォルダごと消えた（`verification/real-machine.md`） | 説明書だけ | 変わらない |
+| M17 | 版を上げた後も、記憶と別名が使える | 後 | 使える。測った: 記憶と 2 つの別名が使えた（`verification/real-machine.md`） | 記憶の置き場と別名の決め方を見直す | 変わる |
+| M18 | 同梱のゴーストの写しに掛かる時間 | 後 | 1 秒より短い。測った: `emo2` は 149・172 ミリ秒（`verification/real-machine.md`） | `accept_switch` の写しを背景に出す。切替に待ちの段が 1 つ増える | 切替の中だけ変わる |
 
-M4 の LocalFolder は、測りの道具に WinRT の束縛を足さず、PowerShell から `Windows.Management.Core.ApplicationDataManager` の `CreateForPackageFamily` で読む（PowerShell から呼べるかは未確認。だめなら `Invoke-CommandInDesktopPackage` の中で `ApplicationData.Current` を読む）。
+M4 の LocalFolder は、測りの道具に WinRT の束縛を足さず、PowerShell から `Windows.Management.Core.ApplicationDataManager` の `CreateForPackageFamily` で読む（この読み方で、組んだ `LocalState` と一致した。`verification/measure.md`）。
 
 7.4 の 9 項目は、この表の結果と通しの確かめを合わせて `verification/real-machine.md` に書く。`%LOCALAPPDATA%\areka` の有る PC と無い PC は、フォルダを一時に改名して作る。
 
@@ -694,7 +694,7 @@ M4 の LocalFolder は、測りの道具に WinRT の束縛を足さず、PowerS
 ### 設計の議論で決めたこと（2026-12-23・開発者が推奨案で承認）
 1. `AREKA_USER_ROOT` か `AREKA_PROFILE_DIR` が MSIX 版の入れ先の中を指すときは、何かを作る前に起動を止める。読み取りだけの起動は止めず、中継は控えなしで動く（2.4・2.5・2.7）。
 2. 入れ先から直に起こした `areka.exe` が identity を持たないときは、zip 版の起動として動かし、warn `package_folder_without_identity` を残す。このとき `%LOCALAPPDATA%\areka` を使い、書ける `-Register` のフォルダでは入れ先にも書きうる。要件 3.1 は「MSIX 版の起動」に限っているので、違反ではない。
-3. MSIX 版の切替の前の写しは同期で行う。M18 で 1 秒を超えたら背景に出す。
+3. MSIX 版の切替の前の写しは同期で行う。M18 で 1 秒を超えたら背景に出す。実機では超えなかった。
 
 ### 今のコードとの突き合わせ（2026-12-26・開発者が推奨案で承認）
 設計が触る型と関数は、どれも同じ形で在った。要件は変えていない。直したのは次の 6 つ。
@@ -707,5 +707,5 @@ M4 の LocalFolder は、測りの道具に WinRT の束縛を足さず、PowerS
 6. 行数が上限に近い試験のファイルを避け、断りの試験の置き場を変えた。
 
 ### 残るリスク
-- M1・M2・M5・M6・M17 が外れると、骨組みから見直しになる。最初のタスクで M17 のほかを測るので、手戻りは小さい。
+- M1・M2・M5・M6・M17 が外れると骨組みから見直しになるが、実機の測りではどれも仮の答えと同じだった。ただし M6 は、パッケージ版でない Claude Desktop では測っていない。
 - 同梱のゴーストの写しは、MSIX 版が更新されても新しくならない（winget 版と同じ）。

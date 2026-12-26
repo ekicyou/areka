@@ -73,3 +73,38 @@
 ### 片付け
 
 手元用のパッケージは外した。証明書は `clean-cert` で今の利用者の置き場から消した。この PC の信頼（`LocalMachine\TrustedPeople`）の分は、開発者が管理者の窓で `certutil -delstore` を打って消す。
+
+## 結果を文と設計に反映した所（6.3）
+
+| 結果の行 | 直した所 |
+|---|---|
+| 6.1 `smoke_boot_loop_exit` | 直しなし |
+| 6.1 `startup_install_real_run` | 直しなし |
+| 6.1 `reactor_real_run` | 直しなし |
+| 6.1 スタートメニューの項目 | 直しなし |
+| 7.4 別名から起こした areka と中継の identity | 直しなし |
+| 7.4 `%LOCALAPPDATA%\areka` の有無と置き場 | 直しなし |
+| 7.4 WinUI のメニューと案内 | 直しなし |
+| 7.4 Claude Desktop が中継を起こせるか | 直しなし |
+| 7.4 SHIORI の補助プロセス | 直しなし |
+| 7.4 ログの置き場がエクスプローラーで見えるか | 直しなし |
+| 7.4 版を上げた後の記憶と設定 | 直しなし |
+| 7.4 アンインストールと「リセット」 | `book/src/install.md`・`book/src/usage-folders.md`・`dist/README.txt` に「リセット」でも消えると足した。`design.md` の UserGuide の表と M16 |
+| 7.4 panic の知らせ | 直しなし |
+| M10 | 直しなし |
+| M11 | 直しなし |
+| M12 | `design.md` の BridgeCommand の節と M12。画面の名前は同じなので、help の文と試験は直しなし |
+| M14 | 直しなし |
+| M16 | 7.4 の「アンインストールと「リセット」」と同じ |
+| M17 | `design.md` の M17 と「残るリスク」 |
+| M18 | `design.md` の M18・切替の写しの節・議論で決めたことの 3。1 秒より短いので、背景に出す直しは無い |
+| `--install` の相対パス | 直しなし |
+| `--option readonly` | 直しなし |
+| 入れ先のゴーストを直に指した起動 | 直しなし |
+| 同梱に無い `initial_install.nar` | 直しなし |
+| 入れ先のフォルダ | 直しなし |
+| スタートメニュー | 直しなし |
+| 切っていた中継の別名 | 直しなし |
+| 「リセット」の直後の約 1 秒 | 直しなし |
+
+`design.md` は、このほかに冒頭の Overview、測りの表の前の説明、M2・M6・M9 の行（`measure.md` の結果）も直した。コードの直しは無い。
