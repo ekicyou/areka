@@ -184,6 +184,8 @@ pub enum RuntimeCheck {
     Os,
     /// 確かめの走りだけで使う。
     PretendAbsent,
+    /// パッケージの依存で結ばれているので確かめない。
+    SkipPackaged,
 }
 
 /// アイコン 1 つの鍵（呼び手が決める・使い回さない）。

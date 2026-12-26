@@ -160,7 +160,7 @@
   - _Dispatch: mechanical — エイリアスを断る今の道に印を 1 つ足す_
   - _Requirements: 3.1, 7.1, 7.3_
 
-- [ ] 4.4 (P) MSIX 版では Windows App Runtime の確認を省く
+- [x] 4.4 (P) MSIX 版では Windows App Runtime の確認を省く
   - 確認のしかたと答えに「省く」を 1 つずつ足し、省いた記録を info で 1 件残して先へ進む。`areka-reactor` には identity を知らせない
   - 本体の読み解きは、「無いふり」の指定 → MSIX 版なら省く → 今の確認、の順にする
   - 起動に失敗したときは今の簡易表示の道へ進み、案内が出ない
@@ -248,3 +248,4 @@
 - 4.1: `StartupInstall::new` が本番の `is_msix()` を渡す 1 行には決定論の試験が無い。6.2 の実機のログで、`initial_install.nar` を入れ先に置いた包みを使うときは `initial_install_ignored` を、置かないときは無いことを見る。
 - 4.2: 空の根を渡すだけでは、シェルと追加ファイルの断りが `invalid type` になる（`areka-nar` が先に宛先のゴーストを探すため）。`CatalogDestinations::install` が断った根を覚え、`fileio` の失敗に替えて返す。
 - 4.3: 断りのイベント名はエイリアスと同じ `update_target_refused_alias` で、`reason` の `alias` と `install_folder` で見分ける。`worker_tests.rs` は 980 行なので、次に試験を足すときは別のファイルにする。
+- 4.4: 確認を省くと、確認と一緒に行う依存の追加（`AddPackageDependency`）も無くなる。MSIX 版の WinUI はマニフェストの依存だけで結ばれるので、6.2 の M10 で、WinUI が出ることと、ログの `reactor_runtime_check` が `outcome="skipped"` であることの両方を見る（画面だけでは見分けられない）。
