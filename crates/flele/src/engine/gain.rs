@@ -4,14 +4,10 @@
 #[path = "gain_tests.rs"]
 mod tests;
 
-use std::collections::BTreeMap;
-
 use super::core::Core;
-use super::finish::Tapering;
-use super::sound::SoundEntry;
 use crate::output::Output;
 use crate::status::BusStatus;
-use crate::types::{Bus, SoundId};
+use crate::types::Bus;
 
 /// 1 回の区切りに動かす幅の上限（全幅は 1）。
 const MAX_STEP: f32 = 1.0 / 3.0;
@@ -168,17 +164,12 @@ impl Level {
         }
     }
 
-    pub(super) fn is_idle(
-        &self,
-        sounds: &BTreeMap<SoundId, SoundEntry>,
-        tapering: &[Tapering],
-    ) -> bool {
-        !sounds
-            .values()
-            .filter(|sound| sound.playing().is_some())
-            .map(|sound| sound.bus)
-            .chain(tapering.iter().map(|voice| voice.bus))
-            .any(|playing| self.bus.is_none_or(|bus| bus == playing))
+    /// `sounding` は [`Core::sounding`] の答え。マスターは、どの系統が鳴っていても鳴っている。
+    fn is_idle(&self, sounding: [bool; 4]) -> bool {
+        match self.bus {
+            Some(bus) => !sounding[bus as usize],
+            None => sounding == [false; 4],
+        }
     }
 }
 
@@ -191,14 +182,16 @@ impl Core {
         self.settle_tapers(new_quantum, self.now.max(now));
         self.watch_progress();
         if self.closing {
-            self.settle_close();
+            self.settle_close(new_quantum, self.now.max(now));
         } else {
             self.settle_output(self.wants_sound());
         }
         // 出力を組み立てると、`self.now` が進む。
         let now = self.now.max(now);
+        self.step_switches(new_quantum, now);
         self.write_idle_levels(now);
-        let reverbs_move = self.step_reverbs(new_quantum, now);
+        let reverbs_move = self.step_reverbs(new_quantum);
+        let sounding = self.sounding(now);
         let Some(output) = &mut self.output else {
             return;
         };
@@ -241,7 +234,7 @@ impl Core {
             moving |= level.written.needs_tick(target)
                 || level.bus == Some(Bus::Bgm)
                     && self.duck.ratio.is_moving(time)
-                    && !level.is_idle(&self.sounds, &self.tapering);
+                    && !level.is_idle(sounding);
         }
         if moving != self.ticking {
             output.request_ticks(moving);
@@ -251,15 +244,16 @@ impl Core {
         self.suspend_if_quiet(now);
     }
 
-    /// 鳴っている音が無い系統とマスターは、雑音の心配が無いので、上限を掛けずに書き、響きもその場で替える。
+    /// 音も残響も鳴っていない系統とマスターは、雑音の心配が無いので、上限を掛けずに書き、響きもその場で替える。
     /// 効かせるのは呼び手。
     pub(super) fn write_idle_levels(&mut self, now: i64) {
+        let sounding = self.sounding(now);
         let Some(output) = &mut self.output else {
             return;
         };
         let duck = self.duck.ratio.value(now + output.format().quantum);
         for level in self.buses.iter_mut().chain([&mut self.master]) {
-            if !level.is_idle(&self.sounds, &self.tapering) {
+            if !level.is_idle(sounding) {
                 continue;
             }
             let target = level.target(duck);
@@ -268,7 +262,7 @@ impl Core {
                 self.uncommitted = true;
             }
         }
-        self.settle_idle_reverbs();
+        self.settle_idle_reverbs(sounding);
     }
 
     /// 次に、鳴っている音のフェードの始めの値を書く時刻。始まった後は、区切りの合図で書く。

@@ -3,6 +3,7 @@
 use super::core::Core;
 use super::finish::Taper;
 use super::gain::Written;
+use crate::dsp::reverb_preset::native;
 use crate::effects::{Reverb, ReverbPreset};
 use crate::output::{EffectKind, Output};
 use crate::types::Bus;
@@ -21,8 +22,12 @@ pub(super) struct BusReverb {
     failed: bool,
     dry: Written,
     wet: Written,
-    /// 替えるか外す前に、響きを絞っている。
+    /// 替えるか、外すか、閉じる前に、響きを絞っている。
     pub(super) fading: Option<Taper>,
+    /// 系統の音が最後に鳴り終わった時刻。響きを替えるか外すと、前の残響ごと忘れる。
+    sounding_at: Option<i64>,
+    /// 道の中の響きの、残響の長さ。使えなくなった響きも、替えるまでは鳴り続ける。
+    tail: i64,
 }
 
 impl BusReverb {
@@ -36,7 +41,14 @@ impl BusReverb {
             dry: Written::new(1.0),
             wet: Written::new(0.0),
             fading: None,
+            sounding_at: None,
+            tail: 0,
         }
+    }
+
+    /// 系統の voice が、時刻 `time` に鳴り終わった。
+    pub(super) fn sounded(&mut self, time: i64) {
+        self.sounding_at = self.sounding_at.max(Some(time));
     }
 
     /// 出力が新しくなった。響きは、鳴っている音の無い系統として、最初の voice より先に付け直される。
@@ -88,6 +100,35 @@ impl BusReverb {
 }
 
 impl Core {
+    /// 系統ごとの、残響が鳴り終わる時刻。残響の無い系統と、時計で進む出力では `None`。
+    fn tail_ends(&self) -> [Option<i64>; 4] {
+        self.reverbs.each_ref().map(|reverb| {
+            // `sounding_at` は `self.now` より後のことがあるので、長さ 0 の残響も、数えれば鳴っていることになる。
+            let counts = !self.silent && reverb.tail > 0;
+            let sounding_at = reverb.sounding_at.filter(|_| counts)?;
+            Some(sounding_at + reverb.tail)
+        })
+    }
+
+    /// 全部の系統の残響が鳴り終わる時刻。
+    pub(super) fn last_tail_end(&self) -> Option<i64> {
+        self.tail_ends().into_iter().flatten().max()
+    }
+
+    /// 時刻 `now` に、系統ごとに、動いている voice（絞っている物を含む）か残響が在るか。
+    pub(super) fn sounding(&self, now: i64) -> [bool; 4] {
+        let mut sounding = self.tail_ends().map(|end| end.is_some_and(|end| now < end));
+        let playing = self
+            .sounds
+            .values()
+            .filter(|sound| sound.playing().is_some())
+            .map(|sound| sound.bus);
+        for bus in playing.chain(self.tapering.iter().map(|voice| voice.bus)) {
+            sounding[bus as usize] = true;
+        }
+        sounding
+    }
+
     pub(super) fn set_reverb(&mut self, bus: Bus, reverb: Option<Reverb>) {
         self.reverbs[bus as usize].request(reverb);
     }
@@ -99,11 +140,14 @@ impl Core {
         }
     }
 
-    /// 鳴っている音が無い系統の響きを、絞らずに、その場で頼みに合わせる。
+    /// 音も残響も鳴っていない系統の響きを、絞らずに、その場で頼みに合わせる。
     /// 大きさを効かせるのは呼び手。
-    pub(super) fn settle_idle_reverbs(&mut self) {
-        for index in 0..self.reverbs.len() {
-            if !self.buses[index].is_idle(&self.sounds, &self.tapering) {
+    pub(super) fn settle_idle_reverbs(&mut self, sounding: [bool; 4]) {
+        if self.closing {
+            return;
+        }
+        for (index, sounding) in sounding.into_iter().enumerate() {
+            if sounding {
                 continue;
             }
             // 途中だった絞りの回数を、次に鳴っている間の切り替えへ持ち越さない。
@@ -126,11 +170,18 @@ impl Core {
         }
     }
 
-    /// 鳴っている系統の響きの切り替えを 1 回分進めて、大きさを書く。効かせるのは呼び手。
-    /// 次の区切りの合図が要るなら `true`。
-    pub(super) fn step_reverbs(&mut self, new_quantum: bool, now: i64) -> bool {
-        // 切り替えは途中で `commit` するので、一緒に効かせる大きさより先に、全部の系統の分を済ませる。
-        for index in 0..self.reverbs.len() {
+    /// 鳴っている系統の響きの切り替えを、1 回分進める。
+    ///
+    /// 途中で `commit` するので、一緒に効かせる大きさを書くより先に呼ぶ。残響の間に替えた系統は
+    /// 鳴り止むので、`write_idle_levels` よりも先に呼ぶ。
+    pub(super) fn step_switches(&mut self, new_quantum: bool, now: i64) {
+        if self.closing {
+            return;
+        }
+        for (index, sounding) in self.sounding(now).into_iter().enumerate() {
+            if !sounding {
+                continue;
+            }
             let reverb = &mut self.reverbs[index];
             let Some(preset) = reverb.pending() else {
                 reverb.fading = None;
@@ -142,12 +193,47 @@ impl Core {
                 self.switch_reverb(index, preset);
             }
         }
+    }
+
+    /// 閉じる前に、聞こえている響きの絞りを 1 回分進める。まだ絞っているなら `true`。
+    pub(super) fn fade_reverbs_out(&mut self, new_quantum: bool, now: i64) -> bool {
+        let mut waits = false;
+        for (index, sounding) in self.sounding(now).into_iter().enumerate() {
+            let reverb = &mut self.reverbs[index];
+            if !sounding || !reverb.wet.needs_tick(0.0) {
+                reverb.fading = None;
+                continue;
+            }
+            if !reverb.fading.get_or_insert_default().pass(new_quantum, now) {
+                waits = true;
+                continue;
+            }
+            // 合図が来ないまま締め切りになった。まだ絞っている voice が在っても、絞りを始め直さない。
+            reverb.fading = None;
+            if let Some(output) = &mut self.output
+                && reverb.wet.jump(0.0)
+            {
+                reverb.write(&mut **output);
+                self.uncommitted = true;
+                self.commit();
+            }
+        }
+        waits
+    }
+
+    /// 響きの大きさを 1 回分動かす。効かせるのは呼び手。次の区切りの合図が要るなら `true`。
+    pub(super) fn step_reverbs(&mut self, new_quantum: bool) -> bool {
         let Some(output) = &mut self.output else {
             return false;
         };
         let mut moving = false;
         for (reverb, level) in self.reverbs.iter_mut().zip(&self.buses) {
-            let (dry, wet) = reverb.target(level.status.muted);
+            let (dry, wet) = if self.closing {
+                // 元の音は、下げてあった分を上げると、聞こえなかった音が一瞬聞こえる。
+                (reverb.dry.value, 0.0)
+            } else {
+                reverb.target(level.status.muted)
+            };
             let written = [
                 reverb.dry.step(dry, new_quantum),
                 reverb.wet.step(wet, new_quantum),
@@ -178,8 +264,11 @@ impl Core {
         let (reverb, Some(output)) = (&mut self.reverbs[index], &mut self.output) else {
             return;
         };
+        reverb.sounding_at = None;
+        reverb.tail = 0;
         match output.set_bus_reverb(reverb.bus, preset) {
             Ok(()) => {
+                reverb.tail = preset.map_or(0, |preset| native(preset).1);
                 reverb.attached = preset.is_some();
                 reverb.live = preset;
             }

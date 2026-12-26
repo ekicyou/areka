@@ -34,6 +34,9 @@ mod random_tests;
 #[path = "core_return_tests.rs"]
 mod return_tests;
 #[cfg(test)]
+#[path = "core_reverb_tail_tests.rs"]
+mod reverb_tail_tests;
+#[cfg(test)]
 #[path = "core_reverb_tests.rs"]
 mod reverb_tests;
 #[cfg(test)]

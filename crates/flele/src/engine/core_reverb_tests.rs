@@ -5,16 +5,17 @@ use log_capture_kit::capture;
 use self::Step::{Mix, Set};
 use super::silent_tests::{attached, lines, long, play, request, set_device};
 use super::*;
+use crate::dsp::reverb_preset::native;
 use crate::effects::ReverbPreset::{Cave, Forest, Hangar};
 use crate::effects::{Reverb, ReverbPreset};
 use crate::engine::core_test_support::*;
 use crate::output::silent::{DEVICE_INVALIDATED, Op, Operation};
 
-const BUS: Bus = Bus::Effect;
+pub(super) const BUS: Bus = Bus::Effect;
 
 /// 響きへの操作。大きさ（元の音、響き）は百分率の整数に丸める。
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Step {
+pub(super) enum Step {
     Mix(i32, i32),
     Set(Option<ReverbPreset>),
 }
@@ -30,7 +31,7 @@ fn step(op: &Op) -> Option<(Bus, Step)> {
 
 /// 最後に組み立てた出力の、`seen` 番からの響きへの操作。
 #[track_caller]
-fn steps(rig: &Rig, seen: usize) -> Vec<(Bus, Step)> {
+pub(super) fn steps(rig: &Rig, seen: usize) -> Vec<(Bus, Step)> {
     let ops = rig.ops();
     assert_committed(&ops);
     ops[seen..].iter().filter_map(step).collect()
@@ -39,7 +40,7 @@ fn steps(rig: &Rig, seen: usize) -> Vec<(Bus, Step)> {
 /// 締め切りのたびに起こしながら `until` ミリ秒まで進め、`BUS` の響きへの操作を時刻（ミリ秒）と返す。
 /// ほかの系統には、操作が無いことを確かめる。
 #[track_caller]
-fn trace_steps(rig: &mut Rig, mut seen: usize, until: i64) -> Vec<(i64, Step)> {
+pub(super) fn trace_steps(rig: &mut Rig, mut seen: usize, until: i64) -> Vec<(i64, Step)> {
     let mut traced = Vec::new();
     loop {
         for (bus, step) in steps(rig, seen) {
@@ -55,28 +56,28 @@ fn trace_steps(rig: &mut Rig, mut seen: usize, until: i64) -> Vec<(i64, Step)> {
     }
 }
 
-fn reverb(preset: ReverbPreset, mix: f32) -> Option<Reverb> {
+pub(super) fn reverb(preset: ReverbPreset, mix: f32) -> Option<Reverb> {
     Some(Reverb { preset, mix })
 }
 
-fn ask(bus: Bus, reverb: Option<Reverb>) -> Msg {
+pub(super) fn ask(bus: Bus, reverb: Option<Reverb>) -> Msg {
     Msg::Command(Command::SetReverb(bus, reverb))
 }
 
-fn mute(bus: Bus, muted: bool) -> Msg {
+pub(super) fn mute(bus: Bus, muted: bool) -> Msg {
     Msg::Command(Command::SetBusMuted(bus, muted))
 }
 
 /// `msg` を渡してから `until` ミリ秒までの、`BUS` の響きへの操作。
 #[track_caller]
-fn after(rig: &mut Rig, msg: Msg, until: i64) -> Vec<(i64, Step)> {
+pub(super) fn after(rig: &mut Rig, msg: Msg, until: i64) -> Vec<(i64, Step)> {
     let seen = rig.ops().len();
     rig.send(msg);
     trace_steps(rig, seen, until)
 }
 
 /// `BUS` に `reverb` を付けて、音を 100 ミリ秒まで鳴らした道具。
-fn sounding(reverb: Option<Reverb>) -> Rig {
+pub(super) fn sounding(reverb: Option<Reverb>) -> Rig {
     let mut rig = Rig::new();
     rig.send(ask(BUS, reverb));
     play(&mut rig, BUS);
@@ -88,7 +89,7 @@ fn set_fault(rig: &Rig, fault: Option<Operation>) {
     rig.probe().lock().unwrap().fault = fault;
 }
 
-const RESET: OutputEvent = OutputEvent::EffectReset { voice: None };
+pub(super) const RESET: OutputEvent = OutputEvent::EffectReset { voice: None };
 
 #[test]
 fn a_reverb_is_attached_changed_and_removed_within_100_ms_while_a_sound_plays() {
@@ -347,7 +348,8 @@ fn a_sound_that_starts_with_the_request_does_not_hear_the_switch() {
     let mut rig = sounding(reverb(Cave, 100.0));
     let id = SoundId(1);
     assert_eq!(rig.pause(id), Ok(()));
-    rig.run_until(at(200));
+    // 前の音の残響が鳴り終わっている。
+    rig.run_until(at(4_500));
     let seen = rig.ops().len();
     rig.core.handle(ask(BUS, reverb(Hangar, 100.0)), rig.now);
     assert_eq!(rig.resume(id), Ok(()));
@@ -359,7 +361,7 @@ fn a_sound_that_starts_with_the_request_does_not_hear_the_switch() {
     rig.core
         .handle(ask(Bus::Ambient, reverb(Forest, 50.0)), rig.now);
     rig.deliver(other, 1);
-    rig.run_until(at(300));
+    rig.run_until(at(4_600));
     let ops = rig.ops();
     assert_committed(&ops);
     let ops = ops[seen..].iter().filter_map(|op| match op {
@@ -381,7 +383,7 @@ fn a_sound_that_starts_with_the_request_does_not_hear_the_switch() {
 }
 
 #[test]
-fn a_switch_ends_at_once_when_the_last_sound_ends() {
+fn a_switch_goes_on_in_the_tail_when_the_last_sound_ends() {
     let mut rig = Rig::new();
     rig.send(ask(BUS, reverb(Cave, 100.0)));
     rig.play(request(BUS, false), Audio::new(&[50; 2]));
@@ -392,8 +394,8 @@ fn a_switch_ends_at_once_when_the_last_sound_ends() {
             (85, Mix(0, 67)),
             (90, Mix(0, 33)),
             (100, Mix(0, 0)),
-            (100, Set(Some(Hangar))),
-            (100, Mix(0, 100)),
+            (120, Set(Some(Hangar))),
+            (120, Mix(0, 100)),
         ]
     );
     // 次の切り替えは、途中だった絞りを引き継がない。
@@ -403,20 +405,22 @@ fn a_switch_ends_at_once_when_the_last_sound_ends() {
 }
 
 #[test]
-fn a_switch_that_the_last_sound_outran_leaves_nothing_to_the_next_one() {
+fn a_switch_that_the_last_tail_outran_leaves_nothing_to_the_next_one() {
     let mut rig = Rig::new();
     rig.send(ask(BUS, reverb(Cave, 100.0)));
     let waiting = rig.play(request(BUS, true), long());
-    rig.play(request(BUS, false), Audio::new(&[135]));
-    rig.run_until(at(100));
-    assert_eq!(
-        after(&mut rig, ask(BUS, reverb(Hangar, 100.0)), 130),
-        [(100, Mix(0, 67)), (110, Mix(0, 33)), (120, Mix(0, 0))]
-    );
-
-    // 音が終わるのと同じ区切りで、頼みを戻し、別の音を鳴らし、もう 1 度頼む。
+    rig.play(request(BUS, false), Audio::new(&[100]));
+    let end = at(100) + native(Cave).1;
+    rig.run_until(end - 35 * MS);
     let seen = rig.ops().len();
-    rig.now = at(135);
+    rig.send(ask(BUS, reverb(Hangar, 100.0)));
+    rig.run_until(end - 1);
+    let faded = [Mix(0, 67), Mix(0, 33), Mix(0, 0)];
+    assert_eq!(steps(&rig, seen), faded.map(|step| (BUS, step)));
+
+    // 残響が鳴り終わるのと同じ区切りで、頼みを戻し、別の音を鳴らし、もう 1 度頼む。
+    let seen = rig.ops().len();
+    rig.now = end;
     rig.core.on_deadline(rig.now);
     let (sender, answer) = channel();
     let reply = crate::engine::ReplySender(sender);
@@ -427,7 +431,7 @@ fn a_switch_that_the_last_sound_outran_leaves_nothing_to_the_next_one() {
     ] {
         rig.core.inbox.send(msg).unwrap();
     }
-    rig.jump_to(at(135));
+    rig.jump_to(end);
     assert_eq!(answer.try_recv().unwrap(), Ok(()));
     let ops = rig.ops();
     let batch = ops[seen..].iter().filter_map(|op| match op {
@@ -439,17 +443,16 @@ fn a_switch_that_the_last_sound_outran_leaves_nothing_to_the_next_one() {
         [Some(Mix(0, 100)), None, Some(Mix(0, 67))]
     );
     let seen = rig.ops().len();
-    assert_eq!(
-        trace_steps(&mut rig, seen, 300),
-        [
-            (140, Mix(0, 33)),
-            (150, Mix(0, 0)),
-            (170, Set(Some(Hangar))),
-            (170, Mix(0, 33)),
-            (180, Mix(0, 67)),
-            (190, Mix(0, 100)),
-        ]
-    );
+    rig.run_until(end + 100 * MS);
+    let switched = [
+        Mix(0, 33),
+        Mix(0, 0),
+        Set(Some(Hangar)),
+        Mix(0, 33),
+        Mix(0, 67),
+        Mix(0, 100),
+    ];
+    assert_eq!(steps(&rig, seen), switched.map(|step| (BUS, step)));
 }
 
 fn told(act: impl FnOnce()) -> usize {

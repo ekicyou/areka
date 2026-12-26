@@ -123,6 +123,37 @@ fn a_playing_sound_tapers_moves_and_rises_again() {
 }
 
 #[test]
+fn a_mute_in_the_batch_that_ends_the_taper_silences_the_new_voice_from_its_start() {
+    for flush_lag in [0, 1] {
+        let mut rig = Rig::new();
+        rig.flush_lag = flush_lag;
+        let id = rig.play(request(), tune());
+        rig.run_until(at(100));
+        let old = voice(&rig, id);
+        assert_eq!(rig.seek(id, SeekTo::Frame(6_000)).try_recv(), Ok(Ok(())));
+        rig.run_until(at(139));
+        let seen = rig.ops().len();
+        rig.now = at(140);
+        rig.send(Msg::Command(Command::SetBusMuted(Bus::Bgm, true)));
+        let ops = rig.ops();
+        assert_committed(&ops);
+        let new = voice(&rig, id);
+        let acts = ops[seen..].iter().filter(|op| {
+            matches!(
+                op,
+                Op::DestroyVoice(_) | Op::SetBusGain { .. } | Op::Start(_)
+            )
+        });
+        let gain = Op::SetBusGain {
+            bus: Bus::Bgm,
+            gain: 0.0,
+        };
+        let expected = [Op::DestroyVoice(old), gain, Op::Start(new)];
+        assert_eq!(acts.cloned().collect::<Vec<_>>(), expected, "{flush_lag}");
+    }
+}
+
+#[test]
 fn a_seek_backwards_from_the_middle_of_a_block_is_exact() {
     let mut rig = Rig::new();
     let id = rig.play(request(), tune());

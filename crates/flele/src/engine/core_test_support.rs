@@ -323,6 +323,8 @@ impl OutputFactory for Factory {
 pub(super) struct Rig {
     pub core: Core,
     pub now: i64,
+    /// `flush` に渡す時刻の、最後の伝言の時刻からの遅れ。エンジンのスレッドは、時計を読み直して渡す。
+    pub flush_lag: i64,
     pub outputs: Arc<Mutex<Outputs>>,
     pub readers: Arc<Mutex<Readers>>,
     inbox: Receiver<Msg>,
@@ -341,6 +343,7 @@ impl Rig {
                 sender,
             ),
             now: T0,
+            flush_lag: 0,
             outputs,
             readers,
             inbox,
@@ -449,7 +452,7 @@ impl Rig {
                 self.core.handle(msg, self.now);
                 next = self.inbox.try_recv();
             }
-            self.core.flush(self.now);
+            self.core.flush(self.now + self.flush_lag);
             // 出力の組み立てに掛かった分は、時計も進んでいる。
             self.now = self.now.max(self.core.now);
             next = self.inbox.try_recv();

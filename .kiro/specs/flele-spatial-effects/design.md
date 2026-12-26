@@ -545,6 +545,7 @@ struct BusReverb {
     dry: Written, wet: Written,
     fading: Option<Taper>,
     sounding_at: Option<i64>,         // 響きの在る系統で、最後に音が鳴っていた時刻
+    tail: i64,                        // 道の中の響きの残響の長さ。`live` が無くなっても、替えるまでは鳴り続ける
 }
 ```
 
