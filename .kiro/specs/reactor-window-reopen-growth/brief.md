@@ -83,3 +83,9 @@ WinUI3 で描く文章の窓（説明書・バージョン情報）を開いて�
 - 並べられる相手: `msix-notification-listener`（`crates/areka`・`areka-kanade`）と `msix-store-release`（CI と文書）とは重なり 0。`reactor-list-wait-cursor` とは並べない（`window/` の同じファイル・先に着地する予定）。
 - 規模: 5〜9 タスク。上流の側と分かれば記録で終わる。先に要るもの: なし。席は `/release` の直前のウェーブ。
 - 優先度の区分: B。要件定義のモデル: Opus。クラウドは不可（実機でメモリを測る）。分割はしない。
+
+## `reactor-list-wait-cursor` からの申し送り
+
+- 選択欄 3 つは、`window/mod.rs` の `arrow_list` が返す `Border` の中に入った。`Border` は、マウスが入ったときの処理を 1 つ持つ。窓を開くたびに、説明書の窓では 1 組、設定の窓では 2 組の `Border` と処理が増える。
+- 今の行数は、`window/mod.rs` が 74、`window/text.rs` が 567、`window/settings.rs` が 859。
+- 閉じた窓でこの `Border` と処理が解放されるかは、測っていない。増え方の切り分けで見る論点になる。

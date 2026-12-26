@@ -49,3 +49,4 @@
 
 - タスク 1 の試しの 1 回では、時計でなく窓の枠の横幅変更の形（`SIZEWE`）が、一覧の開いた時から読み終わり（押して 1.6 秒後）まで残った。マウスは窓の外から左の枠を越えて入れた。
 - 実機でマウスを動かすときは、`SetCursorPos` でなく `SendInput` の絶対座標の移動を使う。`SetCursorPos` では、マウスを載せただけの動きが WinUI に届かず、`PointerEntered` もカーソルの形の切り替わりも起きない。
+- 完了時の棚卸: その場で解決 0 件、申し送り 2 件（`real-run-parts`・`reactor-window-reopen-growth`）、起票 0 件。
