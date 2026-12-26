@@ -138,3 +138,5 @@
 - 2.2: 窓の確かめの上限は `tools/mouse-input.ps1` の `$PRESS_WAIT_MS` の 1 行に在る。4.2 で変えるときは、冒頭の説明の「1000 ms」と `design.md` も直す。
 - 3.1: `tools/test-all.ps1 -ChecksOnly` は 17 段すべて緑（`real run parts check` は 55 秒）。`.kiro/steering/structure.md` 24 行の道具の一覧には、新しい 3 本も `mouse-input.ps1` も無い。`/kiro-complete` の文書の同期で足すかを見る。
 - 4.1・4.2: 実機の確かめの結果は `research.md` 16・17 節。道具のコードは直していない。2 回目以降の読みで窓が一致する場合は、実機では起きなかった（偽の時計の自己検査だけ）。
+- 完了時の棚卸: その場で解決 1 件（`.kiro/steering/structure.md` の道具の一覧に、`mouse-input.ps1` と新しい 3 本を足した）、申し送り 2 件（`impl-check-tools`・`real-run-input-guard-observations`）、起票 0 件。`hearing.md` の A の残りの候補は、`brief.md` の決めのとおり、次に要る spec が出たときに取る。
+- 確かめていないこと: `-Via` を付けた本物の画面での引く動作と、走りの途中の Ctrl+C の後始末。
