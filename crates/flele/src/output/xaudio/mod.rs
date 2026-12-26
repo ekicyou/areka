@@ -30,7 +30,9 @@ use crate::bindings::{
     IXAudio2Voice, RPC_E_CHANGED_MODE, XAUDIO2_COMMIT_NOW, XAUDIO2_USE_DEFAULT_PROCESSOR,
     XAUDIO2_VOICE_DETAILS,
 };
+use crate::dsp::sound_chain::VoiceEffects;
 use crate::dynlib::Library;
+use crate::effects::{Loudness, ReverbPreset};
 use crate::reader::ChannelLayout;
 use crate::stream::Block;
 use crate::types::Bus;
@@ -320,6 +322,13 @@ impl Output for XaOutput {
         }
     }
 
+    // 加工の操作は、voice とマスターに加工を挿すまで何もしない。
+    fn set_voice_effects(&mut self, _voice: VoiceId, _effects: &VoiceEffects) {}
+
+    fn loudness(&self, _voice: VoiceId) -> Option<Loudness> {
+        None
+    }
+
     fn destroy_voice(&mut self, voice: VoiceId) {
         self.voices.remove(&voice);
     }
@@ -333,6 +342,14 @@ impl Output for XaOutput {
         let result = self.master.set_gain(gain, self.operation_set);
         self.report(result, "set the gain of the master");
     }
+
+    fn set_bus_reverb(&mut self, _bus: Bus, _preset: Option<ReverbPreset>) -> Result<()> {
+        Ok(())
+    }
+
+    fn set_bus_mix(&mut self, _bus: Bus, _dry: f32, _wet: f32) {}
+
+    fn set_limiter(&mut self, _on: bool) {}
 
     fn commit(&mut self) {
         // SAFETY: `engine` は `self` が持っている。

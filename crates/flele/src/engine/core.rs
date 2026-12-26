@@ -280,6 +280,7 @@ impl Core {
                 let message = format!("failed to {operation}");
                 self.output_failed(OutputError::new(HRESULT(code), message));
             }
+            OutputEvent::EffectOmitted { .. } | OutputEvent::EffectReset { .. } => {}
         }
     }
 

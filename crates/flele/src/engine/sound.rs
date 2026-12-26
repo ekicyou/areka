@@ -10,6 +10,7 @@ use super::finish::{Taper, Tapering};
 use super::gain::{Ramp, Written, voice_gain};
 use super::limits::MAX_OPEN_SOUNDS;
 use super::routing::output_matrix;
+use crate::dsp::sound_chain::VoiceEffects;
 use crate::output::{Output, OutputError, OutputFormat, VoiceId, VoiceSpec};
 use crate::reader::SourceInfo;
 use crate::status::{FadeStatus, SoundStatus};
@@ -284,6 +285,7 @@ impl SoundEntry {
             gain: self.first_gain(format, now),
             matrix: self.matrix(source, format),
             ratio: self.rate / 100.0,
+            effects: VoiceEffects::default(),
         }
     }
 

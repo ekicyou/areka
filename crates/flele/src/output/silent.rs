@@ -11,7 +11,11 @@ use std::sync::Mutex;
 
 use windows_core::HRESULT;
 
+#[cfg(test)]
+use super::EffectKind;
 use super::{Output, OutputError, OutputEvent, OutputFormat, VoiceId, VoiceSpec};
+use crate::dsp::sound_chain::VoiceEffects;
+use crate::effects::{Loudness, ReverbPreset};
 use crate::reader::ChannelLayout;
 use crate::stream::Block;
 use crate::types::Bus;
@@ -36,6 +40,12 @@ pub(crate) struct SilentOutput {
     ticks: bool,
     suspended: bool,
     voices: BTreeMap<VoiceId, Voice>,
+    /// 音の加工を省いたことは、出力 1 つに 1 回だけ知らせる。
+    #[cfg(test)]
+    effect_omitted: bool,
+    /// 次の `advance` で返す合図。
+    #[cfg(test)]
+    pending: Vec<OutputEvent>,
     #[cfg(test)]
     pub(crate) probe: Arc<Mutex<Probe>>,
 }
@@ -63,6 +73,10 @@ impl SilentOutput {
             ticks: false,
             suspended: false,
             voices: BTreeMap::new(),
+            #[cfg(test)]
+            effect_omitted: false,
+            #[cfg(test)]
+            pending: Vec::new(),
             #[cfg(test)]
             probe: Arc::default(),
         }
@@ -170,10 +184,19 @@ impl Output for SilentOutput {
             },
         );
         #[cfg(test)]
-        self.record(Op::CreateVoice {
-            voice,
-            spec: spec.clone(),
-        });
+        {
+            self.record(Op::CreateVoice {
+                voice,
+                spec: spec.clone(),
+            });
+            if !self.effect_omitted && self.check(Operation::SoundEffect).is_err() {
+                self.effect_omitted = true;
+                self.pending.push(OutputEvent::EffectOmitted {
+                    effect: EffectKind::Sound,
+                    code: DEVICE_INVALIDATED.0,
+                });
+            }
+        }
         Ok(voice)
     }
 
@@ -256,11 +279,29 @@ impl Output for SilentOutput {
         self.record(Op::SetVoiceRatio { voice, ratio });
     }
 
+    fn set_voice_effects(&mut self, voice: VoiceId, effects: &VoiceEffects) {
+        #[cfg(test)]
+        self.record(Op::SetVoiceEffects {
+            voice,
+            effects: effects.clone(),
+        });
+    }
+
+    fn loudness(&self, voice: VoiceId) -> Option<Loudness> {
+        #[cfg(test)]
+        return self.probe.lock().unwrap().loudness.get(&voice).copied();
+        #[cfg(not(test))]
+        None
+    }
+
     fn destroy_voice(&mut self, voice: VoiceId) {
         self.voices.remove(&voice);
         #[cfg(test)]
         {
-            self.probe.lock().unwrap().forget(voice);
+            let mut probe = self.probe.lock().unwrap();
+            probe.forget(voice);
+            probe.loudness.remove(&voice);
+            drop(probe);
             self.record(Op::DestroyVoice(voice));
         }
     }
@@ -273,6 +314,29 @@ impl Output for SilentOutput {
     fn set_master_gain(&mut self, gain: f32) {
         #[cfg(test)]
         self.record(Op::SetMasterGain(gain));
+    }
+
+    fn set_bus_reverb(
+        &mut self,
+        bus: Bus,
+        preset: Option<ReverbPreset>,
+    ) -> Result<(), OutputError> {
+        #[cfg(test)]
+        {
+            self.check(Operation::BusReverb)?;
+            self.record(Op::SetBusReverb { bus, preset });
+        }
+        Ok(())
+    }
+
+    fn set_bus_mix(&mut self, bus: Bus, dry: f32, wet: f32) {
+        #[cfg(test)]
+        self.record(Op::SetBusMix { bus, dry, wet });
+    }
+
+    fn set_limiter(&mut self, on: bool) {
+        #[cfg(test)]
+        self.record(Op::SetLimiter(on));
     }
 
     fn commit(&mut self) {
@@ -300,6 +364,8 @@ impl Output for SilentOutput {
     }
 
     fn advance(&mut self, now: i64, events: &mut Vec<OutputEvent>) {
+        #[cfg(test)]
+        events.append(&mut self.pending);
         let from = self.now;
         let now = now.max(from);
         self.now = now;
@@ -368,6 +434,8 @@ pub(crate) struct Probe {
     pub waits: bool,
     /// 出力のチャンネルの数（既定は 2）。
     pub channels: Option<u16>,
+    /// `loudness` が返す、voice ごとの測った音量。
+    pub loudness: BTreeMap<VoiceId, Loudness>,
     held: Vec<OutputEvent>,
 }
 
@@ -384,6 +452,9 @@ pub(crate) enum Operation {
     Start,
     Stop,
     Resume,
+    BusReverb,
+    /// 操作は失敗させず、音の加工を省いた合図を返させる。
+    SoundEffect,
 }
 
 /// 出力が受けた操作。
@@ -417,12 +488,26 @@ pub(crate) enum Op {
         voice: VoiceId,
         ratio: f32,
     },
+    SetVoiceEffects {
+        voice: VoiceId,
+        effects: VoiceEffects,
+    },
     DestroyVoice(VoiceId),
     SetBusGain {
         bus: Bus,
         gain: f32,
     },
     SetMasterGain(f32),
+    SetBusReverb {
+        bus: Bus,
+        preset: Option<ReverbPreset>,
+    },
+    SetBusMix {
+        bus: Bus,
+        dry: f32,
+        wet: f32,
+    },
+    SetLimiter(bool),
     Commit,
     Suspend,
     Resume,

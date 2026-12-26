@@ -85,6 +85,21 @@ fn the_returned_output_waits_for_the_blocks_the_assembly_held_back() {
 }
 
 #[test]
+fn an_output_that_omits_the_sound_effect_still_brings_the_sound_back() {
+    let mut rig = Rig::new();
+    let id = play(&mut rig, Bus::Bgm);
+    rig.run_until(at(130));
+    rig.outputs.lock().unwrap().fault = Some(Operation::SoundEffect);
+    rig.lose();
+    rig.run_until(at(5_000));
+    assert_eq!(attached(&rig), 2);
+    assert!(!rig.core.silent);
+    assert_eq!(running(&rig), [voice(&rig, id)]);
+    // 失った時に鳴っていたブロックの頭（100 ミリ秒）から続く。
+    assert_eq!(rig.position(id), 49_700);
+}
+
+#[test]
 fn commands_sent_during_the_assembly_work_on_the_advanced_position() {
     let (sender, _answers) = channel();
     for case in 0..3 {

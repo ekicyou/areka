@@ -59,6 +59,7 @@ fn spec(channels: ChannelLayout) -> VoiceSpec {
         gain: 1.0,
         matrix: vec![0.5; 2 * usize::from(channels.count)],
         ratio: 1.0,
+        effects: Default::default(),
     }
 }
 
