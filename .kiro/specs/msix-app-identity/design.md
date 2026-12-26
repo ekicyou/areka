@@ -7,7 +7,7 @@
 
 **Impact**: 判定を `areka-user-data` に足し、結果を値として各所へ渡す。zip 版の起動（zip・winget）は、判定の値が「zip」のときに今のコードをそのまま通るので、動きが変わらない。新しい外部クレートとビルドの分岐は無い。
 
-この文書は Linux で書いた。Windows での動きは 1 つも走らせていない。実機でしか決まらない所は「実機の測り」の節に、仮の答えと、外れたら直す所を並べた。
+この文書は Linux で書いた。2026-12-26 に `main`（`481d62e29`・タグ `v0.4.1` の後）のコードと突き合わせ、ずれを直した（末尾の「今のコードとの突き合わせ」）。この spec のコードは、Windows でまだ 1 つも走らせていない。実機でしか決まらない所は「実機の測り」の節に、仮の答えと、外れたら直す所を並べた。
 
 ### Goals
 - areka と中継が同じ基準で判定する（1.5）。
@@ -26,7 +26,7 @@
 - 入れ先へ書かない守り（`InstallSide`）と、それを通す所。
 - Windows App Runtime の確認を省く値と、省いた記録。
 - 中継の別名のパスの組み立てと、help のページでの見せ方。
-- `dist/README.txt` の MSIX 版の行。
+- 利用者向けの説明（`dist/README.txt` と `book/src/`）の MSIX 版の行と、`doc/msix-packaging.md` 4 章の置き場の説明。
 - 実機の測りの道具（`package_facts`）と結果の記録。
 
 ### Out of Boundary
@@ -43,7 +43,7 @@
 
 ### Revalidation Triggers
 - `PackageRun`・`Signals`・`Layout`・`AppProfile` の形が変わる（中継・`msix-notification-listener`・`double-boot-guard`）。
-- MSIX 版の置き場が `LocalState` の直下でなくなる（`dist/README.txt`・`msix-store-release`・`double-boot-guard`）。
+- MSIX 版の置き場が `LocalState` の直下でなくなる（`dist/README.txt`・`book/src/`・`doc/msix-packaging.md`・`msix-store-release`・`double-boot-guard`）。
 - `main.rs` の `log_history::init()` から `log_file::start()` までの順番が変わる（完了した `log-file-retention` と、この spec の起動の止め方）。
 - 別名の名前・パッケージの中の exe の並び・`AppxManifest.xml` の位置が変わる（`msix-package-build`）。
 - `REQUIRED_RUNTIME` を上げる（マニフェストの `MinVersion` も同じ値にする）。
@@ -124,6 +124,7 @@ crates/areka-session/src/package.rs                   # プロセスに 1 つの
 crates/areka-session/src/package_tests.rs
 crates/areka-session/src/roots/user_root_guard_tests.rs    # 入れ先を守る 1 段の試験
 crates/areka-session/src/write_failure_user_root_tests.rs  # 起動を止める判断の試験
+crates/areka-session/src/ghost_switch_guard_tests.rs       # 切替の断りの試験（ghost_switch_tests.rs は 928 行なので分ける）
 crates/areka-mcp/src/bridge_command.rs                # BridgeCommand と、開くたびの別名の確かめ
 crates/areka-mcp/src/bridge_command_tests.rs
 crates/areka/src/main_package_order_tests.rs          # main.rs の並びの試験
@@ -148,7 +149,7 @@ crates/areka/src/main_package_order_tests.rs          # main.rs の並びの試�
 | `crates/areka-session/src/{boot_config_roots_tests,boot_config_last_resort_tests}.rs`・`crates/areka/src/session_tests/{mod,boot_config_copy_tests,boot_config_restore_tests}.rs`・`crates/areka/src/install/startup_flow_tests.rs` | `prepare_ghost` の型に合わせる |
 | `crates/areka-session/src/ghost_switch.rs`・`ghost_switch_entry.rs`・`ghost_switch_boot.rs` | 切替の前の写しと断り・`SwitchVerdict::CopyRefused`・既定への戻しの断り |
 | `crates/areka-session/src/switch_copy.rs` | 冒頭の説明だけ。「UI スレッドは写しを待って止まらない」に、MSIX 版では受け付ける前に同期で写すことを足す |
-| `crates/areka-session/src/{ghost_switch_tests,ghost_switch_fallback_tests}.rs` | 切替と既定への戻しの断りの試験 |
+| `crates/areka-session/src/ghost_switch_fallback_tests.rs` | 既定への戻しの断りの試験 |
 | `crates/areka-session/src/ghost_seat_extra.rs` と隣の試験 | 2 体目以降を起こす前の断り |
 | `crates/areka-reactor/src/api.rs`・`runtime_check.rs`・`reactor_thread/mod.rs` と隣の試験 | `RuntimeCheck::SkipPackaged`・`RuntimeReport::Skipped` と記録 |
 | `crates/areka/src/reactor/env.rs`・`mod.rs`・`env_tests.rs` | 判定の値を受けて `RuntimeCheck` を選ぶ |
@@ -157,11 +158,12 @@ crates/areka/src/main_package_order_tests.rs          # main.rs の並びの試�
 | `crates/areka/src/install/destination.rs`・`destination_tests.rs` | 入れる先が入れ先になるときの断り |
 | `crates/areka/src/install/overwrite.rs` | `SwitchVerdict::CopyRefused` の腕 |
 | `crates/areka/src/update/worker.rs`・`mod.rs`・`desk.rs`・`procedure.rs` | 更新の対象が入れ先のときの断りと、その記録（`TargetSpec` に印を 1 つ足す） |
-| `crates/areka/src/update/{worker_tests,worker_panic_tests,desk_resolve_tests,procedure_alias_tests,procedure_reload_tests,worker_alias_tests,procedure_test_support,refs_tests}.rs` | 増えた印を埋める。断りの試験を足す |
+| `crates/areka/src/update/{worker_tests,worker_panic_tests,desk_resolve_tests,procedure_alias_tests,procedure_reload_tests,worker_alias_tests,procedure_test_support,refs_tests}.rs` | 増えた印を埋める。断りの試験は `worker_alias_tests.rs`（35 行）に足す。`worker_tests.rs` は 974 行で上限の 1,000 行に近いので、印を埋めるだけにする |
 | `crates/areka/src/cli/listen.rs`・`listen_tests.rs` | `start_mcp` の引数の型と、`BridgeCommand` を決める純粋な関数 |
 | `crates/areka-mcp/src/{help,dispatch,server,lib}.rs`・`help_tests.rs`・`server_gate_help_tests.rs` | `BridgeCommand` を受け、ページを開くたびに別名を見る |
 | `crates/areka-mcp-bridge/src/config.rs`・`config_tests.rs`・`config_prepare_tests.rs` | 判定を渡す。identity の無い中継の記録 |
-| `dist/README.txt` | MSIX 版の行（要件 8） |
+| `dist/README.txt`・`book/src/{usage-folders,trouble,options,claude-desktop,install}.md` | MSIX 版の行（要件 8。書き分けは「UserGuide」） |
+| `doc/msix-packaging.md` | 4 章の警告・置き場の表・「外す」を、新しい置き場に合わせる |
 | `.kiro/steering/structure.md` | 「User Data Crate」の依存と口、「Session Crate」の `package.rs`（実装の段で直す） |
 
 `crates/areka/src/menu/` は変えない。着地のときに「スタートメニューに登録」の項目が先に在れば、その枠のファイルに条件を 1 つ足す（下の「申し送り」）。
@@ -273,7 +275,7 @@ flowchart TB
 | 7.3 | 値を差し込む試験 | Testing Strategy | `PackageRun` | — |
 | 7.4 | 実機の結果を記録 | 実機の測り | `verification/real-machine.md` | — |
 | 7.5, 7.6 | 先に測り、違えば設計を直す | 実機の測り | `package_facts` | — |
-| 8.1, 8.2, 8.3, 8.4, 8.5, 8.6 | 説明 | UserGuide | `dist/README.txt` | — |
+| 8.1, 8.2, 8.3, 8.4, 8.5, 8.6 | 説明 | UserGuide | `dist/README.txt`・`book/src/` | — |
 
 ## Components and Interfaces
 
@@ -288,7 +290,7 @@ flowchart TB
 | RuntimeSkip | `areka-reactor`・`areka` | 確認を省く | 4.1–4.4 | SessionPackage (P1) | Service |
 | BridgeCommand | `areka-mcp`・`areka` | help に載せる中継のパス | 5.1–5.3 | SessionPackage (P1) | Service |
 | BridgeConfig | `areka-mcp-bridge` | 控えの置き場 | 1.5, 2.3, 2.7, 2.9 | PackageDetect (P0) | Service |
-| UserGuide | `dist/README.txt` | 説明 | 8.1–8.6 | — | — |
+| UserGuide | `dist/README.txt`・`book/src/`・`doc/msix-packaging.md` | 説明 | 8.1–8.6 | — | — |
 
 ### areka-user-data
 
@@ -561,18 +563,21 @@ pub(crate) fn bridge_command(msix: bool, exe: Option<&Path>, local_app_data: Opt
 - identity を持つ中継は `LocalState\profile\areka\mcp-bridge` に控えを置く。areka がまだ 1 度も起きていなければ、今の `RootMissing` などの道で控えなしになる。
 - Store 版の Claude Desktop が起こした中継が Claude の identity を受け継いでいても、`Foreign` かつ `in_package_folder` なので同じく控えなしになる。
 
-### UserGuide（`dist/README.txt`）
+### UserGuide（`dist/README.txt`・`book/src/`・`doc/msix-packaging.md`）
 
-| 節 | 足すこと | Req |
+`user-manual-book` の着地で、くわしい説明はマニュアル（`book/src/`）へ移った。要件 8.6 のとおり、説明は同じ内容の章に書く。`dist/README.txt` に残るのは、ネットにつながらない所でも要る「記憶の置き場」と「原因を調べるとき」だけ。
+
+| 書く所 | 足すこと | Req |
 |---|---|---|
-| 「記憶の置き場」 | 「Microsoft Store から入れたとき」の段: areka の記憶・ゴーストの写し・中継の控えの場所（`%LOCALAPPDATA%\Packages\<areka のパッケージの名前>\LocalState\` の下）、zip 版・winget 版と分けて持ち、引き継がないこと | 8.1, 8.3 |
-| 同じ段 | アンインストールで記憶と入れたゴースト・バルーンが消えること。残すには、先に areka を終了して `LocalState` のフォルダを別の場所へ写す。「リセット」は実機の結果で足す | 8.2 |
-| 同じ段 | 置き場を変えるには、環境変数 `AREKA_USER_ROOT` に書けるフォルダの絶対パスを設定すること。`AREKA_PROFILE_DIR` だけでは、専用のフォルダが使えないときに起動しないこと。2 つとも areka の入れ先の中は指せず、指すと起動しないこと | 2.4, 2.5, 8.1 |
-| 「記録のファイル（ログ）」 | MSIX 版の `logs` の場所 | 8.1 |
-| 「--install と initial_install.nar」 | `initial_install.nar` は zip 版と winget 版だけで働くこと | 8.4 |
-| 「Claude Desktop からつなぐ」 | MSIX 版では更新しても設定を書き直さなくてよいこと。別名が切れているときは help のページに直し方が出ること | 8.5 |
+| `dist/README.txt` の「記憶の置き場」と、`usage-folders.md` の「利用者ごとの置き場」「記憶の場所」 | 「Microsoft Store から入れたとき」の段: areka の記憶・ゴーストの写し・中継の控えの場所（`%LOCALAPPDATA%\Packages\<areka のパッケージの名前>\LocalState\` の下）、zip 版・winget 版と分けて持ち、引き継がないこと | 8.1, 8.3 |
+| 同じ段と、`install.md` の「外した後に残る物」 | アンインストールで記憶と入れたゴースト・バルーンが消えること。残すには、先に areka を終了して `LocalState` のフォルダを別の場所へ写す。「リセット」は実機の結果で足す | 8.2 |
+| `dist/README.txt` の「記憶の置き場」の「変え方」と、`usage-folders.md` の「場所を変える」 | 置き場を変えるには、環境変数 `AREKA_USER_ROOT` に書けるフォルダの絶対パスを設定すること。`AREKA_PROFILE_DIR` だけでは、専用のフォルダが使えないときに起動しないこと。2 つとも areka の入れ先の中は指せず、指すと起動しないこと | 2.4, 2.5, 8.1 |
+| `dist/README.txt` の「原因を調べるとき」と、`trouble.md` の「記録のファイル」の「場所」 | MSIX 版の `logs` の場所 | 8.1 |
+| `options.md` の「`initial_install.nar` を置いておく」 | `initial_install.nar` は zip 版と winget 版だけで働くこと | 8.4 |
+| `claude-desktop.md` の「設定例をコピーする」と「控えのファイル」 | MSIX 版では更新しても設定を書き直さなくてよいこと。別名が切れているときは help のページに直し方が出ること。控えのフォルダの表に MSIX 版の行 | 8.1, 8.5 |
+| `doc/msix-packaging.md` 4 章（開発者向け） | 「起動して確かめる」の警告と置き場の表、「外す」の説明を、`LocalState` を使い `%LOCALAPPDATA%\areka` に触らない動きに合わせる。環境変数で試し用のフォルダを指す手順は残す | `msix-package-build` の申し送り |
 
-着地のときに `user-manual-book` で説明がマニュアルへ移っていれば、同じ内容の章に書く（8.6）。パッケージの名前は `msix-package-build` が決めるまで仮の書き方にする。
+ストア版のパッケージの名前は、ストアへ出すまで決まらない。利用者向けの文では、名前の所を「areka のパッケージの名前」と書く。
 
 ## Error Handling
 
@@ -595,35 +600,37 @@ pub(crate) fn bridge_command(msix: bool, exe: Option<&Path>, local_app_data: Opt
 
 ### 最初のタスク（ほかの実装より先・7.5）
 1. 束縛と `package.rs` の OS の口だけを作り、`examples/package_facts.rs` を足す。この道具は公開の `read_identity`・`detect_package_run`・`package_data_dir` を呼び、判定の答え・`current_exe()`・`GetCurrentPackagePath`・組んだ `LocalState` と在否・別名のパス 2 通り（`WindowsApps` の直下と、その下のファミリー名のフォルダ）・今のフォルダを、標準エラーへ 1 行ずつ出す。引数 `--write` を付けたときだけ、`LocalState` と `%TEMP%` に試しのファイルを 1 つずつ置く。
-2. `target\` の下に試しの置き場を作り、`package_facts.exe` を `areka.exe` と `areka-mcp-bridge.exe` の 2 つの名前で置き、試しの `AppxManifest.xml` を添えて `Add-AppxPackage -Register` で登録する。使ったマニフェストの文は `verification/measure.md` に写す。別名の宣言の形はここで決まらなければ `msix-package-build` と合わせる。
-3. 端末から別名で起こす。Claude Desktop の設定に別名のパスを書き、中継の名前の方を起こしてもらい、Claude Desktop の記録から標準エラーを写す。
+2. `target\package-facts\` に、`package_facts.exe` を `areka.exe` と `areka-mcp-bridge.exe` の 2 つの名前で置く。マニフェストと絵は、`tools/msix-common.ps1` の `New-MsixManifest`（雛形は `dist/msix/AppxManifest.template.xml`）と `New-MsixAssets` で、手元用の Identity と版 `0.0.1.0` を渡して作る。`makeappx.exe` で包み、`tools/msix-local.ps1` の `sign` と `install` で入れる。使ったマニフェストの文は `verification/measure.md` に写す。
+3. ふつうの端末から別名で起こす。Claude の中の端末は使わない。Claude Desktop もパッケージのアプリなので、identity と書き込み先の回され方が結果に混ざるおそれがある。M8 は、`GetCurrentPackagePath` の下の exe を別名を通さずに起こして見る。Claude Desktop の設定に別名のパスを書き、中継の名前の方を起こしてもらい、Claude Desktop の記録から標準エラーを写す。
 4. 下の表の「先」の行を埋める。違いがあれば、要件 7.6 のとおり設計を直してから進む。
 
-登録と Claude Desktop の操作は開発者の PC で行う。`-Register` には開発者モードが要る見込み（未確認）。
+包む所と署名まではエージェントが行う。証明書をこの PC の信頼に足す `certutil`（管理者の窓。`doc/msix-packaging.md` 3 章）・端末から起こすこと・Claude Desktop の操作は開発者が行う。測り終えたら `msix-local.ps1 remove` で外す。証明書は 6.2 でも使うので、6.2 が終わるまで残す。
+
+`Add-AppxPackage -Register` は使わない。開発者の PC は開発者モードが切れていて（2026-12-26 に確かめた）、登録したフォルダは `WindowsApps` の下でないので、M2・M3・M8 が本番と同じ答えになるか分からないためである。
 
 ### 仮の答えと、外れたら直す所
 
-「先」は最初のタスク、「後」は実装の後に測る。「骨組み」が「変わる」の行は、外れたら実装を止めて開発者に報告する。
+「先」は最初のタスク、「後」は実装の後に測る。「分かった分」は、2026-12-25 に `msix-package-build` が同じ PC で測った結果（`completed/msix-package-build/research.md` の 11 節）。「骨組み」が「変わる」の行は、外れたら実装を止めて開発者に報告する。
 
 | 番号 | 測ること | いつ | 仮の答え | 外れたら直す所 | 骨組み |
 |---|---|---|---|---|---|
 | M1 | 端末の別名から起こした `areka.exe` が identity を持つ | 先 | 持つ | 直す所が無い（MSIX 版の土台が成り立たない） | 変わる |
-| M2 | 別名から起こした exe の `current_exe()` が、入れ先の本当のパスを返す | 先 | 返す | 別名のパスが返るなら、`exe_location` が `Msix` のとき `GetCurrentPackagePath` を使う。`judge` も exe のフォルダで比べられない | 変わる |
+| M2 | 別名から起こした exe の `current_exe()` が、入れ先の本当のパスを返す | 先 | 返す。分かった分: 動くのは `WindowsApps` の下の exe。`current_exe()` の答えはまだ | 別名のパスが返るなら、`exe_location` が `Msix` のとき `GetCurrentPackagePath` を使う。`judge` も exe のフォルダで比べられない | 変わる |
 | M3 | 本当の入れ先が `GetCurrentPackagePath` の下にあると判る | 先 | 判る | `is_same_or_below` だけ | 変わらない |
-| M4 | 組んだ `LocalState` が、`ApplicationData` の LocalFolder と同じ場所か。登録の直後に親の `Packages\<ファミリー名>` が在るか。`LocalState` を消して自分で作り直した後も、LocalFolder が同じ場所を指すか | 先 | 同じ・在る・指す | 形が違うだけなら `package_data_dir`。親が無いなら `create` の条件。作り直した物が使えないなら、作らずに止める形へ | 変わらない。WinRT でしか取れないなら変わる |
+| M4 | 組んだ `LocalState` が、`ApplicationData` の LocalFolder と同じ場所か。入れた直後に親の `Packages\<ファミリー名>` が在るか。`LocalState` を消して自分で作り直した後も、LocalFolder が同じ場所を指すか | 先 | 同じ・在る・指す | 形が違うだけなら `package_data_dir`。親が無いなら `create` の条件。作り直した物が使えないなら、作らずに止める形へ | 変わらない。WinRT でしか取れないなら変わる |
 | M5 | `LocalState` へ書いた物が、エクスプローラーで同じ場所に見える | 先 | 見える | 置き場の決め方を見直す | 変わる |
 | M6 | Claude Desktop（Store 版と、そうでない版）が別名のパスで中継を起こせる | 先 | 起こせる | `alias_path` と help の文。どのパスでも起こせないなら 5.1 の要件を直す | 起こせないなら変わる |
 | M7 | そのときの中継が、areka の identity を持つ | 先 | 持つ | 持たなければ控えなし（2.9）で動く。コードは直さず、1.5・2.7 の書き方と説明書を直す | 変わらない |
 | M8 | identity の無いプロセスから、隣の `AppxManifest.xml` が見える | 先 | 見える | `manifest_beside` の見方（フォルダの名前など） | 変わらない |
-| M9 | 別名のファイルが `%LOCALAPPDATA%\Microsoft\WindowsApps\` の直下に在り、属性を読め、切ると消える | 先 | 在る・読める・消える | `alias_path` と `BridgeCommand::view` | 変わらない |
+| M9 | 別名のファイルが `%LOCALAPPDATA%\Microsoft\WindowsApps\` の直下に在り、属性を読め、切ると消える | 先 | 在る・読める・消える。分かった分: 直下に 2 つでき、パッケージを外すと消える。属性と、設定で切ったときはまだ | `alias_path` と `BridgeCommand::view` | 変わらない |
 | M10 | マニフェストの依存だけで WinUI が起きる。「無いふり」以外で案内が出ない | 後 | 起きる・出ない | `SkipPackaged` をやめて `Os` に戻す（`env::resolve` の 1 か所）か、マニフェストの依存の版 | 変わらない |
 | M11 | 補助の exe が入れ先から起き、ゴーストが話す | 後 | 起きる | `process_host.rs` の起こし方。補助を写して起こす形になるなら広がる | 変わりうる |
 | M12 | 「アプリ実行エイリアス」の画面の名前 | 後 | その名前 | help の文だけ | 変わらない |
 | M13 | 別名から起こしたときの今のフォルダ（`--install` の相対パス） | 先 | 端末の今のフォルダ | 説明書に「絶対パスで書く」と足す | 変わらない |
 | M14 | `--help` で入れ先の `README.txt` が開く | 後 | 開く | `cli/help.rs` で一時フォルダへ写して開く | 変わらない |
 | M15 | `%TEMP%` に書いた物がエクスプローラーで見える | 先 | 見える | panic の知らせの置き場。直すかは開発者に聞く | 変わらない |
-| M16 | アンインストールと「リセット」で `LocalState` が消える | 後 | どちらも消える | 説明書だけ | 変わらない |
-| M17 | 版を上げた後も、記憶と別名が使える | 後 | 使える | 置き場か別名の決め方を見直す | 変わる |
+| M16 | アンインストールと「リセット」で `LocalState` が消える | 後 | どちらも消える。分かった分: アンインストールではフォルダごと消える。「リセット」はまだ | 説明書だけ | 変わらない |
+| M17 | 版を上げた後も、記憶と別名が使える | 後 | 使える。分かった分: 今の置き場 `LocalCache` では、版を上げても記憶が残る。`LocalState` と別名はまだ | 変わる |
 | M18 | 同梱のゴーストの写しに掛かる時間 | 後 | 1 秒より短い | `accept_switch` の写しを背景に出す。切替に待ちの段が 1 つ増える | 切替の中だけ変わる |
 
 M4 の LocalFolder は、測りの道具に WinRT の束縛を足さず、PowerShell から `Windows.Management.Core.ApplicationDataManager` の `CreateForPackageFamily` で読む（PowerShell から呼べるかは未確認。だめなら `Invoke-CommandInDesktopPackage` の中で `ApplicationData.Current` を読む）。
@@ -658,7 +665,7 @@ M4 の LocalFolder は、測りの道具に WinRT の束縛を足さず、PowerS
 - `main.rs` の本文で、判定 → `readonly::engage` → `check_user_root` → `log_file::start` の順と、それぞれ 1 回だけの呼び出しを固定する（1.1, 2.5）。
 
 ### E2E
-- 今の実機の試験（`smoke_boot_loop_exit`・`startup_install_real_run`・`reactor_real_run` など）を、期待する値を変えずに通す（7.1, 7.2）。
+- 今の実機の試験（`smoke_boot_loop_exit`・`startup_install_real_run`・`reactor_real_run` など）を、期待する値を変えずに通す（7.1, 7.2）。前の 2 本は `--ignored gui_` を付けないと 1 本も走らず、`reactor_real_run` は環境変数 `AREKA_REACTOR_REAL_RUN=1` が無いと素通りして緑になる。走った本数も結果に書く。
 - MSIX 版の通しは、`verification/real-machine.md` の手順で人が行う（7.4）。
 
 ## 実装の順
@@ -671,7 +678,7 @@ M4 の LocalFolder は、測りの道具に WinRT の束縛を足さず、PowerS
 ## 申し送り
 この spec の文書にだけ残す。相手の文書は、相手の段で直す。
 
-- **`msix-package-build`**:
+- **`msix-package-build`**（2026-12-25 着地。別名は中継を別の Application にする形になり、`desktop4:Subsystem` は要らないと分かった。exe の並び・別名・`MinVersion` は、雛形のとおりに出来ている）:
   - exe と `AppxManifest.xml` をパッケージの根に並べる。中継の控えの判断が、この並びに頼る。
   - 別名 `areka.exe` と `areka-mcp-bridge.exe`。1 つの Application に別名を 1 つしか書けないなら中継を別の Application にし、スタートメニューに出さない指定を付ける（6.1 の「1 つだけ」）。中継は標準入出力で話すので、別名の宣言に `desktop4:Subsystem` が要るかを確かめる。
   - Windows App Runtime の `MinVersion` は `REQUIRED_RUNTIME` と同じにする。MSIX 版は自分で版を確かめないため。
@@ -688,6 +695,16 @@ M4 の LocalFolder は、測りの道具に WinRT の束縛を足さず、PowerS
 1. `AREKA_USER_ROOT` か `AREKA_PROFILE_DIR` が MSIX 版の入れ先の中を指すときは、何かを作る前に起動を止める。読み取りだけの起動は止めず、中継は控えなしで動く（2.4・2.5・2.7）。
 2. 入れ先から直に起こした `areka.exe` が identity を持たないときは、zip 版の起動として動かし、warn `package_folder_without_identity` を残す。このとき `%LOCALAPPDATA%\areka` を使い、書ける `-Register` のフォルダでは入れ先にも書きうる。要件 3.1 は「MSIX 版の起動」に限っているので、違反ではない。
 3. MSIX 版の切替の前の写しは同期で行う。M18 で 1 秒を超えたら背景に出す。
+
+### 今のコードとの突き合わせ（2026-12-26・開発者が推奨案で承認）
+設計が触る型と関数は、どれも同じ形で在った。要件は変えていない。直したのは次の 6 つ。
+
+1. 最初の測りは `-Register` をやめ、署名したパッケージで行う。
+2. 説明を `dist/README.txt` と `book/src/` に書き分ける。
+3. `doc/msix-packaging.md` 4 章の直しを足した。
+4. 実機の試験の走らせ方を書いた。
+5. 実機の確かめを、着地した `package.ps1 -Msix` と `msix-local.ps1` で行う形にし、測りの表に分かった分を書いた。
+6. 行数が上限に近い試験のファイルを避け、断りの試験の置き場を変えた。
 
 ### 残るリスク
 - M1・M2・M5・M6・M17 が外れると、骨組みから見直しになる。最初のタスクで M17 のほかを測るので、手戻りは小さい。
