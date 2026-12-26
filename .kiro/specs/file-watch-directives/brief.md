@@ -92,3 +92,10 @@
 3. トークの再生中に変化が届いたとき、割り込むか待つか。クローディアの辞書は、話している最中に割り込むことがある前提で `\C` を付けている。SSP で測って確かめる。
 4. ゴーストが見張れる場所を絞るか。推奨は絞らない（SHIORI の DLL は同じ場所をすでに読める）。
 5. ネットワーク更新と再読込でゴーストを起こし直したときに、見張りを引き継ぐか解くか。推奨は解く（クローディアは `OnBoot` で立て直す）。ただし更新の後に `OnBoot` が届くかを確かめる。
+
+## 申し送り（`script-impact-tiers` より・2026-12-26）
+
+- `design.md` の「見張りの側は何も足さない」は、`script-impact-tiers` が先に着地していたら当たらない。`\![execute,filewatch]` は高なので、受け口 `FileWatchCueSink` が `begin_talk` で控えを作り、線へ送れた後に影響の記録 `record_command` を呼ぶ。
+- 中と高の担当を並べたテスト（`impact_table_tests.rs`）の一覧に `FileWatchSink` を足す。足さないと赤になる。
+- 断ったときは影響の記録を残さない。`\![cancel,filewatch]` は低なので、記録は要らない。
+- 出どころ: `script-impact-tiers/design.md`「設計済みの spec との着地の順」。
