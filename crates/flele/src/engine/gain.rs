@@ -196,15 +196,24 @@ impl Core {
         let mut moving = !self.tapering.is_empty();
         for sound in self.sounds.values_mut() {
             let Some(voice) = sound.playing() else {
+                // 移りの途中で止まった voice は、もう聞こえないので、行き先を 1 回で書く。
+                if let Some(voice) = sound.voice.filter(|_| sound.blend.is_moving()) {
+                    sound.apply_routing(voice, &mut **output);
+                    self.uncommitted = true;
+                }
                 continue;
             };
+            self.uncommitted |= sound.step_blend(voice, &mut **output, new_quantum);
             let tapered = sound.taper.is_some();
             let target = voice_gain(sound.volume.value(time), tapered);
             if let Some(gain) = sound.written.step(target, new_quantum) {
                 output.set_voice_gain(voice, gain);
                 self.uncommitted = true;
             }
-            moving |= tapered || sound.written.needs_tick(target) || sound.volume.is_moving(time);
+            moving |= tapered
+                || sound.written.needs_tick(target)
+                || sound.volume.is_moving(time)
+                || sound.blend.needs_tick();
         }
         for tapering in &mut self.tapering {
             if let Some(gain) = tapering.written.step(0.0, new_quantum) {

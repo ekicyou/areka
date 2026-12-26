@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use super::ReplySender;
 use super::core::Core;
-use super::effects::voice_effects;
+use super::effects::{Blend, voice_effects};
 use super::finish::{Taper, Tapering};
 use super::gain::{Ramp, Written, voice_gain};
 use super::limits::MAX_OPEN_SOUNDS;
@@ -45,6 +45,8 @@ pub(super) struct SoundEntry {
     pub(super) stop_at_end: bool,
     /// voice に書いた大きさ。voice が無い間は意味を持たない。
     pub(super) written: Written,
+    /// voice に書いた行列。voice が無い間は意味を持たない。
+    pub(super) blend: Blend,
     pub(super) rate: f32,
     pub(super) balance: f32,
     pub(super) effects: Effects,
@@ -94,6 +96,7 @@ impl SoundEntry {
             },
             stop_at_end: false,
             written: Written::new(0.0),
+            blend: Blend::new(Vec::new()),
             rate: request.rate,
             balance: request.balance,
             effects: request.effects,
@@ -318,6 +321,7 @@ impl SoundEntry {
         let voice = output.create_voice(&spec)?;
         self.voice = Some(voice);
         self.written = Written::new(spec.gain);
+        self.blend = Blend::new(spec.matrix);
         for block in &self.queue {
             output.submit(voice, Arc::clone(block), std::mem::take(&mut skip))?;
         }
@@ -346,10 +350,19 @@ impl SoundEntry {
         Ok(())
     }
 
-    /// 割り振りの行列を出力へ書く。効かせるのは呼び手。
-    pub(super) fn apply_routing(&self, voice: VoiceId, output: &mut dyn Output) {
-        if let Source::Opened(source) = &self.source {
-            output.set_voice_matrix(voice, &self.matrix(source, &output.format()));
+    /// 今の値での割り振りの行列。ファイルを開くまでは `None`。
+    pub(super) fn destination(&self, format: &OutputFormat) -> Option<Vec<f32>> {
+        match &self.source {
+            Source::Opened(source) => Some(self.matrix(source, format)),
+            Source::Unopened { .. } => None,
+        }
+    }
+
+    /// 割り振りの行列を、定位の移りを捨てて 1 回で出力へ書く。効かせるのは呼び手。
+    pub(super) fn apply_routing(&mut self, voice: VoiceId, output: &mut dyn Output) {
+        if let Some(matrix) = self.destination(&output.format()) {
+            output.set_voice_matrix(voice, &matrix);
+            self.blend.jump(matrix);
         }
     }
 
@@ -460,8 +473,10 @@ impl Core {
 
     pub(super) fn set_balance(&mut self, id: SoundId, balance: f32) -> Result<(), Error> {
         self.sound_mut(id)?.balance = balance;
-        if let (Some(sound), Some(output)) = (self.sounds.get(&id), &mut self.output)
+        // 移りの途中なら、次の区切りからの行き先だけが変わる。
+        if let (Some(sound), Some(output)) = (self.sounds.get_mut(&id), &mut self.output)
             && let Some(voice) = sound.voice
+            && !sound.blend.is_moving()
         {
             sound.apply_routing(voice, &mut **output);
             self.uncommitted = true;

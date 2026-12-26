@@ -64,7 +64,7 @@ fn change_all(rig: &mut Rig, id: SoundId) {
 fn request(effects: Effects) -> PlayRequest {
     PlayRequest {
         effects,
-        ..PlayRequest::new("a.wav", Bus::Voice)
+        ..PlayRequest::new("a.wav", Bus::Effect)
     }
 }
 
@@ -153,27 +153,31 @@ fn a_change_writes_the_new_values_once_and_together() {
                 Op::Commit,
             ];
             if index == 0 {
-                let matrix = PLACED.to_vec();
-                ops.insert(0, Op::SetVoiceMatrix { voice, matrix });
+                if paused {
+                    let matrix = PLACED.to_vec();
+                    ops.insert(0, Op::SetVoiceMatrix { voice, matrix });
+                } else {
+                    // 鳴っている音の行列は、移りの 1 回目。
+                    let matrix = matrices(&mut rig, seen, 0).remove(0).1;
+                    ops.insert(1, Op::SetVoiceMatrix { voice, matrix });
+                }
             }
             assert_eq!(rig.ops()[seen..], ops, "{index}, paused {paused}");
+            rig.run_until(rig.now + 50 * MS);
         }
 
         let seen = rig.ops().len();
         assert_eq!(rig.set_effect(id, EffectChange::Placement(None)), Ok(()));
         expected.distance = 0.0;
-        let ops = [
-            Op::SetVoiceMatrix {
-                voice,
-                matrix: vec![1.0, 1.0],
-            },
-            Op::SetVoiceEffects {
-                voice,
-                effects: expected,
-            },
-            Op::Commit,
-        ];
-        assert_eq!(rig.ops()[seen..], ops, "paused {paused}");
+        let effects = Op::SetVoiceEffects {
+            voice,
+            effects: expected,
+        };
+        assert!(rig.ops()[seen..].contains(&effects), "paused {paused}");
+        let until = (rig.now - T0) / MS + 50;
+        let written = matrices(&mut rig, seen, until);
+        assert_eq!(written.len(), if paused { 1 } else { 3 });
+        assert_eq!(written.last().unwrap().1, [1.0, 1.0], "paused {paused}");
     }
 }
 
@@ -300,4 +304,232 @@ fn a_change_for_an_unknown_or_ended_sound_is_answered_and_logged() {
         }
     }
     assert_eq!(writes(&rig), 0);
+}
+
+/// 締め切りのたびに起こしながら `until` ミリ秒まで進め、書かれた行列を時刻（ミリ秒）と返す。
+/// `seen` 番より前の操作は入れない。
+#[track_caller]
+fn matrices(rig: &mut Rig, mut seen: usize, until: i64) -> Vec<(i64, Vec<f32>)> {
+    let mut written = Vec::new();
+    loop {
+        let ops = rig.ops();
+        assert_committed(&ops);
+        written.extend(ops[seen..].iter().filter_map(|op| match op {
+            Op::SetVoiceMatrix { matrix, .. } => Some(((rig.now - T0) / MS, matrix.clone())),
+            _ => None,
+        }));
+        seen = ops.len();
+        if rig.now >= at(until) {
+            return written;
+        }
+        let next = rig.core.next_deadline().unwrap_or(i64::MAX);
+        rig.jump_to(next.clamp(rig.now, at(until)));
+    }
+}
+
+/// `written` が、`from` から `to` へ `times` の 3 回で直線に移る行列か。
+#[track_caller]
+fn assert_blend(written: &[(i64, Vec<f32>)], times: [i64; 3], from: [f32; 2], to: [f32; 2]) {
+    let seen: Vec<_> = written.iter().map(|(time, _)| *time).collect();
+    assert_eq!(seen, times);
+    for (step, (_, matrix)) in (1..).zip(written) {
+        for ((value, from), to) in matrix.iter().zip(from).zip(to) {
+            let expected = from + (to - from) * step as f32 / 3.0;
+            assert!((value - expected).abs() < 1e-6, "{written:?}");
+        }
+    }
+    assert_eq!(written[2].1, to);
+}
+
+const CENTER: [f32; 2] = [1.0, 1.0];
+/// `PLACEMENT` へ移る 1 回目に書く行列。
+const FIRST: [f32; 2] = [0.75, 5.0 / 6.0];
+const LEFT: Placement = Placement {
+    side: -100.0,
+    distance: 1.0,
+};
+
+/// 105 ミリ秒まで鳴らした、加工の無い音。
+fn sounding() -> (Rig, SoundId) {
+    let mut rig = Rig::new();
+    let id = rig.play(request(Effects::default()), long());
+    rig.run_until(at(105));
+    assert!(!rig.core.ticking);
+    (rig, id)
+}
+
+#[track_caller]
+fn place(rig: &mut Rig, id: SoundId, placement: Option<Placement>) {
+    assert_eq!(
+        rig.set_effect(id, EffectChange::Placement(placement)),
+        Ok(())
+    );
+}
+
+#[test]
+fn a_placement_moves_in_three_quanta_and_the_ticks_stop() {
+    let (mut rig, id) = sounding();
+    let seen = rig.ops().len();
+    // 正面の距離 1 は、定位なしと同じ行列になる。
+    let front = Placement {
+        side: 0.0,
+        distance: 1.0,
+    };
+    place(&mut rig, id, Some(front));
+    assert!(!rig.core.ticking);
+    place(&mut rig, id, Some(PLACEMENT));
+    // 同じ区切りの中で何度書いても、移りは進まない。
+    rig.run_until(at(107));
+    assert_eq!(rig.set_rate(id, 100.0), Ok(()));
+    assert_eq!(matrices(&mut rig, seen, 107).len(), 1);
+    let seen = rig.ops().len();
+    rig.run_until(at(115));
+    assert_eq!(rig.set_rate(id, 100.0), Ok(()));
+    assert_eq!(matrices(&mut rig, seen, 115).len(), 1);
+    assert!(rig.core.ticking);
+    rig.run_until(at(131));
+    assert!(!rig.core.ticking);
+
+    // 同じ定位は、何も動かさない。
+    let seen = rig.ops().len();
+    place(&mut rig, id, Some(PLACEMENT));
+    assert!(!rig.core.ticking);
+    assert_eq!(matrices(&mut rig, seen, 205), []);
+
+    let seen = rig.ops().len();
+    place(&mut rig, id, None);
+    let written = matrices(&mut rig, seen, 300);
+    assert_blend(&written, [205, 210, 220], PLACED, CENTER);
+    assert!(!rig.core.ticking);
+
+    let seen = rig.ops().len();
+    place(&mut rig, id, Some(PLACEMENT));
+    let written = matrices(&mut rig, seen, 400);
+    assert_blend(&written, [300, 310, 320], CENTER, PLACED);
+}
+
+#[test]
+fn a_new_placement_starts_again_from_the_written_matrix() {
+    let (mut rig, id) = sounding();
+    place(&mut rig, id, Some(PLACEMENT));
+    rig.run_until(at(107));
+    let seen = rig.ops().len();
+    place(&mut rig, id, Some(LEFT));
+    let written = matrices(&mut rig, seen, 200);
+    assert_blend(&written, [110, 120, 130], FIRST, [1.0, 0.0]);
+    assert!(!rig.core.ticking);
+}
+
+#[test]
+fn the_same_placement_does_not_restart_a_move() {
+    let (mut rig, id) = sounding();
+    let seen = rig.ops().len();
+    place(&mut rig, id, Some(PLACEMENT));
+    let mut written = matrices(&mut rig, seen, 112);
+    let seen = rig.ops().len();
+    place(&mut rig, id, Some(PLACEMENT));
+    written.extend(matrices(&mut rig, seen, 200));
+    assert_blend(&written, [105, 110, 120], CENTER, PLACED);
+}
+
+#[test]
+fn a_balance_change_moves_only_the_destination() {
+    let (mut rig, id) = sounding();
+    place(&mut rig, id, Some(PLACEMENT));
+    rig.run_until(at(107));
+    let seen = rig.ops().len();
+    assert_eq!(rig.set_balance(id, 50.0), Ok(()));
+    let written = matrices(&mut rig, seen, 115);
+    let [(110, second)] = &written[..] else {
+        panic!("{written:?}")
+    };
+    assert!((second[0] - 0.4375).abs() < 1e-6, "{second:?}");
+    assert!((second[1] - 2.0 / 3.0).abs() < 1e-6, "{second:?}");
+    let seen = rig.ops().len();
+    let written = matrices(&mut rig, seen, 125);
+    assert_eq!(written, [(120, vec![0.125, 0.5])]);
+
+    // 着いた後は、すぐに書く。
+    let seen = rig.ops().len();
+    assert_eq!(rig.set_balance(id, 0.0), Ok(()));
+    let written = matrices(&mut rig, seen, 200);
+    assert_eq!(written, [(125, PLACED.to_vec())]);
+    assert!(!rig.core.ticking);
+
+    // 次の移りは、バランスで書いた行列から始まる。
+    let seen = rig.ops().len();
+    place(&mut rig, id, None);
+    let written = matrices(&mut rig, seen, 300);
+    assert_blend(&written, [200, 210, 220], PLACED, CENTER);
+}
+
+#[test]
+fn a_paused_sound_ends_at_the_destination() {
+    // 絞りの間に移り終える定位と、間に合わない定位。
+    for (placed, expected) in [(107, vec![107, 110, 120]), (138, vec![138, 140])] {
+        let (mut rig, id) = sounding();
+        assert_eq!(rig.pause(id), Ok(()));
+        rig.run_until(at(placed));
+        let seen = rig.ops().len();
+        place(&mut rig, id, Some(PLACEMENT));
+        let written = matrices(&mut rig, seen, 200);
+        let times: Vec<_> = written.iter().map(|(time, _)| *time).collect();
+        assert_eq!(times, expected);
+        assert_eq!(written.last().unwrap().1, PLACED);
+        assert!(!rig.core.ticking);
+
+        let seen = rig.ops().len();
+        place(&mut rig, id, Some(LEFT));
+        assert_eq!(rig.resume(id), Ok(()));
+        let written = matrices(&mut rig, seen, 300);
+        assert_eq!(written, [(200, vec![1.0, 0.0])]);
+        assert!(!rig.core.ticking);
+    }
+}
+
+#[test]
+fn a_seek_during_a_move_starts_the_new_voice_at_the_destination() {
+    let (mut rig, id) = sounding();
+    place(&mut rig, id, Some(PLACEMENT));
+    let seen = rig.ops().len();
+    assert_eq!(rig.seek(id, SeekTo::Frame(6_000)).try_recv(), Ok(Ok(())));
+    assert_eq!(matrices(&mut rig, seen, 300), []);
+    let specs = specs(&rig);
+    assert_eq!(specs.len(), 2);
+    assert_eq!(specs[1].matrix, PLACED);
+    assert!(!rig.core.ticking);
+
+    let seen = rig.ops().len();
+    place(&mut rig, id, None);
+    let written = matrices(&mut rig, seen, 400);
+    assert_blend(&written, [300, 310, 320], PLACED, CENTER);
+}
+
+#[test]
+fn a_rebuild_during_a_move_starts_at_the_destination() {
+    let (mut rig, id) = sounding();
+    place(&mut rig, id, Some(PLACEMENT));
+    set_device(&rig, false);
+    rig.lose();
+    assert!(rig.core.silent);
+    // 新しい voice の大きさが 0 から上がり終わるまで待つ。
+    rig.run_until(at(150));
+    assert!(!rig.core.ticking);
+
+    // 時計で進む出力の上でも、移りは終わる。
+    place(&mut rig, id, Some(LEFT));
+    assert!(rig.core.ticking);
+    rig.run_until(at(200));
+    assert!(rig.core.silent && !rig.core.ticking);
+
+    // 据える直前に始めた移りも、新しい voice へ持ち越さない。
+    set_device(&rig, true);
+    rig.run_until(at(1_994));
+    place(&mut rig, id, Some(PLACEMENT));
+    assert!(rig.core.silent && rig.core.ticking);
+    rig.run_until(at(2_001));
+    assert!(!rig.core.silent);
+    assert_eq!(specs(&rig)[0].matrix, PLACED);
+    assert_eq!(matrices(&mut rig, 0, 2_300), []);
+    assert!(!rig.core.ticking);
 }
