@@ -96,7 +96,7 @@ tools/
 
 ### Modified Files
 
-- `tools/mouse-input.ps1` — `-TargetPid`・`-Via`、道筋の確かめ、`-SelfTest` の項目を足す。
+- `tools/mouse-input.ps1` — `-TargetPid`・`-Via`、道筋の確かめ、`-SelfTest` の項目を足す。冒頭の説明にも、新しい引数・道筋の確かめ・自己検査の項目を書く。
 - `tools/test-all.ps1` — 検査の組の `mouse input check` の直後に段 `real run parts check`（`tools/real-run.selftest.ps1`）を足す。冒頭の説明の一覧にも 1 行足す。
 - `.kiro/steering/tech.md` — 段の一覧の `mouse input check` の後に 1 行足し、次の段 `app icon check` の「の後」を新しい段の名前に直す。
 - `.claude/skills/kiro-complete/SKILL.md` — 検査の組の並び（439 行）に新しい段を足す。
@@ -124,12 +124,14 @@ sequenceDiagram
         opt 自分が持っていない
             W->>D: request --desk test --wait
         end
-        W->>D: status 見張りと持ち主を読み直す
     end
     W->>B: 起こす 親は包み自身
     B-->>W: banner shown
     B-->>W: banner red 20 秒の予告の後
     W->>W: 手が 3 秒離れるのを待つ 上限 90 秒
+    opt -Desk が在る
+        W->>D: status 見張りと持ち主を読み直す
+    end
     W->>W: 帯が生きているか
     W->>R: 1 回だけ実行する
     R-->>W: 終了コード
@@ -142,7 +144,7 @@ sequenceDiagram
 ```
 
 - 帯を止める処理と机を返す処理は `finally` に置く。帯を止める処理が失敗しても、机は返す。順番は、帯が先、机が後である。
-- 見張りは 2 回確かめる。1 回目は、見張りの無いまま申し込んで参加者になることを防ぐ。2 回目は、番を待つ間に見張りが終わったことを見つける。
+- 見張りは 2 回確かめる。1 回目は、見張りの無いまま申し込んで参加者になることを防ぐ。2 回目は、手が離れた後、走りを始める直前に行い、番や予告を待つ間に見張りが終わったことと、机を外されたことを見つける。
 - 走りの途中で帯が消えても、走りは止めずに最後まで待つ。走りを強制終了しない決まり（4.13）を守るためである。
 
 ### 知らせが来ないとき
@@ -251,7 +253,7 @@ New-BannerForm     ([Rectangle]$Screen, [int]$Lead) -> 帯の窓   # 作るだ�
 pwsh -NoProfile -File tools/real-run.ps1 [-Desk "<机の申し込みに書く内容>"] -- <コマンド> [引数...]
 ```
 
-- `param` を書かず、`$args` の最初の `--` より前を自分の引数、後ろを走りのコマンドとして読む。後ろに在る 2 つ目の `--`（`cargo test ... -- --nocapture`）も、そのまま渡る。Bash と PowerShell の両方から呼んで確かめた。
+- `param` を書かず、`[Environment]::GetCommandLineArgs()` のうち、自分のスクリプトのパスの後から最初の `--` までを自分の引数、その後ろを走りのコマンドとして読む。`$args` は `-Quiet:x` のような引数を 2 つに割るので使わない。後ろに在る 2 つ目の `--`（`cargo test ... -- --nocapture`）も、そのまま渡る。Bash と PowerShell の両方から呼んで確かめた。
 - 自分の引数は `-Desk <内容>` だけとする。`--` が無い、コマンドが無い、`-Desk` の値が無いか空、ほかの引数が在るときは、始めずに 90 で終わる。
 - コマンドは、実行ファイルだけを受ける（`Get-Command -CommandType Application` で解く）。`.ps1` は `pwsh -NoProfile -File <パス>` の形で渡す。見つからなければ、机も帯も取らずに 90 で終わる。
 
@@ -275,7 +277,7 @@ pwsh -NoProfile -File tools/real-run.ps1 [-Desk "<机の申し込みに書く内
 
 ```powershell
 Invoke-RealRun ([string[]]$Command, [string]$Purpose, [string]$Id, [string]$Repo, [hashtable]$Ops)
-    -> @{ Code = [int]; Lines = [string[]] }
+    -> [int]   # 終了コード。出力の行は $Ops.Say へ直ちに渡す
 ```
 
 | 鍵 | 引数 → 返り値 | 本物 |
@@ -287,6 +289,7 @@ Invoke-RealRun ([string[]]$Command, [string]$Purpose, [string]$Id, [string]$Repo
 | `BannerStop` | 取っ手 | そのプロセスだけを止め、終わりを待つ |
 | `HandsOff` | 無し → 空か理由 | `Wait-HandsOff` に本物の読み取りを渡す |
 | `Run` | コマンド → 終了コード | 上の起こし方 |
+| `Say` | 1 行 → 無し | `Show-Ascii` を通して直ちに書き出す |
 
 `$Purpose` が空なら `Desk` を 1 度も呼ばない。
 
@@ -311,7 +314,7 @@ Wait-HandsOff ([scriptblock]$Read, [scriptblock]$Clock, [scriptblock]$Sleep) -> 
    - 識別は `areka-impl-watch` が小文字にして出すので、大文字と小文字を区別せずに比べる。
 4. 見張りを確かめられなければ、`watch` のコマンドを同じ行に添えて終わる: `real-run: not started: no live watch for <識別>; run in the background: "<exe>" watch --id <識別> --repo <リポジトリ>`。
 5. 自分が持ち主なら、申し込まず、返さない。違えば `real-run: waiting for the test desk` を出し、`request --id --repo --desk test --purpose --wait` を呼ぶ。0 で終わったときだけ「自分が取った」とする。
-6. `status` を読み直し、見張りと持ち主の両方を確かめる。合わなければ、取った机を返して、始めない。
+6. 手が離れた後、走りを始める直前に `status` を読み直し、見張りと持ち主の両方を確かめる。合わなければ、帯を消し、取った机を返して、始めない。
 
 手順 5 の返り値だけでは、今取ったのか、前から持っていたのかを区別できない。手順 3 で先に読むのは、そのためである。
 
@@ -321,10 +324,10 @@ Wait-HandsOff ([scriptblock]$Read, [scriptblock]$Clock, [scriptblock]$Sleep) -> 
 
 | 引数 | 使える動作 | 意味 |
 |---|---|---|
-| `-TargetPid <int>` | `click`・`rightclick`・`drag`・`cursor -Press` | 押す位置の窓が、このプロセスのものでなければ押さない |
+| `-TargetPid <番号>` | `click`・`rightclick`・`drag`・`cursor -Press` | 押す位置の窓が、このプロセスのものでなければ押さない |
 | `-Via "x,y;x,y"` | `drag` | 始点と終点の間に通る点。1 つの文字列で受ける（`pwsh -File` は配列を渡せない） |
 
-使えない動作に付けたとき、形が合わないときは、今の引数の誤りと同じく終了コード 2 とする。
+使えない動作に付けたとき、形が合わないときは、今の引数の誤りと同じく終了コード 2 とする。`-TargetPid` は、ほかの数の引数と同じく文字列で受けて `ConvertTo-Int` で読む。`[int]` で受けると、形の誤りが、地域の言語の文と終了コード 1 になる。
 
 **足す関数**（`-SelfTest` の枝より前に定義し、自己検査から呼べるようにする）
 
@@ -387,7 +390,7 @@ Assert-PressTarget  ([int]$AtX, [int]$AtY)   # -TargetPid が無ければ何も�
 - **机の読み取り**（4.15, 4.16）: `status` の見本の文で、`working` だけ・`absent`・`awaiting-watch`・`stop-requested`・行が無い・`no state file`・持ち主が自分とほかの人、を見分ける。
 - **順番と後始末**（4.1, 4.5〜4.13, 4.15〜4.17）: 偽の `$Ops` が呼ばれた順を記録し、次の場合の呼び出しの順・走りの回数・終了コード・出力の行を見る: 全部うまくいく（机あり・机なし）、帯が出ない、赤にならない、手が離れない、机の番を取れない、番を待つ間に見張りが消えた、机をすでに持っている、見張りが無い、走りが失敗する、走りを起こせない、走りの途中で帯が消える、机を返せない。
 - **知らせの受け取り**（4.5）: 本物の `BannerWait` を、行を書くだけの短い子のプロセスにつなぎ、行が来る・来ないまま終わる・時間切れの 3 つを見る。
-- **引数**: 2 つ目の `--` が残ること、`--` が無い・コマンドが無い・知らない引数を断ること。
+- **引数**: 2 つ目の `--` と `-Quiet:x` の形の引数がそのまま残ること、`--` が無い・コマンドが無い・知らない引数を断ること。
 - **ASCII**（4.14, 6.5）: 出力の行が全部 ASCII であること。
 
 ### `tools/mouse-input.ps1 -SelfTest`（画面と入力に触らない）
