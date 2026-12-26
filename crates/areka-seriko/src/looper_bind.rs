@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 
 use areka_emo_compose::{BindSet, Cell, PatternState};
-use areka_sakura::ActorKey;
 use dola::TimePoint;
+use dola::cue::ActorKey;
 
 use super::LoopRuntime;
 use super::top_calls::StoppedAlways;

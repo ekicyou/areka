@@ -4,8 +4,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::PoisonError;
 
 use areka_emo_compose::BindSet;
-use areka_sakura::{ActorKey, SURFACE_FOLLOWS_MARK, TalkCue};
+use areka_sakura::SURFACE_FOLLOWS_MARK;
 use dola::TimePoint;
+use dola::cue::{ActorKey, TalkCue};
 
 use super::{SerikoMsg, SerikoReplace, SerikoSink, emit_display, show_shell};
 use crate::looper::LoopRuntime;

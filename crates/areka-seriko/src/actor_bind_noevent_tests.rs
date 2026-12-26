@@ -10,7 +10,7 @@ use super::test_support::*;
 use super::*;
 use crate::bind::tests::groups_of;
 use crate::output::{DisplayCommand, MockSurfaceOutput};
-use areka_sakura::ActorKey;
+use dola::cue::ActorKey;
 
 /// カテゴリ「ボール」は定義の順におじさん・男の子・ギャル・妹（排他・既定なし）。「目」は `mustselect`。
 const SHELL: &str = "charset,UTF-8\r\n\

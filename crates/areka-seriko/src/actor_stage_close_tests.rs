@@ -8,7 +8,7 @@ use super::*;
 use crate::looper::tests::{always_fire, counting_rng};
 use crate::output::DisplayCommand;
 use crate::test_support::{capture_logs, cue, part_frames, scope, table_of};
-use areka_sakura::CueCommand;
+use dola::cue::CueCommand;
 use dola::time::testing::{at_ms, ms};
 
 type Cells = Vec<(u32, u32)>;

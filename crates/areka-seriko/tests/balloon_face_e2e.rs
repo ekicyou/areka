@@ -15,9 +15,9 @@
 //!   alias を引かず数値枝で解決できる（`resolve` / `resolve_balloon_key` の数値枝）。
 
 use areka_emo_compose::{BindSet, PatternState};
-use areka_sakura::ActorKey;
 use areka_seriko::{BindResolver, DisplayCommand};
 use dola::TimePoint;
+use dola::cue::ActorKey;
 use dola::time::testing::at_ms;
 
 mod common;

@@ -26,9 +26,9 @@
 //! `腕,伸び` の on/off が確定的に集合を出入りさせる（off で 1100 が抜け `{1207}`、on で戻る）。
 
 use areka_emo_compose::{BindSet, PatternState};
-use areka_sakura::{ActorKey, CueCommand, CueSink, TalkCue};
 use areka_seriko::{BindResolver, DisplayCommand};
 use dola::TimePoint;
+use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
 use dola::time::testing::at_ms;
 use std::sync::{Arc, Mutex};
 

@@ -6,7 +6,7 @@
 //! （`areka_runtime::adapter`）で、観測用 [`MockSurfaceOutput`] を発行先にすれば単体観測が閉じる。
 
 use areka_emo_compose::{BindSet, PatternState};
-use areka_sakura::ActorKey;
+use dola::cue::ActorKey;
 use std::sync::{Arc, Mutex};
 
 /// emo（⑥）への表示指令（`Send` 所有データ）。
@@ -152,7 +152,7 @@ impl SurfaceOutput for MockSurfaceOutput {
 mod tests {
     use super::*;
     use areka_emo_compose::BindSet;
-    use areka_sakura::ActorKey;
+    use dola::cue::ActorKey;
 
     /// `DisplayCommand` が `Send` 所有データであることをコンパイル時に固定する。
     fn _assert_send<T: Send>() {}

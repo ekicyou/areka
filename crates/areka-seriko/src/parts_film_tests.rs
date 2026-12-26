@@ -5,8 +5,8 @@
 //! [`AnimationTable::from_world_and_films`] へ渡す（`table_film_tests.rs` と同じ組み方）。
 
 use areka_emo_compose::{BindSet, FilmId, PartKey, PatternState};
-use areka_sakura::ActorKey;
 use dola::TimePoint;
+use dola::cue::ActorKey;
 use dola::time::testing::at_ms;
 
 use super::tests::count;

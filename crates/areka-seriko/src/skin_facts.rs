@@ -7,8 +7,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use areka_emo_compose::SurfaceKeys;
-use areka_sakura::ActorKey;
 use areka_sakura::strict::DetectionPoint;
+use dola::cue::ActorKey;
 
 use crate::resolve::{BalloonResolve, SurfaceResolver, SurfaceTarget, resolve_balloon_key};
 

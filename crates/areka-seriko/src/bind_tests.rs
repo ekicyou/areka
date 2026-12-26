@@ -44,7 +44,7 @@ fn empty_input_yields_empty_bindset() {
 // ─────────────────────────────────────────────────────────────────────
 
 use areka_parsers::package::BindGroupName;
-use areka_sakura::ActorKey;
+use dola::cue::ActorKey;
 
 /// sakura/kero 各 1 件の宣言を持つ小さな名前解決表を組む（`bindoption` 宣言なし）。
 /// sakura: (腕, 上げ)→1100 / kero: (脚, 組む)→2100。

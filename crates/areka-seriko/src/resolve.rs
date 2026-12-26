@@ -9,7 +9,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use areka_emo_compose::{SurfaceKeyOutcome, SurfaceKeys};
-use areka_sakura::ActorKey;
+use dola::cue::ActorKey;
 
 /// 解決結果（非表示センチネル・未解決を型で区別する）。
 #[derive(Clone, Debug, PartialEq, Eq)]
