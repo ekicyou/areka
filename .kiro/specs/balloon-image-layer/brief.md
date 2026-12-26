@@ -50,3 +50,8 @@
 
 - `actor_present.rs` は 987 行で、1,000 行の上限に近い。増やす行数の見込みと置き場を見直す。
 - 参照: `.kiro/specs/completed/emo-text-color-glyph-reuse/design.md` の「Revalidation Triggers」。
+
+## 申し送り（`script-impact-tiers` より）
+
+- `script-impact-tiers` が先に着地していたら、増えた命令 `Instruction::PlacedImage` を `impact_of`（`crates/areka-runtime/src/impact_table.rs`）に足す（鍵 `_b`）。足さないとコンパイルが止まる。
+- 出どころ: `script-impact-tiers/design.md`「設計済みの spec との着地の順」。

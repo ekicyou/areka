@@ -150,3 +150,8 @@
 
 - `config-parse-diagnostics` が先に着地していたら、`animation*.name` を読むキーとして `SurfaceKey` に足す。足すまでは「未対応のキー」として記録される。`keyframe-definition` が先に足していれば要らない。
 - 出どころ: `config-parse-diagnostics/design.md`「ほかの spec との順」。
+
+## 申し送り（`script-impact-tiers` より）
+
+- `script-impact-tiers` が先に着地していたら、`\i` を知らないタグの例に使うテストを別のタグに替える（`crates/areka/src/mcp/check_script_judge_tests.rs` の `row02_bracketed_unknown_tag_including_i_and_entity`）。`\i[ID]` の段は、段の表の鍵 `i`（低）である。
+- 出どころ: `script-impact-tiers/design.md`「設計済みの spec との着地の順」。

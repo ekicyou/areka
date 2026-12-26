@@ -28,7 +28,7 @@ areka が判定に使う表は `crates/areka-runtime/src/impact_table.rs` に在
 | 中・高 | 出どころによらず実行する。段を理由に断らない・待たせない・尋ねない。実行したことを、段と出どころを付けて記録する |
 
 - 段の判定と記録は、文字の表示・待ち時間・タグの順を変えない。
-- 正典の `SecurityLevel` による制限で止まるタグは、今までどおり警告を残して止める。
+- 正典の `SecurityLevel` による制限で止まるタグは、今までどおり警告を残して止める。止まったタグの影響の記録は残らない。
 - MCP の `check_script` は、台本の中の中と高のタグを知らせる。
 - 表に無い綴りは「段なし」とし、どの段にも読み替えない。
 
@@ -346,3 +346,57 @@ areka が判定に使う表は `crates/areka-runtime/src/impact_table.rs` に在
 | 低 | `check_script` | すべて | 読むだけ |
 | 低 | `wait_user_response` | すべて | 読むだけ |
 <!-- impact-tools:end -->
+
+## 影響の記録の読み方
+
+中と高のタグを areka が実行すると、影響の記録が `info` で 1 件残る。MCP の `get_log` では種別 `status` で読む。
+
+残るのは、タグがそれを行う機能へ渡ったときである。低のタグ、areka がまだ実装していないタグ、引数が受け付けられずに何も行われなかったタグ、読み取り専用の起動で断ったタグには残らない。渡した後で処理が失敗しても、記録は取り消さない。
+
+### 記録の種類と欄
+
+記録は 3 種類ある。本文はメッセージの後に、次の表の順で欄が ` 名前=値` の形に並ぶ。値の写し方は [log-convention.md](ssp-mcp/log-convention.md) の 4 章による。
+
+| 記録 | 欄（この順） |
+|---|---|
+| 中のタグ（インストール・更新） | `event`（`script_impact`）・`impact`・`by`・`security_level`・`ghost`・`tag` |
+| 次の起動まで残る値を `set_property` が書いた | `event`（`tool_impact`）・`impact`（`medium`）・`by`（`mcp:set_property`）・`ghost`・`layer`・`property_name`・`value` |
+| 開く系のタグ（今の「開いた」記録に 3 つの欄が足される） | `event`（`open_external`）・`impact`・`by`・`security_level`・`kind`・`destination`・`ghost`・`tag`・`verb` |
+
+| 欄 | 中身 |
+|---|---|
+| `impact` | 段。`medium`（中）か `high`（高） |
+| `by` | 出どころ（下の表） |
+| `security_level` | 実効のセキュリティレベル。`local` か `external`。台本を通らない道具の記録には無い |
+| `ghost` | タグを実行したゴーストの名前。`set_property` の記録では宛先のゴースト |
+| `tag` | タグの名前と引数。`script_impact` の記録では、読んだ引数を `,` でつなぎ直した綴りになる |
+| `layer`・`property_name`・`value` | `set_property` の呼び手が渡したままの値 |
+
+- 綴りと値は伏せない。本文が 4,096 文字を超えると、超えた分は切られる。
+- `tag` には台本の字がそのまま入る。中に `by=…` のような字が在っても、本物の欄は `tag` より前に出る。
+- 開く系で、行き先を決められないなど OS へ渡す前に失敗したときは、「開いた」記録が残らず、失敗の記録（種別 `error`）に `impact`・`by`・`security_level` が付く。OS が断ったときは、「開いた」記録が残ったまま、失敗の記録が 3 つの欄なしで足される。
+
+### 出どころの呼び名
+
+| `by` | 出どころ |
+|---|---|
+| `ghost` | ゴースト自身の台本（SHIORI が自分から送った台本を含む） |
+| `mcp:sakurascript` | MCP の `sakurascript` で送られた台本 |
+| `mcp:raise_event` | MCP の `raise_event` への応答の台本 |
+| `mcp:set_property` | MCP の `set_property`（台本を通らない） |
+| `other_ghost:名` | 別のゴースト「名」が起こしたイベントへの応答 |
+| `event_reply` | 台本が起こしたイベントへの応答（`\![raise,…]`・`\![get,property,…]` の返しなど） |
+
+- 利用者が選択肢の `script:` を選んだときは、選択肢を出した元の台本の出どころになる。
+- 例えば次の 3 つは、台本やタグがきっかけでも `ghost` になる。areka が SHIORI へ自分から送るイベントと同じ扱いだからである。
+  - `\![move,…,--event=…]` の終わりの知らせへの応答
+  - `\![raiseother]` の失敗の知らせへの応答（`\![notifyother]` の失敗の知らせも同じ）
+  - 選択肢を選んだときのイベントへの応答
+
+### `get_log` での例
+
+```
+#57 2026/12/23 12:00 [STAT] STAT : [impact] handed the command to its feature event="script_impact" impact="medium" by="mcp:sakurascript" security_level="local" ghost="えも" tag=\![execute,install,url,https://example.com/a.nar]
+#58 2026/12/23 12:01 [STAT] STAT : [impact] wrote a value that is kept until the next start event="tool_impact" impact="medium" by="mcp:set_property" ghost="えも" layer="ghost" property_name="areka.scaling.shell" value="150"
+#59 2026/12/23 12:02 [STAT] STAT : [readme] handing the destination to the OS event="open_external" impact="high" by="ghost" security_level="local" kind="url" destination=https://example.com/ ghost=えも tag=\![open,browser,https://example.com/] verb="open"
+```

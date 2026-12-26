@@ -96,6 +96,7 @@
 ## 申し送り（`script-impact-tiers` より・2026-12-26）
 
 - `design.md` の「見張りの側は何も足さない」は、`script-impact-tiers` が先に着地していたら当たらない。`\![execute,filewatch]` は高なので、受け口 `FileWatchCueSink` が `begin_talk` で控えを作り、線へ送れた後に影響の記録 `record_command` を呼ぶ。
-- 中と高の担当を並べたテスト（`impact_table_tests.rs`）の一覧に `FileWatchSink` を足す。足さないと赤になる。
+- 中と高の担当を並べたテスト（`impact_table_tests.rs` の `medium_and_high_commands_go_only_to_sinks_that_record`）の一覧に `FileWatchSink` を足す。足さないと赤になる。同じファイルの `no_tag_restricted_by_its_origin_goes_to_a_sink_that_records` は、制限の表に `execute,filewatch` の行が在るので、一覧に足したうえで、この行を例外にする（受け口が制限で断るのは、記録より前だからである）。
+- `consumer_ledger_test_support.rs` に `execute,filewatch` の見本を足すと、`crates/areka/src/runtime_tests/script_impact_tests.rs` の `low_tags_reach_every_recording_sink_and_add_no_record` と `each_install_and_update_tag_is_sent_and_leaves_one_impact_record` が赤になる（インストール・更新・説明書の 3 つの受け口だけを登録して、記録の数と、中と高の見本の数（開く系を除く）を数えるため）。`FileWatchCueSink` の登録を足すか、この見本を対象から外す。
 - 断ったときは影響の記録を残さない。`\![cancel,filewatch]` は低なので、記録は要らない。
 - 出どころ: `script-impact-tiers/design.md`「設計済みの spec との着地の順」。
