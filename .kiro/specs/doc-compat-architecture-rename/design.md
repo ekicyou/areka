@@ -60,7 +60,10 @@ OLD=COMPAT_ARCHITECTURE; NEW=compat-architecture
 HIST=(.kiro/specs/completed doc/archive .kiro/steering/roadmap-history.md 'doc/roadmap-overview-*.html')
 LIVE=(. "${HIST[@]/#/:!}" ':!.kiro/specs/doc-compat-architecture-rename')
 TWO=(':!doc/README.md' ':!crates/log-capture-kit/tests/doc_tree_guard_test.rs')
+MAIN=$(git merge-base HEAD origin/main)
 ```
+
+`MAIN` は最後に取り込んだ `main` のコミットである。`origin/main` を直に使わないのは、同じリポジトリのほかのワークツリーの `git fetch` で動くためである。
 
 ### 手順 1: 待つ・取り込む・前の測り
 
@@ -122,11 +125,11 @@ git add -A
 
 ### 手順 3: 確かめてからコミットする
 
-`BASE` には手順 1 で控えた値を入れる。コミットの前に、`git add -A` した中身で確かめる。`MAIN` は最後に取り込んだ `main` のコミットである。`origin/main` を直に使わないのは、同じリポジトリのほかのワークツリーの `git fetch` で動くためである。
+`BASE` には手順 1 で控えた値を入れる。コミットの前に、`git add -A` した中身で確かめる。`MAIN` か `BASE` が空だと `2.7` と `3.4` は `fatal:` を出しながら 0 と数えるので、先頭の 1 行で両方が在ることを確かめる。`refs ok` が出ないとき、または `fatal:` が 1 行でも出たときは不合格とする。
 
 ```bash
 # 確かめ
-MAIN=$(git merge-base HEAD origin/main)
+git cat-file -e "$MAIN^{commit}" && git cat-file -e "$BASE^{commit}" && echo "refs ok"
 echo "1.2"; git rev-parse "$MAIN:doc/COMPAT_ARCHITECTURE.md" :doc/compat-architecture.md
 echo "1.1"; git ls-files doc | grep -c "$OLD"
 echo "2.5"; git grep -n "$OLD" -- "${LIVE[@]}" | cut -c1-120
@@ -145,7 +148,7 @@ echo "eol"; git diff --cached --name-only --diff-filter=d -z "$BASE" | xargs -0 
 |---|---|---|
 | 1.2 | 2 つのハッシュが同じ | 同じ |
 | 1.1 | 0 | 0 |
-| 2.5 | 出た行が、requirements.md の一覧の行と `doc/README.md` の対応の表の 1 行だけ。一覧の行が着地や roadmap の更新で減るのはよい | 8 行 |
+| 2.5 | 出た行が、requirements.md の一覧の行と `doc/README.md` の対応の表の 1 行だけ。対応の表の 1 行は必ず出る（1.5）。一覧の行が着地や roadmap の更新で減るのはよい | 8 行 |
 | 2.6 | 4 つとも 1 以上 | 859・1・1・1 |
 | 2.7 | 0 | 0 |
 | 2.3 | 行数が同じで、`diff` に出る違いは `msix-notification-listener/brief.md` のかっこ書きの 1 行だけ | 687 行ずつ・違い 1 行 |
@@ -165,20 +168,22 @@ cargo test -q --locked -p ukadoc-survey
 ```
 
 - 3.1・3.2: 照合テストが緑。差分は見本の 4 行だけ。
-- 3.3: `check` の出力が前後で 1 バイトも違わない。報告の古さは `cargo test -p ukadoc-survey` が見るので、緑なら作り直しは要らない。写しでは出力が同じで、テストも全部緑だった。
+- 3.3: `check` が前後とも `rc=0` で、出力が 1 バイトも違わない。報告の古さは `cargo test -p ukadoc-survey` が見るので、緑なら作り直しは要らない。写しでは出力が同じで、テストも全部緑だった。
 
 全部そろったら 1 コミットにする。合わなければ、直して確かめをはじめからやり直す。
 
 ## 着地の手順（`/kiro-complete` との合わせ方）
 
-`/kiro-complete` は全タスクが `[x]` であることを入口で求める。着地の直前の取り込みはその後に起きるので、下の作業はチェックボックスのタスクにできない。tasks.md には「着地の時にすること」という節を置き、チェックボックスを付けずにこの節を名指す。
+`/kiro-complete` は全タスクが `[x]` であることを入口で求める。着地の直前の取り込みはその後に起きるので、下の作業はチェックボックスのタスクにできない。tasks.md には「着地の時にすること」という節を置き、チェックボックスを付けずにこの節を名指す。`/kiro-complete` が初めに読む Implementation Notes にも、その節を名指す 1 行を置く。
 
-1. **取り込みと 2 度目の検索（4.2・4.3）**: `/kiro-complete` の前置きステップ 6 は、マージの机の番を取ってから `main` を取り込む。番を持つ間は、机を使うほかのセッションが着地しない。この取り込みの直後で、spec のフォルダを `completed/` へ移す前に、手順 3 の `1.2`・`1.1`・`2.5`・`2.6`・`2.7` を打つ。机が使えない回は、ステップ0 で衝突の有無によらず `git merge --no-edit origin/main` をしてから打つ。
+1. **取り込みと 2 度目の検索（4.2・4.3）**: `/kiro-complete` の前置きステップ 6 は、マージの机の番を取ってから `main` を取り込む。番を持つ間は、机を使うほかのセッションが着地しない。この取り込みの直後で、spec のフォルダを `completed/` へ移す前に、「定義」と `git cat-file -e "$MAIN^{commit}" && echo "refs ok"` に続けて、手順 3 の `1.2`・`1.1`・`2.5`・`2.6`・`2.7` を打つ（`BASE` は要らない）。机が使えない回は、ステップ0 で衝突の有無によらず `git merge --no-edit origin/main` をしてから打つ。
    - `2.5` に一覧の外の行が出たら、手順 2 の 2 つ目のコマンド（`git grep -lz … | xargs -0 perl …`）をもう 1 度打つ。除く行は残り、直し終えた行には何も起きない。`doc/README.md` か照合テストの行なら手で直す。
    - `2.7` に歴史の場所のファイルが出たら、`git checkout "$MAIN" -- <そのファイル>` で `main` の中身へ戻す。こちらが名前を直した文書を、相手の spec が `completed/` へ移すと、git が衝突を出さずに書き替えることがあるためである。
    - 直したら `git add -A` して打ち直し、アーカイブの前にコミットする。クレートか台帳を直したときは、手順 3 のテストも回す。
 2. **アーカイブと全体テスト**: 続きは `/kiro-complete` のとおりに進める。本 spec のフォルダは `completed/` へ移り、歴史の場所になる。`2.7` はこの移動を拾うので、アーカイブの後は打たない。全体テストは、取り込みと直しの後の 1 回だけになる。
-3. **PR のマージの直前**: `git fetch -q origin main` の後、`git log --oneline HEAD..origin/main` が空なら、そのまま着地する。空でなければ `main` を取り込む。`1.2`・`1.1`・`2.5`・`2.6` を打ち、`2.7` は `':!.kiro/specs/completed/doc-compat-architecture-rename'` を足して打つ。`roadmap-history.md` に出た差が `/kiro-complete` の書いた行だけなら合格とする。全体テストを回し直すかどうかは、`/kiro-complete` のステップ7-3 の決まりで決める。
+3. **push の直前**（ステップ8 の最初の `git push` の前）: `git fetch -q origin main` の後、`git log --oneline HEAD..origin/main` が空なら、そのまま着地する。空でなければ `main` を取り込む。`1.2`・`1.1`・`2.5`・`2.6` を打ち、`2.7` は `':!.kiro/specs/completed/doc-compat-architecture-rename'` を足して打つ。`roadmap-history.md` に出た差が `/kiro-complete` の書いた行だけなら合格とする。全体テストを回し直すかどうかは、`/kiro-complete` のステップ7-3 の決まりで決める。
+   - 不合格なら 1 と同じ直し方をしてコミットし、ステップ7-3 へ戻る。
+   - PR を作った後に `main` が進んでいたときも同じことをし、`gh pr merge` の前に必ずもう 1 度 `git push` する。`gh pr merge` は GitHub にある枝をマージするので、push していない直しは入らない。
 
 ## Requirements Traceability
 
