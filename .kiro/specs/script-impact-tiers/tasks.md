@@ -69,7 +69,7 @@
   - _Dispatch: mechanical — 見本の形と期待を設計が与える_
   - _Requirements: 1.5, 2.1, 8.1, 8.5_
 
-- [ ] 3.3 段の決まりの文書を作り、文書の表とコードの表がずれたら赤になるようにする
+- [x] 3.3 段の決まりの文書を作り、文書の表とコードの表がずれたら赤になるようにする
   - `doc/impact-tiers.md` に、段の決まり・段の表・境目のタグの理由・段ごとの扱い・MCP の道具の表を書く。段の表は、3.1 のコードからではなく、要件の付録から写す（同じ写し間違いが両方に入るのを防ぐ）
   - 段の表と道具の表は設計の印で挟み、綴りは設計の「綴り」の表の形で書く。`set_property` は「残る名前」と「残らない名前」の 2 行、`sakurascript`・`raise_event` は「台本による」とする。`mcp-shiori-query` が先に着地していれば、`query_shiori` の行も「台本による」で足す
   - `doc/README.md` の直下の表に、この文書の行を足す
@@ -248,3 +248,4 @@
 - W5（当たり）: `rustfmt` の後の `impact_table.rs` は 476 行。分けない。
 - 古い綴り `\q*[ID][タイトル]` は、設計の引き方（最初の `[` の手前まで）では鍵が `q*` になり段なし。低と段なしは記録でも `check_script` でも同じ扱いなので、動きの違いは無い。
 - 範囲外の申し送り: `areka-runtime` の `overflow_order_tests::never_passed_passed_zero_and_back_to_zero_look_and_behave_the_same`（`frame_overflow_order_tests.rs:856`）が、クレート全体の走りで 1 回だけ赤になった。単独の走りと、次の全体の走りでは緑。原因は未調査で、この spec の変更とは別の所。
+- 6.2 で足すこと: `doc/impact-tiers.md` の `SecurityLevel` の行に、止まったタグには影響の記録が残らないことを書く。

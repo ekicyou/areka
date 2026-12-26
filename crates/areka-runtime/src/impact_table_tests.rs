@@ -2,6 +2,7 @@
 
 use super::*;
 use areka_parsers::sakura::parse_noted;
+use std::collections::BTreeMap;
 
 /// 台本の先頭の命令の段。
 fn first_impact(script: &str) -> Option<Impact> {
@@ -198,5 +199,71 @@ fn tiers_are_ordered_and_named() {
     assert_eq!(
         [Impact::Low, Impact::Medium, Impact::High].map(Impact::as_str),
         ["low", "medium", "high"]
+    );
+}
+
+/// 行の綴りを、段の決まりの文書に書く形にする。
+fn spelling(form: TagForm) -> String {
+    match form {
+        TagForm::Command {
+            name,
+            first,
+            second,
+        } => {
+            let Some(first) = first else {
+                return format!(r"\![{name},…]");
+            };
+            let rest = match second {
+                Second::Any => ",…".to_owned(),
+                Second::Is(word) => format!(",{word},…"),
+                Second::Written => ",出力先".to_owned(),
+                Second::Omitted => String::new(),
+            };
+            format!(r"\![{name},{first}{rest}]")
+        }
+        TagForm::Tag(spelling) => format!(r"\{spelling}"),
+        TagForm::Variable => "%…".to_owned(),
+        TagForm::Text => "地の文".to_owned(),
+    }
+}
+
+#[test]
+fn the_document_table_matches_the_rows() {
+    let document = include_str!("../../../doc/impact-tiers.md");
+    let table = document
+        .split_once("<!-- impact-tags:begin -->")
+        .and_then(|(_, rest)| rest.split_once("<!-- impact-tags:end -->"))
+        .expect("the impact-tags markers")
+        .0;
+    let mut written = BTreeMap::new();
+    // 表の頭の 2 行（見出しと区切り）は読まない。
+    for line in table.lines().filter(|l| l.starts_with('|')).skip(2) {
+        let mut cells = line.split('|').skip(1).map(str::trim);
+        let tier = match cells.next() {
+            Some("高") => Impact::High,
+            Some("中") => Impact::Medium,
+            Some("低") => Impact::Low,
+            _ => panic!("unknown tier: {line}"),
+        };
+        let spelled = cells.next().expect(line).trim_matches('`').to_owned();
+        assert!(
+            written.insert(spelled, tier).is_none(),
+            "written twice in the document: {line}"
+        );
+    }
+    let coded: BTreeMap<_, _> = IMPACT_ROWS
+        .iter()
+        .map(|row| (spelling(row.form), row.impact))
+        .collect();
+    let only = |a: &BTreeMap<String, Impact>, b: &BTreeMap<String, Impact>| -> Vec<_> {
+        a.iter()
+            .filter(|(spelled, tier)| b.get(*spelled) != Some(*tier))
+            .map(|(spelled, tier)| format!("{} {spelled}", tier.as_str()))
+            .collect()
+    };
+    let (document_only, code_only) = (only(&written, &coded), only(&coded, &written));
+    assert!(
+        document_only.is_empty() && code_only.is_empty(),
+        "only in doc/impact-tiers.md: {document_only:#?}\nonly in IMPACT_ROWS: {code_only:#?}"
     );
 }
