@@ -213,7 +213,7 @@
   - _Dispatch: mechanical — 条件 1 つと、今ある試験の走らせ直し_
   - _Requirements: 6.1, 6.2, 7.1, 7.2_
 
-- [ ] 6.2 【開発者の PC】実装した MSIX 版を実機で確かめる
+- [x] 6.2 【開発者の PC】実装した MSIX 版を実機で確かめる
   - `tools/package.ps1 -Arch x64 -Msix` で包み、`tools/msix-local.ps1` の `sign` と `install` で入れる。手順は `doc/msix-packaging.md` 2〜4 章。包みと署名はエージェントが行う
   - M17 は、版を 1 つ上げた物を一時に作り、上から入れて測る。同じ版の入れ直しは、先に外すので記憶が消える。上げた版はコミットしない
   - 終わったら `remove` で外し、`clean-cert` と、それが印字する `certutil`（管理者の窓・開発者）で証明書を片付ける
@@ -262,3 +262,5 @@
 - 5: README と `usage-folders.md` は、`LocalState` の開き方を「`%LOCALAPPDATA%\Packages` の中の、名前に `areka` を含むフォルダ」と案内する。手元用の名前（`areka.LocalDev`）からの見込みなので、`msix-store-release` でストアの正式な名前を確かめ、違えば 2 つとも直す。
 - 5: アンインストールで消えることと、更新の後も Claude Desktop の設定を書き直さなくてよいことは、文にしたがまだ測っていない。6.2 で確かめ、違えば 6.3 で直す。
 - 4.6: 範囲外の食い違い。`book/src/claude-desktop.md` の「AI は `set_property` で値を書くこともできます。…記憶に残ります」と、`usage-folders.md` の「シェルとバルーンの記憶のフォルダは…AI が…書いたときに作られます」は、今のコードと合わない。`shell`・`balloon` の層への名前での書きは、ファイルに残らない。この spec の前からの文で、完了の棚卸で扱いを決める。
+- 6.2: 仮の答えと違った行は無い。結果は `verification/real-machine.md`。`StartupInstall::new` が `is_msix()` を渡す 1 行は、試験でも実機でも確かめていない（入れ先に `initial_install.nar` を置いた包みを作っていない）。
+- 6.2: 「リセット」の直後の約 1 秒は、`Get-AppxPackage` がパッケージを返さない。実機の台本は、戻るのを待ってから次へ進む。
