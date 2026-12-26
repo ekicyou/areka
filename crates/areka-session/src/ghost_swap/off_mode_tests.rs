@@ -1,7 +1,7 @@
 //! 交代モードを使わない間（一度も入っていない時と、切った後）の入口が、普通のモードのままであることのテスト。
 
 use areka_ghost::Admission;
-use areka_kanade::talk::StartKind;
+use areka_talk::StartKind;
 use log_capture_kit::{CapturedEvent, capture};
 
 use super::close_all_tests::{FAREWELL, close_calls, closes, unloaded};

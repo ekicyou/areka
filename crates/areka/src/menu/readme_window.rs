@@ -3,11 +3,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 
-use areka_ghost::sink::TalkRunner;
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_reactor::{FoundationState, TextWindowDescription};
 use areka_session::ghost_session::{GhostSeats, seat_current};
 use areka_session::readme;
+use areka_talk::TalkRunner;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use tracing::{debug, error, info};

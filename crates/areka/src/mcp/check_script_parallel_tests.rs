@@ -1,7 +1,6 @@
 //! パラレルの印を持つ台本の診断の決定論テスト。読み捨てる命令の 1 件・正しい印の沈黙・区間の前後のスコープと、
 //! 組み立て（`compile`・`compile_parallel`）が読み捨てた物との一致を固定する。
 
-use areka_kanade::talk::is_parallel_script;
 use areka_parsers::sakura::parse;
 use areka_sakura::strict::{
     MSG_ANCHOR_UNCLOSED, MSG_DEFAULTED, MSG_MISSING_BALLOON, MSG_MISSING_SURFACE,
@@ -9,6 +8,7 @@ use areka_sakura::strict::{
     MSG_PARALLEL_STRAY_CLOSE, MSG_PARALLEL_TAG_IGNORED, MSG_UNKNOWN_COMMAND, MSG_UNKNOWN_TAG,
 };
 use areka_sakura::{SystemVarSnapshot, compile, compile_parallel};
+use areka_talk::is_parallel_script;
 
 use super::tests::{check_with, ghost};
 use super::*;

@@ -4,9 +4,9 @@ use std::cell::RefCell;
 use std::sync::{Arc, Mutex};
 
 use areka_ghost::{Admission, TalkGate};
-use areka_kanade::talk::{StartTalk, TalkId};
 use areka_placement::seat::{GhostSeatId, seat_ghost_name};
 use areka_runtime::talk_clock::TalkClock;
+use areka_talk::{StartTalk, TalkId};
 use bevy_ecs::world::World;
 use dola::TimePoint;
 

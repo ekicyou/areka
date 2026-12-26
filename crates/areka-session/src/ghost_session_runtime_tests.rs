@@ -214,8 +214,8 @@ fn rebuilt_runtime_keeps_the_shell_alias_folder() {
 /// 捨てなければ次のフレームで当たる）。
 #[test]
 fn a_rebuild_drops_the_moves_left_by_the_stopped_flows() {
-    use areka_kanade::talk::{FlowId, ParallelId, TalkId};
     use areka_runtime::move_cue::PositionCue;
+    use areka_talk::{FlowId, ParallelId, TalkId};
 
     let mut rig = running_a();
     let line = session_for_test(&rig.world)

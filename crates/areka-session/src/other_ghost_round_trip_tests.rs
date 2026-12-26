@@ -1,8 +1,8 @@
 use std::sync::Arc;
 
-use areka_kanade::talk::{SecurityLevel, TalkId};
 use areka_kanade::{KanadeMsg, OtherGhostEvent, OtherGhostOutcome, ShioriMethod};
 use areka_runtime::other_ghost_cue::{OtherGhostCue, OtherGhostSend, OtherGhostVerb};
+use areka_talk::{SecurityLevel, TalkId};
 use log_capture_kit::capture;
 use wintf::ecs::Input;
 

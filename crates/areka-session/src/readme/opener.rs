@@ -11,8 +11,8 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, Sender};
 
 use areka_ghost::config::listed_name;
-use areka_ghost::sink::talk_path::{self, SearchOrder, Unresolved};
-use areka_ghost::sink::{GhostPlace, TalkRunner};
+use areka_sakura::talk_path::{self, SearchOrder, Unresolved};
+use areka_talk::{GhostPlace, TalkRunner};
 use bevy_ecs::world::World;
 
 use super::destination::{Destination, Store, Target};

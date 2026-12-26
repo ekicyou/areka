@@ -16,10 +16,10 @@ use areka_kanade::{ChangeHandoff, KanadeNotice};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
 use areka_runtime::consumer_ledger::test_support::carrier_cue;
-use areka_sakura::contract::CueSink;
 use areka_sylphya::persist::withhold::WithholdGuard;
 use areka_sylphya::{PersistKey, PersistScope, SylphyaPublisher};
 use bevy_ecs::prelude::*;
+use dola::cue::CueSink;
 use temp_path_kit::TempPath;
 
 use super::write_failure_sites_tests::KINDS;

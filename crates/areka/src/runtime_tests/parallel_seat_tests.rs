@@ -5,13 +5,13 @@ use std::sync::atomic::AtomicBool;
 use areka_ghost::Admission;
 use areka_kanade::KanadeMsg;
 use areka_kanade::host_post::{HostPost, PostOptions};
-use areka_kanade::talk::{StartTalk, TalkId};
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat_windows::{SeatWindowsForTest as _, seat_windows};
 use areka_placement::spawn::GhostWindowMarker;
 use areka_session::ghost_seats_pair_test_support::{SeatFixture, add_seat_for_test};
 use areka_session::ghost_seats_pair_wiring_test_support::put_fake_wiring_for_test;
 use areka_session::ghost_swap;
+use areka_talk::{StartTalk, TalkId};
 use bevy_ecs::prelude::With;
 use wintf::ecs::{WindowHidden, WindowPos};
 

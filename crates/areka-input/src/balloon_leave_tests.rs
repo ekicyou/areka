@@ -16,8 +16,8 @@ use std::rc::Rc;
 use wintf::ecs::Window;
 use wintf::ecs::pointer::PointerLeave;
 
-use areka_sakura::contract::ActorKey;
 use bevy_ecs::world::World;
+use dola::cue::ActorKey;
 
 use super::test_support::{
     capture_logs, empty_runtime, headless_runtime_wiring, insert_wiring,

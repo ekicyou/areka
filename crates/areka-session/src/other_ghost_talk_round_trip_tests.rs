@@ -1,8 +1,8 @@
-use areka_ghost::sink::{BootCueSink, TalkMeta};
+use areka_ghost::sink::BootCueSink;
 use areka_ghost::{Admission, TalkGate};
-use areka_kanade::talk::{HeardEvent, ScriptOrigin, SpokenKinds, StartTalk, TalkId, TalkSender};
 use areka_runtime::consumer_ledger::test_support::carrier_cue;
 use areka_runtime::other_ghost_cue::OtherGhostCueSink;
+use areka_talk::{HeardEvent, ScriptOrigin, SpokenKinds, StartTalk, TalkId, TalkMeta, TalkSender};
 use log_capture_kit::capture;
 use wintf::ecs::Input;
 

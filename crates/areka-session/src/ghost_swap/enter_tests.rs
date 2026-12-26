@@ -5,9 +5,9 @@ use std::time::Duration;
 
 use areka_ghost::Admission;
 use areka_ghost::dispatcher::DispatcherMsg;
-use areka_kanade::talk::StartKind;
 use areka_kanade::{KanadeMsg, StatusQueryReply};
 use areka_runtime::spine::RecordedCall;
+use areka_talk::StartKind;
 use dola::TimeSpan;
 use dola::time::testing::at_ms;
 use log_capture_kit::{CapturedEvent, capture};

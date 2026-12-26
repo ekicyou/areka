@@ -877,7 +877,7 @@ fn a_shell_replace_moves_the_wiring_static_binds_but_a_balloon_replace_does_not(
         got.push(
             rig.wiring
                 .static_binds
-                .for_scope(&areka_sakura::ActorKey::from("0"))
+                .for_scope(&dola::cue::ActorKey::from("0"))
                 .ids()
                 .to_vec(),
         );
@@ -907,8 +907,8 @@ fn shell_split_builds_the_seriko_fallback_from_the_same_values_as_the_box_bundle
     };
     assets.boxes.surface_ids = [0, 10].into();
     assets.boxes.fallback_candidates = BTreeMap::from([
-        (areka_sakura::ActorKey::from("0"), vec![5, 0]),
-        (areka_sakura::ActorKey::from("1"), vec![10]),
+        (dola::cue::ActorKey::from("0"), vec![5, 0]),
+        (dola::cue::ActorKey::from("1"), vec![10]),
     ]);
     let built = SwapBuilt::Shell {
         natives,

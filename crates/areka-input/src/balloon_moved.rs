@@ -3,9 +3,9 @@
 use std::rc::Rc;
 
 use areka_emo_text::place::PlaceKey;
-use areka_sakura::ActorKey;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
+use dola::cue::ActorKey;
 use wintf::ecs::pointer::{Phase, PointerState};
 
 use areka_placement::seat::seat_ghost_name;

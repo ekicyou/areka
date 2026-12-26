@@ -16,9 +16,9 @@
 
 use wintf::ecs::world::WakingSender;
 
-use areka_ghost::sink::{BootCueSink, TalkMeta};
+use areka_ghost::sink::BootCueSink;
 use areka_runtime::script_impact::{ImpactCaller, record_command};
-use areka_sakura::contract::{ScriptOrigin, TalkId};
+use areka_talk::{ScriptOrigin, TalkId, TalkMeta};
 use dola::cue::{CueCommand, TalkCue};
 use tracing::{debug, warn};
 

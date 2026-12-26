@@ -4,10 +4,10 @@ use std::path::PathBuf;
 use std::sync::mpsc;
 
 use areka_ghost::Admission;
-use areka_kanade::talk::{StartKind, TalkId};
 use areka_placement::seat::{in_seat_map, put_in_seat_map};
 use areka_runtime::spine::{RecordedCall, ScriptedShioriBackend};
 use areka_shiori_client::{ExitKind, RequestError};
+use areka_talk::{StartKind, TalkId};
 use log_capture_kit::{CapturedEvent, capture};
 
 use super::super::director::tests::{clock, on_with, play_out, tick};
