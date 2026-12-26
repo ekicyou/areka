@@ -12,6 +12,7 @@ use tracing::{debug, info, warn};
 /// 汎用プロパティ SET キューのコマンド名（`areka.` 接頭辞で ukadoc 正典のコマンド名と衝突しない）。
 ///
 /// 代入だけで、増分の `areka.prop.inc` は名前だけ予約して未実装。
+/// 台本の `\![areka.prop.set,…]` は読む段が落とすので、台本からは届かない。
 pub const PROP_SET_CUE_NAME: &str = "areka.prop.set";
 
 /// `areka.prop.set` キューの再生側の受け口。
@@ -19,6 +20,7 @@ pub const PROP_SET_CUE_NAME: &str = "areka.prop.set";
 /// [`PROP_SET_CUE_NAME`] のキャリアだけを選び、書込 key 統制（[`PersistKey::BootCount`]／
 /// [`PersistKey::VanishCount`] のみ受理）を通して `SylphyaPublisher::persist_put` へ落とす。
 /// 非キャリア・担当外のコマンド名・key 統制外・引数不足は、記録を残して読み飛ばす。
+/// キャリアを積むのは areka の中の呼び手だけで、台本の `\![…]` からは届かない。
 ///
 /// # 書込 key 統制
 ///

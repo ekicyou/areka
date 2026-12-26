@@ -11,7 +11,7 @@
 //! - 改行 `\n` / `\n[percent]` / `\n[half]` → `NewLine(NewLineRatio)`
 //!   （素の `\n` = 1.0、`percent`/100、`half` = 0.5、負値は符号付き保持）。
 //! - 選択肢 `\q[disp,target,refs...]` → `Choice`（disp/target 分離）。
-//! - `\![name,...]` → `GenericCommand`（`move` も含め、どの名前も同じ汎用の道）。
+//! - `\![name,...]` → `GenericCommand`（`move` も含め、どの名前も同じ汎用の道。書けない名前だけは `Raw`）。
 //! - 話者スコープ → `SpeakerScope`: 角括弧付き `\p[n]`、括弧なし `\pN`（0〜9・shorthand）、
 //!   および正典 bare 形 `\0`/`\h`（本体側=0）・`\1`/`\u`（相方側=1）を写像。
 //!   サーフェス `\s[...]` → `Surface`（無加工保持）、
@@ -31,7 +31,7 @@ use super::char_code::{CharCodeRead, read_char_code};
 use super::lexer::{ShorthandWord, Token};
 use super::model::{
     Anchor, CharCodeDrop, Choice, Instruction, MARKER_COMMAND, NewLineRatio, Read, ReadNote,
-    SurfaceArg,
+    SurfaceArg, is_reserved_command_name,
 };
 use std::iter::Peekable;
 use std::ops::Range;
@@ -270,9 +270,15 @@ fn decode_bare(word: &str, notes: &mut Vec<ReadNote>) -> Instruction {
         // `\![change,ghost,sequential]` と同じ値へ写す別名の転記（意味づけは消費側）。
         // 角括弧付きの `\+[…]` は正典に無いので `decode_tag` に腕を作らない。
         // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c_2b:1
-        "+" => decode_passthrough_bang(["change", "ghost", "random"].map(String::from).into()),
+        "+" => decode_passthrough_bang(
+            ["change", "ghost", "random"].map(String::from).into(),
+            notes,
+        ),
         // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5c__2b:1
-        "_+" => decode_passthrough_bang(["change", "ghost", "sequential"].map(String::from).into()),
+        "_+" => decode_passthrough_bang(
+            ["change", "ghost", "sequential"].map(String::from).into(),
+            notes,
+        ),
         // アンカーの閉じ: 角括弧の無い `\_a`。開きとの対応は読まない（判定は消費側）。
         "_a" => Instruction::AnchorEnd,
         // 手前へ出す裸の `\v`: `\j` の前例と同じく運搬名の汎用コマンドへ写す（窓をどう動かすかは
@@ -313,8 +319,8 @@ fn decode_tag(word: String, args: Vec<String>, notes: &mut Vec<ReadNote>) -> Ins
         // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cq_5b_30bf_30a4_30c8_30eb_2cID_2cr2_2cr3..._5d:1
         // ukadoc: https://ssp.shillest.net/ukadoc/manual/list_sakura_script.html#_5cq_5b_30bf_30a4_30c8_30eb_2cOnID_2cr0_2cr1_2c..._5d:1
         "q" => decode_choice(args, notes),
-        // `\!` コマンド: `move` も含め、どの名前も汎用の道。
-        "!" => decode_passthrough_bang(args),
+        // `\!` コマンド: `move` も含め、どの名前も汎用の道（書けない名前は除く）。
+        "!" => decode_passthrough_bang(args, notes),
         // 文字装飾 `\f[key,args...]`: 引数列を意味を読まずに記述順のまま転記する
         // （空のトークンも潰さない）。キーの意味付けは消費側（文字レンダリング層）が行う。
         //
@@ -463,7 +469,15 @@ fn decode_passthrough_tag(
 /// 種別空・生引数空の汎用コマンドとし、情報を捨てずエラーも送出しない。
 ///
 /// 印 `\![*]` もこの道で `MARKER_COMMAND` の汎用コマンドになる。
-fn decode_passthrough_bang(args: Vec<String>) -> Instruction {
+/// 台本から書けない名前は `Raw` にして印を付ける。
+fn decode_passthrough_bang(args: Vec<String>, notes: &mut Vec<ReadNote>) -> Instruction {
+    if args
+        .first()
+        .is_some_and(|name| is_reserved_command_name(name))
+    {
+        notes.push(ReadNote::ReservedCommand);
+        return Instruction::Raw(reconstruct_tag("!", &args));
+    }
     let mut it = args.into_iter();
     let name = it.next().unwrap_or_default();
     let raw_args: Vec<String> = it.collect();

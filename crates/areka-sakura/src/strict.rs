@@ -261,6 +261,7 @@ pub fn read_note_point(note: &areka_parsers::sakura::ReadNote) -> DetectionPoint
         ReadNote::UnknownTag => DetectionPoint::ReadUnknownTag,
         ReadNote::Unclosed => DetectionPoint::ReadUnclosed,
         ReadNote::ArgumentDefaulted => DetectionPoint::ReadDefaulted,
+        ReadNote::ReservedCommand => DetectionPoint::CommandUnhandled,
     }
 }
 
