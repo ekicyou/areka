@@ -34,6 +34,7 @@
   - exe install check: exe を机へ置く道具の自分の検査（tools/exe-install.selftest.ps1 を別のプロセスで・偽の置き場で回す）
   - load flake check: 揺れるテストの道具の自分の検査（tools/load-flake.ps1 -SelfTest を別のプロセスで・ネットを使わない）
   - mouse input check: マウス入力の道具の自分の検査（tools/mouse-input.ps1 -SelfTest を別のプロセスで・ネットを使わない）
+  - real run parts check: 帯と走りを包む道具の自分の検査（tools/real-run.selftest.ps1 を別のプロセスで・ネットを使わない・画面と入力と机に触らない）
   - app icon check: アプリアイコンの道具の自分の検査（tools/app-icon.ps1 -SelfTest を別のプロセスで・ネットを使わない）
   - cursor art check: カーソルの絵の道具の自分の検査（tools/cursor-art.ps1 -SelfTest を別のプロセスで・ネットを使わない）
   - perf loop selftest: 性能改善ループの道具の自分の検査（tools/perf/perf-loop.ps1 selftest を別のプロセスで）
@@ -111,6 +112,7 @@ if ($ChecksOnly) {
     Step 'exe install check' { pwsh -NoProfile -File tools/exe-install.selftest.ps1 }
     Step 'load flake check' { pwsh -NoProfile -File tools/load-flake.ps1 -SelfTest }
     Step 'mouse input check' { pwsh -NoProfile -File tools/mouse-input.ps1 -SelfTest }
+    Step 'real run parts check' { pwsh -NoProfile -File tools/real-run.selftest.ps1 }
     Step 'app icon check' { pwsh -NoProfile -File tools/app-icon.ps1 -SelfTest }
     Step 'cursor art check' { pwsh -NoProfile -File tools/cursor-art.ps1 -SelfTest }
     Step 'perf loop selftest' { pwsh -NoProfile -File tools/perf/perf-loop.ps1 selftest }
