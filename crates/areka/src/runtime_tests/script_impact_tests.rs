@@ -1,31 +1,40 @@
 //! 台本に書いた areka の内部の運び名が、再生・strict・`check_script` で同じに知らされ、実行されないことの檻と、
-//! インストールと更新のタグが、要求を送れたときだけ影響の記録を 1 件残すことの檻。
+//! インストールと更新のタグが、要求を送れたときだけ影響の記録を 1 件残すことの檻。低のタグと未実装のタグが
+//! 記録を増やさないことと、MCP から送った台本の記録が 1 件だけ残ることの檻も置く。
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, mpsc};
+use std::time::{Duration, Instant};
 
 use areka_ghost::dispatcher::DispatcherMsg;
 use areka_ghost::prop_sink::{PROP_SET_CUE_NAME, PropSetCueSink};
 use areka_ghost::sink::{BootCueSink, TalkMeta, TalkRunner, TalkSender};
+use areka_mcp::tools::{ToolCall, ToolRequest, outcome, sakurascript};
 use areka_parsers::sakura::{
     Instruction, JUMP_TAG_CARRIER, ReadNote, is_reserved_command_name, parse_noted,
 };
 use areka_runtime::consumer_ledger::ConsumerLedger;
 use areka_runtime::consumer_ledger::test_support::{carrier_cue, ledger_keys, samples};
-use areka_runtime::impact_table::{Impact, impact_of_command};
+use areka_runtime::impact_table::{IMPACT_ROWS, Impact, Second, TagForm, impact_of_command};
 use areka_runtime::script_impact::IMPACT_TARGET;
+use areka_runtime::spine::RecordedCall;
 use areka_runtime::strict_judges::ArekaStrictJudges;
 use areka_sakura::contract::ScriptOrigin;
 use areka_sakura::strict::{MSG_UNKNOWN_COMMAND, RECORD_TARGET, StrictHooks};
 use areka_sakura::{SakuraMsg, StartTalk, SystemVarSnapshot, TalkId, talk_handler};
+use areka_session::ghost_switch_test_support::{FakeShiori, standard_script};
+use areka_session::readme::ReadmeRequest;
+use areka_session::readme::readme_cue::ReadmeCueSink;
 use areka_sylphya::store::{MemBackend, StoreBackend};
 use areka_sylphya::{PersistKey, PersistScope, ScopeRoots, SylphyaInit, load_scope, spawn_sylphya};
 use dola::cue::{CueCommand, CueSink, TalkCue};
 use log_capture_kit::{CapturedEvent, capture};
+use wintf::ecs::widget::bitmap_source::WintfTaskPool;
 
 use crate::install::install_cue::InstallCueSink;
 use crate::mcp::check_script_judge::diagnose;
+use crate::sample_test_support::switch_rig;
 use crate::update::update_cue::UpdateCueSink;
 
 /// 届いた合図を全部控える受け口。
@@ -209,6 +218,7 @@ const URL: &str = "https://example.com/hana.nar";
 /// 1 つのタグを、起動時に登録した受け口の複製へ配った結果。
 struct Sent {
     requests: usize,
+    opened: Vec<ReadmeRequest>,
     events: Vec<CapturedEvent>,
 }
 
@@ -228,6 +238,32 @@ impl Sent {
             .map(|ev| ev.field_str("event").expect("呼び名がある"))
             .collect()
     }
+
+    /// 影響の記録と、開くときに記録へ載る段の付いた要求の数。
+    fn marks(&self) -> usize {
+        let stamped = self.opened.iter().filter(|request| {
+            matches!(
+                request,
+                ReadmeRequest::Open {
+                    impact: Some(_),
+                    ..
+                }
+            )
+        });
+        self.impacts().len() + stamped.count()
+    }
+
+    /// タグが届いた受け口の数（読み飛ばした数と、要求を送った数の和）。
+    fn delivered(&self) -> usize {
+        let skips = ["install_cue_skip", "update_cue_skip", "readme_cue_skip"].map(|skip| {
+            self.events
+                .iter()
+                .filter(|ev| ev.field_str("event") == Some(skip))
+                .count()
+        });
+        assert!(skips.iter().all(|count| *count <= 1), "{skips:?}");
+        skips.iter().sum::<usize>() + self.requests + self.opened.len()
+    }
 }
 
 /// 送れた要求を数えるだけで、窓口は回さない。
@@ -239,10 +275,12 @@ fn send(
 ) -> Sent {
     let (install_tx, install_rx) = wintf::ecs::world::waking_channel();
     let (update_tx, update_rx) = wintf::ecs::world::waking_channel();
-    let receivers = receivers.then_some((install_rx, update_rx));
-    let registered: [Box<dyn BootCueSink>; 2] = [
+    let (open_tx, open_rx) = mpsc::channel();
+    let receivers = receivers.then_some((install_rx, update_rx, open_rx));
+    let registered: [Box<dyn BootCueSink>; 3] = [
         Box::new(InstallCueSink::with_readonly(install_tx, readonly)),
         Box::new(UpdateCueSink::with_readonly(update_tx, readonly)),
+        Box::new(ReadmeCueSink::new(open_tx)),
     ];
     let meta = TalkMeta {
         sender,
@@ -259,10 +297,15 @@ fn send(
             copy.emit(carrier_cue(name, args));
         }
     });
-    let requests = receivers.map_or(0, |(install, update)| {
-        install.try_iter().count() + update.try_iter().count()
+    let (requests, opened) = receivers.map_or((0, Vec::new()), |(install, update, open)| {
+        let requests = install.try_iter().count() + update.try_iter().count();
+        (requests, open.try_iter().collect())
     });
-    Sent { requests, events }
+    Sent {
+        requests,
+        opened,
+        events,
+    }
 }
 
 fn from_mcp() -> (ScriptOrigin, TalkSender) {
@@ -412,4 +455,172 @@ fn a_copy_forgets_the_caller_of_the_talk_it_was_copied_from() {
             .collect();
         assert_eq!(by, [Some("unknown")], "{name}");
     }
+}
+
+#[test]
+fn low_tags_reach_every_recording_sink_and_add_no_record() {
+    let tags: Vec<_> = samples()
+        .into_iter()
+        .filter_map(|(name, _, args)| Some((name, impact_of_command(name, &args)?, args)))
+        .collect();
+    let low = tags.iter().filter(|(_, impact, _)| *impact == Impact::Low);
+    assert!((1..tags.len()).contains(&low.count()), "{tags:?}");
+
+    for talk in [(ScriptOrigin::GHOST, TalkSender::Runner), from_mcp()] {
+        for (name, impact, args) in &tags {
+            let sent = send((name, args), talk.clone(), false, true);
+            let case = format!("{name} {args:?} {talk:?}");
+            assert_eq!(sent.delivered(), 3, "{case}");
+            // 中と高の行は、同じ足場が記録を見落とさないことの対照になる。
+            assert_eq!(sent.marks(), usize::from(*impact > Impact::Low), "{case}");
+            if *impact == Impact::Low {
+                assert!(sent.names().is_empty(), "{case}: {:?}", sent.names());
+            }
+        }
+    }
+}
+
+#[test]
+fn unimplemented_medium_and_high_tags_add_no_record() {
+    let ledger = ConsumerLedger::canonical();
+    let tags: Vec<(&str, Vec<&str>)> = IMPACT_ROWS
+        .iter()
+        .filter(|row| row.impact > Impact::Low)
+        .filter_map(|row| match row.form {
+            TagForm::Command {
+                name,
+                first,
+                second,
+            } if ledger.consumer_of(name, first).is_none() => {
+                let second = match second {
+                    Second::Any => Some("localhost"),
+                    Second::Is(word) => Some(word),
+                    Second::Written => Some(r"C:\a.nar"),
+                    Second::Omitted => None,
+                };
+                Some((name, first.into_iter().chain(second).collect()))
+            }
+            _ => None,
+        })
+        .collect();
+    assert!(
+        tags.contains(&("execute", vec!["ping", "localhost"])),
+        "{tags:?}"
+    );
+
+    for (name, args) in &tags {
+        assert!(impact_of_command(name, args) > Some(Impact::Low), "{name}");
+        let sent = send((name, args), from_mcp(), false, true);
+        assert_eq!(sent.delivered(), 3, "{name} {args:?}");
+        assert_eq!(sent.marks(), 0, "{name} {args:?}");
+        assert!(sent.names().is_empty(), "{name}: {:?}", sent.names());
+    }
+    let implemented = send(
+        ("execute", &["install", "path", ARCHIVE]),
+        from_mcp(),
+        false,
+        true,
+    );
+    assert_eq!((implemented.delivered(), implemented.marks()), (3, 1));
+}
+
+/// 受け付けられるまで送り直す時間の上限。
+const ACCEPT_WITHIN: Duration = Duration::from_secs(60);
+
+#[test]
+fn a_script_sent_by_mcp_leaves_exactly_one_impact_record() {
+    const TAG: &str = r"\![updateother,--shell=在りもしない名前]";
+    let ((), events) = capture(|| {
+        let shiori = FakeShiori::Scripted(Box::new(|| {
+            standard_script(r"\0A\e").get("OnProbe", Ok(None))
+        }));
+        let mut rig = switch_rig(vec![("A", shiori)]);
+        rig.world.insert_resource(WintfTaskPool::with_threads(1));
+        rig.wire_app_memory();
+        rig.plant_boot_record("A");
+        rig.boot("A");
+        let (requests, inbox) = mpsc::channel();
+        crate::mcp::install(&mut rig.world, inbox);
+
+        // 起動の挨拶の再生が終わるまでは断られる。
+        let started = Instant::now();
+        loop {
+            let (request, pending) = ToolRequest::new(ToolCall::Sakurascript(sakurascript::Args {
+                script: format!(r"{TAG}\![raise,OnProbe]\e"),
+                ghost_name: None,
+                strict: None,
+            }));
+            requests.send(request).expect("窓口は開いている");
+            let mut answer = None;
+            assert!(
+                rig.pump_talking_until(|_| {
+                    answer = pending.try_answer().ok().flatten().map(|a| a.outcome);
+                    answer.is_some()
+                }),
+                "sakurascript の答えが届かない"
+            );
+            if answer == Some(outcome::ok("")) {
+                break;
+            }
+            let busy = outcome::ng("the ghost cannot accept a script now");
+            assert_eq!(answer, Some(busy));
+            assert!(
+                started.elapsed() < ACCEPT_WITHIN,
+                "起動の挨拶が終わらず、台本が受け付けられない"
+            );
+        }
+
+        // 後ろの `raise` が届いたら、窓口が前の要求を取り出す回りをもう 1 回だけ回す。
+        let mut turns_after_probe = 0;
+        assert!(
+            rig.pump_talking_until(|rig| {
+                let probed =
+                    rig.calls("A").iter().flatten().any(
+                        |call| matches!(call, RecordedCall::Get { id, .. } if id == "OnProbe"),
+                    );
+                turns_after_probe += usize::from(probed);
+                turns_after_probe == 2
+            }),
+            "台本の最後のタグまで再生されない"
+        );
+        assert!(rig.shutdown(), "ゴーストを降ろせない");
+    });
+
+    let impacts: Vec<_> = events
+        .iter()
+        .filter(|ev| ev.target == IMPACT_TARGET)
+        .collect();
+    assert_eq!(impacts.len(), 1, "{impacts:?}");
+    for (field, expected) in [
+        ("event", "script_impact"),
+        ("impact", "medium"),
+        ("by", "mcp:sakurascript"),
+    ] {
+        assert_eq!(impacts[0].field_str(field), Some(expected));
+    }
+    assert_eq!(impacts[0].field("tag"), Some(TAG));
+
+    // 名前が引けずに断られ、取りに行くスレッドは起きない。
+    let update: Vec<_> = events
+        .iter()
+        .filter_map(|ev| Some((ev.field_str("event")?, ev)))
+        .filter(|(name, _)| name.starts_with("update_"))
+        .collect();
+    let refused: Vec<_> = update
+        .iter()
+        .filter(|(_, ev)| ev.level <= tracing::Level::INFO)
+        .map(|(name, ev)| (*name, ev.field_str("reason"), ev.field("verdict")))
+        .collect();
+    assert_eq!(
+        refused,
+        [
+            ("update_target_skipped", Some("name_not_found"), None),
+            ("update_refused", Some("script"), Some("NoTargets")),
+        ]
+    );
+    assert!(
+        update
+            .iter()
+            .all(|(name, _)| *name != "update_worker_spawned")
+    );
 }

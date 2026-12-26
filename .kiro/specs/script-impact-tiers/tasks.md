@@ -201,7 +201,7 @@
   - _Requirements: 2.2, 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 5.9, 7.2_
 
 - [ ] 6. 通しの確かめと、残りの文書
-- [ ] 6.1 低のタグで記録が増えないことと、MCP からの通しの 1 本を確かめる
+- [x] 6.1 低のタグで記録が増えないことと、MCP からの通しの 1 本を確かめる
   - 見本の表のうち段が低の行を 3 つの受け口の全部へ配り、影響の記録が 0 件なことを見る
   - `SwitchRig` のゴーストへ MCP の `sakurascript` で `\![updateother,--shell=在りもしない名前]` を送り、`by="mcp:sakurascript"` の記録が 1 件だけ残ることを見る。道具そのものの記録は残らず、答えの本文は今と同じである。名前が引けないので、通信へは進まない。起動の挨拶が終わるまで台本は断られるので、`OK` が返るまで送り直す
   - 未実装の中・高のタグ（例 `\![execute,ping,localhost]`）を 3 つの受け口へ配っても、影響の記録が 0 件なことを見る
@@ -291,3 +291,4 @@
 - 範囲外の申し送り: 5.3 の 1 回目の走り（ほかのビルドと並べていた）で、`alloc_talk_shiori_tests::a_long_emo2_talk_through_shiori_leaves_nothing_beyond_a_short_one` が 1 回だけ赤になった（長い → 短い +24 B、短い → 短い −56 B。どちらも確保と解放の回数は同じ）。単独の 18 回（受け口の在る形と無い形で 9 回ずつ）と、その後の組の走りは緑。原因は未特定。控えはトークの写しと一緒に落ち、漏れなら確保の回数が解放より多くなるので、足した受け口が原因とは考えにくい。`alloc_talk_*` がまれに赤になることは、`audit-app-leftovers` と `reactor-compact-text` の記録にも在る。
 - 5.4: 切り替えが完了した後まで待たされた `set_property` の書き込みは、前のゴーストの sylphya が閉じているので `Failed` になる。書けていないので記録も残らない（要件 9.3 のとおり）。書き込みが失われること自体は列と終了の作りによるもので、この spec の外。`areka-tools.md` ⑻ の「残る値の名前 7 つ」は手書きなので、書ける名前を足す spec はここも直す。
 - 5.6: 引数の無い `\![open,file]` は今の `check_script` では診断 0 件で、段の行だけが返る（引数の診断は、未着地の `check-script-arg-checks` が足す）。5.6 の本文の期待を直した。6.2 で同 spec の brief へ申し送る: 着地したら `open_file_without_an_argument_is_listed` の期待に `unreadable_argument` の 1 行を足し、テストの上のコメントを消す。`impact_lines` は変えなくてよい。
+- 6.1: 制限の表に、記録を残す 3 つの受け口の行が無いことは、`RESTRICTIONS` が `pub(crate)` なので `areka-runtime` の `impact_table_tests.rs` に 1 本足して固定した。`script_restriction` と `user_break_cue` のテストは `areka-runtime --lib`、開く系の記録のテストは `areka-session --lib opener` に在る（`areka --bins` で絞ると 0 件に当たる）。未実装のタグのうち `\!` でないもの（`\6`・`\7`・`\m[…]`）は `Raw` になって合図を作らないので、受け口には届かない。

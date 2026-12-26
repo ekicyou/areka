@@ -3,6 +3,7 @@
 use super::*;
 use crate::consumer_ledger::test_support::ledger_keys;
 use crate::consumer_ledger::{CommandConsumer, ConsumerLedger};
+use crate::script_restriction::{RESTRICTIONS, RestrictedTag};
 use areka_parsers::sakura::{is_reserved_command_name, parse_noted};
 use areka_sylphya::keytable::{ByName, Home, KEY_TABLE};
 use std::collections::BTreeMap;
@@ -341,5 +342,29 @@ fn medium_and_high_commands_go_only_to_sinks_that_record() {
     assert!(
         unrecorded.is_empty(),
         "段が中か高なのに、記録を残さない受け口が担当する: {unrecorded:?}"
+    );
+}
+
+#[test]
+fn no_tag_restricted_by_its_origin_goes_to_a_sink_that_records() {
+    use CommandConsumer::{InstallSink, ReadmeSink, UpdateSink};
+    let ledger = ConsumerLedger::canonical();
+    let consumers: Vec<_> = RESTRICTIONS
+        .iter()
+        .filter_map(|row| match row.tag {
+            RestrictedTag::Command { name, selector } => {
+                Some((row.display, ledger.consumer_of(name, Some(selector))?))
+            }
+            RestrictedTag::Umsg => None,
+        })
+        .collect();
+    assert!(!consumers.is_empty());
+    let recorded: Vec<_> = consumers
+        .iter()
+        .filter(|(_, consumer)| matches!(consumer, ReadmeSink | InstallSink | UpdateSink))
+        .collect();
+    assert!(
+        recorded.is_empty(),
+        "出どころで止めるタグを、影響の記録を残す受け口が担当する: {recorded:?}"
     );
 }
