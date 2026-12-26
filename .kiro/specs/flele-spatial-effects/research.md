@@ -467,6 +467,17 @@ IID は、`IXAPO` が `A410B984-9839-4819-A0BE-2856AE6B3ADB`、`IXAPOParameters`
 - リミッターを XAPO として本物のマスターで鳴らすことと、耳での確かめ。
 - 長い時間の連続の走り。
 
+### 11.7 arm64 の `xaudio2.lib` の確かめ
+
+2026-12-26 に、SDK 10.0.28000.0 の `Lib\10.0.28000.0\um\arm64\xaudio2.lib`（インポートライブラリ）を、`dumpbin /headers`（MSVC 14.52.37025）で読んだ。出力から、2 つの関数の項の機種・DLL 名・記号名を見た〔測〕。
+
+| 関数 | DLL | 序数 | ARM64 の項 | ARM64EC の項 |
+|---|---|---|---|---|
+| `XAudio2CreateWithVersionInfo` | `XAudio2_9.dll` | 9 | 在る | 在る |
+| `CreateAudioReverb` | `XAudio2_9.dll` | 2 | 在る | 在る |
+
+arm64 の `XAudio2_9.dll` そのものは確かめていない。確かめたのはインポートライブラリの記載だけである。
+
 ## 12. 設計の段で決めたこと
 
 ### 12.1 8 節の問いの答え

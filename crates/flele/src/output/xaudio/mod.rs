@@ -5,6 +5,7 @@ mod callback;
 #[path = "mod_tests.rs"]
 mod tests;
 mod voice;
+mod xapo;
 
 use std::collections::BTreeMap;
 use std::ops::Deref;

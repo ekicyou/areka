@@ -16,6 +16,7 @@ mod bindings;
     reason = "windows-bindgen は、関数の表だけを使うコールバックにも呼ぶ側のメソッドを出す"
 )]
 mod bindings_uncalled;
+mod dsp;
 mod dynlib;
 mod engine;
 mod output;
