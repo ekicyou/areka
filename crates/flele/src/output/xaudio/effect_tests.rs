@@ -1,4 +1,5 @@
-use std::sync::{Mutex, MutexGuard};
+use std::hint::black_box;
+use std::sync::{Barrier, Mutex, MutexGuard};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -11,6 +12,9 @@ use crate::bindings::{
     WAVE_FORMAT_IEEE_FLOAT, XAUDIO2_BUFFER, XAUDIO2_COMMIT_NOW, XAUDIO2_SEND_DESCRIPTOR,
     XAUDIO2_VOICE_DETAILS, XAUDIO2_VOICE_SENDS,
 };
+use crate::dsp::equalizer::solve;
+use crate::dsp::sound_chain::{ChainParams, SoundChain, VoiceEffects};
+use crate::effects::Muffle;
 use crate::output::Output;
 use crate::types::Bus;
 
@@ -76,7 +80,8 @@ fn probe(add: f32) -> (IUnknown, Arc<Mutex<Seen>>, Arc<AtomicBool>) {
         seen: Arc::clone(&seen),
         add,
     };
-    (Effect::create(probe, Arc::clone(&abnormal)), seen, abnormal)
+    let (effect, _) = Effect::create(probe, crate::now, Arc::clone(&abnormal));
+    (effect, seen, abnormal)
 }
 
 fn params() -> Params {
@@ -361,4 +366,202 @@ fn an_effect_is_inserted_into_a_real_master_that_already_exists() {
     assert_eq!(Arc::strong_count(&seen), 2);
     drop(output);
     assert_eq!(Arc::strong_count(&seen), 1);
+}
+
+thread_local! {
+    static TIME: Cell<i64> = const { Cell::new(0) };
+}
+
+/// テストが自分のスレッドで進める時計。
+fn hand_clock() -> i64 {
+    TIME.get()
+}
+
+/// 48,000 Hz・ステレオで、1 回に 480 フレームまで処理する、音の加工。
+fn sound(effects: &VoiceEffects) -> (IXAPO, LoudnessReader, Arc<AtomicBool>) {
+    let abnormal = Arc::new(AtomicBool::new(false));
+    let chain = SoundChain::new(&chain_params(effects));
+    let (effect, reader) = Effect::create(chain, hand_clock, Arc::clone(&abnormal));
+    let xapo = effect.cast::<IXAPO>().unwrap();
+    lock(&xapo, &format(2, 32), 480).unwrap();
+    (xapo, reader, abnormal)
+}
+
+fn chain_params(effects: &VoiceEffects) -> ChainParams {
+    ChainParams::new(effects, &solve(&effects.equalizer, 48_000.0), 48_000.0)
+}
+
+fn metered() -> VoiceEffects {
+    VoiceEffects {
+        metered: true,
+        ..VoiceEffects::default()
+    }
+}
+
+/// 480 フレームのステレオの、決まった乱数の列（-0.5〜0.5）。
+fn noise() -> Vec<f32> {
+    let mut seed = 1_u32;
+    (0..960)
+        .map(|_| {
+            seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (seed >> 8) as f32 / (1 << 24) as f32 - 0.5
+        })
+        .collect()
+}
+
+#[test]
+fn the_measured_loudness_comes_with_the_time_of_its_pass() {
+    TIME.set(100);
+    let (xapo, reader, _) = sound(&metered());
+    TIME.set(200);
+    let at = |value, time| Loudness { value, time };
+    assert_eq!(reader.read(), at(0.0, 100));
+    process(&xapo, &mut [0.5; 960], 2, VALID, true);
+    TIME.set(300);
+    assert_eq!(reader.read(), at(50.0, 200));
+    process(&xapo, &mut [0.25; 960], 2, VALID, true);
+    assert_eq!(reader.read(), at(25.0, 300));
+    process(&xapo, &mut [9.0; 960], 2, SILENT, true);
+    assert_eq!(reader.read(), at(0.0, 300));
+}
+
+#[test]
+fn a_sound_that_is_not_metered_keeps_the_first_loudness() {
+    TIME.set(100);
+    let (xapo, reader, _) = sound(&VoiceEffects::default());
+    TIME.set(200);
+    process(&xapo, &mut [0.5; 960], 2, VALID, true);
+    let first = Loudness {
+        value: 0.0,
+        time: 100,
+    };
+    assert_eq!(reader.read(), first);
+}
+
+#[test]
+fn a_loudness_being_rewritten_is_not_read() {
+    TIME.set(100);
+    let (xapo, reader, _) = sound(&metered());
+    process(&xapo, &mut [0.5; 960], 2, VALID, true);
+    let before = reader.read();
+    assert_eq!(before.value, 50.0);
+    reader.slot.time.store(REWRITING, Ordering::SeqCst);
+    reader.slot.value.store(9.0_f32.to_bits(), Ordering::SeqCst);
+    assert_eq!(reader.read(), before);
+    process(&xapo, &mut [0.25; 960], 2, VALID, true);
+    assert_eq!(reader.read().value, 25.0);
+}
+
+#[test]
+fn a_reader_never_sees_the_time_of_another_loudness() {
+    const WRITES: i64 = 200_000;
+    let of = |time: i64| Loudness {
+        value: time as f32,
+        time,
+    };
+    TIME.set(0);
+    let (_xapo, reader, _) = sound(&metered());
+    let slot = Arc::clone(&reader.slot);
+    let start = Barrier::new(2);
+    thread::scope(|scope| {
+        let writer = scope.spawn(|| {
+            start.wait();
+            (1..=WRITES).for_each(|time| slot.write(of(time)));
+        });
+        start.wait();
+        let mut last = 0;
+        while !writer.is_finished() {
+            let loudness = reader.read();
+            assert_eq!(loudness, of(loudness.time));
+            assert!(loudness.time >= last);
+            last = loudness.time;
+        }
+    });
+    assert_eq!(reader.read(), of(WRITES));
+}
+
+#[test]
+fn a_sound_plays_on_after_an_abnormal_value() {
+    let effects = VoiceEffects {
+        equalizer: vec![6.0; 31],
+        preamp: 3.0,
+        muffle: Some(Muffle::LowPass { cutoff: 2_000.0 }),
+        distance: 4.0,
+        metered: true,
+    };
+    let input = noise();
+    let (fresh, fresh_reader, _) = sound(&effects);
+    let mut expected = input.clone();
+    process(&fresh, &mut expected, 2, VALID, true);
+    for bad in [f32::NAN, f32::INFINITY, 1e30] {
+        let (xapo, reader, abnormal) = sound(&effects);
+        process(&xapo, &mut input.clone(), 2, VALID, true);
+        assert!(!abnormal.load(Ordering::Relaxed));
+
+        let mut broken = input.clone();
+        broken[500] = bad;
+        process(&xapo, &mut broken, 2, VALID, true);
+        assert!(abnormal.load(Ordering::Relaxed));
+        assert!(broken.iter().all(|sample| sample.abs() <= LIMIT));
+        assert!((0.0..=100.0).contains(&reader.read().value));
+
+        let mut samples = input.clone();
+        process(&xapo, &mut samples, 2, VALID, true);
+        assert_eq!(samples, expected);
+        assert_eq!(reader.read().value, fresh_reader.read().value);
+        assert!(reader.read().value > 0.0);
+    }
+}
+
+#[test]
+#[ignore = "load: run alone with --release --nocapture"]
+fn load_of_eight_stereo_sounds_with_31_bands() {
+    const SOUNDS: usize = 8;
+    const BLOCKS: usize = 2_000;
+    const BLOCK_MS: f64 = 10.0;
+    let effects = |distance| VoiceEffects {
+        equalizer: (0..31).map(|i| [12.0, -12.0][i % 2]).collect(),
+        distance,
+        ..metered()
+    };
+    let params = [2.0, 3.0].map(|distance| chain_params(&effects(distance)));
+    let input = noise();
+    for (name, moving) in [
+        ("eq not moving", false),
+        ("distance changed every block", true),
+    ] {
+        let sounds: [_; SOUNDS] = std::array::from_fn(|_| {
+            let (xapo, reader, _) = sound(&effects(2.0));
+            let parameters = xapo.cast::<IXAPOParameters>().unwrap();
+            (xapo, parameters, reader)
+        });
+        let mut times: Vec<f64> = (0..BLOCKS)
+            .map(|block| {
+                let mut buffers: [_; SOUNDS] = std::array::from_fn(|_| input.clone());
+                let started = Instant::now();
+                for ((xapo, parameters, _), samples) in sounds.iter().zip(&mut buffers) {
+                    if moving {
+                        let params = &raw const params[(block + 1) % 2];
+                        // SAFETY: `params` は呼び出しの間生きていて、大きさも合う。
+                        unsafe {
+                            parameters.SetParameters(params.cast(), size_of::<ChainParams>() as u32)
+                        };
+                    }
+                    process(xapo, black_box(samples), 2, VALID, true);
+                }
+                let elapsed = started.elapsed().as_secs_f64() * 1_000.0;
+                black_box(&buffers);
+                elapsed
+            })
+            .collect();
+        assert!(
+            sounds
+                .iter()
+                .all(|(_, _, reader)| reader.read().value > 0.0)
+        );
+        times.sort_by(f64::total_cmp);
+        let median = times[BLOCKS / 2];
+        let percent = median / BLOCK_MS * 100.0;
+        println!("load: {name}: median {median:.3} ms = {percent:.2}% of a block");
+    }
 }

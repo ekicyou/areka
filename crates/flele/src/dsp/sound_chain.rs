@@ -9,8 +9,10 @@
 #[path = "sound_chain_tests.rs"]
 mod tests;
 
+use std::f32::consts::TAU;
+
 use super::Processor;
-use super::section::{self, GROUP, GroupState, Section};
+use super::section::{self, GROUP, GroupState, NEGLIGIBLE, Section};
 use crate::effects::Muffle;
 
 const EQUALIZER_GROUPS: usize = 4;
@@ -34,6 +36,7 @@ pub(crate) struct ChainParams {
     /// 振幅の倍率。
     preamp: f32,
     sections: [[Section; GROUP]; GROUPS],
+    /// 距離のこもりが、1 サンプルで新しい音へ寄る割合。1 で素通し。
     distance: f32,
     metered: u32,
 }
@@ -57,10 +60,12 @@ impl ChainParams {
                 *high_pass = Section::high_pass(low, sample_rate);
             }
         }
+        // 距離が 1 以下なら境目は無限大になり、割合はちょうど 1 になる。
+        let cutoff = 20_000.0 / (effects.distance - 1.0).max(0.0);
         Self {
             preamp: 10_f32.powf(effects.preamp / 20.0),
             sections,
-            distance: effects.distance,
+            distance: -(-TAU * cutoff / sample_rate).exp_m1(),
             metered: effects.metered.into(),
         }
     }
@@ -71,7 +76,10 @@ pub(crate) struct SoundChain {
     params: ChainParams,
     preamp: Ramp,
     groups: [Group; GROUPS],
-    /// 新しい値へ移すフレーム数。
+    distance: Ramp,
+    /// 距離のこもりが、チャンネルごとに最後に出したサンプル。
+    distant: Vec<f32>,
+    /// 新しい値へ移すフレーム数。距離のこもりだけは、この 3 倍。
     length: usize,
 }
 
@@ -82,6 +90,8 @@ impl SoundChain {
             params: *params,
             preamp: Ramp::new(params.preamp),
             groups: params.sections.map(Group::new),
+            distance: Ramp::new(params.distance),
+            distant: Vec::new(),
             length: 1,
         }
     }
@@ -95,10 +105,12 @@ impl Processor for SoundChain {
         for group in &mut self.groups {
             group.states = vec![GroupState::default(); channels];
         }
+        self.distant = vec![0.0; channels];
     }
 
     fn set_params(&mut self, params: &ChainParams) {
         self.preamp.retarget(params.preamp, self.length);
+        self.distance.retarget(params.distance, 3 * self.length);
         let sections = self.params.sections.iter().zip(&params.sections);
         for (group, (old, new)) in self.groups.iter_mut().zip(sections) {
             if old != new {
@@ -114,14 +126,52 @@ impl Processor for SoundChain {
         for group in &mut self.groups {
             group.process(samples);
         }
-        None
+        let level = (self.params.metered != 0).then(|| loudness(channels, samples));
+        self.move_away(channels, samples);
+        level
     }
 
     fn reset(&mut self) {
         for group in &mut self.groups {
             group.states.fill(GroupState::default());
         }
+        self.distant.fill(0.0);
     }
+}
+
+impl SoundChain {
+    /// 距離のこもりを掛ける。
+    fn move_away(&mut self, channels: usize, samples: &mut [f32]) {
+        for frame in samples.chunks_exact_mut(channels) {
+            let a = self.distance.next();
+            for (last, sample) in self.distant.iter_mut().zip(frame) {
+                // 素通しの間も覚え続けて、かけ始めを滑らかにする。式のままでは丸めでビットが変わる。
+                *last = if a == 1.0 {
+                    *sample
+                } else {
+                    *last + a * (*sample - *last)
+                };
+                *sample = *last;
+            }
+        }
+        for last in &mut self.distant {
+            if last.abs() < NEGLIGIBLE {
+                *last = 0.0;
+            }
+        }
+    }
+}
+
+/// チャンネルごとの実効値の最大（0〜100）。
+fn loudness(channels: usize, samples: &[f32]) -> f32 {
+    let frames = (samples.len() as f32 / channels as f32).max(1.0);
+    let squares = (0..channels).map(|channel| {
+        let samples = samples.iter().skip(channel).step_by(channels);
+        samples.map(|sample| sample * sample).sum::<f32>()
+    });
+    // `max` は数でない値を捨てるので、壊れた音でも 0〜100 に収まる。
+    let loudest = squares.fold(0.0, f32::max);
+    ((loudest / frames).sqrt() * 100.0).min(100.0)
 }
 
 /// 1 フレームごとに同じ幅で動く倍率。
@@ -155,18 +205,24 @@ impl Ramp {
             return;
         }
         for frame in samples.chunks_exact_mut(channels) {
-            if self.left > 0 {
-                self.left -= 1;
-                self.value = if self.left == 0 {
-                    self.to
-                } else {
-                    self.value + self.step
-                };
-            }
+            let value = self.next();
             for sample in frame {
-                *sample *= self.value;
+                *sample *= value;
             }
         }
+    }
+
+    /// 次のフレームの倍率。
+    fn next(&mut self) -> f32 {
+        if self.left > 0 {
+            self.left -= 1;
+            self.value = if self.left == 0 {
+                self.to
+            } else {
+                self.value + self.step
+            };
+        }
+        self.value
     }
 }
 

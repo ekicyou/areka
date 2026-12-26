@@ -21,7 +21,7 @@ use std::f64;
 pub(crate) const GROUP: usize = 8;
 
 /// これより小さい状態は 0 にする。無音の間に、桁の小さすぎる数で計算が遅くなるのを防ぐ。
-const NEGLIGIBLE: f32 = 1e-15;
+pub(super) const NEGLIGIBLE: f32 = 1e-15;
 
 /// 作れる上限の周波数。
 pub(crate) fn usable(sample_rate: f32) -> f32 {

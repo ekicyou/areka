@@ -12,11 +12,11 @@
 #[path = "effect_tests.rs"]
 mod tests;
 
-use std::cell::UnsafeCell;
+use std::cell::{Cell, UnsafeCell};
 use std::ffi::c_void;
 use std::mem::ManuallyDrop;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, Ordering};
 
 use windows_core::{BOOL, GUID, HRESULT, IUnknown, Result, implement};
 
@@ -29,6 +29,7 @@ use crate::bindings::{
     XAUDIO2_EFFECT_DESCRIPTOR,
 };
 use crate::dsp::Processor;
+use crate::effects::Loudness;
 
 const S_OK: HRESULT = HRESULT(0);
 const XAPO_E_FORMAT_UNSUPPORTED: HRESULT = HRESULT(0x8897_0001_u32 as i32);
@@ -45,6 +46,8 @@ const LIMIT: f32 = 10_000.0;
 #[implement(IXAPO, IXAPOParameters)]
 pub(super) struct Effect<P: Processor> {
     state: AudioCell<State<P>>,
+    clock: fn() -> i64,
+    loudness: Arc<LoudnessSlot>,
     abnormal: Arc<AtomicBool>,
 }
 
@@ -60,18 +63,83 @@ struct AudioCell<T>(UnsafeCell<T>);
 // 順に呼び、`LockForProcess` と解放をそれらに重ねない（`xapo.h` の約束）。このクレートはどれも自分では呼ばない。
 unsafe impl<T: Send> Sync for AudioCell<T> {}
 
+/// 音声のスレッドが 1 本だけで書く、最も新しい測った音量。
+struct LoudnessSlot {
+    /// 書き換え中は [`REWRITING`]。
+    time: AtomicI64,
+    /// `f32` のビット。
+    value: AtomicU32,
+}
+
+const REWRITING: i64 = i64::MIN;
+const READ_RETRIES: usize = 4;
+
+impl LoudnessSlot {
+    fn write(&self, loudness: Loudness) {
+        // 3 つの書き込みがこの順に見えないと、読む側が違う回の組を読む。
+        self.time.store(REWRITING, Ordering::SeqCst);
+        self.value.store(loudness.value.to_bits(), Ordering::SeqCst);
+        self.time.store(loudness.time, Ordering::SeqCst);
+    }
+
+    /// 書き換え中か、読む間に書き換わったなら `None`。
+    fn read(&self) -> Option<Loudness> {
+        let time = self.time.load(Ordering::SeqCst);
+        let value = f32::from_bits(self.value.load(Ordering::SeqCst));
+        let settled = time != REWRITING && self.time.load(Ordering::SeqCst) == time;
+        settled.then_some(Loudness { value, time })
+    }
+}
+
+/// 測った音量を、音声のスレッドを待たせずに読む口。
+pub(super) struct LoudnessReader {
+    slot: Arc<LoudnessSlot>,
+    /// 前に読めた値。
+    last: Cell<Loudness>,
+}
+
+impl LoudnessReader {
+    /// 最も新しい値。まだ 1 度も測っていなければ、大きさ 0 と加工を作った時刻。
+    pub(super) fn read(&self) -> Loudness {
+        if let Some(newest) = (0..=READ_RETRIES).find_map(|_| self.slot.read()) {
+            self.last.set(newest);
+        }
+        self.last.get()
+    }
+}
+
 impl<P: Processor> Effect<P> {
     /// `abnormal` は、出してはいけない値を 0 に替えたときに立つ。下ろすのは読む側。
-    pub(super) fn create(processor: P, abnormal: Arc<AtomicBool>) -> IUnknown {
-        Self {
+    ///
+    /// `clock` は音声のスレッドから呼ぶので、確保・ロック・待ち・記録をしないこと。
+    pub(super) fn create(
+        processor: P,
+        clock: fn() -> i64,
+        abnormal: Arc<AtomicBool>,
+    ) -> (IUnknown, LoudnessReader) {
+        let silence = Loudness {
+            value: 0.0,
+            time: clock(),
+        };
+        let loudness = Arc::new(LoudnessSlot {
+            time: AtomicI64::new(silence.time),
+            value: AtomicU32::new(silence.value.to_bits()),
+        });
+        let reader = LoudnessReader {
+            slot: Arc::clone(&loudness),
+            last: Cell::new(silence),
+        };
+        let effect = Self {
             state: AudioCell(UnsafeCell::new(State {
                 processor,
                 channels: 0,
                 max_frames: 0,
             })),
+            clock,
+            loudness,
             abnormal,
-        }
-        .into()
+        };
+        (effect.into(), reader)
     }
 
     /// `voice` に挿してある中身へ値を渡す。音声のスレッドが、次の区切りの前に受け取る。
@@ -277,7 +345,10 @@ impl<P: Processor> IXAPO_Impl for Effect_Impl<P> {
             // SAFETY: 大きさは上と同じで、初期化も済んでいる。上書きの形だけを受けるので出口も同じ場所を指し、
             // `Process` の間は、ほかの誰も触らない。
             let samples = unsafe { std::slice::from_raw_parts_mut(buffer, length) };
-            let _ = state.processor.process(samples);
+            if let Some(value) = state.processor.process(samples) {
+                let time = (self.clock)();
+                self.loudness.write(Loudness { value, time });
+            }
             if remove_abnormal(samples) {
                 state.processor.reset();
                 self.abnormal.store(true, Ordering::Relaxed);

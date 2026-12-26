@@ -54,6 +54,13 @@ fn muffle(muffle: Option<Muffle>) -> VoiceEffects {
     }
 }
 
+fn distance(distance: f32) -> VoiceEffects {
+    VoiceEffects {
+        distance,
+        ..VoiceEffects::default()
+    }
+}
+
 /// 符号を 1 つおきに変えた 31 帯域の列。
 fn alternating(gain: f32) -> Vec<f32> {
     (0..31)
@@ -511,6 +518,163 @@ fn any_bits_as_values_are_harmless() {
         run(&mut chain, &input);
     }
     chain.set_params(&params(&VoiceEffects::default()));
-    run(&mut chain, &input);
+    for _ in 0..3 {
+        run(&mut chain, &input);
+    }
     assert_eq!(bits(&run(&mut chain, &input)), bits(&input));
+}
+
+/// 480 フレームの、左右の波形の違うステレオ。
+fn stereo(wave: impl Fn(usize) -> [f32; CHANNELS]) -> Vec<f32> {
+    (0..480).flat_map(wave).collect()
+}
+
+fn metered(effects: VoiceEffects) -> VoiceEffects {
+    VoiceEffects {
+        metered: true,
+        ..effects
+    }
+}
+
+#[test]
+fn loudness_is_the_rms_of_the_loudest_channel() {
+    let sine = |i| 0.5 * (TAU * i as f32 / 480.0).sin();
+    let square = |i| if i % 2 == 0 { 1.0 } else { -1.0 };
+    let half = 100.0 * 0.5 / 2_f32.sqrt();
+    let cases = [
+        (stereo(|i| [sine(i), 0.25]), half),
+        (stereo(|i| [-0.25, sine(i)]), half),
+        (stereo(|i| [square(i), 0.0]), 100.0),
+        (stereo(|_| [0.0, 4.0]), 100.0),
+        (stereo(|_| [0.0, 0.0]), 0.0),
+        (stereo(|_| [0.01, 0.0]), 1.0),
+    ];
+    // 1 つの中身で続けて測り、前の区切りの音が残らないことも確かめる。
+    let mut chain = chain(&metered(VoiceEffects::default()));
+    for (mut samples, expected) in cases {
+        let level = chain.process(&mut samples).unwrap();
+        assert!((level - expected).abs() < 1e-3, "{level} for {expected}");
+        assert!((0.0..=100.0).contains(&level));
+    }
+}
+
+#[test]
+fn only_a_metered_sound_is_measured() {
+    let mut input = noise(480);
+    let (off, on) = (params(&everything()), params(&metered(everything())));
+    let mut chain = chain_of(&off);
+    assert_eq!(chain.process(&mut input), None);
+    chain.set_params(&on);
+    assert!(chain.process(&mut input).unwrap() > 0.0);
+    chain.set_params(&off);
+    assert_eq!(chain.process(&mut input), None);
+}
+
+#[test]
+fn loudness_is_measured_between_the_muffle_and_the_distance() {
+    let input = noise(480);
+    let output = run(&mut chain(&everything()), &input);
+    let expected = (0..CHANNELS)
+        .map(|channel| rms(&output, channel) * 100.0)
+        .fold(0.0, f64::max);
+    for distance in [1.0, 50.0] {
+        let effects = VoiceEffects {
+            distance,
+            ..metered(everything())
+        };
+        let level = chain(&effects).process(&mut input.clone()).unwrap();
+        assert!((f64::from(level) - expected).abs() < 1e-3, "{distance}");
+    }
+}
+
+fn rms(samples: &[f32], channel: usize) -> f64 {
+    let picked = samples.iter().skip(channel).step_by(CHANNELS);
+    let squares: f64 = picked.clone().map(|&x| f64::from(x).powi(2)).sum();
+    (squares / picked.count() as f64).sqrt()
+}
+
+/// 振幅 0.5 の正弦波に `distance` のこもりを掛けた後の、大きさの倍率。
+fn distant_gain(distance: f32, frequency: f64, rate: u32) -> f64 {
+    let effects = self::distance(distance);
+    let mut chain = SoundChain::new(&ChainParams::new(&effects, &[], rate as f32));
+    chain.prepare(rate, CHANNELS);
+    let input: Vec<f32> = (0..rate)
+        .map(|i| f64::from(i) * frequency / f64::from(rate))
+        .map(|turns| 0.5 * (turns * std::f64::consts::TAU).sin())
+        .flat_map(|sample| [sample as f32; CHANNELS])
+        .collect();
+    let output = run(&mut chain, &input);
+    let settled = rate as usize / 2 * CHANNELS;
+    rms(&output[settled..], 1) / rms(&input[settled..], 1)
+}
+
+#[test]
+fn farther_sounds_lose_more_of_the_high_tones() {
+    for rate in [22_050, 48_000] {
+        let gains = [0.0, 1.0, 1.01, 1.5, 2.0, 4.0]
+            .map(|distance| (distance, distant_gain(distance, 10_000.0, rate)));
+        for (distance, gain) in gains {
+            let a = if distance > 1.0 {
+                let cutoff = 20_000.0 / (f64::from(distance) - 1.0);
+                1.0 - (-std::f64::consts::TAU * cutoff / f64::from(rate)).exp()
+            } else {
+                1.0
+            };
+            let b = 1.0 - a;
+            let turn = std::f64::consts::TAU * 10_000.0 / f64::from(rate);
+            let expected = a / (1.0 + b * b - 2.0 * b * turn.cos()).sqrt();
+            assert!(
+                (gain - expected).abs() < 1e-5,
+                "{distance} at {rate}: {gain}"
+            );
+        }
+        assert_eq!([gains[0].1, gains[1].1], [1.0; 2]);
+        // 距離 1.01 で減る量は、`f32` で表せる差より小さい。
+        assert!(gains[2].1 <= gains[1].1);
+        for pair in gains[2..].windows(2) {
+            assert!(pair[1].1 < pair[0].1, "{pair:?} at {rate}");
+        }
+        assert!(distant_gain(4.0, 100.0, rate) > 0.99);
+    }
+}
+
+#[test]
+fn distance_moves_straight_for_thirty_milliseconds() {
+    const DISTANCE_MOVE: usize = 3 * MOVE;
+    let input = noise(2_000);
+    let a = |distance: f32| {
+        let cutoff = 20_000.0 / (distance - 1.0);
+        1.0 - (-TAU * cutoff / RATE as f32).exp()
+    };
+    let mut chain = chain(&distance(1.0));
+    assert_eq!(bits(&run(&mut chain, &input)), bits(&input));
+    let mut last = [0, 1].map(|channel| input[input.len() - CHANNELS + channel]);
+    for (from, to) in [(1.0, 9.0), (a(9.0), 3.0)] {
+        chain.set_params(&params(&distance(to)));
+        let output = run(&mut chain, &input);
+        for (i, (frame, actual)) in input.chunks(2).zip(output.chunks(2)).enumerate() {
+            let t = ((i + 1) as f32 / DISTANCE_MOVE as f32).min(1.0);
+            let a = from + (a(to) - from) * t;
+            for channel in 0..CHANNELS {
+                last[channel] += a * (frame[channel] - last[channel]);
+                assert!((actual[channel] - last[channel]).abs() < 1e-3, "{i}");
+            }
+        }
+    }
+    chain.set_params(&params(&distance(1.0)));
+    let output = run(&mut chain, &input);
+    let (moving, settled) = output.split_at((DISTANCE_MOVE - 1) * CHANNELS);
+    assert_ne!(moving[moving.len() - 1], input[moving.len() - 1]);
+    assert_eq!(bits(settled), bits(&input[moving.len()..]));
+}
+
+#[test]
+fn a_distant_sound_falls_silent() {
+    let mut chain = chain(&distance(100.0));
+    run(&mut chain, &noise(1_000));
+    let silence = vec![0.0; 480 * CHANNELS];
+    for _ in 0..100 {
+        run(&mut chain, &silence);
+    }
+    assert_eq!(run(&mut chain, &silence), silence);
 }
