@@ -109,6 +109,7 @@ pwsh -NoProfile -File tools/sync-helpers.ps1
 $env:AREKA_REACTOR_REAL_RUN="1"; cargo test -p areka --test reactor_real_run -- present_ absent_cycle --test-threads=1 --nocapture
 ```
 
+- 入力を送る走りなので、帯を付けて回す。呼び方は「[マウスかキーボードを奪う走りに帯を付ける](#マウスかキーボードを奪う走りに帯を付ける)」を見る
 - 上のコマンドは 10 本を回し、343 秒かかった（2026-12-23 の実測。建てる時間は入らない）。1 本ずつ回し（`--test-threads=1`）、ほかの実機の試験や負荷の走りと重ねない
 - `present_ absent_cycle` を外すと、`probe`（メニューの振る舞いの測り・9 本）と `tray`（通知領域のアイコン・5 本）も回る。`probe` だけで 689 秒かかったことがある。利用者の机に次のことをするので、要るときだけ名前で選んで回す
   - `probe_theme_` は、Windows の「既定のアプリ モード」（`AppsUseLightTheme`）を暗い・明るいに切り替え、終わりに元の値へ戻す。ほかのアプリの色も一時的に替わる。途中でプロセスを強制終了すると戻らない
@@ -221,6 +222,12 @@ Rust の実機の試験は、帯が出る時間を短くするために先に建
 ```powershell
 cargo test -p areka --test reactor_real_run --no-run
 $env:AREKA_REACTOR_REAL_RUN="1"; pwsh -NoProfile -File tools/real-run.ps1 -Desk "reactor_real_run present" -- cargo test -p areka --test reactor_real_run -- present_ --test-threads=1 --nocapture
+```
+
+主の会話が机を持つときは、`-Desk` を省く。
+
+```powershell
+$env:AREKA_REACTOR_REAL_RUN="1"; pwsh -NoProfile -File tools/real-run.ps1 -- cargo test -p areka --test reactor_real_run -- present_ --test-threads=1 --nocapture
 ```
 
 ### 終了コード

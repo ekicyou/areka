@@ -49,7 +49,7 @@
 ### Revalidation Triggers
 
 - 帯の標準出力の 2 行、走りを包む道具の終了コードか引数を変えるとき。
-- `areka-impl-watch` の `status` の 1 行目（`test=`）・参加者の行（`<識別> <リポジトリ> working`）・マージの机の行（`merge <リポジトリ>: holder=<識別>`）、`request`・`return`・`cancel` の終了コードが変わるとき。
+- `areka-impl-watch` の `status` の 1 行目（`test=`）・参加者の行（`<識別> <リポジトリ> working`）・マージの机の行（`merge <リポジトリ>: holder=<識別>`）・申し込みの列の行（`test:` と `impl:` の `queue=`）、`request`・`return`・`cancel` の終了コードが変わるとき。
 - `doc/impl-watch.md` の識別の求め方が変わるとき。
 - `mouse-input.ps1` の既存の引数か出力の行を変えるとき。
 
@@ -320,11 +320,11 @@ Wait-HandsOff ([scriptblock]$Read, [scriptblock]$Clock, [scriptblock]$Sleep) -> 
    - **机の持ち主が自分**: 1 行目の `test=` の値が自分の識別である。
    - 識別は `areka-impl-watch` が小文字にして出すので、大文字と小文字を区別せずに比べる。
    - **マージの机の持ち主が自分**: `merge ` で始まる行の `holder=` の値が自分の識別である。このときは、申し込まずに終わる。
-   - **自分の申し込みがすでに並んでいる**: `test:` で始まる行の `queue=` に自分の識別が在る。同じセッションの別の申し込みなので、申し込まずに終わる。
+   - **自分の申し込みがすでに並んでいる**: `test:` か `impl:` で始まる行の `queue=` に自分の識別が在る。同じセッションの別の申し込みなので、申し込まずに終わる。
 4. 見張りを確かめられなければ、`watch` のコマンドを同じ行に添えて終わる: `real-run: not started: no live watch for <識別>; run in the background: "<exe>" watch --id <識別> --repo <リポジトリ>`。
 5. 自分が持ち主なら、申し込まず、返さない。違えば `real-run: waiting for the test desk` を出し、`request --id --repo --desk test --purpose --wait` を呼ぶ。呼ぶ前に「申し込んだ」の印を付ける。0 以外で終わったら、走りを始めない。終了コード 3 は、申し込みが断られたか、すでに消えたかのどちらかなので、印を外す。断られたときに `cancel` を呼ぶと、同じセッションの別の申し込みを消してしまう。
 6. 手が離れた後、走りを始める直前に `status` を読み直し、見張りと持ち主の両方を確かめる。合わなければ、帯を消し、下の 7 で片付けて、始めない。
-7. 「申し込んだ」の印が在れば、`finally` で片付ける。走りを始めた後なら `return --id <識別> --desk test`、始めていなければ `cancel --id <識別>` を呼ぶ。`cancel` は、並んでいる申し込みも、渡された机も外す。`cancel` が終了コード 3（外すものが無い）で終わるのは、失敗と数えない。
+7. 「申し込んだ」の印が在れば、`finally` で片付ける。走りを始めた後なら `return --id <識別> --desk test`、始めていなければ `cancel --id <識別>` を呼ぶ。`cancel` は、並んでいる申し込みも、渡された机も外す。外すものが無くても、`cancel` は終了コード 0 で終わる。
 
 番を待つ間は見張りが生きているので、`areka-impl-watch` は残った申し込みを自分では外さない。手順 7 が要るのはそのためである。マージの順番待ちだけの状態は `status` の出力から自分だと分からず、`cancel` で一緒に外れる。その場合、`merge --wait` が終了コード 3 で終わるので、呼び手は気付ける。
 

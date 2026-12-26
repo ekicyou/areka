@@ -213,7 +213,7 @@ function Wait-HandsOff([scriptblock]$Read, [scriptblock]$Clock, [scriptblock]$Sl
     }
 }
 
-# $Text: the whole output of status. Returns @{ WatchAlive; TestMine; TestQueued; MergeMine } of
+# $Text: the whole output of status. Returns @{ WatchAlive; TestMine; Queued; MergeMine } of
 # [bool]; what the text does not say is $false.
 function Read-DeskStatus([string]$Text, [string]$Id, [string]$Repo) {
     $lines = $Text -split '\r?\n'
@@ -225,7 +225,7 @@ function Read-DeskStatus([string]$Text, [string]$Id, [string]$Repo) {
         # A mark after "working" (absent, awaiting-watch) means that the watch is not there.
         WatchAlive = @($lines | Where-Object { $_ -cmatch '^(\S+) (\S+) working$' -and $Matches[1] -eq $Id -and $Matches[2] -ceq $Repo }).Count -gt 0
         TestMine   = & $isMine '^participants=.* test=(\S+)'
-        TestQueued = & $isMine '^test: .*\bqueue=(\S+)'
+        Queued     = & $isMine '^(?:test|impl): .*\bqueue=(\S+)'
         MergeMine  = & $isMine '^merge \S+: holder=(\S+)'
     }
 }
@@ -261,7 +261,7 @@ function Invoke-RealRun([string[]]$Command, [string]$Purpose, [string]$Id, [stri
         if ($Purpose) {
             $desk = & $readDesk
             if ($desk.MergeMine) { throw "$Id holds the merge desk" }
-            if ($desk.TestQueued) { throw "$Id is already in the queue for the test desk" }
+            if ($desk.Queued) { throw "$Id is already in the queue for a desk" }
             if (-not $desk.WatchAlive) { throw $noWatch }
             if (-not $desk.TestMine) {
                 & $say 'waiting for the test desk'
@@ -310,8 +310,7 @@ function Invoke-RealRun([string[]]$Command, [string]$Purpose, [string]$Id, [stri
             $giveBack = $ran ? @('return', '--id', $Id, '--desk', 'test') : @('cancel', '--id', $Id)
             try {
                 $reply = & $Ops.Desk $giveBack
-                # cancel ends with 3 when there is nothing left to drop.
-                if ($reply.Code -ne 0 -and ($ran -or $reply.Code -ne 3)) { throw (& $deskFailure $giveBack[0] $reply) }
+                if ($reply.Code -ne 0) { throw (& $deskFailure $giveBack[0] $reply) }
             }
             catch {
                 $failed = $true

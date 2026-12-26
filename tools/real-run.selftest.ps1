@@ -72,7 +72,7 @@ $me = 'kiro-impl-sample-a1b2c3'
 # $Want: the names of the answers that must be true; all the others must be false.
 function Assert-DeskStatus([string]$Case, [string]$Text, [string[]]$Want, [string]$Id = $me) {
     $r = Read-DeskStatus $Text $Id 'areka'
-    $got = @('WatchAlive', 'TestMine', 'TestQueued', 'MergeMine' | Where-Object { $r[$_] })
+    $got = @('WatchAlive', 'TestMine', 'Queued', 'MergeMine' | Where-Object { $r[$_] })
     Assert (($got -join ' ') -ceq ($Want -join ' ')) "${Case}: '$got', wanted '$Want'"
 }
 
@@ -315,13 +315,13 @@ $checks = [ordered]@{
         Assert-DeskStatus 'only the sole desk' (New-DeskStatus -Sole $me) @('WatchAlive')
         Assert-DeskStatus 'nobody, and an id named none' (New-DeskStatus) @() 'none'
     }
-    'desk test queue'         = {
-        Assert-DeskStatus 'alone' (New-DeskStatus -TestQueue $me) @('WatchAlive', 'TestQueued')
-        Assert-DeskStatus 'among others' (New-DeskStatus -Test 'x' -TestQueue "a,$me,b") @('WatchAlive', 'TestQueued')
-        Assert-DeskStatus 'last' (New-DeskStatus -TestQueue "a,$me" -SoleQueue "a,$me") @('WatchAlive', 'TestQueued')
-        Assert-DeskStatus 'more fields after it' ((New-DeskStatus -TestQueue "a,$me").TrimEnd() + ' phase=none') @('WatchAlive', 'TestQueued')
+    'desk queues'             = {
+        Assert-DeskStatus 'alone' (New-DeskStatus -TestQueue $me) @('WatchAlive', 'Queued')
+        Assert-DeskStatus 'among others' (New-DeskStatus -Test 'x' -TestQueue "a,$me,b") @('WatchAlive', 'Queued')
+        Assert-DeskStatus 'last' (New-DeskStatus -TestQueue "a,$me" -SoleQueue "a,$me") @('WatchAlive', 'Queued')
+        Assert-DeskStatus 'more fields after it' ((New-DeskStatus -TestQueue "a,$me").TrimEnd() + ' phase=none') @('WatchAlive', 'Queued')
         Assert-DeskStatus 'others' (New-DeskStatus -TestQueue "a,$me-2,x-$me") @('WatchAlive')
-        Assert-DeskStatus 'only in the sole queue' (New-DeskStatus -SoleQueue $me) @('WatchAlive')
+        Assert-DeskStatus 'only in the sole queue' (New-DeskStatus -SoleQueue $me) @('WatchAlive', 'Queued')
     }
     'desk merge holder'       = {
         Assert-DeskStatus 'me' (New-DeskStatus -Merge $me) @('WatchAlive', 'MergeMine')
@@ -362,7 +362,6 @@ $checks = [ordered]@{
         Assert-RealRun 'second status fails' @{ status2 = { New-DeskReply 1 '' @('broken') } } 90 'lock status1 request start shown red hands status2 stop cancel' @($waiting, 'real-run: not started: *status*1*broken')
         Assert-RealRun 'banner gone before the run' @{ alive1 = { $false } } 90 'lock status1 request start shown red hands status2 alive1 stop cancel' @($waiting, 'real-run: not started: *banner*')
         Assert-RealRun 'command cannot start' @{ run = { throw 'access denied' } } 90 'lock status1 request start shown red hands status2 alive1 run stop cancel' @($waiting, 'real-run: not started: access denied')
-        Assert-RealRun 'nothing to cancel' @{ hands = { 'still in use' }; cancel = { New-DeskReply 3 } } 90 'lock status1 request start shown red hands stop cancel' @($waiting, 'real-run: not started: still in use')
         Assert-RealRun 'cancel fails' @{ hands = { 'still in use' }; cancel = { New-DeskReply 1 '' @('busy') } } 90 'lock status1 request start shown red hands stop cancel' @($waiting, 'real-run: not started: still in use', "real-run: FAIL the test desk was not returned: *cancel*1*busy; $withdraw")
         Assert-RealRun 'banner cannot be stopped' @{ hands = { 'still in use' }; stop = { throw 'stuck' } } 90 'lock status1 request start shown red hands stop cancel' @($waiting, 'real-run: not started: still in use', 'real-run: FAIL the banner was not stopped: stuck')
         Assert-RealRun 'desk held before' @{ status1 = { New-DeskReply 0 (New-DeskStatus -Test $me) }; hands = { 'still in use' } } 90 'lock status1 start shown red hands stop' @('real-run: not started: still in use')
