@@ -72,3 +72,10 @@ fn the_outermost_part_takes_keys_and_unclaimed_releases() {
     assert!(shown.contains("PreviewKeyDown"), "{shown}");
     assert!(shown.contains("PointerReleased"), "{shown}");
 }
+
+#[test]
+fn a_choice_list_is_wrapped_to_take_the_arrow_on_entry() {
+    let shown = format!("{:?}", arrow_list(ComboBox::new()));
+    assert!(shown.contains("ComboBox"), "{shown}");
+    assert!(shown.contains("PointerEntered"), "{shown}");
+}
