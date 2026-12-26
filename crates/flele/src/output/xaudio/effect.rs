@@ -192,10 +192,6 @@ pub(super) fn with_chain(
 /// # Safety
 ///
 /// `voice` はまだ壊していないこと。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "マスターに挿すまで使い手が無い")
-)]
 pub(super) unsafe fn insert(voice: &IXAudio2Voice, effect: IUnknown, channels: u32) -> Result<()> {
     with_chain(effect, channels, |chain| {
         // SAFETY: `voice` が有効なことは呼び手が守る。`chain` は呼び出しの間だけ読まれる。

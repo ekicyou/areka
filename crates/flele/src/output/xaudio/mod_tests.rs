@@ -1,10 +1,13 @@
+use std::sync::atomic::AtomicU32;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, channel};
 use std::thread;
 use std::time::Duration;
 
 use log_capture_kit::capture;
 
+use super::effect::REFUSED;
 use super::*;
+use crate::dsp::Processor;
 
 const S_OK: HRESULT = HRESULT(0);
 const S_FALSE: HRESULT = HRESULT(1);
@@ -64,6 +67,11 @@ fn spec(channels: ChannelLayout) -> VoiceSpec {
 }
 
 fn silence(seq: u64, last: bool) -> Arc<Block> {
+    steady(seq, last, 0.0)
+}
+
+/// 全部のサンプルが `value` の、50 ミリ秒のブロック。
+fn steady(seq: u64, last: bool, value: f32) -> Arc<Block> {
     let frames = RATE / 20;
     Arc::new(Block {
         seq,
@@ -71,7 +79,7 @@ fn silence(seq: u64, last: bool) -> Arc<Block> {
         start_frame: 0,
         last,
         wraps: false,
-        pcm: vec![0.0; frames as usize * 2].into(),
+        pcm: vec![value; frames as usize * 2].into(),
     })
 }
 
@@ -239,4 +247,171 @@ fn a_real_output_plays_suspends_resumes_and_is_destroyed() {
     };
     assert_eq!(received.try_recv(), Ok(failed));
     drop(output);
+}
+
+/// マスターの音量を 0 にし、それが効くのを待った出力。`refused` なら、マスターの加工を XAudio2 に断らせる。
+fn muted_output(refused: bool) -> Option<(XaOutput, Receiver<OutputEvent>, Vec<OutputEvent>)> {
+    let (sender, received) = events();
+    REFUSED.set(refused);
+    let assembled = XaFactory::new(crate::now).assemble(sender);
+    REFUSED.set(false);
+    if !has_device(&assembled) {
+        return None;
+    }
+    let mut output = assembled.unwrap();
+    let assembling = received.try_iter().collect();
+    output.set_master_gain(0.0);
+    output.commit();
+    output.request_ticks(true);
+    wait_for_ticks(&received);
+    Some((output, received, assembling))
+}
+
+/// 全部のサンプルが `value` の音を、3 秒の間鳴らす。
+fn play(output: &mut XaOutput, value: f32) -> VoiceId {
+    let voice = output
+        .create_voice(&spec(output.format().channels))
+        .unwrap();
+    for seq in 0..60 {
+        output.submit(voice, steady(seq, false, value), 0).unwrap();
+    }
+    output.start(voice).unwrap();
+    voice
+}
+
+/// 大きさ 2.0 の音をリミッターに通して山の高さを残し、マスターからは無音を出す。
+///
+/// XAudio2 はマスターの音量を加工の前に掛けるので、音量 0 のままでは、鳴らした音でリミッターを試せない。
+struct Loud {
+    limiter: Limiter,
+    peak: Arc<AtomicU32>,
+}
+
+impl Processor for Loud {
+    type Params = u32;
+
+    fn prepare(&mut self, sample_rate: u32, channels: usize) {
+        self.limiter.prepare(sample_rate, channels);
+    }
+
+    fn set_params(&mut self, params: &u32) {
+        self.limiter.set_params(params);
+    }
+
+    fn process(&mut self, samples: &mut [f32]) -> Option<f32> {
+        samples.fill(2.0);
+        self.limiter.process(samples);
+        let peak = samples.iter().copied().fold(0.0, f32::max);
+        self.peak.store(peak.to_bits(), Ordering::Relaxed);
+        samples.fill(0.0);
+        None
+    }
+
+    fn reset(&mut self) {
+        self.limiter.reset();
+    }
+}
+
+#[test]
+fn a_real_master_limiter_is_switched_by_a_commit() {
+    let Some((mut output, received, assembling)) = muted_output(false) else {
+        return;
+    };
+    assert_eq!(assembling, []);
+    let peak = Arc::new(AtomicU32::new(0));
+    let loud = Loud {
+        limiter: Limiter::new(false),
+        peak: Arc::clone(&peak),
+    };
+    let (unit, _) = Effect::create(loud, crate::now, Arc::default());
+    let channels = output.format().channels.count.into();
+    // SAFETY: `output` を手放すまで、マスターは壊れない。`Loud` が受ける値の形は `Limiter` と同じ。
+    unsafe { insert(&output.master.0, unit, channels) }.unwrap();
+    // 切り替えの移りは区切り 2 回で終わる。
+    let settled = || {
+        wait_for_ticks(&received);
+        wait_for_ticks(&received);
+        f32::from_bits(peak.load(Ordering::Relaxed))
+    };
+    assert_eq!(settled(), 2.0);
+
+    output.set_limiter(true);
+    assert_eq!(settled(), 2.0);
+    output.commit();
+    assert_eq!(settled(), 1.0);
+
+    // 使えない番号の組なので、XAudio2 が断る。
+    output.request_ticks(false);
+    let operation_set = std::mem::replace(&mut output.operation_set, u32::MAX);
+    output.set_limiter(false);
+    output.operation_set = operation_set;
+    wait(
+        &received,
+        |event| matches!(event, OutputEvent::EffectOmitted { effect: EffectKind::Master, code } if code < 0),
+    );
+    output.commit();
+    output.request_ticks(true);
+    assert_eq!(settled(), 1.0);
+
+    output.set_limiter(false);
+    output.commit();
+    assert_eq!(settled(), 2.0);
+}
+
+#[test]
+fn a_real_master_reports_that_its_effect_was_reset_and_releases_it() {
+    let Some((mut output, received, _)) = muted_output(false) else {
+        return;
+    };
+    let advance = |output: &mut XaOutput| {
+        wait_for_ticks(&received);
+        let mut events = Vec::new();
+        output.advance(0, &mut events);
+        events
+    };
+    assert_eq!(advance(&mut output), []);
+    // 音の加工が在ると、数でない値はマスターまで届かない。
+    output.effect_rate = None;
+    let voice = play(&mut output, f32::NAN);
+    wait_for_ticks(&received);
+    assert_eq!(
+        advance(&mut output),
+        [OutputEvent::EffectReset { voice: None }]
+    );
+    output.destroy_voice(voice);
+    advance(&mut output);
+    assert_eq!(advance(&mut output), []);
+
+    let abnormal = output.limiter.clone().unwrap();
+    assert_eq!(Arc::strong_count(&abnormal), 3);
+    drop(output);
+    assert_eq!(Arc::strong_count(&abnormal), 1);
+}
+
+#[test]
+fn a_real_output_that_cannot_make_the_master_effect_plays_without_it() {
+    let Some((mut output, received, assembling)) = muted_output(true) else {
+        return;
+    };
+    assert!(matches!(
+        assembling[..],
+        [OutputEvent::EffectOmitted { effect: EffectKind::Master, code }] if code < 0
+    ));
+    let voice = play(&mut output, 0.05);
+    output.request_ticks(false);
+    received.try_iter().for_each(drop);
+    output.set_limiter(true);
+    output.commit();
+    let told = |event| {
+        !matches!(
+            event,
+            OutputEvent::BlockEnded { .. } | OutputEvent::Tick { .. }
+        )
+    };
+    assert!(!received.try_iter().any(told));
+    wait_for_end(&received, voice, 1);
+    assert!(output.frames_played(voice) > 0);
+    let mut events = Vec::new();
+    output.advance(0, &mut events);
+    assert_eq!(events, []);
 }

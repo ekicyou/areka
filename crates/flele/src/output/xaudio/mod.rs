@@ -13,12 +13,13 @@ use std::collections::BTreeMap;
 use std::ops::Deref;
 use std::ptr::null_mut;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, ThreadId};
 
 use windows_core::{Error, HRESULT, Interface, PCWSTR, Result};
 
 use self::callback::EngineCallback;
+use self::effect::{Effect, insert};
 use self::voice::SourceVoice;
 use super::{
     EffectKind, Output, OutputError, OutputEvent, OutputEventSender, OutputFactory, OutputFormat,
@@ -30,6 +31,7 @@ use crate::bindings::{
     IXAudio2Voice, RPC_E_CHANGED_MODE, XAUDIO2_COMMIT_NOW, XAUDIO2_USE_DEFAULT_PROCESSOR,
     XAUDIO2_VOICE_DETAILS,
 };
+use crate::dsp::limiter::Limiter;
 use crate::dsp::sound_chain::VoiceEffects;
 use crate::dynlib::Library;
 use crate::effects::{Loudness, ReverbPreset};
@@ -135,6 +137,8 @@ struct XaOutput {
     /// `Bus` の順。
     buses: [MixVoice<IXAudio2SubmixVoice>; 4],
     master: MixVoice<IXAudio2MasteringVoice>,
+    /// マスターに挿したリミッターが異常な値を捨てた印。挿せなかった出力では `None`。
+    limiter: Option<Arc<AtomicBool>>,
     engine: IXAudio2,
     callback: Arc<EngineCallback>,
     _library: Library,
@@ -192,6 +196,17 @@ impl XaOutput {
             extension.GetProcessingQuantum(&mut numerator, &mut denominator);
         }
 
+        let abnormal = Arc::new(AtomicBool::new(false));
+        let (unit, _) = Effect::create(Limiter::new(false), clock, Arc::clone(&abnormal));
+        // SAFETY: `master` は作ったばかりで、まだ壊していない。
+        let limiter = match unsafe { insert(&master.0, unit, details.InputChannels) } {
+            Ok(()) => Some(abnormal),
+            Err(error) => {
+                omit_effect(&events, EffectKind::Master, &error);
+                None
+            }
+        };
+
         let bus = || {
             let mut bus = None;
             // SAFETY: `bus` は書き込める。送り先を省くと、マスターへつながる。
@@ -228,6 +243,7 @@ impl XaOutput {
             voices: BTreeMap::new(),
             buses,
             master,
+            limiter,
             engine,
             callback,
             _library: library,
@@ -252,16 +268,16 @@ impl XaOutput {
             operation,
         });
     }
+}
 
-    /// 音の加工に失敗し、それを省いて続けることを、エンジンへ知らせる。
-    fn omit_sound_effect(&self, error: &Error) {
-        let hresult = error.code();
-        tracing::debug!(?hresult, %error, "[output] failed to apply the effects of a voice");
-        (self.events)(OutputEvent::EffectOmitted {
-            effect: EffectKind::Sound,
-            code: hresult.0,
-        });
-    }
+/// 加工に失敗し、それを省いて続けることを、エンジンへ知らせる。
+fn omit_effect(events: &OutputEventSender, effect: EffectKind, error: &Error) {
+    let hresult = error.code();
+    tracing::debug!(?effect, ?hresult, %error, "[output] failed to apply an effect");
+    events(OutputEvent::EffectOmitted {
+        effect,
+        code: hresult.0,
+    });
 }
 
 /// 次の操作の組の番号。0 は「すぐに効かせる」、`u32::MAX` は使えない番号なので飛ばす。
@@ -289,7 +305,7 @@ impl Output for XaOutput {
             Err(error) if self.effect_rate.is_some() => {
                 let voice = create(None)?;
                 self.effect_rate = None;
-                self.omit_sound_effect(&error);
+                omit_effect(&self.events, EffectKind::Sound, &error);
                 voice
             }
             created => created?,
@@ -352,7 +368,7 @@ impl Output for XaOutput {
         if let Some(voice) = self.voices.get_mut(&voice)
             && let Err(error) = voice.set_effects(effects, self.operation_set)
         {
-            self.omit_sound_effect(&error);
+            omit_effect(&self.events, EffectKind::Sound, &error);
         }
     }
 
@@ -374,14 +390,25 @@ impl Output for XaOutput {
         self.report(result, "set the gain of the master");
     }
 
-    // 響きとリミッターの操作は、それを挿すまで何もしない。
+    // 響きの操作は、それを挿すまで何もしない。
     fn set_bus_reverb(&mut self, _bus: Bus, _preset: Option<ReverbPreset>) -> Result<()> {
         Ok(())
     }
 
     fn set_bus_mix(&mut self, _bus: Bus, _dry: f32, _wet: f32) {}
 
-    fn set_limiter(&mut self, _on: bool) {}
+    fn set_limiter(&mut self, on: bool) {
+        if self.limiter.is_none() {
+            return;
+        }
+        // SAFETY: `master` は壊す前の voice で、`limiter` が在れば、`new` が `Effect<Limiter>` を 1 つだけ挿した。
+        let result = unsafe {
+            Effect::<Limiter>::set_params(&self.master.0, &u32::from(on), self.operation_set)
+        };
+        if let Err(error) = result {
+            omit_effect(&self.events, EffectKind::Master, &error);
+        }
+    }
 
     fn commit(&mut self) {
         // SAFETY: `engine` は `self` が持っている。
@@ -407,6 +434,11 @@ impl Output for XaOutput {
     fn advance(&mut self, _now: i64, events: &mut Vec<OutputEvent>) {
         let reset = self.voices.iter().filter(|(_, voice)| voice.take_reset());
         events.extend(reset.map(|(&id, _)| OutputEvent::EffectReset { voice: Some(id) }));
+        if let Some(abnormal) = &self.limiter
+            && abnormal.swap(false, Ordering::Relaxed)
+        {
+            events.push(OutputEvent::EffectReset { voice: None });
+        }
     }
 
     fn next_deadline(&self) -> Option<i64> {

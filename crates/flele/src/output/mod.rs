@@ -169,6 +169,5 @@ pub(crate) enum EffectKind {
     /// エンジンの記録だけで使う。
     #[expect(dead_code, reason = "響きの失敗を記録するまで使い手が無い")]
     Reverb,
-    #[expect(dead_code, reason = "マスターの加工を挿すまで作り手が無い")]
     Master,
 }

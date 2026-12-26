@@ -1,10 +1,5 @@
 //! マスターに掛けるリミッターの中身（先読みで下げ幅を決め、入り切りを重ねてつなぐ）。
 
-#![cfg_attr(
-    not(test),
-    expect(dead_code, reason = "マスターに挿すまで使い手が無い")
-)]
-
 #[cfg(test)]
 #[path = "limiter_tests.rs"]
 mod tests;
