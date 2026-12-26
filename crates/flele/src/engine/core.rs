@@ -7,6 +7,9 @@ mod close_tests;
 #[path = "core_duck_tests.rs"]
 mod duck_tests;
 #[cfg(test)]
+#[path = "core_effects_tests.rs"]
+mod effects_tests;
+#[cfg(test)]
 #[path = "core_fade_tests.rs"]
 mod fade_tests;
 #[cfg(test)]
@@ -227,6 +230,9 @@ impl Core {
             Command::SetRate { id, rate, reply } => reply.send(self.set_rate(id, rate)),
             Command::SetBalance { id, balance, reply } => {
                 reply.send(self.set_balance(id, balance));
+            }
+            Command::SetEffect { id, change, reply } => {
+                reply.send(self.set_effect(id, change));
             }
             Command::Fade { id, fade, reply } => {
                 let now = self.now;

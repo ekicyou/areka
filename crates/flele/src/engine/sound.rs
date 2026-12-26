@@ -6,11 +6,12 @@ use std::sync::Arc;
 
 use super::ReplySender;
 use super::core::Core;
+use super::effects::voice_effects;
 use super::finish::{Taper, Tapering};
 use super::gain::{Ramp, Written, voice_gain};
 use super::limits::MAX_OPEN_SOUNDS;
 use super::routing::output_matrix;
-use crate::dsp::sound_chain::VoiceEffects;
+use crate::effects::Effects;
 use crate::output::{Output, OutputError, OutputFormat, VoiceId, VoiceSpec};
 use crate::reader::SourceInfo;
 use crate::status::{FadeStatus, SoundStatus};
@@ -46,6 +47,7 @@ pub(super) struct SoundEntry {
     pub(super) written: Written,
     pub(super) rate: f32,
     pub(super) balance: f32,
+    pub(super) effects: Effects,
     pub(super) paused: bool,
     /// 一時停止を頼まれて、voice を止める前に絞っている。
     pub(super) taper: Option<Taper>,
@@ -94,6 +96,7 @@ impl SoundEntry {
             written: Written::new(0.0),
             rate: request.rate,
             balance: request.balance,
+            effects: request.effects,
             paused: request.paused,
             taper: None,
             started: false,
@@ -145,6 +148,7 @@ impl SoundEntry {
             volume: self.volume.value(now),
             rate: self.rate,
             balance: self.balance,
+            effects: self.effects.clone(),
             looping,
             fade: (end > now).then_some(FadeStatus {
                 target: self.volume.to,
@@ -273,7 +277,12 @@ impl SoundEntry {
 
     /// 割り振りの行列。voice を作るときと、後から書くときの両方が使う。
     fn matrix(&self, source: &SourceInfo, format: &OutputFormat) -> Vec<f32> {
-        output_matrix(&source.channels, format, self.balance, None)
+        output_matrix(
+            &source.channels,
+            format,
+            self.balance,
+            self.effects.placement,
+        )
     }
 
     /// 今の値で voice を作るときの値。
@@ -285,7 +294,7 @@ impl SoundEntry {
             gain: self.first_gain(format, now),
             matrix: self.matrix(source, format),
             ratio: self.rate / 100.0,
-            effects: VoiceEffects::default(),
+            effects: voice_effects(&self.effects),
         }
     }
 
@@ -338,7 +347,7 @@ impl SoundEntry {
     }
 
     /// 割り振りの行列を出力へ書く。効かせるのは呼び手。
-    fn apply_routing(&self, voice: VoiceId, output: &mut dyn Output) {
+    pub(super) fn apply_routing(&self, voice: VoiceId, output: &mut dyn Output) {
         if let Source::Opened(source) = &self.source {
             output.set_voice_matrix(voice, &self.matrix(source, &output.format()));
         }

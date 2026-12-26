@@ -11,6 +11,7 @@ use temp_path_kit::TempPath;
 use tracing::Level;
 
 use super::*;
+use crate::effects::Effects;
 use crate::engine::thread_test_support::{BROKEN, Devices, SHORT, Tones};
 use crate::output::silent::Op;
 use crate::types::{EndReason, FadeIn, Looping, Position};
@@ -91,7 +92,7 @@ fn sounding(mixer: &Mixer, id: SoundId) {
 
 /// 値を 1 つ取る口の全部と、その値の範囲。
 type SetValue = fn(&Mixer, SoundId, f32) -> Result<(), Error>;
-const SETTERS: [(SetValue, f32, f32); 11] = [
+const SETTERS: [(SetValue, f32, f32); 21] = [
     (|m, _, v| play_with(m, |r| r.volume = v), 0.0, 100.0),
     (|m, _, v| play_with(m, |r| r.rate = v), 1.0, 400.0),
     (|m, _, v| play_with(m, |r| r.balance = v), -100.0, 100.0),
@@ -112,7 +113,67 @@ const SETTERS: [(SetValue, f32, f32); 11] = [
         0.0,
         100.0,
     ),
+    (|m, _, v| play_effects(m, side(v)), -100.0, 100.0),
+    (|m, _, v| play_effects(m, distance(v)), 0.0, f32::MAX),
+    (|m, _, v| play_effects(m, bands(v)), -24.0, 24.0),
+    (|m, _, v| play_effects(m, preamp(v)), -24.0, 24.0),
+    (|m, _, v| play_effects(m, cutoff(v)), 20.0, 20_000.0),
+    (|m, id, v| set_effects(m, id, side(v)), -100.0, 100.0),
+    (|m, id, v| set_effects(m, id, distance(v)), 0.0, f32::MAX),
+    (|m, id, v| set_effects(m, id, bands(v)), -24.0, 24.0),
+    (|m, id, v| set_effects(m, id, preamp(v)), -24.0, 24.0),
+    (|m, id, v| set_effects(m, id, cutoff(v)), 20.0, 20_000.0),
 ];
+
+fn side(side: f32) -> Effects {
+    let distance = 2.0;
+    Effects {
+        placement: Some(Placement { side, distance }),
+        ..Effects::default()
+    }
+}
+
+fn distance(distance: f32) -> Effects {
+    let side = 10.0;
+    Effects {
+        placement: Some(Placement { side, distance }),
+        ..Effects::default()
+    }
+}
+
+fn bands(gain: f32) -> Effects {
+    Effects {
+        equalizer: vec![1.0, 1.0, gain, 1.0, 1.0],
+        ..Effects::default()
+    }
+}
+
+fn preamp(preamp: f32) -> Effects {
+    Effects {
+        preamp,
+        ..Effects::default()
+    }
+}
+
+fn cutoff(cutoff: f32) -> Effects {
+    Effects {
+        muffle: Some(Muffle::LowPass { cutoff }),
+        ..Effects::default()
+    }
+}
+
+fn play_effects(mixer: &Mixer, effects: Effects) -> Result<(), Error> {
+    play_with(mixer, |request| request.effects = effects)
+}
+
+/// 欄ごとの口の全部で、鳴っている音の加工を `effects` に変える。断られたら、そこでやめる。
+fn set_effects(mixer: &Mixer, id: SoundId, effects: Effects) -> Result<(), Error> {
+    answer(&mixer.set_placement(id, effects.placement))?;
+    answer(&mixer.set_equalizer(id, &effects.equalizer))?;
+    answer(&mixer.set_preamp(id, effects.preamp))?;
+    answer(&mixer.set_muffle(id, effects.muffle))?;
+    answer(&mixer.set_metered(id, effects.metered))
+}
 
 fn play_with(mixer: &Mixer, change: impl FnOnce(&mut PlayRequest)) -> Result<(), Error> {
     let mut request = request("loop");
@@ -148,7 +209,10 @@ fn a_value_that_is_not_a_number_is_refused_and_changes_nothing() {
     );
     let values = |snapshot: &Snapshot| {
         let sound = &snapshot.sounds[0];
-        (sound.volume, sound.rate, sound.balance, sound.fade)
+        (
+            (sound.volume, sound.rate, sound.balance, sound.fade),
+            sound.effects.clone(),
+        )
     };
     assert_eq!(values(&after), values(&before));
     drop(mixer);
@@ -187,11 +251,77 @@ fn a_value_out_of_range_is_moved_to_the_edge_with_one_warning() {
                 7 => status.buses[Bus::Bgm as usize].volume,
                 8 => status.buses[Bus::Voice as usize].volume,
                 9 => status.master.volume,
-                _ => used,
+                10 => used,
+                _ => {
+                    let sound = if index < 16 { newest } else { first };
+                    let expected = [side, distance, bands, preamp, cutoff][(index - 11) % 5];
+                    assert_eq!(sound.effects, expected(used), "setter {index}, {value}");
+                    used
+                }
             };
             assert_eq!(seen, used, "setter {index}, value {value}");
         }
     }
+}
+
+#[test]
+fn an_effect_that_cannot_be_made_is_refused_and_changes_nothing() {
+    let (mixer, notices) = open(&Devices::default());
+    let effects = Effects {
+        placement: side(30.0).placement,
+        equalizer: vec![6.0; 5],
+        preamp: 3.0,
+        muffle: cutoff(800.0).muffle,
+        metered: true,
+    };
+    let mut request = request("loop");
+    request.effects = effects.clone();
+    let id = mixer.play(request).unwrap();
+    let pass = |low, high| Some(Muffle::BandPass { low, high });
+    let not_a_number = Err(Error::InvalidValue);
+    let invalid = Err(Error::InvalidEffect);
+    let place = |side, distance| Some(Placement { side, distance });
+    for (placement, refused) in [
+        (place(f32::NAN, 1.0), not_a_number),
+        (place(0.0, f32::NAN), not_a_number),
+    ] {
+        assert_eq!(answer(&mixer.set_placement(id, placement)), refused);
+        let request = |effects: &mut Effects| effects.placement = placement;
+        assert_eq!(play_changed(&mixer, request), refused);
+    }
+    for (gains, refused) in [
+        (vec![0.0], invalid),
+        (vec![0.0; 32], invalid),
+        (vec![0.0, 0.0, 0.0, 0.0, f32::NAN], not_a_number),
+    ] {
+        assert_eq!(answer(&mixer.set_equalizer(id, &gains)), refused);
+        let request = |effects: &mut Effects| effects.equalizer = gains;
+        assert_eq!(play_changed(&mixer, request), refused);
+    }
+    assert_eq!(answer(&mixer.set_preamp(id, f32::NAN)), not_a_number);
+    assert_eq!(play_effects(&mixer, preamp(f32::NAN)), not_a_number);
+    for (muffle, refused) in [
+        (pass(300.0, 300.0), invalid),
+        (pass(3_400.0, 300.0), invalid),
+        (pass(30_000.0, 40_000.0), invalid),
+        (pass(f32::NAN, 300.0), not_a_number),
+        (pass(300.0, f32::NAN), not_a_number),
+        (cutoff(f32::NAN).muffle, not_a_number),
+    ] {
+        assert_eq!(answer(&mixer.set_muffle(id, muffle)), refused);
+        let request = |effects: &mut Effects| effects.muffle = muffle;
+        assert_eq!(play_changed(&mixer, request), refused);
+    }
+    let sounds = answer(&mixer.status()).unwrap().sounds;
+    let left: Vec<_> = sounds.iter().map(|s| (s.id, &s.effects)).collect();
+    assert_eq!(left, [(id, &effects)]);
+    drop(mixer);
+    // 断った頼みには番号が出ていないので、知らせも無い。
+    assert_eq!(stopped(&until_the_end(&notices)), [id]);
+}
+
+fn play_changed(mixer: &Mixer, change: impl FnOnce(&mut Effects)) -> Result<(), Error> {
+    play_with(mixer, |request| change(&mut request.effects))
 }
 
 #[test]
@@ -349,6 +479,10 @@ fn every_command_after_closing_answers_closed() {
             other.pause(id),
             other.resume(id),
             other.seek(id, SeekTo::Frame(0)),
+            other.set_equalizer(id, &[0.0]),
+            other.set_preamp(id, f32::NAN),
+            other.set_muffle(id, cutoff(f32::NAN).muffle),
+            other.set_metered(id, true),
             other.close(),
         ] {
             assert_eq!(answer(&reply), closed);

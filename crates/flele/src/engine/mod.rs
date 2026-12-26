@@ -25,6 +25,7 @@ use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
 use self::core::Core;
+pub(crate) use self::effects::EffectChange;
 use crate::output::{OutputEvent, OutputFactory};
 use crate::status::Snapshot;
 use crate::stream::{ReaderEvent, ReaderSpawner};
@@ -156,6 +157,11 @@ pub(crate) enum Command {
     SetBalance {
         id: SoundId,
         balance: f32,
+        reply: ReplySender<()>,
+    },
+    SetEffect {
+        id: SoundId,
+        change: EffectChange,
         reply: ReplySender<()>,
     },
     Fade {

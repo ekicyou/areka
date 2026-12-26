@@ -125,10 +125,6 @@ pub struct Loudness {
 }
 
 /// 加工の全部の欄を検査して、端に収めた値を返す。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "鳴らす頼みに加工が入るまで使い手が無い")
-)]
 pub(crate) fn check_effects(effects: Effects) -> Result<Effects, Error> {
     Ok(Effects {
         placement: check_placement(effects.placement)?,

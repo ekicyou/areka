@@ -10,7 +10,10 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, ThreadId};
 
-use crate::engine::{self, Command, Msg, ReplySender};
+use crate::effects::{
+    Muffle, Placement, check_effects, check_equalizer, check_muffle, check_placement, check_preamp,
+};
+use crate::engine::{self, Command, EffectChange, Msg, ReplySender};
 use crate::output::OutputFactory;
 use crate::output::xaudio::XaFactory;
 use crate::status::Snapshot;
@@ -72,6 +75,7 @@ impl Mixer {
         request.volume = self.check("volume", request.volume, VOLUME)?;
         request.rate = self.check("rate", request.rate, RATE)?;
         request.balance = self.check("balance", request.balance, BALANCE)?;
+        request.effects = check_effects(request.effects)?;
 
         static NEXT: AtomicU64 = AtomicU64::new(1);
         let inbox = self.0.lock();
@@ -126,6 +130,41 @@ impl Mixer {
         self.ask(self.check("balance", balance, BALANCE), |balance, reply| {
             Command::SetBalance { id, balance, reply }
         })
+    }
+
+    /// 音の定位を変える。`None` なら定位を外す。
+    pub fn set_placement(&self, id: SoundId, placement: Option<Placement>) -> Reply<()> {
+        let placement = self.check_open().and_then(|()| check_placement(placement));
+        self.set_effect(id, placement.map(EffectChange::Placement))
+    }
+
+    /// 音の EQ を、低い帯域から順のゲイン（dB・-24〜24）の列に変える。空の列は EQ を外す。
+    ///
+    /// 列の個数が 0・5・10・15・31 のどれでもなければ [`Error::InvalidEffect`]。
+    pub fn set_equalizer(&self, id: SoundId, gains: &[f32]) -> Reply<()> {
+        let gains = self
+            .check_open()
+            .and_then(|()| check_equalizer(gains.to_vec()));
+        self.set_effect(id, gains.map(EffectChange::Equalizer))
+    }
+
+    /// 音のプリアンプ（dB・-24〜24）を変える。
+    pub fn set_preamp(&self, id: SoundId, gain: f32) -> Reply<()> {
+        let gain = self.check_open().and_then(|()| check_preamp(gain));
+        self.set_effect(id, gain.map(EffectChange::Preamp))
+    }
+
+    /// 音のこもらせるフィルタを入れ替える。`None` なら外す。
+    ///
+    /// 下の端が上の端以上の [`Muffle::BandPass`] は [`Error::InvalidEffect`]。
+    pub fn set_muffle(&self, id: SoundId, muffle: Option<Muffle>) -> Reply<()> {
+        let muffle = self.check_open().and_then(|()| check_muffle(muffle));
+        self.set_effect(id, muffle.map(EffectChange::Muffle))
+    }
+
+    /// 音の音量を測るかどうかを変える。
+    pub fn set_metered(&self, id: SoundId, metered: bool) -> Reply<()> {
+        self.set_effect(id, Ok(EffectChange::Metered(metered)))
     }
 
     /// 音の音量を、決めた長さで目標まで動かす。
@@ -188,10 +227,20 @@ impl Mixer {
 
     /// 範囲の外の値を端に収めて、記録する。閉じた後なら、どの値でも [`Error::Closed`]。
     fn check(&self, name: &str, value: f32, range: RangeInclusive<f32>) -> Result<f32, Error> {
-        if self.0.lock().is_none() {
-            return Err(Error::Closed);
-        }
+        self.check_open()?;
         clamp_logged(name, value, range)
+    }
+
+    fn check_open(&self) -> Result<(), Error> {
+        self.0.lock().as_ref().map(|_| ()).ok_or(Error::Closed)
+    }
+
+    fn set_effect(&self, id: SoundId, change: Result<EffectChange, Error>) -> Reply<()> {
+        self.ask(change, |change, reply| Command::SetEffect {
+            id,
+            change,
+            reply,
+        })
     }
 
     fn send(&self, command: Command) -> Result<(), Error> {

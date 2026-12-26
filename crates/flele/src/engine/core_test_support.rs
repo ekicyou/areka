@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use windows_core::HRESULT;
 
 use super::core::Core;
-use super::{Command, Msg, ReplySender};
+use super::{Command, EffectChange, Msg, ReplySender};
 use crate::output::silent::{DEVICE_INVALIDATED, Op, Operation, Probe, SilentOutput};
 use crate::output::{Output, OutputError, OutputEvent, OutputEventSender, OutputFactory, VoiceId};
 use crate::reader::{ChannelLayout, SourceInfo};
@@ -399,6 +399,10 @@ impl Rig {
         self.ask(|reply| Command::SetBalance { id, balance, reply })
     }
 
+    pub(super) fn set_effect(&mut self, id: SoundId, change: EffectChange) -> Result<(), Error> {
+        self.ask(|reply| Command::SetEffect { id, change, reply })
+    }
+
     pub(super) fn fade(&mut self, id: SoundId, fade: Fade) -> Result<(), Error> {
         self.ask(|reply| Command::Fade { id, fade, reply })
     }
@@ -550,6 +554,7 @@ pub(super) fn assert_committed(ops: &[Op]) {
             Op::SetVoiceGain { .. }
             | Op::SetVoiceMatrix { .. }
             | Op::SetVoiceRatio { .. }
+            | Op::SetVoiceEffects { .. }
             | Op::SetBusGain { .. }
             | Op::SetMasterGain(_) => waiting = true,
             _ => {}

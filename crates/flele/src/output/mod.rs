@@ -52,10 +52,6 @@ pub(crate) trait Output {
     fn set_voice_matrix(&mut self, voice: VoiceId, matrix: &[f32]);
     fn set_voice_ratio(&mut self, voice: VoiceId, ratio: f32);
     /// 次の `commit` で効く。
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "加工を変える口ができるまで使い手が無い")
-    )]
     fn set_voice_effects(&mut self, voice: VoiceId, effects: &VoiceEffects);
     /// 測る加工が無ければ `None`。
     #[cfg_attr(

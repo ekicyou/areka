@@ -1,6 +1,7 @@
 use std::sync::mpsc::channel;
 
 use super::*;
+use crate::effects::{Effects, Muffle, Placement};
 use crate::engine::ReplySender;
 use crate::engine::core_test_support::*;
 use crate::status::{BusStatus, FadeStatus, SoundStatus};
@@ -22,6 +23,20 @@ fn only(rig: &mut Rig) -> SoundStatus {
 
 fn request() -> PlayRequest {
     PlayRequest::new("a.wav", Bus::Bgm)
+}
+
+/// 全部の欄が既定と違う加工。境目の周波数は、音声で作れる上限（5,000 Hz）より高い。
+fn effects() -> Effects {
+    Effects {
+        placement: Some(Placement {
+            side: 50.0,
+            distance: 2.0,
+        }),
+        equalizer: vec![1.0, 2.0, 3.0, 4.0, 5.0],
+        preamp: -6.0,
+        muffle: Some(Muffle::LowPass { cutoff: 20_000.0 }),
+        metered: true,
+    }
 }
 
 /// 長さの分かる 2 秒の音声（20,000 フレーム）。
@@ -65,6 +80,7 @@ fn every_field_is_read_with_the_newest_sound_first() {
             volume: 60.0,
             rate: 200.0,
             balance: -30.0,
+            effects: effects(),
             paused: true,
             ..PlayRequest::new("b.wav", Bus::Effect)
         },
@@ -95,6 +111,7 @@ fn every_field_is_read_with_the_newest_sound_first() {
         volume: 100.0,
         rate: 100.0,
         balance: 0.0,
+        effects: Effects::default(),
         looping: Looping::Off,
         fade: None,
     };
@@ -120,6 +137,7 @@ fn every_field_is_read_with_the_newest_sound_first() {
                 volume: 60.0,
                 rate: 200.0,
                 balance: -30.0,
+                effects: effects(),
                 looping: REGION,
                 ..sound(effect, Bus::Effect, "b.wav")
             },
@@ -390,6 +408,7 @@ fn a_sound_played_again_reads_the_same_values() {
         volume: 60.0,
         rate: 200.0,
         balance: -30.0,
+        effects: effects(),
         looping: REGION,
         ..request()
     };

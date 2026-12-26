@@ -3,6 +3,8 @@
 use std::ops::RangeInclusive;
 use std::path::PathBuf;
 
+use crate::effects::Effects;
+
 const TICKS_PER_SEC: i128 = 10_000_000;
 
 /// 音量・ダッキングの深さ・響きの効きの割合の範囲（百分率）。
@@ -98,6 +100,8 @@ pub struct PlayRequest {
     pub rate: f32,
     /// バランス（-100〜100）。
     pub balance: f32,
+    /// 加工。最初のサンプルから効く。
+    pub effects: Effects,
     /// 始まりの位置。
     pub start: Position,
     /// ループ。
@@ -109,7 +113,7 @@ pub struct PlayRequest {
 }
 
 impl PlayRequest {
-    /// 既定の値の頼みを作る（音量 100・速度 100・バランス 0・先頭から・ループなし）。
+    /// 既定の値の頼みを作る（音量 100・速度 100・バランス 0・加工なし・先頭から・ループなし）。
     pub fn new(path: impl Into<PathBuf>, bus: Bus) -> Self {
         Self {
             path: path.into(),
@@ -117,6 +121,7 @@ impl PlayRequest {
             volume: 100.0,
             rate: 100.0,
             balance: 0.0,
+            effects: Effects::default(),
             start: Position::Frame(0),
             looping: Looping::Off,
             paused: false,
