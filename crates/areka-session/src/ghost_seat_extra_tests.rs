@@ -16,6 +16,7 @@ use crate::ghost_session::ghost_seats::seat_origin;
 use crate::ghost_session::shell_balloon_switch_session_lap_test_support::kinds;
 use crate::ghost_session::{GhostSeats, seat_running};
 use crate::ghost_switch_test_support::{FakeShiori, SwitchRig, standard_script};
+use crate::readonly::tests::tree;
 
 pub(super) fn booted(rig: &SwitchRig, folder: &str) -> bool {
     rig.calls(folder).last().is_some_and(|calls| {
@@ -400,4 +401,76 @@ fn same_ghost_from_another_place_is_refused_before_windows_and_roster() {
         "断り・席の数・窓の実体が増えない・A が動いている・断りの記録・名簿に触れない"
     );
     assert!(down);
+}
+
+/// 入れ先（`dir` そのもの）を守る走りにする。並びの先頭には書ける根の印を置く。
+pub(crate) fn seal(world: &mut World, dir: &Path) -> temp_path_kit::TempPath {
+    let user = temp_path_kit::TempPath::under_target("extra-seat-guard");
+    let root = dir
+        .parent()
+        .and_then(Path::parent)
+        .expect("根")
+        .to_path_buf();
+    world.resource_mut::<BootContext>().roots = areka_ghost::BasewareRoots::new(vec![
+        areka_ghost::BasewareRoot::user_root(user.path().to_path_buf(), false),
+        areka_ghost::BasewareRoot::new(root),
+    ]);
+    world.insert_resource(crate::package::InstallSide::Sealed {
+        dir: dir.to_path_buf(),
+    });
+    user
+}
+
+#[test]
+fn a_ghost_in_the_install_folder_is_refused_and_can_be_called_again() {
+    let (mut rig, a) = rig_with_a(FakeShiori::Scripted(Box::new(|| standard_script(r"\0B\e"))));
+    let b_dir = rig.root.ghost_dir("B");
+    let _user = seal(&mut rig.world, &b_dir);
+    let install = tree(&b_dir);
+    let entities = rig.world.entities().len();
+
+    let (got, events) = capture(|| {
+        boot_extra_seat_with(
+            &mut rig.world,
+            &b_dir,
+            GhostSeatOrigin::Called,
+            called_from_a(),
+        )
+    });
+    let count = |name: &str| {
+        events
+            .iter()
+            .filter(|e| e.field_str("event") == Some(name))
+            .count()
+    };
+    let observed = (
+        got,
+        seat_count(&rig),
+        rig.world.entities().len() == entities,
+        running(&rig, a),
+        count("install_folder_refused"),
+        count("roster_written"),
+        tree(&b_dir) == install,
+    );
+    rig.world.insert_resource(crate::package::InstallSide::Open);
+    let again = boot_extra_seat_with(
+        &mut rig.world,
+        &b_dir,
+        GhostSeatOrigin::Called,
+        called_from_a(),
+    );
+    let down = (
+        again.map(|b| shut_down(&mut rig, b)),
+        shut_down(&mut rig, a),
+    );
+
+    let refused = ExtraSeatRefusal::BootFailed {
+        reason: "install_folder".to_owned(),
+    };
+    assert_eq!(
+        observed,
+        (Err(refused), 1, true, true, 1, 0, true),
+        "断り・席の数・窓の実体が増えない・A が動いている・断りの記録・名簿に触れない・入れ先の木"
+    );
+    assert_eq!(down, (Ok(true), true), "原因が無くなれば呼べる");
 }
