@@ -273,7 +273,7 @@ impl SoundEntry {
 
     /// 割り振りの行列。voice を作るときと、後から書くときの両方が使う。
     fn matrix(&self, source: &SourceInfo, format: &OutputFormat) -> Vec<f32> {
-        output_matrix(&source.channels, format, self.balance)
+        output_matrix(&source.channels, format, self.balance, None)
     }
 
     /// 今の値で voice を作るときの値。
