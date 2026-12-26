@@ -18,11 +18,11 @@
   - _Dispatch: standard — 測る足場を組み、仮の答えと照らす_
   - _Requirements: 3.3, 4.1, 4.5, 8.5_
 
-- [ ] 1.2 先に着地した spec と、網羅台帳の持ち分を確かめる
-  - 設計の「設計済みの spec との着地の順」の表の 18 本について、`main` に入ったかを 1 本ずつ調べる。入ったものは「先に在るとき」の欄のとおりに、該当するタスクへ足す行・腕・道具を書き加える
+- [x] 1.2 先に着地した spec と、網羅台帳の持ち分を確かめる
+  - 設計の「設計済みの spec との着地の順」の表の 19 本について、`main` に入ったかを 1 本ずつ調べる。入ったものは「先に在るとき」の欄のとおりに、該当するタスクへ足す行・腕・道具を書き加える
   - 設計が書いた数（検出点 21・`get_log` の振り分け 14 行・`check_script` の診断の一覧の行数・受け手の表の鍵）を今の `main` で数え直し、違えば今の数にこの spec の分を足した値へ直す
   - この spec はタグを実装しないので、網羅台帳の `owner` と `roadmap-draft.md` の `owner_count` に登記する行は無い（2026-12-23 に、台帳でこの spec を `owner` にする行が 0 件なのを確かめた）。始めるときにも 0 件かを見て、在れば `owner_count` を実際の行数に合わせる
-  - 18 本の着地の有無・数え直した数・台帳の行の数が「Implementation Notes」に在り、`tasks.md` と `design.md` がそれに合っている
+  - 19 本の着地の有無・数え直した数・台帳の行の数が「Implementation Notes」に在り、`tasks.md` と `design.md` がそれに合っている
   - _Dispatch: standard — 着地した変更を読み、足す先のタスクを決める_
   - _Requirements: 2.1, 2.4_
 
@@ -237,3 +237,9 @@
 - W2（当たり）: 値が `None` の欄は、標準出力にもログのファイルにも名前ごと出ない。`Some` の欄は `event` のすぐ後ろに、書いた順で出る。記録の呼び出しは 1 つのままでよい。
 - W3（当たり）: `SwitchRig` のゴーストへ MCP の `sakurascript` で送った台本の記録は、`log_capture_kit::capture` で 1 件捕まる（`by="mcp:sakurascript"`）。窓口は `update_target_skipped`（`name_not_found`）→ `update_refused`（`NoTargets`）で止まり、背景のスレッドも起きない。起動の挨拶の再生が終わるまで `sakurascript` は `NG:the ghost cannot accept a script now` を返すので、`wait_steady()` の後も `OK` が返るまで送り直す。起動も含めて全部を 1 つの `capture` の中で行う。時間で待たずに終えるには、台本の後ろに `\![raise,OnProbe]\e` を足し、`rig.calls("A")` に `OnProbe` が見えた 2 回目の回りで止める。
 - W4（当たり）: 文字列 2 つの控えを `begin_talk` で作っても、`alloc_talk_*` の 3 組は緑（5・8・12 本）で、残る量は 0。`Arc` は要らない。ただし今の足場はインストールと更新の受け口を登録しないので、`extra_sinks` に 2 つを足して測った（わざと漏らすと赤になることも確かめた）。5.3 ではこの登録を残す。回し方は、`crates/areka` で単体テストの exe を `alloc_talk_tests::`・`alloc_talk_shiori_tests::`・`alloc_talk_ways_tests::` ごとに 1 プロセス（1 組 5〜8 分・並べてよい）。
+- 1.2 の着地の有無（`main` の `481d62e29`）: 着地の表は 18 行で、名前は 19 本（`click-wait-tag` は 1.2 で足した。`timer-raise-directives` と `tasktray-balloon` が 1 行）。着地した spec は 0 本。19 本とも `spec.json` は `tasks-generated` で、`completed/` に無く、コードにも `query_shiori`・`InlineImage`・`PlacedImage`・`SyncSpeech`・`WaitFromBase`・`FileWatchCueSink`・`combine-upright` などの印が無い。よって、着地を理由に足す行・腕・道具は無い。
+  - まだ着地していない 19 本: `check-script-arg-checks`・`range-choice-tag`・`font-size-keywords`・`sakura-time-critical`・`balloon-inline-image`・`zorder-property`・`master-folder-resolve`・`ukadoc-catalog-refresh`・`timer-raise-directives`・`tasktray-balloon`・`mcp-shiori-query`・`shell-tooltip`・`tasktray-ghost-icon`・`file-watch-directives`・`talk-flow-tags`・`text-combine-upright`・`seriko-script-triggers`・`balloon-image-layer`・`click-wait-tag`。
+- 1.2 の数え直し（どれも設計の数と同じ）: 検出点 21、`RULES` 14 行（文書の表も 14 行）、受け手の表 60 行（書けない名前は `\f`・`\C`・`\p`・`\v`・`\j`・`areka.prop.set` の 6 つ。段が中か高の行は開く系 6・インストール 1・更新 3）、付録 258 行（高 41・中 16・低 201、族は 8・5・16）、一覧の項目 342、MCP の道具 13（要件の付録の道具の表と同じ名前）、`set_property` で書けて残る名前 7、鍵の表の「`File` で `Writable`」0 行。設計に数の無い `check_script` の診断の一覧（`areka-tools.md` の ⑶）は 22 行で、この spec は行を足さない。
+- 1.2 の漏れの確かめ: 今の `Instruction` 20 種類・`ReadNote` 3 種類・`TalkSender` 3 種類は、設計の対応の表に全部在る。受け手の表の鍵にも一覧の項目にも、付録に無いタグは無い。
+- 1.2 の網羅台帳: `owner` がこの spec の行は 0 件で、`roadmap-draft.md` にこの spec の `owner_count` は無い。登記は要らない。
+- `click-wait-tag` は命令 `ClickWait` と受け手の行 `(play, next)` を足す。`\![play,next,…]` は付録に無く、段は決まっていない。この spec の後に着地すると、`impact_of` の `match` でコンパイルが止まり、受け手の付け忘れのテストが赤になる。

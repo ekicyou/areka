@@ -347,7 +347,7 @@ pub fn impact_of(read: &areka_parsers::sakura::Read) -> Option<Impact>;
 
 行の書き方:
 
-- 1 行 1 タグで、`const fn` の短い組み立て（`bang`・`bang_arg`・`tag` など）で書く。付録の全部で 258 行（高 41・中 16・低 201）になる（2026-12-26 に足した `\![parallel…]` を除く 257 行は実行。同じ引き方の試作に付録を写し、全行が自分の段だけに当たること、受け手の表の `\!` の行が全部載ることを確かめた）。
+- 1 行 1 タグで、`const fn` の短い組み立て（`bang`・`bang_arg`・`tag` など）で書く。付録の全部で 258 行（高 41・中 16・低 201）になる（`\![parallel…]` を除く 257 行は実行。同じ引き方の試作に付録を写し、全行が自分の段だけに当たること、受け手の表の `\!` の行が全部載ることを確かめた。2026-12-26 に 258 行で引き直し、受け手の表の 60 行のうち書けない名前の `areka.prop.set` を除く 59 行が、段 1 つに当たった）。
 - 付録の `…` は `Second::Any` で書く。`\![timemachine,…]`・`\![anim,…]` のように名前だけで決まるものは `first: None` にする。`\![parallel]`・`\![parallel,1]`・`\![parallel,0]` も `first: None` の 1 行（低）で持つ。
 - 付録が第 1 引数を並べている族（`reload`・`sound`・`cancel`・`gamepad`・`open` など）は、並んだものだけを 1 行ずつ書く。`\![reload,知らない語]` は段なしになる。
 - 第 2 引数の条件は 3 種類で足りる。`Written` は第 2 引数が在って空でない、`Omitted` は無いか空。
@@ -601,7 +601,7 @@ OK:1 diagnostics
 
 8. ukadoc の一覧の全項目が表に在る（`impact_table_catalog_tests.rs`・2.1）。
    - `doc/ukadoc-coverage/catalog.toml` を `include_str!` で読み、`page = "list_sakura_script"` を持つ行の `title` だけを使う。1 項目 1 行の並びなので、行ごとに切り出して `\\` と `\"` を戻せば足りる。TOML の読み手は足さない。
-   - `title` の `(,` を `,` に替えてから `parse_noted` の先頭の命令を `impact_of` に渡す。`None` なら `title` を示して赤にする（2026-12-23 に 342 項目を読ませ、この置き換えが要るのは `\![biff(,…)]` と `\![updatebymyself(,…)]` の 2 つだけと確かめた。置き換えた後の結果は未確認）。
+   - `title` の `(,` を `,` に替えてから `parse_noted` の先頭の命令を `impact_of` に渡す。`None` なら `title` を示して赤にする（2026-12-23 に 342 項目を読ませ、この置き換えが要るのは `\![biff(,…)]` と `\![updatebymyself(,…)]` の 2 つだけと確かめた。2026-12-26 に、本物の `parse_noted` と付録を写した試作で引き、下の見出し 1 つを除く 341 項目が段 1 つに当たった）。
    - タグでない見出し（今は「環境変数の記述例」の 1 つ）は、名前を挙げて除く。
    - 読んだ項目が 300 に満たなければ赤にする（読み方が壊れて 0 件で通るのを防ぐ）。項目の数そのものは固定しない。
    - id（表の鍵）は使わない。`ukadoc-catalog-refresh` が一覧を新しくして id の書き方を変えても、読み方を直さずに動く。
@@ -678,6 +678,7 @@ OK:1 diagnostics
 | `text-combine-upright` | 段の表と `doc/impact-tiers.md` に `\![text,combine-upright,…]` を低で足し、行の数の期待を直す | 着地する側が同じ行を足す（2.4 のテストが赤で知らせる） |
 | `seriko-script-triggers` | `\i` を知らないタグの例に使わない。鍵 `i` に当たるようにする | `\i` を知らないタグの例に使うテストが在れば、別のタグに替える |
 | `balloon-image-layer` | 増えた命令 `PlacedImage` を鍵 `_b` に写す | 同じ腕を足す（コンパイルが止める） |
+| `click-wait-tag` | `impact_of` の `match` に `ClickWait`（鍵 `x`）と読みの印 `ClickWaitArgument` の扱いを足す。`\![play,next,…]` の段を要件 1 の決まりで決め、段の表と `doc/impact-tiers.md` に行を足し、行の数の期待を直す | 着地する側が同じことをする（命令はコンパイルが止め、受け手の行は 2.4 のテストが赤で知らせる） |
 
 ## 最初のタスクで測ること（Windows）
 
