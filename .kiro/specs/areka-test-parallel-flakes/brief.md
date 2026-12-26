@@ -125,3 +125,10 @@
   - ほかの走りの赤: `alloc_talk_shiori_tests` の `a_second_silent_second_change_round_trip_leaves_no_live_bytes`、`alloc_talk_tests` の `one_allocation_carried_out_of_the_second_talk_turns_the_residue_cage_red`、`alloc_talk_ways_tests` の `one_allocation_carried_out_of_the_balloon_timeout_turns_the_residue_cage_red` と `a_long_decorated_talk_leaves_nothing_beyond_a_short_one`。
   - 調べの手がかり: `emo-text-color-glyph-reuse` が、同じ足場の区間の始めと終わりに `drop_unused_pictures` を足している。
 - **参照先**: `completed/audit-app-leftovers/tasks.md` の Implementation Notes（タスク 4・6.1・6.2）。
+
+## 申し送り（reactor-list-wait-cursor より）
+
+- **件 13 の追加**: 全体テストの段 `alloc_talk_ways_tests` で、`a_balloon_timeout_after_a_long_talk_leaves_nothing_beyond_one_after_a_short_talk` が 1 回赤になった。長い → 短いの区間に +1,168 バイト（確保 261,195・解放 261,174）が残り、短い → 短いは −1,168 バイト（確保 15,865・解放 15,886）だった。21 個の確保と解放が、2 つの区間の境をまたいだように見える（推定）。
+- 同じ実行ファイルで、この 1 本だけを 5 回、組の 12 本を 1 回回し直すと、すべて緑だった。
+- 1,168 バイトと 21 個は、`crate-tangle-survey` の申し送りの `a_long_talk_leaves_nothing_beyond_a_short_one` の残りと同じ数である。同じ物が境をまたいでいるかが、調べる論点になる。
+- **参照先**: `completed/reactor-list-wait-cursor/tasks.md` の Implementation Notes。

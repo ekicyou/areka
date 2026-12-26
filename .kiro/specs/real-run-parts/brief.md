@@ -92,3 +92,9 @@
 - 重なり: `crate-tangle-owners`・`msix-*`・`reactor-list-wait-cursor` とは無い。`impl-check-tools` と同じウェーブなら、`kiro-impl` の文は相手が受け持ち、この spec は `doc/` だけに書く。
 - 机: 帯を画面に出す確かめで、排他テストの机を短く取る。静かな机（単独の机）と長い走りは要らない。
 - 規模: 帯と安全なマウス操作までで 4〜7 タスク。優先度の区分: A。要件定義のモデル: Opus。クラウドで文書を作れる（帯の確かめは実装の段）。分割の案: 無し。
+
+## `reactor-list-wait-cursor` からの申し送り
+
+- 上の「見つけた穴」のカーソルの測りの道具は、作り直した。写しを `samples/reactor-list-wait-cursor-run.ps1` と `samples/reactor-list-wait-cursor-lib.ps1` に残した。約 2 ミリ秒ごとに `GetCursorInfo` を読み、選択欄を開く間のカーソルの形を数える。作業木の絶対パスを書いてあり、`run.ps1` は隣の `lib.ps1` を名前で読むので、そのままでは動かない。
+- マウスは `SendInput` の絶対座標の移動で動かす。`SetCursorPos` では、マウスを載せただけの動きが WinUI に届かず、`PointerEntered` もカーソルの形の切り替わりも起きない。「安全なマウス操作」の部品を作るときの論点になる。
+- 測る窓にほかの窓が重なっていると、クリックの前の確かめが走りを止める。areka の窓を空いた所へ動かして測り直した。
