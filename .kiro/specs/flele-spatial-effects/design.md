@@ -127,7 +127,7 @@ graph TB
 |-------|------------------|-----------------|-------|
 | 音の出力 | XAudio2 2.9（`xaudio2_9.dll`） | 加工を挿す先、リバーブ | 新しく引く関数は `CreateAudioReverb` |
 | COM | `windows-core` 0.101 の `#[interface]`・`#[implement]` | XAPO の実装 | 既にある依存 |
-| 束縛 | `windows-bindgen`（`flele.txt`） | `SetEffectChain`・`SetEffectParameters`・`SetOutputVoices`・`CoTaskMemAlloc`・`XAUDIO2_EFFECT_CHAIN`・`XAUDIO2_EFFECT_DESCRIPTOR` を足す | 足した指示書で作れた〔測〕。XAPO とリバーブの型はメタデータに無い〔測〕ので手で書く |
+| 束縛 | `windows-bindgen`（`flele.txt`） | `SetEffectChain`・`SetEffectParameters`・`SetOutputVoices`・`CoTaskMemAlloc`・`XAUDIO2_EFFECT_CHAIN`・`XAUDIO2_EFFECT_DESCRIPTOR`・`E_OUTOFMEMORY` を足す | 足した指示書で作れた〔測〕。XAPO とリバーブの型はメタデータに無い〔測〕ので手で書く |
 | 計算 | 標準ライブラリと `core::arch` | EQ・フィルタ・リミッター | クレートは足さない |
 
 X3DAudio・`CreateFX`・`CreateAudioVolumeMeter` は使わない。
@@ -155,7 +155,7 @@ crates/flele/src/
     └── reverb.rs               # 系統ごとの響きの状態・効きの割合・切り替え・残響の時計
 ```
 
-テストは、それぞれの隣の `<名前>_tests.rs` に置く。エンジンを通すテストは `engine/core_effects_tests.rs`（音とマスター）と `engine/core_reverb_tests.rs`（響き）に分ける。どのファイルも 1,000 行以下にする。
+テストは、それぞれの隣の `<名前>_tests.rs` に置く。エンジンを通すテストは `engine/core_effects_tests.rs`（音とマスター）・`engine/core_effect_log_tests.rs`（省いた物の記録）・`engine/core_reverb_tests.rs`（響き）・`engine/core_reverb_tail_tests.rs`（残響と出力の停止）に分ける。どのファイルも 1,000 行以下にする。
 
 ### Modified Files
 
@@ -477,7 +477,7 @@ enum EffectKind { Sound, Reverb, Master }   // Reverb はエンジンの記録�
 #### XaOutput と voice
 
 - 元の voice は、音の加工を挿して作る。失敗したら、加工なしでもう 1 度作る。それで成功したら `EffectOmitted` を送り、この出力の間は加工なしで作る。2 回目も失敗したら、今と同じ誤りを返す。
-- マスターの加工は、マスターを作って出力のチャンネル数が分かった後に、`SetEffectChain` で挿す。マスターの `SetEffectChain` は、OS の音量計で挿す・外す・挿し直すが成功した〔測: `design-validation.md`〕。自前の XAPO では、最初のタスクで確かめる。
+- マスターの加工は、マスターを作って出力のチャンネル数が分かった後に、`SetEffectChain` で挿す。マスターの `SetEffectChain` は、OS の音量計で挿す・外す・挿し直すが成功した〔測: `design-validation.md`〕。自前の XAPO でも成功した〔測: `research.md` 11.8〕。
 - `set_voice_effects` は、EQ の列が変わったときだけ `solve` を呼び、`ChainParams` を作って `SetEffectParameters` に渡す。
 - `SourceVoice` を手放すと voice が壊れ、XAPO も解放される（8.6）。
 
@@ -607,7 +607,7 @@ struct BusReverb {
 
 | 目標 | 見込み |
 |---|---|
-| ステレオ 8 個 × 31 帯域・48,000 Hz で、区切りの 10% 以下（3.12） | 4.8〜5.6%〔測: 計算だけ。XAPO として動かした負荷は実装で測る〕 |
+| ステレオ 8 個 × 31 帯域・48,000 Hz で、区切りの 10% 以下（3.12） | 2.0〜2.6%〔測: XAPO の殻ごと。`research.md` 11.9〕。設計の段で、CPU が約 6 割埋まった状態で計算だけを測った値は 4.8〜5.6% |
 | 同じ 8 個の値が全部同時に動いている 10 ミリ秒の間 | 約 15%〔測: 1 段ずつの形〕。EQ の値を変えた組だけに掛かる。距離の変更では掛からない |
 | 同じ物を 192,000 Hz | 14〜21%〔測〕 |
 | 64 個 × 31 帯域・192,000 Hz | 単純に 8 倍すると 111〜170% で、間に合わない |
@@ -638,4 +638,4 @@ struct BusReverb {
 7. **SSE の計算に使う `unsafe`**（`tech.md` は `unsafe` を Windows の API の呼び出しに限っている。SSE の関数を呼ぶ入口の 1 か所だけを、この spec の例外にする。`// SAFETY:` に、x86_64 では SSE がいつも使えることを書く。steering は変えない。計算の中身は `#[target_feature(enable = "sse")]` の関数に置けば `unsafe` なしで書ける〔測: rustc 1.101〕）。
 8. **`flele` の使用許諾の表記**（zlib のコードを移すので、`Cargo.toml` を `MIT AND Zlib` にする）。
 
-確かめていないこと: 本物の 5.1 と 96,000 Hz のデバイス（マスターの周波数とチャンネル数を指定して代えた）、arm64 での動きと負荷、XAPO として動かしたときの EQ の負荷、約 800 バイトの値を `SetEffectParameters` で渡すこと、自前の XAPO をマスターの `SetEffectChain` で挿すこと。
+確かめていないこと: 本物の 5.1 と 96,000 Hz のデバイス（マスターの周波数とチャンネル数を指定して代えた）、arm64 での動きと負荷。
