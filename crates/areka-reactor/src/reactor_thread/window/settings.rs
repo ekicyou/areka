@@ -18,7 +18,7 @@ use windows_reactor::{
 use super::bounds;
 use super::rows::{heading, note, parts, row, text};
 use super::text::scroller;
-use super::whole_window;
+use super::{arrow_list, whole_window};
 use crate::api::{
     EditSerial, IntegerEntry, MAX_INTEGER_ENTRY, Notice, PageRequest, SettingControl, SettingId,
     SettingValue, SettingsItem, SettingsNotice, SettingsPage, SettingsPageId, SettingsSection,
@@ -160,7 +160,7 @@ impl SettingsWindow {
                 });
             let rebuilds = self.subject_choosers.get(&page).map_or(0, |c| c.rebuilds);
             Grid::new()
-                .keyed_children([keyed(rebuilds, chooser)])
+                .keyed_children([keyed(rebuilds, arrow_list(chooser))])
                 .into()
         } else {
             let name = subject.options.get(index).map_or("", String::as_str);
@@ -285,7 +285,7 @@ impl SettingsWindow {
                 let rebuilds = chooser.map_or(0, |c| c.rebuilds);
                 let field = Grid::new()
                     .vertical_alignment(VerticalAlignment::Center)
-                    .keyed_children([keyed(rebuilds, field)]);
+                    .keyed_children([keyed(rebuilds, arrow_list(field))]);
                 row(
                     label,
                     TEXT_DROP,

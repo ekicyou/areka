@@ -168,3 +168,6 @@
   GetDpiForWindow
   SM_CXSIZEFRAME
   SM_CXPADDEDBORDER
+  SetCursor
+  LoadCursorW
+  IDC_ARROW
