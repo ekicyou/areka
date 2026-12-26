@@ -1,0 +1,89 @@
+# Brief: alloc-talk-cage-flakes
+
+> 2026-12-26 `/kiro-discovery` で起票。出どころは `real-run-parts` の完了の全体テストの赤。`areka-test-parallel-flakes` の件 13 を、この spec へ移した。
+
+## Problem
+
+トークの前後でメモリの確保が残らないことを確かめる試験（`alloc_talk_tests`・`alloc_talk_shiori_tests`・`alloc_talk_ways_tests`）が、コードを変えていなくてもまれに赤になる。
+
+- **開発者**: 完了の全体テストが赤になるたびに、マージを止めて、回し直しと判断が要る。2026-12-25〜26 の完了では `reactor-list-wait-cursor` と `real-run-parts` で続けて起きた。
+- 本当にメモリが残るようになったときも、いつもの揺れと見分けにくい。
+
+## Current State
+
+試験は `crates/areka/src/runtime_tests/` に在る。足場は `alloc_talk_test_support.rs`、数える仕掛けは `crates/alloc-count-kit/src/lib.rs`。全体テストでは、3 つの組を別々のプロセスで並べて回す。
+
+記録に在る赤（単位はバイト。期待との差）:
+
+| 出どころ | 試験 | 期待との差 |
+|---|---|---|
+| `crate-tangle-survey` | `a_long_talk_leaves_nothing_beyond_a_short_one` | 短い → 短いの区間に 1,168（確保と解放の回数の差は 21） |
+| `crate-tangle-survey` | `a_long_decorated_talk_leaves_nothing_beyond_a_short_one` | 長い → 短いの区間に 4,396 |
+| `crate-tangle-survey` | `a_second_emo2_talk_through_shiori_leaves_no_live_bytes` | +496 |
+| `crate-tangle-survey` | `one_allocation_carried_out_of_the_second_talk_turns_the_residue_cage_red` | −768（40 のはずが −728） |
+| `crate-tangle-survey` | `one_allocation_carried_out_of_the_decorated_talk_turns_the_residue_cage_red` | −164（40 のはずが −124） |
+| `crate-tangle-survey` | `a_second_balloon_timeout_through_shiori_leaves_no_live_bytes` | −508 |
+| `crate-tangle-survey` | `a_second_box_talk_through_shiori_leaves_no_live_bytes` | +768 |
+| `audit-app-leftovers` | `a_long_talk_leaves_nothing_beyond_a_short_one` | 長い → 短いと短い → 短いの残りが 0 と +164、別の回は +164 と −164 |
+| `reactor-list-wait-cursor` | `a_balloon_timeout_after_a_long_talk_leaves_nothing_beyond_one_after_a_short_talk` | 長い → 短いに +1,168、短い → 短いに −1,168（どちらも回数の差は 21） |
+| `real-run-parts` | `one_allocation_carried_out_of_the_second_talk_turns_the_residue_cage_red` | −164（40 のはずが −124。確保 2,401 回、解放 2,405 回） |
+
+`audit-app-leftovers` では、値を記していない赤が、ほかに 4 本在る（`areka-test-parallel-flakes/brief.md` の「申し送り（audit-app-leftovers より）」）。
+
+- 同じ大きさ（164・768・1,168）が、正と負の両方で、別の試験にも出る。
+- 1 本だけで回し直した記録は、すべて緑である。`alloc_talk_tests` の 5 本だけを並べた走りでは、1 回赤が出た（`audit-app-leftovers`）。
+- **見立て（確かめていない）**: トークが残した物ではなく、別のスレッドの確保か解放が、数える区間の境をまたいでいる。
+- 前に、よく似た赤を 1 つ直している。`settle_kanade` が答えを受けてすぐ受け口を捨てたので、受け口の通り道が kanade のスレッドで、区間の外に解放されていた。返信端が落ちるのを待つ形に直した（`completed/windows-rs-migration/tasks.md` の Implementation Notes の 5.5）。
+- `settle_actors` は dispatcher と kanade の 2 つを待つ。数えるのは、印の付いたすべてのスレッドの確保と解放である。ほかに印の付くスレッドが在るかは、調べていない。
+- `AllocSession::window_with_sites` は確保の場所を採れる。解放の場所を採る口は無い。
+
+## Desired Outcome
+
+- 揺れの原因の確保と解放が、どのスレッドのどの場所の物かまで分かっている。
+- 3 つの組が、全体テストと同じ並べ方で繰り返し回しても赤にならない。
+- 本当の残り（1 個の確保を持ち越す試験）は、今までどおり捕まえる。
+
+## Approach
+
+1. 赤を再現する。組だけを、全体テストと同じ形で並べて回す。1 回は 5〜9 分かかる。
+2. 確保と解放の場所を採り、164・768・1,168 バイトの正体を突き止める。
+3. 原因の物が手放されるのを見届けてから区間を閉じる形に直す。製品の側の誤りと分かったら、製品を直す。
+
+取らない直し方: 期待の値を緩める、赤なら回し直して通す、`#[ignore]` を付ける。
+
+## Scope
+
+- **In**: 3 つの組の揺れの原因の特定と直し。要るなら `alloc-count-kit` に解放の場所を採る口を足す。
+- **Out**: `areka-test-parallel-flakes` のほかの件。メモリの増えの調べ（`text-record-heap-growth`・`reactor-window-reopen-growth`）。試験の所要時間の短縮。
+
+## Boundary Candidates
+
+- 確保と解放を数える仕掛け（`alloc-count-kit`）
+- 区間の境で相手のスレッドを待つ足場（`alloc_talk_test_support.rs`）
+- 原因が製品の側に在ったときの、その直し
+
+## Out of Boundary
+
+- 全体テストの段の分け方（`tools/test-all.ps1`）
+
+## Upstream / Downstream
+
+- **Upstream**: なし。
+- **Downstream**: 全体テストを回すすべての spec の完了。
+
+## Existing Spec Touchpoints
+
+- **Extends**: なし。
+- **Adjacent**: `areka-test-parallel-flakes`（件 13 の元の持ち主）・`areka-test-wait-wording`（同じ `crates/areka` のテストの待ちを触る。同じウェーブに置かない）・`text-record-heap-growth`
+
+## Constraints
+
+- 数える試験は 1 プロセスに 1 本ずつしか走らない。
+- 組だけの走りは窓を出さないので、机は要らない。わざと CPU に負荷を掛けて再現するときは、負荷テストの机を取る（`doc/impl-watch.md`）。
+- 原因を決めるまで、直し方と規模は決めない。
+- 規模の見込み: S。要件定義のモデル: Opus。Windows で赤を再現するので、クラウドでは進めない。
+- 版に縛らない。
+
+## 優先度の区分
+
+A（開発者が起票を頼んだ）。

@@ -138,3 +138,7 @@
 - **件 13 の追加**: 全体テスト（`7b5bf7676`）の段 `alloc_talk_tests` で、`one_allocation_carried_out_of_the_second_talk_turns_the_residue_cage_red` が 1 回赤になった。残りは 40 バイトのはずが −124 バイトだった（確保 2,401 回・319,910 バイト、解放 2,405 回・320,034 バイト）。期待との差は 164 バイトで、`audit-app-leftovers` の申し送りの 164 バイトと同じ数である。
 - 同じコードで、組の 5 本を 1 回、この 1 本だけを 1 回回し直すと、どちらも緑だった。`real-run-parts` はクレートと `Cargo.lock` を変えていない。
 - **参照先**: `completed/real-run-parts/tasks.md` の Implementation Notes。
+
+## 件 13 の移し先
+
+- 件 13（`alloc_talk_*` の揺れ）は `alloc-talk-cage-flakes` へ移した。この spec では扱わない。上の件 13 の記録は、移した先が根拠として読む。
