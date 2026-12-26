@@ -9,6 +9,7 @@
 //!
 //! boot〜close の各シナリオ（S1〜S7）の `#[test]` は子モジュール `spine_e2e_test_s*.rs` に置く。
 
+use areka_user_data::profile_areka_root;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
@@ -114,9 +115,7 @@ pub(crate) fn boot_record_resolved(
 /// 降ろした後のゴーストの置き場（`ghost/master/profile/areka`）から起動の記録の値を読む。
 pub(crate) fn boot_record_in_place(ghost_root: &std::path::Path) -> Option<String> {
     let roots = areka_sylphya::ScopeRoots {
-        ghost: Some(areka_ghost::sylphya_wiring::profile_areka_root(
-            &ghost_root.join("ghost").join("master"),
-        )),
+        ghost: Some(profile_areka_root(&ghost_root.join("ghost").join("master"))),
         ..areka_sylphya::ScopeRoots::default()
     };
     areka_sylphya::load_scope(

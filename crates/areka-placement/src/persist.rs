@@ -36,11 +36,11 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use areka_emo_present::DisplayZoom;
-use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package::{read_ghost_names, shiori_dir};
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{Axis, PersistKey, PersistScope, ScopeRoots, load_scope};
+use areka_user_data::profile_areka_root;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::world::World;
 use tracing::warn;

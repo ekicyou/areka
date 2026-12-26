@@ -13,7 +13,7 @@
 //! 配線ヘルパ（spawn／publish／sink／provider）は判断分岐を持たない薄い結線であり、
 //! その振る舞いは boot 統合テストが受け持つ。
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use areka_kanade::resources::{ResourceOutcome, ResourceSink};
 use areka_parsers::package::GhostNames;
@@ -94,15 +94,6 @@ pub fn absent_flat_statics(names: &GhostNames) -> Vec<String> {
 // ============================================================================
 // sylphya 起動・結線の薄い配線ヘルパ（判断分岐なし）
 // ============================================================================
-
-/// スコープ root の profile フォルダ（`<base>/profile/areka/`）を組む（層別 profile 物理分離）。
-///
-/// sylphya はパスを解釈しない最下層規律ゆえ、所属実体（ghost/shell）の分離は結線側の per-実体 profile
-/// ディレクトリの物理分離が担う。ghost スコープは `<MountModel.shiori.dir>`、shell スコープは
-/// `<ShellMount.dir>` を base に取る。
-pub fn profile_areka_root(base: &Path) -> PathBuf {
-    base.join("profile").join("areka")
-}
 
 /// ghost 自身の `AskerId` を `MountModel.shiori.dir` の正準文字列から構築する。
 ///

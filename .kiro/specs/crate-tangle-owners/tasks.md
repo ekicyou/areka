@@ -8,7 +8,7 @@
 > ③ は台本を全クレートに一度に当ててから手直しを分ける。完了の印は、タスクごとに「終わった姿」とレビューを満たしたときに付ける。
 > 「触ったクレートのテスト」は `cargo test -p <クレート>` を指す。全体テストは `/kiro-complete` の 1 回だけで、ここでは走らせない。
 
-- [ ] 1. 着手前の数え直しと、書き直しの台本
+- [x] 1. 着手前の数え直しと、書き直しの台本
 - [x] 1.1 今の `main` で対象と前提を数え直す
   - `crate-survey` の実装が着地していることを見る。着地していなければ、始めずに開発者へ報告する
   - 対象の 3 クレートの再公開・記憶の根の関数の呼び出し元・配置が areka-ghost から引く物・関数を直接確かめるテスト・関わるクレートの今の依存の行を、名前でなく定義の場所で決めて数える。引く側の数は、台本のできる 1.3 で数える
@@ -36,8 +36,8 @@
   - _Dispatch: standard — `use` の木を読んで分ける処理を自分で組む_
   - _Requirements: 3.1, 3.2, 3.3, 3.4, 5.1, 5.2, 5.3_
 
-- [ ] 2. 記憶の根の関数を移し、配置を areka-ghost から離す
-- [ ] 2.1 記憶の根の関数を areka-user-data へ移す
+- [x] 2. 記憶の根の関数を移し、配置を areka-ghost から離す
+- [x] 2.1 記憶の根の関数を areka-user-data へ移す
   - 関数と説明を移し、同じ組み立てをしている 4 か所（areka-user-data の 3 か所と areka-session の逃げ道）も同じ関数を通す
   - 呼び出し元を全部新しい道へ直し、要る依存の行を同じ段で足す。areka-ghost には定義も再公開も残さない
   - areka-ghost に関数を直接確かめるテストが在れば、期待する値を変えずに一緒に移す
@@ -47,7 +47,7 @@
   - _Boundary: C3_
   - _Dispatch: mechanical — 移す形と依存の行を設計が決めている_
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 4.1, 4.2, 4.5, 4.6, 6.3, 8.2_
-- [ ] 2.2 先に着地した部品を areka-runtime へ移す
+- [x] 2.2 先に着地した部品を areka-runtime へ移す
   - 1.1 で着地済みと決めた分だけを行う。どちらも未実装なら「当たる物なし」と Implementation Notes に書いて終える
   - 部品とそのテストを丸ごと移し、配置は口（トレイト）か値を引数で受ける形にする。部品の判断と期待する値は変えない
   - 配置の areka-ghost の行を消す
@@ -157,3 +157,5 @@
 - 1.2: 先進坑 q7-vertical は変更の前から組めない。`--locked` では固定の版の一覧が古くて止まり、一覧の写し（`target/crate-tangle-owners/pilot-lock/Cargo.lock`）で解くと `old_side.rs:69` の E0277 ほか計 7 件で止まる（windows_core と bevy_ecs の版が 2 つずつ在るため）。
 - 1.3: 引く側は 527 ファイル・1,288 か所。areka-emo-text 132・areka-kanade の中 107・areka-runtime 74・areka-seriko 63・areka-session 41・areka 35・areka-ghost の中 34・areka-sakura の中 22・areka-input 18・先進坑 1。台本（`target/crate-tangle-owners/rewrite/`）の表は 1.1 の 102 の道と一致し、写しに当てると再公開の文を除いて残り 0・手直し 0。
 - 1.3: 4.1 で足す非公開の取り込みは、`contract.rs` に `areka_talk::{StartTalk, TalkId}` と `dola::TimePoint`、`sink.rs` に `areka_talk::{ParallelId, TalkMeta}`。
+- 2.1: areka-ghost の `--test ghost` は、helper と試験用 DLL（`areka-shiori-host`・`areka-shiori-testdll-v4`）が x86_64 と i686 の両方で建っていないと 9 本が赤になる。
+- 2.2: 当たる物なし（配置に areka-ghost を使う部品は無い）。

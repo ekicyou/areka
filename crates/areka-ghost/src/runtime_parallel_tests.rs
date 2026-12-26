@@ -1,6 +1,7 @@
 //! 起動の材料の流れ用の受け手が流れに使われ、シェル・バルーンの切り替えの道で流れが止まらないことのテスト。
 
 use super::*;
+use areka_user_data::profile_areka_root;
 use std::time::Duration;
 
 use areka_actor::reply_channel;
@@ -71,10 +72,7 @@ fn a_flow_survives_the_shell_and_balloon_switch() {
         "流れは台詞の切れ目を塞がない"
     );
     let shell = root.join("shell").join("B");
-    runtime.set_shell_dir(
-        shell.clone(),
-        crate::sylphya_wiring::profile_areka_root(&shell),
-    );
+    runtime.set_shell_dir(shell.clone(), profile_areka_root(&shell));
     runtime.set_balloon_dir(&root.join("balloon"));
     send(
         &runtime,

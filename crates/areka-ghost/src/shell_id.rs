@@ -12,7 +12,7 @@ use areka_parsers::kv::parse_kv_lowercased;
 use crate::catalog;
 use crate::catalog_roots::{BasewareRoots, fold_key};
 use crate::catalog_shells::{ShellTier, shared_shells, shell_tier};
-use crate::sylphya_wiring::profile_areka_root;
+use areka_user_data::profile_areka_root;
 
 /// 識別子の決まった段。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

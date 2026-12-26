@@ -22,6 +22,8 @@ areka-sylphya = { path = "../areka-sylphya" }
 areka-parsers = { path = "../areka-parsers" }
 areka-shiori-client = { path = "../areka-shiori-client" }
 areka-shiori-host-ipc = { path = "../areka-shiori-host-ipc" }
+# 記憶の根（profile/areka）の組み立て。
+areka-user-data = { path = "../areka-user-data" }
 tracing = { workspace = true }
 thiserror = { workspace = true }
 

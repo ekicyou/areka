@@ -5,8 +5,8 @@ use areka_sylphya::{PersistScope, WriteOutcome};
 use temp_path_kit::TempPath;
 
 use super::origin_tests::write_returning_ghost;
-use crate::sylphya_wiring::profile_areka_root;
 use crate::test_support::{fake_options, shutdown_bounded};
+use areka_user_data::profile_areka_root;
 
 const VOLATILE: &str = "myplugin.state";
 const KEPT: &str = "areka.boot.count";

@@ -8,11 +8,11 @@
 use std::path::{Path, PathBuf};
 
 use areka_ghost::BasewareRoot;
-use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_placement::test_support::CountingBackend;
 use areka_runtime::spine::join_bounded;
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistScope, ScopeRoots, SylphyaInit, load_scope, spawn_sylphya};
+use areka_user_data::profile_areka_root;
 use log_capture_kit::{CapturedEvent, capture};
 use temp_path_kit::TempPath;
 

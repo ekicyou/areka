@@ -6,12 +6,12 @@
 
 use std::path::{Path, PathBuf};
 
-use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_ghost::{Aliases, ShellAlias};
 use areka_kanade::KanadeMsg;
 use areka_placement::seat::GhostSeatId;
 use areka_runtime::session_hooks::SessionHooks;
 use areka_sylphya::{AskerId, PersistScope, WriteOutcome};
+use areka_user_data::profile_areka_root;
 use bevy_ecs::world::World;
 use log_capture_kit::{CapturedEvent, capture};
 use temp_path_kit::TempPath;
