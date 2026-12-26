@@ -54,18 +54,19 @@ pub struct Config {
 
 impl Config {
     /// 環境（`AREKA_MCP_PORT`・`AREKA_PROFILE_DIR`・exe の場所と隣の `areka.exe` の有無・
-    /// `LOCALAPPDATA`）を読む唯一の口。exe の場所は `current_exe` のまま（リンクは辿らない）。
+    /// `LOCALAPPDATA`・package identity）を読む唯一の口。exe の場所は `current_exe` のまま（リンクは辿らない）。
     ///
     /// 読むだけで、判断と記録は `Config::from_inputs` に渡す。隣に `areka.exe` が在るときだけ、
     /// areka と同じ `probe` で判断の入力を取る（置き場を作る準備は呼ばない＝作らない・写さない）。
     pub fn from_env() -> Config {
-        let areka_dir = std::env::current_exe()
+        let exe_dir = std::env::current_exe()
             .ok()
-            .and_then(|exe| exe.parent().map(PathBuf::from))
-            .filter(|dir| dir.join(AREKA_EXE_FILE_NAME).is_file());
+            .and_then(|exe| exe.parent().map(PathBuf::from));
+        let package = areka_user_data::detect_package_run(exe_dir.as_deref());
+        let areka_dir = exe_dir.filter(|dir| dir.join(AREKA_EXE_FILE_NAME).is_file());
         let signals = areka_dir
             .as_deref()
-            .map(|dir| areka_user_data::probe(Some(dir)));
+            .map(|dir| areka_user_data::probe(Some(dir), &package));
         let profile_env = std::env::var_os(PROFILE_DIR_ENV);
         // UTF-8 でない値を「未設定」に丸めない: 読めない字を U+FFFD に替えた文は数として読めないので、
         // 共有の関数が `warn!` を 1 件残して既定の 20 個にする。
@@ -176,6 +177,10 @@ fn log_without_cache(beside: Option<&AppProfile>, config: &Config) {
         Some(AppProfile::Unlocatable) => {
             warn!("[bridge] the user root of areka could not be located; running without the cache")
         }
+        Some(AppProfile::NoIdentity) => warn!(
+            reason = "no_package_identity",
+            "[bridge] this copy sits in a package folder but runs without its package identity; running without the cache"
+        ),
         // `Ready` は必ず控えを持つので、ここへ来るのは隣に areka が無いときだけ。
         Some(AppProfile::Ready(_)) | None => warn!(
             "[bridge] no place for the cache (AREKA_PROFILE_DIR, areka profile beside the bridge, LOCALAPPDATA: none available); running without it"

@@ -49,8 +49,9 @@ areka.exe を開くと Windows の警告が出るとき:
 ・areka は動いている間に起きたことを記録のファイルに書きます。ファイルは 1 日に 1 つで、メモ帳などで開けます。置き場は次のとおりです。
 　zip を展開して使っているとき: areka.exe の隣の profile\areka\logs\
 　winget で入れたときなど: %LOCALAPPDATA%\areka\profile\areka\logs\
+　Microsoft Store から入れたとき: %LOCALAPPDATA%\Packages\<areka のパッケージの名前>\LocalState\profile\areka\logs\
 　環境変数 AREKA_USER_ROOT を設定しているとき: そのフォルダの中の profile\areka\logs\
-・%LOCALAPPDATA% で始まる場所は、エクスプローラーのアドレスバーに貼り付けると開けます。
+・winget で入れたときなどの場所は、エクスプローラーのアドレスバーに貼り付けると開けます。Microsoft Store から入れたときは、アドレスバーに %LOCALAPPDATA%\Packages を貼り付けて開き、名前に areka を含むフォルダの中の LocalState フォルダを開きます。
 ・記録には、ゴーストの台詞の全文や、Windows のユーザー名が入ったフォルダの場所も残ります。人に渡す前に、中身を確かめてください。
 
 ほかの困ったことは、マニュアルの「困ったとき」にあります。
@@ -110,6 +111,15 @@ winget で入れたときと、areka.exe のあるフォルダに書けないと
 ・同梱のゴーストは %LOCALAPPDATA%\areka\ghost\ へ写した物が使われます。記憶も写した物の中にあります。
 ・同梱のバルーンは、入れ直すか更新するまで写されません。それまでの記憶は、areka.exe のあるフォルダの balloon フォルダの中にあります。
 
+Microsoft Store から入れたとき（%LOCALAPPDATA%\Packages\<areka のパッケージの名前>\LocalState\ の中）:
+
+・4 つとも、LocalState\ から後ろは上と同じ形です。たとえば areka の記憶は LocalState\profile\areka\ です。LocalState フォルダの開き方は、上の「原因を調べるとき」にあります。
+・同梱のゴーストは LocalState\ghost\ へ写した物が使われます。記憶も写した物の中にあります。
+・同梱のバルーンは、入れ直すか更新するまで写されません。それまでは、areka の入っているフォルダの物がそのまま使われます。
+・Claude Desktop とつなぐ中継の控え（areka の情報とツールの一覧を保存したファイル）は、LocalState\profile\areka\mcp-bridge\ です。
+・zip を展開して使う areka や winget で入れた areka とは記憶を共有せず、引き継ぎません。%LOCALAPPDATA%\areka\ の記憶とゴーストは、読まれず、書き換えられません。
+・アンインストールすると、LocalState フォルダの記憶と、入れたゴースト・バルーン・フリーシェル（どのゴーストでも使えるシェル）は一緒に消えます。Windows の「設定」で areka を「リセット」しても同じ物が消え、areka は初めて使うときの状態に戻ります。残したいときは、先に areka を「すべて終了」で終わらせて、LocalState フォルダを別の場所へ写します。
+
 メニューの「置き場」で別のフォルダを足しているときは、そこにあるゴースト・シェル・バルーンの記憶は、そのフォルダの中にあります。どのゴーストでも使えるシェルの記憶は、使ったゴーストの記憶の中の shell フォルダにあります。
 
 変え方:
@@ -123,7 +133,8 @@ winget で入れたときと、areka.exe のあるフォルダに書けないと
 　areka.exe の場所に空白が入っているときは、2 行目の全体を " で囲みます。
 　この設定が効くのは、打った窓から起動したときだけです。いつも使うときは、Windows の環境変数に登録します。
 　%LOCALAPPDATA%\areka\ や、前に AREKA_USER_ROOT に設定していたフォルダにある記憶と、そこに入れたゴーストなどは、自動では移りません。元の場所に残ります。
-・ゴーストの記憶はゴーストのフォルダの中にあります。ゴーストの記憶を書けないときは、そのゴーストを置いたフォルダを書けるようにします。できないときは、areka を終わらせてから、ゴーストのフォルダを、書ける ghost フォルダの中へ移します。zip を展開して使っているときは areka.exe の隣の ghost フォルダ、winget で入れたときなどは %LOCALAPPDATA%\areka\ghost\ です。AREKA_USER_ROOT を設定しているときは、そのフォルダの中の ghost フォルダです。
+・Microsoft Store から入れたときも、AREKA_USER_ROOT を設定すると、LocalState の代わりにそのフォルダが使われます。Windows の環境変数に登録してください。D:\ のようなドライブの名前から書いていない値は、無いものとして扱われます。AREKA_PROFILE_DIR（areka の記憶の場所だけを変える環境変数）だけを設定しても、LocalState が使えないときは起動しません。2 つとも areka の入っているフォルダとその中は指せません。指すと、知らせが出て起動が止まります。
+・ゴーストの記憶はゴーストのフォルダの中にあります。ゴーストの記憶を書けないときは、そのゴーストを置いたフォルダを書けるようにします。できないときは、areka を終わらせてから、ゴーストのフォルダを、書ける ghost フォルダの中へ移します。zip を展開して使っているときは areka.exe の隣の ghost フォルダ、winget で入れたときなどは %LOCALAPPDATA%\areka\ghost\、Microsoft Store から入れたときは LocalState フォルダの中の ghost フォルダです。AREKA_USER_ROOT を設定しているときは、そのフォルダの中の ghost フォルダです。
 
 消すとき:
 

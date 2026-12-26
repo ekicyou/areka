@@ -92,6 +92,7 @@ fn spec(kind: TargetKind, dir: PathBuf, name: &str, homeurl: Option<&str>) -> Ta
         name: name.to_owned(),
         descript_homeurl: homeurl.map(str::to_owned),
         alias: false,
+        in_install_folder: false,
     }
 }
 

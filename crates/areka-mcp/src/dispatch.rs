@@ -5,7 +5,6 @@
 //! rmcp の `with_max_request_body_bytes` の両方へ渡す。
 
 use std::convert::Infallible;
-use std::path::PathBuf;
 use std::sync::Arc;
 
 use http_body_util::combinators::BoxBody;
@@ -21,6 +20,7 @@ use tokio_util::sync::CancellationToken;
 use tower_service::Service;
 use tracing::{debug, warn};
 
+use crate::bridge_command::{BridgeCommand, BridgeView};
 use crate::gate::{self, Reject};
 use crate::handler::ArekaHandler;
 use crate::help::help_html;
@@ -40,8 +40,8 @@ type HttpResponse = Response<BoxBody<Bytes, Infallible>>;
 pub(crate) struct State {
     /// help に載せる実番号。
     pub port: u16,
-    /// help の Claude Desktop の設定例に載せる中継の置き場（None＝場所が取れなかった）。
-    pub bridge_exe: Option<PathBuf>,
+    /// help の Claude Desktop の設定例に載せる中継の場所（None＝場所が取れなかった）。
+    pub bridge: Option<BridgeCommand>,
     /// 複製して `Service::call` で呼ぶ（`poll_ready` は常に Ready）。
     pub mcp: StreamableHttpService<ArekaHandler, NeverSessionManager>,
 }
@@ -53,7 +53,7 @@ impl State {
     /// 空のまま（`Origin` の検査は手前の `gate` が持つ）。
     pub(crate) fn new(
         port: u16,
-        bridge_exe: Option<PathBuf>,
+        bridge: Option<BridgeCommand>,
         handler: ArekaHandler,
         token: CancellationToken,
     ) -> Self {
@@ -67,11 +67,7 @@ impl State {
             Arc::new(NeverSessionManager::default()),
             config,
         );
-        Self {
-            port,
-            bridge_exe,
-            mcp,
-        }
+        Self { port, bridge, mcp }
     }
 }
 
@@ -226,10 +222,22 @@ fn peek(body: &[u8]) -> (String, String) {
 
 /// 登録案内（200・`text/html; charset=utf-8`）。
 fn help(state: &State) -> HttpResponse {
+    // 本物の別名は開けない再解析ポイントなので、辿らずに属性だけを見る。
+    let bridge = state
+        .bridge
+        .as_ref()
+        .map(|bridge| bridge.view(|path| std::fs::symlink_metadata(path).is_ok()));
+    if let Some(BridgeView::AliasMissing(path)) = bridge {
+        warn!(
+            event = "bridge_alias_missing",
+            alias = %path.display(),
+            "MCP: 中継の別名が見つからない（help のページに有効にする方法を載せる）"
+        );
+    }
     with_body(
         StatusCode::OK,
         "text/html; charset=utf-8",
-        help_html(state.port, state.bridge_exe.as_deref()).into(),
+        help_html(state.port, bridge).into(),
     )
 }
 

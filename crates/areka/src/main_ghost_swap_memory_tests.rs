@@ -54,7 +54,7 @@ fn boot_with(mode: &str) -> (Vec<bool>, bool, [Option<String>; 2]) {
         &["areka.exe".to_owned()],
         &app,
         |n| panic!("無作為の段へ届いてはならない（候補 {n}）"),
-        |_, dir| dir.to_path_buf(),
+        |_, dir| Ok(dir.to_path_buf()),
     )
     .expect("決まる");
     assert_eq!(ghost.folder.as_deref(), Some("A"));

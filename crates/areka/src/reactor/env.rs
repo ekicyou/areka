@@ -39,11 +39,17 @@ pub(crate) fn read() -> ReactorEnv {
     resolve(
         std::env::var_os(RUNTIME_ENV).as_deref(),
         std::env::var_os(TRIAL_ENV).as_deref(),
+        areka_session::package::is_msix(),
     )
 }
 
 /// 値を読み解く（環境には触れない）。効いた値は `info!`、読めない値は `warn!` を 1 件ずつ残す。
-pub(crate) fn resolve(runtime: Option<&OsStr>, trial: Option<&OsStr>) -> ReactorEnv {
+pub(crate) fn resolve(runtime: Option<&OsStr>, trial: Option<&OsStr>, msix: bool) -> ReactorEnv {
+    let unrequested = if msix {
+        RuntimeCheck::SkipPackaged
+    } else {
+        RuntimeCheck::Os
+    };
     let runtime_check = match text(runtime) {
         Some(Some("absent")) => {
             info!(
@@ -56,9 +62,9 @@ pub(crate) fn resolve(runtime: Option<&OsStr>, trial: Option<&OsStr>) -> Reactor
         }
         Some(other) => {
             warn_unreadable(RUNTIME_ENV, other);
-            RuntimeCheck::Os
+            unrequested
         }
-        None => RuntimeCheck::Os,
+        None => unrequested,
     };
     let trial = match text(trial) {
         Some(Some(value)) => match parse_trial(value) {

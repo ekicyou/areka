@@ -160,7 +160,7 @@ fn drive(
     let report = ports.0.check_runtime();
     record_check(&report, mode == RuntimeCheck::PretendAbsent);
     let unusable = match report {
-        RuntimeReport::Present { .. } => None,
+        RuntimeReport::Present { .. } | RuntimeReport::Skipped => None,
         RuntimeReport::Missing => Some(UnavailableReason::RuntimeMissing),
         RuntimeReport::TooOld { found } => Some(UnavailableReason::RuntimeTooOld { found }),
         RuntimeReport::CheckFailed { .. } => Some(UnavailableReason::StartFailed(
@@ -250,6 +250,12 @@ fn record_check(report: &RuntimeReport, pretended: bool) {
             error = %detail,
             pretended,
             "{MSG} could not be checked"
+        ),
+        RuntimeReport::Skipped => info!(
+            event = "reactor_runtime_check",
+            outcome = "skipped",
+            required = %required,
+            "{MSG} check skipped"
         ),
     }
 }

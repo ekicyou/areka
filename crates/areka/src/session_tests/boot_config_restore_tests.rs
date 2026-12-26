@@ -47,7 +47,7 @@ fn boot_with(tmp: &TempPath, rest: &[&str], pick: fn(usize) -> usize) -> BootRes
         &crate::cli::parse::parse(&args).options.boot,
         &tmp.child("app-profile"),
         pick,
-        |_, dir| dir.to_path_buf(),
+        |_, dir| Ok(dir.to_path_buf()),
     );
     got.unwrap_or_else(|_| panic!("決まる"))
 }
@@ -181,7 +181,7 @@ fn restored_folders_go_through_the_copy_step() {
             .boot,
         &tmp.child("app-profile"),
         no_pick,
-        |_, dir| dir.join("prepared"),
+        |_, dir| Ok(dir.join("prepared")),
     )
     .unwrap_or_else(|_| panic!("決まる"));
     let ghost_root = tmp.child("ghost");

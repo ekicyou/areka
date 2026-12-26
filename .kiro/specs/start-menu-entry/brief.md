@@ -87,4 +87,4 @@ winget の portable と配布 zip は、スタートメニューに何も作ら�
 
 - `areka_session::package::is_msix()` が真なら、「スタートメニューに登録」の項目をメニューに出さない。MSIX 版は、OS がスタートメニューに載せるためである。
 - 後に着地した側が、この条件と、MSIX 版・zip 版の 2 通りのテストを足す。
-- 出どころ: `msix-app-identity/design.md`「申し送り」。
+- 出どころ: `completed/msix-app-identity/design.md`「申し送り」。

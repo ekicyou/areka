@@ -13,7 +13,7 @@ use tracing::Level;
 use crate::testkit::{
     HELP, MCP_V1, RPC_ACCEPT, Response, initialize_params, post_rpc, request, rpc, send_raw, serve,
 };
-use crate::{ToolContent, ToolHandler, ToolOutcome, ToolRegistry, ToolSpec};
+use crate::{BridgeCommand, ToolContent, ToolHandler, ToolOutcome, ToolRegistry, ToolSpec};
 
 const EVIL_ORIGIN: &str = "http://evil.example";
 
@@ -172,7 +172,11 @@ fn help_is_200_html_with_actual_port() {
 #[test]
 fn help_carries_the_bridge_path_given_to_start() {
     let bridge = std::path::Path::new(r"C:\Program Files\areka\areka-mcp-bridge.exe");
-    let server = crate::start(&[0], ToolRegistry::default(), Some(bridge.to_path_buf()));
+    let server = crate::start(
+        &[0],
+        ToolRegistry::default(),
+        Some(BridgeCommand::Beside(bridge.to_path_buf())),
+    );
     let addr = server.local_addr().expect("空きポートで待ち受けている");
     let response = request(addr, "GET", HELP, &[], b"");
     assert_eq!(response.status, 200, "{response:?}");

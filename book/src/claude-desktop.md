@@ -48,6 +48,8 @@ Claude Desktop（パソコンで使う AI のアプリ）と areka をつなぐ�
 }
 ```
 
+Microsoft Store から入れた areka では、`command` に `…\AppData\Local\Microsoft\WindowsApps\areka-mcp-bridge.exe` が載ります。これは中継の起動用の別名（版が変わっても場所が変わらない名前）なので、areka を更新しても設定を書き直さなくてかまいません。別名が切れているときは、登録のページの設定例の下に「Windows の「設定」で「アプリ実行エイリアス」を開き、`areka-mcp-bridge.exe` を有効にしてください。」と出るので、そのとおりにします。
+
 ### 設定ファイルに書く
 
 書く先は Claude Desktop の設定ファイル `claude_desktop_config.json` です。
@@ -368,7 +370,7 @@ SSP などが同じ番号を使っていても、中継は先に相手の名前�
 
 ツールの答え（ゴーストの名前や様子、絵、記録など）は Claude Desktop に渡ります。知られて困る物が画面や[記録のファイル](trouble.md#人に渡す前に)にあるときは、ツールを許可する前に、何を調べようとしているかを確かめてください。
 
-AI は `set_property` で値を書くこともできます。書く先（層）に `shell` か `balloon` を選ぶと、その値はシェル（ゴーストの見た目）やバルーン（吹き出し）の[記憶](usage-folders.md#記憶の場所)に残ります。
+AI は `set_property` で値を書くこともできます。書く先（層）に `shell`（ゴーストの見た目）か `balloon`（吹き出し）を選んだ値はファイルに保存されず、areka を終了すると消えます。
 
 ### 控えのファイル
 
@@ -379,8 +381,9 @@ AI は `set_property` で値を書くこともできます。書く先（層）�
 | zip を展開して使っている | `areka.exe` のあるフォルダの `profile\areka\mcp-bridge\` |
 | [利用者ごとの置き場](usage-folders.md#利用者ごとの置き場)を使っている（winget で入れたときなど） | `%LOCALAPPDATA%\areka\profile\areka\mcp-bridge\` |
 | 中継を、`areka.exe` の無いフォルダに置いている | `%LOCALAPPDATA%\areka\mcp-bridge\` |
+| [Microsoft Store から入れた](usage-folders.md#microsoft-store-から入れたとき) | `%LOCALAPPDATA%\Packages\<areka のパッケージの名前>\LocalState\profile\areka\mcp-bridge\` |
 
-- 環境変数 `AREKA_USER_ROOT` で場所を変えたときは、表の 2 行目の `%LOCALAPPDATA%\areka\` を、そのフォルダに読み替えます。
+- 環境変数 `AREKA_USER_ROOT` で場所を変えたときは、表の 2 行目の `%LOCALAPPDATA%\areka\` を、そのフォルダに読み替えます。Microsoft Store から入れた areka では、4 行目の `LocalState\` をそのフォルダに読み替えます。
 - 控えは、中継が areka につながったときに作られます。利用者ごとの置き場を使っているときは、areka を一度起動し、その後で Claude Desktop を起動し直してつなぐまで作られません。控えが無くても、ツールは使えます。
 - 控えは消してもかまいません。次に Claude Desktop を起動し直して areka につなぐと、作り直されます。
 
@@ -394,8 +397,10 @@ Microsoft Store 版の Claude Desktop では、中継が `%LOCALAPPDATA%` の下
 %LOCALAPPDATA%\Packages\Claude_…\LocalCache\Local\
 ```
 
-- zip を展開して使っていて、控えが `areka.exe` のあるフォルダの中にできるときは、関係ありません。
-- この場所に `areka` フォルダがあると、控えはその中にできることがあります。0.0.3 の中継が作った物が残っている場合などです。
+- 次の方には関係ありません。控えは表の場所にできます。
+  - zip を展開して使っていて、控えが `areka.exe` のあるフォルダの中にできる方
+  - Microsoft Store から入れた areka を使っている方
+- 上の `Claude_…\LocalCache\Local\` に `areka` フォルダがあると、控えはその中にできることがあります。0.0.3 の中継が作った物が残っている場合などです。
 - その `areka` フォルダは消してかまいません。areka は使っていないので、ゴーストや記憶は消えません。
 - 利用者ごとの置き場を使っている方は、消した後に areka を起動してからつなぐと、控えが表の場所にできます。
 

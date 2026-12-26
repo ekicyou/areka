@@ -22,6 +22,7 @@ pub(crate) enum RuntimeReport {
     Missing,
     TooOld { found: RuntimeVersion },
     CheckFailed { detail: String },
+    Skipped,
 }
 
 /// パッケージの CPU の種別。
@@ -42,6 +43,7 @@ fn check_with(mode: RuntimeCheck, os: impl FnOnce() -> RuntimeReport) -> Runtime
     match mode {
         RuntimeCheck::Os => os(),
         RuntimeCheck::PretendAbsent => RuntimeReport::Missing,
+        RuntimeCheck::SkipPackaged => RuntimeReport::Skipped,
     }
 }
 

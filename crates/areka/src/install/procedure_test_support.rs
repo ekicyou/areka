@@ -348,7 +348,7 @@ pub(crate) fn joined(values: &[&str]) -> String {
 }
 
 /// `accept` 付きの追加ファイル。
-pub(super) fn supplement_nar(accept: &str) -> NarBuilder {
+pub(crate) fn supplement_nar(accept: &str) -> NarBuilder {
     let accept_line = format!("accept,{accept}");
     NarBuilder::new()
         .file(

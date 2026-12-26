@@ -14,6 +14,8 @@ use crate::ghost_session::{
     GhostBootInputsSource, GhostSeatOrigin, boot_extra_strict, commit_ghost_windows,
     prepare_ghost_windows, seat_running, seat_session,
 };
+use crate::package::side_of;
+use crate::roots::user_root::refuses_install_folder;
 
 /// 2 体目以降を起こさなかった理由。
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,7 +26,7 @@ pub enum ExtraSeatRefusal {
     NotFound,
     /// ゴーストは在るが、バルーンか窓の配置を読めない。
     Unreadable { reason: String },
-    /// 起こせなかった（起動の文脈が無いか、起動の結線が成立しない）。
+    /// 起こせなかった（起動の文脈が無い・フォルダが入れ先の中・起動の結線が成立しない）。
     BootFailed { reason: String },
 }
 
@@ -41,6 +43,7 @@ pub fn boot_extra_seat(
 ///
 /// すでに動いている席の窓・台本・SHIORI には触れない。断るときは理由を記録してから `Err` を返し、
 /// 席も窓も残さない。同じゴースト（フォルダ名）がほかの席で動いていれば、窓・名簿・SHIORI より前に断る。
+/// MSIX 版で入れ先の中のフォルダを渡されたときも同じ所で断る。
 /// 起動のイベントは 1 体目と同じ順で、前回はきれいに終わった扱い。
 /// App の範囲を書く由来なら、起こす前に起動中の印へ加え、起こせなければ外す。
 pub fn boot_extra_seat_with(
@@ -80,6 +83,9 @@ pub fn boot_extra_seat_with(
     let (Some(roots), true) = (roots, world.contains_non_send::<GhostBootInputsSource>()) else {
         return Err(boot_failed(&dir, "no_context".to_owned()));
     };
+    if refuses_install_folder(&side_of(world), &roots, ghost_dir) {
+        return Err(boot_failed(&dir, "install_folder".to_owned()));
+    }
     let last = LastResort::DefaultGhost { booting: &ghost };
     let balloon = resolve_balloon_or_last_resort(&roots, ghost_dir, last, pick_index)
         .map_err(|unresolved| unreadable(&dir, "balloon", unresolved.to_string()))?;
@@ -146,7 +152,7 @@ fn boot_failed(dir: &str, reason: String) -> ExtraSeatRefusal {
 
 #[cfg(test)]
 #[path = "ghost_seat_extra_tests.rs"]
-mod tests;
+pub(crate) mod tests;
 
 #[cfg(test)]
 #[path = "ghost_seat_extra_roster_tests.rs"]

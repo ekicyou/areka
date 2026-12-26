@@ -141,7 +141,7 @@ fn default_ghost_and_balloon_are_adopted_from_the_lower_root() {
             &BootRequest::default(),
             &app_dir,
             no_pick,
-            |_, dir| dir.to_path_buf(),
+            |_, dir| Ok(dir.to_path_buf()),
         )
     });
     let (cfg, ghost, balloon, _, _, _) = got.expect("決まる");
@@ -164,7 +164,7 @@ fn no_ghost_in_any_root_carries_every_ghost_store() {
         &BootRequest::default(),
         &app_dir,
         no_pick,
-        |_, dir| dir.to_path_buf(),
+        |_, dir| Ok(dir.to_path_buf()),
     );
     assert_eq!(
         got.map(|_| ()),
@@ -211,7 +211,7 @@ fn temporary_root_keeps_aliases_and_logs_alias_and_shell_hides() {
             &request,
             &app_dir,
             no_pick,
-            |_, dir| dir.to_path_buf(),
+            |_, dir| Ok(dir.to_path_buf()),
         )
     });
     let (_, ghost, _, _, resolved_roots, _) = got.expect("決まる");
@@ -256,7 +256,7 @@ fn boot_warns_once_per_shared_shell_id_clash() {
             &BootRequest::default(),
             &app_dir,
             no_pick,
-            |_, dir| dir.to_path_buf(),
+            |_, dir| Ok(dir.to_path_buf()),
         )
     });
     got.expect("決まる");
@@ -298,7 +298,7 @@ fn boot_with_a_positional_ghost_still_records_shared_shells() {
             &request,
             &app_dir,
             no_pick,
-            |_, dir| dir.to_path_buf(),
+            |_, dir| Ok(dir.to_path_buf()),
         )
     });
     got.expect("決まる");

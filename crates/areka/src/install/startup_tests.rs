@@ -397,6 +397,7 @@ pub(super) fn ghost_nar(dir: &temp_path_kit::TempPath, folder: &str, more: &[&st
 pub(super) const QUIET: BeforeBootEnv = BeforeBootEnv {
     readonly: false,
     alert_suppressed: true,
+    install_side: InstallSide::Open,
 };
 
 fn roots_of(root: &temp_path_kit::TempPath) -> BasewareRoots {
@@ -439,7 +440,7 @@ fn initial_install_goes_first_then_args_and_the_second_call_does_nothing() {
         Some(exe.path().to_path_buf()),
     );
     let (_, events) = log_capture_kit::capture(|| {
-        startup.run_before_boot(&roots_of(&root), &BootRequest::default(), QUIET)
+        startup.run_before_boot(&roots_of(&root), &BootRequest::default(), &QUIET)
     });
     assert_eq!(
         before_boot(&events, "startup_install_started", "count"),
@@ -474,7 +475,7 @@ fn initial_install_goes_first_then_args_and_the_second_call_does_nothing() {
     assert!(warn_or_worse(&events).is_empty(), "{events:?}");
 
     let (again_answer, again) = log_capture_kit::capture(|| {
-        startup.run_before_boot(&roots_of(&root), &BootRequest::default(), QUIET)
+        startup.run_before_boot(&roots_of(&root), &BootRequest::default(), &QUIET)
     });
     assert_eq!(again_answer, None);
     assert!(again.is_empty(), "2 回目は何もしない: {again:?}");
@@ -510,7 +511,7 @@ fn missing_unreadable_accept_and_terms_do_not_stop_the_rest() {
         None,
     );
     let (_, events) = log_capture_kit::capture(|| {
-        startup.run_before_boot(&roots_of(&root), &BootRequest::default(), QUIET)
+        startup.run_before_boot(&roots_of(&root), &BootRequest::default(), &QUIET)
     });
     assert_eq!(
         before_boot(&events, "startup_install_started", "count"),
@@ -549,7 +550,7 @@ fn nothing_to_install_calls_nothing_and_warns_nothing() {
     let mut startup =
         StartupInstall::new_with(InstallArgs::default(), Some(exe.path().to_path_buf()));
     let ((), events) = log_capture_kit::capture(|| {
-        startup.run_before_boot(&roots_of(&root), &BootRequest::default(), QUIET);
+        startup.run_before_boot(&roots_of(&root), &BootRequest::default(), &QUIET);
         drop(startup);
     });
     assert!(warn_or_worse(&events).is_empty(), "{events:?}");
@@ -568,7 +569,7 @@ fn run_once(
     before: BeforeBootEnv,
 ) -> (Option<String>, Vec<log_capture_kit::CapturedEvent>) {
     let mut startup = StartupInstall::new_with(args, exe_dir.map(|d| d.path().to_path_buf()));
-    log_capture_kit::capture(|| startup.run_before_boot(&roots_of(root), request, before))
+    log_capture_kit::capture(|| startup.run_before_boot(&roots_of(root), request, &before))
 }
 
 fn archives_of(events: &[log_capture_kit::CapturedEvent], name: &str) -> Vec<String> {
@@ -694,6 +695,81 @@ fn initial_install_is_deleted_only_when_installed() {
     assert!(events_named(&events, "startup_source_deleted").is_empty());
 }
 
+// ---- MSIX 版と zip 版の `initial_install.nar` ----
+
+/// exe の隣に `initial_install.nar` と `--install` の写し 1 本を置き、起動の前の道を 1 回走らせる。
+fn run_beside_initial(
+    msix: bool,
+    readonly: bool,
+) -> (bool, bool, bool, bool, Vec<log_capture_kit::CapturedEvent>) {
+    let root = temp_path_kit::TempPath::under_target("startup-package-root");
+    let exe = temp_path_kit::TempPath::under_target("startup-package-exe");
+    let initial = exe.child(INITIAL_INSTALL_FILE);
+    std::fs::rename(ghost_nar(&exe, "first", &[]), &initial).expect("exe の隣へ");
+    let args_nar = ghost_nar(&exe, "second", &[]);
+    let args = InstallArgs {
+        archives: vec![args_nar.clone()],
+        call_ghost: false,
+        delete_source: true,
+    };
+    let (_, events) = log_capture_kit::capture(|| {
+        let dir = initial_install_dir(msix, Some(exe.path().to_path_buf()));
+        let mut startup = StartupInstall::new_with(args, dir);
+        let before = BeforeBootEnv { readonly, ..QUIET };
+        startup.run_before_boot(&roots_of(&root), &BootRequest::default(), &before)
+    });
+    (
+        root.path().join("ghost/first").is_dir(),
+        initial.is_file(),
+        root.path().join("ghost/second").is_dir(),
+        args_nar.is_file(),
+        events,
+    )
+}
+
+fn ignored_records(events: &[log_capture_kit::CapturedEvent]) -> usize {
+    let records = events_named(events, "initial_install_ignored");
+    assert!(records.iter().all(|e| e.level == tracing::Level::INFO));
+    records.len()
+}
+
+#[test]
+fn msix_neither_installs_nor_deletes_initial_install_and_args_still_work() {
+    let (first, initial_left, second, args_left, events) = run_beside_initial(true, false);
+    assert!(!first, "入れない");
+    assert!(initial_left, "消さない");
+    assert!(second && !args_left, "--install は今のまま入れて消す");
+    assert_eq!(ignored_records(&events), 1, "{events:?}");
+    assert!(warn_or_worse(&events).is_empty(), "{events:?}");
+}
+
+#[test]
+fn msix_readonly_run_does_not_look_at_initial_install() {
+    let (first, initial_left, second, args_left, events) = run_beside_initial(true, true);
+    assert!(!first && !second, "読み取りだけは何も入れない");
+    assert!(initial_left && args_left, "何も消さない");
+    assert_eq!(ignored_records(&events), 1, "{events:?}");
+    let refused = events_named(&events, "readonly_refused");
+    assert_eq!(refused.len(), 1, "断るのは --install だけ: {events:?}");
+}
+
+#[test]
+fn zip_installs_and_deletes_initial_install() {
+    let (first, initial_left, second, args_left, events) = run_beside_initial(false, false);
+    assert!(first && !initial_left, "入れて消す");
+    assert!(second && !args_left);
+    assert_eq!(ignored_records(&events), 0, "{events:?}");
+}
+
+#[test]
+fn msix_without_the_file_records_nothing() {
+    let exe = temp_path_kit::TempPath::under_target("startup-package-empty");
+    let (dir, events) =
+        log_capture_kit::capture(|| initial_install_dir(true, Some(exe.path().to_path_buf())));
+    assert_eq!(dir, None);
+    assert!(events.is_empty(), "{events:?}");
+}
+
 /// 読み取りだけなら出どころごとに断り、何も入れず何も消さず、callghost を readonly で
 /// 使わない。
 #[test]
@@ -711,7 +787,7 @@ fn readonly_refuses_each_origin_and_keeps_every_copy() {
     };
     let before = BeforeBootEnv {
         readonly: true,
-        alert_suppressed: true,
+        ..QUIET
     };
     let (answer, events) = run_once(&root, args, Some(&exe), &BootRequest::default(), before);
     assert_eq!(answer, None);

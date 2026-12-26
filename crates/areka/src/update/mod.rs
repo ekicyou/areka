@@ -96,6 +96,8 @@ pub(crate) struct TargetSpec {
     /// 開発用のエイリアス由来か、エイリアスと重なるシェル（更新の一周で断る印。重なりは背景スレッドが
     /// 対象を扱う直前に見て付ける）。
     pub alias: bool,
+    /// パッケージの入れ先を書くことになる対象（更新の一周で断る印。背景スレッドが対象を扱う直前に付ける）。
+    pub in_install_folder: bool,
 }
 
 /// 更新の依頼（窓口が解いた対象の列・並んだ順に扱う）。
@@ -241,6 +243,7 @@ fn judge(
         kanade,
         roots,
         exe_dir: areka_session::roots::user_root::exe_dir(),
+        install_side: areka_session::package::side_of(world),
     };
     desk::hand_over(world, job)
 }

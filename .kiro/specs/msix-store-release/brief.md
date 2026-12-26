@@ -115,3 +115,10 @@ MSIX 版をストアへ出す道と、ストアに載せるための材料が無
 - **Identity の値と製品 ID**: Partner Center の「製品管理」の「製品 ID」で見る。Identity の値はこのリポジトリに書かない。
 - **日付**: 名前の予約は、2027-03-24 ごろまでに提出しないと無効になる。
 - **契約から来る条件**: プライバシーポリシーへのリンクは、ストアの掲載情報のほかに、アプリの中などの見える所にも要る。areka のライセンスも添える。添えなければ、Microsoft の標準の条件が当たる。
+
+## 申し送り（`msix-app-identity` より・2026-12-26 着地）
+
+- `dist/README.txt` と `book/src/usage-folders.md` は、MSIX 版の記憶の場所を「`%LOCALAPPDATA%\Packages` の中の、名前に `areka` を含むフォルダ」と案内している。手元用の名前（`areka.LocalDev`）から見込んで書いた。ストアの正式な名前に `areka` が入るかを確かめ、違えば 2 つとも直す。
+- 実機で分かったこと: 版を上げても、記憶と別名と Claude Desktop の設定は使える。アンインストールと Windows の「リセット」では、記憶も入れたゴーストも消える。README の違いの表に使える。
+- パッケージ版でない Claude Desktop から別名で中継を起こせるかは、測っていない。
+- 出どころ: `completed/msix-app-identity/verification/real-machine.md`。

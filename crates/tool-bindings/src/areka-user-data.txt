@@ -1,0 +1,8 @@
+--out crates/areka-user-data/src/bindings.rs
+--dead-code
+--filter
+  APPMODEL_ERROR_NO_PACKAGE
+  ERROR_INSUFFICIENT_BUFFER
+  GetCurrentPackageFamilyName
+  GetCurrentPackageFullName
+  GetCurrentPackagePath

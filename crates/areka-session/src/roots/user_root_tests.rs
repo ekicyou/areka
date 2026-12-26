@@ -284,6 +284,7 @@ fn areka_root_present_lists_no_user_root() {
             origin: UserRootOrigin::Default,
         }),
         reason: Reason::Unwritable,
+        unusable: None,
     };
     assert_eq!(listed_from(None, &layout), layout.user_root.as_ref());
     assert_eq!(listed_from(Some(OsStr::new(r"C:\r")), &layout), None);

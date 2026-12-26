@@ -535,6 +535,64 @@ mod real_runtime {
         );
     }
 
+    /// バルーンの置き場が書けなくても（`profile` をファイルで塞ぐ）、`balloon` の層への名前での書きは
+    /// ファイルに触れず areka を終わらせない。同じ置き場への決まった書き手の書きは終わらせる（塞ぎが効いている証し）。
+    #[test]
+    fn a_balloon_layer_write_by_name_never_reaches_the_balloon_folder() {
+        use areka_session::app_exit::{FirstExit, write_failure_of};
+        use areka_session::ghost_session::seat_current;
+        use areka_session::write_failure::drain_system;
+
+        let mut rig = rig_with(r"\0A\e");
+        let balloon = seat_current(&rig.world, GhostSeatId::FIRST)
+            .expect("A の席が在る")
+            .balloon
+            .dir
+            .clone();
+        let blocked = balloon.join("profile");
+        std::fs::write(&blocked, b"x").expect("置き場を塞ぐ");
+        let quits = |world: &mut World| {
+            drain_system(world);
+            world
+                .get_resource::<FirstExit>()
+                .is_some_and(|first| write_failure_of(&first.0).is_some())
+        };
+
+        let free = set(&mut rig.world, "test.free_key", "1", Layer::Balloon);
+        let kept: Vec<_> = KEY_TABLE
+            .iter()
+            .filter_map(|row| match row.matches {
+                areka_sylphya::keytable::KeyMatch::Shape(shape) => Some(shape.replace('*', "0")),
+                _ => None,
+            })
+            .filter(|name| {
+                !set(&mut rig.world, name, "1", Layer::Balloon).is_some_and(|a| a.is_error)
+            })
+            .collect();
+        let by_name = (quits(&mut rig.world), std::fs::read(&blocked).ok());
+
+        let kvs = crate::settings::seat_kvs(&rig.world, GhostSeatId::FIRST).expect("実行系が在る");
+        let fixed = kvs.put(PersistScope::Balloon, &[("areka.boot.count", "1")]);
+        let by_fixed_writer = quits(&mut rig.world);
+        rig.shutdown();
+
+        assert_eq!(
+            (free, kept, by_name),
+            (
+                written(Layer::Balloon),
+                Vec::<String>::new(),
+                (false, Some(b"x".to_vec()))
+            ),
+            "（自由な名前の答え・断られなかった覚える名前・終わるか・塞いだ物）"
+        );
+        assert!(
+            matches!(&fixed, WriteOutcome::Failed(WriteFailed::Persist(failure))
+                if failure.dir == Some(blocked.join("areka")))
+                && by_fixed_writer,
+            "{fixed:?} {by_fixed_writer}"
+        );
+    }
+
     #[test]
     fn a_wrong_ghost_name_writes_nothing_to_the_running_ghost() {
         let mut rig = rig_with(r"\0A\e");

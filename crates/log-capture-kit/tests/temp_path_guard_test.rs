@@ -154,16 +154,22 @@ const ALLOWED_ENTRY_POINT_USES: &[(&str, Why, &str)] = &[
         "本番の通知領域のアイコンの書き出し先 %TEMP%\\areka\\（上流はファイルの道だけを受け、配布 zip にはファイルを足さない。\
          本番へ dev-dependency は持ち込めない）。ファイル名はプロセス識別子で一意化し、読み込んだ後と止めるときに消す",
     ),
+    (
+        "crates/areka-user-data/examples/package_facts.rs",
+        Why::ProcessUnique,
+        "実機の測りの道具。パッケージの中から本物の %TEMP% へ書いた物がどこに見えるかを測るので、窓口のフォルダでは測れない。\
+         書くのは --write を付けたときの 1 ファイルだけで、名前はプロセス識別子で一意化済み",
+    ),
 ];
 
 /// [`ALLOWED_ENTRY_POINT_USES`] の件数（逐語）。表を増やすときはここも編集する。
-const ALLOWED_COUNT: usize = 3;
+const ALLOWED_COUNT: usize = 4;
 
 /// 種別ごとの件数（逐語）。表の**中身**が黙って入れ替わらないようにする。
 ///
 /// 件数の合計だけを縛ると、一意化を止めた 1 件を「読み出しのみ」と言い換えて総数を保つ、
 /// という書き換えが通ってしまう。種別ごとに割っておけば分類の移動も明示的な編集になる。
-const PROCESS_UNIQUE_COUNT: usize = 3;
+const PROCESS_UNIQUE_COUNT: usize = 4;
 /// 同上（読み出しのみ）。
 const READ_ONLY_COUNT: usize = 0;
 

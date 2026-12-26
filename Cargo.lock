@@ -235,6 +235,7 @@ dependencies = [
  "log-capture-kit",
  "rmcp",
  "serde_json",
+ "temp-path-kit",
  "tokio",
  "tokio-util",
  "tower-service",
@@ -512,6 +513,7 @@ dependencies = [
  "log-capture-kit",
  "temp-path-kit",
  "tracing",
+ "windows-core",
 ]
 
 [[package]]

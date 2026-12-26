@@ -5,14 +5,14 @@ use log_capture_kit::capture;
 use std::ffi::OsString;
 
 fn trial_of(value: &str) -> Option<TrialSpec> {
-    resolve(None, Some(OsString::from(value).as_os_str())).trial
+    resolve(None, Some(OsString::from(value).as_os_str()), false).trial
 }
 
 #[test]
 fn unset_and_empty_mean_no_request() {
     for value in [None, Some(""), Some("  ")] {
         let os = value.map(OsString::from);
-        let (env, events) = capture(|| resolve(os.as_deref(), os.as_deref()));
+        let (env, events) = capture(|| resolve(os.as_deref(), os.as_deref(), false));
         assert_eq!(env.runtime_check, RuntimeCheck::Os, "{value:?}");
         assert_eq!(env.trial, None, "{value:?}");
         assert!(events.is_empty(), "{value:?}: {events:?}");
@@ -22,7 +22,7 @@ fn unset_and_empty_mean_no_request() {
 #[test]
 fn runtime_absent_pretends_the_runtime_is_missing() {
     let os = OsString::from("absent");
-    let (env, events) = capture(|| resolve(Some(&os), None));
+    let (env, events) = capture(|| resolve(Some(&os), None, false));
     assert_eq!(env.runtime_check, RuntimeCheck::PretendAbsent);
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].level, tracing::Level::INFO);
@@ -32,7 +32,7 @@ fn runtime_absent_pretends_the_runtime_is_missing() {
 #[test]
 fn unreadable_runtime_value_warns_once_and_is_ignored() {
     let os = OsString::from("present");
-    let (env, events) = capture(|| resolve(Some(&os), None));
+    let (env, events) = capture(|| resolve(Some(&os), None, false));
     assert_eq!(env.runtime_check, RuntimeCheck::Os);
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].level, tracing::Level::WARN);
@@ -51,7 +51,7 @@ fn each_scenario_is_read_with_its_point() {
         ("settings:10,20", TrialScenario::Settings),
     ] {
         let os = OsString::from(text);
-        let (env, events) = capture(|| resolve(None, Some(&os)));
+        let (env, events) = capture(|| resolve(None, Some(&os), false));
         assert_eq!(
             env.trial,
             Some(TrialSpec {
@@ -109,7 +109,7 @@ fn unreadable_trial_values_warn_once_and_are_ignored() {
         "Cycle:1,2",
     ] {
         let os = OsString::from(text);
-        let (env, events) = capture(|| resolve(None, Some(&os)));
+        let (env, events) = capture(|| resolve(None, Some(&os), false));
         assert_eq!(env.trial, None, "{text}");
         assert_eq!(events.len(), 1, "{text}");
         assert_eq!(events[0].level, tracing::Level::WARN, "{text}");
@@ -121,9 +121,27 @@ fn unreadable_trial_values_warn_once_and_are_ignored() {
 fn non_utf8_values_warn_once_and_are_ignored() {
     use std::os::windows::ffi::OsStringExt;
     let bad = OsString::from_wide(&[0x61, 0xD800]);
-    let (env, events) = capture(|| resolve(Some(&bad), Some(&bad)));
+    let (env, events) = capture(|| resolve(Some(&bad), Some(&bad), false));
     assert_eq!(env.runtime_check, RuntimeCheck::Os);
     assert_eq!(env.trial, None);
     assert_eq!(events.len(), 2);
     assert!(events.iter().all(|e| e.level == tracing::Level::WARN));
+}
+
+#[test]
+fn a_packaged_run_skips_the_runtime_check_unless_absence_is_pretended() {
+    for (value, msix, expected, records) in [
+        (None, true, RuntimeCheck::SkipPackaged, 0),
+        (Some(""), true, RuntimeCheck::SkipPackaged, 0),
+        (Some("present"), true, RuntimeCheck::SkipPackaged, 1),
+        (Some("absent"), true, RuntimeCheck::PretendAbsent, 1),
+        (None, false, RuntimeCheck::Os, 0),
+        (Some("present"), false, RuntimeCheck::Os, 1),
+        (Some("absent"), false, RuntimeCheck::PretendAbsent, 1),
+    ] {
+        let os = value.map(OsString::from);
+        let (env, events) = capture(|| resolve(os.as_deref(), None, msix));
+        assert_eq!(env.runtime_check, expected, "{value:?} msix={msix}");
+        assert_eq!(events.len(), records, "{value:?} msix={msix}: {events:?}");
+    }
 }

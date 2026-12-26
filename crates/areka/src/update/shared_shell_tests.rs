@@ -113,6 +113,7 @@ fn update(
         kanade,
         roots: here.roots.clone(),
         exe_dir: exe_dir.map(Path::to_path_buf),
+        install_side: areka_session::package::InstallSide::Open,
     })
     .expect("仕事を渡す");
     drop(jobs);
@@ -394,6 +395,7 @@ pub(crate) fn order_current_shell(
         kanade,
         roots: rig.world.resource::<BootContext>().roots.clone(),
         exe_dir: Some(rig.root.dir().to_path_buf()),
+        install_side: areka_session::package::InstallSide::Open,
     };
     rig.world.non_send_mut::<UpdateDesk>().new_fetch = site().maker();
     assert_eq!(hand_over(&mut rig.world, job), SubmitVerdict::Started);

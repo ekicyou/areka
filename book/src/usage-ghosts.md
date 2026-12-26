@@ -107,6 +107,7 @@
 | zip を展開して使っている | `areka.exe` の隣の `shell` フォルダ |
 | zip を展開した先が、書き込めないフォルダ（`Program Files` の下など）になっている | `%LOCALAPPDATA%\areka\shell` |
 | [winget](install.md#winget-で入れる) で入れた | `%LOCALAPPDATA%\areka\shell` |
+| Microsoft Store から入れた | [`LocalState` フォルダ](usage-folders.md#microsoft-store-から入れたとき)の中の `shell` フォルダ |
 
 `%LOCALAPPDATA%` で始まる場所は、エクスプローラーのアドレスバーに貼り付けると開けます。
 

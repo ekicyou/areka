@@ -4,7 +4,8 @@
 
 use crate::test_support::{logged, profile, tree};
 use crate::{
-    AppProfile, Decision, Layout, Signals, Writability, app_profile_dir, decide, locate_app_profile,
+    AppProfile, Decision, Layout, PackageRun, Signals, UnusableRoot, Writability, app_profile_dir,
+    decide, locate_app_profile,
 };
 use log_capture_kit::{CapturedEvent, capture};
 use std::ffi::{OsStr, OsString};
@@ -32,6 +33,7 @@ fn winget_signals(lad: Option<&Path>) -> Signals {
         local_app_data: lad.map(OsString::from),
         winget_marker: Some("Areka.Areka.Portable_winget.db".to_owned()),
         writability: Writability::Writable,
+        package: PackageRun::UNPACKAGED,
     }
 }
 
@@ -54,10 +56,17 @@ fn current(signals: &Signals, exe: &Path, profile_env: Option<&OsStr>) -> Option
         Decision::UserRoot { root, reason } => Layout {
             user_root: Some(root),
             reason,
+            unusable: None,
         },
         Decision::Beside { reason } | Decision::Fallback { reason, .. } => Layout {
             user_root: None,
             reason,
+            unusable: None,
+        },
+        Decision::Unusable { reason, error } => Layout {
+            user_root: None,
+            reason,
+            unusable: Some(UnusableRoot::Unlocatable(error)),
         },
     };
     app_profile_dir(profile_env, &layout, Some(exe))

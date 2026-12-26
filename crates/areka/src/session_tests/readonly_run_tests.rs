@@ -94,6 +94,7 @@ fn readonly_run_leaves_the_tree_as_it_was() {
             local_app_data: None,
             winget_marker: None,
             writability: Writability::Writable,
+            package: areka_session::package::PackageRun::UNPACKAGED,
         };
         let layout = establish_readonly_from(&signals, Some(&root));
         check(layout.user_root.is_none(), "まだ無い書ける根を使う形にした");

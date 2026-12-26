@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::ghost_session::{DownTarget, shut_down_timed};
+use crate::package::InstallSide;
 use crate::seat_arrival::{ArrivalPending, GhostFace};
 
 /// 切替先を起こす。
@@ -137,7 +138,7 @@ pub fn switch_to(world: &mut World, seat: GhostSeatId, handoff: ChangeHandoff) {
 ///
 /// 席が止まりかけなら既定を起こさず、予約を下ろして SHIORI の失敗の止まりとして判定へ渡す（席を降ろし印に残す）。
 /// 既定がほかの席で動いていれば既定を起こさず、予約を下ろして既定へ戻せなかった席として判定へ渡す。
-/// 既定が目録に無ければ致命。在れば席のゴースト（切替先）が残っていれば降ろして席の窓を閉じ、
+/// 既定が目録に無いか、入れ先を守る走りで写せなければ致命。在れば席のゴースト（切替先）が残っていれば降ろして席の窓を閉じ、
 /// [`boot_into`]（由来＝前回落ちた・経路＝既定）。成功なら段を「迎え入れ（既定）」に。
 pub(super) fn switch_to_default(world: &mut World, seat: GhostSeatId, fallen_name: &str) {
     if crate::seat_closing::is_closing(world, seat) {
@@ -182,24 +183,45 @@ pub(super) fn switch_to_default(world: &mut World, seat: GhostSeatId, fallen_nam
         return;
     }
     let default_dir = world.get_resource::<BootContext>().and_then(|ctx| {
-        // 非常口は起こす前に同期で写す（写せなければ元のフォルダ）。
+        // 非常口は起こす前に同期で写す（写せなければ元のフォルダ・入れ先を守る走りでは断る）。
+        let side = crate::package::side_of(world);
+        let exe_dir = match &side {
+            InstallSide::Sealed { dir } => Some(dir.clone()),
+            InstallSide::Open => crate::roots::user_root::exe_dir(),
+        };
         areka_ghost::catalog_roots::find_ghost(&ctx.roots, DEFAULT_GHOST_FOLDER).map(|e| {
-            crate::roots::user_root::writable_copy(
+            crate::roots::user_root::writable_ghost_with(
+                crate::readonly::of(world),
+                &side,
                 &ctx.roots,
-                areka_ghost::StoreKind::Ghost,
+                exe_dir.as_deref(),
                 &e.dir,
             )
         })
     });
-    let Some(dir) = default_dir else {
-        fatal(
-            world,
-            seat,
-            format!(
-                "既定ゴースト {DEFAULT_GHOST_FOLDER} が目録に無い（落ちたゴースト: {fallen_name}）"
-            ),
-        );
-        return;
+    let dir = match default_dir {
+        Some(Ok(dir)) => dir,
+        Some(Err(refused)) => {
+            fatal(
+                world,
+                seat,
+                format!(
+                    "既定ゴースト {DEFAULT_GHOST_FOLDER} を起こせなかった（{} へ写せない・落ちたゴースト: {fallen_name}）",
+                    refused.to.display()
+                ),
+            );
+            return;
+        }
+        None => {
+            fatal(
+                world,
+                seat,
+                format!(
+                    "既定ゴースト {DEFAULT_GHOST_FOLDER} が目録に無い（落ちたゴースト: {fallen_name}）"
+                ),
+            );
+            return;
+        }
     };
     log_stay_on_top_discard(world, seat, DiscardReason::Switch);
     take_down(world, seat);

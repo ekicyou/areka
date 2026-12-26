@@ -192,11 +192,17 @@ pub struct CurrentGhost {
     pub balloon: crate::boot_resolve::BalloonDecision,
 }
 
+/// 起こす前に写す口（本番は `user_root::writable_ghost`）。断ったら起こさない。
+pub type PrepareGhost = fn(
+    &areka_ghost::BasewareRoots,
+    &std::path::Path,
+) -> Result<std::path::PathBuf, crate::roots::user_root::CopyRefused>;
+
 /// 根の並び → ゴースト → バルーン → `ConfigInputs`。決まらなければ告知の場面を返す。
 /// 並びは決まっても決まらなくても先に記録を残す。
 ///
 /// 位置の引数のゴーストでも絶対パスの指し先でもないゴースト（前回きれいに終わらなかったときの既定も）は
-/// `prepare_ghost`（本番は `user_root::writable_ghost`）の答えのフォルダへ替え、バルーンと
+/// `prepare_ghost` の答えのフォルダへ替え（断られたら告知の場面を返す）、バルーンと
 /// `ConfigInputs` もそのフォルダで決める。表示するだけのバルーンは写さない。
 ///
 /// 位置の引数のゴーストがある側は列挙も記憶も読まない。位置の引数のゴーストは
@@ -207,7 +213,7 @@ pub fn resolve_boot_with(
     request: &crate::boot_request::BootRequest,
     app_profile_dir: &std::path::Path,
     pick: fn(usize) -> usize,
-    prepare_ghost: fn(&areka_ghost::BasewareRoots, &std::path::Path) -> std::path::PathBuf,
+    prepare_ghost: PrepareGhost,
 ) -> Result<BootResolved, crate::alert::AlertScene> {
     use crate::alert::AlertScene;
     use crate::boot_resolve::{self, BalloonInputs, GhostInputs, NoBalloon, NoGhost};
@@ -325,7 +331,8 @@ pub fn resolve_boot_with(
     // 書く前に写す: 位置の引数で渡したフォルダと絶対パスの指し先は写さない。名前の指し先は写す。
     let pointed_by_path = matches!(pointed, Pointed::Path { .. });
     if ghost.route != boot_resolve::GhostRoute::Argv && !pointed_by_path {
-        ghost.dir = prepare_ghost(&resolved.roots, &ghost.dir);
+        ghost.dir = prepare_ghost(&resolved.roots, &ghost.dir)
+            .map_err(|refused| refused.boot_scene("同梱のゴーストを置き場へ写せませんでした"))?;
     }
     // 指されたゴーストを起こすので `--random` は使わない。
     if request.random
@@ -381,11 +388,11 @@ pub fn resolve_boot_with(
     Ok((cfg, ghost, balloon, mark, resolved, restore))
 }
 
-/// 復元する残りのフォルダ名を置き場のフォルダへ引く（起動の席と同じく写す）。見つからなければ飛ばす。
+/// 復元する残りのフォルダ名を置き場のフォルダへ引く（起動の席と同じく写す）。見つからないか、写しを断られたら飛ばす。
 fn restore_dirs(
     rest: &[String],
     roots: &areka_ghost::BasewareRoots,
-    prepare_ghost: fn(&areka_ghost::BasewareRoots, &std::path::Path) -> std::path::PathBuf,
+    prepare_ghost: PrepareGhost,
 ) -> Vec<std::path::PathBuf> {
     rest.iter()
         .filter_map(|folder| {
@@ -398,7 +405,17 @@ fn restore_dirs(
                     "前回の並びのゴーストが置き場に見つからないので、復元から外します"
                 );
             }
-            found.map(|entry| prepare_ghost(roots, &entry.dir))
+            prepare_ghost(roots, &found?.dir)
+                .inspect_err(|refused| {
+                    tracing::warn!(
+                        event = "restore_skipped",
+                        ghost = %folder,
+                        reason = "copy_refused",
+                        to = %refused.to.display(),
+                        "前回の並びのゴーストを置き場へ写せないので、復元から外します"
+                    );
+                })
+                .ok()
         })
         .collect()
 }
@@ -796,6 +813,10 @@ mod balloon_tests;
 #[cfg(test)]
 #[path = "boot_config_roots_tests.rs"]
 mod roots_tests;
+
+#[cfg(test)]
+#[path = "boot_config_guard_tests.rs"]
+mod guard_tests;
 
 #[cfg(test)]
 #[path = "boot_config_last_resort_tests.rs"]

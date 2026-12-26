@@ -85,6 +85,8 @@ pub enum SwitchVerdict {
     BootFailed,
     /// 交代モードの間の、表示中でない席からの要求なので断った。
     NotDisplayed,
+    /// 切替先を利用者ごとの置き場へ写せず、入れ先から起こすことになるので断った（今のゴーストを続ける）。
+    CopyRefused,
 }
 
 /// 切替先（`OnGhostChanging` の Ref0〜3 の材料）。
@@ -220,6 +222,10 @@ mod between_close_tests;
 #[cfg(test)]
 #[path = "ghost_switch_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "ghost_switch_guard_tests.rs"]
+mod guard_tests;
 
 #[cfg(test)]
 #[path = "ghost_switch_fallback_tests.rs"]

@@ -2,7 +2,8 @@
 //!
 //! 形は [`layout`] が 1 回だけ決めて覚える（`exe_location` と同じ型）。写す判断 [`plan_copy`] は
 //! 並びの印（`RootMark::UserRoot`）・実行ファイルのフォルダ・種類・フォルダだけから決め、何も書かない。
-//! 写すのは [`copy_for_write`] だけ（すべてのフックが通る 1 つの口）。
+//! 写すのは [`copy_for_write`] だけ（すべてのフックが通る 1 つの口）。入れ先を使う答えを断るのは
+//! [`refuses_install_folder`] だけで、[`copy_or_refuse`] が写しの答えに掛ける。
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -10,9 +11,12 @@ use std::sync::OnceLock;
 
 use areka_ghost::catalog_shells::holds_shared_shells;
 use areka_ghost::{BasewareRoot, BasewareRoots, RootMark, StoreKind, same_root};
+use areka_sylphya::{PersistFailure, PersistFailureCause, PersistScope};
 use areka_user_data::{CopyDone, Layout, UserRoot};
 
 use super::ROOTS_ENV;
+use crate::alert::{AlertScene, WriteMoment};
+use crate::package::InstallSide;
 
 /// プロセスに 1 つの形（初回に `establish` を 1 回だけ呼んで覚える）。読み取りだけの走りでは
 /// 作らず写さない `establish_readonly`。
@@ -25,7 +29,11 @@ pub(crate) fn layout() -> &'static Layout {
         } else {
             areka_user_data::establish
         };
-        establish(exe_dir().as_deref(), profile_env.as_deref())
+        establish(
+            exe_dir().as_deref(),
+            profile_env.as_deref(),
+            crate::package::run(),
+        )
     })
 }
 
@@ -154,10 +162,82 @@ pub fn copy_for_write(
                 from = %from.display(),
                 to = %to.display(),
                 error = %error,
-                "could not copy into the user root; using the original folder"
+                "could not copy into the user root"
             );
             from
         }
+    }
+}
+
+/// 入れ先を使う答えを断った。
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CopyRefused {
+    /// 断ったフォルダ（入れ先の中）。
+    pub dir: PathBuf,
+    /// 写し先（`<利用者ごとの置き場>\<ghost など>\<フォルダ名>`）。
+    pub to: PathBuf,
+}
+
+impl CopyRefused {
+    /// 起動を止める告知の場面（「置き場」は写し先・「理由」は `reason` と断ったフォルダ）。
+    pub fn boot_scene(self, reason: &str) -> AlertScene {
+        AlertScene::MemoryWrite {
+            failure: PersistFailure {
+                scope: PersistScope::Ghost,
+                dir: Some(self.to),
+                keys: vec![],
+                cause: PersistFailureCause::Io(format!("{reason}: {}", self.dir.display())),
+            },
+            moment: WriteMoment::Boot,
+        }
+    }
+}
+
+/// 入れ先を守る走りで、並びに書ける根の印が在り、`dir` が入れ先と同じかその下なら真（error 1 件）。
+/// 印が無い並び（`AREKA_ROOT` で利用者が根を指した）は断らない。
+pub fn refuses_install_folder(side: &InstallSide, roots: &BasewareRoots, dir: &Path) -> bool {
+    let InstallSide::Sealed { dir: install } = side else {
+        return false;
+    };
+    if roots.user_root().is_none() || !areka_user_data::is_same_or_below(dir, install) {
+        return false;
+    }
+    tracing::error!(
+        event = "install_folder_refused",
+        dir = %dir.display(),
+        install = %install.display(),
+        "refusing to use a folder inside the install folder"
+    );
+    true
+}
+
+/// [`copy_for_write`] の答えを [`refuses_install_folder`] に掛ける（守らない走りでは必ず `Ok`）。
+/// 読み取りだけでも写すので、読み取りだけの起動では呼ばない。
+pub fn copy_or_refuse(
+    side: &InstallSide,
+    roots: &BasewareRoots,
+    exe_dir: Option<&Path>,
+    kind: StoreKind,
+    dir: &Path,
+) -> Result<PathBuf, CopyRefused> {
+    let used = copy_for_write(roots, exe_dir, kind, dir);
+    refuse_unless_outside(side, roots, kind, &used)?;
+    Ok(used)
+}
+
+/// 写さずに `dir` を [`refuses_install_folder`] に掛け、断るなら同じ名前の写し先を添える。
+pub fn refuse_unless_outside(
+    side: &InstallSide,
+    roots: &BasewareRoots,
+    kind: StoreKind,
+    dir: &Path,
+) -> Result<(), CopyRefused> {
+    match roots.user_root() {
+        Some(user) if refuses_install_folder(side, roots, dir) => Err(CopyRefused {
+            to: store_of(user, kind).join(dir.file_name().unwrap_or_default()),
+            dir: dir.to_path_buf(),
+        }),
+        _ => Ok(()),
     }
 }
 
@@ -191,22 +271,41 @@ pub fn copy_unless_readonly(
     dir.to_path_buf()
 }
 
-/// 本番の口: [`copy_unless_readonly`] に走りの旗と実行ファイルのフォルダを渡す。
-pub(crate) fn writable_copy(roots: &BasewareRoots, kind: StoreKind, dir: &Path) -> PathBuf {
-    copy_unless_readonly(
+/// 起動の解決へ渡す本番の口（ゴースト用・本体の `install::startup` が渡す）。
+pub fn writable_ghost(roots: &BasewareRoots, dir: &Path) -> Result<PathBuf, CopyRefused> {
+    writable_ghost_with(
         crate::readonly::is_on(),
+        &crate::package::install_side(),
         roots,
         exe_dir().as_deref(),
-        kind,
         dir,
     )
 }
 
-/// 起動の解決へ渡す本番の口（ゴースト用・本体の `install::startup` が渡す）。
-pub fn writable_ghost(roots: &BasewareRoots, dir: &Path) -> PathBuf {
-    writable_copy(roots, StoreKind::Ghost, dir)
+/// [`writable_ghost`] の中身（値で受ける）。`readonly` なら写さず断らない。
+pub(crate) fn writable_ghost_with(
+    readonly: bool,
+    side: &InstallSide,
+    roots: &BasewareRoots,
+    exe_dir: Option<&Path>,
+    dir: &Path,
+) -> Result<PathBuf, CopyRefused> {
+    if readonly {
+        return Ok(copy_unless_readonly(
+            true,
+            roots,
+            exe_dir,
+            StoreKind::Ghost,
+            dir,
+        ));
+    }
+    copy_or_refuse(side, roots, exe_dir, StoreKind::Ghost, dir)
 }
 
 #[cfg(test)]
 #[path = "user_root_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "user_root_guard_tests.rs"]
+mod guard_tests;

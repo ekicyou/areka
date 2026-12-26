@@ -198,15 +198,12 @@ pwsh -NoProfile -File C:\home\maz\git\areka\tools\msix-local.ps1 install -Path C
 
 ### 起動して確かめる
 
-**`%LOCALAPPDATA%\areka` が在る PC（winget 版を使ったことがある PC など）では、そのまま起動しないでください。** MSIX 版もそのフォルダを使う見込みで、winget 版の本物の記憶に書き込みます。今の areka には、パッケージの中で動いていることを見分ける処理がまだ無いためです。
-
-記憶とログの置き場は、起動のしかたで変わります。
+MSIX 版は、`%LOCALAPPDATA%\areka` が在る PC（winget 版を使ったことがある PC など）でも、そのフォルダを読まず、書き換えません。記憶とログの置き場は、起動のしかたで変わります。
 
 | 起動のしかた | 置き場 | 外したとき |
 |---|---|---|
 | 環境変数 `AREKA_USER_ROOT` で試し用のフォルダを指す（下の手順） | そのフォルダ | 残る |
-| そのまま起動する。`%LOCALAPPDATA%\areka` が無い | `%LOCALAPPDATA%\Packages\areka.LocalDev_n827cc1x854pp\LocalCache\Local\areka\` | 消える |
-| そのまま起動する。`%LOCALAPPDATA%\areka` が在る | `%LOCALAPPDATA%\areka`（見込み。実機で確かめていない） | 残る（見込み） |
+| そのまま起動する | `%LOCALAPPDATA%\Packages\areka.LocalDev_n827cc1x854pp\LocalState\` | 消える |
 
 スタートメニューから起動すると、下の手順の環境変数は渡りません。試すときは、新しい端末を開いて、次の 3 行をまとめて打ちます。前から使っている端末に `AREKA_PROFILE_DIR` か `AREKA_ROOT` が残っていると、試し用のフォルダの外を使うことがあるためです。1 行目で試し用のフォルダを指し、2 行目で起動し、3 行目で環境変数を消します。フォルダは、無ければ作られます。`-RedirectStandardOutput` は省かないでください。付けずに起動して環境変数が渡ることは、確かめていません。
 

@@ -1,6 +1,7 @@
 //! 写す手続きの決定論テスト。根はすべて `target\` の下。
 
 use super::*;
+use crate::test_support::junction;
 use std::fs;
 use std::os::windows::fs::OpenOptionsExt;
 use temp_path_kit::TempPath;
@@ -65,19 +66,6 @@ fn a_work_folder_that_cannot_be_removed_is_logged() {
     assert_eq!(warns.len(), 1);
     assert_eq!(warns[0].level, tracing::Level::WARN);
     assert!(work.exists());
-}
-
-fn junction(link: &Path, target: &Path) {
-    let out = std::process::Command::new("cmd")
-        .args(["/c", "mklink", "/J"])
-        .arg(link)
-        .arg(target)
-        .output()
-        .expect("cmd を起こせる");
-    assert!(
-        out.status.success() && link.exists(),
-        "ジャンクションを作れない"
-    );
 }
 
 #[test]

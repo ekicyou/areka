@@ -10,6 +10,7 @@
 //! で起こした `mcp` スレッドの中だけで作って回す。公開面に tokio の型は出さず、
 //! 呼び出し側（`fn main()`）は同期のまま立てて、取っ手の `Drop` で畳む。
 
+mod bridge_command;
 mod check;
 mod dispatch;
 mod gate;
@@ -27,6 +28,7 @@ pub mod tools;
 // 中継は、areka が居ないときの組み込みの答えの元（サーバーの版・説明の文・`tools::all_specs` の
 // 定義の列）もここから読む。
 // `request_shape_error` だけは例外で rmcp の型（`JsonRpcError`）を返す（中継が同じ答えを書く）。
+pub use bridge_command::BridgeCommand;
 pub use dispatch::{MCP_PATH, request_shape_error};
 pub use handler::{INSTRUCTIONS, SERVER_NAME, SERVER_VERSION};
 pub use help::BRIDGE_EXE_FILE_NAME;

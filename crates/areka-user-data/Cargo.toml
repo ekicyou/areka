@@ -12,6 +12,7 @@ repository.workspace = true
 [dependencies]
 # 形・理由・写し・引き継ぎの記録（文は ASCII・中継が標準エラーへ出すため）。
 tracing = { workspace = true }
+windows-core = { workspace = true }
 
 [dev-dependencies]
 # 写しと引き継ぎのテストの根をワークツリーの target\ の下に作る唯一の窓口。

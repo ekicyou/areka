@@ -1,6 +1,6 @@
 //! テストの道具（置き場の決めと準備のテストが分け合う・各 1 つ）。根はすべて `target\` の下。
 
-use crate::{Signals, Writability};
+use crate::{PackageRun, Signals, Writability};
 use log_capture_kit::CapturedEvent;
 use std::ffi::OsString;
 use std::fs;
@@ -30,6 +30,7 @@ pub(crate) fn env_signals(root: &Path) -> Signals {
         local_app_data: None,
         winget_marker: None,
         writability: Writability::Writable,
+        package: PackageRun::UNPACKAGED,
     }
 }
 
@@ -59,4 +60,18 @@ pub(crate) fn logged<'a>(events: &'a [CapturedEvent], name: &str) -> Vec<&'a Cap
         .iter()
         .filter(|e| e.field_str("event") == Some(name))
         .collect()
+}
+
+/// `target` を指すジャンクションを `link` に作る。
+pub(crate) fn junction(link: &Path, target: &Path) {
+    let out = std::process::Command::new("cmd")
+        .args(["/c", "mklink", "/J"])
+        .arg(link)
+        .arg(target)
+        .output()
+        .expect("cmd を起こせる");
+    assert!(
+        out.status.success() && link.exists(),
+        "ジャンクションを作れない"
+    );
 }

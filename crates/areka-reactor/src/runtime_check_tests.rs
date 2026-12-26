@@ -156,3 +156,14 @@ fn source_has_no_message_box_call() {
         assert!(!src.contains(word), "{word}");
     }
 }
+
+#[test]
+fn skip_packaged_answers_skipped_without_os_call() {
+    let called = Cell::new(false);
+    let report = check_with(RuntimeCheck::SkipPackaged, || {
+        called.set(true);
+        RuntimeReport::Missing
+    });
+    assert_eq!(report, RuntimeReport::Skipped);
+    assert!(!called.get());
+}

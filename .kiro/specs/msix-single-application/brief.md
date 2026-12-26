@@ -96,3 +96,12 @@ MSIX 版のマニフェストは、アプリケーション（`<Application>`）
 - **要件に入れること**: この spec が `main` に着地したら、上のセッションへ次の 3 つを伝言で知らせる。着地したコミット・areka の版・WACK の結果（「アプリケーション数」が `PASS` か）。届かなければ、開発者に知らせる。
 - **この spec の中でしないこと**: Partner Center を開くこと、`.msixupload` を下書きへ上げること。着地の条件に、試しの結果を入れない。
 - **試しの中身**: 着地した `main` から、ストア用の Identity で `.msixupload` を作る。開発者の了解を取ってから Partner Center の「areka」の下書きへ上げ、先頭が 0 の版（`0.4.1.0` の形）・Application が 1 つの形・`頬差分.pdn` が受け付けの段で断られないかを見る。提出はしない。
+
+## 申し送り（`msix-app-identity` より・2026-12-26 着地）
+
+- help の設定例は `areka-mcp` の `BridgeCommand` が作る。MSIX 版は別名 `areka-mcp-bridge.exe` のパスを載せ、別名が切れていれば「アプリ実行エイリアス」で有効にする案内を足す。別名を 1 つにすると、別名のパス・この案内・`book/src/claude-desktop.md`・`dist/README.txt` が変わる。
+- `main_package_order_tests.rs` は、`main.rs` が `bridge_command` へ `is_msix()` を渡す行を本文で固定している。引数を足すときは、この試験も見る。
+- MSIX 版で help のページを開いて見ることは、していない。この spec の実機の確かめで一緒に見る。
+- 中継の置き場の判定は `areka-mcp-bridge/src/config.rs` が起動のときに 1 回だけ行い、areka は `areka_session::package` が行う。どちらも `areka-user-data` の同じ関数を呼ぶ。
+- 実機の測りのとき、`Get-AppxPackage` は「リセット」の直後の約 1 秒、パッケージを返さない。
+- 出どころ: `completed/msix-app-identity/` の `design.md` と `verification/real-machine.md`。
