@@ -1,10 +1,6 @@
 //! XAPO の口と構造体を SDK の `xapo.h` のとおりに手で書いた宣言。
 
 #![expect(non_snake_case, reason = "SDK の名前のまま")]
-#![cfg_attr(
-    not(test),
-    expect(dead_code, reason = "加工の部品を作るまで使い手が無い")
-)]
 
 use std::ffi::c_void;
 

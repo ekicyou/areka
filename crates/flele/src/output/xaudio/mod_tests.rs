@@ -11,7 +11,7 @@ const S_FALSE: HRESULT = HRESULT(1);
 const COINIT_APARTMENTTHREADED: u32 = 2;
 const RATE: u32 = 44_100;
 
-fn events() -> (OutputEventSender, Receiver<OutputEvent>) {
+pub(super) fn events() -> (OutputEventSender, Receiver<OutputEvent>) {
     let (sender, receiver) = channel();
     let send = move |event| {
         let _ = sender.send(event);
@@ -39,7 +39,7 @@ fn wait_for_end(received: &Receiver<OutputEvent>, id: VoiceId, number: u64) {
 }
 
 /// 組み立ての失敗は、音声のデバイスが無い機械でだけ許す。
-fn has_device<T>(assembled: &Result<T>) -> bool {
+pub(super) fn has_device<T>(assembled: &Result<T>) -> bool {
     let library = Library::open("winmm.dll").unwrap();
     // SAFETY: 型は SDK の `mmeapi.h` の宣言と同じ。`library` はこの関数の終わりまで生きている。
     let count: unsafe extern "system" fn() -> u32 =

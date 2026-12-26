@@ -16,7 +16,6 @@ use crate::bindings::{
     E_INVALIDARG, E_POINTER, IXAudio2, IXAudio2SourceVoice, IXAudio2SubmixVoice, IXAudio2Voice,
     WAVE_FORMAT_IEEE_FLOAT, WAVEFORMATEX, XAUDIO2_BUFFER, XAUDIO2_COMMIT_NOW,
     XAUDIO2_END_OF_STREAM, XAUDIO2_SEND_DESCRIPTOR, XAUDIO2_VOICE_SENDS, XAUDIO2_VOICE_STATE,
-    XAUDIO2_VOICE_USEFILTER,
 };
 use crate::output::{OutputEventSender, VoiceId, VoiceSpec};
 use crate::stream::Block;
@@ -79,7 +78,7 @@ impl SourceVoice {
             engine.CreateSourceVoice(
                 &mut raw,
                 &format,
-                XAUDIO2_VOICE_USEFILTER as u32,
+                0,
                 MAX_RATIO,
                 &callback.interface(),
                 Some(&sends),

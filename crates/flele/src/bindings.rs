@@ -1,4 +1,5 @@
 windows_core::link!("ole32.dll" "system" fn CoInitializeEx(pvreserved : LPVOID, dwcoinit : DWORD) -> windows_core::HRESULT);
+windows_core::link!("ole32.dll" "system" fn CoTaskMemAlloc(cb : SIZE_T) -> LPVOID);
 windows_core::link!("ole32.dll" "system" fn CoUninitialize());
 windows_core::link!("kernel32.dll" "system" fn FreeLibrary(hlibmodule : HMODULE) -> windows_core::BOOL);
 windows_core::link!("kernel32.dll" "system" fn GetProcAddress(hmodule : HMODULE, lpprocname : windows_core::PCSTR) -> FARPROC);
@@ -10,6 +11,7 @@ pub type COINIT = i32;
 pub const COINIT_MULTITHREADED: COINIT = 0;
 pub type DWORD = u32;
 pub const E_INVALIDARG: windows_core::HRESULT = windows_core::HRESULT(0x80070057_u32 as _);
+pub const E_OUTOFMEMORY: windows_core::HRESULT = windows_core::HRESULT(0x8007000E_u32 as _);
 pub const E_POINTER: windows_core::HRESULT = windows_core::HRESULT(0x80004003_u32 as _);
 #[cfg(target_arch = "x86")]
 pub type FARPROC = Option<unsafe extern "system" fn() -> i32>;
@@ -359,6 +361,34 @@ impl IXAudio2Voice {
             );
         }
     }
+    pub(crate) unsafe fn SetEffectChain(
+        &self,
+        peffectchain: Option<*const XAUDIO2_EFFECT_CHAIN>,
+    ) -> windows_core::HRESULT {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetEffectChain)(
+                windows_core::Interface::as_raw(self),
+                peffectchain.unwrap_or(core::mem::zeroed()) as _,
+            )
+        }
+    }
+    pub(crate) unsafe fn SetEffectParameters(
+        &self,
+        effectindex: UINT32,
+        pparameters: *const core::ffi::c_void,
+        parametersbytesize: UINT32,
+        operationset: UINT32,
+    ) -> windows_core::HRESULT {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetEffectParameters)(
+                windows_core::Interface::as_raw(self),
+                effectindex,
+                pparameters,
+                parametersbytesize,
+                operationset,
+            )
+        }
+    }
     pub(crate) unsafe fn SetVolume(
         &self,
         volume: f32,
@@ -407,11 +437,20 @@ pub struct IXAudio2Voice_Vtbl {
     pub GetVoiceDetails:
         unsafe extern "system" fn(*mut core::ffi::c_void, *mut XAUDIO2_VOICE_DETAILS),
     SetOutputVoices: usize,
-    SetEffectChain: usize,
+    pub SetEffectChain: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const XAUDIO2_EFFECT_CHAIN,
+    ) -> windows_core::HRESULT,
     EnableEffect: usize,
     DisableEffect: usize,
     GetEffectState: usize,
-    SetEffectParameters: usize,
+    pub SetEffectParameters: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        UINT32,
+        *const core::ffi::c_void,
+        UINT32,
+        UINT32,
+    ) -> windows_core::HRESULT,
     GetEffectParameters: usize,
     SetFilterParameters: usize,
     GetFilterParameters: usize,
@@ -447,6 +486,7 @@ pub struct IXAudio2VoiceCallback_Vtbl {
 pub const LOAD_LIBRARY_SEARCH_SYSTEM32: i32 = 2048;
 pub type LPVOID = *mut core::ffi::c_void;
 pub const RPC_E_CHANGED_MODE: windows_core::HRESULT = windows_core::HRESULT(0x80010106_u32 as _);
+pub type SIZE_T = usize;
 pub type UINT32 = u32;
 pub type UINT64 = u64;
 #[repr(C, packed(1))]
@@ -549,4 +589,3 @@ impl Default for XAUDIO2_VOICE_STATE {
         unsafe { core::mem::zeroed() }
     }
 }
-pub const XAUDIO2_VOICE_USEFILTER: i32 = 8;

@@ -318,7 +318,7 @@ unsafe extern "system" fn set_frequency_ratio(this: *mut c_void, ratio: f32, set
 }
 
 #[test]
-fn a_voice_is_created_with_a_filter_the_full_ratio_range_and_the_given_values() {
+fn a_voice_is_created_with_the_full_ratio_range_and_the_given_values() {
     let (fake, events, received) = fake();
     let spec = spec();
     let voice = fake.create(&spec, events).unwrap();
@@ -326,7 +326,7 @@ fn a_voice_is_created_with_a_filter_the_full_ratio_range_and_the_given_values() 
         fake.take_calls(),
         [
             Call::Create {
-                flags: 8,
+                flags: 0,
                 max_ratio: 4.0,
                 tag: 3,
                 channels: 2,

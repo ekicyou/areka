@@ -1,6 +1,7 @@
 //! XAudio2 の出力の組み立てと、エンジンから頼まれる操作。
 
 mod callback;
+mod effect;
 #[cfg(test)]
 #[path = "mod_tests.rs"]
 mod tests;
