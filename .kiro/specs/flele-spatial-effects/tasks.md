@@ -286,3 +286,5 @@
 - 最終検証: 判定は GO。加工の操作をでたらめな順に混ぜるテストが無かったので、`core_random_tests.rs` に足した。
 - full suite: left to /kiro-complete。完了の前に、開発者が `cargo run -p flele --example novel_scene -- --effects` を耳で 1 回確かめる。
 - 耳での確かめ: 開発者が `novel_scene --effects` を聞き、11 段とも画面の説明どおりに聞こえた。
+- 完了時にその場で解決 2 件: 5.1 の `waveOutGetNumDevs` を、`flele.dev.txt` から作る束縛に替えた（`crates/tool-bindings/src/main.rs` に 1 行）。`core_random_tests.rs` の欄の並びを説明に合わせた。
+- 完了時の申し送り 3 件: `voice-lip-sync`（音量の口）・`sound-canon-tags`（EQ とプリアンプの口）・`talk-linked-voice`（定位の口）の brief に書いた。起票 0 件。
