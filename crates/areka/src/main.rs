@@ -186,13 +186,17 @@ fn main() -> Result<()> {
     // MCP の待受。畳むのは取っ手の `Drop` で、`down?` の早い戻りを含む `main` のどの出口でも閉じる。
     // `app` より先に宣言する＝`app` の後に落ちる。待受の失敗は `error!` に残すだけで終了コードには
     // 響かない。待受の候補は `--sstp-listen` の指定で決まる。登録表の受け口は `register_systems` の
-    // 後で World へ置く。3 つ目は help の Claude Desktop の設定例に載せる中継の置き場＝起動した exe の
-    // 本当の場所の隣（補助 exe と同じ決まり。場所が取れなければ「なし」）。
+    // 後で World へ置く。3 つ目は help の Claude Desktop の設定例に載せる中継の場所＝起動した exe の
+    // 本当の場所の隣（補助 exe と同じ決まり。場所が取れなければ「なし」）。MSIX 版では起動用の別名。
     let (mcp_tools, mcp_inbox) = areka_mcp::tools::all_entrances(areka_mcp::tools::REPLY_WAIT);
     let _mcp = cli::listen::start_mcp(
         &opts.listen,
         mcp_tools,
-        boot_config::exe_location().map(|exe| exe.with_file_name(areka_mcp::BRIDGE_EXE_FILE_NAME)),
+        cli::listen::bridge_command(
+            package::is_msix(),
+            boot_config::exe_location().as_deref(),
+            std::env::var_os("LOCALAPPDATA").as_deref(),
+        ),
     );
 
     // 実行ファイル隣接の 32bit SHIORI helper パスを一度だけ解決する。実 sink 結線経路と `LogSink`

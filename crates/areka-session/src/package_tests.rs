@@ -37,3 +37,19 @@ fn side_of_reads_the_resource_and_is_open_without_it() {
     world.insert_resource(sealed.clone());
     assert_eq!(side_of(&world), sealed);
 }
+
+#[test]
+fn the_alias_sits_directly_under_windows_apps() {
+    let name = "areka-mcp-bridge.exe";
+    assert_eq!(
+        alias_path(Some(OsStr::new(r"C:\Users\u\AppData\Local")), name),
+        Path::new(r"C:\Users\u\AppData\Local\Microsoft\WindowsApps\areka-mcp-bridge.exe")
+    );
+    for unusable in [
+        None,
+        Some(OsStr::new("")),
+        Some(OsStr::new(r"AppData\Local")),
+    ] {
+        assert_eq!(alias_path(unusable, name), Path::new(name), "{unusable:?}");
+    }
+}

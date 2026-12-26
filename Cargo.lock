@@ -235,6 +235,7 @@ dependencies = [
  "log-capture-kit",
  "rmcp",
  "serde_json",
+ "temp-path-kit",
  "tokio",
  "tokio-util",
  "tower-service",

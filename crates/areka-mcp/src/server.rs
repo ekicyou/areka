@@ -5,7 +5,6 @@
 //! 取っ手 [`McpServer`] の `Drop` で取り消して畳む。
 
 use std::net::SocketAddr;
-use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::time::Duration;
@@ -17,6 +16,7 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, info, warn};
 
+use crate::bridge_command::BridgeCommand;
 use crate::dispatch::{self, MCP_PATH, State};
 use crate::handler::ArekaHandler;
 use crate::registry::ToolRegistry;
@@ -30,8 +30,12 @@ pub(crate) const ACCEPT_RETRY_WAIT: Duration = Duration::from_millis(100);
 ///
 /// `candidates`: 試す番号の列（先頭から順・最初に束ねた 1 つで待ち受ける）。
 /// 空＝待ち受けない（`AREKA_MCP_PORT=0`）。要素の `0`＝OS に空きポートを割り当てさせる（テスト用）。
-/// `bridge_exe`: help の Claude Desktop の設定例に載せる中継の置き場（None＝場所が取れなかった）。
-pub fn start(candidates: &[u16], registry: ToolRegistry, bridge_exe: Option<PathBuf>) -> McpServer {
+/// `bridge`: help の Claude Desktop の設定例に載せる中継の場所（None＝場所が取れなかった）。
+pub fn start(
+    candidates: &[u16],
+    registry: ToolRegistry,
+    bridge: Option<BridgeCommand>,
+) -> McpServer {
     if candidates.is_empty() {
         info!("MCP: 待ち受けない（AREKA_MCP_PORT が 0）");
         return McpServer { listening: None };
@@ -62,7 +66,7 @@ pub fn start(candidates: &[u16], registry: ToolRegistry, bridge_exe: Option<Path
     let token = CancellationToken::new();
     let state = Arc::new(State::new(
         addr.port(),
-        bridge_exe,
+        bridge,
         ArekaHandler::new(registry),
         token.clone(),
     ));

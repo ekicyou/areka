@@ -1,5 +1,6 @@
 //! プロセスに 1 つの package identity の判定（MSIX 版の起動かを覚えて配る）と、入れ先を守るか。
 
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -57,6 +58,16 @@ pub fn side_of(world: &World) -> InstallSide {
         .get_resource::<InstallSide>()
         .cloned()
         .unwrap_or(InstallSide::Open)
+}
+
+/// 起動用の別名 `<LOCALAPPDATA>\Microsoft\WindowsApps\<exe_name>` の場所。在るかは見ない。
+///
+/// `LOCALAPPDATA` が使えなければ（無い・空・相対）`exe_name` だけ。
+pub fn alias_path(local_app_data: Option<&OsStr>, exe_name: &str) -> PathBuf {
+    match local_app_data.map(Path::new) {
+        Some(dir) if dir.is_absolute() => dir.join("Microsoft").join("WindowsApps").join(exe_name),
+        _ => PathBuf::from(exe_name),
+    }
 }
 
 #[cfg(test)]

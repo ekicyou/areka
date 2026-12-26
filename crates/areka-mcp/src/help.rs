@@ -1,7 +1,6 @@
 //! 登録案内の HTML（日本語・5 項目）。
 
-use std::path::Path;
-
+use crate::bridge_command::BridgeView;
 use crate::dispatch::MCP_PATH;
 use crate::port::{DEFAULT_PORTS, FALLBACK_STEPS, PORT_ENV, candidates_from_env_value};
 use crate::tools::{OWN_TABLE, spec_from_definition};
@@ -14,16 +13,16 @@ pub const BRIDGE_EXE_FILE_NAME: &str = "areka-mcp-bridge.exe";
 /// 5 項目: ⑴ 待ち受けている URL、⑵ Claude Code の登録コマンド、⑶ Cursor の
 /// `mcpServers` の断片、⑷ ポートの決まり方と変え方（既定の順・早い者勝ち・隣への退避・
 /// `AREKA_MCP_PORT` で 1 つを指定・`0` で待ち受けない）、⑸ Claude Desktop は中継を通す
-/// （`claude_desktop_config.json` の設定例。`command` は中継の置き場 `bridge_exe`・無ければ
-/// ファイル名だけにして絶対パスへの置き換えを頼む。`env` は `port` が既定の候補の外のときだけ
-/// 載せる。書いた後の起動し直しには、窓を閉じるだけでは終了しない旨を添える）。
+/// （`claude_desktop_config.json` の設定例。`command` は中継の場所 `bridge`・無ければ
+/// ファイル名だけにして絶対パスへの置き換えを頼む・別名が見つからなければ有効にする方法を添える。
+/// `env` は `port` が既定の候補の外のときだけ載せる。書いた後の起動し直しには、窓を閉じるだけでは終了しない旨を添える）。
 /// URL とコマンド例の番号は引数から取り、既定の順の説明は [`DEFAULT_PORTS`]・[`FALLBACK_STEPS`]
 /// から組む（数を手で書かない）。
 /// 続けて「areka 独自のツール」の節に [`OWN_TABLE`] の各行を `<code>名前</code> — 1 行` で並べる
 /// （名前は登録と同じ定義から読む）。
 /// 埋め込む値のうち数と定数（名前と 1 行は `<`・`>`・`&` を含まない）は HTML のエスケープが要らない。
 /// 中継のパスだけは JSON と HTML の 2 段で置き換える（貼れば正しい JSON になる）。
-pub fn help_html(port: u16, bridge_exe: Option<&Path>) -> String {
+pub(crate) fn help_html(port: u16, bridge: Option<BridgeView<'_>>) -> String {
     // 読めない定義は登録の側（`register_row`）が `error!` で記録して登録しないので、ここでも載せない。
     let own_tools: String = OWN_TABLE
         .iter()
@@ -37,18 +36,22 @@ pub fn help_html(port: u16, bridge_exe: Option<&Path>) -> String {
     let (first_next, second_next) = (first + 1, second + 1);
     let (first_last, second_last) = (first + FALLBACK_STEPS, second + FALLBACK_STEPS);
     // Claude Desktop の設定例。置き場は JSON の文字列にしてから（`\` が重なる）HTML の 3 字を置き換える。
-    let command = serde_json::Value::from(bridge_exe.map_or_else(
-        || BRIDGE_EXE_FILE_NAME.to_owned(),
-        |path| path.to_string_lossy().into_owned(),
-    ))
+    let command = serde_json::Value::from(match bridge {
+        Some(BridgeView::Path(path) | BridgeView::AliasMissing(path)) => {
+            path.to_string_lossy().into_owned()
+        }
+        None => BRIDGE_EXE_FILE_NAME.to_owned(),
+    })
     .to_string()
     .replace('&', "&amp;")
     .replace('<', "&lt;")
     .replace('>', "&gt;");
-    let replace_note = if bridge_exe.is_some() {
-        ""
-    } else {
-        "<p><code>command</code> の値は、areka.exe と同じフォルダにある中継の絶対パスに置き換えてください。</p>\n"
+    let command_note = match bridge {
+        Some(BridgeView::Path(_)) => String::new(),
+        Some(BridgeView::AliasMissing(_)) => format!(
+            "<p>Windows の「設定」で「アプリ実行エイリアス」を開き、<code>{BRIDGE_EXE_FILE_NAME}</code> を有効にしてください。</p>\n"
+        ),
+        None => "<p><code>command</code> の値は、areka.exe と同じフォルダにある中継の絶対パスに置き換えてください。</p>\n".to_owned(),
     };
     // 既定の候補のどれかなら中継が自分で見つけるので `env` は要らない。外の番号だけ載せる。
     let env = if candidates_from_env_value(None).contains(&port) {
@@ -106,7 +109,7 @@ pub fn help_html(port: u16, bridge_exe: Option<&Path>) -> String {
     }}
   }}
 }}</code></pre>
-{replace_note}<p>書いた後に Claude Desktop を起動し直すと、areka のツールが並びます。
+{command_note}<p>書いた後に Claude Desktop を起動し直すと、areka のツールが並びます。
 窓を閉じるだけでは Claude Desktop は終了しません。タスクバーの通知領域（時計の近く）にある Claude のアイコンから終了してから、起動し直してください。
 Claude Desktop を areka より先に起動していても、areka のツールが並びます（中継が、前に areka から受け取った答えの控えか、控えがまだ無ければ自分で持っている一覧で答えます）。ツールを使うには areka を起動してください。起動すれば、Claude Desktop を起動し直さなくても使えます。</p>
 
@@ -123,3 +126,7 @@ Claude Desktop を areka より先に起動していても、areka のツール�
 #[cfg(test)]
 #[path = "help_tests.rs"]
 pub(crate) mod help_tests;
+
+#[cfg(test)]
+#[path = "help_snapshot_tests.rs"]
+mod help_snapshot_tests;

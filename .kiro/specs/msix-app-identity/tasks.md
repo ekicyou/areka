@@ -130,7 +130,7 @@
   - _Dispatch: mechanical — 起こす直前に断りを 1 つ足し、今の失敗の答えを返す_
   - _Requirements: 3.1, 3.4, 7.1, 7.3_
 
-- [ ] 4. 残りの使う側（どれも触るファイルが重ならない）
+- [x] 4. 残りの使う側（どれも触るファイルが重ならない）
 - [x] 4.1 (P) MSIX 版では `initial_install.nar` を見ない
   - 起動の持ち物を作る所で、MSIX 版なら見るフォルダを渡さない。ファイルが在れば info を 1 件残す。`--install` は今のまま働く
   - 読み取りだけの起動でも見ない
@@ -170,7 +170,7 @@
   - _Dispatch: mechanical — 値を 1 つずつ足し、優先の順を設計が与える_
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 7.1, 7.3_
 
-- [ ] 4.5 (P) help のページに中継の別名を載せる
+- [x] 4.5 (P) help のページに中継の別名を載せる
   - 初めに、今の「隣」と「分からない」の HTML の全文を控えとして試験に置く
   - 受け口が受け取る中継の値を、隣か別名かを分ける型にし、受け渡しの関数・`main`・試験を同じタスクで直す。`None` を渡す今の呼び手はそのままにする
   - MSIX 版では別名の絶対パスを組んで渡す。入れ先のパスは渡さない
@@ -249,3 +249,5 @@
 - 4.2: 空の根を渡すだけでは、シェルと追加ファイルの断りが `invalid type` になる（`areka-nar` が先に宛先のゴーストを探すため）。`CatalogDestinations::install` が断った根を覚え、`fileio` の失敗に替えて返す。
 - 4.3: 断りのイベント名はエイリアスと同じ `update_target_refused_alias` で、`reason` の `alias` と `install_folder` で見分ける。`worker_tests.rs` は 980 行なので、次に試験を足すときは別のファイルにする。
 - 4.4: 確認を省くと、確認と一緒に行う依存の追加（`AddPackageDependency`）も無くなる。MSIX 版の WinUI はマニフェストの依存だけで結ばれるので、6.2 の M10 で、WinUI が出ることと、ログの `reactor_runtime_check` が `outcome="skipped"` であることの両方を見る（画面だけでは見分けられない）。
+- 4.5: help の HTML の全文の控え（`help_snapshot_tests.rs`）には「areka 独自のツール」の一覧も入る。ツールを足す spec は控えも直す。
+- 4.5: `areka-mcp` の dev 依存に `temp-path-kit` を足した。5 で、`structure.md` の `temp-path-kit` の使い手の列に `areka-mcp` を足す。
