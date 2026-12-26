@@ -140,3 +140,4 @@
 - 4.1・4.2: 実機の確かめの結果は `research.md` 16・17 節。道具のコードは直していない。2 回目以降の読みで窓が一致する場合は、実機では起きなかった（偽の時計の自己検査だけ）。
 - 完了時の棚卸: その場で解決 1 件（`.kiro/steering/structure.md` の道具の一覧に、`mouse-input.ps1` と新しい 3 本を足した）、申し送り 2 件（`impl-check-tools`・`real-run-input-guard-observations`）、起票 0 件。`hearing.md` の A の残りの候補は、`brief.md` の決めのとおり、次に要る spec が出たときに取る。
 - 確かめていないこと: `-Via` を付けた本物の画面での引く動作と、走りの途中の Ctrl+C の後始末。
+- 完了の全体テスト（`7b5bf7676`）: 36 段のうち 35 段が緑、`alloc_talk_tests` の 1 本だけが赤（触っていない `areka` の揺れる試験）。回し直しは、組の 5 本を 1 回と赤の 1 本を 1 回で、どちらも緑。`areka-test-parallel-flakes` の件 13 へ申し送った（申し送りは合わせて 3 件）。
