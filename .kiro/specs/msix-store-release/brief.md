@@ -88,7 +88,7 @@ MSIX 版をストアへ出す道と、ストアに載せるための材料が無
 - `msix-single-application` が、初回の提出より前に Application を 1 つにする。初回の提出の手順は、その着地の後の形で書く。
 - 着地の後に残る WACK の指摘: 「ブロック済みの実行可能ファイル」（任意・15 件）と DPI の警告（`areka-mcp-bridge.exe`）。認定の注意書きで触れるかを要件の段で決める。
 - 記録: `msix-package-build` の `research.md` 11.6。
-- タグ `v0.4.2` を打つ前に、Partner Center の下書きへ `.msixupload` を試しに上げ、版 `0.4.2.0` が通るかを見る（`design.md` の W8。上げる操作は開発者の了解を取ってから）。断られたら `tools/msix-common.ps1` の `ConvertTo-MsixVersion` の 1 行と自動テストを直してからタグを打つ（`doc/msix-packaging.md` 7 章）。
+- タグ `v0.4.2` を打つ前に、Partner Center の下書きへ `.msixupload` を試しに上げ、先頭が 0 の版が通るかを見る（`design.md` の W8。時期と受け持ちは、下の「ストアの下書きの試しと、開発者登録の今の状態」）。断られたら `tools/msix-common.ps1` の `ConvertTo-MsixVersion` の 1 行と自動テストを直してからタグを打つ（`doc/msix-packaging.md` 7 章）。
 - CI からの呼び方と拾う名前は、`msix-package-build` の `design.md`「CI への約束」。名前が `areka-localdev-` で始まる物は提出しない。
 - Identity の値は引数で渡す。空の引数は終了コード 3 で止まる。環境変数だけで渡すと、3 つとも空のときに手元用の物ができて、終了コード 0 になる。
 - `makepri` の出力に Identity の Name が出る。CI の記録に出したくなければマスクする。
@@ -105,3 +105,13 @@ MSIX 版をストアへ出す道と、ストアに載せるための材料が無
 - 先に要るもの: `msix-app-identity` と `msix-single-application` の着地（README の違いの表・初回の提出の形）。`msix-notification-listener` は、設計が `main` に在れば並べて走れる（重なり 0）。認定の手順の文だけは、向こうの着地の後に見直す。
 - 並べられる相手: `reactor-window-reopen-growth` と `crate-tangle-*` の残りの 4 本とも重なり 0。
 - 規模: 16〜24 タスク。優先度の区分: A。要件定義のモデル: Opus。クラウド: 文書だけなら可。分割はしない。
+
+## ストアの下書きの試しと、開発者登録の今の状態
+
+- **下書きの試しの受け持ち**: Claude Code のセッション「areka MSIX化・ストア公開・リリース自動化」。`msix-single-application` の着地の後に 1 回行う。上げる前に開発者の了解を取り、提出はしない。
+- **要件に入れること**: 初回の提出の手順を書く前に、上のセッションへ試しの結果を聞く。見るのは、先頭が 0 の版・`頬差分.pdn`・下書きに上げた包みを消せるか・使った版の番号に影響が残るか。答えが得られなければ、開発者に聞く。
+- 試しで版を断られていたら、`ConvertTo-MsixVersion` の直し（`doc/msix-packaging.md` 7 章）がタグ `v0.4.2` より前に着地していることを、手順の条件に入れる。受け付けの段を通っても、認定を通るとは限らない。
+- **済んでいること**: 開発者登録・アプリ開発者契約の承諾・アプリ名「areka」の予約・発行元名を `ekicyou` にすること。開発者の手の作業のチェックリストからは外す。
+- **Identity の値と製品 ID**: Partner Center の「製品管理」の「製品 ID」で見る。Identity の値はこのリポジトリに書かない。
+- **日付**: 名前の予約は、2027-03-24 ごろまでに提出しないと無効になる。
+- **契約から来る条件**: プライバシーポリシーへのリンクは、ストアの掲載情報のほかに、アプリの中などの見える所にも要る。areka のライセンスも添える。添えなければ、Microsoft の標準の条件が当たる。

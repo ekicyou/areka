@@ -89,3 +89,10 @@ MSIX 版のマニフェストは、アプリケーション（`<Application>`）
 - 要件の議題に足す: 中継のコードが `areka.exe` に入るので、exe の大きさと `THIRD-PARTY-NOTICES.md` が変わるかを見る。
 - 先に要るもの: `msix-app-identity` の着地（同じウェーブには置けない・`Cargo.lock` の席も 2 本とも使う）。`msix-notification-listener` とは `main.rs` を分け合うので並べない。`msix-store-release` より前。
 - 規模: 8〜14 タスク。優先度の区分: A。要件定義のモデル: Opus。クラウド: 文書だけなら可。分割はしない。
+
+## ストアの下書きの試し（受け持ちはこの spec の外）
+
+- **受け持ち**: Claude Code のセッション「areka MSIX化・ストア公開・リリース自動化」。この spec は、着地を知らせるところまでを受け持つ。
+- **要件に入れること**: この spec が `main` に着地したら、上のセッションへ次の 3 つを伝言で知らせる。着地したコミット・areka の版・WACK の結果（「アプリケーション数」が `PASS` か）。届かなければ、開発者に知らせる。
+- **この spec の中でしないこと**: Partner Center を開くこと、`.msixupload` を下書きへ上げること。着地の条件に、試しの結果を入れない。
+- **試しの中身**: 着地した `main` から、ストア用の Identity で `.msixupload` を作る。開発者の了解を取ってから Partner Center の「areka」の下書きへ上げ、先頭が 0 の版（`0.4.1.0` の形）・Application が 1 つの形・`頬差分.pdn` が受け付けの段で断られないかを見る。提出はしない。
