@@ -98,7 +98,7 @@ emo-text に新しいソースファイルを足すので、実装するウェ�
   - 送り主の名前・マーカーの文字列（省ける）・表示の要否を持つ型を talk の契約に置き、付帯情報の欄として足す。欄が無ければ「SSTP でない」とする
   - kanade の外からの頼みと、待つ台本の列にも同じ値を持たせ、始めるトークへ書く。MCP の `sakurascript` だけが `MCP (local)` を入れ、`raise_event`・SHIORI の post・ほかの返事の台本は「無し」とする
   - 待つ台本を組む本番の 4 か所と、テストの 5 つのファイルを同じタスクで直す
-  - `SstpShow` を `areka-sakura` の契約からも名指しで再公開する。文字の層は `areka-talk` に依存せず、ここから引く
+  - `SstpShow` を、文字の層は `areka-talk` から直接引く。`areka-sakura` では再公開しない
   - 完了の姿: MCP の台本だけが値を持つこと、翻訳と待つ列を通っても値が変わらないこと、post と `raise_event` の台本は出どころが同じでも値を持たないことを固定したテストが緑
   - _Boundary: SstpShow, KanadeSstpAsk_
   - _Dispatch: mechanical — 送り手の欄と同じ道に 1 つの欄を足す_

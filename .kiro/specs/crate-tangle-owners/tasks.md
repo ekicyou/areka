@@ -9,7 +9,7 @@
 > 「触ったクレートのテスト」は `cargo test -p <クレート>` を指す。全体テストは `/kiro-complete` の 1 回だけで、ここでは走らせない。
 
 - [ ] 1. 着手前の数え直しと、書き直しの台本
-- [ ] 1.1 今の `main` で対象と前提を数え直す
+- [x] 1.1 今の `main` で対象と前提を数え直す
   - `crate-survey` の実装が着地していることを見る。着地していなければ、始めずに開発者へ報告する
   - 対象の 3 クレートの再公開・記憶の根の関数の呼び出し元・配置が areka-ghost から引く物・関数を直接確かめるテスト・関わるクレートの今の依存の行を、名前でなく定義の場所で決めて数える。引く側の数は、台本のできる 1.3 で数える
   - 配置が、記憶の根の関数と「配置に入りうる 2 組の部品」のほかに areka-ghost の物を引いていれば、一覧と移せるかどうかを開発者に報告し、決めを得るまで先へ進まない
@@ -119,7 +119,7 @@
   - _Boundary: C10_
   - _Dispatch: mechanical — 直す所と文を設計が決めている_
   - _Requirements: 8.1, 8.3, 8.4, 8.5_
-- [ ] 5.2 未実装の spec の文書を、着地する形に合わせる
+- [x] 5.2 未実装の spec の文書を、着地する形に合わせる
   - 着手の時点の一覧をここで作り直す。設計の「探す字」と、配置の中の areka-ghost の字で、未完了の spec の設計とタスクを全部引く。7 本の後に増えた物も拾う
   - 直す文は行番号でなく引用した字で探す。未実装の spec だけを直し、着地済みの分はコードが 2.2・3 の各タスク・4.1 で直っていることを確かめる
   - 置き場と引く道のほかの設計は変えない
@@ -147,3 +147,9 @@
   - _Requirements: 1.1, 3.6, 4.3, 4.5, 4.6, 6.1, 6.2, 6.4, 7.1, 7.2, 7.3_
 
 ## Implementation Notes
+
+- 1.1（main `1bb174cfc`）: 止まる条件に当たる物は 0。再公開は 9 文・38 項目（`sink.rs` に `ParallelId` が増えた）で、`areka_talk::*` を広げると 67 項目、消える入口の道は 102。別のクレートの物を引く `pub(crate) use` は、対象の 3 クレートでは 0。
+- 1.1: `profile_areka_root` を使うファイルは定義を除いて 30（本番 5）。直接確かめるテストは areka-ghost に無い。配置が areka-ghost から引くのはこの関数だけなので、2.2 は当たる物なし。配置の areka-ghost の行は 2.1 で消す。
+- 1.1: C2 の 7 本は全部未実装。走っている spec との重なりは 0。`areka-kanade/src/lib.rs` の `pub use talk::{…}` は C8 の判定に当たらないので、4.1 で `pub mod talk;` と一緒に消す。
+- 机（`areka-impl-watch`）は、この PC で動くセッションが 1 つだけなので、開発者の指示で使わない。重いビルドを並べない決まりは守る。
+- 5.2: 未完了の 59 spec の設計とタスクを引き直し、11 本を直した。表の 7 本（`composite-shell`・`ghost-material-metadata`・`balloon-markers`・`click-wait-tag`・`ghost-uuid`・`mcp-shiori-query`・`shiori-capability-notify`）は表のとおり。表に無い `master-folder-resolve`・`property-catalog-lists`・`currentghost-property-others` は依存の向きの文、`ghost-communicate` は「`real.rs` だけ」の文を直した。どれも未実装なので、コードの直しは無い。ほかの spec は当たらない（`text-combine-upright` の `TEXT_COMMAND` は、出し直すのが対象でない areka-emo-text）。

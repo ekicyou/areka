@@ -52,9 +52,9 @@
 ### Allowed Dependencies
 
 - 依存の向きは今のままにする: `areka-parsers` → `areka-emo-atlas` → `areka-emo-compose` → `areka-emo-present` → `areka-emo-text` → `areka-runtime` → `areka-session` → `areka`（左を右が使う）。`areka-talk` は葉、`areka-kanade` は `areka-actor` と `areka-talk` を使う。
-- `areka-emo-text` は `areka-kanade` と `areka-ghost` に依存しない。通信の数は値 `OnlineSeen` で受け、SSTP の値は `areka_sakura::contract` の再公開で受ける。
+- `areka-emo-text` は `areka-kanade` と `areka-ghost` に依存しない。通信の数は値 `OnlineSeen` で受け、SSTP の値は `areka_talk::SstpShow` を直接引く。
 - `areka-emo-text` は `areka-seriko` に依存しない。時計は自分で持つ。
-- 外の crate は足さない（`Cargo.toml` の依存・`Cargo.lock` は動かない）。使う COM の口は、束縛に在る物だけにする（`IDWriteTextLayout::GetMetrics` は `bindings.rs:3115` に在る）。
+- 外の crate は足さない。areka-emo-text に areka-talk の行を足す（既に在れば足さない）。使う COM の口は、束縛に在る物だけにする（`IDWriteTextLayout::GetMetrics` は `bindings.rs:3115` に在る）。
 - ファイルを読むのは読み込みの時だけにする。毎フレームの処理はファイルを読まない。
 
 ### Revalidation Triggers
@@ -254,7 +254,6 @@ emo-text の新しいファイルは `lib.rs` の 2 つの一覧に載せる。�
 | `crates/areka-emo-text/src/draw.rs` | 518 | `ResolvedFont::plain` と、名前の列の読みの切り出し |
 | `crates/areka-emo-text/src/viewbox_draw.rs`・`viewbox_draw_record.rs` | 430・496 | `bake_tile` の字の描きを `draw_line_text` に切り出し、クレートの中へ開く |
 | `crates/areka-talk/src/meta.rs`・`lib.rs` | 85・201 | `SstpShow` と `TalkMeta::sstp` |
-| `crates/areka-sakura/src/contract.rs` | 102 | `SstpShow` の再公開 |
 | `crates/areka-kanade/src/online.rs` | 67 | 始まりの回数・`snapshot`・起こし・モジュールの説明 |
 | `crates/areka-kanade/src/schedule/sstp.rs`・`wait_queue.rs` | 333・99 | `SstpAsk::show`・`Waiting::show` と、付帯情報へ書く手 |
 | `crates/areka-kanade/src/schedule/host_complete.rs`・`other_ghost.rs` | 137・119 | `Waiting` を組む所に `show: None` を足す |
