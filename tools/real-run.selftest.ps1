@@ -6,8 +6,9 @@
 .DESCRIPTION
   pwsh -NoProfile -File tools/real-run.selftest.ps1
 
-  Builds the banner forms for fake screens and drops them without showing them. Shows no window,
-  sends no input, takes no desk. Prints one line per check, ASCII only:
+  Builds the banner forms for fake screens and drops them without showing them, and starts the
+  banner tool only with arguments that end it before any window. Shows no window, sends no input,
+  takes no desk. Prints one line per check, ASCII only:
     ok selftest <name>  /  FAIL selftest <name>: <reason>
 #>
 #Requires -Version 7
@@ -30,6 +31,16 @@ function Get-CheckLine([string]$Name, [scriptblock]$Body) {
 $leadText = "`u{3042}`u{3068} 20 `u{79D2}`u{3067}`u{5B9F}`u{6A5F}`u{306E}`u{8A66}`u{9A13}`u{3092}`u{59CB}`u{3081}`u{307E}`u{3059}`u{30FB}`u{624B}`u{3092}`u{96E2}`u{3057}`u{3066}`u{304F}`u{3060}`u{3055}`u{3044}"
 # 実機の試験中・マウスとキーボードに触らないでください
 $redText = "`u{5B9F}`u{6A5F}`u{306E}`u{8A66}`u{9A13}`u{4E2D}`u{30FB}`u{30DE}`u{30A6}`u{30B9}`u{3068}`u{30AD}`u{30FC}`u{30DC}`u{30FC}`u{30C9}`u{306B}`u{89E6}`u{3089}`u{306A}`u{3044}`u{3067}`u{304F}`u{3060}`u{3055}`u{3044}"
+
+# Beyond any real process id, so a banner that wrongly gets past its argument checks still ends.
+$noProcess = '2147483647'
+
+function Assert-BannerRefusal([string[]]$Arguments, [int]$Code, [string]$Line) {
+    $r = Invoke-Utf8Child pwsh (@('-NoProfile', '-File', (Join-Path $PSScriptRoot 'real-run-banner.ps1')) + $Arguments)
+    Assert ($r.Code -eq $Code) "[$Arguments]: exit $($r.Code), wanted $Code"
+    Assert ($r.Out -cmatch "\A$Line\r?\n\z") "[$Arguments]: stdout $($r.Out)"
+    Assert ($r.ErrLines.Count -eq 0) "[$Arguments]: stderr $($r.ErrLines)"
+}
 
 $screens = @(
     @{ Screen = @(0, 0, 2880, 1800); Banner = @(0, 0, 1152, 56) }
@@ -55,6 +66,8 @@ $checks = [ordered]@{
         foreach ($f in $forms) {
             foreach ($k in $styles.Keys) { Assert (($f.BannerExStyle -band $styles[$k]) -ne 0) "no WS_EX_$k" }
             Assert $f.BannerShowsWithoutActivation 'ShowWithoutActivation is false'
+            # Without its own handler Windows Forms rescales a banner on a screen whose scale differs from the primary's.
+            Assert ([RealRunBanner].GetMethod('OnDpiChanged', [System.Reflection.BindingFlags]'Instance, NonPublic').DeclaringType -eq [RealRunBanner]) 'the form leaves OnDpiChanged to Windows Forms'
             Assert (-not $f.Visible -and -not $f.IsHandleCreated) 'a window was created'
         }
     }
@@ -84,6 +97,24 @@ $checks = [ordered]@{
             $l = $f.Controls[0]
             Assert ($l.Text -ceq $leadText -and $f.BackColor.Name -eq 'Gold' -and $l.ForeColor.Name -eq 'Black') "first look: $($l.Text) $($f.BackColor.Name) $($l.ForeColor.Name)"
         }
+    }
+    'banner argument errors'  = {
+        Assert-BannerRefusal @() 2 'error -ParentId [ -~]+'
+        Assert-BannerRefusal @('-ParentId') 2 'error -ParentId [ -~]+'
+        Assert-BannerRefusal @('-ParentId', 'abc') 2 'error -ParentId [ -~]+'
+        Assert-BannerRefusal @('-ParentId', $noProcess, '-Lead', '0') 2 'error -Lead [ -~]+'
+        Assert-BannerRefusal @('-ParentId', $noProcess, '-MaxSeconds', '0') 2 'error -MaxSeconds [ -~]+'
+        Assert-BannerRefusal @('-ParentId', $noProcess, "-`u{5E2F}", '5') 2 'error unknown argument: -\\u5E2F'
+    }
+    'banner parent not found' = {
+        Assert-BannerRefusal @('-ParentId', $noProcess) 1 'error [ -~]+'
+    }
+    # Called directly: the tool itself would show the banner if it wrongly got past this process.
+    'banner parent not openable' = {
+        $e = $null
+        try { $null = Open-BannerParent 4 } catch { $e = $_.Exception.GetBaseException() }
+        Assert ($null -ne $e) 'no error for the System process'
+        Assert ($e -is [System.ComponentModel.Win32Exception] -and $e.NativeErrorCode -eq 5) "not access denied: $e"
     }
     'failure line is ASCII'   = {
         $line = Get-CheckLine 'x' { throw "boom `u{5E2F}" }
