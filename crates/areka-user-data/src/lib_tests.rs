@@ -187,6 +187,7 @@ fn user_root_layout() -> Layout {
     Layout {
         user_root: Some(default_root()),
         reason: Reason::Unwritable,
+        unusable: None,
     }
 }
 
@@ -194,6 +195,7 @@ fn beside_layout() -> Layout {
     Layout {
         user_root: None,
         reason: Reason::Neither,
+        unusable: None,
     }
 }
 

@@ -3,8 +3,8 @@
 
 use crate::{
     AppProfile, CopyDone, Decision, Layout, PackageRun, Reason, Signals, USER_ROOT_ENV,
-    Unlocatable, UserRoot, UserRootOrigin, WINGET_MARKER_PREFIX, Writability, copy_tree_atomic,
-    decide, profile_env_dir, usable_profile_env,
+    Unlocatable, UnusableRoot, UserRoot, UserRootOrigin, WINGET_MARKER_PREFIX, Writability,
+    absolute, copy_tree_atomic, decide, profile_env_dir, usable_profile_env,
 };
 use std::ffi::OsStr;
 use std::os::windows::fs::OpenOptionsExt;
@@ -121,12 +121,22 @@ pub(crate) fn establish_from(
     profile_env: Option<&OsStr>,
 ) -> Layout {
     let profile_env = usable_profile_env(profile_env);
-    let (root, reason) = decide_logged(signals, exe_dir);
-    let user_root = root.and_then(|root| create(root, &reason));
-    if let (Some(root), None, Some(exe_dir)) = (&user_root, profile_env, exe_dir) {
+    let mut layout = decide_logged(signals, exe_dir);
+    if let Some(root) = layout.user_root.take() {
+        let packaged = is_packaged(signals);
+        let outcome = if packaged {
+            NO_OTHER_FOLDER
+        } else {
+            STAY_BESIDE
+        };
+        match create(root, &layout.reason, outcome) {
+            Ok(root) => layout.user_root = Some(root),
+            Err(error) => layout.unusable = packaged.then_some(error),
+        }
+    }
+    if let (Some(root), None, Some(exe_dir)) = (&layout.user_root, profile_env, exe_dir) {
         migrate(&root.dir, exe_dir);
     }
-    let layout = Layout { user_root, reason };
     log_layout(&layout);
     layout
 }
@@ -145,8 +155,10 @@ pub fn establish_readonly(
 
 /// [`establish_readonly`] の内側（本物の環境を読まない）。判断と記録は [`establish_from`] と分け合う。
 pub fn establish_readonly_from(signals: &Signals, exe_dir: Option<&Path>) -> Layout {
-    let (root, reason) = decide_logged(signals, exe_dir);
-    let user_root = root.filter(|root| {
+    let mut layout = decide_logged(signals, exe_dir);
+    // 何も書かない走りなので、使えなくても止めない。
+    layout.unusable = None;
+    layout.user_root = layout.user_root.filter(|root| {
         let present = root.dir.is_dir();
         if !present {
             tracing::info!(
@@ -157,7 +169,6 @@ pub fn establish_readonly_from(signals: &Signals, exe_dir: Option<&Path>) -> Lay
         }
         present
     });
-    let layout = Layout { user_root, reason };
     log_layout(&layout);
     layout
 }
@@ -193,12 +204,8 @@ pub fn locate_app_profile(
     profile_env: Option<&OsStr>,
 ) -> AppProfile {
     let profile_env = usable_profile_env(profile_env);
-    let (root, reason) = decide_logged(signals, Some(exe_dir));
     // 決めた根をそのまま入れる（作っていないことは呼び手の記録が言う）。
-    let layout = Layout {
-        user_root: root,
-        reason,
-    };
+    let layout = decide_logged(signals, Some(exe_dir));
     log_layout(&layout);
     if profile_env.is_none() {
         match &layout.user_root {
@@ -219,7 +226,7 @@ pub fn locate_app_profile(
             _ => {}
         }
     }
-    // `exe_dir` を渡すので `None` にはならない。
+    // `exe_dir` を渡すので、`None` は書ける根を使えない形だけ。
     crate::app_profile_dir(
         profile_env.as_deref().map(Path::as_os_str),
         &layout,
@@ -229,8 +236,8 @@ pub fn locate_app_profile(
 }
 
 /// 判断と、隣に居る・決められないときの記録（ふつうの道と読み取りだけの道が分け合う）。
-/// 書ける根に当たれば、まだ作っていない根を返す。
-fn decide_logged(signals: &Signals, exe_dir: Option<&Path>) -> (Option<UserRoot>, Reason) {
+/// 書ける根に当たれば、まだ作っていない根を入れて返す。
+fn decide_logged(signals: &Signals, exe_dir: Option<&Path>) -> Layout {
     if let (Writability::Unknown(error), None) = (&signals.writability, &signals.user_root_env) {
         tracing::warn!(
             event = "user_data_writability_unknown",
@@ -239,36 +246,83 @@ fn decide_logged(signals: &Signals, exe_dir: Option<&Path>) -> (Option<UserRoot>
             "exe folder writability could not be checked; staying beside the exe"
         );
     }
-    match decide(signals) {
-        Decision::Beside { reason } => (None, reason),
+    if let (true, Some(value)) = (is_packaged(signals), &signals.user_root_env)
+        && absolute(value).is_err()
+    {
+        tracing::error!(
+            event = "user_root_env_unusable",
+            value = %Path::new(value).display(),
+            "AREKA_USER_ROOT is empty or relative; ignored"
+        );
+    }
+    let (user_root, reason, unusable) = match decide(signals) {
+        Decision::Beside { reason } => (None, reason, None),
         Decision::Fallback { reason, error } => {
-            let (kind, tried) = unlocatable(&error);
-            tracing::error!(
-                event = "user_root_unavailable",
-                reason = reason_str(&reason),
-                tried = %tried,
-                error = kind,
-                "user root could not be located; staying beside the exe"
-            );
-            (None, reason)
+            log_unlocatable(&reason, &error, STAY_BESIDE);
+            (None, reason, None)
         }
-        Decision::UserRoot { root, reason } => (Some(root), reason),
+        Decision::UserRoot { root, reason } => (Some(root), reason, None),
+        Decision::Unusable { reason, error } => {
+            log_unlocatable(&reason, &error, NO_OTHER_FOLDER);
+            (None, reason, Some(UnusableRoot::Unlocatable(error)))
+        }
+    };
+    Layout {
+        user_root,
+        reason,
+        unusable,
     }
 }
 
-/// 書ける根を作る（無いときだけ）。作れなければ `None`（今の形）。
-fn create(root: UserRoot, reason: &Reason) -> Option<UserRoot> {
+fn is_packaged(signals: &Signals) -> bool {
+    signals.package.identity().is_some()
+}
+
+/// 書ける根を使えない error の文の後半: zip 版の起動は隣で続け、MSIX 版の起動はどこへも倒れない。
+const STAY_BESIDE: &str = "staying beside the exe";
+const NO_OTHER_FOLDER: &str = "no other folder is used as the user root";
+
+fn log_unlocatable(reason: &Reason, error: &Unlocatable, outcome: &str) {
+    let (kind, tried) = unlocatable(error);
+    tracing::error!(
+        event = "user_root_unavailable",
+        reason = reason_str(reason),
+        tried = %tried,
+        error = kind,
+        "user root could not be located; {outcome}"
+    );
+}
+
+/// 書ける根を作る（無いときだけ）。パッケージ専用のフォルダは、親が在るときに 1 段だけ作る。
+fn create(root: UserRoot, reason: &Reason, outcome: &str) -> Result<UserRoot, UnusableRoot> {
     if root.dir.is_dir() {
-        return Some(root);
+        return Ok(root);
     }
-    match std::fs::create_dir_all(&root.dir) {
+    let made = if root.origin == UserRootOrigin::Package {
+        if !root.dir.parent().is_some_and(Path::is_dir) {
+            let error = Unlocatable::PackageFolderMissing { dir: root.dir };
+            log_unlocatable(reason, &error, outcome);
+            return Err(UnusableRoot::Unlocatable(error));
+        }
+        // 別のプロセスが先に作っていれば、それを使う（`create_dir_all` と同じ扱い）。
+        std::fs::create_dir(&root.dir).or_else(|error| {
+            if root.dir.is_dir() {
+                Ok(())
+            } else {
+                Err(error)
+            }
+        })
+    } else {
+        std::fs::create_dir_all(&root.dir)
+    };
+    match made {
         Ok(()) => {
             tracing::info!(
                 event = "user_root_created",
                 dir = %root.dir.display(),
                 "user root created"
             );
-            Some(root)
+            Ok(root)
         }
         Err(error) => {
             tracing::error!(
@@ -277,9 +331,12 @@ fn create(root: UserRoot, reason: &Reason) -> Option<UserRoot> {
                 layout_reason = reason_str(reason),
                 dir = %root.dir.display(),
                 error = %error,
-                "user root could not be created; staying beside the exe"
+                "user root could not be created; {outcome}"
             );
-            None
+            Err(UnusableRoot::CreateFailed {
+                dir: root.dir,
+                error: error.to_string(),
+            })
         }
     }
 }
@@ -329,12 +386,14 @@ fn log_layout(layout: &Layout) {
         _ => "",
     };
     let (mode, dir, origin) = match &layout.user_root {
+        None if layout.unusable.is_some() => ("unusable", String::new(), ""),
         Some(root) => (
             "user_root",
             root.dir.display().to_string(),
             match root.origin {
                 UserRootOrigin::Default => "default",
                 UserRootOrigin::EnvVar => "env_var",
+                UserRootOrigin::Package => "package",
             },
         ),
         None => ("beside", String::new(), ""),
@@ -355,6 +414,7 @@ fn reason_str(reason: &Reason) -> &'static str {
         Reason::WingetInstall { .. } => "winget_install",
         Reason::Unwritable => "unwritable",
         Reason::EnvVar => "env_var",
+        Reason::Package { .. } => "package",
         Reason::Neither => "none",
     }
 }
@@ -367,6 +427,9 @@ fn unlocatable(error: &Unlocatable) -> (&'static str, String) {
         Unlocatable::LocalAppDataMissing => ("local_app_data_missing", "LOCALAPPDATA".to_owned()),
         Unlocatable::LocalAppDataRelative { value } => {
             ("local_app_data_relative", value.display().to_string())
+        }
+        Unlocatable::PackageFolderMissing { dir } => {
+            ("package_folder_missing", dir.display().to_string())
         }
     }
 }
@@ -382,3 +445,7 @@ mod readonly_tests;
 #[cfg(test)]
 #[path = "establish_locate_tests.rs"]
 mod locate_tests;
+
+#[cfg(test)]
+#[path = "establish_package_tests.rs"]
+mod package_tests;

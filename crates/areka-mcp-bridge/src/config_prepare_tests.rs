@@ -8,7 +8,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use areka_user_data::{PackageRun, Signals, Writability};
+use areka_user_data::{PackageIdentity, PackageRun, Signals, Writability};
 use log_capture_kit::{CapturedEvent, capture};
 use rmcp::model::{ListToolsResult, ServerPeerInfo};
 use serde_json::json;
@@ -399,5 +399,29 @@ fn no_place_for_the_cache_is_warned_once() {
         );
         assert_eq!(lines[0].message(), W3);
         assert_eq!(lines[0].level, tracing::Level::WARN);
+    }
+}
+
+/// MSIX 版で `LOCALAPPDATA` が無い・相対 → 控え無し・W2。入れ先には何もできない。
+/// `AREKA_PROFILE_DIR` が使えても同じ（areka もそのときは起動しない）。
+#[test]
+fn a_packaged_bridge_without_a_user_root_runs_without_cache() {
+    for lad in [None, Some(Path::new("rel"))] {
+        let fx = fixture("bridge-prep-msix-unusable");
+        let signals = Signals {
+            winget_marker: None,
+            package: PackageRun::Msix(PackageIdentity {
+                full_name: "areka.Test_1.0.0.0_x64__abc".to_owned(),
+                family_name: "areka.Test_abc".to_owned(),
+            }),
+            ..winget_signals(lad)
+        };
+        let elsewhere = fx.tmp.child("profile-env");
+        let before = tree(fx.tmp.path());
+        for profile_env in [None, Some(elsewhere.as_path())] {
+            let (config, events) = run(&fx, profile_env, Some(&signals));
+            assert_no_cache_and_nothing_written(&fx, &config, &before);
+            assert_eq!(with_message(&events, W2).len(), 1, "{lad:?}");
+        }
     }
 }

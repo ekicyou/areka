@@ -56,7 +56,7 @@
   - _Dispatch: mechanical — 欄と引数を 1 つずつ足し、呼び手を合わせる_
   - _Requirements: 1.1, 1.5, 7.1_
 
-- [ ] 2.2 MSIX 版では専用のフォルダを使い、使えないときは「使えない」と答える
+- [x] 2.2 MSIX 版では専用のフォルダを使い、使えないときは「使えない」と答える
   - 順は、絶対パスの `AREKA_USER_ROOT` → 専用のフォルダ → 使えない。空か相対の値は error を 1 件残して無いものとする。隣へも `%LOCALAPPDATA%\areka` へも倒れない
   - 専用のフォルダは、親が在るときだけ 1 段作る。親も無ければ「使えない」。`AREKA_USER_ROOT` のフォルダは今と同じく作り、作れなければ「使えない」
   - 形の答えに「使えない」を足し、直に組んでいる所と、判断を全部の腕で分けている試験を同じタスクで直す
@@ -234,3 +234,5 @@
 - 1.2: 本物の `%TEMP%` を使うコードを足すと、`crates/log-capture-kit/tests/temp_path_guard_test.rs` の表と件数 2 つも直す（`package_facts` の 1 件で 4 にした）。
 - 1.2: ジャンクションを作る試験の補助は `crates/areka-user-data/src/test_support.rs` に在る。
 - 1.3: 「進む」と決めた。測りの結果は `verification/measure.md`。M12 の画面の名前（アプリ実行エイリアス）も分かった。6.2 で入れ直した後は、中継の別名がオンかを先に見る（1.3 で切ったまま外した）。
+- 2.2: `areka-session` の `app_profile_dir_for` は、使えない置き場の `None` を `.\profile\areka` に直す。3.1 の `check_user_root` は、`default_app_profile_dir()` を使うどの処理よりも前に置く。
+- 2.2: `cargo test -p areka` は、机が混んでいると 20 分かかる。欄を足すだけの変更なら、触ったファイルの試験に絞る。
