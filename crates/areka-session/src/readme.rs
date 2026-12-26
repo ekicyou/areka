@@ -16,12 +16,15 @@ use areka_parsers::package::{README_NAMES, is_markdown_name, readme_candidates};
 use areka_placement::seat::{
     GhostSeatId, GhostSeatMap, in_seat_map, put_in_seat_map, seat_ghost_name, take_from_seat_map,
 };
+use areka_runtime::script_impact::ImpactStamp;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Input;
 use wintf::ecs::pointer::dispatch_pointer_events;
 
 /// 台本の受け口から届く要求。
+// 要求は台本のタグ 1 つにつき 1 つで、溜まらない。箱に入れても得が無い。
+#[allow(clippy::large_enum_variant)]
 pub enum ReadmeRequest {
     /// 引数なしの `\![open,readme]`。
     ///
@@ -32,6 +35,7 @@ pub enum ReadmeRequest {
     Open {
         dest: destination::Destination,
         runner: TalkRunner,
+        impact: Option<ImpactStamp>,
     },
     /// 台本の `\![open,configurationdialog,ID]`（ID は第 2 引数・無ければ `None`）。
     Settings { id: Option<String> },
@@ -293,6 +297,7 @@ pub fn open_link(world: &World, url: &str, runner: TalkRunner) {
             tag: LINK_TAG.to_owned(),
         },
         runner,
+        None,
     );
 }
 
@@ -324,7 +329,11 @@ pub(crate) fn drain_readme_requests(world: &mut World) {
                 seat,
                 SCRIPT_README_TAG,
             ),
-            ReadmeRequest::Open { dest, runner } => opener::submit_for_talk(world, dest, runner),
+            ReadmeRequest::Open {
+                dest,
+                runner,
+                impact,
+            } => opener::submit_for_talk(world, dest, runner, impact),
             ReadmeRequest::Settings { id } => (crate::body_systems::BodySystems::of(world)
                 .open_settings)(
                 world, seat, id.as_deref()

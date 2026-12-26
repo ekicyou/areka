@@ -213,6 +213,7 @@ fn submit_for_talk_uses_the_runner_of_the_request() {
         &world,
         dest_url("https://example.invalid/f"),
         runner.clone(),
+        None,
     );
 
     let job = rx.try_recv().expect("1 件届く");
@@ -235,6 +236,7 @@ fn submit_for_talk_without_ghost_still_sends_the_job() {
             &world,
             dest_url("https://example.invalid/g"),
             TalkRunner::default(),
+            None,
         )
     });
     assert!(

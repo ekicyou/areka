@@ -50,6 +50,7 @@ fn url_request(url: &str) -> ReadmeRequest {
     ReadmeRequest::Open {
         dest: super::opener_test_support::dest_url(url),
         runner: areka_ghost::sink::TalkRunner::default(),
+        impact: None,
     }
 }
 
@@ -728,6 +729,7 @@ fn drain_builds_script_context_from_the_runner_and_readme_from_the_displayed_gho
     let script = |url: &str| ReadmeRequest::Open {
         dest: super::opener_test_support::dest_url(url),
         runner: runner_a.clone(),
+        impact: None,
     };
 
     let mut world = World::new();

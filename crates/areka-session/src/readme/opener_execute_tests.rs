@@ -215,3 +215,53 @@ fn unresolved_request_logs_one_line_with_the_runner_name() {
         assert_eq!((d.kind, d.name.as_str()), (Kind::Error, "A"));
     }
 }
+
+#[test]
+fn a_script_open_tag_leaves_one_opened_record_with_impact_and_caller() {
+    use areka_ghost::sink::{BootCueSink, TalkMeta, TalkSender};
+    use areka_kanade::talk::{ScriptOrigin, TalkId};
+    use areka_placement::seat::GhostSeatId;
+    use areka_runtime::consumer_ledger::test_support::carrier_cue;
+    use dola::cue::CueSink;
+
+    use crate::readme::readme_cue::ReadmeCueSink;
+    use crate::readme::{bind_pending_readme, drain_readme_requests, wire_readme};
+
+    let fx = Fixture::new();
+    let (tx, rx) = mpsc::channel();
+    let mut sink = ReadmeCueSink::new(tx);
+    let meta = TalkMeta {
+        sender: TalkSender::Tool("sakurascript".to_owned()),
+        runner: fx.ctx.runner.clone(),
+        ..TalkMeta::default()
+    };
+    sink.begin_talk(TalkId(1), ScriptOrigin::MCP_SEND, &meta);
+    sink.emit(carrier_cue("open", &["file", "readme.txt"]));
+
+    let mut world = bevy_ecs::world::World::new();
+    wire_readme(&mut world, Vec::new(), rx);
+    bind_pending_readme(&mut world, GhostSeatId::FIRST);
+    let (job_tx, job_rx) = mpsc::channel();
+    world.insert_resource(super::Opener::from_sender(job_tx));
+    drain_readme_requests(&mut world);
+
+    let (events, os) = run(job_rx.try_recv().expect("1 件届く"), FakeOs::default());
+
+    assert_eq!(os.calls.len(), 1);
+    let opened = open_events(&events);
+    assert_eq!(opened.len(), 1, "{events:?}");
+    let ev = opened[0];
+    assert_eq!(val(ev, "event"), Some("open_external"));
+    assert_eq!(val(ev, "impact"), Some("high"));
+    assert_eq!(val(ev, "by"), Some("mcp:sakurascript"));
+    assert_eq!(
+        val(ev, "security_level"),
+        Some(ScriptOrigin::MCP_SEND.level.wire())
+    );
+    let names: Vec<_> = ev.fields.iter().map(|(name, _)| name.as_str()).collect();
+    let after_event = names.iter().position(|n| *n == "event").unwrap() + 1;
+    assert_eq!(
+        names[after_event..after_event + 3],
+        ["impact", "by", "security_level"]
+    );
+}

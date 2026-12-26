@@ -130,6 +130,7 @@ pub(crate) fn dest_url(url: &str) -> Destination {
 pub(crate) fn open_context(root: &BasewareRoot) -> OpenContext {
     let ghost_dir = root.ghost_dir("g");
     OpenContext {
+        impact: None,
         runner: TalkRunner {
             name: "G".to_owned(),
             place: Some(GhostPlace {
