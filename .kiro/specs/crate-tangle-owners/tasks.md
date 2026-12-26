@@ -19,14 +19,14 @@
   - _Boundary: C1_
   - _Dispatch: standard — 数の違いと重なりを読み取り、止めるかどうかを決める_
   - _Requirements: 1.8, 5.1, 5.2, 5.3, 5.4_
-- [ ] 1.2 着地の前の値を控える
+- [x] 1.2 着地の前の値を控える
   - コードを変える前に、`crate-survey` の細部のファイル・テストの名前の一覧・警告の数・解けない文書のリンクの数・`pub(crate) use` の数を取り、`target\` の下に置く
   - 先進坑が今組めるかを見る。組めなければ、最初の失敗を控える
   - 終わった姿: 前の値の数と置き場が Implementation Notes に在り、控えのファイルが全部在る
   - _Boundary: C1, C11_
   - _Dispatch: mechanical — 走らせる命令を設計が決めている_
   - _Requirements: 6.2, 6.4, 6.5, 7.1_
-- [ ] 1.3 持ち主の表を作り、道を書き直す台本を用意する
+- [x] 1.3 持ち主の表を作り、道を書き直す台本を用意する
   - 台本は `target\` の下に置き、コミットしない。表はソースの再公開から作り、名前を手で書かない
   - 「書き直す」「数えるだけ」の 2 つの形を持たせ、`use` の木・`use` の外の道・対象の 3 クレート自身の中の道を扱う。手で直す形は場所を出す
   - 持ち主の混ざる `use`・入れ子の波かっこ・別名・本文の道・文字列とコメントの中の字の小さな見本で、答えを確かめる
@@ -153,3 +153,7 @@
 - 1.1: C2 の 7 本は全部未実装。走っている spec との重なりは 0。`areka-kanade/src/lib.rs` の `pub use talk::{…}` は C8 の判定に当たらないので、4.1 で `pub mod talk;` と一緒に消す。
 - 机（`areka-impl-watch`）は、この PC で動くセッションが 1 つだけなので、開発者の指示で使わない。重いビルドを並べない決まりは守る。
 - 5.2: 未完了の 59 spec の設計とタスクを引き直し、11 本を直した。表の 7 本（`composite-shell`・`ghost-material-metadata`・`balloon-markers`・`click-wait-tag`・`ghost-uuid`・`mcp-shiori-query`・`shiori-capability-notify`）は表のとおり。表に無い `master-folder-resolve`・`property-catalog-lists`・`currentghost-property-others` は依存の向きの文、`ghost-communicate` は「`real.rs` だけ」の文を直した。どれも未実装なので、コードの直しは無い。ほかの spec は当たらない（`text-combine-upright` の `TEXT_COMMAND` は、出し直すのが対象でない areka-emo-text）。
+- 1.2 の前の値（`target/crate-tangle-owners/before/summary.md`・ソースは main `1bb174cfc` と同じ）: crate-survey はクレート 45・段 9・内部依存 124・重複 73・再公開 本番 58／テスト 7（対象は sakura 30・kanade 2・ghost 6）、gate は成功。配置の下 15・段 4。check の警告 351（全部が生成物の `bindings.rs` の dead_code）。解けない文書リンク 220。別クレートを引く `pub(…) use` 24。テストの名前 23,356。
+- 1.2: 先進坑 q7-vertical は変更の前から組めない。`--locked` では固定の版の一覧が古くて止まり、一覧の写し（`target/crate-tangle-owners/pilot-lock/Cargo.lock`）で解くと `old_side.rs:69` の E0277 ほか計 7 件で止まる（windows_core と bevy_ecs の版が 2 つずつ在るため）。
+- 1.3: 引く側は 527 ファイル・1,288 か所。areka-emo-text 132・areka-kanade の中 107・areka-runtime 74・areka-seriko 63・areka-session 41・areka 35・areka-ghost の中 34・areka-sakura の中 22・areka-input 18・先進坑 1。台本（`target/crate-tangle-owners/rewrite/`）の表は 1.1 の 102 の道と一致し、写しに当てると再公開の文を除いて残り 0・手直し 0。
+- 1.3: 4.1 で足す非公開の取り込みは、`contract.rs` に `areka_talk::{StartTalk, TalkId}` と `dola::TimePoint`、`sink.rs` に `areka_talk::{ParallelId, TalkMeta}`。
