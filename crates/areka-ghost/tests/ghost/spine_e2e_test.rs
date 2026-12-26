@@ -2,7 +2,7 @@
 //!
 //! 本ファイルは spine の子モジュールと兄弟の統合テストが共有するテスト専用の型と道具を置く:
 //! - [`ScriptedShioriBackend`] — `areka_kanade::ShioriBackend` を実装する台本 fake。
-//! - [`RecordingSink`] — 演者非依存の単一出力契約 `areka_sakura::contract::CueSink` を実装する、
+//! - [`RecordingSink`] — 演者非依存の単一出力契約 `dola::cue::CueSink` を実装する、
 //!   `Clone` 可能な記録 sink（broadcast で全 cue を受ける）。
 //! - fixture（`write_ghost_fixture`）・有界の合流（`join_bounded`）・期待の組み立て（`boot_script` 等）・
 //!   待ちの輪（`spin_pumping_ticks`／`wait_until`）。

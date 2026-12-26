@@ -6,10 +6,10 @@
 //! 構成される（envelope 規約）。
 //!
 //! # 依存規律（Allowed Dependencies）
-//! 本ファイルが依存するのは `std`・`areka_actor::ReplySender`・`areka_talk::SecurityLevel`・
+//! 本ファイルが依存するのは `std`・`areka_actor::ReplySender`・`areka_talk` の型・
 //! `dola::time` の型・
 //! `thiserror`（[`ShioriFailure`] の導出）と、クレート内の語彙
-//! （[`crate::talk`]・[`crate::change`]・[`crate::online`]・[`crate::status`]・
+//! （[`crate::change`]・[`crate::online`]・[`crate::status`]・
 //! [`crate::sstp`]・[`crate::anchor_input`]・[`crate::request_origin`]・
 //! `schedule::resources::ResourceOutcome`）だけである。`areka-shiori-client`（`RequestError` 等）は一切 import しない
 //! ——[`ShioriFailure`] は areka-shiori-client 非依存の**再表現**（`String` 保持）であり
