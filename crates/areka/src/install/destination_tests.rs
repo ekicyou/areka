@@ -139,7 +139,7 @@ fn alias_running_ghost_never_answers_under_the_alias() {
 use std::collections::BTreeMap;
 
 use crate::install::procedure::procedure_test_support::{
-    ghost_nar as shared_ghost_nar, shell_nar, write_nar,
+    ghost_nar as shared_ghost_nar, shell_nar, supplement_nar, write_nar,
 };
 use areka_nar::NarArchive;
 
@@ -455,4 +455,152 @@ fn a_companion_installed_into_the_root_earlier_stays_a_root_entry() {
         "入れたゴーストからはゴーストの中が先: {:?}",
         fresh.hidden
     );
+}
+
+// ---- 入れ先が行き先になるときは断る ----
+
+use areka_session::package::InstallSide;
+
+/// 並び `[書ける根（印付き）, 入れ先]`。入れ先には同梱のゴースト・バルーン・最上位のシェル。
+fn packaged(label: &str) -> (TempPath, PathBuf, PathBuf) {
+    let (tmp, user, exe) = bundled(label);
+    put_balloon(&exe, "kaku");
+    write_descript(&exe.join("shell").join("dress"), "name,D");
+    (tmp, user, exe)
+}
+
+fn packaged_dest(user: &Path, exe: &Path, side: InstallSide) -> CatalogDestinations {
+    CatalogDestinations::new(BasewareRoots::new(vec![
+        BasewareRoot::user_root(user.to_path_buf(), false),
+        BasewareRoot::new(exe.to_path_buf()),
+    ]))
+    .expect("作れる")
+    .with_exe_dir(Some(exe.to_path_buf()))
+    .with_install_side(side)
+}
+
+fn sealed(exe: &Path) -> InstallSide {
+    InstallSide::Sealed {
+        dir: exe.to_path_buf(),
+    }
+}
+
+type Answer = fn(&CatalogDestinations) -> PathBuf;
+
+const KINDS: [(&str, Answer); 3] = [
+    ("ghost", |d| d.ghost_root("emo2")),
+    ("balloon", |d| d.balloon_root("kaku")),
+    ("shell", |d| d.shell_root("dress")),
+];
+
+/// 断った根 `refused` を指す、何も書いていない失敗で、失敗理由の語は `fileio`。
+fn assert_fileio(result: Result<InstallOutcome, NarError>, refused: &Path) {
+    let error = result.expect_err("入らない");
+    assert!(
+        matches!(
+            &error,
+            NarError::Io { archive, path, committed, rolled_back: true, .. }
+                if archive.is_file() && path == refused && committed.is_empty()
+        ),
+        "{error:?}"
+    );
+    assert_eq!(
+        crate::install::judge::failure_word(&error).as_ref_str(),
+        "fileio",
+        "{error:?}"
+    );
+}
+
+/// 写しに失敗した物の行き先は、守るときは在りえない根（error 1 件）。守らないときは今と同じ元の根。
+#[test]
+fn a_failed_copy_is_refused_only_when_the_install_folder_is_sealed() {
+    for (kind, answer) in KINDS {
+        let (_tmp, user, exe) = packaged(&format!("install-destination-sealed-copy-{kind}"));
+        // 写し先の親をファイルにして、写しを失敗させる。
+        std::fs::write(user.join(kind), b"x").expect("置き場を塞ぐ");
+        let before = tree(&exe);
+
+        let open = packaged_dest(&user, &exe, InstallSide::Open);
+        assert_eq!(answer(&open), exe, "{kind}: 守らないときは元の根");
+
+        let dest = packaged_dest(&user, &exe, sealed(&exe));
+        let (got, events) = capture(|| answer(&dest));
+        assert_eq!(got, PathBuf::new(), "{kind}");
+        assert_eq!(
+            events_named(&events, "install_folder_refused").len(),
+            1,
+            "{kind}"
+        );
+        assert_eq!(tree(&exe), before, "{kind}: 入れ先は変わらない");
+    }
+}
+
+/// 写しに失敗した物へ書庫を入れると、書けない失敗になり、入れ先には作業フォルダもできない。
+#[test]
+fn installing_over_a_failed_copy_leaves_the_install_folder_untouched() {
+    let (tmp, user, exe) = packaged("install-destination-sealed-install");
+    std::fs::write(user.join("ghost"), b"x").expect("置き場を塞ぐ");
+    let before = tree(&exe);
+    let dest = packaged_dest(&user, &exe, sealed(&exe));
+
+    let ghost = ghost_nar(&tmp, "emo2", false);
+    let shell = shell_nar_with_companion(&tmp);
+    let supplement = open_supplement(&tmp);
+    for (archive, target) in [
+        (&ghost, None),
+        (&shell, Some("emo2")),
+        (&supplement, Some("emo2")),
+    ] {
+        let (result, events) = capture(|| dest.install(archive, target));
+        assert_fileio(result, &exe);
+        assert_eq!(events_named(&events, "install_folder_refused").len(), 1);
+    }
+    assert_eq!(tree(&exe), before, "入れ先は変わらない");
+}
+
+fn open_supplement(tmp: &TempPath) -> NarArchive {
+    NarArchive::open(&write_nar(tmp, "extra.nar", supplement_nar("さくら"))).expect("書庫を開ける")
+}
+
+/// 起動中のゴーストが入れ先の中にいるときも、その根へは入れない。
+#[test]
+fn a_running_ghost_inside_the_sealed_folder_is_not_written_to() {
+    let (tmp, user, exe) = packaged("install-destination-sealed-running");
+    let before = tree(&exe);
+    let running = Some(exe.join("ghost").join("emo2"));
+
+    let open = packaged_dest(&user, &exe, InstallSide::Open).with_running(running.clone());
+    assert_eq!(open.ghost_root("emo2"), exe, "守らないときは起動中の根");
+
+    let dest = packaged_dest(&user, &exe, sealed(&exe)).with_running(running);
+    let supplement = open_supplement(&tmp);
+    let (result, events) = capture(|| dest.install(&supplement, Some("emo2")));
+    assert_fileio(result, &exe);
+    assert_eq!(events_named(&events, "install_folder_refused").len(), 1);
+    assert_eq!(tree(&exe), before, "入れ先は変わらない");
+}
+
+/// 先頭の根が消えて新しい物の行き先が入れ先になるときも、守るなら断る。
+#[test]
+fn a_vanished_head_root_does_not_send_new_items_into_the_sealed_folder() {
+    let (tmp, user, exe) = packaged("install-destination-sealed-head-missing");
+    std::fs::remove_dir_all(&user).expect("先頭の根を消す");
+    let before = tree(&exe);
+
+    let open = packaged_dest(&user, &exe, InstallSide::Open);
+    assert_eq!(open.ghost_root("Fresh"), exe, "守らないときは次の根");
+
+    let dest = packaged_dest(&user, &exe, sealed(&exe));
+    for answer in [
+        dest.ghost_root("Fresh"),
+        dest.balloon_root("Fresh"),
+        dest.shell_root("Fresh"),
+    ] {
+        assert_eq!(answer, PathBuf::new());
+    }
+    let fresh = ghost_nar(&tmp, "fresh", true);
+    let (result, events) = capture(|| dest.install(&fresh, None));
+    assert_fileio(result, &exe);
+    assert_eq!(events_named(&events, "install_folder_refused").len(), 1);
+    assert_eq!(tree(&exe), before, "入れ先は変わらない");
 }

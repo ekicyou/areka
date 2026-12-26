@@ -4,6 +4,8 @@
 //! 見えている根）。どの答えも並びの写しの綴りのまま返す（`areka-nar` は作業フォルダを根の綴りの
 //! 完全一致でまとめるため）。行き先を尋ねる画面は出さない。
 
+use std::cell::RefCell;
+use std::io;
 use std::path::{Path, PathBuf};
 
 use areka_ghost::catalog_roots::{
@@ -16,7 +18,8 @@ use areka_nar::{
     InstallKind, InstallManifest, InstallOutcome, InstallRequest, InstalledElement, IoPhase,
     NarArchive, NarError,
 };
-use areka_session::roots::user_root::{CopyPlan, plan_copy};
+use areka_session::package::InstallSide;
+use areka_session::roots::user_root::{CopyPlan, plan_copy, refuses_install_folder};
 
 /// 並びの写しで `InstallRoots` に答える。見つかる根が 1 つも無ければ作れない。
 pub(crate) struct CatalogDestinations {
@@ -32,6 +35,10 @@ pub(crate) struct CatalogDestinations {
     running: Option<PathBuf>,
     /// 実行ファイルのフォルダ（写す判断に渡す・テストは [`Self::with_exe_dir`] で差し替える）。
     exe_dir: Option<PathBuf>,
+    /// 入れ先を守るか（テストは [`Self::with_install_side`] で差し替える）。
+    install_side: InstallSide,
+    /// 守る入れ先の中なので断った根（[`Self::install`] が失敗の値に載せる）。
+    refused: RefCell<Option<PathBuf>>,
 }
 
 impl CatalogDestinations {
@@ -52,12 +59,20 @@ impl CatalogDestinations {
             first,
             running: None,
             exe_dir: areka_session::roots::user_root::exe_dir(),
+            install_side: areka_session::package::install_side(),
+            refused: RefCell::new(None),
         })
     }
 
     #[cfg(test)]
     pub(crate) fn with_exe_dir(mut self, exe_dir: Option<PathBuf>) -> Self {
         self.exe_dir = exe_dir;
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_install_side(mut self, install_side: InstallSide) -> Self {
+        self.install_side = install_side;
         self
     }
 
@@ -141,6 +156,17 @@ impl CatalogDestinations {
         dest.root
     }
 
+    /// 答える根が守る入れ先の中なら、断った根を覚えて、在りえない根（空のパス）にする。`areka-nar` は
+    /// 何も作らずに失敗を返す。
+    fn outside_install(&self, root: PathBuf) -> PathBuf {
+        if refuses_install_folder(&self.install_side, &self.roots, &root) {
+            self.refused.replace(Some(root));
+            PathBuf::new()
+        } else {
+            root
+        }
+    }
+
     /// フリーシェルの入れ先のうち、エイリアスのフォルダと重なる物。何も書かない。
     /// 書ける根へ写すときは写し先も見る（写しに失敗すれば元へ書くので、元も見る）。
     pub(crate) fn alias_overlap(&self, manifest: &InstallManifest) -> Option<PathBuf> {
@@ -184,10 +210,13 @@ impl CatalogDestinations {
         let before = free_shell
             .then(|| find_shared_shell(&self.roots, &manifest.directory))
             .flatten();
-        let outcome = archive.install(&InstallRequest {
-            roots: self,
-            target_ghost,
-        })?;
+        self.refused.take();
+        let outcome = archive
+            .install(&InstallRequest {
+                roots: self,
+                target_ghost,
+            })
+            .map_err(|error| self.refused_or(error))?;
         for element in &outcome.installed {
             // 答えは並びの写しの綴りなので、置いたパスはどれかの根の綴りで始まる（並びから外れた
             // 起動中のゴーストの根へ入れたときだけ、その場所から導いた根）。
@@ -217,6 +246,17 @@ impl CatalogDestinations {
         Ok(outcome)
     }
 
+    /// 入れ先を断ったための失敗なら、書けない失敗にする。`areka-nar` は、ゴーストへ足す物では
+    /// 在りえない根を「宛先のゴーストが無い」と読む。
+    fn refused_or(&self, error: NarError) -> NarError {
+        let Some(root) = self.refused.take() else {
+            return error;
+        };
+        let (NarError::Io { archive, .. } | NarError::Refused { archive, .. }) = error;
+        let source = io::Error::new(io::ErrorKind::PermissionDenied, "入れ先の中には書かない");
+        unwritten(archive, root, source)
+    }
+
     /// 同梱のバルーンがほかの根の同じフォルダ名を隠すか隠されるなら info `shared_companion_overlap`。
     fn log_companion_overlap(&self, companions: &[InstalledElement]) {
         for h in survey(&self.roots).hidden {
@@ -237,16 +277,18 @@ impl CatalogDestinations {
 
 impl areka_nar::InstallRoots for CatalogDestinations {
     fn ghost_root(&self, folder: &str) -> PathBuf {
-        self.running_root(folder)
-            .unwrap_or_else(|| self.answer(StoreKind::Ghost, folder))
+        self.outside_install(
+            self.running_root(folder)
+                .unwrap_or_else(|| self.answer(StoreKind::Ghost, folder)),
+        )
     }
 
     fn balloon_root(&self, folder: &str) -> PathBuf {
-        self.answer(StoreKind::Balloon, folder)
+        self.outside_install(self.answer(StoreKind::Balloon, folder))
     }
 
     fn shell_root(&self, folder: &str) -> PathBuf {
-        self.answer(StoreKind::Shell, folder)
+        self.outside_install(self.answer(StoreKind::Shell, folder))
     }
 }
 
@@ -296,17 +338,23 @@ pub(crate) fn install_into(
             .first()
             .map(|r| r.dir().to_path_buf())
             .unwrap_or_default();
-        return Err(NarError::Io {
-            archive: PathBuf::new(),
-            phase: IoPhase::Stage,
-            path,
-            source: std::io::Error::new(std::io::ErrorKind::NotFound, "見つかる根が無い"),
-            committed: Vec::new(),
-            rolled_back: true,
-            survivors: Box::default(),
-        });
+        let source = io::Error::new(io::ErrorKind::NotFound, "見つかる根が無い");
+        return Err(unwritten(PathBuf::new(), path, source));
     };
     dest.install(archive, target_ghost)
+}
+
+/// 書く前の I/O の失敗（失敗理由の語は `fileio`）。
+fn unwritten(archive: PathBuf, path: PathBuf, source: io::Error) -> NarError {
+    NarError::Io {
+        archive,
+        phase: IoPhase::Stage,
+        path,
+        source,
+        committed: Vec::new(),
+        rolled_back: true,
+        survivors: Box::default(),
+    }
 }
 
 /// 上書きした最上位のシェル（`dir`）の `name` が入れる前と違えば warn `shared_shell_name_changed`。
