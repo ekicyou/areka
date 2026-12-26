@@ -261,9 +261,12 @@
 - 4.5: `areka-mcp` の dev 依存に `temp-path-kit` を足した。5 で、`structure.md` の `temp-path-kit` の使い手の列に `areka-mcp` を足す。
 - 5: README と `usage-folders.md` は、`LocalState` の開き方を「`%LOCALAPPDATA%\Packages` の中の、名前に `areka` を含むフォルダ」と案内する。手元用の名前（`areka.LocalDev`）からの見込みなので、`msix-store-release` でストアの正式な名前を確かめ、違えば 2 つとも直す。
 - 5: アンインストールで消えることと、更新の後も Claude Desktop の設定を書き直さなくてよいことは、文にしたがまだ測っていない。6.2 で確かめ、違えば 6.3 で直す。
-- 4.6: 範囲外の食い違い。`book/src/claude-desktop.md` の「AI は `set_property` で値を書くこともできます。…記憶に残ります」と、`usage-folders.md` の「シェルとバルーンの記憶のフォルダは…AI が…書いたときに作られます」は、今のコードと合わない。`shell`・`balloon` の層への名前での書きは、ファイルに残らない。この spec の前からの文で、完了の棚卸で扱いを決める。
+- 4.6: 範囲外の食い違い。`book/src/claude-desktop.md` の「AI は `set_property` で値を書くこともできます。…記憶に残ります」と、`usage-folders.md` の「シェルとバルーンの記憶のフォルダは…AI が…書いたときに作られます」は、今のコードと合わない。`shell`・`balloon` の層への名前での書きは、ファイルに残らない。この spec の前からの文。
 - 6.2: 仮の答えと違った行は無い。結果は `verification/real-machine.md`。`StartupInstall::new` が `is_msix()` を渡す 1 行は、実機で確かめていない（入れ先に `initial_install.nar` を置いた包みを作っていない）。渡していることは `main_package_order_tests.rs` が本文で固定する。
 - 6.2: 「リセット」の直後の約 1 秒は、`Get-AppxPackage` がパッケージを返さない。実機の台本は、戻るのを待ってから次へ進む。
 - 全体の検証: help のページの中継のコマンドへ `is_msix()` を渡す `main.rs` の行も、本文の試験で固定した。MSIX 版で help のページを開いて見ることはしていない。`msix-single-application` が別名と設定例を変えるので、その実機の確かめで一緒に見る。
 - 全体の検証: MSIX 版の実機で見ていない物は、ゴーストの切替・呼び出し・更新、告知の窓、Claude Desktop から動いている areka へつなぐこと、パッケージ版でない Claude Desktop、`pasta-in-windows` の写しの時間。切替・呼び出し・更新の守りは決定論の試験で確かめてある。
 - 完了の棚卸で申し送る: `msix-store-release` へ「名前に `areka` を含むフォルダ」の案内をストアの正式な名前で確かめること。`msix-single-application` へ `BridgeCommand`・別名の案内の文・説明書が変わること。`double-boot-guard` へパスを揃える手順が `within.rs` の非公開の `resolved` に在ること。
+- 完了時にその場で解決: 4.6 の食い違い（`claude-desktop.md` と `usage-folders.md` の 2 文）を、コードに合わせて直した。`shell` と `balloon` は同じ鍵の表を通るので、扱いは同じ。
+- 完了時にその場で解決: `GENERATED_BINDINGS_COUNT` を 35 に直した。`flele-spatial-effects` もこの spec も 33 から 34 に直していたので、取り込みではぶつからず、試験だけが赤になった。
+- 完了の棚卸: その場で解決 2 件・申し送り 3 件（`msix-store-release`・`msix-single-application`・`double-boot-guard`）・起票 0 件。`start-menu-entry` への申し送りは済んでいた。
