@@ -36,7 +36,7 @@
 - ゴーストの値の表 `GhostPropsTable`（`areka-ghost`）と、運行の状態の写し `StatusBoard`（`areka-kanade`）。
 - シェルの値の表 `ShellPropsTable`・シェルの一覧の表 `ShellListTable`・窓の置き方の材料の表 `ResizeFactsTable`（`areka-runtime`）。
 - 大きさが変わるときの位置の計算 `project_resize`（`areka-placement`）。今ある `resize_window_by` から取り出し、以後は本物の移動と先読みがこの関数だけを使う。
-- 網羅台帳の 39 行と `doc/COMPAT_ARCHITECTURE.md` 8 節の該当行（実装のときに書く）。
+- 網羅台帳の 39 行と `doc/compat-architecture.md` 8 節の該当行（実装のときに書く）。
 
 ### Out of Boundary
 
@@ -236,7 +236,7 @@ areka-session/src/ghost_session_surface_rect.rs  # surface(ID2).rect の読み�
 | `areka-session/src/{runtime_boot,ghost_session,ghost_session_runtime,ghost_seats,hooks}.rs` | 読み手の列を起動へ渡す。`mod` の行。先読みの表を渡す。シェルの切り替えで一覧を写し直す |
 | `areka/src/roots/edit.rs`・`areka/src/install/desk.rs` | 根の変更とインストールの記録の後に、全部の席の一覧を写し直す |
 | `areka/src/mcp/get_property_tests.rs`・`get_status_reload_tests.rs` | 値なしの期待 3 本を値の期待へ直す |
-| `areka-sylphya/src/vocab/dotted.rs`・`doc/ukadoc-coverage/ledger/property.toml`・`doc/COMPAT_ARCHITECTURE.md` | 説明の文・39 行・8 節 |
+| `areka-sylphya/src/vocab/dotted.rs`・`doc/ukadoc-coverage/ledger/property.toml`・`doc/compat-architecture.md` | 説明の文・39 行・8 節 |
 
 `shell_target.rs`・`state.rs`・`drain_resnap.rs`・`schedule/events.rs` は触らない。
 
@@ -936,7 +936,7 @@ pub fn refresh_all_shell_lists(world: &World);
 
 実装の始まりに台帳の担当を確かめ、終わりに 39 行を書き直す。値を出す 34 行は証拠（読み手とテスト）を付けて `implemented` に、ツールチップの 5 行は理由と持ち主 `shell-tooltip` を付けて今の状態に残す。`sticky-window` の担当は本 spec に直す。
 
-`doc/COMPAT_ARCHITECTURE.md` 8 節には、要件 14.2 が挙げた項目のほかに次を足す。
+`doc/compat-architecture.md` 8 節には、要件 14.2 が挙げた項目のほかに次を足す。
 
 - `surface(ID2).rect` の ID2 が別名の鍵でもあるときの答えと、起動の並べ直しの前は一致を約束しないこと。引き戻しと寄せの場面では、する前の矩形を返すこと。
 - 描けない面（幅か高さが 0）の `surface.num` と `surface(ID2).rect`。

@@ -42,7 +42,7 @@
   - 全スコープの普通のバルーンで、組の中から出す側に合う面を選ぶこと。台本が奇数を書いたときも含む。
   - 出す側が変わったときの選び直し。
   - `balloon.defaultsurface`・`sakura.balloon.defaultsurface`・`kero.balloon.defaultsurface`・`char*.balloon.defaultsurface` の読み取り。ゴーストとシェルの両方の descript.txt から読む。
-  - 面を何枚も持つ実物のバルーンでのテスト、`doc/COMPAT_ARCHITECTURE.md` §8 と網羅台帳の該当行の更新。
+  - 面を何枚も持つ実物のバルーンでのテスト、`doc/compat-architecture.md` §8 と網羅台帳の該当行の更新。
 - **Out of scope**:
   - バルーンをどこに出すかの決まり。`none` でドラッグの後に左右を入れ替える動きも含む（areka は今、入れ替えない）。
   - `\b[名前]` で選ぶシェルの中の箱（面が無い）。
@@ -159,7 +159,7 @@
 3. The areka の決定論のテスト shall 偶数の面しか無いバルーンで、右に出しても絵が出ることを確かめる。検体は `emo2-kakukaku` と `claudia_vertical` にする。`claudia_vertical` は descript.txt が頭上を指定するので、台本の `\![set,balloonalign,right]` で右に出す。
 4. The areka の決定論のテスト shall 組の 2 枚で大きさか `windowposition` が違う場合と、`balloon.defaultsurface` の優先順を、テストの中で作った小さな検体で確かめる。
 5. When 実装が済んだとき, the 開発者 shall Windows の実機でどっとさくらのメニューを出し、しっぽがさくらの方を向くことを確かめる。
-6. When 実装が済んだとき, the 開発者 shall `doc/COMPAT_ARCHITECTURE.md` §8 の `balloon.defaultsurface` の行（今は「非追従（未実装）」）を書き直し、正典が黙る点の決めと SSP で測ったことを足す。
+6. When 実装が済んだとき, the 開発者 shall `doc/compat-architecture.md` §8 の `balloon.defaultsurface` の行（今は「非追従（未実装）」）を書き直し、正典が黙る点の決めと SSP で測ったことを足す。
 7. When 実装を始めるとき, the 開発者 shall 頭上・足元に出すときの面（要件 1.3）と、右に出したときに `num` と Status の `balloon(…)` が答える番号（要件 6.4）を SSP で測り、決めと違えばその受入基準を直してから進む。
 8. When 実装が済んだとき, the 開発者 shall 網羅台帳の `balloon.defaultsurface` の 4 行の状態を、実装した結果に合わせて直す。
 

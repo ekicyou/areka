@@ -9,7 +9,7 @@
 ## Current State
 
 - 焼く画像の一覧は、面の element と `import` の欄から作る（`crates/areka-emo-present/src/shell_target.rs:606-634`・`crates/areka-emo-atlas/src/manifest.rs:44-79`）。キーフレームにだけ書いた画像は入らない。
-- 子エレメントにあたる物は在る: element の行のファイル名の欄が数字だけなら、その番号のサーフェスが在れば部品として置き、無くて同じ名前の画像が在ればその画像。ただし、見出しの番号が 1 つだけのブレス（`surface200`）の中にその番号を書いた欄は、画像が在れば画像（`crates/areka-emo-present/src/shell_target_digit_image.rs` が読み込みの初めに、画像として読む欄をファイル名へ直す）（`crates/areka-emo-compose/src/nesting.rs:119-129` の `element_kind`・`doc/COMPAT_ARCHITECTURE.md` §8・完了 spec `areka-P0-surface-element-nesting`）。入れ子の表は element の行からだけ数える（`nesting.rs:181-188`）。
+- 子エレメントにあたる物は在る: element の行のファイル名の欄が数字だけなら、その番号のサーフェスが在れば部品として置き、無くて同じ名前の画像が在ればその画像。ただし、見出しの番号が 1 つだけのブレス（`surface200`）の中にその番号を書いた欄は、画像が在れば画像（`crates/areka-emo-present/src/shell_target_digit_image.rs` が読み込みの初めに、画像として読む欄をファイル名へ直す）（`crates/areka-emo-compose/src/nesting.rs:119-129` の `element_kind`・`doc/compat-architecture.md` §8・完了 spec `areka-P0-surface-element-nesting`）。入れ子の表は element の行からだけ数える（`nesting.rs:181-188`）。
 - 外形は束縛のときに静的に求める（`plan_extent.rs`）。キーフレームに書いた画像と番号の面は数えない。
 - 全透明の絵は `placement: None` になり、命令にも計画の項にもならない（`crates/areka-emo-atlas/src/table.rs:69-75`・`plan.rs:328-342`・`plan_mix.rs:311-313`）。全透明の絵の警告はもう出ない: `balloon-append-tags` が、絵のパスを含む DEBUG の記録 1 つに変えた（`crates/areka-emo-atlas/src/lib.rs` の焼く処理）。この形を変えずに使う。
 

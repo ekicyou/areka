@@ -150,7 +150,7 @@
 
 #### Acceptance Criteria
 1. The 利用者向けの説明書（`dist/README.txt`・`README.md`） shall アイコンの絵と文言はゴーストの台本で替わることがあることを書き、「重ねると areka/ゴーストの名前 と出る」と言い切っている記述を実際に合わせる。
-2. The 互換の記録（`doc/COMPAT_ARCHITECTURE.md` の裁量の表） shall テキストを省いたときの扱い・断ったときに何も替えないこと・差し替えが効いている期間・再生の指定が書かれたときの見え方を載せる。
+2. The 互換の記録（`doc/compat-architecture.md` の裁量の表） shall テキストを省いたときの扱い・断ったときに何も替えないこと・差し替えが効いている期間・再生の指定が書かれたときの見え方を載せる。
 3. The 網羅台帳 shall `\![set,tasktrayicon,…]` の行を、絵を動かさない範囲で働くことと、動かす分が `tasktray-icon-animation` に残ることに直す。台帳の目録の見出しが古い形（`--interval`・`--reset` の無い形）であることは、行の備考に書く。
 
 ## 決めたこと

@@ -170,7 +170,7 @@
 4. The `dist/README.txt` shall `--option readonly` の説明の「areka はもともと起動中の areka や SSP に起動を任せないので」の行を、この spec の動きに合わせて直す。
 5. The `dist/README.txt` shall 記憶の置き場が違う areka（zip 版と winget 版など）は同時に立つことを書く。
 6. The `doc/settings-map.md` shall `bootunlock` と `standalone` を「何も変わらない」の行から、1 回の起動だけの操作の行へ移す。
-7. The `doc/COMPAT_ARCHITECTURE.md` shall 正典が書いていない所で決めた動き（警告を出さないこと・見張る単位・片方だけの語の動き・`--random` を引き渡さないこと）と理由を、対応表に載せる。
+7. The `doc/compat-architecture.md` shall 正典が書いていない所で決めた動き（警告を出さないこと・見張る単位・片方だけの語の動き・`--random` を引き渡さないこと）と理由を、対応表に載せる。
 8. Where 着地するときに説明が `dist/README.txt` からマニュアルへ移っている, the 説明 shall マニュアルの同じ内容の章に書かれる。
 
 ### Requirement 10: テストと、今の使い方の維持

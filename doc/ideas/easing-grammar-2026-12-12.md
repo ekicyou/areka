@@ -199,7 +199,7 @@ element（絵 1 枚）／部品のまとまり（アニメーション 1 つ・�
 - 受け取った形: ⑴ 置き場は surfaces.txt の新しいブレス `keyframe.名前`。今のブレス（`surface*`・`descript` など）の中身には混ぜない＝外付けの原則どおり。⑵ ここの「ターゲット」は動かす値（`alpha` など）で、キーフレームの側が持つ。element の側は名前を書くだけ。⑶ `type` は重ね方（`add`／`replace`）。
 - 23（決定）: `type` の語は `composition` にする（開発者「type はもっといい単語があれば欲しい」）。CSS の `animation-composition` から。ほかの候補: `composite`（Web Animations の API の名前。D2D の重ね方・画像の合成と紛らわしい）／`blend`（描画メソッドの `blend-*` とぶつかる）／`op`（短いが、何の演算か分からない）。
 - `target` の語: CSS で動かす値を指す語は `property`（`transition-property`）だが、伺かの「プロパティシステム」（`\![set,property,…]`）とぶつかるので、`target` のままを推す。
-- 前例: areka は独自のブレス `balloon.名前` を surfaces.txt に足している（`doc/COMPAT_ARCHITECTURE.md` §8）。読み手は `crates/areka-parsers/src/shell/lexer.rs` の `is_brace_name`。
+- 前例: areka は独自のブレス `balloon.名前` を surfaces.txt に足している（`doc/compat-architecture.md` §8）。読み手は `crates/areka-parsers/src/shell/lexer.rs` の `is_brace_name`。
 - 22（決定）: **1 つのキーフレームは、動かす値を 1 つだけ持つ**。いくつも動かすときは、当てる側がキーフレームを複数指定するか、下の 27 の合成で 1 つの名前にまとめる。開発者「でもキーフレームを複数指定できれば良いだけですし、ちょっと仕様が大きすぎるかなぁ」。
   - 取り下げ: `target` の行を見出しにして 1 つに複数の値を持たせる／点の行に毎回ターゲットを書く。
 - 27（決定）: **キーフレームの合成**。キーフレームブレスに `keyframe,名前,名前…` の行を書くと、その名前のキーフレームを全部まとめて 1 つの名前で呼べる。element の側では、`hop1`・`hop2` を個別に指定しても、まとめた `pop` を指定してもよい。開発者「１つのキーフレームに色んな種別の変数の記載が入り乱れるのはイージングの指定も面倒ですし。。。」。
@@ -271,7 +271,7 @@ time,150
 }
 ```
 
-- 56（決定）: `target,image`。値は、element の行のファイル名の欄に書ける物をそのまま。画像のファイル名か、サーフェスの番号（＝子エレメント。その番号のサーフェスの element 一式）。番号の読み方は areka に既に在る（`doc/COMPAT_ARCHITECTURE.md` §8・完了 spec `areka-P0-surface-element-nesting`・`crates/areka-emo-compose/src/nesting.rs` の `element_kind`）。
+- 56（決定）: `target,image`。値は、element の行のファイル名の欄に書ける物をそのまま。画像のファイル名か、サーフェスの番号（＝子エレメント。その番号のサーフェスの element 一式）。番号の読み方は areka に既に在る（`doc/compat-architecture.md` §8・完了 spec `areka-P0-surface-element-nesting`・`crates/areka-emo-compose/src/nesting.rs` の `element_kind`）。
 - 57（決定）: 書いた時刻に替わり、次の点まで見せ続ける。途中でつながない値なので、イージングの形は書かない（点の行の 1 つ目のカンマから後ろは全部が値。`easing` は効かない）。いつも置き換え（3 章の 5 のとおり。`composition` は効かない）。重なる順と場所は element の行のとおり。
 - 61（決定）: 点の値の `default` は、**その動きを当てていないときの値**（画像なら element の行に書いてある元の物）。語は ukadoc の `\f[height,default]`（「元のサイズに戻す」）・`\f[color,default]` から。0%・100% を省いたときの値と同じ物。数の値にも使える。
 - 受け方の細部（58〜60 も決定）:
@@ -563,7 +563,7 @@ keyframe.swing { target,rotate ／ time,300 ／ easing,ease-in-out ／ 0%,0deg �
 ## 14. spec の分け方（この形で起票した）
 
 - 開発者:「これ１スペックじゃない気がしますね」「そもそも回転とかはまだ実装が無いしねぇ。この辺りのスペックも織り込んでおいてください」。
-- 今の描く側（2026-12-12 に読んだ）: 合成の計画の `Transform` は平行移動だけで、2x2 部は「予約の口」（`crates/areka-emo-compose/src/normalized.rs`）。wintf の節は 2 次元の変形 `VisualTransform` を受けられる。element の `--alpha`・`--scaling`・`--source` は警告を出すだけで描かず、`element-clipping-option` が「別に起票する」とした持ち主のない宿題（`doc/COMPAT_ARCHITECTURE.md` 658 行）。外形の外へ出る部分は描かない（同 415 行）。
+- 今の描く側（2026-12-12 に読んだ）: 合成の計画の `Transform` は平行移動だけで、2x2 部は「予約の口」（`crates/areka-emo-compose/src/normalized.rs`）。wintf の節は 2 次元の変形 `VisualTransform` を受けられる。element の `--alpha`・`--scaling`・`--source` は警告を出すだけで描かず、`element-clipping-option` が「別に起票する」とした持ち主のない宿題（`doc/compat-architecture.md` 658 行）。外形の外へ出る部分は描かない（同 415 行）。
 
 | 段 | 名前（仮） | 持つ物 |
 |---|---|---|

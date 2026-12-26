@@ -31,7 +31,7 @@
 - 受け手の descript の `sstp.allowcommunicate` の読み取り。
 - 応答の `Marker`・`MarkerSend` の読み取りと、台詞ごとの表示の値 `TalkMeta::sstp` への書き込み（コミュニケートの返事と、`Marker` の付いた応答の分）。
 - SHIORI/2.x の相手とのコミュニケートと顔ぶれの通知（測った後に足す）。
-- 台帳と `doc/COMPAT_ARCHITECTURE.md` の該当の行。
+- 台帳と `doc/compat-architecture.md` の該当の行。
 
 ### Out of Boundary
 - `\![raiseother]`・`\![notifyother]` の宛先の引き方・`SenderType`・失敗のイベント。
@@ -205,7 +205,7 @@ crates/areka-session/src/
 - `doc/ukadoc-coverage/ledger/shiori.toml` — `spec_shiori3` の `Marker` と `MarkerSend`（15784・15804 行）・`OnCommunicate`・`otherghostname`・`spec_shiori3` の `Reference0` と `Reference1_7e`・`OnOtherGhostTalk`（4714 行の「`communicate` は出どころが無く入らない」）の行。
 - `doc/ukadoc-coverage/ledger/assets.toml` — `sstp.allowcommunicate` の行（3672 行）。
 - `doc/ukadoc-coverage/` の件数と生成物 — `briefing.md`・`briefing-shiori.md` を数え直し、`ukadoc-survey` の `report`・`report-summary`・`check` と `cargo test -p ukadoc-survey --test consistency` を通す。
-- `doc/COMPAT_ARCHITECTURE.md` — §8 に「決めたこと」の表の分。文字コードを採用する前の要求の行（288 行）に、`otherghostname` は採用の後に送ると書く。
+- `doc/compat-architecture.md` — §8 に「決めたこと」の表の分。文字コードを採用する前の要求の行（288 行）に、`otherghostname` は採用の後に送ると書く。
 
 ## System Flows
 

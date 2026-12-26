@@ -69,7 +69,7 @@
 
 **X5. コンパイルが意味を読む命令の決まりを、ノベルの命令が広げる。広げ方を誰も書いていない。**
 
-- 事実: `doc/COMPAT_ARCHITECTURE.md:131` の一覧は、`quicksection`・`set,balloonwait`・`set,choicetimeout`・`set,balloontimeout`・`embed`・`sound,wait`・`wait,syncobject`・同期の `move` 系。brief は「allowlist 外の compile 解釈は引き続き禁止」と書く。ノベルの単位が足すのは `play,again`（受け口）・`play,xtimeout`（`talk-fast-forward` 4.2）・`parallel`（`parallel-visual-script` 4.3）で、どれも正典に無い名前である。兄弟の設計を `allowlist`・`R4.3` で grep して、この決まりに触れているのは、この設計の 6 章だけ。
+- 事実: `doc/compat-architecture.md:131` の一覧は、`quicksection`・`set,balloonwait`・`set,choicetimeout`・`set,balloontimeout`・`embed`・`sound,wait`・`wait,syncobject`・同期の `move` 系。brief は「allowlist 外の compile 解釈は引き続き禁止」と書く。ノベルの単位が足すのは `play,again`（受け口）・`play,xtimeout`（`talk-fast-forward` 4.2）・`parallel`（`parallel-visual-script` 4.3）で、どれも正典に無い名前である。兄弟の設計を `allowlist`・`R4.3` で grep して、この決まりに触れているのは、この設計の 6 章だけ。
 - 読み方はそろっている: 4 つとも「運び手の cue は今までどおり出し、その後で名前を見て読む」形（`choicetimeout` の前例）。効く位置は、`choicetimeout` だけが位置によらず（正典の文が在る）、ほかは書いた位置から後ろ。`again` も位置から後ろにすれば（X1）、例外は正典の 1 つだけになる。
 - 直す向き: 一覧に名前を足すだけでなく、基準の文を 1 つ置く（「台本の時刻の表──開始の時刻・再生時間・区切り──を変える命令だけを、コンパイルが読む」）。最初に着地する単位（X2 の向きなら、この単位）が文を書き、後の単位は行を足す。
 

@@ -79,7 +79,7 @@
 
 - [ ] 5. 対応表・台帳と、最後の確かめ
 - [ ] 5.1 (P) 互換の対応表と網羅台帳に、決めた扱いと根拠を載せる
-  - `doc/COMPAT_ARCHITECTURE.md` §8 の既定の面の行の次に、扱い・ukadoc の引用・SSP 2.9 の測りとの違いを 1 行で足す。中身は設計の「文書」の節のとおり
+  - `doc/compat-architecture.md` §8 の既定の面の行の次に、扱い・ukadoc の引用・SSP 2.9 の測りとの違いを 1 行で足す。中身は設計の「文書」の節のとおり
   - 網羅台帳の `\s[ID番号]` と 3 つの `*.seriko.defaultsurface` の行の説明に書き足し、`\s` の行の「ログ」の文を書き直す。`status` は変えない
   - `\s[ID番号]` の行の空の `owner` にこの spec の名前を入れ、`roadmap-draft.md` にこの spec の `[[spec]]` の行（`owner_count = 1`・ほかの欄は隣の行に合わせる）を足し、`[briefs]` の `count` を 1 増やす。3 つの `*.seriko.defaultsurface` の行には持ち主が在るので `owner` を変えない
   - 台帳から作る報告が変わるなら、台帳の道具で作り直す。`ukadoc-survey` のテストと台帳の食い違いの検査が通る

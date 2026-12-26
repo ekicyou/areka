@@ -283,7 +283,7 @@ crates/areka/src/runtime_tests/
 
 - `doc/ukadoc-coverage/ledger/shiori.toml` の `OnDressupChanged`・`OnNotifyDressupInfo` の 2 行、`doc/ukadoc-coverage/ledger/sakura-script.toml` の `\![bind,…]`・`\![bind-noevent,…]` の 2 行、`doc/ukadoc-coverage/ledger/assets.toml` の `addid` の 3 行（`char*`・`kero`・`sakura`。4277・4728・5550 行目）。
 - `doc/ukadoc-coverage/briefing.md`・`briefing-shiori.md` ほか、`assets` の章の件数と名前の並び。`ukadoc-survey` の `report`・`report-summary`・`check` で作り直し、`cargo test -p ukadoc-survey --test consistency` を通す。件数は、着地した順に数え直す。
-- `doc/COMPAT_ARCHITECTURE.md` §8。着せ替えの行（`bind-noevent` は「記録の `name` の欄だけが違う」と書いている 515 行目）も直す。連れの決まり（M11〜M16）と、`bindgroup*.hover` の元の連れを見せる areka 独自の決めを足す。
+- `doc/compat-architecture.md` §8。着せ替えの行（`bind-noevent` は「記録の `name` の欄だけが違う」と書いている 515 行目）も直す。連れの決まり（M11〜M16）と、`bindgroup*.hover` の元の連れを見せる areka 独自の決めを足す。
 - 網羅台帳の `owner` の登記は、実装を始めるときに行う。
 
 ## Requirements Traceability

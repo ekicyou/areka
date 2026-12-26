@@ -60,7 +60,7 @@ areka は、音について「曲」「効果音」「声」を見分けない�
 - **`\![sound,…]` の今の道**: `decode_passthrough_bang` が `GenericCommand{name, raw_args}` にし（`decode.rs:492-497`）、長さ 0 の入れ物 `CueCommand::Custom` として台本に積まれる（`compile.rs:282-288`）。拾う受け口は居ない。
 - **入れ物と受け口**: `Custom{command, params}` は命令ごとの型を増やさず、全部の受け口へ配られ、受け口が名前で自分の物を選ぶ（`crates/dola/src/cue/command.rs:118-133`・`crates/dola/src/cue/sink.rs:27-32`・`141-144`）。
 - **受け口の表**: `ConsumerLedger` は「名前＋第 1 引数」を鍵に、担当を 1 つ持つ（`crates/areka-runtime/src/consumer_ledger.rs:30-39`）。行の正本は `CANONICAL_ROWS`（同 `340`）。台本を時刻の表に直す所（compile）も、担当の 1 つとして行を持つ（`("set", Some("choicetimeout"), ScriptCompile)`・同 `365`）。同じ名前で、第 1 引数つきの行と無しの行は同居できない（同 `37-39`）。決めで、「担当は 1 つまで」の縛りは外す事になった。
-- **compile が名前で読む前例**: `set,choicetimeout` は、入れ物へ写した後に、時間の欄だけを読む（`compile.rs:282-306`）。`sound,wait` は、互換の設計書の「compile 側時間指令 allowlist」に名前が在る（`doc/COMPAT_ARCHITECTURE.md:131`）。
+- **compile が名前で読む前例**: `set,choicetimeout` は、入れ物へ写した後に、時間の欄だけを読む（`compile.rs:282-306`）。`sound,wait` は、互換の設計書の「compile 側時間指令 allowlist」に名前が在る（`doc/compat-architecture.md:131`）。
 - **区切り**: dola の `BarrierKind` は `WaitForInput` と `WaitForChoice` の 2 つ（`command.rs:75-86`）。区切りに着くと `TimedSchedule::tick` は止まり（`crates/dola/src/cue/schedule.rs:201-204`）、外からの `notify_barrier_resolved` でだけ解ける（同 `223-231`）。解けても、後ろの合図の時刻は付け替えない（到達の判定は「起点＋相対」・同 `188-193`）。区切りは `TimedSchedule` そのものの働きである（`CuePlayer` を通さなくても使える）。
 - **待ちに入った知らせの前例**: 選択肢の待ちに入った後、受け口の `choice_wait_began` が 1 回呼ばれる（`sink.rs:49-53`）。
 - **受け口は 1 本ごとに複製される**: dispatcher が `clone_box` し、`begin_talk(talk_id, origin)` を呼んでから渡す（`crates/areka-ghost/src/sink.rs:35-45`・`crates/areka-ghost/src/dispatcher.rs:335-344`）。`origin` は送り手の種類と信用度だけである（`crates/areka-talk/src/origin.rs:121-125`）。実行したゴーストの置き場は、まだ載らない（`talk-script-metadata` が足す）。

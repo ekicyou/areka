@@ -172,7 +172,7 @@ fn parse_at_prefixed_center_is_invalid() {
     assert_eq!(parse_cursor_coord("@centery"), CursorCoord::Invalid);
 }
 
-/// 大小文字の扱いは `doc/COMPAT_ARCHITECTURE.md` の「小文字の完全一致のみ」の先例に揃える。
+/// 大小文字の扱いは `doc/compat-architecture.md` の「小文字の完全一致のみ」の先例に揃える。
 #[test]
 fn parse_uppercase_center_is_invalid() {
     assert_eq!(parse_cursor_coord("CENTERX"), CursorCoord::Invalid);

@@ -67,7 +67,7 @@ id の中にある `_28_30ad_30fc_29` のような記号の並びは、見出し
 読めば同じように値なしが返り、辞書は空文字を前提に先へ進む。利用者にも作者にも何も見えない。
 
 では 8 件と 178 件で何が違うのか。**違いは「正典との食い違いが既にどこかに書き留めてあるか」だけである。**
-縮退の 8 件は `doc/COMPAT_ARCHITECTURE.md` に「正典はこう定めるが areka はこうする」と個別に登記済みで、
+縮退の 8 件は `doc/compat-architecture.md` に「正典はこう定めるが areka はこうする」と個別に登記済みで、
 台帳の備考にもその行番号が入っている。178 件のほうは、同じように値が返らないのに、
 その事実がまだどこにも登記されていない。
 
@@ -551,7 +551,7 @@ areka 側の受け皿も書き込み有効一覧ではなく `property.get`／`p
 
 ## ⑶ 持ち主のいない項目・裁定待ちの項目の一覧
 
-> **📌 2026-09-17 追記**——この節と ⑷ は調査時点（`areka-P0-ukadoc-survey-property`・PR#138・2026-09-05）の写真である。2 件の裁定待ちはその後に解消した: 開発者裁定 2026-09-13 で `currentghost.seriko.zorder` は語彙台帳の行も値の導出も `zorder-property`（sylphya の語彙表へは載せない）、`currentghost.seriko.sticky-window` の語彙台帳の行は `areka-P0-sylphya-set-ledger`（PR#151 で `SET_EFFECTIVE` へ登記・値の導出は `currentghost-property-tree`）。台帳の担当欄は 2 件とも記入済みで、空文字は **0 件**。⑴ の見出し「`zorder-property`（担当 0 件）」も現在は 1 件。記録の正本は `doc/COMPAT_ARCHITECTURE.md` §8 の【所有の相互参照】行。
+> **📌 2026-09-17 追記**——この節と ⑷ は調査時点（`areka-P0-ukadoc-survey-property`・PR#138・2026-09-05）の写真である。2 件の裁定待ちはその後に解消した: 開発者裁定 2026-09-13 で `currentghost.seriko.zorder` は語彙台帳の行も値の導出も `zorder-property`（sylphya の語彙表へは載せない）、`currentghost.seriko.sticky-window` の語彙台帳の行は `areka-P0-sylphya-set-ledger`（PR#151 で `SET_EFFECTIVE` へ登記・値の導出は `currentghost-property-tree`）。台帳の担当欄は 2 件とも記入済みで、空文字は **0 件**。⑴ の見出し「`zorder-property`（担当 0 件）」も現在は 1 件。記録の正本は `doc/compat-architecture.md` §8 の【所有の相互参照】行。
 
 ### 一覧は 2 行、台帳で担当欄が空の項目も 2 件
 
@@ -594,7 +594,7 @@ spec 名が入っている——4 本の brief のいずれかが自分の範囲
 2 件とも本文に書き込みが有効である印が付いており（⑴ 節の⒜ 14 件に入っている）、
 areka 側は書き込みを受け取って警告を出し、値は変えない。
 
-`currentghost.seriko.zorder` は状態が縮退（`doc/COMPAT_ARCHITECTURE.md:207` に登記済み）なので
+`currentghost.seriko.zorder` は状態が縮退（`doc/compat-architecture.md:207` に登記済み）なので
 「縮退なら `C30`」の行にも当たる形をしているが、**先に当たる行が上にあるので `C30` へは落ちない。**
 `currentghost.seriko.sticky-window` は状態が語彙のみなので、そもそもその行には当たらない。
 

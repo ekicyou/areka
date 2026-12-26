@@ -161,7 +161,7 @@
 2. The areka shall 1 フレームの途中の時刻に来た `\i` と `\e` でも、来た時刻をそのまま再生の始まりにする。
 3. When 実装を終えるとき, the 開発者 shall Windows の実機で、検体 `emily4` の `\s[20]\i[61]` で看板が出ることと、`yen-e`・`never`・名前を持つ面を足した検体で要件 1・2・5 の働きを確かめる。
 4. When 実装を終えるとき, the 開発者 shall 網羅台帳の `yen-e`・`never`・`animation*.name`・`\i[ID番号]` の 4 行を、着地したときの動きに合わせて直す。`never` の行はもう「実装済み」なので、台本から呼ぶ口が無いと書いた備考だけを直す。（決め A12）
-5. When 実装を終えるとき, the 開発者 shall 正典が書いていない所の決め（下の「決め」）を `doc/COMPAT_ARCHITECTURE.md` の §8 に書き、`yen-e` を含む組み合わせを動かさないと書いた今の記述を直す。
+5. When 実装を終えるとき, the 開発者 shall 正典が書いていない所の決め（下の「決め」）を `doc/compat-architecture.md` の §8 に書き、`yen-e` を含む組み合わせを動かさないと書いた今の記述を直す。
 6. When 実装を終えるとき, the 開発者 shall `doc/ssp-mcp/areka-tools.md` の、`\i` を知らないタグの例に挙げた行を別のタグの例に替え、`missing_animation` を「名前だけ予約した種類」から、今出す種類へ移す。
 
 ## 決め

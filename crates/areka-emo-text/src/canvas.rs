@@ -27,7 +27,7 @@
 //!
 //! `\f` 系のうち**寄せ 2 項目（`align`／`valign`）は今も未実装**（語彙の記録のみ）。
 //! 正典 2 ページで `valign` の写像が逆である事実（疑義 SC1）と areka が採る側の理由は
-//! `doc/COMPAT_ARCHITECTURE.md` の該当行が正本。**下線は実装済み**——DirectWrite が教える下線の値から、areka が書字方向ごとに
+//! `doc/compat-architecture.md` の該当行が正本。**下線は実装済み**——DirectWrite が教える下線の値から、areka が書字方向ごとに
 //! 自分で線の矩形を決めて塗る（横書きは線の上端をベースラインに置き、縦書きは DirectWrite の
 //! 位置のまま回す・`underline.rs` が正本）。
 //!

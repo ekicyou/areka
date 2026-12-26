@@ -30,7 +30,7 @@
 - 場所ごとの座標の画像の列 `PlacedImages`（時刻・寿命・送りの基準）と、「場所に見せる物が在るか」を答える 3 つの関数。
 - 座標の画像を描く段・まとめの節・窓の子の面（`placed_image_layer.rs`・`actor_placed_image.rs`）。
 - `dump_balloon` に座標の画像を重ねること。
-- 台帳の座標の 3 行と `inline` の 3 行の注記、`doc/COMPAT_ARCHITECTURE.md` §8 の行。
+- 台帳の座標の 3 行と `inline` の 3 行の注記、`doc/compat-architecture.md` §8 の行。
 
 ### Out of Boundary
 - 上流の部品のうち、読み込みのスレッド・支度を待つ口（`CueSink::prepare`・`is_ready`）・束の届け方・`TextItem::Image`。変えずに使う。
@@ -291,7 +291,7 @@ crates/
 
 **触らない**: `balloon_visibility_phase.rs`（973）・`balloon_visibility_decision.rs`・`look.rs`・`viewbox_draw_glyphs.rs`・`consumer_ledger.rs`。
 
-**記録（実装の終わり）**: `doc/ukadoc-coverage/ledger/sakura-script.toml`・`doc/COMPAT_ARCHITECTURE.md` §8・`doc/ssp-mcp/{areka-tools.md, dump-images-diff-areka.md}`・`doc/parallel-script.md`。
+**記録（実装の終わり）**: `doc/ukadoc-coverage/ledger/sakura-script.toml`・`doc/compat-architecture.md` §8・`doc/ssp-mcp/{areka-tools.md, dump-images-diff-areka.md}`・`doc/parallel-script.md`。
 
 ## System Flows
 
@@ -878,7 +878,7 @@ SSP の測りで骨組みが変わる値は無い。
 ## 記録に書くこと（実装の終わり）
 
 - 台帳 `sakura-script.toml`: 着手時に座標の 3 行の `owner` を登記する。終わりに `status` を実装した状態へ直す。`x,y` の行は別名のままにし、注記の「Raw へ落とす」「扱いは根と変わらない」を、実装の後の動きに直す。
-- `doc/COMPAT_ARCHITECTURE.md` §8 に 1 行ずつ足す: 座標の原点と読み方／重なりの順と不透明度／スクロールの基準／リソースの見分け方・番号・ID・大きさ・透過・`.mun`／`--source` を使う所と使わない所／作らない物 3 つ。
+- `doc/compat-architecture.md` §8 に 1 行ずつ足す: 座標の原点と読み方／重なりの順と不透明度／スクロールの基準／リソースの見分け方・番号・ID・大きさ・透過・`.mun`／`--source` を使う所と使わない所／作らない物 3 つ。
 - 作らない物の理由: **URL** は、待ち時間で台詞が遅れることと、利用者の IP アドレスが相手の選んだサーバーに伝わること。**プラグインのフォルダ** は、areka に仕組みが無く、探すフォルダが無いこと。**環境変数** は、上流の要件 9.4 で作らないと決めたこと（2026-12-23 の開発者の決め）。
 - **上流の決めが替わることの申し送り**: 記録のタスクで、要件「上流の決めから変える所」の 6 行（`--source` を無視する決めを含む）を PR の本文に書き、次の棚卸（`/kiro-next`）へ渡す。上流の文書は書き換えない。
 

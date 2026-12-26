@@ -41,7 +41,7 @@
 
 ## Scope
 
-- **In**: `OnMinuteChange`・`OnHourTimeSignal` の送出・正時の待ち・3 つのイベントの Reference4・許可の表の 2 行・`events.rs` からの切り出し・網羅台帳の 2 行と `doc/COMPAT_ARCHITECTURE.md` §8 の行・決定論のテスト。
+- **In**: `OnMinuteChange`・`OnHourTimeSignal` の送出・正時の待ち・3 つのイベントの Reference4・許可の表の 2 行・`events.rs` からの切り出し・網羅台帳の 2 行と `doc/compat-architecture.md` §8 の行・決定論のテスト。
 - **Out**: Reference1・2（見切れ・重なり）の実際の値（`overlap-offscreen-events`）。`OnAITalk`（利用者が喋らせる操作のイベント）。プラグイン向けの `OnSecondChange`。時刻を台詞に埋める `%month`・`%hour` など。
 
 ## Boundary Candidates

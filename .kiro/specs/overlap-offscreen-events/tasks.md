@@ -231,10 +231,10 @@
   - _Requirements: 2.1, 10.1, 10.4_
 - [ ] 7.4 網羅台帳と互換の表に、決めと根拠を残す
   - 網羅台帳の 4 つのイベントの行を実装済みにし、根拠を書く。`OnSecondChange`・`\![move]`・`\![moveasync]` の行の古い記述も直す。`seriko.overlap.ratio` の仲間 4 行は、在れば同じに直す。報告は生成し直し、手で直さない。`briefing.md` の状態ごとの件数（`[[barrier]]`）は、引き算でなく数え直して合わせる
-  - `doc/COMPAT_ARCHITECTURE.md` §8 に、設計の「台帳と文書」が挙げる決めを全部書く。7.3 の結果（外形が大きめに出る重ね方と、その差）と、先の返事の `cancel` が失われうることを含める。`force-overlap-events` を待つと書いた今の行を、実際の動きに直す
+  - `doc/compat-architecture.md` §8 に、設計の「台帳と文書」が挙げる決めを全部書く。7.3 の結果（外形が大きめに出る重ね方と、その差）と、先の返事の `cancel` が失われうることを含める。`force-overlap-events` を待つと書いた今の行を、実際の動きに直す
   - 受け手の表の、`\![move]` のオプションの扱いが実際と合うことを確かめる
   - 完了の形: 台帳の検査（TL1）が通り、4 つの行に実装済みの状態と根拠が、§8 に決めの全部が在る
-  - _Boundary: 網羅台帳, briefing.md, COMPAT_ARCHITECTURE, 受け手の表_
+  - _Boundary: 網羅台帳, briefing.md, compat-architecture, 受け手の表_
   - _Depends: 7.1, 7.2, 7.3_
   - _Dispatch: mechanical — 今ある行の形に倣い、書く値は設計と測りの結果で決まっている_
   - _Requirements: 11.4, 11.5, 11.6_

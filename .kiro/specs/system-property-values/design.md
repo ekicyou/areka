@@ -37,7 +37,7 @@
 - 日本の祝日の計算。
 - sylphya への小さな変更 2 つ: `system.network.adapter(…)` の括弧の中をいつも名前として読むこと、その名前を記録に書かないこと。
 - `areka-ghost` の起動の入口に、読み口を渡す関数の欄を足すこと。
-- 網羅台帳の `system.*` の 25 行と `doc/COMPAT_ARCHITECTURE.md` §8 の行（書くのは実装の段）。
+- 網羅台帳の `system.*` の 25 行と `doc/compat-architecture.md` §8 の行（書くのは実装の段）。
 
 ### Out of Boundary
 
@@ -209,7 +209,7 @@ crates/pilot/examples/pilot-system-env-probe/          # M1〜M20 を測る先�
 | `crates/areka/src/main.rs` | `system_env::start` と `system_env::stop` の 2 行 |
 | `crates/tool-bindings/src/main.rs`（`INSTRUCTIONS`） | 指示書の名前を 1 つ足す |
 | `crates/pilot/Cargo.toml`・`crates/tool-bindings/src/pilot.dev.txt` と、その生成物 | 先進坑の `[[example]]` の宣言と、使う名前を足す |
-| `doc/ukadoc-coverage/ledger/property.toml`・`doc/COMPAT_ARCHITECTURE.md` §8 | 実装の始めと終わりに直す |
+| `doc/ukadoc-coverage/ledger/property.toml`・`doc/compat-architecture.md` §8 | 実装の始めと終わりに直す |
 
 ## System Flows
 

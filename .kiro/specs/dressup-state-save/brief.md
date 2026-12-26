@@ -44,7 +44,7 @@
 
 ## Scope
 
-- **In**: シェルごとの着せ替えの保存と、起動・ゴーストの切り替え・シェルの切り替えでの復元、無くなった名前の扱い、SSP での測り、決定論のテスト、`doc/COMPAT_ARCHITECTURE.md` §8 の行。
+- **In**: シェルごとの着せ替えの保存と、起動・ゴーストの切り替え・シェルの切り替えでの復元、無くなった名前の扱い、SSP での測り、決定論のテスト、`doc/compat-architecture.md` §8 の行。
 - **Out**: 着せ替えのメニュー（`popup-menu-shell-look`）、2 つのイベントと `addid`（`dressup-change-events`）、合成シェルの借り方（`composite-shell`）。
 
 ## Boundary Candidates

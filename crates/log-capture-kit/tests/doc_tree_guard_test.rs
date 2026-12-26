@@ -338,7 +338,7 @@ const SAMPLE_GUIDE: &str = "\
 
 | 名前 | 理由 | 行方 |
 |---|---|---|
-| `doc/COMPAT_ARCHITECTURE.md` | 並んで走る見直しとの約束 | 後で改名する |
+| `doc/SAMPLE_DESIGN_NOTES.md` | 並んで走る見直しとの約束 | 後で改名する |
 | `doc/shiori/fragments/` | 道具が読む目録 | 改名しない |
 
 ## 動かした名前の対応
@@ -400,7 +400,7 @@ fn tables_are_told_apart_by_heading() {
         "archive/",
         "roadmap-overview-{YYYY-MM-DD}.html",
     ];
-    let exceptions = ["doc/COMPAT_ARCHITECTURE.md", "doc/shiori/fragments/"];
+    let exceptions = ["doc/SAMPLE_DESIGN_NOTES.md", "doc/shiori/fragments/"];
     let crlf = SAMPLE_GUIDE.replace('\n', "\r\n");
 
     for guide in [SAMPLE_GUIDE, crlf.as_str()] {
@@ -430,7 +430,7 @@ fn tables_are_told_apart_by_heading() {
 
 | 名前 | 理由 | 行方 |
 |---|---|---|
-| `doc/COMPAT_ARCHITECTURE.md` | 理由 | 行方 |
+| `doc/SAMPLE_DESIGN_NOTES.md` | 理由 | 行方 |
 ";
     assert_eq!(table_first_cells(removed, DIRECT_HEADING), (vec![], vec![]));
 
@@ -525,7 +525,7 @@ fn sample_tree() -> DocTree {
         all: BTreeSet::from(
             [
                 "doc/README.md",
-                "doc/COMPAT_ARCHITECTURE.md",
+                "doc/SAMPLE_DESIGN_NOTES.md",
                 "doc/shiori/",
                 "doc/shiori/fragments/",
                 "doc/shiori/fragments/A_B.md",

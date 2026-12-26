@@ -277,7 +277,7 @@ emo-text の新しいファイルは `lib.rs` の 2 つの一覧に載せる。�
 | `crates/areka/src/update/procedure_test_support.rs` | 351 | 偽の口が `file_started` を順に控える |
 | `crates/areka/src/mcp/dump_balloon.rs` | 249 | 面の列を使う形に直す |
 | `crates/areka-emo-atlas/examples/gen_default_balloon/texts.rs` と `vendors/sample_ghost/areka-balloon.nar` | 429・書庫 | 説明書の 2 行を除き、書庫を作り直す |
-| `doc/COMPAT_ARCHITECTURE.md`・`doc/ukadoc-coverage/ledger/{assets,sakura-script}.toml`・`doc/ssp-mcp/{dump-images-diff-areka,areka-tools}.md` | — | 要件 11.4・11.5・11.7 の行 |
+| `doc/compat-architecture.md`・`doc/ukadoc-coverage/ledger/{assets,sakura-script}.toml`・`doc/ssp-mcp/{dump-images-diff-areka,areka-tools}.md` | — | 要件 11.4・11.5・11.7 の行 |
 
 `crates/areka-emo-text/src/actor_present.rs`（962）・`frame/switch.rs`（937）・`viewbox_draw_glyphs.rs`（941）は変えない。型が替わる箱の絵の束は、`frame/switch.rs:695` と `frame/attach.rs:263` が写すだけなので、そのまま通る。欄が増えた型を直に組むテストは、欄を足して合わせる。
 
@@ -450,7 +450,7 @@ sequenceDiagram
 | 11.1 | 絵の選びの記録 | StatusImages | `debug!` 1 回 | — |
 | 11.2 | 出し消しの記録 | StatusPlan, ActorStatus | `StatusCause` | — |
 | 11.3 | 知っている命令 | ConsumerRows | 表の 4 行 | — |
-| 11.4 | 互換の対応表 | 文書の行 | `COMPAT_ARCHITECTURE.md` §8 | — |
+| 11.4 | 互換の対応表 | 文書の行 | `compat-architecture.md` §8 | — |
 | 11.5 | 網羅台帳 | 文書の行 | `assets.toml`・`sakura-script.toml` | — |
 | 11.6 | 説明書 | 文書の行 | `texts.rs`・書庫 | — |
 | 11.7 | MCP の差の文書 | 文書の行 | `dump-images-diff-areka.md` | — |

@@ -173,7 +173,7 @@ graph TB
 ### 直すファイル（文書・実装のときに行う）
 
 - `doc/ukadoc-coverage/ledger/sakura-script.toml` の 4 行、`doc/ukadoc-coverage/roadmap-draft.md` の `[[spec]]` の行と `[briefs].count`、`doc/ukadoc-coverage/briefing-sakura-script.md`（手で直す）、`report/`（生成器で作り直す）。
-- `doc/COMPAT_ARCHITECTURE.md` §8。
+- `doc/compat-architecture.md` §8。
 - `doc/ssp-mcp/areka-tools.md:177` の例を `\![timerraiseplugin,…]` に替える。
 
 ## System Flows

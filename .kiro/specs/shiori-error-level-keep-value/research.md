@@ -159,7 +159,7 @@ D で直す 7 か所: `client/client.rs:479`、`client/client_tests.rs:93`、`ka
 
 | 場所 | 今の文 | 直し |
 |---|---|---|
-| `doc/COMPAT_ARCHITECTURE.md` 325 行（SHIORI のエラー応答） | `ErrorLevel` 付きは返事なしと同じ | 値の在る応答を分けて書き、SSP で測った結果を足す。致命にしない決めと裁定の引用は残す |
+| `doc/compat-architecture.md` 325 行（SHIORI のエラー応答） | `ErrorLevel` 付きは返事なしと同じ | 値の在る応答を分けて書き、SSP で測った結果を足す。致命にしない決めと裁定の引用は残す |
 | 同 397 行（`OnTranslate` のエラー応答） | 「400・500 等」 | `ErrorLevel` つきでも値が在れば訳を採ることを書くかを決める。要件 6.1 は 325 行だけを挙げる |
 | 同 1007 行（2.x） | 2.x では読まない | 直さない |
 | `doc/ukadoc-coverage/ledger/shiori.toml` の `ErrorDescription`・`ErrorLevel`・`Value`・ステータスコードの 4 行 | 「`ErrorLevel` を伴うときは…SHIORI のエラーとして…返り、kanade が error のログを残す」 | 条件と段（WARN）を直す。`ErrorLevel` の行の「ステータスコードが 200 でも倒れる」も直す |

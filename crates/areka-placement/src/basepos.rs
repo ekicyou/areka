@@ -8,7 +8,7 @@ use super::resolver::PointPx;
 ///
 /// 実導出は [`CanonDefaultBasepos`]（正典既定＝x=サーフェス幅÷2・y=下端）のみ。宣言
 /// `point.basepos` を差す別実装を差し込むための差替点として型だけを用意してある
-/// （doc/COMPAT_ARCHITECTURE.md の対応表に登記）。
+/// （doc/compat-architecture.md の対応表に登記）。
 ///
 /// 入力は窓寸法（物理 px・`WindowPos.size` 由来）のみ。論理 px 系（BoxStyle）を経由しないことで
 /// 二重スケールを型で構造的に防ぐ。

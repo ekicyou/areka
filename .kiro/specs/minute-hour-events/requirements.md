@@ -69,7 +69,7 @@ pasta のゴーストが、時報のシーンに加えて `OnHourTimeSignal` の
   - `OnMinuteChange`・`OnHourTimeSignal` を送ることと、返った台本の再生。
   - 正時の待ちと、時計が飛んだときの決まり。
   - 3 つのイベントの Reference4。
-  - SSP での測り（M1〜M5）・決定論のテスト・網羅台帳の `OnMinuteChange`・`OnHourTimeSignal`・`OnSecondChange` の行・`doc/COMPAT_ARCHITECTURE.md` §8 の行。
+  - SSP での測り（M1〜M5）・決定論のテスト・網羅台帳の `OnMinuteChange`・`OnHourTimeSignal`・`OnSecondChange` の行・`doc/compat-architecture.md` §8 の行。
 - **Out of scope**:
   - Reference1・2（見切れ・重なり）の実際の値。今と同じ `0` を入れる。
   - Reference0 の数え方。3 つとも今の `OnSecondChange` の値（スリープの間を数えない OS の起動時間）に揃える。
@@ -188,7 +188,7 @@ pasta のゴーストが、時報のシーンに加えて `OnHourTimeSignal` の
 4. The areka のテスト shall 本物の時計と本物の入力に頼らず、渡した時刻と放置の秒数で要件 1〜7 を確かめる
 5. The areka のテスト shall 分が変わらない刻みで、`OnSecondChange` の間隔・GET と NOTIFY の別・Reference0〜3 が変更の前と同じであることを確かめる
 6. When 実装が終わった, the 網羅台帳 shall `OnMinuteChange`・`OnHourTimeSignal` の行に実装済みの状態と根拠を持ち、`OnSecondChange` の行に Reference4 を載せたことを持つ
-7. When 実装が終わった, the `doc/COMPAT_ARCHITECTURE.md` §8 shall 正典が黙る点（重なったときの順・時計が飛んだとき・正時の待ちの期限・隠れているゴースト・放置の秒数を読めないとき）の決めと根拠を持つ
+7. When 実装が終わった, the `doc/compat-architecture.md` §8 shall 正典が黙る点（重なったときの順・時計が飛んだとき・正時の待ちの期限・隠れているゴースト・放置の秒数を読めないとき）の決めと根拠を持つ
 
 ## 話し合いで決めたこと
 

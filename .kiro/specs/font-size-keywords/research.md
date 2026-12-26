@@ -106,7 +106,7 @@
 
 直す文書は次の 3 つである。配布する説明書・ゴーストの台本・Lua に 9 語の記述は無かった。
 
-- `doc/COMPAT_ARCHITECTURE.md` §8 の 1 行。最後の列の持ち主が `areka-P0-text-decoration-canon（要件 7.7）` になっている。要件 5.1・5.2 はこの列に触れていない。
+- `doc/compat-architecture.md` §8 の 1 行。最後の列の持ち主が `areka-P0-text-decoration-canon（要件 7.7）` になっている。要件 5.1・5.2 はこの列に触れていない。
 - `doc/ukadoc-coverage/ledger/sakura-script.toml` の注記。「ログ: 出ない（正常経路）。」は残し、受けない形の記録の文も残す。直した後に `cargo test -p ukadoc-survey` が要る（同フォルダの `README.md` の決まり）。
 - `doc/ssp-mcp/areka-tools.md` の 12 行目。
 
@@ -163,7 +163,7 @@
 1. **3.4・6.3**: `smaller` と絶対の 7 語は、この条件に届かない。テストできるのは `larger` だけであると書くと、実装者が作れないテストを探さずに済む。
 2. **3.3**: 計算し直すのが「次に書く文字」だけで、表示済みの文字は変わらないことが読み取れない。
 3. **5.5**: 文書の直しがテストに縛られていることを書き足す価値がある。
-4. **5.1・5.2**: `COMPAT_ARCHITECTURE.md` の行の持ち主の列をどう書くかが決まっていない。
+4. **5.1・5.2**: `compat-architecture.md` の行の持ち主の列をどう書くかが決まっていない。
 5. **A1 と換算の表の前置き**: 「倍率は CSS の対応表に合わせる」と書くが、対応表にあるのは絶対の 7 語だけで、`larger`・`smaller` の 1.2 は別の根拠になる（10 章）。
 6. **例の 28.8**: 3 章のとおり、計算の形によっては 28.800001 になる。「約」を付けるか、計算の形を設計で決める。
 
@@ -176,7 +176,7 @@
 3. テストの期待値の比べ方。ビットの一致か、許す差を置くか。
 4. `Note::StylesheetKeyword` を消すか残すか。残すと、出す所の無い印のために腕とテストが残る。
 5. `areka-tools.md` の 12 行目の「出ない台本」に `\f[height,large]` を足すか。
-6. `COMPAT_ARCHITECTURE.md` の行の持ち主の列の書き方。
+6. `compat-architecture.md` の行の持ち主の列の書き方。
 7. `larger`・`smaller` の重ね過ぎに上限・下限を置くか。今の `\f[height,数]` にも無いので、置かないのが要件の「数と同じ」に合う。
 
 ### 確かめていないこと
@@ -209,7 +209,7 @@
 3. **期待値の比べ方**: ビットの一致。許す差を置くと、計算の順が変わっても気づけない。
 4. **`Note::StylesheetKeyword`**: 消す。残しても出す所が無い。
 5. **`areka-tools.md` の 12 行目**: 「出ない台本」に `\f[height,large]` を足す。9 語すべてを並べると表が読みにくいので 1 語だけにし、9 語の確かめはテストの側に置く。
-6. **`COMPAT_ARCHITECTURE.md` の出典の列**: 「新しい spec（要件）／上書き: 元の spec（要件）」と書き、項目の頭に「【上書き】」を付ける。右ボタンのクリックの順（`mouse-click-wheel-events`）・`surface.append` の終状態（`areka-P0-shell-implicit-surface`）の行と同じ書き方である。
+6. **`compat-architecture.md` の出典の列**: 「新しい spec（要件）／上書き: 元の spec（要件）」と書き、項目の頭に「【上書き】」を付ける。右ボタンのクリックの順（`mouse-click-wheel-events`）・`surface.append` の終状態（`areka-P0-shell-implicit-surface`）の行と同じ書き方である。
 7. **上限・下限**: 置かない。
 
 ### まとめ直し（synthesis）

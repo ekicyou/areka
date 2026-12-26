@@ -144,7 +144,7 @@
   - `X-MCP-PassThru-*` が areka の独自拡張であること、名前を分けた理由、`X-` の名付けは慣わしで原文が見つからなかったことを書く。SHIORI/2.x の要求と応答の表に行を足す
   - 台帳の `X-SSTP-PassThru-*` の要求側と応答側の 2 行に「運ぶ仕組みは在る・SSTP の受信は無い」と書き、状態は変えない。「読み飛ばす」の説明も今の動きに直す
   - 完了の形: 台帳の検査と `ukadoc-survey` の整合のテストが通り、2 行の状態が `absent` のままである
-  - _Boundary: Documents（COMPAT_ARCHITECTURE.md・台帳）_
+  - _Boundary: Documents（compat-architecture.md・台帳）_
   - _Depends: 5.4_
   - _Dispatch: standard — 台帳の生成物の作り直しと、根拠の書き分けがある_
   - _Requirements: 6.5, 6.6_

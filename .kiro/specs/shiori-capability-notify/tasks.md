@@ -95,7 +95,7 @@
   - SHIORI/2.x の節を、3.0 と SHIORI4 の相手へ送り 2.x の相手へは送らないという記述に改める
   - 載せる見出しの線引きと、`basewareversion` との前後が SSP と逆になることを、根拠と、SSP で測ったかどうかを添えて書く
   - 文字コードを採用する前の要求の数と並びを直す。今の「実測」が `capability` に及ばないことも書く
-  - 完了の形: `doc/COMPAT_ARCHITECTURE.md` に「`capability` は送っていない」という記述が残っていない
+  - 完了の形: `doc/compat-architecture.md` に「`capability` は送っていない」という記述が残っていない
   - _Boundary: Documents_
   - _Depends: 1.1, 4.2_
   - _Dispatch: standard — 測りの結果を根拠として書き分ける_

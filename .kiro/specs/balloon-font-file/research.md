@@ -210,7 +210,7 @@ DWRITE_FONT_FILE_TYPE・DWRITE_FONT_FACE_TYPE
 | 7.5・7.6 | — | 案 2 なら読み方で満たす。案 1 なら未測定 |
 | 8.1・8.2 | 3 つの欄を読む所は無い（台帳は `absent`・`assets.toml:963,1936,2287`） | 在る: 何もしなければ 8.2 を満たす |
 | 9.1〜9.3 | フォントのファイルは今リポジトリに 1 つも無い | 無い |
-| 9.4〜9.7 | `assets.toml:1645` 付近・`sakura-script.toml:5089` 付近・`COMPAT_ARCHITECTURE.md:210,270` | 変更: 実装のとき |
+| 9.4〜9.7 | `assets.toml:1645` 付近・`sakura-script.toml:5089` 付近・`compat-architecture.md:210,270` | 変更: 実装のとき |
 
 ## 5. 作り方の案
 

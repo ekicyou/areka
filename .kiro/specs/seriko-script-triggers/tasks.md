@@ -272,8 +272,8 @@
 - [ ] 9.1 (P) 互換の対応表に、台本から始めるアニメーションの節を足す
   - A1〜A14 の決め・SSP の測りの結果・定義の場所を書く。1.2・1.3 で測れなかった項目は、「測っていない」と 1 つずつ書く
   - `yen-e` の組み合わせを動かさないと書いた今の記述を直し、`exclusive` の項に、長さ 0 の数え方・終わった区間の控え・止めた `always` の始め直しを足す。`shared-index` の引き継ぎがどのシェルでも効くことも書く
-  - 完了: `doc/COMPAT_ARCHITECTURE.md` の §8 だけで A1〜A14 が全部引け、「組める範囲」に `yen-e` が在り、測りの 6 項目の結果か「測っていない」が載っている
-  - _Boundary: COMPAT_ARCHITECTURE_
+  - 完了: `doc/compat-architecture.md` の §8 だけで A1〜A14 が全部引け、「組める範囲」に `yen-e` が在り、測りの 6 項目の結果か「測っていない」が載っている
+  - _Boundary: compat-architecture_
   - _Depends: 8.2_
   - _Dispatch: standard — 決めと測りの結果を表と節にまとめ直す_
   - _Requirements: 9.5_

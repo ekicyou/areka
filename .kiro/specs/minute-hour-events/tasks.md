@@ -120,8 +120,8 @@
 - [ ] 5.3 網羅台帳と互換の表に、決めと根拠を残す
   - 網羅台帳の `OnMinuteChange`・`OnHourTimeSignal` の行を実装済みにし、根拠を書く。`OnSecondChange` の行は、組み立ての場所を直し、Reference4 を載せたことを足す。報告は道具で作り直し、`briefing.md` の件数を直す
   - 許す名前の表をこの spec が移したなら、台帳と `briefing-shiori.md` の置き場の記述を直す
-  - `doc/COMPAT_ARCHITECTURE.md` §8 に、設計の「文書」の節が挙げる行と、0 文字の返事を「返事なし」と数えることを、決め・根拠・SSP との違いとともに書く
+  - `doc/compat-architecture.md` §8 に、設計の「文書」の節が挙げる行と、0 文字の返事を「返事なし」と数えることを、決め・根拠・SSP との違いとともに書く
   - 完了の形: `ukadoc-survey` のテストが通り、台帳の 3 行と §8 の行に決めと根拠が在る。測れなかった項目は「未確認」と書かれている
-  - _Boundary: 網羅台帳, COMPAT_ARCHITECTURE_
+  - _Boundary: 網羅台帳, compat-architecture_
   - _Dispatch: mechanical — 今ある行の形に倣い、書く値は測りの結果で決まっている_
   - _Requirements: 8.6, 8.7_

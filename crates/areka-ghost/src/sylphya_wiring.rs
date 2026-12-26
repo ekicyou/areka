@@ -34,7 +34,7 @@ const LOG_TARGET: &str = "ghost-boot";
 
 /// descript の名前情報 → sylphya フラット静的値（純関数）。
 ///
-/// 生成規則（`doc/COMPAT_ARCHITECTURE.md` 参照）:
+/// 生成規則（`doc/compat-architecture.md` 参照）:
 ///
 /// - `sakura.name` が `Some(v)` → `("selfname", v)` を積む。未定義なら積まない（素通し縮退）。
 /// - `sakura.name2` が `Some(v)` → `("selfname2", v)` を積む。未定義なら**何も積まない**

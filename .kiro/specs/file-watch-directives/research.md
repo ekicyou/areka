@@ -125,7 +125,7 @@
 | `consumer_ledger_test_support.rs`（見本の表）・`script_restriction_tests.rs`・`crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs` | 192・—・284 | 見本を足さないと一致のテストが赤になる。`only_enter_nouserbreakmode_is_enforced_and_leave_is_not_listed` は期待する値を直す |
 | `crates/areka-session/src/runtime_boot.rs`・`ghost_switch_boot.rs`・`ghost_session_runtime.rs` | 238・469・218 | 受け口と片付け |
 | `crates/tool-bindings/src/<crate>.txt` | — | 新しい crate なら `main.rs` の `INSTRUCTIONS` にも名前を足す |
-| `doc/COMPAT_ARCHITECTURE.md` §8・`doc/ssp-mcp/areka-tools.md`「⑷ 診ていないもの」 | — | 行を足す |
+| `doc/compat-architecture.md` §8・`doc/ssp-mcp/areka-tools.md`「⑷ 診ていないもの」 | — | 行を足す |
 
 1,000 行の番人は `crates/log-capture-kit/tests/file_length_guard_test.rs`。
 
@@ -136,7 +136,7 @@
 | きっかけ | 起こした後に届く GET | 根拠 | 見張りを立て直せるか |
 |---|---|---|---|
 | ネットワーク更新（1 つでも変わった） | 先頭の知らせ（ふつうは `OnUpdateComplete`・Ref0＝`changed`、ゴーストが対象でない時か失敗した時は総括）。続けて残りの総括 | `boot.rs:85-93`・`:246-255`、`crates/areka/src/update/desk.rs:199-205`。204 でも `OnBoot` へ進まない | `OnUpdateComplete` の返事に書けば立て直せる |
-| ネットワーク更新（変わらず・全部失敗） | 起こし直さない | `update/procedure.rs`・`doc/COMPAT_ARCHITECTURE.md:368` | 見張りはそのまま続く |
+| ネットワーク更新（変わらず・全部失敗） | 起こし直さない | `update/procedure.rs`・`doc/compat-architecture.md:368` | 見張りはそのまま続く |
 | `\![reload,ghost]` | 起動の知らせは無い | `boot.rs:183-190` | 次の `OnSecondChange`（話していない間は GET・`events.rs:522-546`）の返事に書けば立て直せる |
 | `\![reload,shiori]` | 同じ。`OnInitialize`（Ref0＝`reload`）は NOTIFY で、返事は捨てられる | `boot.rs:45-65` | 同じ |
 | ゴーストの切り替え・呼び出し | `OnGhostChanged`・`OnGhostCalled` → 204 なら `OnBoot` | `boot.rs:235-244`・`:94-99` | 立て直せる |

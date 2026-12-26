@@ -41,7 +41,7 @@ impl SystemVarSnapshot {
 /// `%username` 未解決時の既定値（**唯一の定義点**）。
 ///
 /// 正典は既定値を規定せず（沈黙）、伺かの伝統的な未指定時デフォルトを採る areka 裁量
-/// （`doc/COMPAT_ARCHITECTURE.md` の対応表に記録）。
+/// （`doc/compat-architecture.md` の対応表に記録）。
 pub const DEFAULT_USERNAME: &str = "ユーザーさん";
 
 /// システム変数展開の結果（compile が Text cue へ写像する）。

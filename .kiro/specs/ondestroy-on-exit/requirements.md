@@ -25,7 +25,7 @@
   - 下の「SHIORI を降ろす経路」で「送る」とした経路の、終了の `OnDestroy`。
   - 終了の `OnDestroy` に SHIORI が失敗を返したとき、返事をしないときの扱い。
   - OS のシャットダウンで SHIORI を待つ 3 秒の上限との関係。
-  - 網羅台帳の `OnDestroy` の行と、`doc/COMPAT_ARCHITECTURE.md` §8 の行の直し、決定論のテスト。
+  - 網羅台帳の `OnDestroy` の行と、`doc/compat-architecture.md` §8 の行の直し、決定論のテスト。
 - **Out of scope**:
   - 読み直しの `OnDestroy`（`areka-P0-mcp-reload` で実装済み）の中身と送る時点。
   - SHIORI の故障で降ろすときの `OnDestroy`。
@@ -144,7 +144,7 @@ SHIORI を降ろさない操作（シェル・バルーン・`descript` の読�
 
 #### Acceptance Criteria
 1. When この spec の実装が済んだ, the 網羅台帳 shall `OnDestroy` の行の状態を「実装済み」とし、読み直しの場面・この spec で足した場面・送らない場面（SHIORI の故障）を 1 つの行に書く。
-2. When この spec の実装が済んだ, the 互換の対応表（`doc/COMPAT_ARCHITECTURE.md` §8） shall 「areka は閉じるときに `OnDestroy` を送らない」という記述を無くし、`OnOtherGhostClosed` を送る時点の SSP との差と理由を、新しい並びで書く。OS のシャットダウンの手順とゴーストごとに送るイベントの並びを書いた行、網羅台帳の `OnClose` と `OnCloseAll` の行にも、`OnDestroy` を足す。
+2. When この spec の実装が済んだ, the 互換の対応表（`doc/compat-architecture.md` §8） shall 「areka は閉じるときに `OnDestroy` を送らない」という記述を無くし、`OnOtherGhostClosed` を送る時点の SSP との差と理由を、新しい並びで書く。OS のシャットダウンの手順とゴーストごとに送るイベントの並びを書いた行、網羅台帳の `OnClose` と `OnCloseAll` の行にも、`OnDestroy` を足す。
 3. The 互換の対応表 shall ukadoc が書いていない点（送る順・強制の終了と OS のシャットダウンで送ること・故障で送らないこと・Reference0 を付けないこと）を、SSP の記録の有無と分けて書く。
 4. The areka のソースの説明 shall `OnDestroy` を読み直しのときだけ送ると読める記述を残さない。
 

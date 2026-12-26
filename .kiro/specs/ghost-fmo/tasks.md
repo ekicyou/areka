@@ -168,7 +168,7 @@
 - [ ] 5. 文書を直し、実機で確かめる
 - [ ] 5.1 台帳と文書を直す
   - 網羅台帳の `spec_fmo_mutex` の 6 行・`hwnd`・`updatefmobutton.caption` を直し、件数と生成物を作り直す
-  - `doc/COMPAT_ARCHITECTURE.md` に、設計が挙げる 4 つと、OS のセッションの終了で 0 の `hwnd` を送ることを書く
+  - `doc/compat-architecture.md` に、設計が挙げる 4 つと、OS のセッションの終了で 0 の `hwnd` を送ることを書く
   - `dist/README.txt`・`doc/settings-map.md`・`doc/testing.md`・`.kiro/steering/structure.md` の該当の所を直す。一覧は `research.md` 9 章に在る
   - 完了の形: `ukadoc-survey` の `check` と、一致のテスト `cargo test -p ukadoc-survey --test consistency` が通る。`dist/README.txt` に、`--fmo-name` の働きと、効く起動オプションの正しい数が書いてある
   - _Depends: 4.6_

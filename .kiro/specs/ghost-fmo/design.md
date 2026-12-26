@@ -180,7 +180,7 @@ tools/fmo-probe.ps1                # 測りの道具（写す・見本の組を�
 
 ### 変えるファイル（文書・実装のときだけ）
 
-`research.md` 9 章のとおり。加えて `doc/COMPAT_ARCHITECTURE.md` §8 に次の 4 つを書く。`ssp`・`sakura` の Mutex を作らない理由／`--fmo-name` に対応すると改めたこと／`hwnd` が起動の台本の後に届くこと／本体側名の無いゴーストを載せないこと。
+`research.md` 9 章のとおり。加えて `doc/compat-architecture.md` §8 に次の 4 つを書く。`ssp`・`sakura` の Mutex を作らない理由／`--fmo-name` に対応すると改めたこと／`hwnd` が起動の台本の後に届くこと／本体側名の無いゴーストを載せないこと。
 
 ## System Flows
 

@@ -32,7 +32,7 @@ SSP 専用の「複数インストール用パッケージ」（`install.txt` �
 | 書かれていない事 | 中身を入れる順・1 つが入らないときの残り・イベントの回数・入れ子のパッケージ・`install.txt` の無いフォルダ・`bootghost` のゴーストが無いとき | ukadoc と SSP ヘルプに見当たらない |
 | 今の areka の断り方 | `type,package` は「対応していない種別」として断り、ゴーストへ `OnInstallFailure`（`unsupported`）を送る | `crates/areka-nar/src/manifest.rs` の `parse_kind`・`crates/areka/src/install/judge.rs` の `failure_word` |
 | 上書きの確かめ | areka は、すでに入っている物への上書きを利用者に聞かない。聞く画面は利用条件（`terms.txt`）だけ | `crates/areka/src/install/procedure.rs`・`dist/README.txt` |
-| 書庫が 2 本以上の依頼 | 1 本が入らなくても次の書庫へ進む。全部が入ったときだけ `OnInstallCompleteAll` を送る | `procedure.rs` の `run_order`・`doc/COMPAT_ARCHITECTURE.md` |
+| 書庫が 2 本以上の依頼 | 1 本が入らなくても次の書庫へ進む。全部が入ったときだけ `OnInstallCompleteAll` を送る | `procedure.rs` の `run_order`・`doc/compat-architecture.md` |
 | 起動の途中のインストール | 受け取るゴーストが居ないので、イベントは送らず、`accept` を持つ書庫は入れない | 完了 `install-before-boot`・`dist/README.txt` |
 | `callghost` | 最後に入ったゴーストを、起動した後に 2 体目として 1 回呼ぶ。1 体目の選び方は変えない | `crates/areka/src/install/startup_call.rs`・`dist/README.txt` |
 
@@ -43,7 +43,7 @@ SSP 専用の「複数インストール用パッケージ」（`install.txt` �
   - ゴーストへの結果の知らせ、利用者への警告の画面、記録。
   - `bootghost` の読みと、起動の途中のインストールでの使い方。
   - `initial_install.nar` と `deletesource` で、一部だけ入ったパッケージを消すかどうか。
-  - 決定論のテスト、実機の確かめ、説明書 `dist/README.txt`・対応表 `doc/COMPAT_ARCHITECTURE.md`・網羅台帳の行（書き換えは実装のとき）。
+  - 決定論のテスト、実機の確かめ、説明書 `dist/README.txt`・対応表 `doc/compat-architecture.md`・網羅台帳の行（書き換えは実装のとき）。
 - **Out of scope**:
   - 単体の書庫の入れ方の決まり（`accept` の照合・置き場・上書き・`refresh`・利用条件・同梱のバルーン）を変えること。
   - `plugin`・`headline`・`language`・`calendar skin`・`calendar plugin` の受け入れ。中身に書かれていても断る。

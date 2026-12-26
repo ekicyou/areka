@@ -24,7 +24,7 @@
 //! 下線との一致は `src/viewbox_draw_underline_tests.rs` の実 GPU の檻が固定する）ので、側と位置は
 //! 変わらない。ゆえにここは「今日の既定はこの側だ」という**実測の固定**に留め、過去の裁定
 //! （下線は列の右側）との一致は述語にしない。照合結果（不一致）は
-//! `doc/COMPAT_ARCHITECTURE.md` に登記してある。
+//! `doc/compat-architecture.md` に登記してある。
 //!
 //! ## 装着 → 台本の順
 //!
@@ -112,7 +112,7 @@ fn measure(mode: &str, tokens: &[&str], what: &str) -> ((u32, u32), (u32, u32), 
 ///
 /// 過去の裁定は「列の右側」だが、今日の DirectWrite の
 /// 既定はその**反対側**である。縦書きの線の位置は DirectWrite に委ねるので、
-/// ここは実測を固定するに留める（照合の結果は `doc/COMPAT_ARCHITECTURE.md` に登記してある）。
+/// ここは実測を固定するに留める（照合の結果は `doc/compat-architecture.md` に登記してある）。
 const UNDERLINE_SIDE: Side = Side::Left;
 
 /// 打ち消し線が出る側（2 方向とも同じ）——字を貫くので列の中央 1/3。

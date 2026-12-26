@@ -23,7 +23,7 @@
 ### This Spec Owns
 - `ErrorLevel` の付いた応答の値を使うかの条件（`keeps_value`）と、それを使う判定 2 か所。
 - 記録 `shiori_reply_with_error_level` の名前・欄・出す時点・段と、同じ中身を覚える集まり。
-- 上の条件を書いた説明の文、`doc/COMPAT_ARCHITECTURE.md` の 3 行、網羅台帳の 4 行とその写し、NOTIFY の応答を読まないと書いた 2 行の文。
+- 上の条件を書いた説明の文、`doc/compat-architecture.md` の 3 行、網羅台帳の 4 行とその写し、NOTIFY の応答を読まないと書いた 2 行の文。
 
 ### Out of Boundary
 - `read_header_fields`（`shiori3.rs`・`shiori4.rs`）の読み取りと、`ParsedResponse`・`ValueReply` の欄。
@@ -116,7 +116,7 @@ Windows の SSP が要り、**まだ 1 つも測っていない**。最初のタ
 - 説明の文だけ: `crates/areka-shiori-client/src/shiori3.rs`・`error.rs`、`crates/areka-kanade/src/msg.rs`・`other_ghost.rs`・`shiori/real.rs`、`crates/areka-ghost/src/shiori_wiring.rs`。
 
 ### 変えるファイル（文書・実装のときだけ）
-- `doc/COMPAT_ARCHITECTURE.md` — 287 行・325 行・397 行。
+- `doc/compat-architecture.md` — 287 行・325 行・397 行。
 - `doc/ukadoc-coverage/briefing-shiori.md`・`doc/ukadoc-coverage/ledger/shiori.toml` — 群 12 と該当の 4 行、応答の `Charset` と `SecurityLevel` の行の 1 文ずつ。
 - `doc/ukadoc-coverage/report/shiori.md`・`report/summary.md` — 機械が作り直す。
 

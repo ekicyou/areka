@@ -118,7 +118,7 @@ graph LR
 
 | ファイル | 場所 | 変更 |
 |---|---|---|
-| `doc/COMPAT_ARCHITECTURE.md` | §8・269 行「スタイルシートの大きさキーワード」 | 行を書き直す（下の「文書の文面」） |
+| `doc/compat-architecture.md` | §8・269 行「スタイルシートの大きさキーワード」 | 行を書き直す（下の「文書の文面」） |
 | `doc/ukadoc-coverage/ledger/sakura-script.toml` | 5067〜5071 行、`\f[height,数値]` の `note` | 「壊れ方」と「ログ」の 2 行を直す。`owner`・`status` は変えない |
 | `doc/ssp-mcp/areka-tools.md` | 124 行、表 `diagnostic-rows` の 12 行目 | `\f[height,large]` を「出る台本」から「出ない台本」へ移す |
 
@@ -184,7 +184,7 @@ const STYLESHEET_SIZES: [(&str, HeightSpec); 9] = [
 
 実装の時に前後の行と文体を合わせてよいが、書く内容は変えない。
 
-**`doc/COMPAT_ARCHITECTURE.md` §8 の行**（4 列）:
+**`doc/compat-architecture.md` §8 の行**（4 列）:
 
 1. **項目**: `**【上書き】スタイルシートの大きさキーワード**`（今の行と同じく太字にする）（`xx-small`〜`xx-large`・`larger`／`smaller`。正典は語も大きさも定めない）
 2. **裁量**: 9 語で大きさを変える。絶対の 7 語は既定の見た目の大きさの 3/5・3/4・8/9・1・6/5・3/2・2 倍（重ねて効かない）。`larger` はそのとき効いている大きさの 1.2 倍、`smaller` は 1/1.2（重ねて効く）。整数に丸めない。小文字の完全一致だけを受け、`xxx-large` は読めない値として扱う。定義点＝`look.rs::STYLESHEET_SIZES`。以前は「語彙のみ」（受理して大きさを変えず、記録を残す）だったが、2026-12-23 の開発者の裁定で改めた。

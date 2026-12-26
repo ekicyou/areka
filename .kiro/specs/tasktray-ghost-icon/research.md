@@ -119,7 +119,7 @@
 
 受け口を足すと直すもの: `consumer_ledger.rs`（行と種類）・`consumer_ledger_test_support.rs`（見本）・`consumer_ledger_agreement_tests.rs`（受け口 13 → 14）・`runtime_boot.rs`（並び）・`runtime_boot_tests.rs:147`（受け口 17 → 18）。
 
-直す文書: `README.md:59`・`dist/README.txt` の「■ 通知領域のアイコン」（215 行から）・`doc/COMPAT_ARCHITECTURE.md` の裁量の表（570 行の文言の行の近く）・`doc/ukadoc-coverage/ledger/sakura-script.toml:3337`。
+直す文書: `README.md:59`・`dist/README.txt` の「■ 通知領域のアイコン」（215 行から）・`doc/compat-architecture.md` の裁量の表（570 行の文言の行の近く）・`doc/ukadoc-coverage/ledger/sakura-script.toml:3337`。
 
 ## 5. 受け口と値の置き場の案
 

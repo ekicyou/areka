@@ -238,7 +238,7 @@
 **Objective:** As a 開発者, I want 決めた事が互換の対応表と決定論のテストに残ること, so that 後の spec が同じ読み方を前提にできる
 
 #### Acceptance Criteria
-1. When この spec の実装が着地したとき, the areka shall `doc/COMPAT_ARCHITECTURE.md` §8 に、文法の置き場所・`surfaces.txt` で読む書き方・この spec で決めた細部・まだ動かないことを載せている。
+1. When この spec の実装が着地したとき, the areka shall `doc/compat-architecture.md` §8 に、文法の置き場所・`surfaces.txt` で読む書き方・この spec で決めた細部・まだ動かないことを載せている。
 2. If 要件の話し合いで決めた細部が文法の文書に無いとき, then the areka shall 実装の着地までに `doc/keyframe-grammar.md` にもその細部を載せている。
 3. The areka shall 文法の 2 章・3 章・5 章に書かれた `surfaces.txt` の例（道筋の例を除く）を、例が参照していて例の中に無い名前の定義・アニメーションの pattern・行を囲むブレスを補ったうえで、記録なしで読めることをテストで確かめる。
 4. The areka shall 文法の 7 章の表のうち `surfaces.txt` を読むだけで起きる間違いの全部と、要件 14 の「変えない」ことを、時刻・乱数・画面に頼らないテストで確かめる。

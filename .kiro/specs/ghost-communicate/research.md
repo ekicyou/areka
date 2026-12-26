@@ -94,7 +94,7 @@ brief の「`ALLOWED_EVENT_IDS` に `OnCommunicate` の行が要る」は、ゴ�
 
 `capability` が着地した後の並びは、`OnInitialize` → `capability`（相 `BootCapability`）→ `username`（`BootPrefetch`）→ 既定位置の照会 → 起動の根か `OnBoot` → `basewareversion` である。読み直しは、既定位置の照会の後に `basewareversion` へ進む。
 
-- **文字コード**: 応答の `Charset` を採るのは GET だけで、最初の GET は `username` である（`doc/COMPAT_ARCHITECTURE.md` 288 行）。UTF-8 と宣言していないゴーストでは、`username` より前の要求は Shift_JIS を名乗る。前の 2 件は中身が ASCII なので害が無いが、`otherghostname` には日本語の名前が入る。SSP の並び（`capability` の後・起動の台詞の前）は、`username` の後に置いても守られる。
+- **文字コード**: 応答の `Charset` を採るのは GET だけで、最初の GET は `username` である（`doc/compat-architecture.md` 288 行）。UTF-8 と宣言していないゴーストでは、`username` より前の要求は Shift_JIS を名乗る。前の 2 件は中身が ASCII なので害が無いが、`otherghostname` には日本語の名前が入る。SSP の並び（`capability` の後・起動の台詞の前）は、`username` の後に置いても守られる。
 - **失敗の扱い**: 殻が状態機械へ戻すのは、1 つの一括の最後の往復の結果だけである。`[NOTIFY otherghostname, GET 起動の根]` と並べると、前者の通信の失敗は後者の結果に隠れる。`shiori-capability-notify` はこの理由で相を足した。`ondestroy-on-exit` は並べる形を採り、途中の失敗を記録する働きを別に足す。
 - **顔ぶれの渡し方**: kanade は起こされるとすぐに `Boot` を処理する。UI からの後追いの知らせは、起動の並びに間に合うとは限らない。
 

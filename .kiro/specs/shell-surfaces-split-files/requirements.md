@@ -28,7 +28,7 @@ SSP のヘルプで `surfaces`・`二重定義`・`ファイル名順` を引い
 
 - **読む順は正典に書いてある**。brief は「正典が黙っている点: 読む順」とするが、上の「ファイル名順」がある。黙っているのは、ファイル名の比べ方の細部と、同じ面の定義が 2 つのファイルにあるときの扱いである。
 - **descript ブレスもファイルごとの設定である**。brief は `charset` だけを挙げる。
-- 同じ面の番号が 2 つ以上のブレスに出たときの足し方は、1 つのファイルの中について決まっている（`doc/COMPAT_ARCHITECTURE.md` 299 行目。element 定義と当たり判定は両方残す・animation は先に書いた番号が勝つ。SSP 2.9.29 で測った）。
+- 同じ面の番号が 2 つ以上のブレスに出たときの足し方は、1 つのファイルの中について決まっている（`doc/compat-architecture.md` 299 行目。element 定義と当たり判定は両方残す・animation は先に書いた番号が勝つ。SSP 2.9.29 で測った）。
 - `ghost-alias-file` は着地した（`crates/areka-emo-present/src/shell_target_alias_file.rs` 51 行・`crates/areka-parsers/src/shell/alias_file.rs` 63 行）。シェルのフォルダの別のファイルを読んで混ぜる前例である。
 - `crates/areka-emo-present/src/shell_target.rs` は 941 行から 992 行に増えた。`SURFACES_TXT` は 45 行目のまま、開く所は 353 行目から 375 行目に動いた。`crates/areka-parsers/src/shell/decode.rs` は 885 行。
 - 網羅台帳の行は `doc/ukadoc-coverage/ledger/assets.toml` の 8215 行目（`ukadoc:manual_shell`）で、注記は 8257 行目から 8227 行目に動いた。`alias.txt` は「読む」に書き換わり、「分割された追加ファイル・surfacetable.txt・makoto.dll・メニュー用の画像を読む経路が無い」が残る。
@@ -63,11 +63,11 @@ SSP のヘルプで `surfaces`・`二重定義`・`ファイル名順` を引い
   - シェルのフォルダ直下の `surfaces***.txt` の探し方・読む順・まとめ方。
   - ファイルごとの `charset` と descript ブレス（`version`・`animation-sort`）の扱い。
   - 分けたファイルの読みの記録（どのファイルを読んだか・開けなかったか・どのファイルの崩れか）。
-  - 決定論のテスト、`2024_12_iyago` での実機の確かめ、網羅台帳と `doc/COMPAT_ARCHITECTURE.md` §8 の本 spec の行。
+  - 決定論のテスト、`2024_12_iyago` での実機の確かめ、網羅台帳と `doc/compat-architecture.md` §8 の本 spec の行。
 - **Out of scope**:
   - `surfacetable.txt`・`makoto.dll`・メニュー用の画像（網羅台帳の同じ注記の残り）。
   - 1 つのファイルの中の書き方の意味を変えること（同じ番号の足し方・描画メソッド・当たり判定の重なり）。
-  - `collision-sort` を当たり判定の順に使うことと、その値のファイルごとの扱い（今の areka は値を運ぶだけで、使う所が無い。`doc/COMPAT_ARCHITECTURE.md` 319 行目の決めを変えない）。
+  - `collision-sort` を当たり判定の順に使うことと、その値のファイルごとの扱い（今の areka は値を運ぶだけで、使う所が無い。`doc/compat-architecture.md` 319 行目の決めを変えない）。
   - 読めない行・知らないキーの新しい記録を足すこと（`config-parse-diagnostics` の持ち場）。
   - フォルダの中のフォルダや、ゴースト・バルーンのフォルダの同じ名前のファイルを読むこと。
 - **Adjacent expectations**:
@@ -148,7 +148,7 @@ SSP のヘルプで `surfaces`・`二重定義`・`ファイル名順` を引い
 1. The areka shall 次の場合を決定論のテストで固定する: 分けたファイルだけにある面・別のファイルの面への `surface.append`・後のファイルで初めて定義される面への `surface.append`・同じ面の定義が 2 つのファイルにある・読む順（1.4 と 1.5 の例の名前・一覧の並びを変えても同じ結果）・ファイルごとの `charset`・ファイルごとの `animation-sort`（部品の面と、効かない設定の記録を含む）・`surfaces.txt` が無い・分けたファイルが開けない・崩れの記録のファイル名・`alias.txt` との重なり。
 2. The areka shall 各テストを、分けたファイルを読まなかったら落ちる形にする。
 3. When 実装を始める, the 開発者 shall 仮の答え 1〜5 を、名前と重なりを選んで作った測り用のシェルを SSP のオフラインの書き出し（`--offline-dump`・`--dump-error-log`）で読ませて測り、外れた点は表の「外れたら直す要件」とテストの期待を直してから実装する。
-4. When `2024_12_iyago` のシェル `master` を areka で読み込む, the areka shall `surfaces2.txt` の `頭` の当たり判定が、`surface.append` の指す面で返ることを示す証跡（areka の MCP の答えかログ）を、`surfaces.txt` の当たり判定と重ならない点で残す（重なる所で返る名前は SSP と逆になる。`doc/COMPAT_ARCHITECTURE.md` 319 行目）。
+4. When `2024_12_iyago` のシェル `master` を areka で読み込む, the areka shall `surfaces2.txt` の `頭` の当たり判定が、`surface.append` の指す面で返ることを示す証跡（areka の MCP の答えかログ）を、`surfaces.txt` の当たり判定と重ならない点で残す（重なる所で返る名前は SSP と逆になる。`doc/compat-architecture.md` 319 行目）。
 5. The 測りと実機の確かめ shall 検体の写し・実機の根・一時フォルダをワークツリーの `target\` の下だけに置き、`2024_12_iyago` をリポジトリに入れない。
 
 ### Requirement 6: 正典の網羅の記録
@@ -159,5 +159,5 @@ SSP のヘルプで `surfaces`・`二重定義`・`ファイル名順` を引い
 
 1. When 本 spec の実装が着地する, the 網羅台帳 shall シェルのページの行（`ukadoc:manual_shell`）の注記から「分割された追加ファイルを読む経路が無い」を外し、`surfacetable.txt`・`makoto.dll`・メニュー用の画像の分は残す（ページ全体を指す行なので状態は変えない）。
 2. When 本 spec の実装が着地する, the 網羅台帳 shall `charset,文字コード`・`version,*`・`animation-sort,ソート順序` の行の注記を、ファイルごとの扱いに合わせて直す。
-3. When 本 spec の実装が着地する, the 互換の方針の文書（`doc/COMPAT_ARCHITECTURE.md` §8） shall 仮の答え 1〜5 の点の決めを、SSP で測った結果か、測れなかった理由とともに記す。
+3. When 本 spec の実装が着地する, the 互換の方針の文書（`doc/compat-architecture.md` §8） shall 仮の答え 1〜5 の点の決めを、SSP で測った結果か、測れなかった理由とともに記す。
 4. The 網羅台帳と §8 の直し shall 本 spec の行だけに留める。

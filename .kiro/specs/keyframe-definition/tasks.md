@@ -240,9 +240,9 @@
 - [ ] 8. 文書: 決めた事を残す（要件 15 が求める成果物）
 - [ ] 8.1 (P) 互換の対応表にキーフレームの節を足す
   - 文法の置き場所・`surfaces.txt` で読む書き方・この spec で決めた細部・まだ動かないことを書く。7.3 で決めた上限も書く
-  - 完了: `doc/COMPAT_ARCHITECTURE.md` の §8 に 4 つの事が載り、`requirements.md` の「決めたこと」の 15 件のうち、読み方の決めがどれも引ける
+  - 完了: `doc/compat-architecture.md` の §8 に 4 つの事が載り、`requirements.md` の「決めたこと」の 15 件のうち、読み方の決めがどれも引ける
   - _Depends: 7.3_
-  - _Boundary: COMPAT_ARCHITECTURE_
+  - _Boundary: compat-architecture_
   - _Dispatch: standard — 決めを表の行にまとめ直す_
   - _Requirements: 15.1_
 

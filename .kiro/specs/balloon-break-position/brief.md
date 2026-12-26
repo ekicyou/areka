@@ -60,7 +60,7 @@
 
 - 前提の変化: 位置を運ぶ道の半分は `mcp-strict-errors` が作った。`crates/areka-sakura/src/compile.rs` の `compile_strict` は、合図ごとの台本の範囲（`StrictTrace` の `cue_spans`）を残し、`strict_tap.rs` が配った合図の順番から範囲を引き、`strict.rs` の `CharCursor` がバイトを Unicode の文字の数へ直す。ただし strict の台本でだけ動く。本 spec は、同じ控えをふつうの台本でも取り、止まった所の位置を完了の知らせへ載せる。
 - 引き継ぎ: `balloon-lifecycle-events` は着地済み（`OnBalloonBreak` は Reference 3 個で Reference2 が空）。再生が読む台本と Reference0 の控えは、環境変数の置き換えと `OnTranslate` を済ませた同じ文字列＝位置はその中で数える（Constraints の未知 2 は解けている）。
-- 触るファイル: `crates/areka-sakura/src/{compile.rs 667, drive.rs 794, strict_tap.rs}`・`crates/areka-talk/src/lib.rs`（201）・kanade の `schedule/{events.rs, balloon_events.rs 350}`（`events.rs` は 1,000 行ちょうど＝引数を足すなら先に行を減らすか移す）・`TalkDone {` の字面の在る 47 ファイル・76 か所（型の定義などを含む）・台帳 `shiori.toml` の `OnBalloonBreak` を `implemented` へ・`doc/COMPAT_ARCHITECTURE.md` §8。
+- 触るファイル: `crates/areka-sakura/src/{compile.rs 667, drive.rs 794, strict_tap.rs}`・`crates/areka-talk/src/lib.rs`（201）・kanade の `schedule/{events.rs, balloon_events.rs 350}`（`events.rs` は 1,000 行ちょうど＝引数を足すなら先に行を減らすか移す）・`TalkDone {` の字面の在る 47 ファイル・76 か所（型の定義などを含む）・台帳 `shiori.toml` の `OnBalloonBreak` を `implemented` へ・`doc/compat-architecture.md` §8。
 - 規模: 8〜12 タスク。分割なし。
 - 先に要るもの: 無し。`parallel-visual-script` とは `compile.rs`・`drive.rs`・`TalkDone` を分け合うだけ（中断は主のトークの出来事）。`range-choice-tag` ほか台本のコンパイルの列とも同じ。
 - 優先度の区分: C。

@@ -26,7 +26,7 @@
 
 - シェルの書庫の同梱の最初の 1 個（`install-companion-reading` の探索順）が、そのシェルに紐づく。
 - 紐づいたシェルへ着替えたとき（メニュー・`\![change,shell]`）と、そのシェルで起動したときに、紐づいたバルーンが使われる。
-- 振る舞いの決め（下の議題）が `doc/COMPAT_ARCHITECTURE.md` §8 に記されている。
+- 振る舞いの決め（下の議題）が `doc/compat-architecture.md` §8 に記されている。
 - 当たらなかったとき（紐づいたバルーンが消されている、など）の記録が残る。
 
 ## Approach
@@ -49,7 +49,7 @@
   - 着替え（メニュー・`\![change,shell]`）と起動で使うこと。
   - 起動の順番の並べ替え。
   - 決定論のテスト。
-  - `doc/COMPAT_ARCHITECTURE.md` §8 と網羅台帳の `descript_install` の同梱の行。
+  - `doc/compat-architecture.md` §8 と網羅台帳の `descript_install` の同梱の行。
 - **Out**:
   - インストールの読み方（`install-companion-reading`）。
   - ゴーストの標準バルーン（`ghost-standard-balloon`）。
@@ -98,7 +98,7 @@
 - **使える部品**: 同梱の最初の 1 個を読む `companion_balloon`（`crates/areka-ghost/src/catalog.rs`・フォルダを受ける）。起動のシェルを決める `decide_boot_shell`（`crates/areka-session/src/boot_resolve.rs`・根の並びとゴーストのフォルダだけから決まる）。バルーンを決める 1 か所 `resolve_balloon_for_ghost`（`boot_config.rs`）。この中でシェルを先に決めれば、起動とゴーストの切り替えの両方に効く。
 - **決める鎖**: 記憶 → ゴーストの descript の 2 つの鍵 → 同梱の最初の 1 個 → 唯一 → 既定 → 無作為。候補は `balloons_for`（ゴーストの中の `balloon/` が先・根の和が後）。
 - **着替え**: 切替の進行中の印は今も席ごとに 1 つ。シェルの資産づくりの依頼 `SwitchBuildRequest::Shell` は、今のバルーンのフォルダを受け取っている。議題 4 で「一度に替える」を選ぶと、`switch_assets.rs`・`shell_balloon_switch.rs`・`frame/switch.rs` がバルーンも一緒に運ぶ形になる。
-- **触るファイル**: `crates/areka-session/src/{boot_config.rs 811, boot_resolve.rs 729, shell_balloon_switch.rs 483}`・`crates/areka-runtime/src/{switch_assets.rs 354, frame/switch.rs 937}`（上限の 1,000 行が近い）・`doc/COMPAT_ARCHITECTURE.md` §8・台帳 `assets.toml`。`crates/areka/src/emo2_boot/` は無くなった。
+- **触るファイル**: `crates/areka-session/src/{boot_config.rs 811, boot_resolve.rs 729, shell_balloon_switch.rs 483}`・`crates/areka-runtime/src/{switch_assets.rs 354, frame/switch.rs 937}`（上限の 1,000 行が近い）・`doc/compat-architecture.md` §8・台帳 `assets.toml`。`crates/areka/src/emo2_boot/` は無くなった。
 - **規模**: M（10〜14。議題 4 で「一度に替える」なら 12〜16）。**先に要るもの**: 無し。
 - **同じファイルを触る相手**: `master-folder-resolve`（`boot_config.rs`・`boot_resolve.rs`・`catalog.rs`）・`balloon-font-file`（`frame/switch.rs`）。
 - **優先度の区分**: C。**要件定義のモデル**: Opus（決めは開発者に聞く 4 つで、部品はどれも前例がある）。

@@ -71,7 +71,7 @@
 11. When 削除が済んだとき, the areka shall 前回のバルーンとシェルの履歴の記憶を書き換えない。ごみ箱から戻せば、また使う。
 12. While 読み取りだけの起動か、告知を抑える設定（`AREKA_NO_ALERT` と有界の自動終了）の起動の間, the areka shall バルーンを削除しない。
 13. The areka shall 削除の結果（バルーンのフォルダ、指していたゴーストとシェルの数、成否）をログに 1 件残す。
-14. The areka の対応表（`doc/COMPAT_ARCHITECTURE.md` §8） shall 2〜8 のうち ukadoc に書かれていないことを areka がどう決めたかと、ダイアログを使う範囲を記録する。
+14. The areka の対応表（`doc/compat-architecture.md` §8） shall 2〜8 のうち ukadoc に書かれていないことを areka がどう決めたかと、ダイアログを使う範囲を記録する。
 15. The areka の利用者向けの説明（`dist/README.txt`。マニュアルへ移っていればその章） shall バルーンの消し方と消せないバルーン、ごみ箱から戻せることを書く。
 16. The areka の作者向けの説明（`doc/freeshell.md`） shall 推奨と標準のどちらの指定でも、削除のときに警告が出ることを書く。
 17. The areka のテスト shall 消せないバルーンの種類、警告に挙げる指定元、消す直前の確かめ直し、失敗のときに元のまま使えることを、ごみ箱の代わりの偽の口で確かめる。どのテストも SSP とネットワークを使わない。
@@ -236,7 +236,7 @@ stateDiagram-v2
 | 変える: `areka/src/install/desk.rs`（795 行）・`areka/src/update/desk.rs`（839 行） | 待つ・断る |
 | 変える: `areka-ghost/src/catalog_roots.rs` | `real_dir` を開く |
 | 変える: `crates/tool-bindings/src/areka.txt`・`areka/src/bindings.rs` | 束縛 |
-| 文書: `doc/COMPAT_ARCHITECTURE.md` §8・`dist/README.txt`（かマニュアルの章）・`doc/freeshell.md`・`.kiro/steering/tech.md` | 受け入れ基準 14〜16 と、`IFileOperation` を `areka` の束縛で呼ぶことの 1 行 |
+| 文書: `doc/compat-architecture.md` §8・`dist/README.txt`（かマニュアルの章）・`doc/freeshell.md`・`.kiro/steering/tech.md` | 受け入れ基準 14〜16 と、`IFileOperation` を `areka` の束縛で呼ぶことの 1 行 |
 
 ### テスト（Windows・`recycle_tests` のほかは偽のごみ箱）
 

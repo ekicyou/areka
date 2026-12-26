@@ -66,7 +66,7 @@ pub use route::{SurfaceFallback, SurfaceKeyOutcome};
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextLayerConfig {
     /// 行間（image px・0 以上の有限の値で小数も通る）。`1lh = 1em + 行間` の「行間」にあたる量で、既定は 2
-    /// （裁定 2026-09-05・根拠は `doc/COMPAT_ARCHITECTURE.md`）。
+    /// （裁定 2026-09-05・根拠は `doc/compat-architecture.md`）。
     pub line_gap: f32,
 }
 
@@ -216,7 +216,7 @@ pub enum CursorUnit {
 /// - 生文字列が `centerx`／`centery` に**小文字で完全一致**するとき →
 ///   [`CursorCoord::CenterX`]／[`CursorCoord::CenterY`]。判定は `@` 剥離の**前**に置くので
 ///   `@centerx` は該当せず、`@` を剥がした本体が数値でないため [`CursorCoord::Invalid`] に
-///   落ちる。大小文字の扱いは正典沈黙ゆえ `doc/COMPAT_ARCHITECTURE.md` の
+///   落ちる。大小文字の扱いは正典沈黙ゆえ `doc/compat-architecture.md` の
 ///   「小文字の完全一致のみ」の先例に揃える（`CENTERX` は [`CursorCoord::Invalid`]）。
 /// - `@` 接頭 → [`CursorCoord::Relative`]（残りを本体としてパース）。無ければ
 ///   [`CursorCoord::Absolute`]。

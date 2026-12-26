@@ -25,7 +25,7 @@
 |---|---|---|
 | `README.md` | この案内 | 今も効く |
 | `constitution.md` | areka のプロジェクト憲法 | 今も効く |
-| `COMPAT_ARCHITECTURE.md` | 互換アーキテクチャの設計判断の台帳（設計判断の正本） | 今も効く |
+| `compat-architecture.md` | 互換アーキテクチャの設計判断の台帳（設計判断の正本） | 今も効く |
 | `emo2-conformance-scope.md` | emo2 がそのまま動くために要る機能の輪郭（M1 の範囲の正本・網羅台帳が今も引く） | 今も効く |
 | `impact-tiers.md` | 影響の段の決まりと、タグと MCP の道具の段の表（2 つの表はテストが読む） | 今も効く |
 | `anchor-compat.md` | アンカーの互換対応表（Reference の割付・送出の順・正典が黙る所の裁定） | 今も効く |
@@ -55,7 +55,6 @@
 
 | 名前 | 理由 | 行方 |
 |---|---|---|
-| `doc/COMPAT_ARCHITECTURE.md` | 同じウェーブ（C17）で並んで走る見直しとの約束で、`doc-tree-tidy` では名前を変えない | 後で改名する（`doc-compat-architecture-rename`） |
 | `doc/shiori/fragments/` | 名前と結合の順を目録 `_manifest.toml` が決める、データの目録であるため | 改名しない |
 
 ## 動かした名前の対応
@@ -69,6 +68,7 @@
 | `doc/PASTA_PROFILE.md` | `doc/archive/pasta-profile.md` |
 | `doc/pasta-profile.md` | `doc/archive/pasta-profile.md` |
 | `doc/shiori/equivalence_evidence.toml` | `doc/shiori/equivalence-evidence.toml` |
+| `doc/COMPAT_ARCHITECTURE.md` | `doc/compat-architecture.md` |
 
 ## 俯瞰の HTML
 

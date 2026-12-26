@@ -10,7 +10,7 @@
 
 本書は、`\f[height,…]` に書いたスタイルシートの語 9 個を、文字の大きさに換算する決まりを定める。
 
-**この換算は areka が決めるものである。** ukadoc の「`\f[height,数値]`」は「スタイルシートのサイズ指定も可能。」と書くだけで、使える語も、語ごとの大きさも書いていない（2026-12-23 に ukadoc MCP で確認。「スタイルシート」で当たるのはこの 1 件だけ）。SSP の実測はしない。areka の決まりとして `doc/COMPAT_ARCHITECTURE.md` §8 に登記する。
+**この換算は areka が決めるものである。** ukadoc の「`\f[height,数値]`」は「スタイルシートのサイズ指定も可能。」と書くだけで、使える語も、語ごとの大きさも書いていない（2026-12-23 に ukadoc MCP で確認。「スタイルシート」で当たるのはこの 1 件だけ）。SSP の実測はしない。areka の決まりとして `doc/compat-architecture.md` §8 に登記する。
 
 ### 換算の表
 
@@ -47,7 +47,7 @@
 - **In scope**:
   - 9 語の換算と適用。
   - 9 語についての「大きさを変えない」の警告と、`check_script`・`strict` の再生の `ignored` をなくすこと。
-  - `doc/COMPAT_ARCHITECTURE.md` §8・網羅台帳の注記・`doc/ssp-mcp/areka-tools.md` の例の書き直し。
+  - `doc/compat-architecture.md` §8・網羅台帳の注記・`doc/ssp-mcp/areka-tools.md` の例の書き直し。
 - **Out of scope**:
   - 9 語のほかの書き方（`12pt`・`1.5em`・大文字の `Large`・`xxx-large` など）。
   - バルーンの `descript.txt` の `font.height` に語を書くこと。
@@ -113,7 +113,7 @@
 
 #### Acceptance Criteria
 
-1. When 本 spec を実装した場合, the 実装の変更 shall `doc/COMPAT_ARCHITECTURE.md` §8 の行「スタイルシートの大きさキーワード」を書き直し、9 語の基準と倍率・ukadoc に記述が無いこと・CSS に合わせた理由を載せる
+1. When 本 spec を実装した場合, the 実装の変更 shall `doc/compat-architecture.md` §8 の行「スタイルシートの大きさキーワード」を書き直し、9 語の基準と倍率・ukadoc に記述が無いこと・CSS に合わせた理由を載せる
 2. When 5.1 の行を書き直す場合, the 実装の変更 shall 「語彙のみ」とした今の決まりと、換算を見送った理由（ukadoc が後から定めると決まりが二重になる）を改めたことが分かるように書き、ukadoc が語や大きさを定めたら ukadoc に合わせると書く
 3. When 本 spec を実装した場合, the 実装の変更 shall 網羅台帳（`doc/ukadoc-coverage/ledger/sakura-script.toml`）の `\f[height,数値]` の行の注記を実際の動きに合わせ、受ける形に 9 語を加え、「語彙のみで大きさを変えず」の文を除く
 4. The 実装の変更 shall 5.3 の行の持ち主（`areka-P0-text-decoration-canon`）と状態（`implemented`）を変えない

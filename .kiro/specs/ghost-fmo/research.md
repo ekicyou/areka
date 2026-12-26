@@ -225,7 +225,7 @@ SHIORI だけの読み直しは `rebuild_runtime_in_place`（`session/ghost_sess
 13. **6.3 の「使えない」の中身が無い。**直し: `\` を含む・長すぎる名前と書く。文字は通るが OS が断る名前は、4.3 の扱い（もとの名前へは戻さない）にする。もとの名前へ戻すと、利用者の一覧に混ざる。
 14. **テストで確かめにくい所。**3.4・4.3・4.4 は「確かめ」に受け皿が無い。直し: 8.1 に、鍵が取れない・片方だけ使えない・残った組を、偽の OS の口で確かめる分を足す。8.2 に「SHIORI だけの読み直しで、`hwnd` の答えの前に組が載らない」を足す。
 15. **確かめていない事に足す分。**⑧ SSP が FMO の有無を二重起動の判定に使うか。⑨ 後から起きた SSP が、在る中身を 0 に戻すか。⑩ YAYA の `DIRECTSSTP` の待つ長さと、答えない窓へ送った後の `GET_PROPERTY` の値。
-16. **案 7 と SSP の記録の差。**SSP は `hwnd` を起動の通知の並びの中で送る記録だが、areka では `OnBoot` と `basewareversion` の後になる。起動の台本を作る辞書は番号を使えない。`doc/COMPAT_ARCHITECTURE.md` に、この差を書くと決めておく。
+16. **案 7 と SSP の記録の差。**SSP は `hwnd` を起動の通知の並びの中で送る記録だが、areka では `OnBoot` と `basewareversion` の後になる。起動の台本を作る辞書は番号を使えない。`doc/compat-architecture.md` に、この差を書くと決めておく。
 
 ## 8. 同じ所に触る spec
 
@@ -248,7 +248,7 @@ SHIORI だけの読み直しは `rebuild_runtime_in_place`（`session/ghost_sess
 - 数え直す生成物と本文: `doc/ukadoc-coverage/report/`・`briefing.md`・`briefing-shiori.md`（537〜542 行の「`crates/` に無い」）・`linkage.md`（1858 行からの FMO の束）。`ukadoc-survey` の `check` と一致のテストを通す。
 - `dist/README.txt` 69 行（扱わない例から外す）と「効く起動オプション（11 個）」の数。
 - `doc/settings-map.md` 623 行。N63（573 行）の「持たない」は設定の項目の話なので残し、起動オプションでは変えられると添える。
-- `doc/COMPAT_ARCHITECTURE.md`: 決めの表・2.x の節（994 行付近）。
+- `doc/compat-architecture.md`: 決めの表・2.x の節（994 行付近）。
 - `doc/testing.md` の「実機の試験」・`.kiro/steering/structure.md` の `areka-session` の節・`session/session_end.rs` の doc コメント。
 
 ## 10. 設計へ持ち越す調べもの

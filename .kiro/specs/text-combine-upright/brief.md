@@ -29,7 +29,7 @@
 
 ## Scope
 
-- **In**: 上の 3 つ、決定論テスト、`doc/COMPAT_ARCHITECTURE.md` §8 への登記。
+- **In**: 上の 3 つ、決定論テスト、`doc/compat-architecture.md` §8 への登記。
 - **Out**: 禁則・ぶら下げ・空白と英数字の並び・縦書きの字形の見張り（`text-typesetting`）、ルビ・行間・字間（`text-ruby`）、圏点、寄せと影（`text-align-shadow-canon`）。
 
 ## 要件で決めること

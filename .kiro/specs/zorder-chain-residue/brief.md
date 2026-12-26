@@ -1,6 +1,6 @@
 # Brief: zorder-chain-residue
 
-> **起票 2026-09-02（棚卸⑫・Path C・台帳 spec）**: 完了 spec `scope-zorder-pinning`（zsp・PR#126・2026-09-02）が research §13.8／§13.9 に「裁定待ちの残件 9 件」として登記したうち、**引受先の実在検証で所有者ゼロと確定した 8 件**の受け皿。`balloon-canon-residue`／`status-execution-states` と同じ**台帳 spec**（列挙なき所有者なしを防ぐための登記先であり、着手は開発者裁定）。9 件中の残り 1 件（§13.9 #7＝COMPAT §8 の 5 行が roadmap の空行を指す）は棚卸⑫で **doc 側を直接是正して消化済み**（`doc/COMPAT_ARCHITECTURE.md:160-165` の `roadmap.md:132` 引用を台帳 spec／residue 項目番号への引用に差替）。※行番号は当時のもの。2026-11-14 の時点で COMPAT にこの引用（`roadmap.md:132`・台帳 spec の名）は残っていない。
+> **起票 2026-09-02（棚卸⑫・Path C・台帳 spec）**: 完了 spec `scope-zorder-pinning`（zsp・PR#126・2026-09-02）が research §13.8／§13.9 に「裁定待ちの残件 9 件」として登記したうち、**引受先の実在検証で所有者ゼロと確定した 8 件**の受け皿。`balloon-canon-residue`／`status-execution-states` と同じ**台帳 spec**（列挙なき所有者なしを防ぐための登記先であり、着手は開発者裁定）。9 件中の残り 1 件（§13.9 #7＝COMPAT §8 の 5 行が roadmap の空行を指す）は棚卸⑫で **doc 側を直接是正して消化済み**（`doc/compat-architecture.md:160-165` の `roadmap.md:132` 引用を台帳 spec／residue 項目番号への引用に差替）。※行番号は当時のもの。2026-11-14 の時点で COMPAT にこの引用（`roadmap.md:132`・台帳 spec の名）は残っていない。
 
 ## 2026-09-20 棚卸⑮の再測定
 
@@ -32,7 +32,7 @@ zsp は「所有の鎖」でスコープ窓の重なりを構造保証して着�
 | B-1 | 分岐一覧が要件文と機械で結ばれていない（12 個目の偽分岐を足しても緑） | `crates/areka/src/placement/zorder_group_branch_coverage_tests.rs`（2026-11-14 の位置＝`crates/areka/src/placement_tests/zorder_group_branch_coverage_tests.rs`） |
 | B-2 | 分岐 11 の wintf 側（`plan_chain_ops`）を名簿が守らない（crate 跨ぎ `include_str!` 不可） | `crates/wintf/src/ecs/window/zorder_chain_tests.rs` |
 | B-3 | 生産者名簿の穴 2 件（照合が file 単位／doc 写し検査が wintf の木しか歩かない） | `crates/wintf/src/ecs/world/tick_gate_tests.rs`・`crates/areka/src/tick_gate_config_producers_tests.rs` |
-| B-4 | 要件 12.1〜12.4・13.3・13.4 が COMPAT §8 の行だけに乗り檻が無い（**13.3/13.4 は `zorder-property` の語彙記録行そのもの**＝同 spec が実質の受け皿・本台帳は 12.1〜12.4 のみ持つ） | `doc/COMPAT_ARCHITECTURE.md:192-207`（09-02 合流で 176-191 から 16 行ずれ・2026-11-14 は §8 の重なりの行が `:215-233` に並び、後から足された stay-on-top の行が混じる＝12.1〜12.4 の行は着手時に名前で引く） |
+| B-4 | 要件 12.1〜12.4・13.3・13.4 が COMPAT §8 の行だけに乗り檻が無い（**13.3/13.4 は `zorder-property` の語彙記録行そのもの**＝同 spec が実質の受け皿・本台帳は 12.1〜12.4 のみ持つ） | `doc/compat-architecture.md:192-207`（09-02 合流で 176-191 から 16 行ずれ・2026-11-14 は §8 の重なりの行が `:215-233` に並び、後から足された stay-on-top の行が混じる＝12.1〜12.4 の行は着手時に名前で引く） |
 | B-5 | 要件 11.5（タスクバーへの出方・クリック透過）と 8.2（入力受付を損なわない）に実行テストが無い（構造で論証のみ・実機目視でしか測れない性質・§8 に裁量登記済み） | — |
 | B-6 | ペア機構の doc が 2 系統の処理列を述べたまま（本番は 3 系統） | `crates/wintf/src/ecs/window/zorder_pair_maintain.rs`（**✅ 2026-11-14 消化**＝`audit-wintf-window` の指摘 36・同ファイル `:388-389`） |
 
@@ -117,7 +117,7 @@ zsp は「所有の鎖」でスコープ窓の重なりを構造保証して着�
 - **10-05 の後に main で赤が出たか**: C4 の 16 本の完了の記録を引いた限り、重なり順・vblank・B 群の檻のテストが赤を出した記録は 0（`ghost-session-test-load-flake` の負荷の再現の記録にも出ていない）。発動の条件は満たされていない＝先回りしない（roadmap「生きている決まり」5）。
 - **場所の動き**: `zorder_pair_maintain.rs`・`zorder_pair_maintain_always_on_top_tests.rs`・`tick_bridge.rs`・`crates/areka/src/placement/zorder_group_branch_coverage_tests.rs`・`crates/wintf/src/ecs/window/zorder_chain_tests.rs`・`crates/wintf/src/ecs/world/tick_gate_tests.rs`・`crates/areka/src/tick_gate_config_producers_tests.rs` を `f26aa1c1` の後に触ったコミットは 0。`wintf-tooltip`（✅ 10-08）は wintf に新しいファイルを足したが、これらには触れていない（同 spec の設計に「名簿の検査は行頭が `//` の行しか読み飛ばさない」とあり、B-3 と同じ檻の弱い所がもう 1 つ記録された）。
 - **触るファイル**: 前回の一覧から A-2 の spine の分（`emo2_boot/spine.rs` と `spine_*_tests.rs`）を除く。**規模**: S〜M のまま。**分割の案**: 決着だけの A 群の残りと、檻を直す B 群に分けられるが、据え置きのあいだは分けない。
-- **先に要るもの**: なし。**ファイルの重なり**: 保留の `tick-gate-adoption`（`tick_bridge.rs`・`tick_gate_tests.rs`）・`zorder-property`（B-4 の `doc/COMPAT_ARCHITECTURE.md` の行）。
+- **先に要るもの**: なし。**ファイルの重なり**: 保留の `tick-gate-adoption`（`tick_bridge.rs`・`tick_gate_tests.rs`）・`zorder-property`（B-4 の `doc/compat-architecture.md` の行）。
 - **優先度の区分**: D（据え置き）。**要件定義のモデル**: Opus。
 - **見つけた穴・古くなった記述**: 冒頭の 09-20 の節の「A-2 の spine の族だけが生きている」「`SPIN_WAIT = 30 秒`（`spine.rs`）」は古い（定数と待ちの部品は `spine_wait.rs` へ移り、族は直った）。roadmap の台帳の行の「A-2 は 10-05 に移した」は合っている。
 

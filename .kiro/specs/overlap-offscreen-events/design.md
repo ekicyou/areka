@@ -174,7 +174,7 @@ crates/areka/src/runtime_tests/
 | `areka-kanade/src/schedule/move_complete.rs`（85） | 判定の返事が置き換えたトークの知らせを通す |
 | `areka-kanade/src/schedule/sstp.rs`（333） | `accepts` から `is_greeting` を取り出す |
 | `areka-kanade/src/schedule/events.rs`（1,000） | 固定値 2 つを消し、`on_second_change` が写しの値を書く（`minute-hour-events` が先なら、直す所は `schedule/events_time.rs`）。行は減る。許す名前の表を移す（先に移っていれば触らない） |
-| `doc/ukadoc-coverage/ledger/shiori.toml`・`sakura-script.toml`、`doc/COMPAT_ARCHITECTURE.md` §8 | 実装のときに書く |
+| `doc/ukadoc-coverage/ledger/shiori.toml`・`sakura-script.toml`、`doc/compat-architecture.md` §8 | 実装のときに書く |
 
 テストの直しは 4 種類ある。
 
@@ -773,7 +773,7 @@ pub(super) fn geometry_refs(snapshot: &ExecutionSnapshot) -> [&'static str; 2];
 実装のときに書く。
 
 - `shiori.toml` の 4 行: 状態・持ち主・根拠・`note`。`OnSecondChange` の行の、Reference1・2 が固定値だという記述も実際の値に直す。`sakura-script.toml` の `\![move]`・`\![moveasync]` の `note` から、この spec を待つという文を消す。`seriko.overlap.ratio` の行は、`ukadoc-catalog-refresh` が足していれば直す。
-- `COMPAT_ARCHITECTURE.md` §8: 正典が黙る点の決め（この設計の「決めたこと」の 1・3・8・14、仮の答えの残り）、両方のイベントが台本を返すと先の `\![moveasync,cancel]` が失われうること、止める設定を持たないこと、`OnMoveComplete` より先に送ること。146 行目の「`force-overlap-events` と移動中の判定は…」を実際の動きに直す。
+- `compat-architecture.md` §8: 正典が黙る点の決め（この設計の「決めたこと」の 1・3・8・14、仮の答えの残り）、両方のイベントが台本を返すと先の `\![moveasync,cancel]` が失われうること、止める設定を持たないこと、`OnMoveComplete` より先に送ること。146 行目の「`force-overlap-events` と移動中の判定は…」を実際の動きに直す。
 - 受け手の表（`consumer_ledger.rs`）と `check_script` は、2026-12-23 の `main` ではオプションの単位で見ない。判定は足さない。`check-script-arg-checks` が先に着地していれば、同じ読み手 `parse_move_directive` を通ることをテストで確かめる。
 
 ## 仮の答えと直す所

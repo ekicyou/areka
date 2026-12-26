@@ -62,12 +62,12 @@
   - exe/dll のリソースを、座標の形と文中の画像の両方で画像として読むこと。引用符の有無を問わない。exe/dll と TIFF の `--source` を含む。
   - スクロール・消去・追記・バルーンの面の切り替えでの動き。
   - 台本の確かめ（`check_script`・strict）と `dump_balloon` での扱い、決定論のテスト、実機の確かめ。
-  - 網羅台帳 `sakura-script.toml` の座標の 3 行と、`doc/COMPAT_ARCHITECTURE.md` §8 の記載。
+  - 網羅台帳 `sakura-script.toml` の座標の 3 行と、`doc/compat-architecture.md` §8 の記載。
 - **Out of scope**:
   - 文中の画像の並び（`balloon-inline-image` が持つ）。
   - 画像の URL・プラグインのフォルダの探索・動く画像の再生（`brief.md` の決め）。
   - パスの中の環境変数・PSD などのレイヤー名。
-  - `\c[char,…]`・`\c[line,…]`。areka は実装しないと決めている（`doc/COMPAT_ARCHITECTURE.md` §8）。
+  - `\c[char,…]`・`\c[line,…]`。areka は実装しないと決めている（`doc/compat-architecture.md` §8）。
 - **Adjacent expectations**:
   - `balloon-inline-image` の実装が先に着地していること。画像の読み込み・上限・記録・台本の始まりの待ち方は、その spec の物を使う。
   - `\_l` の座標（文字の描き始めの点からの座標、`centerx`・`em` などの書き方）は変えない。座標の画像の座標は `\_l` と別の決まりである。
@@ -249,7 +249,7 @@
 #### Acceptance Criteria
 1. When 実装が終わる, the areka shall 網羅台帳 `sakura-script.toml` の座標の 3 行を実装した状態に直し、扱わない指定（URL・プラグインのフォルダ・環境変数・PSD のレイヤー名）を注記に書く。`x,y` の行（`opaque` の行の別名）の注記も、実装の後の動きに合わせる。
 2. When 実装が終わる, the areka shall 台帳の `inline` の 3 行の注記から、リソースを扱わないという記載を外す。
-3. When 実装が終わる, the areka shall 座標の原点・重なりの順・スクロール・リソースの選び方・見分け方の決めを、SSP の測りの答えとともに `doc/COMPAT_ARCHITECTURE.md` §8 に書く。URL・プラグインのフォルダ・環境変数を作らないことも、理由（議題 1）とともに書く。
+3. When 実装が終わる, the areka shall 座標の原点・重なりの順・スクロール・リソースの選び方・見分け方の決めを、SSP の測りの答えとともに `doc/compat-architecture.md` §8 に書く。URL・プラグインのフォルダ・環境変数を作らないことも、理由（議題 1）とともに書く。
 4. When 実装が終わる, the areka shall `check_script` の説明（`doc/ssp-mcp/areka-tools.md`）を要件 9 の答えに合わせる。
 
 ### Requirement 11: 確かめ

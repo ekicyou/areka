@@ -37,7 +37,7 @@
   - 互換の文書の §8 の行を、設計の「文書の文面」の 4 列のとおりに書き直す。以前の決まりを改めたことと、ukadoc が定めたら ukadoc に合わせることも書く。
   - 網羅台帳の `\f[height,数値]` の行の注記に 9 語の動きを足し、「語彙のみで大きさを変えず」の文を除く。持ち主と状態は変えない。
   - 完了: 2 つの文書が実際の動きと一致し、差分に持ち主と状態の変更が無い。`cargo test -p ukadoc-survey` が通る。
-  - _Boundary: 文書（`COMPAT_ARCHITECTURE.md`・`sakura-script.toml`）_
+  - _Boundary: 文書（`compat-architecture.md`・`sakura-script.toml`）_
   - _Depends: 2_
   - _Dispatch: mechanical — 文面を設計が示している_
   - _Requirements: 5.1, 5.2, 5.3, 5.4_

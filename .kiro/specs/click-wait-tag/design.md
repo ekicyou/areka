@@ -1051,7 +1051,7 @@ SSP でなく areka の Windows の実行で確かめる物は次のとおりで
 |---|---|
 | `doc/ukadoc-coverage/ledger/sakura-script.toml:5585-5603` | `\x`・`\x[noclear]` の状態・持ち主・注記 |
 | `doc/ukadoc-coverage/ledger/assets.toml:816-848` と `:713` の注記 | `clickwaitmarker.*` の 3 行。「印を出すのは talk-fast-forward」の語 |
-| `doc/COMPAT_ARCHITECTURE.md` §8（196 行目） | `\x` の行を実装後の姿にし、Q1〜Q19 と「設計の決定」4・9・15・20 を、測った SSP の版と答えを添えて書く |
+| `doc/compat-architecture.md` §8（196 行目） | `\x` の行を実装後の姿にし、Q1〜Q19 と「設計の決定」4・9・15・20 を、測った SSP の版と答えを添えて書く |
 | `doc/ssp-mcp/areka-tools.md`（検出点と同時） | 検出点の表（16 → 21 行）・⑶ の表（17 → 22 行）・種類と文面の表（11 → 14 行）。知らないタグの見本の `\x` を `\y` に替える |
 | 同（最後） | 引き継いだ選択肢を診ないこと |
 | `vendors/sample_ghost/README.md`・既定のバルーンの `readme.txt` | 絵の数と印の説明 |

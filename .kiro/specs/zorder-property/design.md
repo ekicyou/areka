@@ -218,7 +218,7 @@ crates/
 
 | ファイル | 変えること |
 |---|---|
-| `doc/COMPAT_ARCHITECTURE.md` 8 節（256・257 行目） | 「提供しない」の行を、読み書きを提供する内容へ。所有の相互参照の行からこの名前の先送りを外す。requirements.md の「決めたこと」1〜8 を理由と一緒に載せる。SHIORI の値の先頭の空白（下の「書き込みの入口ごとの違い」）と、空文字列を書いた後でもシェルの切り替え・シェルの読み直し・descript の読み直しで descript の組が戻ることも書く |
+| `doc/compat-architecture.md` 8 節（256・257 行目） | 「提供しない」の行を、読み書きを提供する内容へ。所有の相互参照の行からこの名前の先送りを外す。requirements.md の「決めたこと」1〜8 を理由と一緒に載せる。SHIORI の値の先頭の空白（下の「書き込みの入口ごとの違い」）と、空文字列を書いた後でもシェルの切り替え・シェルの読み直し・descript の読み直しで descript の組が戻ることも書く |
 | `doc/ukadoc-coverage/ledger/property.toml:1137` | 状態は `degraded`（動くが正典どおりではない）のままにする。正典の項は前後の形を含み、本機能はそれを断るためである。注記を実際の動きへ書き直し、`owner` を `zorder-front-back` へ替える。`implemented` にするのは `zorder-front-back` である |
 | `doc/ukadoc-coverage/report/property.md`・`summary.md` | 台帳を直した後に `cargo run -p ukadoc-survey` の `report` と `report-summary` で作り直す（作り直さないと整合の検査が赤になる） |
 | `doc/ssp-mcp/areka-tools.md`（353〜412 行目） | 答えの表に 2 行、名前で書ける値の一覧、層ごとの寿命の文 |
@@ -578,7 +578,7 @@ SHIORI の `SetProperty` では、値の先頭の空白が届く前に落ちる�
 | 台本が `settle` を待つ時間 | ふだんは 1 ミリ秒未満、番人がファイルへ書いている最中でも 16 ミリ秒未満 | 今のコードで `\![set,property,自由な名前,値]\![get,property,…]` をくり返し、`settle` の前後の時刻の差を見る。記憶の書き込みと重ねた場合も測る | `prop_set_script_sink.rs` の待つ所。書きの列を通さず、台本のスレッドから住み場所へ直に書く形に替える |
 | 同じ並びを書いたとき、窓への書き込みが出ないこと | 出ない。計画の区間の番号だけが変わり、操作は 0 件（`wintf/src/ecs/window/zorder_chain.rs:253-305`、`zorder_chain_apply.rs:205-240`） | 今のコードで `\![reset,zorder]\![set,zorder,1,0]` を 2 回流し、適用の記録が「変化なし」になるかを見る | `replace_all`。中身と形が同じ台本の組は、前の番号を使い回す |
 
-SSP で空文字列を書いたときに descript の組も外れるかは、確かめていない。要件で決めた扱いなので、違いが分かったら `doc/COMPAT_ARCHITECTURE.md` に書く。
+SSP で空文字列を書いたときに descript の組も外れるかは、確かめていない。要件で決めた扱いなので、違いが分かったら `doc/compat-architecture.md` に書く。
 
 ## 実装の順序
 

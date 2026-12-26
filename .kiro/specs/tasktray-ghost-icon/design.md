@@ -159,7 +159,7 @@ crates/areka/tests/reactor_real_run/
 - `crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`（284） — 受け口 13 → 14。
 - `crates/areka/src/tick_gate_config_producers_tests.rs` — `WakingSender` を名指す本番のファイルの一覧に `tray_icon_cue.rs` の 1 行（64 → 65）。
 - `crates/areka/tests/reactor_real_run/tray.rs`（802） — `tray_script_run.rs` をつなぐ 2 行だけ。`tray_restart.rs` は、立ち上げ直しと拡大率の道具の見える範囲だけを広げてよい。
-- `README.md`・`dist/README.txt`・`doc/COMPAT_ARCHITECTURE.md`・`doc/ukadoc-coverage/ledger/sakura-script.toml` — 要件 9。`doc/ukadoc-coverage/report/` は道具（`ukadoc-survey` の `report`・`report-summary`）で作り直す。
+- `README.md`・`dist/README.txt`・`doc/compat-architecture.md`・`doc/ukadoc-coverage/ledger/sakura-script.toml` — 要件 9。`doc/ukadoc-coverage/report/` は道具（`ukadoc-survey` の `report`・`report-summary`）で作り直す。
 
 `crates/areka/src/main.rs` は直さない（`seat_cues::cue_sinks` と `reactor::register` の名前が変わらないため）。`seat_icons_tests.rs` も直さず、今の動きが変わっていないことの確かめに使う（7.1）。どのファイルも 1,000 行を超えない。
 
@@ -646,7 +646,7 @@ W1 の 2 つの上限は、測る前に置いた目安で、根拠になる計�
 ## 文書の直し
 
 - `README.md`・`dist/README.txt`: 絵と文言の説明に「ゴーストの台本で替わることがある」を足し、「重ねると areka/ゴーストの名前 と出る」を「ふだんは」と分かる書き方に直す（9.1）。
-- `doc/COMPAT_ARCHITECTURE.md`: 通知領域のアイコンの文言の行の近くに、差し替えの行を足す。書くのは、テキストの省略・断ったときに何も替えないこと・効いている期間・再生の指定・`--` で始まる字の扱い（9.2）。
+- `doc/compat-architecture.md`: 通知領域のアイコンの文言の行の近くに、差し替えの行を足す。書くのは、テキストの省略・断ったときに何も替えないこと・効いている期間・再生の指定・`--` で始まる字の扱い（9.2）。
 - 網羅台帳: 行の `status` は `degraded` にする（動くが、絵が動かない分だけ正典と違うため）。`owner` の登記は、この文書だけのウェーブでは行わず、実装のときに行う。値は、descript の `icon` の行と同じく、残りを持つ `tasktray-icon-animation` にする（9.3）。
 
 ## 話し合いで決めたことと、残る危険

@@ -47,7 +47,7 @@
 - 着せ替えの命令は、パーツ 1 つずつ当ててから姿を 1 回だけ出す。適用形・トグル形・カテゴリ単位の形が動く。`bind` と `bind-noevent` の違いは記録の名前の欄だけにある。
 - 記録に残るのは命令に書かれたパーツだけで、排他で脱げたパーツは残らない。
 - ゴーストの読み直しは、着せ替えを `\![bind,…]` と同じ合図で戻す（`crates/areka-runtime/src/shell_carry.rs` 416 行目）。このままイベントを送るようにすると、読み直しのたびに届いてしまう。
-- シェルを切り替えると、着せ替えは新しいシェルの既定に戻る（`doc/COMPAT_ARCHITECTURE.md` §8）。
+- シェルを切り替えると、着せ替えは新しいシェルの既定に戻る（`doc/compat-architecture.md` §8）。
 - サムネイルの名前とカテゴリのオプション（`mustselect`・`multiple`）は、シェルの `descript.txt` から読めている。`bindgroup*.addid` は、どの綴りも読んでいない。リポジトリにある検体のシェルに、`addid` を書いた物は無い。
 - 着せ替えの保存と、着せ替えのメニューは無い。
 
@@ -140,7 +140,7 @@ A5 の例: 1 本の台本で、`\![bind,…]` で X を着せ、`\![bind-noevent
   - `bindgroup*.addid`（`sakura.`・`kero.`・`char*.` の 3 つの綴り）の読みと、連れの着脱。
   - 並走の流れの中の `\![bind,…]` を知らせること。
   - SSP での測り（M9 を除く M1〜M17）と、仮の答えの直し。
-  - 決定論のテスト・網羅台帳 `doc/ukadoc-coverage/ledger/shiori.toml` の 2 行と `assets.toml` の `addid` の 3 行・`doc/COMPAT_ARCHITECTURE.md` §8 の行。
+  - 決定論のテスト・網羅台帳 `doc/ukadoc-coverage/ledger/shiori.toml` の 2 行と `assets.toml` の `addid` の 3 行・`doc/compat-architecture.md` §8 の行。
 - **Out of scope**:
   - 着せ替えのメニューそのもの（`popup-menu-shell-look`）。
   - `\![bind,…]` の読み方・名前の解決・`mustselect` などの当て方と、その記録の量。
@@ -279,7 +279,7 @@ A5 の例: 1 本の台本で、`\![bind,…]` で X を着せ、`\![bind-noevent
 3. The areka のテスト shall ぱすたのように、1 本の台本で全部のパーツを脱がせてから同じパーツを着せ直したときに、どちらのイベントも送らないことを確かめる。
 4. The areka のテスト shall ゴーストの読み直しで着せ替えを戻しても `OnDressupChanged` を送らず、戻した後の姿が変更の前と同じであることを確かめる。
 5. When 実装が終わった, the 網羅台帳 shall `OnDressupChanged` と `OnNotifyDressupInfo` の行に、実装の状態と根拠を持つ。`\![bind,…]`・`\![bind-noevent,…]` の行の、どちらからもイベントを送らないという記述も、実物に合わせる。`addid` の 3 行（`sakura.`・`kero.`・`char*.`）も同じに扱う。
-6. When 実装が終わった, the `doc/COMPAT_ARCHITECTURE.md` §8 shall 正典が黙る点（M9 を除く M1〜M17）の決めと根拠を持ち、SSP と違う所があれば違いも持つ。
+6. When 実装が終わった, the `doc/compat-architecture.md` §8 shall 正典が黙る点（M9 を除く M1〜M17）の決めと根拠を持ち、SSP と違う所があれば違いも持つ。
 7. The areka のテスト shall 最後の `OnDressupChanged` の返事の台本が、一覧を送る前に別の着せ替えを脱がせる場面で、今の組の一覧は脱がせる前の値のままで、脱がせた分が次の知らせの組に必ず入ることを確かめる。
 
 ### Requirement 11: 連れ立って着せる着せ替え（`bindgroup*.addid`）

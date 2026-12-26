@@ -88,7 +88,7 @@
 ## 2026-12-07 棚卸51の再測定（main 92e740f6）
 
 - **前提の変化**: `talk-script-metadata`・`dola-interrupt-ticks` は着地済み（相対パスは `areka_sakura::talk_path::resolve`・付帯情報は `areka_talk::TalkMeta`）。v0.2.0 の `windows-rs-migration` が `windows` 0.62 をやめて `windows-bindgen` の束縛へ移すので、Approach の「今使っている `windows` クレートで呼べる」は古い＝Media Foundation（と XAudio2）は移行の後の束縛で呼ぶ。音のクレート・Media Foundation の呼び出しは今も 0。
-- **触るファイル**: `crates/areka-parsers/src/sakura/{lexer,decode}.rs`（`\_V` は `lexer.rs` の `NO_ARG_TAGS`〔100 行〕・`\_v` の綴りの長さは `bare_tag_len`〔340 行付近〕）・`crates/areka-sakura/src/compile.rs`・`crates/areka-runtime/src/consumer_ledger.rs`（行を足す）と `crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`・`crates/areka-sylphya/src/vocab/dotted.rs`（18 葉）と値を出す側・受け口の登録（`crates/areka-session/src/runtime_boot.rs` か `crates/areka-ghost/src/runtime.rs`）・新しい再生の置き場（新しいクレートなら `Cargo.toml`・`Cargo.lock` も）・網羅台帳の行・`doc/COMPAT_ARCHITECTURE.md`。
+- **触るファイル**: `crates/areka-parsers/src/sakura/{lexer,decode}.rs`（`\_V` は `lexer.rs` の `NO_ARG_TAGS`〔100 行〕・`\_v` の綴りの長さは `bare_tag_len`〔340 行付近〕）・`crates/areka-sakura/src/compile.rs`・`crates/areka-runtime/src/consumer_ledger.rs`（行を足す）と `crates/areka/src/runtime_tests/consumer_ledger_agreement_tests.rs`・`crates/areka-sylphya/src/vocab/dotted.rs`（18 葉）と値を出す側・受け口の登録（`crates/areka-session/src/runtime_boot.rs` か `crates/areka-ghost/src/runtime.rs`）・新しい再生の置き場（新しいクレートなら `Cargo.toml`・`Cargo.lock` も）・網羅台帳の行・`doc/compat-architecture.md`。
 - **規模**: 20〜26 タスク（pasta の依頼 04 の「`loop` の直後の `option` は最初の音から効く」・`\![play,again]`・進めても時間で進む、を足した見立て）。30 を超えないので分けない。
 - **先に要るもの**: 働きの上では無い（v0.5.0 の先頭）。ただし Media Foundation を呼ぶコードは `windows` の型を新しく使うので、`windows-rs-migration` の着地の後に取る（先に書くと移行で書き直しになる）。
 - **優先度の区分**: C（ukadoc の拾い残し＝正典の音のタグ）。

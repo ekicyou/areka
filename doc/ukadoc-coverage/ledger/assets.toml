@@ -712,7 +712,7 @@ note = """
 書かれた名前の絵がバルーンのフォルダに無ければ、その順で探し直し、名前と番号を添えた warn! を出す。スコープごとに名前を変えたいときは面ごとの設定ファイル（balloonk*s.txt など）に書けば変わる（SSP の claudia バルーンが同じ使い方をしている）。
 絵は大小を区別せずに照らし、`.png` と `.webp` を探す（同じ名前・番号に両方在れば `.png`・areka の拡張・balloon-webp-names）。同じ名前の選び方を、クリック待ちの印の名前（clickwait 系・名前の鍵 clickwaitmarker.filename）にも使える形にしてある（印を出すのは talk-fast-forward）。
 シェルの balloon.*ブレスに書いた同じ鍵は、シェル内バルーン（箱）の矢印の絵の名前として読む。箱の絵はシェルのフォルダを先に探し、無い番号はそのスコープの普通のバルーンが解いた矢印の絵を使う。
-正典が黙る所と正典から離れた所の areka の決め（出る条件・送る量・話し終えた後の押下・当たり・座標なしの置き場・新しい文字・箱の絵のフォルダ・箱の上のホイール・名前の絵が無いときの戻り・縦書きの読み・面の切り替えでの位置）は doc/COMPAT_ARCHITECTURE.md の §8 に、SSP 2.9.26 で測った答えとともに書いた。
+正典が黙る所と正典から離れた所の areka の決め（出る条件・送る量・話し終えた後の押下・当たり・座標なしの置き場・新しい文字・箱の絵のフォルダ・箱の上のホイール・名前の絵が無いときの戻り・縦書きの読み・面の切り替えでの位置）は doc/compat-architecture.md の §8 に、SSP 2.9.26 で測った答えとともに書いた。
 前の担当 spec は balloon-canon-residue（付属画像族のスコープ別対応を持つ）。
 束: 送り読みの矢印・読む経路が無い（先に要る仕組み: バルーンに付属する画像の族）。束の順位: 6——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、読む経路が無かった当時の仕分けの綴りをそのまま残している（同じ束のほかの項目と揃えるため。優先度は変えていない）。
@@ -732,7 +732,7 @@ note = """
 値は横の位置で、0 以上は画像の左上から、マイナスは画像の右端・下端から、`--数値` はマイナスの座標そのもの（正典の脚注 *1）。縦書きでも座標の意味は入れ替えない。数として読めない値は書かれていないものとして扱い、鍵と値を添えた warn! をスコープにつき 1 回出す。
 役目: 古い側（横書きでは上・縦書きでは右）に押し出された行があるときに出す矢印の左上の位置。x と y の片方でも書かれていなければ、SSP 2.9.26 で測った置き場（arrow0 は右端から 20・上から 15、arrow1 は右端から 20・下から 15）に置く。
 シェルの balloon.*ブレスに書いた同じ鍵は、シェル内バルーン（箱）の矢印の位置として、箱の左上を原点に同じ決まりで読む。
-正典が黙る所と正典から離れた所の areka の決め（出る条件・送る量・話し終えた後の押下・当たり・座標なしの置き場・新しい文字・箱の絵のフォルダ・箱の上のホイール・名前の絵が無いときの戻り・縦書きの読み・面の切り替えでの位置）は doc/COMPAT_ARCHITECTURE.md の §8 に、SSP 2.9.26 で測った答えとともに書いた。
+正典が黙る所と正典から離れた所の areka の決め（出る条件・送る量・話し終えた後の押下・当たり・座標なしの置き場・新しい文字・箱の絵のフォルダ・箱の上のホイール・名前の絵が無いときの戻り・縦書きの読み・面の切り替えでの位置）は doc/compat-architecture.md の §8 に、SSP 2.9.26 で測った答えとともに書いた。
 前の担当 spec は balloon-canon-residue（付属画像族のスコープ別対応を持つ）。
 束: 送り読みの矢印・読む経路が無い（先に要る仕組み: バルーンに付属する画像の族）。束の順位: 6——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、読む経路が無かった当時の仕分けの綴りをそのまま残している（同じ束のほかの項目と揃えるため。優先度は変えていない）。
@@ -752,7 +752,7 @@ note = """
 値は縦の位置で、0 以上は画像の左上から、マイナスは画像の右端・下端から、`--数値` はマイナスの座標そのもの（正典の脚注 *1）。縦書きでも座標の意味は入れ替えない。数として読めない値は書かれていないものとして扱い、鍵と値を添えた warn! をスコープにつき 1 回出す。
 役目: 古い側（横書きでは上・縦書きでは右）に押し出された行があるときに出す矢印の左上の位置。x と y の片方でも書かれていなければ、SSP 2.9.26 で測った置き場（arrow0 は右端から 20・上から 15、arrow1 は右端から 20・下から 15）に置く。
 シェルの balloon.*ブレスに書いた同じ鍵は、シェル内バルーン（箱）の矢印の位置として、箱の左上を原点に同じ決まりで読む。
-正典が黙る所と正典から離れた所の areka の決め（出る条件・送る量・話し終えた後の押下・当たり・座標なしの置き場・新しい文字・箱の絵のフォルダ・箱の上のホイール・名前の絵が無いときの戻り・縦書きの読み・面の切り替えでの位置）は doc/COMPAT_ARCHITECTURE.md の §8 に、SSP 2.9.26 で測った答えとともに書いた。
+正典が黙る所と正典から離れた所の areka の決め（出る条件・送る量・話し終えた後の押下・当たり・座標なしの置き場・新しい文字・箱の絵のフォルダ・箱の上のホイール・名前の絵が無いときの戻り・縦書きの読み・面の切り替えでの位置）は doc/compat-architecture.md の §8 に、SSP 2.9.26 で測った答えとともに書いた。
 前の担当 spec は balloon-canon-residue（付属画像族のスコープ別対応を持つ）。
 束: 送り読みの矢印・読む経路が無い（先に要る仕組み: バルーンに付属する画像の族）。束の順位: 6——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、読む経路が無かった当時の仕分けの綴りをそのまま残している（同じ束のほかの項目と揃えるため。優先度は変えていない）。
@@ -772,7 +772,7 @@ note = """
 値は横の位置で、0 以上は画像の左上から、マイナスは画像の右端・下端から、`--数値` はマイナスの座標そのもの（正典の脚注 *1）。縦書きでも座標の意味は入れ替えない。数として読めない値は書かれていないものとして扱い、鍵と値を添えた warn! をスコープにつき 1 回出す。
 役目: 手動で戻している間に新しい側（横書きでは下・縦書きでは左）に見えていない行があるときに出す矢印の左上の位置。x と y の片方でも書かれていなければ、SSP 2.9.26 で測った置き場（arrow0 は右端から 20・上から 15、arrow1 は右端から 20・下から 15）に置く。
 シェルの balloon.*ブレスに書いた同じ鍵は、シェル内バルーン（箱）の矢印の位置として、箱の左上を原点に同じ決まりで読む。
-正典が黙る所と正典から離れた所の areka の決め（出る条件・送る量・話し終えた後の押下・当たり・座標なしの置き場・新しい文字・箱の絵のフォルダ・箱の上のホイール・名前の絵が無いときの戻り・縦書きの読み・面の切り替えでの位置）は doc/COMPAT_ARCHITECTURE.md の §8 に、SSP 2.9.26 で測った答えとともに書いた。
+正典が黙る所と正典から離れた所の areka の決め（出る条件・送る量・話し終えた後の押下・当たり・座標なしの置き場・新しい文字・箱の絵のフォルダ・箱の上のホイール・名前の絵が無いときの戻り・縦書きの読み・面の切り替えでの位置）は doc/compat-architecture.md の §8 に、SSP 2.9.26 で測った答えとともに書いた。
 前の担当 spec は balloon-canon-residue（付属画像族のスコープ別対応を持つ）。
 束: 送り読みの矢印・読む経路が無い（先に要る仕組み: バルーンに付属する画像の族）。束の順位: 6——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、読む経路が無かった当時の仕分けの綴りをそのまま残している（同じ束のほかの項目と揃えるため。優先度は変えていない）。
@@ -792,7 +792,7 @@ note = """
 値は縦の位置で、0 以上は画像の左上から、マイナスは画像の右端・下端から、`--数値` はマイナスの座標そのもの（正典の脚注 *1）。縦書きでも座標の意味は入れ替えない。数として読めない値は書かれていないものとして扱い、鍵と値を添えた warn! をスコープにつき 1 回出す。
 役目: 手動で戻している間に新しい側（横書きでは下・縦書きでは左）に見えていない行があるときに出す矢印の左上の位置。x と y の片方でも書かれていなければ、SSP 2.9.26 で測った置き場（arrow0 は右端から 20・上から 15、arrow1 は右端から 20・下から 15）に置く。
 シェルの balloon.*ブレスに書いた同じ鍵は、シェル内バルーン（箱）の矢印の位置として、箱の左上を原点に同じ決まりで読む。
-正典が黙る所と正典から離れた所の areka の決め（出る条件・送る量・話し終えた後の押下・当たり・座標なしの置き場・新しい文字・箱の絵のフォルダ・箱の上のホイール・名前の絵が無いときの戻り・縦書きの読み・面の切り替えでの位置）は doc/COMPAT_ARCHITECTURE.md の §8 に、SSP 2.9.26 で測った答えとともに書いた。
+正典が黙る所と正典から離れた所の areka の決め（出る条件・送る量・話し終えた後の押下・当たり・座標なしの置き場・新しい文字・箱の絵のフォルダ・箱の上のホイール・名前の絵が無いときの戻り・縦書きの読み・面の切り替えでの位置）は doc/compat-architecture.md の §8 に、SSP 2.9.26 で測った答えとともに書いた。
 前の担当 spec は balloon-canon-residue（付属画像族のスコープ別対応を持つ）。
 束: 送り読みの矢印・読む経路が無い（先に要る仕組み: バルーンに付属する画像の族）。束の順位: 6——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、読む経路が無かった当時の仕分けの綴りをそのまま残している（同じ束のほかの項目と揃えるため。優先度は変えていない）。
@@ -1743,7 +1743,7 @@ note = """
 壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。語彙外の値（`font.underline,yes` など）は記録が出る——areka-emo-text の balloon_overrides が受け口と同じ判定で事前に検証し、warn! でキー・値・理由を 1 度残す。
 areka-parsers の balloon::map_merged が完全一致で引いて文字列のまま持ち上げ（BalloonModel::font_decoration_raw）、areka-emo-text の balloon_overrides（draw::ResolvedFont::resolve_with_background から呼ぶ）が \\f と同じ形のトークン列にして look::LookLayers::from_balloon の font_overrides へ渡し、既定の見た目に載る。担当 spec は areka-P0-balloon-font-descript-keys。
 線の位置は DirectWrite の既定に委ね、areka は書字方向ごとに描き分けない。縦書きの実測は 2 方向とも列の左側で、縦書きの写像の行が定める「列の右側」とは一致しない（自前で線を描いて合わせることはしない）。
-[転記元: doc/COMPAT_ARCHITECTURE.md の「\\f[align]／\\f[valign]／下線の縦書き写像」の行・「縦書きの下線・打ち消し線の位置」の行]
+[転記元: doc/compat-architecture.md の「\\f[align]／\\f[valign]／下線の縦書き写像」の行・「縦書きの下線・打ち消し線の位置」の行]
 束: 台詞の書体・正典どおりに動く（先に要る仕組み: バルーンの文字描画）。束の順位: 11——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -2393,7 +2393,7 @@ note = """
 areka はバルーンのフォルダ直下の descript.txt のこの欄を、バルーン 1 つにつき 1 回読む。面ごとの balloons*s.txt などに書いた `use_self_alpha` は見ない。読む場所は areka-emo-present の balloon::load_balloon_declarations（記録を出さない読みは balloon::load_balloon_declarations_quiet）で、値の読み取りは同じクレートの self_alpha::read_use_self_alpha を通る（シェルの `seriko.use_self_alpha` と同じ読み手）。値は前後の空白を除き、英字の大小を区別せずに比べる。
 描き分けは 4 通りで、扱いを決めるのは areka-emo-atlas の normalize::Normalizer::plan の 1 か所である。`1`／`true` は絵の α を使い、α の無い絵は左上 1 画素と同じ色を抜く。`full` は絵の α を使い、α の無い絵は全面を不透明にする（抜かない）。`0` は α を捨てて全面を不透明にしてから左上の色を抜く。宣言が無い（行が無い・値が読めない）ときは絵の中身を見て、α が 255 未満の画素が 1 つでもあれば α を使い、無ければ左上の色を抜く。
 正典どおりでない残りが 2 つあるので、状態は縮退である。⑴ `.pna` は使わない。添えてあっても `.pna` が無いときと同じに描き、フォルダ直下の `.pna` の数（areka が読まない絵に添えた物も含む）を `warn!` で残す（開発者方針）。⑵ 宣言が無いときの決まりは areka 独自である。正典の既定は `0` だが、areka は α を持つ絵を α どおりに描くことを先にした（開発者裁定 2026-10-05）。宣言が書いてあるときは正典どおりに描き分ける。
-この扱いは doc/COMPAT_ARCHITECTURE.md の §8「沈黙ルール対応表」のバルーンの透過の行に、シェルとバルーンで共通の決まりとして登記してある。
+この扱いは doc/compat-architecture.md の §8「沈黙ルール対応表」のバルーンの透過の行に、シェルとバルーンで共通の決まりとして登記してある。
 シェルの descript にある `seriko.use_self_alpha` は綴りの違う別の項目である。決まりは同じだが、行は別に持つ。
 経緯: 2026-10-05 までは宣言を読まず、常に `use_self_alpha,1` 相当で描いていた（開発者裁定 2026-09-18・担当は areka-P0-default-balloon-bundle）。その裁定は 2026-10-05 の裁定で上書きされた。
 担当 spec は areka-P0-self-alpha-declaration。同 spec がこの欄を読む経路を作り、§8 の行とこの記述を書き直した。
@@ -2611,7 +2611,7 @@ values = ["装い"]
 links = []
 note = """
 実装済み。areka-ghost の catalog::standard_balloon_keys がゴーストの ghost/master/descript.txt を 1 回だけ読み、この欄を StandardBalloonKeys の balloon に持つ（鍵は大文字と小文字を区別せずに引き、値は前後の空白を落とすだけで読み替えない。空の値は書かれていないものとする）。起動時とゴーストの切替の両方で、areka の boot_config::resolve_balloon_for_ghost がこれを集めて boot_resolve::resolve_balloon の鎖へ渡す。鎖の段の並びは 起動の引数 → そのゴーストの前回の記憶 → descript の指定（default.balloon.path → この欄）→ 同梱の最初の 1 個 → 唯一 → 既定 → 無作為 で、この欄は default.balloon.path が書かれていないか当たらなかったときだけ突き合わせる。突き合わせは、根のバルーンの置き場（<根>/balloon/）に列挙されるバルーンの descript.txt の name が一致する最初のもの（列挙の並び＝フォルダ名の昇順）を先に、name が 1 つも一致しないときに限りフォルダ名が一致するものを採る（どちらも大文字と小文字を区別する完全一致で、実行中の \\![change,balloon,バルーン名] のふつうの名前と同じ答えになる）。random・lastinstalled は特別に解かず、他の値と同じに突き合わせる。当たればこの段で決まり、起動の記録 balloon_resolved とゴーストの切替の記録 switch_balloon_resolved の route に Descript が載る。ゴーストのフォルダの中の balloon/ は探さない（areka-P0-ghost-inner-balloon）。
-前回の記憶は起動が成功するたびに書かれるので、この指定が効くのは記憶を持たないゴーストだけである（一度起動したゴーストは、利用者がメニューで選び直すまで記憶のバルーンのまま）。段の並びと読み方は doc/COMPAT_ARCHITECTURE.md の §8 に登記した。
+前回の記憶は起動が成功するたびに書かれるので、この指定が効くのは記憶を持たないゴーストだけである（一度起動したゴーストは、利用者がメニューで選び直すまで記憶のバルーンのまま）。段の並びと読み方は doc/compat-architecture.md の §8 に登記した。
 壊れ方: 該当なし。areka はこの欄を読み、バルーンを決める段に使っている。記録: 当たらないとき warn!（descript_balloon_not_found・鍵 key=balloon・書かれていた値 value・バルーンの置き場 balloon_store）を 1 件残して次の段へ進む。
 担当 spec は areka-P0-ghost-standard-balloon。
 束: 既定で着せる吹き出し・読む経路が無い（先に要る仕組み: ゴーストとシェルの descript の転記層）。束の順位: 34——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
@@ -2811,7 +2811,7 @@ note = """
 壊れ方: 見た目の差。記録: warn!・debug!。areka はこの欄を正典どおりに読んで使うので、正典どおりに書かれた値については崩れる先が無い。三段のうち最も弱い段を選んだ。
 2026-10-30 から読んで使う（shell-mouse-cursor）。areka の runtime::shell_cursor_table::read_ghost_cursor_keys が、ゴーストの読み込み・切り替え・読み直しのたびにこの欄を読む（読む所に正典 URL を置いた）。値には cursorブレスと同じく 10 種の `system:` の名前と `.cur`・`.ani` のファイル名を書け、ファイルはシェルのフォルダ → `ghost\\master` の順で探す（正典のプロパティ `currentghost.mousecursor` の探し方に合わせた）。読めない値・無いファイル・壊れたファイル・フォルダの外を指す名前は warn! を 1 回出して、この差し替えを使わない。cursorブレスに行がある場面ではブレスの形を使い、この欄を使わない。キーは綴りどおりに引く（`MouseCursor` のような大文字混じりの綴りは拾わない。SSP の扱いは測っていない）。
 役目: 当たり判定名が `bust` 以外の乗る形・押す形と、右を押す形の既定（`system:finger`）の代わりに出す。`mousecursor` と旧い綴りの `cursor` の両方があれば `mousecursor` を使い、使わなかった `cursor` の値を warn! で残す。
-正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/COMPAT_ARCHITECTURE.md の §8 に書いた。
+正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/compat-architecture.md の §8 に書いた。
 この見出しは新旧の綴りを 1 つにまとめているので、別名の行は作らない。登場した版はカタログが持つ唯一の値を写したが、正典本文がその版として書いているのは `mousecursor` と書けるようになった時期であって、欄そのものが現れた時期ではない。
 バルーンの descript にも同じ見出しがあるが、それは別の項目である。ページを決めてから引くこと。
 選択肢の目印を飾る `cursor.` で始まる欄はバルーンの定義の側にあり（担当は choice-marker-styling）、この欄とは別である。名前が似ているだけなので一緒に扱わない。
@@ -2832,7 +2832,7 @@ note = """
 壊れ方: 見た目の差（区切りを含む相対パスで書いたバルーンは選ばれず、次の段で決まったバルーンが着く）。記録: 当たらないとき warn!（descript_balloon_not_found・鍵 key=default.balloon.path・書かれていた値 value・バルーンの置き場 balloon_store）を 1 件残して次の段へ進む。
 areka-ghost の catalog::standard_balloon_keys がゴーストの ghost/master/descript.txt を 1 回だけ読み、この欄を StandardBalloonKeys の default_balloon_path に持つ（鍵は大文字と小文字を区別せずに引き、値は前後の空白を落とすだけで読み替えない。空の値は書かれていないものとする）。起動時とゴーストの切替の両方で、areka の boot_config::resolve_balloon_for_ghost がこれを集めて boot_resolve::resolve_balloon の鎖へ渡す。鎖の段の並びは 起動の引数 → そのゴーストの前回の記憶 → descript の指定（この欄 → balloon）→ 同梱の最初の 1 個 → 唯一 → 既定 → 無作為 で、balloon と両方が書かれていればこの欄を先に突き合わせ、当たらなかったときに限り balloon へ進む（当たれば balloon は突き合わせない）。当たればこの段で決まり、起動の記録 balloon_resolved とゴーストの切替の記録 switch_balloon_resolved の route に Descript が載る。
 正典との違い: 正典はこの欄を標準で使うバルーンの相対パスとしているが、areka は起点を根のバルーンの置き場（<根>/balloon/）とし、値をその直下のフォルダ名 1 段として、フォルダ名と大文字と小文字を区別する完全一致で突き合わせるだけである。..・絶対パス・区切り（\\ と /）を含む値（../balloon/x・balloon/x・x/・C:\\balloon\\x）は読み替えず、当たらなかったものとする。ゴーストのフォルダの中の balloon/ は探さない（別 spec の areka-P0-ghost-inner-balloon が扱う）。
-前回の記憶は起動が成功するたびに書かれるので、この指定が効くのは記憶を持たないゴーストだけである（一度起動したゴーストは、利用者がメニューで選び直すまで記憶のバルーンのまま）。段の並びと読み方は doc/COMPAT_ARCHITECTURE.md の §8 に登記した。
+前回の記憶は起動が成功するたびに書かれるので、この指定が効くのは記憶を持たないゴーストだけである（一度起動したゴーストは、利用者がメニューで選び直すまで記憶のバルーンのまま）。段の並びと読み方は doc/compat-architecture.md の §8 に登記した。
 担当 spec は areka-P0-ghost-standard-balloon。
 束: 既定で着せる吹き出し・読む経路が無い（先に要る仕組み: ゴーストとシェルの descript の転記層）。束の順位: 34——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 根拠の場所: crates/areka-ghost/src/catalog.rs の StandardBalloonKeys の default_balloon_path の欄の上の正典 URL の行。
@@ -3082,7 +3082,7 @@ links = []
 note = """
 壊れ方: 見た目の差。記録: warn!。areka はこの項目を正典どおりに読んで使う。0 以上の整数として読めない値を書いたときは組み込みの既定の面（相方側は 10）を使い、`descript_value_unreadable` の記録を 1 件残す。
 areka の placement::descript_window_keys::read_default_surfaces がゴーストの descript から読み（別名の `char1.` より `kero.` を先に引く・窓の置き方のほかの欄と同じ優先）、起動とゴーストの切り替えで窓の大きさを測る面と、ゴーストの読み直しとシェルの切り替えで出していた面が無いときの戻り先に使う。シェルの descript からは読まない。
-指した面がシェルに無いときは組み込みの既定の面へ落とし、測りでは `default_surface_missing`、シェルの切り替えでは `shell_switch_surface_fell_back` の記録を残す（正典が黙る点の扱いは doc/COMPAT_ARCHITECTURE.md の §8）。
+指した面がシェルに無いときは組み込みの既定の面へ落とし、測りでは `default_surface_missing`、シェルの切り替えでは `shell_switch_surface_fell_back` の記録を残す（正典が黙る点の扱いは doc/compat-architecture.md の §8）。
 よく似た綴りが別ドメインのプロパティの側にもあるが、そちらはスコープの接頭辞を持たない別の項目で、areka-sylphya の vocab::SET_EFFECTIVE が書き込みの効く名前として予約しているだけである（書き込みそのものは行わない）。名前で引かず、ページを決めてから引くこと。
 担当 spec は descript-window-keys。相方側の綴りも同じ spec が本体側と同じ読みで読む。
 束: 最初に出るサーフェス・読む経路が無い（先に要る仕組み: ゴーストとシェルの descript の転記層）。束の順位: 32——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
@@ -3152,7 +3152,7 @@ note = """
 壊れ方: 見た目の差。記録: warn!・debug!。areka はこの欄を正典どおりに読んで使うので、正典どおりに書かれた値については崩れる先が無い。三段のうち最も弱い段を選んだ。
 2026-10-30 から読んで使う（shell-mouse-cursor）。areka の runtime::shell_cursor_table::read_ghost_cursor_keys が、ゴーストの読み込み・切り替え・読み直しのたびにこの欄を読む（読む所に正典 URL を置いた）。値には cursorブレスと同じく 10 種の `system:` の名前と `.cur`・`.ani` のファイル名を書け、ファイルはシェルのフォルダ → `ghost\\master` の順で探す（正典のプロパティ `currentghost.mousecursor` の探し方に合わせた）。読めない値・無いファイル・壊れたファイル・フォルダの外を指す名前は warn! を 1 回出して、この差し替えを使わない。cursorブレスに行がある場面ではブレスの形を使い、この欄を使わない。キーは綴りどおりに引く（`MouseCursor` のような大文字混じりの綴りは拾わない。SSP の扱いは測っていない）。
 役目: キャラクターの窓の当たり判定の無い所の矢印（既定 `system:arrow`）の代わりに出す。
-正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/COMPAT_ARCHITECTURE.md の §8 に書いた。
+正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/compat-architecture.md の §8 に書いた。
 バルーンの descript にも同じ見出しがあるが、それは別の項目である。ページを決めてから引くこと。
 選択肢の目印を飾る `cursor.` で始まる欄はバルーンの定義の側にあり（担当は choice-marker-styling）、この欄とは別である。名前が似ているだけなので一緒に扱わない。
 別ドメインのプロパティの側に同じ名前があるが、そちらは走らせながら書き換える命令の語彙で（areka-sylphya の vocab::SET_EFFECTIVE）、descript のこの欄とは別の項目である。
@@ -3172,7 +3172,7 @@ note = """
 壊れ方: 見た目の差。記録: warn!・debug!。areka はこの欄を正典どおりに読んで使うので、正典どおりに書かれた値については崩れる先が無い。三段のうち最も弱い段を選んだ。
 2026-10-30 から読んで使う（shell-mouse-cursor）。areka の runtime::shell_cursor_table::read_ghost_cursor_keys が、ゴーストの読み込み・切り替え・読み直しのたびにこの欄を読む（読む所に正典 URL を置いた）。値には cursorブレスと同じく 10 種の `system:` の名前と `.cur`・`.ani` のファイル名を書け、ファイルはシェルのフォルダ → `ghost\\master` の順で探す（正典のプロパティ `currentghost.mousecursor` の探し方に合わせた）。読めない値・無いファイル・壊れたファイル・フォルダの外を指す名前は warn! を 1 回出して、この差し替えを使わない。cursorブレスに行がある場面ではブレスの形を使い、この欄を使わない。キーは綴りどおりに引く（`MouseCursor` のような大文字混じりの綴りは拾わない。SSP の扱いは測っていない）。
 役目: 当たり判定名が `bust` のときの押す形の既定（`system:grip`）の代わりに出す。
-正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/COMPAT_ARCHITECTURE.md の §8 に書いた。
+正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/compat-architecture.md の §8 に書いた。
 バルーンの descript にはこの見出しが無く、ゴーストの側だけにある。同じ族でもページごとに項目の有無が違うので、名前で引かないこと。
 選択肢の目印を飾る `cursor.` で始まる欄はバルーンの定義の側にあり（担当は choice-marker-styling）、この欄とは別である。名前が似ているだけなので一緒に扱わない。
 別ドメインのプロパティの側に同じ名前があるが、そちらは走らせながら書き換える命令の語彙で（areka-sylphya の vocab::SET_EFFECTIVE）、descript のこの欄とは別の項目である。
@@ -3192,7 +3192,7 @@ note = """
 壊れ方: 見た目の差。記録: warn!・debug!。areka はこの欄を正典どおりに読んで使うので、正典どおりに書かれた値については崩れる先が無い。三段のうち最も弱い段を選んだ。
 2026-10-30 から読んで使う（shell-mouse-cursor）。areka の runtime::shell_cursor_table::read_ghost_cursor_keys が、ゴーストの読み込み・切り替え・読み直しのたびにこの欄を読む（読む所に正典 URL を置いた）。値には cursorブレスと同じく 10 種の `system:` の名前と `.cur`・`.ani` のファイル名を書け、ファイルはシェルのフォルダ → `ghost\\master` の順で探す（正典のプロパティ `currentghost.mousecursor` の探し方に合わせた）。読めない値・無いファイル・壊れたファイル・フォルダの外を指す名前は warn! を 1 回出して、この差し替えを使わない。cursorブレスに行がある場面ではブレスの形を使い、この欄を使わない。キーは綴りどおりに引く（`MouseCursor` のような大文字混じりの綴りは拾わない。SSP の扱いは測っていない）。
 役目: 当たり判定名が `bust` のときの乗る形の既定（`system:hand`）の代わりに出す。
-正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/COMPAT_ARCHITECTURE.md の §8 に書いた。
+正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/compat-architecture.md の §8 に書いた。
 バルーンの descript にはこの見出しが無く、ゴーストの側だけにある。同じ族でもページごとに項目の有無が違うので、名前で引かないこと。
 選択肢の目印を飾る `cursor.` で始まる欄はバルーンの定義の側にあり（担当は choice-marker-styling）、この欄とは別である。名前が似ているだけなので一緒に扱わない。
 別ドメインのプロパティの側に同じ名前があるが、そちらは走らせながら書き換える命令の語彙で（areka-sylphya の vocab::SET_EFFECTIVE）、descript のこの欄とは別の項目である。
@@ -3210,7 +3210,7 @@ values = ["装い"]
 links = []
 note = """
 壊れ方: 見た目の差。記録: info!。読むが使う場面が無い。areka の runtime::shell_cursor_table::read_ghost_cursor_keys が値を読み（読めない値は warn!）、キャラクターの窓にはこの形を使う場面（入力ボックス・処理中で応答できないとき）が無いので出さない。読んだことと使わないことを、キーを添えた info! でゴーストの読み込みごとに 1 回残す。SSP がこの形を出す入力ボックスや応答できない間のカーソルを areka はまだ持たないので、指定しても形は出ない。実装済みにしなかったのはこのためである。
-正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/COMPAT_ARCHITECTURE.md の §8 に書いた。
+正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/compat-architecture.md の §8 に書いた。
 バルーンの descript にも同じ見出しがあるが、それは別の項目である。ページを決めてから引くこと。
 選択肢の目印を飾る `cursor.` で始まる欄はバルーンの定義の側にあり（担当は choice-marker-styling）、この欄とは別である。名前が似ているだけなので一緒に扱わない。
 別ドメインのプロパティの側に同じ名前があるが、そちらは走らせながら書き換える命令の語彙で（areka-sylphya の vocab::SET_EFFECTIVE）、descript のこの欄とは別の項目である。
@@ -3228,7 +3228,7 @@ values = ["装い"]
 links = []
 note = """
 壊れ方: 見た目の差。記録: info!。読むが使う場面が無い。areka の runtime::shell_cursor_table::read_ghost_cursor_keys が値を読み（読めない値は warn!）、キャラクターの窓にはこの形を使う場面（入力ボックス・処理中で応答できないとき）が無いので出さない。読んだことと使わないことを、キーを添えた info! でゴーストの読み込みごとに 1 回残す。SSP がこの形を出す入力ボックスや応答できない間のカーソルを areka はまだ持たないので、指定しても形は出ない。実装済みにしなかったのはこのためである。
-正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/COMPAT_ARCHITECTURE.md の §8 に書いた。
+正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/compat-architecture.md の §8 に書いた。
 バルーンの descript にも同じ見出しがあるが、それは別の項目である。ページを決めてから引くこと。
 選択肢の目印を飾る `cursor.` で始まる欄はバルーンの定義の側にあり（担当は choice-marker-styling）、この欄とは別である。名前が似ているだけなので一緒に扱わない。
 別ドメインのプロパティの側に同じ名前があるが、そちらは走らせながら書き換える命令の語彙で（areka-sylphya の vocab::SET_EFFECTIVE）、descript のこの欄とは別の項目である。
@@ -3471,7 +3471,7 @@ links = []
 note = """
 壊れ方: 見た目の差。記録: warn!。areka はこの項目を正典どおりに読んで使う。0 以上の整数として読めない値を書いたときは組み込みの既定の面（本体側は 0）を使い、`descript_value_unreadable` の記録を 1 件残す。
 areka の placement::descript_window_keys::read_default_surfaces がゴーストの descript から読み（別名の `char0.` より `sakura.` を先に引く・窓の置き方のほかの欄と同じ優先）、起動とゴーストの切り替えで窓の大きさを測る面と、ゴーストの読み直しとシェルの切り替えで出していた面が無いときの戻り先に使う。シェルの descript からは読まない。
-指した面がシェルに無いときは組み込みの既定の面へ落とし、測りでは `default_surface_missing`、シェルの切り替えでは `shell_switch_surface_fell_back` の記録を残す（正典が黙る点の扱いは doc/COMPAT_ARCHITECTURE.md の §8）。
+指した面がシェルに無いときは組み込みの既定の面へ落とし、測りでは `default_surface_missing`、シェルの切り替えでは `shell_switch_surface_fell_back` の記録を残す（正典が黙る点の扱いは doc/compat-architecture.md の §8）。
 よく似た綴りが別ドメインのプロパティの側にもあるが、そちらはスコープの接頭辞を持たない別の項目で、areka-sylphya の vocab::SET_EFFECTIVE が書き込みの効く名前として予約しているだけである（書き込みそのものは行わない）。名前で引かず、ページを決めてから引くこと。
 担当 spec は descript-window-keys。ぱすたの実機の検証（areka-P0-pasta-in-windows-verification・2026-10-23）で、ぱすたが使うこの項目の崩れを引き取る spec として書いた。
 束: 最初に出るサーフェス・読む経路が無い（先に要る仕組み: ゴーストとシェルの descript の転記層）。束の順位: 32——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
@@ -3915,7 +3915,7 @@ priority = "B1"
 values = []
 links = []
 note = """
-実装済み。areka-nar の manifest::parse_manifest が書庫最上位の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。NarArchive::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の run_order が書庫ごとに開いて InstallManifest を読み、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。同時インストールのバルーンの、書庫の中の取り出し元として SSP 2.9.00 以降の形で読む。値を \\ と / のどちらでも段に分け、空の段と .. の段を取り除き（.. は手前の段を打ち消さない）、残った段を / で繋いだ相対パスを取り出し元にする（extra\\bal1 は extra/bal1）。段が 1 つも残らない・1 階層の名前でない段が在る・全体が UTF-16 で 200 単位を超える、のどれかなら書庫ごと拒否する。段を 1 つでも取り除いたときだけ、鍵ごとに 1 件「取り除いた」と書かれていた値・取り除いた後の値を記録する（区切りが \\ か / かだけの違いは記録しない）。無い・空なら *.directory と同じ名前を使う。取り出し元が書庫に無いとき（取り出し元の配下に書庫のファイルもフォルダも 1 件も無い。フォルダのエントリだけが在って配下が空のときも同じ）は、断らずにその同梱のバルーンだけを置かずに飛ばし、書庫の残り（ゴースト・シェルの本体と、取り出し元の在るほかの同梱）は今どおり入れる。飛ばした同梱の置き場（<根>/balloon/<*.directory>/）にはフォルダを作らず、すでに在る中身も変えない。インストールは成功として扱い、ゴーストへは今の成功と同じ知らせを送る。飛ばした同梱は 1 件ずつ、鍵（この鍵、書かれていなければ *.directory の鍵）・書かれていた値・置き場の名前を記録し、areka の画面からのインストールでは利用者へ警告のダイアログを 1 つ出す。起動の時のバルーンは、ほかに当たるものが無ければ既定のバルーンになる。この扱いは areka-P0-emily-ghost-verification が、完了 areka-P0-nar-install 要件 5.4 と、areka-P0-install-companion-reading・areka-P0-install-companion-canon の要件 2.5 を上書きして決めた（理由は doc/COMPAT_ARCHITECTURE.md §8）。配置では取り出し元の全ての段を書庫の中の名前と ASCII の大小を無視して段ごとに突き合わせ、全ての段を剥がして宛先の配下へ置く。宛先（*.directory）の無い接頭辞の断片は読み飛ばして記録する。この読み方は areka-P0-install-companion-reading が、完了 areka-P0-nar-install 要件 3.9 のうち取り出し元の部分（1 階層の名前に限る）を上書きして決めた。
+実装済み。areka-nar の manifest::parse_manifest が書庫最上位の install.txt を読み（キーは ASCII 小文字化して引く）、InstallManifest へ写す。本体 areka は crates/areka/Cargo.toml で areka-nar を依存に持つ（areka-P0-ghost-install 要件 10.2）。NarArchive::open を呼ぶのは同 spec のインストールの手続き（crates/areka/src/install/procedure.rs の run_order が書庫ごとに開いて InstallManifest を読み、accept の照合・宛先の判断・イベントの Reference の組み立ては crates/areka/src/install/judge.rs の judge_accept・destination_of・complete_ex_refs などが行う）。同時インストールのバルーンの、書庫の中の取り出し元として SSP 2.9.00 以降の形で読む。値を \\ と / のどちらでも段に分け、空の段と .. の段を取り除き（.. は手前の段を打ち消さない）、残った段を / で繋いだ相対パスを取り出し元にする（extra\\bal1 は extra/bal1）。段が 1 つも残らない・1 階層の名前でない段が在る・全体が UTF-16 で 200 単位を超える、のどれかなら書庫ごと拒否する。段を 1 つでも取り除いたときだけ、鍵ごとに 1 件「取り除いた」と書かれていた値・取り除いた後の値を記録する（区切りが \\ か / かだけの違いは記録しない）。無い・空なら *.directory と同じ名前を使う。取り出し元が書庫に無いとき（取り出し元の配下に書庫のファイルもフォルダも 1 件も無い。フォルダのエントリだけが在って配下が空のときも同じ）は、断らずにその同梱のバルーンだけを置かずに飛ばし、書庫の残り（ゴースト・シェルの本体と、取り出し元の在るほかの同梱）は今どおり入れる。飛ばした同梱の置き場（<根>/balloon/<*.directory>/）にはフォルダを作らず、すでに在る中身も変えない。インストールは成功として扱い、ゴーストへは今の成功と同じ知らせを送る。飛ばした同梱は 1 件ずつ、鍵（この鍵、書かれていなければ *.directory の鍵）・書かれていた値・置き場の名前を記録し、areka の画面からのインストールでは利用者へ警告のダイアログを 1 つ出す。起動の時のバルーンは、ほかに当たるものが無ければ既定のバルーンになる。この扱いは areka-P0-emily-ghost-verification が、完了 areka-P0-nar-install 要件 5.4 と、areka-P0-install-companion-reading・areka-P0-install-companion-canon の要件 2.5 を上書きして決めた（理由は doc/compat-architecture.md §8）。配置では取り出し元の全ての段を書庫の中の名前と ASCII の大小を無視して段ごとに突き合わせ、全ての段を剥がして宛先の配下へ置く。宛先（*.directory）の無い接頭辞の断片は読み飛ばして記録する。この読み方は areka-P0-install-companion-reading が、完了 areka-P0-nar-install 要件 3.9 のうち取り出し元の部分（1 階層の名前に限る）を上書きして決めた。
 壊れ方: 明示エラー。記録: error!（[areka_nar] refused or failed）。書庫ごと拒否し、宛先には 1 バイトも触れない。読み飛ばしと、段を取り除いたことは warn!（[areka_nar] manifest entry skipped）。取り出し元が書庫に無くて飛ばした同梱は断らず、warn!（[areka_nar] companion balloon skipped: its source folder is not in the archive）を 1 件ずつ残す。
 束: 配布ファイルを入れる指示・正典どおりに動く（先に要る仕組み: 配布と更新の仕組み。書庫の install.txt を読んで入れる側は、読み手 areka-nar〔areka-P0-nar-install〕と、それを呼ぶ本体の入口〔右クリックのメニューの「インストール…」と台本 \\![execute,install,path,…]・areka-P0-ghost-install〕で在る。網の先から取ってくる側と、更新の差分を当てる側はまだ無い）。束の順位: 47——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。実装済みへ移したので、下位区分を「読む経路が無い」から実物に揃えた。順位 47 は下位区分が「読む経路が無い」だったときに付いた値のままで、priority の欄は道具（priority-apply）が linkage.md と briefing.md から書き戻す値なので手で触っていない。下位区分が動いたぶんの順位の付け直しは統合担当（ukadoc-coverage-roadmap）の持ち分である。
 根拠の場所: crates/areka-nar/src/manifest.rs の COMPANION_SUFFIXES（同時インストールのキーの後半の表）の上の正典 URL の行。
@@ -5917,8 +5917,8 @@ note = """
 areka はシェルの descript.txt のこの欄を、シェルを読み込むたびに読む。読む場所は areka-emo-present の shell_target::load_shell_target で、値の読み取りは同じクレートの self_alpha::read_use_self_alpha を通る（バルーンの `use_self_alpha` と同じ読み手）。値は前後の空白を除き、英字の大小を区別せずに比べる。
 描き分けは 4 通りで、扱いを決めるのは areka-emo-atlas の normalize::Normalizer::plan の 1 か所である。`1`／`true` は絵の α を使い、α の無い絵は左上 1 画素と同じ色を抜く。`full` は絵の α を使い、α の無い絵は全面を不透明にする（抜かない）。`0` は α を捨てて全面を不透明にしてから左上の色を抜く。宣言が無い（行が無い・値が読めない）ときは絵の中身を見て、α が 255 未満の画素が 1 つでもあれば α を使い、無ければ左上の色を抜く。動く絵は 1 枚目で決めた扱いを全部のコマに当てる。
 正典どおりでない残りが 2 つあるので、状態は縮退である。⑴ `.pna` は使わない。添えてあっても `.pna` が無いときと同じに描き、焼いた絵のうち `.pna` が添えてあった数を `warn!` で残す（開発者方針）。⑵ 宣言が無いときの決まりは areka 独自である。正典の既定は `0` だが、areka は α を持つ絵を α どおりに描くことを先にした（開発者裁定 2026-10-05）。宣言が書いてあるときは正典どおりに描き分ける。
-この扱いは doc/COMPAT_ARCHITECTURE.md の §8「沈黙ルール対応表」のバルーンの透過の行に、シェルとバルーンで共通の決まりとして登記してある。
-当たりの決まり（正典は絵の薄い画素の当たりに黙る）: 画素の α が 0.5 以上（8 ビットの値で 128 以上）の所だけを当たりにし、α が 0.5 未満の所は当たりにしない。SSP は α が 0 でなければ当たる見込み（開発者の見立てで測っていない）だが、areka はこれに合わせない。描き方は別の話で、α が 1 以上の画素はすべて描く。決めている場所は wintf の bitmap_source::alpha_mask の `ALPHA_THRESHOLD`（128）と、ウィジェットの当たりの layout::hit_test の `128.0 / 255.0` の 2 か所。裁定は 2026-10-22 の開発者の裁定（areka-P0-pasta-in-windows-verification の設計の話し合いの議題 1・コミット 3f539637）で、理由は「α が 0.5 未満の所はそもそも当たりにすべきでない」。doc/COMPAT_ARCHITECTURE.md の §8 の「α が小さい画素の当たり」の行にも同じ決まりを登記してある。
+この扱いは doc/compat-architecture.md の §8「沈黙ルール対応表」のバルーンの透過の行に、シェルとバルーンで共通の決まりとして登記してある。
+当たりの決まり（正典は絵の薄い画素の当たりに黙る）: 画素の α が 0.5 以上（8 ビットの値で 128 以上）の所だけを当たりにし、α が 0.5 未満の所は当たりにしない。SSP は α が 0 でなければ当たる見込み（開発者の見立てで測っていない）だが、areka はこれに合わせない。描き方は別の話で、α が 1 以上の画素はすべて描く。決めている場所は wintf の bitmap_source::alpha_mask の `ALPHA_THRESHOLD`（128）と、ウィジェットの当たりの layout::hit_test の `128.0 / 255.0` の 2 か所。裁定は 2026-10-22 の開発者の裁定（areka-P0-pasta-in-windows-verification の設計の話し合いの議題 1・コミット 3f539637）で、理由は「α が 0.5 未満の所はそもそも当たりにすべきでない」。doc/compat-architecture.md の §8 の「α が小さい画素の当たり」の行にも同じ決まりを登記してある。
 バルーンの descript にある `use_self_alpha` は綴りの違う別の項目である。決まりは同じだが、行は別に持つ。
 経緯: 2026-10-05 までは宣言を読まず、常に `1` 相当で描いていた（状態は未対応・担当は空）。
 担当 spec は areka-P0-self-alpha-declaration。同 spec がこの欄を読む経路を作り、この記述を書いた。
@@ -6013,7 +6013,7 @@ note = """
 語の見分けは areka-emo-compose の pattern_word::pattern_word だけが持ち、相手の欄（pattern定義の欄 2）は同じファイルの call_targets が animation の番号の列として読む。areka-seriko の table_calls が表を作るときに働きのコマへ変え、calls::run_calls が予定の時刻（開始 ＋ それまでの待ちの合計）の順に当てる。一番上の面・入れ子の部品・バルーンの面のどれにも同じ規則で当たる。
 並びの中から等しい確からしさで 1 つを選んで頭から始める。選びは抽選（`random` など）とは別の乱数を引くので、呼び出しを持たないシェルの抽選の結果は変わらない。並びは `(`〜`)` か `[`〜`]` で囲み、`,` か `.` で区切る。
 相手の欄が読めない・相手の番号が表に無い・純 `bind` の中に書いた、のどれも、そのコマは何もせず、表を作るときに面・animation・pattern・語・原文を添えた warn! を 1 回だけ出す。element定義に書いたときは今までどおり描かずに warn! を出す。
-正典が黙っている所の決めごとと SSP 2.9.26 で測った結果は doc/COMPAT_ARCHITECTURE.md の §8「pattern定義の呼び出しと `move`」に登記してある。担当は seriko-pattern-calls（2026-10-31）。
+正典が黙っている所の決めごとと SSP 2.9.26 で測った結果は doc/compat-architecture.md の §8「pattern定義の呼び出しと `move`」に登記してある。担当は seriko-pattern-calls（2026-10-31）。
 束の名前と順位は、この語が描かれなかった当時の仕分けの綴りをそのまま残している（同じ束のほかの語と揃えるため。優先度は変えていない）。
 旧定義の `alternativestart,[ID1,ID2...]`（旧書式の行 `NpatternM,0,WAIT,alternativestart,[ID1,ID2...]`）は、相手の欄を描画メソッドの次の欄から読み、`[`〜`]` を新定義の `(`〜`)` と同じに読む。新旧とも同じ予定の時刻・同じ選びに通る（areka-parsers の shell::legacy::pattern が写し、以降は新しい書式と区別しない）。旧書式の担当は seriko-legacy-pattern-format。
 束: 他のアニメーションを操る語・名前を知らず警告を残して描かない（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 73——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
@@ -6031,7 +6031,7 @@ note = """
 語の見分けは areka-emo-compose の pattern_word::pattern_word だけが持ち、相手の欄（pattern定義の欄 2）は同じファイルの call_targets が animation の番号の列として読む。areka-seriko の table_calls が表を作るときに働きのコマへ変え、calls::run_calls が予定の時刻（開始 ＋ それまでの待ちの合計）の順に当てる。一番上の面・入れ子の部品・バルーンの面のどれにも同じ規則で当たる。
 並びの全部から等しい確からしさで 1 つを選んで止める。再生していないものを選んだときは何もしない（SSP で測った結果と同じ）。
 相手の欄が読めない・相手の番号が表に無い・純 `bind` の中に書いた、のどれも、そのコマは何もせず、表を作るときに面・animation・pattern・語・原文を添えた warn! を 1 回だけ出す。element定義に書いたときは今までどおり描かずに warn! を出す。
-正典が黙っている所の決めごとと SSP 2.9.26 で測った結果は doc/COMPAT_ARCHITECTURE.md の §8「pattern定義の呼び出しと `move`」に登記してある。担当は seriko-pattern-calls（2026-10-31）。
+正典が黙っている所の決めごとと SSP 2.9.26 で測った結果は doc/compat-architecture.md の §8「pattern定義の呼び出しと `move`」に登記してある。担当は seriko-pattern-calls（2026-10-31）。
 束: 他のアニメーションを操る語・名前を知らず警告を残して描かない（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 73——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、この語が描かれなかった当時の仕分けの綴りをそのまま残している（同じ束のほかの語と揃えるため。優先度は変えていない）。
 """
@@ -6049,7 +6049,7 @@ note = """
 `bind+always`（`always+bind` も同じ）は、着せ替えが有効な間、単独の `always` と同じ進み方（コマの順・待ち・途中の `-1`・周の頭への戻り）で繰り返す。着せ替えが無効の間は、最初のコマを含めて絵を 1 枚も描かない。有効になった時刻を開始の時刻として最初のコマから始め、有効になった絵を出すのと同じ表示の更新で最初のコマを出す。再生の間に無効になったときは再生を止めて絵を消す。pattern定義の `stop` で止めた後に、無効にしてからもう一度有効にしたときは、最初のコマから繰り返し直す。サーフェスが切り替わったときは単独の `always` と同じに扱い、一番上のサーフェスでは新しいサーフェスの最初のコマから始め、見え続けている部品では巻き戻さない。外形は単独の `always` と同じ決まり（全部の pattern を数える）で求める。
 `always` につなげるのは `bind` だけで、`always+runonce` や `always+random,数値` のようにほかの語をつないだものは動かさず、warn! を出す。
 `+` でつないだ組み合わせは、areka-parsers の shell::read_interval が語の順を問わずに読む。使える語は `bind`・`always`・`runonce`・`random,数値`・`sometimes`・`rarely`・`periodic,数値`・`talk,数値` で、`bind` と `runonce` のほかの始める語は 1 つまで、`always` につなげるのは `bind` だけ、数値を取る語（`random`・`periodic`・`talk`）は 1 つまでで数値は組み合わせの直後の欄に書く。`hover` は `runonce` とだけつなげる（`hover+runonce,名前`）。この範囲の外（空の語・知らない語・同じ語の重複・数値の誤り・`random,5+bind` のように数値の欄に語が続く形など）は、その animation を動かさず、面の番号・animation の番号・元の綴り・理由を添えた warn! を表を作るときに 1 回出す。
-待ち時間の合計が 0 の `always`（`bind+always` を含む）は止まらない繰り返しになるので駆動せず、1 周だけ評価した絵のまま出し、サーフェスの番号・animation の番号を添えた warn! を表を作るときに 1 回出す（`bind+always` では、着せ替えが有効な間だけ絵を出す）。途中の `-1`・合計 0・pattern0 の待ちが 0 のとき・外形・組み合わせの決めごとなど正典が黙っている所は doc/COMPAT_ARCHITECTURE.md の §8「動く絵と `always` の再生」に登記してある。
+待ち時間の合計が 0 の `always`（`bind+always` を含む）は止まらない繰り返しになるので駆動せず、1 周だけ評価した絵のまま出し、サーフェスの番号・animation の番号を添えた warn! を表を作るときに 1 回出す（`bind+always` では、着せ替えが有効な間だけ絵を出す）。途中の `-1`・合計 0・pattern0 の待ちが 0 のとき・外形・組み合わせの決めごとなど正典が黙っている所は doc/compat-architecture.md の §8「動く絵と `always` の再生」に登記してある。
 束: アニメーションを始める間隔の語・名前を受けて控えめな記録だけ残す（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 24——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、この語が非駆動だった当時の仕分けの綴りをそのまま残している（同じ束の他の間隔語と揃えるため。優先度 A6 は変えていない）。
 """
@@ -6091,9 +6091,9 @@ priority = "A6"
 values = ["気配"]
 links = []
 note = """
-壊れ方: 黙って壊れる。記録: debug!。縮退の転記元: 見直し表の `areka-P0-seriko-runtime`。areka-parsers の shell::decode_animations が忠実に転記し（語の欄は shell::read_interval が読む）、areka-seriko の table が実際に再生を駆動するのは、`random,数値`・`sometimes`・`rarely`（後の 2 つは table::AnimationTable::from_world が `random,2`／`random,4` と同じ引き金へ読み替えて採録する。`areka-P0-shell-implicit-surface` の要件 11.1・11.2）・`always`・`runonce`・`periodic,数値`・`talk,数値` の語と、それらを `bind` や `runonce` とつないだ組み合わせである。単独の `bind`・`never` は呼ばれるだけで、`yen-e` などの知らない語は元の語を添えた debug! を残して非駆動のままである（記録は控えめな段にしか出ず、既定の記録の水準（areka の main が既定とする段）では見えない）。`+` でつないだ組み合わせは、`bind`・`always`・`runonce`・`random,数値`・`sometimes`・`rarely`・`periodic,数値`・`talk,数値` の範囲で語の順を問わずに読んで動かし、範囲の外は動かさず、元の綴りと理由を添えた warn! を表を作るときに 1 回出す（決めごとは doc/COMPAT_ARCHITECTURE.md の §8「動く絵と `always` の再生」と、各語の行にある）。見出しの `*` は 1 個以上の数字。
+壊れ方: 黙って壊れる。記録: debug!。縮退の転記元: 見直し表の `areka-P0-seriko-runtime`。areka-parsers の shell::decode_animations が忠実に転記し（語の欄は shell::read_interval が読む）、areka-seriko の table が実際に再生を駆動するのは、`random,数値`・`sometimes`・`rarely`（後の 2 つは table::AnimationTable::from_world が `random,2`／`random,4` と同じ引き金へ読み替えて採録する。`areka-P0-shell-implicit-surface` の要件 11.1・11.2）・`always`・`runonce`・`periodic,数値`・`talk,数値` の語と、それらを `bind` や `runonce` とつないだ組み合わせである。単独の `bind`・`never` は呼ばれるだけで、`yen-e` などの知らない語は元の語を添えた debug! を残して非駆動のままである（記録は控えめな段にしか出ず、既定の記録の水準（areka の main が既定とする段）では見えない）。`+` でつないだ組み合わせは、`bind`・`always`・`runonce`・`random,数値`・`sometimes`・`rarely`・`periodic,数値`・`talk,数値` の範囲で語の順を問わずに読んで動かし、範囲の外は動かさず、元の綴りと理由を添えた warn! を表を作るときに 1 回出す（決めごとは doc/compat-architecture.md の §8「動く絵と `always` の再生」と、各語の行にある）。見出しの `*` は 1 個以上の数字。
 担当 spec は areka-P0-shell-parse。同 spec の brief は範囲の In に surfaces.txt の解析を挙げ、その中身として間隔の語を名指ししている。
-2026-10-17 の注記（areka-P0-emily-ghost-verification・2026-10-18 に書き直した）: 同じサーフェスの番号の後の `surface*`ブレスが、ある animation番号の pattern定義だけを書いてこの行を書かないときは、前の定義の間隔が残る（同じ名前の行は後勝ち＝書かれていない行は上書きしない）。行の無いアニメーションの間隔は今までどおり既定の `bind` で埋める。完了のときに解決した（それまでは後のブレスが pattern定義だけを書くと間隔が `bind` に戻る既知の限界で、登記した検体 5 体のシェルでは当たる所は 0 件だった・同 spec の検証の記録 verification.md「既知の限界」）。足し方の決めごとは doc/COMPAT_ARCHITECTURE.md の §8「同じ面の番号が 2 つ以上の `surface*`ブレスに出たとき」にある。
+2026-10-17 の注記（areka-P0-emily-ghost-verification・2026-10-18 に書き直した）: 同じサーフェスの番号の後の `surface*`ブレスが、ある animation番号の pattern定義だけを書いてこの行を書かないときは、前の定義の間隔が残る（同じ名前の行は後勝ち＝書かれていない行は上書きしない）。行の無いアニメーションの間隔は今までどおり既定の `bind` で埋める。完了のときに解決した（それまでは後のブレスが pattern定義だけを書くと間隔が `bind` に戻る既知の限界で、登記した検体 5 体のシェルでは当たる所は 0 件だった・同 spec の検証の記録 verification.md「既知の限界」）。足し方の決めごとは doc/compat-architecture.md の §8「同じ面の番号が 2 つ以上の `surface*`ブレスに出たとき」にある。
 2026-11-06 の注記（audit-emo-compose・設計の議題 7 案 A）: 上の注記の規則は SSP 2.9.29 に揃えて改めた。すでにある animation番号の後の行は、この行も pattern定義も捨てる（先勝ち・`warn!`）ので、後のブレスがこの行を書いても書かなくても前の定義の間隔が残る。この行を書いたかを持っていた転記層の shell::Animation の欄は、読み手が無くなって消えた。判定は areka-emo-compose の fold_merge_tests.rs の later_brace_adds_same_element_number_and_drops_same_animation_number と append_and_second_brace_match_the_ssp_2_9_29_measurements。状態と担当はこの注記では変えていない。
 旧書式の `Ninterval,インターバル` も同じ表へ読む（areka-parsers の shell::legacy が数字で始まるキーの行（`Ninterval`・`NpatternM`・`Noption`）を行の形だけで見分けて新しい書式と同じ値へ写し（`version` の宣言では読み分けない）、後の行が勝つ）。駆動する語の範囲は新しい書式と同じで、旧書式だから駆動しない語は無い。旧書式の担当は seriko-legacy-pattern-format。
 束: アニメーションの定義・引き受けたうえで縮めている（控えめな記録）（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 15——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
@@ -6125,7 +6125,7 @@ links = []
 note = """
 壊れ方: 見た目の差。記録: なし。この見出しは選択肢の欄の総論。`animationN.option,…`（旧書式 `Noption,…`）の 1 行を読んで、下の 3 つの選択肢へ振り分ける。
 areka-parsers の shell::animation_options::read_option_line が行を読む。働かせられない所は warn!（ShellIssue::AnimationOption）を残して捨てる。読めない語と空の語はその語だけ、読めない相手の番号はその番号だけ、閉じない列挙と空の列挙はその行の `exclusive` を、bind のアニメーションに付けた `exclusive` はその `exclusive` を捨てる。
-仕様の置き場は doc/COMPAT_ARCHITECTURE.md の §8「animation の option」。見出しの `*` は 1 個以上の数字（旧書式は `Noption` の `N`）。
+仕様の置き場は doc/compat-architecture.md の §8「animation の option」。見出しの `*` は 1 個以上の数字（旧書式は `Noption` の `N`）。
 """
 
 [entry."ukadoc:descript_shell_surfaces:animation_2a.option_2cbackground:1"]
@@ -6138,7 +6138,7 @@ links = []
 note = """
 壊れ方: 見た目の差。記録: なし。`background` を書いたアニメーションは、emo-compose の背景の段（plan_stage.rs・replace_root）で面の本体より後ろに描く。
 areka-parsers の shell::animation_options::read_option_line が行を読む。働かせられない所は warn!（ShellIssue::AnimationOption）を残して捨てる。読めない語と空の語はその語だけ、読めない相手の番号はその番号だけ、閉じない列挙と空の列挙はその行の `exclusive` を、bind のアニメーションに付けた `exclusive` はその `exclusive` を捨てる。
-仕様の置き場は doc/COMPAT_ARCHITECTURE.md の §8「animation の option」。見出しの `*` は 1 個以上の数字（旧書式は `Noption` の `N`）。
+仕様の置き場は doc/compat-architecture.md の §8「animation の option」。見出しの `*` は 1 個以上の数字（旧書式は `Noption` の `N`）。
 """
 
 [entry."ukadoc:descript_shell_surfaces:animation_2a.option_2cexclusive:1"]
@@ -6151,7 +6151,7 @@ links = []
 note = """
 壊れ方: 見た目の差。記録: なし。`exclusive`（対象の列挙つきも）を書いたアニメーションは、seriko の AnimationTable::excludes・holder_at・settle で同時に動かす相手を絞る。
 areka-parsers の shell::animation_options::read_option_line が行を読む。働かせられない所は warn!（ShellIssue::AnimationOption）を残して捨てる。読めない語と空の語はその語だけ、読めない相手の番号はその番号だけ、閉じない列挙と空の列挙はその行の `exclusive` を、bind のアニメーションに付けた `exclusive` はその `exclusive` を捨てる。
-仕様の置き場は doc/COMPAT_ARCHITECTURE.md の §8「animation の option」。見出しの `*` は 1 個以上の数字（旧書式は `Noption` の `N`）。
+仕様の置き場は doc/compat-architecture.md の §8「animation の option」。見出しの `*` は 1 個以上の数字（旧書式は `Noption` の `N`）。
 """
 
 [entry."ukadoc:descript_shell_surfaces:animation_2a.option_2cshared-index:1"]
@@ -6164,7 +6164,7 @@ links = []
 note = """
 壊れ方: 見た目の差。記録: なし。`shared-index` を書いたアニメーションは、seriko の SharedCarry がコマの番号を引き継ぐ。
 areka-parsers の shell::animation_options::read_option_line が行を読む。働かせられない所は warn!（ShellIssue::AnimationOption）を残して捨てる。読めない語と空の語はその語だけ、読めない相手の番号はその番号だけ、閉じない列挙と空の列挙はその行の `exclusive` を、bind のアニメーションに付けた `exclusive` はその `exclusive` を捨てる。
-仕様の置き場は doc/COMPAT_ARCHITECTURE.md の §8「animation の option」。見出しの `*` は 1 個以上の数字（旧書式は `Noption` の `N`）。
+仕様の置き場は doc/compat-architecture.md の §8「animation の option」。見出しの `*` は 1 個以上の数字（旧書式は `Noption` の `N`）。
 """
 
 [entry."ukadoc:descript_shell_surfaces:animation_2a.pattern_2a_2c_63cf_753b_30e1_30bd_30c3_30c9_2c_30b5_30fc_30d5_30a7_30b9_756a_53f7_2c_30a6_30a7_30a4_30c8_2c:1"]
@@ -6177,7 +6177,7 @@ links = []
 note = """
 壊れ方: 黙って壊れる。記録: warn!。縮退の転記元: 見直し表の `areka-P0-seriko-runtime`。areka-parsers の shell::decode_animations は描き方・面番号・待ち・位置を番号を飛ばさずそのまま転記するが、描ける語の描き方はそのまま描かれ、描けない語（`auto`・未知の語・光る 2 種）だけが warn! を残して描かれない。見出しの 2 つの `*` はそれぞれ 1 個以上の数字。
 担当 spec は areka-P0-shell-parse。同 spec の brief は範囲の In に surfaces.txt の解析を挙げ、受け入れの条件を試験用ゴーストの surfaces.txt が通ることに置いている。そのファイルにはコマの行が並んでいるので、この見出しも同 spec の範囲に入る。ただし brief が範囲の書き出しで名指ししているのは重ね合わせ・間隔・当たり判定・別名で、コマの行は名前で挙がっていない。
-旧書式の `NpatternM,サーフェスID,ウェイト,描画メソッド,X座標,Y座標` も同じ値へ写す（欄の順を並べ替え、ウェイトは 10 倍してミリ秒にする。呼び出しの 7 語の相手は描画メソッドの次の欄＝X の位置から読む）。ウェイトの `最小-最大` は SSP のみの書き方で、新旧どちらの書式でも範囲として持ち、再生ごとに 1 ミリ秒刻みで選ぶ。両端の大小が逆なら並べ直す。片側が数でない範囲・数でない待ちは 0 にして warn!（ShellIssue::WaitUnreadable）、旧書式で 10 倍が上限を越えたら上限に留めて warn!（ShellIssue::WaitClamped）。数字で始まるが 3 形のどれでもない行は warn!（ShellIssue::LegacyLine）で飛ばす。決めごとは doc/COMPAT_ARCHITECTURE.md の §8「旧書式（SERIKO/1.x）の pattern定義」にある。担当は seriko-legacy-pattern-format（旧書式・ウェイトの範囲）。
+旧書式の `NpatternM,サーフェスID,ウェイト,描画メソッド,X座標,Y座標` も同じ値へ写す（欄の順を並べ替え、ウェイトは 10 倍してミリ秒にする。呼び出しの 7 語の相手は描画メソッドの次の欄＝X の位置から読む）。ウェイトの `最小-最大` は SSP のみの書き方で、新旧どちらの書式でも範囲として持ち、再生ごとに 1 ミリ秒刻みで選ぶ。両端の大小が逆なら並べ直す。片側が数でない範囲・数でない待ちは 0 にして warn!（ShellIssue::WaitUnreadable）、旧書式で 10 倍が上限を越えたら上限に留めて warn!（ShellIssue::WaitClamped）。数字で始まるが 3 形のどれでもない行は warn!（ShellIssue::LegacyLine）で飛ばす。決めごとは doc/compat-architecture.md の §8「旧書式（SERIKO/1.x）の pattern定義」にある。担当は seriko-legacy-pattern-format（旧書式・ウェイトの範囲）。
 束: アニメーションの定義・引き受けたうえで縮めている（警告あり）（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 16——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -6189,7 +6189,7 @@ priority = "A15"
 values = ["装い"]
 links = []
 note = """
-壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。新規レイヤの透過（透過色と画像自体の α）を無視し、新規レイヤの範囲の中を不透明な新規レイヤの色で覆う。透過色の画素と α＝0 の画素も画像に書かれた本来の色で表示する（areka-emo-atlas が `asis` で使う絵だけを乗算せず・透過色を抜かず・縁を切らずに読む）。最初の element でも透過色を表示する（透過色を抜く SSP の振る舞いは写さない）。element定義を 1 行以上持つ面を他の面の部品として `asis` で合成したときは、その面の透明な所を黒の不透明にする（正典は未定義・areka の決めは doc/COMPAT_ARCHITECTURE.md の §8）。
+壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。新規レイヤの透過（透過色と画像自体の α）を無視し、新規レイヤの範囲の中を不透明な新規レイヤの色で覆う。透過色の画素と α＝0 の画素も画像に書かれた本来の色で表示する（areka-emo-atlas が `asis` で使う絵だけを乗算せず・透過色を抜かず・縁を切らずに読む）。最初の element でも透過色を表示する（透過色を抜く SSP の振る舞いは写さない）。element定義を 1 行以上持つ面を他の面の部品として `asis` で合成したときは、その面の透明な所を黒の不透明にする（正典は未定義・areka の決めは doc/compat-architecture.md の §8）。
 areka-parsers の shell::decode_elements が element の行の描画メソッドの語を書かれた綴りのまま `Element` へ運び、areka-emo-compose の method::from_name が語を専用の種別へ解決する（method::ComposeMethod::is_implemented が真）。合成は描画の木の節ごとに重ね方を指して Direct2D で行い、element定義・通常のアニメーションのコマ・着せ替えの pattern のどれでも同じ規則で決める（違うのはベースレイヤが何かだけ）。最初の element（ベースレイヤが空）では `asis` 以外の語を `base` と同じに扱い、新規レイヤを色と不透明度のまま写す。
 束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
@@ -6248,7 +6248,7 @@ links = []
 note = """
 壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。
 pattern定義では、通常のアニメーションのコマが `base` のあいだ、ベースサーフェスを指したサーフェスの合成の答えで丸ごと置き換え（X・Y は無視）、当たり判定（領域と ID の描き先で引く名前）も置き換えた先のサーフェスのものに替える。コマが終われば元に戻る。着せ替えは最初の pattern（pattern0）だけが `base` として置き換え、pattern0 以外の `base` は `overlay` として描く。置き換えが同時に複数あれば描く順の後のものが勝つ。指すサーフェスが無い・`-1` のコマは置き換えず何も描かない。areka-emo-compose の plan_base が置き換えを決め、「今の土台の面」は同じ段が 1 か所で答える。
-element定義では、最初の element（element0）以外の `base` は正典が `overlay` に読み替えるとし、element0 は置き換えられる側が空なので `overlay` と同じ絵になる。areka は `base` の行を書いた X・Y の位置に `overlay` として描く（裁量は doc/COMPAT_ARCHITECTURE.md の §8）。
+element定義では、最初の element（element0）以外の `base` は正典が `overlay` に読み替えるとし、element0 は置き換えられる側が空なので `overlay` と同じ絵になる。areka は `base` の行を書いた X・Y の位置に `overlay` として描く（裁量は doc/compat-architecture.md の §8）。
 ukadoc の `base` は XY を無視する語だが、element定義の X,Y に沈黙する。
 束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
@@ -7003,19 +7003,19 @@ values = ["装い"]
 links = []
 note = """
 壊れ方: 黙って壊れる。記録: warn!。areka-parsers の shell::decode_elements は第 2 欄が重ね方の語（`overlay`・`overlay-fast`・`overlayfast`・`interpolate`・`replace`・`asis`・`reduce`）・`base`・`blend-*` の行を、書かれた描画メソッドの語を落とさずに画像の element定義として読み、座標の後のオプションの並びも原文のまま運ぶ。重ね方の語と `base` は areka-emo-compose が描く（`base` の行は書いた X・Y の位置に `overlay` として描く）。描かないのは `blend-*`（描くのは draw-methods-blend の持ち分）・`auto`・`add`・`bind`・大文字の綴り・未知の語で、これらの行は areka-parsers の shell::parse_undrawn_elements が拾い、areka-emo-present の shell_target::load_shell_target が読み込み 1 回につき 1 行 1 件の warn!（「shell: areka が描けない描画メソッドの element定義を描かない」・欄は面の見出し・element の番号・描画メソッドの語）を出して描かない。層の番号・画像の道・位置は転記して areka-emo-compose が重ね合わせに使う。見出しの `*` は 1 個以上の数字。
-`base` の X,Y の扱い・入れ子の `asis` の黒・最初の element の答えは doc/COMPAT_ARCHITECTURE.md の §8 に登記してある。描かない語（`blend-*`・`auto`）の `element0` を持つサーフェスでは画像が土台に残るずれが残る。
+`base` の X,Y の扱い・入れ子の `asis` の黒・最初の element の答えは doc/compat-architecture.md の §8 に登記してある。描かない語（`blend-*`・`auto`）の `element0` を持つサーフェスでは画像が土台に残るずれが残る。
 2026-09-20 の実測: 面の画像と `overlay` の `element0` の関係は正典どおりになった。描かない語の `element0` を持つ面では画像が土台に使われる（正典では破棄。`areka-P0-shell-implicit-surface` の要件 2.7 の既知のずれ）。`element0` の無い面にファイル名だけの画像を層 0 として敷くのは areka-emo-compose の base_image::apply_base_images で、`element0` が在る面には手を出さない。状態と担当はこの実測では変えていない（縮退の根は `overlay` 以外の読み飛ばしのままだからである）。
-2026-10-04 の注記: 動く GIF の自動アニメーションは非対応（開発者裁定 2026-10-04・理由: 古い形式）。GIF は今までどおり 1 枚の絵として読む。APNG・動く WebP は areka-P0-animated-image-decode で全コマを読んでアトラスに載せるようになったが、自動アニメーションの再生はまだ無い（再生は areka-P0-animated-image-playback の担当）。状態と担当はこの注記では変えていない（縮退の根は上と同じだからである）。読み方の裁量は doc/COMPAT_ARCHITECTURE.md の §8「沈黙ルール対応表」に 1 節で登記してある。
+2026-10-04 の注記: 動く GIF の自動アニメーションは非対応（開発者裁定 2026-10-04・理由: 古い形式）。GIF は今までどおり 1 枚の絵として読む。APNG・動く WebP は areka-P0-animated-image-decode で全コマを読んでアトラスに載せるようになったが、自動アニメーションの再生はまだ無い（再生は areka-P0-animated-image-playback の担当）。状態と担当はこの注記では変えていない（縮退の根は上と同じだからである）。読み方の裁量は doc/compat-architecture.md の §8「沈黙ルール対応表」に 1 節で登記してある。
 重ね方の語と `base` は draw-methods-canon が担当し、`blend-*` は draw-methods-blend が担当する。最初の担当は areka-P0-shell-parse で、同 spec の brief は範囲の In に surfaces.txt の解析を挙げ、その中身として重ね合わせの一覧を名指ししている。
 2026-10-06 の注記（areka-P0-animated-image-playback）: 自動アニメーションが動くようになった。描画メソッド `overlay`・`base` の element定義が指す APNG・動く WebP と、`element0` を持たないサーフェスの `surface<数字>.png` の動く絵は、SERIKO 定義が無くてもコマをファイルの順に切り替えて表示する。areka-emo-compose の film::decompose が動く絵 1 つを `always` を 1 本だけ持つ部品（子）へ分解し、areka-seriko の部品の時計が回す。待ち時間は丸めず、ファイルの繰り返し回数を守る。`element0` を持つサーフェスの `surface<数字>.png` は今までどおり描かず、動かさない。待ち時間の合計が 0 の絵・コマの並びが崩れた絵は分解せずに 1 枚目の静止画のまま出し、相対パスと理由を添えた warn! を表を作るときに 1 回出す。
 動く GIF は非対応のまま（開発者裁定 2026-10-04）で、今までどおり 1 枚の絵として読む。
 element定義のオプション（座標より後ろの欄）は読まないので、`--clipping` を付けた element定義の動く絵も動く絵として読み、動かす（正典は `--clipping` を使うとアニメーションの読み込みが無効になると書く）。このずれは element-clipping-option が着地するまで残る。
-上の 2026-10-04 の注記の「自動アニメーションの再生はまだ無い」は、この注記で古くなった。状態と担当はこの注記では変えていない（縮退の根は `blend-*`・`auto` を描かないことと `--clipping` を読まないことのままだからである）。再生の決めごとは doc/COMPAT_ARCHITECTURE.md の §8「動く絵と `always` の再生」に 1 節で登記してある。
-2026-10-17 の注記（areka-P0-emily-ghost-verification）: 同じサーフェスの番号が 2 つ以上の `surface*`ブレスに出たとき、areka は前の定義に後のブレスの element定義を足す（同じ element番号の行は後の行が勝つ。当たり判定とアニメーションも同じ規則）。それまでは後のブレスが前の定義を丸ごと置き換えていたので、面ごとのブレスに element定義を書き、後の共有のブレスに当たり判定と着せ替えを書くえみり（`emily4`）では絵が消えた（同 spec の検証の記録 verification.md「崩れた所の表」の 1）。足すときの記録は debug! の 1 行で、warn! は出さない。足し方は areka-emo-compose の fold::fold_plain_surface と fold::merge_brace、決めごとは doc/COMPAT_ARCHITECTURE.md の §8「同じ面の番号が 2 つ以上の `surface*`ブレスに出たとき」に登記してある。状態と担当はこの注記では変えていない（縮退の根は `blend-*`・`auto` を描かないことと `--clipping` を読まないことのままだからである）。
+上の 2026-10-04 の注記の「自動アニメーションの再生はまだ無い」は、この注記で古くなった。状態と担当はこの注記では変えていない（縮退の根は `blend-*`・`auto` を描かないことと `--clipping` を読まないことのままだからである）。再生の決めごとは doc/compat-architecture.md の §8「動く絵と `always` の再生」に 1 節で登記してある。
+2026-10-17 の注記（areka-P0-emily-ghost-verification）: 同じサーフェスの番号が 2 つ以上の `surface*`ブレスに出たとき、areka は前の定義に後のブレスの element定義を足す（同じ element番号の行は後の行が勝つ。当たり判定とアニメーションも同じ規則）。それまでは後のブレスが前の定義を丸ごと置き換えていたので、面ごとのブレスに element定義を書き、後の共有のブレスに当たり判定と着せ替えを書くえみり（`emily4`）では絵が消えた（同 spec の検証の記録 verification.md「崩れた所の表」の 1）。足すときの記録は debug! の 1 行で、warn! は出さない。足し方は areka-emo-compose の fold::fold_plain_surface と fold::merge_brace、決めごとは doc/compat-architecture.md の §8「同じ面の番号が 2 つ以上の `surface*`ブレスに出たとき」に登記してある。状態と担当はこの注記では変えていない（縮退の根は `blend-*`・`auto` を描かないことと `--clipping` を読まないことのままだからである）。
 2026-11-06 の注記（audit-emo-compose・設計の議題 7 案 A）: 上の注記の「同じ名前の行は後の行が勝つ」は SSP 2.9.29 に揃えて改めた。同じ element番号の行は前の行も残して両方を足し、すでにある animation番号の後の行は捨てる（先勝ち）。どちらも重なったときだけ warn! を 1 行出す（違う番号を足すだけなら今までどおり debug!）。当たり判定は SSP で測れなかったので後の行が勝つまま。足し方は fold::merge_brace から fold::add_lines（`surface.append*`ブレスと同じ 1 つの足し方）へ移った。状態と担当はこの注記でも変えていない。
-2026-12-03 の注記（element-clipping-option）: `--clipping,左,上,右,下` を読んで描くようになった。切り抜きの矩形の中だけを、矩形の左上を element定義の X・Y に合わせて描く（右・下の端は含まない・画像の外へはみ出す分は描かない）。areka が描く画像の element定義のすべての描画メソッドで効き、外形は切り抜いた後の大きさで数える（当たり判定は変わらない）。`--clipping` の element定義が指す APNG・動く WebP は、どのコマも同じ矩形で切り抜いたまま動く。これは正典の「これを使用するとアニメーション読み込みは無効となる」と違う areka の裁量である（SSP のつくりの説明と読み、areka に切り抜いて動かせない理由が無いため）。`surface.append*`ブレスの element定義の画像も焼く一覧に入る。`surface.append*`ブレスのアニメーションの `import` の的や `asis` の pattern にだけ出る画像は、これまでどおり焼く一覧に入らない。読めない値・欄の不足・左 ≥ 右・まったく重ならない矩形・重複・入れ子の面の `--clipping` は、1 件ずつ warn! を出す。`--alpha`・`--source`・`--scaling` は原文を運ぶだけで描画に映さず、`--clipping` の 4 つの値のほかの欄は 1 行 1 件の warn! を出す。決めごとは doc/COMPAT_ARCHITECTURE.md の §8「element定義の `--clipping`」に登記してある。
+2026-12-03 の注記（element-clipping-option）: `--clipping,左,上,右,下` を読んで描くようになった。切り抜きの矩形の中だけを、矩形の左上を element定義の X・Y に合わせて描く（右・下の端は含まない・画像の外へはみ出す分は描かない）。areka が描く画像の element定義のすべての描画メソッドで効き、外形は切り抜いた後の大きさで数える（当たり判定は変わらない）。`--clipping` の element定義が指す APNG・動く WebP は、どのコマも同じ矩形で切り抜いたまま動く。これは正典の「これを使用するとアニメーション読み込みは無効となる」と違う areka の裁量である（SSP のつくりの説明と読み、areka に切り抜いて動かせない理由が無いため）。`surface.append*`ブレスの element定義の画像も焼く一覧に入る。`surface.append*`ブレスのアニメーションの `import` の的や `asis` の pattern にだけ出る画像は、これまでどおり焼く一覧に入らない。読めない値・欄の不足・左 ≥ 右・まったく重ならない矩形・重複・入れ子の面の `--clipping` は、1 件ずつ warn! を出す。`--alpha`・`--source`・`--scaling` は原文を運ぶだけで描画に映さず、`--clipping` の 4 つの値のほかの欄は 1 行 1 件の warn! を出す。決めごとは doc/compat-architecture.md の §8「element定義の `--clipping`」に登記してある。
 上の 2026-10-06 の注記の「このずれは element-clipping-option が着地するまで残る」と、上の 2026-10-06 と 2026-10-17 の注記にある「`--clipping` を読まないこと」を縮退の根とする文は、この注記で古くなった。縮退の根は `blend-*`・`auto` などを描かないことと、`--alpha`・`--source`・`--scaling` を描画に映さないことのままなので、状態と担当は変えていない。
-2026-12-23 の注記（element-transform-draw）: `--scaling,横,縦`・`--scaling,サイズ,基準辺`・`--alpha,値` を読んで描くようになった。拡大縮小・反転・不透明度は areka が描く画像の element定義のすべての描画メソッドと動く絵に効き、外形は拡大縮小した後の大きさで数える。入れ子の面の element定義にも効き、そこから持ち込む当たりの範囲は絵と同じに拡大縮小する（画像の element定義の `--scaling` は当たりの範囲を動かさない）。`--source` は今までどおり原文を運ぶだけで描画に映さず、使わなかった欄は element定義ごとに 1 行の warn! にまとめて出す。決めごとは doc/COMPAT_ARCHITECTURE.md の §8「element定義の `--scaling`・`--alpha`」に登記してある。
+2026-12-23 の注記（element-transform-draw）: `--scaling,横,縦`・`--scaling,サイズ,基準辺`・`--alpha,値` を読んで描くようになった。拡大縮小・反転・不透明度は areka が描く画像の element定義のすべての描画メソッドと動く絵に効き、外形は拡大縮小した後の大きさで数える。入れ子の面の element定義にも効き、そこから持ち込む当たりの範囲は絵と同じに拡大縮小する（画像の element定義の `--scaling` は当たりの範囲を動かさない）。`--source` は今までどおり原文を運ぶだけで描画に映さず、使わなかった欄は element定義ごとに 1 行の warn! にまとめて出す。決めごとは doc/compat-architecture.md の §8「element定義の `--scaling`・`--alpha`」に登記してある。
 上の 2026-12-03 の注記の「`--alpha`・`--source`・`--scaling` は原文を運ぶだけで描画に映さず」と「`--alpha`・`--source`・`--scaling` を描画に映さないことのまま」は、この注記で古くなった（映さないのは `--source` だけ）。`--source` を映さないことは残るので、状態と担当は変えていない。
 上の「描かないのは `blend-*`」「描かない語（`blend-*`・`auto`）」と、`blend-*` を描かないことを縮退の根とする文も古くなっている（`blend-*` は draw-methods-blend で描くようになった。描かないのは光る 2 種 `blend-add-glow`・`blend-color-dodge-glow` とその `-fast` 付き・`auto`・未知の語）。縮退の根は、それらを描かないことと `--source` を映さないことである。
 束: 絵の重ね合わせの行・引き受けたうえで縮めている（記録なし）（先に要る仕組み: emo の合成器）。束の順位: 17——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
@@ -7061,7 +7061,7 @@ links = []
 note = """
 壊れ方: 見た目の差。記録: warn!。areka はこの項目を正典どおりに読んで描く。取り込んだ絵（APNG・動く WebP）は、その animation の interval で始まり、冒頭の待ちの後にファイルのコマの待ちで進み、X,Y の位置に `overlay` で重なる。
 記録は 1 件 1 行の warn! で、次の場合に出す。欄 2 のファイル名が空・焼いた一覧に入っていない（読み込めなかった）・動く GIF を 1 枚目だけの 1 コマで描いた・壊れたコマがある・コマの待ちの合計が 0。動く GIF・壊れたコマのある絵・待ちの合計が 0 の絵は 1 枚目だけを 1 コマで描き、動かさない。待ち 0 のコマは描かずに飛ばす（全部が待ち 0 なら 1 枚目を 1 コマで描いて記録する）。1 枚だけの絵は冒頭の待ちの後に 1 コマで描き、記録しない。
-正典が黙っている所の決めごとは doc/COMPAT_ARCHITECTURE.md の §8 に登記してある。担当は animated-image-import。
+正典が黙っている所の決めごとは doc/compat-architecture.md の §8 に登記してある。担当は animated-image-import。
 束: 絵の重ね方の語・正典どおりに動く（先に要る仕組み: emo の合成器）。束の順位: 69——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
 
@@ -7077,7 +7077,7 @@ note = """
 語の見分けは areka-emo-compose の pattern_word::pattern_word だけが持ち、相手の欄（pattern定義の欄 2）は同じファイルの call_targets が animation の番号の列として読む。areka-seriko の table_calls が表を作るときに働きのコマへ変え、calls::run_calls が予定の時刻（開始 ＋ それまでの待ちの合計）の順に当てる。一番上の面・入れ子の部品・バルーンの面のどれにも同じ規則で当たる。
 着せ替え（interval が `bind` だけの animation）の pattern に書いた `insert` は、その位置に相手の着せ替えの絵を差し込む。相手が無効なら何も描かない。行の座標は使わず、相手は自分の座標で描く。巡回する差し込みは 1 度だけ描いて打ち切り、表を作るときに warn! を出す。差し込む側が無効なら、相手は本来の位置に描く。
 相手の欄が読めない・相手が今の面に無いか着せ替えでない・着せ替えでない animation に書いた、のどれも、その位置に何も描かず、表を作るときに面・animation・pattern・語・原文を添えた warn! を 1 回だけ出す。element定義に書いたときは今までどおり描かずに warn! を出す。
-正典が黙っている所の決めごとと SSP 2.9.26 で測った結果は doc/COMPAT_ARCHITECTURE.md の §8「pattern定義の呼び出しと `move`」に登記してある。担当は seriko-pattern-calls（2026-10-31）。
+正典が黙っている所の決めごとと SSP 2.9.26 で測った結果は doc/compat-architecture.md の §8「pattern定義の呼び出しと `move`」に登記してある。担当は seriko-pattern-calls（2026-10-31）。
 束: 他のアニメーションを操る語・名前を知らず警告を残して描かない（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 73——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、この語が描かれなかった当時の仕分けの綴りをそのまま残している（同じ束のほかの語と揃えるため。優先度は変えていない）。
 """
@@ -7155,7 +7155,7 @@ note = """
 2026-10-30 から読んで使う（shell-mouse-cursor）。areka-parsers の shell::parse_cursor_braces が `sakura.cursor`・`kero.cursor`・`char*.cursor` のブレスを原文のまま転記し、areka の runtime::shell_cursor_table::read_cursor_braces が 1 行ずつスコープ・当たり判定名・場面・形の組に読む（場面の名前の表 `SCENES` の行に正典 URL を置いた）。形を選ぶのは areka の areka_input::hover_region::cursor_pick（出どころの順は cursorブレス ＞ ゴーストの descript ＞ 既定）、窓の形の問い合わせに答えて形を出すのは areka_input::char_watch::cursor_answer と wintf の ecs::cursor である。当たり判定名は綴りどおりに引き、面の当たり判定と突き合わせない。
 この場面は「押す」。当たり判定の上で右以外のボタン（左・中・拡張のボタン。ダブルクリックの 2 回目も）を押すと、この行の形を出し、放すまで保つ（押したまま当たり判定や窓の外へ出ても変えない）。行が無ければ既定の形（当たり判定名が `bust` なら `system:grip`、ほかは `system:finger`。ゴーストの descript の `mousecursor.grip`・`mousecursor` が在ればそちら）を出す。当たり判定の無い所で押したときは形を変えない。クリック・ドラッグと SHIORI へ送るイベントは変えない。
 読めない行（欄が足りない・場面の名前が 5 つのどれでもない・`*` が数でない・形の欄が読めない）は使わず、見出し・行の原文・理由を添えた warn! をシェルの読み込みごとに 1 回出し、同じブレスのほかの行は使う。同じスコープ・当たり判定名・場面の行が 2 つ以上あれば後の行を使い、使わなかった行を warn! で残す。ファイル名の欄の `.cur`・`.ani` はシェルのフォルダ → `ghost\\master` の順で探して読み込みのときに 1 回だけ読み、無い・読めない・壊れている・フォルダの外を指す名前は、ファイル名・探した場所・理由を添えた warn! を名前ごとに 1 回出して、その行を使わずに既定の形へ落とす。形を選び直すたびに、スコープ・当たり判定名・場面・形・出どころを添えた debug!（既定では出ない段）を残す。
-正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/COMPAT_ARCHITECTURE.md の §8 に書いた。
+正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/compat-architecture.md の §8 に書いた。
 見出しの `*` は 1 個以上の数字。
 担当 spec は shell-mouse-cursor（2026-10-30 に読んで使うようにした）。
 束: 触れた場所で差し替わるマウスの矢印の絵・読む経路が無い（先に要る仕組み: マウスの矢印の差し替え）。束の順位: 4——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
@@ -7174,7 +7174,7 @@ note = """
 2026-10-30 から読んで使う（shell-mouse-cursor）。areka-parsers の shell::parse_cursor_braces が `sakura.cursor`・`kero.cursor`・`char*.cursor` のブレスを原文のまま転記し、areka の runtime::shell_cursor_table::read_cursor_braces が 1 行ずつスコープ・当たり判定名・場面・形の組に読む（場面の名前の表 `SCENES` の行に正典 URL を置いた）。形を選ぶのは areka の areka_input::hover_region::cursor_pick（出どころの順は cursorブレス ＞ ゴーストの descript ＞ 既定）、窓の形の問い合わせに答えて形を出すのは areka_input::char_watch::cursor_answer と wintf の ecs::cursor である。当たり判定名は綴りどおりに引き、面の当たり判定と突き合わせない。
 この場面は「止まる」。当たり判定の上でボタンを押さずに、OS の設定の「マウスを止めたと見なす時間」（既定 400 ミリ秒）のあいだ動かなかったら、この行の形を出す。カーソルの窓の中の位置が変わったら、その場で乗ったときの形へ戻す。行が無ければ形を替えず、乗ったときの形のままにする（ukadoc の既定の `system:arrow` は使わない。SSP 2.9.23 の 2026-10-29 の測りに合わせた）。
 読めない行（欄が足りない・場面の名前が 5 つのどれでもない・`*` が数でない・形の欄が読めない）は使わず、見出し・行の原文・理由を添えた warn! をシェルの読み込みごとに 1 回出し、同じブレスのほかの行は使う。同じスコープ・当たり判定名・場面の行が 2 つ以上あれば後の行を使い、使わなかった行を warn! で残す。ファイル名の欄の `.cur`・`.ani` はシェルのフォルダ → `ghost\\master` の順で探して読み込みのときに 1 回だけ読み、無い・読めない・壊れている・フォルダの外を指す名前は、ファイル名・探した場所・理由を添えた warn! を名前ごとに 1 回出して、その行を使わずに既定の形へ落とす。形を選び直すたびに、スコープ・当たり判定名・場面・形・出どころを添えた debug!（既定では出ない段）を残す。
-正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/COMPAT_ARCHITECTURE.md の §8 に書いた。
+正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/compat-architecture.md の §8 に書いた。
 見出しの `*` は 1 個以上の数字。
 担当 spec は shell-mouse-cursor（2026-10-30 に読んで使うようにした）。
 束: 触れた場所で差し替わるマウスの矢印の絵・読む経路が無い（先に要る仕組み: マウスの矢印の差し替え）。束の順位: 4——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
@@ -7193,7 +7193,7 @@ note = """
 2026-10-30 から読んで使う（shell-mouse-cursor）。areka-parsers の shell::parse_cursor_braces が `sakura.cursor`・`kero.cursor`・`char*.cursor` のブレスを原文のまま転記し、areka の runtime::shell_cursor_table::read_cursor_braces が 1 行ずつスコープ・当たり判定名・場面・形の組に読む（場面の名前の表 `SCENES` の行に正典 URL を置いた）。形を選ぶのは areka の areka_input::hover_region::cursor_pick（出どころの順は cursorブレス ＞ ゴーストの descript ＞ 既定）、窓の形の問い合わせに答えて形を出すのは areka_input::char_watch::cursor_answer と wintf の ecs::cursor である。当たり判定名は綴りどおりに引き、面の当たり判定と突き合わせない。
 この場面は「右を押す」。当たり判定の上で右ボタンを押すと、この行の形を出し、放すまで保つ。行が無ければ既定の `system:finger`（ゴーストの descript の `mousecursor` が在ればそちら）を出す。右クリックのメニューと SHIORI へ送るイベントは変えない。
 読めない行（欄が足りない・場面の名前が 5 つのどれでもない・`*` が数でない・形の欄が読めない）は使わず、見出し・行の原文・理由を添えた warn! をシェルの読み込みごとに 1 回出し、同じブレスのほかの行は使う。同じスコープ・当たり判定名・場面の行が 2 つ以上あれば後の行を使い、使わなかった行を warn! で残す。ファイル名の欄の `.cur`・`.ani` はシェルのフォルダ → `ghost\\master` の順で探して読み込みのときに 1 回だけ読み、無い・読めない・壊れている・フォルダの外を指す名前は、ファイル名・探した場所・理由を添えた warn! を名前ごとに 1 回出して、その行を使わずに既定の形へ落とす。形を選び直すたびに、スコープ・当たり判定名・場面・形・出どころを添えた debug!（既定では出ない段）を残す。
-正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/COMPAT_ARCHITECTURE.md の §8 に書いた。
+正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/compat-architecture.md の §8 に書いた。
 見出しの `*` は 1 個以上の数字。
 担当 spec は shell-mouse-cursor（2026-10-30 に読んで使うようにした）。
 束: 触れた場所で差し替わるマウスの矢印の絵・読む経路が無い（先に要る仕組み: マウスの矢印の差し替え）。束の順位: 4——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
@@ -7212,7 +7212,7 @@ note = """
 2026-10-30 から読んで使う（shell-mouse-cursor）。areka-parsers の shell::parse_cursor_braces が `sakura.cursor`・`kero.cursor`・`char*.cursor` のブレスを原文のまま転記し、areka の runtime::shell_cursor_table::read_cursor_braces が 1 行ずつスコープ・当たり判定名・場面・形の組に読む（場面の名前の表 `SCENES` の行に正典 URL を置いた）。形を選ぶのは areka の areka_input::hover_region::cursor_pick（出どころの順は cursorブレス ＞ ゴーストの descript ＞ 既定）、窓の形の問い合わせに答えて形を出すのは areka_input::char_watch::cursor_answer と wintf の ecs::cursor である。当たり判定名は綴りどおりに引き、面の当たり判定と突き合わせない。
 この場面は「乗る」。カーソルが当たり判定の上に入ると、その場でこの行の形を出す（当たり判定から別の当たり判定へ直に移ったときも、移ったその場で替える）。行が無ければ既定の形（当たり判定名が `bust`〔ASCII の大小を区別しない〕なら `system:hand`、ほかは `system:finger`。ゴーストの descript の `mousecursor.hand`・`mousecursor` が在ればそちら）を出す。
 読めない行（欄が足りない・場面の名前が 5 つのどれでもない・`*` が数でない・形の欄が読めない）は使わず、見出し・行の原文・理由を添えた warn! をシェルの読み込みごとに 1 回出し、同じブレスのほかの行は使う。同じスコープ・当たり判定名・場面の行が 2 つ以上あれば後の行を使い、使わなかった行を warn! で残す。ファイル名の欄の `.cur`・`.ani` はシェルのフォルダ → `ghost\\master` の順で探して読み込みのときに 1 回だけ読み、無い・読めない・壊れている・フォルダの外を指す名前は、ファイル名・探した場所・理由を添えた warn! を名前ごとに 1 回出して、その行を使わずに既定の形へ落とす。形を選び直すたびに、スコープ・当たり判定名・場面・形・出どころを添えた debug!（既定では出ない段）を残す。
-正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/COMPAT_ARCHITECTURE.md の §8 に書いた。
+正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/compat-architecture.md の §8 に書いた。
 見出しの `*` は 1 個以上の数字。
 担当 spec は shell-mouse-cursor（2026-10-30 に読んで使うようにした）。
 担当 spec は shell-mouse-cursor。ぱすたの実機の検証（areka-P0-pasta-in-windows-verification・2026-10-23）で、ぱすたが使うこの項目の崩れを引き取る spec として書いた。
@@ -7232,7 +7232,7 @@ note = """
 2026-10-30 から読んで使う（shell-mouse-cursor）。areka-parsers の shell::parse_cursor_braces が `sakura.cursor`・`kero.cursor`・`char*.cursor` のブレスを原文のまま転記し、areka の runtime::shell_cursor_table::read_cursor_braces が 1 行ずつスコープ・当たり判定名・場面・形の組に読む（場面の名前の表 `SCENES` の行に正典 URL を置いた）。形を選ぶのは areka の areka_input::hover_region::cursor_pick（出どころの順は cursorブレス ＞ ゴーストの descript ＞ 既定）、窓の形の問い合わせに答えて形を出すのは areka_input::char_watch::cursor_answer と wintf の ecs::cursor である。当たり判定名は綴りどおりに引き、面の当たり判定と突き合わせない。
 この場面は「ホイール」。当たり判定の上でボタンを押さずに縦のホイールを回すと、この行の形を出す。カーソルの窓の中の位置が変わったら、その場で乗ったときの形へ戻す。行が無ければ形を替えず、乗ったときの形のままにする（ukadoc の既定の `system:arrow` は使わない。SSP 2.9.23 の 2026-10-29 の測りに合わせた）。横のホイールでは形を出し直さない（既知の限り）。
 読めない行（欄が足りない・場面の名前が 5 つのどれでもない・`*` が数でない・形の欄が読めない）は使わず、見出し・行の原文・理由を添えた warn! をシェルの読み込みごとに 1 回出し、同じブレスのほかの行は使う。同じスコープ・当たり判定名・場面の行が 2 つ以上あれば後の行を使い、使わなかった行を warn! で残す。ファイル名の欄の `.cur`・`.ani` はシェルのフォルダ → `ghost\\master` の順で探して読み込みのときに 1 回だけ読み、無い・読めない・壊れている・フォルダの外を指す名前は、ファイル名・探した場所・理由を添えた warn! を名前ごとに 1 回出して、その行を使わずに既定の形へ落とす。形を選び直すたびに、スコープ・当たり判定名・場面・形・出どころを添えた debug!（既定では出ない段）を残す。
-正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/COMPAT_ARCHITECTURE.md の §8 に書いた。
+正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/compat-architecture.md の §8 に書いた。
 見出しの `*` は 1 個以上の数字。
 担当 spec は shell-mouse-cursor（2026-10-30 に読んで使うようにした）。
 束: 触れた場所で差し替わるマウスの矢印の絵・読む経路が無い（先に要る仕組み: マウスの矢印の差し替え）。束の順位: 4——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
@@ -7251,7 +7251,7 @@ note = """
 語の見分けは areka-emo-compose の pattern_word::pattern_word だけが持ち、areka-seriko の table_calls が表を作るときに働きのコマへ変え、calls::run_calls が予定の時刻の順に当てる。この語を描画メソッドとして重ねることはしない（窓の位置のずれとして運ぶ）。
 そのコマの待ちの後に、キャラクター全体（すべての層と当たり判定）を窓ごと、元の表示位置から指定の座標だけずらす。窓の大きさは変えない。ずれは表示の倍率をかけて当てる（SSP はかけない）。ずれは面を出したとき（同じ面の出し直しを含む）にだけ元へ戻る。下の端に揃える置き方では揃えが勝つ。書き出しの写しにはずれは写らない。ずれの持ち主は areka-seriko、窓への当て方は areka の placement::follow::move_shift。
 純 `bind` の中に書いたときは何もせず、表を作るときに warn! を 1 回だけ出す。element定義に書いたときは今までどおり描かずに warn! を出す。
-正典が黙っている所の決めごとと SSP 2.9.26 で測った結果は doc/COMPAT_ARCHITECTURE.md の §8「pattern定義の呼び出しと `move`」に登記してある。担当は seriko-pattern-calls（2026-10-31）。
+正典が黙っている所の決めごとと SSP 2.9.26 で測った結果は doc/compat-architecture.md の §8「pattern定義の呼び出しと `move`」に登記してある。担当は seriko-pattern-calls（2026-10-31）。
 束: 絵の重ね方の語・名前を知らず警告を残して描かない（先に要る仕組み: emo の合成器）。束の順位: 72——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、この語が描かれなかった当時の仕分けの綴りをそのまま残している（同じ束のほかの語と揃えるため。優先度は変えていない）。
 """
@@ -7266,7 +7266,7 @@ links = []
 note = """
 壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない。
 areka-parsers の shell::decode::decode_surface_names が surface ブレスの `name,定義名` を面の名前の別名（持ち主は `AliasOwner::SurfaceName`・番号は見出しの最初の番号）として値にし、areka-emo-compose の `SurfaceKeys` が持ち、areka-seriko の `SurfaceResolver::resolve` が `\\s[定義名]` の名前を面の番号へ写す。
-正典が黙っている所の決めごと（どのキャラクターからも引ける・キャラクターの別名が勝つ・同じ定義名は後に読んだ面・数字の定義名は数字の別名と同じ順・見出しが複数の番号なら最初の番号）は doc/COMPAT_ARCHITECTURE.md の §8「シェルの面の別名」に登記してある。
+正典が黙っている所の決めごと（どのキャラクターからも引ける・キャラクターの別名が勝つ・同じ定義名は後に読んだ面・数字の定義名は数字の別名と同じ順・見出しが複数の番号なら最初の番号）は doc/compat-architecture.md の §8「シェルの面の別名」に登記してある。
 同じ綴りの項目がゴースト・バルーン・シェル・ヘッドライン・インストール指示・プラグイン・プロパティ・SHIORI の資源にもあるが、いずれも別の項目である。
 束: 作者の手控えと書式の宣言・読む経路が無い（先に要る仕組み: シェルの定義ファイルの転記層）。束の順位: 52——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 """
@@ -7282,7 +7282,7 @@ note = """
 壊れ方: 見た目の差。記録: なし。areka はこの項目を正典どおりに読んで使うので、正典どおりに書かれた宣言については崩れる先が無く、記録も出ない（正典から外れた書き方の記録はこの下の行に書く）。
 areka-seriko の table::AnimationTable::from_world が `never` の animation を「呼ばれるだけ」の引き金 `LoopTrigger::CallOnly` として表に載せる（純 `bind` と同じ扱い）。自分では始まらず、抽選もせず乱数も引かない。pattern定義の `start`・`alternativestart`・`parallelstart` で始まり、`stop` 系で止まる。`insert` の相手は純 `bind` だけなので、`never` を指した `insert` は何もせず記録を出す。さくらスクリプトから呼ぶ口は担当外（seriko-script-triggers）。
 `never` 以外の知らない interval の語は、今までどおり元の綴りを添えた debug! を残して表に載せない。
-正典が黙っている所の決めごとと SSP 2.9.26 で測った結果は doc/COMPAT_ARCHITECTURE.md の §8「pattern定義の呼び出しと `move`」に登記してある。`never` を呼ばれる相手として載せた担当は seriko-pattern-calls（2026-10-31）。
+正典が黙っている所の決めごとと SSP 2.9.26 で測った結果は doc/compat-architecture.md の §8「pattern定義の呼び出しと `move`」に登記してある。`never` を呼ばれる相手として載せた担当は seriko-pattern-calls（2026-10-31）。
 束: アニメーションを始める間隔の語・名前を受けて控えめな記録だけ残す（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 24——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、この語が非駆動だった当時の仕分けの綴りをそのまま残している（同じ束のほかの間隔語と揃えるため。優先度は変えていない）。
 """
@@ -7366,7 +7366,7 @@ note = """
 語の見分けは areka-emo-compose の pattern_word::pattern_word だけが持ち、相手の欄（pattern定義の欄 2）は同じファイルの call_targets が animation の番号の列として読む。areka-seriko の table_calls が表を作るときに働きのコマへ変え、calls::run_calls が予定の時刻（開始 ＋ それまでの待ちの合計）の順に当てる。一番上の面・入れ子の部品・バルーンの面のどれにも同じ規則で当たる。
 並びの全部を同じ時刻に頭から始める。同じ時刻の中で同じ animation を 2 度目に始めようとしたら何もしない（呼び合う形でも止まる）。
 相手の欄が読めない・相手の番号が表に無い・純 `bind` の中に書いた、のどれも、そのコマは何もせず、表を作るときに面・animation・pattern・語・原文を添えた warn! を 1 回だけ出す。element定義に書いたときは今までどおり描かずに warn! を出す。
-正典が黙っている所の決めごとと SSP 2.9.26 で測った結果は doc/COMPAT_ARCHITECTURE.md の §8「pattern定義の呼び出しと `move`」に登記してある。担当は seriko-pattern-calls（2026-10-31）。
+正典が黙っている所の決めごとと SSP 2.9.26 で測った結果は doc/compat-architecture.md の §8「pattern定義の呼び出しと `move`」に登記してある。担当は seriko-pattern-calls（2026-10-31）。
 束: 他のアニメーションを操る語・名前を知らず警告を残して描かない（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 73——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、この語が描かれなかった当時の仕分けの綴りをそのまま残している（同じ束のほかの語と揃えるため。優先度は変えていない）。
 """
@@ -7383,7 +7383,7 @@ note = """
 語の見分けは areka-emo-compose の pattern_word::pattern_word だけが持ち、相手の欄（pattern定義の欄 2）は同じファイルの call_targets が animation の番号の列として読む。areka-seriko の table_calls が表を作るときに働きのコマへ変え、calls::run_calls が予定の時刻（開始 ＋ それまでの待ちの合計）の順に当てる。一番上の面・入れ子の部品・バルーンの面のどれにも同じ規則で当たる。
 並びの全部を同じ時刻に止める。再生していないものは何もしない。
 相手の欄が読めない・相手の番号が表に無い・純 `bind` の中に書いた、のどれも、そのコマは何もせず、表を作るときに面・animation・pattern・語・原文を添えた warn! を 1 回だけ出す。element定義に書いたときは今までどおり描かずに warn! を出す。
-正典が黙っている所の決めごとと SSP 2.9.26 で測った結果は doc/COMPAT_ARCHITECTURE.md の §8「pattern定義の呼び出しと `move`」に登記してある。担当は seriko-pattern-calls（2026-10-31）。
+正典が黙っている所の決めごとと SSP 2.9.26 で測った結果は doc/compat-architecture.md の §8「pattern定義の呼び出しと `move`」に登記してある。担当は seriko-pattern-calls（2026-10-31）。
 束: 他のアニメーションを操る語・名前を知らず警告を残して描かない（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 73——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、この語が描かれなかった当時の仕分けの綴りをそのまま残している（同じ束のほかの語と揃えるため。優先度は変えていない）。
 """
@@ -7656,7 +7656,7 @@ note = """
 語の見分けは areka-emo-compose の pattern_word::pattern_word だけが持ち、相手の欄（pattern定義の欄 2）は同じファイルの call_targets が animation の番号の列として読む。areka-seriko の table_calls が表を作るときに働きのコマへ変え、calls::run_calls が予定の時刻（開始 ＋ それまでの待ちの合計）の順に当てる。一番上の面・入れ子の部品・バルーンの面のどれにも同じ規則で当たる。
 再生中かどうかにかかわらず、相手を pattern0 から頭でやり直す（SSP で測った結果と同じ）。呼んだ側の再生は止めない。
 相手の欄が読めない・相手の番号が表に無い・純 `bind` の中に書いた、のどれも、そのコマは何もせず、表を作るときに面・animation・pattern・語・原文を添えた warn! を 1 回だけ出す。element定義に書いたときは今までどおり描かずに warn! を出す。
-正典が黙っている所の決めごとと SSP 2.9.26 で測った結果は doc/COMPAT_ARCHITECTURE.md の §8「pattern定義の呼び出しと `move`」に登記してある。担当は seriko-pattern-calls（2026-10-31）。
+正典が黙っている所の決めごとと SSP 2.9.26 で測った結果は doc/compat-architecture.md の §8「pattern定義の呼び出しと `move`」に登記してある。担当は seriko-pattern-calls（2026-10-31）。
 束: 他のアニメーションを操る語・名前を知らず警告を残して描かない（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 73——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、この語が描かれなかった当時の仕分けの綴りをそのまま残している（同じ束のほかの語と揃えるため。優先度は変えていない）。
 """
@@ -7688,7 +7688,7 @@ note = """
 語の見分けは areka-emo-compose の pattern_word::pattern_word だけが持ち、相手の欄（pattern定義の欄 2）は同じファイルの call_targets が animation の番号の列として読む。areka-seriko の table_calls が表を作るときに働きのコマへ変え、calls::run_calls が予定の時刻（開始 ＋ それまでの待ちの合計）の順に当てる。一番上の面・入れ子の部品・バルーンの面のどれにも同じ規則で当たる。
 相手の再生と今のコマを外す（サーフェス番号 `-1` のコマと同じ見え方）。再生していなければ何もしない。止めた `always` は、面を出し直すまで止まったままになる。
 相手の欄が読めない・相手の番号が表に無い・純 `bind` の中に書いた、のどれも、そのコマは何もせず、表を作るときに面・animation・pattern・語・原文を添えた warn! を 1 回だけ出す。element定義に書いたときは今までどおり描かずに warn! を出す。
-正典が黙っている所の決めごとと SSP 2.9.26 で測った結果は doc/COMPAT_ARCHITECTURE.md の §8「pattern定義の呼び出しと `move`」に登記してある。担当は seriko-pattern-calls（2026-10-31）。
+正典が黙っている所の決めごとと SSP 2.9.26 で測った結果は doc/compat-architecture.md の §8「pattern定義の呼び出しと `move`」に登記してある。担当は seriko-pattern-calls（2026-10-31）。
 束: 他のアニメーションを操る語・名前を知らず警告を残して描かない（先に要る仕組み: SERIKO/MAYUNA の再生）。束の順位: 73——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、この語が描かれなかった当時の仕分けの綴りをそのまま残している（同じ束のほかの語と揃えるため。優先度は変えていない）。
 """
@@ -7704,7 +7704,7 @@ note = """
 壊れ方: 見た目の差。記録: warn!・error!。areka はこの名前を正典どおりに読んで使うので、正典どおりに書かれた名前については崩れる先が無い。三段のうち最も弱い段を選んだ。
 2026-10-30 から読んで使う（shell-mouse-cursor）。cursorブレスの形の欄とゴーストの descript のカーソルの値のどちらにも書ける。areka の runtime::shell_cursor_table::parse_shape が `system:` の後の名前を 10 種の表（`SYSTEM_NAMES` の行に正典 URL を置いた）で読む。`system:` と名前は ASCII の大小を区別しない。10 種のどれでもない名前は warn! を出して、その行（または descript の差し替え）を使わない。
 出す形: OS の標準の形の矢印（`IDC_ARROW`）を、利用者が OS で設定した絵と大きさで出す。OS の標準の形は areka_input::char_watch::cursor_answer の register_char_cursor が起動のときに 1 回だけ読み、読めなければ error! を残して、その形を出す所は今の振る舞いのままにする。
-正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/COMPAT_ARCHITECTURE.md の §8 に書いた。
+正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/compat-architecture.md の §8 に書いた。
 担当 spec は shell-mouse-cursor（2026-10-30 に読んで使うようにした）。
 束: 作り付けのマウスの矢印の語・読む経路が無い（先に要る仕組み: マウスの矢印の差し替え）。束の順位: 26——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、読む経路が無かった当時の仕分けの綴りをそのまま残している（同じ束のほかの項目と揃えるため。優先度は変えていない）。
@@ -7721,7 +7721,7 @@ note = """
 壊れ方: 見た目の差。記録: warn!・error!。areka はこの名前を正典どおりに読んで使うので、正典どおりに書かれた名前については崩れる先が無い。三段のうち最も弱い段を選んだ。
 2026-10-30 から読んで使う（shell-mouse-cursor）。cursorブレスの形の欄とゴーストの descript のカーソルの値のどちらにも書ける。areka の runtime::shell_cursor_table::parse_shape が `system:` の後の名前を 10 種の表（`SYSTEM_NAMES` の行に正典 URL を置いた）で読む。`system:` と名前は ASCII の大小を区別しない。10 種のどれでもない名前は warn! を出して、その行（または descript の差し替え）を使わない。
 出す形: OS の標準の形の十字（`IDC_CROSS`）を、利用者が OS で設定した絵と大きさで出す。OS の標準の形は areka_input::char_watch::cursor_answer の register_char_cursor が起動のときに 1 回だけ読み、読めなければ error! を残して、その形を出す所は今の振る舞いのままにする。
-正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/COMPAT_ARCHITECTURE.md の §8 に書いた。
+正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/compat-architecture.md の §8 に書いた。
 担当 spec は shell-mouse-cursor（2026-10-30 に読んで使うようにした）。
 束: 作り付けのマウスの矢印の語・読む経路が無い（先に要る仕組み: マウスの矢印の差し替え）。束の順位: 26——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、読む経路が無かった当時の仕分けの綴りをそのまま残している（同じ束のほかの項目と揃えるため。優先度は変えていない）。
@@ -7738,7 +7738,7 @@ note = """
 壊れ方: 見た目の差。記録: warn!・error!。areka はこの名前を正典どおりに読んで使うので、正典どおりに書かれた名前については崩れる先が無い。三段のうち最も弱い段を選んだ。
 2026-10-30 から読んで使う（shell-mouse-cursor）。cursorブレスの形の欄とゴーストの descript のカーソルの値のどちらにも書ける。areka の runtime::shell_cursor_table::parse_shape が `system:` の後の名前を 10 種の表（`SYSTEM_NAMES` の行に正典 URL を置いた）で読む。`system:` と名前は ASCII の大小を区別しない。10 種のどれでもない名前は warn! を出して、その行（または descript の差し替え）を使わない。
 出す形: OS の標準の形の指差し（`IDC_HAND`）を、利用者が OS で設定した絵と大きさで出す。OS の標準の形は areka_input::char_watch::cursor_answer の register_char_cursor が起動のときに 1 回だけ読み、読めなければ error! を残して、その形を出す所は今の振る舞いのままにする。
-正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/COMPAT_ARCHITECTURE.md の §8 に書いた。
+正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/compat-architecture.md の §8 に書いた。
 担当 spec は shell-mouse-cursor（2026-10-30 に読んで使うようにした）。
 束: 作り付けのマウスの矢印の語・読む経路が無い（先に要る仕組み: マウスの矢印の差し替え）。束の順位: 26——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、読む経路が無かった当時の仕分けの綴りをそのまま残している（同じ束のほかの項目と揃えるため。優先度は変えていない）。
@@ -7755,7 +7755,7 @@ note = """
 壊れ方: 見た目の差。記録: warn!・error!。areka はこの名前を正典どおりに読んで使うので、正典どおりに書かれた名前については崩れる先が無い。三段のうち最も弱い段を選んだ。
 2026-10-30 から読んで使う（shell-mouse-cursor）。cursorブレスの形の欄とゴーストの descript のカーソルの値のどちらにも書ける。areka の runtime::shell_cursor_table::parse_shape が `system:` の後の名前を 10 種の表（`SYSTEM_NAMES` の行に正典 URL を置いた）で読む。`system:` と名前は ASCII の大小を区別しない。10 種のどれでもない名前は warn! を出して、その行（または descript の差し替え）を使わない。
 出す形: areka が同梱する手を握った形の絵（crates/areka-input/cursor/grip.cur・areka_input::char_watch::cursor_answer の `BUNDLED`）。Windows の標準の形には手を開いた形・手を握った形が無いので、areka が自前の絵を同梱した（2026-10-29 に fal の Ideogram Vector で作った案から開発者が選んだ。白地の手のまわりに 1 px の黒い縁。出どころと許諾は crates/areka-input/cursor/README.md）。指差し（`system:finger`）と見分けられる。窓のモニターの拡大率の寸法で作り、作れなかった寸法では error! を 1 回残して指差しを出す。
-正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/COMPAT_ARCHITECTURE.md の §8 に書いた。
+正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/compat-architecture.md の §8 に書いた。
 担当 spec は shell-mouse-cursor（2026-10-30 に読んで使うようにした）。
 束: 作り付けのマウスの矢印の語・読む経路が無い（先に要る仕組み: マウスの矢印の差し替え）。束の順位: 26——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、読む経路が無かった当時の仕分けの綴りをそのまま残している（同じ束のほかの項目と揃えるため。優先度は変えていない）。
@@ -7772,7 +7772,7 @@ note = """
 壊れ方: 見た目の差。記録: warn!・error!。areka はこの名前を正典どおりに読んで使うので、正典どおりに書かれた名前については崩れる先が無い。三段のうち最も弱い段を選んだ。
 2026-10-30 から読んで使う（shell-mouse-cursor）。cursorブレスの形の欄とゴーストの descript のカーソルの値のどちらにも書ける。areka の runtime::shell_cursor_table::parse_shape が `system:` の後の名前を 10 種の表（`SYSTEM_NAMES` の行に正典 URL を置いた）で読む。`system:` と名前は ASCII の大小を区別しない。10 種のどれでもない名前は warn! を出して、その行（または descript の差し替え）を使わない。
 出す形: areka が同梱する手を開いた形の絵（crates/areka-input/cursor/hand.cur・areka_input::char_watch::cursor_answer の `BUNDLED`）。Windows の標準の形には手を開いた形・手を握った形が無いので、areka が自前の絵を同梱した（2026-10-29 に fal の Ideogram Vector で作った案から開発者が選んだ。白地の手のまわりに 1 px の黒い縁。出どころと許諾は crates/areka-input/cursor/README.md）。指差し（`system:finger`）と見分けられる。窓のモニターの拡大率の寸法で作り、作れなかった寸法では error! を 1 回残して指差しを出す。
-正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/COMPAT_ARCHITECTURE.md の §8 に書いた。
+正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/compat-architecture.md の §8 に書いた。
 担当 spec は shell-mouse-cursor（2026-10-30 に読んで使うようにした）。
 担当 spec は shell-mouse-cursor。ぱすたの実機の検証（areka-P0-pasta-in-windows-verification・2026-10-23）で、ぱすたが使うこの項目の崩れを引き取る spec として書いた。
 束: 作り付けのマウスの矢印の語・読む経路が無い（先に要る仕組み: マウスの矢印の差し替え）。束の順位: 26——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
@@ -7790,7 +7790,7 @@ note = """
 壊れ方: 見た目の差。記録: warn!・error!。areka はこの名前を正典どおりに読んで使うので、正典どおりに書かれた名前については崩れる先が無い。三段のうち最も弱い段を選んだ。
 2026-10-30 から読んで使う（shell-mouse-cursor）。cursorブレスの形の欄とゴーストの descript のカーソルの値のどちらにも書ける。areka の runtime::shell_cursor_table::parse_shape が `system:` の後の名前を 10 種の表（`SYSTEM_NAMES` の行に正典 URL を置いた）で読む。`system:` と名前は ASCII の大小を区別しない。10 種のどれでもない名前は warn! を出して、その行（または descript の差し替え）を使わない。
 出す形: OS の標準の形のヘルプ（`IDC_HELP`）を、利用者が OS で設定した絵と大きさで出す。OS の標準の形は areka_input::char_watch::cursor_answer の register_char_cursor が起動のときに 1 回だけ読み、読めなければ error! を残して、その形を出す所は今の振る舞いのままにする。
-正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/COMPAT_ARCHITECTURE.md の §8 に書いた。
+正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/compat-architecture.md の §8 に書いた。
 担当 spec は shell-mouse-cursor（2026-10-30 に読んで使うようにした）。
 束: 作り付けのマウスの矢印の語・読む経路が無い（先に要る仕組み: マウスの矢印の差し替え）。束の順位: 26——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、読む経路が無かった当時の仕分けの綴りをそのまま残している（同じ束のほかの項目と揃えるため。優先度は変えていない）。
@@ -7807,7 +7807,7 @@ note = """
 壊れ方: 見た目の差。記録: warn!・error!。areka はこの名前を正典どおりに読んで使うので、正典どおりに書かれた名前については崩れる先が無い。三段のうち最も弱い段を選んだ。
 2026-10-30 から読んで使う（shell-mouse-cursor）。cursorブレスの形の欄とゴーストの descript のカーソルの値のどちらにも書ける。areka の runtime::shell_cursor_table::parse_shape が `system:` の後の名前を 10 種の表（`SYSTEM_NAMES` の行に正典 URL を置いた）で読む。`system:` と名前は ASCII の大小を区別しない。10 種のどれでもない名前は warn! を出して、その行（または descript の差し替え）を使わない。
 出す形: OS の標準の形の四方向の移動（`IDC_SIZEALL`）を、利用者が OS で設定した絵と大きさで出す。OS の標準の形は areka_input::char_watch::cursor_answer の register_char_cursor が起動のときに 1 回だけ読み、読めなければ error! を残して、その形を出す所は今の振る舞いのままにする。
-正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/COMPAT_ARCHITECTURE.md の §8 に書いた。
+正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/compat-architecture.md の §8 に書いた。
 担当 spec は shell-mouse-cursor（2026-10-30 に読んで使うようにした）。
 束: 作り付けのマウスの矢印の語・読む経路が無い（先に要る仕組み: マウスの矢印の差し替え）。束の順位: 26——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、読む経路が無かった当時の仕分けの綴りをそのまま残している（同じ束のほかの項目と揃えるため。優先度は変えていない）。
@@ -7824,7 +7824,7 @@ note = """
 壊れ方: 見た目の差。記録: warn!・error!。areka はこの名前を正典どおりに読んで使うので、正典どおりに書かれた名前については崩れる先が無い。三段のうち最も弱い段を選んだ。
 2026-10-30 から読んで使う（shell-mouse-cursor）。cursorブレスの形の欄とゴーストの descript のカーソルの値のどちらにも書ける。areka の runtime::shell_cursor_table::parse_shape が `system:` の後の名前を 10 種の表（`SYSTEM_NAMES` の行に正典 URL を置いた）で読む。`system:` と名前は ASCII の大小を区別しない。10 種のどれでもない名前は warn! を出して、その行（または descript の差し替え）を使わない。
 出す形: OS の標準の形の禁止（`IDC_NO`）を、利用者が OS で設定した絵と大きさで出す。OS の標準の形は areka_input::char_watch::cursor_answer の register_char_cursor が起動のときに 1 回だけ読み、読めなければ error! を残して、その形を出す所は今の振る舞いのままにする。
-正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/COMPAT_ARCHITECTURE.md の §8 に書いた。
+正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/compat-architecture.md の §8 に書いた。
 担当 spec は shell-mouse-cursor（2026-10-30 に読んで使うようにした）。
 束: 作り付けのマウスの矢印の語・読む経路が無い（先に要る仕組み: マウスの矢印の差し替え）。束の順位: 26——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、読む経路が無かった当時の仕分けの綴りをそのまま残している（同じ束のほかの項目と揃えるため。優先度は変えていない）。
@@ -7841,7 +7841,7 @@ note = """
 壊れ方: 見た目の差。記録: warn!・error!。areka はこの名前を正典どおりに読んで使うので、正典どおりに書かれた名前については崩れる先が無い。三段のうち最も弱い段を選んだ。
 2026-10-30 から読んで使う（shell-mouse-cursor）。cursorブレスの形の欄とゴーストの descript のカーソルの値のどちらにも書ける。areka の runtime::shell_cursor_table::parse_shape が `system:` の後の名前を 10 種の表（`SYSTEM_NAMES` の行に正典 URL を置いた）で読む。`system:` と名前は ASCII の大小を区別しない。10 種のどれでもない名前は warn! を出して、その行（または descript の差し替え）を使わない。
 出す形: OS の標準の形の文字の I（`IDC_IBEAM`）を、利用者が OS で設定した絵と大きさで出す。OS の標準の形は areka_input::char_watch::cursor_answer の register_char_cursor が起動のときに 1 回だけ読み、読めなければ error! を残して、その形を出す所は今の振る舞いのままにする。
-正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/COMPAT_ARCHITECTURE.md の §8 に書いた。
+正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/compat-architecture.md の §8 に書いた。
 担当 spec は shell-mouse-cursor（2026-10-30 に読んで使うようにした）。
 束: 作り付けのマウスの矢印の語・読む経路が無い（先に要る仕組み: マウスの矢印の差し替え）。束の順位: 26——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、読む経路が無かった当時の仕分けの綴りをそのまま残している（同じ束のほかの項目と揃えるため。優先度は変えていない）。
@@ -7858,7 +7858,7 @@ note = """
 壊れ方: 見た目の差。記録: warn!・error!。areka はこの名前を正典どおりに読んで使うので、正典どおりに書かれた名前については崩れる先が無い。三段のうち最も弱い段を選んだ。
 2026-10-30 から読んで使う（shell-mouse-cursor）。cursorブレスの形の欄とゴーストの descript のカーソルの値のどちらにも書ける。areka の runtime::shell_cursor_table::parse_shape が `system:` の後の名前を 10 種の表（`SYSTEM_NAMES` の行に正典 URL を置いた）で読む。`system:` と名前は ASCII の大小を区別しない。10 種のどれでもない名前は warn! を出して、その行（または descript の差し替え）を使わない。
 出す形: OS の標準の形の待ち（`IDC_WAIT`）を、利用者が OS で設定した絵と大きさで出す。OS の標準の形は areka_input::char_watch::cursor_answer の register_char_cursor が起動のときに 1 回だけ読み、読めなければ error! を残して、その形を出す所は今の振る舞いのままにする。
-正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/COMPAT_ARCHITECTURE.md の §8 に書いた。
+正典が黙る所と正典から離れた所の areka の決め（止まったと見なす時間・行の無い止まった／ホイール・戻る時・押している間・重なった行・両方の綴り・手の絵・大小・寸法・探す順）は doc/compat-architecture.md の §8 に書いた。
 担当 spec は shell-mouse-cursor（2026-10-30 に読んで使うようにした）。
 束: 作り付けのマウスの矢印の語・読む経路が無い（先に要る仕組み: マウスの矢印の差し替え）。束の順位: 26——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、読む経路が無かった当時の仕分けの綴りをそのまま残している（同じ束のほかの項目と揃えるため。優先度は変えていない）。
@@ -7894,7 +7894,7 @@ links = []
 note = """
 壊れ方: 見た目の差。記録: warn!。areka-parsers の shell::legacy::FormatSeen が先頭が descript の塊の `version,0`・`version,1` を控え（無しは 0。0 でも 1 でもない値は 0 として読み、原文を添えた warn!）、読んだ行の書式と食い違うときだけ記録を残す。
 宣言は旧書式か新しい書式かの読み分けには使わない。書式は行の形（キーが数字で始まり `interval`・`pattern`・`option` が続くか、`animation` で始まるか）だけで見分け、新旧が混ざったシェルも止めずに両方読んで warn! を 1 件だけ残す（ukadoc の「エラー」と違い、今の SSP と同じ）。宣言なしで新しい書式の行を書いたときも警告する（SSP と同じ）。旧書式だけのシェルが `version,1` を宣言したときは食い違いとして警告し、読みは変えない。
-同じ綴りの項目が surfacetable.txt・プラグインのイベント・SHIORI の資源にもあるが、いずれも別の項目である。決めごとは doc/COMPAT_ARCHITECTURE.md の §8「旧書式（SERIKO/1.x）の pattern定義」にある。担当は seriko-legacy-pattern-format。
+同じ綴りの項目が surfacetable.txt・プラグインのイベント・SHIORI の資源にもあるが、いずれも別の項目である。決めごとは doc/compat-architecture.md の §8「旧書式（SERIKO/1.x）の pattern定義」にある。担当は seriko-legacy-pattern-format。
 束: 作者の手控えと書式の宣言・読む経路が無い（先に要る仕組み: シェルの定義ファイルの転記層）。束の順位: 52——壊れ方の段 → テーマの数 → 影響する既存資産の広さ → 依存する基盤の共有度 の順で決めた。同じ束の項目には同じ優先度を付ける。
 束の名前と順位は、読む経路が無かった当時の仕分けの綴りをそのまま残している（同じ束のほかの項目と揃えるため。優先度は変えていない）。
 """

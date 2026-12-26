@@ -25,7 +25,7 @@
 - 運ぶ見出しの頭の一覧と、応答からの取り出し（`areka-shiori-client`）。
 - 組の検査と、頭を選べる運ぶ値 `PassThru`（`areka-kanade`）。
 - 応答の事実（状態・見出し・エラーか）を、SHIORI の回り役から kanade の殻へ渡す置き場。
-- `areka-tools.md`・`COMPAT_ARCHITECTURE.md`・台帳の該当の記述（実装のとき）。
+- `areka-tools.md`・`compat-architecture.md`・台帳の該当の記述（実装のとき）。
 
 ### Out of Boundary
 - 応答をエラーとみなす条件。`client.rs` の `map_get_result` が決め、この spec は結果を読むだけにする。
@@ -226,7 +226,7 @@ doc/ssp-mcp/query-shiori-probe/
 ### 変えるファイル（文書・実装のときだけ）
 
 - `doc/ssp-mcp/areka-tools.md` — 冒頭と ⑴ の本数と並び、⑹ の手順の表、新しい節 `query_shiori`。
-- `doc/COMPAT_ARCHITECTURE.md` — 8 章に `X-MCP-PassThru-*` の項、SHIORI/2.x の表（`GET Sentence`・`GET String` の行）に見出しを足す。
+- `doc/compat-architecture.md` — 8 章に `X-MCP-PassThru-*` の項、SHIORI/2.x の表（`GET Sentence`・`GET String` の行）に見出しを足す。
 - `doc/ukadoc-coverage/ledger/shiori.toml` — `X-SSTP-PassThru-*` の要求側と応答側の 2 行の `note`。`status` は `absent` のまま。応答側の「読み飛ばす」という説明は、`query_shiori` への応答では名前だけ DEBUG に残ることに合わせて直す。
 
 ## Requirements Traceability

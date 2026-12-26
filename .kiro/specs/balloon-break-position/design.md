@@ -370,7 +370,7 @@ pub(crate) fn on_balloon_break(
 | 同 4-3 の節（1069-1093） | 0 の欄の数 14 → 15（`degraded` 1 → 2）と、`list_shiori_event` の説明 2 か所 |
 | `doc/ukadoc-coverage/roadmap-draft.md` | `areka-P0-balloon-lifecycle-events` の `owner_count` 4 → 3、本 spec の `[[spec]]` の行（`owner_count = 1`）、`[briefs].count` を 1 増やす。「会話」の表と節の件数 |
 | `doc/ukadoc-coverage/report/shiori.md`・`summary.md` | `cargo run -p ukadoc-survey -- report` と `report-summary` で作り直す |
-| `doc/COMPAT_ARCHITECTURE.md` §8 の 194 行目 | 縮退を外し、下の決めを書く |
+| `doc/compat-architecture.md` §8 の 194 行目 | 縮退を外し、下の決めを書く |
 | 同 643 行目 | 追記の台本の中断位置も、追記の台本の中で数える |
 
 §8 に書くこと: 要件の「議論で決めたこと」の 6 件、画面との 1 字ほどの差、下の「残る差」の 2 件、SSP で測っていないこと。
@@ -438,6 +438,6 @@ Windows では、触ったクレートの `cargo test` と、ダブルクリッ�
 
 | 番号 | 議題 | 決め |
 |---|---|---|
-| 1 | 残る差の 2 件（Error Handling の「残る差」） | 許して、`doc/COMPAT_ARCHITECTURE.md` §8 に書く |
+| 1 | 残る差の 2 件（Error Handling の「残る差」） | 許して、`doc/compat-architecture.md` §8 に書く |
 | 2 | `TalkDone` の 72 か所の直し方 | 先に `TalkDone::new` へ移し替えるコミットを作り、欄は次のコミットで足す |
 | 3 | SSP の値が仮の答えと違ったとき | 止まらずに SSP に合わせて直す。直した所は要件・設計・§8 に書き、最後に報告する |

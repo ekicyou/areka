@@ -64,7 +64,7 @@ ErrorDescription: （辞書のエラーの説明）
   - 応答を求めるイベントと問い合わせ（GET）で、`Value` と `ErrorLevel` の両方が在る 200 番台（204 を除く）の応答の値を使うこと。
   - 他のゴーストから届いた片道のイベント（NOTIFY）の成否を、同じ条件で決めること。
   - 応答に `ErrorLevel` が付いていたことの記録（ふつうの NOTIFY の応答を含む）と、決定論テスト（今の形を固定している 1 件を逆にし、応答を読まないことを縛る 1 件を直し、設計の 6 組を足す）。
-  - `doc/COMPAT_ARCHITECTURE.md` の「SHIORI のエラー応答」と `OnTranslate` の行、網羅台帳 `doc/ukadoc-coverage/ledger/shiori.toml` の該当の 4 行と頭の注記、NOTIFY の応答を読まないと書いた 2 行の文、その写しの `doc/ukadoc-coverage/briefing-shiori.md`。
+  - `doc/compat-architecture.md` の「SHIORI のエラー応答」と `OnTranslate` の行、網羅台帳 `doc/ukadoc-coverage/ledger/shiori.toml` の該当の 4 行と頭の注記、NOTIFY の応答を読まないと書いた 2 行の文、その写しの `doc/ukadoc-coverage/briefing-shiori.md`。
 - **Out of scope**:
   - エラーを利用者へ画面で知らせること（正典の「ユーザーに…通知される」に当たる表示と、その設定）。作らないと決めた（決め 9）。
   - 400・500 の扱い。
@@ -139,8 +139,8 @@ ErrorDescription: （辞書のエラーの説明）
 **Objective:** As a areka の開発者, I want 文書が実装と同じことを書いていてほしい, so that 次にエラー応答を触る人が今の決まりを読める
 
 #### Acceptance Criteria
-1. When 実装が済む, the `doc/COMPAT_ARCHITECTURE.md` shall 「SHIORI のエラー応答」の行を、`Value` の在る 200 番台（204 を除く）の応答は `ErrorLevel` が付いていても値を使い、記録を 1 行残すという決めに改め、根拠と、SSP で測った結果を添える。エラー応答を致命の失敗にしない決めは残す。`OnTranslate` のエラー応答の行も、同じ条件で訳を採ることに合わせる。片道のイベントの応答の行は、`ErrorLevel` だけを読んで記録に残すことに合わせる。
+1. When 実装が済む, the `doc/compat-architecture.md` shall 「SHIORI のエラー応答」の行を、`Value` の在る 200 番台（204 を除く）の応答は `ErrorLevel` が付いていても値を使い、記録を 1 行残すという決めに改め、根拠と、SSP で測った結果を添える。エラー応答を致命の失敗にしない決めは残す。`OnTranslate` のエラー応答の行も、同じ条件で訳を採ることに合わせる。片道のイベントの応答の行は、`ErrorLevel` だけを読んで記録に残すことに合わせる。
 2. When 実装が済む, the 網羅台帳 shall `ErrorLevel`・`ErrorDescription`・`Value`・ステータスコードの 4 行の説明を、値を使う条件と記録の段（初めての中身は WARN、2 度目からは DEBUG）が実装と合うように改める（決め 7）。応答の `Charset` と `SecurityLevel` の 2 行は、NOTIFY の応答を読まないと書いた文を、決め 10 に合わせる。
 3. When 実装が済む, the 網羅台帳の頭の注記（群 12）と `doc/ukadoc-coverage/briefing-shiori.md` の写し shall 要件 6.2 と同じ内容になる（決め 7）。
-4. When 実装が済む, the `doc/COMPAT_ARCHITECTURE.md` の「SHIORI のエラー応答」の行と網羅台帳の `ErrorLevel` の行 shall 正典との違いとして、辞書のエラーを画面に出さず記録だけに残すことを、開発者の決め（2026-12-23）と理由を添えて書く（決め 9）。
+4. When 実装が済む, the `doc/compat-architecture.md` の「SHIORI のエラー応答」の行と網羅台帳の `ErrorLevel` の行 shall 正典との違いとして、辞書のエラーを画面に出さず記録だけに残すことを、開発者の決め（2026-12-23）と理由を添えて書く（決め 9）。
 5. When 実装が済む, the 網羅台帳 shall `ErrorLevel` の行の状態を `degraded`（動くが正典どおりではない）にし、件数を書いた文書と機械が作る報告をそれに合わせる（決め 9）。

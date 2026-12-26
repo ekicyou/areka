@@ -108,9 +108,9 @@
 - [ ] 6. 前半の仕上げ
 - [ ] 6.1 網羅台帳と互換の表に、`OnSurfaceRestore` の決めを残す
   - `OnSurfaceRestore` の行を実装済みにし、根拠の URL と `briefing.md` の件数を直して、報告を作り直す
-  - `doc/COMPAT_ARCHITECTURE.md` §8 に、M1〜M8 の決めと測った値（未確認ならそう書く）、交代モードで隠れている間、中止した切り替えの後、描けない面の番号、最大 0.1 秒早く送ることを書く。喋りタイムアウトの既定値の行も合わせて直す
+  - `doc/compat-architecture.md` §8 に、M1〜M8 の決めと測った値（未確認ならそう書く）、交代モードで隠れている間、中止した切り替えの後、描けない面の番号、最大 0.1 秒早く送ることを書く。喋りタイムアウトの既定値の行も合わせて直す
   - 完了の形: `cargo test -p ukadoc-survey --test consistency` が通り、台帳の行に状態と根拠が、§8 に M1〜M8 の決めが在る
-  - _Boundary: 網羅台帳, COMPAT_ARCHITECTURE_
+  - _Boundary: 網羅台帳, compat-architecture_
   - _Dispatch: mechanical — 書く内容を設計と測りの結果が決めている_
   - _Requirements: 6.4, 6.5_
 - [ ] 6.2 クローディアの実機で確かめ、前半を閉じる
@@ -308,9 +308,9 @@
 - [ ] 15.1 網羅台帳・差の表・互換の表に、制限モードの決めを残す
   - 4 つの綴りと `leavepassivebutton.caption` の行を実装済みにし、要件 12.6 が挙げる 6 つの行に制限モードの扱いを足す。止める相手の無い 7 個の制限は、`enter,passivemode` の行の説明に並べる。古い「次の持ち主」の記述を消し、報告を作り直す
   - `doc/ssp-mcp/get-status-diff-areka.md` の「出さない」旗から 2 語を外し、載る条件を書く
-  - `doc/COMPAT_ARCHITECTURE.md` §8 に、M9〜M17 の決めと測った値（未確認ならそう書く）、交代モードと抜け出す道の決め、設計の「文書」が挙げるほかの項目を書く
+  - `doc/compat-architecture.md` §8 に、M9〜M17 の決めと測った値（未確認ならそう書く）、交代モードと抜け出す道の決め、設計の「文書」が挙げるほかの項目を書く
   - 完了の形: `cargo test -p ukadoc-survey --test consistency` が通り、台帳の行・差の表・§8 に上の内容が在る
-  - _Boundary: 網羅台帳, get-status の差の表, COMPAT_ARCHITECTURE_
+  - _Boundary: 網羅台帳, get-status の差の表, compat-architecture_
   - _Depends: 14_
   - _Dispatch: mechanical — 書く内容を設計と測りの結果が決めている_
   - _Requirements: 6.5, 12.6_

@@ -28,7 +28,7 @@
 | 決め 1 | 送る時点は `OnInitialize` の直後で、`username` の問い合わせと起動の台詞より前にする。`basewareversion` は今の場所（起動の台詞の返事の後）から動かさない。このため `basewareversion` との前後だけは SSP と逆になる | 1.1・1.2 | なし |
 | 決め 2 | 一覧には、正典が「SSP拡張」と記す見出しだけを載せる。`Charset`・`Sender`・要求の `SecurityLevel`・`ID`・`Reference*`・`Value` は載せない | 2.1〜2.4 | SSP の記録（Windows が要る。実装の最初のタスク）。違えば要件 2.5 のとおり一覧だけを直す |
 | 決め 3 | SHIORI4 の相手へも、3.0 の相手と同じ中身で送る。brief は 3.0 の相手だけを書いているが、SHIORI4 が運ぶ見出しは 3.0 と同じで、`basewareversion` も今は両方へ送っている | 1.1・3.3 | なし |
-| 決め 4 | `response.errorlevel` と `response.errordescription` を載せる。areka はこの 2 つを読む。`ErrorLevel` の付いた応答は、状態が 200 でも台詞を捨てて返事なしとして扱う（`doc/COMPAT_ARCHITECTURE.md` の「SHIORI のエラー応答」の行）が、これは `capability` を送らない今も起きている（`research.md` 4 章）。里々のソースでは、載せれば今と同じ動きになり、載せずに送るとエラーをダイアログで出す。実機の動きは確かめていない | 2.1 | 里々の検体での実機の確かめ |
+| 決め 4 | `response.errorlevel` と `response.errordescription` を載せる。areka はこの 2 つを読む。`ErrorLevel` の付いた応答は、状態が 200 でも台詞を捨てて返事なしとして扱う（`doc/compat-architecture.md` の「SHIORI のエラー応答」の行）が、これは `capability` を送らない今も起きている（`research.md` 4 章）。里々のソースでは、載せれば今と同じ動きになり、載せずに送るとエラーをダイアログで出す。実機の動きは確かめていない | 2.1 | 里々の検体での実機の確かめ |
 
 ## Boundary Context
 
@@ -36,7 +36,7 @@
   - `capability` の組み立てと送出（ふつうの起動・切り替え・呼び出し・ネットワーク更新の後の起動・ゴーストと SHIORI の読み直し）。
   - 対応している見出しの一覧と、一覧と実物の突き合わせのテスト。
   - SHIORI/2.x の相手へ送らないこと。
-  - 網羅台帳 `doc/ukadoc-coverage/ledger/shiori.toml` の `capability` の行と、`doc/COMPAT_ARCHITECTURE.md` の該当の記述。
+  - 網羅台帳 `doc/ukadoc-coverage/ledger/shiori.toml` の `capability` の行と、`doc/compat-architecture.md` の該当の記述。
 - **Out of scope**:
   - 見出しの読み書きそのもの。今読んでいない `Marker`・`ValueNotify`・`BalloonOffset`・`Age` などの対応を含む。
   - `ErrorLevel` の付いた 200 の応答で台詞が消える不具合の直し。別の spec `shiori-error-level-keep-value` に切り出した。
@@ -104,5 +104,5 @@
 
 #### Acceptance Criteria
 1. When 実装が済む, the 網羅台帳 shall `capability` の行を実装済みとし、送る時点・中身・2.x の相手へ送らないことを書く。
-2. When 実装が済む, the `doc/COMPAT_ARCHITECTURE.md` shall SHIORI/2.x の節の「`capability` は、areka が今どのゴーストへも送っていない」という記述を、3.0 と SHIORI4 の相手へ送り 2.x の相手へは送らないという記述に改める。
-3. When 実装が済む, the `doc/COMPAT_ARCHITECTURE.md` shall 載せる見出しの線引きと、`basewareversion` との前後が SSP と違うことを、根拠と、SSP で測ったかどうかを添えて書く。
+2. When 実装が済む, the `doc/compat-architecture.md` shall SHIORI/2.x の節の「`capability` は、areka が今どのゴーストへも送っていない」という記述を、3.0 と SHIORI4 の相手へ送り 2.x の相手へは送らないという記述に改める。
+3. When 実装が済む, the `doc/compat-architecture.md` shall 載せる見出しの線引きと、`basewareversion` との前後が SSP と違うことを、根拠と、SSP で測ったかどうかを添えて書く。

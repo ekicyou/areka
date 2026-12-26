@@ -107,7 +107,7 @@ SSP とは別のベースウェア ninix-kagari（`lib/ninix/surface.rb` の `ch
   - `seriko.overlap.ratio` の読み取り（全体とスコープごと・ゴースト側とシェル側）。
   - `--option=force-overlap-events` を正典のオプションとして読むこと。
   - `OnSecondChange` の Reference1・2 に判定の結果を入れること【決 2】。
-  - 決定論のテスト・網羅台帳・`doc/COMPAT_ARCHITECTURE.md` §8 の行。
+  - 決定論のテスト・網羅台帳・`doc/compat-architecture.md` §8 の行。
   - SERIKO の `#kasanari`・`#mikire`・`#mikirezu`。持ち主はこの spec である。書き方と動きが正典に無いので、SSP で測ってから要件・設計・タスクを足す【仮 M14・決 9】。
 - **Out of scope**:
   - 「画面見切れ判定をしない」「キャラの重なり判定をしない」の設定と、その画面の項目【決 1】。
@@ -283,7 +283,7 @@ SSP とは別のベースウェア ninix-kagari（`lib/ninix/surface.rb` の `ch
 2. The areka のテスト shall 縮小率の 4 つの層の組み合わせ・行の前後・範囲の端（9・10・200・201）・整数でない値を確かめる
 3. The areka のテスト shall 移動の途中に `OnOffscreen` を送り、応答の `\![moveasync,cancel]` で止まるまでを、同期と非同期の両方で通しで確かめる
 4. When 実装が終わった, the 網羅台帳 shall 4 つのイベントの行に、実装済みの状態・持ち主・根拠を持つ。`seriko.overlap.ratio` の行は、台帳に在れば同じに直す
-5. When 実装が終わった, the `doc/COMPAT_ARCHITECTURE.md` §8 shall 正典が黙る点の決めと、利用者の設定を持たないことを持つ。「`force-overlap-events` と移動中の判定は `overlap-offscreen-events` が持つ」と書いた今の行は、実際の動きに直す
+5. When 実装が終わった, the `doc/compat-architecture.md` §8 shall 正典が黙る点の決めと、利用者の設定を持たないことを持つ。「`force-overlap-events` と移動中の判定は `overlap-offscreen-events` が持つ」と書いた今の行は、実際の動きに直す
 6. When 実装が終わった, the 受け手の表と `check_script` shall `--option=force-overlap-events` を、読むオプションとして扱う（今の `check_script` がオプションの単位で見ないときは、判定を足さない）
 
 ## 要件の議論で決めたこと

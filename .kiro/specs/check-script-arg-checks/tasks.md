@@ -180,7 +180,7 @@
   - 互換の文書の 5 行と、さくらスクリプトの網羅台帳の 10 行のパスを新しいファイルへ直す。台帳の `owner` は変えない
   - `structure.md` の Runtime Crate の節に、上の層の受け口が使う引数の判定の置き場を 1 行足す
   - 移した関数の名前で文書を検索すると、古いパスを指す行が 0 件になり、台帳を読む今のテストが通る
-  - _Boundary: COMPAT_ARCHITECTURE.md, sakura-script.toml, structure.md_
+  - _Boundary: compat-architecture.md, sakura-script.toml, structure.md_
   - _Depends: 2.2, 2.3, 2.4_
   - _Dispatch: mechanical — 直す行を設計が与える_
   - _Requirements: 2.2_

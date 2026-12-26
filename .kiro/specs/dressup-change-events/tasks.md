@@ -318,11 +318,11 @@
   - _Boundary: 網羅台帳_
   - _Dispatch: standard — 件数の数え直しと、生成物の作り直しがある_
   - _Requirements: 10.5_
-- [ ] 8.3 (P) `doc/COMPAT_ARCHITECTURE.md` §8 に、正典が黙る点の決めを書く
+- [ ] 8.3 (P) `doc/compat-architecture.md` §8 に、正典が黙る点の決めを書く
   - M9 を除く M1〜M17 の決め・根拠・SSP との違いを書く。測れなかった項目は「未確認」と書く
   - 着せ替えの行の「`bind-noevent` は記録の名前の欄だけが違う」という記述を直し、`bindgroup*.hover` の元の連れを見せる areka の決めを足す
   - 完了の形: §8 に M9 を除く M1〜M17 の全部が在り、2 つのイベントを送らないとする古い記述が残っていない
-  - _Boundary: COMPAT_ARCHITECTURE_
+  - _Boundary: compat-architecture_
   - _Depends: 8.1_
   - _Dispatch: mechanical — 書く値は、測りの結果と承認済みの決めで決まっている_
   - _Requirements: 10.6_

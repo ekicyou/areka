@@ -158,7 +158,7 @@ judgement/*.toml          # 判定の下書き 7 本（下の B1〜B7）
 | `doc/ukadoc-coverage/briefing-*.md`・`values.md` | id と URL。`briefing-shiori.md` に D7 の 1 行、`briefing-property.md` の省き方（D9） |
 | `doc/ukadoc-coverage/README.md` | 下の「手引きの書き直し」 |
 | `.kiro/specs/completed/areka-P0-ukadoc-survey-toolkit/requirements.md` | 付録 A.1 の記入例の id と、日付と理由の 1 行 |
-| `README.md`・`crates/areka/README.md`・`doc/COMPAT_ARCHITECTURE.md`・`doc/anchor-compat.md`・`.claude/skills/pasta-*/references/*.md` の 4 本・`.claude/skills/comment-cleanup/SKILL.md` | 旧 URL |
+| `README.md`・`crates/areka/README.md`・`doc/compat-architecture.md`・`doc/anchor-compat.md`・`.claude/skills/pasta-*/references/*.md` の 4 本・`.claude/skills/comment-cleanup/SKILL.md` | 旧 URL |
 | `.kiro/specs/coverage-roadmap-refresh/brief.md` | 申し送り（実装の終わりに書く。文書だけの段では書かない） |
 
 ### 変えるファイル: ソース（`crates/ukadoc-survey` の外）
@@ -340,7 +340,7 @@ impl EntryId {
 
   `introduced` が 2 種類以上なら、先頭に `登場した版: <旧い見出し>＝<版>` を並べる。`priority` は空で書き、`priority-apply` が埋める。
 - **増えた行**: 新 id の文字順の位置に、`not-applicable`・ほかの欄は空・備考 `【未判定】` で入れる。
-- **文書とソース**: 対応表の旧 id と旧 URL を、長いものから順に置換する。URL の終わりは ASCII の URL に使える文字が切れる所とする（全角の括弧などを URL に含めない。試作の広い切り方では `COMPAT_ARCHITECTURE.md` の 2 行を取りこぼした）。ページだけの URL は、ページ名が同じなので頭だけを替える。
+- **文書とソース**: 対応表の旧 id と旧 URL を、長いものから順に置換する。URL の終わりは ASCII の URL に使える文字が切れる所とする（全角の括弧などを URL に含めない。試作の広い切り方では `compat-architecture.md` の 2 行を取りこぼした）。ページだけの URL は、ページ名が同じなので頭だけを替える。
 - **重複のまとめ**: 同じ連続したコメントの塊に同じ `ukadoc: <URL>` の行が 2 本できたら 1 本にする。
 - **除く所**: `crates/ukadoc-survey` の見本・`doc/ukadoc-coverage/README.md`（C3 では検査が見る記入例の id だけを手で直し、残りは C5 で書き直す）・`get_property.rs`・`doc/ssp-mcp/`・`doc/ideas/`・`.mcp.json`・`.kiro/`（付録 A.1 の 1 か所を除く）。
 
@@ -361,13 +361,13 @@ impl EntryId {
 
 | 場所 | 直し |
 |---|---|
-| `doc/COMPAT_ARCHITECTURE.md` の連番の無い `#base`（2）・`#asis`・`#always` | 対応表の `…:1` の行の新 URL |
+| `doc/compat-architecture.md` の連番の無い `#base`（2）・`#asis`・`#always` | 対応表の `…:1` の行の新 URL |
 | `README.md`・`crates/areka/README.md` の `…/ukadoc/manual/` | `https://ukatech.shillest.net/ukadoc-spec/`（2026-12-23 に 200 を返すことを確かめた） |
 | `.claude/skills/comment-cleanup/SKILL.md` の `…/ukadoc/...` | 書き方の型なので、頭だけを新しいサイトに替える |
 | `briefing-property.md` の見出しだけの綴り（約 125 行）・`briefing-shiori.md`（連番の付く約 7 行と、連番も省いた符号つきの綴りの 8 行） | ページが文脈で決まるので `rekey` がファイルごとのページを補って置換し、省き方の説明の文を D9 に替える。名前だけを並べた一覧に付く「id は `ukadoc:<ページ>:<名前>:1` の形」という説明（7 か所）は、新 id では名前から組み立てられない（間に節の区切りが入る）ので、「名前は id の最後の区切り。`*` は `-star-` と綴る。節は `catalog.toml` で引く」に直す。型の綴り（`…:<名前>:1`、`...` で略した id）は手で直す |
 | `shiori.toml` の備考の `Charset:1`・`:2`・`Sender:1`・`:2`（4 行） | 「リクエスト側（`spec/shiori3/request`）」「レスポンス側（`spec/shiori3/response`）」 |
 | `briefing-assets.md` の「`…/ukadoc/manual/<ページ名>.html` を見た」という記録 | 旧いサイトを見た事実なので、新しいサイトには替えない。URL を使わずに「当時の ukadoc のページ」と書き直す |
-| `doc/COMPAT_ARCHITECTURE.md` の `…/ukadoc-spec/descript/balloon/`（着手前からある、存在しないページの URL） | 同じ行が指す項目の新 URL |
+| `doc/compat-architecture.md` の `…/ukadoc-spec/descript/balloon/`（着手前からある、存在しないページの URL） | 同じ行が指す項目の新 URL |
 | `briefing-assets.md` の表の同じ id の行（5 組） | 1 行にまとめる |
 | 引数が増えた 5 行の備考 | 増えた引数を 1 文で足す（`--interval=`・アニメーション ID・種別の `ical` ほか・出力先ファイル〔2 行〕） |
 | `linkage.md` の「SAORI」の節 | 「写しに 0 件」を、`spec_saori_ex` の 57 項目がある（ベースウェアの内蔵機能を Direct SSTP で呼ぶ規格で、DLL の SAORI とは別物）に直す。DLL の成立条件 3 つはそのまま。「別軸」の節の「SAORI と違って…」も合わせる |

@@ -257,7 +257,7 @@ pasta の取り決めとこの文書が食い違うときは、取り決め（pa
 4. If 待ちを解く操作か続きの返事を受け付けなかった, then the areka shall その理由を記録に残し、メッセージボックスを出さない。
 5. The この spec shall 既定のバルーン `areka-balloon` に待ちの印の絵を足し、印が字を描いてよい範囲の字と重ならない位置に出るようにする【決・Q7】。
 6. When この spec の実装が終わった, the 網羅台帳 shall `\x`・`\x[noclear]`・`clickwaitmarker.x`・`.y`・`.filename` の行の状態・持ち主・注記を、実装後の姿で示す。
-7. When この spec の実装が終わった, the 互換の記録（`doc/COMPAT_ARCHITECTURE.md` §8）shall 「`\x` ／ `\x[noclear]`」の行を実装後の姿で示し、基準の文に無い点の決めを、測った SSP の版と答えを添えて示す。
+7. When この spec の実装が終わった, the 互換の記録（`doc/compat-architecture.md` §8）shall 「`\x` ／ `\x[noclear]`」の行を実装後の姿で示し、基準の文に無い点の決めを、測った SSP の版と答えを添えて示す。
 
 ### Requirement 11: 確かめ
 

@@ -197,7 +197,7 @@
 #### Acceptance Criteria
 1. When この spec の実装が終わった, the 網羅台帳 shall `\__q[ID,...]` の行を `implemented`、持ち主 `range-choice-tag` とし、壊れ方とログの記述を実装後の動きに直して示す。
 2. When この spec の実装が終わった, the 網羅台帳 shall 旧形の選択肢の行を別名（`alias`）のまま残し、「選択肢にしない」と書いた注記を実装後の動きに直して示す。
-3. When この spec の実装が終わった, the 互換の記録（`doc/COMPAT_ARCHITECTURE.md` §8 と、そこから指す文書） shall この文書で **裁定** と書いた決めを、討議と測りの根拠を付けて示す。
+3. When この spec の実装が終わった, the 互換の記録（`doc/compat-architecture.md` §8 と、そこから指す文書） shall この文書で **裁定** と書いた決めを、討議と測りの根拠を付けて示す。
 4. When この spec の実装が終わった時に `balloon-inline-image` が着地していない, the 網羅台帳 shall `\__q` の行の注記に、範囲の中の画像がまだ押せないことを示す。
 5. The 網羅台帳の検査 shall 更新の後も通る。
 

@@ -263,7 +263,7 @@
   - _Requirements: 6.6, 7.3, 7.5_
 
 - [ ] 6.5 互換の記録・網羅台帳・試験用の DLL の一覧を、実装に合わせる
-  - `doc/COMPAT_ARCHITECTURE.md` の §5 に動かし方（設計の「文書の更新」の項目と、応答待ちの間に終了を選んだときの待ち）を、§8 に要件の 10 点を 1 つの見出しの下に書く。6.3 で分かった SSP や YAYA との違いも足す
+  - `doc/compat-architecture.md` の §5 に動かし方（設計の「文書の更新」の項目と、応答待ちの間に終了を選んだときの待ち）を、§8 に要件の 10 点を 1 つの見出しの下に書く。6.3 で分かった SSP や YAYA との違いも足す
   - 網羅台帳の `makoto,` と「トランスレータ」の行の状態と説明を直し、`makoto.dll` を読めないと書いた 4 つの行は、その文だけを直す。付け外しの 3 つのタグの行は変えない。台帳から作る報告を作り直す
   - 「トランスレータ」の行の担当は、「実装を始める前に」の 1 で登記済みならそのままにする。まだなら、`roadmap-draft.md` の 2 つの spec（`makoto-dll-host` と `areka-P0-translate-pipeline`）の `owner_count` を台帳の行を数え直して同時に直す。ずれると `ukadoc-survey` のテストが赤になる
   - `structure.md` の試験用の DLL の一覧と、areka-shiori-client の README の建て方に、新しい DLL を足す

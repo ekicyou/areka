@@ -32,7 +32,7 @@
 //!   **型シームのみ・実挙動なし**のまま残る（予約）。
 //! - 縦書きの寄せと下線の写像は確定済み（`align` は `left`＝上寄せ／`right`＝下寄せ／`center`＝縦中央、
 //!   `valign` は `top`＝右寄せ／`bottom`＝左寄せ、下線は列の右側）。正典 2 ページで
-//!   `valign` の写像が逆である事実と areka が採る側の理由は `doc/COMPAT_ARCHITECTURE.md` の
+//!   `valign` の写像が逆である事実と areka が採る側の理由は `doc/compat-architecture.md` の
 //!   該当行が正本。
 //!
 //! ## 計測専用 probe layout（probe 規約）

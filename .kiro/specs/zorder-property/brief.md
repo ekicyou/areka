@@ -54,9 +54,9 @@ ukadoc プロパティ **`currentghost.seriko.zorder`**（SSP 2.8.78・[SET有�
 
 ---
 
-> **📌 2026-09-11 棚卸⑬（三重所有の仮裁定）**——`currentghost.seriko.zorder` の所有は **値の導出（parse／serialize・往復恒等）＝本 spec 単独**・**SET 台帳行（`SET_EFFECTIVE` の `seriko.zorder`／`seriko.sticky-window`）＝`areka-P0-sylphya-set-ledger`**（`property-query-channels` ⑶ から独立）・**`currentghost-property-tree` は `seriko.*` から `zorder` を除外**。本 spec は `dotted.rs` に触れない（brief 本文の「dotted.rs に入れない」はそのまま・台帳行は set-ledger が置く）。編集集合の主戦場を明記: `crates/areka/src/placement/zorder_group_ledger.rs`（zsp グループ台帳・解釈純関数）＋`doc/COMPAT_ARCHITECTURE.md` §8。編成＝**W15**（`sylphya-set-ledger` W13・`property-query-channels` W14 の後）。規模 S・要件定義は Opus。
+> **📌 2026-09-11 棚卸⑬（三重所有の仮裁定）**——`currentghost.seriko.zorder` の所有は **値の導出（parse／serialize・往復恒等）＝本 spec 単独**・**SET 台帳行（`SET_EFFECTIVE` の `seriko.zorder`／`seriko.sticky-window`）＝`areka-P0-sylphya-set-ledger`**（`property-query-channels` ⑶ から独立）・**`currentghost-property-tree` は `seriko.*` から `zorder` を除外**。本 spec は `dotted.rs` に触れない（brief 本文の「dotted.rs に入れない」はそのまま・台帳行は set-ledger が置く）。編集集合の主戦場を明記: `crates/areka/src/placement/zorder_group_ledger.rs`（zsp グループ台帳・解釈純関数）＋`doc/compat-architecture.md` §8。編成＝**W15**（`sylphya-set-ledger` W13・`property-query-channels` W14 の後）。規模 S・要件定義は Opus。
 
-> **📌 2026-09-17 `areka-P0-sylphya-set-ledger` が **完了**（PR#151・`.kiro/specs/completed/areka-P0-sylphya-set-ledger/`）**——上の 09-11 の注記の「SET 台帳行（`SET_EFFECTIVE` の `seriko.zorder`）＝`sylphya-set-ledger`」は**開発者裁定 2026-09-13 で覆った**。`currentghost.seriko.zorder` は**語彙台帳の行も値の導出もともに本 spec が持つ**（先送り維持＝sylphya の語彙表へ名前だけの先行登記もしない・`SET_EFFECTIVE` は 21→**25** で `seriko.zorder` を含まない）。`seriko.sticky-window` の行だけが `sylphya-set-ledger` に登記された。本文 brief:22 の「21 項」は現在 25 項。調査台帳 `property.toml` の本項目の担当欄は本 spec 名で記入済み。記録の正本は `doc/COMPAT_ARCHITECTURE.md` §8 の【所有の相互参照】行。⚠ 先送りの見張り `crates/areka/src/placement/zorder_property_deferral_tests.rs` の the_property_system_sources_never_mention_the_name は `crates/areka-sylphya/src` 全ソースを `zorder` の小文字部分一致で走査する＝本 spec が語彙表へ登記するときはこのテストを同じ変更で改める。
+> **📌 2026-09-17 `areka-P0-sylphya-set-ledger` が **完了**（PR#151・`.kiro/specs/completed/areka-P0-sylphya-set-ledger/`）**——上の 09-11 の注記の「SET 台帳行（`SET_EFFECTIVE` の `seriko.zorder`）＝`sylphya-set-ledger`」は**開発者裁定 2026-09-13 で覆った**。`currentghost.seriko.zorder` は**語彙台帳の行も値の導出もともに本 spec が持つ**（先送り維持＝sylphya の語彙表へ名前だけの先行登記もしない・`SET_EFFECTIVE` は 21→**25** で `seriko.zorder` を含まない）。`seriko.sticky-window` の行だけが `sylphya-set-ledger` に登記された。本文 brief:22 の「21 項」は現在 25 項。調査台帳 `property.toml` の本項目の担当欄は本 spec 名で記入済み。記録の正本は `doc/compat-architecture.md` §8 の【所有の相互参照】行。⚠ 先送りの見張り `crates/areka/src/placement/zorder_property_deferral_tests.rs` の the_property_system_sources_never_mention_the_name は `crates/areka-sylphya/src` 全ソースを `zorder` の小文字部分一致で走査する＝本 spec が語彙表へ登記するときはこのテストを同じ変更で改める。
 
 ## 前提（window-snap-other-windows の実装から）
 
@@ -72,7 +72,7 @@ ukadoc プロパティ **`currentghost.seriko.zorder`**（SSP 2.8.78・[SET有�
 - **読む側**: `SylphyaReader::register_pull`。台帳は UI の側に在るので、読み手は写しから答える。
 - **書く側**: `RuntimeCommandSink` は消えた。`SET_EFFECTIVE` に載せた名前は、鍵の表（`crates/areka-sylphya/src/keytable.rs`）が運行の命令として断る＝載せるだけでは書けない。鍵の表に専用の行を足す形になる。書いた後に席へ知らせる手本は `crates/areka-runtime/src/scaling_write.rs`。
 - **台帳**: `crates/areka-placement/src/zorder_group_ledger.rs`（729）へ移った。`rebase_descript`（descript の組の取り替え）が増えた。文字列へ戻す関数と、全部置き換える口は今も無い。
-- **触るファイル**: 上の 3 本・`zorder_property_deferral_tests.rs`（`areka-sylphya` の全ソースを `zorder` で走査する見張り＝同じ変更で改める）・`crates/areka-runtime/src/frame/zorder_drain.rs`（372）・`ghost_session.rs` の登録・`doc/COMPAT_ARCHITECTURE.md` §8・台帳 `property.toml`（1 行）。`crates/areka/src/emo2_boot/` は無くなった。
+- **触るファイル**: 上の 3 本・`zorder_property_deferral_tests.rs`（`areka-sylphya` の全ソースを `zorder` で走査する見張り＝同じ変更で改める）・`crates/areka-runtime/src/frame/zorder_drain.rs`（372）・`ghost_session.rs` の登録・`doc/compat-architecture.md` §8・台帳 `property.toml`（1 行）。`crates/areka/src/emo2_boot/` は無くなった。
 - **規模**: S〜M（8〜11。`front`・`back` のタグまで持つなら 12〜15）。**先に要るもの**: 無し。`zorder-chain-residue` の B-4（文書の行）は引き取ってよい。
 - **優先度の区分**: C。**要件定義のモデル**: Opus。
 - **議題**: `front`・`back` を持つか。空の文字列で descript の基本の組も消すか（正典は「すべて」）。

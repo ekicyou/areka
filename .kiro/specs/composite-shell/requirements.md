@@ -295,7 +295,7 @@ SSP が、頭の無い `surface.alias`・`/` や `*` を含む鍵・`名前:番�
 2. The 作者向けの文書 shall 書き方・相手の探し方・引く順・相手の設定のうち引き継がないもの・着せ替えの決まり・相手が無いときの動きを書く。
 3. The 作者向けの文書 shall この書き方が areka 独自の拡張であり、SSP では合成シェルが正しく出ないことを書く。
 4. The 作者向けの文書 shall フォルダ名に `,`・`[`・`]` を含むシェルとゴーストは相手に書けないことを書く。
-5. The 対応表（`doc/COMPAT_ARCHITECTURE.md`） shall 頭の付かない `surface.alias` と相手を指す書き方を、areka 独自の仕様として載せ、作者向けの文書を指す。
+5. The 対応表（`doc/compat-architecture.md`） shall 頭の付かない `surface.alias` と相手を指す書き方を、areka 独自の仕様として載せ、作者向けの文書を指す。
 6. The 網羅台帳 shall `surface.alias` の行の振る舞いの記述を、この spec の後の動きに合わせる。担当の欄と担当の数の登記は、実装を始めるときに行う。
 
 ### Requirement 16: 確かめ

@@ -51,7 +51,7 @@ ukadoc に書いていないことは areka の決めで補い、【areka の決
 - **In scope**:
   - 中断位置の数え方と、`OnBalloonBreak` の Reference2 に入れること。
   - 中断位置の記録（ログ）と、位置が分からないときの扱い。
-  - 縮退の記録を外すこと（網羅の台帳・`doc/COMPAT_ARCHITECTURE.md` §8）。
+  - 縮退の記録を外すこと（網羅の台帳・`doc/compat-architecture.md` §8）。
 - **Out of scope**:
   - `OnBalloonBreak` を送る場面と、Reference0・Reference1。
   - `OnBalloonClose`・`OnBalloonTimeout`。
@@ -120,7 +120,7 @@ ukadoc に書いていないことは areka の決めで補い、【areka の決
 1. The テスト shall 正典の例（`\s[2]あいうえお` の「あ」で `6`）と「中断位置の例」の表の全部の行を、実際の時間・画面・SHIORI に左右されない決定論テストで確かめる。
 2. The テスト shall 利用者の中断から `OnBalloonBreak` の Reference2 までの通しと、要件 4.2 の位置が分からないときの扱いを確かめる。
 3. When 実装が終わったとき, the 網羅の台帳 shall `OnBalloonBreak` の状態を `implemented` とし、Reference2 の縮退の説明を残さない。台帳から数えた文書（`briefing.md`・`briefing-shiori.md`）と、機械が作る報告も台帳に合わせる。
-4. When 実装が終わったとき, the `doc/COMPAT_ARCHITECTURE.md` §8 shall `OnBalloonBreak` の行から縮退を外し、【areka の決め】の印の付いた決め・画面との 1 字ほどの差・SSP で測っていないことを載せる。
+4. When 実装が終わったとき, the `doc/compat-architecture.md` §8 shall `OnBalloonBreak` の行から縮退を外し、【areka の決め】の印の付いた決め・画面との 1 字ほどの差・SSP で測っていないことを載せる。
 
 ## 議論で決めたこと
 
@@ -132,5 +132,5 @@ ukadoc に書いていないことは areka の決めで補い、【areka の決
 | 2 | 働いたタグと、待っている途中のタグを含めるか | 含める。何も起きないタグは、後ろの字かタグに達したときに数える。`\e`・`\-` は含めない | 2.1・2.2・2.3・2.5 |
 | 3 | `%username` などの途中で止めたとき | 1 字目が出たら語の全部を含める。知らない `%名前` も同じ | 3.1・3.4 |
 | 4 | 追記の台本（`\C`）で止めたとき | 追記の台本だけで数える | 1.6 |
-| 5 | 画面との 1 字ほどの差 | 許して、`doc/COMPAT_ARCHITECTURE.md` §8 に書く | 用語「達した」・1.2・6.4 |
+| 5 | 画面との 1 字ほどの差 | 許して、`doc/compat-architecture.md` §8 に書く | 用語「達した」・1.2・6.4 |
 | 6 | 位置が分からないとき | Reference2 を空にして送り、警告を残す | 4.2 |

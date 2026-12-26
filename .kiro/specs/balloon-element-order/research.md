@@ -89,7 +89,7 @@
 | 8.1〜8.4 速さ | 数えられる量: メモの命中・計画の組み直し（`show.rs:112-127`）・節の作り直しの数（`presenter/budget.rs:285-289`）・確保の増分（`show.rs:462`）・wintf の描き直しの記録（`systems/render.rs:123-187`、`wintf::damage` の debug 行） | Unknown: wintf の描き直しの回数を areka のテストから数える口があるか。8.1 の読み方は 4 章 |
 | 8.5・8.6 実機の測り | `areka-P0-recompose-budget` の合格の式と測りの手順。同じ物差しの `present-emit-tail-latency` は進行中 | Unknown（Windows の実機が要る） |
 | 9.1〜9.3 読み出し | 2.5 節 | あり（計画を 1 本のまま保ち、計画に描ける文字を入れない限り） |
-| 10.1 文書 | `doc/COMPAT_ARCHITECTURE.md` 387 行目の `balloon` の行 | あり |
+| 10.1 文書 | `doc/compat-architecture.md` 387 行目の `balloon` の行 | あり |
 | 10.2 検体 | `crates/areka-emo-text/tests/fixtures/shell-balloon/surfaces.txt`（箱は画像より大きい番号だけ） | Missing: 挟んだ並びの検体 |
 | 10.3・10.4 決定論的なテスト | 画面の外の描き手（WARP）で計画の画素を確かめる土台。窓の子の並びを確かめるテスト（`marker_surface_tests.rs:114`、`actor_box_sync_tests.rs:517`） | **Unknown**: 別々の描画面どうしの重なりは WUC が画面で合成するので、テストで画素として読めない見込み。4.5 節 |
 | 10.5・10.6 既存のテスト | 縮めを確かめるテストは 2.3 節の 2 本と、挿す位置のテスト（`actor_box_sync_tests.rs:517-531`、`actor_box_present_tests.rs:343`、`marker_surface_tests.rs:137-191`） | あり（期待値を変えるテストの範囲を設計で列挙する） |
@@ -421,7 +421,7 @@ brief の見立て（11〜15 タスク）は、案 1 なら近い。案 2・案 
 - `crates/areka-runtime/src/frame/scale_text.rs`
 - `crates/areka-input/src/{shell_box.rs, shell_box_handler.rs, char_watch.rs}`
 - `crates/wintf/src/ecs/layout/hit_test/mod.rs`・`ecs/common/tree_iter.rs`（説明文だけ）・`ecs/graphics/visual/placement.rs`
-- `doc/COMPAT_ARCHITECTURE.md`・`doc/release-notes/`
+- `doc/compat-architecture.md`・`doc/release-notes/`
 
 `brief.md` の 2026-12-07 の一覧と比べて、`areka-emo-present` の `presenter.rs`・`cache.rs`・`presenter/snapshot.rs` と `crates/areka/src/mcp/dump_surface.rs` は触らなくなった（計画を 1 本のまま保つため）。`areka-parsers` も触らない。加わったのは `areka-runtime` の `frame/scale_text.rs`、`areka-input` の 3 ファイル、`areka-emo-present` の `presenter/{show,hit,looks}.rs`、`areka-emo-compose` の `draw_plan.rs`・`world.rs`・`look_apply.rs` である。同じウェーブに置けない相手の引き直しは、実装を始めるときの棚卸で行う（本ウェーブは `roadmap.md` に触らない）。
 

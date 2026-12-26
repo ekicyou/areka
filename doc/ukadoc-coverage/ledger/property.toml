@@ -389,7 +389,7 @@ note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。`lines` と同じ数え方の行数を返す。値の無い場面は SSP と同じく値なし。
 ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
-転記元: doc/COMPAT_ARCHITECTURE.md:210
+転記元: doc/compat-architecture.md:210
 実装: 読み手は crates/areka-session/src/ghost_session_balloon_props.rs（wire・BalloonPropSource＝スコープの 13 の葉・BalloonNameSource＝汎用名 6）。表 BalloonPropsTable は crates/areka-runtime/src/balloon_props.rs、値の導出 derive_face_props は balloon_props_derive.rs、面の事実の数え collect_face_facts は balloon_face_facts.rs、面の合図の受け BalloonFaceCueSink は balloon_face_cue.rs。書き手は crates/areka-runtime/src/frame/balloon_props_install.rs（装着の時の install_scope_props・起動の先読み prefill_boot_props）と frame/switch.rs の finish_balloon（バルーンの切り替えで絵・定義・プロパティを同じ面へ揃える）。読み取りは表の読み 1 回で他のスレッドを待たない。証拠は ghost_session_balloon_props.rs の `// ukadoc:` の URL。
 テスト: crates/areka-runtime/src/{balloon_props_tests.rs・balloon_props_lines_tests.rs・balloon_props_derive_tests.rs・balloon_face_facts_tests.rs・balloon_face_cue_tests.rs・frame/balloon_props_install_tests.rs・frame/balloon_props_display_tests.rs}・crates/areka-session/src/ghost_session_balloon_props_tests.rs・crates/areka/src/session_tests/ghost_session_balloon_props_boot_tests.rs・crates/areka/src/runtime_tests/frame/switch_finish_props_tests.rs・crates/areka/src/mcp/get_property_tests.rs（mod balloon_props・mod balloon_boot）。
 正典: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.balloon.scope_28ID_29.lines.initial:1
@@ -406,7 +406,7 @@ note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。書き始めの点から数えた行数を返す（正典の「basepos に関係なく」とは違う・登記済み）。値の無い場面は SSP と同じく値なし。
 ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
-転記元: doc/COMPAT_ARCHITECTURE.md:210
+転記元: doc/compat-architecture.md:210
 実装: 読み手は crates/areka-session/src/ghost_session_balloon_props.rs（wire・BalloonPropSource＝スコープの 13 の葉・BalloonNameSource＝汎用名 6）。表 BalloonPropsTable は crates/areka-runtime/src/balloon_props.rs、値の導出 derive_face_props は balloon_props_derive.rs、面の事実の数え collect_face_facts は balloon_face_facts.rs、面の合図の受け BalloonFaceCueSink は balloon_face_cue.rs。書き手は crates/areka-runtime/src/frame/balloon_props_install.rs（装着の時の install_scope_props・起動の先読み prefill_boot_props）と frame/switch.rs の finish_balloon（バルーンの切り替えで絵・定義・プロパティを同じ面へ揃える）。読み取りは表の読み 1 回で他のスレッドを待たない。証拠は ghost_session_balloon_props.rs の `// ukadoc:` の URL。
 テスト: crates/areka-runtime/src/{balloon_props_tests.rs・balloon_props_lines_tests.rs・balloon_props_derive_tests.rs・balloon_face_facts_tests.rs・balloon_face_cue_tests.rs・frame/balloon_props_install_tests.rs・frame/balloon_props_display_tests.rs}・crates/areka-session/src/ghost_session_balloon_props_tests.rs・crates/areka/src/session_tests/ghost_session_balloon_props_boot_tests.rs・crates/areka/src/runtime_tests/frame/switch_finish_props_tests.rs・crates/areka/src/mcp/get_property_tests.rs（mod balloon_props・mod balloon_boot）。
 正典: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.balloon.scope_28ID_29.lines:1
@@ -453,7 +453,7 @@ links = [
   { kind = "configures", to = "ukadoc:descript_shell_surfaces:scaling:1" },
 ]
 note = """
-壊れ方: 見た目の差 — 読み取りはそのスコープのバルーンの窓の絵にその時点で実際にかかっている倍率を百分率の「横,縦」（例 `150,150`）で返すので壊れない。SSP と違い、拡大率の違う画面へ移ると移った先の画面での倍率を返す（DPI 追従の基本の設計・doc/COMPAT_ARCHITECTURE.md 8 節）。窓の無いスコープは値なし。
+壊れ方: 見た目の差 — 読み取りはそのスコープのバルーンの窓の絵にその時点で実際にかかっている倍率を百分率の「横,縦」（例 `150,150`）で返すので壊れない。SSP と違い、拡大率の違う画面へ移ると移った先の画面での倍率を返す（DPI 追従の基本の設計・doc/compat-architecture.md 8 節）。窓の無いスコープは値なし。
 ログ: 読み取りは値を返すので何も出ない（窓の無いスコープでは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: 画面の DPI への追従の倍率 × 表示の倍率（利用者がゴーストごとに決める `areka.scaling.shell` を合計の上限で下げた後の値。バルーンは「バルーンも連携する」が入か連動の強制のあるスコープのときだけ掛け、そうでなければ 100%）。DPI 150%・表示倍率 200%・作者の基準 96 なら `300,300`。DPI への追従の倍率は窓の居る画面の DPI ÷ 作者の基準の DPI（シェルは `seriko.dpi`・バルーンはバルーンの `dpi`・書かれていなければ 96）。シェルの指定（surfaces.txt の scaling）は関連で指した。タグの指定は本文が「タグ設定」としか書かず、正典にある set,scaling のタグ 3 形のどれを指すか決まらないので関連には書かない。百分率は割り切れれば整数、割り切れなければ小数第 2 位まで（第 3 位で四捨五入・末尾の 0 は落とすが小数点の後に 1 桁は残す）。
@@ -473,7 +473,7 @@ note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。書き始めの前の書ける範囲の高さを返す。値の無い場面は SSP と同じく値なし。
 ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
-転記元: doc/COMPAT_ARCHITECTURE.md:210
+転記元: doc/compat-architecture.md:210
 実装: 読み手は crates/areka-session/src/ghost_session_balloon_props.rs（wire・BalloonPropSource＝スコープの 13 の葉・BalloonNameSource＝汎用名 6）。表 BalloonPropsTable は crates/areka-runtime/src/balloon_props.rs、値の導出 derive_face_props は balloon_props_derive.rs、面の事実の数え collect_face_facts は balloon_face_facts.rs、面の合図の受け BalloonFaceCueSink は balloon_face_cue.rs。書き手は crates/areka-runtime/src/frame/balloon_props_install.rs（装着の時の install_scope_props・起動の先読み prefill_boot_props）と frame/switch.rs の finish_balloon（バルーンの切り替えで絵・定義・プロパティを同じ面へ揃える）。読み取りは表の読み 1 回で他のスレッドを待たない。証拠は ghost_session_balloon_props.rs の `// ukadoc:` の URL。
 テスト: crates/areka-runtime/src/{balloon_props_tests.rs・balloon_props_lines_tests.rs・balloon_props_derive_tests.rs・balloon_face_facts_tests.rs・balloon_face_cue_tests.rs・frame/balloon_props_install_tests.rs・frame/balloon_props_display_tests.rs}・crates/areka-session/src/ghost_session_balloon_props_tests.rs・crates/areka/src/session_tests/ghost_session_balloon_props_boot_tests.rs・crates/areka/src/runtime_tests/frame/switch_finish_props_tests.rs・crates/areka/src/mcp/get_property_tests.rs（mod balloon_props・mod balloon_boot）。
 正典: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.balloon.scope_28ID_29.validheight.initial:1
@@ -490,7 +490,7 @@ note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。書ける範囲の高さを返す。値の無い場面は SSP と同じく値なし。
 ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
-転記元: doc/COMPAT_ARCHITECTURE.md:210
+転記元: doc/compat-architecture.md:210
 実装: 読み手は crates/areka-session/src/ghost_session_balloon_props.rs（wire・BalloonPropSource＝スコープの 13 の葉・BalloonNameSource＝汎用名 6）。表 BalloonPropsTable は crates/areka-runtime/src/balloon_props.rs、値の導出 derive_face_props は balloon_props_derive.rs、面の事実の数え collect_face_facts は balloon_face_facts.rs、面の合図の受け BalloonFaceCueSink は balloon_face_cue.rs。書き手は crates/areka-runtime/src/frame/balloon_props_install.rs（装着の時の install_scope_props・起動の先読み prefill_boot_props）と frame/switch.rs の finish_balloon（バルーンの切り替えで絵・定義・プロパティを同じ面へ揃える）。読み取りは表の読み 1 回で他のスレッドを待たない。証拠は ghost_session_balloon_props.rs の `// ukadoc:` の URL。
 テスト: crates/areka-runtime/src/{balloon_props_tests.rs・balloon_props_lines_tests.rs・balloon_props_derive_tests.rs・balloon_face_facts_tests.rs・balloon_face_cue_tests.rs・frame/balloon_props_install_tests.rs・frame/balloon_props_display_tests.rs}・crates/areka-session/src/ghost_session_balloon_props_tests.rs・crates/areka/src/session_tests/ghost_session_balloon_props_boot_tests.rs・crates/areka/src/runtime_tests/frame/switch_finish_props_tests.rs・crates/areka/src/mcp/get_property_tests.rs（mod balloon_props・mod balloon_boot）。
 正典: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.balloon.scope_28ID_29.validheight:1
@@ -507,7 +507,7 @@ note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。書き始めの前の書ける範囲の幅を返す。縦書きは SSP と 1 の差がある（登記済み）。値の無い場面は SSP と同じく値なし。
 ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
-転記元: doc/COMPAT_ARCHITECTURE.md:210
+転記元: doc/compat-architecture.md:210
 実装: 読み手は crates/areka-session/src/ghost_session_balloon_props.rs（wire・BalloonPropSource＝スコープの 13 の葉・BalloonNameSource＝汎用名 6）。表 BalloonPropsTable は crates/areka-runtime/src/balloon_props.rs、値の導出 derive_face_props は balloon_props_derive.rs、面の事実の数え collect_face_facts は balloon_face_facts.rs、面の合図の受け BalloonFaceCueSink は balloon_face_cue.rs。書き手は crates/areka-runtime/src/frame/balloon_props_install.rs（装着の時の install_scope_props・起動の先読み prefill_boot_props）と frame/switch.rs の finish_balloon（バルーンの切り替えで絵・定義・プロパティを同じ面へ揃える）。読み取りは表の読み 1 回で他のスレッドを待たない。証拠は ghost_session_balloon_props.rs の `// ukadoc:` の URL。
 テスト: crates/areka-runtime/src/{balloon_props_tests.rs・balloon_props_lines_tests.rs・balloon_props_derive_tests.rs・balloon_face_facts_tests.rs・balloon_face_cue_tests.rs・frame/balloon_props_install_tests.rs・frame/balloon_props_display_tests.rs}・crates/areka-session/src/ghost_session_balloon_props_tests.rs・crates/areka/src/session_tests/ghost_session_balloon_props_boot_tests.rs・crates/areka/src/runtime_tests/frame/switch_finish_props_tests.rs・crates/areka/src/mcp/get_property_tests.rs（mod balloon_props・mod balloon_boot）。
 正典: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.balloon.scope_28ID_29.validwidth.initial:1
@@ -524,7 +524,7 @@ note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。書ける範囲の幅（物理の画素の整数）を返す。縦書きでは書き始めの点から左端までで測る。値の無い場面は SSP と同じく値なし。
 ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
-転記元: doc/COMPAT_ARCHITECTURE.md:210
+転記元: doc/compat-architecture.md:210
 実装: 読み手は crates/areka-session/src/ghost_session_balloon_props.rs（wire・BalloonPropSource＝スコープの 13 の葉・BalloonNameSource＝汎用名 6）。表 BalloonPropsTable は crates/areka-runtime/src/balloon_props.rs、値の導出 derive_face_props は balloon_props_derive.rs、面の事実の数え collect_face_facts は balloon_face_facts.rs、面の合図の受け BalloonFaceCueSink は balloon_face_cue.rs。書き手は crates/areka-runtime/src/frame/balloon_props_install.rs（装着の時の install_scope_props・起動の先読み prefill_boot_props）と frame/switch.rs の finish_balloon（バルーンの切り替えで絵・定義・プロパティを同じ面へ揃える）。読み取りは表の読み 1 回で他のスレッドを待たない。証拠は ghost_session_balloon_props.rs の `// ukadoc:` の URL。
 テスト: crates/areka-runtime/src/{balloon_props_tests.rs・balloon_props_lines_tests.rs・balloon_props_derive_tests.rs・balloon_face_facts_tests.rs・balloon_face_cue_tests.rs・frame/balloon_props_install_tests.rs・frame/balloon_props_display_tests.rs}・crates/areka-session/src/ghost_session_balloon_props_tests.rs・crates/areka/src/session_tests/ghost_session_balloon_props_boot_tests.rs・crates/areka/src/runtime_tests/frame/switch_finish_props_tests.rs・crates/areka/src/mcp/get_property_tests.rs（mod balloon_props・mod balloon_boot）。
 正典: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.balloon.scope_28ID_29.validwidth:1
@@ -541,7 +541,7 @@ note = """
 壊れ方: 見た目の差 — 読み取りは値を返すので壊れない。そのスコープの書字方向を 0／1 で返す。値の無い場面は SSP と同じく値なし。
 ログ: 読み取りは値を返すので何も出ない（値なしの場面だけ crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
-転記元: doc/COMPAT_ARCHITECTURE.md:209
+転記元: doc/compat-architecture.md:209
 実装: 読み手は crates/areka-session/src/ghost_session_balloon_props.rs（wire・BalloonPropSource＝スコープの 13 の葉・BalloonNameSource＝汎用名 6）。表 BalloonPropsTable は crates/areka-runtime/src/balloon_props.rs、値の導出 derive_face_props は balloon_props_derive.rs、面の事実の数え collect_face_facts は balloon_face_facts.rs、面の合図の受け BalloonFaceCueSink は balloon_face_cue.rs。書き手は crates/areka-runtime/src/frame/balloon_props_install.rs（装着の時の install_scope_props・起動の先読み prefill_boot_props）と frame/switch.rs の finish_balloon（バルーンの切り替えで絵・定義・プロパティを同じ面へ揃える）。読み取りは表の読み 1 回で他のスレッドを待たない。証拠は ghost_session_balloon_props.rs の `// ukadoc:` の URL。
 テスト: crates/areka-runtime/src/{balloon_props_tests.rs・balloon_props_lines_tests.rs・balloon_props_derive_tests.rs・balloon_face_facts_tests.rs・balloon_face_cue_tests.rs・frame/balloon_props_install_tests.rs・frame/balloon_props_display_tests.rs}・crates/areka-session/src/ghost_session_balloon_props_tests.rs・crates/areka/src/session_tests/ghost_session_balloon_props_boot_tests.rs・crates/areka/src/runtime_tests/frame/switch_finish_props_tests.rs・crates/areka/src/mcp/get_property_tests.rs（mod balloon_props・mod balloon_boot）。
 正典: https://ssp.shillest.net/ukadoc/manual/list_propertysystem.html#currentghost.balloon.scope_28ID_29.vertical:1
@@ -725,7 +725,7 @@ note = """
 壊れ方: 見た目の差 — 読み取りはそのスコープのキャラクターの窓が居る画面の DPI を 10 進の整数（96 が等倍・150% の画面なら 144）で返すので壊れない。窓の無いスコープは値なし。
 ログ: 読み取りは値を返すので何も出ない（窓の無いスコープでは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:441-446 の警告 "SET on a name only fixed writers may write: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
-値の源: OS のメトリクス — 窓が載っている画面の目盛の細かさ（その窓の絵に倍率がかかった時点の DPI）。相手の id が正典に無いので関連には書けない。バルーンの窓の DPI は areka 独自の `currentghost.balloon.scope(ID).currentmonitor.dpi` で読める（ukadoc に無い名前なので台帳に行は無い・doc/COMPAT_ARCHITECTURE.md 8 節）。
+値の源: OS のメトリクス — 窓が載っている画面の目盛の細かさ（その窓の絵に倍率がかかった時点の DPI）。相手の id が正典に無いので関連には書けない。バルーンの窓の DPI は areka 独自の `currentghost.balloon.scope(ID).currentmonitor.dpi` で読める（ukadoc に無い名前なので台帳に行は無い・doc/compat-architecture.md 8 節）。
 実装: 読み手は crates/areka-session/src/ghost_session_scope_scale.rs（読み手 ScopeScaleSource）、表 ScopeScaleCells は crates/areka-runtime/src/scope_scale.rs。表は毎フレームの最後の相（crates/areka-runtime/src/frame/scale_notice.rs の run_scale_notice_phase）が倍率と一緒に書く。保存しない。証拠は ghost_session_scope_scale.rs の `// ukadoc:` の URL。
 テスト: crates/areka-session/src/ghost_session_scope_scale_tests.rs・crates/areka/src/session_tests/ghost_session_scope_scale_boot_tests.rs・crates/areka/src/runtime_tests/frame_scale_notice_integration_tests.rs。
 担当 spec は shell-scale-linkage。ぱすたの実機の検証（areka-P0-pasta-in-windows-verification・2026-10-23）で、ぱすたが使うこの項目を v0.1.0 の中で片づけるために起票した spec として書いた（前の宛先は currentghost-property-tree）。
@@ -825,7 +825,7 @@ links = [
   { kind = "configures", to = "ukadoc:descript_shell_surfaces:scaling:1" },
 ]
 note = """
-壊れ方: 見た目の差 — 読み取りはそのスコープのキャラクターの窓の絵にその時点で実際にかかっている倍率を百分率の「横,縦」（例 `150,150`）で返すので壊れない。SSP と違い、拡大率の違う画面へ移ると移った先の画面での倍率を返す（DPI 追従の基本の設計・doc/COMPAT_ARCHITECTURE.md 8 節）。窓の無いスコープは値なし。
+壊れ方: 見た目の差 — 読み取りはそのスコープのキャラクターの窓の絵にその時点で実際にかかっている倍率を百分率の「横,縦」（例 `150,150`）で返すので壊れない。SSP と違い、拡大率の違う画面へ移ると移った先の画面での倍率を返す（DPI 追従の基本の設計・doc/compat-architecture.md 8 節）。窓の無いスコープは値なし。
 ログ: 読み取りは値を返すので何も出ない（窓の無いスコープでは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕が出るが、debug 段なので既定の実行では見えない）。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET の定めなし / areka 受理＋警告＋非反映 / 一致（正典が設定を定めず areka も受理するだけで値を変えない）
 値の源: 画面の DPI への追従の倍率 × 表示の倍率（利用者がゴーストごとに決める `areka.scaling.shell` を合計の上限で下げた後の値。バルーンは「バルーンも連携する」が入か連動の強制のあるスコープのときだけ掛け、そうでなければ 100%）。DPI 150%・表示倍率 200%・作者の基準 96 なら `300,300`。DPI への追従の倍率は窓の居る画面の DPI ÷ 作者の基準の DPI（シェルは `seriko.dpi`・バルーンはバルーンの `dpi`・書かれていなければ 96）。シェルの指定（surfaces.txt の scaling）は関連で指した。タグの指定は本文が「タグ設定」としか書かず、正典にある set,scaling のタグ 3 形のどれを指すか決まらないので関連には書かない。百分率は割り切れれば整数、割り切れなければ小数第 2 位まで（第 3 位で四捨五入・末尾の 0 は落とすが小数点の後に 1 桁は残す）。
@@ -1149,7 +1149,7 @@ note = """
 壊れ方: 黙って壊れる — 辞書は空文字を前提に進み、利用者にも作者にも何も見えない（正典の定めとの食い違いは既に登記されている）。
 ログ: 読み取りが外れたときに出るのは crates/areka-sylphya/src/reader.rs:91-96 の "dotted resolution not found"〔target areka_sylphya::reader〕だけで、debug 段なので既定の実行では見えない。書き込みでは crates/areka-sylphya/src/actor.rs:435-440 の警告 "SET on non-settable canonical vocab: warn and drop (call still Ok, no write)"〔target areka_sylphya::actor〕が出る。
 書き込み: 正典 SET有効（⒜印） / areka 受理＋警告＋非反映 / 不一致（正典は設定が効くと定めるが areka は受理して捨てる）
-転記元: doc/COMPAT_ARCHITECTURE.md:248
+転記元: doc/compat-architecture.md:248
 所有: 語彙表の行も値の導出もともに zorder-property（開発者裁定 2026-09-13・先送り維持＝sylphya の語彙表へ名前だけの先行登記もしない）。
 """
 

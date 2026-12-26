@@ -37,7 +37,7 @@
 
 ## Scope
 
-- **In**: 字に当てられる `target`（`translate` の仲間と `rotate` は必須。`alpha`・`scaling` の仲間を入れるかは要件で決める）・名前の引き方・バルーンの側の定義の置き場・長さの上書き・読めない名前と使えない `target` の扱いと記録・`doc/keyframe-grammar.md` と `doc/COMPAT_ARCHITECTURE.md` §8 への書き足し・台本の検査（`check_script`）の見本。
+- **In**: 字に当てられる `target`（`translate` の仲間と `rotate` は必須。`alpha`・`scaling` の仲間を入れるかは要件で決める）・名前の引き方・バルーンの側の定義の置き場・長さの上書き・読めない名前と使えない `target` の扱いと記録・`doc/keyframe-grammar.md` と `doc/compat-architecture.md` §8 への書き足し・台本の検査（`check_script`）の見本。
 - **Out**: 現れた後も続く動き（`iteration-count,infinite`）・押し出される行の動き・字の大きさを変えて配置まで動かすこと・キーフレームの文法そのものの変更・シェルの絵の動き。
 
 ## Boundary Candidates

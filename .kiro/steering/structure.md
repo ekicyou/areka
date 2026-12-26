@@ -43,7 +43,7 @@ updated_at: 2026-12-22
 - `wic.rs` - Windows Imaging Component
 - `d2d/` - Direct2D関連
 
-> **合成層の現況（2026-07-05 更新）**: 合成バックエンドは **Windows.UI.Composition（WUC）へ移行完了**（`com/wuc.rs` interop＋`ecs/graphics/wuc_resource.rs`・旧 `com/dcomp.rs`／`dcomp_resource.rs` は撤去済み・`wintf-dcomp-to-wuc-migration` 完了）。WUC はスレッド親和ゆえ WUC を触る graphics schedule は UI スレッド固定。**ULW は `wintf-ulw-removal`（2026-07-05 完了）で撤去済み**: `com/ulw.rs`・`ecs/graphics/compositor.rs`（`WindowD3D11Compositor`）・`compositor_systems/` を削除、`CompositionMode` enum も collapse して **GPU 合成（WUC）単独**へ。別プロセス透過は `WS_EX_TRANSPARENT` 動的トグル方式（`wintf-clickthrough-alpha-toggle` 完了）に一本化。完了 specs: `completed/wintf-ulw-removal`／`completed/wintf-clickthrough-alpha-toggle`。正本は `roadmap.md`／`doc/COMPAT_ARCHITECTURE.md`。
+> **合成層の現況（2026-07-05 更新）**: 合成バックエンドは **Windows.UI.Composition（WUC）へ移行完了**（`com/wuc.rs` interop＋`ecs/graphics/wuc_resource.rs`・旧 `com/dcomp.rs`／`dcomp_resource.rs` は撤去済み・`wintf-dcomp-to-wuc-migration` 完了）。WUC はスレッド親和ゆえ WUC を触る graphics schedule は UI スレッド固定。**ULW は `wintf-ulw-removal`（2026-07-05 完了）で撤去済み**: `com/ulw.rs`・`ecs/graphics/compositor.rs`（`WindowD3D11Compositor`）・`compositor_systems/` を削除、`CompositionMode` enum も collapse して **GPU 合成（WUC）単独**へ。別プロセス透過は `WS_EX_TRANSPARENT` 動的トグル方式（`wintf-clickthrough-alpha-toggle` 完了）に一本化。完了 specs: `completed/wintf-ulw-removal`／`completed/wintf-clickthrough-alpha-toggle`。正本は `roadmap.md`／`doc/compat-architecture.md`。
 
 ### ECS Component Layer
 **Location**: `/crates/wintf/src/ecs/`  
@@ -474,7 +474,7 @@ COMリソースコンポーネント内部のアクセスメソッドは、COM/W
 **Purpose**: x64/arm64 の areka から SHIORI DLL（emo2 の 32bit `pasta.dll`・x64／arm64 の DLL）を別プロセスの helper で駆動するブリッジ。descript.txt の `shiori` から接尾辞つきの DLL（`.x64.dll`・`.arm64.dll`）を先に選び、その機械の種類の helper（`areka-shiori-host.{x86,x64,arm64}.exe`・`HelperSet` が名前を持つ）で読む。`shiori_get_api` を持つ DLL は SHIORI4 の C ABI（v4）か v3 互換で読む（`shiori4-api` 2026-12-03 完了。M1 ①shiori トラック・`areka-P0-host32-ipc` 2026-07-02 完了）。
 **Pattern**（ターゲットを **crate 境界で分離**＝`cfg` 分岐回避）:
 - `areka-shiori-host-ipc` - プロトコル定義（bytes-over-wire・両側共有）
-- `areka-shiori-client` - x64＋arm64 側ホスト。`shiori2.rs` が SHIORI/2.x の書き方（読み込みの直後の版の確かめ・2.x の要求への組み替え・`Sentence`／`String` の答えの読み）を持ち、`Shiori3Client` が接続の版で書き方を選ぶ（`shiori2-protocol` 2026-10-24 完了・表は `doc/COMPAT_ARCHITECTURE.md` §8）
+- `areka-shiori-client` - x64＋arm64 側ホスト。`shiori2.rs` が SHIORI/2.x の書き方（読み込みの直後の版の確かめ・2.x の要求への組み替え・`Sentence`／`String` の答えの読み）を持ち、`Shiori3Client` が接続の版で書き方を選ぶ（`shiori2-protocol` 2026-10-24 完了・表は `doc/compat-architecture.md` §8）
 - `areka-shiori-host` - helper 実行体（x86・x64・arm64 で建つ・`wintf-winmsg-executor` の message pump 上）。lib の `run` で試験のプロセスからも回せる
 - `areka-shiori-testdll`・`-loadu`・`-v4` - 試験用の SHIORI DLL（出力は `shiori.dll`・`shiori_loadu.dll`・`shiori_v4.dll`）
 - トランスポートは **WM_COPYDATA 一本化＋再入 RESPONSE**（named pipe 不要）。x64⟷x86 を跨ぐのは生バイト列のみ

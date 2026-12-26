@@ -156,7 +156,7 @@ crates/areka/src/session_tests/ghost_uuid_boot_tests.rs    # 本物の起動・�
 | `doc/ukadoc-coverage/ledger/assets.toml` | `descript_ghost` の `balloon` の行の備考 |
 | `doc/ukadoc-coverage/ledger/property.toml` | `currentghost.` と `currentghost.balloon.` の汎用の名前の 2 行の備考。状態と持ち主は変えない |
 | `doc/ukadoc-coverage/briefing-sakura-script.md` | `raiseother`・`notifyother` の 2 行 |
-| `doc/COMPAT_ARCHITECTURE.md` §8 | 今の 2 行を直し、areka が決めた所の行を足す |
+| `doc/compat-architecture.md` §8 | 今の 2 行を直し、areka が決めた所の行を足す |
 | `dist/README.txt` | `--ghost` の説明（UUID・探す順・`/` で始まる UUID）と、`--dump-shell` の説明の 1 句 |
 | `.kiro/steering/tech.md`・`structure.md` | ネットワーク更新の MD5 の項に「`areka-ghost` も自分の束縛で `BCryptHash` を呼ぶ」を足す。`areka-ghost` の説明に `uuid.rs`・`md5.rs`・`windows-core` を足す |
 | `.kiro/specs/ukadoc-catalog-refresh/brief.md` | 完了のときに、写しに項目が無ければ 13 行と、ソースの URL の書き替えを申し送る |

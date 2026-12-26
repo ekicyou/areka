@@ -184,7 +184,7 @@ crates/areka/src/session_tests/
 
 直すテスト: 枠の数を固定するもの（`menu/layout_tests.rs`・`captions_tests.rs`・`mod_registry_tests.rs`）、口の束を全部の欄で組む `body_systems_tests.rs` の `RECORDING`、鎖の引数を渡すもの（`boot_config_balloon_tests.rs`・`boot_config_roots_tests.rs`・`boot_config_last_resort_tests.rs`・`ghost_switch_balloon_tests.rs`・`areka/session_tests/boot_config_input_tests.rs`・先の spec の `boot_config_shell_balloon_tests.rs`）。期待する値は、枠の数のほかは変えない。
 
-文書: `doc/COMPAT_ARCHITECTURE.md` §8・`dist/README.txt`（かマニュアルの章）・`doc/freeshell.md`・`.kiro/steering/tech.md`（「文書」の節）。
+文書: `doc/compat-architecture.md` §8・`dist/README.txt`（かマニュアルの章）・`doc/freeshell.md`・`.kiro/steering/tech.md`（「文書」の節）。
 
 ## System Flows
 
@@ -675,7 +675,7 @@ pub(crate) fn resolve_balloon_or_last_resort(roots, ghost_dir, chain: ChainConte
 
 | ファイル | 書くこと | 要件 |
 |---|---|---|
-| `doc/COMPAT_ARCHITECTURE.md` §8 | 「バルーンの削除」の行。必ず尋ねること、警告に数える指定、消せない場所、ごみ箱へ移せないとき、削除の間の断り、記憶の扱い、ダイアログを使う範囲、制限モードの間は止めること、置き場の中を指すエイリアスはふつうのバルーンとして扱うこと | 7.1, 7.2 |
+| `doc/compat-architecture.md` §8 | 「バルーンの削除」の行。必ず尋ねること、警告に数える指定、消せない場所、ごみ箱へ移せないとき、削除の間の断り、記憶の扱い、ダイアログを使う範囲、制限モードの間は止めること、置き場の中を指すエイリアスはふつうのバルーンとして扱うこと | 7.1, 7.2 |
 | `dist/README.txt`（かマニュアルの章） | 「■ 右クリックメニュー」に項目を足し、項目の数を直す。消し方・消せないバルーン・ごみ箱から戻せること・同じ名前が残る場合 | 7.3 |
 | `doc/freeshell.md` | 推奨と標準のどちらでも、削除のときに警告が出ること | 7.4 |
 | `.kiro/steering/tech.md` | ごみ箱へ移すのは `areka` の束縛の `IFileOperation` で行うことの 1 行 | — |

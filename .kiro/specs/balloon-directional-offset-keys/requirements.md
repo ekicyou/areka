@@ -36,7 +36,7 @@ ukadoc の逐語の抜き書きは `brief.md` の「ukadoc の定め」にある
   - サーフェスが替わったときの選び直しと、利用者のずらし・位置の記憶との関係。
   - `\![set,balloonoffset]` の `@` の基準と、`\![set,balloonalign]` で向きを変えたときの値。
   - 頭上・足元の縦の基準の決め（件 2）。
-  - 記録・決定論のテスト・網羅台帳・`doc/COMPAT_ARCHITECTURE.md` §8・SSP の測り。
+  - 記録・決定論のテスト・網羅台帳・`doc/compat-architecture.md` §8・SSP の測り。
 - **Out of scope**:
   - 方向の決め方（`balloon.alignment`・`windowposition.x` のキーワード・`\![set,balloonalign]` の受け口・`none` のときの左右の判定）と、右に出すときの符号の決まり。
   - 押し戻しの関門の決まりと、見る画面の選び方。
@@ -157,7 +157,7 @@ ukadoc の逐語の抜き書きは `brief.md` の「ukadoc の定め」にある
 1. When バルーンを頭上に出すとき, the areka shall ずらしが 0 の位置を、バルーンの下端がキャラクターの窓の上端に接する位置とする（今と同じ）。【仮】
 2. When バルーンを足元に出すとき, the areka shall ずらしが 0 の位置を、バルーンの上端がキャラクターの窓の下端に接する位置とする（今と同じ）。【仮】
 3. The areka shall 頭上・足元の 0 の位置を、`windowposition.x` のキーワードで決まったときと台本の向きで決まったときとで同じにする。
-4. When 画面の端に当たらない位置で SSP の基準を測り終えたとき, the 開発の作業 shall `doc/COMPAT_ARCHITECTURE.md` §8 の「台本の向きが `center`・`top`・`bottom` のときの縦の基準」の行と `windowposition.x` のキーワードの行を、測った結果と決めた基準に合わせて改める。
+4. When 画面の端に当たらない位置で SSP の基準を測り終えたとき, the 開発の作業 shall `doc/compat-architecture.md` §8 の「台本の向きが `center`・`top`・`bottom` のときの縦の基準」の行と `windowposition.x` のキーワードの行を、測った結果と決めた基準に合わせて改める。
 5. If 測った SSP の基準がキャラクターの窓の端でなかったとき, then the 開発の作業 shall 8.1・8.2 の基準を変えるかを開発者と決め直してから、頭上・足元の置き方を実装する。
 6. When 測りで、SSP が縦の方向だけバルーンを画面の中へ押し戻すと分かったとき, the 開発の作業 shall areka の押し戻しの関門の決まりを変えず、§8 の記述だけを測った結果に合わせる。
 
@@ -179,7 +179,7 @@ ukadoc の逐語の抜き書きは `brief.md` の「ukadoc の定め」にある
 2. The areka shall 要件 4〜7 の場面（起動・サーフェスの切り替え・シェルの切り替え・向きの変化・相対と絶対の指定・利用者のずらし・記憶の往復・倍率の変化）ごとに決定論のテストを持つ。動きが変わる要件のテストは直す前に赤になることを確かめ、動きを変えない要件（4.6・4.7・5.3・5.5・5.8・7.4 など）のテストは今の動きの固定とする。
 3. The areka shall 接尾辞つきの綴りと面の値を書かないシェルで位置が変わらないこと（要件 4.6）を、決定論のテストで固定する。
 4. When 実装が終わったとき, the 開発の作業 shall 網羅台帳 `assets.toml` の 10 行（descript の `sakura.`・`kero.` の x・y の 4 行、surfaces.txt の `sakura.`・`kero.`・接頭辞なしの x・y の 6 行）を実装済みにし、持ち主と根拠の場所を書く。`char*.balloon.offsetx`・`offsety` の行が台帳に在れば、同じく実装済みにする。
-5. When 実装が終わったとき, the 開発の作業 shall `doc/COMPAT_ARCHITECTURE.md` §8 に、ukadoc が黙っている点の決め（要件 1〜8 の【仮】の項目の確定した中身）を足す。
+5. When 実装が終わったとき, the 開発の作業 shall `doc/compat-architecture.md` §8 に、ukadoc が黙っている点の決め（要件 1〜8 の【仮】の項目の確定した中身）を足す。
 
 ### Requirement 11: SSP の測り
 **Objective:** As a 開発者, I want 仮の答えを実装の最初に SSP で確かめること, so that 外れた答えの上に実装を積まない

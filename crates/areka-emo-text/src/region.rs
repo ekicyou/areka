@@ -38,7 +38,7 @@
 //!
 //! **範囲外の宣言を宣言どおりとする案は採らない**: 範囲外に origin を宣言した第三者のバルーンが
 //! SSP では読めるのに areka では行頭が 1 文字欠けることが実機目視で確かめられている。
-//! 経緯は `doc/COMPAT_ARCHITECTURE.md` に登記してある。
+//! 経緯は `doc/compat-architecture.md` に登記してある。
 
 use areka_parsers::balloon::BalloonModel;
 

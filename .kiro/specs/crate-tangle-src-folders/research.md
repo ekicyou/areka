@@ -234,7 +234,7 @@ A と B は写しで実際に動かして測った。C は B の数から拾っ�
 
 | 場所 | 道つき | 名前だけ | 覚え書き |
 |---|---|---|---|
-| `doc/COMPAT_ARCHITECTURE.md` | 228 | 46 | ほかに `presenter/show.rs` のような短い道が 13 |
+| `doc/compat-architecture.md` | 228 | 46 | ほかに `presenter/show.rs` のような短い道が 13 |
 | `doc/ukadoc-coverage/` | 125 | 80 | 短い道 265 は、ほとんどがほかのクレートの同名のファイル（`areka-sylphya` の `actor.rs` など） |
 | `.kiro/steering/structure.md` | 8 | 97 | 要件 7.6 の対象 |
 | `.kiro/steering/roadmap.md` | 13 | 188 | 要件 5.1 の範囲に入っている |

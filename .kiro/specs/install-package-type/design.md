@@ -141,7 +141,7 @@ graph TD
 | `crates/areka-session/src/boot_request.rs` | `package_ghost` と `Clone` |
 | `crates/areka-session/src/boot_config.rs`（811） | `package_ghost` をフォルダ名で引く枝（約 20 行） |
 | `crates/areka/src/cli/parse_tests.rs` | `BootRequest` の組み立てに 1 欄 |
-| `dist/README.txt`・`doc/COMPAT_ARCHITECTURE.md`・`doc/ukadoc-coverage/ledger/{assets,shiori}.toml` | 要件 8.6・8.7（実装のときに書く）。`shiori.toml` は、`ON_*` の移動で古くなる `procedure.rs` の 8 か所と「拒否の 15 種」を直す |
+| `dist/README.txt`・`doc/compat-architecture.md`・`doc/ukadoc-coverage/ledger/{assets,shiori}.toml` | 要件 8.6・8.7（実装のときに書く）。`shiori.toml` は、`ON_*` の移動で古くなる `procedure.rs` の 8 か所と「拒否の 15 種」を直す |
 
 ## Components and Interfaces
 
@@ -492,7 +492,7 @@ sequenceDiagram
 | 2.6 | 起動中のゴーストとだけ照合 | `install/content.rs` の `run_content` に、入ったゴーストの一覧を渡す引数を足す。`judge.rs` の `judge_accept` は変えず、外れたときだけ一覧を見る |
 | 2.10 | 後の中身で上書き | `install/package.rs` の `onward` の前に、置き場の重なりを見る関数を 1 つ足す |
 | 3.1 | 残りを続ける | そこでやめる → `onward` を `Stop` に。1 つでも検査で断られるなら入れない → 手順 3 の前に、`contents` と `judge_accept` だけを見る関数を足す |
-| 3.2 | 戻さない | **直さない**。違いを `doc/COMPAT_ARCHITECTURE.md` に書く（開発者が決めた） |
+| 3.2 | 戻さない | **直さない**。違いを `doc/compat-architecture.md` に書く（開発者が決めた） |
 | 3.4 | 飛ばして続ける | 失敗に数える → `PackageEnd::completion` と `package_notice.rs` |
 | 3.5 | 入れ子は断る | ほどく → `areka-nar/src/package.rs` の振り分けを中身にもう一度掛け、`contents` に平らに並べる |
 | 4.1・4.2・4.5・4.14 | 始まりと締めは 1 回・断りは中身ごと・受諾は受諾ごと | `install/announce.rs` の `after_content`・`after_package`・`terms_accepted`。中身ごとに始まりも送るなら、`before_content` を足して手順 3 の先頭で 1 行呼ぶ |
@@ -614,7 +614,7 @@ Windows の PC の SSP で、受けたイベントと Reference を全部書き�
 | 8.1・8.2 | 「測る手順」「仮の答えと、外れたら直す所」 |
 | 8.3・8.4 | `package_tests`・`package_stop_tests`・`bootghost_tests`・`startup_package_tests` |
 | 8.5 | 実機の確かめ |
-| 8.6・8.7 | `dist/README.txt`・`doc/COMPAT_ARCHITECTURE.md`（拒否の種類の数も 16 に直す）・`assets.toml` |
+| 8.6・8.7 | `dist/README.txt`・`doc/compat-architecture.md`（拒否の種類の数も 16 に直す）・`assets.toml` |
 
 ## 実装の順と、ほかの spec との重なり
 順は、SSP の測定 → `areka-nar` → `ends.rs`・`announce.rs`・`content.rs` の切り出し（単体のテストが通ることを確かめる）→ `package.rs` と画面 → `startup.rs`・`bootghost.rs`・`areka-session` → 文書と実機。`areka-nar` と `areka-session` の部分は互いに触るファイルが無いので、並べて進められる。

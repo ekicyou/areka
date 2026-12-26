@@ -263,7 +263,7 @@ doc/
 - `crates/areka/src/install/worker.rs`・`before_boot_ports.rs`・`crates/areka/src/roots/edit.rs`・`crates/areka/src/update/worker.rs` — `MaterialNotes` の写しを受け取り、`log_shell_id_clashes` の呼び出しを `log_material_survey` に替える（更新の後は新しく足す）。
 - `crates/areka/src/menu/info_frame.rs`・`captions.rs` — 「情報」の子に「作者」「利用条件」を足す。`mod.rs` は、新しいファイルの `mod` の行だけ。
 - `crates/areka/src/menu/readme_load.rs` — 1 つのファイルを読んで 1 タブの記述を組む関数を公開する（今の `read_one` を使う）。
-- `doc/COMPAT_ARCHITECTURE.md` §8・`dist/README.txt`「■ 右クリックメニュー」・`doc/settings-map.md` 5.6・`doc/ukadoc-coverage/ledger/*.toml`（`craftmanurl` の行の `owner`）。
+- `doc/compat-architecture.md` §8・`dist/README.txt`「■ 右クリックメニュー」・`doc/settings-map.md` 5.6・`doc/ukadoc-coverage/ledger/*.toml`（`craftmanurl` の行の `owner`）。
 
 `popup-menu-redesign` が書き換える範囲と重なるのは `info_frame.rs`・`captions.rs` と `MenuItem` の組み立てだけである。ほかの spec が持つファイルへの直しは、上に挙げた行に限る。
 
@@ -431,7 +431,7 @@ flowchart TD
 | 13.2 | 守ること | 同上 | − | − |
 | 13.3 | 印は利用条件の代わりにならない | 同上 | − | − |
 | 13.4 | 横の中心がずれる | 同上 | − | − |
-| 13.5 | 対応表 | `doc/COMPAT_ARCHITECTURE.md` §8 | − | − |
+| 13.5 | 対応表 | `doc/compat-architecture.md` §8 | − | − |
 | 13.6 | 決定論のテスト | 各 `*_tests.rs` | Testing Strategy | − |
 | 13.7 | 今の検体が前と同じ | 回帰のテスト | Testing Strategy | − |
 | 13.8 | 利用者向けの説明 | `dist/README.txt`・`doc/settings-map.md` | − | − |

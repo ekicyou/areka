@@ -178,7 +178,7 @@ crates/areka-sakura/src/
 
 触らない: `look.rs`（983）・`viewbox_draw_glyphs.rs`（941）・`choice.rs`（791）・`segment.rs`（748）・`draw.rs`（518）。
 
-ほかのクレート: `areka-parsers/src/balloon/model.rs`（828 → 約 846・先約 920）・`parse.rs`（259 → 約 263）・`mod.rs`、`areka-sakura/src/compile.rs`（667 → 約 700・先約 885）・`strict.rs`（250 → 約 285）・`lib.rs`、`areka-runtime/src/consumer_ledger.rs`（462 → 約 467）・`consumer_ledger_test_support.rs`（192）、`areka/src/mcp/check_script_judge.rs`（155 → 約 160）、`crates/tool-bindings/src/areka-emo-text.txt` と作り直す `bindings.rs`、テストだけを足す `areka/src/mcp/dump_balloon_gpu_tests.rs`、`doc/COMPAT_ARCHITECTURE.md` §8、`doc/ssp-mcp/areka-tools.md`。実機の記録は `.kiro/specs/text-combine-upright/verification/real-machine.md` に置く。
+ほかのクレート: `areka-parsers/src/balloon/model.rs`（828 → 約 846・先約 920）・`parse.rs`（259 → 約 263）・`mod.rs`、`areka-sakura/src/compile.rs`（667 → 約 700・先約 885）・`strict.rs`（250 → 約 285）・`lib.rs`、`areka-runtime/src/consumer_ledger.rs`（462 → 約 467）・`consumer_ledger_test_support.rs`（192）、`areka/src/mcp/check_script_judge.rs`（155 → 約 160）、`crates/tool-bindings/src/areka-emo-text.txt` と作り直す `bindings.rs`、テストだけを足す `areka/src/mcp/dump_balloon_gpu_tests.rs`、`doc/compat-architecture.md` §8、`doc/ssp-mcp/areka-tools.md`。実機の記録は `.kiro/specs/text-combine-upright/verification/real-machine.md` に置く。
 
 コードのコメントとテストの名前には、この spec と要件の番号を書かない（`CLAUDE.md` の決まり）。
 
@@ -595,7 +595,7 @@ pub(super) struct OverlayDraw { layout: IDWriteTextLayout, place: Matrix3x2, pos
 - 小さな TextLayout の生成・描画の失敗: 今の行の描きと同じく `error!` を残し、その行のフレームを見送る。
 - 計画に無い番号（起こらない想定）: 普通の字として、今の幅で置く。
 
-## §8 に書くこと（`doc/COMPAT_ARCHITECTURE.md`）
+## §8 に書くこと（`doc/compat-architecture.md`）
 
 1 行を足し、値・既定・読めない値の扱い・`\C` の扱い・「areka 独自の語なので、ほかのベースウェアでは字が出ない恐れがある」ことと、CSS との違いを書く。
 

@@ -266,7 +266,7 @@
   - _Requirements: 1.5, 3.2, 6.2, 8.5_
 
 - [ ] 9.4 互換の記録と網羅台帳を、実装の後の姿に直す
-  - `doc/COMPAT_ARCHITECTURE.md` §8 の `balloon.defaultsurface` の行を直し、面の選びの行を足す。中身は設計の「文書」の一覧に、1 の測りの結果を合わせた物にする
+  - `doc/compat-architecture.md` §8 の `balloon.defaultsurface` の行を直し、面の選びの行を足す。中身は設計の「文書」の一覧に、1 の測りの結果を合わせた物にする
   - 網羅台帳の `balloon.defaultsurface` の 4 行の状態を直し、台帳から作る報告を作り直す
   - 台帳の検査と、文書を突き合わせるテストが通る
   - _Dispatch: mechanical — 書く中身を設計と測りの結果が与える_

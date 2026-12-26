@@ -26,7 +26,7 @@
 
 ## Scope
 
-- **In**: `\![text,ruby,…]` の転記と配置・描画、`line_height`・`letter_spacing`、縦書きと横書きの両方、1 字ずつの表示との合わせ、選択肢（`\q`）の中のルビ、決定論テスト、`doc/COMPAT_ARCHITECTURE.md` §8 への登記。
+- **In**: `\![text,ruby,…]` の転記と配置・描画、`line_height`・`letter_spacing`、縦書きと横書きの両方、1 字ずつの表示との合わせ、選択肢（`\q`）の中のルビ、決定論テスト、`doc/compat-architecture.md` §8 への登記。
 - **Out**: 圏点（将来の `\![text,emphasis,…]`）・ルビの肩付き／中付きの細かい揃え（要件で要否）・熟語ルビの自動分割。
 
 ## Boundary Candidates
@@ -75,7 +75,7 @@
   - `crates/areka-emo-text/src/{actor.rs（ResolvedBalloonText）, draw_metrics.rs, choice.rs, viewbox_draw_render.rs, viewbox_diff.rs}`（行送りの持ち主・ルビの描画と描き直しの範囲）
   - `crates/areka-parsers/src/balloon/{model.rs, parse.rs}`（`line_height`・`letter_spacing`）
   - 新規（ルビの配置）＋`crates/areka-emo-text/src/lib.rs`
-  - `doc/COMPAT_ARCHITECTURE.md` §8
+  - `doc/compat-architecture.md` §8
 - 議題（答えで作業が変わるものだけ）: `line_height` を入れたとき、選択肢の強調の帯（`choice.rs` の `highlight_band_extent`）を本文の高さに合わせるか行送り全体に合わせるか（ルビが行の間隔の内側に入るので、帯がルビに重なるかが変わる）。
 - 見つけた穴: なし。
 
@@ -92,7 +92,7 @@
   - 箱の置き場所は `shell-balloon-frame-align` で「シェルの窓がいま表示している絵の番号」から決まるようになった（`sync_boxes` の引数が絵の番号の組へ）。箱の定義の読み（`register_box` が `ResolvedBalloonText` を解く所）は変わらない＝本 spec のキーの載せ場所には響かない。
 - 触るファイル（並走の照合用）:
   - `crates/areka-emo-text/src/{state.rs, layout.rs, layout_styled.rs, layout_scan.rs, layout_scan_glyph.rs, draw_metrics.rs, choice.rs, actor.rs, viewbox_draw_render.rs, viewbox_diff.rs, lib.rs}`＋新規（ルビの配置）
-  - `crates/areka-parsers/src/balloon/{model.rs, parse.rs}`・`doc/COMPAT_ARCHITECTURE.md` §8
+  - `crates/areka-parsers/src/balloon/{model.rs, parse.rs}`・`doc/compat-architecture.md` §8
 - 議題: 棚卸㉑のまま（強調の帯を本文の高さに合わせるか行送り全体に合わせるか）。
 - 見つけた穴: なし。
 

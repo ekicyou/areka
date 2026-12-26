@@ -170,7 +170,7 @@ crates/areka-emo-present/src/
 
 文書（実装のときに直す。文書だけのウェーブの間は触らない）:
 
-- `doc/COMPAT_ARCHITECTURE.md` §8 — 文法の置き場所・`surfaces.txt` で読む書き方・細部の決め・まだ動かないこと。
+- `doc/compat-architecture.md` §8 — 文法の置き場所・`surfaces.txt` で読む書き方・細部の決め・まだ動かないこと。
 - `doc/keyframe-grammar.md` — `requirements.md` の「決めたこと」1〜9・12・14 のうち文法に無い物を 2・3・5・7 章へ。公開の文書なので、areka の内部の事情は書かない。
 - `doc/ukadoc-coverage/ledger/assets.toml` の `animation*.name` の行 — 「読まない」の備考を書き直す。状態は `vocabulary-only`、担当は `keyframe-definition` とする（名前を使う命令は `seriko-script-triggers` が作るため）。担当の数は `roadmap-draft.md` にも反映する。
 - `.kiro/steering/tech.md` の「dola を引く crate」、`.kiro/steering/structure.md` の `areka-emo-compose` の節。

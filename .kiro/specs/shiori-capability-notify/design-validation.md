@@ -28,14 +28,14 @@
 - **設計の場所**: 「変えるファイル（文書・実装のときだけ）」「Documents」
 - **根拠**: `doc/ukadoc-coverage/briefing.md:982-990`、`crates/ukadoc-survey/tests/consistency/briefing_checks.rs`、`doc/ukadoc-coverage/README.md:44-46`
 
-### 🔴 問題 2: `COMPAT_ARCHITECTURE.md` の文字コードの行が、実装の後に誤りになる
+### 🔴 問題 2: `compat-architecture.md` の文字コードの行が、実装の後に誤りになる
 
-- **問題**: 設計は、既定の `Charset` を名乗る要求が 1 本増えることを `shiori_wiring.rs` の注記でだけ直す。同じ事実を書いた `doc/COMPAT_ARCHITECTURE.md` 288 行が、直す対象に入っていない。
+- **問題**: 設計は、既定の `Charset` を名乗る要求が 1 本増えることを `shiori_wiring.rs` の注記でだけ直す。同じ事実を書いた `doc/compat-architecture.md` 288 行が、直す対象に入っていない。
 - **影響**: この行は「既定の Shift_JIS を名乗る要求が 2 本出る」「2 本とも（中略）参照値を持たず」と書いている。`capability` は `username` より前に、6 つの Reference を付けて送るので、本数も「参照値を持たず」も誤りになる。次に文字コードを触る人が、誤った前提で判断する。
 - **直し方**: 直す文書に 288 行を足す。並びを `OnInitialize` → `capability` → `username` の 3 本にし、「`capability` は Reference を持つが、中身は ASCII だけなので、違うのは `Charset` の値だけである」と書く。「同梱のゴーストで実測した」という文は前の 2 本の測りなので、`capability` を測ったようには書かない。`shiori_wiring.rs` の「3 本」は版の確かめ（`GET Version`）を含む数で、COMPAT の「2 本」は含まない。この数え方の違いも書き添える。
 - **要件**: 6 の目的（文書が実装と同じことを書く）、5.5
 - **設計の場所**: 「変えるファイル（文書・実装のときだけ）」
-- **根拠**: `doc/COMPAT_ARCHITECTURE.md:288`、`crates/areka-ghost/src/shiori_wiring.rs:259-267`
+- **根拠**: `doc/compat-architecture.md:288`、`crates/areka-ghost/src/shiori_wiring.rs:259-267`
 
 ### 🔴 問題 3: 追加の見出しのテストが、今ある `EventId` の種類に足した見出しを見つけない
 

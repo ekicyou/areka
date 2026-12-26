@@ -212,7 +212,7 @@ R4 なら、`EventId` の 2 つの `match` は今の `Sstp` の腕に `|` でつ
 - **F2**（用語「エラー応答」）: 2.x の相手では `ErrorLevel` を読まない（`shiori2.rs:181`）。「`ErrorLevel` の付いたもの」がエラーになるのは 3.0 と SHIORI4 だけである。
 - **F3**（要件 4.10）: 「ほかの MCP の呼び出しを止めない」は、同じゴーストの kanade へ聞くツールには当てはまらない。kanade は SHIORI の返事を同期で待つので、その間 `get_status`・`sakurascript`・`raise_event` は待たされる。画面の描画、kanade に聞かないツール、ほかのゴーストは止まらない。`raise_event` も同じである。
 - **F4**（要件 3.3）: 綴りまで同じキーが 2 つ在る JSON（`{"A":"1","A":"2"}`）は、`serde_json` が後の値で上書きしてから渡すので、断れない。断れるのは大文字と小文字だけが違うときである。`serde_json` の並びを保つ機能も使っていない（`Cargo.lock` の依存に `indexmap` が無い）ので、要求のヘッダはキーの順に並び、エージェントが書いた順にはならない。
-- **F5**（要件 6 の漏れ）: `doc/COMPAT_ARCHITECTURE.md` の 8 章には、SHIORI/2.x の要求と応答の見出しの表が在る。K1 を採るなら、この表にも行を足す。`areka-tools.md` の ⑹ の表にも、2.3 で挙げた `dispatch` の `event` の腕を足す。
+- **F5**（要件 6 の漏れ）: `doc/compat-architecture.md` の 8 章には、SHIORI/2.x の要求と応答の見出しの表が在る。K1 を採るなら、この表にも行を足す。`areka-tools.md` の ⑹ の表にも、2.3 で挙げた `dispatch` の `event` の腕を足す。
 
 ### 8.2 決まっていない点
 

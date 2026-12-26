@@ -17,7 +17,7 @@ main `436b5074` で確かめた。
 - **今の見出し**（`crates/areka-shiori-client/src/shiori3.rs`）:
   - 要求に書く物: `Charset`・`SecurityLevel`・`SecurityOrigin`・`Sender`・`SenderType`・`Status`・`ID`・`Reference*`。
   - 返事から読む物: `Charset`・`Value`・`ErrorLevel`・`ErrorDescription`・`SecurityLevel`。`Marker`・`ValueNotify`・`BalloonOffset`・`Age` などは読み飛ばす。
-- **SSP の測り**（`doc/COMPAT_ARCHITECTURE.md` の SHIORI/2.x の節）: SSP は `capability` を 3.0 の相手へ送り、2.x の相手へは送らない。
+- **SSP の測り**（`doc/compat-architecture.md` の SHIORI/2.x の節）: SSP は `capability` を 3.0 の相手へ送り、2.x の相手へは送らない。
 
 ## Desired Outcome
 
@@ -33,7 +33,7 @@ main `436b5074` で確かめた。
 
 ## Scope
 
-- **In**: `capability` の組み立てと送出・見出しの一覧・一覧と実物の突き合わせのテスト・2.x へ送らないこと・網羅台帳の行・`doc/COMPAT_ARCHITECTURE.md` の該当の記述。
+- **In**: `capability` の組み立てと送出・見出しの一覧・一覧と実物の突き合わせのテスト・2.x へ送らないこと・網羅台帳の行・`doc/compat-architecture.md` の該当の記述。
 - **Out**: 今読んでいない見出しの対応（`Marker`・`ValueNotify` など）・`ArekaScript:` の読み取り（`areka-script`）・ゴーストの側の対応状況を調べること。
 
 ## Boundary Candidates

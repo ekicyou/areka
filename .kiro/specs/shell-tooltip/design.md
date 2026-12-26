@@ -207,7 +207,7 @@ graph TB
 | `crates/areka/src/menu/tray_open_tests.rs`・`crates/areka/src/reactor/trial_tests.rs` | — | `PartDescription` の照合が 1 種類で済まなくなる所 |
 | `BootAssets`・`ShellAssets`・`SwapFinish::Shell` を組むテストの支え | — | 欄を 1 つ足す: `areka-runtime` の `frame_test_support.rs`・`skin_facts_copy_tests.rs`・`assets_alias_tests.rs`・`frame/scope_delta_tests.rs`、`areka-input` の `balloon_test_support.rs`、`areka` の `runtime_tests/spine.rs`・`runtime_tests/frame/switch*_tests.rs` |
 | `doc/ssp-mcp/areka-tools.md` | — | `set_property` の答えの表に断りの行を足す（テストがこの表と突き合わせる） |
-| `doc/COMPAT_ARCHITECTURE.md` §8・網羅台帳 7 行（`property.toml` 5・`assets.toml` 1・`shiori.toml` 1）・`roadmap-draft.md` の `owner_count` | — | 実装のときだけ変える |
+| `doc/compat-architecture.md` §8・網羅台帳 7 行（`property.toml` 5・`assets.toml` 1・`shiori.toml` 1）・`roadmap-draft.md` の `owner_count` | — | 実装のときだけ変える |
 
 「—」は行数が上限から遠いか、生成物・文書のもの。
 
@@ -893,7 +893,7 @@ M6〜M11 は配線の後に測る。要件 9.4 の確かめは、M1〜M4・M6・
 5. `ReferencedQuery`（3・4 と並べて進められる）。
 6. `TooltipPort`・番・`TooltipDesk`。
 7. M6〜M11 と要件 9.4 の確かめ。
-8. 網羅台帳の 7 行と持ち主、`doc/COMPAT_ARCHITECTURE.md` §8、`doc/ssp-mcp/areka-tools.md`。§8 には要件の決め 1・4〜7・9・10 と、読めない行の限り、測って SSP と違うと分かった点を書く。
+8. 網羅台帳の 7 行と持ち主、`doc/compat-architecture.md` §8、`doc/ssp-mcp/areka-tools.md`。§8 には要件の決め 1・4〜7・9・10 と、読めない行の限り、測って SSP と違うと分かった点を書く。
 
 実装を始める前に `/kiro-validate-design shell-tooltip` で、行数と型のずれを確かめる。コードのコメントとテストの名前に `.kiro` の文書・要件の番号を書かない。
 

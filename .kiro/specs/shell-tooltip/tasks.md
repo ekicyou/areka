@@ -218,7 +218,7 @@
   - tooltipブレスの 1 行・SHIORI の `tooltip` の 1 行・プロパティの 5 行の計 7 行を実物に合わせ、持ち主をこの spec にする
   - `roadmap-draft.md` に `shell-tooltip` の行（`owner_count` は 7）を足し、行の数を 1 増やし、`currentghost-property-others` の件数を 5 減らす（2026-12-23 の時点では 88 → 89 と 38 → 33。始めるときの値で数え直す）
   - 領域ごとの報告と要約は、`ukadoc-survey` の `report` と `report-summary` で作り直す。手で書かない
-  - `doc/COMPAT_ARCHITECTURE.md` §8 に、要件の決め 1・4〜7・9・10、読めない行の限り、出した後の重なりの限り、SSP と違うと分かった点を載せる。SSP で測っていない点は、測っていないと書く
+  - `doc/compat-architecture.md` §8 に、要件の決め 1・4〜7・9・10、読めない行の限り、出した後の重なりの限り、SSP と違うと分かった点を載せる。SSP で測っていない点は、測っていないと書く
   - `cargo test -p ukadoc-survey` が緑で、7 行の持ち主が `shell-tooltip` になっている
   - _Dispatch: mechanical — 載せる中身を要件と設計が与えている_
   - _Requirements: 9.6, 9.7_

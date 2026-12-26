@@ -54,7 +54,7 @@ Win32 の採り口を 1 か所に集め（偽の値を差せる継ぎ目つき�
 - 元の spec: `property-catalog-lists`（⒜）。
 - 規模: M〜L（14〜18 タスク）。
 - 前提: `currentghost-property-tree`（動く値の口・未）。
-- 触るファイル: 新規の Win32 の採り口（例 `crates/areka/src/property/system_env.rs`）・`crates/wintf/src/ecs/window/monitor.rs`（読むだけ）・`crates/areka-sylphya/src/{vocab/dotted.rs, key.rs}`・`crates/areka-ghost/src/sylphya_wiring.rs`・`crates/areka/src/emo2_boot/mod.rs`・`doc/ukadoc-coverage/ledger/property.toml`・`doc/COMPAT_ARCHITECTURE.md` §8。
+- 触るファイル: 新規の Win32 の採り口（例 `crates/areka/src/property/system_env.rs`）・`crates/wintf/src/ecs/window/monitor.rs`（読むだけ）・`crates/areka-sylphya/src/{vocab/dotted.rs, key.rs}`・`crates/areka-ghost/src/sylphya_wiring.rs`・`crates/areka/src/emo2_boot/mod.rs`・`doc/ukadoc-coverage/ledger/property.toml`・`doc/compat-architecture.md` §8。
 - 共有しうる相手: `currentghost-property-tree`・`currentghost-property-others`・`property-catalog-lists`・`mcp-get-property`。
 - 議題: `system.cpu.*`・`memory.*` などの読みを毎回 Win32 へ問い合わせるか、間隔を置いて採るか（動く値の口の形しだい）。
 
@@ -66,7 +66,7 @@ Win32 の採り口を 1 か所に集め（偽の値を差せる継ぎ目つき�
 - **均した値**: `system.cpu.load`・`system.memory.load` は「分単位程度で移動平均」。読む時に採るだけでは作れない＝間隔を置いて採る仕事が要る。
 - **`bpp` の源**: 窓が居るモニターの色の深さは `crates/areka-session/src/ghost_session_scope_monitor.rs` が読んでいる。同じ読み方を使える。
 - **Win32 の機能**: 根の `Cargo.toml` の `windows` の機能は要らなくなった。使う名前を指示書（`crates/tool-bindings/src/<crate>.txt`）に足して束縛を作り直す＝依存を足す席は使わない。
-- **触るファイル**: 新しい採り口（`crates/areka-session/src/` の見込み）・その crate の指示書と `bindings.rs`・`ghost_session.rs`（763）の登録・`crates/areka-sylphya/src/vocab/dotted.rs`（459）・台帳 `property.toml`・`doc/COMPAT_ARCHITECTURE.md` §8。`crates/areka/src/emo2_boot/` は無くなった。
+- **触るファイル**: 新しい採り口（`crates/areka-session/src/` の見込み）・その crate の指示書と `bindings.rs`・`ghost_session.rs`（763）の登録・`crates/areka-sylphya/src/vocab/dotted.rs`（459）・台帳 `property.toml`・`doc/compat-architecture.md` §8。`crates/areka/src/emo2_boot/` は無くなった。
 - **規模**: M〜L（14〜18。増えた項目まで持つと 20 を超えうる）。**先に要るもの**: 無し。`system.monitor.power` の源は `os-state-events` の `OnDisplayPowerStatus` と同じ。
 - **優先度の区分**: C。**要件定義のモデル**: Opus。
 - **議題**: 増えた項目（祝日・壁紙・モニタの電源）を本 spec で持つか、値なしの登記にするか。

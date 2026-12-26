@@ -171,7 +171,7 @@ crates/
 | `tools/test-all.ps1` | 「build i686 artifacts」の段に `-p areka-shiori-makoto-testdll`。冒頭の説明の DLL の数 |
 | `Cargo.lock` | 新しいクレートの 1 項目 |
 | `THIRD-PARTY-NOTICES.md` | 作り直す（試験用の DLL の名前も並ぶ） |
-| `doc/COMPAT_ARCHITECTURE.md`・`doc/ukadoc-coverage/ledger/{assets,shiori}.toml` | 要件 10.4・10.5 |
+| `doc/compat-architecture.md`・`doc/ukadoc-coverage/ledger/{assets,shiori}.toml` | 要件 10.4・10.5 |
 
 `boot_config.rs`（811 行）と `model.rs` は変えない。brief はどちらも触る先に挙げていたが、鎖は `ShioriWiring::Helper` の腕で組めばよく、`makoto,` の読みは鎖を組むときに 1 回読めば足りる。`resolve_with_shell` に入れると、1 回の起動で 3 回以上読まれ、警告も重なる。
 
@@ -899,7 +899,7 @@ SSP の動き（最初の要求の文字コード、`makoto,` を書かないと
 
 ## 文書の更新
 
-- `doc/COMPAT_ARCHITECTURE.md` §5: DLL 1 本に補助のプロセス 1 つ、x86 だけ、スレッド、起動を待たないこと、片付けの順と値、補助のプロセスの行の読み方。
+- `doc/compat-architecture.md` §5: DLL 1 本に補助のプロセス 1 つ、x86 だけ、スレッド、起動を待たないこと、片付けの順と値、補助のプロセスの行の読み方。
 - 同 §8: 要件 10.4 が挙げる 10 点を、1 つの見出しの下に置く。
 - `assets.toml`: `makoto,` の行を実装済みにし、「トランスレータ」の行は読み込みまで実装済み・付け外しは `makoto-reload-directives` と書いて `owner` を直す。「全体の構成」「ゴースト」「シェル」の行と `shiori.toml` の「DLL共通仕様」の行は、`makoto.dll` を読めないという文だけを直す。
 - `structure.md` の試験用の DLL の一覧と `crates/areka-shiori-client/README.md` の建て方に、新しい DLL を足す。

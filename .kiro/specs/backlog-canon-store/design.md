@@ -135,7 +135,7 @@ graph TB
 | `crates/areka-session/src/ghost_session_handle.rs` | 299 → 309 | 読む口 `GhostSession::backlog`、`for_test` の欄 |
 | `crates/areka-session/src/ghost_session_runtime.rs` | 218 → 222 | `rebuild_runtime_in_place` が同じ置き場を預ける |
 | `doc/ukadoc-coverage/ledger/sakura-script.toml` | — | `\__v` の行（実装を始める時に登記） |
-| `doc/COMPAT_ARCHITECTURE.md` §8 | — | 角括弧なし `\_` タグの行から `\__v` を外し、持ち主を書く。バックログの行を足す（「実装の順番」の 6） |
+| `doc/compat-architecture.md` §8 | — | 角括弧なし `\_` タグの行から `\__v` を外し、持ち主を書く。バックログの行を足す（「実装の順番」の 6） |
 
 `doc/ukadoc-coverage/report/` は生成物なので、手で直さず作り直す。
 
@@ -619,7 +619,7 @@ pub(crate) fn sink_for(store: &BacklogStore) -> Box<dyn BootCueSink>;
 3. 読む段（`areka-parsers`）、組み立て（`areka-sakura`）、表の行（`areka-runtime`）。`\__v` が汎用の合図になった時点で表の行が無いと `unknown_command` が出るので、同じ変更に入れる。
 4. 置き場と受け口（`areka-ghost`）。3 の `read_voice_tag` だけを待つ。
 5. 起動の手渡しと寿命（`areka-session`）。4 を待つ。
-6. 網羅台帳の `\__v` の行を `degraded` にし、`note` に「バックログの分は対応、音声合成の分は未対応」と書く。今の `note` の「`debug!` 記録」は誤りなので一緒に直す。`COMPAT_ARCHITECTURE.md` §8 の既存の行から `\__v` を外し、バックログの行を足す。載せるのは、選択肢の文を貯めて選んだ文字を貯めないこと、入力ボックスの文字を貯めないこと、256 KiB の上限、シンボルフォントの字を元のまま貯めること、途中で止まった台本の扱い、サーフェスを書かれた綴りで持つことである。
+6. 網羅台帳の `\__v` の行を `degraded` にし、`note` に「バックログの分は対応、音声合成の分は未対応」と書く。今の `note` の「`debug!` 記録」は誤りなので一緒に直す。`compat-architecture.md` §8 の既存の行から `\__v` を外し、バックログの行を足す。載せるのは、選択肢の文を貯めて選んだ文字を貯めないこと、入力ボックスの文字を貯めないこと、256 KiB の上限、シンボルフォントの字を元のまま貯めること、途中で止まった台本の扱い、サーフェスを書かれた綴りで持つことである。
 7. 1 時間の走りの判定。
 
 ## Windows でしか測れない値

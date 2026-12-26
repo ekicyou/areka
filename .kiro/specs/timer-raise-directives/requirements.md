@@ -44,7 +44,7 @@ ukadoc が決めていない所には、この spec の決めを書いて【仮�
   - 同じ名前の上書き・取り消し・繰り返し。
   - 終了・切り替えでの片付けと、ネットワーク更新の後への引き継ぎ。
   - 読めない形の記録、台本の検査（`check_script`）での扱い。
-  - 網羅の台帳の 4 行・`doc/COMPAT_ARCHITECTURE.md` §8・`doc/ssp-mcp/areka-tools.md` の例の更新（どれも実装のときに行う）、決定論のテスト。
+  - 網羅の台帳の 4 行・`doc/compat-architecture.md` §8・`doc/ssp-mcp/areka-tools.md` の例の更新（どれも実装のときに行う）、決定論のテスト。
 - **Out of scope**:
   - `\![timerraiseplugin]`・`\![timernotifyplugin]`（areka にプラグインの仕組みが無い）。
   - 宛先に書かれた UUID からゴーストを引く決まり（`ghost-uuid` が持つ）。
@@ -168,7 +168,7 @@ ukadoc が決めていない所には、この spec の決めを書いて【仮�
 4. When `check_script` に `\![timerraiseplugin]` か `\![timernotifyplugin]` を含む台本が渡されたとき, the areka shall 今と同じに知らない命令として答える。
 5. The areka shall 網羅の台帳の 4 行を実装済みにし、持ち主を本 spec にする（登記は実装を始めるときに行う）。
 6. The areka shall `doc/ssp-mcp/areka-tools.md` で「知らない命令」の例に使っている `\![timerraiseother,…]` を、実装の後も知らない命令である例に差し替える。
-7. The areka shall 【仮定】の印を付けた決めの結果と、測った SSP の値を、`doc/COMPAT_ARCHITECTURE.md` §8 に記録する。
+7. The areka shall 【仮定】の印を付けた決めの結果と、測った SSP の値を、`doc/compat-architecture.md` §8 に記録する。
 8. The areka shall 次の場面を、実際の時間を待たずに時刻を与える決定論のテストで確かめる: 時刻の前・ちょうど・後／1 回だけと繰り返し／遅れて複数の回が過ぎたとき／上書きと取り消し／4 つのタグの送り方／台本が置き換えられた後の発生／終了・切り替えでの片付け／更新の後の引き継ぎ／外から来た台本の安全度／読めない形。
 
 ## 要件の話し合いで決めたこと

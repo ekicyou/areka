@@ -80,7 +80,7 @@
 
 ## 2026-10-10 棚卸㉓の測定（main `ee3af616`）
 
-- **触るファイル**: 新しい受け口 `crates/areka/src/emo2_boot/inputbox_cue.rs`＋兄弟のテスト・入力欄の部品（新しいフォルダ）・`emo2_boot/consumer_ledger.rs`（943）・`consumer_ledger_agreement_tests.rs`（334）・`emo2_boot/mod.rs`（912・受け口の登録）・`crates/areka-kanade/src/schedule/events.rs`（793）・kanade の新しいファイル（入力の出来事と 2 段の調停）・`doc/ukadoc-coverage/ledger/{sakura-script,shiori}.toml` の 4 行・`doc/ssp-mcp/areka-tools.md`（受け取り手の数の 1 行）・`doc/COMPAT_ARCHITECTURE.md` §8。OS 標準の部品にするなら wintf には触らない見込み（キーの扱いを汲み出しに足す必要が出たときだけ `crates/wintf/src/com/wuc.rs`）。バルーンに合わせた箱にするなら `crates/areka-emo-text/` に広く触る。
+- **触るファイル**: 新しい受け口 `crates/areka/src/emo2_boot/inputbox_cue.rs`＋兄弟のテスト・入力欄の部品（新しいフォルダ）・`emo2_boot/consumer_ledger.rs`（943）・`consumer_ledger_agreement_tests.rs`（334）・`emo2_boot/mod.rs`（912・受け口の登録）・`crates/areka-kanade/src/schedule/events.rs`（793）・kanade の新しいファイル（入力の出来事と 2 段の調停）・`doc/ukadoc-coverage/ledger/{sakura-script,shiori}.toml` の 4 行・`doc/ssp-mcp/areka-tools.md`（受け取り手の数の 1 行）・`doc/compat-architecture.md` §8。OS 標準の部品にするなら wintf には触らない見込み（キーの扱いを汲み出しに足す必要が出たときだけ `crates/wintf/src/com/wuc.rs`）。バルーンに合わせた箱にするなら `crates/areka-emo-text/` に広く触る。
 - **規模**: M〜L（OS 標準の部品なら 12〜16 タスク・バルーンに合わせた箱なら 20 を超える見込み＝要件の段で切る）。
 - **先に要るもの**: 働きの上では無い。同じウェーブに置けない相手: `consumer_ledger.rs` に行を足す spec と、kanade の `schedule/events.rs` に触る spec（Adjacent のとおり）。
 - **優先度の区分**: C（ukadoc の拾い残し。台帳が「黙って壊れる」と書く穴だが、作っていない機能で、バグではない）。網羅台帳の優先度は `A7`。

@@ -298,7 +298,7 @@
   - _Requirements: 8.8, 11.6, 14.6, 15.8, 18.4, 20.9_
 - [ ] 6.4 台帳・互換の文書・申し送り
   - 値を返す行を `implemented` に、返せなかった行は理由つきの状態にする。台帳に無い 10 項目は行を足さず、`ukadoc-catalog-refresh` の brief へ名前と扱いを書く。
-  - 設計の「§8 に書くこと」を `doc/COMPAT_ARCHITECTURE.md` §8 に書く。
+  - 設計の「§8 に書くこと」を `doc/compat-architecture.md` §8 に書く。
   - 完了の形: 台帳の検査が通り、§8 に設計の一覧の全部が在る。申し送り先の brief に 10 項目が在る。
   - _Dispatch: mechanical — 書く中身を設計が与える_
   - _Requirements: 16.2, 16.3, 16.4_

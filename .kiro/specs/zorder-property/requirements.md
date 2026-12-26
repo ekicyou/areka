@@ -160,7 +160,7 @@
 
 #### Acceptance Criteria
 
-1. When 本機能の実装が着地するとき, the 互換の記録（`doc/COMPAT_ARCHITECTURE.md` 8 節）shall 「本リリースでは提供しない」とした行と所有の相互参照の行を、読み書きを提供する内容へ改める。
+1. When 本機能の実装が着地するとき, the 互換の記録（`doc/compat-architecture.md` 8 節）shall 「本リリースでは提供しない」とした行と所有の相互参照の行を、読み書きを提供する内容へ改める。
 2. When 本機能の実装が着地するとき, the 互換の記録 shall 正典が黙っている点について「決めたこと」で決めた扱いを、理由と一緒に載せる。書き戻した descript の組が次のシェルの切り替えの後も残ることを含む。
 3. When 本機能の実装が着地するとき, the 調査台帳（`doc/ukadoc-coverage/ledger/property.toml`）shall `currentghost.seriko.zorder` の行の状態と注記を実際の動きに合わせ、前後の形を `zorder-front-back` が持つことを書く。
 4. When 本機能の実装が着地するとき, the テスト shall この名前を提供しないことを固定する検査をやめ、読み書きの結果を固定する検査に替える。

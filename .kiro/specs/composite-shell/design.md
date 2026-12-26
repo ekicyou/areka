@@ -176,7 +176,7 @@ graph TB
 | `areka-runtime/src/frame/{switch,attach}.rs`（937・577） | 引き継ぎの材料を渡す。`switch.rs` に足すのは呼び出しだけ | 1 |
 | `areka-session/src/{ghost_session,shell_balloon_switch}.rs`（763・483） | 根の並びを渡す | 1 |
 | `areka/src/offline_dump/{mod,bind_spec}.rs`（312・107） | 探す口と、借り口を含む着せ替えの表 | 1 |
-| `doc/COMPAT_ARCHITECTURE.md`・`doc/README.md`・`doc/ukadoc-coverage/ledger/assets.toml` | 対応表・文書の一覧・`surface.alias` の行の記述 | 1・2 |
+| `doc/compat-architecture.md`・`doc/README.md`・`doc/ukadoc-coverage/ledger/assets.toml` | 対応表・文書の一覧・`surface.alias` の行の記述 | 1・2 |
 
 `crates/areka-kanade/src/schedule/events.rs` には触らない。この spec はイベントを足さない。
 

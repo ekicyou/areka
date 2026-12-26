@@ -52,7 +52,7 @@
 
 ## Scope
 
-- **In**: 網羅台帳の 9 行（と別名の `\_s`）・`check_script` の表・網羅台帳と `doc/COMPAT_ARCHITECTURE.md` §8 の行・決定論のテスト。
+- **In**: 網羅台帳の 9 行（と別名の `\_s`）・`check_script` の表・網羅台帳と `doc/compat-architecture.md` §8 の行・決定論のテスト。
 - **Out**: `\*` と `\C`（`balloon-append-tags`）。`\_q`・`\![quicksection,…]`・`\![set,balloonwait,…]`（`sakura-time-directives`）。`\t`（`sakura-time-critical`）。`\__w[animation,ID]`（`anim-script-control`）。`\c[char,…]`・`\c[line,…]`（実装しない決まり＝`balloon-append-tags` の brief の Out）。`\![set,syncobject,…]`・`\&[ID]`・`%month` などの置換語。
 
 ## Boundary Candidates
@@ -96,7 +96,7 @@
 ## 申し送り（balloon-append-tags より・2026-12-23）
 
 - `\C` で始まる台本は、前の台本の文字の続きに書き足す。文字の層は、まだ現れていない前の字を消し、残した字と次の字の間の改行と文字の位置の指定は残す（`crates/areka-emo-text/src/state_append.rs`）。
-- 論点: `\_n`（折り返さない）と `autoscroll` の指定を、追記の台本へ引き継ぐか。字の装飾・行き先・現れ方は引き継ぐ決まりにした（`doc/COMPAT_ARCHITECTURE.md` §8）。
+- 論点: `\_n`（折り返さない）と `autoscroll` の指定を、追記の台本へ引き継ぐか。字の装飾・行き先・現れ方は引き継ぐ決まりにした（`doc/compat-architecture.md` §8）。
 - 論点: `\__w[時間]` の基準を、追記の台本の始まりで置き直すか。
 - 参照: `.kiro/specs/completed/balloon-append-tags/design.md`。
 

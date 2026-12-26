@@ -98,7 +98,7 @@
   - `OnSurfaceRestore` を送る時点・送らない場面・取り消し、Reference0 と Reference1、返った台本の再生。
   - 制限モードの出入り・寿命・`Status`・制限のうち areka に相手が在るもの・「制限モード強制解除」。
   - SSP での測り（M1〜M17）と、仮の答えの直し。
-  - 決定論のテスト・クローディアでの実機の確かめ・網羅台帳の `OnSurfaceRestore` と制限モードの行・`doc/COMPAT_ARCHITECTURE.md` §8 の行。
+  - 決定論のテスト・クローディアでの実機の確かめ・網羅台帳の `OnSurfaceRestore` と制限モードの行・`doc/compat-architecture.md` §8 の行。
 - **Out of scope**:
   - areka が自分で既定のサーフェスへ戻すこと。
   - `OnSurfaceChange`。きっかけが別で、使う検体も見ていない。
@@ -199,7 +199,7 @@
 2. The areka のテスト shall バルーンを隠す時点と、`OnBalloonTimeout`・`OnBalloonClose`・`OnBalloonBreak` の送り方が、変更の前と同じであることを、制限モードの外で確かめる
 3. When 実装が終わった, the 実装の担当者 shall クローディアを実機で動かし、表情が戻ること・`OnSurfaceRestore` が繰り返し届かないことを確かめて記録する
 4. When 実装が終わった, the 網羅台帳 shall `OnSurfaceRestore` の行に実装済みの状態と根拠を持つ
-5. When 実装が終わった, the `doc/COMPAT_ARCHITECTURE.md` §8 shall 正典が触れていない点（M1〜M17・交代モード・要件 11）の決めと根拠を持ち、SSP と違う所があれば違いも持つ
+5. When 実装が終わった, the `doc/compat-architecture.md` §8 shall 正典が触れていない点（M1〜M17・交代モード・要件 11）の決めと根拠を持ち、SSP と違う所があれば違いも持つ
 
 ### Requirement 7: 制限モードの出入りと寿命
 

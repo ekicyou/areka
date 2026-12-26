@@ -1,0 +1,22 @@
+{
+  "feature_name": "doc-compat-architecture-rename",
+  "created_at": "2026-12-26T01:54:16Z",
+  "updated_at": "2026-12-26T13:20:27Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true
+}
