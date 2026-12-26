@@ -37,9 +37,9 @@ struct Ear {
     reverbs: [Option<ReverbPreset>; 4],
     /// voice ごとの、書いた行列と加工の値。
     matrices: BTreeMap<VoiceId, Vec<f32>>,
+    chains: BTreeMap<VoiceId, VoiceEffects>,
     /// 今の音の voice ごとの、行列の行き先。
     destinations: BTreeMap<VoiceId, Vec<f32>>,
-    chains: BTreeMap<VoiceId, VoiceEffects>,
     limiter: bool,
     /// 響きを替えた回数と、voice を作った後に行列を書いた回数。
     switches: usize,
