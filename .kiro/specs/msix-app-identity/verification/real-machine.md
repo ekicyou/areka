@@ -63,7 +63,7 @@
 | `--install` に相対パスで `.nar` を渡す | 端末の今のフォルダから読み、`LocalState\ghost\claudia` に入った |
 | `--option readonly` | 起動して終了コード 0。ログのファイルに何も書かれなかった |
 | 入れ先のゴーストを直に指した起動 | `install_folder_refused` を残し、告知の道に入って終了コード 1。告知の窓は、試しのために抑えていたので見ていない |
-| 同梱に無い `initial_install.nar` | `initial_install_ignored` は出ない（無いとき）。在るときは、`initial_install.nar` を入れた包みを作らなかったので測っていない。見送る判断は決定論の試験で確かめてあるが、本番の判定を渡す 1 行（`StartupInstall::new`）は、試験でも実機でも確かめていない |
+| 同梱に無い `initial_install.nar` | `initial_install_ignored` は出ない（無いとき）。在るときは、`initial_install.nar` を入れた包みを作らなかったので測っていない。見送る判断は決定論の試験で確かめてあるが、本番の判定を渡す 1 行（`StartupInstall::new`）は、実機では確かめておらず、本文の試験（`main_package_order_tests.rs`）で固定した |
 | 入れ先のフォルダ | 0.4.1 の最初の起動の前と、手で起こした最後の起動の後で、ファイルの数・大きさ・いちばん新しい時刻が同じ |
 | スタートメニュー | パッケージの項目は `areka` の 1 つだけ。中継の項目は出ない。`Get-StartApps` で見た。項目からの起動は試していない |
 | 切っていた中継の別名 | 入れ直した後、2 つともオンだった |
@@ -101,10 +101,10 @@
 | `--install` の相対パス | 直しなし |
 | `--option readonly` | 直しなし |
 | 入れ先のゴーストを直に指した起動 | 直しなし |
-| 同梱に無い `initial_install.nar` | 直しなし |
+| 同梱に無い `initial_install.nar` | `crates/areka/src/main_package_order_tests.rs` に、判定を渡す行を固定する試験を足した |
 | 入れ先のフォルダ | 直しなし |
 | スタートメニュー | 直しなし |
 | 切っていた中継の別名 | 直しなし |
 | 「リセット」の直後の約 1 秒 | 直しなし |
 
-`design.md` は、このほかに冒頭の Overview、測りの表の前の説明、M2・M6・M9 の行（`measure.md` の結果）も直した。コードの直しは無い。
+`design.md` は、このほかに冒頭の Overview、測りの表の前の説明、M2・M6・M9 の行（`measure.md` の結果）も直した。本番のコードの直しは無い。

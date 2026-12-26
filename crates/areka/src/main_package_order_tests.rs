@@ -29,3 +29,21 @@ fn main_puts_the_install_guard_in_the_world_once_before_the_first_ghost() {
     assert_eq!(code.matches(install).count(), 1, "据えるのは 1 回");
     assert!(index_of(&code, install) < index_of(&code, "= boot_first_ghost("));
 }
+
+/// 実機でだけ `true` になる判定を、定数や別の値に替えたら赤にする。
+#[test]
+fn production_passes_the_package_judgement_to_the_bridge_and_initial_install() {
+    let squeezed = |src: &str| code_only(src).split_whitespace().collect::<String>();
+    for (code, call) in [
+        (
+            squeezed(include_str!("main.rs")),
+            "cli::listen::bridge_command(package::is_msix(),",
+        ),
+        (
+            squeezed(include_str!("install/startup.rs")),
+            "initial_install_dir(areka_session::package::is_msix(),",
+        ),
+    ] {
+        assert_eq!(code.matches(call).count(), 1, "{call} が本番に無い");
+    }
+}
