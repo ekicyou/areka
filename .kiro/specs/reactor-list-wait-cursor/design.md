@@ -116,7 +116,7 @@ fn arrow_list(list: ComboBox) -> Border {
 fn show_arrow();
 ```
 
-`show_arrow` は `LoadCursorW(null, IDC_ARROW)` を読み、`SetCursor` に渡す。`SetCursor` に空の値を渡すとカーソルが消えるので、読めなければ `SetCursor` を呼ばず、`warn!` を残して戻る。
+`show_arrow` は `LoadCursorW(null, IDC_ARROW)` を読み、`SetCursor` に渡す。生成される `IDC_ARROW` は `PCSTR` なので、`PCWSTR` に変えて渡す。`SetCursor` に空の値を渡すとカーソルが消えるので、読めなければ `SetCursor` を呼ばず、`warn!` を残して戻る。
 
 採ったコードには、WinUI の不具合の番号（microsoft-ui-xaml #8829）を書いたコメントを 1 つ付ける。これが無いと、包みが要らない物に見える。
 
@@ -134,13 +134,13 @@ fn show_arrow();
 | `lib.ps1` | `.kiro/specs/real-run-parts/samples/reactor-compact-text-lib.ps1` | 窓の一覧、押す前の窓の確かめつきのクリック、Esc |
 | `with-banner.ps1`・`desk-banner.ps1` | 同じフォルダ | 帯の予告と表示、手が離れたことの確かめ、`run.ps1` の呼び出し |
 
-`lib.ps1` の初めには、前の作業木の絶対パス（`$Root`）が書いてある。写したら、この作業木のパスに書き換えてから使う。
+`lib.ps1` の初めには、前の作業木の絶対パス（`$Root`）と、一時の物の置き場（`$T14`・`target\t14`）が書いてある。写したら、この作業木のパスと `target\cursor-check` に書き換えてから使う。
 
 `real-run-parts` が先に着地していれば、帯はその部品を使う。
 
 新しく書くのは `run.ps1` だけである。`crates/areka/tests/reactor_real_run/` には足さない。カーソルを続けて読む処理も、選択欄を探す処理もそこには無く、足すと 1 回きりの測りのために試験と束縛が増える。
 
-`run.ps1` は、`-Step` で名指した段について areka を 1 回立て、次をする。
+`run.ps1` は `with-banner.ps1` から `-Step` と `-Window` を受け取る。`-Step` で名指した段について areka を 1 回立て、次をする。
 
 1. `AREKA_REACTOR_TRIAL=settings:0,0` か `readme:0,0` で窓を開く。areka の根・記憶・一時フォルダは `target/cursor-check/` の下に置く。立て方は `completed/reactor-compact-text/real-machine-check.md` の「走らせ方」に従う。
 2. UI オートメーションで、名前が `の候補` で終わる欄か `拡大率` の欄を探し、矩形を読む。
