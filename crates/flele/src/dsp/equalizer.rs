@@ -2,7 +2,10 @@
 
 #![cfg_attr(
     not(test),
-    expect(dead_code, reason = "音の加工の中身を作るまで使い手が無い")
+    expect(
+        dead_code,
+        reason = "使い手の音の加工を、元の voice にまだ挿していない"
+    )
 )]
 
 #[cfg(test)]

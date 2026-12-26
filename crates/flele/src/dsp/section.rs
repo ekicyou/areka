@@ -4,7 +4,10 @@
 
 #![cfg_attr(
     not(test),
-    expect(dead_code, reason = "音の加工の中身を作るまで使い手が無い")
+    expect(
+        dead_code,
+        reason = "使い手の音の加工を、元の voice にまだ挿していない"
+    )
 )]
 
 #[cfg(test)]
@@ -105,6 +108,17 @@ impl Section {
         }
     }
 
+    /// 状態によらず、入った音をそのまま出すか。
+    pub(crate) fn is_open(&self) -> bool {
+        (self.m0, self.m1, self.m2) == (1.0, 0.0, 0.0)
+    }
+
+    /// 自分と `other` が、中心の周波数の違う EQ の帯域か。
+    pub(crate) fn is_another_band(&self, other: &Self) -> bool {
+        let is_bell = |section: &Self| (section.m0, section.m2) == (1.0, 0.0) && !section.is_open();
+        is_bell(self) && is_bell(other) && self.g != other.g
+    }
+
     /// `to` へ直線で `t` だけ進んだ値。`t` が 1 以上なら、ちょうど `to`。
     pub(crate) fn toward(&self, to: &Self, t: f32) -> Self {
         if t >= 1.0 {
@@ -141,6 +155,15 @@ impl GroupState {
 
     fn steps<'a>(&'a mut self, group: &'a [Coefficients; GROUP]) -> impl Iterator<Item = Step<'a>> {
         group.iter().zip(self.ic1.iter_mut().zip(&mut self.ic2))
+    }
+
+    /// `index` 番目の段の状態を消す。
+    pub(crate) fn clear(&mut self, index: usize) {
+        for values in [&mut self.ic1, &mut self.ic2] {
+            if let Some(value) = values.get_mut(index) {
+                *value = 0.0;
+            }
+        }
     }
 
     fn drop_negligible(&mut self) {
