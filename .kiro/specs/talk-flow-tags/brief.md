@@ -104,3 +104,8 @@
 
 - `balloon-image-layer` が先に着地していたら、座標の画像（`\_b[…,x,y]`）も `\_s` の組の全員のバルーンに置く腕とテストを、この spec が足す。この spec が先なら、向こうが足す。
 - 出どころ: `balloon-image-layer/requirements.md` の要件 7.12、同 `tasks.md` の 7.5。
+
+## 申し送り（`script-impact-tiers` より）
+
+- `script-impact-tiers` が先に着地していたら、`crates/areka-runtime/src/impact_table.rs` の `impact_of` の `match` に、`SyncSpeech`（鍵 `_s`）と `WaitFromBase`（鍵 `__w`）の腕を足す。足さないとコンパイルが止まる。
+- 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。

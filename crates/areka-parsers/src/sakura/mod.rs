@@ -39,6 +39,9 @@ mod decode_raise_tests;
 #[cfg(test)]
 mod decode_char_code_tests;
 
+#[cfg(test)]
+mod decode_reserved_tests;
+
 mod parse;
 
 #[cfg(test)]
@@ -50,6 +53,6 @@ mod validation_tests;
 pub use lexer::{property_var_name, property_var_names, substitute_system_vars};
 pub use model::{
     Anchor, CharCodeDrop, Choice, Instruction, JUMP_TAG_CARRIER, MARKER_COMMAND, NewLineRatio,
-    RAISE_TAG_CARRIER, Read, ReadNote, SurfaceArg,
+    RAISE_TAG_CARRIER, Read, ReadNote, SurfaceArg, is_reserved_command_name,
 };
 pub use parse::{parse, parse_noted};

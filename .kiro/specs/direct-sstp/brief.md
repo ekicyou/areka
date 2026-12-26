@@ -85,3 +85,8 @@
 3. プロパティの EXECUTE（`GetProperty`・`SetProperty`）と、SAORI over DirectSSTP をここで受けるか。
 4. `WM_COPYDATA` が届くたびに tick が回るのを止めるか。
 5. 相手が答えないときの上限の長さ。
+
+## 申し送り（script-impact-tiers より）
+
+- 影響の大きいタグの記録（`areka::impact`）は、送り手を `TalkSender`（`crates/areka-talk/src/meta.rs`）から決める。`TalkSender::Tool` は `mcp:<道具名>` と書くので、SSTP の台本に使い回すと MCP と書かれる。
+- SSTP の送り手は `TalkSender` の新しい種類にし、`ImpactCaller::of_talk`（`crates/areka-runtime/src/script_impact.rs`）と `doc/impact-tiers.md` の呼び名の表に足す。新しい種類を足すと、`of_talk` の `match` でコンパイルが止まるので忘れない。

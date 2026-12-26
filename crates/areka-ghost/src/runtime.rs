@@ -26,6 +26,7 @@ use areka_sylphya::{
 use crate::config::resolve_kanade_config;
 use crate::dispatcher::{DispatcherMsg, spawn_dispatcher_with_gate};
 use crate::host_request_sink::GhostHostSink;
+use crate::outside_writes::{OUTSIDE_WRITES_LIMIT, OutsideWriteTicket, OutsideWrites};
 use crate::prop_get_sink::PropGetCueSink;
 use crate::prop_set_script_sink::ScriptPropSetCueSink;
 use crate::prop_sink::PropSetCueSink;
@@ -151,6 +152,8 @@ pub struct GhostRuntime {
     sylphya_publisher: SylphyaPublisher,
     /// sylphya 読み口（provider と同じ番人へ聞く）。
     sylphya_reader: SylphyaReader,
+    /// 実行系の外から積まれた書きの数。shutdown が sylphya を閉じる前に待つ。
+    outside_writes: OutsideWrites,
     /// sylphya アクターの join ハンドル。shutdown の最終段で join して panic を観測する。
     sylphya_handle: ActorHandle,
     mount: MountModel,
@@ -234,6 +237,13 @@ impl GhostRuntime {
         &self.sylphya_reader
     }
 
+    /// 実行系の外（別のスレッドの列）で sylphya へ書く仕事に持たせる札。
+    ///
+    /// 終了は、札が全部落ちるのを上限つきで待ってから sylphya を閉じる。
+    pub fn outside_write_ticket(&self) -> OutsideWriteTicket {
+        self.outside_writes.ticket()
+    }
+
     /// 解決済みマウントモデルへの参照（`readme` キー転記の読み出し口）。
     pub fn mount(&self) -> &MountModel {
         &self.mount
@@ -314,7 +324,7 @@ impl GhostRuntime {
         budget: WaitBudget,
     ) -> (Result<(), GhostShutdownError>, Option<ShioriCut>) {
         let guard = self.shiori_probe.arm(budget);
-        let result = self.shutdown(reason);
+        let result = self.shutdown_waiting(reason, Some(budget));
         (result, guard.finish())
     }
 
@@ -324,7 +334,7 @@ impl GhostRuntime {
     /// 送出 → dispatcher join → shiori join（kanade の終了系列が `ShioriMsg::Close` を送出済みなので
     /// 明示送出なし） → start-relay join → 本体の受け側の送り口を閉じる → down-relay join →（ticker 起動時のみ）
     /// choice-wake-relay join → `TickerMsg::Close` 送出 → ticker join → prop-write-queue join →
-    /// sylphya の barrier・close・join。relay は明示 Close を持たず
+    /// 外からの書きの残りを上限つきで待つ → sylphya の barrier・close・join。relay は明示 Close を持たず
     /// 上流の停止で自然に終わる。起こしの中継は刻み役の送り端を持つが、kanade の停止で上流が先に
     /// 落ちるので、刻み役の Close の前に join しても詰まらない。書きの列は送信端を持つ kanade・
     /// dispatcher が止まると残りを書いてから終わり、その書きは sylphya の止まる前に済む。
@@ -333,6 +343,15 @@ impl GhostRuntime {
     /// `debug!` の上で次段へ進む。join の `Err`（panic）は `error!` の上で失敗集合へ収集し、
     /// 最後まで続ける。失敗集合が空なら `Ok()`、非空なら [`GhostShutdownError`] を返す。
     pub fn shutdown(self, reason: areka_kanade::CloseReason) -> Result<(), GhostShutdownError> {
+        self.shutdown_waiting(reason, None)
+    }
+
+    /// 終了統括の本体。`budget` が在れば、外からの書きもその残りの時間までしか待たない。
+    fn shutdown_waiting(
+        self,
+        reason: areka_kanade::CloseReason,
+        budget: Option<WaitBudget>,
+    ) -> Result<(), GhostShutdownError> {
         let GhostRuntime {
             kanade_tx,
             dispatcher_tx,
@@ -351,6 +370,7 @@ impl GhostRuntime {
             mount: _,
             shell_memory_root: _,
             shiori_probe: _,
+            outside_writes,
             host_sink,
         } = self;
 
@@ -431,6 +451,23 @@ impl GhostRuntime {
             failures.push(("prop-write-queue", err));
         }
 
+        let limit = budget.map_or(OUTSIDE_WRITES_LIMIT, |budget| {
+            budget
+                .limit
+                .saturating_sub(budget.started.elapsed())
+                .min(OUTSIDE_WRITES_LIMIT)
+        });
+        let left = outside_writes.wait(limit);
+        if left > 0 {
+            tracing::warn!(
+                target: "ghost-shutdown",
+                event = "outside_writes_abandoned",
+                left,
+                limit_ms = limit.as_millis() as u64,
+                "外から積まれた書きが上限までに済まないので、待たずに記憶を閉じる（残りの書きは失敗になる）"
+            );
+        }
+
         // 供給者が全て止まった後に sylphya を畳む。停止済みへの再送は SylphyaPublisher が warn して
         // 縮退する。
         //
@@ -486,6 +523,7 @@ impl GhostRuntime {
             mount: _,
             shell_memory_root: _,
             shiori_probe: _,
+            outside_writes: _,
             host_sink,
         } = self;
         if let Some(sink) = host_sink {
@@ -862,6 +900,7 @@ pub(crate) fn boot_wired(
         mount,
         shell_memory_root,
         shiori_probe,
+        outside_writes: OutsideWrites::default(),
         host_sink,
     })
 }

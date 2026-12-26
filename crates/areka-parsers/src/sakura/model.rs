@@ -98,16 +98,21 @@ pub enum CharCodeDrop {
 /// 選択肢の印 `\![*]`・`%*` を載せる汎用コマンドの名前。
 pub const MARKER_COMMAND: &str = "*";
 
+/// 台本から `\![…]` で書けない名前か（areka の中の運搬名の決まり）。
+pub fn is_reserved_command_name(name: &str) -> bool {
+    name.starts_with('\\') || name.starts_with("areka.")
+}
+
 /// `\j[ID]`（ジャンプ）を載せる汎用コマンドの運搬名。
 ///
 /// `\j[…]` は [`Instruction::GenericCommand`] の `name` にこの値を入れ、引数列を記述順の
-/// まま `raw_args` へ運ぶ。`\f` の運搬名（`"\\f"`）と同じ流儀で、バックスラッシュで始まる
-/// ため `\!` のコマンド名とは衝突しない。ID の意味付けは消費側の責務。
+/// まま `raw_args` へ運ぶ。`\f` の運搬名（`"\\f"`）と同じ流儀でバックスラッシュで始まり、
+/// 台本が `\![…]` に書いた同じ名前は、読む段が落とす。ID の意味付けは消費側の責務。
 pub const JUMP_TAG_CARRIER: &str = "\\j";
 
 /// 裸の `\v`（手前へ出す）を載せる汎用コマンドの運搬名。
 ///
-/// [`JUMP_TAG_CARRIER`] と同じ流儀で、台本から `\![…]` では書けない綴りにする。
+/// [`JUMP_TAG_CARRIER`] と同じ流儀で、台本が `\![…]` に書いた同じ名前は、読む段が落とす。
 /// `\v` は引数を持たないので `raw_args` は空。窓をどう動かすかは消費側の責務。
 pub const RAISE_TAG_CARRIER: &str = "\\v";
 
@@ -176,6 +181,8 @@ pub enum ReadNote {
     Unclosed,
     /// 引数が無い・読めないので、既定の値へ落とした。
     ArgumentDefaulted,
+    /// 台本から書けない名前の `\!` なので `Raw` にした。
+    ReservedCommand,
 }
 
 /// 命令 1 つと、その台本の中の位置・印（`parse_noted` の 1 要素）。

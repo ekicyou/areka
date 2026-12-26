@@ -58,3 +58,8 @@
 - 重ねて描く小さな字も、`LineDraw::needs_exact`・`LineKey`・先に在るインクの列に入るかを見直す。
 - `viewbox_draw_underline.rs` は 966 行で、1,000 行の上限に近い。
 - 参照: `.kiro/specs/completed/emo-text-color-glyph-reuse/design.md` の「Revalidation Triggers」。
+
+## 申し送り（`script-impact-tiers` より）
+
+- `script-impact-tiers` が先に着地していたら、`crates/areka-runtime/src/impact_table.rs` の段の表と `doc/impact-tiers.md` のタグの段の表に、`\![text,combine-upright,…]` の行を低で足し、`impact_table_tests.rs` の `each_tier_has_the_expected_number_of_rows` の低の行の数を直す。足さないと `every_command_with_a_consumer_has_a_row` が赤になる。
+- 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。

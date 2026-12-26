@@ -174,7 +174,7 @@ fn naming_a_scope_missing_from_descript_makes_its_windows_and_check_script_stays
     );
     assert_eq!(
         (checked, after_check),
-        (Some(render(&[], None)), vec![0, 1]),
+        (Some(render(&[], &[], None)), vec![0, 1]),
         "（check_script の答え, 答えの後の窓のスコープ）"
     );
     assert_eq!(

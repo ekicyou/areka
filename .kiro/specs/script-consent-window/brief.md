@@ -70,3 +70,9 @@ areka 自身の窓（WinUI3・`areka-reactor`）で尋ねる。バルーンは�
 - 大きさは「テキストのサイズ」の倍率を掛けて決める（`text_width_scale`）。
 
 参照先: `.kiro/specs/completed/reactor-compact-settings/design.md`・`layout.md`・`tasks.md` の Implementation Notes（選択欄の癖と実機の確かめ方）。
+
+## 申し送り（script-impact-tiers より）
+
+- `script-impact-tiers` は着地した。段は `areka_runtime::impact_table`（`impact_of`・`impact_of_command`）で引く。決まりは `doc/impact-tiers.md`。
+- 出どころは `ImpactCaller`（`crates/areka-runtime/src/script_impact.rs`）が持つ。MCP の台本から起きたイベントの応答は `event_reply` になり、MCP とは書かれない。尋ねる条件を MCP に絞ると、`\![raise,…]` で呼んだ先の台本は対象から外れる。
+- 高で実装済みなのは、開く系のタグと `\j`。今は OS へ渡せた後に記録を 1 件残す。尋ねて断られたときは、記録を残さない形に合わせる。

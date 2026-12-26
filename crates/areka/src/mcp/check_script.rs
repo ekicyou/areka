@@ -15,6 +15,7 @@ use areka_seriko::{SkinFacts, SkinLookup};
 use bevy_ecs::world::World;
 use tracing::debug;
 
+use super::check_script_impact::impact_lines;
 use super::check_script_judge::diagnose;
 use super::dump_surface::{Job, Step, start};
 use super::resolve::ActiveGhost;
@@ -56,13 +57,14 @@ fn answer(world: &World, seat: GhostSeatId, script: &mut String) -> Option<Step>
 }
 
 /// 別のスレッドでする仕事（読む段・`\!` の表・判断・結果の組み立て）。どれも World に触らない。
-fn job(script: String, facts: Option<SkinFacts>) -> Job {
+pub(super) fn job(script: String, facts: Option<SkinFacts>) -> Job {
     Box::new(move |ui| {
         let started = Instant::now();
         let reads = parse_noted(&script);
         let judges = ArekaStrictJudges::canonical();
         let facts_ref = facts.as_ref().map(|f| f as &dyn SkinLookup);
         let list = diagnose(&script, &reads, &judges, facts_ref);
+        let impacts = impact_lines(&script, &reads);
         let unchecked = facts.is_none().then_some(NO_WINDOW_NOTE);
         debug!(
             tool = TOOL,
@@ -72,7 +74,7 @@ fn job(script: String, facts: Option<SkinFacts>) -> Job {
             worker_us = started.elapsed().as_micros() as u64,
             "[mcp] 台本を確かめた"
         );
-        render(&list, unchecked)
+        render(&list, &impacts, unchecked)
     })
 }
 

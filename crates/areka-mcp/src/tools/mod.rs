@@ -259,3 +259,7 @@ mod tools_own_tests;
 #[cfg(test)]
 #[path = "tools_own_socket_tests.rs"]
 mod tools_own_socket_tests;
+
+#[cfg(test)]
+#[path = "tools_impact_doc_tests.rs"]
+mod tools_impact_doc_tests;

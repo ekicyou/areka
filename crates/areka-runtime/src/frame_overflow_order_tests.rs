@@ -837,6 +837,8 @@ fn never_passed_passed_zero_and_back_to_zero_look_and_behave_the_same() {
                 let lines: Vec<_> = seen
                     .lines
                     .into_iter()
+                    // 所要の報告は実時間 1 秒ごとに出るので、比べる区間に入るかは速さ次第で決まる。
+                    .filter(|(_, target, _)| target != "areka_runtime::frame_cost")
                     .map(|(level, target, message)| (level, target, masked(&message)))
                     .collect();
                 (rects, seen.visits, seen.redraws, lines)

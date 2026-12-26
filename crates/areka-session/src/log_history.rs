@@ -138,6 +138,12 @@ pub const RULES: &[Rule] = &[
     rule("ghost-shutdown", Kind::Status, false),
     // 外のもの（説明書・ファイル・URL・フォルダ・メール）を開いた記録。
     rule("areka_session::readme", Kind::Status, false),
+    // 影響の記録（演技を超えるタグの実行と、残る値の書き込み）。
+    rule(
+        areka_runtime::script_impact::IMPACT_TARGET,
+        Kind::Status,
+        true,
+    ),
 ];
 
 /// [`RULES`] を当てる前に引く「残さない出所」（完全一致）。`areka::install` の下にあっても
