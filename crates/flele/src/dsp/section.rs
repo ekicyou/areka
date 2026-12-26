@@ -120,18 +120,11 @@ pub(crate) struct GroupState {
 
 impl GroupState {
     fn tick(&mut self, group: &[Coefficients; GROUP], sample: f32) -> f32 {
-        let states = self.ic1.iter_mut().zip(&mut self.ic2);
-        group
-            .iter()
-            .zip(states)
-            .fold(sample, |v0, (c, (ic1, ic2))| {
-                let v3 = v0 - *ic2;
-                let v1 = c.a1 * *ic1 + c.a2 * v3;
-                let v2 = *ic2 + c.a2 * *ic1 + c.a3 * v3;
-                *ic1 = 2.0 * v1 - *ic1;
-                *ic2 = 2.0 * v2 - *ic2;
-                c.m0 * v0 + c.m1 * v1 + c.m2 * v2
-            })
+        pass(self.steps(group), sample)
+    }
+
+    fn steps<'a>(&'a mut self, group: &'a [Coefficients; GROUP]) -> impl Iterator<Item = Step<'a>> {
+        group.iter().zip(self.ic1.iter_mut().zip(&mut self.ic2))
     }
 
     fn drop_negligible(&mut self) {
@@ -143,15 +136,30 @@ impl GroupState {
     }
 }
 
+/// 1 段の係数と、その段の 2 つの状態。
+type Step<'a> = (&'a Coefficients, (&'a mut f32, &'a mut f32));
+
+/// 1 サンプルを、渡された段に順に通す。
+fn pass<'a>(steps: impl Iterator<Item = Step<'a>>, sample: f32) -> f32 {
+    steps.fold(sample, |v0, (c, (ic1, ic2))| {
+        let v3 = v0 - *ic2;
+        let v1 = c.a1 * *ic1 + c.a2 * v3;
+        let v2 = *ic2 + c.a2 * *ic1 + c.a3 * v3;
+        *ic1 = 2.0 * v1 - *ic1;
+        *ic2 = 2.0 * v2 - *ic2;
+        c.m0 * v0 + c.m1 * v1 + c.m2 * v2
+    })
+}
+
 /// 1 サンプルの計算に使う形へ直した段。
 #[derive(Clone, Copy)]
-struct Coefficients {
-    a1: f32,
-    a2: f32,
-    a3: f32,
-    m0: f32,
-    m1: f32,
-    m2: f32,
+struct Coefficients<T = f32> {
+    a1: T,
+    a2: T,
+    a3: T,
+    m0: T,
+    m1: T,
+    m2: T,
 }
 
 impl Coefficients {
@@ -173,12 +181,135 @@ impl Coefficients {
 /// チャンネルを交互に並べた `samples` に、8 段を順に掛ける。チャンネルの数は `states` の長さ。
 pub(crate) fn process(sections: &[Section; GROUP], states: &mut [GroupState], samples: &mut [f32]) {
     let group = sections.map(Coefficients::new);
+    #[cfg(target_arch = "x86_64")]
+    if samples.len() >= GROUP * states.len() {
+        // SAFETY: 呼び先が求めるのは SSE だけで、x86_64 では SSE がいつも使える。
+        unsafe { staggered::process(&group, states, samples) };
+    } else {
+        plain(&group, states, samples);
+    }
+    #[cfg(not(target_arch = "x86_64"))]
+    plain(&group, states, samples);
+    states.iter_mut().for_each(GroupState::drop_negligible);
+}
+
+/// 1 サンプルずつ、全部の段に通す形。
+fn plain(group: &[Coefficients; GROUP], states: &mut [GroupState], samples: &mut [f32]) {
     for frame in samples.chunks_exact_mut(states.len().max(1)) {
         for (state, sample) in states.iter_mut().zip(frame) {
-            *sample = state.tick(&group, *sample);
+            *sample = state.tick(group, *sample);
         }
     }
-    states.iter_mut().for_each(GroupState::drop_negligible);
+}
+
+/// 段ごとに 1 サンプルずつずらして、8 段を同時に進める形。演算の順は [`pass`] と同じなので、結果のビットも同じ。
+#[cfg(target_arch = "x86_64")]
+mod staggered {
+    use std::arch::x86_64::{
+        __m128, _mm_add_ps, _mm_cvtss_f32, _mm_move_ss, _mm_mul_ps, _mm_set_ss, _mm_set1_ps,
+        _mm_setr_ps, _mm_shuffle_ps, _mm_sub_ps,
+    };
+
+    use super::{Coefficients, GROUP, GroupState, pass};
+
+    /// `samples` は 8 フレーム以上であること。
+    #[target_feature(enable = "sse")]
+    pub(super) fn process(
+        group: &[Coefficients; GROUP],
+        states: &mut [GroupState],
+        samples: &mut [f32],
+    ) {
+        let &[a, b, c, d, e, f, g, h] = group;
+        let (low, high) = (gather([a, b, c, d]), gather([e, f, g, h]));
+        let channels = states.len().max(1);
+        let end = samples.len() / channels * channels;
+        let delay = (GROUP - 1) * channels;
+        for (channel, state) in states.iter_mut().enumerate() {
+            // `waiting[i]` は、段 `i` に次に入る値。段 0 には、いつも新しいサンプルが入る。
+            let mut waiting = [0.0; GROUP];
+            let slots = waiting.iter_mut().enumerate().skip(1).rev();
+            let first = samples.iter().skip(channel).step_by(channels);
+            for ((passed, value), &sample) in slots.zip(first) {
+                *value = pass(state.steps(group).take(passed), sample);
+            }
+
+            let [mut low_in, mut high_in] = load(waiting);
+            let [mut low_ic1, mut high_ic1] = load(state.ic1);
+            let [mut low_ic2, mut high_ic2] = load(state.ic2);
+            for entering in (delay + channel..end).step_by(channels) {
+                // 添え字は必ず中に入る。`[]` で書くと、panic する道が残る。
+                if let Some(&sample) = samples.get(entering) {
+                    low_in = _mm_move_ss(low_in, _mm_set_ss(sample));
+                }
+                let low_out = step(&low, &mut low_ic1, &mut low_ic2, low_in);
+                let high_out = step(&high, &mut high_ic1, &mut high_ic2, high_in);
+                low_in = _mm_shuffle_ps::<0b10_01_00_11>(low_out, low_out);
+                let turned = _mm_shuffle_ps::<0b10_01_00_11>(high_out, high_out);
+                high_in = _mm_move_ss(turned, low_in);
+                if let Some(output) = samples.get_mut(entering - delay) {
+                    *output = _mm_cvtss_f32(turned);
+                }
+            }
+            state.ic1 = store([low_ic1, high_ic1]);
+            state.ic2 = store([low_ic2, high_ic2]);
+
+            let waiting = store([low_in, high_in]);
+            let rest = waiting.into_iter().enumerate().skip(1).rev();
+            let last = samples.iter_mut().skip(end - delay + channel);
+            for ((passed, value), output) in rest.zip(last.step_by(channels)) {
+                *output = pass(state.steps(group).skip(passed), value);
+            }
+        }
+    }
+
+    #[inline(always)]
+    #[target_feature(enable = "sse")]
+    fn step(c: &Coefficients<__m128>, ic1: &mut __m128, ic2: &mut __m128, v0: __m128) -> __m128 {
+        let two = _mm_set1_ps(2.0);
+        let v3 = _mm_sub_ps(v0, *ic2);
+        let v1 = _mm_add_ps(_mm_mul_ps(c.a1, *ic1), _mm_mul_ps(c.a2, v3));
+        let v2 = _mm_add_ps(
+            _mm_add_ps(*ic2, _mm_mul_ps(c.a2, *ic1)),
+            _mm_mul_ps(c.a3, v3),
+        );
+        *ic1 = _mm_sub_ps(_mm_mul_ps(two, v1), *ic1);
+        *ic2 = _mm_sub_ps(_mm_mul_ps(two, v2), *ic2);
+        _mm_add_ps(
+            _mm_add_ps(_mm_mul_ps(c.m0, v0), _mm_mul_ps(c.m1, v1)),
+            _mm_mul_ps(c.m2, v2),
+        )
+    }
+
+    #[target_feature(enable = "sse")]
+    fn gather([a, b, c, d]: [Coefficients; 4]) -> Coefficients<__m128> {
+        Coefficients {
+            a1: _mm_setr_ps(a.a1, b.a1, c.a1, d.a1),
+            a2: _mm_setr_ps(a.a2, b.a2, c.a2, d.a2),
+            a3: _mm_setr_ps(a.a3, b.a3, c.a3, d.a3),
+            m0: _mm_setr_ps(a.m0, b.m0, c.m0, d.m0),
+            m1: _mm_setr_ps(a.m1, b.m1, c.m1, d.m1),
+            m2: _mm_setr_ps(a.m2, b.m2, c.m2, d.m2),
+        }
+    }
+
+    #[target_feature(enable = "sse")]
+    fn load([a, b, c, d, e, f, g, h]: [f32; GROUP]) -> [__m128; 2] {
+        [_mm_setr_ps(a, b, c, d), _mm_setr_ps(e, f, g, h)]
+    }
+
+    #[target_feature(enable = "sse")]
+    fn store([low, high]: [__m128; 2]) -> [f32; GROUP] {
+        [
+            _mm_cvtss_f32(low),
+            _mm_cvtss_f32(_mm_shuffle_ps::<1>(low, low)),
+            _mm_cvtss_f32(_mm_shuffle_ps::<2>(low, low)),
+            _mm_cvtss_f32(_mm_shuffle_ps::<3>(low, low)),
+            _mm_cvtss_f32(high),
+            _mm_cvtss_f32(_mm_shuffle_ps::<1>(high, high)),
+            _mm_cvtss_f32(_mm_shuffle_ps::<2>(high, high)),
+            _mm_cvtss_f32(_mm_shuffle_ps::<3>(high, high)),
+        ]
+    }
 }
 
 /// 段の値を `from` から `to` へ `length` フレームで直線に移しながら、[`process`] と同じように掛ける。

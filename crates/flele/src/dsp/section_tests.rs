@@ -2,7 +2,7 @@ use std::array;
 use std::f32::consts::SQRT_2;
 use std::f64::consts::TAU;
 
-use super::{GROUP, GroupState, Section, process, process_moving, usable};
+use super::{Coefficients, GROUP, GroupState, Section, plain, process, process_moving, usable};
 
 const RATE: f32 = 48_000.0;
 
@@ -188,6 +188,59 @@ fn channels_do_not_mix() {
     }
 }
 
+fn state_bits(states: &[GroupState]) -> Vec<[[u32; GROUP]; 2]> {
+    states
+        .iter()
+        .map(|state| [state.ic1, state.ic2].map(|values| values.map(f32::to_bits)))
+        .collect()
+}
+
+#[test]
+fn every_run_length_matches_the_plain_form() {
+    let distinct = [
+        Section::bell(31.5, 4.3, 24.0, RATE),
+        Section::bell(63.0, 1.4, -24.0, RATE),
+        Section::low_pass(15_000.0, RATE),
+        Section::bell(500.0, 0.7, 6.0, RATE),
+        Section::high_pass(40.0, RATE),
+        Section::bell(4_000.0, 2.0, -3.0, RATE),
+        Section::bell(8_000.0, 1.4, 12.0, RATE),
+        Section::bell(16_000.0, 4.3, -12.0, RATE),
+    ];
+    let lengths = || (0..=40).chain([479, 480, 481]);
+    for sections in [distinct, mixed(), [distinct[2]; GROUP]] {
+        for channels in 1..=8 {
+            let mut states = [
+                vec![GroupState::default(); channels],
+                vec![GroupState::default(); channels],
+            ];
+            // 後ろの無音では、小さくなった状態が 0 に替わる。
+            let mut input = noise(lengths().sum::<usize>() * channels);
+            input.resize(input.len() * 4, 0.0);
+            let mut rest = input.as_slice();
+            for frames in lengths().cycle().take(4 * lengths().count()) {
+                let run;
+                (run, rest) = rest.split_at(frames * channels);
+                let mut actual = run.to_vec();
+                // 1 フレームに満たない余りは、どちらの形も触らない。
+                actual.resize(run.len() + channels - 1, 0.5);
+                let mut expected = actual.clone();
+                process(&sections, &mut states[0], &mut actual);
+                plain(
+                    &sections.map(Coefficients::new),
+                    &mut states[1],
+                    &mut expected,
+                );
+                states[1].iter_mut().for_each(GroupState::drop_negligible);
+                let place = format!("{channels} channels, {frames} frames");
+                assert_eq!(bits(&actual), bits(&expected), "{place}");
+                assert_eq!(state_bits(&states[0]), state_bits(&states[1]), "{place}");
+            }
+            assert!(rest.is_empty());
+        }
+    }
+}
+
 #[test]
 fn moving_between_equal_values_matches_the_plain_form() {
     let mut plain = noise(960);
@@ -304,9 +357,11 @@ fn tiny_states_become_zero_at_the_end_of_a_run() {
     state.ic2 = state.ic1;
     let kept = [0.0, 0.0, 2e-15, -2e-15, 0.0, 0.0, 1.0, -1.0];
 
-    let mut states = [state];
-    process(&still, &mut states, &mut [0.0]);
-    assert_eq!((states[0].ic1, states[0].ic2), (kept, kept));
+    for frames in [1, GROUP] {
+        let mut states = [state];
+        process(&still, &mut states, &mut vec![0.0; frames]);
+        assert_eq!((states[0].ic1, states[0].ic2), (kept, kept));
+    }
 
     let mut states = [state];
     process_moving(&still, &still, 0, 480, &mut states, &mut [0.0]);
