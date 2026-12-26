@@ -32,6 +32,12 @@
 - 前置きの `main` の取り込みの直後、spec のフォルダを `completed/` へ移す前: 2 度目の検索と、増えた名指しの直し（1）
 - 最初の `git push` の前と、PR の後に `main` が進んでいたとき: もう 1 度の検索と、全体テストを回し直すかどうかの判断（3）
 - 完了の報告と PR の本文に、改名を述べる行の一覧へ足した行を載せる
+- 全体テスト（`tools/test-all.ps1`）は省く（開発者の決め）。製品のコードはコメントしか変わらないため。design.md の「全体テスト」は次の 4 つに読み替え、アーカイブのコミットの後に回す。PR の本文には、全体テストを省いたことを書く
+  - `cargo check --workspace --all-targets --locked`
+  - `cargo fmt --all -- --check`
+  - `cargo test -q --locked -p log-capture-kit --test doc_tree_guard_test`（文書の名前を照合する）
+  - `cargo test -q --locked -p ukadoc-survey`（`.kiro/specs` と台帳を読む）
+  - `main` の取り込みで `.rs` のコメント以外を直すことになったら、省かずに全体テストを回す
 
 ## Implementation Notes
 
@@ -48,4 +54,4 @@
 - 作業用のフォルダ（`$SCRATCH`）: `C:/Users/maz-o/AppData/Local/Temp/claude/s/331401622779/scratchpad`
 - 改名を述べる行の一覧に足した行: 無し（検索に出た 7 行は、一覧の 6 行と、要件 2.3 が例外に定める `msix-notification-listener/brief.md` の 1 行）
 - 直す前の台帳の検査: `rc=0`・1389 行（`$SCRATCH/before.txt`）
-- 全体テスト: 回していない（`/kiro-complete` の 1 回に任せる）。
+- 全体テスト: 回していない。`/kiro-complete` でも省く（上の「着地の時にすること」）。
