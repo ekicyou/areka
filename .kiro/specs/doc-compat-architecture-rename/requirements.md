@@ -15,7 +15,10 @@
 
 - **古い名前**: `COMPAT_ARCHITECTURE`（大文字小文字を区別する。`.md` を付けない書き方と、相対のリンクを含む）。
 - **歴史の場所**: `.kiro/specs/completed/` の下・`doc/archive/` の下・`.kiro/steering/roadmap-history.md`・日付つきの俯瞰のスナップショット `doc/roadmap-overview-{YYYY-MM-DD}.html`。
-- **改名を述べる所**: 古い名前を、改名の仕事や記録として書いている所。本 spec のフォルダの文書、`.kiro/steering/roadmap.md` とほかの spec の文書で本 spec の改名を述べる行、`doc/README.md` の「動かした名前の対応」の表の行がこれに当たる。
+- **改名を述べる所**: 古い名前を、改名の仕事や記録として書いている所。本 spec のフォルダの文書、`.kiro/steering/roadmap.md` とほかの spec の文書で本 spec の改名を述べる行、`doc/README.md` の「動かした名前の対応」の表の行がこれに当たる。本 spec のフォルダと `doc/README.md` の外で残す行は、次の一覧に固定する（行番号は `481d62e29` のもの。`main` の取り込みで動くので、中身で突き合わせる）。
+  - `.kiro/steering/roadmap.md` の 41・104・604・2122・2128 行
+  - `.kiro/specs/crate-tangle-src-folders/research.md` の 331 行
+  - `.kiro/specs/script-impact-tiers/brief.md` の 161 行（この spec が着地すると歴史の場所へ移る）
 
 ## Boundary Context
 
@@ -53,9 +56,9 @@
 #### Acceptance Criteria
 1. The 本 spec の作業 shall 歴史の場所・改名を述べる所・要件 3.2 の見本を除き、リポジトリの中の古い名前を全部新しい名前へ直す（クレート・steering・スキル・根の `README.md`・`doc/` の中の文書・網羅台帳・未完了の spec の文書）。
 2. The 本 spec の作業 shall `tasks.md` の `_Boundary:_` の行などにある、`.md` の付かない古い名前（2026-12-26 の数えで 8 行）も新しい名前へ直す。
-3. The 本 spec の作業 shall 名指しの行では名前だけを替え、節の番号・行番号・ほかの言い回しを変えない。
+3. The 本 spec の作業 shall 名指しの行では名前だけを替え、節の番号・行番号・ほかの言い回しを変えない。例外は `.kiro/specs/msix-notification-listener/brief.md` の 73 行だけで、新しい名前へ直し、直後のかっこ書き「（`doc-compat-architecture-rename` の後は新しい名前のファイル）」も消す。
 4. The 本 spec の作業 shall 歴史の場所と改名を述べる所の古い名前を、直さずに残す。
-5. When 名指しを直し終えたとき, the 本 spec の作業 shall 大文字小文字を区別してリポジトリ全域で古い名前を探し、残りが歴史の場所と改名を述べる所だけであることを確かめる。
+5. When 名指しを直し終えたとき, the 本 spec の作業 shall 大文字小文字を区別してリポジトリ全域で古い名前を探し、残りが歴史の場所と改名を述べる所（本 spec のフォルダ・`doc/README.md` の対応の表の行・「この文書で使う語」の一覧の行）だけであることを確かめる。
 6. When 2.5 の検索をするとき, the 本 spec の作業 shall 同じ探し方で歴史の場所の古い名前が見つかることも確かめ、検索が空振りしていないことを示す。
 7. When 名指しを直し終えたとき, the 本 spec の作業 shall 名指しの直しの差分に歴史の場所のファイルが 1 つも無いことを確かめる（2.5 の検索は残りだけを見るので、歴史の場所を誤って書き替えても見つけられない）。
 
@@ -72,7 +75,9 @@
 **Objective:** As a 同じウェーブで並んで走る spec, I want 改名が最後に着地すること, so that 自分の足した名指しが取り残されず、書き替えがぶつからない
 
 #### Acceptance Criteria
-1. While 同じウェーブ C50 のほかの 5 本に着地していない spec があるあいだ, the 本 spec の作業 shall `main` へ着地しない。
+1. While 同じウェーブ C50 のほかの 5 本に着地していない spec があるあいだ, the 本 spec の作業 shall `main` へ着地しない。ただし、開発者がウェーブから外すと決めた spec は待たない（その spec は、後で新しい名前を使って検索し直す）。
 2. When 着地する直前, the 本 spec の作業 shall `main` を取り込み、要件 2.5 と 2.6 の検索をもう 1 度する。
 3. If 取り込んだ `main` に古い名前の名指しが増えていたとき, then the 本 spec の作業 shall 着地の前に新しい名前へ直す。
 4. When `.claude/skills/kiro-next/SKILL.md` を直すとき, the 本 spec の作業 shall 古い名前を含む 1 行の名前だけを替える（同じファイルを触る `roadmap-tools` とぶつけないため）。
+5. While 4.1 で待つ spec が残っているあいだ, the 本 spec の作業 shall 改名と名指しの直しを始めない（設計とタスク分解は進めてよい）。
+6. When 4.1 で待つ spec が無くなったとき, the 本 spec の作業 shall `main` を取り込んでから、改名と名指しの直しを 1 回で行う（先に直すと、`completed/` へ移った文書まで取り込みで書き替わるため）。
