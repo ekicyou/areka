@@ -353,3 +353,27 @@ fn the_open_field_follows_the_picked_seat_and_a_switched_ghost() {
     let on: Vec<_> = fields(&fake).into_iter().map(|(on, ..)| on).collect();
     assert_eq!(on, [true, false, true]);
 }
+
+/// 窓で変えた値の書きが列に残ったままゴーストを降ろしても、記憶が閉じる前に書かれる。
+#[test]
+fn a_change_still_queued_when_the_ghost_goes_down_is_remembered() {
+    let (mut rig, seats, _fake) = two_seats();
+    rig.world.insert_non_send(open_desk(seats[0]));
+    push(
+        &mut rig.world,
+        Box::new(|| std::thread::sleep(std::time::Duration::from_millis(500))),
+    )
+    .expect("積める");
+    toggle(&mut rig.world, false, 1);
+
+    let (down, events) = capture(|| {
+        let down = shutdown(&mut rig, seats);
+        settle(&mut rig.world);
+        down
+    });
+    assert!(down);
+    assert_eq!(
+        changed_lines(&events),
+        [("Toggle(true)".to_owned(), "Toggle(false)".to_owned())]
+    );
+}

@@ -107,6 +107,11 @@ fn row03_legacy_two_bracket_q() {
 #[test]
 fn row04_bang_name_nobody_handles() {
     fires(r"\![nosuch]", Kind::UnknownCommand, MSG_UNKNOWN_COMMAND);
+    fires(
+        r"\![areka.prop.set,a,1]",
+        Kind::UnknownCommand,
+        MSG_UNKNOWN_COMMAND,
+    );
     silent(r"\![open,readme]");
     // `\j` は表の担当あり（`open` と同じ受け口）。
     silent(r"\j[http://a/]");

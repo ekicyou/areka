@@ -157,14 +157,9 @@ fn a_valid_table_is_written_to_the_app_layer_kept_on_disk_and_read_back() {
     let disk = on_disk(&rig, "areka.alias.ghost");
     let down = rig.shutdown();
 
-    let written: Vec<_> = events_named(&events, "mcp_set_property_alias_written")
+    let written: Vec<_> = events_named(&events, "tool_impact")
         .into_iter()
-        .map(|e| {
-            (
-                e.field_str("kind").map(str::to_owned),
-                e.field("rows").map(str::to_owned),
-            )
-        })
+        .map(|e| ["property_name", "value"].map(|name| e.field_str(name).map(str::to_owned)))
         .collect();
     assert_eq!(
         (answered, read, disk, written, down),
@@ -174,7 +169,7 @@ fn a_valid_table_is_written_to_the_app_layer_kept_on_disk_and_read_back() {
             )),
             Some(outcome::value(&value)),
             Some(value.clone()),
-            vec![(Some("ghost".to_owned()), Some("2".to_owned()))],
+            vec![[Some("areka.alias.ghost".to_owned()), Some(value)]],
             true
         ),
         "（答え・読み返し・ファイルの値・記録・降ろせた）"

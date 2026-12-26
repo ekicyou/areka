@@ -138,3 +138,9 @@ areka 独自のツール 1 本（仮名 `query_shiori`）。**SSTP NOTIFY と同
 - `areka-kanade` の `real.rs` に、頭の文字列と `has_prefix` の再公開を足さない。使うファイルが `areka_shiori_client` から直接引く。外へは文字列を出さず、組を作る関数 `PassThru::mcp(pairs)` を公開する。
 - 設計の「頭の文字列は `real.rs` から再び公開する」とタスク 3.1 に合わない。実装を始めるときの /kiro-validate-design で直す。
 - 出どころ: `crate-tangle-owners/design.md`「再公開を足す 5 本」。`crate-tangle-owners` が先に着地していれば、設計の文は向こうが直している。
+
+## 申し送り（`script-impact-tiers` より）
+
+- `script-impact-tiers` が先に着地していたら、`doc/impact-tiers.md` の道具の段の表に `query_shiori` の行を足す。段は「台本による」（ゴーストが返した台本を再生するため。Approach の「影響の段は「低」」は表に使わない）。足さないと `the_document_table_names_every_tool`（`areka-mcp`）が赤になる。
+- 影響の記録の出どころの呼び名は `mcp:query_shiori` になる。同じ文書の「出どころの呼び名」の表にも行を足す。
+- 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。

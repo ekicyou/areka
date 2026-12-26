@@ -141,3 +141,9 @@ MCP のツール `check_script` は、台本を再生せずに「areka で効く
 
 - `talk-flow-tags` が先に着地していたら、足す検出点は残りの 2 つだけにする。「引数を診ない `\!`」の表に `set`・`autoscroll` を、内部用の名前に `\_s` を、引数を取らないタグに `\_n`・`\4`・`\5` を入れる。
 - 出どころ: `talk-flow-tags/design.md`「ほかの spec との合わせ方」。
+
+## 申し送り（`script-impact-tiers` より）
+
+- `script-impact-tiers` が先に着地していたら、次のとおりにする。`decode` で落ちた内部の運び名は `command_points` を通らないので、二重の診断は出ない。`areka-mcp` の `check_script.rs` の `render` が受ける段の行の引数 `impacts` は残す。
+- 引数の無い `\![open,file]` に診断が付くので、`crates/areka/src/mcp/check_script_impact_tests.rs` の `open_file_without_an_argument_is_listed` の期待に `unreadable_argument` の診断の 1 行を足し、テストの上のコメントを消す。`impact_lines` は変えなくてよい。
+- 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。

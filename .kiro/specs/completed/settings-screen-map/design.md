@@ -64,7 +64,7 @@ graph LR
 
 ### 直すファイル
 - `doc/README.md` — 「直下のファイルとフォルダ」の表に 1 行: `` `settings-map.md` `` ／「設定画面の地図（項目の一覧と扱い・ページの分け方・段ごとの姿・新しい項目の置き場所の決まり・正典の ID の対応）」／「今も効く」。**地図を作るのと同じ変更で足す**（片方だけでは照合テストが赤になる）。
-- `.kiro/specs/reactor-settings-window/brief.md`・`.kiro/specs/completed/shell-balloon-scale-setting/brief.md`・`.kiro/specs/areka-usage-stats/brief.md`・`.kiro/specs/completed/log-file-retention/brief.md`・`.kiro/specs/menu-thumbnail-preview/brief.md`・`.kiro/specs/script-impact-tiers/brief.md`・`.kiro/specs/fullscreen-consent/brief.md` — 末尾に申し送りの節を 1 つ足す。
+- `.kiro/specs/reactor-settings-window/brief.md`・`.kiro/specs/completed/shell-balloon-scale-setting/brief.md`・`.kiro/specs/areka-usage-stats/brief.md`・`.kiro/specs/completed/log-file-retention/brief.md`・`.kiro/specs/menu-thumbnail-preview/brief.md`・`.kiro/specs/completed/script-impact-tiers/brief.md`・`.kiro/specs/fullscreen-consent/brief.md` — 末尾に申し送りの節を 1 つ足す。
 - `.kiro/steering/roadmap.md` — 設定画面に関わる文言（「roadmap の直し」）。
 
 ## Components and Interfaces

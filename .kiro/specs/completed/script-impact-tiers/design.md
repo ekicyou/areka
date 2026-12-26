@@ -1,6 +1,6 @@
 # Design Document: script-impact-tiers
 
-> コードの引用は、2026-12-23 のブランチの先端 `7cb1549` のもの。確かめ方は次の印で分ける。
+> コードの引用は、2026-12-23 のブランチの先端 `7cb1549` のもの。2026-12-26 に `main` の `481d62e29` と突き合わせ、行数・検出点・残る名前・着地の順を直した。確かめ方は次の印で分ける。
 > **実行**＝Linux で本物の `areka-parsers` を呼んで確かめた。**読み**＝コードを読んで確かめた。**未確認**＝Windows でしか確かめられない（「最初のタスクで測ること」に集めた）。
 
 ## Overview
@@ -111,7 +111,7 @@ graph TB
 | D1 | 記録を出す所 | 3 つの受け口が共通の関数を呼ぶ。開く系だけは、OS へ渡す `opener::execute` の今の記録に欄を足す | 配送の 1 か所で出すと、引数の誤りで断ったタグにも記録が残り、開く系は 2 件になる（要件 4.5・4.6） |
 | D2 | 段の表の置き場 | `areka-runtime` | 受け手の表と見本の表が同じクレートに在り、`areka-session` と `areka` の両方が引ける |
 | D3 | 表の行の形 | 「`\!` の名前・第 1 引数・第 2 引数の条件」「`\!` でないタグの綴り」「`%` の変数」「地の文」の 4 種類 | 第 2 引数で段が変わる行が 2 通りある。有無で変わる `createnar`・`createupdatedata` と、値で変わる `dropdefault,url`（中）／`dropdefault,file`（低） |
-| D4 | 運び名を落とす所と印 | `decode_passthrough_bang` で `Raw` にし、新しい印 `ReadNote::ReservedCommand` を付ける。印の検出点は今の `CommandUnhandled` | 再生の警告（`raw_ignored`）・strict・`check_script` が今の道だけで 1 件ずつ出る。検出点の数は 16 のまま |
+| D4 | 運び名を落とす所と印 | `decode_passthrough_bang` で `Raw` にし、新しい印 `ReadNote::ReservedCommand` を付ける。印の検出点は今の `CommandUnhandled` | 再生の警告（`raw_ignored`）・strict・`check_script` が今の道だけで 1 件ずつ出る。検出点の数は 21 のまま |
 | D5 | 記録の種別 | 宛先 `areka::impact` を新しく作り、`RULES` に `status`・完全一致で 1 行足す | 開く系の今の記録も `status` なので、`log_type=status` だけで全部読める。`install_cue` の宛先は `get_log` に残さない決まりで使えない |
 | D6 | `set_property` の記録を出す所 | 書きの列のスレッドの上、書けた直後 | 答えの時間切れ・ゴーストの切替・終了があっても、書けたものは必ず残る。UI スレッドの答えの側に置くと落ちる |
 | D7 | `PropSetCueSink` | 残す | 消すと 277 行の受け口・受け手の表の行・テスト 3 本が動き、設計済みの `check-script-arg-checks` が数える「内部用 6 つ」も変わる。台本からの道は D4 で閉じる |
@@ -162,18 +162,19 @@ crates/
 | `crates/areka-parsers/src/sakura/model.rs` | 189 | `ReadNote::ReservedCommand`・`is_reserved_command_name`・運び名 2 つの説明の直し |
 | `crates/areka-parsers/src/sakura/mod.rs` | 55 | 上の関数の公開とテストの宣言 |
 | `crates/areka-parsers/src/sakura/decode.rs` | 494 | `decode_passthrough_bang` に `notes` を渡し、書けない名前を落とす |
-| `crates/areka-sakura/src/strict.rs` | 250 | `read_note_point` に腕 1 つ |
+| `crates/areka-sakura/src/strict.rs` | 295 | `read_note_point` に腕 1 つ |
 | `crates/areka-ghost/src/prop_sink.rs` | 277 | 説明 2 か所（台本からは届かないこと） |
-| `crates/areka-runtime/src/lib.rs` | 787 | モジュールの宣言 2 つ |
+| `crates/areka-runtime/src/lib.rs` | 808 | モジュールの宣言 2 つ |
 | `crates/areka-session/src/readme.rs` | 364 | `ReadmeRequest::Open` に `impact`・`submit_for_talk` への受け渡し |
 | `crates/areka-session/src/readme/readme_cue.rs` | 176 | `begin_talk` で控えを作り、開く要求に載せる |
 | `crates/areka-session/src/readme/opener.rs` | 417 | `OpenContext` に `impact`・記録 3 か所に欄 |
 | `crates/areka-session/src/log_history.rs` | 779 | `RULES` に 1 行 |
 | `crates/areka/src/install/install_cue.rs` | 160 | `Clone` を外して `BootCueSink` を実装・送れた後の記録 |
 | `crates/areka/src/update/update_cue.rs` | 210 | 同上・読み取りだけの旗 |
-| `crates/areka/src/mcp/set_property.rs` | 372 | 書く仕事の中で記録を呼ぶ・エイリアスの今の記録を消す |
-| `crates/areka/src/mcp/check_script.rs`・`mcp/mod.rs` | 81・203 | 段の行を作って渡す・モジュールの宣言 |
+| `crates/areka/src/mcp/set_property.rs` | 399 | 書く仕事の中で記録を呼ぶ・エイリアスの今の記録を消す |
+| `crates/areka/src/mcp/check_script.rs`・`mcp/mod.rs` | 81・207 | 段の行を作って渡す・モジュールの宣言 |
 | `crates/areka-mcp/src/tools/check_script.rs` | 120 | 段の行の型・`render` の引数・道具の説明 |
+| `crates/areka/src/runtime_tests/alloc_talk_test_support.rs` | — | 足場にインストールと更新の受け口を足す |
 | `doc/README.md`・`doc/ssp-mcp/areka-tools.md`・`doc/ssp-mcp/log-convention.md`・`doc/COMPAT_ARCHITECTURE.md` | — | 「文書」の節 |
 
 直すテストは「Testing Strategy」の「期待を変えるテスト」に書く。
@@ -346,8 +347,8 @@ pub fn impact_of(read: &areka_parsers::sakura::Read) -> Option<Impact>;
 
 行の書き方:
 
-- 1 行 1 タグで、`const fn` の短い組み立て（`bang`・`bang_arg`・`tag` など）で書く。付録の全部で 257 行（高 41・中 16・低 200）になる（実行。同じ引き方の試作に付録を写し、全行が自分の段だけに当たること、受け手の表の `\!` の行が全部載ることを確かめた）。
-- 付録の `…` は `Second::Any` で書く。`\![timemachine,…]`・`\![anim,…]` のように名前だけで決まるものは `first: None` にする。
+- 1 行 1 タグで、`const fn` の短い組み立て（`bang`・`bang_arg`・`tag` など）で書く。付録の全部で 258 行（高 41・中 16・低 201）になる（`\![parallel…]` を除く 257 行は実行。同じ引き方の試作に付録を写し、全行が自分の段だけに当たること、受け手の表の `\!` の行が全部載ることを確かめた。2026-12-26 に 258 行で引き直し、受け手の表の 60 行のうち書けない名前の `areka.prop.set` を除く 59 行が、段 1 つに当たった）。
+- 付録の `…` は `Second::Any` で書く。`\![timemachine,…]`・`\![anim,…]` のように名前だけで決まるものは `first: None` にする。`\![parallel]`・`\![parallel,1]`・`\![parallel,0]` も `first: None` の 1 行（低）で持つ。
 - 付録が第 1 引数を並べている族（`reload`・`sound`・`cancel`・`gamepad`・`open` など）は、並んだものだけを 1 行ずつ書く。`\![reload,知らない語]` は段なしになる。
 - 第 2 引数の条件は 3 種類で足りる。`Written` は第 2 引数が在って空でない、`Omitted` は無いか空。
   - `\![execute,createnar]`＝中（`Omitted`）、`\![execute,createnar,出力先]`＝高（`Written`）。`createupdatedata` も同じ。
@@ -497,7 +498,7 @@ pub(super) fn record_if_kept(
 
 | 道 | 呼ぶ所 | 今の時点の結果 |
 |---|---|---|
-| 表示倍率 2 つ・`areka.log.keepdays`・ふつうの名前 | `push_write` の仕事の中（引数に `value: String` を足す） | 前の 2 つは 1 件。ふつうの名前はメモリーにしか書けないので 0 件 |
+| 表示倍率 2 つ・`areka.window.raiseontalk`・`areka.log.keepdays`・ふつうの名前 | `push_write` の仕事の中（引数に `value: String` を足し、呼び手 4 か所の全部が渡す） | 前の 3 つは 1 件。ふつうの名前はメモリーにしか書けないので 0 件 |
 | エイリアス 3 つ | エイリアスの仕事の中 | 1 件 |
 
 - 断り（`Refused`）・失敗（`Failed`）・読み取りだけの控え（`Withheld`）・検査で断った値は、今の記録だけになる（要件 9.3）。
@@ -539,6 +540,7 @@ OK:1 diagnostics
 - 見分け方: 段の行は欄 `impact` を持ち、`kind` と `message` を持たない。診断の行の欄は今の 5 つのまま変えない。
 - 1 行目の数は診断の数だけを数える。段の行が 0 件なら、本文は今と 1 字も変わらない。
 - `impact_lines` は、読みの列を先頭から全部見て `impact_of` を引き、`Medium` 以上だけを `CharCursor` で位置に直す。`diagnose` とは別の関数にする。`diagnose` を書き換える設計済みの spec が 3 つあり、重なりを `render` の呼び出しだけにするためである。
+- パラレルの流れの中で読み捨てられる中・高のタグ（例 `\![parallel,1]\![open,file,a.txt]\![parallel,0]`）も、段の行を返す。診断は今と同じ `ignored` の 1 件で、両方が並ぶ（要件 5.1）。実行されないので、影響の記録は残らない。
 - `\e`・`\-` の後ろも見る。選択肢の `script:` の中は `Choice` の引数なので見ない。
 - `sakurascript`・`raise_event` の答えと strict の記録には触らない。
 
@@ -567,7 +569,7 @@ OK:1 diagnostics
 
 | 文書 | 直すこと |
 |---|---|
-| `doc/ssp-mcp/areka-tools.md` ⑵ | 「影響の大きさの欄は無い」を消し、段の行の形・見分け方・例・返さない範囲（要件 5.8）を足す。結果の表の「診断 0 件」は「診断も段の行も 0 件」にする |
+| `doc/ssp-mcp/areka-tools.md` ⑵ | 「影響の大きさの欄は無い」を消し、段の行の形・見分け方・例・返さない範囲（要件 5.8）と、パラレルの流れで読み捨てるタグにも段の行を返すことを足す。結果の表の「診断 0 件」は「診断も段の行も 0 件」にする |
 | 同 ⑶・⑺ | 4 行目の「出る台本の例」に `\![areka.prop.set,a,1]` を足す。検出点の表の `CommandUnhandled` の「層と分岐」に「読みの印 `ReservedCommand`」を足す。行数は変えない |
 | 同 `set_property` の節 | 残る値を書けたら `status` に 1 件残ること |
 | `doc/ssp-mcp/log-convention.md` | 規則の表に `status`・`areka::impact`・完全一致。「14 行」を 15 行に、1 章の `status` の説明に影響の記録を足す |
@@ -599,7 +601,7 @@ OK:1 diagnostics
 
 8. ukadoc の一覧の全項目が表に在る（`impact_table_catalog_tests.rs`・2.1）。
    - `doc/ukadoc-coverage/catalog.toml` を `include_str!` で読み、`page = "list_sakura_script"` を持つ行の `title` だけを使う。1 項目 1 行の並びなので、行ごとに切り出して `\\` と `\"` を戻せば足りる。TOML の読み手は足さない。
-   - `title` の `(,` を `,` に替えてから `parse_noted` の先頭の命令を `impact_of` に渡す。`None` なら `title` を示して赤にする（2026-12-23 に 342 項目を読ませ、この置き換えが要るのは `\![biff(,…)]` と `\![updatebymyself(,…)]` の 2 つだけと確かめた。置き換えた後の結果は未確認）。
+   - `title` の `(,` を `,` に替えてから `parse_noted` の先頭の命令を `impact_of` に渡す。`None` なら `title` を示して赤にする（2026-12-23 に 342 項目を読ませ、この置き換えが要るのは `\![biff(,…)]` と `\![updatebymyself(,…)]` の 2 つだけと確かめた。2026-12-26 に、本物の `parse_noted` と付録を写した試作で引き、下の見出し 1 つを除く 341 項目が段 1 つに当たった）。
    - タグでない見出し（今は「環境変数の記述例」の 1 つ）は、名前を挙げて除く。
    - 読んだ項目が 300 に満たなければ赤にする（読み方が壊れて 0 件で通るのを防ぐ）。項目の数そのものは固定しない。
    - id（表の鍵）は使わない。`ukadoc-catalog-refresh` が一覧を新しくして id の書き方を変えても、読み方を直さずに動く。
@@ -617,24 +619,25 @@ OK:1 diagnostics
 - 引数の誤り・読み取りだけ（`install` の 2 つの形と更新）・受信端の落ちた送出で、影響の記録が 0 件になり、今の記録がそのまま残る。
 - 開く系で、行き先を解けない失敗と開くスレッドの無い失敗に段と出どころが載り、OS の断りでは `open_external` の 1 件だけに載る。説明書（`impact: None`）の記録は今の欄だけである。
 - 影響の記録を本物の `log_history::draft` に通すと `status` になる（4.4）。
-- 1 本だけ通しで確かめる: `SwitchRig` のゴーストへ MCP の `sakurascript` で `\![updateother,--shell=在りもしない名前]` を送り、`by="mcp:sakurascript"` の記録が 1 件残る。名前が引けないので通信へ進まない（未確認・W3）。
+- 1 本だけ通しで確かめる: `SwitchRig` のゴーストへ MCP の `sakurascript` で `\![updateother,--shell=在りもしない名前]` を送り、`by="mcp:sakurascript"` の記録が 1 件残る。名前が引けないので通信へ進まない（1.1 で確かめた）。
 
 ### 運び名（`decode_reserved_tests.rs`・`script_impact_tests.rs`・8.4）
 
 - `decode_reserved_tests.rs` は `ledger_keys` を引けないクレートに在るので、決まった綴りで確かめる。次の全部の回しは `runtime_tests/script_impact_tests.rs` に置く。
 - `ledger_keys` のうち書けない名前の全部（数は書かない）について、`\![名前,a,1]` が `Raw` と `ReservedCommand` になり、`check_script` で `unknown_command` 1 件、strict で 1 件、再生の警告 1 件（strict では strict の記録との 2 件。知らないタグと同じ）になる。前後の字は残る。
 - 正典の綴り `\f[bold,1]`・`\C`・`\p[2]`・`\v`・`\j[http://a/]`・`\![*]`・`\![text,reveal,fade,150]` の命令は今と同じ。
+- パラレルの流れの中に書いた運び名（`\![parallel,1]\![\v]\![parallel,0]`）も、`check_script` と strict で `unknown_command` 1 件になる（`Raw` は流れでも読み捨てず、印を知らせる）。
 - 起動の回数の今のテストは変えない（6.6）。
 
 ### check_script
 
-- `check_script_impact_tests.rs`: 位置（日本語の後ろ）・台本の順・`\e` の後ろ・未実装のタグ・引数の無い `\![open,file]`・選択肢の `script:` は 0 件。
+- `check_script_impact_tests.rs`: 位置（日本語の後ろ）・台本の順・`\e` の後ろ・未実装のタグ・パラレルの流れの中の `\![open,file,…]`（`ignored` と段の行の両方）・引数の無い `\![open,file]`・選択肢の `script:` は 0 件。
 - `areka-mcp` の `check_script_tests.rs`: 段の行の欄は 4 つで `kind` を持たない。1 行目の数は変わらない。段の行 0 件の本文は今と同じ。
 
 ### MCP の道具（9.7・9.8）
 
 - `tools_impact_doc_tests.rs`: `all_specs()` の名前の集まりと文書の道具の表の名前の集まりが一致する。違う名前を示す。段の欄は「高・中・低・台本による」のどれかである。
-- `set_property_impact_tests.rs`: 残る 6 つの名前で 1 件、メモリーの名前で 0 件。断り・検査の断り・`Withheld`・`Failed` で 0 件。
+- `set_property_impact_tests.rs`: 残る 7 つの名前で 1 件、メモリーの名前で 0 件。断り・検査の断り・`Withheld`・`Failed` で 0 件。
 - 同: 書きの列を塞いだまま、待つ側を落とす・ゴーストを替える・`mcp::close` する、の 3 通りで、書けた 1 件が記録される。
 
 ### 期待を変えるテスト
@@ -642,15 +645,16 @@ OK:1 diagnostics
 | テスト | 変えること |
 |---|---|
 | `log_history_tests.rs` の `rules_table_is_these_fourteen_rows_in_order` | 15 行目と名前 |
+| `crates/areka/src/session_tests/log_history_convention_body_tests.rs` の `locate` | 定数 `IMPACT_TARGET` で名乗る宛先も、在るとみなす |
 | `set_property_alias_tests.rs` の `a_valid_table_is_written_…` | `mcp_set_property_alias_written` の `kind`・`rows` を、影響の記録の `property_name`・`value` へ |
-| `areka-mcp` の `check_script_tests.rs`・`tools_own_socket_tests.rs` | `render` の引数 |
+| `areka-mcp` の `check_script_tests.rs`・`tools_own_socket_tests.rs`、`crates/areka/src/mcp/` の `check_script_tests.rs`・`named_scope_gpu_tests.rs` | `render` の引数（期待は変わらない） |
 | `areka-sakura/src/strict_tests.rs` の印と検出点の表・`check_script_judge_tests.rs` の `row04_…` | `ReservedCommand` の行を足す（足さなくても赤にならないので忘れやすい） |
 | `readme_tests.rs`・`opener_submit_tests.rs`・`opener_test_support.rs` | `impact: None` を足す |
 
 ## Performance & Scalability
 
-- 増える仕事は、台本 1 本につき 3 つの受け口で名前の複製が 1 つずつ（`begin_talk`）と、受け口に当たったタグ 1 つにつき表の 1 回の走査（257 行の比較）だけである。低のタグの多くはほかの受け口が拾うので、走査も起きない。`check_script` は別のスレッドで走る。
-- 控えは台本の終わりに受け口と一緒に落ちる。後に残るメモリーは増えない（W4 で確かめる）。
+- 増える仕事は、台本 1 本につき 3 つの受け口で名前の複製が 1 つずつ（`begin_talk`）と、受け口に当たったタグ 1 つにつき表の 1 回の走査（258 行の比較）だけである。低のタグの多くはほかの受け口が拾うので、走査も起きない。`check_script` は別のスレッドで走る。
+- 控えは台本の終わりに受け口と一緒に落ちる。後に残るメモリーは増えない（`alloc_talk_*` の足場に 2 つの受け口を足して見張る）。
 
 ## 設計済みの spec との着地の順
 
@@ -658,7 +662,7 @@ OK:1 diagnostics
 
 | spec | 先に在るとき | 後から着地するとき（着地する側がすること） |
 |---|---|---|
-| `check-script-arg-checks` | `classify` などが `areka-runtime` の `*_args.rs` に移っている。本 spec が呼ぶ所は変わらない。同 spec の「内部用 6 つ」の一覧は、`is_reserved_command_name` に当たる鍵と一致することを確かめる | `decode` で落ちた運び名は `command_points` を通らないので、二重の診断は出ない。`render` の新しい引数を保つ |
+| `check-script-arg-checks` | `classify` などが `areka-runtime` の `*_args.rs` に移っている。本 spec が呼ぶ所は変わらない。同 spec の「内部用 6 つ」の一覧は、`is_reserved_command_name` に当たる鍵と一致することを確かめる | `decode` で落ちた運び名は `command_points` を通らないので、二重の診断は出ない。`render` の新しい引数を保つ。引数の無い `\![open,file]` に診断が付くので、`check_script_impact_tests.rs` の `open_file_without_an_argument_is_listed` の期待に診断の 1 行を足す |
 | `range-choice-tag` | 増えた命令を `impact_of` の `match` に足す（鍵 `__q`） | 同じ腕を足す（コンパイルが止める） |
 | `font-size-keywords` | 影響なし。`areka-tools.md` は別の行 | 同左 |
 | `sakura-time-critical` | `\t` は運び名 `\t` の `GenericCommand` で届き、鍵 `t` に当たる。何も足さない | `model.rs` の新しい説明を「読む段が落とす」に揃える |
@@ -670,6 +674,12 @@ OK:1 diagnostics
 | `mcp-shiori-query` | 道具 `query_shiori` を `doc/impact-tiers.md` の道具の表に足す。ゴーストが返した台本を再生するので「台本による」にする。出どころの呼び名は `mcp:query_shiori` になる | 着地する側が同じ行を足す（9.7 のテストが赤で知らせる） |
 | `shell-tooltip` | `set_property` の結果に断り `Rejected` が増えている。`record_if_kept` は書けたときだけ残すので変わらない | 同左 |
 | `tasktray-ghost-icon` | 受け手の行 `set,tasktrayicon` は段の表に低で在る | 同左。受け口の数のテストは本 spec が変えないので重ならない |
+| `file-watch-directives` | 高の `\![execute,filewatch]` を拾う受け口 `FileWatchCueSink` が、`begin_talk` で控えを作り、線へ送れた後に `record_command` を呼ぶようにする。「段の表」の 7 番のテストの担当の一覧に `FileWatchSink` を足す | 着地する側が同じことをする（7 番のテストが赤で知らせる）。段の表の 2 行（`execute,filewatch` は高・`cancel,filewatch` は低）は在る |
+| `talk-flow-tags` | `impact_of` の `match` に `SyncSpeech`（鍵 `_s`）と `WaitFromBase`（鍵 `__w`）の腕を足す | 同じ腕を足す（コンパイルが止める） |
+| `text-combine-upright` | 段の表と `doc/impact-tiers.md` に `\![text,combine-upright,…]` を低で足し、行の数の期待を直す | 着地する側が同じ行を足す（2.4 のテストが赤で知らせる） |
+| `seriko-script-triggers` | `\i` を知らないタグの例に使わない。鍵 `i` に当たるようにする | `\i` を知らないタグの例に使うテストが在れば、別のタグに替える |
+| `balloon-image-layer` | 増えた命令 `PlacedImage` を鍵 `_b` に写す | 同じ腕を足す（コンパイルが止める） |
+| `click-wait-tag` | `impact_of` の `match` に `ClickWait`（鍵 `x`）と読みの印 `ClickWaitArgument` の扱いを足す。`\![play,next,…]` の段を要件 1 の決まりで決め、段の表と `doc/impact-tiers.md` に行を足し、行の数の期待を直す | 着地する側が同じことをする（命令はコンパイルが止め、受け手の行は 2.4 のテストが赤で知らせる） |
 
 ## 最初のタスクで測ること（Windows）
 
@@ -680,7 +690,7 @@ OK:1 diagnostics
 | W1 | 2 つの受け口から `Clone` を外して、`seat_cues.rs`・`play_into`・一致の檻のテストが組み立てられるか | 組み立てられる（どれも `impl CueSink` か `Box` で受けている） | 受け口を複製しているテストを `clone_box` に替える |
 | W2 | `None` の欄が標準出力とファイルの行に出ないか | 出ない | 開く系の記録を、控えの在る形と無い形の 2 つの呼び出しに分ける |
 | W3 | 通しのテストで、台本のスレッドの記録を捕まえられるか | 捕まえられる（足場が記録の受け手を運ぶ） | 配送係の `begin_talk` までの今のテストと、受け口のテストの 2 つに分けて確かめる |
-| W4 | トークの確保のテスト（`alloc_talk_*`）が通るか | 通る（残る量は 0 のまま） | 控えを `Arc` で持ち、複製の量を減らす |
+| W4 | トークの確保のテスト（`alloc_talk_*`。足場に 2 つの受け口を足して回す）が通るか | 通る（残る量は 0 のまま） | 控えを `Arc` で持ち、複製の量を減らす |
 | W5 | `rustfmt` の後の `impact_table.rs` の行数 | 1,000 行より少ない | 段ごとに行のファイルを分ける |
 
 ## 話し合いで決めたこと（2026-12-23）
@@ -694,4 +704,4 @@ OK:1 diagnostics
 
 ## 危険
 
-段の表は 257 行を手で写すので、写し間違いが起きうる。写し漏れは一覧のテストが見つけるが、段の写し間違いは見つけられないので、レビューで付録と 1 行ずつ比べる。
+段の表は 258 行を手で写すので、写し間違いが起きうる。写し漏れは一覧のテストが見つけるが、段の写し間違いは見つけられないので、レビューで付録と 1 行ずつ比べる。

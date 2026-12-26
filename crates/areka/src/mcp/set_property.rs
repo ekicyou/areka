@@ -23,6 +23,7 @@ use crate::write_queue::{Job, push};
 
 use super::get_property::UNAVAILABLE;
 use super::resolve::{self, ActiveGhost, listed_value};
+use super::set_property_impact::record_if_kept;
 use super::set_property_log_keep::{check as check_days, is_log_keep};
 use super::set_property_raise_on_talk::{check as check_raise, is_raise_on_talk};
 use super::set_property_scaling::{check_and_log, scaling_key};
@@ -114,25 +115,19 @@ fn kind_label(spec: &AliasSpec) -> &'static str {
     spec.key.rsplit('.').next().unwrap_or(spec.key)
 }
 
-/// エイリアスの表の書きの結果を答えにする。書けた・行を断ったときに info を 1 件残す。
+/// エイリアスの表の書きの結果を答えにする。行を断ったときに info を 1 件残す。
 fn alias_answer(
-    result: Result<(WriteOutcome, usize), Vec<RowRefusal>>,
+    result: Result<WriteOutcome, Vec<RowRefusal>>,
     spec: &AliasSpec,
     ghost: &str,
     property_name: &str,
 ) -> ToolOutcome {
     let kind = kind_label(spec);
     match result {
-        Ok((WriteOutcome::Written, rows)) => {
-            tracing::info!(
-                event = "mcp_set_property_alias_written",
-                kind,
-                rows,
-                "[mcp] set_property: エイリアスの表を App の層へ書いた"
-            );
+        Ok(WriteOutcome::Written) => {
             outcome::ok("written to the app layer; aliases take effect from the next start")
         }
-        Ok((other, _)) => answer_reading_the_table(other, Layer::App, ghost, property_name),
+        Ok(other) => answer_reading_the_table(other, Layer::App, ghost, property_name),
         Err(refusals) => {
             tracing::info!(
                 event = "mcp_set_property_alias_refused",
@@ -214,13 +209,21 @@ fn handle_with_env(
         let seat = ghost.seat;
         let seat_tx = seat_scaling_sender(world, seat);
         let window = crate::settings::change_sender(world);
-        push_write(world, ghost, reply, layer, property_name, move || {
-            let outcome = write_scaling(&kvs, &seat_tx, change);
-            if let (WriteOutcome::Written, Some(window)) = (&outcome, &window) {
-                let _ = window.send(crate::settings::written_outside(seat, change));
-            }
-            outcome
-        });
+        push_write(
+            world,
+            ghost,
+            reply,
+            layer,
+            property_name,
+            value,
+            move || {
+                let outcome = write_scaling(&kvs, &seat_tx, change);
+                if let (WriteOutcome::Written, Some(window)) = (&outcome, &window) {
+                    let _ = window.send(crate::settings::written_outside(seat, change));
+                }
+                outcome
+            },
+        );
         return;
     }
     if is_raise_on_talk(&property_name) {
@@ -235,13 +238,21 @@ fn handle_with_env(
         let seat = ghost.seat;
         let setting = seat_raise_on_talk(world, seat);
         let window = crate::settings::change_sender(world);
-        push_write(world, ghost, reply, layer, property_name, move || {
-            let outcome = write_raise_on_talk(&kvs, &setting, on);
-            if let (WriteOutcome::Written, Some(window)) = (&outcome, &window) {
-                let _ = window.send(raise_on_talk::written_outside(seat, on));
-            }
-            outcome
-        });
+        push_write(
+            world,
+            ghost,
+            reply,
+            layer,
+            property_name,
+            value,
+            move || {
+                let outcome = write_raise_on_talk(&kvs, &setting, on);
+                if let (WriteOutcome::Written, Some(window)) = (&outcome, &window) {
+                    let _ = window.send(raise_on_talk::written_outside(seat, on));
+                }
+                outcome
+            },
+        );
         return;
     }
     if is_log_keep(&property_name) {
@@ -266,13 +277,21 @@ fn handle_with_env(
         };
         let seat = ghost.seat;
         let window = crate::settings::change_sender(world);
-        push_write(world, ghost, reply, layer, property_name, move || {
-            let outcome = log_keep::write(&memory, days);
-            if let (WriteOutcome::Written, Some(window)) = (&outcome, &window) {
-                let _ = window.send(log_keep::written_outside(seat, days));
-            }
-            outcome
-        });
+        push_write(
+            world,
+            ghost,
+            reply,
+            layer,
+            property_name,
+            value,
+            move || {
+                let outcome = log_keep::write(&memory, days);
+                if let (WriteOutcome::Written, Some(window)) = (&outcome, &window) {
+                    let _ = window.send(log_keep::written_outside(seat, days));
+                }
+                outcome
+            },
+        );
         return;
     }
     if let Some(spec) = alias_spec(layer, &property_name) {
@@ -281,15 +300,14 @@ fn handle_with_env(
             return;
         }
         let (tx, rx) = mpsc::channel();
+        let label = listed_value(ghost);
+        let name = property_name.clone();
         // フォルダの在否を見る検査は UI スレッドで行わない。
         let job: Job = Box::new(move || {
             let result = check_for_write(spec.kind, &value).map(|()| {
-                let rows = if value.is_empty() {
-                    0
-                } else {
-                    value.split('|').count()
-                };
-                (kvs.put(PersistScope::App, &[(spec.key, &value)]), rows)
+                let outcome = kvs.put(PersistScope::App, &[(spec.key, &value)]);
+                record_if_kept(&outcome, &label, layer, &name, &value);
+                outcome
             });
             let _ = tx.send(result);
         });
@@ -305,24 +323,35 @@ fn handle_with_env(
         });
         return;
     }
-    let name = property_name.clone();
-    push_write(world, ghost, reply, layer, property_name, move || {
-        kvs.set(scope, &name, &value)
-    });
+    let (name, written) = (property_name.clone(), value.clone());
+    push_write(
+        world,
+        ghost,
+        reply,
+        layer,
+        property_name,
+        value,
+        move || kvs.set(scope, &name, &written),
+    );
 }
 
-/// 書きを列へ積み、結果を後から 1 回答える。
+/// 書きを列へ積み、結果を後から 1 回答える。`value` は影響の記録に載せる、呼び手が渡したままの値。
 fn push_write(
     world: &mut World,
     ghost: &ActiveGhost,
     reply: ReplyTo,
     layer: Layer,
     property_name: String,
+    value: String,
     write: impl FnOnce() -> WriteOutcome + Send + 'static,
 ) {
     let (tx, rx) = mpsc::channel();
+    let label = listed_value(ghost);
+    let name = property_name.clone();
     let job: Job = Box::new(move || {
-        let _ = tx.send(write());
+        let outcome = write();
+        record_if_kept(&outcome, &label, layer, &name, &value);
+        let _ = tx.send(outcome);
     });
     if push(world, job).is_err() {
         reply.send(outcome::ng(FAILED));
@@ -385,6 +414,10 @@ mod set_property_tests;
 #[cfg(test)]
 #[path = "set_property_alias_tests.rs"]
 mod set_property_alias_tests;
+
+#[cfg(test)]
+#[path = "set_property_impact_tests.rs"]
+mod set_property_impact_tests;
 
 #[cfg(test)]
 #[path = "set_property_log_keep_tests.rs"]

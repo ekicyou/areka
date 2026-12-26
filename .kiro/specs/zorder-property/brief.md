@@ -80,4 +80,4 @@ ukadoc プロパティ **`currentghost.seriko.zorder`**（SSP 2.8.78・[SET有�
 ## 申し送り（`script-impact-tiers` より・2026-12-24）
 
 - `script-impact-tiers` が先に着地していたら、`set_property.rs` の `push_write` に、新しい引数 `value` を渡す。
-- 出どころ: `script-impact-tiers/design.md`「設計済みの spec との着地の順」。
+- 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。

@@ -281,6 +281,7 @@ fn read_note_point_every_note() {
         (ReadNote::UnknownTag, DetectionPoint::ReadUnknownTag),
         (ReadNote::Unclosed, DetectionPoint::ReadUnclosed),
         (ReadNote::ArgumentDefaulted, DetectionPoint::ReadDefaulted),
+        (ReadNote::ReservedCommand, DetectionPoint::CommandUnhandled),
     ];
     for (note, point) in rows {
         assert_eq!(read_note_point(&note), point, "{note:?}");
