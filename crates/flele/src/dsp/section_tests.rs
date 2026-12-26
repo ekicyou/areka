@@ -59,6 +59,20 @@ fn mixed() -> [Section; GROUP] {
 }
 
 #[test]
+fn bell_response_matches_the_processed_sound() {
+    for gain in [-24.0, 6.0, 40.0] {
+        let bell = |gain| Section::bell(1_000.0, 1.4, gain, RATE);
+        for frequency in [250.0, 1_000.0, 1_300.0, 9_000.0] {
+            let (level, slope) = bell(gain).bell_response(frequency, RATE);
+            let expected = magnitude(&[bell(gain)], frequency, RATE);
+            assert_near(10_f64.powf(level / 20.0), expected);
+            let raised = bell(gain + 0.1).bell_response(frequency, RATE).0;
+            assert!((raised - level - slope * 0.1).abs() < 0.001);
+        }
+    }
+}
+
+#[test]
 fn low_pass_keeps_below_the_cutoff_and_reduces_above_it() {
     let sections = [Section::low_pass(1_000.0, RATE)];
     assert_near(magnitude(&sections, 100.0, RATE), 1.0);

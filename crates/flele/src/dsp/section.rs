@@ -12,6 +12,7 @@
 mod tests;
 
 use std::f32::consts::{PI, SQRT_2};
+use std::f64;
 
 /// まとめて掛ける段の数。
 pub(crate) const GROUP: usize = 8;
@@ -56,6 +57,21 @@ impl Section {
             m1: k * (a * a - 1.0),
             m2: 0.0,
         }
+    }
+
+    /// EQ の 1 帯域の、`frequency` での大きさ（dB）と、`gain` を 1 dB 上げたときの大きさの増え方。
+    pub(crate) fn bell_response(&self, frequency: f32, sample_rate: f32) -> (f64, f64) {
+        let x = (f64::from(frequency) / f64::from(sample_rate) * f64::consts::PI).tan()
+            / f64::from(self.g);
+        let k = f64::from(self.k);
+        let across = (1.0 - x * x).powi(2);
+        let above = (x * (k + f64::from(self.m1))).powi(2);
+        let below = (x * k).powi(2);
+        let (top, bottom) = (across + above, across + below);
+        (
+            10.0 * (top / bottom).log10(),
+            0.5 * (above / top + below / bottom),
+        )
     }
 
     /// ローパス。境目が作れる上限より高ければ、上限を使う。
