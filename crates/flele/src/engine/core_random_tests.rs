@@ -4,10 +4,17 @@ use std::sync::mpsc::{Receiver, TryRecvError};
 use log_capture_kit::capture;
 
 use super::*;
+use crate::dsp::sound_chain::VoiceEffects;
+use crate::effects::{Muffle, Placement, Reverb, ReverbPreset};
+use crate::engine::EffectChange;
 use crate::engine::core_test_support::*;
+use crate::engine::effects::voice_effects;
 use crate::output::VoiceId;
 use crate::output::silent::{Op, Operation};
 use crate::types::{Ducking, Fade, FadeIn, PlayRequest, SeekTo};
+
+/// 作ったばかりの出力の、系統ごとの元の音と響きの大きさ（書いた値と、前の区切りで効いていた値）。
+const PLAIN: [((f32, f32), (f32, f32)); 4] = [((1.0, 0.0), (1.0, 0.0)); 4];
 
 /// 聞こえる大きさを、区切りごとに追う。
 #[derive(Default)]
@@ -25,6 +32,20 @@ struct Ear {
     voices: BTreeMap<VoiceId, (f32, Option<f32>, bool)>,
     /// 系統（最後はマスター）ごとの、書いた大きさと、前の区切りで効いていた大きさ。
     levels: [(f32, f32); 5],
+    mixes: [((f32, f32), (f32, f32)); 4],
+    /// 系統ごとの、道の中の響き。
+    reverbs: [Option<ReverbPreset>; 4],
+    /// voice ごとの、書いた行列と加工の値。
+    matrices: BTreeMap<VoiceId, Vec<f32>>,
+    /// 今の音の voice ごとの、行列の行き先。
+    destinations: BTreeMap<VoiceId, Vec<f32>>,
+    chains: BTreeMap<VoiceId, VoiceEffects>,
+    limiter: bool,
+    /// 響きを替えた回数と、voice を作った後に行列を書いた回数。
+    switches: usize,
+    moves: usize,
+    /// 残響の分だけ、出力が止まるのが遅れうる。
+    tails: bool,
     buses: BTreeMap<VoiceId, Bus>,
     owners: BTreeMap<VoiceId, SoundId>,
     /// 鳴らし始めたことのある音。
@@ -52,6 +73,11 @@ impl Ear {
             assert!(sound.queue.len() <= 8, "{id:?} holds too many blocks");
         }
         self.follow_positions(rig);
+        if let Some(output) = &rig.core.output {
+            let format = output.format();
+            let placed = |sound: &SoundEntry| sound.voice.zip(sound.destination(&format));
+            self.destinations = rig.core.sounds.values().filter_map(placed).collect();
+        }
         let mut completed = BTreeSet::new();
         for notice in rig.notices() {
             let Notice::Ended { id, reason, .. } = notice else {
@@ -77,6 +103,7 @@ impl Ear {
             self.seen = 0;
             self.voices.clear();
             self.levels = [(1.0, 1.0); 5];
+            (self.mixes, self.reverbs, self.limiter) = (PLAIN, [None; 4], false);
             self.suspended = false;
         }
         let unused = usize::from(rig.core.returning.is_some());
@@ -131,6 +158,8 @@ impl Ear {
             match op {
                 Op::CreateVoice { voice, spec } => {
                     self.voices.insert(*voice, (spec.gain, None, false));
+                    self.matrices.insert(*voice, spec.matrix.clone());
+                    self.chains.insert(*voice, spec.effects.clone());
                     self.buses.insert(*voice, spec.bus);
                 }
                 Op::SetVoiceGain { voice, gain } => self.voices.get_mut(voice).unwrap().0 = *gain,
@@ -169,6 +198,34 @@ impl Ear {
                 }
                 Op::SetBusGain { bus, gain } => self.levels[*bus as usize].0 = *gain,
                 Op::SetMasterGain(gain) => self.levels[4].0 = *gain,
+                Op::SetBusMix { bus, dry, wet } => self.mixes[*bus as usize].0 = (*dry, *wet),
+                Op::SetBusReverb { bus, preset } => {
+                    let (dry, wet) = self.mixes[*bus as usize].0;
+                    assert_eq!(wet, 0.0, "switched a reverb that is heard");
+                    // 道を足す・外すと、出力が元の音の大きさを 1 に戻す。
+                    let rerouted = self.reverbs[*bus as usize].is_some() != preset.is_some();
+                    assert!(!rerouted || dry == 1.0, "re-routed a lowered bus");
+                    self.reverbs[*bus as usize] = *preset;
+                    self.switches += 1;
+                }
+                Op::SetVoiceMatrix { voice, matrix } => {
+                    let before = self.matrices.insert(*voice, matrix.clone()).unwrap();
+                    if let Some(to) = self.destinations.get(voice) {
+                        let sizes = (before.len(), matrix.len());
+                        assert_eq!(sizes, (to.len(), to.len()), "a matrix of another size");
+                        let far = |from: &[f32], at: usize| (from[at] - to[at]).abs();
+                        let nearer = |at| far(matrix, at) <= far(&before, at) + 1e-6;
+                        assert!(
+                            (0..to.len()).all(nearer),
+                            "a matrix moved away from its destination"
+                        );
+                    }
+                    self.moves += 1;
+                }
+                Op::SetVoiceEffects { voice, effects } => {
+                    self.chains.insert(*voice, effects.clone());
+                }
+                Op::SetLimiter(on) => self.limiter = *on,
                 _ => {}
             }
         }
@@ -192,6 +249,13 @@ impl Ear {
                 audible[4] |= heard > 0.0;
             }
             *heard = Some(*written);
+        }
+        for ((written, heard), audible) in self.mixes.iter_mut().zip(audible) {
+            let near = |heard: f32, written: f32| (heard - written).abs() <= LIMIT;
+            // 止まった出力の絞りは、合図が来ないので、時間切れで終わる。
+            let steps = near(heard.0, written.0) && near(heard.1, written.1);
+            assert!(!audible || self.stalled || steps, "a mix jumped");
+            *heard = *written;
         }
         for ((written, heard), audible) in self.levels.iter_mut().zip(audible) {
             assert!(
@@ -234,8 +298,9 @@ fn drive(rig: &mut Rig, ear: &mut Ear, until: i64, late: bool) {
 fn rest(rig: &mut Rig, ear: &mut Ear, late: bool) {
     let returning = rig.core.returning.is_some();
     drive(rig, ear, rig.now + 5_000 * MS, late);
-    // 遅れて起きると、絞りの残りを済ませてから止まる。
-    drive(rig, ear, rig.now + 100 * MS, false);
+    // 遅れて起きると、絞りの残りを済ませてから止まる。いちばん長い残響は 10.1 秒。
+    let rest = if ear.tails { 11_000 } else { 100 };
+    drive(rig, ear, rig.now + rest * MS, false);
     if returning {
         // 絞り終えるのを待って据えた出力は、据えてから 5 秒で止まる。
         drive(rig, ear, rig.now + 5_000 * MS, false);
@@ -248,15 +313,21 @@ fn attached(rig: &Rig) -> usize {
     rig.outputs.lock().unwrap().attached.len()
 }
 
-fn fault(random: &mut Random) -> Option<Operation> {
-    const OPERATIONS: [Operation; 5] = [
+/// `effects` なら、加工の失敗も混ぜる。
+fn fault(random: &mut Random, effects: bool) -> Option<Operation> {
+    const OPERATIONS: [Operation; 7] = [
         Operation::Create,
         Operation::Submit,
         Operation::Start,
         Operation::Stop,
         Operation::Resume,
+        Operation::BusReverb,
+        Operation::SoundEffect,
     ];
-    OPERATIONS.get(random.below(8) as usize).copied()
+    let known = if effects { 7 } else { 5 };
+    OPERATIONS[..known]
+        .get(random.below(known as u64 + 3) as usize)
+        .copied()
 }
 
 struct Random(u64);
@@ -283,23 +354,38 @@ struct Seen {
     closed_in_assembly: usize,
     closed_in_silence: usize,
     closed_while_seeking: usize,
+    switches: usize,
+    moves: usize,
 }
 
 #[test]
 fn random_operations_never_jump_and_end_every_sound_once() {
     let mut seen = Seen::default();
     for seed in 1..=60 {
-        assert!(!play_logged(seed, &mut seen, false), "seed {seed}");
+        assert!(!play_logged(seed, &mut seen, false, false), "seed {seed}");
     }
     assert!(seen.lowered > 0 && seen.rests > 0);
     assert!(seen.losses > 60 && seen.returns > 60);
 }
 
 #[test]
+fn random_effect_operations_never_jump_and_reach_what_was_asked() {
+    let mut seen = Seen::default();
+    for seed in 1..=16 {
+        assert!(!play_logged(seed, &mut seen, false, true), "seed {seed}");
+    }
+    for seed in 1..=80 {
+        play_logged(seed, &mut seen, true, true);
+    }
+    assert!(seen.switches > 200 && seen.moves > 30);
+    assert!(seen.rests > 30 && seen.losses > 60 && seen.closed_cleanly > 3);
+}
+
+#[test]
 fn closing_at_a_random_moment_ends_every_sound_once_and_cleans_up() {
     let mut seen = Seen::default();
     for seed in 1..=1_000 {
-        play_logged(seed, &mut seen, true);
+        play_logged(seed, &mut seen, true, false);
     }
     assert!(seen.closed_cleanly > 20 && seen.closed_by_loss > 20);
     assert!(seen.closed_in_assembly > 20 && seen.closed_in_silence > 20);
@@ -307,8 +393,8 @@ fn closing_at_a_random_moment_ends_every_sound_once_and_cleans_up() {
 }
 
 /// 記録も確かめる。失ったと記録したまま終わったら `true`。
-fn play_logged(seed: u64, seen: &mut Seen, closes: bool) -> bool {
-    let ((), logs) = capture(|| play_randomly(seed, seen, closes));
+fn play_logged(seed: u64, seen: &mut Seen, closes: bool, effects: bool) -> bool {
+    let ((), logs) = capture(|| play_randomly(seed, seen, closes, effects));
     assert!(logs.iter().all(|log| log.level != tracing::Level::ERROR));
     let mut silent = false;
     let shown = logs.iter().filter(|log| log.level <= tracing::Level::INFO);
@@ -327,12 +413,22 @@ fn play_logged(seed: u64, seen: &mut Seen, closes: bool) -> bool {
     silent
 }
 
-fn play_randomly(seed: u64, seen: &mut Seen, closes: bool) {
+/// `effects` なら、加工の操作も混ぜる。混ぜないときの操作の列は、種だけで決まり、変わらない。
+fn play_randomly(seed: u64, seen: &mut Seen, closes: bool, effects: bool) {
     const BUSES: [Bus; 4] = [Bus::Bgm, Bus::Voice, Bus::Effect, Bus::Ambient];
+    const PRESETS: [ReverbPreset; 4] = [
+        ReverbPreset::Cave,
+        ReverbPreset::Hangar,
+        ReverbPreset::Room,
+        ReverbPreset::Plate,
+    ];
+    let kinds = if effects { 38 } else { 27 };
     let mut random = Random(seed * 0x9E37_79B9);
     let mut rig = Rig::new();
     let mut ear = Ear {
         levels: [(1.0, 1.0); 5],
+        mixes: PLAIN,
+        tails: effects,
         origin: T0,
         ..Ear::default()
     };
@@ -348,7 +444,7 @@ fn play_randomly(seed: u64, seen: &mut Seen, closes: bool) {
         let id = ids[(count - 1 - random.below(count.min(4))) as usize];
         let percent = random.below(101) as f32;
         let bus = BUSES[random.below(4) as usize];
-        let answer = match random.below(27) {
+        let answer = match random.below(kinds) {
             0 | 1 => {
                 let mut request = PlayRequest::new("a.wav", bus);
                 request.volume = percent;
@@ -437,17 +533,65 @@ fn play_randomly(seed: u64, seen: &mut Seen, closes: bool) {
             24 => {
                 let mut outputs = rig.outputs.lock().unwrap();
                 outputs.fails = random.below(2) == 0;
-                outputs.fault = fault(&mut random).filter(|_| percent < 30.0);
+                outputs.fault = fault(&mut random, effects).filter(|_| percent < 30.0);
                 outputs.stalled = random.below(6) == 0;
+                if effects {
+                    outputs.channels = [None, Some(1), Some(6), Some(8)][random.below(4) as usize];
+                }
                 outputs.takes = random.below(1_001) as i64 * MS;
                 Ok(())
             }
             25 => {
                 let probe = rig.probe();
                 let mut probe = probe.lock().unwrap();
-                probe.fault = fault(&mut random);
+                probe.fault = fault(&mut random, effects);
                 // 黙って止まった出力は、替えるまで動かない。
                 probe.stalled |= percent < 30.0;
+                Ok(())
+            }
+            27 | 28 => {
+                let placement = (random.below(4) != 0).then(|| Placement {
+                    side: percent * 2.0 - 100.0,
+                    distance: random.below(5) as f32,
+                });
+                rig.set_effect(id, EffectChange::Placement(placement))
+            }
+            29 => rig.set_balance(id, percent * 2.0 - 100.0),
+            30 => {
+                let count = [0, 5, 10, 15, 31][random.below(5) as usize];
+                let gains = vec![percent / 5.0 - 10.0; count];
+                rig.set_effect(id, EffectChange::Equalizer(gains))
+            }
+            31 => rig.set_effect(
+                id,
+                match random.below(3) {
+                    0 => EffectChange::Preamp(percent / 5.0 - 10.0),
+                    1 => EffectChange::Metered(percent < 50.0),
+                    _ => EffectChange::Muffle((percent < 70.0).then_some(Muffle::LowPass {
+                        cutoff: 20.0 + percent * 100.0,
+                    })),
+                },
+            ),
+            32..=34 => {
+                let reverb = (random.below(4) != 0).then(|| Reverb {
+                    preset: PRESETS[random.below(4) as usize],
+                    mix: if random.below(4) == 0 { 100.0 } else { percent },
+                });
+                rig.send(Msg::Command(Command::SetReverb(bus, reverb)));
+                Ok(())
+            }
+            35 => {
+                rig.send(Msg::Command(Command::SetLimiter(percent < 50.0)));
+                Ok(())
+            }
+            36 => {
+                let (effect, code, kept) = (EffectKind::Master, -5, percent < 80.0);
+                let event = if percent < 60.0 {
+                    OutputEvent::EffectReset { voice: None }
+                } else {
+                    OutputEvent::EffectOmitted { effect, code, kept }
+                };
+                rig.emit(attached(&rig) - 1, event);
                 Ok(())
             }
             _ => {
@@ -458,6 +602,9 @@ fn play_randomly(seed: u64, seen: &mut Seen, closes: bool) {
             }
         };
         assert!(matches!(answer, Ok(()) | Err(Error::NoSuchSound)));
+        if let Ok(Some(_)) = rig.core.loudness(id) {
+            assert!(rig.core.sounds[&id].effects.metered && !rig.core.silent);
+        }
         ear.listen(&mut rig);
         depth = voiced(&rig, &ear).then(|| depth.unwrap_or(ducking.depth));
         let wait = random.below(40) as i64 * MS / 2;
@@ -482,6 +629,7 @@ fn play_randomly(seed: u64, seen: &mut Seen, closes: bool) {
 
     if closes {
         ids.extend(close_randomly(&mut rig, &mut ear, &mut random, seen));
+        (seen.switches, seen.moves) = (seen.switches + ear.switches, seen.moves + ear.moves);
         assert_eq!(ear.ended.len(), ids.len(), "seed {seed}");
         assert_answered(seeks, seed);
         return;
@@ -502,11 +650,48 @@ fn play_randomly(seed: u64, seen: &mut Seen, closes: bool) {
     audio.loops_to = Some(0);
     ids.push(rig.play(PlayRequest::new("a.wav", Bus::Bgm), audio));
     ear.listen(&mut rig);
+    let mut reverbs = [None; 4];
+    for (bus, reverb) in BUSES.into_iter().zip(&mut reverbs).filter(|_| effects) {
+        // 種類の違う頼みは、前の失敗を忘れて試し直す。外してから頼めば、必ず種類が違う。
+        rig.send(Msg::Command(Command::SetReverb(bus, None)));
+        ear.listen(&mut rig);
+        *reverb = (random.below(3) != 0).then(|| Reverb {
+            preset: PRESETS[random.below(4) as usize],
+            mix: if random.below(3) == 0 {
+                100.0
+            } else {
+                random.below(101) as f32
+            },
+        });
+        rig.send(Msg::Command(Command::SetReverb(bus, *reverb)));
+        ear.listen(&mut rig);
+    }
     // 命令が無くなれば、どの値も目標に着いて、合図が止まる。
     let until = rig.now + 3_000 * MS;
     drive(&mut rig, &mut ear, until, false);
     assert!(!rig.core.silent, "seed {seed}");
     assert!(!rig.core.ticking, "seed {seed}");
+    for (bus, reverb) in reverbs.into_iter().enumerate() {
+        let mix = reverb.map_or(0.0, |reverb| reverb.mix / 100.0);
+        let muted = rig.core.buses[bus].status.muted;
+        let mixes = (1.0 - mix, if muted { 0.0 } else { mix });
+        assert_eq!(
+            ear.reverbs[bus],
+            reverb.map(|reverb| reverb.preset),
+            "seed {seed}"
+        );
+        assert_eq!(ear.mixes[bus].0, mixes, "seed {seed}");
+    }
+    assert_eq!(ear.limiter, rig.core.limiter, "seed {seed}");
+    let format = rig.core.output.as_ref().unwrap().format();
+    for sound in rig.core.sounds.values() {
+        if let Some(voice) = sound.voice {
+            let matrix = sound.destination(&format);
+            assert_eq!(Some(&ear.matrices[&voice]), matrix.as_ref(), "seed {seed}");
+            let chain = voice_effects(&sound.effects);
+            assert_eq!(ear.chains[&voice], chain, "seed {seed}");
+        }
+    }
     assert!(rig.core.tapering.is_empty(), "seed {seed}");
     let bgm = rig.core.buses[Bus::Bgm as usize].status;
     depth = depth.filter(|_| voiced(&rig, &ear));
@@ -531,8 +716,12 @@ fn play_randomly(seed: u64, seen: &mut Seen, closes: bool) {
     }
     let stopped = rig.now;
     drive(&mut rig, &mut ear, stopped + 100 * MS, false);
-    assert_eq!(rig.core.next_deadline(), suspension(stopped), "seed {seed}");
+    // 残響が在ると、止める時刻がそれだけ遅れる。
+    if !effects {
+        assert_eq!(rig.core.next_deadline(), suspension(stopped), "seed {seed}");
+    }
     rest(&mut rig, &mut ear, false);
+    (seen.switches, seen.moves) = (seen.switches + ear.switches, seen.moves + ear.moves);
     assert_eq!(ear.ended.len(), ids.len(), "seed {seed}");
     assert!(ear.voices.is_empty(), "seed {seed}");
     assert_answered(seeks, seed);

@@ -283,3 +283,5 @@
 - 4.7: 割合 0% やミュート中の、聞こえない残響も、出力の停止を遅らせる（設計が例外を置いていない）。
 - 5.1: 結合テストは、デバイスの有無を `waveOutGetNumDevs` の手書きの宣言で見る。`tech.md` の決まり（`<パッケージ>.dev.txt` から作る）に沿わせるには `crates/tool-bindings/src/main.rs` への 1 行が要り、この spec の範囲の外なので、手書きのままにした。
 - 5.2: サンプルの響きの割合は 70%、音の山は 0.24。割合 40%・山 0.18 では、洞窟の残響が元の音より 28 dB 小さく、耳で 1 回聞くだけでは分からないと計算で出たため上げた。
+- 最終検証: 判定は GO。加工の操作をでたらめな順に混ぜるテストが無かったので、`core_random_tests.rs` に足した。
+- full suite: left to /kiro-complete。完了の前に、開発者が `cargo run -p flele --example novel_scene -- --effects` を耳で 1 回確かめる。
