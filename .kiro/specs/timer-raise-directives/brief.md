@@ -86,3 +86,15 @@
 4. 「ネットワーク更新後も引き継ぐ」を areka の更新（ゴーストを降ろして起こし直す）でどう満たすか。
 5. スリープの間に時刻が過ぎた予約を、復帰したときに起こすか。
 6. 外部から来た台本の予約を受けるか。
+
+## 2026-12-27 棚卸66の再測定（main 67bd7f922）
+
+- 前提の変化: 要件・設計・タスクは `main` に在る（12-23）。影響の段の表（`crates/areka-runtime/src/impact_table.rs` と `doc/impact-tiers.md`）が入ったが、4 つのタグの行はもう在る（段は低）。受け手の表に行を足しても、段の表は直さなくてよい。
+- パラレルの流れの中では、4 つのタグは読み捨てになる（`crates/areka-sakura/src/parallel.rs` の当てる命令の表に無い。時間なしの `raise` も同じ）。足す仕事は無い。
+- 今の行数: `kanade/actor.rs` 978・`kanade/msg.rs` 742・`runtime/lib.rs` 812・`runtime/consumer_ledger.rs` 464・`session/runtime_boot.rs` 263・`session/ghost_session_runtime.rs` 257・`session/ghost_switch_boot.rs` 475。どれも足した後で 1,000 行に収まる。
+- 数を固定するテストは設計のとおり: 受け口 13 → 14・起動の列 17 → 18・`AREKA_PRODUCERS` 64 → 66・席の消し方 13 → 14。
+- 触るファイル: 設計の File Structure Plan のとおり。`crates/dola/src/cue/command.rs` は読むだけで、書かない。`events_allowed.rs` にも触らない。依存は足さない。
+- 規模: 12 タスク。分割なし。先に要るもの: 無し。最初のタスクで SSP を測る。
+- 同じウェーブに置かない相手: `click-wait-tag`（`msg.rs`・`actor.rs`・`script_raise.rs`・`script_raise_sink.rs`・`consumer_ledger.rs`・`runtime_boot.rs` ほか）・`mcp-shiori-query`（`msg.rs`・`actor.rs`・kanade の `lib.rs`・`areka-tools.md`）・`shiori-error-level-keep-value`（`msg.rs`）・`shell-tooltip`（`msg.rs`・`actor.rs`・`runtime/lib.rs`・`ghost_session_runtime.rs`・`areka-tools.md`）・`composite-shell`（`runtime/lib.rs`）・`balloon-break-position`（`schedule/script_raise_tests.rs`）。
+- 優先度の区分: C。要件定義のモデル: 済み（実装から始める）。
+- 古くなった記述: 設計の `doc/ssp-mcp/areka-tools.md:177` の例は、今は 213 行目に在る。

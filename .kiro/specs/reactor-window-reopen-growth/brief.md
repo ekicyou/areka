@@ -75,17 +75,20 @@ WinUI3 で描く文章の窓（説明書・バージョン情報）を開いて�
 - 控えを消すたびに、記録へ `reactor_window_minimum_released` が 1 行出る。閉じた窓の数と合うかで、消し忘れが無いことを見られる。
 - `Message::Opened` は、小さくできる限り（`minimum`）も運ぶ。
 
-## 2026-12-26 棚卸64の再測定（main 08c717402）
-
-- 前提の変化: `reactor-compact-text` が着地した。窓ごとに小さくできる限りを控えるが、`WM_NCDESTROY` で消すので、控えが積もる形ではない。増えが直ったかは測り直していない。窓の記述を `app.rs` の `texts` に持ち続ける形は同じ。設定の窓の開閉は、今も測っていない。
-- 測りの比べ: 上の表の数は、小さい寸法の辞書を足す前のもの。着手のときに、今の `main` で開く前と 10 分の走りを採り直す。
-- 触るファイル（直しが areka の側のとき）: `crates/areka-reactor/src/reactor_thread/app.rs`（273）・`window/text.rs`（567）・`window/settings.rs`（859）・`window/bounds.rs`（224）・`window/mod.rs`（40）と隣の試験。切り分けの小さいプログラムは `crates/areka-reactor/examples/`（新しいフォルダ）か `crates/pilot/` に置く。依存は足さない見込み。
-- 並べられる相手: `msix-notification-listener`（`crates/areka`・`areka-kanade`）と `msix-store-release`（CI と文書）とは重なり 0。`reactor-list-wait-cursor` とは並べない（`window/` の同じファイル・先に着地する予定）。
-- 規模: 5〜9 タスク。上流の側と分かれば記録で終わる。先に要るもの: なし。席は `/release` の直前のウェーブ。
-- 優先度の区分: B。要件定義のモデル: Opus。クラウドは不可（実機でメモリを測る）。分割はしない。
-
 ## `reactor-list-wait-cursor` からの申し送り
 
 - 選択欄 3 つは、`window/mod.rs` の `arrow_list` が返す `Border` の中に入った。`Border` は、マウスが入ったときの処理を 1 つ持つ。窓を開くたびに、説明書の窓では 1 組、設定の窓では 2 組の `Border` と処理が増える。
 - 今の行数は、`window/mod.rs` が 74、`window/text.rs` が 567、`window/settings.rs` が 859。
 - 閉じた窓でこの `Border` と処理が解放されるかは、測っていない。増え方の切り分けで見る論点になる。
+
+## 2026-12-27 棚卸66の再測定（main 67bd7f922）
+
+- 前提の変化: `reactor-compact-text` と `reactor-list-wait-cursor` が着地した。窓ごとに小さくできる限りを控えるが、`WM_NCDESTROY` で消すので、控えが積もる形ではない。窓の記述を `app.rs` の `texts` に持ち続ける形は同じ。
+- 増えが直ったかは測り直していない。設定の窓の開閉は、今も測っていない。上の表の数は、小さい寸法の辞書を足す前のもの。着手のときに、今の `main` で開く前と 10 分の走りを採り直す。
+- 触るファイル（直しが areka の側のとき）: `crates/areka-reactor/src/reactor_thread/app.rs`（273）・`window/text.rs`（567）・`window/settings.rs`（859）・`window/bounds.rs`（224）・`window/mod.rs`（74）と隣の試験。
+- 切り分けの小さいプログラムは `crates/areka-reactor/examples/`（新しいフォルダ）に置く。`crates/pilot/Cargo.toml` に `windows-reactor` や `areka-reactor` を足すと、依存を見る試験（`crates/areka-reactor/src/lib_tests.rs`）が赤になる。`crates/pilot/` を使うなら、`examples/` の下に自分の `Cargo.toml` と `Cargo.lock` を持つプログラムとして置く。
+- 根の `Cargo.lock` は触らない見込み。
+- 先に要るもの: なし。席は `/release` の直前のウェーブ。
+- 並べられる相手: `msix-notification-listener`（`crates/areka`・`areka-kanade`）と `msix-store-release`（CI と文書）とは重なり 0。
+- 同じウェーブに置かない相手: `areka-reactor` の `window/` か `app.rs` を触る spec。`shell-tooltip` は `reactor_thread/{mod,menu}.rs` と `bindings.rs` を触る。直しがそこへ及ぶと重なるので、並べない方がよい。
+- 規模: 5〜9 タスク。上流の側と分かれば記録で終わる。優先度の区分: B。要件定義のモデル: Opus。クラウドは不可（実機でメモリを測る）。分割はしない。

@@ -65,12 +65,14 @@ OS の口（WinRT の `Windows.UI.Notifications.Management.UserNotificationListe
 - MSIX 版かどうかは `areka_session::package::is_msix()` で見分ける。別のアプリの identity を持つ起動は zip 版の扱いにし、ポーリングで拾う。
 - 出どころ: `completed/msix-app-identity/design.md`「申し送り」。
 
-## 2026-12-26 棚卸64の再測定（main 08c717402）
+## 2026-12-27 棚卸66の再測定（main 67bd7f922）
 
-- 前提の変化: `msix-package-build` が着地し、マニフェストの雛形は `userNotificationListener` をもう宣言している。この spec は `dist/msix/` に触らない。MSIX 版の実機の確かめは `tools/package.ps1 -Msix` と `tools/msix-local.ps1` でできる。タグ `v0.4.1` は公開済み。
-- `msix-app-identity` の設計は `main` に在り、判定の口 `areka_session::package::is_msix()` の形は決まっている。送ってよいイベントの名前の表は `crates/areka-kanade/src/schedule/events_allowed.rs`（198）で、新しいイベントは末尾に足す。
-- 先に要るもの: 要件・設計・タスク分解は今から始められる。実装は `msix-app-identity`（`is_msix()`）と `msix-single-application`（`main.rs` を分け合う）の着地を待つ。
-- 触るファイル（見込み）: 通知を拾う新しいモジュール（`crates/areka/src/` の下）とテスト、`crates/areka/src/main.rs`（727）、`events_allowed.rs`、束縛の指示書（`crates/tool-bindings/src/areka.txt`）と生成物 `crates/areka/src/bindings.rs`、`doc/compat-architecture.md`、`book/src/` の作者向けの章。ポーリングを裏のスレッドで回すなら `crates/areka-session` には触らない。
-- 設計で決めること: 通知の API は非同期の答え（`IAsyncOperation`）を返す。今の `crates/areka/Cargo.toml` に `windows-future` は無い（`Cargo.lock` には在る）。依存を足すか、足さずに待つ形にするかを決める。足すなら `Cargo.lock` の席を使う。
-- 並べられる相手: `msix-store-release` と `reactor-window-reopen-growth` とは重なり 0。`msix-store-release` がプライバシーの頁を足すときに触る `book/src/SUMMARY.md` は、この spec では触らない（説明は今ある章に書く）。`crate-tangle-*` の残りの 4 本とは、同じウェーブに置かない。
+- 前提の変化: `msix-app-identity` が着地し、`areka_session::package::is_msix()` を `main` で使える。マニフェストの雛形は `userNotificationListener` を宣言済みなので、`dist/msix/` には触らない。MSIX 版の実機の確かめは `tools/package.ps1 -Msix` と `tools/msix-local.ps1` でできる。
+- 依存は足すことになる見込み: 束縛を作る道具（`windows-bindgen` 0.101）は、`IAsyncOperation` を `windows-future`、通知の一覧の `IVectorView` を `windows-collections` の型として書き出す。届いた時刻（`DateTime`）を読むなら `windows-time` も要る。`crates/areka/Cargo.toml` には 3 つとも無い。`windows-collections` は根の `Cargo.toml` に在り、`windows-future` は無い。
+- `windows-future` と `windows-collections` は、`areka-reactor` を通して今の `areka.exe` にもう入っている。新しく取り寄せるクレートは無いが、`Cargo.lock` の `areka` の欄は変わるので、`Cargo.lock` の席を使う。
+- 触るファイル（見込み）: 通知を拾う新しいモジュール（`crates/areka/src/` の下）とテスト、`crates/areka/src/main.rs`（743。`mod` の行と系の登録）、`crates/areka/Cargo.toml`、根の `Cargo.toml`、`Cargo.lock`、`crates/areka-kanade/src/schedule/events_allowed.rs`（198。末尾に足す）、`crates/tool-bindings/src/areka.txt`（112）と生成物 `crates/areka/src/bindings.rs`（798）、`doc/compat-architecture.md`、`book/src/` の作者向けの今ある章。`book/src/SUMMARY.md` には触らない。
+- `crates/areka-session` には、ポーリングを裏のスレッドで回すなら触らない。イベントの送り方の手本は `crates/areka/src/key_press/mod.rs`（`KanadeMsg::RaiseEvent`）。
+- 先に要るもの: `msix-single-application` の着地。
+- 同じウェーブに置かない相手: `msix-single-application`（`main.rs`・`crates/areka/Cargo.toml`・`Cargo.lock` が重なる）。ほかに依存を足す spec とも並べない。
+- 並べられる相手: `msix-store-release` と `reactor-window-reopen-growth`（重なり 0）。`msix-store-release` は、この spec のイベントと同意の動きを申請の文に書く。設計が決まったら、その内容を向こうのセッションへ知らせる。
 - 規模: 12〜18 タスク。優先度の区分: A。要件定義のモデル: Opus。クラウド: 文書だけなら可。分割はしない。

@@ -62,14 +62,6 @@
 - seriko の口パクは、字の現れる時刻の式を写して持つ（`crates/areka-seriko/src/talk.rs`）。起点が動いた知らせ（`origin_set`）に乗れば追従する見込み＝テストで確かめる。
 - 失敗の経路は必ずログに残す。テストは注入した模擬時刻で行う。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
-
-- **触るファイル**: `crates/areka-parsers/src/{sakura/{decode, model}, balloon/{model, parse}}.rs`・`crates/areka-sakura/src/{compile, drive}.rs`・`crates/areka-ghost/src/dispatcher.rs`・kanade の `schedule/`（`events.rs` は 1,000 行ちょうど＝新しいファイルへ）・`crates/areka-input/src/balloon_pressed.rs`・`crates/areka-emo-present/src/balloon_marker.rs`・`crates/areka-emo-text/src/` の新しいファイルと `lib.rs` の一覧・`crates/areka-runtime/src/consumer_ledger.rs`・台帳 `sakura-script.toml`・`assets.toml`。
-- **規模**: 14〜17 タスク。
-- **先に要るもの**: 働きの上では無し。`talk-fast-forward`・`parallel-visual-script` とは `compile.rs`・`drive.rs`・`dispatcher.rs` が重なる＝同じ時に実装しない。
-- **優先度の区分**: A（切り出した元と同じ・pasta の依頼 01）。**要件定義のモデル**: Opus（待ちは dola の区切りに乗る）。
-- **議題**: ⑴ 箱（シェル内バルーン）の上のクリックで `\x` の待ちを解くか ⑵ ダブルクリックの 1 打目が待ちを解いてしまう順 ⑶ 印を文字の面の中で描くか、emo-present で重ねるか ⑷ パラレルの流れの中の `\x` をどう扱うか（`parallel-visual-script` の設計が main に入ったら合わせる）。
-
 ## 申し送り（parallel-visual-script より）
 
 - **変わった事実**: パラレルの流れの設計と実装が入った。流れの中の `\x` は読み捨てて記録する（要件 4.1）。議題⑷はこれを前提にできる。
@@ -99,3 +91,14 @@
 - `script-impact-tiers` が先に着地していたら、`crates/areka-runtime/src/impact_table.rs` の `impact_of` の `match` に `ClickWait`（鍵 `x`）の腕を足す。読みの印 `ClickWaitArgument` の付いた読みも同じ段にする。腕が無いとコンパイルが止まる。
 - `\![play,next,…]` の段を `doc/impact-tiers.md` の段の決まりで決め、段の表（`impact_table.rs` と同文書）に行を足し、`impact_table_tests.rs` の `each_tier_has_the_expected_number_of_rows` の行の数を直す。受け手の行 `(play, next)` を足すと、行が無いあいだ `every_command_with_a_consumer_has_a_row` が赤になる。
 - 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。
+
+## 2026-12-27 棚卸66の再測定（main 67bd7f922）
+
+- 前提の変化: 要件・設計・タスクは `main` に在る（12-23）。`parallel-visual-script`・`script-impact-tiers`・`key-press-event`・`audit-app-leftovers`・`surface-overflow-draw`・`crate-tangle-owners` が着地した。型は持ち主のクレート（`dola`・`areka-talk`）から直接引く。議題は設計で決まっている。
+- 数を固定するテストの今の値: 検出点 21（設計は 16 → 21。今からは 26 になる）・emo-text の純粋な層 126（設計は 122）・受け口 13 と起動の列 17・`TickWaker` の一覧 64。タスク 1.1 で設計を直す。
+- 今の行数: `actor_present.rs` 987・kanade の `actor.rs` 978・`balloon_visibility_phase.rs` 974・`crates/areka-ghost/src/runtime.rs` 940・`crates/areka-emo-text/src/actor.rs` 942・`compile.rs` 849・`drive.rs` 808・`state.rs` 806・`dispatcher.rs` 735・`actor_box.rs` 699。先に関数を移してから足す順を守る。`events.rs` は 810 行に減ったが、使わないのは同じ。
+- 触るファイル: 設計の File Structure Plan のとおりと、`crates/areka-runtime/src/impact_table.rs`・`impact_table_tests.rs`・`doc/impact-tiers.md`（申し送りのとおり）。依存は足さない。emo-text に新しいファイルを足す。
+- 規模: 29 タスク（上限は 30）。影響の段の表と、パラレルの流れとの合わせ方は、今のタスクの中に入れる。30 を超えそうなら、タスク 1.3 のとおり開発者に諮る。
+- 先に要るもの: 無し。最初に SSP を測る（測る前に開発者の許しを得る）。`clickwait` の絵柄は開発者に見せて決める。
+- 同じウェーブに置かない相手: `text-typesetting`・`timer-raise-directives`・`balloon-break-position`・`mcp-shiori-query`・`shiori-error-level-keep-value`・`shell-tooltip`・`composite-shell`。触る範囲が広いので、ほかの大きな spec とは別のウェーブに置く。
+- 優先度の区分: A。`talk-fast-forward` がこの spec を待つ。要件定義のモデル: 済み（実装から始める）。

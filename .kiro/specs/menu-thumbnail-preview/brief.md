@@ -93,17 +93,6 @@
 - 設定の窓に足す項目は、題名が左・部品が右の 1 行に収める。注は、無いと困るものだけを 1 行で付ける。
 - `reactor-compact-settings` より先に着手するときは、今の部品で作ってよい。設定の窓の項目は記述（`crates/areka/src/settings/model.rs`）だけを足し、寸法を持たせない。詰める作業は `reactor-compact-settings` が後から全部の項目にまとめて行う。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
-- **前提の変化**: 右クリックメニューは WinUI3 の `MenuFlyout` になった。本文の `WM_MENUSELECT`・`dispatch_window_message`・`menu/win32.rs` を使う作りと、Constraints の「メニューは Win32 標準のまま」は使えない。
-- **乗った知らせ**: 項目の `PointerEntered`・`PointerExited`（キーボードで選んだときは `GotFocus`）を受け、項目の ID を `Notice` で主スレッドへ返す。`PlanEntry` に絵の場所を足せば、ID から引ける。
-- **開発者の決めが要る**: 絵を出す窓を描く側。承認済みの `reactor-compact-settings/layout.md` は `areka-reactor` と書く。ただし WinUI の `Image` が自分で動かせるのは GIF だけで、APNG と WebP はこまを毎回渡すことになる。wintf の窓なら、α・動く絵・活性にしない窓の先例がそろう。推し＝wintf の窓。
-- **最初のタスクの測り**: 出した窓がメニューを閉じさせないか、メニューの横に重ならずに出るか。メニューの窓の矩形は、開いた知らせの時点では WinUI が置き直す前の値なので、出す時に読み直す。
-- **サムネイルの場所**: ukadoc の「ゴースト」のファイルの一覧は `ghost/master/` に `thumbnail.png` を置く。areka の `catalog.rs` は最上位だけを見る。両方を見る順を要件で決める。
-- **Win32 のメニューへ逃げたとき**（Windows App Runtime が無い機械）: 推し＝サムネイルを出さない。
-- **先に要るもの**: `popup-menu-redesign`（項目の記述にアイコンの欄が入る）。dola と wintf の整備は着地済み。
-- **ファイルの重なり**: `popup-menu-shell-look`・`start-menu-entry`・`tasktray-minimize`（`menu/`）・`reactor-compact-settings`（設定の項目を足すなら）。
-- **規模**: 10〜14。**優先度の区分**: A。**要件定義のモデル**: Opus。
-
 ## 申し送り（popup-menu-redesign より・2026-12-23 着地）
 
 - 項目の記述（`MenuItem`・`PlanEntry`・`MenuItemDescription`）に絵の欄が入った。ゴーストの一覧の絵は別のスレッドで読み、読み終えてから開いている行へ入れる（`crates/areka-reactor/src/reactor_thread/menu_picture.rs`）。プレビューの絵でこの読み手を使うかは、設計で決める。
@@ -115,3 +104,15 @@
 - 項目は今までどおり `crates/areka/src/settings/model.rs` の記述に足す。窓を開くときの大きさは、記述の行の数から `metrics.rs` の `settings_client_size` が決めるので、寸法は書かない。
 - 部品の列は幅 224（拡大率 100% の画素）。題名は左の列で折り返す。
 - 項目の形（`SettingsItem`・`SettingControl`）を変えるときは、`.kiro/specs/completed/reactor-compact-settings/design.md` の Revalidation Triggers を見る。
+
+## 2026-12-27 棚卸66の再測定（main 67bd7f922）
+
+- **前提の変化**: 先に要るものは全部着地した（`popup-menu-redesign`・`reactor-compact-settings`・dola と wintf の整備）。すぐ始められる。右クリックメニューは WinUI3 の `MenuFlyout` なので、本文の `WM_MENUSELECT`・`dispatch_window_message`・`menu/win32.rs` を使う作りと、Constraints の「メニューは Win32 標準のまま」は使えない。
+- **乗った知らせ**: 項目の `PointerEntered`・`PointerExited`（キーボードで選んだときは `GotFocus`）を受け、項目の ID を `Notice` で主スレッドへ返す。この 3 つを受ける所は、メニューの行にはまだ無い。`PlanEntry` に絵の場所を足せば、ID から引ける。ゴーストの一覧の `icon` の欄は行の絵で、サムネイルとは別に持つ。
+- **開発者の決めが要る**（要件の討議で聞く）: 絵を出す窓を描く側。承認済みの `reactor-compact-settings/layout.md` は `areka-reactor` と書く。ただし WinUI の `Image` が自分で動かせるのは GIF だけで、APNG と WebP はこまを毎回渡すことになる。wintf の窓なら、α・動く絵・活性にしない窓の先例がそろう。推し＝wintf の窓。
+- **最初のタスクの測り**: 出した窓がメニューを閉じさせないか、メニューの横に重ならずに出るか。メニューの窓の矩形は、開いた知らせの時点では WinUI が置き直す前の値なので、出す時に読み直す。
+- **サムネイルの場所**: ukadoc の「ゴースト」のファイルの一覧は `ghost/master/` に `thumbnail.png` を置く。areka の `catalog.rs`（639 行・`has_thumbnail`）は最上位の `thumbnail.png` だけを見る。両方を見る順を要件で決める。
+- **Win32 のメニューへ逃げたとき**（Windows App Runtime が無い機械）: 推し＝サムネイルを出さない。
+- **触るファイル**: `crates/areka/src/menu/{plan 179, mod 500, describe 87, reactor_show 333, ghost_frame 102, call_ghost_frame 82, shell_frame 124}.rs` と新しいファイル（印: 新）、`crates/areka-reactor/src/api.rs`（515）・`reactor_thread/{mod 617, menu 575, menu_row 246}.rs` と束縛の指示書・生成物、`crates/areka-ghost/src/catalog.rs`。バルーンの一覧も `shell_frame.rs` が組む。見張りは `register_menu_poll` の中に足せば、`main.rs` に触らない。依存も足さない（絵の読み手 `areka-emo-atlas` と wintf は、もう引いている）。
+- **同じウェーブに置かない相手**: `shell-tooltip`（`areka-reactor` の `api.rs`・`mod.rs`・`menu.rs`）・`popup-menu-shell-look`・`start-menu-entry`・`tasktray-minimize`（`menu/`）。`composite-shell` とは重ならない。
+- **規模**: 10〜14。**優先度の区分**: A。**要件定義のモデル**: Opus。**分割の案**: なし。

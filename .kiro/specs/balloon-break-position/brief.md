@@ -56,18 +56,6 @@
 - 規模の見込み: M〜L（12〜18 タスク）。`TalkDone` の 60 か所は、欄を `Option` にして既定値の組み立てを足すなどで機械的な手直しを減らせるかを設計で詰める。
 - 1 ファイル 1,000 行未満・決定論のテスト必達・時刻ではなく位置なので丸めの問題は無い。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
-
-- 前提の変化: 位置を運ぶ道の半分は `mcp-strict-errors` が作った。`crates/areka-sakura/src/compile.rs` の `compile_strict` は、合図ごとの台本の範囲（`StrictTrace` の `cue_spans`）を残し、`strict_tap.rs` が配った合図の順番から範囲を引き、`strict.rs` の `CharCursor` がバイトを Unicode の文字の数へ直す。ただし strict の台本でだけ動く。本 spec は、同じ控えをふつうの台本でも取り、止まった所の位置を完了の知らせへ載せる。
-- 引き継ぎ: `balloon-lifecycle-events` は着地済み（`OnBalloonBreak` は Reference 3 個で Reference2 が空）。再生が読む台本と Reference0 の控えは、環境変数の置き換えと `OnTranslate` を済ませた同じ文字列＝位置はその中で数える（Constraints の未知 2 は解けている）。
-- 触るファイル: `crates/areka-sakura/src/{compile.rs 667, drive.rs 794, strict_tap.rs}`・`crates/areka-talk/src/lib.rs`（201）・kanade の `schedule/{events.rs, balloon_events.rs 350}`（`events.rs` は 1,000 行ちょうど＝引数を足すなら先に行を減らすか移す）・`TalkDone {` の字面の在る 47 ファイル・76 か所（型の定義などを含む）・台帳 `shiori.toml` の `OnBalloonBreak` を `implemented` へ・`doc/compat-architecture.md` §8。
-- 規模: 8〜12 タスク。分割なし。
-- 先に要るもの: 無し。`parallel-visual-script` とは `compile.rs`・`drive.rs`・`TalkDone` を分け合うだけ（中断は主のトークの出来事）。`range-choice-tag` ほか台本のコンパイルの列とも同じ。
-- 優先度の区分: C。
-- 要件定義のモデル: Opus（前の節の Fable は取り消し。残る未知は 2 つの小さい決めで、数え方は `check_script` と strict の記録が Unicode の文字で数える先例を持つ）。
-- 議題: Constraints の未知 1（文字の数え方）と 3（待ちの途中で止めたときは待ちのタグの前か後か）。どちらも ukadoc は黙っている。SSP で 1 回測れば決まる値で、骨組みは変わらない。`TalkDone` に欄を足すか、欄を足さずに運ぶかは設計で決める。
-- 古くなった記述: Current State の「台本の中の位置を持ち運ぶ仕組みはどこにも無い」「27 ファイル・60 か所」、Adjacent の `open-external-tags`・`anchor-tag-canon`（着地済み）。
-
 ## 申し送り（`text-combine-upright` より・2026-12-24）
 
 - 後に着地する側が、`glyphs_of` で縦中横のタグの字数を数える。読み手が返す `text` を `clusters` で数え、このタグの後は `text` の字の数だけ進める。
@@ -79,3 +67,17 @@
 - `glyphs_of` は `SyncSpeech`・`WaitFromBase` を 0 とする。`text_char_ends` は `Token::Verbatim` を 1 字ずつ進む。空の台本では `marks` も空にする。
 - 設計には、この場面が無い。`talk-flow-tags` が先に着地していれば、実装を始めるときの /kiro-validate-design で足す。この spec が先なら、向こうが直す。
 - 出どころ: `talk-flow-tags/design.md`「ほかの spec との合わせ方」の「中断位置の控え」。
+
+## 2026-12-27 棚卸66の再測定（main 67bd7f922）
+
+- 前提の変化: 要件・設計・タスクは `main` に在る（12-23）。`parallel-visual-script` が着地したので、設計の「ほかの spec との合わせ方」はその行の右の欄（区間の中の命令は控えない）を行う。
+- `compile.rs` の走査は、ふつうの台本・パラレルの 1 本・それぞれの strict の 4 つの入口が共有する形になった。`compile_strict` は区間ごとの控えも返す。`compile_reads` と `marks` の控えは、この形に合わせて置く。パラレルの 1 本には控えを作らない。
+- `events.rs` は 810 行に減った。設計とタスク 4 の「1,000 行ちょうどに収める」工夫は要らない。
+- 今の行数: `compile.rs` 849（+37 で約 886）・`drive.rs` 808・`dispatcher.rs` 735・`crates/areka-talk/src/lib.rs` 208・`crates/dola/src/cue/runtime.rs` 447。
+- `TalkDone {` の字面は 49 ファイル・78 か所（定義などを含む）。移し替えの前に数え直す。
+- 触るファイル: 設計の File Structure Plan のとおり。kanade の `msg.rs`・`actor.rs`・`events_allowed.rs` には触らない。依存は足さない。
+- 台本の位置は、環境変数の置き換えと `OnTranslate` を済ませた文字列の中で数える。数える単位は Unicode の文字。
+- 規模: 12 タスク。分割なし。先に要るもの: 無し。最初のタスクで SSP を測る。
+- 同じウェーブに置かない相手: `click-wait-tag`（`compile.rs`・`drive.rs`・`dispatcher.rs`・`crates/areka-talk/src/lib.rs`・`crates/dola/src/cue/runtime.rs`）・`timer-raise-directives`（`schedule/script_raise_tests.rs`）・台本のコンパイルを触る spec の全部。
+- 優先度の区分: C。要件定義のモデル: 済み（実装から始める）。
+- 古くなった記述: Current State の「台本の中の位置を持ち運ぶ仕組みはどこにも無い」「27 ファイル・60 か所」、Adjacent の `open-external-tags`・`anchor-tag-canon`（着地済み）。

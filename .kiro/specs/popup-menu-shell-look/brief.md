@@ -142,15 +142,6 @@
 
 - メニューに足す項目は、`popup-menu-redesign` が決めた行の高さと余白をそのまま使う。この項目だけの余白や高さを作らない。
 
-## 2026-12-23 棚卸60の再測定（main 4a5ba9dd）
-- **残る範囲**: 着せ替えのメニューだけ（`sakura.menu`・`kero.menu`・`char*.menu` の `auto`／`hidden`・`menuitem*`・`menuitemex*`・`mustselect`・今の着衣の印・選んだときの着せ替え）。標準の `MenuFlyout` のサブメニューとチェックで作れる。
-- **外れる範囲**: `menu.*` の色・絵・字（オーナードロー）と、本文の `WM_MEASUREITEM`・`WM_DRAWITEM` の作り。生きている決まり 6 のまま予約に置く。件 11・12 は WinUI3 のメニューでは起きない（上の「実機の確かめの答え」の節）。
-- **開発者の決めが要る**: 決まり 6 の文は「着せ替えメニュー」も予約に含む。2026-11-01 の決め（作り直しの後に、着せ替えのメニューで要る所だけを測り直す）に合わせて、着せ替えのメニューを予約から外すと明記してから要件に入る。
-- **先に要るもの**: `popup-menu-redesign`（枠の並び・見出し・アイコンの持たせ方）。`dressup-change-events` は、メニューから選んだときに Reference4 を `user` にする口だけを使うので、後でもよい。`composite-shell` が先なら、混ぜた後の着せ替えの一覧を使う。
-- **触るファイル**: `crates/areka/src/menu/`（枠を 1 つ登記・新しい `dressup_frame.rs`）・着衣の読み先 `crates/areka-seriko/src/{actor_bind.rs, bind.rs, state.rs}`・シェルの descript の読み取り・網羅台帳 `assets.toml`。wintf は触らない。
-- **引き継ぐこと**: `sakura.recommendsites` の判定は、`popup-menu-extra-resources` の ⑵ と一緒に持つ。SSP の着せ替えのメニューの並びは `completed/areka-P0-pasta-in-windows-verification/ssp-measurement.md` に在り、残りの並び（カテゴリの順・仕切り）は実機で 1 回見る。サブキャラクターのメニューにも着せ替えが出る（SSP ヘルプ「右クリックメニュー」）。
-- **規模**: 6〜9。**優先度の区分**: A。**要件定義のモデル**: Opus。
-
 ## 申し送り（popup-menu-redesign より・2026-12-23 着地）
 
 - 並び・まとめの見出し・区切り線は `crates/areka/src/menu/layout.rs` の `SECTIONS` だけが決める。`Frame::ORDER` は無くなり、枠の一覧は `Frame::ALL` になった。枠を足すときは `Frame::ALL` と、`layout.rs` のちょうど 1 か所に書く。
@@ -176,3 +167,14 @@
 - 着せ替えのメニューは予約から外れた（ロードマップの「生きている決まり」6）。範囲は、上の再測定の「残る範囲」のとおり。
 - `menu.*` の色・絵・字を自前で描くこと（オーナードロー）は、予約のまま範囲に入れない。
 - 先に要る `popup-menu-redesign` は着地した。`/kiro-start` で始められる。
+
+## 2026-12-27 棚卸66の再測定（main 67bd7f922）
+
+- **残る範囲**: 着せ替えのメニューだけ（`sakura.menu`・`kero.menu`・`char*.menu` の `auto`／`hidden`・`menuitem*`・`menuitemex*`・`mustselect`・今の着衣の印・選んだときの着せ替え）。標準の `MenuFlyout` のサブメニューとチェックで作れる。
+- **外れる範囲**: `menu.*` の色・絵・字（オーナードロー）と、本文の `WM_MEASUREITEM`・`WM_DRAWITEM` の作り。件 11・12 は WinUI3 のメニューでは起きない（上の「実機の確かめの答え」の節）。
+- **先に要るもの**: `dressup-change-events`（未着手・33 タスク・実装を始められる）。項目を選んだときに呼ぶ `change_by_user` は `dressup-change-events` が作るもので、今のコードにはまだ無い。今の着衣と `mustselect` も、`dressup-change-events` が作る一覧（`areka-seriko/src/bind_list.rs`）から読める。先に始めると、選んだ操作を送る道と着衣の写しを自分で作り、後で作り直すことになる。上の決めの節の「`/kiro-start` で始められる」は、`dressup-change-events` の着地の後と読む。
+- **`composite-shell` との前後**: 働きの上では待たない。`composite-shell` が先なら、混ぜた後の着せ替えの一覧を使う。
+- **触るファイル**: `crates/areka/src/menu/{mod 500, layout 56, icons 77, captions 361}.rs`（枠を 1 つ登記）・新しい `dressup_frame.rs`（印: 新）・一覧を UI 側から読む口（`crates/areka-seriko/src/` の `actor_sink.rs`・`actor.rs` 804・`bind_list.rs`）・シェルの descript の読み取り（`crates/areka-parsers/src/package/`。`menu`・`menuitem*` を読む所はまだ無い）・網羅台帳 `assets.toml`。wintf と `areka-reactor` は触らない。依存も足さない。
+- **引き継ぐこと**: `sakura.recommendsites` の判定は、`popup-menu-extra-resources` の ⑵ と一緒に持つ。SSP の着せ替えのメニューの並びは `completed/areka-P0-pasta-in-windows-verification/ssp-measurement.md` に在り、残りの並び（カテゴリの順・仕切り）は実機で 1 回見る。サブキャラクターのメニューにも着せ替えが出る（SSP ヘルプ「右クリックメニュー」）。
+- **同じウェーブに置かない相手**: `composite-shell`・`dressup-change-events`・`dressup-state-save`（`areka-seriko` の着せ替え）・`menu-thumbnail-preview`・`start-menu-entry`・`tasktray-minimize`（`menu/`）。
+- **規模**: 6〜9。**優先度の区分**: A。**要件定義のモデル**: Opus。**分割の案**: なし。

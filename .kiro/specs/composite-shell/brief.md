@@ -210,7 +210,7 @@ animation900.pattern0,add,500,0,40,12
 - 前提の変化: `surface-overflow-draw` が着地した。`crates/areka-emo-compose/src/plan.rs`（708）・`lib.rs`（276）と、`crates/areka-emo-present/src/` の `offscreen.rs`（163）・`lib.rs`（105）・`presenter/show.rs`（548）・`presenter/snapshot.rs`（268）が変わった。画面の外で描く口 `render_plan_at` に引数 `reveal`（余白）が増えたので、`LeafTones` を渡す形はこの引数と一緒に組み直す。`ElementPath` の欄は変わっていない。
 - 使う口は変わらない: 最上位のシェルは `find_shared_shell`、段の順の探し方は `find_shell`・`shells_for`（`crates/areka-ghost/src/catalog_shells.rs`）。数字だけの element の欄は `shell_target_digit_image.rs` が決める。
 - 触るファイル: `design.md`「変えるファイル」のとおり（約 70 ファイル）。`shell_target.rs` 992・`looper.rs` 941・`frame/switch.rs` 934・`state.rs` 919・`decode.rs` 885・`model.rs` 860・`actor.rs` 804 行で、1,000 行の上限に近い。
-- 規模: 38 タスク。始めに SSP の測り（開発者の許しが要る）、段 1 と段 2 の終わりに実機の確かめが在る。1 ウェーブでは長いので、`crate-tangle-owners` の直前のウェーブには入れない。
+- 規模: 38 タスク。始めに SSP の測り（開発者の許しが要る）、段 1 と段 2 の終わりに実機の確かめが在る。1 ウェーブでは長い。`crate-tangle-interface` の前に着地させる。
 - 先に要るもの: 無し（「借りないで」の印と素材の識別子だけは `ghost-material-metadata` の後に効く）。
-- 並べられない相手: `puppet-shell`・`shell-surfaces-split-files`（同じ読み込みの道）。v0.4.2 の MSIX の 4 本とは、ソースの重なり 0。
+- 並べられない相手: `puppet-shell`・`shell-surfaces-split-files`（同じ読み込みの道）・`shell-tooltip`（`shell_target.rs`・`shell/{parse,decode,mod}.rs`・`frame/{switch,attach}.rs` ほか）・`popup-menu-shell-look` と `dressup-change-events`（`areka-seriko` の着せ替え）・`click-wait-tag`・`timer-raise-directives`。v0.4.2 の MSIX の 4 本とは、ソースの重なり 0。
 - 優先度の区分: A。要件定義のモデル: 不要（タスクまで承認済み）。分割の案: 無し（切るなら段 2 の 8・9）。
