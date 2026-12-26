@@ -42,6 +42,28 @@ fn overlaps(a: TagForm, b: TagForm) -> bool {
     name_a == name_b && firsts && seconds
 }
 
+/// 行の綴りを 1 つ書いた台本。
+fn sample(form: TagForm) -> String {
+    match form {
+        TagForm::Command {
+            name,
+            first,
+            second,
+        } => {
+            let second = match second {
+                Second::Any | Second::Omitted => None,
+                Second::Is(word) => Some(word),
+                Second::Written => Some(r"C:\a.nar"),
+            };
+            let words: Vec<&str> = [Some(name), first, second].into_iter().flatten().collect();
+            format!(r"\![{}]", words.join(","))
+        }
+        TagForm::Tag(spelling) => format!(r"\{spelling}"),
+        TagForm::Variable => "%username".to_owned(),
+        TagForm::Text => "こんにちは".to_owned(),
+    }
+}
+
 #[test]
 fn each_tier_has_the_expected_number_of_rows() {
     let count = |impact| IMPACT_ROWS.iter().filter(|r| r.impact == impact).count();
@@ -99,6 +121,7 @@ fn spellings_outside_the_table_have_no_tier() {
         r"\![execute,dropdefault]",
         r"\![execute,dropdefault,nosuch]",
         r"\![open,file",
+        r"\m[umsg,1",
         r"\![areka.prop.set,a,b]",
         r"\![\j,http://a/]",
     ] {
@@ -122,6 +145,19 @@ fn the_second_argument_splits_the_tier() {
 }
 
 #[test]
+fn a_script_written_from_each_row_gets_the_tier_of_that_row() {
+    let wrong: Vec<_> = IMPACT_ROWS
+        .iter()
+        .filter_map(|row| {
+            let script = sample(row.form);
+            let got = first_impact(&script);
+            (got != Some(row.impact)).then_some((row.form, script, row.impact, got))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "(行, 台本, 行の段, 引けた段): {wrong:#?}");
+}
+
+#[test]
 fn tags_read_in_different_ways_reach_their_rows() {
     for (script, impact) in [
         (r"\j[http://a/]", Impact::High),
@@ -129,12 +165,28 @@ fn tags_read_in_different_ways_reach_their_rows() {
         (r"\m[umsg,1,2]", Impact::High),
         (r"\![open,file,a.txt]", Impact::High),
         (r"\![update]", Impact::Medium),
+        (r"\![update,platform]", Impact::Medium),
+        (r"\![execute,install,path,a.nar]", Impact::Medium),
+        (r"\![execute,install,url,http://a/]", Impact::Medium),
+        (r"\![execute,dropdefault,url,http://a/]", Impact::Medium),
+        (r"\![execute,dropdefault,file,a.png]", Impact::Low),
+        (r"\p[1]", Impact::Low),
+        (r"\s[0]", Impact::Low),
+        (r"\b[0]", Impact::Low),
         (r"\i[1]", Impact::Low),
+        (r"\w9", Impact::Low),
+        (r"\_w[5]", Impact::Low),
+        (r"\n[half]", Impact::Low),
+        (r"\q[a,b]", Impact::Low),
+        (r"\_l[1,2]", Impact::Low),
+        (r"\f[bold,1]", Impact::Low),
+        (r"\_a[a]", Impact::Low),
+        (r"\_u[0]", Impact::Low),
+        (r"\_u[0x41]", Impact::Low),
+        (r"\_m[0x41]", Impact::Low),
         (r"\+", Impact::Low),
         (r"%*", Impact::Low),
-        (r"%username", Impact::Low),
-        (r"\_u[0]", Impact::Low),
-        ("こんにちは", Impact::Low),
+        (r"%property[a]", Impact::Low),
     ] {
         assert_eq!(first_impact(script), Some(impact), "{script}");
     }
