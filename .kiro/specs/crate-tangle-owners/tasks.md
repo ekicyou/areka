@@ -135,7 +135,7 @@
   - _Dispatch: mechanical — 足す行を設計が決めている_
   - _Requirements: 7.4_
 
-- [ ] 6. 前後を比べて報告する
+- [x] 6. 前後を比べて報告する
   - 触った全クレートを 1 つずつ組み（`test-support` の形も）、新しい警告が無いことを見る
   - テストの名前を前と比べる。減った名前が無く、増えたのは 2.1 の 1 本と 4.2 の 6 本だけである（2.2 で移した分は、道の変わった同じ名前が在る）
   - 触ったクレートのテストを走らせる。期待する値を変えないと通らないテストが在れば、書き直しの誤りとして原因を探す
@@ -164,3 +164,28 @@
 - 4.2: 「消す前は赤」は、消す前のソースの写しで 38 件を挙げることで見た。赤にする手 3 つも、作業ツリーでなく写しに当てて赤になることを見た。
 - 5.1: 解けない文書リンクは前後とも 220 件で、増えた物も減った物も 0。`structure.md` の依存の一覧に前から在ったずれ（本体・Session・areka-talk）も直した。
 - 5.3: `crate-survey gate` は `5 limits, 0 over`。変更前の値なら 4 行が上限を超える（配置のテストの依存の行は前から 0 で、後から戻るのを防ぐ）。
+- 6: 前後の報告。
+
+  | 確かめ | 結果 |
+  |---|---|
+  | 再公開を消した後の check（ワークスペースと、触った 11 クレートを 1 つずつ・`test-support` の形も） | 合格。警告は前後とも 351 件で、全部が `bindings.rs` |
+  | 配置の依存の先 | 合格。`cargo tree -p areka-placement`（本番・テスト）に areka-ghost は 0 行。`Cargo.lock` の差は自前のクレートの行だけ |
+  | テストの名前 | 合格。23,356 → 23,363。減った名前は 0、増えたのは 2.1 の 1 本と 4.2 の 6 本 |
+  | 触ったクレートのテスト | 合格。12 クレートで 12,846 件が緑、失敗 0。`crate-survey` のテストも緑。期待する値の変更は 0 |
+  | 文書の解けないリンク | 合格。前後とも 220 件 |
+  | 別のクレートを引く `pub(…) use` | 合格。24 → 25。増えたのは `ABSENT_REFERENCE` の 1 つ |
+  | 先進坑 | 合格。前と同じ 7 件で止まり、新しい理由の失敗は 0 |
+  | 全体テスト | `/kiro-complete` の 1 回に残す |
+
+  | `crate-survey` の数 | 前 | 後 |
+  |---|---|---|
+  | 再公開（本番）: areka-sakura／areka-kanade／areka-ghost | 30／2／6 | 0／0／0 |
+  | 再公開（本番）の合計 | 58 | 20 |
+  | 持ち主でない道で引ける物 | 57 | 15 |
+  | 配置の下のクレート | 15 | 10 |
+  | 配置の依存の段 | 4 | 4 |
+  | 重複した依存 | 73 | 77 |
+
+  式の中に直接書いた道は `crate-survey` が数えないので、台本の数（引く側の残り 0 件）を添える。重複になった行と、その行を使うソースの数（本番／テスト）と例は次の 6 つ。areka → areka-talk（5／10・`install/install_cue.rs`）、areka-input → areka-talk（1／1・`user_break.rs`）、areka-input → dola（6／16・`balloon_exit.rs`）、areka-runtime → areka-talk（18／25・`balloon_visibility.rs`）、areka-session → areka-talk（7／33・`ghost_swap/board.rs`）、areka-session → areka-sakura（1／0・`readme/opener.rs`）。areka-session → areka-user-data（6／17・`boot_config.rs`）は前から在る行で、配置が areka-user-data を引くようになって重複に数えられた。減ったのは areka-input → areka-sakura、areka-placement → areka-sylphya、areka-runtime → areka-ghost の 3 つ。
+- 最終検証: GO。受け入れ基準の欠けは 0。本物の areka を起動して終わらせる `smoke_boot_loop_exit` の `gui_` 5 本も緑（32bit の `shiori_loadu.dll` を先に建てる。無いと 1 本が赤になり、文が建て方を示す）。
+- 完了時にその場で解決: 消えた再公開を書いた brief 4 本、`master-folder-resolve` の brief の古い場所、直し済みの設計を「合わない」と書いた申し送り 7 本、`structure.md` の見張りの一覧。
