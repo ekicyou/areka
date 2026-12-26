@@ -1,7 +1,7 @@
-//! `check_script` の入口（定義・型の付いた引数・help の 1 行・診断の型・結果の組み立て）。
+//! `check_script` の入口（定義・型の付いた引数・help の 1 行・診断と段の行の型・結果の組み立て）。
 //!
 //! SSP に無い areka 独自のツール。台本を再生せずに確かめ、
-//! 診断の列を結果の本文にする。判断はアプリ本体の側（`crates/areka/src/mcp/check_script_judge.rs`）が持つ。
+//! 診断の列と段の行の列を結果の本文にする。判断はアプリ本体の側（`crates/areka/src/mcp/check_script_judge.rs`）が持つ。
 
 use serde_json::{Map, Value, json};
 
@@ -13,7 +13,7 @@ use crate::ToolOutcome;
 pub(super) const DEFINITION: &str = r##"{
     "name": "check_script",
     "title": "Check SakuraScript Without Playing",
-    "description": "areka's own tool (SSP does not have it). Checks SakuraScript without playing it: the ghost does not speak, move or change. Returns one diagnostic per problem: unknown tags and \\! commands, tags and \\! commands areka accepts but ignores, unreadable arguments, unpaired \\_a anchor tags, and \\s / \\b IDs missing from the ghost's current shell and balloon. Pass a single tag to check whether areka supports it. Use this before the sakurascript tool.",
+    "description": "areka's own tool (SSP does not have it). Checks SakuraScript without playing it: the ghost does not speak, move or change. Returns one diagnostic per problem: unknown tags and \\! commands, tags and \\! commands areka accepts but ignores, unreadable arguments, unpaired \\_a anchor tags, and \\s / \\b IDs missing from the ghost's current shell and balloon. After the diagnostics it returns one line with impact (high or medium) for each tag whose effect goes beyond the ghost's own performance. Pass a single tag to check whether areka supports it. Use this before the sakurascript tool.",
     "inputSchema": {
         "type": "object",
         "properties": {
@@ -33,7 +33,7 @@ pub(super) const DEFINITION: &str = r##"{
 }"##;
 
 /// help のページに載せる日本語の 1 行。help は HTML へエスケープせずに埋め込むので、`<`・`>`・`&` を書かない。
-pub(super) const SUMMARY_JA: &str = "台本を再生せずに確かめ、areka で効かないタグ・コマンド、今のシェルとバルーンに無い ID を位置つきで返す（ゴーストには何もさせない）";
+pub(super) const SUMMARY_JA: &str = "台本を再生せずに確かめ、areka で効かないタグ・コマンド、今のシェルとバルーンに無い ID を位置つきで返し、演技を超えるタグ 1 つにつき段（impact の high か medium）の 1 行を足す（ゴーストには何もさせない）";
 
 /// 窓の無いゴーストで surface とバルーンを診なかったときに、1 行目の末尾へ括弧で足す注記。
 pub const NO_WINDOW_NOTE: &str =
@@ -82,7 +82,7 @@ impl Kind {
     }
 }
 
-/// 診断 1 件。位置は台本の先頭から数えた文字の数（0 始まり・`end` は含まない）。影響の段の欄は持たない。
+/// 診断 1 件。位置は台本の先頭から数えた文字の数（0 始まり・`end` は含まない）。影響の段は [`ImpactLine`] が持つ。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
     pub kind: Kind,
@@ -93,9 +93,24 @@ pub struct Diagnostic {
     pub message: &'static str,
 }
 
-/// 診断の列を結果にする。1 行目 `OK:<n> diagnostics`（`unchecked` があれば末尾に ` (<注記>)`）、
-/// 続けて診断 1 件につき JSON の 1 行。件数に依らず `isError: false`（検査そのものは成功）。
-pub fn render(diagnostics: &[Diagnostic], unchecked: Option<&str>) -> ToolOutcome {
+/// 演技を超えるタグ 1 つの段の行。位置の数え方は診断と同じ。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImpactLine {
+    /// `"high"` か `"medium"`。
+    pub impact: &'static str,
+    pub start: usize,
+    pub end: usize,
+    /// その範囲の綴りそのまま。
+    pub text: String,
+}
+
+/// 診断の列と段の行の列を結果にする。1 行目 `OK:<n> diagnostics`（`unchecked` があれば末尾に ` (<注記>)`）、
+/// 続けて診断 1 件につき JSON の 1 行、その後に段の行 1 つにつき JSON の 1 行（`<n>` に数えない）。件数に依らず `isError: false`（検査そのものは成功）。
+pub fn render(
+    diagnostics: &[Diagnostic],
+    impacts: &[ImpactLine],
+    unchecked: Option<&str>,
+) -> ToolOutcome {
     let mut text = format!("{} diagnostics", diagnostics.len());
     if let Some(note) = unchecked {
         text.push_str(&format!(" ({note})"));
@@ -108,6 +123,16 @@ pub fn render(diagnostics: &[Diagnostic], unchecked: Option<&str>) -> ToolOutcom
             "end": d.end,
             "text": d.text,
             "message": d.message,
+        });
+        text.push('\n');
+        text.push_str(&line.to_string());
+    }
+    for i in impacts {
+        let line = json!({
+            "impact": i.impact,
+            "start": i.start,
+            "end": i.end,
+            "text": i.text,
         });
         text.push('\n');
         text.push_str(&line.to_string());

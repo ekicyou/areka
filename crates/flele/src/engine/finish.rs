@@ -22,7 +22,7 @@ pub(super) struct Taper {
 
 impl Taper {
     /// 次の大きさを書く前に呼ぶ。もう絞り終えていたら `true`。
-    fn pass(&mut self, new_quantum: bool, now: i64) -> bool {
+    pub(super) fn pass(&mut self, new_quantum: bool, now: i64) -> bool {
         if self.passes == 0 || new_quantum {
             self.passes += 1;
             self.deadline = now + TAPER_TIMEOUT;
@@ -49,15 +49,17 @@ impl Core {
         }
     }
 
-    /// 閉じている途中で、聞こえている voice がもう無ければ、出力を壊す。
-    pub(super) fn settle_close(&mut self) {
+    /// 閉じている途中で、聞こえている voice も響きももう無ければ、出力を壊す。
+    pub(super) fn settle_close(&mut self, new_quantum: bool, now: i64) {
         if let Some(error) = self.failure.take() {
             tracing::debug!(
                 hresult = ?error.code(),
                 %error,
                 "[mixer] the audio output failed while closing"
             );
-        } else if !self.silent && !self.tapering.is_empty() {
+        } else if !self.silent
+            && (self.fade_reverbs_out(new_quantum, now) || !self.tapering.is_empty())
+        {
             return;
         }
         self.tapering.clear();
@@ -83,6 +85,7 @@ impl Core {
                 && let Some(voice) = sound.voice.take()
             {
                 output.destroy_voice(voice);
+                self.reverbs[sound.bus as usize].sounded(time);
             }
             self.tapering.extend(sound.retire_voice(id, &mut **output));
         }
@@ -104,6 +107,7 @@ impl Core {
             let done = tapering.taper.pass(new_quantum, now);
             if done {
                 output.destroy_voice(tapering.voice);
+                self.reverbs[tapering.bus as usize].sounded(now);
                 destroyed.push(tapering.id);
             }
             !done
@@ -114,6 +118,7 @@ impl Core {
                 && taper.pass(new_quantum, now)
             {
                 sound.taper = None;
+                self.reverbs[sound.bus as usize].sounded(now);
                 if let Err(error) = output.stop(voice) {
                     failure = Some(error);
                 }
@@ -137,6 +142,11 @@ impl Core {
             .values()
             .filter_map(|sound| sound.taper.as_ref())
             .chain(self.tapering.iter().map(|tapering| &tapering.taper))
+            .chain(
+                self.reverbs
+                    .iter()
+                    .filter_map(|reverb| reverb.fading.as_ref()),
+            )
             // `flush` の途中で始まった絞りは、まだ締め切りを持たない。次の区切りの合図で `flush` が決める。
             .filter(|taper| taper.passes > 0)
             .map(|taper| taper.deadline)

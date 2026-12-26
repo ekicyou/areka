@@ -1,4 +1,5 @@
 use super::*;
+use crate::effects::{Muffle, Placement};
 
 #[test]
 fn bus_starts_full_and_unmuted() {
@@ -9,6 +10,22 @@ fn bus_starts_full_and_unmuted() {
             muted: false
         }
     );
+}
+
+fn effects() -> Effects {
+    Effects {
+        placement: Some(Placement {
+            side: -30.0,
+            distance: 4.0,
+        }),
+        equalizer: vec![3.0; 10],
+        preamp: 2.0,
+        muffle: Some(Muffle::BandPass {
+            low: 300.0,
+            high: 3_400.0,
+        }),
+        metered: true,
+    }
 }
 
 fn status() -> SoundStatus {
@@ -24,6 +41,7 @@ fn status() -> SoundStatus {
         volume: 40.0,
         rate: 150.0,
         balance: -20.0,
+        effects: effects(),
         looping: Looping::Range {
             start: 100,
             end: 900,
@@ -38,6 +56,7 @@ fn the_request_carries_what_was_read() {
         volume: 40.0,
         rate: 150.0,
         balance: -20.0,
+        effects: effects(),
         start: Position::Frame(500),
         looping: Looping::Range {
             start: 100,

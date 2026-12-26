@@ -107,3 +107,9 @@ areka を 2 回起こすと、何も言わずに 2 つ立つ。利用者は、�
 - `sync_door` は、`request_close` から切り出される `close_one` の末尾で呼ぶ。後に着地した側がつなぐ。
 - 設計の `HandoffDesk` の「NAR」の箇条には、この場面が無い。`surface-restore-event` が先に着地していれば、実装を始めるときの /kiro-validate-design で足す。
 - 出どころ: `surface-restore-event/design.md`「ほかの spec との順」の表「相手の設計へ書き足す文」。
+
+## 申し送り（`msix-app-identity` より・2026-12-26 着地）
+
+- `msix-app-identity` が先に着地した。`main.rs` の起動の順は、`package::run()` → `readonly::engage` → `write_failure::check_user_root()` → `log_file::start()` になった。`main_package_order_tests.rs` がこの並びを本文で固定している。
+- 設計の `settle` が使うパスを揃える手順は、`crates/areka-user-data/src/within.rs` の `resolved` に在る。今は非公開なので、設計のとおり公開して呼ぶ。
+- 出どころ: `completed/msix-app-identity/design.md`。

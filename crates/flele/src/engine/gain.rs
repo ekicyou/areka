@@ -4,14 +4,10 @@
 #[path = "gain_tests.rs"]
 mod tests;
 
-use std::collections::BTreeMap;
-
 use super::core::Core;
-use super::finish::Tapering;
-use super::sound::SoundEntry;
 use crate::output::Output;
 use crate::status::BusStatus;
-use crate::types::{Bus, SoundId};
+use crate::types::Bus;
 
 /// 1 回の区切りに動かす幅の上限（全幅は 1）。
 const MAX_STEP: f32 = 1.0 / 3.0;
@@ -98,7 +94,7 @@ pub(crate) fn limit_step(previous: f32, target: f32) -> f32 {
 
 /// 出力に書いた大きさ。
 pub(super) struct Written {
-    value: f32,
+    pub(super) value: f32,
     /// 今の区切りが始まったときの値。区切りの中で何度書いても、ここから上限までしか動かさない。
     base: f32,
 }
@@ -109,7 +105,7 @@ impl Written {
     }
 
     /// `target` へ近づける。書く値が変わったら、それを返す。
-    fn step(&mut self, target: f32, new_quantum: bool) -> Option<f32> {
+    pub(super) fn step(&mut self, target: f32, new_quantum: bool) -> Option<f32> {
         if new_quantum {
             self.base = self.value;
         }
@@ -117,9 +113,15 @@ impl Written {
         (value != std::mem::replace(&mut self.value, value)).then_some(value)
     }
 
+    /// 段を踏まずに `target` にする。書く値が変わったら `true`。
+    /// 動かす起点を残さないので、着いた値が効くのを合図で待たなくてよい。
+    pub(super) fn jump(&mut self, target: f32) -> bool {
+        std::mem::replace(self, Self::new(target)).value != target
+    }
+
     /// 次の区切りの合図が要るか。`target` に着いた後も、書いた値が効く区切りまでは要る。
     /// 合図を止めると区切りの変わり目が分からず、次に動かす起点が古いまま残る。
-    fn needs_tick(&self, target: f32) -> bool {
+    pub(super) fn needs_tick(&self, target: f32) -> bool {
         self.value != target || self.value != self.base
     }
 }
@@ -162,13 +164,12 @@ impl Level {
         }
     }
 
-    fn is_idle(&self, sounds: &BTreeMap<SoundId, SoundEntry>, tapering: &[Tapering]) -> bool {
-        !sounds
-            .values()
-            .filter(|sound| sound.playing().is_some())
-            .map(|sound| sound.bus)
-            .chain(tapering.iter().map(|voice| voice.bus))
-            .any(|playing| self.bus.is_none_or(|bus| bus == playing))
+    /// `sounding` は [`Core::sounding`] の答え。マスターは、どの系統が鳴っていても鳴っている。
+    fn is_idle(&self, sounding: [bool; 4]) -> bool {
+        match self.bus {
+            Some(bus) => !sounding[bus as usize],
+            None => sounding == [false; 4],
+        }
     }
 }
 
@@ -181,30 +182,42 @@ impl Core {
         self.settle_tapers(new_quantum, self.now.max(now));
         self.watch_progress();
         if self.closing {
-            self.settle_close();
+            self.settle_close(new_quantum, self.now.max(now));
         } else {
             self.settle_output(self.wants_sound());
         }
         // 出力を組み立てると、`self.now` が進む。
         let now = self.now.max(now);
+        self.step_switches(new_quantum, now);
         self.write_idle_levels(now);
+        let reverbs_move = self.step_reverbs(new_quantum);
+        let sounding = self.sounding(now);
         let Some(output) = &mut self.output else {
             return;
         };
         // 書いた値は、次の区切りの頭で効く。
         let time = now + output.format().quantum;
-        let mut moving = !self.tapering.is_empty();
+        let mut moving = reverbs_move || !self.tapering.is_empty();
         for sound in self.sounds.values_mut() {
             let Some(voice) = sound.playing() else {
+                // 移りの途中で止まった voice は、もう聞こえないので、行き先を 1 回で書く。
+                if let Some(voice) = sound.voice.filter(|_| sound.blend.is_moving()) {
+                    sound.apply_routing(voice, &mut **output);
+                    self.uncommitted = true;
+                }
                 continue;
             };
+            self.uncommitted |= sound.step_blend(voice, &mut **output, new_quantum);
             let tapered = sound.taper.is_some();
             let target = voice_gain(sound.volume.value(time), tapered);
             if let Some(gain) = sound.written.step(target, new_quantum) {
                 output.set_voice_gain(voice, gain);
                 self.uncommitted = true;
             }
-            moving |= tapered || sound.written.needs_tick(target) || sound.volume.is_moving(time);
+            moving |= tapered
+                || sound.written.needs_tick(target)
+                || sound.volume.is_moving(time)
+                || sound.blend.needs_tick();
         }
         for tapering in &mut self.tapering {
             if let Some(gain) = tapering.written.step(0.0, new_quantum) {
@@ -221,7 +234,7 @@ impl Core {
             moving |= level.written.needs_tick(target)
                 || level.bus == Some(Bus::Bgm)
                     && self.duck.ratio.is_moving(time)
-                    && !level.is_idle(&self.sounds, &self.tapering);
+                    && !level.is_idle(sounding);
         }
         if moving != self.ticking {
             output.request_ticks(moving);
@@ -231,25 +244,25 @@ impl Core {
         self.suspend_if_quiet(now);
     }
 
-    /// 鳴っている音が無い系統とマスターは、雑音の心配が無いので、上限を掛けずに書く。
+    /// 音も残響も鳴っていない系統とマスターは、雑音の心配が無いので、上限を掛けずに書き、響きもその場で替える。
     /// 効かせるのは呼び手。
     pub(super) fn write_idle_levels(&mut self, now: i64) {
+        let sounding = self.sounding(now);
         let Some(output) = &mut self.output else {
             return;
         };
         let duck = self.duck.ratio.value(now + output.format().quantum);
         for level in self.buses.iter_mut().chain([&mut self.master]) {
-            if !level.is_idle(&self.sounds, &self.tapering) {
+            if !level.is_idle(sounding) {
                 continue;
             }
             let target = level.target(duck);
-            if level.written.value != target {
+            if level.written.jump(target) {
                 level.write(&mut **output, target);
                 self.uncommitted = true;
             }
-            // 動かす起点を残さないので、着いた値が効くのを合図で待たなくてよい。
-            level.written = Written::new(target);
         }
+        self.settle_idle_reverbs(sounding);
     }
 
     /// 次に、鳴っている音のフェードの始めの値を書く時刻。始まった後は、区切りの合図で書く。

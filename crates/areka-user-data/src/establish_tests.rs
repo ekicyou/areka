@@ -3,8 +3,8 @@
 //! 根はすべて `target\` の下。
 
 use super::*;
-use crate::app_profile_dir;
 use crate::test_support::{env_signals, fixture, logged, profile};
+use crate::{PackageIdentity, app_profile_dir};
 use log_capture_kit::capture;
 use std::fs;
 use temp_path_kit::TempPath;
@@ -165,4 +165,34 @@ fn writability_maps_os_result_and_creates_nothing() {
         exe_dir_writability(&tmp.child("missing")),
         Writability::Unknown(_)
     ));
+}
+
+/// MSIX 版の値なら控えも書けるかも調べない。zip 版の値なら今のまま調べる。
+#[test]
+fn probe_looks_at_the_exe_folder_only_for_a_zip_run() {
+    let tmp = TempPath::under_target("ud-est-probe");
+    let exe = tmp.child("exe");
+    fs::create_dir_all(&exe).unwrap();
+    let marker = "Areka.Areka.Portable__DefaultSource.db";
+    fs::write(exe.join(marker), "").unwrap();
+    let missing = tmp.child("missing");
+    let msix = PackageRun::Msix(PackageIdentity {
+        full_name: "areka_1.0.0.0_x64__abc".to_owned(),
+        family_name: "areka_abc".to_owned(),
+    });
+
+    let zip = probe(Some(&exe), &PackageRun::UNPACKAGED);
+    assert_eq!(zip.winget_marker.as_deref(), Some(marker));
+    assert_eq!(zip.package, PackageRun::UNPACKAGED);
+    assert!(matches!(
+        probe(Some(&missing), &PackageRun::UNPACKAGED).writability,
+        Writability::Unknown(_)
+    ));
+
+    for dir in [&exe, &missing] {
+        let signals = probe(Some(dir), &msix);
+        assert_eq!(signals.winget_marker, None);
+        assert_eq!(signals.writability, Writability::Writable);
+        assert_eq!(signals.package, msix);
+    }
 }

@@ -1,6 +1,6 @@
 //! `\![execute,install,path,パス]`・`\![execute,install,url,URL,nar]` の受け口。
 //!
-//! 骨格は `change_cue.rs` の受け口と同型。台本の演出は全員へ配られるので、ここで行うのは次の 2 つに
+//! 骨格は `change_cue.rs` の受け口と同型。台本の演出は全員へ配られるので、ここで行うのは次の 3 つに
 //! 限る。
 //!
 //! 1. **自己選別**——コマンド名と第 1 引数の組が `("execute", "install")` のものだけを受理する。
@@ -9,6 +9,7 @@
 //!    「台本」の生の要求 1 件を、`url` の腕は URL の生の要求 1 件を窓口へ送る。URL を取りに行くのは窓口の
 //!    取得の待ち行列（`install::fetch_url` のスレッド）で、依頼にするのは窓口の取り出し（UI スレッド）の
 //!    仕事である。読み取りだけの走りの `url` の腕は、ここで断って送らない。
+//! 3. **影響の記録**——送れた要求 1 件につき、誰の台本かを添えて 1 件残す（読み取りだけの走りでは残さない）。
 //!
 //! # 黙って諦めない
 //!
@@ -17,6 +18,9 @@
 
 use wintf::ecs::world::WakingSender;
 
+use areka_ghost::sink::{BootCueSink, TalkMeta};
+use areka_runtime::script_impact::{ImpactCaller, record_command};
+use areka_sakura::contract::{ScriptOrigin, TalkId};
 use dola::cue::{CueCommand, TalkCue};
 use tracing::{debug, info, warn};
 
@@ -30,13 +34,15 @@ const SELECTOR_INSTALL: &str = "install";
 
 /// `\![execute,install,…]` の受け口。
 ///
-/// 配送は台本ごとに受け口を複製するため [`Clone`] が要る（どの複製も受け口を作ったゴーストの席の受け端へ届く）。
-#[derive(Clone)]
+/// 配送は台本ごとに受け口を複製する（どの複製も受け口を作ったゴーストの席の受け端へ届く）。台本ごとに出どころを
+/// 控えるので、[`Clone`] を持たずに [`BootCueSink`] を自分で実装する。
 pub(crate) struct InstallCueSink {
     /// 受け口を作ったゴーストの席の受け端への送出端（`seat_cues::cue_sinks` が作る）。
     tx: WakingSender<RawInstallRequest>,
     /// 読み取りだけの走りか（`url` の腕を断る）。
     readonly: bool,
+    /// 今の台本の出どころ（影響の記録に載せる）。
+    caller: ImpactCaller,
 }
 
 impl InstallCueSink {
@@ -46,7 +52,21 @@ impl InstallCueSink {
 
     /// 読み取りだけかを差し替える口（テストが読み取りだけの走りを差す）。
     pub(crate) fn with_readonly(tx: WakingSender<RawInstallRequest>, readonly: bool) -> Self {
-        Self { tx, readonly }
+        Self {
+            tx,
+            readonly,
+            caller: ImpactCaller::default(),
+        }
+    }
+}
+
+impl BootCueSink for InstallCueSink {
+    fn clone_box(&self) -> Box<dyn BootCueSink> {
+        Box::new(Self::with_readonly(self.tx.clone(), self.readonly))
+    }
+
+    fn begin_talk(&mut self, _talk_id: TalkId, origin: ScriptOrigin, meta: &TalkMeta) {
+        self.caller = ImpactCaller::of_talk(&origin, meta);
     }
 }
 
@@ -151,6 +171,9 @@ impl dola::cue::CueSink for InstallCueSink {
                 request = ?err.0,
                 "[InstallCueSink] インストールの要求を送り出せなかった（窓口が無い）"
             );
+        } else if !self.readonly {
+            // 読み取りだけの走りでは窓口が断って記録するので、ここでは残さない。
+            record_command(&self.caller, name, &params);
         }
     }
 }

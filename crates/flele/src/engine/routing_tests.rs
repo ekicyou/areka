@@ -1,10 +1,27 @@
 use super::output_matrix;
+use crate::effects::Placement;
 use crate::output::OutputFormat;
 use crate::reader::ChannelLayout;
 
 const H: f32 = std::f32::consts::FRAC_1_SQRT_2;
 
 fn matrix(count: u16, mask: Option<u32>, outputs: u16, balance: f32) -> Vec<f32> {
+    build(count, mask, outputs, balance, None)
+}
+
+/// 定位（左右, 距離）を重ねた行列。
+fn placed(count: u16, outputs: u16, balance: f32, side: f32, distance: f32) -> Vec<f32> {
+    let placement = Placement { side, distance };
+    build(count, None, outputs, balance, Some(placement))
+}
+
+fn build(
+    count: u16,
+    mask: Option<u32>,
+    outputs: u16,
+    balance: f32,
+    placement: Option<Placement>,
+) -> Vec<f32> {
     let output = OutputFormat {
         channels: ChannelLayout {
             count: outputs,
@@ -12,7 +29,7 @@ fn matrix(count: u16, mask: Option<u32>, outputs: u16, balance: f32) -> Vec<f32>
         },
         quantum: 100_000,
     };
-    output_matrix(&ChannelLayout { count, mask }, &output, balance)
+    output_matrix(&ChannelLayout { count, mask }, &output, balance, placement)
 }
 
 /// 出力が 2 チャンネルのときの、左の行と右の行。
@@ -123,6 +140,73 @@ fn only_the_front_pair_of_a_wider_output_is_used() {
         expected.resize(3 * usize::from(outputs), 0.0);
         assert_close(&matrix(3, None, outputs, 50.0), &expected);
     }
+}
+
+#[test]
+fn a_placement_lowers_only_the_far_side_and_mirrors() {
+    for (side, left, right) in [
+        (-100.0, 1.0, 0.0),
+        (-40.0, 1.0, 0.6),
+        (0.0, 1.0, 1.0),
+        (40.0, 0.6, 1.0),
+        (100.0, 0.0, 1.0),
+    ] {
+        assert_close(&placed(1, 2, 0.0, side, 1.0), &[left, right]);
+    }
+    // ステレオは左右の行が入れ替わる。
+    assert_close(&placed(2, 2, 0.0, 40.0, 1.0), &[0.3, 0.3, 0.5, 0.5]);
+    assert_close(&placed(2, 2, 0.0, -40.0, 1.0), &[0.5, 0.5, 0.3, 0.3]);
+}
+
+#[test]
+fn a_placement_attenuates_in_inverse_proportion_beyond_distance_one() {
+    for (distance, gain) in [(0.0, 1.0), (0.5, 1.0), (1.0, 1.0), (2.0, 0.5), (4.0, 0.25)] {
+        assert_close(&placed(1, 2, 0.0, 0.0, distance), &[gain, gain]);
+    }
+}
+
+#[test]
+fn a_mono_sound_placed_in_front_is_unchanged() {
+    for outputs in [1, 2, 8] {
+        for balance in [-60.0, 0.0, 30.0] {
+            assert_eq!(
+                placed(1, outputs, balance, 0.0, 1.0),
+                matrix(1, None, outputs, balance),
+            );
+        }
+    }
+}
+
+#[test]
+fn a_placement_averages_every_source_channel_into_one_point() {
+    assert_close(&placed(2, 2, 0.0, 0.0, 1.0), &[0.5, 0.5, 0.5, 0.5]);
+    // 5.1: 前左・前右・中央・低音・後左・後右。
+    let point = [0.5, 0.5, H, 0.0, H / 2.0, H / 2.0];
+    assert_close(&placed(6, 2, 0.0, 0.0, 1.0), &[point, point].concat());
+}
+
+#[test]
+fn a_placement_is_multiplied_by_the_balance() {
+    // 点 0.5 × 距離 0.5 に、左は定位の 0.5、右はバランスの 0.75。
+    assert_close(
+        &placed(2, 2, -25.0, 50.0, 2.0),
+        &[0.125, 0.125, 0.1875, 0.1875],
+    );
+}
+
+#[test]
+fn a_placement_uses_only_the_front_pair_of_a_wider_output() {
+    let mut expected = vec![0.3, 0.3, 0.5, 0.5];
+    expected.resize(16, 0.0);
+    assert_close(&placed(2, 8, 0.0, 40.0, 1.0), &expected);
+}
+
+#[test]
+fn a_mono_output_ignores_the_side_but_keeps_distance_and_balance() {
+    assert_close(&placed(1, 1, 0.0, 100.0, 2.0), &[0.5]);
+    assert_close(&placed(1, 1, 100.0, -100.0, 2.0), &[0.25]);
+    assert_close(&placed(2, 1, 0.0, -100.0, 1.0), &[0.5, 0.5]);
+    assert_close(&placed(2, 1, 100.0, 0.0, 1.0), &[0.25, 0.25]);
 }
 
 #[test]

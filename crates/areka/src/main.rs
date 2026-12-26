@@ -5,6 +5,7 @@
 //! 起動と終了の中身は `areka-session` にあり、`main` は次の順につなぐ「アプリ起動の器」に徹する。
 //! 座標・配置は `areka-placement` が持ち、骨格自身は座標を一切持たない。
 //! - ログ初期化（`RUST_LOG` が使えなければ info）・パニックハンドラ・起動オプションの読み取り
+//! - MSIX 版かの判定と、利用者ごとの置き場が使えるかの確かめ。使えなければ告知して終了コード 1
 //! - 起動前の解決（根 → ゴースト → バルーン → 構成入力）と書けるかの確かめ。決まらなければ告知して終了コード 1
 //! - UI ランタイム起動（`WinApp::with_exit_policy(ExitPolicy::Explicit)`・失敗は `error!` に残す）
 //! - 系の登録（`BODY_SYSTEMS` で本体だけの系を渡す）と起動の文脈の据え付け
@@ -118,7 +119,8 @@ fn main() -> Result<()> {
     use areka_session::{
         alert,
         boot_config::{self, default_app_profile_dir, default_helper_dir},
-        boot_request, boot_resolve, exit_wait, ghost_session, log_file, log_history, readonly,
+        boot_request, boot_resolve, exit_wait, ghost_session, log_file, log_history, package,
+        readonly,
         session_mark::{Teardown, settle_session_mark},
         write_failure,
     };
@@ -126,6 +128,8 @@ fn main() -> Result<()> {
 
     // RUST_LOG が未設定・非UTF-8・不正な構文なら "info" へフォールバックする（panic 経路なし）。
     log_history::init();
+    // MSIX 版かをここで 1 度だけ判定して記録する（以後の読み手は覚えた値を使う）。
+    package::run();
 
     // 起動オプションを 1 度だけ読む（記録はここで出る）。`--help` は起動の解決・書けるかの確かめ・
     // MCP・アプリの窓のどれよりも前に説明書を開いて戻る（開けなければ 0 でない終了）。
@@ -142,6 +146,8 @@ fn main() -> Result<()> {
     let mut startup_install = install::startup::StartupInstall::new(opts.install);
     // 読み取りだけかを 1 度だけ立てる（置き場の形と受け口が決まる前）。
     readonly::engage(opts.readonly);
+    // 置き場を使う最初の処理（ログのファイル）より前に確かめる。使えないときに隣の置き場へ書かないため。
+    write_failure::check_user_root().map_err(write_failure::stop_boot)?;
     log_file::start();
     if opts.modules == boot_request::ModulePolicy::Skip {
         tracing::info!(
@@ -180,13 +186,17 @@ fn main() -> Result<()> {
     // MCP の待受。畳むのは取っ手の `Drop` で、`down?` の早い戻りを含む `main` のどの出口でも閉じる。
     // `app` より先に宣言する＝`app` の後に落ちる。待受の失敗は `error!` に残すだけで終了コードには
     // 響かない。待受の候補は `--sstp-listen` の指定で決まる。登録表の受け口は `register_systems` の
-    // 後で World へ置く。3 つ目は help の Claude Desktop の設定例に載せる中継の置き場＝起動した exe の
-    // 本当の場所の隣（補助 exe と同じ決まり。場所が取れなければ「なし」）。
+    // 後で World へ置く。3 つ目は help の Claude Desktop の設定例に載せる中継の場所＝起動した exe の
+    // 本当の場所の隣（補助 exe と同じ決まり。場所が取れなければ「なし」）。MSIX 版では起動用の別名。
     let (mcp_tools, mcp_inbox) = areka_mcp::tools::all_entrances(areka_mcp::tools::REPLY_WAIT);
     let _mcp = cli::listen::start_mcp(
         &opts.listen,
         mcp_tools,
-        boot_config::exe_location().map(|exe| exe.with_file_name(areka_mcp::BRIDGE_EXE_FILE_NAME)),
+        cli::listen::bridge_command(
+            package::is_msix(),
+            boot_config::exe_location().as_deref(),
+            std::env::var_os("LOCALAPPDATA").as_deref(),
+        ),
     );
 
     // 実行ファイル隣接の 32bit SHIORI helper パスを一度だけ解決する。実 sink 結線経路と `LogSink`
@@ -205,6 +215,7 @@ fn main() -> Result<()> {
     mcp::install(app.world().borrow_mut().world_mut(), mcp_inbox);
     roots::install(app.world().borrow_mut().world_mut());
     readonly::install(app.world().borrow_mut().world_mut());
+    package::install(app.world().borrow_mut().world_mut());
     install::startup::install(app.world().borrow_mut().world_mut(), startup_install);
     taskbar_button::install(app.world().borrow_mut().world_mut());
 
@@ -725,3 +736,8 @@ mod session_mark_tests;
 #[cfg(test)]
 #[path = "main_winapp_log_tests.rs"]
 mod main_winapp_log_tests;
+
+/// 起動の並び（判定と置き場の確かめ）の本文の確かめ。
+#[cfg(test)]
+#[path = "main_package_order_tests.rs"]
+mod main_package_order_tests;

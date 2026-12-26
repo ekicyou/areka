@@ -225,7 +225,7 @@ fn run_target(
     let tail = Ref34::new(spec.kind, reason);
     let names = EventNames::for_kind(spec.kind);
 
-    if spec.alias {
+    if spec.alias || spec.in_install_folder {
         return refuse_alias(spec, tail, names, ports);
     }
 
@@ -349,20 +349,32 @@ fn run_target(
     done(spec, end)
 }
 
-/// エイリアス由来か、エイリアスと重なる対象を、通信も書き込みもせずに `readonly` の失敗として知らせる。
+/// エイリアス由来か、エイリアスと重なる対象と、パッケージの入れ先の対象を、通信も書き込みもせずに
+/// `readonly` の失敗として知らせる。
 fn refuse_alias(
     spec: &TargetSpec,
     tail: Ref34,
     names: &EventNames,
     ports: &dyn UpdatePorts,
 ) -> TargetEnd {
+    let (reason, message) = if spec.alias {
+        (
+            "alias",
+            "エイリアス由来か、エイリアスと重なる対象なので、更新しません",
+        )
+    } else {
+        (
+            "install_folder",
+            "パッケージの入れ先の対象なので、更新しません",
+        )
+    };
     tracing::info!(
         event = "update_target_refused_alias",
         kind = tail.kind,
         name = %spec.name,
         dir = %spec.dir.display(),
-        reason = "alias",
-        "[update] エイリアス由来か、エイリアスと重なる対象なので、更新しません"
+        reason,
+        "[update] {message}"
     );
     if send_begin(spec, tail, names, ports) == Raised::Closed {
         return done(spec, TargetEnd::Abandoned);

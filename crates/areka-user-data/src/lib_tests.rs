@@ -22,6 +22,7 @@ fn signals(
         local_app_data: lad.map(OsString::from),
         winget_marker: marker.map(str::to_owned),
         writability,
+        package: PackageRun::UNPACKAGED,
     }
 }
 
@@ -186,6 +187,7 @@ fn user_root_layout() -> Layout {
     Layout {
         user_root: Some(default_root()),
         reason: Reason::Unwritable,
+        unusable: None,
     }
 }
 
@@ -193,6 +195,7 @@ fn beside_layout() -> Layout {
     Layout {
         user_root: None,
         reason: Reason::Neither,
+        unusable: None,
     }
 }
 

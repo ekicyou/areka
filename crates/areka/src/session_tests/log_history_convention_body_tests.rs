@@ -28,6 +28,10 @@ fn crate_of(name: &str) -> Option<(std::path::PathBuf, &'static str)> {
 
 /// target の在りかを判定し、無ければ理由を返す。導けない target も理由付きで返す（黙って通さない）。
 fn locate(target: &str) -> Result<(), String> {
+    // モジュールではなく定数で名乗る宛先。
+    if target == areka_runtime::script_impact::IMPACT_TARGET {
+        return Ok(());
+    }
     let mut segments = target.split("::");
     let head = segments.next().unwrap_or_default();
     let Some((src, root_file)) = crate_of(head) else {

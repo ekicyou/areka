@@ -93,3 +93,9 @@
 - `areka-sakura` の `contract.rs` に再公開を足さない。待ちの型は、使う所が `areka_talk` から直接引く。
 - 設計の「`SakuraMsg::ResolveWait` と再公開」と合わない。実装を始めるときの /kiro-validate-design で直す。
 - 出どころ: `crate-tangle-owners/design.md`「再公開を足す 5 本」。`crate-tangle-owners` が先に着地していれば、設計の文は向こうが直している。
+
+## 申し送り（`script-impact-tiers` より）
+
+- `script-impact-tiers` が先に着地していたら、`crates/areka-runtime/src/impact_table.rs` の `impact_of` の `match` に `ClickWait`（鍵 `x`）の腕を足す。読みの印 `ClickWaitArgument` の付いた読みも同じ段にする。腕が無いとコンパイルが止まる。
+- `\![play,next,…]` の段を `doc/impact-tiers.md` の段の決まりで決め、段の表（`impact_table.rs` と同文書）に行を足し、`impact_table_tests.rs` の `each_tier_has_the_expected_number_of_rows` の行の数を直す。受け手の行 `(play, next)` を足すと、行が無いあいだ `every_command_with_a_consumer_has_a_row` が赤になる。
+- 出どころ: `completed/script-impact-tiers/design.md`「設計済みの spec との着地の順」。

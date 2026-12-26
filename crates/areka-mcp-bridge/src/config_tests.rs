@@ -80,11 +80,12 @@ fn cache_dir_follows_the_table() {
         ),
         Some(ready.join("mcp-bridge"))
     );
-    // ⑶ 使える形以外の 3 つは、`LOCALAPPDATA` が在っても控え無し（そこへ落ちない）。
+    // ⑶ 使える形以外の 4 つは、`LOCALAPPDATA` が在っても控え無し（そこへ落ちない）。
     for beside in [
         AppProfile::RootMissing { root: root.clone() },
         AppProfile::MigrationPending { root: root.clone() },
         AppProfile::Unlocatable,
+        AppProfile::NoIdentity,
     ] {
         assert_eq!(
             cache_dir_of(None, Some(beside.clone()), Some(local.clone())),

@@ -37,3 +37,5 @@ areka-actor = { path = "../areka-actor" }
 # 記録の捕捉。捕捉先を自前で差すのはワークスペースの常設検査が禁じているので、
 # 記録の件数を測るにはこの窓口を通す。依存方向の規律により [dependencies] へは決して置かない。
 log-capture-kit = { path = "../log-capture-kit" }
+# 中継の別名の有る・無しを、target の下の一時フォルダで作る。
+temp-path-kit = { path = "../temp-path-kit" }

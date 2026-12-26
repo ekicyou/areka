@@ -154,6 +154,7 @@ pub(super) fn spec(kind: TargetKind, name: &str, homeurl: Option<&str>) -> Targe
         name: name.to_owned(),
         descript_homeurl: homeurl.map(str::to_owned),
         alias: false,
+        in_install_folder: false,
     }
 }
 

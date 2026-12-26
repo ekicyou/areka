@@ -20,8 +20,10 @@ use super::*;
 use crate::boot_resolve::{DEFAULT_GHOST_FOLDER, read_last_ghost, read_session_mark};
 use crate::ghost_call::{CallGap, CallInFlight, CallPurpose, CallTarget, CallerFace};
 use crate::ghost_call_progress::advance;
+use crate::ghost_seat_extra::tests::seal;
 use crate::ghost_session::{GhostSeatOrigin, ghost_seats::seat_origin};
 use crate::ghost_switch_test_support::{FakeShiori, Stall, SwitchRig};
+use crate::readonly::tests::tree;
 use crate::seat_arrival::ArrivalPending;
 use crate::seat_closing::stop_tests::finish;
 use crate::seat_closing::{SeatClosing, begin_app_ending, request_close};
@@ -211,6 +213,43 @@ fn failed_boot_leaves_the_display_and_the_ghost_alone() {
             named(&events, "extra_seat_boot_failed", ["reason"]).len(),
             1
         );
+    }
+}
+
+/// 入れ先の中の相手は起こさず、表示中のゴーストと表示は今のまま続く。
+#[test]
+fn target_in_the_install_folder_is_refused_and_the_display_stays() {
+    for cause in CAUSES {
+        let (mut rig, a, b) = sleeping(ghost("", &[]));
+        let dir = rig.root.ghost_dir("C");
+        let _user = seal(&mut rig.world, &dir);
+        let install = tree(&dir);
+
+        let (failed, events) = capture(|| {
+            request(&mut rig, a, cause, SwitchVerdict::BootFailed);
+            run(&mut rig, |rig| {
+                in_seat_map::<CallInFlight>(&rig.world, a).is_none()
+            })
+        });
+        tick(&mut rig.world);
+        let left = (displayed_seat(&rig.world), seats(&rig.world));
+        let (talks, _) = admit_at(&rig.world, a, &start(90, "A", StartKind::WhenIdle));
+        finish(&mut rig);
+
+        assert!(failed, "{cause:?}");
+        assert_eq!(left, (Some(a), vec![a, b]), "{cause:?}");
+        assert_eq!(talks, Admission::Pass, "{cause:?}");
+        assert_eq!(
+            named(&events, "install_folder_refused", ["dir"]).len(),
+            1,
+            "{cause:?}"
+        );
+        assert_eq!(
+            named(&events, "ghost_call_failed", ["caller", "reason"]),
+            [some([&a.to_string(), "boot_failed"])],
+            "{cause:?}"
+        );
+        assert_eq!(tree(&dir), install, "{cause:?}");
     }
 }
 

@@ -540,3 +540,30 @@ fn a_close_request_to_a_closed_receiver_is_recorded_with_window_and_reason() {
     assert_eq!(hit[0].field_str("window"), Some("icon_receiver"));
     assert_eq!(hit[0].field_str("reason"), Some("receiver_closed"));
 }
+
+#[test]
+fn a_skipped_check_goes_on_with_one_record_and_an_entry_failure_stays_a_start_failure() {
+    let stop = Arc::new(AtomicBool::new(false));
+    let mut ports = FakePorts::new(&stop);
+    ports.report = crate::runtime_check::check(RuntimeCheck::SkipPackaged);
+    ports.entered = Entered {
+        result: Err("boom".to_string()),
+        ready: false,
+    };
+    let (cause, events) = capture(|| drive(&mut ports, RuntimeCheck::SkipPackaged, &stop, later()));
+    assert_eq!(cause, EndCause::EntryFailed);
+    assert_eq!(ports.calls, ["check", "prepare", "enter", "teardown"]);
+    let check = named(&events, "reactor_runtime_check");
+    assert_eq!(check.len(), 1, "{events:?}");
+    assert_eq!(check[0].level, Level::INFO);
+    assert_eq!(check[0].field_str("outcome"), Some("skipped"));
+    assert_eq!(
+        check[0].field("required"),
+        Some(REQUIRED_RUNTIME.to_string().as_str())
+    );
+    assert_eq!(
+        named(&events, "reactor_start_failed").len(),
+        1,
+        "{events:?}"
+    );
+}

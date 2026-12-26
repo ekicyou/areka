@@ -7,6 +7,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
+use crate::within::is_within;
+
 /// 写した量（記録 `user_data_copied` の値）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CopyStats {
@@ -118,28 +120,6 @@ fn refuse_inside(from: &Path, path: &Path) -> Result<(), CopyError> {
         });
     }
     Ok(())
-}
-
-/// `outer` が `inner` の前置きか（部品ごとに大文字小文字を区別せずに比べる・Windows の名前の決まり）。
-/// 1 字を 1 字の大文字へ畳む（NTFS と同じ・`areka-ghost` の `catalog_roots::fold_key` と同じ規則）。
-/// `to_lowercase` は語末の Σ を ς にし σ と分けてしまう。
-fn is_within(inner: &Path, outer: &Path) -> bool {
-    let fold = |c: std::path::Component<'_>| -> String {
-        let name = c.as_os_str().to_string_lossy();
-        name.chars()
-            .map(|c| {
-                let mut up = c.to_uppercase();
-                match (up.next(), up.next()) {
-                    (Some(u), None) => u,
-                    _ => c,
-                }
-            })
-            .collect()
-    };
-    let (mut inner, outer) = (inner.components(), outer.components());
-    outer
-        .into_iter()
-        .all(|o| inner.next().is_some_and(|i| fold(i) == fold(o)))
 }
 
 /// 棚の直下にこれより古い項目は、落ちたプロセスの残した作業フォルダとして片付ける。

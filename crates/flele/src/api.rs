@@ -10,14 +10,18 @@ use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread::{self, ThreadId};
 
-use crate::engine::{self, Command, Msg, ReplySender};
+use crate::effects::{
+    Loudness, Muffle, Placement, Reverb, check_effects, check_equalizer, check_muffle,
+    check_placement, check_preamp, check_reverb,
+};
+use crate::engine::{self, Command, EffectChange, Msg, ReplySender};
 use crate::output::OutputFactory;
 use crate::output::xaudio::XaFactory;
 use crate::status::Snapshot;
 use crate::stream::{ReaderSpawner, ThreadSpawner};
 use crate::types::{
     BALANCE, Bus, Ducking, Error, Fade, Notice, PlayRequest, RATE, SeekTo, SoundId, VOLUME,
-    clamp_value,
+    clamp_logged,
 };
 
 /// 音を鳴らす口。写しは同じ物を指し、どのスレッドからも使える。
@@ -72,6 +76,7 @@ impl Mixer {
         request.volume = self.check("volume", request.volume, VOLUME)?;
         request.rate = self.check("rate", request.rate, RATE)?;
         request.balance = self.check("balance", request.balance, BALANCE)?;
+        request.effects = check_effects(request.effects)?;
 
         static NEXT: AtomicU64 = AtomicU64::new(1);
         let inbox = self.0.lock();
@@ -128,6 +133,50 @@ impl Mixer {
         })
     }
 
+    /// 音の定位を変える。`None` なら定位を外す。
+    pub fn set_placement(&self, id: SoundId, placement: Option<Placement>) -> Reply<()> {
+        let placement = self.check_open().and_then(|()| check_placement(placement));
+        self.set_effect(id, placement.map(EffectChange::Placement))
+    }
+
+    /// 音の EQ を、低い帯域から順のゲイン（dB・-24〜24）の列に変える。空の列は EQ を外す。
+    ///
+    /// 列の個数が 0・5・10・15・31 のどれでもなければ [`Error::InvalidEffect`]。
+    pub fn set_equalizer(&self, id: SoundId, gains: &[f32]) -> Reply<()> {
+        let gains = self
+            .check_open()
+            .and_then(|()| check_equalizer(gains.to_vec()));
+        self.set_effect(id, gains.map(EffectChange::Equalizer))
+    }
+
+    /// 音のプリアンプ（dB・-24〜24）を変える。
+    pub fn set_preamp(&self, id: SoundId, gain: f32) -> Reply<()> {
+        let gain = self.check_open().and_then(|()| check_preamp(gain));
+        self.set_effect(id, gain.map(EffectChange::Preamp))
+    }
+
+    /// 音のこもらせるフィルタを入れ替える。`None` なら外す。
+    ///
+    /// 下の端が上の端以上の [`Muffle::BandPass`] は [`Error::InvalidEffect`]。
+    pub fn set_muffle(&self, id: SoundId, muffle: Option<Muffle>) -> Reply<()> {
+        let muffle = self.check_open().and_then(|()| check_muffle(muffle));
+        self.set_effect(id, muffle.map(EffectChange::Muffle))
+    }
+
+    /// 音の音量を測るかどうかを変える。
+    pub fn set_metered(&self, id: SoundId, metered: bool) -> Reply<()> {
+        self.set_effect(id, Ok(EffectChange::Metered(metered)))
+    }
+
+    /// 音の、直前に測った音量を読む。測るのは、加工で音量を測ると頼んだ音だけ。
+    ///
+    /// 分からないときは `None`。測ると頼んでいない音、デバイスが無い間、読み込み中の音、
+    /// 加工を用意できずに省いている音がそうなる。
+    /// 一時停止中の音と、シークで移る間の鳴っていない音は、値が 0（時刻は読んだ時）になる。
+    pub fn loudness(&self, id: SoundId) -> Reply<Option<Loudness>> {
+        self.ask(Ok(id), |id, reply| Command::Loudness { id, reply })
+    }
+
     /// 音の音量を、決めた長さで目標まで動かす。
     pub fn fade(&self, id: SoundId, fade: Fade) -> Reply<()> {
         self.ask(
@@ -167,6 +216,24 @@ impl Mixer {
         self.send(Command::SetDucking(ducking))
     }
 
+    /// リミッターを入れるか切る。入れている間は、合わせた音を音割れしない大きさに抑える。初めは切ってある。
+    ///
+    /// 出力を開く前や、デバイスが無い間に呼んでもよい。次に開く出力から効く。
+    pub fn set_limiter(&self, on: bool) -> Result<(), Error> {
+        self.send(Command::SetLimiter(on))
+    }
+
+    /// 系統のリバーブを変える。`None` なら外す。初めは、どの系統も無し。
+    ///
+    /// 系統の全部の音に掛かる。効きの割合だけを変えたときは、残響が続く。
+    /// 種類を変えるか外すと、前の残響は残らない。
+    ///
+    /// 出力を開く前や、デバイスが無い間に呼んでもよい。次に開く出力から効く。
+    pub fn set_reverb(&self, bus: Bus, reverb: Option<Reverb>) -> Result<(), Error> {
+        self.check_open()?;
+        self.send(Command::SetReverb(bus, check_reverb(reverb)?))
+    }
+
     /// 開いている音・系統・マスターの状態を読む。
     pub fn status(&self) -> Reply<Snapshot> {
         self.ask(Ok(()), |(), reply| Command::Status { reply })
@@ -188,14 +255,20 @@ impl Mixer {
 
     /// 範囲の外の値を端に収めて、記録する。閉じた後なら、どの値でも [`Error::Closed`]。
     fn check(&self, name: &str, value: f32, range: RangeInclusive<f32>) -> Result<f32, Error> {
-        if self.0.lock().is_none() {
-            return Err(Error::Closed);
-        }
-        let used = clamp_value(value, range)?;
-        if used != value {
-            tracing::warn!(value, used, "[mixer] the {name} is out of range");
-        }
-        Ok(used)
+        self.check_open()?;
+        clamp_logged(name, value, range)
+    }
+
+    fn check_open(&self) -> Result<(), Error> {
+        self.0.lock().as_ref().map(|_| ()).ok_or(Error::Closed)
+    }
+
+    fn set_effect(&self, id: SoundId, change: Result<EffectChange, Error>) -> Reply<()> {
+        self.ask(change, |change, reply| Command::SetEffect {
+            id,
+            change,
+            reply,
+        })
     }
 
     fn send(&self, command: Command) -> Result<(), Error> {

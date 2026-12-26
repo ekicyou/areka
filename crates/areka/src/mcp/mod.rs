@@ -6,6 +6,7 @@
 mod resolve;
 
 mod check_script;
+mod check_script_impact;
 pub(crate) mod check_script_judge;
 mod dump_balloon;
 mod dump_surface;
@@ -18,6 +19,7 @@ mod raise_event;
 mod reload;
 mod sakurascript;
 mod set_property;
+mod set_property_impact;
 mod set_property_log_keep;
 mod set_property_raise_on_talk;
 mod set_property_scaling;

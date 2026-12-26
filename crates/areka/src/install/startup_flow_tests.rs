@@ -11,9 +11,10 @@ use super::tests::{QUIET, ghost_nar};
 use super::*;
 use crate::install::procedure::procedure_test_support::{balloon_nar, write_nar};
 use crate::session_tests::{events_named, no_pick, position_of, put_ghost, save_scope};
-use areka_session::alert::AlertScene;
+use areka_session::alert::{AlertScene, WriteMoment};
 use areka_session::boot_config::BootResolved;
 use areka_session::boot_resolve::{DEFAULT_BALLOON_FOLDER, GhostRoute};
+use areka_sylphya::{PersistFailure, PersistFailureCause, PersistScope};
 
 /// 既定のバルーンだけを置いた根（ゴーストは `ghosts`・記憶は `remember`）。
 fn root_with(label: &str, ghosts: &[&str], remember: Option<&str>) -> TempPath {
@@ -60,7 +61,7 @@ fn boot_as(
             before,
             profile,
             no_pick,
-            |_, dir| dir.to_path_buf(),
+            |_, dir| Ok(dir.to_path_buf()),
         )
     })
 }
@@ -134,7 +135,7 @@ fn callghost_is_not_carried_without_install_readonly_or_boot_target() {
     let dir = TempPath::under_target("startup-flow-nar");
     let readonly = BeforeBootEnv {
         readonly: true,
-        alert_suppressed: true,
+        ..QUIET
     };
     let pointed = BootRequest {
         ghost: Some("g1".to_owned()),
@@ -389,4 +390,132 @@ fn nothing_carried_places_nothing_and_logs_nothing() {
             .is_none()
     );
     assert!(events_named(&events, "startup_install_carried").is_empty());
+}
+
+/// 入れ先 `exe` のゴースト `g1` を直に指した起動を 1 回。`user_root` は並びに書ける根を入れるか。
+fn boot_direct(
+    tmp: &TempPath,
+    user_root: bool,
+    install_side: InstallSide,
+    request: &BootRequest,
+) -> Result<BootResolved, AlertScene> {
+    let mut found = areka_session::roots::single_env(tmp.child("exe")).expect("根");
+    if user_root {
+        found.roots = BasewareRoots::new(vec![
+            areka_ghost::BasewareRoot::user_root(tmp.child("user"), false),
+            areka_ghost::BasewareRoot::new(tmp.child("exe")),
+        ]);
+    }
+    let before = BeforeBootEnv {
+        install_side,
+        ..QUIET
+    };
+    let profile = tmp.child("app-profile");
+    boot_as(
+        Ok(found),
+        &profile,
+        &mut StartupInstall::default(),
+        request,
+        before,
+    )
+    .0
+}
+
+/// 入れ先 `exe`（ゴースト `g1` と既定のバルーン）と書ける根 `user`、入れ先を守る値。
+fn install_tree(label: &str) -> (TempPath, InstallSide) {
+    let tmp = TempPath::under_target(label);
+    put_ghost(&tmp.child("exe").join("ghost").join("g1"));
+    crate::session_tests::write_descript(
+        &tmp.child("exe")
+            .join("balloon")
+            .join(DEFAULT_BALLOON_FOLDER),
+        "name,B",
+    );
+    std::fs::create_dir_all(tmp.child("user")).expect("フォルダを組む");
+    let sealed = InstallSide::Sealed {
+        dir: tmp.child("exe"),
+    };
+    (tmp, sealed)
+}
+
+fn positional(dir: &Path) -> BootRequest {
+    BootRequest {
+        positional_ghost: Some(dir.to_path_buf()),
+        ..Default::default()
+    }
+}
+
+/// `dir` の、今のフォルダからの相対パス。
+fn relative(dir: &Path) -> PathBuf {
+    let here = std::env::current_dir().expect("今のフォルダ");
+    let shared = here
+        .ancestors()
+        .find(|up| dir.starts_with(up))
+        .expect("同じドライブ");
+    let ups = here.strip_prefix(shared).unwrap().components().count();
+    std::iter::repeat_n("..", ups)
+        .collect::<PathBuf>()
+        .join(dir.strip_prefix(shared).unwrap())
+}
+
+/// 入れ先のゴーストを直に指した起動は、どの綴りでも告知の場面で止まり、入れ先にも書ける根にも何も書かない。
+#[test]
+fn ghost_pointed_inside_the_install_folder_stops_the_boot_in_any_spelling() {
+    let (tmp, sealed) = install_tree("startup-flow-direct");
+    let g1 = tmp.child("exe").join("ghost").join("g1");
+    let verbatim = PathBuf::from(format!(r"\\?\{}", g1.display()));
+    let link = tmp.child("links").join("g1");
+    crate::session_tests::junction(&link, &g1);
+    let near = relative(&g1);
+    assert!(near.is_relative() && near.is_dir(), "{}", near.display());
+    let by_option = |dir: &Path| BootRequest {
+        ghost: Some(dir.display().to_string()),
+        ..Default::default()
+    };
+    let exe_before = crate::session_tests::tree(&tmp.child("exe"));
+    let place = tmp.child("user").join("ghost").join("g1");
+    for (request, dir) in [
+        (positional(&g1), &g1),
+        (positional(&near), &near),
+        (positional(&verbatim), &verbatim),
+        (positional(&link), &link),
+        (by_option(&g1), &g1),
+        (by_option(&verbatim), &verbatim),
+        (by_option(&link), &link),
+    ] {
+        let got = boot_direct(&tmp, true, sealed.clone(), &request).map(|_| ());
+        let reason = format!("入れ先のゴーストは直に起こせません: {}", dir.display());
+        assert_eq!(
+            got,
+            Err(AlertScene::MemoryWrite {
+                failure: PersistFailure {
+                    scope: PersistScope::Ghost,
+                    dir: Some(place.clone()),
+                    keys: vec![],
+                    cause: PersistFailureCause::Io(reason),
+                },
+                moment: WriteMoment::Boot,
+            })
+        );
+    }
+    assert_eq!(crate::session_tests::tree(&tmp.child("exe")), exe_before);
+    let mut written = std::fs::read_dir(tmp.child("user")).expect("書ける根");
+    assert!(written.next().is_none());
+}
+
+/// 守らない走り・書ける根の印が無い並び（`AREKA_ROOT`）・入れ先の外のゴーストは、直に指して起こせる。
+#[test]
+fn ghost_pointed_directly_boots_when_not_guarded_or_outside() {
+    let (tmp, sealed) = install_tree("startup-flow-direct-ok");
+    let g1 = tmp.child("exe").join("ghost").join("g1");
+    let outside = tmp.child("work").join("g1");
+    put_ghost(&outside);
+    for (user_root, side, dir) in [
+        (true, InstallSide::Open, &g1),
+        (false, sealed.clone(), &g1),
+        (true, sealed, &outside),
+    ] {
+        let got = boot_direct(&tmp, user_root, side, &positional(dir));
+        assert_eq!(route(got), (GhostRoute::Argv, dir.clone()));
+    }
 }

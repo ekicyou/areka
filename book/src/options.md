@@ -188,6 +188,7 @@ areka.exe --install C:\work\my.nar --option callghost,deletesource
 - 置き場にゴーストがいなかったときは、入ったゴーストが最初に起動します。
 - 入らなかったときは残ります。入ったのに消せなかったときも残り、次の起動でもう一度入ります。
 - `--install` も書いたときは `initial_install.nar` が先に入ります。
+- `initial_install.nar` が働くのは、zip 版と winget で入れた areka だけです。Microsoft Store から入れた areka では、入りません。
 - `callghost` で呼ばれるのは、`--install` で入れたゴーストだけです。`deletesource` は、書いても書かなくても変わりません。
 - winget で入れたときに置く場所は、`areka` と打って動く本体の `areka.exe` があるフォルダです。普通に入れたときは、`%LOCALAPPDATA%\Microsoft\WinGet\Packages` の中の、名前が `Areka.Areka.Portable` で始まるフォルダです。
 

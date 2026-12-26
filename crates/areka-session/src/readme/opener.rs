@@ -22,6 +22,7 @@ use crate::ghost_session::GhostSeats;
 use crate::ghost_switch::{GhostSpec, resolve_switch_target};
 use crate::log_history::TARGET_ERROR;
 use areka_placement::seat::GhostSeatId;
+use areka_runtime::script_impact::ImpactStamp;
 use areka_runtime::shell_balloon_resolve::{
     balloon_candidates, find_by_name_or_folder, shell_candidates_in,
 };
@@ -33,6 +34,8 @@ pub(crate) struct OpenContext {
     pub runner: TalkRunner,
     /// ベースウェアの根の並び（BootContext が無ければ None）。
     pub baseware: Option<areka_ghost::BasewareRoots>,
+    /// 台本の開く系のタグなら、段と出どころ。
+    pub impact: Option<ImpactStamp>,
 }
 
 /// 解決の失敗。
@@ -89,6 +92,7 @@ pub(crate) fn execute(port: &mut dyn OsPort, job: OpenJob) {
         context: ctx,
     } = job;
     let kind = dest.target.kind().as_str();
+    let (impact, by, security_level) = impact_fields(ctx.impact.as_ref());
     let call = match resolve(&dest, &ctx, port) {
         Ok(call) => call,
         Err(failure) => {
@@ -96,6 +100,9 @@ pub(crate) fn execute(port: &mut dyn OsPort, job: OpenJob) {
                 target: TARGET_ERROR,
                 ghost = %ctx.runner.name,
                 event = "open_external_failed",
+                impact,
+                by,
+                security_level,
                 kind,
                 destination = %dest.written,
                 tag = %dest.tag,
@@ -119,6 +126,9 @@ pub(crate) fn execute(port: &mut dyn OsPort, job: OpenJob) {
     };
     tracing::info!(
         event = "open_external",
+        impact,
+        by,
+        security_level,
         kind,
         destination = %resolved,
         ghost = %ctx.runner.name,
@@ -204,23 +214,34 @@ pub fn runner_of(world: &World, seat: GhostSeatId) -> Option<TalkRunner> {
 /// 席にゴーストが居ない・[`Opener`] が無い・送れない（スレッドが落ちた）は `error!` 1 行で捨てる。
 pub(crate) fn submit(world: &World, seat: GhostSeatId, destination: Destination) {
     let Some(runner) = runner_of(world, seat) else {
-        dropped(None, &destination, "no_ghost");
+        dropped(None, &destination, "no_ghost", None);
         return;
     };
-    submit_for_talk(world, destination, runner);
+    submit_for_talk(world, destination, runner, None);
 }
 
 /// 台本の開く要求の入口（UI スレッド）。`GhostSeats` を引かない。
 ///
 /// [`Opener`] が無い・送れない（スレッドが落ちた）は `error!` 1 行で捨てる。
-pub(crate) fn submit_for_talk(world: &World, destination: Destination, runner: TalkRunner) {
+pub(crate) fn submit_for_talk(
+    world: &World,
+    destination: Destination,
+    runner: TalkRunner,
+    impact: Option<ImpactStamp>,
+) {
     let Some(opener) = world.get_resource::<Opener>() else {
-        dropped(Some(&runner.name), &destination, "no_opener");
+        dropped(
+            Some(&runner.name),
+            &destination,
+            "no_opener",
+            impact.as_ref(),
+        );
         return;
     };
     let context = OpenContext {
         runner,
         baseware: world.get_resource::<BootContext>().map(|c| c.roots.clone()),
+        impact,
     };
     if let Err(mpsc::SendError(job)) = opener.tx.send(OpenJob {
         destination,
@@ -230,22 +251,41 @@ pub(crate) fn submit_for_talk(world: &World, destination: Destination, runner: T
             Some(&job.context.runner.name),
             &job.destination,
             "disconnected",
+            job.context.impact.as_ref(),
         );
     }
 }
 
 /// 入口で捨てた 1 件を記録する（ゴーストが居れば名も付ける）。
-fn dropped(ghost: Option<&str>, dest: &Destination, reason: &'static str) {
+fn dropped(
+    ghost: Option<&str>,
+    dest: &Destination,
+    reason: &'static str,
+    impact: Option<&ImpactStamp>,
+) {
+    let (impact, by, security_level) = impact_fields(impact);
     tracing::error!(
         target: TARGET_ERROR,
         ghost,
         event = "open_external_dropped",
+        impact,
+        by,
+        security_level,
         kind = dest.target.kind().as_str(),
         destination = %dest.written,
         tag = %dest.tag,
         reason,
         "[readme] dropped a request to open a destination"
     );
+}
+
+/// 記録の欄 `impact`・`by`・`security_level`（`None` の欄は記録に出ない）。
+fn impact_fields(stamp: Option<&ImpactStamp>) -> (Option<&str>, Option<&str>, Option<&str>) {
+    (
+        stamp.map(|s| s.impact.as_str()),
+        stamp.map(|s| s.caller.by()),
+        stamp.and_then(|s| s.caller.level()),
+    )
 }
 
 /// `mailto:` の前置き（大文字小文字を区別しない）。
@@ -411,6 +451,10 @@ mod tests;
 #[cfg(test)]
 #[path = "opener_execute_tests.rs"]
 mod execute_tests;
+
+#[cfg(test)]
+#[path = "opener_impact_tests.rs"]
+mod impact_tests;
 
 #[cfg(test)]
 #[path = "opener_submit_tests.rs"]

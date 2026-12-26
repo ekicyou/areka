@@ -6,7 +6,9 @@
 //! 根は `TempPath::under_target`（ワークツリーの `target\test-roots\` の下）。
 
 use crate::session_tests::{no_pick, resolve_boot_from};
+use areka_session::boot_config::PrepareGhost;
 use areka_session::boot_resolve::{BalloonRoute, GhostRoute, seed_session_mark};
+use areka_session::roots::user_root::CopyRefused;
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use temp_path_kit::TempPath;
@@ -19,14 +21,12 @@ thread_local! {
 }
 
 /// 偽の写しの口: 受け取ったフォルダを数え、決めておいた答えを返す。
-fn fake_copy(_roots: &areka_ghost::BasewareRoots, dir: &Path) -> PathBuf {
+fn fake_copy(_roots: &areka_ghost::BasewareRoots, dir: &Path) -> Result<PathBuf, CopyRefused> {
     CALLS.with(|c| c.borrow_mut().push(dir.to_path_buf()));
-    ANSWER
-        .with(|a| a.borrow().clone())
-        .unwrap_or_else(|| dir.to_path_buf())
+    ANSWER.with(|a| Ok(a.borrow().clone().unwrap_or_else(|| dir.to_path_buf())))
 }
 
-fn never_copy(_roots: &areka_ghost::BasewareRoots, dir: &Path) -> PathBuf {
+fn never_copy(_roots: &areka_ghost::BasewareRoots, dir: &Path) -> Result<PathBuf, CopyRefused> {
     panic!(
         "起動の引数で渡したゴーストを写しの口へ通した: {}",
         dir.display()
@@ -67,7 +67,7 @@ fn fixture(tmp: &TempPath, folder: &str) -> PathBuf {
 fn boot(
     tmp: &TempPath,
     args: &[String],
-    prepare: fn(&areka_ghost::BasewareRoots, &Path) -> PathBuf,
+    prepare: PrepareGhost,
 ) -> areka_session::boot_config::BootResolved {
     resolve_boot_from(
         areka_session::roots::single_env(tmp.path().to_path_buf()),

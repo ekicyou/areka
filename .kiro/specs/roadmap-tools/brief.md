@@ -1,6 +1,6 @@
 # Brief: roadmap-tools
 
-> 2026-12-25 `/kiro-discovery` で起票。出どころは小物ツールの聞き取り（`../real-run-parts/hearing.md` の C）。困った事実は、各セッションの申告による。
+> 2026-12-25 `/kiro-discovery` で起票。出どころは小物ツールの聞き取り（`../completed/real-run-parts/hearing.md` の C）。困った事実は、各セッションの申告による。
 
 ## Problem
 

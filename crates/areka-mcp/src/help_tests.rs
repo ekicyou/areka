@@ -5,6 +5,7 @@ use std::path::Path;
 use serde_json::{Value, json};
 
 use super::{BRIDGE_EXE_FILE_NAME, help_html};
+use crate::bridge_command::BridgeView;
 use crate::port::{DEFAULT_PORTS, FALLBACK_STEPS, PORT_ENV, candidates_from_env_value};
 use crate::tools::{OWN_TABLE, spec_from_definition};
 
@@ -130,7 +131,7 @@ const BRIDGE_PATH: &str = r"C:\Program Files\R&D tools\areka-mcp-bridge.exe";
 /// パスと同じ・`env` に `AREKA_MCP_PORT` がその番号で載る。頁の上では `&` が置き換えてある。
 #[test]
 fn desktop_example_carries_the_path_and_the_port_outside_the_defaults() {
-    let html = help_html(12345, Some(Path::new(BRIDGE_PATH)));
+    let html = help_html(12345, Some(BridgeView::Path(Path::new(BRIDGE_PATH))));
 
     assert_eq!(
         desktop_example(&html),
@@ -155,7 +156,7 @@ fn desktop_example_has_no_env_on_every_default_candidate() {
     let defaults = candidates_from_env_value(None);
     assert_eq!(defaults.len(), 20);
     for port in defaults {
-        let html = help_html(port, Some(Path::new(BRIDGE_PATH)));
+        let html = help_html(port, Some(BridgeView::Path(Path::new(BRIDGE_PATH))));
         assert_eq!(
             desktop_example(&html),
             json!({ "mcpServers": { "areka": { "command": BRIDGE_PATH } } }),
@@ -171,7 +172,7 @@ fn desktop_example_has_no_env_on_every_default_candidate() {
 /// 「今後の版」の文は無い。置き場を渡したときは置き換えの文も無い。
 #[test]
 fn desktop_section_tells_where_to_write_and_to_restart() {
-    let html = help_html(12345, Some(Path::new(BRIDGE_PATH)));
+    let html = help_html(12345, Some(BridgeView::Path(Path::new(BRIDGE_PATH))));
     let section = desktop_section(&html);
 
     assert!(
@@ -218,5 +219,22 @@ fn desktop_example_without_a_path_shows_the_file_name_and_asks_to_replace_it() {
         desktop_section(&html)
             .contains("areka.exe と同じフォルダにある中継の絶対パスに置き換えてください"),
         "{html}"
+    );
+}
+
+/// 別名が見つからないときは、設定例に別名のパスを載せたまま、設定例のすぐ下に有効にする方法を足す。
+#[test]
+fn a_missing_alias_adds_how_to_turn_it_on_under_the_example() {
+    let path = Path::new(BRIDGE_PATH);
+    let missing = help_html(12345, Some(BridgeView::AliasMissing(path)));
+    let note = format!(
+        "<p>Windows の「設定」で「アプリ実行エイリアス」を開き、<code>{BRIDGE_EXE_FILE_NAME}</code> を有効にしてください。</p>\n"
+    );
+    let section = desktop_section(&missing);
+    let (_, below) = section.split_once("</code></pre>\n").expect("設定例が在る");
+    assert!(below.starts_with(&note), "{missing}");
+    assert_eq!(
+        missing.replacen(&note, "", 1),
+        help_html(12345, Some(BridgeView::Path(path)))
     );
 }

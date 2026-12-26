@@ -356,3 +356,82 @@ fn switch_target_and_default_running_elsewhere_take_the_seat_down() {
         "(断り・既定がほかに居る・起動・A の席が残る・終了の指示): {events:?}"
     );
 }
+
+/// 入れ先を守る World で既定へ戻す（同梱の既定ゴーストは入れ先にだけ在り、書ける根は入れ先の外）。`blocked` なら写しを失敗させる。
+/// 返すのは（World・記録・写し先・入れ先の木が変わらなかったか）。
+fn fall_back_sealed(
+    tmp: &TempPath,
+    user_tmp: &TempPath,
+    blocked: bool,
+    readonly: bool,
+) -> (World, Vec<CapturedEvent>, std::path::PathBuf, bool) {
+    use crate::readonly::tests::tree;
+    let default = crate::boot_resolve::DEFAULT_GHOST_FOLDER;
+    let root = root_with(tmp, &["A", "B", default]);
+    let install = tmp.child("ghost");
+    let user = user_tmp.child("user");
+    std::fs::create_dir_all(&user).unwrap();
+    if blocked {
+        std::fs::write(user.join("ghost"), "x").unwrap();
+    }
+    let mut world = switching_world(&root, "B");
+    world.resource_mut::<BootContext>().roots = areka_ghost::BasewareRoots::new(vec![
+        BasewareRoot::user_root(user.clone(), false),
+        root.clone(),
+    ]);
+    world.insert_resource(crate::package::InstallSide::Sealed {
+        dir: root.dir().to_path_buf(),
+    });
+    if readonly {
+        world.insert_resource(crate::readonly::ReadOnlyRun);
+    }
+    let before = tree(&install);
+    let ((), events) = capture(|| switch_to_default(&mut world, GhostSeatId::FIRST, "B"));
+    let kept = tree(&install) == before;
+    (world, events, user.join("ghost").join(default), kept)
+}
+
+fn boot_dirs(events: &[CapturedEvent]) -> Vec<String> {
+    events
+        .iter()
+        .filter(|e| e.field_str("event") == Some("ghost_switch_boot_failed"))
+        .map(|e| e.field("dir").unwrap_or_default().to_owned())
+        .collect()
+}
+
+#[test]
+fn a_refused_copy_of_the_default_ghost_is_fatal_without_booting_it() {
+    let tmp = TempPath::under_target("ghost-switch-default-refused");
+    let user = TempPath::under_target("ghost-switch-default-refused-user");
+    let (world, events, _, kept) = fall_back_sealed(&tmp, &user, true, false);
+
+    assert_eq!(boot_dirs(&events), Vec::<String>::new(), "{events:?}");
+    assert_eq!(count_event(&events, "user_data_copy_failed"), 1);
+    assert_eq!(count_event(&events, "install_folder_refused"), 1);
+    assert!(kept, "入れ先の木は変わらない");
+    assert_fatal(&world, &events);
+    let ExitOrigin::GhostFallbackFailed(fault) = &world.resource::<FirstExit>().0 else {
+        panic!("既定へ戻せなかった終わりになる");
+    };
+    assert!(fault.reason.contains("を起こせなかった"), "{fault:?}");
+}
+
+/// 起動入力の作り口が無いので起こす試みは倒れ、その `dir` が起こそうとしたフォルダを答える。
+#[test]
+fn the_default_ghost_boots_from_the_copy_when_sealed_and_from_the_original_when_readonly() {
+    let tmp = TempPath::under_target("ghost-switch-default-copied");
+    let user = TempPath::under_target("ghost-switch-default-copied-user");
+    let (_, events, copied, kept) = fall_back_sealed(&tmp, &user, false, false);
+    assert_eq!(boot_dirs(&events), [copied.display().to_string()]);
+    assert!(kept);
+
+    let tmp = TempPath::under_target("ghost-switch-default-readonly");
+    let user = TempPath::under_target("ghost-switch-default-readonly-user");
+    let (_, events, copied, kept) = fall_back_sealed(&tmp, &user, false, true);
+    let bundled = tmp
+        .child("ghost")
+        .join(crate::boot_resolve::DEFAULT_GHOST_FOLDER);
+    assert_eq!(boot_dirs(&events), [bundled.display().to_string()]);
+    assert!(!copied.exists() && kept, "写しは 1 つもできない");
+    assert_eq!(count_event(&events, "install_folder_refused"), 0);
+}

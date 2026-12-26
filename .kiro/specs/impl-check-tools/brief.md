@@ -1,6 +1,6 @@
 # Brief: impl-check-tools
 
-> 2026-12-25 `/kiro-discovery` で起票。出どころは小物ツールの聞き取り（`../real-run-parts/hearing.md` の B）。困った事実は、各セッションの申告による。
+> 2026-12-25 `/kiro-discovery` で起票。出どころは小物ツールの聞き取り（`../completed/real-run-parts/hearing.md` の B）。困った事実は、各セッションの申告による。
 
 ## Problem
 
@@ -76,3 +76,7 @@
 - 触るファイル: `tools/` の新しい道具と自己検査、使い方の文書。足すなら `kiro-impl` の `SKILL.md` と `templates/` の 2 つ。クレートと `Cargo.lock` には触らない（PowerShell か Python で作る場合）。
 - 重なり: `crate-tangle-owners` と `msix-*` の spec とは無い。`real-run-parts` とは、2 本とも `kiro-impl` の文と `doc/testing.md` を直すときに重なる。同じウェーブなら、`kiro-impl` の文はこの spec が受け持ち、`real-run-parts` は `doc/` だけに書く。
 - 規模: 5〜7 タスク。静かな机も長い走りも要らない（自己検査は小さな検体で回す）。優先度の区分: A。要件定義のモデル: Opus。クラウドで文書を作れる。分割の案: 無し。
+
+## `real-run-parts` からの申し送り
+
+- `kiro-impl` の文を直すときに、マウスかキーボードを奪う走りには「触らないで」の帯が要ることと、呼び方の在る文書（`doc/impl-watch.md`・`doc/testing.md`）を、実装係への文に 1 行足す。`real-run-parts` は `kiro-impl` の文に触らない。

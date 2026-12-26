@@ -1,0 +1,22 @@
+{
+  "feature_name": "msix-app-identity",
+  "created_at": "2026-12-23T10:36:00Z",
+  "updated_at": "2026-12-26T12:26:11Z",
+  "language": "ja",
+  "phase": "completed",
+  "approvals": {
+    "requirements": {
+      "generated": true,
+      "approved": true
+    },
+    "design": {
+      "generated": true,
+      "approved": true
+    },
+    "tasks": {
+      "generated": true,
+      "approved": true
+    }
+  },
+  "ready_for_implementation": true
+}

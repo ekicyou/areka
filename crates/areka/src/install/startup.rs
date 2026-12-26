@@ -4,17 +4,38 @@
 
 use std::path::{Path, PathBuf};
 
-use areka_ghost::BasewareRoots;
+use areka_ghost::{BasewareRoots, StoreKind};
 use bevy_ecs::world::World;
 
 use super::before_boot_ports::BootPorts;
 use super::procedure::{ArchiveEnd, run_order};
 use super::{InstallOrder, InstallOrigin};
 use crate::cli::InstallArgs;
+use areka_session::boot_config::PrepareGhost;
 use areka_session::boot_request::BootRequest;
+use areka_session::package::InstallSide;
+use areka_session::roots::user_root::refuse_unless_outside;
 
 /// exe の隣に置くと起動のたびに 1 回だけ入れる書庫の名前（大小を問わない）。
 pub(crate) const INITIAL_INSTALL_FILE: &str = "initial_install.nar";
+
+/// `initial_install.nar` を見るフォルダ。MSIX 版は入れ先が読み取り専用なので見ない（在れば記録だけ残す）。
+fn initial_install_dir(msix: bool, exe_dir: Option<PathBuf>) -> Option<PathBuf> {
+    if !msix {
+        return exe_dir;
+    }
+    if let Some(path) = exe_dir
+        .map(|dir| dir.join(INITIAL_INSTALL_FILE))
+        .filter(|path| path.is_file())
+    {
+        tracing::info!(
+            event = "initial_install_ignored",
+            initial_install = %path.display(),
+            "[install] MSIX 版なので initial_install.nar は入れず、消しません"
+        );
+    }
+    None
+}
 
 /// 起動の依頼の持ち物（`main` が起動の解決の前に作って持ち、[`install`] で控えを World へ移して落とす）。
 #[derive(Debug, Default)]
@@ -33,7 +54,7 @@ struct Pending {
     archives: Vec<PathBuf>,
     call_ghost: bool,
     delete_source: bool,
-    /// exe の本当の場所のフォルダ（解けなければ None＝`initial_install.nar` を見ない）。
+    /// exe の本当の場所のフォルダ（解けないときと MSIX 版は None＝`initial_install.nar` を見ない）。
     exe_dir: Option<PathBuf>,
 }
 
@@ -81,7 +102,9 @@ pub(crate) struct CarriedInstall {
 impl StartupInstall {
     /// `main` から 1 度だけ（`--help`・`--offline-dump` の早い戻りの後・起動の解決の前）。
     pub(crate) fn new(args: InstallArgs) -> StartupInstall {
-        StartupInstall::new_with(args, areka_session::roots::user_root::exe_dir())
+        let exe_dir = areka_session::roots::user_root::exe_dir();
+        let exe_dir = initial_install_dir(areka_session::package::is_msix(), exe_dir);
+        StartupInstall::new_with(args, exe_dir)
     }
 
     /// `new` の中身（テストは exe の隣の代わりに `target\` の下のフォルダを渡す）。areka はどこでも
@@ -124,7 +147,7 @@ impl StartupInstall {
         &mut self,
         roots: &BasewareRoots,
         request: &BootRequest,
-        before: BeforeBootEnv,
+        before: &BeforeBootEnv,
     ) -> Option<String> {
         let pending = self.pending.take()?;
         let orders: Vec<InstallOrder> = [
@@ -176,7 +199,7 @@ impl StartupInstall {
         roots: &BasewareRoots,
         orders: &[InstallOrder],
         delete_source: bool,
-        before: BeforeBootEnv,
+        before: &BeforeBootEnv,
     ) -> Vec<ArchiveEnd> {
         let mut args_ends = Vec::new();
         let mut ports = BootPorts::new(roots.clone(), before.alert_suppressed);
@@ -215,11 +238,13 @@ impl StartupInstall {
     }
 }
 
-/// 起動の前の道が読むプロセスの旗（本番は `readonly::is_on` と、告知の抑止または有界の自動終了）。
-#[derive(Clone, Copy)]
+/// 起動の前の道が読むプロセスの旗（本番は `readonly::is_on` と、告知の抑止または有界の自動終了と、
+/// `package::install_side`）。
+#[derive(Clone)]
 pub(crate) struct BeforeBootEnv {
     pub readonly: bool,
     pub alert_suppressed: bool,
+    pub install_side: InstallSide,
 }
 
 /// 本物の口（`main` から 1 回）。env・記憶・exe の場所・読み取りだけの旗・告知の抑止を読み、
@@ -232,6 +257,7 @@ pub(crate) fn resolve_boot(
     let before = BeforeBootEnv {
         readonly: areka_session::readonly::is_on(),
         alert_suppressed: areka_session::alert::alerts_suppressed(),
+        install_side: areka_session::package::install_side(),
     };
     resolve_boot_with_env(
         areka_session::roots::resolve_roots(&app_profile_dir),
@@ -247,7 +273,7 @@ pub(crate) fn resolve_boot(
 /// 中身（テストは根の結果・旗・選び方を差し込む）。根が決まれば起動の前の道を通し、決まらなければ
 /// 入れる物があれば取り出して warn `startup_install_not_submitted`（`reason=root_missing`）を 1 件残す。どちらの後も
 /// 起動の解決へ進む（根の記録と告知の場面は `resolve_boot_with` が出す）。`callghost` の相手は起動の選びへ渡さず
-/// `startup` に残す。
+/// `startup` に残す。写さずに起こす（直に指された）ゴーストが入れ先の中なら、決まった後にここで止める。
 pub(crate) fn resolve_boot_with_env(
     resolved: Result<areka_session::roots::ResolvedRoots, areka_session::roots::RootError>,
     request: &BootRequest,
@@ -255,11 +281,11 @@ pub(crate) fn resolve_boot_with_env(
     before: BeforeBootEnv,
     app_profile_dir: &Path,
     pick: fn(usize) -> usize,
-    prepare_ghost: fn(&BasewareRoots, &Path) -> PathBuf,
+    prepare_ghost: PrepareGhost,
 ) -> Result<areka_session::boot_config::BootResolved, areka_session::alert::AlertScene> {
     match &resolved {
         Ok(found) => {
-            startup.call_after_boot = startup.run_before_boot(&found.roots, request, before)
+            startup.call_after_boot = startup.run_before_boot(&found.roots, request, &before)
         }
         Err(_) => {
             if let Some(pending) = startup.pending.take() {
@@ -267,13 +293,22 @@ pub(crate) fn resolve_boot_with_env(
             }
         }
     }
-    areka_session::boot_config::resolve_boot_with(
+    let booted = areka_session::boot_config::resolve_boot_with(
         resolved,
         request,
         app_profile_dir,
         pick,
         prepare_ghost,
+    )?;
+    let (_, ghost, _, _, found, _) = &booted;
+    refuse_unless_outside(
+        &before.install_side,
+        &found.roots,
+        StoreKind::Ghost,
+        &ghost.dir,
     )
+    .map_err(|refused| refused.boot_scene("入れ先のゴーストは直に起こせません"))?;
+    Ok(booted)
 }
 
 impl Drop for StartupInstall {

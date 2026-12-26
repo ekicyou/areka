@@ -1,0 +1,4 @@
+--out crates/flele/tests/support/bindings.rs
+--dead-code
+--filter
+  waveOutGetNumDevs

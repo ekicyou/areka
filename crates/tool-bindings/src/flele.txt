@@ -4,8 +4,10 @@
   AudioCategory_GameEffects
   COINIT_MULTITHREADED
   CoInitializeEx
+  CoTaskMemAlloc
   CoUninitialize
   E_INVALIDARG
+  E_OUTOFMEMORY
   E_POINTER
   FreeLibrary
   GetProcAddress
@@ -14,7 +16,7 @@
   IXAudio2Extension::{GetProcessingQuantum}
   IXAudio2MasteringVoice::{GetChannelMask}
   IXAudio2SourceVoice::{GetState, SetFrequencyRatio, Start, Stop, SubmitSourceBuffer}
-  IXAudio2Voice::{DestroyVoice, GetVoiceDetails, SetOutputMatrix, SetVolume}
+  IXAudio2Voice::{DestroyVoice, GetVoiceDetails, SetEffectChain, SetEffectParameters, SetOutputMatrix, SetOutputVoices, SetVolume}
   LOAD_LIBRARY_SEARCH_SYSTEM32
   LoadLibraryExW
   RPC_E_CHANGED_MODE
@@ -22,10 +24,11 @@
   WAVE_FORMAT_IEEE_FLOAT
   XAUDIO2_BUFFER
   XAUDIO2_COMMIT_NOW
+  XAUDIO2_EFFECT_CHAIN
+  XAUDIO2_EFFECT_DESCRIPTOR
   XAUDIO2_END_OF_STREAM
   XAUDIO2_SEND_DESCRIPTOR
   XAUDIO2_USE_DEFAULT_PROCESSOR
   XAUDIO2_VOICE_DETAILS
   XAUDIO2_VOICE_SENDS
   XAUDIO2_VOICE_STATE
-  XAUDIO2_VOICE_USEFILTER

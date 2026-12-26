@@ -438,6 +438,7 @@ fn spec(kind: TargetKind, name: &str) -> TargetSpec {
         name: name.to_owned(),
         descript_homeurl: None,
         alias: false,
+        in_install_folder: false,
     }
 }
 

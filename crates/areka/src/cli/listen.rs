@@ -1,7 +1,10 @@
 //! `--sstp-listen` の値を MCP の待受の候補にする。
 
+use std::ffi::OsStr;
 use std::net::Ipv4Addr;
-use std::path::PathBuf;
+use std::path::Path;
+
+use areka_mcp::{BRIDGE_EXE_FILE_NAME, BridgeCommand};
 
 /// MCP の待受の計画。
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -118,14 +121,29 @@ pub(crate) fn ports_to_try(
     }
 }
 
+/// help のページに載せる中継の場所。MSIX 版の起動なら起動用の別名、ほかは `exe` の隣（None＝場所が取れなかった）。
+pub(crate) fn bridge_command(
+    msix: bool,
+    exe: Option<&Path>,
+    local_app_data: Option<&OsStr>,
+) -> Option<BridgeCommand> {
+    if msix {
+        return Some(BridgeCommand::Alias(areka_session::package::alias_path(
+            local_app_data,
+            BRIDGE_EXE_FILE_NAME,
+        )));
+    }
+    exe.map(|exe| BridgeCommand::Beside(exe.with_file_name(BRIDGE_EXE_FILE_NAME)))
+}
+
 /// MCP の待受を立てる。`Off` は info・`AllRejected` は error を出して何も立てない。
 pub(crate) fn start_mcp(
     plan: &ListenPlan,
     tools: areka_mcp::ToolRegistry,
-    bridge_exe: Option<PathBuf>,
+    bridge: Option<BridgeCommand>,
 ) -> Option<areka_mcp::McpServer> {
     match ports_to_try(plan, areka_mcp::read_port_candidates) {
-        Some(ports) => Some(areka_mcp::start(&ports, tools, bridge_exe)),
+        Some(ports) => Some(areka_mcp::start(&ports, tools, bridge)),
         None if *plan == ListenPlan::Off => {
             tracing::info!(
                 event = "mcp_listen_off",

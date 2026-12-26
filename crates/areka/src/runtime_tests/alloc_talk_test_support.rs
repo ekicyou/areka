@@ -55,6 +55,7 @@ use tracing::dispatcher::DefaultGuard;
 use tracing::subscriber::Interest;
 use tracing::{Dispatch, Metadata, span};
 use wintf::ecs::window::WindowBandQueue;
+use wintf::ecs::world::waking_channel;
 use wintf::ecs::{FrameTime, SizeI, WindowPos};
 use wintf::executor::JoinHandle;
 
@@ -64,6 +65,8 @@ use super::{
     GpuPermit, LoopDriver, Progress, ScriptedShioriHandle, SeatChoices, SpineHarness,
     pump_until_idle, shell_target, wait_until_paced,
 };
+use crate::install::install_cue::InstallCueSink;
+use crate::update::update_cue::UpdateCueSink;
 
 /// 起動の面は [`SHORT`] の終わりの面と同じにする（1 回目の [`SHORT`] も 2 回目と同じ面の切替を通る）。
 const BOOT: &str = r"\0\s[1000]\1\s[10]\e";
@@ -370,10 +373,15 @@ impl TalkRig {
             SeatChoices {
                 seat_with_kanade: wiring.seat_with_kanade,
                 boxes: wiring.boxes,
-                extra_sinks: vec![Box::new(TalkProbe {
-                    gate: Arc::clone(&gate),
-                    playing: false,
-                })],
+                // 台本ごとに出どころの控えを作る受け口も並べ、その控えが残らないことまで数える。
+                extra_sinks: vec![
+                    Box::new(InstallCueSink::with_readonly(waking_channel().0, false)),
+                    Box::new(UpdateCueSink::with_readonly(waking_channel().0, false)),
+                    Box::new(TalkProbe {
+                        gate: Arc::clone(&gate),
+                        playing: false,
+                    }),
+                ],
                 ..SeatChoices::default()
             },
         );

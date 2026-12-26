@@ -31,6 +31,7 @@ fn fixture(label: &str) -> Fixture {
             origin: UserRootOrigin::EnvVar,
         }),
         reason: Reason::EnvVar,
+        unusable: None,
     };
     Fixture {
         _tmp: tmp,
@@ -62,6 +63,7 @@ fn undecidable_place_falls_back_under_dot_on_both_branches() {
     let layout = Layout {
         user_root: None,
         reason: Reason::Neither,
+        unusable: None,
     };
     let dot = std::path::Path::new(".").join("profile").join("areka");
     for readonly in [false, true] {

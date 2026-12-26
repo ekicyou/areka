@@ -153,7 +153,7 @@ fn unrelated_info_is_not_kept() {
 }
 
 #[test]
-fn rules_table_is_these_fourteen_rows_in_order() {
+fn rules_table_is_these_fifteen_rows_in_order() {
     let rows: Vec<(&str, Kind, bool)> = RULES.iter().map(|r| (r.target, r.kind, r.exact)).collect();
     assert_eq!(
         rows,
@@ -172,6 +172,7 @@ fn rules_table_is_these_fourteen_rows_in_order() {
             ("ghost-boot", Kind::Status, false),
             ("ghost-shutdown", Kind::Status, false),
             ("areka_session::readme", Kind::Status, false),
+            ("areka::impact", Kind::Status, true),
         ]
     );
 }
@@ -368,6 +369,54 @@ fn kanade_emit_with_three_labels_drafts_as_script_records() {
             (Kind::Script, ghost, label, script)
         );
     }
+}
+
+#[test]
+fn real_impact_records_draft_as_status_records() {
+    use areka_runtime::script_impact::{ImpactCaller, record_command, record_kept_value};
+    let ((), events) = log_capture_kit::capture(|| {
+        record_command(
+            &ImpactCaller::of_tool("sakurascript", "えも"),
+            "execute",
+            &["install", "url", "https://example.com/a.nar"],
+        );
+        record_kept_value(
+            &ImpactCaller::of_tool("set_property", "えも"),
+            "ghost",
+            "areka.scaling.shell",
+            "150",
+        );
+    });
+    let got: Vec<_> = events
+        .iter()
+        .map(|ev| {
+            let fields = ev.fields.iter().map(|(name, v)| FieldText {
+                name,
+                debug: &v.debug,
+                raw: v.str_raw.as_deref(),
+            });
+            draft(ev.level, &ev.target, fields).map(parts)
+        })
+        .collect();
+    let status = |body: &str| {
+        Some((
+            Kind::Status,
+            "STAT".to_owned(),
+            "STAT".to_owned(),
+            body.to_owned(),
+        ))
+    };
+    assert_eq!(
+        got,
+        vec![
+            status(
+                r#"[impact] handed the command to its feature event="script_impact" impact="medium" by="mcp:sakurascript" ghost="えも" tag=\![execute,install,url,https://example.com/a.nar]"#
+            ),
+            status(
+                r#"[impact] wrote a value that is kept until the next start event="tool_impact" impact="medium" by="mcp:set_property" ghost="えも" layer="ghost" property_name="areka.scaling.shell" value="150""#
+            ),
+        ]
+    );
 }
 
 #[test]

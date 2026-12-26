@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use windows_core::HRESULT;
 
 use super::core::Core;
-use super::{Command, Msg, ReplySender};
+use super::{Command, EffectChange, Msg, ReplySender};
 use crate::output::silent::{DEVICE_INVALIDATED, Op, Operation, Probe, SilentOutput};
 use crate::output::{Output, OutputError, OutputEvent, OutputEventSender, OutputFactory, VoiceId};
 use crate::reader::{ChannelLayout, SourceInfo};
@@ -323,6 +323,8 @@ impl OutputFactory for Factory {
 pub(super) struct Rig {
     pub core: Core,
     pub now: i64,
+    /// `flush` に渡す時刻の、最後の伝言の時刻からの遅れ。エンジンのスレッドは、時計を読み直して渡す。
+    pub flush_lag: i64,
     pub outputs: Arc<Mutex<Outputs>>,
     pub readers: Arc<Mutex<Readers>>,
     inbox: Receiver<Msg>,
@@ -341,6 +343,7 @@ impl Rig {
                 sender,
             ),
             now: T0,
+            flush_lag: 0,
             outputs,
             readers,
             inbox,
@@ -399,6 +402,10 @@ impl Rig {
         self.ask(|reply| Command::SetBalance { id, balance, reply })
     }
 
+    pub(super) fn set_effect(&mut self, id: SoundId, change: EffectChange) -> Result<(), Error> {
+        self.ask(|reply| Command::SetEffect { id, change, reply })
+    }
+
     pub(super) fn fade(&mut self, id: SoundId, fade: Fade) -> Result<(), Error> {
         self.ask(|reply| Command::Fade { id, fade, reply })
     }
@@ -445,7 +452,7 @@ impl Rig {
                 self.core.handle(msg, self.now);
                 next = self.inbox.try_recv();
             }
-            self.core.flush(self.now);
+            self.core.flush(self.now + self.flush_lag);
             // 出力の組み立てに掛かった分は、時計も進んでいる。
             self.now = self.now.max(self.core.now);
             next = self.inbox.try_recv();
@@ -547,11 +554,15 @@ pub(super) fn assert_committed(ops: &[Op]) {
         match op {
             Op::Commit => assert!(std::mem::take(&mut waiting), "an empty commit"),
             Op::Start(_) => assert!(!waiting, "started before the commit"),
+            Op::SetBusReverb { .. } => assert!(!waiting, "switched before the commit"),
             Op::SetVoiceGain { .. }
             | Op::SetVoiceMatrix { .. }
             | Op::SetVoiceRatio { .. }
+            | Op::SetVoiceEffects { .. }
             | Op::SetBusGain { .. }
-            | Op::SetMasterGain(_) => waiting = true,
+            | Op::SetMasterGain(_)
+            | Op::SetBusMix { .. }
+            | Op::SetLimiter(_) => waiting = true,
             _ => {}
         }
     }

@@ -789,6 +789,7 @@ fn target(
         name,
         descript_homeurl: homeurl(&descript_dir),
         alias: is_alias_origin(roots, &dir),
+        in_install_folder: false,
         dir,
     };
     tracing::debug!(

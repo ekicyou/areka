@@ -63,7 +63,7 @@ OS の口（WinRT の `Windows.UI.Notifications.Management.UserNotificationListe
 ## 申し送り（`msix-app-identity` より・2026-12-24）
 
 - MSIX 版かどうかは `areka_session::package::is_msix()` で見分ける。別のアプリの identity を持つ起動は zip 版の扱いにし、ポーリングで拾う。
-- 出どころ: `msix-app-identity/design.md`「申し送り」。
+- 出どころ: `completed/msix-app-identity/design.md`「申し送り」。
 
 ## 2026-12-26 棚卸64の再測定（main 08c717402）
 
