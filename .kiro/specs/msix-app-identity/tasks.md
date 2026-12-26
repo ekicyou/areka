@@ -203,7 +203,7 @@
   - _Requirements: 8.1, 8.2, 8.3, 8.4, 8.5, 8.6_
 
 - [ ] 6. 通しの確かめ
-- [ ] 6.1 スタートメニューの項目の条件を合わせ、zip 版が変わらないことを実機の試験で見る
+- [x] 6.1 スタートメニューの項目の条件を合わせ、zip 版が変わらないことを実機の試験で見る
   - 「スタートメニューに登録」の項目が着地しているかを見る。着地していれば、MSIX 版で項目を出さない条件と、MSIX 版・zip 版の 2 通りの試験を足す。していなければコードは足さず、`design.md` の申し送りが今のコードの口の名前と合っていることを確かめる
   - zip の形で、今の実機の試験のうち `smoke_boot_loop_exit`・`startup_install_real_run`・`reactor_real_run` を、期待する値を変えずに走らせる。排他テストの机を取ってから行う
   - 前の 2 本は `cargo test -p areka --test <名前> -- --ignored gui_ --test-threads=1`、`reactor_real_run` は環境変数 `AREKA_REACTOR_REAL_RUN=1` を置いて `cargo test -p areka --test reactor_real_run -- present_ absent_cycle --test-threads=1 --nocapture` で走らせる。どちらの指定も、忘れると中身が走らないまま緑になる
