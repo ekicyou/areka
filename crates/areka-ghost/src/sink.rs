@@ -1,4 +1,4 @@
-//! `LogSink`／`DiscardSink` — 診断既定の記録先コンポーネント（単一出力契約 [`areka_sakura::contract::CueSink`]（＝`dola::cue::CueSink`））。
+//! `LogSink`／`DiscardSink` — 診断既定の記録先コンポーネント（単一出力契約 [`CueSink`](dola::cue::CueSink)）。
 //!
 //! `LogSink` は発火内容を `tracing` へ構造化出力するだけの、複製可能（`Clone`）な診断既定実装。
 //! 蓄積フィールドを一切持たない unit 相当構造体で、旧 sakura の `MockSink`（テスト用・無限蓄積）を
@@ -17,10 +17,7 @@
 //! 独立インスタンスを取得し、再生へ `Vec<Box<dyn CueSink + Send>>` として手渡す
 //! （登録順＝broadcast 順＝決定論）。
 
-pub use areka_sakura::talk_path;
-pub use areka_talk::{GhostPlace, ParallelId, TalkMeta, TalkRunner, TalkSender};
-
-use areka_talk::{ReleaseLine, ScriptOrigin, TalkId};
+use areka_talk::{ParallelId, ReleaseLine, ScriptOrigin, TalkId, TalkMeta};
 use dola::cue::{CueCommand, CueSink, TalkCue};
 
 /// `boot` が要求する複製可能 sink。
@@ -65,7 +62,7 @@ where
 /// `at`（発火時刻）・`actor`（話者スコープ）・`command_kind`（コマンド種別）を
 /// 構造化出力するだけで、状態を一切蓄積しない（無限に稼働し続けても安全）。
 ///
-/// 演者非依存の**単一の出力契約** [`areka_sakura::contract::CueSink`]（＝`dola::cue::CueSink`）を実装する
+/// 演者非依存の**単一の出力契約** [`CueSink`](dola::cue::CueSink)を実装する
 /// （`boot` の broadcast 登録先が要求する形）。broadcast された全 cue を構造化ログへ落とすだけ。
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct LogSink;
@@ -91,7 +88,7 @@ impl CueSink for LogSink {
     }
 }
 
-/// 破棄専用の診断 sink（単一出力契約 [`areka_sakura::contract::CueSink`] を実装する）。
+/// 破棄専用の診断 sink（単一出力契約 [`CueSink`](dola::cue::CueSink) を実装する）。
 ///
 /// `boot` の可変長 sink 列のうち、診断既定の非記録スロットを埋める no-op sink。診断既定 boot は
 /// `vec![LogSink, DiscardSink]` 相当で結線し、`LogSink` を単一の記録先として **cue ごと 1 回ログ**を成立させる
@@ -113,7 +110,7 @@ impl CueSink for DiscardSink {
 /// `CueCommand` の variant 名を返す（ログの `command_kind` フィールド用）。
 ///
 /// 明示的な variant ごとの match により、dola が将来 variant を追加した際に
-/// コンパイラが再検討を強制する（catch-all を置かない・`contract::cue_target_of`
+/// コンパイラが再検討を強制する（catch-all を置かない・`dola::cue::cue_target_of`
 /// と同じ流儀）。
 fn command_kind(command: &CueCommand) -> &'static str {
     match command {

@@ -1,15 +1,13 @@
-//! 契約層（contract）— kanade との授受型・出力契約・cue 写像の宣言。
+//! 契約層（contract）— 再生の受け箱の型・システム変数の凍結像・cue の運搬名。
 //!
-//! kanade（③）・seriko（⑤）・emo（⑥）・ghost-setup が消費するメッセージ／出力／
-//! 終端型を宣言し、cue ドメインの正本型（dola）を re-export する。
-//!
-//! - relevance 分類器 [`cue_target_of`]（cue→演者担当）と配送エンベロープ [`TalkCue`] は
-//!   dola（`dola::cue`）が単一権威として所有し、本層は re-export のみ（二重定義しない）。
-//!   下流は `areka_sakura::contract::*` のパスで参照する。
-//! - [`TalkId`]/[`StartTalk`]/[`TalkDone`]/[`TalkEndReason`]／[`TalkCommand`]/[`ChoiceWaiting`]
-//!   は正本 `areka-talk` からの re-export（kanade↔sakura 授受契約の唯一の物理定義は `areka-talk`）。
-//! - `SakuraMsg`/`TalkHandle` は sakura 固有（kanade↔sakura 契約の外）ゆえ本層に物理定義を置く。
-//! - dola cue 型・parsers 値型は re-export し二重定義しない。
+//! - kanade との授受型（[`TalkId`](areka_talk::TalkId)/[`StartTalk`](areka_talk::StartTalk)/
+//!   [`TalkDone`](areka_talk::TalkDone) ほか）の定義は `areka-talk` にある。
+//! - 出力契約と cue の型（[`CueSink`](dola::cue::CueSink)・[`TalkCue`](dola::cue::TalkCue)・
+//!   担当の分類 [`cue_target_of`](dola::cue::cue_target_of)）の定義は `dola::cue` にある。
+//! - `SakuraMsg`/`TalkHandle` は sakura 固有（kanade↔sakura 契約の外）ゆえ本層に定義を置く。
+
+use areka_talk::{StartTalk, TalkId};
+use dola::TimePoint;
 
 // ── sakura 固有（kanade↔sakura 契約の外・本層に物理定義） ──
 
@@ -39,34 +37,9 @@ pub struct TalkHandle {
     pub actor: areka_actor::ActorHandle,
 }
 
-// ── kanade との授受（正本=areka-talk・re-export） ──
-
-pub use areka_talk::{
-    ChoiceWaiting, StartKind, StartTalk, TalkCommand, TalkDone, TalkEndReason, TalkId,
-};
-
-// 出どころの語彙（正本=areka-talk・受け口の areka が直接の依存なしで使う）。
-pub use areka_talk::{ScriptOrigin, SecurityLevel, SstpKind};
-
-// 付帯情報の型（正本=areka-talk）。
-pub use areka_talk::{AppendHead, ChoiceCarry, GhostPlace, TalkMeta, TalkRunner, TalkSender};
-
-// ── 再輸出（二重定義しない） ──
-//
-// システム変数展開の消費側契約型（正本は `crate::sysvar`）を re-export し、下流は安定パス
+// システム変数展開の消費側契約型（定義は `crate::sysvar`）。下流は安定パス
 // `areka_sakura::contract::*`（＝lib.rs で glob 再輸出）から参照できる（値源非所有・凍結像消費）。
 pub use crate::sysvar::SystemVarSnapshot;
-
-// relevance 分類器 [`cue_target_of`] は dola（`dola::cue::sink`）が単一権威として所有し、
-// 本層は re-export のみ（下流 `areka_sakura::contract::cue_target_of` パスは不変・網羅檻は
-// dola 側 `crates/dola/tests/cue/sink_test.rs` の `cue_target_of_classifies_every_variant`）。
-pub use dola::cue::{
-    ActorKey, BarrierKind, Cue, CueCommand, CuePayload, CueSheet, CueSink, CueTarget,
-    PendingChoice, TalkCue, cue_target_of,
-};
-
-// 合図の欄の型。テストの組み立て（`dola::time::testing`）は本番の道から再公開しない。
-pub use dola::time::{TimeDelta, TimePoint, TimeSpan};
 
 // ── `\C` 追記の運搬名 ──
 
@@ -78,7 +51,7 @@ pub const APPEND_TAG_CARRIER: &str = "\\C";
 /// `\f` 装飾を運ぶ `CueCommand::Custom` のコマンド名（消費側はこの名前で自己選別する）。
 ///
 /// キーごとに typed な cue を新設せず、`\!` コマンドと同じ 1 本の汎用キャリア
-/// （[`CueCommand::command_carrier`]）へ載せる。名前が合わない消費者
+/// （[`CueCommand::command_carrier`](dola::cue::CueCommand::command_carrier)）へ載せる。名前が合わない消費者
 /// （ghost・seriko）は既存の `\!` の規約どおり無視する。
 pub const FONT_TAG_CARRIER: &str = "\\f";
 
