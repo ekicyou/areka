@@ -52,6 +52,8 @@ pub mod scope_build;
 pub mod scope_cue;
 /// スコープの倍率の表と倍率の文字（読み手と倍率の通知が引く）。
 pub mod scope_scale;
+/// 影響の記録（演技を超えるタグと、残る値の書き込み）。
+pub mod script_impact;
 /// 出どころで実行を制限するタグの判定の表。
 pub(crate) mod script_restriction;
 /// 本体の口の束（本体の状態を同期で読み書きする関数のポインタ）。
