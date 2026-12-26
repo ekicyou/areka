@@ -26,10 +26,10 @@ use areka_kanade::{
     ChangeHandoff, ChangeOrigin, ChangeRequest, ChangeTarget, CloseReason, ExecutionSnapshot,
     KanadeConfig, KanadeMsg, KanadeNotice, KanadeStopCause, KanadeStopped, MouseButton,
     MouseEventKind, ShioriCall, ShioriFailure, ShioriFault, ShioriMethod, ShioriMsg, ShioriOutcome,
-    ShioriProbe, StatusQueryReply, TalkCommand, TalkDone, TalkEndReason, TalkId, TranslateSeams,
-    events, spawn_kanade_translating,
+    ShioriProbe, StatusQueryReply, TranslateSeams, events, spawn_kanade_translating,
 };
 use areka_shiori_client::{Charset, Method, RequestHeaders, ShioriRequest, build_request};
+use areka_talk::{TalkCommand, TalkDone, TalkEndReason, TalkId};
 
 use super::common::{
     CallMethod, DEFAULT_TIMEOUT, RecordedCall, command_tag, expected_call, expected_translate,

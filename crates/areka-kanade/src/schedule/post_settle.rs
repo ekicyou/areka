@@ -8,7 +8,7 @@ use super::{
 };
 use crate::host_post::PostTicket;
 use crate::msg::ShioriCall;
-use crate::talk::{TalkEndReason, TalkId};
+use areka_talk::{TalkEndReason, TalkId};
 
 /// `route` の前に取る控え。
 pub(super) struct Before {

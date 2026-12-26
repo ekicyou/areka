@@ -7,7 +7,7 @@ use bevy_ecs::world::World;
 use tracing::{debug, error, info, warn};
 
 use areka_emo_text::actor::{TextLayerRuntime, present_frame};
-use areka_sakura::ActorKey;
+use dola::cue::ActorKey;
 use dola::{TimePoint, TimeSpan};
 use wintf::ecs::world::TickWaker;
 use wintf::ecs::{FrameTime, WindowPos};

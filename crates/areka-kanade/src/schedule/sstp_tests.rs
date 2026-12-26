@@ -17,7 +17,7 @@ use crate::schedule::{
     Action, ChoicePhase, ChoiceState, Input, Phase, State, current_talk_id, step,
 };
 use crate::status::{ExecutionSnapshot, ExecutionStatus};
-use crate::talk::{TalkDone, TalkEndReason, TalkId};
+use areka_talk::{TalkDone, TalkEndReason, TalkId};
 use dola::time::testing::at_ms;
 use tracing::Level;
 

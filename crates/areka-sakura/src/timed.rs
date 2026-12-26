@@ -10,9 +10,8 @@
 //! | `\![set,scaling]` | 2 つの値の形の 3 つ目 | `time`・`wait`・`easing` |
 //! | `\![set,alpha]` | 2 つ目 | `time`・`wait`・`easing` |
 
-use dola::CssEasing;
+use dola::{CssEasing, TimeSpan};
 
-use crate::contract::TimeSpan;
 use crate::duration::ms_to_span;
 
 /// 時間つきの指令の種類。

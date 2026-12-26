@@ -4,7 +4,7 @@ use super::change::is_change_phase;
 use super::{Action, Input, Phase, State, TermCause};
 use crate::change::KanadeNotice;
 use crate::msg::ShioriOutcome;
-use crate::talk::TalkId;
+use areka_talk::TalkId;
 
 /// 台本の控え（[`State`] の 1 欄）。
 #[derive(Default)]

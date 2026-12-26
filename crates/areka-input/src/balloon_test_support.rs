@@ -20,11 +20,12 @@ use areka_parsers::balloon::{
     BalloonModel, Font, FontColor, Origin, ValidRect, WindowPosition, WordWrapPoint,
 };
 use areka_runtime::balloon_hover::BalloonHover;
-use areka_sakura::TalkId;
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue, TimePoint};
 use areka_seriko::{AnimationTable, BindResolver, SurfaceResolver};
+use areka_talk::TalkId;
 use bevy_ecs::hierarchy::ChildOf;
 use bevy_ecs::world::World;
+use dola::TimePoint;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::testing::{at_ms, ms};
 use log_capture_kit::{LineFormat, capture_lines};
 use wintf::ecs::pointer::{DoubleClick, Phase, PointerLeave, PointerState};

@@ -11,8 +11,8 @@ use std::rc::Rc;
 
 use areka_emo_text::place::PlaceKey;
 use areka_emo_text::scroll_marker::WheelLines;
-use areka_sakura::ActorKey;
 use bevy_ecs::prelude::*;
+use dola::cue::ActorKey;
 use wintf::ecs::Input;
 use wintf::ecs::common::{CachedQuery, with_cached_query};
 use wintf::ecs::find_owner_window;

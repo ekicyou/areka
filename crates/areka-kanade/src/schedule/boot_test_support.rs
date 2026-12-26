@@ -2,7 +2,7 @@ use super::*;
 use crate::schedule::step;
 use crate::schedule::translate_test_support::pass_translate;
 use crate::status::ExecutionSnapshot;
-use crate::talk::TalkId;
+use areka_talk::TalkId;
 
 pub(super) use crate::schedule::translate_test_support::config;
 

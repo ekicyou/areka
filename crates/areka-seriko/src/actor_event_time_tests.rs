@@ -11,8 +11,8 @@ use crate::looper::tests::{always_fire, cfg};
 use crate::output::DisplayCommand;
 use crate::test_support::{capture_text, part_frames, table_of, text};
 use areka_emo_compose::{BindSet, PatternState};
-use areka_sakura::{ActorKey, CueCommand};
 use dola::TimeSpan;
+use dola::cue::{ActorKey, CueCommand};
 use dola::time::testing::{at_ms, ms};
 use std::collections::BTreeMap;
 

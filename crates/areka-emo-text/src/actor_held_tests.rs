@@ -9,9 +9,9 @@ use std::ops::ControlFlow;
 use std::sync::{Arc, Mutex};
 
 use areka_emo_compose::BoxName;
-use areka_sakura::contract::{ActorKey, CueCommand, CueSink, TalkCue, TimePoint, TimeSpan};
-use dola::cue::{CueFinding, CueProbe, OriginNotice};
+use dola::cue::{ActorKey, CueCommand, CueFinding, CueProbe, CueSink, OriginNotice, TalkCue};
 use dola::time::testing::{at_ms, delta_ms, ms};
+use dola::{TimePoint, TimeSpan};
 use wintf::ecs::world::tick_waker::testing;
 
 use super::receive_msg;

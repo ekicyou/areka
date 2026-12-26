@@ -41,6 +41,7 @@ wintf = { path = "../../../wintf" }
 areka-emo-text = { path = "../../../areka-emo-text" }
 areka-parsers = { path = "../../../areka-parsers" }
 areka-sakura = { path = "../../../areka-sakura" }
+dola = { path = "../../../dola" }
 
 # crates.io（本線の Cargo.lock と同じ版）
 async-task = { version = "4.7.1", default-features = false }

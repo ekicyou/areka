@@ -22,9 +22,9 @@
 //! 同時に確かめる（`actor_region_warn_tests.rs` と同じ流儀）。
 
 use areka_parsers::balloon::{BalloonModel, parse_str};
-use areka_sakura::contract::ActorKey;
 use bevy_ecs::entity::Entity;
 use bevy_ecs::prelude::World;
+use dola::cue::ActorKey;
 use log_capture_kit::CapturedEvent;
 
 use super::test_support::{

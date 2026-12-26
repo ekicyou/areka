@@ -10,7 +10,7 @@ use dola::time::testing::at_ms;
 use std::sync::{Arc, Mutex};
 
 use areka_emo_compose::{BindSet, Cell, PartKey, PatternState};
-use areka_sakura::ActorKey;
+use dola::cue::ActorKey;
 
 use super::{PartAnim, PartClocks};
 use crate::looper::tests::{RngProbe, counting_rng};

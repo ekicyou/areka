@@ -20,7 +20,7 @@ areka-emo-atlas = { path = "../areka-emo-atlas" }
 areka-emo-compose = { path = "../areka-emo-compose" }
 areka-emo-present = { path = "../areka-emo-present" }
 areka-sylphya = { path = "../areka-sylphya" }
-areka-ghost = { path = "../areka-ghost" }
+areka-user-data = { path = "../areka-user-data" }
 bevy_ecs = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }

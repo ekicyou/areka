@@ -4,12 +4,12 @@
 
 use std::sync::mpsc;
 
-use areka_ghost::sink::{BootCueSink, TalkMeta, TalkSender};
-use areka_kanade::talk::{ScriptOrigin, TalkId};
+use areka_ghost::sink::BootCueSink;
 use areka_parsers::sakura::JUMP_TAG_CARRIER;
 use areka_placement::seat::GhostSeatId;
 use areka_runtime::consumer_ledger::test_support::{carrier_cue, samples};
 use areka_runtime::impact_table::{Impact, impact_of_command};
+use areka_talk::{ScriptOrigin, TalkId, TalkMeta, TalkSender};
 use dola::cue::CueSink as _;
 use log_capture_kit::{CapturedEvent, capture};
 use temp_path_kit::TempPath;

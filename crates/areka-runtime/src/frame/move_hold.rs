@@ -22,7 +22,7 @@ use std::sync::mpsc::Sender;
 use areka_emo_compose::ScaleRatio;
 use areka_emo_present::presenter::ShownOsuwariPoint;
 use areka_emo_present::{EmoPresenter, NeverShown};
-use areka_kanade::talk::{FlowId, ParallelId};
+use areka_talk::{FlowId, ParallelId};
 use dola::TimePoint;
 use tracing::{debug, info};
 use wintf::ecs::world::TickWaker;

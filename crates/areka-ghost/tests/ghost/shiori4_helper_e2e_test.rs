@@ -12,8 +12,8 @@ use areka_ghost::ticker::TickerConfig;
 use areka_ghost::{GhostBootOptions, ShioriWiring, SystemVarWiring, TickerMode, boot};
 use areka_kanade::ShioriBackend;
 use areka_parsers::charset::DefaultEncoding;
-use areka_sakura::contract::CueCommand;
 use areka_shiori_client::{ExitKind, HostAnswer, HostRequestSink};
+use dola::cue::CueCommand;
 use log_capture_kit::{CapturedEvent, capture};
 
 use crate::common::run_bounded_shutdown;

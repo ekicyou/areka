@@ -22,14 +22,13 @@ use areka_emo_text::actor::{ResolvedBalloonText, TextSlotBinding};
 use areka_emo_text::place::TextPlace;
 use areka_ghost::BasewareRoot;
 use areka_kanade::{KanadeMsg, ShioriMethod};
-use areka_sakura::ActorKey;
 use areka_sylphya::store::{MemBackend, StoreBackend};
 use areka_sylphya::{
     PersistKey, PersistScope, ScopeRoots, SylphyaInit, SylphyaParts, load_scope, save_scope,
     spawn_sylphya,
 };
 use bevy_ecs::world::World;
-use dola::cue::{CueCommand, TalkCue};
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use log_capture_kit::{CapturedEvent, capture};
 use tracing::Level;
 

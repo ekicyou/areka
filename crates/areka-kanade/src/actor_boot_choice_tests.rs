@@ -6,8 +6,7 @@ use std::thread;
 use super::spawn_kanade;
 use crate::msg::{ChoiceInput, KanadeConfig, KanadeMsg, ShioriCall, ShioriMsg, ShioriOutcome};
 use crate::schedule::translate_test_support::config;
-use crate::talk::{TalkCommand, TalkId};
-use areka_talk::SecurityLevel;
+use areka_talk::{SecurityLevel, TalkCommand, TalkId};
 use dola::time::testing::at_ms;
 
 const GREETING: &str = r"\q[選ぶ,OnPicked]\e";

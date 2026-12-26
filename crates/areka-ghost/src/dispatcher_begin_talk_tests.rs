@@ -2,9 +2,9 @@
 
 use super::choice_tests::close_and_join;
 use super::*;
-use crate::sink::{TalkMeta, TalkSender};
 use crate::test_support::test_system_vars;
-use areka_sakura::contract::{ScriptOrigin, TalkCue};
+use areka_talk::{ScriptOrigin, TalkMeta, TalkSender};
+use dola::cue::TalkCue;
 use dola::time::testing::at_ms;
 use std::sync::{Arc, Mutex, mpsc};
 

@@ -9,7 +9,7 @@ use super::super::parallel::{start_if, start_of_mut};
 use super::super::talk_origin::of_shown;
 use super::super::{Action, State, start_talk};
 use crate::msg::ChoiceInput;
-use crate::talk::TalkId;
+use areka_talk::TalkId;
 
 /// `script:` の選択肢を受け付けた後の結末を決める。
 ///

@@ -17,10 +17,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use areka_actor::ActorHandle;
-use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_sylphya::store::{MemBackend, StoreBackend, fs_backend};
 use areka_sylphya::{PersistKey, PersistScope, ScopeRoots, SylphyaInit, SylphyaPublisher};
 use areka_sylphya::{load_scope, spawn_sylphya};
+use areka_user_data::profile_areka_root;
 
 use super::resnap_with;
 use super::test_support::PerTargetSizes;

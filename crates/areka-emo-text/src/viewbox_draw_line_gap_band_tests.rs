@@ -31,7 +31,7 @@ use crate::look::{GlyphStyles, StyleId, StyleTable, TextLook};
 use crate::region::{ScaleContract, TextRegion};
 use crate::state::{ChoiceSpan, SpanKind, TextItem, TextLayerConfig};
 use crate::writing::WritingMode;
-use areka_sakura::contract::ActorKey;
+use dola::cue::ActorKey;
 
 /// 測る書体（本番と同じ `FontCatalog::pick` に通す）。先頭が書体の行間を持つ書体。
 const GAP_FONTS: [&str; 3] = ["游ゴシック", "Yu Gothic UI", "ＭＳ ゴシック"];

@@ -23,6 +23,9 @@ dola = { path = "../dola" }
 # ゴースト・kanade・プロパティ・設定の読みの型を起動と切替が名指す（どれもワークスペースの中）。
 areka-ghost = { path = "../areka-ghost" }
 areka-kanade = { path = "../areka-kanade" }
+areka-talk = { path = "../areka-talk" }
+# 台本の開く系のタグの行き先のパスの解き方（`talk_path`）。
+areka-sakura = { path = "../areka-sakura" }
 areka-sylphya = { path = "../areka-sylphya" }
 areka-parsers = { path = "../areka-parsers" }
 areka-seriko = { path = "../areka-seriko" }
@@ -67,10 +70,9 @@ sample-ghost-kit = { path = "../sample-ghost-kit" }
 areka-shiori-client = { path = "../areka-shiori-client" }
 # 表示層の倍率の型（テストと支えが名指す）。
 areka-emo-present = { path = "../areka-emo-present" }
-# テストの World に置く文字層・合成・さくらスクリプトの型（本番の表には要らない・ワークスペースの中）。
+# テストの World に置く文字層・合成の型（本番の表には要らない・ワークスペースの中）。
 areka-emo-text = { path = "../areka-emo-text" }
 areka-emo-compose = { path = "../areka-emo-compose" }
-areka-sakura = { path = "../areka-sakura" }
 # runtime・配置・入力のテストの支えを集めた層のテストにだけ開ける。本番の表の同じ依存に機能を足すだけ。
 areka-runtime = { path = "../areka-runtime", features = ["test-support"] }
 areka-placement = { path = "../areka-placement", features = ["test-support"] }

@@ -13,8 +13,7 @@ use crate::msg::{
     CloseReason, EventId, MouseButton, MouseEventKind, MouseInput, ShioriCall, ShioriFailure,
     ShioriOutcome,
 };
-use crate::talk::{TalkDone, TalkEndReason};
-use areka_talk::SecurityLevel;
+use areka_talk::{SecurityLevel, TalkDone, TalkEndReason};
 use tracing::Level;
 
 const BODY: &str = "本文の印";

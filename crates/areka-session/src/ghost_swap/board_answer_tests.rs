@@ -1,6 +1,6 @@
 //! 別のゴーストへの返事を待ち行列の先頭側へ置く列のテスト。
 
-use areka_kanade::talk::{StartKind, StartTalk, TalkId, TalkSender};
+use areka_talk::{StartKind, StartTalk, TalkId, TalkSender};
 use dola::time::testing::at_ms;
 
 use super::test_support::*;

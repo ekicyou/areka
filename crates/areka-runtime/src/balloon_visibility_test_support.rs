@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 
-use areka_sakura::TalkId;
+use areka_talk::TalkId;
 #[cfg(test)]
 pub(super) use dola::time::testing::{at_ms, delta_ms, ms};
 use dola::{TimePoint, TimeSpan};

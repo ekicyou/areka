@@ -2,7 +2,7 @@ use areka_emo_present::DisplayZoom;
 use std::fs;
 
 use areka_emo_compose::ScaleRatio;
-use areka_ghost::sylphya_wiring::profile_areka_root;
+use areka_user_data::profile_areka_root;
 use wintf::ecs::DPI;
 
 use super::follow::OffsetBase;

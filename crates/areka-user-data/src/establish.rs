@@ -4,8 +4,8 @@
 use crate::{
     AppProfile, CopyDone, Decision, Layout, PROFILE_DIR_ENV, PackageRun, Reason, Signals,
     USER_ROOT_ENV, Unlocatable, UnusableRoot, UserRoot, UserRootOrigin, WINGET_MARKER_PREFIX,
-    Writability, absolute, copy_tree_atomic, decide, is_same_or_below, profile_env_dir,
-    usable_profile_env,
+    Writability, absolute, copy_tree_atomic, decide, is_same_or_below, profile_areka_root,
+    profile_env_dir, usable_profile_env,
 };
 use std::ffi::OsStr;
 use std::os::windows::fs::OpenOptionsExt;
@@ -438,8 +438,8 @@ fn migrate(root: &Path, exe_dir: &Path) {
 /// 写すはずか（写しの条件の持ち主は 1 つ）: `root\profile\areka` が無く `exe_dir\profile\areka` が
 /// フォルダのときだけ `Some((写す元, 写し先))`。[`migrate`] と [`readonly_app_profile_dir`] が分け合う。
 pub(crate) fn migrate_source(root: &Path, exe_dir: &Path) -> Option<(PathBuf, PathBuf)> {
-    let to = root.join("profile").join("areka");
-    let from = exe_dir.join("profile").join("areka");
+    let to = profile_areka_root(root);
+    let from = profile_areka_root(exe_dir);
     (!to.exists() && from.is_dir()).then_some((from, to))
 }
 

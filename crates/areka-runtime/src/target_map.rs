@@ -9,7 +9,7 @@
 //! これらの関数と逆写像 `target_scope` のみが採番の正本。
 
 use areka_emo_present::TargetId;
-use areka_sakura::ActorKey;
+use dola::cue::ActorKey;
 use tracing::warn;
 
 use areka_placement::scope_set::MAX_WINDOW_SCOPE as MAX_SCOPE;

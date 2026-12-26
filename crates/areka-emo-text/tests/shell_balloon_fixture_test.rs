@@ -32,8 +32,9 @@ use areka_emo_text::look::TextLook;
 use areka_emo_text::place::{PlaceKey, TextPlace};
 use areka_emo_text::state::{SurfaceKeyOutcome, TextItem, TextLayerConfig};
 use areka_parsers::shell::{parse, parse_boxes};
-use areka_sakura::contract::{ActorKey, CueCommand, FONT_TAG_CARRIER, TalkCue};
+use areka_sakura::contract::FONT_TAG_CARRIER;
 use bevy_ecs::prelude::World;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 
 const RED: (u8, u8, u8) = (255, 0, 0);
 const GREEN: (u8, u8, u8) = (0, 255, 0);

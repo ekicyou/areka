@@ -29,7 +29,7 @@ use super::{
     resolve_cursor_axis, warn_cursor_degrade,
 };
 use crate::state::{CursorCoord, CursorUnit};
-use areka_sakura::contract::ActorKey;
+use dola::cue::ActorKey;
 use log_capture_kit::count_levels;
 
 // ── §1 解決表の全行 × 両軸 ──

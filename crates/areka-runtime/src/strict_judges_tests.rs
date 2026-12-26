@@ -14,7 +14,7 @@ fn command_handled_follows_the_canonical_ledger() {
         (areka_parsers::sakura::MARKER_COMMAND, None, true),
         ("set", Some("zorder"), true),
         ("open", Some("readme"), true),
-        (areka_kanade::talk::PARALLEL_COMMAND, Some("1"), true),
+        (areka_talk::PARALLEL_COMMAND, Some("1"), true),
         ("open", Some("nosuchthing"), false),
         ("nosuchcommand", None, false),
     ];
@@ -65,9 +65,8 @@ mod long_script {
 
     use areka_emo_text::sink::{EmoTextSink, TextMsg};
     use areka_sakura::strict::{DetectionPoint, RECORD_TARGET, StrictHooks, StrictJudges};
-    use areka_sakura::{
-        ChoiceWaiting, SakuraMsg, StartTalk, SystemVarSnapshot, TalkDone, TalkId, talk_handler,
-    };
+    use areka_sakura::{SakuraMsg, SystemVarSnapshot, talk_handler};
+    use areka_talk::{ChoiceWaiting, StartTalk, TalkDone, TalkId};
     use dola::cue::CueSink;
     use log_capture_kit::capture;
 

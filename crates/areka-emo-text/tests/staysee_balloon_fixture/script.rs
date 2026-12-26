@@ -35,7 +35,7 @@ use areka_emo_text::state::{ChoiceSpan, TextLayerState};
 use areka_emo_text::writing::WritingMode;
 use areka_parsers::balloon::parse_str;
 use areka_parsers::kv::parse_kv;
-use areka_sakura::contract::ActorKey;
+use dola::cue::ActorKey;
 
 use super::test_support::{
     EXPECTED_ADVANCE_FULL, EXPECTED_FONT_HEIGHT, EXPECTED_LEFT, EXPECTED_LINE_BOX,

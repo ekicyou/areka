@@ -8,10 +8,11 @@ use log_capture_kit::{CapturedEvent, capture};
 
 use super::*;
 use crate::compile::{compile, compile_parallel, compile_parallel_strict, compile_strict};
-use crate::contract::{SystemVarSnapshot, TalkCue};
+use crate::contract::SystemVarSnapshot;
 use crate::drive::test_support::RecordingSink;
 use crate::strict::{DetectionPoint, RECORD_TARGET, StrictJudges};
 use areka_parsers::sakura::{parse, parse_noted};
+use dola::cue::TalkCue;
 
 const SCRIPT_ID: ParallelId = ParallelId::Script(TalkId(7));
 const SECTION_ID: ParallelId = ParallelId::Section {
@@ -102,7 +103,7 @@ fn waits_count_as_written_from_the_armed_time() {
         .lock()
         .unwrap()
         .iter()
-        .filter(|cue| matches!(cue.command, crate::contract::CueCommand::Emote { .. }))
+        .filter(|cue| matches!(cue.command, dola::cue::CueCommand::Emote { .. }))
         .map(|cue| cue.fire_time)
         .collect();
     assert_eq!(surfaces, [at_ms(1001), at_ms(1138), at_ms(1141)]);

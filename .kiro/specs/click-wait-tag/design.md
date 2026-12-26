@@ -178,7 +178,7 @@ graph TB
 - `areka-parsers/src/sakura/{model.rs（189）, decode.rs（494）}`: `Instruction::ClickWait` と 2 つの腕。
 - `areka-parsers/src/balloon/{marker.rs（128）, model.rs（828）, parse.rs（259）, mod.rs}`: `ClickWaitKeys`。
 - `areka-sakura/src/compile.rs`（667 → 約 725）: 腕 2 つ、終わりの理由の決め直し、選択肢の数え、`surface_follows`、`CompiledTalk::waits`。
-- `areka-sakura/src/drive.rs`（794 → 約 815）: `waits` の受け渡しと `drive_wait` の呼び出し、続きの 1 本の印。`contract.rs`（102）: `SakuraMsg::ResolveWait` と再公開。`strict.rs`（250）: 検出点 5 つ（16 → 21）。
+- `areka-sakura/src/drive.rs`（794 → 約 815）: `waits` の受け渡しと `drive_wait` の呼び出し、続きの 1 本の印。`contract.rs`（102）: `SakuraMsg::ResolveWait`。待ちの型は、使う所が `areka_talk` から引く。`strict.rs`（250）: 検出点 5 つ（16 → 21）。
 
 **`areka-ghost`・`areka-kanade`**
 - `areka-ghost/src/dispatcher.rs`（658 → 約 700）: `ResolveWait` の中継と `WaitLine` の配り。`sink.rs`（288）: `bind_wait_line`（既定は何もしない）と `command_kind`。`runtime.rs`（891 → 約 897）: 受け口 2 つの登録。`script_raise_sink.rs`: 信用度を決める式を関数に出し、`PlayNextCueSink` と共有する。

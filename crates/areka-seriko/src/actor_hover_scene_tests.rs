@@ -6,7 +6,7 @@
 //! 部品 100 に `頭` のループ 5 がある。
 
 use areka_emo_compose::BindSet;
-use areka_sakura::{ActorKey, CueCommand};
+use dola::cue::{ActorKey, CueCommand};
 use dola::time::testing::{at_ms, ms};
 
 use crate::actor::SerikoMsg;

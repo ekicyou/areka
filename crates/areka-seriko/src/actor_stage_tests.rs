@@ -12,7 +12,7 @@ use crate::output::{DisplayCommand, MockSurfaceOutput};
 use crate::parts::film_tests::{ENDLESS, ONCE, table as film_table};
 use crate::test_support::{film_picture, part_frames, scope, table_of};
 use areka_emo_compose::{BindSet, FilmId};
-use areka_sakura::CueCommand;
+use dola::cue::CueCommand;
 use dola::time::testing::{at_ms, ms};
 
 fn stage(open: bool, generation: u64, at: TimePoint) -> SerikoMsg {

@@ -4,8 +4,8 @@ use std::sync::mpsc::Sender;
 
 use areka_kanade::sstp::validate_notify;
 use areka_kanade::{KanadeMsg, ScriptRaise, ShioriMethod};
-use areka_sakura::contract::{CueCommand, CueSink, ScriptOrigin, TalkCue, TalkId};
-use areka_talk::{SecurityLevel, TalkMeta};
+use areka_talk::{ScriptOrigin, SecurityLevel, TalkId, TalkMeta};
+use dola::cue::{CueCommand, CueSink, TalkCue};
 use tracing::{debug, warn};
 
 use crate::sink::BootCueSink;

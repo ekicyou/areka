@@ -2,3 +2,40 @@
 # 行は `[[limit]]` を足し、`metric`・その数の鍵・`max`・`reason`（空にしない）を書く。
 # 数の名前と鍵は doc/crate-survey.md を見る。
 version = 1
+
+[[limit]]
+metric = "reexports"
+crate = "areka-sakura"
+class = "all"
+max = 0
+reason = "型は持ち主のクレートから直接引く（crate-tangle-owners）"
+
+[[limit]]
+metric = "reexports"
+crate = "areka-kanade"
+class = "all"
+max = 0
+reason = "型は持ち主のクレートから直接引く（crate-tangle-owners）"
+
+[[limit]]
+metric = "reexports"
+crate = "areka-ghost"
+class = "all"
+max = 0
+reason = "型は持ち主のクレートから直接引く（crate-tangle-owners）"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-placement"
+to = "areka-ghost"
+kind = "normal"
+max = 0
+reason = "配置は会話と SHIORI の通信の層を知らない（crate-tangle-owners）"
+
+[[limit]]
+metric = "dep_edge"
+crate = "areka-placement"
+to = "areka-ghost"
+kind = "dev"
+max = 0
+reason = "配置は会話と SHIORI の通信の層を知らない（crate-tangle-owners）"

@@ -22,15 +22,14 @@ use std::sync::mpsc::Sender;
 
 use areka_actor::{ActorHandle, reply_channel, run_inbox, spawn_actor};
 use areka_kanade::{AnchorInput, ChoiceInput, KanadeMsg};
-use areka_sakura::contract::{
-    ChoiceWaiting, CueSink, PendingChoice, StartTalk, TalkCommand, TalkDone, TalkEndReason, TalkId,
-};
 use areka_sakura::strict::StrictHooks;
 use areka_sakura::{MainStart, ParallelStart, Playback};
 use areka_talk::{
-    FlowId, ParallelDone, ParallelEndReason, ParallelId, ReleaseLine, ScriptOrigin, TalkMeta,
+    ChoiceWaiting, FlowId, ParallelDone, ParallelEndReason, ParallelId, ReleaseLine, ScriptOrigin,
+    StartTalk, TalkCommand, TalkDone, TalkEndReason, TalkId, TalkMeta,
 };
 use dola::TimePoint;
+use dola::cue::{CueSink, PendingChoice};
 
 use crate::dispatcher_hold::{HeldOrder, TalkHold};
 use crate::runtime::SystemVarSource;

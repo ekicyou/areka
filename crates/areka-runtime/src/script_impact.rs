@@ -1,7 +1,6 @@
 //! 影響の記録（演技を超えるタグの実行と、残る値の書き込みを、段と出どころを付けて残す）。
 
-use areka_ghost::sink::{TalkMeta, TalkSender};
-use areka_kanade::talk::{ScriptOrigin, SenderWord};
+use areka_talk::{ScriptOrigin, SenderWord, TalkMeta, TalkSender};
 
 use crate::impact_table::{Impact, impact_of_command};
 

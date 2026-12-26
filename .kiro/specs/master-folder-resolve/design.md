@@ -34,7 +34,7 @@
 - 開発の道具（`tools/`・`crates/pilot/examples/`）。今までの置き場の検体を指すので、そのまま動く。`areka-placement` と `areka-runtime` の `examples/` は、引数の型が変わる所だけを直す（下の「変えるファイル」）。
 
 ### Allowed Dependencies
-- 依存の向きは今のまま: `areka-parsers` → `areka-ghost` → `areka-placement` → `areka-runtime` → `areka-session` → `areka`。左の crate は右の crate を使わない。
+- 依存の向きは今のまま: `areka-parsers` → {`areka-ghost`, `areka-placement`} → `areka-runtime` → `areka-session` → `areka`。`areka-placement` は `areka-ghost` に依存しない。左の crate は右の crate を使わない。
 - `Cargo.toml` と `Cargo.lock` は変えない。
 - `GhostHome` を作れるのは、`GhostHome::locate` と、それを呼ぶ `boot_home` だけ。呼んでよいファイルは見張りの表で数える。
 

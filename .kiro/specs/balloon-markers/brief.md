@@ -125,8 +125,8 @@
 ## 申し送り（`crate-tangle-owners` より・2026-12-24）
 
 - `areka-sakura`・`areka-kanade`・`areka-ghost` では、別のクレートの型を再公開しない。`SstpShow` は `areka_talk::SstpShow` を直接引き、`areka-emo-text` に `areka-talk` の依存の行を足す。
-- 設計の「SSTP の値は `areka_sakura::contract` の再公開で受ける」とタスク 3.2 に合わない。実装を始めるときの /kiro-validate-design で直す。
-- 出どころ: `crate-tangle-owners/design.md`「再公開を足す 5 本」。`crate-tangle-owners` が先に着地していれば、設計の文は向こうが直している。
+- 設計とタスクの文は、この形に直してある。
+- 出どころ: `completed/crate-tangle-owners/design.md`「再公開を足す 5 本」。
 
 ## 申し送り（`emo-text-color-glyph-reuse` より・2026-12-25）
 

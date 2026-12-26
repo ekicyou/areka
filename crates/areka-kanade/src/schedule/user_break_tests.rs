@@ -11,7 +11,7 @@ use super::super::{
 };
 use crate::msg::{KanadeConfig, ShioriCall};
 use crate::schedule::translate_test_support::config;
-use crate::talk::{TalkDone, TalkEndReason, TalkId};
+use areka_talk::{TalkDone, TalkEndReason, TalkId};
 use dola::time::testing::at_ms;
 use log_capture::{logged_once, step_capturing};
 use tracing::Level;

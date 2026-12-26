@@ -100,7 +100,7 @@ fn reveal_text(harness: &Harness, scope: u32, text: &str) {
         .apply_cue(&TalkCue::scheduled(
             TimePoint::ZERO,
             TimeSpan::ZERO,
-            areka_sakura::ActorKey::from(scope.to_string()),
+            dola::cue::ActorKey::from(scope.to_string()),
             CueCommand::Text(text.into()),
             ms(250 * text.chars().count() as u32),
         ));
@@ -855,7 +855,7 @@ fn a_user_break_hands_the_talk_on_screen_to_the_timed_windows() {
     for signal in [
         TalkLifecycleSignal::TalkStarted {
             at: SIGNAL_AT,
-            talk_id: Some(areka_sakura::TalkId(9)),
+            talk_id: Some(areka_talk::TalkId(9)),
         },
         TalkLifecycleSignal::UserBreak { at: SIGNAL_AT },
     ] {
@@ -864,5 +864,5 @@ fn a_user_break_hands_the_talk_on_screen_to_the_timed_windows() {
 
     run_balloon_visibility_phase(&mut wiring, GhostSeatId::FIRST, &mut world);
 
-    assert_eq!(wiring.timed.borrow().breaks(), &[areka_sakura::TalkId(9)]);
+    assert_eq!(wiring.timed.borrow().breaks(), &[areka_talk::TalkId(9)]);
 }

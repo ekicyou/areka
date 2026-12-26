@@ -7,7 +7,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_kanade::RaiseOutcome;
 use areka_nar::NarArchive;
 use areka_placement::seat::{GhostSeatId, SeatMapForTest as _};
@@ -21,6 +20,7 @@ use areka_sylphya::store::fs_backend;
 use areka_sylphya::{
     AskerId, PersistKey, PersistOutcome, PersistScope, ScopeRoots, WriteOutcome, save_scope,
 };
+use areka_user_data::profile_areka_root;
 use sample_ghost_kit::{fold_tree, install_txt};
 use temp_path_kit::TempPath;
 use wintf::ecs::widget::bitmap_source::WintfTaskPool;

@@ -11,7 +11,7 @@ use super::{Action, Phase, State, events};
 use crate::host_post::{PostOptions, PostTicket};
 use crate::msg::{KanadeConfig, ShioriCall, ShioriOutcome};
 use crate::request_origin::{RequestOrigin, SenderName};
-use crate::talk::{ScriptOrigin, TalkSender, is_parallel_script};
+use areka_talk::{ScriptOrigin, TalkSender, is_parallel_script};
 use events::SourceEvent;
 
 /// SSTP SEND のトークの `ActiveTalk::origin`（記録用）。

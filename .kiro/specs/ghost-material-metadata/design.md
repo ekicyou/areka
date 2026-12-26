@@ -50,8 +50,8 @@
 - メニューの枠組み（`menu/mod.rs` の `Frame`・`plan.rs`・`describe.rs`）。
 
 ### Allowed Dependencies
-- クレートの向き: `areka-parsers` ← `areka-ghost` ← `areka-placement` ← `areka-runtime` ← `areka-session` ← `areka`。`areka-emo-present` は `areka-parsers`・`areka-emo-atlas`・`areka-emo-compose`・`areka-actor` を知り、`areka-ghost` を知らない。この向きに逆らう依存を足さない。新しい外部の依存は足さない。
-- `areka-ghost` の新しいファイルは、`areka-parsers`・`areka-sylphya`（`profile_areka_root` 経由）・`tracing` だけを使う。絵・COM・World を使わない。
+- クレートの向き: `areka-parsers` ← {`areka-ghost`, `areka-placement`} ← `areka-runtime` ← `areka-session` ← `areka`。`areka-placement` は `areka-ghost` に依存しない。`areka-emo-present` は `areka-parsers`・`areka-emo-atlas`・`areka-emo-compose`・`areka-actor` を知り、`areka-ghost` を知らない。この向きに逆らう依存を足さない。新しい外部の依存は足さない。
+- `areka-ghost` の新しいファイルは、`areka-parsers`・`areka-user-data`（`profile_areka_root`）・`tracing` だけを使う。絵・COM・World を使わない。
 - `areka-sylphya` には、覚える鍵を 1 つ足すだけにする。
 - `popup-menu-redesign`（PC で実装済み・`main` に未着地）が `MenuItem` の形を変える。メニューの実装は、その着地の後に行い、`MenuItem` の組み立てをその形に合わせる。
 - `master-folder-resolve` が先に着地していれば、master フォルダはその関数で引く。着地していなければ `ghost/master` と書き、引く所を `material_ident.rs` の 1 関数に閉じる。
@@ -100,7 +100,7 @@ graph TB
     subgraph present[areka-emo-present]
         Inv[shell_target_inventory]
     end
-    subgraph placement[areka-placement]
+    subgraph runtime[areka-runtime]
         Facts[shell_facts]
         Ratio[actor_swap_ratio]
     end
@@ -141,7 +141,7 @@ graph TB
 
 **Architecture Integration**:
 - 採った形: 下の層に「値を返す関数」、上の層に「World と記憶と記録」を置く。`research.md` 4.1 の案 C（識別子は共通の関数に寄せ、ほかは新しいファイルに分ける）に当たる。spec は分けない。
-- 責任の分け方: 文字列の読み書きは `areka-parsers`。フォルダを読んで素材を決めるのは `areka-ghost`。シェルの中身（表情・高さ）を知るのは `areka-emo-present` と `areka-placement`。記憶・記録の場面・World は `areka-session`。メニューは `areka`。
+- 責任の分け方: 文字列の読み書きは `areka-parsers`。フォルダを読んで素材を決めるのは `areka-ghost`。シェルの中身（表情・高さ）を知るのは `areka-emo-present` と `areka-runtime`。高さを測る部品は `areka-placement` に在る。記憶・記録の場面・World は `areka-session`。メニューは `areka`。
 - 保つ形: 目録は毎回読む。失敗は `warn!` 1 行で、メッセージボックスを出さない。テストは同じフォルダの `*_tests.rs`。
 - 新しい部品の理由: 「Components and Interfaces」の表の Intent に書く。
 - steering との整合: `structure.md` のクレートの向きと 1,000 行の上限、`tech.md` の「新しい依存を足さない」を守る。
@@ -168,7 +168,7 @@ graph TB
 | 5 | 記録を出す所と、1 度に抑える所 | 探す関数を、記録を出さずに答えの値だけを返す芯（`locate_quiet`・`borrow_quiet`）と、その答えを記録する薄い包み（`locate`・`borrow`）に分ける。メニュー・選べるシェルの一覧・`material_id_of`・`choose` は芯だけを使う。最上位のかぶりとキーの値の警告は、`areka-session` が起動・インストール・更新・置き場の変更の 4 つの場面でだけ記録する。入れ物の中のかぶり（指されたときに出す）は `MaterialNotes`（出した鍵の集まり）で 1 度に抑え、同じ 4 つの場面で空にする。`MaterialNotes` は `Arc` で共有し、引数で渡す | メニューを開くたびに同じ警告が積もらない（要件 4.4）。調べの関数が World を取らないので、World を作る前の起動・背景のスレッドのインストールと更新・置き場の変更のスレッドから呼べる。引数で渡すので、テストは毎回新しい物を使えて、並んで走っても結果が変わらない |
 | 6 | 素性に識別子を入れるか | 入れる（要件 7.1）。`Identity.ident` に値と段を持つ。`identity()` は記録を出さず、読めない `install.txt` は 4 つの場面の調べが記録する | 要件のとおり。目録はメニューを開くたびに読まれるので、中で警告を出すと同じ行が積もる。`id` の無い素材では `install.txt` も読むので、読む時間を測る |
 | 7 | 別名の集め方の置き場 | `areka-emo-present` の `shell_target_inventory.rs` の 1 か所。今 `load_shell_target_with` に直に書かれている読み込みの前半を 1 つの関数に切り出し、本物の読み込みと、絵を復号しない読み（`read_surface_inventory`）の両方が呼ぶ | 別名を混ぜる処理は今 `areka-emo-present` の中にしか無い。同じ関数を通るので、`composite-shell`・`shell-surfaces-split-files` が集め方を変えても、検査と表示が同じ結果になる。`shell_target.rs` は 992 行から減る |
-| 8 | `composite-shell` へ判定を渡す形 | `areka-ghost` に `borrow`（探す順と印の判定を 1 回で行う関数）を置く。`areka-emo-present` からは呼べないので、`areka-ghost` を知る上の層（`areka-placement` より上）が `borrow` を呼び、解けたフォルダを読み込みへ渡す。口の形は `composite-shell` が決める | クレートの向きを変えない。判定が 1 つの関数に入っているので、探す順だけを通して印を通さない呼び方ができない |
+| 8 | `composite-shell` へ判定を渡す形 | `areka-ghost` に `borrow`（探す順と印の判定を 1 回で行う関数）を置く。`areka-emo-present` からは呼べないので、`areka-ghost` を知る上の層（`areka-runtime` より上）が `borrow` を呼び、解けたフォルダを読み込みへ渡す。口の形は `composite-shell` が決める | クレートの向きを変えない。判定が 1 つの関数に入っているので、探す順だけを通して印を通さない呼び方ができない |
 | 9 | 高さを測る時機 | アクターが登場したときに、役者を描く側が 1 回測り、アクターが出ている間はその値を持つ。この spec は、比を計算する関数と、フォルダから 1 つの側の高さを測る関数（復号器を引数で受ける）を用意する。比は覚えない | 差し替えたシェルは、描く側がどのみち読み込む。作者の指定のシェルだけを、測るために読む。値をファイルに覚えると、シェルが更新されたときに古い値になる |
 | 10 | URL を開く口の出どころの印 | `areka_session::readme::open_url(world, seat, url, tag)` を足す。`http://`・`https://` だけを通し、`tag` を `Destination.tag` に入れる。`tag` は `menu:author:page`・`menu:author:support`・`menu:author:source` | 今の `open_link` は `mailto:` も通し、`tag` が説明書のリンク用の固定の値である。開く処理そのもの（専用のスレッドと記録）は今のまま使う |
 | 11 | キーの大小の扱いを先例にも当てるか | 当てない。新しい 6 つのキーは大小を区別しない（要件 5.4）。`areka.compose`・`areka.colorspace` は今のまま区別する | 要件の「変えないこと」に、2 つのキーの読み方がある。新しいキーは目録と同じ `parse_kv_lowercased` の道で読むので、区別しない方が自然である |
@@ -220,7 +220,7 @@ crates/areka-ghost/src/
 crates/areka-emo-present/src/
 ├── shell_target_inventory.rs     # 読み込みの前半（本物の読み込みと共用）と、絵を復号しない面の番号・別名の読み
 └── shell_target_inventory_tests.rs
-crates/areka-placement/src/
+crates/areka-runtime/src/
 ├── shell_facts.rs                # ShellFacts の実装（既定のサーフェスの順・在る側）
 ├── shell_facts_tests.rs
 ├── actor_swap_ratio.rs           # 高さの測りと比
@@ -251,8 +251,8 @@ doc/
 - `crates/areka-ghost/src/catalog_tests.rs` — `Identity` の全項目を書いている 5 か所を直す（797 行。足りなければ新しい `catalog_identity_tests.rs` に分ける）。
 - `crates/areka-emo-present/src/shell_target.rs` — `load_shell_target_with` の前半（`list_file_names` から `descript.txt` の読みまで）を `shell_target_inventory.rs` の `read_shell_front` へ移し、その呼び出しに替える。子モジュールの宣言と `pub use` を足す。992 行から 100 行ほど減る見込みである。
 - `crates/areka-emo-present/src/load_records.rs` — `LoadRecords` に `Silent`（失敗の `error!` も出さない）を足す。
-- `crates/areka-placement/src/descript_window_keys.rs` — `DefaultSurfaces` に、スコープごとの値から作る `pub(crate)` の作り手を 1 つ足す。表示の側の読み方は変えない。
-- `crates/areka-placement/src/lib.rs` — 新しいモジュールの宣言。
+- `crates/areka-placement/src/descript_window_keys.rs` — `DefaultSurfaces` に、スコープごとの値から作る `pub` の作り手を 1 つ足す（`areka-runtime` から呼ぶため）。表示の側の読み方は変えない。
+- `crates/areka-runtime/src/lib.rs` — 新しいモジュールの宣言。
 - `crates/areka-sylphya/src/persist/mod.rs`・`keytable.rs` — `PersistKey::ActorSwap` と、`file("areka.actor.swap")` の行。
 - `crates/areka-session/src/alert.rs` — `remembered_text` の `match`（`PersistKey` を全部並べている）に `ActorSwap` の行を足す。足さないとビルドが通らない。
 - `crates/areka-session/src/roots/report.rs` — `ReportOccasion::Update` を足す。`log_shell_id_clashes` は残し、`material_report.rs` から呼ぶ。
@@ -454,8 +454,8 @@ flowchart TD
 | actor_swap | areka-ghost | 要求の検査・選択の書式・出すシェルの決め方 | 9.2〜9.4・9.7・10.2・10.5〜10.8・10.10・12.6〜12.9 | material_borrow（P0） | Service |
 | actor_swap_candidates | areka-ghost | 選べるシェルと側の一覧 | 10.4 | material_borrow・material_write・actor_swap（P0） | Service |
 | shell_target_inventory | areka-emo-present | 読み込みの前半を 1 つの関数にし、絵を復号せずに面の番号と別名を読む | 9.5 | shell_target の読み（P0） | Service |
-| shell_facts | areka-placement | `ShellFacts` を実装する | 9.5・9.8・11.3 | shell_target_inventory（P0） | Service |
-| actor_swap_ratio | areka-placement | 高さを測り、比を答える | 11.1〜11.7 | measure（P0） | Service |
+| shell_facts | areka-runtime | `ShellFacts` を実装する | 9.5・9.8・11.3 | shell_target_inventory（P0） | Service |
+| actor_swap_ratio | areka-runtime | 高さを測り、比を答える | 11.1〜11.7 | measure（P0） | Service |
 | material_report | areka-session | 4 つの場面で調べて記録し、`MaterialNotes` を空にする | 1.5・4.1・4.2・4.4・5.5 | material_clash（P0） | Batch・State |
 | open_url | areka-session | `http`・`https` の URL を出どころの印つきで開く | 8.5〜8.7 | opener（P0） | Service |
 | borrowed_shells | areka-session | 今借りているシェルを受け取る | 8.2 | なし | State |
@@ -858,7 +858,7 @@ pub struct Identity {
 
 ##### Service Interface
 ```rust
-/// 1 つのシェルの、絵を読まずに分かる事実。実装は areka-placement。
+/// 1 つのシェルの、絵を読まずに分かる事実。実装は areka-runtime。
 pub trait ShellFacts {
     fn has_surface(&self, id: u32) -> bool;
     /// その側の surface.alias の別名か、サーフェスの name に在るか。
@@ -973,7 +973,7 @@ pub fn read_surface_inventory(shell_dir: &Path) -> Result<SurfaceInventory, Shel
 - 検証: 今の `shell_target` のテストが、切り出しの前後で同じに通ることを確かめる。`read_surface_inventory` は、検体のシェルの面の番号と別名で確かめる（COM は要らない）。
 - リスク: `shell-surfaces-split-files`・`composite-shell` が読み込みの前半を変えるときは、`read_shell_front` を直す。検査と表示は同じ関数を通るので、片方だけが変わることは無い。
 
-### areka-placement
+### areka-runtime
 
 #### shell_facts
 
@@ -1115,8 +1115,8 @@ pub fn choose(world: &mut World, seat: GhostSeatId, actor: &str, shell: &Materia
 pub fn reset(world: &mut World, seat: GhostSeatId, actor: &str);
 /// あるアクターに出すシェル。写しを読むだけで、COM を使わない。
 pub fn casting(world: &World, seat: GhostSeatId, actor: &str, author: &AuthorCast) -> CastDecision;
-/// 出すシェルの比（areka-placement の ratio_for をそのまま見せる）。絵の復号器を受ける。
-pub use areka_placement::actor_swap_ratio::ratio_for as casting_ratio;
+/// 出すシェルの比（areka-runtime の ratio_for をそのまま見せる）。絵の復号器を受ける。
+pub use areka_runtime::actor_swap_ratio::ratio_for as casting_ratio;
 
 /// World の資源。動いているゴーストごとの、選択の作業用の写し（GhostSeatId → SwapChoices）。
 pub struct SwapMemory { /* … */ }

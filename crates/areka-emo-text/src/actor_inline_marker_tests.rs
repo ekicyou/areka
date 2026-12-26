@@ -6,8 +6,8 @@
 use std::sync::Arc;
 
 use areka_emo_present::balloon_marker::MarkerImage;
-use areka_sakura::contract::ActorKey;
 use bevy_ecs::prelude::World;
+use dola::cue::ActorKey;
 
 use super::TextLayerRuntime;
 use super::TextSlotBinding;

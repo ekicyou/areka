@@ -11,8 +11,9 @@
 use areka_actor::{ReplyError, reply_channel};
 use areka_kanade::{
     ChoiceInput, CloseReason, ExecutionSnapshot, ExecutionStateUpdate, KanadeConfig, KanadeMsg,
-    StatusQueryReply, TalkId, events,
+    StatusQueryReply, events,
 };
+use areka_talk::TalkId;
 use dola::time::testing::at_ms;
 
 use super::common::{

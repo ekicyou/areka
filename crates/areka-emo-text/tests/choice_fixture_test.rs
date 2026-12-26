@@ -38,7 +38,7 @@ use areka_emo_text::region::TextRegion;
 use areka_emo_text::state::TextLayerConfig;
 use areka_emo_text::writing::WritingMode;
 use areka_parsers::balloon::{BalloonModel, parse_str};
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue};
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 
 // ── fixture ロード（vertical_fixture_test と同一の読み込み規約：実ファイル＋charset デコード） ──
 

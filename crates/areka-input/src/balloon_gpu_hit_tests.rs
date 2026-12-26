@@ -6,7 +6,8 @@ use std::rc::Rc;
 
 use areka_emo_text::actor::TextLayerRuntime;
 use areka_emo_text::state::SpanKind;
-use areka_sakura::contract::{ActorKey, CueCommand, TalkCue, TimePoint};
+use dola::TimePoint;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::testing::ms;
 
 use super::test_support::{

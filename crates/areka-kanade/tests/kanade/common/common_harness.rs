@@ -6,9 +6,10 @@ use std::sync::mpsc::{Receiver, Sender};
 
 use areka_actor::ActorHandle;
 use areka_kanade::{
-    KanadeConfig, KanadeMsg, KanadeNotice, KanadeStopCause, KanadeStopped, StartTalk, TalkCommand,
-    spawn_kanade, spawn_kanade_with_stop_sink,
+    KanadeConfig, KanadeMsg, KanadeNotice, KanadeStopCause, KanadeStopped, spawn_kanade,
+    spawn_kanade_with_stop_sink,
 };
+use areka_talk::{StartTalk, TalkCommand};
 
 use super::mock_sakura::starts_of;
 use super::{

@@ -27,8 +27,8 @@ use std::collections::{HashMap, HashSet};
 use areka_emo_compose::{PatternState, SurfaceKeyOutcome, TextRoute};
 use areka_parsers::sakura::MARKER_COMMAND;
 use areka_sakura::contract::APPEND_TAG_CARRIER;
-use areka_sakura::{ActorKey, CueCommand, TalkCue};
 use dola::TimePoint;
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 
 use super::exclusive::{holder_at, settle};
 use super::top_calls::{StoppedAlways, push_top, run_top_calls, top_clock};

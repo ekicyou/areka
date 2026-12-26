@@ -9,12 +9,12 @@ use areka_emo_atlas::{AnimationLimits, WicDecoderArm};
 use areka_emo_text::actor::SurfaceRef;
 use areka_emo_text::state::SurfaceKeyOutcome;
 use areka_placement::DefaultSurfaces;
-use areka_sakura::ActorKey;
 use areka_sakura::strict::DetectionPoint;
 use areka_seriko::{
     DisplayCommand, MockSurfaceOutput, SerikoLoopConfig, SkinFacts, SurfaceResolver, SurfaceTarget,
     spawn_seriko, surface_missing,
 };
+use dola::cue::ActorKey;
 use dola::time::testing::at_ms;
 use sample_ghost_kit::SampleRoot;
 

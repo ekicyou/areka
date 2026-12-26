@@ -1,7 +1,7 @@
 //! 判定の表の固定と許すかの真理表。
 
 use super::*;
-use areka_sakura::contract::{SecurityLevel, SstpKind};
+use areka_talk::{SecurityLevel, SstpKind, TalkId};
 
 /// 5 つの綴り（並びも表と同じ）。
 const EXPECTED: [&str; 5] = [
@@ -111,7 +111,6 @@ use super::super::consumer_ledger::{CommandConsumer, ConsumerLedger};
 use super::super::user_break_cue::{NoUserBreakCueSink, NoUserBreakSignal};
 use areka_ghost::sink::BootCueSink;
 use areka_parsers::sakura::{Instruction, parse};
-use areka_sakura::TalkId;
 use std::sync::mpsc::channel;
 
 /// 外部扱いの出どころ（実効のレベルが `external`）。

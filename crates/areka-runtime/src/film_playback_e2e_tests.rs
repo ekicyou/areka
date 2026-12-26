@@ -20,14 +20,13 @@ use areka_emo_compose::{BindSet, ComposedSurface, EmoWorld, FilmSheet, PatternSt
 use areka_emo_present::balloon::{build_balloon_target_from_faces, resolve_balloon_faces};
 use areka_emo_present::presenter::VisibilityOwnership;
 use areka_emo_present::{EmoPresenter, OffscreenRenderer, PresentCommand, load_shell_target};
-use areka_sakura::ActorKey;
 use areka_seriko::{
     AnimationTable, BindResolver, DisplayCommand, MockSurfaceOutput, SerikoLoopConfig, SerikoSink,
     StageNote, SurfaceOutput, SurfaceResolver, seeded_rng, spawn_seriko,
 };
 use bevy_ecs::world::World;
 use dola::TimeSpan;
-use dola::cue::{CueCommand, CueSink, TalkCue};
+use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
 use dola::time::testing::at_ms;
 use wintf::ecs::{DPI, GraphicsCore, WucGraphicsResource};
 

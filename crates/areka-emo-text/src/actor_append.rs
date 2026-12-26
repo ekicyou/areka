@@ -2,7 +2,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use areka_sakura::contract::{ActorKey, TimePoint};
+use dola::TimePoint;
+use dola::cue::ActorKey;
 use tracing::debug;
 
 use super::TextLayerRuntime;

@@ -26,7 +26,7 @@ use super::{
 };
 use crate::change::{CancelReason, ChangeRequest, KanadeNotice, ShioriMethod};
 use crate::msg::{CloseReason, KanadeConfig, ShioriOutcome};
-use crate::talk::{ScriptOrigin, StartTalk, TalkDone, TalkEndReason, TalkId, is_parallel_script};
+use areka_talk::{ScriptOrigin, StartTalk, TalkDone, TalkEndReason, TalkId, is_parallel_script};
 use dola::TimePoint;
 
 /// 受理した切替の帳簿（[`super::State::change`]）。

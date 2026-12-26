@@ -3,12 +3,12 @@
 use super::choice_tests::{MENU_SCRIPT, StateFixture, close_and_join, state_fixture};
 use super::parallel_tests::{Log, Tap};
 use super::*;
-use crate::sink::TalkMeta;
 use crate::talk_gate::Admission;
 use crate::test_log_capture::{assert_logged_event, capture};
 use crate::test_support::test_system_vars;
-use areka_sakura::contract::{ChoiceCarry, CueCommand, TalkCue};
 use areka_sakura::strict::{DetectionPoint, StrictJudges};
+use areka_talk::{ChoiceCarry, TalkMeta};
+use dola::cue::{CueCommand, TalkCue};
 use dola::time::testing::at_ms;
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;

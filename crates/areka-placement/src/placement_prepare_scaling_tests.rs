@@ -10,9 +10,9 @@ use std::path::{Path, PathBuf};
 use areka_emo_compose::ScaleRatio;
 use areka_emo_present::DisplayZoom;
 use areka_emo_present::presenter::NativeExtent;
-use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistKey, PersistScope, ScopeRoots, save_scope};
+use areka_user_data::profile_areka_root;
 use bevy_ecs::prelude::*;
 use wintf::ecs::DPI;
 

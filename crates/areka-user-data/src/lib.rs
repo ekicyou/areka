@@ -4,6 +4,7 @@
 //! 記憶の置き場（[`app_profile_dir`]）は値だけで決まる純粋な関数で、本物の入力を読む口
 //! （`probe`）とプロセスのはじめに 1 回だけ走る準備（`establish`）、フォルダの木を半端なく
 //! 写す手続き（`copy` モジュール）は、この判断の上に載る。
+//! ゴースト・シェル・バルーンの記憶の根も、同じ関数 [`profile_areka_root`] で組む。
 
 #[allow(
     non_snake_case,
@@ -297,6 +298,14 @@ pub fn usable_profile_env(profile_env: Option<&OsStr>) -> Option<PathBuf> {
     dir
 }
 
+/// 記憶の根（`<base>/profile/areka/`）を組む。フォルダは読まず、作らない。
+///
+/// `base` は、記憶を持つ物のフォルダ。ゴーストは `<MountModel.shiori.dir>`、シェルは
+/// `<ShellMount.dir>`、areka 自身は書ける根か実行ファイルのフォルダを渡す。
+pub fn profile_areka_root(base: &Path) -> PathBuf {
+    base.join("profile").join("areka")
+}
+
 /// areka の記憶の置き場。純粋。
 ///
 /// `profile_env`（絶対パスのときだけ・空と相対は捨てる。記録は入口の [`usable_profile_env`]）→ `<書ける根>\profile\areka` → `<exe_dir>\profile\areka` → `None`（`exe_dir` も無い）。
@@ -316,7 +325,7 @@ pub fn app_profile_dir(
         Some(root) => root.dir.as_path(),
         None => exe_dir?,
     };
-    Some(base.join("profile").join("areka"))
+    Some(profile_areka_root(base))
 }
 
 #[cfg(test)]

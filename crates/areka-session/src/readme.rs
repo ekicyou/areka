@@ -11,12 +11,12 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Receiver;
 
-use areka_ghost::sink::TalkRunner;
 use areka_parsers::package::{README_NAMES, is_markdown_name, readme_candidates};
 use areka_placement::seat::{
     GhostSeatId, GhostSeatMap, in_seat_map, put_in_seat_map, seat_ghost_name, take_from_seat_map,
 };
 use areka_runtime::script_impact::ImpactStamp;
+use areka_talk::TalkRunner;
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedules};
 use bevy_ecs::world::World;
 use wintf::ecs::Input;

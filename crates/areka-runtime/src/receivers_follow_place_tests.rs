@@ -16,11 +16,10 @@ use areka_emo_text::inline_marker::MARKER_GLYPH;
 use areka_emo_text::sink::EmoTextSink;
 use areka_emo_text::state::{TextItem, TextLayerConfig};
 use areka_parsers::shell::{parse, parse_boxes};
-use areka_sakura::ActorKey;
 use areka_seriko::{AnimationTable, SerikoLoopConfig, seeded_rng};
 use bevy_ecs::world::World;
 use dola::TimePoint;
-use dola::cue::{CueCommand, CueSink, TalkCue};
+use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
 use dola::time::testing::{at_ms, ms};
 
 use crate::same_script_test_support::{

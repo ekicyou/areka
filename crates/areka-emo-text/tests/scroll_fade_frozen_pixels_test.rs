@@ -6,7 +6,7 @@ mod support;
 #[path = "scroll_fade_pixels/mod.rs"]
 mod pixels;
 
-use areka_sakura::contract::CueCommand;
+use dola::cue::CueCommand;
 use pixels::{
     Bench, Case, FADE, FADE_MS, GAP_LINES, PUSH_MS, Sample, Script, beyond_one_level, cases,
     first_frame_at_or_after, frames_until, opacity, under,

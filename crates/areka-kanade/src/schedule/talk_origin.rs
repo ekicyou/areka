@@ -5,8 +5,7 @@
 
 use super::parallel::start_of_mut;
 use super::{Action, State};
-use crate::talk::{ScriptOrigin, TalkId, TalkSender};
-use areka_talk::SecurityLevel;
+use areka_talk::{ScriptOrigin, SecurityLevel, TalkId, TalkSender};
 
 /// 台詞の応答の一括の中のすべての再生の開始に、`reply_origin`（元のイベントの基本の出どころを
 /// 応答のレベルで下げた値）を付ける。`None`（台詞の応答でない・元のイベントが分からない）なら

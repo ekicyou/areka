@@ -8,7 +8,9 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use areka_sakura::contract::{APPEND_TAG_CARRIER, ActorKey, CueCommand, TimePoint};
+use areka_sakura::contract::APPEND_TAG_CARRIER;
+use dola::TimePoint;
+use dola::cue::{ActorKey, CueCommand};
 
 use super::{ActorTextState, TextItem, TextLayerState};
 use crate::inline_marker::MARKER_GLYPH;

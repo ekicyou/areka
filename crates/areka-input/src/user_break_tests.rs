@@ -28,7 +28,7 @@ use wintf::ecs::world::EcsWorld;
 
 use super::*;
 use crate::balloon::test_support::{events_named, runtime_wiring_showing_talk, zero_clock};
-use areka_sakura::contract::TimePoint;
+use dola::TimePoint;
 use log_capture_kit::capture;
 
 // ---------------------------------------------------------------- 道具立て

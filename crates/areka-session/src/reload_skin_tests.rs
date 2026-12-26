@@ -8,9 +8,9 @@
 
 use crate::ghost_seats_pair_test_support::spawn_seat_windows_for_test;
 use crate::ghost_seats_test_support::{seat_for_test, session_for_test};
-use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_placement::seat::GhostSeatId;
 use areka_placement::seat::SeatMapForTest as _;
+use areka_user_data::profile_areka_root;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};

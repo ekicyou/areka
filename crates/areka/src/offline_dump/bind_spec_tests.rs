@@ -68,7 +68,7 @@ fn run(ghost_root: &std::path::Path, raw: &str, scope: u32) -> ([Vec<u32>; 4], V
     });
     let ids = |s: &str| {
         states
-            .current_binds(&areka_sakura::ActorKey::from(s))
+            .current_binds(&dola::cue::ActorKey::from(s))
             .ids()
             .to_vec()
     };

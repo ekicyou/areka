@@ -16,9 +16,8 @@ use areka_placement::seat::{
 use areka_placement::seat_windows::put_seat_state;
 use areka_placement::test_support::ensure_first_seat;
 use areka_placement::test_support::other_windows::{FakePort, Os, app};
-use areka_sakura::ActorKey;
 use areka_sakura::contract::APPEND_TAG_CARRIER;
-use dola::cue::{CueCommand, TalkCue};
+use dola::cue::{ActorKey, CueCommand, TalkCue};
 use dola::time::testing::{at_ms, ms};
 use dola::{TimePoint, TimeSpan};
 use log_capture_kit::{CapturedEvent, capture};

@@ -10,7 +10,7 @@ use crate::schedule::script_log::{self, SSTP_SEND_LABEL, event_label};
 use crate::schedule::translate::ScriptSource;
 use crate::schedule::translate_test_support::{active, config, steady};
 use crate::schedule::{Action, Phase, State};
-use crate::talk::{ScriptOrigin, TalkId, TalkSender};
+use areka_talk::{ScriptOrigin, TalkId, TalkSender};
 use tracing::Level;
 
 fn ticket(tag: &str) -> PostTicket {

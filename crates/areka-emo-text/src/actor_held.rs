@@ -8,9 +8,9 @@ use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::ops::ControlFlow;
 
-use areka_sakura::contract::{TalkCue, TimePoint};
 use areka_sakura::strict::DetectionPoint;
-use dola::cue::{CueProbe, OriginNotice};
+use dola::TimePoint;
+use dola::cue::{CueProbe, OriginNotice, TalkCue};
 use wintf::ecs::world::TickWaker;
 
 use crate::lookahead::{is_append_talk, route_cue};

@@ -17,10 +17,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use areka_parsers::balloon::{BalloonModel, Font, FontColor, Origin, ValidRect};
-use areka_sakura::contract::{ActorKey, CueCommand};
 use areka_sakura::sysvar::SystemVarSnapshot;
 use bevy_ecs::prelude::World;
-use dola::cue::{CuePayload, CuePlayer, CueSink, TalkCue};
+use dola::cue::{ActorKey, CueCommand, CuePayload, CuePlayer, CueSink, TalkCue};
 use dola::time::testing::at_ms;
 use dola::{TimePoint, TimeSpan};
 use log_capture_kit::{CapturedEvent, capture};

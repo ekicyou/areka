@@ -9,8 +9,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use areka_emo_compose::{PartKey, PatternState};
-use areka_sakura::ActorKey;
 use dola::TimePoint;
+use dola::cue::ActorKey;
 
 use super::{ClockKey, Label, PartAnim, PartClocks, progress, push_part, unwrite, write_always};
 use crate::calls::{CallOutcome, CallPlays, run_calls};

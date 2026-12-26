@@ -1,7 +1,7 @@
 //! 席が居なくなった時のテスト（次の 1 体が出る・降りた席へは替わらない・既定のゴーストは隠れたまま起きる）。
 
 use areka_ghost::Admission;
-use areka_kanade::talk::{StartKind, StartTalk, TalkId};
+use areka_talk::{StartKind, StartTalk, TalkId};
 use log_capture_kit::{CapturedEvent, capture};
 use wintf::ecs::world::tick_waker::testing;
 

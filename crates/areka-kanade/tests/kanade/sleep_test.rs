@@ -3,7 +3,8 @@
 //! kanade は時計を読まず、刻みが運ぶ時刻だけで動く。眠りの間は時計が進まないので、その間の刻みは
 //! 同じ時刻を運ぶ。ここでは、その形の刻みの列を入れる。
 
-use areka_kanade::{CloseReason, KanadeConfig, KanadeMsg, TalkDone, TalkEndReason, TalkId};
+use areka_kanade::{CloseReason, KanadeConfig, KanadeMsg};
+use areka_talk::{TalkDone, TalkEndReason, TalkId};
 use dola::TimePoint;
 use dola::time::testing::at_ms;
 

@@ -15,8 +15,9 @@ use areka_emo_text::state::SurfaceKeyOutcome;
 use areka_parsers::shell::{parse, parse_boxes};
 use areka_runtime::frame::test_support::gpu_on;
 use areka_runtime::spine::GpuPermit;
-use areka_sakura::contract::{CueCommand, TalkCue, TimePoint};
 use bevy_ecs::schedule::{IntoScheduleConfigs, Schedule};
+use dola::TimePoint;
+use dola::cue::{CueCommand, TalkCue};
 use dola::time::testing::{at_ms, ms};
 use wintf::ecs::layout::systems::{
     mark_dirty_arrangement_trees, propagate_global_arrangements, sync_simple_arrangements,

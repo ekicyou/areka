@@ -4,8 +4,8 @@
 
 use areka_emo_text::actor::{ResolvedBalloonText, TextSlotBinding};
 use areka_sakura::sysvar::SystemVarSnapshot;
-use areka_sakura::{CueCommand, TalkCue};
 use bevy_ecs::hierarchy::ChildOf;
+use dola::cue::{CueCommand, TalkCue};
 use dola::time::testing::{at_ms, ms};
 use dola::{TimePoint, TimeSpan};
 use wintf::ecs::Visual;

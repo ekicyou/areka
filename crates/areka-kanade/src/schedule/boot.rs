@@ -8,7 +8,7 @@ use super::parallel::start_if;
 use super::{Action, ActiveTalk, Input, Phase, State, events, resources};
 use crate::change::{BootOrigin, KanadeNotice, ReloadScope, ShioriMethod};
 use crate::msg::{CloseReason, KanadeConfig, ShioriCall, ShioriOutcome};
-use crate::talk::{ScriptOrigin, StartKind, StartTalk, TalkDone, TalkMeta};
+use areka_talk::{ScriptOrigin, StartKind, StartTalk, TalkDone, TalkMeta};
 use resources::ResourceOutcome;
 
 /// boot 系列（Idle / BootInit / BootPrefetch / BootType / BootMain / BootVersion）のフェーズ分岐。

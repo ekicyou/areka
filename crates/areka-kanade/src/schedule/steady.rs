@@ -28,7 +28,7 @@ use crate::answer::{AcceptedAnswer, AnswerKind};
 use crate::msg::{
     ChoiceInput, CloseReason, KanadeConfig, MouseEventKind, MouseInput, ShioriCall, ShioriOutcome,
 };
-use crate::talk::{ScriptOrigin, TalkDone, TalkId};
+use areka_talk::{ScriptOrigin, TalkDone, TalkId};
 use dola::{TimeDelta, TimePoint};
 
 #[path = "steady_choice_script.rs"]

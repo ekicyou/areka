@@ -1,7 +1,8 @@
 use super::choice_tests::{close_and_join, state_fixture};
 use super::*;
 use crate::test_support::{RecordingSink, test_system_vars};
-use areka_sakura::contract::{CueCommand, TalkCue, TalkEndReason};
+use areka_talk::TalkEndReason;
+use dola::cue::{CueCommand, TalkCue};
 use dola::time::testing::{at_ms, delta_ms, ms};
 use std::sync::mpsc;
 use std::time::Duration;
@@ -25,7 +26,7 @@ impl CueSink for ChannelSink {
 /// コンパイラが本体の直しを迫る。このテストへの追加は手で行う。
 #[test]
 fn talk_command_converts_to_dispatcher_msg_for_every_variant() {
-    use areka_sakura::contract::TalkCommand;
+    use areka_talk::TalkCommand;
 
     let start = StartTalk::new(TalkId(101), r"\s[0]hi\e");
     match DispatcherMsg::from(TalkCommand::Start(start.clone())) {
@@ -59,7 +60,7 @@ fn talk_command_converts_to_dispatcher_msg_for_every_variant() {
 /// タイムアウト指令）を改変せず運ぶ。
 #[test]
 fn choice_waiting_converts_to_dispatcher_msg_without_loss() {
-    use areka_sakura::contract::ChoiceWaiting;
+    use areka_talk::ChoiceWaiting;
 
     let waiting = ChoiceWaiting {
         talk_id: TalkId(201),

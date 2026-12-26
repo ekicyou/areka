@@ -15,7 +15,7 @@
 
 use super::balloon_events::{self, BreakNote};
 use super::{Action, State, clear_choice_ledger, current_talk_id, phase_label};
-use crate::talk::{TalkDone, TalkEndReason, TalkId};
+use areka_talk::{TalkDone, TalkEndReason, TalkId};
 
 /// 利用者の中断の要求を受ける。再生中なら停止の指示を 1 件返し、相手と scope を帳簿に控える。
 ///

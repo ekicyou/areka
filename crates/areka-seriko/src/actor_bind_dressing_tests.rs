@@ -13,7 +13,7 @@ use crate::looper::tests::{cfg, counting_rng};
 use crate::resolve::SurfaceTarget;
 use crate::state::Slot;
 use crate::test_support::{part_frames, table_of};
-use areka_sakura::ActorKey;
+use dola::cue::ActorKey;
 
 /// 7 の interval が `interval`（ほかは `bind+random,2`）の舞台を、1000 で再生を始めた後 `now` の刻みまで進める。
 fn playing(interval: &str, binds: &[u32], now: i64) -> ActorRig {

@@ -9,7 +9,7 @@ use crate::schedule::translate::ScriptSource;
 use crate::schedule::translate_test_support::{active, steady};
 use crate::schedule::wait_queue::Waiting;
 use crate::status::{BalloonBinding, ExecutionSnapshot, ExecutionStatus};
-use crate::talk::{ScriptOrigin, TalkSender};
+use areka_talk::{ScriptOrigin, TalkSender};
 
 fn snapshot(talk_active: bool, choice_active: bool) -> ExecutionSnapshot {
     ExecutionSnapshot {

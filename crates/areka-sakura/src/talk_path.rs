@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::contract::GhostPlace;
+use areka_talk::GhostPlace;
 
 /// 相対パスを探す順（どのタグがどちらを使うかは、そのタグの ukadoc の項目に従う）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

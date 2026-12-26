@@ -1,7 +1,7 @@
 //! `--dump-bind` の読みと、スコープの着せ替えへの当て方。
 
-use areka_sakura::ActorKey;
 use areka_seriko::{BindResolver, NamedBindResult, ScopeStates, apply_named_bind, scope_namespace};
+use dola::cue::ActorKey;
 
 /// 当てるパーツ（1 つか、カテゴリ全部）。
 #[derive(Debug, Clone, PartialEq, Eq)]

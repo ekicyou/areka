@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
-use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_sylphya::store::fs_backend;
 use areka_sylphya::{PersistScope, ScopeRoots, save_scope};
+use areka_user_data::profile_areka_root;
 use log_capture_kit::{ExpectField, capture};
 
 use super::*;

@@ -10,7 +10,7 @@ use crate::table::{AnimationTable, LoopAnimation};
 use crate::test_support::{capture_logs, count, part_playing, scope, table_of};
 use crate::trigger::{Armed, BindOn, BindsOn};
 use areka_emo_compose::PartKey;
-use areka_sakura::ActorKey;
+use dola::cue::ActorKey;
 
 const PART: PartKey = PartKey::Surface(100);
 

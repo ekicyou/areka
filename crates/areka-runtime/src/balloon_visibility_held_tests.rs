@@ -3,8 +3,8 @@
 //! 線から取り出した知らせを列へ足し、フレームの時刻が来た物を判断へ渡す所から、判断が持つ
 //! 表示の終わりと期限までを通す。表示層も文字の層も使わない。
 
-use areka_sakura::TalkId;
 use areka_sakura::held::HeldQueue;
+use areka_talk::TalkId;
 use dola::TimePoint;
 use dola::cue::OriginNotice;
 use dola::time::testing::{at_ms, ms};

@@ -5,7 +5,9 @@
 use super::strict_tests::{hooks, records};
 use super::test_support::{TalkNotice, driver, one_sink};
 use super::*;
-use crate::contract::{ActorKey, ChoiceCarry, CueCommand, PendingChoice, TalkCue, TimeDelta};
+use areka_talk::ChoiceCarry;
+use dola::TimeDelta;
+use dola::cue::{ActorKey, CueCommand, PendingChoice, TalkCue};
 use dola::time::testing::at_ms;
 use log_capture_kit::count_levels;
 use std::sync::mpsc::Receiver;

@@ -54,7 +54,8 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use areka_emo_compose::{BoxName, FontFollow};
-use areka_sakura::contract::{ActorKey, FONT_TAG_CARRIER};
+use areka_sakura::contract::FONT_TAG_CARRIER;
+use dola::cue::ActorKey;
 
 use crate::look::{LookLayers, Note, Script, StyleId, StyleTable, TextLook, apply_font_tag};
 use crate::place::{PlaceKey, TextPlace};
@@ -750,7 +751,7 @@ impl TextLayerState {
 /// `\f` を運ぶ汎用キャリアか（名前による自己選別）。
 ///
 /// 名前が合わない運搬（`\!` の他コマンド）と非正準な params は `None`（呼び手は読み飛ばす）。
-pub(super) fn font_tag_tokens(command: &areka_sakura::contract::CueCommand) -> Option<Vec<&str>> {
+pub(super) fn font_tag_tokens(command: &dola::cue::CueCommand) -> Option<Vec<&str>> {
     match command.as_command_carrier() {
         Some((name, tokens)) if name == FONT_TAG_CARRIER => Some(tokens),
         _ => None,

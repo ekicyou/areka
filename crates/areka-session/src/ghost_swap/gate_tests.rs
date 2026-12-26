@@ -5,7 +5,7 @@ use std::mem::ManuallyDrop;
 use std::sync::MutexGuard;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-use areka_kanade::talk::{StartKind, StartTalk, TalkId};
+use areka_talk::{StartKind, StartTalk, TalkId};
 use dola::TimePoint;
 use dola::time::testing::at_ms;
 use log_capture_kit::{CapturedEvent, capture};
@@ -175,7 +175,7 @@ fn held_answer_is_recorded_with_its_position_and_the_dropped_start() {
     let now = Arc::new(Mutex::new(at_ms(0)));
     let (_world, [_shown, hidden], [_, seat]) = pair(&now);
     let mut answer = start(2, "B", StartKind::WhenIdle);
-    answer.meta.sender = areka_kanade::talk::TalkSender::Ghost("A".into());
+    answer.meta.sender = areka_talk::TalkSender::Ghost("A".into());
 
     let (_, _, events) = watched(|| hidden.admit(&answer));
     let queued = events_named(&events, "ghost_swap_answer_queued");

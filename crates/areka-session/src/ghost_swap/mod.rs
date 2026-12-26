@@ -379,7 +379,7 @@ pub fn enter_for_test(world: &mut World, displayed: GhostSeatId) {
 /// 試験用: 隠れている席の台本を 1 本、待ち行列へ入れる。
 #[cfg(any(test, feature = "test-support"))]
 pub fn hold_for_test(world: &mut World, seat: GhostSeatId) {
-    use areka_kanade::talk::{StartTalk, TalkId};
+    use areka_talk::{StartTalk, TalkId};
     let mut board = lock(&world.resource::<GhostSwap>().board);
     let key = board.key_at(seat).expect("席に鍵が結ばれている");
     let admitted = board.admit(key, &StartTalk::new(TalkId(1), "x"), dola::now());

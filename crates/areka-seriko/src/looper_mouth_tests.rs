@@ -88,7 +88,7 @@ fn boundaries_of_glyphs_revealed_at_the_same_time_start_once() {
         cue(
             ms(0),
             "0",
-            areka_sakura::CueCommand::Text(NINE.into()),
+            dola::cue::CueCommand::Text(NINE.into()),
             TimeSpan::ZERO,
         ),
     );

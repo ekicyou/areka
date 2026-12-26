@@ -3,7 +3,7 @@
 use std::sync::{Arc, Mutex};
 
 use areka_ghost::TalkGate;
-use areka_kanade::talk::StartKind;
+use areka_talk::StartKind;
 use dola::time::testing::at_ms;
 
 use super::gate::tests::{start, world_at};

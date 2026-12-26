@@ -18,7 +18,7 @@ use crate::schedule::{
 };
 use crate::shiori::real::ABSENT_REFERENCE;
 use crate::status::{ExecutionSnapshot, ExecutionStatus};
-use crate::talk::{TalkDone, TalkEndReason, TalkId};
+use areka_talk::{TalkDone, TalkEndReason, TalkId};
 use dola::time::testing::at_ms;
 use tracing::Level;
 

@@ -30,8 +30,8 @@ use areka_ghost::ticker::TickerConfig;
 use areka_ghost::{GhostBootOptions, ShioriWiring, SystemVarWiring, TickerMode, boot};
 use areka_parsers::charset::DefaultEncoding;
 use areka_parsers::package;
-use areka_sakura::contract::TalkCue;
 use areka_shiori_client::RejectingHostSink;
+use dola::cue::TalkCue;
 use sample_ghost_kit::SampleRoot;
 
 use crate::common::{resolve_helpers, run_bounded_shutdown};

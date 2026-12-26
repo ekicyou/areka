@@ -6,9 +6,8 @@
 use std::collections::BTreeMap;
 
 use areka_emo_compose::BindSet;
-use areka_sakura::ActorKey;
 use dola::TimePoint;
-use dola::cue::CueSink;
+use dola::cue::{ActorKey, CueSink};
 use dola::time::testing::{at_ms, ms};
 
 use crate::actor::test_support::{

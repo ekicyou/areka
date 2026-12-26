@@ -56,7 +56,8 @@ use areka_emo_text::state::TextLayerConfig;
 use areka_emo_text::writing::WritingMode;
 use areka_parsers::balloon::BalloonModel;
 use areka_sakura::compile;
-use areka_sakura::contract::{ActorKey, CueCommand, CuePayload, SystemVarSnapshot};
+use areka_sakura::contract::SystemVarSnapshot;
+use dola::cue::{ActorKey, CueCommand, CuePayload};
 
 /// balloons0.png の実測原寸（`src/region_tests.rs` の `FIXTURE_IMAGE_SIZE` と同値・image px）。
 const IMAGE_SIZE: (u32, u32) = (400, 224);
@@ -192,7 +193,7 @@ fn real_menu_pasta_compiles_to_choice_cursor_cue_sequence() {
         .filter(|c| {
             matches!(
                 &c.payload,
-                CuePayload::Barrier(areka_sakura::contract::BarrierKind::WaitForChoice { .. })
+                CuePayload::Barrier(dola::cue::BarrierKind::WaitForChoice { .. })
             )
         })
         .count();

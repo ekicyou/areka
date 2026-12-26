@@ -12,8 +12,7 @@ use crate::schedule::translate_test_support::{
 };
 use crate::schedule::{Action, Input, Phase, State, script_log, step};
 use crate::status::ExecutionStatus;
-use crate::talk::{ScriptOrigin, StartTalk};
-use areka_talk::SecurityLevel;
+use areka_talk::{ScriptOrigin, SecurityLevel, StartTalk};
 use dola::time::testing::at_ms;
 
 const PARALLEL: &str = r"\![parallel]\0\s[5]\_w[300]\s[0]\e";

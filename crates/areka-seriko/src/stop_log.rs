@@ -1,7 +1,7 @@
 //! 再生を止める・捨てる記録を 1 つの型で出す。
 
 use areka_emo_compose::PartKey;
-use areka_sakura::ActorKey;
+use dola::cue::ActorKey;
 
 use crate::parts::Label;
 use crate::state::Slot;

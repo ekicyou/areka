@@ -8,8 +8,8 @@
 //! 記録の件数は捕捉窓の中の対照の `error!` 1 件と同時に確かめる（0 件の主張を恒真にしない）。
 //! 登録口の記録（潰れの警告・戻りの情報）は捕捉窓の外で済ませ、窓の中は提示のフレームだけにする。
 
-use areka_sakura::contract::{ActorKey, CueCommand};
 use bevy_ecs::prelude::World;
+use dola::cue::{ActorKey, CueCommand};
 use dola::time::testing::at_ms;
 use dola::time::testing::ms;
 use log_capture_kit::CapturedEvent;

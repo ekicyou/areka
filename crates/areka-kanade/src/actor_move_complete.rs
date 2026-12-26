@@ -3,7 +3,7 @@
 use crate::actor_sstp::FirstReply;
 use crate::msg::MoveFinished;
 use crate::schedule::Input;
-use crate::talk::ReleaseHandle;
+use areka_talk::ReleaseHandle;
 
 /// 往復の後に使う控え（記録の名前と、区切りを解く取っ手）。
 pub(crate) struct MoveCompleteDone {

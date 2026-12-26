@@ -131,7 +131,7 @@ fn attach_replays_the_carried_binds_and_drops_an_undefined_one() {
     let shown = shows_after_attach(|assets| {
         let defaults = assets
             .static_binds
-            .for_scope(&areka_sakura::ActorKey::from("0"))
+            .for_scope(&dola::cue::ActorKey::from("0"))
             .ids()
             .to_vec();
         assert!(

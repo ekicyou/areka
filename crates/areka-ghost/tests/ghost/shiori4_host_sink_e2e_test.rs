@@ -14,8 +14,8 @@ use areka_ghost::{
 use areka_kanade::KanadeMsg;
 use areka_kanade::sstp::SstpNotifyOutcome;
 use areka_parsers::charset::DefaultEncoding;
-use areka_sakura::contract::{CueCommand, TalkCue};
 use areka_sylphya::{AskerContext, DottedResolution};
+use dola::cue::{CueCommand, TalkCue};
 use log_capture_kit::CapturedEvent;
 
 use crate::common::run_bounded_shutdown;

@@ -111,7 +111,7 @@
 ## 申し送り（`crate-tangle-owners` より・2026-12-24）
 
 - SSTP の頭で組を作るときは、`PassThru::mcp` と同じ形の関数を `areka-kanade` に 1 つ足す。頭の文字列は外へ再公開しない。
-- 出どころ: `crate-tangle-owners/design.md`「再公開を足す 5 本」の後の説明。
+- 出どころ: `completed/crate-tangle-owners/design.md`「再公開を足す 5 本」の後の説明。
 
 ## 申し送り（`ghost-communicate` より・2026-12-24）
 

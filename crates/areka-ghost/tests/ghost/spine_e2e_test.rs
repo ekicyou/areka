@@ -2,19 +2,20 @@
 //!
 //! 本ファイルは spine の子モジュールと兄弟の統合テストが共有するテスト専用の型と道具を置く:
 //! - [`ScriptedShioriBackend`] — `areka_kanade::ShioriBackend` を実装する台本 fake。
-//! - [`RecordingSink`] — 演者非依存の単一出力契約 `areka_sakura::contract::CueSink` を実装する、
+//! - [`RecordingSink`] — 演者非依存の単一出力契約 `dola::cue::CueSink` を実装する、
 //!   `Clone` 可能な記録 sink（broadcast で全 cue を受ける）。
 //! - fixture（`write_ghost_fixture`）・有界の合流（`join_bounded`）・期待の組み立て（`boot_script` 等）・
 //!   待ちの輪（`spin_pumping_ticks`／`wait_until`）。
 //!
 //! boot〜close の各シナリオ（S1〜S7）の `#[test]` は子モジュール `spine_e2e_test_s*.rs` に置く。
 
+use areka_user_data::profile_areka_root;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
 use areka_kanade::ShioriBackend;
-use areka_sakura::contract::{ActorKey, CueCommand, CueSink, TalkCue};
 use areka_shiori_client::{ExitKind, HelperStatus, RequestError, ShutdownError};
+use dola::cue::{ActorKey, CueCommand, CueSink, TalkCue};
 
 /// host-32 IPC 有界 e2e の壁時計安全弁（ハング検出器）。兄弟 e2e 規約（emo2_greeting/real_pasta/
 /// snapshot_capture = 60s）へ整合。意味論 deadline は 合成の時刻で注入されるため
@@ -114,9 +115,7 @@ pub(crate) fn boot_record_resolved(
 /// 降ろした後のゴーストの置き場（`ghost/master/profile/areka`）から起動の記録の値を読む。
 pub(crate) fn boot_record_in_place(ghost_root: &std::path::Path) -> Option<String> {
     let roots = areka_sylphya::ScopeRoots {
-        ghost: Some(areka_ghost::sylphya_wiring::profile_areka_root(
-            &ghost_root.join("ghost").join("master"),
-        )),
+        ghost: Some(profile_areka_root(&ghost_root.join("ghost").join("master"))),
         ..areka_sylphya::ScopeRoots::default()
     };
     areka_sylphya::load_scope(

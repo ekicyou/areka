@@ -1,5 +1,6 @@
 //! 起動の窓のスコープの集まり（配置の準備が descript から導き、窓と起動の結線へ同じ値を渡す）。
 
+use areka_user_data::profile_areka_root;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -81,7 +82,7 @@ fn the_remembered_raise_on_talk_is_on_the_seat_as_soon_as_the_windows_are_posted
     let mut rig = rig_a();
     let master = rig.root.ghost_dir("A").join("ghost").join("master");
     let roots = ScopeRoots {
-        ghost: Some(areka_ghost::sylphya_wiring::profile_areka_root(&master)),
+        ghost: Some(profile_areka_root(&master)),
         ..ScopeRoots::default()
     };
     let saved = save_scope(

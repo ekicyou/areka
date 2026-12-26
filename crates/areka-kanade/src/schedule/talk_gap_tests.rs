@@ -20,7 +20,7 @@ use crate::schedule::steady::test_support::expect_get_call;
 use crate::schedule::translate_test_support::config as cfg;
 use crate::schedule::translate_test_support::{change_request, steady_none};
 use crate::schedule::{ActiveTalk, ChoicePhase, ChoiceState, Input, Phase, TermCause, step};
-use crate::talk::{TalkDone, TalkEndReason, TalkId};
+use areka_talk::{TalkDone, TalkEndReason, TalkId};
 use dola::time::testing::at_ms;
 use tracing::Level;
 

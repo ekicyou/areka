@@ -15,7 +15,7 @@ use crate::schedule::resources::ResourceSink;
 use crate::schedule::sstp::SstpAsk;
 use crate::schedule::translate_test_support::config;
 use crate::sstp::SstpNotifyOutcome;
-use crate::talk::{TalkDone, TalkEndReason, TalkId};
+use areka_talk::{TalkDone, TalkEndReason, TalkId};
 use std::sync::mpsc;
 
 /// 外から頼むイベントの名前（許可の表に無い名前）。

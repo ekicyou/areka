@@ -16,14 +16,14 @@ use areka_session::ghost_seats_test_support::seat_slot_for_test;
 use std::ffi::OsString;
 
 use areka_ghost::prop_sink::{PROP_SET_CUE_NAME, PropSetCueSink};
-use areka_ghost::sylphya_wiring::profile_areka_root;
 use areka_ghost::{BasewareRoots, StoreKind};
 use areka_kanade::KanadeStopCause;
 use areka_runtime::consumer_ledger::test_support::carrier_cue;
-use areka_sakura::contract::CueSink;
 use areka_sylphya::persist::withhold::WithholdGuard;
 use areka_sylphya::{PersistKey, PersistScope};
+use areka_user_data::profile_areka_root;
 use areka_user_data::{Signals, Writability, establish_readonly_from, readonly_app_profile_dir};
+use dola::cue::CueSink;
 use log_capture_kit::capture;
 
 use super::ghost_session_switch_tests::{A_TO_B, ghost_a, lap_rig, pump_to_welcomed};

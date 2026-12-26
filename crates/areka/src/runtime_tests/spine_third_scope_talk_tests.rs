@@ -23,8 +23,8 @@ use areka_placement::seat_windows::SeatWindowsForTest as _;
 use std::cell::{Cell, RefCell};
 
 use areka_kanade::{KanadeMsg, KanadeStopCause};
-use areka_sakura::TalkId;
 use areka_shiori_client::ExitKind;
+use areka_talk::TalkId;
 
 use super::{
     CloseReason, LoopDriver, PresentCommand, Progress, RecordedCall, ScriptedShioriBackend,

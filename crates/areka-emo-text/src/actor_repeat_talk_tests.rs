@@ -5,8 +5,10 @@ use std::sync::Arc;
 
 use areka_emo_present::balloon_marker::{MarkerImage, MarkerPair};
 use areka_parsers::balloon::{BalloonModel, Font, FontColor, Origin, ValidRect};
-use areka_sakura::contract::{ActorKey, CueCommand, FONT_TAG_CARRIER, TimeSpan};
+use areka_sakura::contract::FONT_TAG_CARRIER;
 use bevy_ecs::prelude::World;
+use dola::TimeSpan;
+use dola::cue::{ActorKey, CueCommand};
 use dola::time::testing::{at_ms, ms};
 use wintf::ecs::GraphicsCore;
 use wintf::ecs::color::ComposeMode;

@@ -718,7 +718,7 @@ pub(crate) fn app_profile_dir_for(
         areka_user_data::app_profile_dir(profile_env, layout, exe_dir)
     };
     // 決まらない（実行ファイルの場所が取れない）ときは `"."` の下。
-    dir.unwrap_or_else(|| std::path::Path::new(".").join("profile").join("areka"))
+    dir.unwrap_or_else(|| areka_user_data::profile_areka_root(std::path::Path::new(".")))
 }
 
 /// 覚える所: 初めの 1 回だけ `decide` を呼び、後は覚えた値を返す（試験は自分の `OnceLock` を渡す）。

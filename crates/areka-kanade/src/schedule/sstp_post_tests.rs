@@ -13,7 +13,7 @@ use crate::schedule::translate_test_support::{
 };
 use crate::schedule::wait_queue::{Waiting, start_next};
 use crate::schedule::{Action, Input, State, current_talk_id, step};
-use crate::talk::{ScriptOrigin, TalkId, TalkSender};
+use areka_talk::{ScriptOrigin, TalkId, TalkSender};
 use tracing::Level;
 
 const POST_ORIGIN: RequestOrigin = RequestOrigin {

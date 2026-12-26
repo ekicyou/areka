@@ -8,8 +8,8 @@
 //! cross-thread の log 捕捉を要しない（log 檻は `src/actor_dispatch_tests.rs` の同期 handler テストの領分）。
 
 use areka_emo_compose::PatternState;
-use areka_sakura::ActorKey;
 use areka_seriko::DisplayCommand;
+use dola::cue::ActorKey;
 use dola::time::testing::ms;
 
 mod common;

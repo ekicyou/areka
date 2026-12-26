@@ -12,7 +12,7 @@ use super::done_tests::done;
 use crate::msg::ShioriOutcome;
 use crate::schedule::translate_test_support::change_request;
 use crate::schedule::{Action, State};
-use crate::talk::{ScriptOrigin, TalkEndReason, TalkId};
+use areka_talk::{ScriptOrigin, TalkEndReason, TalkId};
 use dola::time::testing::at_ms;
 
 pub(super) use crate::schedule::translate_test_support::config as cfg;
@@ -114,7 +114,7 @@ fn shown_talk_keeps_the_final_script_after_translation() {
         talk_id: TalkId(4),
         script: "\\0前のトーク\\e".to_string(),
         origin: ScriptOrigin::GHOST,
-        sender: crate::talk::TalkSender::Runner,
+        sender: areka_talk::TalkSender::Runner,
         close_sent: true,
         timeout_sent: true,
         timeout_pending: false,
@@ -140,7 +140,7 @@ fn shown_talk_keeps_the_final_script_after_translation() {
             talk_id,
             script: FINAL.to_string(),
             origin: ScriptOrigin::GHOST,
-            sender: crate::talk::TalkSender::Runner,
+            sender: areka_talk::TalkSender::Runner,
             close_sent: false,
             timeout_sent: false,
             timeout_pending: false,

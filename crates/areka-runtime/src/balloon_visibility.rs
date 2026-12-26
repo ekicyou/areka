@@ -81,7 +81,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use areka_emo_text::actor::AddedAppendText;
-use areka_sakura::TalkId;
+use areka_talk::TalkId;
 use dola::{TimePoint, TimeSpan};
 
 use super::talk_lifecycle::{TalkLifecycleSignal, TalkTimeout};

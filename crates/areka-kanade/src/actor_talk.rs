@@ -2,7 +2,7 @@
 
 use std::sync::mpsc::Sender;
 
-use crate::talk::TalkCommand;
+use areka_talk::TalkCommand;
 
 /// talk 再生系へ [`TalkCommand`] を送出する**唯一の実行点**。
 ///

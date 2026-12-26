@@ -14,8 +14,8 @@ use areka_placement::seat::{GhostSeatId, in_seat_map, seat_ghost_name};
 use areka_placement::seat_windows::seat_windows;
 use areka_placement::spawn::{GhostWindows, ScopeOrigin};
 use areka_placement::{AuthorDpi, DefaultSurfaces, primary_monitor};
-use areka_sakura::ActorKey;
 use bevy_ecs::world::World;
+use dola::cue::ActorKey;
 use tracing::{debug, error, info, warn};
 use wintf::ecs::window::monitor::Monitor;
 

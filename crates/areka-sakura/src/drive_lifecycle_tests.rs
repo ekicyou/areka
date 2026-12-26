@@ -1,9 +1,10 @@
 use super::test_support::*;
 use super::*;
 use crate::compile::compile;
-use crate::contract::{CueCommand, TalkId};
 use crate::duration::text_playback_duration;
+use areka_talk::TalkId;
 use dola::TimePoint;
+use dola::cue::CueCommand;
 use dola::time::testing::{at_ms, ms};
 use std::sync::mpsc;
 use std::time::Duration;
@@ -701,7 +702,7 @@ struct DropMarkerSink {
 }
 
 impl CueSink for DropMarkerSink {
-    fn emit(&mut self, _cue: crate::contract::TalkCue) {}
+    fn emit(&mut self, _cue: dola::cue::TalkCue) {}
 }
 
 impl Drop for DropMarkerSink {
@@ -768,7 +769,7 @@ fn close_while_driving_drops_sinks_before_interrupted() {
 struct ThreadProbeSink(mpsc::Sender<std::thread::ThreadId>);
 
 impl CueSink for ThreadProbeSink {
-    fn emit(&mut self, _cue: crate::contract::TalkCue) {}
+    fn emit(&mut self, _cue: dola::cue::TalkCue) {}
 }
 
 impl Drop for ThreadProbeSink {

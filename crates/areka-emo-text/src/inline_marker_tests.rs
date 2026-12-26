@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use areka_emo_present::balloon_marker::MarkerImage;
-use areka_sakura::contract::{CueCommand, FONT_TAG_CARRIER};
+use areka_sakura::contract::FONT_TAG_CARRIER;
+use dola::cue::CueCommand;
 
 use super::*;
 

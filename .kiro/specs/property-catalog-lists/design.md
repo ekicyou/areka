@@ -49,7 +49,7 @@
 
 ### Allowed Dependencies
 
-- 依存の向きは今のまま: `areka-sylphya`・`areka-sakura`・`areka-parsers` → `areka-ghost` → `areka-placement` → `areka-runtime` → `areka-session` → `areka`。右のクレートが左を使う。逆は使わない。
+- 依存の向きは今のまま: `areka-sylphya`・`areka-sakura`・`areka-parsers` → {`areka-ghost`, `areka-placement`} → `areka-runtime` → `areka-session` → `areka`。`areka-placement` は `areka-ghost` に依存しない。右のクレートが左を使う。逆は使わない。
 - `Cargo.toml` と `Cargo.lock` は変えない。
 - 読み手（`PullSource`）の中で行ってよいのは、短い読み取りの鍵と文字の比べだけ。ファイル・World・ほかのアクターに触れない。
 - `areka-sylphya` は一覧の中身を知らない。知るのは「3 つの根の括弧は名前で引く」ことだけ。
