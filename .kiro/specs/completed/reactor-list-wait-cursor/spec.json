@@ -1,9 +1,9 @@
 {
   "feature_name": "reactor-list-wait-cursor",
   "created_at": "2026-12-26T01:51:58Z",
-  "updated_at": "2026-12-26T02:32:48Z",
+  "updated_at": "2026-12-26T06:01:31Z",
   "language": "ja",
-  "phase": "tasks-generated",
+  "phase": "completed",
   "approvals": {
     "requirements": {
       "generated": true,
