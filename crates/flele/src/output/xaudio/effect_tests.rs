@@ -25,12 +25,12 @@ const SILENT: u32 = 0;
 const VALID: u32 = 1;
 
 #[derive(Default)]
-struct Seen {
+pub(in super::super) struct Seen {
     prepared: Vec<(u32, usize)>,
     params: Vec<Params>,
     resets: usize,
     passes: usize,
-    last: Vec<f32>,
+    pub last: Vec<f32>,
     peak: f32,
 }
 
@@ -73,7 +73,7 @@ impl Processor for Probe {
     }
 }
 
-fn probe(add: f32) -> (IUnknown, Arc<Mutex<Seen>>, Arc<AtomicBool>) {
+pub(in super::super) fn probe(add: f32) -> (IUnknown, Arc<Mutex<Seen>>, Arc<AtomicBool>) {
     let seen = Arc::new(Mutex::new(Seen::default()));
     let abnormal = Arc::new(AtomicBool::new(false));
     let probe = Probe {

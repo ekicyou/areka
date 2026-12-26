@@ -361,6 +361,17 @@ impl IXAudio2Voice {
             );
         }
     }
+    pub(crate) unsafe fn SetOutputVoices(
+        &self,
+        psendlist: Option<*const XAUDIO2_VOICE_SENDS>,
+    ) -> windows_core::HRESULT {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetOutputVoices)(
+                windows_core::Interface::as_raw(self),
+                psendlist.unwrap_or(core::mem::zeroed()) as _,
+            )
+        }
+    }
     pub(crate) unsafe fn SetEffectChain(
         &self,
         peffectchain: Option<*const XAUDIO2_EFFECT_CHAIN>,
@@ -436,7 +447,10 @@ impl IXAudio2Voice {
 pub struct IXAudio2Voice_Vtbl {
     pub GetVoiceDetails:
         unsafe extern "system" fn(*mut core::ffi::c_void, *mut XAUDIO2_VOICE_DETAILS),
-    SetOutputVoices: usize,
+    pub SetOutputVoices: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *const XAUDIO2_VOICE_SENDS,
+    ) -> windows_core::HRESULT,
     pub SetEffectChain: unsafe extern "system" fn(
         *mut core::ffi::c_void,
         *const XAUDIO2_EFFECT_CHAIN,

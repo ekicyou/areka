@@ -16,7 +16,7 @@
   IXAudio2Extension::{GetProcessingQuantum}
   IXAudio2MasteringVoice::{GetChannelMask}
   IXAudio2SourceVoice::{GetState, SetFrequencyRatio, Start, Stop, SubmitSourceBuffer}
-  IXAudio2Voice::{DestroyVoice, GetVoiceDetails, SetEffectChain, SetEffectParameters, SetOutputMatrix, SetVolume}
+  IXAudio2Voice::{DestroyVoice, GetVoiceDetails, SetEffectChain, SetEffectParameters, SetOutputMatrix, SetOutputVoices, SetVolume}
   LOAD_LIBRARY_SEARCH_SYSTEM32
   LoadLibraryExW
   RPC_E_CHANGED_MODE

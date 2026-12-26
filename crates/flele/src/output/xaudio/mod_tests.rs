@@ -6,6 +6,7 @@ use std::time::Duration;
 use log_capture_kit::capture;
 
 use super::effect::REFUSED;
+use super::effect::tests::{format, lock, process};
 use super::*;
 use crate::dsp::Processor;
 
@@ -27,7 +28,7 @@ fn wait(received: &Receiver<OutputEvent>, wanted: impl Fn(OutputEvent) -> bool) 
     while !wanted(received.recv_timeout(Duration::from_secs(10)).unwrap()) {}
 }
 
-fn wait_for_ticks(received: &Receiver<OutputEvent>) {
+pub(super) fn wait_for_ticks(received: &Receiver<OutputEvent>) {
     received.try_iter().for_each(drop);
     for _ in 0..3 {
         wait(received, |event| matches!(event, OutputEvent::Tick { .. }));
@@ -250,7 +251,9 @@ fn a_real_output_plays_suspends_resumes_and_is_destroyed() {
 }
 
 /// マスターの音量を 0 にし、それが効くのを待った出力。`refused` なら、マスターの加工を XAudio2 に断らせる。
-fn muted_output(refused: bool) -> Option<(XaOutput, Receiver<OutputEvent>, Vec<OutputEvent>)> {
+pub(super) fn muted_output(
+    refused: bool,
+) -> Option<(XaOutput, Receiver<OutputEvent>, Vec<OutputEvent>)> {
     let (sender, received) = events();
     REFUSED.set(refused);
     let assembled = XaFactory::new(crate::now).assemble(sender);
@@ -268,7 +271,7 @@ fn muted_output(refused: bool) -> Option<(XaOutput, Receiver<OutputEvent>, Vec<O
 }
 
 /// 全部のサンプルが `value` の音を、3 秒の間鳴らす。
-fn play(output: &mut XaOutput, value: f32) -> VoiceId {
+pub(super) fn play(output: &mut XaOutput, value: f32) -> VoiceId {
     let voice = output
         .create_voice(&spec(output.format().channels))
         .unwrap();
@@ -310,6 +313,19 @@ impl Processor for Loud {
     fn reset(&mut self) {
         self.limiter.reset();
     }
+}
+
+#[test]
+fn the_limiter_of_a_new_master_is_switched_off() {
+    let (unit, _) = master_unit(crate::now);
+    let xapo = unit.cast().unwrap();
+    assert_eq!(lock(&xapo, &format(2, 32), 480), S_OK);
+    let mut samples = [2.0; 960];
+    for _ in 0..3 {
+        samples.fill(2.0);
+        process(&xapo, &mut samples, 2, 1, true);
+    }
+    assert_eq!(samples, [2.0; 960]);
 }
 
 #[test]
@@ -409,7 +425,10 @@ fn a_real_output_that_cannot_make_the_master_effect_plays_without_it() {
         )
     };
     assert!(!received.try_iter().any(told));
-    wait_for_end(&received, voice, 1);
+    wait(
+        &received,
+        |event| matches!(event, OutputEvent::BlockEnded { voice: ended, .. } if ended == voice),
+    );
     assert!(output.frames_played(voice) > 0);
     let mut events = Vec::new();
     output.advance(0, &mut events);

@@ -66,10 +66,6 @@ pub(crate) struct XAUDIO2FX_REVERB_PARAMETERS {
 /// プリセットをリバーブに渡す値に換算し、残響の長さ（100 ns 単位）と組にして返す。
 ///
 /// 効きはいつも響きだけ（`WetDryMix` 100）。元の音との割合は呼び手が音量で作る。
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "リバーブを組み立てるまで使い手が無い")
-)]
 pub(crate) fn native(preset: ReverbPreset) -> (XAUDIO2FX_REVERB_PARAMETERS, i64) {
     let [
         room,
@@ -168,4 +164,4 @@ fn i3dl2(preset: ReverbPreset) -> [f32; 11] {
 
 #[cfg(test)]
 #[path = "reverb_preset_tests.rs"]
-mod tests;
+pub(crate) mod tests;

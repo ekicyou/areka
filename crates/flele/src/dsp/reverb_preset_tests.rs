@@ -41,7 +41,7 @@ fn reverb_parameters_match_the_sdk_layout() {
     );
 }
 
-const PRESETS: [P; 29] = [
+pub(crate) const PRESETS: [P; 29] = [
     P::Generic,
     P::PaddedCell,
     P::Room,

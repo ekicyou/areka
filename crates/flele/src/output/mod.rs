@@ -67,6 +67,7 @@ pub(crate) trait Output {
     fn set_bus_gain(&mut self, bus: Bus, gain: f32);
     fn set_master_gain(&mut self, gain: f32);
     /// 道を足す・中の響きを替える・道を外す。すぐに効く。呼ぶ前に `commit` を済ませ、響きの大きさを 0 にしておく。
+    /// 道を足す・外すと、元の音の大きさが 1 に戻る。
     #[cfg_attr(
         not(test),
         expect(dead_code, reason = "響きを変える口ができるまで使い手が無い")
@@ -89,7 +90,7 @@ pub(crate) trait Output {
     fn request_ticks(&mut self, on: bool);
     fn suspend(&mut self);
     fn resume(&mut self) -> Result<(), OutputError>;
-    /// 時計で進む出力だけが使う。
+    /// 送り口を通さない合図を `events` に足す。時計で進む出力は、ここで `now` まで進む。
     fn advance(&mut self, now: i64, events: &mut Vec<OutputEvent>);
     /// 時計で進む出力だけが使う。
     fn next_deadline(&self) -> Option<i64>;
